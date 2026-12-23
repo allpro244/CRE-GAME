@@ -28,6 +28,7 @@
  * disagree with another screen. The seller's reserve in a blind conversation
  * is never shown in any form (types.ts Approach.reserve).
  */
+import { WalkHere } from "@/ui/WalkDrop";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -224,6 +225,7 @@ function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
         <button type="button" className="btn btn-sm" title="The building, its lot and its neighbours" onClick={() => onDrawer("memo")}>Facts</button>
         <button type="button" className="btn btn-sm" title="Every past sale, lease and loan on this property" onClick={() => onDrawer("history")}>History</button>
         <button type="button" className="btn btn-sm" title="Show it on the map" onClick={() => useStore.getState().focus(bbl, true)}>⌖ Map</button>
+        <WalkHere bbl={bbl} />
       </div>
     </div>
   );

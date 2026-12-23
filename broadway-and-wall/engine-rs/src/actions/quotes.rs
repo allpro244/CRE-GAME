@@ -85,6 +85,7 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         else if !cond_ok { Some(if pq::build_tier(spec.unwrap_or(0.5)) == "value" { "Does not lend on value-grade construction, whatever its age." } else { "Declined on condition. Renovate first." }.into()) }
         else if let Some(w) = noop.clone() { Some(w) }
         else if let (true, Some(c)) = (principal == 0.0 && raw.room_capped, raw.conc_why.as_ref().filter(|c| !c.is_empty())) { Some(format!("{c}.")) }
+        else if principal == 0.0 && raw.none_why == Some("income") && !dirt { Some("NOI does not support a loan.".into()) }
         else if pr.min_loan != 0.0 && principal == 0.0 && !dirt {
             let lm = qt::loan_min(s, &pr);
             Some(format!("Loan sizes below {}'s ${}M minimum.", pr.lender, fx(lm / 1e6, if lm >= 1e6 { 1 } else { 2 })))

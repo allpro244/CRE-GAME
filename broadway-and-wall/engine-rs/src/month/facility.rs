@@ -169,7 +169,7 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
             else if n < FACILITY_MIN_ASSETS { Some(format!("{label} needs at least {FACILITY_MIN_ASSETS} buildings.")) }
             else if off_class { Some(format!("{} lends on {} only. This pool includes buildings that are not {}.", label.split(" · ").next().unwrap_or(""), classes_list(), classes_list())) }
             else if !open { Some(format!("{label} is not making new loans.")) }
-            else if !(by_room > 0.0) { room_why }
+            else if !(by_room > 0.0) { room_why.map(|w| w.1) }
             else { None };
         let available = why.is_none();
         out.push(FQuote { lender: pr.lender, product_id: pr.id, rate_pct, base, floating: pr.floating, spread: fixed(rate_pct - bench, 2), recourse: pq::recourse(&pr),

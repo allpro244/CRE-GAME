@@ -178,7 +178,9 @@ pub fn buy_quote(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     let q = pq::quote(s, &prod, uw_basis, uw_noi, Some(rec.class.as_str()), stab, Some(grade), Some(g1), Some(appraised));
     let levered = round(q.principal * max(0.0, min(1.0, lev)));
     if levered < max(super::tables::MIN_ACQ_LOAN, qt::loan_min(s, &prod)) {
-        return BuyQuote { appraised, uw_basis, overpay, ..no_loan(s, if levered > 0.0 { "minloan" } else { "income" }, q.rate_pct) };
+        // your net worth, or the lender's own reason; a dial turned down meets the least it lends
+        let why = if q.guarantor_constrained == Some(true) && lev >= 1.0 { "guarantor" } else if levered > 0.0 { "minloan" } else { q.none_why.unwrap_or("minloan") };
+        return BuyQuote { appraised, uw_basis, overpay, ..no_loan(s, why, q.rate_pct) };
     }
     let principal = levered;
     let g2 = nw(s, p);

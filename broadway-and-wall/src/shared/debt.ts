@@ -273,9 +273,11 @@ export function coverageTestWords(q: { id: string; keepsDSCR: number; testM?: nu
 }
 
 /** The next month a loan's coverage is tested, this one included, matching playerloans::tested_in (January = 0): each
- * quarter end, or each December on a bank's loan that passed its last test.
+ * quarter end, or each December on a bank's loan that passed its last test, and none before the loan's test-free
+ * months are over (its first year, or longer on a construction takeout).
  * Rendering cannot loop on a native read. A cache miss returns false until the page yields. */
-export function nextCovenantTestMonth(month: number, l?: { testM?: number; sweep: boolean; dscrFail?: boolean }): number {
+export function nextCovenantTestMonth(month: number, l?: { testM?: number; sweep: boolean; dscrFail?: boolean; originM: number; holidayUntilM?: number }): number {
   const every = l?.testM && !l.sweep && !l.dscrFail ? l.testM : 3;
-  return month + every - 1 - month % every;
+  const from = l ? Math.max(month, Math.ceil(l.holidayUntilM ?? l.originM + 12)) : month;
+  return from + every - 1 - from % every;
 }

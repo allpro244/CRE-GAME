@@ -1351,7 +1351,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
                 const pq = quoteOf(p.id);
                 const desk = lenderByName(game, p.lender);
                 const sp = desk ? stayingPower(game, desk) : null;
-                const no = refusalReason(p, pq, rec, noi);
+                const no = refusalReason(pq, rec);
                 return (
                   <tr key={p.id} className={picked === p.id ? "on" : ""} aria-disabled={!!no} onClick={() => { if (!no) setProduct(p.id); }}>
                     <td><label><input type="radio" name={`card-lender-${bbl}`} checked={picked === p.id} disabled={!!no} onChange={() => setProduct(p.id)} />{p.lender}
@@ -1396,7 +1396,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
             />
           ) : null}
           {max.principal <= 0 && (
-            <div className="hint">{noLoanLine(prodDef, max, rec, noi)}</div>
+            <div className="hint">{noLoanLine(prodDef, max, rec)}</div>
           )}
           {!pending && principal > 0 && rec && rec.class !== "land" && rec.bldgArea > 0 && (
             <div className="grid">

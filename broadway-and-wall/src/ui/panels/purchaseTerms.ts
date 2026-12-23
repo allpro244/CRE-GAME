@@ -88,23 +88,22 @@ export function loanFacts(p: Product): string {
   ].filter(Boolean).join(" ");
 }
 
-/** Why this lender will not lend, in a few words for its row. Null when it will. */
-export function refusalReason(p: Product, q: Quote, rec: Pick<ParcelRecord, "class"> | null | undefined, noi: number): string | null {
+/** The engine's reason for writing nothing (buy.rs buy_quote), in a few words. */
+const REFUSED: Record<string, string> = {
+  closed: "Not lending now", condition: "Poor condition", minloan: "Below minimum loan", classes: "Apartments only",
+  capital: "Short of capital", borrower: "At its limit for you", guarantor: "Net worth too low",
+};
+
+/** Why this lender will not lend, for its row. Null when it will. */
+export function refusalReason(q: Quote, rec: Pick<ParcelRecord, "class"> | null | undefined): string | null {
   if (q.principal > 0) return null;
-  if (q.bind === "closed") return "Not lending now";
-  if (q.bind === "condition") return "Poor condition";
-  if (q.bind === "minloan") return "Below minimum loan";
-  // The engine answers "income" for these two as well: a lender for apartments
-  // only, and a loan under that lender's own minimum.
-  if (p.classes && rec && !p.classes.includes(rec.class)) return "Apartments only";
-  if (p.minLoan && noi > 0) return "Below minimum loan";
-  return rec?.class === "land" ? "No loan on this lot" : "NOI too low";
+  return REFUSED[q.bind as string] ?? (rec?.class === "land" ? "No loan on this lot" : "NOI too low");
 }
 
 /** The line under the lenders when the picked one writes nothing. */
-export function noLoanLine(p: Product | undefined, q: Quote, rec: Pick<ParcelRecord, "class"> | null | undefined, noi: number): string | null {
+export function noLoanLine(p: Product | undefined, q: Quote, rec: Pick<ParcelRecord, "class"> | null | undefined): string | null {
   if (!p) return null;
-  const why = refusalReason(p, q, rec, noi);
+  const why = refusalReason(q, rec);
   return why ? `${p.lender}: ${why}.` : null;
 }
 

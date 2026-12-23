@@ -138,3 +138,31 @@ fn main() {
     a_firm_holds_the_whole_price_of_a_bid_it_will_pay_in_cash();
     a_firm_bids_on_a_small_lot_with_the_cash_it_will_pay();
 }
+
+/// A lender that writes nothing names its own reason: the money it has left, not the building's income.
+#[cfg_attr(test, test)]
+fn a_lender_out_of_capital_says_so() {
+    use engine_rs::month::{buy, playerquote as pq, quote as qt};
+    let p = town();
+    with_held(|s| {
+        // your net worth out of the way: it is its own reason
+        s.cash = JsNum(1e9);
+        let deed = |s: &mut GameState, id: &str| {
+            let pr = qt::product_by_id(id).unwrap();
+            p.0.iter().filter(|(b, _)| !taken(s, b)).filter_map(|(b, _)| lots::resolve_rec_only(&p, s, b)).filter(|r| r.class == AssetClass::Office && r.bldgArea.0 > 0.0)
+                .take(200).collect::<Vec<_>>().into_iter().find_map(|r| {
+                    let v = s.streetDeedValue.as_ref()?.get(&r.bbl)?.0;
+                    (v >= 1e6 && buy::buy_quote(s, &p, &r.bbl, v, pr.id, 1.0).principal > 0.0).then_some((r, v))
+                })
+        };
+        let id = ["harbor", "alden"].into_iter().find(|id| qt::product_by_id(id).is_some_and(|x| pq::product_open(s, &x))).expect("an open bank");
+        let (rec, price) = deed(s, id).expect("a building this bank lends on");
+        let lender = qt::product_by_id(id).unwrap().lender;
+        let mut say = |change: &dyn Fn(&mut GameState), price: f64| { let mut x = s.clone(); change(&mut x); let q = buy::buy_quote(&mut x, &p, &rec.bbl, price, id, 1.0); (q.principal, q.bind) };
+        assert_eq!(say(&|x| for l in x.lenders.as_mut().unwrap() { if l.name == lender { l.capital = JsNum(0.0); } }, price), (0.0, "capital"));
+        assert_eq!(say(&|_| {}, 20_000.0), (0.0, "minloan"), "a price too small for the least it lends");
+        assert_eq!(say(&|x| x.cash = JsNum(-1e10), price), (0.0, "guarantor"), "a firm worth nothing signs no guarantee");
+        Ok(())
+    })
+    .unwrap();
+}

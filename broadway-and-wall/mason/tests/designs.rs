@@ -114,7 +114,9 @@ fn every_design_takes_the_players_steps() {
                 if l == 0 {
                     let mut plain = out::Out::default();
                     plain.put(&was, key, 1, out::Place::default());
-                    if o.triangles() > (plain.triangles() * 16 / 10).max(12_000) { bad.push(format!("{at}: {} triangles, its plain block {}", o.triangles(), plain.triangles())) }
+                    // (more walls and more roofs: up to 2.2 times a light block, 1.6 times one that is heavy already)
+                    let p = plain.triangles();
+                    if o.triangles() > (p * 16 / 10).max((p * 22 / 10).min(40_000)).max(12_000) { bad.push(format!("{at}: {} triangles, its plain block {}", o.triangles(), plain.triangles())) }
                     for yaw in [40.0, 220.0] {
                         let h = look::holes(&o, &look::Cam { dist: 150.0, yaw, pitch: 40.0, zoom: 1.0, size: 0, screen: 2560.0, eye: None }).0;
                         if h > 0.004 { bad.push(format!("{at}: {:.1}% of it is see-through", h * 100.0)) }

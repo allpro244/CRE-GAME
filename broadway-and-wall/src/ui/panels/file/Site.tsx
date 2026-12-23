@@ -290,10 +290,10 @@ export function SiteStage({ bbl, game, parcels, mine = true }: { bbl: string; ga
   const show = hot ?? ctx.pick;
   const sel = show ? lots.find((l) => l.bbl === show) : null;
   const joined = new Set(ctx.joins.flatMap((j) => siteDeeds(game, j)));
-  // a scale bar: a round number of metres about a fifth of the plan
-  const want = (W / 5) * mPerPx;
+  // a scale bar: a round number of feet about a fifth of the plan
+  const want = (W / 5) * mPerPx * 3.28084;
   const mag = Math.pow(10, Math.floor(Math.log10(want)));
-  const metres = [1, 2, 5].map((k) => k * mag).filter((m) => m <= want).pop() ?? mag;
+  const feet = [1, 2, 5].map((k) => k * mag).filter((m) => m <= want).pop() ?? mag;
   const onPick = (l: Lot) => {
     if (l.site) { ctx.setPick(null); return; }
     ctx.setPick(ctx.pick === l.bbl ? null : l.bbl);
@@ -331,9 +331,9 @@ export function SiteStage({ bbl, game, parcels, mine = true }: { bbl: string; ga
         {lots.filter((l) => canJoin.has(l.bbl) && !joined.has(l.bbl)).map((l) => (
           <text key={"p" + l.bbl} x={l.cx} y={l.cy} className="pf-site-plus" textAnchor="middle" dominantBaseline="middle">+</text>
         ))}
-        <g transform={`translate(${W - 14 - metres / mPerPx},${H - 14})`} className="pf-site-scale">
-          <path d={`M0,-4 V0 H${(metres / mPerPx).toFixed(1)} V-4`} />
-          <text x={(metres / mPerPx) / 2} y={-7} textAnchor="middle">{metres} m</text>
+        <g transform={`translate(${W - 14 - feet * 0.3048 / mPerPx},${H - 14})`} className="pf-site-scale">
+          <path d={`M0,-4 V0 H${(feet * 0.3048 / mPerPx).toFixed(1)} V-4`} />
+          <text x={(feet * 0.3048 / mPerPx) / 2} y={-7} textAnchor="middle">{feet} ft</text>
         </g>
       </svg>
       <div className="pf-site-read">

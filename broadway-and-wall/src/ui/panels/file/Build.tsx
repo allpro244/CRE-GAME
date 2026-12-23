@@ -1074,7 +1074,7 @@ function Fold({ title, start = false, children }: { title: string; start?: boole
     </div>
   );
 }
-const away = (km: number) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`);
+const away = (km: number) => (km < 0.3 ? `${Math.round(km * 3280.84)} ft` : `${(km * 0.621371).toFixed(1)} mi`);
 const usesWord = (uses: BuiltClass[]) => uses.map((u) => devUseLabel(u).toLowerCase()).join(" or ");
 
 /** While a sheet is being read: never "none", which would be an answer. */
@@ -1210,7 +1210,7 @@ function YourProFormaTable({ d }: { d: DeskScheme }) {
   const G = { per: gross }, R = { per: rentable };
   return (
     <div className="bd-proforma">
-      <div className="pf-head">Costs <span className="pf-sub">{sf(Math.round(gross))} gross</span></div>
+      <div className="pf-head">Costs, <span className="pf-sub">{sf(Math.round(gross))} gross</span></div>
       <table className="pf-table"><tbody>
         {head("$/sf")}
         {row("Construction", p.hardCost, { ...G, ...(p.bid ? { sub: `${p.bid.name} bid` } : {}) })}
@@ -1224,7 +1224,7 @@ function YourProFormaTable({ d }: { d: DeskScheme }) {
         {row("Land", p.landBasis + p.landCarry, { ...G, sub: "incl. carry" })}
         {row("Total cost", p.basisTotal + d.hedge, { ...G, total: true })}
       </tbody></table>
-      <div className="pf-head">Income, your study <span className="pf-sub">{sf(Math.round(rentable))} rentable</span></div>
+      <div className="pf-head">Income, your study, <span className="pf-sub">{sf(Math.round(rentable))} rentable</span></div>
       <table className="pf-table"><tbody>
         {head("$/sf")}
         {y ? y.lines.map((l) => (
@@ -1245,7 +1245,7 @@ function YourProFormaTable({ d }: { d: DeskScheme }) {
         {row("Loan interest", debt, { ...R, neg: true, sub: p.commitment > 0 ? "IO" : "no loan" })}
         {row("Cash flow", net ? net.noi - debt : null, { ...R, total: true, neg: !!net && net.noi < debt })}
       </tbody></table>
-      <div className="pf-head">Returns <span className="pf-sub">{sf(Math.round(gross))} gross</span></div>
+      <div className="pf-head">Returns, <span className="pf-sub">{sf(Math.round(gross))} gross</span></div>
       <table className="pf-table pf-returns"><tbody>
         {head("$/sf")}
         {row("Lease-up rent loss", y ? y.forgone : null, { ...G, sub: "beyond the reserve" })}
@@ -1469,7 +1469,7 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
     <div className="pf-strip" data-trying={st.trying || undefined} data-waiting={d.waiting || undefined}>
       {p ? (
         <div className="pf-strip-figs">
-          {fig("Total cost", usd(p.basisTotal + d.hedge), `takes ${p.months} months`)}
+          {fig("Total cost", usd(p.basisTotal + d.hedge), `${p.months} mo build`)}
           {fig("Yield on cost", now?.yoc != null ? pct2(now.yoc) : "", now?.yoc != null ? "your study" : ask)}
           {fig("Profit", now?.profit != null ? signed(now.profit) : "", now?.profit != null ? "your study" : ask, (now?.profit ?? 0) < 0)}
           {fig("Equity", d.waiting && !(d.need.whole > 0) ? "…" : usd(d.need.whole), d.waiting && !(d.need.whole > 0) ? "" : d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${compact(d.have - d.need.whole)} available`, !!d.purse.closed || d.short > 0, spareNote(d.purse.fund))}
@@ -1479,15 +1479,15 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
       <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || st.trying || taken} title={d.why ?? undefined} onClick={() => { take(); breakGround(d, bbl); }}>
         {d.why && !(d.waiting && p) ? offLabel(d, usd) : taken ? "Breaking ground" : `Break ground, ${usd(d.need.dayOne)} today`}
       </button>
-      {p && <CashLater p={p} margin={d.need.margin} what="builds" />}
+      {p && <CashLater p={p} margin={d.need.margin} />}
     </div>
   );
 }
 
 /** What the button does not take today: the equity still to come as the work goes on, and the cushion you must be able to fund. */
-function CashLater({ p, margin, what }: { p: DevPlan; margin: number; what: string }) {
+function CashLater({ p, margin }: { p: DevPlan; margin: number }) {
   const later = p.equity - p.equityAtClose;
-  return <div className="pf-fx-note">{later >= 500 ? `${usd(later)} more as it ${what}, ` : ""}{usd(margin)} contingency.</div>;
+  return <div className="pf-fx-note">{later >= 500 ? `${usd(later)} during construction, ` : ""}{usd(margin)} contingency.</div>;
 }
 /** A click that has been taken and not yet answered: true until the game changes, or six seconds pass (it was refused). */
 function useTaken(game: GameState | null): [boolean, () => void] {
@@ -2080,7 +2080,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
       {plan && now && (
         <div className="pf-strip pf-strip-convert">
           <div className="pf-strip-figs">
-            {stripFig("Total cost", usd(plan.basisTotal), `takes ${plan.months} months`)}
+            {stripFig("Total cost", usd(plan.basisTotal), `${plan.months} mo build`)}
             {stripFig("Yield on cost", now.yoc != null ? pct2(now.yoc) : "", now.yoc != null ? "your study" : ask)}
             {stripFig("Profit", now.profit != null ? signed(now.profit) : "", now.profit != null ? "your study" : ask, (now.profit ?? 0) < 0)}
             {stripFig("Equity", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${compact(have - need)} available`, !!purse.closed || short > 0, spareNote(purse.fund))}
@@ -2091,7 +2091,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
             onClick={() => { take(); useStore.getState().convertUse(bbl, target, mixed); }}>
             {short > 0 ? `Short ${usd(short)}` : taken ? "Starting" : `Convert, ${usd(cash.dayOne)} today`}
           </button>
-          <CashLater p={plan} margin={cash.margin} what="is rebuilt" />
+          <CashLater p={plan} margin={cash.margin} />
         </div>
       )}
     </div>

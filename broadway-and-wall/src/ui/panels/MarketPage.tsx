@@ -568,8 +568,7 @@ function BrokerShops() {
           <div className="deal" style={{ marginTop: 14 }}>
             <div className="deal-head">Your standing with brokers</div>
             <div className="hint" style={{ marginTop: 0 }}>
-              Each deal you close through a broker adds one, and each early listing you pass up takes one away. At {EARLY_FEES}, it shows you about half its listings {EARLY_WINDOW_M} months
-              before anyone else. A long time without a deal halves the count.
+              +1 per closed deal, −1 per early listing passed up. At {EARLY_FEES}: about half its listings, {EARLY_WINDOW_M} mo early. Halves after a long gap.
             </div>
             <div className="grid" style={{ gridTemplateColumns: "max-content 1fr" }}>
               {shops.map((sh) => {
@@ -759,7 +758,7 @@ function BuyBoxEditor() {
       <button type="button" className={"lens-btn" + (box.land ? " lens-on" : "")} aria-pressed={!!box.land}
         title="Lots priced at or below residual land value"
         onClick={() => set({ ...box, land: !box.land || undefined })}>
-        Land worth building
+        Land that pencils
       </button>
       <label className="buybox-field">Min cap rate
         <input type="number" step="0.25" min="0" max="20" value={box.minCap ?? ""} placeholder="any"
@@ -1194,7 +1193,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                 })()}
                 {rec.address}
                 {/* THE ADDRESS, THEN THE TAGS: ahead of it, one tag alone pushed it out of the cell */}
-                {yours && <span className="chip">OWNED</span>}
+                {yours && <span className="chip">Owned</span>}
                 {/* WHY IT IS FOR SALE — a tag only when the sale is not
                     ordinary (cleanup plan §3: "VOLUNTARY" sat on 50 of 55
                     rows). An ordinary reason rides in the row's tooltip. */}
@@ -1226,7 +1225,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                     return (
                       <span className="chip" style={{ opacity: 0.7 }}
                         title={`No residual land value at current rents. Asking ${ask$} per lot sf.`}>
-                        DOES NOT PENCIL
+                        Does not pencil
                       </span>
                     );
                   }
@@ -1244,7 +1243,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                 })()}
                 {/* a landmark is flagged on the listing, not first found at the demolish button (owner, 2026-12-12) */}
                 {game.landmarks?.[li.bbl] !== undefined && <span className="chip" title="No demolition or additions">LANDMARK</span>}
-                {game.landmarks?.[li.bbl] === undefined && game.landmarkCalendar?.[li.bbl] && <span className="chip" title="Landmark vote pending. If approved, no demolition or additions">LANDMARK VOTE</span>}
+                {game.landmarks?.[li.bbl] === undefined && game.landmarkCalendar?.[li.bbl] && <span className="chip" title="Landmark vote pending. If approved, no demolition or additions">Landmark vote</span>}
                 {r.boxed && <span className="chip chip-pencils" title="Meets your buying criteria">MATCH</span>}
                 {yours && h?.sale?.bids && h.sale.bids.length > 0 && (
                   <span className="dim"> {h.sale.bids.length} bid{h.sale.bids.length === 1 ? "" : "s"}, best {usd(h.sale.bids[0].price)}</span>

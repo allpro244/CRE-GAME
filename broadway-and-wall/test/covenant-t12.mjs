@@ -20,7 +20,9 @@
 //   (iv)  a coverage cure lands T-12 coverage on the covenant and is booked as
 //         principal repaid;
 //   (v)   a swept loan whose year recovers is released after two passing
-//         quarter-end tests — about six months, never two.
+//         quarter-end tests — about six months, never two;
+//   (vii) an automatic cure is paid only when the cash passes the test, and
+//         then it passes to the dollar; short of that nothing is paid.
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -102,7 +104,7 @@ const perQ = {};
 for (const c of cures) perQ[Math.floor(c.m / 3)] = (perQ[Math.floor(c.m / 3)] ?? 0) + 1;
 check(Object.values(perQ).every((n) => n <= 1), `at most one coverage cure a quarter (${cures.length} in 27 months; the monthly test paid four in m13-m16)`);
 for (const c of cures) {
-  check(c.d !== null && c.d >= c.min - 0.01, `m${c.m}: after the cure T-12 coverage ${c.d?.toFixed(3)} is on the ${c.min.toFixed(2)}x covenant`);
+  check(c.d !== null && c.d >= c.min && c.d < c.min + 0.01, `m${c.m}: after the cure T-12 coverage ${c.d?.toFixed(5)} is on the ${c.min.toFixed(2)}x covenant`);
   check(c.swept || Math.abs(c.borrowed + c.paid) <= 1, `m${c.m}: the cure is principal repaid (borrowed ${K(c.borrowed)} = -${K(c.paid)})`);
 }
 
@@ -201,6 +203,49 @@ console.log("\n(vi) — a hand-written cure follows the same rule as the automat
   const a = run(false), b = run(true);
   check(!a.err && a.ltvOk && !a.sweep, `LTV-only breach: a paydown that cures LTV lifts the sweep (${a.err ?? `sweep ${a.sweep}`})`);
   check(!b.err && b.ltvOk && b.sweep, `coverage breach on the record: an LTV cheque alone leaves the trap (${b.err ?? `sweep ${b.sweep}`})`);
+}
+
+console.log("\n(vii) — a cure is paid when it cures, and not otherwise\n");
+{
+  const cured = (s, share) => {
+    const h = s.holdings[B], L = h.loan;
+    L.sweep = false; L.cleanQs = 0; L.breachMs = 0; delete L.dscrFail; delete L.curedPaid;
+    s.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 };
+    delete s.noAutoCure;
+    E.touched(s);
+    const need = E.equityCureNeed(E.resolveRec(parcels, s, B), s, h, parcels);
+    s.cash = Math.round(share === undefined ? L.balance : need * share);
+    E.touched(s);
+    const n = adv(s), L1 = n.holdings[B].loan;
+    return { need, paid: L1.curedPaid ?? 0, sweep: L1.sweep, short: n.news.some((x) => x.q === n.month && /Covenant breach.*nothing was paid/.test(x.text)),
+      d: E.dscr(E.resolveRec(parcels, n, B), n, n.holdings[B]), min: L1.minDSCR, pmt: L1.monthlyPmt };
+  };
+  // coverage at a spread of depths under the test: each cure paid in full passes, whatever the payment rounds to
+  let failed = 0, ran = 0;
+  for (const depth of [0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6]) {
+    const s = beforeQuarterEnd(g), h = s.holdings[B], L = h.loan;
+    L.minDSCR = 1.2;
+    h.noi12 = Array(12).fill(L.monthlyPmt * 1.2 * depth);
+    const r = cured(s);   // cash for the whole loan: what the month's own income leaves to cure can be well over what was needed before it
+    if (!(r.paid > 0) && !r.sweep) continue;   // the month's own income carried the year over the test
+    ran++;
+    if (!(r.paid > 0) || r.sweep || !(r.d >= r.min)) { failed++; console.log(`    depth ${depth}: need ${K(r.need)}, paid ${K(r.paid)}, coverage ${r.d?.toFixed(5)} of ${r.min}, sweep ${r.sweep}`); }
+  }
+  check(ran >= 4 && failed === 0, `${ran - failed} of ${ran} cures paid in full pass the test they were paid for`);
+  const s = beforeQuarterEnd(g), h = s.holdings[B];
+  h.loan.minDSCR = 1.2;
+  h.noi12 = Array(12).fill(h.loan.monthlyPmt * 0.7);
+  const r = cured(s, 0.4);
+  check(r.paid === 0 && r.sweep, `with 40% of the ${K(r.need)} it takes, nothing is paid (${K(r.paid)}) and the sweep starts`);
+  check(r.short, "and the notice says what passing takes and what cash there is");
+  // the last interest-only month: tested on the interest-only payment, so cured on it too
+  const io = beforeQuarterEnd(g), k = io.holdings[B], L = k.loan;
+  L.minDSCR = 1.2; L.ioUntilM = io.month + 1;
+  const ioPmt = Math.ceil(L.balance * L.ratePct / 1200);
+  L.monthlyPmt = ioPmt;
+  k.noi12 = Array(12).fill(ioPmt * 1.2 * 0.8);
+  const bal = L.balance, q = cured(io, 3), least = bal - q.d * q.pmt / 1.2 / (L.ratePct / 1200);
+  check(q.paid > 0 && !q.sweep && Math.abs(q.paid - least) < bal * 0.005, `the last interest-only month is cured on the payment it was tested on (${K(q.paid)} paid, about ${K(least)} passes)`);
 }
 
 console.log(bad ? `\n${bad} check(s) failed.` : "\nAll checks pass.");

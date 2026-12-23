@@ -48,7 +48,8 @@ console.log("balloons");
   const s = structuredClone(g);
   const h = s.holdings[a.bbl];
   const value = E.ownedHoldingValue(s, parcels, h);
-  h.loan = { product: "savings", principal: value * 0.4, balance: value * 0.4, ratePct: 6, amortYears: 30, monthlyPmt: 1000, maturityM: s.month + 10, startM: s.month - 50 };
+  h.loan = { product: "savings", principal: value * 0.4, balance: value * 0.4, ratePct: 6, amortYears: 30, monthlyPmt: 1000, maturityM: s.month + 10,
+    spread: 2, originM: s.month - 50, ioUntilM: 0, minDSCR: 0, maxLTV: 9, sweep: false, cleanQs: 0 };
   const it = E.attentionItems(s, parcels).find((x) => x.key.startsWith(`balloon:${a.bbl}`));
   ok(it && it.soft && it.key.endsWith(":rolls"), `a 40% LTV balloon that any desk renews is a soft notice (${it?.key})`);
   ok(/renews on its own/.test(it?.label ?? ""), `and says who renews it: "${(it?.label ?? "").slice(0, 110)}"`);
@@ -72,7 +73,7 @@ console.log("letters stop the clock the month they arrive");
 {
   const s0 = structuredClone(g);
   s0.holdings[a.bbl].autoLease = false;
-  const letter = { id: 987654, bbl: a.bbl, kind: "new", name: "Test Tenant & Co", sf: 4000, rentPsf: 40, termM: 60, arrivedM: s0.month, expiresM: s0.month + 3 };
+  const letter = { id: 987654, bbl: a.bbl, kind: "new", name: "Test Tenant & Co", sf: 4000, rentPsf: 40, termM: 60, sector: "law", credit: 1, tiPsf: 0, freeM: 0, net: false, arrivedM: s0.month, expiresM: s0.month + 3 };
   const stop = E.stopRule(structuredClone(s0), parcels);
   const s1 = structuredClone(s0);
   s1.lois = [...(s1.lois ?? []), letter];

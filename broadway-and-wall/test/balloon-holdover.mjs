@@ -153,6 +153,8 @@ console.log("\nBALLOON HOLDOVER — the desk extends once, or files\n");
     // the coupon clears many times over; the payoff does not
     g.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 };
     g.cash = Math.min(h.loan.balance * 0.2, h.loan.monthlyPmt * 24);
+    // the firm is not left to refinance it and pay the gap (case E below): the pull-back alone is under test
+    g.noAutoCure = true;
     return { g, bbl, h };
   };
   for (const [name, run] of [["the July docket", (g) => E.reinstateFundedForeclosures(g, parcels)], ["the monthly tick", (g) => E.tickWorkouts(g, parcels)]]) {
@@ -163,6 +165,109 @@ console.log("\nBALLOON HOLDOVER — the desk extends once, or files\n");
     const early = filed(8);
     run(early.g);
     check(early.g.workouts?.[early.bbl]?.stage === "notice", `${name}: 8 months past, inside the holdover year, a fundable coupon still pulls it back (${early.g.workouts?.[early.bbl]?.stage ?? "no file"})`);
+  }
+}
+
+// ---- THE DAY A LOAN COMES DUE, AND THE FILE AFTER IT (the player's own loan bugs, 2026-12-22). Each case is one loan on
+// one building, so the month's books are the loan's own.
+const K = (x) => `$${Math.round(x / 1e3)}K`;
+const month = (g) => { const n = E.advanceMonth(g, parcels, bbls, adjacency); return { n, b: n.booksMonthly.at(-1), said: n.news.filter((x) => x.q === n.month).map((x) => x.text).join(" || ") }; };
+const ltvLoan = (g, bbl, ltv) => {
+  const h = g.holdings[bbl], L = h.loan;
+  L.balance = L.principal = Math.round(E.ownedHoldingValue(g, parcels, h) * ltv);
+  L.monthlyPmt = Math.round((L.balance * L.ratePct) / 1200); L.ioUntilM = g.month + 120; L.minDSCR = 0; L.maxLTV = 9;
+  g.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 };
+  return L;
+};
+const fileOn = (g, bbl) => { const L = g.holdings[bbl].loan; L.maturityM = g.month - 1; E.openWorkout(g, bbl, "balloon", Math.round(L.balance * 1.01)); return g.workouts[bbl]; };
+const lineFull = (g) => { const lim = E.locLimit(g, parcels); g.loc = { balance: lim, drawnTotal: lim, interestPaid: 0 }; };
+
+console.log("\nD. paying a defaulted loan monthly costs what the notice says\n");
+{
+  const { g, bbl } = setUp(4242);
+  const L = ltvLoan(g, bbl, 1.4);
+  fileOn(g, bbl);
+  g.cash = L.monthlyPmt * 8; lineFull(g);
+  const says = Math.round(L.monthlyPmt * 1.15);
+  const on = E.serviceWorkout(g, bbl, true, parcels);
+  const { n, b } = month(on.s);
+  // the line's own interest is booked beside it: the same month without the monthly payment is what that costs
+  const off = month(structuredClone(g)).b;
+  const extra = b.debtSvc - off.debtSvc;
+  check(!on.err && n.workouts[bbl].servicedMs === 1, `the month counts as paid (${on.err ?? n.workouts[bbl].servicedMs})`);
+  check(Math.abs(L.monthlyPmt + extra - says) <= 1, `${K(says)} a month on the notice; charged ${Math.round(L.monthlyPmt)} with the building's payment and ${Math.round(extra)} on top`);
+}
+
+console.log("\nE. a new loan that is short: the player pays the gap, not the loan\n");
+{
+  const { g, bbl } = setUp(4242);
+  const L = ltvLoan(g, bbl, 0.98);
+  g.cash = L.balance * 3; L.maturityM = g.month + 1;
+  const r = month(g), l1 = r.n.holdings[bbl].loan;
+  check(!!l1 && l1.balance < L.balance && l1.originM === r.n.month, `a new loan of ${K(l1?.balance ?? 0)} on the ${K(L.balance)} owed`);
+  check(!!l1 && Math.abs(r.b.borrowed + (L.balance - l1.balance)) <= 1, `the other ${K(L.balance - (l1?.balance ?? 0))} came from cash (booked ${K(r.b.borrowed)}), with ${K(g.cash)} there to pay it all`);
+  // nobody lends on it: the balance is repaid with no fee for a loan that was never made
+  const none = setUp(4242), L0 = ltvLoan(none.g, none.bbl, 0.98);
+  none.g.cash = L0.balance * 3; L0.maturityM = none.g.month + 1;
+  for (const l of none.g.lenders) l.failedM = none.g.month;
+  const r0 = month(none.g);
+  check(!r0.n.holdings[none.bbl].loan && Math.abs(r0.b.borrowed + L0.balance) <= 1, `no lender open: the ${K(L0.balance)} is repaid (booked ${K(r0.b.borrowed)})`);
+  check(r0.b.debtSvc <= L0.monthlyPmt + 1, `and no fee is charged on it (debt service ${Math.round(r0.b.debtSvc)}, the month's payment ${L0.monthlyPmt})`);
+}
+
+console.log("\nF. a renewal over the player's limit waits for the player\n");
+{
+  const { g, bbl } = setUp(4242);
+  const L = ltvLoan(g, bbl, 0.4);
+  L.product = "savings"; L.floating = false; L.ratePct = 1.5; L.monthlyPmt = Math.round((L.balance * 1.5) / 1200);
+  g.cash = L.balance * 3; L.maturityM = g.month + 1;
+  const free = month(structuredClone(g));
+  check(free.n.holdings[bbl].loan?.renewedM === free.n.month, `with no limit it renews on its own (${free.n.holdings[bbl].loan?.ratePct}% after 1.5%)`);
+  g.debtPolicy = { rollMaxJumpBp: 100 };
+  const stop = (mo) => { const s = structuredClone(g); s.holdings[bbl].loan.maturityM = s.month + mo; return E.attentionItems(s, parcels).find((x) => x.key.startsWith(`balloon:${bbl}`)); };
+  const [far, near, last] = [stop(12), stop(6), stop(1)];
+  check(!far.soft && !near.soft && near.critical && last.critical && new Set([far.key, near.key, last.key]).size === 3, `it stops the clock three times on the way (${[far, near, last].map((x) => x.key.split(":").slice(2).join(":")).join(", ")})`);
+  const r = month(structuredClone(g)), l1 = r.n.holdings[bbl].loan;
+  check(l1?.balance === L.balance && r.n.workouts?.[bbl]?.cause === "balloon" && Math.abs(r.b.borrowed) < 1, `over the limit it is neither renewed nor paid off (${K(l1?.balance ?? 0)} owed, file ${r.n.workouts?.[bbl]?.cause ?? "none"})`);
+  check(/over your limit of 1.00/.test(r.said), "and the news says it was the limit");
+  // a floating loan beside a fixed one: over its own benchmark, whatever short rates are today
+  const f = structuredClone(g), F = f.holdings[bbl].loan;
+  F.product = "cordage"; F.floating = true; F.spread = 9; F.ratePct = 2;
+  f.holdings[bbl].loan.maturityM = f.month + 6;
+  const it = E.attentionItems(f, parcels).find((x) => x.key.startsWith(`balloon:${bbl}`));
+  check(it.key.endsWith(":rolls"), `a 9-point floater reading 2% today is not a rate rise to a fixed loan (${it.key.split(":").slice(2).join(":")})`);
+}
+
+console.log("\nG. a player who asked to be asked is not cured by his firm\n");
+{
+  const { g, bbl } = setUp(4242);
+  const L = ltvLoan(g, bbl, 0.4);
+  fileOn(g, bbl);
+  g.cash = L.balance * 3;
+  const ask = structuredClone(g); ask.noAutoCure = true;
+  const r = month(ask);
+  check(!!r.n.workouts?.[bbl] && Math.abs(r.b.borrowed) < 1, `asked: the file stays and nothing is paid (${K(-r.b.borrowed)})`);
+  const pay = E.cureWorkout(structuredClone(r.n), parcels, bbl);
+  check(!pay.err && !pay.s.workouts?.[bbl], `his own payment still clears it (${pay.err ?? "cleared"})`);
+  const auto = month(g);
+  check(!auto.n.workouts?.[bbl] && Math.abs(auto.b.borrowed) < 1 && auto.n.holdings[bbl].loan?.renewedM === auto.n.month, `left to the firm, it is refinanced in full and the balance stays borrowed (${K(-auto.b.borrowed)} paid down)`);
+}
+
+console.log("\nH. an extension's higher rate is charged on a floating loan\n");
+{
+  const { g, bbl } = setUp(4242);
+  const L = ltvLoan(g, bbl, 1.4);
+  L.product = "cordage"; L.floating = true; L.bench = "short"; L.spread = 4; delete L.cap; L.ratePct = 5; L.lender = "Cordage Debt Partners";
+  g.cash = L.balance * 0.3; lineFull(g);
+  fileOn(g, bbl);
+  const r = E.requestForbearance(g, parcels, bbl);
+  check(!r.err, `the extension is granted (${r.err ?? "yes"})`);
+  if (!r.err) {
+    const bump = +(r.s.holdings[bbl].loan.ratePct - L.ratePct).toFixed(2);
+    const n = month(r.s).n, l1 = n.holdings[bbl].loan;
+    const bench = n.econ.shortIndex;
+    check(bump > 0 && Math.abs(l1.ratePct - (bench + 4 + bump)) < 0.02, `next month it charges ${l1.ratePct}%: the benchmark ${bench.toFixed(2)}, the 4.00 margin and the ${bump} step`);
+    check(l1.monthlyPmt >= Math.floor((l1.balance * l1.ratePct) / 1200), "and the payment covers it");
   }
 }
 

@@ -269,28 +269,36 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                 let roll = match (rec.as_ref(), p, snap.as_mut(), dv.as_mut()) {
                     (Some(rec), Some(p), Some(sn), Some(dv)) if !workout => {
                         let lad = crate::month::balloon::balloon_ladder(s, dv, p, sn, h, rec, l.balance.0);
-                        let clears = lad.principal >= l.balance.0 && (lad.principal >= l.balance.0 + lad.fee || crate::month::credit::fundable_now(s, dv, p, sn, true) >= lad.fee);
-                        Some((lad, clears))
+                        Some((lad, crate::month::credit::fundable_now(s, dv, p, sn, true)))
                     }
                     _ => None,
                 };
                 let due = format!("{a}: loan due {}, {}", month_label(l.maturityM.0), in_months(mo));
                 let far = if mo > 6.0 { "far" } else { "near" };
-                let max_jump = s.debtPolicy.as_ref().and_then(|d| d.rollMaxJumpBp).map(|v| v.0);
-                let jump = match &roll { Some((lad, true)) => round((lad.rate_pct - l.ratePct.0) * 100.0), _ => 0.0 };
-                match (&roll, max_jump) {
-                    (Some((lad, true)), Some(mj)) if jump > mj => out.push(item(format!("balloon:{}:{far}:jump", h.bbl),
-                        format!("{due}. {} would renew it at about {}%, {} points above today's rate. Your limit is {}", lad.product.lender, fx(lad.rate_pct, 2), fx(jump / 100.0, 2), fx(mj / 100.0, 2)))),
-                    (Some((lad, true)), _) => out.push(Item { soft: Some(true), ..item(format!("balloon:{}:{far}:rolls", h.bbl),
-                        format!("{due}. It renews on its own with {} at about {}% unless you refinance or sell", lad.product.lender, fx(lad.rate_pct, 2))) }),
-                    _ => out.push(Item { critical: crit_or_none(mo <= 6.0), ..item(format!("balloon:{}:{far}:gap", h.bbl),
-                        match &roll {
-                            // the new loan covers the old one: only its fee is missing
-                            Some((lad, _)) if lad.principal >= l.balance.0 => format!("{due}. It can renew with {}, but you cannot pay the {} fee", lad.product.lender, money(lad.fee)),
-                            Some((lad, _)) => format!("{due}. Today a lender would renew only {} of the {} owed. Pay it down, refinance or sell first", money(lad.principal), money(l.balance.0)),
-                            None => due.clone(),
-                        }) }),
-                }
+                // what happens on the day, worked out as the day will (playerloans.rs settle_maturity)
+                out.push(match roll {
+                    None => Item { critical: crit_or_none(mo <= 6.0), ..item(format!("balloon:{}:{far}:gap", h.bbl), due) },
+                    Some((lad, have)) => {
+                        let (bal, lender) = (l.balance.0, lad.product.lender);
+                        if let Some((jump, limit)) = crate::month::balloon::over_roll_limit(s, l, &lad) {
+                            // over his limit it does not renew, so he is stopped a year out, six months out and in the last month
+                            Item { critical: crit_or_none(mo <= 6.0), ..item(format!("balloon:{}:{}:jump", h.bbl, if mo <= 1.0 { "last" } else { far }),
+                                format!("{due}. The best new loan is {}. That is over your limit of {}, so it will not renew on its own. Refinance, repay or sell", crate::month::balloon::offer_words(l, &lad, jump), fx(limit / 100.0, 2))) }
+                        } else if lad.principal >= bal && (lad.principal >= bal + lad.fee || have >= lad.fee) {
+                            Item { soft: Some(true), ..item(format!("balloon:{}:{far}:rolls", h.bbl),
+                                format!("{due}. It renews on its own with {lender} at about {}%{} unless you refinance or sell", fx(lad.rate_pct, 2), if lad.product.floating { " floating" } else { "" })) }
+                        } else {
+                            let gap = max(0.0, bal - lad.principal);
+                            let words = if gap <= 0.0 { format!("It can renew with {lender}, but you cannot pay the {} fee", money(lad.fee)) }
+                                else if lad.principal > lad.fee && have >= gap + lad.fee {
+                                    format!("Today a lender would renew only {} of the {} owed. The other {} and a {} fee come from your cash and line of credit, unless you refinance or sell first", money(lad.principal), money(bal), money(gap), money(lad.fee))
+                                } else if have >= bal { format!("No lender would renew it today, so the {} owed comes from your cash and line of credit, unless you sell first", money(bal)) }
+                                else if lad.principal > 0.0 { format!("Today a lender would renew only {} of the {} owed. Pay it down, refinance or sell first", money(lad.principal), money(bal)) }
+                                else { format!("No lender would renew the {} owed today. Pay it down or sell first", money(bal)) };
+                            Item { critical: crit_or_none(mo <= 6.0), ..item(format!("balloon:{}:{far}:gap", h.bbl), format!("{due}. {words}")) }
+                        }
+                    }
+                });
             }
             if l.sweep { swept.push(h.bbl.clone()); }
             let ms = l.arrearsMs.map_or(0.0, |v| v.0);
@@ -339,7 +347,8 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         let mo = fc.maturityM.0 - month;
         if mo <= 12.0 && mo > 0.0 {
             out.push(Item { critical: crit_or_none(mo <= 6.0), ..item(format!("facility-balloon:{}", if mo > 6.0 { "far" } else { "near" }),
-                format!("Portfolio facility with {} due {}, {}", fc.lender, month_label(fc.maturityM.0), in_months(mo))) });
+                format!("Portfolio facility with {} due {}, {}{}", fc.lender, month_label(fc.maturityM.0), in_months(mo),
+                    s.debtPolicy.as_ref().and_then(|d| d.rollMaxJumpBp).map_or(String::new(), |v| format!(". It renews on its own only if the rate rises by {} points or less", fx(v.0 / 100.0, 2))))) });
         }
         if fc.sweep == Some(true) || fc.breachedSince.is_some() {
             out.push(item("facility-sweep".into(), format!("Portfolio facility covenant broken: {} is using every pledged building's cash flow to pay the loan down", fc.lender)));
@@ -383,7 +392,10 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         let label = if stage == "foreclosure" { format!("{} has started foreclosure on {a}. It is sold at auction {}", w.lender, in_months(left)) }
             else if servicing { format!("{a}: loan in default, but you are keeping up the payments ({} months paid)", ns(w.servicedMs.map_or(0.0, |v| v.0))) }
             else { format!("{} wants {} on {a} {}, or it starts foreclosure", w.lender, money(w.cure.0), within(left)) };
-        out.push(Item { critical: crit_or_none(stage == "foreclosure" || !servicing), ..item(format!("workout:{}:{stage}{}", w.bbl, if servicing { ":paying" } else { "" }), label) });
+        // a player who asked to be asked is not cured by his firm, so he is stopped once more before the auction
+        let last = stage == "foreclosure" && left <= 1.0 && s.noAutoCure == Some(true);
+        let label = if last { format!("{label}. Pay {} to keep it", money(w.cure.0)) } else { label };
+        out.push(Item { critical: crit_or_none(stage == "foreclosure" || !servicing), ..item(format!("workout:{}:{stage}{}{}", w.bbl, if servicing { ":paying" } else { "" }, if last { ":last" } else { "" }), label) });
     }
     let talks: Vec<Talks> = s.talks.as_ref().map(|t| t.0.iter().map(|(_, x)| x.clone()).collect()).unwrap_or_default();
     for t in &talks {

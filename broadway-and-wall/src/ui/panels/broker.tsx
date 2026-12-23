@@ -123,7 +123,7 @@ export function BrokerCalls() {
       </div>
       {game.brokersOff
         ? <div>Calls are off: no new off market offers or early listings.{calls.length ? " Offers below stay open until they expire." : ""}</div>
-        : calls.length === 0 && <div>None this month. Brokers call owners who close the deals they agree to.</div>}
+        : calls.length === 0 && <div>None this month.</div>}
       {calls.length > 0 && (
         <div className="tb-scroll"><table className="tb">
           <thead>

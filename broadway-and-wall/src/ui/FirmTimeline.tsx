@@ -44,15 +44,13 @@ MILESTONE_LABEL.century = "100 years in the city";
 
 /** What a building is used for, as the event log names it. */
 const useWord = (use?: string) => (use === "multifamily" ? "apartments" : use ?? "mixed use");
-/** The street's nickname after "Known as": the engine writes "who has…" and "whose…" with no noun in front. */
-const asFirm = (t: string) => t.replace(/^who /, "a firm that ").replace(/^whose /, "a firm whose ");
 /** A signed area with a true minus sign. */
 const signedSf = (v: number) => `${v < 0 ? "−" : ""}${fmtSf(Math.abs(v))}`;
 
 type Tone = "plain" | "gold" | "danger" | "dim";
 type Cat =
   | "founding" | "bought" | "sold" | "build" | "delivered" | "planning"
-  | "sponsor" | "milestone" | "epithet" | "swan" | "seizure" | "over";
+  | "sponsor" | "milestone" | "swan" | "seizure" | "over";
 
 interface Row {
   key: string;
@@ -140,7 +138,7 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
           key: `bought:${bbl}:${e.m}`, m: e.m,
           text: `Bought ${addr(bbl)}`,
           amount: e.amount ? usd(e.amount) : undefined,
-          detail: e.outcome ? `Closed ${e.outcome}.` : undefined,
+          detail: e.outcome ? `Sale process: ${e.outcome}` : undefined,
           bbl, tone: "plain", cat: "bought",
         });
       } else if (e.kind === "build-start" && e.party === short) {
@@ -173,7 +171,7 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
       key: `bought:${h.bbl}:${h.boughtM}`, m: h.boughtM,
       text: `Bought ${addr(h.bbl)}`,
       amount: usd(h.costBasis),
-      detail: "Cost basis, with closing costs and any 1031 exchange.",
+      detail: "Cost basis, incl. closing costs.",
       bbl: h.bbl, tone: "plain", cat: "bought",
     });
     if (h.deliveredM !== undefined) {
@@ -209,14 +207,6 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
     const label = MILESTONE_LABEL[id];
     if (!label) continue;
     push({ key: `milestone:${id}`, m, text: `Milestone: ${label.replace(/\.$/, "")}`, tone: "gold", cat: "milestone" });
-  }
-
-  for (const ep of game.firm?.epithets ?? []) {
-    push({
-      key: `epithet:${ep.id}`, m: ep.sinceM,
-      text: `Known as ${asFirm(ep.text)}`,
-      tone: "gold", cat: "epithet",
-    });
   }
 
   // The city's weather — level events and bank seizures. Dimmed: these are

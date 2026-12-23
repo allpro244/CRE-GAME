@@ -365,7 +365,7 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
       <Acts>
         <button type="button" className="btn btn-sm btn-sell" disabled={I.bad}
           onClick={() => useStore.getState().listSale(bbl, ask, mode, I.ins ?? undefined)}>
-          List it at {usd(ask)}
+          List at {usd(ask)}
         </button>
       </Acts>
     </>

@@ -24,6 +24,7 @@ use crate::fmath::{cos, exp, exp_col, log};
 use super::pows::pow;
 use crate::fmt::{number_to_string, to_fixed, to_locale_string};
 use crate::jsnum::{fixed, max, min, round};
+use crate::state::whole;
 use crate::state::{JsMap, JsNum, TypedArray};
 use crate::state::types::{
     EconFlatSpace, FlatRoll, FlatRollCqItem, FlatRollLItem, GameState, HomeBuyer, HouseholdArrays as Cols, HouseholdFlows,
@@ -3027,7 +3028,7 @@ pub fn seed_household_register(s: &mut GameState, parcels: &P) -> Reg {
     }
     for i in 0..n_of(&r) { open_perm_income(&mut a, i, &mo.x); }
     mo.R.done(s);
-    r.a = Some(a);
+    r.a = Some(a.into());
     r
 }
 
@@ -3038,7 +3039,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     if s.households.as_ref().unwrap().a.is_none() { panic!("households: a packed register (unpackHouseholds) is not ported"); }
     // the register leaves the state for the month (a stand-in holds its place for the causes, `with_reg`)
     let reg = s.households.as_mut().unwrap();
-    let mut a = reg.a.take().unwrap();
+    let mut a = whole(reg.a.take().unwrap());
     // (the stand-in goes without the long lists no cause reads)
     let lists = (reg.firmHc.take(), reg.unitMemo.take(), reg.buyers.take());
     let stand_in = reg.clone();
@@ -3804,7 +3805,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     }
     write_out_why(&mut mo, s, parcels, &mut r);
     if D.is_some() { roll_spend_year(s, &mut r, &a); }
-    r.a = Some(a);
+    r.a = Some(a.into());
     *s.households.as_mut().unwrap() = r;
     mo.R.done(s);
 }
@@ -3836,13 +3837,13 @@ fn surpluses(mo: &Mo, r: &Reg, a: &Cols, H: &HomeMkt) -> Vec<(usize, f64)> {
 pub fn investable_surplus(s: &mut GameState) -> Option<(f64, f64)> {
     s.households.as_ref()?;
     if s.households.as_ref().unwrap().a.is_none() { panic!("households: a packed register (unpackHouseholds) is not ported"); }
-    let a = s.households.as_mut().unwrap().a.take().unwrap();
+    let a = whole(s.households.as_mut().unwrap().a.take().unwrap());
     let mo = mo_outside(s);
     let H = home_market(&mo.x);
     let r = s.households.as_ref().unwrap();
     let (mut dollars, mut savers) = (0.0, 0.0);
     for (i, over) in surpluses(&mo, r, &a, &H) { dollars += a.wt.get(i) * over; savers += a.wt.get(i); }
-    s.households.as_mut().unwrap().a = Some(a);
+    s.households.as_mut().unwrap().a = Some(a.into());
     Some((dollars, savers))
 }
 /// households.ts commitSavings: savers put up to `alloc` of what they hold over their goal into a fund, the largest
@@ -3850,7 +3851,7 @@ pub fn investable_surplus(s: &mut GameState) -> Option<(f64, f64)> {
 pub fn commit_savings(s: &mut GameState, amount: f64, alloc: f64) -> (f64, f64) {
     if s.households.is_none() || !(amount > 0.0) { return (0.0, 0.0); }
     if s.households.as_ref().unwrap().a.is_none() { panic!("households: a packed register (unpackHouseholds) is not ported"); }
-    let mut a = s.households.as_mut().unwrap().a.take().unwrap();
+    let mut a = whole(s.households.as_mut().unwrap().a.take().unwrap());
     let mo = mo_outside(s);
     let H = home_market(&mo.x);
     let r = s.households.as_ref().unwrap();
@@ -3865,7 +3866,7 @@ pub fn commit_savings(s: &mut GameState, amount: f64, alloc: f64) -> (f64, f64) 
         taken += w * put; rest -= w * put;
         savers += w * (put / each);
     }
-    s.households.as_mut().unwrap().a = Some(a);
+    s.households.as_mut().unwrap().a = Some(a.into());
     (taken, savers)
 }
 

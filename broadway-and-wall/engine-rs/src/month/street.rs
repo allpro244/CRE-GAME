@@ -251,7 +251,7 @@ fn read_lot(s: &GameState, recs: Recs, bbl: &str) -> LotRead {
 /// syncStreetRolls (streetRolls.ts) over `bbls`
 pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls: &[String]) {
     let opening = s.econ.streetRolls.is_none();
-    if s.econ.streetRolls.is_none() { s.econ.streetRolls = Some(JsMap::new()); }
+    if s.econ.streetRolls.is_none() { s.econ.streetRolls = Some(JsMap::new().into()); }
     // each lot is read first, shared out: what the loops below write (the registers, the firms looking, the pre-lets) moves
     // no record, and no lot but its own on a register
     let read: Vec<LotRead> = {
@@ -321,7 +321,7 @@ pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls:
 
 /// syncFlats: blocks of flats join and leave the street (after the town's founding)
 fn sync_flats(s: &mut GameState, bbls: &[String], read: &[LotRead], opening: bool) {
-    if s.econ.flatRolls.is_none() { s.econ.flatRolls = Some(JsMap::new()); }
+    if s.econ.flatRolls.is_none() { s.econ.flatRolls = Some(JsMap::new().into()); }
     let year = T::START_YEAR + (s.month.0 / 12.0).floor();
     for (bbl, lot) in bbls.iter().zip(read) {
         if !lot.homes { if lot.on_homes { s.econ.flatRolls.as_mut().unwrap().remove(bbl); } continue; }

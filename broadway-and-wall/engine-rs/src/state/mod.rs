@@ -9,6 +9,15 @@
 //! not declare, a type that does not hold what the game puts in it).
 pub mod types;
 pub mod patch;
+#[cfg(target_arch = "wasm32")]
+pub mod later;
+#[cfg(target_arch = "wasm32")]
+pub use later::{whole, Later};
+/// A big field of the state: in the page's own engine it is read when something reads it (later.rs), here it is itself.
+#[cfg(not(target_arch = "wasm32"))]
+pub type Later<T> = T;
+#[cfg(not(target_arch = "wasm32"))]
+pub fn whole<T>(x: Later<T>) -> T { x }
 
 use serde::de::{Deserializer, MapAccess, Visitor};
 use serde::ser::{SerializeMap, Serializer};

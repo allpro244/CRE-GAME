@@ -20,3 +20,33 @@ html.godot-shell .godot-chips .map-badge { pointer-events: auto; }
 .app .toast-report .btn { flex: none; }
 .app .toast-report-x { flex: none; border: 0; background: none; color: var(--text-3); font: inherit; padding: 4px; cursor: pointer; }
 .app .toast-report-x:hover { color: var(--text); }
+
+/* walk mode (ui/WalkHud.tsx, godot/walk.ts) */
+html.walk-held, html.walk-held * { cursor: none !important; }
+.walk-dot {
+  position: fixed; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; z-index: 22; pointer-events: none;
+  background: rgb(255 255 255 / 0.85); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+}
+.walk-keys {
+  position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 22; pointer-events: none;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; max-width: 90vw; padding: 8px 16px;
+  color: #fff; background: rgb(16 18 22 / 0.62); border-radius: 999px; font: 500 12px/1.4 var(--font-ui);
+  animation: walk-keys linear both;
+}
+.walk-keys span { white-space: nowrap; }
+.walk-keys kbd { margin-right: 6px; padding: 1px 6px; border-radius: 5px; background: rgb(255 255 255 / 0.16); font: 600 11px/1.5 var(--font-ui); }
+@keyframes walk-keys { 0% { opacity: 0; } 5%, 85% { opacity: 1; } 100% { opacity: 0; } }
+
+/* the person dragged onto the map (ui/WalkDrop.tsx) */
+.walker { display: block; width: 13px; height: 18px; fill: currentColor; }
+.app .walker-btn { cursor: grab; touch-action: none; }
+.app .walker-btn .walker { fill: #d08a12; }
+.walk-drop { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; }
+.walk-drop-man { position: absolute; left: -17px; top: -2px; transform-origin: 17px 2px; transition: transform 0.12s; }
+.walk-drop .walker { width: 34px; height: 48px; fill: #f3ab2b; stroke: #3b2703; stroke-width: 0.9; stroke-linejoin: round; filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.35)); }
+.walk-drop.no .walker { fill: #b9b9b9; stroke: #444; opacity: 0.75; }
+.walk-drop-name {
+  position: absolute; left: 24px; top: 12px; padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+  color: #fff; background: rgb(16 18 22 / 0.78); font: 600 12px/1.4 var(--font-ui);
+}
+.walk-drop.no .walk-drop-name { background: rgb(150 32 24 / 0.88); }

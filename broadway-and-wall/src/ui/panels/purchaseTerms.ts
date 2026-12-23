@@ -65,61 +65,53 @@ export const depositAt = (price: number) => Math.round(price * DEPOSIT_PCT);
 /** Why a price cannot be agreed today: the deposit is paid from cash and the line of credit on the spot. */
 export function depositShortLine(price: number, purse: number, cash = 0): string | null {
   const due = depositAt(price);
-  return due > purse ? `The deposit on ${usd(price)} is ${usd(due)}. ${cash < 0 ? `Your cash is ${usd(-cash)} below zero` : `You have ${usd(Math.max(0, purse))}`}.` : null;
+  return due > purse ? `Deposit on ${usd(price)}: ${usd(due)}. ${cash < 0 ? `Cash is overdrawn ${usd(-cash)}` : `Available: ${usd(Math.max(0, purse))}`}.` : null;
 }
 
-// ---------------------------------------------------------------- a loan in plain words
+// ---------------------------------------------------------------- loan terms
 // The product labels ("7 yr, 25-yr am · −25bps") are the engine's, and saved
-// loans carry them. These sentences are built from the same fields instead.
+// loans carry them. The terms on screen are built from the same fields.
 
 const yearsOf = (months: number) => Math.round(months / 12);
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+type Terms = Pick<LoanProduct, "termM" | "ioM" | "amortYears" | "floating">;
 
-/** "7 year loan, paid down over 25 years" */
-export function loanWords(p: Pick<LoanProduct, "termM" | "ioM" | "amortYears" | "floating">): string {
-  const pay = p.ioM >= p.termM ? "interest only" : `paid down over ${p.amortYears} years`;
-  return `${yearsOf(p.termM)} year loan, ${p.floating ? "floating rate, " : ""}${pay}`;
+/** "7 yr fixed, 25 yr amort", "3 yr floating, IO", "10 yr fixed, 2 yr IO, 30 yr amort" */
+export function loanWords(p: Terms): string {
+  const pay = p.ioM >= p.termM ? "IO" : `${p.ioM > 0 ? `${yearsOf(p.ioM)} yr IO, ` : ""}${p.amortYears} yr amort`;
+  return `${yearsOf(p.termM)} yr ${p.floating ? "floating" : "fixed"}, ${pay}`;
 }
 
-/** The same with its interest-only years, for the picked loan. */
-export function loanWordsLong(p: Pick<LoanProduct, "termM" | "ioM" | "amortYears" | "floating">): string {
-  if (!(p.ioM > 0) || p.ioM >= p.termM) return loanWords(p);
-  return `${yearsOf(p.termM)} year loan, ${p.floating ? "floating rate, " : ""}interest only for ${plural(yearsOf(p.ioM), "year")}, then paid down over ${p.amortYears} years`;
-}
-
-/** "Up to 69% of price · 8.45% interest · 8.56% with fees" */
+/** "69% LTV, 8.45%, 8.56% all-in" */
 export function quoteWords(q: Quote, price: number): string {
-  return `Up to ${Math.round((100 * q.principal) / Math.max(1, price))}% of price · ${q.ratePct.toFixed(2)}% interest · ${q.allInPct.toFixed(2)}% with fees`;
+  return `${Math.round((100 * q.principal) / Math.max(1, price))}% LTV, ${q.ratePct.toFixed(2)}%, ${q.allInPct.toFixed(2)}% all-in`;
 }
 
-/** What to know before you sign, on hover: the test it keeps running, who is liable, the short life. */
+/** The terms that can cost you the building: who is liable, and any test that runs for the life of the loan. */
 export function loanFacts(p: Product): string {
   return [
-    `${loanWordsLong(p)}. After ${plural(yearsOf(p.termM), "year")} you repay what is left, or take a new loan.`,
-    p.ltvMaintenance ? `The loan must stay under ${Math.round(p.maxLTV * 100)}% of the building's value for its whole life.` : "The loan is measured against the building's value only on the day you close.",
-    p.recourse ? "If you default, the lender can come after your firm's other money." : "If you default, the lender can take the building but not your firm's other money.",
-    p.bridge ? "Short money for a building that is not full yet. Plan how you will repay it." : "",
-  ].filter(Boolean).join("\n");
+    p.recourse ? "Recourse to the firm." : "Non-recourse.",
+    p.ltvMaintenance ? `LTV covenant ${Math.round(p.maxLTV * 100)}% for the full term.` : "",
+  ].filter(Boolean).join(" ");
 }
 
 /** Why this lender will not lend, in a few words for its row. Null when it will. */
 export function refusalReason(p: Product, q: Quote, rec: Pick<ParcelRecord, "class"> | null | undefined, noi: number): string | null {
   if (q.principal > 0) return null;
   if (q.bind === "closed") return "Not lending now";
-  if (q.bind === "condition") return "Building in poor condition";
-  if (q.bind === "minloan") return "Loan would be too small";
+  if (q.bind === "condition") return "Poor condition";
+  if (q.bind === "minloan") return "Below minimum loan";
   // The engine answers "income" for these two as well: a lender for apartments
   // only, and a loan under that lender's own minimum.
-  if (p.classes && rec && !p.classes.includes(rec.class)) return "Lends on apartments only";
-  if (p.minLoan && noi > 0) return "Loan would be too small";
-  return rec?.class === "land" ? "Will not lend on this lot" : "Income too low";
+  if (p.classes && rec && !p.classes.includes(rec.class)) return "Apartments only";
+  if (p.minLoan && noi > 0) return "Below minimum loan";
+  return rec?.class === "land" ? "No loan on this lot" : "NOI too low";
 }
 
-/** The sentence under the lenders when the picked one writes nothing. */
+/** The line under the lenders when the picked one writes nothing. */
 export function noLoanLine(p: Product | undefined, q: Quote, rec: Pick<ParcelRecord, "class"> | null | undefined, noi: number): string | null {
-  if (!p) return "You pay the whole price in cash.";
+  if (!p) return null;
   const why = refusalReason(p, q, rec, noi);
-  return why ? `${p.lender} will not lend: ${why[0].toLowerCase()}${why.slice(1)}. Pay all cash or choose another lender.` : null;
+  return why ? `${p.lender}: ${why}.` : null;
 }
 
 /** Why the largest loan this lender offers is not larger. Null when there is no loan. */
@@ -127,37 +119,32 @@ export function loanLimitLine(p: Product | undefined, q: Quote, price: number): 
   if (!(q.principal > 0)) return null;
   const got = `${Math.round((100 * q.principal) / Math.max(1, price))}%`;
   const usual = `${Math.round(q.ltvCap * 100)}%`;
-  const tested = p?.floating ? " The payments are tested at a higher rate, in case rates rise." : "";
+  const tested = p?.floating ? " Tested at a stressed rate." : "";
   switch (q.bind as string) {
-    case "guarantor": return `The most this lender will lend is ${usd(q.principal)}, because it wants your firm to be worth at least the loan.`;
-    case "appraisal": return `The lender appraises the property at ${usd(q.appraised ?? 0)} and lends on that. The ${usd(q.overpay ?? 0)} you pay above it must be your own money.`;
-    case "ltv": return `The most this lender lends today is ${usual} of the price.`;
+    case "guarantor": return `Max loan ${usd(q.principal)}, limited by firm net worth.`;
+    case "appraisal": return `Sized on a ${usd(q.appraised ?? 0)} appraisal. The ${usd(q.overpay ?? 0)} above it is all equity.`;
+    case "ltv": return `Max LTV ${usual}.`;
     case "stab": return Math.abs(q.principal - STAB_LTV * q.stabValue) < 1
-      ? `The most this lender will lend is ${Math.round(STAB_LTV * 100)}% of the ${usd(q.stabValue)} the building should be worth once it is full. On today's income it would lend less.`
-      : `This lender looks at the ${usd(q.stabValue)} the building should be worth once it is full, but lends no more than ${got} of the price today.`;
+      ? `Max loan ${Math.round(STAB_LTV * 100)}% of ${usd(q.stabValue)} stabilized value.`
+      : `Max LTV ${got}, sized on ${usd(q.stabValue)} stabilized value.`;
     case "dscr": return q.modelBound
-      ? `The building's income limits this loan to ${got} of the price. Income is ${q.uwDscr.toFixed(2)}× the loan payments, and this lender judges a larger loan too risky.${tested}`
-      : `The building's income limits this loan to ${got} of the price. This lender wants income of at least ${q.reqDscr.toFixed(2)}× the loan payments, and here it is ${q.uwDscr.toFixed(2)}×.${tested}`;
-    case "dy": return `The building earns too little for a larger loan. This lender would otherwise go to ${usual} of the price.`;
-    default: return `This lender would go to ${usual} of the price today, but offers you ${got}${q.advanceWhy ? `: ${q.advanceWhy}` : ", because of tight credit and your record with lenders"}.`;
+      ? `Limited to ${got} LTV by the lender's risk model at ${q.uwDscr.toFixed(2)}x DSCR.${tested}`
+      : `Limited to ${got} LTV by DSCR: ${q.uwDscr.toFixed(2)}x, min ${q.reqDscr.toFixed(2)}x.${tested}`;
+    case "dy": return `Limited to ${got} LTV by debt yield. Usual max ${usual}.`;
+    default: return `Limited to ${got} LTV, usual max ${usual}${q.advanceWhy ? `: ${q.advanceWhy}` : ". Tight credit and your borrowing record"}.`;
   }
 }
 
-/**
- * THE CHEAPEST LOAN, AND WHAT THE BIGGEST ONE COSTS MORE. The same comparison
- * as the engine's desk advice (quotes.rs desk_advice), in a newcomer's words:
- * the second sentence comes only when the largest loan is a short bridge loan
- * on a building that is already let, where the cheap one would do.
- */
+/** The cheapest loan, and what the largest costs over it when that one is short bridge money on a leased building. */
 export function cheapestLoanLine(offers: { p: Product; q: Quote }[], alreadyLet: boolean): string | null {
   const live = offers.filter((o) => o.q.principal > 0);
   const best = [...live].sort((a, b) => a.q.allInPct - b.q.allInPct)[0];
   if (!best) return null;
-  const first = `Cheapest loan: ${best.p.lender}, ${best.q.allInPct.toFixed(2)}% with fees.`;
+  const first = `Cheapest: ${best.p.lender}, ${best.q.allInPct.toFixed(2)}% all-in.`;
   const most = [...live].sort((a, b) => b.q.principal - a.q.principal)[0];
   const extra = most.q.principal - best.q.principal;
   if (!alreadyLet || !most.p.bridge || most.p.id === best.p.id || extra <= 0) return first;
-  return `${first} ${most.p.lender} lends ${usd(extra)} more, costs ${(most.q.allInPct - best.q.allInPct).toFixed(2)} points more a year and must be repaid in ${plural(yearsOf(most.p.termM), "year")}.`;
+  return `${first} ${most.p.lender}: ${usd(extra)} more proceeds, +${Math.round((most.q.allInPct - best.q.allInPct) * 100)} bps, due in ${yearsOf(most.p.termM)} yr.`;
 }
 
 /** Every line between the price and the cheque. The quote carries all but the closing costs, which are what is left. */
@@ -186,18 +173,14 @@ export function buyerPlanWords(plan: string | undefined): string {
   return `Plans ${words}.${wants ? ` Wants ${wants[1]}% a year${wants[2] === "unlevered" ? " before any loan" : ""}.` : ""}`;
 }
 
-/**
- * WHO ELSE IS AFTER IT. Two dozen firms can be in talks over one building: past
- * eight, the count and the first six, and `rest` holds the others for the hover.
- */
-export function otherFirmsLine<F extends { name: string; state: string; offer: unknown; why?: string | null }>(live: F[], also: (f: F) => string = () => "") {
-  const words = live.map((f) => `${f.name} (${f.offer ? "offer in" : f.state === "walked"
-    ? `gone${f.why === "pursuit" ? ", busy with other deals" : f.why === "past-limit" ? ", the price is over its limit" : ""}`
-    : "no offer this month"}${also(f)})`);
-  if (live.length <= 8) return { line: `Other firms in talks: ${words.join(" · ")}.`, rest: undefined };
+/** Other firms in talks: how many have an offer in and how many have none, then up to eight names, those with offers first. */
+export function otherFirmsLine<F extends { name: string; state: string; offer: unknown }>(live: F[]): { count: string; names: string } {
   const now = live.filter((f) => f.offer).length;
-  const head = now === 0 ? "No other firm has an offer in" : now === 1 ? "1 other firm has an offer in" : `${now} other firms have an offer in`;
-  return { line: `${head}, of ${live.length} that came to talk. The first: ${words.slice(0, 6).join(" · ")}. Point here to see the other ${live.length - 6}.`, rest: words.slice(6).join("\n") };
+  const out = live.filter((f) => !f.offer && f.state === "walked").length, talking = live.length - now - out;
+  const names = [...live].sort((a, b) => Number(!!b.offer) - Number(!!a.offer))
+    .map((f) => `${f.name}${f.offer ? "" : f.state === "walked" ? " (out)" : " (no offer)"}`);
+  return { count: [now > 0 ? `${now} offer${now === 1 ? "" : "s"}` : "", talking > 0 ? `${talking} in talks, no offer` : "", now + talking === 0 ? `${out} dropped out` : ""].filter(Boolean).join(", "),
+    names: names.slice(0, 8).join(", ") + (names.length > 8 ? ` and ${names.length - 8} more` : "") };
 }
 
 /** Why a bid is gone. The last round leaves the bid's old note on it (actions/sell.rs best_and_final), so only a walk or a withdrawal is quoted. */

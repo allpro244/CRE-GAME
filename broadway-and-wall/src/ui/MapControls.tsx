@@ -2,6 +2,8 @@ import { useStore, type Lens, type MapFilter } from "@/state/store";
 import DemandKey, { SiteKey } from "./DemandKey";
 import { useSyncExternalStore } from "react";
 import { GODOT, godotWalk } from "@/godot/bridge";
+import { walk } from "@/godot/walk";
+import { WalkerButton } from "./WalkDrop";
 
 import { lensActive, toggleLens } from "@/map/siteLens";
 
@@ -21,6 +23,7 @@ const FILTERS: readonly { id: MapFilter; label: string; title: string }[] = [
 
 export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrbit: (degrees: number) => void }) {
   const walking = useSyncExternalStore(godotWalk.subscribe, godotWalk.get);
+  const held = useSyncExternalStore(walk.subscribe, () => walk.get().held);
   const next = orbit === 72 ? 38 : orbit === 38 ? 20 : 72;
   const lens = useStore((s) => s.lens);
   const setLens = useStore((s) => s.setLens);
@@ -39,6 +42,8 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
   const setHoverCard = useStore((s) => s.setHoverCard);
   // A desk covers the map; its controls go with it.
   if (page !== "none" && !mapOnly) return null;
+  // On the street there is no map to colour: only the way back to it, once there is a cursor to press it with.
+  if (walking) return held ? null : <div className="map-controls" role="toolbar" aria-label="Map view"><BackToMap /></div>;
   return (
     <div className={"map-controls" + (carded ? " map-controls-carded" : "")} role="toolbar" aria-label="Map view">
       {lensActive(lens, "demand") && <DemandKey />}
@@ -118,7 +123,7 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
           <span className="map-controls-label">Names</span>
         </button>
       </div>
-      {GODOT && !walking && (
+      {GODOT && (
         <button type="button" className={"map-controls-btn map-controls-cam" + (orbit !== 72 ? " on" : "")}
           title={`Camera angle, now ${orbit}°. Click for ${next === 72 ? "the wide map" : next === 38 ? "a district" : "the skyline"} (${next}°). It shows once you zoom in. Drag with the right button to turn the view.`}
           aria-label={`Camera angle, ${orbit} degrees. Switch to ${next} degrees`}
@@ -127,32 +132,24 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
           <span className="map-controls-label">Camera angle</span>
         </button>
       )}
-      {GODOT && <WalkSwitch />}
+      {GODOT && (
+        <>
+          <span className="map-controls-sep" aria-hidden="true" />
+          <div className="map-controls-group" role="group" aria-label="Walk"><WalkerButton /></div>
+        </>
+      )}
     </div>
   );
 }
 
-/** HERO (Godot shell only): walk the street as the hero, or fly back to the map camera.
- *  Same as F2; the state shown is the one Godot reports. */
-function WalkSwitch() {
-  const walking = useSyncExternalStore(godotWalk.subscribe, godotWalk.get);
+/** Back from the street to the map (F2 does the same). */
+function BackToMap() {
   return (
-    <>
-      <span className="map-controls-sep" aria-hidden="true" />
-      <div className="map-controls-group" role="group" aria-label="Walk">
-        <button
-          type="button"
-          className={"map-controls-btn" + (walking ? " on" : "")}
-          aria-pressed={walking}
-          onClick={() => godotWalk.set(!walking)}
-          title={walking
-            ? "Fly back to the map (F2). WASD to move, Shift to sprint, Ctrl to walk, Space to jump, right mouse button to swing."
-            : "Walk the streets (F2)"}
-        >
-          <span className="map-controls-ico" aria-hidden="true">{walking ? "✈" : "🚶"}</span>
-          <span className="map-controls-label">{walking ? "Fly" : "Walk"}</span>
-        </button>
-      </div>
-    </>
+    <div className="map-controls-group" role="group" aria-label="Walk">
+      <button type="button" className="map-controls-btn on" onClick={() => godotWalk.set(false)} title="Back to the map (F2)">
+        <span className="map-controls-ico" aria-hidden="true">◱</span>
+        <span className="map-controls-label">Map</span>
+      </button>
+    </div>
   );
 }

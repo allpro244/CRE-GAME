@@ -21,6 +21,8 @@ import ReadsBoundary from "@/ui/ReadsBoundary";
 import "@/ui/kit/kit.css";
 import "@/ui/press.css";
 import "@/ui/going";
+import WalkHud from "@/ui/WalkHud";
+import WalkDrop from "@/ui/WalkDrop";
 import { GODOT, godotSend, godotWalk, startGodotBridge } from "@/godot/bridge";
 import { GodotHoverCard } from "@/godot/HoverCard";
 import { GodotBadges, GodotEventPops } from "@/godot/Overlays";
@@ -90,6 +92,7 @@ export default function App() {
       {playing && !photoFrame && <ReadsBoundary><TopBar /></ReadsBoundary>}
       {playing && !photoFrame && <ReadsBoundary><MapRail /></ReadsBoundary>}
       {playing && !photoFrame && <ReadsBoundary><MapControls orbit={orbit} setOrbit={setOrbit} /></ReadsBoundary>}
+      {GODOT && playing && !photoFrame && <><WalkHud /><WalkDrop /></>}
       {playing && !photoFrame && <ReadsBoundary><RightPanel /></ReadsBoundary>}
       {!photoFrame && (card === "delivery" || !playing) && <ReadsBoundary><DeliveryCeremony /></ReadsBoundary>}
       {playing && !photoFrame && card === "year" && <ReadsBoundary><YearReview /></ReadsBoundary>}

@@ -734,9 +734,8 @@ func _camera_input(e: InputEvent) -> void:
 		var mm := e as InputEventMouseMotion
 		if drag_l and (mm.position - press_at).length() > 4.0:
 			dragged = true
-		if walking and (drag_l and dragged or drag_r):
-			yaw -= mm.relative.x * 0.004
-			walk_pitch = clampf(walk_pitch - mm.relative.y * 0.004, -WALK_LOOK, WALK_LOOK)
+		if walking:
+			if drag_l and dragged or drag_r: walk_look(-mm.relative.x * 0.004, -mm.relative.y * 0.004)
 		elif drag_l and dragged:
 			var k := dist * 0.0016
 			var right := Vector3(cos(yaw), 0, -sin(yaw))
@@ -938,37 +937,193 @@ func _fly_step(_delta: float) -> void:
 # ------------------------------------------------------------------ walk mode
 
 var walk_keys: Array = []
+var walk_page := false        # the page has the keyboard: its list is the whole truth, and Godot's own is not read
+var walk_hold := false        # the mouse looks around (the page has taken the cursor)
+var walk_looked := -10.0      # when the player last turned the view (seconds)
 
+# (Godot's own list of what is down can keep a key whose release went to the web view or to another window)
 func walk_key(key: Key, code: String) -> bool:
-	return not _keys_blocked() and (code in walk_keys or Input.is_physical_key_pressed(key))
+	return not _keys_blocked() and (code in walk_keys or (not walk_page and Input.is_physical_key_pressed(key)))
 
 
-func set_walking(on: bool) -> void:
-	if on == walking:
+# the player turns the view: radians to the left and up
+func walk_look(left: float, up: float) -> void:
+	if not (is_finite(left) and is_finite(up)):
 		return
-	walk_keys.clear()
+	yaw = wrapf(yaw + left, -PI, PI)
+	walk_pitch = clampf(walk_pitch + up, -WALK_LOOK, WALK_LOOK)
+	walk_looked = Time.get_ticks_msec() / 1000.0
+
+
+# every key let go: another window has the keyboard, or walking begins or ends
+func walk_drop_keys() -> void:
+	walk_keys = []
+	walk_page = false
+	drag_l = false
+	drag_r = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and walking:
+		walk_drop_keys()
+
+
+# A CONTROLLER, if there is one: left stick walks, right stick looks, A jumps, B or the left stick pressed runs, a
+# trigger swings, Y opens what is looked at, X or the right stick pressed changes the view.
+const PAD_LOOK := 2.6         # radians a second with the stick all the way over
+var _pad_was := {}
+
+func pad_stick(x: JoyAxis, y: JoyAxis) -> Vector2:
+	var most := Vector2.ZERO
+	for d in Input.get_connected_joypads():
+		var v := Vector2(Input.get_joy_axis(d, x), Input.get_joy_axis(d, y))
+		if v.length() > most.length(): most = v
+	# nothing in the middle, where a stick never quite rests, and gentle near it
+	var l := minf(1.0, most.length())
+	return most.normalized() * pow(maxf(0.0, l - 0.16) / 0.84, 1.5) if l > 0.16 else Vector2.ZERO
+
+
+func pad_down(b: JoyButton) -> bool:
+	for d in Input.get_connected_joypads():
+		if Input.is_joy_button_pressed(d, b): return true
+	return false
+
+
+func pad_trigger() -> bool:
+	for d in Input.get_connected_joypads():
+		if maxf(Input.get_joy_axis(d, JOY_AXIS_TRIGGER_RIGHT), Input.get_joy_axis(d, JOY_AXIS_TRIGGER_LEFT)) > 0.4: return true
+	return false
+
+
+func _pad_step(delta: float) -> void:
+	if Input.get_connected_joypads().is_empty() or _keys_blocked():
+		return
+	var v := pad_stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
+	if v != Vector2.ZERO:
+		walk_look(-v.x * PAD_LOOK * delta, -v.y * PAD_LOOK * 0.7 * delta)
+	for b in [JOY_BUTTON_Y, JOY_BUTTON_X, JOY_BUTTON_RIGHT_STICK]:
+		var on := pad_down(b)
+		if on and not _pad_was.get(b, false):
+			if b == JOY_BUTTON_Y: _walk_use()
+			else: walk_view()
+		_pad_was[b] = on
+
+
+# the building in the middle of the picture, asked for (shell.gd opens its panel)
+func _walk_use() -> void:
+	pass
+
+
+func walk_view() -> void:
+	if hero: hero.eye.first = not hero.eye.first
+
+
+# `start`: where to stand, {at: Vector2 (x, z), yaw} (walk_drop.gd); without it, the pavement nearest the map's middle
+func set_walking(on: bool, start := {}) -> void:
+	if on == walking:
+		if on and not start.is_empty(): _walk_to(start)
+		return
+	walk_drop_keys()
+	walk_hold = false
+	var from := cam.global_transform
+	var fov := cam.fov
 	walking = on
 	if on:
+		walk_map = {"dist": dist, "yaw": yaw, "pitch_off": pitch_off}
 		_build_walk_grid()
 		walk_pos = Vector3(focus.x, 0.0, focus.z)
-		walk_pitch = 0.0
-		walk_pos = _walk_free(walk_pos)
+		walk_pitch = start.get("pitch", 0.0)
+		if start.is_empty(): walk_pos = _walk_free(walk_pos)
+		else:
+			walk_pos = Vector3(start["at"].x, 0.0, start["at"].y)
+			if is_finite(start.get("yaw", NAN)): yaw = start["yaw"]
 		cam.near = 0.05
-		sun.directional_shadow_max_distance = [120.0, 200.0, 300.0][tier]
-		if atmo:
-			atmo.set_view_dist(0.0)
 		if third_person and ResourceLoader.exists("res://hero.gd"):
 			if not hero:
 				hero = load("res://hero.gd").new()
 				add_child(hero)
-			hero.begin(self, walk_pos)
+			hero.begin(self, walk_pos, not start.is_empty())
 	else:
 		if hero:
 			hero.end()
 		focus = Vector3(walk_pos.x, 0.0, walk_pos.z)
-		dist = max(dist, 120.0)
+		dist = max(float(walk_map.get("dist", dist)), 120.0)
+		pitch_off = walk_map.get("pitch_off", pitch_off)
+		yaw = walk_map.get("yaw", yaw)
 		cam.near = 0.1
+	_walk_flight(from, fov, on)
 	_walk_changed(on)
+
+
+# somewhere else in the town, while walking
+func _walk_to(start: Dictionary) -> void:
+	var from := cam.global_transform
+	if is_finite(start.get("yaw", NAN)): yaw = start["yaw"]
+	walk_pitch = start.get("pitch", 0.0)
+	hero.move_to(Vector3(start["at"].x, 0.0, start["at"].y))
+	_walk_flight(from, cam.fov, true)
+
+
+# DOWN TO THE STREET AND UP AGAIN: the camera flies from where it was to where walk mode or the map puts it, over the
+# roofs and straight down into the street, so nobody loses their place. Any key or click ends it (walk_skip).
+const WALK_FLIGHT := 1.25          # seconds
+var walk_map := {}                 # the map's view when walking began, which leaving goes back to
+var walk_flying := false
+var _wf_from: Transform3D
+var _wf_fov := 72.0
+var _wf_down := true
+var _wf_t := 0.0
+
+func _walk_flight(from: Transform3D, fov: float, down: bool) -> void:
+	_wf_from = from
+	_wf_fov = fov
+	_wf_down = down
+	_wf_t = 0.0
+	walk_flying = walk_flights
+	if not walk_flying: _walk_landed()
+
+var walk_flights := true           # (off for pictures and tests, which want the view at once)
+
+func walk_skip() -> void:
+	if walk_flying: _wf_t = 1.0
+
+
+func _walk_landed() -> void:
+	walk_flying = false
+	if walking:
+		sun.directional_shadow_max_distance = [120.0, 200.0, 300.0][tier]
+		if atmo: atmo.set_view_dist(0.0)
+
+
+# after the camera has been put where it belongs: held back on its way there
+func _walk_flight_step(delta: float) -> void:
+	if not walk_flying: return
+	if walking and not walk_keys.is_empty(): walk_skip()
+	_wf_t = minf(1.0, _wf_t + clampf(real_ms / 1000.0, delta, 0.3) / WALK_FLIGHT)     # (by the clock: a slow computer waits no longer)
+	if _wf_t >= 1.0:
+		_walk_landed()
+		return
+	var to := cam.global_transform
+	cam.global_transform = flight(_wf_from, to, _wf_t, _wf_down)
+	cam.fov = lerpf(_wf_fov, cam.fov, smoothstep(0.0, 1.0, _wf_t))
+	if walking: _set_map_lighting_range(maxf(120.0, cam.global_position.y))
+
+
+# where the eye is, `t` of the way: over the roofs and straight down above the lower end, never across a wall. It looks
+# at the person until it is nearly there, so nobody loses the place. The way up is the way down backwards.
+static func flight(a: Transform3D, b: Transform3D, t: float, down: bool) -> Transform3D:
+	if not down: return flight(b, a, 1.0 - t, true)
+	var u := smoothstep(0.0, 1.0, t)
+	var over := Vector3(b.origin.x, maxf(b.origin.y, lerpf(b.origin.y, a.origin.y, 0.8)), b.origin.z)
+	var at := a.origin.lerp(over, u).lerp(over.lerp(b.origin, u), u)
+	var there := b.origin - at
+	var pitch := asin(clampf(-a.basis.z.y, -1.0, 1.0))
+	if there.length() > 0.01: pitch = lerpf(pitch, asin(clampf(there.y / there.length(), -1.0, 1.0)), smoothstep(0.0, 0.4, t))
+	var last := smoothstep(0.6, 1.0, t)
+	pitch = lerpf(pitch, asin(clampf(-b.basis.z.y, -1.0, 1.0)), last)
+	# (the way it faces is read off its right hand, which is level even looking straight down)
+	var face := lerp_angle(atan2(-a.basis.x.z, a.basis.x.x), atan2(-b.basis.x.z, b.basis.x.x), smoothstep(0.2, 0.9, t))
+	return Transform3D(Basis.from_euler(Vector3(pitch, face, 0.0)), at)
 
 
 func _walk_changed(_on: bool) -> void:
@@ -1032,7 +1187,7 @@ func _walk_step(delta: float) -> void:
 		if walk_key(KEY_S, "KeyS") or walk_key(KEY_DOWN, "ArrowDown"): v -= fwd
 		if walk_key(KEY_D, "KeyD"): v += right
 		if walk_key(KEY_A, "KeyA"): v -= right
-		if walk_key(KEY_LEFT, "ArrowLeft"): yaw += delta * 1.2   # Q/E turn in _process
+		if walk_key(KEY_LEFT, "ArrowLeft"): yaw += delta * 1.2
 		if walk_key(KEY_RIGHT, "ArrowRight"): yaw -= delta * 1.2
 	if v != Vector3.ZERO:
 		var speed := 6.0 if walk_key(KEY_SHIFT, "ShiftLeft") or "ShiftRight" in walk_keys else 1.6
@@ -1305,6 +1460,7 @@ func _process(delta: float) -> void:
 		_fly_step(delta)
 		if walking:
 			camera_by = "walking"
+			_pad_step(delta)
 			_walk_step(delta)
 		camera_by = "the keys or the map camera"
 		var v := Vector3.ZERO
@@ -1315,14 +1471,15 @@ func _process(delta: float) -> void:
 		if keys and Input.is_key_pressed(KEY_S): v -= fwd
 		if keys and Input.is_key_pressed(KEY_D): v += right
 		if keys and Input.is_key_pressed(KEY_A): v -= right
-		if walk_key(KEY_Q, "KeyQ"): yaw += delta * 1.2
-		if walk_key(KEY_E, "KeyE"): yaw -= delta * 1.2
 		if not walking:
+			if keys and Input.is_physical_key_pressed(KEY_Q): yaw += delta * 1.2
+			if keys and Input.is_physical_key_pressed(KEY_E): yaw -= delta * 1.2
 			focus += v * delta * max(6.0, dist * 0.8) * (3.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0)
 			_advance_orbit(delta)
 			_place_map_camera()
+		_walk_flight_step(delta)
 		hover_t += delta
-		if hover_t > 0.1 and not drag_l and not drag_r:
+		if hover_t > 0.1 and not drag_l and not drag_r and not walk_hold:
 			hover_t = 0.0
 			hover_i = _pick(_mouse_pos())
 	_hold_camera()

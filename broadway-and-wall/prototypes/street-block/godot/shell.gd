@@ -328,10 +328,21 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 		"ui":
 			ui_over = bool(m["over"])
 		"ptr":
+			if walk_flying and str(m.get("k", "")) in ["down", "wheel"]: walk_skip()
 			_page_ptr(m)
 		"walkKeys":
-			if walking and not typing:
-				walk_keys = m.get("keys", [])
+			if walking:
+				walk_keys = [] if typing else m.get("keys", [])
+				walk_page = bool(m.get("here", true))
+		"look":
+			if walking: walk_look(float(m.get("x", 0.0)), float(m.get("y", 0.0)))
+		"walkHold":
+			walk_hold = walking and bool(m.get("on", false))
+			if walk_hold: hover_i = -1
+		"walkUse":
+			if walking: _walk_use()
+		"walkView":
+			if walking: walk_view()
 		"typing":
 			typing = bool(m["on"])
 			if typing:
@@ -399,13 +410,19 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			var site: Array = m.get("site", [b]) if b != null else []
 			marks.set_selection(site)
 		"fly":
-			set_walking(false)
+			if walking: return     # (a panel opened on the street: the person stays where they are)
 			_fly(str(m.get("bbl", "")), float(m.get("off", 0.0)))
 		"fit":
 			set_walking(false)
 			_fit(m.get("bbls", []), float(m.get("off", 0.0)))
 		"walk":
 			set_walking(bool(m.get("on", not walking)))
+		"walkTo":      # "Walk here" on a building or a lot, or a place on the corner map (metres east, north)
+			_walk_there(str(m.get("bbl", "")), Vector2(m["x"], -m["y"]) if m.has("x") else Vector2.INF)
+		"walkSkip":
+			walk_skip()
+		"drop":
+			_drop_msg(m)
 		"lens":
 			transit.enabled = m.get("lens") == "demand" and m.get("transit", true)
 			lens_mode = str(m.get("lens", "none"))   # its colours follow in "lensdata"; names and seams read the mode
@@ -717,9 +734,11 @@ func _frame_work(delta: float) -> void:
 	last_os = p
 	super._process(delta)
 	_size_pins()
+	_drop_step(delta)
 	var h := ""
 	var on_station := transit.hover_at(_mouse_pos() if not ui_over else Vector2(-1000, -1000))
-	if not ui_over and not on_station:
+	if drop_at != Vector2.INF: h = last_hover       # (the person being held has the outline)
+	elif not ui_over and not on_station and not walk_hold:
 		# no building under the pointer: the lot under it, looked up as often as city.gd picks (every 0.1 s)
 		h = str(B[hover_i]["b"]["bbl"]) if hover_i >= 0 else (_lot_under(_mouse_pos()) if hover_t == 0.0 else last_hover)
 	if h != last_hover:
@@ -730,11 +749,115 @@ func _frame_work(delta: float) -> void:
 
 func _walk_changed(on: bool) -> void:
 	if on:
+		if web and web.has_method("focus"): web.call("focus")     # (it hears the keys and takes the cursor)
+		hover_i = -1
 		_photo_lens(false)
 		if orbit_mix > 0.0:
 			orbit_mix = 0.0
 			cam.fov = 72.0
 	_send({"t": "walk", "on": on})
+
+
+# THE PERSON ON THE POINTER (src/godot/walkDrop.ts): the page draws them and says where they are held; here is what is
+# under them, looked at again as the map moves. {t:"drop",k:"at"|"off"|"pan"|"down"|"end",x,y} -> {t:"drop",ok,label}
+var dropper: Node3D = null
+var drop_at := Vector2.INF         # where on the window, while they are held over the city
+var drop_pan := Vector2.ZERO       # the map moves under them: right and up, -1 to 1
+var drop_spot := {}
+var drop_said := ""
+var drop_t := 0.0
+
+func _drop_ready() -> bool:
+	return dropper != null and world != null and not B.is_empty() and not raising
+
+
+# (while the town's ground is still to be had: it is let go of once the town stands)
+func _drop_ground() -> void:
+	if not dropper:
+		dropper = preload("res://walk_drop.gd").new()
+		add_child(dropper)
+	dropper.setup(self)
+
+
+func _drop_msg(m: Dictionary) -> void:
+	if not _drop_ready(): return
+	match str(m.get("k", "")):
+		"at", "down":
+			drop_at = Vector2(float(m.get("x", 0.0)), float(m.get("y", 0.0))) * get_viewport().get_visible_rect().size
+			_drop_look()
+			if m["k"] == "down":
+				var s := drop_spot
+				_drop_end()
+				if s.get("ok", false): set_walking(true, s)
+		"pan":
+			drop_pan = Vector2(float(m.get("x", 0.0)), float(m.get("y", 0.0))).limit_length(1.0)
+		"off":
+			_drop_over(m)
+		"end":
+			_drop_end()
+
+
+func _drop_over(_m: Dictionary) -> void:
+	drop_at = Vector2.INF
+	drop_spot = {}
+	drop_said = ""
+	dropper.hide_mark()
+	marks.set_hover("")
+
+
+func _drop_end() -> void:
+	drop_pan = Vector2.ZERO
+	if dropper: _drop_over({})
+
+
+func _drop_look() -> void:
+	var o := cam.project_ray_origin(drop_at)
+	var d := cam.project_ray_normal(drop_at)
+	var i := _pick(drop_at)
+	var bbl := str(B[i]["b"]["bbl"]) if i >= 0 else _lot_under(drop_at)
+	if bbl != "": bbl = marks.roots.get(bbl, bbl)
+	if d.y > -0.01 and i < 0:
+		drop_spot = {"ok": false, "at": Vector2.ZERO, "label": ""}      # (the sky)
+	else:
+		var p := o + d * (-o.y / d.y) if d.y < -0.01 else o
+		if i >= 0:                       # the side of the building the pointer is on, not the street behind it
+			var top := o + d * ((float(B[i]["y1"]) - o.y) / d.y) if d.y < -0.01 else o
+			p = p.lerp(top, 0.5)
+		drop_spot = dropper.spot(Vector2(p.x, p.z), bbl)
+	dropper.show_mark(drop_spot, cam.global_position.distance_to(Vector3(drop_spot["at"].x, 0, drop_spot["at"].y)))
+	marks.set_hover(str(drop_spot.get("bbl", "")))
+	var said := JSON.stringify([drop_spot["ok"], drop_spot["label"]])
+	if said != drop_said:
+		drop_said = said
+		_send({"t": "drop", "ok": drop_spot["ok"], "label": drop_spot["label"]})
+
+
+func _drop_step(delta: float) -> void:
+	if drop_pan != Vector2.ZERO and not walking:
+		focus += (Vector3(cos(yaw), 0, -sin(yaw)) * drop_pan.x + Vector3(-sin(yaw), 0, -cos(yaw)) * drop_pan.y) * delta * maxf(6.0, dist * 0.7)
+	drop_t += delta
+	if drop_at != Vector2.INF and drop_t > 0.05:
+		drop_t = 0.0
+		_drop_look()
+
+
+func _walk_there(bbl: String, q: Vector2) -> void:
+	if not _drop_ready(): return
+	if bbl != "": bbl = marks.roots.get(bbl, bbl)
+	var s: Dictionary = dropper.spot(q, bbl) if q != Vector2.INF else (dropper.front(bbl) if marks.rings.has(bbl) else {})
+	if s.get("ok", false): set_walking(true, s)
+
+
+func _walk_use() -> void:
+	# the building in the middle of the picture, or one just beside it
+	var size := get_viewport().get_visible_rect().size
+	for off in [Vector2.ZERO, Vector2(0, 0.06), Vector2(-0.06, 0), Vector2(0.06, 0), Vector2(0, 0.14), Vector2(-0.12, 0.06), Vector2(0.12, 0.06)]:
+		var at: Vector2 = size * 0.5 + off * size.y
+		var i := _pick(at)
+		var bbl := str(B[i]["b"]["bbl"]) if i >= 0 else _lot_under(at)
+		if bbl != "":
+			_send({"t": "open", "bbl": marks.roots.get(bbl, bbl)})
+			return
 
 
 func _fly(bbl: String, off := 0.0) -> void:
@@ -1103,6 +1226,7 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	_build_owned(owned_list)
 	_build_marks()
 	print("NAMES %d place, %d seams" % [place_labels.size(), C.get("seams", []).size()])
+	_drop_ground()
 	# The town stands: the ground's outlines and lines were read to build it and nothing reads them again, but for
 	# the kerbs (world.gd _site_trucks). streets.gd keeps a copy of its own with the same lists in it.
 	for plan in [C, world.streets.P if world.streets else {}]:
@@ -1178,6 +1302,9 @@ func _clear_city() -> void:
 	proj_key = ""
 	hover_i = -1
 	if walking: set_walking(false)
+	walk_flying = false
+	walk_grid.clear()
+	if dropper: _drop_end()
 	overlay_mi.mesh = null
 	if marks:
 		marks.set_parcels([])
@@ -1302,6 +1429,7 @@ func _blocks_stand() -> void:
 # Build the city from --payload-file, put the camera there (payload metres: x east, y north),
 # save one picture and quit. For checking the look without the game.
 func _one_shot(out: String) -> void:
+	walk_flights = false
 	status.text = ""
 	var frames := 12
 	var motion := ""

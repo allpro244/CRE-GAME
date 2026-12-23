@@ -190,7 +190,7 @@ function whoOwns(game: GameState, parcels: ParcelTable, b: string): Who {
 
 const OWNER_COLOR: Record<Who["kind"], string> = { you: "#c99a3a", firm: "#2b6c99", holder: "#c8c3b6", city: "#5f9a6a", none: "#c8c3b6" };
 const OWNER_LEGEND: { k: Who["kind"]; label: string }[] = [
-  { k: "you", label: "yours" }, { k: "firm", label: "a firm's" }, { k: "holder", label: "a private owner's" }, { k: "city", label: "the city's" },
+  { k: "you", label: "Yours" }, { k: "firm", label: "Firm" }, { k: "holder", label: "Private owner" }, { k: "city", label: "City" },
 ];
 // one hue, light to dark (magnitude)
 const RAMP = ["#e3efec", "#b5d6cf", "#7fb0a6", "#3f8a80", "#1f5f58"];
@@ -345,12 +345,12 @@ export function SiteStage({ bbl, game, parcels, mine = true }: { bbl: string; ga
             <b>{sel.site ? "This site" : sel.rec.address}</b> · {sel.vacant ? "vacant" : useLabel(sel.rec)} · {sf(sel.rec.lotArea)} lot
             {" "}· <b>{sel.who.name}</b> · land <b>${Math.round(sel.psf).toLocaleString()}</b>/sf{sel.far > 0 ? <> · <b>{sel.far.toFixed(1)}</b> times the lot built</> : null}
           </>
-        ) : <>Point at a lot. Click one to read it.{eligible.length ? " A + marks a vacant lot of yours that can join this site." : ""}</>}
+        ) : eligible.length ? "+ Your vacant lot, can be assembled" : null}
       </div>
       <div className="pf-legend">
         {legend.map((l) => <span key={l.label}><i style={{ background: l.c }} />{l.label}</span>)}
-        <span><i className="pf-lg-site" />this site</span>
-        {ctx.joins.length > 0 && <span><i className="pf-lg-join" />joining</span>}
+        <span><i className="pf-lg-site" />This site</span>
+        {ctx.joins.length > 0 && <span><i className="pf-lg-join" />Assembling</span>}
       </div>
     </div>
   );
@@ -362,7 +362,7 @@ export function SiteLensCtl() {
   const L: { k: SiteLens; label: string; hint: string }[] = [
     { k: "owner", label: "Owner", hint: "Who owns each lot" },
     { k: "land", label: "Land $/sf", hint: "What a square foot of each lot's land is worth today" },
-    { k: "far", label: "Built up", hint: "How much floor space stands on each lot, as a multiple of its land" },
+    { k: "far", label: "FAR", hint: "How much floor space stands on each lot, as a multiple of its land" },
   ];
   return (
     <div className="pf-seg-ctl" role="tablist" aria-label="Colour the block by">

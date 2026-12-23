@@ -26,7 +26,8 @@ if (!CHROME) { console.log("page-walk: no Chrome found; set BW_CHROME"); process
 
 const code = (await build({
   stdin: { resolveDir: APP, loader: "ts", contents: `
-    import { startWalk, setWalking, openLooked, lookSettings, walk } from "@/godot/walk";
+    import { startWalk, setWalking, openLooked, lookSettings, showBigMap, walk } from "@/godot/walk";
+    import { keepTown, streetNames, where, stoodAt } from "@/godot/walkMap";
     import { pickUp, drop, dropSaid } from "@/godot/walkDrop";
     import { useStore } from "@/state/store";
     const w = window as any;
@@ -34,7 +35,7 @@ const code = (await build({
     startWalk((m) => { w.sent.push(m); if ((m as any).t === "walk") setWalking((m as any).on); }, (el) => !!el?.closest("#panel"));
     const over = (el: Element | null) => !!el?.closest("#panel, #man");
     document.getElementById("man")!.addEventListener("pointerdown", (e) => pickUp(e, (m) => w.sent.push(m), over));
-    Object.assign(w, { drop, dropSaid, setWalking, openLooked, lookSettings, walk, useStore });` },
+    Object.assign(w, { keepTown, streetNames, where, stoodAt, showBigMap, drop, dropSaid, setWalking, openLooked, lookSettings, walk, useStore });` },
   bundle: true, write: false, format: "iife", platform: "browser", alias: { "@": join(APP, "src") },
   plugins: [{ name: "store", setup(b) {
     b.onResolve({ filter: /^@\/state\/store$/ }, () => ({ path: "store", namespace: "stub" }));
@@ -84,7 +85,7 @@ const until = async (expression, what) => {
   for (let i = 0; i < 80; i++) { if (await js(expression)) return; await sleep(50); }
   assert.fail(what);
 };
-const CODES = { KeyW: ["w", 87], KeyD: ["d", 68], KeyE: ["e", 69], KeyV: ["v", 86], KeyB: ["b", 66], Escape: ["Escape", 27], Space: [" ", 32] };
+const CODES = { KeyM: ["m", 77], KeyW: ["w", 87], KeyD: ["d", 68], KeyE: ["e", 69], KeyV: ["v", 86], KeyB: ["b", 66], Escape: ["Escape", 27], Space: [" ", 32] };
 const key = async (code, up = true) => {
   const p = { code, key: CODES[code][0], windowsVirtualKeyCode: CODES[code][1] };
   await cdp("Input.dispatchKeyEvent", { type: "rawKeyDown", ...p });
@@ -208,6 +209,26 @@ try {
   assert.equal((await last("drop")).x, -1, "the window's edge slides the map");
   await mouse("mouseMoved", 500, 300); await click(500, 300);
   assert.deepEqual((await drops()).slice(-2), ["down", "end"]);
+  // THE CORNER MAP: M opens the big one and gives the cursor back; M, Escape or a press on the city shuts it
+  await js("setWalking(true)"); await until("walk.get().held", "the cursor was not taken");
+  for (const how of ["KeyM", "Escape", "press"]) {
+    await key("KeyM"); await until("walk.get().map && !walk.get().held", "M does not open the map");
+    if (how === "press") await click(500, 300); else await key(how);
+    await until("!walk.get().map && walk.get().held && walk.get().on", `${how} does not shut the map and take the cursor back`);
+  }
+  // the town it draws, and each street named once, on the street
+  const street = await js(`(() => {
+    const lot = (bbl, n, x, y) => ({ bbl, address: n, cls: "office", ring: [[x, y], [x + 10, y], [x + 10, y + 10], [x, y + 10]] });
+    keepTown({ parcels: [lot("1", "10 Elm St", 0, 10), lot("2", "20 Elm St", 60, 10), lot("3", "5 Oak Ave", 110, 40), lot("4", "9 Oak Ave", 110, 70)],
+      ground: { land: [{ r: [[-50, -50, 200, -50, 200, 150, -50, 150]], t: [] }] },
+      lines: { centerline0: [[[-20, 0], [100, 0]], [[100, 0], [100, 120]]] } });
+    return where.town();
+  })()`);
+  assert.deepEqual(street.box, [-50, -50, 200, 150]);
+  assert.deepEqual(street.streets.map((s) => [s.name, s.x, s.y]).sort(), [["Elm St", 40, 0], ["Oak Ave", 100, 60]]);
+  await js("stoodAt({ x: 5, y: 6, yaw: 1, label: '10 Elm St' }); stoodAt({ x: 7 })");
+  assert.deepEqual(await js("where.get()"), { x: 7, y: 6, yaw: 1, label: "10 Elm St" });
+  await js("setWalking(false)");
   done(0, "page-walk: the cursor is taken and given back, Escape frees then leaves, and no key stays down");
 } catch (e) {
   done(1, `page-walk: FAIL ${e.message}`);

@@ -1043,6 +1043,7 @@ func set_walking(on: bool, start := {}) -> void:
 				hero = load("res://hero.gd").new()
 				add_child(hero)
 			hero.begin(self, walk_pos, not start.is_empty())
+			walk_pitch = start.get("pitch", walk_pitch)
 	else:
 		if hero:
 			hero.end()

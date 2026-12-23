@@ -2256,13 +2256,18 @@ html, body, #root { overflow-x: hidden; }
   padding: 0;
   margin: 0;
   border: 0;
-  border-bottom: 1px dotted rgba(96, 76, 34, 0.45);
+  border-bottom: 1px dotted var(--text-3);
   background: transparent;
   color: inherit;
   font: inherit;
   cursor: help;
 }
-.gloss:hover { color: var(--gold-ink, #6b4e16); }
+.gloss:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.gloss-card {
+  position: fixed; z-index: 9999; max-width: 300px; padding: 6px 8px; pointer-events: none;
+  background: var(--surface-1); color: var(--text); border: 1px solid var(--border-strong); border-radius: 3px;
+  font: 12px/1.4 var(--font-ui);
+}
 
 @media (max-width: 900px) {
   .map-hud { bottom: auto; top: calc(var(--topbar-h, 91px) + 10px); left: 10px; }

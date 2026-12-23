@@ -6,6 +6,7 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [x] The owner left the picks to the agent (2026-12-22). Fixes 1, 2, 3, 4, 6, 7 and 8 are built (#1911, #1912; section 9).
 - [ ] Left for their own study: 5 (a lot's hidden luck number), 9 (busy builders run late: no source for the size), 10 (city cost level), 11 (trades' productivity), 12 (parking, elevator and facade lines).
 - [ ] Great City still builds 86% of its warehouses with two floors (was 100%; one game, 5 years, 35 jobs). Its land is dear; the cause was not studied.
+- [ ] Building cost still runs 7 to 8 points ahead of prices in a game's first five years (four towns, #1912 and #1914 in). Not studied.
 - [ ] The largest City layout built 29% less over 30 years with #1912 (two games), mostly large flats and offices. Not studied.
 
 ## Memory follow-ups (2026-12-22, CPU_USE_REPORT.md section 16)

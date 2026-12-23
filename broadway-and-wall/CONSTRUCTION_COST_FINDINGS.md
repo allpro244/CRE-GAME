@@ -294,13 +294,25 @@ The same games after #1911 and with these fixes (played before #1908 joined `mai
 | City, three layouts | 6 | 56% to 25% | +24% to +22% | +143% to +156% | +132% both | 22.3% to 20.6% |
 | Great City | 1, 5 years | 100% to 86% | +7% to +13% | not played | not played | 8.1% to 7.1% (5 years) |
 
-Played again on the code that was merged, with #1908 in, one game each for 30 years:
+Played again with #1908 in and before #1914, one game each for 30 years:
 
 | Town | New warehouses with 2 floors | Cost, year 5 | Cost, year 30 | Prices, year 30 | Floor space added |
 |---|---|---|---|---|---|
 | Town | 47% to 8% | +29% to +24% | +167% to +148% | +149% and +155% | 14.5% to 11.9% |
 | City, harbour | 42% to 9% (both Cities) | +24% to +17% (both) | +160% to +126% | +159% and +154% | 14.1% to 11.0% |
 | City, village | | | +161% to +160% | +162% and +168% | 19.4% to 22.7% |
+
+And on the code as merged, with #1914's region wide crews in, one game each for 30 years (nothing to compare with: `main` with #1914 alone was not played):
+
+| Town | New warehouses with 2 floors | Cost, year 5 | Prices, year 5 | Cost, year 30 | Prices, year 30 | Floor space added |
+|---|---|---|---|---|---|---|
+| Town | 0 of 32 | +23% | +15% | +146% | +150% | 10.6% |
+| City, harbour | 5 of 60 | +23% | +15% | +150% | +155% | 7.2% |
+| City, village | 0 of 19 | +21% | +14% | +150% | +146% | 16.8% |
+| City, largest layout | 35 of 51 | +24% | +16% | +152% | +174% | 25.1% |
+
+Cost keeps pace with prices over 30 years, or falls behind them. It still runs 7 to 8 points ahead in the first five years; why was not studied.
+In the largest layout two floor warehouses are still the usual kind.
 
 - **Worse: less gets built.** Small towns add 10% to 18% less, mostly warehouse space, since one floor takes twice the land. The Cities differ by layout. In the ten games the whole fall is in the largest one
   (22.7% to 16.1%): large flats and offices, as cost there rose 182% in 30 years against 140%. In the replay the harbour City built 22% less, mostly warehouses, and the village City 17% more.

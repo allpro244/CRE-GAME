@@ -95,9 +95,12 @@ pub fn signing_bill(s: &GameState, l: &LOI) -> SigningBill {
     b.now = paid - b.deposit - b.others;
     b
 }
-/// exclusiveFeeRate
+/// Whether a leasing broker bargained this letter (`leasing_month` writes what it opened at)
+pub fn brokered(l: &LOI) -> bool { l.tourRead.as_ref().is_some_and(|r| r.bid.is_some()) }
+/// exclusiveFeeRate. A listing agreement's tail: a letter the broker brought pays it, whether or not it still holds the building when it signs.
+/// The tail ends with the letter: it lapses 3 months after it came, and one counter, toured for 2 at most, keeps it under 5 (`respond`).
 pub fn exclusive_fee_rate(h: Option<&Holding>, l: Option<&LOI>) -> Option<f64> {
-    if h.is_none_or(|h| h.broker != Some(true)) { return None; }
+    if h.is_none_or(|h| h.broker != Some(true)) && !l.is_some_and(brokered) { return None; }
     if l.is_some_and(|l| !matches!(kind(l), "new" | "prelease")) { return None; }
     Some(EXCLUSIVE_FEE)
 }

@@ -103,7 +103,8 @@ pub fn expire_approaches(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         // acquire.ts approachLive: the number is good through (askM ?? q) + CLOSE_WINDOW_M - 1
         if !a.refused && !(m <= a.askM.unwrap_or(a.q).0 + 3.0 - 1.0) { s.approaches.remove(&bbl); continue; }
         let ask = a.ask.map_or(0.0, |v| v.0);
-        if a.refused || ask == 0.0 || ask.is_nan() { continue; }
+        // (an owner's own number stands for as long as it said: it can be low because the owner has a reason to sell)
+        if a.refused || ask == 0.0 || ask.is_nan() || a.reserve.is_some() { continue; }
         let Some(rec) = town.rec(s, &bbl) else { continue };
         let v = town.read(s, |lp, _, _| appraise::conveyed_value(s, lp, &rec, false, None));
         if v > 0.0 && ask < v * 0.85 {

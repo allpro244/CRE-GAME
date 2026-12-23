@@ -1,6 +1,6 @@
 # How easily owners sell: findings
 
-2026-12-23. Findings only, no game code changed. Measured on `main` at 63a3944.
+2026-12-23. Sections 1 to 12 describe the game before the change, measured on `main` at 63a3944. **Fix 2 is built: section 13 has the rule and what it changed.**
 
 **Labels.** *Measured*: I ran it. *Read*: it is in the code. *Source*: a linked source says it. *Judgement*: my view, with no data behind the exact number.
 
@@ -350,3 +350,61 @@ Adds private people as buyers and makes competitors hold to their plan, about 7 
 - Six towns. The two Great City towns ran 20 years, not 30.
 - Some papers could be read only as an abstract or search summary, marked in section 7.
 - The effects of each fix are not tested. That needs the trial build.
+
+## 13. What was built, and what it changed
+
+Fix 2, 2026-12-23. The rule is one file, `engine-rs/src/month/stance.rs`, with the source of each number beside it. You and a competitor who rings read the same answer.
+
+**How an owner answers now**
+- **No**, with the reason and a date when there is one: family building, just bought, partners split, bought too high, core holding, halfway through a plan, going to build on it.
+- **A price**, or "make an offer": what it is worth to keep, what the owner thinks it is worth, what the best one nearby got, or what it was worth before prices fell.
+- **Wants to sell**: arrears or a loan it cannot replace, an estate, a divorce, retiring, tired, short of cash, losing money, fund ending, firm in trouble.
+- Nothing is rolled. Asked twice in the same month, 61,536 of 61,536 answers were the same.
+- An owner who said no reads two offers. One who asked for a bid stops after three low ones, so you can no longer climb to the lowest price for free.
+- One button on the Deals page writes to every owner on your shortlist.
+
+**Share accepting at each price, buildings** (four City towns for 26 years, two Great City towns for the first years only)
+
+| Bid, % of appraised | Private before | Private now | Target | Competitors before | Competitors now | Target |
+|---|---|---|---|---|---|---|
+| 80 | 0% | 2% | 1% | 5% | 3% | 2% |
+| 90 | 0% | 5% | 3% | 13% | 9% | 5% |
+| 100 | 5% | 9% | 9% | 28% | 19% | 15% |
+| 110 | 25% | 14% | 18% | 47% | 33% | 30% |
+| 125 | 67% | 23% | 31% | 71% | 50% | 48% |
+| 150 | 95% | 38% | 45% | 88% | 68% | 65% |
+| 200 | 100% | 59% | 63% | 98% | 89% | 83% |
+
+**The mix, buildings**
+
+| Group | Private normal | boom | slump | Competitors normal | boom | slump |
+|---|---|---|---|---|---|---|
+| Not selling | 41% | 46% | 40% | 28% | 31% | 29% |
+| Over 150% | 22% | 20% | 25% | 8% | 9% | 10% |
+| 110 to 150% | 22% | 21% | 22% | 33% | 32% | 26% |
+| 95 to 110% | 8% | 6% | 7% | 20% | 18% | 19% |
+| Under 95% | 7% | 7% | 6% | 11% | 10% | 16% |
+
+**Everything else**
+
+| Thing | Before | Now |
+|---|---|---|
+| Town-years where nobody private in the sample takes under 95% | 89 of 146 | 1 of 113 |
+| Private buildings sold a year | 3.9% | 5.9% (first five years more) |
+| Competitor buildings sold a year | 11.2% | 10.6% |
+| Under $3M in year one, sells at appraised: private, competitor | 8%, 14% | 13%, 6% |
+| Floor space after 15 years, four City towns | 139.8M sf | 141.5M sf |
+| Competitors alive after 15 years, four City towns | 249 | 268 |
+| Competitor lots: sells at 110% | 83% | 45% |
+| Month, City and Great City (4 core cloud machine) | 293 and 725 ms | 298 and 712 ms, inside the noise |
+| Same result on 1, 2 and 8 lanes | yes | yes, 24 months byte for byte |
+
+**Signs that work now** (private owners who take under 95%; all owners 7%): behind on the loan 75%, half to four fifths full 13%. Competitors under 95% (all 13%): half to four fifths full 21%, loan due within a year 19%.
+
+**What missed, or got worse**
+1. **Booms and slumps barely move private owners.** The target was more low prices in a slump. More owners do need cash then, but as many hold out for the old price, as real owners do (Genesove and Mayer; MSCI). A loan falling due is not much of a sign by itself, because most owners can replace it.
+2. **Private owners run out sooner.** Competitors' calls now find the willing ones: after 20 years the four City towns have 808 private buildings against 1,122 before. Fix 3, private people who buy, is the cure and is not built.
+3. **Competitors still sell about twice as often as real ones.** That is how long they hold, also Fix 3.
+4. **Land is still appraised too low**, so percentages on lots mean less than on buildings.
+5. Willing owners do not list sooner than before: the listing rule is unchanged.
+6. Judgements with no data behind them are marked [K] in the file: how many refuse to talk at all, how far over its number a "no" can be moved, and how many hold for the family.

@@ -8,7 +8,6 @@ export const capitalRatio: typeof T.capitalRatio = via("capitalRatio", {"ret":"r
 export const cashSplit: typeof T.cashSplit = via("cashSplit", {"ret":"read","args":["state"],"none":{"sweep":false,"keep":0,"atBank":0,"inBills":0,"insured":0,"exposed":0}});
 export const depositApy: typeof T.depositApy = via("depositApy", {"ret":"read","args":["part:nat.policy","json"],"none":0});
 export const insuredLimit: typeof T.insuredLimit = via("insuredLimit", {"ret":"read","args":["state"],"none":0});
-export const lenderBlurb: typeof T.lenderBlurb = via("lenderBlurb", {"ret":"read","args":["json"],"none":""});
 export const lenderByName: typeof T.lenderByName = via("lenderByName", {"ret":"read","args":["state","json"],"undef":true});
 export const lenderConstitution: typeof T.lenderConstitution = via("lenderConstitution", {"ret":"read","args":["json"],"none":{"target":0,"wholesale":0,"brittle":0,"adc":0,"opexPct":0,"taxRate":0,"bookSpread":0,"normalNim":0}});
 export const lenderHealth: typeof T.lenderHealth = via("lenderHealth", {"ret":"read","args":["json","part:creditIdx,nat.creditNat"],"none":{"word":"","bad":false}});

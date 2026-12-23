@@ -30,18 +30,8 @@
 .app .loi-who > b { white-space: normal; max-width: 100%; line-height: 1.2; }
 .app .lz .nx-stat-label { font-size: 11px; }
 
-/* Leases ending by year. Its own names: .roll-row in index.css is another list, and it left these bars 0 wide. */
-.app .lroll { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
-.app .lroll-row { display: grid; grid-template-columns: 46px minmax(120px, 1fr) minmax(275px, auto); gap: 10px; align-items: center; }
-.app .lroll-year, .app .lroll-amt { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 12px; white-space: nowrap; }
-.app .lroll-year { color: var(--ink-dim); text-align: right; }
-/* the empty track stays: a year with nothing ending is information */
-.app .lroll-track { height: 18px; border-radius: var(--r-sm); background: rgba(43, 37, 26, 0.05); overflow: hidden; }
-.app .lroll-fill { display: block; height: 100%; border-radius: var(--r-sm); background: var(--teal); }
-.app .lroll-fill.lroll-heavy { background: var(--warning); }
-.app .lroll-flag { color: var(--warning); }
-
-/* Settings: label + switch on one line; the explanation is on hover. */
+/* Settings: label + switch on one line, a short note under a label that needs one. */
 .app .setting-row.st-compact { align-items: center; padding-top: 6px; padding-bottom: 6px; }
-.app .st-compact .setting-text { cursor: help; }
+.app .setting-note { margin-top: 2px; font-size: 12px; color: var(--text-2); }
+.app .save-acts { display: inline-flex; align-items: center; gap: 8px; }
 .app .st-keys .grid { row-gap: 2px; }

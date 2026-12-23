@@ -53,7 +53,7 @@ ok("own an apartment house with flats let and a shop on the roll", !!bought);
 if (bought) {
   useStore.setState({ game: g, parcels } as any);
   const page = text(renderToString(<PortfolioPage />));
-  const m = page.match(/Largest tenant (.+?) · (\d+)% of rent/);
+  const m = page.match(/Largest tenant (.+?), (\d+)% of rent/);
   console.log("Portfolio: " + (m ? m[0] : "(no largest-tenant row)"));
   ok("the shop is not called all the rent", !!m && Number(m[2]) < 100);
 }

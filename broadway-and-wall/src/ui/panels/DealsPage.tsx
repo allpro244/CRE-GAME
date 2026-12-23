@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { GameState, LOI } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import Slider, { counterPriceBounds } from "@/ui/Slider";
-import { useStore } from "@/state/store";
+import { lettersTo, useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
 import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue, useRentableSf } from "@/iface/gen/value";
@@ -508,6 +508,36 @@ function ContractCash() {
 const askLegal = (a: { kind?: string; askPsf: number; currentPsf: number; sf: number; giveSf?: number }) =>
   Math.max(8000, Math.round((a.kind === "giveback" ? a.currentPsf * (a.giveSf ?? 0) : a.askPsf * a.sf) * 0.01));
 
+/** Your shortlist, written to in one go, and the owners who said no: with what they said, so nobody is asked twice. */
+function OwnerLetters({ game, go }: { game: GameState; go: (bbl: string) => void }) {
+  const parcels = useStore((s) => s.parcels)!;
+  const [busy, setBusy] = useState(false);
+  const n = lettersTo(game).length;
+  const nos = Object.entries(game.approaches).filter(([bbl, a]) => a.refused && a.say && !game.holdings[bbl]).sort((a, b) => b[1].q - a[1].q);
+  if (!n && !nos.length) return null;
+  return (
+    <>
+      {n > 0 && <div className="hint" style={{ marginTop: 12 }}>
+        {n} propert{n === 1 ? "y" : "ies"} on your shortlist {n === 1 ? "is" : "are"} not for sale. You can ask {n === 1 ? "the owner" : "all the owners at once"}.
+        <div className="btn-row" style={{ marginTop: 6 }}>
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={async () => { setBusy(true); try { await useStore.getState().writeOwners(); } finally { setBusy(false); } }}>
+            {busy ? "Writing…" : `Write to ${n} owner${n === 1 ? "" : "s"}`}
+          </button>
+        </div>
+      </div>}
+      {nos.length > 0 && <div className="page-section" style={{ marginTop: 18 }}>Owners who said no · {nos.length}</div>}
+      {nos.length > 0 && <div className="mini-list">
+        {nos.map(([bbl, a]) => (
+          <button key={bbl} className="neighbor" onClick={() => go(bbl)}>
+            <span className="neighbor-addr">{parcels[bbl]?.address ?? bbl}</span>
+            <span className="neighbor-meta">“{a.say}” · {monthLabel(a.q)}</span>
+          </button>
+        ))}
+      </div>}
+    </>
+  );
+}
+
 export function DealsPage() {
   useNativeReads();
   const parcels = useStore((s) => s.parcels)!;
@@ -796,6 +826,8 @@ export function DealsPage() {
           </div>
         )}
       </section>}
+
+      {desk === "live" && <OwnerLetters game={game} go={go} />}
 
       {desk === "sales" && <section>
         {/* EVERYTHING YOU ARE SELLING, ON THE DESK YOU SELL FROM.

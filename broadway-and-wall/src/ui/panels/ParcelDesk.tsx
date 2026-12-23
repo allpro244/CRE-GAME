@@ -1079,7 +1079,7 @@ function ParcelPanelInner({
                the whole time; the panel simply never offered the call. */
             <>
               <div className="hint">
-                Declined {monthLabel(appr.q)}.{game.month < reopenM ? ` Ask again from ${monthLabel(reopenM)}.` : ""}
+                {appr.say ? `“${appr.say}” ` : ""}Declined {monthLabel(appr.q)}.{game.month < reopenM ? ` Ask again from ${monthLabel(reopenM)}.` : ""}
               </div>
               <div className="btn-row">
                 <button

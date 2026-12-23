@@ -131,16 +131,16 @@ function PhotoFrameHint({ orbit }: { orbit: number }) {
   return (
     <div className="photo-frame-hint">
       {GODOT && !walking && orbit === 72 && (
-        <button type="button" aria-pressed={tele} title={tele ? "Go back to the wide view" : "Zoom in, so towers far away stand taller"}
+        <button type="button" aria-pressed={tele}
           onClick={() => {
             godotSend({ t: "photoLens", tele: !tele });
             setTele(!tele);
           }}>
-          {tele ? "Skyline 38°" : "Wide 72°"}
+          {tele ? "Telephoto 38°" : "Wide 72°"}
         </button>
       )}
-      <button type="button" onClick={() => setPhotoFrame(false)} title="Leave photo mode (P or Escape)">
-        Photo mode · P or Esc to leave
+      <button type="button" onClick={() => setPhotoFrame(false)}>
+        Exit photo mode (P)
       </button>
     </div>
   );
@@ -182,7 +182,6 @@ function Toast() {
         <div
           key={t.id}
           className={"toast toast-" + t.kind + (t.attnKey || t.yearReview ? " toast-link" : "")}
-          title={t.attnKey || t.yearReview ? "Open it" : undefined}
           role={t.kind === "ok" ? "status" : "alert"}
           aria-live={t.kind === "ok" ? "polite" : "assertive"}
           aria-atomic="true"
@@ -193,9 +192,8 @@ function Toast() {
             if (t.yearReview) useStore.getState().openYearReview();
           }}
         >
-          {t.kind === "critical" && <span className="toast-alarm" aria-hidden="true">⚠ </span>}
           {t.text}
-          {(t.attnKey || t.yearReview) && <span className="toast-go" aria-hidden="true"> Open →</span>}
+          {(t.attnKey || t.yearReview) && <span className="toast-go" aria-hidden="true"> Open</span>}
         </div>
       ))}
     </div>

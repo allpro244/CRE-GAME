@@ -104,7 +104,7 @@ text-transform: none;
 
 .app .card-queue {
   position: fixed; z-index: 95;
-  top: 14px; left: 50%; transform: translateX(-50%);
+  top: 64px; left: 50%; transform: translateX(-50%);
   display: inline-flex; align-items: center; gap: 8px;
   padding: 6px 12px;
   font: 600 var(--fs-xs)/1.2 var(--font-ui);
@@ -114,13 +114,6 @@ text-transform: none;
   border-radius: 3px;
   box-shadow: var(--shadow-2);
   pointer-events: none;
-}
-.app .card-queue-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-bright, #d19a32); }
-.app .card-queue-key { color: var(--text-3); font-weight: 500; }
-.app .card-queue-key kbd {
-  font: 600 11px/1 var(--font-mono);
-  padding: 2px 4px; margin-right: 3px;
-  border: 1px solid var(--border); border-radius: 3px; background: var(--surface-2);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -357,8 +350,6 @@ text-transform: none;
 @media (prefers-reduced-motion: reduce) { .app .tstat-tick-turn { animation: none; } }
 .app .docket-tag-next { color: #fff; background: var(--accent-bright, #d19a32); border-color: transparent; }
 .app .docket-nudge .docket-title { font-weight: 600; }
-/* Section heads are flex rows, so text-align alone never centred them. */
-.app .gameover-page .page-section { justify-content: center; text-align: center; }
 
 /* ---------- bad values are red, in every grid ---------------------------
    `.app .grid .v` (0,3,0) outranked `.app .v-bad` (0,2,0), so every Row
@@ -408,8 +399,8 @@ text-transform: none;
   background: var(--surface-2); border-top: 1px solid var(--border);
 }
 /* Tall cards start below the queue pill rather than under it. */
-.app:has(.card-queue) > .modal-backdrop { padding-top: 56px; }
-.app:has(.card-queue) > .modal-backdrop > .modal { max-height: calc(100vh - 84px); }
+.app:has(.card-queue) > .modal-backdrop { padding-top: 96px; }
+.app:has(.card-queue) > .modal-backdrop > .modal { max-height: calc(100vh - 124px); }
 .app .modal > .modal-actions { position: sticky; bottom: calc(-1 * var(--sp-5, 20px)); z-index: 2; }
 .app .modal > .modal-actions:not(:last-child) { bottom: 0; }
 .app .tstat-of.neg { color: var(--neg); font-weight: 600; }
@@ -611,7 +602,7 @@ text-transform: none;
 .app .lease-toast {
   pointer-events: auto; text-align: left; cursor: pointer;
   background: var(--surface-1); color: inherit;
-  border: 1px solid var(--border); border-left: 1px solid var(--good, #3fa66b);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg, 3px); box-shadow: var(--shadow-3);
   padding: 10px 12px; font: inherit; font-size: 12px; line-height: 1.35;
   animation: lease-toast-in 180ms ease-out;
@@ -654,9 +645,3 @@ text-transform: none;
 .app .perf-ok { color: var(--warn, #c9962b); }
 .app .perf-bad { color: var(--bad, #d0574f); }
 
-/* the kind of space on a letter of intent (modals.tsx) */
-.app .loi-use-tag {
-  display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 3px;
-  font-size: 11px; font-weight: 600;white-space: nowrap;
-  border: 1px solid currentColor; opacity: 0.9;
-}

@@ -139,7 +139,7 @@ function Corner({ town }: { town: Town }) {
     me(g, SMALL / 2, SMALL / 2, at.yaw, 6);
   });
   return (
-    <button type="button" className="walk-map-round" title="Bigger map (M)" aria-label="Bigger map" onClick={() => showBigMap(true)}>
+    <button type="button" className="walk-map-round" aria-label="Large map (M)" onClick={() => showBigMap(true)}>
       <canvas ref={ref} style={{ width: SMALL, height: SMALL }} />
       <span className="walk-map-n" aria-hidden="true">N</span>
       <kbd aria-hidden="true">M</kbd>
@@ -164,7 +164,7 @@ function BigMap({ town }: { town: Town }) {
   });
   return (
     <div className="walk-big" role="dialog" aria-label="Map">
-      <canvas ref={ref} style={{ width: w, height: h }} title="Click to go there"
+      <canvas ref={ref} style={{ width: w, height: h }} aria-label="Map. Click to go there"
         onClick={(e) => {
           const b = e.currentTarget.getBoundingClientRect();
           godotWalk.toPlace(cx + (e.clientX - b.left - w / 2) / m, cy - (e.clientY - b.top - h / 2) / m);

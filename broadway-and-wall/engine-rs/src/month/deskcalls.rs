@@ -7,13 +7,13 @@
 // (the price, the cheque, the box, a going-in yield over its rate); the best
 // it values in full, and the ones worth more than the owner's ask it calls.
 
-use crate::fmath::{exp, log, pow};
+use crate::fmath::exp;
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
 use super::maturities::Town;
 use super::tables as T;
-use super::{dealview, firmplans, holderfloor, holding, lanes, mind, negotiation, position, room, sellerread, value};
+use super::{dealview, firmplans, holderfloor, holding, lanes, mind, negotiation, position, room, sellerread, stance, value};
 
 type P = JsMap<ParcelRecord>;
 
@@ -114,17 +114,17 @@ pub fn assemblage_pressure(s: &GameState, bbl: &str, owner: Option<usize>) -> f6
 #[derive(Clone, Debug)]
 pub struct OwnerAnswer { pub reserve: f64, pub quotes: bool, pub ask: Option<f64>, pub value: f64, pub unadvised: f64 }
 
-/// actions.ts ownerAnswersCall: the owner's floor (a lot's ask, else the holder's own floor on its building), raised by
-/// the caller's hold on the block, how long since the owner last had it valued (a draw on `ch`), and whether it names
-/// a number. None where the owner will not deal (a lender, no floor).
-pub fn owner_answers_call(s: &mut GameState, p: &P, rec: &ParcelRecord, held: Option<&Holder>, caller: usize, ch: &str) -> Option<OwnerAnswer> {
-    owners_answer(s, p, &[(rec, held, caller)], ch).pop().unwrap()
+/// actions.ts ownerAnswersCall: the least the owner takes (stance.rs, the number the player's call meets too), raised by
+/// the caller's hold on the block, how long since the owner last had it valued, and whether it names a number: an owner
+/// who is not selling names none, and still hears an offer. None where the owner will not deal (a lender, no floor).
+pub fn owner_answers_call(s: &mut GameState, p: &P, rec: &ParcelRecord, held: Option<&Holder>, caller: usize) -> Option<OwnerAnswer> {
+    owners_answer(s, p, &[(rec, held, caller)]).pop().unwrap()
 }
 /// owner_answers_call for each of these calls (a deed, its holder, the caller), in their order. An owner's value and floor
 /// read its own deed's approach and no other's, and nothing they read is written between two answers: all are read first,
 /// shared out over the cores, each building on the roll it would show its caller (an approach stamped for the read
-/// alone, then put back as it was), then the draws are made in the calls' order.
-pub fn owners_answer(s: &mut GameState, p: &P, calls: &[(&ParcelRecord, Option<&Holder>, usize)], ch: &str) -> Vec<Option<OwnerAnswer>> {
+/// alone, then put back as it was).
+pub fn owners_answer(s: &mut GameState, p: &P, calls: &[(&ParcelRecord, Option<&Holder>, usize)]) -> Vec<Option<OwnerAnswer>> {
     // what is asked of each: a building's floor (true), a lot's ask (false), nothing
     let asks: Vec<Option<(&Holder, bool)>> = calls.iter().map(|&(rec, held, _)| {
         let held = held.filter(|h| h.kind != SellerKind::Lender)?;
@@ -140,27 +140,23 @@ pub fn owners_answer(s: &mut GameState, p: &P, calls: &[(&ParcelRecord, Option<&
         super::leasingmonth::stamp_approach(s, rec, bbl);
     }
     // the deed's value, and what its owner takes before the caller's hold on the block
-    let bases: Vec<Option<(f64, f64)>> = {
+    let bases: Vec<Option<(f64, stance::Stance)>> = {
         let (s, town) = (&*s, super::maturities::Town::new(s, p));
         town.read(s, |lp, recs, _| lanes::read(s, lp, recs, calls.len(), 2, |lp, _, k| {
             let ((rec, ..), (held, building)) = (calls[k], asks[k]?);
             let val = value::asset_value(lp, rec, &s.econ, holding::initial_condition(rec), None);
-            if !building { return Some((val, owner_ask_psf(lp, rec, &s.econ) * rec.lotArea.0)); }
+            if !building { return Some((val, stance::private(s, p, held, rec, &rec.bbl, owner_ask_psf(lp, rec, &s.econ) * rec.lotArea.0, val, None, None))); }
             let (view, v) = holderfloor::holder_view(s, lp, rec, &rec.bbl, Some(&held.id))?;
-            let f = holderfloor::holder_floor(s, p, &mut super::lots::TownSnap::new(s, p), lp, held, rec, &rec.bbl, &view, v, None)?.f;
-            if f > 0.0 { Some((val, f)) } else { None }
+            let f = holderfloor::holder_floor(s, p, &mut super::lots::TownSnap::new(s, p), lp, held, rec, &rec.bbl, &view, v, None)?;
+            if f.f > 0.0 { Some((val, stance::private(s, p, held, rec, &rec.bbl, f.f, v, Some(&f), Some(view.noi_pre)))) } else { None }
         }))
     };
     for (bbl, prior) in lent { match prior { Some(a) => s.approaches.set(bbl, a), None => { s.approaches.remove(bbl); } } }
-    calls.iter().zip(bases).map(|(&(rec, _, caller), base)| {
-        let (val, base) = base?;
-        let pr = assemblage_pressure(s, &rec.bbl, Some(caller));
-        let holdout = 0.22 * pr + 0.55 * pow(pr, 3.0);
-        let age_m = -T::PRIVATE_VALUATION_AGE_M * log(max(1e-9, super::nation::draw(s, ch)));
-        // actions.ts ownerNumber
-        let reserve = round(base * (1.0 + holdout) / 1000.0) * 1000.0;
-        let unadvised = 1.0 - 1.0 / (1.0 + age_m / 24.0);
-        let quotes = age_m < T::QUOTE_HALF_M;
+    calls.iter().zip(&asks).zip(bases).map(|((&(rec, _, caller), ask), base)| {
+        let ((val, st), (held, _)) = (base?, (*ask)?);
+        let reserve = stance::number(st.lowest, assemblage_pressure(s, &rec.bbl, Some(caller)));
+        let (unadvised, names) = stance::advice(stance::valued_m_ago(s, held, &rec.bbl));
+        let quotes = names && !st.why.refuses();
         let ask = if quotes { Some(round(reserve * (1.0 + T::OWNER_ROOM * (1.0 + max(0.0, min(1.0, unadvised)))) / 1000.0) * 1000.0) } else { None };
         Some(OwnerAnswer { reserve, quotes, ask, value: val, unadvised })
     }).collect()

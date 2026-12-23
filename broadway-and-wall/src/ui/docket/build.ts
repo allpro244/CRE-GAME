@@ -146,17 +146,17 @@ export function buildDocket(
     const now = l.kind === "renewal" && l.tenantIdx !== undefined ? game.holdings[l.bbl]?.tenants[l.tenantIdx]?.rentPsf : undefined;
     const move = now ? Math.round((l.rentPsf / now - 1) * 100) : 0;
     const rent = now
-      ? `$${now.toFixed(2)} to $${l.rentPsf.toFixed(2)}/sf (${move === 0 ? "no change" : `${Math.abs(move)}% ${move < 0 ? "less" : "more"}`})`
+      ? `$${now.toFixed(2)} to $${l.rentPsf.toFixed(2)}/sf (${move === 0 ? "flat" : `${move < 0 ? "−" : "+"}${Math.abs(move)}%`})`
       : `$${l.rentPsf.toFixed(2)}/sf`;
     return [
-      l.stage === "countered" ? "final offer" : "",
+      l.stage === "countered" ? "Best and final" : "",
       addr(l.bbl),
       `${Math.round(l.sf).toLocaleString()} sf`,
-      `${(l.termM / 12).toFixed(l.termM % 12 ? 1 : 0)} yrs`,
+      `${(l.termM / 12).toFixed(l.termM % 12 ? 1 : 0)} yr`,
       rent + (r && r.market > 0 ? `, ${vsMarketWords(r.vsMkt)}` : ""),
       l.freeM ? `${l.freeM}\u00a0mo\u00a0free` : "",
       r ? signingWords(l, r.bill) : "",
-    ].filter(Boolean).join(" · ");
+    ].filter(Boolean).join(", ");
   };
 
   // A TENANT'S REQUEST, IN FULL: Grant answers it in one click, so the row says what it gives away.
@@ -166,10 +166,10 @@ export function buildDocket(
     return [
       addr(a.bbl),
       a.kind === "giveback" ? `gives back ${n(a.giveSf ?? 0)} of ${n(a.sf)} sf` : `rent $${a.currentPsf.toFixed(2)} to $${a.askPsf.toFixed(2)}/sf on ${n(a.sf)} sf`,
-      `about ${usd(lost)} less rent a year`,
-      a.kind !== "giveback" && a.addM > 0 ? `lease ${+(a.addM / 12).toFixed(1)} yrs longer` : "",
-      `legal fee ${usd(ASK_FEE_MIN)} or more`,
-    ].filter(Boolean).join(" · ");
+      `about ${usd(lost)}/yr less rent`,
+      a.kind !== "giveback" && a.addM > 0 ? `+${+(a.addM / 12).toFixed(1)} yr term` : "",
+      `legal fee from ${usd(ASK_FEE_MIN)}`,
+    ].filter(Boolean).join(", ");
   };
 
   // (a) The standing conditions — everything the engine itself says needs the
@@ -232,7 +232,7 @@ export function buildDocket(
       // said only "LOI from X" — a blind decision. The letter's own size,
       // term, rent against the market the Deals desk quotes, and the cheque
       // to sign it, in one line; the leasing desk's reason after it.
-      sub: letter ? letterTerms(letter) + (askLow ? " · low because your asking rent is low" : "")
+      sub: letter ? letterTerms(letter) + (askLow ? ". Your asking rent is below market" : "")
         : ask ? askTerms(ask) : undefined,
       attnKey: a.key,
       // THE VERBS ON THE ROW (UI_IMPROVEMENTS_PLAN §2): a letter is answered
@@ -246,7 +246,7 @@ export function buildDocket(
       due: a.lastM,
       askId: ask?.id,
       askOff: ask && parcels && have() < ASK_FEE_MIN
-        ? `The legal fee is at least ${usd(ASK_FEE_MIN)}. Your cash and line of credit come to ${usd(Math.max(0, have()))}.` : undefined,
+        ? `Legal fee from ${usd(ASK_FEE_MIN)}. Cash and credit ${usd(Math.max(0, have()))}.` : undefined,
       bbl: letter?.bbl,
       page: letter ? "deals" : undefined,
     });
@@ -262,7 +262,7 @@ export function buildDocket(
     const gLo = gaps.length ? vsMarketWords(Math.min(...gaps)) : "", gHi = gaps.length ? vsMarketWords(Math.max(...gaps)) : "";
     // "4% to 20% over market" where both are on the same side of it
     const side = (w: string) => w.replace(/^\d+% /, "");
-    const gapWord = !gaps.length ? "" : gLo === gHi ? ` · ${gLo}` : ` · ${side(gLo) === side(gHi) ? gLo.split(" ")[0] : gLo} to ${gHi}`;
+    const gapWord = !gaps.length ? "" : gLo === gHi ? `, ${gLo}` : `, ${side(gLo) === side(gHi) ? gLo.split(" ")[0] : gLo} to ${gHi}`;
     const h = game.holdings[l0.bbl];
     const rec = parcels?.[l0.bbl];
     const use = l0.use ?? (rec ? dominantUse(rec) : undefined);
@@ -270,8 +270,8 @@ export function buildDocket(
     items.push({
       key: `lois:${l0.bbl}:${use ?? ""}:${ls.map((l) => l.id).sort((a, b) => a - b).join(",")}`,
       cat: "deals",
-      title: `${addr(l0.bbl)}: ${ls.length} letters${use ? ` for ${USE_WORD[use] ?? use} space` : ""}`,
-      sub: `$${lo.toFixed(2)}${hi - lo >= 0.005 ? ` to $${hi.toFixed(2)}` : ""}/sf${gapWord}${askLow ? " · low because your asking rent is low" : ""}`,
+      title: `${addr(l0.bbl)}: ${ls.length} LOIs${use ? `, ${USE_WORD[use] ?? use}` : ""}`,
+      sub: `$${lo.toFixed(2)}${hi - lo >= 0.005 ? ` to $${hi.toFixed(2)}` : ""}/sf${gapWord}${askLow ? ". Your asking rent is below market" : ""}`,
       // the last month to answer, as a single letter's row counts it (the engine's `lastM`), not the month it is gone
       due: Math.min(...ls.map((l) => l.expiresM)) - 1,
       bbl: l0.bbl,
@@ -298,9 +298,9 @@ export function buildDocket(
       items.push({
         key: `cure:${bbl}:${testM}`,
         cat: "capital",
-        title: need > Math.max(0, game.cash) ? `${addr(bbl)}: passing the lender's ${monthLabel(testM)} test takes about ${usd(need)}, more than your cash`
-          : `${addr(bbl)}: the lender's ${monthLabel(testM)} test will take about ${usd(need)} of your cash`,
-        sub: `Coverage (DSCR) is ${d.toFixed(2)}×, the loan requires ${loan.minDSCR.toFixed(2)}× · ${need > Math.max(0, game.cash) ? "nothing is paid on its own, and the lender then keeps the building's spare cash" : "the loan is paid down automatically"}${loan.curedPaid ? ` · ${usd(loan.curedPaid)} paid here so far` : ""}`,
+        title: need > Math.max(0, game.cash) ? `${addr(bbl)}: ${monthLabel(testM)} DSCR test needs about ${usd(need)}, more than your cash`
+          : `${addr(bbl)}: ${monthLabel(testM)} DSCR test takes about ${usd(need)} of cash`,
+        sub: `DSCR ${d.toFixed(2)}x, min ${loan.minDSCR.toFixed(2)}x. ${need > Math.max(0, game.cash) ? "No automatic paydown; the lender starts a cash sweep" : "Loan paid down automatically"}${loan.curedPaid ? `. ${usd(loan.curedPaid)} paid so far` : ""}`,
         bbl,
       });
     }
@@ -322,8 +322,8 @@ export function buildDocket(
         ? `${first.party ?? "A tenant"} left ${addr(bbl)}`
         : `${outs.length} tenants left ${addr(bbl)}`,
       sub: outs.length === 1
-        ? `${Math.round(sfOut).toLocaleString()} sf${first.amount ? ` at $${first.amount.toFixed(2)}/sf` : ""} · ${first.outcome ?? "left"}`
-        : `${Math.round(sfOut).toLocaleString()} sf · ${outs.map((e) => e.party).join(" · ")}`,
+        ? `${Math.round(sfOut).toLocaleString()} sf${first.amount ? ` at $${first.amount.toFixed(2)}/sf` : ""}${first.outcome ? `, ${first.outcome}` : ""}`
+        : `${Math.round(sfOut).toLocaleString()} sf: ${outs.map((e) => e.party).join(", ")}`,
       bbl: h.bbl,
     });
   }
@@ -340,13 +340,13 @@ export function buildDocket(
         cat: "capital",
         urgent: urgent || undefined,
         title: title(rows.length),
-        sub: rows.map((r) => addr(r.bbl)).join(" · "),
+        sub: rows.map((r) => addr(r.bbl)).join(", "),
         page: "debt",
       });
     }
   };
-  fold(sweeps, "sweep-fold", (n) => `Cash sweep at ${n} buildings: the lenders keep their cash flow`, true);
-  fold(rolls, "rolls-fold", (n) => `${n} loans are due this year and renew on their own. Refinance or sell only if you want to.`, false);
+  fold(sweeps, "sweep-fold", (n) => `Cash sweep at ${n} buildings`, true);
+  fold(rolls, "rolls-fold", (n) => `${n} loans due within 12 mo, renewing automatically`, false);
 
   // (b) The watchlist the attention list does not carry yet. Attention starts
   // shouting at twelve months; a borrower who starts working a refinancing a
@@ -358,8 +358,8 @@ export function buildDocket(
       items.push({
         key: `watch-balloon:${bbl}${suffix}`,
         cat: "capital",
-        title: `${addr(bbl)}: ${suffix ? "mezzanine loan" : "loan"} due in ${left} months`,
-        sub: `${usd(ln.balance)} to repay or refinance by ${monthLabel(ln.maturityM)}`,
+        title: `${addr(bbl)}: ${suffix ? "mezzanine loan" : "loan"} due in ${left} mo`,
+        sub: `${usd(ln.balance)} due ${monthLabel(ln.maturityM)}`,
         bbl,
         page: "debt",
       });
@@ -382,8 +382,8 @@ export function buildDocket(
         items.push({
           key: `roll-cluster:${bbl}`,
           cat: "assets",
-          title: `Many leases ending at ${addr(bbl)}`,
-          sub: `${Math.round((rolling / leased) * 100)}% of the ${Math.round(leased).toLocaleString()} sf let ends by ${monthLabel(month + 12)}`,
+          title: `${addr(bbl)}: ${Math.round((rolling / leased) * 100)}% of leased area expires by ${monthLabel(month + 12)}`,
+          sub: `${Math.round(rolling).toLocaleString()} of ${Math.round(leased).toLocaleString()} sf`,
           bbl,
           page: "leasing",
         });
@@ -398,8 +398,8 @@ export function buildDocket(
       items.push({
         key: "watch-balloon:facility",
         cat: "capital",
-        title: `Portfolio facility from ${game.facility.lender} due in ${left} months`,
-        sub: `${usd(game.facility.balance)} to repay or refinance by ${monthLabel(game.facility.maturityM)}`,
+        title: `Portfolio facility with ${game.facility.lender} due in ${left} mo`,
+        sub: `${usd(game.facility.balance)} due ${monthLabel(game.facility.maturityM)}`,
         page: "debt",
       });
     }
@@ -413,8 +413,8 @@ export function buildDocket(
       items.push({
         key: `deliver:${bbl}`,
         cat: "assets",
-        title: `Your building at ${addr(bbl)} opens ${left === 0 ? "this month" : left === 1 ? "next month" : `in ${left} months`}`,
-        sub: `${Math.round(d.sf).toLocaleString()} sf, finished ${monthLabel(d.deliverM)}`,
+        title: `${addr(bbl)} opens ${left === 0 ? "this month" : `in ${left} mo`}`,
+        sub: `${Math.round(d.sf).toLocaleString()} sf, delivers ${monthLabel(d.deliverM)}`,
         bbl,
       });
     }
@@ -485,9 +485,9 @@ export function buildDocket(
       live.push({
         key,
         cat: "deals",
-        title: "Brokers call you about every building you could afford. Tell them what you buy.",
-        sub: `Like your portfolio: ${(box.uses ?? []).map((u) => USE_WORD[u] ?? u).join(", ")} · up to ${usd(box.maxAsk ?? 0)} · going-in cap ${box.minCap ?? 0}% or more`,
-        apply: { label: "Set as buy box", buyBox: box },
+        title: "No buy box: brokers call about every building you can afford",
+        sub: `Suggested: ${(box.uses ?? []).map((u) => USE_WORD[u] ?? u).join(", ")}, up to ${usd(box.maxAsk ?? 0)}, going-in cap ${box.minCap ?? 0}% or more`,
+        apply: { label: "Set buy box", buyBox: box },
         page: "market",
       });
     }

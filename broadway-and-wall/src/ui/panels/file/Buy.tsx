@@ -148,6 +148,10 @@ function phaseOf(game: GameState, parcels: ParcelTable, bbl: string, listed: boo
   return { k: "unlisted" };
 }
 
+/** The conversation a bid of yours can go to: an owner who asked for one, or who said no and still reads offers. */
+const bidOnOf = (phase: Phase): Approach | null =>
+  phase.k === "blind" ? phase.a : phase.k === "refused" && phase.a.no && phase.a.reserve !== undefined ? phase.a : null;
+
 // ---------------------------------------------------------------- the file
 
 export function BuyFile({ bbl }: { bbl: string }) {
@@ -279,7 +283,9 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   // each time a round lands it starts from what you last said.
   const talks = phase.k === "talks" ? phase.t : null;
   const settle = useMemo(() => (listing && phase.k !== "contract" ? settleRead(game, parcels, bbl) : null), [nativeReadsVersion(), game, parcels, bbl, listing, phase.k]);
-  const blindMode = phase.k === "blind";
+  // an owner who is not selling still reads an offer
+  const bidOn = bidOnOf(phase);
+  const blindMode = !!bidOn;
   // Some buildings are appraised at $0. A blind bid still needs a line to drag
   // on: what the nearest lot sold for a foot, over this lot.
   const blindBasis = useMemo(() => (!blindMode ? 0 : ap.mid > 0 ? ap.mid
@@ -322,12 +328,12 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
     <div className="pf-main">
       <div className="pf-card pf-buy-col">
         {priceReady ? <PriceLine
-          lo={range.lo} hi={range.hi} step={step} value={px} onChange={setBid} locked={phase.k === "contract" || phase.k === "checking" || phase.k === "cold" || phase.k === "refused" || phase.k === "blindCold"}
+          lo={range.lo} hi={range.hi} step={step} value={px} onChange={setBid} locked={phase.k === "contract" || phase.k === "checking" || phase.k === "cold" || (phase.k === "refused" && !bidOn) || phase.k === "blindCold"}
           ap={ap}
           ask={phase.k === "contract" ? null : listing ? listing.ask : namedMode ? anchor : null}
           askLabel={namedMode ? "Owner" : "Asking"}
           their={talks ? talks.theirPrice : null} trail={trail} loanBasis={listing?.loanBasis} settle={settle}
-          blind={blindMode} lastBid={blindMode ? phase.a.lastBid : undefined}
+          blind={blindMode} lastBid={bidOn?.lastBid}
         /> : <div className="pf-dim" role="status">{ap.pending ? "Loading appraisal" : "Appraised at $0. No asking price."}</div>}
         {priceReady && <PriceTable rec={rec} game={game} built={built} px={px} ap={ap} mktCap={mktCap} noi={ip.noi}
           label={phase.k === "contract" ? "Contract" : blindMode ? "Your bid" : "Your price"} ask={phase.k === "contract" ? null : talks ? talks.theirPrice : listing ? listing.ask : namedMode ? anchor : null} askLabel={talks ? "Seller" : namedMode ? "Owner" : "Asking"} />}
@@ -806,7 +812,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
   // close the financing will ask for.
   const t0 = phase.k === "talks" ? phase.t : null;
   const bidReady = !ap.pending;
-  const agreeAt = phase.k === "blind" && bidReady ? [blindBidPrice(p)]
+  const agreeAt = bidOnOf(phase) && bidReady ? [blindBidPrice(p)]
     : phase.k === "listed" || phase.k === "talks" ? [p, ...(t0 ? [Math.round(t0.theirPrice)] : listing ? [Math.round(listing.ask)] : [])]
     : [];
   const shortKey = [...new Set(agreeAt)].join(",");
@@ -889,6 +895,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
       const a = phase.a;
       return (
         <>
+          {a.say && <div>“{a.say}”</div>}
           <Facts rows={[
             ["Owner's price", usd(a.ask!)],
             ...(a.mode === "offer" && a.lastBid ? [["Your last bid", usd(a.lastBid)] as [string, ReactNode]] : []),
@@ -913,12 +920,13 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
       const refused = a.lastBid && bid <= a.lastBid ? `Refused at ${usd(a.lastBid)}. Bid higher.` : null;
       return (
         <>
+          {a.say && <div>“{a.say}”</div>}
           <Facts rows={[
             ["Owner's price", "Undisclosed"],
             ["Open until", monthLabel(phase.last)],
             ...(probes > 0 ? [["Bids", `${probes}${a.lastBid ? `, last ${usd(a.lastBid)}` : ""}`, probes >= 2 ? "pf-warn" : ""] as [string, ReactNode, string]] : []),
           ]} />
-          <div className={"pf-buy-small" + (probes >= 2 ? " pf-warn" : "")}>{probes >= 2 ? "One more low bid can end talks." : "A very low bid, or a third low bid, can end talks."}</div>
+          <div className={"pf-buy-small" + (probes >= 2 ? " pf-warn" : "")}>{probes >= 2 ? "One more low bid ends talks." : "A very low bid, or a third low bid, can end talks."}</div>
           <LandmarkAtButton bbl={bbl} game={game} />
           {bidReady ? <>
             <OfferPayer game={game} parcels={parcels} bbl={bbl} price={bid} />
@@ -940,13 +948,24 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
       );
     }
     case "refused": {
+      const a = phase.a, bidOn = bidOnOf(phase);
       const open = game.month >= phase.reopenM;
+      const bid = blindBidPrice(p);
+      const same = a.lastBid && bid <= a.lastBid ? `Refused at ${usd(a.lastBid)}. Offer more.` : null;
       return (
         <>
-          <div className="pf-buy-small">Declined {monthLabel(phase.a.q)}.{open ? "" : ` Ask again from ${monthLabel(phase.reopenM)}.`}</div>
-          <div className="pf-lever-acts">
-            <OwnerAction pending="Contacting owner" className="btn btn-buy" disabled={!open} run={() => st().approach(bbl)}>Approach owner</OwnerAction>
-          </div>
+          {a.say && <div>“{a.say}”</div>}
+          <div className="pf-buy-small">Declined {monthLabel(a.q)}.{open ? "" : ` Ask again from ${monthLabel(phase.reopenM)}.`}</div>
+          {open && <div className="pf-lever-acts">
+            <OwnerAction pending="Contacting owner" className="btn btn-buy" run={() => st().approach(bbl)}>Approach owner</OwnerAction>
+          </div>}
+          {bidOn && bidReady && <>
+            <div className={"pf-buy-small" + (a.probes ? " pf-warn" : "")}>{a.probes ? "They will read one more offer." : "They will read two offers. It takes far more than the usual price."}</div>
+            <div className="pf-lever-acts"><OwnerAction pending="Sending" className="btn" disabled={!!noDeposit(bid) || !!same} run={() => st().bidBlind(bbl, bid)}>Offer {usd(bid)}</OwnerAction></div>
+            {same && <div className="pf-buy-small pf-bad" role="alert">{same}</div>}
+            {shortNote}
+            <DepositLine price={bid} month={game.month} />
+          </>}
         </>
       );
     }

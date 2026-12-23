@@ -124,3 +124,18 @@ fn the_opening_builds_what_its_crews_can() {
     }
     assert!(up.iter().sum::<f64>() > 0.0, "nothing is going up");
 }
+
+#[test]
+fn leases_do_not_all_come_up_at_once() {
+    let s = new_town();
+    let m = s.month.0;
+    for k in ["office", "retail", "industrial"] {
+        let firms: Vec<&Tenant> = s.econ.streetRolls.as_ref().unwrap().0.iter().flat_map(|(_, r)| r.t.iter()).filter(|t| t.r#use.map_or("office", |u| u.as_str()) == k).collect();
+        let all: f64 = firms.iter().map(|t| t.sf.0).sum();
+        let year = |y: f64| firms.iter().filter(|t| t.endM.0 > m + 12.0 * y && t.endM.0 <= m + 12.0 * (y + 1.0)).map(|t| t.sf.0).sum::<f64>() / all;
+        let by: Vec<f64> = (0..10).map(|y| year(y as f64)).collect();
+        println!("{k}: share of the let floor whose lease ends in years 1 to 10: {}", by.iter().map(|x| format!("{:.0}%", x * 100.0)).collect::<Vec<_>>().join(" "));
+        // leases run 5 to 10 years, so an even town sees 10 to 20% of its floor come up in a year
+        assert!(by.iter().all(|x| *x < 0.30), "{k}: {:.0}% of the let floor comes up in one year", by.iter().fold(0.0f64, |a, x| a.max(*x)) * 100.0);
+    }
+}

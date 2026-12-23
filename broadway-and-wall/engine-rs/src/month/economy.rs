@@ -1203,10 +1203,7 @@ fn read_firms(s: &GameState) -> (Vec<(f64, Seen)>, ById) {
         let Some(fid) = t.fid.map(|v| v.0) else { return };
         let use_ = t.r#use.map_or("office", |u| u.as_str());
         let Some(floor) = FLOORS.iter().find(|f| **f == use_).copied() else { return };
-        let exp_psf = t.expPsf.map_or(0.0, |v| v.0);
-        let rent_yr = if housed {
-            (if m >= t.freeUntilM.map_or(f64::NEG_INFINITY, |v| v.0) { t.rentPsf.0 * t.sf.0 } else { 0.0 }) + exp_psf * t.sf.0
-        } else { 0.0 };
+        let rent_yr = if housed { super::tenant::rent_bill(t, m) } else { 0.0 };
         v.push((fid, Seen {
             sec: t.sector.as_str(), floor, hc: super::tenantmkt::tenant_heads(t), rent_mo: rent_yr / 12.0,
             z: t.fin.as_ref().map_or(0.0, super::tenant::sales_a_head), ind: t.ind.map(|v| v.0),

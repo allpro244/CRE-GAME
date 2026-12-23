@@ -54,14 +54,18 @@ thread_local! {
     /// leasing.ts NAMES_IN_USE through the opening: TypeScript keys the names in use on the economy object, which the
     /// opening's months share, so the set built at the opening's first draw is kept (with every name it has taken)
     /// through all of them; a month of the game builds its own.
+    static OPENING_STOOD: std::cell::Cell<[bool; 3]> = const { std::cell::Cell::new([false; 3]) };
     static OPENING_NAMES: std::cell::RefCell<Option<Names>> = const { std::cell::RefCell::new(None) };
 }
+/// The opening street is grown for this much more floor than its space market says is held: some of its firms are still looking
+pub const OPENING_GROW: f64 = 1.03;
 /// streetRolls.ts `growing` (tickFirms' `opening`): the opening street is being grown.
 pub fn opening() -> bool { OPENING.with(|o| o.get().is_some()) }
 fn opening_ref(k: usize) -> Option<f64> { OPENING.with(|o| o.get().and_then(|r| r[k])) }
 /// Runs `f` with the opening street growing (each class's reference demand, or None), and the flag unset after.
 pub fn with_opening<T>(refs: [Option<f64>; 3], f: impl FnOnce() -> T) -> T {
     OPENING.with(|o| o.set(Some(refs)));
+    OPENING_STOOD.with(|o| o.set([false; 3]));
     OPENING_NAMES.with(|n| *n.borrow_mut() = Some(Names::default()));
     let out = f();
     OPENING.with(|o| o.set(None));
@@ -152,6 +156,16 @@ fn firm_need_now(s: &mut GameState, t: &mut Tenant, ind: &NumMap<f64>) -> f64 {
     street::firm_hc(t) * street::lvl_now(&mut s.econ, k) * street::rent_spw(&mut s.econ, k)
 }
 
+/// A SAVE COUNTED AT OTHER FEET A WORKER: its discount stores were let at 800 feet for each, and the same floor is the work of half as many
+/// again at 530 (gen-industries.py). What they were first counted with is put in the new feet, once, so that no store is over its trade's work for it: the trade
+/// keeps the floor it has, and what is past its due goes to the others as its stores leave.
+fn recount_stores(s: &mut GameState) {
+    let Some(i) = T::INDUSTRY_IDS.iter().position(|x| *x == "genmerch") else { return };
+    let now = T::INDUSTRY_SF_PER_WORKER[i];
+    let was = s.econ.storeSf.replace(JsNum(now)).map_or(if s.econ.islandHeld0.is_some() { 800.0 } else { now }, |x| x.0);
+    if was == now { return; }
+    if let Some(x) = s.econ.islandHeld0.as_mut().and_then(|v| v.get_mut(i)) { x.0 = fixed(x.0 * was / now, 4); }
+}
 /// A SAVE FROM BEFORE A TRADE WAS DUE FLOOR BY ITS JOBS holds firms of trades it never asked for: a trade with no firm on
 /// the first day was wanted at nothing for ever, and firms came all the same. Their first count is what they hold now, so
 /// the streets' whole floor is shared out and no firm is over its trade's work for want of a count.
@@ -1054,6 +1068,13 @@ fn sign_at(s: &mut GameState, v: &View, firm: &Tenant, k: usize, pick: &Opt, sec
     if firm.empInd.is_some() { lease.empInd = firm.empInd; }
     lease.staffSign = Some(firm.staff.unwrap_or(JsNum(1.0)));
     lease.tasteU = Some(JsNum(fixed(pick.u, 4)));
+    // THE TOWN WAS STANDING BEFORE THE YEARS THAT GROW IT: the firms that first fill it are found part way through their leases, any part as
+    // likely as any other. Signed all together, they would all come up together, in the player's first year and again ten years on.
+    if opening() && !OPENING_STOOD.with(|o| o.get()[k]) {
+        let ran = (draws::rng(s) * (lease.endM.0 - lease.startM.0)).floor();
+        lease.startM.0 -= ran; lease.endM.0 -= ran;
+        if let Some(f) = lease.freeUntilM.as_mut() { f.0 -= ran; }
+    }
     let spw = street::rent_spw(&mut s.econ, ks);
     lease.hcRef = Some(JsNum(want / (street::lvl_now(&mut s.econ, ks) * spw)));
     if spw != 1.0 { lease.spw = Some(JsNum(spw)); }
@@ -1166,8 +1187,7 @@ fn staff_and_rent(s: &GameState, t: &mut Tenant, catch: Option<f64>, ind_of: &Nu
         let bump = match t.bumpPct { Some(b) if b.0.is_finite() => b.0, _ => T::DEFAULT_BUMP_PCT };
         t.rentPsf = JsNum(fixed(t.rentPsf.0 * (1.0 + bump / 100.0), 2));
     }
-    let due = if m < t.freeUntilM.map_or(f64::NEG_INFINITY, |f| f.0) { 0.0 } else { t.rentPsf.0 * t.sf.0 };
-    (hw, dz, due)
+    (hw, dz, tenant::rent_bill(t, m))
 }
 /// What a firm's month on its own accounts moves of it, and what it adds to its trade's mean: its heads, and those by
 /// how far its books moved
@@ -1483,7 +1503,6 @@ fn tick_firms(s: &mut GameState, p: &P) {
         if let Some(fb) = s.econ.firmBooks.as_ref() { for (sec, b) in fb.0.iter() { prev.set(sec, b.emp); } }
         s.econ.tradeEmpPrev = Some(prev);
     }
-    let mut sec_w: [Vec<(String, f64)>; 3] = [Vec::new(), Vec::new(), Vec::new()];
     let mut named: [Vec<f64>; 3] = [vec![0.0; n_ind], vec![0.0; n_ind], vec![0.0; n_ind]];
     let mut firms = vec![0.0; n_ind];
     let mut need_sf = [0.0; 3];
@@ -1494,10 +1513,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
         let mut add = |s: &mut GameState, t: &mut Tenant, holds: bool, space: &mut Vec<EconStreetSpaceEntry>| {
             let ks = street::use_of(t);
             let Some(k) = comm_ix(ks) else { return };
-            let h = street::firm_hc(t);
             let heads = tm::tenant_heads(t);
-            let sec = t.sector.as_str();
-            match sec_w[k].iter_mut().find(|x| x.0 == sec) { Some(x) => x.1 += h, None => sec_w[k].push((sec.to_string(), h)) }
             let ind = t.ind.map(|x| x.0).or_else(|| t.fid.and_then(|f| mo.ind_of.get(&key(f.0)).copied()));
             let need = firm_need(s, t, &mo.ind_of);
             let held = if holds && k == 1 && need > 0.0 { min(1.0, t.sf.0 / need) } else { 1.0 };
@@ -1534,6 +1550,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
     let need: [Vec<f64>; 3] = COMM.map(|ks| trades::floor_need(&s.econ, ks));
     let mut tgt: Option<Vec<f64>> = s.econ.eco.as_ref().and_then(|e| e.target.as_ref()).map(|t| t.iter().map(|x| x.0).collect());
     if let Some(tg) = tgt.as_mut() {
+        recount_stores(s);
         if s.econ.islandHeld0.is_none() {
             s.econ.islandHeld0 = Some(tg.iter().enumerate().map(|(i, v)| {
                 let tot = named[0].get(i).copied().unwrap_or(f64::NAN) + named[1].get(i).copied().unwrap_or(f64::NAN) + named[2].get(i).copied().unwrap_or(f64::NAN);
@@ -1611,6 +1628,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
             let p_cap = s.econ.playerNow.as_ref().and_then(|p| p.sf.get(ks)).map_or(0.0, |x| x.0);
             let share = min(1.0, (space[k].cap.0 + p_cap) / max(1.0, s.econ.stock.get(ks).map_or(f64::NAN, |x| x.0)));
             fill = max(0.0, r * share - space[k].r#let.0 - space[k].seek.0) / FORM_M[k];
+            if space[k].r#let.0 * OPENING_GROW >= r * share { OPENING_STOOD.with(|o| { let mut x = o.get(); x[k] = true; o.set(x); }); }
         }
         let mut shed_movers = 0.0;
         if k == 2 && !opening() { if let Some(off_want) = mget(&s.econ.offWant, ks) {
@@ -1627,23 +1645,14 @@ fn tick_firms(s: &mut GameState, p: &P) {
             let pool = off_occ * SHED_MOVE / 60.0 + growth;
             shed_movers = pool * av_map / max(1.0, av_map + av_off) / street::lvl_now(&mut s.econ, ks);
         } }
-        let mut entry = 1.0;
-        {
-            let (mut mg, mut mg0) = (0.0, 0.0);
-            for (sec, w) in sec_w[k].clone() {
-                mg += w * lr::entrant_margin(&mut s.econ, &sec, ks, 1.0);
-                mg0 += w * T::get(T::FIRM_PROFILE, &sec).and_then(|p| T::get(p, "margin")).unwrap_or(f64::NAN);
-            }
-            if mg0 > 0.0 { entry = max(0.0, mg / mg0); }
-        }
         let mut gap_sf = 0.0;
         for i in 0..n_ind { gap_sf += gap[k][i] * sf_head(i, ks); }
+        // A firm that closes leaves its customers behind it: as much is founded this month, and the rest of what the trades are short of comes
+        // over the months it takes to form a firm. What a new firm can pay is asked where it signs, of its own books (View::worth), and not
+        // here off its trade's usual margin.
         let lost_k = mo.lost[k];
-        let ex = s.econ.exitAvg.get_or_insert_with(JsMap::new);
-        let exk = match ex.get(ks) { None => lost_k, Some(x) => x.0 + (lost_k - x.0) / 12.0 };
-        ex.set(ks, JsNum(exk));
-        let mut form = (if k == 2 && !opening() { shed_movers } else { 0.0 })
-            + if tgt.is_some() { (gap_sf / FORM_M[k] + exk) * entry + fill } else { fill + if opening() { 0.0 } else { exk * entry } };
+        let mut form = (if k == 2 && !opening() { shed_movers } else { 0.0 }) + fill + lost_k
+            + if tgt.is_some() { max(0.0, gap_sf - lost_k) / FORM_M[k] } else { 0.0 };
         if !(form > 0.0) { continue; }
         let cap_all = scores[k].iter().fold(0.0, |a, x| a + x.1);
         // A STAND-IN FOR ECONOMY'S FIX. The stop at 60 new firms a use a month is a rail: it binds in Great City's opening

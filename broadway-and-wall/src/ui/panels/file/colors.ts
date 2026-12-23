@@ -21,16 +21,16 @@ export const LENSES: { key: Lens; label: string; hint: string }[] = [
 
 const EXPIRY: { max: number; color: string; label: string }[] = [
   { max: 12, color: "#b23a2a", label: "under 1 yr" },
-  { max: 24, color: "#d0762c", label: "1–2 yrs" },
-  { max: 48, color: "#d9b24c", label: "2–4 yrs" },
-  { max: 84, color: "#7fb0a0", label: "4–7 yrs" },
-  { max: Infinity, color: "#2f7a72", label: "7 yrs +" },
+  { max: 24, color: "#d0762c", label: "1 to 2 yr" },
+  { max: 48, color: "#d9b24c", label: "2 to 4 yr" },
+  { max: 84, color: "#7fb0a0", label: "4 to 7 yr" },
+  { max: Infinity, color: "#2f7a72", label: "7+ yr" },
 ];
 const RENT: { max: number; color: string; label: string }[] = [
   { max: -0.10, color: "#2b6c99", label: "10%+ under" },
-  { max: -0.03, color: "#8bb6d0", label: "3–10% under" },
+  { max: -0.03, color: "#8bb6d0", label: "3 to 10% under" },
   { max: 0.03, color: "#c8c3b6", label: "at market" },
-  { max: 0.10, color: "#e2a56c", label: "3–10% over" },
+  { max: 0.10, color: "#e2a56c", label: "3 to 10% over" },
   { max: Infinity, color: "#c2562a", label: "10%+ over" },
 ];
 // C, B, A (types.ts Credit): one hue, deeper as the covenant strengthens

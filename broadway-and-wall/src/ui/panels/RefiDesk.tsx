@@ -7,10 +7,12 @@ import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
 import type { GameState, Holding, PrivateBorrowQuote } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
-import { resolveRec, isVacantLandLoanCollateral, physicalOcc } from "@/iface/gen/value";
-import { refiQuotes, prepayPenalty, mezzQuote, rateCapCost, deskAdvice, capStrikeFor } from "@/iface/gen/debt";
+import { resolveRec, isVacantLandLoanCollateral } from "@/iface/gen/value";
+import { refiQuotes, prepayPenalty, mezzQuote, rateCapCost, capStrikeFor } from "@/iface/gen/debt";
 import { fundableNow } from "@/iface/gen/credit";
 import { capPremiumOn, coverageKept, PRODUCTS } from "@/shared/debt";
+import type { RefiQuote } from "@/shared/types/engine/debt";
+import { loanWords } from "@/ui/panels/purchaseTerms";
 import { usd, pct, cover } from "@/ui/format";
 import { annualPayment, Row, Verdict } from "@/ui/panels/shared";
 import { WhyButton } from "@/ui/WhyChain";
@@ -25,30 +27,46 @@ function breakCost(game: GameState, h: Holding | undefined): number {
     + (h.mezz && h.mezz.balance > 0 ? prepayPenalty(h.mezz, game.month, game.econ) : 0);
 }
 
-/** A lender's label without its trade codes: "5 yr, 25-yr am" is "5 years, paid down over 25". */
+/** A lender's label in trade shorthand: "Lender · 5 yr, 25 yr amort". */
 export const plainTerms = (label: string): string => label
-  .replace(/(\d+)-yr am\b/, "paid down over $1")
-  .replace(/(\d+) yr IO\b/, "interest-only for $1")
-  .replace("floating IO", "floating, interest-only")
-  .replace(" · −25bps", ", 0.25 points cheaper")
+  .replace(/(\d+)-yr am\b/, "$1 yr amort")
+  .replace(/paid down over (\d+)( years)?/, "$1 yr amort")
+  .replace(/interest-only for (\d+)( years)?/, "$1 yr IO")
+  .replace("interest-only", "IO")
+  .replace(" · −25bps", ", −25 bps")
+  .replace("rate 0.25 points lower", "−25 bps")
+  .replace("you guarantee it", "recourse")
+  .replace("paid after the first loan", "subordinate")
+  .replace(" (sold to bond buyers)", " CMBS")
   .replace(" ARM", "")
-  // the lender's own name, as its file and the advice line print it
   .replace("Meridian Street conduit", "Meridian Street Capital")
   .replace(/^Keystone agency( fixed)?/, "Keystone Agency Finance")
-  .replace(/(\d+) yr\b/g, "$1 years")
-  .replace("years floating", "years, floating");
-/** What the lender can come after, in the loan's own terms. */
-export const atRisk = (recourse: boolean | undefined) => recourse ? "You guarantee this loan" : "Only the buildings are at risk";
-/** What stopped the lender's cheque from being bigger (the engine's `binding`). */
+  .replace(/(\d+) years?\b/g, "$1 yr")
+  .replace("yr floating", "yr, floating");
+export const atRisk = (recourse: boolean | undefined) => recourse ? "Full recourse" : "Non-recourse";
+/** What stopped the loan from being bigger (the engine's `binding`). */
 const LIMIT: Record<string, string> = {
-  value: "the building's value", income: "the building's income", "value once let": "the building's value once it is let",
-  "advance rate": "the building's value", coverage: "the building's income", "debt yield": "the building's income",
-  "your guarantee": "what you are worth, since you guarantee it", "their hold size": "the most this lender puts in one building",
-  "stabilised plan": "the income expected once the space is let", "their risk model": "the lender's own view of the risk",
+  value: "LTV", income: "NOI", "value once let": "stabilized value", "advance rate": "LTV", coverage: "DSCR",
+  "your guarantee": "firm net worth", "their hold size": "lender's loan limit",
+  "stabilised plan": "stabilized NOI", "their risk model": "lender's risk model",
 };
-const limitWord = (binding: string) => LIMIT[binding] ?? binding;
+export const limitWord = (binding: string) => LIMIT[binding] ?? binding;
+/** The DSCR covenant after closing, at the DSCR the loan is written to. */
+export const dscrTest = (q: RefiQuote, dscr: number | null): string => {
+  const at = coverageKept(q, dscr);
+  return !(at > 0) ? "None"
+    : `min ${at.toFixed(2)}x, tested ${q.id === "conduit" ? "quarterly. A breach sweeps cash, no default" : q.testM ? "each December" : "quarterly"}`;
+};
+export const prepayWords = (q: RefiQuote): string => {
+  if (q.prepay === "open") return "Open";
+  if (q.prepay === "yieldmaint") return `Yield maintenance, ${yearsWord(q.prepayM)}`;
+  const top = Math.min(5, Math.ceil(q.prepayM / 12));
+  return top > 1 ? `${top}% in year 1, 1 point less each year, open after ${yearsWord(q.prepayM)}` : `${top}% for ${yearsWord(q.prepayM)}`;
+};
 const MEZZ = PRODUCTS.find((p) => p.mezz);
-export const yearsWord = (m: number) => m % 12 ? `${m} months` : m === 12 ? "1 year" : `${m / 12} years`;
+export const yearsWord = (m: number) => m % 12 ? `${m} mo` : `${m / 12} yr`;
+const x2 = (x: number | null) => (x === null ? "None" : cover(x, "x"));
+const net$ = (toYou: number) => (toYou >= 0 ? `net ${usd(toYou)}` : `you owe ${usd(-toYou)}`);
 
 /** A competitor's short, costly loan: what it lends, what reaches you, Sign or Decline. */
 export function PrivateOffer({ q, owed, where }: { q: PrivateBorrowQuote; owed: number; where?: ReactNode }) {
@@ -60,20 +78,22 @@ export function PrivateOffer({ q, owed, where }: { q: PrivateBorrowQuote; owed: 
   const net = q.principal - owed - fee;
   const purse = net < 0 ? Math.max(0, fundableNow(game, parcels)) : 0;
   // the two refusals the engine gives an offer still open: a pledged building, and too little to pay in
-  const no = game.facility?.bbls.includes(q.bbl) ? "This building is pledged to the portfolio facility. Release it first."
-    : net < 0 && purse < -net ? `You need ${usd(-net)}. Cash and line of credit: ${usd(purse)}.` : null;
+  const no = game.facility?.bbls.includes(q.bbl) ? "Pledged to the portfolio facility. Release it first."
+    : net < 0 && purse < -net ? `Need ${usd(-net)}. Cash and credit ${usd(purse)}.` : null;
   return (
     <div className="hint refi-offer">
-      <div>
-        {where}<strong>{q.lenderName}</strong> offers a private loan of <b className="mono">{usd(q.principal)}</b> at{" "}
-        <b className="mono">{q.ratePct.toFixed(2)}%</b> floating, due in {q.termM} months. Fee {usd(fee)}.
-      </div>
+      <table className="tb">
+        <thead><tr><th>{where}{q.lenderName}, private loan</th><th className="n">{usd(q.principal)}</th></tr></thead>
+        <tbody>
+          <tr><td>Terms</td><td className="n">{q.ratePct.toFixed(2)}% floating, IO, {yearsWord(q.termM)}</td></tr>
+          <tr><td>Debt service</td><td className="n">{usd(Math.round((q.principal * q.ratePct) / 100 / 12))}/mo</td></tr>
+          <tr><td>Fee</td><td className="n">{usd(fee)}</td></tr>
+          {owed > 0 && <tr><td>Loan payoff</td><td className="n">{usd(owed)}</td></tr>}
+          <tr><td>{net >= 0 ? "Net to you" : "You owe"}</td><td className={"n" + (net >= 0 ? "" : " neg")}>{usd(Math.abs(net))}</td></tr>
+          <tr><td>Expires</td><td className="n">{monthLabel(q.expiresM)}</td></tr>
+        </tbody>
+      </table>
       <div className="dim" style={{ marginTop: 4 }}>{q.why}</div>
-      <div style={{ marginTop: 4 }}>
-        {owed > 0 ? `After paying off ${usd(owed)} on today's loan, you` : "You"} {net >= 0 ? "receive" : "pay in"}{" "}
-        <b className={net >= 0 ? "mono" : "mono neg"}>{usd(Math.abs(net))}</b>. You then pay{" "}
-        <b className="mono">{usd(Math.round((q.principal * q.ratePct) / 100 / 12))}</b> a month, interest only. The offer ends {monthLabel(q.expiresM)}.
-      </div>
       <div className="btn-row" style={{ marginTop: 6 }}>
         <button className="btn" disabled={!!no} onClick={() => acceptPrivateBorrowQuote(q.id)}>Borrow {usd(q.principal)}</button>
         <button className="btn-mini" onClick={() => declinePrivateBorrowQuote(q.id)}>Decline</button>
@@ -110,7 +130,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
       <div className="refi">
         <div className="deal-head">Refinance</div>
         <div className="hint">
-          No lender offers a loan on this building today. It is appraised at {usd(value)}{payoff > 0 ? ` and owes ${usd(payoff)}` : ""}. It earns too little, or lenders are not lending this month.
+          No lender will quote. Appraisal {usd(value)}{payoff > 0 ? `, payoff ${usd(payoff)}` : ""}.
         </div>
       </div>
     );
@@ -119,7 +139,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
     return (
       <div className="refi">
         <div className="deal-head">Refinance</div>
-        <div className="hint">Appraised value {usd(value)} · to pay off {usd(payoff)}. No bank offers a loan, only a private lender.</div>
+        <div className="hint">Appraisal {usd(value)}, payoff {usd(payoff)}. No bank quotes.</div>
         {privateQuotes.map((pq) => <PrivateOffer key={pq.id} q={pq} owed={payoff + existing} />)}
       </div>
     );
@@ -170,68 +190,51 @@ export function RefiSection({ bbl }: { bbl: string }) {
       <div className="refi-intro">
       {cur && (cur.floating ?? cur.product === "float") && !cur.cap && (
         <div className="hint" style={{ marginBottom: 8 }}>
-          Floating rate: your payment rises when interest rates rise.
+          Floating, uncapped. A cap holds the rate to {(capStrikeFor(game, cur) + cur.spread).toFixed(2)}% for 3 yr.
           <button type="button" className="btn-mini" style={{ marginLeft: 8 }}
-            title={`Your rate cannot go above ${(capStrikeFor(game, cur) + cur.spread).toFixed(2)}% for 3 years.`}
             disabled={canPay < rateCapCost(cur)}
             onClick={() => useStore.getState().rateCap(bbl)}>
-            Buy rate cap · {usd(rateCapCost(cur))}
+            Buy cap, {usd(rateCapCost(cur))}
           </button>
-          {canPay < rateCapCost(cur) && <> You have {usd(canPay)}, your line of credit included.</>}
+          {canPay < rateCapCost(cur) && <> Cash and credit {usd(canPay)}.</>}
         </div>
       )}
       {quotes.length > fundableQuotes.length && (
         <div className="hint" style={{ marginBottom: 6 }}>
-          {fundableQuotes.length} of {quotes.length} lenders {fundableQuotes.length === 1 ? "offers" : "offer"} a loan
-          {!showAllQuotes && (
-            <> <button type="button" className="btn-mini" onClick={() => setShowAllQuotes(true)}>Show all</button></>
-          )}
-          {showAllQuotes && (
-            <> <button type="button" className="btn-mini" onClick={() => setShowAllQuotes(false)}>Only offers</button></>
-          )}
+          {fundableQuotes.length} of {quotes.length} lenders quoting{" "}
+          <button type="button" className="btn-mini" onClick={() => setShowAllQuotes(!showAllQuotes)}>{showAllQuotes ? "Hide declined" : "Show declined"}</button>
         </div>
       )}
       <div className="hint">
-        New appraisal {usd(value)} · to pay off {usd(payoff)}{mezzBal > 0 ? `, the mezzanine loan's ${usd(mezzBal)} included` : ""}
-        {existing > 0 ? ` · prepayment penalty ${usd(existing)}` : ""}
+        New appraisal {usd(value)}. Payoff {usd(payoff)}{mezzBal > 0 ? `, incl. ${usd(mezzBal)} mezzanine` : ""}{existing > 0 ? `, plus ${usd(existing)} prepayment penalty` : ""}.
       </div>
       </div>
       <div className="refi-pick">
       {privateQuotes.map((pq) => <PrivateOffer key={pq.id} q={pq} owed={payoff + existing} />)}
       {mq.available && (
-        <div className="hint" style={{ marginBottom: 8, borderLeft: "3px solid #7a6a45", paddingLeft: 8 }}>
-          <div>
-            <Gloss term="mezzanine"><strong>Mezzanine loan</strong></Gloss> from Cordage Debt Partners:{" "}
-            <b className="mono">{usd(mq.principal)}</b> at <b className="mono">{mq.ratePct.toFixed(2)}%</b>. Your mortgage stays as it is.
-          </div>
-          <div style={{ marginTop: 4 }}>
-            You receive <b className="mono">{usd(mq.principal - Math.round(mq.principal * mq.points))}</b> after a {usd(Math.round(mq.principal * mq.points))} fee.
-            {" "}You pay <b className="mono">{usd(Math.round((mq.principal * mq.ratePct) / 100 / 12))}</b> a month, interest only, and repay {usd(mq.principal)} by {monthLabel(game.month + mq.termM)}.
-            {MEZZ && MEZZ.prepayM > 0 ? ` Paying it off before ${monthLabel(game.month + MEZZ.prepayM)} costs a penalty.` : ""}
-            {" "}Both loans together: {(100 * mq.ltvCombined).toFixed(0)}% of the building's value.
-          </div>
+        <div style={{ marginBottom: 8 }}>
+          <table className="tb">
+            <thead><tr><th><Gloss term="mezzanine">Mezzanine</Gloss>, Cordage Debt Partners</th><th className="n">{usd(mq.principal)}</th></tr></thead>
+            <tbody>
+              <tr><td>Terms</td><td className="n">{mq.ratePct.toFixed(2)}%, IO, matures {monthLabel(game.month + mq.termM)}</td></tr>
+              <tr><td>Debt service</td><td className="n">{usd(Math.round((mq.principal * mq.ratePct) / 100 / 12))}/mo</td></tr>
+              <tr><td>Net after {usd(Math.round(mq.principal * mq.points))} fee</td><td className="n">{usd(mq.principal - Math.round(mq.principal * mq.points))}</td></tr>
+              {MEZZ && MEZZ.prepayM > 0 && <tr><td>Prepayment penalty until</td><td className="n">{monthLabel(game.month + MEZZ.prepayM)}</td></tr>}
+              <tr><td>Combined LTV, mortgage stays</td><td className="n">{(100 * mq.ltvCombined).toFixed(0)}%</td></tr>
+            </tbody>
+          </table>
           <div className="btn-row" style={{ marginTop: 6 }}>
             <button className="btn" disabled={!!consentFor(game, holding, "debt")}
-              title={consentFor(game, holding, "debt") ?? undefined}
               onClick={() => placeMezz(bbl)}>Borrow {usd(mq.principal)}</button>
+            {consentFor(game, holding, "debt") && <span className="hint neg">{consentFor(game, holding, "debt")}</span>}
           </div>
         </div>
       )}
 
-      {/* EVERY DESK AT ONCE, AND WHAT STOPPED EACH ONE.
-          The complaint that started this was a $700M building with $130M of
-          debt where every refinance option asked for money instead of giving
-          it. The capital was there the whole time — the reason was not. Four
-          desks quoted small for FOUR DIFFERENT reasons (a hold size, a minimum
-          check, a shut securitisation window, a sponsor mark), and all four
-          presented identically as "pay money in", so the screen read as one
-          wall instead of four different ones with four different ways round.
-          Reading them one at a time by clicking each button is not a market;
-          this is the market. Sorted by what actually reaches your account. */}
-      <div className="page-section" style={{ marginTop: 8 }}>What lenders offer</div>
+      {/* Every lender at once, with what stopped each one, sorted by what reaches you. */}
         <table className="tbl">
           <thead>
-            <tr><th>Lender</th><th className="num">Rate</th><th className="num" title="The rate with every fee spread over the life of the loan, so offers can be compared.">All-in rate</th><th className="num">LTV</th><th className="num">Loan</th><th className="num" title="What reaches your account after today's loan, its penalty and the fees are paid. A minus is money you pay in.">Net to you</th></tr>
+            <tr><th>Lender</th><th className="num">Rate</th><th className="num"><Gloss term="all-in rate">All-in</Gloss></th><th className="num"><Gloss term="LTV" /></th><th className="num">Loan</th><th className="num">Net to you</th></tr>
           </thead>
           <tbody>
             {[...deskQuotes]
@@ -249,10 +252,6 @@ export function RefiSection({ bbl }: { bbl: string }) {
                   style={{
                     cursor: x.available && x.maxProceeds > 0 ? "pointer" : "not-allowed",
                     opacity: x.available && x.maxProceeds > 0 ? undefined : 0.5,
-                    // The selected desk was distinguished only by NOT being
-                    // dimmed, which on a four-row table reads as nothing at
-                    // all. This is the row whose terms the rest of the card is
-                    // describing, and it says so.
                     background: x.id === picked ? "rgba(120,160,255,0.14)" : undefined,
                     fontWeight: x.id === picked ? 600 : undefined,
                   }}
@@ -264,162 +263,60 @@ export function RefiSection({ bbl }: { bbl: string }) {
                   onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && x.available && x.maxProceeds > 0) { e.preventDefault(); setProduct(x.id); } }}
                 >
                   <td>
-                    {x.id === picked ? "▸ " : ""}{plainTerms(x.label)}
+                    {x.lender}, {loanWords(x)}
                     <div className="dim" style={{ fontSize: 11, fontWeight: 400 }}>
-                      {x.why ?? (px > 0 ? `Limited by ${limitWord(x.binding)}${x.bindingWhy ? `. ${x.bindingWhy}` : ""}` : "No loan")}
+                      {x.why ?? (px > 0 ? `Limited by ${limitWord(x.binding)}${x.bindingWhy ? `. ${x.bindingWhy}` : ""}` : "Declined")}
                     </div>
                     {/* A desk whose `why` already names the rent-roll haircut
                         was dropping the other half of the story — the credit
                         window or its own appetite cutting the stated advance.
                         Both reasons, or the player fixes the wrong one. */}
                     {x.why && px > 0 && x.advanceWhy && !x.why.includes(x.advanceWhy) && (
-                      <div className="dim" style={{ fontSize: 11, fontWeight: 400 }}>· {x.advanceWhy}</div>
+                      <div className="dim" style={{ fontSize: 11, fontWeight: 400 }}>{x.advanceWhy}</div>
+                    )}
+                    {x.available && (x.sheetWhy || (px > 0 && Math.abs(x.advanceToday - x.advanceLtv) > 0.02)) && (
+                      <div className="dim" style={{ fontSize: 11, fontWeight: 400 }}>Max LTV {(x.advanceLtv * 100).toFixed(0)}%{x.sheetWhy ? `: ${x.sheetWhy}` : ""}</div>
                     )}
                   </td>
-                  <td className="num">{x.available ? pct(x.ratePct) : "—"}</td>
-                  <td className="num">{x.available && px > 0 ? pct(x.allInPct) : "—"}</td>
-                  <td
-                    className="num"
-                    // The advance the desk SIZED AT today, not the one on the
-                    // term sheet. A 65% column beside a 25%-of-value cheque is
-                    // the screen contradicting itself.
-                    title={px > 0 && Math.abs(x.advanceToday - x.advanceLtv) > 0.02
-                      ? `It lends up to ${(x.advanceLtv * 100).toFixed(0)}% of value today${x.sheetWhy ? ` (${x.sheetWhy})` : ""}. Here it stops at ${(x.advanceToday * 100).toFixed(0)}%.`
-                      : x.sheetWhy ? `It lends up to ${(x.advanceLtv * 100).toFixed(0)}% of value today: ${x.sheetWhy}` : undefined}
-                  >
-                    {px > 0 ? `${(x.advanceToday * 100).toFixed(0)}%` : `${((x.advanceLtv ?? x.maxLTV) * 100).toFixed(0)}%`}
-                  </td>
-                  <td className="num">{px > 0 ? usd(px) : "—"}</td>
+                  <td className="num">{x.available ? pct(x.ratePct) : ""}</td>
+                  <td className="num">{x.available && px > 0 ? pct(x.allInPct) : ""}</td>
+                  {/* the advance sized today, not the term sheet's */}
+                  <td className="num">{px > 0 ? `${(x.advanceToday * 100).toFixed(0)}%` : ""}</td>
+                  <td className="num">{px > 0 ? usd(px) : ""}</td>
                   <td className="num" style={{ color: net > 0 ? undefined : "#a8402e" }}>
-                    {px > 0 ? usd(net) : "—"}
+                    {px > 0 ? usd(net) : ""}
                   </td>
                 </tr>
               ))}
           </tbody>
         </table>
-        {(() => {
-          // THE DESK'S OWN ADVICE. The table sorts by what reaches your
-          // account, which puts the desk that advances most — and costs most
-          // — on top of every list. This line names the cheapest money that
-          // clears the payoff, and says what taking the most money costs.
-          const stabilised = !!refiRec && !!holding && physicalOcc(refiRec, holding) >= 0.85;
-          const adv = deskAdvice(quotes, payoff, stabilised);
-          return adv ? <div className="hint" style={{ marginTop: 6 }}>{adv}</div> : null;
-        })()}
       <div className="grid" style={{ marginTop: 12 }}>
-        <Row k="Lender" v={`${plainTerms(q.label)} · ${pct(q.ratePct)}${q.sheetPct !== undefined && q.sheetPct > q.ratePct + 0.005 ? `, cut from ${pct(q.sheetPct)} to match another lender` : ""}`} strong
+        <Row k="Rate" v={`${pct(q.ratePct)}${q.sheetPct !== undefined && q.sheetPct > q.ratePct + 0.005 ? `, matched from ${pct(q.sheetPct)}` : ""}`} strong
           why={<WhyButton id={loanWhy(game, q.lender)} lead={loanLead(game, q.lender, q.ratePct)} />} />
-        <Row k="Most it lends" v={q.maxProceeds > 0 ? `${usd(q.maxProceeds)}, limited by ${limitWord(q.binding)}` : "No loan"} bad={q.maxProceeds <= 0} />
-        {/* THE THREE NUMBERS THE COVERAGE RATIO IS MADE OF, at the amount the
-            dial is actually set to.
-            This row printed `dscrAtMax` — the coverage at the LENDER'S maximum
-            — and never moved, so a player halving the draw watched the ratio
-            they were halving it to fix sit perfectly still. And the two inputs
-            were nowhere on the screen at all: a borrower cannot check a
-            coverage ratio they cannot see the numerator of. `noiUw` is the
-            income the desk sized against, which inside a lease-up is
-            stabilised-less-holdback rather than what the building earns today,
-            and that distinction belongs in front of the person signing. */}
-        <Row
-          k="Income it counts (NOI)"
-          title="The yearly income the lender sizes the loan on. While a building is still being let, that is the income expected later, less a safety margin."
-          v={q.noiUw !== 0 ? `${usd(Math.round(q.noiUw))} a year` : "—"}
-          bad={q.noiUw < 0}
-        />
-        <Row
-          k="Payments"
-          v={proceeds > 0 ? `${usd(Math.round(annualDs))} a year${amortises && q.ioM > 0 ? ` · ${usd(Math.round(annualDsIo))} while interest-only, for the first ${yearsWord(q.ioM).replace(/^1 /, "")}` : ""}` : "—"}
-        />
-        <Row
-          k="DSCR"
-          v={proceeds > 0 && annualDs > 0 && q.noiUw !== 0
-            ? `${cover(q.noiUw / annualDs)} · the lender wants at least ${q.minDSCR.toFixed(2)}×`
-            : "—"}
-          bad={proceeds > 0 && annualDs > 0 && q.noiUw !== 0 && q.noiUw / annualDs < q.minDSCR}
-        />
-        {q.maxProceeds > 0 && q.bindingWhy && (
-          // a sentence, not a value: across both columns, never as a cell in
-          // the label column (which sizes to its widest cell, and squeezed
-          // every figure on the desk into a one-word-wide strip)
-          <div className="dim" style={{ fontSize: 11, margin: "-2px 0 6px", gridColumn: "1 / -1" }}>{q.bindingWhy}</div>
-        )}
-        <Row
-          k="Terms"
-          v={`${q.floating ? "Floating" : "Fixed"} rate · due in ${yearsWord(q.termM)} · `
-            + (!amortises ? "interest-only throughout" : q.ioM > 0 ? `interest-only for ${yearsWord(q.ioM)}, then paid down over ${q.amortYears}` : `paid down over ${q.amortYears} years`)}
-        />
-        <Row k="LTV" title="The loan over the building's appraised value. Break the limit and the lender takes the building's spare cash to pay the loan down."
-          v={`Up to ${((q.advanceLtv ?? q.maxLTV) * 100).toFixed(0)}% when you sign · ${q.ltvMaintenance === false ? "not tested again" : `must stay under ${Math.round(q.maxLTV * 100)}%`}`} />
-        <Row k="Fees" title={`The lender's fee (${(q.points * 100).toFixed(1)} points), 1% closing costs${capPremium > 0 ? `, ${usd(capPremium)} for a rate cap` : ""}${existing > 0 ? ` and today's loan's ${usd(existing)} prepayment penalty` : ""}.`} v={usd(fee)} />
-        <Row
-          k="Prepayment penalty"
-          v={q.prepay === "open" ? "None"
-            : q.prepay === "stepdown" ? (() => {
-              const top = Math.min(5, Math.ceil(q.prepayM / 12));
-              return top > 1 ? `${top}% of the loan in year 1, one point less each year, none after ${yearsWord(q.prepayM)}` : `${top}% of the loan for ${yearsWord(q.prepayM)}`;
-            })()
-            : `Yield maintenance for ${yearsWord(q.prepayM)}`}
-          bad={q.prepay === "yieldmaint"}
-        />
-        <Row k="Recourse" v={atRisk(q.recourse)} bad={q.recourse} />
-        {q.kicker !== undefined && <Row k="Lender's share of sale profit" v={`${(q.kicker * 100).toFixed(0)}%`} bad />}
+        <Row k="Underwritten NOI" v={q.noiUw !== 0 ? `${usd(Math.round(q.noiUw))}/yr` : "None"} bad={q.noiUw < 0} />
+        {amortises && q.ioM > 0 && <Row k={`Debt service, ${yearsWord(q.ioM)} IO`} v={`${usd(Math.round(annualDsIo))}/yr`} />}
+        <Row k="DSCR at closing" v={`min ${q.minDSCR.toFixed(2)}x`} />
+        <Row k="DSCR covenant" v={dscrTest(q, annualDs > 0 && q.noiUw > 0 ? q.noiUw / annualDs : null)} />
+        <Row k="LTV covenant" v={q.ltvMaintenance === false ? "None" : `max ${Math.round(q.maxLTV * 100)}%, a breach sweeps cash`} />
+        <Row k="Matures" v={monthLabel(game.month + q.termM)} />
+        <Row k="Fees" v={`${usd(fee)}: ${(q.points * 100).toFixed(1)} points, 1% closing${capPremium > 0 ? `, ${usd(capPremium)} rate cap` : ""}${existing > 0 ? `, ${usd(existing)} prepayment penalty` : ""}`} />
+        <Row k="Prepayment" v={prepayWords(q)} bad={q.prepay === "yieldmaint"} />
+        <Row k="Recourse" v={q.recourse ? "Full, firm owes any shortfall" : "None"} bad={q.recourse} />
+        {q.kicker !== undefined && <Row k="Lender profit share" v={`${(q.kicker * 100).toFixed(0)}%`} bad />}
       </div>
       </div>
       <div className="refi-terms">
       <Slider
-        label="Loan amount"
+        label="Loan"
         value={lev}
         min={0}
         max={1}
         step={0.02}
         onChange={setLev}
-        format={() => `${usd(proceeds)} · ${((proceeds / Math.max(1, value)) * 100).toFixed(0)}% LTV`
-          + (proceeds > 0 && annualDs > 0 && q.noiUw > 0 ? ` · DSCR ${(q.noiUw / annualDs).toFixed(2)}` : "")}
-        marks={[{ at: 0.5, label: "half" }, { at: 0.8, label: "80%" }, { at: 1, label: "most" }]}
-        hint={`Payments ${usd(annualDs)} a year · ${toYou >= 0 ? `you receive ${usd(toYou)}` : `you pay in ${usd(-toYou)}`} after ${usd(fee)} of fees`}
+        format={() => usd(proceeds)}
+        marks={[{ at: 0.5, label: "50%" }, { at: 0.8, label: "80%" }, { at: 1, label: "Max" }]}
       />
-      {/* THE ANSWER, AT THE AMOUNT ON THE DIAL. Coverage after the refinance
-          is what a lender tests and what a borrower loses sleep over; the
-          all-in cost is what the money costs. Both were rows in a grid of
-          twelve. */}
-      {(() => {
-        if (proceeds <= 0) return null;
-        const dscrAfter = annualDs > 0 && q.noiUw > 0 ? q.noiUw / annualDs : null;
-        const cfAfter = q.noiUw - annualDs;
-        const keeps = coverageKept(q, dscrAfter);
-        const tone = cfAfter < 0 || (dscrAfter !== null && dscrAfter < keeps) ? "bad"
-          : dscrAfter !== null && dscrAfter < keeps * 1.15 ? "warn" : "good";
-        const room = dscrAfter === null ? "" : keeps > 0 ? `, the loan must keep ${keeps.toFixed(2)}×` : ", and this lender never tests coverage again";
-        return (
-          <Verdict
-            label={`${plainTerms(q.label)} · ${usd(proceeds)}`}
-            value={dscrAfter !== null ? `Coverage ${dscrAfter.toFixed(2)}× · ${pct(q.allInPct)} all-in` : `${pct(q.allInPct)} all-in`}
-            tone={shortBy > 0 ? "bad" : tone}
-            note={shortBy > 0 ? `You must pay in ${usd(-toYou)} and have ${usd(canPay)} in cash and on the line of credit.`
-              : (cfAfter < 0
-                ? `The building would fall ${usd(Math.abs(Math.round(cfAfter / 12)))} a month short of its payments`
-                : dscrAfter !== null && dscrAfter < keeps
-                  ? `${dscrAfter.toFixed(2) === keeps.toFixed(2) ? "Just under" : "Under"} the ${keeps.toFixed(2)}× the lender tests for after 12 months`
-                  : dscrAfter !== null && dscrAfter < keeps * 1.15
-                    ? `Little room to spare${room}`
-                    : `Room to spare${room}`)
-                + ` · ${toYou >= 0 ? `you receive ${usd(toYou)}` : `you pay in ${usd(-toYou)}`}`}
-          />
-        );
-      })()}
-      {/* THE WHOLE DEAL AT WHATEVER THE DIAL SAYS, SIDE BY SIDE WITH THE ONE
-          YOU HAVE.
-          A refinance is not a question about proceeds, it is a question about
-          what the building looks like AFTERWARDS — and the panel answered the
-          first one on a slider and the second one nowhere. Every number here
-          recomputes as the dial moves, and each is paired with what it is
-          today, because the only useful form of "your coverage would be 1.34x"
-          is "your coverage would be 1.34x, against 1.71x now".
-          The cash flow line is the one that decides it. A cash-out refinance
-          that leaves the building running at a deficit is a loan you service
-          out of your other buildings, and that is the single most common way a
-          good portfolio is lost — so it is on the screen in dollars, before
-          you sign, with the sign it will actually have. */}
+      {/* The building before and after, at the amount on the slider. */}
       {(() => {
         // both loans: a refinance pays off the mortgage and the mezzanine loan behind it
         const liens = [game.holdings[bbl]?.loan, game.holdings[bbl]?.mezz].filter((l) => !!l && l.balance > 0) as NonNullable<Holding["loan"]>[];
@@ -432,9 +329,9 @@ export function RefiSection({ bbl }: { bbl: string }) {
         const dscrNow = curDs > 0 ? noi / curDs : null;
         const dscrAfter = annualDs > 0 ? noi / annualDs : null;
         const dyAfter = proceeds > 0 ? noi / proceeds : null;
-        const cell = (k: string, now: string, after: string, bad?: boolean, title?: string) => (
+        const cell = (k: string, now: string, after: string, bad?: boolean) => (
           <tr>
-            <td>{title ? <span className="has-gloss" title={title}>{k}</span> : k}</td>
+            <td>{k}</td>
             <td className="num dim">{now}</td>
             <td className={"num" + (bad ? " neg" : "")}><strong>{after}</strong></td>
           </tr>
@@ -443,39 +340,35 @@ export function RefiSection({ bbl }: { bbl: string }) {
           <div style={{ marginTop: 6 }}>
             <table className="tbl">
               <thead>
-                <tr><th>At {usd(proceeds)}</th><th className="num">Today</th><th className="num">After</th></tr>
+                <tr><th>On underwritten NOI</th><th className="num">Today</th><th className="num">After</th></tr>
               </thead>
               <tbody>
-                {cell(mezzBal > 0 ? "Both loans" : "Loan", curBal > 0 ? usd(curBal) : "None", usd(proceeds))}
-                {cell("LTV, new appraisal", `${(ltvNow * 100).toFixed(0)}%`,
+                {cell(mezzBal > 0 ? "Total debt" : "Loan", usd(curBal), usd(proceeds))}
+                {cell("LTV", `${(ltvNow * 100).toFixed(0)}%`,
                   `${((proceeds / Math.max(1, value)) * 100).toFixed(0)}%`,
                   q.ltvMaintenance !== false && proceeds / Math.max(1, value) > q.maxLTV)}
-                {cell("Coverage (DSCR)", cover(dscrNow), cover(dscrAfter),
-                  dscrAfter !== null && dscrAfter < coverageKept(q, dscrAfter),
-                  `Both columns use the income a new lender counts today, ${usd(Math.round(noi))} a year.${curBal > 0 ? " The test on the loan you have uses the income of the last 12 months, so it can show another figure." : ""}`)}
-                {cell("Debt yield", curBal > 0 ? `${((noi / curBal) * 100).toFixed(1)}%` : "—",
-                  dyAfter !== null ? `${(dyAfter * 100).toFixed(1)}%` : "—",
+                {cell("DSCR", x2(dscrNow), x2(dscrAfter), dscrAfter !== null && dscrAfter < coverageKept(q, dscrAfter))}
+                {cell("Debt yield", curBal > 0 ? `${((noi / curBal) * 100).toFixed(1)}%` : "None",
+                  dyAfter !== null ? `${(dyAfter * 100).toFixed(1)}%` : "None",
                   dyAfter !== null && dyAfter < 0.08)}
-                {cell("Payments, a year", curBal > 0 ? `−${usd(Math.round(curDs))}` : "—", `−${usd(Math.round(annualDs))}`)}
-                {cell("Income left after payments, a year", `${cfNow < 0 ? "−" : ""}${usd(Math.abs(Math.round(cfNow)))}`,
+                {cell("Debt service/yr", usd(Math.round(curDs)), usd(Math.round(annualDs)))}
+                {cell("Cash flow/yr", `${cfNow < 0 ? "−" : ""}${usd(Math.abs(Math.round(cfNow)))}`,
                   `${cfAfter < 0 ? "−" : ""}${usd(Math.abs(Math.round(cfAfter)))}`, cfAfter < 0)}
-                {cell("The same, a month", `${cfNow < 0 ? "−" : ""}${usd(Math.abs(Math.round(cfNow / 12)))}`,
-                  `${cfAfter < 0 ? "−" : ""}${usd(Math.abs(Math.round(cfAfter / 12)))}`, cfAfter < 0)}
               </tbody>
             </table>
           </div>
         );
       })()}
-      {proceeds < 100_000 && q.available && <div className="hint">{q.maxProceeds < 100_000 ? `The most it lends here is ${usd(q.maxProceeds)}, and a new loan must be at least $100K.` : "A new loan must be at least $100K. Move the slider up."}</div>}
+      {proceeds < 100_000 && q.available && <div className="hint">{q.maxProceeds < 100_000 ? `Max loan ${usd(q.maxProceeds)}, below the $100K minimum.` : "Minimum loan $100K."}</div>}
       <div className="btn-row">
         <button
           className="btn btn-buy"
           disabled={proceeds < 100_000 || !q.available || shortBy > 0}
           onClick={() => refi(bbl, picked, lev)}
         >
-          {toYou >= 0 ? `Refinance · receive ${usd(toYou)}` : `Refinance · pay in ${usd(-toYou)}`}
+          Refinance, {net$(toYou)}
         </button>
-        {shortBy > 0 && <span className="hint neg">You need {usd(-toYou)}. Cash and line of credit: {usd(canPay)}.</span>}
+        {shortBy > 0 && <span className="hint neg">Need {usd(-toYou)}. Cash and credit {usd(canPay)}.</span>}
       </div>
       </div>
     </div>
@@ -488,8 +381,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
  * The full desk is four lenders, a dial and a before/after sheet — a room's
  * worth of reading that used to render inside a card a third of the screen
  * wide. The card now says what the best desk would write today and opens the
- * room. "Best" is the desk's own advice line where it has one; failing that
- * the cheapest money that clears the payoff, and failing that the desk that
+ * room. "Best" is the cheapest money that clears the payoff, and failing that the desk that
  * advances most.
  */
 export function RefiGlance({ bbl }: { bbl: string }) {
@@ -506,10 +398,9 @@ export function RefiGlance({ bbl }: { bbl: string }) {
       <div className="refi">
         <div className="deal-head">Refinance</div>
         <div className="hint">
-          No bank offers a loan today{privateN ? `, but ${privateN} private lender${privateN === 1 ? " does" : "s do"}` : ""}.
-          {" "}Appraised at {usd(value)}{payoff > 0 ? `, owes ${usd(payoff)}` : ""}.
+          No bank quotes{privateN ? `, ${privateN} private` : ""}. Appraisal {usd(value)}{payoff > 0 ? `, payoff ${usd(payoff)}` : ""}.
         </div>
-        <div className="btn-row"><button className="btn btn-sm" onClick={open}>Refinance →</button></div>
+        <div className="btn-row"><button className="btn btn-sm" onClick={open}>Refinance</button></div>
       </div>
     );
   }
@@ -522,22 +413,18 @@ export function RefiGlance({ bbl }: { bbl: string }) {
   const clears = live.filter((x) => net(x) >= 0).sort((a, b) => a.allInPct - b.allInPct);
   const best = clears[0] ?? [...live].sort((a, b) => b.maxProceeds - a.maxProceeds)[0];
   const toYou = net(best);
-  const refiRec = resolveRec(parcels, game, bbl);
-  const stabilised = !!refiRec && !!holding && physicalOcc(refiRec, holding) >= 0.85;
-  const advice = deskAdvice(quotes, payoff, stabilised);
   const tone = best.dscrAtMax < best.minDSCR ? "bad" : best.dscrAtMax < best.minDSCR * 1.15 ? "warn" : "good";
   return (
     <div className="refi">
       <div className="deal-head">Refinance</div>
       <Verdict
-        label={`Best offer · ${plainTerms(best.label)}`}
+        label={`Best quote, ${best.lender}`}
         value={`${usd(Math.round(best.maxProceeds))} at ${pct(best.allInPct)} all-in`}
         tone={tone}
-        note={`${toYou >= 0 ? `You receive ${usd(toYou)}` : `You pay in ${usd(-toYou)}`} after the old loan and fees · coverage ${best.dscrAtMax.toFixed(2)}× · ${(best.ltvAtMax * 100).toFixed(0)}% of its value · ${live.length} of ${quotes.length} lenders offer a loan`}
+        note={`${toYou >= 0 ? "Net" : "You owe"} ${usd(Math.abs(toYou))}. DSCR ${best.dscrAtMax.toFixed(2)}x, LTV ${(best.ltvAtMax * 100).toFixed(0)}%. ${live.length} of ${quotes.length} lenders quoting.`}
       />
-      {advice && <div className="hint">{advice}</div>}
       <div className="btn-row">
-        <button className="btn btn-sm" onClick={open}>Refinance →</button>
+        <button className="btn btn-sm" onClick={open}>Refinance</button>
       </div>
     </div>
   );

@@ -32,10 +32,16 @@ const qt=E.facilityQuotes(g,parcels,pool).find(x=>x.available);
 // the desk writes the balance and has no room left for the fee.
 const base=(s)=>Math.max(...E.facilityQuotes(s,parcels,pool).filter(x=>x.available).map(x=>x.base));
 const full=E.openFacility(g,parcels,pool,qt.productId,1); if(full.err) throw full.err;
-const share=Math.min(1,base(E.advanceMonth(full.s,parcels,bbls,adjacency))/base(g)*0.9999);
+const most=base(E.advanceMonth(full.s,parcels,bbls,adjacency))*0.9999;
+const share=Math.min(1,most/base(g));
 const r=E.openFacility(g,parcels,pool,qt.productId,share); if(r.err) throw r.err; g=r.s;
 console.log(`facility $${(g.facility.balance / 1e6).toFixed(2)}M with ${g.facility.lender}`);
-for (const [label, prep] of [["normal", (s)=>s], ["broke, sized to balance", (s)=>{const line=E.locAvailable(s,parcels); s.cash=0; s.loc={balance:line,drawnTotal:line,interestPaid:0,limit:0}; return s;}]]) {
+for (const [label, prep] of [["normal", (s)=>s], ["broke, sized to balance", (s)=>{const line=E.locAvailable(s,parcels);
+  // (a month in which the buildings' income rose leaves the lenders room for the fee: owe the most they would write)
+  s.facility.balance=Math.floor(most);
+  // enough for the month's payment and the buildings' own bills, and under the fees: a payment missed would be added to
+  // the balance, and the balance itself would then be short
+  s.cash=Math.ceil(2*s.facility.balance*s.facility.ratePct/1200); s.loc={balance:line,drawnTotal:line,interestPaid:0,limit:0}; return s;}]]) {
   let s = structuredClone(g); s = prep(s); s.facility.maturityM = s.month+1;
   const before={cash:s.cash+(s.fund?.cash??0), b:tot(s), loc:s.loc?.balance??0, dep:dep(s), bal:s.facility.balance};
   const n = E.advanceMonth(s,parcels,bbls,adjacency);
@@ -46,6 +52,29 @@ for (const [label, prep] of [["normal", (s)=>s], ["broke, sized to balance", (s)
   ok(Math.abs(resid) < 1, `${label}: the maturity month reconciles (residual ${Math.round(resid)})`);
   if (label === "normal") ok(/Facility renewed/.test(news) && n.facility.balance >= before.bal, `${label}: renews, its fee financed as far as the advance reaches`);
   else ok(/demands the whole balance/.test(news) && /fees run/.test(news), `${label}: a firm that cannot wire the fee is called, and told it was the fee`);
+}
+
+// THE PLAYER'S STANDING INSTRUCTIONS REACH THE FACILITY TOO (2026-12-22): a new loan that is short takes the gap from
+// his cash and not the whole balance; one over his limit on the rate is left to him; a covenant is cured only with the
+// money that cures it, and never when he asked to be asked.
+const month=(s)=>{const n=E.advanceMonth(s,parcels,bbls,adjacency);return {n,said:n.news.filter((x)=>x.q===n.month&&/Facility|facility/.test(x.text)).map((x)=>x.text).join(" // ")};};
+const M=(x)=>`$${(x/1e6).toFixed(2)}M`;
+{
+  const s=structuredClone(g); s.facility.balance=Math.round(s.facility.balance*1.15); s.cash=s.facility.balance*2; s.facility.maturityM=s.month+1;
+  const was=s.facility.balance, had=s.cash, {n,said}=month(s);
+  ok(!!n.facility&&n.facility.balance<was&&/You paid the other/.test(said), `short: ${M(was)} owed is renewed at ${M(n.facility?.balance??0)} and the rest paid, with ${M(had)} in cash (${said.slice(0,60)})`);
+}
+{
+  const s=structuredClone(g); s.debtPolicy={rollMaxJumpBp:50}; s.facility.balance=Math.round(s.facility.balance*0.6); s.facility.floating=undefined; s.facility.spread=undefined; s.facility.ratePct=2; s.cash=s.facility.balance*2; s.facility.maturityM=s.month+1;
+  const was=s.facility.balance, {n,said}=month(s);
+  ok(n.facility?.noticedM===n.month&&n.facility.balance>was*0.98&&/over your limit of 0.50/.test(said), `over the limit: not renewed and not paid off (${said.slice(0,200)})`);
+}
+{
+  const breach=(cash,ask)=>{const s=structuredClone(g); s.facility.originM=s.month-24; s.facility.maturityM=s.month+36; s.facility.maxLTV=0.2; s.facility.minDSCR=0.1; s.loc={balance:0,drawnTotal:0,interestPaid:0}; s.cash=cash; if(ask)s.noAutoCure=true; const b0=s.facility.balance; const r=month(s); return {...r,down:b0-(r.n.facility?.balance??0)};};
+  const paid=breach(g.facility.balance*2), poor=breach(g.facility.balance*0.1), asked=breach(g.facility.balance*2,true);
+  ok(/Cured the facility covenant/.test(paid.said)&&!paid.n.facility.sweep, `a covenant the cash can cure is cured (${M(paid.down)})`);
+  ok(/nothing was paid/.test(poor.said)&&poor.n.facility.sweep===true&&poor.down<paid.down*0.1, `one it cannot is not paid at (${M(poor.down)}, the sweep's own month)`);
+  ok(asked.n.facility.sweep===true&&asked.down<paid.down*0.1, `and nothing is paid for a player who asked to be asked (${M(asked.down)})`);
 }
 
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASS");

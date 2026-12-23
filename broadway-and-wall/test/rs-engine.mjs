@@ -55,6 +55,8 @@ const EXTRA = {
   useOccupancy: { ret: "read", args: ["rec","econ","json","json"] },
   // actions/purchase.rs run: executePurchase(s, parcels, bbl, price, product, offMarket, lev?, opts?)
   executePurchase: { ret: "act", args: ["state", "parcels", "bbl", "json", "json", "json", "json", "json"] },
+  // actions/debtreads.rs; the page reads only the next test month (src/shared/debt.ts; test/covenant-t12.mjs)
+  covenantTestMonth: { ret: "read", args: ["json"] },
   // the asking rent's steps, which the page works out itself (src/shared/value.ts; test/ask-steps.mjs)
   stanceOf: { ret: "read", args: ["holding", "json"] },
   askPctOfStance: { ret: "read", args: ["json"] },

@@ -179,6 +179,7 @@ Six generated cities, 20 years each, before and after.
 | Row | What changed | What it did |
 |---|---|---|
 | 1 | Cordage is charged for its investors' money. Every loan is weighed over its own benchmark, by you, competitors and private owners. The local banks' and the agency's floating loans compete | Cordage was the cheapest lender in 50% of months and is now in none. Its share of new loans falls from 35 to 57% to 15 to 31%. Banks' rises from 4 to 14% to 11 to 18%. Fewer loans are written, 5 to 25% less by value |
+| Bugs 1 to 6 | Your own loans: a loan kept current on a default costs 1.15 payments, not 2.15. A cure pays what the failed test needs, on the payment that test read, and pays only when it clears the breach. "Ask me" pays nothing by itself. A loan coming due is refinanced for what a lender will write and you pay the gap. Your rate limit on renewals is kept. An extension's higher rate stays on a floating loan. The portfolio facility follows the same rules | Seed 4242, 40 saved months: 22 cures paid in full ($3.37M) had still failed, now none. Two maturing loans that had taken $1.45M and $1.56M of cash now take $104K and $241K. Competitors and prices do not move |
 
 ### What fixes 1 and 2 did
 

@@ -66,6 +66,9 @@ export function defaultedLoan(w: Workout, h: Holding) {
   return (w.junior ? h.mezz : h.loan) ?? null;
 }
 
+/** What the lender may do by itself a year after a loan came due, whatever the player chose (playerworkout.rs holdover_decision). */
+export const LATE_EXTENSION = "A year after the due date the lender extends it once or files to foreclose. An extension costs a fee, taken from your cash, and a higher rate.";
+
 /**
  * What a default leaves you to do, from the engine's own tests (month/
  * playerworkout.rs): each month the default is paid from cash and the line when
@@ -79,8 +82,16 @@ export function workoutRead(
   if (!loan) return null;
   const have = fundableNow(game, parcels);
   const canPay = have >= w.cure;
+  // a first loan past its date is replaced by the firm on its own, unless the player asked to be asked
+  // (playerworkout.rs auto_cure_if_funded, playerloans.rs settle_maturity)
+  const extended = w.stage === "forbearance", past = w.cause === "balloon" && !extended;
+  const renews = past && !w.junior && !game.noAutoCure;
+  const late1 = past && (loan.extensions ?? 0) < 1 ? ` ${LATE_EXTENSION}` : "";
+  const limit = game.debtPolicy?.rollMaxJumpBp === undefined ? "" : ", unless the new rate is over your limit";
   if (canPay) {
-    return `You can afford the ${usd(w.cure)} that ${w.cause === "balloon" ? "pays off this loan" : "ends the default"}. If your cash and line of credit still cover it next month, it is paid for you.`;
+    return `You can afford the ${usd(w.cure)} that ${w.cause === "balloon" ? "pays off this loan" : "ends the default"}. ${extended ? "Nothing is taken before the extension ends."
+      : game.noAutoCure ? `Nothing is paid until you pay it.${late1}` : renews ? `Next month your firm refinances what a lender will write and pays the rest${limit}.`
+      : "If your cash and line of credit still cover it next month, it is paid for you."}`;
   }
   if (w.stage === "foreclosure") {
     // a year past its due date a loan is out of patience; before that, a borrower who can pay each month is waited for
@@ -88,11 +99,11 @@ export function workoutRead(
     if (!late && have >= loan.monthlyPmt) {
       return `You can make the monthly payment again. If you still can next month, the lender calls off the auction and waits for the ${usd(w.cure)}.`;
     }
-    return `${late ? `Only the full ${usd(w.cure)} stops the auction.`
+    return `${late ? (renews ? `The full ${usd(w.cure)} stops the auction. So does a new loan: your firm takes one next month if a lender will write it and your cash and line of credit cover the gap${limit}.` : `Only the full ${usd(w.cure)} or a new loan stops the auction.`)
       : `The full ${usd(w.cure)} ends the default. Cash for the monthly payment makes the lender wait.`} You are ${usd(w.cure - have)} short. Handing back the building hurts your record less than the auction.`;
   }
   if (have >= loan.monthlyPmt) {
-    return `You are ${usd(w.cure - have)} short of the full amount. The lender will not foreclose while you can make the monthly payment, so there is time to sell or refinance.`;
+    return `You are ${usd(w.cure - have)} short of the full amount. The lender will not foreclose while you can make the monthly payment, so there is time to sell or refinance.${renews ? ` Your firm takes a new loan next month if a lender will write one and your cash and line of credit cover the gap${limit}.` : late1}`;
   }
   return `You cannot pay the ${usd(w.cure)} or the monthly payment. Sell, ask the lender for more time, or hand back the building before foreclosure starts.`;
 }

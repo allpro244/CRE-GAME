@@ -405,10 +405,9 @@ text-transform: none;
   height: 26px; padding: 0 10px;
   font: 600 var(--fs-2xs)/1 var(--font-ui);
   color: var(--text-3);
-  background: var(--surface-glass);
+  background: var(--surface-1);
   border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-1);
+  border-radius: 3px;
   cursor: pointer;
 }
 .app .map-rail-toggle:hover { color: var(--text); border-color: var(--border-strong); }

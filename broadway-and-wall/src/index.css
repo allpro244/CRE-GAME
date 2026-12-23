@@ -401,12 +401,6 @@ body {
 .chip-listed { background: var(--teal); color: #fdfbf4; }
 .chip-reno { background: #7a5f9e; color: #fdfbf4; }
 .hint { font-size: 13px; color: var(--ink-dim); font-style: italic; line-height: 1.5; padding: 6px 0; }
-/* The Primer is the one page meant to be READ start to finish. As .hint it was
-   eight screens of grey italic at 1,050px a line; body ink, upright, at a
-   reading measure. */
-.primer-prose .hint { font-style: normal; color: var(--ink); font-size: 15px; line-height: 1.6; max-width: 76ch; }
-.primer-prose .hint i { font-style: italic; }
-
 /* ---- news ---- */
 .news { display: flex; flex-direction: column; gap: 6px; font-size: 12px; line-height: 1.45; }
 .news-item { color: var(--ink); }
@@ -685,10 +679,6 @@ body {
 /* game-over as a page */
 .setting-row { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 8px; }
 .setting-row > .btn { flex: none; margin-top: 2px; }
-.setting-more { margin-top: 3px; }
-.setting-more > summary { cursor: pointer; font-size: 12px; color: var(--chart-dim, #7a6c56); list-style: none; }
-.setting-more > summary::before { content: "▸ "; }
-.setting-more[open] > summary::before { content: "▾ "; }
 .setting-text { flex: 1; min-width: 0; }
 .gameover-page { max-width: 980px; margin: 0 auto; padding: 30px 10px; }
 .gameover-lost { margin: 8px 0 12px; font-size: 15px; }
@@ -946,15 +936,6 @@ body {
 /* the refinance desk sits inside the debt card */
 .refi { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
 .refi .deal-head { margin-bottom: 4px; }
-
-/* save slots */
-.slot-row {
-  display: flex; justify-content: space-between; align-items: center; gap: 10px;
-  background: rgba(43,37,26,0.05); border-radius: 3px; padding: 8px 11px; font-size: 13px;
-}
-.slot-row + .slot-row { margin-top: 6px; }
-.slot-name { font-family: var(--serif); font-size: 15px; }
-.slot-meta { color: var(--ink-dim); font-size: 12px; }
 
 /* the property page */
 .prop-head { display: flex; justify-content: space-between; gap: 26px; flex-wrap: wrap; margin: 16px 0 4px; }
@@ -2366,9 +2347,9 @@ color: var(--ink-dim);
 .starter-addr { font-family: var(--serif); font-size: 15px; }
 @media (max-width: 720px) { .starter-row { grid-template-columns: 1fr 1fr; } }
 .start-first { margin: 0 0 12px; padding: 8px 12px; border-left: 1px solid var(--gold); color: var(--chart-ink, #e6eef2); font-size: 13px; background: var(--accent-soft); border-radius: 0 3px 3px 0; }
-.gloss-lit { background: var(--accent-soft); border-radius: 3px; transition: background 0.6s; }
-.gloss-list { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
-.gloss-entry { display: grid; grid-template-columns: 160px 1fr; gap: 12px; padding: 4px 6px; }
+.gloss-lit { background: var(--accent-soft); }
+.gloss-list { display: flex; flex-direction: column; max-width: 720px; font-size: 13px; }
+.gloss-entry { display: grid; grid-template-columns: 160px 1fr; gap: 12px; padding: 4px 0; }
 .gloss-key { font-weight: 600; color: var(--ink); }
 .gloss-def { color: var(--ink-dim); }
 @media (max-width: 560px) { .gloss-entry { grid-template-columns: 1fr; gap: 2px; } }
@@ -2430,7 +2411,6 @@ color: var(--ink-dim);
   background: #8f2416; color: #fff7ef; border: 2px solid #5e1309;
   font-family: var(--font-ui); font-size: 15px; font-weight: 600;
 }
-.toast-alarm { font-size: 15px; }
 @keyframes at-risk-arrive { 0% { transform: translateY(-6px); opacity: 0; } 100% { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .at-risk { animation: none; }

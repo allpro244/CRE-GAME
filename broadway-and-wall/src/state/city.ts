@@ -99,7 +99,7 @@ export function describeGame(g: GameState): string {
     g.cityDev ? devName(g.cityDev) : "",
     g.setup?.cash0 && !g.setup.sandbox ? usd(g.setup.cash0) : "",
     describeSetup(g.setup && { ...g.setup, sandbox: false }),
-  ].filter(Boolean).join(" · ");
+  ].filter(Boolean).join(", ");
 }
 
 /**

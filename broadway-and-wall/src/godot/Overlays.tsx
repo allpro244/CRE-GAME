@@ -68,23 +68,15 @@ function BadgesBody() {
       const el = document.createElement("button");
       el.type = "button";
       el.className = "map-badge godot-chip" + (b.cls === "neutral" ? "" : " badge-" + b.cls);
-      el.title = b.label;
-      el.setAttribute("aria-label", `${rec.address} — ${b.label}`);
-      const glyph = document.createElement("span");
-      glyph.className = "map-badge-glyph";
-      glyph.setAttribute("aria-hidden", "true");
-      glyph.textContent = b.glyph;
-      el.appendChild(glyph);
+      el.setAttribute("aria-label", `${rec.address}: ${b.label}`);
+      const tag = document.createElement("span");
+      tag.className = "map-badge-tag";
+      tag.textContent = b.tag;
+      el.appendChild(tag);
       const words = document.createElement("span");
       words.className = "map-badge-words";
       words.textContent = b.label;
       el.appendChild(words);
-      if (b.count !== undefined && b.count > 1) {
-        const n = document.createElement("span");
-        n.className = "map-badge-n mono";
-        n.textContent = String(b.count);
-        el.appendChild(n);
-      }
       el.addEventListener("click", (ev) => { ev.stopPropagation(); routeTo(b); });
       root.appendChild(el);
       placed.push({ el, bbl: b.bbl, anchor: "bottom", dy: 6, fades: true });
@@ -95,8 +87,7 @@ function BadgesBody() {
       const el = document.createElement("button");
       el.type = "button";
       el.className = "map-badge map-badge-callout godot-chip";
-      el.title = co.text;
-      el.setAttribute("aria-label", `${rec.address} — ${co.text}`);
+      el.setAttribute("aria-label", `${rec.address}: ${co.text}`);
       el.textContent = co.text;
       el.addEventListener("click", (ev) => {
         ev.stopPropagation();

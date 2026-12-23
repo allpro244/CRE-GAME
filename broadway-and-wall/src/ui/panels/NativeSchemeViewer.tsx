@@ -11,7 +11,9 @@ const FIRST_WAIT = 30000, WAIT = 15000;
 // (Godot turns the building so that az 0 faces its street front: desk_preview.gd _face)
 const framed = { el: 0.42, az: 0, zoom: 1, pan: 0 };
 /** From the front and a little to its side, and close up on what a step of the design is about. */
-const FRONT = { ...framed, el: 0.3, az: 0.42 };
+const FRONT = { ...framed, el: 0.42, az: 0.42 };
+/** Over the roofs of the block, before anything stands there. */
+const OVER = { ...framed, el: 0.62, az: 0.42 };
 const NEAR: Record<Part, Partial<Camera>> = { street: { el: 0.1, az: 0.3 }, wall: { el: 0.16, az: 0.3 }, top: { el: 0.72, az: 0.42 } };
 type Part = "street" | "wall" | "top";
 /** `walk`: from the pavement across the street. */
@@ -47,8 +49,12 @@ interface Props {
   leases?: Leases;
   /** the part of a scheme to look at, close up */
   part?: Part;
-  /** what the design is called */
+  /** what the design is called, and a line of your own in place of the building's size */
   title?: string;
+  says?: string;
+  /** the lot before anything is chosen for it: the room above it (metres), and whether nothing stands on it */
+  lot?: number;
+  bare?: boolean;
   onFailure: () => void;
 }
 /** The property file's table (file/leaseTable.ts leaseSkin). What the pointer lies on is named on the picture (data-k), where
@@ -62,7 +68,7 @@ export interface Leases {
 }
 interface Spot { x: number; y: number }
 
-export default function NativeSchemeViewer({ height = 300, hold = false, scheme, leases, part, title, onFailure }: Props) {
+export default function NativeSchemeViewer({ height = 300, hold = false, scheme, leases, part, title, says, lot, bare, onFailure }: Props) {
   const p = useStore((s) => scheme ?? s.designPreview);
   const month = useStore((s) => s.game?.month ?? 0);
   const tier = useStore((s) => s.designTier);
@@ -77,20 +83,20 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
   const [whole, setWhole] = useState(false);         // the player asked for the whole building at a step that looks at a part
   const near = part && !whole && !walk ? part : undefined;
   const plain = !!p?.stands;                          // (the building that stands is shown as it always was)
-  const home = plain ? framed : { ...FRONT, ...(near && NEAR[near]) };
+  const home = plain ? framed : lot !== undefined ? OVER : { ...FRONT, ...(near && NEAR[near]) };
   const image = useRef<HTMLImageElement>(null);
   const [loaded, setLoaded] = useState(false);
-  const inputs = useRef({ p, tier, hold, leases, onFailure, near, hood });
+  const inputs = useRef({ p, tier, hold, leases, onFailure, near, hood, lot, bare });
   // A job record can reconstruct the same scheme on every parent render. A building that stands looks the same from month
   // to month: only its leases and what it wears (works, empty shops) bring a new picture.
   const look = useSyncExternalStore(onWorn, () => (p?.stands ? wornBy(p.bbl) : ""));
-  const signature = JSON.stringify([p, tier, p?.stands ? look : month, leases?.n, leases?.segs, leases?.all, leases?.pick, hood]);
+  const signature = JSON.stringify([p, tier, p?.stands ? look : month, leases?.n, leases?.segs, leases?.all, leases?.pick, hood, lot, bare]);
   useLayoutEffect(() => {
-    inputs.current = { p, tier, hold, leases, onFailure, near, hood };
+    inputs.current = { p, tier, hold, leases, onFailure, near, hood, lot, bare };
   });
   useLayoutEffect(() => { setWhole(false); }, [part, p?.bbl]);
   // each step of the design is looked at where it shows
-  useLayoutEffect(() => { if (!plain) move.current({ ...FRONT, ...(near && NEAR[near]) }); }, [near, plain]);
+  useLayoutEffect(() => { if (!plain && lot === undefined) move.current({ ...FRONT, ...(near && NEAR[near]) }); }, [near, plain, lot]);
   useLayoutEffect(() => { setLoaded(false); }, [p?.bbl]);
   useLayoutEffect(() => {
     move.current({});
@@ -98,7 +104,7 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
 
   useEffect(() => {
     const host = box.current!;
-    const camera: Camera = { ...(inputs.current.p?.stands ? framed : { ...FRONT, ...(inputs.current.near && NEAR[inputs.current.near]) }), spin: false, walk: false };
+    const camera: Camera = { ...(inputs.current.p?.stands ? framed : inputs.current.lot !== undefined ? OVER : { ...FRONT, ...(inputs.current.near && NEAR[inputs.current.near]) }), spin: false, walk: false };
     let pending = false, dirty = true, stopped = false, first = true;
     // A NEW VIEW COMES ROUND rather than jumping there, and a view that has come to rest is drawn again at its full size
     let glide: { from: Camera; to: Partial<Camera>; at: number } | null = null, rest = 0, sharp = false;
@@ -133,7 +139,7 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
     };
     const draw = () => {
       next = 0;
-      const { p, hold, tier, leases, near, hood } = inputs.current;
+      const { p, hold, tier, leases, near, hood, lot, bare } = inputs.current;
       const w = host.clientWidth, h = host.clientHeight;
       if (!p || !w || !h || document.hidden || stopped) return;
       const now = performance.now();
@@ -166,6 +172,7 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
           width: Math.max(64, Math.round(w * scale)), height: Math.max(64, Math.round(h * scale)),
           tier: tier ? [tier.f0, tier.f1] : undefined,
           ...(!p.stands && { part: near, walk: camera.walk, hood }),
+          ...(lot !== undefined && { lot, bare }),
           ...(leases && { across: w, down: h, hot: number(hot), pick: number(leases.pick) }),
           ...(at && box && { at: [(at.x - box.left) / box.width, (at.y - box.top) / box.height] }),
         }, (jpeg, { k, same, more }) => {
@@ -299,11 +306,12 @@ export default function NativeSchemeViewer({ height = 300, hold = false, scheme,
         {p && <img key={p.bbl} ref={image} alt="Building preview" draggable={false} onError={onFailure}
           onLoad={loaded ? undefined : () => setLoaded(true)}
           style={{ display: loaded ? "block" : "none", width: "100%", height: "100%", objectFit: "cover" }} />}
-        {p && !loaded && <div className="hint" style={{ display: "grid", placeItems: "center", height: "100%", color: "#1e2a33" }}>Raising the building…</div>}
+        {p && !loaded && <div className="hint" style={{ display: "grid", placeItems: "center", height: "100%", color: "#1e2a33" }}>{bare ? "Drawing the block…" : "Raising the building…"}</div>}
       </div>
-      <div className="scheme-viewer-cap" style={{ position: "absolute", left: 8, top: 6, color: "#1e2a33", textShadow: "0 0 3px white", pointerEvents: "none" }}>
+      <div className="scheme-viewer-cap" style={{ position: "absolute", left: 0, right: 0, top: 0, padding: "6px 8px", borderRadius: "8px 8px 0 0", color: "#1e2a33", textShadow: "0 0 3px white", pointerEvents: "none",
+        background: "rgba(214, 224, 230, 0.88)" }}>
         {title && <b>{title}</b>}
-        {p ? `${p.floors} floor${p.floors === 1 ? "" : "s"} · ${Math.round(p.floors * 3.55 * 3.281)} ft tall · ${p.stands ? "built" : "opens"} ${year}` : "Choose a use and floors to see the building"}
+        {says ?? (p ? `${p.floors} floor${p.floors === 1 ? "" : "s"} · ${Math.round(p.floors * 3.55 * 3.281)} ft tall · ${p.stands ? "built" : "opens"} ${year}` : "Choose a use and floors to see the building")}
       </div>
       {leases && loaded && !turned && <div className="pf-3d-hint">Drag to turn · click a floor</div>}
       <SchemeControls spin={spin} go={(change) => move.current(change)} zoom={leases ? (by) => grow.current(by) : undefined} walk={plain ? undefined : walk} home={home}>

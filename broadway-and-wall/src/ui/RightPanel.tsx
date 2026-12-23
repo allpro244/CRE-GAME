@@ -48,7 +48,6 @@ export default function GamePanels() {
   // "Property" — the one word that is true of every page it can show — with
   // the address below seven stat tiles.
   const propAddr = useStore((s) => (s.page === "property" && s.selectedBBL ? s.parcels?.[s.selectedBBL]?.address ?? null : null));
-  const propOwned = useStore((s) => (s.page === "property" && s.selectedBBL ? !!s.game?.holdings[s.selectedBBL] : false));
   const pageRef = useRef<HTMLDivElement>(null);
   useHintFolds(pageRef, page);
   usePageScroll(pageRef, page);
@@ -185,7 +184,6 @@ export default function GamePanels() {
           >
             <div className="page-head">
               <div className="page-heading">
-                {page === "property" && <div className="page-kicker">{propOwned ? "Yours" : "Property file"}</div>}
                 <div className="page-title">{title}</div>
               </div>
               {/* a desk that takes the whole page puts its own bar here (file/PropertyFile.tsx, the Build desk) */}

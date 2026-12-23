@@ -7,18 +7,18 @@ import { WalkerButton } from "./WalkDrop";
 
 import { lensActive, toggleLens } from "@/map/siteLens";
 
-export const LENSES: readonly { id: Exclude<Lens, "none" | "demandSites">; label: string; icon: string; title: string }[] = [
-  { id: "listings", label: "For sale", icon: "◉", title: "Light up everything for sale" },
-  { id: "land", label: "Land", icon: "◧", title: "Colour every lot by what its land is worth per sf" },
-  { id: "demand", label: "Demand", icon: "◨", title: "Colour every lot by demand: how close it is to trains and jobs, which is what lifts rents" },
-  { id: "sites", label: "Vacant land", icon: "◩", title: "Black lots are vacant. White lots are built or under construction. Turn on Demand as well to see both." },
-  { id: "vacancy", label: "Vacancy", icon: "◪", title: "How full every building is. Dark is empty, light is full. Yours are exact, the rest are the market's estimate." },
+export const LENSES: readonly { id: Exclude<Lens, "none" | "demandSites">; label: string; title: string }[] = [
+  { id: "listings", label: "For sale", title: "Highlight buildings for sale" },
+  { id: "land", label: "Land", title: "Land value per sf" },
+  { id: "demand", label: "Demand", title: "Access to transit and jobs" },
+  { id: "sites", label: "Vacant land", title: "Black: vacant. White: built or under construction" },
+  { id: "vacancy", label: "Vacancy", title: "Dark: vacant. Light: leased. Other owners' buildings are estimates" },
 ];
 
 const FILTERS: readonly { id: MapFilter; label: string; title: string }[] = [
-  { id: "all", label: "City", title: "Show the whole city" },
-  { id: "owned", label: "Your buildings", title: "Light up your buildings and dim the rest" },
-  { id: "construction", label: "Under construction", title: "Light up buildings going up and dim the rest" },
+  { id: "all", label: "City", title: "Whole city" },
+  { id: "owned", label: "Your buildings", title: "Highlight your buildings" },
+  { id: "construction", label: "Under construction", title: "Highlight buildings under construction" },
 ];
 
 export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrbit: (degrees: number) => void }) {
@@ -83,7 +83,6 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
             onClick={() => setLens(toggleLens(lens, l.id))}
             title={l.title + (lensActive(lens, l.id) ? " (click again to clear)" : "")}
           >
-            <span className="map-controls-ico" aria-hidden="true">{l.icon}</span>
             <span className="map-controls-label">{l.label}</span>
           </button>
         ))}
@@ -95,9 +94,8 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
           className={"map-controls-btn" + (hoverCard ? " on" : "")}
           aria-pressed={hoverCard}
           onClick={() => setHoverCard(!hoverCard)}
-          title={hoverCard ? "Point at a building to see its numbers. Click to turn that off." : "Click to see a building's numbers when you point at it."}
+          title="Building figures on hover"
         >
-          <span className="map-controls-ico" aria-hidden="true">▤</span>
           <span className="map-controls-label">Stats</span>
         </button>
         {/* YOUR BUILDINGS' GOLD MARK, ON A SWITCH (owner, 2026-12-02: "a button you can toggle off so your owned buildings don't show as highlighted") */}
@@ -106,9 +104,8 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
           className={"map-controls-btn" + (ownedMark ? " on" : "")}
           aria-pressed={ownedMark}
           onClick={() => useStore.getState().setOwnedMark(!ownedMark)}
-          title={ownedMark ? "Your buildings are marked in gold. Click to hide the mark." : "Your buildings are not marked. Click to mark them in gold."}
+          title="Your buildings in gold"
         >
-          <span className="map-controls-ico" aria-hidden="true">★</span>
           <span className="map-controls-label">Mine</span>
         </button>
         {/* THE NAMES ON A SWITCH (owner, 2026-12-08: "a tab to remove neighbourhood and park names") */}
@@ -117,15 +114,14 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
           className={"map-controls-btn" + (placeNames ? " on" : "")}
           aria-pressed={placeNames}
           onClick={() => useStore.getState().setPlaceNames(!placeNames)}
-          title={placeNames ? "Neighbourhood, park and station names are shown. Click to hide them." : "Names are hidden. Click to show neighbourhood, park and station names."}
+          title="Neighborhood, park and station names"
         >
-          <span className="map-controls-ico" aria-hidden="true">Aa</span>
           <span className="map-controls-label">Names</span>
         </button>
       </div>
       {GODOT && (
         <button type="button" className={"map-controls-btn map-controls-cam" + (orbit !== 72 ? " on" : "")}
-          title={`Camera angle, now ${orbit}°. Click for ${next === 72 ? "the wide map" : next === 38 ? "a district" : "the skyline"} (${next}°). It shows once you zoom in. Drag with the right button to turn the view.`}
+          title={`Click for ${next}°. Drag with the right button to turn`}
           aria-label={`Camera angle, ${orbit} degrees. Switch to ${next} degrees`}
           onClick={() => setOrbit(next)}>
           <span className="map-controls-ico">{orbit}°</span>
@@ -147,7 +143,6 @@ function BackToMap() {
   return (
     <div className="map-controls-group" role="group" aria-label="Walk">
       <button type="button" className="map-controls-btn on" onClick={() => godotWalk.set(false)} title="Back to the map (F2)">
-        <span className="map-controls-ico" aria-hidden="true">◱</span>
         <span className="map-controls-label">Map</span>
       </button>
     </div>

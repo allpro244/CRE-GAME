@@ -23,12 +23,12 @@ export function nextDue(g: GameState, parcels: ParcelTable | null): NextDue | nu
   const out: NextDue[] = [];
   for (const t of Object.values(g.talks ?? {})) {
     if (t.agreed && t.closeByM !== undefined) {
-      out.push({ m: t.closeByM - 1, what: "Purchase", title: `Close the purchase of ${addr(t.bbl)} by ${monthLabel(t.closeByM - 1)}. After that the deposit is lost.`, key: `contract:${t.bbl}`, bbl: t.bbl });
+      out.push({ m: t.closeByM - 1, what: "Closing", title: `Close on ${addr(t.bbl)} by ${monthLabel(t.closeByM - 1)} or lose the deposit.`, key: `contract:${t.bbl}`, bbl: t.bbl });
     }
   }
   for (const l of g.lois) {
     if (!loiNeedsPrincipal(g, l)) continue;
-    out.push({ m: l.expiresM - 1, what: "Letter", title: `Answer the letter from ${l.name} at ${addr(l.bbl)} by ${monthLabel(l.expiresM - 1)}.`, key: `loi:${l.id}`, bbl: l.bbl });
+    out.push({ m: l.expiresM - 1, what: "LOI", title: `Answer the LOI from ${l.name} at ${addr(l.bbl)} by ${monthLabel(l.expiresM - 1)}.`, key: `loi:${l.id}`, bbl: l.bbl });
   }
   for (const h of Object.values(g.holdings)) {
     const o = h.sale?.offer;

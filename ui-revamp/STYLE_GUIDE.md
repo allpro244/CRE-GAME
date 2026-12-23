@@ -69,7 +69,8 @@ One list, `src/ui/Glossary.tsx`, for every screen. An entry is the full name plu
 1. Tables over cards. Numbers right aligned, tabular figures. No card inside a card.
 2. Color means gain, loss or warning.
 3. No gradients, glows, colored side stripes, pill badges, decorative glyphs, oversized headings or idle space.
-4. Type 11, 12, 13, 15, 20. Spacing 4, 8, 12, 16, 24. Radius 3. All from `src/ui/system/tokens.css`.
+   Exception: the red, amber and gray distress tags on the For sale list stay. Their color carries meaning.
+4. Type 11, 12, 13, 15, 20. Text inside a page is one step larger: 12, 13, 14, 15, headings 17 and 20. Spacing 4, 8, 12, 16, 24. Radius 3. All from `src/ui/system/tokens.css`.
 5. One solid button per decision, the rest outlined. One table style, one input style.
 6. Check at 1920x1080 and 1280x720.
 

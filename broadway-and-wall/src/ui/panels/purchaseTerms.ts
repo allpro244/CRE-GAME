@@ -81,11 +81,6 @@ export function loanWords(p: Terms): string {
   return `${yearsOf(p.termM)} yr ${p.floating ? "floating" : "fixed"}, ${pay}`;
 }
 
-/** "69% LTV, 8.45%, 8.56% all-in" */
-export function quoteWords(q: Quote, price: number): string {
-  return `${Math.round((100 * q.principal) / Math.max(1, price))}% LTV, ${q.ratePct.toFixed(2)}%, ${q.allInPct.toFixed(2)}% all-in`;
-}
-
 /** The terms that can cost you the building: who is liable, and any test that runs for the life of the loan. */
 export function loanFacts(p: Product): string {
   return [
@@ -133,18 +128,6 @@ export function loanLimitLine(p: Product | undefined, q: Quote, price: number): 
     case "dy": return `Limited to ${got} LTV by debt yield. Usual max ${usual}.`;
     default: return `Limited to ${got} LTV, usual max ${usual}${q.advanceWhy ? `: ${q.advanceWhy}` : ". Tight credit and your borrowing record"}.`;
   }
-}
-
-/** The cheapest loan, and what the largest costs over it when that one is short bridge money on a leased building. */
-export function cheapestLoanLine(offers: { p: Product; q: Quote }[], alreadyLet: boolean): string | null {
-  const live = offers.filter((o) => o.q.principal > 0);
-  const best = [...live].sort((a, b) => a.q.allInPct - b.q.allInPct)[0];
-  if (!best) return null;
-  const first = `Cheapest: ${best.p.lender}, ${best.q.allInPct.toFixed(2)}% all-in.`;
-  const most = [...live].sort((a, b) => b.q.principal - a.q.principal)[0];
-  const extra = most.q.principal - best.q.principal;
-  if (!alreadyLet || !most.p.bridge || most.p.id === best.p.id || extra <= 0) return first;
-  return `${first} ${most.p.lender}: ${usd(extra)} more proceeds, +${Math.round((most.q.allInPct - best.q.allInPct) * 100)} bps, due in ${yearsOf(most.p.termM)} yr.`;
 }
 
 /** Every line between the price and the cheque. The quote carries all but the closing costs, which are what is left. */

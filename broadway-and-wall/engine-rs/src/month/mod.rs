@@ -2992,6 +2992,9 @@ pub fn hold_json(text: &str) -> Result<(), String> {
     heldviews::new_hold();
     Ok(())
 }
+/// `hold_json` of a state whose big fields are marks, each read when something looks at it (state/later.rs).
+#[cfg(target_arch = "wasm32")]
+pub fn hold_marked(text: &str) -> Result<(), String> { crate::state::later::marked(|| hold_json(text)) }
 /// Keep a state Rust made (the interface's newGame, actions::make_held), replacing any held one.
 pub fn hold_state(s: GameState) {
     HELD.with(|h| *h.borrow_mut() = Some(s));

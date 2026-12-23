@@ -9,7 +9,7 @@ const GH: f64 = 5.4;
 const FL: f64 = 3.7;
 
 /// What every front of one bank shares: the order's radius, how far it stands out, its feet and heads, its floors.
-struct Order { r: f64, out: f64, z0: f64, z1: f64, first: i32, n: i32, ground: u8, shape: u8 }
+struct Order { r: f64, out: f64, z0: f64, z1: f64, first: i32, n: i32, ground: u8, shape: u8, step: bool }
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
@@ -20,7 +20,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let (z0, z1) = (if first > 0 { GH + 0.45 } else { 0.0 }, roof - 0.75);
     let r = cl((z1 - z0) * 0.052, 0.30, 0.78).min(slim * 0.042).max(0.26);
     let out = 1.75 * r + 0.32;
-    let o = Order { r, out, z0, z1, first, n, ground: lot.ground, shape: lot.shape as u8 };
+    let o = Order { r, out, z0, z1, first, n, ground: lot.ground, shape: lot.shape as u8, step: lot.step() };
     let (hw, hd) = (lot.w / 2.0 - 0.35 - out, lot.d / 2.0 - 0.35 - out);
     let cut = if lot.shape == 3 { cl(slim * 0.30, 3.2, 8.0) } else { 0.0 };
     let ring = block([-hw, -hd, hw, hd], (cut - out * (2.0 - 2f64.sqrt())).max(0.0));
@@ -164,7 +164,8 @@ fn column(k: &mut Kit, s: &Side, u: f64, o: &Order, z: f64) {
     let (r, w) = (o.r, o.out - o.r * 1.18);
     if k.m.l == 2 { k.pier(s, "Stone", [u - r * 0.92, u + r * 0.92], [0.0, w + r * 0.8], [z, o.z1], false); return }
     let p = s.p(u, w);
-    let n = k.m.pick(if k.lean > 1 { 10 } else { 14 }, 8, 6);
+    // (a player's own steps have an order each, and slim columns)
+    let n = k.m.pick(if k.lean > 1 || o.step { 10 } else { 14 }, if o.step { 6 } else { 8 }, 6);
     let (base, cap) = (if z < 0.1 { 0.9 } else { r * 0.55 }, r * 1.9);
     let sq = |a: f64| ([u - a, u + a], [w - a, w + a]);
     let (a, b) = sq(r * 1.16);
@@ -175,10 +176,8 @@ fn column(k: &mut Kit, s: &Side, u: f64, o: &Order, z: f64) {
     turned(k, r, lo, hi, false);
     // the capital: two rings of leaves and the slab on them
     if k.m.near() {
-        for (j, (q, h)) in [(1.10, 0.0), (1.03, 0.10), (1.16, 0.55), (1.06, 0.62), (1.20, 1.10)].iter().enumerate() {
-            let next = [0.10, 0.55, 0.62, 1.10, 1.50][j];
-            k.m.prism("Shaft", &ngon(p[0], p[1], r * q, n, 0.5), hi + r * h, hi + r * next, None, Some("Shaft"));
-        }
+        let rings: &[(f64, f64)] = if o.step { &[(1.05, 0.0), (1.18, 0.62), (0.0, 1.50)] } else { &[(1.10, 0.0), (1.03, 0.10), (1.16, 0.55), (1.06, 0.62), (1.20, 1.10), (0.0, 1.50)] };
+        for v in rings.windows(2) { k.m.prism("Shaft", &ngon(p[0], p[1], r * v[0].0, n, 0.5), hi + r * v[0].1, hi + r * v[1].1, None, Some("Shaft")) }
     } else { k.m.prism("Shaft", &ngon(p[0], p[1], r * 1.10, n, 0.5), hi, hi + r * 1.5, None, None) }
     let (a, b) = sq(r * 1.18);
     k.bx(s, "Stone", a, b, [hi + r * 1.5, o.z1], "t");

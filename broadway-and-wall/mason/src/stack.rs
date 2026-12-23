@@ -210,11 +210,13 @@ fn offset(p: &[V2], by: f64) -> Vec<V2> {
 /// A plain parapet on the outline `ring` round a roof at `z`: a string course over the last windows, the wall, a coping. What
 /// stands out of the wall ends under the string course, with a cap of its own.
 fn edge(m: &mut Mesh, ring: &[V2], out: &[[f64; 4]], z: f64, wall: &str, cap: &str) {
+    // (from afar a course as deep as the piers covers them all)
+    let far = if m.l == 2 { out.iter().map(|b| (b[2] - b[0]).min(b[3] - b[1])).filter(|by| *by < 0.7).fold(0.0, f64::max) } else { 0.0 };
     let line: &[(f64, f64, &str)] = match m.l {
         0 => &[(-0.6, -LAST, ""), (0.09, -LAST, cap), (0.09, -0.12, cap), (0.0, -0.12, cap), (0.0, PARAPET, wall), (0.08, PARAPET, cap), (0.08, PARAPET + 0.13, cap), (-THICK - 0.06, PARAPET + 0.13, cap), (-THICK - 0.06, PARAPET, cap), (-THICK, PARAPET, cap), (-THICK, 0.0, wall)],
         1 => &[(-0.6, -LAST, ""), (0.09, -LAST, cap), (0.09, -0.12, cap), (0.0, -0.12, cap), (0.0, PARAPET, wall), (0.08, PARAPET, cap), (0.08, PARAPET + 0.13, cap), (-THICK, PARAPET + 0.13, cap), (-THICK, 0.0, wall)],
-        _ => &[(-0.6, -LAST, ""), (0.04, -LAST, cap), (0.04, -0.05, cap), (0.04, PARAPET, wall), (0.04, PARAPET + 0.13, cap), (-THICK, PARAPET + 0.13, cap), (-THICK, 0.0, wall)],
+        _ => &[(-0.6, -LAST, ""), (0.04 + far, -LAST, cap), (0.04 + far, -0.05, cap), (0.0, -0.05, cap), (0.0, PARAPET, wall), (0.0, PARAPET + 0.13, cap), (-THICK, PARAPET + 0.13, cap), (-THICK, 0.0, wall)],
     };
     for q in line.windows(2) { m.loft(q[1].2, &offset(ring, q[0].0), &offset(ring, q[1].0), z + q[0].1, z + q[1].1) }
-    for [x0, y0, x1, y1] in out { m.bx(cap, x0 - 0.07, y0 - 0.07, z - LAST - 0.03, x1 + 0.07, y1 + 0.07, z - 0.10, "") }
+    for [x0, y0, x1, y1] in out { if (x1 - x0).min(y1 - y0) > far { m.bx(cap, x0 - 0.07, y0 - 0.07, z - LAST - 0.03, x1 + 0.07, y1 + 0.07, z - 0.10, "") } }
 }

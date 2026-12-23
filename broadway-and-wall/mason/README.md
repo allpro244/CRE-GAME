@@ -10,6 +10,7 @@ about money, floor area rules or the save.
 | `src/mesh.rs` | the drawing board: boxes, prisms, glass, sweeps; the levels of detail |
 | `src/d/KEY.rs` + `mats/KEY.txt` | one design: its rules, and its three finishes |
 | `src/kit.rs` | the parts ordinary buildings are put together from |
+| `src/stack.rs` | a player's own steps: one stepped building in any design |
 | `src/roofs.rs` + `mats/roof.txt` | the rooftops people use: garden, pool, court, farm, solar, cafe |
 | `src/roofs/plain.rs` + `mats/roofplain.txt` | a city's ordinary roofs: old, mid, late (by the building's age), works, home |
 | `src/fit.rs` | which way a design faces on a lot, the four corners it is bent to, and what it leaves free |
@@ -24,6 +25,7 @@ about money, floor area rules or the save.
     cargo run --release -- look out.png infill 23.4 33.4 9 1 1 level=1 dist=600 finish=2 roof=pool
     cargo run --release -- look out.png infill 23.4 33.4 9 1 1 eye=6,-30,1.7 to=0,-16,3      # as somebody standing there
     cargo run --release -- stats infill 23.4 33.4 9 1 1
+    cargo run --release -- look out.png infill 23.4 33.4 9 1 1 steps=3x2.1    # in steps of the player's own; also steps=4@0,9@3.5
     cargo run --release -- lot out.png infill "0,0 38,2 9,33" 9 1 1            # on a lot of any outline (metres east, north)
 
 ## A design
@@ -59,6 +61,14 @@ degrees (`fit::seat`). Two things make the rest of the lot good:
 * **A narrow or shallow lot**: competitors build 40 floors and more on lots 12 m wide, which leaves a building of 9 m. Each
   design has its own least side, and one with steps toward the street its least depth (`FITS`). Before you lower
   either, run `mason fuzz KEY W0 W1 F0 F1 [deep=13]`: it draws hundreds of lots and names every fault.
+
+## A player's own steps
+
+`Spec::steps` turns any design but the signature towers into one stepped building (`src/stack.rs`): each step is the design
+itself on that step's plan, cut free of its street level and its crown, closed with a parapet of its own materials and paved
+as a terrace. Only the lowest has the street level, only the top one the crown and the rooftop. What a design has to say
+about it is one row, `Plain` in `src/d/mod.rs`. Its own three shapes rest meanwhile. `mason fuzz KEY W0 W1 F0 F1 steps=7`
+draws random steps no narrower than 7 m.
 
 ## No two alike
 

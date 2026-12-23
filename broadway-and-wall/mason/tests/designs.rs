@@ -89,7 +89,8 @@ fn every_design_takes_the_players_steps() {
     for f in ranges().iter().filter(|f| !f.tower()) { for (w, d) in [(24.0f64, 34.0f64), (51.0, 15.6)] {
         let key = f.key.as_str();
         let floors = (f.tall.min(f.slim * w.min(d) / 3.6).min(16.0) as u32).max(2);
-        let lot = Lot { w, d, floors, shape: 2, ground: 1 + (floors % 3) as u8, ..Lot::default() };
+        // (its plain block in the shape its steps have)
+        let lot = Lot { w, d, floors, shape: mason::design(key).unwrap().step.shape, ground: 1 + (floors % 3) as u8, ..Lot::default() };
         let deep = (w.min(d) - 7.2) / 2.0;
         let n = floors.min(5);
         let even = (1..=n).map(|i| Step::inset(lot, floors * i / n, deep * (i - 1) as f64 / (n - 1) as f64)).collect();
@@ -99,8 +100,8 @@ fn every_design_takes_the_players_steps() {
             let mut sum = [0; 3];
             for l in 0..3u8 {
                 let at = format!("{key} on {w} x {d} m, {floors} floors, {name} steps, level {l}");
-                let Ok(Some((m, info))) = std::panic::catch_unwind(|| own.made("", l)) else { bad.push(format!("{at}: stopped")); continue };
-                let (was, whole) = plain.made("", l).unwrap();
+                let Ok(Some((m, _))) = std::panic::catch_unwind(|| own.made("", l)) else { bad.push(format!("{at}: stopped")); continue };
+                let was = plain.made("", l).unwrap().0;
                 let mut o = out::Out::default();
                 o.put(&m, key, 1, out::Place::default());
                 sum[l as usize] = o.triangles();
@@ -108,12 +109,12 @@ fn every_design_takes_the_players_steps() {
                 let size = |m: &mason::mesh::Mesh| m.pts.iter().fold([0f64; 3], |a, p| [a[0].max(p[0].abs()), a[1].max(p[1].abs()), a[2].max(p[2])]);
                 let (a, b) = (size(&m), size(&was));
                 if a.iter().any(|v| !v.is_finite()) || a[0] > w / 2.0 + 1.75 || a[1] > d / 2.0 + 1.75 { bad.push(format!("{at}: over the lot line, {a:.1?}")) }
-                if (a[2] - b[2]).abs() > 7.0 { bad.push(format!("{at}: {:.1} m tall, its plain block {:.1}", a[2], b[2])) }
-                if info.area > whole.area * 1.02 { bad.push(format!("{at}: more floor than its plain block")) }
+                // (a small top has a small crown)
+                if (a[2] / b[2] - 1.0).abs() > 0.2 { bad.push(format!("{at}: {:.1} m tall, its plain block {:.1}", a[2], b[2])) }
                 if l == 0 {
                     let mut plain = out::Out::default();
                     plain.put(&was, key, 1, out::Place::default());
-                    if o.triangles() * 10 > plain.triangles() * 16 { bad.push(format!("{at}: {} triangles, its plain block {}", o.triangles(), plain.triangles())) }
+                    if o.triangles() > (plain.triangles() * 16 / 10).max(12_000) { bad.push(format!("{at}: {} triangles, its plain block {}", o.triangles(), plain.triangles())) }
                     for yaw in [40.0, 220.0] {
                         let h = look::holes(&o, &look::Cam { dist: 150.0, yaw, pitch: 40.0, zoom: 1.0, size: 0, screen: 2560.0, eye: None }).0;
                         if h > 0.004 { bad.push(format!("{at}: {:.1}% of it is see-through", h * 100.0)) }

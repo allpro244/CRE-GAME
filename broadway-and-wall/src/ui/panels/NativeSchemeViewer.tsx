@@ -29,10 +29,10 @@ export function SchemeControls({ spin, go, zoom, walk, home = framed, children }
       {children}
       {zoom && <button type="button" className="btn btn-sm" title="Closer" aria-label="Zoom in" onClick={() => zoom(1.25)}>+</button>}
       {zoom && <button type="button" className="btn btn-sm" title="Further" aria-label="Zoom out" onClick={() => zoom(0.8)}>−</button>}
-      <button type="button" className={"btn btn-sm" + (spin ? " btn-on" : "")} title={spin ? "Stop turning" : "Turn it round"} aria-label={spin ? "Stop turning" : "Turn it round"} onClick={() => go({ spin: !spin })}>{spin ? "■" : "▶"}</button>
+      <button type="button" className={"btn btn-sm" + (spin ? " btn-on" : "")} title={spin ? "Stop turning" : "Turn it round"} aria-label={spin ? "Stop turning" : "Turn it round"} onClick={() => go({ spin: !spin })}>{spin ? "Stop" : "Turn"}</button>
       {walk === undefined
-        ? <button type="button" className="btn btn-sm" title="From the street" onClick={() => go({ el: 0.06 })}>Street</button>
-        : <button type="button" className={"btn btn-sm" + (walk ? " btn-on" : "")} aria-pressed={walk} title="As you would see it walking past" onClick={() => go(walk ? { ...home, walk: false } : { el: 0.12, az: 0.35, zoom: 1, pan: 0, walk: true, spin: false })}>Street</button>}
+        ? <button type="button" className="btn btn-sm" title="From the street" onClick={() => go({ el: 0.06 })}>Street view</button>
+        : <button type="button" className={"btn btn-sm" + (walk ? " btn-on" : "")} aria-pressed={walk} title="As you would see it walking past" onClick={() => go(walk ? { ...home, walk: false } : { el: 0.12, az: 0.35, zoom: 1, pan: 0, walk: true, spin: false })}>Street view</button>}
       <button type="button" className="btn btn-sm" title="From above" onClick={() => go({ el: 1.1, ...(walk !== undefined && { walk: false }) })}>Aerial</button>
       <button type="button" className="btn btn-sm" title="Back to the view it opens with" onClick={() => go({ ...home, ...(walk !== undefined && { walk: false }) })}>Reset view</button>
     </div>

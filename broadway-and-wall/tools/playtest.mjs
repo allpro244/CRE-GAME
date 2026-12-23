@@ -954,7 +954,7 @@ await flow("studio", async () => {
     return { heads: [...b.querySelectorAll(".pf-job-h")].map((h) => __pt.norm(h.textContent)), budget: money(row("Budget")?.querySelector("b")?.textContent),
       drawn: money(row("Loan drawn")?.querySelector("b")?.textContent), title: __pt.norm(document.querySelector(".pf-bench-h")?.textContent ?? ""),
       drawer: [...document.querySelectorAll(".pf-job button, .pf-next-bench .btn")].some((x) => /job in full/i.test(x.textContent)),
-      setbacks: __pt.norm(row("Setbacks")?.querySelector("b")?.textContent ?? ""), logged: b.querySelectorAll(".pf-job-log li").length };`);
+      setbacks: __pt.norm(row("Delays and changes")?.querySelector("b")?.textContent ?? ""), logged: b.querySelectorAll(".pf-job-log li").length };`);
   const rec = await st(`(() => { const d = g.developments[${S(bbl)}]; return d ? { cost: d.costTotal, owed: d.loanBalance, commitment: d.commitment, start: d.startM, deliver: d.deliverM, events: d.events, log: d.setbackLog ? d.setbackLog.length : null, said: d.said ?? null,
     gc: d.gc ?? null, gcBid: d.gcBid ?? null, kinds: (d.setbackLog ?? []).map((x) => x.kind), over: (d.setbackLog ?? []).reduce((a, x) => a + (x.overrun ?? 0), 0) } : null; })()`);
   if (check(!!bench && !!rec, "a running job has its own bench", bench ? "" : "no .pf-job")) {

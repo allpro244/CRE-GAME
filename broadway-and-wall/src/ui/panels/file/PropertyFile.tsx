@@ -506,7 +506,7 @@ function factsOf(f: FileRead, game: GameState): string[] {
     facts.push(f.leasedFee ? "Land leased out" : game.developments[bbl] ? "Building site" : "Vacant land", `${sf(rec.lotArea)} lot`);
   }
   facts.push(districtLabel(rec), `held since ${monthLabel(h.boughtM)}`);
-  return facts;
+  return facts.filter(Boolean);
 }
 
 /** THE BUILD DESK'S BAR, in the page's own head: back to the lot, what the lot is, and what undoes the last change. */
@@ -516,7 +516,8 @@ function BrokeGround({ dev, month }: { dev: Development; month: number }) {
   return (
     <div className="pf-broke">
       <b>{month === dev.startM ? "You broke ground today" : left > 0 ? `${left} ${left === 1 ? "month" : "months"} to go` : "Opening now"}</b>
-      <span>{what[0].toUpperCase() + what.slice(1)}, opening in {monthLabel(dev.deliverM)}. Watch it rise on the map with ⌖ Map.</span>
+      <span>{what[0].toUpperCase() + what.slice(1)}, opening in {monthLabel(dev.deliverM)}. The picture is how it will look.</span>
+      <button type="button" className="btn btn-buy" onClick={() => useStore.getState().focus(dev.bbl, true)}>⌖ Watch it rise on the map</button>
     </div>
   );
 }
@@ -533,11 +534,11 @@ function RoomBar({ f, game, onBench }: { f: FileRead; game: GameState; onBench: 
   return (
     <>
       <button type="button" className={"btn btn-sm" + (urgent > 0 ? " pf-todo-urgent" : "")} onClick={() => onBench("todo")} title="The lot's file: its value, its loan, a sale, and what there is to do">
-        ‹ The lot{f.moves.length > 0 && <span className={"pf-count" + (urgent > 0 ? "" : " pf-count-calm")}>{f.moves.length}</span>}</button>
+        ‹ The lot{f.moves.length > 0 && <span className={"pf-count" + (urgent > 0 ? "" : " pf-count-calm")}>{f.moves.length} to do</span>}</button>
       <span className="pf-room-facts">{factsOf(f, game).join(" · ")}</span>
       <span className="pf-room-acts">
         {st && <>{step("undo")}{step("redo")}</>}
-        <button type="button" className="btn btn-sm" title="The lots around it: join one to this site" onClick={() => onBench("site")}>Site</button>
+        <button type="button" className="btn btn-sm" title="The lots around it: join one to this site" onClick={() => onBench("site")}>Nearby lots</button>
         <button type="button" className="btn btn-sm" title="Show it on the map" onClick={() => useStore.getState().focus(f.bbl, true)}>⌖ Map</button>
       </span>
     </>

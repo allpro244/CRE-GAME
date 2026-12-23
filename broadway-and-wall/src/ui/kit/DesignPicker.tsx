@@ -319,7 +319,7 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
   useEffect(() => { body.current?.scrollTo(0, 0); }, [now, group]);
   // (the street's choice, and what fits, are Godot's to say: until the first answer the cards wait for it)
   const waiting = GODOT && (plain && !chosen ? !street : !takes);
-  const about = now === "design" ? (w && chosen ? `${w.blurb}${w.after ? `, after ${w.after}` : ""}.` : landmark ? forms.find((f) => f.key === landmark)?.blurb + "." : undefined) : undefined;
+  const about = now === "design" ? (w && chosen ? `${cur!.finish === 1 ? w.blurb : said.wall}${w.after ? `, after ${w.after}` : ""}.` : landmark ? forms.find((f) => f.key === landmark)?.blurb + "." : undefined) : undefined;
 
   const grid = (list: Card[], small = false) => (
     <div className={"dp-cards" + (small ? " small" : "") + (part || !tall ? " wide" : "") + (list.length === 3 ? " three" : "")} role="radiogroup" aria-label={STEPS.find(([k]) => k === now)![1]} onPointerLeave={() => peek(null)}>
@@ -350,12 +350,12 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
         ))}
       </div>
 
-      <div className="dp-bar">
+      <div className={"dp-bar" + ((now === "street" && streetTop) || (now === "shape" && !w) ? " dp-none" : "")}>
         {now === "design" && !product && <div className="bd-tabs" role="tablist" aria-label="Kind of design">
           {GROUPS.map(([k, name]) => <button key={k} type="button" role="tab" aria-selected={group === k} className={"bd-tab" + (group === k ? " on" : "")} onClick={() => setGroup(k)}>{name}</button>)}
         </div>}
         {now !== "design" && <span className="dp-about">{now === "shape" ? (w ? "Looks only: each shape costs the same as the plain block." : null)
-          : now === "street" && streetTop ? "Shops or not changes the price. The look does not."
+          : now === "street" && streetTop ? null
           : now === "top" && closed ? `${w!.name} finishes its own roof.` : "Looks only: the price stays the same."}</span>}
         <span className="dp-acts">
           {now === "design" && <button type="button" className="bd-chip" title="A design, shape, materials and rooftop that suit this lot" onClick={surprise}>Surprise me</button>}
@@ -368,7 +368,7 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
       {now === "design" && form && !chosen && !landmark && (group === "landmarks" ? !steps && forms.some((f) => !landmarkBar(f)) : here.length > 0) &&
         <div className="dp-about">A design with a shape of its own takes the place of your {steps ? "steps" : "form"}, at the plain block's price.</div>}
 
-      {now === "street" && streetTop}
+      {now === "street" && streetTop && <><div className="bd-sub-h">What is there <b className="pf-tag pf-tag-priced">changes the price</b></div>{streetTop}{cards.length > 0 && <div className="bd-sub-h">How it looks</div>}</>}
       {waiting && (now === "design" ? group === "best" : plain && !chosen && now !== "top") ? <div className={"dp-cards" + (tall ? "" : " wide")} aria-hidden>{[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className="dp-card"><span className="dp-pic waits" /></span>)}</div>
         : now === "shape" && !w ? shapeOf : cards.length > 0 && grid(cards)}
       {high.length > 0 && <><div className="bd-sub-h">Taller. Drag the roof up to reach them</div>{grid(high)}</>}
@@ -387,7 +387,7 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
 
       {now === "shape" && w && shapeOf && (
         <details className="dp-more" open={own} onToggle={(e) => setOwn(e.currentTarget.open)}>
-          <summary>Your own steps and setbacks <b className="pf-tag pf-tag-priced">changes the area and the cost</b></summary>
+          <summary>Step the upper floors back yourself <b className="pf-tag pf-tag-priced">changes the area and the cost</b></summary>
           {own && <><div className="dp-about">They come with a plain wall in place of {w.name}.</div>{shapeOf}</>}
         </details>
       )}

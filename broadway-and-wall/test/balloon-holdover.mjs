@@ -36,15 +36,15 @@ function openLoan(seed0) {
   // largest office was $498K handed the test a $206K loan, and a sponsor that
   // started with $6M simply paid it off — correctly — so scenario C's premise
   // ("the payoff does not clear") was false and its file never existed.
-  let g, li;
+  let g, li, r;
   for (let seed = seed0; seed < seed0 + 40 && !li; seed++) {
     g = E.firstListings(E.newGame(seed, parcels, 6_000_000), parcels, bbls);
     for (let m = 0; m < 6; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
-    li = E.reading(g, () => g.listings.map((l) => ({ l, rec: E.resolveRec(parcels, g, l.bbl) }))).filter((x) => x.rec && x.rec.class === "office" && x.rec.bldgArea > 8000 && x.l.ask >= 1_500_000 && x.l.ask < 3_500_000).sort((a, b) => b.l.ask - a.l.ask)[0];
+    li = E.reading(g, () => g.listings.map((l) => ({ l, rec: E.resolveRec(parcels, g, l.bbl) }))).filter((x) => x.rec && x.rec.class === "office" && x.rec.bldgArea > 8000 && x.l.ask >= 1_500_000 && x.l.ask < 3_500_000).sort((a, b) => b.l.ask - a.l.ask)
+      // (and one the bank will lend on: it makes no loan this small on some)
+      .find((x) => { r = E.executePurchase(g, parcels, x.l.bbl, x.l.ask, "harbor", false, 1); return !r.err; });
   }
-  if (!li) throw new Error("no office on the tape");
-  const r = E.executePurchase(g, parcels, li.l.bbl, li.l.ask, "harbor", false, 1);
-  if (r.err) throw new Error(r.err);
+  if (!li) throw new Error(`no office on the tape a bank would lend on: ${r?.err ?? "none listed"}`);
   g = structuredClone(r.s);
   const h = g.holdings[li.l.bbl];
   h.loan.maturityM = g.month + 2;

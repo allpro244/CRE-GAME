@@ -408,7 +408,7 @@ lender's appetite must be added to the `held_back` list in `lenders.rs`, or the 
 won't name it. The one-borrower limit shown is now the engine's own (`facility.rs
 name_limit`).
 
-## How lenders price, size and lose (2026-12-23, `LENDING_REALISM_STUDY.md` rows 2 to 11)
+## How lenders price, size and lose (2026-12-23, `LENDING_REALISM_STUDY.md` rows 2 to 8 and 10)
 
 **Losses stop at the debt, and a bank bears all of its own.**
 A building taken back is carried at no more than the loan. What a sale brings past the
@@ -465,12 +465,6 @@ insurers, the bond lender and the agency. The bond lender's and the agency's are
 sources (`tables.rs PRODUCT_ROWS`); the banks' and insurers' are a judgement. The minimum
 is tested on the loan asked, not on the most the lender would write.
 
-**Construction lenders promise only what they have (`devdesk.rs
-left_to_commit`).** A construction loan is a promise, paid out over the job. Half of
-what is promised and not yet drawn counts against the lender's spare capital (12 CFR
-217.33(b)). Alden is asked first. Another of the four construction lenders gets the job
-only when Alden is short and the other would lend more.
-
 **A bank gives its own borrowers a better rate (`rivaldebt.rs Regular`).**
 0.10 points off at a bank that already has a loan of yours, a firm's or a private
 owner's, while every loan there is paid on time. Nothing at insurers, Meridian,
@@ -490,7 +484,7 @@ them.
 
 Sources: [Webster Bank, 2019](https://www.sec.gov/Archives/edgar/data/1037390/000103739019000079/c390-20191220ex1018fc536.htm) and [Rabobank](https://www.sec.gov/Archives/edgar/data/1036188/000114036112028840/ex10_1.htm) for the banks, [a 2025 bond prospectus](https://www.sec.gov/Archives/edgar/data/2063020/000153949725001282/n5034_x2-premktts.htm) for the bonds. Two bank loans is a thin sample. A loan signed before this change keeps the test it was signed with. That insurers and the agency test nothing after closing is a judgement with no source of its own. Competitors' loans have no covenants: only yours do.
 
-**What is still not real.** Keystone writes about 70% of new apartment loans; agencies made 41% in 2024 ([MBA](https://www.mba.org/news-and-research/newsroom/news/2025/09/04/multifamily-lending--increased-17-percent-to--289-billion-in-2024)). In life a regulator caps them. Competitors' and private owners' loans have no covenants.
+**What is still not real.** Keystone writes about 70% of new apartment loans; agencies made 41% in 2024 ([MBA](https://www.mba.org/news-and-research/newsroom/news/2025/09/04/multifamily-lending--increased-17-percent-to--289-billion-in-2024)). In life a regulator caps them. Competitors' and private owners' loans have no covenants. The four construction lenders still promise more than their capital covers (row 11). Holding them to it cut building by more than a third in two test cities, because the game has only those four and no way for a bank to share a large loan with others, as real banks do.
 
 ## The facility: a covenant miss is a trap, not a foreclosure (2026-10-14)
 

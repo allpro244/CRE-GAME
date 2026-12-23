@@ -555,9 +555,6 @@ pub const RECORD_YR_ROWS: f64 = 11.0;
 pub const CPI_U_YEAR: &'static [f64] = &[1913.0, 1920.0, 1925.0, 1930.0, 1935.0, 1940.0, 1945.0, 1950.0, 1955.0, 1960.0, 1965.0, 1970.0, 1975.0, 1980.0, 1985.0, 1990.0, 1995.0, 2000.0, 2005.0, 2010.0, 2015.0, 2018.0, 2020.0, 2021.0, 2022.0, 2023.0, 2024.0, 2025.0, 2026.0];
 pub const CPI_U_VAL: &'static [f64] = &[9.9, 20.0, 17.5, 16.7, 13.7, 14.0, 18.0, 24.1, 26.8, 29.6, 31.5, 38.8, 53.8, 82.4, 107.6, 130.7, 152.4, 172.2, 195.3, 218.1, 237.0, 251.1, 258.8, 271.0, 292.7, 304.7, 313.7, 322.0, 330.0];
 pub const CONSTRUCTION_LENDER: &'static str = "Alden Savings & Trust";
-// How much of a promised loan not yet paid out a lender counts against its capital: half, for a promise longer than a year
-// (12 CFR 217.33(b)). https://www.law.cornell.edu/cfr/text/12/217.33
-pub const PROMISE_WEIGHT: f64 = 0.5;
 pub const CBP_TIERS_ROWS: &'static [&'static [f64]] = &[&[28.1, 538.0, 17.9, 6.9], &[2.0, 24.0, 21.1, 10.8], &[27.2, 169.0, 18.5, 8.5], &[30.3, 84.0, 18.3, 9.0], &[41.4, 56.0, 17.8, 8.9], &[49.0, 29.0, 20.0, 9.3], &[52.7, 15.0, 21.8, 10.2], &[88.1, 10.0, 30.7, 14.1]];
 pub const FIRM_CEILING_MIN: f64 = 100.0;
 pub const FIRM_CEILING_MAX: f64 = 150.0;

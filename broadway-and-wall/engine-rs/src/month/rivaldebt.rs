@@ -119,10 +119,6 @@ pub fn desk_with_room(s: &GameState, obligor: &str, amount: f64, opening: bool) 
     }
     false
 }
-/// Whether the lender named has room for `amount` more to this borrower.
-pub(super) fn named_desk_has_room(s: &GameState, lender: &str, obligor: &str, amount: f64) -> bool {
-    s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == lender).is_none_or(|l| desk_room(s, l, obligor, false) >= amount)
-}
 /// deskRoom: what one desk still has room to lend this borrower.
 pub fn desk_room(s: &GameState, l: &Lender, obligor: &str, opening: bool) -> f64 {
     desk_room_with_rows(s, l, obligor, opening, None)

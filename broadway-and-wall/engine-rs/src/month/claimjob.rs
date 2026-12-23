@@ -31,10 +31,8 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     if owner_of(s, bbl) != Some(i) { return None; }
     let rec = Town::new(s, p).rec(s, bbl)?;
     let financeable = plan.ltc_max > 0.0 && plan.commitment > 0.0;
-    let (cost, land) = (plan.cost_total, plan.land_basis);
+    let (cost, land, ltc) = (plan.cost_total, plan.land_basis, plan.ltc);
     let project_cost = cost + land;
-    // (the lender lends on the land too: what it has left has to cover that)
-    let ltc = min(plan.ltc, super::devdesk::ltc_left(s, &plan.lender, bbl, project_cost));
     let best_ltc = if financeable { min(ltc, mind::mind_of(s, &s.rivals[i]).ltvMax.0) } else { 0.0 };
     let equity_left = max(0.0, round(project_cost * (1.0 - best_ltc)) - round(land));
 

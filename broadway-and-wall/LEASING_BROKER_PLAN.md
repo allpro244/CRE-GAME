@@ -265,6 +265,9 @@ keeps both figures (`tourRead.bid`, `tourRead.firstBid`) and shows the differenc
 
 **The tail** (`signing::exclusive_fee_rate`): a letter the broker brought pays the 6% even if the broker is let go before
 it signs. Without it, hire, wait for the letter, fire and sign at 4% was free money.
+Its limit is the letter's own life: it lapses 3 months after it arrives, and a player's one counter can hold it for a tour
+of 2 months at most, so nothing is owed on a letter signed 5 months after it came. Real listing agreements write a
+protection period of this kind, limited to the prospects the broker brought; the length is negotiated.
 
 **The lever's sum** (`house_read`, `brokerRead`): the bargaining on the letters today's firms would write, plus the rent of
 the months reach saves, against the two extra points on the face rent, all in $ a foot over one lease.

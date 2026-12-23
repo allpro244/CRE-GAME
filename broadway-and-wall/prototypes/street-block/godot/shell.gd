@@ -359,6 +359,7 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 				_open_on_town()
 			if not raising: _rest_view(page_phase != "playing" and world == null)
 		"clear":
+			_watch_end()
 			_clear_city()
 			_rest_view(true)
 		"pause":
@@ -409,11 +410,18 @@ func _on_ipc_msg(msg: String, m: Dictionary) -> void:
 			# Vacant lots have no building index. Use the deeds for the ground rim.
 			var site: Array = m.get("site", [b]) if b != null else []
 			marks.set_selection(site)
+		"siteWatch":
+			var bbl := str(m.get("bbl", ""))
+			_watch_end()
+			if bbl != "" and world and marks: _watch_site(bbl, bool(m.get("lapse", false)), float(m.get("off", 0.0)))
+			_say_watch()
 		"fly":
 			if walking: return     # (a panel opened on the street: the person stays where they are)
+			_watch_end()
 			_fly(str(m.get("bbl", "")), float(m.get("off", 0.0)))
 		"fit":
 			set_walking(false)
+			_watch_end()
 			_fit(m.get("bbls", []), float(m.get("off", 0.0)))
 		"walk":
 			set_walking(bool(m.get("on", not walking)))
@@ -676,6 +684,7 @@ var fps_t := 0.0
 # Only throttle the city viewport. The Build desk has its own SubViewport.
 const UI_MAX_FPS := 240
 const PAUSED_CITY_HZ := 12
+const WATCHED_CITY_HZ := 30      # (while the player follows a building site, whatever the clock does)
 var city_draw_due_us := 0
 
 func _apply_pause() -> void:
@@ -694,7 +703,7 @@ func _update_paused_city(now_us: int) -> void:
 	if now_us < city_draw_due_us:
 		return
 	RenderingServer.viewport_set_update_mode(get_viewport().get_viewport_rid(), RenderingServer.VIEWPORT_UPDATE_ONCE)
-	city_draw_due_us = now_us + int(1000000.0 / PAUSED_CITY_HZ)
+	city_draw_due_us = now_us + int(1000000.0 / (PAUSED_CITY_HZ if watched.is_empty() else WATCHED_CITY_HZ))
 
 
 const LongFrames := preload("res://long_frames.gd")
@@ -732,7 +741,14 @@ func _frame_work(delta: float) -> void:
 			mm.position = press_at
 			super._unhandled_input(mm)
 	last_os = p
+	if world: world.sites.resting = paused and watched.is_empty()
+	if not watched.is_empty() and (walking or drag_l and dragged or drag_r or _camera_keys()): _watch_end()
 	super._process(delta)
+	if not watched.is_empty() or watch_left > 0.0:
+		_watch_step(delta)
+		camera_by = "the tour of a building site"
+		_hold_camera()
+		camera_by = CAMERA_ELSEWHERE
 	_size_pins()
 	_drop_step(delta)
 	_walk_say(delta)
@@ -741,11 +757,135 @@ func _frame_work(delta: float) -> void:
 	if drop_at != Vector2.INF: h = last_hover       # (the person being held has the outline)
 	elif not ui_over and not on_station and not walk_hold:
 		# no building under the pointer: the lot under it, looked up as often as city.gd picks (every 0.1 s)
-		h = str(B[hover_i]["b"]["bbl"]) if hover_i >= 0 else (_lot_under(_mouse_pos()) if hover_t == 0.0 else last_hover)
+		h = "" if not watched.is_empty() else str(B[hover_i]["b"]["bbl"]) if hover_i >= 0 else (_lot_under(_mouse_pos()) if hover_t == 0.0 else last_hover)
 	if h != last_hover:
 		last_hover = h
 		_send({"t": "hover", "bbl": h if h != "" else null})
 		marks.set_hover(h)   # --- buildings: the lot under the pointer, outlined white
+
+
+# WATCHING A BUILDING SITE ({t:"siteWatch",bbl,lapse}): the camera goes slowly round it, over whatever stands between, until the
+# player takes it back. With `lapse` a finished building is put up again before them (sites.gd play).
+var watched := {}                # {bbl, middle, wide, az, lift, bins, u, from, off}
+var watch_left := 0.0            # seconds of the way back to the map camera, from
+var watch_last := Transform3D.IDENTITY
+
+func _camera_keys() -> bool:
+	if _keys_blocked(): return false
+	for k in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_Q, KEY_E]:
+		if Input.is_key_pressed(k): return true
+	return false
+
+
+func _camera_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: _watch_end()
+	super._camera_input(e)
+
+
+func _watch_site(bbl: String, again: bool, off: float) -> void:
+	bbl = marks.roots.get(bbl, bbl)
+	var lot: PackedVector2Array = world.lot_ring.get(bbl, PackedVector2Array())
+	var it: Dictionary = world.dyn.get(bbl, {})
+	if it.has("site"): lot = world._ring2(it.site)
+	if lot.size() < 3: return
+	set_walking(false)
+	fly_t = 1.0
+	var c: Vector2 = world._centroid(lot)
+	var wide := 0.0
+	for v in lot: wide = maxf(wide, v.distance_to(c))
+	watched = {"bbl": bbl, "middle": c, "wide": wide, "tall": float(it.get("h", 20.0)), "az": yaw, "lift": 0.5, "u": 0.0, "first": true, "way": 1.0, "pace": 0.0,
+		"from": cam.global_transform, "off": off, "bins": world.sites.skyline(bbl, c, 260.0)}
+	if again and world.sites.play(bbl):
+		if not world.sites.lapsed.is_connected(_lapse_over): world.sites.lapsed.connect(_lapse_over)
+		# (what the building wears waits until it stands)
+		_build_owned(owned_list.filter(func(b): return str(b) != bbl))
+		if life and sign_by.has(bbl): life.change_signs([], [bbl])
+
+
+func _lapse_over(bbl: String) -> void:
+	_build_owned(owned_list)
+	if life and sign_by.has(bbl): life.change_signs([sign_by[bbl]], [])
+
+
+func _watch_end() -> void:
+	if watched.is_empty(): return
+	# the map camera takes over where this one looks from
+	focus = Vector3(watched.middle.x, 0, -watched.middle.y)
+	dist = clampf(cam.global_position.distance_to(focus), 60.0, 900.0)
+	yaw = watched.az
+	watched = {}
+	watch_last = cam.global_transform
+	watch_left = 0.7
+	if world: world.sites.play_end()
+	_say_watch()
+
+
+func _say_watch() -> void:
+	_send({"t": "siteWatch", "bbl": watched.get("bbl")})
+
+
+const WATCH_LIFT := 0.96         # ~55 degrees: from any steeper the tour looks down on a roof, and it turns back instead
+
+# How high (radians) the camera has to be on each side to look over what stands there at `aim` metres up the site.
+func _watch_ways(w: Dictionary, aim: float, far: float) -> void:
+	var n: int = w.bins.size()
+	var own := PackedFloat32Array()
+	for k in n:
+		var need := deg_to_rad(24.0)
+		for o in w.bins[k]:
+			if o.x < far: need = maxf(need, atan2(o.y + 9.0 - aim, maxf(o.x, 1.0)))
+		own.append(need)
+	w.needs = PackedFloat32Array()
+	w.open = false
+	for k in n:
+		var need := 0.0
+		for d in range(-2, 3): need = maxf(need, own[posmod(k + d, n)])
+		w.needs.append(need)
+		if need <= WATCH_LIFT: w.open = true
+
+
+func _watch_step(delta: float) -> void:
+	if watched.is_empty():
+		watch_left = maxf(0.0, watch_left - delta)
+		cam.global_transform = watch_last.interpolate_with(cam.global_transform, 1.0 - smoothstep(0.0, 0.7, watch_left))
+		return
+	var w := watched
+	# what there is of it now, and its crane over it
+	var now: float = w.tall
+	var j: Dictionary = world.sites.jobs.get(w.bbl, {})
+	if not j.is_empty(): now = clampf(j.top + 14.0, 16.0, w.tall + 10.0)
+	w.now = lerpf(w.get("now", now), now, 1.0 - exp(-1.2 * delta))
+	var at := Vector3(w.middle.x, w.now * 0.5, -w.middle.y)
+	var aim := maxf(at.y, w.now - 12.0)
+	var far: float = maxf(w.now * 1.15, w.wide * 1.7) + 34.0
+	var n: int = w.bins.size()
+	var here := func(az: float) -> int: return posmod(roundi((az - PI * 0.5) / TAU * n), n)
+	if absf(w.get("seen_at", -99.0) - w.now) > 2.0:
+		w.seen_at = w.now
+		_watch_ways(w, aim, far)
+		if w.first:
+			# from the nearest side that sees it
+			w.first = false
+			for k in n:
+				var side: float = w.az + (k + 1) / 2 * TAU / n * (1.0 if k % 2 == 0 else -1.0)
+				if w.needs[here.call(side)] <= WATCH_LIFT:
+					w.az = fposmod(side, TAU)
+					break
+			w.lift = clampf(w.needs[here.call(w.az)], deg_to_rad(24.0), deg_to_rad(72.0))
+	# round it, or to and fro where a building beside it shuts off a side
+	if w.open and w.needs[here.call(w.az + w.way * 0.2)] > WATCH_LIFT and w.needs[here.call(w.az - w.way * 0.2)] <= WATCH_LIFT: w.way = -w.way
+	w.pace = lerpf(w.pace, w.way * 0.1, 1.0 - exp(-1.5 * delta))
+	w.az = fposmod(w.az + delta * w.pace, TAU)
+	yaw = w.az
+	w.lift = lerpf(w.lift, clampf(w.needs[here.call(w.az)], deg_to_rad(24.0), deg_to_rad(72.0)), 1.0 - exp(-1.5 * delta))
+	# (from round its top deck, looking at the middle of it)
+	var eye := Vector3(at.x, aim, at.z) + Vector3(sin(w.az) * cos(w.lift), sin(w.lift), cos(w.az) * cos(w.lift)) * far
+	var x := Transform3D(Basis(), eye).looking_at(at, Vector3.UP)
+	if w.off != 0.0:   # (beside the panels, as a flight lands)
+		x.origin -= x.basis.x * w.off * 2.0 * far * tan(deg_to_rad(cam.fov * 0.5))
+	w.u = minf(1.0, w.u + delta / 1.6)
+	cam.global_transform = w.from.interpolate_with(x, smoothstep(0.0, 1.0, w.u))
+	_set_map_lighting_range(far)
 
 
 func _walk_changed(on: bool) -> void:
@@ -1063,7 +1203,7 @@ func _load_ahead() -> void:
 	for dir in ["res://kit", "res://props/street_kit"]:
 		for f in DirAccess.get_files_at(dir):
 			if f.ends_with(".glb.import"): ahead_next.append(dir.path_join(f.trim_suffix(".import")))
-	for f in ["crane_mast", "crane_top", "car_mixer", "car_truck"]: ahead_next.append("res://life/%s.glb" % f)
+	for f in ["car_mixer", "car_truck"]: ahead_next.append("res://life/%s.glb" % f)
 	for f in AHEAD_PROPS: ahead_next.append("res://props/%s/%s.gltf" % [f, f])
 	for f in AHEAD_TEX:
 		for part in ["diff", "nor", "arm"]: ahead_next.append("res://tex/%s_%s.jpg" % [f, part])
@@ -1256,7 +1396,7 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	print("NAMES %d place, %d seams" % [place_labels.size(), C.get("seams", []).size()])
 	_drop_ground()
 	# The town stands: the ground's outlines and lines were read to build it and nothing reads them again, but for
-	# the kerbs (world.gd _site_trucks). streets.gd keeps a copy of its own with the same lists in it.
+	# the kerbs (sites.gd kerb). streets.gd keeps a copy of its own with the same lists in it.
 	for plan in [C, world.streets.P if world.streets else {}]:
 		for k in ["ground", "linew", "points", "faces"]: plan.erase(k)
 	C["lines"] = {"curb": C.get("lines", {}).get("curb", [])}
@@ -1510,6 +1650,8 @@ func _one_shot(out: String) -> void:
 						_on_ipc(JSON.stringify(msg))
 			"--hover":
 				marks.set_hover(kv[1])   # --- buildings: outline this lot as the one under the pointer
+			"--site-clock":   # the building sites as they are this many seconds into their rounds (sites.gd)
+				world.sites.clock = float(kv[1])
 			"--dyn-file":
 				# a JSON array of dyn items (dynItems.ts), or {dyn, signs} from tools/life.sh
 				var j = JSON.parse_string(FileAccess.get_file_as_string(kv[1]))

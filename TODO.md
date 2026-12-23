@@ -216,6 +216,11 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] Two engine tests fail on main since #1912 (2026-12-23), and nothing on GitHub runs them (they need `--features typed-state`): `player_renewals` (6 tenants leave for room, it wants 10) and `trade_mix` (a town opens with one trade holding too much of the industrial space).
 - [ ] The panels #1917 changed (loan offers, the lender page, the default notice) were built and the page opens, but nobody has looked at them in a running game.
 
+## Building sites (sites.gd), open since 2026-12-23
+- What the moving cranes and crews cost a frame has not been measured on a real PC.
+- About one crane in twelve is hemmed in so tightly that it has nowhere to lift from; it stands still.
+- "Watch site" and the time-lapse are not offered for conversions (a job inside a standing building).
+
 ## Cars (loops.gd, flow.gd), open since 2026-12-22
 - Two bodies still meet at 15 places in the Great City (seed 20261216), 1.5 pairs at any moment. Nearly half of it is one
   junction near payload (1130, -250), where a stop line lies in the way of the crossing lane; a quarter is two trucks passing

@@ -1058,3 +1058,14 @@ Checks: `cargo test` in `mason/`, `godot-mason`, `godot-dyn` and `design` tests,
 Not measured: frame time on a graphics card.
 
 Known: in the far versions seven of about 480 comparisons are a little over the color or outline limit (Green glass office on one lot, Folded window hotel, Corner market's third shape).
+
+## Building sites, 23 December 2026
+
+The owner's note: cranes clip into buildings, are out of scale for their lots, and a site is not enjoyable to watch. The cause was one crane for every job of four floors or more: a 50 m arm pointing a random way, its foot beside the core so every slab ran through it, no look at the neighbours, nothing moving.
+
+- `godot/sites.gd` now fits a crane to each lot: a truck crane at the kerb up to five floors, a flat arm only where its whole circle clears the town, else a luffing crane that stays steep enough to miss what is round it. The mast stands beside the building or in a bay cut out of its floors, climbs three pieces at a time, and shares the ground with the cranes near it.
+- Near the camera (the ten nearest sites) it works: hook to the truck or the kerb, load to the deck, crew, excavator and dump truck, concrete pump and placer, hoist. A stopped job stands still. A month's new floors come down into place one at a time, a cleared building comes down floor by floor behind its netting, the last beam goes up with a tree and a flag.
+- "Watch site" circles the selected job; "Time-lapse" puts a delivered building up again.
+- `tools/check-sites.gd` stages 90 jobs on a real town and follows every crane through five rounds: nothing may enter a building, a frame or another crane. With the clearance taken out it fails (thousands of hits), so it does look.
+- Cost, headless in the cloud, 90 sites rebuilt in one month: 418 ms, against 395 ms before. A moving crane costs about 0.05 ms a frame of script. Not measured on a PC.
+- The game has no night, so lights do not come on at the end of a job.

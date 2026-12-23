@@ -111,7 +111,7 @@ is replaced.
    renderer. bootstrap.sh now installs it and warns if it is missing.
 
 5. **Life.** Moving traffic and pedestrians, construction sites that read as
-   sites (fences, hoardings, cranes, the frame rising), signage with the game's
+   sites (fences, hoardings, the frame rising; cranes and crews: `godot/sites.gd`), signage with the game's
    real tenant names, for-sale banners.
 6. **Street level and landmarks**: the walkable mode, and the landmarks. Started:
    `src/godot/landmarks.ts` asks the old renderer's own catalogue

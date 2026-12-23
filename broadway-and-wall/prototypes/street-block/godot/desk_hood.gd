@@ -48,7 +48,9 @@ func setup(of: Node3D, lot: String, ring: PackedVector2Array) -> void:
 	lend_town(model, city)
 	model.finish_winter = false
 	city._load_sites()                # (a job near by has the city's own cranes, trucks and kerbs)
-	for part in ["curb_cells", "crane_parts", "site_mats"]: model.set(part, city.get(part))
+	for part in ["curb_cells", "site_mats"]: model.set(part, city.get(part))
+	model.sites.posed = true
+	model.sites.begin(city.sites)
 	model.P["lines"] = city.P.get("lines", {})
 	model.lot_ring = city.lot_ring
 	model.landmark_bbls = city.landmark_bbls
@@ -70,7 +72,7 @@ func setup(of: Node3D, lot: String, ring: PackedVector2Array) -> void:
 
 static func lend(to: Node3D, from: Node3D) -> void:
 	to.P = {"buildings":[], "parcels":[]}
-	for key in ["trim_mat","roof_mat","site_mat","crane_mat","wall_mat","wall_mats",
+	for key in ["trim_mat","roof_mat","site_mat","wall_mat","wall_mats",
 			"fam_id","style_info","roofs_mat","cornice_mat","band_mat","awning_mat",
 			"lamp_mat","ceramic","pier_metal","prop_meshes","finish_quality","finish_winter"]:
 		to.set(key,from.get(key))

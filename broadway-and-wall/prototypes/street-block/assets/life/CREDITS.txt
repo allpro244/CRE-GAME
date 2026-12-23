@@ -16,4 +16,4 @@ diffuse textures, are from MakeHuman's system asset pack
 each file headed "explicitly released as CC0 in september 2020". Fitted to the bodies and
 built into people.bin and people_tex/ by people_kit.py (generated, not in git: tools/bootstrap.sh).
 
-Vehicles, cranes (blender/life_kit.py): made by the script, no outside assets.
+Vehicles (blender/life_kit.py): made by the script, no outside assets.

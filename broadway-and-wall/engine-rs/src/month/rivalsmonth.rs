@@ -239,7 +239,7 @@ fn leverage_cut(s: &mut GameState, land: &mut Land<'_>, i: usize, lev: f64, aum:
             if is_land(&rec_b) { return None; }
             let (v_b, keep) = keep_or_sell(st, lp, recs, r, &rec_b, b, mk);
             if !(v_b > 0.0) { return None; }
-            let proceeds = v_b - super::firmplans::street_sale_cost(v_b, st) - workout::row_on(st, &id, b).map_or(0.0, |x| x.balance.0);
+            let proceeds = v_b - super::firmplans::street_sale_cost(v_b, st) - workout::row_on(st, &id, b).map_or(0.0, |x| x.balance.0) - super::rivaldebt::exit_penalty(st, r, b);
             Some((b.clone(), v_b, (keep.reserve - v_b) / max(1.0, proceeds)))
         }));
         cands.extend(read.into_iter().flatten());

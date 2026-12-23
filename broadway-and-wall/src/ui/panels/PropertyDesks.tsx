@@ -21,7 +21,7 @@ import { GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN } from "@/s
 import type { GroundReview } from "@/shared/engineTypes";
 import { bareLandRec, leasedFeeValue } from "@/iface/gen/value";
 import { usd, sf } from "@/ui/format";
-import { LATE_EXTENSION, defaultedLoan } from "@/ui/advisor";
+import { EXTENSIONS_MAX, LATE_EXTENSION, defaultedLoan } from "@/ui/advisor";
 import { useLabel, Row } from "@/ui/panels/shared";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -36,6 +36,8 @@ type AssembleCand = {
   loan: number;
 };
 
+/** 0.0025 as "0.25", 0.03 as "3". */
+const share = (x: number) => String(+(x * 100).toFixed(2));
 const EMPTY_ASSEMBLE: { eligible: AssembleCand[]; blocked: AssembleCand[] } = {
   eligible: [], blocked: [],
 };
@@ -215,13 +217,13 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
   const room = fundableNow(game, parcels);
   const canCure = room >= w.cure;
   const couponOk = room >= loan.monthlyPmt;
-  const canAsk = !filed && w.asks < 1 && (loan.extensions ?? 0) < 1;
+  const canAsk = !filed && w.asks < 1 && (loan.extensions ?? 0) < EXTENSIONS_MAX;
   // the ask is used up whatever they answer, and the answer is already known (workoutMood)
   // a first loan past its date is replaced by the firm on its own (playerworkout.rs auto_cure_if_funded)
   const renews = w.cause === "balloon" && !w.junior && !game.noAutoCure;
   const limit = game.debtPolicy?.rollMaxJumpBp === undefined ? "" : ", unless the new rate is over your limit";
-  const noAsk = !mood.willExtend ? `${w.lender} would say no today, and you can ask only once.`
-    : room < fee + paydown ? `More time costs ${usd(fee + paydown)}; you have ${usd(room)}.` : null;
+  const noAsk = !mood.willExtend ? `${w.lender} would say no today, and you can ask only once for this default.`
+    : room < paydown ? `More time takes ${usd(paydown)} off the loan now; you have ${usd(room)}.` : null;
   // one more mark on the record: do the agency and insurance lenders stop at it (pricing.rs sponsor_standing)?
   const st = sponsorStanding(game);
   const shutsOut = st.institutional && st.mark + HAND_BACK_MARK >= INSTITUTIONAL_LIMIT;
@@ -299,12 +301,12 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
               : renews ? `You can cover this today. When the month turns your firm refinances what a lender will write and pays the rest from your cash and line of credit${limit}.`
               : "You can cover this today. If you still can when the month turns, it is taken from your cash and line of credit to clear the default."
             : `You are ${usd(w.cure - room)} short of clearing it.${renews && !extended ? ` When the month turns your firm takes a new loan, if a lender will write one and your cash and line of credit cover the gap${limit}.` : ""}`}
-          {w.cause === "balloon" && game.noAutoCure && !extended && (loan.extensions ?? 0) < 1 && ` ${LATE_EXTENSION}`}
+          {w.cause === "balloon" && game.noAutoCure && !extended && (loan.extensions ?? 0) < EXTENSIONS_MAX && ` ${LATE_EXTENSION}`}
         </div>
       )}
       {canAsk && !asking && (
         <div className="hint" style={{ marginTop: 8 }}>
-          {noAsk ?? `The extension: ${(mood.feePct * 100).toFixed(0)}% fee, ${mood.paydownPct > 0 ? `${(mood.paydownPct * 100).toFixed(0)}% paid down, ` : ""}rate ${(loan.ratePct + mood.bumpPct).toFixed(2)}%, 18 to 30 more months. The lender keeps the building's spare cash until then. You can ask once.`}
+          {noAsk ?? `The extension: ${share(mood.feePct)}% fee${room < fee + paydown ? " (what you cannot pay goes on the loan)" : ""}, ${mood.paydownPct > 0 ? `${share(mood.paydownPct)}% paid down, ` : ""}rate ${(loan.ratePct + mood.bumpPct).toFixed(2)}%, 12 more months. The lender keeps the building's spare cash until then. A loan can be extended twice at most.`}
         </div>
       )}
       {!asking && (

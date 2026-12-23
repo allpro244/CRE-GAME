@@ -100,17 +100,19 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord
     let cond = Some(h.condition.as_str());
     let klass = Some(coll.quote_class.as_str());
     let spec = rec.buildSpec.map(|v| v.0);
+    let owed = super::playerloans::owed_on(&h);
+    let old = owed.as_ref().map(|o| (o.0.as_str(), o.1));
     let mut out = Vec::new();
     for pr in qt::products() {
         let basis = collateral_for(&pr, &coll);
-        let rq = pq::quote(s, &pr, basis, coll.noi, klass, coll.stab, cond, Some(guarantor), Some(coll.value));
+        let rq = pq::quote_over(s, &pr, basis, coll.noi, klass, coll.stab, cond, Some(guarantor), Some(coll.value), old);
         let raw = (rq.principal, rq.rate_pct);
         let principal = round(raw.0 * coll.hair);
         let sheet = raw.1;
         let mut rate = sheet;
         if principal > 0.0 {
-            let offers: Vec<Contest> = balloon::player_offers(s, &pr, basis, coll.noi, cond, klass, coll.stab, Some(guarantor), spec, Some(coll.value));
-            let won = Contest { lender: pr.lender, product: pr.id, rate_pct: sheet, principal, room: None };
+            let offers: Vec<Contest> = balloon::player_offers(s, &pr, basis, coll.noi, cond, klass, coll.stab, Some(guarantor), spec, Some(coll.value), old);
+            let won = Contest { lender: pr.lender, product: pr.id, rate_pct: sheet, principal, room: None, over: super::quote::over_of(s, &pr, sheet, super::tables::HOLD_YR) };
             rate = qt::matched_rate(s, &won, &offers, principal, basis, klass);
         }
         let noop = principal > 0.0 && no_op_refi(s, &h, rel.is_some(), &pr, principal, rate);

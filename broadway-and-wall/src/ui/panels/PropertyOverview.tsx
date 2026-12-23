@@ -27,6 +27,7 @@ import { initialCondIdx, resolveRec, marketAppraisal, marketValueBridge, inPlace
 import { DEV_MARGIN } from "@/shared/value";
 import { maxBuildable, replacementCost } from "@/iface/gen/dev";
 import { ownReadOf, streetReader } from "@/iface/gen/plans";
+import { coverageNeedWords } from "@/shared/debt";
 import { streetBestBid } from "@/iface/gen/propmarket";
 import { dscr, ltv, ltvTested, loanLender } from "@/iface/gen/debt";
 import { demandNow, blockReport } from "@/iface/gen/demand";
@@ -555,7 +556,7 @@ function DebtSection({ game, parcels, m }: { game: GameState; parcels: ParcelTab
         loan && ["Loan due", monthLabel(loan.maturityM) + (game.month < loan.ioUntilM ? ` · interest-only to ${monthLabel(loan.ioUntilM)}` : ""), { bad: loan.maturityM - game.month <= 12 }],
         h.mezz && h.mezz.balance > 0 && ["Mezzanine", `${usd(h.mezz.balance)} at ${h.mezz.ratePct.toFixed(2)}% · due ${monthLabel(h.mezz.maturityM)}`, { bad: true }],
         ds > 0 && ["Loan payments", `${usd(ds)} a year`],
-        d !== null && loan && ["Coverage (DSCR)", `${d.toFixed(2)}× · needs ${loan.minDSCR.toFixed(2)}×`, { bad: d < loan.minDSCR, title: "The last 12 months' NOI over a year of loan payments, tested at each quarter end." }],
+        d !== null && loan && ["Coverage (DSCR)", `${d.toFixed(2)}× · ${coverageNeedWords(loan)}`, { bad: d < loan.minDSCR, title: "The last 12 months' NOI over a year of loan payments." }],
         l !== null && loan && ["LTV", ltvTested(loan) ? `${pc0(l)} · at most ${pc0(loan.maxLTV)}` : `${pc0(l)} · not tested`, { bad: ltvTested(loan) && l > loan.maxLTV }],
         ["Cash flow", `${usd(m.noi - ds)} a year`, { bad: m.noi - ds < 0, strong: true, title: "NOI less a year of loan payments." }],
         syn

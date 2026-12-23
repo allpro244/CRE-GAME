@@ -236,7 +236,7 @@ fn record_split(s: &mut GameState, i: usize, added: &mut Vec<String>) -> Result<
         h.costBasis = JsNum(b_left); h.assessed = Some(JsNum(a_left));
         let loan = h.loan.val().cloned();
         if let Some(l) = loan.filter(|l| l.balance.0 > 0.0) {
-            let allocate = match debt_mode { Some(m) => m == SplitRecordDebtMode::Allocate, None => !(l.minDSCR.0 > 0.0) };
+            let allocate = match debt_mode { Some(m) => m == SplitRecordDebtMode::Allocate, None => super::quote::product_by_id(&l.product).is_some_and(|p| !super::quote::on_income(&p)) };
             let b = l.balance.0;
             let mut paydown = 0.0;
             if allocate { paydown = max(0.0, round(b - l.maxLTV.0 * v_sum)); } else {

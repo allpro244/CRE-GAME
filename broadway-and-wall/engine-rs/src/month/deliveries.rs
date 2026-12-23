@@ -39,6 +39,7 @@ pub fn job_delivered(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm
     let cdebt = ji.map_or(0.0, |i| round(s.cityJobs.as_ref().unwrap()[i].debt.map_or(0.0, |v| v.0)));
     if let (Some(i), true) = (ji, cdebt > 0.0) {
         s.cityJobs.as_mut().unwrap()[i].debt = Some(JsNum(0.0));
+        let holder = s.cityJobs.as_ref().unwrap()[i].lender.clone().filter(|l| !l.is_empty()).unwrap_or_else(|| super::tables::CONSTRUCTION_LENDER.to_string());
         let rec0 = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl) };
         let (v0, noi0, cond, klass) = match &rec0 {
             Some(r) => {
@@ -49,8 +50,8 @@ pub fn job_delivered(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm
             }
             None => (cost, 0.0, None, None),
         };
-        let ask = super::rivaldebt::Ask { klass: klass.as_deref(), stab: None, condition: cond, opening: false, record: false };
-        super::rivaldebt::originate_row(s, ri, bbl, cdebt, max(v0, cost), noi0, ask, false);
+        let ask = super::rivaldebt::Ask { klass: klass.as_deref(), condition: cond, ..Default::default() };
+        super::rivaldebt::takeout_row(s, ri, bbl, cdebt, &holder, max(v0, cost), noi0, ask);
     }
     let month = s.month;
     s.rivals[ri].deliveredM.get_or_insert_with(JsMap::new).set(bbl, month);
@@ -111,7 +112,7 @@ fn settle_merchant(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, m: &Me
         let mk = super::land::market_of(&s.econ); let lp = super::value::LandPx::new(&s.econ, mk.as_ref());
         let reserve = super::holderbooks::reo_reserve(s, &lp, &rec, bbl, &lender, loan, worth, ask);
         let l: Listing = serde_json::from_value(serde_json::json!({ "bbl": bbl, "ask": ask, "listedM": month.0, "expiresM": month.0 + 12.0, "distress": true, "receiverFor": lender,
-            "reason": "receiver", "loanBasis": min(worth, loan), "mark": round(worth), "reoBook": ask, "reoLoss": max(0.0, loan - ask), "reoShare": 1 })).unwrap();
+            "reason": "receiver", "loanBasis": min(worth, loan), "mark": round(worth), "reoBook": min(ask, loan), "reoLoss": max(0.0, loan - ask), "reoShare": 1 })).unwrap();
         // set, not through JSON: a NaN reserve (a jittered replay's) stays NaN, as TypeScript's object keeps it
         let mut l = l;
         l.reserve = Some(JsNum(reserve));

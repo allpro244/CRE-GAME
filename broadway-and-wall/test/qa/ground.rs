@@ -21,7 +21,7 @@ fn terms_in(v:&Value)->appraise::GroundTerms {
 fn contest(q:&Value)->quote::Contest {
     quote::Contest { lender:tables::LENDER_NAMES.iter().copied().find(|n|q["lender"]==**n).expect("unknown desk"),
         product:q["product"].as_str().map_or("",|id|sheet(&json!(id)).id),
-        rate_pct:q["ratePct"].as_f64().expect("rate"),principal:q["principal"].as_f64().unwrap_or(0.0),room:q["room"].as_f64() }
+        rate_pct:q["ratePct"].as_f64().expect("rate"),principal:q["principal"].as_f64().unwrap_or(0.0),room:q["room"].as_f64(),over:q["over"].as_f64().unwrap_or(0.0) }
 }
 fn contests(v:&Value)->Vec<quote::Contest> { v.as_array().expect("offers").iter().map(contest).collect() }
 fn at_econ(s:&GameState,e:&Value)->GameState { let mut g=s.clone(); g.econ=get!(Econ,e); g }
@@ -62,12 +62,13 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "bank.loanEl"=>json!([quote::loan_el(s,&sheet(&json!(key)),num(a,0),klass(1),num(a,2))]),
         "bank.minDscr"=>json!(sheet(&json!(key)).min_dscr),
         "bank.deskQuotes"=>json!(quote::desk_quotes(s,num(a,0),num(a,1),klass(2),None,klass(3)).iter()
-            .map(|q|json!({"lender":q.lender,"product":q.product,"ratePct":q.rate_pct,"termM":q.term_m,"principal":q.principal})).collect::<Vec<_>>()),
+            .map(|q|json!({"lender":q.lender,"product":q.product,"ratePct":q.rate_pct,"termM":q.term_m,"principal":q.principal,"over":q.over})).collect::<Vec<_>>()),
         "bank.matchedRate"=>json!(quote::matched_rate(s,&contest(&a[0]),&contests(&a[1]),num(a,2),num(a,3),klass(4))),
         "bank.streetRateAt"=>json!(dealview::street_rate_at(s,&sheet(&json!(key)),num(a,0),klass(1))),
         "bank.relDiscountAt"=>json!(rivaldebt::rel_discount_at(s,&sheet(&json!(key)),get!(Option<CreditRecord>,a[0]).as_ref())),
+        "bank.regularOff"=>json!(rivaldebt::Regular::firm(s,key).off(klass(0).expect("lender"))),
         "bank.deskRoom"=>json!([rivaldebt::desk_room(s,&get!(Lender,a[0]),key,a[1]==true)]),
-        "bank.nameLimit"=>json!([rivaldebt::name_limit(&get!(Lender,a[0]))]),
+        "bank.nameLimit"=>json!([rivaldebt::name_limit(s,&get!(Lender,a[0]))]),
         "bank.hasRoom"=>json!(streetloans::desk_has_room(s,key,klass(0).expect("holder"),num(a,1),&get!(std::collections::HashMap<String,f64>,a[2]),num(a,3),
             get!(Option<std::collections::HashMap<String,f64>>,a[4]).as_ref())),
         "bank.parentOf"=>json!([lenders::parent_of(key)]),
@@ -106,9 +107,9 @@ pub fn step(name:&str,key:&str,a:&Value,g:&mut GameState)->Option<Result<Value,S
         "bank.priceDesks"=>{lenders::price_desks(g);Value::Null}
         "bank.noteShutOut"=>{let won=contest(&a[0]);quote::note_shut_out(g,&won,&contests(&a[1]),num(a,2));Value::Null}
         "bank.pickDesk"=>{
-            let o=rivaldebt::Ask{klass:a[3].as_str(),stab:None,condition:a[4].as_str(),opening:a[5]==true,record:a[6]==true};
+            let o=rivaldebt::Ask{klass:a[3].as_str(),stab:None,condition:a[4].as_str(),opening:a[5]==true,record:a[6]==true,..Default::default()};
             let w=rivaldebt::pick_desk(g,key,num(a,0),num(a,1),num(a,2),o,get!(Option<CreditRecord>,a[7]).as_ref());
-            json!({"lender":w.lender,"product":w.product,"ratePct":w.rate_pct,"termM":w.term_m})
+            w.map_or(Value::Null,|w|json!({"lender":w.lender,"product":w.product,"ratePct":w.rate_pct,"termM":w.term_m,"amount":w.amount}))
         }
         "bank.tickStreetLoans"=>lots::with_parcels(|p|{streetloans::tick_street_loans(g,p);Value::Null}),
         _=>return None

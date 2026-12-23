@@ -44,6 +44,9 @@ for (let seed = 12007; seed < 12007 + 30 && !placedOk; seed++) {
     E.touched(gg);
     const placed = E.placeMezz(gg, parcels, listing.bbl);
     if (placed.err) continue;
+    // (one that earns its first loan's payment: with no cash, one that does not is late on both)
+    const earned = E.advanceMonth(placed.s, parcels, bbls, adjacency).holdings[listing.bbl]?.noi12?.at(-1) ?? 0;
+    if (earned < h.loan.monthlyPmt * 1.2) continue;
     g = placed.s; bbl = listing.bbl; placedOk = true;
     break;
   }

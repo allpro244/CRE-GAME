@@ -136,6 +136,9 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         penalties += pen;
     }
     if let Some(f) = &s.facility { payoff += f.balance.0; }
+    // what each lender is owed on the loans this one pays off
+    let mut owed: Vec<(String, f64)> = bbls.iter().filter_map(|b| s.holdings.get(b)).filter_map(super::playerloans::owed_on).collect();
+    if let Some(f) = &s.facility { owed.push((f.lender.clone(), f.balance.0)); }
     let st = sponsor_standing(s);
     let classes: Vec<Option<&'static str>> = bbls.iter().map(|b| lots::resolve_rec(p, s, snap, b).map(|r| r.class.as_str())).collect();
     let n = bbls.iter().filter(|b| s.holdings.get(b).is_some()).count();
@@ -153,7 +156,10 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         let ppd = pmt_per_dollar(rate_pct, pr.io_m, pr.amort_years);
         let by_dscr = if noi > 0.0 { noi / 12.0 / (pr.min_dscr * ppd) } else { 0.0 };
         let by_dy = if noi > 0.0 { noi / 0.085 } else { 0.0 };
-        let base = max(0.0, min(by_ltv, min(by_dscr, by_dy)).floor());
+        // and no more than this lender has left to lend you, as on any other loan
+        let back = owed.iter().filter(|o| o.0 == pr.lender).fold(0.0, |a, o| a + o.1);
+        let (_, by_room, _, room_why) = pq::concentration_room_why(s, &pr, None, Some((pr.lender, back)));
+        let base = max(0.0, min(by_room, min(by_ltv, min(by_dscr, by_dy))).floor());
         let points = T::get(T::PRODUCT_POINTS, pr.id).unwrap_or(0.0);
         let fees = round(base * 0.01) + round(base * points);
         let caller = s.facility.as_ref().is_some_and(|f| f.accelM.is_some() && f.lender == pr.lender);
@@ -163,12 +169,13 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
             else if n < FACILITY_MIN_ASSETS { Some(format!("{label} needs at least {FACILITY_MIN_ASSETS} buildings behind a facility. Pledge more.")) }
             else if off_class { Some(format!("{} lends on {} only, and some of these buildings are not {}.", label.split(" · ").next().unwrap_or(""), classes_list(), classes_list())) }
             else if !open { Some(format!("{label} is not making new loans now.")) }
+            else if !(by_room > 0.0) { room_why }
             else { None };
         let available = why.is_none();
         out.push(FQuote { lender: pr.lender, product_id: pr.id, rate_pct, base, floating: pr.floating, spread: fixed(rate_pct - bench, 2), recourse: pq::recourse(&pr),
             min_dscr: pr.min_dscr, advance, amort_years: pr.amort_years, term_m: pr.term_m, io_m: pr.io_m, points, net_to_you: base - payoff - penalties - fees, noi, value, available,
             payoff, penalties, why, quality_why: quality_why.clone(),
-            label, binding: if base == by_ltv.floor() { "advance rate" } else if base == by_dscr.floor() { "coverage" } else { "debt yield" },
+            label, binding: if base == by_room.floor() { "what this lender has left to lend you" } else if base == by_ltv.floor() { "advance rate" } else if base == by_dscr.floor() { "coverage" } else { "debt yield" },
             spread_cut, max_ltv: pr.max_ltv, pmt_per_dollar: ppd, fees, quality: quality.clone() });
     }
     super::firmops::js_sort_by(&mut out, |a, b| b.net_to_you - a.net_to_you);
@@ -328,7 +335,10 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         let book = reo.iter().fold(0.0, |a, x| a + x.1);
         for (b, px) in &reo {
             if let Some(li) = s.listings.iter_mut().find(|l| l.bbl == *b && l.receiverFor.as_deref() == Some(lender.as_str())) {
-                if book > 0.0 { li.reoLoss = Some(JsNum(round(short * px / book))); }
+                if book > 0.0 {
+                    li.reoLoss = Some(JsNum(round(short * px / book)));
+                    if let Some(x) = li.reoSurplus.as_mut() { x.claim = JsNum(x.claim.0 + round(short * px / book)); }
+                }
             }
         }
     }

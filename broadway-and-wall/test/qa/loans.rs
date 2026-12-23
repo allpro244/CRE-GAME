@@ -44,8 +44,8 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "conditionOk"=>json!(playerquote::condition_ok(&sheet(key),a[0].as_str(),a[1].as_f64())),
         // null: no limit
         "guarantorCap"=>json!([playerquote::guarantor_cap(a[0].as_f64(),&sheet(key))]),
-        "concentrationRoom"=>{ let (mult,room,why)=playerquote::concentration_room_why(s,&sheet(key),a[0].as_str()); json!({"mult":mult,"capRoom":room,"why":why}) }
-        "allInCostPct"=>json!(buy::all_in_cost_pct(&sheet(key),num(a,0))),
+        "concentrationRoom"=>{ let (mult,room,why,_)=playerquote::concentration_room_why(s,&sheet(key),a[0].as_str(),None); json!({"mult":mult,"capRoom":room,"why":why}) }
+        "allInCostPct"=>json!(buy::all_in_cost_pct(s,&sheet(key),num(a,0))),
         "requiredDscr"=>json!(quote::required_dscr(s,&sheet(key),a[0].as_str())),
         "monthlyPayment"=>json!(quote::monthly_payment(num(a,0),num(a,1),num(a,2))),
         "appetite"=>json!(lenders::lender_appetite(s,key)),
@@ -111,7 +111,7 @@ pub fn step(name:&str,key:&str,a:&Value,g:&mut GameState)->Option<Result<Value,S
         "reinstateFundedForeclosures"=>desks(g,playerworkout::reinstate_funded_foreclosures),
         "settleForeclosures"=>{ lots::with_parcels(|p|auction::settle_foreclosures(g,p)); Value::Null }
         // (price, noiYr, lev, condition, klass, stab, guarantor's net worth, spec, appraisal): the note, or null
-        "originate"=>json!(balloon::originate(g,&sheet(key),num(a,0),num(a,1),num(a,2),a[3].as_str(),a[4].as_str(),stab(&a[5]),a[6].as_f64(),a[7].as_f64(),a[8].as_f64())),
+        "originate"=>json!(balloon::originate(g,&sheet(key),num(a,0),num(a,1),num(a,2),a[3].as_str(),a[4].as_str(),stab(&a[5]),a[6].as_f64(),a[7].as_f64(),a[8].as_f64(),None)),
         // a purchase of `deeds` (bbl, price) counted towards the open 1031s
         "exchangeReplacement"=>{
             let deeds:Vec<(String,f64)>=serde_json::from_value(a[0].clone()).expect("deeds");

@@ -138,7 +138,8 @@ for (let m = 0; m < 8; m++) g = tick(g);
   const rival = g.rivals.find((r) => r.failedM === undefined);
   // the best quote it QUALIFIES for: a desk without the capital or the
   // single-name room to carry the loan is not writing it, whatever it quotes
-  const room = (q) => E.deskRoom(g, g.lenders.find((l) => l.name === q.lender), rival.id) >= amt;
+  // (nor is one that makes no loan this small)
+  const room = (q) => E.deskRoom(g, g.lenders.find((l) => l.name === q.lender), rival.id) >= amt && amt >= E.loanMin(g, E.productById(q.product));
   // ...compared at what each desk charges THIS firm for THIS loan, not the
   // sheet's coupon at the most it writes: a borrower taking less than a
   // desk's most pays for the risk it takes (debt.ts streetRateAt) and its
@@ -149,11 +150,12 @@ for (let m = 0; m < 8; m++) g = tick(g);
   const toFirm = (q) => {
     const take = Math.min(amt, q.principal);
     const r = take < q.principal * 0.995 ? Math.min(q.ratePct, E.streetRateAt(g, E.productById(q.product), take / v, "office")) : q.ratePct;
-    return Math.max(0.05, r - E.relDiscountAt(g, E.productById(q.product), rival.creditRec));
+    return Math.max(0.05, r - E.relDiscountAt(g, E.productById(q.product), rival.creditRec) - E.regularOff(g, rival.id, q.lender));
   };
   // ...and over its own benchmark: a floating coupon is not cheaper than a
   // fixed one because the short rate is under the ten-year today
-  const over = (q) => toFirm(q) - (E.productById(q.product).floating ? E.shortIndexOf(g.econ) : g.econ.indexRate);
+  // (and with its fees and exit cost a year, quote.rs carried_cost)
+  const over = (q) => toFirm(q) - (E.productById(q.product).floating ? E.shortIndexOf(g.econ) : g.econ.indexRate) + q.over;
   const best = qs.filter((q) => q.principal >= amt * 0.98 && room(q)).sort((a, b) => over(a) - over(b))[0];
   const pick = E.pickDesk(g, rival.id, amt, v, noi, { klass: "office", condition: "good", credit: rival.creditRec });
   // (the winner, or a desk tied with it at the same price to this firm; and
@@ -162,7 +164,7 @@ for (let m = 0; m < 8; m++) g = tick(g);
   const pickQ = qs.find((q) => q.lender === pick.lender && (!pick.product || q.product === pick.product) && q.principal >= amt * 0.98 && room(q));
   check(qs.length > 2 && best && pickQ && Math.abs(over(pickQ) - over(best)) < 1e-9 && pick.ratePct <= toFirm(pickQ) + 1e-9,
     `a firm's mortgage goes to the cheapest desk with room to write it: ${pick.lender} at ${pick.ratePct.toFixed(2)}% `
-    + `(over its benchmark, to this firm: ${qs.slice(0, 5).map((q) => `${q.lender.split(" ")[0]} ${over(q).toFixed(2)}${room(q) ? "" : " full"}`).join(", ")})`);
+    + `(over its benchmark, to this firm: ${qs.slice(0, 5).map((q) => `${q.lender.split(" ")[0]} ${over(q).toFixed(2)}${room(q) ? "" : " would not"}`).join(", ")})`);
 
   // a private owner's balloon: refinanced at the best quote in town
   const s2 = clone(g);

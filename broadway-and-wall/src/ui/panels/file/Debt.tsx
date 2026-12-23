@@ -257,7 +257,8 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
   const [pick, setPick] = useState<string | null>(live[0]?.id ?? null);
   // the three cheapest, and the one picked; the rest on demand
   const head = more ? live : live.filter((x, i) => i < 3 || x.id === pick);
-  const list = all ? [...head, ...quotes.filter((q) => !(q.available && q.maxProceeds > 0))] : head;
+  const shown = [...head].sort((a, b) => a.ratePct - b.ratePct);
+  const list = all ? [...shown, ...quotes.filter((q) => !(q.available && q.maxProceeds > 0))] : shown;
   const [lev, setLev] = useState(1);
   const q: RefiQuote | undefined = live.find((x) => x.id === pick) ?? live[0];
   const breakCost = (h.loan ? prepayPenalty(h.loan, game.month, game.econ) : 0) + (h.mezz && h.mezz.balance > 0 ? prepayPenalty(h.mezz, game.month, game.econ) : 0);
@@ -292,7 +293,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
   return (
     <>
       <table className="tb tb-pick" role="radiogroup" aria-label="Lender">
-        <thead><tr><th>Lender</th><th>Terms</th><th className="n">Max loan</th><th className="n"><Gloss term="LTV" /></th><th className="n">Rate</th><th className="n"><Gloss term="all-in rate">All-in</Gloss></th></tr></thead>
+        <thead><tr><th>Lender</th><th className="n">Rate</th><th className="n">Points</th><th className="n">Max <Gloss term="LTV" /></th></tr></thead>
         <tbody>
           {list.map((x) => {
             const ok = x.available && x.maxProceeds > 0, on = ok && x.id === q?.id;
@@ -300,9 +301,8 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
             return (
               <tr key={x.id} className={on ? "on" : ""} aria-disabled={!ok} onClick={choose}>
                 <td><label><input type="radio" name={`refi-${bbl}`} checked={on} disabled={!ok} onChange={choose} />{x.lender}</label></td>
-                <td>{loanWords(x)}{ok && x.sheetPct !== undefined && x.sheetPct > x.ratePct + 0.005 ? `, matched from ${x.sheetPct.toFixed(2)}%` : ""}</td>
-                {ok ? <><td className="n">{usd(x.maxProceeds)}</td><td className="n">{pc(x.ltvAtMax)}</td><td className="n">{x.ratePct.toFixed(2)}%</td><td className="n">{x.allInPct.toFixed(2)}%</td></>
-                  : <td colSpan={4}>{x.why ?? "Not quoting"}</td>}
+                {ok ? <><td className="n">{x.ratePct.toFixed(2)}%</td><td className="n">{(x.points * 100).toFixed(2)}</td><td className="n">{pc(x.ltvAtMax)}</td></>
+                  : <td className="n" colSpan={3}>{x.why ?? "Not quoting"}</td>}
               </tr>
             );
           })}
@@ -320,6 +320,8 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
           <Effect rows={rows} note={`Fees ${usd(fee)}${breakCost > 0 ? `, incl. ${usd(breakCost)} prepayment penalty on the old loan` : ""}.`} />
           <Kv rows={[
             ["Lender", <>{q.lender} <WhyButton id={loanWhy(game, q.lender)} /></>],
+            ["Terms", `${loanWords(q)}${q.sheetPct !== undefined && q.sheetPct > q.ratePct + 0.005 ? `. Rate matched from ${q.sheetPct.toFixed(2)}%` : ""}`],
+            [<Gloss term="all-in rate">All-in rate</Gloss>, `${q.allInPct.toFixed(2)}%`],
             ["Limited by", `${limitWord(q.binding)}${q.bindingWhy ? `. ${q.bindingWhy}` : ""}`],
             ["Underwritten NOI", `${usd(q.noiUw)}/yr`],
             [<Gloss term="debt yield">Debt yield</Gloss>, `${((noi / Math.max(1, proceeds)) * 100).toFixed(1)}%`],

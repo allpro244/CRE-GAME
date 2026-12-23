@@ -1137,11 +1137,11 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
     const lot = f.leasedFee ? null : lotStatementYr(rec, game.econ, site);
     return (
       <div className="pf-card">
-        <div className="pf-h">The money<span className="pf-h-note">Per year</span></div>
+        <div className="pf-h">Income<span className="pf-h-note">Per year</span></div>
         <KV rows={[
           f.leasedFee && gl && ["Ground rent", usd(gl.rentYr), { strong: true }],
           f.leasedFee && gl && ["Tenant", `${gl.tenant}, to ${monthLabel(gl.endM)}`],
-          lot && !site && ["Car park takings", usd(lot.park)],
+          lot && !site && ["Parking income", usd(lot.park)],
           lot && ["Tax and insurance", usd(-lot.carry)],
           debt.dsYr > 0 && ["Debt service", usd(-debt.dsYr)],
           ["Cash flow", usd(noi - debt.dsYr), { strong: true, bad: noi - debt.dsYr < 0 }],
@@ -1152,7 +1152,7 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
   const income = propertyIncome(game, rec, h);
   if (!income) return (
     <div className="pf-card">
-      <div className="pf-h">The money</div>
+      <div className="pf-h">Income</div>
       <div className="pf-dim" role="status">Income statement unavailable</div>
     </div>
   );
@@ -1183,7 +1183,7 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
   const unrecovered = Math.max(0, os.opex + os.tax - rec_);
   return (
     <div className="pf-card">
-      <div className="pf-h">The money<span className="pf-h-note">{inGut ? "Under renovation" : "In-place rents"}</span></div>
+      <div className="pf-h">Income<span className="pf-h-note">{inGut ? "Under renovation" : "In-place rents"}</span></div>
       <div className="pf-fall">
         <div className="pf-fall-row pf-fall-head">
           <span /><span /><span className="pf-fall-v">Per year</span><span className="pf-fall-v">$/RSF</span>

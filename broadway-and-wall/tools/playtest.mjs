@@ -983,11 +983,11 @@ await flow("studio", async () => {
   }
   // A BUILDING SITE IS NOT A CAR PARK: the file's NOI and its money card drop the takings once ground breaks
   const site = await js(`const tile = [...document.querySelectorAll(".pf-vital, .pf-vitals > *")].find((v) => /^NOI/.test(__pt.norm(v.textContent)));
-    const card = [...document.querySelectorAll(".pf-card")].find((c) => /^The money/.test(__pt.norm(c.querySelector(".pf-h")?.textContent ?? "")));
+    const card = [...document.querySelectorAll(".pf-card")].find((c) => /^Income/.test(__pt.norm(c.querySelector(".pf-h")?.textContent ?? "")));
     return { tile: __pt.norm(tile?.textContent ?? ""), card: __pt.norm(card?.textContent ?? "") };`);
   const books = await st(`(() => { const h = g.holdings[${S(bbl)}]; return h ? (h.noi12 ?? []).slice(-1)[0] ?? null : null; })()`);
   check(/building site/.test(site.tile) && !/car park/.test(site.tile), "the NOI tile reads the lot as a building site", site.tile.slice(0, 80));
-  check(!/Car park takings/.test(site.card) && /Tax and insurance/.test(site.card), "the money card carries the tax and no car park takings", site.card.slice(0, 120));
+  check(!/Parking income/.test(site.card) && /Tax and insurance/.test(site.card), "the money card carries the tax and no parking income", site.card.slice(0, 120));
   check(books !== null && books <= 0, "the ledger booked no car park income on the site this month", String(books));
   const cal = await js(`const c = document.querySelector(".pf-jobcal"); if (!c) return null;
     const x = (el) => { const q = el.getBoundingClientRect(), a = c.querySelector(".pf-jobcal-axis").getBoundingClientRect(); return (q.left - a.left) / a.width; };

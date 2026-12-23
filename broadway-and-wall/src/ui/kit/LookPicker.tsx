@@ -59,7 +59,7 @@ export const SECOND_MATS = SECONDARY_MATERIALS;
 
 /** How the building turns its corners (BuildingDesign.corner). */
 export const CORNERS: { key: NonNullable<BuildingDesign["corner"]>; name: string; blurb: string; minFloors: number }[] = [
-  { key: "square", name: "Square", blurb: "Square corners, whatever its neighbours have", minFloors: 1 },
+  { key: "square", name: "Square", blurb: "Square corners, whatever its neighbors have", minFloors: 1 },
   { key: "chamfer", name: "Cut", blurb: "Corners cut on the diagonal", minFloors: 1 },
   { key: "round", name: "Rounded", blurb: "Corners rounded in a curve", minFloors: 1 },
   { key: "tower", name: "Corner tower", blurb: "A tower at the main corner, one floor taller than the roof. It takes the second material, if you chose one", minFloors: 3 },
@@ -239,9 +239,9 @@ export function WallDetails({ design, floors, onDesign, wall }: Details & {
           </div>
         </div>}
       </Sec>}
-      <Sec title="Corners" note={design.corner ? CORNERS.find((c) => c.key === design.corner)?.blurb : "Same as its neighbours, mostly square"}>
+      <Sec title="Corners" note={design.corner ? CORNERS.find((c) => c.key === design.corner)?.blurb : "Same as its neighbors, mostly square"}>
         <div className="bd-opts">
-          <Chip on={!design.corner} title="Same as its neighbours" onClick={() => setDesign({ corner: undefined })}>{STREETS}</Chip>
+          <Chip on={!design.corner} title="Same as its neighbors" onClick={() => setDesign({ corner: undefined })}>{STREETS}</Chip>
           {CORNERS.map((c) => {
             const why = floors < c.minFloors ? fromFloors(c.minFloors)
               : c.key === "tower" && fits && !fits.includes("corner:tower") ? "A corner tower needs two sides over 20 ft that meet, on the top floor" : undefined;
@@ -292,7 +292,7 @@ export function RoofAndCrown({ design, floors, onDesign }: Details) {
   const chip = (o: (typeof tops)[number], on: boolean) => <Chip key={o.id} on={on} disabled={!!o.why} title={o.why} onClick={() => pickTop(o.patch)}>{o.name}<Limit why={o.why} /></Chip>;
   return (
     <div className="bd-look">
-      <Sec title="Roof and crown" note={now === "auto" ? "Same as its neighbours" : note}>
+      <Sec title="Roof and crown" note={now === "auto" ? "Same as its neighbors" : note}>
         <div className="bd-pair">
           <span className="bd-pair-k">Roof</span>
           <div className="bd-opts">

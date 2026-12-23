@@ -557,7 +557,7 @@ export default function BuildingViewer({ f, lens, asOf, pick, leases, hotSink, o
         <button type="button" className="btn btn-sm" title="From the street" onClick={() => go({ el: 0.07 })}>Street</button>
         <button type="button" className="btn btn-sm" title="From above" onClick={() => go({ el: 1.05 })}>Aerial</button>
         <button type="button" className="btn btn-sm" title="Back to the first view" onClick={() => { const r = rig.current; if (r) go({ ...r.home }); }}>Reset</button>
-        <button type="button" className={"btn btn-sm" + (spin ? " btn-on" : "")} title="Turn it slowly" aria-label="Turntable" onClick={() => go({ spin: !spin })}>{spin ? "■" : "▶"}</button>
+        <button type="button" className={"btn btn-sm" + (spin ? " btn-on" : "")} aria-label="Turntable" onClick={() => go({ spin: !spin })}>{spin ? "Stop" : "Rotate"}</button>
       </div>
     </div>
   );

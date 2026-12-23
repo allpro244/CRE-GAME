@@ -31,27 +31,27 @@ export function FundSplit({ game: shown, parcels, equity, posted = 0, what = "de
   return (
     <div className="fund-split" style={{ margin: "6px 0" }}>
       <div className="btn-row" style={{ alignItems: "center", gap: 8 }}>
-        <span className="hint" style={{ margin: 0, whiteSpace: "nowrap" }}>Fund {pct}% · You {100 - pct}%</span>
+        <span className="hint" style={{ margin: 0, whiteSpace: "nowrap" }}>Fund {pct}%, you {100 - pct}%</span>
         <input type="range" min={0} max={100} step={5} value={pct} aria-label="Fund share of the equity"
           style={{ flex: 1, minWidth: 0 }}
           onChange={(e) => set(Number(e.target.value) / 100)} />
-        <button type="button" className={"btn" + (pct === 100 ? " primary" : "")} onClick={() => set(1)}>All fund</button>
-        <button type="button" className={"btn" + (pct === 0 ? " primary" : "")} onClick={() => set(0)}>All mine</button>
+        <button type="button" className={"btn" + (pct === 100 ? " primary" : "")} onClick={() => set(1)}>100% fund</button>
+        <button type="button" className={"btn" + (pct === 0 ? " primary" : "")} onClick={() => set(0)}>100% you</button>
       </div>
       {pending || placeholder ? <div className="hint">Updating split…</div> : <div className="hint" style={{ margin: "2px 0" }}>
         {sq.fundPart > 0 && (
           <span style={sq.fundShort ? { color: "var(--bad, #c33)" } : undefined}>
-            Fund {usd(sq.fundPart)}: {usd(sq.fromFundCash)} cash{sq.fundCall > 0 ? ` and ${usd(sq.fundCall)} called from investors` : ""}
-            {sq.fundShort ? ", more than it has" : ""}
+            Fund {usd(sq.fundPart)}: {usd(sq.fromFundCash)} cash{sq.fundCall > 0 ? ` + ${usd(sq.fundCall)} called` : ""}
+            {sq.fundShort ? ", short" : ""}
           </span>
         )}
-        {sq.fundPart > 0 && sq.sponsorPart > 0 && " · "}
+        {sq.fundPart > 0 && sq.sponsorPart > 0 && ". "}
         {sq.sponsorPart > 0 && (
           <span style={sq.sponsorShort ? { color: "var(--bad, #c33)" } : undefined}>
-            You {usd(Math.max(0, sq.sponsorPart - posted))} from cash and line{posted > 0 ? ", after your deposit" : ""}{sq.sponsorShort ? ", more than you have" : ""}
+            You {usd(Math.max(0, sq.sponsorPart - posted))} from cash and credit{posted > 0 ? ", after deposit" : ""}{sq.sponsorShort ? ", short" : ""}
           </span>
         )}
-        {posted > sq.sponsorPart && <span> · {usd(posted - sq.sponsorPart)} deposit returned to you</span>}
+        {posted > sq.sponsorPart && <span>. {usd(posted - sq.sponsorPart)} deposit returned</span>}
       </div>}
       {!pending && !placeholder && conflict && (
         <div className="hint" style={{ margin: "2px 0", color: "var(--warn, #b80)" }}>

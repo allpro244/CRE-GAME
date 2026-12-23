@@ -142,7 +142,7 @@ export function DataTable<R>({ id, cols, rows, rowKey, onRow, actions, initialSo
                   const t = c.tone?.(r);
                   return (
                     <td key={c.id} className={(c.fmt || c.num ? "num mono" : "") + (t ? " nx-" + t : "")}>
-                      {c.cell ? c.cell(r) : c.fmt && typeof v === "number" ? fmtFig(v, c.fmt) : v ?? "—"}
+                      {c.cell ? c.cell(r) : c.fmt && typeof v === "number" ? fmtFig(v, c.fmt) : v ?? ""}
                     </td>
                   );
                 })}

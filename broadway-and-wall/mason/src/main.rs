@@ -124,26 +124,28 @@ fn main() {
         "tones" => {
             let finish: usize = opt("finish", "1").parse().unwrap_or(1);
             let put = |m: &mesh::Mesh| { let mut o = out::Out::default(); o.put(m, key, finish, out::Place::default()); o };
+            let light = |v: f64| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+            let screen = |v: f64| if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+            let hex = |c: [u8; 3]| c.map(|v| format!("{v:02x}")).concat();
             let near = made(0).0;
             for (l, dist) in [(1u8, 330.0), (2, 900.0)] {
                 let mut m = made(l).0;
-                for i in 0..m.mats.len() {
-                    let name = m.mats[i].clone();
-                    let Some(mats::Mat::Paint(was, _)) = mats::find(key, finish, &name) else { continue };
-                    if near.mats.contains(&name) { continue }
-                    let far = put(&m);
-                    m.mats[i] = "-".into(); // (a name without a material is painted 255, 0, 255)
-                    let mut without = put(&m);
-                    m.mats[i] = name.clone();
-                    for c in without.solid.c.iter_mut().filter(|c| **c == [255, 0, 255, 0]) { *c = [0; 4] }
-                    let mut sum = [[0f32; 3]; 2];
-                    for yaw in [40.0, 220.0] { let t = look::tone(&put(&near), &far, &without, &look::Cam { dist, yaw, pitch: 40.0, zoom: 1.5, size: 0, screen: 2560.0, eye: None }); for j in 0..2 { for k in 0..3 { sum[j][k] += t[j][k] } } }
-                    if sum[0][0] < 0.5 { continue }
-                    let hex = |c: [u8; 3]| c.map(|v| format!("{v:02x}")).concat();
-                    let light = |v: f64| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
-                    let screen = |v: f64| if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
-                    let to = [0, 1, 2].map(|k| (screen(light(was[k] as f64 / 255.0) * (sum[1][k] / sum[0][k]) as f64) * 255.0).round() as u8);
-                    println!("{name} level {l}: {} should be {} ({:.0} of light)", hex(*was), hex(to), sum[0][1]);
+                let far = put(&m);
+                let own: Vec<(usize, [u8; 3])> = (0..m.mats.len()).filter(|i| !near.mats.contains(&m.mats[*i])).filter_map(|i| match mats::find(key, finish, &m.mats[i]) { Some(mats::Mat::Paint(c, _)) => Some((i, *c)), _ => None }).collect();
+                let without: Vec<out::Out> = own.iter().map(|(i, _)| {
+                    let name = std::mem::replace(&mut m.mats[*i], "-".into()); // (a name without a material is painted 255, 0, 255)
+                    let mut o = put(&m);
+                    m.mats[*i] = name;
+                    for c in o.solid.c.iter_mut().filter(|c| **c == [255, 0, 255, 0]) { *c = [0; 4] }
+                    o
+                }).collect();
+                let near = put(&near);
+                let seen = [40.0, 220.0].map(|yaw| look::tones(&near, &far, &without, &look::Cam { dist, yaw, pitch: 40.0, zoom: 1.0, size: 0, screen: 2560.0, eye: None }));
+                for (n, (i, was)) in own.iter().enumerate() {
+                    let sum = |j: usize, k: usize| (seen[0][n][j][k] + seen[1][n][j][k]) as f64;
+                    if sum(0, 1) < 0.5 { continue }
+                    let to = [0, 1, 2].map(|k| (screen(light(was[k] as f64 / 255.0) * sum(1, k) / sum(0, k).max(1e-6)) * 255.0).round() as u8);
+                    println!("{} level {l}: {} should be {} ({:.0} of light)", m.mats[*i], hex(*was), hex(to), sum(0, 1));
                 }
             }
         }
@@ -162,7 +164,7 @@ fn main() {
                         let w = lot.w - 0.25 + cm(pick(0, 50));
                         let own = Lot { w, d: lot.d - 0.2 + cm(pick(0, 40)) - ((i / 4 + side) % 3) as f64 * 1.7, floors: (lot.floors + [0, 1, 0, 0][(i / 3 + side) % 4]).max(1) - [0, 0, 1, 0][(i / 5) % 4].min(lot.floors - 1),
                             shape: pick(num(4) as usize, 3) as u8, ground: pick(num(5) as usize, 3) as u8 };
-                        let f = pick(finish, 3);
+                        let f = pick(finish, mats::of(key).map_or(1, |f| f.len()));
                         let t = 0.93 + cm(pick(0, 14));
                         let Some((m, _)) = building(key, own, &roof, level) else { std::process::exit(2) };
                         let away = own.d / 2.0 + 4.0;       // (gardens and yards back to back in the middle of the block)

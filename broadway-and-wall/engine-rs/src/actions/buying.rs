@@ -59,7 +59,7 @@ fn buy_listing(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, product: &
     let street = if n_in > 0 { format!(" {} firm{} in.", n2s(n_in as f64), if n_in == 1 { " has an offer" } else { "s have offers" }) } else { String::new() };
     let addr = p.get(bbl).map_or_else(|| "undefined".to_string(), |r| r.address.clone());
     s.news.insert(0, NewsItem { q: m, kind: NewsItemKind::Info, text: format!("Offer refused · {addr} · {}.{theirs}{street} Asking price unchanged.", money(price)), bbl: None, why: None, lease: None });
-    Outcome { msg: Some(format!("Refused.{theirs}{street} The asking price stands.")), ret: Some(json!({ "refused": true })), ..Default::default() }
+    Outcome { msg: Some(format!("Refused.{theirs}{street} Asking price unchanged.")), ret: Some(json!({ "refused": true })), ..Default::default() }
 }
 
 /// actions.ts ownerFloor: what an owner with a quoted ask will take, its stored floor, or the ask less the narrowest room.
@@ -90,7 +90,7 @@ fn buy_off_market(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, product
     if price >= floor {
         return match super::purchase::execute_purchase(s, p, bbl, price, product, true, lev, &opts) {
             Err(e) => Outcome::err(e),
-            Ok(()) => Outcome { msg: Some(format!("Done at {}, off-market.", money(price))), ..Default::default() },
+            Ok(()) => Outcome { msg: Some(format!("Done at {}, off market.", money(price))), ..Default::default() },
         };
     }
     // `parcels[bbl]?.address`: the raw table's, as TypeScript prints it

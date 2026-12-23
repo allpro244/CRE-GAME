@@ -162,7 +162,7 @@ let owned = null;   // the player after the close — a buyer with a record, for
   // The lines this close added, and only those: the world's own tape that
   // month (a bank taking a different firm's book, say) is not this deal.
   const added = n.news.slice(0, Math.max(0, n.news.length - g.news.length));
-  check(added.some((x) => x.text.startsWith(`${q.name} is yours`)) && !added.some((x) => / has taken .* at \$/.test(x.text)),
+  check(added.some((x) => x.text.startsWith(`${q.name} is yours`)) && !added.some((x) => / acquired .* for \$/.test(x.text)),
     `and no per-building tape prints (${added.length} lines added by the close)`);
   check((n.takePrivate?.done ?? []).length === 1 && n.takePrivate.done[0].deeds === deeds.length, "the closing statement is kept");
   check(E.attentionItems(n, parcels).every((x) => !x.key.startsWith("take-private")), "nothing left in the inbox");

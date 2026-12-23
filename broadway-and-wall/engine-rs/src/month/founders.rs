@@ -201,7 +201,7 @@ fn founders_for(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         note_first_close(s, need);
         let i = found_builder_firm(s, row, need, &o.bbl);
         let r = &s.rivals[i];
-        let text = format!("New {} · {} · founder {} · {} raised for a site it saw going begging.", if row == "developer_owner" { "developer" } else { "builder" },
+        let text = format!("New {} · {} · founder {} · {} raised to build on an available site.", if row == "developer_owner" { "developer" } else { "builder" },
             r.name, r.founder.as_deref().unwrap_or(""), super::demand::money(r.cash.0));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::from_js("info").unwrap(), text, bbl: None, why: None, lease: None });
     }
@@ -262,7 +262,7 @@ fn tick_builder_firms(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         super::firmend::spin_on_end(s, &mut r, &mut memo);
         r.cash = JsNum(0.0); r.uncalled = Some(JsNum(0.0)); r.aum = Some(JsNum(0.0));
         r.retiredM = Some(month); r.failedM = Some(month); r.endReason = Some(RivalEndReason::Retired);
-        let text = format!("{} closed the firm: a year of looking and nothing that paid", r.founder.as_deref().unwrap_or(""));
+        let text = format!("{} closed the firm after a year with no viable project", r.founder.as_deref().unwrap_or(""));
         r.career.get_or_insert_with(Vec::new).push(RivalCareerItem { m: month, text });
         s.rivals[i] = r;
     }

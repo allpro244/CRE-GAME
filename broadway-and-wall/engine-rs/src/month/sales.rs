@@ -270,7 +270,7 @@ pub fn unsolicited_bidder(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut
     } else { 1.0 };
     if firms.is_empty() { return None; }
     let ri = firms[(rng(s) * firms.len() as f64).floor() as usize];
-    Some(Caller { ri, why: if occ < 0.7 { "Priced on the empty space.".into() } else { "Strategic buyer.".into() }, mult: None })
+    Some(Caller { ri, why: if occ < 0.7 { "Priced on the vacant space.".into() } else { "Strategic buyer.".into() }, mult: None })
 }
 
 /// actions.ts rankBids: live bids first, highest price first, at one price the one that would go further.
@@ -284,8 +284,8 @@ pub fn rank_bids(bids: &mut [Bid]) {
 }
 fn bid_note(credibility: f64, cash: bool) -> String {
     if cash { "Cash to close, no financing condition.".into() }
-    else if credibility > 0.5 { "They need a loan, but their record of closing is good.".into() }
-    else { "A stretch for this buyer, who may fail to close.".into() }
+    else if credibility > 0.5 { "Subject to financing. Good record of closing.".into() }
+    else { "Subject to financing. This buyer may fail to close.".into() }
 }
 
 /// actions.ts runCallForOffers: offers due (or, with `early`, the firms that bid before the date).
@@ -366,14 +366,14 @@ pub fn run_call_for_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mu
         all
     };
     if merged.is_empty() {
-        news(s, "warn", format!("No bids · {addr}. Offer date passed without a bid; consider the price or the building."));
+        news(s, "warn", format!("No bids · {addr}. Offer date passed without a bid."));
         return;
     }
     let top = merged[0].price.0;
     let title = format!("{} bid{} in at {addr}", merged.len(), if merged.len() == 1 { "" } else { "s" });
-    let body = format!("Best bid {} from {}{}. {} Answer under Deals. Bids do not wait forever.", money(top), merged[0].name,
+    let body = format!("Best bid {} from {}{}. {} Answer under Deals before the bids expire.", money(top), merged[0].name,
         if merged.len() > 1 { format!(", then {}", money(merged[1].price.0)) } else { String::new() },
-        if top >= sale.ask.0 { "It is at or above your asking price.".to_string() } else { format!("It is {}% below your asking price.", crate::fmt::number_to_string(crate::jsnum::round((1.0 - top / crate::jsnum::max(1.0, sale.ask.0)) * 100.0))) });
+        if top >= sale.ask.0 { "At or above your asking price.".to_string() } else { format!("{}% below your asking price.", crate::fmt::number_to_string(crate::jsnum::round((1.0 - top / crate::jsnum::max(1.0, sale.ask.0)) * 100.0))) });
     sale_alert(s, title, body, money(top));
 }
 fn bid_defaults() -> Bid {
@@ -408,9 +408,9 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     let pkg = offer.pkg == Some(true);
     let buyer = if pkg { None } else { street_buyer_of(s, offer.firmId.as_deref(), offer.from.as_deref()) };
     if !pkg {
-        let Some(bi) = buyer else { return Err(format!("{} is no longer in business, so nobody can close this purchase.", offer.from.clone().unwrap_or_else(|| "That buyer".into()))) };
+        let Some(bi) = buyer else { return Err(format!("{} is out of business and cannot close.", offer.from.clone().unwrap_or_else(|| "That buyer".into()))) };
         if super::room::deal_room(s, &s.rivals[bi], Some(bbl), None) <= 0.0 {
-            return Err(format!("{} has taken on as many deals as it can handle right now, so it cannot close yours.", s.rivals[bi].name));
+            return Err(format!("{} is at its deal limit and cannot close this one now.", s.rivals[bi].name));
         }
         if !super::closing::rival_can_close(s, p, bi, &rec, price, offer.contract == Some(true)) {
             return Err(format!("{} can no longer pay {}.", s.rivals[bi].name, money(price)));
@@ -431,7 +431,7 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
                 s.creditRec = super::rivaldebt::note_resolved(s, cr, &mut d, l.balance.0, px.forgiven, false);
                 if let Some(nl) = s.holdings.get_mut(bbl).and_then(|x| x.loan.val_mut()) { nl.dflt = d; }
             }
-            news(s, "warn", format!("Short sale · {} · {} took {} and released the remaining {} of its loan rather than foreclose. Nothing to you; nothing owed.",
+            news(s, "warn", format!("Short sale · {} · {} took {} and released the remaining {} of its loan rather than foreclose. No proceeds to you, no balance owed.",
                 rec.address, lender, money(price), money(px.forgiven)));
         }
     }
@@ -505,10 +505,10 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
         if kick > 0.0 { format!(". Lender's share of the profit: {}", money(kick)) } else { String::new() },
         if break_fee > 0.0 { format!(", prepayment penalty {}", money(break_fee)) } else { String::new() },
         if exchange {
-            format!(". 1031 open: buy {} of property by {} and the {} of tax is deferred; whatever you do not replace is taxed then.",
+            format!(". 1031 open: buy {} of property by {} and the {} of tax is deferred. Any part you do not replace is taxed then.",
                 money(super::sale::exchange_min_price(&before, &h, price)), super::econ::month_label(s.month.0 + T::EXCHANGE_WINDOW_M), money(tax))
         } else if tax > 0.0 { format!(" ({} capital-gains tax withheld).", money(tax)) } else { ".".into() });
-    news(s, "deal", format!("Closed: {} at {}{}, {} of {} against your cost after depreciation{tail}", rec.address, money(price),
+    news(s, "deal", format!("Closed: {} at {}{}, {} of {} against your depreciated basis{tail}", rec.address, money(price),
         offer.from.as_ref().map_or(String::new(), |f| format!(" to {f}")), if gain >= 0.0 { "a gain" } else { "a loss" }, money(gain.abs())));
     super::sale::sweep_loc_idle_cash(s, true);
     Ok(())
@@ -550,7 +550,7 @@ pub fn apply_sale_instructions(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                 let off = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap().offer.as_mut().unwrap();
                 off.held = Some(true);
                 off.expiresM = crate::state::JsNum(s.month.0 + 1.0);
-                let why = match &r { Err(e) => e.clone(), Ok(()) => "after paying off the loan and the tax it would leave you short.".into() };
+                let why = match &r { Err(e) => e.clone(), Ok(()) => "after the loan payoff and tax you would be short of cash.".into() };
                 news(s, "warn", format!("Sale held · {addr} · {}: {why} Sign by {}.", money(o.price.0), super::econ::month_label(s.month.0 + 1.0)));
                 continue;
             }
@@ -574,16 +574,16 @@ pub fn apply_sale_instructions(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             if r.is_err() || fund_short || cash_short {
                 *s = before;
                 s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap().offer.as_mut().unwrap().held = Some(true);
-                let why = match &r { Err(e) => e.clone(), Ok(()) => "after paying off the loan and the tax it would leave you short.".into() };
+                let why = match &r { Err(e) => e.clone(), Ok(()) => "after the loan payoff and tax you would be short of cash.".into() };
                 news(s, "warn", format!("Offer held · {addr} · {pxs} meets your standing price, but {why} Needs your signature."));
                 continue;
             }
-            news(s, "deal", format!("Your broker accepted {pxs} for {addr} on your standing instruction (anything at or over {}).", money(at.0)));
+            news(s, "deal", format!("Your broker accepted {pxs} for {addr} on your standing instruction (accept at {} or more).", money(at.0)));
         } else if let Some(below) = ins.declineBelow.filter(|d| o.price.0 < d.0) {
             // TS answers on a clone, which carries no noted reserves (GameState.monthReserve: keyed by the firms' objects, which the clone replaces)
             s.monthReserve = None;
             decline_sale_offer(s, bbl);
-            news(s, "info", format!("Your broker turned down {pxs} for {addr} on your standing instruction (nothing under {}). The listing stays up.", money(below.0)));
+            news(s, "info", format!("Your broker turned down {pxs} for {addr} on your standing instruction (decline below {}). The listing stays up.", money(below.0)));
         }
     }
 }
@@ -732,7 +732,7 @@ pub fn tick_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             if s.month.0 - sale.listedM.0 > 14.0 {
                 let a = rec_of(s, p, bbl).map_or(bbl.clone(), |r| r.address);
                 s.holdings.get_mut(bbl).unwrap().sale = None;
-                news(s, "warn", format!("Bids expired · {a}. Left unanswered too long."));
+                news(s, "warn", format!("Bids expired · {a}. No answer in time."));
             }
             continue;
         }
@@ -794,7 +794,7 @@ pub fn tick_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             if let Some(q) = quiet_offer_now(s, p, &rec, bbl, room) {
                 let no = offer_of(s, &q);
                 sale_mut(s, bbl).offer = Some(no);
-                let tail = match q.cover.as_ref() { Some(c) => format!("; next best {} from {}", money(c.bid), s.rivals[c.ri].name), None => "; the only bid in the room".into() };
+                let tail = match q.cover.as_ref() { Some(c) => format!("; next best {} from {}", money(c.bid), s.rivals[c.ri].name), None => "; no other bids".into() };
                 news(s, "deal", format!("Offer in from {}: {} for {} (ask {}){tail}. Good for two months.", s.rivals[q.top.ri].name, money(q.price), rec.address, money(sale.ask.0)));
             }
             continue;

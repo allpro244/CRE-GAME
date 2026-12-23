@@ -38,10 +38,10 @@ pub fn stated_ltv_why(s: &GameState, p: &Product, klass: Option<&str>, condition
     let own = model * max(1.0, over);
     let ltv = max(0.20, min(p.max_ltv - 0.03, own + worn));
     let on = if qt::loss_class_of(p) == "land" { "land" } else { klass.map_or("property", kind_word) };
-    let mut why = vec![if p.mezz { format!("lends up to {}% of value on {} here, your first loan included", n2s(round(model * 100.0)), on) }
-        else { format!("lends up to {}% of value on {} here", n2s(round(model * 100.0)), on) }];
+    let mut why = vec![if p.mezz { format!("lends up to {}% of value on {}, first mortgage included", n2s(round(model * 100.0)), on) }
+        else { format!("lends up to {}% of value on {}", n2s(round(model * 100.0)), on) }];
     if over > 1.005 && own + worn > p.max_ltv - 0.03 {
-        why.push(format!("the appraisal is {}% above the price they lend on, so their limit of {}% of that price applies",
+        why.push(format!("the appraisal is {}% above your cost basis, so the {}% limit applies to basis",
             n2s(round((over - 1.0) * 100.0)), n2s(round((p.max_ltv - 0.03) * 100.0))));
     }
     if worn != 0.0 { why.push(format!("{} points less for repairs", n2s(round(-worn * 100.0)))); }
@@ -49,7 +49,7 @@ pub fn stated_ltv_why(s: &GameState, p: &Product, klass: Option<&str>, condition
 }
 /// A kind of building in a lender's sentence.
 pub fn kind_word(k: &str) -> &str {
-    match k { "multifamily" => "apartments", "office" => "offices", "retail" => "shops", "industrial" => "industrial buildings", "land" => "land", _ => k }
+    match k { "multifamily" => "apartments", "office" => "office", "retail" => "retail", "industrial" => "industrial", "land" => "land", _ => k }
 }
 /// debt.ts usdM
 pub fn usd_m(x: f64) -> String {
@@ -75,7 +75,7 @@ pub fn concentration_room_why(s: &GameState, p: &Product, klass: Option<&str>, o
     let name_room = rivaldebt::name_limit(s, l) - yours;
     let spare = if s.month.0 == 0.0 { f64::INFINITY } else { l.capital.0 / max(0.01, rivaldebt::target_capital(&l.name)) - l.book.0 - (yours - l.yours.0) };
     let room = max(0.0, min(name_room, spare) + back);
-    let held = if !room.is_finite() { None } else if spare < name_room { Some(if room > 0.0 { format!("{} is short of capital, and {} is all it has left to lend", p.lender, usd_m(room)) }
+    let held = if !room.is_finite() { None } else if spare < name_room { Some(if room > 0.0 { format!("{} is short of capital, with {} left to lend", p.lender, usd_m(room)) }
             else { format!("{} is short of capital and has nothing left to lend", p.lender) }) }
         else { Some(format!("{} lends one borrower only so much, and {} is what is left for you", p.lender, usd_m(room))) };
     let mut mult = 1.0;
@@ -83,7 +83,7 @@ pub fn concentration_room_why(s: &GameState, p: &Product, klass: Option<&str>, o
         let (cut, over) = qt::class_cut(s, p.lender, k);
         mult = cut;
         if let Some((share, cap)) = over {
-            why = Some(format!("{} already has {}% of its loans on {}, over its {}% limit, so it lends less on them",
+            why = Some(format!("{} has {}% of its loans in {}, over its {}% limit, so it is lending less",
                 p.lender, crate::fmt::to_fixed(share * 100.0, 0), kind_word(k), crate::fmt::to_fixed(cap * 100.0, 0)));
         }
     }
@@ -210,7 +210,7 @@ pub fn quote_over(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Op
     let sheet_why = Some(sheet_whys.join(", "));
     let advance_why = if price <= 0.0 { None } else {
         let mut parts: Vec<String> = Vec::new();
-        if st.advance_cut > 0.005 { parts.push(format!("your record takes {}% off the loan", n2s(round(st.advance_cut * 100.0)))); }
+        if st.advance_cut > 0.005 { parts.push(format!("{}% less for your credit record", n2s(round(st.advance_cut * 100.0)))); }
         if cmult < 0.995 { if let Some(w) = &conc_why { parts.push(w.clone()); } }
         if no_room { if let Some(w) = &room_why { parts.push(w.clone()); } }
         if parts.is_empty() { None } else { Some(parts.join("; ")) }
@@ -227,7 +227,7 @@ pub fn quote_over(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Op
         if !(q.principal > gcap) { return q; }
         q.principal = round(gcap);
         q.guarantor_constrained = Some(true);
-        q.guarantor_why = Some(format!("{} wants you to be worth at least the loan. You are worth {}, so it lends {}",
+        q.guarantor_why = Some(format!("{} requires net worth at least the loan amount. Yours is {}, so the loan is capped at {}",
             p.lender, usd_m(guarantor.unwrap_or(f64::NAN)), usd_m(gcap)));
         q
     };

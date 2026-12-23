@@ -237,7 +237,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             t.strainedM = Some(JsNum(q));
             let rec = lots::resolve_rec(p, s, snap, &a.bbl);
             let addr = rec.map_or_else(|| a.bbl.clone(), |r| r.address.clone());
-            news(s, NewsItemKind::Info, format!("Rent relief request lapsed unanswered · {} · {}. The lease stays at full rent; they are more likely to default.", a.name, addr), None, None);
+            news(s, NewsItemKind::Info, format!("Rent relief request lapsed · {} · {}. Full rent stays due.", a.name, addr), None, None);
         }
         if s.asks.as_ref().is_some_and(|a| a.is_empty()) { s.asks = None; }
     }
@@ -340,7 +340,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             };
             if now_cond != was && tab(T::CONDITION_RENT_MULT, now_cond) < tab(T::CONDITION_RENT_MULT, was) {
                 let text = if now_cond == "obsolete" {
-                    format!("{} is now obsolete. Its building systems are worn out. Expect lower rents and fewer lenders until it is renovated.", rec.address)
+                    format!("{} is now obsolete. Building systems at end of life. Lower rents and fewer lenders until renovated.", rec.address)
                 } else {
                     format!("{} downgraded to {} condition. Expect lower rents.{}", rec.address, now_cond,
                         if plan_cut.is_some_and(|c| q - c < 24.0) { " Planned repairs were not paid for." } else { "" })
@@ -395,7 +395,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             for (i, mo) in moved_out.iter().enumerate() {
                 let u = tenant_use(mo, &rec);
                 signing::note_tenant_sf_change(s, &u, mo.sf.0);
-                let outcome = match mo.nonRenewWhy.as_deref().filter(|w| !w.is_empty()) { Some(w) => format!("did not renew: {w}"), None => "lease ran out, no renewal signed".into() };
+                let outcome = match mo.nonRenewWhy.as_deref().filter(|w| !w.is_empty()) { Some(w) => format!("did not renew: {w}"), None => "lease expired, no renewal".into() };
                 let row: PropertyEvent = serde_json::from_value(serde_json::json!({
                     "m": q, "kind": "tenant-out", "party": mo.name, "sf": round(mo.sf.0), "use": u,
                     "amount": round(mo.rentPsf.0 * 100.0) / 100.0, "outcome": outcome,
@@ -422,11 +422,11 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 }
             }
             let left_ids: Vec<Option<f64>> = left_why.iter().map(|x| Some(x.1)).collect();
-            let text = format!("Lease expiry · {} · {}k sf empty · ${}K to make it ready · {} month{} until it can be let.{}", rec.address, to_fixed(out_sf / 1000.0, 1),
+            let text = format!("Lease expiry · {} · {}k sf vacant · ${}K make-ready · {} month{} until it can be leased.{}", rec.address, to_fixed(out_sf / 1000.0, 1),
                 to_fixed(turn_cost / 1000.0, 0), number_to_string(down), if down == 1.0 { "" } else { "s" }, gone);
             let n = moved_out.len() as f64;
             let e = ev("building.rollover", WhyEventA::Player, None, &rec.bbl, &[("sf", out_sf), ("firms", n), ("monthsToMarket", down)],
-                format!("{} · {} lease{} ended · {}k sf empty", rec.address, number_to_string(n), if n == 1.0 { "" } else { "s" }, to_fixed(out_sf / 1000.0, 1)));
+                format!("{} · {} lease{} expired · {}k sf vacant", rec.address, number_to_string(n), if n == 1.0 { "" } else { "s" }, to_fixed(out_sf / 1000.0, 1)));
             let w = why::why(s, e, &left_ids);
             news(s, NewsItemKind::Info, text, None, Some(w));
         }
@@ -492,7 +492,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             let yrs_in = ((q - t.startM.0) / 12.0).floor();
             let tenure = if yrs_in >= 8.0 { format!(", {} years in the building,", number_to_string(yrs_in)) } else { String::new() };
             let left_txt = if left_m / 12.0 > 1.0 { format!("{} years", to_fixed(left_m / 12.0, 1)) } else { format!("{} month{}", number_to_string(left_m), if left_m == 1.0 { "" } else { "s" }) };
-            let dark_text = format!("{}{} filed for bankruptcy and went dark at {}. {}k sf is empty with {} left on the lease. Deposit kept: ${}K.",
+            let dark_text = format!("{}{} filed for bankruptcy and went dark at {}. {}k sf vacant, {} left on the lease. Deposit kept: ${}K.",
                 t.name, tenure, rec.address, to_fixed(t.sf.0 / 1000.0, 1), left_txt, to_fixed(kept / 1000.0, 0));
             let rent_yr = t.rentPsf.0 * t.sf.0;
             let e = ev("tenant.dark", WhyEventA::Tenant, Some(&t.name), &rec.bbl, &[("sf", t.sf.0), ("rentYr", round(rent_yr)), ("monthsLeft", left_m)],
@@ -630,7 +630,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 })).expect("a letter");
                 loi.ind = t.ind;
                 s.lois.push(loi);
-                let text = format!("Expansion request · {} · {} · {} sf left over next door (below the {} sf minimum, so nobody else can rent it). It would end with their lease. Awaiting your answer.",
+                let text = format!("Expansion request · {} · {} · {} sf adjacent, below the {} sf minimum suite. Coterminous with their lease. Awaiting your answer.",
                     t.name, rec.address, to_locale_string(remnant), to_locale_string(street::min_lettable_sf(&rec, &u)));
                 news(s, NewsItemKind::Deal, text, Some(&bbl), None);
                 continue;
@@ -664,7 +664,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             loi.ind = t.ind;
             ld::stamp_reservation(&mut loi, x_eff, x_offer.res, x_offer.patience_m, x_offer.alt.as_deref());
             s.lois.push(loi);
-            let text = format!("{} has grown into their space at {} and wants the {}k sf next door, ending with the lease they are on.", t.name, rec.address, to_fixed(want_sf / 1000.0, 1));
+            let text = format!("{} at {} wants the adjacent {}k sf, coterminous with their lease.", t.name, rec.address, to_fixed(want_sf / 1000.0, 1));
             news(s, NewsItemKind::Deal, text, Some(&bbl), None);
         }
 
@@ -852,8 +852,8 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                     s.lois.push(loi);
                 }
                 if on(hr!().autoLease) && !on(hr!().groundLeased) { continue; }
-                let text = if n_tour > 1 { format!("{} letters for the same {}k sf at {}; you can sign only one.", n_tour, to_fixed(sf / 1000.0, 1), rec.address) }
-                    else { format!("Letter received · {}. See Deals.", rec.address) };
+                let text = if n_tour > 1 { format!("{} LOIs for the same {}k sf at {}. Only one can sign.", n_tour, to_fixed(sf / 1000.0, 1), rec.address) }
+                    else { format!("LOI received · {}.", rec.address) };
                 news(s, NewsItemKind::Info, text, None, None);
             }
         }
@@ -907,12 +907,12 @@ pub fn tick_tax_appeals(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut l
             let now = min(before, target);
             s.holdings.get_mut(&bbl).unwrap().assessed = Some(JsNum(now));
             let annual = max(0.0, round((before - now) * value::tax_rate(&s.econ)));
-            let text = format!("Tax appeal won: {} assessment reduced to {}. About {} a year comes off the property-tax bill.", money(before), money(now), money(annual));
+            let text = format!("Tax appeal won: {} assessment reduced to {}. Real estate taxes down about {}/yr.", money(before), money(now), money(annual));
             news(s, NewsItemKind::Deal, text, Some(&bbl), None);
             let r = row(now, format!("Tax appeal won; assessment reduced from {} to {}", money(before), money(now)));
             signing::record_property_event(s, &bbl, r);
         } else {
-            let text = format!("Tax appeal denied. The {} assessment stands and the filing cost is spent.", money(assessed));
+            let text = format!("Tax appeal denied. Assessment stays {}. Filing cost not recovered.", money(assessed));
             news(s, NewsItemKind::Warn, text, Some(&bbl), None);
             let r = row(assessed, "Tax appeal denied; assessment stands".into());
             signing::record_property_event(s, &bbl, r);
@@ -946,9 +946,9 @@ pub fn tick_leaseholds(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lo
         s.holdings.get_mut(&bbl).unwrap().groundRentOut = Some(g);
         let addr = lots::resolve_rec(p, s, snap, &bbl).map_or_else(|| bbl.clone(), |r| r.address.clone());
         let (kind, text) = if now > old {
-            (NewsItemKind::Warn, format!("Ground rent under {} reset to market by {}: ${} → ${} a year ({}-year review).", addr, holder, to_locale_string(old), to_locale_string(now), number_to_string(every / 12.0)))
+            (NewsItemKind::Warn, format!("Ground rent under {} reset to market by {}: ${} to ${} a year ({}-year review).", addr, holder, to_locale_string(old), to_locale_string(now), number_to_string(every / 12.0)))
         } else {
-            (NewsItemKind::Info, format!("Ground rent under {} reviewed at market by {}; stays ${} a year (it can never go down).", addr, holder, to_locale_string(old)))
+            (NewsItemKind::Info, format!("Ground rent under {} reviewed at market by {}; stays ${} a year (upward only).", addr, holder, to_locale_string(old)))
         };
         news(s, kind, text, None, None);
     }

@@ -357,7 +357,7 @@ pub(super) fn move_in(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, mut
     if h.makeReady.as_ref().is_some_and(|x| x.is_empty()) { h.makeReady = None; }
     if let Some(stack) = lots::stack_for_use(&rec, use_) { place_on_stack(&rec, &mut h.tenants, &mut t, &stack); }
     let (sf, deposit) = (t.sf.0, t.deposit.map_or(0.0, |d| d.0));
-    let text = format!("{} has moved into {}: {} sf at ${}/sf to {}, on the lease it signed before you owned the building.", t.name, rec.address,
+    let text = format!("{} has moved into {}: {} sf at ${}/sf to {}, on a lease signed before you bought the building.", t.name, rec.address,
         to_locale_string(round(sf)), to_fixed(t.rentPsf.0, 2), econ::month_label(t.endM.0));
     h.tenants.push(t);
     ld::blocks_of(&rec, h);
@@ -402,8 +402,8 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
         let use_ = l.r#use.map(|u| u.as_str().to_string()).or_else(|| s.holdings.get(bbl).unwrap().tenants[i].r#use.map(|u| u.as_str().to_string())).unwrap_or_else(|| rec.class.as_str().to_string());
         let add = min(l.sf.0, max(0.0, lr::use_vacant_sf(rec, s.holdings.get(bbl).unwrap(), &use_, Some(month))));
         if add < min(l.sf.0, super::street::min_lettable_sf(rec, &use_)) {
-            news(s, NewsItemKind::Warn, format!("{} lost the expansion space at {}: another letter was signed first, and what is left is below the minimum size.", l.name, rec.address));
-            return Err(format!("{} lost the expansion space: another letter was signed first, and the {} sf left is below the minimum size.", l.name, to_locale_string(round(add))));
+            news(s, NewsItemKind::Warn, format!("{} lost the expansion space at {}: another LOI was signed first, and what is left is below the minimum size.", l.name, rec.address));
+            return Err(format!("{} lost the expansion space: another LOI was signed first, and the {} sf left is below the minimum size.", l.name, to_locale_string(round(add))));
         }
         charge(s, l, add);
         let rent_now = { let t = &s.holdings.get(bbl).unwrap().tenants[i]; fixed(((t.rentPsf.0 * t.sf.0) + (l.rentPsf.0 * add)) / (t.sf.0 + add), 2) };
@@ -492,8 +492,8 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
         let sf = min(l.sf.0, max(0.0, lr::use_vacant_sf(rec, s.holdings.get(bbl).unwrap(), &use_, Some(month))));
         let floor_sf = super::street::min_lettable_sf(rec, &use_);
         if round(sf) < floor_sf {
-            news(s, NewsItemKind::Warn, format!("{} lost the space at {}: another letter was signed first, and the {} sf left is under the {} sf minimum.", l.name, rec.address, to_locale_string(round(sf)), to_locale_string(floor_sf)));
-            return Err(format!("{} lost the space: another letter was signed first, and the {} sf left is below the minimum size.", l.name, to_locale_string(round(sf))));
+            news(s, NewsItemKind::Warn, format!("{} lost the space at {}: another LOI was signed first, and the {} sf left is under the {} sf minimum.", l.name, rec.address, to_locale_string(round(sf)), to_locale_string(floor_sf)));
+            return Err(format!("{} lost the space: another LOI was signed first, and the {} sf left is below the minimum size.", l.name, to_locale_string(round(sf))));
         }
         charge(s, l, sf);
         {
@@ -566,7 +566,7 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
     s.holdings.get_mut(bbl).unwrap().darkMs = Some(JsNum(0.0));
     let occ_pct = 100.0 * lettable_occ(rec, s.holdings.get(bbl).unwrap());
     let free_note = if l.freeM.0 != 0.0 && !l.freeM.0.is_nan() { format!(" Free rent through {}; not yet in NOI.", econ::month_label(month + l.freeM.0)) } else { String::new() };
-    let text = format!("Signed: {}, {} sf at {}, ${}/sf, {} yrs, {}%/yr{}. Building is {}% let. Upfront fit-out and commission: {}.{}",
+    let text = format!("Signed: {}, {} sf at {}, ${}/sf, {} yrs, {}%/yr{}. Building {}% leased. TI and commission: {}.{}",
         l.name, to_locale_string(round(signed_sf)), rec.address, to_fixed(l.rentPsf.0, 0), to_fixed(l.termM.0 / 12.0, 0), to_fixed(bump_of(l.bumpPct), 2),
         if kind(l) == "renewal" { " (renewal)" } else { "" }, to_fixed(occ_pct, 0), super::demand::money(paid), free_note);
     news(s, NewsItemKind::Deal, text);
@@ -605,6 +605,6 @@ pub fn withdraw_dead_letters(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &
     s.lois = keep;
     for l in gone {
         let addr = lots::resolve_rec(p, s, snap, &l.bbl).map_or("your building".to_string(), |r| r.address);
-        s.news.insert(0, NewsItem { q: JsNum(q), kind: NewsItemKind::Info, text: format!("Letter withdrawn · {} · {}. The space went to another tenant, and what is left is below the minimum size.", l.name, addr), bbl: None, why: None, lease: None });
+        s.news.insert(0, NewsItem { q: JsNum(q), kind: NewsItemKind::Info, text: format!("LOI withdrawn · {} · {}. Space leased to another tenant. Remainder is below the minimum suite.", l.name, addr), bbl: None, why: None, lease: None });
     }
 }

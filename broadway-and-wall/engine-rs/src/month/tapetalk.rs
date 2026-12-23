@@ -219,7 +219,7 @@ pub fn strike_deal_opts(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
         agreed: Some(true), agreedPrice: Some(JsNum(px)), closeByM: Some(JsNum(month + T::CLOSE_WINDOW_M)), deposit: Some(JsNum(dep)), offMarket: if off_market { Some(true) } else { None },
     };
     s.talks.get_or_insert_with(JsMap::new).set(bbl, t);
-    news(s, "deal", format!("Under contract at {address}: {} agreed with {name}, {} down. The rest is due by {due}.", fm(px), fm(dep)));
+    news(s, "deal", format!("Under contract at {address}: {} agreed with {name}, {} deposit paid. Balance due by {due}.", fm(px), fm(dep)));
     Ok(())
 }
 
@@ -245,7 +245,7 @@ pub fn why_belief(s: &mut GameState, r: Option<usize>, k: &str) -> f64 {
         let bs = s.beliefs.as_ref();
         let b = bs.and_then(|b| b.get(&id)).and_then(|a| a.c.get(k)).or_else(|| bs.and_then(|b| b.get("street")).and_then(|a| a.c.get(k))).cloned()
             .unwrap_or_else(|| super::beliefs::from_survey(s, k));
-        let who = name.clone().unwrap_or_else(|| "The town's builders".into());
+        let who = name.clone().unwrap_or_else(|| "Local builders".into());
         let shop = if has_r { super::beliefs::shop_of(s, &id) } else { String::new() };
         let mut from: Vec<String> = Vec::new();
         if b.nC.0 > 0.0 {
@@ -264,7 +264,7 @@ pub fn why_belief(s: &mut GameState, r: Option<usize>, k: &str) -> f64 {
         nm.set("comps", b.nC);
         nm.set("lagM", b.lagM);
         super::why::Ev { a: Some(WhyEventA::Rival), aid: Some(id.clone()), name: Some(who.clone()), n: Some(nm),
-            ..super::why::Ev::new("belief.rent", format!("{who} assumed {}% real {} rent growth (it has seen {}% over the last year) and {}% vacancy: {}",
+            ..super::why::Ev::new("belief.rent", format!("{who} assumed {}% real {} rent growth ({}% over the last year) and {}% vacancy, based on {}",
                 to_fixed(b.g.0 * 100.0, 1), T::get(T::CAP_CLASS_WORD, k).unwrap_or(k), to_fixed(trail * 100.0, 1), to_fixed(b.vac.0 * 100.0, 1), from.join(", "))) }
     }, |_| Vec::new())
 }

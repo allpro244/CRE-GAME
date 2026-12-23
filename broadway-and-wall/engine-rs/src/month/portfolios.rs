@@ -67,10 +67,11 @@ pub fn settle_reo_surplus(s: &mut GameState, bbl: &str, x: Option<&crate::state:
     pay_surplus(s, &x.owner, rest, bbl);
 }
 fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str) {
+    let _ = bbl; // named by the money audit's postings (tools/qa-observer.mjs)
     if to == "player" {
         s.cash = JsNum(s.cash.0 + amt);
         super::fund::log_books(s, "sold", amt);
-        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("The sale of your foreclosed building at {bbl} cleared its debt: {} of surplus comes back to you.", super::demand::money(amt)), bbl: None, why: None, lease: None });
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("Foreclosure sale surplus of {} paid to you.", super::demand::money(amt)), bbl: None, why: None, lease: None });
         return;
     }
     if let Some(id) = to.strip_prefix("firm:") {
@@ -162,14 +163,14 @@ pub fn open_reo_portfolio(s: &mut GameState, p: &P, lender: &str, bbls: &[String
     s.nextPortfolioId = Some(JsNum(next));
     let mut pf: PortfolioListing = serde_json::from_value(serde_json::json!({
         "id": format!("pf{}", crate::fmt::number_to_string(next)), "bbls": clean, "ask": 0, "gross": 0, "listedM": 0, "expiresM": 0, "cuts": 0,
-        "reo": true, "sellerLender": lender, "reason": format!("{lender} took these buildings back together. They are not landlords and the buildings cost them money every month."),
+        "reo": true, "sellerLender": lender, "reason": format!("{lender} took these buildings back together and wants them off its books."),
     })).expect("package");
     pf.ask = JsNum(open); pf.gross = JsNum(gross); pf.listedM = s.month; pf.expiresM = JsNum(s.month.0 + 12.0);
     pf.reoBorrower = borrower.map(String::from);
     if !books.0.is_empty() { pf.reoBooks = Some(books); }
     s.portfolios.get_or_insert_with(Vec::new).push(pf);
-    news(s, NewsItemKind::Warn, format!("{lender} has taken {} buildings{} into receivership and is selling them as one package at {}. It is on the Market page under Packages for sale. The price is cut every three months until it sells.",
-        clean.len(), borrower.map_or(String::new(), |b| format!(" off {b}")), money(open)));
+    news(s, NewsItemKind::Warn, format!("{lender} has taken {} buildings{} into receivership and is selling them as one package at {}. See Packages for sale on the Market page. The price is cut every three months until it sells.",
+        clean.len(), borrower.map_or(String::new(), |b| format!(" from {b}")), money(open)));
 }
 
 /// portfoliosale.ts tickPortfolios.
@@ -306,7 +307,7 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
             }
             let seller = pf.sellerId.as_deref().and_then(|sid| s.rivals.iter().find(|r| r.id == sid)).map(|r| r.name.clone());
             let gross = s.portfolios.as_ref().map_or(pf.gross.0, |_| pf.gross.0);
-            news(s, NewsItemKind::Event, format!("{wname} has bought {} buildings from {} in a single transaction at {}. {}% under individual appraisals.",
+            news(s, NewsItemKind::Event, format!("{wname} has bought {} buildings from {} for {}, {}% under individual appraisals.",
                 pf.bbls.len(), seller.or(pf.sellerLender.clone()).unwrap_or_else(|| "a receiver".into()), money(ask), to_fixed((1.0 - ask / max(1.0, gross)) * 100.0, 0)));
             continue;
         }
@@ -322,7 +323,7 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
                 if let Some(t) = pf.talks.as_mut() { if t.theirPrice.0 > pf.ask.0 { t.theirPrice = pf.ask; } }
                 s.portfolios.as_mut().unwrap()[pi] = pf.clone();
                 if pf.cuts.0 == 4.0 || pf.cuts.0 == 8.0 {
-                    news(s, NewsItemKind::Warn, format!("{} has cut the price of the {}-building {}package again, to {}: {}% under appraisal now. Held {} year{}.",
+                    news(s, NewsItemKind::Warn, format!("{} has cut the {}-building {}package again, to {}, {}% under appraisal. Held {} year{}.",
                         pf.sellerLender.clone().unwrap_or_default(), pf.bbls.len(), pf.reoBorrower.as_ref().map_or(String::new(), |b| format!("{b} ")), money(pf.ask.0),
                         to_fixed((1.0 - pf.ask.0 / max(1.0, pf.gross.0)) * 100.0, 0), crate::fmt::number_to_string(round(age / 12.0)), if round(age / 12.0) == 1.0 { "" } else { "s" }));
                 }
@@ -383,8 +384,8 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
             Some((a, g)) => format!("{} for the package against {} of buildings, {}% under their separate values.", money(a), money(g), to_fixed((1.0 - a / max(1.0, g)) * 100.0, 0)),
             None => format!("{} of debt against {} buildings.", money(owed), take.len()),
         };
-        raise_alert_bad(s, format!("{desk} has taken back the whole of {name}"),
-            format!("{} buildings went to the lenders this month: everything {name} still owned. {desk} is selling them as one package, priced to the loan rather than value. It is on the Market page under Packages for sale: cash only, no loans. The price is cut every three months until it sells.", take.len()),
+        raise_alert_bad(s, format!("{desk} has taken back everything {name} owned"),
+            format!("{} buildings went to the lenders this month: everything {name} still owned. {desk} is selling them as one package, priced to the loan. See Packages for sale on the Market page. Cash only, no loans. The price is cut every three months until it sells.", take.len()),
             detail);
     }
 }

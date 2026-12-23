@@ -30,16 +30,16 @@ fn start(s: &mut GameState, bbl: &str) -> Outcome {
     let Some(h) = s.holdings.get(bbl).cloned() else { return Outcome::err("You don't own that parcel.") };
     lots::with_parcels(|p| {
         let rec = { let mut sn = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut sn, bbl) };
-        if h.groundLeased == Some(true) || s.groundLeases.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Outcome::err("The tenant who leases your land controls this building."); }
+        if h.groundLeased == Some(true) || s.groundLeases.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Outcome::err("Ground leased. The tenant who leases your land controls this building."); }
         let Some(rec) = rec.filter(|r| r.class != AssetClass::Land && r.bldgArea.0 != 0.0 && !r.bldgArea.0.is_nan()) else { return Outcome::err("Nothing to renovate on this lot.") };
         if let Some(why) = super::consent_for(s, Some(&h), Consent::Redevelop) { return Outcome::err(why); }
-        if h.condition.as_str() == "good" { return Outcome::err("Already in top condition."); }
+        if h.condition.as_str() == "good" { return Outcome::err("Building is already in good condition."); }
         if h.renovatingUntilM.is_some() { return Outcome::err("Renovation already under way."); }
         if lots::is_commercial(&rec) {
             let leased = h.tenants.iter().fold(0.0, |a, t| a + t.sf.0);
-            if leased / max(1.0, lots::rentable_sf(&rec)) > 0.35 { return Outcome::err(format!("The building is {}% let. It must be 35% or less before a renovation can start.", crate::fmt::to_fixed(100.0 * leased / max(1.0, lots::rentable_sf(&rec)), 0))); }
+            if leased / max(1.0, lots::rentable_sf(&rec)) > 0.35 { return Outcome::err(format!("Building is {}% leased, max 35% to start a renovation.", crate::fmt::to_fixed(100.0 * leased / max(1.0, lots::rentable_sf(&rec)), 0))); }
         }
-        if h.program.is_some() { return Outcome::err("Other work is already under way here. It must finish before a renovation can start."); }
+        if h.program.is_some() { return Outcome::err("Other work is under way here. It must finish first."); }
         let (build, buyout, dep) = funding(&rec, s, &h);
         let cost = build + buyout;
         let required = cost + dep;
@@ -47,7 +47,7 @@ fn start(s: &mut GameState, bbl: &str) -> Outcome {
         let mut dv = streetmonth::DeskViews::new(p);
         let (cash, line, total) = credit::spendable(s, &mut dv, p, &mut snap, true);
         if total < required {
-            return Outcome::err(format!("Work, tenant buyouts and deposit returns require {}. You can spend {} ({} cash, {} on the line of credit).", money(required), money(total), money(cash), money(line)));
+            return Outcome::err(format!("Work, tenant buyouts and deposit returns cost {}, available {} ({} cash, {} line of credit).", money(required), money(total), money(cash), money(line)));
         }
         credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "capex", true, Some(bbl));
         // Keep full cash capex and deed cash flows. Only surrender cost is a

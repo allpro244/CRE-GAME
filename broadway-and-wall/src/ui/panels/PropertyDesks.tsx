@@ -787,7 +787,7 @@ function LandDeskLive({ bbl }: { bbl: string }) {
         <div className="grid">
           <Row k="Tenant" v={gl.tenant} />
           <Row k="Ground rent" v={`${usd(gl.rentYr)}/yr, NNN`} strong />
-          <Row k="Rent review" v={`${GROUND_REVIEW_LABEL[rev]}, ${nextReview}`} />
+          <Row k="Rent adjustment" v={`${GROUND_REVIEW_LABEL[rev]}, ${nextReview}`} />
           <Row k="Leased fee value" v={usd(fee)} strong />
           <Row k="Reversion" v={`${monthLabel(gl.endM)}, ${yrsLeft.toFixed(0)} yr`} />
           {job && !gl.builtM && (
@@ -863,7 +863,7 @@ function LandDeskLive({ bbl }: { bbl: string }) {
           <div className="page-section" style={{ marginTop: 10 }}>Ground lease offered</div>
           <div className="grid">
             <Row k="Offered since" v={`${monthLabel(offer.sinceM)}${game.month - offer.sinceM > 0 ? `, ${game.month - offer.sinceM} mo` : ""}`} />
-            <Row k="Rent review" v={GROUND_REVIEW_LABEL[offer.review ?? "fixed"]} />
+            <Row k="Rent adjustment" v={GROUND_REVIEW_LABEL[offer.review ?? "fixed"]} />
             <Row k="Term" v={`${offer.years} yr`} />
             {oq && <Row k="Ground rent" v={`${usd(oq.rentYr)}/yr, NNN`} strong />}
             {oq && <Row k="Escalation" v={escalation(oq)} />}

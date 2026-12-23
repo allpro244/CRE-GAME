@@ -59,19 +59,19 @@ fn view_of_rival(s: &GameState, town: &Town, r: &Rival, book: &[String]) -> Valu
     let (deals, beats, insults) = t.map_or((0.0, 0.0, 0.0), |t| (t.deals.0, t.beats.0, t.insults.0));
     let truthy = |x: f64| x != 0.0 && !x.is_nan();
     let mut parts: Vec<String> = Vec::new();
-    if truthy(deals) { parts.push(format!("{} deal{} done between you", number_to_string(deals), if deals == 1.0 { "" } else { "s" })); }
-    if truthy(beats) { parts.push(format!("they have beaten you to {} deal{}", number_to_string(beats), if beats == 1.0 { "" } else { "s" })); }
-    if truthy(insults) { parts.push(format!("{} conversation{} you ended badly", number_to_string(insults), if insults == 1.0 { "" } else { "s" })); }
+    if truthy(deals) { parts.push(format!("{} deal{} closed with you", number_to_string(deals), if deals == 1.0 { "" } else { "s" })); }
+    if truthy(beats) { parts.push(format!("outbid you on {} deal{}", number_to_string(beats), if beats == 1.0 { "" } else { "s" })); }
+    if truthy(insults) { parts.push(format!("{} negotiation{} ended badly", number_to_string(insults), if insults == 1.0 { "" } else { "s" })); }
     let m = mind::mind_of(s, r);
     let mut o = Map::new();
     o.insert("id".into(), json!(r.id)); o.insert("name".into(), json!(r.name));
     o.insert("capital".into(), json!(m.capital.as_str())); o.insert("mandate".into(), json!(mandate_line(&m, s.econ.indexRate.0)));
     o.insert("operator".into(), json!(true));
     o.insert("kind".into(), json!(if r.failedM.is_some() { "lender" } else { firm_seller_kind(r) }));
-    o.insert("note".into(), json!(r.spawnedFrom.as_ref().map_or(String::new(), |f| format!("Set up by people from {}.", f.firmName))));
+    o.insert("note".into(), json!(r.spawnedFrom.as_ref().map_or(String::new(), |f| format!("Founded by former {} staff.", f.firmName))));
     o.insert("since".into(), json!(T::START_YEAR + (r.bornM.0 / 12.0).floor()));
     o.insert("book".into(), json!(book)); o.insert("sheet".into(), sheet); o.insert("income".into(), income);
-    o.insert("standing".into(), json!(if parts.is_empty() { "You have never done business with them.".to_string() } else { parts.join(" \u{b7} ") }));
+    o.insert("standing".into(), json!(if parts.is_empty() { "No prior deals.".to_string() } else { parts.join(" \u{b7} ") }));
     o.insert("rel".into(), json!({ "deals": deals, "offences": insults, "beats": beats }));
     o.insert("cold".into(), json!(false));
     if let Some(f) = r.failedM { o.insert("failedM".into(), json!(f.0)); }
@@ -84,15 +84,15 @@ fn standing_with(s: &GameState, id: &str) -> String {
     let rel = s.holderRel.as_ref().and_then(|m| m.get(id));
     if brokercalls::is_cold(s, id) {
         let until = rel.and_then(|r| r.coldUntilM).map_or(0.0, |v| v.0);
-        return format!("They are not taking your call until {}.", number_to_string(T::START_YEAR + (until / 12.0).floor()));
+        return format!("Not taking your calls until {}.", number_to_string(T::START_YEAR + (until / 12.0).floor()));
     }
     let off = rel.and_then(|r| r.offences).map_or(0.0, |v| v.0);
     let deals = rel.and_then(|r| r.deals).map_or(0.0, |v| v.0);
-    if deals >= 3.0 { return format!("You have closed {} deals with them. They know you and they pick up.", number_to_string(deals)); }
-    if deals > 0.0 && off == 0.0 { return "You have traded with them before, cleanly.".into(); }
-    if off >= 2.0 { return format!("You have insulted them {} times. They remember.", number_to_string(off)); }
-    if off == 1.0 { return "There was an offer they did not care for. It has not been forgotten.".into(); }
-    "You have never done business with them.".into()
+    if deals >= 3.0 { return format!("{} prior deals. Good relationship.", number_to_string(deals)); }
+    if deals > 0.0 && off == 0.0 { return "Prior deals, no problems.".into(); }
+    if off >= 2.0 { return format!("{} lowball offers from you on record.", number_to_string(off)); }
+    if off == 1.0 { return "1 lowball offer from you on record.".into(); }
+    "No prior deals.".into()
 }
 
 fn view_of_holder(s: &GameState, p: &JsMap<ParcelRecord>, town: &Town, h: &Holder, book: &[String]) -> Value {
@@ -143,7 +143,7 @@ fn owner_index_build(s: &GameState, p: &JsMap<ParcelRecord>) -> Vec<(String, Vec
 }
 
 /// The month's city name for the public owner (ownership.ts).
-const PUBLIC_NOTE: &str = "Taken by the city. Public land is owned, recorded and not for sale. There is nobody here to negotiate with.";
+const PUBLIC_NOTE: &str = "City-owned land. Not for sale.";
 
 fn owner_at(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Value {
     if s.holdings.get(bbl).is_some() { return Value::Null; }
@@ -157,14 +157,14 @@ fn owner_at(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Value {
     let h = { let mut snap = lots::TownSnap::new(s, p); owners::holder_of(s, p, &mut snap, bbl) };
     if let Some(h) = h { return view_of_holder(s, p, &town, &h, &book_of(&h.id).unwrap_or_else(|| vec![bbl.to_string()])); }
     if let Some(c) = s.civicLand.as_ref().and_then(|c| c.get(bbl)) {
-        let note = if c.kind.as_str() == "park" { format!("{PUBLIC_NOTE} It is down for a park.") } else { PUBLIC_NOTE.to_string() };
+        let note = if c.kind.as_str() == "park" { format!("{PUBLIC_NOTE} Planned park.") } else { PUBLIC_NOTE.to_string() };
         let book: Vec<String> = s.civicLand.as_ref().map_or_else(Vec::new, |c| c.keys().map(|k| k.to_string()).collect());
         return json!({
             "id": "city", "name": "the City of Ashport", "kind": "institution", "operator": false, "publicOwner": true, "note": note,
             "since": T::START_YEAR, "book": book,
             "sheet": { "assets": 0, "debt": 0, "cash": 0, "equity": 0, "ltv": 0 },
             "income": { "noi": 0, "leasing": 0, "capex": 0, "ga": 0, "interest": 0, "amort": 0, "net": 0 },
-            "standing": "The city does not negotiate. Nothing here is for sale.", "rel": { "deals": 0, "offences": 0, "beats": 0 }, "cold": false,
+            "standing": "Not for sale.", "rel": { "deals": 0, "offences": 0, "beats": 0 }, "cold": false,
         });
     }
     Value::Null

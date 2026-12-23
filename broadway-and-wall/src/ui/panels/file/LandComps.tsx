@@ -29,7 +29,7 @@ export function LandComps({ game, parcels, bbl }: { game: GameState; parcels: Pa
             <td className="n">{Math.round(c.lotSf).toLocaleString("en-US")}</td>
             <td className="n">{monthLabel(c.soldM)}</td>
             <td className="n">{c.demand}/100</td>
-            <td className="n">{c.km < 1 ? `${Math.round(c.km * 1000)} m` : `${c.km.toFixed(1)} km`}</td>
+            <td className="n">{c.km < 0.3 ? `${Math.round(c.km * 3280.84)} ft` : `${(c.km * 0.621371).toFixed(1)} mi`}</td>
           </tr>
         ))}
       </tbody>

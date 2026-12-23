@@ -3,12 +3,11 @@
 // second opinion about a figure already on the card, never an instruction.
 // Every function here returns null when there is nothing worth saying,
 // because a desk that talks on every card is a desk nobody listens to.
-import type { GameState, Holding, LOI, Workout } from "@/shared/engineTypes";
+import type { GameState, Holding, Workout } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { saleClosesIntoExchange, saleProceedsToSeller } from "@/iface/gen/actions";
 import { fundableNow } from "@/iface/gen/credit";
 import { ownedHoldingValue } from "@/iface/gen/value";
-import { letterRead } from "@/ui/panels/LoiNegotiate";
 import { apMid } from "@/ui/panels/shared";
 import { usd } from "@/ui/format";
 import "./advisor.css";
@@ -34,31 +33,6 @@ export function overUnder(price: number, base: number): string {
 export function vsAsk(price: number, ask: number): string {
   const w = overUnder(price, ask);
   return w === "the same" ? "at asking" : `${w} asking`;
-}
-
-/** Who signs the line under a letter: the house. */
-export function leasingDeskName(_game: GameState, _bbl: string): string {
-  return "Leasing";
-}
-
-/**
- * The leasing team's read on a letter: its rent after free months and TI
- * against the market measured the same way, the very percent the card prints
- * (letterRead). Credit gets a mention only when it is the story: a weak tenant
- * on a long lease.
- */
-export function loiRead(game: GameState, parcels: ParcelTable, loi: LOI): string | null {
-  const { market, ne, vsMkt } = letterRead(game, parcels, loi);
-  if (!(market > 0) || !ne) return null;
-  const pct = Math.round(vsMkt * 100);
-  const years = Math.round(loi.termM / 12);
-  // Seven-plus years from a C tenant: the term is only as good as they are.
-  const risk = loi.credit === 0 && loi.termM >= 84
-    ? ` Credit C on a ${years} yr lease.` : "";
-  if (Math.abs(pct) >= 5) {
-    return `Net effective rent ${Math.abs(pct)}% ${pct > 0 ? "over" : "under"} market.${risk}`;
-  }
-  return risk ? `Net effective rent at market.${risk}` : null;
 }
 
 /** The loan a default file is about: the second loan's when its holder opened the file. */

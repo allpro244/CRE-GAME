@@ -78,7 +78,7 @@ export async function monthOffThread(s: GameState, parcels: ParcelTable, bbls: s
  * The page's typed engine (`?iface=rs` only) holds the month's state from its text, so its reads answer on it with no
  * second crossing. Nothing when there is none (ifaceAdopt answers false).
  */
-const adoptInPage = (s: GameState, text: string) => { ifaceAdopt(s, text); };
+const adoptInPage = (s: GameState, text: string, said?: ReadonlyMap<string, string>) => { ifaceAdopt(s, text, said); };
 
 async function monthCore(s: GameState, parcels: ParcelTable, bbls: string[], adjacency: Adj, hold: HoldLane): Promise<GameState> {
   needEngine();
@@ -95,7 +95,7 @@ async function monthCore(s: GameState, parcels: ParcelTable, bbls: string[], adj
     if (line && first && r) {
       text = first.text;
       line.next(r);
-      adoptInPage(r, text);
+      adoptInPage(r, text, first.said);
       where = "native-ahead";
     } else {
       if (line) { landing = false; dropNativeGuess(); }

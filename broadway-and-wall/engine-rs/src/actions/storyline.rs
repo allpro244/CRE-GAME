@@ -107,7 +107,7 @@ pub fn headliners(s: &GameState, p: &P, max: f64) -> Value {
     js_sort_by(&mut rest, |&a, &b| (marks[b].0 - live[b].debt.0) - (marks[a].0 - live[a].debt.0));
     for i in rest {
         if out.len() as f64 >= max { break; }
-        out.push(headline(s, p, &snap, live[i], None, marks[i].1, Some("One of the biggest firms in town")));
+        out.push(headline(s, p, &snap, live[i], None, marks[i].1, Some("One of the biggest firms in the city")));
     }
     Value::Array(out)
 }
@@ -156,7 +156,7 @@ fn why_line(s: &GameState, r: &Rival, role: Role) -> String {
             None => "Your most frequent opponent".into(),
         },
         Role::Neighbour => "Owns or is building next to your buildings".into(),
-        Role::HighFlyer => "The most heavily borrowed firm in a boom".into(),
+        Role::HighFlyer => "The most leveraged firm in the boom".into(),
         Role::Circling => "Has cash to buy bad loans and distressed buildings".into(),
         Role::Upstart => format!("Raised in {} and growing", yr(r.bornM.0)),
     }
@@ -214,8 +214,8 @@ fn coming_for(s: &GameState, p: &P, snap: &std::cell::RefCell<lots::TownSnap>, r
     if let (Some(e), Some(h)) = (end_m, hard_m) {
         if !r.bbls.is_empty() && e - month <= 24.0 {
             let k = r.bbls.len() as f64;
-            let why = if r.homeBy.is_some() { "its investors have called their money home".to_string() }
-                else if r.sellByM.is_some() { "its heirs are selling up".to_string() }
+            let why = if r.homeBy.is_some() { "its investors want their money back".to_string() }
+                else if r.sellByM.is_some() { "its heirs are selling".to_string() }
                 else { format!("its fund's term {} {}", if e <= month { "ended" } else { "ends" }, yr(e)) };
             out.push(format!("Must sell {} building{} by {}: {why}", ns(k), plural(k), yr(h)));
         }
@@ -260,7 +260,7 @@ fn coming_for(s: &GameState, p: &P, snap: &std::cell::RefCell<lots::TownSnap>, r
         }
     }
     let unc = r.uncalled.map_or(0.0, |v| v.0);
-    if unc > 1_000_000.0 { out.push(format!("{} of investors' money still to call", money(unc))); }
+    if unc > 1_000_000.0 { out.push(format!("{} of investor capital uncalled", money(unc))); }
     out.truncate(3);
     out
 }

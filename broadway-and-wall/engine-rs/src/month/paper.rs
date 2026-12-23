@@ -159,7 +159,7 @@ pub fn loan_to_own_bids(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         hold_paper(s, &o.bbl, &bid);
         let take_m = s.month.0 + FILE_MIN_M + (super::demand::hash01(&format!("{}:lto-file:{}", n2s(s.seed.0), o.id)) * (FILE_MAX_M - FILE_MIN_M + 1.0)).floor();
         s.rivalNotes.get_or_insert_with(Vec::new).push(GameStateRivalNotesItem { bbl: o.bbl.clone(), firmId: bid, firm: bname.clone(), takeM: JsNum(take_m), face: o.face });
-        news(s, NewsItemKind::Event, format!("{} bought the defaulted loan on {} from {} for {} cents on the dollar before anyone else moved. It wants the building: {} has about a year to repay.",
+        news(s, NewsItemKind::Event, format!("{} bought the defaulted loan on {} from {} at {} cents on the dollar before anyone else moved. Loan-to-own buyer. {} has about a year to repay.",
             bname, o.address, o.lender, crate::fmt::to_fixed(100.0 * o.askPct.0, 0), o.obligor));
     }
 }
@@ -185,16 +185,16 @@ fn selling_because(s: &GameState, lender: &str, performing: bool) -> String {
     let Some(l) = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == lender) else { return String::new() };
     let p = super::firmops::lender_pressure(Some(l));
     if !performing && p < 0.15 {
-        return format!("{lender} is not in trouble. It just does not want the examiners to find a loan that is not paying, and it is pricing this one like a lender that does not have to sell.");
+        return format!("{lender} is well capitalized. It wants a nonperforming loan off its books before the next bank exam but does not have to sell, and the price reflects that.");
     }
     if p > 0.7 {
-        return format!("{lender} has capital of only {}% of its loans, and {}% of them are not paying. It needs cash more than a good price.",
+        return format!("{lender} has capital of only {}% of its loans, and {}% of them are nonperforming. It needs cash and will take a lower price.",
             crate::fmt::to_fixed(100.0 * (l.capital.0 / max(1.0, l.book.0)), 1), crate::fmt::to_fixed(l.delinquent.0 * 100.0, 1));
     }
     if p > 0.25 {
-        return format!("{lender} is shrinking: {}% of its loans are not paying and its capital will not carry them. There is some room in the price.", crate::fmt::to_fixed(l.delinquent.0 * 100.0, 1));
+        return format!("{lender} is cutting its loan book: {}% of its loans are nonperforming and its capital is thin. Some room in the price.", crate::fmt::to_fixed(l.delinquent.0 * 100.0, 1));
     }
-    format!("{lender} is comfortable and is pricing like it. There is nothing in this for you at its price.")
+    format!("{lender} is well capitalized and does not need to sell. No discount in the price.")
 }
 
 /// notes.ts bringPaperToMarket: one offer a month at most, city-wide: a receiver emptying a failed desk's filing
@@ -233,14 +233,14 @@ pub fn bring_paper_to_market(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                 id: format!("NO{}", n2s(id)), bbl: x.bbl.clone(), address: rec.address.clone(), lender: l.name.clone(), obligorId: rid, obligor: rname,
                 face: x.balance, ratePct: x.ratePct, maturityM: x.maturityM, perf: if performing { NotePerf::Performing } else { NotePerf::Nonperforming },
                 askPct: JsNum(ask), cure: JsNum(cure), offeredM: s.month, expiresM: JsNum(expires),
-                why: format!("{} is in receivership. This is not a lender pricing a loan. It is a receiver emptying a filing cabinet, and the asking price is what that always is: the number that makes it somebody else's file.", l.name),
+                why: format!("{} is in receivership. The receiver is liquidating its loans. Priced to sell.", l.name),
             });
             if let Some(f) = s.bankFails.as_mut().and_then(|v| v.iter_mut().rev().find(|b| b.lender == l.name && b.reopenedM.is_none())) {
                 f.sold = Some(JsNum(f.sold.map_or(0.0, |v| v.0) + 1.0));
                 f.soldFace = Some(JsNum(f.soldFace.map_or(0.0, |v| v.0) + round(x.balance.0)));
                 f.soldAsk = Some(JsNum(f.soldAsk.map_or(0.0, |v| v.0) + round(x.balance.0 * ask)));
             }
-            news(s, NewsItemKind::Deal, format!("The receiver for {} is selling the loan on {}: {} owed, for {} cents on the dollar.",
+            news(s, NewsItemKind::Deal, format!("The receiver for {} is selling the loan on {}: {} owed, asking {} cents on the dollar.",
                 l.name, rec.address, super::demand::money(x.balance.0), crate::fmt::to_fixed(100.0 * ask, 0)));
             return;
         }
@@ -298,7 +298,7 @@ pub fn bring_paper_to_market(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             face: JsNum(face), ratePct: JsNum(rate), maturityM: JsNum(maturity), perf: if performing { NotePerf::Performing } else { NotePerf::Nonperforming },
             askPct: JsNum(ask), cure: JsNum(cure), offeredM: s.month, expiresM: JsNum(expires), why,
         });
-        news(s, NewsItemKind::Deal, format!("{} is offering the {}loan on {}: {} owed, for {} cents on the dollar. Borrower: {}.",
+        news(s, NewsItemKind::Deal, format!("{} is offering the {}loan on {}: {} owed, asking {} cents on the dollar. Borrower: {}.",
             l.name, if performing { "" } else { "defaulted " }, rec.address, super::demand::money(face), crate::fmt::to_fixed(100.0 * ask, 0), r.name));
         return;   // one a month, city-wide
     }
@@ -314,7 +314,7 @@ use super::lots::{self, TownSnap};
 use super::streetmonth::DeskViews;
 
 fn liq_why(head: String, liq: (f64, f64, f64)) -> String {
-    format!("{head}. You have {} ({} cash, {} on the line of credit).", money(liq.2), money(liq.0), money(liq.1))
+    format!("{head}. You have {} ({} cash, {} available credit).", money(liq.2), money(liq.0), money(liq.1))
 }
 
 /// privateCredit.ts creditBookRoom
@@ -337,10 +337,10 @@ pub fn buy_note(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, 
     let px = round(o.face.0 * o.askPct.0);
     let liq = cr::spendable(s, dv, p, snap, true);
     if liq.2 < px {
-        return Err(format!("It costs {}. You have {} ({} cash, {} on the line of credit). A loan you buy cannot be financed.", money(px), money(liq.2), money(liq.0), money(liq.1)));
+        return Err(format!("It costs {}. You have {} ({} cash, {} available credit). A loan you buy cannot be financed.", money(px), money(liq.2), money(liq.0), money(liq.1)));
     }
     let room = credit_book_room(s, dv, p, snap);
-    if px > room { return Err(format!("You can lend only {} more. Loans you make and loans you buy share one limit, half your net worth.", money(room))); }
+    if px > room { return Err(format!("You can lend only {} more. Loans you make and buy together are limited to half your net worth.", money(room))); }
     cr::fund_and_book(s, dv, p, snap, px, "bought", true, None);
     if let Some(v) = s.noteOffers.as_mut() { v.retain(|x| x.id != o.id); }
     hold_paper(s, &o.bbl, "player");
@@ -362,8 +362,8 @@ pub fn buy_note(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, 
 pub fn modify_note(s: &mut GameState, id: &str) -> Result<String, String> {
     let Some(ni) = s.notes.as_ref().and_then(|v| v.iter().position(|x| x.id == id)) else { return Err("You do not hold that loan.".into()) };
     let n = s.notes.as_ref().unwrap()[ni].clone();
-    if n.mods.0 >= 1.0 { return Err("You get one try at extending a loan, and you have used it on this one.".into()); }
-    if n.filedM.is_some() { return Err("You have already filed to foreclose, so it cannot be extended.".into()); }
+    if n.mods.0 >= 1.0 { return Err("This loan was already extended once. One extension per loan.".into()); }
+    if n.filedM.is_some() { return Err("Foreclosure is already filed, so the loan cannot be extended.".into()); }
     let ri = obligor_ix(s, &n.obligorId);
     let paydown = round(n.face.0 * 0.05);
     let can_pay = ri.is_some_and(|i| s.rivals[i].failedM.is_none() && s.rivals[i].cash.0 > paydown);
@@ -399,8 +399,8 @@ pub fn modify_note(s: &mut GameState, id: &str) -> Result<String, String> {
 pub fn file_on_note(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, id: &str) -> Result<String, String> {
     let Some(ni) = s.notes.as_ref().and_then(|v| v.iter().position(|x| x.id == id)) else { return Err("You do not hold that loan.".into()) };
     let n = s.notes.as_ref().unwrap()[ni].clone();
-    if n.perf == NotePerf::Performing { return Err("They are paying on time, so you cannot foreclose.".into()); }
-    if n.filedM.is_some() { return Err("You have already filed.".into()); }
+    if n.perf == NotePerf::Performing { return Err("The loan is current, so you cannot foreclose.".into()); }
+    if n.filedM.is_some() { return Err("Foreclosure is already filed.".into()); }
     let cost = round(n.face.0 * FILE_COST);
     let liq = cr::spendable(s, dv, p, snap, true);
     if liq.2 < cost { return Err(liq_why(format!("Filing costs {} in legal fees", money(cost)), liq)); }
@@ -411,7 +411,7 @@ pub fn file_on_note(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     let nn = &mut s.notes.as_mut().unwrap()[ni];
     nn.filedM = Some(JsNum(month));
     nn.saleM = Some(JsNum(sale));
-    news(s, NewsItemKind::Warn, format!("Foreclosure filed · {} · auction {}. You get no interest until then, and {} can still catch up on the payments before the sale. At the auction you bid the loan and take the building. If it is worth more than you are owed, you pay the owner the difference.",
+    news(s, NewsItemKind::Warn, format!("Foreclosure filed · {} · auction {}. No interest until then, and {} can still cure before the sale. At the auction you credit bid the loan and take the building. If it is worth more than you are owed, you pay the owner the difference.",
         n.address, month_label(sale), n.obligor));
     Ok("Filed.".into())
 }
@@ -459,7 +459,7 @@ pub fn payoff_quote(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     let bal = round(loan.balance.0);
     if let Some(held) = s.firmHeldLoans.as_ref().and_then(|v| v.iter().find(|x| x.bbl == bbl && Some(&x.firmId) == loan.holderFirmId.as_ref())) {
         let px = min(bal, round(held.paid.0 * 1.35));
-        return Some(PayoffQuote { px, bal, open: true, why: format!("{lender} paid {} for this loan to get the building. It will take {} instead, up to 35% over what it paid, against {} owed.",
+        return Some(PayoffQuote { px, bal, open: true, why: format!("{lender} paid {} for this loan to get the building. It will take a payoff of {}, up to 35% over what it paid, against {} owed.",
             money(held.paid.0), money(px), money(bal)) });
     }
     let value = cr::owned_holding_value(s, dv, p, snap, &h);
@@ -467,9 +467,9 @@ pub fn payoff_quote(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     let auction = town.read(s, |lp, recs, lot_for| super::bidround::forced_sale_price(s, lp, recs, &rec, bbl, value, lot_for(&rec).as_ref()));
     let open = pr > 0.25 || auction < bal;
     let px = round(min(bal, max(auction, bal * (0.98 - 0.26 * pr)) * (1.04 - 0.10 * pr)));
-    let why = if !open { format!("{lender} has the capital to wait, and the building is worth more than the loan. There is no discount here.") }
-        else { format!("{lender} would get about {} at an auction, and it would take two years. It will take {} today against {} owed: {}",
-            money(round(auction)), money(px), money(bal), if pr > 0.5 { "it needs the capital more than it needs your building." } else { "your cash is worth more to it than your building." }) };
+    let why = if !open { format!("{lender} has the capital to wait, and the building is worth more than the loan. No discount.") }
+        else { format!("{lender} would get about {} at auction, two years from now. It will take {} today against {} owed: {}",
+            money(round(auction)), money(px), money(bal), if pr > 0.5 { "it is short of capital." } else { "it prefers cash to the building." }) };
     Some(PayoffQuote { px, bal, why, open })
 }
 

@@ -634,7 +634,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
           <div className="modal-kicker">Bids, {address}</div>
           <div className="modal-title">{usd(top.b.price)} from <FirmLink name={top.b.name} id={top.b.firmId} /></div>
           <div className="modal-sub">
-            {live.length > 1 ? `Best of ${live.length}. ` : ""}{second ? `Second ${usd(second.b.price)}. ` : ""}Asking {usd(sale.ask)}.
+            {live.length > 1 ? `Best of ${live.length}. ` : ""}{second ? `Second ${usd(second.b.price)}. ` : ""}{top.b.expiresM !== undefined ? `Expires ${monthLabel(top.b.expiresM)}. ` : ""}Asking {usd(sale.ask)}.
           </div>
           <SaleCosts h={h} price={top.b.price} first={[
             ["Against asking price", overUnder(top.b.price, sale.ask), top.b.price < sale.ask ? "neg" : ""],

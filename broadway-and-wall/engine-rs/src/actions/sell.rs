@@ -272,12 +272,12 @@ fn counter_bid(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &s
     }
     let mv = mv.unwrap();
     if mv.kind == "accept" {
-        { let b = bids_of(s, bbl); b[i].price = JsNum(px); b[i].note = "Agreed to your counter.".into(); crate::month::sales::rank_bids(b); }
+        { let b = bids_of(s, bbl); b[i].price = JsNum(px); b[i].expiresM = Some(crate::month::sales::good_until(m.0)); b[i].note = "Agreed to your counter.".into(); crate::month::sales::rank_bids(b); }
         news(s, NewsItemKind::Deal, format!("Bid raised · {} · {name} · {} from {}.", rec.address, money(px), money(b0.price.0)));
         return Answer::msg(format!("Bid raised to {}.", money(px)));
     }
     if mv.kind == "counter" {
-        { let b = bids_of(s, bbl); b[i].price = JsNum(mv.price); b[i].note = format!("Countered at {}.", money(mv.price)); crate::month::sales::rank_bids(b); }
+        { let b = bids_of(s, bbl); b[i].price = JsNum(mv.price); b[i].expiresM = Some(crate::month::sales::good_until(m.0)); b[i].note = format!("Countered at {}.", money(mv.price)); crate::month::sales::rank_bids(b); }
         news(s, NewsItemKind::Info, format!("Counter · {} · {name} countered at {} from {}.", rec.address, money(mv.price), money(b0.price.0)));
         return Answer::msg(format!("{name} countered at {}.", money(mv.price)));
     }
@@ -306,6 +306,7 @@ fn best_and_final(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl:
     }
     crate::month::negotiation::deadline_round(&mut xs, 3);
     let (mut walked, mut lifted) = (0.0, 0.0);
+    let good = crate::month::sales::good_until(s.month.0);
     let ns = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap();
     let bids = ns.bids.as_mut().unwrap();
     for (j, e) in xs.iter().enumerate() {
@@ -314,6 +315,7 @@ fn best_and_final(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl:
         if e.dropped { b.dropped = Some(true); walked += 1.0; continue; }
         if e.price > b.price.0 { lifted += 1.0; }
         b.price = JsNum(e.price);
+        b.expiresM = Some(good);
         if known[j] { b.max = Some(JsNum(e.walk)); }
     }
     ns.round = Some(JsNum(1.0));

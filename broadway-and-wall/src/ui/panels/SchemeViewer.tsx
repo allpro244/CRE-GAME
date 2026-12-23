@@ -27,12 +27,17 @@ interface SchemeViewerProps {
   /** the part of it to look at, close up, and what the design is called (NativeSchemeViewer) */
   part?: "street" | "wall" | "top";
   title?: string;
+  /** a line of your own in its corner; the lot before anything is chosen for it (NativeSchemeViewer) */
+  says?: string;
+  lot?: number;
+  bare?: boolean;
 }
 
 export default function SchemeViewer(props: SchemeViewerProps) {
   const [failed, setFailed] = useState(false);
   return GODOT && !failed
     ? <NativeSchemeViewer {...props} onFailure={() => setFailed(true)} />
+    : props.bare ? <div style={{ height: props.height ?? 300 }} />      // (an empty lot is Godot's to draw)
     : <StandaloneSchemeViewer {...props} />;
 }
 

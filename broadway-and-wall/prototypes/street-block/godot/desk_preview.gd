@@ -201,6 +201,7 @@ func _standing(city: Node3D, bbl: String) -> Dictionary:
 # The building's street front: a design's own, else the side of its ground the library would seat one by, or without the
 # library the longest side.
 const TURNED := 0.62     # radians round the corner, so a second side shows
+var looks := Vector2.DOWN      # out of its street front, east and north
 func _face(bbl: String) -> void:
 	var ring: PackedVector2Array = World._ccw(model._footing(item,model.lot_ring[bbl]))
 	var a := ring[0]
@@ -220,6 +221,7 @@ func _face(bbl: String) -> void:
 	facing = atan2(at.x,-at.y)
 	door = Vector3((a.x+b.x)*0.5,0.0,-(a.y+b.y)*0.5)
 	front = Vector3(b.x-a.x,0.0,a.y-b.y)*(1.0 if corner else -1.0)
+	looks = out
 
 # What the scheme stands as (mason.gd shown), and the designs its lot takes at this height.
 func _stands() -> Dictionary:
@@ -283,6 +285,35 @@ func highlight(tier: Array) -> void:
 	marker.surface_end()
 	selection.mesh = marker
 
+# THE LOT WITH NOTHING ON IT YET: seen with the room above it that the tallest building it may start from needs (`tall`,
+# metres), so the view stands still while the page tries one after another; and its edge marked on the ground.
+const ON_LOT := 1.9
+func _plot(tall: float) -> AABB:
+	var out := AABB()
+	for p in model.lot_ring[str(item.bbl)]:
+		var at := Vector3(p.x,0.0,-p.y)
+		out = AABB(at,Vector3(0.0,maxf(tall,8.0),0.0)) if out.size.y==0.0 else out.expand(at)
+	return out
+func _stake() -> void:
+	var ring := World._ccw(model.lot_ring[str(item.bbl)])
+	var tape := SurfaceTool.new()
+	tape.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tape.set_normal(Vector3.UP)
+	var wide := clampf(bounds.size.length()*0.012,0.35,1.2)
+	for i in ring.size():
+		var a := ring[i-1]
+		var b := ring[i]
+		var along := (b-a).normalized()*wide*0.5
+		var side := Vector2(along.y,-along.x)
+		var q := [a-along+side,b+along+side,b+along-side,a-along-side].map(func(v): return Vector3(v.x,0.24,-v.y))
+		for k in [0,1,2,0,2,3]: tape.add_vertex(q[k])
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	paint.albedo_color = Color(1.0,0.69,0.15)
+	tape.set_material(paint)
+	selection.mesh = tape.commit()
+
 # A missing or broken number from the page (NaN arrives as null) reads as NAN.
 static func _number(v: Variant) -> float:
 	return float(v) if v is float or v is int else NAN
@@ -299,6 +330,7 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 	for v in asked: sound = sound and is_finite(v)
 	var aim := {}
 	if sound and snug: aim = _fill(_outline(box,str(view.get("part",""))),asked[0]+facing,asked[1],asked[4],asked[5],view.get("part","")=="street")
+	elif sound and view.has("lot"): aim = _aim(_plot(_number(view.lot)),asked[0]+facing,asked[1],asked[2],asked[3],asked[4],asked[5],ON_LOT)
 	elif sound: aim = _aim(box,asked[0]+facing,asked[1],asked[2],asked[3],asked[4],asked[5],ON_BLOCK if _on_block(view) and str(view.get("part",""))=="" else 1.2)
 	if not sound or not aim.at.is_finite() or not aim.center.is_finite() or not is_finite(aim.distance) or not is_finite(aim.far):
 		refused += 1
@@ -346,8 +378,10 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 	camera.look_at_from_position(aim.at,aim.center)
 	var street := _on_block(view) and hood!=null and hood.made
 	light.directional_shadow_max_distance = aim.distance+(160.0 if street else bounds.size.length())
+	model.visible = not view.get("bare",false)
 	_block(street)
 	highlight(view.get("tier",[]))
+	if not model.visible: _stake()
 	return true
 
 # The longer side of a picture may measure as much as the page asks for (NativeSchemeViewer.tsx STANDING): one cut shorter
@@ -499,7 +533,7 @@ func take(request: Dictionary, city: Node3D) -> bool:
 	return not item.is_empty()
 
 
-const AIMS := ["az","el","zoom","pan","width","height","tier","part","hood"]     # all that aims the camera or changes what it sees
+const AIMS := ["az","el","zoom","pan","width","height","tier","part","hood","lot","bare"]     # all that aims the camera or changes what it sees
 var shown: Array = []     # the picture the page has: [the view, what is lit under the pointer, what is picked]
 func capture(request: Dictionary, city: Node3D, sun: DirectionalLight3D, reply: Callable) -> void:
 	serial += 1
@@ -509,6 +543,7 @@ func capture(request: Dictionary, city: Node3D, sun: DirectionalLight3D, reply: 
 		reply.call(response)
 		return
 	var view: Dictionary = request.view
+	response.looks = [looks.x,looks.y]
 	if not _make_block(city,view): response.more = true
 	var aim := AIMS.map(func(k): return view.get(k))
 	aim.append(hood!=null and hood.made)

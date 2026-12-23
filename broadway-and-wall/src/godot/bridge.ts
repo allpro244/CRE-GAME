@@ -87,8 +87,13 @@ let lotRings: LotRings | undefined;
 let deskId = 0;
 let cachedScheme = "", cachedSkin = "";
 /** `k`: the piece of the leases under the pointer (0 none). `same`: the picture the page has still holds, and none came. */
-interface DeskReply { jpeg?: string; k?: number; same?: boolean; more?: boolean }
+interface DeskReply { jpeg?: string; k?: number; same?: boolean; more?: boolean; looks?: [number, number] }
 const deskReplies = new Map<number, (r: DeskReply) => void>();
+/** Which way each building's street front looks, east and north, once Godot has drawn it (desk_preview.gd _face). */
+const looks = new Map<string, [number, number]>();
+const lookers = new Set<() => void>();
+export const looksOf = (bbl: string) => looks.get(bbl);
+export const onLooks = (tell: () => void) => { lookers.add(tell); return () => { lookers.delete(tell); }; };
 export function closeDeskPreview() {
   cachedScheme = cachedSkin = "";
   deskReplies.clear();
@@ -102,6 +107,8 @@ export interface DeskView {
   /** look at one part of the building (its street front, a piece of its wall, its roof), from a person's height across
    *  the street (`el` 0 is level, more looks up), and without the buildings around it */
   part?: "street" | "wall" | "top"; walk?: boolean; hood?: boolean;
+  /** the lot before anything is chosen for it, seen with this much room above it (metres), and with nothing on it (`bare`) */
+  lot?: number; bare?: boolean;
   /** the view's own size on the page, which the hatches are drawn to */
   across?: number; down?: number;
   /** the pointer's place on the picture (0 to 1), or what is lit from elsewhere; and what is picked */
@@ -125,6 +132,11 @@ export function requestDeskPreview(p: DesignPreview, view: DeskView,
     const drawn = !!(r.jpeg || r.same);
     cachedScheme = drawn ? key : "";
     cachedSkin = drawn ? skinKey : "";
+    const was = looks.get(p.bbl);
+    if (r.looks && (was?.[0] !== r.looks[0] || was[1] !== r.looks[1])) {
+      looks.set(p.bbl, r.looks);
+      lookers.forEach((tell) => tell());
+    }
     callback(r.jpeg || null, r);
   });
   send({ t: "deskPreview", id, item, view, skin: skinKey === cachedSkin ? undefined : skin ?? null });

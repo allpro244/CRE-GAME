@@ -80,8 +80,9 @@ for (const x of lotsNow(g)) {
     if (prev && p.sf > prev.sf && p.bid && prev.bid) {
       // (between the town's own builders: the out-of-town builder's site team is a sum per job, so its bid falls with size)
       if (p.bid.gc !== E.OUT_OF_TOWN && prev.bid.gc !== E.OUT_OF_TOWN) { monoOf++; if (p.bid.markup >= prev.bid.markup - 1e-12) mono++; }
-      // hard cost per foot, with the height premium taken out by comparing against the bid alone
-      costOf++; if (p.hardCost / p.sf >= prev.hardCost / prev.sf * (1 + p.bid.markup) / (1 + prev.bid.markup) * 0.98) costUp++;
+      // hard cost per foot, with the height premium taken out by comparing against the bid alone; between plans of the same
+      // uses only (a second floor turns an office's ground floor into shops, which cost less a foot on a floor that wide)
+      if (Object.keys(p.mix).join() === Object.keys(prev.mix).join()) { costOf++; if (p.hardCost / p.sf >= prev.hardCost / prev.sf * (1 + p.bid.markup) / (1 + prev.bid.markup) * 0.98) costUp++; }
     }
     prev = p;
     // the largest job the purse carries and a town builder wins is the one to break ground on

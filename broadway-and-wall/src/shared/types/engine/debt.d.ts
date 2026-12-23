@@ -96,12 +96,9 @@ export declare function deskAdvice(quotes: {
  */
 export declare function conditionOk(p: LoanProduct, condition: string | undefined, spec?: number): boolean;
 /**
- * THE MINIMUM CHEQUE, IN THIS TOWN'S MONEY. A desk's minimum is a fact about
- * its cost of underwriting against the yield on the loan, and it is written
- * for the buildings the desk actually sees: a regional in a city of $1M
- * buildings writes $750K loans or writes nothing. Scaled by the town's
- * median built value over the reference (`loanScale`), floored so a desk
- * never underwrites a loan smaller than the file costs.
+ * THE MINIMUM CHEQUE. A desk's minimum is a fact about its cost of
+ * underwriting against the yield on the loan. It moves with prices in general,
+ * in steps, and not with what this town's buildings are worth.
  */
 /**
  * THE HOLD SIZE, IN THIS TOWN'S MONEY. The $6M/$25M constants were written for
@@ -124,8 +121,8 @@ export declare function windowOpen(s: GameState, p: LoanProduct): boolean;
  * builds and a tripped covenant or a notice sours. A desk that has never seen
  * the borrower reads 20. It no longer prices the coupon (competitor rebuild
  * step 9.08b: the record below does, for every borrower); it still earns the
- * advance (`relAdvance`), the hometown bank's slack in a crunch, and the
- * desk's patience with an extension (`deskWillExtend`).
+ * hometown bank's slack in a crunch and the desk's patience with an extension
+ * (`deskWillExtend`).
  *
  * ONE FILE, WHOEVER THE BORROWER (step 9.08a). The player's lives on
  * `s.lenderRel`, a firm's on `r.lenderRel` (rivalDebt.ts rivalRelOf); both
@@ -265,6 +262,9 @@ export declare function nameLimit(l: {
     book: number;
     capital: number;
 }): number | null;
+/** What this lender has left to lend you: that limit less what you owe it, or its own spare capital, whichever is less.
+ * null: neither holds it (the first month). */
+export declare function lenderRoom(l: { name?: string }): number | null;
 /** Each lender now: lending as usual, lending less, stopped or closed; since when (absent: before the record began), why, and when it came back. */
 export declare function lendingDesks(s: GameState): LendingDesk[];
 export interface LendingDesk { name: string; now: "lending" | "less" | "stopped" | "closed"; since?: number; why?: string; backM?: number }
@@ -364,12 +364,12 @@ export declare function underwritingStandards(s: GameState): number;
 /** One word for the standards index, for a card or a docket. */
 export declare function standardsWord(st: number): string;
 /**
- * A FILE EARNS ADVANCE. Years of quiet, performing paper with one desk are
- * worth up to four points of proceeds there and nothing anywhere else, on a
- * convex curve of the file. (The coupon is the record's price, the same at
- * every desk: `relDiscount`, step 9.08b.)
+ * WHAT A BANK TAKES OFF YOUR RATE BECAUSE YOU ALREADY BORROW THERE, in points:
+ * 0 at a lender that is not a bank, and at one with a loan of yours in trouble.
+ * Firms and private owners get the same (rivaldebt.rs Regular). `relDiscount`
+ * is this and your record together.
  */
-export declare function relAdvance(s: GameState, p: LoanProduct): number;
+export declare function regularOff(s: GameState, lender: string): number;
 /**
  * A DESK'S VIEW OF HOW A CLASS'S VALUES MOVE: volatility and drift, a year,
  * in logs. The local tape weighted by its years against the national record
@@ -876,8 +876,12 @@ export interface RefiQuote {
     ltvMaintenance: boolean;
     advanceLtv: number;
     noiUw: number;
-    /** The coverage covenant this paper carries — what the ratio has to stay above. */
+    /** The coverage this lender sizes to: the least it wants when the loan closes. */
     minDSCR: number;
+    /** The coverage the loan must keep once closed, at the most it lends (shared/debt.ts coverageKept for less). 0: never tested. */
+    keepsDSCR: number;
+    /** Months between those tests; absent, every quarter. */
+    testM?: number;
     binding: string;
     /**
      * The rest of the sentence. `binding` names the test; this says why that

@@ -205,7 +205,7 @@ pub fn settle_foreclosures(s: &mut GameState, p: &P) {
         let mut li: Listing = serde_json::from_value(v).unwrap();
         // numbers set on the struct: a NaN (an as-is value on a market that cannot price it) stays as TypeScript's null
         li.ask = JsNum(lst); li.reserve = Some(JsNum(reserve));
-        if own { li.loanBasis = Some(JsNum(min(est, max(0.0, owed)))); li.mark = Some(JsNum(est)); li.reoBook = Some(JsNum(lst)); li.reoLoss = Some(JsNum(reo_loss)); li.reoShare = Some(JsNum(held)); }
+        if own { li.loanBasis = Some(JsNum(min(est, max(0.0, owed)))); li.mark = Some(JsNum(est)); li.reoBook = Some(JsNum(min(lst, max(0.0, owed)))); li.reoLoss = Some(JsNum(reo_loss)); li.reoShare = Some(JsNum(held)); }
         s.listings.push(li);
         let m = s.month;
         s.lastTradeM.get_or_insert_with(JsMap::new).set(&f.bbl, m);

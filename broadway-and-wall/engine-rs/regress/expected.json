@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "e10d2e0630c4b34c",
-  "month": 1,
+  "fnv": "bea8b3b5275a9fa6",
+  "month": 1.0,
   "cash": 2505701,
-  "why": "#1912: wide buildings cost less a foot, a warehouse's second floor is not free, conversions at 72% of new, one replacement cost"
+  "why": "#1917: lenders price, size, limit and lose like real ones"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "130c264c659a5df6",
-  "month": 13,
+  "fnv": "d265adfc901d7caa",
+  "month": 13.0,
   "cash": 1856760.018202153,
-  "why": "#1912: wide buildings cost less a foot, a warehouse's second floor is not free, conversions at 72% of new, one replacement cost"
+  "why": "#1917: lenders price, size, limit and lose like real ones"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "95ff7dcb76d32c98",
-  "month": 61,
+  "fnv": "e4b3deba2305619c",
+  "month": 61.0,
   "cash": 1978057.8807033922,
-  "why": "#1912: wide buildings cost less a foot, a warehouse's second floor is not free, conversions at 72% of new, one replacement cost"
+  "why": "#1917: lenders price, size, limit and lose like real ones"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b4ad13b85b07779e",
-  "month": 121,
+  "fnv": "3b85cf3a2032a1de",
+  "month": 121.0,
   "cash": 988516.050916745,
-  "why": "#1912: wide buildings cost less a foot, a warehouse's second floor is not free, conversions at 72% of new, one replacement cost"
+  "why": "#1917: lenders price, size, limit and lose like real ones"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "6b649efced333105",
-  "month": 240,
+  "fnv": "ed714832e4d32b39",
+  "month": 240.0,
   "cash": 137940.05721293157,
-  "why": "#1912: wide buildings cost less a foot, a warehouse's second floor is not free, conversions at 72% of new, one replacement cost"
+  "why": "#1917: lenders price, size, limit and lose like real ones"
  }
 }

@@ -226,8 +226,8 @@ pub fn init_rivals(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
             let c = initial_condition(rec);
             let v = { let mk = crate::month::land::market_of(&s.econ); let lp = crate::month::value::LandPx::new(&s.econ, mk.as_ref()); crate::month::value::asset_value(&lp, rec, &s.econ, c, None) };
             let (debt, noi) = opening_loan(s, rec, v, ltv);
-            let ask = crate::month::rivaldebt::Ask { klass: Some(rec.class.as_str()), stab: None, condition: Some(c), opening: true, record: false };
-            if crate::month::rivaldebt::originate_row(s, i, bbl, debt, v, noi, ask, true) {
+            let ask = crate::month::rivaldebt::Ask { klass: Some(rec.class.as_str()), condition: Some(c), opening: true, ..Default::default() };
+            if crate::month::rivaldebt::originate_row(s, i, bbl, debt, v, noi, ask, true) > 0.0 {
                 let m = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).map_or(f64::NAN, |x| x.originM.0);
                 first_loan_m = min(first_loan_m, m);
             }
@@ -291,7 +291,7 @@ pub fn restrike_opening_books(s: &mut GameState, parcels: &JsMap<ParcelRecord>) 
                 }
             } else if debt > 0.0 {
                 let c = crate::month::holding::initial_condition(rec);
-                let ask = crate::month::rivaldebt::Ask { klass: Some(rec.class.as_str()), stab: None, condition: Some(c), opening: true, record: false };
+                let ask = crate::month::rivaldebt::Ask { klass: Some(rec.class.as_str()), condition: Some(c), opening: true, ..Default::default() };
                 crate::month::rivaldebt::originate_row(s, i, bbl, debt, v, noi, ask, true);
             }
             basis += v;

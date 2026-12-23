@@ -286,9 +286,9 @@ export function buildDocket(
   // is more than 5% of cash, the docket says so ahead of time. 5% is a
   // display threshold: a cheque a principal would want to hear about first.
   if (parcels && !game.noAutoCure) {
-    const testM = nextCovenantTestMonth(month);
     for (const [bbl, h] of Object.entries(game.holdings)) {
       const loan = h.loan;
+      const testM = nextCovenantTestMonth(month, loan ?? undefined);
       const rec = loan ? parcels[bbl] : undefined;
       if (!loan || !rec || loan.minDSCR <= 0 || month < (loan.holidayUntilM ?? loan.originM + 12)) continue;
       const d = dscr(rec, game, h);

@@ -601,6 +601,10 @@ export interface Loan {
      * yet tested — an old save starts clean and is tested at its next quarter end.
      */
     dscrFail?: boolean;
+    /** A bond loan: failing its coverage test keeps the spare cash and is no default. */
+    trap?: boolean;
+    /** Months between coverage tests: 12 on a bank's loan. Absent, every quarter. */
+    testM?: number;
     /**
      * MONTHS IN BREACH, CONSECUTIVELY.
      *
@@ -5531,11 +5535,8 @@ export interface GameState {
     /** What lending did: the Lenders page's chart, who pulled back and why, and last year's best loans (creditnews.rs, bestloan.rs). */
     creditLog?: CreditLog;
     /**
-     * THE SIZE OF A LOAN IN THIS TOWN. Every desk's minimum cheque was a number
-     * written for a city of $4M buildings; in a city whose median building is
-     * worth $1M the regional's $2.5M minimum quoted 9% of the tape and the
-     * conduit's $10M none of it. Median built value over the reference,
-     * clamped 0.25-4, recomputed yearly — see cityLoanScale.
+     * Only in saves from before minimum loans stopped following the town's
+     * building values; nothing reads it.
      */
     loanScale?: number;
     /** Loans in default and what is being done about them. See engine/workout.ts. */
@@ -6710,6 +6711,8 @@ export interface CityLoan {
      * any loss. Absent = all of it.
      */
     share?: number;
+    /** Times its lender has given it more time (T.EXTENSIONS_MAX at most). */
+    extensions?: number;
 }
 /** A private owner's mortgage (streetLoans.ts). */
 export interface StreetLoan {

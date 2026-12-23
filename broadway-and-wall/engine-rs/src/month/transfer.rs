@@ -5,7 +5,7 @@
 //! `moveRivalLedger`, streetLoans.ts `noteRegisterBuy` and `ownerSells`, and
 //! devTeam.ts `sizeDevTeam`.
 
-use crate::jsnum::{max, round};
+use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
 use super::maturities::Town;
@@ -68,8 +68,11 @@ pub fn firm_sells(s: &mut GameState, town: &Town, i: usize, bbl: &str, price: f6
     let jv = take_jv(&mut s.rivals[i], bbl);
     forget(s, i, bbl);
     let costs = super::firmplans::street_sale_cost(price, s);
-    let relief = rivaldebt::settle_sale(s, i, bbl, price, tax + costs);
-    let net = price - relief - tax - costs;
+    let early = rivaldebt::exit_penalty(s, &s.rivals[i], bbl);
+    let relief = rivaldebt::settle_sale(s, i, bbl, price, tax + costs + early);
+    // (paid out of the sale as far as it goes, as a private owner's is)
+    let penalty = min(early, max(0.0, price - relief - tax - costs));
+    let net = price - relief - tax - costs - penalty;
     let partners_out = seller::jv_lp_take(jv.as_ref(), net, s.month.0);
     s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + (net - partners_out));
     if outside { s.registerBuys.get_or_insert_with(JsMap::new).set(bbl, GameStateRegisterBuysEntry { px: JsNum(max(0.0, round(price))), from: format!("rival:{id}") }); }
@@ -77,7 +80,7 @@ pub fn firm_sells(s: &mut GameState, town: &Town, i: usize, bbl: &str, price: f6
     if -partners_out != 0.0 { let mut r = s.rivals[i].clone(); workout::note_flow(s, &mut r, -partners_out, false); s.rivals[i] = r; }
     let mut led = led;
     if let Some(l) = led.as_mut() {
-        firmops::tag_ledger(l, s.month.0, "sold", price - costs);
+        firmops::tag_ledger(l, s.month.0, "sold", price - costs - penalty);
         if row_debt > 0.0 { firmops::tag_ledger(l, s.month.0, "borrowed", -row_debt); }
     }
     let month = s.month.0;

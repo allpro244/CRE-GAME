@@ -408,6 +408,86 @@ lender's appetite must be added to the `held_back` list in `lenders.rs`, or the 
 won't name it. The one-borrower limit shown is now the engine's own (`facility.rs
 name_limit`).
 
+## How lenders price, size and lose (2026-12-23, `LENDING_REALISM_STUDY.md` rows 2 to 8 and 10)
+
+**Losses stop at the debt, and a bank bears all of its own.**
+A building taken back is carried at no more than the loan. What a sale brings past the
+debt goes to the owner who lost it. A bank's capital here is its property loans' 27%
+share of the whole bank's. It bears 27% of each property loss, and now also what the
+other 73% of the bank loses past a normal year (`lenders.rs`, from unemployment and
+its rise). A good year hands a little back.
+
+**What each lender's own money costs, and the losses it sees coming (`pricing.rs`).**
+Meridian pays what its bond buyers ask, which follows the corporate bond market and
+runs ahead of it past 2 points (`bond_buyers_spread`). Cordage's lines cost more as
+national credit shuts (`fund_line_spread`). Its partners want 4.5 points over the
+short rate, not a flat 12%, and its points at closing count toward that: on the bridge
+loan (2 points over 3 years) they cover it, on the mezzanine loan (2.5 over 7) they
+do not and the rate carries the rest (`fund_capital_charge`). Its monthly accounts hold it to
+the same sum (`fund_partners`), and its lines' cost moves with the short rate the month
+its loans' does. Every lender's expected loss is its own record moved
+toward next year's losses (`losses_ahead`: the New York Fed's CLASS model on this
+year's write-offs and the fall in prices), by the share of the loan's life they last.
+Sources are beside each number.
+
+**A bid uses the loan the closing will get (`rivaldebt.rs most_lent`).**
+A buyer's price is built on the largest loan any open lender with room would write
+that month on that building, not on one bank's price sheet. A lender that shuts or
+runs out of room takes its loan out of the bid.
+
+**A loan is weighed all in (`quote.rs carried_cost`).** Rate, points, a
+floating loan's rate cap and the charge for paying off early, spread over the years the
+borrower means to keep the building: a fund's plan, a private owner's 12, else 10.
+Firms now pay the early payoff charge when they sell, as you and private owners do.
+
+**One rulebook for every borrower.** You, the firms and the private owners
+meet the same tests at a lender. The code for each is in one place.
+
+| Test | Rule | Where |
+|---|---|---|
+| Most to one borrower, local bank | three quarters of the legal limit: 15% of the whole bank's capital | `rivaldebt.rs name_limit` |
+| Most to one borrower, national bank | its biggest loan | same |
+| Most to one borrower, conduit, agency, insurer, fund | none: it sells the loan on or has a parent behind it | same |
+| Spare capital | capital over its target, less its loans | `rivaldebt.rs room_of`, `playerquote.rs concentration_room_why` |
+| A loan it already has | comes back to it when it is refinanced, and counts as room | `paid_back`, `old` |
+| Too much of one building type | it lends a smaller share on that type | `quote.rs class_cut` |
+| Maturity nobody will refinance | the lender decides (`workout::desk_will_extend`): 12 months at its own terms, then default. The paydown it asks for is paid in cash or there is no extension; a fee the borrower cannot pay goes on the loan. Twice at most (a judgement: no source gives a limit) | `maturities.rs`, `streetloans.rs roll_balloon`, `playerworkout.rs` |
+
+There is no lender of last resort: the loan nobody would write, which the firms and
+private owners could always get, is gone. A lender short of room writes what it has
+room for, to any borrower. A firm's finished project that no lender will refinance in
+full keeps its construction lender's loan, on the terms yours does.
+
+**Loan minimums move in steps (`quote.rs loan_min`).** A lender's smallest
+loan is its table figure raised a quarter at a time as prices pass each step. It no
+longer grows with the town's building values, which had Bowline and Meridian refusing
+93 to 95% of mid-size buildings by year 20.
+The figures themselves: $1M for the two bigger banks and the national one, $2M for the
+insurers, the bond lender and the agency. The bond lender's and the agency's are from
+sources (`tables.rs PRODUCT_ROWS`); the banks' and insurers' are a judgement. The minimum
+is tested on the loan asked, not on the most the lender would write.
+
+**A bank gives its own borrowers a better rate (`rivaldebt.rs Regular`).**
+0.10 points off at a bank that already has a loan of yours, a firm's or a private
+owner's, while every loan there is paid on time. Nothing at insurers, Meridian,
+Keystone or Cordage. The evidence is on company loans (0.10 to 0.17), so the low end is
+used, and it is weak for property. The larger loans a good file used to earn, up to 4
+points of value and only for you, are gone: no evidence for them, and nobody else got
+them.
+
+**Each lender tests a loan the way it does in life.** (`playerloans.rs coverage_test`)
+
+| Lender | Coverage the loan must keep | Tested | If it fails |
+|---|---|---|---|
+| Banks | The bank's usual minimum, or the level it was made at if that is lower | Each December, on the year's income. Every quarter once it has failed | Spare cash pays down the loan. A default file after two years |
+| Meridian (bonds) | 0.25 under the coverage at closing, between 1.10 and 1.20 | Each quarter end | Spare cash pays down the loan until coverage has stood 0.05 higher for two quarters. Never a default |
+| Pelican, Ashford, Keystone | None after closing | Never | |
+| Cordage | As before | Each quarter end | As a bank |
+
+Sources: [Webster Bank, 2019](https://www.sec.gov/Archives/edgar/data/1037390/000103739019000079/c390-20191220ex1018fc536.htm) and [Rabobank](https://www.sec.gov/Archives/edgar/data/1036188/000114036112028840/ex10_1.htm) for the banks, [a 2025 bond prospectus](https://www.sec.gov/Archives/edgar/data/2063020/000153949725001282/n5034_x2-premktts.htm) for the bonds. Two bank loans is a thin sample. A loan signed before this change keeps the test it was signed with. That insurers and the agency test nothing after closing is a judgement with no source of its own. Competitors' loans have no covenants: only yours do.
+
+**What is still not real.** Keystone writes about 70% of new apartment loans; agencies made 41% in 2024 ([MBA](https://www.mba.org/news-and-research/newsroom/news/2025/09/04/multifamily-lending--increased-17-percent-to--289-billion-in-2024)). In life a regulator caps them. Competitors' and private owners' loans have no covenants. The four construction lenders still promise more than their capital covers (row 11). Holding them to it cut building by more than a third in two test cities, because the game has only those four and no way for a bank to share a large loan with others, as real banks do.
+
 ## The facility: a covenant miss is a trap, not a foreclosure (2026-10-14)
 
 A crossed facility used to accelerate twelve months after a coverage test

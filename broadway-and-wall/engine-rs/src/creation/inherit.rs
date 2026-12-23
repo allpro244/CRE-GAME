@@ -128,7 +128,7 @@ pub fn inherit_portfolio(s: &mut GameState, parcels: &JsMap<ParcelRecord>) -> Ve
             let full = crate::month::playerquote::quote(s, &prod, value, noi, Some(rec.class.as_str()), stab, Some(grade), None, None).principal;
             let lev = if full > 0.0 { min(1.0, (FAMILY_LTV * value) / full) } else { 0.0 };
             if lev > 0.0 {
-                let loan = crate::month::balloon::originate(s, &prod, value, noi, lev, Some(grade), Some(rec.class.as_str()), stab, None, None, None);
+                let loan = crate::month::balloon::originate(s, &prod, value, noi, lev, Some(grade), Some(rec.class.as_str()), stab, None, None, None, None);
                 let hh = s.holdings.get_mut(&bbl).unwrap();
                 hh.loan = match loan { Some(l) => crate::state::Nullable::Val(l), None => crate::state::Nullable::Null };
             }

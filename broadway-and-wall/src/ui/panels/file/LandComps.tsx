@@ -20,10 +20,10 @@ export function LandComps({ game, parcels, bbl }: { game: GameState; parcels: Pa
     <div className="tb-scroll"><table className="tb">
       <thead><tr><th>Land sales nearby</th><th className="n">Price</th><th className="n">Price/sf</th><th className="n">Lot</th><th className="n">Sold</th><th className="n">Location</th><th className="n">Distance</th></tr></thead>
       <tbody>
-        {rows.length === 0 && <tr><td colSpan={7}>None in {LAND_COMP_WINDOW_M / 12} years</td></tr>}
+        {rows.length === 0 && <tr><td colSpan={7}>None in {LAND_COMP_WINDOW_M / 12} yr</td></tr>}
         {rows.map((c) => (
           <tr key={c.bbl}>
-            <td>{c.address}{c.forced ? ", forced sale" : c.offMarket ? ", off-market" : ""}</td>
+            <td>{c.address}{c.forced ? ", distressed" : c.offMarket ? ", off market" : ""}</td>
             <td className="n">{usd(c.price)}</td>
             <td className="n">${c.psf.toFixed(c.psf < 100 ? 2 : 0)}</td>
             <td className="n">{sf(Math.round(c.lotSf))}</td>

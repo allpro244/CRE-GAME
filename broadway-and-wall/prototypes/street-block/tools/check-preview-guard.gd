@@ -79,6 +79,11 @@ func run() -> void:
 						if desks.size()>1: expect(state(desks[0])==state(desks[1]),"same as before: %s" % view)
 	expect(desk.refused==0,"no good view is refused")
 	expect(desk.frame(good,sun),"a good view is framed")
+	# a picture has the shape it was asked for, or the page squeezes the building into its own (1600: NativeSchemeViewer.tsx STANDING)
+	for wh in [[1000,1250],[1280,1600],[1600,1000],[420,560]]:
+		desk.frame(good.merged({"width":wh[0],"height":wh[1]},true),sun)
+		expect(desk.size==Vector2i(wh[0],wh[1]),"%s comes as %s" % [wh,desk.size])
+	desk.frame(good,sun)
 	var kept := state(desk)
 	for key in ["az","el","zoom","pan","width","height"]:
 		for bad in [NAN,INF,-INF,null]:

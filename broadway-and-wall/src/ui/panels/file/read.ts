@@ -554,7 +554,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     // breach. It was shown as an urgent breach the month it delivered.
     const holidayUntil = h.loan ? (h.loan.holidayUntilM ?? h.loan.originM + 12) : month;
     if (month < holidayUntil) {
-      out.push({ key: "dscr", tone: "watch", verb: "DSCR below minimum", line: `${cover}Not tested until ${monthLabel(holidayUntil)}, then quarterly.`, act: { kind: "bench", mode: "debt", label: "Open debt" } });
+      out.push({ key: "dscr", tone: "watch", verb: "DSCR below minimum", line: `${cover}First test ${monthLabel(nextCovenantTestMonth(month, h.loan ?? undefined))}.`, act: { kind: "bench", mode: "debt", label: "Open debt" } });
     } else {
       // THE CURE RECORD (playtest I2): the firm's automatic cures took
       // principal out of cash at each failed test and the file never said

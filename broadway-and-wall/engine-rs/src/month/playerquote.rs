@@ -61,10 +61,10 @@ pub fn concentration_room(s: &GameState, p: &Product, klass: Option<&str>) -> (f
     (m, r)
 }
 /// How far this lender will go for you: (the share of its loan it still writes on this class, what it has left to lend you,
-/// what cut the first, what holds the second). The room is the one every borrower meets (rivaldebt.rs room_of): its limit
+/// what cut the first, what holds the second: "capital" or "borrower", and its sentence). The room is the one every borrower meets (rivaldebt.rs room_of): its limit
 /// on one name less what you owe it, or its spare capital, whichever is less. The loan being paid off (`old`: its lender
 /// and what is owed) comes back to that lender and counts in both.
-pub fn concentration_room_why(s: &GameState, p: &Product, klass: Option<&str>, old: Option<(&str, f64)>) -> (f64, f64, Option<String>, Option<String>) {
+pub fn concentration_room_why(s: &GameState, p: &Product, klass: Option<&str>, old: Option<(&str, f64)>) -> (f64, f64, Option<String>, Option<(&'static str, String)>) {
     let Some(l) = s.lenders.as_deref().unwrap_or(&[]).iter().find(|l| l.name == p.lender) else { return (1.0, f64::INFINITY, None, None) };
     // (before the first month the lenders' books are still being opened, as rivaldebt.rs room_of has it)
     if s.month.0 == 0.0 && l.book.0 <= 0.0 { return (1.0, f64::INFINITY, None, None); }
@@ -75,9 +75,9 @@ pub fn concentration_room_why(s: &GameState, p: &Product, klass: Option<&str>, o
     let name_room = rivaldebt::name_limit(s, l) - yours;
     let spare = if s.month.0 == 0.0 { f64::INFINITY } else { l.capital.0 / max(0.01, rivaldebt::target_capital(&l.name)) - l.book.0 - (yours - l.yours.0) };
     let room = max(0.0, min(name_room, spare) + back);
-    let held = if !room.is_finite() { None } else if spare < name_room { Some(if room > 0.0 { format!("{} is short of capital, with {} left to lend", p.lender, usd_m(room)) }
-            else { format!("{} is short of capital and has nothing left to lend", p.lender) }) }
-        else { Some(format!("{} lends one borrower only so much, and {} is what is left for you", p.lender, usd_m(room))) };
+    let held = if !room.is_finite() { None } else if spare < name_room { Some(("capital", if room > 0.0 { format!("{} is short of capital, with {} left to lend", p.lender, usd_m(room)) }
+            else { format!("{} is short of capital and has nothing left to lend", p.lender) })) }
+        else { Some(("borrower", format!("{} lends one borrower only so much, and {} is what is left for you", p.lender, usd_m(room)))) };
     let mut mult = 1.0;
     if let Some(k) = klass {
         let (cut, over) = qt::class_cut(s, p.lender, k);
@@ -130,6 +130,8 @@ pub struct PlayerQuote {
     pub hold_capped: Option<bool>,
     /// sized by what this lender has left to lend you (concentration_room_why)
     pub room_capped: bool,
+    /// why it writes nothing: "closed", "classes", "capital", "borrower", "minloan" or "income"
+    pub none_why: Option<&'static str>,
     pub stab_constrained: Option<bool>,
     pub advance_ltv_today: Option<f64>,
     pub advance_why: Option<String>,
@@ -168,6 +170,7 @@ pub fn size_rest_full(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_y
     PlayerQuote {
         principal: if p.min_loan != 0.0 && principal < qt::loan_min(s, p) { 0.0 } else { principal },
         rate_pct,
+        none_why: if !(principal > 0.0) { Some("income") } else if p.min_loan != 0.0 && principal < qt::loan_min(s, p) { Some("minloan") } else { None },
         dscr_constrained: !on_plan && by_dscr < by_ltv && by_dscr <= by_debt_yield,
         model_constrained: Some(!on_plan && by_dscr < by_ltv && by_dscr <= by_debt_yield && by_model < by_cover),
         dy_constrained: !on_plan && by_debt_yield < by_ltv && by_debt_yield < by_dscr,
@@ -212,14 +215,14 @@ pub fn quote_over(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Op
         let mut parts: Vec<String> = Vec::new();
         if st.advance_cut > 0.005 { parts.push(format!("{}% less for your credit record", n2s(round(st.advance_cut * 100.0)))); }
         if cmult < 0.995 { if let Some(w) = &conc_why { parts.push(w.clone()); } }
-        if no_room { if let Some(w) = &room_why { parts.push(w.clone()); } }
+        if no_room { if let Some(w) = &room_why { parts.push(w.1.clone()); } }
         if parts.is_empty() { None } else { Some(parts.join("; ")) }
     };
-    let none = |rate_pct: f64, conc_why: Option<String>| PlayerQuote { principal: 0.0, rate_pct, conc_why, ..Default::default() };
-    if !qt::window_open(s, p) { return none(rate_pct, conc_why); }
+    let none = |why: &'static str, conc_why: Option<String>| PlayerQuote { principal: 0.0, rate_pct, conc_why, none_why: Some(why), ..Default::default() };
+    if !qt::window_open(s, p) { return none("closed", conc_why); }
     if !p.classes.is_empty() && !klass.is_some_and(|k| p.classes.split(',').any(|c| c == k)) {
         let label = T::get(T::PRODUCT_LABELS, p.id).unwrap_or(p.id);
-        return none(rate_pct, Some(format!("{} lends on {} only", label, p.classes.split(',').map(|c| if c == "multifamily" { "apartments" } else { c }).collect::<Vec<_>>().join(", "))));
+        return none("classes", Some(format!("{} lends on {} only", label, p.classes.split(',').map(|c| if c == "multifamily" { "apartments" } else { c }).collect::<Vec<_>>().join(", "))));
     }
     let stab = if p.bridge { stab } else { None };
     let gcap = guarantor_cap(guarantor, p);
@@ -232,6 +235,8 @@ pub fn quote_over(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Op
         q
     };
     let dress = |mut q: PlayerQuote| -> PlayerQuote {
+        // what is left to lend you is why a loan falls under the least it writes
+        if let (true, Some("minloan"), Some((k, _))) = (no_room, q.none_why, &room_why) { q.none_why = Some(k); }
         q.room_capped = no_room; q.conc_why = conc_why.clone(); q.advance_ltv_today = Some(advance_ltv_today); q.advance_why = advance_why.clone();
         q.stated_ltv = Some(sheet); q.sheet_why = sheet_why.clone(); q
     };
@@ -242,7 +247,10 @@ pub fn quote_over(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Op
             return with_guarantor(q);
         }
     }
-    if (p.min_loan != 0.0 && by_ltv < qt::loan_min(s, p)) || (no_room && by_ltv <= 0.0) { let mut q = none(rate_pct, if no_room { room_why } else { conc_why }); q.room_capped = no_room; return q; }
+    if (p.min_loan != 0.0 && by_ltv < qt::loan_min(s, p)) || (no_room && by_ltv <= 0.0) {
+        let (why, words) = match room_why { Some((k, w)) if no_room => (k, Some(w)), _ => ("minloan", conc_why) };
+        let mut q = none(why, words); q.room_capped = no_room; return q;
+    }
     if !qt::on_income(p) {
         return with_guarantor(dress(PlayerQuote { principal: max(0.0, round(by_ltv)), rate_pct, ..Default::default() }));
     }

@@ -54,6 +54,7 @@ import {
 import { CancelPurchaseButton } from "@/ui/panels/SaleConfirm";
 import { Gloss } from "@/ui/Glossary";
 import { fundSplitOf } from "@/iface/gen/fund";
+import { fundName } from "@/ui/kit/Owner";
 import { lookingFor } from "@/iface/gen/streetRolls";
 import { useVacantSf, renewalIntent, minLettableSf } from "@/iface/gen/leasing";
 import { useRentableSf, flatsRollPsf, flatsMarkPsf, landRead } from "@/iface/gen/value";
@@ -479,8 +480,10 @@ function LandTable({ rec, game }: { rec: ParcelRecord; game: GameState }) {
 }
 
 /** What each way of paying takes from cash and the line, and what is left (afford.ts cashToClose, locDrawFor: cash first, then the line). */
-function CashTable({ game, parcels, bbl, px }: { game: GameState; parcels: ParcelTable; bbl: string; px: number }) {
+function CashTable({ game: shown, parcels, bbl, px }: { game: GameState; parcels: ParcelTable; bbl: string; px: number }) {
   useNativeReads();
+  // who pays is picked on the store's game, and this page redraws only when its building changes
+  const game = useStore((s) => s.game) ?? shown;
   const ctc = useMemo(() => cashToClose(game, parcels, bbl, px), [nativeReadsVersion(), game, parcels, bbl, px]);
   const sp = spendable(game, parcels);
   // cash under zero has to be raised first, before a dollar of it can close anything
@@ -492,6 +495,8 @@ function CashTable({ game, parcels, bbl, px }: { game: GameState; parcels: Parce
     ...(least !== null ? [{ k: `${ctc.lender}${ctc.bridge ? " (bridge)" : ""}`, need: least }] : []),
     { k: "All cash", need: ctc.cash },
   ];
+  const split = fundSplitOf(game, parcels, bbl, px);
+  if (split > 0) return <FundCashTable game={game} parcels={parcels} ways={ways} split={split} />;
   return (
     <table className="tb">
       <thead><tr><th>Financing</th><th className="n">Cash to close</th><th className="n">From cash</th><th className="n">Credit line</th><th className="n">Cash after</th></tr></thead>
@@ -507,6 +512,30 @@ function CashTable({ game, parcels, bbl, px }: { game: GameState; parcels: Parce
         {levered === null && <tr><td colSpan={5}>No lender will quote.</td></tr>}
       </tbody>
       <tfoot><tr><td>Available</td><td className="n">{usd(sp.total)}</td><td className={"n" + (below > 0 ? " pf-bad" : "")}>{usd(below > 0 ? game.cash : sp.cash)}</td><td className="n">{usd(sp.line)}</td><td /></tr></tfoot>
+    </table>
+  );
+}
+
+/** The same with the fund paying some of it: its part from its cash, then its investors; yours from your cash, then the line. */
+function FundCashTable({ game, parcels, ways, split }: { game: GameState; parcels: ParcelTable; ways: { k: string | null; need: number }[]; split: number }) {
+  const f = game.fund!, cash = Math.max(0, f.cash), uncalled = Math.max(0, f.uncalled), sp = spendable(game, parcels), both = split < 1;
+  const below = Math.max(0, -game.cash);
+  return (
+    <table className="tb">
+      <thead><tr><th>Financing</th><th className="n">Cash to close</th><th className="n">{fundName(game)} pays</th><th className="n">Available after</th>
+        {both && <><th className="n">You pay</th><th className="n">Available after</th></>}</tr></thead>
+      <tbody>
+        {ways.map((w) => {
+          const part = split >= 1 ? w.need : Math.round(w.need * split), own = w.need - part;
+          const left = cash + uncalled - part, mine = sp.total - own;
+          return (
+            <tr key={w.k}><td>{w.k}</td><td className="n"><b>{usd(w.need)}</b></td><td className="n">{usd(part)}</td>
+              <td className={"n" + (left < 0 ? " pf-bad" : "")}>{left < 0 ? `${usd(-left)} short` : usd(left)}</td>
+              {both && <><td className="n">{usd(own)}</td><td className={"n" + (mine < 0 ? " pf-bad" : "")}>{mine < 0 ? `${usd(below - mine)} short` : usd(mine)}</td></>}</tr>
+          );
+        })}
+      </tbody>
+      <tfoot><tr><td>Available</td><td /><td className="n" colSpan={2}>{usd(cash)} cash, {usd(uncalled)} uncalled</td>{both && <td className="n" colSpan={2}>{usd(sp.cash)} cash, {usd(sp.line)} line</td>}</tr></tfoot>
     </table>
   );
 }
@@ -1027,7 +1056,7 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
   const negLev = principal > 0 && goingInPct < selected.ratePct;
   const builtInc = !!rec && rec.class !== "land" && rec.bldgArea > 0;
   const limit = loanLimitLine(prodDef, max, offerPrice);
-  const noLoan = max.principal > 0 ? null : noLoanLine(prodDef, max, rec, noi);
+  const noLoan = max.principal > 0 ? null : noLoanLine(prodDef, max, rec);
   const lines = closingLines(selected, offerPrice, postedDeposit);
   return (
     <div className="pf-fin" aria-busy={pending}>
@@ -1039,7 +1068,7 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
             const q = quoteOf(p.id);
             const desk = lenderByName(game, p.lender);
             const sp = desk ? stayingPower(game, desk) : null;
-            const no = refusalReason(p, q, rec, noi);
+            const no = refusalReason(q, rec);
             return (
               <tr key={p.id} className={picked === p.id ? "on" : ""} aria-disabled={!!no} onClick={() => { if (!no) setProduct(p.id); }}>
                 <td><label><input type="radio" name={`lender-${bbl}`} checked={picked === p.id} disabled={!!no} onChange={() => setProduct(p.id)} />{p.lender}

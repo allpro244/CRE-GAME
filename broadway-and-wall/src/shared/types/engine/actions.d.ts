@@ -45,7 +45,7 @@ export declare function buyQuote(s: GameState, parcels: ParcelTable, bbl: string
     deposits: number;
     capPremium: number;
     pointsFee: number;
-    bind: "income" | "condition" | "closed" | "minloan";
+    bind: "income" | "condition" | "closed" | "minloan" | "classes" | "capital" | "borrower" | "guarantor";
     ltvCap: number;
     uwDscr: number;
     appraised: number;

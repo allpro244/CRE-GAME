@@ -367,13 +367,13 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
 /**
  * Market › For sale with one class and "with a loan" set. The tape's filters
  * live in this browser (MarketPage `bw.market.filters`); the link sets the
- * class and the reach and clears the watched-only switch, leaving the rest.
+ * class and the reach and opens the whole list, leaving the rest.
  */
 function openMarketFiltered(k: BuiltClass, loan: boolean) {
   try {
     const KEY = "bw.market.filters";
     const f = JSON.parse(localStorage.getItem(KEY) ?? "null") ?? {};
-    localStorage.setItem(KEY, JSON.stringify({ ...f, only: k, reach: loan ? "loan" : "any", watched: false }));
+    localStorage.setItem(KEY, JSON.stringify({ ...f, only: k, reach: loan ? "loan" : "any", tab: "all" }));
   } catch { /* storage blocked: the page opens unfiltered */ }
   useStore.getState().setPage("market");
 }

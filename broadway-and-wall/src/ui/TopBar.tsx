@@ -182,6 +182,7 @@ export default function TopBar() {
   const setPage = useStore((s) => s.setPage);
   // Portfolio walks (net worth, CF, line) only when `game` changes — not on
   // every Portfolio/Books/News click, which used to recompute them for free.
+  const lastStanding = useRef<Standing | null>(null);
   const vitals = useMemo(() => {
     if (!deferredGame) {
       return {
@@ -261,7 +262,9 @@ export default function TopBar() {
     // YOUR PLACE ON THE STREET, always in sight. It was two tabs deep on
     // Research, which is to say the one number that says who is winning was
     // the one the player never saw. Same ranking the league table prints.
-    const standing = parcels && (deferredGame.rivals?.length ?? 0) > 0 ? standingOf(deferredGame, parcels) : null;
+    // (a ranking not answered yet is of no firms: the last one stays on screen, never "0th / 0")
+    const ranked = parcels && (deferredGame.rivals?.length ?? 0) > 0 ? standingOf(deferredGame, parcels) : null;
+    const standing = ranked && !(ranked.of > 0) ? lastStanding.current : lastStanding.current = ranked;
     // Places gained or lost since the last advance — the same ranking on the
     // pre-advance snapshot the other deltas already read. That snapshot was
     // the state on screen last month, so its rank is kept, not re-ranked.

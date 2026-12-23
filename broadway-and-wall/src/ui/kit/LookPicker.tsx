@@ -78,7 +78,7 @@ const fromFloors = (n: number) => `From ${n} floors`;
 const Limit = ({ why }: { why?: string }) => (why && /^(From|Up to) /.test(why) ? <span className="bd-sub"> · {why}</span> : null);
 
 /** The one word for "the street decides" (DESIGN_PANEL_PLAN D1: it was Auto, Fits the street, Shopfronts…). */
-export const STREETS = "Street's choice";
+export const STREETS = "Picked for you";
 
 /** One part of a step: a heading, what is chosen now, and its choices. */
 export function Sec({ title, note, children }: { title: string; note?: React.ReactNode; children: React.ReactNode }) {

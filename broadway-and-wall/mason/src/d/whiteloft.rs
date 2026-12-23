@@ -20,6 +20,7 @@ const BASE: i32 = 2;
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
+    k.foot(BASE);
     let (hw, hd, n) = (lot.w / 2.0 - 0.45, lot.d / 2.0 - 0.45, lot.floors as i32);
     let slim = lot.w.min(lot.d);
     let up = if lot.shape == 2 { match n { 0..=6 => 1, 7..=13 => 2, _ => 3 } } else { 0 };

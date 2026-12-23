@@ -59,3 +59,54 @@ Pave 9b9a96 0.9 0
 Bay~ 4a5154 0.4 0.1
 Open~ 454a4a 0.5 0
 Fold~ 5c666b 0.4 0.1
+finish
+Fin c8c5bb 0.45 0.1
+Edge bab7ad 0.4 0.1
+Span 2f3336 0.4 0.1
+Floor 26292c 0.4 0.1
+Slope 4f575c 0.2 0.2
+Soffit 8f8f8b 0.8 0
+Metal 35393b 0.5 0.2
+Board 26282a 0.7 0
+Blade 5f686d 0.2 0.2
+Inner 555e63 0.25 0.2
+Dark 303030 0.6 0.1
+Stone 4a4b4e 0.8 0 block
+Pave 8f8d88 0.9 0
+Bay~ 646c6d 0.4 0.1
+Open~ 31383d 0.5 0
+Fold~ 5b666b 0.4 0.1
+finish
+Fin 78633f 0.45 0.1
+Edge 705b39 0.4 0.1
+Span 2c2e31 0.4 0.1
+Floor 232528 0.4 0.1
+Slope 57492f 0.2 0.2
+Soffit 8a7a5e 0.8 0
+Metal 3a332a 0.5 0.2
+Board 26282a 0.7 0
+Blade 695637 0.2 0.2
+Inner 5e4d33 0.25 0.2
+Dark 2f2e2d 0.6 0.1
+Stone 3e3f42 0.8 0 block
+Pave 8f8a80 0.9 0
+Bay~ 4d4f4c 0.4 0.1
+Open~ 2f3538 0.5 0
+Fold~ 615b4d 0.4 0.1
+finish
+Fin 55626c 0.45 0.1
+Edge 4b5760 0.4 0.1
+Span 33444f 0.4 0.1
+Floor 2a3840 0.4 0.1
+Slope 40545f 0.2 0.2
+Soffit 9a9c98 0.8 0
+Metal 46505a 0.5 0.2
+Board 22303f 0.7 0
+Blade 475a67 0.2 0.2
+Inner 3e505c 0.25 0.2
+Dark 3e4143 0.6 0.1
+Stone a5a29a 0.8 0 block
+Pave 9b9a96 0.9 0
+Bay~ 44515a 0.4 0.1
+Open~ 485256 0.5 0
+Fold~ 4b5b67 0.4 0.1

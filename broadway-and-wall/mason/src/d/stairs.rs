@@ -91,11 +91,12 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     s.parapets();
     s.piers();
     s.terraces();
-    if s.sh == 3 { s.gables() }
+    if s.sh == 3 && !lot.step() { s.gables() }
     s.ground();
     if s.gr == 3 { s.garden() }
     s.info.trays.retain(|t| t.x1 - t.x0 > 3.0 && t.y1 - t.y0 > 3.0);
     s.info.pave = ZP;
+    s.info.foot = crate::Foot { floors: s.b as u32, z: s.zb, each: FL };
     s.ways.sort_by_key(|w| w.0);
     s.info.doors = s.ways.iter().map(|w| w.1).collect();
     s.info
@@ -121,6 +122,7 @@ impl<'a> S<'a> {
             nx, ny, gx, gy, px, py, gw, gd, h: vec![0; (nx * ny) as usize], levels: vec![], belts: vec![], top: None, cp: HashMap::new(), c0: 0, j0: 0, hb: 0, beside: 0, hr: 0,
         };
         let cell: Box<dyn Fn(i32, i32) -> i32> = match sh {
+            _ if lot.step() => { s.top = Some([0, 0, nx, ny]); Box::new(move |_, _| n) } // (a step of a player's own building: one sheer block)
             1 => {
                 let mut r = rnd(by as f64 * 0.38).max(3);
                 r += (by - r) % 2;

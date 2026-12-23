@@ -549,7 +549,6 @@
   .pf-studio-pair:not(.solo) .pf-studio-svg { max-width: none; }
   .pf-studio-pair:not(.solo) .pf-studio-model { height: auto; min-height: 280px; }
 }
-/* on a big window the building gets the room: the 3D view is the wider of the two, and tall where the window is */
 @container pf (min-width: 1360px) {
   .pf-main.pf-main-studio { grid-template-columns: minmax(0, 1fr) 420px; }
   .pf-studio-pair:not(.solo) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
@@ -558,20 +557,61 @@
     .pf-studio-pair:not(.solo) .pf-studio-svg { align-self: end; }
   }
 }
+/* THE BUILD DESK HAS THE WHOLE PAGE: the drawing and the design's pictures on the left, the building in the middle at the
+   full height of the window, the money on the right. Nothing on it scrolls but the pictures and the levers, so the
+   building, its price and Break ground are always in sight. Its bar stands in the page's own head (RoomBar). */
+.page-tools { display: none; }
+.page-property:has(.pf-room) .page-tools { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-width: 0; }
+.pf-room-facts { font-size: 13px; color: var(--ink-dim); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-room-acts { display: inline-flex; gap: 6px; margin-left: auto; }
+.pf-room { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.pf-room > .pf-studio { display: contents; }
+.pf-room > .pf-studio.pf-usepick { display: flex; }
+.pf-room-left { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
+.pf-room-draw { display: flex; flex-direction: column; gap: 4px; }
+.pf-room .pf-studio-svg { height: clamp(200px, 32vh, 520px); }
+.pf-room .pf-studio-model { height: 60vh; min-height: 320px; }
+.pf-room .pf-studio-foot { font-size: 12px; }
+.pf-room-money { display: flex; min-width: 0; min-height: 0; }
+.pf-room-money > * { flex: 1; min-width: 0; }
+@media (min-width: 1180px) and (min-height: 600px) {
+  .app .page-backdrop:has(.pf-room) { overflow: hidden; padding: calc(var(--topbar-h, 56px) + 10px) 10px 10px; }
+  .app .page-property:has(.pf-room) { --page-room: 100%; height: 100%; min-height: 0; margin: 0; display: flex; flex-direction: column; overflow: hidden; padding: 0 14px 14px; box-sizing: border-box; }
+  .app .page-property:has(.pf-room) .page-head { align-items: center; gap: 18px; margin: 0 -14px 12px; padding: 9px 14px; }
+  .app .page-property:has(.pf-room) .page-kicker { display: none; }
+  .app .page-property:has(.pf-room) .page-title { font-size: 21px; white-space: nowrap; }
+  .page-property:has(.pf-room) .page-tools { flex-wrap: nowrap; }
+  .pf-room { flex: 1 1 0; min-height: 0; grid-template-columns: clamp(356px, 25.5vw, 640px) minmax(0, 1fr) clamp(320px, 18.5vw, 500px); grid-template-rows: minmax(0, 1fr); gap: 16px; }
+  .pf-room > .pf-usepick { grid-column: 1 / -1; }
+  .pf-room .pf-studio-model { height: auto; min-height: 0; }
+  .pf-room .pf-design { flex: 1; min-height: 0; }
+  .pf-room .dp { flex: 1; min-height: 0; }
+  .pf-room .dp-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 3px 8px 14px 3px; margin: 0 -8px 16px -3px; }
+  .pf-room .pf-build-shell { min-height: 0; }
+  .pf-room .pf-build-shell > .pf-bench { flex: 1; max-height: none; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+}
+.pf-loan-ends { display: flex; justify-content: space-between; gap: 10px; margin-top: 2px; font-size: 11.5px; color: var(--ink-dim); }
+.pf-room-job .pf-cal-grid { grid-template-columns: minmax(0, 1fr); margin-right: 10px; row-gap: 4px; }
+.pf-room-job .pf-cal-k:nth-of-type(3) { display: none; }
+/* a job under way has the same page: its building in the middle, its drawing and calendar on the left, its figures on the right */
+.pf-broke { padding: 2px 0 4px; }
+.pf-broke b { display: block; font-family: var(--serif); font-size: 26px; font-weight: 650; line-height: 1.2; }
+.pf-broke .btn { margin-top: 10px; }
+.pf-broke span { display: block; margin-top: 3px; font-size: 13.5px; line-height: 1.45; color: var(--ink-dim); }
+.pf-room-job .pf-room-left { overflow-y: auto; overscroll-behavior: contain; }
+.pf-room-job .pf-jobcal { margin-top: 8px; }
+.pf-room-job .pf-room-money > .pf-bench { max-height: none; overflow-y: auto; overscroll-behavior: contain; }
+.pf-room .scheme-viewer-cap { left: 14px !important; top: 12px !important; font-size: 13px; }
+.pf-room .scheme-viewer-cap b { display: block; font-family: var(--serif); font-size: 21px; font-weight: 650; line-height: 1.2; }
+.pf-room .scheme-viewer-acts { right: 10px !important; bottom: 10px !important; }
 /* the picture fills the view and never sets its size (it has the shape of the view it was drawn for) */
 .pf-studio-model .scheme-viewer-canvas, .pf-3d .scheme-viewer-canvas { position: relative; }
 .pf-studio-model .scheme-viewer-canvas > img, .pf-3d .scheme-viewer-canvas > img { position: absolute; inset: 0; }
-/* the drawing and the large view stay in sight while the pictures of the designs under them scroll by, and so do the price
-   and Break ground beside them (a low window needs its height for the pictures). `top` counts from the 20px the page leaves
-   under the bar (.page-backdrop), so these stand 2px and 14px under it. */
-@container pf (min-width: 1000px) {
-  @media (min-height: 780px) {
-    .pf-studio:not(.pf-usepick, .pf-jobstage) > .pf-studio-pair { position: sticky; top: -18px; z-index: 3; margin: 0 -4px; padding: 6px 4px; background: var(--pf-stage-top); }
-    .pf-main-studio .pf-build-shell { position: sticky; top: -6px; }
-  }
-}
 /* a side reading (the other qualities, the other lenders) standing at the last kept scheme while a drag is in hand */
 .pf-waits { opacity: 0.5; transition: opacity 0.12s; }
+/* figures of the last scheme while the next is priced: they dim only where that takes a while */
+.pf-strip-figs, .pf-st-big tspan { transition: opacity 0.15s; }
+.pf-strip[data-waiting] .pf-strip-figs, .pf-st-big tspan.pf-waits { opacity: 0.55; transition-delay: 0.3s; }
 .pf-st-ground { stroke: var(--pf-lot-line); stroke-width: 1.5; }
 .pf-st-env { fill: color-mix(in srgb, var(--teal) 6%, transparent); stroke: var(--teal); stroke-width: 1.4; stroke-dasharray: 5 4; }
 .pf-st-floor { stroke: var(--pf-stage); stroke-width: 0; }
@@ -599,7 +639,7 @@
 .pf-st-h .pf-st-hit:hover { fill: color-mix(in srgb, var(--gold) 35%, transparent); }
 .pf-studio-read { font-size: 12px; color: var(--ink-dim); min-height: 18px; }
 .pf-studio-read b { color: var(--ink); font-family: var(--mono); }
-.pf-lg-env { border: 1.4px dashed var(--teal); background: transparent !important; }
+.pf-lg-env { border: 1.4px dashed var(--teal); background: color-mix(in srgb, var(--teal) 14%, transparent) !important; }
 /* the tiers on the section: pick one, drag the line over it, drag its sides (BUILD_DESK_PLAN Phase 2) */
 .pf-st-box { fill: transparent; stroke: none; cursor: pointer; }
 .pf-st-tier.on .pf-st-box { stroke: var(--gold); stroke-width: 1.6; }
@@ -626,7 +666,7 @@
 .pf-design-tab.on { color: var(--ink); border-bottom-color: var(--ink); }
 .pf-design-note { font-size: 11.5px; color: var(--ink-dim); line-height: 1.5; }
 .pf-tag { display: inline-block; font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 1px 6px; border-radius: 8px; margin-right: 4px; color: var(--ink-dim); border: 1px solid var(--pf-line); }
-.pf-tag-priced { color: var(--ink); border-color: var(--gold); background: color-mix(in srgb, var(--gold) 18%, transparent); }
+.pf-tag.pf-tag-priced { color: var(--ink); border: 1px solid var(--gold); background: color-mix(in srgb, var(--gold) 18%, transparent); }
 .pf-design .build-desk { padding: 0; }
 .pf-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; flex-direction: row; }
 .pf-shape-sec { display: flex; flex-direction: column; gap: 6px; }
@@ -691,6 +731,9 @@
 .pf-yours-use { display: flex; flex-direction: column; gap: 3px; }
 .pf-yours-row { display: grid; grid-template-columns: 64px 1fr 1fr; gap: 8px; align-items: center; font-size: 12px; }
 .pf-yours-row > span { color: var(--ink-dim); }
+.pf-asked { display: grid; grid-template-columns: minmax(82px, 1fr) minmax(0, 158px) 88px; align-items: center; gap: 8px; padding: 3px 0; font-size: 13px; }
+.pf-asked-today { justify-self: end; padding: 2px 0; border: 0; background: none; color: var(--teal); font: inherit; font-family: var(--mono); font-size: 11.5px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; }
+.pf-asked-today:hover { color: var(--ink); }
 .pf-num { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
 .pf-num input { width: 64px; font: inherit; font-family: var(--mono); font-size: 13px; padding: 3px 6px; border: 1px solid var(--pf-line); border-radius: 5px; background: var(--pf-bg, var(--paper)); color: var(--ink); text-align: right; }
 .pf-num input:focus { outline: none; border-color: var(--gold); }
@@ -761,14 +804,14 @@
 .pf-job-row > small { font-size: 11px; color: var(--ink-dim); line-height: 1.35; }
 /* THE BUILD STUDIO'S BENCH: the levers scroll, the result under them does not (BUILD_DESK_PLAN 1.1) */
 .pf-build-shell { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-/* 480px is the stage beside it at 1600 (the section, the forms and the steps): room for a sheet of evidence under the boxes it informs */
-/* about 610px of page stands above and under the list, so on a 1080px screen it gives way and Break ground stays in view */
+/* (a conversion's: at the Build desk the list takes the height of the window) */
 .pf-build-shell > .pf-bench { max-height: min(480px, calc(100vh - 630px)); min-height: 150px; }
 .pf-strip { border-top: 2px solid var(--ink); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .pf-strip-figs { display: grid; grid-template-columns: 1.15fr 1fr 1fr 1.15fr; gap: 8px; }
 .pf-strip-fig { display: flex; flex-direction: column; min-width: 0; }
 .pf-strip-fig span { font-size: 11px; color: var(--ink-dim); }
 .pf-strip-fig b { font-family: var(--mono); font-size: 17px; line-height: 1.2; white-space: nowrap; }
+.pf-room .pf-strip-fig b { font-size: clamp(14px, 0.8vw, 19px); }
 .pf-strip-fig em { font-style: normal; font-size: 10.5px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pf-strip-fig em.pf-bad, .pf-strip-fig b.pf-bad { color: var(--danger); }
 .pf-strip-fig .pf-link { font-size: 10.5px; }
@@ -780,13 +823,28 @@
 .pf-lever-off { opacity: 0.45; }
 .pf-lever-off .pf-lever-head { cursor: default; }
 .pf-lever-off .pf-lever-head:hover .pf-lever-k { text-decoration: none; }
-.pf-yours-h-lever { font-family: inherit; font-size: 12px; font-weight: 400; color: var(--ink-dim); border-top: 0; padding-top: 0; }
+.pf-yours-h-lever .pf-yours-street { flex: 1 1 100%; padding: 5px 8px; font-size: 12.5px; }
+.pf-yours-h-lever { flex-wrap: wrap; font-family: inherit; font-size: 12px; font-weight: 400; color: var(--ink-dim); border-top: 0; padding-top: 0; }
 /* nothing drawn yet: each legal use's zoning outline, to one scale */
 .pf-usepick { align-items: stretch; }
 .pf-usepick-h { font-family: var(--serif); font-size: 18px; text-align: center; padding: 14px 0 4px; }
 .pf-usepick-row { display: flex; justify-content: center; gap: 8px; padding: 4px 0 8px; }
+.pf-room .pf-usepick { justify-content: center; gap: 14px; padding-bottom: 4vh; overflow-y: auto; }
+.pf-room .pf-usepick-h { font-size: 30px; padding: 0; }
+.pf-room .pf-usepick-row { gap: 16px; flex-wrap: wrap; }
+.pf-room .pf-usepick-card { flex: 0 1 min(300px, 17vw, 38vh); max-width: none; padding: 0 0 12px; overflow: hidden; }
+.pf-room .pf-usepick-card b { font-size: 16px; margin-top: 8px; }
+.pf-room .pf-usepick-card > span:last-child { font-size: 12.5px; }
+.pf-room .pf-usepick-card svg { padding: 10px; box-sizing: border-box; }
+.pf-usepick-pic { position: relative; display: block; width: 100%; aspect-ratio: 4 / 5; overflow: hidden; background: var(--pf-soft); }
+.pf-usepick-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pf-usepick-pic.waits::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 25%, color-mix(in srgb, var(--ink) 7%, transparent) 50%, transparent 75%); animation: pf-wait 1.4s linear infinite; }
+@keyframes pf-wait { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .pf-usepick-pic.waits::after { animation: none; } }
+.pf-room .pf-usepick .pf-studio-read { font-size: 13.5px; }
+.pf-room .pf-usepick > :not(.pf-usepick-h, .pf-usepick-row, .pf-studio-read) { align-self: center; max-width: 720px; }
 .pf-usepick-card { flex: 1 1 0; min-width: 0; max-width: 150px; display: flex; flex-direction: column; align-items: center; gap: 2px; border: 1px solid var(--pf-line); border-radius: var(--r-md); background: var(--pf-card); padding: 6px 6px 9px; cursor: pointer; font: inherit; color: inherit; transition: border-color 0.12s, box-shadow 0.12s, transform 0.12s; }
-.pf-usepick-card:hover, .pf-usepick-card:focus-visible { border-color: var(--ink); box-shadow: var(--lift-1, 0 1px 3px rgba(0, 0, 0, 0.08)); transform: translateY(-2px); }
+.pf-usepick-card:hover, .pf-usepick-card:focus-visible, .pf-usepick-card.on { border-color: var(--ink); box-shadow: var(--lift-1, 0 1px 3px rgba(0, 0, 0, 0.08)); transform: translateY(-2px); }
 .pf-usepick-card svg { width: 100%; height: auto; display: block; }
 .pf-usepick-card b { font-size: 13px; }
 .pf-usepick-card span { font-size: 10.5px; color: var(--ink-dim); text-align: center; line-height: 1.3; }
@@ -1083,7 +1141,7 @@
 
 /* assembly, found (Site.tsx AssembleHint, AssembleLever) */
 .pf-asm-hint { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; padding: 8px 10px; border: 1px dashed var(--teal); border-radius: 8px; background: color-mix(in srgb, var(--teal) 7%, transparent); font-size: 12.5px; line-height: 1.4; }
-.pf-asm-hint > span { flex: 1 1 260px; min-width: 0; }
+.pf-asm-hint > span { flex: 1 1 200px; min-width: 0; }
 .pf-asm-steps { margin: 0 0 4px; padding: 0; list-style: none; counter-reset: asm; display: flex; flex-direction: column; gap: 4px; font-size: 12px; line-height: 1.35; color: var(--ink-dim); }
 .pf-asm-steps li { counter-increment: asm; display: grid; grid-template-columns: 20px 1fr; gap: 6px; }
 .pf-asm-steps li::before { content: counter(asm); width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10.5px; font-weight: 700; background: var(--pf-soft); color: var(--ink); }
@@ -1213,3 +1271,26 @@
 .pf-grade-pick { display: flex; gap: 4px; margin-top: 4px; }
 .pf-grade-pick .btn { font-size: 11px; padding: 1px 6px; }
 .pf-grade-pick .btn.on { background: var(--accent, #2b5); color: #fff; border-color: transparent; }
+/* a small window: a note or a unit takes a second line, never "…" */
+@media (max-width: 1500px) {
+  .pf-room .pf-strip-fig em { white-space: normal; line-height: 1.25; }
+  .pf-asked .pf-num em { white-space: normal; overflow: visible; line-height: 1.15; }
+  .pf-room .dp-bar { column-gap: 4px; }
+  .pf-room .dp-bar .bd-tabs { column-gap: 12px; }
+}
+/* a short window: the five choices are one row of names, and a receipt lies over the figures' own room, so a whole row of designs shows */
+@media (max-height: 860px) and (min-width: 1100px) {
+  .pf-room .pf-studio-svg { height: clamp(180px, 28vh, 240px); }
+  .pf-room .dp-steps { grid-template-columns: repeat(5, auto); }
+  .pf-room .dp-step, .pf-room .dp-step:nth-child(-n + 2) { grid-column: auto; border-top: 0; padding: 6px 4px; text-align: center; }
+  .pf-room .dp-step:not(:first-child) { border-left: 1px solid var(--bd-line); }
+  .pf-room .dp-step span { font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .pf-room .dp-step b { display: none; }
+  .pf-room .pf-strip { position: relative; }
+  .pf-room .pf-rcpt { min-height: 0; padding-block: 0; }
+  .pf-room .pf-rcpt.on { position: absolute; left: 0; right: 0; bottom: 100%; padding-block: 5px; background: color-mix(in srgb, var(--gold) 16%, var(--paper)); }
+}
+/* a tall wide window has the room: the money reads a size larger */
+@media (min-width: 2200px) and (min-height: 1200px) {
+  .pf-room-money { zoom: 1.14; }
+}

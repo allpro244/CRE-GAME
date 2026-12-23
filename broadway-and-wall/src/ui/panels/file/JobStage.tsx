@@ -41,12 +41,14 @@ export function jobScheme(dev: Development, rec: ParcelRecord): DesignPreview {
   };
 }
 
-export function JobStage({ dev, rec, done, model }: {
+export function JobStage({ dev, rec, done, model, room, head, under }: {
   dev: Development; rec: ParcelRecord;
   /** share of the schedule behind it, 0-1 (job.ts jobRead) */
   done: number;
   /** the finished building in 3D, stood beside the section */
   model?: ReactNode;
+  /** on the Build desk's page: the drawing in its left column, with `head` over it and `under` below */
+  room?: boolean; head?: ReactNode; under?: ReactNode;
 }) {
   useNativeReads();
   const cityUp = useCityUp();
@@ -69,9 +71,7 @@ export function JobStage({ dev, rec, done, model }: {
   });
   const cut = y(floors * Math.max(0, Math.min(1, done)));   // everything below this line is up
   const pct = Math.round(done * 100);
-  return (
-    <div className="pf-studio pf-jobstage">
-      <div className={"pf-studio-pair" + (model ? "" : " solo")}>
+  const drawing = (
         <svg viewBox={`${VX} 0 ${VW} ${H}`} className="pf-studio-svg" role="img"
           aria-label={`${floors} floors of ${devUseLabel(dev.use).toLowerCase()} under construction: ${pct}% of the build time has passed`}>
           <defs><clipPath id="pf-job-up"><rect x={VX} y={cut} width={VW} height={Math.max(0, G - cut)} /></clipPath></defs>
@@ -96,8 +96,8 @@ export function JobStage({ dev, rec, done, model }: {
           {done > 0 && done < 1 && <text x={CX + HALF + 6} y={cut - 5} textAnchor="end" className="pf-st-cap">{pct}% of the time gone</text>}
           <text x={CX} y={y(floors) - 14} textAnchor="middle" className="pf-st-big">{floors} {floors === 1 ? "floor" : "floors"} · {sf(dev.sf)}</text>
         </svg>
-        {model && <div className="pf-studio-model">{model}</div>}
-      </div>
+  );
+  const foot = (
       <div className="pf-studio-foot">
         <div className="pf-studio-read">The building as designed. The filled part is how much of the build time has passed. The outline is still to come.</div>
         <div className="pf-legend">
@@ -105,6 +105,19 @@ export function JobStage({ dev, rec, done, model }: {
           <span><i className="pf-lg-ghost" />still to come</span>
         </div>
       </div>
+  );
+  return room ? (
+    <div className="pf-studio pf-jobstage">
+      <div className="pf-room-left">{head}<div className="pf-room-draw">{drawing}{foot}</div>{under}</div>
+      {model && <div className="pf-studio-model">{model}</div>}
+    </div>
+  ) : (
+    <div className="pf-studio pf-jobstage">
+      <div className={"pf-studio-pair" + (model ? "" : " solo")}>
+        {drawing}
+        {model && <div className="pf-studio-model">{model}</div>}
+      </div>
+      {foot}
     </div>
   );
 }

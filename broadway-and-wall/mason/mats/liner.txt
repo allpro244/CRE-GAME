@@ -98,3 +98,57 @@ LobbyF 6a6258 0.6 0
 ShopF 7d6f5a 0.6 0
 DockF 65594b 0.6 0
 BackF 8c826f 0.7 0
+finish
+Wall 5a4037 0.9 0 brick
+WallR 5a4037 0.9 0 brick
+Band b59a70 0.75 0
+BandR b59a70 0.75 0
+Edge b59a70 0.75 0
+EdgeR b59a70 0.75 0
+Stone a58e69 0.8 0 block
+Plinth 3a2f2a 0.4 0
+Steel 2f2925 0.5 0.3
+Awn 5a2a2c 0.85 0
+Awn2 2f4a3a 0.85 0
+Trim c3b18c 0.8 0
+LobbyF 5d554d 0.6 0
+ShopF 7b664f 0.6 0
+DockF 58544b 0.6 0
+BackF 645241 0.7 0
+finish
+Wall 505a63 0.9 0 brick
+WallR 505a63 0.9 0 brick
+Band c2b99f 0.75 0
+BandR c2b99f 0.75 0
+Edge c2b99f 0.75 0
+EdgeR c2b99f 0.75 0
+Stone b5ad97 0.8 0 block
+Plinth 2f353b 0.4 0
+Steel 2a3036 0.5 0.3
+Awn 2a3448 0.85 0
+Green 2c3c50 0.6 0
+Red 6e2f2e 0.7 0
+Gate 2f3a48 0.55 0.1
+LobbyF 5f5c59 0.6 0
+ShopF 7d6858 0.6 0
+DockF 5b5854 0.6 0
+BackF 67635e 0.7 0
+finish
+Wall 3e4043 0.9 0 brick
+WallR 3e4043 0.9 0 brick
+Band a5a092 0.75 0
+BandR a5a092 0.75 0
+Edge a5a092 0.75 0
+EdgeR a5a092 0.75 0
+Stone 9a968a 0.8 0 block
+Plinth 26282a 0.4 0
+Steel 24272a 0.5 0.3
+Awn 26282a 0.85 0
+Green 33373b 0.6 0
+Red 6e2f2e 0.7 0
+Gate 33373b 0.55 0.1
+Trim b5b0a2 0.8 0
+LobbyF 575553 0.6 0
+ShopF 756052 0.6 0
+DockF 565350 0.6 0
+BackF 58544f 0.7 0

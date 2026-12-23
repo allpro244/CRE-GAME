@@ -965,5 +965,6 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let r = b.br[0].r;
     b.info.area = b.area + fb as f64 * (r[2] - r[0] - e).max(0.0) * (r[3] - r[1] - e).max(0.0);
     b.info.pave = b.pz;
+    b.info.foot = crate::Foot { floors: fb as u32, z: bz, each: FL };
     b.info
 }

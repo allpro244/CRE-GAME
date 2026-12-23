@@ -2058,8 +2058,10 @@ pub fn hold_back(s: &GameState, firm: &Tenant, k: &str, sitting: bool) -> (f64, 
         let since = seeker_ix(s, firm.fid.map(|f| f.0)).map(|i| s.econ.seekers.as_ref().unwrap()[i].since.0);
         max(0.0, M - (m - since.unwrap_or(m)))
     };
-    (patience, if M > 0.0 { patience / (patience + M) } else { 0.0 })
+    (patience, held_share(patience, M))
 }
+/// The share of the bargain a firm with `patience` months left of a search of `M` holds back.
+fn held_share(patience: f64, M: f64) -> f64 { if M > 0.0 { patience / (patience + M) } else { 0.0 } }
 
 /// What a suite of the player's makes a firm, $/sf a year before the rent and the move: what the space is worth to it, the
 /// town's bills less this building's, and its liking for the place (`u`). A firm already in it also counts the service it has
@@ -2100,6 +2102,75 @@ fn players_offer(s: &GameState, firm: &Tenant, ks: &str, post_eff: f64, r_max: f
     let (patience, share) = hold_back(s, firm, ks, sitting);
     let open = if r_max >= res_l { settle - (settle - res_l) * share } else { r_max };
     Offer { bid: if open > 0.0 { min(1.0, open / post_eff) } else { 0.0 }, alt: Some(alt), res: Some(r_max), patience_m: Some(patience) }
+}
+
+/// WHAT A LEASING BROKER IS WORTH on the biggest empty leg of a building of the player's, $ a foot over one lease at the market's term.
+/// `bargain`: what a letter would settle at over what it would open at with nobody bargaining (a brokered letter opens settled,
+/// `leasing_month`), averaged over the letters the firms looking today would write (`firms`: how many of those read would write one at all).
+/// `sooner`: the rent of the months its reach saves (`exclusive_gain_m`). `extra`: the commission's extra points on the face rent.
+pub struct HouseRead { pub use_: &'static str, pub age_m: f64, pub term_m: f64, pub firms: f64, pub bargain: f64, pub sooner_m: f64, pub sooner: f64, pub extra: f64 }
+/// How many firms the read asks, evenly down the list, and at how many even steps of a firm's luck with a building (`tm::luck`), which
+/// nobody knows before it tours. Sizes of the sample only: more of either moves the average's last digits.
+const READ_FIRMS: usize = 24;
+const READ_LUCK: usize = 32;
+/// Works on a copy: reading a firm's shortlist draws on the town's dice.
+pub fn house_read(s: &GameState, p: &P, rec: &ParcelRecord, bbl: &str) -> Option<HouseRead> {
+    let m = s.month.0;
+    let h = s.holdings.get(bbl)?.clone();
+    let open_sf = |k: usize| lr::use_vacant_sf(rec, &h, COMM[k], Some(m));
+    let k = (0..3).filter(|&k| open_sf(k) > 0.0).max_by(|&a, &b| open_sf(a).total_cmp(&open_sf(b)))?;
+    let (ks, avail) = (COMM[k], open_sf(k));
+    let term_m = T::get(T::LEASE_TERM_M, ks)?;
+    let post_face = lr::current_ask_psf_yr(rec, &s.econ, &h, ks);
+    let post = post_face * (1.0 - lr::current_package(&s.econ, &h, ks));
+    if !(post > 0.0) { return None; }
+    let cond_idx = h.condIdx.map(|c| c.0);
+    let score = rent::overall_score(rec, &s.econ, Some(ks), cond_idx);
+    let mkt = rent::use_rent_psf_yr(rec, &s.econ, h.condition.as_str(), ks, cond_idx);
+    let floor = street::min_lettable_sf(rec, ks);
+    // every firm looking for this use that the space could house, wherever it is in its search
+    let looking: Vec<usize> = s.econ.seekers.iter().flatten().enumerate()
+        .filter(|(_, x)| x.r#use.as_str() == ks && x.from.as_deref() != Some(bbl) && avail >= max(floor, x.want.0 * REQ_FIT[k])).map(|(i, _)| i).collect();
+    let step = looking.len().div_ceil(READ_FIRMS).max(1);
+    let mut g = s.clone();
+    let mut dv = DeskViews::new(p);
+    let v = dv.desk(&mut g);
+    let res = players_res(&g, v, k, bbl, post, term_m, false);
+    let (mut firms, mut letters, mut opened, mut settled) = (0.0, 0.0, 0.0, 0.0);
+    for &i in looking.iter().step_by(step) {
+        let sk = &s.econ.seekers.as_ref().unwrap()[i];
+        let sf = min(avail, max(floor, sk.want.0));
+        let Some(firm) = firm_of_seeker(s, i) else { continue };
+        // it tours once it has looked `SEARCH_M` months, or now if it has
+        let M = tm::search_months(ks);
+        let share = held_share(max(0.0, M - max(m - sk.since.0, SEARCH_M[k] - 1.0)), M);
+        let alt = shop(&mut g, v, &firm, k, sf, sk.from.as_deref(), None, true, true).first().map(|o| o.side());
+        let base = players_suite(&mut g, v, &firm, k, rec, sf, score, mkt, term_m, false, 0.0);
+        let luck = players_suite(&mut g, v, &firm, k, rec, sf, score, mkt, term_m, false, 1.0) - base;
+        let moving = tm::move_cost_psf_yr(&s.econ, ks, term_m, Some(&firm));
+        let was = letters;
+        for q in 0..READ_LUCK {
+            let joint = base + luck * tm::gumbel((q as f64 + 0.5) / READ_LUCK as f64) - moving - post;
+            // it tours the building it would be best off in, and no other (`to_player`)
+            if alt.is_some_and(|a| joint < a.joint) { continue; }
+            let opt = super::leasedesk::TourOpt { joint, post, res, u: None };
+            let open = |hold: f64| super::leasedesk::tour_open(&opt, alt.as_ref(), post, hold).0 * post;
+            let to = open(0.0);
+            if !(to > 0.0) { continue; }
+            letters += 1.0; settled += to; opened += open(share);
+        }
+        if letters > was { firms += 1.0; }
+    }
+    let years = term_m / 12.0;
+    let lands = if letters > 0.0 { settled / letters } else { post };
+    let bargain = if letters > 0.0 { (settled - opened) / letters * years } else { 0.0 };
+    let shell = super::leasedesk::shell_share(rec, &h, ks, m);
+    let fit = super::leasedesk::fit_out_psf(&s.econ, rec, &h, ks, term_m, shell, 1.0);
+    let face = super::leasedesk::letter_terms(post_face, lands, fit, term_m, ks, 1.0).0;
+    let age_m = lr::marketed_age_m(&h, ks, m);
+    let to_let = econ::lease_up_months_of(&s.econ, ks, 0.0, 0.0, s.econ.cityVac.get(ks).map_or(0.0, |x| x.0), false);
+    let sooner_m = super::assetmgmt::exclusive_gain_m(age_m, to_let);
+    Some(HouseRead { use_: ks, age_m, term_m, firms, bargain, sooner_m, sooner: sooner_m / 12.0 * lands, extra: (EXCLUSIVE_FEE - TENANT_REP_FEE) * face * years })
 }
 
 /// streetRolls.ts offerForPlayer

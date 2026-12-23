@@ -94,7 +94,7 @@ export function HousePolicy() {
           the engine already says a broker does not work multifamily. */}
       <div className="ops-choice">
         <span className="ops-choice-k has-gloss"
-          title={`Your leasing broker tells every tenant's broker in town about your empty space, so tenants come sooner. ${COST} Renewals stay at 2%. You still answer the letters.`}>
+          title={`Your leasing broker tells every tenant's broker in town about your empty space, so tenants come sooner, and bargains before a letter reaches you. ${COST} Renewals stay at 2%. You still answer the letters.`}>
           Leasing exclusives
         </span>
         <span className="ops-choice-read mono">{onHouse} of {commercialN}</span>

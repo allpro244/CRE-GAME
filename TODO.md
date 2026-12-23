@@ -210,6 +210,10 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] A rival's combined site has no contract on any of its lots, so others can buy them before it breaks ground. Single lots carry a deposit; the same should hold here. A rival clearing an old building also never takes the lots beside it.
 - [ ] `mechanism-audit` has no Rust baseline. Its limits were counted on the deleted TypeScript engine (draws 140, unsourced numbers 202); the Rust source counts 181 and 1,005. A new starting count needs the owner's yes.
 - [ ] The Sale and Parcel panels lost their stake controls (2026-12-21); not yet looked at in a running game.
+- [ ] The lending fixes (#1917) made a month about 11% slower: 0.395 to 0.439 processor seconds, 24 months from month 60 of the largest town, one core. The owner chose to merge first and fix the speed after. Start with who asks for loan quotes and how often (`best_loan`, `month/bestloan.rs`; `month/quote.rs`).
+- [ ] Credit is now very tight in under 3% of months (`LENDING_REALISM_STUDY.md`, "What rows 2 to 8 and 10 did"). In life 40% or more of banks were tightening in 18% of quarters since 1990. Find which cause of a real crunch is missing.
+- [ ] Competitors' loans have no coverage tests after closing; yours do, by kind of lender (`month/playerloans.rs`).
+- [ ] The panels #1917 changed (loan offers, the lender page, the default notice) were built and the page opens, but nobody has looked at them in a running game.
 
 ## Cars (loops.gd, flow.gd), open since 2026-12-22
 - Two bodies still meet at 15 places in the Great City (seed 20261216), 1.5 pairs at any moment. Nearly half of it is one

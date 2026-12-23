@@ -50,7 +50,7 @@ pub fn facility_pmt(principal: f64, rate_pct: f64, io_m_left: f64, amort_years: 
 fn pmt_per_dollar(rate_pct: f64, io_m_left: f64, amort_years: f64) -> f64 {
     if io_m_left > 0.0 { rate_pct / 100.0 / 12.0 } else { qt::monthly_payment(1.0, rate_pct, amort_years) }
 }
-fn facility_fees(draw: f64, points: f64) -> f64 { round(draw * 0.01) + round(draw * points) }
+pub fn facility_fees(draw: f64, points: f64) -> f64 { round(draw * 0.01) + round(draw * points) }
 
 /// debt.ts prepayPenalty
 pub fn prepay_penalty(loan: &Loan, balance: f64, month: f64, e: &Econ) -> f64 {
@@ -174,18 +174,31 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
     super::firmops::js_sort_by(&mut out, |a, b| b.net_to_you - a.net_to_you);
     out
 }
-/// facility.ts renewalMarket: (the cheapest desk that writes the whole balance, a floating rate beside a fixed one as
-/// balloon.rs as_fixed puts it, or else the desk that writes the most of it; the most anybody advances)
-fn renewal_market(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> (Option<FQuote>, f64) {
+/// The player's standing limit on a renewal, where the facility's new rate is over it (balloon.rs over_limit).
+pub fn over_roll_limit(s: &GameState, b: &FQuote) -> Option<(f64, f64)> {
+    let f = s.facility.as_ref()?;
+    let was = if let (Some(true), Some(sp)) = (f.floating, f.spread) { s.econ.indexRate.0 + sp.0 } else { f.ratePct.0 };
+    super::balloon::over_limit(s, was, super::balloon::as_fixed(&s.econ, b.floating, b.rate_pct))
+}
+/// facility.ts renewalMarket: (the cheapest desk over its own benchmark that writes the whole balance, or else the one that
+/// writes the most of it, with the loan it signs and the cash that loan still needs; the desk that advances the most). A
+/// maturity signs it (facility_month) and the Lenders page shows it.
+pub fn renewal_market(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> (Option<(FQuote, f64, f64)>, Option<FQuote>) {
     let pool: Vec<String> = s.facility.as_ref().unwrap().bbls.iter().filter(|b| s.holdings.get(b).is_some()).cloned().collect();
-    if pool.len() < FACILITY_MIN_ASSETS { return (None, 0.0); }
+    if pool.len() < FACILITY_MIN_ASSETS { return (None, None); }
     let open: Vec<FQuote> = facility_quotes(s, dv, p, snap, &pool).into_iter().filter(|x| x.available).collect();
-    let base = if open.is_empty() { 0.0 } else { open.iter().fold(f64::NEG_INFINITY, |a, x| max(a, x.base)) };
     let bal = s.facility.as_ref().unwrap().balance.0;
-    let mut best: Option<&FQuote> = None;
-    for x in open.iter().filter(|x| x.base >= bal) { if best.is_none_or(|a| x.spread < a.spread) { best = Some(x); } }
-    if best.is_none() { for x in &open { if best.is_none_or(|a| x.base > a.base) { best = Some(x); } } }
-    (best.cloned(), base)
+    let (mut best, mut most): (Option<&FQuote>, Option<&FQuote>) = (None, None);
+    for x in &open {
+        if most.is_none_or(|a| x.base > a.base) { most = Some(x); }
+        if x.base >= bal && best.is_none_or(|a| x.spread < a.spread) { best = Some(x); }
+    }
+    (best.or(most).map(|b| {
+        // the whole balance and its fees out of the new loan as far as it reaches; what it does not is wired
+        let gross_up = (bal / max(0.5, 1.0 - 0.01 - b.points)).ceil();
+        let rolled = if b.base >= bal { max(bal, min(gross_up, b.base.floor())) } else { b.base.floor() };
+        (b.clone(), rolled, max(0.0, facility_fees(rolled, b.points) + bal - rolled))
+    }), most.cloned())
 }
 /// facility.ts takeFacilityRoll: (spent, cashOut, oldBal, oldRate)
 pub fn take_facility_roll(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, q: &FQuote, draw: f64) -> (f64, f64, f64, f64) {
@@ -465,24 +478,17 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     }
     let (mat, bal) = { let f = s.facility.as_ref().unwrap(); (f.maturityM.0, f.balance.0) };
     if q >= mat && bal > 0.0 {
-        let (best, base) = renewal_market(s, dv, p, snap);
+        let (best, most) = renewal_market(s, dv, p, snap);
+        let base = most.map_or(0.0, |x| x.base);
         // renewed only within the player's own limit on the rate, and once it is overdue only if he leaves defaults to his firm
-        let over = best.as_ref().and_then(|b| {
-            let f = s.facility.as_ref().unwrap();
-            let was = if let (Some(true), Some(sp)) = (f.floating, f.spread) { ir + sp.0 } else { f.ratePct.0 };
-            super::balloon::over_limit(s, was, super::balloon::as_fixed(&s.econ, b.floating, b.rate_pct))
-        });
+        let over = best.as_ref().and_then(|(b, _, _)| over_roll_limit(s, b));
         let his = over.is_some() || (s.noAutoCure == Some(true) && s.facility.as_ref().unwrap().noticedM.is_some());
         let mut fee_short = 0.0;
         let mut roll: Option<(FQuote, f64)> = None;
-        if let Some(b) = best.as_ref().filter(|_| !his) {
-            // the whole balance and its fees out of the new loan as far as it reaches; what it does not is wired
-            let gross_up = (bal / max(0.5, 1.0 - 0.01 - b.points)).ceil();
-            let rolled = if b.base >= bal { max(bal, min(gross_up, b.base.floor())) } else { b.base.floor() };
-            let fees = facility_fees(rolled, b.points);
-            let wire = max(0.0, fees + bal - rolled);
-            if rolled > fees && (wire <= 0.0 || cr::fundable_now(s, dv, p, snap, true) >= wire) { roll = Some((b.clone(), rolled)); }
-            else if b.base >= bal { fee_short = wire; }
+        if let Some((b, rolled, wire)) = best.as_ref().filter(|_| !his) {
+            let fees = facility_fees(*rolled, b.points);
+            if *rolled > fees && (*wire <= 0.0 || cr::fundable_now(s, dv, p, snap, true) >= *wire) { roll = Some((b.clone(), *rolled)); }
+            else if b.base >= bal { fee_short = *wire; }
         }
         if let Some((rn, rolled)) = roll {
             let was_called = s.facility.as_ref().unwrap().noticedM.is_some();
@@ -514,10 +520,10 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
                 let f = fac(s);
                 f.noticedM = Some(JsNum(q));
                 f.sweep = Some(true);
-                let why = if let (Some((jump, limit)), Some(b)) = (over, &best) {
+                let why = if let (Some((jump, limit)), Some((b, _, _))) = (over, &best) {
                     format!("the best new loan is {} at {}%{}, {} points more than this one and over your limit of {}, so it was not renewed. ", b.lender, fx(b.rate_pct, 2), if b.floating { " floating" } else { "" }, fx(jump / 100.0, 2), fx(limit / 100.0, 2))
                 } else if fee_short > 0.0 {
-                    format!("{} would renew it, but its fees run {} past what it will lend and you cannot pay them. ", best.as_ref().map_or("a lender", |b| b.lender), dollars(fee_short))
+                    format!("{} would renew it, but its fees run {} past what it will lend and you cannot pay them. ", best.as_ref().map_or("a lender", |b| b.0.lender), dollars(fee_short))
                 } else if base > 0.0 { format!("lenders will lend {}, {} short. ", dollars(base), dollars(gap)) } else { "no lender is offering a loan. ".into() };
                 news(s, NewsItemKind::Warn, format!("Facility due · {} outstanding and not renewed: {why}{lender} demands the whole balance and sweeps the spare cash. You have {} months to refinance, {}, or sell buildings. Then a receiver sells all {n}{}.",
                     dollars(bal), crate::fmt::number_to_string(FACILITY_CURE_M), if base > 0.0 && base < bal { format!("pay it down below {}", dollars(base)) } else { "repay it".into() }, if s.facility.as_ref().unwrap().recourse { ", and you owe any shortfall" } else { "" }));

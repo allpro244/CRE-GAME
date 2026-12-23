@@ -223,16 +223,6 @@ export declare function bumpFile(file: Record<string, number> | undefined, lende
  * why, and the answer is what it is in life: go to the desk that is NOT full.
  */
 /**
- * THE SINGLE-NAME LIMIT, as a share of the desk's book — one borrower, every
- * loan. A bank's house limit sits inside its legal lending limit; a life
- * company's allocation committee is tighter still; a conduit sells the loans
- * and a fund raised its money to make big bets. The same limit applies to
- * every borrower the engine runs — the player's quotes (`concentrationRoom`)
- * and the street's mortgage record (ledger.ts) — because a credit committee
- * does not ask whose name it is before asking how much of the book it is.
- */
-export declare function singleNameCap(kind: string | undefined): number;
-/**
  * THE MOST ONE DESK MAY HOLD AGAINST ONE BORROWER, in dollars — every loan,
  * the mortgages, the line and the construction loans together.
  *
@@ -268,12 +258,45 @@ export declare const LEGAL_LENDING_LIMIT = 0.15;
  * on the whole bank, ~245%. (Losses still fall on the CRE desk's capital.)
  */
 export declare const BANK_CRE_SHARE = 0.27;
+/** null: no limit of its own (a lender whose parent, bond buyers or investors supply the money). */
 export declare function nameLimit(l: {
     name?: string;
     kind?: string;
     book: number;
     capital: number;
-}, book?: number): number;
+}): number | null;
+/** Each lender now: lending as usual, lending less, stopped or closed; since when (absent: before the record began), why, and when it came back. */
+export declare function lendingDesks(s: GameState): LendingDesk[];
+export interface LendingDesk { name: string; now: "lending" | "less" | "stopped" | "closed"; since?: number; why?: string; backM?: number }
+/** A long-term loan quoted on a building. `bench` is the ten-year rate, or the short rate for a floating loan. */
+export interface QuotedLoan { id: string; lender: string; amount: number; ratePct: number; ltv: number; floating: boolean; bench: number }
+/**
+ * The largest long-term loan on offer on a building of yours (with none, or another's, on the town's middle office
+ * building) against the quarter end a year back, or the oldest kept. `by` splits the change in its size, each part the
+ * engine's own quote struck again: they add up to the whole.
+ */
+export declare function bestLoanCompare(s: GameState, parcels: ParcelTable, bbl: string): BestLoanCompare | null;
+export interface BestLoanCompare {
+    bbl: string; address: string; reference: boolean; value: number; noi: number; idx: number; netWorth: number;
+    now: QuotedLoan | null; binding?: string;
+    then?: { m: number; value: number; noi: number; idx: number; netWorth: number; loan: QuotedLoan | null };
+    by?: { rates: number; building: number; you: number; record: number; lenders: number };
+    /** defaults, short payoffs and the like that lenders still count on your record (pricing.rs sponsor_standing) */
+    marks?: { now: number; then: number };
+}
+/** Your building loans and the portfolio facility due within so many months, soonest first, with what a maturity today
+ * would sign (balloon.rs balloon_ladder, facility.rs renewal_market). */
+export declare function loansDue(s: GameState, parcels: ParcelTable, within: number): LoanDue[];
+export interface LoanDue {
+    /** "": the portfolio facility */
+    bbl: string; address: string; lender: string; balance: number; ratePct: number; floating: boolean; dueM: number; workout: boolean;
+    /** the new rate is over the limit you set for renewing by itself, so it waits for you: the rise and the limit, in hundredths of a point */
+    overLimit?: { jumpBp: number; limitBp: number };
+    /** null: nobody would lend on it today. `short`: what your cash and credit line must find where the new loan is under what is owed; `feePaid`: whether they can */
+    renew?: { lender: string; ratePct: number; floating: boolean; termM: number; most: number; fee: number; covers: boolean; feePaid: boolean; short: number } | null;
+    /** a mezzanine loan is never renewed: whether your cash and credit line could repay it today */
+    mezzPaid?: boolean;
+}
 export declare function concentrationRoom(s: GameState, p: LoanProduct, klass?: string): {
     mult: number;
     capRoom: number;

@@ -6,6 +6,37 @@
 .app .cap-lenders .cap-row-on td { background: rgba(120, 100, 70, 0.10); }
 .app .cap-caret { display: inline-block; width: 1em; color: var(--muted, #8b8370); }
 .app .cap-note { font-size: 12px; margin: 2px 0 6px; }
+.app .cap-lenders-wrap { max-width: 100%; overflow-x: auto; container-type: inline-size; }
+.app .cap-lenders > thead th { white-space: normal; vertical-align: bottom; }
+.app .cap-lenders > thead th, .app .cap-lenders > tbody > tr > td { padding-left: 8px; padding-right: 8px; }
+.app .cap-lenders > tbody > tr > td.cap-now { white-space: normal; min-width: 210px; }
+.app .cap-lenders > tbody > tr > td.cap-name { white-space: nowrap; }
+.app .cap-name .debt-sub { padding-left: 1.5em; }
+/* The credit view above them: the standards and the best loan side by side where both fit, the loans due under both. */
+.app .credit-view { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 4px 28px; align-items: start; }
+.app .credit-view > section { min-width: 0; }
+.app .credit-view > .credit-wide { grid-column: 1 / -1; }
+.app .credit-say { margin: 2px 0 8px; }
+.app .credit-tbl { width: 100%; }
+.app .credit-tbl td, .app .credit-tbl th { white-space: normal; vertical-align: top; padding-left: 8px; padding-right: 8px; }
+.app .credit-tbl td.num, .app .credit-tbl .debt-sub { overflow-wrap: normal; }
+.app .cap-terms > tbody > tr > td.num { white-space: normal; }
+.app .cap-terms > tbody > tr > td.num:nth-child(-n+3) { white-space: nowrap; }
+.app .credit-tbl .credit-due { white-space: nowrap; }
+.app .credit-tbl .credit-renew { padding-left: 24px; }
+.app .credit-why td:first-child, .app .credit-why td:last-child { white-space: nowrap; }
+.app .credit-why > thead > tr > th:last-child { white-space: normal; width: 8em; }
+.app .credit-tbl .credit-loan td { background: rgba(43, 37, 26, 0.035); }
+.app .credit-view .pos, .app .cap-now .pos { color: var(--pos); }
+/* A narrow window drops the columns that the lender's own file, or the new rate beside the old one, already says. */
+@container (max-width: 760px) {
+  .app .cap-more { display: none; }
+  .app .credit-tbl .credit-renew { padding-left: 8px; }
+}
+@container (max-width: 660px) {
+  .app .cap-lenders > tbody > tr > td.cap-name { white-space: normal; }
+  .app .cap-lenders > tbody > tr > td.cap-now { min-width: 150px; }
+}
 /* The same lenders on the Market page: twelve columns fit once the headings wrap. */
 .app .lender-table > thead > tr > th { white-space: normal; vertical-align: bottom; }
 .app .lender-table > thead > tr > th, .app .lender-table > tbody > tr > td:not([colspan]) { padding-left: 8px; padding-right: 8px; }

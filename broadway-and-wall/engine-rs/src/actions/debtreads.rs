@@ -55,13 +55,9 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "rateCapCost" => ans(n(crate::month::rivaldebt::cap_premium_on(num(&[arg(args, 0).get("balance").cloned().unwrap_or(Value::Null)], 0)))),
         "relAdvance" => ans(n(sheet(arg(args, 0)).map_or(0.0, |p| pq::rel_advance(s, &p)))),
         "relDiscount" => ans(n(sheet(arg(args, 0)).map_or(0.0, |p| crate::month::rivaldebt::rel_discount_at(s, &p, s.creditRec.as_ref())))),
-        "singleNameCap" => {
-            let k = arg(args, 0).as_str();
-            ans(n(match k { Some("bank") => 0.12, Some("life") | Some("conduit") => 0.30, _ => 0.35 }))
-        }
         "standardsWord" => {
             let st = num(args, 0);
-            ans(json!(if st > 0.5 { "loose" } else if st > 0.15 { "easing" } else if st > -0.15 { "ordinary" } else if st > -0.5 { "tight" } else { "shut" }))
+            ans(json!(if st > 0.5 { "loose" } else if st > 0.15 { "fairly loose" } else if st > -0.15 { "normal" } else if st > -0.5 { "tight" } else { "very tight" }))
         }
         "statedLtv" => {
             let Some(p) = sheet(arg(args, 0)) else { return Some(ans(Value::Null)) };

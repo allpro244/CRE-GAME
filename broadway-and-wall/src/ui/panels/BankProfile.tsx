@@ -1,9 +1,10 @@
+import { useEffect } from "react";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { resolveRec } from "@/iface/gen/value";
 import { cashSplit, lenderHealth, capitalRatio, lenderBlurb, stayingPower, lenderConstitution, lenderPressure, marketDepositRate } from "@/iface/gen/lenders";
 import type { Lender } from "@/shared/engineTypes";
-import { statedLtv, advanceFactor, windowOpen, loanMin, holdMaxOf, singleNameCap, lenderRelOf, relDiscount, creditDiscount, relAdvance, underwritingStandards, standardsWord, productSpread, onIncome } from "@/iface/gen/debt";
+import { statedLtv, advanceFactor, windowOpen, loanMin, holdMaxOf, nameLimit, lendingDesks, lenderRelOf, relDiscount, creditDiscount, relAdvance, underwritingStandards, standardsWord, productSpread, onIncome } from "@/iface/gen/debt";
 import { PRODUCTS } from "@/shared/debt";
 import { bankRatePct, lossClassOf, costFloor } from "@/iface/gen/pricing";
 import type { LossClass } from "@/shared/engineTypes";
@@ -16,6 +17,8 @@ import { usd } from "@/ui/format";
 import { bankStatement } from "@/ui/panels/NotesPage";
 import { yearsWord } from "@/ui/panels/RefiDesk";
 import { useDeskView, openViewOn } from "@/ui/deskView";
+import { CreditView } from "@/ui/panels/CreditView";
+import type { LendingDesk } from "@/iface/gen/debt";
 import "@/ui/cleanup-capital.css";
 import { useNativeReads } from "@/state/nativeReads";
 
@@ -87,30 +90,38 @@ export function BanksPage() {
   const lenders = game.lenders ?? [];
   const names = lenders.map((l) => l.name);
   // Nothing open until a row is clicked (or a BankLink deep-links a desk).
-  const [sel, setSel] = useDeskView<string>("banks", "", names);
+  const [sel, setSel, linked] = useDeskView<string>("banks", "", names);
+  // a link asked for one lender: go to its file, past the page's own sections
+  useEffect(() => { if (linked && sel) useStore.setState({ pageJump: sel }); }, [linked]);
   if (!lenders.length) return <div className="dim">None</div>;
   const l = lenders.find((x) => x.name === sel) ?? null;
   const yourLine = lineLender(game);
   const e = game.econ;
+  const desks = new Map(lendingDesks(game).map((d) => [d.name, d]));
   // today's loans, not the lender's own total, which is struck at month end
   const owed = new Map<string, number>();
   for (const x of cityLoanBook(game, parcels)) if (x.borrower === "player") owed.set(x.holder, (owed.get(x.holder) ?? 0) + x.balance);
   return (
     <>
-      {/* ONE TABLE OF LENDERS: what you owe each, where its capital and
-          appetite stand, and the best coupon it quotes today on its own
-          sheets (the same `bankRatePct` read the file's terms table makes,
-          clean office, your file). A row opens the desk's whole file below. */}
+      <CreditView />
+      {/* ONE TABLE OF LENDERS: which is lending now, since when it is not and
+          why, what you owe each, where its capital stands, and the best rate
+          it quotes today on its own loans (the same `bankRatePct` read the
+          file's terms table makes, clean office, your file). A row opens the
+          lender's whole file below. */}
+      <div className="page-section">Who is lending</div>
+      <div className="cap-lenders-wrap">
       <table className="tbl cap-lenders">
         <thead>
           <tr>
-            <th>Lender</th><th className="has-gloss" title="How likely it is to survive hard times.">Health</th>
-            <th className="num has-gloss" title="The lender's own money against what it aims to hold: 1.00× is on target. Red under 0.7×. Regulators close a bank near 0.22×.">Capital, of target</th>
-            <th className="num has-gloss" title="How keen the lender is to make new loans, from 0 to 1. Under 0.12 it stops lending.">Keen to lend</th>
-            <th className="num has-gloss" title="Share of its loans whose borrowers had stopped paying at its last monthly count. Its own page also shows loans that stopped since.">Late loans</th>
-            <th className="num">You owe</th>
+            <th>Lender</th>
+            <th className="has-gloss" title="Whether it makes new loans today, since when it has not or has made fewer, and what holds it back.">Lending now</th>
             <th className="num has-gloss" title="Its lowest interest rate today for you, on a sound office building.">Best rate</th>
             <th className="num has-gloss" title="How much it lends today against its normal loan. 100% is its usual size. For its share of a building's value, open the lender.">Loan size today</th>
+            <th className="num">You owe</th>
+            <th className="has-gloss cap-more" title="How likely it is to survive hard times.">Health</th>
+            <th className="num has-gloss cap-more" title="The lender's own money against what it aims to hold: 1.00× is on target. Red under 0.7×. Regulators close a bank near 0.22×.">Capital, of target</th>
+            <th className="num has-gloss cap-more" title="Share of its loans whose borrowers had stopped paying at its last monthly count. Its own page also shows loans that stopped since.">Late loans</th>
           </tr>
         </thead>
         <tbody>
@@ -128,24 +139,41 @@ export function BanksPage() {
             return (
               <tr key={x.id} className={"cap-row" + (on ? " cap-row-on" : "")} onClick={() => setSel(on ? "" : x.name)}
                 title={`${KIND_WORD[x.kind] ?? x.kind}. ${lenderBlurb(x.name)}`}>
-                <td>
+                <td className="cap-name">
                   <span className="cap-caret">{on ? "▾" : "▸"}</span> <b>{x.name}</b>
-                  {yourLine?.id === x.id ? <span className="dim"> · your line</span> : null}
+                  {yourLine?.id === x.id ? <div className="dim debt-sub">your credit line</div> : null}
                 </td>
-                <td className={h.bad || failed ? "neg" : ""}>{failed ? "Closed" : sp.word}</td>
-                <td className={"num" + (mult < 0.7 ? " neg" : "")}>{failed ? "—" : `${mult.toFixed(2)}×`}</td>
-                <td className="num">{failed ? "—" : x.appetite.toFixed(2)}</td>
-                <td className={"num" + (x.delinquent > 0.045 ? " neg" : "")}>{pc(x.delinquent, 1)}</td>
+                <td className="cap-now">{desks.has(x.name) && <LendingNow d={desks.get(x.name)!} month={game.month} />}</td>
+                <td className="num">{best !== null ? `${best.toFixed(2)}%` : "—"}</td>
+                <td className="num" title={failed ? undefined : `Keenness to lend ${x.appetite.toFixed(2)} of 1. Under 0.12 it stops.`}>{failed || best === null ? "—" : pc(advanceFactor(game, x.name), 0)}</td>
                 <td className="num">{owed.get(x.name) ? usd(owed.get(x.name)!) : "—"}</td>
-                <td className="num">{best !== null ? `${best.toFixed(2)}%` : <span className="neg">{failed ? "Closed" : "Not lending"}</span>}</td>
-                <td className="num">{failed ? "—" : `${pc(advanceFactor(game, x.name), 0)} of usual`}</td>
+                <td className={"cap-more" + (h.bad || failed ? " neg" : "")}>{failed ? "Closed" : sp.word}</td>
+                <td className={"num cap-more" + (mult < 0.7 ? " neg" : "")}>{failed ? "—" : `${mult.toFixed(2)}×`}</td>
+                <td className={"num cap-more" + (x.delinquent > 0.045 ? " neg" : "")}>{pc(x.delinquent, 1)}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
+      </div>
       {/* its own copy per lender, so the section bar above reads the new name */}
       {l && <BankFile key={l.id} l={l} />}
+    </>
+  );
+}
+
+/** Whether a lender is making loans, since when it is not as usual, and why, in the engine's words. */
+function LendingNow({ d, month }: { d: LendingDesk; month: number }) {
+  if (d.now === "lending") {
+    // a return is news for a year
+    const back = d.backM !== undefined && month - d.backM <= 12;
+    return <>{back ? <>Yes, <span className="pos">back since {monthLabel(d.backM!)}</span></> : "Yes"}</>;
+  }
+  const word = d.now === "less" ? "Smaller loans" : d.now === "stopped" ? "No new loans" : "Closed";
+  return (
+    <>
+      <span className={d.now === "less" ? "" : "neg"}>{word}{d.since !== undefined ? ` since ${monthLabel(d.since)}` : ""}</span>
+      {d.why ? <div className="dim debt-sub">{d.why[0].toUpperCase() + d.why.slice(1)}</div> : null}
     </>
   );
 }
@@ -195,9 +223,11 @@ function BankFile({ l }: { l: Lender }) {
   const products = PRODUCTS.filter((p) => p.lender === l.name);
   const st = underwritingStandards(game);
   const adv = advanceFactor(game, l.name);
+  const desk = lendingDesks(game).find((d) => d.name === l.name);
 
   // --- concentration ---------------------------------------------------
-  const nameLimit = l.book * singleNameCap(l.kind);
+  // the limit its loans to you are held to (rivaldebt.rs name_limit); null where it has none of its own
+  const limit = nameLimit(l);
   const byBorrower = new Map<string, number>();
   for (const x of book) byBorrower.set(x.borrower, (byBorrower.get(x.borrower) ?? 0) + x.balance);
   const borrowerName = (id: string) => id === "player" ? "You"
@@ -246,8 +276,8 @@ function BankFile({ l }: { l: Lender }) {
           <Row k="Status" bad={failed}
             v={failed
               ? `Closed ${monthLabel(l.failedM!)}${l.reopenM !== undefined ? ` · reopens around ${monthLabel(l.failedM! + l.reopenM)}` : ""}`
-              : l.appetite < 0.12 ? "Open, but making no new loans until it has more money of its own"
-                : "Open and lending"} />
+              : !desk || desk.now === "lending" ? "Open and lending"
+                : `${desk.now === "less" ? "Making smaller loans" : "Making no new loans"}${desk.since !== undefined ? ` since ${monthLabel(desk.since)}` : ""}${desk.why ? `: ${desk.why}` : ""}`} />
           {(l.receiverUntilM ?? -1) > game.month && (
             <Row k="In receivership" v={`A receiver sells its loans until ${monthLabel(l.receiverUntilM!)}`} bad />
           )}
@@ -398,7 +428,7 @@ function BankFile({ l }: { l: Lender }) {
         Lending in town is <b>{standardsWord(st)}</b>. This lender lends {pc(adv, 0)} of its usual size. Rates are for you, on a sound office building.
       </>}>
         {products.length ? (
-          <table className="tbl">
+          <div className="cap-lenders-wrap"><table className="tbl credit-tbl cap-terms">
             <thead>
               <tr>
                 <th>Loan</th><th className="num" title="The most it lends, as a share of the building's value">Lends up to</th><th className="num">Rate</th>
@@ -427,15 +457,15 @@ function BankFile({ l }: { l: Lender }) {
                 );
               })}
             </tbody>
-          </table>
+          </table></div>
         ) : <div className="dim">It makes construction loans only.</div>}
       </Section>
 
       {/* ------------------------------------------------------ limits */}
       <Section title="Limit for one borrower">
         <div className="grid">
-          <Row k="Limit for one borrower" v={`${usd(nameLimit)}, ${pc(singleNameCap(l.kind), 0)} of all its loans`} />
-          <Row k="You could still borrow" v={`${usd(Math.max(0, nameLimit - yours))} · you owe ${usd(yours)}`} bad={yours > nameLimit * 0.85} />
+          <Row k="Limit for one borrower" v={limit === null ? "None of its own: the building and your income set the size" : `${usd(limit)}${l.kind === "bank" ? ", set by law from its capital" : ""}`} />
+          {limit !== null && <Row k="You could still borrow" v={`${usd(Math.max(0, limit - yours))} · you owe ${usd(yours)}`} bad={yours > limit * 0.85} />}
         </div>
         {classTot > 0 && (
           <div className="dim cap-note" style={{ marginTop: 6 }}>
@@ -444,14 +474,14 @@ function BankFile({ l }: { l: Lender }) {
         )}
         {topBorrowers.length > 0 && (
           <table className="tbl" style={{ marginTop: 6 }}>
-            <thead><tr><th>Largest borrowers</th><th className="num">Owes</th><th className="num">Share of its loans</th><th className="num">Share of the limit</th></tr></thead>
+            <thead><tr><th>Largest borrowers</th><th className="num">Owes</th><th className="num">Share of its loans</th>{limit !== null && <th className="num">Share of the limit</th>}</tr></thead>
             <tbody>
               {topBorrowers.map(([id, amt]) => (
                 <tr key={id} style={id === "player" ? { background: "rgba(120,100,70,0.10)" } : undefined}>
                   <td>{borrowerName(id)}</td>
                   <td className="num">{usd(amt)}</td>
                   <td className="num">{pc(named > 0 ? amt / named : 0, 1)}</td>
-                  <td className={"num" + (amt > nameLimit ? " neg" : "")}>{pc(nameLimit > 0 ? amt / nameLimit : 0, 0)}</td>
+                  {limit !== null && <td className={"num" + (Math.round(amt / limit * 100) > 100 ? " neg" : "")}>{limit > 0 ? pc(amt / limit, 0) : "—"}</td>}
                 </tr>
               ))}
             </tbody>

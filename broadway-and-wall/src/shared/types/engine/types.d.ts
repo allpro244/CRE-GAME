@@ -4617,6 +4617,25 @@ export type Exchange1031 = {
     rolled?: number;
     what?: string;
 };
+/** What lending did, a month at a time (engine-rs/src/month/creditnews.rs). A record: nothing in the engine decides on it. */
+export interface CreditLog {
+    /** the month of the last entry of `st`, one a month before it, ten years at most */
+    m: number;
+    /** lending standards at each month's end, -1 (strictest) to +1 */
+    st: number[];
+    /** where the news last said lending stands, and since when */
+    band: "normal" | "tight" | "veryTight";
+    bandM: number;
+    /** what put lending there, as the news told it */
+    why?: string;
+    from: [number, number];
+    desks: Record<string, { st?: "less" | "stopped"; since?: number; why?: string; backM?: number; app: number[] }>;
+    /** the last quarter ends: the ten-year rate, the short rate and your net worth */
+    q: { m: number; idx: number; short: number; nw: number }[];
+    /** the best long-term loan quoted on each building you own at those quarter ends: value, income, condition; product, amount, rate */
+    marks: Record<string, { m: number; v: number; b?: number; n: number; h?: number; c: string; p?: string; a: number; r: number }[]>;
+    refBbl?: string;
+}
 export interface GameState {
     /** Which desk the firm banks with. See bankOf in lenders.ts. */
     bankId?: string;
@@ -5509,6 +5528,8 @@ export interface GameState {
     bankApp?: number;
     /** The credit window as last written to the cause ledger (lenders.ts). */
     creditNoted?: number;
+    /** What lending did: the Lenders page's chart, who pulled back and why, and last year's best loans (creditnews.rs, bestloan.rs). */
+    creditLog?: CreditLog;
     /**
      * THE SIZE OF A LOAN IN THIS TOWN. Every desk's minimum cheque was a number
      * written for a city of $4M buildings; in a city whose median building is

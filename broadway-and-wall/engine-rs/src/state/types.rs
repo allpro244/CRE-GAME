@@ -184,6 +184,7 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub firmLog: Option<Vec<FirmLogEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub bankApp: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub creditNoted: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub creditLog: Option<CreditLog>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub loanScale: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub workouts: Option<JsMap<Workout>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub holderRel: Option<JsMap<HolderRel>>,
@@ -6808,6 +6809,74 @@ pub struct Lender {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub classBook: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub dep: Option<Deposits>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub playerDeposits: Option<JsNum>,
+}
+
+/// What lending did (month/creditnews.rs, month/bestloan.rs): a record for the credit page and the news. Nothing in
+/// the month reads it to decide.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct CreditLog {
+    /// the month of the last entry of `st`; one entry a month before it, ten years at most
+    pub m: JsNum,
+    /// lending standards at each month's end (lenders.rs underwriting_standards)
+    pub st: Vec<JsNum>,
+    /// where the news last said lending stands, and since when
+    pub band: CreditBand,
+    pub bandM: JsNum,
+    /// what put lending there, as the news told it; absent where the record began
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub why: Option<String>,
+    /// the lenders' and the outlook's parts of the standards when it began
+    pub from: [JsNum; 2],
+    pub desks: JsMap<CreditDesk>,
+    /// the last quarter ends: the rates and your net worth your buildings' loans were quoted on
+    pub q: Vec<CreditQuarter>,
+    /// the best long-term loan quoted on each building you own at those quarter ends (with none, on `refBbl`)
+    pub marks: JsMap<Vec<CreditMark>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub refBbl: Option<String>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CreditBand {
+    #[serde(rename = "normal")] Normal,
+    #[serde(rename = "tight")] Tight,
+    #[serde(rename = "veryTight")] VeryTight,
+}
+/// One lender in the record: lending less or not at all, since when and why, or when it came back.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct CreditDesk {
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub st: Option<CreditDeskSt>,
+    /// absent when it was already so as the record began
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub since: Option<JsNum>,
+    /// what holds back its lending this month
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub why: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub backM: Option<JsNum>,
+    /// its appetite at the last five quarter ends, oldest first
+    pub app: Vec<JsNum>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CreditDeskSt {
+    #[serde(rename = "less")] Less,
+    #[serde(rename = "stopped")] Stopped,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CreditQuarter { pub m: JsNum, pub idx: JsNum, pub short: JsNum, pub nw: JsNum }
+/// A building at a quarter end, as the lenders read it, and the best long-term loan they quoted on it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CreditMark {
+    pub m: JsNum,
+    /// value, and the part of it lent on where that is less (a new purchase's cost)
+    pub v: JsNum,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub b: Option<JsNum>,
+    /// income
+    pub n: JsNum,
+    /// the cut for its leases (balloon.rs collateral_haircut), where there is one
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub h: Option<JsNum>,
+    /// condition
+    pub c: String,
+    /// the loan: product, amount, rate (absent: nobody quoted one)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub p: Option<String>,
+    pub a: JsNum,
+    pub r: JsNum,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

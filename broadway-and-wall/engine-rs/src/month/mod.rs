@@ -67,6 +67,8 @@ pub mod value;
 pub mod street;
 pub mod trades;
 pub mod lenders;
+pub mod creditnews;
+pub mod bestloan;
 pub mod quote;
 pub mod subject;
 pub mod owners;
@@ -1001,7 +1003,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "stampPnlMonth" => lots::with_parcels(|p| monthclose::stamp_pnl_month(s, p)),
         "quietDeskAndCentury" => monthclose::quiet_desk_and_century(s),
         "closeDeedsMonth" => monthclose::close_deeds_month(s),
-        "recordDryPowder" => lots::with_parcels(|p| monthclose::record_dry_powder(s, p)),
+        // the month's last step: the state is as the player will see it, so the credit page's quarter is struck here
+        "recordDryPowder" => lots::with_parcels(|p| { monthclose::record_dry_powder(s, p); bestloan::record_quarter(s, p) }),
         // its net worth is the month's mark (markMonth); nothing between the two moves it
         "stampYearMark" => lots::with_parcels(|p| { let nw = monthclose::portfolio_mark(s, p).0; monthclose::stamp_year_mark(s, p, nw) }),
         "maybeStampYearEndBalance" => lots::with_parcels(|p| monthclose::maybe_stamp_year_end_balance(s, p)),

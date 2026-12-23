@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "3384bcad56876e95",
+  "fnv": "9051a4fe12a26b9b",
   "month": 1,
   "cash": 2505701,
-  "why": "#1908 trial: firms keep one set of books, shops have budgets of their own, land and building costs open where they are bid, tenants of the player choose"
+  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "04130072111ed98a",
+  "fnv": "563f40ceb49ff51f",
   "month": 13,
   "cash": 1856800.0133182968,
-  "why": "#1908 trial: firms keep one set of books, shops have budgets of their own, land and building costs open where they are bid, tenants of the player choose"
+  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "9563f863b1f66ca0",
+  "fnv": "bc930dd0bee3cfdf",
   "month": 61,
   "cash": 1978072.8807033922,
-  "why": "#1908 trial: firms keep one set of books, shops have budgets of their own, land and building costs open where they are bid, tenants of the player choose"
+  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "9a85ec0384299abd",
+  "fnv": "4eb506e9eb67a9f7",
   "month": 121,
   "cash": 988534.050916745,
-  "why": "#1908 trial: firms keep one set of books, shops have budgets of their own, land and building costs open where they are bid, tenants of the player choose"
+  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "e4ab1189118be2d2",
+  "fnv": "b8da79e9820f1c22",
   "month": 240,
   "cash": 138027.05721293157,
-  "why": "#1908 trial: firms keep one set of books, shops have budgets of their own, land and building costs open where they are bid, tenants of the player choose"
+  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
  }
 }

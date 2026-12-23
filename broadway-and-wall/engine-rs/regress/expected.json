@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "4e14a54647d4dd2e",
+  "fnv": "3384bcad56876e95",
   "month": 1,
   "cash": 2505701,
-  "why": "#1908: an office firm's luck with a building is fixed for the pair, and office rents read the going rent the way the opening does"
+  "why": "#1908 trial: firms keep one set of books, shops have budgets of their own, land and building costs open where they are bid, tenants of the player choose"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "5e7494baf58d4ecb",
+  "fnv": "04130072111ed98a",
   "month": 13,
-  "cash": 1856823.311777516,
-  "why": "#1908: an office firm's luck with a building is fixed for the pair, and office rents read the going rent the way the opening does"
+  "cash": 1856800.0133182968,
+  "why": "#1908 trial: firms keep one set of books, shops have budgets of their own, land and building costs open where they are bid, tenants of the player choose"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "6ec4fa92497ab7fd",
+  "fnv": "9563f863b1f66ca0",
   "month": 61,
-  "cash": 1978081.538391622,
-  "why": "#1908: an office firm's luck with a building is fixed for the pair, and office rents read the going rent the way the opening does"
+  "cash": 1978072.8807033922,
+  "why": "#1908 trial: firms keep one set of books, shops have budgets of their own, land and building costs open where they are bid, tenants of the player choose"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "c0b28135489b6735",
+  "fnv": "9a85ec0384299abd",
   "month": 121,
-  "cash": 988518.1901137688,
-  "why": "#1908: an office firm's luck with a building is fixed for the pair, and office rents read the going rent the way the opening does"
+  "cash": 988534.050916745,
+  "why": "#1908 trial: firms keep one set of books, shops have budgets of their own, land and building costs open where they are bid, tenants of the player choose"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "3062e683d442a4e6",
+  "fnv": "e4ab1189118be2d2",
   "month": 240,
-  "cash": 138034.3989228496,
-  "why": "#1908: an office firm's luck with a building is fixed for the pair, and office rents read the going rent the way the opening does"
+  "cash": 138027.05721293157,
+  "why": "#1908 trial: firms keep one set of books, shops have budgets of their own, land and building costs open where they are bid, tenants of the player choose"
  }
 }

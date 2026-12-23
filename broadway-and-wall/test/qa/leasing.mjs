@@ -37,10 +37,11 @@ export default (E,{read,sync,step})=>{
     /** `loi`: a letter or a signed lease */
     autoMarketFloor:(rec,g,h,loi)=>at(g,"marketFloor","",rec,h,loi.use??null),
     autoCapsOf:(g,h)=>set(at(g,"capsOf","",h)),
-    letterPost:(g,rec,h,use,renewal=false)=>at(g,"letterPost",use,rec,h,renewal),
+    letterPost:(g,rec,h,use)=>at(g,"letterPost",use,rec,h),
     holdBack:(g,fid,use)=>at(g,"holdBack",use,fid),
-    /** `sitting`: the tenant already in the suite */
-    offerForPlayer:(g,rec,firm,use,postEff,termM,sitting=false)=>at(g,"offerForPlayer",use,rec,firm,postEff,termM,sitting),
+    offerForPlayer:(g,rec,firm,use,postEff,termM)=>at(g,"offerForPlayer",use,rec,firm,postEff,termM),
+    /** the answer of the holding's tenant `i` at its lease's end: its offer, or why it goes */
+    renewal:(g,rec,h,i)=>at(g,"renewal","",rec,h,i),
     renewalFit:(g,rec,h,use,termM,share)=>at(g,"renewalFit",use,rec,h,termM,share),
     ageMarketedSpace:(rec,h,m)=>{patch(h,read("marketedSpace","",rec,h,m));},
 

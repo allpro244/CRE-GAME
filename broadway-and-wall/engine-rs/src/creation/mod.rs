@@ -227,6 +227,8 @@ pub fn open_game(seed: f64, cash0: f64, setup_in: Option<&Value>, where_: Option
     if sget("rivalDealTerms") != Some(&Value::Bool(false)) { s.rivalDealTerms = Some(true); }
     s.builderFirms = Some(true);
     econ::init_econ(&mut s, parcels);
+    // every building and lot is priced from here on at the tax its town's own budget asks for
+    crate::month::citygov::opening_rate(&mut s);
     Ok(s)
 }
 
@@ -264,8 +266,8 @@ pub fn first_listings(s: &mut GameState) -> Result<(), String> {
 fn first_listings_steps(s: &mut GameState) -> Result<(), String> {
     let dealing = dealt::Dealing::start();
     crate::month::devfeas::refresh_parking(s);
-    for name in ["migrateHolderIds", "registerMix", "cityLoanScale", "playerSpace", "syncStreetRolls", "growOpeningHouseholds", "restampOpeningHistory", "seedOpeningPipeline",
-        "noteFirmLive0", "markOpeningBooks", "ensureTeams", "openingFirmReviews", "refreshListingsOpening"] {
+    for name in ["migrateHolderIds", "registerMix", "cityLoanScale", "playerSpace", "syncStreetRolls", "growOpeningHouseholds", "openCityHall", "openingReadings", "restampOpeningHistory", "seedOpeningPipeline",
+        "openingLandSurveyRead", "noteFirmLive0", "markOpeningBooks", "ensureTeams", "openingFirmReviews", "refreshListingsOpening"] {
         dealing.step(name);
         step(name, s, &[])?;
     }
@@ -395,6 +397,24 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
             crate::month::heldviews::standing(|| first::grow_opening_households(s, &p));
         }
+        // City Hall opens on the people and the work the register has just counted
+        "openCityHall" => {
+            // (the count just taken is this month's: without it the taxes were set against the whole region's jobs)
+            if let Some(c) = s.economy.as_mut().and_then(|e| e.cur.as_mut()) { c.m = s.month; }
+            crate::month::economy::economy_to_engine(s);
+            crate::month::tenant::restate_opening_books(s);
+            crate::month::citygov::open_city_hall(s);
+        }
+        "openingReadings" => {
+            let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
+            crate::month::heldviews::standing(|| first::opening_readings(s, &p));
+        },
+        // the land survey again, on what the town now reads: it is the one the first prices stand on
+        "openingLandSurveyRead" => {
+            let lots = crate::state::PARCELS.with(|p| p.borrow().as_ref().map_or(0, |p| p.len()));
+            first::opening_building_market(s, lots);
+            step("openingLandSurvey", s, &[Value::Bool(true)])?;
+        },
         "seedOpeningPipeline" => {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
             let keys: Vec<String> = p.keys().map(String::from).collect();
@@ -427,7 +447,10 @@ fn step(name: &str, s: &mut GameState, args: &[Value]) -> Result<Option<Value>, 
         },
         "openingCapSurvey" | "openingLandSurvey" => if truthy(Some(arg(args, 0))) {
             let p = crate::state::PARCELS.with(|p| p.borrow().clone()).ok_or("no parcels loaded")?;
-            if name == "openingCapSurvey" { surveys_open::opening_cap_survey(s, &p) } else { surveys_open::opening_land_survey(s, &p) }
+            if name == "openingCapSurvey" { surveys_open::opening_cap_survey(s, &p) } else {
+                surveys_open::opening_land_survey(s, &p);
+                crate::month::apprmonth::tick_land_comps(s, &p);
+            }
         },
         // a reader: initRivals' deal before any firm exists (rivals.ts openingProbe.last)
         "openingDeal" => {

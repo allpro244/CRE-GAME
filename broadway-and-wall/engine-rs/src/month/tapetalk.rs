@@ -348,7 +348,7 @@ pub(super) fn failed_land_level(s: &GameState, rec: &ParcelRecord, li: &Listing,
 }
 /// note_land_round_failed's write, on the level already read (failed_land_level).
 pub(super) fn note_failed_land(s: &mut GameState, rec: &ParcelRecord, level: f64) {
-    super::tape::push_land_print(s, GameStateLandTapeItem { m: s.month, L: JsNum(level), w: JsNum(0.5), kind: CapPrintKind::from_js("b").unwrap(), x: Some(super::tape::land_x(rec)) });
+    super::tape::push_land_print(s, GameStateLandTapeItem { m: s.month, L: JsNum(level), w: JsNum(0.5), kind: CapPrintKind::from_js("b").unwrap(), x: Some(super::tape::land_x(rec)), d: None, r: None });
 }
 
 // The firms session's (offtape.rs): one copy of each, called from here.

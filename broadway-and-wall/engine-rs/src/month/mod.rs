@@ -65,6 +65,7 @@ pub mod opening;
 pub mod land;
 pub mod value;
 pub mod street;
+pub mod trades;
 pub mod lenders;
 pub mod quote;
 pub mod subject;
@@ -727,7 +728,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             for (c, r, mo) in [(1e7, 7.5, 18.0), (4e7, 9.0, 30.0)] { out.push((devdesk::reserve_for(c, r, mo), 0.0, 0.0, false, None)); }
             return ret(&out);
         }
-        "tickContractors" => return ret(&contractors::tick_contractors(s)),
+        "tickContractors" => contractors::tick_contractors(s),
         // bands.ts tickBands for each class, as market.ts runs it (with the month), and without it (its read of last month's comps only)
         "tickBands" => { let m = s.month.0; for k in appr::BUILT_CLASSES { bands::tick_bands(&mut s.econ, k, Some(m)) } }
         "tickBandsNoMonth" => for k in appr::BUILT_CLASSES { bands::tick_bands(&mut s.econ, k, None) },
@@ -1628,26 +1629,6 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
             } }
             ret(&nums)
         }),
-        // a new firm's draws on the leasing stream: the floor it wants, its trade, its name, the work it is formed for
-        "firmDrawsAll" => {
-            use draws as dr;
-            let kk = ["office", "retail", "industrial"];
-            let n = tables::INDUSTRY_IDS.len();
-            let (mut nums, mut words): (Vec<f64>, Vec<String>) = (Vec::new(), Vec::new());
-            let mut names = dr::Names::default();
-            for (j, k) in kk.iter().enumerate() {
-                for q in [5.0, 40.0, 55.0, 80.0, 100.0] { let sc = dr::size_scale(q); nums.push(dr::draw_tenant_sf(s, k, 40_000.0, 120_000.0, sc)); }
-                nums.push(dr::draw_tenant_sf(s, k, 40_000.0, 0.0, 1.0));
-                for _ in 0..3 { let sec = dr::pick_sector(s, k); words.push(sec.to_string()); words.push(names.pick_name(s, sec)); }
-                let zero = vec![0.0; n];
-                let (sec, ind) = dr::form_for(s, k, &zero); words.push(sec.to_string()); nums.push(ind.map_or(-1.0, |i| i as f64));
-                let gap: Vec<f64> = (0..n).map(|i| if (i + j) % 5 == 0 { (i % 7) as f64 * 10.0 } else { 0.0 }).collect();
-                for _ in 0..4 { let (sec, ind) = dr::form_for(s, k, &gap); words.push(sec.to_string()); words.push(names.pick_name(s, sec)); nums.push(ind.map_or(-1.0, |i| i as f64)); }
-                nums.push(dr::rrange(s, -6.0, 6.0));
-            }
-            for (sec, _) in tables::FIRM_NAME_PATTERNS { let l = dr::names_for(sec); nums.push(l.len() as f64); words.push(l[0].clone()); words.push(l[l.len() / 2].clone()); }
-            return ret(&(nums, words));
-        }
         // leasing.ts / absorption.ts / tenantBooks.ts: what the street's month reads of a building and a firm
         "creditAll" => return lots::with_parcels(|p| {
             use credit as cr;
@@ -1737,9 +1718,8 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                         nums.extend([ld::unlettable_remainder_sf(&rec, h, Some(k)), ld::shell_share(&rec, h, k, m), lo, hi, ld::fit_out_psf(&s.econ, &rec, h, k, 60.0, 0.3, 1.1),
                             ld::fit_want_sf(&rec, 3000.0, lr::use_vacant_sf(&rec, h, k, Some(m)), Some(k)), ld::supportable_occ(&s.econ, &rec, Some(k))]);
                     }
-                    let (lr_face, lr_pkg) = ld::letter_post(&s.econ, &rec, s.holdings.get(bbl).unwrap(), k, true);
-                    let (ln_face, ln_pkg) = ld::letter_post(&s.econ, &rec, s.holdings.get(bbl).unwrap(), k, false);
-                    nums.extend([lr_face, lr_pkg, ln_face, ln_pkg]);
+                    let (ln_face, ln_pkg) = ld::letter_post(&s.econ, &rec, s.holdings.get(bbl).unwrap(), k);
+                    nums.extend([ln_face, ln_pkg]);
                     let lt = ld::letter_terms(ln_face, ln_face * (1.0 - ln_pkg) * 0.95, 30.0, 84.0, k, 0.6);
                     nums.extend([lt.0, lt.1, lt.2]);
                     let h = s.holdings.get_mut(bbl).unwrap();
@@ -1768,7 +1748,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     let ri = { let h = s.holdings.get(bbl).unwrap().clone(); ld::renewal_intent(s, &mut dv, &rec, &h, i) };
                     nums.extend([ri.p, ri.why.len() as f64, sum(&ri.why.join("|"))]);
                     let (cond, hcidx) = { let h = s.holdings.get(bbl).unwrap(); (h.condition.as_str(), h.condIdx.map(|c| c.0)) };
-                    let (face, pkg) = ld::letter_post(&s.econ, &rec, s.holdings.get(bbl).unwrap(), &use_, true);
+                    let (face, pkg) = ld::letter_post(&s.econ, &rec, s.holdings.get(bbl).unwrap(), &use_);
                     let sc = rent::overall_score(&rec, &s.econ, Some(&use_), hcidx);
                     let mk = rent::use_rent_psf_yr(&rec, &s.econ, cond, &use_, hcidx);
                     let tsf = t.sf.0;

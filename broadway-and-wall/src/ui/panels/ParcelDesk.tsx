@@ -722,7 +722,8 @@ function ParcelPanelInner({
                 </div>,
                 ...inUse.map(({ t, i }) => {
                   const near = t.endM - game.month <= 24;
-                  const ri = near ? renewalIntent(game, rec, holding, t, parcels) : null;
+                  const notice = t.nonRenewM !== undefined || t.leavingFor;
+                  const ri = near && !notice ? renewalIntent(game, rec, holding, t, parcels) : null;
                   // HEADROOM, MEASURED. "growing" was a bare word; the row now
                   // says the numbers the desk acts on. "No room" is the SAME
                   // gate the engine's expansion letter tests (leasing.ts
@@ -758,6 +759,7 @@ function ParcelPanelInner({
                       {shrinking && <> · shrinking, uses {(staff * 100).toFixed(0)}% of its space</>}
                       {strained && <> · <span className="warn">short of cash</span></>}
                       {ri && <> · <span className={ri.p < 0.5 ? "warn" : ""}>{Math.round(ri.p * 100)}% likely to renew</span> · {ri.why[0]}</>}
+                      {notice && <> · <span className="warn">will not renew</span> · {t.leavingFor ?? t.nonRenewWhy ?? "notice given"}</>}
                     </span>
                   </div>
                   );

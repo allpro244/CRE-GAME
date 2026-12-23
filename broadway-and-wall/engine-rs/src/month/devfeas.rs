@@ -191,7 +191,9 @@ pub fn refresh_land_queue(s: &mut GameState) {
     }
     let hl = e.history.len() as f64;
     let l = min(60.0, hl - 1.0);
-    if l < 12.0 { return; }
+    // a town less than a year old has too short a record to go by: for the months it lacks it built, and let, what a town of its
+    // stock does in an ordinary year, the pace its opening cranes were counted at (creation/pipeline_open.rs)
+    let lacks = max(0.0, 12.0 - l);
     let li = l as usize;
     let abs_yr_of = |e: &Econ, use_: &str| -> f64 {
         let h = &e.history;
@@ -201,7 +203,8 @@ pub fn refresh_land_queue(s: &mut GameState) {
         for x in &h[h.len() - li..] { net += g(&x.abs).unwrap_or(0.0); comp += g(&x.comp).unwrap_or(0.0); }
         let lost = comp - (g(&now.stock).unwrap_or(0.0) - g(&then.stock).unwrap_or(0.0));
         let wear = (g(&now.occupied).or_else(|| e.occupied.get(use_).map(|v| v.0)).unwrap_or(0.0) / ECONOMIC_LIFE_YR) * l / 12.0;
-        (max(0.0, net) + max(max(0.0, lost), wear)) * 12.0 / l
+        let before = lacks / 12.0 * super::tables::get(super::tables::COMPLETION_SHARE, use_).unwrap() * e.stock.get(use_).map_or(0.0, |v| v.0);
+        (max(0.0, net) + max(max(0.0, lost), wear) + before) * 12.0 / (l + lacks)
     };
     e.landQueuePrev = None; e.landQueueW = None;
     // the lots are priced with last month's queue in the market, and their schemes worked out without it. Only the market

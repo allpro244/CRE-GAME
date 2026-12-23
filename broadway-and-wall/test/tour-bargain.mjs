@@ -170,7 +170,7 @@ else ok(`(iii) every firm holds its walk-away as its reservation, and resNE carr
   if (!toured) errs.push("no toured letter was written");
 
   // a sitting tenant's renewal letter opens at the street's renewal deal
-  // (offerForPlayer's bargain, `bid`), not a split of the post and its most
+  // (the bargain of its answer, `bid`), not a split of the post and its most
   let renewals = 0;
   const firms = Object.values(g0.econ.streetRolls).flatMap((r) => r.t)
     .filter((t) => t.use === use && t.fid && !t.defaulted && t.sf < E.useRentableSf(asBought, use)).slice(0, 12);
@@ -184,8 +184,8 @@ else ok(`(iii) every firm holds its walk-away as its reservation, and resNE carr
     renewals++;
     // the building as the desk read it that month: worn by the month, the tenant still to be asked
     asked.holdings[lot] = { ...h, tenants: asked.holdings[lot].tenants };
-    const rec = E.resolveRec(parcels, g, lot), { face, pkg } = E.letterPost(g, rec, h, use, true), postEff = face * (1 - pkg);
-    const stay = E.offerForPlayer(asked, rec, t, use, postEff, 60, true);
+    const rec = E.resolveRec(parcels, g, lot), { face, pkg } = E.letterPost(g, rec, h, use), postEff = face * (1 - pkg);
+    const stay = E.renewal(asked, rec, asked.holdings[lot], 0);
     const share = E.renewalRefreshShare((g.month - (t.fitM ?? t.startM)) / 12);
     if (!sameTerms(l, E.letterTerms(face, postEff * stay.bid, E.renewalFit(g, rec, h, use, l.termM, share), l.termM, use, share)))
       errs.push(`${f.name}'s renewal letter ($${l.rentPsf}, ${l.freeM} free) does not open at the street's renewal deal ($${(postEff * stay.bid).toFixed(2)} effective)`);

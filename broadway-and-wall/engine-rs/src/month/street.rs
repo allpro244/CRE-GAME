@@ -37,28 +37,66 @@ pub(super) fn lvl_now(e: &mut Econ, k: &str) -> f64 {
     let l0 = match l0m.get(k) { Some(v) => v.0, None => { l0m.set(k, JsNum(l)); l } };
     max(0.2, l / max(1e-6, l0))
 }
-/// rentSpw: feet a worker answering the rent (offices only)
+/// WHAT SHOPS PAY FOLLOWS WHAT THEY SELL. Thirteen US metros, 1982 to 2008: shop rent after inflation rises 0.56% for each 1% more shop sales
+/// and falls 0.665% for each 1% more shop space (Hendershott, Jennen and MacGregor, "Modeling space market dynamics: an illustration using
+/// panel data for US retail", 2009 slides: https://eres.architexturez.net/system/files/sources/eres2009_280.content.ppt, published 2013 as
+/// doi.org/10.1007/s11146-013-9426-z). Read the other way round, the space shops want falls 1.5% for each 1% dearer rent and rises 0.84% for
+/// each 1% more sales.
+const SHOP_RENT_BY_SALES: f64 = 0.56;
+const SHOP_RENT_BY_SPACE: f64 = -0.665;
+/// The month's shop sales, from the jobs that sell them: `jobs` by industry on the town's shop floors, at what a worker sells and today's pay
+pub(super) fn note_sales(e: &mut Econ, jobs: impl Iterator<Item = (usize, f64)>) {
+    let cpi = max(0.05, ord(e.cpi, 1.0));
+    let pay = ord(e.wageIdx, 1.0) / cpi;
+    let sales = jobs.fold(0.0, |a, (i, n)| a + n * T::INDUSTRY_OUT_PER_WORKER_K[i]) * pay;
+    if !(sales > 0.0) { return; }
+    if let Some(x) = e.shopSales.as_mut() { x.sales = JsNum(sales); return; }
+    let rent = e.effRentIdx.as_ref().and_then(|m| m.get("retail")).or_else(|| e.rentIdx.get("retail")).map_or(0.0, |v| v.0) / cpi;
+    let sf0 = e.stock.get("retail").copied().unwrap_or(JsNum(0.0));
+    e.shopSales = Some(EconShopSales { sales0: JsNum(sales), pay0: JsNum(pay), sf0, rent0: JsNum(rent), sales: JsNum(sales) });
+}
+/// A FIRM OUTGROWS ITS FLOOR BY ITS PEOPLE, a quarter more of them than when it signed and no room beside it (`room`, the feet free there). One
+/// that settled for less floor than it looked for has worked in it since: half the shops do, and none of them must move for it.
+pub(super) fn outgrown(t: &Tenant, room: f64) -> bool {
+    let more = t.sf.0 * (ord(t.staff, 1.0) / max(0.2, ord(t.staffSign, 1.0)) - 1.0);
+    more > t.sf.0 * 0.25 && room < more
+}
+/// The feet a worker a firm in place renews at. A SHOP THAT STAYS KEEPS ITS SHOP: one room behind one shop front is not cut or doubled because
+/// the street's rent moved, so what rent does to a store's size it does where stores are chosen, by new shops and those that move.
+pub(super) fn stay_spw(e: &mut Econ, k: &str, signed: Option<JsNum>) -> f64 { if k == "retail" { ord(signed, 1.0) } else { rent_spw(e, k) } }
+/// rentSpw: feet a worker answering the rent (offices and shops)
 pub(super) fn rent_spw(e: &mut Econ, k: &str) -> f64 {
-    if k != "office" { return 1.0; }
-    let el = -(0.55 + 0.24) / 2.0;
+    // (a shop worker who sells more needs more floor to do it on)
+    let (el, sold) = match k {
+        "office" => (-(0.55 + 0.24) / 2.0, 1.0),
+        // sheds: no study of theirs was found, so the office figure stands in (a weak source)
+        "industrial" => (-(0.55 + 0.24) / 2.0, 1.0),
+        "retail" => (1.0 / SHOP_RENT_BY_SPACE, e.shopSales.as_ref().filter(|x| x.pay0.0 > 0.0).map_or(1.0, |x| {
+            pow(max(1e-3, ord(e.wageIdx, 1.0) / max(0.05, ord(e.cpi, 1.0)) / x.pay0.0), SHOP_RENT_BY_SALES / -SHOP_RENT_BY_SPACE)
+        })),
+        _ => return 1.0,
+    };
     let idx = e.effRentIdx.as_ref().and_then(|m| m.get(k)).map(|v| v.0)
         .or_else(|| e.rentIdx.get(k).map(|v| v.0)).unwrap_or(0.0);
     let r = idx / max(0.05, ord(e.cpi, 1.0));
     if !(r > 0.0) { return 1.0; }
     let m = e.spwRent0.get_or_insert_with(JsMap::new);
     let r0 = match m.get(k) { Some(v) => v.0, None => { m.set(k, JsNum(r)); r } };
-    pow(r / max(1e-6, r0), el)
+    pow(r / max(1e-6, r0), el) * sold
 }
 /// indOfTrade: a firm's industry, its trade's, by the town's mix, on a hash of its id
 fn ind_of_trade(s: &GameState, t: &Tenant) -> f64 {
-    let k = use_of(t);
+    ind_by(s, use_of(t), t.sector.as_str(), hash_u(s.seed.0, &format!("ind|{}", t.fid.map_or("undefined".to_string(), |f| crate::fmt::number_to_string(f.0)))))
+}
+/// an industry of a trade by the town's mix, at `u` from 0 to 1
+pub(super) fn ind_by(s: &GameState, k: &str, sector: &str, u: f64) -> f64 {
     let idx = |id: &str| T::INDUSTRY_IDS.iter().position(|x| *x == id).map_or(f64::NAN, |i| i as f64);
-    let opts = T::get(T::TRADE_TO_INDUSTRY, k).and_then(|m| T::get(m, t.sector.as_str()));
+    let opts = T::get(T::TRADE_TO_INDUSTRY, k).and_then(|m| T::get(m, sector));
     let Some(opts) = opts.filter(|o| !o.is_empty()) else { return idx(T::get(T::FLOOR_DEFAULT, k).unwrap_or("")) };
     let lq = s.econ.townLQ.as_ref();
     let w_of = |id: &str, w: f64| { let i = idx(id); w * lq.and_then(|l| if i.is_nan() { None } else { l.get(i as usize) }).map_or(1.0, |v| v.0) };
     let tot: f64 = opts.iter().fold(0.0, |a, (id, w)| a + w_of(id, *w));
-    let mut x = hash_u(s.seed.0, &format!("ind|{}", t.fid.map_or("undefined".to_string(), |f| crate::fmt::number_to_string(f.0)))) * tot;
+    let mut x = u * tot;
     for (id, w) in opts.iter() { x -= w_of(id, *w); if x < 0.0 { return idx(id); } }
     idx(opts[opts.len() - 1].0)
 }
@@ -75,6 +113,19 @@ pub(super) fn ensure_firm_in(s: &mut GameState, t: &mut Tenant, ind: Option<&sup
     if t.hcRef.is_none() { let l = lvl_now(&mut s.econ, use_of(t)); t.hcRef = Some(JsNum(t.sf.0 / l)); }
 }
 pub(crate) fn firm_hc(t: &Tenant) -> f64 { ord(t.hcRef, t.sf.0) * ord(t.staff, 1.0) / max(0.2, ord(t.staffSign, 1.0)) }
+/// The feet a tenant of the player's needs now: a street firm's own sum (`firm_need_now`), read without writing on the
+/// firm. One whose heads were never written down needs the suite it signed for, moved by its staff since.
+pub(super) fn need_of(e: &mut Econ, t: &Tenant) -> f64 {
+    let k = use_of(t);
+    if t.hcRef.is_none() { return t.sf.0 * super::leasedesk::suite_fit(t); }
+    firm_hc(t) * lvl_now(e, k) * stay_spw(e, k, t.spw)
+}
+/// The feet it would look for in a new place, at the feet a worker of today's rents (the street's `firm_need_now`)
+pub(super) fn moving_need(e: &mut Econ, t: &Tenant) -> f64 {
+    let k = use_of(t);
+    if t.hcRef.is_none() { return need_of(e, t); }
+    firm_hc(t) * lvl_now(e, k) * rent_spw(e, k)
+}
 /// firmNeedNow
 fn firm_need_now(s: &mut GameState, t: &mut Tenant) -> f64 {
     ensure_firm(s, t);
@@ -90,6 +141,7 @@ pub(super) fn to_seekers_from(s: &mut GameState, t: &mut Tenant, why: &str, from
     ensure_firm(s, t);
     let mut firm = t.clone();
     firm.freeUntilM = None;
+    firm.next = None;
     firm.deposit = Some(JsNum(0.0));
     let want = round(firm_need_now(s, &mut firm));
     let k = Seeker { fid: t.fid.unwrap(), r#use: as_enum(u), want: JsNum(want), since: s.month, why: as_enum(why), from: None, t: Some(firm),
@@ -175,6 +227,8 @@ fn move_preleased_in(s: &GameState, m: Option<&crate::land::market::Market>, rec
             if mkt > 0.0 { l.rentPsf.0 / mkt } else { 1.0 }, l.termM.0, l.freeM.0);
         // bumpOf
         t.bumpPct = Some(JsNum(match l.bumpPct { Some(b) if b.0.is_finite() => b.0, _ => T::DEFAULT_BUMP_PCT }));
+        // the trade it was named for
+        if l.ind.is_some() { t.ind = l.ind; }
         out.push(t);
     }
     out

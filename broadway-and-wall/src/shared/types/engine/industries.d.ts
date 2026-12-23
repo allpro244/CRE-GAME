@@ -49,9 +49,8 @@ export declare const HEALTH_SPLIT: Partial<Record<IndustryId, number>>;
  *           grocery wholesalers ~850; apparel -> textile mills 210 / apparel
  *           110 / apparel wholesalers ~150.
  * A firm's industry is its trade's: a law firm is never drawn a headquarters.
- * Industries with no trade here (metal works, machinery, hospitals, City
- * Hall...) are the off-map sample's, and new firms form for them on the
- * street too (streetRolls.ts `formFor`).
+ * A new firm's industry is picked first (engine-rs/src/month/trades.rs) and its
+ * trade read from it; this table is for a firm saved with a trade and no industry.
  */
 export type Floor = "office" | "retail" | "industrial";
 export declare const TRADE_TO_INDUSTRY: Record<Floor, Partial<Record<Sector, readonly [IndustryId, number][]>>>;

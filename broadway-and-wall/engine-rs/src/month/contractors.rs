@@ -70,8 +70,12 @@ pub(super) fn crew_month_value(s: &GameState) -> f64 {
     let e = &s.econ;
     tb::GC_JOB_SF * get(tb::HARD_COST_PSF, "office").unwrap() * e.costInputIdx.map_or(e.costIdx.0, |v| v.0) / tb::JOB_MONTHS
 }
-pub(super) fn workforce(s: &GameState) -> f64 { max(1.0, s.econ.crewWorkforce.map_or(10.0, |v| v.0)) }
-fn steady(s: &GameState) -> f64 { max(0.0, s.econ.crewSteady.map_or(0.0, |v| v.0)) }
+/// The region's crews (citygrowth.rs tick_crews), counted before there is a book.
+fn workforce(s: &GameState) -> f64 { s.econ.crewWorkforce.map_or(1.0, |v| max(1.0, v.0)) }
+fn or0(v: Option<JsNum>) -> f64 { max(0.0, v.map_or(0.0, |v| v.0)) }
+/// What the contractors have on between them besides the town's jobs, each its share: the region's repair and fit-out, and its
+/// building off the map.
+fn elsewhere(s: &GameState) -> f64 { or0(s.econ.crewSteady) + or0(s.econ.crewAway) }
 
 /// book (contractors.ts): the contractors' book, opened with N_GC firms if there is none.
 fn book(s: &mut GameState) {
@@ -104,22 +108,17 @@ fn book(s: &mut GameState) {
 enum Bidder { Firm(usize), Out }
 
 fn estimate_error(key: &str) -> f64 { tb::BID_SD * hash_normal(key) }
-fn outside_bid(key: &str, load: f64) -> f64 { tb::OHP + tb::TRAVEL + tb::SITE_TEAM_TRAVEL / max(1e-6, load) + estimate_error(key) }
 fn bid_key(s: &GameState, bbl: &str, who: &str) -> String {
     format!("{}|bid|{bbl}|{}|{who}", number_to_string(s.seed.0), number_to_string(site_season(bbl, s.month.0)))
-}
-fn markup(share: f64, booked: f64, load: f64, cap: f64, key: &str) -> f64 {
-    let u = (booked + load) / max(1e-6, share * cap);
-    tb::OHP + tb::BID_SLOPE * (u - 1.0) + estimate_error(key)
 }
 /// The month's order books: a live contractor's id and its load, in the book's order (a JavaScript Map).
 pub(super) type Books = Vec<(f64, f64)>;
 pub(super) fn booked_of(b: &Books, id: f64) -> Option<f64> { b.iter().find(|(k, _)| *k == id).map(|(_, v)| *v) }
 fn book_set(b: &mut Books, id: f64, v: f64) { match b.iter_mut().find(|(k, _)| *k == id) { Some(x) => x.1 = v, None => b.push((id, v)) } }
 
-/// backlogs (contractors.ts): each live contractor's book this month, in crew-loads.
+/// backlogs (contractors.ts): the work each live contractor has on this month, in crew-loads.
 pub(super) fn backlogs(s: &GameState) -> Books {
-    let st = steady(s);
+    let st = elsewhere(s);
     let b = s.econ.gcs.as_ref().unwrap();
     let mut m: Books = b.firms.iter().filter(|f| f.failedM.is_none()).map(|f| (f.id.0, f.share.0 * st)).collect();
     for (j, _) in live_jobs(s) {
@@ -128,20 +127,35 @@ pub(super) fn backlogs(s: &GameState) -> Books {
     m
 }
 
-/// lowestBid (contractors.ts): the lowest bid on a job of `load` today; a contractor its bonding would pass does not bid.
-fn lowest_bid(s: &GameState, live: &[usize], booked: &Books, cap: f64, unit: f64, bbl: &str, load: f64) -> Option<(Bidder, f64)> {
+/// Every bid on a job of `load`, before each estimate's error: the one rule for a tender let today (`lowest_bid`) and for the bid a
+/// job is expected to draw (tenders.rs). A contractor prices how full the job would make its crews, on the work it has under
+/// contract. Its surety counts the same work, and past that backing it does not bid.
+/// BID_SLOPE agrees with the US record, 1965 to 2025: with 1% more building jobs (FRED USCONS) the Turner index moves 0.2% against
+/// materials and site pay the same year, and 0.4% over two (census.gov/construction/c30/pdf/annindex.pdf and Turner's own releases;
+/// FRED WPUSI012011, CES2000000008).
+fn bidders(s: &GameState, booked: &Books, load: f64) -> Vec<(Bidder, f64)> {
     let b = s.econ.gcs.as_ref().unwrap();
-    let funded = b.funded == Some(true);
-    let (mut best, mut bm) = (None, f64::INFINITY);
-    for &i in live {
-        let f = &b.firms[i];
-        let bk = booked_of(booked, f.id.0).unwrap_or(0.0);
-        if funded && !((bk + load) * unit * tb::JOB_MONTHS <= tb::BOND_MULT * max(0.0, f.cash.0)) { continue; }
-        let m = markup(f.share.0, bk, load, cap, &bid_key(s, bbl, &number_to_string(f.id.0)));
-        if m < bm { bm = m; best = Some(Bidder::Firm(i)); }
+    let (cap, unit) = (workforce(s), crew_month_value(s));
+    let mut out = Vec::with_capacity(b.firms.len() + 1);
+    for (i, f) in b.firms.iter().enumerate().filter(|(_, f)| f.failedM.is_none()) {
+        let has = booked_of(booked, f.id.0).unwrap_or(0.0) + load;
+        if b.funded == Some(true) && !(has * unit * tb::JOB_MONTHS <= tb::BOND_MULT * max(0.0, f.cash.0)) { continue; }
+        out.push((Bidder::Firm(i), tb::OHP + tb::BID_SLOPE * (has / max(1e-6, f.share.0 * cap) - 1.0)));
     }
-    let out = outside_bid(&bid_key(s, bbl, "out"), load);
-    if out < bm { bm = out; best = Some(Bidder::Out); }
+    out.push((Bidder::Out, tb::OHP + tb::TRAVEL + tb::SITE_TEAM_TRAVEL / max(1e-6, load)));
+    out
+}
+/// The bids alone.
+pub(super) fn bids_of(s: &GameState, booked: &Books, load: f64) -> Vec<f64> { bidders(s, booked, load).into_iter().map(|(_, m)| m).collect() }
+
+/// lowestBid (contractors.ts): the lowest bid on a job of `load` today, each bidder's own estimating error in it.
+fn lowest_bid(s: &GameState, booked: &Books, bbl: &str, load: f64) -> Option<(Bidder, f64)> {
+    let id = |who| match who { Bidder::Firm(i) => number_to_string(s.econ.gcs.as_ref().unwrap().firms[i].id.0), Bidder::Out => "out".into() };
+    let (mut best, mut bm) = (None, f64::INFINITY);
+    for (who, mean) in bidders(s, booked, load) {
+        let m = mean + estimate_error(&bid_key(s, bbl, &id(who)));
+        if m < bm { bm = m; best = Some(who); }
+    }
     best.map(|b| (b, bm))
 }
 
@@ -151,8 +165,7 @@ pub fn tender_ratio(s: &GameState, bbl: &str, sf: f64) -> Option<f64> {
     let e = &s.econ;
     let b = e.gcs.as_ref()?;
     if !(sf > 0.0) { return None; }
-    let live: Vec<usize> = (0..b.firms.len()).filter(|&i| b.firms[i].failedM.is_none()).collect();
-    let (_, m) = lowest_bid(s, &live, &backlogs(s), workforce(s), crew_month_value(s), bbl, sf / tb::GC_JOB_SF)?;
+    let (_, m) = lowest_bid(s, &backlogs(s), bbl, sf / tb::GC_JOB_SF)?;
     if !m.is_finite() { return None; }
     let at_index = match e.costInputIdx { Some(c) if c.0 > 0.0 => e.costIdx.0 / c.0, _ => 1.0 + b.idx.0 };
     if !(at_index > 0.0) || !at_index.is_finite() { return None; }
@@ -165,8 +178,7 @@ pub fn tender_quote(s: &GameState, bbl: &str, sf: f64) -> Option<(f64, String, f
     let e = &s.econ;
     let b = e.gcs.as_ref()?;
     if !(sf > 0.0) { return None; }
-    let live: Vec<usize> = (0..b.firms.len()).filter(|&i| b.firms[i].failedM.is_none()).collect();
-    let (who, m) = lowest_bid(s, &live, &backlogs(s), workforce(s), crew_month_value(s), bbl, sf / tb::GC_JOB_SF)?;
+    let (who, m) = lowest_bid(s, &backlogs(s), bbl, sf / tb::GC_JOB_SF)?;
     if !m.is_finite() { return None; }
     let at_index = match e.costInputIdx { Some(c) if c.0 > 0.0 => e.costIdx.0 / c.0, _ => 1.0 + b.idx.0 };
     if !(at_index > 0.0) || !at_index.is_finite() { return None; }
@@ -198,7 +210,8 @@ fn k_of(x: f64) -> String { number_to_string(round(x / 1000.0)) }
 fn award_player(s: &mut GameState, i: usize, name: &str, bm: f64, re_tender: bool, prev_bid: Option<f64>) {
     let idx = s.econ.gcs.as_ref().unwrap().idx.0;
     let rf = if re_tender { prev_bid.unwrap_or(idx) } else { idx };
-    let ratio = (1.0 + bm) / (1.0 + (if rf.is_finite() { rf } else { bm })) - 1.0;
+    let rf = if rf.is_finite() { rf } else { bm };
+    let ratio = (1.0 + bm) / (1.0 + rf) - 1.0;
     let month = s.month.0;
     let d = &mut s.developments.0[i].1;
     let span = max(1.0, d.deliverM.0 - d.startM.0);
@@ -289,7 +302,7 @@ fn fail(s: &mut GameState, fi: usize) {
         mine += 1;
     }
     let cause = why_trades(s);
-    let mut ev = Ev::new("contractor.failed", format!("{fname} failed · ran out of capital carrying {}% of the town's crews", number_to_string(round(share * 100.0))));
+    let mut ev = Ev::new("contractor.failed", format!("{fname} failed · ran out of capital carrying {}% of the region's crews", number_to_string(round(share * 100.0))));
     ev.a = Some(WhyEventA::Firm); ev.name = Some(fname.clone());
     ev.n = Some(n_map(&[("share", share), ("cash", round(cash)), ("workforceLost", share * tb::CREW_LEAVE)]));
     let id = why(s, ev, &[Some(cause)]);
@@ -298,24 +311,16 @@ fn fail(s: &mut GameState, fi: usize) {
             if mine > 0 { ", yours among them. Expect a delay while its insurer finds a contractor to finish" } else { "" }), id);
 }
 
-/// tickContractors (contractors.ts): the month's tenders, the reference quote, the index, the books, failures and entrants. Returns the index markup.
-pub fn tick_contractors(s: &mut GameState) -> f64 {
-    book(s);
-    let cap = workforce(s);
-    let alive = |s: &GameState| -> Vec<usize> { s.econ.gcs.as_ref().unwrap().firms.iter().enumerate().filter(|(_, f)| f.failedM.is_none()).map(|(i, _)| i).collect() };
-    let live = alive(s);
-    let mut booked = backlogs(s);
-    let unit = crew_month_value(s);
-    let mut bids: Vec<ContractorBookSignedItem> = s.econ.gcs.as_mut().unwrap().signed.take().unwrap_or_default();
+fn alive(s: &GameState) -> Vec<usize> { s.econ.gcs.as_ref().unwrap().firms.iter().enumerate().filter(|(_, f)| f.failedM.is_none()).map(|(i, _)| i).collect() }
 
-    // ---- the tenders: every job that broke ground and has no contractor
+/// The tenders: every job that broke ground and has no contractor let on the day's books, the job at its winner's price. The winning bids.
+fn let_jobs(s: &mut GameState, booked: &mut Books) -> Vec<ContractorBookSignedItem> {
+    let mut bids = Vec::new();
     for (j, who) in live_jobs(s) {
         let g = gc(s, j);
-        let ids: Vec<f64> = live.iter().map(|&i| s.econ.gcs.as_ref().unwrap().firms[i].id.0).collect();
-        if g == Some(tb::OUT_OF_TOWN) || g.is_some_and(|g| ids.contains(&g)) { continue; }
+        if g == Some(tb::OUT_OF_TOWN) || g.is_some_and(|g| booked_of(booked, g).is_some()) { continue; }
         let load = load_of(sf(s, j));
-        let jb = bbl(s, j);
-        let Some((best, bm)) = lowest_bid(s, &live, &booked, cap, unit, &jb, load) else { break };
+        let Some((best, bm)) = lowest_bid(s, booked, &bbl(s, j), load) else { break };
         let re_tender = g.is_some();
         let prev_bid = gc_bid(s, j);
         let (bid_id, bid_name) = match best {
@@ -324,8 +329,8 @@ pub fn tick_contractors(s: &mut GameState) -> f64 {
                 let f = &mut s.econ.gcs.as_mut().unwrap().firms[i];
                 f.won.0 += 1.0;
                 let id = f.id.0;
-                let v = booked_of(&booked, id).unwrap_or(0.0);
-                book_set(&mut booked, id, v + load);
+                let v = booked_of(booked, id).unwrap_or(0.0);
+                book_set(booked, id, v + load);
                 (id, f.name.clone())
             }
         };
@@ -337,31 +342,60 @@ pub fn tick_contractors(s: &mut GameState) -> f64 {
             _ => {}
         }
     }
-    // ---- the reference tender: one standard job, quoted, not built
-    let seed = number_to_string(s.seed.0);
-    let month = s.month.0;
-    let ms = number_to_string(month);
-    let mut rf = f64::INFINITY;
-    for &i in &live {
-        let f = &s.econ.gcs.as_ref().unwrap().firms[i];
-        rf = min(rf, markup(f.share.0, booked_of(&booked, f.id.0).unwrap_or(0.0), 1.0, cap, &format!("{seed}|ref|{ms}|{}", number_to_string(f.id.0))));
+    bids
+}
+
+/// THE BOOK OPENS the month the region's crews are first counted (citygrowth.rs tick_crews): the frames standing get their
+/// contractors, the contractors their capital, and the index is the bid a typical job is expected to draw on those books. An older
+/// save's book was struck on the mapped town's crews alone (`was` of them): it is struck again on the region's, each crew with the
+/// backing it had. What building costs is the same that day in both: the margin is read out of it, never put on top.
+pub(super) fn strike_book(s: &mut GameState, was: f64) {
+    if s.econ.gcs.is_none() {
+        book(s);
+        let mut booked = backlogs(s);
+        let_jobs(s, &mut booked);
     }
-    rf = min(rf, outside_bid(&format!("{seed}|ref|{ms}|out"), 1.0));
-    if !rf.is_finite() { rf = tb::OHP; }
-    let w_sum = bids.iter().fold(0.0, |a, b| a + b.w.0) + 1.0;
-    let month_markup = (bids.iter().fold(0.0, |a, b| a + b.w.0 * b.markup.0) + rf) / w_sum;
-    {
+    let live = alive(s);
+    let cap = workforce(s);
+    let funded = s.econ.gcs.as_ref().unwrap().funded == Some(true);
+    if funded {
         let b = s.econ.gcs.as_mut().unwrap();
-        b.idx = JsNum(if b.idx.0.is_finite() { b.idx.0 + tb::INDEX_RHO * (month_markup - b.idx.0) } else { rf });
-        b.last = Some(ContractorBookLast { m: JsNum(month), bids: bids.iter().map(|x| ContractorBookLastBidsItem { who: x.who.clone(), gc: x.gc.clone(), markup: x.markup, sf: x.sf }).collect() });
+        for &i in &live { let f = &mut b.firms[i]; f.cash = JsNum(f.cash.0 * cap / was); }
     }
-    // ---- the contractors' books: capital struck the first month the workforce and what labor and materials cost are known
-    if s.econ.gcs.as_ref().unwrap().funded != Some(true) {
-        if s.econ.crewWorkforce.is_none() || s.econ.costInputIdx.is_none() { return s.econ.gcs.as_ref().unwrap().idx.0; }
+    let m = super::tenders::expected_bid(s, &backlogs(s), 1.0);
+    s.econ.gcs.as_mut().unwrap().idx = JsNum(m);
+    s.econ.costInputIdx = Some(JsNum(s.econ.costIdx.0 / (1.0 + m)));
+    s.econ.bidPremium = None;
+    if !funded {
+        let unit = crew_month_value(s);
         let b = s.econ.gcs.as_mut().unwrap();
         for &i in &live { let f = &mut b.firms[i]; f.cash = JsNum(tb::CAPITAL_YEARS * 12.0 * f.share.0 * cap * unit); }
         b.funded = Some(true);
     }
+}
+
+/// tickContractors (contractors.ts): the month's tenders, the index, the books, failures and entrants. Nothing before the book opens
+/// with its capital: an older save from a game's first month has contractors with none yet, and one lossmaking job would fail them.
+pub fn tick_contractors(s: &mut GameState) {
+    if s.econ.gcs.as_ref().and_then(|b| b.funded) != Some(true) { return; }
+    let live = alive(s);
+    let mut booked = backlogs(s);
+    let cap = workforce(s);
+    let unit = crew_month_value(s);
+    let mut bids = s.econ.gcs.as_mut().unwrap().signed.take().unwrap_or_default();
+    bids.extend(let_jobs(s, &mut booked));
+    let seed = number_to_string(s.seed.0);
+    let month = s.month.0;
+    // ---- the index: the month's winning bids, and a typical job at the bid it is expected to draw (a month with no awards has a price)
+    let rf = super::tenders::expected_bid(s, &booked, 1.0);
+    let w_sum = bids.iter().fold(0.0, |a, b| a + b.w.0) + 1.0;
+    let month_markup = (bids.iter().fold(0.0, |a, b| a + b.w.0 * b.markup.0) + rf) / w_sum;
+    {
+        let b = s.econ.gcs.as_mut().unwrap();
+        b.idx = JsNum(b.idx.0 + tb::INDEX_RHO * (month_markup - b.idx.0));
+        b.last = Some(ContractorBookLast { m: JsNum(month), bids: bids.iter().map(|x| ContractorBookLastBidsItem { who: x.who.clone(), gc: x.gc.clone(), markup: x.markup, sf: x.sf }).collect() });
+    }
+    // ---- the contractors' books
     let idx = s.econ.gcs.as_ref().unwrap().idx.0;
     let mut work: Books = Vec::new();
     for (j, _) in live_jobs(s) {
@@ -371,6 +405,13 @@ pub fn tick_contractors(s: &mut GameState) -> f64 {
         let wip = load_of(sf(s, j)) * tb::JOB_MONTHS / months;
         let v = booked_of(&work, g).unwrap_or(0.0);
         book_set(&mut work, g, v + wip * (gc_bid(s, j).unwrap_or(idx) - tb::OVERHEAD));
+    }
+    // ...and its share of the region's building off the map, let at the going margin
+    let away = or0(s.econ.crewAway);
+    for &i in &live {
+        let f = &s.econ.gcs.as_ref().unwrap().firms[i];
+        let v = booked_of(&work, f.id.0).unwrap_or(0.0);
+        book_set(&mut work, f.id.0, v + f.share.0 * away * (idx - tb::OVERHEAD));
     }
     let tot = booked.iter().fold(0.0, |a, (_, v)| a + v);
     let crew_steady = s.econ.crewSteady.map_or(0.0, |v| v.0);
@@ -425,6 +466,5 @@ pub fn tick_contractors(s: &mut GameState) -> f64 {
     // keep the book small: drop the long-failed
     let b = s.econ.gcs.as_mut().unwrap();
     b.firms.retain(|f| f.failedM.is_none_or(|m| month - m.0 < 120.0));
-    b.idx.0
 }
 

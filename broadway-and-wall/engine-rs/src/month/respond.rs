@@ -282,6 +282,11 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                 remove_loi(s, id);
                 loi.termM = JsNum(ot);
                 reply(s, &loi, LeaseReplyOutcome::Walked, opened_at, open_ti, open_free, open_bump);
+                if loi.kind == LOIKind::Renewal {
+                    signing::no_renewal(s, &loi, "you asked more than they will pay to stay");
+                    news(s, NewsItemKind::Warn, format!("{} toured the market and will not renew at your counter at {} (${}/sf).", loi.name, address, to_fixed(a.rent, 2)));
+                    return Ok(format!("{} will not renew.", loi.name));
+                }
                 let alt = p.get(loi.altBbl.as_ref().unwrap()).map_or_else(|| "another building".to_string(), |r| r.address.clone());
                 news(s, NewsItemKind::Warn, format!("{} toured the market and took space at {} instead of your counter at {} (${}/sf).", loi.name, alt, address, to_fixed(a.rent, 2)));
                 return Ok(format!("{} signed at {}.", loi.name, alt));
@@ -297,6 +302,7 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                             return Err(e);
                         }
                         remove_loi(s, id);
+                        signing::no_renewal(s, &loi, "you could not pay for the fit-out");
                         news(s, NewsItemKind::Warn, format!("{} took your counter at {}, but the fit-out could not be paid for. The deal is off.", loi.name, address));
                         return Err(e);
                     }
@@ -323,6 +329,7 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                 }
                 Answer::Walked => {
                     remove_loi(s, id);
+                    signing::no_renewal(s, &loi, "you asked more than they will pay to stay");
                     loi.termM = JsNum(ot);
                     reply(s, &loi, LeaseReplyOutcome::Walked, opened_at, open_ti, open_free, open_bump);
                     let text = format!("{} walked on the counter at {}: ${}/sf", loi.name, address, to_fixed(a.rent, 2))
@@ -355,6 +362,6 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                 }
             }
         }
-        Action::Pass => { remove_loi(s, id); Ok("Declined.".into()) }
+        Action::Pass => { remove_loi(s, id); signing::no_renewal(s, &loi, "you turned down their renewal"); Ok("Declined.".into()) }
     }
 }

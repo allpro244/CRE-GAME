@@ -34,7 +34,10 @@ export const POSTINGS=[
  // the contractors' capital and the city's opening reserve
  ["contractors","for &i in &live { let f = &mut b.firms[i]; f.cash = JsNum(tb::CAPITAL_YEARS * 12.0 * f.share.0 * cap * unit); }",[],"inline",
   `for &i in &live { let f = &mut b.firms[i]; ${post(["&format!(\"gc:{}\",f.id.0)","cash","opening","x:opening","tb::CAPITAL_YEARS*12.0*f.share.0*cap*unit-f.cash.0"])} f.cash = JsNum(tb::CAPITAL_YEARS * 12.0 * f.share.0 * cap * unit); }`],
- ["citygov","g.cash = JsNum(op * RESERVE_MONTHS / 12.0);",[["city","cash","opening","x:opening","op*RESERVE_MONTHS/12.0-g.cash.0"]]],
+ // (an older save's contractors stood behind the town's crews alone: the same backing a crew, on the region's)
+ ["contractors","for &i in &live { let f = &mut b.firms[i]; f.cash = JsNum(f.cash.0 * cap / was); }",[],"inline",
+  `for &i in &live { let f = &mut b.firms[i]; ${post(["&format!(\"gc:{}\",f.id.0)","cash","opening","x:opening","f.cash.0*(cap/was-1.0)"])} f.cash = JsNum(f.cash.0 * cap / was); }`],
+ ["citygov","g.mayor.name = name;",[["city","cash","opening","x:opening","g.cash.0"]]],
 
  // ---- companies that change hands
  ["corporate","if let Some(l) = s.cityLoans.as_mut() { for (_, x) in l.0.iter_mut() { if x.obligorId == fid { x.obligorId = tid.clone(); } } }",[],"before",

@@ -66,8 +66,11 @@ pub fn grow_opening_street(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
         let a = crate::month::tenant::rev_anchor(&mut s.econ);
         a.rent.set(k, JsNum(r));
         a.eff.get_or_insert_with(JsMap::new).set(k, JsNum(ef));
+        // the feet a worker answers rent from the rent the town opens at, not the one its street was first drawn at
+        let real = ef / max(0.05, s.econ.cpi.map_or(1.0, |v| v.0));
+        if real > 0.0 { s.econ.spwRent0.get_or_insert_with(JsMap::new).set(k, JsNum(real)); }
     }
-    for k in ["office", "retail"] {
+    for k in COMM {
         let Some(sp) = s.econ.streetSpace.as_ref().and_then(|x| x.get(k)).cloned() else { continue };
         let stock = s.econ.stock.get(k).map_or(0.0, |x| x.0);
         if !(stock > 0.0) { continue; }
@@ -87,5 +90,4 @@ pub fn grow_opening_street(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
         }
         if let Some(pool) = s.econ.pool.as_mut() { pool.set(k, JsNum(occ + sp.seek.0)); }
     }
-    s.econ.streetSpace = None;
 }

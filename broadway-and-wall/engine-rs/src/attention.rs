@@ -244,7 +244,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             for t in &h.tenants {
                 if t.nonRenewM.map(|v| v.0) == Some(month) {
                     out.push(Item { soft: Some(true), ..item(format!("nonrenew:{}:{}:{}:{}", h.bbl, t.name, ns(t.startM.0), ns(month)),
-                        format!("{} will leave {a} in six months: {}", t.name, t.nonRenewWhy.clone().unwrap_or_else(|| "renewal declined".into()))) });
+                        format!("{} will leave {a} {}: {}", t.name, in_months(t.endM.0 - month), t.nonRenewWhy.clone().unwrap_or_else(|| "renewal declined".into()))) });
                 }
                 let mo_left = t.endM.0 - month;
                 if mo_left > 0.0 && mo_left <= 6.0 && t.nonRenewM.is_none() {

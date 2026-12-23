@@ -33,6 +33,7 @@ import { PackageBids } from "@/ui/panels/PackageBids";
 import "@/ui/cleanup-portfolio.css";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
+import { tenantTrade } from "@/ui/econView";
 
 export function PortfolioPage() {
   useNativeReads();
@@ -244,7 +245,7 @@ export function PortfolioPage() {
         roll += annual;
         leasedSf += t.sf;
         byTenant.set(t.name, (byTenant.get(t.name) ?? 0) + annual);
-        bySector.set(t.sector, (bySector.get(t.sector) ?? 0) + annual);
+        bySector.set(tenantTrade(game, t), (bySector.get(tenantTrade(game, t)) ?? 0) + annual);
         if (t.endM - game.month <= 24) rollNext24 += annual;
       }
       // THE FLATS ARE RENT TOO (readMemo's read): no one tenant and no trade, so
@@ -406,7 +407,7 @@ export function PortfolioPage() {
             {exposure.topSector && (
               <Row
                 k="Largest tenant industry"
-                v={`${exposure.topSector.name.charAt(0).toUpperCase() + exposure.topSector.name.slice(1)} · ${(exposure.topSector.share * 100).toFixed(0)}% of rent`}
+                v={`${exposure.topSector.name} · ${(exposure.topSector.share * 100).toFixed(0)}% of rent`}
                 warn={exposure.topSector.share > 0.4}
               />
             )}

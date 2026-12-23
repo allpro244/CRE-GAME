@@ -256,6 +256,22 @@ inflation). Interest rates are not an input; they work through how much gets bui
 
 Fixes 1 to 3 are small, each has a clear cause, and none needs another first. Fix 1 should go in alone so its effect can be seen.
 
+### Built: fixes 1, 2 and 6 (#1911)
+
+Rise from the opening month, building cost against prices in general, the same games before and after:
+
+| Towns | Games | Year 1 | Year 5 | Year 30 | Floor space added in 30 years |
+|---|---|---|---|---|---|
+| Hamlet and Town | 4 | +17% to +2% (prices 0%) | +50% to +22% (prices +14%) | +165% to +132% (prices +123% and +116%) | 14.0% to 15.5% |
+| City, three layouts | 6 | +3% to +1% (prices +1%) | +24% to +24% (prices +15%) | +120% to +143% (prices +125% and +132%) | 26.7% to 22.3% |
+| Great City | 1 | -2% to +5% (prices 0%) | +9% to +7% (prices +14% and +13%) | not played | not played (8.1% in 5 years, both) |
+
+- **Worse:** Cities build a sixth less over 30 years, most of it in the largest layout (33% to 23%). There the old start-up mistake ran the other way: with a workforce of 10 on paper, big towns opened with bids too high,
+  so costs then lagged prices for 30 years. They now run a little ahead of prices, as the US index did.
+- **Cost plus,** 106 player jobs in three towns: price moves added 2.1% of the hard cost on average (0.6% to 5.1%) while labor and materials rose 4.1% over the job. It was 0.2%. Against the fixed price it is still 4% cheaper to sign.
+- **Fixed price** jobs run 3.2% late, from 8.9%; cost plus 4.9%. Real US jobs average 4.4%.
+- Also fixed on the way: a stalled job counted its unused contingency as work left, the jobs already under way at the start had no contingency on record, and contractors' opening capital had their own markup in it.
+
 ## 10. How it was measured, and where it is weak
 
 - 26 games of 30 years; 20 games of 1 to 5 years with the crew count moved first; 12 of 5 years with both causes out; every lot in three towns priced at every height at month 1, one town again at month 120; 85 player jobs; 3,584 competitor jobs.

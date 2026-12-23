@@ -629,7 +629,7 @@ function ProfitAndLoss() {
     );
   }
   type Key = keyof Omit<PnlView, "yr" | "label" | "months" | "deprFinal">;
-  const line = (k: string, key: Key, opts: { sign?: 1 | -1; sub?: boolean; strong?: boolean } = {}) => (
+  const line = (k: React.ReactNode, key: Key, opts: { sign?: 1 | -1; sub?: boolean; strong?: boolean } = {}) => (
     <tr className={opts.strong ? "on" : undefined}>
       <td className={opts.sub ? "cap-indent" : undefined}>{k}</td>
       {years.map((y) => {
@@ -661,7 +661,7 @@ function ProfitAndLoss() {
           {line("Repairs, improvements, tenant buyouts", "capex", { sign: -1, sub: true })}
           {line("G&A", "ga", { sign: -1, sub: true })}
           {line("Total expenses", "totalOpex", { sign: -1, strong: true })}
-          {line("EBITDA", "ebitda", { strong: true })}
+          {line(<Gloss term="EBITDA">EBITDA</Gloss>, "ebitda", { strong: true })}
           {line("Depreciation", "depr", { sign: -1, sub: true })}
           {line("Operating income", "ebit", { strong: true })}
           {line("Interest expense", "intExp", { sign: -1, sub: true })}
@@ -671,7 +671,7 @@ function ProfitAndLoss() {
           {line("Taxes", "taxes", { sign: -1, sub: true })}
           {line("Net income", "net", { strong: true })}
           {ratio("Net margin", (y) => y.totalRev > 0 ? `${((y.net / y.totalRev) * 100).toFixed(0)}%` : "")}
-          {ratio("Interest coverage", (y) => y.intExp > 0 ? times(y.ebitda / y.intExp) : "")}
+          {ratio(<Gloss term="interest coverage">Interest coverage</Gloss>, (y) => y.intExp > 0 ? times(y.ebitda / y.intExp) : "")}
         </tbody>
       </table>
     </div>

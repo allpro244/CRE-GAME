@@ -132,14 +132,14 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
         <div className="bd-steps">
           {starts.length > 0 && (
             <div className="bd-best">
-              <div className="bd-k">Best schemes here</div>
+              <div className="bd-k">Best options</div>
               <div className="bd-v">
                 {starts.map((s) => {
                   const on = s.use === use && (s.product ? s.product === d.product?.key : !d.product && s.floors === floors);
                   return (
-                    <Chip key={s.use + s.floors + (s.product ?? "")} on={on} title="Its yield against the yield a builder needs"
+                    <Chip key={s.use + s.floors + (s.product ?? "")} on={on} title="Yield on cost / required yield"
                       onClick={() => set(s.product ? { use: s.use, product: s.product } : { use: s.use, product: undefined, floors: s.floors, cov: coverFor(rec, s.use, s.floors) })}>
-                      {s.product ? productName(s.product) : `${devUseLabel(s.use)} · ${s.floors} floors`}<span className="bd-sub"> {ratio(s.hurdle)} the yield needed</span>
+                      {s.product ? productName(s.product) : `${devUseLabel(s.use)}, ${s.floors} floors`}<span className="bd-sub"> {ratio(s.hurdle)} required yield</span>
                     </Chip>
                   );
                 })}
@@ -147,7 +147,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
             </div>
           )}
 
-          <Step n={1} title="What to build" sum={`${d.product ? d.product.short : devUseLabel(use)} · ${tier.label}`}>
+          <Step n={1} title="Use" sum={`${d.product ? d.product.short : devUseLabel(use)}, ${tier.label}`}>
             <Row k="Use">
               {legalNow.map((u) => (
                 <Chip key={u} on={u === use} onClick={() => setUse(u)} disabled={!d.legal.includes(u) && u !== use}>{devUseLabel(u)}</Chip>
@@ -172,20 +172,20 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
           </Step>
 
           {!d.product && (
-            <Step n={2} title="Size" sum={plan ? `${floors} floors · ${sf(plan.sf)} · ${Math.round(cov * 100)}% of lot` : `${floors} floors`}>
+            <Step n={2} title="Size" sum={plan ? `${floors} floors, ${sf(plan.sf)}, ${Math.round(cov * 100)}% of lot` : `${floors} floors`}>
               <Row k="Floors">
                 <Slider label="Floors" value={floors} min={1} max={Math.max(1, d.top)} step={1} onChange={setSize}
-                  format={() => `${floors} of ${d.top} floors${plan ? ` · ${sf(plan.sf)}` : ""}`} />
+                  format={() => `${floors} of ${d.top} floors${plan ? `, ${sf(plan.sf)}` : ""}`} />
               </Row>
               <Row k="Footprint">
                 <Slider label="Lot covered" value={Math.round(cov * 100)} min={Math.round(MIN_COVERAGE * 100)} max={Math.max(Math.round(MIN_COVERAGE * 100) + 1, Math.round(covMax * 100))} step={1}
                   disabled={covMax <= MIN_COVERAGE + 0.005} onChange={(v) => set({ cov: Math.min(covMax, v / 100) })}
-                  format={(v) => `${v}% of lot${v >= Math.round(covMax * 100) ? " · widest at this height" : " · slimmer"}`} />
+                  format={(v) => `${v}% of lot${v >= Math.round(covMax * 100) ? ", max at this height" : ""}`} />
               </Row>
             </Step>
           )}
 
-          <Step n={3} title="Design" sum={lookName ?? "Fits the street"}>
+          <Step n={3} title="Design" sum={lookName ?? "Contextual"}>
             {plan && <DesignPicker scheme={{ bbl, use, floors, cov, design, cls, shops, year, product: d.product?.key, spec: d.spec, grades: d.grades }} design={design} projectUse={d.use}
               onDesign={(nd) => set({ design: nd })}
               shapeOf={!d.product && <>
@@ -194,40 +194,40 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
               </>} />}
           </Step>
 
-          <Step n={4} title="Contract and loan" sum={plan ? (plan.commitment > 0 ? `${plan.lender} · ${Math.round(plan.ltc * 100)}% of cost at ${pct2(plan.ratePct)}` : "No loan") : "—"}>
+          <Step n={4} title="Contract and loan" sum={plan ? (plan.commitment > 0 ? `${plan.lender}, ${Math.round(plan.ltc * 100)}% LTC at ${pct2(plan.ratePct)}` : "No loan") : ""}>
             <Row k="Contract">
-              <Chip on={contract === "gmp"} title="GMP: the builder pays for most overruns" onClick={() => set({ contract: "gmp" })}>Guaranteed max price</Chip>
-              <Chip on={contract === "costplus"} title="You pay for every overrun, and for labor and materials as their prices move" onClick={() => set({ contract: "costplus" })}>Cost-plus</Chip>
-              <span className="bd-terms bd-inline">{contract === "gmp" ? "The builder pays for most overruns" : "Costs less. You pay for overruns and rising prices"}</span>
+              <Chip on={contract === "gmp"} title="Guaranteed Maximum Price. Contractor pays most overruns" onClick={() => set({ contract: "gmp" })}>GMP</Chip>
+              <Chip on={contract === "costplus"} title="You pay overruns and price increases" onClick={() => set({ contract: "costplus" })}>Cost-plus</Chip>
+              <span className="bd-terms bd-inline">{contract === "gmp" ? "Contractor pays most overruns" : "Lower price. You pay overruns and price increases"}</span>
             </Row>
             {/* THE LENDER (owner, Oct 2026: "you can't choose your lender"): every
                 construction desk's terms on this job; one that will not write it says why */}
             {d.quotes.length > 0 && <Row k="Lender">
               {d.quotes.map((q) => (
                 <Chip key={q.lender} on={(plan?.lender ?? d.bank) === q.lender} disabled={!q.open || !(q.ltcMax > 0)}
-                  title={q.why ?? `${q.lender}: lends up to ${Math.round((lenderMax[q.lender] ?? 0) * 100)}% of this job's cost at ${pct2(q.ratePct)}, for a ${(q.points * 100).toFixed(1)}% fee`}
+                  title={q.why ?? `${q.lender}: max ${Math.round((lenderMax[q.lender] ?? 0) * 100)}% LTC, ${pct2(q.ratePct)}, ${(q.points * 100).toFixed(1)} points`}
                   onClick={() => set({ bank: q.lender })}>
-                  {q.lender} <span className="bd-sub">{q.open && q.ltcMax > 0 ? `${pct2(q.ratePct)} · up to ${Math.round((lenderMax[q.lender] ?? 0) * 100)}% of cost` : "closed"}</span>
+                  {q.lender} <span className="bd-sub">{q.open && q.ltcMax > 0 ? `${pct2(q.ratePct)}, max ${Math.round((lenderMax[q.lender] ?? 0) * 100)}% LTC` : "closed"}</span>
                 </Chip>))}
             </Row>}
             {/* THE LOAN, ANY AMOUNT (owner): 0 to all the lender offers, in 5% steps of its maximum */}
             <Row k="Loan">
               <input type="range" min={0} max={1} step={0.05} value={d.ltcWant} disabled={!!plan && !(plan.ltcMax > 0)}
                 onChange={(e) => set({ ltcWant: +e.target.value })} style={{ flex: 1 }} aria-label="Loan amount" />
-              <span className="mono">{plan && plan.ltcMax > 0 ? `${Math.round(plan.ltcMax * d.ltcWant * 100)}% of cost` : "—"}</span>
+              <span className="mono">{plan && plan.ltcMax > 0 ? `${Math.round(plan.ltcMax * d.ltcWant * 100)}% LTC` : ""}</span>
             </Row>
             {plan && <div className="bd-terms mono">{plan.commitment > 0
-              ? `${plan.lender} lends ${usd(plan.commitment)}, ${Math.round(plan.ltc * 100)}% of the cost, at ${pct2(plan.ratePct)}, for a ${(plan.points * 100).toFixed(1)}% fee.`
-              : plan.ltcMax > 0 ? `No loan. ${plan.lender} offers up to ${Math.round(plan.ltcMax * 100)}% of the cost at ${pct2(plan.ratePct)}.` : (plan.lenderNote ?? "No lender will lend on this today.")}</div>}
+              ? `${plan.lender} ${usd(plan.commitment)}, ${Math.round(plan.ltc * 100)}% LTC, ${pct2(plan.ratePct)}, ${(plan.points * 100).toFixed(1)} points.`
+              : plan.ltcMax > 0 ? `No loan. ${plan.lender} max ${Math.round(plan.ltcMax * 100)}% LTC at ${pct2(plan.ratePct)}.` : (plan.lenderNote ?? "No lender quoting.")}</div>}
             {/* WHY THE MOST IT WILL LEND IS WHAT IT IS (owner, Nov 2026: "why only 14% on a
                 very profitable project?"): the test that sized the advance, named; the desk's reasoning on hover */}
             {plan && plan.ltcMax > 0 && plan.ltcSizedBy && plan.ltcSizedBy.test !== "cost" && <div className="hint"
               title={plan.ltcSizedBy.test === "takeout"
-                ? `The bank expects about ${Math.round(plan.ltcSizedBy.letShare * 100)}% of the building to be let ${plan.ltcSizedBy.afterM} months after it opens. It lends what that income covers ${plan.ltcSizedBy.dscr.toFixed(2)} times. A tenant signed before you start raises it.`
+                ? `Underwritten ${Math.round(plan.ltcSizedBy.letShare * 100)}% leased ${plan.ltcSizedBy.afterM} mo after opening, min ${plan.ltcSizedBy.dscr.toFixed(2)}x DSCR. Pre-leasing raises it.`
                 : plan.ltcSizedBy.test === "value"
-                  ? `75% of the bank's own appraisal of the finished building at today's rents, ${usd(plan.ltcSizedBy.value)}.`
-                  : "Lent against the signed lease."}>
-              {`Up to ${Math.round(plan.ltcMax * 100)}% of the cost: ${plan.ltcSizedBy.test === "takeout" ? "what the rent it expects can pay for" : plan.ltcSizedBy.test === "value" ? "the limit of the bank's appraisal" : "what the signed lease can pay for"}.`}
+                  ? `75% of as-completed appraisal ${usd(plan.ltcSizedBy.value)}.`
+                  : "Sized to the signed lease."}>
+              {`Max ${Math.round(plan.ltcMax * 100)}% LTC, limited by ${plan.ltcSizedBy.test === "takeout" ? "DSCR" : plan.ltcSizedBy.test === "value" ? "LTV" : "the signed lease"}.`}
             </div>}
             {/* THE REST OF THE DEBT (owner, Oct 2026: "you should be able to add a rate cap"):
                 the takeout hedge, the fees and the loan the building inherits at delivery */}
@@ -236,25 +236,25 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
                 const noLoan = !plan || !(plan.commitment > 0);
                 return (
                   <Chip key={k} on={d.takeout === k} disabled={noLoan || (k === "float" && takeoutHedgeRequired(plan))}
-                    title={noLoan ? "Take a loan first." : k === "float" ? (takeoutHedgeRequired(plan) ? "This lender requires a cap or a lock." : "The rate moves with the market.")
-                      : k === "cap" ? "The rate can rise 1.5 points at most." : "Today's rate for the loan that follows building."}
+                    title={noLoan ? "Take a loan first." : k === "float" ? (takeoutHedgeRequired(plan) ? "Lender requires a cap or lock." : "Rate floats with the market.")
+                      : k === "cap" ? "Max increase 1.5 points." : "Locks the takeout loan at today's rate."}
                     onClick={() => set({ takeout: k })}>
-                    {k === "float" ? "Float" : k === "cap" ? "Rate cap" : "Fixed lock"}{!noLoan && <span className="bd-sub"> {k === "float" ? "$0" : usd(takeoutHedgeCost(plan, k))}</span>}
+                    {k === "float" ? "Float" : k === "cap" ? "Rate cap" : "Rate lock"}{!noLoan && <span className="bd-sub"> {k === "float" ? "$0" : usd(takeoutHedgeCost(plan, k))}</span>}
                   </Chip>);
               })}
             </Row>
             {plan && plan.commitment > 0 && (() => {
               const t = takeoutRead(game.econ, plan, d.takeout);
-              const x = (v: number) => (Number.isFinite(v) ? `${v.toFixed(2)}×` : "—");
+              const x = (v: number) => (Number.isFinite(v) ? `${v.toFixed(2)}x` : "");
               return <div className="bd-terms mono">
-                {`Lender's fee ${usd(plan.pointsCost)}, and ${usd(plan.interestReserve)} set aside to pay interest. Once it opens the rate is ${pct2(t.ratePct)} and income covers the payments ${x(t.dscr)} (${x(t.dscrStress)} if rates rise 3 points).`}
+                {`Points ${usd(plan.pointsCost)}, interest reserve ${usd(plan.interestReserve)}. Takeout ${pct2(t.ratePct)}, DSCR ${x(t.dscr)} (${x(t.dscrStress)} at +3 points).`}
               </div>;
             })()}
           </Step>
 
           <Partners d={d} bbl={bbl} />
           <Details d={d} />
-          {commit && plan && <div className="bd-terms">{`${usd(d.need.dayOne)} today${plan.equity - plan.equityAtClose >= 500 ? `, ${usd(plan.equity - plan.equityAtClose)} more as it builds` : ""}, and ${usd(d.need.margin)} kept back for overruns.`}</div>}
+          {commit && plan && <div className="bd-terms">{`${usd(d.need.dayOne)} today${plan.equity - plan.equityAtClose >= 500 ? `, ${usd(plan.equity - plan.equityAtClose)} during construction` : ""}, plus ${usd(d.need.margin)} contingency.`}</div>}
           {commit && plan && <BuildSplit bbl={bbl} equity={plan.equity} />}
           {commit && <CommitButton d={d} bbl={bbl} />}
         </div>
@@ -278,10 +278,10 @@ function Programme({ d, set }: { d: DeskScheme; set: (p: Partial<DevDraft>) => v
   const { use, floors } = d;
   if (d.product) return null;
   if (use === "office" || use === "multifamily") {
-    return <Row k="Shops">
+    return <Row k="Retail">
       {(["auto", "on", "off"] as const).map((k) => (
-        <Chip key={k} on={d.groundRetail === k} title={k === "auto" ? "Shops where enough people walk past" : k === "on" ? "Shops on the ground floor in any street" : "A lobby, and more space for the main use"}
-          onClick={() => set({ groundRetail: k, design: withShops(d.design, k) })}>{k === "auto" ? "Street decides" : k === "on" ? "Ground-floor shops" : "No shops"}</Chip>))}
+        <Chip key={k} on={d.groundRetail === k} title={k === "auto" ? "Retail where foot traffic supports it" : k === "on" ? "Always" : "Lobby only"}
+          onClick={() => set({ groundRetail: k, design: withShops(d.design, k) })}>{k === "auto" ? "By location" : k === "on" ? "Ground-floor retail" : "No retail"}</Chip>))}
     </Row>;
   }
   if (use !== "mixed") return null;
@@ -290,13 +290,13 @@ function Programme({ d, set }: { d: DeskScheme; set: (p: Partial<DevDraft>) => v
   const nonRetail = Math.max(1, split.office + split.multifamily);
   const officeShare = Math.round((split.office / nonRetail) * 100);
   return <>
-    <Row k="Shops">
+    <Row k="Retail">
       <Slider label="Retail" value={Math.min(split.retail, retailCap)} min={0} max={Math.max(1, retailCap)} step={1}
-        onChange={(v) => set({ split: { retail: v, office: split.office, multifamily: split.multifamily } })} format={(v) => `${v}% of the floor space (${retailCap}% at most)`} />
+        onChange={(v) => set({ split: { retail: v, office: split.office, multifamily: split.multifamily } })} format={(v) => `${v}% of area, max ${retailCap}%`} />
     </Row>
     <Row k="Upper floors">
       <Slider label="Office share" value={officeShare} min={0} max={100} step={5}
-        onChange={(v) => set({ split: { retail: split.retail, office: v, multifamily: 100 - v } })} format={(v) => `${v}% offices · ${100 - v}% apartments`} />
+        onChange={(v) => set({ split: { retail: split.retail, office: v, multifamily: 100 - v } })} format={(v) => `${v}% office, ${100 - v}% apartments`} />
     </Row>
   </>;
 }
@@ -331,29 +331,29 @@ export function ProForma({ plan, hedge = 0, fixed }: { plan: DevPlan; hedge?: nu
   const adj = L ? noi - (L.noi - tax) : 0;
   return (
     <div className="bd-proforma">
-      <div className="pf-head" title="The first full year once the building is let">Once let</div>
+      <div className="pf-head">Stabilized year</div>
       <table className="pf-table"><tbody>
         {L ? <>
-          {row("Rent if full", L.gpr, { sub: `${sf(L.rentable)} at $${(L.rentable > 0 ? L.gpr / L.rentable : 0).toFixed(2)}/sf a year` })}
-          {row("Vacant space", L.vacancy, { neg: true, sub: `${pct(L.gpr > 0 ? L.vacancy / L.gpr : 0)} of it`, tip: "The usual vacancy for this use in this market" })}
-          {L.recovered > 0 && row("Costs tenants pay back", L.recovered)}
+          {row("Potential rent", L.gpr, { sub: `${sf(L.rentable)} at $${(L.rentable > 0 ? L.gpr / L.rentable : 0).toFixed(2)}/sf` })}
+          {row("Vacancy", L.vacancy, { neg: true, sub: `${pct(L.gpr > 0 ? L.vacancy / L.gpr : 0)}` })}
+          {L.recovered > 0 && row("Recoveries", L.recovered)}
           {row("Income", L.egi, { total: true })}
-          {row("Running costs", L.opex, { neg: true, sub: `$${(L.rentable > 0 ? L.opex / L.rentable : 0).toFixed(2)}/sf` })}
-          {row("Management", L.mgmt, { neg: true, sub: "4% of income" })}
-          {row("Property tax", tax, { neg: true, sub: plan.taxAbate ? `after a ${Math.round(plan.taxAbate.pct * 100)}% tax break` : tax === 0 ? "the tenants pay it" : undefined })}
-          {Math.abs(adj) > 1 && row(plan.btsShare ? "The signed tenant's rent" : "Other changes", adj, { neg: adj < 0 })}
+          {row("OpEx", L.opex, { neg: true, sub: `$${(L.rentable > 0 ? L.opex / L.rentable : 0).toFixed(2)}/sf` })}
+          {row("Management", L.mgmt, { neg: true, sub: "4% of EGI" })}
+          {row("Property tax", tax, { neg: true, sub: plan.taxAbate ? `after ${Math.round(plan.taxAbate.pct * 100)}% abatement` : tax === 0 ? "paid by tenants" : undefined })}
+          {Math.abs(adj) > 1 && row(plan.btsShare ? "Signed lease" : "Other changes", adj, { neg: adj < 0 })}
         </> : <tr><td colSpan={2} className="pf-sub" >No detail</td></tr>}
-        {row("Net operating income", noi, { total: true })}
+        {row("NOI", noi, { total: true })}
         {row("Loan interest", debt, { neg: true, sub: plan.commitment > 0 ? `${usd(plan.commitment)} at ${pct2(plan.ratePct)}` : "no loan" })}
-        {row("Cash after interest", cf, { total: true, neg: cf < 0 })}
+        {row("Cash flow", cf, { total: true, neg: cf < 0 })}
       </tbody></table>
       <table className="pf-table pf-returns"><tbody>
-        {row("Total cost", plan.basisTotal + hedge, { sub: hedge > 0 ? `with the land and ${usd(hedge)} for the rate ${fixed ? "lock" : "cap"}` : "with the land" })}
-        {forgone > 0 && row("Rent lost while letting", forgone)}
-        {row("Equity", cash, { sub: "if nothing runs over" })}
-        <tr title="Net operating income over total cost, after property tax"><td>Yield on cost <span className="pf-sub">after property tax</span></td><td className="mono">{pct2(spent > 0 ? (noi / spent) * 100 : 0)}</td></tr>
-        <tr title="Cash after interest over the equity"><td>Cash return</td><td className="mono">{cash > 0 ? pct(cf / cash) : "—"}</td></tr>
-        {row("Worth when let", value, { sub: `at a ${pct2(plan.marketCap)} cap rate` })}
+        {row("Total cost", plan.basisTotal + hedge, { sub: hedge > 0 ? `incl. land and ${usd(hedge)} rate ${fixed ? "lock" : "cap"}` : "incl. land" })}
+        {forgone > 0 && row("Lease-up rent loss", forgone)}
+        {row("Equity", cash)}
+        <tr><td>Yield on cost <span className="pf-sub">after property tax</span></td><td className="mono">{pct2(spent > 0 ? (noi / spent) * 100 : 0)}</td></tr>
+        <tr><td>Cash on cash</td><td className="mono">{cash > 0 ? pct(cf / cash) : ""}</td></tr>
+        {row("Stabilized value", value, { sub: `at a ${pct2(plan.marketCap)} cap rate` })}
         {row("Profit", profit, { total: true, neg: profit < 0 })}
       </tbody></table>
     </div>
@@ -362,16 +362,16 @@ export function ProForma({ plan, hedge = 0, fixed }: { plan: DevPlan; hedge?: nu
 
 function Verdict({ d }: { d: DeskScheme }) {
   const p = d.plan;
-  if (!p) return <div className="bd-verdict bad"><div className="bd-big">—</div><div className="bd-note">{d.none}</div></div>;
+  if (!p) return <div className="bd-verdict bad"><div className="bd-note">{d.none}</div></div>;
   // amber when the town would build what the merchant's margin would not (scheme.ts verdictNote)
   const tone = verdictTone(p.hurdleRatio, d.street);
   const profit = d.profit - d.hedge;
   return (
     <div className={"bd-verdict " + tone}>
       <div className="bd-cell"><div className="bd-lab">Profit</div><div className={"bd-big mono " + (profit < 0 ? "neg" : "pos")}>{profit < 0 ? "−" : ""}{usd(Math.abs(profit))}</div></div>
-      <div className="bd-cell" title="Yield on cost, and the yield a builder needs. Both before property tax."><div className="bd-lab">Yield · needed</div><div className="bd-mid mono">{pct2(p.yieldOnCost)} · {pct2(p.requiredYield)}</div></div>
-      <div className="bd-cell" title={`With ${usd(d.need.margin)} kept back for overruns`}><div className="bd-lab">Equity</div><div className="bd-mid mono">{usd(d.need.whole)}</div></div>
-      <div className="bd-cell"><div className="bd-lab">Time to build</div><div className="bd-mid mono">{p.months} months</div></div>
+      <div className="bd-cell" title="Before property tax"><div className="bd-lab">Yield on cost / required</div><div className="bd-mid mono">{pct2(p.yieldOnCost)} / {pct2(p.requiredYield)}</div></div>
+      <div className="bd-cell" title={`Incl. ${usd(d.need.margin)} contingency`}><div className="bd-lab">Equity</div><div className="bd-mid mono">{usd(d.need.whole)}</div></div>
+      <div className="bd-cell"><div className="bd-lab">Construction</div><div className="bd-mid mono">{p.months} months</div></div>
       {d.verdictNote && <div className="bd-note say">{d.verdictNote}</div>}
       {d.short > 0 && <div className="bd-note">Short {usd(d.short)}</div>}
     </div>
@@ -393,30 +393,27 @@ function Partners({ d, bbl }: { d: DeskScheme; bbl: string }) {
   const raise = game.raises?.[bbl];
   const [use, floors, cov] = d.commitArgs;
   return (
-    <Step n={5} title="Tenants and partners" sum={d.prospect ? `Built for ${d.prospect.name}` : raise ? "Raising money" : offer ? "Listed for a tenant" : "Optional"}>
-        {use === "mixed" || use === "multifamily" || d.product ? <Row k="One tenant"><span className="bd-terms bd-inline">{d.product ? "Only street buildings can be built for one tenant." : "Only offices, shops and industrial can be built for one tenant."}</span></Row> : <Row k="One tenant">
+    <Step n={5} title="Tenants and partners" sum={d.prospect ? `Built for ${d.prospect.name}` : raise ? "Raising equity" : offer ? "Marketed to tenants" : "Optional"}>
+        {use === "mixed" || use === "multifamily" || d.product ? <Row k="Build-to-suit"><span className="bd-terms bd-inline">{d.product ? "Street buildings only." : "Office, retail and industrial only."}</span></Row> : <Row k="Build-to-suit">
           {d.prospect
-            ? <><span className="bd-terms" style={{ paddingLeft: 0 }}>{`${d.prospect.name}: ${sf(d.prospect.sf)} at $${d.prospect.rentPsf.toFixed(2)}/sf a year for ${Math.round(d.prospect.termM / 12)} years`}</span><Chip on={false} title="Build it with no tenant signed" onClick={() => useStore.getState().clearBts(bbl)}>Drop this tenant</Chip></>
+            ? <><span className="bd-terms" style={{ paddingLeft: 0 }}>{`${d.prospect.name}: ${sf(d.prospect.sf)} at $${d.prospect.rentPsf.toFixed(2)}/sf, ${Math.round(d.prospect.termM / 12)} yr`}</span><Chip on={false} title="Builds on spec" onClick={() => useStore.getState().clearBts(bbl)}>Drop tenant</Chip></>
             : <>
-              <Slider label="Lease term" value={termY} min={BTS_TERM_MIN_Y} max={BTS_TERM_MAX_Y} step={1} onChange={setTermY} format={(v) => `${v} years`} />
-              <Chip on={!!offer} title="Free. Find the tenant before you build"
-                onClick={() => useStore.getState().proposeBts(bbl, use, floors, cov, termY)}>{offer ? "Update listing" : "List it"}</Chip>
-              {offer && <Chip on={false} onClick={() => useStore.getState().clearBts(bbl)}>Take it down</Chip>}
+              <Slider label="Lease term" value={termY} min={BTS_TERM_MIN_Y} max={BTS_TERM_MAX_Y} step={1} onChange={setTermY} format={(v) => `${v} yr`} />
+              <Chip on={!!offer} title="No fee"
+                onClick={() => useStore.getState().proposeBts(bbl, use, floors, cov, termY)}>{offer ? "Update listing" : "Market to tenants"}</Chip>
+              {offer && <Chip on={false} onClick={() => useStore.getState().clearBts(bbl)}>Withdraw</Chip>}
             </>}
         </Row>}
         <Row k="Paid by">
           {raise
             ? <>
               <span className="bd-terms mono" style={{ paddingLeft: 0 }}>Raising {usd(committedTotal(raise))} of {usd(raise.target)}</span>
-              <Chip on={false} disabled={committedTotal(raise) < raise.target / 2} title="You need at least half the money" onClick={() => useStore.getState().closeRaiseNow(bbl)}>Close now</Chip>
+              <Chip on={false} disabled={committedTotal(raise) < raise.target / 2} title="Half the equity must be committed first" onClick={() => useStore.getState().closeRaiseNow(bbl)}>Close now</Chip>
               <Chip on={false} onClick={() => useStore.getState().cancelRaise(bbl)}>Cancel</Chip>
             </>
             // The purse follows the deed: a site the fund bought is built with
             // the fund's cash and commitments; your own site with your money.
-            : <span className="bd-terms" style={{ paddingLeft: 0 }}>{!held ? "Buy the lot first. Buy it with the fund to build with the fund's money."
-              : d.purse.fund ? `The fund, which owns this lot. It has ${usd(d.purse.total)}.`
-              : game.fund && !game.fund.settled ? "You, as this lot is yours. A lot the fund buys is built with the fund's money."
-              : "You. To build with investors' money, raise a fund on the Capital page."}</span>}
+            : <span className="bd-terms" style={{ paddingLeft: 0 }}>{!held ? "Buy the lot first." : d.purse.fund ? `Fund, ${usd(d.purse.total)} available` : "You"}</span>}
         </Row>
     </Step>
   );
@@ -430,7 +427,7 @@ function Details({ d }: { d: DeskScheme }) {
   const st = p.product?.site;
   // THE TWO MARKET PRICES A SCHEME IS BUILT FROM, each with its chain (whyReads.ts).
   const why: Record<string, React.ReactNode> = {
-    "Building cost": <WhyButton id={costWhy(game)} lead={`Cost ${usd(p.costTotal)}, with building costs at ${(game.econ.costIdx ?? 1).toFixed(2)} times the starting level`} />,
+    "Building cost": <WhyButton id={costWhy(game)} lead={`Construction ${usd(p.costTotal)}, cost index ${(game.econ.costIdx ?? 1).toFixed(2)}x`} />,
     Land: <WhyButton id={landWhy(game)} />,
   };
   // WHAT THE EXIT YIELD IS MADE OF (F9): the market's cap for this building
@@ -439,23 +436,23 @@ function Details({ d }: { d: DeskScheme }) {
   const ab = p.taxAbate && p.taxAbate.pct > 0 ? p.taxAbate : null;
   const levy = game.econ.taxMult ?? 1;
   const officeShare = Math.round((1 - RECOVERY_RATE.office) * 100);
-  const worthWhy = `Net operating income after property tax, over the market's ${pct2(p.marketCap)} cap rate for this building. `
-    + `Property tax is ${pct2(COMMERCIAL_EFFECTIVE * 100 * levy)} of value; the owner pays all of it on apartments, ${officeShare}% on offices, and none on shops and industrial, where the tenants pay`
-    + (ab ? `. A tax break takes ${Math.round(ab.pct * 100)}% off for ${ab.years} years` : "") + ".";
+  const worthWhy = `NOI after property tax at ${pct2(p.marketCap)} market cap rate. `
+    + `Property tax is ${pct2(COMMERCIAL_EFFECTIVE * 100 * levy)} of value. Owner pays 100% on apartments, ${officeShare}% on office, none on retail and industrial`
+    + (ab ? `. ${Math.round(ab.pct * 100)}% abatement for ${ab.years} yr` : "") + ".";
   const rows: [string, string, string?][] = [
-    ["Building", `${sf(p.sf)} · ${p.floors} floors · ${p.far} times the lot`],
-    ["Building cost", `${usd(p.costTotal)} · $${Math.round(p.costTotal / Math.max(1, p.sf))}/sf`],
+    ["Building", `${sf(p.sf)}, ${p.floors} floors, FAR ${p.far}`],
+    ["Building cost", `${usd(p.costTotal)}, $${Math.round(p.costTotal / Math.max(1, p.sf))}/sf`],
     ["Land", usd(p.landBasis)],
     ...(d.hedge > 0 ? [[d.takeout === "fixed" ? "Rate lock" : "Rate cap", usd(d.hedge)] as [string, string]] : []),
     ["Total cost", usd(p.basisTotal + d.hedge)],
-    ...((p.leaseUpForgone ?? 0) > 0 ? [["Rent lost while letting", usd(p.leaseUpForgone ?? 0)] as [string, string]] : []),
-    ["Worth", `${usd(d.worth)} at a ${pct2(p.marketCap)} cap rate`, worthWhy],
-    ["Income before property tax", usd(p.stabNoi)],
-    ["Property tax", `${usd(p.taxYr1 ?? 0)} in the first year${ab ? ", after a tax break" : ""}`],
+    ...((p.leaseUpForgone ?? 0) > 0 ? [["Lease-up rent loss", usd(p.leaseUpForgone ?? 0)] as [string, string]] : []),
+    ["Stabilized value", `${usd(d.worth)} at a ${pct2(p.marketCap)} cap rate`, worthWhy],
+    ["NOI before property tax", usd(p.stabNoi)],
+    ["Property tax", `${usd(p.taxYr1 ?? 0)} in year 1${ab ? ", after abatement" : ""}`],
     ["Cash today", usd(d.need.dayOne)],
-    ["Kept for overruns", usd(d.need.margin)],
-    ...(d.siteDebt > 0 ? [["Loan on the land", usd(d.siteDebt)] as [string, string]] : []),
-    ...(st ? [["Site", `${st.stalls} parking spaces${st.doors ? ` · ${st.doors} dock doors` : ""} · ${Math.round((st.gsf / Math.max(1, d.rec.lotArea)) * 100)}% of the lot built on`] as [string, string]] : []),
+    ["Contingency", usd(d.need.margin)],
+    ...(d.siteDebt > 0 ? [["Land loan", usd(d.siteDebt)] as [string, string]] : []),
+    ...(st ? [["Site", `${st.stalls} stalls${st.doors ? `, ${st.doors} dock doors` : ""}, ${Math.round((st.gsf / Math.max(1, d.rec.lotArea)) * 100)}% lot coverage`] as [string, string]] : []),
   ];
   return (
     <details className="bd-details" open>
@@ -483,13 +480,13 @@ export function breakGround(d: DeskScheme, bbl: string) {
 function CommitButton({ d, bbl }: { d: DeskScheme; bbl: string }) {
   return (
     <button type="button" className="btn btn-buy bd-commit" disabled={!!d.why} title={d.why ?? undefined} onClick={() => breakGround(d, bbl)}>
-      {d.why ? offLabel(d, usd) : `Break ground · ${usd(d.need.dayOne)} today`}
+      {d.why ? offLabel(d, usd) : `Break ground, ${usd(d.need.dayOne)} today`}
     </button>
   );
 }
 
 /** The scheme in a few words, for a footer or a card. */
 export function schemeName(d: DeskScheme): string {
-  return d.product ? d.product.short : `${devUseLabel(d.use)} · ${d.floors} floor${d.floors === 1 ? "" : "s"}`;
+  return d.product ? d.product.short : `${devUseLabel(d.use)}, ${d.floors} floor${d.floors === 1 ? "" : "s"}`;
 }
 

@@ -36,7 +36,7 @@ export function FundPayout({ game, sale = 0 }: { game: GameState; sale?: number 
   ];
   return (<>
     <table className="tb fund-payout">
-      <thead><tr><th>{sale ? `If ${fundName(game)} pays it all out` : `${fundName(game)} payout`}</th><th className="n">{usd(amount)}</th></tr></thead>
+      <thead><tr><th>{sale ? `If ${fundName(game)} distributes all cash` : `${fundName(game)} distribution`}</th><th className="n">{usd(amount)}</th></tr></thead>
       <tbody>
         {sale !== 0 && Math.abs(f.cash) >= 1 && <tr><td>Cash it holds now, included</td><td className="n">{usd(f.cash)}</td></tr>}
         {rows.filter(([, v]) => v >= 1).map(([k, v], i) => <tr key={i}><td>{k}</td><td className="n">{usd(v)}</td></tr>)}
@@ -61,5 +61,5 @@ export function PayoutButton({ game, done }: { game: GameState; done: () => void
   useNativeReads();
   const x = Math.floor(game.fund?.cash ?? 0);
   if (!fundLive(game) || x < 1) return null;
-  return <button type="button" className="btn" onClick={() => { useStore.getState().distributeFund(x); done(); }}>Pay out {usd(x)}, {usd(sides(game, x).you)} to you</button>;
+  return <button type="button" className="btn" onClick={() => { useStore.getState().distributeFund(x); done(); }}>Distribute {usd(x)}, {usd(sides(game, x).you)} to you</button>;
 }

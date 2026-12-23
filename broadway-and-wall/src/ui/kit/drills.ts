@@ -50,7 +50,7 @@ function recOf(g: GameState, p: ParcelTable, bbl?: string) {
 }
 
 const WINNER = { builder: "a builder", holder: "an investor", sales: "comparable sales", texture: "opening prices" };
-const none = (title: string): DrillResult => ({ title, total: "—", rows: [] });
+const none = (title: string): DrillResult => ({ title, total: "None", rows: [] });
 
 export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArgs) => DrillResult> = {
   cash(g, p) {
@@ -222,7 +222,7 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
         { label: "Occupancy", value: `${(ip.occ * 100).toFixed(0)}%` },
         { label: "Tenant list", value: ip.disclosed ? "from the seller" : "estimated" },
         row("Price", price),
-        { label: "Cap rate", value: price > 0 ? pct((ip.noi / price) * 100) : "—", strong: true },
+        { label: "Cap rate", value: price > 0 ? pct((ip.noi / price) * 100) : "None", strong: true },
       ],
       formula: "NOI ÷ price = cap rate",
     };
@@ -236,13 +236,13 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
     const mkt = capRateFor(r.rec, g.econ, r.cond);
     return {
       title: "Cap rate",
-      total: price > 0 ? pct((ip.noi / price) * 100) : "—",
+      total: price > 0 ? pct((ip.noi / price) * 100) : "None",
       rows: [
         row("NOI", ip.noi),
         row("Price", price),
         { label: "Market cap rate", value: pct(mkt), strong: true },
         // where the market cap comes from: the class's closed deals (propmarket.ts)
-        ...(r.rec.class !== "land" ? [{ label: "From recent sales", value: capReadLine(g.econ, r.rec.class as BuiltClass) ?? "—" }] : []),
+        ...(r.rec.class !== "land" ? [{ label: "From recent sales", value: capReadLine(g.econ, r.rec.class as BuiltClass) ?? "None" }] : []),
       ],
       formula: "NOI ÷ price",
     };
@@ -263,7 +263,7 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
         { label: "Market cap rate", value: pct(capRateFor(r.rec, g.econ, r.cond)) },
         row("Value by income", incomeValueAsIs(r.rec, g.econ, r.cond)),
         { label: "Appraisal range", value: `${usd(band.lo)} to ${usd(band.hi)}` },
-        ...(rc ? [row("Replacement cost", rc), { label: "Value ÷ cost", value: `${(mark / rc).toFixed(2)}×` }] : []),
+        ...(rc ? [row("Replacement cost", rc), { label: "Value ÷ cost", value: `${(mark / rc).toFixed(2)}x` }] : []),
         row("Appraised value", mark, { strong: true }),
       ],
       link: r.h ? { label: "Money tab", go: () => st().openProperty(a.bbl!, "money") } : undefined,
@@ -332,11 +332,11 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
     const ds = r.h.loan.monthlyPmt * 12;
     return {
       title: "DSCR (last 12 months)",
-      total: d === null ? "—" : `${d.toFixed(2)}×`,
+      total: d === null ? "None" : `${d.toFixed(2)}x`,
       rows: [
         row("NOI, last 12 months", covenantNoiYr(g, r.rec, r.h)),
         row("Loan payments", -ds),
-        { label: "Lender's minimum", value: r.h.loan.minDSCR > 0 ? `${r.h.loan.minDSCR.toFixed(2)}×` : "none", strong: true },
+        { label: "Lender's minimum", value: r.h.loan.minDSCR > 0 ? `${r.h.loan.minDSCR.toFixed(2)}x` : "none", strong: true },
         { label: "Rate", value: pct(r.h.loan.ratePct) },
       ],
       formula: "last 12 months' NOI ÷ a year of loan payments, tested every quarter",

@@ -250,7 +250,7 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
     if (w) w.grounds.forEach((name, i) => cards.push({ id: "g" + i, name, design: change({ ground: (i + 1) as Pick3 }), on: cur!.ground === i + 1, paint: w.paints[cur!.finish - 1] }));
     else if (!landmark && !product) {
       const { base: _b, ...rest } = design;
-      cards.push({ id: "b", name: STREETS, sub: shops ? "Shopfronts along the street" : "Same as its neighbours", design: rest, on: !design.base });
+      cards.push({ id: "b", name: STREETS, sub: shops ? "Shopfronts along the street" : "Same as its neighbors", design: rest, on: !design.base });
       for (const b of BASES) cards.push({ id: "b:" + b.key, name: b.name, sub: b.blurb, design: { ...design, base: b.key }, on: design.base === b.key,
         why: floors < b.minFloors ? `From ${b.minFloors} floors` : shops && !b.shops ? "Shops keep their shopfronts" : undefined });
     }

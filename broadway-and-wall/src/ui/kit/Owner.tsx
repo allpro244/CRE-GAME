@@ -48,7 +48,7 @@ export function ownedFigure(game: GameState, h: Holding, word: string, value: nu
 /** What a bill on this building is paid from, for a line that says what there is to pay it with. */
 export function purseWords(game: GameState, bbl: string): string {
   const k = ownerOf(game, game.holdings[bbl]);
-  return k?.kind === "fund" ? `${fundName(game)}, cash and uncalled` : k?.kind === "both" && k.other > 0 && fundLive(game) && !game.holdings[bbl]?.jv ? `${fundName(game)} and your cash and line` : "Cash and line of credit";
+  return k?.kind === "fund" ? `${fundName(game)}, cash and uncalled` : k?.kind === "both" && k.other > 0 && fundLive(game) && !game.holdings[bbl]?.jv ? `${fundName(game)} and your cash and credit` : "Cash and credit";
 }
 
 /** Whether the marks say anything yet: a live fund, or a building someone owns part of. */

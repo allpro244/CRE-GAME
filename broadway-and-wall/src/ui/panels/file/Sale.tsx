@@ -376,7 +376,7 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
       <Acts>
         <button type="button" className="btn btn-sm btn-sell" disabled={I.bad}
           onClick={() => useStore.getState().listSale(bbl, ask, mode, I.ins ?? undefined)}>
-          List it at {usd(ask)}
+          List at {usd(ask)}
         </button>
       </Acts>
     </>
@@ -612,7 +612,7 @@ function PartnerLever({ f, game, parcels }: P) {
       <>
         <Kv head={syn.investor} rows={[
           ["Formed", monthLabel(syn.formedM)],
-          ["LP capital called", `${usd(syn.lpCalled)} of ${usd(syn.lpCommit)}`],
+          [<><Gloss term="LP">LP</Gloss> capital called</>, `${usd(syn.lpCalled)} of ${usd(syn.lpCommit)}`],
           ["LP distributions", usd(syn.lpDist)],
           [<><Gloss term="preferred return">Preferred return</Gloss> {pc(syn.pref)}</>, syn.owedAtPref <= 0 ? "Paid" : `${usd(syn.owedAtPref)} owed`],
           [<><Gloss term="promote">Promote</Gloss> {pc(syn.promote)} over {pc(syn.hurdle)}</>, syn.owedAtHurdle <= 0 ? "Earned" : `${usd(syn.owedAtHurdle)} to hurdle`],

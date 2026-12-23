@@ -209,7 +209,7 @@ ok(!!E.consentFor(g, g.holdings[bbl], "pledge") && !E.consentFor(g, g.holdings[b
     ok(rp.toVehicle === Math.round(px.toSeller * SPLIT) && Math.abs(dFund - rp.toVehicle) <= 2,
       `${K(px.toSeller)} to the owners: the fund took ${K(dFund)} (60% = ${K(rp.toVehicle)})`);
     const dSponsor = a.s.cash - sc0 + ((t.loc?.balance ?? 0) - (a.s.loc?.balance ?? 0));
-    ok(Math.abs(dSponsor - (rp.toSponsor - px.tax - dep)) <= 3 && Math.abs(mine - (rp.toSponsor - px.tax)) <= 3,
+    ok(Math.abs(dSponsor - (rp.toSponsor - px.tax - dep)) <= 3 && Math.abs(mine - (rp.toSponsor - px.tax - dep)) <= 3,
       `the sponsor kept ${K(dSponsor)}: its 40% ${K(rp.toSponsor)} less ${K(px.tax)} tax on its own share and ${K(dep)} of deposits handed over (desk quoted ${K(mine)})`);
     ok(px.tax < E.saleTaxQuote(t.holdings[bbl], price, t).tax || px.tax === 0, `the sponsor is taxed on its share only (${K(px.tax)} of a whole-deed ${K(E.saleTaxQuote(t.holdings[bbl], price, t).tax)})`);
   }

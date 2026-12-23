@@ -12,6 +12,7 @@ import { RAISE_M } from "@/shared/rivals";
 import { resolveRec } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
 import { deedMark, deedDebtService } from "@/ui/deedMarks";
+import { Facts } from "@/ui/Facts";
 import { Gloss } from "@/ui/Glossary";
 import { OwnerMark, OwnerShape, fundName, nextFundName } from "@/ui/kit/Owner";
 import { useNativeReads } from "@/state/nativeReads";
@@ -160,25 +161,25 @@ export function FundDesk() {
           <div className="fund-acts">
             <div>
               <div className="tb-h">Call capital</div>
-              <div className="pf-buy-small">{live.uncalled > 0 ? `Called on its own when a deal needs it. Calling early starts ${pc(live.pref)}/yr pref.` : "Nothing left to call."}</div>
+              {live.uncalled <= 0 && <div className="pf-buy-small">Fully called.</div>}
               {live.uncalled > 0 && <div className="btn-row">{[Math.round(live.uncalled * 0.5), live.uncalled].map((x, i) => (
                 <button key={i} type="button" className="btn" onClick={() => callFundCapital(x)}>Call {usd(x)}, {usd(x * live.pref)}/yr pref</button>))}</div>}
             </div>
             <div>
-              <div className="tb-h">Pay out</div>
-              <div className="pf-buy-small">{game.month > live.investEndM ? `Quarterly, all cash above ${usd(fundReserve(game))}.` : live.cash > 0 ? "Paying out stops pref on it. Holding it keeps it for a deal." : "No cash."}</div>
+              <div className="tb-h">Distribute</div>
+              {(game.month > live.investEndM || live.cash <= 0) && <div className="pf-buy-small">{game.month > live.investEndM ? `Quarterly, cash above ${usd(fundReserve(game))}.` : "No cash."}</div>}
               {live.cash > 0 && <div className="btn-row">{[Math.round(live.cash * 0.5), live.cash].slice(live.cash < 100_000 ? 1 : 0).map((x) => (
-                <button key={x} type="button" className="btn" onClick={() => distributeFund(x)}>Pay out {usd(x)}, {usd(payout(x))} to you</button>))}</div>}
+                <button key={x} type="button" className="btn" onClick={() => distributeFund(x)}>Distribute {usd(x)}, {usd(payout(x))} to you</button>))}</div>}
             </div>
           </div>
           {(r.moves.length > 0 || r.unlisted > 1) && (
             <table className="tb">
-              <thead><tr><th>Calls and payouts</th><th /><th className="n">Investors</th><th className="n">You</th></tr></thead>
+              <thead><tr><th>Calls and distributions</th><th /><th className="n">Investors</th><th className="n">You</th></tr></thead>
               <tbody>
                 {[...r.moves].reverse().slice(0, 12).map((x, i) => { const you = x.you ?? 0; return (
-                  <tr key={i}><td>{monthLabel(x.m)}</td><td>{x.amt < 0 ? "Paid out" : x.m === live.raisedM && you ? "Called at closing" : `Called${x.bbl ? `, ${addr(x.bbl)}` : ""}`}</td>
+                  <tr key={i}><td>{monthLabel(x.m)}</td><td>{x.amt < 0 ? "Distributed" : x.m === live.raisedM && you ? "Called at closing" : `Called${x.bbl ? `, ${addr(x.bbl)}` : ""}`}</td>
                     <td className="n">{usd(-(x.amt - you))}</td><td className="n">{you ? usd(-you) : ""}</td></tr>); })}
-                {r.unlisted > 1 && <tr><td colSpan={2}>Called earlier, in total</td><td className="n">{usd(-(r.unlisted - (r.moves.some((x) => x.amt > 0 && x.you) ? 0 : live.gpCommit)))}</td><td className="n">{r.moves.some((x) => x.amt > 0 && x.you) ? "" : usd(-live.gpCommit)}</td></tr>}
+                {r.unlisted > 1 && <tr><td colSpan={2}>Called earlier</td><td className="n">{usd(-(r.unlisted - (r.moves.some((x) => x.amt > 0 && x.you) ? 0 : live.gpCommit)))}</td><td className="n">{r.moves.some((x) => x.amt > 0 && x.you) ? "" : usd(-live.gpCommit)}</td></tr>}
               </tbody>
             </table>
           )}
@@ -216,7 +217,7 @@ function PastFunds({ game }: { game: GameState }) {
   if (!h.length) return null;
   return (
     <table className="tb">
-      <thead><tr><th>Past funds</th><th className="n">Size</th><th className="n">Called</th><th className="n">Paid out</th><th className="n"><Gloss term="DPI" /></th></tr></thead>
+      <thead><tr><th>Past funds</th><th className="n">Size</th><th className="n">Called</th><th className="n">Distributed</th><th className="n"><Gloss term="DPI" /></th></tr></thead>
       <tbody>{h.map((x, i) => <tr key={i}><td>{monthLabel(x.raisedM)} to {monthLabel(x.closedM)}</td><td className="n">{usd(x.size)}</td><td className="n">{usd(x.called)}</td><td className="n">{usd(x.distributed)}</td><td className={"n" + (x.distributed < x.called ? " pf-bad" : "")}>{x.called > 0 ? mult(x.distributed / x.called) : ""}</td></tr>)}</tbody>
     </table>
   );
@@ -237,9 +238,9 @@ export function FundClosedCard() {
   return (
     <div className="delivery-ceremony year-review" role="dialog" aria-modal="true" aria-labelledby="fund-title" onClick={close}>
       <div className="delivery-stamp year-review-card" onClick={(e) => e.stopPropagation()}>
-        <div className="delivery-title year-review-verdict" id="fund-title">{fundName(game)} closed at {usd(f.size)}</div>
-        <div className="year-review-grid mono">{rows.map(([k, v], i) => [<span key={`k${i}`}>{k}</span>, <span key={`v${i}`}>{v}</span>])}</div>
-        <div className="btn-row" style={{ marginTop: 14, justifyContent: "center", flexWrap: "wrap" }}>
+        <div className="delivery-title" id="fund-title">{fundName(game)} closed at {usd(f.size)}</div>
+        <Facts rows={rows} />
+        <div className="btn-row" style={{ marginTop: 14, flexWrap: "wrap" }}>
           <button type="button" className="btn btn-primary" onClick={() => { useStore.getState().setPage("market"); close(); }}>Find a deal</button>
           <button type="button" className="btn" onClick={() => { useStore.getState().setPage("investors", "Funds"); close(); }}>Funds page</button>
           <button type="button" className="btn" data-esc onClick={close}>Close</button>

@@ -251,7 +251,7 @@ pub(super) fn why_tenant_books(s: &mut GameState, t: &Tenant) -> f64 {
 }
 /// economy.ts whyFirmDark
 fn why_firm_dark(s: &mut GameState, t: &Tenant, bbl: &str) -> f64 {
-    let mut ev = Ev::new("tenant.dark", format!("{} closed its doors · {}k sf", t.name, to_fixed(t.sf.0 / 1000.0, 1)));
+    let mut ev = Ev::new("tenant.dark", format!("{} closed · {}k sf", t.name, to_fixed(t.sf.0 / 1000.0, 1)));
     ev.a = Some(WhyEventA::Firm); ev.name = Some(t.name.clone()); ev.bbl = Some(bbl.into());
     ev.n = Some(nums(&[("sf", t.sf.0), ("rentYr", round(t.rentPsf.0 * t.sf.0))]));
     let c = why_tenant_books(s, t);
@@ -975,7 +975,7 @@ fn renew_in_place(s: &mut GameState, v: &View, b: &Bld, ri: usize, me: usize, t:
     t.sf = JsNum(premises(b, roll(s, ri), Some(me), t, need, m));
     if was >= 5000.0 && t.sf.0 < was * 0.85 && t.fin.is_some() && !opening() {
         let ch = ord(t.staff, 1.0) / max(0.05, ord(t.staffSign, 1.0)) - 1.0;
-        let mut ev = Ev::new("tenant.downsized", format!("{} renewed smaller · {}k → {}k sf · staff {} since it signed", t.name, to_fixed(was / 1000.0, 1), to_fixed(t.sf.0 / 1000.0, 1), fmt_pct(ch)));
+        let mut ev = Ev::new("tenant.downsized", format!("{} renewed smaller · {}k to {}k sf · staff {} since it signed", t.name, to_fixed(was / 1000.0, 1), to_fixed(t.sf.0 / 1000.0, 1), fmt_pct(ch)));
         ev.a = Some(WhyEventA::Tenant); ev.aid = t.fid.map(|f| number_to_string(f.0)); ev.name = Some(t.name.clone()); ev.bbl = Some(v.rolls[ri].clone());
         ev.n = Some(nums(&[("sfWas", was), ("sf", t.sf.0), ("staffCh", fixed(ch, 3))]));
         tenant::tenant_fin(&mut s.econ, t);
@@ -1087,7 +1087,7 @@ fn sign_at(s: &mut GameState, v: &View, firm: &Tenant, k: usize, pick: &Opt, sec
         let pts = v.ctx.pts_of(firm.fid.map(|f| f.0));
         let old = tm::place_cost(pts, old_rec.as_ref().and_then(tm::pos_of), 1.0);
         let rent_ch = match was { Some(r) if r != 0.0 && !r.is_nan() => eff_signed / r - 1.0, _ => f64::NAN };
-        let grew = if pick.take > firm.sf.0 * 1.2 { format!(" · {}k → {}k sf", to_fixed(firm.sf.0 / 1000.0, 1), to_fixed(pick.take / 1000.0, 1)) } else { String::new() };
+        let grew = if pick.take > firm.sf.0 * 1.2 { format!(" · {}k to {}k sf", to_fixed(firm.sf.0 / 1000.0, 1), to_fixed(pick.take / 1000.0, 1)) } else { String::new() };
         let line = moved_line(&b.rec.address, rent_ch, old.1, pick.d_link, old.2, pick.d_work) + &grew;
         let mut n = nums(&[("sf", pick.take), ("rentPsf", fixed(eff_signed, 2))]);
         if rent_ch.is_finite() { n.set("rentCh", JsNum(fixed(rent_ch, 3))); }
@@ -1107,8 +1107,8 @@ fn sign_at(s: &mut GameState, v: &View, firm: &Tenant, k: usize, pick: &Opt, sec
             // it may sign while its lease still runs (sign_ahead)
             let (who, paid) = if firm.endM.0 > m { (format!("{}, leaving your building at {was_at} in {},", firm.name, econ::month_label(firm.endM.0)), "pays") }
                 else { (format!("{}, who left your building at {was_at},", firm.name), "paid") };
-            let text = format!("{who} has signed for {}k sf at {}{} · rent {} against what it {paid} you.", to_fixed(pick.take / 1000.0, 1), to,
-                owner.map_or(String::new(), |o| format!(" ({o}'s building)")), if rent_ch.is_finite() { fmt_pct(rent_ch) } else { "—".into() });
+            let text = format!("{who} signed for {}k sf at {}{} · rent {} vs what it {paid} you.", to_fixed(pick.take / 1000.0, 1), to,
+                owner.map_or(String::new(), |o| format!(" ({o}'s building)")), if rent_ch.is_finite() { fmt_pct(rent_ch) } else { "n/a".into() });
             s.news.insert(0, NewsItem { q: JsNum(m), kind: NewsItemKind::Info, text, bbl: None, why: Some(JsNum(why_id)), lease: None });
         }
     }
@@ -1301,7 +1301,7 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
             let why_id = if t.sf.0 >= 5000.0 && !opening() {
                 let ind = t.ind.map(|x| x.0).or_else(|| mo.ind_of.get(&key(fid)).copied());
                 let ratio = idx(ind).and_then(|i| s.econ.islandFill.as_ref().and_then(|v| v.get(i))).map_or(1.0, |v| v.0);
-                let text = format!("{} left town at lease end · {}k sf{}", t.name, to_fixed(t.sf.0 / 1000.0, 1),
+                let text = format!("{} left the city at lease end · {}k sf{}", t.name, to_fixed(t.sf.0 / 1000.0, 1),
                     if ratio > 1.05 { format!(" · its trade has {}% more firms here than work", number_to_string(round((ratio - 1.0) * 100.0))) } else { String::new() });
                 let mut ev = Ev::new("tenant.leftTown", text);
                 ev.a = Some(WhyEventA::Tenant); ev.aid = Some(number_to_string(fid)); ev.name = Some(t.name.clone()); ev.bbl = Some(bbl.into());

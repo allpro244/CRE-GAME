@@ -296,7 +296,7 @@ fn auto_sign(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sna
     log_auto(s, e);
     let kind_s = l.kind.as_str();
     let text = format!("{AUTO_WHO} signed {} at {}: {} sf at ${}/sf", l.name, rec.address, to_locale_string(round(l.sf.0)), to_fixed(l.rentPsf.0, 2))
-        + &if l.tiPsf.0 > 0.0 { format!(", ${}/sf fit-out", number_to_string(round(l.tiPsf.0))) } else { String::new() }
+        + &if l.tiPsf.0 > 0.0 { format!(", ${}/sf TI", number_to_string(round(l.tiPsf.0))) } else { String::new() }
         + &if l.freeM.0 > 0.0 { format!(", {} mo free", number_to_string(l.freeM.0)) } else { String::new() }
         + if kind_s == "renewal" { " (renewal)" } else if kind_s == "expansion" { " (expansion)" } else { "" }
         + &format!(", net effective {}% of ask.", number_to_string(round(deal * 100.0)));

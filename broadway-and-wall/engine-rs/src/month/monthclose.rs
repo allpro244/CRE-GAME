@@ -294,7 +294,7 @@ pub fn quiet_desk_and_century(s: &mut GameState) {
         let built = round((100.0 * (s.builtAtStart.0 + s.built.len() as f64)) / lots);
         let empty0 = round(100.0 * (1.0 - s.builtAtStart.0 / lots));
         let n = crate::fmt::number_to_string;
-        let text = format!("\u{25c6} 100 years. Vacant lots then: {}%; built today: {}%; your buildings: {}.", n(empty0), n(built), s.holdings.len());
+        let text = format!("100 years. Vacant lots then: {}%; built today: {}%; your buildings: {}.", n(empty0), n(built), s.holdings.len());
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, text, bbl: None, why: None, lease: None });
     }
 }
@@ -435,7 +435,7 @@ pub fn check_milestones(s: &mut GameState, nw: f64) {
     for (id, label, pass) in tests {
         if s.milestones.get(id).is_none() && pass {
             s.milestones.set(id, s.month);
-            s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, text: format!("\u{25c6} Milestone: {label}."), bbl: None, why: None, lease: None });
+            s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Event, text: format!("Milestone: {label}."), bbl: None, why: None, lease: None });
         }
     }
 }
@@ -629,7 +629,7 @@ pub fn liquidity_notice(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     }
     if empty_sf > 8000.0 && liquid < max(400_000.0, empty_sf * 0.35) && s.month.0 % 6.0 == 0.0 {
         let l = if liquid >= 1e6 { money(liquid) } else { format!("${}k", crate::fmt::to_fixed(liquid / 1000.0, 0)) };
-        let text = format!("{}k sf is vacant, and you have {l} between cash and your line of credit. Fit-out and commissions are due at signing.", crate::fmt::to_fixed(empty_sf / 1000.0, 0));
+        let text = format!("{}k sf is vacant, and you have {l} between cash and your line of credit. TI and commissions are due at signing.", crate::fmt::to_fixed(empty_sf / 1000.0, 0));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text, bbl: None, why: None, lease: None });
     }
 }

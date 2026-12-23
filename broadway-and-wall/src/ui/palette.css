@@ -22,8 +22,8 @@
   flex-direction: column;
   background: var(--card);
   border: 1px solid var(--card-line);
-  border-radius: var(--r-lg);
-  box-shadow: var(--edge-top), var(--lift-3);
+  border-radius: 3px;
+  box-shadow: var(--shadow-2);
   padding: 13px 15px 9px;
   animation: palette-arrive 0.16s var(--ease);
 }
@@ -33,13 +33,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .palette { animation: none; }
-}
-
-.palette-kicker {
-  font-family: var(--serif);
-  font-size: 12px;
-  color: var(--gold);
-  margin-bottom: 7px;
 }
 
 .palette-input {
@@ -53,7 +46,7 @@
   padding: 8px 11px;
   outline: none;
 }
-.palette-input:focus { border-color: var(--gold); }
+.palette-input:focus { border-color: var(--focus); }
 .palette-input::placeholder { color: var(--ink-dim); opacity: 0.8; }
 
 .palette-list {
@@ -72,8 +65,6 @@
 }
 .palette-group:first-child .palette-group-kicker { margin-top: 4px; }
 
-/* The selected row carries a gold left rule AND a wash — never the rule
-   alone, so selection survives on the color-blind and the low-contrast. */
 .palette-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -85,14 +76,12 @@
   color: var(--ink);
   background: none;
   border: none;
-  border-left: 1px solid transparent;
   border-radius: var(--r-sm);
   padding: 5px 8px 5px 8px;
   cursor: pointer;
 }
 .palette-row-on {
-  border-left-color: var(--gold);
-  background: var(--gold-soft);
+  background: var(--surface-3);
 }
 .palette-row-off {
   opacity: 0.45;
@@ -118,20 +107,11 @@
   text-overflow: ellipsis;
 }
 
-/* The tag text is the category; color is only ever the second voice. */
 .palette-tag {
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 700;
-  padding: 1px 4px;
-  border: 1px solid var(--card-line);
-  border-radius: var(--r-sm);
+  font-size: 12px;
   color: var(--ink-dim);
   white-space: nowrap;
 }
-.palette-tag-deed { color: var(--gold); border-color: var(--border-strong); }
-.palette-tag-tenant { color: var(--teal); }
-.palette-tag-firm { color: var(--ink); }
 
 .palette-empty { padding: 10px 4px 4px; }
 
@@ -147,7 +127,6 @@
   color: var(--ink-dim);
 }
 .palette-foot kbd {
-  font-family: var(--mono);
   font-size: 11px;
   padding: 0 4px;
   border: 1px solid var(--card-line);

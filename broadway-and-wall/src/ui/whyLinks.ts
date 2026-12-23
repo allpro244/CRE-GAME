@@ -25,16 +25,16 @@ export const rateWhy = (g: GameState) => whyAt(g, "rate");
 /** An industry's latest month in the ledger (economy.ts `whyIndustry`), within a year. */
 export const industryWhy = (g: GameState, id: string) => whyLatest(g, `industry:${id}`, 12);
 
-/** "Appraisal $4.10M · NOI $270K a year, 6.59% of value · market cap rate for office 6.50%" */
+/** "Appraisal $4.10M, NOI $270K, cap rate 6.59%. Market cap rate, office: 6.50%" */
 export function valueLead(g: GameState, k: BuiltClass, value: number, noi: number): string {
   const cap = g.econ.capRate[k];
-  return `Appraisal ${usd(value)} · NOI ${usd(noi)} a year, ${value > 0 ? pc(noi / value) : "—"} of value · market cap rate for ${WORD[k]} ${cap.toFixed(2)}%`;
+  return `Appraisal ${usd(value)}, NOI ${usd(noi)}${value > 0 ? `, cap rate ${pc(noi / value)}` : ""}. Market cap rate, ${WORD[k]}: ${cap.toFixed(2)}%`;
 }
 
-/** "Market rent here $48/sf = office $42.10 after concessions × 1.14 for this building" (value.ts marketLegRent) */
+/** "Market rent $48/sf = office effective rent $42.10 x 1.14 for location, floorplate and quality" (value.ts marketLegRent) */
 export function rentLead(g: GameState, k: BuiltClass, here: number): string {
   const idx = g.econ.effRentIdx?.[k] ?? g.econ.rentIdx[k];
-  return `Market rent here $${here.toFixed(0)}/sf = ${WORD[k]} rent $${idx.toFixed(2)} after concessions × ${idx > 0 ? (here / idx).toFixed(2) : "—"} for this building's address, floor plate and quality`;
+  return `Market rent $${here.toFixed(0)}/sf = ${WORD[k]} effective rent $${idx.toFixed(2)}${idx > 0 ? ` x ${(here / idx).toFixed(2)}` : ""} for location, floorplate and quality`;
 }
 
 /** A desk's loan price: its own last repricing (lenders.ts `bank.widen`/`bank.sharpen`), else the base rate's move. */
@@ -42,8 +42,8 @@ export function loanWhy(g: GameState, lender: string): number | undefined {
   const l = lenderByName(g, lender);
   return (l?.pitchWhy && whyGet(g, l.pitchWhy) ? l.pitchWhy : undefined) ?? rateWhy(g);
 }
-/** "Rate 6.80% = base rate 4.58% + 2.22 pts from First Harbor" */
+/** "Rate 6.80% = base rate 4.58% + 2.22 pts First Harbor spread" */
 export function loanLead(g: GameState, lender: string, ratePct: number): string {
   const base = g.econ.indexRate, d = ratePct - base;
-  return `Rate ${ratePct.toFixed(2)}% = base rate ${base.toFixed(2)}% ${d >= 0 ? "+" : "−"} ${Math.abs(d).toFixed(2)} pts from ${lender}`;
+  return `Rate ${ratePct.toFixed(2)}% = base rate ${base.toFixed(2)}% ${d >= 0 ? "+" : "−"} ${Math.abs(d).toFixed(2)} pts ${lender} spread`;
 }

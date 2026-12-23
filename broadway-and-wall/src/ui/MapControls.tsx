@@ -3,6 +3,7 @@ import DemandKey, { SiteKey } from "./DemandKey";
 import { useSyncExternalStore } from "react";
 import { GODOT, godotWalk } from "@/godot/bridge";
 import { walk } from "@/godot/walk";
+import { WalkerButton } from "./WalkDrop";
 
 import { lensActive, toggleLens } from "@/map/siteLens";
 
@@ -42,7 +43,7 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
   // A desk covers the map; its controls go with it.
   if (page !== "none" && !mapOnly) return null;
   // On the street there is no map to colour: only the way back to it, once there is a cursor to press it with.
-  if (walking) return held ? null : <div className="map-controls" role="toolbar" aria-label="Map view"><WalkSwitch /></div>;
+  if (walking) return held ? null : <div className="map-controls" role="toolbar" aria-label="Map view"><BackToMap /></div>;
   return (
     <div className={"map-controls" + (carded ? " map-controls-carded" : "")} role="toolbar" aria-label="Map view">
       {lensActive(lens, "demand") && <DemandKey />}
@@ -127,29 +128,23 @@ export default function MapControls({ orbit, setOrbit }: { orbit: number; setOrb
           <span className="map-controls-label">Camera angle</span>
         </button>
       )}
-      {GODOT && <WalkSwitch />}
+      {GODOT && (
+        <>
+          <span className="map-controls-sep" aria-hidden="true" />
+          <div className="map-controls-group" role="group" aria-label="Walk"><WalkerButton /></div>
+        </>
+      )}
     </div>
   );
 }
 
-/** HERO (Godot shell only): walk the street as the hero, or go back to the map.
- *  Same as F2; the state shown is the one Godot reports. */
-function WalkSwitch() {
-  const walking = useSyncExternalStore(godotWalk.subscribe, godotWalk.get);
+/** Back from the street to the map (F2 does the same). */
+function BackToMap() {
   return (
-    <>
-      {!walking && <span className="map-controls-sep" aria-hidden="true" />}
-      <div className="map-controls-group" role="group" aria-label="Walk">
-        <button
-          type="button"
-          className={"map-controls-btn" + (walking ? " on" : "")}
-          aria-pressed={walking}
-          onClick={() => godotWalk.set(!walking)}
-          title="F2"
-        >
-          <span className="map-controls-label">{walking ? "Map" : "Walk"}</span>
-        </button>
-      </div>
-    </>
+    <div className="map-controls-group" role="group" aria-label="Walk">
+      <button type="button" className="map-controls-btn on" onClick={() => godotWalk.set(false)} title="Back to the map (F2)">
+        <span className="map-controls-label">Map</span>
+      </button>
+    </div>
   );
 }

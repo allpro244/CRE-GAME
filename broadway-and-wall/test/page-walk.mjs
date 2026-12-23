@@ -27,11 +27,14 @@ if (!CHROME) { console.log("page-walk: no Chrome found; set BW_CHROME"); process
 const code = (await build({
   stdin: { resolveDir: APP, loader: "ts", contents: `
     import { startWalk, setWalking, openLooked, lookSettings, walk } from "@/godot/walk";
+    import { pickUp, drop, dropSaid } from "@/godot/walkDrop";
     import { useStore } from "@/state/store";
     const w = window as any;
     w.sent = [];
     startWalk((m) => { w.sent.push(m); if ((m as any).t === "walk") setWalking((m as any).on); }, (el) => !!el?.closest("#panel"));
-    Object.assign(w, { setWalking, openLooked, lookSettings, walk, useStore });` },
+    const over = (el: Element | null) => !!el?.closest("#panel, #man");
+    document.getElementById("man")!.addEventListener("pointerdown", (e) => pickUp(e, (m) => w.sent.push(m), over));
+    Object.assign(w, { drop, dropSaid, setWalking, openLooked, lookSettings, walk, useStore });` },
   bundle: true, write: false, format: "iife", platform: "browser", alias: { "@": join(APP, "src") },
   plugins: [{ name: "store", setup(b) {
     b.onResolve({ filter: /^@\/state\/store$/ }, () => ({ path: "store", namespace: "stub" }));
@@ -46,7 +49,7 @@ const code = (await build({
 const server = createServer((q, r) => {
   const js = q.url === "/w.js";
   r.writeHead(200, { "content-type": js ? "text/javascript" : "text/html" });
-  r.end(js ? code : `<!doctype html><body style="margin:0;height:100vh"><div id=panel hidden style="position:fixed;left:0;top:0;width:200px;height:200px"><input id=field></div><script src=/w.js></script>`);
+  r.end(js ? code : `<!doctype html><body style="margin:0;height:100vh"><div id=panel hidden style="position:fixed;left:0;top:0;width:200px;height:200px"><input id=field></div><button id=man style="position:fixed;right:0;bottom:0;width:60px;height:60px">man</button><script src=/w.js></script>`);
 }).listen(0, "127.0.0.1");
 await new Promise((r) => server.once("listening", r));
 
@@ -166,6 +169,45 @@ try {
   assert.equal((await last("walk")).on, false);
   await js("sent.length = 0"); await key("KeyW");
   assert.equal((await sent("walkKeys")).length, 0, "the map's keys walked");
+  // THE PERSON DRAGGED ONTO THE MAP: held, they follow; let go over the city, they are put down there
+  const drops = async () => (await sent("drop")).map((m) => m.k).filter((k) => k !== "pan");
+  const W = await js("innerWidth"), H = await js("innerHeight"), man = [W - 30, H - 30], left = { button: "left", clickCount: 1 };
+  await js("sent.length = 0");
+  await mouse("mouseMoved", ...man); await mouse("mousePressed", ...man, left);
+  await mouse("mouseMoved", 500, 300, { button: "left", buttons: 1 });
+  await until("drop.get().on && drop.get().over", "the person is not on the pointer");
+  await js("dropSaid({ ok: true, label: '12 Elm St' })");
+  assert.equal(await js("drop.get().label"), "12 Elm St");
+  await mouse("mouseReleased", 500, 300, left);
+  await until("!drop.get().on", "letting go did not put them down");
+  assert.deepEqual((await drops()).slice(-2), ["down", "end"]);
+  const down = (await sent("drop")).find((m) => m.k === "down");
+  assert.ok(Math.abs(down.x - 500 / W) < 0.001 && Math.abs(down.y - 300 / H) < 0.001, "put down where they were let go");
+  // let go over a panel, or Escape: put back, and nobody walks
+  for (const how of ["panel", "Escape", "blur"]) {
+    await js("useStore.getState().select('1'); sent.length = 0");
+    await mouse("mouseMoved", ...man); await mouse("mousePressed", ...man, left);
+    await mouse("mouseMoved", 500, 300, { button: "left", buttons: 1 });
+    if (how === "Escape") await key("Escape");
+    if (how === "blur") await js("window.dispatchEvent(new Event('blur'))");
+    if (how === "panel") await mouse("mouseMoved", 60, 60, { button: "left", buttons: 1 });
+    await mouse("mouseReleased", ...(how === "panel" ? [60, 60] : [500, 300]), left);
+    await until("!drop.get().on", `${how}: they stayed on the pointer`);
+    assert.ok(!(await drops()).includes("down"), `${how}: they were put down`);
+    await js("useStore.getState().select(null)");
+  }
+  // pressed and let go: carried. A drag then moves the map, the window's edge slides it, a click puts them down
+  await js("sent.length = 0");
+  await click(...man);
+  await mouse("mouseMoved", 500, 300);
+  assert.ok(await js("drop.get().on"), "a press on the icon does not pick them up");
+  await mouse("mousePressed", 500, 300, left); await mouse("mouseMoved", 540, 300, { button: "left", buttons: 1 }); await mouse("mouseReleased", 540, 300, left);
+  assert.deepEqual([...new Set((await sent("ptr")).map((m) => m.k))], ["down", "move", "up"], "the map is dragged with them in hand");
+  assert.ok(await js("drop.get().on"), "dragging the map put them down");
+  await mouse("mouseMoved", 5, 400);
+  assert.equal((await last("drop")).x, -1, "the window's edge slides the map");
+  await mouse("mouseMoved", 500, 300); await click(500, 300);
+  assert.deepEqual((await drops()).slice(-2), ["down", "end"]);
   done(0, "page-walk: the cursor is taken and given back, Escape frees then leaves, and no key stays down");
 } catch (e) {
   done(1, `page-walk: FAIL ${e.message}`);

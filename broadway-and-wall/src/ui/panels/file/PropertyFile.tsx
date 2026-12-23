@@ -64,6 +64,7 @@ import { WhyButton } from "@/ui/WhyChain";
 import { builtRecordOf } from "./said";
 import { SiteCtx, useSiteSel, SiteStage, SiteBench, SiteLensCtl } from "./Site";
 import { GODOT } from "@/godot/bridge";
+import { WalkHere } from "@/ui/WalkDrop";
 import SchemeViewer from "@/ui/panels/SchemeViewer";
 import NativeSchemeViewer from "@/ui/panels/NativeSchemeViewer";
 import { Cutaway, LotView, pickKey } from "./Cutaway";
@@ -542,6 +543,7 @@ function RoomBar({ f, game, onBench }: { f: FileRead; game: GameState; onBench: 
         {st && <>{step("undo")}{step("redo")}</>}
         <button type="button" className="btn btn-sm" title="The lots around it: join one to this site" onClick={() => onBench("site")}>Nearby lots</button>
         <button type="button" className="btn btn-sm" title="Show it on the map" onClick={() => useStore.getState().focus(f.bbl, true)}>⌖ Map</button>
+        <WalkHere bbl={f.bbl} />
       </span>
     </>
   );
@@ -564,6 +566,7 @@ function IdentityRaw({ f, game }: { f: FileRead; game: GameState }) {
       </div>
       <div className="pf-id-btns">
         <button type="button" className="btn btn-sm" title="Show it on the map" onClick={() => useStore.getState().focus(bbl, true)}>⌖ Map</button>
+        <WalkHere bbl={bbl} />
       </div>
     </div>
   );

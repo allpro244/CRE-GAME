@@ -28,7 +28,7 @@ and the best corners pay little more than the rest.
 | 7 | Your tenants leave by a roll | One roll six months before the lease ends | They compare your space with real ones and say why they go | Built, unfinished |
 | 8 | Every tenant bargains the same way | One number decides, whatever the business | Fit-out money, free rent and lease length are worth what they are to that business | Not tested |
 | 9 | Prime land climbs with flat rents | City Hall opens with too high a tax and cuts it. Half the opening price is made up | Tax from the city's own budget. No made up price | Partly played, partly on paper |
-| 10 | Building cost jumps 11 to 18% in a year | Contractors price from the small town's own order book | Count the crews and work of the region around it | On paper |
+| 10 | Building cost jumps 11 to 18% in a year | Contractors price from the small town's own order book | Count the crews and work of the region around it | Built (#1911, #1914) |
 
 **Why this order.** 0 is built, and every number here was measured on top of it. A company's own books (1) come before anything that
 reads them (4, 6, 8). In sheds the queue goes before the top rent. The mix (5) comes before sizes (6), so the town is dealt once.
@@ -472,9 +472,9 @@ before it merges.
 
 ## Step 10. Building cost stops jumping
 
-**Partly built (#1911, 2026-12-23).** Fix 3 is in: the town's own crews are counted before the first bid. In place of fix 2, plans nobody
-has signed no longer count as contractors' work at all: only signed work brings crews and fills a builder's books. Left: fix 1, the region's
-crews. What is measured below is from before that. See `CONSTRUCTION_COST_FINDINGS.md`, section 9.
+**Built (#1911 and #1914, 2026-12-23).** #1911: plans nobody has signed no longer count as contractors' work, only signed work does. #1914:
+the region's crews and their work (fix 1), and the first margin struck on them (fix 3). What is measured below is from before both. See
+`CONSTRUCTION_COST_FINDINGS.md`, section 9.
 
 **Found.** Over 20 years cost rises no faster than prices (−1.4 to +1.5% a year by town; real Turner index −0.93 to +1.46%). The
 jumps are the fault: the same building costs 11 to 18% more within a year in every town, then slips back. After inflation the

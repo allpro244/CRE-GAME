@@ -145,7 +145,7 @@ export const WHOLES: WholeDesign[] = [
   { key: "steelskin", name: "Steel panels", after: "Socony-Mobil Building, New York, 1956", blurb: "Pressed steel panels and slim ribs on a dark glass base", standIn: "avenue",
     kind: "modern", uses: ["office", "mixed", "hotel"], floors: [4, 8, 30, 60],
     shapes: ["Steel slab", "Set-back top", "Round corners"], grounds: ["Steel marquee", "Shops", "Tall glass hall"], streets: [1, 2],
-    finishes: ["Brushed steel", "Champagne metal", "Dark pewter", "Dark bronze and limestone", "Black panels, steel trim", "Green enamel"], paints: ["#969b9c/#1f2a35", "#988d7b/#2b2520", "#5a5f61/#858a8b", "#4d4033/#b3a78f", "#323437/#8b9091", "#44554b/#8d9391"] },
+    finishes: ["Brushed steel", "Champagne metal", "Dark pewter", "Dark bronze and limestone", "Black steel panels", "Green enamel"], paints: ["#969b9c/#1f2a35", "#988d7b/#2b2520", "#5a5f61/#858a8b", "#4d4033/#b3a78f", "#323437/#8b9091", "#44554b/#8d9391"] },
   { key: "greenglass", name: "Green glass office", after: "Corning Glass Building, 717 Fifth Avenue, New York, 1959", blurb: "A flat wall of green glass with thin aluminium lines", standIn: "harbor",
     kind: "modern", uses: [...HOMES, "office", "hotel"], floors: [4, 6, 28, 60],
     shapes: ["Sheer box", "Set-back top", "Marble end"], grounds: ["Marble lobby", "Shops", "Columns"], streets: [1, 2],

@@ -32,6 +32,7 @@ import { DataTable, rollTone, type Col } from "@/ui/kit/DataTable";
 import { LeasingExpiring } from "@/ui/kit/LeasingNext";
 import "@/ui/cleanup-leasing.css";
 import { useNativeReads } from "@/state/nativeReads";
+import { tenantTrade } from "@/ui/econView";
 
 /**
  * LEASING: THE BOOK FIRST (ui-revamp/CLEANUP_PLAN.md §3). The page opens on
@@ -224,10 +225,10 @@ function RentRoll({ leases, game, q, go, answer, empty }: {
   const cols: Col<LeaseRow>[] = [
     {
       id: "tenant", label: "Tenant", get: (r) => r.t.name,
-      cell: (r) => <span title={`${INDUSTRY_LABEL[r.t.sector]}${r.t.quality !== undefined ? ` · quality ${r.t.quality} of 100` : ""}`}><BizLink t={r.t} /></span>,
+      cell: (r) => <span title={`${tenantTrade(game, r.t)}${r.t.quality !== undefined ? ` · quality ${r.t.quality} of 100` : ""}`}><BizLink t={r.t} /></span>,
     },
     { id: "addr", label: "Building", get: (r) => r.addr },
-    { id: "sector", label: "Industry", get: (r) => INDUSTRY_LABEL[r.t.sector], hidden: true },
+    { id: "sector", label: "Industry", get: (r) => tenantTrade(game, r.t), hidden: true },
     { id: "credit", label: "Credit", title: "How likely the tenant is to keep paying: A is the safest, C the weakest.", get: (r) => r.t.credit, cell: (r) => CREDIT_LABEL[r.t.credit] ?? "—", tone: (r) => (r.t.credit === 0 ? "neg" : undefined) },
     { id: "sf", label: "sf", get: (r) => r.t.sf, fmt: "n" },
     { id: "rent", label: "$/sf", get: (r) => r.t.rentPsf, fmt: "psf" },

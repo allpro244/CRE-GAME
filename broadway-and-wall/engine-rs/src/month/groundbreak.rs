@@ -8,7 +8,7 @@ use crate::state::{JsMap, JsNum};
 use super::tables as tb;
 
 /// proforma.ts devMix (no custom programme): one use, or the street's mixed stack.
-pub(crate) fn dev_mix(use_: &str) -> JsMap<JsNum> {
+pub fn dev_mix(use_: &str) -> JsMap<JsNum> {
     let mut m = JsMap::new();
     if use_ == "mixed" { m.set("retail", JsNum(0.15)); m.set("office", JsNum(0.45)); m.set("multifamily", JsNum(0.40)); }
     else { m.set(use_, JsNum(1.0)); }

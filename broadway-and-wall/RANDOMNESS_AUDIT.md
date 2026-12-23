@@ -59,9 +59,11 @@ only its draws) were not read line by line.
   `freeMonthsFor`. Expansion rent comes from the firm's own options; renewal
   rent splits the tenant's stay surplus (Nash) instead of a credit discount,
   a trade multiplier on rails and a 0.6 floor; the renewal bump die is gone.
-- **Still open:** whether a tenant renews (`renewalIntent`'s asserted factors
-  and the roll at the expiry). The comparison needs the building's service
-  level priced into the firm's worth of the space first; see TODO.
+- **Whether a tenant renews** (Rust, 2026-12-22): fixed. The roll and
+  `renewalIntent`'s six factors and clamp are gone. The tenant compares its
+  space with its broker's shortlist, as the street's firms do
+  (`renewal_for_player`), and service is priced into what the space is worth
+  to it at what it costs to give (`service_worth_psf`).
 
 ## Fixed: owners and bidders price from one valuation dispersion (queue items 5 and 10, in part)
 
@@ -135,10 +137,8 @@ a control on main, and say in the commit why the standing numbers moved.
    non-recourse SPVs, real commitments and reserves.
 3. **TI and free rent on the player's letters are dice** (`leasing.ts`
    ~2433, 2443, 2028, 2162). → The street's net-effective rule, one answer.
-4. **Tenant acceptance and renewal rolls** (`leasing.ts` ~1250–1299, 2069,
-   4572–4600, 5270–5366). The renewal odds have six asserted factors and a
-   0.10–0.96 clamp; two computed factors are never applied. → A stored
-   reservation rent and a comparison.
+4. ~~**Tenant acceptance and renewal rolls.**~~ Fixed: a stored reservation
+   rent and a comparison (see above).
 5. **Off-market owner rolls** (`actions.ts` ~2244–2258, 2327, 2407–2423).
 6. **Opening vacancy × d(0.88, 1.12), pinned 2–40%** (`regime.ts` ~211). The
    exact example in CLAUDE.md.

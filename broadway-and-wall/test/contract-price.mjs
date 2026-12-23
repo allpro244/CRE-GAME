@@ -100,7 +100,7 @@ check(costOf > 10 && costUp === costOf, `and the plan's hard cost a foot carries
 if (start) {
   const { s, bbl, use, fl, plan } = start;
   const e2 = structuredClone(s);
-  // every contractor busier: the town's repair and fit-out load half as large again, which every book carries its share of
+  // every contractor busier: the region's repair and fit-out load half as large again, which every book carries its share of
   e2.econ.crewSteady = (e2.econ.crewSteady ?? 0) * 1.5;
   const p2 = E.planDevelopment(e2, parcels, bbl, use, fl, 0.6, "gmp");
   const want = plan.hardCost * (1 + (p2?.bid?.markup ?? NaN)) / (1 + plan.bid.markup);

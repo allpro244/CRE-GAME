@@ -115,9 +115,12 @@ const LAND_SURVEY_LOTS: usize = 24;
 /// propmarket.ts entrantPremiumPp: a land fund's equity target, the middle of its row.
 fn entrant_premium_pp() -> f64 { let r = super::tables::get(super::tables::CAPITAL_PREMIUM, "land_fund").unwrap(); (r[0] + r[1]) / 2.0 }
 
+/// One lot's bid: the land index it implies, the lot's place and size, its district, and the bid over what a builder could pay.
+pub struct LandBid { pub l: f64, pub x: (JsNum, JsNum), pub d: String, pub r: f64 }
+
 /// propmarket.ts landSurveyPrints: the panel's indications (with `slice`, that month's lots of the year) and how many
 /// lots were tried. None where nobody on the street would be asked.
-pub fn land_survey_prints(s: &GameState, p: &JsMap<ParcelRecord>, slice: Option<usize>) -> Option<(Vec<(f64, (JsNum, JsNum))>, f64)> {
+pub fn land_survey_prints(s: &GameState, p: &JsMap<ParcelRecord>, slice: Option<usize>) -> Option<(Vec<LandBid>, f64)> {
     let firms: Vec<&Rival> = s.rivals.iter().filter(|r| {
         if r.failedM.is_some() { return false; }
         let m = mind::mind_of(s, r);
@@ -152,9 +155,10 @@ pub fn land_survey_prints(s: &GameState, p: &JsMap<ParcelRecord>, slice: Option<
         if maxes.is_empty() { continue; }
         firmops::js_sort_by(&mut maxes, |a, b| b - a);
         let px = maxes.get(1).copied().unwrap_or(maxes[0]);
-        let mark = tape::land_read_parts(e, rec).map_or(f64::NAN, |(_, texture)| texture) * rec.lotArea.0;
+        let (income, texture) = tape::land_read_parts(e, rec).unwrap_or((f64::NAN, f64::NAN));
+        let mark = texture * rec.lotArea.0;
         let l = if mark > 0.0 { e.landIdx.0 * px / mark } else { f64::NAN };
-        if l.is_finite() && l > 0.0 { prints.push((l, tape::land_x(rec))); }
+        if l.is_finite() && l > 0.0 { prints.push(LandBid { l, x: tape::land_x(rec), d: rec.district.clone(), r: px / (income * rec.lotArea.0) }); }
     }
     Some((prints, tried))
 }
@@ -171,7 +175,7 @@ pub fn tick_land_survey(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let drew = tally.iter().fold(0.0, |a, t| a + t.2 .0);
     s.econ.landSurveyTally = Some(tally);
     if 2.0 * drew < tried { return; }
-    for (l, x) in prints {
-        tape::push_land_print(s, GameStateLandTapeItem { m: JsNum(month), L: JsNum(l), w: JsNum(0.5), kind: serde_json::from_value(serde_json::json!("s")).unwrap(), x: Some(x) });
+    for b in prints {
+        tape::push_land_print(s, GameStateLandTapeItem { m: JsNum(month), L: JsNum(b.l), w: JsNum(0.5), kind: serde_json::from_value(serde_json::json!("s")).unwrap(), x: Some(b.x), d: None, r: None });
     }
 }

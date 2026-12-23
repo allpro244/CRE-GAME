@@ -91,7 +91,7 @@ export declare const NAMES: string[];
 export interface Contractor {
     id: number;
     name: string;
-    /** its share of the town's construction workforce */
+    /** its share of the region's construction workforce */
     share: number;
     /** capital, in the town's dollars */
     cash: number;
@@ -109,7 +109,7 @@ export interface ContractorBook {
     lastEntryM: number;
     /** crews that left the trade with a failure this month (read by tickCrews) */
     crewLoss: number;
-    /** capital is struck once the trades' workforce is known (tickCrews runs after the first month's index) */
+    /** the contractors have their capital: struck as the book opens, the month the region's crews are first counted (contractors.rs strike_book) */
     funded?: boolean;
     /** this month's winning bids, for the page and probes */
     last?: {
@@ -199,11 +199,12 @@ export declare function signContract(s: GameState, job: {
     markup: number;
 } | undefined, who: "player" | "firm"): void;
 /**
- * THE MONTH: tender what broke ground, the reference quote, the index, the
- * contractors' books, failures and entrants. Returns the index markup; the
- * cost index is the input index times one plus it (market.ts).
+ * THE MONTH: tender what broke ground, the index (the month's winning bids and
+ * a typical job at the bid it is expected to draw), the contractors' books,
+ * failures and entrants. The cost index is the input index times one plus the
+ * index's markup (econ.rs build_cost).
  */
-export declare function tickContractors(s: GameState): number;
+export declare function tickContractors(s: GameState): void;
 /**
  * THE TENDER A TYPICAL BUILDER EXPECTS, BY THE JOB'S SIZE (2026-12-11).
  *

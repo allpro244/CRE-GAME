@@ -276,14 +276,15 @@ fn mint_bts(s: &mut GameState, names: &mut super::draws::Names, p: &JsMap<Parcel
     let plan0 = plan_development(s, p, bbl, &base)?;
     let sf0 = (plan0.rentable * plan0.mix.get(use_).map_or(1.0, |v| v.0)).floor();
     let credit = if matches!(use_, "office" | "retail" | "industrial") && super::leasereads::credit_of_size(use_, sf0) == 2.0 { 2.0 } else { 1.0 };
-    let sector = super::draws::pick_sector(s, use_);
-    let name = names.pick_name(s, sector);
+    let ind = super::draws::town_trade(s, use_);
+    let sector = super::draws::sector_of(ind);
+    let name = names.pick_name(s, ind);
     let term_y = bts_term_y(Some(term_years));
     let (market, ceiling, need, sf) = bts_rent_read(s, p, bbl, use_, floors, coverage, credit, term_y)?;
     if need > ceiling { return Some(Minted::Walked(name, need, fixed(ceiling, 2))); }
     let (ti, recovery) = bts_fit_out(use_);
     let month = s.month.0;
-    Some(Minted::Bts(BtsCommitment { name, sector: Sector::from_js(sector).unwrap(), credit: JsNum(credit), r#use: BuiltClass::from_js(use_).unwrap(), sf: JsNum(sf),
+    Some(Minted::Bts(BtsCommitment { name, sector: Sector::from_js(sector).unwrap(), ind: Some(JsNum(ind as f64)), credit: JsNum(credit), r#use: BuiltClass::from_js(use_).unwrap(), sf: JsNum(sf),
         rentPsf: JsNum(fixed(max(market, need), 2)), termM: JsNum(term_y * 12.0), tiPsf: JsNum(ti), recovery: BtsCommitmentRecovery::from_js(recovery).unwrap(), signedM: JsNum(month),
         bumpPct: Some(JsNum(if credit == 2.0 { 2.0 } else { 2.5 })), floors: Some(JsNum(floors)), coverage: Some(JsNum(coverage)), startByM: Some(JsNum(month + 12.0)) }))
 }

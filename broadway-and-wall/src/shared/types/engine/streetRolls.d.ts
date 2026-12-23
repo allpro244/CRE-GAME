@@ -46,19 +46,6 @@ export interface Seeker {
 }
 /** Of the sheds' leases that end, the share whose tenants relocate within the region rather than renew. */
 export declare const SHED_MOVE = 0.3;
-/**
- * WHICH WORK A NEW FIRM IS FORMED FOR (ONE ECONOMY step 2): an industry with
- * room on this floor, by the size of its gap, and a trade on the street that
- * does that work (industries.ts TRADE_TO_INDUSTRY, by US employment); any
- * office trade for a headquarters (a shed mover: by the off-map firms' heads).
- * With no gap anywhere (the opening's fill,
- * a region with no off-map heads), the trade the street would have drawn. Two draws
- * either way.
- */
-export declare function formFor(s: GameState, k: Comm, gap: Float64Array): {
-    sector: Tenant["sector"];
-    ind?: number;
-};
 /** The space this firm needs now: its heads, at its industry's feet a worker (tenantMarket.ts `tenantHeads`) — the floor it signed for, moved by its staff since. */
 export declare function firmNeed(s: GameState, t: Tenant): number;
 /**
@@ -134,26 +121,6 @@ export declare function offerForPlayer(s: GameState, parcels: ParcelTable, firm:
     patienceM?: number;
 };
 /**
- * THE ODDS A FIRM STAYS IN ONE OF THE PLAYER'S BUILDINGS AT ITS LEASE'S END,
- * from the same comparison a street firm makes when it shops its renewal
- * (`tickFirms`): the space it sits in at what the player posts, against every
- * street building its broker could show it — each at what its landlord posts,
- * what it is worth to this firm (its address, its fit, its distance from the
- * firm's partners and people, a shop's walk-ins) and the cost of the move.
- *
- * In expectation, so that it draws nothing: the firm's taste for each
- * building is the same Gumbel the street draws (TASTE), which makes the
- * choice a logit, and the broker's shortlist of SHORTLIST is each building's
- * chance of being on it (its weight in the draw, `shop`). So the odds are
- * 1 / (1 + Σ_j π_j exp((V_j - V_stay) / σ)), with V the firm's worth less the
- * posted rent less the move and σ the taste's scale at its own address.
- *
- * Reads the street as it stands and writes nothing: no landlord's book is
- * opened (a building without one posts the comps), and the location context is
- * built for this read alone. Read by `renewalIntent`, which a valuation calls.
- */
-export declare function stayOdds(s: GameState, parcels: ParcelTable, firm: Tenant, use: BuiltClass, sf: number, rec: ParcelRecord, score: number, mktHere: number, postEff: number, termM: number): StayOdds;
-/**
  * THE MONTH'S VIEWS DIE WITH THE MONTH (2026-11-28). STAY_VIEW and DESK_VIEW
  * are keyed on the state object, and the tick mutates that one object in
  * place for the whole month (sim.ts tickMonth). A view first built by a
@@ -168,12 +135,6 @@ export declare function stayOdds(s: GameState, parcels: ParcelTable, firm: Tenan
  * is rebuilt anyway.
  */
 export declare function forgetStreetViews(s: GameState): void;
-/** The odds a firm stays, and the street building it would most likely go to (its bbl and address). */
-export interface StayOdds {
-    p: number;
-    alt?: string;
-    altAt?: string;
-}
 /** The firms in town looking for space of this use right now, and the feet they need between them. */
 export declare function lookingFor(s: GameState, use: BuiltClass): {
     firms: number;

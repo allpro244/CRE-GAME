@@ -112,7 +112,14 @@ fn loi_outcome(rec: &ParcelRecord, h: &Holding, l: &LOI, month: f64) -> Value {
     let mut contract = 0.0;
     let mut m = crate::jsnum::max(0.0, l.freeM.0);
     while month + m < end { contract += (l.rentPsf.0 * crate::fmath::pow(1.0 + bump, (m / 12.0).floor()) / 12.0) * l.sf.0; m += 1.0; }
-    if l.kind == LOIKind::Renewal && own.is_some() { h2.tenants[own.unwrap()].endM = crate::state::JsNum(end); }
+    if let (LOIKind::Renewal, Some(i)) = (l.kind, own) {
+        // the feet it gives back, or takes of what is empty today, as signing does (signing.rs sign_loi)
+        let was = h2.tenants[i].sf.0;
+        let use_ = h2.tenants[i].r#use.map(|u| u.as_str().to_string());
+        let free = use_.map_or(0.0, |u| crate::month::leasereads::use_vacant_sf(rec, h, &u, Some(month)));
+        h2.tenants[i].sf = crate::state::JsNum(if l.sf.0 > was { was + crate::jsnum::min(l.sf.0 - was, crate::jsnum::max(0.0, free)) } else { l.sf.0 });
+        h2.tenants[i].endM = crate::state::JsNum(end);
+    }
     else {
         let base = own.or(if h2.tenants.is_empty() { None } else { Some(0) }).map(|i| h2.tenants[i].clone());
         let mut t = base.clone().unwrap_or_else(|| serde_json::from_value(serde_json::json!({ "name": "", "sector": l.sector, "credit": l.credit, "sf": 0, "rentPsf": 0, "net": l.net, "startM": month, "endM": 0 })).expect("a tenant"));

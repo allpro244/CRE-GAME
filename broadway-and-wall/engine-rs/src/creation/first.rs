@@ -106,6 +106,26 @@ pub fn grow_opening_households(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     }
 }
 
+/// THE TOWN'S INSTRUMENTS ON THE DAY IT OPENS. The first month reads rents and empty space by quality and by place, the space
+/// firms offer for sublet and what a building costs to run. The opening had none of these, so builders and land funds bid
+/// for a town they could not see, and month 1 priced every lot again. Each is read here by the month's own code, off the
+/// street and the households the opening has just grown.
+pub fn opening_readings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    crate::month::stamps::stamp_stock_vintage(s, p);
+    crate::month::stamps::stamp_bands(s, p);
+    crate::month::econ::read_opening_space(&mut s.econ, s.month.0 - 1.0);
+    s.econ.streetSpace = None;
+    crate::month::inputs::tick_opex_inputs(s);
+}
+/// ...and once the frames stand and the plans are filed: the crews they keep busy, the contractors' book and the bid a job would
+/// draw from it, and the lots that would build before this one.
+pub fn opening_building_market(s: &mut GameState, lots: usize) {
+    crate::month::econ::count_opening_owed(s);
+    crate::month::citygrowth::tick_crews(s, lots); // (the first count of the crews opens the contractors' book)
+    crate::month::tenders::strike_expected_tenders(s);
+    crate::month::devfeas::refresh_land_queue(s);
+}
+
 /// owners.ts registerMix: the register's mix of holder kinds by tier, read at the opening's economy (frozen on the
 /// state at firstListings).
 pub fn register_mix(s: &GameState, p: &JsMap<ParcelRecord>) -> JsMap<Vec<JsNum>> {

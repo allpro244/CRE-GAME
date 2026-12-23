@@ -116,14 +116,24 @@ pub fn tick_land_kept(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 /// price over the income approach's land value, a weighted median.
 pub fn tick_land_comps(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     if s.month.0 % 3.0 != 0.0 { return; }
-    if s.econ.landSeedM.is_none() { s.econ.landSeedM = Some(s.month); }
-    let seed_age = s.month.0 - s.econ.landSeedM.unwrap().0;
-    s.econ.landSeedW = Some(JsNum(if seed_age > LAND_MAX_AGE_M { 0.0 } else { prec(LAND_CREDIBILITY * fmath::pow(0.5, seed_age / LAND_HALF_LIFE_M), 6) }));
+    // the map generator's own number for a lot weighs nothing in a town dealt without it (creation/econ.rs), and fades out of
+    // an older save over five years, as it always did there
+    if s.econ.landSeedM.is_some() || s.econ.landSeedW.is_none() {
+        let seed_m = *s.econ.landSeedM.get_or_insert(s.month);
+        let seed_age = s.month.0 - seed_m.0;
+        s.econ.landSeedW = Some(JsNum(if seed_age > LAND_MAX_AGE_M { 0.0 } else { prec(LAND_CREDIBILITY * fmath::pow(0.5, seed_age / LAND_HALF_LIFE_M), 6) }));
+    }
     s.econ.landForced = land_forced_read(s);
     let st: &GameState = s;
     let mut snap = lots::TownSnap::new(st, p);
     let (lf_w, lf_adj) = st.econ.landForced.as_ref().map_or((None, None), |f| (Some(f.w.0), Some(f.adj.0)));
     let mut by: Vec<(String, Vec<(f64, f64)>)> = Vec::new();
+    // what the street bid for the town's empty lots before the first month stands beside the sales, and ages as they do
+    for b in st.landTape.iter().flatten() {
+        let (Some(d), Some(r)) = (&b.d, b.r) else { continue };
+        let w = b.w.0 * fmath::pow(0.5, (st.month.0 - b.m.0) / LAND_HALF_LIFE_M);
+        match by.iter_mut().find(|g| g.0 == *d) { Some(g) => g.1.push((r.0, w)), None => by.push((d.clone(), vec![(r.0, w)])) }
+    }
     for c in st.comps.iter().flatten() {
         let age = st.month.0 - c.m.0;
         if c.sf.0 != 0.0 || age < 0.0 || age > LAND_MAX_AGE_M || !(c.price.0 > 0.0) { continue; }

@@ -78,10 +78,9 @@ export const MMF_EXPENSE_PCT = 0.22;
  * Measured against the actual owned book that is -1.2% of NOI at Lean and
  * +2.1% at Institutional: almost nothing.
  *
- * `aim` is where svcIdx settles, and svcIdx is where the money actually goes —
- * into whether tenants renew. A landlord who takes a point of NOI back off the
- * cleaning contract and loses a floor to it has made the oldest mistake in
- * this business, and until now the game could not represent it.
+ * `aim` is where svcIdx settles, and svcIdx is what a sitting tenant gets: at
+ * its lease's end the space is worth that much more or less to it, at what the
+ * service costs to give (engine-rs month/leasedesk.rs service_worth_psf).
  *
  * [K: judgement, no source found — the opex multipliers and the service aims
  * are set by eye; Market at 1.00 is the definition of the sheet.]

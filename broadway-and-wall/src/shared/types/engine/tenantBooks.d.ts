@@ -104,6 +104,12 @@ export interface TenantFin {
     line?: number;
     lineM?: number;
     ebRef?: number;
+    /** its books are its own row of the town's economy (absent on an older save, whose books were worked backwards from its rent) */
+    own?: boolean;
+    /** its payroll, $/yr */
+    pay?: number;
+    /** what a year of its sales leaves after pay, purchases, taxes and interest, before rent (the last twelve months' mean), $/yr */
+    left?: number;
 }
 /**
  * A FIRM'S OWN FORTUNES (2026-10-16). Two firms in one trade do not have one

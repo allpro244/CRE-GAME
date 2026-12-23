@@ -71,7 +71,6 @@ const WAGE_HI: f64 = 0.05;
 const SERVICE_LO: f64 = 0.6;
 const SERVICE_HI: f64 = 1.2;
 const STEP_PROP: f64 = 0.12;
-const STEP_WAGE: f64 = 0.005;
 const STEP_SERVICE: f64 = 0.06;
 const WAGE_SEMI: f64 = 1.0;
 const LOCAL_MULT: f64 = 1.5;
@@ -138,7 +137,7 @@ fn island_residents(e: &Econ) -> (f64, f64) {
 /// cityPeople: (persons, kids, households).
 fn city_people(e: &Econ) -> (f64, f64, f64) {
     let hh = match &e.eco { Some(x) => x.households.0, None => o(e.population, 0.0) / T::HH_SIZE };
-    let kids_per_hh = e.ages.as_ref().map_or(0.0, |a| a.kids.0) / max(1.0, hh);
+    let kids_per_hh = match &e.ages { Some(a) => a.kids.0 / max(1.0, hh), None => super::households::kids_per_household() };
     if let Some(isl) = e.eco.as_ref().and_then(|x| x.island.as_ref()) {
         if isl.persons.0 > 0.0 { return (isl.persons.0, isl.kids.0, isl.households.0); }
     }
@@ -287,14 +286,16 @@ fn note(s: &mut GameState, kind: &str, text: String, wire: &str, why: Option<f64
     if g.log.len() > 80 { g.log.remove(0); }
     push_news(s, wire, text, why);
 }
-fn real_income(e: &Econ) -> f64 { o(e.wageIdx, 1.0) / max(1e-6, o(e.cpi, 1.0)) * o(e.jobs, 0.0) / max(1.0, o(e.population, 1.0)) }
+fn real_income(e: &Econ) -> f64 { income_of(e, o(e.jobs, 0.0), o(e.population, 1.0)) }
+fn income_of(e: &Econ, jobs: f64, people: f64) -> f64 { o(e.wageIdx, 1.0) / max(1e-6, o(e.cpi, 1.0)) * jobs / max(1.0, people) }
 fn rent_burden(e: &Econ) -> f64 {
     let r = e.effRentIdx.as_ref().and_then(|m| gk(m, "multifamily")).or_else(|| gk(&e.rentIdx, "multifamily")).unwrap_or(f64::NAN);
     r * T::SF_PER_HOME / max(1.0, median_income(e))
 }
+fn publish_rate(e: &mut Econ, rate: f64) { e.taxMult = Some(JsNum(rate / T::TAX_RATE)); }
 fn publish(e: &mut Econ) {
     let pr = e.gov.as_ref().unwrap().policy.propRate.0;
-    e.taxMult = Some(JsNum(pr / T::TAX_RATE));
+    publish_rate(e, pr);
 }
 fn roll_total(e: &Econ) -> Option<f64> {
     let r = e.assessRoll.as_ref()?;
@@ -308,52 +309,92 @@ fn ev(k: &str, name: Option<String>, n: &[(&str, f64)], t: String) -> super::why
     super::why::Ev { k: k.into(), a: WhyEventA::from_js("city"), aid: None, name, bbl: None, n: Some(m), t, m: None }
 }
 
-fn open_city_gov(s: &mut GameState) -> CityGov {
+/// THE LEVY (REAL_ECONOMY_PLAN.md 6.1): what property must bring in the year ahead. The year's running costs, the bonds
+/// that fall due inside it and a third of what the reserve lacks, less all the other revenue: "Tax levy = budget -
+/// revenues", and the rate is the levy over the roll (New York State, Department of Taxation and Finance,
+/// https://www.tax.ny.gov/pit/property/learn/proptaxcalc.htm). `transfer`: a year's transfer tax, from the sales on record.
+fn levy_needed(s: &GameState, g: &CityGov, transfer: f64) -> f64 {
+    let l = compute_lines(s, g, 0.0, 0.0);
+    let spend = op_spend(&l.spend) * 12.0;
+    let lacks = spend * RESERVE_MONTHS / 12.0 - (g.cash.0 - city_debt(g, Some("note")));
+    spend + scheduled12(g, s.month.0) + lacks / 3.0 - (rev_total(&l.rev) - l.rev.property.0) * 12.0 - transfer
+}
+/// City Hall's books on the day it opens, its mayor still to be named: twenty years of bonds in a ladder, a pension plan
+/// three quarters funded, two months in reserve, no tax on wages, and the property tax rate that closes them. A building
+/// is worth less where its tax is higher and the roll is what the buildings are worth, so the rate is struck again on
+/// the roll it leaves until it holds still.
+fn opening_books(s: &mut GameState) -> CityGov {
     let m = s.month.0;
-    ensure_stream(s);
-    let (commercial, homes) = market_roll(&s.econ);
-    let platform = ["growth", "populist", "austerity"][(draw(s, "citygov") * 3.0).floor() as usize];
     let e = &s.econ;
-    let reval = revalue(e, m);
-    let prev_stock = BUILT_CLASSES.iter().map(|k| JsNum(gk(&e.stock, k).unwrap_or(0.0))).collect();
-    let prop = T::TAX_RATE * o(e.taxMult, 1.0);
-    let u_at = o(e.unemployment, U_NORM);
-    let name = draw_name(s);
-    let next_el = next_november(m) + 12.0 * (draw(s, "citygov") * 4.0).floor();
-    let e = &s.econ;
+    let z = JsNum(0.0);
+    // the people the register has just counted (econ.rs reads them into the town's figures next month), or the estimates before it has
+    let (inc0, u_at) = match e.eco.as_ref().filter(|d| d.persons.0 > 0.0) {
+        Some(d) => (income_of(e, round(d.jobs.0), round(d.persons.0)), clamp(d.unemp.0, 0.0, 0.5)),
+        None => (real_income(e), o(e.unemployment, U_NORM)),
+    };
     let mut g = CityGov {
-        cash: JsNum(0.0), bonds: vec![], pension: CityGovPension { liab: JsNum(0.0), assets: JsNum(0.0), assumed: None }, incEma: None, inc0: None,
-        policy: CityPolicy { propRate: JsNum(prop), wageRate: JsNum(0.0), salesRate: JsNum(SALES_RATE), transferRate: JsNum(TRANSFER_TAX), abate: Nullable::Null, rentCap: Nullable::Null, service: JsNum(1.0) },
-        policy0: CityGovPolicy0 { propRate: JsNum(0.0), wageRate: JsNum(0.0) },
-        assessed: JsNum(commercial + homes), reval: Some(reval), abated: vec![], prevStock: prev_stock,
-        mo: zero_lines(), fy: zero_lines(), lastFy: None, rev12: JsNum(0.0), op12: JsNum(0.0), defShare: JsNum(0.0), spread: JsNum(SP_BASE), open: true, shut: false,
-        capUnfunded: JsNum(0.0), works: vec![],
-        mayor: CityGovMayor { name, platform: Platform::from_js(platform).unwrap(), sinceM: JsNum(m), nextElectionM: JsNum(next_el), share: JsNum(0.0), terms: JsNum(1.0), uAt: JsNum(u_at) },
-        control: Nullable::Null, crises: vec![], failedRolls: vec![], jApplied: JsNum(0.0), burden0: JsNum(0.0), rentBurden0: JsNum(rent_burden(e)), log: vec![], hist: vec![],
+        cash: z, bonds: vec![], pension: CityGovPension { liab: z, assets: z, assumed: Some(JsNum(PEN_ASSUMED)) }, incEma: Some(JsNum(1.0)), inc0: Some(JsNum(inc0)),
+        policy: CityPolicy { propRate: JsNum(T::TAX_RATE), wageRate: z, salesRate: JsNum(SALES_RATE), transferRate: JsNum(TRANSFER_TAX), abate: Nullable::Null, rentCap: Nullable::Null, service: JsNum(1.0) },
+        policy0: CityGovPolicy0 { propRate: z, wageRate: z },
+        assessed: z, reval: None, abated: vec![], prevStock: BUILT_CLASSES.iter().map(|k| JsNum(gk(&e.stock, k).unwrap_or(0.0))).collect(),
+        mo: zero_lines(), fy: zero_lines(), lastFy: None, rev12: z, op12: z, defShare: z, spread: JsNum(SP_BASE), open: true, shut: false,
+        capUnfunded: z, works: vec![],
+        mayor: CityGovMayor { name: String::new(), platform: Platform::Growth, sinceM: JsNum(m), nextElectionM: z, share: z, terms: JsNum(1.0), uAt: JsNum(u_at) },
+        control: Nullable::Null, crises: vec![], failedRolls: vec![], jApplied: z, burden0: z, rentBurden0: JsNum(rent_burden(e)), log: vec![], hist: vec![],
     };
     let cap_yr = CAPITAL_PC * city_people(e).0 * e.costIdx.0;
     let c = yield_for(e, &g, "bond");
     let fj = first_july(m);
     let mut k = 1.0;
     while k <= BOND_YEARS { g.bonds.push(CityBond { face: JsNum(cap_yr / BOND_YEARS * (BOND_YEARS + 1.0 - k)), coupon: JsNum(c), matM: JsNum(fj + 12.0 * (k - 1.0)), kind: CityBondKind::from_js("bond").unwrap() }); k += 1.0; }
-    let l = compute_lines(s, &g, 0.0, 0.0);
-    let payroll = city_payroll(&l);
-    g.pension.liab = JsNum(PEN_LIAB_PAYROLL * payroll);
-    g.pension.assets = JsNum(PEN_FUNDED0 * g.pension.liab.0);
-    g.pension.assumed = Some(JsNum(PEN_ASSUMED));
-    g.inc0 = Some(JsNum(real_income(&s.econ))); g.incEma = Some(JsNum(1.0));
-    let l2 = compute_lines(s, &g, 0.0, 0.0);
-    let op = op_spend(&l2.spend) * 12.0;
-    g.cash = JsNum(op * RESERVE_MONTHS / 12.0);
-    let need = op + scheduled12(&g, m) - (rev_total(&l2.rev) - l2.rev.payroll.0) * 12.0;
-    g.policy.wageRate = JsNum(clamp(need / max(1.0, payroll_base(&s.econ)), 0.0, WAGE_HI));
+    let top = T::TAX_RATE * PROP_HI;
+    let mut owed = 0.0;
+    for _ in 0..50 {
+        publish_rate(&mut s.econ, g.policy.propRate.0);
+        let (commercial, homes) = market_roll(&s.econ);
+        g.assessed = JsNum(commercial + homes);
+        let payroll = city_payroll(&compute_lines(s, &g, 0.0, 0.0));
+        g.pension.liab = JsNum(PEN_LIAB_PAYROLL * payroll);
+        g.pension.assets = JsNum(PEN_FUNDED0 * g.pension.liab.0);
+        g.cash = JsNum(op_spend(&compute_lines(s, &g, 0.0, 0.0).spend) * RESERVE_MONTHS);
+        let levy = levy_needed(s, &g, 0.0);
+        let was = g.policy.propRate.0;
+        g.policy.propRate = JsNum(clamp(levy / max(1.0, g.assessed.0), T::TAX_RATE * PROP_LO, top));
+        owed = levy - g.policy.propRate.0 * g.assessed.0;
+        if (g.policy.propRate.0 - was).abs() < 1e-12 { break; }
+    }
+    publish_rate(&mut s.econ, g.policy.propRate.0);
+    g.reval = Some(revalue(&s.econ, m));
+    // a town whose property cannot carry its budget taxes wages from the start
+    if g.policy.propRate.0 >= top { g.policy.wageRate = JsNum(clamp(owed / max(1.0, payroll_base(&s.econ)), 0.0, WAGE_HI)); }
     g.policy0 = CityGovPolicy0 { propRate: g.policy.propRate, wageRate: g.policy.wageRate };
-    let l3 = compute_lines(s, &g, 0.0, 0.0);
-    g.rev12 = JsNum(rev_total(&l3.rev) * 12.0);
-    g.op12 = JsNum(op_spend(&l3.spend) * 12.0);
-    g.burden0 = JsNum((l3.rev.property.0 + l3.rev.payroll.0 + l3.rev.sales.0) * 12.0 / max(1.0, payroll_base(&s.econ)));
+    let l = compute_lines(s, &g, 0.0, 0.0);
+    g.rev12 = JsNum(rev_total(&l.rev) * 12.0);
+    g.op12 = JsNum(op_spend(&l.spend) * 12.0);
+    g.burden0 = JsNum((l.rev.property.0 + l.rev.payroll.0 + l.rev.sales.0) * 12.0 / max(1.0, payroll_base(&s.econ)));
     update_spread(&s.econ, &mut g);
     g
+}
+/// The rate City Hall will open at, for everyone who prices a building before it does (creation/mod.rs open_game).
+pub fn opening_rate(s: &mut GameState) { if s.econ.gov.is_none() { opening_books(s); } }
+/// City Hall opens: its books, its mayor and the news of both. In a new game this is the opening itself (creation/mod.rs
+/// first_listings), in an older save its second month.
+pub fn open_city_hall(s: &mut GameState) {
+    let e = &s.econ;
+    if e.gov.is_some() || !truthy(o(e.population, 0.0)) || !truthy(o(e.jobs, 0.0)) || !(e.ages.is_some() || e.eco.is_some()) { return; }
+    let m = s.month.0;
+    ensure_stream(s);
+    let platform = ["growth", "populist", "austerity"][(draw(s, "citygov") * 3.0).floor() as usize];
+    let name = draw_name(s);
+    let next_el = next_november(m) + 12.0 * (draw(s, "citygov") * 4.0).floor();
+    let mut g = opening_books(s);
+    g.mayor.name = name;
+    g.mayor.platform = Platform::from_js(platform).unwrap();
+    g.mayor.nextElectionM = JsNum(next_el);
+    let text = format!("City Hall: Mayor {} ({}) presides over a ${}M budget. Property tax {}%, payroll tax {}%.", g.mayor.name, label(platform),
+        to_fixed(g.op12.0 / 1e6, 0), to_fixed(g.policy.propRate.0 * 100.0, 2), to_fixed(g.policy.wageRate.0 * 100.0, 2));
+    s.econ.gov = Some(g);
+    push_news(s, "event", text, None);
 }
 
 fn gov(s: &mut GameState) -> &mut CityGov { s.econ.gov.as_mut().unwrap() }
@@ -361,14 +402,7 @@ fn gov(s: &mut GameState) -> &mut CityGov { s.econ.gov.as_mut().unwrap() }
 /// citygov.ts tickCityGov.
 pub fn tick_city_gov(s: &mut GameState) {
     if s.econ.gov.is_none() {
-        let e = &s.econ;
-        if !truthy(o(e.population, 0.0)) || !truthy(o(e.jobs, 0.0)) || e.ages.is_none() { return; }
-        let g = open_city_gov(s);
-        let budget = op_spend(&compute_lines(s, &g, 0.0, 0.0).spend) * 12.0 / 1e6;
-        let text = format!("City Hall: Mayor {} ({}) presides over a ${}M budget. Property tax {}%, payroll tax {}%.", g.mayor.name, label(g.mayor.platform.as_str()),
-            to_fixed(budget, 0), to_fixed(g.policy.propRate.0 * 100.0, 2), to_fixed(g.policy.wageRate.0 * 100.0, 2));
-        s.econ.gov = Some(g);
-        push_news(s, "event", text, None);
+        if s.econ.ages.is_some() { open_city_hall(s); }
         return;
     }
     let m = s.month.0;
@@ -527,10 +561,11 @@ fn fiscal_year(s: &mut GameState) {
         }
         s.econ.gov = Some(g);
     }
-    let (gap, board_text) = {
+    let board_text = {
         let g = gov(s);
         let notes = city_debt(g, Some("note"));
         let target = g.op12.0 * RESERVE_MONTHS / 12.0;
+        // how far the year that closed was from paying its way: what a control board is judged on
         let gap = g.op12.0 + scheduled12(g, m) - g.rev12.0 + (target - (g.cash.0 - notes)) / 3.0;
         let mut board = None;
         let rev12 = g.rev12.0;
@@ -545,51 +580,40 @@ fn fiscal_year(s: &mut GameState) {
                     ns(round((m - last_crisis.unwrap_or(m)) / 12.0)), to_fixed(spread, 2)));
             }
         }
-        (gap, board)
+        board
     };
     if let Some(t) = board_text { note(s, "board", t, "event", None); }
 
-    let roll = max(1.0, s.econ.gov.as_ref().unwrap().assessed.0);
-    let pay_base = max(1.0, payroll_base(&s.econ));
-    let g = gov(s);
+    let mut g = s.econ.gov.take().unwrap();
     let before = g.policy.clone();
     let plat: String = if g.control.val().is_some() { "board".into() } else { g.mayor.platform.as_str().into() };
     let yrs_in = ((m - g.mayor.sinceM.0) / 12.0).floor();
-    let svc_cost = max(1.0, (g.mo.spend.services.0 + g.mo.spend.schools.0) * 12.0 / max(0.1, g.policy.service.0));
-    let p = &mut g.policy;
-    fn raise_prop(p: &mut CityPolicy, roll: f64, x: f64) -> f64 {
-        let d = clamp(x / roll, -p.propRate.0 * STEP_PROP, p.propRate.0 * STEP_PROP);
-        let to = clamp(p.propRate.0 + d, T::TAX_RATE * PROP_LO, T::TAX_RATE * PROP_HI);
-        let used = (to - p.propRate.0) * roll; p.propRate = JsNum(to); used
-    }
-    fn raise_wage(p: &mut CityPolicy, pay_base: f64, x: f64) -> f64 {
-        let to = clamp(p.wageRate.0 + clamp(x / pay_base, -STEP_WAGE, STEP_WAGE), 0.0, WAGE_HI);
-        let used = (to - p.wageRate.0) * pay_base; p.wageRate = JsNum(to); used
-    }
-    fn move_service(p: &mut CityPolicy, svc_cost: f64, x: f64) -> f64 {
-        let to = clamp(p.service.0 + clamp(x / svc_cost, -STEP_SERVICE, STEP_SERVICE), SERVICE_LO, SERVICE_HI);
-        let used = (to - p.service.0) * svc_cost; p.service = JsNum(to); used
-    }
-    let prop_share = if plat == "populist" { 0.8 } else { 0.5 };
-    let move_tax = |p: &mut CityPolicy, x: f64| -> f64 {
-        let mut left = x;
-        left -= raise_prop(p, roll, prop_share * x);
-        left -= raise_wage(p, pay_base, left);
-        left -= raise_prop(p, roll, left);
-        x - left
+    // the transfer tax of the year just closed (the town's first July closes five months)
+    let transfer = g.lastFy.as_ref().map_or(0.0, |f| f.rev.transfer.0) * 12.0 / min(12.0, max(1.0, m - 1.0));
+    let roll = max(1.0, g.assessed.0 - abated_value(&s.econ, &g, m));
+    let levy = levy_needed(s, &g, transfer);
+    let gap = levy - g.policy.propRate.0 * roll;
+    let pay_base = max(1.0, payroll_base(&s.econ));
+    // the mayor chooses the services. What the taxes would take of the town's pay beyond what they took when City Hall
+    // opened is what a mayor who promised lower taxes, or cuts first, takes out of them; what they leave is what brings
+    // them back, and a populist builds on it
+    let l = compute_lines(s, &g, 0.0, 0.0);
+    let svc_cost = max(1.0, (l.spend.services.0 + l.spend.schools.0) * 12.0 / max(0.1, g.policy.service.0));
+    let over = levy + (l.rev.payroll.0 + l.rev.sales.0) * 12.0 - g.burden0.0 * pay_base;
+    let full = if plat == "populist" { 1.15 } else { 1.0 };
+    let by = match plat.as_str() {
+        "board" => -0.5 * max(0.0, gap),
+        "growth" if over > 0.0 => -0.8 * over,
+        "austerity" if over > 0.0 => -0.5 * over,
+        _ if over <= 0.0 && g.policy.service.0 < full => min(max(-over, if plat == "populist" && yrs_in < 2.0 { 0.03 * levy } else { 0.0 }), (full - g.policy.service.0) * svc_cost),
+        _ => 0.0,
     };
-    if gap > 0.0 {
-        let share = if plat == "growth" { 0.85 } else if plat == "populist" { 0.6 } else { 1.0 };
-        let x = gap * share;
-        if plat == "growth" { let cut = -move_service(p, svc_cost, -0.8 * x); move_tax(p, x - cut); }
-        else if plat == "populist" { move_tax(p, x); }
-        else { let cut = -move_service(p, svc_cost, -0.5 * x); move_tax(p, x - cut); }
-    } else if gap < 0.0 && plat != "board" {
-        let mut x = -gap;
-        if p.service.0 < 1.0 { let y = min(x, (1.0 - p.service.0) * svc_cost); x -= move_service(p, svc_cost, y); }
-        if plat == "populist" && p.service.0 < 1.15 { let y = min(x, (1.15 - p.service.0) * svc_cost); x -= move_service(p, svc_cost, y); }
-        if x > 0.0 { move_tax(p, -x); }
-    }
+    g.policy.service = JsNum(clamp(g.policy.service.0 + clamp(by / svc_cost, -STEP_SERVICE, STEP_SERVICE), SERVICE_LO, SERVICE_HI));
+    // and property pays for the year they chose, whoever the mayor is; a control board does not lower it
+    let (rate, step) = (g.policy.propRate.0, g.policy.propRate.0 * STEP_PROP);
+    let to = clamp(levy_needed(s, &g, transfer) / roll, if plat == "board" { rate } else { rate - step }, rate + step);
+    g.policy.propRate = JsNum(clamp(to, T::TAX_RATE * PROP_LO, T::TAX_RATE * PROP_HI));
+    let p = &mut g.policy;
     if plat == "growth" {
         if p.abate.val().is_none() { p.abate = Nullable::Val(CityPolicyAbate { pct: JsNum(ABATE_PCT), years: JsNum(ABATE_YEARS) }); }
         else if p.transferRate.0 > TRANSFER_TAX { p.transferRate = JsNum(max(TRANSFER_TAX, p.transferRate.0 - 0.001)); }
@@ -598,11 +622,6 @@ fn fiscal_year(s: &mut GameState) {
         if p.abate.val().is_some() { p.abate = Nullable::Null; }
         if p.rentCap.val().is_none() { p.rentCap = Nullable::Val(CityPolicyRentCap { share: JsNum(RGB_SHARE), sinceYr: JsNum(yr) }); }
         else if p.transferRate.0 < TRANSFER_POPULIST { p.transferRate = JsNum(min(TRANSFER_POPULIST, p.transferRate.0 + 0.002)); }
-        if yrs_in < 2.0 && gap <= 0.0 {
-            let x = p.propRate.0 * 0.03 * roll;
-            let used = raise_prop(p, roll, x);
-            if p.service.0 < 1.15 { let y = min(used, (1.15 - p.service.0) * svc_cost); move_service(p, svc_cost, y); }
-        }
     } else if plat == "austerity" && p.abate.val().is_some() { p.abate = Nullable::Null; }
 
     let p = g.policy.clone();
@@ -618,6 +637,7 @@ fn fiscal_year(s: &mut GameState) {
     let who = if g.control.val().is_some() { "The control board".to_string() } else { format!("Mayor {}", g.mayor.name) };
     let total = (g.op12.0 + g.capUnfunded.0) / 1e6;
     let ctrl = g.control.val().is_some();
+    s.econ.gov = Some(g);
     if ab != ab0 || rc != rc0 { s.econ.govStamp = Some(JsNum(o(s.econ.govStamp, 0.0) + 1.0)); }
     let gap_s = if gap > 0.0 { format!("${}M gap", to_fixed(gap / 1e6, 1)) } else { format!("${}M surplus", to_fixed(-gap / 1e6, 1)) };
     let tax_why = if !bits.is_empty() {

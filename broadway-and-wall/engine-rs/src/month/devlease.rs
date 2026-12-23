@@ -114,8 +114,9 @@ fn draw_tenant_sf(s: &mut GameState, use_: &str, plate_sf: f64, cap: f64, scale:
 fn write_prelease_letter(s: &mut GameState, names: &mut Names, rec: &ParcelRecord, h: &Holding, bbl: &str, use_: &str, sf: f64, deliver_m: f64, span_m: f64) -> LOI {
     let month = s.month.0;
     let discount = delivery_risk_discount(deliver_m - month, span_m);
-    let sector = super::draws::pick_sector(s, use_);
-    let name = names.pick_name(s, sector);
+    let ind = super::draws::town_trade(s, use_);
+    let sector = super::draws::sector_of(ind);
+    let name = names.pick_name(s, ind);
     let credit = ld::size_grade(use_, sf).unwrap_or(1.0);
     let term_m = round(lr::chosen_term_m(&s.econ, credit, sector));
     let post_face = lr::current_ask_psf_yr(rec, &s.econ, h, use_);
@@ -129,7 +130,7 @@ fn write_prelease_letter(s: &mut GameState, names: &mut Names, rec: &ParcelRecor
     let bump = ld::roll_bump_pct(&s.econ, credit);
     let mut loi: LOI = serde_json::from_value(serde_json::json!({
         "id": id, "arrivedM": month, "bbl": bbl, "use": use_, "kind": "prelease", "deliverM": deliver_m,
-        "name": name, "sector": sector, "credit": credit, "sf": sf, "rentPsf": rent, "termM": term_m, "tiPsf": ti, "freeM": free,
+        "name": name, "sector": sector, "ind": ind, "credit": credit, "sf": sf, "rentPsf": rent, "termM": term_m, "tiPsf": ti, "freeM": free,
         "bumpPct": bump, "net": recovery == "nnn", "recovery": recovery, "expiresM": min(deliver_m, month + 3.0),
     })).expect("a pre-lease letter");
     ld::stamp_reservation(&mut loi, offer_eff, Some(offer_eff), None, None);
@@ -327,21 +328,22 @@ pub fn gen_anchor_tenant(s: &mut GameState, names: &mut Names, rec: &ParcelRecor
     if sf_anchor < 1.0 { return false; }
     let floor = super::street::min_lettable_sf(rec, &use_);
     if sf_anchor < floor && vacant < floor { return false; }
-    let sector = super::draws::pick_sector(s, &use_);
+    let ind = super::draws::town_trade(s, &use_);
+    let sector = super::draws::sector_of(ind);
     let credit = ld::size_grade(&use_, sf_anchor).unwrap_or(1.0);
     let market = super::rent::use_rent_psf_yr(rec, &s.econ, h.condition.as_str(), &use_, h.condIdx.map(|v| v.0)) * discount;
-    let name = names.pick_name(s, sector);
+    let name = names.pick_name(s, ind);
     let rent = crate::jsnum::fixed(market * super::draws::rrange(s, 0.9, 0.97), 2);
     let basis = super::street::lease_basis(&use_);
     let stop = super::signing::stop_psf_now(rec, &s.econ, h, Some(&use_));
     let term = lr::chosen_term_m(&s.econ, credit, sector);
     let exp_psf = super::street::tenant_expense_psf_yr(basis, stop, term, &s.econ);
     let month = s.month.0;
-    let mut t = Tenant { zSeen: None, tasteU: None, name, fid: None, ind: None, hcRef: None, spw: None, hdNote: None, staffSign: None, empRef: None, empInd: None, catch: None, quality: None,
+    let mut t = Tenant { zSeen: None, tasteU: None, name, fid: None, ind: Some(JsNum(ind as f64)), hcRef: None, spw: None, hdNote: None, staffSign: None, empRef: None, empInd: None, catch: None, quality: None, rentBud: None,
         r#use: TenantUse::from_js(&use_), sector: Sector::from_js(sector).unwrap(), credit: JsNum(credit), sf: JsNum(sf_anchor), rentPsf: JsNum(rent), bumpPct: None,
         net: basis == "nnn", recovery: TenantRecovery::from_js(basis), baseStopPsf: Some(JsNum(crate::jsnum::fixed(stop, 2))), expPsf: Some(JsNum(crate::jsnum::fixed(exp_psf, 2))),
         startM: JsNum(month), endM: JsNum(month + round(term)), freeUntilM: None, fitM: None, defaulted: None, deposit: None, staff: None,
-        fin: None, askedM: None, reliefAskedM: None, nonRenewM: None, nonRenewWhy: None, leavingFor: None, strainedM: None, floorLo: None, floorHi: None };
+        fin: None, askedM: None, reliefAskedM: None, nonRenewM: None, nonRenewWhy: None, leavingFor: None, next: None, strainedM: None, floorLo: None, floorHi: None };
     if let Some(st) = &stack { if !super::signing::place_on_stack(rec, &mut h.tenants, &mut t, st) { return false; } }
     h.tenants.push(t);
     ld::blocks_of(rec, h);

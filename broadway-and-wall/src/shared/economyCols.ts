@@ -15,7 +15,9 @@ export const F64 = ["hc", "z", "eq", "rev", "wages", "inputs", "rent", "prodTax"
   // (`tickExports`: a share of its industry's opening exports) and what they were a year ago
   "xo", "xo12",
   // its quality against its kind's (log; `tickQuality`)
-  "q"] as const;
+  "q",
+  // a named firm's own terms with its bank: the debt it carries over a year's earnings, the rate it pays and its line (0: its trade's terms)
+  "lev", "rate", "line"] as const;
 
 export function allocCols(cap: number): FirmColumns {
   const c = { id: new Float64Array(cap), ind: new Uint8Array(cap), sec: new Uint8Array(cap), openM: new Float64Array(cap) } as FirmColumns;

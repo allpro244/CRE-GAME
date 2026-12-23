@@ -5,9 +5,10 @@
 // trend; who an industry buys from and sells to, in dollars; and how much of
 // a player's rent rests on which tenant industry and on whose spending.
 // Nothing here writes the state.
-import type { GameState, Holding, Tenant } from "@/shared/engineTypes";
+import type { GameState, Holding, Sector, Tenant } from "@/shared/engineTypes";
 import { reviveEconomy } from "@/shared/economyCols";
 import { REV_RING } from "@/shared/economy";
+import { INDUSTRY_LABEL } from "@/shared/market";
 import { INDUSTRIES, INDUSTRY_IDS, INDUSTRY_INDEX, IO_A, N_IND, type IndustryId } from "@/shared/industries";
 
 export interface BizPlace { t: Tenant; bbl?: string; own: boolean; looking: boolean }
@@ -47,6 +48,13 @@ export function bizIndustry(g: GameState, fid: number | undefined): IndustryId |
   if (fid === undefined || !g.economy) return null;
   const n = slots(g).get(fid);
   return n === undefined ? null : INDUSTRY_IDS[g.economy.f.ind[n]];
+}
+
+/** What a tenant or a letter's firm does, in words: its own industry, its books' where the row has none, or the trade it
+ *  is grouped under (an older save's letters). */
+export function tenantTrade(g: GameState, t: { ind?: number; fid?: number; sector: Sector }): string {
+  const id = t.ind !== undefined ? INDUSTRY_IDS[t.ind] : bizIndustry(g, t.fid);
+  return id ? INDUSTRIES[id].label : INDUSTRY_LABEL[t.sector];
 }
 
 /** A firm's monthly revenue over the last twelve months, oldest first (only months it had books and the ring was kept). */

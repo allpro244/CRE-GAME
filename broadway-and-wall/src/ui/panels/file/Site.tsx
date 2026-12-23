@@ -65,11 +65,11 @@ export function useSiteSel() {
 
 // ---------------------------------------------------------------- geometry
 
-type LL = [number, number];
-type FC = { features: { geometry: { type: string; coordinates: unknown }; properties?: Record<string, unknown> | null }[] };
+export type LL = [number, number];
+export type FC = { features: { geometry: { type: string; coordinates: unknown }; properties?: Record<string, unknown> | null }[] };
 const RINGS = new WeakMap<object, Map<string, LL[][]>>();
 /** Every deed's rings, indexed once per city drawing. */
-function ringIndex(fc: FC): Map<string, LL[][]> {
+export function ringIndex(fc: FC): Map<string, LL[][]> {
   let ix = RINGS.get(fc);
   if (ix) return ix;
   ix = new Map();
@@ -88,7 +88,7 @@ function ringIndex(fc: FC): Map<string, LL[][]> {
 
 const CENTRES = new WeakMap<object, [string, LL][]>();
 /** Each deed's middle (the mean of its largest ring), once per city drawing. */
-function centroids(fc: FC, ix: Map<string, LL[][]>): [string, LL][] {
+export function centroids(fc: FC, ix: Map<string, LL[][]>): [string, LL][] {
   let c = CENTRES.get(fc);
   if (c) return c;
   c = [];

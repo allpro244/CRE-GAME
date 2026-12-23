@@ -127,7 +127,21 @@
   .app .map-controls { max-width: calc(100vw - var(--rail-w, 0px) - 120px); }
   .app .map-controls-carded { max-width: calc(100vw - var(--rail-w, 0px) - 540px); }
 }
-@media (max-width: 1300px) { .app .map-controls-sep { display: none; } }
+@media (max-width: 1300px) {
+  .app .map-controls-sep { display: none; }
+  /* beside a card: from the Perf button to the card, two rows at most */
+  .app .map-controls { gap: 2px; }
+  .app .map-controls-group { display: contents; }
+  .app .map-controls-carded {
+    left: calc(var(--rail-w, 0px) + 60px); transform: none; justify-content: flex-start;
+    max-width: calc(100vw - var(--rail-w, 0px) - 464px);
+  }
+}
+/* narrower still: under the card, which stops above it */
+@media (max-width: 1100px) {
+  .app .map-controls-carded { max-width: calc(100vw - var(--rail-w, 0px) - 72px); }
+  .app .panel { max-height: calc(100% - var(--topbar-h, 56px) - 104px); }
+}
 
 /* ---------- a label that carries a glossary definition ---------- */
 .app .has-gloss {

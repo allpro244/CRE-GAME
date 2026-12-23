@@ -534,6 +534,7 @@ text-transform: none;
 .app::after { content: none; }
 /* An open page is the whole screen: the map column behind it does not show through. */
 .app:has(.page-backdrop) .map-rail { visibility: hidden; }
+body:has(.page-backdrop) .godot-chips { opacity: 0; } /* each marker sets its own visibility */
 
 /* ---------- narrow windows ---------- */
 @media (max-width: 1440px) {

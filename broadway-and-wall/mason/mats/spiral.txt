@@ -101,3 +101,53 @@ SideL~ 3d494e 0.8 0
 Hall~ 86796a 0.8 0
 Base~ 4f5a58 0.8 0
 Tech~ 43524f 0.8 0
+finish
+Edge 3b3d40 0.55 0.1
+Fin 8a6a48 0.55 0.1
+Stone 6b6c6c 0.85 0 block
+Band 4a4c4f 0.6 0.1
+Sill 2c2f32 0.6 0.1
+Metal 34373a 0.6 0.15
+Louvre 26282a 0.6 0.15
+Box 8a6a48 0.8 0
+Sign 26282a 0.7 0
+Front~ 424241 0.8 0
+Side~ 464341 0.8 0
+FrontL~ 373f47 0.8 0
+SideL~ 384148 0.8 0
+Base~ 535757 0.8 0
+Tech~ 2e3135 0.8 0
+finish
+Edge c3b79c 0.55 0.1
+Fin 6a5138 0.55 0.1
+Stone b8ab92 0.85 0 block
+Band 5d4a3a 0.6 0.1
+Sill 3f352b 0.6 0.1
+Metal 5a4635 0.6 0.15
+Louvre 3a2e24 0.6 0.15
+Box b0a48c 0.8 0
+Accent 2f4a3c 0.7 0
+Sign 3a2f26 0.7 0
+Front~ 404140 0.8 0
+Side~ 444240 0.8 0
+FrontL~ 3d4246 0.8 0
+SideL~ 404347 0.8 0
+Base~ 67635c 0.8 0
+Tech~ 4a4038 0.8 0
+finish
+Edge 8a5138 0.55 0.1
+Fin 774632 0.55 0.1
+Stone 8e8a85 0.85 0 block
+Band 5a4a42 0.6 0.1
+Sill 3a322e 0.6 0.1
+Metal 5a4238 0.6 0.15
+Louvre 33291f 0.6 0.15
+Box 774632 0.8 0
+Accent 3f5a4e 0.7 0
+Sign 2b2826 0.7 0
+Front~ 413d3f 0.8 0
+Side~ 443e3f 0.8 0
+FrontL~ 3c4046 0.8 0
+SideL~ 3f4146 0.8 0
+Base~ 5e5c59 0.8 0
+Tech~ 463733 0.8 0

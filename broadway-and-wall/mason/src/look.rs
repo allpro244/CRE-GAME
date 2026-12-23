@@ -64,6 +64,23 @@ pub fn differ(near: &Out, far: &Out, c: &Cam, soft: usize) -> [f32; 3] {
     for i in 0..w * h { let k = ca[i].max(cb[i]); if k > 0.0 { sum += k * (d[i][0].abs() + d[i][1].abs() + d[i][2].abs()) / 3.0; n += k } }
     [1.0 - both / any.max(1.0), shift, sum / n.max(1.0) * 255.0]
 }
+/// What materials that only the far building has should look like. Each of `without` is `far` with one of them black: what the
+/// two differ by is its share of a pixel, and there it should be as light as what the near building shows. For each the light
+/// it has and the light it should have, summed for red, green and blue.
+pub fn tones(near: &Out, far: &Out, without: &[Out], c: &Cam) -> Vec<[F3; 2]> {
+    let light = |v: F3| v.map(|v| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) });
+    let (_, _, a, _, f) = paint(near, c, None);
+    let b = paint(far, c, Some(f)).2;
+    without.iter().map(|w| {
+        let (mut has, mut wants) = ([0f32; 3], [0f32; 3]);
+        for (i, q) in paint(w, c, Some(f)).2.iter().enumerate().filter(|(i, q)| **q != b[*i]) {
+            let (p, q, near) = (light(b[i]), light(*q), light(a[i]));
+            let share = (0..3).map(|k| 1.0 - q[k] / p[k].max(1e-4)).fold(0.0, f32::max);
+            for k in 0..3 { has[k] += share * p[k]; wants[k] += share * near[k] }
+        }
+        [has, wants]
+    }).collect()
+}
 /// The share of a building's pixels where the player would look through a missing face at the inside of another (0 to 1).
 /// The game does not draw the backs of faces, so this is where a hole would show.
 /// With the box round what one sees there (metres of the design: x east, y north, z up).

@@ -128,19 +128,34 @@ const SHOPS := {"palazzo": [2], "georgian": [2], "battery": [2, 3], "laureate": 
 	"deco": [2], "stairs": [2], "stone": [2], "bronze": [2], "lofts": [2], "ladies": [2], "brown": [2], "manor": [2], "flats": [2], "mansard": [2], "shades": [2, 3],
 	"spiral": [2], "blades": [2], "copper": [2], "ripple": [2]}
 
-# How often the town has each finish of a design, where not all three alike: the bold ones stay a surprise.
-const COMMON := {"mainst": [5, 3, 2], "prewar": [5, 3, 2], "tenement": [5, 2, 3], "infill": [5, 3, 3], "liner": [5, 2, 3], "deco": [6, 3, 1], "frames": [4, 3, 2], "rods": [4, 3, 2], "bronze": [4, 2, 3], "lofts": [5, 3, 3], "ladies": [4, 2, 3],
-	"brown": [4, 4, 2], "flats": [5, 3, 3], "mansard": [4, 3, 2], "shades": [4, 3, 2], "ripple": [5, 3, 2],
-	"georgian": [5, 3, 2], "palazzo": [5, 3, 2], "bank": [5, 3, 2], "whiteloft": [5, 3, 2], "store": [4, 3, 3], "bowed": [5, 3, 3], "concourse": [5, 3, 2], "white": [5, 2, 3], "kips": [5, 3, 2],
-	"battery": [5, 3, 3], "laureate": [5, 3, 2], "pinstripe": [5, 3, 2], "steelskin": [5, 2, 3], "ludlow": [5, 3, 2], "hudson": [4, 3, 2], "arches": [4, 4, 2],
-	"t_gilt": [3, 2, 0], "t_spire": [3, 1, 0], "t_lattice": [3, 1, 0], "t_split": [1, 0, 0], "t_granite": [1, 0, 0], "t_bronze": [1, 0, 0],
-	"t_shards": [1, 0, 0], "t_woven": [3, 2, 0], "t_houses": [1, 0, 0], "t_feather": [1, 0, 0], "t_petals": [1, 0, 0]}
+# How often the town has each finish of a design, one share a finish: brick and stone fill a street, the bold ones stay a surprise.
+const COMMON := {
+	"infill": [5, 3, 3, 3, 1, 2], "eastend": [3, 3, 3, 3, 2, 1], "battery": [5, 3, 3, 2, 1, 2], "white": [5, 2, 3, 3, 1, 1], "laureate": [5, 3, 2, 3, 2, 1], "fitzroy": [3, 3, 3, 1, 1, 2], "townhouse": [3, 3, 3, 3, 2, 1], "ludlow": [5, 3, 2, 3, 2, 2],
+	"manor": [3, 3, 3, 2, 2, 1], "kips": [5, 3, 2, 1, 1, 1], "shades": [4, 3, 2, 2, 2, 1], "market": [3, 3, 3, 2, 1, 2], "meat": [3, 3, 3, 3, 1, 2], "glassbank": [3, 3, 3, 2, 1], "flex": [3, 3, 3, 2, 2, 1], "pinstripe": [5, 3, 2, 2, 1, 1],
+	"granite": [3, 3, 3, 2, 2, 1], "steelskin": [5, 2, 3, 3, 1, 1], "greenglass": [3, 3, 3, 2, 2, 1], "bronze": [4, 2, 3, 2, 1, 1], "banded": [3, 3, 3, 2, 2, 2], "hudson": [4, 3, 2, 3, 2, 1], "hilton": [3, 3, 3, 2, 2, 1], "steps": [3, 3, 3, 3, 2, 1],
+	"stone": [3, 3, 3, 3, 2, 2], "frames": [4, 3, 2, 2, 1, 1], "arches": [4, 4, 2, 3, 1, 2], "precast": [3, 3, 3, 2, 1, 1], "stairs": [3, 3, 3, 2, 2, 1], "copper": [3, 3, 3, 1, 2, 1], "ripple": [5, 3, 2, 2, 2, 2], "rods": [4, 3, 2, 2, 1, 1],
+	"spiral": [3, 3, 3, 2, 2, 1], "blades": [3, 3, 3, 3, 1, 1], "prewar": [5, 3, 2, 3, 2, 2], "tenement": [5, 2, 3, 2, 3, 1], "brown": [4, 4, 2, 4, 2, 1], "palazzo": [5, 3, 2, 3, 2, 1], "whiteloft": [5, 3, 2, 3, 2, 2], "georgian": [5, 3, 2, 2, 3, 2],
+	"flats": [5, 3, 3, 3, 2, 1], "mansard": [4, 3, 2, 2, 2, 2], "bowed": [5, 3, 3, 3, 2, 2], "concourse": [5, 3, 2, 3, 1, 1], "mainst": [5, 3, 2, 2, 2, 3], "bank": [5, 3, 2, 3, 2, 1], "store": [4, 3, 3, 3, 2, 2], "deco": [6, 3, 1, 1, 3, 1],
+	"gothic": [3, 3, 3, 2, 3, 1], "lofts": [5, 3, 3, 3, 2, 2], "ladies": [4, 2, 3, 3, 2, 1], "daylight": [3, 3, 3, 3, 2, 1], "saw": [3, 3, 3, 2, 2, 2], "liner": [5, 2, 3, 3, 1, 1],
+	"t_gilt": [3, 2], "t_spire": [3, 1], "t_lattice": [3, 1], "t_split": [1], "t_granite": [1], "t_bronze": [1], "t_shards": [1], "t_woven": [3, 2], "t_houses": [1], "t_feather": [1], "t_petals": [1],
+}
 
 
-static func _one_of_three(share: Array, r: float) -> int:
-	if share.is_empty(): return 1 + int(r * 3.0)
-	r *= float(share[0] + share[1] + share[2])
-	return 1 if r < share[0] else (2 if r < share[0] + share[1] else 3)
+# which of the shares `share` the number `r` (0 to 1) falls in, counted from 1
+static func _falls(share: Array, r: float) -> int:
+	r *= float(share.reduce(func(a, b): return a + b))
+	for i in share.size():
+		r -= share[i]
+		if r < 0.0: return i + 1
+	return share.size()
+
+
+# The finish of design `key` on a lot. One of the first three is drawn as it was before the others came, and the others take
+# their part of the lots after it: so most of a town keeps the colours it had. `later` false: never one of the others.
+func _finish(key: String, bbl: String, later := true) -> int:
+	var share: Array = COMMON[key]
+	var i := _falls(share, 1.0 - world._h(bbl + ":later"))
+	return i if later and i > 3 else _falls(share.slice(0, 3), world._h(bbl + ":finish"))
 
 
 # THE BUILDINGS A CITY IS MADE OF (owner, 2026-12-22: "focus on more typical normal buildings, less crazy modern
@@ -357,13 +372,13 @@ func _note(bbl: String, key: String, shape: int, finish: int, at: Vector2, floor
 # The shape and the colours of design `key` on this lot: its own by the lot, or where a twin of that stands within sight the
 # first without one, or the one whose twin is the farthest away. `clear` is 1 where no twin is in sight, less the nearer.
 func _told_apart(key: String, bbl: String, at: Vector2, floors: int) -> Dictionary:
-	var share: Array = COMMON.get(key, [1, 1, 1])
+	var share: Array = COMMON[key]
 	var shapes: Array = [1] if TOWERS.has(key) else [1, 2, 3]
-	var first := [1 if TOWERS.has(key) else _one_of_three([], world._h(bbl + ":shape")), _one_of_three(COMMON.get(key, []), world._h(bbl + ":finish"))]
+	var first := [1 if TOWERS.has(key) else 1 + int(world._h(bbl + ":shape") * 3.0), _finish(key, bbl)]
 	var all := []
-	for f in [1, 2, 3]:
-		if share[f - 1] <= 0: continue
-		for s in shapes: all.append([0.0 if [s, f] == first else 1.0 + float(f != first[1]) + world._h("%s:%d:%d" % [bbl, s, f]), s, f])
+	for f in range(1, share.size() + 1):
+		# (its own finish in another shape first, then the others, the common ones sooner)
+		for s in shapes: all.append([0.0 if [s, f] == first else world._h("%s:%d:%d" % [bbl, s, f]) if f == first[1] else 1.0 - log(maxf(world._h("%s:%d:%d" % [bbl, s, f]), 0.000001)) / share[f - 1], s, f])
 	all.sort()
 	var best := first
 	var far := -1.0
@@ -656,7 +671,7 @@ func _set_down(key: String, bbl: String, s: Dictionary, floors: int, picks: Dict
 	var out := {"key": key, "w": s.w, "d": s.d, "x": s.x, "y": s.y, "rot": s.rot, "quad": s.quad, "corner": s.corner, "floors": floors, "tone": _tone(bbl), "yards": s.rest}
 	for part in ["shape", "ground", "finish"]:
 		if TOWERS.has(key) and part != "finish": out[part] = 1      # (a signature tower has one shape and one street level)
-		else: out[part] = int(picks[part]) if picks.has(part) else _one_of_three(COMMON.get(key, []) if part == "finish" else [], world._h(bbl + ":" + part))
+		else: out[part] = int(picks[part]) if picks.has(part) else _finish(key, bbl) if part == "finish" else 1 + int(world._h(bbl + ":" + part) * 3.0)
 	out["roof"] = str(picks.get("roof", "")).replace("none", "")
 	if not steps.is_empty(): out["steps"] = steps
 	var size: Dictionary = lib.measure(out)
@@ -798,6 +813,8 @@ func built(it: Dictionary, ring: PackedVector2Array, fam: String) -> Dictionary:
 			if look.key == "": look = _town_own(it)
 			if look.is_empty(): look = {"key": pick(str(it.cls), int(it.get("year", 2000)), floors, fam, bbl, world._centroid(ring), _plot("", bbl, ring, site))}
 		key = look.key
+		# (a save doesn't say what it looks like, so it keeps the colours it had when there were three)
+		if key != "": picks["finish"] = _finish(key, bbl, false)
 		for part in ["shape", "ground", "finish"]:
 			if look.has(part): picks[part] = look[part]
 	picks["roof"] = _picked(str(own.get("roof", "")), bbl)

@@ -1,14 +1,14 @@
 # mason: whole buildings from rules
 
 A small Rust library that draws a whole building at once: its body for a lot of any size and any number of floors, in
-one of three shapes, with one of three street levels, in one of three finishes (materials), with a rooftop on it. It
+one of three shapes, with one of three street levels, in one of up to six finishes (materials), with a rooftop on it. It
 draws the same building at three levels of detail, so a city of thousands stays light. Looks only: nothing here knows
 about money, floor area rules or the save.
 
 | Where | What |
 |---|---|
 | `src/mesh.rs` | the drawing board: boxes, prisms, glass, sweeps; the levels of detail |
-| `src/d/KEY.rs` + `mats/KEY.txt` | one design: its rules, and its three finishes |
+| `src/d/KEY.rs` + `mats/KEY.txt` | one design: its rules, and its finishes |
 | `src/kit.rs` | the parts ordinary buildings are put together from |
 | `src/stack.rs` | a player's own steps: one stepped building in any design |
 | `src/roofs.rs` + `mats/roof.txt` | the rooftops people use: garden, pool, court, farm, solar, cafe |
@@ -26,6 +26,8 @@ about money, floor area rules or the save.
     cargo run --release -- look out.png infill 23.4 33.4 9 1 1 eye=6,-30,1.7 to=0,-16,3      # as somebody standing there
     cargo run --release -- stats infill 23.4 33.4 9 1 1
     cargo run --release -- look out.png infill 23.4 33.4 9 1 1 steps=3x2.1    # in steps of the player's own; also steps=4@0,9@3.5
+    cargo run --release -- far gothic 28 24 20 1 1 finish=4,5,6        # is it the same building in the middle and far off?
+    cargo run --release -- tones gothic 28 24 20 1 1 finish=4          # what colour its far-only parts should have
     cargo run --release -- lot out.png infill "0,0 38,2 9,33" 9 1 1            # on a lot of any outline (metres east, north)
 
 ## A design
@@ -77,7 +79,7 @@ A skyline is known by its tall buildings, so from 12 floors up no two look the s
 
 * Nobody but the player ever gets a signature tower whose kind already stands, the town's own and the player's counted.
   What the player picks stands as picked.
-* Every other design comes in nine looks (three shapes, three finishes). A tower takes the look whose nearest twin is the
+* Every other design comes in three shapes and up to six finishes. A tower takes the look whose nearest twin is the
   farthest away, and a design with no twin in sight goes before one that has one. In sight is 25 m for each floor.
 * What a building nobody designed becomes is chosen by `USUAL` (`_kinds`): for each use, the designs that suit its year and
   height, the ordinary ones often and the bold ones rarely; of the tall ones those the town has the fewest of first, the
@@ -115,6 +117,18 @@ about 0.2 and 0.6 m. So:
 
 ## Finishes
 
-`mats/KEY.txt` holds three blocks, each starting `finish`; a line is `Name colour roughness metalness [grain]` or
+`mats/KEY.txt` holds a block for each finish, starting `finish`; a line is `Name colour roughness metalness [grain]` or
 `Name wall FAMILY tint` for glass (a family of `facades.gd`: `harbor` clear, `exchange` dark). A grain (`brick`,
 `block`, `board`, `leaf`, `gravel`) is what the shader draws close up; `lamp` shines after dark.
+
+The first block names every material. A later one says only what it changes, and the rest is the first's. A design has six,
+or fewer where a sixth would only repeat; a signature tower has one to three.
+
+* Each finish of a design is told from the others on a small picture: another wall, not another trim. Between them there is
+  a light one, a dark one, a warm one and a cool one, and all are what a New York street has.
+* **The game shows a colour about a third lighter than it is written**, and shaded walls bluer: `7d4637` looks like
+  `b06050`, a slate blue is written almost grey, a copper green dark, and no wall is lighter than `d2c8b4`.
+* A material only the middle and far levels wear (`WallF`, `Bay~`, `FarSh`) is the average of what stands there close up.
+  `tones` says what it should be, `far` whether the building changes on the way out.
+* The names and paints for the Build desk are in `../src/godot/masonDesign.ts` (`WHOLES`), and how often the town has each
+  finish in `mason.gd COMMON`; `node test/godot-mason.mjs` tells when the three disagree.

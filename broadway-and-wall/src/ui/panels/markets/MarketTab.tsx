@@ -51,6 +51,7 @@ import { useVacantLots } from "./vacantLots";
 import { yourClass, startsAtFigure } from "./Today";
 import "./today.css";
 import { useNativeReads } from "@/state/nativeReads";
+import { signedAhead } from "@/ui/econView";
 
 const sf = (v: number) => {
   const a = Math.abs(v);
@@ -151,7 +152,8 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
   const comp12 = year.reduce((a, h) => a + (h.comp?.[k] ?? 0), 0);
   const pace = e.absorb12?.[k] ?? 0;
   const occ = e.occupied?.[k] ?? stock * (1 - (e.cityVac?.[k] ?? 0));
-  const seekers = (e.seekers ?? []).filter((x) => x.use === k);
+  const ahead = signedAhead(game);
+  const seekers = (e.seekers ?? []).filter((x) => x.use === k && !ahead.has(x.fid));
   const seekSf = seekers.reduce((a, x) => a + x.want, 0);
   const byYear = new Map<number, { abs: number; comp: number }>();
   for (const h of hist) {

@@ -1018,6 +1018,8 @@ struct Month {
     rows: NumMap<usize>,
     shed_off: Option<f64>,
     names: Names,
+    /// the firms with a letter open, or signed for a building still going up
+    held: super::devlease::Held,
     /// the month's odds of failing by credit, each read once
     fail: Vec<(u64, f64)>,
 }
@@ -1261,6 +1263,19 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
     }
     let Some(k) = comm_ix(ks) else { return true };
     let mine = mo.seeking.get(&key(fid)).copied();
+    // one waiting for a building to open, or for the player's answer, stays where it is, month to month once its lease is up
+    if mo.held.any(fid) {
+        if mine.is_none() && mo.held.signed(fid) {
+            let (want, rent) = (hc * street::lvl_now(&mut s.econ, ks) * ord(spw, 1.0), roll(s, ri).t[i].rentPsf);
+            let list = s.econ.seekers.as_mut().unwrap();
+            list.push(Seeker { fid: JsNum(fid), r#use: as_enum(ks), want: JsNum(round(want)), since: JsNum(m), why: SeekerWhy::Move,
+                from: Some(bbl.into()), t: None, tourM: None, fromPlayer: None, was: Some(SeekerWas { rent }), whyId: None, midLease: None, startup: None });
+            mo.seeking.insert(key(fid), list.len() - 1);
+        }
+        // (a building that leaves the street sends on the firms with a month still to run)
+        if roll(s, ri).t[i].endM.0 <= m + 1.0 { firm_mut(s, ri, i).endM = JsNum(m + 2.0); }
+        return true;
+    }
     // firm_need_now, firm_need: the firm is on the roll in full already
     let need = hc * street::lvl_now(&mut s.econ, ks) * if mine.is_some() || over { street::rent_spw(&mut s.econ, ks) } else { ord(spw, 1.0) };
     // the feet it would stay on
@@ -1340,7 +1355,7 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
         let best_moves = opts.first().is_some_and(|o| !o.stay);
         if outgrown || mover || best_moves {
             let sk = Seeker { fid: JsNum(fid), r#use: as_enum(ks), want: JsNum(round(need)), since: JsNum(m), why: as_enum(if outgrown { "grow" } else { "move" }),
-                from: Some(bbl.into()), t: None, tourM: None, fromPlayer: None, was: Some(SeekerWas { rent: t.rentPsf }), whyId: None, midLease: None };
+                from: Some(bbl.into()), t: None, tourM: None, fromPlayer: None, was: Some(SeekerWas { rent: t.rentPsf }), whyId: None, midLease: None, startup: None };
             let list = s.econ.seekers.as_mut().unwrap();
             list.push(sk);
             mo.seeking.insert(key(fid), list.len() - 1);
@@ -1366,7 +1381,7 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
             put(s, &t);
         } else if ord(t.staff, 1.0) > max(0.2, ord(t.staffSign, 1.0)) * 1.5 {
             let sk = Seeker { fid: JsNum(fid), r#use: as_enum(ks), want: JsNum(round(need)), since: JsNum(m), why: SeekerWhy::Grow,
-                from: Some(bbl.into()), t: None, tourM: None, fromPlayer: None, was: None, whyId: None, midLease: Some(true) };
+                from: Some(bbl.into()), t: None, tourM: None, fromPlayer: None, was: None, whyId: None, midLease: Some(true), startup: None };
             let list = s.econ.seekers.as_mut().unwrap();
             list.push(sk);
             mo.seeking.insert(key(fid), list.len() - 1);
@@ -1387,7 +1402,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
     let v = v;
     let n_rolls = v.rolls.len();
     TOUCHED.with(|t| *t.borrow_mut() = Touched { of: vec![Moves { all: 1, look: 1, floor: 1 }; n_rolls], floors: Vec::new() });
-    let mut mo = Month { handed: [0.0; 3], lost: [0.0; 3], seeking: NumMap::default(), ind_of: industry_map(s), rows: row_map(s), shed_off: None, names: OPENING_NAMES.with(|n| n.borrow_mut().take()).unwrap_or_default(), fail: Vec::new() };
+    let mut mo = Month { handed: [0.0; 3], lost: [0.0; 3], seeking: NumMap::default(), ind_of: industry_map(s), rows: row_map(s), shed_off: None, names: OPENING_NAMES.with(|n| n.borrow_mut().take()).unwrap_or_default(), held: super::devlease::Held::of(s), fail: Vec::new() };
     for (i, k) in s.econ.seekers.as_ref().unwrap().iter().enumerate() { mo.seeking.insert(key(k.fid.0), i); }
     let mut dz_acc: Vec<(Sector, [f64; 2])> = Vec::new();
     let n_ind = T::INDUSTRY_IDS.len();
@@ -1446,7 +1461,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
     // Seekers whose firm is gone; new firms that ran out of patience.
     {
         let lost_add: Vec<(usize, f64)> = s.econ.seekers.as_ref().unwrap().iter()
-            .filter(|k| k.t.is_some() && k.from.as_deref().is_none_or(|f| f.is_empty()) && k.why != SeekerWhy::New && m - k.since.0 > PATIENCE_M[ki(k.r#use.as_str())])
+            .filter(|k| k.t.is_some() && !mo.held.any(k.fid.0) && k.from.as_deref().is_none_or(|f| f.is_empty()) && k.why != SeekerWhy::New && m - k.since.0 > PATIENCE_M[ki(k.r#use.as_str())])
             .map(|k| (ki(k.r#use.as_str()), street::firm_hc(k.t.as_ref().unwrap()))).collect();
         for (k, h) in lost_add { mo.lost[k] += h; }
         let list = s.econ.seekers.take().unwrap();
@@ -1456,8 +1471,9 @@ fn tick_firms(s: &mut GameState, p: &P) {
             let from = k.from.as_deref().filter(|f| !f.is_empty());
             let ok = mo.seeking.get(&key(k.fid.0)) == Some(&i)
                 && match from { Some(f) => rolls.get(f).is_some_and(|r| r.t.iter().any(|t| t.fid.map(|x| x.0) == Some(k.fid.0))), None => k.t.is_some() }
-                && ((from.is_some() && k.midLease != Some(true)) || m - k.since.0 <= PATIENCE_M[ki(k.r#use.as_str())]);
-            if ok { out.push(k); }
+                && ((from.is_some() && k.midLease != Some(true)) || mo.held.any(k.fid.0) || m - k.since.0 <= PATIENCE_M[ki(k.r#use.as_str())]);
+            // the months it waits for its building are not months of looking
+            if ok { let wait = if mo.held.signed(k.fid.0) { 1.0 } else { 0.0 }; out.push(Seeker { since: JsNum(k.since.0 + wait), ..k }); }
         }
         s.econ.seekers = Some(out);
         let n = s.econ.seekers.as_ref().unwrap().len();
@@ -1494,7 +1510,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
         for (_, h) in hs.0.iter_mut() { for t in h.tenants.iter_mut() { if comm_ix(street::use_of(t)).is_some() { street::ensure_firm_in(s, t, Some(&mo.ind_of)); } } }
         s.holdings = hs;
     }
-    for sk in s.econ.seekers.as_ref().unwrap() { if sk.t.is_some() { space[ki(sk.r#use.as_str())].seek.0 += sk.want.0; } }
+    for sk in s.econ.seekers.as_ref().unwrap() { if sk.t.is_some() && !mo.held.signed(sk.fid.0) { space[ki(sk.r#use.as_str())].seek.0 += sk.want.0; } }
     {
         let mut dz = JsMap::new();
         for (sec, [a, w]) in &dz_acc { dz.set(sec.as_str(), JsNum(if *w > 0.0 && *a > 0.0 { log(a / w) / 0.7 } else { 0.0 })); }
@@ -1700,8 +1716,9 @@ fn tick_firms(s: &mut GameState, p: &P) {
             let ind = match born { Some((ind, _)) => ind, None => match trades::trade_for(&have_sf, &need[k], feet) { Some(i) => i, None => break } };
             have_sf[ind] += feet;
             let sector = draws::sector_of(ind);
-            let credit = lr::credit_of_size(ks, want);
             let name = mo.names.pick_name(s, ind);
+            let startup = is_startup(&name, feet / sf_head(ind, ks));
+            let credit = if startup { 0.0 } else { lr::credit_of_size(ks, want) };
             let lv = street::lvl_now(&mut s.econ, ks);
             let mut t: Tenant = serde_json::from_value(serde_json::json!({
                 "name": name, "use": ks, "sector": sector, "credit": credit, "quality": round(q), "sf": want, "rentPsf": 0.0,
@@ -1714,7 +1731,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
             street::ensure_firm_in(s, &mut t, Some(&mo.ind_of));
             let fid = t.fid.unwrap();
             s.econ.seekers.as_mut().unwrap().push(Seeker { fid, r#use: as_enum(ks), want: JsNum(want), since: JsNum(m), why: SeekerWhy::New, from: None, t: Some(t),
-                tourM: None, fromPlayer: None, was: None, whyId: None, midLease: None });
+                tourM: None, fromPlayer: None, was: None, whyId: None, midLease: None, startup: if startup { Some(true) } else { None } });
             space[k].seek.0 += want;
             form -= want / (street::lvl_now(&mut s.econ, ks) * spw);
         }
@@ -1765,7 +1782,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
     } }
     if !opening() { for &si in &pool {
         let sk = s.econ.seekers.as_ref().unwrap()[si].clone();
-        if sk.tourM.is_some_and(|t| m - t.0 < 3.0) { continue; }
+        if sk.tourM.is_some_and(|t| m - t.0 < 3.0) || mo.held.any(sk.fid.0) { continue; }
         let k = ki(sk.r#use.as_str());
         if m - sk.since.0 + 1.0 < SEARCH_M[k] { continue; }
         let from = sk.from.as_deref().filter(|f| !f.is_empty());
@@ -1984,7 +2001,7 @@ fn month_close(s: &mut GameState, v: &View, mo: &Month, mut space: Vec<EconStree
         for k in 0..3 { if pkg_w[k] > 0.0 { posted.set(COMM[k], JsNum(fixed(pkg_x[k] / pkg_w[k], 4))); } }
         s.econ.postedPkg = Some(posted);
     }
-    for sk in s.econ.seekers.as_ref().unwrap() { if sk.t.is_some() { space[ki(sk.r#use.as_str())].seek.0 += sk.want.0; } }
+    for sk in s.econ.seekers.as_ref().unwrap() { if sk.t.is_some() && !mo.held.signed(sk.fid.0) { space[ki(sk.r#use.as_str())].seek.0 += sk.want.0; } }
     if !opening() { for k in 0..3 {
         let l = space[k].r#let.0;
         if l > 0.0 {
@@ -2199,6 +2216,17 @@ pub fn offer_for_player(s: &mut GameState, dv: &mut DeskViews, firm: &mut Tenant
     players_offer(s, firm, ks, post_eff, r_max, res_l, sitting, v.bbl_of(k, &c).to_string())
 }
 
+/// THE NEW PLACES THAT ARE STARTUPS, by the people a place opens with: the share of the jobs in new places that brand new firms bring, all trades
+/// together (the rest are places an established company opens). US Census, Business Dynamics Statistics 2023, summed over
+/// 2014 to 2023: firms of age 0 by firm size (bds2023_fa_fz.csv) over places of age 0 by place size (bds2023_ea_ez.csv),
+/// https://www2.census.gov/programs-surveys/bds/tables/time-series/2023/. The tables do not split this by trade.
+const STARTUP_SHARE: [(f64, f64); 5] = [(5.0, 0.78), (10.0, 0.58), (20.0, 0.49), (100.0, 0.41), (f64::INFINITY, 0.22)];
+/// Whether a firm that opens with this many people is starting up. Its name decides it, so nothing else the month draws moves.
+fn is_startup(name: &str, heads: f64) -> bool {
+    let share = STARTUP_SHARE.iter().find(|x| heads < x.0).map_or(0.0, |x| x.1);
+    super::demand::hash01(&format!("startup:{name}:{}", heads.floor())) < share
+}
+
 /// How many shortlists a firm is shown before its lease is over. One that must move is shown one in every month of a
 /// street firm's search, from `SEARCH_M` to the end of its holdover, and one that day (`tick_firms`, `firm_month`).
 fn looks(k: usize, must_move: bool) -> usize { if must_move { (HOLDOVER_M - SEARCH_M[k]) as usize + 2 } else { 1 } }
@@ -2370,16 +2398,26 @@ pub fn stay_odds(s: &mut GameState, dv: &mut DeskViews, firm: &Tenant, rec: &Par
 
 /// streetRolls.ts seekerFirm: the firm a player's-desk tour is for, in talks from now
 pub fn seeker_firm(s: &mut GameState, fid: f64, want: f64) -> Option<(Tenant, f64)> {
+    if super::devlease::Held::of(s).any(fid) { return None; }
     let i = seeker_ix(s, Some(fid))?;
     let firm = firm_of_seeker(s, i)?;
     s.econ.seekers.as_mut().unwrap()[i].tourM = Some(s.month);
     Some((firm, want))
 }
+/// Where a firm looking comes from: it is in the town already, it is starting up, or it is opening here from elsewhere.
+pub(super) fn origin_of(k: &Seeker) -> LOIOrigin {
+    if k.why != SeekerWhy::New { LOIOrigin::Town } else if k.startup == Some(true) { LOIOrigin::Startup } else { LOIOrigin::Away }
+}
+pub(super) fn origin_of_firm(s: &GameState, fid: f64) -> Option<LOIOrigin> {
+    s.econ.seekers.as_ref()?.iter().find(|k| k.fid.0 == fid).map(origin_of)
+}
+/// The months a firm of this use looks before it signs, and the months it looks for before it gives up.
+pub(super) fn search_span(use_: &str) -> (f64, f64) { let k = ki(use_); (SEARCH_M[k], PATIENCE_M[k]) }
 /// streetRolls.ts releaseSeeker
 pub fn release_seeker(s: &mut GameState, fid: Option<f64>) {
     if let Some(i) = seeker_ix(s, fid) { s.econ.seekers.as_mut().unwrap()[i].tourM = None; }
 }
-pub(super) fn firm_of_seeker(s: &GameState, i: usize) -> Option<Tenant> {
+pub fn firm_of_seeker(s: &GameState, i: usize) -> Option<Tenant> {
     let k = &s.econ.seekers.as_ref()?[i];
     if let Some(t) = &k.t { return Some(t.clone()); }
     let from = k.from.as_ref()?;
@@ -2412,9 +2450,10 @@ pub(crate) fn lease_outlook(s: &mut GameState, p: &P, bbl: &str, use_: &str) -> 
     let (mut looking, mut fit, mut would) = (0.0, 0.0, 0.0);
     let (mut w_, mut rs_, mut mv_, mut b_, mut c_) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let n_seek = s.econ.seekers.as_ref().map_or(0, |x| x.len());
+    let held = super::devlease::Held::of(s);
     for i in 0..n_seek {
         let sk = s.econ.seekers.as_ref().unwrap()[i].clone();
-        if sk.r#use.as_str() != use_ { continue; }
+        if sk.r#use.as_str() != use_ || held.signed(sk.fid.0) { continue; }
         looking += 1.0;
         if sk.from.as_deref() == Some(bbl) || avail < sk.want.0 * REQ_FIT[k] { continue; }
         let Some(firm) = firm_of_seeker(s, i) else { continue };

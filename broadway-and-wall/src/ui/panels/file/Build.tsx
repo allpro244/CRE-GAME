@@ -75,6 +75,7 @@ import type { LeverKey } from "./read";
 import { SitePlan } from "./SitePlan";
 import { Effect, Lever, Acts, Choice, LettersLever, BrokerLever, lettersAuto, type P } from "./Bench";
 import { useNativeReads } from "@/state/nativeReads";
+import { firmOrigin } from "@/ui/econView";
 
 const pct2 = (x: number) => `${x.toFixed(2)}%`;
 const signed = (v: number) => `${v < 0 ? "−" : ""}${usd(Math.abs(v))}`;
@@ -1929,7 +1930,7 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
         {(d.anchors ?? []).map((a) => <JobRow key={a.name} k="Anchor tenant" v={a.name} sub={`${sf(a.sf)} at $${a.rentPsf.toFixed(2)}/sf, ${Math.round(a.termM / 12)} yr`} />)}
         <JobRow k="Pre-leased" v={j.preletSf > 0 ? sf(j.preletSf) : "None"} of={j.preletSf > 0 ? sf(d.sf) : undefined} part={j.preletSf > 0 ? [j.preletSf, d.sf] : undefined} title="Leased below market for delivery risk." />
         {j.prelets.map((x, i) => (
-          <JobRow key={i} k={x.name || `Lease ${i + 1}`} v={sf(x.sf)} sub={`${devUseLabel(x.use as DevUse).toLowerCase()}, ${Math.round((1 - x.discount) * 100)}% under market`} />
+          <JobRow key={i} k={x.name || `Lease ${i + 1}`} v={sf(x.sf)} sub={[devUseLabel(x.use as DevUse).toLowerCase(), x.loi && `$${x.loi.rentPsf.toFixed(2)}/sf, ${Math.round(x.loi.termM / 12)} yr`, x.loi && firmOrigin(x.loi)].filter(Boolean).join(", ")} />
         ))}
       </div>
       {lets && (

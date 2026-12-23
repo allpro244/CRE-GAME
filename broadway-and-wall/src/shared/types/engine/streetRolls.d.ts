@@ -43,6 +43,8 @@ export interface Seeker {
     whyId?: number;
     /** a sitting firm that outgrew its suite mid-lease and went looking (it can give up and stay) */
     midLease?: boolean;
+    /** a new firm (`why` new) that is starting up; without it the firm is established and opening here from elsewhere */
+    startup?: boolean;
 }
 /** Of the sheds' leases that end, the share whose tenants relocate within the region rather than renew. */
 export declare const SHED_MOVE = 0.3;

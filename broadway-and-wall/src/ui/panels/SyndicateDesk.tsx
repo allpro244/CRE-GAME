@@ -49,7 +49,7 @@ export function SyndicateDesk() {
   // the nth held entry with that multiple. Name the building.
   const heldQ = [...(game.reputation?.held ?? [])];
   const evRows = rep.evidence.map((e) => {
-    const i = heldQ.findIndex((d) => `${d.mult.toFixed(2)}x held, at the mark` === e.label);
+    const i = heldQ.findIndex((d) => e.label.startsWith(`${d.mult.toFixed(2)}x `));
     if (i < 0) return { e, name: e.kind === "derived" ? "Firm growth" : e.label, note: "" };
     const d = heldQ.splice(i, 1)[0];
     return { e, name: resolveRec(parcels, game, d.bbl)?.address ?? d.bbl, note: `${d.mult.toFixed(2)}x if sold today` };
@@ -70,7 +70,7 @@ export function SyndicateDesk() {
       <div className="grid">
         <Row k="Investor record" v={`${terms.band}${pending ? `, ${pending} next quarter at this pace` : ""}`} strong bad={closedOut} />
         <Row k="Investor rank" v={`${ordinal(rep.rank)} of ${rep.of}${place}`} />
-        <Row k="Score" v={`${rep.score.toFixed(1)}, ${rep.deals} profitable deal${rep.deals === 1 ? "" : "s"}`} title="−100 to 100. Losses fade over 10 yr." bad={rep.score < 0} />
+        <Row k="Score" v={`${rep.score.toFixed(1).replace("-", "−")}, ${rep.deals} profitable deal${rep.deals === 1 ? "" : "s"}`} title="−100 to 100. Losses fade over 10 yr." bad={rep.score < 0} />
         <Row k="Terms" v={deal} bad={closedOut} />
         <Row k="Investor match" v={closedOut ? "None" : `Up to $${terms.perOwn} per $1 of yours`} bad={closedOut} />
         {(() => {
@@ -88,8 +88,8 @@ export function SyndicateDesk() {
             <tbody>
               {nb.rows.map((r) => (
                 <tr key={r.label}>
-                  <td>{r.label}{r.ok ? ", met" : ""}</td><td>{r.have}</td>
-                  <td style={{ color: r.ok ? undefined : "var(--neg, #a33)" }}>{r.need}</td>
+                  <td>{r.label}{r.ok ? ", met" : ""}</td><td>{r.have.replace(/^-/, "−")}</td>
+                  <td style={{ color: r.ok ? undefined : "var(--neg, #a33)" }}>{r.need.replace(/^-/, "−")}</td>
                 </tr>
               ))}
             </tbody>
@@ -105,7 +105,7 @@ export function SyndicateDesk() {
                 <td>{name}{note ? <span className="dim">, {note}</span> : null}</td>
                 <td>{monthLabel(e.m)}</td>
                 <td>{e.kind === "investor" ? "Investor deal" : e.kind === "own" ? "Own equity" : e.kind === "derived" ? "Growth" : e.kind === "misconduct" ? "Misconduct" : "Loan or fund default"}</td>
-                <td style={{ color: e.ev < 0 ? "var(--neg, #a33)" : undefined }}>{e.ev > 0 ? "+" : ""}{e.ev.toFixed(1)}</td>
+                <td style={{ color: e.ev < 0 ? "var(--neg, #a33)" : undefined }}>{e.ev > 0 ? "+" : ""}{e.ev.toFixed(1).replace("-", "−")}</td>
               </tr>
             ))}
           </tbody>
@@ -116,7 +116,7 @@ export function SyndicateDesk() {
         <tbody>
           {street.map((f) => (
             <tr key={f.id} style={{ fontWeight: f.id === "you" ? 600 : undefined }}>
-              <td>{f.rank}. {f.name}</td><td>{f.score.toFixed(1)}</td><td>{f.band}</td>
+              <td>{f.rank}. {f.name}</td><td>{f.score.toFixed(1).replace("-", "−")}</td><td>{f.band}</td>
             </tr>
           ))}
         </tbody>

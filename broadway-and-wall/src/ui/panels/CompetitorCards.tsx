@@ -280,7 +280,7 @@ export function StreetTicker({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-const pct1 = (x: number) => `${(x * 100).toFixed(1)}%`;
+const pct1 = (x: number) => `${x < 0 ? "−" : ""}${Math.abs(x * 100).toFixed(1)}%`;
 const pct0 = (x: number) => `${Math.round(x * 100)}%`;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
@@ -314,7 +314,7 @@ export function FirmMindCard({ r }: { r: Rival }) {
   const live = r.failedM === undefined;
   const dates = live ? pos.deadlines.filter((d) => d.kind !== "maturity" || (d.gap ?? 0) > 0).slice(0, 3) : [];
   const row = (k: ReactNode, v: ReactNode, tone?: string) => <tr><td>{k}</td><td className={"n" + (tone ? ` ${tone}` : "")}>{v}</td></tr>;
-  const say = (k: string, v: string | null | undefined) => v ? <tr><td>{k}</td><td>{cap1(plain(v))}</td></tr> : null;
+  const say = (k: string, v: string | null | undefined) => v ? <tr><td>{k}</td><td>{cap1(plain(v).replace(/ · /g, ", "))}</td></tr> : null;
   return (
     <>
       <table className="tb tb-text">

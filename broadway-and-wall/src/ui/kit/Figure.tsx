@@ -9,18 +9,19 @@ import { usd, sf as sfFmt } from "@/ui/format";
 import { useNext } from "./nextStore";
 import { DRILLS, type DrillArgs, type DrillKey } from "./drills";
 
-export type FigFmt = "usd" | "pct" | "pctv" | "psf" | "x" | "sf" | "n" | "bp";
+export type FigFmt = "usd" | "pct" | "pctv" | "psf" | "x" | "sf" | "n" | "bp" | "pctd";
 
 export function fmtFig(v: number | null | undefined, f: FigFmt): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "None";
   switch (f) {
     case "usd": return usd(v);
-    case "pct": return (v * 100).toFixed(1) + "%";
+    case "pct": return (v < 0 ? "−" : "") + Math.abs(v * 100).toFixed(1) + "%";
+    case "pctd": return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v * 100).toFixed(1) + "%";
     case "pctv": return v.toFixed(2) + "%";
     case "psf": return "$" + v.toFixed(2);
-    case "x": return v.toFixed(2) + "×";
+    case "x": return v.toFixed(2) + "x";
     case "sf": return sfFmt(v);
-    case "bp": return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(Math.round(v)) + "bp";
+    case "bp": return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(Math.round(v)) + " bps";
     default: return Math.round(v).toLocaleString();
   }
 }

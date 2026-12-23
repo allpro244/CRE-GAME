@@ -193,7 +193,7 @@ export function BuildingDatabase() {
             <H k="yr" label="Built" num />
             <H k="occ" label="Occupancy" num title="~ estimate, rent roll not disclosed" />
             <H k="rent" label="Rent $/sf" num title="In-place rent. ~ market estimate" />
-            <H k="noi" label="NOI / yr" num title={`${TIP.noi} ~ estimate, rent roll not disclosed`} />
+            <H k="noi" label="NOI/yr" num title={`${TIP.noi} ~ estimate, rent roll not disclosed`} />
             <H k="dmd" label="Demand" num title={TIP.dmd} />
             <H k="val" label="Value" num />
             <H k="psf" label="$/sf" num />
@@ -292,8 +292,8 @@ const TIP = {
   noi: "NOI: Net Operating Income. Income less operating expenses, before debt service.",
   dmd: "Location demand, 0 to 100",
 };
-export const MARKET_COLS: { key: string; label: string; tip: string; num?: boolean; desc?: boolean }[] = [
-  { key: "addr", label: "Property", tip: "Address and sale type" },
+export const MARKET_COLS: { key: string; label: string; tip?: string; num?: boolean; desc?: boolean }[] = [
+  { key: "addr", label: "Property", tip: undefined },
   { key: "cls", label: "Type", tip: "Use and year built" },
   { key: "area", label: "Size sf", tip: "GSF, or lot area for land", num: true, desc: true },
   { key: "ask", label: "Asking", tip: "Asking price", num: true, desc: true },
@@ -1130,7 +1130,7 @@ function ForSale({ game, parcels, mine, go }: { game: GameState; parcels: Parcel
               {MARKET_COLS.map((c) => {
                 const on = sort?.key === c.key;
                 return (
-                  <th key={c.key} className={(c.num ? "num" : "") + " th-sort" + (on ? " th-sort-on" : "")} title={`${c.tip}. Click to sort.`}
+                  <th key={c.key} className={(c.num ? "num" : "") + " th-sort" + (on ? " th-sort-on" : "")} title={c.tip}
                     onClick={() => setSort(on ? { key: c.key, dir: sort!.dir === 1 ? -1 : 1 } : { key: c.key, dir: c.desc ? -1 : 1 })}>
                     {c.label}{on ? (sort!.dir === 1 ? " ▲" : " ▼") : ""}
                   </th>
@@ -1207,7 +1207,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                     FIRST LOOK
                   </span>
                 )}
-                {notToYou && <span className="chip chip-cold" title={`${cold} will not deal with you`}>REFUSES YOU</span>}
+                {notToYou && <span className="chip chip-cold" title={`${cold} will not deal with you`}>Will not sell</span>}
                 {half && <span className="chip" title={`${Math.round(half.progress * 100)}% complete. ${usd(half.costToComplete)} to finish.`}>HALF-BUILT</span>}
                 {/* IS IT WORTH BUILDING ON — the trade's own residual (landRead: what a
                     builder can pay for this lot after cost and margin at today's rents),

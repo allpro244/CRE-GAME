@@ -62,3 +62,40 @@ Green 4f6b3a 0.95 0 leaf
 Accent 5e2529 0.8 0
 Lamp f3dca2 0.5 0 lamp
 Display e3c48a 0.6 0
+finish
+Frame 3e3f43 0.65 0
+FrameB 38393d 0.65 0
+FrameC 45464a 0.65 0
+Belt 4f5054 0.65 0
+Base 36373b 0.65 0
+Ledge 5a5b5e 0.85 0
+Joint 28292c 0.8 0
+Bay 453f3c 0.6 0
+Spandrel 6a5138 0.45 0.4
+Metal 5a4632 0.45 0.4
+Stone 8f8c86 0.85 0 block
+Pave 77746e 0.85 0
+Accent 5e2529 0.8 0
+finish
+Frame 43584b 0.65 0
+FrameB 3e5246 0.65 0
+FrameC 495f51 0.65 0
+Belt c0b598 0.65 0
+Base b5aa8e 0.65 0
+Ledge a59a80 0.85 0
+Joint 31423a 0.8 0
+Bay 4d4b42 0.6 0
+Spandrel 5d4a3a 0.45 0.4
+Metal 2c3632 0.45 0.4
+Accent 5e2529 0.8 0
+finish
+Frame b08f62 0.65 0
+FrameB aa895d 0.65 0
+FrameC b79769 0.65 0
+Belt c3b08a 0.65 0
+Base a08158 0.65 0
+Ledge 9a7f5a 0.85 0
+Joint 7a6142 0.8 0
+Bay 575041 0.6 0
+Spandrel 3f5a4c 0.6 0
+Metal 2c3f35 0.45 0.4

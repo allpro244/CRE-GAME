@@ -3,7 +3,7 @@
 use godot::classes::mesh::ArrayType;
 use godot::prelude::*;
 use mason::out::{Place, Surface};
-use mason::{Lot, Spec};
+use mason::{Lot, Spec, Step};
 
 struct Lib;
 #[gdextension]
@@ -26,13 +26,15 @@ fn num(v: &VarDictionary, k: &str, d: f64) -> f64 {
 }
 fn word(v: &VarDictionary, k: &str) -> String { v.get(k).and_then(|x| x.try_to::<GString>().ok()).map(|s| s.to_string()).unwrap_or_default() }
 /// {key, w, d, floors, shape, ground, finish, roof, x, y, z, rot, quad: 4 corners (in place of x, y and rot), tone: Color,
-/// upto: metres (a building going up is drawn to here), yards: outlines in the town, planted once it stands}
+/// upto: metres (a building going up is drawn to here), yards: outlines in the town, planted once it stands,
+/// steps: a player's own, from the ground up [[floors to its top, x0, y0, x1, y1 in the design's metres]]}
 fn spec(v: &VarDictionary) -> Spec {
     let t = v.get("tone").and_then(|x| x.try_to::<Color>().ok()).unwrap_or(Color::WHITE);
     Spec {
         key: word(v, "key"),
-        lot: Lot { w: num(v, "w", 20.0), d: num(v, "d", 20.0), floors: num(v, "floors", 1.0).max(1.0) as u32, shape: num(v, "shape", 1.0).clamp(1.0, 3.0) as u8, ground: num(v, "ground", 1.0).clamp(1.0, 3.0) as u8 },
-        finish: num(v, "finish", 1.0).clamp(1.0, 3.0) as u8,
+        lot: Lot { w: num(v, "w", 20.0), d: num(v, "d", 20.0), floors: num(v, "floors", 1.0).max(1.0) as u32, shape: num(v, "shape", 1.0).clamp(1.0, 3.0) as u8, ground: num(v, "ground", 1.0).clamp(1.0, 3.0) as u8, ..Lot::default() },
+        steps: v.get("steps").and_then(|s| s.try_to::<VarArray>().ok()).map_or(vec![], |s| s.iter_shared().filter_map(|q| q.try_to::<PackedFloat64Array>().ok()).filter(|q| q.len() == 5).map(|q| Step { to: q[0].max(1.0) as u32, plan: [q[1], q[2], q[3], q[4]] }).collect()),
+        finish: num(v, "finish", 1.0).clamp(1.0, 6.0) as u8,
         roof: word(v, "roof"),
         at: Place {
             x: num(v, "x", 0.0), y: num(v, "y", 0.0), z: num(v, "z", 0.0), rot: num(v, "rot", 0.0), tone: [t.r as f64, t.g as f64, t.b as f64],
@@ -139,7 +141,7 @@ impl BwMason {
     #[func]
     fn plates(building: VarDictionary, storey: f64) -> VarArray {
         let s = spec(&building);
-        let Some((m, _)) = mason::building(&s.key, s.lot, "", 1) else { return VarArray::new() };
+        let Some((m, _)) = s.made("", 1) else { return VarArray::new() };
         mason::out::plates(&m, s.lot.floors, storey).into_iter().map(|(a, b, r)| {
             let c = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]].map(|p| { let q = s.at.stand([p[0], p[1], 0.0]); Vector2::new(q[0] as f32, q[1] as f32) });
             vdict! { "from" => a as i64, "to" => b as i64, "ring" => &PackedVector2Array::from(c) }.to_variant()
@@ -149,7 +151,7 @@ impl BwMason {
     #[func]
     fn crest(building: VarDictionary) -> VarArray {
         let s = spec(&building);
-        let Some((m, _)) = mason::building(&s.key, s.lot, "", 2) else { return VarArray::new() };
+        let Some((m, _)) = s.made("", 2) else { return VarArray::new() };
         mason::crest::crest(&m, s.lot.w, s.lot.d).iter().map(|run| {
             PackedVector3Array::from(run.iter().map(|p| { let q = s.at.stand(*p); Vector3::new(q[0] as f32, q[2] as f32, -q[1] as f32) }).collect::<Vec<_>>()).to_variant()
         }).collect()
@@ -159,7 +161,7 @@ impl BwMason {
     #[func]
     fn measure(building: VarDictionary) -> VarDictionary {
         let s = spec(&building);
-        let Some((m, info)) = mason::building(&s.key, s.lot, "", 2) else { return VarDictionary::new() };
+        let Some((m, info)) = s.made("", 2) else { return VarDictionary::new() };
         let top = m.pts.iter().fold(0.0f64, |a, p| a.max(p[2]));
         let roofs: VarArray = info.trays.iter().map(|t| PackedFloat32Array::from([t.x0 as f32, t.y0 as f32, t.x1 as f32, t.y1 as f32, t.z as f32]).to_variant()).collect();
         let doors: Vec<Vector2> = info.doors.iter().map(|p| Vector2::new(p[0] as f32, p[1] as f32)).collect();

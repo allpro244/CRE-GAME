@@ -89,3 +89,39 @@ Cloth c9c2b2 0.9 0
 Wood 8a6847 0.8 0 board
 Solar 2a313c 0.4 0.5
 SolarF 323a46 0.4 0.5
+finish
+Wall c5beae 0.8 0 brick
+WallF c5beae 0.8 0
+Stone 8f8b82 0.85 0 block
+Base 4b4a48 0.7 0
+Trim c9c3b3 0.85 0
+Panel 2f3234 0.5 0.3
+PanelF 2f3234 0.5 0.3
+Frame 2b2d2f 0.5 0.4
+Door 26282a 0.6 0.2
+Can 23262a 0.9 0
+CanF 5f6061 0.9 0
+finish
+Wall 4f3c36 0.8 0 brick
+WallF 543f38 0.8 0
+Stone 9d927f 0.85 0 block
+Base 473d36 0.7 0
+Trim b5a88e 0.85 0
+Panel 43564c 0.6 0.1
+PanelF 43564c 0.6 0.1
+Frame 2b332f 0.5 0.4
+Door 33453a 0.6 0.2
+Sign 2a332d 0.7 0
+finish
+Wall 4e5459 0.8 0 brick
+WallF 4e5459 0.8 0
+Stone a39d90 0.85 0 block
+Base 4a5055 0.7 0
+Trim c3bba6 0.85 0
+Panel 7c6146 0.75 0 board
+PanelF 7c6146 0.8 0
+Frame 2b3238 0.5 0.4
+Door 6d4a30 0.6 0.2
+Sign 2c3440 0.7 0
+Can 2c3a4c 0.9 0
+CanF 5c6670 0.9 0

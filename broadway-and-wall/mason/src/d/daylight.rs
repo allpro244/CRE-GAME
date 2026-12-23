@@ -26,6 +26,7 @@ const STEEL: Win = Win { panes: Panes::Steel(12, 5), deep: 0.26, sill: "Beam", b
 
 pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let mut k = Kit::new(m, lot, GH, FL);
+    k.foot(1);
     let (hw, hd, n) = (lot.w / 2.0 - 0.45, lot.d / 2.0 - 0.45, lot.floors as i32);
     let slim = lot.w.min(lot.d);
     let ring = block([-hw, -hd, hw, hd], 0.0);

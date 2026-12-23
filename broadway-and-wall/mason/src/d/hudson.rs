@@ -40,6 +40,7 @@ pub fn build(m: &mut Mesh, lot: Lot) -> Info {
     let each = round_even(n as f64 / 9.0).max(1.0) as i32;
     let main = n - steps * each;
     let base = if main >= 16 { 3 } else if main >= 6 { 2 } else { 1 };
+    k.foot(base);
     let attic = if steps > 0 { 0 } else { match main - base { 22.. => 3, 11.. => 2, 2.. => 1, _ => 0 } };
     let door = cl((2.0 * h[0] - 6.6) * 0.36, 2.9, 5.2);
     let t = plan(&k, h, true, r, door);

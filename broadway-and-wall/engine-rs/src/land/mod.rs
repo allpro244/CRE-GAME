@@ -153,8 +153,8 @@ fn ground_floor_value_psf(l: &LotReads, u: usize) -> f64 {
     if noi > 0.0 { max(0.0, noi * (1.0 / cap - tau / 12.0)) } else { 0.0 }
 }
 
-fn ground_floor_residual_psf(l: &LotReads, u: usize, floors: f64) -> f64 {
-    let cost = HARD_COST_PSF[u] * construction_type_mult(u, floors) * l.m.costIdx * (1.0 + SOFT_COST) * (1.0 + CONTINGENCY);
+fn ground_floor_residual_psf(l: &LotReads, u: usize, floors: f64, plate: f64) -> f64 {
+    let cost = HARD_COST_PSF[u] * construction_type_mult(u, floors) * size_cost(u, plate) * l.m.costIdx * (1.0 + SOFT_COST) * (1.0 + CONTINGENCY);
     l.ground_floor(u) / (1.0 + DEV_MARGIN) - cost
 }
 
@@ -171,7 +171,7 @@ fn rest_of_mix(mix: &Mix, share: f64) -> Mix {
 
 fn max_retail_share(floors: f64) -> f64 { if floors > 0.0 { min(1.0, RETAIL_FLOORS_MAX / floors) } else { 1.0 } }
 
-fn with_street_retail(mix: Mix, floors: f64, l: &LotReads, force: bool) -> Mix {
+fn with_street_retail(mix: Mix, floors: f64, plate: f64, l: &LotReads, force: bool) -> Mix {
     let lead = dominant_of(&mix);
     if lead != OFFICE && lead != MULTIFAMILY { return mix; }
     if mix.get(RETAIL).unwrap_or(0.0) > 0.0 { return mix; }
@@ -179,13 +179,13 @@ fn with_street_retail(mix: Mix, floors: f64, l: &LotReads, force: bool) -> Mix {
     let share = min(max_retail_share(floors), 1.25 / floors);
     // the owner's call (DevDraft.groundRetail "on"): shops whatever the street says
     if force { return rest_of_mix(&mix, share); }
-    let alt = if lead == OFFICE { 0.0 } else { ground_floor_residual_psf(l, lead, floors) };
-    if !(ground_floor_residual_psf(l, RETAIL, floors) > alt) { return mix; }
+    let alt = if lead == OFFICE { 0.0 } else { ground_floor_residual_psf(l, lead, floors, plate) };
+    if !(ground_floor_residual_psf(l, RETAIL, floors, plate) > alt) { return mix; }
     rest_of_mix(&mix, share)
 }
 
 /// dev.ts tickCityGrowth's delivery programme: capRetail(withStreetRetail(mix)) (the city's ground floor too).
-pub fn street_programme(mix: Mix, floors: f64, r: &Rec, m: &Market) -> Mix { cap_retail(with_street_retail(mix, floors, &LotReads::new(m, r.loc(), r.filed_own, 0.5), false), floors) }
+pub fn street_programme(mix: Mix, floors: f64, plate: f64, r: &Rec, m: &Market) -> Mix { cap_retail(with_street_retail(mix, floors, plate, &LotReads::new(m, r.loc(), r.filed_own, 0.5), false), floors) }
 
 fn cap_retail(mix: Mix, floors: f64) -> Mix {
     let share = mix.get(RETAIL).unwrap_or(0.0);
@@ -250,7 +250,7 @@ fn pro_forma_full(l: &LotReads, r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext
     if let Some(s) = &site { if s.gsf > envelope + 1.0 { return None; } }
     let gsf = match &site { Some(s) => s.gsf, None => round(min(r.lot_area * cov * fl * form_kept, envelope) / 100.0) * 100.0 };
     let mix = if prod.is_some() { raw } else {
-        match d.ground_retail { Some(false) => cap_retail(raw, fl), on => cap_retail(with_street_retail(raw, fl, l, on == Some(true)), fl) }
+        match d.ground_retail { Some(false) => cap_retail(raw, fl), on => cap_retail(with_street_retail(raw, fl, plate, l, on == Some(true)), fl) }
     };
     let net = if d.shell || prod.is_some() { rentable_ratio(plate, fl) } else { new_net_share(plate, fl, flats_share(&mix)) };
     let rentable = round((gsf * net) / 100.0) * 100.0;
@@ -269,7 +269,8 @@ fn pro_forma_full(l: &LotReads, r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext
     let cost_mult = o.cost_mult;
     let hard_cost = match (&site, prod) {
         (Some(s), Some(p)) => round(products::hard_cost_base(p, s) * m.costIdx * bid_k * (1.0 + if d.cost_plus { 0.0 } else { CONTRACT_PREMIUM_GMP }) * spec_k * cost_mult),
-        _ => round(gsf * (over_mix(&mix, |u| HARD_COST_PSF[u] * construction_type_mult(u, fl) * height_cost(u, fl)) + slender_steel_psf(plate, fl, r.lot_front, r.lot_depth)) * m.costIdx * bid_k
+        // (a shape's narrower floors are in `form_skin` already: the width is the block's before the form cuts it)
+        _ => round(gsf * (over_mix(&mix, |u| use_cost_psf(u, fl, r.lot_area * cov, gsf)) + slender_steel_psf(plate, fl, r.lot_front, r.lot_depth)) * m.costIdx * bid_k
             * (1.0 + if d.cost_plus { 0.0 } else { CONTRACT_PREMIUM_GMP }) * spec_k * cost_mult * (1.0 + EXTERIOR_CLOSURE_SHARE * (form_skin - 1.0))),
     };
     let soft_cost = round(hard_cost * SOFT_COST);
@@ -509,6 +510,7 @@ pub fn residual_core_with(r: &Rec, cx: &Ctx, seen: &mut dyn FnMut(&Scheme, Optio
     let tau = idle_land_carry_rate(m);
     let interim_psf = interim_value_psf(r, m);
     let l = LotReads::new(m, r.loc(), r.filed_own, 0.5);
+    let bend = m.tenderExp.as_ref().and_then(|t| t.bend);
     let mut consider = |u: usize, value: f64, non_land: f64, carry: f64, exit_yield_pct: f64| {
         let v = value / (1.0 + DEV_MARGIN) / (1.0 + carry) / r.lot_area;
         let k = non_land / (1.0 + carry) / r.lot_area + interim_psf;
@@ -546,7 +548,7 @@ pub fn residual_core_with(r: &Rec, cx: &Ctx, seen: &mut dyn FnMut(&Scheme, Optio
             take(u, &pf, &mut best, &mut consider);
             (pf.stab_noi / (pf.exit_yield_pct / 100.0) / (1.0 + DEV_MARGIN) - pf.non_land_basis - pf.lease_up_forgone) / (1.0 + pf.land_carry_rate)
         };
-        if u == RETAIL || u == INDUSTRIAL { let mut fl = 1.0; while fl <= floors_top(u, far_use) { try_at(fl); fl += 1.0; } } else { each_likely_height(u, floors_top(u, far_use), &mut try_at); }
+        if u == RETAIL || u == INDUSTRIAL { let mut fl = 1.0; while fl <= floors_top(u, far_use) { try_at(fl); fl += 1.0; } } else { each_likely_height(u, floors_top(u, far_use), bend.map_or(f64::INFINITY, |sf| (sf / (r.lot_area * min(far_use, MAX_COVERAGE[u]))).ceil()), &mut try_at); }
     }
     if r.lot_area >= PRODUCT_LOT_MIN_SF {
         for (i, p) in PRODUCTS.iter().enumerate() {

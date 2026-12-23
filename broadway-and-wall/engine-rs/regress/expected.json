@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "9051a4fe12a26b9b",
+  "fnv": "e10d2e0630c4b34c",
   "month": 1,
   "cash": 2505701,
-  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
+  "why": "#1912: wide buildings cost less a foot, a warehouse's second floor is not free, conversions at 72% of new, one replacement cost"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "563f40ceb49ff51f",
+  "fnv": "130c264c659a5df6",
   "month": 13,
-  "cash": 1856800.0133182968,
-  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
+  "cash": 1856760.018202153,
+  "why": "#1912: wide buildings cost less a foot, a warehouse's second floor is not free, conversions at 72% of new, one replacement cost"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "bc930dd0bee3cfdf",
+  "fnv": "95ff7dcb76d32c98",
   "month": 61,
-  "cash": 1978072.8807033922,
-  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
+  "cash": 1978057.8807033922,
+  "why": "#1912: wide buildings cost less a foot, a warehouse's second floor is not free, conversions at 72% of new, one replacement cost"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "4eb506e9eb67a9f7",
+  "fnv": "b4ad13b85b07779e",
   "month": 121,
-  "cash": 988534.050916745,
-  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
+  "cash": 988516.050916745,
+  "why": "#1912: wide buildings cost less a foot, a warehouse's second floor is not free, conversions at 72% of new, one replacement cost"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b8da79e9820f1c22",
+  "fnv": "6b649efced333105",
   "month": 240,
-  "cash": 138027.05721293157,
-  "why": "#1914: every company keeps one set of books, shops have budgets of their own, land and building costs open where they are bid, your tenants choose to stay or go (on #1915's record of lending)"
+  "cash": 137940.05721293157,
+  "why": "#1912: wide buildings cost less a foot, a warehouse's second floor is not free, conversions at 72% of new, one replacement cost"
  }
 }

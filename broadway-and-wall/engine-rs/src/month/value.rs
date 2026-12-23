@@ -399,14 +399,24 @@ pub fn contract_premium_at(k: &str, p: f64, leases: &[(f64, f64)], ord_rent: f64
 
 // ---------------------------------------------------------------- what the building would cost to build again (dev.ts)
 
-/// dev.ts replacementCostPsf: hard cost by use on the cost index and the height ladder, with soft cost and contingency.
+/// dev.ts replacementCostPsf: the Build desk's own price for this building on a cleared site at a fixed price, in ordinary
+/// quality: hard cost by use, height, width and slenderness (a site-planned product: its shell, paving and landscape), with
+/// soft cost and contingency. Not in it: what the lot itself adds or saves (its ground and site conditions), the extra facade of a
+/// shaped building, the contractors' bid of the season, the loan's costs and the land.
 pub fn replacement_cost_psf(rec: &ParcelRecord, e: &Econ) -> f64 {
     let fl = max(1.0, if truthy(rec.floors.0) { rec.floors.0 } else { 1.0 });
     let (mut sum, mut w) = (0.0, 0.0);
-    let mut add = |u: &str, s: f64| { let i = super::appr::BUILT_CLASSES.iter().position(|c| *c == u); sum += tab(T::HARD_COST_PSF, u) * i.map_or(1.0, |i| crate::land::value::construction_type_mult(i, fl) * crate::land::value::height_cost(i, fl)) * s; w += s; };
+    let plate = rec.bldgArea.0 / fl;
+    let mut add = |u: &str, s: f64| { let i = super::appr::BUILT_CLASSES.iter().position(|c| *c == u); sum += i.map_or(f64::NAN, |i| crate::land::value::use_cost_psf(i, fl, plate, rec.bldgArea.0)) * s; w += s; };
     if rec.mix.as_ref().is_some_and(|x| !x.0.is_empty()) { lots::each_use(rec, add); } else { add(class_str(rec), 1.0); }
-    let base = if w > 0.0 { sum / w } else { 0.0 };
-    let hard = base * e.costIdx.0;
+    use crate::land::products as pr;
+    let site = rec.product.as_deref().and_then(|k| pr::PRODUCTS.iter().find(|x| x.key == k))
+        .and_then(|p| pr::layout(p, rec.lotArea.0, Some(rec.bldgArea.0 / rec.lotArea.0)).map(|s| pr::hard_cost_base(p, &s) / s.gsf));
+    let base = match site {
+        Some(psf) => psf,
+        None => (if w > 0.0 { sum / w } else { 0.0 }) + crate::land::value::slender_steel_psf(plate, fl, rec.lotFront.map_or(0.0, |v| v.0), rec.lotDepth.map_or(0.0, |v| v.0)),
+    };
+    let hard = base * e.costIdx.0 * (1.0 + crate::land::value::CONTRACT_PREMIUM_GMP);
     round(hard * (1.0 + T::SOFT_COST) * (1.0 + T::CONTINGENCY))
 }
 /// dev.ts replacementCost: the whole building, to build again from a cleared site (0 on dirt).

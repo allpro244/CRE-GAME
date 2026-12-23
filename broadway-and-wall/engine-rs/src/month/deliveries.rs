@@ -173,7 +173,7 @@ pub fn tick_deliveries(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let cmix = match &j.mix { Some(m) => m.clone(), None => {
             let mk = super::land::market_of(&s.econ).unwrap();
             let kr = super::land::rec_of(&rec, &s.econ).unwrap_or_else(|| panic!("deliveries: a lot the land kernel will not take"));
-            js_mix(&crate::land::street_programme(mix_of(&super::groundbreak::dev_mix(&j.r#use)), j.floors.0, &kr, &mk))
+            js_mix(&crate::land::street_programme(mix_of(&super::groundbreak::dev_mix(&j.r#use)), j.floors.0, j.sf.0 / crate::jsnum::max(1.0, j.floors.0), &kr, &mk))
         } };
         let dom = super::devmonth::dominant_of(&cmix);
         let product = j.product.as_deref().filter(|k| crate::land::products::PRODUCTS.iter().any(|x| x.key == *k));

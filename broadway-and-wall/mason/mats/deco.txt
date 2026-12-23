@@ -68,3 +68,52 @@ HeadF 86806f 0.7 0
 CrestF 96845f 0.5 0.1
 ShopF 505151 0.4 0
 GateF b4a079 0.5 0
+finish
+Stone 3b3b3e 0.85 0 brick
+Trim 8f9698 0.5 0.4
+Base 2f3032 0.85 0 block
+Crest a3a8a6 0.4 0.3
+Spandrel 26282a 0.5 0.3
+Black 1f2022 0.3 0
+Bronze 8a8d8e 0.45 0.3
+Canopy 5a5d5f 0.5 0.2
+Awning 2a3a4e 0.7 0
+Pave 9a9790 0.9 0 block
+Sign 26282a 0.6 0
+StripF 6e7679 0.5 0.2
+HeadF 929297 0.7 0
+CrestF 959696 0.5 0.1
+ShopF 54585c 0.4 0
+GateF aaa38e 0.5 0
+finish
+Stone ab9067 0.85 0 brick
+Trim c3b48f 0.7 0
+Base 5c4638 0.5 0 block
+Crest 6f4c3b 0.45 0
+Spandrel 5a4033 0.45 0
+Metal 7d6a4d 0.4 0.35
+Black 33281f 0.3 0
+Canopy 6e5c48 0.5 0.2
+Awning 5c2a27 0.7 0
+Sign 3b2b27 0.6 0
+StripF 6c614e 0.5 0.2
+HeadF 7a5f4f 0.7 0
+CrestF 745847 0.5 0.1
+ShopF 5a5243 0.4 0
+GateF af986e 0.5 0
+finish
+Stone c7c2b3 0.85 0 brick
+Trim cac6b9 0.7 0
+Base 4b5f54 0.5 0 block
+Crest 5f7f72 0.45 0
+Spandrel 3f5a4c 0.45 0
+Black 2b3330 0.3 0
+Canopy 5f6f66 0.5 0.2
+Awning 2f4a3c 0.7 0
+Pave a09c92 0.9 0 block
+Sign 263d31 0.6 0
+StripF 737d7e 0.5 0.2
+HeadF 73807a 0.7 0
+CrestF 6b7c73 0.5 0.1
+ShopF 616163 0.4 0
+GateF ada07d 0.5 0

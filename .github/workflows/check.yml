@@ -320,7 +320,8 @@ jobs:
           - part: native-parity
             cmd: node test/worker-determinism.mjs
           - part: extleak
-            cmd: SEEDS=550991,12007 HZ=300 node test/extleak.mjs
+            # seeds whose firms do extend loans in 25 years: with none, there is no record to check and the test stops
+            cmd: SEEDS=73303,4242 HZ=300 node test/extleak.mjs
     name: rust only (${{ matrix.part }})
     steps:
       - uses: actions/checkout@v4

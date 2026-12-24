@@ -157,8 +157,8 @@ pub fn refresh_parking(s: &mut GameState) {
             let b = super::lots::Building::standing(st, r);
             if b.class != AssetClass::Land && !(b.area <= 0.0) { return (Some(b.use_rentable_sf("office")), None); }
             if super::mark::site_at_work(st, id) || st.groundLeases.as_ref().is_some_and(|g| g.get(id).is_some()) { return (None, None); }
-            let (area, front) = super::lots::ground_now(parcels, st, id, r);
-            (None, Some(crate::land::value::parking_stalls(area, front.map_or(0.0, |v| v.0), r.lotDepth.map_or(0.0, |v| v.0))))
+            let (area, front, depth) = super::lots::ground_now(parcels, st, id, r);
+            (None, Some(crate::land::value::parking_stalls(area, front.map_or(0.0, |v| v.0), depth.map_or(0.0, |v| v.0))))
         });
         let mut districts = std::collections::BTreeMap::<&str, (f64, f64)>::new();
         for ((_, r), (office, stalls)) in parcels.0.iter().zip(lots) {

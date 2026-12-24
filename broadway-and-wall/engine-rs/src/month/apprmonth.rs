@@ -92,7 +92,9 @@ fn weighted_median(xs: &[(f64, f64)]) -> f64 {
 /// times over with each month's rents, yields and queue for crews. Land does not trade like that. Owners hold to what they were
 /// told last (Genesove & Mayer, QJE 2001: an owner's ask leans on the old price), and appraisers move a value only part of the
 /// way to the newest evidence, which leaves an index of appraisals about as smooth as this (Geltner 1993; Quan & Quigley 1991).
-/// Kept in real dollars with the lot's own size: a lot cut up or joined to another is priced afresh.
+/// Kept in real dollars with the lot's own size: a lot cut up is priced afresh. A site joined of several starts from what its
+// lots were priced at (lots.rs resolve_only_on) and moves to what the evidence says of it as one site, but never under what
+// the lots are worth apart: whoever owns them all can still build on them, or sell them, one at a time.
 pub fn tick_land_kept(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let cpi = s.econ.cpi.map_or(1.0, |v| v.0);
     let toward = 1.0 - fmath::pow(0.5, 1.0 / LAND_HALF_LIFE_M);
@@ -100,11 +102,21 @@ pub fn tick_land_kept(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let snap = lots::TownSnap::new(st, p);
     let Some(m) = land::market_kept(&st.econ) else { return };
     let lp = value::LandPx::new(&st.econ, Some(&m));
+    let joined = lots::joined_lots(st);
     let read = super::lanes::read(st, &lp, &|b: &str| lots::resolve_rec_shared(p, st, &snap, b).map(|r| (*r).clone()), p.len(), 16, |lp, rec, i| {
         let mut r = rec(&p.0[i].0)?;
         if !(r.lotArea.0 > 0.0) { return None; }
         let was = r.landKept.take().filter(|k| k.1 == r.lotArea && k.0.0 > 0.0);
-        let now = lp.psf(&r) / cpi;
+        let mut now = lp.psf(&r) / cpi;
+        if let Some(kids) = joined.get(p.0[i].0.as_str()) {
+            let mut apart = 0.0;
+            for b in std::iter::once(p.0[i].0.as_str()).chain(kids.iter().copied()) {
+                let mut lot = lots::resolve_rec_on(p, st, None, &mut snap.clone(), b)?;
+                lot.landKept = None;
+                apart += lp.value(&lot) / cpi;
+            }
+            now = crate::jsnum::max(now, apart / r.lotArea.0);
+        }
         if !now.is_finite() { return was.map(|k| (k.0, r.lotArea)); }
         let psf = was.map_or(now, |k| k.0.0 + (now - k.0.0) * toward);
         (psf > 0.0).then(|| (JsNum(prec(psf, 6)), r.lotArea))

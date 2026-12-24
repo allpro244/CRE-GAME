@@ -184,6 +184,13 @@ fn assemble_lots(s: &mut GameState, bbls: &[String], payoff: bool) -> Outcome {
         let area = |b: &String| areas.iter().find(|(r, _)| r == b).map_or(0.0, |x| x.1);
         firmops::js_sort_by(&mut sorted, |a, b| area(b) - area(a));
         let parent = sorted[0].clone();
+        // Joining changes no appraisal: the site is carried at what its lots were until January appraises it (owner's rule:
+        // appraisals change in January and at no other time). Lots all still at cost stay at cost: their bases fold together.
+        let carried: Option<f64> = roots.iter().any(|r| s.holdings.get(r).is_some_and(|h| h.yrApprY.is_some())).then(|| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            roots.iter().map(|r| { let h = s.holdings.get(r).cloned(); h.map_or(0.0, |h| credit::owned_holding_value(s, &mut dv, p, &mut snap, &h)) }).sum()
+        });
         {
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
@@ -219,11 +226,9 @@ fn assemble_lots(s: &mut GameState, bbls: &[String], payoff: bool) -> Outcome {
         let rec = { let mut sn = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut sn, &parent).expect("site") };
         let deeds = site_deeds(s, &parent);
         let year = (s.month.0 / 12.0).floor();
-        if let Some(ph) = s.holdings.get(&parent).cloned() {
-            let mut dv = streetmonth::DeskViews::new(p);
-            let v = round(credit::live_holding_value(s, &mut dv, &rec, &ph));
+        if let Some(v) = carried {
             let h = s.holdings.get_mut(&parent).unwrap();
-            h.yrApprV = Some(JsNum(v)); h.yrApprY = Some(JsNum(year));
+            h.yrApprV = Some(JsNum(round(v))); h.yrApprY = Some(JsNum(year));
         }
         for d in &deeds {
             if *d == parent { continue; }
@@ -231,7 +236,7 @@ fn assemble_lots(s: &mut GameState, bbls: &[String], payoff: bool) -> Outcome {
         }
         let psf = { let mk = crate::month::land::market_of(&s.econ); crate::month::value::LandPx::new(&s.econ, mk.as_ref()).psf(&rec) };
         let loc = crate::fmt::to_locale_string;
-        let text = format!("Assembled · {} · {} lots merged into one {} sf site, {} sf floor plate. Land value is now ${}/sf.{}",
+        let text = format!("Assembled · {} · {} lots merged into one {} sf site, {} sf floor plate. Land ${}/sf.{}",
             rec.address, deeds.len(), loc(round(rec.lotArea.0)),
             loc(round(rec.lotArea.0 * 0.7)), crate::fmt::to_fixed(psf, 0), if pooled.is_empty() { "" } else { " The merged site stays pledged to the portfolio facility." });
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });

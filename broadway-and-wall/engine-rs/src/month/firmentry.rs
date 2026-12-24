@@ -27,6 +27,8 @@ pub fn firm_entry_pitch(s: &GameState) -> EntryPitch {
     for j in s.cityJobs.iter().flatten() { if month - j.startM.0 < 12.0 { traded += 1.0; } }
     let firms = s.rivals.iter().filter(|r| r.failedM.is_none() && r.builderProf.is_none()).count() as f64;
     let product = min(1.0, traded / max(1.0, firms) / T::DEPLOY_YR);
+    // TRIAL "entry": a test of the cause, not a rule to ship: investors back new firms whatever the town trades
+    let product = if super::trial::on("entry") { 1.0 } else { product };
     let thin = min(1.5, 1.0 / max(0.2, firmdeals::market_appetite(s)));
     let pitch = min(1.0, (if distress { T::DISTRESS_PITCH } else { leverage }) * product * thin);
     let slots = max(0.0, traded / T::DEPLOY_YR - firms);

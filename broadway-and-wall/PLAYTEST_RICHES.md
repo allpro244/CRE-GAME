@@ -10,7 +10,25 @@ The report below is the game as it was played, before any fix. The five things i
 | 4 | Joined lots keep their value | #1966 |
 | 5 | Three wrong screens | #1964 |
 
-Net worth after 20 years, Town, same bots, before and after all five:
+The rest of section 3 was fixed next:
+
+| Item | Now | Where |
+|---|---|---|
+| Bug 6, fund books | Building works, prices, sales and loans have their own lines | #1969 |
+| Bug 7, space left unleasable | The LOI, the open-items row and the Deals card say how much | #1969 |
+| Bug 8, several values | A building you own has one appraisal. Lender's appraisal and job cost are named as such | #1969 |
+| Bug 9, 29% or 27% under market | Not a bug: the two were read in different months, and the market had moved | |
+| Bug 10, wrong labels | All fixed | #1969 |
+| Bug 11, "Add $100M" | Off unless switched on in Settings | #1969 |
+| Two sets of fund terms | The one-building terms show only while such a deal is live | #1969 |
+| Fund cash earns nothing | Already fixed | #1962 |
+| Fast typing loses digits | Reproduced (1234567 read 34567) and fixed | #1969 |
+| Lenders switching on and off | Real, and right: they sit at the least capital they may hold, and what they can lend moves each month. The reason shown was wrong or missing, now fixed | `playerquote.rs` |
+| Section 4, item 5, purchase loans ignore the leases | The buyer's lender makes the refinance desk's cut. Over 892 loans on three seeds, buying lent 4.4 points more on average and 20 at most, now 0.1 and 4 | `test/buy-refi-loan.mjs` |
+
+Section 4, items 6 to 8 (a credit line that keeps a failed owner alive, asking 10% over, the size of a second fund) are choices about the design and were not changed.
+
+Net worth after 20 years, Town, same bots, before and after the first five:
 
 | Strategy | 12007/7 | 4242/11 | 31337/23 |
 |---|---|---|---|

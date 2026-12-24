@@ -167,7 +167,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         let noi = crate::month::room::in_place_noi(n, &rec, bbl, uw_basis);
         let nw = { let mut s2 = s.clone(); let mut dv = DeskViews::new(p); let mut snap = TownSnap::new(&s2, p); crate::month::networth::net_worth(&mut s2, &mut dv, p, &mut snap) };
         let appr = crate::month::planning::market_appraisal(n, p, &rec, bbl, Some(grade));
-        let loan = crate::month::balloon::originate(n, &prod, uw_basis, noi, lev, Some(grade), Some(rec.class.as_str()), stab, Some(nw), rec.buildSpec.map(|v| v.0), Some(appr), None);
+        let loan = crate::month::balloon::originate(n, &prod, uw_basis, noi, lev * bq.hair, Some(grade), Some(rec.class.as_str()), stab, Some(nw), rec.buildSpec.map(|v| v.0), Some(appr), None);
         let Some(mut loan) = loan else {
             return Err(format!("{} will not lend the {} it quoted. Use another lender or pay all cash.", prod.lender, money(bq.principal)));
         };

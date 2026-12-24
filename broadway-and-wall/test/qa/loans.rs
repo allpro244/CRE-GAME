@@ -59,7 +59,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             let rec=rec_of(p,&g,key);
             let h=at!(a,0,Holding);
             let c=balloon::debt_collateral(&mut g,&mut dv,p,&mut snap,&h,&rec);
-            let (mult,why)=balloon::collateral_haircut_why(&h,g.month.0,&g.econ,&rec);
+            let (mult,why)=balloon::collateral_haircut_why(&h.tenants,g.month.0,&g.econ,&rec);
             assert!(mult==c.hair);
             json!({"value":c.value,"noi":c.noi,"vacantDirt":c.vacant_dirt,"quoteClass":c.quote_class,"hair":{"mult":mult,"why":why},
                 "stab":c.stab.map(|v|json!({"noiYr":v.noi_yr,"value":v.value})),"costCap":c.cost_cap})
@@ -68,7 +68,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "haircut"=>{
             let mut h=at!(a,0,Holding);
             h.tenants=at!(a,1,Vec<Tenant>);
-            let (mult,why)=balloon::collateral_haircut_why(&h,num(a,2),&at!(a,3,Econ),&at!(a,4,ParcelRecord));
+            let (mult,why)=balloon::collateral_haircut_why(&h.tenants,num(a,2),&at!(a,3,Econ),&at!(a,4,ParcelRecord));
             json!({"mult":mult,"why":why})
         }
         "expectedPolicyAvg"=>json!(nation::expected_policy_avg(&at!(a,0,EconNat),num(a,1),a[2]==true,num(a,3))),

@@ -62,7 +62,8 @@ for (const [seed, density, plan] of [[1703, "village", 22], [41, "provincial", 2
       const terms = E.buyQuote(signed, P, bbl, ask, "harbor", 1);
       if (terms.bind !== "guarantor" || terms.equity > capital) continue;
       bound++;
-      assert.equal(terms.principal, capital);
+      // the limit, less what the lender holds back for the leases in place (as on a refinance)
+      assert.equal(terms.principal, Math.round(capital * terms.haircut));
       // An unsuccessful attempt must restore both cash and escrow for retry.
       const rejected = E.closeDeal(signed, P, bbl, "cash", 1);
       assert.ok(rejected.err);

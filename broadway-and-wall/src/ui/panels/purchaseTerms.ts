@@ -107,9 +107,14 @@ export function noLoanLine(p: Product | undefined, q: Quote, rec: Pick<ParcelRec
   return why ? `${p.lender}: ${why}.` : null;
 }
 
-/** Why the largest loan this lender offers is not larger. Null when there is no loan. */
+/** Why the largest loan this lender offers is not larger. Null when there is no loan. The lender sizes the loan first, then lends less on these leases. */
 export function loanLimitLine(p: Product | undefined, q: Quote, price: number): string | null {
   if (!(q.principal > 0)) return null;
+  const kept = q.haircut ?? 1;
+  if (kept >= 0.995) return limitLine(p, q, price);
+  return `${limitLine(p, { ...q, principal: q.principal / kept } as Quote, price)} Then ${Math.round((1 - kept) * 100)}% less${q.leasesWhy ? ` because ${q.leasesWhy}` : " for the leases in place"}.`;
+}
+function limitLine(p: Product | undefined, q: Quote, price: number): string {
   const got = `${Math.round((100 * q.principal) / Math.max(1, price))}%`;
   const usual = `${Math.round(q.ltvCap * 100)}%`;
   const tested = p?.floating ? " Tested at a stressed rate." : "";
@@ -117,7 +122,7 @@ export function loanLimitLine(p: Product | undefined, q: Quote, price: number): 
     case "guarantor": return `Max loan ${usd(q.principal)}, limited by firm net worth.`;
     case "appraisal": return `Sized on a ${usd(q.appraised ?? 0)} appraisal. The ${usd(q.overpay ?? 0)} above it is all equity.`;
     case "ltv": return `Max LTV ${usual}.`;
-    case "stab": return Math.abs(q.principal - STAB_LTV * q.stabValue) < 1
+    case "stab": return Math.abs(q.principal - STAB_LTV * q.stabValue) < 2
       ? `Max loan ${Math.round(STAB_LTV * 100)}% of ${usd(q.stabValue)} stabilized value.`
       : `Max LTV ${got}, sized on ${usd(q.stabValue)} stabilized value.`;
     case "dscr": return q.modelBound

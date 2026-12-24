@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "79097ff21e8f0a36",
+  "fnv": "6ee608f3cad7ef52",
   "month": 1,
   "cash": 2505701,
-  "why": "#1958: shops come at their own trade's sizes"
+  "why": "#1967: an empty building is worth what its buyers pay for it empty; #1968: a lot is asked at no less than a builder could pay (months 12 and 239)"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "217314ed36554e61",
+  "fnv": "e82c00322d33ede0",
   "month": 13,
   "cash": 1856760.0278334427,
-  "why": "#1958: shops come at their own trade's sizes"
+  "why": "#1967: an empty building is worth what its buyers pay for it empty; #1968: a lot is asked at no less than a builder could pay (months 12 and 239)"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "73cf4032d0b8d6bd",
+  "fnv": "c39cd69d8b96f7d7",
   "month": 61,
   "cash": 1978057.8807033922,
-  "why": "#1958: shops come at their own trade's sizes"
+  "why": "#1967: an empty building is worth what its buyers pay for it empty; #1968: a lot is asked at no less than a builder could pay (months 12 and 239)"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "aa9f484905f04ed5",
+  "fnv": "68eb7dfd99d01b90",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#1958: shops come at their own trade's sizes"
+  "why": "#1967: an empty building is worth what its buyers pay for it empty; #1968: a lot is asked at no less than a builder could pay (months 12 and 239)"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "3449289b95a806e7",
+  "fnv": "332279e0b73ade9e",
   "month": 240,
   "cash": 137929.68396876563,
-  "why": "#1958: shops come at their own trade's sizes"
+  "why": "#1967: an empty building is worth what its buyers pay for it empty; #1968: a lot is asked at no less than a builder could pay (months 12 and 239)"
  }
 }

@@ -25,7 +25,7 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
     let Some(h) = s.holdings.get(bbl).cloned() else { return empty() };
     let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return empty() };
     let coll = balloon::debt_collateral(s, dv, p, snap, &h, &rec);
-    let (hair, hair_why) = balloon::collateral_haircut_why(&h, s.month.0, &s.econ, &rec);
+    let (hair, hair_why) = balloon::collateral_haircut_why(&h.tenants, s.month.0, &s.econ, &rec);
     let (value, noi, dirt) = (coll.value, coll.noi, coll.vacant_dirt);
     let release = refi::release(s, dv, p, snap, bbl);
     let nw = networth::net_worth(s, dv, p, snap);

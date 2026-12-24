@@ -34,22 +34,23 @@ pub fn least_loan(s: &GameState, p: &Product) -> f64 { max(MIN_NEW_LOAN, qt::loa
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 
 /// value.ts concentration: the largest tenant's share of the roll
-fn concentration(h: &Holding) -> f64 {
+fn concentration(tenants: &[Tenant]) -> f64 {
     let (mut top, mut total) = (0.0, 0.0);
-    for t in &h.tenants { let a = t.rentPsf.0 * t.sf.0; total += a; if a > top { top = a; } }
+    for t in tenants { let a = t.rentPsf.0 * t.sf.0; total += a; if a > top { top = a; } }
     if total > 0.0 { top / total } else { 0.0 }
 }
 /// leasing.ts walt
-pub(crate) fn walt(h: &Holding, q: f64) -> f64 {
-    let tot = h.tenants.iter().fold(0.0, |a, t| a + t.sf.0);
+pub(crate) fn walt(h: &Holding, q: f64) -> f64 { walt_of(&h.tenants, q) }
+fn walt_of(tenants: &[Tenant], q: f64) -> f64 {
+    let tot = tenants.iter().fold(0.0, |a, t| a + t.sf.0);
     if tot == 0.0 || tot.is_nan() { return 0.0; }
-    h.tenants.iter().fold(0.0, |a, t| a + ((t.endM.0 - q) / 12.0) * t.sf.0) / tot
+    tenants.iter().fold(0.0, |a, t| a + ((t.endM.0 - q) / 12.0) * t.sf.0) / tot
 }
 /// value.ts industryConcentration: (the top trade's share, the stressed share, the top trade)
-fn industry_concentration(h: &Holding, e: &Econ) -> (f64, f64, Option<String>) {
+fn industry_concentration(tenants: &[Tenant], e: &Econ) -> (f64, f64, Option<String>) {
     let mut total = 0.0;
     let mut by: Vec<(&str, f64)> = Vec::new();
-    for t in &h.tenants {
+    for t in tenants {
         let a = t.rentPsf.0 * t.sf.0;
         total += a;
         let k = t.sector.as_str();
@@ -64,16 +65,16 @@ fn industry_concentration(h: &Holding, e: &Econ) -> (f64, f64, Option<String>) {
     (top_v / total, stressed / total, top)
 }
 /// debt.ts collateralHaircut(...).mult
-pub fn collateral_haircut(h: &Holding, month: f64, e: &Econ, rec: &ParcelRecord) -> f64 { collateral_haircut_why(h, month, e, rec).0 }
-/// debt.ts collateralHaircut: (mult, why)
-pub fn collateral_haircut_why(h: &Holding, month: f64, e: &Econ, rec: &ParcelRecord) -> (f64, Option<String>) {
-    if h.tenants.is_empty() { return (1.0, None); }
+pub fn collateral_haircut(h: &Holding, month: f64, e: &Econ, rec: &ParcelRecord) -> f64 { collateral_haircut_why(&h.tenants, month, e, rec).0 }
+/// debt.ts collateralHaircut: (mult, why), on the rent roll of a building held or being bought
+pub fn collateral_haircut_why(tenants: &[Tenant], month: f64, e: &Econ, rec: &ParcelRecord) -> (f64, Option<String>) {
+    if tenants.is_empty() { return (1.0, None); }
     let comm_sf = if rec.bldgArea.0 > 0.0 { max(0.0, min(1.0, lots::commercial_share(rec))) } else { 1.0 };
     if comm_sf <= 0.02 { return (1.0, None); }
-    let conc = concentration(h);
-    let w = walt(h, month);
+    let conc = concentration(tenants);
+    let w = walt_of(tenants, month);
     let (mut sf_tot, mut w_credit, mut roll_sf) = (0.0, 0.0, 0.0);
-    for t in &h.tenants {
+    for t in tenants {
         sf_tot += t.sf.0;
         w_credit += t.credit.0 * t.sf.0;
         if t.endM.0 - month <= 24.0 { roll_sf += t.sf.0; }
@@ -82,8 +83,8 @@ pub fn collateral_haircut_why(h: &Holding, month: f64, e: &Econ, rec: &ParcelRec
     let roll_share = if truthy(sf_tot) { roll_sf / sf_tot } else { 0.0 };
     let conc_hit = max(0.0, conc - 0.35) / 0.65 * if credit >= 1.6 && w >= 8.0 { 0.0 } else if credit >= 1.6 || w >= 5.0 { 0.05 } else { 0.10 };
     let roll_hit = max(0.0, roll_share - 0.5) / 0.5 * 0.10;
-    let (share, stressed, sector) = industry_concentration(h, e);
-    let ind_hit = (if h.tenants.len() >= 4 { max(0.0, share - 0.5) / 0.5 * 0.06 } else { 0.0 }) + stressed * 0.15;
+    let (share, stressed, sector) = industry_concentration(tenants, e);
+    let ind_hit = (if tenants.len() >= 4 { max(0.0, share - 0.5) / 0.5 * 0.06 } else { 0.0 }) + stressed * 0.15;
     let mult = max(0.75, 1.0 - comm_sf * (conc_hit + roll_hit + ind_hit));
     let pc = |x: f64| crate::fmt::to_fixed(x * 100.0, 0);
     let why = if mult >= 0.995 { None }

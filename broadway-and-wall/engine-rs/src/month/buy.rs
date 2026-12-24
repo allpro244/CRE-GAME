@@ -149,7 +149,8 @@ pub struct BuyQuote {
     pub principal: f64, pub rate_pct: f64, pub sheet_pct: Option<f64>, pub equity: f64, pub deposits: f64, pub cap_premium: f64, pub points_fee: f64,
     pub bind: &'static str, pub ltv_cap: f64, pub uw_dscr: f64, pub appraised: f64, pub uw_basis: f64, pub overpay: f64, pub all_in_pct: f64,
     pub uw_noi: f64, pub model_bound: bool, pub req_dscr: f64, pub stab_value: f64, pub stab_noi: f64,
-    pub sheet_why: Option<String>, pub advance_why: Option<String>, pub guarantor_why: Option<String>,
+    /// the share of its loan the lender keeps lending on these leases (balloon.rs collateral_haircut_why), and why less than all
+    pub hair: f64, pub hair_why: Option<String>, pub sheet_why: Option<String>, pub advance_why: Option<String>, pub guarantor_why: Option<String>,
 }
 fn nw(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>) -> f64 {
     let mut dv = super::streetmonth::DeskViews::new(p);
@@ -161,7 +162,7 @@ pub fn buy_quote(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     let rec = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl) };
     let closing = round(price * super::tables::BUY_CLOSING);
     let deposits = incoming_deposits(s, bbl);
-    let base = BuyQuote { equity: price + closing - deposits, deposits, bind: "none", uw_basis: price, ..Default::default() };
+    let base = BuyQuote { equity: price + closing - deposits, deposits, bind: "none", uw_basis: price, hair: 1.0, ..Default::default() };
     let Some(rec) = rec.filter(|_| product != "cash") else { return base };
     let Some(prod) = qt::product_by_id(product).filter(|p| !p.mezz) else { return BuyQuote { bind: "closed", ..base }; };
     let grade = conveyed_grade(s, &rec, bbl);
@@ -176,7 +177,14 @@ pub fn buy_quote(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     let uw_noi = super::room::in_place_noi(s, &rec, bbl, uw_basis);
     let g1 = nw(s, p);
     let q = pq::quote(s, &prod, uw_basis, uw_noi, Some(rec.class.as_str()), stab, Some(grade), Some(g1), Some(appraised));
-    let levered = round(q.principal * max(0.0, min(1.0, lev)));
+    // The refinance desk lends less on one tenant's rent, on leases about to end and on a shrinking industry: the same
+    // rent roll is in front of the lender at the purchase, wherever the seller has shown it.
+    let (hair, hair_why) = match super::holding::disclosure_for(s, bbl).and_then(|d| d.roll) {
+        Some(roll) => super::balloon::collateral_haircut_why(roll, s.month.0, &s.econ, &rec),
+        None => (1.0, None),
+    };
+    let offered = round(q.principal * hair);
+    let levered = round(offered * max(0.0, min(1.0, lev)));
     if levered < max(super::tables::MIN_ACQ_LOAN, qt::loan_min(s, &prod)) {
         // your net worth, or the lender's own reason; a dial turned down meets the least it lends
         let why = if q.guarantor_constrained == Some(true) && lev >= 1.0 { "guarantor" } else if levered > 0.0 { "minloan" } else { q.none_why.unwrap_or("minloan") };
@@ -199,7 +207,7 @@ pub fn buy_quote(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
         else if overpay > price * 0.005 { "appraisal" }
         else { "ltv" };
     BuyQuote {
-        principal, rate_pct: rate, sheet_pct: Some(sheet), equity: price - principal + closing + cap_premium + points_fee - deposits, deposits, cap_premium, points_fee,
+        hair, hair_why, principal, rate_pct: rate, sheet_pct: Some(sheet), equity: price - principal + closing + cap_premium + points_fee - deposits, deposits, cap_premium, points_fee,
         bind, ltv_cap, uw_dscr: q.uw_dscr.unwrap_or(0.0), sheet_why: q.sheet_why.clone(), advance_why: q.advance_why.clone(), all_in_pct: all_in_cost_pct(s, &prod, rate),
         guarantor_why: q.guarantor_why.clone(), appraised, uw_basis, overpay, uw_noi,
         model_bound: q.model_constrained == Some(true) || (prod.bridge && q.dscr_constrained),

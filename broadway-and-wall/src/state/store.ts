@@ -3335,7 +3335,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       const prepared = r.state ? { ok: true as const, state: r.state } : raw ? await prepareResume(raw) : null;
       if (!prepared?.ok) {
         set({ phase: "menu", building: null });
-        toast(prepared && !prepared.ok && prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : "That save is from an older version of the game and cannot be opened.", "err");
+        toast(!prepared || prepared.ok ? "That save could not be opened." : prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : `That save cannot be opened: ${prepared.reason}.`, "err");
         return;
       }
       const rebuilt = await rebuildTown(prepared.state,

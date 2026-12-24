@@ -7,6 +7,7 @@
     "node test/page-parts.mjs",
     "node test/page-back.mjs",
     "node test/money-warnings.mjs",
+    "node test/save-refusals.mjs",
     "node test/page-walk.mjs",
     "HZ=120 node test/career-stress.mjs",
     "CONSERVE_FULL=1 node test/conserve.mjs",

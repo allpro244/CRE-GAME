@@ -132,7 +132,7 @@ export default function GamePanels() {
       }
       if (st.advancing) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;      // (Ctrl+Y is redo at the Build desk, not a year)
-      const wantsTime = e.code === "KeyY" || e.code === "KeyN";
+      const wantsTime = e.code === "KeyT" || e.code === "KeyY" || e.code === "KeyN";
       if (wantsTime && onScreen(".modal-backdrop")) {
         e.preventDefault();
         useStore.setState({
@@ -140,7 +140,8 @@ export default function GamePanels() {
         });
         return;
       }
-      if (e.code === "KeyY") st.advanceYear();
+      if (e.code === "KeyT") { if (!e.repeat) void st.advance(); }
+      else if (e.code === "KeyY") st.advanceYear();
       else if (e.code === "KeyN") st.advanceUntil();
     };
     window.addEventListener("keydown", onKey);

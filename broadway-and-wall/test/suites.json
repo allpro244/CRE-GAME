@@ -19,6 +19,8 @@
     "node test/ground-retail.mjs",
     "node test/insolvency-sale.mjs",
     "node test/paydown.mjs",
+    "node test/purchase-terms.mjs",
+    "node test/seeker-fit.mjs",
     "node test/jv.mjs",
     "node test/coinvest.mjs",
     "node test/standing.mjs",

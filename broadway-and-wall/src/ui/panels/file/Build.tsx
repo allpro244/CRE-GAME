@@ -1289,7 +1289,7 @@ function MoneySheet({ d, onStudy, onAll }: { d: DeskScheme; onStudy?: () => void
     p.interestReserve > 0 && line("Interest reserve", p.interestReserve, cost, p.sf),
     p.pointsCost > 0 && line("Lender's fee", p.pointsCost, cost, p.sf),
     d.hedge > 0 && line(d.takeout === "fixed" ? "Rate lock" : "Rate cap", d.hedge, cost, p.sf),
-    line("Land", land, cost, p.sf),
+    line(p.landCarry > 500 ? "Land, incl. carry" : "Land", land, cost, p.sf),
     line("Total cost", cost, 0, p.sf, { total: true }),
   ].filter(Boolean);
   // (what is kept back comes on top of the cost, and so does a land loan paid off at the start: with them it is the strip's "Equity")

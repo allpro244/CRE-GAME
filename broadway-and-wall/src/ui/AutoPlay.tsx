@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useStore } from "@/state/store";
 import { onScreen } from "@/ui/onScreen";
 import { stopAt, stopRuleData } from "@/iface/gen/sim";
+import { settleReads } from "@/state/nativeReads";
 import { beatsBetween } from "@/iface/gen/storyline";
 
 /** Headline stops spent this quarter — the pacing cap for a spectator. */
@@ -26,7 +27,7 @@ export default function AutoPlay() {
     const pause = (why: string, attnKey?: string, critical?: boolean) => {
       useStore.setState({ autoplay: 0, toast: { text: `Paused: ${why}`, kind: critical ? "critical" : "ok", at: Date.now(), attnKey } });
     };
-    const step = () => {
+    const step = async () => {
       if (cancelled) return;
       const st = useStore.getState();
       if (!st.autoplay || !st.game || !st.parcels) return;
@@ -47,17 +48,21 @@ export default function AutoPlay() {
       }
       const prev = st.game;
       // the rule as data (Rust answers both calls through the interface switch); stopAt reads it on the next month
-      const parcels = st.parcels, rule = stopRuleData(prev, parcels, st.cardSeen);
+      const parcels = st.parcels;
+      const rule = await settleReads(() => stopRuleData(prev, parcels, st.cardSeen), () => useStore.getState().game === prev);
+      if (cancelled) return;
+      if (!rule) { timer = setTimeout(step, 60); return; }   // a decision went in meanwhile: from the state it left
       // The month closes in the sim worker; the map keeps drawing meanwhile.
       // The pace runs from the moment the month is on screen, so a slow tick
       // shortens the wait rather than stacking on top of it.
       const t0 = performance.now();
-      void st.advance({ quiet: true }).then(() => {
+      void st.advance({ quiet: true }).then(async () => {
         if (cancelled) return;
         const next = useStore.getState().game;
         if (next && next !== prev) {
           // A spectator is not at the desk: nothing of the player's stops the clock.
-          const why = next.spectator ? undefined : stopAt(rule, next, parcels);
+          const why = next.spectator ? undefined : await settleReads(() => stopAt(rule, next, parcels), () => useStore.getState().game === next);
+          if (cancelled) return;
           if (why) { pause(why.label, why.key, why.critical); return; }
           // BUT THE CITY'S STORY DOES (COMPETITORS_PLAN.md §7): a spectator's
           // clock stops on a headline beat — a firm going under, falling into

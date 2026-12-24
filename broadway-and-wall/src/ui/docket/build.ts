@@ -20,8 +20,8 @@ import { cannotSign, letterRead, loiMarketPsf, signingFunds, signingWords, stran
 import { currentAskPsfYr } from "@/iface/gen/absorption";
 import { dominantUse } from "@/iface/gen/mix";
 import { ASK_GAP_BAD } from "@/ui/panels/file/read";
-import { equityCureNeed, dscr } from "@/iface/gen/debt";
-import { nextCovenantTestMonth } from "@/shared/debt";
+import { contractLastM, loanTests, ratioOf, testLine } from "@/state/moneyAhead";
+import type { MonthNote } from "@/state/moneyCards";
 import { buyBoxSet, suggestBuyBox } from "@/iface/gen/buybox";
 import { fundableNow } from "@/iface/gen/credit";
 import { usd } from "@/ui/format";
@@ -135,6 +135,8 @@ export function buildDocket(
   snooze: Record<string, number>,
   /** The tail row expands the docket: nothing is capped once asked for. */
   all = false,
+  /** What the month brought that no state field keeps (state/moneyCards.ts). */
+  notes: readonly MonthNote[] = [],
 ): DocketItem[] {
   const items: DocketItem[] = [];
   const month = game.month;
@@ -186,6 +188,9 @@ export function buildDocket(
   // (attentionItems keys it per deed) — folding is only what the desk shows.
   const sweeps: { bbl: string; label: string; key: string }[] = [];
   const rolls: { bbl: string; label: string; key: string }[] = [];
+  // FIRST LOOKS FOLD (first time player 11). Five brokers' first looks, all "this month" and all in red, pushed a
+  // building's only tenant leaving off the list. Two or more are one row.
+  const looks: { label: string; due?: number; attnKey: string }[] = [];
   const attn = attentionItems(game, parcels);
   const have = () => fundableNow(game, parcels!);
   // LETTERS FOLD BY BUILDING AND USE (playtest F4). Nine letters for the same
@@ -209,6 +214,10 @@ export function buildDocket(
     if (head === "loi" && folded.has(Number(a.key.slice(4)))) continue;
     if (head === "sweep") { sweeps.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "balloon" && a.key.endsWith(":rolls")) { rolls.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
+    if (head === "early-look") { looks.push({ label: a.label, due: a.lastM, attnKey: a.key }); continue; }
+    // A CONTRACT HAS A LAST MONTH (click count 1): with none on its row it sat under Notices and could be put off past
+    // the closing, and the deposit went.
+    const deal = head === "contract" ? game.talks?.[a.key.slice(9)] : undefined;
     const leaseId = a.key.startsWith("loi:") ? Number(a.key.slice(4)) : undefined;
     const letter = leaseId !== undefined ? game.lois.find((l) => l.id === leaseId) : undefined;
     // A LETTER FAR UNDER MARKET (playtest M5): a tenant offers what the
@@ -228,14 +237,14 @@ export function buildDocket(
       cat: catForKey(a.key),
       // A critical item (missed payments, an accelerated facility, a seized
       // bank) cannot be snoozed: "Later" on it hid a three-month receiver window.
-      urgent: urgentKey(a.key) || a.critical || (letter?.referred ? true : undefined),
+      urgent: urgentKey(a.key) || a.critical || (letter?.referred || (deal && contractLastM(deal) <= month) ? true : undefined),
       title: a.label,
       // THE TERMS ON THE ROW. Sign / Counter / Decline sat on a line that
       // said only "LOI from X" — a blind decision. The letter's own size,
       // term, rent against the market the Deals desk quotes, and the cheque
       // to sign it, in one line; the leasing desk's reason after it.
       sub: letter ? letterTerms(letter) + (askLow ? ". Your asking rent is below market" : "")
-        : ask ? askTerms(ask) : undefined,
+        : ask ? askTerms(ask) : deal?.deposit ? `Deposit at risk ${usd(deal.deposit)}` : undefined,
       attnKey: a.key,
       // THE VERBS ON THE ROW (UI_IMPROVEMENTS_PLAN §2): a letter is answered
       // from the map, plan or no plan; Counter still opens its own box on Deals.
@@ -245,13 +254,19 @@ export function buildDocket(
       prelease: letter?.kind === "prelease" || undefined,
       final: letter?.stage === "countered" || letter?.countered || undefined,
       askFix: farUnder ? letter!.bbl : undefined,
-      due: a.lastM,
+      due: a.lastM ?? (deal && contractLastM(deal)),
       askId: ask?.id,
       askOff: ask && parcels && have() < ASK_FEE_MIN
         ? `Legal fee from ${usd(ASK_FEE_MIN)}. Cash and credit ${usd(Math.max(0, have()))}.` : undefined,
-      bbl: letter?.bbl,
+      bbl: letter?.bbl ?? ask?.bbl,   // (the news of the same request then yields to this row)
       page: letter ? "deals" : undefined,
     });
+  }
+
+  if (looks.length === 1) items.push({ key: looks[0].attnKey, attnKey: looks[0].attnKey, cat: "deals", title: looks[0].label, due: looks[0].due });
+  else if (looks.length) {
+    const first = Math.min(...looks.map((l) => l.due ?? month));
+    items.push({ key: `early-looks:${looks.map((l) => l.attnKey.split(":")[1]).sort().join(",")}`, cat: "deals", title: `${looks.length} brokers' first looks, the first ends ${monthLabel(first)}`, sub: looks.map((l) => addr(l.attnKey.split(":")[1])).join(", "), due: first, page: "market" });
   }
 
   for (const ls of letterGroups.values()) {
@@ -282,31 +297,22 @@ export function buildDocket(
     });
   }
 
-  // THE NEXT CURE CHEQUE, WHEN IT IS LARGE (playtest I2). A failed coverage
-  // test takes principal out of cash in silence until the month it lands.
-  // When the cheque the next test would write (same sizing, equityCureNeed)
-  // is more than 5% of cash, the docket says so ahead of time. 5% is a
-  // display threshold: a cheque a principal would want to hear about first.
-  if (parcels && !game.noAutoCure) {
-    for (const [bbl, h] of Object.entries(game.holdings)) {
-      const loan = h.loan;
-      const testM = nextCovenantTestMonth(month, loan ?? undefined);
-      const rec = loan ? parcels[bbl] : undefined;
-      if (!loan || !rec || loan.minDSCR <= 0 || month < (loan.holidayUntilM ?? loan.originM + 12)) continue;
-      const d = dscr(rec, game, h);
-      if (d === null || d <= 0 || d >= loan.minDSCR) continue;
-      const need = equityCureNeed(rec, game, h, parcels);
-      if (need <= 0.05 * Math.max(1, game.cash)) continue;
+  // THE NEXT PAYDOWN, WHEN IT IS LARGE (playtest I2; first time player 1). A failed loan test takes principal out of
+  // cash. The row is up from the first month the building fails, in the loan's free first year too, for coverage and
+  // for loan to value (moneyAhead.ts), and is red: it cannot be put off, because the test will not be.
+  if (parcels) {
+    for (const t of loanTests(game, parcels)) {
+      const loan = game.holdings[t.bbl].loan!, key = `loan-test:${t.bbl}`;
       items.push({
-        key: `cure:${bbl}:${testM}`,
-        cat: "capital",
-        title: need > Math.max(0, game.cash) ? `${addr(bbl)}: ${monthLabel(testM)} DSCR test needs about ${usd(need)}, more than your cash`
-          : `${addr(bbl)}: ${monthLabel(testM)} DSCR test takes about ${usd(need)} of cash`,
-        sub: `DSCR ${d.toFixed(2)}x, min ${loan.minDSCR.toFixed(2)}x. ${need > Math.max(0, game.cash) ? "No automatic paydown; the lender starts a cash sweep" : "Loan paid down automatically"}${loan.curedPaid ? `. ${usd(loan.curedPaid)} paid so far` : ""}`,
-        bbl,
+        key, attnKey: key, cat: "capital", bbl: t.bbl,
+        urgent: game.noAutoCure ? undefined : true,
+        due: t.testM - 1,
+        title: testLine(t, addr(t.bbl), !game.noAutoCure),
+        sub: `${t.kind} ${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}. ${game.noAutoCure ? "Automatic paydown is off" : t.need > t.have ? "If short, nothing is paid and the lender sweeps cash flow" : "Paid automatically. Pay down, refinance or sell first"}${loan.curedPaid ? `. ${usd(loan.curedPaid)} paid so far` : ""}`,
       });
     }
   }
+  for (const n of notes) if (n.m === month) items.push({ key: n.key, attnKey: n.key, cat: "capital", title: n.title, sub: n.sub });
 
   // A TENANT WHO LEFT, FOR ONE MONTH (playtest I1). A departure at term was
   // a news line and nothing else; the deed's record keeps it (history.ts
@@ -480,7 +486,7 @@ export function buildDocket(
   // (e2) FIRST LOOKS WITH NO BOX. Every broker's first look you could
   // afford stops the clock as it lapses until you say what you buy. Offer
   // the box your own book implies, one click, instead of a blank form.
-  if (parcels && !buyBoxSet(game.buyBox) && live.some((it) => it.key.startsWith("early-look:") || it.key.startsWith("broker:"))) {
+  if (parcels && !buyBoxSet(game.buyBox) && live.some((it) => it.key.startsWith("early-look") || it.key.startsWith("broker:"))) {
     const box = suggestBuyBox(game, parcels);
     const key = `buybox-offer:${Math.floor(month / 12)}`;
     if (box && !((snooze[key] ?? -1) > month)) {
@@ -520,7 +526,9 @@ export function buildDocket(
   // WHAT WANTS AN ANSWER COMES FIRST (UI_IMPROVEMENTS_PLAN §2): anything
   // urgent, then anything with a deadline, soonest first; the rest after, in
   // the causal order. The rail draws the two groups from this order.
-  const owed = (it: DocketItem) => (it.urgent ? 0 : it.due !== undefined ? 1 : 2);
+  // Your own buildings and contracts before what is only offered to you, whatever its date (first time player 11).
+  const offered = (it: DocketItem) => /^(early-looks?|broker|watch|reo|note|private-ask|private-borrow|street-book|take-private|buybox-offer)\b/.test(it.key);
+  const owed = (it: DocketItem) => it.urgent ? 0 : (it.due !== undefined ? 1 : 3) + (offered(it) ? 1 : 0);
   live.sort((a, b) => (b.nudge ? 1 : 0) - (a.nudge ? 1 : 0) || owed(a) - owed(b)
     || (a.due !== undefined && b.due !== undefined ? a.due - b.due : 0) || CAT_ORDER[a.cat] - CAT_ORDER[b.cat]);
 

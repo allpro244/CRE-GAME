@@ -2,6 +2,7 @@ import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
 import { loiNeedsPrincipal } from "@/iface/gen/leasing";
+import { loanTests, testLine } from "@/state/moneyAhead";
 
 /**
  * THE NEXT CLOCK.
@@ -42,6 +43,8 @@ export function nextDue(g: GameState, parcels: ParcelTable | null): NextDue | nu
   if (g.facility && g.facility.maturityM - g.month <= 12) {
     out.push({ m: g.facility.maturityM, what: "Loan", title: `Portfolio facility with ${g.facility.lender} due ${monthLabel(g.facility.maturityM)}.` });
   }
+  // a test that takes cash (click count 3): a loan 11 months off showed here, and a $166K test next month did not
+  if (parcels && !g.noAutoCure) for (const t of loanTests(g, parcels)) out.push({ m: t.testM, what: "Loan test", title: `${testLine(t, addr(t.bbl))}.`, key: `loan-test:${t.bbl}`, bbl: t.bbl });
   for (const w of Object.values(g.workouts ?? {})) {
     out.push({ m: w.decideM, what: w.stage === "foreclosure" ? "Auction" : "Lender", title: w.stage === "foreclosure" ? `${w.lender} auctions ${addr(w.bbl)} in ${monthLabel(w.decideM)}.` : w.stage === "forbearance" ? `Loan on ${addr(w.bbl)} extended to ${monthLabel(w.decideM)}.` : `${w.lender} can file for foreclosure on ${addr(w.bbl)} from ${monthLabel(w.decideM)}.`, bbl: w.bbl });
   }

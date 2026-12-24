@@ -275,7 +275,7 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
             Some(stance::private(s, p, h, &rec, bbl, f.f, v, Some(&f), Some(view.noi_pre)))
         }),
         (None, Some(h)) if vacant => {
-            let read = crate::month::deskcalls::owner_ask_psf(&lp, &rec, &s.econ) * rec.lotArea.0;
+            let read = crate::month::maturities::Town::new(s, p).read(s, |lp, recs, lot_for| crate::month::deskcalls::lot_worth(s, lp, recs, &rec, h, lot_for(&rec).as_ref()));
             Some(stance::private(s, p, h, &rec, bbl, read, crate::month::value::asset_value(&lp, &rec, &s.econ, crate::month::holding::initial_condition(&rec), None), None, None))
         }
         // nobody with a price: a lender sells what it takes back on the open market, and City Hall by its own process

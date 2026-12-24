@@ -2,6 +2,14 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## Playtest fixes (2026-12-24, PLAYTEST_RICHES.md)
+- [x] Section 6's five fixes are built: #1964 to #1967, and lots asked at what a builder could pay (`test/lot-asks.mjs`).
+- [ ] With empty buildings valued as empty, 12% more firms failed over 20 years (12 towns). With the land fix 6% fewer did. Not studied further.
+- [ ] Private owners who have not had a lot valued lately still sell off-market on their own belief of its price.
+- [ ] A listing keeps its building's ask after the building is gone (12007/7, 1000230001, month 58). Not fixed.
+- [ ] No scheme builds on only part of a joined site.
+- [ ] Tests that already failed before these fixes: memo-purity, valuation-life, lease-up-cost, leaseup-reserve, property-market, assemble, assemble-build, bank-lot-build, land-appraisal-check, listing-terms, opening-land-survey, ownership, seller-stats. residual-recon and offmarket run past three minutes. `contracts.rs` and `height.rs` in engine-rs/tests do not compile.
+
 ## Construction cost (2026-12-22, CONSTRUCTION_COST_FINDINGS.md)
 - [x] The owner left the picks to the agent (2026-12-22). Fixes 1, 2, 3, 4, 6, 7 and 8 are built (#1911, #1912; section 9).
 - [ ] Left for their own study: 5 (a lot's hidden luck number), 9 (busy builders run late: no source for the size), 10 (city cost level), 11 (trades' productivity), 12 (parking, elevator and facade lines).

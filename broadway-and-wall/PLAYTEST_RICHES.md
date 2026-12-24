@@ -1,6 +1,25 @@
 # Get rich playtest, December 2026
 
-Report only. No game code was changed.
+The report below is the game as it was played, before any fix. The five things in section 6 were fixed afterwards:
+
+| # | Fixed | Where |
+|---|---|---|
+| 1 | An empty building is worth, and borrows on, what its buyers pay for it empty | #1967 |
+| 2 | A lot is asked at no less than a builder could pay for it. The least its owner takes is unchanged | `test/lot-asks.mjs` |
+| 3 | Bids expire | #1965 |
+| 4 | Joined lots keep their value | #1966 |
+| 5 | Three wrong screens | #1964 |
+
+Net worth after 20 years, Town, same bots, before and after all five:
+
+| Strategy | 12007/7 | 4242/11 | 31337/23 |
+|---|---|---|---|
+| Buy listed lots, relist | $11.55M, now $6.04M | $15.72M, now $6.59M | $4.59M, now $1.61M |
+| Build, sell on opening day | $27.05M, now $15.08M | $6.93M, now $8.43M | $11.25M, now $7.51M |
+| Build, lease, sell after 6 months | $29.27M, now $0.71M | $17.69M, now $9.72M | $19.46M, now $14.39M |
+| Buy and hold | $4.30M, now $6.38M | $5.51M, now $2.30M | $0.20M, now bankrupt, month 205 |
+
+Flipping lots still beats holding on two of three seeds. What is left is land rising while you hold it: lots now sell for 6% to 16% over their appraisal that day. Three seeds are few, and one bad building moves a run by millions.
 
 **How it was played**
 

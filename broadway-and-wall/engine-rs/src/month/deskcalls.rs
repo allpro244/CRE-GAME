@@ -110,6 +110,13 @@ pub fn assemblage_pressure(s: &GameState, bbl: &str, owner: Option<usize>) -> f6
     held as f64 / nbrs.len() as f64
 }
 
+/// What a private owner thinks its lot is worth when somebody calls: its own read of the land price, and where it has had
+/// it valued lately, no less than what the valuer said it would bring (bidround.rs lot_opinion).
+pub fn lot_worth(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, rec: &ParcelRecord, h: &Holder, lot: Option<&super::firmplans::Lot>) -> f64 {
+    let own = owner_ask_psf(lp, rec, &s.econ) * rec.lotArea.0;
+    if stance::advice(stance::valued_m_ago(s, h, &rec.bbl)).1 { max(own, super::bidround::lot_opinion(s, lp, recs, rec, own, lot)) } else { own }
+}
+
 /// actions.ts ownerAnswersCall's answer.
 #[derive(Clone, Debug)]
 pub struct OwnerAnswer { pub reserve: f64, pub quotes: bool, pub ask: Option<f64>, pub value: f64, pub unadvised: f64 }
@@ -142,14 +149,16 @@ pub fn owners_answer(s: &mut GameState, p: &P, calls: &[(&ParcelRecord, Option<&
     // the deed's value, and what its owner takes before the caller's hold on the block
     let bases: Vec<Option<(f64, stance::Stance)>> = {
         let (s, town) = (&*s, super::maturities::Town::new(s, p));
-        town.read(s, |lp, recs, _| lanes::read(s, lp, recs, calls.len(), 2, |lp, _, k| {
+        town.read(s, |lp, recs, lot_for| {
+            let lots: Vec<_> = calls.iter().zip(&asks).map(|((rec, ..), a)| match a { Some((_, false)) => lot_for(rec), _ => None }).collect();
+            lanes::read(s, lp, recs, calls.len(), 2, |lp, recs, k| {
             let ((rec, ..), (held, building)) = (calls[k], asks[k]?);
             let val = value::asset_value(lp, rec, &s.econ, holding::initial_condition(rec), None);
-            if !building { return Some((val, stance::private(s, p, held, rec, &rec.bbl, owner_ask_psf(lp, rec, &s.econ) * rec.lotArea.0, val, None, None))); }
+            if !building { return Some((val, stance::private(s, p, held, rec, &rec.bbl, lot_worth(s, lp, recs, rec, held, lots[k].as_ref()), val, None, None))); }
             let (view, v) = holderfloor::holder_view(s, lp, rec, &rec.bbl, Some(&held.id))?;
             let f = holderfloor::holder_floor(s, p, &mut super::lots::TownSnap::new(s, p), lp, held, rec, &rec.bbl, &view, v, None)?;
             if f.f > 0.0 { Some((val, stance::private(s, p, held, rec, &rec.bbl, f.f, v, Some(&f), Some(view.noi_pre)))) } else { None }
-        }))
+        })})
     };
     for (bbl, prior) in lent { match prior { Some(a) => s.approaches.set(bbl, a), None => { s.approaches.remove(bbl); } } }
     calls.iter().zip(&asks).zip(bases).map(|((&(rec, _, caller), ask), base)| {

@@ -14,16 +14,16 @@ Report first, fixes after: the "Fixed in" column says where. The test scripts ar
 
 | # | Fault | Reachable on screen | Kind | Fixed in |
 |---|---|---|---|---|
-| 1 | Sell the land under a building, then sell the building at its full price | Yes, done with the real buttons up to the bids | Money from nothing | #PRNUM |
-| 2 | Accepting a package bid crashes the engine if two of its lots were joined after listing | Yes, done | Crash | #PRNUM |
-| 3 | Sell a joined lot in a package and keep its land in your site | Yes, same steps as 2 | Land counted twice | #PRNUM |
-| 4 | A tenant can sign a lease in a building being converted. It pays rent in a building site, then vanishes at opening with its deposit | Yes, also by auto-lease | Lost lease, money with no ledger line | #PRNUM |
-| 5 | A building under conversion can back the portfolio loan. It ends up with two mortgages | Yes | Double pledge | #PRNUM |
-| 6 | Listing buildings as a package cancels signed sale contracts, free and without a word | Yes, done | Broken contract | #PRNUM |
+| 1 | Sell the land under a building, then sell the building at its full price | Yes, done with the real buttons up to the bids | Money from nothing | #1982 |
+| 2 | Accepting a package bid crashes the engine if two of its lots were joined after listing | Yes, done | Crash | #1982 |
+| 3 | Sell a joined lot in a package and keep its land in your site | Yes, same steps as 2 | Land counted twice | #1982 |
+| 4 | A tenant can sign a lease in a building being converted. It pays rent in a building site, then vanishes at opening with its deposit | Yes, also by auto-lease | Lost lease, money with no ledger line | #1982 |
+| 5 | A building under conversion can back the portfolio loan. It ends up with two mortgages | Yes | Double pledge | #1982 |
+| 6 | Listing buildings as a package cancels signed sale contracts, free and without a word | Yes, done | Broken contract | #1982 |
 | 7 | "Call me in undefined 2009" | Yes | Wrong text | Open |
 | 8 | An old save is refused with engine text cut off mid word | Yes, done | Unclear message | Open |
 | 9 | A broken save file imports as good and shows as "undefined NaN" | Yes, done | Bad list row | Open |
-| 10 | Buying out tenants, or signing a lease, can take cash below zero | Yes | Wrong affordability check | #PRNUM |
+| 10 | Buying out tenants, or signing a lease, can take cash below zero | Yes | Wrong affordability check | #1982 |
 
 None of these is in TODO.md, PLAYTEST_BUGS.md or PLAYTEST_RICHES.md. (Bug 2 in PLAYTEST_RICHES.md was also about joined lots, but about their value, and that part is fixed and holds.)
 

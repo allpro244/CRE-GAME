@@ -107,7 +107,7 @@ impl Tally {
 }
 
 /// One deed's sale as its firm reads it, a share of the seller's own read of the market.
-struct Read { group: &'static str, in_use: f64, tax: f64, cost: f64, pen: f64, redeploy: f64, reserve: f64, top: f64, second: f64, bids: usize }
+struct Read { worth: f64, short: bool, lots: usize, group: &'static str, in_use: f64, tax: f64, cost: f64, pen: f64, redeploy: f64, reserve: f64, top: f64, second: f64, bids: usize }
 
 fn census(s: &GameState, p: &JsMap<ParcelRecord>, every: usize) -> Value {
     let town = Town::new(s, p);
@@ -130,11 +130,12 @@ fn census(s: &GameState, p: &JsMap<ParcelRecord>, every: usize) -> Value {
                 if !(t.read > 0.0) { return None; }
                 let li = bidround::RoundListing { bbl: b.clone(), ask: t.read, floor: Some(0.0), ..Default::default() };
                 let (bids, _, _) = bidround::bid_round(s, lp, recs, &rec, &li, lot.as_ref(), None);
+                let worth = bids.iter().map(|x| x.max).fold(0.0, f64::max);
                 let mut tops: Vec<f64> = bids.iter().map(|x| crate::jsnum::min(x.max, x.afford)).collect();
                 tops.sort_by(|a, b| b.total_cmp(a));
                 let h = seller::deed_held_m(s, r, b) / 12.0;
                 let group = match plan { None => "keeper", Some(y) if h > y => "past", Some(_) => "inPlan" };
-                Some(Read { group, in_use: t.in_use / t.read, tax: seller::gains_tax_on(s, lp, r, b, Some(&rec), t.in_use) / t.read,
+                Some(Read { worth: worth / t.read, short: worth >= t.reserve && tops.first().copied().unwrap_or(0.0) < t.reserve, lots: (t.read / s.econ.costIdx.0 / 1e5) as usize, group, in_use: t.in_use / t.read, tax: seller::gains_tax_on(s, lp, r, b, Some(&rec), t.in_use) / t.read,
                     cost: firmplans::street_sale_cost(t.in_use, s) / t.read, pen: super::rivaldebt::exit_penalty(s, r, b) / t.read,
                     redeploy: seller::redeploy_cost(s, r, t.in_use) / t.read, reserve: t.reserve / t.read,
                     top: tops.first().copied().unwrap_or(0.0) / t.read, second: tops.get(1).copied().unwrap_or(0.0) / t.read, bids: bids.len() })
@@ -152,7 +153,7 @@ fn census(s: &GameState, p: &JsMap<ParcelRecord>, every: usize) -> Value {
             // why it is not for sale: it would list; else keeping beats its own read of the market before any cost; else the costs of selling
             "lists": n(&|x| x.reserve <= 1.0), "keepWins": n(&|x| x.reserve > 1.0 && x.in_use >= 1.0), "costsBlock": n(&|x| x.reserve > 1.0 && x.in_use < 1.0),
             "blockedByTaxAlone": n(&|x| x.reserve > 1.0 && x.reserve - x.tax <= 1.0),
-            "noBid": n(&|x| x.bids == 0), "topClears": n(&|x| x.top >= x.reserve), "topClearsNotListed": n(&|x| x.top >= x.reserve && x.reserve > 1.0) }));
+            "worth": m(&|x| x.worth), "readM": m(&|x| x.lots as f64 / 10.0), "worthButShort": n(&|x| x.short), "noBid": n(&|x| x.bids == 0), "topClears": n(&|x| x.top >= x.reserve), "topClearsNotListed": n(&|x| x.top >= x.reserve && x.reserve > 1.0) }));
     }
     let _ = T::OWN_REVIEW_M;
     Value::Object(by)

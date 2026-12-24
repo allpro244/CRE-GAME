@@ -264,11 +264,29 @@ The owner has put changes to low opening rents and high sale prices on hold. For
 
 | # | Fix | Why | Evidence | Fixed in |
 |---|---|---|---|---|
-| 1 | **Price land for the builder who can start now.** The best lots in the queue should be worth what the Build desk's figures leave after a normal margin. Keep the cut for lots that really must wait. Then see that rival builders take the flats lots that pay most | The main reason building runs away in Great City | Flats land at 16% of cost with the cut, 25% without, 26% on the Build desk. 37% profit on flats | Not yet |
+| 1 | **Price land for the builder who can start now.** The best lots in the queue should be worth what the Build desk's figures leave after a normal margin. Keep the cut for lots that really must wait. Then see that rival builders take the flats lots that pay most | The main reason building runs away in Great City | Flats land at 16% of cost with the cut, 25% without, 26% on the Build desk. 37% profit on flats | Tried, not merged. See below |
 | 2 | **Charge for wear once.** Buyers and the appraiser price a worn building both ways, as it stands with its worn rent and no repair bill, and repaired with the bill and the better rent, and use the higher | The main reason holding fails | $1.82 lost per $1 of repairs due, 71 listings. Full buildings booked at a 20% yield | #1990 |
 | 3 | **Tell the owner what is wearing out.** A part past its due date goes on the to-do list with its cost, and closing on a building asks whether to replace parts when due | The setting that decides the result is off and hidden. Main now shows the bill on the buying page (#1978), which does half of this | 74% against 119% of the price after five years, ten seeds of ten | #1990 |
 | 4 | **Book a swapped building at the price paid**, and keep the tax figure for tax | Net worth and the credit line are wrong for up to a year | Section 5 | #1987 |
 | 5 | **Show what the building would sell for on opening day**, beside the let value on the Build desk | A player borrows and builds on a figure they will not get | Town: 33% promised, 14% made | Not yet |
+
+### Fix 1 was tried: it does not get the lots built
+
+On main after #1994, nobody playing, an empty Great City lot whose best use is flats leaves a builder who starts now 25% on cost at the middle, against the 17% the land price allows for. About 470 such lots are empty at a time. So the gap is real.
+
+A firm works out a lot both ways, starting now and waiting its turn, and used the second when it weighed building. The trial used the first:
+
+| Middle or average over the run | Great City before | After | Maps | Town before | After | Towns |
+|---|---|---|---|---|---|---|
+| Land price, inflation removed | $39 | $67 | up 6 of 6 | $55 | $78 | up 8 of 10 |
+| Margin on a flats lot | 25% | 21% | down 5 of 6 | 19% | 14% | down 10 of 10 |
+| Empty flats lots | 471 | 527 | up 5 of 6 | 41 | 39 | up 5 of 10 |
+| Buildings started a year | 28 | 23 | down 4 of 6 | 5.6 | 5.6 | up 8 of 10 |
+| Loan balances late | 0.6% | 1.3% | up 6 of 6 | 0.6% | 0.6% | |
+
+Land gets dearer, nothing more is built, and late loans double. So it is not merged; the change is kept as an open pull request.
+
+**Why rivals leave the lots (confirmed on three Great City maps, year 10): the builders own them and have no money to build them.** Firms held 674 empty flats lots. Building them all needs about $3.4B of their own money, at 35% of cost. They held $0.36B. 60% of the lots belong to a firm already busy on another job. Only 6% belong to a firm with nothing under way that could pay for one. The likely fault is in what lets a builder buy lots it cannot fund. Real builders often hold later lots on option for a small deposit. That is the place to look next.
 
 None of these is a cap. Fix 1 raises what lots cost, so check that enough still pencil in a Town, where the margin is already normal: 14% has little room to fall. Fix 2 raises what worn buildings cost to buy as well as what they sell for, so measure entry yields before and after. Fixes 2 and 3 overlap. If only one is done, do 2.
 

@@ -85,12 +85,29 @@ Ranked by how much a player would feel them. **Confirmed** means both the number
 | 2. Unemployment the nation does not have | Partly, #1992. About 2 points are left |
 | 3. Missed loan payments every January | #1993 |
 | 4. Offices too cheap to run | Not fixed. The owner's choice |
-| 5. Too many forced sales | Not yet. Measured again after 2 and 3 |
+| 5. Too many forced sales | Partly. After #1987 to #1994: Great City 7.7% to 6.0% of sales, down on 5 of 6 maps. Small town 13.0% to 14.6%, could be luck |
 | 6. Hardly any offices get built | Not yet |
 | 7. New loans are small | Not yet |
 | 8. Offices are the best investment | Not yet. Follows from 4 and 6 |
 | 9. Shop asking rents jump about | Not yet |
 | 10. Great City prices leave little over a safe bond | Not fixed. On hold by the owner |
+
+### After the fixes (#1987 to #1994, 24 December 2026)
+
+Nobody playing, the same towns on main before the first of them (`e12beca`) and after the last. "Luck" is how often random plus and minus signs on the differences would give an average this large.
+
+| | Town before | After | Luck, 10 seeds, 25 years | Great City before | After | Luck, 6 seeds, 20 years |
+|---|---|---|---|---|---|---|
+| Unemployment above the nation, points | 2.5 | 2.1 | under 1% | 2.0 | 1.6 | 3% |
+| Loan balances late in January | 4.4% | 0.7% | under 1% | 2.9% | 0.6% | 3% |
+| Late in other months | 0.4% | 0.6% | 28% | 0.8% | 0.6% | 6% |
+| Forced, share of sales | 13.0% | 14.6% | 34% | 7.7% | 6.0% | 6% |
+| Sales a year | 37 | 36 | 73% | 320 | 297 | 6% |
+| Sale price a foot, inflation removed | $214 | $238 | 1% | $203 | $217 | 6% |
+| Bankruptcies, whole run | 22.5 | 20.6 | 73% | 34 | 54 | 6% |
+| Space started a year, thousand sq ft | 86 | 82 | 65% | 400 | 443 | 25% |
+
+Vacancy and rents did not clearly move, but for shed rents in the Town (up 3%). The extra Great City bankruptcies are nearly all small builders with no buildings left (#1990).
 
 ### 1. Most buildings for sale never sell, and those that do sell at the full ask
 - **Game:** 21 to 26% of ordinary listings sell. That comes from quarterly reads, which miss quick sales. A monthly check in three towns found 24, 28 and 53%, or 32% together. The middle sale is at 100% of the first ask.

@@ -6,6 +6,7 @@
  */
 import type { GameState } from "@/shared/engineTypes";
 import { prepareSaveForResume } from "@/iface/gen/save";
+import { REGION_SAVE_REFUSAL, versionRefusal } from "@/shared/save";
 import { nativeResume, type NativeLane } from "@/iface/runtime";
 import { nativeHeld, nativeLaneTown } from "@/state/nativeMonth";
 import { engineLog, nativeEngine } from "@/godot/engineClient";
@@ -32,13 +33,16 @@ export function saveResuming(): boolean { return resuming; }
 type Prepared = { ok: true; state: GameState } | { ok: false; reason: string };
 /** prepareSaveForResume(raw): in the native engine, else the wrapper; a save neither answers is refused. */
 export async function prepareResume(raw: GameState): Promise<Prepared> {
+  if ((raw.cityIsland as string | undefined) === "region") return { ok: false, reason: REGION_SAVE_REFUSAL };
+  const old = versionRefusal(raw.v);
+  if (old) return { ok: false, reason: old };
   if (nativeLoadOn()) {
     resuming = true;
     const r = await nativeResume(raw, (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read), LANE)
       .finally(() => { resuming = false; });
     if ("v" in r) return r.v;
     engineLog({ t: "native-load-fell", why: r.why });
-    return { ok: false, reason: `the engine could not open it (${r.why})` };
+    return { ok: false, reason: "the game could not read it" };
   }
   try {
     const r = prepareSaveForResume(raw) as Prepared | null;

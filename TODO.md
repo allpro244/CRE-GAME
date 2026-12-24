@@ -2,6 +2,14 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## Warnings and the first hour (2026-12-24, FINDINGS_FIRST_TIME_PLAYER.md, FINDINGS_CLICKS.md)
+- [ ] "Call me in undefined 2009" is written by the engine, which hands `month_label` a fraction of a month (`engine-rs/src/month/stance.rs`, `held_m` from `years_held`). Round it there; the page only prints it.
+- [ ] A building's To do list still offers what can't be done: Renovate on a full building, Renew before the tenant has written (first time player 12; `src/ui/panels/file/read.ts`).
+- [ ] The loan to value warning works out next January's appraisal with the engine's weight copied into the page (`APPRAISAL_ALPHA`, `src/state/moneyAhead.ts`). An engine read of the next appraisal would remove the copy.
+- [ ] The portfolio facility's own tests have no early warning, only the row once it is in breach.
+- [ ] Next and Previous on a building for sale (click count 10).
+- [ ] The cards, the month's message and the T key were seen in a cloud browser with the native engine behind the page, not yet in the Windows app.
+
 ## Playtest fixes (2026-12-24, PLAYTEST_RICHES.md)
 - [x] Section 6's five fixes are built: #1964 to #1967, and lots asked at what a builder could pay (`test/lot-asks.mjs`).
 - [x] The rest of the report's bugs, and purchase loans that ignored the leases (`test/buy-refi-loan.mjs`): #1969 and the one after it.

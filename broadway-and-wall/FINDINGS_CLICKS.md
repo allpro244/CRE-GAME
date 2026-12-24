@@ -76,7 +76,7 @@ Advancing, letters, buying, asking rent, refinancing, listing and comparing were
 | 2. The month's own message | #1975. It failed in the desktop app too: the page asked the engine and read the answer before it came. The year's review, a goal met and what a year did were lost the same way |
 | 3. A loan test that takes cash | #1975 |
 | 4. Open items on every page | #1975 |
-| 10. A key for one month | . Next and Previous on a listing are not built |
+| 10. A key for one month | #1977. Next and Previous on a listing are not built |
 
 1. **Announce contracts, and stop their row being snoozed past the closing date.** Confirmed.
    - A seller took a standing offer, the deposit was paid, and only a row in Open items said so. On a second deal the contract ran out and $422K went. No card, no message.

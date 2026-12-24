@@ -8,7 +8,7 @@ if (process.env.LIVE) { const q = log.push.bind(log); log.push = (x) => { consol
 const T = ["0", "-1", "-5000000", "999999999999999999", "", "1.5", "0.0001", "abc", "1e9", "$4,250,000", "12m", "  ", "NaN", "1,2,3", "٣", "50%", "--5", "1000000"];
 const SKIP = /new game|leave|quit|exit|delete|import|export|^photo|^walk|video settings|randomize|fullscreen|load$|open save|restart|continue|resume|ironman|sandbox|hide panel|add \$100m|main menu|copy|download/i;
 await newGame(u, { opts: ["Hamlet", ...(SEED % 2 ? ["4 buildings"] : []), cash], seed: 100 + SEED });
-await p.evaluate(() => { window.confirm = () => true; });
+await p.evaluate(() => { window.confirm = () => true; window.__store.getState().setPopupsOff(true); });
 const grab = () => p.evaluate(() => window.__store.getState().game && JSON.parse(JSON.stringify(window.__store.getState().game, (k, v) => ArrayBuffer.isView(v) || k === "households" || k === "economy" ? undefined : v)));
 const parcels = await p.evaluate(() => window.__store.getState().parcels);
 console.log("started"); let g0 = await grab(), side = cashSide(g0), known = new Set(faults(g0, parcels).map((x) => x.code + x.where)), n = 0, bad = 0;

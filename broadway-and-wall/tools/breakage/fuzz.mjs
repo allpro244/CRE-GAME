@@ -12,6 +12,7 @@ import { checkInvariants } from "../../test/state-checks.mjs";
 import { playOn } from "../../test/play-on.mjs";
 import { rng, makePlayer, cashSide, gap, split, faults, show, onSwallowed } from "./lib.mjs";
 
+Error.stackTraceLimit = 60;
 const SEED = Number(process.env.SEED ?? 1), MONTHS = Number(process.env.MONTHS ?? 240), HOSTILE = Number(process.env.HOSTILE ?? 0);
 const MONEY = Number(process.env.MONEY ?? 5e6), ACTS = Number(process.env.ACTS ?? 8), RELOADS = Number(process.env.RELOADS ?? 3);
 const OUT = process.env.OUT ?? "/tmp/breakage"; mkdirSync(OUT, { recursive: true });
@@ -48,7 +49,7 @@ function invariants(prev, why) {
   inv = now;
 }
 function depMoved(a, b) { const dep = (g, x) => (g.holdings[x]?.tenants ?? []).reduce((n, t) => n + (t.deposit ?? 0), 0); return Object.keys(a.holdings).filter((x) => dep(a, x) > dep(b, x)).join(" ") || "player"; }
-onSwallowed((what, e, g) => note(`a read threw: ${what.replace(/ .*/, "")}`, what, String(e.stack).slice(0, 3000), g, "read"));
+onSwallowed((what, e, g) => note(`a read threw: ${what.replace(/ .*/, "")}`, what, String(e.stack).replace(/\(wasm:[^\n]*/g, "").replace(/\[[0-9a-f]+\]/g, "").slice(0, 6000), g, "read"));
 const plain = (t) => JSON.stringify(JSON.parse(t));
 /** One month then the random moves. Used for the live game and its reloaded twin. */
 function month(E, g, P, B, A, player, r, onAct) {

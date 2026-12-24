@@ -24,7 +24,7 @@ import { ownerAt } from "@/iface/gen/ownership";
 import { useStore } from "@/state/store";
 import { FirmLink } from "@/ui/FirmLink";
 import { usd, sf } from "@/ui/format";
-import { band, useLabel, occRead, occLabel } from "@/ui/panels/shared";
+import { apMid, band, useLabel, occRead, occLabel } from "@/ui/panels/shared";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { useNativeReads } from "@/state/nativeReads";
 import { Facts, type Fact } from "@/ui/Facts";
@@ -64,9 +64,11 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
   // read live: the card redraws once a month, so the button did not answer the click
   const starred = useStore((s) => !!s.game?.watch?.includes(bbl));
   const h = game.holdings[bbl];
+  // a building that is not yours is read at its appraisal's middle, as its own page reads it
+  const at = h ? value : apMid(bbl, value);
   const listing = game.listings.find((l) => l.bbl === bbl);
   const dirt = rec.class === "land" || !rec.bldgArea;
-  const ip = inPlace(rec, game, bbl, value);
+  const ip = inPlace(rec, game, bbl, at);
   const occ = ip.h ? occRead(rec, ip.h) : null;
   const owner = h ? null : ownerAt(game, parcels, bbl);
   const open = (tab?: "leasing" | "money" | "build" | "deal") => (tab ? st.openProperty(bbl, tab) : st.setPage("property"));
@@ -99,7 +101,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
     ? <FirmLink key="o" name={owner.name} id={owner.id} />
     : <button key="o" type="button" className="tb-link" onClick={() => { st.openProperty(bbl, "deal"); }}>{owner.name}</button>]);
   // what the building trades at a foot: the ask when it is listed, else the mark
-  const pricePsf = !dirt ? (listing && !h ? listing.ask : value) / rec.bldgArea : null;
+  const pricePsf = !dirt ? (listing && !h ? listing.ask : at) / rec.bldgArea : null;
 
   const alert = h ? needsYou(game, rec, h) : null;
 

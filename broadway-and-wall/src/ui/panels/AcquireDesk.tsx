@@ -30,7 +30,7 @@ import { stayingPower, lenderByName } from "@/iface/gen/lenders";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
 import { coldOnDeed, coldRefuseMsg, holderOf } from "@/iface/gen/owners";
-import { uses as usesOf } from "@/iface/gen/mix";
+import { isMixedUse, uses as usesOf } from "@/iface/gen/mix";
 import { gradeOf } from "@/iface/gen/rivals";
 import { spendable } from "@/iface/gen/credit";
 import {
@@ -220,6 +220,8 @@ export function DisclosedRoll({ bbl, at }: { bbl: string; at?: number }) {
           <tr><td><Gloss term="OpEx">OpEx</Gloss></td><td className="n">{usd(-st.opex)}</td></tr>
           <tr><td>Management</td><td className="n">{usd(-st.mgmt)}</td></tr>
           <tr><td>Real estate taxes</td><td className="n">{usd(-st.tax)}</td></tr>
+          {(st.reserve ?? 0) > 0 && <tr><td>Reserves</td><td className="n">{usd(-st.reserve!)}</td></tr>}
+          {(st.groundRent ?? 0) > 0 && <tr><td>Ground rent</td><td className="n">{usd(-st.groundRent!)}</td></tr>}
         </tbody>
         <tfoot>
           <tr><td>NOI</td><td className={"n" + (st.noi < 0 ? " neg" : "")}>{usd(st.noi)}</td></tr>
@@ -644,7 +646,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
   return (
     <div className="deal">
       <div className="deal-head">Sell</div>
-      <ValueBridgeFold br={saleBridge} rentVs={saleRec ? leaseRentVsMarket(game.econ, saleRec, holding) : null} summary={<>Appraisal: {band(bbl, value)}.</>} />
+      <ValueBridgeFold mixed={!!saleRec && isMixedUse(saleRec)} br={saleBridge} rentVs={saleRec ? leaseRentVsMarket(game.econ, saleRec, holding) : null} summary={<>Appraisal: {band(bbl, value)}.</>} />
       <Slider
         label="Asking price"
         value={price}
@@ -1012,7 +1014,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
           <Row k={<><Gloss term="going-in cap">Going-in cap</Gloss></>} v={`${fixed(goingInPct, 2)}%`} strong />
           {rec && rec.class !== "land" && (() => {
             const br = marketValueBridge(game, rec, bbl, gradeOf(game, rec), parcels);
-            return br ? <ValueBridgeFold br={br} rentVs={ip?.h ? leaseRentVsMarket(game.econ, rec, ip.h) : null} summary={<>Appraised at {usd(br.band.lo)} to {usd(br.band.hi)}</>} /> : null;
+            return br ? <ValueBridgeFold mixed={isMixedUse(rec)} br={br} rentVs={ip?.h ? leaseRentVsMarket(game.econ, rec, ip.h) : null} summary={<>Appraised at {usd(br.band.lo)} to {usd(br.band.hi)}</>} /> : null;
           })()}
           {/* Stabilised beside it and never instead of it. If this line is far
               above the one at the top, you are buying a leasing job. */}

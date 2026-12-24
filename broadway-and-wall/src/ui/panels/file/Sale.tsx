@@ -46,7 +46,8 @@ import { counterPriceBounds, nicePriceStep } from "@/ui/priceBounds";
 import { FirmLink } from "@/ui/FirmLink";
 import { ExchangeNote, SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { buyerPlanWords, lostBidWords } from "@/ui/panels/purchaseTerms";
-import { usd } from "@/ui/format";
+import { usd, usdExact } from "@/ui/format";
+import { lenderValue, refiQuotes } from "@/iface/gen/debt";
 import type { LeverKey } from "./read";
 import { Lever, Acts, Choice, Short, type P } from "./Bench";
 import { Kv, type KvRow } from "./Debt";
@@ -57,7 +58,17 @@ import { useNativeReads } from "@/state/nativeReads";
 
 const pc = (x: number) => `${Math.round(x * 100)}%`;
 const signedPct = (x: number, d = 1) => (Math.abs(x) < 0.0005 ? "0%" : `${x > 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(d)}%`);
-const vsAp = (v: number, mid: number) => (mid > 0 ? `${signedPct(Math.round((v / mid - 1) * 100) / 100, 0)} vs appraisal` : "appraised at $0");
+const vsAp = (v: number, mid: number, word: Basis = "Appraisal") => (mid > 0 ? `${signedPct(Math.round((v / mid - 1) * 100) / 100, 0)} vs ${word.toLowerCase()}` : "appraised at $0");
+/** What the file's value is: January's appraisal, or what the building cost until its first January (value.ts ownedHoldingValueFromRec). */
+type Basis = "Appraisal" | "Cost";
+const basisOf = (h: Holding): Basis => (h.yrApprY === undefined && h.costBasis > 0 ? "Cost" : "Appraisal");
+/** The appraisal's range, or the cost, which has none. */
+const bandOf = (bbl: string, value: number, word: Basis) => (word === "Cost" ? { lo: value, mid: value, hi: value } : appraisal(bbl, value));
+/** While the file carries the cost, the lender's appraisal, as the Debt panel has it. */
+function lenderRow(game: GameState, parcels: ParcelTable, f: P["f"], word: Basis): KvRow[] {
+  const v = word !== "Cost" ? 0 : f.h.loan ? lenderValue(game, f.rec, f.h, parcels) : refiQuotes(game, parcels, f.bbl).value;
+  return v > 0 ? [["Lender's appraisal", usd(v)]] : [];
+}
 /** Months after a broker campaign is pulled before another can start (actions/sell.rs list_for_sale). */
 const CAMPAIGN_REST_M = 3;
 const capFirst = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
@@ -140,7 +151,8 @@ function PriceInput({ value, onChange, min, max, step, label }: { value: number;
  * it. Handles drag (or take the arrow keys); a click on the line moves the
  * first handle there. Pins are bids and offers, where they landed.
  */
-function PriceLine({ min, max, step, band, cheque, handles, pins, marks }: {
+function PriceLine({ min, max, step, band, word, cheque, handles, pins, marks }: {
+  word: Basis;
   min: number; max: number; step: number; band: { lo: number; mid: number; hi: number }; cheque: number;
   handles: Handle[]; pins: Pin[]; marks?: { at: number; k: string }[];
 }) {
@@ -198,10 +210,10 @@ function PriceLine({ min, max, step, band, cheque, handles, pins, marks }: {
       </div>
       <div className="pf-pl-axis">
         <span>{usd(min)}</span>
-        <span style={{ left: pos(band.mid) }} className="pf-pl-axis-mid">Appraisal {usd(band.mid)}</span>
+        <span style={{ left: pos(band.mid) }} className="pf-pl-axis-mid">{word} {usd(band.mid)}</span>
         <span>{usd(max)}</span>
       </div>
-      <div className="pf-dim pf-lever-text">Appraisal range {usd(band.lo)} to {usd(band.hi)}.{cheque > min ? ` Below ${usd(cheque)} you owe cash at closing.` : ""}</div>
+      <div className="pf-dim pf-lever-text">{word === "Cost" ? "" : `Appraisal range ${usd(band.lo)} to ${usd(band.hi)}.`}{cheque > min ? ` Below ${usd(cheque)} you owe cash at closing.` : ""}</div>
       {marks && marks.length > 0 && first && (
         <div className="pf-amt-marks">
           {marks.map((m) => (
@@ -326,7 +338,7 @@ function useInstructions(start: SaleInstructions | undefined, ask: number, mid: 
 function PriceStep({ f, game, parcels, value }: P & { value: number }) {
   useNativeReads();
   const { h, bbl } = f;
-  const ap = appraisal(bbl, value);
+  const word = basisOf(h), ap = bandOf(bbl, value, word);
   const mid = ap.mid;
   const cap0 = capAt(game, parcels, f, mid);
   // the line reaches what the income is worth at this building's market cap, not just 1.4x a deliberately low appraisal
@@ -350,10 +362,10 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
   return (
     <>
       <OnStage title="Price">
-        <PriceLine min={lo} max={hi} step={step} band={ap} cheque={cheque} pins={[]}
+        <PriceLine min={lo} max={hi} step={step} band={ap} word={word} cheque={cheque} pins={[]}
           handles={[{ id: "ask", v: ask, set: setAsk, label: `Ask ${usd(ask)}`, kind: "ask" }, ...I.handles]}
           marks={[
-            { at: mid * 0.92, k: "−8%" }, { at: mid, k: "Appraisal" }, { at: mid * 1.15, k: "+15%" },
+            { at: mid * 0.92, k: "−8%" }, { at: mid, k: word }, { at: mid * 1.15, k: "+15%" },
             ...(incomeVal > mid * 1.2 ? [{ at: incomeVal, k: "Market cap" }] : []),
           ]} />
         <NetCurve game={game} parcels={parcels} h={hm} lo={lo} hi={hi} at={ask} atLabel="At" />
@@ -361,7 +373,8 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
       <div className="pf-sub-h">Asking price</div>
       <PriceInput label="Asking price" value={ask} onChange={setAsk} min={lo} max={hi} step={step} />
       <Kv rows={[
-        ["vs appraisal", mid > 0 ? signedPct(Math.round((ask / mid - 1) * 100) / 100, 0) : "Appraised at $0"],
+        [`vs ${word.toLowerCase()}`, mid > 0 ? signedPct(Math.round((ask / mid - 1) * 100) / 100, 0) : "Appraised at $0"],
+        ...lenderRow(game, parcels, f, word),
         ...(c ? [
           [<Gloss term="going-in cap">Going-in cap</Gloss>, `${c.noi > 0 ? `${c.cap.toFixed(2)}%` : "None"}${c.mkt !== null ? `, market ${c.mkt.toFixed(2)}%` : ""}`],
           [isLeasedFee(h) ? "Ground rent" : "NOI, taxes reset at sale", signed(c.noi), c.noi < 0 ? "pf-bad" : ""],
@@ -392,7 +405,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
   const { h, bbl } = f;
   const sale = h.sale!;
   const st = useStore.getState();
-  const ap = appraisal(bbl, value);
+  const word = basisOf(h), ap = bandOf(bbl, value, word);
   const mid = ap.mid;
   const step = nicePriceStep(mid);
   // the ask is changed only in its own box (AskBox), never from the line
@@ -436,7 +449,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
   // only the broker's instructions drag on the line once listed: no ask handle, so a click on the line moves nothing
   const handles: Handle[] = sale.unsolicited ? [] : I.handles;
   const counterBox = (to: string, their: number) => counterPx !== null && canCounter && (
-    <CounterBox to={to} their={their} ask={sale.ask} mid={mid} value={counterPx} bounds={cb(their)} net={closingWords(closeNet(counterPx), cashWords)}
+    <CounterBox to={to} their={their} ask={sale.ask} mid={mid} midName={word.toLowerCase()} value={counterPx} bounds={cb(their)} net={closingWords(closeNet(counterPx), cashWords)}
       onChange={setCounterPx} onCancel={() => setCounterPx(null)}
       onSend={() => { if (sel !== null) st.counterBid(bbl, sel, counterPx); else st.counterSale(bbl, counterPx); setCounterPx(null); }} />
   );
@@ -455,12 +468,13 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
         );
       })()}
       <OnStage title="Price">
-        <PriceLine min={lo} max={hi} step={step} band={ap} cheque={cheque} pins={pins} handles={handles} />
+        <PriceLine min={lo} max={hi} step={step} band={ap} word={word} cheque={cheque} pins={pins} handles={handles} />
         <NetCurve game={game} parcels={parcels} h={h} lo={lo} hi={hi} at={focus}
           atLabel={counterPx !== null ? "Counter" : sel !== null && bids[sel] ? `${bids[sel].name}` : offer ? "Offer" : "Ask"} />
       </OnStage>
       <Kv rows={[
-        ["Asking price", <><b>{usd(sale.ask)}</b>, {vsAp(sale.ask, mid)}</>],
+        ["Asking price", <><b>{usd(sale.ask)}</b>, {vsAp(sale.ask, mid, word)}</>],
+        ...lenderRow(game, parcels, f, word),
         ["Listed", `${sale.unsolicited ? "Unsolicited offer" : sale.mode === "marketed" ? "Marketed" : "Off market"}, ${monthLabel(sale.listedM)}`],
         ...(sale.callM !== undefined && !live.length ? [["Bids due", monthLabel(sale.callM)] as KvRow] : []),
       ]} />
@@ -468,19 +482,19 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
       {/* THE BIDS: everybody who turned up, at once. Pick one to study it on the line and in the bar. */}
       {bids.length > 0 && (
         <div className="pf-bids">
-          {mid > 0 && <div className="pf-dim pf-lever-text">Bids vs appraisal</div>}
+          {mid > 0 && <div className="pf-dim pf-lever-text">Bids vs {word.toLowerCase()}</div>}
           {bids.map((b, i) => (
             <div key={b.name + i} className={"pf-bid" + (b.dropped ? " pf-dim" : "") + (sel === i ? " on" : "")}>
               <button type="button" className="pf-bid-main" onClick={() => { setSel(sel === i ? null : i); setCounterPx(null); }}>
                 <b>{b.name}</b>
-                <span className="pf-mono">{usd(b.price)}</span>
+                <span className="pf-mono">{usdExact(b.price)}</span>
                 <em>{mid > 0 ? `${b.price >= mid ? "+" : "−"}${Math.abs(Math.round((b.price / mid - 1) * 100))}%` : ""}</em>
                 <span className="pf-bid-note">{b.dropped ? lostBidWords(b.note) : [buyerPlanWords(b.plan || planOf(b.firmId)), b.note, b.expiresM !== undefined ? `Good to ${monthLabel(b.expiresM)}.` : ""].filter(Boolean).join(" ")}</span>
               </button>
               {sel === i && !b.dropped && (
                 <div className="pf-bid-acts">
                   <FirmLink name={b.name} id={b.firmId} />
-                  <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({ bid: i })}>Accept {usd(b.price)}, {closingWords(closeNet(b.price), cashWords)}</button>
+                  <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({ bid: i })}>Accept {usdExact(b.price)}, {closingWords(closeNet(b.price), cashWords)}</button>
                   {canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => setCounterPx(counterPx === null ? counterFrom(sale.ask, b.price) : null)}>{counterPx === null ? "Counter…" : "Close counter"}</button>}
                 </div>
               )}
@@ -500,7 +514,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
         <div className={"pf-offer" + (offer.retrade ? " pf-offer-retrade" : "")}>
           <div className="pf-offer-h">
             <span>{offer.retrade ? "Retrade" : contract ? "Under contract" : "Offer"}{offer.from ? <>, <FirmLink name={offer.from} id={offer.firmId} /></> : null}</span>
-            <b>{usd(offer.price)}</b>
+            <b>{usdExact(offer.price)}</b>
           </div>
           <div className="pf-fx-note">
             {offer.retrade ? `${offer.retrade[0].toUpperCase()}${offer.retrade.slice(1)}. ` : ""}{contract ? `Closes ${monthLabel(offer.expiresM)}.` : `Respond by ${monthLabel(offer.expiresM)}.`}
@@ -516,7 +530,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
 
       {offer && sel === null && (
         <Acts>
-          <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({})}>{contract ? "Close now" : `Accept ${usd(offer.price)}`}, {closingWords(closeNet(offer.price), cashWords)}</button>
+          <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({})}>{contract ? "Close now" : `Accept ${usdExact(offer.price)}`}, {closingWords(closeNet(offer.price), cashWords)}</button>
           {!contract && <button type="button" className="btn btn-sm" onClick={() => st.declineOffer(bbl)}>Decline</button>}
           {canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => setCounterPx(counterPx === null ? counterFrom(sale.ask, offer.price) : null)}>{counterPx === null ? "Counter…" : "Close counter"}</button>}
         </Acts>
@@ -530,10 +544,10 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
           {!sale.unsolicited && I.toggles}
           {askOpen && (
             <div className="pf-askbox">
-              <div className="pf-askbox-h"><b>New ask</b><span className="pf-dim">{vsAp(ask, mid)}</span></div>
+              <div className="pf-askbox-h"><b>New ask</b><span className="pf-dim">{vsAp(ask, mid, word)}</span></div>
               <PriceInput label="New asking price" value={ask} onChange={setAsk} min={Math.round(mid * 0.5)} max={Math.round(mid * 2)} step={step} />
               <div className="pf-amt-marks">
-                {[{ k: "Appraisal", v: mid }, { k: "−5%", v: sale.ask * 0.95 }, { k: "−10%", v: sale.ask * 0.9 }, { k: "+5%", v: sale.ask * 1.05 }].map((m) => (
+                {[{ k: word, v: mid }, { k: "−5%", v: sale.ask * 0.95 }, { k: "−10%", v: sale.ask * 0.9 }, { k: "+5%", v: sale.ask * 1.05 }].map((m) => (
                   <button key={m.k} type="button" className={"pf-amt-mark" + (Math.abs(ask - Math.round(m.v / step) * step) < step / 2 ? " on" : "")} onClick={() => setAsk(Math.round(m.v / step) * step)}>{m.k}</button>
                 ))}
               </div>
@@ -585,7 +599,7 @@ export function CounterBox({ to, their, ask, mid, midName = "appraisal", value, 
   ];
   return (
     <div className="pf-counterbox">
-      <div className="pf-askbox-h"><b>Counter to {to}</b><span className="pf-dim">bid {usd(their)}{ask !== undefined && `, ask ${usd(ask)}`}</span></div>
+      <div className="pf-askbox-h"><b>Counter to {to}</b><span className="pf-dim">bid {usdExact(their)}{ask !== undefined && `, ask ${usdExact(ask)}`}</span></div>
       <PriceInput label="Counter price" value={value} onChange={onChange} min={bounds.min} max={bounds.typedMax} step={step} />
       <div className="pf-amt-marks">
         {picks.map((m) => (
@@ -594,7 +608,7 @@ export function CounterBox({ to, their, ask, mid, midName = "appraisal", value, 
       </div>
       <div className="pf-fx-note">{`${signedPct(value / their - 1)} vs bid${ask === undefined ? "" : `, ${signedPct(value / ask - 1)} vs ask`}. ${capFirst(net)} at closing. ${rule}`}</div>
       <Acts>
-        <button type="button" className="btn btn-sm btn-buy" onClick={onSend}>Send counter, {usd(value)}</button>
+        <button type="button" className="btn btn-sm btn-buy" onClick={onSend}>Send counter, {usdExact(value)}</button>
         <button type="button" className="btn btn-sm" onClick={onCancel}>Cancel</button>
       </Acts>
     </div>

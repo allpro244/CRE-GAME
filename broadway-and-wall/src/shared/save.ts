@@ -1,7 +1,8 @@
 // Moved from src/engine/save.ts (TS_RETIRE_PLAN.md step 5): pure constants and helpers the interface reads.
 // The engine module re-exports them; nothing here reads a game state.
 
-/** The save version this game writes and opens (engine-rs creation/load.rs load_save refuses any other). */
+/** The save version this game writes and opens. Source: the engine's own save format, `v` in engine-rs/src/creation/mod.rs
+ *  (a new game is written with it); creation/load.rs refuses any other. Change all three together. */
 export const SAVE_V = 40;
 /** Why a save of another version cannot be opened, or null for one of this version. */
 export const versionRefusal = (v: unknown): string | null =>

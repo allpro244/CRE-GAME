@@ -17,12 +17,12 @@ function Stepper({ value, start, unit, name, onChange }: {
   };
   return (
     <span className="seg" role="group" aria-label={name}>
-      <button type="button" className="btn btn-sm" aria-label="Less" disabled={value !== undefined && value <= 0} onClick={() => step(-0.1)}>−</button>
+      <button type="button" className="btn btn-sm" aria-label="Less" disabled={value !== undefined && value <= 0} title={value !== undefined && value <= 0 ? "Lowest limit" : undefined} onClick={() => step(-0.1)}>−</button>
       <button type="button" className={"btn btn-sm mono" + (value !== undefined ? " btn-on" : "")}
         onClick={() => onChange(value === undefined ? start : undefined)}>
         {value === undefined ? "No limit" : `${value.toFixed(1)} ${unit}`}
       </button>
-      <button type="button" className="btn btn-sm" aria-label="More" disabled={value !== undefined && value >= AUTO_CAP_MAX} onClick={() => step(0.1)}>+</button>
+      <button type="button" className="btn btn-sm" aria-label="More" disabled={value !== undefined && value >= AUTO_CAP_MAX} title={value !== undefined && value >= AUTO_CAP_MAX ? "Highest limit" : undefined} onClick={() => step(0.1)}>+</button>
     </span>
   );
 }
@@ -45,12 +45,12 @@ export function SfLimitStepper({ value, set }: { value: number | undefined; set:
   const go = (i: number) => set(i < 0 ? undefined : AUTO_SF_STEPS[Math.min(AUTO_SF_STEPS.length - 1, i)]);
   return (
     <span className="seg" role="group" aria-label="Largest lease">
-      <button type="button" className="btn btn-sm" aria-label="Smaller" disabled={at === 0} onClick={() => go(at < 0 ? AUTO_SF_STEPS.length - 1 : at - 1)}>−</button>
+      <button type="button" className="btn btn-sm" aria-label="Smaller" disabled={at === 0} title={at === 0 ? "Smallest limit" : undefined} onClick={() => go(at < 0 ? AUTO_SF_STEPS.length - 1 : at - 1)}>−</button>
       <button type="button" className={"btn btn-sm mono" + (value !== undefined ? " btn-on" : "")}
         onClick={() => go(value === undefined ? 2 : -1)}>
         {value === undefined ? "Any size" : `Under ${value.toLocaleString()} sf`}
       </button>
-      <button type="button" className="btn btn-sm" aria-label="Larger" disabled={at < 0} onClick={() => go(at + 1 >= AUTO_SF_STEPS.length ? -1 : at + 1)}>+</button>
+      <button type="button" className="btn btn-sm" aria-label="Larger" disabled={at < 0} title={at < 0 ? "Already any size" : undefined} onClick={() => go(at + 1 >= AUTO_SF_STEPS.length ? -1 : at + 1)}>+</button>
     </span>
   );
 }

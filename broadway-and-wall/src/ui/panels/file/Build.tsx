@@ -47,7 +47,7 @@ import { MIN_COVERAGE, maxRetailShare } from "@/shared/proforma";
 import { OUT_OF_TOWN } from "@/shared/contractors";
 import { demolitionCost, takeoutHedgeCost, takeoutHedgeRequired, takeoutRead, btsTermY, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse } from "@/iface/gen/dev";
 import type { DevPlan } from "@/shared/types/engine/dev";
-import { BTS_TERM_MIN_Y, BTS_TERM_MAX_Y } from "@/shared/dev";
+import { BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, MINI_PERM_SPREAD } from "@/shared/dev";
 import { buildTier, resolveRec, gradesAt, physicalOcc } from "@/iface/gen/value";
 import { spendable } from "@/iface/gen/credit";
 import type { GradeKey } from "@/shared/types/engine/value";
@@ -1289,7 +1289,7 @@ function MoneySheet({ d, onStudy, onAll }: { d: DeskScheme; onStudy?: () => void
     p.interestReserve > 0 && line("Interest reserve", p.interestReserve, cost, p.sf),
     p.pointsCost > 0 && line("Lender's fee", p.pointsCost, cost, p.sf),
     d.hedge > 0 && line(d.takeout === "fixed" ? "Rate lock" : "Rate cap", d.hedge, cost, p.sf),
-    line("Land", land, cost, p.sf),
+    line(p.landCarry > 500 ? "Land, incl. carry" : "Land", land, cost, p.sf),
     line("Total cost", cost, 0, p.sf, { total: true }),
   ].filter(Boolean);
   // (what is kept back comes on top of the cost, and so does a land loan paid off at the start: with them it is the strip's "Equity")
@@ -1488,7 +1488,7 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
 /** What the button does not take today: the equity still to come as the work goes on, and the cushion you must be able to fund. */
 function CashLater({ p, margin }: { p: DevPlan; margin: number }) {
   const later = p.equity - p.equityAtClose;
-  return <div className="pf-fx-note">{later >= 500 ? `${usd(later)} during construction, ` : ""}{usd(margin)} contingency.</div>;
+  return <div className="pf-fx-note">{later >= 500 ? `${usd(later)} during construction, ` : ""}{usd(margin)} overrun reserve.</div>;
 }
 /** A click that has been taken and not yet answered: true until the game changes, or six seconds pass (it was refused). */
 function useTaken(game: GameState | null): [boolean, () => void] {
@@ -1859,6 +1859,8 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
   const j = jobRead(game, parcels, dev);
   const d = j.d;
   const tk = d.takeout;
+  // the record leaves out the cap or lock bought that day, which the Build page's profit was after
+  const saidProfit = (d.said?.yours?.profit ?? 0) - (tk ? takeoutHedgeCost({ commitment: d.commitment, months: d.said?.months ?? d.baseMonths }, tk.kind) : 0);
   return (
     <div className="pf-bench pf-job">
       <div className="pf-job-top">
@@ -1911,7 +1913,7 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
           {d.said.study.leaseUpM !== undefined && <JobRow k="Lease-up to 95%" v={months(d.said.study.leaseUpM)} />}
           {d.said.study.cap !== undefined && <JobRow k="Exit cap rate" v={`${d.said.study.cap.toFixed(2)}%`} />}
           {d.said.yours && <JobRow k="Stabilized value" v={usd(d.said.yours.value)} />}
-          {d.said.yours && <JobRow k="Profit" v={signed(d.said.yours.profit)} bad={d.said.yours.profit < 0} />}
+          {d.said.yours && <JobRow k="Profit" v={signed(saidProfit)} bad={saidProfit < 0} />}
         </div>
       )}
       <div className="pf-job-g">
@@ -1921,8 +1923,8 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
           sub={d.contract === "gmp" ? "Contractor pays price increases and most changes. You pay subcontractor failures."
             : `You pay changes and price increases${d.pricesMoved ? `, ${signed(d.pricesMoved)} to date` : ""}.`} />
         {j.loan && <JobRow k="Lender" v={j.loan.lender ?? "construction lender"} bad={j.stalled} sub={j.stalled ? `failed in ${monthLabel(d.repudiatedM!)}` : undefined} />}
-        {j.loan && <JobRow k="Takeout rate" v={!tk ? "floating" : tk.kind === "fixed" ? `locked at ${tk.ratePct.toFixed(2)}%` : `capped at ${tk.strike.toFixed(2)}%`}
-          sub={!tk ? "Floats with the market." : tk.kind === "fixed" ? undefined : `Index capped to ${monthLabel(tk.expiresM)}.`} />}
+        {j.loan && <JobRow k="Takeout rate" v={!tk ? "floating" : tk.kind === "fixed" ? `locked at ${tk.ratePct.toFixed(2)}%` : `max ${(tk.strike + MINI_PERM_SPREAD).toFixed(2)}%`}
+          sub={!tk ? "Floats with the market." : tk.kind === "fixed" ? undefined : `Rate cap to ${monthLabel(tk.expiresM)}.`} />}
       </div>
       <div className="pf-job-g">
         <div className="pf-job-h">Space</div>

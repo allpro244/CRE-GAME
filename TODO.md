@@ -10,6 +10,12 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] Next and Previous on a building for sale (click count 10).
 - [ ] The cards, the month's message and the T key were seen in a cloud browser with the native engine behind the page, not yet in the Windows app.
 
+## Buying and building screens, open since 2026-12-24
+- [ ] "One tenant has 100% of the leased space" on a loan leaves out the apartments: say "of the commercial space" where the building has them (`engine-rs/src/month/balloon.rs`, `collateral_haircut_why`; mismatch 13).
+- [ ] The buying page's cash flow and debt service read the listing's apartment rent, which is market rent and not what the tenants pay (mismatch 1, an engine fix under way). They come right with it.
+- [ ] A buyer that withdraws as you accept says only "withdrew". The reason goes to the news alone (`engine-rs/src/actions/sell.rs`, `take_bid`: "Price or financing no longer works").
+- [ ] The Sell panel can't say how far bids run under appraisal: sales are recorded without the appraisal of the day.
+
 ## Playtest fixes (2026-12-24, PLAYTEST_RICHES.md)
 - [x] Section 6's five fixes are built: #1964 to #1967, and lots asked at what a builder could pay (`test/lot-asks.mjs`).
 - [x] The rest of the report's bugs, and purchase loans that ignored the leases (`test/buy-refi-loan.mjs`): #1969 and the one after it.
@@ -235,6 +241,10 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] Competitors' loans have no coverage tests after closing; yours do, by kind of lender (`month/playerloans.rs`).
 - [ ] Two engine tests fail on main since #1912 (2026-12-23), and nothing on GitHub runs them (they need `--features typed-state`): `player_renewals` (6 tenants leave for room, it wants 10) and `trade_mix` (a town opens with one trade holding too much of the industrial space).
 - [ ] The panels #1917 changed (loan offers, the lender page, the default notice) were built and the page opens, but nobody has looked at them in a running game.
+
+## Money and market pages, open since 2026-12-24
+- [ ] The groundbreaking headline divides by the wrong budget: "$0.6M budget, 74% funded" where the loan is 79% of the budget it prints (`engine-rs/src/actions/dev.rs`).
+- [ ] Market, Land: Building sites can't be sorted by price, size or residual, and "All lots for sale" opens every building when For sale was opened earlier (`MarketPage.tsx`, `allLots`).
 
 ## Building sites (sites.gd), open since 2026-12-23
 - What the moving cranes and crews cost a frame has not been measured on a real PC.

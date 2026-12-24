@@ -24,6 +24,10 @@ export const BTS_TERM_MAX_Y = 50;
  * Named so the job's calendar reads the same months the delivery writes.
  */
 export const MINI_PERM_IO_M = 24;
+/** What the takeout loan costs over its index, points a year (the engine's: engine-rs devmonth.rs). Closed commercial
+ *  mortgage spreads averaged 183 bp in Q2 2024 (CBRE, Q2 2024 lending momentum release); a mini-perm on a fresh building
+ *  prices a little over [S~]. */
+export const MINI_PERM_SPREAD = 2.1;
 
 export const MINI_PERM_TERM_M = 60;
 

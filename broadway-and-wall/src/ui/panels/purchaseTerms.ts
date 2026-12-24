@@ -80,6 +80,9 @@ export function loanWords(p: Terms): string {
   return `${yearsOf(p.termM)} yr ${p.floating ? "floating" : "fixed"}, ${pay}`;
 }
 
+/** "5 yr floating": the difference between two loans from one lender, for the lender list. */
+export const loanTerm = (p: Pick<Terms, "termM" | "floating">): string => `${yearsOf(p.termM)} yr ${p.floating ? "floating" : "fixed"}`;
+
 /** The terms that can cost you the building: who is liable, and any test that runs for the life of the loan. */
 export function loanFacts(p: Product): string {
   return [

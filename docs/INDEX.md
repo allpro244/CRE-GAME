@@ -40,6 +40,7 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - What a first time player ran into, ranked, with what is fixed (2026-12-24): `broadway-and-wall/FINDINGS_FIRST_TIME_PLAYER.md`; clicks for the common jobs: `broadway-and-wall/FINDINGS_CLICKS.md`.
 - Getting rich by any means (every strategy against buy and hold, exploits with fixes, bugs with steps, 2026-12-23): `broadway-and-wall/PLAYTEST_RICHES.md`.
 - Two moves on one building, saves and boxes: what broke when the game was pushed on purpose, with steps and which are fixed (2026-12-24): `broadway-and-wall/FINDINGS_BREAKAGES.md`.
+- Figures that disagree between screens (24, with the right one, the cause and which PR fixed it, 2026-12-24): `broadway-and-wall/FINDINGS_NUMBER_MISMATCHES.md`.
 - What is wrong on each screen, checked, with the fix (screen, problem, severity, fix; 375 rows, 2026-12-22): `ui-revamp/SCREEN_FINDINGS.md`.
 - UI work (Market search, docket inbox, lease offers, red means act, Portfolio trends, property file): `ui-revamp/UI_IMPROVEMENTS_PLAN.md` — the bar is beautiful, creative, intuitive and practical (owner, 2026-12-07).
 - Fixing playtest 3's UI findings (one answer per number, silent events, ask gaps, Portfolio speed; ~30 PRs in order): `ui-revamp/PLAYTEST_UI_FIX_PLAN.md`, evidence in `ui-revamp/PLAYTEST_UI.md`.

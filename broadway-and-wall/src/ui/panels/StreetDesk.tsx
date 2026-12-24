@@ -5,7 +5,9 @@ import type { Rival } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import { DataTable, type Col } from "@/ui/kit/DataTable";
 import { distressTally } from "@/iface/gen/history";
-import { resolveRec, portfolioMark } from "@/iface/gen/value";
+import { resolveRec } from "@/iface/gen/value";
+import { buildBalanceSheet } from "@/iface/gen/books";
+import { ownSheet } from "@/ui/deedMarks";
 import { marketAppetite, markRival, rivalCondition, firmEntryPitch } from "@/iface/gen/rivals";
 import { ownerById } from "@/iface/gen/ownership";
 import { OwnerStatement } from "@/ui/panels/OwnersDesk";
@@ -85,13 +87,12 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
   // Once per state for every screen that prints it (ui/derive), so a revisit
   // in the same month marks nothing.
   const playerEquity = nwOf(game, parcels);
-  // YOUR FIRM ON THE BOARD, measured the rivals' way: gross assets marked,
-  // net equity the Books page's own number, and the debt the identity between
-  // them (assets + cash − equity) — so the row cannot disagree with the rank.
+  // YOUR FIRM ON THE BOARD: your part of the assets and the loans, off the
+  // balance sheet Books shows. Worked out backwards from net worth, the debt
+  // took in the tenants' deposits, a job's unspent budget and the fund's loans.
   const mine = derive(game, "street.mine", () => {
-    const gav = portfolioMark(game, parcels).gav;
+    const { assets: gav, debt } = ownSheet(game, parcels, buildBalanceSheet(game, parcels));
     const cash = game.cash;
-    const debt = Math.max(0, gav + game.cash - playerEquity);
     const buildings = Object.keys(game.holdings).filter((b) => !game.merged?.[b]).length;
     return { gav, cash, debt, buildings, ltv: gav > 0 ? debt / gav : 0 };
   }, [parcels]);

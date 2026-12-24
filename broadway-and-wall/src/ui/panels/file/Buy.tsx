@@ -549,20 +549,18 @@ function FundCashTable({ game, parcels, ways, split }: { game: GameState; parcel
   const below = Math.max(0, -game.cash);
   return (
     <table className="tb">
-      <thead><tr><th>Financing</th><LoanHeads built={ways[0].cf !== null} /><th className="n">Cash to close</th><th className="n">{fundName(game)} pays</th><th className="n">Available after</th>
-        {both && <><th className="n">You pay</th><th className="n">Available after</th></>}</tr></thead>
+      <thead><tr><th>Financing</th><LoanHeads built={ways[0].cf !== null} /><th className="n">Cash to close</th><th className="n">{fundName(game)} pays</th>{both && <th className="n">You pay</th>}</tr></thead>
       <tbody>
         {ways.map((w) => {
           const part = split >= 1 ? w.need : Math.round(w.need * split), own = w.need - part;
           const left = cash + uncalled - part, mine = sp.total - own;
           return (
-            <tr key={`${w.k}${w.terms}`}><td>{w.k}</td><LoanCells w={w} /><td className="n"><b>{usd(w.need)}</b></td><td className="n">{usd(part)}</td>
-              <td className={"n" + (left < 0 ? " pf-bad" : "")}>{left < 0 ? `${usd(-left)} short` : usd(left)}</td>
-              {both && <><td className="n">{usd(own)}</td><td className={"n" + (mine < 0 ? " pf-bad" : "")}>{mine < 0 ? `${usd(below - mine)} short` : usd(mine)}</td></>}</tr>
+            <tr key={`${w.k}${w.terms}`}><td>{w.k}</td><LoanCells w={w} /><td className="n"><b>{usd(w.need)}</b></td><td className="n">{usd(part)}<div className={left < 0 ? "pf-bad" : "pf-dim"}>{left < 0 ? `${usd(-left)} short` : `${usd(left)} left`}</div></td>
+              {both && <td className="n">{usd(own)}<div className={mine < 0 ? "pf-bad" : "pf-dim"}>{mine < 0 ? `${usd(below - mine)} short` : `${usd(mine)} left`}</div></td>}</tr>
           );
         })}
       </tbody>
-      <tfoot><tr><td colSpan={ways[0].cf !== null ? 5 : 4}>Available</td><td className="n" colSpan={2}>{usd(cash)} cash, {usd(uncalled)} uncalled</td>{both && <td className="n" colSpan={2}>{usd(sp.cash)} cash, {usd(sp.line)} line</td>}</tr></tfoot>
+      <tfoot><tr><td colSpan={ways[0].cf !== null ? 5 : 4}>Available</td><td className="n">{usd(cash)} cash<div>{usd(uncalled)} uncalled</div></td>{both && <td className="n">{usd(sp.cash)} cash<div>{usd(sp.line)} line</div></td>}</tr></tfoot>
     </table>
   );
 }

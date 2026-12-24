@@ -609,15 +609,18 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     });
   }
   // leases about to end, largest rent first
-  const soon = f.tenants.filter((x) => x.monthsLeft <= 12).sort((a, b) => b.rentYr - a.rentYr);
+  // (a lease already renewed, or with its renewal letter in the list above, has nothing more to do)
+  const soon = f.tenants.filter((x) => x.monthsLeft <= 12 && !x.t.next && !game.lois.some((l) => l.bbl === bbl && l.kind === "renewal" && l.tenantIdx === x.idx)).sort((a, b) => b.rentYr - a.rentYr);
   for (const x of soon.slice(0, 2)) {
     const gone = x.t.nonRenewM !== undefined || !!x.t.leavingFor;
     const terms = x.extend ? `Would extend ${longFor(x.extend.addM)} to ${monthLabel(x.extend.newEndM)} at $${x.extend.newRent.toFixed(2)}/sf. ${[extendRead(x.extend), `Leasing commission ${usd(x.extend.cost)}, due now.`].filter(Boolean).join(" ")}` : "";
     out.push({
       key: `end:${x.idx}`, tone: x.monthsLeft <= 1 ? "urgent" : "watch",
-      verb: gone ? "Backfill" : "Renew",
+      verb: gone ? "Backfill" : x.extend ? "Renew" : "Lease expiring",
       line: `${x.t.name} ${gone ? "vacates" : "expires"} ${monthLabel(x.t.endM)}, ${sf(x.t.sf)}, ${Math.round(x.rentShare * 100)}% of ${f.flats ? "commercial rent" : "rent"}`,
-      why: gone ? (x.t.leavingFor ?? x.t.nonRenewWhy ?? "notice given").replace(/^./, (c) => c.toUpperCase()) : terms || undefined,
+      why: gone ? (x.t.leavingFor ?? x.t.nonRenewWhy ?? "notice given").replace(/^./, (c) => c.toUpperCase()) : terms || (h.leasingHold ? "Leasing on hold: no renewal will be offered."
+        // the tenant is asked six months out, and each month after until it has answered (leasingmonth.rs)
+        : `Renewal LOI or notice ${x.monthsLeft > 7 ? `by ${monthLabel(x.t.endM - 6)}` : "next month"}.`),
       act: !gone && x.extend
         ? { kind: "extend", idx: x.idx, cost: x.extend.cost, label: `Extend ${usd(x.extend.cost)}` }
         : { kind: "pick", pick: { kind: "tenant", idx: x.idx }, label: "View lease" },
@@ -646,7 +649,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     out.push({ key: "flats", tone: "watch", verb: "Lease apartments", line: `${f.flats.total - f.flats.leased} of ${f.flats.total} units vacant`, why: `In-place rent ${usd(f.flats.roll * f.flats.unitSf / 12)}/mo, new leases ${usd(f.flats.mark * f.flats.unitSf / 12)}/mo`, act: { kind: "pick", pick: { kind: "flats" }, label: "View units" } });
   }
   if (f.built && (h.condition === "worn" || h.condition === "obsolete") && h.renovatingUntilM === undefined) {
-    out.push({ key: "cond", tone: h.condition === "obsolete" ? "watch" : "open", verb: "Renovate", line: `Condition ${h.condition}. Lowers rent and value.`, act: { kind: "bench", mode: "building", lever: "plan", label: "Open building" } });
+    out.push({ key: "cond", tone: h.condition === "obsolete" ? "watch" : "open", verb: "Replace parts", line: `Condition ${h.condition}. Lowers rent and value.`, act: { kind: "bench", mode: "building", lever: "works", label: "View parts" } });
   }
   // rents under the market: income that arrives as leases roll
   const gap = f.tenants.reduce((a, x) => a + Math.max(0, x.mkt - x.t.rentPsf) * x.t.sf, 0);

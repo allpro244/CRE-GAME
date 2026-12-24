@@ -110,7 +110,7 @@ pub fn mark_asset(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, fre
         };
         if lots::share_of(rec, "multifamily") > 0.0 {
             vh.occ = Some(rent::use_occupancy(rec, e, "multifamily", false));
-            vh.res_rent_psf = Some(holding::flats_mark_psf(rec, e, &vh));
+            vh.res_rent_psf = holding::street_flats_psf(e, &rec.bbl).or_else(|| Some(holding::flats_mark_psf(rec, e, &vh)));
         }
         let m = s.month.0;
         return MarkOut { v, noi: holding::contract_noi_yr(rec, e, &vh, m), cash: Some(holding::holding_noi_yr(rec, e, &vh, m)), occ: Some(holding::physical_occ(rec, &vh)) };

@@ -109,12 +109,17 @@ pub fn city_rankings(s: &GameState, town: &str) -> Value {
     };
     let nat_rent_psf = T::get(T::RENT_BASE, "multifamily").unwrap() * o(e.priceLevel).unwrap_or(1.0) * (nat_wage / wage0);
     let eff = e.effRentIdx.as_ref().and_then(|m| m.get("multifamily")).map(|v| v.0).unwrap_or_else(|| e.rentIdx.get("multifamily").map_or(f64::NAN, |v| v.0));
+    // what the town's own workers are paid (households.rs pay_in_dollars, the Economy page's figure), in the table's
+    // dollars of 2000; with no households kept, the nation's pay by the town's wages against the nation's
+    let town_pay = crate::month::households::pay_in_dollars(s).and_then(|p| p["avgSalary"].as_f64()).filter(|v| *v > 0.0)
+        .map(|v| v / max(0.1, o(e.natCpi).or(o(e.cpi)).unwrap_or(1.0)))
+        .unwrap_or_else(|| nat_pay * (o(e.wageIdx).unwrap_or(1.0) / max(1e-6, o(e.natWageIdx).or(o(e.wageIdx)).unwrap_or(1.0))));
     rows.push(json!({
         "name": town, "state": "", "you": true,
         "pop": n(round(pop)),
         "growth10": ago.map_or(Value::Null, |a| n(fmath::pow(pop / a, 1.0 / 10.0) - 1.0)),
         "unemp": n(o(e.unemployment).unwrap_or(0.0) * 100.0),
-        "pay": n(nat_pay * (o(e.wageIdx).unwrap_or(1.0) / max(1e-6, o(e.natWageIdx).or(o(e.wageIdx)).unwrap_or(1.0)))),
+        "pay": n(town_pay),
         "rent2br": n(nat_rent * (eff / nat_rent_psf)),
         "projected": false,
     }));

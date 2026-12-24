@@ -307,6 +307,13 @@ fn own_review(s: &mut GameState, p: &P, land: &mut Land<'_>, quiet: &mut Option<
     let sells = town.read(st, |lp, recs, _| super::lanes::read(st, lp, recs, due.len(), 1, |lp, recs, k| {
         let (v, keep) = keep_or_sell(st, lp, recs, r, &due[k].rec, &due[k].b, mk);
         let mkt = if v > 0.0 { keep.read } else { 0.0 };
+        // TRIAL "calls": a firm that is not a seller at its own read hears what the others would pay, as an owner who is rung
+        // does, and sells where the best of them covers its number (firms never ring each other today: deskcalls.rs read_deed)
+        if mkt > 0.0 && keep.reserve > mkt && super::trial::on("calls") {
+            let li = super::bidround::RoundListing { bbl: due[k].b.clone(), ask: keep.reserve, reserve: Some(keep.reserve), ..Default::default() };
+            let lot = mk.and_then(|m| super::firmplans::lot_of(st, &due[k].rec, m));
+            return super::bidround::bid_round(st, lp, recs, &due[k].rec, &li, lot.as_ref(), None).0.first().is_some_and(|b| b.bid >= keep.reserve);
+        }
         mkt > 0.0 && keep.reserve <= mkt
     }));
     for (d, sell) in due.into_iter().zip(sells) { if sell { to_sell.push(d.b); } }

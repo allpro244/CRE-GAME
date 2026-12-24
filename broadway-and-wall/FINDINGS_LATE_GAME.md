@@ -13,11 +13,11 @@ December 2026. Report only: no game code was changed.
 
 | Finding | Status | Fixed in |
 |---|---|---|
-| Bug 1, takeover terms $0 at first | Reproduced. The desk waits for the engine, and Buy is off until it answers. The same fault gave every yearly goal picked the wrong goal, due in month 0; opened counters at $0; set custom build grades to nothing; and broke "No TI, lower rent". All fixed, and a check keeps it out (`test/click-reads.mjs`) | #PR1 |
-| Bug 2, no confirmation | Fixed | #PR1 |
-| Top 10 item 3, Firms for sale | Built: City, Competitors, Firms for sale | #PR1 |
-| Bug 5, a firm's page disagrees | Fixed: building types read what stands there now, and the banker's offer shows today's asking price, which is what is charged | #PR1 |
-| Bug 7, the Deals badge | Fixed: Deals opens on the tab the badge counts, every visit | #PR1 |
+| Bug 1, takeover terms $0 at first | Reproduced. The desk waits for the engine, and Buy is off until it answers. The same fault gave every yearly goal picked the wrong goal, due in month 0; opened counters at $0; set custom build grades to nothing; and broke "No TI, lower rent". All fixed, and a check keeps it out (`test/click-reads.mjs`) | #1983 |
+| Bug 2, no confirmation | Fixed | #1983 |
+| Top 10 item 3, Firms for sale | Built: City, Competitors, Firms for sale | #1983 |
+| Bug 5, a firm's page disagrees | Fixed: building types read what stands there now, and the banker's offer shows today's asking price, which is what is charged | #1983 |
+| Bug 7, the Deals badge | Fixed: Deals opens on the tab the badge counts, every visit | #1983 |
 | Bugs 3, 4, 6 | Engine. Listed in `TODO.md` | |
 
 ## How it was played

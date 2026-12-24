@@ -24,7 +24,7 @@ import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import { initialCondIdx, resolveRec, marketAppraisal, marketValueBridge, inPlace, noiLines, remainingAbatement, marketRentPsfYr, useRentPsfYr, flatsRollPsf, flatsMarkPsf, rentableSf, rentableRatio, plateOf, useRentableSf, scoreParts, buildingScore, assetValue, landValue, propertyTaxYr, recoveryOf } from "@/iface/gen/value";
-import { DEV_MARGIN } from "@/shared/value";
+import { DEV_MARGIN, costPaid } from "@/shared/value";
 import { maxBuildable, replacementCost } from "@/iface/gen/dev";
 import { ownReadOf, streetReader } from "@/iface/gen/plans";
 import { streetBestBid } from "@/iface/gen/propmarket";
@@ -540,6 +540,7 @@ function DebtSection({ game, parcels, m }: { game: GameState; parcels: ParcelTab
         syn
           ? ["Your equity", `${usd(syn.yours)} of ${usd(syn.equity)}`]
           : [h.jv ? `Your ${Math.round((1 - jvShare) * 100)}% equity` : "Equity", usd(equity), { strong: true }],
+        (h.swapGain ?? 0) > 0 && ["Paid, incl. closing costs", usd(costPaid(h))],
         ["Cost basis", usd(h.costBasis)],
         (h.deprTaken ?? 0) > 0 && ["Depreciation taken", usd(-(h.deprTaken ?? 0))],
         ret && [<Gloss key="em" term="equity multiple">Equity multiple</Gloss>, `${ret.multiple.toFixed(2)}x over ${ret.years.toFixed(1)} yr`, { bad: ret.multiple < 1 }],

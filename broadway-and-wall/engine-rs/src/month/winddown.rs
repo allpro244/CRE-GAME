@@ -95,6 +95,7 @@ pub fn wind_down_fund(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
         let h = s.holdings.get_mut(b).unwrap();
         credit::hold_mark(m.0, h);
         h.costBasis = JsNum(round(h.costBasis.0 * (1.0 - share)));
+        h.swapGain = h.swapGain.map(|g| JsNum(round(g.0 * (1.0 - share))));
         if let Some(d) = h.deprTaken { if d.0 != 0.0 && !d.0.is_nan() { h.deprTaken = Some(JsNum(round(d.0 * (1.0 - share)))); } }
         h.jv = Some(HoldingJv { partner: "Your fund's liquidating trust".into(), share: JsNum(share), sinceM: m, price: JsNum(price) });
     }

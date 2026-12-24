@@ -207,10 +207,12 @@ fn assemble_lots(s: &mut GameState, bbls: &[String], payoff: bool) -> Outcome {
                     crate::month::assembly::fold_deed_ledger(map, &d, &parent, bought);
                 }
                 s.merged.as_mut().unwrap().set(&d, parent.clone());
-                if let Some(cb) = s.holdings.get(&d).map(|h| h.costBasis.0) {
+                if let Some((cb, swap)) = s.holdings.get(&d).map(|h| (h.costBasis.0, h.swapGain.map(|g| g.0))) {
                     let ph = s.holdings.get_mut(&parent).unwrap();
+                    if let Some(g) = swap { ph.swapGain = Some(JsNum(ph.swapGain.map_or(0.0, |v| v.0) + g)); }
                     ph.costBasis = JsNum(ph.costBasis.0 + cb);
-                    s.holdings.get_mut(&d).unwrap().costBasis = JsNum(0.0);
+                    let dh = s.holdings.get_mut(&d).unwrap();
+                    dh.costBasis = JsNum(0.0); dh.swapGain = None;
                 }
             }
         }

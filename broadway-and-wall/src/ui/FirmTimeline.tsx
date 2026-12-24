@@ -11,6 +11,7 @@
 // no permanent event, and the per-deed log keeps only its last two dozen
 // entries — and where that truncation can bite, the page says so instead of
 // papering over it.
+import { costPaid } from "@/shared/value";
 import { useMemo, useState } from "react";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
@@ -164,15 +165,14 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
     }
   }
 
-  // Live holdings: the fallback spine. costBasis is price plus closing costs
-  // net of any 1031 rolled in, and the row says so, so it is not read as
-  // the price. Deduped by the same key the log rows claim first.
+  // Live holdings: the fallback spine. what was paid, with closing costs, and
+  // the row says so, so it is not read as the price. Deduped by the same key the log rows claim first.
   for (const h of Object.values(game.holdings)) {
     push({
       key: `bought:${h.bbl}:${h.boughtM}`, m: h.boughtM,
       text: `Bought ${addr(h.bbl)}`,
-      amount: usd(h.costBasis),
-      detail: "Cost basis, incl. closing costs.",
+      amount: usd(costPaid(h)),
+      detail: "Cost, incl. closing costs.",
       bbl: h.bbl, tone: "plain", cat: "bought",
     });
     if (h.deliveredM !== undefined) {

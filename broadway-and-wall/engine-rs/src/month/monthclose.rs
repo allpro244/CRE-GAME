@@ -331,7 +331,7 @@ pub fn stamp_pnl_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let mut d = 0.0;
         let t = town.get_or_insert_with(|| Town::new(s, p));
         if let Some(rec) = t.rec(s, key) {
-            let v = h.yrApprV.map_or(h.costBasis.0, |v| v.0);
+            let v = h.yrApprV.map_or(super::credit::cost_paid(h), |v| v.0);
             let basis = t.read(s, |lp, _, _| super::holdertax::depreciable_basis(&rec, lp, h.costBasis.0, v));
             let annual = basis / super::holdertax::depr_life_yrs(rec.class.as_str());
             let taken = or0(h.deprTaken);

@@ -1,0 +1,218 @@
+# The game's economy against real published figures (2026-12-24)
+
+Findings only when written. The table under "The ten biggest gaps" says which are fixed since, and where.
+
+**Verdict:** total returns, the price fall in a bad cycle, loan spreads, apartment running costs and most vacancy rates are close to real. The biggest misses a player would feel are in **selling buildings, local jobs, late loans and offices**.
+
+## How it was measured
+
+- Main at `c440e31`, Rust engine, nobody playing. Small town (size "Town") and Great City, seeds 1 to 10, 30 years each. Generated towns only.
+- Figures are the average of the ten seeds, with the lowest and highest seed in brackets. "T" is the small town, "GC" is Great City.
+- The state was read every third month, and 160 to 240 buildings per town were valued every January. Running months in bulk gave the same saved state as running them one by one (same hash after 24 months).
+- The same seed gives the same national economy in both sizes, so there are ten national histories, not twenty.
+- **What real places it is matched to:** T serves a region of 46,000 to 114,000 people, a small US metro. GC serves 311,000 to 803,000, a middle-sized one. Few sources publish by city size, so most real figures are US averages. A single city swings more than the nation, and I say so where it matters.
+- **Years:** the game does not replay 2000 to 2030. It makes its own economy, with an average ten-year Treasury rate of 4.45%, against 3.3% in real life from 2000 to 2025. So I compare with long averages and the range across cycles, not with one year.
+- **Money:** each town's price level is a random draw. Game dollars are divided by the cost index to get 2025 dollars. Shares and percentages need no conversion.
+- Source marks: **[O]** I opened it. **[S]** I saw only a search extract, because the page was blocked. **[R]** taken from an earlier study in this repo.
+
+## The main table
+
+| Measure | Game | Real | Source | Verdict |
+|---|---|---|---|---|
+| **Selling** | | | | |
+| Listings that sell (ordinary sellers) | T 26% (monthly check: 32%), GC 21% | About 72 to 78%: 22 to 28% are withdrawn | CoStar, US, 2017 to 2026 [S] 1 | **Far off** |
+| Sale price against first ask | Middle sale 100% | 92 to 93% | CoStar, 2023 to 2025 [S] 1 | **Off** |
+| Months to sell, those that sell | 4 to 5 | 5.6 to 8.6 (171 to 261 days) | CoStar, 2017 and 2026 [S] 1 | Quick |
+| Buildings sold a year | T 4 to 9%, GC 6 to 11% of buildings | New York offices 4 to 12% of value or space | Devaney, 2002 to 2015 [O] 2 | Good |
+| Forced sales, share of sales | T 14.5% [8 to 21], GC 7.0% [5 to 9] | 2 to 3% normally, 20% at the late 2010 peak | CoStar, MSCI [S] 1, 3 | **High** |
+| **Loans** | | | | |
+| Loan to value, new loans | Mean T 39%, GC 36%. By dollars T 51%, GC 47% | Mean: banks 56%, CMBS 65%, insurers 57% | Fed study, 2012 to 2017 [O] 4 | **Low** |
+| Income over payments (30 year) | Middle loan 2.2 to 2.4 | 1.76 to 1.99, new CMBS | Trepp [S] 5 | Follows from small loans |
+| Fixed rate over the ten-year | T 2.24, GC 2.12 points | 2.2 to 2.6 over swaps | Fed study [O] 4 | Good |
+| Loan length | Banks 5 to 7 years, bonds 10, insurers 10 to 15 | Banks 6.6, CMBS 9.3, insurers 13.6 | Fed study [O] 4 | Good |
+| Behind on payments, January | T 6.0% [2.2 to 15.8], GC 4.2% [1.9 to 8.0] | First quarter 6% above its neighbors | Fed, not adjusted for season, 1991 to 2026 [O] 6 | **Wrong pattern** |
+| Behind on payments, other quarter ends | T 0.5%, GC 0.6% | Average 2.3%, middle quarter 1.5%, since 2000 | Fed [O] 6 | Low |
+| Defaults | T 1.1%, GC 1.0% of loans a year | 16.9% over the loans' whole lives | KBRA, 1995 to 2025 [O] 7 | Plausible |
+| Lost on a default | T 10%, GC 6% of the debt | 29% of all resolved loans, 50% where there was a loss | KBRA [O] 7 | **Low** |
+| Written off a year | T 0.19%, GC 0.13% | Average 0.40%, middle quarter 0.12% | Fed, since 2000 [O] 6 | Good |
+| Who holds loans: banks, agency, bonds, insurers, fund | T 32, 35, 13, 6, 14%. GC 44, 29, 13, 3, 11% | 38, 23, 13, 15%, rest others | MBA, 2026 [R] 8 | Insurers small |
+| **Income and costs** | | | | |
+| Vacancy, office | T 12.2% [9 to 18], GC 7.9% [7 to 10] | 12.6% | NCREIF, 20 years to 2025 [O] 9 | T good, GC low |
+| Vacancy, shops | T 4.9% [3 to 8], GC 5.3% [4 to 8] | 7.4% shopping centers, long run | Cushman, US [S] 10 | Low |
+| Vacancy, apartments | T 5.4%, GC 5.4% | 6.4%. All US rentals 8.2% (5.6 to 11.1) | NCREIF, Census 2000 to 2025 [O] 9, 11 | Good |
+| Vacancy, sheds | T 4.1% [2 to 6], GC 6.6% [4 to 9] | 5.9% | NCREIF [O] 9 | Good. T falls to 2.4% after year 20 |
+| Office running costs and tax, share of income | T 25%, GC 28% | 44% | BOMA, US, 2014 [O] 12 | **Low** |
+| Apartment running costs and tax | T 39%, GC 43% | About 41% (income kept: 58.8%) | NAA, US, 2020 [O] 13 | Good |
+| Upkeep and leasing works | T 0.8%, GC 0.8% of value a year | 1.8%, apartments 2.4% | MIT, US [O] 14 | Low by this source. Apartment upkeep per home fits one large REIT |
+| **Leases** | | | | |
+| New office lease | T 4.3, GC 4.7 years | 6.2 (74 months) | Avison Young, US, 2023 [O] 15 | Short, but the game's tenants are small (middle 3,500 to 3,800 sq ft) |
+| Office renewal lease | 4.2 to 4.4 years | 5.0 | Same [O] 15 | Slightly short |
+| Free rent, new office lease | T 5.3, GC 5.5 months | 6.7 (2019), 8.9 (2024), on larger leases | CBRE [S] 16 | Plausible |
+| Offices that renew, by space | T 77%, GC 77% | 63 to 70%. One landlord's ten-year high: 81% | Piedmont, COPT [S] 17 | High |
+| Shops that renew | T 78%, GC 77% | 90 to 94% | Kimco, InvenTrust, 2024 [S] 18 | Low against strong landlords |
+| Sheds that renew | T 77%, GC 64% | 73 to 78% | Prologis, 2023 and 2024 [O], [S] 19 | Good to low |
+| **Rent growth** | | | | |
+| Apartments, a year | T 2.5%, GC 2.5%. After inflation +0.3 to +0.4% | 3.5% from 2000 to 2024 | BLS rent index [S] 20 | A little low |
+| Sheds, a year | T 1.4%, GC 1.0%. After inflation -0.8 and -1.2% | No long series opened | | Not judged |
+| Shops, best and worst year | T +18 and -10%. GC +27 and -14% | +4.5% was a strong US year (2022) | CoStar [S] 21 | **Jumpy**. One city moves more than the US |
+| Offices, worst year | T -12%, GC -10% | US down 19% over 2001 to 2004, 10% over 2008 to 2010 | Scotsman Guide, secondary [O] 22 | Good |
+| **Prices and returns** | | | | |
+| Cap rate over the ten-year: apartments, shops, sheds, offices | T 1.9, 2.7, 2.6, 3.3. GC 1.1, 1.3, 1.5, 2.1 points | 2.3, 3.2, 3.4, 2.8 | CBRE, US, 2010 to 2020 [S] 23 | T good, **GC thin** |
+| Total return a year, no debt | T 9.4% [7 to 13], GC 9.0% [6 to 12] | 8.4% since 1978, 7.1% over 20 years | NCREIF [S], [O] 24, 9 | Good |
+| Yearly spread of returns | T 7.5, GC 8.6 points | 9.6 | NCREIF [O] 9 | Good |
+| Return by type: office, shops, apartments, sheds | T 11.2, 9.2, 9.0, 10.1%. GC 9.8, 9.3, 8.5, 8.5% | 5.0, 6.3, 6.9, 10.7% | NCREIF, 20 years to 2025 [O] 9 | **Order wrong**: offices best, should be worst |
+| Worst fall in value, one type | Average town: T 27 to 40%, GC 27 to 29% | 37 to 42% in 2007 to 2010 | Moody's index, through a secondary article [O] 25 | Good to mild |
+| **Building** | | | | |
+| Office space under construction, share of stock | T 0.43%, GC 0.13% | 1.5% over 25 years | Cushman, US [O] 26 | **Far too low** |
+| Apartments under construction | T 2.1%, GC 2.3% | Not found | | Not judged |
+| Building time, apartments | Middle job 17 (T), 15 (GC) months | 12 to 19 months, 20 homes or more | Census [R] 27 | Good |
+| Cost per sq ft, without land, 2025 dollars | Office 363 to 388, shops 322 to 328, apartments 275 to 279, sheds 142 to 144 | See the earlier study | `CONSTRUCTION_COST_FINDINGS.md` [R] | Earlier verdict: mostly right |
+| Land share of value, standing buildings | Middle building T 17%, GC 16%. All buildings together T 22%, GC 39% | About 45 to 49%, large investors' buildings. My own sum | From MIT [O] 14 | T low, GC close |
+| **Town economy** | | | | |
+| Local unemployment against the nation | T +3.0 points [1.7 to 5.0], GC +2.2 [0.8 to 4.3] | 226 of 388 metros within 1 point | Brookings, April 2017 [O] 28 | **Far off** |
+| Job openings | Seed 1: 10% of workers while 9% were jobless | 2.2 to 4.8% from 2001 to 2019, peak about 7.5% | BLS [S] 29 | **Off** |
+| **On hold by the owner** | | | | |
+| Opening asking rent, 2025 dollars: office, shops, apartments, sheds | T 61, 42, 43, 15. GC 51, 37, 42, 15 | Offices 28.63 (US average, 2014 dollars) | BOMA [O] 12 | **On hold.** Low on screen, high once the price level is taken out |
+| Building value over cost to replace | Middle building T 0.87, GC 0.88 | Not found | | **On hold** |
+
+## The ten biggest gaps
+
+Ranked by how much a player would feel them. **Confirmed** means both the number and the cause were checked. **Suspected** means the number is sure and the cause is my best reading.
+
+| Gap | Fixed in |
+|---|---|
+| 1. Most buildings for sale never sell | Not fixed. The owner's choice |
+| 2. Unemployment the nation does not have | Not yet |
+| 3. Missed loan payments every January | Not yet |
+| 4. Offices too cheap to run | Not fixed. The owner's choice |
+| 5. Too many forced sales | Not yet. Measured again after 2 and 3 |
+| 6. Hardly any offices get built | Not yet |
+| 7. New loans are small | Not yet |
+| 8. Offices are the best investment | Not yet. Follows from 4 and 6 |
+| 9. Shop asking rents jump about | Not yet |
+| 10. Great City prices leave little over a safe bond | Not fixed. On hold by the owner |
+
+### 1. Most buildings for sale never sell, and those that do sell at the full ask
+- **Game:** 21 to 26% of ordinary listings sell. That comes from quarterly reads, which miss quick sales. A monthly check in three towns found 24, 28 and 53%, or 32% together. The middle sale is at 100% of the first ask.
+- **Real:** 72 to 78% are not withdrawn, and sales close at 92 to 93% of the ask. CoStar's withdrawn share may not count every lapsed listing, so treat the gap as large, not exact.
+- **Cause, suspected:** a listing ends after six months (`engine-rs/src/month/tables.rs:406`, dropped at `listings.rs:366`), about the time a real sale takes. A willing seller also withdraws the first month nobody bids at its lowest price (`reviewtape.rs:878` to `889`). In the check, 24 to 41% of unsold listings ended at that lowest price, and the middle one had cut its ask by only 3%.
+- **Fix:** let sellers keep a listing going while holding costs and their reason to sell say so. Set the first ask above the price the seller expects, so there is room to bargain. Do not force sales.
+
+### 2. Every town carries unemployment the nation does not have
+- **Game:** 3.0 points above the nation in small towns and 2.2 in Great City, for all 30 years. Jobs fall 2.4% in the first year on average, and 9% in seed 1. Unemployment rose more than the nation's in year one in 9 of 10 small towns and 8 of 10 Great Cities. Loan defaults peak with it: 3.8% a year in year two, 0.5% later (small towns).
+- **Cause, confirmed for part of it:** workers lose jobs twice. A flat 1.32% a month lose theirs at random (`households.rs:91`, used at `3095` to `3113`). That is the real national rate, which already includes layoffs. Then firms' own cuts are added on top (`match_jobs`, `2003` to `2018`). Total: 2.04% a month in seed 1 and 1.43% in seed 7.
+- **Also suspected:** the chance of finding a job is set against the town's own past, not the nation's (`thetaRef`, `households.rs:2185`), so a bad start becomes normal.
+- **Fix:** count firms' cuts first and draw at random only what is left of the 1.32%. Measure tightness against the nation.
+- **You would notice:** fewer empty offices and failed loans in years one to five.
+
+### 3. A wave of missed loan payments every January
+- **Game:** 6.0% of loan balances are behind in January in small towns, against 0.5% at other quarter ends. Great City: 4.2 against 0.6%. The worst January averages 26% and 14%.
+- **Real:** banks' first quarters run about 6% above the quarters either side. The game's January runs 7 to 12 times its other quarters.
+- **Cause, confirmed:** a firm's whole year of income tax is taken in one bill in January (`firmend.rs:261` to `264`). Late loans are marked before the firm draws on its partners (`stress.rs:198`, then the capital call at `211`). In seed 1 one firm with $86M of loans, 38% of all firms' debt, missed in January and was paid up in February.
+- **Already known:** row 14 of `ECONOMY_REALISM_AUDIT.md`, listed there as a clear fault. It is still in the game.
+- **Fix:** tax each quarter, as the law has it, and call partners before marking a loan late.
+
+### 4. Offices are too cheap to run
+- **Game:** running costs and tax take 25 to 28% of office income. The sum leaves out the location adjustment, so the true share may be a point or two higher. **Real:** 44% ($13.32 of $30.47 a foot).
+- **Cause, confirmed:** office costs are $4.17 plus $1.72 a foot (`tables.rs:656`, `657`) in today's money. BOMA's running costs alone, before insurance and tax, were $8.45 in 2014. The code's own note says no survey was checked. Opening rents near twice the base table make the share smaller still. That part is on hold.
+- **Fix:** take office costs from BOMA. Opening rents are solved so that a new building pays (`creation/econ.rs:299`), so they would rise too. Show the owner that effect first.
+
+### 5. Too many forced sales
+- **Game:** 14.5% of sales in small towns and 7.0% in Great City. In years two to five, 21 to 34% and 13 to 17%. **Real:** 2 to 3%, and 20% at the worst.
+- **Cause, suspected:** mostly gap 2, since defaults and forced sales bunch in the same early years. Few ordinary sales (gap 1) also raise the share.
+- **Fix:** none of its own. Fix 1, 2 and 3, then measure again.
+
+### 6. Hardly any offices get built
+- **Game:** 0.13% of Great City's office stock is under construction on average, against 1.5% in life. Its office stock shrinks 1.9% in 30 years, though only 7.9% is empty.
+- **Cause, suspected:** new offices do not pay at the game's rents. A rough sum for Great City: about $390 a foot to build plus land at a sixth of the total is $465. Rent of $51 less empty space, costs and tax, on 85% usable space, earns about $28, or 6.0%. Buyers pay a 6.5% yield. Rents do not climb after inflation (-0.1% a year), even with little space free.
+- **Fix:** find why office rents stay flat when space is tight, starting with what tenants will pay (`leasereads.rs:117`). `ECONOMY_REALISM_AUDIT.md` row 2 found the same kind of ceiling for sheds and shops.
+
+### 7. New loans are small
+- **Game:** the average new loan is 36 to 39% of value, and 59 to 64% of loans are under 45%. **Real:** 56 to 65%, and only a quarter of bank loans are under 45%.
+- **Cause, suspected:** a firm renews what it still owes as the building's value rises, and rarely borrows more. New large loans look normal: a tenth are at 68 to 70% or more.
+- **Fix:** at each renewal let a firm compare borrowing up to its own target with leaving the equity in, at that month's rates.
+- **You would notice:** firms with more cash to bid in good years, and more trouble in bad ones.
+
+### 8. Offices are the best investment. In life they were the worst
+- **Game:** 11.2% a year in small towns and 9.8% in Great City, first of four types in both. **Real:** 5.0%, last of four, over the 20 years to 2025.
+- **Fair warning:** those years include the shift to working from home. Being last is not a law. Being first in both sizes is still worth a look.
+- **Cause, suspected:** gap 4 leaves offices about 16 points more of their income than in life, and gap 6 leaves them few new competitors. Buyers do ask a higher yield for offices, which is right.
+- **Fix:** 4 and 6 first.
+
+### 9. Shop asking rents jump about
+- **Game:** in Great City the yearly change has a spread of 9.5 points, with an average best year of +27%. Rents tenants are actually paying move only 1.2.
+- **Real:** +4.5% was a strong US year. I found no series for single cities, so the size of the gap is not known.
+- **Cause, not found.** The gap between asking and paid rents suggests the asking figure follows a few new leases.
+- **Fix:** check how many leases set the figure each month before changing anything.
+
+### 10. Prices in Great City leave little reward over a safe bond
+- **Game:** apartments pay 1.1 points over the ten-year, shops 1.3 and sheds 1.5. Small towns pay 1.9 to 2.7. **Real:** 2.3, 3.2 and 3.4 from 2010 to 2020. Those years had very low rates, which widens the gap. NCREIF's own values since 2000 average 2.2 points for all types.
+- **Cause, suspected:** more bidders for each building in a large city.
+- **Fix:** none until the owner takes high sale prices off hold. **On hold.**
+
+## Smaller gaps
+
+| What | Game | Real | Where to look |
+|---|---|---|---|
+| Lenders lose too little on a default | 6 to 10% | 29% | Follows partly from gap 7: small loans are well covered |
+| Life insurers hold too few loans | 3 to 6% | 15% | `BANKING_COMPETITION_PLAN.md`, insurers' allocations, still open |
+| Small towns run out of sheds after year 20 | 2.4% empty | 5.9% | `ECONOMY_REALISM_AUDIT.md` rows 1 and 2 |
+| Offices renew a little too often | 77% | 63 to 70% | The next best space is dear to move to: a move costs $90 a foot (`tenantmkt.rs:38`) |
+
+## What changed since the earlier studies
+
+| Earlier finding | Now |
+|---|---|
+| Sheds 99% full (economy audit, row 1) | Better: 4.1% empty in small towns, 6.6% in Great City. Still tight late in small towns |
+| Debt fund and bonds wrote most loans (lending study) | Better: banks hold 32 to 44%, near the real 38% |
+| January payments (economy audit, row 14) | Still there |
+| Building prices barely fell in a crunch (lending study) | The worst fall for one type now averages 27 to 40% |
+
+Nothing found here should be fixed by a cap or a hidden adjustment. Each fix above is a rule real owners, lenders or employers follow.
+
+## Checks on my own script
+
+- My first renewal rates were too high. A tenant that decides to leave gets six more months, and I had counted that as a renewal. Fixed before any figure here.
+- "Late" means one missed payment or more. I had first labeled it 90 days. The Fed counts 30 days or more, which is close to the same test.
+- A few forced listings are asked at close to nothing, so I use middle values for price against ask, not averages.
+- Rents and vacancy use the town's own indexes, the ones a player sees.
+
+## Not tested
+
+- No fix was tried. Nobody played, so what a player pays, borrows or is offered was not measured directly.
+- Main has moved on since. #1973 changes competitors' new funds and could move sales and loans a little.
+- Real figures not found: single-city shop rents, shed rents since 2000, apartment building pipeline, value over replacement cost.
+
+## Sources
+
+1. CoStar price index releases: [2017](https://www.costargroup.com/sites/costargroup.com/files/docs/librariesprovider3/pr---ccrsi-files/ccrsi_nov2017.pdf), [April 2017](https://www.costargroup.com/press-room/2017/costar-commercial-composite-price-indices-advance-14), [2024](https://www.costargroup.com/press-room/2024/average-number-days-market-trended-lower-priced-listings-compared-prior-year), [November 2025](https://www.costargroup.com/sites/costargroup.com/files/2025-11-CCRSI/CCRSI_Nov2025.pdf)
+2. [Devaney and co-authors, stock, ownership and turnover](https://centaur.reading.ac.uk/93949/1/Stock%20Ownership%20Turnover%20-%20Unformatted%20AAM.pdf)
+3. [MSCI on distress in this cycle](https://www.msci.com/research-and-insights/blog-post/distress-hit-differently-in-this-cycle-and-debt-funds-may-be-the-reason)
+4. [Federal Reserve FEDS 2019-079, table 1](https://www.federalreserve.gov/econres/feds/files/2019079pap.pdf)
+5. [GlobeSt on Trepp, 2026](https://www.globest.com/amp/2026/04/14/lenders-squeeze-the-underwriting-not-the-leverage/)
+6. Federal Reserve, banks' commercial property loans: [late](https://www.federalreserve.gov/releases/chargeoff/delallsa.htm), [late, not adjusted for season](https://www.federalreserve.gov/releases/chargeoff/delallnsa.htm), [written off](https://www.federalreserve.gov/releases/chargeoff/chgallsa.htm). Averages are my own sums
+7. [KBRA conduit default and loss study, 2025](https://www.kbra.com/publications/wdqmQrBV)
+8. [MBA through Scotsman Guide](https://www.scotsmanguide.com/news/commercial-and-multifamily-mortgage-debt-plows-past-5-trillion-in-the-first-quarter/), from `LENDING_REALISM_STUDY.md`
+9. [NCREIF figures in SMU's third quarter 2025 report](https://www.smu.edu/-/media/site/cox/centersandinstitutes/folsom/research/3q-2025-private-real-estate-performance.pdf). Its yearly spread may be worked out from quarters, so it is not exactly my measure
+10. [Cushman and Wakefield US retail, third quarter 2026](https://assets.cushmanwakefield.com/-/media/cw/marketbeat-pdfs/2026/q3/us-reports/national/q32026usretailmarketbeat.pdf)
+11. [Census Housing Vacancy Survey, table 1](https://www.census.gov/housing/hvs/data/histtab1.xlsx). Average is my own sum
+12. [BOMA 2014 office figures](https://www.fmlink.com/bomas-office-experience-exchange-report-reveals-increased-incomes-higher-expenses/)
+13. [NAA income and expense survey, 2020 figures](https://naahq.org/sites/default/files/2021_ies_executive_summary_final.pdf)
+14. [MIT, commercial building capital consumption](https://cre.mit.edu/news-insights/commercial-building-capital-consumption-in-the-us). Land share is my own sum: wear is 1.7% of property value and 3.1% of building value, so buildings are about 55% and land 45%. Per home upkeep: [Equity Residential 2014](https://www.sec.gov/Archives/edgar/data/0000906107/000090610715000007/eqr-20141231x10k.htm) [S], $1,304 a home
+15. [Avison Young, office lease lengths, 2023](https://avisonyoung.us/w/differences-in-lease-term-lengths-among-office-using-industries-in-the-us)
+16. [CBRE, office lease concessions](https://www.cbre.com/press-releases/office-lease-concessions-like-free-rent-and-tenant-improvement-allowances-declined)
+17. [Piedmont, fourth quarter 2025](https://www.aol.com/articles/piedmont-pdm-q4-2025-earnings-163246877.html), [first quarter 2026](https://www.fool.com/earnings/call-transcripts/2026/05/01/piedmont-pdm-q1-2026-earnings-transcript/), [COPT through S&P](https://www.spglobal.com/market-intelligence/en/news-insights/articles/2023/6/office-reit-financial-performance-dips-amid-declining-occupancy-76018294)
+18. [Kimco 2024](https://s1.q4cdn.com/944058265/files/doc_financials/2024/ar/441211-1_3_Kimco-AR_WR.pdf), [InvenTrust 2024](https://www.roic.ai/quote/IVT/transcripts/2024-year/4-quarter)
+19. [Prologis 2023](https://ir.prologis.com/press-releases/detail/979/prologis-reports-fourth-quarter-and-full-year-2023-results), [early 2025](https://zacks.com/stock/news/2400687/prologis-q4-ffo-beat-estimates-rental-revenues-rise-yy) [S]
+20. [BLS rent of primary residence](https://fred.stlouisfed.org/data/CUUS0000SEHA). 182.1 in early 2000, 415.7 in early 2024. Growth rate is my own sum
+21. CoStar in [The Real Deal, 2022](https://therealdeal.com/miami/2022/10/04/us-retail-real-estate-rises-from-the-ashes/) and [CoStar, 2025](https://www.costar.com/article/995373714/retail-rents-post-slowest-growth-in-more-than-a-decade). The extract did not say which page carried the 4.5%
+22. [Scotsman Guide on office rent falls](https://www.scotsmanguide.com/?p=51641)
+23. [CBRE, 2024](https://www.cbre.com/insights/briefs/higher-for-longer-rates-implications-for-commercial-real-estate). Average since 2000: [Nareit](https://www.reit.com/news/blog/market-commentary/private-appraised-real-estate-valuations-remain-disconnected-market)
+24. [NCREIF first quarter 2026 review](https://ncreif.org/__static/jdj5jdewjgvzs3pwvg1yd2jzamppdldp/NCREIF-1Q2026-Index-Review-Webinar-Slides(2).pdf), 8.43% a year since 1978
+25. [Falls by type, 2007 to 2010](https://www.commercialappraiser.com/more/Q697/R10950/D/articles/pandemics-and-commercial-property-values/). Overall: [Moody's, December 2010](https://fcic-static.law.stanford.edu/cdn_media/fcic-docs/2010-12-21%20Moodys-REAL%20Commercial%20Property%20Price%20Indices,%20December%202010%20(Moody's%20Special%20Report).pdf)
+26. [Cushman and Wakefield US office, first quarter 2025](https://assets.cushmanwakefield.com/-/media/cw/marketbeat-pdfs/2025/q1/us-reports/national/q12025usofficemarketbeat.pdf)
+27. [Census, start to completion](https://www.census.gov/construction/nrc/xls/avg_starttocomp_cust.xlsx), from `LAND_VALUE_SOURCES.md`
+28. [Brookings, on unemployment, metro areas](https://www.brookings.edu/articles/on-unemployment-metro-areas/)
+29. [BLS job openings and unemployment](https://www.bls.gov/charts/job-openings-and-labor-turnover/job-openings-unemployment-beveridge-curve.htm)
+
+Ten-year Treasury average, 2000 to 2025: [monthly series](https://github.com/datasets/bond-yields-us-10y).

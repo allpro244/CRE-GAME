@@ -3215,6 +3215,8 @@ pub struct Holding {
     pub bbl: String,
     pub boughtM: JsNum,
     pub costBasis: JsNum,
+    /// The gain a 1031 exchange rolled into this deed: taken off its cost for tax (costBasis), though it was paid (month/credit.rs cost_paid).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub swapGain: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub renovationInProgress: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub deprTaken: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub deprYr: Option<JsNum>,

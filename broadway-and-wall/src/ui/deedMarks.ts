@@ -1,3 +1,4 @@
+import { costPaid } from "@/shared/value";
 import type { BuiltClass, GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { ownedHoldingValue, ownedContractNoiYr, rentableSf, useRentableSf, flatsRollPsf, flatsMarkPsf } from "@/iface/gen/value";
@@ -50,7 +51,7 @@ export function moneyInJob(s: GameState, bbl: string): number {
 /** One building on every list of them: its value and cost with the money in a job, and its debt with the job's loan and its share of the facility. */
 export function deedSheet(s: GameState, parcels: ParcelTable, bbl: string): { value: number; cost: number; debt: number; equity: number } {
   const j = jobMoney(s, bbl), value = deedMark(s, parcels, bbl).v + j.spent, debt = deedDebtService(s, parcels, bbl).debt + j.loan;
-  return { value, debt, equity: value - debt, cost: (s.holdings[bbl]?.costBasis ?? 0) + j.spent };
+  return { value, debt, equity: value - debt, cost: (s.holdings[bbl] ? costPaid(s.holdings[bbl]) : 0) + j.spent };
 }
 
 /** Your part of a building, 0 to 1: what is left after your fund's and a partner's. */

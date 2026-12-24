@@ -288,7 +288,14 @@ pub fn apply_exchange_replacement(s: &mut GameState, deeds: &[(String, f64)], wh
         let mut left = d;
         for (i, (bbl, price)) in deeds.iter().enumerate() {
             let share = if i == deeds.len() - 1 { left } else { round(d * max(0.0, *price) / q_all) };
-            if let Some(h) = s.holdings.get_mut(bbl) { h.costBasis = JsNum(max(0.0, h.costBasis.0 - share)); }
+            if let Some(h) = s.holdings.get_mut(bbl) {
+                // a cost for tax only: what was paid stays on the deed (credit.rs cost_paid)
+                let rolled = min(share, h.costBasis.0);
+                if rolled > 0.0 {
+                    h.costBasis = JsNum(h.costBasis.0 - rolled);
+                    h.swapGain = Some(JsNum(h.swapGain.map_or(0.0, |v| v.0) + rolled));
+                }
+            }
             left -= share;
         }
         ex.replaced = Some(JsNum(q0 + qi));

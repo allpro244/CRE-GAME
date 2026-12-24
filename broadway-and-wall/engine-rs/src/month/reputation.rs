@@ -84,10 +84,10 @@ pub fn record_marks(s: &mut GameState, p: &JsMap<ParcelRecord>) -> Vec<DeedRetur
     let mut rows = returns_to_date(s, p, &mut snap, &mut dv);
     let have: Vec<String> = rows.iter().map(|r| r.bbl.clone()).collect();
     for h in &hs {
-        if have.contains(&h.bbl) || credit::fund_purse(s, Some(h)) || !(h.costBasis.0 > 0.0) { continue; }
+        if have.contains(&h.bbl) || credit::fund_purse(s, Some(h)) || !(credit::cost_paid(h) > 0.0) { continue; }
         let value = credit::owned_holding_value(s, &mut dv, p, &mut snap, h);
         let share = 1.0 - partner_share(s, h);
-        rows.push(DeedReturn { bbl: h.bbl.clone(), equity_in: 0.35 * h.costBasis.0 * share, cash_back: 0.0, equity_now: value * share, multiple: value / h.costBasis.0, irr: None, years: (m - h.boughtM.0) / 12.0 });
+        rows.push(DeedReturn { bbl: h.bbl.clone(), equity_in: 0.35 * credit::cost_paid(h) * share, cash_back: 0.0, equity_now: value * share, multiple: value / credit::cost_paid(h), irr: None, years: (m - h.boughtM.0) / 12.0 });
     }
     rows
 }

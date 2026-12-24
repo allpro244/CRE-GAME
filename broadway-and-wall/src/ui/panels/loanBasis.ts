@@ -3,6 +3,7 @@
  * lender's appraisal and its sheet's own minimum DSCR; the desk lends on less in the months after a purchase and moves its
  * minimum with the market. Held to the engine by test/loan-basis.mjs.
  */
+import { costPaid } from "@/shared/value";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import { PRODUCTS } from "@/shared/debt";
 import { underwritingStandards } from "@/iface/gen/debt";
@@ -14,8 +15,8 @@ export const REFI_SEASON_M = 6;
 export function lentOn(game: GameState, h: Holding, q: { id: string }, value: number): number {
   const p = PRODUCTS.find((x) => x.id === q.id);
   const built = h.deliveredM !== undefined && h.deliveredM >= h.boughtM;
-  if (!p || p.bridge || p.mezz || p.id === "cordage" || built || !(h.costBasis > 0) || game.month - h.boughtM >= REFI_SEASON_M) return value;
-  return Math.min(value, h.costBasis);
+  if (!p || p.bridge || p.mezz || p.id === "cordage" || built || !(costPaid(h) > 0) || game.month - h.boughtM >= REFI_SEASON_M) return value;
+  return Math.min(value, costPaid(h));
 }
 
 /** The DSCR a new loan has to show today: the sheet's, looser or tighter with lending, more on a worn building (quote.rs coverage). */

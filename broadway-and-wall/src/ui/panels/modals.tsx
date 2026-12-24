@@ -1,3 +1,4 @@
+import { costPaid } from "@/shared/value";
 import type { GameState, Holding, Workout } from "@/shared/engineTypes";
 import { isIronman } from "@/shared/setup";
 import { currentAskPsfYr } from "@/iface/gen/absorption";
@@ -650,7 +651,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
           </div>
           <SaleCosts h={h} price={top.b.price} first={[
             ["Against asking price", overUnder(top.b.price, sale.ask), top.b.price < sale.ask ? "neg" : ""],
-            [h.yrApprY === undefined && h.costBasis > 0 ? "Against cost" : "Against appraisal", overUnder(top.b.price, apMid(bidBbl, ownedHoldingValue(game, parcels, h)))],
+            [h.yrApprY === undefined && costPaid(h) > 0 ? "Against cost" : "Against appraisal", overUnder(top.b.price, apMid(bidBbl, ownedHoldingValue(game, parcels, h)))],
           ]} />
           {top.b.note && <div className="modal-note">Buyer: {top.b.note}</div>}
           <div className="modal-actions">
@@ -880,7 +881,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
           /* The room behind the number: the next-best bid that month (bid round). */
           offer.cover && ["Next best bid", `${usd(offer.cover.price)}, ${offer.cover.from}`],
           ["Against appraisal", overUnder(offer.price, apMid(offerBbl!, value))],
-          h.costBasis > 0 && ["Against cost basis", overUnder(offer.price, h.costBasis)],
+          costPaid(h) > 0 && ["Against cost", overUnder(offer.price, costPaid(h))],
         ]} />
         {offer.retrade && <div className="modal-note">Buyer&rsquo;s reason: {offer.retrade}.</div>}
         {offer.countered && <div className="modal-note">Buyer accepted your counter.</div>}

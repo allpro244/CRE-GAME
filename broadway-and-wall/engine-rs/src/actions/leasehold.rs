@@ -37,6 +37,8 @@ fn blocker(s: &GameState, h: Option<&Holding>, rec: Option<&ParcelRecord>) -> Op
 struct Quote { price: f64, rent_yr: f64, costs: f64, payoff: f64, tax: f64, to_owner: f64, value_before: f64, value_after: f64 }
 /// A quote refused with its figures (the sale short of the mortgage), or with none (a blocker).
 enum Refused { Blocked(String), Short(String, Quote) }
+/// The land's part of a deed's cost, by value.
+fn land_part(price: f64, value: f64) -> f64 { min(0.9, max(0.0, price / max(1.0, value))) }
 /// leasehold.ts leaseholdQuote (the parts the sale reads), or the refusal.
 fn leasehold_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Result<Quote, Refused> {
     let h = s.holdings.get(bbl).cloned();
@@ -50,7 +52,7 @@ fn leasehold_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
     let (bal, pen) = facility::stack_payoff(&h, s.month.0, &s.econ);
     let payoff = bal + pen;
     let value_before = credit::owned_holding_value_from_rec(s, dv, &rec, &h);
-    let land_basis = round(h.costBasis.0 * min(0.9, max(0.0, price / max(1.0, value_before))));
+    let land_basis = round(h.costBasis.0 * land_part(price, value_before));
     let gain = price - costs - land_basis;
     let tax = max(0.0, round(gain * T::CAP_GAINS_RATE));
     let to_owner = price - costs - payoff - tax;
@@ -61,10 +63,10 @@ fn leasehold_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         endM: JsNum(month + LEASEHOLD_TERM_M), lastStepM: JsNum(month), price: JsNum(price), resetEveryM: Some(JsNum(T::GROUND_FMV_RESET_M)), lastResetM: Some(JsNum(month)) });
     // An appraised building's mark comes down by what the land takes off it; the building itself is not appraised again
     // until January. One still at cost gives up the land's part of the cost.
-    let value_after = if h.yrApprY.is_some() || !(h.costBasis.0 > 0.0) {
+    let value_after = if h.yrApprY.is_some() || !(credit::cost_paid(&h) > 0.0) {
         let whole = credit::live_holding_value(s, dv, &rec, &h);
         round(max(0.0, value_before - max(0.0, whole - credit::live_holding_value(s, dv, &rec, &after))))
-    } else { max(0.0, h.costBasis.0 - land_basis) };
+    } else { max(0.0, credit::cost_paid(&h) - land_basis - round(h.swapGain.map_or(0.0, |g| g.0) * land_part(price, value_before))) };
     let q = Quote { price, rent_yr, costs, payoff, tax, to_owner, value_before, value_after };
     if to_owner < 0.0 {
         return Err(Refused::Short(format!("Land price is ${} short of the mortgage payoff, prepayment penalty, closing costs and tax. The mortgage must be paid off at closing.", loc(round(-to_owner))), q));
@@ -139,7 +141,9 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             let h = s.holdings.get_mut(&bbl).unwrap();
             h.loan = crate::state::Nullable::Null;
             if h.mezz.as_ref().is_some_and(|m| m.val().is_some()) { h.mezz = Some(crate::state::Nullable::Null); }
-            let land_basis = round(h.costBasis.0 * min(0.9, max(0.0, q.price / max(1.0, q.value_before))));
+            let part = land_part(q.price, q.value_before);
+            let land_basis = round(h.costBasis.0 * part);
+            h.swapGain = h.swapGain.map(|g| JsNum(g.0 - round(g.0 * part)));
             h.costBasis = JsNum(max(0.0, h.costBasis.0 - land_basis));
             if h.yrApprY.is_some() { mark_now(h, month, q.value_after); }
             // (the lender's last appraisal was of the land too)

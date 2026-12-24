@@ -1,6 +1,6 @@
 import { OwnerName } from "@/ui/kit/Owner";
 import { jobTrouble } from "@/iface/gen/jobTrouble";
-import { stanceOf } from "@/shared/value";
+import { stanceOf, costPaid } from "@/shared/value";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { approachLive, approachLastM } from "@/iface/gen/acquire";
 // Property panel shell — glance card + tab router for one selected deed.
@@ -1306,6 +1306,7 @@ function ParcelPanelInner({
         <div className="deal">
           <div className="deal-head">Your position, since {monthLabel(holding.boughtM)}</div>
           <div className="grid">
+            {(holding.swapGain ?? 0) > 0 && <Row k="Paid, incl. closing costs" v={usd(costPaid(holding))} />}
             <Row k="Cost basis" v={usd(holding.costBasis)} />
             {(holding.deprTaken ?? 0) > 0 && <Row k="Depreciation taken" v={usd(-holding.deprTaken!)} />}
             <Row k="Assessed value" v={usd(holding.assessed ?? holding.costBasis)} />

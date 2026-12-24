@@ -171,7 +171,7 @@ fn plan_site(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, a: &Ask
     let land_basis = round(match a.land_basis {
         Some(v) => v,
         None => match s.holdings.get(bbl) {
-            Some(h) => h.costBasis.0,
+            Some(h) => super::credit::cost_paid(h),
             None if rec.class == AssetClass::Land && !crate::state::firm_of(&s.rivals, bbl).is_some() => {
                 let belief = match (e.landMkt, e.landBelief) { (Some(m), Some(b)) if m.0 != 0.0 && !m.0.is_nan() && b.0 != 0.0 && !b.0.is_nan() => b.0 / m.0, _ => 1.0 };
                 lp.psf(rec) * belief * exp(0.15 * super::tenant::hash_normal(bbl)) * rec.lotArea.0

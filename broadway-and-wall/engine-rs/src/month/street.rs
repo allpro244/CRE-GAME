@@ -187,7 +187,7 @@ pub(super) fn street_lease(s: &GameState, m: Option<&crate::land::market::Market
     name: &str, sector: &Sector, credit: f64, rent_mult: f64, term_m: f64, free_m: f64) -> Tenant {
     let e = &s.econ;
     let lp = value::LandPx::new(e, m);
-    let assessed = value::asset_value(&lp, rec, e, cond, None);
+    let assessed = value::freehold_value(&lp, rec, e, cond, None);
     let market = rent::use_rent_psf_yr(rec, e, cond, u, Some(cond_idx));
     let rent_psf = fixed(market * rent_mult, 2);
     let recovery = lease_basis(u);

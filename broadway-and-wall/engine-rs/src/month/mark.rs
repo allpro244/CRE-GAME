@@ -40,7 +40,7 @@ pub fn market_adj(s: &GameState, rec: &ParcelRecord) -> f64 {
 }
 /// assessedValue
 pub fn assessed_value(s: &GameState, lp: &LandPx, rec: &ParcelRecord, cond: &str) -> f64 {
-    value::asset_value(lp, rec, &s.econ, cond, None) * market_adj(s, rec)
+    value::freehold_value(lp, rec, &s.econ, cond, None) * market_adj(s, rec)
 }
 /// bookAppraisal, and the assetValue under it (assessedValue's, before the sales' evidence), struck on the way.
 fn book_appraisal(s: &GameState, lp: &LandPx, rec: &ParcelRecord, cond: &'static str) -> (f64, f64) {
@@ -95,17 +95,18 @@ pub fn mark_asset(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, fre
         return MarkOut { v, noi, cash: None, occ: None };
     }
     // assessedValue, on the assetValue the appraisal has just struck where there was one
-    let assessed = struck.unwrap_or_else(|| value::asset_value(lp, rec, e, cond, None)) * market_adj(s, rec);
+    let assessed = struck.unwrap_or_else(|| value::freehold_value(lp, rec, e, cond, None)) * market_adj(s, rec);
     debug_assert_eq!(assessed.to_bits(), assessed_value(s, lp, rec, cond).to_bits());
     // streetVessel: the roll in the building, the flats at the block's own occupancy
     let street = e.streetRolls.as_ref().and_then(|m| m.get(&rec.bbl));
     let flats = e.flatRolls.as_ref().and_then(|m| m.get(&rec.bbl));
     if built(rec) && (street.is_some() || flats.is_some()) && rec.bldgArea.0 > 0.0 {
         const NONE: &[crate::state::types::Tenant] = &[];
+        let gro = appraise::land_lease_of(s, &rec.bbl);
         let mut vh = HoldView {
             tenants: street.map_or(NONE, |st| &st.t[..]), condition: cond, cond_idx: Some(deed_cond_idx(s, r, rec)), occ: None, res_rent_psf: None,
             service: None, stance: None, stance_by: None, landmarked: false, assessed: Some(assessed), cost_basis: 0.0, tax_abate: None,
-            systems_done: false, ground_rent_out: None, renovating_until: None, ground_leased: false, delivered_m: None, program: None, gro: None, parts: None, res_free: None, vac: None,
+            systems_done: false, ground_rent_out: gro.map(|g| g.rentYr.0), renovating_until: None, ground_leased: false, delivered_m: None, program: None, gro, parts: None, res_free: None, vac: None,
         };
         if lots::share_of(rec, "multifamily") > 0.0 {
             vh.occ = Some(rent::use_occupancy(rec, e, "multifamily", false));
@@ -115,7 +116,7 @@ pub fn mark_asset(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, fre
         return MarkOut { v, noi: holding::contract_noi_yr(rec, e, &vh, m), cash: Some(holding::holding_noi_yr(rec, e, &vh, m)), occ: Some(holding::physical_occ(rec, &vh)) };
     }
     let (actual, ratio) = off_roll(s, r, rec);
-    MarkOut { v: v * (0.42 + 0.58 * ratio), noi: dealview::noi_after_tax_yr(rec, e, cond, assessed) * ratio, cash: None, occ: Some(actual) }
+    MarkOut { v: v * (0.42 + 0.58 * ratio), noi: dealview::noi_after_tax_yr(rec, e, cond, assessed) * ratio - appraise::ground_on(s, rec).rent, cash: None, occ: Some(actual) }
 }
 /// A building with no roll on record: its occupancy (the market's, moved by the firm's own), and that over the market's.
 fn off_roll(s: &GameState, r: &Rival, rec: &ParcelRecord) -> (f64, f64) {

@@ -134,7 +134,7 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
     let vessel = if listed || !built(rec) { None } else { Some(appraise::conveyed_vessel(s, rec, false, grade)) };
     let own = || vessel.as_ref().and_then(|v| appraise::owner_disclosure(rec, v, q_own));
     let view0 = dealview::deal_view_own(s, lp, rec, bbl, max(1.0, mark_v), grade, q_own, false, false, own(), true, false);
-    let read = match &view0 { Some(v0) => max(lp.value(rec), firmplans::own_read(s, r, rec, Some(v0))), None => mark_v };
+    let read = match &view0 { Some(v0) => max(v0.land, firmplans::own_read(s, r, rec, Some(v0))), None => mark_v };
     let view = match &view0 {
         None => None,
         Some(_) if read > 0.0 => dealview::deal_view_own(s, lp, rec, bbl, read, grade, q_own, false, false, own(), false, false),
@@ -151,7 +151,7 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
     let row = row_of(s, r, bbl);
     let payoff = row.map_or(0.0, |x| x.balance.0);
     let sell_cost = firmplans::street_sale_cost(1_000_000.0, s) / 1_000_000.0;
-    let clear = min(payoff / max(0.5, 1.0 - sell_cost), short_sale_floor(s, r, rec, bbl, mark_v, view.as_ref().map(|v| v.noi_pre)).unwrap_or(f64::INFINITY));
+    let clear = min(payoff / max(0.5, 1.0 - sell_cost), short_sale_floor(s, r, rec, bbl, mark_v, view.as_ref().map(|v| v.income_pre())).unwrap_or(f64::INFINITY));
     let rnd = |x: f64| round(max(0.0, x) / 1000.0) * 1000.0;
     match why {
         SaleWhy::Duress => return Terms { reserve: 0.0, ask: rnd(max(read, clear)), in_use, read },
@@ -162,7 +162,7 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
     if let (Some(row), Some(v)) = (row, &view) {
         if row.balance.0 > 0.0 {
             let rate = max(0.0, row.ratePct.0) / 100.0;
-            let bleed = row.balance.0 * rate - v.noi_pre;
+            let bleed = row.balance.0 * rate - v.income_pre();
             let yrs = max(0.0, (row.maturityM.0 - s.month.0) / 12.0);
             if bleed > 0.0 && yrs > 0.0 { carry_cost = if rate > 0.0 { bleed * (1.0 - crate::fmath::pow(1.0 + rate, -yrs)) / rate } else { bleed * yrs }; }
         }

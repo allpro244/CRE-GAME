@@ -148,7 +148,11 @@ fn sign(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &P
     }
     if s.holdings.get(&l.bbl).is_none() { return Err("You no longer control that building.".into()); }
     let b = l.bbl.clone();
-    signing::sign_loi(s, rec, &b, l, fee)
+    let (was, line) = (s.cash.0, s.loc.balance.0);
+    signing::sign_loi(s, rec, &b, l, fee)?;
+    credit::settle_short(s, p, was)?;
+    out.drawn += max(0.0, s.loc.balance.0 - line);
+    Ok(())
 }
 
 /// respondLOI's drawNote
@@ -185,6 +189,10 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
         let (Some(rec), Some(h)) = (rec, s.holdings.get(&loi.bbl).cloned()) else { return restore(s, "You no longer control that building.".into()) };
         (rec, h)
     };
+    if loi.kind != LOIKind::Prelease && s.developments.get(&loi.bbl).is_some() {
+        remove_loi(s, id);
+        return Err("That building is being rebuilt, so the space is gone. Letter withdrawn.".into());
+    }
     if h.groundLeased == Some(true) {
         remove_loi(s, id);
         return Err("Ground leased. The tenant who leases your land controls leasing here.".into());

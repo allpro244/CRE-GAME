@@ -247,7 +247,7 @@ pub fn in_place_noi_as(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64,
     }
     match holding::disclosure_for(s, bbl) {
         Some(d) => holding::contract_noi_yr(rec, e, &holding::as_if_owned(s, bbl, price, &d, rec), s.month.0),
-        None => dealview::noi_after_tax_yr(rec, e, holding::initial_condition(rec), price),
+        None => dealview::owners_noi_after_tax_yr(s, rec, holding::initial_condition(rec), price),
     }
 }
 
@@ -277,7 +277,7 @@ fn acquisition_loan(s: &GameState, rec: &ParcelRecord, price: f64, r: &Rival) ->
     };
     let uw_basis = if appraised > 0.0 { min(price, appraised) } else { price };
     let noi = in_place_noi(s, rec, &rec.bbl, uw_basis);
-    let stab = dealview::stab_view_for(rec, &s.econ, grade, uw_basis, None);
+    let stab = dealview::stab_view_for(rec, &s.econ, grade, uw_basis, None, super::appraise::ground_on(s, rec));
     let ask = super::rivaldebt::Ask { klass: Some(rec.class.as_str()), stab, condition: Some(grade), standing: true, ..Default::default() };
     purchase_loan(super::rivaldebt::most_lent(s, &r.id, uw_basis, noi, min(1.0, deal_ltv_cap(s, r)), ask, None).0)
 }

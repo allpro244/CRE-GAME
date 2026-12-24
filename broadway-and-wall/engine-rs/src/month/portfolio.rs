@@ -282,11 +282,17 @@ fn bidder_limit(s: &mut GameState) -> f64 { js_num(&to_fixed(1.0 + rrange(s, 0.0
 /// vehicles.ts purseOf(...) === "fund" (portfolio.ts onFundBook).
 pub(crate) fn on_fund_book(s: &GameState, bbl: &str) -> bool { s.holdings.get(bbl).is_some_and(|h| matches!(super::sale::vehicle_of(s, h), Some(super::sale::Vehicle::Fund))) }
 
+/// The deeds a package still has to sell: yours, with no crane on them, and not since joined to another lot (the site they
+/// are part of goes whole).
+pub fn live_deeds(s: &GameState, bbls: &[String]) -> Vec<String> {
+    bbls.iter().filter(|b| s.holdings.get(b).is_some() && s.developments.get(b).is_none() && s.merged.as_ref().is_none_or(|m| m.get(b).is_none())).cloned().collect()
+}
+
 /// portfolio.ts tickPortfolio.
 pub fn tick_portfolio(s: &mut GameState, p: &P) {
-    if let Some(ps) = s.portfolioSale.as_mut() {
-        let keep: Vec<String> = ps.bbls.iter().filter(|b| s.holdings.get(b).is_some()).cloned().collect();
-        ps.bbls = keep;
+    if let Some(mut ps) = s.portfolioSale.take() {
+        ps.bbls = live_deeds(s, &ps.bbls);
+        let ps = s.portfolioSale.insert(ps);
         if ps.bbls.len() < 2 {
             s.portfolioSale = None;
             news(s, NewsItemKind::Warn, "Package sale canceled: fewer than two buildings left.".into());

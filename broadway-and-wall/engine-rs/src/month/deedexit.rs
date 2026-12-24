@@ -45,12 +45,21 @@ pub(crate) fn settle_deed_payables_at_exit(s: &mut GameState, dv: &mut DeskViews
     s.leasingPayables = if keep.is_empty() { None } else { Some(keep) };
 }
 
-/// value.ts leaveDeedCond.
+/// What stays with a building as you give up the deed: its condition, and the ground lease its land was sold on.
 pub(crate) fn leave_deed_cond(s: &mut GameState, bbl: &str) {
+    if let Some(g) = s.holdings.get(bbl).and_then(|h| h.groundRentOut.clone()) { s.econ.landLeases.get_or_insert_with(JsMap::new).set(bbl, g); }
     let Some(q) = s.holdings.get(bbl).and_then(|h| h.condIdx).map(|v| v.0) else { return };
     if !q.is_finite() { return; }
     let m = s.month;
     s.deedCond.get_or_insert_with(JsMap::new).set(bbl, GameStateDeedCondEntry { q: JsNum(q), m });
+}
+
+/// The ground lease a building comes to you with, off the street's record.
+pub(crate) fn take_land_lease(s: &mut GameState, bbl: &str) -> Option<HoldingGroundRentOut> {
+    let all = s.econ.landLeases.as_mut()?;
+    let g = all.remove(bbl);
+    if all.0.is_empty() { s.econ.landLeases = None; }
+    g
 }
 
 /// leasing.ts depositsOn.

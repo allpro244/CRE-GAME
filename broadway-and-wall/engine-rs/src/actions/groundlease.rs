@@ -55,6 +55,7 @@ fn offer(s: &mut GameState, bbl: &str, years: f64, review: &str) -> Outcome {
         return Outcome::err("Marketed for a build-to-suit. Withdraw that first.");
     }
     if h.sale.is_some() { return Outcome::err("Listed for sale. Withdraw the listing first."); }
+    if let Some(why) = super::portfolio::package_bar(s, bbl) { return Outcome::err(why); }
     if s.developments.get(bbl).is_some() { return Outcome::err("Construction is already under way."); }
     if s.merged.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Outcome::err("That lot is part of an assemblage. Ground-lease the whole site."); }
     let loan = h.loan.val().map(|l| l.balance.0);

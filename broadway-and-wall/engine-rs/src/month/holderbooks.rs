@@ -79,7 +79,7 @@ pub fn lender_reserve(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, bbl
     if !(balance > 0.0) || !(mark > 0.0) || !(ask > 0.0) { return 0.0; }
     let c = firmplans::street_sale_cost(1_000_000.0, s) / 1_000_000.0;
     let noi = if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
-        dealview::deal_view(s, lp, rec, bbl, mark, None, None, false, false, true, false).map(|v| v.noi_pre)
+        dealview::deal_view(s, lp, rec, bbl, mark, None, None, false, false, true, false).map(|v| v.income_pre())
     } else { None };
     let court = recovery_floor(s, Some((balance, rate_pct)), rec, mark, noi);
     let clear = min(balance / max(0.5, 1.0 - c), court.unwrap_or(f64::INFINITY));

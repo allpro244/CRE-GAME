@@ -180,7 +180,8 @@ let owned = null;   // the player after the close — a buyer with a record, for
 
 // 3. THE CLOSE ON DEBT — each deed financed at its own desk.
 {
-  const q2 = pool[1];
+  // (the first firm big enough for a lender: the smallest own one shed apiece)
+  const q2 = pool.slice(1).find((x) => E.takePrivateTerms({ ...base, cash: 1e9 }, parcels, x, x.ask, "debt").loans > 0) ?? pool[1];
   let g = structuredClone(base);
   g.cash = Math.max(g.cash, q2.ask + q2.gross * 0.6);
   const t = E.takePrivateTerms(g, parcels, q2, q2.ask, "debt");

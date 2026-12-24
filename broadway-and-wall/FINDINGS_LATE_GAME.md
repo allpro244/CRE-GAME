@@ -24,7 +24,7 @@ December 2026. Report only: no game code was changed.
 | Bug 4 and top 10 item 2, bankruptcy cards | Fixed: a card only for a tenant that pays 10% or more of all your rent, the rest in one line of news a month | #1986 |
 | Bug 6, builder names | Fixed: the founder's full name once the plain names are taken, then two partners' | #1986 |
 | Bug 3 and top 10 item 9, a fund that fails with no warning | Fixed: in Open items from a year before, with your share due, the date and what you are short. Short, it stops the clock | #1988 |
-| Take private, one refused loan | Fixed: that building takes the next loan or closes in cash, and the cash needed is what the closing takes | #1988 |
+| Take private, the cash needed | Fixed: short of money, the terms were up to 88% too high. They now say what the closing takes with its loans. A refused loan did not come up again in 2,300 closings; if one does, that building takes the next lender's loan or closes in cash | #1988 |
 
 ## How it was played
 

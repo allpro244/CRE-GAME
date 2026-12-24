@@ -4,10 +4,11 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 
 ## The late game (2026-12-24, FINDINGS_LATE_GAME.md)
 Engine needs, found from the screens:
-- [x] Buying a whole firm with a loan on each building stopped at the first loan refused. That building now takes the next lender's loan, or closes in cash (#1988).
+- [x] Buying a whole firm with a loan on each building stopped at the first loan refused. No refusal came up again in 2,300 closings on the engine of #1986 (the test town, seeds 12007 and 4242 to year 20, and a saved game over a range of prices). If one does, that building takes the next lender's loan, or closes in cash (#1988).
 - [x] Terms that are short say what the closing takes with its loans, tenant deposits counted in (#1988).
 - [x] A bankruptcy stops you only for a tenant that pays 10% or more of all your rent, apartments counted; the month's small ones are one line of news (finding 4, #1986).
 - [x] A fund about to close is in Open items from a year before, with your share due, the date and what you are short. Short, it stops the clock when it comes up and again 3 months before (finding 3, #1988).
+- [ ] `test/take-private.mjs` stops at its first check: the test's own read `funds.sellerTerms` fails with a memory error in the QA build, on `main` too (#1986). With that read left out the rest passes.
 - [ ] A raise can still be shelved without warning in a month when no property sells or loans cost more than buildings earn. The legal fee is lost.
 - [x] Builders do not run out of names: once the plain ones are taken they trade under the founder's full name, then two partners' (finding 6, #1986).
 

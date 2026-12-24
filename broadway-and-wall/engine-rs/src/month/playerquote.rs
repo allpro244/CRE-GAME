@@ -75,6 +75,8 @@ pub fn concentration_room_why(s: &GameState, p: &Product, klass: Option<&str>, o
     let name_room = rivaldebt::name_limit(s, l) - yours;
     let spare = if s.month.0 == 0.0 { f64::INFINITY } else { l.capital.0 / max(0.01, rivaldebt::target_capital(&l.name)) - l.book.0 - (yours - l.yours.0) };
     let room = max(0.0, min(name_room, spare) + back);
+    // under a thousand dollars is nothing left: it was quoted as "$0K left to lend", or blamed on the building's NOI
+    let room = if room < 1000.0 { 0.0 } else { room };
     let held = if !room.is_finite() { None } else if spare < name_room { Some(("capital", if room > 0.0 { format!("{} is short of capital, with {} left to lend", p.lender, usd_m(room)) }
             else { format!("{} is short of capital and has nothing left to lend", p.lender) })) }
         else { Some(("borrower", format!("{} lends one borrower only so much, and {} is what is left for you", p.lender, usd_m(room)))) };

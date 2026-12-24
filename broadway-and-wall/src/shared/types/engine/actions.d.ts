@@ -55,6 +55,9 @@ export declare function buyQuote(s: GameState, parcels: ParcelTable, bbl: string
     sheetWhy: string | undefined;
     advanceWhy: string | undefined;
     guarantorWhy: string | undefined;
+    /** The share of its loan the lender keeps lending on the leases in place (1: no cut), as the refinance desk cuts it, and why. */
+    haircut: number;
+    leasesWhy?: string;
 } | {
     uwNoi: number;
     modelBound: boolean;
@@ -79,6 +82,9 @@ export declare function buyQuote(s: GameState, parcels: ParcelTable, bbl: string
     sheetWhy?: undefined;
     advanceWhy?: undefined;
     guarantorWhy?: undefined;
+    /** The share of its loan the lender keeps lending on the leases in place (1: no cut), as the refinance desk cuts it, and why. */
+    haircut: number;
+    leasesWhy?: string;
 } | {
     principal: number;
     ratePct: number;
@@ -96,6 +102,9 @@ export declare function buyQuote(s: GameState, parcels: ParcelTable, bbl: string
     /** What the money costs a year, all in — see allInCostPct. */
     allInPct: number;
     guarantorWhy: string | undefined;
+    /** The share of its loan the lender keeps lending on the leases in place (1: no cut), as the refinance desk cuts it, and why. */
+    haircut: number;
+    leasesWhy?: string;
     /** What the lender underwrote, and how far over it you are going. */
     appraised: number;
     uwBasis: number;

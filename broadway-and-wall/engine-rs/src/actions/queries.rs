@@ -316,11 +316,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
                     "principal": n(q.principal), "ratePct": n(q.rate_pct), "equity": n(q.equity), "deposits": n(q.deposits), "capPremium": n(q.cap_premium),
                     "pointsFee": n(q.points_fee), "bind": q.bind, "ltvCap": n(q.ltv_cap), "uwDscr": n(q.uw_dscr), "appraised": n(q.appraised), "uwBasis": n(q.uw_basis),
                     "overpay": n(q.overpay), "allInPct": n(q.all_in_pct), "uwNoi": n(q.uw_noi), "modelBound": q.model_bound, "reqDscr": n(q.req_dscr),
-                    "stabValue": n(q.stab_value), "stabNoi": n(q.stab_noi),
+                    "stabValue": n(q.stab_value), "stabNoi": n(q.stab_noi), "haircut": n(q.hair),
                 });
                 let m = o.as_object_mut().unwrap();
                 if let Some(x) = q.sheet_pct { m.insert("sheetPct".into(), n(x)); }
-                for (k, v) in [("sheetWhy", q.sheet_why), ("advanceWhy", q.advance_why), ("guarantorWhy", q.guarantor_why)] { if let Some(v) = v { m.insert(k.into(), Value::String(v)); } }
+                for (k, v) in [("sheetWhy", q.sheet_why), ("advanceWhy", q.advance_why), ("guarantorWhy", q.guarantor_why), ("leasesWhy", q.hair_why)] { if let Some(v) = v { m.insert(k.into(), Value::String(v)); } }
                 o
             }))
         }

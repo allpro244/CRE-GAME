@@ -83,12 +83,9 @@ jobs:
       - name: a loan test that takes cash and a contract running out are said in time (~1 s)
         working-directory: broadway-and-wall
         run: node test/money-warnings.mjs
-<<<<<<< HEAD
       - name: a save that cannot be opened says why, and a broken file is not taken in (~1 s)
         working-directory: broadway-and-wall
         run: node test/save-refusals.mjs
-=======
->>>>>>> origin/main
       - name: walk mode takes the mouse and the keys and gives them back (headless Chrome, ~5 s)
         working-directory: broadway-and-wall
         run: node test/page-walk.mjs

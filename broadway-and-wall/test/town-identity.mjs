@@ -46,8 +46,11 @@ for (const [seed, economy, streets, plan] of [
   const first = () => E.restoreCheckpoint(api.nativeStateText(opening));
   const action = seed === 42 ? E.raiseFund(first()) : (() => {
     const g = first();
-    const listing = g.listings.find(l => parcels[l.bbl].class === "industrial") ?? g.listings[0];
-    return E.executePurchase(g, parcels, listing.bbl, listing.ask, streets === "classic" || plan === 23 ? "cash" : "harbor", false, .65);
+    const shed = g.listings.filter(l => parcels[l.bbl].class === "industrial");
+    const by = streets === "classic" || plan === 23 ? "cash" : "harbor";
+    // (the first the lender will lend on: an unlet one is appraised as one)
+    let r; for (const l of shed.length ? shed : g.listings) { r = E.executePurchase(g, parcels, l.bbl, l.ask, by, false, .65); if (!r.err) break; }
+    return r;
   })();
   assert(!action.err, action.err);
   assert(seed === 42 ? action.s.fundRaise : Object.keys(action.s.holdings).length);

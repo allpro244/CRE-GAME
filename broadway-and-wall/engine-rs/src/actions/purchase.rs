@@ -219,6 +219,8 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     } else {
         crate::month::playernotes::settled_roll(n, &rec, &mut holding, was_distress);
     }
+    // (space the last owner could not let has been empty since it went empty, whoever holds the deed)
+    if holding.askVac.is_none() { holding.askVac = crate::month::holding::street_vac(&n.econ, bbl).cloned(); }
     n.holdings.set(bbl, holding.clone());
     let sold_li = n.listings.iter().find(|l| l.bbl == bbl).cloned();
     let half_built = sold_li.as_ref().and_then(|l| l.halfBuilt.clone());

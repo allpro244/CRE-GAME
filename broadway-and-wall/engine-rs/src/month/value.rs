@@ -265,6 +265,34 @@ pub fn lease_up_mark_at_full(lp: &LandPx, rec: &ParcelRecord, e: &Econ, conditio
     Some(max(lp.value(rec), filled.unwrap_or(stab) - fill - forgone))
 }
 
+/// The months empty space may expect to wait for its tenant: the market's clock, and what this space has shown of its own.
+/// The market's wait counts as one letting seen in that time; months dark add to the time, feet let since add to the
+/// lettings (`seen`, in fills of the space). So space no one has taken in three years is not worth the market's nine months.
+pub fn own_wait(market: f64, dark: f64, seen: f64) -> f64 { (market + dark) / (1.0 + seen) }
+/// own_wait for one use of a building: empty since month `since` (None: no record, or let), `tenants` its roll.
+pub fn own_to_let_months(rec: &ParcelRecord, e: &Econ, use_: &str, cond_idx: Option<f64>, tenants: &[crate::state::types::Tenant], since: Option<f64>) -> f64 {
+    let market = mkt::lease_up_months_of(e, use_, 0.0, 0.0, rent::score_vac_of(e, use_, rent::overall_score(rec, e, Some(use_), cond_idx)), false);
+    let (Some(at), Some(m)) = (since, e.m) else { return market };
+    let dark = m.0 - at;
+    if !(dark > 0.0) { return market; }
+    let window = min(12.0, dark);
+    let on = || tenants.iter().filter(|t| t.r#use.map_or(class_str(rec), |u| u.as_str()) == use_);
+    let empty = max(1.0, lots::use_rentable_sf(rec, use_) - on().fold(0.0, |a, t| a + t.sf.0));
+    let taken = on().filter(|t| m.0 - t.startM.0 < window).fold(0.0, |a, t| a + min(empty, t.sf.0));
+    own_wait(market, dark, taken / empty * dark / window)
+}
+/// The years of rent `yrs` of waiting gives up, in today's money at yield `y`.
+pub fn waited_years(yrs: f64, y: f64) -> f64 { if y > 1e-9 { (1.0 - pow(1.0 + y, -yrs)) / y } else { yrs } }
+
+/// The leased share a property counts as let at: NCREIF's NFI-ODCE inclusion test. Core money buys no less (firmplans.rs building_gate).
+pub const CORE_LEASED_MIN: f64 = 0.75;
+/// How much less than its let price, over the rent and commission it costs to fill, a building under that share brings: the
+/// money that buys let buildings is not in the room. What the street's own buyers answer when asked for both (surveys.rs).
+pub fn unlet_cut(e: &Econ, k: &str, let_share: f64) -> f64 {
+    if let_share >= CORE_LEASED_MIN { return 0.0; }
+    e.unletCut.as_ref().and_then(|m| m.get(k)).map_or(0.0, |v| v.0)
+}
+
 /// noi_yr as the building stands and stabilised, for a building, in one pass over its `uses`: a use's rent and its
 /// running cost are the same in both, only its occupancy differs. `rents`: the market rents (appr_rent_psf_yr) already
 /// read on this record, by use.
@@ -297,13 +325,14 @@ fn stabilised_income(rec: &ParcelRecord, e: &Econ, (noi_now, noi_nat): (f64, f64
         let yrs = tab(T::LEASE_TERM_M, use_) / 24.0;
         return noi_nat / cap_y - gap * (1.0 - exp(-rc * yrs)) / rc;
     }
-    noi_nat / cap_y - lease_up_loss_pv(rec, e, use_, gap, cond_idx)
+    noi_nat / cap_y - lease_up_loss_pv(rec, e, use_, gap, cap_y, cond_idx)
 }
 /// leaseUpLossPv
-pub fn lease_up_loss_pv(rec: &ParcelRecord, e: &Econ, use_: &str, gap: f64, cond_idx: Option<f64>) -> f64 {
+pub fn lease_up_loss_pv(rec: &ParcelRecord, e: &Econ, use_: &str, gap: f64, cap_y: f64, cond_idx: Option<f64>) -> f64 {
     if !(gap > 0.0) { return 0.0; }
-    let to_let_m = mkt::lease_up_months_of(e, use_, 0.0, 0.0, rent::score_vac_of(e, use_, rent::overall_score(rec, e, Some(use_), cond_idx)), false);
-    gap * to_let_m / 12.0
+    let roll = e.streetRolls.as_ref().and_then(|m| m.get(&rec.bbl));
+    let since = roll.and_then(|r| r.vac.as_ref()?.get(use_)).map(|v| v.0);
+    gap * waited_years(own_to_let_months(rec, e, use_, cond_idx, roll.map_or(&[], |r| &r.t), since) / 12.0, cap_y)
 }
 
 /// incomeValueAsIs
@@ -352,8 +381,11 @@ pub fn income_value_as_is(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: 
     let since = since_m(rec, e);
     // (lease_up_mark_at's own first test, so a building past its lease-up, nearly all of them, reads no occupancy for it)
     let w = lease_up_weight(rec, since);
-    if since < 0.0 || !(w > 0.0) { return income; }
-    match lease_up_mark_at(lp, rec, e, condition, since, occupancy(rec, e), cap, cond_idx) { None => income, Some(a) => income + w * max(0.0, a - income) }
+    let full = if since < 0.0 || !(w > 0.0) { income } else {
+        match lease_up_mark_at(lp, rec, e, condition, since, occupancy(rec, e), cap, cond_idx) { None => income, Some(a) => income + w * max(0.0, a - income) }
+    };
+    // (a building earning what it would let has nothing to fill)
+    if nois.0 < nois.1 { full * (1.0 - unlet_cut(e, class_str(rec), occupancy(rec, e))) } else { full }
 }
 
 /// assetValue: the street's value of a parcel

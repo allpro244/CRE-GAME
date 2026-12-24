@@ -133,7 +133,7 @@ pub fn auto_wait_months(s: &GameState, rec: &ParcelRecord, h: &Holding, use_: &s
     let feet = s.autoLeaseLog.as_deref().unwrap_or(&[]).iter().filter(|x| x.bbl == h.bbl && s.month.0 - x.m.0 < window)
         .fold(0.0, |n, x| n + min(vac, max(0.0, x.sf.map_or(0.0, |v| v.0))));
     let seen = (feet / vac) * (dark / window);
-    (market + dark) / (1.0 + seen)
+    value::own_wait(market, dark, seen)
 }
 fn auto_rate_pct(s: &GameState, bbl: &str) -> f64 {
     let distressed = s.cash.0 < 0.0 || s.locOverMs.map_or(0.0, |v| v.0) > 0.0 || s.workouts.as_ref().is_some_and(|w| w.get(bbl).is_some());

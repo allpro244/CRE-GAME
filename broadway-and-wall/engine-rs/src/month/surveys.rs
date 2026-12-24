@@ -41,11 +41,14 @@ pub fn survey_cap(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, view: &
     if c > 0.5 && c < 40.0 { Some(fixed(c, 3)) } else { None }
 }
 
-/// One indication: the cap, the building's features, its BBL and its location premium.
-pub struct Indication { pub c: f64, pub x: (JsNum, JsNum, JsNum), pub bbl: String, pub lp: f64 }
+/// One indication: the cap, the building's features, its BBL, its location premium, and what the same buyers would take
+/// off it empty (None where none of them would buy it so).
+pub struct Indication { pub c: f64, pub x: (JsNum, JsNum, JsNum), pub bbl: String, pub lp: f64, pub unlet: Option<f64> }
 
 /// propmarket.ts surveyClass: for a spread of a class's buildings, every firm that would buy one gives its own number
-/// for it let (income plans), and the second best is read through the appraiser's income as a cap.
+/// for it let (income plans), and the second best is read through the appraiser's income as a cap. The same firms are
+/// asked for it empty: the second best of those, over what the appraiser makes of it (its let value less the rent and
+/// commission to fill it), against the same for it let, is the cut an unlet building takes (value::unlet_cut).
 pub fn survey_class(s: &GameState, p: &JsMap<ParcelRecord>, k: &str, want: f64) -> Vec<Indication> {
     let firms: Vec<usize> = s.rivals.iter().enumerate().filter(|(_, r)| r.failedM.is_none() && !truthy(r.stressMs)).map(|(i, _)| i).collect();
     if firms.is_empty() { return Vec::new(); }
@@ -69,37 +72,65 @@ pub fn survey_class(s: &GameState, p: &JsMap<ParcelRecord>, k: &str, want: f64) 
         let cond = holding::initial_condition(rec);
         let mark = value::asset_value(lp, rec, e, cond, None);
         let view = dealview::deal_view(s, lp, rec, &rec.bbl, mark, Some(cond), None, false, true, false, false)?;
-        Some((cond, mark, view, mk.as_ref().and_then(|m| firmplans::lot_of(s, rec, m))))
+        let empty = holding::Disclosure { roll: Some(&[]), occ: Some(0.0), cond: Some(cond), cond_idx: Some(view.cond_idx), res_rent_psf: None };
+        let let_v = view.stab_pre / (value::cap_rate_for(rec, e, cond, Some(view.cond_idx)) / 100.0 + view.tau);
+        // (one whose own roll the street has seen is not asked about as if it were empty)
+        let unlet = dealview::deal_view_own(s, lp, rec, &rec.bbl, mark, Some(cond), Some(view.cond_idx), false, false, Some(empty), false, true)
+            .filter(|v| v.occ == 0.0).and_then(|v| {
+                let left = let_v - v.vac_gap? * value::waited_years(v.to_let_y?, view.stab_pre / let_v) - v.fill.unwrap_or(0.0);
+                (left > 0.0).then_some((v, left / let_v))
+            });
+        Some((cond, mark, view, mk.as_ref().and_then(|m| firmplans::lot_of(s, rec, m)), let_v, unlet))
     });
     if seen.iter().all(|x| x.is_none()) { return out; }
     let o = PlanOpts { income: true, ..Default::default() };
     let tickets = room::tickets_of(s, &lp, &rs, &firms);
     let mut asks: Vec<(usize, usize)> = Vec::new();
     for (i, x) in seen.iter().enumerate() { if let Some(x) = x { for (&f, t) in firms.iter().zip(&tickets) { if x.1 >= *t { asks.push((i, f)); } } } }
-    let limits = lanes::read(s, &lp, &rs, asks.len(), 2, |lp, recs, n| {
-        let (i, f) = asks[n];
+    // each of them asked twice: for it let, and for it empty
+    let limits = lanes::read(s, &lp, &rs, 2 * asks.len(), 2, |lp, recs, n| {
+        let (i, f) = asks[n / 2];
         let x = seen[i].as_ref().unwrap();
-        firmplans::limit_of(s, lp, recs, &s.rivals[f], &at[i], Some(&x.2), &o, x.3.as_ref()).map_or(0.0, |l| l.max)
+        let view = if n % 2 == 0 { &x.2 } else { let Some((v, _)) = &x.5 else { return 0.0 }; v };
+        firmplans::limit_of(s, lp, recs, &s.rivals[f], &at[i], Some(view), &o, x.3.as_ref()).map_or(0.0, |l| l.max)
     });
-    for (i, x) in seen.iter().enumerate() {
-        let Some((cond, _, view, _)) = x else { continue };
-        let (rec, cond) = (&at[i], *cond);
-        let mut maxes: Vec<f64> = asks.iter().zip(&limits).filter(|(a, m)| a.0 == i && **m > 0.0).map(|(_, m)| *m).collect();
+    let second = |i: usize, empty: usize| {
+        let mut maxes: Vec<f64> = asks.iter().enumerate().filter(|(n, a)| a.0 == i && limits[2 * n + empty] > 0.0).map(|(n, _)| limits[2 * n + empty]).collect();
         firmops::js_sort_by(&mut maxes, |a, b| b - a);
-        let px = maxes.get(1).or(maxes.first()).copied().unwrap_or(0.0);
+        maxes.get(1).or(maxes.first()).copied().unwrap_or(0.0)
+    };
+    for (i, x) in seen.iter().enumerate() {
+        let Some((cond, _, view, _, let_v, unlet)) = x else { continue };
+        let (rec, cond) = (&at[i], *cond);
+        let px = second(i, 0);
         if px == 0.0 || px.is_nan() { continue; }
         if let Some(c) = survey_cap(s, &lp, rec, view, px) {
-            out.push(Indication { c, x: tape::features(s, rec, cond, Some(view.cond_idx)), bbl: rec.bbl.clone(), lp: fixed(view.loc_prem, 3) });
+            out.push(Indication { c, x: tape::features(s, rec, cond, Some(view.cond_idx)), bbl: rec.bbl.clone(), lp: fixed(view.loc_prem, 3),
+                unlet: unlet.as_ref().and_then(|(_, left)| { let e = second(i, 1); (e > 0.0).then(|| 1.0 - (e / (let_v * left)) / (px / let_v)) }) });
         }
     }
     out
+}
+
+/// The survey's cut for an unlet building, by class: this quarter's answers into the last ones, which fade as the survey's
+/// caps do (SURVEY_LAG_M). The first answers stand as they are.
+pub fn note_unlet(s: &mut GameState, k: &str, got: &[Indication]) {
+    let cuts: Vec<f64> = got.iter().filter_map(|i| i.unlet).collect();
+    if cuts.is_empty() { return; }
+    let now = cuts.iter().sum::<f64>() / cuts.len() as f64;
+    let m = s.econ.unletCut.get_or_insert_with(JsMap::new);
+    let keep = crate::fmath::pow(0.5, 3.0 / super::tables::SURVEY_LAG_M);
+    let v = m.get(k).map_or(now, |was| keep * was.0 + (1.0 - keep) * now);
+    m.set(k, JsNum(fixed(v, 5)));
 }
 
 /// propmarket.ts tickBrokerSurvey: every class, each on its own month of the quarter, six indications at half weight.
 pub fn tick_broker_survey(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     for (i, k) in BUILT_CLASSES.iter().enumerate() {
         if (s.month.0 + i as f64) % 3.0 != 0.0 { continue; }
-        for ind in survey_class(s, p, k, 6.0) {
+        let got = survey_class(s, p, k, 6.0);
+        note_unlet(s, k, &got);
+        for ind in got {
             let pr = CapPrint {
                 m: s.month, k: serde_json::from_value(serde_json::json!(k)).expect("class"), bbl: ind.bbl, kind: serde_json::from_value(serde_json::json!("s")).expect("kind"),
                 c: JsNum(ind.c), ca: None, x: ind.x, w: JsNum(0.5), rd: None, nb: None, why: None, f: None,

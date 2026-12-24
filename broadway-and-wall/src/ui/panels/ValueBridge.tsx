@@ -39,7 +39,7 @@ export function bridgeLine(key: BridgeKey, br: Bridge, rentVs?: number | null): 
       return `Apartment rents ${Math.abs(100 * f).toFixed(1)}% ${f >= 0 ? "above" : "below"} market, ${Math.round(i.flatsMonths ?? 12)} mo`;
     }
     case "leaseRoll": {
-      const up = p.gapC >= 0, walt = i.leases > 0 ? `, ${i.walt.toFixed(1)} yr WALT` : "";
+      const up = (br.steps.find((s) => s.key === "leaseRoll")?.v ?? p.gapC) >= 0, walt = i.leases > 0 ? `, ${i.walt.toFixed(1)} yr WALT` : "";
       // the rent is the cause when it is clearly off market in the step's own direction
       if (i.leases > 0 && rentVs != null && Math.abs(rentVs) > 0.03 && rentVs > 0 === up) {
         return `Leases ${Math.round(100 * Math.abs(rentVs))}% ${up ? "above" : "below"} market${walt}`;
@@ -52,7 +52,7 @@ export function bridgeLine(key: BridgeKey, br: Bridge, rentVs?: number | null): 
     }
     case "vacancy": return "Lease-up of vacant space";
     case "firstLeaseUp": return "Initial lease-up";
-    case "vacancyFloor": return "Lease-up value";
+    case "unlet": return "Discount under 75% leased";
     case "freeRent": return "Free rent outstanding";
     case "landFloor": return "Land value less demolition";
     case "taxAbatement": return "Tax abatement remaining";

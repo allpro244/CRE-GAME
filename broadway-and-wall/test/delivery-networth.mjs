@@ -138,7 +138,8 @@ check(!(minNw < 0 && minNwCash > 0), `net worth never goes negative while there 
   const pre = { ...start.pre, econ: { ...g.econ, rentExp: { ...g.econ.rentIdx } }, month: g.month };
   const q = E.planDevelopment(pre, parcels, lot, start.use, start.fl, 0.6, "gmp");
   const desk = q ? q.stabNoi / (q.exitYield / 100) - q.leaseUp - (q.leaseUpForgone ?? 0) : NaN;
-  const raw = E.ownedValueParts(g, rec, h, parcels).value;
+  // The desk prices a building its builder fills: what the buyers of an unlet one take off it (econ.unletCut) is no part of it.
+  const p = E.valueBridge(g, rec, h, parcels).parts, raw = E.ownedValueParts(g, rec, h, parcels).value * p.firstUp / p.marked;
   console.log(`  ..    as-complete: desk ${K(desk)} · appraisal ${K(raw)} raw, x ${E.marketAdj(g, rec).toFixed(3)} sales check`);
   check(Math.abs(raw / desk - 1) <= 0.05, `the appraisal's as-complete mark is the desk's, within 5% (${((raw / desk - 1) * 100).toFixed(1)}%)`);
 }

@@ -2884,7 +2884,7 @@ export declare function registerRolloverReader(fn: (s: GameState, rec: ParcelRec
  *   leaseRoll     the leases' gap to a stabilised roll, until they end
  *   vacancy       the empty space's shortfall, on the market's clock
  *     (the three sum to stab − noi / cap: the term-and-reversion adjustment)
- *   firstLeaseUp · vacancyFloor · freeRent · landFloor · taxAbatement ·
+ *   firstLeaseUp · unlet · freeRent · landFloor · taxAbatement ·
  *   groundRent · leaving · rollover — the later terms of the mark, in order
  *   appraiser     appraise()'s fixed per-parcel read around the mark
  *
@@ -2895,7 +2895,7 @@ export declare function registerRolloverReader(fn: (s: GameState, rec: ParcelRec
  * the anchor, this building's cap and the appraiser's read, which always
  * show. [M: a display threshold, not a quantity.]
  */
-export type BridgeKey = "anchor" | "stabilised" | "buildingCap" | "flatsRoll" | "leaseRoll" | "vacancy" | "firstLeaseUp" | "vacancyFloor" | "freeRent" | "landFloor" | "taxAbatement" | "catchUp" | "noResidual" | "runOff" | "groundRent" | "leaving" | "rollover" | "sales" | "appraiser" | "other";
+export type BridgeKey = "anchor" | "stabilised" | "buildingCap" | "flatsRoll" | "leaseRoll" | "vacancy" | "firstLeaseUp" | "unlet" | "freeRent" | "landFloor" | "taxAbatement" | "catchUp" | "noResidual" | "runOff" | "groundRent" | "leaving" | "rollover" | "sales" | "appraiser" | "other";
 export interface ValueBridge {
     steps: {
         key: BridgeKey;
@@ -2972,6 +2972,8 @@ export interface HoldingValueParts {
      * gap (gapC: rent, occupancy above or below stabilised, face over
      * effective), and the empty space's share (vacN, carried as a positive
      * shortfall) — each with the years a buyer pays it for (Df, Dc, Dm).
+     * vacCost is the rent the empty space gives up while it lets, and its
+     * commission; signed is what the leases add over an ordinary roll.
      */
     gapF: number;
     gapC: number;
@@ -2979,9 +2981,11 @@ export interface HoldingValueParts {
     Df: number;
     Dc: number;
     Dm: number;
+    vacCost: number;
+    signed: number;
     /** stabilised plus term and reversion */
     blended: number;
-    /** after the first lease-up's as-is mark, and after the vacancy lease-up floor */
+    /** after the first lease-up's as-is mark, and after what a building under 75% let brings less (econ.unletCut) */
     firstUp: number;
     marked: number;
     /** free rent still owed, the land floor, the abatement's PV, the ground rent's PV (a leasehold) */

@@ -135,13 +135,13 @@ pub fn owners_answer(s: &mut GameState, p: &P, calls: &[(&ParcelRecord, Option<&
     // what is asked of each: a building's floor (true), a lot's ask (false), nothing
     let asks: Vec<Option<(&Holder, bool)>> = calls.iter().map(|&(rec, held, _)| {
         let held = held.filter(|h| h.kind != SellerKind::Lender)?;
-        if owner_of(s, &rec.bbl).is_some() { return None; }
+        if owner_of(s, &rec.bbl).is_some() { return firm_held(s, rec, &rec.bbl).map(|_| (held, true)); }
         if rec.class == AssetClass::Land && !(rec.bldgArea.0 > 0.0) && !is_civic_land(s, &rec.bbl) { Some((held, false)) } else if !is_land(rec) { Some((held, true)) } else { None }
     }).collect();
     let mut lent: Vec<(&str, Option<Approach>)> = Vec::new();
     for (&(rec, _, _), ask) in calls.iter().zip(&asks) {
         let bbl = rec.bbl.as_str();
-        if !matches!(ask, Some((_, true))) || s.approaches.get(bbl).is_some_and(|a| a.roll.is_some() || a.occ.is_some()) || lent.iter().any(|x| x.0 == bbl) { continue; }
+        if !matches!(ask, Some((_, true))) || owner_of(s, bbl).is_some() || s.approaches.get(bbl).is_some_and(|a| a.roll.is_some() || a.occ.is_some()) || lent.iter().any(|x| x.0 == bbl) { continue; }
         lent.push((bbl, s.approaches.get(bbl).cloned()));
         s.approaches.set(bbl, serde_json::from_value(serde_json::json!({ "q": s.month.0, "refused": false })).expect("an approach"));
         super::leasingmonth::stamp_approach(s, rec, bbl);
@@ -153,6 +153,14 @@ pub fn owners_answer(s: &mut GameState, p: &P, calls: &[(&ParcelRecord, Option<&
             let lots: Vec<_> = calls.iter().zip(&asks).map(|((rec, ..), a)| match a { Some((_, false)) => lot_for(rec), _ => None }).collect();
             lanes::read(s, lp, recs, calls.len(), 2, |lp, recs, k| {
             let ((rec, ..), (held, building)) = (calls[k], asks[k]?);
+            if let Some(i) = owner_of(s, &rec.bbl) {
+                // a firm answers a competitor's desk with the number it gives yours (actions/offmarket.rs)
+                let grade = super::mark::asset_grade(&s.rivals[i], rec);
+                let v = max(1.0, value::asset_value(lp, rec, &s.econ, grade, None));
+                let lot = lp.on().1.and_then(|mk| firmplans::lot_of(s, rec, mk));
+                let t = super::seller::seller_terms(s, lp, recs, &s.rivals[i], rec, &rec.bbl, v, super::seller::SaleWhy::Voluntary, Some(grade), lot.as_ref());
+                return Some((v, stance::firm(s, lp, &s.rivals[i], rec, &rec.bbl, t.reserve, t.read)));
+            }
             let val = value::asset_value(lp, rec, &s.econ, holding::initial_condition(rec), None);
             if !building { return Some((val, stance::private(s, p, held, rec, &rec.bbl, lot_worth(s, lp, recs, rec, held, lots[k].as_ref()), val, None, None))); }
             let (view, v) = holderfloor::holder_view(s, lp, rec, &rec.bbl, Some(&held.id))?;
@@ -164,7 +172,8 @@ pub fn owners_answer(s: &mut GameState, p: &P, calls: &[(&ParcelRecord, Option<&
     calls.iter().zip(&asks).zip(bases).map(|((&(rec, _, caller), ask), base)| {
         let ((val, st), (held, _)) = (base?, (*ask)?);
         let reserve = stance::number(st.lowest, assemblage_pressure(s, &rec.bbl, Some(caller)));
-        let (unadvised, names) = stance::advice(stance::valued_m_ago(s, held, &rec.bbl));
+        // (a firm's opinion of value is as old as its own mark, and it always has one)
+        let (unadvised, names) = if owner_of(s, &rec.bbl).is_some() { (0.0, true) } else { stance::advice(stance::valued_m_ago(s, held, &rec.bbl)) };
         let quotes = names && !st.why.refuses();
         let ask = if quotes { Some(round(reserve * (1.0 + T::OWNER_ROOM * (1.0 + max(0.0, min(1.0, unadvised)))) / 1000.0) * 1000.0) } else { None };
         Some(OwnerAnswer { reserve, quotes, ask, value: val, unadvised })
@@ -187,6 +196,16 @@ struct Desk { r: usize, room: f64, l: f64, present: Vec<f64>, own: Vec<usize>, f
 /// What a desk can spend and what it asks of a deed.
 struct Purse { deployable: f64, deal: f64, land: f64, lev: f64, ticket: f64, rate: f64, let_up: bool }
 
+/// TRIAL "ring": the firm on a building, as another firm's desk meets it, None where there is nobody to ring: no firm, a
+/// lot, one closing down, a building under works, in a package or in a quiet talk already.
+pub fn firm_held(s: &GameState, rec: &ParcelRecord, bbl: &str) -> Option<Holder> {
+    if !super::trial::on("ring") || is_land(rec) || s.holdings.get(bbl).is_some() { return None; }
+    let r = &s.rivals[owner_of(s, bbl)?];
+    if r.failedM.is_some() || r.works.as_ref().is_some_and(|w| w.get(bbl).is_some()) || s.portfolios.iter().flatten().any(|pf| pf.bbls.iter().any(|b| b == bbl)) { return None; }
+    if s.negs.iter().flat_map(|m| &m.0).any(|(_, n)| n.bbl == bbl && n.via == NegotiationVia::Quiet && n.state == NegotiationState::Open) { return None; }
+    serde_json::from_value(serde_json::json!({ "id": r.id, "name": r.name, "kind": "institution", "tier": "major", "since": 0, "note": "" })).ok()
+}
+
 /// The owner's door is shut to the firm, and it holds no number of the owner's.
 fn shut(r: &Rival, bbl: &str, t: f64) -> bool {
     r.doors.as_ref().and_then(|d| d.get(bbl)).map_or(0.0, |v| v.0) > t && r.namedAsk.as_ref().and_then(|n| n.get(bbl)).is_none()
@@ -194,13 +213,13 @@ fn shut(r: &Rival, bbl: &str, t: f64) -> bool {
 
 /// readOf for a lot on nobody's books, with no listing and no job on it.
 fn read_deed(s: &GameState, p: &P, lp: &value::LandPx, recs: room::Recs, street: &Rival, bbl: &str) -> Option<std::boxed::Box<DeedRead>> {
-    debug_assert!(!owner_firm(s, bbl));
     let free = !is_civic_land(s, bbl) && s.developments.get(bbl).is_none()
         && s.month.0 - s.lastTradeM.as_ref().and_then(|m| m.get(bbl)).map_or(-999.0, |v| v.0) >= 24.0;
     if !free { return None; }
     let rec = recs(bbl)?;
-    let held = if rec.lotArea.0 > 0.0 { super::owners::holder_of_unowned(s, p, bbl, &rec) } else { None }?;
-    let grade = holding::initial_condition(&rec);
+    let firm = owner_of(s, bbl);
+    let held = if firm.is_some() { firm_held(s, &rec, bbl) } else if rec.lotArea.0 > 0.0 { super::owners::holder_of_unowned(s, p, bbl, &rec) } else { None }?;
+    let grade = match firm { Some(i) => super::mark::asset_grade(&s.rivals[i], &rec), None => holding::initial_condition(&rec) };
     let land = is_land(&rec);
     let v = if land { value::asset_value(lp, &rec, &s.econ, grade, None) } else { sellerread::own_read_of(s, lp, street, &rec, bbl, 0.0, Some(grade), None, None) };
     let ask = anchored_ask(s, &rec, v);
@@ -292,7 +311,8 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
     let leads: Vec<(usize, bool)> = leads.iter().filter_map(|(b, _, since)| { class_on(s, p, b)?; Some((*lot_at.get(b.as_str())?, *since == t)) }).collect();
     // on somebody's books, on the tape or under a job: nobody to call
     let mut taken = vec![false; p.len()];
-    for b in s.holdings.keys().chain(s.rivals.iter().flat_map(|r| r.bbls.iter().map(String::as_str)))
+    let ring = super::trial::on("ring");
+    for b in s.holdings.keys().chain(s.rivals.iter().flat_map(|r| r.bbls.iter().map(String::as_str)).filter(|b| !ring || class_on(s, p, b).is_none_or(|c| c == AssetClass::Land)))
         .chain(s.listings.iter().map(|l| l.bbl.as_str())).chain(s.cityJobs.iter().flatten().map(|j| j.bbl.as_str())) {
         if let Some(&x) = lot_at.get(b) { taken[x] = true; }
     }

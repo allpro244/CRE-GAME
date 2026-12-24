@@ -169,8 +169,9 @@ fn service_of(s: &GameState, p: &P, lp: &super::value::LandPx, recs: room::Recs,
     let (Some(ri), Some(pv)) = (ri.filter(|&i| s.rivals[i].failedM.is_none()), n.r#priv.as_ref()) else { return LetGo };
     if let Some(li) = s.listings.iter().position(|l| l.bbl == bbl) { return Listed(li); }
     let rec = recs(bbl);
-    let held = rec.as_ref().and_then(|rec| super::owners::holder_of_rec(s, p, bbl, rec));
-    let (Some(rec), Some(held)) = (rec, held.filter(|h| !deskcalls::owner_firm(s, bbl) && Some(&h.id) == party_id(&n.seller).as_ref())) else { return Over(NegotiationState::SoldElsewhere, None, false) };
+    let firm = rec.as_ref().and_then(|rec| deskcalls::firm_held(s, rec, bbl));
+    let held = firm.clone().or_else(|| rec.as_ref().and_then(|rec| super::owners::holder_of_rec(s, p, bbl, rec)));
+    let (Some(rec), Some(held)) = (rec, held.filter(|h| (firm.is_some() || !deskcalls::owner_firm(s, bbl)) && Some(&h.id) == party_id(&n.seller).as_ref())) else { return Over(NegotiationState::SoldElsewhere, None, false) };
     if s.holderExit.as_ref().and_then(|m| m.get(&held.id)).map_or(f64::NEG_INFINITY, |v| v.0) >= n.openedM.0 { return Over(NegotiationState::Expired, Some(NegotiationWhy::Situation), false); }
     if t > ask_m(n) + T::CLOSE_WINDOW_M - 1.0 { return Over(NegotiationState::Expired, None, true); }
     if room::deal_room(s, &s.rivals[ri], Some(bbl), None) <= 0.0 { return Wait; }
@@ -260,7 +261,7 @@ fn open_approach(s: &mut GameState, c: &DeskCall, on: Option<(&deskcalls::OwnerA
     let offer = |by, price| NegOffer { m: JsNum(t), by, price: JsNum(price), r#final: None, terms: None };
     let f = JsNum(ans.reserve);
     let n = Negotiation {
-        id: id.clone(), bbl, via: NegotiationVia::Approach, buyer: super::tapetalk::firm_party(&rid), seller: serde_json::json!({ "k": "holder", "id": c.held.id }),
+        id: id.clone(), bbl, via: NegotiationVia::Approach, buyer: super::tapetalk::firm_party(&rid), seller: serde_json::json!({ "k": if s.rivals.iter().any(|r| r.id == c.held.id) { "firm" } else { "holder" }, "id": c.held.id }),
         openedM: JsNum(t), t0: JsNum(t), T: JsNum(f64::INFINITY), clock: NegotiationClock::Owner, A0: JsNum(ask.unwrap_or(0.0)),
         offers: ask.map(|a| offer(NegOfferBy::Seller, a)).into_iter().chain([offer(NegOfferBy::Buyer, price)]).collect(),
         state: NegotiationState::Open, why: None, psa: None, exit: None,
@@ -329,7 +330,7 @@ fn near_you(s: &GameState, p: &P, district: &str) -> bool {
 /// hears what it should.
 fn close_approach(s: &mut GameState, p: &P, a: &Accept, memo: &mut super::firmend::StreetMemo) -> bool {
     let id = firm_neg_id(&a.key, &a.firm_id);
-    let (Some(_), Some(ri), Some(rec), Some(held)) = (neg(s, &id), rival_by_id(s, &a.firm_id), rec_of(s, p, &a.key), holder(s, p, &a.key)) else { return false };
+    let (Some(_), Some(ri), Some(rec), Some(held)) = (neg(s, &id), rival_by_id(s, &a.firm_id), rec_of(s, p, &a.key), rec_of(s, p, &a.key).and_then(|rec| deskcalls::firm_held(s, &rec, &a.key)).or_else(|| holder(s, p, &a.key))) else { return false };
     let (bbl, price) = (a.key.clone(), a.price);
     let player_talk = s.approaches.get(&bbl).cloned();
     if super::buying::rival_buys(s, p, &rec, price, Some(ri), Some(&held.name), true, None, false, memo).is_none() { return false; }

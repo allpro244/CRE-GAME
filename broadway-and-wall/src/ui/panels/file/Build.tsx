@@ -74,7 +74,7 @@ import { Gloss } from "@/ui/Glossary";
 import type { LeverKey } from "./read";
 import { SitePlan } from "./SitePlan";
 import { Effect, Lever, Acts, Choice, LettersLever, BrokerLever, lettersAuto, type P } from "./Bench";
-import { useNativeReads } from "@/state/nativeReads";
+import { readThen, useNativeReads } from "@/state/nativeReads";
 import { firmOrigin } from "@/ui/econView";
 
 const pct2 = (x: number) => `${x.toFixed(2)}%`;
@@ -1615,7 +1615,7 @@ function QualityLever({ st }: { st: Studio }) {
       })}
       <Choice on={custom} now={false} label="Custom"
         blurb={custom ? `About ${tier.label} overall${d.plan ? `, cost ${usd(d.plan.basisTotal + d.hedge)}` : ""}.` : "Set each component."}
-        onPick={() => { if (!custom) st.set({ grades: gradesAt(d.spec) }); }} />
+        onPick={() => { if (!custom) readThen(() => gradesAt(d.spec), (grades) => st.set({ grades })); }} />
       {custom && d.grades && <GradePickers st={st} grades={d.grades} />}
     </div>
   );

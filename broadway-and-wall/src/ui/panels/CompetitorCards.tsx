@@ -15,6 +15,7 @@ import { usd } from "@/ui/format";
 import { positionOf } from "@/iface/gen/rivals";
 import { beliefRows, cardLines, latestPlan } from "@/iface/gen/firmCard";
 import type { Deadline } from "@/shared/types/engine/firmCard";
+import { standsAs } from "@/ui/panels/shared";
 import { SECTOR_LABEL } from "@/shared/market";
 import { Gloss } from "@/ui/Glossary";
 import { plain } from "@/ui/panels/markets/Today";
@@ -104,8 +105,9 @@ export function RaceChart() {
 
 // ---------------------------------------------------------------- the firm page
 
+/** By the name the tables print (shared.tsx standsAs). */
 const CLASS_COLOR: Record<string, string> = {
-  office: "#3b6fb6", multifamily: "#8a4fb0", retail: "#d9822b", industrial: "#6b7280", land: "#7a9a3a",
+  Office: "#3b6fb6", Apartments: "#8a4fb0", Retail: "#d9822b", Industrial: "#6b7280", Land: "#7a9a3a", "Mixed-Use": "#2f8f8a",
 };
 
 /** Every parcel's centroid and the town's bounds, computed once per parcel table. */
@@ -151,10 +153,8 @@ export function FirmMiniMap({ r, width = 300, height = 210 }: { r: Rival; width?
       {cranes.map((j) => { const c = pt(j.bbl); return c ? <circle key={"c" + j.bbl} cx={sx(c[0])} cy={sy(c[1])} r={5} fill="none" stroke="#c0392b" strokeWidth={1.4} /> : null; })}
       {r.bbls.map((b) => {
         const c = pt(b);
-        const rec = (parcels as Record<string, { class?: string; bldgArea?: number }>)[b];
         if (!c) return null;
-        const cls = rec && rec.bldgArea ? rec.class ?? "land" : "land";
-        return <circle key={b} cx={sx(c[0])} cy={sy(c[1])} r={3.2} fill={CLASS_COLOR[cls] ?? "#555"} stroke="#fff" strokeWidth={0.6} />;
+        return <circle key={b} cx={sx(c[0])} cy={sy(c[1])} r={3.2} fill={CLASS_COLOR[standsAs(game, parcels, b)] ?? "#555"} stroke="#fff" strokeWidth={0.6} />;
       })}
     </svg>
   );
@@ -194,8 +194,7 @@ export function FirmPage({ r }: { r: Rival }) {
   const counts: Record<string, number> = {};
   const parcels = useStore((s) => s.parcels);
   for (const b of r.bbls) {
-    const rec = parcels?.[b];
-    const k = rec && rec.bldgArea ? rec.class : "land";
+    const k = parcels ? standsAs(game, parcels, b) : "Land";
     counts[k] = (counts[k] ?? 0) + 1;
   }
   const tie = game.street?.[r.id];
@@ -206,7 +205,7 @@ export function FirmPage({ r }: { r: Rival }) {
         <table className="tb">
           <tbody>
             {Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, v]) => (
-              <tr key={k}><td>{swatch(CLASS_COLOR[k] ?? "#555")}{k === "land" ? "Land" : SECTOR_LABEL[k as keyof typeof SECTOR_LABEL] ?? k}</td><td className="n">{v}</td></tr>
+              <tr key={k}><td>{swatch(CLASS_COLOR[k] ?? "#555")}{k}</td><td className="n">{v}</td></tr>
             ))}
             <tr><td>{swatch("#c9a227")}Yours</td><td className="n">{Object.keys(game.holdings).length}</td></tr>
           </tbody>

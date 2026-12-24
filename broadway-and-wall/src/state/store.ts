@@ -282,7 +282,7 @@ interface AppState {
   /** Standing acquisition criteria: what a broker's first look must match to stop the clock. */
   setBuyBox: (b: import("@/shared/types/engine/buybox").BuyBox | undefined, was?: import("@/shared/types/engine/buybox").BuyBox) => void;
   /** Take on a new goal mid-run; a decided one moves to the record. */
-  setGoal: (id: GoalId) => void;
+  setGoal: (id: GoalId) => Promise<void>;
   /** Star / unstar a building to follow: the docket says when it lists. */
   toggleWatch: (bbl: string) => void;
   advanceYear: () => void;
@@ -1648,11 +1648,14 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   autoplay: 0,
   setAutoplay: (autoplay) => set({ autoplay }),
   autosave: { month: null, err: null },
-  setGoal: (id) => {
+  setGoal: async (id) => {
     const { game } = get();
     if (!game) return;
     if (game.setup?.sandbox) { toast("Sandbox games have no goals.", "err"); return; }
-    const next = { ...game, goal: newGoal(id, game.month, game) };
+    // (asked and used in one breath it was the empty answer: another goal, due in month 0, and failed at once)
+    const goal = await settleReads(() => newGoal(id, game.month, game), () => get().game === game);
+    if (!goal) return;
+    const next = { ...game, goal };
     const old = game.goal;
     if (old && (old.doneM !== undefined || old.failedM !== undefined)) next.pastGoals = [...(game.pastGoals ?? []), old];
     set({ game: next, goalCard: null });
@@ -3087,7 +3090,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(drawLoc, [game, parcels, amt]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    const rate = locRate(r.s);
+    const rate = await settleReads(() => locRate(r.s), () => get().game === r.s);
     toast(`Drew ${usdShort((r.s.loc?.balance ?? 0) - (game.loc?.balance ?? 0))}${rate ? ` at ${rate.toFixed(2)}%` : ""}. Excess cash repays it at month end.`);
     void persist(r.s);
   },

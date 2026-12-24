@@ -37,6 +37,7 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - Moving the engine to Rust (WebAssembly; the phases, the parity traps, the trial and its gate): `broadway-and-wall/RUST_PORT_PLAN.md` (phases 0–1 approved 2026-12-12; the desktop app is the destination).
 - Retiring the TypeScript engine (inventory of its users, order, estimates, risks): `broadway-and-wall/TS_RETIRE_PLAN.md`.
 - Firms underwrite every listing / buyer screen and team reads / the listing-pricing share of a month: `broadway-and-wall/BUYER_SCREEN_PLAN.md` (approved and landed 2026-12-11).
+- What the late game is like and what is fixed (2026-12-24): `broadway-and-wall/FINDINGS_LATE_GAME.md`; its bot, which also makes late-game saves: `broadway-and-wall/tools/late/rich.mjs`.
 - What a first time player ran into, ranked, with what is fixed (2026-12-24): `broadway-and-wall/FINDINGS_FIRST_TIME_PLAYER.md`; clicks for the common jobs: `broadway-and-wall/FINDINGS_CLICKS.md`.
 - Getting rich by any means (every strategy against buy and hold, exploits with fixes, bugs with steps, 2026-12-23): `broadway-and-wall/PLAYTEST_RICHES.md`.
 - Figures that disagree between screens (24, with the right one, the cause and which PR fixed it, 2026-12-24): `broadway-and-wall/FINDINGS_NUMBER_MISMATCHES.md`.

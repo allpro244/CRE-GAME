@@ -15,6 +15,7 @@ import { firmName } from "@/iface/gen/firm";
 import { usd, sf } from "@/ui/format";
 import { SECTOR_LABEL } from "@/shared/market";
 import { bankSale, CONDITION_WORD } from "@/ui/panels/shared";
+import { takePrivateQuote } from "@/iface/gen/takeprivate";
 import { TakePrivateDesk, TakenPrivateRecord } from "@/ui/panels/TakePrivateDesk";
 import { HeadlinerStrip, RaceChart, FirmPage, StreetTicker } from "@/ui/panels/CompetitorCards";
 import { labelOf } from "@/iface/gen/storyline";
@@ -108,6 +109,8 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
   const noHit = !!needle && !hit(firmName(game)) && !marked.some(({ r }) => hit(r.name));
   const appetite = marketAppetite(game);
   const approach = game.takePrivate?.offer && game.month <= game.takePrivate.offer.expiresM ? game.takePrivate.offer : null;
+  // the offer goes at today's asking price, not the one the banker rang with (offerTakePrivate reads the quote afresh)
+  const approachAsk = approach ? takePrivateQuote(game, parcels, approach.firmId)?.ask ?? approach.ask : 0;
   const openRival = open ? rivals.find((r) => r.id === open) : undefined;
 
   // ONE FIRM'S CARD, in place of the table (a click on a row opens it; "All
@@ -228,7 +231,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
       {/* A BOARD THAT HAS COME TO YOU — the inbox item lands here. */}
       {approach && (
         <div className="btn-row" style={{ alignItems: "center", margin: "0 0 12px" }}>
-          <span><b>{approach.name}</b> offers you the whole firm for {usd(approach.ask)}. Expires {monthLabel(approach.expiresM)}.</span>
+          <span><b>{approach.name}</b> offers you the whole firm for {usd(approachAsk)}. Expires {monthLabel(approach.expiresM)}.</span>
           <button type="button" className="btn" onClick={() => setOpen(approach.firmId)}>Review</button>
         </div>
       )}

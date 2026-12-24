@@ -2,6 +2,14 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## The late game (2026-12-24, FINDINGS_LATE_GAME.md)
+Engine needs, found from the screens:
+- [ ] Buying a whole firm with a loan on each building stops at the first loan the lender will not close, however much cash there is, and says "$0K short" (`engine-rs/src/actions/takeprivate.rs`, `best_product` and `run_close`): Town 12007 year 20, Brannock and Fairlead. That building should close at all cash. The desk now offers all cash instead.
+- [ ] Terms that are short count every building after the first refusal at all cash, so the cash needed is overstated (same file, `run_close`). The Firms for sale list says so on hover.
+- [ ] Bankruptcy cards should weigh a tenant against the whole rent roll, not 20% of its building (`engine-rs/src/month/leasingmonth.rs`, line 507 in the report; finding 4).
+- [ ] A fund about to close needs a warning: an Open items row with your share due and the date (`engine-rs/src/month/fundraise.rs`; finding 3). $1.84M and $4.98M were lost with one line of news.
+- [ ] Late rivals are named "Builder No. 503": the name list runs out (finding 6).
+
 ## Warnings and the first hour (2026-12-24, FINDINGS_FIRST_TIME_PLAYER.md, FINDINGS_CLICKS.md)
 - [ ] "Call me in undefined 2009" is written by the engine, which hands `month_label` a fraction of a month (`engine-rs/src/month/stance.rs`, `held_m` from `years_held`). Round it there; the page only prints it.
 - [ ] A building's To do list still offers what can't be done: Renovate on a full building, Renew before the tenant has written (first time player 12; `src/ui/panels/file/read.ts`).

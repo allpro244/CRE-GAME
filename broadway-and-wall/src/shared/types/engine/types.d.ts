@@ -4371,6 +4371,8 @@ export interface Rival {
     capexYr?: number;
     dumped?: number;
     taxPaid?: number;
+    /** This year's taxable income so far, and the estimated tax paid on it. */
+    taxYr?: [number, number];
     distributed?: number;
     failedM?: number;
     /** WHY they stopped existing (2026-10-14). `failedM` is set by five different

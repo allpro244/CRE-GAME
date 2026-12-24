@@ -220,8 +220,24 @@ fn pay_office(r: &mut Rival, ga_mo: f64) {
     r.cash = JsNum(r.cash.0 - ga_mo);
 }
 
+/// The months a firm pays its estimated income tax, a quarter of the year's each: April, June, September and December
+/// (January is 0). The 15th of the 4th, 6th, 9th and 12th months: 26 USC 6655(c),
+/// https://www.irs.gov/pub/irs-prior/i1120w--2022.pdf
+const TAX_INSTALLMENT_M: [f64; 4] = [3.0, 5.0, 8.0, 11.0];
+/// What a firm owes on its income at an estimated payment's date: the tax on the year's income so far, less what it has
+/// paid of it, so a losing quarter takes off the ones before it (the annualized income method, 26 USC 6655(e)). `last`
+/// closes the year; what was paid over the year's tax goes against the next one's.
+fn tax_installment(r: &mut Rival, quarter: f64, last: bool) -> f64 {
+    let (income, paid) = r.taxYr.map_or((0.0, 0.0), |(a, b)| (a.0, b.0));
+    let income = income + quarter;
+    let owed = round(max(0.0, income) * T::INCOME_TAX_RATE);
+    let due = max(0.0, owed - paid);
+    let paid = paid + due;
+    r.taxYr = Some(if last { (JsNum(0.0), JsNum(paid - owed)) } else { (JsNum(income), JsNum(paid)) });
+    due
+}
 /// tickRivals after the money block: the office (an empty one that cannot pay
-/// closes), and in January the race chart, the high-water mark and the tax.
+/// closes), in January the race chart and the high-water mark, and the tax in its months.
 /// False when the firm wound up (the loop's `continue`).
 pub fn office_and_tax(s: &mut GameState, i: usize, mo: &Month, memo: &mut StreetMemo) -> bool {
     let r = &s.rivals[i];
@@ -232,7 +248,8 @@ pub fn office_and_tax(s: &mut GameState, i: usize, mo: &Month, memo: &mut Street
     let closes = r.bbls.is_empty() && r.debt.0 <= 0.0 && !(stress != 0.0 && !stress.is_nan()) && !(r.uncalled.map_or(0.0, |v| v.0) > 0.0) && r.cash.0 < ga_mo && !building;
     let m = s.month.0;
     let january = m > 0.0 && m % 12.0 == 0.0;
-    if !closes && !january { pay_office(&mut s.rivals[i], ga_mo); return true; }
+    let tax_month = m > 0.0 && TAX_INSTALLMENT_M.contains(&(m % 12.0));
+    if !closes && !january && !tax_month { pay_office(&mut s.rivals[i], ga_mo); return true; }
     let c = r.clone();
     let mut r = std::mem::replace(&mut s.rivals[i], c);
     if closes {
@@ -258,9 +275,11 @@ pub fn office_and_tax(s: &mut GameState, i: usize, mo: &Month, memo: &mut Street
         let h = r.eqHist.as_mut().unwrap();
         if h.len() > 150 { h.remove(0); }
         r.rateYr = Some(s.econ.indexRate);
-        let taxable = firmbills::rival_taxable(&r, mo.aum, mo.noi, mo.interest, mo.on_deposit, ga_mo);
-        if taxable > 0.0 {
-            let tax = round(taxable * T::INCOME_TAX_RATE);
+    }
+    if tax_month {
+        let quarter = firmbills::rival_taxable(&r, mo.aum, mo.noi, mo.interest, mo.on_deposit, ga_mo) / 4.0;
+        let tax = tax_installment(&mut r, quarter, m % 12.0 == 11.0);
+        if tax > 0.0 {
             r.cash = JsNum(r.cash.0 - tax);
             r.taxPaid = Some(JsNum(r.taxPaid.map_or(0.0, |v| v.0) + tax));
         }

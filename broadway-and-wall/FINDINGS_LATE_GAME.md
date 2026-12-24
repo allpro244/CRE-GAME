@@ -1,10 +1,171 @@
 # Late game: is there a reason to keep playing once you are rich?
 
-DRAFT, December 2026. Runs are still going. Report only: no game code was changed.
+December 2026. Report only: no game code was changed.
 
-First results, two Town games over 60 years (market 12007 and 4242, town 7):
+**Short answer.** To about year 25, yes. After that, mostly no. The town stops trading, so a rich player has money and nothing to spend it on.
 
-- From about year 30 almost nothing is for sale: 40 to 60 listings a year early on, under 10 after year 30, 0 to 4 at year 50.
-- Firms fall from about 50 to 13 to 18, and the biggest own two thirds of what firms own.
-- Firms pile up cash: $4.9B against $5.9B of buildings at year 50 (12007).
-- "Calculate terms" on a takeover shows $0 on the first click. The second click is right.
+- **Almost nothing is for sale.** In the Town, listings fall from about 50 at a time in the first decade to about 5 in the fourth. At year 50 one rich player had $83M in cash, $143M of credit, and two bank-owned scraps of land at $7K each to choose from.
+- **The same few firms own everything and never sell.** 50 firms become 13 to 18. Firms that say "5-year holds" on their page have held their buildings for 26 to 33 years.
+- **Few decisions arrive.** About one every two to three months at year 20, one every eight months at year 35.
+- **Little can hurt you.** No rich run in the Town went broke or had a building taken in 60 years.
+
+The systems for a good late game are mostly there: company takeovers, a $500M fund, tearing down and rebuilding. They are hidden, or they depend on a market that has stopped.
+
+## How it was played
+
+- Town (678 lots) and Great City (4,352 lots), both Young town, town number 7. Never Manhattan. Runs are named by their market number, such as 12007.
+- **By bot:** `tools/late/rich.mjs` builds and sells until it is worth $40M, then builds, buys and keeps. It borrows about 55% and uses only actions the screens offer. Auto-lease is on, which removes most small leasing decisions.
+- **Starting cash:** $2.5M for Town 4242 and 31337. $20M, the most the setup page offers, for Town 12007 and both Great City games, so that they were rich by year 20.
+- **By hand:** saves loaded through the game's own Import button into the real page, on the real engine. 25 months from year 20 and 24 from year 50 (Town 12007), 24 from year 35 (Town 4242), 24 from year 20 (Great City 4242).
+- **Control:** the same two Town markets with a player who does nothing.
+- There is no Godot here, so the map was blank. Speed was not judged.
+
+## A month at year 50
+
+Town 12007, January 2050. Net worth $404M, 84 buildings, rank 9 of 15.
+
+You press Advance. A card says a tenant paying 0% of your rent has gone bankrupt. You press OK. The list on the left shows loans that will renew by themselves. The Market page has two lots, both marked "Does not pencil". Land has none that pencil. You press Advance again.
+
+What came up in 24 months, without going looking:
+
+| | Year 20, Town | Year 35, Town | Year 50, Town | Year 20, Great City |
+|---|---|---|---|---|
+| Months played | 25 | 24 | 24 | 24 |
+| Buildings owned | 41 | 33 | 84, then 130 | 125 |
+| Leases to approve | 3 | 0 | 4 | 2 |
+| Offers to buy from you | 1 | 0 | 1, plus bids on one I listed | 1, for six buildings |
+| First looks at a building | 5 | 2 | 0 | 20 |
+| Whole firms offered to you | 1 | 1 | 0 | 0 |
+| Loans to buy or make | 0 | 0 | 3 | 3 |
+| **Decisions a month** | **0.4** | **0.1** | **0.3** | **1.1** |
+| Cards with nothing to decide | 2 | 1 | 5 | 15 |
+
+**The best moments**
+
+- Year 20: an offer 91% over appraisal for a small shed from a builder.
+- Year 20: a rival's board offering its whole firm for $20.4M.
+- Year 50: buying The Delancey Trust, 46 buildings, for $283.8M in one click. It took all the cash and most of the credit line. Then nothing followed from it. No integration, no reaction from rivals, no trouble with lenders.
+
+**What can still hurt you**
+
+- Net worth does fall. 12007 dropped 10% or more five times after year 15, 20% at worst. 4242 dropped 27% from year 53 to 56.
+- It is a number, not a threat. There were no forced sales. Failed loan tests were paid from cash without asking: $2.7M in one month at year 20.
+- Nearly all of it lands in January, when buildings are appraised. The middle January moved net worth 4% to 6%, the worst 25%. Other months moved it 0.3% to 0.5% (known: "January's value jumps").
+
+**What money can't buy**
+
+- Buildings, once listings dry up. Owners you ring do name a price, but want a middle of 36% to 51% over appraisal at year 50.
+- Building land. 4 empty lots of 678 are left by year 35.
+- Any say in the city. You can appeal a tax bill or contest a landmark. Elections, taxes, stations and parks happen to you.
+
+## The numbers
+
+**Town, each decade.** Listings are the average of the twelfth-month counts.
+
+| Listings | Years 1-10 | 11-20 | 21-30 | 31-40 | 41-50 | 51-60 |
+|---|---|---|---|---|---|---|
+| 12007, rich player | 48 | 35 | 25 | 5 | 3 | 5 |
+| 12007, nobody playing | 51 | 26 | 22 | 17 | 11 | 7 |
+| 4242, rich player | 49 | 28 | 23 | 5 | 4 | 18 |
+| 4242, nobody playing | 50 | 32 | 26 | 12 | 31 | 42 |
+| 31337, rich player | 61 | 33 | 13 | 6 | 2 | 4 |
+
+The market thins with or without a player. In 4242 it partly came back after year 40, more so with nobody playing.
+
+| Sales a year, all owners | First 20 years | 20 to 35 | 35 to 50 | 50 to 60 |
+|---|---|---|---|---|
+| 12007 | 84 | 34 | 4 | 6 |
+| 4242 | 72 | 30 | 12 | 26 |
+
+| Rich player, Town 12007 | Year 10 | 20 | 30 | 40 | 50 | 60 |
+|---|---|---|---|---|---|---|
+| Net worth | $34M | $103M | $110M | $179M | $404M | $539M |
+| Cash | $4M | $8M | $8M | $47M | $83M | $193M |
+| Your share of floor space | 1.9% | 5.9% | 8.1% | 8.7% | 12.4% | 14.5% |
+| Largest firm's share | 12% | 19% | 26% | 31% | 31% | 35% |
+| Largest firm's net worth | $279M | $602M | $897M | $1.8B | $3.3B | $5.8B |
+| Firms alive | 42 | 35 | 25 | 16 | 14 | 12 |
+| Rank | 11 of 43 | 10 of 36 | 14 of 26 | 12 of 17 | 9 of 15 | 9 of 13 |
+
+| New floor space a decade, thousand sf | 1-10 | 11-20 | 21-30 | 31-40 | 41-50 | 51-60 |
+|---|---|---|---|---|---|---|
+| 12007, rich player | 917 | 1,030 | 1,055 | 335 | 249 | 119 |
+| 4242, rich player | 757 | 1,191 | 843 | 593 | 857 | 434 |
+
+**Do rivals still matter?** As a scoreboard, yes: the leader stays 6 to 69 times your size. As opponents, less and less. They hold what they have, rarely sell, and rarely buy. Every living firm in Town 12007 (14 of 14 at year 50) would sell itself whole, most at net worth and some at up to 23% over what their buildings are worth less debt.
+
+**Does the skyline stagnate?** In 12007, yes: 14 buildings of 15 floors or more after 60 years, tallest 35 floors, and building nearly stops after year 30. In 4242 it keeps growing, to 37.
+
+**Do prices drift somewhere silly?** Mostly no.
+
+- After inflation, rents, wages and building costs move slowly.
+- Odd: office cap rates in 12007 climb to 13% to 15%, with or without a player. One 274,000 sf office earning $17.3M a year was valued at $100.9M, a 17% cap.
+- Odd: over 60 years floor space rises 47% to 69% while population moves between down 12% and up 13%, and vacancy stays normal. Not explained.
+
+**Do goals run out?** The yearly goals don't quite: 4 of 7 were still open at year 60. But they are small beside a $500M firm ("Deliver five buildings"). Milestones do. In 12007 nothing was reached between year 27 and year 50.
+
+## Why the market stops
+
+**Confirmed: planned sales don't happen.** Middle time a building has been held at year 50, by firm type:
+
+| | Says it holds | 12007 | 4242 |
+|---|---|---|---|
+| Syndicators | about 5 years | 33 years | 26 years |
+| Merchant builders | about 1 year, "builds to sell" | 28 years | 37 years |
+
+**Suspected cause:** `engine-rs/src/month/firmplans.rs:349`, `sell_years`. Once a firm is past its planned hold, the answer is always "at least one more year". So the plan is redone each time as "sell next year", and next year never comes.
+
+**Confirmed: cash piles up.** Firms in 12007 held $4.9B of cash against $5.9B of buildings at year 50. Seven of 14 had more cash than buildings. One pension fund had $205M of buildings and $972M of cash. In `payout.rs:99`, cross-border investors, private operators and merchant builders pay out nothing, ever. Pension and core funds pay out at most three months of income a quarter, so the money from a sale stays put.
+
+**Confirmed: few new firms.** 3 were founded in 12007 from year 40 to 50, 53 from year 10 to 20.
+
+**Suspected:** these feed each other. Fewer sales mean fewer new funds, and funds with an end date are the ones that must sell. It also closed the fund market to me: in December 2050 my $498M raise was shelved because "investors are not backing property funds right now", and $5M of legal fees was gone.
+
+## Bugs found on the way
+
+1. **Takeover terms show $0 the first time (confirmed, twice).** City, Competitors, a firm, Take private, Calculate terms. The first click shows price $0, costs $0, premium down 100%, and "Buy for $19.41M" is live. The second click shows the truth: $32.4M needed. `TakePrivateDesk.tsx:113` keeps the placeholder answer it gets while the engine is still working.
+2. **A $283.8M takeover has no confirmation (confirmed).** Selling a $2M shed has one.
+3. **A fund can fail with no warning (confirmed).** I paid $1.84M to raise $184.5M. 14 months later it did not close, because I had $4.1M in cash and needed $5.5M. The only word was one line of news. Nothing was in Open items before or after (`fundraise.rs:107`).
+4. **Bankruptcy cards ignore your size (confirmed).** A $167M firm was stopped for $9K a year of lost rent, a $539M firm for $84K, "0% of your rent roll". The card shows if the tenant had 20% of its building, whatever that is of the whole (`leasingmonth.rs:507`).
+5. **A firm's page disagrees with itself (confirmed).** Okonkwo Builders: "Land 6, Industrial 2" beside a list with five apartment buildings. The same building is Retail in one table and Apartments in the next. The offer was $20.39M on one page and $19.41M on another, same month.
+6. **The Deals badge says 1 and opens on "No open deals" (confirmed).** The offer is under Your sales.
+
+## Top 10 improvements
+
+Ranked by how much they'd make a player keep going, against the effort. All but one deepen something already in the game.
+
+| # | Change | Why | Effort |
+|---|---|---|---|
+| 1 | **Firms sell when their plan ends.** Past its hold, a syndicator or merchant builder takes the best real bid, unless a fresh plan beats it on its own numbers. Fix `sell_years` first and measure | The root problem. Brings back listings, bidding, new funds and land. Real closed-end money must be returned | Medium |
+| 2 | **Show what could replace a building you own.** Today the Build tab says only "New construction requires vacating and demolishing the building". Let the study run on a standing building, counting buyouts, the loan and lost rent. List the best on the Land page | At year 50 the engine's own plan cleared its hurdle on 41 of my 84 buildings, and no screen said so. This is what real owners do when land runs out | Small to medium |
+| 3 | **Idle cash goes home.** Every kind of firm returns sale money it does not reinvest, on the terms its kind of investor really has (with sources) | Firms stop hoarding, shrink, and leave room for new ones. Helps 1 | Medium |
+| 4 | **Fix the takeover desk.** Right numbers on the first click, a confirmation, and a "Firms for sale" list with price, buildings and cash needed | The biggest thing a rich player can do is broken on the first click and buried in a table | Small |
+| 5 | **Make a takeover an event.** Lenders must agree to take on the loans, some tenants and partners can leave on a change of owner, a rival can top your bid | It is the best late decision and has no second act. Uses lender limits, consents and bidding already there | Medium |
+| 6 | **Cards and Open items that grow with you.** Judge a card by your whole rent roll, not one building. Group the rest in one monthly line | 15 cards in 24 months in Great City had nothing to decide | Small |
+| 7 | **Longer goals from records already kept.** Biggest owner of a district, buildings of yours still standing after 25 years, a fund returned at a profit, top investor rating, beating the leader over ten years | 23 years passed with no milestone. Legacy without heirs | Small |
+| 8 | **A voice in the city.** Offer land or money for a station or park near your buildings. City Hall already has votes, budgets and civic works. Your share decides if it is funded | Late money meets a real choice, with neighbors gaining too. Real owners do this through development agreements | Medium to large |
+| 9 | **Warn before a fund closes.** An Open item with your share due and the date, and a way to set the cash aside | $1.84M and $4.98M lost in two tries. The top investor rating needs a returned fund, so this is the late game's ladder | Small |
+| 10 | **Run 100 buildings as groups.** Filter and tag the Portfolio, then refinance, sell or set policy for a group | The list has no search or filter. At 125 buildings every change is one at a time | Medium |
+
+**Tearing down, tested.** The two Town games were replayed from year 35 with a bot that also rebuilds its own buildings. At year 55 it was worth $596M against $549M (12007) and $129M against $98M (4242). Two games are too few to be sure, but it does not cost money and it gives the player something to do. That bot read a study the screens don't show.
+
+## Against real owners at this scale
+
+| Real owners deal with | In the game | Gap |
+|---|---|---|
+| Lenders | Strong: tests, sweeps, renewals, limits per borrower | Problems are paid off automatically, so they rarely feel real |
+| Investors | Strong: record, rank, funds | Fund raising can end with no warning |
+| Large projects | Good Build desk | Land runs out and rebuilding is hidden |
+| Reputation | Tracked for investors and lenders | Little to spend it on once it is high |
+| Big tenants | Largest was 4% of rent at year 50 | No anchor tenant is ever fought over |
+| City politics | Elections, budgets, civic works | You can only watch |
+| Staff | None for the player | The owner's decision (firms only), so not suggested |
+| Legacy | Record page and nicknames | No long goals. Heirs are ruled out |
+
+Major shocks are switched off for now (the owner's decision, December 2026). That also makes the late game calmer than it was built to be.
+
+## Not certain
+
+- Three Town markets and few Great City years are a small sample. The direction was the same in every one.
+- The bot is a careful owner, not the best possible one.
+- The causes marked suspected were read in the code, not proven by a trial fix.

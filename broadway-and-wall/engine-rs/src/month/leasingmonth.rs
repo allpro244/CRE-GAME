@@ -200,6 +200,37 @@ fn age_marketed_space(rec: &ParcelRecord, h: &mut Holding, m: f64) {
     }
 }
 
+/// The share of an owner's rent at which one tenant is said on its own: 10%, where a public company must name a customer
+/// [S] (FASB ASC 280-10-50-42, major customers; SFAS 131, 1997).
+const MAJOR_TENANT: f64 = 0.10;
+/// A year of all the rent the player collects: the commercial leases, and the apartments let at what their tenants pay.
+fn rent_collected(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) -> f64 {
+    let mut sum = 0.0;
+    for (bbl, h) in &s.holdings.0 {
+        for t in &h.tenants { sum += t.rentPsf.0 * t.sf.0; }
+        let (Some(occ), Some(psf)) = (h.occ, h.resRentPsf) else { continue };
+        if let Some(rec) = lots::resolve_rec(p, s, snap, bbl) { sum += occ.0 * psf.0 * lots::use_rentable_sf(&rec, "multifamily"); }
+    }
+    sum
+}
+/// A bankrupt tenant too small to stop for.
+struct SmallFailure { name: String, address: String, rent_yr: f64, kept: f64, text: String, why: f64 }
+/// The month's small bankruptcies: one in its own words, several in one line, the largest named.
+fn tell_small(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, mut small: Vec<SmallFailure>) {
+    if small.len() < 2 {
+        if let Some(x) = small.pop() { news(s, NewsItemKind::Warn, x.text, None, Some(x.why)); }
+        return;
+    }
+    let lost = small.iter().fold(0.0, |a, x| a + x.rent_yr);
+    let kept = small.iter().fold(0.0, |a, x| a + x.kept);
+    let share = lost / max(1.0, lost + rent_collected(s, p, snap)) * 100.0;
+    small.sort_by(|a, b| b.rent_yr.total_cmp(&a.rent_yr));
+    let named: Vec<String> = small.iter().take(3).map(|x| format!("{} at {}", x.name, x.address)).collect();
+    let more = if small.len() > 3 { format!(" and {} more", small.len() - 3) } else { String::new() };
+    news(s, NewsItemKind::Warn, format!("{} smaller tenants went bankrupt and left: {}{more}. ${}K a year of rent gone, {}% of your rent roll. Deposits kept: ${}K.",
+        small.len(), named.join(", "), number_to_string(round(lost / 1000.0)), to_fixed(share, 1), to_fixed(kept / 1000.0, 0)), None, None);
+}
+
 /// Why a tenant goes that signed, before the player bought its building, for one still going up.
 const PRELET_ELSEWHERE: &str = "they have signed for space in a building still going up";
 /// leasing.ts tickLeasing: the player's leasing month
@@ -247,6 +278,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
     signing::withdraw_dead_letters(s, p, snap, q, None);
 
     let mut ask_issued = false;
+    let mut small: Vec<SmallFailure> = Vec::new();
     let bbls: Vec<String> = s.holdings.keys().map(String::from).collect();
     for bbl in bbls {
         if s.holdings.get(&bbl).is_none() { continue; }
@@ -503,15 +535,15 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             let e = ev("tenant.dark", WhyEventA::Tenant, Some(&t.name), &rec.bbl, &[("sf", t.sf.0), ("rentYr", round(rent_yr)), ("monthsLeft", left_m)],
                 format!("{} went dark · {}k sf · rent roll −${}k/yr", t.name, to_fixed(t.sf.0 / 1000.0, 1), number_to_string(round(rent_yr / 1000.0))));
             let dark_why = why::why(s, e, &[Some(why_books)]);
-            let mut book_rent = rent_yr;
-            for k in s.holdings.keys() { for x in &s.holdings.get(k).unwrap().tenants { book_rent += x.rentPsf.0 * x.sf.0; } }
-            let major = t.sf.0 >= 0.2 * rsf || rent_yr >= 0.1 * book_rent;
-            if major {
+            // A TENANT THAT MATTERS TO YOU (late game 4): by its share of all the rent you collect, whatever it was of its
+            // building. A $539M firm was stopped for $84K a year, 75 times in two years.
+            let book_rent = rent_yr + rent_collected(s, p, snap);
+            if rent_yr >= MAJOR_TENANT * book_rent {
                 let detail = format!("${}K a year of rent gone · {}% of the building · {}% of your rent roll.", number_to_string(round(rent_yr / 1000.0)),
                     number_to_string(round((t.sf.0 / rsf) * 100.0)), number_to_string(round((rent_yr / max(1.0, book_rent)) * 100.0)));
                 raise_alert(s, &rec.bbl, dark_why, format!("{} went dark at {}", t.name, rec.address), dark_text, detail);
             } else {
-                news(s, NewsItemKind::Warn, dark_text, None, Some(dark_why));
+                small.push(SmallFailure { name: t.name.clone(), address: rec.address.clone(), rent_yr, kept, text: dark_text, why: dark_why });
             }
         }
 
@@ -876,6 +908,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
         }
     }
 
+    tell_small(s, p, snap, small);
     autolease::auto_lease_desk_in(s, &mut dv, p, snap);
 }
 

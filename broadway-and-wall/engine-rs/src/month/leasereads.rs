@@ -23,7 +23,7 @@ pub fn expense_load_psf(lp: &value::LandPx, rec: &ParcelRecord, e: &Econ, cond: 
 }
 /// What a building nobody has given an assessment for is taxed on: the assessor's roll, or its value to the street.
 pub fn assessed_at(lp: &value::LandPx, rec: &ParcelRecord, e: &Econ, cond: &str) -> f64 {
-    e.assessRoll.as_ref().and_then(|r| r.get(&rec.bbl)).map(|v| v.0).unwrap_or_else(|| value::asset_value(lp, rec, e, cond, None))
+    e.assessRoll.as_ref().and_then(|r| r.get(&rec.bbl)).map(|v| v.0).unwrap_or_else(|| value::freehold_value(lp, rec, e, cond, None))
 }
 /// mix.ts dominantUse
 pub fn dominant_use(rec: &ParcelRecord) -> String { lots::uses(rec).into_iter().next().unwrap_or_else(|| "office".into()) }

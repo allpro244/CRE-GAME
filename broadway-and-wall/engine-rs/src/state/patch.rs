@@ -104,7 +104,7 @@ fields! { Econ;
     cityIntensity, cityIntensity0, builtSf0, pool, structTight, structTightPrev, districtHeat, landComps, landSeedW,
     landSeedM, landForced, wage0, col0, constructionAppetite, deskPx, concIdx, pkgDeepM, rentPath,
     effRentIdx, locIdxMean, locIdxMeanBy, locIdxDevP90, nat, inflExp, priceRelPrev, shelter12, participation,
-    natUnempPrev, indIdx, indShock, firmBooks, failedSf, streetCohorts, streetRolls, preleased, streetFailShare,
+    natUnempPrev, indIdx, indShock, firmBooks, failedSf, streetCohorts, streetRolls, landLeases, preleased, streetFailShare,
     streetFailed, heldTenants, heldBooks, seekers, playerTours, shedOffAcc, nextFid, deals, comps, rentFilt,
     subjRent, locBands, postedPkg, capRead, islandHeld0, storeSf, floorShare, namesGiven, landReadOut, landSurveyTally, unletCut,
     capFit, capIdx, landIx, locSeen, classSeen, locRisk, flatRolls, flatBands, heldFlats, spaceLvl, spaceLvl0, spwRent0, shopSales, offRef,

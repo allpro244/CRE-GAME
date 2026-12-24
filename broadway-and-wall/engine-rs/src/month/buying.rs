@@ -222,7 +222,7 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
     }
     if fin.debt > 0.0 {
         let cond = holding::initial_condition(rec);
-        let stab = super::dealview::stab_view_for(rec, &s.econ, cond, price, None);
+        let stab = super::dealview::stab_view_for(rec, &s.econ, cond, price, None, super::appraise::ground_on(s, rec));
         let lent = rivaldebt::originate_row(s, bi, &bbl, fin.debt, price, going_in_noi, rivaldebt::Ask { klass: Some(rec.class.as_str()), stab, condition: Some(cond), ..Default::default() }, false);
         // (a lender that writes less than the firm counted on leaves the firm to find the rest)
         let short = fin.debt - lent;

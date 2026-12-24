@@ -55,7 +55,7 @@ pub fn in_place(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64) -> Val
     match holding::disclosure_for(s, bbl) {
         None => {
             let cond = holding::initial_condition(rec);
-            json!({ "noi": n(super::dealview::noi_after_tax_yr(rec, e, cond, price)), "occ": n(super::value::occupancy(rec, e)), "disclosed": false, "h": null })
+            json!({ "noi": n(super::dealview::owners_noi_after_tax_yr(s, rec, cond, price)), "occ": n(super::value::occupancy(rec, e)), "disclosed": false, "h": null })
         }
         Some(d) => {
             let h = holding::as_if_owned(s, bbl, price, &d, rec);

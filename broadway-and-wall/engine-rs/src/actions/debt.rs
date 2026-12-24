@@ -543,6 +543,10 @@ pub fn open_facility(s: &mut GameState, bbls: &[String], product_id: &str, lev: 
     with_town(s, |s, dv, p, snap| {
         if fy::duplicate_collateral(bbls) { return Outcome::err("A building can be pledged only once."); }
         if bbls.iter().any(|b| s.holdings.get(b).is_none()) { return Outcome::err("You must own every pledged building."); }
+        for b in bbls {
+            let Some(rec) = crate::month::lots::resolve_rec(p, s, snap, b) else { return Outcome::err("Unknown parcel.") };
+            if let Some(why) = super::quotes::pledge_bar(s, &rec, s.holdings.get(b).unwrap()) { return Outcome::err(format!("{}: {why}", rec.address)); }
+        }
         let pool = bbls.to_vec();
         if pool.len() < 2 { return Outcome::err("Pledge at least 2 buildings."); }
         let quotes = fy::facility_quotes(s, dv, p, snap, &pool);

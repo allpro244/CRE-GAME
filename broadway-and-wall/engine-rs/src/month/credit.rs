@@ -401,6 +401,19 @@ pub fn cover_cash_shortfall(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Par
     d
 }
 
+/// WHAT A MOVE COST THAT CASH DID NOT COVER, ON THE LINE: for a move just made, on an account that held `was` before it.
+/// Err, in words, where the line does not reach either: the caller puts the state back.
+pub fn settle_short(s: &mut GameState, p: &JsMap<ParcelRecord>, was: f64) -> Result<(), String> {
+    if !(s.cash.0 < 0.0) || s.cash.0 >= was { return Ok(()); }
+    loc_memo_clear();
+    let mut snap = TownSnap::new(s, p);
+    let mut dv = DeskViews::new(p);
+    cover_cash_shortfall(s, &mut dv, p, &mut snap);
+    loc_memo_clear();
+    if s.cash.0 < 0.0 { return Err(format!("This would leave you {} short, after all your cash and available credit.", super::demand::money(-s.cash.0))); }
+    Ok(())
+}
+
 /// sponsor.ts sponsorStanding(...).label
 pub fn standing_label(mark: f64) -> &'static str {
     if mark < 0.25 { "clean" } else if mark < 0.8 { "minor marks" } else if mark < 1.6 { "watch-listed" } else if mark < 3.0 { "impaired" } else { "severely impaired" }

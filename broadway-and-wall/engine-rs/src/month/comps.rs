@@ -60,12 +60,12 @@ pub fn record_comp_own(s: &mut GameState, rec: &ParcelRecord, price: f64, buyer:
     let noi = if !built { 0.0 } else {
         match s.holdings.get(&rec.bbl) {
             Some(h) => {
-                let d = holding::Disclosure { roll: Some(&h.tenants), occ: h.occ.map(|v| v.0), cond: Some(condition.unwrap_or(h.condition.as_str())), cond_idx: None, res_rent_psf: None };
+                let d = holding::Disclosure { roll: Some(&h.tenants), occ: h.occ.map(|v| v.0), cond: Some(condition.unwrap_or(h.condition.as_str())), cond_idx: None, res_rent_psf: h.resRentPsf.map(|v| v.0) };
                 holding::holding_noi_yr(rec, &e, &holding::as_if_owned(s, &rec.bbl, price, &d, rec), s.month.0)
             }
             None => match holding::disclosure_for(s, &rec.bbl) {
                 Some(d) => holding::holding_noi_yr(rec, &e, &holding::as_if_owned(s, &rec.bbl, price, &d, rec), s.month.0),
-                None => super::dealview::noi_after_tax_yr(rec, &e, cond, price),
+                None => super::dealview::owners_noi_after_tax_yr(s, rec, cond, price),
             },
         }
     };

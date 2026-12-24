@@ -54,7 +54,7 @@ import { Kv, type KvRow } from "./Debt";
 import { Gloss } from "@/ui/Glossary";
 import { OnStage } from "./Stage";
 import { LineChart } from "@/ui/Chart";
-import { useNativeReads } from "@/state/nativeReads";
+import { readThen, useNativeReads } from "@/state/nativeReads";
 
 const pc = (x: number) => `${Math.round(x * 100)}%`;
 const signedPct = (x: number, d = 1) => (Math.abs(x) < 0.0005 ? "0%" : `${x > 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(d)}%`);
@@ -418,6 +418,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
   const contract = !!offer?.contract && !offer.held;
   const [sel, setSel] = useState<number | null>(null);
   const [counterPx, setCounterPx] = useState<number | null>(null);
+  const openCounter = (their: number) => (counterPx === null ? readThen(() => counterFrom(sale.ask, their), setCounterPx) : setCounterPx(null));
   const [confirm, setConfirm] = useState<null | { bid?: number }>(null);
   const top = Math.max(sale.ask, ...bids.map((b) => b.price), offer?.price ?? 0);
   const hi = Math.round(Math.max(mid * 2, top * 1.12));
@@ -495,7 +496,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
                 <div className="pf-bid-acts">
                   <FirmLink name={b.name} id={b.firmId} />
                   <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({ bid: i })}>Accept {usdExact(b.price)}, {closingWords(closeNet(b.price), cashWords)}</button>
-                  {canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => setCounterPx(counterPx === null ? counterFrom(sale.ask, b.price) : null)}>{counterPx === null ? "Counter…" : "Close counter"}</button>}
+                  {canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => openCounter(b.price)}>{counterPx === null ? "Counter…" : "Close counter"}</button>}
                 </div>
               )}
               {sel === i && !b.dropped && counterBox(b.name, b.price)}
@@ -532,7 +533,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
         <Acts>
           <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({})}>{contract ? "Close now" : `Accept ${usdExact(offer.price)}`}, {closingWords(closeNet(offer.price), cashWords)}</button>
           {!contract && <button type="button" className="btn btn-sm" onClick={() => st.declineOffer(bbl)}>Decline</button>}
-          {canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => setCounterPx(counterPx === null ? counterFrom(sale.ask, offer.price) : null)}>{counterPx === null ? "Counter…" : "Close counter"}</button>}
+          {canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => openCounter(offer.price)}>{counterPx === null ? "Counter…" : "Close counter"}</button>}
         </Acts>
       )}
       {offer && sel === null && counterBox(offer.from ?? "the buyer", offer.price)}

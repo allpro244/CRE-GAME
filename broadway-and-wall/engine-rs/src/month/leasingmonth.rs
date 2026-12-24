@@ -57,7 +57,7 @@ fn build_rent_roll(s: &mut GameState, rec: &ParcelRecord, vessel: &Holding, dist
         out.occ = Some(occ);
         let mut v = vessel.clone();
         v.occ = Some(JsNum(occ));
-        out.res_rent_psf = Some(holding::flats_mark_psf(rec, &s.econ, &HoldView::of(&v)));
+        out.res_rent_psf = holding::street_flats_psf(&s.econ, &rec.bbl).or_else(|| Some(holding::flats_mark_psf(rec, &s.econ, &HoldView::of(&v))));
     }
     if !lots::is_commercial(rec) { return out; }
     if let Some(t) = current_roll(s, rec) { out.tenants = t; }
@@ -83,7 +83,7 @@ pub fn stamp_approach(s: &mut GameState, rec: &ParcelRecord, bbl: &str) {
     let ask = a.ask.map_or(0.0, |v| v.0);
     let idx = stamps::street_cond_idx_at(s, rec);
     let cond = cond_grade(idx);
-    let assessed = { let mk = super::land::market_of(&s.econ); let lp = value::LandPx::new(&s.econ, mk.as_ref()); value::asset_value(&lp, rec, &s.econ, cond, None) };
+    let assessed = { let mk = super::land::market_of(&s.econ); let lp = value::LandPx::new(&s.econ, mk.as_ref()); value::freehold_value(&lp, rec, &s.econ, cond, None) };
     let vessel: Holding = serde_json::from_value(serde_json::json!({
         "bbl": rec.bbl, "boughtM": s.month.0, "costBasis": ask, "assessed": assessed, "loan": null,
         "condition": cond, "condIdx": idx, "tenants": [], "cfHistory": [],
@@ -297,6 +297,8 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             hm!().resRentPsf = Some(JsNum(r));
         }
         let renovating = hr!().renovatingUntilM.is_some_and(|r| q < r.0);
+        // (a conversion's space is off the market until it opens; what lets before then is a pre-lease, devlease.rs)
+        let closed = renovating || s.developments.get(&bbl).is_some();
 
         // CONDITION, SERVICE AND THE CAPITAL PLAN
         if !renovating && rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
@@ -609,7 +611,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
 
         // A TENANT THAT HAS GROWN ASKS FOR THE SPACE NEXT DOOR
         let mut i = 0;
-        while i < hr!().tenants.len() && !on(hr!().leasingHold) && !renovating {
+        while i < hr!().tenants.len() && !on(hr!().leasingHold) && !closed {
             let t = hr!().tenants[i].clone();
             let ix = i;
             i += 1;
@@ -743,7 +745,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
         // DARK MONTHS, AND THE TOURS THAT BECOME LETTERS
         let vac = lr::vacant_sf(&rec, hr!()) - lr::not_ready_sf(hr!(), q, None);
         let min_dom = street::min_lettable_sf(&rec, &lr::dominant_use(&rec));
-        if vac >= min_dom && !on(hr!().leasingHold) && !renovating {
+        if vac >= min_dom && !on(hr!().leasingHold) && !closed {
             let h = hm!(); h.darkMs = Some(JsNum(h.darkMs.map_or(0.0, |v| v.0) + 1.0));
         } else if truthy(hr!().darkMs) {
             hm!().darkMs = Some(JsNum(0.0));
@@ -757,7 +759,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             seen.len()
         };
         let loi_cap = if vac > rec.bldgArea.0 * 0.5 { 3 } else { 2 };
-        if !renovating && !on(hr!().leasingHold) && vac >= min_dom && open_tours(s) < loi_cap {
+        if !closed && !on(hr!().leasingHold) && vac >= min_dom && open_tours(s) < loi_cap {
             let mut picks: Vec<EconPlayerToursItem> = s.econ.playerTours.as_ref().map_or_else(Vec::new, |v| v.iter().filter(|x| x.bbl == bbl).cloned().collect());
             if !picks.is_empty() { if let Some(v) = s.econ.playerTours.as_mut() { v.retain(|x| x.bbl != bbl); } }
             for pi in 0..picks.len() {
@@ -936,12 +938,16 @@ pub fn tick_tax_appeals(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut l
 }
 
 /// leasehold.ts tickLeaseholds: the ground rent a leasehold pays steps each year and resets to market
-/// at each review (never down)
+/// at each review (never down): on your buildings, and on the ones sold on with their land already gone
 pub fn tick_leaseholds(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) {
-    let bbls: Vec<String> = s.holdings.keys().map(String::from).collect();
+    let bbls: Vec<String> = s.holdings.keys().chain(s.econ.landLeases.iter().flat_map(|l| l.keys())).map(String::from).collect();
+    let put = |s: &mut GameState, bbl: &str, g: HoldingGroundRentOut| match s.holdings.get_mut(bbl) {
+        Some(h) => h.groundRentOut = Some(g),
+        None => if let Some(l) = s.econ.landLeases.as_mut() { l.set(bbl, g); },
+    };
     let m = s.month.0;
     for bbl in bbls {
-        let Some(mut g) = s.holdings.get(&bbl).and_then(|h| h.groundRentOut.clone()) else { continue };
+        let Some(mut g) = super::appraise::land_lease_of(s, &bbl).cloned() else { continue };
         if m - g.lastStepM.0 >= 12.0 {
             g.rentYr = JsNum(round(g.rentYr.0 * (1.0 + g.stepPct.0)));
             g.lastStepM = JsNum(g.lastStepM.0 + 12.0);
@@ -949,7 +955,7 @@ pub fn tick_leaseholds(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lo
         let every = g.resetEveryM.map_or(T::GROUND_FMV_RESET_M, |v| v.0);
         let reset = !(m - g.lastResetM.unwrap_or(g.startM).0 < every || m >= g.endM.0);
         let bare = if reset && p.get(&bbl).is_some() { lots::resolve_rec(p, s, snap, &bbl).map(|r| super::appraise::bare_lot(&r)) } else { None };
-        let Some(bare) = bare else { s.holdings.get_mut(&bbl).unwrap().groundRentOut = Some(g); continue };
+        let Some(bare) = bare else { put(s, &bbl, g); continue };
         let yrs_left = (g.endM.0 - m) / 12.0;
         let land = { let mk = super::land::market_of(&s.econ); value::LandPx::new(&s.econ, mk.as_ref()).value(&bare) };
         let market = round(land * super::appraise::ground_rent_rate(&s.econ, g.stepPct.0, 1.0, min(every / 12.0, yrs_left)));
@@ -958,7 +964,8 @@ pub fn tick_leaseholds(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lo
         g.lastResetM = Some(JsNum(m));
         g.lastStepM = JsNum(m);
         let (holder, now) = (g.holder.clone(), g.rentYr.0);
-        s.holdings.get_mut(&bbl).unwrap().groundRentOut = Some(g);
+        put(s, &bbl, g);
+        if s.holdings.get(&bbl).is_none() { continue; }
         let addr = lots::resolve_rec(p, s, snap, &bbl).map_or_else(|| bbl.clone(), |r| r.address.clone());
         let (kind, text) = if now > old {
             (NewsItemKind::Warn, format!("Ground rent under {} reset to market by {}: ${} to ${} a year ({}-year review).", addr, holder, to_locale_string(old), to_locale_string(now), number_to_string(every / 12.0)))

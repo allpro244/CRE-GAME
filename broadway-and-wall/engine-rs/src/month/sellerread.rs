@@ -22,12 +22,14 @@ fn owner_idx(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(
 pub fn own_read_of(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, bbl: &str, p_ref: f64, cond: Option<&'static str>, cond_idx: Option<f64>, own: Option<Disclosure>) -> f64 {
     let land = lp.value(rec);
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return land; }
+    let ground = appraise::ground_on(s, rec);
+    let land = if ground.pv > 0.0 { 0.0 } else { land };
     let mut rf = p_ref;
     if !(rf > 0.0) {
         let c = cond.unwrap_or_else(|| cond_grade(stamps::street_cond_idx_at(s, rec)));
         let q = cond_idx.unwrap_or_else(|| if owner_idx(s, &rec.bbl).is_some() { rent::initial_cond_idx(rec, s.month.0, Some(c)) } else { holding::cond_idx_for_grade(s, rec, Some(c)) });
         rf = value::noi_yr(rec, &s.econ, c, true, Some(q))
-            / max(0.01, firmplans::own_cap_read(s, &r.id, Some(&r.name), rec, rec.class.as_str(), q) + value::tax_rate(&s.econ) * value::tax_borne_share(rec));
+            / max(0.01, firmplans::own_cap_read(s, &r.id, Some(&r.name), rec, rec.class.as_str(), q) + value::tax_rate(&s.econ) * value::tax_borne_share(rec)) - ground.pv;
     }
     let v = if rf > 0.0 { dealview::deal_view_own(s, lp, rec, bbl, rf, cond, cond_idx, false, false, own, true, false) } else { None };
     max(land, firmplans::own_read(s, r, rec, v.as_ref()))

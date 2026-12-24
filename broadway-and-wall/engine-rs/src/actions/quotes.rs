@@ -230,6 +230,18 @@ pub fn facility_status(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &J
     format!("DSCR {}x, LTV {}%", fx(dscr.unwrap_or(0.0), 2), fx(ltv.unwrap_or(0.0) * 100.0, 0))
 }
 
+/// Why a deed cannot go in the pool today, or None. A building being rebuilt is its construction lender's until it opens.
+pub fn pledge_bar(s: &GameState, rec: &ParcelRecord, h: &Holding) -> Option<String> {
+    if let Some(why) = super::consent_for(s, Some(h), super::Consent::Pledge) { return Some(why); }
+    if s.developments.get(&h.bbl).is_some() { return Some("Under construction. It can be pledged once it opens.".into()); }
+    let gl_income = h.groundLeased == Some(true) && s.groundLeases.as_ref().and_then(|g| g.get(&h.bbl)).map_or(0.0, |g| g.rentYr.0) > 0.0;
+    if !gl_income && (rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan())) { return Some("Vacant land. A portfolio loan needs income.".into()); }
+    if s.workouts.as_ref().is_some_and(|w| w.get(&h.bbl).is_some()) { return Some("Its loan is in workout. Settle that first.".into()); }
+    if h.sale.is_some() { return Some("Listed for sale. Withdraw the listing first.".into()); }
+    if h.groundRentOut.is_some() { return Some("You sold the land under it. Buy the land back first.".into()); }
+    None
+}
+
 /// facility.ts pledgeable: the deeds a pool can take today (owned, standing, no file, not for sale, nobody's
 /// consent, the land yours), the most valuable first.
 pub fn pledgeable(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) -> Value {
@@ -237,11 +249,7 @@ pub fn pledgeable(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<
     let mut out: Vec<(f64, Value)> = Vec::new();
     for h in hs {
         let Some(rec) = lots::resolve_rec(p, s, snap, &h.bbl) else { continue };
-        let gl_income = h.groundLeased == Some(true) && s.groundLeases.as_ref().and_then(|g| g.get(&h.bbl)).map_or(0.0, |g| g.rentYr.0) > 0.0;
-        if !gl_income && (rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan())) { continue; }
-        if s.workouts.as_ref().is_some_and(|w| w.get(&h.bbl).is_some()) { continue; }
-        if h.sale.is_some() { continue; }
-        if super::consent_for(s, Some(&h), super::Consent::Pledge).is_some() || h.groundRentOut.is_some() { continue; }
+        if pledge_bar(s, &rec, &h).is_some() { continue; }
         let value = credit::owned_holding_value(s, dv, p, snap, &h);
         let loan = h.loan.val().map_or(0.0, |l| l.balance.0);
         out.push((value, json!({ "bbl": h.bbl, "rec": rec, "h": h, "value": n(value), "loan": n(loan) })));

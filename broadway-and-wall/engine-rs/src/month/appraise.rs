@@ -95,6 +95,25 @@ pub fn leasehold_ground_pv(g: &HoldingGroundRentOut, e: &Econ, land: f64, month:
     round(ground_lease_pv(&leasehold_terms(g, month, improvement_sf), land, e))
 }
 
+/// The ground lease a building's land is held on, whoever owns the building: on your deed, or on the street's record.
+pub fn land_lease_of<'a>(s: &'a GameState, bbl: &str) -> Option<&'a HoldingGroundRentOut> {
+    match s.holdings.get(bbl) { Some(h) => h.groundRentOut.as_ref(), None => s.econ.landLeases.as_ref()?.get(bbl) }
+}
+/// What a building's ground lease takes: the rent a year, and its worth to the owner of the land (the rent to come, and
+/// the land back at the end). Nothing where the building stands on its own land.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Ground { pub rent: f64, pub pv: f64 }
+/// A lease's `Ground`, valued as the owner's own appraisal values it (holding_value_parts).
+pub fn ground_of_lease(e: &Econ, lp: &LandPx, rec: &ParcelRecord, g: &HoldingGroundRentOut, month: f64) -> Ground {
+    Ground { rent: g.rentYr.0, pv: leasehold_ground_pv(g, e, lp.value(&bare_lot(rec)), month, rec.bldgArea.0) }
+}
+/// `ground_of_lease` of whatever lease the building is on.
+pub fn ground_on(s: &GameState, rec: &ParcelRecord) -> Ground {
+    let Some(g) = land_lease_of(s, &rec.bbl) else { return Ground::default() };
+    let m = super::land::market_kept(&s.econ);
+    ground_of_lease(&s.econ, &LandPx::new(&s.econ, m.as_deref()), rec, g, s.month.0)
+}
+
 // ---------------------------------------------------------------- the owner's tax
 /// propertyTaxYr: the bill less what the leases recover of it.
 pub fn property_tax_yr(rec: &ParcelRecord, h: &HoldView, e: &Econ) -> f64 {
@@ -324,7 +343,7 @@ pub fn conveyed_value(s: &GameState, lp: &LandPx, rec: &ParcelRecord, distress: 
 /// leasing.ts conveyedDeed: the value and the vessel it was struck on (the roll, the grade, the index the deed carries).
 pub fn conveyed_deed<'a>(s: &'a GameState, lp: &LandPx, rec: &ParcelRecord, distress: bool, grade: Option<&'static str>) -> (f64, HoldView<'a>) {
     let mut v = conveyed_vessel(s, rec, distress, grade);
-    v.assessed = Some(value::asset_value(lp, rec, &s.econ, v.condition, None));
+    v.assessed = Some(value::freehold_value(lp, rec, &s.econ, v.condition, None));
     (holding_value(lp, rec, &s.econ, &v, Some(s.month.0)), v)
 }
 /// conveyedDeed's vessel with no value struck on it, for a reader of the paper alone (`assessed` is left out: the roll,
@@ -339,8 +358,9 @@ pub fn conveyed_vessel<'a>(s: &'a GameState, rec: &ParcelRecord, distress: bool,
     let mut v = HoldView {
         tenants: NONE, condition: cond, cond_idx: Some(idx), occ: None, res_rent_psf: None, service: None, stance: None, stance_by: None,
         landmarked: false, assessed: None, cost_basis: 0.0, tax_abate: None, systems_done: false,
-        ground_rent_out: None, renovating_until: None, ground_leased: false, delivered_m: None, program: None, gro: None, parts: None, res_free: None, vac: holding::street_vac(e, &rec.bbl),
+        ground_rent_out: None, renovating_until: None, ground_leased: false, delivered_m: None, program: None, gro: land_lease_of(s, &rec.bbl), parts: None, res_free: None, vac: holding::street_vac(e, &rec.bbl),
     };
+    v.ground_rent_out = v.gro.map(|g| g.rentYr.0);
     if rec.class != AssetClass::Land && truthy(rec.bldgArea.0) {
         // buildRentRoll
         if lots::share_of(rec, "multifamily") > 0.0 {
@@ -354,7 +374,7 @@ pub fn conveyed_vessel<'a>(s: &'a GameState, rec: &ParcelRecord, distress: bool,
                 let (a, b) = if distress { (-0.38, -0.16) } else { (-0.05, 0.04) };
                 min(0.99, max(0.12, occ_mkt + (a + (b - a) * u)))
             });
-            v.res_rent_psf = Some(holding::flats_mark_psf(rec, e, &v));
+            v.res_rent_psf = holding::street_flats_psf(e, &rec.bbl).or_else(|| Some(holding::flats_mark_psf(rec, e, &v)));
         }
         if rec.class != AssetClass::Land && lots::commercial_share(rec) > 0.02 {
             if let Some(st) = e.streetRolls.as_ref().and_then(|m| m.get(&rec.bbl)) { v.tenants = &st.t; }

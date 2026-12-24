@@ -108,7 +108,9 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         "delist" => {
             cloned(s);
             let month = s.month;
-            if let Some(h) = s.holdings.get_mut(&bbl) {
+            // (a signed contract is not a listing: its buyer closes, or walks away from its deposit)
+            let signed = crate::month::sales::under_contract(s, &bbl).is_some();
+            if let Some(h) = s.holdings.get_mut(&bbl).filter(|_| !signed) {
                 if let Some(sale) = h.sale.as_ref() {
                     if sale.mode == Some(HoldingSaleMode::Marketed) { h.lastCampaignM = Some(month); }
                     h.sale = None;

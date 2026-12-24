@@ -157,7 +157,7 @@ pub fn owners_answer(s: &mut GameState, p: &P, calls: &[(&ParcelRecord, Option<&
             if !building { return Some((val, stance::private(s, p, held, rec, &rec.bbl, lot_worth(s, lp, recs, rec, held, lots[k].as_ref()), val, None, None))); }
             let (view, v) = holderfloor::holder_view(s, lp, rec, &rec.bbl, Some(&held.id))?;
             let f = holderfloor::holder_floor(s, p, &mut super::lots::TownSnap::new(s, p), lp, held, rec, &rec.bbl, &view, v, None)?;
-            if f.f > 0.0 { Some((val, stance::private(s, p, held, rec, &rec.bbl, f.f, v, Some(&f), Some(view.noi_pre)))) } else { None }
+            if f.f > 0.0 { Some((val, stance::private(s, p, held, rec, &rec.bbl, f.f, v, Some(&f), Some(view.income_pre())))) } else { None }
         })})
     };
     for (bbl, prior) in lent { match prior { Some(a) => s.approaches.set(bbl, a), None => { s.approaches.remove(bbl); } } }

@@ -23,7 +23,7 @@ impl AcqLoan {
         let appraised = super::planning::market_appraisal(s, p, rec, &rec.bbl, Some(grade));
         let uw = if appraised > 0.0 { min(price, appraised) } else { price };
         let noi = room::in_place_noi(s, rec, &rec.bbl, uw);
-        let stab = dealview::stab_view_for(rec, &s.econ, grade, uw, None);
+        let stab = dealview::stab_view_for(rec, &s.econ, grade, uw, None, super::appraise::ground_on(s, rec));
         AcqLoan { uw, noi, stab, klass: rec.class, grade }
     }
     pub fn of(&self, s: &GameState, r: &Rival) -> f64 {
@@ -67,7 +67,7 @@ pub fn closing_fee(s: &mut GameState, i: usize, rec: &ParcelRecord, price: f64, 
     if !(debt > 0.0) { return 0.0; }
     let cond = holding::initial_condition(rec);
     let noi = room::in_place_noi(s, rec, &rec.bbl, price);
-    let stab = dealview::stab_view_for(rec, &s.econ, cond, price, None);
+    let stab = dealview::stab_view_for(rec, &s.econ, cond, price, None, super::appraise::ground_on(s, rec));
     let klass = rec.class.as_str();
     rivaldebt::origination_cost(s, i, &rec.bbl, debt, price, noi, rivaldebt::Ask { klass: Some(klass), stab, condition: Some(cond), ..Default::default() })
 }

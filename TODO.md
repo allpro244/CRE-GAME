@@ -2,6 +2,19 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## The late game (2026-12-24, FINDINGS_LATE_GAME.md)
+Engine needs, found from the screens:
+- [ ] Buying a whole firm with a loan on each building stops at the first loan the lender will not close, however much cash there is, and says "$0K short" (`engine-rs/src/actions/takeprivate.rs`, `best_product` and `run_close`): Town 12007 year 20, Brannock and Fairlead. That building should close at all cash. The desk now offers all cash instead.
+- [ ] Terms that are short count every building after the first refusal at all cash, so the cash needed is overstated (same file, `run_close`). The Firms for sale list says so on hover.
+- [ ] Bankruptcy cards should weigh a tenant against the whole rent roll, not 20% of its building (`engine-rs/src/month/leasingmonth.rs`, line 507 in the report; finding 4).
+- [ ] A fund about to close needs a warning: an Open items row with your share due and the date (`engine-rs/src/month/fundraise.rs`; finding 3). $1.84M and $4.98M were lost with one line of news.
+- [ ] Late rivals are named "Builder No. 503": the name list runs out (finding 6).
+
+- [ ] Not built from the report: goals for later years, a takeover with lenders and tenants reacting, a voice in the city, and a small town that keeps trading (top 10 items 2, 4, 6, 7, 9 and 10).
+- [ ] Next 3 years holds rents and rates at today's and leaves out what a new loan's payment adds. The line of credit is not counted.
+- [ ] The rebuild study prices one building per lot, the one the land price rests on, at standard quality. Other uses and sizes are on the Build desk only once the lot is clear.
+- [ ] None of the late game screens has been seen in the Windows app, only in a cloud browser on the native engine.
+
 ## Warnings and the first hour (2026-12-24, FINDINGS_FIRST_TIME_PLAYER.md, FINDINGS_CLICKS.md)
 - [ ] "Call me in undefined 2009" is written by the engine, which hands `month_label` a fraction of a month (`engine-rs/src/month/stance.rs`, `held_m` from `years_held`). Round it there; the page only prints it.
 - [ ] A building's To do list still offers what can't be done: Renovate on a full building, Renew before the tenant has written (first time player 12; `src/ui/panels/file/read.ts`).
@@ -10,9 +23,14 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] Next and Previous on a building for sale (click count 10).
 - [ ] The cards, the month's message and the T key were seen in a cloud browser with the native engine behind the page, not yet in the Windows app.
 
+## Engine faults left over (2026-12-24, FINDINGS_BREAKAGES.md, FINDINGS_NUMBER_MISMATCHES.md)
+- [ ] Private owners' own accounts, and a building whose owner has not sent its rent roll, still read apartments at the market's rent (`engine-rs/src/month/holderfloor.rs` `holder_accounts`, `streetloans.rs`). Shops and offices there are read off the market too.
+- [ ] 23 cents of cash moved with no line in the books in one month of 1,200 (month 848 of a 100 year game). Not traced.
+- [ ] A relief request stays up a month for a building sold that month. Harmless.
+
 ## Buying and building screens, open since 2026-12-24
 - [ ] "One tenant has 100% of the leased space" on a loan leaves out the apartments: say "of the commercial space" where the building has them (`engine-rs/src/month/balloon.rs`, `collateral_haircut_why`; mismatch 13).
-- [ ] The buying page's cash flow and debt service read the listing's apartment rent, which is market rent and not what the tenants pay (mismatch 1, an engine fix under way). They come right with it.
+- [x] The buying page's cash flow and debt service read the apartment rent the tenants pay (mismatch 1, #1984).
 - [ ] A buyer that withdraws as you accept says only "withdrew". The reason goes to the news alone (`engine-rs/src/actions/sell.rs`, `take_bid`: "Price or financing no longer works").
 - [ ] The Sell panel can't say how far bids run under appraisal: sales are recorded without the appraisal of the day.
 

@@ -655,7 +655,8 @@ function readValue(name: string, spec: Spec, ret: string, a: unknown[], s: GameS
     // the arm answers capAtAsk for one ask: each call asks again (with the ask after the deeds); NaN with no answer
     const one: Spec = { ...spec, post: undefined, args: [...spec.args, "json"] };
     (r as { capAtAsk: (k: number) => number }).capAtAsk = (k: number) => {
-      const got = rustAnswer(name, one, [...a, k], c);
+      // (in the desktop app the ask is one more read off the cache: there is no engine in the page to ask)
+      const got = !engine && NATIVE_READS ? nativeCached(name, one, [...a, k], c) : rustAnswer(name, one, [...a, k], c);
       return "v" in got ? (got.v as { capAtAsk: number }).capAtAsk : NaN;
     };
   }

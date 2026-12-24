@@ -25,6 +25,7 @@ import { jobRead, shareOf } from "@/ui/panels/file/job";
 import { closing, closingWords, type Closing } from "@/ui/saleClose";
 import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, saleOfferRead, vsAsk } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
+import { buyerWaits } from "@/ui/desks";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
 
@@ -578,13 +579,12 @@ export function DealsPage() {
   const quietDesk = openCount === 0 && inbound.length === 0;
   const jobCount = Object.keys(game.developments).length;
   // Your sales opens first only when a buyer waits for an answer there, or when there is nothing else.
-  const buyerWaits = !!game.portfolioSale?.bids?.length || sales.some(({ bbl }) => {
-    const { offer, bids } = game.holdings[bbl].sale!;
-    return (!!offer && !(offer.contract && !offer.held)) || !!bids?.some((b) => !b.dropped);
-  });
-  const [desk, setDesk] = useState<"live" | "sales" | "build">(
-    buyerWaits || (saleCount > 0 && openCount === 0) ? "sales" : "live",
-  );
+  const answers = !!game.portfolioSale?.bids?.length || sales.some(({ bbl }) => buyerWaits(game.holdings[bbl]));
+  const first = answers || (saleCount > 0 && openCount === 0) ? "sales" : "live";
+  const [desk, setDesk] = useState<"live" | "sales" | "build">(first);
+  // the page stays up behind the others: each visit opens where the badge on the rail says something waits
+  const visiting = useStore((s) => s.page === "deals");
+  useEffect(() => { if (visiting) setDesk(first); }, [visiting]);   // eslint-disable-line react-hooks/exhaustive-deps
   // SENT HERE FOR ONE DEAL (Counter on the desk strip, a notice, Next due): show
   // the tab it is on, bring its card into view and outline it for a moment.
   const room = useRef<HTMLDivElement>(null);

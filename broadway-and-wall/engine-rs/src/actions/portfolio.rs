@@ -10,7 +10,7 @@ use crate::state::{JsMap, JsNum};
 use crate::month::credit::owned_holding_value;
 use crate::month::facility::FACILITY_MIN_ASSETS;
 use crate::month::lots::{self, TownSnap};
-use crate::month::portfolio::{on_fund_book, portfolio_quote_depth};
+use crate::month::portfolio::{live_deeds, on_fund_book, portfolio_quote_depth};
 use crate::month::sale::{partner_share, sale_proceeds_to_seller, Proceeds};
 use crate::month::streetmonth::DeskViews;
 use super::{arg, num, Outcome};
@@ -33,6 +33,24 @@ pub fn mixes_vehicles(s: &GameState, bbls: &[String]) -> bool {
     fund > 0 && fund < bbls.len()
 }
 
+/// Why a building in a package cannot be changed or offered another way: its buyers are bidding on it as it stands.
+pub fn package_bar(s: &GameState, bbl: &str) -> Option<String> {
+    if let Some(ps) = s.portfolioSale.as_ref().filter(|ps| ps.bbls.iter().any(|b| b == bbl)) {
+        return Some(if ps.unsolicited == Some(true) {
+            format!("{} has a bid in for it as part of {} of your buildings. Accept or decline that bid first.", ps.bids.first().map_or("A buyer", |b| b.name.as_str()), ps.bbls.len())
+        } else { "It is part of a portfolio package you have listed. Withdraw that package first.".into() });
+    }
+    s.holdings.get(bbl).is_some_and(|h| h.inPackage == Some(true)).then(|| "It is part of a portfolio package you have listed. Withdraw that package first.".into())
+}
+/// Why these buildings cannot be listed as a package on what each of them already is, or None.
+fn deed_bar(s: &GameState, p: &P, bbls: &[String]) -> Option<String> {
+    let address = |b: &str| p.get(b).map_or_else(|| b.to_string(), |r| r.address.clone());
+    if let Some(b) = bbls.iter().find(|b| s.merged.as_ref().is_some_and(|m| m.get(b).is_some())) {
+        return Some(format!("{} is part of a larger site. List the whole site.", address(b)));
+    }
+    bbls.iter().find_map(|b| crate::month::sales::under_contract(s, b).map(|why| format!("{}: {why} Leave it out.", address(b))))
+}
+
 /// One deed inside a bundle (portfolio.ts PortfolioLeg): its mark, its share of the price, and how it settles.
 pub struct Leg { pub bbl: String, pub mark: f64, pub price: f64, pub p: Proceeds }
 /// portfolio.ts PortfolioSettlement (the sums the readers here use).
@@ -42,7 +60,7 @@ pub struct Settlement { pub legs: Vec<Leg>, pub total_mark: f64, pub release: f6
 /// at its share (saleProceedsToSeller), the facility walked in the close's order on a copy of it, and what is left of
 /// the pool repaid where it falls through its floor. A pure read: the state's facility is as it was handed.
 pub fn portfolio_settlement(s: &mut GameState, p: &P, bbls: &[String], price: f64) -> Settlement {
-    let live: Vec<String> = bbls.iter().filter(|b| s.holdings.get(b).is_some()).cloned().collect();
+    let live = live_deeds(s, bbls);
     let mut snap = TownSnap::new(s, p);
     let mut dv = DeskViews::new(p);
     let marks: Vec<f64> = live.iter().map(|b| {
@@ -93,6 +111,7 @@ fn list_portfolio(s: &mut GameState, p: &P, bbls: &[String], ask: f64) -> Outcom
         return Outcome::err("One building has a JV partner with consent rights. Sell it alone or buy the partner out first.");
     }
     if clean.len() < 2 { return Outcome::err("A package needs at least two buildings."); }
+    if let Some(why) = deed_bar(s, p, &clean) { return Outcome::err(why); }
     if clean.iter().any(|b| s.workouts.as_ref().is_some_and(|w| w.get(b).is_some())) {
         return Outcome::err("One building has a loan in workout. Settle that first.");
     }
@@ -196,7 +215,7 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
     let Some(wi) = firm0.filter(|&i| s.rivals[i].failedM.is_none()) else {
         return Outcome::err(format!("{} is out of business and cannot close.", bid.name));
     };
-    let live0: Vec<String> = ps.bbls.iter().filter(|b| s.holdings.get(b).is_some()).cloned().collect();
+    let live0 = live_deeds(s, &ps.bbls);
     if !crate::month::room::package_room(s, &s.rivals[wi], live0.len() as f64) {
         return Outcome::err(format!("{} has taken on other deals since it bid and has no capacity for this package.", bid.name));
     }
@@ -205,7 +224,7 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
     }
     let keep = s.clone();
     let price = bid.price.0;
-    let live: Vec<String> = ps.bbls.iter().filter(|b| s.holdings.get(b).is_some()).cloned().collect();
+    let live = live_deeds(s, &ps.bbls);
     let book = portfolio_settlement(s, p, &live, price);
     // what the winner underwrites, read before the deeds leave your book
     let (fin_debt, fin_equity) = {
@@ -332,6 +351,7 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
                 crate::month::econ::month_label(s.month.0 + crate::month::tables::EXCHANGE_WINDOW_M), money(tax_total))
         } else if tax_total > 0.0 { format!("Tax withheld {}.", money(tax_total)) } else { "No taxable gain.".to_string() });
     news(s, NewsItemKind::Deal, text);
+    if let Err(e) = crate::month::credit::settle_short(s, p, keep.cash.0) { *s = keep; return Outcome::err(e); }
     crate::month::sale::sweep_loc_idle_cash(s, true);
     said("Package sold.")
 }
@@ -346,6 +366,7 @@ fn list_street_portfolio(s: &mut GameState, p: &P, bbls: &[String], ask_override
     for b in bbls { if !clean.contains(b) { clean.push(b.clone()); } }
     clean.retain(|b| s.holdings.get(b).is_some() && !s.listings.iter().any(|l| &l.bbl == b));
     if clean.len() < 2 { return Outcome::err("A package needs at least two buildings you own that are not already listed."); }
+    if let Some(why) = deed_bar(s, p, &clean) { return Outcome::err(why); }
     if s.portfolios.as_ref().is_some_and(|v| v.iter().any(|x| x.player == Some(true))) { return Outcome::err("A package is already listed. One at a time."); }
     let crossed = clean.iter().filter(|b| s.facility.as_ref().is_some_and(|f| f.bbls.contains(b))).count();
     if crossed > 0 { return Outcome::err(format!("{crossed} of these {} pledged to your portfolio facility. Release {} first, or sell them individually.", if crossed == 1 { "is" } else { "are" }, if crossed == 1 { "it" } else { "them" })); }

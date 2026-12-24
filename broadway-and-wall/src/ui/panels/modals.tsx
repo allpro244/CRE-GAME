@@ -33,7 +33,7 @@ import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { fundName } from "@/ui/kit/Owner";
 import { closing, closingWords } from "@/ui/saleClose";
 import { COUNTER_RULE, counterAt, defaultedLoan, EXTENSIONS_MAX, overUnder } from "@/ui/advisor";
-import { useNativeReads } from "@/state/nativeReads";
+import { readThen, useNativeReads } from "@/state/nativeReads";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
 
 /** Buildings owned from which a letter mentions auto-lease: letters are the most repeated decision in a large portfolio. */
@@ -832,6 +832,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
   const h = game.holdings[offerBbl!]!;
   const rec = resolveRec(parcels, game, offerBbl!);
   const offer = h.sale!.offer!;
+  const scNow = scPx || counterFrom(h.sale!.ask, offer.price);
   if (!rec || !parcels) return null;
   const value = ownedHoldingValue(game, parcels, h);
   const counterBounds = (() => {
@@ -888,7 +889,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
             Accept offer
           </button>
           {!offer.countered && !offer.retrade && offer.counterM !== game.month && !saleCounter && (
-            <button className="btn" onClick={() => { setScPx(counterFrom(h.sale!.ask, offer.price)); setSaleCounter(true); }}>
+            <button className="btn" onClick={() => readThen(() => counterFrom(h.sale!.ask, offer.price), (px) => { setScPx(px); setSaleCounter(true); })}>
               Counter…
             </button>
           )}
@@ -901,7 +902,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
           <>
             <Slider
               label="Counter"
-              value={scPx || counterFrom(h.sale!.ask, offer.price)}
+              value={scNow}
               min={counterBounds.min}
               max={counterBounds.max}
               step={counterBounds.step}
@@ -918,11 +919,11 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
               hint={COUNTER_RULE}
             />
             <div className="modal-actions">
-              <button className="btn" onClick={() => { counterSale(offerBbl!, scPx || counterFrom(h.sale!.ask, offer.price)); setSaleCounter(false); }}>
-                Send counter, {counterAt(scPx || counterFrom(h.sale!.ask, offer.price), offer.price)}
+              <button className="btn" disabled={!scNow} onClick={() => { counterSale(offerBbl!, scNow); setSaleCounter(false); }}>
+                Send counter, {counterAt(scNow, offer.price)}
               </button>
               <button className="btn" onClick={() => setSaleCounter(false)}>Back</button>
-              <span className="deal-net">{closingWords(closing(game, parcels, h, scPx || counterFrom(h.sale!.ask, offer.price)), (v) => `${v < 0 ? "You pay at closing" : "Net proceeds"} ${usd(Math.abs(v))}`)}</span>
+              <span className="deal-net">{closingWords(closing(game, parcels, h, scNow), (v) => `${v < 0 ? "You pay at closing" : "Net proceeds"} ${usd(Math.abs(v))}`)}</span>
             </div>
           </>
         )}

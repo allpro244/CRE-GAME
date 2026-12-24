@@ -115,7 +115,7 @@ fn rates_of(s: &GameState, r: &Rival, m: &FirmMind, v: Option<&DealView>) -> Rat
     let (a, rd) = dealview::cheapest_mix(v, m.ltvTarget.0, spread_adj(s, r), (dealview::bent_index(s.econ.indexRate.0) + m.premiumPp.0) / 100.0);
     if !(a > 0.0 && a < 1.0) || !(rd < ra) { return none; }
     let re = relever(ra, rd, a);
-    Rates { r: ra, rd, a, debt_cap: v.debt_cap, target: re }
+    Rates { r: ra, rd, a, debt_cap: v.whole_debt_cap(), target: re }
 }
 
 // ── the cash flows ──────────────────────────────────────────────────────
@@ -710,6 +710,7 @@ fn locked(s: &GameState, bbl: &str) -> bool {
         || s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some())
         || s.groundLeases.as_ref().is_some_and(|l| l.get(bbl).is_some())
         || s.holdings.get(bbl).is_some_and(|h| h.groundLeased == Some(true))
+        || super::appraise::land_lease_of(s, bbl).is_some()
 }
 
 /// planValues(s, parcels, r, rec, view, o) with the deal's view given (None for a lot): `income` asks only
@@ -806,6 +807,8 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     let Gate { holds, repos, converts, builds, occupies, empty } = building_gate(s, &m, rec, v, o, income);
     if !holds && !repos && !converts && !builds && !occupies { return out; }
     let rr = rates_of(s, r, &m, Some(v));
+    // a plan prices the land and the building: on leased land the buyer has the building alone, and the land would cost it this
+    let ground = v.ground.pv;
     let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
     let b0 = growth_belief(s, r, &m, k, v.loc_g);
     let let_y = v.to_let_y.unwrap_or(0.0) * m.edge.leaseMonths.0;
@@ -828,7 +831,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     if holds {
         let st = stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, &Over::default(), m.edge.leaseRent.0, inc);
         let cap = exit_cap_of(s, seen.get_or_insert_with(|| exit_seen(s, r, v.k, years)), &m, rec, v, v.cond_idx, years);
-        let p = solve(&st, &rr, years, &terminal(cap), o);
+        let p = solve(&st, &rr, years, &terminal(cap), o) - ground;
         let plan = if sells {
             if has(&m, o, PlanKind::LeaseUpSell) && (empty || !has(&m, o, PlanKind::Hold)) { "lease_up_sell" } else { "hold" }
         } else if empty && has(&m, o, PlanKind::LeaseUpHold) { "lease_up_hold" } else { "hold" };
@@ -851,7 +854,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
                 let over = Over { stab_pre: Some(stab_new), upfront: Some(spend), vac: Some(m.edge.leaseRent.0 * vac0 * stab_new / max(1.0, v.stab_pre)) };
                 let st = stream_of(s, rec, v, g_base, b0, let_y, q, &over, 1.0, inc);
                 let cap = exit_cap_of(s, seen.get_or_insert_with(|| exit_seen(s, r, v.k, years)), &m, rec, v, q, years);
-                let p = solve(&st, &rr, years, &terminal(cap), o);
+                let p = solve(&st, &rr, years, &terminal(cap), o) - ground;
                 if p > 0.0 {
                     let inputs = inputs_of(n, &st, if sells { Some(cap * 100.0) } else { None });
                     out.push(PlanValue { plan: "reposition", value: p, label: String::new(), inputs });
@@ -900,7 +903,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
         let (lo, hi) = T::TI_ASK.iter().find(|r| r.0 == k).or_else(|| T::TI_ASK.iter().find(|r| r.0 == "office")).map(|r| (r.1, r.2)).unwrap();
         let fit_out = vac_sf * ((lo + hi) / 2.0) * KEEP_YEARS * s.econ.costIdx.0;
         let st = stream_of(s, rec, v, g_base, b0, 0.0, v.cond_idx, &Over { upfront: Some(v.catch_up + fit_out), ..Default::default() }, 1.0, 1.0);
-        let p = solve(&st, &rr, KEEP_YEARS, &Terminal::Keep, o);
+        let p = solve(&st, &rr, KEEP_YEARS, &Terminal::Keep, o) - ground;
         if p > 0.0 {
             let inputs = inputs_of(None, &st, None);
             out.push(PlanValue { plan: "occupy", value: p, label: String::new(), inputs });
@@ -992,7 +995,7 @@ pub fn underwritten_noi1(s: &GameState, lp: &value::LandPx, r: &Rival, rec: &Par
     let b0 = growth_belief(s, r, &m, v.k, v.loc_g);
     let let_y = v.to_let_y.unwrap_or(0.0) * m.edge.leaseMonths.0;
     let st = stream_of(s, rec, &v, g_base, b0, let_y, v.cond_idx, &Over::default(), m.edge.leaseRent.0, 1.0);
-    noi_path(&st, 1).0[1] - st.tau * price
+    noi_path(&st, 1).0[1] - st.tau * (price + v.ground.pv) - v.ground.rent
 }
 
 /// plans.ts ownRead: what this party believes the market pays for a building, $ (0 with no view).
@@ -1002,7 +1005,7 @@ pub fn own_read(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
 
 // Each buyer keeps its own beliefs, lease-up, cap read and discount rate.
 // Only the immutable lease schedule is borrowed from the listing.
-pub(super) struct OwnInputs<'a> { st: Stream<'a>, c: f64, y: f64 }
+pub(super) struct OwnInputs<'a> { st: Stream<'a>, c: f64, y: f64, ground: f64 }
 pub(super) fn own_inputs<'a>(s: &GameState, r: &Rival, rec: &ParcelRecord, v: &'a DealView) -> OwnInputs<'a> {
     let m = mind::mind_of(s, r);
     let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
@@ -1011,7 +1014,7 @@ pub(super) fn own_inputs<'a>(s: &GameState, r: &Rival, rec: &ParcelRecord, v: &'
     let st = stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, &Over::default(), m.edge.leaseRent.0, lookback_adj(r, v.k, s.month.0));
     let c = exit_cap_of(s, &exit_seen(s, r, v.k, 0.0), &m, rec, v, v.cond_idx, 0.0);
     let y = max(0.01, c + g_base + b0);
-    OwnInputs { st, c, y }
+    OwnInputs { st, c, y, ground: v.ground.pv }
 }
 impl OwnInputs<'_> {
     pub(super) fn price(&self) -> f64 {
@@ -1020,6 +1023,6 @@ impl OwnInputs<'_> {
         let (noi, g) = noi_path(st, (h + 1.0) as usize);
         let mut gap = 0.0;
         for t in 1..=(h as usize + 1) { gap += (noi[t] - st.stab_pre * g[t]) / pow(1.0 + y, t as f64); }
-        max(0.0, st.stab_pre / max(0.01, c + st.tau) + gap - st.upfront - st.abate + signed_of(st, y))
+        max(0.0, st.stab_pre / max(0.01, c + st.tau) + gap - st.upfront - st.abate + signed_of(st, y) - self.ground)
     }
 }

@@ -123,7 +123,8 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         let Some(rec) = rec else { continue };
         if !(rec.lotArea.0 > 0.0) { continue; }
         let land = rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0);
-        let landmarked = s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) || s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some());
+        // (nor may the owner of a building alone clear it: the land's owner has the lot)
+        let landmarked = super::appraise::land_lease_of(s, bbl).is_some() || s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) || s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some());
         if !land && (s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) || !(repos || (clears && !landmarked))) { continue; }
         open.push((bbl, rec, land));
     }
@@ -210,7 +211,8 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         }
         let Some(best) = pv.first() else { continue };
         if !matches!(best.plan, "redevelop" | "convert" | "reposition") { continue; }
-        let landmarked = s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) || s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some());
+        // (nor may the owner of a building alone clear it: the land's owner has the lot)
+        let landmarked = super::appraise::land_lease_of(s, bbl).is_some() || s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) || s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some());
         if best.plan != "reposition" && (!clears || landmarked) { continue; }
         let k = pv.get(1).map_or(0.0, |x| x.value);
         let mark = super::mark::mark_value(s, &lp, r, rec, false);

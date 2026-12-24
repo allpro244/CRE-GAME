@@ -389,7 +389,8 @@ function Partners({ d, bbl }: { d: DeskScheme; bbl: string }) {
   const game = useHeldGame(bbl);
   const held = game.holdings[bbl];
   const offer = held?.btsOffer;
-  const [termY, setTermY] = useState(() => btsTermY(offer?.termY));
+  const [termPick, setTermY] = useState<number | null>(null);
+  const termY = termPick ?? btsTermY(offer?.termY);
   const raise = game.raises?.[bbl];
   const [use, floors, cov] = d.commitArgs;
   return (

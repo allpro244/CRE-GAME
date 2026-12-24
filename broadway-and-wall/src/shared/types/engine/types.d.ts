@@ -2918,6 +2918,8 @@ export interface Econ {
     };
     /** The land survey's last twelve months: [month, lots tried, lots that drew a bid] (propmarket.ts tickLandSurvey). */
     landSurveyTally?: [number, number, number][];
+    /** What share less than a let one a building under 75% let brings, by class, beyond the cost of filling it: the brokers' survey (surveys.rs). */
+    unletCut?: Record<string, number>;
     /**
      * THE APPRAISER'S ADJUSTMENT GRID, learned from the prints (propmarket.ts):
      * log-cap per unit of location (0-1), condition index (0-1) and build spec

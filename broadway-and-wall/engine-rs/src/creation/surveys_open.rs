@@ -5,7 +5,7 @@ use crate::fmath::{exp, log};
 use crate::jsnum::fixed;
 use crate::month::appr::BUILT_CLASSES as K;
 use crate::month::propmarket::{dot, grid_beta, w_median, z_land};
-use crate::month::surveys::{land_survey_prints, survey_class, Indication};
+use crate::month::surveys::{land_survey_prints, note_unlet, survey_class, Indication};
 use crate::month::tables::{self as T, get};
 use crate::month::tape::grid_add;
 use crate::state::types::{ApprIndex, GameState, GameStateLandTapeItem, ParcelRecord};
@@ -46,9 +46,10 @@ pub fn opening_cap_survey(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     if !s.rivals.iter().any(|r| r.failedM.is_none()) { return; }
     let mut last: Vec<Option<Vec<Indication>>> = vec![None, None, None, None];
     if s.econ.capFit.is_none() { s.econ.capFit = Some(JsMap::new()); }
-    for _pass in 0..2 {
+    for pass in 0..2 {
         for (i, k) in K.iter().enumerate() {
             let pts = survey_class(s, p, k, 16.0);
+            if pass == 1 { note_unlet(s, k, &pts); }
             let r = survey_at_ref(&pts);
             last[i] = Some(pts);
             let Some((level, fit, _)) = r else { continue };

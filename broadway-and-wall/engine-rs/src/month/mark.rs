@@ -105,7 +105,7 @@ pub fn mark_asset(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, fre
         let mut vh = HoldView {
             tenants: street.map_or(NONE, |st| &st.t[..]), condition: cond, cond_idx: Some(deed_cond_idx(s, r, rec)), occ: None, res_rent_psf: None,
             service: None, stance: None, stance_by: None, landmarked: false, assessed: Some(assessed), cost_basis: 0.0, tax_abate: None,
-            systems_done: false, ground_rent_out: None, renovating_until: None, ground_leased: false, delivered_m: None, program: None, gro: None, parts: None, res_free: None,
+            systems_done: false, ground_rent_out: None, renovating_until: None, ground_leased: false, delivered_m: None, program: None, gro: None, parts: None, res_free: None, vac: None,
         };
         if lots::share_of(rec, "multifamily") > 0.0 {
             vh.occ = Some(rent::use_occupancy(rec, e, "multifamily", false));

@@ -46,6 +46,8 @@ pub struct HoldView<'a> {
     pub res_free: Option<(f64, f64)>,
     /// its four parts (Holding.parts): roof, facade, mech, lobby
     pub parts: Option<[f64; 4]>,
+    /// the month each use's empty space went empty (Holding.askVac, StreetRoll.vac)
+    pub vac: Option<&'a crate::state::JsMap<crate::state::JsNum>>,
 }
 
 impl<'a> HoldView<'a> {
@@ -60,6 +62,7 @@ impl<'a> HoldView<'a> {
             ground_leased: h.groundLeased == Some(true),
             delivered_m: h.deliveredM.map(|v| v.0), program: h.program.as_ref().map(|p| p.id.as_str()), gro: h.groundRentOut.as_ref(),
             parts: h.parts.as_ref().map(|p| [p.roof.0, p.facade.0, p.mech.0, p.lobby.0]),
+            vac: h.askVac.as_ref(),
             res_free: h.flats.as_ref().and_then(|f| f.frM.map(|m| (m.0, f.fr.map_or(0.0, |v| v.0)))),
         }
     }
@@ -104,8 +107,11 @@ pub fn as_if_owned<'a>(s: &'a GameState, bbl: &str, price: f64, d: &Disclosure<'
         stance_by: None, landmarked: s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()), assessed: Some(price), cost_basis: price,
         tax_abate: None, systems_done: false, ground_rent_out: None, renovating_until: None, ground_leased: false,
         delivered_m: None, program: None, gro: None, parts: None, res_free: None,
+        vac: match s.holdings.get(bbl) { Some(h) => h.askVac.as_ref(), None => street_vac(&s.econ, bbl) },
     }
 }
+/// When a street building's empty space went empty, by use.
+pub fn street_vac<'a>(e: &'a Econ, bbl: &str) -> Option<&'a crate::state::JsMap<crate::state::JsNum>> { e.streetRolls.as_ref()?.get(bbl)?.vac.as_ref() }
 
 /// faceGrossUp: the asking rent over the effective, by use.
 pub fn face_gross_up(e: &Econ, use_: &str) -> f64 {

@@ -390,8 +390,6 @@ pub fn reposition_work(s: &GameState, rec: &ParcelRecord, cond_idx: f64, _catch_
 
 // ── building on a lot ───────────────────────────────────────────────────
 
-/// plans.ts CORE_LEASED_MIN: the leased share NCREIF's NFI-ODCE counts a property as stabilised at.
-const CORE_LEASED_MIN: f64 = 0.75;
 /// plans.ts CLEAR_LET_MAX: the share of its feet a building may still have let and be taken down.
 const CLEAR_LET_MAX: f64 = 0.2;
 
@@ -733,7 +731,7 @@ fn building_gate(s: &GameState, m: &FirmMind, rec: &ParcelRecord, v: &DealView, 
     let empty = v.vac_gap.unwrap_or(0.0) > 0.0;
     // core money buys let buildings (plans.ts buildingGate: NFI-ODCE's 75% leased, deal by deal)
     let core = matches!(m.capital, CapitalSource::PensionSma | CapitalSource::CoreOpenEnd | CapitalSource::ReitNontraded | CapitalSource::CrossBorder);
-    let core_off = !o.owner && core && !(v.occ >= CORE_LEASED_MIN);
+    let core_off = !o.owner && core && !(v.occ >= value::CORE_LEASED_MIN);
     let holds = standing && !core_off && (has(m, o, PlanKind::Hold) || ((has(m, o, PlanKind::LeaseUpHold) || has(m, o, PlanKind::LeaseUpSell)) && empty));
     let repos = !income && standing && has(m, o, PlanKind::Reposition);
     let converts = !income && has(m, o, PlanKind::Convert) && k != "multifamily" && !locked(s, &rec.bbl) && !(v.occ > CLEAR_LET_MAX)

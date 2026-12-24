@@ -169,3 +169,14 @@ told which files before the work started.
 - `tools/exploit-bots.mjs` and `tools/buyer-variety.mjs`: the spread of
   bids on empty buildings should stay wide (different money, records, views).
 - `pnpm conserve`, `pnpm mechanism`, and the Rust replays.
+
+## Follow-up (2026-12-24): the appraiser prices it as its buyers do
+
+The buyers were fixed above; the appraiser was not. It took the rent and commission to fill an empty building off its let
+value at the let building's cap, so an unlet shop stayed booked, lent on and counted in the credit line at more than any
+firm would bid. Two parts, both off things the game already has:
+
+- **What unlet buyers take off** (`value::unlet_cut`): the quarterly brokers' survey asks the same firms for the same
+  buildings let and empty (`surveys.rs`). Under 75% let (`CORE_LEASED_MIN`) the appraiser takes that off. Typically 8% to 19%.
+- **One wait** (`value::own_wait`): the months space has stood empty count in the wait the appraiser, the bidders and the
+  leasing desk expect. Test: `test/unlet-value.mjs`.

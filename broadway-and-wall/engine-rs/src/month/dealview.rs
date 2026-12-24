@@ -292,7 +292,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
             let gap = max(0.0, value::stabilised_occupancy(rec, e) - in_occ.unwrap_or(f64::NAN));
             if gap > 0.0 {
                 vac_gap = Some(min(stab_pre - noi_pre + g_f, holding::lease_up_gap_noi_yr(rec, e, h, gap * lots::rentable_sf(rec))));
-                to_let_y = Some(mkt::lease_up_months_of(e, k, 0.0, 0.0, rent::score_vac_of(e, k, rent::overall_score(rec, e, Some(k), Some(q))), false) / 12.0);
+                to_let_y = Some(value::own_to_let_months(rec, e, k, Some(q), h.tenants, h.vac.and_then(|v| v.get(k)).map(|v| v.0)) / 12.0);
                 fill = Some(value::let_gap_commission(rec, e, h.condition, h.cond_idx, gap * lots::rentable_sf(rec)));
             }
         }
@@ -390,7 +390,7 @@ pub fn value_to(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&st
     let g_f = v.roll.as_ref().map_or(0.0, |t| t.flat_gap);
     let vac = match (v.vac_gap, v.to_let_y) { (Some(g), Some(_)) => min(g, max(0.0, v.stab_pre - v.noi_pre + g_f)), _ => 0.0 };
     let g_c = v.noi_pre - v.stab_pre + vac - g_f;
-    val += g_f * d.map_or(dur_mkt, |x| x.0) + g_c * d.and_then(|x| x.1).unwrap_or(dur_mkt) - vac * v.to_let_y.unwrap_or(0.0) / max(0.25, b.lease);
+    val += g_f * d.map_or(dur_mkt, |x| x.0) + g_c * d.and_then(|x| x.1).unwrap_or(dur_mkt) - vac * value::waited_years(v.to_let_y.unwrap_or(0.0) / max(0.25, b.lease), den(r - g + load));
     // a signed lease is worth more than the market's rent (value.ts contractPremiumValue)
     if let Some(t) = &v.roll { val += value::contract_premium_value(e, v.k, &t.leases, v.ord_rent.unwrap_or(0.0), r); }
     val -= v.catch_up + v.abate.unwrap_or(0.0);

@@ -85,6 +85,12 @@ pub fn remaining_capex(rec: &ParcelRecord, cond_idx: f64, cost_idx: f64, month: 
     cost
 }
 
+/// The parts once the replacement under way is done.
+pub fn with_program(rec: &ParcelRecord, mut parts: [f64; 4], id: &str, month: f64) -> [f64; 4] {
+    let i = match id { "roof" => 0, "facade" => 1, "systems" => 2, "lobby" => 3, _ => return parts };
+    parts[i] = max(parts[i], super::parts::part_new(rec, month, i));
+    parts
+}
 /// The condition a building stands at once the deferred maintenance `catch_up_capex` prices is done: each part below
 /// standard brought up to it (no parts: the building as a whole).
 pub fn caught_up_idx(rec: &ParcelRecord, cond_idx: f64, month: f64, parts: Option<[f64; 4]>) -> f64 {

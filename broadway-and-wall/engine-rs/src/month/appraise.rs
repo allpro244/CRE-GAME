@@ -295,9 +295,11 @@ pub fn holding_value_parts(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldV
     let q = h0.cond_idx.or_else(|| tab(T::COND_CENTRE, h0.condition)).unwrap_or(0.65);
     let at = e.m.map(|v| v.0).or(month).unwrap_or(0.0);
     let bill = dealview::remaining_capex(rec, q, e.costIdx.0, at, h0.parts, h0.program);
-    let left = parts_as(lp, rec, e, h0, month, None);
+    // a replacement paid for and under way counts as done in both
+    let paid = h0.program.and_then(|id| h0.parts.map(|p| dealview::with_program(rec, p, id, at)));
+    let left = parts_as(lp, rec, e, h0, month, paid.map(|p| (super::parts::parts_mean(&p), 0.0)));
     if !(bill > 0.0) { return left; }
-    let idx = dealview::caught_up_idx(rec, q, at, h0.parts);
+    let idx = dealview::caught_up_idx(rec, q, at, paid.or(h0.parts));
     let cured = parts_as(lp, rec, e, h0, month, Some((idx, bill)));
     ValueParts { repairs: bill, ..if cured.value > left.value { cured } else { left } }
 }

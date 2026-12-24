@@ -120,10 +120,11 @@ export function prepareQA(app,root,write=true){
  edit("lenders","l.capital = JsNum(l.capital.0 + want);",'crate::journal::post(&format!("bank:{}",l.name),"capital","call","x:parent",want,"");');
  edit("fund","f.cash = JsNum(f.cash.0 + amt);",`
    // the sponsor's side is the player's cash, which conserve reconciles together with the fund's
-   if kind!="dist" {crate::journal::post("fund","cash",kind,match kind {"call"|"buyIn"=>"x:subscribers","purchase"|"sale"|"build"=>"x:market","deposit"=>"x:tenants","interest"=>"x:bank","escrow"=>"x:escrow",_=>"x:sponsor"},amt,"");}`);
+   if kind!="dist" {crate::journal::post("fund","cash",kind,match kind {"call"|"buyIn"=>"x:subscribers","purchase"|"sale"|"build"=>"x:market","deposit"=>"x:tenants","interest"=>"x:bank","unpaid"=>"x:creditors","escrow"=>"x:escrow",_=>"x:sponsor"},amt,"");}`);
  edit("fund",'move_fund_cash(f, -want, "dist");',`
    crate::journal::post("fund","cash","dist","player",-w.to_gp-w.promote,"");
    crate::journal::post("fund","cash","dist","x:LP",-w.to_lp,"");`);
+ edit("fund","s.cash = JsNum(s.cash.0 - give);",'crate::journal::post("player","cash","dist","x:LP",-give,"");');
  edit("fund","s.cash = JsNum(s.cash.0 + (w.promote + w.to_gp));",'crate::journal::post("player","cash","dist","fund",w.promote+w.to_gp,"");');
  edit("citygov","g.cash.0 += face;",'crate::journal::post("city","cash","borrow","x:bondholders",face,"");');
  edit("citygov","g.cash.0 -= face;",'crate::journal::post("city","cash","maturity","x:bondholders",-face,"");');

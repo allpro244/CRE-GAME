@@ -46,9 +46,6 @@ function PayTable({ game, parcels, due, fund, share }: { game: GameState; parcel
   );
 }
 
-/** Points off your record with investors for keeping a deal the fund could have paid for (reputation.rs: ten for a whole one). */
-const keptCost = (entitled: number, share: number) => Math.round(10 * Math.max(0, entitled - share));
-
 /** The choice on a purchase. `posted` is the deposit already paid, `fundPosted` the fund's part of it. */
 export function FundChoice({ game: shown, parcels, bbl, price, equity, posted = 0, fundPosted = 0, brief }: { game: GameState; parcels: ParcelTable; bbl: string; price: number; equity: number; posted?: number; fundPosted?: number; brief?: boolean }) {
   useNativeReads();
@@ -58,16 +55,18 @@ export function FundChoice({ game: shown, parcels, bbl, price, equity, posted = 
   const name = fundName(game), open = splitOffered(game);
   const split = open ? fundSplitOf(game, parcels, bbl, price) : 0;
   const pct = Math.round(split * 100);
-  const { value: sq, pending, placeholder } = withReadStatus(() => splitCheques(game, equity, split, spendable(game, parcels).total + posted - fundPosted));
+  const { value: sq, pending, placeholder } = withReadStatus(() => splitCheques(game, equity, split, spendable(game, parcels).total + posted - fundPosted, bbl));
   const waiting = pending || placeholder;
   const have = Math.max(0, game.fund!.cash) + Math.max(0, game.fund!.uncalled) + fundPosted;
   const shut = !open ? `${name} stopped buying in ${monthLabel(game.fund!.investEndM)}` : null;
-  const noAll = shut ?? (have < equity ? `${name} has ${usd(have)} of ${usd(equity)}` : null);
+  const room = Math.min(have, sq.room ?? Infinity);   // its money, and what its limits leave this deal
+  const noAll = shut ?? (sq.limit ? sq.limit.replace(/\.$/, "") : have < equity ? `${name} has ${usd(have)} of ${usd(equity)}` : null);
+  const noPart = shut ?? (room < equity * 0.05 ? noAll : null);
   const set = (v: number) => useStore.getState().setFundPick(bbl, v);
   const kind: OwnerKind = pct >= 100 ? "fund" : pct > 0 ? "both" : "you";
   // the largest whole 5% the fund can pay for
-  const most = Math.max(5, Math.min(95, Math.floor((have / equity) * 20) * 5));
-  const lost = keptCost(sq.entitled, split);
+  const most = Math.max(5, Math.min(95, Math.floor((room / equity) * 20) * 5));
+  const lost = waiting ? 0 : sq.kept;
   const Pick = ({ k, label, off, v }: { k: OwnerKind; label: string; off: string | null; v: number }) => (
     <button type="button" className={"seg-btn" + (kind === k ? " on" : "")} aria-pressed={kind === k} disabled={!!off && kind !== k} title={off ?? undefined} onClick={() => set(v)}><OwnerShape kind={k} /> {label}</button>
   );
@@ -76,13 +75,13 @@ export function FundChoice({ game: shown, parcels, bbl, price, equity, posted = 
       <div className="tb-h">Who pays</div>
       <div className="seg who-seg" role="group" aria-label="Who pays">
         <Pick k="fund" label={name} off={noAll} v={1} />
-        <Pick k="both" label="Both, same terms" off={shut} v={Math.min(most, 50) / 100} />
+        <Pick k="both" label="Both, same terms" off={noPart} v={Math.min(most, 50) / 100} />
         <Pick k="you" label="You" off={null} v={0} />
       </div>
       {shut && <div className="pf-buy-small">{shut}.</div>}
       {!shut && noAll && kind !== "fund" && <div className="pf-buy-small">{noAll}.</div>}
       {kind === "both" && (
-        <input className="pf-range" type="range" min={5} max={95} step={5} value={pct} aria-label={`${name}'s share`} onChange={(e) => set(Number(e.target.value) / 100)} />
+        <input className="pf-range" type="range" min={5} max={most} step={5} value={pct} aria-label={`${name}'s share`} onChange={(e) => set(Number(e.target.value) / 100)} />
       )}
       {brief ? null : waiting ? <div className="pf-buy-small">Updating</div> : <>
         <PayTable game={game} parcels={parcels} due={equity - posted} fund={sq.fundPart - fundPosted} share={split} />

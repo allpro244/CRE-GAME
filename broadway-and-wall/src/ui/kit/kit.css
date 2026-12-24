@@ -420,3 +420,5 @@ html.ui-next .map-root { left: var(--rail-w); top: var(--hud-h); }
 .fund-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 .fund-acts .btn-row { margin-top: 6px; }
 .fund-payout { max-width: 560px; margin-top: 12px; }
+.fund-short { margin: 12px 0; }
+.fund-short .btn-row { margin-top: 6px; }

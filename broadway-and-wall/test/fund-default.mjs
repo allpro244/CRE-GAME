@@ -47,7 +47,7 @@ const pos = (g) => g.cash + (g.fund?.cash ?? 0) - (g.loc?.balance ?? 0) - deposi
 
 const SIZE = 10_000_000;
 const freshFund = (over = {}) => ({
-  raisedM: 0, size: SIZE, uncalled: 0, cash: SIZE,
+  lend: true, raisedM: 0, size: SIZE, uncalled: 0, cash: SIZE,
   called: SIZE, distributed: 0, promotePaid: 0, prefAccrued: 0,
   investEndM: 60, lifeEndM: 120, pref: 0.08, promote: 0.20, gpCommit: Math.round(SIZE * 0.03),
   ...over,
@@ -85,7 +85,9 @@ const navOf = (g) => {
   let nav = 0;
   for (const h of Object.values(g.holdings)) {
     if (!h.fundOwned) continue;
-    nav += Math.max(0, Math.round(E.ownedHoldingValue(g, parcels, h) - (h.loan?.balance ?? 0) - (h.mezz?.balance ?? 0)));
+    // (what a sale would leave after its costs: the trust still has to sell it)
+    E.touched(g);
+    nav += Math.max(0, Math.round(E.saleTaxQuote(h, E.ownedHoldingValue(g, parcels, h), g).net - (h.loan?.balance ?? 0) - (h.mezz?.balance ?? 0)));
   }
   return nav;
 };

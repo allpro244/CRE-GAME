@@ -100,7 +100,7 @@ fn route_attention(s: &GameState, key: &str) -> Value {
         "portfolio-bid" => to("portfolio", None),
         "watch" => to("property", second),
         "broker" | "reo" | "early-look" => to("market", second),
-        "fund-idle" | "fund-review" => to("investors", None),
+        "fund-idle" | "fund-review" | "fund-short" | "fund-end" | "fund-advance" => to("investors", None),
         "delivered" => to("leasing", second),
         "bank-seized" => to("debt", None),
         "ti-book-fund" => json!({ "page": "leasing", "view": "letters" }),

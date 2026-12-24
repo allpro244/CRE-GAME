@@ -1023,6 +1023,8 @@ export interface Holding {
     minLeaseSf?: number;
     /** When a marketed campaign on this deed was last pulled. The market remembers. */
     lastCampaignM?: number;
+    /** A fund building's last broker offering: the month its bids were due, and the most anyone has offered since. */
+    offered?: { m: number; best: number };
     deliveredM?: number;
     /**
      * ON THE MARKET — and how.
@@ -4877,6 +4879,7 @@ export interface GameState {
         distributed: number;
         lpDistributed?: number;
         gpCommit: number;
+        gaveBack?: number;
     }[];
     /** Recap buyouts: the deed, the month, and the appraisal the investors were paid on (recap.ts; reputation.ts reads a quick flip). */
     recaps?: {
@@ -4986,6 +4989,8 @@ export interface GameState {
         fundShare: number;
         entitled: number;
         equity: number;
+        /** What it costs your reputation, as a multiple: 2 for a second within two years, 3 for a third or later. */
+        times?: number;
     }[];
     /**
      * THE ENTITY DESK — buying a competitor whole. See takeprivate.ts.
@@ -6072,7 +6077,7 @@ export declare function moveDeposit(s: GameState, h: Holding | undefined, amt: n
  * deposit, the sponsor's buy-in at the wind-down, a GP advance paid into the
  * purse (only an old save's overdraft, converted on load — save.ts).
  */
-export type FundFlowKind = "call" | "dist" | "advRepay" | "deed" | "works" | "acquired" | "proceeds" | "loan" | "purchase" | "sale" | "build" | "deposit" | "buyIn" | "fee" | "advance" | "interest" | "escrow";
+export type FundFlowKind = "call" | "dist" | "advRepay" | "deed" | "works" | "acquired" | "proceeds" | "loan" | "purchase" | "sale" | "build" | "deposit" | "buyIn" | "fee" | "advance" | "interest" | "escrow" | "unpaid";
 /**
  * THE ONE WRITE TO A VEHICLE'S CASH. Moves `amt` (signed) and records it on
  * the vehicle's own ledger by kind, so `invariants.ts` can hold the purse to

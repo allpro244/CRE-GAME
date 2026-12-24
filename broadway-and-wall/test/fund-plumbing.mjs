@@ -27,7 +27,7 @@ const M = (n) => `$${(n / 1e6).toFixed(3)}M`;
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 
 const freshFund = (over = {}) => ({
-  raisedM: 0, size: 60_000_000, uncalled: 0, cash: 60_000_000,
+  lend: true, raisedM: 0, size: 60_000_000, uncalled: 0, cash: 60_000_000,
   called: 60_000_000, distributed: 0, promotePaid: 0, prefAccrued: 0,
   investEndM: 60, lifeEndM: 120, pref: 0.08, promote: 0.20, gpCommit: 1_800_000,
   ...over,

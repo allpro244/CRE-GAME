@@ -107,6 +107,7 @@ pub fn consent_for(s: &GameState, h: Option<&crate::state::types::Holding>, acti
 /// fund.ts advanceCapRefusal: the vehicle taken past what its LPA lets it owe its GP by this action.
 pub fn advance_cap_refusal(before: &GameState, after: &GameState) -> Option<String> {
     use crate::month::tables as T;
+    if let Some(why) = crate::month::fundlimits::bound(after).and_then(|_| crate::month::lots::with_parcels(|p| crate::month::fundlimits::loan_refusal(before, after, p))) { return Some(why); }
     let live = |g: &GameState| g.fund.as_ref().and_then(|f| f.val()).filter(|f| f.settled != Some(true)).cloned();
     let f = live(after)?;
     let was = live(before).map_or(0.0, |b| b.gpAdvance.map_or(0.0, |v| v.0));
@@ -250,7 +251,7 @@ fn answer_from(name: &str, s: &mut GameState, args: &str) -> Result<(String, boo
     let args: Vec<Value> = match serde_json::from_str::<Value>(args).map_err(|e| format!("args: {e}"))? { Value::Array(a) => a, Value::Null => Vec::new(), v => vec![v] };
     // a state read in is a new state to the month's memos
     crate::month::credit::loc_memo_clear();
-    let Some(o) = RUNS.iter().find_map(|run| run(name, s, &args)) else { return Err(format!("no action {name} in Rust")) };
+    let Some(o) = crate::month::fund::acting(|| RUNS.iter().find_map(|run| run(name, s, &args))) else { return Err(format!("no action {name} in Rust")) };
     if let Some(why) = UNPORTED.with(|u| u.borrow_mut().take()) { return Err(format!("{name}: {why} is not in Rust yet")); }
     let refused = o.err.is_some() && !o.keep;
     // an action that goes through hands back TypeScript's copy (types.ts cloneState), and the month's noted reserves
@@ -275,7 +276,7 @@ fn answer_read(name: &str, s: &mut GameState, args: &str) -> Result<String, Stri
     UNPORTED.with(|u| *u.borrow_mut() = None);
     let args: Vec<Value> = match serde_json::from_str::<Value>(args).map_err(|e| format!("args: {e}"))? { Value::Array(a) => a, Value::Null => Vec::new(), v => vec![v] };
     crate::month::credit::loc_memo_clear();
-    let Some(o) = RUNS.iter().find_map(|run| run(name, s, &args)) else { return Err(format!("no action {name} in Rust")) };
+    let Some(o) = crate::month::fund::acting(|| RUNS.iter().find_map(|run| run(name, s, &args))) else { return Err(format!("no action {name} in Rust")) };
     if let Some(why) = UNPORTED.with(|u| u.borrow_mut().take()) { return Err(format!("{name}: {why} is not in Rust yet")); }
     Ok(encode_answer(o))
 }

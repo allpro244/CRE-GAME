@@ -153,6 +153,14 @@ export interface PlayerFund {
      * vehiclePay in types.ts.
      */
     gpAdvance?: number;
+    /** Raised under the limits, the promote's give back and the rising cost of kept deals. Unset on older funds, which keep their terms. */
+    terms?: number;
+    /** You lend the fund what it is short each month. Unset or false, its bills go unpaid. */
+    lend?: boolean;
+    /** The month its unpaid bills began; at 90 days its investors remove you. */
+    shortM?: number;
+    /** Promote you gave back at its end, to investors short of their money and preferred return. */
+    gaveBack?: number;
     /** The part of `gpAdvance` that is interest accrued and not yet paid — repaid first (types.ts repayAdvance). */
     advInterest?: number;
     /** Interest ever accrued on GP advances, paid or not — the vehicle's cost of the sponsor's money. */
@@ -253,7 +261,7 @@ export declare function fundSplitOf(s: GameState, parcels: ParcelTable, bbl: str
  * the sponsor's from its cash and line (credit.ts fundableNow — the caller
  * passes it). Each source is refused only when it cannot fund its own part.
  */
-export declare function splitCheques(s: GameState, equity: number, split: number, sponsorCanRaise: number): {
+export declare function splitCheques(s: GameState, equity: number, split: number, sponsorCanRaise: number, bbl?: string): {
     fundPart: number;
     fromFundCash: number;
     fundCall: number;
@@ -261,6 +269,11 @@ export declare function splitCheques(s: GameState, equity: number, split: number
     fundShort: boolean;
     sponsorShort: boolean;
     entitled: number;
+    /** Why the fund's limits keep it from paying for all of it, and the most it may pay. */
+    limit?: string | null;
+    room?: number | null;
+    /** Points off your record with investors for this split. */
+    kept: number;
 };
 /**
  * THE FUND'S FIRST CALL ON A DEAL — the share of a purchase's equity an LP
@@ -288,6 +301,20 @@ export declare function fundEntitlement(s: GameState, equity: number): number;
  * Returns whether a conflict was recorded.
  */
 export declare function recordAllocation(s: GameState, bbl: string, address: string, equity: number, fundShare: number, entitled: number): boolean;
+/** The Funds page's numbers: each limit (what, used, most), the promote you would give back today, the bills it has not paid, and in its last two years what buying each building takes. */
+export interface FundState {
+    limits?: ["deal" | "jobs" | "land" | "loans", number, number][] | null;
+    giveBack: number;
+    unpaid: number;
+    end: { bbl: string; price: number; debt: number; equity: number; cost: number; tax: number; why?: string | null }[];
+}
+export declare function fundState(s: GameState): FundState | null;
+/** Whether you lend the fund what it is short, from now on. Yes also pays the bills it has not. */
+export declare function lendToFund(s: GameState, on: boolean): { s: GameState; err?: string };
+/** A fund job sold as it stands. */
+export declare function stopFundJob(s: GameState, bbl: string): { s: GameState; err?: string };
+/** You buy a fund building at its appraisal, once a broker has offered it and nobody bid more. */
+export declare function buyFromFund(s: GameState, bbl: string): { s: GameState; err?: string };
 /** Purchases may draw vehicle cash during the investment period. */
 export declare function fundCanBuy(s: GameState): boolean;
 /**

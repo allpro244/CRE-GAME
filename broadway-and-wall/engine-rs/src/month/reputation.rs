@@ -192,7 +192,7 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
     for c in closed { if c.misconduct == Some(true) { out.push(Ev { m: c.closedM.0, ev: -25.0, size: 0.0, investor: false, misconduct: true, kind: "misconduct", label: format!("{}: completion guarantee broken", c.address) }); } }
     for c in s.fundConflicts.as_deref().unwrap_or(&[]) {
         let withheld = max(0.0, c.entitled.0 - c.fundShare.0);
-        if withheld > 0.0 { out.push(Ev { m: c.m.0, ev: -10.0 * withheld, size: 0.0, investor: false, misconduct: false, kind: "credit",
+        if withheld > 0.0 { out.push(Ev { m: c.m.0, ev: -10.0 * withheld * c.times.map_or(1.0, |v| v.0), size: 0.0, investor: false, misconduct: false, kind: "credit",
             label: format!("{}: fund allocation conflict. The fund got {}% of a deal it had first call on", c.address, crate::fmt::number_to_string(round(c.fundShare.0 * 100.0))) }); }
     }
     for (_, w) in s.syndications.as_ref().map_or(&[][..], |m| &m.0[..]) {

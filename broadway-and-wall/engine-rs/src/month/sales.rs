@@ -365,6 +365,7 @@ pub fn run_call_for_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mu
         sale.callM = None;
         all
     };
+    note_offered(s, bbl, merged.first().map_or(0.0, |b| b.price.0));
     if merged.is_empty() {
         news(s, "warn", format!("No bids · {addr}. Offer date passed without a bid."));
         return;
@@ -376,6 +377,18 @@ pub fn run_call_for_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mu
         if top >= sale.ask.0 { "At or above your asking price.".to_string() } else { format!("{}% below your asking price.", crate::fmt::number_to_string(crate::jsnum::round((1.0 - top / crate::jsnum::max(1.0, sale.ask.0)) * 100.0))) },
         super::econ::month_label(merged[0].expiresM.map_or(s.month.0, |v| v.0)));
     sale_alert(s, title, body, money(top));
+}
+/// A fund building has been through a broker's call for offers, and the best anyone bid: what its manager must show
+/// before he may buy it (actions/fund.rs buy_from_fund).
+fn note_offered(s: &mut GameState, bbl: &str, best: f64) {
+    if !super::fund::live(s) { return; }
+    let m = s.month;
+    if let Some(h) = s.holdings.get_mut(bbl).filter(|h| h.fundOwned == Some(true)) { h.offered = Some(HoldingOffered { m, best: JsNum(best) }); }
+}
+/// The most anyone offers for the deed now.
+pub(crate) fn best_now(h: &Holding) -> f64 {
+    let Some(x) = h.sale.as_ref() else { return 0.0 };
+    x.bids.iter().flatten().filter(|b| b.dropped != Some(true)).map(|b| b.price.0).chain(x.offer.iter().map(|o| o.price.0)).fold(0.0, max)
 }
 fn bid_defaults() -> Bid {
     Bid { name: String::new(), firmId: None, price: crate::state::JsNum(0.0), credibility: crate::state::JsNum(0.0), note: String::new(), dropped: None, plan: None, max: None,
@@ -606,6 +619,11 @@ fn vehicle_short_at_close(before: &GameState, after: &GameState) -> bool {
 pub fn apply_sale_instructions(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let keys: Vec<String> = s.holdings.keys().map(String::from).collect();
     for bbl in &keys {
+        if s.holdings.get(bbl).is_some_and(|h| h.offered.is_some()) {
+            let h = s.holdings.get_mut(bbl).unwrap();
+            let now = best_now(h);
+            if let Some(o) = h.offered.as_mut() { o.best = JsNum(max(o.best.0, now)); }
+        }
         let Some(h) = s.holdings.get(bbl) else { continue };
         let Some(sale) = h.sale.as_ref() else { continue };
         let offer = sale.offer.clone();

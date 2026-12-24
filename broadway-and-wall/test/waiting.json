@@ -11,7 +11,6 @@
     "firm-mind.mjs": "reads foundMind, capitalRow, sourceOf, institutionSource, ltvCeiling, stripOldFirmFields, tickRivalTakeovers, canRetireInKind, retireInKind, register, poachForBuildToSuit, dealView, maxPrice, bidderOf, beliefSignals, maybeSellYourLoan, paperAsk, firmPlanLine, dur",
     "firm-position.mjs": "reads CLOSES_PER_PRO, DEAL_WORK_M, LOOKS_PER_CLOSE, ASSETS_PER_AM, rivalPeriodOpen, forgetRivalViews",
     "firm-tax.mjs": "reads capitalRow, capitalTaxStatus, legacySource, firmTaxStatus, institutionSource, gainRates, streetSaleCost, lastSale, depreciableBasis, deprLifeYrs, gainsTaxOn, moneyProbe, firmSells, register, taxStatusOf, ownerSells, holderSaleTax, holderBasis, yearOfMonth, ho",
-    "fund-clock.mjs": "reads capitalRow, rowsOf, horizonOf, deedEndM, FUND_EXTENSION_M, deedVintageM, startFundClock",
     "glut.mjs": "reads devPencils, forwardVacancy",
     "holder-ids.mjs": "reads register, migrateHolderIds",
     "holder-lives.mjs": "reads kappaOf, survival, deathAgeAfter, deathAgeBetween, annuity, buildRegister, livesOf, lambdaSale, lockInShare, holderView, holderKeepPlan, valueTo, holderBidder, situationOf",

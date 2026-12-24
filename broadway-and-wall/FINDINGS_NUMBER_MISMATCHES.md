@@ -35,7 +35,7 @@ File paths are under `broadway-and-wall/`. `panels/` means `src/ui/panels/`.
 | 6. Competitors overstates your debt |  |
 | 7. A loan offer's LTV and minimum DSCR |  |
 | 8. One building worth two amounts |  |
-| 9. Statement of a building you do not own | PRNUM |
+| 9. Statement of a building you do not own | #1978 |
 | 10. Lender rates, Capital and City |  |
 | 11. In-place rent against asking or market |  |
 | 12. Two reputations |  |
@@ -49,8 +49,8 @@ File paths are under `broadway-and-wall/`. `panels/` means `src/ui/panels/`.
 | 20. Tenant shares of rent |  |
 | 21. The map card's value |  |
 | 22. Two contingencies |  |
-| 23. Owner type | PRNUM |
-| 24. Smaller ones |  |
+| 23. Owner type | #1978 |
+| 24. Smaller ones | #1978: the blended cap and the land line |
 
 ### 1. Apartments for sale show market rent as "in place"
 

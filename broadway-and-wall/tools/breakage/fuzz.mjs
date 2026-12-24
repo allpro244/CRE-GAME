@@ -10,7 +10,7 @@ import { loadCity, appWhere } from "../../test/city.mjs";
 import { makeCity, PROCEDURAL, CITY_PLAN } from "../../src/citygen/index.mjs";
 import { checkInvariants } from "../../test/state-checks.mjs";
 import { playOn } from "../../test/play-on.mjs";
-import { rng, makePlayer, cashSide, gap, split, faults, show } from "./lib.mjs";
+import { rng, makePlayer, cashSide, gap, split, faults, show, onSwallowed } from "./lib.mjs";
 
 const SEED = Number(process.env.SEED ?? 1), MONTHS = Number(process.env.MONTHS ?? 240), HOSTILE = Number(process.env.HOSTILE ?? 0);
 const MONEY = Number(process.env.MONEY ?? 5e6), ACTS = Number(process.env.ACTS ?? 8), RELOADS = Number(process.env.RELOADS ?? 3);
@@ -30,7 +30,7 @@ function note(code, where, detail, before, why) {
   const k = kinds.get(code); if (k) { k.n++; return; }
   const f = `${OUT}/s${SEED}${HOSTILE ? "h" : ""}-m${g.month}-${code.replace(/\W+/g, "_").slice(0, 50)}.json`;
   kinds.set(code, { n: 1 });
-  console.log(`FAULT seed ${SEED} M${g.month} [${code}] ${where} ${String(detail).slice(0, 260)}\n      after: ${why}\n      recent: ${log.slice(-6).join(" ; ")}\n      this lot: ${where && /\d{9}/.test(where) ? log.filter((x) => x.includes(String(where).match(/\d{9,}/)[0])).slice(-14).join(" ; ") : ""}\n      state: ${f}.gz`);
+  console.log(`FAULT seed ${SEED} M${g.month} [${code}] ${where} ${String(detail).slice(0, +(process.env.WIDE ?? 260))}\n      after: ${why}\n      recent: ${log.slice(-6).join(" ; ")}\n      this lot: ${where && /\d{9}/.test(where) ? log.filter((x) => x.includes(String(where).match(/\d{9,}/)[0])).slice(-14).join(" ; ") : ""}\n      state: ${f}.gz`);
   if (before) writeFileSync(f + ".gz", gzipSync(JSON.stringify(before, replacer)));
 }
 let known = new Set(faults(g, P).map((x) => x.code + x.where));
@@ -43,11 +43,12 @@ function look(prev, why, month) {
 function invariants(prev, why) {
   if (!QA) return;
   const now = new Set();
-  let vs; try { vs = checkInvariants(E, structuredClone(g), P, prev); } catch (e) { note("state check threw: " + norm(e.message), "", e.message, prev, why); return; }
+  let vs; try { vs = checkInvariants(E, structuredClone(g), P, prev); } catch (e) { note("state check threw: " + norm(e.message), "", String(e.stack).slice(0, 2500), prev, why); return; }
   for (const v of vs) { const k = v.code + v.where + norm(v.detail); now.add(k); if (!inv.has(k)) note(`state ${v.code}: ${norm(v.detail)}`, v.where, v.detail, prev, why); }
   inv = now;
 }
 function depMoved(a, b) { const dep = (g, x) => (g.holdings[x]?.tenants ?? []).reduce((n, t) => n + (t.deposit ?? 0), 0); return Object.keys(a.holdings).filter((x) => dep(a, x) > dep(b, x)).join(" ") || "player"; }
+onSwallowed((what, e, g) => note(`a read threw: ${what.replace(/ .*/, "")}`, what, String(e.stack).slice(0, 3000), g, "read"));
 const plain = (t) => JSON.stringify(JSON.parse(t));
 /** One month then the random moves. Used for the live game and its reloaded twin. */
 function month(E, g, P, B, A, player, r, onAct) {
@@ -66,7 +67,8 @@ function month(E, g, P, B, A, player, r, onAct) {
 const reloadAt = new Set(); while (reloadAt.size < Math.min(RELOADS, MONTHS - 13)) reloadAt.add(1 + Math.floor(rng(SEED * 31 + reloadAt.size * 977)() * (MONTHS - 13)) + reloadAt.size);
 let shadow = null, broke = 0, reloads = [], sizes = [];
 const t0 = Date.now();
-for (let m = 1; m <= MONTHS; m++) {
+for (let m = 1; m <= (+process.env.STOP || MONTHS); m++) {
+  if (process.env.MEM && m % 12 === 0) console.log("mem", m, Math.round(process.memoryUsage().rss / 1e6), "rss MB, engine", Math.round((E.rs.__wasm?.memory?.buffer?.byteLength ?? 0) / 1e6), "MB");
   const prev = g, side0 = cashSide(g);
   let first = true;
   const nowRng = r.get();
@@ -86,6 +88,7 @@ for (let m = 1; m <= MONTHS; m++) {
         g = after;
         if (Math.abs(d) >= 0.01) note(`${c[0]} moved cash with no ledger entry`, "player", `$${d.toFixed(2)} ${JSON.stringify(split(a, b))}`, before, why);
         if (out.err && Math.abs(b.cash - a.cash) > 0.01) note(`${c[0]} refused but moved cash`, "", out.err, before, why);
+        if (before.cash >= 0 && after.cash < -0.01) note(`${c[0]} took cash below zero`, "", `${before.cash.toFixed(2)} to ${after.cash.toFixed(2)}`, before, why);
         let w0, w1; try { w0 = E.netWorth(before, P); w1 = E.netWorth(after, P); } catch (x) { note("net worth threw", "", x.message, before, why); }
         if (Number.isFinite(w0) && !Number.isFinite(w1)) note(`net worth not finite after ${c[0]}`, "", w1, before, why);
         const jump = w1 - w0; if ((jump > Math.max(5e4, 0.02 * Math.abs(w0)) || jump < -Math.max(5e4, 0.15 * Math.abs(w0)))) note(`net worth jumped after ${c[0]} ${jump > 0 ? "up" : "down"}`, "", `${Math.round(w0)} to ${Math.round(w1)}, cash ${Math.round(before.cash)} to ${Math.round(after.cash)}`, before, why);
@@ -96,7 +99,7 @@ for (let m = 1; m <= MONTHS; m++) {
     return s;
   })();
   if (first) { const d = gap(side0, cashSide(g)); if (Math.abs(d) >= 0.01) note("month moved cash with no ledger entry", depMoved(prev, g), `$${d.toFixed(2)} ${JSON.stringify(split(side0, cashSide(g)))}`, prev, "month"); look(prev, "month", true); invariants(prev, "month"); }
-  for (const n of g.news ?? []) if (/undefined|NaN|\bnull\b|Infinity/.test(n.text)) note("odd news text", "", n.text, prev, "month");
+  for (const n of g.news ?? []) if (n.q === g.month && /undefined|NaN|\bnull\b|Infinity/.test(n.text)) note("odd news text: " + norm(n.text).slice(0, 60), "", n.text, prev, "month");
   if (shadow) {
     shadow.r.set(nowRng === undefined ? shadow.r.get() : shadow.r.get());
     try { shadow.g = month(shadow.E, shadow.g, shadow.P, shadow.B, shadow.A, shadow.player, shadow.r); } catch (e) { note("reloaded game threw", "", e.message, prev, "reload M" + shadow.at); shadow = null; }

@@ -17,6 +17,8 @@ export function split(a, b) { const o = { cash: Math.round(b.cash - a.cash), loc
 
 const HOSTILE = [0, -1, -1e6, 1e15, 1e300, 0.5, 0.0001, 1234.5678, NaN, Infinity, -Infinity, null, undefined, "abc", "1000000", "", 9007199254740993];
 /** Every move the page can send, as [name, args after (state, parcels)] with `P` where the parcels go. */
+let sayer = () => {}; export const onSwallowed = (f) => { sayer = f; };
+const say = (what, e, g) => sayer(what, e, g);
 export function makePlayer(E, P, A, r, { hostile = 0 } = {}) {
   const pick = (a) => a[Math.floor(r() * a.length)];
   const some = (a, n) => { const c = [...a], o = []; while (c.length && o.length < n) o.push(c.splice(Math.floor(r() * c.length), 1)[0]); return o; };
@@ -25,7 +27,7 @@ export function makePlayer(E, P, A, r, { hostile = 0 } = {}) {
   const own = (g) => Object.keys(g.holdings);
   const mine = (g) => { const o = own(g); if (!o.length) return null; if (focus && g.holdings[focus] && r() < 0.6) return focus; return (focus = pick(o)); };
   const N = (v) => hostile && r() < hostile ? pick(HOSTILE) : v;
-  const val = (g, b) => { try { const h = g.holdings[b]; return h ? E.ownedHoldingValue(g, P, h) : E.conveyedValue ? 1e6 : 1e6; } catch { return 1e6; } };
+  const val = (g, b) => { try { const h = g.holdings[b]; return h ? E.ownedHoldingValue(g, P, h) : E.conveyedValue ? 1e6 : 1e6; } catch (e) { say('ownedHoldingValue ' + b, e, g); return 1e6; } };
   const DESKS = ["harbor", "savings", "savings25", "pelican", "conduit", "harborFloat", "savingsFloat", "agencyArm", "agencyFixed", "ashford", "bowline", "cordage", "land", "tideLand"];
   const USES = ["office", "retail", "multifamily", "industrial"];
   const lev = () => N(pick([0.3, 0.5, 0.8, 1, r()]));
@@ -102,7 +104,7 @@ export function makePlayer(E, P, A, r, { hostile = 0 } = {}) {
     declinePrivateAsk: [0.5, (g) => { const a = pick(g.privateAsks ?? []); return a && [S, a.id]; }],
     acceptPrivateBorrowQuote: [3, (g) => { const a = pick(g.privateBorrowQuotes ?? []); return a && [S, PP, a.id]; }],
     declinePrivateBorrowQuote: [0.5, (g) => { const a = pick(g.privateBorrowQuotes ?? []); return a && [S, a.id]; }],
-    offerTakePrivate: [2, (g) => { const f = pick(g.rivals.filter((x) => x.failedM == null)); if (!f) return null; let q = null; try { q = E.takePrivateQuote(g, P, f.id); } catch { /* none */ } return [S, PP, f.id, N(q?.ask ? Math.round(q.ask * pick([0.7, 0.95, 1, 1, 1.1])) : 1e6), pick(["cash", "debt"])]; }],
+    offerTakePrivate: [2, (g) => { const f = pick(g.rivals.filter((x) => x.failedM == null)); if (!f) return null; let q = null; try { q = E.takePrivateQuote(g, P, f.id); } catch (e) { say('takePrivateQuote ' + f.id, e, g); } return [S, PP, f.id, N(q?.ask ? Math.round(q.ask * pick([0.7, 0.95, 1, 1, 1.1])) : 1e6), pick(["cash", "debt"])]; }],
     fileTaxAppeal: [1, (g) => { const b = mine(g); return b && [S, PP, b]; }],
     contestLandmark: [0.3, (g) => { const b = mine(g); return b && [S, PP, b]; }],
     cureWorkout: [2, (g) => { const b = pick(Object.keys(g.workouts ?? {})); return b && [S, PP, b]; }],
@@ -135,7 +137,6 @@ export function faults(g, P, prev) {
   const out = [];
   for (const x of [...dangling(g, P), ...stuck(g)]) out.push(x);
   for (const [p, e] of numbers(g).odd) if (p !== "negs.*.T") out.push({ code: "not finite", where: p, detail: e.where });
-  if (g.cash < -0.01) out.push({ code: prev ? "cash below zero after a month" : "cash below zero after a move", where: "player", detail: String(g.cash) });
   if (prev && prev.month === g.month - 1) for (const e of audit(g, prev, P)) { const w = e.split(" ").pop(); out.push({ code: "audit: " + e.slice(0, e.length - w.length).trim(), where: w, detail: "" }); }
   // several things at once on one deed
   for (const [b, h] of Object.entries(g.holdings)) {

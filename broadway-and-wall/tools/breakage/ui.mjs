@@ -13,6 +13,7 @@ export async function openUi({ slow = 0, query = "" } = {}) {
   const srv = createServer((q, r) => { const p = join(DIST, decodeURIComponent(new URL(q.url, "http://x").pathname)); if (!p.startsWith(DIST) || !existsSync(p)) return r.writeHead(404).end(); r.writeHead(200, { "Content-Type": { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".css": "text/css" }[extname(p)] ?? "application/octet-stream" }).end(readFileSync(p)); });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
   const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  page.on("crash", () => u.errors.push("page crashed")); page.on("close", () => { u.gone = true; }); browser.on("disconnected", () => { u.gone = "browser"; });
   page.on("pageerror", (e) => u.errors.push(String(e.stack ?? e).slice(0, 500)));
   page.on("console", (m) => { if (m.type() === "error" && !/404|Failed to load/.test(m.text())) u.errors.push("console: " + m.text().slice(0, 400)); });
   const reply = (s) => page.evaluate((d) => document.dispatchEvent(new CustomEvent("message", { detail: d })), s).catch(() => {});
@@ -21,6 +22,7 @@ export async function openUi({ slow = 0, query = "" } = {}) {
   await page.exposeFunction("__toEngine", (s) => {
     const m = JSON.parse(s);
     if (m.t === "eng-hello" || m.t === "ready") reply(JSON.stringify({ t: "eng-ready", on: true, batchReads: false }));
+    else if (m.t === "city-up?") reply(JSON.stringify({ t: "city-up" }));
     else if (m.t === "eng") { if (!m.read) u.calls.push(m.call + " " + String(m.a).slice(0, 40)); eng.stdin.write(s.replace(/[\r\n]/g, " ") + "\n"); }
     else if (m.t === "eng-reads") for (const c of m.calls) eng.stdin.write(c + "\n");
   });
@@ -45,3 +47,5 @@ export const month = async (u, n = 1) => { for (let i = 0; i < n; i++) { await u
 /** Nothing out in the engine, nothing waiting. */
 export const quiet = (u) => u.page.waitForFunction(() => { const s = window.__store.getState(); return !s.ticking && !s.advancing; }, null, { timeout: 60000 });
 export const save = (u, f) => u.page.screenshot({ path: f });
+/** Letters and calls are left for later until none covers the page. */
+export async function later(u) { for (let i = 0; i < 14; i++) { const b = u.page.locator("button:visible", { hasText: /^(Decide later|Later|Close|Not now|Dismiss|OK|Got it)$/ }); if (!await b.count()) return; await b.first().click({ timeout: 700 }).catch(() => {}); await u.page.waitForTimeout(120); } }

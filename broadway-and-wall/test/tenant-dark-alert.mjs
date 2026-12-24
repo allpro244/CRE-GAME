@@ -12,7 +12,7 @@ const { loadCity } = await import(join(HERE, "city.mjs"));
 
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
-const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
+const { parcels, bbls } = loadCity(0, E.normalizeParcels);
 let g = E.firstListings(E.newGame(44101, parcels, 5_000_000), parcels, bbls);
 for (const li of g.listings ?? []) {
   if (!(li.ask > 0 && li.ask < g.cash * 0.9)) continue;
@@ -26,9 +26,12 @@ if (!h) process.exit(1);
 // make the largest tenant insolvent and old enough to fail
 const big = [...h.tenants].sort((a, b) => b.sf * b.rentPsf - a.sf * a.rentPsf)[0];
 big.startM = g.month - 24;
-big.fin = { ...(big.fin ?? {}), cash: -1e12 };
+// (cut loose from the town's books, which would write a sound firm's cash over it)
+delete big.fid;
+big.fin = { ...(big.fin ?? {}), own: undefined, cash: -1e12 };
 g = { ...g, alerts: [] };
-g = E.advanceQuarter(g, parcels, bbls, adjacency);
+g = structuredClone(g);
+E.tickLeasing(g, parcels);
 const al = (g.alerts ?? []).find((a) => a.kind === "tenant");
 check(!!al && al.bbl === h.bbl && al.title.includes(big.name), `the biggest tenant going dark raised a card: ${al?.title ?? "none"}`);
 check(!!al?.detail, `with what it costs: ${al?.detail ?? ""}`);

@@ -6,9 +6,9 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 Engine needs, found from the screens:
 - [ ] Buying a whole firm with a loan on each building stops at the first loan the lender will not close, however much cash there is, and says "$0K short" (`engine-rs/src/actions/takeprivate.rs`, `best_product` and `run_close`): Town 12007 year 20, Brannock and Fairlead. That building should close at all cash. The desk now offers all cash instead.
 - [ ] Terms that are short count every building after the first refusal at all cash, so the cash needed is overstated (same file, `run_close`). The Firms for sale list says so on hover.
-- [x] A bankruptcy stops you only for a tenant that pays 10% or more of all your rent, apartments counted; the month's small ones are one line of news (finding 4, #PR1).
+- [x] A bankruptcy stops you only for a tenant that pays 10% or more of all your rent, apartments counted; the month's small ones are one line of news (finding 4, #1986).
 - [ ] A fund about to close needs a warning: an Open items row with your share due and the date (`engine-rs/src/month/fundraise.rs`; finding 3). $1.84M and $4.98M were lost with one line of news.
-- [x] Builders do not run out of names: once the plain ones are taken they trade under the founder's full name, then two partners' (finding 6, #PR1).
+- [x] Builders do not run out of names: once the plain ones are taken they trade under the founder's full name, then two partners' (finding 6, #1986).
 
 - [ ] Not built from the report: goals for later years, a takeover with lenders and tenants reacting, a voice in the city, and a small town that keeps trading (top 10 items 2, 4, 6, 7, 9 and 10).
 - [ ] Next 3 years holds rents and rates at today's and leaves out what a new loan's payment adds. The line of credit is not counted.
@@ -16,7 +16,7 @@ Engine needs, found from the screens:
 - [ ] None of the late game screens has been seen in the Windows app, only in a cloud browser on the native engine.
 
 ## Warnings and the first hour (2026-12-24, FINDINGS_FIRST_TIME_PLAYER.md, FINDINGS_CLICKS.md)
-- [x] "Call me in undefined 2009": the owner names a whole month (`engine-rs/src/month/stance.rs`, #PR1).
+- [x] "Call me in undefined 2009": the owner names a whole month (`engine-rs/src/month/stance.rs`, #1986).
 - [ ] A building's To do list still offers what can't be done: Renovate on a full building, Renew before the tenant has written (first time player 12; `src/ui/panels/file/read.ts`).
 - [ ] The loan to value warning works out next January's appraisal with the engine's weight copied into the page (`APPRAISAL_ALPHA`, `src/state/moneyAhead.ts`). An engine read of the next appraisal would remove the copy.
 - [ ] The portfolio facility's own tests have no early warning, only the row once it is in breach.
@@ -29,9 +29,9 @@ Engine needs, found from the screens:
 - [ ] A relief request stays up a month for a building sold that month. Harmless.
 
 ## Buying and building screens, open since 2026-12-24
-- [x] "One tenant has 100% of the leased space" on a loan was a share of the commercial rent, and says so (mismatch 13, #PR1).
+- [x] "One tenant has 100% of the leased space" on a loan was a share of the commercial rent, and says so (mismatch 13, #1986).
 - [x] The buying page's cash flow and debt service read the apartment rent the tenants pay (mismatch 1, #1984).
-- [x] A buyer that withdraws as you accept gives its reason, on the screen, in the bid list and in the news (#PR1).
+- [x] A buyer that withdraws as you accept gives its reason, on the screen, in the bid list and in the news (#1986).
 - [ ] The Sell panel can't say how far bids run under appraisal: sales are recorded without the appraisal of the day.
 
 ## Playtest fixes (2026-12-24, PLAYTEST_RICHES.md)
@@ -261,7 +261,7 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] The panels #1917 changed (loan offers, the lender page, the default notice) were built and the page opens, but nobody has looked at them in a running game.
 
 ## Money and market pages, open since 2026-12-24
-- [x] The groundbreaking headline gives the loan as a share of the budget it prints (#PR1).
+- [x] The groundbreaking headline gives the loan as a share of the budget it prints (#1986).
 - [ ] Market, Land: Building sites can't be sorted by price, size or residual, and "All lots for sale" opens every building when For sale was opened earlier (`MarketPage.tsx`, `allLots`).
 
 ## Building sites (sites.gd), open since 2026-12-23

@@ -24,6 +24,7 @@ import { cashToClose } from "@/ui/afford";
 import { lateTitle, useReadInTurns } from "@/ui/readInTurns";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { buyQuote } from "@/iface/gen/actions";
+import { RebuildList } from "@/ui/panels/RebuildDesk";
 import { SiteFinder } from "@/ui/panels/SiteFinder";
 import "@/ui/cleanup-market.css";
 import { useNativeReads } from "@/state/nativeReads";
@@ -598,7 +599,7 @@ function BrokerShops() {
 export function LandPage() {
   // the lots with nothing worth building are on For sale: open it on vacant land
   const allLots = () => { saveFilters({ ...NO_FILTERS, only: CLASS_LABEL.land }); useStore.getState().setPage("market"); };
-  return <div><SiteFinder allLots={allLots} /><div style={{ marginTop: 14 }}><LandValueChart /></div></div>;
+  return <div><RebuildList /><SiteFinder allLots={allLots} /><div style={{ marginTop: 14 }}><LandValueChart /></div></div>;
 }
 
 /**

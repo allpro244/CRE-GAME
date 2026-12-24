@@ -635,7 +635,7 @@ function PartnerLever({ f, game, parcels }: P) {
   }
   if (h.fundShare && game.fund && !game.fund.settled) {
     const fp = Math.round(h.fundShare * 100);
-    return <div className="pf-lever-text">Fund owns {fp}%: cash flow, costs and sale proceeds pro rata. No land sale or separate pledge. At fund end you buy its share at appraised value.</div>;
+    return <div className="pf-lever-text">Fund owns {fp}%: cash flow, costs and sale proceeds pro rata. No land sale or separate pledge. Unsold when the fund ends, its share goes to its investors.</div>;
   }
   if (h.jv) {
     const cost = buyoutCost(game, parcels, h);

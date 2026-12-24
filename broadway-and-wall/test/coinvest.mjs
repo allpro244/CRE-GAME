@@ -163,28 +163,18 @@ ok(!!E.consentFor(g, g.holdings[bbl], "pledge") && !E.consentFor(g, g.holdings[b
 }
 
 // ---------------------------------------------------------------------------
-// 3b. THE WIND-DOWN SETTLES THE FUND'S SHARE: the sponsor buys it in at the
-// mark, or (when it cannot pay) it passes to the LPs' trust as a partner.
+// 3b. THE FUND'S END: you never buy its part. The share passes to the investors' trust as your partner, at what a sale
+// would leave, and the building stays yours to run.
 {
-  const w = structuredClone(g);
-  const h = w.holdings[bbl];
-  const deq = E.ownedHoldingValue(w, parcels, h) - (h.loan?.balance ?? 0) - (h.mezz?.balance ?? 0);
-  w.fund.investEndM = Math.min(w.fund.investEndM, w.month - 1);
-  w.fund.lifeEndM = w.month - 24; w.fund.extendedTo = w.month;
-  const buyIn0 = w.fund.flows.buyIn ?? 0;
-  E.windDownFund(w, parcels);
-  const paid = (w.fund.flows.buyIn ?? 0) - buyIn0;
-  ok(w.fund.settled && !w.holdings[bbl].fundShare && !w.holdings[bbl].jv && Math.abs(paid - Math.round(deq * SPLIT)) <= 1,
-    `wind-down: the sponsor bought the fund's 60% in at the mark for ${K(paid)} (60% of ${K(deq)}), the fund settled, the deed is the sponsor's`);
   const p = structuredClone(g);
-  p.cash = -1e9;   // a sponsor with nothing to pay with
+  const cash0 = p.cash, buyIn0 = p.fund.flows.buyIn ?? 0;
   p.fund.investEndM = Math.min(p.fund.investEndM, p.month - 1);
   p.fund.lifeEndM = p.month - 24; p.fund.extendedTo = p.month;
   const whole = E.ownedHoldingValue(p, parcels, p.holdings[bbl]);
   E.windDownFund(p, parcels);
   ok(Math.abs(E.ownedHoldingValue(p, parcels, p.holdings[bbl]) - whole) < 1, "the building's own mark does not move when a share of it changes hands");
-  ok(p.fund.settled && p.holdings[bbl]?.jv?.share === SPLIT && !p.holdings[bbl].fundShare,
-    `...and a sponsor who cannot pay hands the share to the LPs' trust as a ${Math.round((p.holdings[bbl]?.jv?.share ?? 0) * 100)}% partner`);
+  ok(p.fund.settled && p.holdings[bbl]?.jv?.share === SPLIT && !p.holdings[bbl].fundShare && (p.fund.flows.buyIn ?? 0) === buyIn0 && p.cash >= cash0,
+    `the fund's share goes to its investors' trust as a ${Math.round((p.holdings[bbl]?.jv?.share ?? 0) * 100)}% partner`);
 }
 
 // ---------------------------------------------------------------------------

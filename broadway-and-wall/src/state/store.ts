@@ -35,7 +35,7 @@ import { sellLandLeaseBack, buyLandBack } from "@/iface/gen/leasehold";
 import { buyOutPartner } from "@/iface/gen/jv";
 import { drawLoc, locLimit, locRate, repayLoc } from "@/iface/gen/credit";
 import { openFacility, refinanceFacility, repayFacility, releaseFromFacility } from "@/iface/gen/facility";
-import { raiseFund, callFundCapital, distributeFund } from "@/iface/gen/fund";
+import { raiseFund, callFundCapital, distributeFund, lendToFund, stopFundJob, buyFromFund } from "@/iface/gen/fund";
 import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setOpsPolicy, demolish } from "@/iface/gen/dev";
 import { netWorth, resolveRec, ownedHoldingValue } from "@/iface/gen/value";
 import { lastReadings, nwOf } from "@/ui/derive";
@@ -569,6 +569,10 @@ interface AppState {
   raiseFund: () => void;
   callFundCapital: (amount: number) => void;
   distributeFund: (amount: number) => void;
+  /** Whether you lend the fund what it is short; yes pays the bills it has not. */
+  lendToFund: (on: boolean) => void;
+  stopFundJob: (bbl: string) => void;
+  buyFromFund: (bbl: string) => void;
   /** Who pays on this deal: the fund's share of its equity, 0-1 (fund.ts fundSplitOf). */
   setFundPick: (bbl: string, split: number) => void;
   drawCredit: (amt: number) => void;
@@ -2994,6 +2998,35 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: r.s });
     const out = (r.s.fund?.distributed ?? 0) - (game.fund?.distributed ?? 0), yours = cashMoved(game, r.s);
     toast(`Distributed ${usdShort(out)}: ${usdShort(yours)} to you, ${usdShort(Math.max(0, out - yours))} to investors.`);
+    void persist(r.s);
+  },
+
+  lendToFund: async (on) => {
+    const { game } = get();
+    if (!game) return;
+    const r = await runNow(lendToFund, [game, on]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    const lent = -cashMoved(game, r.s);
+    if (lent >= 1) toast(`Lent the fund ${usdShort(lent)}.`);
+    void persist(r.s);
+  },
+  stopFundJob: async (bbl) => {
+    const { game } = get();
+    if (!game) return;
+    const r = await runNow(stopFundJob, [game, bbl]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(r.s.news[0]?.text ?? "Job stopped.");
+    void persist(r.s);
+  },
+  buyFromFund: async (bbl) => {
+    const { game } = get();
+    if (!game) return;
+    const r = await runNow(buyFromFund, [game, bbl]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(r.s.news[0]?.text ?? "Bought from the fund.");
     void persist(r.s);
   },
 

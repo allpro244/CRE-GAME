@@ -46,6 +46,7 @@ pub mod monthclose;
 pub mod syndicate;
 pub mod reputation;
 pub mod fundraise;
+pub mod fundlimits;
 pub mod insolvency;
 pub mod raise;
 pub mod apprmonth;

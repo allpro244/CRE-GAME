@@ -1,10 +1,10 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import type { PlayerFund } from "@/shared/types/engine/fund";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import { fundRaiseQuote, fundCanBuy, successorBar, gpInterestInFund, waterfall, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap } from "@/iface/gen/fund";
+import { fundRaiseQuote, fundCanBuy, successorBar, gpInterestInFund, waterfall, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap, fundState } from "@/iface/gen/fund";
 import { FUND_PREF, FUND_PROMOTE, FUND_MGMT_FEE, FUND_LP_REVIEW_M, FUND_BORROW_CAP } from "@/shared/fund";
 import { fundShareOf } from "@/iface/gen/vehicles";
 import { locRate, spendable } from "@/iface/gen/credit";
@@ -58,6 +58,15 @@ const Table = ({ head, rows, foot }: { head: string; rows: [ReactNode, ReactNode
   </table>
 );
 
+const LIMIT = { deal: "Largest deal, of fund", jobs: "Development, of fund", land: "Vacant land, of fund", loans: "Loans, of building value" };
+
+/** A button for what cannot be undone: the second click does it. */
+function AskTwice({ label, sure, go, off, sm }: { label: string; sure: string; go: () => void; off?: string | null; sm?: boolean }) {
+  const [ask, setAsk] = useState(false);
+  return <button type="button" className={"btn" + (sm ? " btn-sm" : "") + (ask ? " btn-buy" : "")} disabled={!!off} title={off ?? undefined} onBlur={() => setAsk(false)}
+    onClick={() => { if (ask) go(); setAsk(!ask); }}>{ask ? sure : label}</button>;
+}
+
 /** The terms, before you raise: what you pay, what you earn, and how long it runs. */
 function RaiseTerms({ game }: { game: GameState }) {
   const q = fundRaiseQuote(game);
@@ -73,6 +82,9 @@ function RaiseTerms({ game }: { game: GameState }) {
         ["Management fee to you", `${(FUND_MGMT_FEE * 100).toFixed(2)}%/yr, ${usd(q.size * FUND_MGMT_FEE)}/yr at target`],
         [<Gloss term="preferred return">Pref to investors</Gloss>, `${pc(FUND_PREF)}/yr`],
         [<Gloss term="promote">Promote to you</Gloss>, `${pc(FUND_PROMOTE)} of profit after pref`],
+        [<Gloss key="c" term="clawback">Clawback</Gloss>, "At the end, up to all promote"],
+        ["Limits, of fund size", "One deal 25%, development 40%, vacant land 10%"],
+        ["Loan limit", "70% of building value"],
         ["Closes", `${monthLabel(game.month + q.raiseM)}, ${q.raiseM} mo`],
         ["Called at closing", pc(q.firstCall)],
         ["Buys for", `${q.buyM / 12} yr`],
@@ -129,6 +141,9 @@ export function FundDesk() {
   const atRisk = reviewing && lpWouldEndPeriod(live, d.nextReviewM);
   const payout = (x: number) => { const back = Math.min(x, owed), w = waterfall(live, x - back); return back + w.toGpCoinvest + w.promote; };
   const addr = (b?: string) => (b ? resolveRec(parcels, game, b)?.address ?? b : "");
+  const fs = fundState(game), limits = fs?.limits ?? [], ending = game.month >= live.lifeEndM - 24;
+  const jobs = r.deeds.filter((x) => x.h.fundOwned && game.developments[x.h.bbl]);
+  const act = useStore.getState();
   const conflicts = (game.fundConflicts ?? []).filter((c) => c.m >= live.raisedM).length;
   return (
     <div className="page-section">
@@ -145,8 +160,29 @@ export function FundDesk() {
           <tr><td><OwnerShape kind="you" /> Your own</td><td className="n">{usd(game.cash)}</td><td className="n">Line {usd(sp.line)}</td><td className="n">{usd(myV)}</td><td className="n">{usd(myD)}</td><td colSpan={7} /></tr>
         </tbody>
       </table>
+      {(fs?.unpaid ?? 0) >= 1 && (
+        <div className="fund-short">
+          <div className="pf-bad">{name} cannot pay {usd(fs!.unpaid)} of bills. Its investors remove you in {monthLabel((live.shortM ?? game.month) + 3)}.</div>
+          <div className="btn-row">
+            <button type="button" className="btn btn-buy" onClick={() => act.lendToFund(true)}>Lend {usd(fs!.unpaid)}</button>
+            {jobs.map((x) => <AskTwice key={x.h.bbl} label={`Stop ${x.addr}`} sure="Stop the job, sell as is" go={() => act.stopFundJob(x.h.bbl)} />)}
+          </div>
+        </div>
+      )}
       <div className="fund-cols">
         <div>
+          {ending && r.deeds.length > 0 && (
+            <table className="tb">
+              <thead><tr><th>Ends {monthLabel(live.extendedTo ?? live.lifeEndM)}</th><th className="n">Appraisal</th><th className="n">Debt</th><th className="n">Best bid</th><th /></tr></thead>
+              <tbody>{r.deeds.map((x) => { const q = fs?.end.find((y) => y.bbl === x.h.bbl); return (
+                <tr key={x.h.bbl}><td>{x.addr}{x.share < 1 ? `, ${pc(x.share)}` : ""}</td><td className="n">{usd(q?.price ?? x.v)}</td><td className="n">{usd(x.debt)}</td>
+                  <td className="n">{x.h.offered ? x.h.offered.best > 0 ? usd(x.h.offered.best) : "None" : ""}</td>
+                  <td className="n"><div className="btn-row">
+                    <button type="button" className="btn btn-sm" onClick={() => openProperty(x.h.bbl, "deal")}>{x.h.sale ? "For sale" : "Sell"}</button>
+                    {q && <AskTwice sm label={`Buy, ${usd(q.equity + q.cost + q.tax)}`} sure={`Buy at ${usd(q.price)}`} off={q.why} go={() => act.buyFromFund(x.h.bbl)} />}
+                  </div></td></tr>); })}</tbody>
+            </table>
+          )}
           {live.flows && <Table head={`${name}'s money`} rows={uses.map(([k, v]) => [k, usd(v)])} foot={["Cash", usd(live.cash)]} />}
           {r.deeds.length > 0 && (
             <table className="tb tb-pick">
@@ -195,6 +231,7 @@ export function FundDesk() {
             [`Fees, ${((live.mgmtFee ?? 0) * 100).toFixed(2)}%/yr`, `${usd(live.feesPaid ?? 0)} so far`],
             [`Your ${pc(live.gpCommit / live.size)}, worth today`, usd(r.w.toGpCoinvest)],
             ["Promote paid", usd(live.promotePaid)],
+            ...(fs && fs.giveBack >= 1 ? [[<Gloss key="g" term="clawback">Clawback</Gloss>, usd(-fs.giveBack), true] as [ReactNode, string, boolean]] : []),
           ]} foot={["In your net worth", usd(gpInterestInFund(live, r.nav))]} />
           <Table head="What investors watch" rows={[
             ["Invested", live.deployUnmeasured ? "Not recorded in this save" : `${usd(d.deployed)} of ${usd(live.size)}`],
@@ -202,6 +239,17 @@ export function FundDesk() {
               ["Yearly vote", `${monthLabel(d.nextReviewM)}, buying ends at ${FUND_LP_REVIEW_M} mo behind`, atRisk] as [string, string, boolean]] : []),
             ["Deals you kept", String(conflicts), conflicts > 0],
           ]} />
+          {limits.length > 0 && (
+            <table className="tb">
+              <thead><tr><th>Limits</th><th className="n">Now</th><th className="n">Most</th></tr></thead>
+              <tbody>{limits.map(([k, now, most]) => <tr key={k}><td>{LIMIT[k]}</td><td className={"n" + (now > most ? " pf-bad" : "")}>{pc(now)}</td><td className="n">{pc(most)}</td></tr>)}</tbody>
+            </table>
+          )}
+          <div>
+            <div className="tb-h">Lend when it is short</div>
+            <div className="seg" role="group" aria-label="Lend when it is short">{[true, false].map((on) => (
+              <button key={String(on)} type="button" className={"seg-btn" + (!!live.lend === on ? " on" : "")} aria-pressed={!!live.lend === on} onClick={() => act.lendToFund(on)}>{on ? "Yes" : "No"}</button>))}</div>
+          </div>
           {owed > 0 && <Table head="Your loan to it" rows={[["Owed to you", `${usd(owed)} at ${locRate(game).toFixed(2)}%`], [`Limit, ${pc(FUND_BORROW_CAP)} of size`, usd(fundAdvanceCap(live)), owed > fundAdvanceCap(live) * 0.7], ["Past the limit", "Investors take the buildings", true]]} />}
         </div>
       </div>

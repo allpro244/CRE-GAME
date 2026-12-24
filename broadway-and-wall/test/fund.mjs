@@ -271,11 +271,12 @@ const bookFlow = (g) => (g.books ?? []).reduce((a, y) => a + IN.reduce((b, k) =>
 
 // THE VEHICLE NEVER OVERDRAWS (F19). A deposit handed back from a vehicle
 // with no cash took fund.cash below zero for years, an interest-free loan
-// nobody made. Now: its cash, a call on what is uncalled, then a GP advance.
+// nobody made. Now: its cash, a call on what is uncalled, then, where you said you lend, a GP advance
+// (where you did not, its unpaid bills: test/fund-rules.mjs).
 {
   let g = E.newGame(4247, parcels);
   g.fund = {
-    raisedM: 0, size: 10_000_000, uncalled: 0, cash: 0,
+    lend: true, raisedM: 0, size: 10_000_000, uncalled: 0, cash: 0,
     called: 5_000_000, distributed: 0, promotePaid: 0, prefAccrued: 0,
     investEndM: 60, lifeEndM: 120, pref: 0.08, promote: 0.20, gpCommit: 300_000, flows: {},
   };
@@ -302,7 +303,7 @@ const bookFlow = (g) => (g.books ?? []).reduce((a, y) => a + IN.reduce((b, k) =>
 {
   let g = E.newGame(4248, parcels);
   g.fund = {
-    raisedM: 0, size: 10_000_000, uncalled: 0, cash: 0,
+    lend: true, raisedM: 0, size: 10_000_000, uncalled: 0, cash: 0,
     called: 5_000_000, distributed: 0, promotePaid: 0, prefAccrued: 0,
     investEndM: 60, lifeEndM: 120, pref: 0.08, promote: 0.20, gpCommit: 300_000, flows: {},
     gpAdvance: 1_000_000,

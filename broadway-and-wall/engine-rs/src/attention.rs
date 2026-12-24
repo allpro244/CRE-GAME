@@ -162,7 +162,23 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         }
     }
     if let Some(f) = s.fund.as_ref().and_then(|f| f.val()) {
-        let adv = if f.settled != Some(true) { f.gpAdvance.map_or(0.0, |v| v.0) } else { 0.0 };
+        let live = f.settled != Some(true);
+        let owes = if live { crate::month::fund::unpaid(f) } else { 0.0 };
+        if owes >= 1.0 {
+            let since = f.shortM.map_or(month, |v| v.0);
+            let by = since + crate::month::tables::DEFAULT_DPD_M;
+            out.push(Item { critical: Some(true), last_m: Some(by - 1.0), ..item(format!("fund-short:{}", ns(since)),
+                format!("Fund cannot pay {} of bills. Lend it the money, sell a building or stop a job by {}, or its investors remove you", money(owes), month_label(by - 1.0))) });
+        }
+        // the end, a building at a time: its last two years, each year once
+        let left = f.lifeEndM.0 - month;
+        let end = f.extendedTo.map_or(f.lifeEndM.0, |v| v.0);
+        let to_sell = s.holdings.0.iter().filter(|(_, h)| h.fundOwned == Some(true) || crate::month::fund::co_share_on(s, h) > 0.0).count() as f64;
+        if live && f.defaultM.is_none() && to_sell > 0.0 && ([24.0, 12.0, 0.0].contains(&left) || (left < 0.0 && [12.0, 6.0].contains(&(end - month)))) {
+            out.push(Item { last_m: Some(end), ..item(format!("fund-end:{}:{}", ns(f.raisedM.0), ns(month)),
+                format!("Fund ends {}, {} building{} to sell", month_label(end), ns(to_sell), plural(to_sell))) });
+        }
+        let adv = if live { f.gpAdvance.map_or(0.0, |v| v.0) } else { 0.0 };
         if adv > 0.0 {
             let cap = round(FUND_BORROW_CAP * f.size.0);
             let room = max(0.0, cap - f.gpAdvance.map_or(0.0, |v| v.0));

@@ -536,6 +536,7 @@ fn start_adaptive_reuse_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl
     let Some(plan) = crate::month::devplan::plan_reuse_at(s, p, bbl, opportunity, target, mix) else { return Outcome::err("That conversion cannot be planned.") };
     let (total, fund, closed) = groundbreak_purse(s, &mut dv, p, &mut snap, bbl);
     if let Some(c) = closed { return Outcome::err(c); }
+    if let Some(why) = crate::month::fundlimits::job_refusal(s, p, bbl, plan.equity + plan.points_cost) { return Outcome::err(why); }
     let available = if fund { total } else { crate::jsnum::max(0.0, total - crate::month::buy::held_by_raises(s, Some(bbl))) };
     // devFundingNeed(plan).whole: the equity, the points and a change-order margin
     if available < plan.equity + plan.points_cost + crate::jsnum::round(plan.cost_total * 0.06) {
@@ -827,6 +828,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     let (total, fund, closed) = groundbreak_purse(s, &mut dv, p, &mut snap, bbl);
     let vehicle = fund && s.fund.as_ref().and_then(|f| f.val()).is_some();
     if let Some(c) = closed { return Outcome::err(c); }
+    if let Some(why) = crate::month::fundlimits::job_refusal(s, p, bbl, commit_cap) { return Outcome::err(why); }
     // A SYNDICATED JOB: the sponsor's site counts at its equity (the mark less the land loan this closing repays),
     // and the investors' commitment closes at what the rules allow, pro rata across who circled
     let land_equity = if outside > 0.0 { crate::jsnum::max(0.0, crate::jsnum::round(credit::owned_holding_value(s, &mut dv, p, &mut snap, &h0) - site_due)) } else { 0.0 };

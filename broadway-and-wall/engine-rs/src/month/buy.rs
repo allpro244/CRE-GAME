@@ -58,8 +58,10 @@ pub fn fund_split_of(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     let posted = s.talks.as_ref().and_then(|t| t.get(bbl)).and_then(|t| t.fundDeposit).map_or(0.0, |v| v.0);
     let have = max(0.0, f.cash.0) + max(0.0, f.uncalled.0) + posted;
     let mut c = s.clone();
-    if buy_quote(&mut c, p, bbl, price, "cash", 1.0).equity <= have { return 1.0; }
-    let can = super::quote::products().any(|d| !d.mezz && { let q = buy_quote(&mut c, p, bbl, price, d.id, 1.0); q.principal > 0.0 && q.equity <= have });
+    let rec = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl) };
+    let fits = |eq: f64| eq <= have && rec.as_ref().is_none_or(|r| super::fundlimits::buy_refusal(s, p, r, eq).is_none());
+    if fits(buy_quote(&mut c, p, bbl, price, "cash", 1.0).equity) { return 1.0; }
+    let can = super::quote::products().any(|d| !d.mezz && { let q = buy_quote(&mut c, p, bbl, price, d.id, 1.0); q.principal > 0.0 && fits(q.equity) });
     if can { 1.0 } else { 0.0 }
 }
 /// The deal's split, kept on the deal: what you or the default chose, from the deposit to the closing.
@@ -92,9 +94,15 @@ pub fn split_cheques(s: &GameState, equity: f64, split: f64, sponsor_can_raise: 
 /// fund.ts recordAllocation: a purchase that gave the fund less than its entitlement goes on the record.
 pub fn record_allocation(s: &mut GameState, bbl: &str, address: &str, equity: f64, fund_share: f64, entitled: f64) -> bool {
     if !(entitled > 0.0) || fund_share * equity >= entitled * equity - 1.0 { return false; }
+    // a fund with limits: a deal too small to matter to it is no conflict, and each one within two years costs more
+    let times = match super::fundlimits::bound(s) {
+        Some(f) if equity < super::fundlimits::SMALL * f.size.0 => return false,
+        Some(_) => Some(JsNum(super::fundlimits::repeat_cost(s))).filter(|v| v.0 > 1.0),
+        None => None,
+    };
     let m = s.month;
     s.fundConflicts.get_or_insert_with(Vec::new).push(GameStateFundConflictsItem { m, bbl: bbl.into(), address: address.into(), fundShare: JsNum(fund_share),
-        entitled: JsNum(entitled), equity: JsNum(round(equity)) });
+        entitled: JsNum(entitled), equity: JsNum(round(equity)), times });
     let pct = |x: f64| crate::fmt::number_to_string(round(x * 100.0));
     let text = format!("Allocation conflict · {address}: your fund was entitled to {}% of this deal and got {}%. Its investors will see it in the next report.",
         pct(entitled), pct(fund_share));

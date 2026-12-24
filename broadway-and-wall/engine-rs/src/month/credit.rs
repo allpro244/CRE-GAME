@@ -337,14 +337,16 @@ pub fn fund_side(s: &GameState, bbl: &str) -> Option<(f64, f64)> {
 pub fn fundable_on(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, allow_loc: bool, bbl: &str) -> f64 {
     let own = fundable_now(s, dv, p, snap, allow_loc);
     let Some((share, purse)) = fund_side(s, bbl) else { return own };
-    if share < 1.0 && own / (1.0 - share) * share <= purse { (own / (1.0 - share)).floor() } else { own + purse }
+    if share < 1.0 && own / (1.0 - share) * share <= purse { (own / (1.0 - share)).floor() }
+    else if fund::lends(s) { own + purse } else { (purse / share).floor() }
 }
 /// `fund_cash_need` for a cost of one deed. The fund's part leaves the owner's account for the moment between here and
 /// the deed's own line in the books, which every caller writes next and which brings it back out of the fund.
 #[allow(clippy::too_many_arguments)]
 pub fn pay_on(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, amount: f64, allow_loc: bool, bbl: &str) -> f64 {
     let Some((share, purse)) = fund_side(s, bbl) else { return fund_cash_need(s, dv, p, snap, amount, allow_loc) };
-    let need = max(0.0, amount.ceil());
+    let mut need = max(0.0, amount.ceil());
+    if !fund::lends(s) { need = min(need, (purse / share).floor()); }
     if !(need > 0.0) { return 0.0; }
     let part = min(purse, round(need * share));
     let own = fund_cash_need(s, dv, p, snap, need - part, allow_loc);

@@ -190,7 +190,7 @@ pub(crate) fn pay_off_due(l: &Loan, month: f64, e: &Econ) -> (f64, f64, f64) {
     (balance, penalty, balance + penalty)
 }
 /// The town the player's actions read: the parcels, the lots' snapshot, the month's desk views.
-fn with_town<R>(s: &mut GameState, f: impl FnOnce(&mut GameState, &mut streetmonth::DeskViews, &crate::state::JsMap<ParcelRecord>, &mut lots::TownSnap) -> R) -> R {
+pub(super) fn with_town<R>(s: &mut GameState, f: impl FnOnce(&mut GameState, &mut streetmonth::DeskViews, &crate::state::JsMap<ParcelRecord>, &mut lots::TownSnap) -> R) -> R {
     lots::with_parcels(|p| {
         let mut snap = lots::TownSnap::new(s, p);
         let mut dv = streetmonth::DeskViews::new(p);

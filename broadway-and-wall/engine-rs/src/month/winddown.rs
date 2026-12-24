@@ -1,5 +1,5 @@
-//! A FUND'S END: sim.ts windDownFund (the extension runs out; the sponsor buys each deed in at NAV through the
-//! waterfall, or it goes in kind to the LPs' liquidating trust with its mortgage; a defaulted fund's jobs go to the
+//! A FUND'S END: sim.ts windDownFund (the extension runs out: what was not sold goes in kind to
+//! the LPs' liquidating trust with its mortgage, at what a sale would leave; a defaulted fund's jobs go to the
 //! receiver) and sim.ts receiverTakesJob (a job in the ground sold for the land and about half of what was sunk;
 //! the ground lease goes off the book with groundlease.rs transfer_off_book, the month's sweep is monthclose.rs').
 //! fund.rs distribute_in_kind settles the trust.
@@ -16,9 +16,9 @@ fn plural(n: f64) -> &'static str { if n == 1.0 { "" } else { "s" } }
 fn loan_bal(h: &Holding) -> f64 { match &h.loan { Nullable::Val(l) => l.balance.0, _ => 0.0 } }
 fn mezz_bal(h: &Holding) -> f64 { match &h.mezz { Some(Nullable::Val(l)) => l.balance.0, _ => 0.0 } }
 
-pub(super) struct Receivered { pub address: String, pub sunk: f64, pub gross: f64, pub surplus: f64, pub shortfall: f64 }
+pub(crate) struct Receivered { pub address: String, pub sunk: f64, pub gross: f64, pub surplus: f64, pub shortfall: f64 }
 /// sim.ts receiverTakesJob.
-pub(super) fn receiver_takes_job(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Receivered {
+pub(crate) fn receiver_takes_job(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Receivered {
     let d = s.developments.get(bbl).unwrap().clone();
     let h = s.holdings.get(bbl).unwrap().clone();
     let rec = resolve_rec(p, s, snap, bbl).unwrap();
@@ -80,23 +80,15 @@ pub fn wind_down_fund(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
     if deeds.iter().any(|b| s.developments.get(b).is_some()) { return; }
     let co_deeds: Vec<String> = s.holdings.0.iter().filter(|(_, h)| fund::co_share_on(s, h) > 0.0).map(|(_, h)| h.bbl.clone()).collect();
     if !defaulted && co_deeds.iter().any(|b| s.developments.get(b).is_some()) { return; }
-    let (mut bought_in, mut in_kind, mut paid_total, mut trust_nav) = (0.0, 0.0, 0.0, 0.0);
+    let (mut in_kind, mut trust_nav) = (0.0, 0.0);
     for b in &co_deeds {
         let h = s.holdings.get(b).unwrap().clone();
         let share = fund::co_share_on(s, &h);
         let value = credit::owned_holding_value(s, dv, p, snap, &h);
-        let eq = value - loan_bal(&h) - mezz_bal(&h);
+        let eq = super::sale::sale_tax_quote(&h, value, s).0 - loan_bal(&h) - mezz_bal(&h);
         let price = max(0.0, round(eq * share));
-        let paid = if !defaulted && price > 0.0 { credit::fund_cash_need(s, dv, p, snap, price, true) } else { 0.0 };
         s.holdings.get_mut(b).unwrap().fundShare = None;
         deedexit::pool_deed_ledger(s, b);
-        if price > 0.0 && paid >= price {
-            fund::move_fund_cash(fund::fm(s), paid, "buyIn");
-            paid_total += paid;
-            bought_in += 1.0;
-            continue;
-        }
-        s.cash = JsNum(s.cash.0 + paid);
         trust_nav += price;
         in_kind += 1.0;
         let m = s.month;
@@ -110,21 +102,8 @@ pub fn wind_down_fund(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
         let h = s.holdings.get(b).unwrap().clone();
         let rec = resolve_rec(p, s, snap, b);
         let value = credit::owned_holding_value(s, dv, p, snap, &h);
-        let eq = value - loan_bal(&h) - mezz_bal(&h);
+        let eq = super::sale::sale_tax_quote(&h, value, s).0 - loan_bal(&h) - mezz_bal(&h);
         let price = max(0.0, round(eq));
-        let paid = if !defaulted && price > 0.0 { credit::fund_cash_need(s, dv, p, snap, price, true) } else { 0.0 };
-        if price > 0.0 && paid >= price {
-            fund::move_fund_cash(fund::fm(s), paid, "buyIn");
-            let dep = deedexit::deposits_on(s.holdings.get(b).unwrap());
-            s.cash = JsNum(s.cash.0 + dep);
-            signing::vehicle_pay(s, dep, "deposit");
-            paid_total += paid;
-            s.holdings.get_mut(b).unwrap().fundOwned = None;
-            deedexit::pool_deed_ledger(s, b);
-            bought_in += 1.0;
-            continue;
-        }
-        s.cash = JsNum(s.cash.0 + paid);
         trust_nav += price;
         in_kind += 1.0;
         let address = rec.map(|r| r.address).unwrap_or_else(|| b.to_string());
@@ -145,6 +124,9 @@ pub fn wind_down_fund(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
         if let Some(w) = s.workouts.as_mut() { w.remove(b); }
         s.lois.retain(|l| &l.bbl != b);
     }
+    // the trust takes the fund's unpaid bills with its buildings
+    let bills = min(trust_nav, fund::unpaid(fund::fm(s)));
+    if bills > 0.0 { trust_nav -= bills; fund::move_fund_cash(fund::fm(s), bills, "unpaid"); fund::log_books(s, "borrowed", bills); }
     let cash = fund::fm(s).cash.0;
     if cash > 0.0 { fund::apply_distribute(s, cash); }
     let to_gp = if in_kind != 0.0 || defaulted { Some(fund::distribute_in_kind(s, trust_nav)) } else { None };
@@ -162,10 +144,9 @@ pub fn wind_down_fund(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
             if g.written_off > 0.0 { text += &format!("{} of GP advances written off.", money(g.written_off)); }
         }
         fund::news(s, NewsItemKind::Warn, text);
-    } else if bought_in + in_kind > 0.0 {
+    } else if in_kind > 0.0 {
         let mut text = String::from("Fund extension expired.");
-        if bought_in != 0.0 { text += &format!(" You bought {} building{} at NAV for {}, through the waterfall.", crate::fmt::number_to_string(bought_in), plural(bought_in), money(paid_total)); }
-        if in_kind != 0.0 { text += &format!(" {} building{} went to the investors' liquidating trust, mortgages included.", crate::fmt::number_to_string(in_kind), plural(in_kind)); }
+        { text += &format!(" {} building{} went to the investors' liquidating trust, mortgages included.", crate::fmt::number_to_string(in_kind), plural(in_kind)); }
         if let Some(g) = &to_gp {
             if g.total > 0.0 {
                 text += &format!(" Your trust share: {} GP advances (senior), {} co-invest{}; paid as a note over {} months.", money(g.advance), money(g.coinvest),
@@ -173,7 +154,7 @@ pub fn wind_down_fund(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
             }
             if g.written_off > 0.0 { text += &format!(" {} of GP advances written off.", money(g.written_off)); }
         }
-        fund::news(s, if in_kind != 0.0 { NewsItemKind::Warn } else { NewsItemKind::Deal }, text);
+        fund::news(s, NewsItemKind::Warn, text);
     }
     fund::settle_fund(s);
 }

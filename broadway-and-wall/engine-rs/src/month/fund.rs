@@ -107,10 +107,26 @@ pub fn tag_deed(s: &mut GameState, key: &str, amt: f64, bbl: &str) {
     if n >= 2 && l.cf[n - 2].0 == month { l.cf[n - 1] = JsNum(round((l.cf[n - 1].0 + sign * amt) * 100.0) / 100.0); }
     else { l.cf.push(JsNum(month)); l.cf.push(JsNum(round(sign * amt * 100.0) / 100.0)); }
 }
-/// vehicleCollect: money into a fund deed is the vehicle's (the GP's advance repaid first)
+thread_local! {
+    /// The player is acting (actions/mod.rs), not the month.
+    static ACTING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+/// Runs `f` as the player's own act: what a click costs the fund past its money, the click lends it.
+pub(crate) fn acting<R>(f: impl FnOnce() -> R) -> R {
+    let was = ACTING.replace(true);
+    let r = f();
+    ACTING.set(was);
+    r
+}
+/// Whether you lend the fund what it is short: always on your own act, in the month only when you said so.
+pub(crate) fn lends(s: &GameState) -> bool { ACTING.get() || fund(s).is_some_and(|f| f.lend == Some(true)) }
+/// What the fund owes past its cash: its unpaid bills.
+pub(crate) fn unpaid(f: &PlayerFund) -> f64 { max(0.0, -f.cash.0) }
+
+/// vehicleCollect: money into a fund deed is the vehicle's (its unpaid bills, then the GP's advance, repaid first)
 pub fn vehicle_collect(s: &mut GameState, amt: f64, kind: &str) {
     if !live(s) || !(amt > 0.0) { return; }
-    let repay = min(amt, max(0.0, or(fund(s).unwrap().gpAdvance, 0.0)));
+    let repay = { let f = fund(s).unwrap(); min(max(0.0, amt - unpaid(f)), max(0.0, or(f.gpAdvance, 0.0))) };
     repay_advance(s, repay);
     let rest = amt - repay;
     s.cash = JsNum(s.cash.0 - rest);
@@ -129,7 +145,8 @@ pub fn vehicle_reimburse(s: &mut GameState, amt: f64, bbl: &str, kind: &str) -> 
         call_lp(fm(s), call, m, Some(bbl));
         log_books(s, "lpCalled", call);
     }
-    let pay = min(amt, max(0.0, fund(s).unwrap().cash.0));
+    // what it has, or the whole bill where nobody lends: the part it cannot pay is a bill it owes
+    let pay = if lends(s) { min(amt, max(0.0, fund(s).unwrap().cash.0)) } else { amt };
     move_fund_cash(fm(s), -pay, kind);
     s.cash = JsNum(s.cash.0 + pay);
     let adv = amt - pay;
@@ -242,7 +259,41 @@ pub fn gp_interest_in_fund(f: &PlayerFund, nav: f64) -> f64 {
     let rest = nav - adv;
     if !(rest > 0.0) { return adv; }
     let w = waterfall(f, rest);
-    adv + w.promote + w.to_gp
+    // what you would give back of the promote if the fund ended here
+    let mut end = f.clone();
+    record_distribution(&mut end, &w);
+    adv + w.promote + w.to_gp - give_back_due(&end)
+}
+/// What the investors are still short of, in capital and in their preferred return.
+pub(crate) fn lp_short(f: &PlayerFund) -> f64 {
+    let capital = max(0.0, f.called.0 - f.gpCommit.0) - (or(f.capReturned, 0.0) - gp_returned(f));
+    max(0.0, round(capital)) + max(0.0, round(f.prefAccrued.0 - gp_pref(f)))
+}
+/// THE PROMOTE COMES BACK: at a fund's end the manager owes its investors what they are short, up to the promote paid
+/// (the general partner clawback of a fund agreement). A fund raised before the rule keeps its terms.
+pub(crate) fn give_back_due(f: &PlayerFund) -> f64 {
+    if f.terms.is_none() { 0.0 } else { min(lp_short(f), max(0.0, round(f.promotePaid.0))) }
+}
+/// The manager gives it back: his cash to the investors, their pref first, and his fund income this year is less.
+fn give_back(s: &mut GameState) {
+    let give = give_back_due(fm(s));
+    if !(give > 0.0) { return; }
+    let m = s.month;
+    s.cash = JsNum(s.cash.0 - give);
+    let f = fm(s);
+    note_move(f, m, -give, give, None);
+    f.gpCapReturned = Some(JsNum(gp_returned(f)));
+    f.gpPrefAccrued = Some(JsNum(gp_pref(f)));
+    f.lpDistributed = Some(JsNum(lp_receipts(f) + give));
+    let pref = min(give, max(0.0, f.prefAccrued.0 - gp_pref(f)));
+    f.prefAccrued.0 -= pref;
+    add_opt(&mut f.capReturned, give - pref);
+    f.distributed.0 += give;
+    f.promotePaid.0 -= give;
+    f.gaveBack = Some(JsNum(give));
+    s.promoteIncomeYr = Some(JsNum(or(s.promoteIncomeYr, 0.0) - give));
+    log_books(s, "lpDistributed", give);
+    news(s, NewsItemKind::Warn, format!("You gave back {} of your promote. Your fund's investors were short of their money and preferred return.", money(give)));
 }
 // Older saves only have gross totals. Infer the old pro-rata split once, before
 // the next call changes the denominator. No cash is moved by this migration.
@@ -332,17 +383,13 @@ pub(crate) fn apply_distribute(s: &mut GameState, amount: f64) -> f64 {
     w.to_lp
 }
 fn loan_pmt(l: &Nullable<crate::state::types::Loan>) -> f64 { match l { Nullable::Val(l) => nz(l.monthlyPmt.0), _ => 0.0 } }
-/// fundReserve: six months of the vehicle's debt service, never under the floor (none with no deeds).
+/// fundReserve: 5% of the fund, at most $250K (none with no deeds).
 pub(crate) fn fund_reserve(s: &GameState) -> f64 {
-    let (mut pmt, mut deeds) = (0.0, 0.0);
-    for (_, h) in &s.holdings.0 {
-        let share = if h.fundOwned == Some(true) { 1.0 } else { co_share_on(s, h) };
-        if !(share > 0.0) { continue; }
-        deeds += 1.0;
-        pmt += share * (loan_pmt(&h.loan) + h.mezz.as_ref().map_or(0.0, loan_pmt));
-    }
-    if deeds != 0.0 { max(T::FUND_RESERVE_FLOOR, round(6.0 * pmt)) } else { 0.0 }
+    let Some(f) = fund(s) else { return 0.0 };
+    let holds = s.holdings.0.iter().any(|(_, h)| h.fundOwned == Some(true) || co_share_on(s, h) > 0.0);
+    if holds { min(T::FUND_RESERVE_FLOOR, round(FUND_RESERVE_SHARE * f.size.0)) } else { 0.0 }
 }
+const FUND_RESERVE_SHARE: f64 = 0.05;
 pub(crate) fn deployed_of(f: &PlayerFund) -> f64 {
     let fl = f.flows.as_ref();
     let get = |k: &str| fl.and_then(|m| m.get(k)).map_or(0.0, |v| nz(v.0));
@@ -398,6 +445,16 @@ pub(super) fn settle_fund(s: &mut GameState) {
     }
     let cash = fm(s).cash.0;
     if cash > 0.0 { apply_distribute(s, cash); }
+    let owes = unpaid(fm(s));
+    if owes > 0.0 {
+        // bills nobody lent it the money for: whoever it owes loses them, and it goes on your record
+        move_fund_cash(fm(s), owes, "unpaid");
+        log_books(s, "borrowed", owes);
+        let m = s.month;
+        fm(s).defaultM.get_or_insert(m);
+        news(s, NewsItemKind::Warn, format!("Your fund closed owing {} of bills it could not pay.", money(owes)));
+    }
+    give_back(s);
     let f = fm(s);
     f.settled = Some(true);
     f.uncalled = JsNum(0.0);
@@ -410,7 +467,7 @@ pub(super) fn settle_fund(s: &mut GameState) {
     let dpi = if lp_called > 0.0 { lp_paid / lp_called } else { 1.0 };
     // Calls can be fractional, but the waterfall pays whole dollars.
     let lp_gain = round(lp_paid - lp_called);
-    s.fundHistory.get_or_insert_with(Vec::new).push(GameStateFundHistoryItem { raisedM: f.raisedM, closedM: s.month, size: f.size, called: f.called, distributed: f.distributed, lpDistributed: Some(JsNum(lp_paid)), gpCommit: f.gpCommit });
+    s.fundHistory.get_or_insert_with(Vec::new).push(GameStateFundHistoryItem { raisedM: f.raisedM, closedM: s.month, size: f.size, called: f.called, distributed: f.distributed, lpDistributed: Some(JsNum(lp_paid)), gpCommit: f.gpCommit, gaveBack: f.gaveBack });
     if let Some(ff) = f.ffCommit.filter(|v| v.0 > 0.0) {
         let ff_share = ff.0 / max(1.0, f.size.0 - f.gpCommit.0);
         let nw0 = s.nwHistory.first().map_or(0.0, |v| nz(v.0));
@@ -423,7 +480,7 @@ pub(super) fn settle_fund(s: &mut GameState) {
         fm(s).failed = Some(true);
         s.fundFailedM = Some(s.month);
         mark_sponsor(s, if defaulted { "fund default" } else { "fund wind-down" }, max(0.0, -lp_gain));
-        let tail = if defaulted { format!(" after going over the borrowing limit in its agreement in {}", month_label(nz(f.defaultM.unwrap().0))) } else { String::new() };
+        let tail = if defaulted { format!(" after defaulting in {}", month_label(nz(f.defaultM.unwrap().0))) } else { String::new() };
         news(s, NewsItemKind::Warn, format!("The fund paid its investors {} against the {} they put in ({}¢ on the dollar){tail}. It goes on your record with investors.",
             money(lp_paid), money(lp_called), to_fixed(dpi * 100.0, 0)));
     } else {
@@ -493,17 +550,24 @@ pub fn tick_fund(s: &mut GameState) {
             }
         }
     }
-    if or(fm(s).gpAdvance, 0.0) > cap(fm(s)) {
+    // bills it could not pay, and since when: at 90 days its investors act, as a lender does
+    {
         let f = fm(s);
-        let (owed, c) = (round(or(f.gpAdvance, 0.0)), cap(f));
+        f.shortM = if f.cash.0 < -1.0 { Some(f.shortM.unwrap_or(JsNum(month))) } else { None };
+    }
+    let late = fm(s).shortM.is_some_and(|m| month - m.0 >= T::DEFAULT_DPD_M);
+    if late || or(fm(s).gpAdvance, 0.0) > cap(fm(s)) {
+        let f = fm(s);
+        let (owed, c, bills) = (round(or(f.gpAdvance, 0.0)), cap(f), unpaid(f));
         f.defaultM = Some(JsNum(month));
         f.investEndM = JsNum(min(f.investEndM.0, month - 1.0));
         f.extendedTo = Some(JsNum(month));
         s.fundSplit = None;
         s.fundPicks = None;
         s.fundPay = None;
-        news(s, NewsItemKind::Warn, format!("Your fund has defaulted: it owes you {} that you lent it, more than the {} ({}% of its size) its agreement allows, with no cash and nothing left to call. Its investors have removed you as manager and are winding it up.",
-            money(owed), money(c), number_to_string(round(T::FUND_BORROW_CAP * 100.0))));
+        if late { news(s, NewsItemKind::Warn, format!("Your fund has defaulted: {} of its bills are 90 days late. Its investors have removed you as manager and are winding it up.", money(bills))); }
+        else { news(s, NewsItemKind::Warn, format!("Your fund has defaulted: it owes you {} that you lent it, more than the {} ({}% of its size) its agreement allows, with no cash and nothing left to call. Its investors have removed you as manager and are winding it up.",
+            money(owed), money(c), number_to_string(round(T::FUND_BORROW_CAP * 100.0)))); }
         return;
     }
     if let Some(fee_rate) = fm(s).mgmtFee.filter(|v| v.0 > 0.0) {
@@ -541,13 +605,13 @@ pub fn tick_fund(s: &mut GameState) {
     let deeds = s.holdings.0.iter().filter(|(_, h)| h.fundOwned == Some(true) || co_share_on(s, h) > 0.0).count() as f64;
     let (life_end, cash) = { let f = fm(s); (f.lifeEndM.0, f.cash.0) };
     if deeds > 0.0 && (month == life_end - 24.0 || month == life_end - 12.0) {
-        news(s, NewsItemKind::Warn, format!("Your fund's life ends {} with {} building{} still in it. Its investors are paid from sales. After the extension you must buy anything unsold at net asset value (NAV).",
+        news(s, NewsItemKind::Warn, format!("Your fund's life ends {} with {} building{} still in it. Sell them, or offer them with a broker and buy what nobody bids more for.",
             month_label(life_end), number_to_string(deeds), plural(deeds)));
     }
     if month == life_end {
         let tail = if deeds > 0.0 {
-            format!("{} building{} still to sell. Its investors give you {} more months, and you must buy anything unsold by {} at net asset value (NAV).",
-                number_to_string(deeds), plural(deeds), number_to_string(T::FUND_EXTENSION_M), month_label(life_end + T::FUND_EXTENSION_M))
+            format!("{} building{} still to sell. Its investors give you until {}. What is left then goes to them.",
+                number_to_string(deeds), plural(deeds), month_label(life_end + T::FUND_EXTENSION_M))
         } else { "Its investors expect to be paid out.".into() };
         news(s, NewsItemKind::Warn, format!("Your fund has reached the end of its life. It holds {} in cash. {tail}", money(cash)));
     }

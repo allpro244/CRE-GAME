@@ -103,6 +103,12 @@ pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) ->
             _ if closed => if investing { 0.0 } else { surplus },
             _ => 0.0,
         };
+        // TRIAL "payout": money past the bills, the promises and a year of the team's own buying plan goes back to whoever put
+        // it up. A firm that raises deal by deal, and a pension's separate account, plan to buy with new money: they keep none.
+        if !closed && super::trial::on("payout") {
+            let plan = if matches!(cap.as_str(), "syndicator" | "pension_sma") { 0.0 } else { super::team::team_of(s, &s.rivals[i]).equity_yr };
+            out = max(out, max(0.0, surplus - plan));
+        }
         out = round(out);
         if out > 0.0 {
             s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - out);

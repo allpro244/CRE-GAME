@@ -350,6 +350,9 @@ fn sell_years(s: &GameState, m: &FirmMind, held_m: f64, end_m: Option<f64>, forc
         return if forced && end_m.is_some() { Some(max(1.0, ((end_m.unwrap() - month) / 12.0).floor())) } else { None };
     };
     let mut y = round(hold.0 - max(0.0, held_m) / 12.0);
+    // TRIAL "plan": past its planned hold a firm weighs a sale against a fresh plan, a whole hold from today, not against
+    // one more year at a time
+    if held_m >= 12.0 * hold.0 && super::trial::on("plan") { y = hold.0; }
     if let Some(e) = end_m { y = min(y, ((e - month) / 12.0).floor()); }
     Some(max(1.0, y))
 }

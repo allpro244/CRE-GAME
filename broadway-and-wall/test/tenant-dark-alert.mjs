@@ -1,6 +1,6 @@
 // A MAJOR TENANT GOING DARK TAKES THE SCREEN (playtest 2026-12-07): a tenant
-// holding a fifth of its building or a tenth of the rent roll raises a
-// "tenant" alert; a small one stays a news line.
+// paying a tenth of all the rent you collect raises a "tenant" alert; a
+// small one stays a news line (engine-rs/tests/small_fixes.rs).
 //
 //   pnpm engine && node test/tenant-dark-alert.mjs
 import { fixtureEngine } from "./fixture-engine.mjs";

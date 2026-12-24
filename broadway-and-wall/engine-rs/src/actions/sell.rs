@@ -324,6 +324,14 @@ fn best_and_final(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl:
     Answer::msg(if best.is_some() { "Bids refreshed." } else { "All bidders withdrew." })
 }
 
+/// Why a buyer whose bid you took will not sign (first time player 15): what stops it closing at its price, or, where it
+/// could close, what took its number to nothing: its money (`purse`) or its own plan for the building.
+fn withdrew_why(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, firm: Option<&str>, price: f64, purse: bool) -> &'static str {
+    use crate::month::closing::{close_block, Block};
+    let (Some(ri), Some(rec)) = (s.rivals.iter().position(|r| Some(r.id.as_str()) == firm), rec_of(s, p, bbl)) else { return Block::Closed.words() };
+    crate::month::dealview::as_outsider(|| close_block(s, p, ri, &rec, price, false)).unwrap_or(if purse { Block::Money } else { Block::Price }).words()
+}
+
 /// actions.ts acceptBid(s, parcels, bbl, index, name?): you take a bid, and find out whether the buyer meant it.
 fn accept_bid(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &str, index: Option<usize>, name: Option<&str>) -> Answer {
     let bids0: Vec<Bid> = s.holdings.get(bbl).and_then(|h| h.sale.as_ref()).and_then(|x| x.bids.clone()).unwrap_or_default();
@@ -339,13 +347,14 @@ fn accept_bid(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &st
     let addr = rec.map_or(bbl.to_string(), |r| r.address);
     let now = crate::month::sales::walk_away_today(s, p, bbl, b.firmId.as_deref(), b.price.0);
     let m = s.month.0;
-    if now.is_some_and(|(w, can, _)| !can || w <= 0.0) {
+    if let Some((_, _, purse)) = now.filter(|(w, can, _)| !can || *w <= 0.0) {
+        let why = withdrew_why(s, p, bbl, b.firmId.as_deref(), b.price.0, purse);
         let bids = bids_of(s, bbl);
         bids[i].dropped = Some(true);
-        bids[i].note = "Withdrew before signing.".into();
+        bids[i].note = format!("Withdrew: {why}.");
         crate::month::sales::rank_bids(bids);
-        news(s, NewsItemKind::Warn, format!("{} withdrew from {addr} before signing. Price or financing no longer works.", b.name));
-        return Answer::msg(format!("{} withdrew.", b.name));
+        news(s, NewsItemKind::Warn, format!("{} withdrew from {addr} before signing: {why}.", b.name));
+        return Answer::msg(format!("{} withdrew: {why}.", b.name));
     }
     if let Some((walk, _, purse)) = now.filter(|(w, _, _)| *w < b.price.0) {
         let reason = if purse { "their lender cut the loan" } else if b.countered == Some(true) { "lease expirations in the rent roll" }

@@ -20,7 +20,7 @@ Report first, fixes after: the "Fixed in" column says where. The test scripts ar
 | 4 | A tenant can sign a lease in a building being converted. It pays rent in a building site, then vanishes at opening with its deposit | Yes, also by auto-lease | Lost lease, money with no ledger line | #1982 |
 | 5 | A building under conversion can back the portfolio loan. It ends up with two mortgages | Yes | Double pledge | #1982 |
 | 6 | Listing buildings as a package cancels signed sale contracts, free and without a word | Yes, done | Broken contract | #1982 |
-| 7 | "Call me in undefined 2009" | Yes | Wrong text | Open |
+| 7 | "Call me in undefined 2009" | Yes | Wrong text | #PR1 |
 | 8 | An old save is refused with engine text cut off mid word | Yes, done | Unclear message | Open |
 | 9 | A broken save file imports as good and shows as "undefined NaN" | Yes, done | Bad list row | Open |
 | 10 | Buying out tenants, or signing a lease, can take cash below zero | Yes | Wrong affordability check | #1982 |

@@ -167,6 +167,8 @@ fn hurry(s: &GameState, h: &Holder, m: &Mind, bbl: &str, noi: Option<f64>) -> Op
     out
 }
 
+/// The first whole month at or after `m`: what is left over from years held (149.0000000000009) is not a month more.
+fn whole_month(m: f64) -> f64 { (m - 1e-6).ceil() }
 /// A private owner's position. `keep` is what it needs to be no worse off for selling (its floor on a building, its own
 /// read of the land on a lot); `value` what it reads the market would pay; `floor` and `noi` are a building's.
 #[allow(clippy::too_many_arguments)]
@@ -184,7 +186,8 @@ pub fn private(s: &GameState, p: &P, h: &Holder, rec: &ParcelRecord, bbl: &str, 
     // an owner with a choice looks for the coming year to bring what the last one did (Case, Shiller and Thompson, 2012)
     let (fell, rose) = if land { (0.0, 0.0) } else { trend(&s.econ, rec) };
     let took = max(keep, thinks) * (1.0 + rose);
-    let no = |why: Why, base: f64, call_m: Option<f64>| Stance { lowest: max(base, took) * (UNPROMPTED.0 + (UNPROMPTED.1 - UNPROMPTED.0) * m.u("unprompted")), why, call_m };
+    // (the month to call is a whole one: years held run in fractions of a year, and a month label has no name for half a month)
+    let no = |why: Why, base: f64, call_m: Option<f64>| Stance { lowest: max(base, took) * (UNPROMPTED.0 + (UNPROMPTED.1 - UNPROMPTED.0) * m.u("unprompted")), why, call_m: call_m.map(whole_month) };
     let paid = deskcalls::seller_basis(s, bbl).unwrap_or(0.0);
     if held_m < SETTLED_M { return no(Why::JustBought, paid, Some(t - held_m + SETTLED_M)); }
     if !land && paid * (1.0 - T::LOSS_AVERSION) > thinks { return no(Why::Loss, paid, None); }
@@ -232,7 +235,7 @@ pub fn firm(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, bbl: &str
     let took = max(reserve, read);
     let no = |why: Why, base: f64, call_m: Option<f64>| {
         // a firm is run for its return: it moves for less over its number than a family does
-        Stance { lowest: max(base, took) * (1.0 + (UNPROMPTED.0 - 1.0) * (1.0 + 3.0 * m.u("unprompted"))), why, call_m }
+        Stance { lowest: max(base, took) * (1.0 + (UNPROMPTED.0 - 1.0) * (1.0 + 3.0 * m.u("unprompted"))), why, call_m: call_m.map(whole_month) }
     };
     // (a firm the town opened with has no date for what it held then: it did not just buy it)
     let bought_m = r.heldSince.as_ref().and_then(|h| h.get(bbl)).map_or(f64::INFINITY, |m| t - m.0);

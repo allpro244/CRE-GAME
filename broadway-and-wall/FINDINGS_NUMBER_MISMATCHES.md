@@ -39,7 +39,7 @@ File paths are under `broadway-and-wall/`. `panels/` means `src/ui/panels/`.
 | 10. Lender rates, Capital and City |  |
 | 11. In-place rent against asking or market |  |
 | 12. Two reputations |  |
-| 13. One tenant's share of the space | Open, needs the engine: TODO.md |
+| 13. One tenant's share of the space | #PR1 |
 | 14. Trailing DSCR of one month | #1979 |
 | 15. The rate cap | #1979 |
 | 16. Money spent on a job |  |

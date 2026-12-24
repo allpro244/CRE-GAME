@@ -21,7 +21,9 @@ December 2026. Report only: no game code was changed.
 | Top 10 item 1, what could replace a building | Built: a standing building's Build tab has the study, and Market, Land lists the ones that pay. In the Town at year 50 it lists 29 of 109. No engine change was needed | #1983 |
 | Top 10 item 5, debt turning | Built: Capital, Debt, Next 3 years | #1983 |
 | Top 10 item 8, buildings as groups | Built: search by address, district or tenant, then select what is shown and set auto-lease, list, take off the market, sell as a package or borrow together. Selling a package could not be done at all in the desktop app: ticking a building reset the page | #1985 |
-| Bugs 3, 4, 6 | Engine. Listed in `TODO.md` | |
+| Bug 4 and top 10 item 2, bankruptcy cards | Fixed: a card only for a tenant that pays 10% or more of all your rent, the rest in one line of news a month | #PR1 |
+| Bug 6, builder names | Fixed: the founder's full name once the plain names are taken, then two partners' | #PR1 |
+| Bug 3 | Engine. Listed in `TODO.md` | |
 
 ## How it was played
 

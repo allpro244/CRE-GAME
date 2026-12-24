@@ -9,7 +9,7 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] Not changed, the owner's call: a credit line keeps a failed owner alive, asking 10% over always wins, a second fund can be 10 times the first (section 4, items 6 to 8).
 - [ ] With empty buildings valued as empty, 12% more firms failed over 20 years (12 towns). With the land fix 6% fewer did. Not studied further.
 - [ ] Private owners who have not had a lot valued lately still sell off-market on their own belief of its price.
-- [ ] Three jobs that run only after a merge were red before these fixes and still are: `streams` ("owners answer firms' calls"), `rng-discipline`, and `mechanism-audit --check` (draws 176 against 140, unsourced 968 against 202).
+- [ ] One job that runs only after a merge is still red: `mechanism-audit --check` (draws 176 against 140, unsourced 968 against 202). `streams` and `rng-discipline` are fixed: the tests were out of date, the game was right.
 - [ ] A listing keeps its building's ask after the building is gone (12007/7, 1000230001, month 58). Not fixed.
 - [ ] No scheme builds on only part of a joined site.
 - [ ] Tests that already failed before these fixes: memo-purity, valuation-life, lease-up-cost, leaseup-reserve, property-market, assemble, assemble-build, bank-lot-build, land-appraisal-check, listing-terms, opening-land-survey, ownership, seller-stats, delivery-networth, build-studio, refi-bind, opening-screen, levered-close (its last step calls `livingRivals`, which is gone). residual-recon and offmarket run past three minutes. `contracts.rs` and `height.rs` in engine-rs/tests do not compile.

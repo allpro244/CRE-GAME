@@ -82,7 +82,7 @@ Ranked by how much a player would feel them. **Confirmed** means both the number
 | Gap | Fixed in |
 |---|---|
 | 1. Most buildings for sale never sell | Not fixed. The owner's choice |
-| 2. Unemployment the nation does not have | Not yet |
+| 2. Unemployment the nation does not have | Partly, #1992. About 2 points are left |
 | 3. Missed loan payments every January | Not yet |
 | 4. Offices too cheap to run | Not fixed. The owner's choice |
 | 5. Too many forced sales | Not yet. Measured again after 2 and 3 |

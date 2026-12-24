@@ -33,7 +33,7 @@ import { taxAppealQuote } from "@/iface/gen/tax";
 import { readMemo, type MemoRead } from "@/ui/panels/PropertyOverview";
 import { letterRead } from "@/ui/panels/LoiNegotiate";
 import { deedDebtService } from "@/ui/deedMarks";
-import { usd, sf } from "@/ui/format";
+import { usd, sf, cover as coverage } from "@/ui/format";
 
 /** What a click on the building can land on. */
 export type Pick =
@@ -177,6 +177,14 @@ export function askGap(f: { vac: { use: BuiltClass; avail: number; ask: number; 
 
 /** Asking exactly what other landlords ask (the market ask, 0%): their ask sits over the rent leases sign at too. */
 export const atMarketAsk = (h: Holding, u: BuiltClass) => askPctOfStance(stanceOf(h, u)) === 0;
+
+/** Whether the loan's DSCR test is running: a new loan is not tested for its first year, or for longer on a construction takeout. */
+export const covenantLive = (l: Holding["loan"], month: number): boolean => !!l && month >= (l.holidayUntilM ?? l.originM + 12);
+/** The DSCR's own label: trailing twelve months once the deed has them, else the months it has, times what makes a year (credit.rs covenant_noi_yr). */
+export function dscrLabel(h: Holding): string {
+  const n = h.noi12?.length ?? 0;
+  return n >= 12 ? "DSCR, trailing 12 mo" : n > 0 ? `DSCR, ${n} mo annualized` : "DSCR, in place";
+}
 
 /** "4 yr 9 mo", "3 yr", "8 mo". */
 export function longFor(months: number): string {
@@ -534,7 +542,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   const { h, rec, bbl, debt, memo } = f;
   const month = game.month;
   const out: Move[] = [];
-  const cover = debt.dscr !== null && debt.minDscr !== null ? `DSCR ${debt.dscr.toFixed(2)}x, min ${debt.minDscr.toFixed(2)}x. ` : "";
+  const cover = debt.dscr !== null && debt.minDscr !== null ? `${dscrLabel(h)} ${coverage(debt.dscr)}, min ${debt.minDscr.toFixed(2)}x. ` : "";
   const dev = game.developments[bbl];
   const wk = game.workouts?.[bbl];
   if (wk) {

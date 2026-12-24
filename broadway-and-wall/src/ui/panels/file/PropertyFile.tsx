@@ -48,6 +48,7 @@ import { supportableOcc } from "@/iface/gen/absorption";
 import { submarkets, legVacancy, legRent, availability } from "@/iface/gen/space";
 import { uses as usesOf, isMixedUse, mixName, districtLabel, useSf } from "@/iface/gen/mix";
 import { usd, sf, cover } from "@/ui/format";
+import { nextCovenantTestMonth } from "@/shared/debt";
 import { fundableNow } from "@/iface/gen/credit";
 import { moneyInJob, returnsSoFar } from "@/ui/deedMarks";
 import { Gloss } from "@/ui/Glossary";
@@ -56,7 +57,7 @@ import { BizLink } from "@/ui/BizSheet";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { WorkoutDesk, WORKOUT_ID } from "@/ui/panels/PropertyDesks";
 import { band, useLabel, occRead } from "@/ui/panels/shared";
-import { readFile, samePick, outlookWhy, askGap, askGapWord, ASK_GAP_WARN, ASK_GAP_BAD, atMarketAsk, billWords, extendRead, longFor, whyNoSale, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
+import { readFile, samePick, outlookWhy, askGap, askGapWord, ASK_GAP_WARN, ASK_GAP_BAD, atMarketAsk, billWords, covenantLive, dscrLabel, extendRead, longFor, whyNoSale, type FileRead, type Lens, type Move, type Pick, type BenchMode, type LeverKey } from "./read";
 import { Bench, Short } from "./Bench";
 import { StudioCtx, useStudio, useStudioCtx, BuildStage, BuildBench, previewOf } from "./Build";
 import { HistCtx, useHistSel, HistoryStage, HistoryBench } from "./History";
@@ -643,6 +644,9 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   const onSite = !m && !f.leasedFee && siteAtWork(game, bbl);
   const noi = m ? m.noi : ownedHoldingNoiYr(game, parcels, h);
   const cf = noi - debt.dsYr;
+  // FREE RENT ON ITS OWN: the NOI is on contract rents; while a tenant pays none, the building brings in less
+  const freeTo = m ? Math.max(0, ...f.tenants.filter((x) => x.free).map((x) => x.t.freeUntilM!)) : 0;
+  const cfFree = freeTo > 0 ? ownedHoldingNoiYr(game, parcels, h) - debt.dsYr : cf;
   const debtAll = debt.balance + debt.mezz + debt.facility;
   const job = game.developments[bbl];
   const inJob = moneyInJob(game, bbl);
@@ -669,10 +673,11 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
       <Vital q="Value" door={h.sale ? "Sale" : noSale ? undefined : "Sell"} on={bench === "sale"} onClick={noSale && !h.sale ? undefined : door("sale")}
         k={inJob > 0 ? `${m ? "Building" : "Land"} ${usd(value)}, job cost ${usd(inJob)}` : m ? `$${Math.round(value / Math.max(1, rec.bldgArea)).toLocaleString()}/sf, ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}, ${basis}` : cap1(basis)}
         v={usd(value + inJob)}
-        sub={<>{gain !== null && <>Cost {usd(cost)}, {signed(gain)}<br /></>}{equityLine}<br />Range {band(bbl, value)}{noSale && !h.sale && <><br />{noSale}</>}</>} />
+        sub={<>{gain !== null && <>Cost {usd(cost)}, {signed(gain)}<br /></>}{equityLine}{!atCost && <><br />Range {band(bbl, value)}</>}{noSale && !h.sale && <><br />{noSale}</>}</>} />
       <Vital q="NOI" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "Per year, in place" : f.leasedFee ? "Ground rent, per year" : onSite ? "Per year, building site" : "Per year, parking lot"}
         v={usd(noi)} bad={noi < 0}
-        sub={debt.dsYr > 0 ? <>Cash flow <span className={cf < 0 ? "pf-bad" : ""}>{usd(cf)}</span></> : undefined}>
+        sub={debt.dsYr > 0 || cfFree < cf - 1 ? <>{debt.dsYr > 0 && <>Cash flow <span className={cf < 0 ? "pf-bad" : ""}>{usd(cf)}</span></>}
+          {cfFree < cf - 1 && <>{debt.dsYr > 0 && <br />}{usd(cfFree)}/yr until free rent ends, {monthLabel(freeTo)}</>}</> : undefined}>
         {m && <Spark pts={hist.slice(-20).map((x) => x[3])} />}
       </Vital>
       {m ? (
@@ -713,7 +718,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
         <Vital q="Debt" door="Manage" on={bench === "debt"} onClick={f.leasedFee ? () => onDesk("money") : door("debt")}
           k={h.loan ? <>{h.loan.ratePct.toFixed(2)}% {(h.loan.floating ?? h.loan.product === "float") ? "floating" : "fixed"}{debt.dscr !== null && <>, <Gloss term="DSCR" /> {cover(debt.dscr, "x")}</>}</> : debt.facility > 0 ? "Share of portfolio facility" : null}
           v={debtAll > 0 ? usd(debtAll) : "No debt"}
-          bad={debt.sweep || (debt.dscr !== null && debt.minDscr !== null && debt.dscr < debt.minDscr && !!h.loan && game.month >= (h.loan.holidayUntilM ?? h.loan.originM + 12))}
+          bad={debt.sweep || (debt.dscr !== null && debt.minDscr !== null && debt.dscr < debt.minDscr && covenantLive(h.loan, game.month))}
           sub={h.loan ? <>
             {debt.dscr !== null && debt.minDscr !== null && <>Min {debt.minDscr.toFixed(2)}x. </>}
             {debt.ltv !== null && <><Gloss term="LTV" /> {pc0(debt.ltv)}. </>}
@@ -724,7 +729,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
           )}
         </Vital>
       )}
-      <Vital q={b ? "Building" : "Demand"} door={b ? "Manage" : undefined} on={bench === "building"} onClick={b ? door("building") : undefined}
+      <Vital q={b ? "Score" : "Demand"} door={b ? "Manage" : undefined} on={bench === "building"} onClick={b ? door("building") : undefined}
         k={b ? `Class ${b.grade}, ${h.condition} condition` : null} v={`${b ? sp.score : Math.round(demandNow(game, rec))}/100`}
         sub={<>Demand {Math.abs(drift) >= 0.5 ? <span className={drift > 0 ? "pf-good" : "pf-warn"}>{points(drift)}</span> : "flat"} since {START_YEAR}</>}>
         <div className="pf-score" aria-hidden><div style={{ height: `${Math.max(4, Math.min(100, sp.score))}%` }} /></div>
@@ -1224,7 +1229,7 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
 function DebtCardRaw({ f, game, parcels, onBench }: { f: FileRead; game: GameState; parcels: ParcelTable; onBench: OpenBench }) {
   useNativeReads();
   const { h, debt, memo: m, bbl } = f;
-  const loan = h.loan;
+  const loan = h.loan, tested = covenantLive(loan, game.month);
   // one walk of the book's ledgers, when this deed changes
   const ret = useMemo(() => returnsSoFar(game, parcels).find((x) => x.bbl === bbl), [nativeReadsVersion(), game, parcels, bbl]);
   const job = game.developments[bbl];
@@ -1257,9 +1262,9 @@ function DebtCardRaw({ f, game, parcels, onBench }: { f: FileRead; game: GameSta
           <div className="pf-gauges">
             {debt.dscr !== null && debt.minDscr !== null && (
               <div className="pf-gauge">
-                <div className="pf-gauge-top"><span>DSCR, trailing 12 mo</span><b className={debt.dscr < debt.minDscr ? "pf-bad" : ""}>{cover(debt.dscr, "x")}</b></div>
-                <Meter v={debt.dscr} mark={debt.minDscr} max={Math.max(2.5, debt.dscr * 1.1)} bad={debt.dscr < debt.minDscr} />
-                <div className="pf-gauge-sub">{debt.dscr < debt.minDscr ? "Below min" : "Min"} {debt.minDscr.toFixed(2)}x, tested {loan.testM ? "each December" : "quarterly"}{!fallen && debt.dscr >= debt.minDscr ? `. NOI cushion ${pc0(1 - debt.minDscr / debt.dscr)}` : ""}</div>
+                <div className="pf-gauge-top"><span>{dscrLabel(h)}</span><b className={debt.dscr < debt.minDscr ? (tested ? "pf-bad" : "pf-warn") : ""}>{cover(debt.dscr, "x")}</b></div>
+                <Meter v={debt.dscr} mark={debt.minDscr} max={Math.max(2.5, debt.dscr * 1.1)} bad={tested && debt.dscr < debt.minDscr} />
+                <div className="pf-gauge-sub">{debt.dscr < debt.minDscr ? "Below min" : "Min"} {debt.minDscr.toFixed(2)}x, {tested ? `tested ${loan.testM ? "each December" : "quarterly"}` : `first test ${monthLabel(nextCovenantTestMonth(game.month, loan))}`}{!fallen && debt.dscr >= debt.minDscr ? `. NOI cushion ${pc0(1 - debt.minDscr / debt.dscr)}` : ""}</div>
                 {fallen && <div className="pf-gauge-sub pf-warn">{cover(nowCover!, "x")} on in-place NOI, below min</div>}
               </div>
             )}

@@ -33,22 +33,22 @@ File paths are under `broadway-and-wall/`. `panels/` means `src/ui/panels/`.
 | 4. Average pay |  |
 | 5. What you owe, with a fund |  |
 | 6. Competitors overstates your debt |  |
-| 7. A loan offer's LTV and minimum DSCR |  |
-| 8. One building worth two amounts |  |
+| 7. A loan offer's LTV and minimum DSCR | PRTWO |
+| 8. One building worth two amounts | PRTWO |
 | 9. Statement of a building you do not own | #1978 |
 | 10. Lender rates, Capital and City |  |
 | 11. In-place rent against asking or market |  |
 | 12. Two reputations |  |
-| 13. One tenant's share of the space |  |
-| 14. Trailing DSCR of one month |  |
-| 15. The rate cap |  |
+| 13. One tenant's share of the space | Open, needs the engine: TODO.md |
+| 14. Trailing DSCR of one month | PRTWO |
+| 15. The rate cap | PRTWO |
 | 16. Money spent on a job |  |
-| 17. A job's profit |  |
+| 17. A job's profit | PRTWO |
 | 18. Portfolio and the construction loan |  |
-| 19. Building score and Score |  |
-| 20. Tenant shares of rent |  |
-| 21. The map card's value |  |
-| 22. Two contingencies |  |
+| 19. Building score and Score | PRTWO |
+| 20. Tenant shares of rent | PRTWO on the building's page |
+| 21. The map card's value | PRTWO |
+| 22. Two contingencies | PRTWO |
 | 23. Owner type | #1978 |
 | 24. Smaller ones | #1978: the blended cap and the land line |
 

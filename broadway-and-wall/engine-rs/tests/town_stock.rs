@@ -7,7 +7,6 @@ use std::io::Read;
 
 #[cfg_attr(test, test)]
 fn a_thin_class_is_counted_not_topped_up() {
-    assert_eq!(1, 2, "broken on purpose: proof that engine-tests goes red, removed before merging");
     let mut table = String::new();
     flate2::read::GzDecoder::new(&include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz")[..]).read_to_string(&mut table).unwrap();
     assert!(engine_rs::parcels_load(&table).parse::<usize>().unwrap() > 0);

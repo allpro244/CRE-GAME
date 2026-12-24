@@ -12,6 +12,7 @@ import { monthLabel } from "@/shared/types";
 import { nextCovenantTestMonth } from "@/shared/debt";
 import { dscr, equityCureNeed, lenderValue, ltv, ltvTested } from "@/iface/gen/debt";
 import { fundableNow } from "@/iface/gen/credit";
+import { facilityCureNeed, facilityMetrics } from "@/iface/gen/facility";
 import { ownedHoldingValue } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
 
@@ -23,7 +24,13 @@ const AHEAD_M = 12;
 const APPRAISAL_ALPHA = 0.4;
 
 export interface LoanReads { dscr: number | null; ltv: number | null; need: number; lender: number; mark: number; have: number }
+type Facility = NonNullable<GameState["facility"]>;
+/** The portfolio facility in the place of a building: one loan on a pool of them. */
+export const POOL = "facility";
+/** What a test is on, in words: the building's address, or the facility. */
+export const loanName = (bbl: string, addr: (bbl: string) => string): string => bbl === POOL ? "Portfolio facility" : addr(bbl);
 export interface LoanTest {
+  /** The building the loan is on, or POOL. */
   bbl: string;
   kind: "DSCR" | "LTV";
   /** The month the test is made, and the cash is taken. */
@@ -58,6 +65,19 @@ export function testAhead(bbl: string, month: number, loan: Loan, apprM: number 
   return found.sort((a, b) => a.testM - b.testM || b.need - a.need)[0] ?? null;
 }
 
+/**
+ * The facility's first test, or null. It is tested every month once its first year is over (facility.rs tick_facility), so
+ * a pool that fails in that free year loses the cash the month the year ends. Failing already, it has its own row.
+ */
+export function poolTestAhead(month: number, f: Facility, r: { dscr: number | null; ltv: number | null; need: number; have: number }): LoanTest | null {
+  if (f.sweep || f.breachedSince !== undefined || f.accelM !== undefined || (r.dscr !== null && r.dscr <= 0)) return null;
+  const low = r.dscr !== null && r.dscr < f.minDSCR;
+  if (!low && !(r.ltv !== null && r.ltv > f.maxLTV)) return null;
+  const testM = Math.max(month + 1, Math.ceil(f.originM + 12));
+  if (!(r.need > BIG_PAYDOWN * Math.max(1, r.have)) || testM - month > AHEAD_M) return null;
+  return { bbl: POOL, kind: low ? "DSCR" : "LTV", testM, need: Math.round(r.need), have: r.have, at: low ? r.dscr! : r.ltv!, limit: low ? f.minDSCR : f.maxLTV };
+}
+
 const watched = (g: GameState): [string, Loan, number | undefined][] => g.spectator ? [] :
   Object.entries(g.holdings).flatMap(([bbl, h]) => h.loan && h.loan.balance > 0 && !g.workouts?.[bbl] ? [[bbl, h.loan, h.apprM] as [string, Loan, number | undefined]] : []);
 
@@ -79,6 +99,11 @@ export function loanTests(g: GameState, parcels: ParcelTable): LoanTest[] {
     });
     if (t) out.push(t);
   }
+  if (g.facility && !g.spectator) {
+    const m = facilityMetrics(g, parcels);
+    const t = poolTestAhead(g.month, g.facility, { dscr: m.dscr, ltv: m.ltv, need: facilityCureNeed(g, parcels), have: Math.max(0, fundableNow(g, parcels, { allowLoc: false })) });
+    if (t) out.push(t);
+  }
   return out.sort((a, b) => a.testM - b.testM || b.need - a.need);
 }
 
@@ -98,8 +123,9 @@ export function moneyStops(month: number, tests: LoanTest[], talks: GameState["t
   for (const t of Object.values(talks ?? {})) if (t.agreed && contractLastM(t) === month)
     out.set(`contract-last:${t.bbl}`, `${addr(t.bbl)}: last month to close, or lose the ${usd(t.deposit ?? 0)} deposit`);
   for (const t of tests) {
-    out.set(`loan-test:${t.bbl}`, testLine(t, addr(t.bbl)));
-    if (t.testM - 1 === month) out.set(`loan-last:${t.bbl}`, testLine(t, addr(t.bbl)));
+    const line = testLine(t, loanName(t.bbl, addr));
+    out.set(`loan-test:${t.bbl}`, line);
+    if (t.testM - 1 === month) out.set(`loan-last:${t.bbl}`, line);
   }
   return out;
 }
@@ -109,7 +135,7 @@ export const tested = (rule: { money?: string[] }, now: Map<string, string>): st
   const k = rule.money?.find((x) => x.startsWith("loan-last:") && !now.has(x));
   return k && k.replace("loan-last:", "loan-paid:");
 };
-export const testedLine = (key: string, addr: (bbl: string) => string) => `${addr(key.slice(key.indexOf(":") + 1))}: loan tested this month`;
+export const testedLine = (key: string, addr: (bbl: string) => string) => `${loanName(key.slice(key.indexOf(":") + 1), addr)}: loan tested this month`;
 
 const ltvOnBy = new Map<string, boolean>();
 /**
@@ -130,5 +156,15 @@ export async function moneyStopsHeld(from: GameState, month: number, parcels: Pa
     const t = testAhead(bbl, month, loan, apprM, on, { ...reads, need: need ?? 0, have: Math.max(0, have ?? 0) });
     if (t) tests.push(t);
   }));
+  // (a facility swept or called since stops the year by itself: poolTestAhead reads it as the year began)
+  const f = from.facility;
+  if (f && !from.spectator && !from.noAutoCure) {
+    const m = await ask("facilityMetrics", []) as { dscr: number | null; ltv: number | null } | null;
+    if (m && poolTestAhead(month, f, { ...m, need: Infinity, have: 0 })) {
+      const [need, have] = await Promise.all([ask("facilityCureNeed", []) as Promise<number | null>, ask("fundableNow", [{ allowLoc: false }]) as Promise<number | null>]);
+      const t = poolTestAhead(month, f, { ...m, need: need ?? 0, have: Math.max(0, have ?? 0) });
+      if (t) tests.push(t);
+    }
+  }
   return moneyStops(month, tests.sort((a, b) => a.testM - b.testM), from.spectator ? undefined : from.talks, (b) => parcels[b]?.address ?? b);
 }

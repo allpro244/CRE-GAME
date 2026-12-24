@@ -1,7 +1,7 @@
 import { useStore } from "@/state/store";
 import { useNativeReads } from "@/state/nativeReads";
 import { cardHolds, type MoneyCard } from "@/state/moneyCards";
-import { ratioOf } from "@/state/moneyAhead";
+import { loanName, POOL, ratioOf } from "@/state/moneyAhead";
 import { loanLender } from "@/iface/gen/debt";
 import { monthLabel } from "@/shared/types";
 import { Facts, type Fact } from "@/ui/Facts";
@@ -24,9 +24,11 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
   const parcels = useStore((s) => s.parcels);
   const st = useStore.getState();
   const done = () => st.dismissMoneyCard(c.key);
-  const open = (tab: "summary" | "money") => { done(); st.openProperty(c.bbl, tab); };
-  const at = placeName(parcels?.[c.bbl]?.address, c.bbl);
-  const loan = game.holdings[c.bbl]?.loan;
+  const pool = c.bbl === POOL ? game.facility : undefined;
+  const open = (tab: "summary" | "money") => { done(); if (pool) void st.openAttention(`loan-test:${POOL}`); else st.openProperty(c.bbl, tab); };
+  const at = loanName(c.bbl, (b) => placeName(parcels?.[b]?.address, b));
+  const loan = pool ?? game.holdings[c.bbl]?.loan;
+  const lender = pool ? pool.lender : loan ? loanLender(game.holdings[c.bbl].loan!) : "";
   const left = (m: number) => (m <= game.month ? "this month" : `${m - game.month} mo`);
   let kicker = monthLabel(c.m), title = "", sub = "", rows: Fact[] = [], acts: [string, () => void][] = [];
   if (c.kind === "signed" || c.kind === "last") {
@@ -43,8 +45,8 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
   } else if (c.kind === "test") {
     const t = c.test, short = t.need > t.have;
     title = `${c.next ? "Loan test next month" : "Loan failing its test"}, ${at}`;
-    if (loan) kicker = `${loanLender(loan)}, ${kicker}`;
-    sub = short ? "The paydown is more than your cash. If short, nothing is paid and the lender sweeps the building's cash flow."
+    if (loan) kicker = `${lender}, ${kicker}`;
+    sub = short ? `The paydown is more than your cash. If short, nothing is paid and the lender sweeps ${pool ? "every pledged building's" : "the building's"} cash flow.`
       : "The paydown comes out of your cash unless income or value recovers first. You can pay down, refinance or sell before then.";
     rows = [
       ["Test", `${monthLabel(t.testM)}, ${left(t.testM)}`],
@@ -58,7 +60,7 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     acts = [["Pay down or refinance", () => open("money")], ["Turn off automatic paydown", () => { done(); st.setAutoCure(false); }]];
   } else {
     title = `Loan paid down, ${at}`;
-    if (loan) kicker = `${loanLender(loan)}, ${kicker}`;
+    if (loan) kicker = `${lender}, ${kicker}`;
     sub = "The loan failed a test. The paydown came out of your cash.";
     rows = [["Paid", usd(c.paid), "neg"], loan && ["Loan balance", usd(loan.balance)], ["Cash", usd(game.cash)]];
     acts = [["Open loan", () => open("money")]];

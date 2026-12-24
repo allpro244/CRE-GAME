@@ -9,7 +9,7 @@
 import type { GameState, Loan } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import { ownedHoldingValue } from "@/iface/gen/value";
-import { contractLastM, loanTests, moneyStops, BIG_PAYDOWN, type LoanTest } from "@/state/moneyAhead";
+import { contractLastM, loanTests, moneyStops, BIG_PAYDOWN, POOL, type LoanTest } from "@/state/moneyAhead";
 import { settleReads } from "@/state/nativeReads";
 import { useStore } from "@/state/store";
 import { placeName } from "@/ui/placeName";
@@ -65,7 +65,7 @@ export function testCards(g: GameState, tests: LoanTest[], before: ReadonlySet<s
 
 /** Whether a card still says something true and open: a contract closed or a loan repaid since takes its card away. */
 export function cardHolds(c: MoneyCard, g: GameState): boolean {
-  return c.kind === "signed" || c.kind === "last" ? !!g.talks?.[c.bbl]?.agreed : c.kind === "test" ? !!g.holdings[c.bbl]?.loan && !g.noAutoCure : true;
+  return c.kind === "signed" || c.kind === "last" ? !!g.talks?.[c.bbl]?.agreed : c.kind === "test" ? !!(c.bbl === POOL ? g.facility : g.holdings[c.bbl]?.loan) && !g.noAutoCure : true;
 }
 
 let facts: Facts | null = null;

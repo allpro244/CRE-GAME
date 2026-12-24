@@ -193,6 +193,24 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                 format!("Fund owes you {}, limit {}. {tail}", money(adv), money(cap))) });
         }
     }
+    // A FUND ABOUT TO CLOSE (late game 3): your share is due in cash that day, and without it the fund and its legal fee
+    // are gone. Up from a year before, as a loan coming due is; short of the money, it stops the clock, and again near the end.
+    if let Some(r) = s.fundRaise.as_ref() {
+        use crate::month::fundraise::{FUND_GP_COINVEST, RAISE_M};
+        let close = r.m.0 + RAISE_M;
+        if close - month <= BALLOON_NOTICE_M {
+            let due = round(r.target.0 * FUND_GP_COINVEST);
+            let short = due - max(0.0, s.cash.0);
+            // (a fund still running holds the next one's closing until it is wound up: fundraise.rs tick_fund_raise)
+            let held = s.fund.as_ref().and_then(|f| f.val()).is_some_and(|f| f.settled != Some(true));
+            let when = if held && close <= month { "when your current fund is wound up".to_string() } else { month_label(close) };
+            let near = close - month <= 3.0;
+            let stage = if short <= 0.0 { "ready" } else if near { "near" } else { "short" };
+            let tail = if short > 0.0 { format!("{} short. Without it there is no fund", money(short)) } else { "you have it".to_string() };
+            out.push(Item { soft: Some(short <= 0.0), critical: crit_or_none(short > 0.0 && near), last_m: if close > month { Some(close - 1.0) } else { None },
+                ..item(format!("fund-close:{}:{stage}", ns(r.m.0)), format!("Fund closes {when}. Up to {} of your own cash due, {tail}", money(due))) });
+        }
+    }
     for li in &listings {
         if li.reason.as_ref().map(|r| r.as_str()) != Some("receiver") || li.listedM.0 != month || s.holdings.get(&li.bbl).is_some() || watched(s, &li.bbl) { continue; }
         let off = match li.mark { Some(m) if m.0 > 0.0 => round((1.0 - li.ask.0 / m.0) * 100.0), _ => 0.0 };
@@ -564,7 +582,7 @@ pub fn stop_at(rule: &StopRule, cur: &mut GameState, p: Option<&P>) -> Option<It
         }
     };
     let due: Vec<Item> = items.into_iter().filter(|a| counts(a) && match a.last_m {
-        Some(l) => (month >= l && !rule.due_at_start.contains(&a.key)) || (a.key.starts_with("loi:") && !rule.before.contains(&a.key)),
+        Some(l) => (month >= l && !rule.due_at_start.contains(&a.key)) || ((a.key.starts_with("loi:") || a.key.starts_with("fund-close:")) && !rule.before.contains(&a.key)),
         None => !rule.before.contains(&a.key),
     }).collect();
     due.iter().find(|a| a.critical == Some(true)).cloned().or_else(|| due.into_iter().next())

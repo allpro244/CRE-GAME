@@ -11,6 +11,7 @@ const stub = (names, from) => `const w = globalThis.__w; ${names.map((n) => `exp
 const stubs = {
   "@/iface/gen/debt": stub(["dscr", "ltv", "lenderValue", "equityCureNeed", "ltvTested"], (n) => `(...a) => w.${n}(...a)`),
   "@/iface/gen/credit": stub(["fundableNow"], (n) => `(...a) => w.${n}(...a)`),
+  "@/iface/gen/facility": stub(["facilityMetrics", "facilityCureNeed"], (n) => `(...a) => w.${n}(...a)`),
   "@/iface/gen/value": stub(["ownedHoldingValue"], (n) => `(...a) => w.${n}(...a)`),
   "@/state/store": `export const useStore = { getState: () => ({}), setState() {}, subscribe() {} };`,
   "@/state/nativeReads": `export const settleReads = async (f) => f();`,
@@ -61,6 +62,26 @@ asked.length = 0;
 assert.deepEqual([...(await M.moneyStopsHeld({ ...g, noAutoCure: true }, 4, {}, ask)).keys()], ["contract-last:c"]);
 assert.equal(asked.length, 0);
 assert.equal((await M.moneyStopsHeld({ ...g, spectator: true }, 4, {}, ask)).size, 0);
+
+// THE PORTFOLIO FACILITY: tested every month once its first year is over, so one that fails in that year is said ahead
+const pool = (x = {}) => ({ balance: 5e6, minDSCR: 1.25, maxLTV: 0.7, originM: 0, lender: "Harbor Trust", recourse: false, bbls: ["b"], ...x });
+const weak = { dscr: 1.0, ltv: 0.6, need: 900_000, have: 1e6 };
+const p1 = M.poolTestAhead(4, pool(), weak);
+assert.deepEqual(p1, { bbl: "facility", kind: "DSCR", testM: 12, need: 900_000, have: 1e6, at: 1.0, limit: 1.25 });
+assert.equal(M.poolTestAhead(20, pool(), weak).testM, 21, "after its first year, next month");
+assert.equal(M.poolTestAhead(4, pool(), { ...weak, dscr: 1.4 }), null, "a pool that passes says nothing");
+assert.equal(M.poolTestAhead(4, pool(), { ...weak, dscr: 1.4, ltv: 0.8 }).kind, "LTV");
+assert.equal(M.poolTestAhead(4, pool(), { ...weak, need: 20_000 }), null, "a small paydown is not worth a card");
+assert.equal(M.poolTestAhead(4, pool(), { ...weak, dscr: -0.1 }), null, "no paydown passes a pool that loses money");
+assert.equal(M.poolTestAhead(20, pool({ sweep: true, breachedSince: 19 }), weak), null, "one in breach has its own row");
+const gp = { month: 4, seed: 1, cash: 1e6, holdings: {}, talks: {}, facility: pool() };
+Object.assign(w, { facilityMetrics: () => ({ dscr: 1.0, ltv: 0.6 }), facilityCureNeed: () => 900_000, fundableNow: () => 1e6 });
+assert.deepEqual(M.loanTests(gp, {}), [p1]);
+assert.deepEqual([...M.moneyStops(11, [p1], undefined, addr).entries()], ["test", "last"].map((k) => [`loan-${k}:facility`, "Portfolio facility: Jan 2001 DSCR test takes about $900K of cash"]));
+const askPool = async (n) => ({ facilityMetrics: { dscr: 1.0, ltv: 0.6 }, facilityCureNeed: 900_000, fundableNow: 1e6 })[n];
+assert.deepEqual([...(await M.moneyStopsHeld(gp, 11, {}, askPool)).keys()], ["loan-test:facility", "loan-last:facility"]);
+assert.equal(M.cardHolds(M.testCards(gp, [p1], new Set())[0], gp), true);
+assert.equal(M.cardHolds(M.testCards(gp, [p1], new Set())[0], { ...gp, facility: undefined }), false, "repaid, its card goes");
 
 // one card an event
 const kinds = (a, b) => M.eventsBetween(M.factsOf(a), b).map((c) => c.kind);

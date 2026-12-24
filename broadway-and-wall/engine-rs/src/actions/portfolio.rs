@@ -421,7 +421,7 @@ fn buy_portfolio(s: &mut GameState, p: &P, id: &str, price: Option<f64>) -> Outc
     let receiver_for = if pf.reo == Some(true) { pf.sellerLender.clone() } else { None };
     for (b, v) in &vals {
         let share = max(1000.0, round(struck * (v / tot)));
-        let o = super::purchase::Opts { entity: false, no_exchange: true, receiver_for: receiver_for.clone() };
+        let o = super::purchase::Opts { entity: false, no_exchange: true, receiver_for: receiver_for.clone(), unfunded: false };
         if let Err(e) = super::purchase::execute_purchase(&mut cur, p, b, share, "cash", true, 1.0, &o) {
             return Outcome::err(format!("Not every deed could transfer ({e}). Nothing was bought."));
         }

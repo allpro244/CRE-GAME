@@ -4,13 +4,14 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 
 ## The late game (2026-12-24, FINDINGS_LATE_GAME.md)
 Engine needs, found from the screens:
-- [ ] Buying a whole firm with a loan on each building stops at the first loan the lender will not close, however much cash there is, and says "$0K short" (`engine-rs/src/actions/takeprivate.rs`, `best_product` and `run_close`): Town 12007 year 20, Brannock and Fairlead. That building should close at all cash. The desk now offers all cash instead.
-- [ ] Terms that are short count every building after the first refusal at all cash, so the cash needed is overstated (same file, `run_close`). The Firms for sale list says so on hover.
+- [x] Buying a whole firm with a loan on each building stopped at the first loan refused. That building now takes the next lender's loan, or closes in cash (#PR2).
+- [x] Terms that are short say what the closing takes with its loans, tenant deposits counted in (#PR2).
 - [x] A bankruptcy stops you only for a tenant that pays 10% or more of all your rent, apartments counted; the month's small ones are one line of news (finding 4, #1986).
-- [ ] A fund about to close needs a warning: an Open items row with your share due and the date (`engine-rs/src/month/fundraise.rs`; finding 3). $1.84M and $4.98M were lost with one line of news.
+- [x] A fund about to close is in Open items from a year before, with your share due, the date and what you are short. Short, it stops the clock when it comes up and again 3 months before (finding 3, #PR2).
+- [ ] A raise can still be shelved without warning in a month when no property sells or loans cost more than buildings earn. The legal fee is lost.
 - [x] Builders do not run out of names: once the plain ones are taken they trade under the founder's full name, then two partners' (finding 6, #1986).
 
-- [ ] Not built from the report: goals for later years, a takeover with lenders and tenants reacting, a voice in the city, and a small town that keeps trading (top 10 items 2, 4, 6, 7, 9 and 10).
+- [ ] Not built from the report: goals for later years, a takeover with lenders and tenants reacting, a voice in the city, and a small town that keeps trading (top 10 items 4, 6, 7 and 10).
 - [ ] Next 3 years holds rents and rates at today's and leaves out what a new loan's payment adds. The line of credit is not counted.
 - [ ] The rebuild study prices one building per lot, the one the land price rests on, at standard quality. Other uses and sizes are on the Build desk only once the lot is clear.
 - [ ] None of the late game screens has been seen in the Windows app, only in a cloud browser on the native engine.
@@ -19,7 +20,7 @@ Engine needs, found from the screens:
 - [x] "Call me in undefined 2009": the owner names a whole month (`engine-rs/src/month/stance.rs`, #1986).
 - [ ] A building's To do list still offers what can't be done: Renovate on a full building, Renew before the tenant has written (first time player 12; `src/ui/panels/file/read.ts`).
 - [ ] The loan to value warning works out next January's appraisal with the engine's weight copied into the page (`APPRAISAL_ALPHA`, `src/state/moneyAhead.ts`). An engine read of the next appraisal would remove the copy.
-- [ ] The portfolio facility's own tests have no early warning, only the row once it is in breach.
+- [x] The portfolio facility's first test is warned of through its free first year, on the same card as a building loan's (#PR2). After that year it is tested every month, so a pool that slips under in the month itself is only told as it happens.
 - [ ] Next and Previous on a building for sale (click count 10).
 - [ ] The cards, the month's message and the T key were seen in a cloud browser with the native engine behind the page, not yet in the Windows app.
 

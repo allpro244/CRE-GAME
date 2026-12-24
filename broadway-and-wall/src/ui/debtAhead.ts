@@ -108,7 +108,7 @@ export function debtAhead(g: GameState, parcels: ParcelTable) {
   const due = loansDue(g, parcels), near = nearLimits(g, parcels);
   const soon = new Set(due.filter((d) => d.dueM <= g.month + 12).map((d) => d.bbl));
   // a loan repaid within the year is not also cured; one that cannot be cured starts a cash sweep and takes no cash
-  const tests = g.noAutoCure ? 0 : loanTests(g, parcels).reduce((n, t) => n + (t.need <= t.have && !soon.has(t.bbl) ? t.need * yourPart(g, g.holdings[t.bbl]) : 0), 0);
+  const tests = g.noAutoCure ? 0 : loanTests(g, parcels).reduce((n, t) => n + (t.need <= t.have && !soon.has(t.bbl) ? t.need * (g.holdings[t.bbl] ? yourPart(g, g.holdings[t.bbl]) : 1) : 0), 0);
   const jobs = Object.values(g.developments ?? {}).map((d) => ({
     left: Math.max(0, d.equityBudget - d.equitySpent) * (g.holdings[d.bbl] ? yourPart(g, g.holdings[d.bbl]) : 1), endM: d.deliverM,
   }));

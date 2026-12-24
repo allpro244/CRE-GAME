@@ -29,7 +29,10 @@ pub(super) fn fundable(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
 
 /// executePurchase's entity-deal terms (takeprivate.ts, portfoliosale.ts).
 #[derive(Clone, Debug, Default)]
-pub struct Opts { pub entity: bool, pub no_exchange: bool, pub receiver_for: Option<String> }
+pub struct Opts { pub entity: bool, pub no_exchange: bool, pub receiver_for: Option<String>,
+    /// Priced, not paid: what the owner lacks is left as cash below zero, on a copy that is thrown away (takeprivate.rs
+    /// counts what a closing takes this way). Its lenders read a net worth that is no richer for it.
+    pub unfunded: bool }
 
 /// actions.ts executePurchase: refused, the state is as it was handed (with what reading it wrote, as TS's).
 #[allow(clippy::too_many_arguments)]
@@ -81,7 +84,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         return Err(if co_share != 0.0 { format!("The fund's {}% of this deal is {}, more than its cash and uncalled commitments.", pct(co_share), money(sq.fund_part)) }
             else { format!("This deal needs {} from the fund, more than its cash and uncalled commitments.", money(bq.equity)) });
     }
-    if sq.sponsor_short {
+    if sq.sponsor_short && !o.unfunded {
         let purse = fundable(s, p);
         return Err(if co_share != 0.0 { format!("Your {}% of this deal is {} and you can raise {} from cash and your line of credit.", pct(1.0 - co_share), money(sq.sponsor_part), money(purse)) }
             else { format!("This deal needs {} {} and you can raise {} from cash and your line of credit.", money(bq.equity), if product == "cash" { "in cash" } else { "of equity" }, money(purse)) });
@@ -100,7 +103,8 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         }
         fund::move_fund_cash(n.fund.as_mut().unwrap().val_mut().unwrap(), -sq.fund_part, "purchase");
     }
-    if !from_fund { let mut dv = DeskViews::new(p); let mut snap = TownSnap::new(n, p); credit::fund_cash_need(n, &mut dv, p, &mut snap, sq.sponsor_part, true); }
+    if o.unfunded { n.cash.0 -= sq.sponsor_part.ceil(); }
+    else if !from_fund { let mut dv = DeskViews::new(p); let mut snap = TownSnap::new(n, p); credit::fund_cash_need(n, &mut dv, p, &mut snap, sq.sponsor_part, true); }
     let points_fee = bq.points_fee;
     if co_share != 0.0 {
         let fund_pts = round(points_fee * co_share);
@@ -292,6 +296,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         entity: o.get("entity").and_then(Value::as_bool).unwrap_or(false),
         no_exchange: o.get("noExchange").and_then(Value::as_bool).unwrap_or(false),
         receiver_for: o.get("receiverFor").and_then(Value::as_str).map(String::from),
+        unfunded: false,
     };
     let (bbl, price, product, off) = (arg_str(a, 0).to_string(), arg_num(a, 1).unwrap_or(f64::NAN), arg_str(a, 2).to_string(), arg_bool(a, 3));
     let lev = arg_num(a, 4).unwrap_or(1.0);

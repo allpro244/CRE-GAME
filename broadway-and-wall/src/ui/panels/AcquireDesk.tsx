@@ -1,6 +1,6 @@
 import { cashWords, closing, closingWords } from "@/ui/saleClose";
 import { approachLive, approachLastM } from "@/iface/gen/acquire";
-import { useNativeReads } from "@/state/nativeReads";
+import { readThen, useNativeReads } from "@/state/nativeReads";
 import { FirmLink } from "@/ui/FirmLink";
 // Buy, sell, list, ground lease, disclosed roll, vacant possession.
 // Extracted from ParcelDesk so the property shell stays readable.
@@ -310,6 +310,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
     return (bestPlan(game, parcels, r, planRec)?.label ?? "").split(" · ")[0];
   };
   if (sale) {
+    const counterNow = counter || (sale.offer ? counterFrom(sale.ask, sale.offer.price) : 0);
     // Same waterfall the close runs — stack, kicker, break fee, release, investors, tax.
     const tq = sale.offer && parcels ? saleProceedsToSeller(game, parcels, holding, sale.offer.price) : null;
     const closeNet = (px: number) => (parcels ? closing(game, parcels, holding, px) : { you: 0, fund: 0, share: 0, name: "" });
@@ -393,7 +394,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                           {b.counterM !== game.month && (sale.round ?? 0) === 0 && (
                             <button className={"btn-mini" + (counterOn === i ? " on" : "")}
                               title={`Private counter to ${b.name}`}
-                              onClick={() => { setCounterOn(counterOn === i ? null : i); setCounterPx(counterFrom(sale.ask, b.price)); }}>
+                              onClick={() => (counterOn === i ? setCounterOn(null) : readThen(() => counterFrom(sale.ask, b.price), (px) => { setCounterPx(px); setCounterOn(i); }))}>
                               Counter
                             </button>
                           )}
@@ -510,7 +511,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
               <>
                 <Slider
                   label="Counter"
-                  value={counter || counterFrom(sale.ask, sale.offer.price)}
+                  value={counterNow}
                   min={counterBounds.min}
                   max={counterBounds.max}
                   step={counterBounds.step}
@@ -527,8 +528,8 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                   hint="One counter a month. Buyer may raise, hold or withdraw."
                 />
                 <div className="btn-row">
-                  <button className="btn" onClick={() => counterSale(bbl, counter || counterFrom(sale.ask, sale.offer!.price))}>
-                    Counter at {usd(counter || counterFrom(sale.ask, sale.offer.price))}
+                  <button className="btn" disabled={!counterNow} onClick={() => counterSale(bbl, counterNow)}>
+                    Counter at {usd(counterNow)}
                   </button>
                 </div>
               </>

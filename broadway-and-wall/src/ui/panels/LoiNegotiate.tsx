@@ -20,7 +20,7 @@ import { usd, sf, pctSigned } from "@/ui/format";
 import { Row } from "@/ui/panels/shared";
 import { Gloss } from "@/ui/Glossary";
 import { CREDIT_WORDS } from "@/ui/advisor";
-import { useNativeReads } from "@/state/nativeReads";
+import { readThen, useNativeReads } from "@/state/nativeReads";
 
 export function loiMarketPsf(
   game: GameState, parcels: ParcelTable, loi: LOI, basis: RentBasis = "face",
@@ -240,7 +240,7 @@ export function LoiCounterDraft({
   const [cRent, setCRent] = useState(+(initial?.rentPsf ?? loi.rentPsf).toFixed(2));
   const [cTi, setCTi] = useState(initial?.tiPsf ?? loi.tiPsf);
   const [cFree, setCFree] = useState(initial?.freeM ?? loi.freeM);
-  const [cBump, setCBump] = useState(initial?.bumpPct ?? bumpOf(loi));
+  const [cBump, setCBump] = useState(initial?.bumpPct ?? loi.bumpPct ?? DEFAULT_BUMP_PCT);
   const [cTerm, setCTerm] = useState(initial?.termM ?? loi.termM);
   const openTerm = loi.openTermM ?? loi.termM;
   // EVERYTHING ON THIS CARD IS STRUCK OVER THE TERM ON THE DIAL, not the term
@@ -368,14 +368,13 @@ export function LoiCounterDraft({
             type="button"
             className="btn"
             onClick={() => {
-              const theirNe = openingNe(loi);
-              let lo = 0.3 * cRent, hi = 2 * Math.max(cRent, market);
-              for (let i = 0; i < 40; i++) {
-                const mid = (lo + hi) / 2;
-                if (netEffectivePsf(view, mid, 0, cFreeC, cBump) < theirNe) lo = mid; else hi = mid;
-              }
-              setCTi(0);
-              setCRent(Math.floor(((lo + hi) / 2) * 4) / 4);
+              // net effective rent moves in a straight line with the rent, so two readings of it give the rent that matches
+              const lo = 0.3 * cRent, hi = 2 * Math.max(cRent, market);
+              readThen(() => ({ ne: openingNe(loi), a: netEffectivePsf(view, lo, 0, cFreeC, cBump), b: netEffectivePsf(view, hi, 0, cFreeC, cBump) }), ({ ne, a, b }) => {
+                const rent = b > a ? lo + ((ne - a) / (b - a)) * (hi - lo) : cRent;
+                setCTi(0);
+                setCRent(Math.floor(Math.min(hi, Math.max(lo, rent)) * 4) / 4);
+              });
             }}
           >
             No TI, lower rent

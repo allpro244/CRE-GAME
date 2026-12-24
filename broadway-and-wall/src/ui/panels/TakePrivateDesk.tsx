@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
@@ -6,11 +6,15 @@ import { takePrivateQuote, takePrivateTerms } from "@/iface/gen/takeprivate";
 import type { TakePrivateTerms } from "@/shared/types/engine/takeprivate";
 import { productById } from "@/iface/gen/debt";
 import { usd, sf } from "@/ui/format";
-import { SECTOR_LABEL } from "@/shared/market";
+import { standsAs } from "@/ui/panels/shared";
 import { Gloss } from "@/ui/Glossary";
 import { plain } from "@/ui/panels/markets/Today";
 import { useNativeReads } from "@/state/nativeReads";
-import { nativeReadsVersion } from "@/iface/runtime";
+import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
+import { settleReads } from "@/state/nativeReads";
+import { labelOf } from "@/iface/gen/storyline";
+import { DataTable, type Col } from "@/ui/kit/DataTable";
+import { Facts } from "@/ui/Facts";
 
 // THE ENTITY DESK. Buying a competitor whole — their book, their tenants and
 // their cash, their paper paid off at the table. Everything on this card is
@@ -35,25 +39,49 @@ const overWord = (premium: number, digits = 0) => {
 /** How many of the firm's buildings the terms count with no loan. */
 const asCash = (t: TakePrivateTerms) => t.legs.filter((l) => l.product === "cash").length;
 
+/** The firm whose desk opens unfolded, and how the list priced it: the one picked off the For sale list. */
+let wanted: { id: string; how: "cash" | "debt" } | null = null;
+
 export function TakePrivateDesk({ firmId }: { firmId: string }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const focus = useStore((s) => s.focus);
   const takePrivate = useStore((s) => s.takePrivate);
-  const q = useMemo(() => takePrivateQuote(game, parcels, firmId), [nativeReadsVersion(), game, parcels, firmId]);
-  const [open, setOpen] = useState(false);
-  const [financing, setFinancing] = useState<"cash" | "debt">("debt");
+  const { value: q, pending: quoting } = useMemo(() => withReadStatus(() => takePrivateQuote(game, parcels, firmId)), [nativeReadsVersion(), game, parcels, firmId]);
+  const [open, setOpen] = useState(() => wanted?.id === firmId);
+  const [financing, setFinancing] = useState<"cash" | "debt">(() => (wanted?.id === firmId ? wanted.how : "debt"));
   const [offer, setOffer] = useState<number | null>(null);
-  const [terms, setTerms] = useState<{ key: string; t: TakePrivateTerms } | null>(null);
+  // WHAT WAS ASKED, NOT WHAT CAME BACK: the engine answers a moment after the click, and the answer kept from the click
+  // itself was an empty one (price $0, nothing short, Buy live). So the terms are read again until they are this month's.
+  const [asked, setAsked] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const room = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (wanted?.id !== firmId) return;
+    setFinancing(wanted.how);
+    wanted = null;
+    setOpen(true);
+    const at = window.setTimeout(() => room.current?.scrollIntoView({ block: "start" }), 160);   // after the firm's own card is in view
+    return () => window.clearTimeout(at);
+  }, [firmId]);
+  const price = q ? Math.min(offer ?? q.ask, q.ask) : 0;
+  const keyOf = (how: "cash" | "debt") => `${game.month}:${firmId}:${how}:${price}`;
+  const key = keyOf(financing);
+  const wants = !!q && asked === key;
+  const { value: read, pending } = useMemo(() => withReadStatus(() => (wants ? takePrivateTerms(game, parcels, q!, price, financing) : null)),
+    [nativeReadsVersion(), game, parcels, key, wants]);
+  const t = wants && !pending && !quoting ? read : null;
+  // one building's loan refused stops the whole closing, however much cash you have: say when all cash would close
+  const { value: inCash, pending: inCashLate } = useMemo(() => withReadStatus(() => (t && t.short > 0 && financing === "debt" ? takePrivateTerms(game, parcels, q!, price, "cash") : null)),
+    [nativeReadsVersion(), game, parcels, t, price, financing]);
+  const cashCloses = !!inCash && !inCashLate && inCash.short <= 0;
   if (!q) return null;
-  const price = Math.min(offer ?? q.ask, q.ask);
-  const key = `${game.month}:${firmId}:${financing}:${price}:${Math.round(game.cash)}`;
-  const t = terms?.key === key ? terms.t : null;
   const approached = game.takePrivate?.offer?.firmId === firmId && game.month <= game.takePrivate.offer.expiresM;
 
   return (
-    <div onClick={(e) => e.stopPropagation()}>
+    <div ref={room} onClick={(e) => e.stopPropagation()}>
       <button type="button" className="tb-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span>Take private</span>
         <span>{q.available ? `${approached ? "Offered to you, " : ""}${usd(q.ask)}` : "Not available"}. <u>{open ? "Hide" : "Show"}</u></span>
@@ -84,7 +112,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
               {q.deeds.slice(0, 12).map((d) => (
                 <tr key={d.bbl}>
                   <td><button type="button" className="tb-link" onClick={() => focus(d.bbl, true)}>{d.address}</button></td>
-                  <td>{d.land ? "Land" : SECTOR_LABEL[d.cls as keyof typeof SECTOR_LABEL] ?? d.cls}</td>
+                  <td>{standsAs(game, parcels, d.bbl)}</td>
                   <td className="n">{d.land ? "" : sf(d.sf)}</td>
                   <td className="n">{d.land ? "" : `${(d.occ * 100).toFixed(0)}%`}</td>
                   <td className="n">{d.land ? "" : usd(d.noi)}</td>
@@ -110,8 +138,8 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
                     <option value="debt">New loan on each building</option>
                     <option value="cash">All cash and available credit</option>
                   </select>
-                  <button className="btn" onClick={() => setTerms({ key, t: takePrivateTerms(game, parcels, q, price, financing) })}>
-                    Calculate terms
+                  <button className="btn" disabled={quoting || (wants && !t)} onClick={() => setAsked(key)}>
+                    {wants && !t ? "Calculating" : "Calculate terms"}
                   </button>
                 </div>
                 <div className="tb-more">{usd(q.ask)} or more is accepted. Below it, no talks for 1 yr. Below {usd(q.ask * 0.9)}, 2 yr.</div>
@@ -119,14 +147,21 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
               {t && <TermsSheet game={game} t={t} asksLoans={financing === "debt"} />}
               {t && (
                 <div className="btn-row" style={{ margin: 0, alignItems: "center" }}>
-                  <button className="btn btn-buy" disabled={t.short > 0}
-                    onClick={() => takePrivate(firmId, price, financing)}>
+                  <button className="btn btn-buy" disabled={t.short > 0 || busy} onClick={() => setConfirming(true)}>
                     {price < q.ask ? `Offer ${usd(price)}` : `Buy for ${usd(price)}`}
                   </button>
                   {t.short > 0
-                    ? <span className="neg">Short {usd(t.short)}</span>
+                    ? cashCloses
+                      ? <><span>A loan was refused. All cash and credit needs {usd(inCash.need)}.</span>
+                        <button type="button" className="btn" onClick={() => { setFinancing("cash"); setAsked(keyOf("cash")); }}>Use all cash</button></>
+                      : <span className="neg">Short {usd(t.short)}</span>
                     : price < q.ask ? <span className="neg">Below asking, will be refused</span> : null}
                 </div>
+              )}
+              {t && confirming && t.short <= 0 && (
+                <BuyFirmConfirm name={q.name} price={price} buildings={q.deeds.length} t={t} refused={price < q.ask}
+                  onCancel={() => setConfirming(false)}
+                  onConfirm={() => { setConfirming(false); setBusy(true); void Promise.resolve(takePrivate(firmId, price, financing)).finally(() => setBusy(false)); }} />
               )}
             </>
           )}
@@ -135,6 +170,90 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
     </div>
   );
 }
+
+/** The last look before a whole firm is bought: what it takes and what it leaves you. */
+function BuyFirmConfirm({ name, price, buildings, t, refused, onConfirm, onCancel }: {
+  name: string; price: number; buildings: number; t: TakePrivateTerms; refused: boolean; onConfirm: () => void; onCancel: () => void;
+}) {
+  return (
+    <div className="modal-backdrop modal-layer-decision">
+      <div className="modal" role="dialog" aria-modal="true">
+        <div className="modal-title">{refused ? "Offer" : "Buy firm for"} {usd(price)}</div>
+        <div className="modal-sub">
+          {name}, {buildings} propert{buildings === 1 ? "y" : "ies"}. {refused ? "Below asking. The firm will refuse and end talks for at least 1 yr." : "This cannot be undone."}
+        </div>
+        <Facts rows={[
+          ["Cash and credit needed", usd(t.need)],
+          ["Left after closing", usd(t.purse - t.need), t.purse - t.need < 0.05 * t.purse ? "warn" : ""],
+          t.loans > 0 && ["New mortgages", usd(t.loans)],
+        ]} />
+        <div className="modal-actions">
+          <button className="btn btn-buy" onClick={onConfirm}>{refused ? "Send offer" : "Buy firm"}</button>
+          <button className="btn" onClick={onCancel}>Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface SaleRow { id: string; name: string; kind: string; n: number; gross: number; debt: number; cash: number; ask: number; premium: number; need: number | null; short: boolean; how: "cash" | "debt" }
+
+/** What each firm's closing takes, asked one firm at a time: each is a closing run on a copy, and a month waits behind it. */
+const closings = new WeakMap<GameState, Map<string, { t: TakePrivateTerms; how: "cash" | "debt" }>>();
+
+/** Every firm whose owners would sell it whole today, the ones you can pay for first. */
+export function FirmsForSale({ q: search = "", onOpen }: { q?: string; onOpen: (id: string) => void }) {
+  useNativeReads();
+  const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels)!;
+  const [, drawAgain] = useState(0);
+  const { value: quotes, pending } = useMemo(() => withReadStatus(() => (game.rivals ?? []).filter((r) => r.failedM === undefined)
+    .flatMap((r) => { const q = takePrivateQuote(game, parcels, r.id); return q?.available ? [{ q, kind: labelOf(game, r) }] : []; })),
+  [nativeReadsVersion(), game, parcels]);
+  let got = closings.get(game);
+  if (!got) closings.set(game, got = new Map());
+  const have = got;
+  useEffect(() => {
+    if (pending) return;
+    let on = true;
+    const live = () => on && useStore.getState().game === game;
+    void (async () => {
+      // the smallest first: what they need decides which are within reach
+      for (const { q } of quotes.slice().sort((a, b) => a.q.ask - b.q.ask)) {
+        if (have.has(q.firmId)) continue;
+        const t = await settleReads(() => takePrivateTerms(game, parcels, q, q.ask, "debt"), live);
+        if (!t) return;
+        // (a loan refused on one building stops that closing: all cash may still go through)
+        const c = t.short > 0 ? await settleReads(() => takePrivateTerms(game, parcels, q, q.ask, "cash"), live) : null;
+        if (c === undefined) return;
+        have.set(q.firmId, c && c.short <= 0 ? { t: c, how: "cash" } : { t, how: "debt" });
+        if (on) drawAgain((n) => n + 1);
+      }
+    })();
+    return () => { on = false; };
+  }, [pending, game, parcels]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const needle = search.trim().toLowerCase();
+  const rows: SaleRow[] = quotes.filter(({ q }) => !needle || q.name.toLowerCase().includes(needle)).map(({ q, kind }) => {
+    const got = have.get(q.firmId), t = got?.t;
+    return { id: q.firmId, name: q.name, kind, n: q.deeds.length, gross: q.gross, debt: q.debt, cash: q.cash, ask: q.ask, premium: Math.round((q.premium - 1) * 1000) / 1000 || 0, need: t ? t.need : null, short: !!t && t.short > 0, how: got?.how ?? "debt" };
+  });
+  return (
+    <DataTable id="firms-for-sale" cols={SALE_COLS} rows={rows} rowKey={(r) => r.id} initialSort={{ col: "need", dir: 1 }}
+      empty={pending ? "Loading" : needle ? "No firm by that name" : "None"} onRow={(r) => { wanted = { id: r.id, how: r.how }; onOpen(r.id); }} />
+  );
+}
+const SALE_COLS: Col<SaleRow>[] = [
+  { id: "name", label: "Firm", get: (r) => r.name },
+  { id: "kind", label: "Type", get: (r) => r.kind },
+  { id: "n", label: "Properties", get: (r) => r.n, fmt: "n" },
+  { id: "ask", label: "Asking", get: (r) => r.ask, fmt: "usd" },
+  { id: "need", label: "Cash needed", title: "Cash and credit, with new loans where lenders offer them. Red: more than you have, with most buildings counted at all cash", get: (r) => r.need, fmt: "usd",
+    cell: (r) => (r.need === null ? "" : usd(r.need)), tone: (r) => (r.short ? "neg" : undefined) },
+  { id: "gross", label: "Appraised", title: "Appraised value of its properties", get: (r) => r.gross, fmt: "usd" },
+  { id: "debt", label: "Debt", title: "Repaid at closing", get: (r) => r.debt, fmt: "usd" },
+  { id: "cash", label: "Its cash", title: "Transfers to you", get: (r) => r.cash, fmt: "usd" },
+  { id: "premium", label: "Premium", title: "Asking price over appraised value less debt", get: (r) => r.premium, fmt: "pctd", hidden: true },
+];
 
 function TermsSheet({ game, t, asksLoans }: { game: GameState; t: TakePrivateTerms; asksLoans: boolean }) {
   useNativeReads();

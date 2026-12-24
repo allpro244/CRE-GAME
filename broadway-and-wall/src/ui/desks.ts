@@ -1,5 +1,5 @@
 import { debtBook } from "@/ui/kit/derive";
-import type { GameState } from "@/shared/engineTypes";
+import type { GameState, Holding } from "@/shared/engineTypes";
 import type { Page } from "@/state/store";
 import { loiNeedsPrincipal } from "@/iface/gen/leasing";
 import { liveBrokerCalls } from "@/ui/panels/broker";
@@ -137,6 +137,10 @@ export type TabCounts = Partial<Record<Page, number>> & {
   debtWarn?: "now" | "wall" | null; bcallSoon?: number; debtBal?: number; debtWall?: number;
 };
 
+/** A buyer waits for your answer on this building: an offer you have not signed, or one reopened, or bids still in. */
+export const buyerWaits = (h: Holding): boolean =>
+  (!!h.sale?.offer && !(h.sale.offer.contract && !h.sale.offer.held)) || !!h.sale?.bids?.some((b) => !b.dropped);
+
 export function tabCounts(g: GameState): TabCounts {
   const loisOnDesk = g.lois.filter((l) => loiNeedsPrincipal(g, l)).length;
   const asksOnDesk = (g.asks ?? []).filter((a) => !g.holdings[a.bbl]?.groundLeased).length;
@@ -146,7 +150,7 @@ export function tabCounts(g: GameState): TabCounts {
     + asksOnDesk
     + Object.keys(g.talks ?? {}).length
     + (g.portfolioSale?.bids?.length ?? 0)
-    + Object.values(g.holdings).filter((h) => h.sale?.offer || (h.sale?.bids ?? []).some((b) => !b.dropped)).length;
+    + Object.values(g.holdings).filter(buyerWaits).length;
   // What happened THIS MONTH that was not routine.
   // Off-market files lapse when their number does (approachLastM) whether or not
   // anybody read them, so they are counted like News: what wants an answer.

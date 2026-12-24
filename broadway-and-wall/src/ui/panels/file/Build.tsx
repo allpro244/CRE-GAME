@@ -26,6 +26,7 @@
  * same reading the old desk, the map card and the footer use. Every write is
  * the store's own setDevDraft; the button is the store's develop.
  */
+import { RebuildStudy } from "@/ui/panels/RebuildDesk";
 import { fitPlate, isDeck } from "@/godot/designFit";
 import { previewFits } from "@/map/deskShapes";
 import { mainUse } from "@/godot/dynItems";
@@ -74,7 +75,7 @@ import { Gloss } from "@/ui/Glossary";
 import type { LeverKey } from "./read";
 import { SitePlan } from "./SitePlan";
 import { Effect, Lever, Acts, Choice, LettersLever, BrokerLever, lettersAuto, type P } from "./Bench";
-import { useNativeReads } from "@/state/nativeReads";
+import { readThen, useNativeReads } from "@/state/nativeReads";
 import { firmOrigin } from "@/ui/econView";
 
 const pct2 = (x: number) => `${x.toFixed(2)}%`;
@@ -1615,7 +1616,7 @@ function QualityLever({ st }: { st: Studio }) {
       })}
       <Choice on={custom} now={false} label="Custom"
         blurb={custom ? `About ${tier.label} overall${d.plan ? `, cost ${usd(d.plan.basisTotal + d.hedge)}` : ""}.` : "Set each component."}
-        onPick={() => { if (!custom) st.set({ grades: gradesAt(d.spec) }); }} />
+        onPick={() => { if (!custom) readThen(() => gradesAt(d.spec), (grades) => st.set({ grades })); }} />
       {custom && d.grades && <GradePickers st={st} grades={d.grades} />}
     </div>
   );
@@ -2076,6 +2077,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
             </>
           ) : <div className="pf-lever-text pf-dim">This conversion is not allowed.</div>}
         {game.landmarks?.[bbl] === undefined && <>
+          <RebuildStudy bbl={bbl} game={game} parcels={parcels} />
           <div className="pf-fx-note">{empty ? `New construction requires demolition, ${usd(demolitionCost(rec, game))}.` : "New construction requires vacating and demolishing the building."}</div>
           {!whys.some((w) => w.key === "let") && <Acts><button type="button" className="btn btn-sm" onClick={() => onBench("full", "empty")}>{empty ? "Demolish" : "Vacate building"}</button></Acts>}
         </>}

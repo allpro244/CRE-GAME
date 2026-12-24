@@ -121,6 +121,15 @@ export function settleReads<T>(read: () => T, live: () => boolean): Promise<T | 
   });
 }
 
+/**
+ * What a click works out from the engine, done once the engine has answered: `read` asked inside the click itself gives an
+ * empty value the first time (a counter opened at $0, a goal due in month 0). Nothing happens if the game moves on first.
+ */
+export function readThen<T>(read: () => T, then: (v: T) => void): void {
+  const at = useStore.getState().game;
+  void settleReads(read, () => useStore.getState().game === at).then((v) => { if (v !== undefined) then(v); });
+}
+
 /** A screen that reads through the cache: renders again when a fill lands. Returns the cache's version (a memo key). */
 export function useNativeReads(): number {
   const [v, bump] = useReducer((x: number) => x + 1, 0);

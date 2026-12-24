@@ -1,0 +1,78 @@
+/**
+ * WHAT COULD REPLACE A BUILDING YOU OWN. The best building for the lot (the scheme its land price is worked out on, landRead)
+ * priced by the engine's own build plan on the lot as it stands, demolition included, and against it everything that
+ * goes: the building at today's value, its rent while the new one goes up, the leases bought out and the penalty for
+ * repaying its loan early. The loan's balance is cash you need, not a cost: today's value is before the loan.
+ *
+ * The plan is asked with today's value as the price of the land, and its own charge for holding land is left out: the
+ * rent the standing building would have paid is that charge, counted here at what it really is.
+ */
+import type { DevUse, GameState, Holding } from "@/shared/engineTypes";
+import type { ParcelRecord, ParcelTable } from "@/data/types";
+import type { DevPlan } from "@/shared/types/engine/dev";
+import { CONSTRUCTION_LENDER } from "@/shared/types";
+import { DEV_MARGIN } from "@/shared/value";
+import { landRead, ownedContractNoiYr, ownedHoldingValue, resolveRec } from "@/iface/gen/value";
+import { devFundingNeed, planDevelopment } from "@/iface/gen/dev";
+import { buyoutQuote } from "@/iface/gen/leasing";
+import { payOffDue } from "@/iface/gen/debt";
+import { withReadStatus } from "@/iface/runtime";
+
+export interface Rebuild {
+  bbl: string; rec: ParcelRecord; plan: DevPlan; use: DevUse; floors: number;
+  /** The new building's value once let. */
+  worth: number;
+  build: number; lease: number; today: number; rent: number; buyouts: number; penalty: number;
+  cost: number; gain: number;
+  /** Value over cost with the margin a builder wants (DEV_MARGIN): 1 or more pays. */
+  ratio: number;
+  payoff: number; clear: number; equity: number; cash: number;
+}
+
+/** What the figures come to. Kept apart from the reads so a test can add them up. */
+export function rebuildSum(x: { worth: number; build: number; lease: number; today: number; rent: number; buyouts: number; penalty: number }) {
+  const cost = x.build + x.lease + x.today + x.rent + x.buyouts + x.penalty;
+  return { cost, gain: x.worth - cost, ratio: cost > 0 ? x.worth / (cost * (1 + DEV_MARGIN)) : 0 };
+}
+
+/** A building that can never come down, or is not yours to take down. */
+export const neverRebuilt = (g: GameState, h: Holding): boolean =>
+  g.landmarks?.[h.bbl] !== undefined || !!h.groundRentOut || !!h.groundLeased || !!g.developments[h.bbl] || !!g.merged?.[h.bbl];
+
+/** The study for one building; null where no new building can be priced on its lot. */
+export function rebuildOf(g: GameState, parcels: ParcelTable, h: Holding): Rebuild | null {
+  const rec = resolveRec(parcels, g, h.bbl);
+  if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || neverRebuilt(g, h)) return null;
+  const s = landRead(rec, g.econ).scheme;
+  if (!s) return null;
+  const today = ownedHoldingValue(g, parcels, h), use = s.use as DevUse;
+  const plan = planDevelopment(g, parcels, h.bbl, use, s.floors, s.coverage, "gmp", undefined, { groundRetail: "auto", ...(s.product ? { product: s.product } : {}) }, CONSTRUCTION_LENDER, 0.5, today);
+  if (!plan || !(plan.exitYield > 0)) return null;
+  const bq = buyoutQuote(g, h.bbl);
+  const liens = [h.loan, h.mezz].flatMap((l) => (l && l.balance > 0 ? [payOffDue(l, g.month, g.econ)] : []));
+  const parts = {
+    worth: plan.stabNoi / (plan.exitYield / 100), build: plan.basisTotal - plan.landBasis - plan.landCarry, lease: plan.leaseUpForgone ?? 0, today,
+    rent: Math.max(0, ownedContractNoiYr(g, parcels, h)) * plan.months / 12,
+    // the deposits handed back were the tenants' money: cash you need, not a cost
+    buyouts: (bq?.total ?? 0) - (bq?.deposits ?? 0), penalty: liens.reduce((n, l) => n + l.penalty, 0),
+  };
+  const payoff = liens.reduce((n, l) => n + l.due, 0), clear = bq?.total ?? 0;
+  // demolition is paid before the construction loan is there to share it
+  const equity = devFundingNeed(plan).whole + plan.ltc * plan.demo;
+  return { bbl: h.bbl, rec, plan, use, floors: plan.floors, ...parts, ...rebuildSum(parts), payoff, clear, equity, cash: payoff + clear + equity };
+}
+
+/** Every building of yours, a few at a time (readInTurns.ts); the ones that pay a builder's margin, the largest gain first.
+ *  Null while the engine still owes an answer: a study without its buyouts would list buildings that do not pay. */
+export function* readRebuilds(g: GameState, parcels: ParcelTable): Generator<void, Rebuild[] | null> {
+  const out: Rebuild[] = [];
+  let waiting = false;
+  for (const h of Object.values(g.holdings)) {
+    yield;
+    if (h.fundOwned) continue;
+    const { value: r, pending } = withReadStatus(() => rebuildOf(g, parcels, h));
+    waiting ||= pending;
+    if (r && r.ratio >= 1) out.push(r);
+  }
+  return waiting ? null : out.sort((a, b) => b.gain - a.gain);
+}

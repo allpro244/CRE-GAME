@@ -1,9 +1,11 @@
 // THE FIRMS' DRAWS ARE PARTITIONED BY WHAT THEY DECIDE (competitor rebuild,
 // step 6 PR 6.03).
 //
-// "roster" decides who is founded, "starts" a firm's own groundbreak, "calls"
-// a private owner's answer to a firm's call, "reach" which door a desk knocks
-// on. Before, they were "rivals" and "owners", so a change in how firms behave
+// "roster" decides who is founded, "starts" a firm's own groundbreak, "reach"
+// which door a desk knocks on. "calls" was a private owner's answer to a
+// firm's call; since #1932 that answer is the owner's own position
+// (month/stance.rs) and nothing about it is drawn, so "calls" stays at its
+// seed. Before, they were "rivals" and "owners", so a change in how firms behave
 // re-rolled who was founded, and every change in how many calls firms made
 // re-rolled which private holders listed (the owners' stream is tickHolders').
 //
@@ -13,9 +15,8 @@
 //       seed, and econ, s.rng and every other stream walk on as saved; a draw
 //       on a state that was never migrated starts at the same seed;
 //   (c) the moved sites draw from their own channel: firm calls move "reach"
-//       and "calls" and never "owners" or "rivals"; no groundbreak and no
-//       founding is a draw, so months of play leave "starts" and "roster"
-//       alone; an idle player's "dev" stream never moves; and a firm
+//       and nothing else; no owner's answer, groundbreak or founding is a
+//       draw, so months of play leave "calls", "starts" and "roster" alone; an idle player's "dev" stream never moves; and a firm
 //       founded by the anonymous raise is the same firm whatever the firms'
 //       behaviour streams hold.
 //
@@ -94,22 +95,34 @@ g = E.advanceMonth(g, p0, bbls, adjacency);
   ok(ms.streams === undefined, "a save with no streams keeps its single walk (no streams invented)");
 }
 
-// (c1) firm calls draw "reach" and "calls", never "owners" or "rivals"
+// (c1) firm calls draw "reach" and nothing else: an owner's answer is its own position (month/stance.rs), not a draw
 {
-  const c = structuredClone(g);
-  const before = { ...c.streams };
-  let tries = 0;
-  for (; tries < 12 && c.streams.calls === before.calls; tries++) Object.assign(c,crossing(E.rs.state_step("tickOffTape",JSON.stringify(c,replacer))));
+  const before = { ...g.streams }, rng0 = g.rng;
+  // the firms' desks work until an owner has answered: a firm's call opens a talk only on an answer (offtape.rs open_approach)
+  const rounds = (calls) => {
+    const c = structuredClone(g);
+    c.streams.calls = calls;
+    let tries = 0, opened = [];
+    for (; tries < 12 && !opened.length; tries++) {
+      Object.assign(c, crossing(E.rs.state_step("tickOffTape", JSON.stringify(c, replacer))));
+      opened = Object.values(c.negs ?? {}).filter((n) => n.via === "approach" && n.buyer?.k === "firm" && !g.negs?.[n.id]);
+    }
+    return { c, tries, opened };
+  };
+  const { c, tries, opened } = rounds(before.calls);
   const moved = Object.keys(c.streams).filter((k) => c.streams[k] !== before[k]);
   ok(c.streams.reach !== before.reach, `firms' desks knock on doors on "reach" (${tries} desk rounds)`);
-  ok(c.streams.calls !== before.calls, `owners answer firms' calls on "calls"`);
-  ok(c.streams.owners === before.owners, `firm calls never move "owners", the holders' exit stream (moved: ${moved.join(", ")})`);
-  ok(c.streams.rivals === before.rivals, `nor "rivals"`);
+  ok(opened.length > 0, `owners answer firms' calls (${opened.length} new talks)`);
+  ok(c.streams.calls === before.calls, `and no answer is a draw on "calls"`);
+  ok(moved.join() === "reach" && c.rng === rng0, `firm calls move no other stream (moved: ${moved.join(", ")})`);
+  const other = rounds((before.calls ^ 0x5bd1e995) >>> 0 || 1);
+  ok(JSON.stringify(other.c.negs) === JSON.stringify(c.negs), `and every answer is the same whatever "calls" holds`);
 }
 
 // (c2) a firm's own groundbreak is its own decision now, and draws on nothing
 for (let m = 0; m < 5; m++) g = E.advanceMonth(g, p0, bbls, adjacency);
 ok(g.streams.starts === fnv(SEED, "starts"), `months of play leave "starts" at its seed: no groundbreak is a draw (${g.streams.starts})`);
+ok(g.streams.calls === fnv(SEED, "calls"), `and "calls": no owner's answer to a firm is a draw (${g.streams.calls})`);
 // (c2b) "dev" holds only the player's own construction draws: with no development
 // of the player's, months of a building town leave it at its seed.
 ok(!(g.developments ?? []).length, "the player has no development of its own here");

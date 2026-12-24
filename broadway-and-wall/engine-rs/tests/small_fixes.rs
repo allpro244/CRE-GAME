@@ -38,7 +38,8 @@ fn buy(bbl: &str, price: f64) { act("executePurchase", json!([bbl, price, "cash"
 const OFFICE: &str = "1002590002"; // an industrial building with three tenants
 const SHOP: &str = "1001910011"; // an office building with three tenants
 
-/// Every tenant sound and long settled; those named by (building, place) out of money.
+/// Every tenant sound and long settled, on books of its own (a firm of the town's reads its cash off the town's); those
+/// named by (building, place) out of money.
 fn ruin(which: &[(&str, usize)]) {
     look(|s| {
         let m = s.month.0;
@@ -46,12 +47,16 @@ fn ruin(which: &[(&str, usize)]) {
             for (i, t) in s.holdings.get_mut(bbl).unwrap().tenants.iter_mut().enumerate() {
                 t.startM = JsNum(m - 24.0);
                 t.endM = JsNum(m + 60.0);
-                if which.contains(&(bbl, i)) { t.fin.as_mut().expect("its books").cash = JsNum(-1e12); }
+                t.fid = None;
+                let f = t.fin.as_mut().expect("its books");
+                (f.own, f.cash) = (None, JsNum(if which.contains(&(bbl, i)) { -1e12 } else { 1e9 }));
             }
         }
         s.alerts = Some(Vec::new());
     });
 }
+/// The player's own leasing month, on its own: the town's books would hand every tenant a firm of theirs again.
+fn leasing() { look(|s| lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); engine_rs::month::leasingmonth::tick_leasing(s, p, &mut snap); })); }
 fn cards() -> Vec<String> { look(|s| s.alerts.iter().flatten().filter(|a| a.kind.as_str() == "tenant").map(|a| a.title.clone()).collect()) }
 fn news_of(what: &str) -> Vec<String> { look(|s| { let m = s.month; s.news.iter().filter(|n: &&NewsItem| n.q == m && n.text.contains(what)).map(|n| n.text.clone()).collect() }) }
 
@@ -62,14 +67,15 @@ fn a_bankruptcy_is_judged_by_your_whole_rent_roll() {
     buy(SHOP, 5_326_000.0);
     month();
     let names = |bbl: &str| look(|s| s.holdings.get(bbl).unwrap().tenants.iter().map(|t| t.name.clone()).collect::<Vec<_>>());
-    // one lease carries the firm: a third of the other building is small beside it
-    look(|s| { let t = &mut s.holdings.get_mut(SHOP).unwrap().tenants[0]; t.rentPsf = JsNum(5_000.0); t.fin.as_mut().unwrap().cash = JsNum(1e12); });
+    // a third of a building at a token rent is small beside the largest lease of the other one
+    look(|s| for t in s.holdings.get_mut(OFFICE).unwrap().tenants.iter_mut() { t.rentPsf = JsNum(0.5); });
     let small = names(OFFICE);
-    let big = names(SHOP)[0].clone();
+    let top = look(|s| { let t = &s.holdings.get(SHOP).unwrap().tenants; (0..t.len()).max_by(|a, b| (t[*a].rentPsf.0 * t[*a].sf.0).total_cmp(&(t[*b].rentPsf.0 * t[*b].sf.0))).unwrap() });
+    let big = names(SHOP)[top].clone();
     let start = look(|s| s.clone());
 
     ruin(&[(OFFICE, 0), (OFFICE, 1)]);
-    month();
+    leasing();
     assert_eq!(cards(), Vec::<String>::new(), "a tenant too small to matter stopped the player");
     let told = news_of("smaller tenants went bankrupt");
     assert_eq!(told.len(), 1, "{told:?}");
@@ -78,22 +84,23 @@ fn a_bankruptcy_is_judged_by_your_whole_rent_roll() {
 
     look(|s| *s = start.clone());
     ruin(&[(OFFICE, 0)]);
-    month();
+    leasing();
     assert!(cards().is_empty());
-    assert_eq!(news_of(&format!("{} filed for bankruptcy", small[0])).len() + news_of(&format!("{}, ", small[0])).len(), 1);
+    let told = news_of(&small[0]);
+    assert_eq!(told.iter().filter(|t| t.contains("bankrupt")).count(), 1, "{}: {told:?}, {:?}", small[0], news_of("bankrupt"));
 
     look(|s| *s = start.clone());
-    ruin(&[(SHOP, 0)]);
-    month();
-    assert!(cards().iter().any(|t| t.contains(&big)), "the tenant that carries the firm went without a card");
+    look(|s| s.holdings.get_mut(SHOP).unwrap().tenants[top].rentPsf = JsNum(150.0));
+    ruin(&[(SHOP, top)]);
+    leasing();
+    assert!(cards().iter().any(|t| t.contains(&big)), "{big}, the tenant that carries the firm, went without a card: {:?}, {:?}", cards(), news_of("bankrupt"));
 
     // a small owner is still stopped for each tenant of his one building
     look(|s| { *s = start; s.holdings.remove(SHOP); });
-    look(|s| { let m = s.month.0; let h = s.holdings.get_mut(OFFICE).unwrap(); h.tenants[0].startM = JsNum(m - 24.0); h.tenants[0].endM = JsNum(m + 60.0);
-        h.tenants[0].fin.as_mut().unwrap().cash = JsNum(-1e12); s.alerts = Some(Vec::new()); });
-    let share = look(|s| { let all: Vec<f64> = s.holdings.0.iter().flat_map(|(_, h)| h.tenants.iter()).map(|t| t.rentPsf.0 * t.sf.0).collect(); let t = &s.holdings.get(OFFICE).unwrap().tenants[0]; t.rentPsf.0 * t.sf.0 / all.iter().sum::<f64>() });
-    month();
-    assert_eq!(cards().len(), usize::from(share >= 0.1), "a tenant with {share:.2} of the leases");
+    look(|s| { let m = s.month.0; let t = &mut s.holdings.get_mut(OFFICE).unwrap().tenants[0]; (t.startM, t.endM, t.fid) = (JsNum(m - 24.0), JsNum(m + 60.0), None);
+        t.rentPsf = JsNum(150.0); let f = t.fin.as_mut().unwrap(); (f.own, f.cash) = (None, JsNum(-1e12)); s.alerts = Some(Vec::new()); });
+    leasing();
+    assert!(cards().iter().any(|t| t.contains(&small[0])), "a small owner was not told: {:?}", news_of("bankrupt"));
 }
 
 #[cfg_attr(test, test)]

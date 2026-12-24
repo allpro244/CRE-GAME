@@ -32,6 +32,6 @@ Allowed and counted: 29 draws of the outside world (nation, swans, weather), 6 t
 | engine-rs/src/month/demand.rs | 0 | 6 | 3 |
 
 Every site: `node tools/mechanism-audit.mjs --list coin` (or `draw`, `unsourced`). The classification is by the shape of the code and can be wrong at the margin — check a site before acting on it.
-Candidate coefficient lines in Rust: 3097. Inspect with --list coefficient.
-Candidate rail lines in Rust: 3042. Inspect with --list rail.
+Candidate coefficient lines in Rust: 3098. Inspect with --list coefficient.
+Candidate rail lines in Rust: 3044. Inspect with --list rail.
 Candidate entropy lines in Rust: 3. Inspect with --list entropy.

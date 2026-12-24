@@ -277,24 +277,32 @@ fn resolve_only_on(parcels: &JsMap<ParcelRecord>, s: &GameState, merged: Option<
         }
         let pieces = pieces_of(parcels, m, bbl, rec);
         if !pieces.is_empty() {
-            let mut dm = 0.0;
-            for p in &pieces { if p.demandScore.0 > dm { dm = p.demandScore.0; } }
+            // A site trades at its best lot's address, as its block stands today. (The best lot's opening demand was read on
+            // the lead lot's drift: two lots at 38 and 40 on two blocks joined to a site at 46.)
+            let live: Vec<ParcelRecord> = pieces.iter().map(|c| resolve_base(s, c)).collect();
+            let dm = live.iter().fold(0.0, |m, c| if c.demandScore.0 > m { c.demandScore.0 } else { m });
             let fm = 0.6 + 0.9 * dm / 100.0;
-            let (mut psf, mut comm, mut res) = (0.0, 0.0, 0.0);
-            for c in &pieces {
+            let (mut psf, mut comm, mut res, mut kept, mut kept_sf) = (0.0, 0.0, 0.0, 0.0, 0.0);
+            for (c, live) in pieces.iter().zip(&live) {
                 let a = if c.lotArea.0.is_nan() { 0.0 } else { c.lotArea.0 };
-                psf += a * c.landPsf.0 * fm / (0.6 + 0.9 * c.demandScore.0 / 100.0);
+                psf += a * live.landPsf.0 * fm / (0.6 + 0.9 * live.demandScore.0 / 100.0);
                 comm += a * c.farMaxComm.0;
                 res += a * c.farMaxRes.0;
+                if let Some(k) = live.landKept { kept += k.0.0 * k.1.0; kept_sf += k.1.0; }
             }
             let area = area_of(&pieces);
             if area > rec.lotArea.0 {
                 let mut site = rec.clone();
-                // (joined along the street: as deep as the lead lot, and as wide as that leaves)
-                if let Some(d) = rec.lotDepth.filter(|d| d.0 > 0.0) { site.lotFront = Some(JsNum(area / d.0)); }
-                site.lotArea = JsNum(area); site.landPsf = JsNum(psf / max(1.0, area)); site.demandScore = JsNum(dm);
+                let (front, depth) = site_shape(&pieces, area);
+                site.lotFront = front; site.lotDepth = depth;
+                site.lotArea = JsNum(area);
                 site.farMaxComm = JsNum(comm / max(1.0, area)); site.farMaxRes = JsNum(res / max(1.0, area));
-                return Some(resolve_base(s, &site));
+                let mut out = resolve_base(s, &site);
+                out.landPsf = JsNum(psf / max(1.0, area)); out.demandScore = JsNum(dm);
+                // until its first month as one site its ground is priced at what its lots were (apprmonth.rs tick_land_kept,
+                // which drops a folded lot's own price: a lot already in the lead's site is in the lead's price)
+                if (kept_sf - area).abs() < 1.0 && kept > 0.0 { out.landKept = Some((JsNum(kept / area), JsNum(area))); }
+                return Some(out);
             }
         }
     }
@@ -306,6 +314,21 @@ fn pieces_of<'a>(parcels: &'a JsMap<ParcelRecord>, merged: &JsMap<String>, bbl: 
     if kids.peek().is_none() { return Vec::new(); }
     std::iter::once(rec).chain(kids).collect()
 }
+/// The lots folded into each site, by the lot that leads it.
+pub(super) fn joined_lots(s: &GameState) -> crate::fxhash::FxMap<&str, Vec<&str>> {
+    let mut out: crate::fxhash::FxMap<&str, Vec<&str>> = Default::default();
+    for (c, p) in s.merged.iter().flat_map(|m| m.0.iter()) { if !p.is_empty() { out.entry(p.as_str()).or_default().push(c.as_str()); } }
+    out
+}
+/// A joined site's front and depth: as deep as the lead lot and as wide as that leaves, but along no more street than its
+/// lots had between them. The rest of its ground lies behind.
+fn site_shape(pieces: &[&ParcelRecord], area: f64) -> (Option<JsNum>, Option<JsNum>) {
+    let lead = pieces[0];
+    let Some(d) = lead.lotDepth.filter(|d| d.0 > 0.0) else { return (lead.lotFront, lead.lotDepth) };
+    let street: f64 = pieces.iter().map(|c| c.lotFront.filter(|f| f.0 > 0.0).map_or(f64::INFINITY, |f| f.0)).sum();
+    let front = crate::jsnum::min(area / d.0, street);
+    (Some(JsNum(front)), Some(if front < street { d } else { JsNum(area / front) }))
+}
 fn area_of(pieces: &[&ParcelRecord]) -> f64 { pieces.iter().fold(0.0, |t, c| t + if c.lotArea.0.is_nan() { 0.0 } else { c.lotArea.0 }) }
 /// The ground resolve_rec_only's record of the lot has, with no record made.
 pub(super) fn lot_area_now(parcels: &JsMap<ParcelRecord>, s: &GameState, bbl: &str, rec: &ParcelRecord) -> f64 {
@@ -314,12 +337,15 @@ pub(super) fn lot_area_now(parcels: &JsMap<ParcelRecord>, s: &GameState, bbl: &s
     let pieces = pieces_of(parcels, m, bbl, rec);
     if pieces.is_empty() { rec.lotArea.0 } else { max(area_of(&pieces), rec.lotArea.0) }
 }
-/// lot_area_now with the lot's front: a site joined of several lots is as wide as its ground over the lead lot's depth.
-pub(super) fn ground_now(parcels: &JsMap<ParcelRecord>, s: &GameState, bbl: &str, rec: &ParcelRecord) -> (f64, Option<JsNum>) {
+/// lot_area_now with the lot's front and depth (a joined site's: site_shape).
+pub(super) fn ground_now(parcels: &JsMap<ParcelRecord>, s: &GameState, bbl: &str, rec: &ParcelRecord) -> (f64, Option<JsNum>, Option<JsNum>) {
     let area = lot_area_now(parcels, s, bbl, rec);
-    let front = match rec.lotDepth { Some(d) if d.0 > 0.0 && area > rec.lotArea.0 => Some(JsNum(area / d.0)), _ => rec.lotFront };
-    debug_assert!(resolve_rec_only(parcels, s, bbl).is_some_and(|r| r.lotArea.0.to_bits() == area.to_bits() && r.lotFront == front && r.lotDepth == rec.lotDepth));
-    (area, front)
+    let (front, depth) = match s.merged.as_ref() {
+        Some(m) if area > rec.lotArea.0 => site_shape(&pieces_of(parcels, m, bbl, rec), area),
+        _ => (rec.lotFront, rec.lotDepth),
+    };
+    debug_assert!(resolve_rec_only(parcels, s, bbl).is_some_and(|r| r.lotArea.0.to_bits() == area.to_bits() && r.lotFront == front && r.lotDepth == depth));
+    (area, front, depth)
 }
 
 // ── the table's geometry (value.ts blockGeo, drawGrid, GROUND_MEAN) ─────

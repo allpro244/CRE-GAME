@@ -1,18 +1,26 @@
 # Which strategies pay, and why (24 December 2026)
 
-Report only. No game code was changed. Measured on main `c440e31`, on generated towns, never Manhattan. Every run used that one commit.
+Report only. No game code was changed. Measured on main `c440e31`, on generated towns, never Manhattan. Every run used that one commit. Main has moved on since (to `e12beca`). I read that code to see which findings still stand, and say so where it matters, but ran nothing on it.
 
 **Labels.** *Confirmed*: measured, or read in the code and seen in a run. *Suspected*: likely, not proven. *Judgement*: my view.
 
 ## 1. The short answer
 
-Great City is still running. Town results are final.
+**In a Town, building does not pay much more than careful holding.** Building and selling ends at $6.42M at the middle. A careful holder ends at $5.87M with no debt and $6.21M at 40% debt. Those gaps could be luck. Doing nothing ends at $3.49M and plain holding at $4.17M.
+
+**In Great City it pays about eight times as much, and that is real.** Building and selling ends at $51.45M at the middle, from $16.27M to $192.13M. A careful holder at 40% debt ends at $6.46M. Building won on all six seeds.
+
+**Why plain holding does badly.** It buys cheap worn buildings, and buyers charge for the same wear twice. A full building loses value to age far faster than a real one. With debt, the loan then comes due on a building worth less than it. The tick box that prevents this is off, and nothing on the to-do list points to it.
+
+**Why building does so well in Great City.** Flats. They earn 9% to 10% on cost where finished ones sell on a 5.3% yield, and the land price does not rise to take up the gap. The land is marked down as though the builder had to wait behind other lots, and a player builds at once. Good jobs never run out and grow with the firm, up to $127M for one, so the money compounds.
+
+**Debt did not help holders.** At 60% it ended behind doing nothing at the middle in both sizes. Buy, let and refinance was the worst strategy in both, with 4 of 10 and 2 of 6 bankrupt.
 
 ## 2. Results
 
 Default settings, $2.5M start, Young town, 20 years. Every strategy played the same seeds. A run that went bankrupt counts as $0.
 
-"Could be luck" is a test on the difference from doing nothing, seed by seed: how often random plus and minus signs on the ten differences would give an average this large. Under 5% I call it real. With one test per strategy, treat anything between 1% and 5% as likely, not certain.
+"Could be luck" is a test on the difference from doing nothing, seed by seed: how often random plus and minus signs on the differences would give an average this large. Under 5% I call it real. With one test per strategy, treat anything between 1% and 5% as likely, not certain.
 
 ### Town, 678 lots or so, ten seeds
 
@@ -36,8 +44,33 @@ Default settings, $2.5M start, Young town, 20 years. Every strategy played the s
 
 ### Great City, about 4,350 lots, six seeds
 
-Still running.
+| Strategy | Middle | Worst | Best | Bankrupt | Against doing nothing (middle) | Beat doing nothing | Could be luck |
+|---|---|---|---|---|---|---|---|
+| Do nothing | $3.39M | $2.84M | $3.82M | 0 of 6 (0%) |  |  |  |
+| Buy and hold, no debt | $5.35M | $3.04M | $7.73M | 0 of 6 (0%) | +$1.81M | 5 of 6 | 6% |
+| Buy and hold, 40% debt | $2.84M | $2.11M | $6.27M | 0 of 6 (0%) | -$0.21M | 3 of 6 | 75% |
+| Buy and hold, 60% debt | $1.80M | $0.03M | $6.99M | 0 of 6 (0%) | -$1.35M | 1 of 6 | 31% |
+| Careful holder, 40% debt | $6.46M | $4.76M | $12.63M | 0 of 6 (0%) | +$3.24M | 6 of 6 | 3% |
+| Buy, let, refinance, repeat | $1.04M | bankrupt | $5.54M | 2 of 6 (33%) | -$2.30M | 1 of 6 | 13% |
+| Build, sell on opening day | $51.45M | $16.27M | $192.13M | 0 of 6 (0%) | +$48.27M | 6 of 6 | 3% |
+| Build, let, then sell | $22.96M | $14.56M | $91.79M | 0 of 6 (0%) | +$19.62M | 6 of 6 | 3% |
+| Build and keep | $24.17M | $10.86M | $53.18M | 0 of 6 (0%) | +$21.22M | 6 of 6 | 3% |
+| Buy lots and relist | $9.63M | $5.36M | $13.51M | 0 of 6 (0%) | +$6.02M | 6 of 6 | 3% |
+| Fund and building | $39.68M | $4.28M | $125.85M | 0 of 6 (0%) | +$36.01M | 6 of 6 | 3% |
 
+Six seeds can never show better than 3% on this test, so every 3% here means all six seeds agreed. Six runs that built end between $0.7M and $3.5M too low because of the bug in section 5. No ranking changes.
+
+The fund rows, in both sizes, are from before the new fund limits (#1971), so they may not hold on today's main.
+
+| Comparison, Great City | Middle gap | Wins | Could be luck |
+|---|---|---|---|
+| Build and sell over careful holding, 40% debt | +$45.41M | 6 of 6 | 3%, real |
+| Build and keep over careful holding, 40% debt | +$18.27M | 6 of 6 | 3%, real |
+| Build and sell over build and keep | +$25.42M | 6 of 6 | 3%, real |
+| Build and sell over build, let, sell | +$30.05M | 5 of 6 | 9%, could be luck |
+| Careful holder over plain holder, 40% debt | +$3.62M | 5 of 6 | 6%, could be luck |
+| Lots over plain holding, no debt | +$4.10M | 6 of 6 | 3%, real |
+| Debt on a plain holder: 60% over none | -$2.68M | 1 of 6 | 9%, could be luck |
 
 ### Which gaps between strategies are real (Town)
 
@@ -112,6 +145,8 @@ It goes a long way. Well-let buildings in the worst condition (below 0.45) were 
 
 **Cause 4, confirmed: the office.** Running the firm costs $60K a year times the cost index, plus 0.28% of what it owns (`month/firmbills.rs`). Over 20 years that took $1.0M from a plain holder with no debt, a fifth of its building income, on top of the 4% management fee already taken out of that income. It does not stop when the firm owns nothing.
 
+**Great City holds the same way.** Plain holders sold 46% of their buildings in a hurry at 60% debt and 3% with none. The careful one sold 8% at 40% debt, and its buildings gained 3.8% a year where the plain ones lost about 1.5%.
+
 ### Four failures, taken apart
 
 **1. 6502/97, 60% debt, bankrupt month 188.** Five buildings bought by month 10 for $5.65M, $3.30M borrowed. One of them, lot 1000480002, a 14,696 sf warehouse from 1943, full the whole time:
@@ -140,34 +175,67 @@ US institutional property returned [7.1% a year over 20 years](https://www.smu.e
 
 ## 4. Why building pays
 
-### It pays a normal builder's margin
+### The margin is normal in a Town and too fat in Great City
 
-514 buildings built and sold in the Town, by the four build-and-sell bots:
+Every building built and then sold by the build-and-sell bots:
 
-| | Middle | Middle half |
-|---|---|---|
-| Profit on cost, after 3% to sell | 14% | 1% to 31% |
-| Months from buying the lot to selling | 22 | |
-| Sold at a loss | 24% of them | |
-| Land, share of cost | 14% | |
+| | Town, 514 jobs | Great City, 518 jobs | Great City flats, 354 jobs |
+|---|---|---|---|
+| Profit on cost after 3% to sell (middle) | 14% | 30% | 37% |
+| Middle half | 1% to 31% | 11% to 49% | 18% to 54% |
+| Sold at a loss | 24% | 14% | 6% |
+| Months from buying the lot to selling | 22 | 23 | 23 |
+| Total spent, sold | $977M, $1,190M | $2,879M, $3,979M | |
 
-Added together: $977M spent, $1,190M sold, 18% profit after selling costs.
+Real figures: a "typical" 15% to 25% on cost ([Colorado Real Estate Journal](https://crej.com/?p=60487)), a yield on cost 1.5 to 2.5 points over the going cap rate ([Wall Street Prep](https://www.wallstreetprep.com/knowledge/development-spread/)), and for US home builders a 20.7% gross and 8.7% net margin on sales ([NAHB](https://www.nahb.org/news-and-economics/press-releases/2025/04/nahbs-new-study-provides-statistics-and-data-on-builder-financial-performance)). These are rough guides, and two of the three are not surveys.
 
-Real figures: a "typical" 15% to 25% on cost ([Colorado Real Estate Journal](https://crej.com/?p=60487)), a yield on cost 1.5 to 2.5 points over the going cap rate ([Wall Street Prep](https://www.wallstreetprep.com/knowledge/development-spread/)), and for US home builders a 20.7% gross and 8.7% net margin on sales ([NAHB](https://www.nahb.org/news-and-economics/press-releases/2025/04/nahbs-new-study-provides-statistics-and-data-on-builder-financial-performance)). These are rough guides, and two of the three are not surveys. The game sits inside them, losses included. The December fixes did their work.
+The Town sits inside them. Great City shops (17%) and warehouses (1%) do too. Great City flats do not. The yield on cost over the cap rate, at the middle, when each job started:
+
+| | Years 1 to 5 | Years 6 to 10 | Years 11 to 20 |
+|---|---|---|---|
+| Flats, Great City | 5.0 points | 4.4 | 4.0 |
+| Flats, Town | 3.6 | 3.3 | 3.5 |
+| Shops, Great City | 1.5 | 1.6 | 1.7 |
+| Warehouses, Great City | 2.2 | 1.3 | none built |
+
+Flats made $897M of the $980M profit in Great City.
 
 ### Where the margin comes from
 
-| Part | Points of cost | Real? |
-|---|---|---|
-| Lots bought at 86% of the residual shown on the Land page | about 4 | Yes. Someone has to find them |
-| Jobs coming in under budget (contingency and lease-up money not used) | about 6 | Partly. Selling empty leaves the buyer to pay for the letting |
-| The builder's own margin, which the land price already leaves room for (17%), less what an empty building loses | about 12 | Yes |
+Points of cost, all jobs added together, before the 3% to sell:
 
-The three add to the 22% before selling costs. The last one is what is left after the first two, not a separate measurement.
+| Part | Town | Great City | Real? |
+|---|---|---|---|
+| Lot bought under the residual on the Land page | 4 | 5 | Yes. Someone has to find them |
+| **Residual lower than the Build desk's own figures leave for land** | **15** | **21** | **No. See below** |
+| Job came in under budget (contingency and lease-up money not used) | 6 | 9 | Partly. Selling empty leaves the buyer to pay for the letting |
+| The 17% margin the land price leaves room for, less what an unlet building loses on sale | -3 | 3 | Yes |
+| Total | 22 | 38 | |
+
+So it is mostly **land**. It is not the market: with nobody playing, Great City flats rose 1.5 to 2.2 times over 20 years while prices in general rose 1.5 to 1.9 times. It is not speed either: jobs take about as long as in a Town.
+
+**Cause 1, confirmed: the land price waits in a queue the player does not join.** The residual is cut for every other lot that would build first (`queue_factor`, `engine-rs/src/land/value.rs`), as if the owner must wait for them. The Build desk has no wait: a player starts the same month and sells on the day it opens. I read 32 Great City flats lots that pencil, on six seeds with nobody playing, and 70 in Towns:
+
+| Land, as a share of the whole cost (middle) | Great City flats | Town flats |
+|---|---|---|
+| What the owner asks | 13% | 8% |
+| Residual on the Land page | 16% | 14% |
+| Residual without the queue cut | 25% | 21% |
+| What the Build desk's figures leave after the same 17% margin | 26% | 17% |
+
+Take the cut away and the two agree in Great City, and pass each other a little in a Town. For shops and warehouses the cut is close to nothing in Great City. Shops there pay a normal margin. Warehouses still show a gap I did not explain.
+
+**Cause 2, suspected: rivals leave these flats unbuilt.** A 4 to 5 point spread lasted 20 years with about 5% of flats empty. In a real city other builders would take those lots until the spread closed. I did not test why they do not.
+
+### Why that turns into eight times the money
+
+1. **The jobs never run out.** In a Town build and sell started 94 jobs in years 1 to 5 and 5 in years 16 to 20, over ten seeds. In Great City it started 67 and 54, over six.
+2. **They get bigger.** A lot in Great City takes a larger building. The biggest job was $127M, on the seed that ended at $192M. Jobs over $15M made 30% and lost money 3% of the time.
+3. **The loan multiplies it.** The builder puts up about a quarter to a third of the cost, so 37% on cost can double the money put in within two years.
 
 **Off-market lots pay better**: 17% against 13% on listed ones, with fewer losses (17% against 27%). #1968 raised what listed lots are asked at. An owner you ring uses a broker's figure only if it had the lot valued lately.
 
-### So why does it still beat plain holding
+### Why it also beats plain holding in a Town
 
 1. **It avoids the worn-building trap.** A new building has nothing due for years. That is why build and keep has the highest middle result: it yields 9.0% on cost, against the 7.4% a careful buyer gets, and carries no overdue parts.
 2. **The loan is safer.** A construction loan runs about two years and a sale pays it off. A holder's loan comes due on a building that has aged.
@@ -178,39 +246,42 @@ With no construction loan, build and sell ends at $4.95M in place of $6.42M. The
 
 ### The Build desk promises more than you get
 
-Confirmed. The desk's profit works out at 33% of cost at the middle. The sale brings 14%. The desk values the building fully let ("Stabilized value"), and an opening-day sale is empty: these buildings sold for 79% of the desk's figure. Nothing on the desk says so.
+Confirmed. In a Town the desk's profit works out at 33% of cost at the middle and the sale brings 14%. In Great City it is 42% and 30%. The desk values the building fully let ("Stabilized value"), and an opening-day sale is empty: these buildings sold for 79% of the desk's figure in a Town and 83% in Great City. Nothing on the desk says so, and main still does not.
 
 ### Lots still beat plain holding
 
-Buying lots and relisting them beat doing nothing on all ten seeds, and beat plain holding on seven (9%, could be luck). It does not beat careful holding. 998 lots: 13% profit after costs over 20 months at the middle, and 31% sold at a loss. Lots bought in the first five years made 20%, later ones 8%. They were bought at 99% of appraisal and sold at 118% of it, so a patient seller still gets more than the appraisal says. Asking 1.6 times and waiting costs nothing, which `TODO.md` already lists.
+Buying lots and relisting them beat doing nothing on all ten seeds, and beat plain holding on seven (9%, could be luck). It does not beat careful holding. 998 lots: 13% profit after costs over 20 months at the middle, and 31% sold at a loss. Lots bought in the first five years made 20%, later ones 8%. They were bought at 99% of appraisal and sold at 118% of it, so a patient seller still gets more than the appraisal says. In Great City it is stronger: 1,415 lots, 19% profit after costs over 16 months, sold at 131% of appraisal, and it beat plain holding on all six seeds (3%). Asking 1.6 times and waiting costs nothing, which `TODO.md` already lists.
 
 ### On hold
 
-The owner has put changes to low opening rents and high sale prices on hold. For the record: finished buildings sold for 1.22 times what they cost to build, land included.
+The owner has put changes to low opening rents and high sale prices on hold. For the record: finished buildings sold for 1.22 times what they cost to build in a Town and 1.38 times in Great City, land included.
 
 ## 5. A bug found on the way
 
-**A tax-free swap wipes a building's value until January.** Confirmed. A newly bought building is booked at its cost for tax until the first January (`month/credit.rs:205`, `return h.costBasis.0`). After a 1031 swap that figure is the old building's low one, not the price paid. On 5150/53 in month 225 the firm sold a building and bought a shop for $11.99M, which was booked at $3.56M. Net worth went from $21.5M to $6.5M that month, to $3.9M the next, and back to $19.4M in January. On the same seed a $627K apartment building was booked at $12,540. 376 of the 2,424 purchases in the Town runs went through a swap that cut the figure. The same number feeds the credit line's limit. No Town result in section 2 is affected: none ended the run holding one.
+**A tax-free swap wipes a building's value until January.** Confirmed. A newly bought building is booked at its cost for tax until the first January (`month/credit.rs:205`, `return h.costBasis.0`). After a 1031 swap that figure is the old building's low one, not the price paid. On 5150/53 in month 225 the firm sold a building and bought a shop for $11.99M, which was booked at $3.56M. Net worth went from $21.5M to $6.5M that month, to $3.9M the next, and back to $19.4M in January. On the same seed a $627K apartment building was booked at $12,540. 376 of the 2,424 purchases in the Town runs went through a swap that cut the figure. The same number feeds the credit line's limit. The line is still there on today's main. No Town result in section 2 is affected: none ended the run holding one. In Great City it left build and sell short by $2.8M on 5150/53, $1.0M on 777/31 and $0.7M on 90210/41, and a few others by less.
 
 ## 6. The top five fixes
 
 | # | Fix | Why | Evidence |
 |---|---|---|---|
-| 1 | **Charge for wear once.** Buyers and the appraiser price a worn building both ways, as it stands with its worn rent and no repair bill, and repaired with the bill and the better rent, and use the higher | The main reason holding fails | $1.82 lost per $1 of repairs due, 71 listings. Full buildings booked at a 20% yield |
-| 2 | **Tell the owner what is wearing out.** A part past its due date goes on the to-do list with its cost. Closing on a building asks whether to replace parts when due. The for-sale list always shows repairs due | The setting that decides the result is off and hidden | 74% against 119% of the price after five years, ten seeds of ten |
-| 3 | **Book a swapped building at the price paid**, and keep the tax figure for tax | Net worth and the credit line are wrong for up to a year | Section 5 |
-| 4 | **Show what the building would sell for on opening day**, beside the let value on the Build desk | A player borrows and builds on a figure they will not get | 33% promised, 14% made |
-| 5 | **Let a small firm run a small office.** Charge for the work: a base for a firm that is trading, more per building, and little for one holding only cash | It takes a fifth of a small owner's income and bankrupts a firm with no debt | 6502/97. The right level needs a source. I did not find one |
+| 1 | **Price land for the builder who can start now.** The best lots in the queue should be worth what the Build desk's figures leave after a normal margin. Keep the cut for lots that really must wait. Then see that rival builders take the flats lots that pay most | The main reason building runs away in Great City | Flats land at 16% of cost with the cut, 25% without, 26% on the Build desk. 37% profit on flats |
+| 2 | **Charge for wear once.** Buyers and the appraiser price a worn building both ways, as it stands with its worn rent and no repair bill, and repaired with the bill and the better rent, and use the higher | The main reason holding fails | $1.82 lost per $1 of repairs due, 71 listings. Full buildings booked at a 20% yield |
+| 3 | **Tell the owner what is wearing out.** A part past its due date goes on the to-do list with its cost, and closing on a building asks whether to replace parts when due | The setting that decides the result is off and hidden. Main now shows the bill on the buying page (#1978), which does half of this | 74% against 119% of the price after five years, ten seeds of ten |
+| 4 | **Book a swapped building at the price paid**, and keep the tax figure for tax | Net worth and the credit line are wrong for up to a year | Section 5 |
+| 5 | **Show what the building would sell for on opening day**, beside the let value on the Build desk | A player borrows and builds on a figure they will not get | Town: 33% promised, 14% made |
 
-None of these is a cap or a dial. Fix 1 will raise what worn buildings cost to buy as well as what they sell for, so measure entry yields before and after. Fixes 1 and 2 overlap. If only one is done, do 1.
+None of these is a cap. Fix 1 raises what lots cost, so check that enough still pencil in a Town, where the margin is already normal: 14% has little room to fall. Fix 2 raises what worn buildings cost to buy as well as what they sell for, so measure entry yields before and after. Fixes 2 and 3 overlap. If only one is done, do 2.
 
-Smaller ideas: when a large lease the team passed up is about to lapse, say so again. One unanswered letter cost three years' rent. And have an owner you ring about a lot ask the same as one who lists it.
+Smaller ideas:
+- Let a small firm run a small office: a base for a firm that is trading, more per building, little for one holding only cash. Today it takes a fifth of a small owner's income and finished off a firm with no debt (6502/97). The right level needs a source, and I did not find one.
+- When a large lease the team passed up is about to lapse, say so again. One unanswered letter cost three years' rent.
+- Have an owner you ring about a lot ask the same as one who lists it.
 
 ## 7. How to check this
 
 - `tools/strategy-replays.mjs`: every strategy and its rules. `OUT=<dir> node tools/strategy-replays.mjs`, with `SIZE=giant SEEDS=6` for Great City. `TRACE=1` with one run writes every lease letter and lease by month.
-- `tools/strategy-repairs.mjs`: the paired repairs test. `tools/strategy-market.mjs`: the same market with nobody playing.
+- `tools/strategy-repairs.mjs`: the paired repairs test. `tools/strategy-market.mjs`: the same market with nobody playing. `tools/strategy-lots.mjs`: the residual against the Build desk, lot by lot.
 - Seeds, written market/map: 12007/7, 4242/11, 31337/23, 777/31, 90210/41, 5150/53, 8088/61, 1492/71, 2718/83, 6502/97. Great City used the first six.
 - The runs used the same engine built natively for speed, driven through `test/rs-engine.mjs`. Its saved state after 24 months in the Town and 6 in Great City was byte for byte the same as the normal build's.
 
-**Limits.** Ten seeds separate large gaps, not small ones. The bots are one version of each strategy. I did not test office-to-flats conversions, build-to-suit, buying loans or takeovers. The market itself gave no help: rents and values in the Town roughly followed prices over 20 years.
+**Limits.** Ten seeds separate large gaps, not small ones, and six fewer still. Great City left out four controls (careful with no debt, the two parts tests, and building with no loan). The bots are one version of each strategy. I did not test office-to-flats conversions, build-to-suit, buying loans or takeovers. The market itself gave no help: rents and values in both sizes roughly followed prices over 20 years.

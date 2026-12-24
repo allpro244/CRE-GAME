@@ -1,5 +1,6 @@
 // Permanent debt desk for a single deed — refinance / mezz / payoff.
 // Extracted from ParcelDesk; also embedded from Portfolio and Debt pages.
+import { lentOn, minDscrToday } from "@/ui/panels/loanBasis";
 import { purseWords } from "@/ui/kit/Owner";
 import { consentFor } from "@/iface/gen/vehicles";
 import { useState, type ReactNode } from "react";
@@ -282,7 +283,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
                   <td className="num">{x.available ? pct(x.ratePct) : ""}</td>
                   <td className="num">{x.available && px > 0 ? pct(x.allInPct) : ""}</td>
                   {/* the advance sized today, not the term sheet's */}
-                  <td className="num">{px > 0 ? `${(x.advanceToday * 100).toFixed(0)}%` : ""}</td>
+                  <td className="num">{px > 0 ? `${((100 * px) / Math.max(1, lentOn(game, game.holdings[bbl], x, value))).toFixed(0)}%` : ""}</td>
                   <td className="num">{px > 0 ? usd(px) : ""}</td>
                   <td className="num" style={{ color: net > 0 ? undefined : "#a8402e" }}>
                     {px > 0 ? usd(net) : ""}
@@ -296,7 +297,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
           why={<WhyButton id={loanWhy(game, q.lender)} lead={loanLead(game, q.lender, q.ratePct)} />} />
         <Row k="Underwritten NOI" v={q.noiUw !== 0 ? `${usd(Math.round(q.noiUw))}/yr` : "None"} bad={q.noiUw < 0} />
         {amortises && q.ioM > 0 && <Row k={`Debt service, ${yearsWord(q.ioM)} IO`} v={`${usd(Math.round(annualDsIo))}/yr`} />}
-        <Row k="DSCR at closing" v={`min ${q.minDSCR.toFixed(2)}x`} />
+        <Row k="DSCR at closing" v={`min ${minDscrToday(game, q, game.holdings[bbl]).toFixed(2)}x`} />
         <Row k="DSCR covenant" v={dscrTest(q, annualDs > 0 && q.noiUw > 0 ? q.noiUw / annualDs : null)} />
         <Row k="LTV covenant" v={q.ltvMaintenance === false ? "None" : `max ${Math.round(q.maxLTV * 100)}%, a breach sweeps cash`} />
         <Row k="Matures" v={monthLabel(game.month + q.termM)} />
@@ -326,6 +327,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
         const noi = q.noiUw;
         const cfNow = noi - curDs;
         const cfAfter = noi - annualDs;
+        const lentV = Math.max(1, lentOn(game, game.holdings[bbl], q, value));
         const ltvNow = value > 0 ? curBal / value : 0;
         const dscrNow = curDs > 0 ? noi / curDs : null;
         const dscrAfter = annualDs > 0 ? noi / annualDs : null;
@@ -346,8 +348,8 @@ export function RefiSection({ bbl }: { bbl: string }) {
               <tbody>
                 {cell(mezzBal > 0 ? "Total debt" : "Loan", usd(curBal), usd(proceeds))}
                 {cell("LTV", `${(ltvNow * 100).toFixed(0)}%`,
-                  `${((proceeds / Math.max(1, value)) * 100).toFixed(0)}%`,
-                  q.ltvMaintenance !== false && proceeds / Math.max(1, value) > q.maxLTV)}
+                  `${((proceeds / lentV) * 100).toFixed(0)}%`,
+                  q.ltvMaintenance !== false && proceeds / lentV > q.maxLTV)}
                 {cell("DSCR", x2(dscrNow), x2(dscrAfter), dscrAfter !== null && dscrAfter < coverageKept(q, dscrAfter))}
                 {cell("Debt yield", curBal > 0 ? `${((noi / curBal) * 100).toFixed(1)}%` : "None",
                   dyAfter !== null ? `${(dyAfter * 100).toFixed(1)}%` : "None",

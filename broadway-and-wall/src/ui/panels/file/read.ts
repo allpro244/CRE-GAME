@@ -33,7 +33,7 @@ import { taxAppealQuote } from "@/iface/gen/tax";
 import { readMemo, type MemoRead } from "@/ui/panels/PropertyOverview";
 import { letterRead } from "@/ui/panels/LoiNegotiate";
 import { deedDebtService } from "@/ui/deedMarks";
-import { usd, sf } from "@/ui/format";
+import { usd, sf, cover as coverage } from "@/ui/format";
 
 /** What a click on the building can land on. */
 export type Pick =
@@ -177,6 +177,14 @@ export function askGap(f: { vac: { use: BuiltClass; avail: number; ask: number; 
 
 /** Asking exactly what other landlords ask (the market ask, 0%): their ask sits over the rent leases sign at too. */
 export const atMarketAsk = (h: Holding, u: BuiltClass) => askPctOfStance(stanceOf(h, u)) === 0;
+
+/** Whether the loan's DSCR test is running: a new loan is not tested for its first year, or for longer on a construction takeout. */
+export const covenantLive = (l: Holding["loan"], month: number): boolean => !!l && month >= (l.holidayUntilM ?? l.originM + 12);
+/** The DSCR's own label: trailing twelve months once the deed has them, else the months it has, times what makes a year (credit.rs covenant_noi_yr). */
+export function dscrLabel(h: Holding): string {
+  const n = h.noi12?.length ?? 0;
+  return n >= 12 ? "DSCR, trailing 12 mo" : n > 0 ? `DSCR, ${n} mo annualized` : "DSCR, in place";
+}
 
 /** "4 yr 9 mo", "3 yr", "8 mo". */
 export function longFor(months: number): string {
@@ -534,7 +542,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   const { h, rec, bbl, debt, memo } = f;
   const month = game.month;
   const out: Move[] = [];
-  const cover = debt.dscr !== null && debt.minDscr !== null ? `DSCR ${debt.dscr.toFixed(2)}x, min ${debt.minDscr.toFixed(2)}x. ` : "";
+  const cover = debt.dscr !== null && debt.minDscr !== null ? `${dscrLabel(h)} ${coverage(debt.dscr)}, min ${debt.minDscr.toFixed(2)}x. ` : "";
   const dev = game.developments[bbl];
   const wk = game.workouts?.[bbl];
   if (wk) {
@@ -601,15 +609,18 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     });
   }
   // leases about to end, largest rent first
-  const soon = f.tenants.filter((x) => x.monthsLeft <= 12).sort((a, b) => b.rentYr - a.rentYr);
+  // (a lease already renewed, or with its renewal letter in the list above, has nothing more to do)
+  const soon = f.tenants.filter((x) => x.monthsLeft <= 12 && !x.t.next && !game.lois.some((l) => l.bbl === bbl && l.kind === "renewal" && l.tenantIdx === x.idx)).sort((a, b) => b.rentYr - a.rentYr);
   for (const x of soon.slice(0, 2)) {
     const gone = x.t.nonRenewM !== undefined || !!x.t.leavingFor;
     const terms = x.extend ? `Would extend ${longFor(x.extend.addM)} to ${monthLabel(x.extend.newEndM)} at $${x.extend.newRent.toFixed(2)}/sf. ${[extendRead(x.extend), `Leasing commission ${usd(x.extend.cost)}, due now.`].filter(Boolean).join(" ")}` : "";
     out.push({
       key: `end:${x.idx}`, tone: x.monthsLeft <= 1 ? "urgent" : "watch",
-      verb: gone ? "Backfill" : "Renew",
+      verb: gone ? "Backfill" : x.extend ? "Renew" : "Lease expiring",
       line: `${x.t.name} ${gone ? "vacates" : "expires"} ${monthLabel(x.t.endM)}, ${sf(x.t.sf)}, ${Math.round(x.rentShare * 100)}% of ${f.flats ? "commercial rent" : "rent"}`,
-      why: gone ? (x.t.leavingFor ?? x.t.nonRenewWhy ?? "notice given").replace(/^./, (c) => c.toUpperCase()) : terms || undefined,
+      why: gone ? (x.t.leavingFor ?? x.t.nonRenewWhy ?? "notice given").replace(/^./, (c) => c.toUpperCase()) : terms || (h.leasingHold ? "Leasing on hold: no renewal will be offered."
+        // the tenant is asked six months out, and each month after until it has answered (leasingmonth.rs)
+        : `Renewal LOI or notice ${x.monthsLeft > 7 ? `by ${monthLabel(x.t.endM - 6)}` : "next month"}.`),
       act: !gone && x.extend
         ? { kind: "extend", idx: x.idx, cost: x.extend.cost, label: `Extend ${usd(x.extend.cost)}` }
         : { kind: "pick", pick: { kind: "tenant", idx: x.idx }, label: "View lease" },
@@ -638,7 +649,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     out.push({ key: "flats", tone: "watch", verb: "Lease apartments", line: `${f.flats.total - f.flats.leased} of ${f.flats.total} units vacant`, why: `In-place rent ${usd(f.flats.roll * f.flats.unitSf / 12)}/mo, new leases ${usd(f.flats.mark * f.flats.unitSf / 12)}/mo`, act: { kind: "pick", pick: { kind: "flats" }, label: "View units" } });
   }
   if (f.built && (h.condition === "worn" || h.condition === "obsolete") && h.renovatingUntilM === undefined) {
-    out.push({ key: "cond", tone: h.condition === "obsolete" ? "watch" : "open", verb: "Renovate", line: `Condition ${h.condition}. Lowers rent and value.`, act: { kind: "bench", mode: "building", lever: "plan", label: "Open building" } });
+    out.push({ key: "cond", tone: h.condition === "obsolete" ? "watch" : "open", verb: "Replace parts", line: `Condition ${h.condition}. Lowers rent and value.`, act: { kind: "bench", mode: "building", lever: "works", label: "View parts" } });
   }
   // rents under the market: income that arrives as leases roll
   const gap = f.tenants.reduce((a, x) => a + Math.max(0, x.mkt - x.t.rentPsf) * x.t.sf, 0);

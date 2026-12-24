@@ -216,7 +216,7 @@ function ParcelPanelInner({
                   {/* PER GROSS SF, the area printed two lines up and the basis of the card's own
                       "Value / sf" (GlanceCard). It divided by rentable here, so one card showed
                       $119/sf and $96/sf for the same value (playtest 2026-12-09). */}
-                  <div className="dim">${Math.round(m.value / Math.max(1, rec.bldgArea)).toLocaleString()}/GSF value</div>
+                  <div className="dim">${Math.round((holding ? m.value : apMid(selectedBBL, m.value)) / Math.max(1, rec.bldgArea)).toLocaleString()}/GSF value</div>
                 </div>
               );
             })()}

@@ -195,6 +195,24 @@ const marksApart = (marks: Mark[], min: number, max: number): Mark[] => marks.fi
   || Math.abs(m.at - marks[0].at) / Math.max(1e-9, max - min) * 100 > (m.label.length + marks[0].label.length) + 4);
 
 /**
+ * THE COUNTER MOST LETTERS GET, IN ONE PRESS: their own terms at the rent that makes the letter worth the market, the
+ * figure its net effective is read against. Null when it is worth that already, cannot be countered, or cannot be paid
+ * for from cash (a counter the tenant takes is signed at once, and the sliders say what it borrows).
+ */
+export function marketCounter(game: GameState, parcels: ParcelTable, loi: LOI): Counter | null {
+  if (loi.countered || loi.stage === "countered") return null;
+  const r = letterRead(game, parcels, loi), bumpPct = bumpOf(loi);
+  if (!(r.market > 0) || r.vsMkt > -0.005) return null;
+  // what a dollar of rent adds to the net effective is the same at any rent
+  const worth = (rent: number) => ownerEffectivePsf(loi, rent, loi.tiPsf, loi.freeM, bumpPct);
+  const at0 = worth(0), slope = worth(1) - at0;
+  if (!(slope > 1e-9)) return null;
+  const rentPsf = Math.ceil(((r.market - at0) / slope) * 100) / 100;
+  const asked: LOI = { ...loi, rentPsf }, funds = signingFunds(game, parcels, asked);
+  return rentPsf > loi.rentPsf && funds.ok && !(funds.short > 0) ? { rentPsf, tiPsf: loi.tiPsf, freeM: loi.freeM, bumpPct, termM: loi.termM } : null;
+}
+
+/**
  * Sliders and what they come to. Parent owns Sign / Decline / Decide later;
  * this owns the counter draft and Send counter / Best & final / Back. Until a
  * dial moves the draft is their own letter, so the button is Sign, not a dead

@@ -75,7 +75,7 @@ None of these is in TODO.md, PLAYTEST_BUGS.md or PLAYTEST_RICHES.md. (Bug 2 in P
   - Signing works and costs $45,841. The message says "51 Beaver St is 100% let".
   - The shop pays rent from month 17 to month 28 while the building is being rebuilt.
   - At opening in month 29 it is gone, on a lease that ran to month 95. No news line.
-  - Its $13,704 deposit stays in your cash with no ledger line. This is the only leak the money check found in all the random play (markets 3 and 27).
+  - Its $13,704 deposit stays in your cash with no ledger line. This is the only leak the money check found in the random play (markets 3 and 27).
 - **Reachable: yes**, and it needs no odd clicks. With auto-lease on, it happens by itself: I converted four empty buildings on markets 5 and 8, and tenants signed at two of them and sent a letter to a third during the work. In the random game on market 27, Water Street Corrugated signed at 116 Long Wharf Rd in month 189, during a conversion, and was wiped in month 197 with a $5,835 deposit.
 - **Where.** `engine-rs/src/month/devmonth.rs:397` clears the tenants. `engine-rs/src/actions/dev.rs:556` clears them at the start but leaves the letters. `engine-rs/src/month/respond.rs:129` signs without asking whether work is under way.
 - **Fix.** Withdraw letters when a conversion starts. Send none and sign none while it runs. At delivery, return any deposit through the ledger.
@@ -86,7 +86,7 @@ None of these is in TODO.md, PLAYTEST_BUGS.md or PLAYTEST_RICHES.md. (Bug 2 in P
 - **Expected.** Not offered. The rule exists the other way round: a pledged building must be released before a conversion ("Release this building from the portfolio facility first").
 - **Actual.** It is on the list at its old value of $1,304,562, and Alden lends $974,842 on the pool. A $306,414 construction loan is already on it. At opening in month 14 it gets its own $284,029 mortgage and is still in the pool. Two lenders hold one building.
 - **Reachable: yes, done.** On the Capital page, "Choose buildings" offered 403 Cooper Ln the moment its conversion had started.
-- Nine of the random games ended with a building in both loans. Those were mostly building sites pledged as lots, which the screen does not offer.
+- Ten of the random games ended with a building in both loans. Those were mostly building sites pledged as lots, which the screen does not offer.
 - **Where and fix.** `engine-rs/src/actions/quotes.rs:235` (`pledgeable`) and `engine-rs/src/actions/debt.rs:541` (`open_facility`): refuse a deed with a job on it. `open_facility` checks only that you own the building, so on the engine it also takes lots, listed buildings and buildings in default. The screen filters those.
 
 ### 6. Listing a package cancels signed sale contracts
@@ -132,3 +132,60 @@ Small and it heals at month end, but the check is wrong in each case.
 - **Engine only: "keep this much cash" set to a non-number stops the clock.** Every month fails with "Advance failed. The previous month is still open." until the value is fixed. No screen sends it today. `setCashMgmt` in `src/state/store.ts` should refuse it.
 - **No top limit on some boxes.** Minimum lease takes 1,000,000,000,000,000,000 sf and says so, and shows -5000000 as typed though it is read as none. Nothing breaks.
 
+- **23 cents.** In the 100 year game, one month out of 1,200 (month 848, a month with a $3,467,750 call on the fund) moved $0.23 less cash than the ledger explains. It happened inside the month, not on a player's move. Not traced. It repeats from the saved state, so it can be: `FROM` a save near year 70 in `test/long-game.mjs`, market 777, player `build`.
+- **Not repeated:** the clicking player once saw the clock busy for 15 seconds after a double click on "1 yr". My script was holding back every engine answer and five other jobs were running. The same double click finished in 2 to 6 seconds afterwards, so I put it down to my script.
+
+## Known already, seen again
+
+- Fund, land and package prices can be named far too low by the player and are taken. That is a bad deal, not a fault.
+- The seed box draws the same town but a different market each time (PLAYTEST_BUGS.md, "Not bugs").
+- A renovation takes its whole cost off net worth (PLAYTEST_RICHES.md, section 2).
+
+## What held up
+
+**Saving and reloading**
+- 57 different save points, opened in a second engine and played 12 more months by the same player: every one matched exactly. They include building sites, open talks, a live fund, loans in default, no cash and 122 deeds. One was cut short because the game ended after a month, the same in both.
+- 19 more in the 100 year game, all the same.
+- On the real page: close five seconds after a decision, reopen, resume. The decision was there.
+- Five saves kept in the repo from an earlier build (months 0 to 239) open and play on for 12 to 24 months with no fault.
+- A refused or half missing save leaves the current game untouched and playable.
+
+**Money**
+- About 2,300 months of random play on ten markets, some 10 tries at a move a month, checked after each one (market 24 ended at month 130, on the crash in fault 2): the only leak is fault 4. Nothing became NaN or infinite.
+- 100 years with a building player: 1,200 months, never broke, no orphaned deed, lease, loan or job.
+
+| | Year 1 | Year 20 | Year 50 | Year 100 |
+|---|---|---|---|---|
+| Save size, MB | 2.96 | 6.84 | 8.17 | 9.97 |
+
+- Growth slows and flattens. The engine's own memory was 31 MB at year 5 and 91 MB at year 95, and did not move over the next five years of play in either case. No errors.
+
+**Two things at once**
+- The page takes decisions in turn. Three identical clicks count once. Sell and refinance, sell and demolish, pay off and pay down, sell the land twice, and a month started three times all ended in one clean result or a plain refusal.
+- A decision made while a month runs goes into that month or waits. Saving waits for the month. Nothing can be decided while a save opens.
+- Refused with a clear reason: demolish, convert, build or join while listed. Build or sell a lot already joined to a site. List a building under construction. Pledge, then convert.
+- A demolition withdraws the letters on the building.
+- Bids stay good after you empty, mortgage or renovate a building that is for sale. The money adds up, but the buyer pays the same for a building you have just emptied.
+
+**Boxes**
+- Every price box I found was tried with 16 values: zero, negative, huge, blank, decimals, letters, percent, "NaN", "Infinity", Arabic digits, pasted text. All were pulled back to the allowed range or left as they were. None showed NaN on screen or moved money.
+- The engine was also sent NaN, infinity and text in place of half the numbers in two random games. It refused or ignored them, apart from the pre-built suite above.
+
+**Clicking anything**
+- The random clicker made about 2,300 clicks and entries on 13 runs, with double clicks and clicks during a month. No page error, no blank screen, no engine crash, no cash without a ledger line.
+
+## What was not covered
+
+- Refinancing a bank loan while it is being sold, private loans, buying out a partner, tax credits on a landmark, and curing a default by hand. The bot rarely or never got the chance.
+- Windows, the Godot city, frame rate and month speed.
+- Bigger towns than Hamlet, apart from the saves in the repo.
+- The box sweep did not reach the credit line, portfolio loan, takeover or package price boxes with typed text. Their engine calls were sent bad numbers directly.
+
+## Running it again
+
+```
+node tools/breakage/fuzz.mjs      # SEED, MONTHS, MONEY, HOSTILE=0.5 for bad numbers
+node tools/breakage/pairs.mjs     # two moves on one building
+node tools/breakage/monkey.mjs    # clicks on the real page; needs BW_NATIVE, see ui.mjs
+node tools/breakage/boxes.mjs     # PART=own, buy or pages
+```

@@ -246,13 +246,13 @@ const SALE_COLS: Col<SaleRow>[] = [
   { id: "name", label: "Firm", get: (r) => r.name },
   { id: "kind", label: "Type", get: (r) => r.kind },
   { id: "n", label: "Properties", get: (r) => r.n, fmt: "n" },
-  { id: "gross", label: "Appraised value", get: (r) => r.gross, fmt: "usd" },
-  { id: "debt", label: "Debt repaid", get: (r) => r.debt, fmt: "usd" },
-  { id: "cash", label: "Its cash", title: "Transfers to you", get: (r) => r.cash, fmt: "usd" },
   { id: "ask", label: "Asking", get: (r) => r.ask, fmt: "usd" },
-  { id: "premium", label: "Premium", title: "Asking price over appraised value less debt", get: (r) => r.premium, fmt: "pctd" },
-  { id: "need", label: "Cash and credit needed", title: "With new loans where lenders offer them. Red: more than you have, with most buildings counted at all cash", get: (r) => r.need, fmt: "usd",
+  { id: "need", label: "Cash needed", title: "Cash and credit, with new loans where lenders offer them. Red: more than you have, with most buildings counted at all cash", get: (r) => r.need, fmt: "usd",
     cell: (r) => (r.need === null ? "" : usd(r.need)), tone: (r) => (r.short ? "neg" : undefined) },
+  { id: "gross", label: "Appraised", title: "Appraised value of its properties", get: (r) => r.gross, fmt: "usd" },
+  { id: "debt", label: "Debt", title: "Repaid at closing", get: (r) => r.debt, fmt: "usd" },
+  { id: "cash", label: "Its cash", title: "Transfers to you", get: (r) => r.cash, fmt: "usd" },
+  { id: "premium", label: "Premium", title: "Asking price over appraised value less debt", get: (r) => r.premium, fmt: "pctd", hidden: true },
 ];
 
 function TermsSheet({ game, t, asksLoans }: { game: GameState; t: TakePrivateTerms; asksLoans: boolean }) {

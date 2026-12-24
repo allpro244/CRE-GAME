@@ -12,6 +12,7 @@ import { firmBookStress, firmOverheadMonthly, portfolioMonthlyCF } from "@/iface
 import { portfolioOccupancy } from "@/iface/gen/leasing";
 import { usd, pct } from "./format";
 import { nextDue } from "./nextDue";
+import OpenItems from "./docket/OpenItems";
 import { DESKS, tabCounts, tabLabel, deskOf, deskCount, deskLanding } from "./desks";
 import DeltaChip from "@/ui/vitals/DeltaChip";
 import Waterfall, { usablePrev } from "@/ui/vitals/Waterfall";
@@ -499,7 +500,7 @@ export default function TopBar() {
                 label="Rank"
                 value={`${standing.rank} of ${standing.of}`}
                 delta={dRank !== 0 ? <span className={"tstat-rank " + (dRank > 0 ? "up" : "down")}>{dRank > 0 ? `+${dRank}` : `−${-dRank}`}</span> : null}
-                drop={3}
+                drop={1}
                 w={72}
                 bad={dRank < 0}
                 title="Rank by net worth among property firms."
@@ -545,6 +546,7 @@ export default function TopBar() {
                 }}
               />
             )}
+            <OpenItems />
             {/* Occupancy once there is a building to occupy; "—" was the first
                 thing a new player read. */}
             {occ !== null && (
@@ -573,7 +575,7 @@ export default function TopBar() {
                 // short index (SOFR) instead; it and the Fed are on hover.
                 value={`10-yr ${pct(game.econ.indexRate)}, ${game.econ.phase}`}
                 bad={vacDpp !== null && vacDpp >= 2}
-                drop={1}
+                drop={3}   // (Rank goes first: the market left the bar just when a loan came due, first time player 23)
                 w={150}
                 onClick={() => setPage("economy")}
                 delta={dRateBp !== null ? (

@@ -6,7 +6,7 @@
  * or with no native engine, nothing here runs and every read answers in TypeScript as before.
  */
 import { useEffect, useReducer } from "react";
-import { ifaceState, nativeReadsFill, nativeReadsFiller, nativeReadsOn, nativeReadsSubscribe, nativeReadsTown, nativeReadsVersion, nativeReadsWanted, type NativeLane } from "@/iface/runtime";
+import { withReadStatus, ifaceState, nativeReadsFill, nativeReadsFiller, nativeReadsOn, nativeReadsSubscribe, nativeReadsTown, nativeReadsVersion, nativeReadsWanted, type NativeLane } from "@/iface/runtime";
 import { nativeHeld, nativeLaneTown } from "@/state/nativeMonth";
 import { actionWaiting } from "@/state/nativeActions";
 import { saveResuming } from "@/state/nativeLoad";
@@ -94,6 +94,30 @@ export function startNativeReads(): void {
     if (st.game !== prev.game) ifaceState(st.game);
     if (st.parcels !== prev.parcels || st.adjacency !== prev.adjacency) town(st);
     if (on() && st.game && (st.game !== prev.game || (prev.advancing && !st.advancing))) fill(st.game);
+  });
+}
+
+/**
+ * `read`, once the engine has answered all of it. A read is answered a moment after it is first asked: outside a screen,
+ * which draws again, its first value is last month's or an empty one. The month's message was written from those and never
+ * appeared. Undefined when `live` says the state asked about has left the screen first.
+ */
+export function settleReads<T>(read: () => T, live: () => boolean): Promise<T | undefined> {
+  return new Promise((resolve, reject) => {
+    let off = () => {}, over = false;
+    const go = () => {
+      if (over) return;
+      try {
+        const got = live() ? withReadStatus(read) : null;
+        if (got?.pending) return;
+        over = true;
+        resolve(got?.value);
+      } catch (e) { over = true; reject(e); }
+      off();
+    };
+    const gone = useStore.subscribe(go), filled = nativeReadsSubscribe(go);
+    off = () => { gone(); filled(); };
+    go();
   });
 }
 

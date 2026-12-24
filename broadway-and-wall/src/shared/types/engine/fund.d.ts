@@ -176,7 +176,7 @@ export interface PlayerFund {
      * than its own purchase and build flows: a job's construction draws after
      * the day-one cheque, and any purchase consideration settled through the
      * sponsor's account (types.ts settleVehicleDeedFlow). Those reach `flows`
-     * only as "deed", mixed with rents and repairs, so `fundDeployment` reads
+     * as "works" and "acquired" only for what its own cash paid, so `fundDeployment` reads
      * them here. Zero at the raise; unset only on a save from before it was kept.
      */
     deedInvested?: number;

@@ -189,6 +189,7 @@ const Hud = memo(function Hud({ game, parcels }: { game: GameState | null; parce
               {d.label}
             </button>
           ))}
+          {snap.moreJobs > 0 && <div className="dim">{snap.moreJobs} more</div>}
         </div>
       )}
 

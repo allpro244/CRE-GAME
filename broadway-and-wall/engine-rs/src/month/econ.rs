@@ -460,7 +460,7 @@ fn space_market(s: &mut GameState, month_deliveries: &JsMap<JsNum>, month_abs: &
                 if ph != "steady" {
                     let kind = if owns { if ph == "boom" { "event" } else { "warn" } } else { "info" };
                     let label = get(SECTOR_LABEL, k);
-                    let text = if ph == "boom" { format!("{label} upturn: tenants expanding.") } else { format!("{label} demand softening; asking rents being cut.") };
+                    let text = if ph == "boom" { format!("{label} upturn: tenants expanding.") } else { format!("{label} demand softening.") };
                     push_news(s, kind, text, None);
                 }
             }

@@ -169,12 +169,12 @@ export function LeasingPage() {
           {ind.rows.length > 0 && (
             <div className="page-section">
               <div className="page-section-head">
-                Rent by industry{shrinking > 0 ? `, ${(shrinking * 100).toFixed(0)}% contracting` : ""}
+                Rent by sector{shrinking > 0 ? `, ${(shrinking * 100).toFixed(0)}% contracting` : ""}
               </div>
               <table className="tbl">
                 <thead>
                   <tr>
-                    <th>Industry</th><th className="num">Share</th><th className="num">Rent/yr</th>
+                    <th>Sector</th><th className="num">Share</th><th className="num">Rent/yr</th>
                     <th className="num">Space</th><th className="num">Tenants</th><th>Trend</th>
                   </tr>
                 </thead>

@@ -32,6 +32,7 @@ pub fn annual_appraisals(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let hm = s.holdings.get_mut(b).unwrap();
         hm.yrApprV = Some(JsNum(v));
         hm.yrApprY = Some(JsNum(y));
+        hm.yrApprM = None;
     }
     let mut roll: JsMap<JsNum> = JsMap::new();
     {

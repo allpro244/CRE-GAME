@@ -15,7 +15,7 @@ import { useStore } from "@/state/store";
 import { useNativeReads } from "@/state/nativeReads";
 
 /** The pairs' names on screen, where the trade's word differs from said.ts's key. */
-const NAME: Record<string, string> = { "Time to build": "Construction", "95% let": "95% leased", Worth: "Value", "Rent, shops": "Rent, retail", "nothing let yet": "None leased" };
+const NAME: Record<string, string> = { Cost: "Job cost", "Time to build": "Construction", "95% let": "95% leased", Worth: "Value", "Rent, shops": "Rent, retail", "nothing let yet": "None leased" };
 
 export function SaidDidStrip({ game, parcels, r }: { game: GameState; parcels: ParcelTable; r: BuiltRecord }) {
   useNativeReads();

@@ -689,6 +689,8 @@ export interface Holding {
     /** THE YEAR'S APPRAISAL (value.ts annualAppraisals): struck each January and held all year; `yrApprY` the year (month / 12) it was struck. */
     yrApprV?: number;
     yrApprY?: number;
+    /** The month it was struck, when that was not January: the building opened, or a ground lease or demolition changed what is owned. */
+    yrApprM?: number;
     /** Accrued expected tours by use (leasing.ts): a party comes through each time it passes 1. */
     /** Months a firm toured this building because its broker put it first (leasing.ts), the last two years. */
     tourLog?: number[];
@@ -6065,11 +6067,12 @@ export declare function moveDeposit(s: GameState, h: Holding | undefined, amt: n
 /**
  * Why a dollar moved through the fund vehicle's `cash`. One kind per real
  * movement: capital called, distributed, a GP advance repaid, a deed's own
- * flow settled, a purchase, sale or construction closing the caller moved directly, a tenant
+ * flow settled (its rent less costs and debt service, or by name: building works, a price paid or
+ * received, a loan drawn or paid off), a purchase, sale or construction closing the caller moved directly, a tenant
  * deposit, the sponsor's buy-in at the wind-down, a GP advance paid into the
  * purse (only an old save's overdraft, converted on load — save.ts).
  */
-export type FundFlowKind = "call" | "dist" | "advRepay" | "deed" | "purchase" | "sale" | "build" | "deposit" | "buyIn" | "fee" | "advance" | "interest" | "escrow";
+export type FundFlowKind = "call" | "dist" | "advRepay" | "deed" | "works" | "acquired" | "proceeds" | "loan" | "purchase" | "sale" | "build" | "deposit" | "buyIn" | "fee" | "advance" | "interest" | "escrow";
 /**
  * THE ONE WRITE TO A VEHICLE'S CASH. Moves `amt` (signed) and records it on
  * the vehicle's own ledger by kind, so `invariants.ts` can hold the purse to

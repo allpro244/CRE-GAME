@@ -154,6 +154,8 @@ export function SettingsPage() {
   const setAlertsOff = useStore((s) => s.setAlertsOff);
   const fpsOn = useStore((s) => s.fpsOn);
   const setFpsOn = useStore((s) => s.setFpsOn);
+  const testMoney = useStore((s) => s.testMoney);
+  const setTestMoney = useStore((s) => s.setTestMoney);
   const diorama = useStore((s) => s.diorama);
   const setDiorama = useStore((s) => s.setDiorama);
   const flip = useStore((s) => s.changeGame);
@@ -230,6 +232,12 @@ export function SettingsPage() {
         set={setFpsOn}
         label="Frame rate"
       />
+      <Toggle
+        on={testMoney}
+        set={setTestMoney}
+        label="Testing money"
+        detail="Adds $100M on the Saves page."
+      />
       {!GODOT && (<>
       <div className="page-section" style={{ marginTop: 10 }}>Look</div>
       <div className="btn-row">
@@ -260,19 +268,20 @@ export function SettingsPage() {
 export function SavesPage() {
   useNativeReads();
   const devGrant = useStore((s) => s.devGrant);
+  const testMoney = useStore((s) => s.testMoney);
   const game = useStore((s) => s.game);
   if (isIronman(game)) return <IronmanSaves />;
   return (
     <div>
       <SaveSlots />
-      <div className="page-section" style={{ marginTop: 22 }}>
+      {testMoney && <div className="page-section" style={{ marginTop: 22 }}>
         <div className="page-section-head">Testing</div>
         <div className="btn-row" style={{ marginTop: 8 }}>
           {/* a test lever, not the page's primary action */}
           <button className="btn btn-sm" onClick={devGrant}>Add $100M</button>
           {game && <span className="dim" style={{ margin: "auto 0" }}>Cash {usd(game.cash)}</span>}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

@@ -15,6 +15,8 @@ export type MapHudSnapshot = {
   attentionN: number;
   firstAttention: { key: string; label: string } | null;
   deliveries: HudDelivery[];
+  /** Jobs past the three named. */
+  moreJobs: number;
   balloons: HudBalloon[];
   deliveredSf: number;
 };
@@ -62,6 +64,7 @@ export function mapHudSnapshot(game: GameState, parcels: ParcelTable | null): Ma
     attentionN: attn.length,
     firstAttention: attn[0] ?? null,
     deliveries: deliveries.slice(0, 3),
+    moreJobs: Math.max(0, deliveries.length - 3),
     balloons: balloons.slice(0, 3),
     deliveredSf,
   };

@@ -43,7 +43,7 @@ export function HousePolicy() {
   // a job with space to pre-let takes a broker too
   const jobs = Object.values(game.holdings).filter((h) => !h.groundLeased && game.developments[h.bbl]);
   const lists = [...commercial.filter((h) => !game.developments[h.bbl]), ...jobs.filter((h) => jobLets(game.developments[h.bbl]))];
-  const commercialN = lists.length;
+  const commercialN = lists.length, building = lists.filter((h) => game.developments[h.bbl]).length;
   const onHouse = lists.filter((h) => h.broker).length;
   const dirty = svc !== cur.service || pln !== cur.plan || stn !== (cur.stance ?? 0);
   const Seg = <T extends number>(
@@ -89,7 +89,7 @@ export function HousePolicy() {
         <span className="ops-choice-k has-gloss">
           Leasing brokers
         </span>
-        <span className="ops-choice-read mono">{onHouse} of {commercialN}. {COST}</span>
+        <span className="ops-choice-read mono">{onHouse} of {commercialN}{building > 0 ? `, ${building} under construction` : ""}. {COST}</span>
         <span className="seg">
           <button className="btn btn-sm" disabled={commercialN === 0 || onHouse === commercialN}
             title={commercialN === 0 ? "No commercial buildings" : onHouse === commercialN ? "All have a broker" : undefined}

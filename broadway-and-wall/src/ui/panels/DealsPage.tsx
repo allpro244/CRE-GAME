@@ -17,7 +17,7 @@ import { usd, sf, pctSigned } from "@/ui/format";
 import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
 import { liveBrokerCalls } from "@/ui/panels/broker";
 import { Row, apMid, devUseLabel } from "@/ui/panels/shared";
-import { LoiCounterDraft, LoiHero, letterRead, loiMarketPsf, openingNe, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
+import { LoiCounterDraft, LoiHero, letterRead, loiMarketPsf, openingNe, cannotSign, signingFunds, strandedSf } from "@/ui/panels/LoiNegotiate";
 import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { priceVerdict } from "@/ui/panels/ValueBridge";
 import { Gloss } from "@/ui/Glossary";
@@ -183,6 +183,10 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
       {loi.kind === "expansion" && (
         <div className="loi-line dim">Coterminous with current lease</div>
       )}
+      {(() => {
+        const s = parcels ? strandedSf(game, parcels, loi).left : 0;
+        return s > 0 ? <div className="loi-line warn">Leaves {sf(s)} unleasable</div> : null;
+      })()}
       {/* THE CARD IS FIGURES (UI_IMPROVEMENTS_PLAN §3): what it pays against
           the market, what it is worth, what it costs, what it leaves. Every
           number is the engine's: netEffectivePsf, loiMarketPsf, loiOutcome,

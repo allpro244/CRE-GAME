@@ -442,7 +442,7 @@ export function DebtPage() {
                   <td className="n">
                     <span className={ltvTested(l) && lv !== null && lv > l.maxLTV ? "neg" : ""}>{lv !== null ? pc(lv) : ""}</span>
                     <div className="debt-sub">{ltvTested(l) ? `Max ${pc(l.maxLTV)}` : "Not tested"}</div>
-                    {rec && <div className="debt-sub">Appraised {usd(lenderValue(game, rec, h, parcels))}</div>}
+                    {rec && <div className="debt-sub">Lender's appraisal {usd(lenderValue(game, rec, h, parcels))}</div>}
                   </td>
                   <td className={near ? "neg" : ""}>{monthLabel(l.maturityM)}<MonthsLeft n={left} /></td>
                   <td className="neg">{game.workouts?.[h.bbl] && !game.workouts[h.bbl].junior

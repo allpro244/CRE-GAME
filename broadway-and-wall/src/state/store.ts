@@ -348,6 +348,9 @@ interface AppState {
    */
   fpsOn: boolean;
   setFpsOn: (v: boolean) => void;
+  /** The Saves page offers testing money (Settings, off unless switched on). */
+  testMoney: boolean;
+  setTestMoney: (v: boolean) => void;
   /**
    * PREFER SMOOTHER FRAMES ON WEAK GPUS.
    * Off by default: a capable machine keeps native pixel density and 4× MSAA,
@@ -822,9 +825,13 @@ const sayAfter = (text: string) => { setTimeout(() => toast(text), 30); };
 const addressOf = (bbl: string) => placeName(useStore.getState().parcels?.[bbl]?.address, bbl);
 /** Your cash across an order. The engine pays the line of credit down out of idle cash in the same step: added back. */
 const cashMoved = (a: GameState, b: GameState) => b.cash - a.cash + ((a.loc?.balance ?? 0) - (b.loc?.balance ?? 0));
-/** The same for the purse that pays for this building: the fund's, when the fund owns it. */
-const moved = (a: GameState, b: GameState, bbl?: string) =>
-  (bbl && a.holdings[bbl]?.fundOwned ? (b.fund?.cash ?? 0) - (a.fund?.cash ?? 0) : cashMoved(a, b));
+/** The same for the purse that pays for this building: the fund's, when the fund owns it. A call that tops the purse up,
+ *  your loan to it and a payout in the same step are how it paid, not what: taken back out. */
+const moved = (a: GameState, b: GameState, bbl?: string) => {
+  if (!bbl || !a.holdings[bbl]?.fundOwned) return cashMoved(a, b);
+  const d = (f: (x: NonNullable<GameState["fund"]>) => number | undefined) => ((b.fund && f(b.fund)) ?? 0) - ((a.fund && f(a.fund)) ?? 0);
+  return d((f) => f.cash) - d((f) => f.flows?.call) - d((f) => f.flows?.dist) - d((f) => f.gpAdvance);
+};
 /** " You received $1.2M." or " You paid $1.2M.", or the fund did. */
 function moneyMoved(a: GameState, b: GameState, bbl?: string): string {
   const x = moved(a, b, bbl);
@@ -1419,6 +1426,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   diorama: (() => { try { return localStorage.getItem("bw:look") !== "classic"; } catch { return true; } })(),
   alertsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:alerts") === "off",
   mutedAlerts: (() => { try { const v = JSON.parse(localStorage.getItem("bw:alerts-muted") ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string" && x !== "swan" && x !== "fed") : []; } catch { return []; } })(),
+  testMoney: typeof localStorage !== "undefined" && localStorage.getItem("bw:test-money") === "on",
   fpsOn: typeof localStorage !== "undefined" && localStorage.getItem("bw:fps") === "on",
   // THE GRAPHICS DIAL. An old "prefer smoother frames" on reads as Medium.
   graphics: (() => {
@@ -1897,6 +1905,11 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const next = on ? [...new Set([...get().mutedAlerts, kind])] : get().mutedAlerts.filter((k) => k !== kind);
     try { localStorage.setItem("bw:alerts-muted", JSON.stringify(next)); } catch { /* private mode */ }
     set({ mutedAlerts: next });
+  },
+
+  setTestMoney: (v) => {
+    try { localStorage.setItem("bw:test-money", v ? "on" : "off"); } catch { /* private mode */ }
+    set({ testMoney: v });
   },
 
   setFpsOn: (v) => {

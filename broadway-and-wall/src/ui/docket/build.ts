@@ -16,7 +16,7 @@ import type { GameState, Loan } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { attentionItems } from "@/iface/gen/sim";
-import { cannotSign, letterRead, loiMarketPsf, signingFunds, signingWords, vsMarketWords } from "@/ui/panels/LoiNegotiate";
+import { cannotSign, letterRead, loiMarketPsf, signingFunds, signingWords, strandedSf, vsMarketWords } from "@/ui/panels/LoiNegotiate";
 import { currentAskPsfYr } from "@/iface/gen/absorption";
 import { dominantUse } from "@/iface/gen/mix";
 import { ASK_GAP_BAD } from "@/ui/panels/file/read";
@@ -143,6 +143,7 @@ export function buildDocket(
   // change from the rent paid today: "at market" on its own hid a cut of a quarter.
   const letterTerms = (l: (typeof game.lois)[number]) => {
     const r = parcels ? letterRead(game, parcels, l) : null;
+    const left = parcels ? strandedSf(game, parcels, l).left : 0;
     const now = l.kind === "renewal" && l.tenantIdx !== undefined ? game.holdings[l.bbl]?.tenants[l.tenantIdx]?.rentPsf : undefined;
     const move = now ? Math.round((l.rentPsf / now - 1) * 100) : 0;
     const rent = now
@@ -155,6 +156,7 @@ export function buildDocket(
       `${(l.termM / 12).toFixed(l.termM % 12 ? 1 : 0)} yr`,
       rent + (r && r.market > 0 ? `, ${vsMarketWords(r.vsMkt)}` : ""),
       l.freeM ? `${l.freeM}\u00a0mo\u00a0free` : "",
+      left > 0 ? `leaves ${left.toLocaleString()} sf unleasable` : "",
       r ? signingWords(l, r.bill) : "",
     ].filter(Boolean).join(", ");
   };

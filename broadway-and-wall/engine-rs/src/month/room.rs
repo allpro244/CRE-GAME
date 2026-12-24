@@ -194,7 +194,7 @@ pub fn build_equity_of(s: &GameState, r: &Rival, build: f64) -> f64 {
 /// rivals.ts dealLtvCap: the leverage the firm puts on a deal.
 pub fn deal_ltv_cap(s: &GameState, r: &Rival) -> f64 {
     let m = mind::mind_of(s, r);
-    max(0.0, min(m.ltvTarget.0, m.ltvMax.0))
+    max(0.0, min(min(m.ltvTarget.0, m.ltvMax.0), super::fundlimits::firm_ltv(r)))
 }
 
 /// What the desks lend a firm toward one purchase: nothing under the smallest loan they write you (MIN_ACQ_LOAN,
@@ -476,11 +476,14 @@ pub fn room_of(s: &GameState, r: &Rival) -> f64 {
     memo_of(s, r, Kept::Room, || super::workout::line_room(s, r, r.aum.map_or(0.0, |v| v.0), r.markNoi.map_or(0.0, |v| v.0), r.markLand.map_or(0.0, |v| v.0)))
 }
 
-/// propmarket.ts equityRoom: the equity the firm has for one more closing; may be negative.
+/// propmarket.ts equityRoom: the equity the firm has for one more closing, as far as its fund's limits go; may be negative.
 pub fn equity_room(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival, except: Option<&str>) -> f64 {
     let reserve = reserve_of(s, lp, recs, r);
     let room = max(0.0, room_of(s, r));
-    r.cash.0 - contracted_equity(s, recs, r, except) + deal_callable(s, r) + room - reserve
+    let have = r.cash.0 - contracted_equity(s, recs, r, except) + deal_callable(s, r) + room - reserve;
+    if super::fundlimits::firm_size(r).is_none() { return have; }
+    let land = except.and_then(recs).is_some_and(|x| x.class == AssetClass::Land || !(x.bldgArea.0 > 0.0));
+    min(have, super::fundlimits::firm_deal_room(s, r, land))
 }
 
 // ---- the firm's ticket and its team's room (rivals.ts minEquity, ticketOf, dealRoom; devTeam.ts devRoom) ----
@@ -784,6 +787,7 @@ pub fn ticket_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival
 pub(super) fn ticket_with(s: &GameState, r: &Rival, dep: f64) -> f64 { ticket_on(s, r, cheque_on(dep, closes_of(s, r))) }
 /// The ticket of a firm whose smallest cheque is `e`.
 fn ticket_on(s: &GameState, r: &Rival, e: f64) -> f64 {
+    let e = min(e, super::fundlimits::firm_deal_room(s, r, false));
     let keep = 1.0 - mind::mind_of(s, r).ltvTarget.0;
     if e > 0.0 && keep > 0.0 { e / keep } else { e }
 }

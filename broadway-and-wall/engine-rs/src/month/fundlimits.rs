@@ -63,6 +63,30 @@ pub fn job_refusal(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, equity: f6
     let here = equity_in(s, h) + part * equity;
     over("one deal", DEAL, size, here).or_else(|| over("development", JOBS, size, used(s, p).1 + here))
 }
+// ---- competitors: the same limits on a fund raised since them (`fundTerms`)
+
+/// A competitor's fund that has limits: its size.
+pub fn firm_size(r: &Rival) -> Option<f64> { r.fundTerms.and(r.fundSize).map(|v| v.0).filter(|v| *v > 0.0) }
+/// Marks the fund a firm has just closed, where it is a fund with an end.
+pub fn bind_firm(r: &mut Rival, capital: &str) {
+    if super::tables::get(super::tables::CAPITAL_LIFE, capital).is_some_and(|l| !l.is_empty()) { r.fundTerms = Some(crate::state::JsNum(1.0)); }
+}
+/// The most equity a firm's fund may put into one deal. Vacant land has its own limit, but for a fund raised to buy land.
+pub fn firm_deal_room(s: &GameState, r: &Rival, land: bool) -> f64 {
+    let Some(size) = firm_size(r) else { return f64::INFINITY };
+    if land && super::mind::mind_of(s, r).capital != CapitalSource::LandFund { max(0.0, crate::jsnum::min(DEAL, LAND) * size - r.markLand.map_or(0.0, |v| v.0)) } else { DEAL * size }
+}
+/// The most equity it may put into one more job: a deal's limit, and what is left of its limit for development.
+pub fn firm_job_room(s: &GameState, r: &Rival) -> f64 {
+    let Some(size) = firm_size(r) else { return f64::INFINITY };
+    // a job's equity: its cost less the loan it was planned on (groundbreak.rs break_ground writes the commitment with 12% over)
+    let jobs = s.cityJobs.iter().flatten().filter(|j| j.firmId.as_deref() == Some(r.id.as_str()))
+        .fold(0.0, |a, j| a + max(0.0, j.cost.map_or(0.0, |v| v.0) - j.commitment.map_or(0.0, |v| v.0) / 1.12));
+    crate::jsnum::min(DEAL * size, max(0.0, JOBS * size - jobs))
+}
+/// The most of a price or a value it may borrow.
+pub fn firm_ltv(r: &Rival) -> f64 { if firm_size(r).is_some() { LOANS } else { 1.0 } }
+
 /// The fund's deeds with no job on them, with its part of each. A job's own loan has its own limit, on its cost.
 fn standing(s: &GameState) -> impl Iterator<Item = (f64, &Holding)> {
     s.holdings.0.iter().filter(|(_, h)| s.developments.get(&h.bbl).is_none()).map(|(_, h)| (part_of(s, h), h)).filter(|x| x.0 > 0.0)

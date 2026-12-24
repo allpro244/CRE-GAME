@@ -17,7 +17,7 @@ const E = await rsEngine();
 const ECON = Number(process.env.ECON ?? 12007), YEARS = Number(process.env.YEARS ?? 60), PLAN = process.env.PLAN ?? "rich";
 const START = Number(process.env.START ?? 2.5) * 1e6;   // the setup page offers $1M to $20M
 const OUT = process.env.OUT ?? "/tmp/late"; mkdirSync(OUT, { recursive: true });
-const name = `${process.env.BW_SIZE}-${ECON}-${PLAN}`, rowsF = join(OUT, name + ".jsonl"), logF = join(OUT, name + ".log");
+const name = process.env.NAME ?? `${process.env.BW_SIZE}-${ECON}-${PLAN}`, rowsF = join(OUT, name + ".jsonl"), logF = join(OUT, name + ".log");
 const city = loadCity(0, E.normalizeParcels), { parcels: P, bbls: B, adjacency: A } = city;
 const M = (n) => `${n < 0 ? "-" : ""}$${(Math.abs(n) / 1e6).toFixed(1)}M`;
 let g;
@@ -131,6 +131,18 @@ function month() {
       }
     }
   }
+  // REBUILD=1: tear down what it owns where a new building clears its hurdle by 15% with today's value as the land's cost
+  if (process.env.REBUILD === "1" && rich && g.month % 3 === 1 && jobs().length < maxJobs()) {
+    let n = 0;
+    for (const h of own().filter((h) => !h.sale && !g.developments[h.bbl] && !isLand(h.bbl) && !(g.facility?.bbls ?? []).includes(h.bbl) && (mem.tried[h.bbl] ?? -99) < g.month - 24)) {
+      if (n >= 2) break;
+      mem.tried[h.bbl] = g.month;
+      const v = E.ownedHoldingValue(g, P, h), s = scheme(h.bbl, v, spare() - (h.loan?.balance ?? 0)); if (!s || s.h < 1.15) continue;
+      if (h.loan && !act("payOffLoan", h.bbl)) continue;
+      if (h.tenants.length) act("buyOutTenants", h.bbl);
+      if (g.holdings[h.bbl] && act("demolish", h.bbl)) { n++; mem.razed = (mem.razed ?? 0) + 1; log(`RAZED ${recOf(h.bbl).address} worth ${M(v)} for ${s.use} ${s.fl} floors, cost ${M(s.cost)}, hurdle ${s.h.toFixed(2)}`); const t = scheme(h.bbl, undefined, spare()); if (t) build(h.bbl, t); }
+    }
+  }
   // rich: buildings at or under their appraisal, the biggest it can carry first, up to four a month
   // (from $8M on when cash sits idle: a third of net worth uninvested)
   if (rich || nw() > 8e6 && spare() > 0.25 * nw()) {
@@ -139,7 +151,7 @@ function month() {
     for (const l of c) {
       if (n >= 4) break;
       const rec = E.resolveRec(P, g, l.bbl); if (!rec) continue;
-      const v = E.marketAppraisal(g, rec, l.bbl, E.conveyedGrade?.(g, rec, l.bbl), P); if (!(l.ask <= v)) continue;
+      const v = E.buyQuote(g, P, l.bbl, l.ask, "harbor", 1).appraised; if (!(l.ask <= v)) continue;
       const q = ["harbor", "savings", "cordage", "alden"].map((d) => [d, E.buyQuote(g, P, l.bbl, l.ask, d, 1)]).filter(([, q]) => q.principal > 0.2 * l.ask).sort((a, b) => a[1].allInPct - b[1].allInPct)[0];
       if (q && q[1].stabNoi / l.ask < 0.045) continue;
       let ok = false;
@@ -163,8 +175,8 @@ function row() {
   const mine = own().reduce((t, h) => t + sfOf(h.bbl), 0);
   const firms = live.map((r) => ({ n: r.name, aum: r.aum ?? 0, eq: (r.aum ?? 0) - r.debt + r.cash, k: r.bbls.length, sf: r.bbls.reduce((t, b) => t + sfOf(b), 0), cash: r.cash })).sort((a, b) => b.eq - a.eq);
   const bl = g.listings.filter((l) => !g.holdings[l.bbl]), pl = E.positiveLeverage(g, P);
-  const bk = g.books.find((x) => x.yr === Math.floor(g.month / 12)) ?? g.books.find((x) => x.yr === Math.floor((g.month - 1) / 12));
-  const r = { y: g.month / 12, nw: st.equity, cash: g.cash, debt: debt(), rank: st.rank, of: st.of, leader: st.leader, mine, n: own().length, jobs: jobs().length, tot, bldgs: n, hi, tall, firms: live.length,
+  const bk = g.books.find((x) => x.yr === Math.floor(g.month / 12) - 1);   // the year just closed
+  const r = { razed: mem.razed ?? 0, comps: g.compsTotal, y: g.month / 12, nw: st.equity, cash: g.cash, debt: debt(), rank: st.rank, of: st.of, leader: st.leader, mine, n: own().length, jobs: jobs().length, tot, bldgs: n, hi, tall, firms: live.length,
     top: firms.slice(0, 5), top5sf: firms.slice(0, 5).reduce((t, f) => t + f.sf, 0), firmSf: firms.reduce((t, f) => t + f.sf, 0),
     lists: bl.length, listVal: bl.reduce((t, l) => t + l.ask, 0), listMax: Math.max(0, ...bl.map((l) => l.ask)), listWorth: bl.filter((l) => l.ask > 0.01 * st.equity).length, pos: pl.count, posOf: pl.of,
     rent: e.rentIdx, cap: e.capRate, vac: e.cityVac, cost: e.costIdx, cpi: e.cpi, price: e.priceLevel, rate: e.indexRate, pop: e.population, jobsN: e.jobs, wage: e.wageIdx, phase: e.phase, land: e.landIdx, stock: e.stock, un: e.unemployment,

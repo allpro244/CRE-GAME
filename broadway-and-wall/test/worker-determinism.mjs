@@ -76,7 +76,8 @@ assert(cpus.length>1,"need two CPUs to exercise affinity");
 const dir=mkdtempSync(join(tmpdir(),"bw-cores-"));
 try {
   const args=["test","--profile","typed","--locked","--features","typed-state","--test","regress"];
-  const meta=process.env.BW_NATIVE_REPLAY ? "" : execFileSync("cargo",[...args,"--no-run","--message-format=json-render-diagnostics"],{cwd,encoding:"utf8"});
+  const meta=process.env.BW_NATIVE_REPLAY ? "" : execFileSync("cargo",[...args,"--no-run","--message-format=json-render-diagnostics"],{cwd,encoding:"utf8",
+    env:{...process.env,CARGO_PROFILE_TYPED_PANIC:"unwind"}});   // (one build of the engine, not two in one file: tools/regress-record.mjs)
   const exe=process.env.BW_NATIVE_REPLAY ?? meta.trim().split("\n").map(line=>JSON.parse(line)).find(x=>x.target?.name==="regress"&&x.executable)?.executable;
   assert(exe);
   for(let n=1;n<=cpus.length;n++){

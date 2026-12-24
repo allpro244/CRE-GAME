@@ -87,14 +87,16 @@ pub fn collateral_haircut_why(tenants: &[Tenant], month: f64, e: &Econ, rec: &Pa
     let ind_hit = (if tenants.len() >= 4 { max(0.0, share - 0.5) / 0.5 * 0.06 } else { 0.0 }) + stressed * 0.15;
     let mult = max(0.75, 1.0 - comm_sf * (conc_hit + roll_hit + ind_hit));
     let pc = |x: f64| crate::fmt::to_fixed(x * 100.0, 0);
+    // the shares are of the commercial tenants alone, and `conc` is of their rent: a building with apartments says so
+    let (rent, space) = if comm_sf < 1.0 { ("commercial rent", "leased commercial space") } else { ("rent", "leased space") };
     let why = if mult >= 0.995 { None }
         else if let (true, Some(sec)) = (ind_hit > 0.05, sector.as_deref()) {
             let label = T::INDUSTRY_LABEL.iter().find(|x| x.0 == sec).map_or("", |x| x.1).to_lowercase();
-            Some(format!("{}% of the rent comes from {label} tenants{}", pc(share), if stressed > 0.25 { ", and that industry is shrinking" } else { "" }))
+            Some(format!("{}% of the {rent} comes from {label} tenants{}", pc(share), if stressed > 0.25 { ", and that industry is shrinking" } else { "" }))
         }
-        else if conc_hit > 0.03 && roll_hit > 0.03 { Some(format!("one tenant has {}% of the leased space and {}% of the leased space expires within 2 years", pc(conc), pc(roll_share))) }
-        else if conc_hit > 0.03 { Some(format!("one tenant has {}% of the leased space", pc(conc))) }
-        else if roll_hit > 0.03 { Some(format!("{}% of the leased space expires within 2 years", pc(roll_share))) }
+        else if conc_hit > 0.03 && roll_hit > 0.03 { Some(format!("one tenant pays {}% of the {rent} and {}% of the {space} expires within 2 years", pc(conc), pc(roll_share))) }
+        else if conc_hit > 0.03 { Some(format!("one tenant pays {}% of the {rent}", pc(conc))) }
+        else if roll_hit > 0.03 { Some(format!("{}% of the {space} expires within 2 years", pc(roll_share))) }
         else { None };
     (mult, why)
 }

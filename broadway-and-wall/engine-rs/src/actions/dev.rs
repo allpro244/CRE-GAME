@@ -946,10 +946,10 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     if let Some(h) = s.holdings.get_mut(bbl) { h.btsOffer = None; }
     crate::month::signing::record_property_event(s, bbl, PropertyEvent { m: s.month, kind: PropertyEventKind::from_js("build-start").unwrap(), r#use: Some(use_.clone()),
         sf: Some(JsNum(plan.sf)), floors: Some(JsNum(plan.floors)), party: Some(who), otherParty: None, amount: None, outcome: None });
-    let text = format!("Groundbreaking · {}: {} floor{}, {}k sf of {} at {} FAR on a {} contract. ${}M budget, {}% funded by {}, {}. Delivery {}.",
+    let text = format!("Groundbreaking · {}: {} floor{}, {}k sf of {} at {} FAR on a {} contract. ${}M budget, {}, {}. Delivery {}.",
         rec.address, crate::fmt::number_to_string(plan.floors), if plan.floors == 1.0 { "" } else { "s" }, crate::fmt::to_fixed(plan.sf / 1000.0, 0),
         match use_.as_str() { "mixed" => "mixed use", "industrial" => "industrial space", k => crate::month::playerquote::kind_word(k) }, crate::fmt::number_to_string(plan.far), if contract == "gmp" { "GMP" } else { "cost-plus" },
-        crate::fmt::to_fixed(plan.cost_total / 1e6, 1), crate::fmt::to_fixed(plan.ltc * 100.0, 0), plan.lender,
+        crate::fmt::to_fixed(plan.cost_total / 1e6, 1), funded_words(plan.commitment, plan.cost_total, plan.lender),
         match &bts_held { Some(b) => format!("for {} on a {}-year build-to-suit", b.name, crate::fmt::number_to_string(crate::jsnum::round(b.termM.0 / 12.0))), None => "on spec".into() },
         crate::month::econ::month_label(m + plan.months));
     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });
@@ -996,6 +996,12 @@ fn ret(v: Value) -> Outcome { Outcome { ret: Some(v), ..Default::default() } }
 fn jn(x: f64) -> Value { serde_json::to_value(x).unwrap_or(Value::Null) }
 fn jnum(x: f64) -> Value { jn(x) }
 /// dev.ts takeoutHedgeCost
+/// Who pays for the budget a headline prints: the loan as a share of that budget. (`ltc` is a share of the budget and the
+/// loan's interest reserve together, so it read less than the loan covers.)
+fn funded_words(commitment: f64, budget: f64, lender: &str) -> String {
+    if !(commitment > 0.0 && budget > 0.0) { return "all equity".into(); }
+    format!("{}% funded by {lender}", crate::fmt::to_fixed(commitment / budget * 100.0, 0))
+}
 fn hedge_cost(commitment: f64, months: f64, kind: &str) -> f64 {
     if !(commitment > 0.0) || kind == "float" { return 0.0; }
     if kind == "fixed" { return crate::jsnum::round(commitment * 0.01); }

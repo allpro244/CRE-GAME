@@ -127,18 +127,44 @@ const BUILDER_SURNAMES: [&str; 48] = [
 const BUILDER_FIRST: [&str; 20] = ["Ana", "Ben", "Carla", "Dev", "Elena", "Frank", "Grace", "Hugo", "Iris", "Jon", "Kai", "Lena", "Marco", "Nadia", "Omar", "Priya", "Ray", "Sofia", "Tom", "Vera"];
 const BUILDER_KIND: [&str; 7] = ["Development", "Builders", "Building Co.", "Development Group", "Construction", "Properties", "& Partners"];
 /// dev.ts builderName: a name not already on the street (world generation, hashed), and its founder.
-pub(crate) fn builder_name(s: &GameState, n: f64) -> (String, String) {
+pub fn builder_name(s: &GameState, n: f64) -> (String, String) {
     let seed = crate::fmt::number_to_string(s.seed.0);
     let n = crate::fmt::number_to_string(n);
+    let hash = |k: usize, x: &str| super::demand::hash01(&format!("{seed}:builder:{n}:{k}:{x}"));
     for k in 0..40 {
-        let h = |x: &str| super::demand::hash01(&format!("{seed}:builder:{n}:{k}:{x}"));
+        let h = |x: &str| hash(k, x);
         let sur = BUILDER_SURNAMES[(h("s") * BUILDER_SURNAMES.len() as f64).floor() as usize];
         let kind = BUILDER_KIND[(h("k") * BUILDER_KIND.len() as f64).floor() as usize];
         let name = if kind == "& Partners" { format!("{sur} & Partners") } else { format!("{sur} {kind}") };
         if s.builders.iter().flatten().any(|b| b.name == name) || s.rivals.iter().any(|r| r.name == name) { continue; }
         return (name, format!("{} {sur}", BUILDER_FIRST[(h("f") * BUILDER_FIRST.len() as f64).floor() as usize]));
     }
-    (format!("Builder No. {n}"), "unknown".into())
+    // THE PLAIN NAMES ARE TAKEN (late game 6: "Builder No. 503"). Builders come and go for a century and 48 surnames in 7
+    // forms run out. Real ones then trade under the founder's full name or two partners' surnames: 6,720 and 15,792 more.
+    // Looked up from this builder's own place in the list, so it always ends on a free one while there is one.
+    let used: std::collections::HashSet<&str> = s.builders.iter().flatten().map(|b| b.name.as_str()).chain(s.rivals.iter().map(|r| r.name.as_str())).collect();
+    let (ns, nf, nk) = (BUILDER_SURNAMES.len(), BUILDER_FIRST.len(), BUILDER_KIND.len());
+    let full = ns * nf * nk;
+    let two = ns * ns * nk;
+    let start = |of: &str, len: usize| (hash(40, of) * len as f64).floor() as usize;
+    let form = |lead: String, kind: &str| if kind == "& Partners" { format!("{lead} & Partners") } else { format!("{lead} {kind}") };
+    let at = start("full", full);
+    for j in 0..full {
+        let i = (at + j) % full;
+        let (sur, first) = (BUILDER_SURNAMES[i % ns], BUILDER_FIRST[i / ns % nf]);
+        let name = form(format!("{first} {sur}"), BUILDER_KIND[i / (ns * nf)]);
+        if !used.contains(name.as_str()) { return (name, format!("{first} {sur}")); }
+    }
+    let at = start("two", two);
+    let first = BUILDER_FIRST[start("f", nf)];
+    for j in 0..two {
+        let i = (at + j) % two;
+        let (a, b, kind) = (BUILDER_SURNAMES[i % ns], BUILDER_SURNAMES[i / ns % ns], BUILDER_KIND[i / (ns * ns)]);
+        if a == b { continue; }
+        let name = if kind == "& Partners" { format!("{a}, {b} & Partners") } else { format!("{a} & {b} {kind}") };
+        if !used.contains(name.as_str()) { return (name, format!("{first} {a}")); }
+    }
+    (format!("{first} {} {n}", BUILDER_SURNAMES[start("s", ns)]), first.into())
 }
 fn new_rival(s: &GameState, name: &str, founder: &str, prof: BuilderProf, row: &str, cash: f64, target_ltv: f64, site: Option<&str>, career: &str) -> Rival {
     let mut v = serde_json::json!({ "id": format!("r{}", s.rivals.len()), "name": name, "founder": founder, "builderProf": prof, "capital": row,

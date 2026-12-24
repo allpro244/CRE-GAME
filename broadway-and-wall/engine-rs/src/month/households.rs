@@ -1915,7 +1915,7 @@ fn settle_labour(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &
             }
         }
         let n = n_of(r);
-        match_jobs(mo, s, r, a, D, n);
+        match_jobs(mo, s, r, a, D, n, &[0.0; N_IND]);
         let now = openings(r, a);
         if now <= was { flat += 1; if flat >= 2 { break; } }
         was = max(was, now);
@@ -1943,7 +1943,14 @@ fn slots_at(r: &Reg, a: &Cols, f: impl Fn(&Cols, usize) -> bool + Sync) -> Vec<u
 /// The earner slots whose work `f` takes, in order.
 fn slots_of(r: &Reg, a: &Cols, f: impl Fn(f64) -> bool + Sync) -> Vec<usize> { slots_at(r, a, |a, sl| f(emp_g(a, sl % 3, sl / 3))) }
 struct Job { ind: usize, code: f64, pay: f64, value: f64 }
-fn match_jobs(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &Demand, n0: usize) -> Vec<usize> {
+/// The chance that a job in a trade ends this month, its closed firms' workers aside. SEP_RATE is every way out of work
+/// into looking for it, a layoff and a closing among them, so what the closings took is part of it and not on top.
+fn sep_after(sep: f64, at_work: f64, shut: f64) -> f64 { if shut > 0.0 { max(0.0, sep * at_work - shut) / max(1e-9, at_work - shut) } else { sep } }
+/// `lost`: by trade, the weight of the workers who have already gone from standing firms this month. A shrinking trade
+/// counts them toward its cut: it leaves their jobs empty first and lays off only what is left. Employers that shrink a
+/// little do it without layoffs, and past that layoffs follow the cut one for one (Davis, Faberman and Haltiwanger 2012,
+/// https://www.nber.org/papers/w17294).
+fn match_jobs(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &Demand, n0: usize, lost: &[f64]) -> Vec<usize> {
     let mut N = vec![0.0; N_IND];
     let mut members: Vec<Vec<usize>> = vec![Vec::new(); N_IND];
     let pull = pow(max(0.01, here_rel(&mo.x)), MOVE_ELAST);
@@ -1996,7 +2003,7 @@ fn match_jobs(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &Dem
             let ind = f.ind.get(k) as usize;
             nH[ind] += h; pH[ind] += prev_of(code).unwrap_or(h);
         }
-        for ind in 0..N_IND { if pH[ind] > nH[ind] && pH[ind] > 0.0 { cut_to[ind] = min(D.heads[ind], N[ind] * nH[ind] / pH[ind]); } }
+        for ind in 0..N_IND { if pH[ind] > nH[ind] && pH[ind] > 0.0 { cut_to[ind] = min(D.heads[ind], (N[ind] + lost[ind]) * nH[ind] / pH[ind]); } }
     }
     let mut laid: Vec<(f64, f64)> = Vec::new();
     for ind in 0..N_IND {
@@ -3084,13 +3091,14 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         if r.firmHc.is_none() {
             mo.settling = true;
             let n = n_of(&r);
-            match_jobs(&mut mo, s, &mut r, &mut a, D, n);
+            match_jobs(&mut mo, s, &mut r, &mut a, D, n, &[0.0; N_IND]);
             mo.settling = false;
             settle_labour(&mut mo, s, &mut r, &mut a, D);
             for i in 0..n_of(&r) { open_perm_income(&mut a, i, &mo.x); }
         }
     }
     let (mut lf, mut un) = (0.0, 0.0);
+    let mut lost = [0.0; N_IND];
     {
         let sep = sep_rate(&r);
         // a row's month moves its own row alone, so a column at a time comes to the same; the draws stay in the rows' order
@@ -3107,9 +3115,16 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             let x = emp_g(&a, k, i);
             if x != EMP_NONE && x != EMP_RETIRED { v.push((i, k, x, D.as_ref().is_some_and(|D| is_placed(x) && D.place(x).is_none()))); }
         });
+        // each trade's workers, and those whose firm has gone (the last place: work in no trade)
+        let trade = |a: &Cols, k: usize, i: usize| { let t = ind_g(a, k, i); if t == IND_NONE { N_IND } else { t as usize } };
+        let (mut at_work, mut closed) = ([0.0; N_IND + 1], [0.0; N_IND + 1]);
+        for &(i, k, x, shut) in slots.iter().flatten() { if x != EMP_UNEMP { let (t, w) = (trade(&a, k, i), a.wt.get(i)); at_work[t] += w; if shut { closed[t] += w; } } }
+        let sep: [f64; N_IND + 1] = std::array::from_fn(|t| sep_after(sep, at_work[t], closed[t]));
         for (i, k, x, shut) in slots.into_iter().flatten() {
             let w = a.wt.get(i);
-            let out = x != EMP_UNEMP && (shut || mo.R.u() < sep);
+            let t = trade(&a, k, i);
+            let out = x != EMP_UNEMP && (shut || mo.R.u() < sep[t]);
+            if out && !shut && t < N_IND { lost[t] += w; }
             if out { emp_c(&mut a, k).set(i, EMP_UNEMP); un_c(&mut a, k).set(i, 0.0); add(&mut r.flow.layoffs, w); }
             lf += w;
             if out || x == EMP_UNEMP { un += w; }
@@ -3706,7 +3721,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
     }
     if let Some(D) = D.as_ref() {
         let n_old = n_of(&r);
-        let leaving = match_jobs(&mut mo, s, &mut r, &mut a, D, n_old);
+        let leaving = match_jobs(&mut mo, s, &mut r, &mut a, D, n_old, &lost);
         for i in n_old..n_of(&r) { first_month(&mut r, &mut a, i, &mo.x); }
         let mut out = Marks::new(n_of(&r));
         for &i in &leaving {

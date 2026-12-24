@@ -27,6 +27,8 @@ export const STRATS = {
   idle: {},
   // buy whatever earns money and is asked furthest under its appraisal, auto-lease on, hold
   hold0: { hold: { ltv: 0 } }, hold40: { hold: { ltv: 0.4 } }, hold60: { hold: { ltv: 0.6 } },
+  // the plain holder with one switch on: each part replaced when it is due
+  repair0: { hold: { ltv: 0, repair: true } },
   // a careful owner: income in hand, staggered leases and loans, a year of payments in cash
   care0: { hold: { ltv: 0, care: true } }, care40: { hold: { ltv: 0.4, care: true } },
   // buy part-empty buildings on 70% debt, let them, take cash out, repeat
@@ -108,6 +110,8 @@ async function play(run) {
   const val = (h) => E.ownedHoldingValue(g, P, h);
   const occ = (h) => E.physicalOcc(rec(h.bbl), h);
   const mine = (h) => !g.developments[h.bbl];
+  /** Years left on the leases, weighted by rent (the Offer page's WALT). */
+  const walt0 = (ts) => ts.reduce((a, t) => a + t.sf * t.rentPsf * Math.max(0, t.endM - g.month) / 12, 0) / Math.max(1, ts.reduce((a, t) => a + t.sf * t.rentPsf, 0));
   const DESKS = ["harbor", "savings", "cordage", "alden"];
   const debtSvcMo = () => own().reduce((a, h) => a + (h.loan?.monthlyPmt ?? 0), 0);
   const committed = () => Object.values(g.developments).reduce((a, d) => a + Math.max(0, (d.equityBudget ?? 0) - (d.equitySpent ?? 0)), 0);
@@ -202,14 +206,27 @@ async function play(run) {
 
   // ------------------------------------------------------------------ running what is owned
   const care = cfg.hold?.care;
+  // Auto-lease signs small leases and passes the owner the large ones (10,000 sf and a quarter of the building): the best
+  // letter for the space is signed at 92% of today's ask, less in its last month, and only when the cash is there.
+  const letters = () => {
+    const due = g.lois.filter((l) => g.holdings[l.bbl] && E.loiNeedsPrincipal(g, l)).sort((a, z) => z.rentPsf * z.termM - a.rentPsf * a.termM);
+    for (const l of due) {
+      const h = g.holdings[l.bbl]; if (!h || !g.lois.some((x) => x.id === l.id)) continue;
+      const r = rec(l.bbl); if (!built(r)) { act("respondLOI", l.id, l.kind === "prelease" ? "accept" : "pass", true); continue; }
+      const ask = E.managedRentPsfYr(r, g.econ, h, l.use) * E.staleDiscount(h.darkMs), last = l.expiresM <= g.month + 1;
+      if (l.rentPsf < ask * 0.92 && !l.countered && l.stage !== "countered" && !last) { act("respondLOI", l.id, "counter", true, { rentPsf: +(ask * 0.98).toFixed(2) }); continue; }
+      if (l.rentPsf >= ask * (last ? 0.8 : 0.92)) { const x = act("respondLOI", l.id, "accept", true); if (!x.err) note("bigLease", { b: l.bbl, kind: l.kind, sf: l.sf, rent: +l.rentPsf.toFixed(2), ask: +ask.toFixed(2), termM: l.termM }); }
+    }
+  };
   const run1 = () => {
+    letters();
     for (const h of own()) {
       const b = h.bbl, r = rec(b);
       if (!built(r) || !mine(h)) continue;
       const o = occ(h);
       if (o < 0.85 && !h.broker) act("setBroker", b, true); else if (o > 0.95 && g.holdings[b].broker) act("setBroker", b, false);
       if (!g.holdings[b].autoLease) act("setAutoLease", b, true);
-      if (care && !g.holdings[b].autoReplace) act("setOps", b, { autoReplace: true });
+      if ((care || cfg.hold?.repair) && !g.holdings[b].autoReplace) act("setOps", b, { autoReplace: true });
       if (care) for (const [i, t] of (g.holdings[b].tenants ?? []).entries()) if (t.endM - g.month === 18) { act("blendExtend", b, i); break; }
     }
     // a loan in its last year is refinanced with whoever covers it, cheapest first; short of that, paid down from spare cash, or the building goes on the market
@@ -247,16 +264,16 @@ async function play(run) {
       if (!built(r) || l.halfBuilt || g.holdings[l.bbl] || l.earlyUntilM > g.month || l.ask > spare() / (1 - Math.max(0, k.ltv)) * 1.05) continue;
       const appr = E.marketAppraisal(g, r, l.bbl, l.cond ?? E.initialCondition(r), P);
       if (l.ask > appr) continue;
-      const ip = E.inPlace(r, g, l.bbl, l.ask), h = ip.h, o = E.physicalOcc(r, h);
+      const ip = E.inPlace(r, g, l.bbl, l.ask), h = ip.h, o = ip.occ;
       if (k.empty ? o > 0.8 || !(E.proFormaNOIYr(r, g.econ, h.condition, l.ask) > 0) : !(ip.noi > 0)) continue;
       const cap = (k.empty ? E.proFormaNOIYr(r, g.econ, h.condition, l.ask) : ip.noi) / l.ask;
-      const walt = h.tenants.length ? E.walt(h, g.month) : null, flats = r.class === "multifamily";
+      const walt = h.tenants.length ? walt0(h.tenants) : null, flats = r.class === "multifamily";
       const why = { cap: +(100 * cap).toFixed(2), noi: Math.round(ip.noi), appr: Math.round(appr), occ: +o.toFixed(2), walt: walt === null ? null : +walt.toFixed(1), use: r.class, sf: r.bldgArea, year: r.yearBuilt, cond: h.condition, condIdx: h.condIdx, tenants: h.tenants.length };
       if (care) {
         // no one building over 40% of what the firm is worth
         if (l.ask * (1 - k.ltv) > 0.4 * E.netWorth(g, P)) continue;
         const top = Math.max(0, ...h.tenants.map((t) => t.sf * t.rentPsf)) / Math.max(1, h.tenants.reduce((a, t) => a + t.sf * t.rentPsf, 0));
-        if (o < 0.85 || h.condition === "poor" || h.condition === "worn" || (!flats && (walt < 3 || (top > 0.6 && walt < 5)))) continue;
+        if (o < 0.85 || h.condition === "obsolete" || h.condition === "worn" || (!flats && (walt < 3 || (top > 0.6 && walt < 5)))) continue;
         // no more than a third of the rent roll ending inside one year, once there are four buildings
         const roll = own().flatMap((x) => x.tenants).concat(h.tenants), all = roll.reduce((a, t) => a + t.sf * t.rentPsf, 0);
         if (own().length >= 4 && h.tenants.some((t) => roll.filter((u) => Math.abs(u.endM - t.endM) <= 6).reduce((a, u) => a + u.sf * u.rentPsf, 0) > all / 3)) continue;
@@ -374,6 +391,7 @@ async function play(run) {
 
   // ------------------------------------------------------------------ twenty years
   let broke = null;
+  const asked = {};   // TRACE: what the to-do list still asked for after the bot's month
   for (let m = 1; m <= YEARS * 12; m++) {
     g = E.advanceMonth(g, P, B, ADJ);
     if (g.gameOver) { broke = { m: g.month, kind: g.gameOver.kind, cause: g.gameOver.cause }; }
@@ -384,6 +402,10 @@ async function play(run) {
       if (cfg.hold) buyBuildings();
       if (cfg.lots) buyLots();
     }
+    // TRACE=1: every lease letter, lease and rent on the buildings held, for taking one run apart (TRACE_TO: stop there)
+    if (process.env.TRACE) for (const h of own()) { const r = rec(h.bbl); if (built(r)) note("trace", { b: h.bbl, ask: h.ask, mkt: +E.marketRentPsfYr(r, g.econ, h.condition, h.condIdx).toFixed(2), rents: h.tenants.map((t) => [t.name, t.sf, +t.rentPsf.toFixed(2), t.endM - g.month]), lois: g.lois.filter((l) => l.bbl === h.bbl).map((l) => [l.kind, l.sf, +l.rentPsf.toFixed(2), l.termM]), occ: +occ(h).toFixed(2), dark: h.darkMs, vac: +(g.econ.cityVac?.[r.class] ?? 0).toFixed(3), tours: h.tourLog?.slice(-3), flat: h.resRentPsf, st: E.operatingStatement(r, g.econ, h, g.month) }); }
+    if (m >= Number(process.env.TRACE_TO ?? 1e9)) break;
+    if (process.env.TRACE) for (const it of E.attentionItems(g, P)) { const k = String(it.title ?? it.label ?? it.text ?? it.head ?? JSON.stringify(it).slice(0, 80)).replace(/[$\d][\d,.KM%]*/g, "#").slice(0, 50); asked[k] = (asked[k] ?? 0) + 1; }
     const bm = g.booksMonthly?.at(-1);
     months.push({ m: g.month, cash: Math.round(g.cash), nw: Math.round(E.netWorth(g, P)), loc: Math.round(g.loc?.balance ?? 0), phase: g.econ.phase, idx: g.econ.baseRate ?? g.econ.rate, bm,
       h: own().map((h) => { const r = rec(h.bbl), b1 = built(r); return [h.bbl, r.class, Math.round(val(h)), b1 ? Math.round(E.ownedHoldingNoiYr(g, P, h)) : 0, b1 ? +occ(h).toFixed(2) : 0, Math.round(h.loan?.balance ?? 0), Math.round(h.loan?.monthlyPmt ?? 0), h.loan?.ratePct ?? 0, h.loan?.maturityM ?? 0, +(h.condIdx ?? 0).toFixed(2), Math.min(999, ...h.tenants.map((t) => t.endM - g.month)), g.developments[h.bbl] ? 1 : 0]; }) });
@@ -394,8 +416,8 @@ async function play(run) {
     }
     if (broke) break;
   }
-  const last = years.at(-1);
-  const res = { run: { ...run, file: undefined }, years: YEARS, broke, end: broke ? 0 : last.nw, cash: last.cash, debt: last.debt, did, no, log, yearly: years, months, pnl: g.pnl, sec: Math.round((Date.now() - t0) / 1000) };
+  const last = years.at(-1) ?? { nw: 0, cash: 0, debt: 0 };
+  const res = { run: { ...run, file: undefined }, years: YEARS, broke, end: broke ? 0 : last.nw, cash: last.cash, debt: last.debt, did, no, log, yearly: years, months, pnl: g.pnl, asked, sec: Math.round((Date.now() - t0) / 1000) };
   writeFileSync(run.file + ".part", gzipSync(JSON.stringify(res)));
   renameSync(run.file + ".part", run.file);
   const M = (x) => `$${(x / 1e6).toFixed(2)}M`;

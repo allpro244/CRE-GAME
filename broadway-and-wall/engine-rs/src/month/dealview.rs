@@ -8,6 +8,7 @@ use crate::jsnum::{max, min, round};
 use crate::state::types::{AssetClass, Econ, GameState, ParcelRecord};
 use super::quote::{self, Product};
 use super::room::same_id;
+use super::appraise::Ground;
 use super::{econ as mkt, holding, lots, pricing, rent, stamps, value};
 use super::tables as T;
 
@@ -137,12 +138,14 @@ fn best_proceeds(value: f64, max_ltv: f64, offers: impl Iterator<Item = (Product
     out
 }
 
-/// debt.ts stabViewFor: the stabilised value the bridge desk sizes on.
-pub fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, cond_idx: Option<f64>) -> Option<f64> {
-    let stab_noi = value::pro_forma_noi_yr(rec, e, condition, basis);
+/// debt.ts stabViewFor: the stabilised value the bridge desk sizes on. `ground` is the lease the building's land is on
+/// (appraise::ground_on): what the borrower's own part of the property is worth.
+pub fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, cond_idx: Option<f64>, ground: Ground) -> Option<f64> {
+    let stab_noi = value::pro_forma_noi_yr(rec, e, condition, basis + ground.pv);
     let stab_cap = value::cap_rate_for(rec, e, condition, cond_idx);
     if !(stab_cap > 0.0 && stab_noi > 0.0) { return None; }
-    Some((stab_noi / stab_cap) * 100.0)
+    let v = (stab_noi / stab_cap) * 100.0 - ground.pv;
+    if v > 0.0 { Some(v) } else { None }
 }
 
 /// value.ts noiAfterTaxYr: a building's income less the tax the price assesses; a lot's is its noiYr, the lot's
@@ -152,11 +155,18 @@ pub fn noi_after_tax_yr(rec: &ParcelRecord, e: &Econ, condition: &str, price: f6
     value::noi_yr(rec, e, condition, false, None) - price * value::tax_rate(e) * value::tax_borne_share(rec)
 }
 
+/// noi_after_tax_yr of a building as its owner has it: on leased land the rent comes out, and the tax is on the land and
+/// the building together (value::freehold_value).
+pub fn owners_noi_after_tax_yr(s: &GameState, rec: &ParcelRecord, condition: &str, price: f64) -> f64 {
+    let g = super::appraise::ground_on(s, rec);
+    noi_after_tax_yr(rec, &s.econ, condition, price + g.pv) - g.rent
+}
+
 /// value.ts noiAfterTaxYr for any deed: a lot (land, or no building) is its lotStatementYr, which carries its own tax.
 pub fn lot_noi_after_tax_yr(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, condition: &str, price: f64) -> f64 {
     let area = rec.bldgArea.0;
     if rec.class == AssetClass::Land || area == 0.0 || area.is_nan() { return value::lot_statement_noi_at(&s.econ, lp, rec, false); }
-    noi_after_tax_yr(rec, &s.econ, condition, price)
+    owners_noi_after_tax_yr(s, rec, condition, price)
 }
 
 /// The deal's numbers that do not depend on the bidder (DealView, less its record and roll).
@@ -170,6 +180,18 @@ pub struct DealView {
     pub fill: Option<f64>,
     /// the building's rent roll if it were ordinary, read with `roll` (value.ts ordinaryRollRent)
     pub ord_rent: Option<f64>,
+    /// the ground lease the building stands on: `noi_pre`, `stab_pre` and what they are worth are the land's and the
+    /// building's together, and this is what of it goes to the land's owner
+    pub ground: Ground,
+}
+impl DealView {
+    /// The owner's income a year before property tax, its ground rent paid.
+    pub fn income_pre(&self) -> f64 { self.noi_pre - self.ground.rent }
+    /// The owner's income a year at a price, its tax and its ground rent paid.
+    pub fn noi_at(&self, price: f64) -> f64 { self.noi_pre - self.tau * (price + self.ground.pv) - self.ground.rent }
+    /// The most the lenders lend on it, as a loan on the land and the building together: what they lend on the building,
+    /// and the same share of the land.
+    pub fn whole_debt_cap(&self) -> f64 { self.debt_cap + self.debt_a * self.ground.pv }
 }
 
 /// value.ts disclosureFor is not null: a listing or an open conversation that sent the roll over.
@@ -181,10 +203,11 @@ pub fn disclosed(s: &GameState, bbl: &str) -> bool {
 pub fn street_read(s: &GameState, bbl: &str) -> bool { s.holdings.get(bbl).is_none() && !disclosed(s, bbl) }
 
 const BRIDGE_DESKS: [&str; 1] = ["cordage"];
-fn street_loan(s: &GameState, rec: &ParcelRecord, cond: &str, cond_idx: f64, price: f64, noi: f64, desks: &[&str]) -> StreetLoan {
+#[allow(clippy::too_many_arguments)]
+fn street_loan(s: &GameState, rec: &ParcelRecord, cond: &str, cond_idx: f64, price: f64, noi: f64, desks: &[&str], ground: Ground) -> StreetLoan {
     // the plan's value is a bridge sheet's alone (quote.rs quote_on), and a lot with no income goes to the land desk
     let bridge = noi > 0.0 && desks.iter().any(|d| quote::product_by_id(d).is_some_and(|p| p.bridge));
-    let stab = if bridge { stab_view_for(rec, &s.econ, cond, price, Some(cond_idx)) } else { None };
+    let stab = if bridge { stab_view_for(rec, &s.econ, cond, price, Some(cond_idx), ground) } else { None };
     street_refi_proceeds(s, price, noi, 0.95, stab, Some(desks))
 }
 
@@ -236,10 +259,12 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     let k = rec.class.as_str();
     let tau = value::tax_rate(e) * value::tax_borne_share(rec);
     let month = s.month.0;
+    let ground = super::appraise::ground_on(s, rec);
+    let whole = p_ref + ground.pv;
     // the in-place read (value.ts inPlace): the owner's roll, the disclosed roll, or the class's income
     let disc = if steps || own.is_some() { None } else { holding::disclosure_on(s, li, bbl).or(own_paper) };
     let (in_noi, in_occ, hv): (f64, Option<f64>, Option<holding::HoldView>) = if steps {
-        (noi_after_tax_yr(rec, e, cond_grade(q), p_ref), None, None)
+        (noi_after_tax_yr(rec, e, cond_grade(q), whole) - ground.rent, None, None)
     } else if let Some(o) = own {
         let h = holding::HoldView::of(o);
         if h.ground_leased {
@@ -250,11 +275,11 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
         let h = holding::as_if_owned(s, bbl, p_ref, d, rec);
         (holding::contract_noi_yr(rec, e, &h, month), Some(holding::physical_occ(rec, &h)), Some(h))
     } else {
-        (noi_after_tax_yr(rec, e, holding::initial_condition(rec), p_ref), Some(value::occupancy(rec, e)), None)
+        (noi_after_tax_yr(rec, e, holding::initial_condition(rec), whole) - ground.rent, Some(value::occupancy(rec, e)), None)
     };
     let stab_pre = value::noi_yr(rec, e, c, true, Some(q));
-    let noi_at = if stabilised { stab_pre - tau * p_ref } else { in_noi };
-    let noi_pre = noi_at + tau * p_ref;
+    let noi_at = if stabilised { stab_pre - tau * whole - ground.rent } else { in_noi };
+    let noi_pre = noi_at + tau * whole + ground.rent;
     let e_month = e.m.map_or(month, |v| v.0);
     let (lease_cap, cx) = upkeep_of(rec, e, c, Some(q), e_month, true);
     let catch_up = if stabilised { 0.0 } else { catch_up_capex(rec, q, e.costIdx.0, e_month) };
@@ -270,12 +295,12 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
         (debt_a, rd) = (reach, rate);
         debt_cap = more(reach * p_ref, x.most(p_ref * 1.5, noi_at - tau * p_ref * 0.5, Some(k), grade));
     } else if !no_loan {
-        let q1 = street_loan(s, rec, c, q, p_ref, noi_at, &BRIDGE_DESKS);
+        let q1 = street_loan(s, rec, c, q, p_ref, noi_at, &BRIDGE_DESKS, ground);
         if let Some(p) = q1.product.and_then(quote::product_by_id).filter(|_| q1.principal > 0.0) {
             let clock = |rate: f64| e.indexRate.0 + quote::spread_of(s, p.id, rate) + quote::over_of(s, &p, rate, T::HOLD_YR);
             debt_a = q1.principal / p_ref;
             rd = clock(q1.rate_pct);
-            debt_cap = more(q1.principal, street_loan(s, rec, c, q, p_ref * 1.5, noi_at - tau * p_ref * 0.5, &BRIDGE_DESKS).principal);
+            debt_cap = more(q1.principal, street_loan(s, rec, c, q, p_ref * 1.5, noi_at - tau * p_ref * 0.5, &BRIDGE_DESKS, ground).principal);
             let mut v: Vec<(f64, f64)> = quote::REACHES.iter().filter(|l| **l < debt_a - 0.01).map(|l| (*l, min(rd, clock(street_rate_at(s, &p, *l, None))))).collect();
             v.push((debt_a, rd));
             rd_curve = Some(v);
@@ -309,8 +334,8 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     }
     Some(DealView {
         k, cond: c, cond_idx: q, noi_pre, stab_pre, tau, lease_cap, cx, catch_up, debt_a, debt_cap, rd, rd_curve, prod,
-        land: lp.value(rec), loc_prem, loc_g, occ: in_occ.unwrap_or_else(|| value::occupancy(rec, e)), clearing,
-        roll, vac_gap, to_let_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent,
+        land: if ground.pv > 0.0 { 0.0 } else { lp.value(rec) }, loc_prem, loc_g, occ: in_occ.unwrap_or_else(|| value::occupancy(rec, e)), clearing,
+        roll, vac_gap, to_let_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent, ground,
     })
 }
 
@@ -379,8 +404,9 @@ pub fn value_to(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&st
     let den = |x: f64| max(0.01, x);
     let mut val = x / den(a * rd + (1.0 - a) * r_e - g + load);
     let mut w = a;
-    if a > 0.0 && a * val > v.debt_cap {
-        let d = v.debt_cap;
+    let lent = v.whole_debt_cap();
+    if a > 0.0 && a * val > lent {
+        let d = lent;
         val = (x + d * (r_e - rd)) / den(r_e - g + load);
         w = if val > 0.0 { d / val } else { 0.0 };
     }
@@ -395,6 +421,8 @@ pub fn value_to(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&st
     if let Some(t) = &v.roll { val += value::contract_premium_value(e, v.k, &t.leases, v.ord_rent.unwrap_or(0.0), r); }
     val -= v.catch_up + v.abate.unwrap_or(0.0);
     if vac > 0.0 { val -= v.fill.unwrap_or(0.0); }
+    // (the land's owner has the rent and the land back: what a buyer would pay to have them itself)
+    val -= v.ground.pv;
     if b.builds { val = max(val, v.land); }
     Underwriting { v: max(0.0, val), r, r_e, rd, w, g }
 }

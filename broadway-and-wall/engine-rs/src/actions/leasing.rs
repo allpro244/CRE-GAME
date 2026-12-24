@@ -257,12 +257,16 @@ fn buy_out(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Outcome {
     credit::loc_memo_clear();
     let mut dv = DeskViews::new(p);
     let avail = credit::fundable_on(s, &mut dv, p, &mut snap, true, bbl);
-    if avail < total { return Answer::err(format!("Lease buyouts cost {}, available {}.", money(total), money(avail))); }
+    if avail < total + deposits {
+        return Answer::err(format!("Lease buyouts cost {}{}, available {}.", money(total), if deposits > 0.0 { format!(" and {} of deposits go back", money(deposits)) } else { String::new() }, money(avail)));
+    }
+    let was = s.cash.0;
     cloned(s);
     credit::loc_memo_clear();
     let mut dv = DeskViews::new(p);
     credit::fund_and_book(s, &mut dv, p, &mut snap, total, "leasing", true, Some(bbl));
     signing::move_deposit(s, bbl, -deposits);
+    if let Err(e) = credit::settle_short(s, p, was) { return Answer::err(e); }
     let h = s.holdings.get_mut(bbl).unwrap();
     let n = h.tenants.len();
     let sf = q_sf + res_sf;

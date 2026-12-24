@@ -117,13 +117,16 @@ fn season_plan(plan: StabView, age_m: f64) -> Option<StabView> {
     if w > 0.0 { Some(StabView { noi_yr: plan.noi_yr, value: plan.value * w }) } else { None }
 }
 /// debt.ts stabViewFor: the plan's stabilised income (proFormaNOIYr) and its value at the building's cap.
-pub(crate) fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, cond_idx: Option<f64>) -> Option<StabView> {
+/// On leased land it is the owner's own part of both: the ground rent is paid first (`ground`, appraise::ground_on).
+pub(crate) fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, cond_idx: Option<f64>, ground: super::appraise::Ground) -> Option<StabView> {
     let built = rec.class != AssetClass::Land && rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan();
-    let tax = if built { basis * super::value::tax_rate(e) * super::value::tax_borne_share(rec) } else { 0.0 };
+    let tax = if built { (basis + ground.pv) * super::value::tax_rate(e) * super::value::tax_borne_share(rec) } else { 0.0 };
     let stab_noi = super::value::noi_yr(rec, e, condition, true, None) - tax;
     let stab_cap = super::value::cap_rate_for(rec, e, condition, cond_idx);
     if !(stab_cap > 0.0 && stab_noi > 0.0) { return None; }
-    Some(StabView { noi_yr: stab_noi, value: (stab_noi / stab_cap) * 100.0 })
+    let (noi_yr, value) = (stab_noi - ground.rent, (stab_noi / stab_cap) * 100.0 - ground.pv);
+    if !(noi_yr > 0.0 && value > 0.0) { return None; }
+    Some(StabView { noi_yr, value })
 }
 pub fn debt_collateral(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, h: &Holding, rec: &ParcelRecord) -> Collateral {
     let dirt = vacant_dirt(s, h, rec);
@@ -139,7 +142,7 @@ pub fn debt_collateral(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
     let quote_class = if dirt { "land".to_string() } else if rec.class == AssetClass::Land { "office".to_string() } else { rec.class.as_str().to_string() };
     let hair = collateral_haircut(h, month, &s.econ, rec);
     let plan = if !dirt && h.groundLeased != Some(true) && rec.bldgArea.0 > 0.0 {
-        stab_view_for(rec, &s.econ, h.condition.as_str(), value, h.condIdx.map(|v| v.0))
+        stab_view_for(rec, &s.econ, h.condition.as_str(), value, h.condIdx.map(|v| v.0), super::appraise::ground_on(s, rec))
     } else { None };
     let stab = plan.and_then(|v| season_plan(v, month - plan_start_m(h)));
     Collateral { value, noi, vacant_dirt: dirt, quote_class, hair, stab, cost_cap }

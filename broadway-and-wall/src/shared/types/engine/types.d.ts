@@ -2779,6 +2779,8 @@ export interface Econ {
     streetCohorts?: Partial<Record<BuiltClass, import("./tenantBooks").StreetCohort[]>>;
     /** Every standing commercial building the player does not own, and its tenants (streetRolls.ts). */
     streetRolls?: Record<string, import("./streetRolls").StreetRoll>;
+    /** The ground lease a building the player does not own sits on, where its land was sold from under it: it stays with the building through every sale. */
+    landLeases?: Record<string, NonNullable<Holding["groundRentOut"]>>;
     /** A firm's building that delivered with tenants signed during construction: they move in when its street roll opens (streetRolls.ts syncStreetRolls). */
     preleased?: Record<string, PreLet[]>;
     /** Share of the street's let space whose tenants failed beyond the background this month, by class. */

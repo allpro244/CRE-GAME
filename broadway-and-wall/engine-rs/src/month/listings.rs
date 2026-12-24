@@ -126,7 +126,7 @@ fn conveys(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, li: &Listing, 
     let distress = li.distress.unwrap_or(false);
     let idx = max(0.30, (match grade { Some(g) => super::rent::initial_cond_idx(rec, s.month.0, Some(g)), None => super::stamps::street_cond_idx_at(s, rec) }) - if distress { 0.10 } else { 0.0 });
     let cond: &'static str = match grade { Some(g) if !distress => g, _ => cond_grade(idx) };
-    Some(Conveys { cond, idx, assessed: value::asset_value(lp, rec, &s.econ, cond, None) })
+    Some(Conveys { cond, idx, assessed: value::freehold_value(lp, rec, &s.econ, cond, None) })
 }
 /// leasing.ts stampListing: the roll the deed will convey, written on the listing (a firm's at its grade). The listing
 /// is the caller's (TypeScript stamps a new listing before it is on the tape).
@@ -488,7 +488,7 @@ pub fn list_defaults(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                     let mut ask = max(minimum_ask(value), round((if heard > 0.0 { heard } else { value }) / 1000.0) * 1000.0);
                     let reserve = match st.streetLoans.as_ref().and_then(|l| l.get(&bbl)) {
                         Some(loan) => {
-                            let noi = if built { super::dealview::deal_view(st, &lp, &rec, &bbl, value, None, None, false, false, true, false).map(|v| v.noi_pre) } else { None };
+                            let noi = if built { super::dealview::deal_view(st, &lp, &rec, &bbl, value, None, None, false, false, true, false).map(|v| v.income_pre()) } else { None };
                             let r = round(super::holderbooks::default_floor(st, Some(loan.ratePct.0), &rec, value, noi) / 1000.0) * 1000.0;
                             ask = max(ask, r);
                             r
@@ -547,7 +547,7 @@ pub fn holder_borrow(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots
             let grade = super::flats::grade_of(s, &rec);
             let v = s.streetDeedValue.as_ref().and_then(|d| d.get(bbl)).map_or_else(|| value::asset_value(&lp, &rec, &s.econ, grade, None), |x| x.0);
             if !(v > 0.0) { continue; }
-            deeds.push((bbl.clone(), v, super::dealview::noi_after_tax_yr(&rec, &s.econ, grade, v), rec.class.as_str(), grade));
+            deeds.push((bbl.clone(), v, super::dealview::owners_noi_after_tax_yr(s, &rec, grade, v), rec.class.as_str(), grade));
         }
     }
     super::firmops::js_sort_by(&mut deeds, |a, b| b.1 - a.1);
@@ -801,7 +801,7 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
             let recs = |b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b);
             let lot = mk.as_ref().and_then(|m| firmplans::lot_of(st, &rec, m));
             let heard = super::bidround::forced_sale_ask(st, &lp, &recs, &rec, &bbl, value, lot.as_ref());
-            let noi = if built { super::dealview::deal_view(st, &lp, &rec, &bbl, value, None, None, false, false, true, false).map(|v| v.noi_pre) } else { None };
+            let noi = if built { super::dealview::deal_view(st, &lp, &rec, &bbl, value, None, None, false, false, true, false).map(|v| v.income_pre()) } else { None };
             let reserve = round(super::holderbooks::default_floor(st, Some(x.ratePct.0), &rec, value, noi) / 1000.0) * 1000.0;
             let ask = max(minimum_ask(value), round(max(if heard > 0.0 { heard } else { value }, reserve) / 1000.0) * 1000.0);
             let mut li = serde_json::from_value::<Listing>(serde_json::json!({

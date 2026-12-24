@@ -549,7 +549,7 @@ impl<'p> View<'p> {
             let ks = COMM[k];
             let mut list = Vec::new();
             for (_, h) in s.holdings.0.iter() {
-                if h.leasingHold == Some(true) || h.renovatingUntilM.is_some_and(|r| m < r.0) { continue; }
+                if h.leasingHold == Some(true) || h.renovatingUntilM.is_some_and(|r| m < r.0) || s.developments.get(&h.bbl).is_some() { continue; }
                 let Some(rec) = lots::resolve_rec(p, s, &mut v.snap, &h.bbl) else { continue };
                 if !(lots::use_rentable_sf(&rec, ks) > 0.0) { continue; }
                 let mut tours: HashSet<u64> = HashSet::new();

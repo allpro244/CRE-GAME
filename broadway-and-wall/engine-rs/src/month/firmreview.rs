@@ -343,7 +343,7 @@ fn screen(s: &GameState, mk: &crate::land::market::Market, rec: ParcelRecord) ->
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return (rec.lotArea.0 >= 1500.0).then_some((rec, None)); }
     let bbl = rec.bbl.as_str();
     if s.streetDeedHolder.as_ref().and_then(|h| h.get(bbl)).is_none() { return None; }
-    if s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) || s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return None; }
+    if super::appraise::land_lease_of(s, bbl).is_some() || s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) || s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return None; }
     worth_clearing(s, &rec, mk).map(|cleared| (rec, Some(cleared)))
 }
 

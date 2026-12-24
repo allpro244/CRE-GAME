@@ -266,6 +266,7 @@ fn demolish_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> O
     if s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err(format!("The landmarks commission votes in {} on designating this building a landmark. No demolition until then.", crate::month::econ::month_label(s.landmarkCalendar.as_ref().unwrap().get(bbl).unwrap().voteM.0))); }
     if s.developments.get(bbl).is_some() { return Outcome::err("Construction is already underway."); }
     if h.sale.is_some() { return Outcome::err("It is listed for sale. Withdraw the listing first."); }
+    if let Some(why) = super::portfolio::package_bar(s, bbl) { return Outcome::err(why); }
     if h.loan.val().is_some() || h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0) > 0.0 { return Outcome::err("Pay off the mortgage before demolishing."); }
     if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) { return Outcome::err("Release this building from the portfolio facility first."); }
     let leased = h.tenants.iter().fold(0.0, |a, t| a + t.sf.0) + lots::use_rentable_sf(&rec, "multifamily") * h.occ.map_or(0.0, |v| v.0);
@@ -273,6 +274,7 @@ fn demolish_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> O
         return Outcome::err(format!("The building is {}% leased, max 20% to demolish. Halt leasing and let leases expire, or buy them out (Leasing).", crate::fmt::to_fixed(100.0 * leased / crate::jsnum::max(1.0, lots::rentable_sf(&rec)), 1)));
     }
     let cost = crate::month::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0);
+    let was = s.cash.0;
     let mut dv = streetmonth::DeskViews::new(p);
     let total = credit::fundable_on(s, &mut dv, p, &mut snap, true, bbl);
     if total < cost { return Outcome::err(format!("Demolition costs {}; available {} ({}).", money(cost), money(total), credit::pot_words(s, &mut dv, p, &mut snap, bbl))); }
@@ -281,6 +283,7 @@ fn demolish_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> O
         yearBuilt: JsNum(0.0), suites: None, cov: None, product: None, draw: None, anchors: None, house: None, net: None, shell: None });
     let dep = crate::month::deedexit::deposits_on(s.holdings.get(bbl).unwrap());
     crate::month::signing::move_deposit(s, bbl, -dep);
+    if let Err(e) = credit::settle_short(s, p, was) { return Outcome::err(e); }
     let m = s.month;
     let nh = s.holdings.get_mut(bbl).unwrap();
     nh.tenants.clear();
@@ -373,6 +376,7 @@ pub fn propose_build_to_suit(s: &mut GameState, bbl: &str, use_: &str, floors: f
     if s.developments.get(bbl).is_some() { return Outcome::err("Construction is already under way."); }
     if s.btsProspects.as_ref().is_some_and(|x| x.get(bbl).is_some()) { return Outcome::err("A tenant has already signed build-to-suit terms here. Build for it, or go back to building on spec first."); }
     if h.sale.is_some() { return Outcome::err("It is listed for sale. Withdraw the listing first."); }
+    if let Some(why) = super::portfolio::package_bar(s, bbl) { return Outcome::err(why); }
     if h.groundOffer.is_some() { return Outcome::err("It is offered for ground lease. Withdraw that first."); }
     if s.groundLeases.as_ref().is_some_and(|x| x.get(bbl).is_some()) { return Outcome::err("That lot is on a ground lease. Only its tenant can build there."); }
     if s.merged.as_ref().is_some_and(|x| x.get(bbl).is_some()) { return Outcome::err("That lot is part of a larger assembled site. Market the whole site."); }
@@ -502,6 +506,7 @@ fn reuse_whys(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> (Vec<(&'stat
     if h.groundLeased == Some(true) || s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return never("The tenant who leases your land controls this building."); }
     let mut out = Vec::new();
     if h.sale.is_some() { out.push(("sale", "Take it off the market first.".to_string())); }
+    if let Some(why) = super::portfolio::package_bar(s, bbl) { out.push(("sale", why)); }
     if h.loan.val().is_some() || h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0) > 0.0 {
         out.push(("loan", "Pay off the loan on this building first.".to_string()));
     }
@@ -546,6 +551,7 @@ fn start_adaptive_reuse_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl
     if available < day_one { return Outcome::err(format!("{} is due at closing. Available {}.", money(day_one), money(available))); }
     let lines = crate::month::devplan::use_lines(&rec, &s.econ, &plan);
     let said = said_at(s.month.0, &plan, &lines, h.devDraft.as_ref().and_then(|d| d.study.as_ref()), 0.0);
+    let was = s.cash.0;
     pay_from_purse(s, &mut dv, p, &mut snap, bbl, day_one, fund);
     let old_mix = lots::mix_of(&rec);
     for u in ["office", "retail", "multifamily", "industrial"] {
@@ -554,7 +560,10 @@ fn start_adaptive_reuse_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl
     }
     let dep = crate::month::deedexit::deposits_on(s.holdings.get(bbl).unwrap());
     crate::month::signing::move_deposit(s, bbl, -dep);
+    if let Err(e) = credit::settle_short(s, p, was) { return Outcome::err(e); }
     { let nh = s.holdings.get_mut(bbl).unwrap(); nh.tenants.clear(); nh.occ = Some(JsNum(0.0)); }
+    // (the space the letters were for is a building site: withdrawn, as a demolition withdraws them)
+    s.lois.retain(|l| l.bbl != bbl);
     let m = s.month.0;
     crate::month::supply::queue_supply_project(s, bbl, SupplySource::Reuse, None, m + plan.months,
         crate::month::supply::programme_sf(crate::month::supply::job_rentable(plan.sf, plan.floors, Some(JsNum(plan.net))), &plan.mix));
@@ -776,6 +785,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     if rec.class != AssetClass::Land { return Outcome::err("Demolish the existing building first."); }
     if s.developments.get(bbl).is_some() { return Outcome::err("Construction is already underway."); }
     if h0.sale.is_some() { return Outcome::err("It is listed for sale. Withdraw the listing first."); }
+    if let Some(why) = super::portfolio::package_bar(s, bbl) { return Outcome::err(why); }
     if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err("Landmarked: the existing building cannot be replaced."); }
     if s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err(format!("The landmarks commission votes in {} on designating this building a landmark. No demolition until then.", crate::month::econ::month_label(s.landmarkCalendar.as_ref().unwrap().get(bbl).unwrap().voteM.0))); }
     if s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return Outcome::err("That lot is on a ground lease. Only its tenant can build there until the lease ends."); }

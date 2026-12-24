@@ -181,7 +181,7 @@ pub fn buy_quote(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     let appraised = super::planning::market_appraisal(s, p, &rec, bbl, Some(grade));
     let uw_basis = if appraised > 0.0 { min(price, appraised) } else { price };
     let overpay = max(0.0, price - uw_basis);
-    let stab = super::balloon::stab_view_for(&rec, &s.econ, grade, uw_basis, None);
+    let stab = super::balloon::stab_view_for(&rec, &s.econ, grade, uw_basis, None, super::appraise::ground_on(s, &rec));
     let uw_noi = super::room::in_place_noi(s, &rec, bbl, uw_basis);
     let g1 = nw(s, p);
     let q = pq::quote(s, &prod, uw_basis, uw_noi, Some(rec.class.as_str()), stab, Some(grade), Some(g1), Some(appraised));

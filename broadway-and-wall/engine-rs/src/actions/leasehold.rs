@@ -29,6 +29,7 @@ fn blocker(s: &GameState, h: Option<&Holding>, rec: Option<&ParcelRecord>) -> Op
     if s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| *b == h.bbl)) { return Some("Pledged to your portfolio facility. Release it first.".into()); }
     if s.workouts.as_ref().is_some_and(|w| w.get(&h.bbl).is_some()) { return Some("The loan is in workout. No land sale until it is resolved.".into()); }
     if h.sale.is_some() { return Some("The building is listed for sale. Pull the listing first.".into()); }
+    if let Some(why) = super::portfolio::package_bar(s, &h.bbl) { return Some(why); }
     if s.developments.get(&h.bbl).is_some() || h.renovatingUntilM.is_some_and(|m| s.month.0 < m.0) { return Some("Not available during construction.".into()); }
     None
 }
@@ -58,7 +59,12 @@ fn leasehold_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
     let month = s.month.0;
     after.groundRentOut = Some(HoldingGroundRentOut { holder: String::new(), rentYr: JsNum(rent_yr), stepPct: JsNum(LEASEHOLD_STEP), startM: JsNum(month),
         endM: JsNum(month + LEASEHOLD_TERM_M), lastStepM: JsNum(month), price: JsNum(price), resetEveryM: Some(JsNum(T::GROUND_FMV_RESET_M)), lastResetM: Some(JsNum(month)) });
-    let value_after = credit::owned_holding_value_from_rec(s, dv, &rec, &after);
+    // An appraised building's mark comes down by what the land takes off it; the building itself is not appraised again
+    // until January. One still at cost gives up the land's part of the cost.
+    let value_after = if h.yrApprY.is_some() || !(h.costBasis.0 > 0.0) {
+        let whole = credit::live_holding_value(s, dv, &rec, &h);
+        round(max(0.0, value_before - max(0.0, whole - credit::live_holding_value(s, dv, &rec, &after))))
+    } else { max(0.0, h.costBasis.0 - land_basis) };
     let q = Quote { price, rent_yr, costs, payoff, tax, to_owner, value_before, value_after };
     if to_owner < 0.0 {
         return Err(Refused::Short(format!("Land price is ${} short of the mortgage payoff, prepayment penalty, closing costs and tax. The mortgage must be paid off at closing.", loc(round(-to_owner))), q));
@@ -99,6 +105,12 @@ pub fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
     }))
 }
 
+/// The year's appraisal set at `v` until January looks again.
+fn mark_now(h: &mut Holding, month: f64, v: f64) {
+    h.yrApprY = Some(JsNum((month / 12.0).floor()));
+    h.yrApprV = Some(JsNum(v));
+}
+
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
     if name != "sellLandLeaseBack" && name != "buyLandBack" { return None; }
     let bbl = arg_str(a, 0).to_string();
@@ -129,6 +141,10 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             if h.mezz.as_ref().is_some_and(|m| m.val().is_some()) { h.mezz = Some(crate::state::Nullable::Null); }
             let land_basis = round(h.costBasis.0 * min(0.9, max(0.0, q.price / max(1.0, q.value_before))));
             h.costBasis = JsNum(max(0.0, h.costBasis.0 - land_basis));
+            if h.yrApprY.is_some() { mark_now(h, month, q.value_after); }
+            // (the lender's last appraisal was of the land too)
+            h.apprV = None;
+            h.apprM = None;
             h.groundRentOut = Some(HoldingGroundRentOut {
                 holder: holder.into(), rentYr: JsNum(q.rent_yr), stepPct: JsNum(LEASEHOLD_STEP), startM: JsNum(month), endM: JsNum(month + LEASEHOLD_TERM_M),
                 lastStepM: JsNum(month), price: JsNum(q.price), resetEveryM: Some(JsNum(T::GROUND_FMV_RESET_M)), lastResetM: Some(JsNum(month)),
@@ -149,9 +165,20 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             let paid = credit::pay_on(s, &mut dv, p, &mut snap, cost, true, &bbl);
             if paid < cost { return Outcome::err(format!("Could not fund the ${}.", loc(cost))); }
             fund::log_books_deed(s, "bought", cost, &bbl, false);
+            // what the land adds to the mark, as its sale took it off
+            let rec = lots::resolve_rec(p, s, &mut snap, &bbl);
+            let marked = rec.filter(|_| h0.yrApprY.is_some()).map(|rec| {
+                let was = credit::owned_holding_value_from_rec(s, &mut dv, &rec, &h0);
+                let whole = Holding { groundRentOut: None, ..h0.clone() };
+                round(was + max(0.0, credit::live_holding_value(s, &mut dv, &rec, &whole) - credit::live_holding_value(s, &mut dv, &rec, &h0)))
+            });
+            let month = s.month.0;
             let h = s.holdings.get_mut(&bbl).unwrap();
             let holder = h.groundRentOut.take().unwrap().holder;
             h.costBasis = JsNum(h.costBasis.0 + cost);
+            if let Some(v) = marked { mark_now(h, month, v); }
+            h.apprV = None;
+            h.apprM = None;
             let addr = { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, &bbl).map_or_else(|| bbl.clone(), |r| r.address) };
             let n = deal(s, format!("Bought the land under {addr} from {holder} for ${}. Ground lease ended.", loc(cost)));
             s.news.insert(0, n);

@@ -159,11 +159,11 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     // the numbers on the struct, not through JSON (a NaN stays a number, as TypeScript keeps it)
     holding.condIdx = Some(JsNum(cond_idx0));
     holding.costBasis = JsNum(price + round(price * T::BUY_CLOSING));
-    holding.assessed = Some(JsNum(price));
+    holding.assessed = Some(JsNum(price + crate::month::appraise::ground_on(n, &rec).pv));
     if let Some(prod) = financing {
         let uw_basis = bq.uw_basis;
         let grade = buy::conveyed_grade(s, &rec, bbl);
-        let stab = crate::month::balloon::stab_view_for(&rec, &n.econ, grade, uw_basis, None);
+        let stab = crate::month::balloon::stab_view_for(&rec, &n.econ, grade, uw_basis, None, crate::month::appraise::ground_on(n, &rec));
         let noi = crate::month::room::in_place_noi(n, &rec, bbl, uw_basis);
         let nw = { let mut s2 = s.clone(); let mut dv = DeskViews::new(p); let mut snap = TownSnap::new(&s2, p); crate::month::networth::net_worth(&mut s2, &mut dv, p, &mut snap) };
         let appr = crate::month::planning::market_appraisal(n, p, &rec, bbl, Some(grade));
@@ -224,6 +224,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     }
     // (space the last owner could not let has been empty since it went empty, whoever holds the deed)
     if holding.askVac.is_none() { holding.askVac = crate::month::holding::street_vac(&n.econ, bbl).cloned(); }
+    holding.groundRentOut = crate::month::deedexit::take_land_lease(n, bbl);
     n.holdings.set(bbl, holding.clone());
     let sold_li = n.listings.iter().find(|l| l.bbl == bbl).cloned();
     let half_built = sold_li.as_ref().and_then(|l| l.halfBuilt.clone());

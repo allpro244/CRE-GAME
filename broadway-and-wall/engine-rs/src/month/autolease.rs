@@ -288,6 +288,7 @@ fn auto_sign(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sna
     let res = signing::sign_loi(s, rec, &bbl, l, Some(fee));
     let failed = res.is_err() || (l.kind.as_str() == "new" && s.holdings.get(&bbl).map_or(0, |h| h.tenants.len()) <= before);
     if failed { return false; }
+    credit::cover_cash_shortfall(s, dv, p, snap);
     remove_loi(s, l.id.0);
     let mut e = entry(s, &hb, AutoLeaseEntryV::Signed, l.sf.0);
     e.ne = Some(JsNum(ne));

@@ -116,6 +116,7 @@ fn assemble_blocker(s: &GameState, p: &P, bbl: &str, payoff: bool) -> Option<Str
         if s.developments.get(&d).is_some() { return Some(format!("Construction is already underway at {}.", rec.address)); }
         let h = s.holdings.get(&d).unwrap();
         if h.sale.is_some() { return Some(format!("{} is on the market. Withdraw the listing first.", rec.address)); }
+        if super::portfolio::package_bar(s, &d).is_some() { return Some(format!("{} is in a package for sale. Accept a bid for it or withdraw the package first.", rec.address)); }
         if s.groundLeases.as_ref().is_some_and(|m| m.get(&d).is_some()) { return Some(format!("{} is under a ground lease. Only its tenant can build there.", rec.address)); }
         if !payoff && (h.loan.val().is_some() || h.mezz.as_ref().and_then(|m| m.val()).is_some_and(|m| m.balance.0 > 0.0)) {
             return Some(format!("{} still has a mortgage. Pay it off before you join the lots.", rec.address));

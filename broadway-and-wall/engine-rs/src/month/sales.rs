@@ -57,7 +57,8 @@ pub fn assemblage_gain(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut To
 /// yours and whose assemblage gain is largest (ties by id): (its index, the lots it owns there, the gain).
 pub fn holdout_assembler(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &ParcelRecord, bbl: &str, skip: &[String]) -> Option<(usize, f64, f64)> {
     let nbrs = neighbours(bbl);
-    if nbrs.is_empty() { return None; }
+    // (a building without its land completes nobody's site)
+    if nbrs.is_empty() || super::appraise::land_lease_of(s, bbl).is_some() { return None; }
     let mut best: Option<(usize, f64, f64)> = None;
     for ri in 0..s.rivals.len() {
         let r = &s.rivals[ri];
@@ -232,7 +233,7 @@ pub fn unsolicited_bidder(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut
     let firms = super::closing::rivals_who_can_close(s, p, rec, value);
     let nbrs = neighbours(&rec.bbl);
     let around = |s: &GameState, ri: usize| s.rivals[ri].bbls.iter().filter(|b| nbrs.contains(b)).count();
-    let neighbour = if nbrs.is_empty() { None } else { firms.iter().copied().find(|&ri| around(s, ri) >= 2) };
+    let neighbour = if nbrs.is_empty() || super::appraise::land_lease_of(s, bbl).is_some() { None } else { firms.iter().copied().find(|&ri| around(s, ri) >= 2) };
     if let Some(ri) = neighbour {
         if rec.class == AssetClass::Land {
             let n = around(s, ri);
@@ -469,6 +470,13 @@ fn renew_bids(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
 
 // ---------------------------------------------------------------- the closing
 
+/// The signed contract a building is being sold on, in words: who is buying it, at what, and when it closes. None: it is
+/// free to be offered.
+pub fn under_contract(s: &GameState, bbl: &str) -> Option<String> {
+    let o = s.holdings.get(bbl)?.sale.as_ref()?.offer.as_ref().filter(|o| o.contract == Some(true))?;
+    Some(format!("Under contract to {} at {}, closing {}.", o.from.as_deref().unwrap_or("a buyer"), money(o.price.0), super::econ::month_label(o.expiresM.0)))
+}
+
 /// actions.ts streetBuyerOf: the street firm behind an offer, by id, or by name on an older save; a living one.
 fn street_buyer_of(s: &GameState, firm_id: Option<&str>, from: Option<&str>) -> Option<usize> {
     let i = match (firm_id, from) {
@@ -596,6 +604,7 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
         } else if tax > 0.0 { format!(" ({} capital-gains tax withheld).", money(tax)) } else { ".".into() });
     news(s, "deal", format!("Closed: {} at {}{}, {} of {} against your depreciated basis{tail}", rec.address, money(price),
         offer.from.as_ref().map_or(String::new(), |f| format!(" to {f}")), if gain >= 0.0 { "a gain" } else { "a loss" }, money(gain.abs())));
+    if let Err(e) = super::credit::settle_short(s, p, before.cash.0) { *s = before; return Err(e); }
     super::sale::sweep_loc_idle_cash(s, true);
     Ok(())
 }

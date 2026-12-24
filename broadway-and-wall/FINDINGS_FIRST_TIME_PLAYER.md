@@ -1,0 +1,44 @@
+# First time player: findings
+
+Work in progress. Raw notes from run 1, written before reading any docs or code.
+
+- Setup: no line says what the game is or how you win. "Break ground" = I guess start game. "Build-out", "Ironman", "Sandbox", "Seed", "No private funds", "Clock stops for" have no hint (Build-out has). "Inherited buildings: None" is default: so I start with nothing? Guess: 2 buildings is the easy start.
+- Open: blank town + one card "Commercial real estate primer: NOI, valuation and debt, with this market's figures". I think: tutorial. TRUE: a rule sheet of ways to lose + 100+ word glossary. No valuation section, no market figures, no "what to do first".
+- HUD: "Cash flow -$39K/yr" though I own nothing: why? no idea. "10-yr 4.70%, expansion": 10-yr what? "Rank 21 of 22": by what? No goal. "Next decision" = ? "Perf" button = developer thing?
+- Nav Portfolio/Leasing/Deals/Market/Capital/City. To buy I'd guess Deals, or "For sale" at bottom.
+- Deals empty -> Open Market. Market list good, 106 rows. Thinks: sort top = best = highest cap. "*" after cap rate? "Score 65 B"? "vs appraisal" green = cheap. WALT? Hover to check.
+- Building page 186 Long Wharf: thinks cap 10% vs market 7.95 = bargain. Appraisal table bottom: -138K "Deferred maintenance": do I pay it? When? Not said. Financing table: only cash to close. No rate, no payment, no profit after loan. Rent +9% over market: good or bad? (coloured? no)
+- Offered 790 -> seller stays at 830. Counter greyed: must wait a month. Guess: click Advance, price stands.
+- Feb: finance table shows "First Harbor Bank" twice ($199K, $192K), no way to tell apart. Another buyer appeared ("Other buyers 1 offer") -> I panic, accept $830K. (10-yr moved 4.70 to 5.00 in a month; no idea.)
+- Contract page: rate, payment, yearly cash after loan, are shown ONLY AFTER $12K non-refundable deposit. Bought w/ default: First Harbor 7.57%. Two First Harbor rows; one floating one fixed? Table has no such column (text below when selected: "5 yr floating"). Believe: I make $38K/yr. The 138K deferred maintenance not in Year 1. Same price range chart is unlabelled.
+- Closed. Cash 2.49->2.28M. HUD cash flow: "+$38K" green over "-$1,315/yr" red. I think: contradictory. Building makes 38K, firm loses? No reason shown. Portfolio: Equity multiple 0.95x in red on day 1: did I do wrong? Page good otherwise: To do box = "Renovate, worn".
+- BUILDING PANEL: $426K of parts due NOW (roof, facade, systems, lobby) on a building I paid $830K for with $216K. Purchase page only said "Deferred maintenance -138K" in appraisal and list tooltip "$138K repairs". I feel cheated. What happens if I ignore? Not said. To do says "Renovate" -> $1.50M full reno.
+- Renovate: 1.50M incl. buying out all leases; "Must be 35% or less leased to start" while the To do list tells me to Renovate (100% leased). Contradiction: To do that I cannot do. Replacement cards show rent +6% etc but no $ return.
+- Now what? Nothing to do with bldg 1. Have 2.28M. Buy again: 18 Post Office Sq $382K, cap 9.15%, WALT 0.3 (don't know).
+- Facts drawer: no repair bill anywhere, only "Condition: Worn". Appraised value 393K in Facts vs 386K on the page behind it. "95% renewal odds" -> I feel safe. Red "100% of rent" expiring.
+- Sorting by occupancy: 36 empty lots at $5-30K! An 18,700 sf lot for $7,000? "RESIDUAL $0/SF" under name: ? Tempting: land nearly free. "+281% vs appraisal" red.
+- 958 Liberty: offered $1.18M asking; got back "Best and final: $1.18M" refused my own number? Gap row says $6,000: rounding hides it. And 'Est. close $1.17M' suggested below ask OK. Other buyers 2 offers perhaps why; not said.
+- 958 contract: default is now All cash ($1.18M due), first time default was the bank loan. Why? "Negative leverage: cheapest loan 6.96% all-in, going-in cap 5.86%" cryptic. 
+- AFTER buying 958: to do says "17 mo on market... 20 tenants seeking industrial, 0 fit, none would sign". Before buying: "Vacant 2,000 sf: 20 tenants seeking 324,000 sf industrial". Misled.
+- Leasing: hire broker button without cost on it. Policy tab: "Leasing brokers 6% commission not 4%" ok. "Vacant 1" tab also lists fully leased building.
+- View space panel is honest and good ("All need more space than this") but main button is "Set asking rent" which can't fix that.
+- Bought 18 Post Office in Mar ($166K down). To do: Renew. Apr: Open items (8): five "Boland Reade's first look at X ends next month" in red at top; who? what? The one that matters, "Capstan Hardwoods leaving 18 Post Office in 1 month: 160 North Union offered better deal" is 7th under Notices, cut off below the fold. Toast is about first look. On sale page: 95% renewal odds. First bad surprise = month 4.
+- Lease: "Not renewing, offered better deal"; moving to $10.31/sf from my $6.97? How is that better? "Early extension: 9 mo to 6 yr before expiration": so the Renew to-do in March (2 mo left) had no button. (Second to-do that can't be done.) Credit C badge text overlaps its circle.
+- Clicked notice "first look at 44 Quimby": lands on whole 160-row Market list, not the building (closing Market reveals the card). "Letting it lapse hurts your standing with the broker": 5 at once, can't buy 5. Broker I never met. 44 Quimby is empty and costs more than my cash. (recheck)
+- May: cash flow red -8K/yr; toast "cash -$16K" no reason. Jul: "Kessler Construction's board will sell you the company for about $0.7M" ?! huh; I have 1.6M... no idea what I'd get.
+- 44 Quimby St: Apr asked $2.46M empty appraised 2.66-3.00M; Aug: 100% leased, NOI 817K, value $9.79-11.04M (4 months, x4). CHECK.
+- Jun..Aug: nothing to do. Bored. Two empty spaces. Available credit falls 716K to 435K with no word.
+- 18 Post Office empty, still says value $390K "at cost until Jan", Equity same. To do: "DSCR below minimum 0.04x, first test Dec 2001" good warning. Asking panel: "Typical tenant values it at $6.92 ... Your minimum $6.73, moving cost $2.12. Gap $1.29". I never set a minimum; can't follow. Plan: ask -15%, hire broker.
+- 44 Quimby sold Jun at $2.46M "distress sale"; Aug 100% leased & 10.4M.
+- Broker panel said "Net -$0.35/sf" yet I hired. LOI modal Oct: clear, "11% under market" red: I set the ask 15% below (own doing), rent is 7.02 > market 6.89 but "11% under"? because free months. Cash to sign. Good card. Market label went expansion > peak (Aug) > recession (Oct): only a grey word in the top bar. No news. What should I do in a recession?
+- JAN 2001: net worth -$185K in ONE month (2.49 -> 2.30M), after a flat year. Toast "2000 annual review -0.5%" next to "Net worth -$200K". No reason on screen; a lease modal covers it. Cause guess: the "at cost until Jan" small text = buildings get their first real value in January. 18 Post Office: cost 390 -> 304-343K. Market item (recession) vanished from the top bar when crowded.
+- Next decision is great: 3 months in a click. Milestone: first lease signed.
+- Capital>Books "Net worth change" explains it perfectly: 186 Long Wharf -153K, 18 PO -66K. But nothing led me there. 186 Long Wharf LTV now 89% vs the loan max 82%; no warning anywhere. G&A -12K/3mo first seen here = the -$39K/yr mystery.
+- Mar-May 2001: both tenants at 186 want rent cuts "losing money". Banner says "Respond by Jun 2001", list says "Answer by May 2001" (and Jul vs Jun). Nothing says what happens if I decline (will they leave? go bust?). Notice "Dec 2001 DSCR test takes about $193K of cash. Loan paid down automatically": clear and early (9 mo). But why: building IS 100% leased, "DSCR 0.29x" because of trailing 12 mo; not said.
+- Jun-Sep 2001: nothing at all happens, $1.6M idle. Second boredom. Try selling 958 Liberty (only gainer).
+- Sell screen: very clear, "Hold less sell $68K". Rents 21% above market amber: tenants pay over, will drop.  List at default 1.225M.
+- Sale: listed Sep; Oct 3 bids best 1.13M vs appraisal 1.24M; same bids shown in 2 cards back to back ("1 more waiting"). Accept in Nov: net $381K vs $534K I put in. Lost ~$110K incl cash flow, though page always showed +3% gain. "Unrealized gain +3%" ignores selling cost (says "Before tax and selling costs").
+- Accepted $1.13M -> Sign contract -> instantly "Marlowe Kimball withdrew. 3 other bids open." No reason; bidder card had said "Good record of closing". Next bid 1.03M (16% under). 
+- Jan 2002: net worth -$360K in one month again (2.38 -> 2.02M). Sale card excellent: Loss 171K, 0.66x. But the only gainer on paper ("+3%") lost 1/3 of equity. 
+- Feb 2002: "$17K paid down on the First Harbor loan from your cash. LTV 84% failed the 82% test." First word of it: no warning before, unlike the DSCR one (9 months ahead). Rate went 7.57 -> 8.34% (floating) unannounced. Red "!" on Capital afterwards.
+- Run 1 end Apr 2002: net worth 2.04M from 2.50M, rank 20 of 40. Never understood what I should have done.

@@ -1,3 +1,4 @@
+import { START_LINES } from "@/ui/PrimerOffer";
 import { GODOT } from "@/godot/bridge";
 import { exportSaveText, importSaveText, listSaves, type SaveMeta } from "@/state/saves";
 import { useEffect, useState } from "react";
@@ -21,6 +22,7 @@ import { useNativeReads } from "@/state/nativeReads";
 
 /** What the player needs and no screen shows. Each line is a rule of the engine: check it there before changing it. */
 const RULES: readonly [string, readonly [string, string][]][] = [
+  ["First buildings", START_LINES],
   ["Cash", [
     ["Cash below zero", "From month 6, creditors take one building at a time, most valuable first. 24 months in a row, or debts with nothing left to take, ends the game."],
     ["End date", "None. Only insolvency ends the game."],
@@ -345,7 +347,7 @@ function YearlySaves() {
                 <td className="n">
                   {ask === m.slot ? <span className="save-acts">
                     <span>Unsaved play after {monthLabel(m.month)} is lost.</span>
-                    <button className="btn btn-sm btn-sell" onClick={() => { setAsk(null); void useStore.getState().loadFrom(m.slot); }}>Go back</button>
+                    <button className="btn btn-sm btn-sell" onClick={() => { setAsk(null); void useStore.getState().loadFrom(m.slot); }}>Load {monthLabel(m.month)}</button>
                     <button className="btn btn-sm" onClick={() => setAsk(null)}>Cancel</button>
                   </span> : <button className="btn btn-sm" disabled={m.month >= month} title={m.month >= month ? "You are at this month" : undefined} onClick={() => setAsk(m.slot)}>Load</button>}
                 </td>

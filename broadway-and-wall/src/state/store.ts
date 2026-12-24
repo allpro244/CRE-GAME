@@ -60,7 +60,10 @@ import type { TownRequest } from "@/state/townWorker";
 import { dropNativeGuess, monthOffThread, primeAhead, spanOffThread } from "@/state/simClient";
 import { benchRunSeed } from "@/godot/bench";
 import { actionWaiting, runAction as dispatchAction, sayUnanswered } from "@/state/nativeActions";
-import { holdReadsForMonth, pendingNativeReads } from "@/state/nativeReads";
+import { holdReadsForMonth, pendingNativeReads, settleReads } from "@/state/nativeReads";
+import { withReadStatus } from "@/iface/runtime";
+import type { MoneyCard, MonthNote } from "@/state/moneyCards";
+import type { AttentionItem } from "@/shared/types/engine/sim";
 
 export type DesignCamOp = "left" | "right" | "up" | "down" | "in" | "out" | "reset";
 export type Lens = "none" | "land" | "demand" | "owners" | "sites" | "demandSites" | "leases" | "vacancy" | "pencils" | "listings";
@@ -215,6 +218,10 @@ interface AppState {
   openAttention: (key: string) => void;
   /** Prior game snapshot for cycle digest deltas (UI only, not saved). */
   prevForDigest: GameState | null;
+  /** What happened to the player's money, waiting to be read (state/moneyCards.ts), and the month's own lines for Open items. */
+  moneyCards: MoneyCard[];
+  monthNotes: MonthNote[];
+  dismissMoneyCard: (key: string) => void;
   /** Non-blocking delivery ceremony payload. */
   deliveryCeremony: {
     bbl: string; address: string; use: string; sf: number; value?: number; rival?: boolean;
@@ -611,20 +618,28 @@ const sharedWithFund = (g: GameState, bbl: string): boolean => !!g.fund && !g.fu
 const cardsOpen = () => !useStore.getState().popupsOff;
 /** The goal chosen on the start screen, applied when the town is built. */
 export const pendingGoal: { id: GoalId | null } = { id: null };
-function queueYearReview(prev: GameState, next: GameState, set: (partial: Partial<AppState>) => void) {
-  const before = prev.yearMarks?.at(-1)?.y ?? -1;
+/**
+ * What was already said, and what the month being left had on it. The engine holds one state, and the month after may
+ * land before its answers do, so this is kept here rather than asked of the month before.
+ */
+const said: { seed?: number; year: number; tier: number; keys: Set<string> | null } = { year: -1, tier: -1, keys: null };
+/** The cards and lines a month brought, each run once its answers are in (tellMonth). */
+type Told = (() => void)[];
+function yearTold(prev: GameState, next: GameState, set: (partial: Partial<AppState>) => void): Told {
+  const out: Told = [];
+  const before = said.year;
   const last = next.yearMarks?.at(-1);
   // THE YEAR CLOSES WITHOUT STOPPING THE CLOCK. The review used to open as a
   // card over the map, and a card holds Play until it is dismissed — every
   // December. It is a line in the toast lane now; a click opens the card.
   if (last && last.y >= 0 && last.y > before) {
-    set({ yearReviewY: last.y, yearReviewOpen: false });
+    out.push(() => { said.year = last.y; set({ yearReviewY: last.y, yearReviewOpen: false }); });
     const r = yearReview(next, last.y, MILESTONES, START_YEAR);
     // after this tick, so the advance's own month-close toast does not land
     // on the same render and swallow it
-    if (r) setTimeout(() => useStore.setState({
+    if (r) out.push(() => setTimeout(() => useStore.setState({
       toast: { text: `${r.year} annual review. Net worth ${usdShort(r.nw1)}, ${pctSigned(r.nwPct / 100)}.`, kind: "ok", at: Date.now(), yearReview: true },
-    }), 60);
+    }), 60));
   }
   // A milestone is a moment, not a line on the tape.
   const got = MILESTONES.filter((m) => next.milestones?.[m.id] !== undefined && prev.milestones?.[m.id] === undefined).map((m) => m.label);
@@ -632,16 +647,18 @@ function queueYearReview(prev: GameState, next: GameState, set: (partial: Partia
   // The tier reads reputation and lender relationships, which wander, so it
   // only flashes a tier the firm has never stood at on any year mark before —
   // a wobble back up to where it already was is not news.
-  const t0 = firmTier(prev), t1 = firmTier(next);
+  const t0 = said.tier, t1 = firmTier(next);
   const bestMarked = Math.max(-1, ...(prev.yearMarks ?? []).map((m) => m.tier ?? -1));
   // ...and never twice in a session for the same run: a tier wobbling across
   // a line inside one year flashed on every crossing.
   const flashed = tierFlashed.get(next.seed) ?? -1;
-  if (t1.tier > t0.tier && t1.tier > bestMarked && t1.tier > flashed) {
-    got.push(`Reputation: ${t1.label}`);
-    tierFlashed.set(next.seed, t1.tier);
-  }
-  if (got.length) set({ milestoneFlash: got });
+  const up = t0 >= 0 && t1.tier > t0 && t1.tier > bestMarked && t1.tier > flashed;
+  if (up) got.push(`Reputation: ${t1.label}`);
+  out.push(() => {
+    said.tier = t1.tier;
+    if (up) tierFlashed.set(next.seed, t1.tier);
+    if (got.length) set({ milestoneFlash: got });
+  });
   // THE RUN'S GOAL: met, or out of time. Stamped on the state that is about
   // to be persisted, so it is decided once.
   const verdict = goalVerdict(next, useStore.getState().parcels);
@@ -649,23 +666,23 @@ function queueYearReview(prev: GameState, next: GameState, set: (partial: Partia
     // The native month's cached text and held state still represent the
     // pre-verdict snapshot. Give the edited goal its own snapshot too.
     const goal = verdict === "done" ? { ...next.goal, doneM: next.month } : { ...next.goal, failedM: next.month };
-    next = { ...next, goal };
-    set({ game: next, ...(cardsOpen() ? { goalCard: verdict } : {}) });
+    const met = { ...next, goal };
+    out.push(() => { set({ game: met, ...(cardsOpen() ? { goalCard: verdict } : {}) }); void persist(met); });
   }
   // A sale that closed inside an advance (an accepted bid settling, an
   // exchange completing) gets the same card as one closed by hand.
   const e0 = prev.exits?.length ?? 0, e1 = next.exits?.length ?? 0;
-  if (e1 > e0 && !next.exits[e1 - 1].forced && cardsOpen()) set({ exitCard: { i: e1 - 1, fund: sharedWithFund(prev, next.exits[e1 - 1].bbl) } });
-  if (next.fund && !next.fund.settled && next.fund.raisedM !== prev.fund?.raisedM && next.fund.raisedM > prev.month && cardsOpen()) set({ fundCard: true });
-  return next;
+  if (e1 > e0 && !next.exits[e1 - 1].forced && cardsOpen()) out.push(() => set({ exitCard: { i: e1 - 1, fund: sharedWithFund(prev, next.exits[e1 - 1].bbl) } }));
+  if (next.fund && !next.fund.settled && next.fund.raisedM !== prev.fund?.raisedM && next.fund.raisedM > prev.month && cardsOpen()) out.push(() => set({ fundCard: true }));
+  return out;
 }
 
-function queueDeliveryCeremony(
+function deliveryTold(
   prev: GameState,
   next: GameState,
   parcels: ParcelTable | null,
   set: (partial: Partial<AppState>) => void,
-) {
+): Told {
   const player = deliveriesThisMonth(prev, next);
   const rival = cityDeliveriesThisMonth(prev, next);
   // THE CARD IS FOR THE SKYLINE: yours or the street's, only one of the five
@@ -681,9 +698,9 @@ function queueDeliveryCeremony(
     if (own && oh && parcels) {
       const v = ownedHoldingValue(next, parcels, oh);
       const addr = resolveRec(parcels, next, own)?.address ?? own;
-      sayAfter(`${addr} complete. Appraised ${usdShort(v)}, cost ${usdShort(oh.costBasis)}.`);
+      return [() => sayAfter(`${addr} complete. Appraised ${usdShort(v)}, cost ${usdShort(oh.costBasis)}.`)];
     }
-    return;
+    return [];
   }
   const rec = parcels ? resolveRec(parcels, next, bbl) : null;
   const built = next.built?.[bbl];
@@ -700,7 +717,8 @@ function queueDeliveryCeremony(
     const let_ = h.tenants.reduce((a, t) => a + t.sf, 0);
     letPct = rec.bldgArea > 0 ? Math.min(1, let_ / rec.bldgArea) : undefined;
   }
-  if (cardsOpen()) set({
+  const out: Told = [];
+  if (cardsOpen()) out.push(() => set({
     deliveryCeremony: {
       bbl,
       address: rec?.address ?? bbl,
@@ -709,10 +727,29 @@ function queueDeliveryCeremony(
       rival: !mine,
       value, basis, monthsToLet, letPct,
     },
-  });
-  if (player.includes(bbl)) {
-    sayAfter(`${rec?.address ?? "Your building"} complete.`);
-  }
+  }));
+  if (player.includes(bbl)) out.push(() => sayAfter(`${rec?.address ?? "Your building"} complete.`));
+  return out;
+}
+
+/**
+ * WHAT THE MONTH BROUGHT, SAID ONCE ITS ANSWERS ARE IN. The engine answers a moment after it is asked, and all of this
+ * was read in the same breath as the month landed: the month's own message, the year's review, a goal met and what a
+ * year did were made from empty answers, and never appeared. `line` makes the toast from what is new on the list.
+ * A decision made before the answers land is read with them; a further month takes over and says what is still unsaid.
+ */
+async function tellMonth(prev: GameState, next: GameState, line: (g: GameState, attn?: AttentionItem) => (() => void) | null): Promise<void> {
+  const parcels = useStore.getState().parcels;
+  if (next.spectator || !parcels) return;
+  const set = (partial: Partial<AppState>) => useStore.setState(partial);
+  const live = () => { const st = useStore.getState(); return st.game?.month === next.month && st.game.seed === next.seed && st.prevForDigest === prev; };
+  const told = await settleReads(() => {
+    const g = useStore.getState().game!, now = attentionItems(g, parcels), keys = said.keys;
+    const attn = keys ? now.find((a) => !keys.has(a.key) && !a.key.startsWith("contract:")) : undefined;   // (a contract has its card)
+    const first = line(g, attn);
+    return [() => { said.keys = new Set(now.map((a) => a.key)); }, ...deliveryTold(prev, g, parcels, set), ...yearTold(prev, g, set), ...(first ? [first] : [])];
+  }, live);
+  told?.forEach((f) => f());
 }
 
 /**
@@ -751,7 +788,10 @@ function keepLastMonth(game: GameState, parcels: ParcelTable, attention: boolean
   if (game.spectator) return;
   nwOf(game, parcels); locLimit(game, parcels); depositsHeld(game); firmTier(game);
   for (const h of Object.values(game.holdings)) ownedHoldingValue(game, parcels, h);
-  if (attention) attentionItems(game, parcels);
+  if (said.seed !== game.seed) Object.assign(said, { seed: game.seed, year: game.yearMarks?.at(-1)?.y ?? -1, tier: -1, keys: null });
+  const tier = withReadStatus(() => firmTier(game).tier), items = withReadStatus(() => (attention ? attentionItems(game, parcels) : []));
+  if (!tier.pending) said.tier = tier.value;
+  if (attention && !items.pending) said.keys = new Set(items.value.map((a) => a.key));
 }
 
 let monthInFlight: Promise<void> | null = null;
@@ -791,30 +831,17 @@ async function advanceOne(opts?: { quiet?: boolean }): Promise<void> {
   const set = (partial: Partial<AppState>) => useStore.setState(partial);
   const cash0 = game.cash;
   // A spectator's principal can die; nobody is at the desk, the match goes on.
-  let next = game.spectator && ticked.gameOver ? { ...ticked, gameOver: null } : ticked;
+  const next = game.spectator && ticked.gameOver ? { ...ticked, gameOver: null } : ticked;
   set({ game: next, prevForDigest: game });
-  // A spectator is not at the desk: no cards about the player's own firm.
-  if (!next.spectator) queueDeliveryCeremony(game, next, parcels, set);
-  if (!next.spectator) next = queueYearReview(game, next, set);
-  // Month-close feedback: the single-month Advance used to be silent, so
-  // Yr/Skip felt like the only clock that answered. Stamp the new month,
-  // cash movement, and the first thing waiting — short enough to read once.
-  const dCash = next.cash - cash0;
-  // Only what is NEW this month. The first standing item used to ride every
-  // month's toast — a covenant sweep announced three months running, a note
-  // sale four — while the docket already holds it. The clock's own stop
-  // rule keys on new items the same way.
-  // (Continuous play is quiet and skips the toast, so it skips the walk too.)
-  const before = opts?.quiet ? null : new Set(attentionItems(game, parcels).map((a) => a.key));
-  const attn = before ? attentionItems(next, parcels).find((a) => !before.has(a.key)) : undefined;
-  // A QUIET MONTH ANSWERS IN THE HUD, NOT THE TOAST LANE. Measured over an
-  // eight-year run, most month-close toasts read only "Feb 2000": a
-  // notification whose whole content is the date the top bar already shows.
-  // The date tile flashes on every turn now (TopBar), so the toast is kept
-  // for months that carry news — cash that moved, or something waiting.
-  const cashBit = monthCashBit(dCash);
-  if (!opts?.quiet && (cashBit || attn)) toast(`${monthLabel(next.month)}${cashBit.replace(" · ", ", cash ")}${attn ? `. ${attn.label}` : ""}`, "ok", attn?.key);
   void persist(next);
+  // Month-close feedback: the date, the cash that moved, and the first thing that is NEW this month: a standing item
+  // used to ride every month's line while the docket already holds it. A quiet month answers in the date tile (TopBar)
+  // instead. Continuous play has no line.
+  const dCash = next.cash - cash0;
+  void tellMonth(game, next, (g, attn) => {
+    const cashBit = monthCashBit(dCash).replace(" · ", ", cash ");
+    return !opts?.quiet && (cashBit || attn) ? () => toast(`${monthLabel(g.month)}${cashBit}${attn ? `. ${attn.label}` : ""}`, "ok", attn?.key) : null;
+  });
 }
 
 function toast(text: string, kind: "ok" | "err" | "critical" = "ok", attnKey?: string) {
@@ -1419,6 +1446,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   advancing: false,
   ticking: false,
   prevForDigest: null,
+  moneyCards: [],
+  monthNotes: [],
+  dismissMoneyCard: (key) => set((st) => ({ moneyCards: st.moneyCards.filter((c) => c.key !== key) })),
   deliveryCeremony: null,
   loiFocusId: null,
   // popups2: a fresh key, so a pop-up switch turned off in an older build starts on again (owner: on by default)
@@ -1517,9 +1547,17 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     ...(pushNav(st, closePanel ? "none" : st.page, bbl) ?? {}),
     };
   }),
-  openAttention: (key) => {
+  openAttention: async (key) => {
+    // a loan about to fail a test opens at its loan, and a contract in its last month at its closing
+    const [kind0, bbl0] = key.split(":");
+    if (kind0 === "loan-test" || kind0 === "loan-last" || kind0 === "loan-paid") { get().openProperty(bbl0, "money"); return; }
+    if (kind0 === "contract-last") { get().openProperty(bbl0, "summary"); return; }
+    if (kind0 === "appraisals") { get().setPage("books"); return; }
+    if (kind0 === "record") { get().setPage("investors"); return; }
+    const on = get().game;
+    const route = await settleReads(() => routeAttention(key, on), () => get().game === on);
+    if (!route) return;
     const st0 = get();
-    const route = routeAttention(key, st0.game);
     if (route.view && route.page) openViewOn(route.page, route.view);
     // One entry for the whole jump, recorded before anything moves: a notice
     // that changes both the deed and the room is still one move away from where
@@ -1716,11 +1754,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
           return;
         }
         set({ game: r.s, prevForDigest: game });
-        // A spectator is not at the desk: no cards about the player's own firm.
-        if (!r.s.spectator) queueDeliveryCeremony(game, r.s, parcels, set);
-        const reviewed = r.s.spectator ? r.s : queueYearReview(game, r.s, set);
-        toast(`${r.reason ? stopLine(r) : "Advanced 1 yr."}${recapBit(game, reviewed)}`, r.critical ? "critical" : "ok", r.reason ? r.key : undefined);
-        void persist(reviewed);
+        void persist(r.s);
+        if (r.s.spectator) toast("Advanced to " + monthLabel(r.s.month) + ".");
+        void tellMonth(game, r.s, (g) => {
+          const text = `${r.reason ? stopLine(r) : "Advanced 1 yr."}${recapBit(game, g)}`;
+          return () => toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined);
+        });
       } finally {
         set({ advancing: false });
       }
@@ -1757,11 +1796,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
           return;
         }
         set({ game: r.s, prevForDigest: game });
-        // A spectator is not at the desk: no cards about the player's own firm.
-        if (!r.s.spectator) queueDeliveryCeremony(game, r.s, parcels, set);
-        const reviewed = r.s.spectator ? r.s : queueYearReview(game, r.s, set);
-        toast(`${r.reason ? stopLine(r) : "Advanced 3 yr."}${recapBit(game, reviewed)}`, r.critical ? "critical" : "ok", r.reason ? r.key : undefined);
-        void persist(reviewed);
+        void persist(r.s);
+        if (r.s.spectator) toast("Advanced to " + monthLabel(r.s.month) + ".");
+        void tellMonth(game, r.s, (g) => {
+          const text = `${r.reason ? stopLine(r) : "Advanced 3 yr."}${recapBit(game, g)}`;
+          return () => toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined);
+        });
       } finally {
         set({ advancing: false });
       }
@@ -3145,6 +3185,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // at month 100 would sit on a loaded month-50 save for four game years.
       lastReadings.clear();
       set({ game: saved, selectedBBL: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [] });
+      said.seed = undefined;   // (an earlier month of the same game: its years are told again)
       // THE BRANCH NOT TAKEN. Rewind points later than the month just loaded
       // belong to a run that no longer exists; the next game-over card must not
       // offer them. The years from here on are re-stamped as this branch plays.

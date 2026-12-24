@@ -151,6 +151,7 @@ pub mod buying;
 pub mod rivalsmonth;
 pub mod firmwinddown;
 pub mod assembly;
+pub mod tradecensus;
 pub mod transfer;
 pub mod investors;
 pub mod workout;

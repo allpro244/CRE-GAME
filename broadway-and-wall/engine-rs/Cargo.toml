@@ -52,6 +52,11 @@ path = "src/bin/step-bench.rs"
 required-features = ["typed-state"]
 
 [[bin]]
+name = "town-market"
+path = "src/bin/town-market.rs"
+required-features = ["typed-state"]
+
+[[bin]]
 name = "json-check"
 path = "src/bin/json-check.rs"
 

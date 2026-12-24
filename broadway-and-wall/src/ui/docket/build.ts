@@ -100,7 +100,7 @@ function catForKey(key: string): DocketCat {
     // Missed payments, a junior balloon, a renewal and your bank failing are
     // debt business, not deal flow.
     head === "arrears" || head === "mezz-arrears" || head === "mezz-balloon" ||
-    head === "renewed" || head === "bank-seized" || head === "fund-idle" || head === "fund-review" ||
+    head === "renewed" || head === "bank-seized" || head.startsWith("fund-") ||
     // A construction capital call is the firm's own money being demanded,
     // not a deal being negotiated — it reads as capital or it reads wrong.
     head === "capital-call"
@@ -122,7 +122,7 @@ function catForKey(key: string): DocketCat {
 function urgentKey(key: string): boolean {
   const head = key.split(":")[0];
   if (head === "sweep" || head === "facility-sweep" || head === "workout") return true;
-  if (head === "cash" || head === "cash-runway" || head === "line-over") return true;
+  if (head === "cash" || head === "cash-runway" || head === "line-over" || head === "fund-short") return true;
   // A loan that will roll on its own is a notice, not an emergency.
   if (head === "balloon") return !key.includes(":far") && !key.endsWith(":rolls");
   if (head === "facility-balloon") return key.endsWith(":near");

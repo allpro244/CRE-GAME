@@ -162,7 +162,7 @@ export function tabCounts(g: GameState): TabCounts {
   const privateBorrowLive = g.privateBorrowQuotes?.length ?? 0;
   // the alarms the Debt page lists first (DebtPage debtAlarms)
   const f = g.facility;
-  const debtWarn = g.cash < 0 || Object.keys(g.workouts ?? {}).length > 0
+  const debtWarn = g.cash < 0 || (g.fund && !g.fund.settled && g.fund.cash < -1) || Object.keys(g.workouts ?? {}).length > 0
     || f?.breachedSince !== undefined || f?.noticedM !== undefined || f?.accelM !== undefined
     || Object.values(g.holdings).some((h) => h.loan?.sweep) ? "now"
     : privateBorrowLive > 0 || (debtBal > 0 && debtWall / debtBal > 0.35) ? "wall" : null;

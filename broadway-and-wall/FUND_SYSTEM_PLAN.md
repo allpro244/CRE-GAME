@@ -278,6 +278,37 @@ Built so far, where it differs from the plan:
 - Building on a lot no longer counts as keeping a deal from investors. Buying the lot does.
 - The choice shows while you bid too, since the deposit is paid the day a price is agreed.
 - A payout does not cover your tax first yet (part 12, question 2).
+- **Lend** covers the bills due now and stays on until you turn it off on the Funds page.
+- When you choose to spend more than the fund has, that choice lends it the rest. Only the month asks first.
+- Buying from the fund carries its loans and leases with the building. You pay the closing costs, and tax on your share of the gain.
+- A fund that closes owing bills counts as a default on your record.
+
+### Now: make it better
+
+In two changes. Both are approved in part 11. `test/fund-rules.mjs` checks each rule of A.
+
+**A. Your fund**
+
+| What | Before | After |
+|---|---|---|
+| End of a fund | You had to buy what was left | Sell it, or buy a whole building at appraisal once a broker has offered it and nobody bid more. Whatever is left when the extension ends goes to the investors |
+| Building you own together | Your cash bought the fund's part at the end | Only sold whole. If nobody buys, the investors' trust becomes your partner |
+| Fund out of money | Your cash was lent without asking | It asks: lend, sell, or stop a job. Unanswered, its bills go unpaid, and at 90 days the investors remove you |
+| Promote | Kept while investors lost | Given back at the end, up to what investors are short in capital and pref. It lowers your tax that year |
+| Limits | None | One deal 25% of the fund, development 40%, land 10%, loans 70% of its buildings |
+| Kept deals | 10 points each | Second within two years 20, third and later 30. Free if a limit stops the fund, or the deal is under 1% of it |
+| Reserve | $250K or six months of loan payments | 5% of the fund, at most $250K |
+
+Funds already raised keep their old terms for limits, promote and kept deals. The end and the lending question apply to every live fund.
+
+**B. Competitors**
+
+- The same limits on every fund they raise from now on. It changes recorded results, so it gets its own runs.
+- Promote and kept deals have no match: a competitor is one pot of money, with no manager paid beside it.
+
+**Later:** two funds at once (step 7), fund types (step 9).
+
+**Checks:** each rule has a test, every dollar balances, and one fund is played from raise to wind-down.
 
 ## 11. Decisions, all approved
 

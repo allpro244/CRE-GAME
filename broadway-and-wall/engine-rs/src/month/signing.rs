@@ -178,8 +178,9 @@ pub fn vehicle_pay(s: &mut GameState, amt: f64, kind_: &str) -> f64 {
         fund::call_lp(f, call, m, None);
         fund::log_books(s, "lpCalled", call);
     }
+    let lends = fund::lends(s);
     let f = s.fund.as_mut().unwrap().val_mut().unwrap();
-    let pay = min(amt, max(0.0, f.cash.0));
+    let pay = if lends { min(amt, max(0.0, f.cash.0)) } else { amt };
     fund::move_fund_cash(f, -pay, kind_);
     let adv = amt - pay;
     if adv > 0.0 {

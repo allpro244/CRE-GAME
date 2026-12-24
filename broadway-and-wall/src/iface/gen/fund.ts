@@ -4,6 +4,7 @@ export type * from "@/shared/types/engine/fund";
 import type * as T from "@/shared/types/engine/fund";
 import { via } from "../runtime";
 
+export const buyFromFund: typeof T.buyFromFund = via("buyFromFund", {"ret":"act","args":["state","bbl"]});
 export const callFundCapital: typeof T.callFundCapital = via("callFundCapital", {"ret":"act","args":["state","json"]});
 export const distributeFund: typeof T.distributeFund = via("distributeFund", {"ret":"act","args":["state","json"]});
 export const fundAdvanceCap: typeof T.fundAdvanceCap = via("fundAdvanceCap", {"ret":"read","args":["is:fund"],"none":0});
@@ -13,9 +14,12 @@ export const fundFeeMonthly: typeof T.fundFeeMonthly = via("fundFeeMonthly", {"r
 export const fundRaiseQuote: typeof T.fundRaiseQuote = via("fundRaiseQuote", {"ret":"read","args":["state"],"none":{"ok":false,"size":0,"reason":"","own":0,"legal":0,"who":[],"raiseM":0,"buyM":0,"lifeM":0,"firstCall":0}});
 export const fundReserve: typeof T.fundReserve = via("fundReserve", {"ret":"read","args":["state"],"none":0});
 export const fundSplitOf: typeof T.fundSplitOf = via("fundSplitOf", {"ret":"read","args":["state","parcels","bbl","json"],"none":0});
+export const fundState: typeof T.fundState = via("fundState", {"ret":"read","args":["state"],"none":null});
 export const gpInterestInFund: typeof T.gpInterestInFund = via("gpInterestInFund", {"ret":"read","args":["is:fund","json"],"none":0});
+export const lendToFund: typeof T.lendToFund = via("lendToFund", {"ret":"act","args":["state","json"]});
 export const lpWouldEndPeriod: typeof T.lpWouldEndPeriod = via("lpWouldEndPeriod", {"ret":"read","args":["is:fund","is:month"],"none":false});
 export const raiseFund: typeof T.raiseFund = via("raiseFund", {"ret":"act","args":["state"]});
-export const splitCheques: typeof T.splitCheques = via("splitCheques", {"ret":"read","args":["state","json","json","json"],"none":{"fundPart":0,"fromFundCash":0,"fundCall":0,"sponsorPart":0,"fundShort":false,"sponsorShort":false,"entitled":0}});
+export const splitCheques: typeof T.splitCheques = via("splitCheques", {"ret":"read","args":["state","json","json","json","json"],"none":{"fundPart":0,"fromFundCash":0,"fundCall":0,"sponsorPart":0,"fundShort":false,"sponsorShort":false,"entitled":0,"kept":0}});
+export const stopFundJob: typeof T.stopFundJob = via("stopFundJob", {"ret":"act","args":["state","bbl"]});
 export const successorBar: typeof T.successorBar = via("successorBar", {"ret":"read","args":["json","json"],"none":null});
 export const waterfall: typeof T.waterfall = via("waterfall", {"ret":"read","args":["is:fund","json"],"none":{"pref":0,"capital":0,"split":0,"promote":0,"toGpCoinvest":0,"toLp":0}});

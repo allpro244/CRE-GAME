@@ -5,6 +5,7 @@ import type { GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { waterfall, fundCanBuy } from "@/iface/gen/fund";
 import { monthLabel } from "@/shared/types";
+import { INCOME_TAX_RATE } from "@/shared/tax";
 import { useStore } from "@/state/store";
 import { useNativeReads } from "@/state/nativeReads";
 import { closing } from "@/ui/saleClose";
@@ -44,6 +45,7 @@ export function FundPayout({ game, sale = 0 }: { game: GameState; sale?: number 
       <tfoot>
         <tr><td><OwnerShape kind="fund" /> Investors get</td><td className="n">{usd(amount - you)}</td></tr>
         <tr><td><OwnerShape kind="you" /> You get</td><td className="n">{usd(you)}</td></tr>
+        {w.promote >= 1 && <tr><td>Your tax on the promote, {pc(INCOME_TAX_RATE)}, at year end</td><td className="n">{usd(-w.promote * INCOME_TAX_RATE)}</td></tr>}
       </tfoot>
     </table>
     {fundCanBuy(game) && <div className="pf-buy-small">{fundName(game)} can buy again with it until {monthLabel(f.investEndM)}.</div>}

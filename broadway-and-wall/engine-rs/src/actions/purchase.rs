@@ -73,7 +73,10 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         return Err(format!("{} will not lend on this deal. {why}Pay all cash or try another lender.", prod.lender));
     }
     let raise = if from_fund { 0.0 } else { fundable(s, p) };
-    let sq = buy::split_cheques(s, bq.equity, split, raise);
+    let mut sq = buy::split_cheques(s, bq.equity, split, raise);
+    if let Some(why) = crate::month::fundlimits::buy_refusal(s, p, &rec, sq.fund_part) { return Err(why); }
+    // (a deal its limits keep the fund out of is no conflict)
+    if crate::month::fundlimits::buy_refusal(s, p, &rec, bq.equity).is_some() { sq.entitled = 0.0; }
     if sq.fund_short {
         return Err(if co_share != 0.0 { format!("The fund's {}% of this deal is {}, more than its cash and uncalled commitments.", pct(co_share), money(sq.fund_part)) }
             else { format!("This deal needs {} from the fund, more than its cash and uncalled commitments.", money(bq.equity)) });

@@ -102,6 +102,7 @@ const TERMS: Record<string, string> = {
   "assessed value": "City's value for property tax. Set to the price on a sale, then revalued every 5 years.",
   "mezzanine loan": "Loan behind the mortgage, repaid second.",
   promote: "Sponsor's extra share of profit above the preferred return.",
+  clawback: "Promote you give back when a fund ends with investors short of their capital and pref.",
   NAV: "Net Asset Value. Property value less debt.",
   availability: "Vacant space plus sublet space / total space.",
   "replacement cost": "Cost to build the same building today, excluding land.",

@@ -72,9 +72,18 @@ fn fund_views(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
     Some(match name {
         // splitCheques(s, equity, split, sponsorCanRaise)
         "splitCheques" => {
-            let c = crate::month::buy::split_cheques(s, arg_num(a, 0), arg_num(a, 1), arg_num(a, 2));
+            use crate::month::fundlimits as L;
+            let (equity, split) = (arg_num(a, 0), arg_num(a, 1));
+            let mut c = crate::month::buy::split_cheques(s, equity, split, arg_num(a, 2));
+            // the deal by its lot: what the fund's limits leave it, and the points keeping the deal would cost
+            let rec = a.get(3).and_then(Value::as_str).and_then(|b| crate::month::lots::with_parcels(|p| { let mut snap = crate::month::lots::TownSnap::new(s, p); crate::month::lots::resolve_rec(p, s, &mut snap, b) }));
+            let (limit, room) = rec.map_or((None, f64::INFINITY), |r| crate::month::lots::with_parcels(|p| (L::buy_refusal(s, p, &r, equity), L::buy_room(s, p, &r))));
+            if limit.is_some() { c.entitled = 0.0; }
+            let small = L::bound(s).is_some_and(|f| equity < L::SMALL * f.size.0);
+            let times = if L::bound(s).is_some() { L::repeat_cost(s) } else { 1.0 };
+            let kept = if small { 0.0 } else { round(10.0 * times * max(0.0, c.entitled - split)) };
             json!({ "fundPart": c.fund_part, "fromFundCash": c.from_fund_cash, "fundCall": c.fund_call, "sponsorPart": c.sponsor_part,
-                "fundShort": c.fund_short, "sponsorShort": c.sponsor_short, "entitled": c.entitled })
+                "fundShort": c.fund_short, "sponsorShort": c.sponsor_short, "entitled": c.entitled, "limit": limit, "room": room.is_finite().then_some(room), "kept": kept })
         }
         "fundReserve" => json!(fund::fund_reserve(s)),
         // what the fund's fee pays you this month

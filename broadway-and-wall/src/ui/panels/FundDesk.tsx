@@ -11,7 +11,7 @@ import { locRate, spendable } from "@/iface/gen/credit";
 import { RAISE_M } from "@/shared/rivals";
 import { resolveRec } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
-import { deedMark, deedDebtService } from "@/ui/deedMarks";
+import { deedMark, deedDebtService, deedSheet, yourPart } from "@/ui/deedMarks";
 import { Facts } from "@/ui/Facts";
 import { Gloss } from "@/ui/Glossary";
 import { OwnerMark, OwnerShape, fundName, nextFundName } from "@/ui/kit/Owner";
@@ -34,11 +34,13 @@ export function yearlyReturn(flows: [number, number][]): number | null {
 /** The fund as its investors read it: what it is worth, what a sale today would pay each side, and their return. */
 function readFund(game: GameState, parcels: ParcelTable, f: PlayerFund) {
   const deeds = Object.values(game.holdings).filter((h) => fundShareOf(game, h) > 0).map((h) => {
-    const share = fundShareOf(game, h), v = deedMark(game, parcels, h.bbl).v;
-    const debt = (h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0);
-    return { h, v, debt, share, eq: (v - debt) * share, addr: resolveRec(parcels, game, h.bbl)?.address ?? h.bbl };
+    const share = fundShareOf(game, h), { value: v, debt, equity } = deedSheet(game, parcels, h.bbl);
+    return { h, v, debt, share, eq: equity * share, addr: resolveRec(parcels, game, h.bbl)?.address ?? h.bbl };
   });
-  const nav = f.cash + deeds.reduce((a, d) => a + d.eq, 0);
+  // as net worth counts it (monthclose.rs fund_nav): less the tenants' deposits on its own buildings, plus what it has down on a purchase
+  const held = deeds.reduce((a, d) => a + (d.h.fundOwned ? d.h.tenants.reduce((n, t) => n + (t.deposit ?? 0), 0) : 0), 0);
+  const down = Object.values(game.talks ?? {}).reduce((a, t) => a + (t.agreed ? t.fundDeposit ?? 0 : 0), 0);
+  const nav = f.cash - held + down + deeds.reduce((a, d) => a + d.eq, 0);
   const w = waterfall(f, Math.max(0, Math.round(nav) - Math.round(f.gpAdvance ?? 0)));
   const moves = f.moves ?? [], recorded = moves.reduce((a, x) => a + Math.max(0, x.amt), 0);
   const whole = Math.abs(recorded - f.called) < 2;
@@ -126,10 +128,10 @@ export function FundDesk() {
     </div>
   );
   const r = readFund(game, parcels, live), name = fundName(game), sp = spendable(game, parcels);
-  let myV = 0, myD = 0;
+  let myV = 0, myD = game.loc?.balance ?? 0;
   for (const h of Object.values(game.holdings)) {
-    const part = (1 - fundShareOf(game, h)) * (1 - (h.jv?.share ?? 0));
-    if (part > 0) { myV += deedMark(game, parcels, h.bbl).v * part; myD += deedDebtService(game, parcels, h.bbl).debt * part; }
+    const part = yourPart(game, h), d = deedSheet(game, parcels, h.bbl);
+    myV += d.value * part; myD += d.debt * part;
   }
   const flows: Record<string, number> = live.flows ?? {}, named = new Set(FLOW.flatMap(([, k]) => k));
   const other = Object.entries(flows).reduce((a, [k, v]) => a + (named.has(k) ? 0 : v), 0);
@@ -186,11 +188,11 @@ export function FundDesk() {
           {live.flows && <Table head={`${name}'s money`} rows={uses.map(([k, v]) => [k, usd(v)])} foot={["Cash", usd(live.cash)]} />}
           {r.deeds.length > 0 && (
             <table className="tb tb-pick">
-              <thead><tr><th>Buildings</th><th className="n">Value</th><th className="n">Debt</th><th className="n">Fund's equity</th><th className="n">Cash flow</th></tr></thead>
+              <thead><tr><th>Buildings, {name}'s part</th><th className="n">Value</th><th className="n">Debt</th><th className="n">Equity</th><th className="n">Cash flow</th></tr></thead>
               <tbody>{r.deeds.map((x) => (
                 <tr key={x.h.bbl} onClick={() => openProperty(x.h.bbl, "summary")}>
                   <td><OwnerMark game={game} bbl={x.h.bbl} /> {x.addr}{x.share < 1 ? `, ${pc(x.share)}` : ""}{x.h.sale ? ", for sale" : ""}</td>
-                  <td className="n">{usd(x.v)}</td><td className="n">{usd(x.debt)}</td><td className={"n" + (x.eq < 0 ? " pf-bad" : "")}>{usd(x.eq)}</td><td className="n">{usd((deedMark(game, parcels, x.h.bbl).noi - deedDebtService(game, parcels, x.h.bbl).dsMo * 12) * x.share)}/yr</td>
+                  <td className="n">{usd(x.v * x.share)}</td><td className="n">{usd(x.debt * x.share)}</td><td className={"n" + (x.eq < 0 ? " pf-bad" : "")}>{usd(x.eq)}</td><td className="n">{usd((deedMark(game, parcels, x.h.bbl).noi - deedDebtService(game, parcels, x.h.bbl).dsMo * 12) * x.share)}/yr</td>
                 </tr>))}</tbody>
             </table>
           )}

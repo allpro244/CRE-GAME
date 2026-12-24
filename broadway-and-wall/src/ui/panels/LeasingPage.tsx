@@ -3,8 +3,12 @@ import { AskNudge } from "./AskNudge";
 import { marketRentFor } from "@/iface/gen/leasing";
 import { dominantUse } from "@/iface/gen/mix";
 import type { BuiltClass } from "@/shared/engineTypes";
-import { askPctOfStance } from "@/shared/value";
-import { useState } from "react";
+import { ASK_MIN_PCT, askPctOfStance, askStanceOfPct, stanceOf } from "@/shared/value";
+import { currentAskPsfYr } from "@/iface/gen/absorption";
+import { uses as usesOf } from "@/iface/gen/mix";
+import { withReadStatus } from "@/iface/runtime";
+import { rollRead } from "@/ui/deedMarks";
+import { useRef, useState } from "react";
 import { derive } from "@/ui/derive";
 import { useStore } from "@/state/store";
 import type { GameState, Holding, LOI, Tenant } from "@/shared/engineTypes";
@@ -12,7 +16,7 @@ import type { ParcelRecord } from "@/data/types";
 import { autoLeaseOnClose, planSpec } from "@/iface/gen/types";
 import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, serviceSpec } from "@/shared/types";
-import { isLeasedFee, marketRentPsfYr, resolveRec, useRentPsfYr, recoveryOf } from "@/iface/gen/value";
+import { isLeasedFee, marketRentPsfYr, resolveRec, useRentableSf, flatsAskPsf, recoveryOf } from "@/iface/gen/value";
 import { isCommercial, walt, notReadySf, vacantSf, loiNeedsPrincipal, portfolioOccupancy, autoLeaseRule, autoLeaseYear } from "@/iface/gen/leasing";
 import { FreeCapStepper, TiCapStepper, SfLimitStepper } from "./AutoCapStepper";
 import { useSf } from "@/iface/gen/mix";
@@ -65,9 +69,8 @@ export function LeasingPage() {
   useNativeReads();
   const parcels = useStore((s) => s.parcels)!;
   const game = useStore((s) => s.game)!;
-  const select = useStore((s) => s.select);
-  const setPage = useStore((s) => s.setPage);
-  const go = (bbl: string) => { setPage("none"); select(bbl); };
+  // the building's page, on its leases: Back comes back here
+  const go = (bbl: string) => useStore.getState().openProperty(bbl, "leasing");
   const q = game.month;
   const [view, setView] = useDeskView<View>("leasing", "roll", VIEWS);
 
@@ -91,16 +94,17 @@ export function LeasingPage() {
     const commercial = isCommercial(rec);
     // Both halves of a stacked building count: the shops under lease and the
     // flats above that are occupied.
-    const resSf = useSf(rec, "multifamily");
-    const leased = h.tenants.reduce((a, t) => a + t.sf, 0) + Math.round((h.occ ?? 0) * resSf);
+    const resSf = useRentableSf(rec, "multifamily");
+    // the building's own page's rent and area: apartments at what they pay, over the space that can be let
+    const roll = rollRead(game, rec, h);
+    const leased = Math.round(roll.leasedSf);
     const notReady = notReadySf(h, q);
     // The leasing read, not the appraisal read — see occRead.
     const or = occRead(rec, h);
     const occ = or.lettableOcc;
-    const rentRoll = h.tenants.reduce((a, t) => a + t.rentPsf * t.sf, 0)
-      + resSf * useRentPsfYr(rec, game.econ, h.condition, "multifamily", h.condIdx) * (h.occ ?? 0);
+    const rentRoll = roll.rentYr;
     const rolling = commercial ? h.tenants.filter((t) => t.endM - q <= 12).reduce((a, t) => a + t.sf, 0) : 0;
-    const mkt = marketRentPsfYr(rec, game.econ, h.condition, h.condIdx);
+    const mkt = roll.mktPsf || marketRentPsfYr(rec, game.econ, h.condition, h.condIdx);
     const vac = vacantSf(rec, h);
     const empty = vac + (h.occ === undefined ? 0 : Math.max(0, Math.round((1 - h.occ) * resSf)));
     // a remnant below the smallest suite is not space to let (playtest B2: "100%" over "Vacant 1")
@@ -169,7 +173,7 @@ export function LeasingPage() {
           {ind.rows.length > 0 && (
             <div className="page-section">
               <div className="page-section-head">
-                Rent by sector{shrinking > 0 ? `, ${(shrinking * 100).toFixed(0)}% contracting` : ""}
+                Commercial rent by sector{shrinking > 0 ? `, ${(shrinking * 100).toFixed(0)}% contracting` : ""}
               </div>
               <table className="tbl">
                 <thead>
@@ -282,6 +286,44 @@ function LeasedFees({ fees, go }: { fees: { h: Holding; gl: { tenant: string; re
   );
 }
 
+/** The use with the most empty space: the one whose asking rent the Vacant list shows and sets. */
+function emptiest(r: BookRow): BuiltClass {
+  const { rec, h } = r, own = dominantUse(rec) as BuiltClass;
+  const empty = (u: BuiltClass) => (u === "multifamily" ? useRentableSf(rec, u) * (1 - (h.occ ?? 0))
+    : useRentableSf(rec, u) - h.tenants.reduce((a, t) => a + ((t.use ?? own) === u ? t.sf : 0), 0));
+  return (usesOf(rec) as BuiltClass[]).reduce((a, u) => (empty(u) > empty(a) + 1 ? u : a), own);
+}
+function askOf(game: GameState, r: BookRow, pct?: number): number {
+  const u = emptiest(r), h = pct === undefined ? r.h : { ...r.h, stanceBy: { ...r.h.stanceBy, [u]: askStanceOfPct(pct) } };
+  return u === "multifamily" ? flatsAskPsf(r.rec, game.econ, h) : currentAskPsfYr(r.rec, game.econ, h, u);
+}
+
+/** The asking rent on a row, moved 5% at a click; nothing changes until Set. */
+function AskCell({ r }: { r: BookRow }) {
+  useNativeReads();
+  const game = useStore((s) => s.game)!;
+  const u = emptiest(r), many = usesOf(r.rec).length > 1, other = u !== dominantUse(r.rec);   // named only where the Type column does not
+  const saved = askPctOfStance(stanceOf(r.h, u));
+  const [draft, setDraft] = useState<{ from: number; pct: number } | null>(null);
+  const pct = draft && draft.from === saved ? draft.pct : saved;
+  // a new rent is priced by the engine a moment later on the desktop: the last price stands until then
+  const last = useRef(0);
+  const { value, placeholder } = withReadStatus(() => askOf(game, r, pct));
+  if (!placeholder) last.current = value;
+  const step = (d: number) => setDraft({ from: saved, pct: Math.max(ASK_MIN_PCT, pct + d) });
+  const where = r.rec.address || r.h.bbl;
+  return (
+    <span className="lz-ask" onClick={(e) => e.stopPropagation()}>
+      <button type="button" className="btn btn-mini" aria-label={`Asking rent at ${where}, down 5%`} onClick={() => step(-5)}>−5%</button>
+      <span className={pct !== saved ? "lz-ask-new" : ""}>${(placeholder ? last.current : value).toFixed(2)}{other && <span className="dim"> {USE_WORD[u]}</span>}</span>
+      <button type="button" className="btn btn-mini" aria-label={`Asking rent at ${where}, up 5%`} onClick={() => step(5)}>+5%</button>
+      <button type="button" className="btn btn-mini" disabled={pct === saved} title={pct === saved ? "Change the rent first" : undefined}
+        onClick={() => useStore.getState().stance(r.h.bbl, askStanceOfPct(pct), many ? u : undefined)}>Set</button>
+    </span>
+  );
+}
+const USE_WORD: Record<BuiltClass, string> = { office: "office", retail: "retail", multifamily: "apartments", industrial: "industrial" };
+
 /** Each building: occupancy, empty space, rent in place against market. */
 function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
   useNativeReads();
@@ -310,11 +352,13 @@ function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
       },
     },
     { id: "vac", label: "Vacant sf", get: (r) => r.empty, fmt: "n" },
+    { id: "ask", label: "Asking rent", title: "New leases. Asking rent on comparable space plus or minus your setting.", num: true, get: (r) => askOf(game, r) || null, cell: (r) => <AskCell r={r} /> },
     { id: "avg", label: "Avg rent", get: (r) => avg(r) || null, fmt: "psf" },
     { id: "mkt", label: "Market rent", get: (r) => r.mkt || null, fmt: "psf" },
     { id: "gap", label: "vs market", get: gap, fmt: "pctd", tone: (r) => rollTone(gap(r)) },
-    { id: "roll", label: "Rent/yr", get: (r) => r.rentRoll, fmt: "usd" },
-    { id: "walt", label: "WALT", get: (r) => (r.commercial && r.h.tenants.length ? walt(r.h, q) : null), num: true,
+    // off by default: the page's tiles and Portfolio have both, and the list is about what is empty
+    { id: "roll", label: "Rent/yr", get: (r) => r.rentRoll, fmt: "usd", hidden: true },
+    { id: "walt", label: "WALT", get: (r) => (r.commercial && r.h.tenants.length ? walt(r.h, q) : null), num: true, hidden: true,
       cell: (r) => (r.commercial && r.h.tenants.length ? `${walt(r.h, q).toFixed(1)} yr` : "") },
     { id: "rolling", label: "Expiring, 12 mo", get: (r) => r.rolling || null, fmt: "n", hidden: true, tone: (r) => (r.rolling > r.leased * 0.3 ? "neg" : undefined) },
     {

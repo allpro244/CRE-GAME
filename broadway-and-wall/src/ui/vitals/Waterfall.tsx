@@ -116,26 +116,29 @@ export function buildModel(game: GameState, prevRaw: GameState | null, parcels: 
     cashNet += amount;
     cashRows.push({ key: spec.key, label: spec.label, amount });
   }
-  if (prev) {
+  // the game's first month has no month before it: it opened with its starting cash, no line drawn and no deposits
+  const was = prev ? { cash: prev.cash, line: prev.loc?.balance ?? 0, deposits: depositsHeld(prev) }
+    : span.length > 0 && game.month === 0 && game.setup?.cash0 !== undefined ? { cash: game.setup.cash0, line: 0, deposits: 0 } : null;
+  if (was) {
     // Two movements that are cash without being income or expense — the same
     // two the conservation identity carries outside the buckets. Labelled as
     // balance-sheet moves because a drawn line looks exactly like earnings
     // until the day it is due back.
-    const dLoc = (game.loc?.balance ?? 0) - (prev.loc?.balance ?? 0);
+    const dLoc = (game.loc?.balance ?? 0) - was.line;
     if (dLoc !== 0) {
       cashNet += dLoc;
       cashRows.push({ key: "loc", label: "Line of credit", amount: dLoc });
     }
-    const dDep = depositsHeld(game) - depositsHeld(prev);
+    const dDep = depositsHeld(game) - was.deposits;
     if (dDep !== 0) {
       cashNet += dDep;
       cashRows.push({ key: "deposits", label: "Tenant deposits", amount: dDep });
     }
     // what the account did that no line above names (the player's own money into or out of the fund, one-off fees)
-    const other = game.cash - prev.cash - cashNet;
+    const other = game.cash - was.cash - cashNet;
     if (Math.abs(other) >= 1) {
       cashNet += other;
-      cashRows.push({ key: "other", label: game.fund || prev.fund ? "Your fund and other" : "Other", amount: other });
+      cashRows.push({ key: "other", label: game.fund || prev?.fund ? "Your fund and other" : "Other", amount: other });
     }
   }
 

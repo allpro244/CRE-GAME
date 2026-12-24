@@ -20,6 +20,7 @@ import { START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { MILESTONES } from "@/shared/sim";
 import { firmName, firmShort } from "@/iface/gen/firm";
+import { nwOf } from "@/ui/derive";
 import { resolveRec } from "@/iface/gen/value";
 import { PROPERTY_HISTORY_CAP } from "@/shared/history";
 import { usd, sf as fmtSf, pctSigned } from "@/ui/format";
@@ -104,7 +105,7 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
       amountNeg: made < 0,
       bbl: e.bbl,
       tone: e.forced ? "danger" : "plain",
-      detail: `Bought ${monthLabel(e.boughtM)} for ${usd(e.basis)}, ${e.forced ? "lost at" : "sold for"} ${usd(e.price)}.`
+      detail: `Bought ${monthLabel(e.boughtM)}, cost ${usd(e.basis)} incl. closing costs. ${e.forced ? "Lost at" : "Sold for"} ${usd(e.price)}.`
         // The equity story, when the deed carried a complete cash ledger.
         + (e.equityIn
           ? ` Equity ${usd(e.equityIn)} in, ${usd(e.equityOut ?? 0)} out, ${((e.equityOut ?? 0) / e.equityIn).toFixed(2)}x`
@@ -422,12 +423,13 @@ export default function FirmTimeline() {
   }, [nativeReadsVersion(), rows]);
 
   const review = useMemo(() => {
-    if (!game) return null;
+    if (!game || !parcels) return null;
     const m = game.month;
     const start = m - 11;
     const nw = game.nwHistory ?? [];
-    const nwNow = nw.length ? nw[nw.length - 1] : 0;
-    const dNW = nw.length > 1 ? nwNow - nw[Math.max(0, nw.length - 1 - 12)] : 0;
+    // today's, as the top bar has it: the kept months miss a deal made since the last one closed
+    const nwNow = nwOf(game, parcels);
+    const dNW = nw.length ? nwNow - nw[Math.max(0, nw.length - 1 - 12)] : 0;
     let cashIn = 0, cashOut = 0, haveBooks = false;
     for (const b of game.booksMonthly ?? []) {
       if (b.m < start || b.m > m) continue;
@@ -462,7 +464,7 @@ export default function FirmTimeline() {
     return {
       m, dNW, nwNow, cashIn, cashOut, haveBooks,
       boughtN, soldN: soldExits.length, forcedN, sfDelivered, biggest,
-      spark: nw.slice(Math.max(0, nw.length - 13)),
+      spark: [...nw.slice(Math.max(0, nw.length - 13), -1), nwNow],
     };
   }, [nativeReadsVersion(), game, parcels, rows]);
 

@@ -22,16 +22,14 @@ import type { BuiltClass, GameState } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
-import { shortIndexOf } from "@/iface/gen/market";
 import { SECTOR_LABEL } from "@/shared/market";
 import { stayingPower } from "@/iface/gen/lenders";
-import { bankRatePct } from "@/iface/gen/pricing";
-import { statedLtv, onIncome, productSpread, relDiscount, lenderRelOf } from "@/iface/gen/debt";
-import { PRODUCTS } from "@/shared/debt";
+import { lenderRelOf } from "@/iface/gen/debt";
 import { cityLoanBook } from "@/iface/gen/loanbook";
 import { LineChart } from "@/ui/Chart";
+import { usd } from "@/ui/format";
+import { lenderQuote, owedTo } from "@/ui/lenderQuote";
 import { derive } from "@/ui/derive";
-import { loanWords } from "@/ui/panels/purchaseTerms";
 import { BankLink } from "@/ui/panels/BankProfile";
 import { Gloss } from "@/ui/Glossary";
 import "./today.css";
@@ -80,13 +78,12 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
   const dist = (game.salesTape ?? []).filter((c) => c.d && c.k !== "land" && c.m > game.month - 12);
   const distVol = dist.reduce((a, c) => a + c.price, 0);
 
+  const owed = owedTo(game, parcels);
   const rows = (game.lenders ?? []).map((l) => {
-    const p = PRODUCTS.find((x) => x.lender === l.name && !x.mezz && onIncome(x)) ?? PRODUCTS.find((x) => x.lender === l.name && !x.mezz);
     const sp = stayingPower(game, l);
     const open = sp.word !== "closed" && l.failedM === undefined;
-    const rate = p && open ? bankRatePct(p.floating ? shortIndexOf(e) : e.indexRate, productSpread(game, p), { rel: relDiscount(game, p) }) : null;
-    const ltv = p && open ? statedLtv(game, p).ltv : null;
-    return { l, p, sp, open, rate, ltv, rel: lenderRelOf(game, l.name) };
+    const quote = lenderQuote(game, l);
+    return { l, quote, sp, open, rate: quote?.rate ?? null, ltv: quote?.ltv ?? null, rel: lenderRelOf(game, l.name) };
   }).sort((a, b) => (a.rate ?? 99) - (b.rate ?? 99));
   const relWord = (r: number) => (r >= 80 ? "Strong" : r >= 55 ? "Good" : r >= 30 ? "Known" : "New");
   const spClass: Record<string, string> = { stretched: "warn", "at risk": "neg" };
@@ -125,16 +122,16 @@ export function MarketsMoney({ all, openCapital }: { all?: boolean; openCapital:
           <tr><th>Lender</th><th>Type</th><th>Terms</th><th className="n">Max <Gloss term="LTV">LTV</Gloss></th><th className="n">Rate</th><th>Lender health</th><th>Relationship</th><th className="n">You owe</th></tr>
         </thead>
         <tbody>
-          {rows.map(({ l, p, sp, open, rate, ltv, rel }) => (
+          {rows.map(({ l, quote, sp, open, rate, ltv, rel }) => (
             <tr key={l.id} className={open ? "" : "mn-closed"}>
               <td><BankLink name={l.name} /></td>
               <td>{KIND_WORD[kindOf(l)] ?? l.kind}</td>
-              <td>{p ? `${loanWords(p)}${onIncome(p) ? "" : ", land"}${p.classes ? ", apartments only" : ""}` : ""}</td>
+              <td>{quote?.words ?? ""}</td>
               <td className="n">{ltv !== null ? `${Math.round(ltv * 100)}%` : ""}</td>
               <td className="n">{rate !== null ? `${rate.toFixed(2)}%` : "Not lending"}</td>
               <td className={spClass[sp.word]}>{sp.word.charAt(0).toUpperCase() + sp.word.slice(1)}</td>
               <td>{relWord(rel)}</td>
-              <td className="n">{l.yours > 0 ? money(l.yours) : ""}</td>
+              <td className="n">{owed.get(l.name) ? usd(owed.get(l.name)!) : ""}</td>
             </tr>
           ))}
         </tbody>

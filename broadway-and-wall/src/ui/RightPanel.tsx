@@ -26,6 +26,7 @@ import { InvestorsPage } from "@/ui/panels/InvestorsPage";
 import { BanksPage } from "@/ui/panels/BankProfile";
 import { PropertyFileSwitch } from "@/ui/panels/file/PropertyFileSwitch";
 import { BizSheet } from "@/ui/BizSheet";
+import MoneyCards from "@/ui/panels/MoneyCards";
 import {
   DecisionModal, AlertModal, DefaultNoticeModal, GameOverPage,
 } from "@/ui/panels/modals";
@@ -223,6 +224,7 @@ export default function GamePanels() {
       {/* a business's books, over whatever page named it (BizLink) */}
       <BizSheet />
       <DefaultNoticeModal />
+      <MoneyCards />
       <AlertModal />
       <DecisionModal />
       {/* yield to every page: this used to paint over them at the same

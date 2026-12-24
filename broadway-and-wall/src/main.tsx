@@ -20,6 +20,7 @@ import { applyTheme } from "./ui/theme";
 import { startIface } from "./iface/page";
 import { ifaceMode } from "./iface/runtime";
 import { startNativeReads } from "./state/nativeReads";
+import { startMoneyCards } from "./state/moneyCards";
 
 applyTheme();
 
@@ -31,6 +32,7 @@ if (ifaceMode() === "rs") void startIface();
 
 // the desktop's native engine answers the screens' reads, with ?native-reads=1 (state/nativeReads.ts)
 startNativeReads();
+startMoneyCards();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />

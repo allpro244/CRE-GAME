@@ -80,6 +80,9 @@ jobs:
       - name: a page that died gets its game back, or its save (~0.5 s)
         working-directory: broadway-and-wall
         run: node test/page-back.mjs
+      - name: a loan test that takes cash and a contract running out are said in time (~1 s)
+        working-directory: broadway-and-wall
+        run: node test/money-warnings.mjs
       - name: walk mode takes the mouse and the keys and gives them back (headless Chrome, ~5 s)
         working-directory: broadway-and-wall
         run: node test/page-walk.mjs

@@ -10,6 +10,21 @@ import { join } from "node:path";
 process.env.BW_SIZE = process.env.SIZE ?? "town";
 process.env.BW_DENSITY = process.env.DENSITY ?? "village";   // the setup page's own default, "Young town"
 process.env.BW_SEED ??= "7";
+// The household and tenant firm registers (half the state) are never read here: they stay in Rust, and are cut from the
+// text before it is parsed. A save is written from the whole text (`whole`).
+let whole = true;   // until the first month: the opening state is handed to Rust again once
+const parse0 = JSON.parse;
+function cut(t, key) {
+  const i = t.indexOf(`"${key}":{`); if (i < 0) return t;
+  let d = 0, k = i + key.length + 3, q = false;
+  for (; k < t.length; k++) { const c = t.charCodeAt(k); if (q) { if (c === 92) k++; else if (c === 34) q = false; } else if (c === 34) q = true; else if (c === 123) d++; else if (c === 125 && --d === 0) break; }
+  return t.slice(0, i) + `"${key}":null` + t.slice(k + 1);
+}
+JSON.parse = (t, r) => {
+  if (whole || process.env.WHOLE === "1" || typeof t !== "string" || t.length < 3e6) return parse0(t, r);
+  const c = cut(cut(t, "households"), "economy");
+  return parse0(c, c.includes('"__ta"') || c.includes("\\u0000") ? r : undefined);
+};
 const { rsEngine, replacer, reviver } = await import("../../test/rs-engine.mjs");
 const { loadCity, appWhere } = await import("../../test/city.mjs");
 const { CITY_PLAN } = await import("../../src/citygen/index.mjs");
@@ -184,9 +199,10 @@ function row() {
   appendFileSync(rowsF, JSON.stringify(r) + "\n"); kinds = {}; seen = 0; letters = 0;
   console.log(`${name} y${r.y} nw ${M(r.nw)} cash ${M(r.cash)} debt ${M(r.debt)} rank ${r.rank}/${r.of} n ${r.n} jobs ${r.jobs} sf ${(100 * mine / tot).toFixed(1)}% firms ${r.firms} lists ${r.lists}`);
 }
-const save = (y) => writeFileSync(join(OUT, `${name}-y${y}.json`), JSON.stringify({ kind: "broadway-and-wall-save", v: 1, exportedAt: 0, state: g }, replacer));
+const save = (y) => { const t = E.heldText(); whole = true; const state = JSON.parse(t, reviver); whole = false;
+  writeFileSync(join(OUT, `${name}-y${y}.json`), JSON.stringify({ kind: "broadway-and-wall-save", v: 1, exportedAt: 0, state }, replacer)); };
 while (g.month < YEARS * 12 && !g.gameOver) {
-  g = E.advanceMonth(g, P, B, A);
+  g = E.advanceMonth(g, P, B, A); whole = false;
   if (g.gameOver) break;
   count();
   if (PLAN !== "idle") { const t = g.cash; month(); }

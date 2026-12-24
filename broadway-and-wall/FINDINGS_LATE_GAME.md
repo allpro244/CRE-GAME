@@ -18,6 +18,8 @@ December 2026. Report only: no game code was changed.
 | Top 10 item 3, Firms for sale | Built: City, Competitors, Firms for sale | #1983 |
 | Bug 5, a firm's page disagrees | Fixed: building types read what stands there now, and the banker's offer shows today's asking price, which is what is charged | #1983 |
 | Bug 7, the Deals badge | Fixed: Deals opens on the tab the badge counts, every visit | #1983 |
+| Top 10 item 1, what could replace a building | Built: a standing building's Build tab has the study, and Market, Land lists the ones that pay. In the Town at year 50 it lists 29 of 109. No engine change was needed | #1983 |
+| Top 10 item 5, debt turning | Built: Capital, Debt, Next 3 years | #1983 |
 | Bugs 3, 4, 6 | Engine. Listed in `TODO.md` | |
 
 ## How it was played

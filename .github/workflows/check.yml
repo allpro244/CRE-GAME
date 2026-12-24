@@ -170,6 +170,45 @@ jobs:
         working-directory: broadway-and-wall
         run: node tools/month-work.mjs
 
+  # THE ENGINE'S WHOLE TEST SUITE: every file in engine-rs/tests, the regression games among them, needs the typed state,
+  # so smoke's plain `cargo test` reports "0 passed" for each. Beside smoke, which stays the gate: look at it before merging.
+  # Compiling is most of it, so two runners share the files. The second takes every name the first does not: a new file is
+  # always in one of them.
+  engine-tests:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: src and tests a to l
+            pick: --lib --test '[a-l]*'
+          - part: tests m to z
+            pick: --test '[!a-l]*'
+    name: engine-tests (${{ matrix.part }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.rustup/toolchains
+            broadway-and-wall/engine-rs/target/typed
+          key: engine-tests-${{ hashFiles('broadway-and-wall/engine-rs/Cargo.lock', 'broadway-and-wall/engine-rs/rust-toolchain.toml') }}
+          restore-keys: engine-tests-
+      - name: toolchain (engine-rs/rust-toolchain.toml)
+        working-directory: broadway-and-wall/engine-rs
+        run: rustup show active-toolchain || rustup toolchain install
+      - name: cargo test with the typed state
+        working-directory: broadway-and-wall/engine-rs
+        # unwind: one build of the engine, not two in one file (the smoke job says why). No link-time pass: it compiles sooner,
+        # and the regression games hold the numbers to the byte
+        env: { CARGO_PROFILE_TYPED_PANIC: unwind, CARGO_PROFILE_TYPED_LTO: "off" }
+        run: cargo test --profile typed --locked --features typed-state --no-fail-fast ${{ matrix.pick }}
+
   # THE RUST ENGINE (RUST_PORT_PLAN.md): its tests, and its WebAssembly rebuilt
   # and compared byte for byte with the committed one (src/engine-rs/pkg/).
   # Beside the smoke job, not in it: the toolchain and the build are cached.
@@ -210,10 +249,6 @@ jobs:
       - name: the committed WebAssembly is this build
         working-directory: broadway-and-wall
         run: node tools/engine-rs.mjs --verify
-      - name: Rust's own regression games, saved months played natively, no TypeScript (TS_RETIRE_PLAN.md step 4)
-        # its own answer, whatever the step above says: a stale .wasm once hid two days of changed months
-        if: ${{ !cancelled() }}
-        run: (cd broadway-and-wall/engine-rs && cargo test --profile typed --locked --features typed-state --test regress --test state_patch -- --nocapture)
 
   # The month's steps in Rust, proved by replay on real and jittered states (phase 3), as parallel jobs so the
   # replay grows with the port without one job outgrowing its limit (RUST_PORT_PLAN.md, "Rules while the port

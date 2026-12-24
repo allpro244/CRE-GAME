@@ -85,7 +85,7 @@ None of these is in TODO.md, PLAYTEST_BUGS.md or PLAYTEST_RICHES.md. (Bug 2 in P
 - **Steps.** Hamlet 20261207, market 5, month 1. Buy out the tenant at 51 Beaver St, start converting it, then go to the portfolio loan and pledge your buildings.
 - **Expected.** Not offered. The rule exists the other way round: a pledged building must be released before a conversion ("Release this building from the portfolio facility first").
 - **Actual.** It is on the list at its old value of $1,304,562, and Alden lends $974,842 on the pool. A $306,414 construction loan is already on it. At opening in month 14 it gets its own $284,029 mortgage and is still in the pool. Two lenders hold one building.
-- **Reachable: yes.** The list is the one the Capital page shows; I read it from the engine and did not click it through.
+- **Reachable: yes, done.** On the Capital page, "Choose buildings" offered 403 Cooper Ln the moment its conversion had started.
 - Nine of the random games ended with a building in both loans. Those were mostly building sites pledged as lots, which the screen does not offer.
 - **Where and fix.** `engine-rs/src/actions/quotes.rs:235` (`pledgeable`) and `engine-rs/src/actions/debt.rs:541` (`open_facility`): refuse a deed with a job on it. `open_facility` checks only that you own the building, so on the engine it also takes lots, listed buildings and buildings in default. The screen filters those.
 

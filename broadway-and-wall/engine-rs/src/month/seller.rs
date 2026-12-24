@@ -140,11 +140,13 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
         Some(_) if read > 0.0 => dealview::deal_view_own(s, lp, rec, bbl, read, grade, q_own, false, false, own(), false, false),
         Some(_) => dealview::deal_view_own(s, lp, rec, bbl, max(1.0, mark_v), grade, q_own, false, false, own(), false, false),
     };
+    // (the years its plan keeps the building, None for one it never means to sell, and the rate its plan is struck at)
+    let mut kept: (Option<f64>, f64) = (None, 0.0);
     let in_use = match &view {
         Some(v) => {
             let mut o = PlanOpts { owner: true, held_m: Some(deed_held_m(s, r, bbl)), end_m: team::deed_end_m(s, r, bbl), ..Default::default() };
             if let Some((end_m, exit_px)) = keeping { o.income = true; o.end_m = Some(end_m); o.exit_px = exit_px; }
-            firmplans::limit_of(s, lp, recs, r, rec, Some(v), &o, lot).map_or(mark_v, |l| l.max)
+            firmplans::limit_of(s, lp, recs, r, rec, Some(v), &o, lot).map_or(mark_v, |l| { kept = (l.plan.inputs.years, l.uw.r); l.max })
         }
         None => mark_v,
     };
@@ -167,7 +169,14 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
             if bleed > 0.0 && yrs > 0.0 { carry_cost = if rate > 0.0 { bleed * (1.0 - crate::fmath::pow(1.0 + rate, -yrs)) / rate } else { bleed * yrs }; }
         }
     }
-    let keep = max(0.0, in_use - carry_cost) + gains_tax_on(s, lp, r, bbl, Some(rec), in_use) + firmplans::street_sale_cost(in_use, s) + super::rivaldebt::exit_penalty(s, r, bbl) + redeploy_cost(s, r, in_use);
+    // Keeping the building puts its sale tax off, it does not end it. The later sale owes it too: at the plan's own exit,
+    // or for a firm with no exit at the register's own rate of sale (holderfloor.rs holder_floor's t_def). What it expects
+    // to pay then, at its own rate, comes off the keep, as it does for a private owner. Putting off the tax is worth 10% to
+    // 62% of it, by how long the next building is held (Ling and Petrova, https://benny.aeaweb.org/conference/2017/preliminary/paper/Y6B2YAHi).
+    let tax = gains_tax_on(s, lp, r, bbl, Some(rec), in_use);
+    let rate = max(0.0, kept.1);
+    let later = tax * match kept.0 { Some(y) => crate::fmath::pow(1.0 + rate, -max(0.0, y)), None => { let l = super::holderlife::lambda_sale(); l / (l + rate) } };
+    let keep = max(0.0, in_use - carry_cost - later) + tax + firmplans::street_sale_cost(in_use, s) + super::rivaldebt::exit_penalty(s, r, bbl) + redeploy_cost(s, r, in_use);
     let reserve = rnd(max(clear, keep));
     Terms { reserve, ask: rnd(max(reserve, keep)), in_use, read }
 }

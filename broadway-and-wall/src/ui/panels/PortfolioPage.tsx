@@ -5,7 +5,8 @@ import { createPortal } from "react-dom";
 import Slider from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import type { BuiltClass, Holding } from "@/shared/engineTypes";
+import type { BuiltClass, GameState, Holding } from "@/shared/engineTypes";
+import type { ParcelTable } from "@/data/types";
 import type { PropertyTab } from "@/state/store";
 import { buildDocket, type DocketItem } from "@/ui/docket/build";
 import { deedMark, deedDebtService, deedSheet, returnsSoFar, rollRead } from "@/ui/deedMarks";
@@ -23,6 +24,7 @@ import type { PortfolioQuote, PortfolioSettlement } from "@/shared/engineTypes";
 import { FACILITY_MIN_ASSETS } from "@/shared/facility";
 import { usd, usdSigned, pctSigned, cover as coverFmt } from "@/ui/format";
 import { ListSection, GroundLeaseSection } from "@/ui/panels/AcquireDesk";
+import { openPool } from "@/ui/panels/DebtPage";
 import { AssembleSection, canAssembleFromBook } from "@/ui/panels/PropertyDesks";
 import { siteDeeds } from "@/iface/gen/actions";
 import { useLabel, devUseLabel, occRead, occLabel, Row } from "@/ui/panels/shared";
@@ -38,6 +40,8 @@ import { nativeReadsVersion } from "@/iface/runtime";
 
 /** A portfolio this long has a filter over its table. */
 const FILTER_FROM = 6;
+/** Nothing picked: the package desk then shows only a sale already running. */
+const NO_ROWS: string[] = [];
 
 /** The lender's test looks back a year: today's income can already be under it (the building's debt card says the same). */
 function fallenCover({ h, noi, ds, dscr: cover }: { h: Holding; noi: number; ds: number; dscr: number | null }): boolean {
@@ -72,7 +76,10 @@ export function PortfolioPage() {
   // see engine/portfolio.ts for why the sum of the parts is not the price.
   const [bundling, setBundling] = useState(false);
   const [bundle, setBundle] = useState<string[]>([]);
-  const [only, setOnly] = useState({ type: "", alarm: false });
+  const [only, setOnly] = useState({ type: "", alarm: false, q: "" });
+  // a long book picks buildings for any of the group's actions; the package is one of them, and its desk opens when asked
+  const [packaging, setPackaging] = useState(false);
+  const [working, setWorking] = useState(false);
   if (!holdings.length && !Object.keys(game.developments).length) {
     return (
       <div>
@@ -206,7 +213,9 @@ export function PortfolioPage() {
     || fallenCover(r) || (r.dscr !== null && r.dscr < 1) || r.cf < 0;
   // NEEDS YOU (UI_IMPROVEMENTS_PLAN §5): the map docket's own rows, by building
   const needs = needsByBbl(docket);
-  const listed = rows.filter((r) => (!type || r.cls === type) && (!only.alarm || alarm(r)));
+  const long = rows.length >= FILTER_FROM, needle = long ? only.q.trim().toLowerCase() : "";
+  const listed = rows.filter((r) => (!type || r.cls === type) && (!only.alarm || alarm(r))
+    && (!needle || r.addr.toLowerCase().includes(needle) || (r.rec?.districtName ?? "").toLowerCase().includes(needle) || r.h.tenants.some((t) => t.name.toLowerCase().includes(needle))));
   const schemes = holdings.filter((h) => h.devDraft && !game.developments[h.bbl]);
   const assessmentWatch = holdings.flatMap((h) => {
     const q = taxAppealQuote(game, parcels, h.bbl);
@@ -360,20 +369,20 @@ export function PortfolioPage() {
             package at a time, so an unsolicited bid switches this off. */}
         {holdings.length >= 2 && (
           <button className={"btn" + (bundling ? " btn-on" : "")}
-            disabled={!!busy}
-            onClick={() => { setBundling(!bundling); if (bundling) setBundle([]); }}
-            title={busy
+            disabled={!!busy && !long}
+            onClick={() => { setBundling(!bundling); setPackaging(false); if (bundling) setBundle([]); }}
+            title={busy && !long
               ? (busy.unsolicited
                 ? `Answer the bid from ${busy.bids?.[0]?.name ?? "the buyer"} for ${busy.bbls.length} buildings first`
                 : `A package of ${busy.bbls.length} buildings is already listed`)
               : undefined}>
-            {bundling ? `Package, ${bundle.length} selected` : "Sell as package"}
+            {long ? (bundling ? "Done selecting" : "Select buildings") : bundling ? `Package, ${bundle.length} selected` : "Sell as package"}
           </button>
         )}
-        {bundling && bundle.length > 0 && (
+        {bundling && !long && bundle.length > 0 && (
           <button className="btn" onClick={() => setBundle([])}>Clear</button>
         )}
-        {bundling && (
+        {bundling && !long && (
           /* The only deeds it cannot take are the ones under a crane, which no
              sale of any kind will convey, and the fund's: a package is one book
              (listPortfolio refuses a mix), so the fund's has its own button. */
@@ -382,7 +391,7 @@ export function PortfolioPage() {
             Select all owned
           </button>
         )}
-        {bundling && rows.some((r) => onFundBook(game, r.h.bbl)) && (
+        {bundling && !long && rows.some((r) => onFundBook(game, r.h.bbl)) && (
           <button className="btn"
             onClick={() => setBundle(rows.filter((r) => !game.developments[r.h.bbl] && onFundBook(game, r.h.bbl)).map((r) => r.h.bbl))}>
             Select all in {fundName(game)}
@@ -392,7 +401,7 @@ export function PortfolioPage() {
       {/* The desk sits UNDER the controls that feed it. Mounted above them, a
           player ticking their way down a thirty-building book pushed the panel
           holding the list button off the top of the screen. */}
-      <PortfolioSaleDesk bundle={bundle} clear={() => { setBundle([]); setBundling(false); }} />
+      {!long && <PortfolioSaleDesk bundle={bundle} clear={() => { setBundle([]); setBundling(false); }} />}
       {schemes.length > 0 && (
         <table className="tb book-drafts">
           <thead><tr><th>Draft building plans</th><th>Use</th><th className="n">Floors</th></tr></thead>
@@ -411,6 +420,8 @@ export function PortfolioPage() {
           and what is going on there is the line under its address. */}
       {rows.length >= FILTER_FROM && (
         <div className="btn-row book-filter">
+          <input className="input" placeholder="Address, district or tenant" aria-label="Search portfolio" value={only.q}
+            onChange={(e) => setOnly({ ...only, q: e.target.value })} />
           {types.length > 1 && (
             <select value={type} aria-label="Type" onChange={(e) => setOnly({ ...only, type: e.target.value })}>
               <option value="">All types</option>
@@ -421,6 +432,38 @@ export function PortfolioPage() {
             onClick={() => setOnly({ ...only, alarm: !only.alarm })}>Needs attention, {rows.filter(alarm).length}</button>
         </div>
       )}
+      {long && bundling && (() => {
+        const picked = bundle.filter((b) => game.holdings[b]).map((b) => rows.find((r) => r.h.bbl === b)).filter((r) => r !== undefined);
+        const free = listed.filter((r) => !game.developments[r.h.bbl]), all = free.length > 0 && free.every((r) => bundle.includes(r.h.bbl));
+        const toList = picked.filter((r) => !r.h.sale && !whyNoSale(game, r.h.bbl, r.h)), onSale = picked.filter((r) => r.h.sale);
+        const leased = picked.filter((r) => r.rec && r.rec.class !== "land" && !r.h.groundLeased);
+        const books = new Set(picked.map((r) => onFundBook(game, r.h.bbl)));
+        const noPackage = busy ? "One package at a time" : books.size > 1 ? "Fund and owned buildings cannot be sold together" : picked.length < 2 ? "Select at least two buildings" : undefined;
+        const noPool = game.facility ? "You already have a portfolio facility" : picked.length < FACILITY_MIN_ASSETS ? `Select at least ${FACILITY_MIN_ASSETS} buildings` : undefined;
+        const run = (go: () => Promise<void> | void) => { setWorking(true); void Promise.resolve(go()).finally(() => setWorking(false)); };
+        const st = useStore.getState(), ids = (xs: PRow[]) => xs.map((r) => r.h.bbl);
+        return (
+          <>
+            <div className="btn-row book-group">
+              <button type="button" className="btn btn-sm" disabled={!free.length}
+                onClick={() => setBundle(all ? bundle.filter((b) => !free.some((r) => r.h.bbl === b)) : [...new Set([...bundle, ...ids(free)])])}>
+                {all ? "Clear" : "Select"} {listed.length === rows.length ? "all" : "shown"}, {free.length}
+              </button>
+              <b>{picked.length} selected{picked.length > 0 ? `, ${usd(picked.reduce((n, r) => n + r.v, 0))}` : ""}</b>
+              {picked.length > 0 && <>
+                <button type="button" className="btn btn-sm" disabled={working || !leased.length} onClick={() => run(() => st.autoLease(ids(leased), true))}>Auto-lease on</button>
+                <button type="button" className="btn btn-sm" disabled={working || !leased.length} onClick={() => run(() => st.autoLease(ids(leased), false))}>Auto-lease off</button>
+                <button type="button" className="btn btn-sm" disabled={working || !toList.length} onClick={() => run(() => st.listEach(toList.map((r) => ({ bbl: r.h.bbl, ask: Math.round(r.v) }))))}>List {toList.length} at appraised value</button>
+                {onSale.length > 0 && <button type="button" className="btn btn-sm" disabled={working} onClick={() => run(() => st.delistEach(ids(onSale)))}>Take {onSale.length} off market</button>}
+                <button type="button" className={"btn btn-sm" + (packaging ? " btn-on" : "")} disabled={!!noPackage} title={noPackage} onClick={() => setPackaging(!packaging)}>Sell as package</button>
+                <button type="button" className="btn btn-sm" disabled={!!noPool} title={noPool} onClick={() => openPool(ids(picked))}>Borrow on them together</button>
+              </>}
+            </div>
+            {packaging && !noPackage && <PortfolioSaleDesk bundle={ids(picked)} clear={() => { setBundle([]); setPackaging(false); setBundling(false); }} />}
+          </>
+        );
+      })()}
+      {long && !(bundling && packaging) && <PortfolioSaleDesk bundle={NO_ROWS} clear={() => {}} />}
       {/* the book scrolls sideways inside its card on a narrow window, rather than running off it */}
       <div className="book-wrap">
       <table className="tbl tbl-book tbl-book-one">
@@ -541,7 +584,7 @@ export function PortfolioPage() {
                   // One book per bundle: a fund deed cannot join a bundle of
                   // the sponsor's, nor the other way round.
                   const fundDeed = onFundBook(game, h.bbl);
-                  const otherBook = !bundle.includes(h.bbl) && bundle.length > 0
+                  const otherBook = !long && !bundle.includes(h.bbl) && bundle.length > 0
                     && onFundBook(game, bundle[0]) !== fundDeed;
                   const blocked = !!dv || otherBook;
                   return (
@@ -553,7 +596,7 @@ export function PortfolioPage() {
                       title={dv
                         ? "Under construction"
                         : otherBook ? "Fund and owned buildings cannot be sold together" : undefined}>
-                      <input type="checkbox" aria-label={`Add ${rec?.address ?? h.bbl} to the package`} checked={bundle.includes(h.bbl)} disabled={blocked} readOnly />
+                      <input type="checkbox" aria-label={`Select ${rec?.address ?? h.bbl}`} checked={bundle.includes(h.bbl)} disabled={blocked} readOnly />
                     </td>
                   );
                 })()
@@ -866,6 +909,11 @@ export function PortfolioProceeds({ book }: { book: PortfolioSettlement }) {
   );
 }
 
+/** The package's price, or null until the engine has it. The read has no empty answer and throws instead, which took the
+ *  whole page down and up again: every building ticked was forgotten, and no package could be put together. */
+function packageQuote(game: GameState, parcels: ParcelTable, bbls: string[]): PortfolioQuote | null {
+  try { return portfolioQuote(game, parcels, bbls); } catch { return null; }
+}
 export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: () => void }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
@@ -878,7 +926,8 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
 
   // ---- a process already running -------------------------------------------
   if (live) {
-    const q = portfolioQuote(game, parcels, live.bbls);
+    const q = packageQuote(game, parcels, live.bbls);
+    if (!q) return <div className="page-section">Loading</div>;
     const bid = live.bids?.[0];
     const age = game.month - live.listedM;
     // SOMEBODY ELSE'S APPROACH IS NOT YOUR LISTING. It occupies the same slot —
@@ -975,7 +1024,8 @@ export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: 
 
   // ---- assembling one ------------------------------------------------------
   if (bundle.length < 1) return null;
-  const q = portfolioQuote(game, parcels, bundle);
+  const q = packageQuote(game, parcels, bundle);
+  if (!q) return <div className="page-section"><div className="page-section-head">Package, {bundle.length} building{bundle.length === 1 ? "" : "s"}</div><div className="hint">Loading</div></div>;
   const ask = Math.round(q.indicative * (askPct / 100));
   const preview = portfolioSettlement(game, parcels, bundle, ask);
   // listed on their own: listing the package takes them down (actions/portfolio.rs list_portfolio)

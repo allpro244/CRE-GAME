@@ -487,6 +487,9 @@ interface AppState {
   /** A setting kept in the campaign itself (the clock's stop rule, brokers' calls). */
   changeGame: (patch: Partial<GameState>) => void;
   listSale: (bbl: string, ask: number, mode?: "quiet" | "marketed", instructions?: SaleInstructions) => void;
+  /** Many at once: each marketed at the price given with it, or, with none, taken off the market. */
+  listEach: (rows: { bbl: string; ask: number }[]) => Promise<void>;
+  delistEach: (bbls: string[]) => Promise<void>;
   /** Standing instructions to the listing broker; null withdraws them. */
   setSaleInstructions: (bbl: string, instructions: SaleInstructions | null) => void;
   runBestAndFinal: (bbl: string) => void;
@@ -2402,6 +2405,36 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const due = r.s.holdings[bbl]?.sale?.callM;
     toast(`${addressOf(bbl)} listed at ${usdShort(ask)}. ${mode === "marketed" && due ? `Bids due ${monthLabel(due)}.` : ""}`.trimEnd());
     void persist(r.s);
+  },
+
+  listEach: async (rows) => {
+    const { game, parcels } = get();
+    if (!game || !parcels) return;
+    let next = game, done = 0, why = "";
+    for (const { bbl, ask } of rows) {
+      const r = await runNow(listForSale, [next, parcels, bbl, ask, "marketed"]);
+      if (r.err) { why ||= `${addressOf(bbl)}: ${r.err}`; continue; }
+      next = r.s;
+      done++;
+    }
+    if (done) set({ game: next });
+    const left = rows.length - done;
+    toast(`${done} building${done === 1 ? "" : "s"} listed at appraised value.${left ? ` ${left} not listed. ${why}` : ""}`, done ? "ok" : "err");
+    if (done) void persist(next);
+  },
+  delistEach: async (bbls) => {
+    const { game } = get();
+    if (!game) return;
+    let next = game;
+    for (const bbl of bbls) {
+      const r = await gameAfter(delist, [next, bbl]);
+      if (!r) return;
+      next = r;
+    }
+    if (next === game) return;
+    set({ game: next });
+    toast(`${bbls.length} building${bbls.length === 1 ? "" : "s"} taken off the market.`);
+    void persist(next);
   },
 
   setSaleInstructions: async (bbl, instructions) => {

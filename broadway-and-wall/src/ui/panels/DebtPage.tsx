@@ -88,6 +88,12 @@ import { useSort } from "@/ui/kit/sort";
  */
 const under = (x: number, min: number) => Math.round(x * 100) < Math.round(min * 100);
 const pc = (x: number, d = 0) => `${(x * 100).toFixed(d)}%`;
+/** Buildings picked in Portfolio to borrow on together: the facility desk opens on them. */
+let wantedPool: string[] = [];
+export function openPool(bbls: string[]): void {
+  wantedPool = bbls;
+  useStore.getState().setPage("debt", "Portfolio facility");
+}
 /** What sized the loan, from the engine's own `binding`. */
 const setBy = (qt: FacilityQuote) => qt.binding === "advance rate" ? "LTV" : qt.binding === "coverage" ? "DSCR"
   : qt.binding === "debt yield" ? "Debt yield" : "Lender's limit for one borrower";
@@ -212,6 +218,8 @@ export function DebtPage() {
   const [prod, setProd] = useState<string>("savings");
   const [lev, setLev] = useState(1);
   const [building, setBuilding] = useState(false);
+  const opened = useStore((s) => s.page === "debt");
+  useEffect(() => { if (opened && wantedPool.length) { setPool(wantedPool); setBuilding(true); wantedPool = []; } }, [opened]);
   // The pool's own refinancing desk — open on demand, because re-quoting a pool
   // walks every pledged deed and there is no reason to pay for it on every render.
   const [refiFac, setRefiFac] = useState(false);

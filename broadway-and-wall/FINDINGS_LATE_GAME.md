@@ -20,6 +20,7 @@ December 2026. Report only: no game code was changed.
 | Bug 7, the Deals badge | Fixed: Deals opens on the tab the badge counts, every visit | #1983 |
 | Top 10 item 1, what could replace a building | Built: a standing building's Build tab has the study, and Market, Land lists the ones that pay. In the Town at year 50 it lists 29 of 109. No engine change was needed | #1983 |
 | Top 10 item 5, debt turning | Built: Capital, Debt, Next 3 years | #1983 |
+| Top 10 item 8, buildings as groups | Built: search by address, district or tenant, then select what is shown and set auto-lease, list, take off the market, sell as a package or borrow together. Selling a package could not be done at all in the desktop app: ticking a building reset the page | #PR2 |
 | Bugs 3, 4, 6 | Engine. Listed in `TODO.md` | |
 
 ## How it was played

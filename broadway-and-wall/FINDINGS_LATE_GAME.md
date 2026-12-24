@@ -2,43 +2,41 @@
 
 December 2026. Report only: no game code was changed.
 
-**Short answer.** To about year 25, yes. After that, mostly no. The town stops trading, so a rich player has money and nothing to spend it on.
+**Short answer.** To about year 25, yes, on both map sizes. After that it depends on the size of the city.
 
-- **Almost nothing is for sale.** In the Town, listings fall from about 50 at a time in the first decade to about 5 in the fourth. At year 50 one rich player had $83M in cash, $143M of credit, and two bank-owned scraps of land at $7K each to choose from.
-- **The same few firms own everything and never sell.** 50 firms become 13 to 18. Firms that say "5-year holds" on their page have held their buildings for 26 to 33 years.
-- **Few decisions arrive.** About one every two to three months at year 20, one every eight months at year 35.
-- **Little can hurt you.** No rich run in the Town went broke or had a building taken in 60 years.
-
-The systems for a good late game are mostly there: company takeovers, a $500M fund, tearing down and rebuilding. They are hidden, or they depend on a market that has stopped.
+- **In a Town, the market stops.** Listings fall from about 50 at a time to about 5 by year 35. At year 50 one rich player had $83M in cash, $143M of credit, and two bank-owned scraps of land at $7K each to choose from. Nothing seriously threatened them either.
+- **In Great City, it stays alive and gets dangerous.** 200 to 500 buildings are for sale at any time, right to year 60. One rich owner fell from $351M to $127M between years 35 and 49. The other lost 42% in two years and recovered.
+- **On both, big choices rarely come to you.** You wait for them, or hunt for them in tables. In Great City the wait is filled with cards that need no answer: 75 tenant bankruptcies in two years.
+- **The best late-game moves are hidden or broken.** Tearing down and rebuilding what you own, taking over a rival, and raising a large fund all exist. Each has a problem that keeps players away from it.
 
 ## How it was played
 
 - Town (678 lots) and Great City (4,352 lots), both Young town, town number 7. Never Manhattan. Runs are named by their market number, such as 12007.
 - **By bot:** `tools/late/rich.mjs` builds and sells until it is worth $40M, then builds, buys and keeps. It borrows about 55% and uses only actions the screens offer. Auto-lease is on, which removes most small leasing decisions.
 - **Starting cash:** $2.5M for Town 4242 and 31337. $20M, the most the setup page offers, for Town 12007 and both Great City games, so that they were rich by year 20.
-- **By hand:** saves loaded through the game's own Import button into the real page, on the real engine. 25 months from year 20 and 24 from year 50 (Town 12007), 24 from year 35 (Town 4242), 24 from year 20 (Great City 4242).
-- **Control:** the same two Town markets with a player who does nothing.
+- **By hand:** saves loaded through the game's own Import button into the real page, on the real engine. 25 months from year 20 and 24 from year 50 (Town 12007), 24 from year 35 (Town 4242), and in Great City 4242 24 from year 20, 23 from year 35 and 24 from year 50. In Great City I mostly answered what came up and did not go hunting.
+- **Control:** Town 12007, Town 4242 and Great City 4242 with a player who does nothing.
 - There is no Godot here, so the map was blank. Speed was not judged.
 
 ## A month at year 50
 
-Town 12007, January 2050. Net worth $404M, 84 buildings, rank 9 of 15.
+**Town** (12007, January 2050). Net worth $404M, 84 buildings, rank 9 of 15. You press Advance. A card says a tenant paying 0% of your rent has gone bankrupt. You press OK. The list on the left shows loans that will renew by themselves. The Market page has two lots, both marked "Does not pencil". You press Advance again.
 
-You press Advance. A card says a tenant paying 0% of your rent has gone bankrupt. You press OK. The list on the left shows loans that will renew by themselves. The Market page has two lots, both marked "Does not pencil". Land has none that pencil. You press Advance again.
+**Great City** (4242, January 2050). Net worth $779M, 270 buildings, rank 26 of 69. You press Advance, then OK on three or four bankruptcy cards. 200 to 500 buildings are for sale, but only about a quarter ask as much as 1% of what you are worth. Failed loan tests take cash each month without asking. In 24 months cash went from $31.8M to under $1M, and nothing on the way asked me for a plan.
 
-What came up in 24 months, without going looking:
+What came up without going looking:
 
-| | Year 20, Town | Year 35, Town | Year 50, Town | Year 20, Great City |
-|---|---|---|---|---|
-| Months played | 25 | 24 | 24 | 24 |
-| Buildings owned | 41 | 33 | 84, then 130 | 125 |
-| Leases to approve | 3 | 0 | 4 | 2 |
-| Offers to buy from you | 1 | 0 | 1, plus bids on one I listed | 1, for six buildings |
-| First looks at a building | 5 | 2 | 0 | 20 |
-| Whole firms offered to you | 1 | 1 | 0 | 0 |
-| Loans to buy or make | 0 | 0 | 3 | 3 |
-| **Decisions a month** | **0.4** | **0.1** | **0.3** | **1.1** |
-| Cards with nothing to decide | 2 | 1 | 5 | 15 |
+| | Town, y20 | Town, y35 | Town, y50 | Great City, y20 | y35 | y50 |
+|---|---|---|---|---|---|---|
+| Months played | 25 | 24 | 24 | 24 | 23 | 24 |
+| Buildings owned | 41 | 33 | 84, then 130 | 125 | 269 | 270 |
+| Leases to approve | 3 | 0 | 4 | 2 | about 9 | 7 |
+| Offers to buy from you | 1 | 0 | 1, plus bids on one I listed | 1, for six buildings | 0 | 0 |
+| First looks at a building | 5 | 2 | 0 | 20 | 7 | 4 |
+| Whole firms offered to you | 1 | 1 | 0 | 0 | 0 | 1 |
+| Loans to buy or make | 0 | 0 | 3 | 3 | 3 | 0 |
+| **Decisions a month** | **0.4** | **0.1** | **0.3** | **1.1** | **0.8** | **0.5** |
+| Cards with nothing to decide | 2 | 1 | 5 | 15 | 9 | 75 |
 
 **The best moments**
 
@@ -48,14 +46,15 @@ What came up in 24 months, without going looking:
 
 **What can still hurt you**
 
-- Net worth does fall. 12007 dropped 10% or more five times after year 15, 20% at worst. 4242 dropped 27% from year 53 to 56.
-- It is a number, not a threat. There were no forced sales. Failed loan tests were paid from cash without asking: $2.7M in one month at year 20.
-- Nearly all of it lands in January, when buildings are appraised. The middle January moved net worth 4% to 6%, the worst 25%. Other months moved it 0.3% to 0.5% (known: "January's value jumps").
+- **Town: not much.** Net worth does fall: 12007 dropped 10% or more five times after year 15, 20% at worst, and 4242 dropped 27% once. No rich Town game had a forced sale.
+- **Great City: debt, slowly.** 12007 fell 64% from year 35 to 49. When I played 4242 passively from year 35, 83 of 269 buildings broke loan terms within two years and cash ran out. That is a real late-game fight, and the game hardly says it has started. Even so, no building was taken in any run.
+- Failed loan tests are paid from cash without asking: $2.7M in one month in the Town at year 20.
+- Nearly all of a fall lands in January, when buildings are appraised. The middle January moved net worth 4% to 9%, the worst 34%. Other months moved it 0.3% to 0.5% (known: "January's value jumps").
 
 **What money can't buy**
 
-- Buildings, once listings dry up. Owners you ring do name a price, but want a middle of 36% to 51% over appraisal at year 50.
-- Building land. 4 empty lots of 678 are left by year 35.
+- Buildings in a Town, once listings dry up. Owners you ring do name a price, but want a middle of 36% to 51% over appraisal at year 50.
+- Building land. In the Town 4 empty lots of 678 are left by year 35. In Great City at year 36, 14 were for sale and one paid to build on.
 - Any say in the city. You can appeal a tax bill or contest a landmark. Elections, taxes, stations and parks happen to you.
 
 ## The numbers

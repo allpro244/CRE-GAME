@@ -878,7 +878,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
     rows.push(L("tax", "Property tax", `${usd(bill)}/yr`, <TaxLever {...p} />, { sub: taxSub || undefined }));
     const ex = commercial && h.tenants.length > 0 ? rentExposure(game, h) : null;
     if (ex && ex.byInd.length) {
-      rows.push(L("payers", "Rent by industry", `${Math.round(ex.byInd[0].v * 100)}% ${shortInd(ex.byInd[0].key as never).split(" (")[0]}`, <div className="pf-payers"><RentExposure holding={h} /></div>));
+      rows.push(L("payers", f.flats ? "Commercial rent by industry" : "Rent by industry", `${Math.round(ex.byInd[0].v * 100)}% ${shortInd(ex.byInd[0].key as never).split(" (")[0]}`, <div className="pf-payers"><RentExposure holding={h} /></div>));
     }
   } else if (!renovating) {
     const plan = planSpec(h.plan);

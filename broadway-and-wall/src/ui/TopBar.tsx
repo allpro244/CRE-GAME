@@ -12,6 +12,9 @@ import { firmBookStress, firmOverheadMonthly, portfolioMonthlyCF } from "@/iface
 import { portfolioOccupancy } from "@/iface/gen/leasing";
 import { usd, pct } from "./format";
 import { nextDue } from "./nextDue";
+import { freeName } from "./LeaveGame";
+import { isIronman } from "@/shared/setup";
+import OpenItems from "./docket/OpenItems";
 import { DESKS, tabCounts, tabLabel, deskOf, deskCount, deskLanding } from "./desks";
 import DeltaChip from "@/ui/vitals/DeltaChip";
 import Waterfall, { usablePrev } from "@/ui/vitals/Waterfall";
@@ -499,7 +502,7 @@ export default function TopBar() {
                 label="Rank"
                 value={`${standing.rank} of ${standing.of}`}
                 delta={dRank !== 0 ? <span className={"tstat-rank " + (dRank > 0 ? "up" : "down")}>{dRank > 0 ? `+${dRank}` : `−${-dRank}`}</span> : null}
-                drop={3}
+                drop={1}
                 w={72}
                 bad={dRank < 0}
                 title="Rank by net worth among property firms."
@@ -545,6 +548,7 @@ export default function TopBar() {
                 }}
               />
             )}
+            <OpenItems />
             {/* Occupancy once there is a building to occupy; "—" was the first
                 thing a new player read. */}
             {occ !== null && (
@@ -573,7 +577,7 @@ export default function TopBar() {
                 // short index (SOFR) instead; it and the Fed are on hover.
                 value={`10-yr ${pct(game.econ.indexRate)}, ${game.econ.phase}`}
                 bad={vacDpp !== null && vacDpp >= 2}
-                drop={1}
+                drop={3}   // (Rank goes first: the market left the bar just when a loan came due, first time player 23)
                 w={150}
                 onClick={() => setPage("economy")}
                 delta={dRateBp !== null ? (
@@ -604,7 +608,7 @@ export default function TopBar() {
           )}
           <PlayButton />
           <ClockProgress />
-          <button className={"advance-btn advance-main" + (advancing ? " advance-pulse" : "")} onClick={() => advance()} disabled={!!game.gameOver || advancing} title={game.gameOver ? OVER_TIP : undefined}>
+          <button className={"advance-btn advance-main" + (advancing ? " advance-pulse" : "")} onClick={() => advance()} disabled={!!game.gameOver || advancing} title={game.gameOver ? OVER_TIP : "One month (T)"}>
             {/* while the worker closes the month the button says so (playtest F2; the bar under it is ClockProgress) */}
             {advancing || clockOut ? "Working" : <>Advance <span className="advance-unit">1 mo</span></>}
           </button>
@@ -754,7 +758,12 @@ export default function TopBar() {
                 <strong id="end-game-t">End this game?</strong>
                 <p>Unsaved progress is lost. Named saves stay.</p>
                 <div className="btn-row">
-                  <button type="button" className="btn btn-sm" onClick={() => { setAskEnd("no"); setPage("saves"); }}>Save first</button>
+                  {/* it saves here, and the question stays: it used to open the Saves page, and the game was ended unsaved */}
+                  {!isIronman(game) && <button type="button" className="btn btn-sm" onClick={async () => {
+                    const st = useStore.getState();
+                    await st.refreshSlots();
+                    await st.saveTo(freeName(useStore.getState().slots, useStore.getState().game!.month));
+                  }}>Save first</button>}
                   <button type="button" className="btn btn-sm btn-danger" disabled={askEnd === "wait"}
                     onClick={() => { setAskEnd("no"); useStore.getState().newRun(); }}>End game</button>
                   <button type="button" className="btn btn-sm" onClick={() => setAskEnd("no")}>Cancel</button>

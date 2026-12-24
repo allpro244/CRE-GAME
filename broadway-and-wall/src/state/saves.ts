@@ -8,6 +8,7 @@
 import type { GameState } from "@/shared/types/engine/types";
 import { isIronman } from "@/shared/setup";
 import { describeGame } from "@/state/city";
+import { versionRefusal } from "@/shared/save";
 const DB = "broadway-and-wall";
 const STORE = "saves";
 /**
@@ -261,8 +262,14 @@ export async function importSaveText(text: string, slot: string): Promise<{ slot
       return val;
     });
   } catch { return { err: "Cannot read that file." }; }
-  if (doc?.kind !== "broadway-and-wall-save" || !doc.state) return { err: "Not a Broadway & Wall save." };
-  await saveGame(slot, doc.state);
+  const s = doc?.state;
+  if (doc?.kind !== "broadway-and-wall-save" || !s || typeof s !== "object") return { err: "Not a Broadway & Wall save." };
+  // what the list prints and the game opens from: a file without them sat in the list as "undefined NaN, None"
+  const part = (x: unknown) => !!x && typeof x === "object";
+  if (!Number.isInteger(s.month) || s.month < 0 || !Number.isFinite(s.cash) || !Number.isFinite(s.seed) || !part(s.holdings) || !part(s.econ)) return { err: "That save file is damaged or incomplete." };
+  const old = versionRefusal(s.v);
+  if (old) return { err: `That save cannot be opened: ${old}.` };
+  await saveGame(slot, s);
   return { slot };
 }
 

@@ -11,7 +11,8 @@ import { monthLabel } from "@/shared/types";
 import { buildDocket, snoozeUntil, type DocketItem } from "@/ui/docket/build";
 import "./docket.css";
 
-export default function Docket() {
+/** `drop`: the same list under the top bar's button, over any page: always open, and `onGo` closes it. */
+export default function Docket({ drop = false, onGo }: { drop?: boolean; onGo?: () => void }) {
   const game = useStore((s) => s.game);
   const parcels = useStore((s) => s.parcels);
   const snooze = useStore((s) => s.docketSnooze);
@@ -19,9 +20,11 @@ export default function Docket() {
 
   // Collapsed state survives reload; it is a reading preference, not a fact
   // about the campaign, so it lives in localStorage rather than the save.
-  const [open, setOpen] = useState(() => {
+  const notes = useStore((s) => s.monthNotes);
+  const [openPref, setOpen] = useState(() => {
     try { return localStorage.getItem("bw:docket") !== "shut"; } catch { return true; }
   });
+  const open = drop || openPref;
   // The month whose arrivals the header should pulse for, or null when quiet.
   const [pulseM, setPulseM] = useState<number | null>(null);
   // "+N more" was dead text; it opens the rest now (the list scrolls).
@@ -31,8 +34,8 @@ export default function Docket() {
   const reads = useNativeReads();
   const items = useMemo<DocketItem[]>(() => {
     if (!game || game.gameOver) return [];
-    return buildDocket(game, parcels, snooze, showAll);
-  }, [reads, game, parcels, snooze, showAll]);
+    return buildDocket(game, parcels, snooze, showAll, notes);
+  }, [reads, game, parcels, snooze, showAll, notes]);
 
   // Pulse the header once when an advance lands a month that brought
   // something new — a snooze expiring or a re-render does not qualify.
@@ -45,7 +48,7 @@ export default function Docket() {
     prevRef.current = { month: game.month, keys: new Set(items.map((it) => it.key)) };
   }, [game, items]);
 
-  if (!game || game.gameOver || items.length === 0) return null;
+  if (!game || game.gameOver || (items.length === 0 && !drop)) return null;
 
   // TWO GROUPS (UI_IMPROVEMENTS_PLAN §2): what wants an answer, by when; and
   // what is worth knowing. buildDocket already put the answers first.
@@ -64,6 +67,7 @@ export default function Docket() {
 
   const openItem = (it: DocketItem) => {
     const st = useStore.getState();
+    onGo?.();
     if (it.attnKey) { st.openAttention(it.attnKey); return; }
     if (it.bbl && it.page) { st.focus(it.bbl); st.setPage(it.page); return; }
     if (it.bbl) { st.focus(it.bbl, true); return; }
@@ -72,24 +76,25 @@ export default function Docket() {
   const later = (it: DocketItem, until: number) => useStore.getState().snoozeDocket(it.key, until);
 
   return (
-    <div className="year-rail docket" role="status" aria-label="Open items">
+    <div className={"year-rail docket" + (drop ? " docket-drop" : "")} role="status" aria-label="Open items">
       <div
         className={"docket-head" + (pulseM === game.month ? " docket-head-pulse" : "")}
         onAnimationEnd={() => setPulseM(null)}
       >
         <div className="year-rail-kicker docket-kicker">{kicker}</div>
-        <button
+        {!drop && <button
           type="button"
           className="docket-chev"
           aria-expanded={open}
           onClick={toggle}
         >
           {open ? "Hide" : "Show"}
-        </button>
+        </button>}
       </div>
 
       {open && (
         <div className="docket-list">
+          {items.length === 0 && <div className="docket-sub">None</div>}
           {[["Answer by", answer], ["Notices", know]].map(([label, list]) => (list as DocketItem[]).length > 0 && (
             <div key={label as string} className="docket-group">
               {answer.length > 0 && <div className="docket-group-h">{label as string}</div>}
@@ -98,7 +103,7 @@ export default function Docket() {
               <button key={it.key} type="button" className="docket-row docket-more docket-more-btn" onClick={() => setShowAll(true)}>{it.title}</button>
             ) : (
               <div key={it.key} className={"docket-row" + (answer.includes(it) ? "" : " docket-plain") + (it.urgent ? " docket-urgent" : "") + (it.nudge ? " docket-nudge" : "")}>
-                {answer.includes(it) && <Due due={it.due} month={game.month} />}
+                {answer.includes(it) && <Due due={it.due} month={game.month} urgent={it.urgent} />}
                 {/* The words are the link. Every row used to carry an Open button
                     as well — two buttons a row, twelve on a busy month, every one
                     of them saying the same thing. The sentence is the target now;
@@ -126,6 +131,7 @@ export default function Docket() {
                       onClick={() => useStore.getState().respondLoi(it.leaseId!, "accept")}>{it.prelease ? "Accept" : `Sign${it.signCost ? `, ${it.signCost}` : ""}`}</button>
                     {!it.final && <button type="button" className="year-rail-go"
                       onClick={() => {
+                        onGo?.();
                         useStore.getState().setLoiFocus(it.leaseId!);
                         if (it.bbl) useStore.getState().focus(it.bbl);
                         useStore.getState().setPage("deals");
@@ -137,9 +143,10 @@ export default function Docket() {
                 ) : it.askFix !== undefined ? (
                   <span className="docket-lease-actions">
                     <button type="button" className="year-rail-go"
-                      onClick={() => useStore.getState().openProperty(it.askFix!, "ask")}>Set asking rent</button>
+                      onClick={() => { onGo?.(); useStore.getState().openProperty(it.askFix!, "ask"); }}>Set asking rent</button>
                     <button type="button" className="year-rail-go"
                       onClick={() => {
+                        onGo?.();
                         if (!it.final && it.attnKey?.startsWith("loi:")) useStore.getState().setLoiFocus(Number(it.attnKey.slice(4)));
                         useStore.getState().setPage("deals");
                       }}>{it.key.startsWith("lois:") ? "View LOIs" : "View LOI"}</button>
@@ -195,9 +202,9 @@ export default function Docket() {
   );
 }
 
-/** The last month to answer. Red only at a month or less (rule 6: red means act now). */
-function Due({ due, month }: { due?: number; month: number }) {
-  return <span className={"docket-due" + (due === undefined || due - month <= 1 ? " docket-due-now" : "")}>{due === undefined ? "Now" : monthLabel(due)}</span>;
+/** The last month to answer. Red at a month or less, or where cash is already spoken for (rule 6: red means act now). */
+function Due({ due, month, urgent }: { due?: number; month: number; urgent?: boolean }) {
+  return <span className={"docket-due" + (urgent || due === undefined || due - month <= 1 ? " docket-due-now" : "")}>{due === undefined ? "Now" : monthLabel(due)}</span>;
 }
 
 /** The engine's sentence, less the "answer by Oct 2000" the date beside it already says. */

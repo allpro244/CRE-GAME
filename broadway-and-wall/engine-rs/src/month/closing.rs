@@ -87,23 +87,45 @@ pub fn has_plan_at(s: &GameState, town: &Town, r: &Rival, rec: &ParcelRecord, pr
     })
 }
 
-/// rivals.ts rivalCanClose: alive and not in trouble, not the seller, a place in its team, the cheque in its
-/// account or on its line, and (unless `bound` by a signed contract) a plan worth the price.
+/// Why a firm cannot close, the first thing that stops it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Block { Closed, WindingDown, Arrears, Owner, Full, Money, Price }
+impl Block {
+    /// The reason in the player's words, after "withdrew: ".
+    pub fn words(self) -> &'static str {
+        match self {
+            Block::Closed => "it has gone out of business",
+            Block::WindingDown => "it is winding down",
+            Block::Arrears => "it is behind on its own debts",
+            Block::Owner => "it already owns the building",
+            Block::Full => "it has as many deals as its staff can handle",
+            Block::Money => "it cannot raise the money",
+            Block::Price => "it no longer thinks the building is worth its bid",
+        }
+    }
+}
+/// rivals.ts rivalCanClose: nothing stops it (`close_block`).
 pub fn rival_can_close(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, rec: &ParcelRecord, price: f64, bound: bool) -> bool {
+    close_block(s, p, i, rec, price, bound).is_none()
+}
+/// What stops a firm closing at `price`: it must be alive and not in trouble, not the seller, a place in its team, the cheque in its
+/// account or on its line, and (unless `bound` by a signed contract) a plan worth the price.
+pub fn close_block(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, rec: &ParcelRecord, price: f64, bound: bool) -> Option<Block> {
     {
         let r = &s.rivals[i];
-        if r.failedM.is_some() || r.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { return false; }
+        if r.failedM.is_some() { return Some(Block::Closed); }
+        if r.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { return Some(Block::Arrears); }
     }
-    if owner_of(s, &rec.bbl) == Some(i) { return false; }
-    if room::deal_room(s, &s.rivals[i], Some(&rec.bbl), None) <= 0.0 { return false; }
+    if owner_of(s, &rec.bbl) == Some(i) { return Some(Block::Owner); }
+    if room::deal_room(s, &s.rivals[i], Some(&rec.bbl), None) <= 0.0 { return Some(if s.rivals[i].runOffM.is_some() { Block::WindingDown } else { Block::Full }); }
     let held = { let town = Town::new(s, p); town.read(s, |_, recs, _| room::contracted_equity(s, recs, &s.rivals[i], Some(&rec.bbl))) };
     let debt = AcqLoan::new(s, p, rec, price).of(s, &s.rivals[i]);
     let fee = if held > 0.0 { closing_fee(s, i, rec, price, debt) } else { 0.0 };
     let town = Town::new(s, p);
     let r = &s.rivals[i];
     let fin = closing_finance(s, &town, r, price, debt, held, fee);
-    if r.cash.0 - held + fin.call + fin.draw < fin.need { return false; }
-    bound || has_plan_at(s, &town, r, rec, price)
+    if r.cash.0 - held + fin.call + fin.draw < fin.need { return Some(Block::Money); }
+    if bound || has_plan_at(s, &town, r, rec, price) { None } else { Some(Block::Price) }
 }
 
 /// rivals.ts rivalsWhoCanClose: every living firm that could close on the deed at the price.

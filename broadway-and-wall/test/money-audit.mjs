@@ -20,11 +20,12 @@
 import {openSync,writeSync,closeSync} from "node:fs";
 import {makeConserveBot} from "./conserve-bot.mjs";
 import {qaEngine} from "./qa-engine.mjs";
-import {observe,distributionChecks,checkClosings} from "./journal.mjs";
+import {observe,distributionChecks,checkClosings,refusalsLeaveNothing} from "./journal.mjs";
 import {loadCity} from "./city.mjs";
 import {ledgerTotal,residual,fundEntries} from "./ledger.mjs";
 import {audit} from "./month-audit.mjs";
 const E=await qaEngine();
+refusalsLeaveNothing(E,["refinance","executePurchase","startDevelopment"]);
 const errors=new Map();
 const missingCP=new Map();
 const exportFile=process.env.JOURNAL_OUT?openSync(process.env.JOURNAL_OUT,"wx"):null;

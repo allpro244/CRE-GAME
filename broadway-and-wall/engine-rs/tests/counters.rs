@@ -44,6 +44,7 @@ fn a_tenant_asks_for_what_costs_it_most_to_find() {
 
     // every new letter is asked for a tenth more rent and half the fit-out
     let (mut dear, mut cheap) = (Vec::new(), Vec::new());
+    let mut seen = std::collections::HashSet::new();
     let letters = |v: &[(f64, f64)]| v.iter().map(|x| x.0.to_bits()).collect::<std::collections::HashSet<_>>().len();
     for n in 0..120 {
         // four years, and on until there are three letters of each kind to judge
@@ -64,6 +65,8 @@ fn a_tenant_asks_for_what_costs_it_most_to_find() {
             let owner = tm::landlord_rate(&s.econ, l.r#use.map_or("office", |u| u.as_str()));
             println!("LETTER {} | {} | {:?} | {} sf | money {:.1}% (landlord {:.1}%) | letter ${:.2} TI ${} | asked ${:.2} TI ${} | final ${:.2} TI ${} | {}", l.id.0, l.name, l.ind.map(|i| engine_rs::month::tables::INDUSTRY_IDS[i.0 as usize]), l.sf.0, r.0, owner * 100.0,
                 l.openRentPsf.unwrap().0, l.openTiPsf.unwrap().0, l.askedRentPsf.unwrap().0, asked.0, l.rentPsf.0, ti.0, l.counterWhy.as_deref().unwrap_or("-"));
+            // (judged once, the month it answers: the landlord's rate moves on while the letter waits)
+            if !seen.insert(l.id.0.to_bits()) { continue; }
             if r.0 / 100.0 > owner { dear.push((l.id.0, ti.0 - asked.0)); } else { cheap.push((l.id.0, ti.0 - asked.0)); }
         } Ok(()) }).unwrap();
     }

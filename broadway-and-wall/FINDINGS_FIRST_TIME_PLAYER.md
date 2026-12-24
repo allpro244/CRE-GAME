@@ -6,14 +6,14 @@ Two games played through the real screens as someone who has never seen the game
 
 | # | What goes wrong | Smallest fix | Fixed in |
 |---|---|---|---|
-| 1 | A loan test took $491K of my $1.27M with one month's notice in small grey text | Warn from the first failing month, and stop the clock | this PR |
+| 1 | A loan test took $491K of my $1.27M with one month's notice in small grey text | Warn from the first failing month, and stop the clock | #1975 |
 | 2 | Buying flats shows market rent as the rent in place. Income fell 23% the month after I bought | Show the leases that exist |  |
 | 3 | The buy page says $138K of repairs. After buying, $426K is due now | Show the "due now" total before the offer |  |
 | 4 | Nothing says what to do first, what winning is, or what the primer is for | A five line start card |  |
 | 5 | The loan's rate, payment and yearly cash appear only after a deposit you can't get back | Add two columns to the Financing table before the offer |  |
 | 6 | One lender is listed two or three times with no difference shown. The floating loans sort to the top | Add a "Fixed or floating, years" column |  |
-| 7 | Net worth jumps every January (down $185K, down $360K, up $458K) with no reason given | One line naming the buildings, linking to Books | this PR |
-| 8 | My investor record became "Toxic" and I was never told I had one | A notice when the tier changes | this PR |
+| 7 | Net worth jumps every January (down $185K, down $360K, up $458K) with no reason given | One line naming the buildings, linking to Books | #1975 |
+| 8 | My investor record became "Toxic" and I was never told I had one | A notice when the tier changes | #1975 |
 | 9 | "20 tenants seeking" before I bought. "0 fit, none would sign" after | Show the "fit" count before the offer |  |
 | 10 | Signing a lease at 19% more rent turned cash flow from +$66K to -$116K a year, in red | Show free rent on its own, don't multiply it by 12 |  |
 
@@ -126,17 +126,17 @@ Effort: S is a wording or one row change, M is a small feature or engine change.
 
 | # | Screen | I thought | True | Fix | Effort | Status | Fixed in |
 |---|---|---|---|---|---|---|---|
-| 1 | Open items | 1 yr stops for trouble | $491K taken | Warn early, stop the clock | M | Confirmed, part known | this PR |
+| 1 | Open items | 1 yr stops for trouble | $491K taken | Warn early, stop the clock | M | Confirmed, part known | #1975 |
 | 3 | Buy page | Repairs are $138K | $426K due now | One row | S | Confirmed |  |
 | 6 | Lender list | Duplicate rows | Fixed or floating | One column | S | Confirmed |  |
 | 4 | First screen | Primer is a tutorial | Rules and glossary | Start card | S | Confirmed |  |
 | 9 | Buy page | 20 tenants want it | 0 fit | Use the other line | S | Confirmed |  |
 | 10 | Top bar | I signed badly | Free rent times 12 | Name the free rent | S | Confirmed |  |
-| 7 | Top bar | I lost money this month | January appraisal | One message | S | Confirmed | this PR |
+| 7 | Top bar | I lost money this month | January appraisal | One message | S | Confirmed | #1975 |
 | 5 | Buy page | I'd see the cost first | Only after the deposit | Two columns | S | Confirmed |  |
-| 8 | Investors | No score kept | Toxic | Notice and Sell row | S | Confirmed | this PR |
+| 8 | Investors | No score kept | Toxic | Notice and Sell row | S | Confirmed | #1975 |
 | 2 | Buy page | Flats pay market rent | 25% less | Use the real leases | M | Confirmed |  |
-| 11 | Open items, Apr 2000 | The red rows on top are urgent | Five "Boland Reade's first look" rows in red. "Capstan Hardwoods leaving 18 Post Office Sq in 1 month", all of that building's rent, was seventh, cut off below the fold | Your own buildings first. Fold first looks into one row | S | Confirmed | this PR |
+| 11 | Open items, Apr 2000 | The red rows on top are urgent | Five "Boland Reade's first look" rows in red. "Capstan Hardwoods leaving 18 Post Office Sq in 1 month", all of that building's rent, was seventh, cut off below the fold | Your own buildings first. Fold first looks into one row | S | Confirmed | #1975 |
 | 12 | Building, To do | I can do what it says | "Renovate" on a full building needs it 35% let or less, and cost $1.50M on an $830K building. "Renew" with 2 months left has nothing to press. A tenant that stays sends its own offer the month before | Hide what can't be done, or say why in the row: "They will write to you by April" | S | Confirmed, both games |  |
 | 13 | Buy page offers | They refused their own price | I offered $1.18M, the answer was "Best and final: $1.18M". The gap was $6,000 | Show full dollars in offers and counters | S | Confirmed: offer page and sale counter |  |
 | 14 | Value card, Sell | "+3%" is my gain | Best bids came in 8% to 28% under in run 1, 12% under in run 2 | On Sell: "Recent bids run about 12% under appraisal" | S | Confirmed. The gap is known (TODO.md). The player isn't told |  |
@@ -148,7 +148,7 @@ Effort: S is a wording or one row change, M is a small feature or engine change.
 | 20 | Rent cut request | Declining might lose the tenant | Nothing says what declining does | Say what follows. In the code, a request left to lapse keeps the full rent and marks the tenant as strained | S | Confirmed that it is not said |  |
 | 21 | Build desk | It would stop me if it lost money | Profit reads "Enter study" until I type three figures, but Break ground spends $147K at one click. "Use market figures" is inside a closed section | Open Market study first. Ask to confirm when profit is unknown | S | Confirmed |  |
 | 22 | Top bar, Market | Just a label | "Expansion", "peak", "recession" changed in three months with no message, and nothing says what to do about it | A notice when it changes, with what it usually means for rent, loans and sales | S | Confirmed |  |
-| 23 | Top bar at 1600 wide | | Market disappears when "Next due" appears, so it was gone just when I needed to know it was a recession | Drop Rank first | S | Confirmed, three times | this PR |
+| 23 | Top bar at 1600 wide | | Market disappears when "Next due" appears, so it was gone just when I needed to know it was a recession | Drop Rank first | S | Confirmed, three times | #1975 |
 | 24 | First look | Ignoring a broker is free | "Letting it lapse hurts your standing", five at once, for a firm with three small buildings | Count them once a month, or offer at most two | M | Confirmed in `earlylooks.rs` |  |
 | 25 | First look row | It opens the building | It opened the whole 160 row Market list, with the building's card underneath | Open the building | S | Seen once |  |
 | 26 | Capital "!" | Something is wrong now | "56% of mortgage debt due within 3 yr". It stays red for years | Amber dot, or none until 12 months | S | Known kind (F5) |  |

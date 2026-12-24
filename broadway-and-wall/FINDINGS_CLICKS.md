@@ -72,10 +72,10 @@ Advancing, letters, buying, asking rent, refinancing, listing and comparing were
 
 | Change | Fixed in |
 |---|---|
-| 1. Contracts announced, and not put off past the closing | this PR |
-| 2. The month's own message | this PR. It failed in the desktop app too: the page asked the engine and read the answer before it came. The year's review, a goal met and what a year did were lost the same way |
-| 3. A loan test that takes cash | this PR |
-| 4. Open items on every page | this PR |
+| 1. Contracts announced, and not put off past the closing | #1975 |
+| 2. The month's own message | #1975. It failed in the desktop app too: the page asked the engine and read the answer before it came. The year's review, a goal met and what a year did were lost the same way |
+| 3. A loan test that takes cash | #1975 |
+| 4. Open items on every page | #1975 |
 | 10. A key for one month | . Next and Previous on a listing are not built |
 
 1. **Announce contracts, and stop their row being snoozed past the closing date.** Confirmed.

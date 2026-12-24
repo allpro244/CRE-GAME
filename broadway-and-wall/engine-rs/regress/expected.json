@@ -10,33 +10,33 @@
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "c15be1caf5112362",
+  "fnv": "7b850d00e5c52cc4",
   "month": 13,
   "cash": 1856760.0278334427,
-  "why": "#1992: a worker loses a job once, to the national rate or to a firm's cut"
+  "why": "#1994: a firm that keeps a building still owes the tax of its later sale"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "3f2d969033f39bf7",
+  "fnv": "1636b2a19045d192",
   "month": 61,
   "cash": 1978057.8807033922,
-  "why": "#1992: a worker loses a job once, to the national rate or to a firm's cut"
+  "why": "#1994: a firm that keeps a building still owes the tax of its later sale"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "c6a8578813b2fdd8",
+  "fnv": "97bcbeeae5f56b21",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#1992: a worker loses a job once, to the national rate or to a firm's cut"
+  "why": "#1994: a firm that keeps a building still owes the tax of its later sale"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "4976832d125c4047",
+  "fnv": "aad1c2bcc201d492",
   "month": 240,
   "cash": 137929.68396876563,
-  "why": "#1993: firms pay income tax in four payments, and call partners before a loan is late"
+  "why": "#1994: a firm that keeps a building still owes the tax of its later sale"
  }
 }

@@ -2665,3 +2665,5 @@ color: var(--ink-dim);
 .book-spark polyline { fill: none; stroke: var(--teal); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .book-spark.down polyline { stroke: var(--warning); }
 .app .tbl tfoot .book-total td { font-weight: 700; border-top: 2px solid var(--border); border-bottom: 0; cursor: default; }
+.app .primer-offer.start-card { width: min(520px, calc(100vw - 36px)); }
+.start-card td:first-child { white-space: nowrap; font-weight: 600; vertical-align: top; }

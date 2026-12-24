@@ -10,7 +10,7 @@ const M = { "listings": (r) => r.listings, "new listings/yr": (r) => ["firm", "p
   "firm cash $M": (r) => r.cashM, "firm cash, % of book": (r) => 100 * r.cashM / r.aumM, "debt, % of book": (r) => 100 * r.debtM / r.aumM, "price psf sold": (r) => r.psfMed,
   "cap office": (r) => r.cap.off, "cap retail": (r) => r.cap.ret, "cap apartments": (r) => r.cap.apt, "cap sheds": (r) => r.cap.ind, "floor space, M sf": (r) => r.stockM, "unemployment %": (r) => 100 * r.unemp, "population": (r) => r.pop };
 const avg = (v) => { const x = v.filter(Number.isFinite); return x.length ? x.reduce((p, q) => p + q, 0) / x.length : NaN; };
-const read = (t) => Object.fromEntries(Array.from({ length: 12 }, (_, i) => `${pre}${i + 1}`).filter((n) => existsSync(`${root}/${t}/${n}.jsonl`)).map((n) => [n, readFileSync(`${root}/${t}/${n}.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l))]).filter(([, r]) => r.length >= +b));
+const read = (t) => Object.fromEntries(Array.from({ length: 16 }, (_, i) => `${pre}${i + 1}`).filter((n) => existsSync(`${root}/${t}/${n}.jsonl`)).map((n) => [n, readFileSync(`${root}/${t}/${n}.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l))]).filter(([, r]) => r.length >= +b));
 const B = read(base), T = trials.map(read);
 const of = (rows, m) => avg(rows.filter((r) => r.y >= +a && r.y <= +b).map(m));
 const f = (x) => !Number.isFinite(x) ? "" : Math.abs(x) >= 1000 ? x.toFixed(0) : Math.abs(x) >= 20 ? x.toFixed(1) : x.toFixed(2);

@@ -649,9 +649,9 @@ body {
 /* A sortable heading reads as a control: it is clickable, it highlights under
    the cursor, and the column currently ordering the table stays lit with its
    arrow so you can always see what you are looking at. */
-.tbl th.th-sort { cursor: pointer; user-select: none; }
-.tbl th.th-sort:hover { color: var(--ink); }
-.tbl th.th-sort-on { color: var(--ink); }
+.tbl th.th-sort, .tb th.th-sort { cursor: pointer; user-select: none; }
+.tbl th.th-sort:hover, .tb th.th-sort:hover { color: var(--ink); }
+.tbl th.th-sort-on, .tb th.th-sort-on { color: var(--ink); }
 .tbl td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--border); color: var(--ink); }
 .tbl tbody tr { cursor: pointer; }
 .tbl tbody tr:hover td { background: rgba(47,122,114,0.08); }

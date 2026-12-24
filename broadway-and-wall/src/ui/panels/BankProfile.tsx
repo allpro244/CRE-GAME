@@ -21,6 +21,7 @@ import { CreditView } from "@/ui/panels/CreditView";
 import type { LendingDesk } from "@/iface/gen/debt";
 import "@/ui/cleanup-capital.css";
 import { useNativeReads } from "@/state/nativeReads";
+import { lenderQuote, owedTo } from "@/ui/lenderQuote";
 
 /**
  * EVERY LENDER, ON THE RECORD, AT ANY TIME.
@@ -137,15 +138,12 @@ export function BanksPage() {
   const yourLine = lineLender(game);
   const e = game.econ;
   const desks = new Map(lendingDesks(game).map((d) => [d.name, d]));
-  // today's loans, not the lender's own total, which is struck at month end
-  const owed = new Map<string, number>();
-  for (const x of cityLoanBook(game, parcels)) if (x.borrower === "player") owed.set(x.holder, (owed.get(x.holder) ?? 0) + x.balance);
+  const owed = owedTo(game, parcels);
   return (
     <>
       <CreditView />
-      {/* ONE TABLE OF LENDERS, lowest rate first: the best rate each quotes today
-          on its own loans (the same `bankRatePct` read the file's terms table
-          makes, clean office, your file) with that loan's points and advance,
+      {/* ONE TABLE OF LENDERS, lowest rate first: the loan each is quoted by
+          (ui/lenderQuote.ts, the same one City shows) with its terms, points and advance,
           whether it is lending and why not, and what you owe it. A row opens
           the lender's whole file below. */}
       <div className="page-section">Lenders</div>
@@ -153,17 +151,13 @@ export function BanksPage() {
       <table className="tb tb-pick">
         <thead>
           <tr>
-            <th>Lender</th><th className="n">Rate</th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Max <Gloss term="LTV" /></th>
+            <th>Lender</th><th>Terms</th><th className="n">Rate</th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Max <Gloss term="LTV" /></th>
             <th>Lending</th><th>Health</th><th className="n">You owe</th>
           </tr>
         </thead>
         <tbody>
           {lenders.map((x) => {
-            const quoted = x.failedM !== undefined ? [] : PRODUCTS.filter((p) => p.lender === x.name && windowOpen(game, p)).map((p) => {
-              const bench = p.floating ? shortIndexOf(e) : e.indexRate;
-              return { p, rate: bankRatePct(bench, productSpread(game, p), { rel: relDiscount(game, p) }) };
-            }).sort((a, b) => a.rate - b.rate);
-            return { x, best: quoted[0] ?? null };
+            return { x, best: lenderQuote(game, x) };
           }).sort((a, b) => (a.best?.rate ?? Infinity) - (b.best?.rate ?? Infinity) || 0).map(({ x, best }) => {
             const h = lenderHealth(x, e), health = stayingPower(game, x).word;
             const failed = x.failedM !== undefined;
@@ -171,9 +165,10 @@ export function BanksPage() {
             return (
               <tr key={x.id} className={on ? "cap-on" : undefined} aria-expanded={on} onClick={() => setSel(on ? "" : x.name)}>
                 <td>{x.name}{yourLine?.id === x.id ? <div className="debt-sub">Your line of credit</div> : null}</td>
+                <td>{best?.words ?? ""}</td>
                 <td className="n">{best ? `${best.rate.toFixed(2)}%` : ""}</td>
                 <td className="n">{best ? (best.p.points * 100).toFixed(2) : ""}</td>
-                <td className="n">{best ? pc(statedLtv(game, best.p, "office", "standard").ltv * advanceFactor(game, x.name), 0) : ""}</td>
+                <td className="n">{best ? pc(best.ltv, 0) : ""}</td>
                 <td>{desks.has(x.name) && <LendingNow d={desks.get(x.name)!} month={game.month} />}</td>
                 <td className={h.bad || failed ? "neg" : ""}>{failed ? "Closed" : health === "closed" ? "Not lending" : capital(health)}</td>
                 <td className="n">{owed.get(x.name) ? usd(owed.get(x.name)!) : ""}</td>

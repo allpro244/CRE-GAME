@@ -30,7 +30,10 @@ export const STRATS = {
   // the plain holder with one switch on: each part replaced when it is due
   repair0: { hold: { ltv: 0, repair: true } },
   // a careful owner: income in hand, staggered leases and loans, a year of payments in cash
-  care0: { hold: { ltv: 0, care: true } }, care40: { hold: { ltv: 0.4, care: true } },
+  care0: { hold: { ltv: 0, care: true, repair: true } },
+  // the same careful buying and reserves, with no parts replaced
+  pick0: { hold: { ltv: 0, care: true } },
+  care40: { hold: { ltv: 0.4, care: true, repair: true } },
   // buy part-empty buildings on 70% debt, let them, take cash out, repeat
   refi: { hold: { ltv: 0.7, empty: true, cashOut: true } },
   sellOpen: { build: { exit: "open" } }, sellLet: { build: { exit: "let" } }, keep: { build: { exit: "keep", jobs: 3 } },
@@ -157,7 +160,7 @@ async function play(run) {
   const want = {};                            // bbl -> { why, ask share of value, floor(months on sale) }
   const sellAt = (h, why, over = 1) => {
     if (h.sale && h.sale.mode === "marketed") return;
-    if (h.sale) act("delist", h.bbl);
+    if (h.sale) { act("delist", h.bbl); h = g.holdings[h.bbl]; if (!h) return; }
     const v = val(h);
     act("listForSale", h.bbl, Math.max(1, Math.round(v * over)), "marketed");
     if (g.holdings[h.bbl]?.sale) want[h.bbl] = { why, over, since: want[h.bbl]?.since ?? g.month };
@@ -226,7 +229,7 @@ async function play(run) {
       const o = occ(h);
       if (o < 0.85 && !h.broker) act("setBroker", b, true); else if (o > 0.95 && g.holdings[b].broker) act("setBroker", b, false);
       if (!g.holdings[b].autoLease) act("setAutoLease", b, true);
-      if ((care || cfg.hold?.repair) && !g.holdings[b].autoReplace) act("setOps", b, { autoReplace: true });
+      if (cfg.hold?.repair && !g.holdings[b].autoReplace) act("setOps", b, { autoReplace: true });
       if (care) for (const [i, t] of (g.holdings[b].tenants ?? []).entries()) if (t.endM - g.month === 18) { act("blendExtend", b, i); break; }
     }
     // a loan in its last year is refinanced with whoever covers it, cheapest first; short of that, paid down from spare cash, or the building goes on the market
@@ -403,7 +406,7 @@ async function play(run) {
       if (cfg.lots) buyLots();
     }
     // TRACE=1: every lease letter, lease and rent on the buildings held, for taking one run apart (TRACE_TO: stop there)
-    if (process.env.TRACE) for (const h of own()) { const r = rec(h.bbl); if (built(r)) note("trace", { b: h.bbl, ask: h.ask, mkt: +E.marketRentPsfYr(r, g.econ, h.condition, h.condIdx).toFixed(2), rents: h.tenants.map((t) => [t.name, t.sf, +t.rentPsf.toFixed(2), t.endM - g.month]), lois: g.lois.filter((l) => l.bbl === h.bbl).map((l) => [l.kind, l.sf, +l.rentPsf.toFixed(2), l.termM]), occ: +occ(h).toFixed(2), dark: h.darkMs, vac: +(g.econ.cityVac?.[r.class] ?? 0).toFixed(3), tours: h.tourLog?.slice(-3), flat: h.resRentPsf, st: E.operatingStatement(r, g.econ, h, g.month) }); }
+    if (process.env.TRACE) for (const h of own()) { const r = rec(h.bbl); if (built(r)) note("trace", { b: h.bbl, ask: h.ask, mkt: +E.marketRentPsfYr(r, g.econ, h.condition, h.condIdx).toFixed(2), rents: h.tenants.map((t) => [t.name, t.sf, +t.rentPsf.toFixed(2), t.endM - g.month]), lois: g.lois.filter((l) => l.bbl === h.bbl).map((l) => [l.kind, l.sf, +l.rentPsf.toFixed(2), l.termM]), occ: +occ(h).toFixed(2), dark: h.darkMs, vac: +(g.econ.cityVac?.[r.class] ?? 0).toFixed(3), tours: h.tourLog?.slice(-3), flat: h.resRentPsf, value: Math.round(val(h)), due: E.partSchedule(g, r, h, 1).filter((x) => x.m <= g.month).map((x) => [x.part, Math.round(x.cost)]), cond: h.condIdx, st: E.operatingStatement(r, g.econ, h, g.month) }); }
     if (m >= Number(process.env.TRACE_TO ?? 1e9)) break;
     if (process.env.TRACE) for (const it of E.attentionItems(g, P)) { const k = String(it.title ?? it.label ?? it.text ?? it.head ?? JSON.stringify(it).slice(0, 80)).replace(/[$\d][\d,.KM%]*/g, "#").slice(0, 50); asked[k] = (asked[k] ?? 0) + 1; }
     const bm = g.booksMonthly?.at(-1);

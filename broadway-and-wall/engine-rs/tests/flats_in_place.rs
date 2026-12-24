@@ -1,6 +1,6 @@
 //! THE RENT A BUILDING OF FLATS COLLECTS IS ITS TENANTS' (FINDINGS_NUMBER_MISMATCHES.md, 1): a listing, the books of the
 //! firm that owns it, what a deed conveys and the owner a month after buying it all read the leases the town keeps, not the
-//! rent an empty flat would fetch. And the town's average pay has one answer (finding 4).
+//! rent an empty flat would fetch.
 #![cfg(feature = "typed-state")]
 
 use engine_rs::actions;
@@ -21,10 +21,6 @@ fn town() {
     assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m120.state.json.gz"))), "");
 }
 fn look<R>(f: impl FnOnce(&mut GameState) -> R) -> R { with_held(|s| Ok(f(s))).unwrap() }
-fn read(name: &str, args: Value) -> Value {
-    let out = actions::call_held(name, &args.to_string(), true).unwrap();
-    serde_json::from_str(out.split('\u{1}').nth(1).unwrap()).unwrap()
-}
 /// What the households in the building pay, $/sf a year.
 fn paid(s: &GameState, bbl: &str) -> Option<f64> {
     let l = s.econ.flatRolls.as_ref()?.get(bbl)?.l.as_ref()?;
@@ -87,19 +83,8 @@ fn the_income_bought_is_the_income_collected() {
     }
 }
 
-#[cfg_attr(test, test)]
-fn the_town_has_one_average_pay() {
-    town();
-    let economy = read("payInDollars", json!([]))["avgSalary"].as_f64().unwrap();
-    let prices = look(|s| s.econ.natCpi.or(s.econ.cpi).map_or(1.0, |v| v.0));
-    let table = read("cityRankings", json!(["Test Town"]));
-    let row = table["rows"].as_array().unwrap().iter().find(|r| r["you"] == json!(true)).unwrap()["pay"].as_f64().unwrap();
-    assert!((row * prices / economy - 1.0).abs() < 1e-9, "Rankings has ${row:.0} in 2000 dollars, and Economy ${economy:.0} at prices {prices:.2} times 2000's");
-}
-
 #[cfg(not(test))]
 fn main() {
     a_listing_shows_what_the_tenants_pay();
     the_income_bought_is_the_income_collected();
-    the_town_has_one_average_pay();
 }

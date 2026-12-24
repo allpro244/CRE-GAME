@@ -194,9 +194,20 @@ pub fn rival_stress_month(s: &mut GameState, town: &Town, i: usize, mo: &Month, 
     let ext: Vec<String> = s.rivals[i].extendedTo.as_ref().map_or(Vec::new(), |e| e.0.iter().map(|(k, _)| k.clone()).collect());
     let noi_of = |b: &str| mo.by.iter().find(|x| x.0 == b).map_or(0.0, |x| x.2);
     let extended = |b: &str| ext.iter().any(|x| x == b);
+    let id = s.rivals[i].id.clone();
+    // It asks its partners before it misses a payment: a call goes out when the money runs short, and a loan is late only
+    // if what comes back does not cover it. Fund agreements give partners about ten business days to pay a call
+    // (https://ilpa.org/wp-content/uploads/2020/07/ILPA-Model-LPA-Term-Sheet-WOF-Version.pdf), inside a loan's 30 days.
+    let need = -s.rivals[i].cash.0 + round(aum * 0.004);
+    if s.rivals[i].cash.0 < 0.0 && workout::recallable(s, &s.rivals[i]) >= -s.rivals[i].cash.0 {
+        let got = workout::call_capital(s, i, need);
+        if got > 0.0 && s.rivals[i].cash.0 >= 0.0 && econ::news_chance(s, &format!("call:{id}"), 0.2) {
+            let text = format!("Capital call · {} · {} from partners. No forced sale.", s.rivals[i].name, money(got));
+            news(s, NewsItemKind::Event, text);
+        }
+    }
     let short0 = max(0.0, -s.rivals[i].cash.0);
     rivaldebt::mark_payments(s, i, short0, &mo.by_row, &noi_of, &extended);
-    let id = s.rivals[i].id.clone();
     let called_short = s.rivals[i].bbls.is_empty() && s.rivals[i].debt.0 > 0.0 && s.rivals[i].cash.0 <= 0.0 && !building(s, &id);
     if s.rivals[i].cash.0 < 0.0 || called_short {
         let stress = s.rivals[i].stressMs.map_or(0.0, |v| v.0) + 1.0;
@@ -206,12 +217,6 @@ pub fn rival_stress_month(s: &mut GameState, town: &Town, i: usize, mo: &Month, 
             let mut r = s.rivals[i].clone();
             firmend::milestone(s, &mut r, format!("Fell behind on its loans with {n} building{}", plural(n)));
             s.rivals[i] = r;
-        }
-        let need = -s.rivals[i].cash.0 + round(aum * 0.004);
-        let got = if workout::recallable(s, &s.rivals[i]) >= -s.rivals[i].cash.0 { workout::call_capital(s, i, need) } else { 0.0 };
-        if got > 0.0 && s.rivals[i].cash.0 >= 0.0 && econ::news_chance(s, &format!("call:{id}"), 0.2) {
-            let text = format!("Capital call · {} · {} from partners. No forced sale.", s.rivals[i].name, money(got));
-            news(s, NewsItemKind::Event, text);
         }
         if s.rivals[i].cash.0 < 0.0 && stress % 2.0 == 0.0 && !s.rivals[i].bbls.is_empty() && !market_asset_to_raise(s, town, i, need) {
             maturities::list_short_sale(s, town, i, None);

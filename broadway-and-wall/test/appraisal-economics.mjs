@@ -25,6 +25,9 @@ const deed = buy(id);
 const bridge = s => E.valueBridge(s,E.resolveRec(p,s,id),s.holdings[id],p);
 const worn = structuredClone(deed);
 worn.holdings[id].parts = {roof:0.2,facade:0.2,mech:0.2,lobby:0.2};
+// (the building stands at its parts' condition, as the engine keeps it)
+worn.holdings[id].condIdx = 0.2;
+worn.holdings[id].condition = "obsolete";
 const initial = bridge(worn);
 assert.ok(initial.parts.repairs > 0);
 // the mark takes the bill off only where it values the building as repaired; else the wear is in its rent alone

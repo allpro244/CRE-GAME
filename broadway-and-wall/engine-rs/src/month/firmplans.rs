@@ -134,13 +134,13 @@ fn signed_of(st: &Stream, r: f64) -> f64 {
     st.cp.as_ref().map_or(0.0, |(k, p, l, o)| value::contract_premium_at(k, *p, l, *o, r))
 }
 
-/// streamOf's `over`: the stabilised income, the up-front spend and the empty space's share, each in place of the view's.
+/// streamOf's `over`: the stabilised income and the empty space's share, each in place of the view's.
 #[derive(Default)]
-struct Over { stab_pre: Option<f64>, upfront: Option<f64>, vac: Option<f64> }
+struct Over { stab_pre: Option<f64>, vac: Option<f64> }
 
 /// streamOf.
 #[allow(clippy::too_many_arguments)]
-fn stream_of<'a>(s: &GameState, rec: &ParcelRecord, v: &'a DealView, g_base: f64, b0: f64, let_y: f64, q: f64, over: &Over, lease_rent: f64, inc: f64) -> Stream<'a> {
+fn stream_of<'a>(s: &GameState, rec: &ParcelRecord, v: &'a DealView, g_base: f64, b0: f64, let_y: f64, q: f64, works: f64, over: &Over, lease_rent: f64, inc: f64) -> Stream<'a> {
     let stab0 = over.stab_pre.unwrap_or(v.stab_pre);
     let stab_pre = stab0 * inc;
     let g_f = v.roll.as_ref().map_or(0.0, |r| r.flat_gap);
@@ -162,11 +162,11 @@ fn stream_of<'a>(s: &GameState, rec: &ParcelRecord, v: &'a DealView, g_base: f64
         flat_gap: g_f * inc, flat_k: v.roll.as_ref().map_or(T::GAP_CLOSE_YR, |r| r.flat_k),
         lease_cap: v.lease_cap + v.cx, bills: v.tau, prem: v.prod / 100.0 + v.loc_prem / 100.0, tau: v.tau,
         vs: stab0 / max(0.01, cap_now + v.tau), t_r: (((month + 1.0) / per).ceil() * per - month) / 12.0,
-        upfront: over.upfront.unwrap_or(v.catch_up) + fill, abate: v.abate.unwrap_or(0.0),
+        upfront: works + fill, abate: v.abate.unwrap_or(0.0),
         g_base, b0,
         // the leases kept: holding the roll (TS `over` absent: every field None here) or repositioning around it (stab_pre given)
         cp: match &v.roll {
-            Some(t) if over.stab_pre.is_some() || (over.upfront.is_none() && over.vac.is_none()) =>
+            Some(t) if over.stab_pre.is_some() || over.vac.is_none() =>
                 Some((v.k, value::contract_risk_price(&s.econ, v.k), t.leases.as_slice(), v.ord_rent.unwrap_or(0.0))),
             _ => None,
         },
@@ -829,7 +829,9 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     let mut seen: Option<ExitSeen> = None;
     // HOLD / LEASE UP
     if holds {
-        let st = stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, &Over::default(), m.edge.leaseRent.0, inc);
+        // It keeps the building as it stands, at the rent it gets so, and spends nothing on the wear it bought: no holding
+        // plan does that work. The one that does is the next (REPOSITION), which pays for it and earns the better rent.
+        let st = stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, 0.0, &Over::default(), m.edge.leaseRent.0, inc);
         let cap = exit_cap_of(s, seen.get_or_insert_with(|| exit_seen(s, r, v.k, years)), &m, rec, v, v.cond_idx, years);
         let p = solve(&st, &rr, years, &terminal(cap), o) - ground;
         let plan = if sells {
@@ -851,8 +853,8 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
                     (Some(gap), Some(_)) => min(gap, max(0.0, v.stab_pre - v.noi_pre + v.roll.as_ref().map_or(0.0, |r| r.flat_gap))),
                     _ => 0.0,
                 };
-                let over = Over { stab_pre: Some(stab_new), upfront: Some(spend), vac: Some(m.edge.leaseRent.0 * vac0 * stab_new / max(1.0, v.stab_pre)) };
-                let st = stream_of(s, rec, v, g_base, b0, let_y, q, &over, 1.0, inc);
+                let over = Over { stab_pre: Some(stab_new), vac: Some(m.edge.leaseRent.0 * vac0 * stab_new / max(1.0, v.stab_pre)) };
+                let st = stream_of(s, rec, v, g_base, b0, let_y, q, spend, &over, 1.0, inc);
                 let cap = exit_cap_of(s, seen.get_or_insert_with(|| exit_seen(s, r, v.k, years)), &m, rec, v, q, years);
                 let p = solve(&st, &rr, years, &terminal(cap), o) - ground;
                 if p > 0.0 {
@@ -902,7 +904,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
         let vac_sf = super::lots::rentable_sf(rec) * max(0.0, value::stabilised_occupancy(rec, &s.econ) - v.occ);
         let (lo, hi) = T::TI_ASK.iter().find(|r| r.0 == k).or_else(|| T::TI_ASK.iter().find(|r| r.0 == "office")).map(|r| (r.1, r.2)).unwrap();
         let fit_out = vac_sf * ((lo + hi) / 2.0) * KEEP_YEARS * s.econ.costIdx.0;
-        let st = stream_of(s, rec, v, g_base, b0, 0.0, v.cond_idx, &Over { upfront: Some(v.catch_up + fit_out), ..Default::default() }, 1.0, 1.0);
+        let st = stream_of(s, rec, v, g_base, b0, 0.0, v.cond_idx, fit_out, &Over::default(), 1.0, 1.0);
         let p = solve(&st, &rr, KEEP_YEARS, &Terminal::Keep, o) - ground;
         if p > 0.0 {
             let inputs = inputs_of(None, &st, None);
@@ -994,24 +996,27 @@ pub fn underwritten_noi1(s: &GameState, lp: &value::LandPx, r: &Rival, rec: &Par
     let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
     let b0 = growth_belief(s, r, &m, v.k, v.loc_g);
     let let_y = v.to_let_y.unwrap_or(0.0) * m.edge.leaseMonths.0;
-    let st = stream_of(s, rec, &v, g_base, b0, let_y, v.cond_idx, &Over::default(), m.edge.leaseRent.0, 1.0);
+    let st = stream_of(s, rec, &v, g_base, b0, let_y, v.cond_idx, 0.0, &Over::default(), m.edge.leaseRent.0, 1.0);
     noi_path(&st, 1).0[1] - st.tau * (price + v.ground.pv) - v.ground.rent
 }
 
 /// plans.ts ownRead: what this party believes the market pays for a building, $ (0 with no view).
 pub fn own_read(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>) -> f64 {
-    v.map_or(0.0, |v| own_inputs(s, r, rec, v).price())
+    let Some(v) = v else { return 0.0 };
+    // (a worn one is worth the better of leaving it so and doing its repairs: dealview::value_to)
+    let left = own_inputs(s, r, rec, v, 0.0).price();
+    v.repaired().map_or(left, |w| max(left, own_inputs(s, r, rec, &w, v.catch_up).price()))
 }
 
 // Each buyer keeps its own beliefs, lease-up, cap read and discount rate.
 // Only the immutable lease schedule is borrowed from the listing.
 pub(super) struct OwnInputs<'a> { st: Stream<'a>, c: f64, y: f64, ground: f64 }
-pub(super) fn own_inputs<'a>(s: &GameState, r: &Rival, rec: &ParcelRecord, v: &'a DealView) -> OwnInputs<'a> {
+pub(super) fn own_inputs<'a>(s: &GameState, r: &Rival, rec: &ParcelRecord, v: &'a DealView, works: f64) -> OwnInputs<'a> {
     let m = mind::mind_of(s, r);
     let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
     let b0 = growth_belief(s, r, &m, v.k, v.loc_g);
     let let_y = v.to_let_y.unwrap_or(0.0) * m.edge.leaseMonths.0;
-    let st = stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, &Over::default(), m.edge.leaseRent.0, lookback_adj(r, v.k, s.month.0));
+    let st = stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, works, &Over::default(), m.edge.leaseRent.0, lookback_adj(r, v.k, s.month.0));
     let c = exit_cap_of(s, &exit_seen(s, r, v.k, 0.0), &m, rec, v, v.cond_idx, 0.0);
     let y = max(0.01, c + g_base + b0);
     OwnInputs { st, c, y, ground: v.ground.pv }

@@ -110,7 +110,7 @@ ok("every seen key routes", orphans === 0, orphans ? `${orphans} orphan(s)` : `$
 // Static prefixes emitted by attentionItems — catch keys the bot never reached.
 const PREFIXES = [
   "loi", "tenant-ask", "portfolio-bid", "broker", "early-look", "offer", "sale-bids",
-  "nonrenew", "lease-roll", "capital-plan", "balloon", "sweep",
+  "nonrenew", "lease-roll", "capital-plan", "parts-due", "balloon", "sweep",
   "facility-balloon", "facility-sweep", "capital-call", "workout",
   "contract", "talks", "exchange", "note", "npl", "private-ask", "private-borrow",
   "street-book", "auction", "line-over", "cash", "cash-runway", "ti-book",
@@ -120,7 +120,7 @@ for (const p of PREFIXES) {
   const sample = p === "tenant-ask" ? `${p}:1`
     : p === "portfolio-bid" ? `${p}:Acme:1000000`
     : p === "broker" || p === "early-look" || p === "offer" || p === "sale-bids" || p === "nonrenew"
-      || p === "lease-roll" || p === "capital-plan" || p === "balloon"
+      || p === "lease-roll" || p === "capital-plan" || p === "parts-due" || p === "balloon"
       || p === "sweep" || p === "capital-call" || p === "workout"
       || p === "contract" || p === "talks" || p === "tenant-dark" || p === "mezz-arrears" || p === "mezz-balloon" || p === "reo"
       ? `${p}:0000010001:extra`

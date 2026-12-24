@@ -594,6 +594,24 @@ pub fn tick_programs(s: &mut GameState) {
     }
 }
 
+/// What replacing a part like for like costs today.
+fn part_cost(rec: &ParcelRecord, id: &str, cost_psf: f64, part: usize, cost_idx: f64) -> f64 {
+    round(super::dealview::program_area(rec, id) * cost_psf * super::dealview::spec_cost_mult(super::parts::part_spec(rec, part)) * cost_idx)
+}
+/// The parts of a building of yours that are past due with nobody replacing them, and what they cost like for like: none
+/// where a standing order replaces them, or the building is being rebuilt or is on ground you let.
+pub fn parts_past_due(s: &GameState, rec: &ParcelRecord, h: &Holding) -> Vec<(&'static str, f64)> {
+    let month = s.month.0;
+    if h.autoReplace == Some(true) || h.groundLeased == Some(true) || h.renovatingUntilM.is_some_and(|m| month < m.0) || s.developments.get(&h.bbl).is_some() { return Vec::new(); }
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return Vec::new(); }
+    let c = h.condIdx.map_or(0.6, |v| v.0);
+    let parts = h.parts.as_ref().map_or([c; 4], super::parts::of);
+    PROGRAMS.iter().filter(|(id, _, part)| {
+        let q = parts[*part];
+        !h.program.as_ref().is_some_and(|p| p.id == *id) && super::parts::part_due_m(rec, *part, q, month) <= month && q < super::parts::part_new(rec, month, *part) - 0.005
+    }).map(|&(id, _, part)| (id, part_cost(rec, id, T::PROGRAMS.iter().find(|x| x.0 == id).unwrap().1, part, s.econ.costIdx.0))).collect()
+}
+
 /// dev.ts tickAutoReplace: on a deed with a standing order to replace (Holding.autoReplace), the part furthest
 /// past due is replaced like for like, through the same refusals a click meets (programRefusal) and paid as a
 /// click pays (beginProgram). Fund deeds are replaced by hand.
@@ -615,11 +633,7 @@ pub fn tick_auto_replace(s: &mut GameState) {
             let mut best: Option<usize> = None;
             let mut best_due = f64::INFINITY;
             for (pi, (_, _, part)) in PROGRAMS.iter().enumerate() {
-                let open = super::parts::part_new(&rec, month, *part);
-                let span = open - T::PART_END;
-                let life = super::parts::part_life_m(*part, super::parts::part_spec(&rec, *part));
-                let eff_age = if span > 0.0 { max(0.0, life * (open - parts[*part]) / span) } else { 0.0 };
-                let due = round(month + life - eff_age);
+                let due = super::parts::part_due_m(&rec, *part, parts[*part], month);
                 if due <= month && due < best_due { best = Some(pi); best_due = due; }
             }
             let Some(pi) = best else { continue };
@@ -630,7 +644,7 @@ pub fn tick_auto_replace(s: &mut GameState) {
             if matches!(super::sale::vehicle_of(s, h), Some(super::sale::Vehicle::Jv(_)) | Some(super::sale::Vehicle::Syn(_))) { continue; }
             if parts[part] >= super::parts::part_new(&rec, month, part) - 0.005 { continue; }
             let (cost_psf, months) = T::PROGRAMS.iter().find(|x| x.0 == id).map(|x| (x.1, x.2)).unwrap();
-            let cost = round(super::dealview::program_area(&rec, id) * cost_psf * super::dealview::spec_cost_mult(super::parts::part_spec(&rec, part)) * s.econ.costIdx.0);
+            let cost = part_cost(&rec, id, cost_psf, part, s.econ.costIdx.0);
             if super::credit::fundable_on(s, &mut dv, p, &mut snap, true, &bbl) < cost { continue; }
             // beginProgram
             super::credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "capex", true, Some(&bbl));

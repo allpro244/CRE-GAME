@@ -2924,6 +2924,8 @@ export interface ValueBridge {
         /** the flats' roll against their market (a share), and the months the roll takes to turn; null without flats */
         flatsVsMkt: number | null;
         flatsMonths: number | null;
+        /** the deferred maintenance today, whether or not the mark takes it off */
+        repairs: number;
     };
 }
 /** The bridge for a deed you own, to its mark (ownedHoldingValue). Null for dirt, a leased fee, a job in the ground or a plat. */
@@ -2993,8 +2995,11 @@ export interface HoldingValueParts {
     floor: number;
     tAbPv: number;
     groundPv: number;
+    /** the repair bill the mark takes off, when the building is valued as repaired */
     catchUp: number;
     runOff: number;
+    /** the deferred maintenance today, whether or not the mark takes it off */
+    repairs: number;
 }
 /** What an abatement still saves the owner a year, and its present value at the building's all-in yield. */
 export declare function taxAbatementTerms(rec: ParcelRecord, econ: Econ, h: Holding, month: number): {

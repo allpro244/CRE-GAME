@@ -1073,15 +1073,6 @@ fn with_part_grade(rec: &ParcelRecord, part: usize, g: f64) -> ParcelRecord {
     r.grades = Some(grades);
     r
 }
-/// value.ts partDueM: the month a part falls due (now plus what is left of its life).
-fn part_due_m(rec: &ParcelRecord, part: usize, idx: f64, month: f64) -> f64 {
-    use crate::month::parts;
-    let open = parts::part_new(rec, month, part);
-    let span = open - T::PART_END;
-    let life = parts::part_life_m(part, parts::part_spec(rec, part));
-    let eff = if span > 0.0 { crate::jsnum::max(0.0, life * (open - idx) / span) } else { 0.0 };
-    crate::jsnum::round(month + life - eff)
-}
 /// dev.ts programEffect: what the job does to the part, the condition, the rent and (the plant) the operating cost.
 fn program_effect(s: &GameState, rec: &ParcelRecord, h: &Holding, id: &str, part: usize, grade: Option<f64>) -> Value {
     use crate::month::{holding, parts};
@@ -1091,7 +1082,7 @@ fn program_effect(s: &GameState, rec: &ParcelRecord, h: &Holding, id: &str, part
     let from_part = ps[part];
     let g = grade_for(rec, part, grade);
     let to_part = match g { None => crate::jsnum::max(from_part, parts::part_new(rec, month, part)), Some(g) => parts::part_new(&with_part_grade(rec, part, g), month, part) };
-    let due = part_due_m(rec, part, from_part, month);
+    let due = parts::part_due_m(rec, part, from_part, month);
     let state = if h.program.as_ref().is_some_and(|p| p.id == id) { "running" } else if due <= month { "due" } else { "fresh" };
     let from = h.condIdx.map_or_else(|| parts::parts_mean(&ps), |v| v.0);
     let mut after = ps; after[part] = to_part;
@@ -1302,7 +1293,7 @@ fn part_schedule(s: &GameState, rec: &ParcelRecord, h: &Holding, years: f64) -> 
             let _ = k;
             if m == 0.0 && running.as_deref() == Some(id) { continue; }
             let new = building_new(rec, q);
-            if part_due_m(rec, part, p[part], q) <= q && new - p[part] >= 0.005 {
+            if parts::part_due_m(rec, part, p[part], q) <= q && new - p[part] >= 0.005 {
                 let cost = crate::jsnum::round(crate::month::dealview::program_area(rec, id) * T::PROGRAMS.iter().find(|x| x.0 == id).unwrap().1
                     * crate::month::dealview::spec_cost_mult(parts::part_spec(rec, part)) * s.econ.costIdx.0);
                 rows.push(serde_json::json!({ "part": parts::PART_IDS[part], "label": label, "m": jn(q), "cost": jn(cost) }));

@@ -85,6 +85,19 @@ pub fn remaining_capex(rec: &ParcelRecord, cond_idx: f64, cost_idx: f64, month: 
     cost
 }
 
+/// The parts once the replacement under way is done.
+pub fn with_program(rec: &ParcelRecord, mut parts: [f64; 4], id: &str, month: f64) -> [f64; 4] {
+    let i = match id { "roof" => 0, "facade" => 1, "systems" => 2, "lobby" => 3, _ => return parts };
+    parts[i] = max(parts[i], super::parts::part_new(rec, month, i));
+    parts
+}
+/// The condition a building stands at once the deferred maintenance `catch_up_capex` prices is done: each part below
+/// standard brought up to it (no parts: the building as a whole).
+pub fn caught_up_idx(rec: &ParcelRecord, cond_idx: f64, month: f64, parts: Option<[f64; 4]>) -> f64 {
+    let to = min(T::CATCHUP_TO, rent::cond_ceiling(rec, month));
+    match parts { Some(p) => super::parts::parts_mean(&p.map(|x| max(x, to))), None => max(cond_idx, to) }
+}
+
 /// locRiskPremium: the address's band's premium and its growth against the class.
 pub fn loc_risk_premium(e: &Econ, rec: &ParcelRecord, k: &str) -> (f64, f64) {
     let Some(t) = e.locRisk.as_ref().and_then(|m| m.get(k)) else { return (0.0, 0.0) };
@@ -169,6 +182,9 @@ pub fn lot_noi_after_tax_yr(s: &GameState, lp: &value::LandPx, rec: &ParcelRecor
     owners_noi_after_tax_yr(s, rec, condition, price)
 }
 
+/// A building with its deferred maintenance done (caught_up_idx): what it earns let, and what it costs to keep.
+#[derive(Clone, Copy, Debug)]
+pub struct CaughtUp { pub cond_idx: f64, pub stab_pre: f64, pub lease_cap: f64, pub cx: f64 }
 /// The deal's numbers that do not depend on the bidder (DealView, less its record and roll).
 #[derive(Clone, Debug)]
 pub struct DealView {
@@ -183,8 +199,19 @@ pub struct DealView {
     /// the ground lease the building stands on: `noi_pre`, `stab_pre` and what they are worth are the land's and the
     /// building's together, and this is what of it goes to the land's owner
     pub ground: Ground,
+    /// the building repaired, where it has deferred maintenance (`catch_up`): a buyer does the work and lets at that rent,
+    /// or leaves it, at `stab_pre`, and keeps the money
+    pub fixed: Option<CaughtUp>,
 }
 impl DealView {
+    /// The same deal with its deferred maintenance done. The leases in place run to their ends; the empty space lets at
+    /// the better building's rent.
+    pub fn repaired(&self) -> Option<DealView> {
+        let f = self.fixed?;
+        let up = if self.stab_pre > 0.0 { f.stab_pre / self.stab_pre } else { 1.0 };
+        Some(DealView { cond: cond_grade(f.cond_idx), cond_idx: f.cond_idx, stab_pre: f.stab_pre, lease_cap: f.lease_cap, cx: f.cx,
+            vac_gap: self.vac_gap.map(|g| g * up), fixed: None, ..self.clone() })
+    }
     /// The owner's income a year before property tax, its ground rent paid.
     pub fn income_pre(&self) -> f64 { self.noi_pre - self.ground.rent }
     /// The owner's income a year at a price, its tax and its ground rent paid.
@@ -283,6 +310,12 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     let e_month = e.m.map_or(month, |v| v.0);
     let (lease_cap, cx) = upkeep_of(rec, e, c, Some(q), e_month, true);
     let catch_up = if stabilised { 0.0 } else { catch_up_capex(rec, q, e.costIdx.0, e_month) };
+    let fixed = (catch_up > 0.0).then(|| {
+        let idx = caught_up_idx(rec, q, e_month, None);
+        let g = cond_grade(idx);
+        let (lease_cap, cx) = upkeep_of(rec, e, g, Some(idx), e_month, true);
+        CaughtUp { cond_idx: idx, stab_pre: value::noi_yr(rec, e, g, true, Some(idx)), lease_cap, cx }
+    });
     // the loan a buyer bids with is the best one really on offer: every open lender with room for it, on this class and
     // in this condition, as the closing asks them (rivaldebt::pick_desk). The debt fund lends on the plan, and where
     // none of the others will.
@@ -335,7 +368,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     Some(DealView {
         k, cond: c, cond_idx: q, noi_pre, stab_pre, tau, lease_cap, cx, catch_up, debt_a, debt_cap, rd, rd_curve, prod,
         land: if ground.pv > 0.0 { 0.0 } else { lp.value(rec) }, loc_prem, loc_g, occ: in_occ.unwrap_or_else(|| value::occupancy(rec, e)), clearing,
-        roll, vac_gap, to_let_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent, ground,
+        roll, vac_gap, to_let_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent, ground, fixed,
     })
 }
 
@@ -379,8 +412,19 @@ pub fn cheapest_mix(v: &DealView, cap: f64, file_spread: f64, equity: f64) -> (f
     best
 }
 
-/// valueTo for a view with no roll read and nothing still abated (the street's read).
+/// valueTo for a view with no roll read and nothing still abated (the street's read). A worn building is priced both
+/// ways and at the better: left as it stands, at the rent it gets and no repair bill, or repaired, at the bill and the
+/// rent that earns. An appraiser takes off the cost to cure only where it is no more than what the wear takes off the value
+/// uncured (the Appraisal Institute, quoted in
+/// https://www.txdot.gov/manuals/row/apr/chapter-3--valuation---legal-aspects---policy/procedures_on_appraisals_of_specific_types_and_sit/exempt-damages--cost-to-cure-.html).
 pub fn value_to(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&str) -> (f64, f64)>) -> Underwriting {
+    let left = value_as(e, v, b, rent_sig, 0.0);
+    let Some(done) = v.repaired() else { return left };
+    let done = value_as(e, &done, b, rent_sig, v.catch_up);
+    if done.v > left.v { done } else { left }
+}
+/// The price of a view as it is read, less `works`, the money put in on the day.
+fn value_as(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&str) -> (f64, f64)>, works: f64) -> Underwriting {
     let i = e.indexRate.0;
     let r_e = (bent_index(i) + b.eq_prem) / 100.0;
     let (a, rd) = if v.debt_a > 0.0 { cheapest_mix(v, b.ltv_cap, b.file_spread, r_e) } else { (min(v.debt_a, b.ltv_cap), r_e) };
@@ -419,7 +463,7 @@ pub fn value_to(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&st
     val += g_f * d.map_or(dur_mkt, |x| x.0) + g_c * d.and_then(|x| x.1).unwrap_or(dur_mkt) - vac * value::waited_years(v.to_let_y.unwrap_or(0.0) / max(0.25, b.lease), den(r - g + load));
     // a signed lease is worth more than the market's rent (value.ts contractPremiumValue)
     if let Some(t) = &v.roll { val += value::contract_premium_value(e, v.k, &t.leases, v.ord_rent.unwrap_or(0.0), r); }
-    val -= v.catch_up + v.abate.unwrap_or(0.0);
+    val -= works + v.abate.unwrap_or(0.0);
     if vac > 0.0 { val -= v.fill.unwrap_or(0.0); }
     // (the land's owner has the rent and the land back: what a buyer would pay to have them itself)
     val -= v.ground.pv;

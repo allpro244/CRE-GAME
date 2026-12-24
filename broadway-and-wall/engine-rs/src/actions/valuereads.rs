@@ -354,7 +354,7 @@ fn build_bridge(rec: &ParcelRecord, e: &Econ, h: &crate::month::holding::HoldVie
         "info": json!({
             "cls": rec.class.as_str(), "occ": n(holding::physical_occ(rec, h)), "stabOcc": n(value::stabilised_occupancy(rec, e)),
             "leases": n(h.tenants.iter().filter(|t| t.defaulted != Some(true)).count() as f64),
-            "walt": n(walt), "stabNoi": n(p.cap * p.stab), "flatsVsMkt": vs_mkt, "flatsMonths": months,
+            "walt": n(walt), "stabNoi": n(p.cap * p.stab), "flatsVsMkt": vs_mkt, "flatsMonths": months, "repairs": n(p.repairs),
         }),
     }))
 }

@@ -25,24 +25,31 @@ const deed = buy(id);
 const bridge = s => E.valueBridge(s,E.resolveRec(p,s,id),s.holdings[id],p);
 const worn = structuredClone(deed);
 worn.holdings[id].parts = {roof:0.2,facade:0.2,mech:0.2,lobby:0.2};
+// (the building stands at its parts' condition, as the engine keeps it)
+worn.holdings[id].condIdx = 0.2;
+worn.holdings[id].condition = "obsolete";
 const initial = bridge(worn);
-assert.ok(initial.parts.catchUp > 0);
-assert.ok(initial.steps.some(x => x.key === "catchUp"));
+assert.ok(initial.parts.repairs > 0);
+// the mark takes the bill off only where it values the building as repaired; else the wear is in its rent alone
+assert.ok(initial.parts.catchUp === 0 || Math.abs(initial.parts.catchUp - initial.parts.repairs) < 0.01);
+assert.equal(initial.steps.some(x => x.key === "catchUp"), initial.parts.catchUp > 0);
 assert.ok(!initial.steps.some(x => x.key === "groundRent"));
 assert.ok(Math.abs(initial.steps.reduce((sum,x) => sum+x.v,0) - initial.total) < 0.01);
 let full = 0, relieved = 0;
 for (const component of ["roof","facade","systems","lobby"]) {
   const job = E.startProgram(worn,p,id,component);
   assert.ok(!job.err, job.err);
-  const remaining = bridge(job.s).parts.catchUp;
+  const remaining = bridge(job.s).parts.repairs;
   const spend = worn.cash - job.s.cash;
-  assert.ok(remaining > 0 && remaining < initial.parts.catchUp);
-  assert.ok(initial.parts.catchUp - remaining <= spend + 0.51);
+  assert.ok(remaining > 0 && remaining < initial.parts.repairs);
+  assert.ok(initial.parts.repairs - remaining <= spend + 0.51);
+  // (work paid for counts from the day it is paid for)
+  assert.ok(bridge(job.s).parts.value >= initial.parts.value);
   full += spend;
-  relieved += initial.parts.catchUp - remaining;
+  relieved += initial.parts.repairs - remaining;
 }
-assert.ok(initial.parts.catchUp <= full + 2);
-assert.ok(Math.abs(initial.parts.catchUp - relieved) < 0.01);
+assert.ok(initial.parts.repairs <= full + 2);
+assert.ok(Math.abs(initial.parts.repairs - relieved) < 0.01);
 console.log("All four jobs credit only their own work. Ground rent, bridge and replacement limits agree.");
 const apt = "1000570001";
 const original = buy(apt);

@@ -290,6 +290,19 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                     }
                 }
             }
+            let worn = match (p, snap.as_mut()) {
+                (Some(p), Some(sn)) => crate::month::lots::resolve_rec(p, s, sn, &h.bbl).map_or_else(Vec::new, |rec| crate::month::devmonth::parts_past_due(s, &rec, h)),
+                _ => Vec::new(),
+            };
+            if !worn.is_empty() {
+                // (one line a building, the same until another part wears out or one is replaced)
+                let ids: Vec<&str> = worn.iter().map(|w| w.0).collect();
+                let many = ids.len() > 1;
+                let names = if many { format!("{} and {}", ids[..ids.len() - 1].join(", "), ids[ids.len() - 1]) } else { ids[0].to_string() };
+                let names = format!("{}{}", names[..1].to_uppercase(), &names[1..]);
+                out.push(Item { soft: Some(true), ..item(format!("parts-due:{}:{}", h.bbl, ids.join("+")),
+                    format!("{names} past due at {a}. {} to replace", money(worn.iter().map(|w| w.1).sum()))) });
+            }
             if h.planCutM.map(|v| v.0) == Some(month) {
                 out.push(item(format!("capital-plan:{}:{}", h.bbl, ns(h.planCutSinceM.or(h.planCutM).unwrap().0)),
                     format!("No cash for planned repairs at {a}. Condition will decline")));

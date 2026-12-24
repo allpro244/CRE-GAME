@@ -12,8 +12,11 @@ import { firmBookStress, firmOverheadMonthly, portfolioMonthlyCF } from "@/iface
 import { portfolioOccupancy } from "@/iface/gen/leasing";
 import { usd, pct } from "./format";
 import { nextDue } from "./nextDue";
+<<<<<<< HEAD
 import { freeName } from "./LeaveGame";
 import { isIronman } from "@/shared/setup";
+=======
+>>>>>>> origin/main
 import OpenItems from "./docket/OpenItems";
 import { DESKS, tabCounts, tabLabel, deskOf, deskCount, deskLanding } from "./desks";
 import DeltaChip from "@/ui/vitals/DeltaChip";

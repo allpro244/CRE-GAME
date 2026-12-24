@@ -9,7 +9,7 @@ Two games played through the real screens as someone who has never seen the game
 | 1 | A loan test took $491K of my $1.27M with one month's notice in small grey text | Warn from the first failing month, and stop the clock | #1975 |
 | 2 | Buying flats shows market rent as the rent in place. Income fell 23% the month after I bought | Show the leases that exist |  |
 | 3 | The buy page says $138K of repairs. After buying, $426K is due now | Show the "due now" total before the offer |  |
-| 4 | Nothing says what to do first, what winning is, or what the primer is for | A five line start card |  |
+| 4 | Nothing says what to do first, what winning is, or what the primer is for | A five line start card | #1977 |
 | 5 | The loan's rate, payment and yearly cash appear only after a deposit you can't get back | Add two columns to the Financing table before the offer |  |
 | 6 | One lender is listed two or three times with no difference shown. The floating loans sort to the top | Add a "Fixed or floating, years" column |  |
 | 7 | Net worth jumps every January (down $185K, down $360K, up $458K) with no reason given | One line naming the buildings, linking to Books | #1975 |
@@ -129,7 +129,7 @@ Effort: S is a wording or one row change, M is a small feature or engine change.
 | 1 | Open items | 1 yr stops for trouble | $491K taken | Warn early, stop the clock | M | Confirmed, part known | #1975 |
 | 3 | Buy page | Repairs are $138K | $426K due now | One row | S | Confirmed |  |
 | 6 | Lender list | Duplicate rows | Fixed or floating | One column | S | Confirmed |  |
-| 4 | First screen | Primer is a tutorial | Rules and glossary | Start card | S | Confirmed |  |
+| 4 | First screen | Primer is a tutorial | Rules and glossary | Start card | S | Confirmed | #1977 |
 | 9 | Buy page | 20 tenants want it | 0 fit | Use the other line | S | Confirmed |  |
 | 10 | Top bar | I signed badly | Free rent times 12 | Name the free rent | S | Confirmed |  |
 | 7 | Top bar | I lost money this month | January appraisal | One message | S | Confirmed | #1975 |
@@ -141,8 +141,8 @@ Effort: S is a wording or one row change, M is a small feature or engine change.
 | 13 | Buy page offers | They refused their own price | I offered $1.18M, the answer was "Best and final: $1.18M". The gap was $6,000 | Show full dollars in offers and counters | S | Confirmed: offer page and sale counter |  |
 | 14 | Value card, Sell | "+3%" is my gain | Best bids came in 8% to 28% under in run 1, 12% under in run 2 | On Sell: "Recent bids run about 12% under appraisal" | S | Confirmed. The gap is known (TODO.md). The player isn't told |  |
 | 15 | Sale | A buyer with a "Good record of closing" will close | Withdrew the instant I signed, with no reason. The next bid was $100K lower | Give the reason: loan refused, inspection, found another | S | Seen once |  |
-| 16 | End this game? | "Save first" saves | It opens the Saves page. I ended the game and lost it. The start menu shows "No named saves" and no autosaves | Make the button save, with the name already filled in | S | Confirmed in `TopBar.tsx` |  |
-| 17 | Saves, Load | "Go back" cancels | "Go back" is the button that loads. "Cancel" is beside it | "Load Jan 2000" | S | Confirmed |  |
+| 16 | End this game? | "Save first" saves | It opens the Saves page. I ended the game and lost it. The start menu shows "No named saves" and no autosaves | Make the button save, with the name already filled in | S | Confirmed in `TopBar.tsx` | #1977 |
+| 17 | Saves, Load | "Go back" cancels | "Go back" is the button that loads. "Cancel" is beside it | "Load Jan 2000" | S | Confirmed | #1977 |
 | 18 | Top bar, day one | A bug: I own nothing and lose $39K a year | Staff and office costs. First named in Books | Hover: "Staff and office $39K/yr" | S | Known (I6, F5) |  |
 | 19 | Rent cut request | Two deadlines | Message: "Respond by Jun 2001". List: "Answer by May 2001". Same gap on the second request | Print one month | S | Confirmed twice |  |
 | 20 | Rent cut request | Declining might lose the tenant | Nothing says what declining does | Say what follows. In the code, a request left to lapse keeps the full rent and marks the tenant as strained | S | Confirmed that it is not said |  |

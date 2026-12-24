@@ -333,7 +333,7 @@ const leaseYears = (y: number) => (y < 0.05 ? "under 0.1" : y.toFixed(1));
 function capNote(br: ValueBridge | null, ask: number): string | undefined {
   if (!br) return undefined;
   const cost = (k: string) => Math.max(0, -(br.steps.find((s) => s.key === k)?.v ?? 0));
-  const repairs = cost("catchUp"), leases = br.info.leases > 0 ? cost("leaseRoll") : 0;
+  const repairs = br.info.repairs, leases = br.info.leases > 0 ? cost("leaseRoll") : 0;
   if (repairs + leases <= 0.2 * ask) return undefined;
   return [repairs > 0.02 * ask && `${usd(repairs)} of repairs due.`, leases > 0.02 * ask && "Income falls at lease expirations."].filter(Boolean).join(" ");
 }

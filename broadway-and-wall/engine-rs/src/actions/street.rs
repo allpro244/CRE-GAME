@@ -107,7 +107,7 @@ fn route_attention(s: &GameState, key: &str) -> Value {
         // answered under Deals, Your sales
         "offer" | "sale-bids" | "contract-close" => to("deals", second),
         "nonrenew" | "lease-roll" | "tenant-dark" => to("leasing", second),
-        "capital-plan" => to("property", second),
+        "capital-plan" | "parts-due" => to("property", second),
         "balloon" | "sweep" | "arrears" | "renewed" | "mezz-arrears" | "mezz-balloon" => to("debt", second),
         "facility-balloon" | "facility-sweep" | "facility-arrears" | "facility-called" | "facility-accel" | "facility-renewed" => to("debt", None),
         "capital-call" | "workout" => to("property", second),

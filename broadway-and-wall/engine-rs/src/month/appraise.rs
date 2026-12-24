@@ -235,11 +235,13 @@ pub struct ValueParts {
     pub value: f64, pub building: bool, pub noi: f64, pub capIdx: f64, pub cap: f64, pub locPrem: f64, pub yAll: f64, pub stab: f64,
     pub gapF: f64, pub gapC: f64, pub vacN: f64, pub Df: f64, pub Dc: f64, pub Dm: f64, pub vacCost: f64, pub signed: f64,
     pub blended: f64, pub firstUp: f64, pub marked: f64, pub abate: f64, pub floor: f64, pub tAbPv: f64, pub groundPv: f64, pub catchUp: f64, pub runOff: f64,
+    /// the deferred maintenance on the day, whether or not the mark does it (`catchUp`: the part of it the mark takes off)
+    pub repairs: f64,
 }
 impl ValueParts {
     fn dirt(value: f64) -> ValueParts {
         ValueParts { value, building: false, noi: 0.0, capIdx: 0.0, cap: 0.0, locPrem: 0.0, yAll: 0.0, stab: 0.0, gapF: 0.0, gapC: 0.0, vacN: 0.0,
-            Df: 0.0, Dc: 0.0, Dm: 0.0, vacCost: 0.0, signed: 0.0, blended: value, firstUp: value, marked: value, abate: 0.0, floor: value, tAbPv: 0.0, groundPv: 0.0, catchUp: 0.0, runOff: 0.0 }
+            Df: 0.0, Dc: 0.0, Dm: 0.0, vacCost: 0.0, signed: 0.0, blended: value, firstUp: value, marked: value, abate: 0.0, floor: value, tAbPv: 0.0, groundPv: 0.0, catchUp: 0.0, runOff: 0.0, repairs: 0.0 }
     }
 }
 /// Alternative to an immediate cure: collect only the remaining rent roll.
@@ -282,19 +284,41 @@ fn run_off(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64, cap: f64) -> 
 }
 
 /// value.ts holdingValueParts: the building's appraisal, step by step.
+///
+/// A building with deferred maintenance is read both ways and marked at the better: as it stands, on the rent its
+/// condition gets and with no repair bill, or cured, on the rent that earns less the bill. Never the worn rent and the
+/// bill together: that takes the same wear off twice (dealview::value_to).
 pub fn holding_value_parts(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Option<f64>) -> ValueParts {
+    let built = !h0.ground_leased && rec.class != AssetClass::Land && truthy(rec.bldgArea.0);
+    let working = month.is_some_and(|m| h0.renovating_until.is_some_and(|r| m < r));
+    if !built || working { return parts_as(lp, rec, e, h0, month, None); }
+    let q = h0.cond_idx.or_else(|| tab(T::COND_CENTRE, h0.condition)).unwrap_or(0.65);
+    let at = e.m.map(|v| v.0).or(month).unwrap_or(0.0);
+    let bill = dealview::remaining_capex(rec, q, e.costIdx.0, at, h0.parts, h0.program);
+    let left = parts_as(lp, rec, e, h0, month, None);
+    if !(bill > 0.0) { return left; }
+    let idx = dealview::caught_up_idx(rec, q, at, h0.parts);
+    let cured = parts_as(lp, rec, e, h0, month, Some((idx, bill)));
+    ValueParts { repairs: bill, ..if cured.value > left.value { cured } else { left } }
+}
+/// One of those two reads: as it stands, or (`cure`) at the condition the work leaves and less its cost. The income in
+/// place is the same in both: the leases signed run to their ends.
+fn parts_as(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Option<f64>, cure: Option<(f64, f64)>) -> ValueParts {
     // appraisalView: the owner's ask is read at the market
     let mut hv = h0.clone();
     if h0.stance.is_some_and(truthy) || h0.stance_by.is_some() { hv.stance = Some(0.0); hv.stance_by = None; }
     let h = &hv;
     if h.ground_leased { return ValueParts::dirt(lp.value(&bare_lot(rec))); }
     if rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) { return ValueParts::dirt(lp.value(rec)); }
-    let cap = value::cap_rate_for(rec, e, h.condition, h.cond_idx) / 100.0;
     let reno = |m: f64| h.renovating_until.is_some_and(|r| m < r);
     let in_gut = month.is_some_and(reno);
     let t_ab = month.and_then(|m| tax_abatement_terms(rec, e, h, m));
     let contract_noi = holding::holding_noi_yr(rec, e, h, if in_gut { month.unwrap() } else { f64::INFINITY })
         + h.ground_rent_out.unwrap_or(0.0) - t_ab.map_or(0.0, |t| t.0);
+    let mut after = h.clone();
+    if let Some((idx, _)) = cure { after.condition = cond_grade(idx); after.cond_idx = Some(idx); }
+    let h = &after;
+    let cap = value::cap_rate_for(rec, e, h.condition, h.cond_idx) / 100.0;
     let stab_noi = value::noi_yr(rec, e, h.condition, true, h.cond_idx);
     let y_all = cap + value::tax_rate(e) * value::tax_borne_share(rec);
     let stabilised = stab_noi / y_all;
@@ -307,13 +331,12 @@ pub fn holding_value_parts(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldV
     let first_up = match as_is { Some((mark, wt)) => blended + wt * max(0.0, mark - blended), None => blended };
     let marked = first_up * (1.0 - value::unlet_cut(e, rec.class.as_str(), holding::physical_occ(rec, h)));
     let working = month.is_some_and(reno);
-    let q = h.cond_idx.or_else(|| tab(T::COND_CENTRE, h.condition)).unwrap_or(0.65);
-    let cure = if working { 0.0 } else { dealview::remaining_capex(rec, q, e.costIdx.0, e.m.map(|v| v.0).or(month).unwrap_or(0.0), h.parts, h.program) };
+    let cure = cure.map_or(0.0, |c| c.1);
     let t_ab_pv = t_ab.map_or(0.0, |t| t.1);
     // Never add the rent roll to the capitalized value, or treat this
     // alternative as a source of extra collateral above the unencumbered mark.
     let net = marked - abate;
-    let run_off_value = if !working && net > floor && contract_noi > 0.0 {
+    let run_off_value = if !working && !(cure > 0.0) && net > floor && contract_noi > 0.0 {
         month.map_or(0.0, |m| min(net, run_off(rec, e, h, m, cap)))
     } else { 0.0 };
     let freehold = max(floor, max(run_off_value, net - cure)) + t_ab_pv;
@@ -325,7 +348,7 @@ pub fn holding_value_parts(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldV
         locPrem: dealview::loc_risk_premium(e, rec, rec.class.as_str()).0 / 100.0,
         yAll: y_all, stab: stabilised,
         gapF: tr.gap_f, gapC: tr.gap_c, vacN: tr.vac_n, Df: tr.df, Dc: tr.dc, Dm: tr.dm, vacCost: tr.vac_cost, signed: tr.signed,
-        blended, firstUp: first_up, marked, abate, floor, tAbPv: t_ab_pv, groundPv: ground_pv, catchUp: cure, runOff: run_off_value,
+        blended, firstUp: first_up, marked, abate, floor, tAbPv: t_ab_pv, groundPv: ground_pv, catchUp: cure, repairs: cure, runOff: run_off_value,
     }
 }
 

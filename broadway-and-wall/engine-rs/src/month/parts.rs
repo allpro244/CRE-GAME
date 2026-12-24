@@ -83,3 +83,11 @@ pub fn sync_parts(h: &mut Holding, ceil: f64, rec: &ParcelRecord) -> Parts {
     h.parts = Some(to(p));
     p
 }
+/// value.ts partDueM: the month a part falls due (now plus what is left of its life).
+pub fn part_due_m(rec: &ParcelRecord, i: usize, idx: f64, month: f64) -> f64 {
+    let open = part_new(rec, month, i);
+    let span = open - T::PART_END;
+    let life = part_life_m(i, part_spec(rec, i));
+    let eff = if span > 0.0 { max(0.0, life * (open - idx) / span) } else { 0.0 };
+    round(month + life - eff)
+}

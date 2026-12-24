@@ -107,7 +107,7 @@ function catForKey(key: string): DocketCat {
   ) return "capital";
   if (
     head === "lease-roll" || head === "nonrenew" || head === "tenant-ask" ||
-    head === "capital-plan" || head === "ti-book" || head === "ti-book-fund" ||
+    head === "capital-plan" || head === "parts-due" || head === "ti-book" || head === "ti-book-fund" ||
     head === "delivered" || head === "tenant-dark"
   ) return "assets";
   return "deals";

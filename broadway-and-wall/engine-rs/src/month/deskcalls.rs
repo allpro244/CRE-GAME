@@ -237,8 +237,15 @@ fn napkins_of(s: &GameState, town: &Town, taken: &[bool], desks: &[Desk], purses
         town.read(s, |lp, recs, _| lanes::read(s, lp, recs, want.len(), 2, |lp, _, k| {
             let Some(Some(d)) = &deeds[want[k]] else { return None };
             let v = dealview::deal_view(s, lp, &d.rec, &p.0[want[k]].0, d.ask, Some(d.grade), None, false, false, true, false)?;
-            let cu = dealview::catch_up_capex(&d.rec, holding::cond_idx_for_grade(s, &d.rec, Some(d.grade)), s.econ.costIdx.0, s.econ.m.map_or(s.month.0, |v| v.0));
-            Some((v, value::noi_yr(&d.rec, &s.econ, d.grade, false, None) / d.ask, value::noi_yr(&d.rec, &s.econ, d.grade, true, None) / (d.ask + cu)))
+            let (q, m) = (holding::cond_idx_for_grade(s, &d.rec, Some(d.grade)), s.econ.m.map_or(s.month.0, |v| v.0));
+            let cu = dealview::catch_up_capex(&d.rec, q, s.econ.costIdx.0, m);
+            // let up as it stands, or repaired, the bill on top of the price, at the rent that earns
+            let left = value::noi_yr(&d.rec, &s.econ, d.grade, true, None) / d.ask;
+            let up = if cu > 0.0 {
+                let idx = dealview::caught_up_idx(&d.rec, q, m, None);
+                max(left, value::noi_yr(&d.rec, &s.econ, holding::cond_grade(idx), true, Some(idx)) / (d.ask + cu))
+            } else { left };
+            Some((v, value::noi_yr(&d.rec, &s.econ, d.grade, false, None) / d.ask, up))
         }))
     };
     for (&x, v) in want.iter().zip(views) { if let Some(Some(d)) = &mut deeds[x] { d.view = v; } }

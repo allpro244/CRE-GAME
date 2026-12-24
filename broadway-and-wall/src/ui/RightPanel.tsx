@@ -26,6 +26,7 @@ import { InvestorsPage } from "@/ui/panels/InvestorsPage";
 import { BanksPage } from "@/ui/panels/BankProfile";
 import { PropertyFileSwitch } from "@/ui/panels/file/PropertyFileSwitch";
 import { BizSheet } from "@/ui/BizSheet";
+import MoneyCards from "@/ui/panels/MoneyCards";
 import {
   DecisionModal, AlertModal, DefaultNoticeModal, GameOverPage,
 } from "@/ui/panels/modals";
@@ -131,7 +132,7 @@ export default function GamePanels() {
       }
       if (st.advancing) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;      // (Ctrl+Y is redo at the Build desk, not a year)
-      const wantsTime = e.code === "KeyY" || e.code === "KeyN";
+      const wantsTime = e.code === "KeyT" || e.code === "KeyY" || e.code === "KeyN";
       if (wantsTime && onScreen(".modal-backdrop")) {
         e.preventDefault();
         useStore.setState({
@@ -139,7 +140,8 @@ export default function GamePanels() {
         });
         return;
       }
-      if (e.code === "KeyY") st.advanceYear();
+      if (e.code === "KeyT") { if (!e.repeat) void st.advance(); }
+      else if (e.code === "KeyY") st.advanceYear();
       else if (e.code === "KeyN") st.advanceUntil();
     };
     window.addEventListener("keydown", onKey);
@@ -223,6 +225,7 @@ export default function GamePanels() {
       {/* a business's books, over whatever page named it (BizLink) */}
       <BizSheet />
       <DefaultNoticeModal />
+      <MoneyCards />
       <AlertModal />
       <DecisionModal />
       {/* yield to every page: this used to paint over them at the same

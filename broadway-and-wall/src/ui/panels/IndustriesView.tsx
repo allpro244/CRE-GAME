@@ -15,6 +15,7 @@ import { useStore } from "@/state/store";
 import { economyByIndustry } from "@/iface/gen/economy";
 import { INDUSTRIES, INDUSTRY_IDS, INDUSTRY_INDEX, TENANT_TYPES, NAT_TREND, type IndustryId } from "@/shared/industries";
 import type { Holding } from "@/shared/engineTypes";
+import { useSort } from "@/ui/kit/sort";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { BizLink, Spark, goIndustry } from "@/ui/BizSheet";
 import {
@@ -35,6 +36,7 @@ export function Industries() {
   const picks = useStore((s) => s.industryPicks);
   const open = goIndustry;
   const [shown, setShown] = useState<Record<string, boolean>>({});
+  const { by, th } = useSort("jobs");
   // the industry opens below a table two screens tall: bring it into view when one is picked
   const chain = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -57,12 +59,12 @@ export function Industries() {
       <div className="tb-scroll"><table className="tb">
         <thead>
           <tr>
-            <th>Industry</th><th className="n">Jobs</th><th className="n">Sales, a year</th><th className="n">Exported</th>
-            <th className="n">Margin</th><th>Sales, 12 mo</th><th className="n">Firms</th><th className="n">Your tenants</th><th className="n">Leased</th>
+            {th("name", "Industry", true)}{th("jobs", "Jobs")}{th("sales", "Sales, a year")}{th("ex", "Exported")}
+            {th("margin", "Margin")}{th("chg", "Sales, 12 mo", true)}{th("firms", "Firms")}{th("yours", "Your tenants")}{th("sf", "Leased")}
           </tr>
         </thead>
         <tbody>
-          {TENANT_TYPES.flatMap((g) => {
+          {by(TENANT_TYPES.flatMap((g) => {
             const mine = rows.filter((r) => INDUSTRIES[r.id].type === g && (r.heads > 0 || r.output > 0));
             if (!mine.length) return [];
             const tOut = mine.reduce((a, r) => a + r.output, 0), tEx = mine.reduce((a, r) => a + r.exports, 0);
@@ -75,7 +77,12 @@ export function Industries() {
             const trs = mine.map((r) => industryTrend(game, INDUSTRY_INDEX[r.id]).x);
             const tX = (trs[0] ?? []).map((_, m) => trs.reduce((a, x) => a + (x[m] ?? 0), 0));
             const tChg = tX.length >= 2 && tX[0] > 0 ? tX[tX.length - 1] / tX[0] - 1 : null;
-            return [
+            const n = (f: (r: (typeof mine)[number]) => number) => mine.reduce((a, r) => a + f(r), 0);
+            const on: Record<string, number | string | null> = {
+              name: g, jobs: n((r) => r.heads), sales: tOut, ex: tEx / (tOut || 1), margin: Number.isFinite(tMargin) ? tMargin : null, chg: tChg,
+              firms: n((r) => r.firms), yours: tYours.firms || null, sf: tYours.sf || null,
+            };
+            return [{ on, trs: [
             <tr key={`g-${g}`} className="ind-row" onClick={() => { if (isOpen && mine.some((r) => r.id === focus)) open(null); setShown({ ...shown, [g]: !isOpen }); }}>
               <td><button type="button" className="tb-link" aria-expanded={isOpen}>{g}{mine.length > 1 ? `, ${mine.length}` : ""}</button></td>
               <td className="n">{k(mine.reduce((a, r) => a + r.heads, 0))}</td>
@@ -115,8 +122,8 @@ export function Industries() {
                 </tr>
               );
             })),
-            ];
-          })}
+            ] }];
+          }), (x, col) => x.on[col]).flatMap((x) => x.trs)}
         </tbody>
         <tfoot>
           <tr><td>Total{game.econ.jobs !== undefined ? `, ${k(game.econ.jobs)} jobs filled` : ""}</td><td className="n">{k(jobs)}</td><td className="n">{usd(out * 12)}</td><td className="n">{(ex / (out || 1) * 100).toFixed(0)}%</td><td /><td /><td className="n">{firms.toLocaleString()}</td><td /><td /></tr>

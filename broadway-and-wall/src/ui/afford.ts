@@ -28,6 +28,8 @@ export interface CashToClose {
   /** that lender and product */
   lender: string | null;
   label: string | null;
+  /** its product, for the terms and the payment beside the cheque */
+  loanId: string | null;
   /** is that least-equity loan bridge money (short, floating, a balloon)? */
   bridge: boolean;
   /**
@@ -41,6 +43,7 @@ export interface CashToClose {
   usual: number | null;
   usualLender: string | null;
   usualLabel: string | null;
+  usualId: string | null;
 }
 
 /**
@@ -81,9 +84,9 @@ export function cashToClose(game: GameState, parcels: ParcelTable, bbl: string, 
   const cash = buyQuote(game, parcels, bbl, price, "cash").equity;
   const { best, usual } = purchaseQuotes(game, parcels, bbl, price);
   return {
-    cash, loan: best?.q.equity ?? null, lender: best?.p.lender ?? null, label: best?.p.label ?? null,
+    cash, loan: best?.q.equity ?? null, lender: best?.p.lender ?? null, label: best?.p.label ?? null, loanId: best?.p.id ?? null,
     bridge: !!best?.p.bridge, usual: usual?.q.equity ?? null,
-    usualLender: usual?.p.lender ?? null, usualLabel: usual?.p.label ?? null,
+    usualLender: usual?.p.lender ?? null, usualLabel: usual?.p.label ?? null, usualId: usual?.p.id ?? null,
   };
 }
 

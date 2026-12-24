@@ -11,6 +11,10 @@ export const usd = (n: number): string => {
   return sign + Math.round(a).toLocaleString();
 };
 
+/** Every dollar, "$1,176,400": the prices two sides are bargaining over, where "$1.18M" and "$1.18M" can be $6,000 apart. */
+export const usdExact = (n: number): string =>
+  !Number.isFinite(n) ? "None" : `${n < 0 ? "−\u2060" : ""}$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
+
 /**
  * A COVERAGE RATIO, WHERE IT MEANS SOMETHING (playtest B3): "146.86×" and
  * "−24.21×" were printed as if they were readings. Under zero the building

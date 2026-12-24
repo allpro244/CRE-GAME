@@ -575,7 +575,7 @@ function ValuationSection({ game, parcels, m }: { game: GameState; parcels: Parc
           : ["Last sale", "None on record"],
         h && ["Assessed value", usd(h.assessed ?? h.costBasis)],
       ]} />
-      <ValueBridgeFold br={marketValueBridge(game, rec, bbl, m.cond, parcels)} summary={band(bbl, m.value)} rentVs={m.roll ? leaseRentVsMarket(game.econ, rec, m.roll) : null} />
+      <ValueBridgeFold mixed={isMixedUse(rec)} br={marketValueBridge(game, rec, bbl, m.cond, parcels)} summary={band(bbl, m.value)} rentVs={m.roll ? leaseRentVsMarket(game.econ, rec, m.roll) : null} />
     </Section>
   );
 }

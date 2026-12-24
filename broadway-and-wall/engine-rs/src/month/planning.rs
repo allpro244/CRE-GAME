@@ -167,7 +167,7 @@ pub(crate) fn street_appraisal(st: &GameState, lp: &LandPx, rec: &ParcelRecord, 
         Some(d) => {
             let mut v = super::holding::as_if_owned(st, bbl, 0.0, d, rec);
             v.cost_basis = 0.0;
-            v.assessed = Some(super::value::asset_value(lp, rec, &st.econ, cond, Some(idx)));
+            v.assessed = Some(super::value::freehold_value(lp, rec, &st.econ, cond, Some(idx)));
             super::appraise::holding_value(lp, rec, &st.econ, &v, Some(st.month.0))
         }
     };

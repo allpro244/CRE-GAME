@@ -95,7 +95,7 @@ pub fn maturity_window(s: &mut GameState, town: &Town, i: usize, own: &mut Vec<S
                 let exit_px = if built {
                     let view = dealview::deal_view(s, lp, &rec, bbl, max(1.0, v), Some(grade), None, false, false, false, false);
                     Some(max(bidround::forced_sale_price(s, lp, recs, &rec, bbl, max(1.0, v), lot.as_ref()),
-                        seller::short_sale_floor(s, r, &rec, bbl, v, view.as_ref().map(|w| w.noi_pre)).unwrap_or(0.0)))
+                        seller::short_sale_floor(s, r, &rec, bbl, v, view.as_ref().map(|w| w.income_pre())).unwrap_or(0.0)))
                 } else { None };
                 Some(seller::seller_terms_keeping(s, lp, recs, r, &rec, bbl, v, SaleWhy::Voluntary, Some(grade), lot.as_ref(), Some((hard_m, exit_px))))
             } else { None };

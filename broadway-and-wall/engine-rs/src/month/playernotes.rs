@@ -271,6 +271,7 @@ pub fn take_deed(s: &mut GameState, dv: &mut super::streetmonth::DeskViews, p: &
         if d != 0.0 && !d.is_nan() { s.cash = JsNum(s.cash.0 + d); }
     }
     if let Some(o) = h.occ { h.occ = Some(JsNum(min(o.0, occ))); }
+    h.groundRentOut = super::deedexit::take_land_lease(s, &n.bbl);
     s.holdings.set(&n.bbl, h);
     if let Some(i) = ri {
         let mut r = s.rivals[i].clone();

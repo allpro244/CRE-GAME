@@ -137,11 +137,8 @@ fn list_for_sale(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     let Some(h) = s.holdings.get(bbl) else { return Answer::err("You don't own that parcel.") };
     if h.renovatingUntilM.is_some_and(|u| s.month.0 < u.0) { return Answer::err("Cannot list during a renovation. Finish the work first."); }
     if s.developments.get(bbl).is_some() { return Answer::err("Cannot sell during construction. Finish the building first."); }
-    if let Some(ps) = s.portfolioSale.as_ref().filter(|ps| ps.bbls.iter().any(|b| b == bbl)) {
-        return Answer::err(if ps.unsolicited == Some(true) {
-            format!("{} has a bid in for it as part of {} of your buildings. Accept or decline that bid first.", ps.bids.first().map_or("A buyer", |b| b.name.as_str()), n2s(ps.bbls.len() as f64))
-        } else { "It is part of a portfolio package you have listed. Withdraw that package first.".into() });
-    }
+    if let Some(why) = super::portfolio::package_bar(s, bbl) { return Answer::err(why); }
+    if let Some(why) = crate::month::sales::under_contract(s, bbl) { return Answer::err(why); }
     let Some(rec) = rec_of(s, p, bbl) else { return Answer::err("Unknown parcel.") };
     let ask = ask.unwrap_or(f64::NAN);
     if !ask.is_finite() || ask <= 0.0 { return Answer::err("Enter a valid price."); }

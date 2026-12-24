@@ -374,6 +374,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
     let ceiling = super::rent::cond_ceiling(&bones, month);
     let ops = s.opsPolicy.clone();
     let min_default = s.minLeaseDefault;
+    let deposits;
     {
         let h = s.holdings.get_mut(&bbl).unwrap();
         h.condition = Condition::from_js("good").unwrap();
@@ -394,9 +395,12 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         if let Some(m) = min_default.filter(|v| v.0 != 0.0 && !v.0.is_nan()) { if h.minLeaseSf.is_none() { h.minLeaseSf = Some(m); } }
         h.svcIdx = Some(JsNum(0.70));
         h.lastCapM = Some(JsNum(month));
+        // (a lease signed on a site before letters were withdrawn at the start of work ends here, its deposit handed back)
+        deposits = super::deedexit::deposits_on(h);
         h.tenants = Vec::new();
         h.deliveredM = Some(JsNum(month));
     }
+    super::signing::move_deposit(s, &bbl, -deposits);
     if let Some(b) = &d.bts {
         let dep = super::leasereads::deposit_for(b.rentPsf.0, b.sf.0, b.credit.0);
         super::signing::move_deposit(s, &bbl, dep);

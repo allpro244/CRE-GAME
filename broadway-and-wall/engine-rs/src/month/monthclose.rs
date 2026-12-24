@@ -150,7 +150,7 @@ pub fn year_end_tax(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let h = s.holdings.get(&bbl).unwrap().clone();
         let Some(rec) = lots::resolve_rec(p, s, &mut snap, &h.bbl) else { continue };
         let v = if h.groundLeased == Some(true) { credit::owned_holding_value(s, &mut dv, p, &mut snap, &h) }
-            else { town.read(s, |lp, _, _| super::value::asset_value(lp, &rec, &s.econ, h.condition.as_str(), h.condIdx.map(|c| c.0)) * super::mark::market_adj(s, &rec)) };
+            else { town.read(s, |lp, _, _| super::value::freehold_value(lp, &rec, &s.econ, h.condition.as_str(), h.condIdx.map(|c| c.0)) * super::mark::market_adj(s, &rec)) };
         let assessed = if reval { round(v) } else { h.assessed.map_or(h.costBasis.0, |a| a.0) };
         s.holdings.get_mut(&bbl).unwrap().assessed = Some(JsNum(assessed));
     }

@@ -285,7 +285,7 @@ fn market_value_bridge(s: &mut GameState, rec: &ParcelRecord, bbl: &str, grade: 
     let lp = value::LandPx::new(&s.econ, mk.as_ref());
     let mut vessel = holding::as_if_owned(s, bbl, 0.0, &d, rec);
     vessel.cost_basis = 0.0;
-    vessel.assessed = Some(value::asset_value(&lp, rec, &s.econ, cond, Some(idx)));
+    vessel.assessed = Some(value::freehold_value(&lp, rec, &s.econ, cond, Some(idx)));
     let p = appraise::holding_value_parts(&lp, rec, &s.econ, &vessel, Some(s.month.0));
     build_bridge(rec, &s.econ, &vessel, s.month.0, bbl, &p, 0.0, 0.0, p.value, crate::month::mark::market_adj(s, rec))
 }

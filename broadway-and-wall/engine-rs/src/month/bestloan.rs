@@ -70,8 +70,8 @@ pub fn pledge_ref(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, b
     let idx = super::holding::cond_idx_for_grade(s, &rec, Some(grade));
     let v = value::asset_value(&value::LandPx::new(&s.econ, m.as_deref()), &rec, &s.econ, grade, Some(idx)) * super::mark::market_adj(s, &rec);
     if !(v > 0.0) { return None; }
-    let noi = super::dealview::noi_after_tax_yr(&rec, &s.econ, super::holding::initial_condition(&rec), v);
-    let stab = balloon::stab_view_for(&rec, &s.econ, grade, v, None);
+    let noi = super::dealview::owners_noi_after_tax_yr(s, &rec, super::holding::initial_condition(&rec), v);
+    let stab = balloon::stab_view_for(&rec, &s.econ, grade, v, None, super::appraise::ground_on(s, &rec));
     Some(Pledge { value: v, basis: v, noi, hair: 1.0, klass: rec.class.as_str().into(), cond: grade.into(), spec: rec.buildSpec.map(|x| x.0), stab, owed: None })
 }
 fn standing(r: &ParcelRecord) -> bool { r.class != AssetClass::Land && r.bldgArea.0 > 0.0 }

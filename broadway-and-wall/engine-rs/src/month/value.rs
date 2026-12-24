@@ -393,8 +393,18 @@ pub fn income_value_as_is(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: 
     if nois.0 < nois.1 { full * (1.0 - unlet_cut(e, class_str(rec), occupancy(rec, e))) } else { full }
 }
 
-/// assetValue: the street's value of a parcel
+/// assetValue: the street's value of a parcel. A building whose land was sold from under it is worth the whole less its
+/// ground lease (Econ.landLeases).
 pub fn asset_value(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {
+    let whole = freehold_value(lp, rec, e, condition, cond_idx);
+    match e.landLeases.as_ref().and_then(|m| m.get(&rec.bbl)) {
+        Some(g) => max(0.0, whole - super::appraise::ground_of_lease(e, lp, rec, g, e.m.map_or(0.0, |v| v.0)).pv),
+        None => whole,
+    }
+}
+/// The land and the building together, whoever owns the land: what the city assesses. The owner of a building on
+/// leased land pays the tax on both, as a net ground lease has it.
+pub fn freehold_value(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {
     let land = lp.value(rec);
     if is_land(rec) || !truthy(rec.bldgArea.0) { return land; }
     let since = since_m(rec, e);

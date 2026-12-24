@@ -37,7 +37,7 @@ pub fn survey_cap(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, view: &
     if !(price > 0.0) || !built(rec) { return None; }
     let e = &s.econ;
     if !(value::income_value_as_is(lp, rec, e, view.cond, Some(view.cond_idx)) > lp.value(rec) * 1.02) { return None; }
-    let c = (view.stab_pre / price - view.tau) * 100.0;
+    let c = (view.stab_pre / (price + view.ground.pv) - view.tau) * 100.0;
     if c > 0.5 && c < 40.0 { Some(fixed(c, 3)) } else { None }
 }
 

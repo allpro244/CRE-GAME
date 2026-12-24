@@ -124,7 +124,7 @@ pub fn raw_market_appraisal_as(s: &GameState, lp: &LandPx, rec: &ParcelRecord, b
         Some(d) => {
             let mut v = holding::as_if_owned(s, bbl, 0.0, d, rec);
             v.cost_basis = 0.0;
-            v.assessed = Some(value::asset_value(lp, rec, &s.econ, cond, Some(idx)));
+            v.assessed = Some(value::freehold_value(lp, rec, &s.econ, cond, Some(idx)));
             super::appraise::holding_value(lp, rec, &s.econ, &v, Some(s.month.0))
         }
     }
@@ -144,11 +144,11 @@ pub fn implied_cap(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, pr
 }
 /// The appraisers' read of a building, on which a price implies a cap: the same whatever the price.
 #[derive(Clone, Copy)]
-pub(super) struct CapReader { cap: f64, tau: f64, mv: f64 }
+pub(super) struct CapReader { cap: f64, tau: f64, mv: f64, ground: f64 }
 impl CapReader {
     pub(super) fn at(&self, price: f64) -> Option<f64> {
         if !(price > 0.0) { return None; }
-        let c = ((self.cap + self.tau) * self.mv / price - self.tau) * 100.0;
+        let c = ((self.cap + self.tau) * self.mv / (price + self.ground) - self.tau) * 100.0;
         if c > 0.5 && c < 40.0 { Some(fixed(c, 3)) } else { None }
     }
 }
@@ -163,7 +163,9 @@ pub(super) fn cap_reader(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &s
     if !(mv > 0.0) { return None; }
     let tau = value::tax_rate(e) * value::tax_borne_share(rec);
     let cap = value::cap_rate_for(rec, e, cond, Some(idx)) / 100.0;
-    Some(CapReader { cap, tau, mv })
+    // (on leased land, the cap the price implies on the whole property)
+    let ground = super::appraise::ground_on(s, rec).pv;
+    Some(CapReader { cap, tau, mv: mv + ground, ground })
 }
 
 /// value.ts noteApprCheck: what a buyer paid against the appraisal, kept a year by class.

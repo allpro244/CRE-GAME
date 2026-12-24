@@ -146,7 +146,7 @@ fn year_label(rec: &ParcelRecord) -> String { if super::market::truthy(rec.yearB
 /// The screen both valves share: a building nobody holds, plans or protects.
 fn clearable(s: &GameState, bbl: &str) -> bool {
     if s.holdings.get(bbl).is_some() || s.developments.get(bbl).is_some() { return false; }
-    if s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return false; }
+    if s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) || super::appraise::land_lease_of(s, bbl).is_some() { return false; }
     if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) || s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return false; }
     if s.cityJobs.iter().flatten().any(|j| j.bbl == bbl) { return false; }
     if owned_by_firm(s, bbl) || s.civicLand.as_ref().is_some_and(|c| c.get(bbl).is_some()) { return false; }

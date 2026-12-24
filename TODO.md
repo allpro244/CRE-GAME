@@ -259,7 +259,6 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] The lending fixes (#1917) made a month about 11% slower: 0.395 to 0.439 processor seconds, 24 months from month 60 of the largest town, one core. The owner chose to merge first and fix the speed after. Start with who asks for loan quotes and how often (`best_loan`, `month/bestloan.rs`; `month/quote.rs`).
 - [ ] Credit is now very tight in under 3% of months (`LENDING_REALISM_STUDY.md`, "What rows 2 to 8 and 10 did"). In life 40% or more of banks were tightening in 18% of quarters since 1990. Find which cause of a real crunch is missing.
 - [ ] Competitors' loans have no coverage tests after closing; yours do, by kind of lender (`month/playerloans.rs`).
-- [ ] Two engine tests fail on main since #1912 (2026-12-23), and nothing on GitHub runs them (they need `--features typed-state`): `player_renewals` (6 tenants leave for room, it wants 10) and `trade_mix` (a town opens with one trade holding too much of the industrial space).
 - [ ] The panels #1917 changed (loan offers, the lender page, the default notice) were built and the page opens, but nobody has looked at them in a running game.
 
 ## Money and market pages, open since 2026-12-24

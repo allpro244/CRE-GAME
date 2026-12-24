@@ -10,7 +10,7 @@ Pick the row for what changed. Run it; report what you saw, not what you expect.
 | Changed | Run (from `broadway-and-wall/`) | Pass looks like |
 |---|---|---|
 | anything | `pnpm --dir broadway-and-wall exec tsc -b` and `exec vite build` | no errors |
-| engine (engine-rs) | `cargo test --release` in `engine-rs/` | all pass |
+| engine (engine-rs) | in `engine-rs/`: `CARGO_PROFILE_TYPED_PANIC=unwind cargo test --profile typed --locked --features typed-state` (one file: `--test <file>`; a plain `cargo test` skips every file in `tests/`) | all pass |
 | money (cash, ledger, loans) | `pnpm conserve` (~7 min, background it) | "reconciled", coverage line has no dead categories |
 | engine, city | `pnpm gate` | exit 0 |
 | panels, UI | `pnpm run package:onefile`, then `node test/page-loads.mjs` | page opens, no console errors |

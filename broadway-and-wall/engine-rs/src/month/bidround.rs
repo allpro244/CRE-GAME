@@ -463,6 +463,18 @@ pub fn land_bid_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &Parce
     let (bids, n, _) = close_round(rd, bids, li);
     (bids, n)
 }
+/// What a broker tells a lot's owner to ask: what a builder could pay for it today, by the residual a land appraiser works
+/// out (value::LandPx::builder), or the second best of what the town's builders and land funds would pay and can, where
+/// that is more: in an open sale the keenest buyer has only to beat the next one (Vickrey, 1961). `own` is the owner's own
+/// number, which the loans are read at.
+pub fn lot_opinion(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, own: f64, lot: Option<&Lot>) -> f64 {
+    let li = RoundListing { bbl: rec.bbl.clone(), ask: own, floor: Some(0.0), ..Default::default() };
+    let _books = room::room_memo_scope();
+    let rd = open_land_round(s, lp, recs, rec, &li, None, None);
+    let mut pays: Vec<f64> = (0..rd.count()).filter_map(|k| rd.bid(s, lp, recs, k, rec, &li, lot)).map(|b| min(b.max, b.afford)).collect();
+    pays.sort_by(|a, b| b.total_cmp(a));
+    max(lp.builder(rec), pays.get(1).copied().unwrap_or(0.0))
+}
 /// landBidRound to its bids: who is in the room, and who of them reads the listing.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn open_land_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, li: &RoundListing, mut looks: Option<&mut Looks>, able: Option<Vec<usize>>) -> Round {

@@ -1084,6 +1084,27 @@ pub fn list_holder_exit(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     for b in &bbls { list_register_deed(s, p, b, distress, reason, &bbls); }
 }
 
+/// The lots that came to market this month, whoever sells them, each at no less than its broker's opinion of what it would
+/// bring (bidround.rs lot_opinion). The appraisal is a year behind the sales it follows, and an owner that asked it sold
+/// to the first caller at under what builders were paying. Its lowest price stays its own.
+fn price_new_lots(s: &mut GameState, p: &JsMap<ParcelRecord>, fresh: impl Fn(&Listing) -> bool) {
+    let new: Vec<usize> = (0..s.listings.len()).filter(|&i| fresh(&s.listings[i]) && s.listings[i].halfBuilt.is_none()).collect();
+    if new.is_empty() { return; }
+    let asks = {
+        let st: &GameState = s;
+        let mk = land::market_of(&st.econ);
+        let (lp, sn, m) = (value::LandPx::new(&st.econ, mk.as_ref()), RefCell::new(lots::TownSnap::new(st, p)), mk.as_ref());
+        lanes::read(st, &lp, &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), new.len(), 1, |lp, recs, k| {
+            let li = &st.listings[new[k]];
+            let rec = recs(&li.bbl).filter(|r| r.class == AssetClass::Land || !truthy(Some(r.bldgArea)))?;
+            let lot = m.and_then(|m| firmplans::lot_of(st, &rec, m));
+            let says = round(super::bidround::lot_opinion(st, lp, recs, &rec, li.ask.0, lot.as_ref()) / 1000.0) * 1000.0;
+            (says > li.ask.0).then_some(says)
+        })
+    };
+    for (i, ask) in new.into_iter().zip(asks) { if let Some(a) = ask { s.listings[i].ask = JsNum(a); } }
+}
+
 /// sim.ts refreshListings, the month's (the opening's is `refresh_listings_opening`): the
 /// register's exits, the tape re-read, the defaults, the owners' reviews, the denominator effect, the land tape.
 pub fn refresh_listings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
@@ -1093,6 +1114,8 @@ pub fn refresh_listings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     list_reviews(s, p);
     list_rebalance(s, p);
     land_sales(s, p);
+    let m = s.month.0;
+    price_new_lots(s, p, |l| l.listedM.0 == m);
     super::orphans::tag_frames(s, p);
 }
 /// sim.ts refreshListings(…, opening = true): the tape with a past. The register's exits replayed for the months a
@@ -1110,6 +1133,7 @@ pub fn refresh_listings_opening(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     list_defaults(s, p);
     list_reviews_at(s, p, true);
     land_sales(s, p);
+    price_new_lots(s, p, |_| true);
 }
 
 #[cfg(test)]

@@ -75,6 +75,11 @@ impl<'a> LandPx<'a> {
         }
         Some(p)
     }
+    /// What a builder could pay for the lot at today's rents and costs, after its profit (LandRead.builder); 0 where none could.
+    pub fn builder(&self, rec: &ParcelRecord) -> f64 {
+        let Some((cx, b)) = self.cx.as_ref().and_then(|cx| Some((cx, land::rec_buf(rec, self.e)?))) else { return 0.0 };
+        rec.lotArea.0 * max(0.0, crate::land::land_read_whole(&crate::land::market::Rec::read(&b), cx).builder)
+    }
     /// The economy and the market it prices on: a lane makes its own reader of them (month::lanes).
     pub(super) fn on(&self) -> (&'a Econ, Option<&'a crate::land::market::Market>) { (self.e, self.cx.as_ref().map(|c| c.m)) }
     /// landValue

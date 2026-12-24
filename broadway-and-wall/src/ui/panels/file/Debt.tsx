@@ -27,7 +27,7 @@ import { loanWhy } from "@/ui/whyLinks";
 import { usd, cover } from "@/ui/format";
 import { facilityMetrics, releaseCost } from "@/iface/gen/facility";
 import { RELEASE_PREMIUM } from "@/shared/facility";
-import { loanWords } from "@/ui/panels/purchaseTerms";
+import { loanTerm, loanWords } from "@/ui/panels/purchaseTerms";
 import { dscrTest, limitWord, prepayWords, yearsWord } from "@/ui/panels/RefiDesk";
 import { Gloss } from "@/ui/Glossary";
 import type { LeverKey } from "./read";
@@ -295,7 +295,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
   return (
     <>
       <table className="tb tb-pick" role="radiogroup" aria-label="Lender">
-        <thead><tr><th>Lender</th><th className="n">Rate</th><th className="n">Points</th><th className="n">Max <Gloss term="LTV" /></th></tr></thead>
+        <thead><tr><th>Lender</th><th>Terms</th><th className="n">Rate</th><th className="n">Points</th><th className="n">Max <Gloss term="LTV" /></th></tr></thead>
         <tbody>
           {list.map((x) => {
             const ok = x.available && x.maxProceeds > 0, on = ok && x.id === q?.id;
@@ -303,6 +303,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
             return (
               <tr key={x.id} className={on ? "on" : ""} aria-disabled={!ok} onClick={choose}>
                 <td><label><input type="radio" name={`refi-${bbl}`} checked={on} disabled={!ok} onChange={choose} />{x.lender}</label></td>
+                <td>{loanTerm(x)}</td>
                 {ok ? <><td className="n">{x.ratePct.toFixed(2)}%</td><td className="n">{(x.points * 100).toFixed(2)}</td><td className="n">{pc(x.ltvAtMax)}</td></>
                   : <td className="n" colSpan={3}>{x.why ?? "Not quoting"}</td>}
               </tr>

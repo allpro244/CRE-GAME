@@ -519,6 +519,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         let h = s.holdings.get_mut(&bbl).unwrap();
         h.yrApprV = Some(JsNum(round(v)));
         h.yrApprY = Some(JsNum((month / 12.0).floor()));
+        h.yrApprM = Some(JsNum(month));
     }
     if let Some(said) = d.said.clone() {
         let appraised = s.holdings.get(&bbl).and_then(|h| h.yrApprV);

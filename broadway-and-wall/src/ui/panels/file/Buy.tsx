@@ -28,6 +28,7 @@ import { useHeldGame } from "@/ui/heldGame";
 import type { GameState, BuiltClass, Approach, Talks } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
+import { openForTyping } from "@/ui/selectAll";
 import { resolveRec, marketValueBridge, capRateFor, inPlace, appraise, ownedHoldingValue, ownedHoldingNoiYr } from "@/iface/gen/value";
 import type { ValueBridge } from "@/shared/types/engine/value";
 import { maxBuildable, takeoverEquityNeed } from "@/iface/gen/dev";
@@ -755,7 +756,7 @@ function PriceLine({ lo, hi, step, value, onChange, locked, ap, ask, askLabel, t
         <span className="pf-dim">{locked ? "Price" : blind ? "Your bid" : "Your price"}</span>
         {locked ? <b>{usd(value)}</b> : (
           <input className="pf-bpl-input" aria-label="Price" value={typing ?? usd(value)}
-            onFocus={(e) => { setTyping(String(Math.round(value))); requestAnimationFrame(() => e.target.select()); }}
+            onFocus={(e) => { openForTyping(e.target, setTyping, String(Math.round(value))); }}
             onChange={(e) => setTyping(e.target.value)}
             onBlur={() => { const v = parsePriceInput(typing ?? ""); if (Number.isFinite(v) && Math.round(v) !== Math.round(value)) type(v); setTyping(null); }}
             onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />

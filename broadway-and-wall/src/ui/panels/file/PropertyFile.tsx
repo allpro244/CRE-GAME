@@ -659,7 +659,8 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   // until its first January. Land value is today's live read of the dirt
   // (landValue), the number January's appraisal will strike on a plain lot.
   const atCost = h.yrApprY === undefined && h.costBasis > 0;
-  const basis = atCost ? "at cost until Jan" : "Jan appraisal";
+  // (a building is also appraised the month it opens, and a deed the month a ground lease or a demolition changes it)
+  const basis = atCost ? "at cost until Jan" : `${monthLabel(h.yrApprM ?? 0).slice(0, 3)} appraisal`;
   const equityLine = ownedFigure(game, h, "Equity", equity, usd);
   const landNow = landValue(rec, game.econ);
   const noSale = whyNoSale(game, bbl, h);
@@ -676,7 +677,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
       </Vital>
       {m ? (
         <Vital q="Occupancy" door="Leasing" on={bench === "full"} onClick={door("full")}
-          k={r?.fullyLet ? `${sf(r.remainderSf)} unleasable remnant. ${pc0(r.occ)} of RSF` : `${Math.round(m.rentable * (r?.occ ?? m.occ)).toLocaleString()} of ${sf(m.rentable)}`}
+          k={r?.fullyLet ? `Of leasable space. ${sf(r.remainderSf)} too small to lease` : `${Math.round(m.rentable * (r?.occ ?? m.occ)).toLocaleString()} of ${sf(m.rentable)}`}
           v={r?.fullyLet ? "100%" : pc0(m.occ)} warn={m.occ < 0.75}
           sub={m.waltYrs !== null ? <><Gloss term="WALT">WALT</Gloss> <b className={m.waltYrs < 3 ? "pf-warn" : ""}>{m.waltYrs.toFixed(1)} yr</b></> : f.flats ? "1 yr leases" : "No leases"}>
           <Ring v={m.occ} bad={m.occ < 0.75} />

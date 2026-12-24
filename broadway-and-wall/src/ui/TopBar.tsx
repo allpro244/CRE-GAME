@@ -174,6 +174,7 @@ export default function TopBar() {
   const advancing = useStore((s) => s.advancing);
   const page = useStore((s) => s.page);
   const fileFrom = useStore((s) => s.fileFrom);
+  const yours = useStore((s) => !!(s.selectedBBL && s.game?.holdings[s.selectedBBL]));
   const clockOut = useClockRunning();
   const setPage = useStore((s) => s.setPage);
   // Portfolio walks (net worth, CF, line) only when `game` changes — not on
@@ -676,7 +677,7 @@ export default function TopBar() {
               badge is the desk's total and the tab inside says which room. */}
           {DESKS.map((d) => {
             // a property file lights the desk it was opened from (a buy file from Market lights Market)
-            const on = (page === "property" && fileFrom ? deskOf(fileFrom) ?? deskOf(page) : deskOf(page))?.id === d.id;
+            const on = (page === "property" ? (fileFrom && deskOf(fileFrom)) || deskOf(yours ? "portfolio" : "market") : deskOf(page))?.id === d.id;
             const n = deskCount(d, counts);
             const warn = d.id === "capital" ? counts.debtWarn : null;
             const owed = n;

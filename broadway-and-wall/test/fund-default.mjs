@@ -183,7 +183,7 @@ const CAP = E.fundAdvanceCap(g0.fund);
   E.tickFund(n);
   ok("setup: the job's surplus covers the advance", n.fund.defaultM === n.month && surplus >= n.fund.gpAdvance,
     `surplus ${M(surplus)} vs advance ${M(n.fund.gpAdvance)}`);
-  const owed = Math.round(n.fund.gpAdvance), cash0 = n.cash, deed0 = n.fund.flows?.deed ?? 0;
+  const owed = Math.round(n.fund.gpAdvance), cash0 = n.cash, sold0 = n.fund.flows?.proceeds ?? 0;
   E.windDownFund(n, parcels);
   ok("a defaulted fund does not wait for its job to deliver: it settles this month", n.fund.settled === true);
   ok("the receiver took the job: no development is left on a fund deed", !n.developments[b] && !n.holdings[b]
@@ -192,8 +192,8 @@ const CAP = E.fundAdvanceCap(g0.fund);
   const news = n.news.find((x) => /defaulted fund is wound up/.test(x.text))?.text ?? "";
   ok("the surplus repaid the GP advance first, in cash: nothing written off", n.cash - cash0 >= owed - 1 && !/written off/.test(news),
     `sponsor Δcash ${M(n.cash - cash0)} vs advance ${M(owed)} · "${news.slice(0, 120)}"`);
-  ok("...and the rest of it went into the vehicle", (n.fund.flows?.deed ?? 0) - deed0 >= surplus - owed - 1,
-    `${M((n.fund.flows?.deed ?? 0) - deed0)} into the purse`);
+  ok("...and the rest of it went into the vehicle", (n.fund.flows?.proceeds ?? 0) - sold0 >= surplus - owed - 1,
+    `${M((n.fund.flows?.proceeds ?? 0) - sold0)} into the purse`);
 }
 
 // ---- 5. A DISCRETIONARY ACTION CANNOT CROSS THE CAP ------------------------

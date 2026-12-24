@@ -228,7 +228,7 @@ fn assemble_lots(s: &mut GameState, bbls: &[String], payoff: bool) -> Outcome {
         let year = (s.month.0 / 12.0).floor();
         if let Some(v) = carried {
             let h = s.holdings.get_mut(&parent).unwrap();
-            h.yrApprV = Some(JsNum(round(v))); h.yrApprY = Some(JsNum(year));
+            h.yrApprV = Some(JsNum(round(v))); h.yrApprY = Some(JsNum(year)); h.yrApprM = None;
         }
         for d in &deeds {
             if *d == parent { continue; }

@@ -126,10 +126,11 @@ ok(!!E.consentFor(g, g.holdings[bbl], "pledge") && !E.consentFor(g, g.holdings[b
     const X = l.length >= 2 && l[l.length - 2] === g.month ? l[l.length - 1] : 0;
     const dTag = (g.fund.deedTagged ?? 0) - (prev.fund.deedTagged ?? 0);
     const dSet = (g.fund.deedSettled ?? 0) - (prev.fund.deedSettled ?? 0);
-    const dDeed = (g.fund.flows.deed ?? 0) - (prev.fund.flows.deed ?? 0);
+    const settled = (f) => ["deed", "works", "acquired", "proceeds", "loan"].reduce((a, k) => a + (f.flows[k] ?? 0), 0);
+    const dDeed = settled(g.fund) - settled(prev.fund);
     const dAdv = (g.fund.gpAdvance ?? 0) - (prev.fund.gpAdvance ?? 0);
     // The fund's share of the month, + or −, reaches its purse (or, short, a GP advance).
-    // (With no GP advance moving, the settlement is all purse: flows.deed.)
+    // (With no GP advance moving, the settlement is all purse: the deed's kinds in flows.)
     const err = Math.max(Math.abs(dTag - SPLIT * X), Math.abs(dSet - dTag), dAdv === 0 ? Math.abs(dDeed - dSet) : 0);
     worst = Math.max(worst, err);
     months++; if (X) seen++;

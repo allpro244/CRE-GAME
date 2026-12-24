@@ -88,7 +88,9 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
   if (listing && !h) facts.push(["Appraised value", band(bbl, value)]);
   if (!dirt) facts.push(["Building", `${sf(rec.bldgArea)}, ${rec.floors} floor${rec.floors === 1 ? "" : "s"}, built ${rec.yearBuilt}`]);
   facts.push(["Lot", sf(rec.lotArea)]);
-  if (dirt) facts.push(["Buildable", sf(maxBuildable(rec).gsf)]);
+  const job = game.developments[bbl];
+  if (job) facts.push(["Building", `${sf(job.sf)}, ${job.floors} floor${job.floors === 1 ? "" : "s"}`]);
+  else if (dirt) facts.push(["Buildable", sf(maxBuildable(rec).gsf)]);
   if (avgRent !== null) facts.push(["In-place rent", `$${avgRent.toFixed(2)}/sf, market $${mktRent.toFixed(2)}`]);
   if (h && h.tenants.length) facts.push([<Gloss key="w" term="WALT" />, `${walt(h, game.month).toFixed(1)} yr`]);
   if (d !== null) facts.push(["Cash flow after debt service", `${usd(noiYr - dsYr)}/yr`, noiYr - dsYr < 0 ? "neg" : ""]);

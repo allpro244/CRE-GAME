@@ -108,18 +108,18 @@ pub fn tag_deed(s: &mut GameState, key: &str, amt: f64, bbl: &str) {
     else { l.cf.push(JsNum(month)); l.cf.push(JsNum(round(sign * amt * 100.0) / 100.0)); }
 }
 /// vehicleCollect: money into a fund deed is the vehicle's (the GP's advance repaid first)
-pub fn vehicle_collect(s: &mut GameState, amt: f64) {
+pub fn vehicle_collect(s: &mut GameState, amt: f64, kind: &str) {
     if !live(s) || !(amt > 0.0) { return; }
     let repay = min(amt, max(0.0, or(fund(s).unwrap().gpAdvance, 0.0)));
     repay_advance(s, repay);
     let rest = amt - repay;
     s.cash = JsNum(s.cash.0 - rest);
     let f = fm(s);
-    move_fund_cash(f, rest, "deed");
+    move_fund_cash(f, rest, kind);
     add_opt(&mut f.deedSettled, amt);
 }
 /// vehicleReimburse: money out of a fund deed is the vehicle's (its cash, then a call, then the GP's advance)
-pub fn vehicle_reimburse(s: &mut GameState, amt: f64, bbl: &str) -> f64 {
+pub fn vehicle_reimburse(s: &mut GameState, amt: f64, bbl: &str, kind: &str) -> f64 {
     if !live(s) || !(amt > 0.0) { return 0.0; }
     let (cash, uncalled) = { let f = fund(s).unwrap(); (f.cash.0, f.uncalled.0) };
     let short = amt - max(0.0, cash);
@@ -130,13 +130,19 @@ pub fn vehicle_reimburse(s: &mut GameState, amt: f64, bbl: &str) -> f64 {
         log_books(s, "lpCalled", call);
     }
     let pay = min(amt, max(0.0, fund(s).unwrap().cash.0));
-    move_fund_cash(fm(s), -pay, "deed");
+    move_fund_cash(fm(s), -pay, kind);
     s.cash = JsNum(s.cash.0 + pay);
     let adv = amt - pay;
     let f = fm(s);
     if adv > 0.0 { f.gpAdvance = Some(JsNum(or(f.gpAdvance, 0.0) + adv)); }
     f.deedSettled = Some(JsNum(or(f.deedSettled, 0.0) - amt));
     adv
+}
+/// What a line settled through a fund deed was for, on the fund's own ledger (PlayerFund.flows): building work, a price
+/// paid or received and loan money are not the building's rent. "purchase", "sale" and "build" are closings the caller
+/// moved itself (move_fund_cash), so these have names of their own.
+fn deed_flow(key: &str) -> &'static str {
+    match key { "dev" => "works", "bought" => "acquired", "sold" => "proceeds", "borrowed" => "loan", _ => "deed" }
 }
 fn settle_vehicle_deed_flow(s: &mut GameState, key: &str, amt: f64, bbl: &str) {
     if !live(s) || amt == 0.0 || !amt.is_finite() { return; }
@@ -146,9 +152,9 @@ fn settle_vehicle_deed_flow(s: &mut GameState, key: &str, amt: f64, bbl: &str) {
     let (owned, co) = match s.holdings.get(bbl) { Some(h) => (h.fundOwned == Some(true), co_share_on(s, h)), None => (false, 0.0) };
     if !owned && !(co > 0.0) { return; }
     let signed = sign * amt;
-    if signed > 0.0 { vehicle_collect(s, signed); }
+    if signed > 0.0 { vehicle_collect(s, signed, deed_flow(key)); }
     else {
-        vehicle_reimburse(s, -signed, bbl);
+        vehicle_reimburse(s, -signed, bbl, deed_flow(key));
         if key == "dev" || key == "bought" { let f = fm(s); f.deedInvested = Some(JsNum(or(f.deedInvested, 0.0) - signed)); }
     }
 }

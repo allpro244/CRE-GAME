@@ -20,6 +20,8 @@
  * leaseholdQuote...). Every button is the store's own action.
  */
 import { cashWords, closing, closingWords } from "@/ui/saleClose";
+import { appraisal } from "@/ui/panels/shared";
+import { openForTyping } from "@/ui/selectAll";
 import { SalePayout } from "@/ui/panels/FundPayout";
 import { fundLive, fundName, fundPart } from "@/ui/kit/Owner";
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -28,7 +30,7 @@ import { useStore } from "@/state/store";
 import type { GameState, Holding, SaleInstructions } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
-import { appraise, asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, marketAppraisal, physicalOcc } from "@/iface/gen/value";
+import { asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, marketAppraisal, physicalOcc } from "@/iface/gen/value";
 import { GROUND_FMV_RESET_M } from "@/shared/value";
 import { counterFrom, quietFeeRate, saleClosesIntoExchange, saleExchangeLadder, saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
 import { bestPlan } from "@/iface/gen/plans";
@@ -123,7 +125,7 @@ function PriceInput({ value, onChange, min, max, step, label }: { value: number;
     <div className="pf-pin-in">
       <button type="button" className="btn btn-sm" aria-label={`${label}: lower`} disabled={value <= min} onClick={() => { setMoved(null); onChange(clamp(value - step)); }}>−</button>
       <input type="text" inputMode="decimal" aria-label={label} value={text ?? `$${value.toLocaleString("en-US")}`}
-        onFocus={(e) => { setMoved(null); setText(String(value)); requestAnimationFrame(() => e.target.select()); }}
+        onFocus={(e) => { setMoved(null); openForTyping(e.target, setText, String(value)); }}
         onChange={(e) => setText(e.target.value)} onBlur={commit}
         onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setText(null); }} />
       <button type="button" className="btn btn-sm" aria-label={`${label}: higher`} disabled={value >= max} onClick={() => { setMoved(null); onChange(clamp(value + step)); }}>+</button>
@@ -324,7 +326,7 @@ function useInstructions(start: SaleInstructions | undefined, ask: number, mid: 
 function PriceStep({ f, game, parcels, value }: P & { value: number }) {
   useNativeReads();
   const { h, bbl } = f;
-  const ap = appraise(bbl, value);
+  const ap = appraisal(bbl, value);
   const mid = ap.mid;
   const cap0 = capAt(game, parcels, f, mid);
   // the line reaches what the income is worth at this building's market cap, not just 1.4x a deliberately low appraisal
@@ -367,7 +369,7 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
       ]} />
       <div className="pf-choices pf-two">
         <Choice on={mode === "marketed"} now={false} label="Marketed" right={`${usd(fee("marketed"))} fee`}
-          blurb={resting ? `Available ${monthLabel(campaignFrom)}. Last campaign ended ${monthLabel(h.lastCampaignM!)}.` : "Bids in 2 mo. Closes 2 mo after you accept."} onPick={() => { if (!resting) setMode("marketed"); }} />
+          blurb={resting ? `Available ${monthLabel(campaignFrom)}. Last campaign ended ${monthLabel(h.lastCampaignM!)}.` : "Bids within 2 mo. Closes 2 mo after you accept."} onPick={() => { if (!resting) setMode("marketed"); }} />
         <Choice on={mode === "quiet"} now={false} label="Off market" right={qf <= 0.0001 ? "No fee" : `${usd(fee("quiet"))} fee`}
           blurb="One buyer at a time." onPick={() => setMode("quiet")} />
       </div>
@@ -390,7 +392,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
   const { h, bbl } = f;
   const sale = h.sale!;
   const st = useStore.getState();
-  const ap = appraise(bbl, value);
+  const ap = appraisal(bbl, value);
   const mid = ap.mid;
   const step = nicePriceStep(mid);
   // the ask is changed only in its own box (AskBox), never from the line

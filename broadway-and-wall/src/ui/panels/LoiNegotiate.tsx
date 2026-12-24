@@ -7,8 +7,8 @@ import Slider from "@/ui/Slider";
 import type { GameState, LOI } from "@/shared/engineTypes";
 import { CREDIT_LABEL, monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
-import { resolveRec } from "@/iface/gen/value";
-import { marketRentFor } from "@/iface/gen/leasing";
+import { resolveRec, useRentableSf } from "@/iface/gen/value";
+import { marketRentFor, minLettableSf, useVacantSf } from "@/iface/gen/leasing";
 import type { RentBasis } from "@/shared/types/engine/leasing";
 import { dominantUse } from "@/iface/gen/mix";
 import { useStore } from "@/state/store";
@@ -412,6 +412,15 @@ export function LoiCounterDraft({
 }
 
 /** Summary grid for the letter — opening terms, or the final conversation. */
+/** Signing a letter can leave less space than the building's smallest suite, which nobody can ever lease. */
+export function strandedSf(game: GameState, parcels: ParcelTable, loi: LOI): { left: number; rentable: number } {
+  const h = game.holdings[loi.bbl], rec = resolveRec(parcels, game, loi.bbl);
+  if (!h || !rec || loi.kind === "renewal" || loi.kind === "prelease") return { left: 0, rentable: 1 };
+  const use = loi.use ?? dominantUse(rec);
+  const left = useVacantSf(rec, h, use) - loi.sf;
+  return { left: left >= 100 && left < minLettableSf(rec, use) ? Math.round(left) : 0, rentable: Math.max(1, useRentableSf(rec, use)) };
+}
+
 export function LoiTermsGrid({
   loi, game, market, feeRate,
 }: {
@@ -427,6 +436,7 @@ export function LoiTermsGrid({
   const annual = loi.rentPsf * loi.sf;
   const r = letterRead(game, parcels, loi);
   const funds = signingFunds(game, parcels, loi);
+  const { left, rentable } = strandedSf(game, parcels, loi);
   const prevRent = loi.kind === "renewal" && loi.tenantIdx !== undefined
     ? h?.tenants[loi.tenantIdx]?.rentPsf : undefined;
   const offer = loi.openRentPsf ?? loi.rentPsf;
@@ -501,6 +511,7 @@ export function LoiTermsGrid({
       {loi.tourRead?.bid != null && loi.tourRead.firstBid != null && loi.tourRead.bid > loi.tourRead.firstBid && (
         <Row k="Gained by broker" v={`+$${((loi.tourRead.bid - loi.tourRead.firstBid) * loi.tourRead.post).toFixed(2)}/sf net effective, included`} />
       )}
+      {left > 0 && <Row k="Leaves unleasable" v={`${sf(left)}, ${Math.round((left / rentable) * 100)}% of the space`} title="Under the building's smallest suite, so no tenant can take it." bad />}
       {/* THE CHEQUE, AND WHAT IT IS MADE OF: the lines under it add up to it. */}
       <Row
         k={loi.kind === "prelease" ? "Cost" : "Cash to sign"}

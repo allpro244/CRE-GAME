@@ -105,13 +105,22 @@ export function goingIn(game: GameState, bbl: string, price: number) {
   return { ...inPlace(rec, game, bbl, price), rec };
 }
 
-// Appraisals are opinions with a range, not the true number.
-export function band(bbl: string, value: number): string {
+/**
+ * An appraisal is an opinion with a range. A building you own already carries its appraiser's figure (the year's
+ * appraisal of record), so that figure is the middle of its range: a second opinion on it put three values for one
+ * building on one page.
+ */
+export function appraisal(bbl: string, value: number): { lo: number; mid: number; hi: number } {
   const a = appraise(bbl, value);
+  if (!useStore.getState().game?.holdings[bbl]) return a;
+  return { lo: a.lo * value / a.mid, mid: value, hi: a.hi * value / a.mid };
+}
+export function band(bbl: string, value: number): string {
+  const a = appraisal(bbl, value);
   return `${usd(a.lo)} to ${usd(a.hi)}`;
 }
 export function apMid(bbl: string, value: number): number {
-  return appraise(bbl, value).mid;
+  return appraisal(bbl, value).mid;
 }
 
 /**

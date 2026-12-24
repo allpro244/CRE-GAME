@@ -85,8 +85,8 @@ function RaiseTerms({ game }: { game: GameState }) {
 }
 
 const FLOW: [string, string[]][] = [
-  ["Called", ["call"]], ["Rent after costs and debt", ["deed"]], ["Sales", ["sale"]], ["Interest", ["interest"]],
-  ["Purchases", ["purchase", "escrow", "deposit"]], ["Construction", ["build"]], ["Management fee", ["fee"]], ["Paid out", ["dist"]],
+  ["Called", ["call"]], ["Rent after costs and debt", ["deed"]], ["Loans less payoffs", ["loan"]], ["Sales", ["sale", "proceeds"]], ["Interest", ["interest"]],
+  ["Purchases", ["purchase", "acquired", "escrow", "deposit"]], ["Construction", ["build", "works"]], ["Management fee", ["fee"]], ["Paid out", ["dist"]],
 ];
 
 /**

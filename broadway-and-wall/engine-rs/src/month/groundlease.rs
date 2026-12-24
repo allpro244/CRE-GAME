@@ -245,6 +245,7 @@ pub(crate) fn restrike_appraisal(s: &mut GameState, dv: &mut DeskViews, p: &JsMa
     let h = s.holdings.get_mut(bbl).unwrap();
     h.yrApprV = Some(JsNum(v));
     h.yrApprY = Some(JsNum((s.month.0 / 12.0).floor()));
+    h.yrApprM = Some(s.month);
 }
 
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) {

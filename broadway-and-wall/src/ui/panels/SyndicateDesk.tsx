@@ -42,6 +42,7 @@ export function SyndicateDesk() {
   // OUTSIDE MONEY RAISED: a syndicate live or wound up, a raise open, or a
   // fund (live or in the history). Until then the deal-by-deal record is the
   // firm's own deals scored for a pitch nobody has heard yet.
+  const oneDeal = live.length > 0 || Object.keys(game.raises ?? {}).length > 0;
   const raisedOutside = live.length > 0 || closed.length > 0 || Object.keys(game.raises ?? {}).length > 0
     || !!game.fund || (game.fundHistory ?? []).length > 0;
   // "0.62x held, at the mark" is the engine's label for a held deed's quarterly
@@ -71,8 +72,9 @@ export function SyndicateDesk() {
         <Row k="Investor record" v={`${terms.band}${pending ? `, ${pending} next quarter at this pace` : ""}`} strong bad={closedOut} />
         <Row k="Investor rank" v={`${ordinal(rep.rank)} of ${rep.of}${place}`} />
         <Row k="Score" v={`${rep.score.toFixed(1).replace("-", "−")}, ${rep.deals} profitable deal${rep.deals === 1 ? "" : "s"}`} title="−100 to 100. Losses fade over 10 yr." bad={rep.score < 0} />
-        <Row k="Terms" v={deal} bad={closedOut} />
-        <Row k="Investor match" v={closedOut ? "None" : `Up to $${terms.perOwn} per $1 of yours`} bad={closedOut} />
+        {/* the terms of money raised for one building; a fund's own terms are on the fund above */}
+        {oneDeal && <Row k="Terms" v={deal} bad={closedOut} />}
+        {oneDeal && <Row k="Investor match" v={closedOut ? "None" : `Up to $${terms.perOwn} per $1 of yours`} bad={closedOut} />}
         {(() => {
           const me = street.length ? rankStreet(game).find((f) => f.id === "you") : undefined;
           return me ? <Row k="Size rank" v={`${ordinal(me.sizeRank)} of ${rep.of}`} title="By net worth" /> : null;

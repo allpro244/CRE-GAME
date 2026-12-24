@@ -31,7 +31,7 @@ import type { GameState, Holding, SaleInstructions } from "@/shared/types/engine
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, marketAppraisal, physicalOcc } from "@/iface/gen/value";
-import { GROUND_FMV_RESET_M } from "@/shared/value";
+import { GROUND_FMV_RESET_M, costPaid } from "@/shared/value";
 import { counterFrom, quietFeeRate, saleClosesIntoExchange, saleExchangeLadder, saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
 import { bestPlan } from "@/iface/gen/plans";
 import { holdVsSell } from "@/iface/gen/holdSell";
@@ -61,7 +61,7 @@ const signedPct = (x: number, d = 1) => (Math.abs(x) < 0.0005 ? "0%" : `${x > 0 
 const vsAp = (v: number, mid: number, word: Basis = "Appraisal") => (mid > 0 ? `${signedPct(Math.round((v / mid - 1) * 100) / 100, 0)} vs ${word.toLowerCase()}` : "appraised at $0");
 /** What the file's value is: January's appraisal, or what the building cost until its first January (value.ts ownedHoldingValueFromRec). */
 type Basis = "Appraisal" | "Cost";
-const basisOf = (h: Holding): Basis => (h.yrApprY === undefined && h.costBasis > 0 ? "Cost" : "Appraisal");
+const basisOf = (h: Holding): Basis => (h.yrApprY === undefined && costPaid(h) > 0 ? "Cost" : "Appraisal");
 /** The appraisal's range, or the cost, which has none. */
 const bandOf = (bbl: string, value: number, word: Basis) => (word === "Cost" ? { lo: value, mid: value, hi: value } : appraisal(bbl, value));
 /** While the file carries the cost, the lender's appraisal, as the Debt panel has it. */

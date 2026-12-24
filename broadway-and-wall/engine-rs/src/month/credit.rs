@@ -161,7 +161,7 @@ pub fn owned_value_parts(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelReco
             return only(leased_fee_value(gl, &lp, &appraise::bare_lot(rec), &st.econ, month, imp));
         }
         if let Some(dev) = st.developments.get(&h.bbl) {
-            if dirt(rec) && h.costBasis.0 > 0.0 { return only(dev.landMark.unwrap_or(h.costBasis).0); }
+            if dirt(rec) && cost_paid(h) > 0.0 { return only(dev.landMark.map_or(cost_paid(h), |v| v.0)); }
         }
         let parts = appraise::holding_value_parts(&lp, rec, &st.econ, &HoldView::of(h), Some(month));
         let v0 = parts.value;
@@ -190,19 +190,22 @@ pub fn live_holding_value(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRec
     let v = owned_value(s, dv, rec, h);
     v * if h.groundLeased == Some(true) { 1.0 } else { mark::market_adj(s, rec) }
 }
+/// What was paid for a deed: its cost for tax, and the gain a 1031 exchange took off that cost. The tax law carries the
+/// old building's basis over (26 USC 1031(d)); the price paid, and what a lender or an appraiser reads, does not change.
+pub fn cost_paid(h: &Holding) -> f64 { h.costBasis.0 + h.swapGain.map_or(0.0, |v| v.0) }
 /// A deed not yet appraised is carried at what it cost. Before a change of ownership cuts or raises the cost basis,
 /// this keeps the whole building's mark where it stood: a partner coming in or out does not reprice the building.
 /// The next January's appraisal takes over (apprmonth.rs annual_appraisals).
 pub fn hold_mark(month: f64, h: &mut Holding) {
-    if h.yrApprY.is_some() || !(h.costBasis.0 > 0.0) { return; }
+    if h.yrApprY.is_some() || !(cost_paid(h) > 0.0) { return; }
     h.yrApprY = Some(JsNum((month / 12.0).floor()));
-    h.yrApprV = Some(h.costBasis);
+    h.yrApprV = Some(JsNum(cost_paid(h)));
 }
 /// value.ts ownedHoldingValueFromRec: the year's appraisal, what it cost until its first January, else the live mark
 pub fn owned_holding_value_from_rec(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {
     let y = (s.month.0 / 12.0).floor();
     if h.yrApprY.is_some_and(|v| v.0 == y) { if let Some(v) = h.yrApprV { return v.0; } }
-    if h.yrApprY.is_none() && h.costBasis.0 > 0.0 { return h.costBasis.0; }
+    if h.yrApprY.is_none() && cost_paid(h) > 0.0 { return cost_paid(h); }
     live_holding_value(s, dv, rec, h)
 }
 /// value.ts ownedHoldingValue

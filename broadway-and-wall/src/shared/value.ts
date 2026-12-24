@@ -254,3 +254,6 @@ export const TAX_RATE = MILL_RATE * ASSESS_RATIO;
  */
 export const RETAIL_FLOORS_MAX = 2;
 export const INDUSTRIAL_FLOORS_MAX = 2;
+
+/** What you paid for a building: its cost for tax and the gain a 1031 exchange took off that (engine-rs credit.rs cost_paid). */
+export const costPaid = (h: { costBasis: number; swapGain?: number }): number => h.costBasis + (h.swapGain ?? 0);

@@ -204,6 +204,7 @@ fn buy_from_fund(s: &mut GameState, bbl: &str) -> Outcome {
         h.sale = None;
         h.boughtM = m;
         h.costBasis = JsNum(q.price + q.cost);
+        h.swapGain = None;
         h.deprTaken = None;
         fund::log_books_deed(s, "bought", q.equity + q.cost, bbl, false);
         s.lastTradeM.get_or_insert_with(JsMap::new).set(bbl, m);

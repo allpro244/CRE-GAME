@@ -1,3 +1,4 @@
+import { costPaid } from "@/shared/value";
 import { OwnerMark, fundName, fundPart, purseWords } from "@/ui/kit/Owner";
 import { useState, useEffect, useMemo, useRef, Fragment } from "react";
 import { derive } from "@/ui/derive";
@@ -162,7 +163,7 @@ export function PortfolioPage() {
       // number the book kept in whole dollars was the one you compare all of
       // them against. Land has no building to divide by, and a lot bought for
       // its dirt does not have a basis per foot of anything; it sorts last.
-      basisPsf: rec && rec.bldgArea > 0 ? h.costBasis / rec.bldgArea : 0,
+      basisPsf: rec && rec.bldgArea > 0 ? costPaid(h) / rec.bldgArea : 0,
       // COVERAGE AND TERM, the two numbers a lender reads first — the
       // engine's own `dscr` (mortgage only, as the building file prints it)
       // and `walt`, the same readers the new shell's holdings table uses.
@@ -344,7 +345,7 @@ export function PortfolioPage() {
             <tr><td>Cost basis</td><td className="n">{usd(cost)}</td></tr>
             <tr><td>Unrealized gain</td><td className={"n" + (gain < 0 ? " neg" : "")}>{usdSigned(gain)}, {cost > 0 ? pctSigned(gain / cost, 0) : "0%"}</td></tr>
             {/* PER FOOT (owner, 2026-11-30): what the book is worth a foot against what it cost. */}
-            {builtSf > 0 && <tr><td>Value/GSF</td><td className="n">${(built.reduce((a, r) => a + r.v, 0) / builtSf).toFixed(0)}, cost ${(built.reduce((a, r) => a + r.h.costBasis, 0) / builtSf).toFixed(0)}</td></tr>}
+            {builtSf > 0 && <tr><td>Value/GSF</td><td className="n">${(built.reduce((a, r) => a + r.v, 0) / builtSf).toFixed(0)}, cost ${(built.reduce((a, r) => a + costPaid(r.h), 0) / builtSf).toFixed(0)}</td></tr>}
           </tbody>
         </table>
         {exposure.roll > 0 && (

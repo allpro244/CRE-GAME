@@ -56,6 +56,7 @@ export function holdingDeskSig(g: GameState | null | undefined, bbl: string): st
     h?.condIdx,
     h?.boughtM,
     h?.costBasis,
+    h?.swapGain,
     h?.assessed,
     h?.taxAppeal ? `${h.taxAppeal.filedM}:${h.taxAppeal.decideM}:${h.taxAppeal.target}:${h.taxAppeal.odds}` : "",
     h?.lastTaxAppealM ?? "",

@@ -84,6 +84,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         let h = s.holdings.get_mut(&bbl).unwrap();
         credit::hold_mark(month.0, h);
         h.costBasis = JsNum(round(h.costBasis.0 * (1.0 - cap_share) + q.price));
+        h.swapGain = h.swapGain.map(|g| JsNum(round(g.0 * (1.0 - cap_share))));
         s.recaps.get_or_insert_with(Vec::new).push(GameStateRecapsItem { bbl: bbl.clone(), m: month, value: JsNum(q.appraisal) });
         syndicate::close_syndication(s, p, &bbl, true);
         Outcome { msg: Some(format!("Investors bought out for {}{}. You own 100%.", money(q.price),

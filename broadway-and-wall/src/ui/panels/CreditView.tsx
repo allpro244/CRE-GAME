@@ -1,6 +1,7 @@
 // The top of Capital, Lenders: how tight lending is and which way it is going, the best loan on your building against
 // a year ago with what changed it, and your loans coming due. Every number is the engine's own answer
 // (engine-rs/src/actions/creditreads.rs); the page only prints them. The lenders' table and files follow in BankProfile.
+import { costPaid } from "@/shared/value";
 import { useState } from "react";
 import { useStore } from "@/state/store";
 import { useNativeReads } from "@/state/nativeReads";
@@ -60,7 +61,7 @@ function BestLoan() {
   // the buildings that can carry a mortgage, the most valuable first
   const mine = Object.values(game.holdings).map((h) => ({ h, rec: resolveRec(parcels, game, h.bbl) }))
     .filter((x) => x.rec && x.rec.class !== "land" && x.rec.bldgArea > 0)
-    .sort((a, b) => (b.h.yrApprV ?? b.h.costBasis) - (a.h.yrApprV ?? a.h.costBasis));
+    .sort((a, b) => (b.h.yrApprV ?? costPaid(b.h)) - (a.h.yrApprV ?? costPaid(a.h)));
   const bbl = mine.some((x) => x.h.bbl === pick) ? pick : mine[0]?.h.bbl ?? "";
   const c = bestLoanCompare(game, parcels, bbl);
   if (!c) return null;

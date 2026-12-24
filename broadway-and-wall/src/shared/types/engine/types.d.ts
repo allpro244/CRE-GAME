@@ -715,6 +715,8 @@ export interface Holding {
     bbl: string;
     boughtM: number;
     costBasis: number;
+    /** The gain a 1031 exchange rolled into this deed: off its cost for tax, still part of what was paid (src/shared/value.ts costPaid). */
+    swapGain?: number;
     /** Paid construction cost pending completion. Excludes possession costs and deposit refunds. */
     renovationInProgress?: number;
     deprTaken?: number;

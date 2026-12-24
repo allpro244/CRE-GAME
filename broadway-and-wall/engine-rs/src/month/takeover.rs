@@ -104,7 +104,7 @@ pub fn takeover_development(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &st
     let remaining = cost + contingency + plan.lease_up;
     let months = max(3.0, round(plan.months * (1.0 - done)) + 2.0);
     let commitment = round(remaining * max(0.35, plan.ltc - 0.12));
-    let land_basis = s.holdings.get(bbl).map_or(plan.land_basis, |h| h.costBasis.0);
+    let land_basis = s.holdings.get(bbl).map_or(plan.land_basis, super::credit::cost_paid);
     let mut j = serde_json::json!({
         "bbl": bbl, "use": half.r#use, "mix": plan.mix, "sf": half.sf.0, "floors": floors,
         "costTotal": remaining, "hardCost": round(remaining * 0.8), "contract": "gmp", "landBasis": land_basis,

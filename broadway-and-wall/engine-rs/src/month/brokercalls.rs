@@ -46,7 +46,7 @@ pub fn is_cold(s: &GameState, id: &str) -> bool {
 /// actions.ts netWorthLike: cash plus equity at cost.
 fn net_worth_like(s: &GameState) -> f64 {
     let mut n = s.cash.0;
-    for (_, h) in s.holdings.0.iter() { n += max(0.0, h.costBasis.0 - h.loan.val().map_or(0.0, |l| l.balance.0)); }
+    for (_, h) in s.holdings.0.iter() { n += max(0.0, super::credit::cost_paid(h) - h.loan.val().map_or(0.0, |l| l.balance.0)); }
     n
 }
 fn is_built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan() }

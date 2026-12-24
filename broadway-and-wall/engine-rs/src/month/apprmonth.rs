@@ -26,7 +26,7 @@ pub fn annual_appraisals(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let bbls: Vec<String> = s.holdings.keys().map(|b| b.to_string()).collect();
     for b in &bbls {
         let h = s.holdings.get(b).unwrap().clone();
-        if h.yrApprY.is_none() && h.costBasis.0 > 0.0 && h.boughtM.0 >= y * 12.0 { continue; }
+        if h.yrApprY.is_none() && credit::cost_paid(&h) > 0.0 && h.boughtM.0 >= y * 12.0 { continue; }
         let Some(rec) = lots::resolve_rec(p, s, &mut snap.borrow_mut(), &h.bbl) else { continue };
         let v = round(credit::live_holding_value(s, &mut dv, &rec, &h));
         let hm = s.holdings.get_mut(b).unwrap();

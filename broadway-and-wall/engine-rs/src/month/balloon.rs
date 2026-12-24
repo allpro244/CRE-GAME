@@ -135,7 +135,7 @@ pub fn debt_collateral(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
     let value = cr::live_holding_value(s, dv, rec, h);
     let month = s.month.0;
     let fresh = h.deliveredM.is_none_or(|d| d.0 < h.boughtM.0);
-    let cost_cap = if fresh && month - h.boughtM.0 < REFI_SEASON_M && h.costBasis.0 > 0.0 { Some(h.costBasis.0) } else { None };
+    let cost_cap = if fresh && month - h.boughtM.0 < REFI_SEASON_M && cr::cost_paid(h) > 0.0 { Some(cr::cost_paid(h)) } else { None };
     let noi = match lots::resolve_rec(p, s, snap, &h.bbl) {
         None => 0.0,
         Some(r) if h.groundLeased == Some(true) => cr::owned_holding_noi_yr_from_rec(s, &r, h),

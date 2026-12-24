@@ -27,6 +27,7 @@
  * and every action is the store's own, so nothing here can disagree with
  * another screen.
  */
+import { costPaid } from "@/shared/value";
 import { ownedFigure } from "@/ui/kit/Owner";
 import { demandNow } from "@/iface/gen/demand";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
@@ -654,15 +655,15 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   const r = m?.roll ? occRead(rec, m.roll) : null;
   const mtm = m && m.inPlaceRent !== null && m.marketOnLet ? m.inPlaceRent / m.marketOnLet - 1 : null;
   const gapAsk = askGap(f);
-  const cost = h.costBasis + inJob;
-  const gain = h.costBasis > 0 ? (value + inJob) / cost - 1 : null;
+  const cost = costPaid(h) + inJob;
+  const gain = costPaid(h) > 0 ? (value + inJob) / cost - 1 : null;
   // WHICH NUMBER NET WORTH CARRIES (playtest O8, 2026-12-10: a lot read "Value
   // $2.03M" beside "Land value $1.16M" with nothing saying which counts). Value
   // is the appraisal of record (value.ts ownedHoldingValueFromRec): struck each
   // January and held all year, a deed bought since carried at what it cost
   // until its first January. Land value is today's live read of the dirt
   // (landValue), the number January's appraisal will strike on a plain lot.
-  const atCost = h.yrApprY === undefined && h.costBasis > 0;
+  const atCost = h.yrApprY === undefined && costPaid(h) > 0;
   // (a building is also appraised the month it opens, and a deed the month a ground lease or a demolition changes it)
   const basis = atCost ? "at cost until Jan" : `${monthLabel(h.yrApprM ?? 0).slice(0, 3)} appraisal`;
   const equityLine = ownedFigure(game, h, "Equity", equity, usd);
@@ -1254,7 +1255,7 @@ function DebtCardRaw({ f, game, parcels, onBench }: { f: FileRead; game: GameSta
             job.commitment > 0 && ["Drawn", `${usd(job.loanBalance)} of ${usd(job.commitment)}, ${job.ratePct.toFixed(2)}%`, { strong: true }],
             job.commitment > 0 && ["Interest reserve", `${usd(Math.max(0, job.interestReserve - job.reserveUsed))} left of ${usd(job.interestReserve)}`, { warn: job.interestReserve > 0 && job.reserveUsed >= job.interestReserve }],
             ["Equity spent", `${usd(job.equitySpent)} of ${usd(Math.max(job.equitySpent, job.equityBudget))}`, { strong: true }],
-            ["Land", usd(job.landBasis ?? h.costBasis)],
+            ["Land", usd(job.landBasis ?? costPaid(h))],
           ]} />
         </>
       ) : loan ? (

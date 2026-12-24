@@ -257,7 +257,7 @@ pub fn in_place_noi_as(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64,
 pub(super) fn owned_holding_value(s: &GameState, rec: &ParcelRecord, h: &Holding) -> f64 {
     let y = (s.month.0 / 12.0).floor();
     if h.yrApprY.is_some_and(|v| v.0 == y) { if let Some(v) = h.yrApprV { return v.0; } }
-    if h.yrApprY.is_none() && h.costBasis.0 > 0.0 { return h.costBasis.0; }
+    if h.yrApprY.is_none() && super::credit::cost_paid(h) > 0.0 { return super::credit::cost_paid(h); }
     super::lots::with_parcels(|p| {
         let mut sc = s.clone();
         let mut dv = super::streetmonth::DeskViews::new(p);

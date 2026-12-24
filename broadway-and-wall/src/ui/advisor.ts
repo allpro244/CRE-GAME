@@ -3,6 +3,7 @@
 // second opinion about a figure already on the card, never an instruction.
 // Every function here returns null when there is nothing worth saying,
 // because a desk that talks on every card is a desk nobody listens to.
+import { costPaid } from "@/shared/value";
 import type { GameState, Holding, Workout } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { saleClosesIntoExchange, saleProceedsToSeller } from "@/iface/gen/actions";
@@ -101,7 +102,7 @@ export function saleOfferRead(
     return w === "the same" ? `at ${what}` : `${w} ${what}`;
   };
   const p = saleProceedsToSeller(game, parcels, h, offer.price);
-  const cost = h.costBasis > 0 ? `, ${against(h.costBasis, "your cost")}` : "";
+  const cost = costPaid(h) > 0 ? `, ${against(costPaid(h), "your cost")}` : "";
   const tax = saleClosesIntoExchange(game, h, p.tax)
     ? ` A 1031 exchange defers the ${usd(p.tax)} tax if you buy within 6 months.`
     : "";

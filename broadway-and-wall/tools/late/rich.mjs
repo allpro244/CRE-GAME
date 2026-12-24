@@ -15,6 +15,7 @@ const { loadCity, appWhere } = await import("../../test/city.mjs");
 const { CITY_PLAN } = await import("../../src/citygen/index.mjs");
 const E = await rsEngine();
 const ECON = Number(process.env.ECON ?? 12007), YEARS = Number(process.env.YEARS ?? 60), PLAN = process.env.PLAN ?? "rich";
+const START = Number(process.env.START ?? 2.5) * 1e6;   // the setup page offers $1M to $20M
 const OUT = process.env.OUT ?? "/tmp/late"; mkdirSync(OUT, { recursive: true });
 const name = `${process.env.BW_SIZE}-${ECON}-${PLAN}`, rowsF = join(OUT, name + ".jsonl"), logF = join(OUT, name + ".log");
 const city = loadCity(0, E.normalizeParcels), { parcels: P, bbls: B, adjacency: A } = city;
@@ -22,7 +23,7 @@ const M = (n) => `${n < 0 ? "-" : ""}$${(Math.abs(n) / 1e6).toFixed(1)}M`;
 let g;
 if (process.env.FROM) g = JSON.parse(readFileSync(process.env.FROM, "utf8"), reviver).state;
 else {
-  g = E.firstListings(E.newGame(ECON, P, 2.5e6, undefined, appWhere(city)), P, B);
+  g = E.firstListings(E.newGame(ECON, P, START, undefined, appWhere(city)), P, B);
   g = { ...g, cityIsland: city.city, citySeed: city.seed, citySize: city.size, cityDev: process.env.BW_DENSITY, cityPlan: CITY_PLAN,
     cityParks: "medium", cityStreets: "natural", cityLots: B.length, autoLeaseNew: true };
   writeFileSync(rowsF, ""); writeFileSync(logF, "");
@@ -55,7 +56,7 @@ function scheme(b, basis, budget) {
       if (!p || !Number.isFinite(p.hurdleRatio) || p.hurdleRatio < 1.05) continue;
       if (p.equity + p.pointsCost + p.costTotal * 0.05 > budget) continue;
       // dollars made, not the ratio: a rich builder wants the big one
-      const gain = p.costTotal * (p.hurdleRatio - 1);
+      const gain = nw() < 10e6 ? p.hurdleRatio : p.costTotal * (p.hurdleRatio - 1);
       if (!best || gain > best.gain) best = { use, fl, cov, gain, h: p.hurdleRatio, eq: p.equity, cost: p.costTotal };
     }
   }
@@ -109,7 +110,7 @@ function month() {
   }
   // listed lots, and once a quarter owners of lots, dearest first once rich
   if (jobs().length < maxJobs() && spare() > 0.15e6) {
-    const lots = g.listings.filter((l) => !g.holdings[l.bbl] && !l.halfBuilt && isLand(l.bbl) && l.ask < spare() * 0.6 && (mem.tried[l.bbl] ?? -99) < g.month - 6).sort((a, b) => b.ask - a.ask).slice(0, 8);
+    const lots = g.listings.filter((l) => !g.holdings[l.bbl] && !l.halfBuilt && isLand(l.bbl) && l.ask < spare() * 0.6 && (mem.tried[l.bbl] ?? -99) < g.month - 6).sort((a, b) => b.ask - a.ask).slice(0, 14);
     for (const l of lots) {
       if (jobs().length >= maxJobs()) break;
       mem.tried[l.bbl] = g.month;
@@ -118,7 +119,8 @@ function month() {
     }
     if (g.month % 2 === 0) {
       const listed = new Set(g.listings.map((l) => l.bbl));
-      const cand = B.filter((b) => !g.holdings[b] && !listed.has(b) && isLand(b) && P[b].lotArea > (rich ? 8000 : 2500) && (mem.tried[b] ?? -99) < g.month - 24 && !g.developments[b] && !g.merged?.[b]).slice(0, 400).sort((a, b) => P[b].lotArea - P[a].lotArea).slice(0, 3);
+      const wide = B.length < 2000 ? 6 : 2;
+      const cand = B.filter((b) => !g.holdings[b] && !listed.has(b) && isLand(b) && P[b].lotArea > (rich ? 6000 : 2000) && (mem.tried[b] ?? -99) < g.month - 24 && !g.developments[b] && !g.merged?.[b]).filter((b, i, all) => all.length < 40 || (i * 7919 + g.month * 104729) % all.length < 40).map((b) => { const lr = E.landRead(P[b], g.econ); return [b, lr.builder > lr.psf ? lr.builder * P[b].lotArea : 0]; }).filter((x) => x[1] > 0 && x[1] < spare()).sort((a, b) => b[1] - a[1]).slice(0, wide).map((x) => x[0]);
       for (const b of cand) {
         mem.tried[b] = g.month;
         const r = E.approachOwner(g, P, A, b); if (r.err) continue;
@@ -130,7 +132,8 @@ function month() {
     }
   }
   // rich: buildings at or under their appraisal, the biggest it can carry first, up to four a month
-  if (rich) {
+  // (from $8M on when cash sits idle: a third of net worth uninvested)
+  if (rich || nw() > 8e6 && spare() > 0.25 * nw()) {
     let n = 0;
     const c = g.listings.filter((l) => !g.holdings[l.bbl] && !l.halfBuilt && !isLand(l.bbl) && l.ask * 0.5 < spare() && l.ask > 0.0005 * nw()).sort((a, b) => b.ask - a.ask).slice(0, 14);
     for (const l of c) {

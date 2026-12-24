@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "2321f868089efa6f",
+  "fnv": "5077182a08e3b206",
   "month": 1,
   "cash": 2505701,
-  "why": "#1992: a worker loses a job once, to the national rate or to a firm's cut"
+  "why": "#1996: a firm that builds prices a lot as if it starts now"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "7b850d00e5c52cc4",
+  "fnv": "d03708a0fb90f6e8",
   "month": 13,
   "cash": 1856760.0278334427,
-  "why": "#1994: a firm that keeps a building still owes the tax of its later sale"
+  "why": "#1996: a firm that builds prices a lot as if it starts now"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "1636b2a19045d192",
+  "fnv": "dd5a6eba3d59a002",
   "month": 61,
   "cash": 1978057.8807033922,
-  "why": "#1994: a firm that keeps a building still owes the tax of its later sale"
+  "why": "#1996: a firm that builds prices a lot as if it starts now"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "97bcbeeae5f56b21",
+  "fnv": "42253f4eda7abf3d",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#1994: a firm that keeps a building still owes the tax of its later sale"
+  "why": "#1996: a firm that builds prices a lot as if it starts now"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "aad1c2bcc201d492",
+  "fnv": "f2d54c68270f1fdd",
   "month": 240,
   "cash": 137929.68396876563,
-  "why": "#1994: a firm that keeps a building still owes the tax of its later sale"
+  "why": "#1996: a firm that builds prices a lot as if it starts now"
  }
 }

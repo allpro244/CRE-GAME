@@ -374,7 +374,7 @@ pub fn conveyed_vessel<'a>(s: &'a GameState, rec: &ParcelRecord, distress: bool,
                 let (a, b) = if distress { (-0.38, -0.16) } else { (-0.05, 0.04) };
                 min(0.99, max(0.12, occ_mkt + (a + (b - a) * u)))
             });
-            v.res_rent_psf = Some(holding::flats_mark_psf(rec, e, &v));
+            v.res_rent_psf = holding::street_flats_psf(e, &rec.bbl).or_else(|| Some(holding::flats_mark_psf(rec, e, &v)));
         }
         if rec.class != AssetClass::Land && lots::commercial_share(rec) > 0.02 {
             if let Some(st) = e.streetRolls.as_ref().and_then(|m| m.get(&rec.bbl)) { v.tenants = &st.t; }

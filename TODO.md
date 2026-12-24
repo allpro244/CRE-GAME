@@ -23,9 +23,14 @@ Engine needs, found from the screens:
 - [ ] Next and Previous on a building for sale (click count 10).
 - [ ] The cards, the month's message and the T key were seen in a cloud browser with the native engine behind the page, not yet in the Windows app.
 
+## Engine faults left over (2026-12-24, FINDINGS_BREAKAGES.md, FINDINGS_NUMBER_MISMATCHES.md)
+- [ ] Private owners' own accounts, and a building whose owner has not sent its rent roll, still read apartments at the market's rent (`engine-rs/src/month/holderfloor.rs` `holder_accounts`, `streetloans.rs`). Shops and offices there are read off the market too.
+- [ ] 23 cents of cash moved with no line in the books in one month of 1,200 (month 848 of a 100 year game). Not traced.
+- [ ] A relief request stays up a month for a building sold that month. Harmless.
+
 ## Buying and building screens, open since 2026-12-24
 - [ ] "One tenant has 100% of the leased space" on a loan leaves out the apartments: say "of the commercial space" where the building has them (`engine-rs/src/month/balloon.rs`, `collateral_haircut_why`; mismatch 13).
-- [ ] The buying page's cash flow and debt service read the listing's apartment rent, which is market rent and not what the tenants pay (mismatch 1, an engine fix under way). They come right with it.
+- [x] The buying page's cash flow and debt service read the apartment rent the tenants pay (mismatch 1, #1984).
 - [ ] A buyer that withdraws as you accept says only "withdrew". The reason goes to the news alone (`engine-rs/src/actions/sell.rs`, `take_bid`: "Price or financing no longer works").
 - [ ] The Sell panel can't say how far bids run under appraisal: sales are recorded without the appraisal of the day.
 

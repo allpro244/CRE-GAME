@@ -136,7 +136,7 @@ impl PortfolioQuoteFull {
             if rec.class == AssetClass::Land || !truthy(Some(rec.bldgArea)) { return a; }
             let share = if self.sum > 0.0 { v / self.sum } else { 1.0 / n };
             let px = max(1.0, round(ask * share));
-            let d = holding::Disclosure { roll: Some(&h.tenants), occ: h.occ.map(|x| x.0), cond: Some(h.condition.as_str()), cond_idx: None, res_rent_psf: None };
+            let d = holding::Disclosure { roll: Some(&h.tenants), occ: h.occ.map(|x| x.0), cond: Some(h.condition.as_str()), cond_idx: None, res_rent_psf: h.resRentPsf.map(|v| v.0) };
             let x = holding::holding_noi_yr(rec, &s.econ, &holding::as_if_owned(s, bbl, px, &d, rec), s.month.0);
             a + max(0.0, x)
         })

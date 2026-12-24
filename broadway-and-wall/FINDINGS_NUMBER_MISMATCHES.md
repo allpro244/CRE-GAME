@@ -27,10 +27,10 @@ File paths are under `broadway-and-wall/`. `panels/` means `src/ui/panels/`.
 
 | Finding | Fixed in |
 |---|---|
-| 1. Apartments for sale show market rent |  |
+| 1. Apartments for sale show market rent | #1984 |
 | 2. Leasing counts apartments at market rent |  |
 | 3. Books, debt in the facility |  |
-| 4. Average pay |  |
+| 4. Average pay | Not a fault: two currencies. The page says so since #1984 |
 | 5. What you owe, with a fund |  |
 | 6. Competitors overstates your debt |  |
 | 7. A loan offer's LTV and minimum DSCR | #1979 |
@@ -92,6 +92,8 @@ File paths are under `broadway-and-wall/`. `panels/` means `src/ui/panels/`.
 - **Fix:** use `deedDebtService(...).debt` (`src/ui/deedMarks.ts:63`), which already shares the facility out.
 
 ### 4. "Average pay" has two very different answers
+
+**Checked while fixing (#1984): both figures are right.** Every game draws its own price level (`econ.priceLevel`, 0.30 in run seed 4242), and Economy is in that game's dollars. Rankings puts the town beside 32 real cities, so it is in real US dollars of 2000, pay and rent alike. Feeding Economy's figure into Rankings, as proposed below, was tried: it set a town's dollars against real ones and put 2 bed rent at 75% of pay. The page now says which dollars it uses.
 
 | Same month | City, Markets, Economy | City, Rankings |
 |---|---|---|

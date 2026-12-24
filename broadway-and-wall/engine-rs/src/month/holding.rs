@@ -149,6 +149,14 @@ pub fn flats_ask_psf(rec: &ParcelRecord, e: &Econ, h: &Holding) -> f64 {
     let px = if h.flatsPricing == Some(crate::state::types::HoldingFlatsPricing::Office) { h.flats.as_ref().and_then(|f| f.px).map(|v| v.0) } else { None };
     flats_mark_psf(rec, e, &HoldView::of(h)) * match px { Some(p) if p.is_finite() => crate::fmath::exp(p), _ => 1.0 }
 }
+/// What the tenants in a street building's flats really pay, $/sf a year: their leases, as the town keeps them
+/// (Econ.flatRolls), the reading an owner's own building has (households.rs, `resRentPsf`). None where the town keeps no
+/// leases of the building, or nobody is home.
+pub fn street_flats_psf(e: &Econ, bbl: &str) -> Option<f64> {
+    let l = e.flatRolls.as_ref()?.get(bbl)?.l.as_ref()?;
+    let (sf, rent) = l.iter().fold((0.0, 0.0), |a, x| (a.0 + x.sf.0, a.1 + x.sf.0 * x.rent.0));
+    if sf > 0.0 { Some(crate::jsnum::fixed(rent / sf, 4)) } else { None }
+}
 /// flatsRollPsf
 pub fn flats_roll_psf(rec: &ParcelRecord, e: &Econ, h: &HoldView) -> f64 { h.res_rent_psf.unwrap_or_else(|| flats_mark_psf(rec, e, h)) }
 

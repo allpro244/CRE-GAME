@@ -57,7 +57,7 @@ fn build_rent_roll(s: &mut GameState, rec: &ParcelRecord, vessel: &Holding, dist
         out.occ = Some(occ);
         let mut v = vessel.clone();
         v.occ = Some(JsNum(occ));
-        out.res_rent_psf = Some(holding::flats_mark_psf(rec, &s.econ, &HoldView::of(&v)));
+        out.res_rent_psf = holding::street_flats_psf(&s.econ, &rec.bbl).or_else(|| Some(holding::flats_mark_psf(rec, &s.econ, &HoldView::of(&v))));
     }
     if !lots::is_commercial(rec) { return out; }
     if let Some(t) = current_roll(s, rec) { out.tenants = t; }

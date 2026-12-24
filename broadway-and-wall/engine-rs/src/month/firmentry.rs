@@ -398,6 +398,8 @@ fn close_sponsor_fund(s: &mut GameState, i: usize, equity: f64, target: f64, ids
         r.uncalled = Some(JsNum(max(0.0, r.uncalled.map_or(0.0, |v| v.0)) + uncalled));
         r.fundSize = Some(JsNum(equity));
     }
+    let kind = capital_of(s, &s.rivals[i]);
+    super::fundlimits::bind_firm(&mut s.rivals[i], &kind);
     start_fund_clock(s, i);
     let funds = {
         let r = &mut s.rivals[i];
@@ -689,6 +691,7 @@ pub fn maybe_new_firm(s: &mut GameState) {
         "bornM": s.month, "uncalled": uncalled, "fundSize": equity, "fundDeployed": 0 });
     if let Some(sf) = spawned_from { v["spawnedFrom"] = sf; }
     let i = push_rival(s, v);
+    super::fundlimits::bind_firm(&mut s.rivals[i], kind);
     let pool_cap = { let pc = &investors::investor_pool(s).cap; raise_ids.iter().fold(0.0, |a, id| a + max(0.0, pc.get(id).map_or(0.0, |v| v.0))) };
     {
         let mut r = s.rivals[i].clone();

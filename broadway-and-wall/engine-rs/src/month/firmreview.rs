@@ -467,17 +467,19 @@ fn firm_dev_review<'a>(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&
         let d = b.surplus / max(1.0, a.eq) - a.surplus / max(1.0, b.eq);
         if d != 0.0 && !d.is_nan() { d } else if a.c.bbl.encode_utf16().lt(b.c.bbl.encode_utf16()) { -1.0 } else { 1.0 }
     });
+    let mut jobs = super::fundlimits::firm_job_room(s, &s.rivals[ri]);
+    let deal_most = super::fundlimits::firm_deal_room(s, &s.rivals[ri], false);
     let mut deployable = { let town = super::maturities::Town::new(s, p); super::position::deployable(s, &town, &s.rivals[ri]) };
     let mut signed = false;
     for c in cands {
         let no_room = super::room::dev_room(s, &s.rivals[ri], month, None) <= 0.0;
-        let no_money = c.eq > deployable || (lone && !(c.plan.commitment > 0.0) && c.plan.equity > deployable);
+        let no_money = c.eq > min(deployable, min(jobs, deal_most)) || (lone && !(c.plan.commitment > 0.0) && c.plan.equity > deployable);
         if no_room || no_money {
             if c.deal.short && !no_room && !(c.plan.equity * c.deal.g0 > deployable) { super::ownsites::pool_held(s); }
             note_opening(s, &c.c.bbl, c.plan.basis_total, c.plan.ltc, Some(c.c.land));
             continue;
         }
-        if commit_plan(s, Some(ri), &c.c, &rid, 0.0, false, true) { deployable -= c.eq; signed = true; }
+        if commit_plan(s, Some(ri), &c.c, &rid, 0.0, false, true) { deployable -= c.eq; jobs -= c.eq; signed = true; }
     }
     signed
 }

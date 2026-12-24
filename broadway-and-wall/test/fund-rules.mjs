@@ -1,11 +1,12 @@
 // YOUR FUND'S RULES (FUND_SYSTEM_PLAN.md, "Now: make it better"): its reserve, its limits, what a kept deal costs, bills
-// nobody lends it the money for, the clawback, and its end (sell, buy at appraisal once offered, or to the investors).
+// nobody lends it the money for, the clawback, and its end (sell, buy at appraisal once offered, or to the investors);
+// and the same limits on the funds your competitors raise.
 // Every dollar is followed through each: your cash and the fund's move by what the books say.
 //   node test/fund-rules.mjs
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { creditEngine } from "./credit-engine.mjs";
-const E = await creditEngine();
+import { fixtureEngine } from "./fixture-engine.mjs";
+const E = await fixtureEngine();
 const { loadCity } = await import(join(dirname(fileURLToPath(import.meta.url)), "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 
@@ -155,6 +156,27 @@ console.log("\nthe end");
   const c0 = t.cash;
   E.windDownFund(t, parcels);
   ok("what is unsold when the extension ends goes to the investors, not to you", t.fund.settled && t.fund.inKind === 3 && fund.every((k) => !t.holdings[k]) && t.cash >= c0);
+}
+console.log("\ncompetitors");
+{
+  let g = start(), closed = 0, bound = 0;
+  const before = g.rivals.filter((r) => E.capitalRow(r.mind?.capital ?? "")?.life);
+  ok("a fund raised before the limits has none", before.length > 0 && before.every((r) => r.fundTerms === undefined && E.firmLimits(g, r)[0] === Infinity));
+  const r = clone(before[0]);
+  Object.assign(r, { fundSize: 20_000_000, cash: 50_000_000, fundTerms: undefined });
+  ok("...so its cash is what it can spend", E.firmLimits(g, r)[3] > 20_000_000, M(E.firmLimits(g, r)[3]));
+  r.fundTerms = 1;
+  const [deal, land, job, room] = E.firmLimits(g, r);
+  ok("one raised since puts 25% of it in one deal", deal === 5_000_000 && room === 5_000_000, `${M(deal)}, ${M(room)}`);
+  ok("...10% in vacant land, unless it was raised to buy land", land <= (r.mind.capital === "land_fund" ? 5_000_000 : 2_000_000), M(land));
+  ok("...and no job past a deal or 40%", job <= 5_000_000, M(job));
+  r.mind = { ...r.mind, ltvTarget: 0.8, ltvMax: 0.85 };
+  ok("...and borrows at most 70%", E.dealLtvCap(g, r) === 0.7, String(E.dealLtvCap(g, r)));
+  for (let m = 0; m < 72 && closed < 2; m++) {
+    g = E.advanceMonth(g, parcels, bbls, adjacency);
+    for (const x of g.rivals) if (x.fundM === g.month && E.capitalRow(x.mind.capital)?.life) { closed++; if (x.fundTerms === 1) bound++; }
+  }
+  ok("every fund they close from now on has them", closed > 0 && bound === closed, `${bound} of ${closed}`);
 }
 console.log(fails ? `\n${fails} failed` : "\nall passed");
 process.exit(fails ? 1 : 0);

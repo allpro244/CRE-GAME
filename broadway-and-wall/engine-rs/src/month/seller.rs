@@ -178,6 +178,9 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
         gains_tax_on(s, lp, r, bbl, Some(rec), in_use) * share
     };
     let keep = max(0.0, in_use - carry_cost - put_off) + gains_tax_on(s, lp, r, bbl, Some(rec), in_use) + firmplans::street_sale_cost(in_use, s) + super::rivaldebt::exit_penalty(s, r, bbl) + redeploy_cost(s, r, in_use);
+    // TRIAL "due": past its planned hold a firm takes what it reads the market at, and no longer weighs another year
+    let due = super::trial::on("due") && matches!(&mind::mind_of(s, r).holdYears, crate::state::Nullable::Val(y) if deed_held_m(s, r, bbl) >= 12.0 * y.0);
+    let keep = if due { min(keep, read) } else { keep };
     let reserve = rnd(max(clear, keep));
     Terms { reserve, ask: rnd(max(reserve, keep)), in_use, read }
 }

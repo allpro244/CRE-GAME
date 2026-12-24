@@ -17,6 +17,7 @@ import { usd } from "@/ui/format";
 import { PrivateOffer, RefiSection } from "@/ui/panels/RefiDesk";
 import { Gloss } from "@/ui/Glossary";
 import { CreditLine } from "@/ui/panels/CreditLineDesk";
+import { DebtAhead } from "@/ui/panels/DebtAhead";
 import { MaturityWall } from "@/ui/rollups/MaturityWall";
 import { YourCash } from "@/ui/panels/BanksDesk";
 import { tabCounts } from "@/ui/desks";
@@ -203,6 +204,7 @@ export function DebtPage() {
   const refiRef = useRef<HTMLDivElement>(null);
   const showRefi = () => refiRef.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   useEffect(() => { if (refiRow) showRefi(); }, [refiRow]);
+  const pickLoan = (bbl: string | null) => (bbl ? (bbl === refiRow ? showRefi() : setRefiRow(bbl)) : useStore.setState({ pageJump: "Portfolio facility" }));
   // Links on other pages still ask for these sections by their old names.
   const pageJump = useStore((s) => s.pageJump);
   useEffect(() => { if (pageJump === "The maturity wall") useStore.setState({ pageJump: "Loans due" }); if (pageJump === "Loan by loan") useStore.setState({ pageJump: "Loans" }); }, [pageJump]);
@@ -397,6 +399,8 @@ export function DebtPage() {
         <YourCash />
       </div>
 
+      <DebtAhead onPick={pickLoan} />
+
       {/* ---- every loan, one row each ---------------------------------- */}
       {/* FIRST, because it is the page: each loan against its own covenants
           (the engine's `dscr` / `ltv`, the same reads the quarterly test
@@ -585,7 +589,7 @@ export function DebtPage() {
           two (each segment wears its building's coverage) and now carries the
           construction loans the ladder used to add, so it is the only one. */}
       {agg.bal > 0 || Object.values(game.developments ?? {}).some((d) => d.loanBalance > 0)
-        ? <MaturityWall onPick={(bbl) => (bbl ? (bbl === refiRow ? showRefi() : setRefiRow(bbl)) : useStore.setState({ pageJump: "Portfolio facility" }))} />
+        ? <MaturityWall onPick={pickLoan} />
         : <><div className="page-section">Loans due by year</div><div className="dim">None</div></>}
 
       {/* THE CURE IS YOURS TO CHOOSE (owner playthrough, Nov 2026: cash was taken with no choice), and

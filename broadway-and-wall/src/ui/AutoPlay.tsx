@@ -68,7 +68,8 @@ export default function AutoPlay() {
           // clock stops on a headline beat — a firm going under, falling into
           // crisis, a tower topping out — at most three a quarter.
           if (next.spectator) {
-            const beats = beatsBetween(prev, next);
+            const beats = await settleReads(() => beatsBetween(prev, next), () => useStore.getState().game === next) ?? [];
+            if (cancelled) return;
             const q = Math.floor(next.month / 3);
             if (beatBudget.q !== q) { beatBudget.q = q; beatBudget.n = 0; }
             if (beats.length && beatBudget.n < 3) {

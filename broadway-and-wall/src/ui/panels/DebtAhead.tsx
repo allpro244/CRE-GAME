@@ -1,0 +1,87 @@
+import { useMemo, useState } from "react";
+import { useStore } from "@/state/store";
+import { monthLabel } from "@/shared/types";
+import { ratioOf } from "@/state/moneyAhead";
+import { useNativeReads } from "@/state/nativeReads";
+import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
+import { placeName } from "@/ui/placeName";
+import { debtAhead, shortOf } from "@/ui/debtAhead";
+import { usd } from "@/ui/format";
+
+const SHOW = 5;
+
+/** The next three years: cash after the loans that come due, those loans with what would replace them, and loans near a limit. */
+export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) {
+  useNativeReads();
+  const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels)!;
+  const [allDue, setAllDue] = useState(false);
+  const [allNear, setAllNear] = useState(false);
+  const { value: a, pending } = useMemo(() => withReadStatus(() => debtAhead(game, parcels)), [nativeReadsVersion(), game, parcels]);
+  // NOTHING COMING, NOTHING SAID: a firm with long loans and room on each has no use for the table
+  if (!a.due.length && !a.near.length) return null;
+  if (pending) return <><div className="page-section">Next 3 years</div><div className="dim">Loading</div></>;
+  const name = (bbl: string | null) => (bbl ? placeName(parcels[bbl]?.address, bbl) : "Portfolio facility");
+  const jobs = a.years.some((y) => y.jobs >= 1), tests = a.years.some((y) => y.tests >= 1);
+  const due = allDue ? a.due : a.due.slice(0, SHOW), near = allNear ? a.near : a.near.slice(0, SHOW);
+  const more = (n: number, all: boolean, set: (v: boolean) => void) => n > SHOW
+    && <button type="button" className="btn btn-sm" onClick={() => set(!all)}>{all ? "Show fewer" : `Show all ${n}`}</button>;
+  return (
+    <>
+      <div className="page-section">Next 3 years, at today's rents and rates</div>
+      <div className="tb-scroll"><table className="tb">
+        <thead><tr>
+          <th>Year to</th><th className="n">Loans due</th><th className="n">Owed</th><th className="n">New loans</th><th className="n">You repay</th>
+          {tests && <th className="n">Loan tests</th>}{jobs && <th className="n">Construction</th>}<th className="n">Firm cash flow</th><th className="n">Cash at end</th>
+        </tr></thead>
+        <tbody>
+          {a.years.map((y) => (
+            <tr key={y.toM}>
+              <td>{monthLabel(y.toM)}</td>
+              <td className="n">{y.due || "None"}</td>
+              <td className="n">{y.owed > 0 ? usd(y.owed) : ""}</td>
+              <td className="n">{y.owed > 0 ? usd(y.loans) : ""}</td>
+              <td className={"n" + (y.short >= 1 ? " neg" : "")}>{y.short >= 1 ? usd(y.short) : ""}</td>
+              {tests && <td className="n">{y.tests >= 1 ? usd(y.tests) : ""}</td>}
+              {jobs && <td className="n">{y.jobs >= 1 ? usd(y.jobs) : ""}</td>}
+              <td className={"n" + (y.flow < 0 ? " neg" : "")}>{usd(y.flow)}</td>
+              <td className={"n" + (y.cash < 0 ? " neg" : "")}><b>{usd(y.cash)}</b></td>
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+      {due.length > 0 && <div className="tb-scroll" style={{ marginTop: 16 }}><table className="tb">
+        <thead><tr><th>Loan due</th><th>Due</th><th className="n">Owed</th><th className="n">New loan</th><th>Lender</th><th className="n">Rate now</th><th className="n">New rate</th><th className="n">You repay</th><th /></tr></thead>
+        <tbody>
+          {due.map((d) => (
+            <tr key={d.bbl ?? "facility"}>
+              <td>{name(d.bbl)}</td>
+              <td>{monthLabel(d.dueM)}</td>
+              <td className="n">{usd(d.owed)}</td>
+              <td className={"n" + (d.net === null ? " neg" : "")}>{d.net === null ? "None" : usd(d.loan)}</td>
+              <td>{d.lender}</td>
+              <td className="n">{d.wasPct.toFixed(2)}%</td>
+              <td className="n">{d.ratePct !== null ? `${d.ratePct.toFixed(2)}%` : ""}</td>
+              <td className={"n" + (shortOf(d) >= 1 ? " neg" : "")}>{shortOf(d) >= 1 ? usd(shortOf(d)) : ""}</td>
+              <td className="n"><button type="button" className="btn btn-sm" onClick={() => onPick(d.bbl)}>{d.bbl ? "Refinance" : "Open facility"}</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>{more(a.due.length, allDue, setAllDue)}</div>}
+      {near.length > 0 && <div className="tb-scroll" style={{ marginTop: 16 }}><table className="tb">
+        <thead><tr><th>Loan near its limit</th><th>Test</th><th className="n">Today</th><th className="n">Limit</th><th className="n">Paydown to pass</th></tr></thead>
+        <tbody>
+          {near.map((l) => (
+            <tr key={l.bbl}>
+              <td><button type="button" className="tb-link" onClick={() => useStore.getState().openProperty(l.bbl, "money")}>{name(l.bbl)}</button></td>
+              <td>{l.kind}</td>
+              <td className={"n" + (l.failing ? " neg" : "")}>{ratioOf(l.kind, l.at)}</td>
+              <td className="n">{l.kind === "DSCR" ? "Min" : "Max"} {ratioOf(l.kind, l.limit)}</td>
+              <td className={"n" + (l.cure > 0 ? " neg" : "")}>{l.cure > 0 ? usd(l.cure) : "None"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>{more(a.near.length, allNear, setAllNear)}</div>}
+    </>
+  );
+}

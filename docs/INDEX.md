@@ -38,6 +38,7 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - Retiring the TypeScript engine (inventory of its users, order, estimates, risks): `broadway-and-wall/TS_RETIRE_PLAN.md`.
 - Firms underwrite every listing / buyer screen and team reads / the listing-pricing share of a month: `broadway-and-wall/BUYER_SCREEN_PLAN.md` (approved and landed 2026-12-11).
 - What a first time player ran into, ranked, with what is fixed (2026-12-24): `broadway-and-wall/FINDINGS_FIRST_TIME_PLAYER.md`; clicks for the common jobs: `broadway-and-wall/FINDINGS_CLICKS.md`.
+- Why a small town stops trading and which change keeps it alive, with seven trials behind switches (2026-12-24, study only): `broadway-and-wall/FINDINGS_TOWN_MARKET.md`.
 - Getting rich by any means (every strategy against buy and hold, exploits with fixes, bugs with steps, 2026-12-23): `broadway-and-wall/PLAYTEST_RICHES.md`.
 - Figures that disagree between screens (24, with the right one, the cause and which PR fixed it, 2026-12-24): `broadway-and-wall/FINDINGS_NUMBER_MISMATCHES.md`.
 - What is wrong on each screen, checked, with the fix (screen, problem, severity, fix; 375 rows, 2026-12-22): `ui-revamp/SCREEN_FINDINGS.md`.

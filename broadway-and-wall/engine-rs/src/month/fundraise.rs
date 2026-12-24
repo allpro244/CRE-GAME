@@ -51,11 +51,11 @@ pub fn ff_available(s: &GameState) -> f64 {
 pub fn player_band(s: &GameState) -> &'static str { s.reputation.as_ref().map_or("Unknown", |r| r.band.as_str()) }
 
 /// fund.ts FUND_GP_COINVEST, FUND_LIFE_M; rivals.ts RAISE_M.
-const FUND_GP_COINVEST: f64 = 0.03;
+pub(crate) const FUND_GP_COINVEST: f64 = 0.03;
 pub(crate) const FUND_LIFE_M: f64 = 120.0;
 /// The part of the investors' money called the day the fund closes.
 pub(crate) const FIRST_CALL: f64 = 0.25;
-const RAISE_M: f64 = 14.0;
+pub(crate) const RAISE_M: f64 = 14.0;
 
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
     s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None });

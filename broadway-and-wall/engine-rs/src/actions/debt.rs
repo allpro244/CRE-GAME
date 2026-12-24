@@ -112,6 +112,15 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             });
             ret(v)
         }
+        // read only: what the pool's tests would take from cash on today's readings (month/facility.rs cure_of)
+        "facilityCureNeed" => {
+            let v = with_town(s, |s, dv, p, snap| {
+                if s.facility.is_none() { return 0.0; }
+                let (value, noi, dscr, ltv) = crate::month::facility::facility_metrics(s, dv, p, snap);
+                crate::month::facility::cure_of(s, value, noi, dscr, ltv)
+            });
+            ret(serde_json::json!(v))
+        }
         "facilityDrawTerms" => {
             let (draw, rate, io, am, noi, value) = (num(args, 0), num(args, 1), num(args, 2), num(args, 3), num(args, 4), num(args, 5));
             let pmt = crate::month::facility::facility_pmt(draw, rate, io, am);

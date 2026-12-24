@@ -20,7 +20,7 @@ import { cannotSign, letterRead, loiMarketPsf, signingFunds, signingWords, stran
 import { currentAskPsfYr } from "@/iface/gen/absorption";
 import { dominantUse } from "@/iface/gen/mix";
 import { ASK_GAP_BAD } from "@/ui/panels/file/read";
-import { contractLastM, loanTests, ratioOf, testLine } from "@/state/moneyAhead";
+import { contractLastM, loanName, loanTests, POOL, ratioOf, testLine } from "@/state/moneyAhead";
 import type { MonthNote } from "@/state/moneyCards";
 import { buyBoxSet, suggestBuyBox } from "@/iface/gen/buybox";
 import { fundableNow } from "@/iface/gen/credit";
@@ -125,7 +125,7 @@ function urgentKey(key: string): boolean {
   if (head === "cash" || head === "cash-runway" || head === "line-over" || head === "fund-short") return true;
   // A loan that will roll on its own is a notice, not an emergency.
   if (head === "balloon") return !key.includes(":far") && !key.endsWith(":rolls");
-  if (head === "facility-balloon") return key.endsWith(":near");
+  if (head === "facility-balloon" || head === "fund-close") return key.endsWith(":near");
   return false;
 }
 
@@ -302,13 +302,13 @@ export function buildDocket(
   // for loan to value (moneyAhead.ts), and is red: it cannot be put off, because the test will not be.
   if (parcels) {
     for (const t of loanTests(game, parcels)) {
-      const loan = game.holdings[t.bbl].loan!, key = `loan-test:${t.bbl}`;
+      const pool = t.bbl === POOL, paid = pool ? 0 : game.holdings[t.bbl].loan!.curedPaid, key = `loan-test:${t.bbl}`;
       items.push({
-        key, attnKey: key, cat: "capital", bbl: t.bbl,
+        key, attnKey: key, cat: "capital", bbl: pool ? undefined : t.bbl,
         urgent: game.noAutoCure ? undefined : true,
         due: t.testM - 1,
-        title: testLine(t, addr(t.bbl), !game.noAutoCure),
-        sub: `${t.kind} ${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}. ${game.noAutoCure ? "Automatic paydown is off" : t.need > t.have ? "If short, nothing is paid and the lender sweeps cash flow" : "Paid automatically. Pay down, refinance or sell first"}${loan.curedPaid ? `. ${usd(loan.curedPaid)} paid so far` : ""}`,
+        title: testLine(t, loanName(t.bbl, addr), !game.noAutoCure),
+        sub: `${t.kind} ${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}. ${game.noAutoCure ? "Automatic paydown is off" : t.need > t.have ? "If short, nothing is paid and the lender sweeps cash flow" : "Paid automatically. Pay down, refinance or sell first"}${paid ? `. ${usd(paid)} paid so far` : ""}`,
       });
     }
   }

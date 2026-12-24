@@ -36,9 +36,6 @@ const overWord = (premium: number, digits = 0) => {
   return `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(digits)}%`;
 };
 
-/** How many of the firm's buildings the terms count with no loan. */
-const asCash = (t: TakePrivateTerms) => t.legs.filter((l) => l.product === "cash").length;
-
 /** The firm whose desk opens unfolded, and how the list priced it: the one picked off the For sale list. */
 let wanted: { id: string; how: "cash" | "debt" } | null = null;
 
@@ -73,7 +70,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
   const { value: read, pending } = useMemo(() => withReadStatus(() => (wants ? takePrivateTerms(game, parcels, q!, price, financing) : null)),
     [nativeReadsVersion(), game, parcels, key, wants]);
   const t = wants && !pending && !quoting ? read : null;
-  // one building's loan refused stops the whole closing, however much cash you have: say when all cash would close
+  // loans use up room on the line of credit, so all cash can close where they do not: say when it does
   const { value: inCash, pending: inCashLate } = useMemo(() => withReadStatus(() => (t && t.short > 0 && financing === "debt" ? takePrivateTerms(game, parcels, q!, price, "cash") : null)),
     [nativeReadsVersion(), game, parcels, t, price, financing]);
   const cashCloses = !!inCash && !inCashLate && inCash.short <= 0;
@@ -147,18 +144,18 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
               {t && <TermsSheet game={game} t={t} asksLoans={financing === "debt"} />}
               {t && (
                 <div className="btn-row" style={{ margin: 0, alignItems: "center" }}>
-                  <button className="btn btn-buy" disabled={t.short > 0 || busy} onClick={() => setConfirming(true)}>
+                  <button className="btn btn-buy" disabled={t.short > 0 || !!t.blocked || busy} onClick={() => setConfirming(true)}>
                     {price < q.ask ? `Offer ${usd(price)}` : `Buy for ${usd(price)}`}
                   </button>
-                  {t.short > 0
+                  {t.blocked ? <span className="neg">{plain(t.blocked)}</span> : t.short > 0
                     ? cashCloses
-                      ? <><span>A loan was refused. All cash and credit needs {usd(inCash.need)}.</span>
+                      ? <><span>Loans leave you short. All cash and credit needs {usd(inCash.need)}.</span>
                         <button type="button" className="btn" onClick={() => { setFinancing("cash"); setAsked(keyOf("cash")); }}>Use all cash</button></>
                       : <span className="neg">Short {usd(t.short)}</span>
                     : price < q.ask ? <span className="neg">Below asking, will be refused</span> : null}
                 </div>
               )}
-              {t && confirming && t.short <= 0 && (
+              {t && confirming && t.short <= 0 && !t.blocked && (
                 <BuyFirmConfirm name={q.name} price={price} buildings={q.deeds.length} t={t} refused={price < q.ask}
                   onCancel={() => setConfirming(false)}
                   onConfirm={() => { setConfirming(false); setBusy(true); void Promise.resolve(takePrivate(firmId, price, financing)).finally(() => setBusy(false)); }} />
@@ -223,7 +220,7 @@ export function FirmsForSale({ q: search = "", onOpen }: { q?: string; onOpen: (
         if (have.has(q.firmId)) continue;
         const t = await settleReads(() => takePrivateTerms(game, parcels, q, q.ask, "debt"), live);
         if (!t) return;
-        // (a loan refused on one building stops that closing: all cash may still go through)
+        // (loans use up room on the line of credit: all cash may still go through)
         const c = t.short > 0 ? await settleReads(() => takePrivateTerms(game, parcels, q, q.ask, "cash"), live) : null;
         if (c === undefined) return;
         have.set(q.firmId, c && c.short <= 0 ? { t: c, how: "cash" } : { t, how: "debt" });
@@ -235,7 +232,7 @@ export function FirmsForSale({ q: search = "", onOpen }: { q?: string; onOpen: (
   const needle = search.trim().toLowerCase();
   const rows: SaleRow[] = quotes.filter(({ q }) => !needle || q.name.toLowerCase().includes(needle)).map(({ q, kind }) => {
     const got = have.get(q.firmId), t = got?.t;
-    return { id: q.firmId, name: q.name, kind, n: q.deeds.length, gross: q.gross, debt: q.debt, cash: q.cash, ask: q.ask, premium: Math.round((q.premium - 1) * 1000) / 1000 || 0, need: t ? t.need : null, short: !!t && t.short > 0, how: got?.how ?? "debt" };
+    return { id: q.firmId, name: q.name, kind, n: q.deeds.length, gross: q.gross, debt: q.debt, cash: q.cash, ask: q.ask, premium: Math.round((q.premium - 1) * 1000) / 1000 || 0, need: t ? t.need : null, short: !!t && (t.short > 0 || !!t.blocked), how: got?.how ?? "debt" };
   });
   return (
     <DataTable id="firms-for-sale" cols={SALE_COLS} rows={rows} rowKey={(r) => r.id} initialSort={{ col: "need", dir: 1 }}
@@ -247,7 +244,7 @@ const SALE_COLS: Col<SaleRow>[] = [
   { id: "kind", label: "Type", get: (r) => r.kind },
   { id: "n", label: "Properties", get: (r) => r.n, fmt: "n" },
   { id: "ask", label: "Asking", get: (r) => r.ask, fmt: "usd" },
-  { id: "need", label: "Cash needed", title: "Cash and credit, with new loans where lenders offer them. Red: more than you have, with most buildings counted at all cash", get: (r) => r.need, fmt: "usd",
+  { id: "need", label: "Cash needed", title: "Cash and credit, with new loans where lenders offer them. Red: more than you have", get: (r) => r.need, fmt: "usd",
     cell: (r) => (r.need === null ? "" : usd(r.need)), tone: (r) => (r.short ? "neg" : undefined) },
   { id: "gross", label: "Appraised", title: "Appraised value of its properties", get: (r) => r.gross, fmt: "usd" },
   { id: "debt", label: "Debt", title: "Repaid at closing", get: (r) => r.debt, fmt: "usd" },
@@ -258,10 +255,9 @@ const SALE_COLS: Col<SaleRow>[] = [
 function TermsSheet({ game, t, asksLoans }: { game: GameState; t: TakePrivateTerms; asksLoans: boolean }) {
   useNativeReads();
   const desks = new Map<string, number>();
-  // short, the engine counts the first deed the money does not reach with its loan, and the ones after it as cash
-  const withLoan = t.legs.length - asCash(t);
-  // what the closing draws beyond the price, the costs and the tax, net of the loans; short, the engine only estimates the need
-  const fees = t.short > 0 || t.loans <= 0 ? 0 : Math.round(t.need - (t.realEstatePrice + t.closingCosts + t.transferTax - t.loans));
+  const allCash = asksLoans ? t.legs.filter((l) => l.product === "cash").length : 0;
+  // what the closing draws beyond the price, the costs and the tax, net of the loans and the deposits that come with the buildings
+  const fees = t.blocked || t.loans <= 0 ? 0 : Math.round(t.need + t.deposits - (t.realEstatePrice + t.closingCosts + t.transferTax - t.loans));
   for (const l of t.legs) if (l.principal > 0) desks.set(l.product, (desks.get(l.product) ?? 0) + l.principal);
   return (
     <table className="tb">
@@ -270,15 +266,16 @@ function TermsSheet({ game, t, asksLoans }: { game: GameState; t: TakePrivateTer
         <tr><td>Price, plus debt, less cash</td><td className="n">{usd(t.realEstatePrice)}</td></tr>
         <tr><td>Closing costs, 2%</td><td className="n">{usd(t.closingCosts)}</td></tr>
         <tr><td>Transfer tax, paid by buyer</td><td className="n">{usd(t.transferTax)}</td></tr>
-        <tr><td>New mortgages</td><td className="n">{t.loans > 0 ? usd(t.loans) : asksLoans && t.short > 0 ? (withLoan > 0 ? `Counted on ${withLoan} of ${t.legs.length}, rest all cash` : "None while short") : "None"}</td></tr>
+        <tr><td>New mortgages</td><td className="n">{t.loans > 0 ? usd(t.loans) : "None"}</td></tr>
         {[...desks.entries()].map(([id, amt]) => (
           <tr key={id}><td className="i">{productById(id).lender}</td><td className="n">{usd(amt)}</td></tr>
         ))}
+        {t.loans > 0 && allCash > 0 && <tr><td className="i">No loan, paid in cash</td><td className="n">{allCash} of {t.legs.length} buildings</td></tr>}
         {fees > 0 && <tr><td>Loan fees and rate caps</td><td className="n">{usd(fees)}</td></tr>}
+        {t.deposits > 0 && <tr><td>Tenant deposits received, repaid when they leave</td><td className="n">−{usd(t.deposits)}</td></tr>}
         <tr><td>Premium over value less debt</td><td className="n">{overWord(t.premium, 1)}</td></tr>
         <tr className="on"><td>Cash and credit needed</td><td className={"n" + (t.short > 0 ? " neg" : "")}>{usd(t.need)}</td></tr>
         <tr><td>Cash and credit available</td><td className={"n" + (t.short > 0 ? " neg" : "")}>{usd(t.purse)}</td></tr>
-        <tr><td>Tenant deposits assumed, repaid when they leave</td><td className="n">{usd(t.deposits)}</td></tr>
       </tbody>
     </table>
   );

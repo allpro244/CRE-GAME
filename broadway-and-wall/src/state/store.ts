@@ -62,6 +62,7 @@ import { benchRunSeed } from "@/godot/bench";
 import { actionWaiting, runAction as dispatchAction, sayUnanswered } from "@/state/nativeActions";
 import { holdReadsForMonth, pendingNativeReads, settleReads } from "@/state/nativeReads";
 import { withReadStatus } from "@/iface/runtime";
+import { POOL } from "@/state/moneyAhead";
 import type { MoneyCard, MonthNote } from "@/state/moneyCards";
 import type { AttentionItem } from "@/shared/types/engine/sim";
 
@@ -1553,6 +1554,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   openAttention: async (key) => {
     // a loan about to fail a test opens at its loan, and a contract in its last month at its closing
     const [kind0, bbl0] = key.split(":");
+    if (bbl0 === POOL && kind0.startsWith("loan-")) { get().setPage("debt", "Portfolio facility"); return; }
     if (kind0 === "loan-test" || kind0 === "loan-last" || kind0 === "loan-paid") { get().openProperty(bbl0, "money"); return; }
     if (kind0 === "contract-last") { get().openProperty(bbl0, "summary"); return; }
     if (kind0 === "appraisals") { get().setPage("books"); return; }

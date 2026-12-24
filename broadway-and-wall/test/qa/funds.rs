@@ -24,6 +24,9 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "deedEnd"=>with_firm(s,&a[0],|g,i|json!([team::deed_end_m(g,&g.rivals[i],key)])),
         "fundVintage"=>with_firm(s,&a[0],|g,i|json!(bidder::fund_vintage_m(g,&g.rivals[i]))),
         "dealLtvCap"=>with_firm(s,&a[0],|g,i|json!(room::deal_ltv_cap(g,&g.rivals[i]))),
+        // a firm's fund's limits: one deal, one lot, one more job, and the equity it has for one more closing
+        "firmLimits"=>with_firm(s,&a[0],|g,i|{ let r=&g.rivals[i]; let mk=engine_rs::month::land::market_of(&g.econ); let lp=engine_rs::month::value::LandPx::new(&g.econ,mk.as_ref());
+            json!([num(engine_rs::month::fundlimits::firm_deal_room(g,r,false)),num(engine_rs::month::fundlimits::firm_deal_room(g,r,true)),num(engine_rs::month::fundlimits::firm_job_room(g,r)),num(room::equity_room(g,&lp,&|_|None,r,None))]) }),
         "sponsorShare"=>with_firm(s,&a[0],|g,i|json!(room::sponsor_share_of(g,&g.rivals[i]))),
         // the year's pool, struck if it is not: the one thing the engine writes for it
         "investorPool"=>json!(investors::investor_pool(&mut s.clone())),

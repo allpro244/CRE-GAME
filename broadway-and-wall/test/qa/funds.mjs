@@ -23,6 +23,7 @@ export default (E,{read,sync,step})=>{
     deedEndM:(g,r,bbl)=>{sync(g);return read("deedEnd",bbl,firm(g,r))[0]??undefined;},
     startFundClock:(g,r)=>{step(g,"startFundClock",r.id);},
     dealLtvCap:on("dealLtvCap"),
+    firmLimits:on("firmLimits",a=>a.map(num)),
     tickRivals:g=>{step(g,"tickRivals");},
     tickTakePrivateApproach:g=>{step(g,"takePrivateApproach");},
     /** adds the deeds the window takes for its own to the set `own` */

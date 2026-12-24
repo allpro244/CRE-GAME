@@ -185,7 +185,7 @@ type Deeds = Vec<Option<Option<std::boxed::Box<DeedRead>>>>;
 /// lots it knows of itself (beside its dirt, named, a door open again).
 struct Desk { r: usize, room: f64, l: f64, present: Vec<f64>, own: Vec<usize>, first: Vec<usize> }
 /// What a desk can spend and what it asks of a deed.
-struct Purse { deployable: f64, lev: f64, ticket: f64, rate: f64, let_up: bool }
+struct Purse { deployable: f64, deal: f64, land: f64, lev: f64, ticket: f64, rate: f64, let_up: bool }
 
 /// The owner's door is shut to the firm, and it holds no number of the owner's.
 fn shut(r: &Rival, bbl: &str, t: f64) -> bool {
@@ -225,7 +225,7 @@ fn napkins_of(s: &GameState, town: &Town, taken: &[bool], desks: &[Desk], purses
             let me = negotiation::party_key("firm", Some(&s.rivals[desks[i].r].id));
             asked[i].iter().copied().filter(|&x| {
                 let Some(Some(d)) = &deeds[x] else { return false };
-                if d.ask < c.ticket || d.ask * (1.0 + T::BUY_CLOSING - c.lev) > c.deployable { return false; }
+                if d.ask < c.ticket || d.ask * (1.0 + T::BUY_CLOSING - c.lev) > min(c.deployable, if d.land { c.land } else { c.deal }) { return false; }
                 !s.negs.as_ref().and_then(|n| n.get(&negotiation::neg_id(&p.0[x].0, &me))).is_some_and(|n| n.state == NegotiationState::Open)
             }).collect()
         })
@@ -336,7 +336,7 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
         town.read(s, |lp, recs, _| lanes::read(s, lp, recs, desks.len(), 1, |lp, recs, i| {
             let (d, r) = (&desks[i], &s.rivals[desks[i].r]);
             let deployable = room::deployable(s, lp, recs, r);
-            let purse = Purse { deployable, lev: room::deal_ltv_cap(s, r), ticket: room::ticket_with(s, r, deployable), rate: firmplans::firm_asset_rate(s, r),
+            let purse = Purse { deployable, deal: super::fundlimits::firm_deal_room(s, r, false), land: super::fundlimits::firm_deal_room(s, r, true), lev: room::deal_ltv_cap(s, r), ticket: room::ticket_with(s, r, deployable), rate: firmplans::firm_asset_rate(s, r),
                 let_up: mind::mind_of(s, r).r#box.plans.iter().any(|x| matches!(x, PlanKind::LeaseUpHold | PlanKind::LeaseUpSell)) };
             let (mut seen, mut asked) = (vec![false; p.len()], Vec::new());
             for &x in &d.own { seen[x] = true; }

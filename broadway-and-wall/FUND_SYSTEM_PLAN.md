@@ -303,7 +303,8 @@ Funds already raised keep their old terms for limits, promote and kept deals. Th
 
 **B. Competitors**
 
-- The same limits on every fund they raise from now on. It changes recorded results, so it gets its own runs.
+- The same limits on every fund they raise from now on: one deal 25%, development 40%, vacant land 10% (not for a fund raised to buy land), loans 70%.
+- On two generated towns over ten years they bought about as much as before, and a month took as long.
 - Promote and kept deals have no match: a competitor is one pot of money, with no manager paid beside it.
 
 **Later:** two funds at once (step 7), fund types (step 9).

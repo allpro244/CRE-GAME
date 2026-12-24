@@ -32,32 +32,40 @@ fn quote(s: &GameState, p: &P, firm_id: &str) -> Option<Quote> {
 /// One deed's share of the closing (takeprivate.ts TakePrivateLeg).
 struct Leg { bbl: String, address: String, price: f64, transfer_tax: f64, product: String, principal: f64, equity: f64 }
 /// What a closing costs, as runClose reports it (takeprivate.ts TakePrivateTerms).
-struct Terms { price: f64, premium: f64, real_estate: f64, closing: f64, tt: f64, loans: f64, deposits: f64, need: f64, purse: f64, short: f64, legs: Vec<Leg> }
+struct Terms { price: f64, premium: f64, real_estate: f64, closing: f64, tt: f64, loans: f64, deposits: f64, need: f64, purse: f64, short: f64, legs: Vec<Leg>,
+    /// why the closing cannot go through at any price: a deed nobody can convey
+    blocked: Option<String> }
 impl Terms {
     fn json(&self) -> Value {
         let legs: Vec<Value> = self.legs.iter().map(|l| serde_json::json!({ "bbl": l.bbl, "address": l.address, "price": n(l.price), "transferTax": n(l.transfer_tax),
             "product": l.product, "principal": n(l.principal), "equity": n(l.equity) })).collect();
-        serde_json::json!({ "price": n(self.price), "premium": n(self.premium), "realEstatePrice": n(self.real_estate), "closingCosts": n(self.closing),
-            "transferTax": n(self.tt), "loans": n(self.loans), "deposits": n(self.deposits), "need": n(self.need), "purse": n(self.purse), "short": n(self.short), "legs": legs })
+        let mut v = serde_json::json!({ "price": n(self.price), "premium": n(self.premium), "realEstatePrice": n(self.real_estate), "closingCosts": n(self.closing),
+            "transferTax": n(self.tt), "loans": n(self.loans), "deposits": n(self.deposits), "need": n(self.need), "purse": n(self.purse), "short": n(self.short), "legs": legs });
+        if let Some(why) = &self.blocked { v["blocked"] = Value::from(why.clone()); }
+        v
     }
 }
 /// A number as JSON.stringify writes it (NaN and Infinity read null).
 fn n(x: f64) -> Value { serde_json::to_value(x).unwrap_or(Value::Null) }
 
-/// takeprivate.ts bestProduct: the cheapest all-in term desk that will size a loan on the deed (land to the land
-/// desks), else cash. (id, equity)
-fn best_product(s: &mut GameState, p: &P, bbl: &str, price: f64, land: bool) -> (String, f64) {
-    let cash = crate::month::buy::buy_quote(s, p, bbl, price, "cash", 1.0);
-    let (mut id, mut equity, mut best) = ("cash".to_string(), cash.equity, f64::INFINITY);
-    for pr in crate::month::quote::products() {
-        if pr.mezz || pr.bridge { continue; }
-        if if land { crate::month::quote::on_income(&pr) } else { !crate::month::quote::on_income(&pr) } { continue; }
-        let q = crate::month::buy::buy_quote(s, p, bbl, price, pr.id, 1.0);
-        if !(q.principal > 0.0) { continue; }
-        let all_in = crate::month::buy::all_in_cost_pct(s, &crate::month::quote::product_by_id(pr.id).unwrap(), q.rate_pct);
-        if all_in < best { best = all_in; id = pr.id.to_string(); equity = q.equity; }
+/// How a deed can be paid for, best first: the term desks that will size a loan on it (land at the land desks), the
+/// cheapest all in first, and all cash last. (id, the equity it takes)
+fn ways(s: &mut GameState, p: &P, bbl: &str, price: f64, land: bool, financing: &str) -> Vec<(String, f64)> {
+    let mut loans: Vec<(f64, String, f64)> = Vec::new();
+    if financing != "cash" {
+        for pr in crate::month::quote::products() {
+            if pr.mezz || pr.bridge { continue; }
+            if if land { crate::month::quote::on_income(&pr) } else { !crate::month::quote::on_income(&pr) } { continue; }
+            let q = crate::month::buy::buy_quote(s, p, bbl, price, pr.id, 1.0);
+            if !(q.principal > 0.0) { continue; }
+            let all_in = crate::month::buy::all_in_cost_pct(s, &crate::month::quote::product_by_id(pr.id).unwrap(), q.rate_pct);
+            if all_in.is_finite() { loans.push((all_in, pr.id.to_string(), q.equity)); }
+        }
     }
-    (id, equity)
+    loans.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut out: Vec<(String, f64)> = loans.into_iter().map(|x| (x.1, x.2)).collect();
+    out.push(("cash".into(), crate::month::buy::buy_quote(s, p, bbl, price, "cash", 1.0).equity));
+    out
 }
 
 /// takeprivate.ts allocate: the real-estate price across the deeds by value; the last takes the rounding.
@@ -71,63 +79,92 @@ fn allocate(q: &Quote, price: f64) -> Vec<f64> {
     }).collect()
 }
 
-/// takeprivate.ts runClose: the closing on a copy of the state. Ok(the state after) or Err((why, terms)).
-fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financing: &str) -> (Result<GameState, String>, Terms) {
-    let px = max(0.0, round(price));
-    let real_estate = max(0.0, px - q.cash + q.debt);
-    let shares = allocate(q, real_estate);
-    let set: Vec<&str> = q.deed_rows.iter().map(|d| d.0.as_str()).collect();
-    let mut cur = s.clone();
-    let purse = { let mut snap = TownSnap::new(&cur, p); let mut dv = DeskViews::new(p); crate::month::credit::fundable_now(&mut cur, &mut dv, p, &mut snap, true) };
-    // prepared(cloneState(s), set): the firm's own marketing withdrawn (TypeScript's clone carries no monthReserve)
-    cur.monthReserve = None;
-    cur.listings.retain(|l| !set.contains(&l.bbl.as_str()));
-    cur.approaches = JsMap::of(cur.approaches.0.iter().filter(|(b, _)| !set.contains(&b.as_str())).cloned().collect());
-    cur.portfolios = Some(cur.portfolios.take().unwrap_or_default().into_iter().filter(|x| x.player == Some(true) || !x.bbls.iter().any(|b| set.contains(&b.as_str()))).collect());
-    let cash0 = cur.cash.0;
-    let loc0 = cur.loc.balance.0;
-    let rate = crate::month::firmplans::transfer_tax_rate(s);
-    let (mut loans, mut tt, mut closing, mut est_need) = (0.0, 0.0, 0.0, 0.0);
-    let mut legs: Vec<Leg> = Vec::new();
-    let mut err: Option<String> = None;
-    for (i, (bbl, address, value, land)) in q.deed_rows.iter().enumerate() {
-        let share = shares[i];
-        let leg_tt = round(value * rate);
-        tt += leg_tt;
-        closing += round(share * crate::month::tables::BUY_CLOSING);
-        if err.is_some() {
-            let e = crate::month::buy::buy_quote(&mut cur, p, bbl, share, "cash", 1.0).equity;
-            est_need += e + leg_tt;
-            legs.push(Leg { bbl: bbl.clone(), address: address.clone(), price: share, transfer_tax: leg_tt, product: "cash".into(), principal: 0.0, equity: e });
-            continue;
+/// What stopped a closing: the money ran out, with this much raised in all by then, or a deed nobody can convey, and why.
+enum Stop { Short(f64), Blocked(String) }
+/// The deeds conveyed one after another on a copy of the state, each on the best loan its lender will really write, and in
+/// cash where none will (a buyer with one loan refused pays that building off or borrows elsewhere; it does not lose the
+/// firm). `drawn`: the cash and credit it took, the tenants' deposits that came with the deeds counted in.
+struct Closing { cur: GameState, legs: Vec<Leg>, loans: f64, drawn: f64, stop: Option<Stop> }
+fn close_deeds(mut cur: GameState, p: &P, q: &Quote, shares: &[f64], taxes: &[f64], financing: &str, unfunded: bool) -> Closing {
+    let (cash0, loc0) = (cur.cash.0, cur.loc.balance.0);
+    let drawn = |cur: &GameState| (cash0 - cur.cash.0) + (cur.loc.balance.0 - loc0);
+    let raise = |cur: &mut GameState| { let mut snap = TownSnap::new(cur, p); let mut dv = DeskViews::new(p); crate::month::credit::fundable_now(cur, &mut dv, p, &mut snap, true) };
+    let o = super::purchase::Opts { entity: true, no_exchange: false, receiver_for: None, unfunded };
+    let (mut legs, mut loans, mut stop) = (Vec::new(), 0.0, None);
+    'deeds: for (i, (bbl, address, _, land)) in q.deed_rows.iter().enumerate() {
+        let (share, leg_tt) = (shares[i], taxes[i]);
+        let mut refused = String::new();
+        let mut paid = None;
+        for (pick, equity) in ways(&mut cur, p, bbl, share, *land, financing) {
+            // the tenants' deposits that come with the building are credited at the same table: a gap they cover is no gap
+            let have = if unfunded { f64::INFINITY } else { raise(&mut cur) };
+            let gap = max(0.0, equity - have).ceil();
+            if gap > q.deposits { stop = Some(Stop::Short(drawn(&cur) + have)); break 'deeds; }
+            let had = (gap > 0.0).then(|| (cur.clone(), drawn(&cur) + have));
+            cur.cash.0 += gap;
+            let r = super::purchase::execute_purchase(&mut cur, p, bbl, share, &pick, true, 1.0, &o);
+            cur.cash.0 -= gap;
+            match r {
+                Ok(()) => {
+                    if let Some((before, had)) = had.filter(|_| cur.cash.0 < 0.0) { cur = before; stop = Some(Stop::Short(had)); break 'deeds; }
+                    paid = Some(equity);
+                    break;
+                }
+                Err(e) => refused = e,
+            }
         }
-        let (pick, pick_equity) = if financing == "cash" {
-            ("cash".to_string(), crate::month::buy::buy_quote(&mut cur, p, bbl, share, "cash", 1.0).equity)
-        } else { best_product(&mut cur, p, bbl, share, *land) };
-        let o = super::purchase::Opts { entity: true, no_exchange: false, receiver_for: None };
-        if let Err(e) = super::purchase::execute_purchase(&mut cur, p, bbl, share, &pick, true, 1.0, &o) {
-            err = Some(format!("{address} could not be transferred ({e}). Nothing has closed."));
-            est_need += pick_equity + leg_tt;
-            legs.push(Leg { bbl: bbl.clone(), address: address.clone(), price: share, transfer_tax: leg_tt, product: pick, principal: 0.0, equity: pick_equity });
-            continue;
-        }
+        let Some(equity) = paid else { stop = Some(Stop::Blocked(format!("{address} could not be transferred ({refused}). Nothing has closed."))); break };
         if leg_tt > 0.0 {
-            let paid = { let mut snap = TownSnap::new(&cur, p); let mut dv = DeskViews::new(p); crate::month::credit::fund_and_book(&mut cur, &mut dv, p, &mut snap, leg_tt, "bought", true, Some(bbl)) };
-            if paid < leg_tt { err = Some(format!("You could not pay the transfer tax on {address}. Nothing has closed.")); }
+            if unfunded { cur.cash.0 -= leg_tt; } else {
+                let had = drawn(&cur) + raise(&mut cur);
+                let paid = { let mut snap = TownSnap::new(&cur, p); let mut dv = DeskViews::new(p); crate::month::credit::fund_and_book(&mut cur, &mut dv, p, &mut snap, leg_tt, "bought", true, Some(bbl)) };
+                if paid < leg_tt { stop = Some(Stop::Short(had)); break; }
+            }
             if let Some(h) = cur.holdings.get_mut(bbl) { h.costBasis = JsNum(h.costBasis.0 + leg_tt); }
         }
         let loan = cur.holdings.get(bbl).and_then(|h| h.loan.val());
         let principal = loan.map_or(0.0, |l| l.principal.0);
         let product = loan.map_or_else(|| "cash".to_string(), |l| l.product.clone());
         loans += principal;
-        legs.push(Leg { bbl: bbl.clone(), address: address.clone(), price: share, transfer_tax: leg_tt, product, principal, equity: pick_equity });
+        legs.push(Leg { bbl: bbl.clone(), address: address.clone(), price: share, transfer_tax: leg_tt, product, principal, equity });
     }
-    let drawn = (cash0 - cur.cash.0) + (cur.loc.balance.0 - loc0) + q.deposits;
-    let need = if err.is_some() { max(est_need + drawn, purse + 1.0) } else { drawn };
+    let drawn = drawn(&cur);
+    Closing { cur, legs, loans, drawn, stop }
+}
+
+/// takeprivate.ts runClose: the closing on a copy of the state. Ok(the state after) or Err((why, terms)). Short of money,
+/// the same closing is run again unpaid, so the terms are what it takes, building by building, with its loans.
+fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financing: &str) -> (Result<GameState, String>, Terms) {
+    let px = max(0.0, round(price));
+    let real_estate = max(0.0, px - q.cash + q.debt);
+    let shares = allocate(q, real_estate);
+    let set: Vec<&str> = q.deed_rows.iter().map(|d| d.0.as_str()).collect();
+    let mut cur = s.clone();
+    let mut purse = { let mut snap = TownSnap::new(&cur, p); let mut dv = DeskViews::new(p); crate::month::credit::fundable_now(&mut cur, &mut dv, p, &mut snap, true) };
+    // prepared(cloneState(s), set): the firm's own marketing withdrawn (TypeScript's clone carries no monthReserve)
+    cur.monthReserve = None;
+    cur.listings.retain(|l| !set.contains(&l.bbl.as_str()));
+    cur.approaches = JsMap::of(cur.approaches.0.iter().filter(|(b, _)| !set.contains(&b.as_str())).cloned().collect());
+    cur.portfolios = Some(cur.portfolios.take().unwrap_or_default().into_iter().filter(|x| x.player == Some(true) || !x.bbls.iter().any(|b| set.contains(&b.as_str()))).collect());
+    let rate = crate::month::firmplans::transfer_tax_rate(s);
+    let taxes: Vec<f64> = q.deed_rows.iter().map(|d| round(d.2 * rate)).collect();
+    let tt = taxes.iter().fold(0.0, |a, x| a + x);
+    let closing = shares.iter().fold(0.0, |a, x| a + round(x * crate::month::tables::BUY_CLOSING));
+    let before = cur.clone();
+    let mut run = close_deeds(cur, p, q, &shares, &taxes, financing, false);
+    let mut short = 0.0;
+    if let Some(Stop::Short(had)) = run.stop {
+        // (what the line lends moves as the loans and the buildings come on: the figure is what it was when the money ran out)
+        purse = min(purse, had);
+        run = close_deeds(before, p, q, &shares, &taxes, financing, true);
+        if run.stop.is_none() { short = max(1.0, run.drawn - purse); }
+    }
     let premium = if q.property_equity > 0.0 { (px - q.cash) / q.property_equity } else { 0.0 };
-    let terms = Terms { price: px, premium, real_estate, closing, tt, loans, deposits: q.deposits, need, purse,
-        short: if err.is_some() { max(1.0, need - purse) } else { 0.0 }, legs };
-    if let Some(e) = err { return (Err(e), terms); }
+    let blocked = match run.stop { Some(Stop::Blocked(why)) => Some(why), _ => None };
+    let (mut cur, loans) = (run.cur, run.loans);
+    let terms = Terms { price: px, premium, real_estate, closing, tt, loans, deposits: q.deposits, need: run.drawn, purse, short, legs: run.legs, blocked: blocked.clone() };
+    if let Some(e) = blocked { return (Err(e), terms); }
+    if short > 0.0 { return (Err("You cannot fund this closing. Nothing has closed.".into()), terms); }
     // the firm retired from the street: its deeds yours, its paper repaid at par, its shell cleared
     let ri = cur.rivals.iter().position(|x| x.id == firm_id).unwrap();
     cur.rivals[ri].bbls = Default::default();

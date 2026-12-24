@@ -263,6 +263,19 @@ pub fn facility_metrics(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelR
     (value, noi, if annual > 0.0 { Some(noi / annual) } else { None }, if value > 0.0 { Some(f.balance.0 / value) } else { None })
 }
 
+/// The paydown that passes both of the pool's tests on these readings, nothing where they pass: what the monthly test takes
+/// from cash, and what the page warns of before the first one (src/state/moneyAhead.ts).
+pub fn cure_of(s: &GameState, value: f64, noi: f64, dscr: Option<f64>, ltv: Option<f64>) -> f64 {
+    let f = s.facility.as_ref().unwrap();
+    let q = s.month.0;
+    let (rate, min_dscr, max_ltv) = (f.ratePct.0, f.minDSCR.0, f.maxLTV.0);
+    // on the payment the test read: the last interest-only month is still interest only (signing.rs tested_payment_on)
+    let at = if q - 1.0 < f.ioUntilM.0 { q - 1.0 } else { q };
+    let (_, years_left) = super::signing::payment_window(at, f.originM.0, f.ioUntilM.0, f.amortYears.0);
+    let io_left = max(0.0, f.ioUntilM.0 - at);
+    super::playerloans::cure_need(f.balance.0, &|b| facility_pmt(b, rate, io_left, years_left),
+        dscr.filter(|d| *d < min_dscr).map(|_| (noi, min_dscr)), ltv.filter(|l| *l > max_ltv && value > 0.0).map(|_| (value, max_ltv)))
+}
 /// facility.ts accelerate: the receiver's grace months at the default rate, then the receiver's sale of the pool
 /// (each deed a foreclosure sale until the balance and the receiver's costs are covered, the rest released).
 fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> f64 {
@@ -414,15 +427,8 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     // money that passes the test, and never where the buildings earn nothing, which no paydown puts right
     let mut cash_short = None;
     if breached && s.noAutoCure != Some(true) && !(d_low && dscr.is_some_and(|d| d <= 0.0)) {
-        let (bal, rate, io_left, years_left) = {
-            let f = s.facility.as_ref().unwrap();
-            // on the payment the test read: the last interest-only month is still interest only (signing.rs tested_payment_on)
-            let at = if q - 1.0 < f.ioUntilM.0 { q - 1.0 } else { q };
-            let (_, y) = super::signing::payment_window(at, f.originM.0, f.ioUntilM.0, f.amortYears.0);
-            (f.balance.0, f.ratePct.0, max(0.0, f.ioUntilM.0 - at), y)
-        };
-        let need = super::playerloans::cure_need(bal, &|b| facility_pmt(b, rate, io_left, years_left),
-            dscr.filter(|_| d_low).map(|_| (noi, min_dscr)), ltv.filter(|_| l_high && value > 0.0).map(|_| (value, max_ltv)));
+        let bal = s.facility.as_ref().unwrap().balance.0;
+        let need = cure_of(s, value, noi, dscr, ltv);
         let have = cr::fundable_now(s, dv, p, snap, false);
         if need > 0.0 && have < need { cash_short = Some((need, have)); }
         else if need > 0.0 {

@@ -258,6 +258,8 @@ export declare function facilityMetrics(s: GameState, parcels: ParcelTable): {
     debtYield: number | null;
     annualDs: number;
 };
+/** The paydown that passes both of the pool's tests as they read today; 0 where it passes them. */
+export declare function facilityCureNeed(s: GameState, parcels: ParcelTable): number;
 /**
  * ONE MONTH OF THE FACILITY. The same shape as `tickLoan` and deliberately so —
  * a payment, a covenant test, an equity cure, a sweep, and an acceleration at

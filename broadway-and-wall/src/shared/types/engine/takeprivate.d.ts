@@ -80,10 +80,12 @@ export interface TakePrivateTerms {
     transferTax: number;
     loans: number;
     deposits: number;
-    /** Cash and line the closing draws, before deposits come across. */
+    /** Cash and line the closing draws, the tenants' deposits that come with the buildings counted in. Short, what it would take with its loans. */
     need: number;
     purse: number;
     short: number;
+    /** Why no closing is possible at any price: a deed that cannot be conveyed. */
+    blocked?: string;
     legs: TakePrivateLeg[];
 }
 /**

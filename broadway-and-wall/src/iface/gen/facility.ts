@@ -5,6 +5,7 @@ import type * as T from "@/shared/types/engine/facility";
 import { via } from "../runtime";
 
 export const allocatedAmount: typeof T.allocatedAmount = via("allocatedAmount", {"ret":"read","args":["state","parcels","bbl"],"none":0});
+export const facilityCureNeed: typeof T.facilityCureNeed = via("facilityCureNeed", {"ret":"read","args":["state","parcels"],"none":0});
 export const facilityDrawTerms: typeof T.facilityDrawTerms = via("facilityDrawTerms", {"ret":"read","args":["json","json","json","json","json","json"],"none":{"monthlyPmt":0,"annualDs":0,"dscr":0,"ltv":0}});
 export const facilityMetrics: typeof T.facilityMetrics = via("facilityMetrics", {"ret":"read","args":["state","parcels"],"none":{"value":0,"noi":0,"dscr":null,"ltv":null,"debtYield":null,"annualDs":0}});
 export const facilityQuotes: typeof T.facilityQuotes = via("facilityQuotes", {"ret":"read","args":["state","parcels","json"],"none":[]});

@@ -8,10 +8,11 @@ import { monthLabel } from "@/shared/types";
 import type { BuiltClass, Holding } from "@/shared/engineTypes";
 import type { PropertyTab } from "@/state/store";
 import { buildDocket, type DocketItem } from "@/ui/docket/build";
-import { deedMark, deedDebtService, moneyInJob, returnsSoFar } from "@/ui/deedMarks";
-import { resolveRec, isLeasedFee, flatsRollPsf, flatsMarkPsf, useRentableSf, scoreParts } from "@/iface/gen/value";
+import { deedMark, deedDebtService, deedSheet, returnsSoFar, rollRead } from "@/ui/deedMarks";
+import { useSort } from "@/ui/kit/sort";
+import { resolveRec, isLeasedFee, flatsRollPsf, rentableSf, useRentableSf, scoreParts } from "@/iface/gen/value";
 import { demandNow } from "@/iface/gen/demand";
-import { unitStatus, portfolioOccupancy, walt, marketRentFor } from "@/iface/gen/leasing";
+import { unitStatus, portfolioOccupancy, walt } from "@/iface/gen/leasing";
 import { payoffQuote } from "@/iface/gen/notes";
 import { fundableNow } from "@/iface/gen/credit";
 import { payOffDue, dscr } from "@/iface/gen/debt";
@@ -34,6 +35,14 @@ import { PackageBids } from "@/ui/panels/PackageBids";
 import "@/ui/cleanup-portfolio.css";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
+
+/** A portfolio this long has a filter over its table. */
+const FILTER_FROM = 6;
+
+/** The lender's test looks back a year: today's income can already be under it (the building's debt card says the same). */
+function fallenCover({ h, noi, ds, dscr: cover }: { h: Holding; noi: number; ds: number; dscr: number | null }): boolean {
+  return !!h.loan && ds > 0 && cover !== null && h.loan.minDSCR > 0 && cover >= h.loan.minDSCR && noi / 12 / ds < h.loan.minDSCR;
+}
 
 export function PortfolioPage() {
   useNativeReads();
@@ -63,6 +72,7 @@ export function PortfolioPage() {
   // see engine/portfolio.ts for why the sum of the parts is not the price.
   const [bundling, setBundling] = useState(false);
   const [bundle, setBundle] = useState<string[]>([]);
+  const [only, setOnly] = useState({ type: "", alarm: false });
   if (!holdings.length && !Object.keys(game.developments).length) {
     return (
       <div>
@@ -87,9 +97,8 @@ export function PortfolioPage() {
     const rec = resolveRec(parcels, game, h.bbl);
     const fee = isLeasedFee(h);
     const mark = deedMark(game, parcels, h.bbl);
-    // a job's money counts with the lot, as net worth and the building's own file count it
-    const inJob = moneyInJob(game, h.bbl);
-    const v = (rec ? mark.v : 0) + inJob;
+    // a job's money counts with the lot, and its loan with the debt, as the balance sheet has them
+    const { value: v, debt, cost } = deedSheet(game, parcels, h.bbl);
     // Deed NOI — building roll or ground coupon. Same number the header CF
     // annualises (before firm-level construction / facility / revolver).
     const noi = mark.noi;
@@ -97,7 +106,7 @@ export function PortfolioPage() {
     // still sits on this row once the pool is papered.
     // Mortgage, mezz and this row's share of a pooled facility — the same
     // walk the map's hover card reads (deedDebtService).
-    const { debt, dsMo } = deedDebtService(game, parcels, h.bbl);
+    const { dsMo } = deedDebtService(game, parcels, h.bbl);
     const cf = noi / 12 - dsMo;
     // Lessee's tower is not your occupancy — do not paint 0% on a coupon bond.
     //
@@ -118,8 +127,7 @@ export function PortfolioPage() {
     // computed inside the cell are computed here instead. That is also why
     // several of them were impossible to sort by: they did not exist until the
     // row was already being drawn.
-    const leasedSf = fee ? 0 : h.tenants.reduce((a, t) => a + t.sf, 0);
-    const rollYr = fee ? 0 : h.tenants.reduce((a, t) => a + t.rentPsf * t.sf, 0);
+    const roll = fee || !rec ? { leasedSf: 0, rentYr: 0, psf: 0, mktPsf: 0 } : rollRead(game, rec, h);
     // CONTRACT RENT, OR NOTHING. Vacant commercial used to fall through to
     // `managedRentPsfYr` — the asking number — so a dark office printed
     // $25.45/sf in the rent column with 0/1 spaces and 0% occupancy. That
@@ -129,22 +137,19 @@ export function PortfolioPage() {
     // THE FLATS COUNT AT THE RENT THEY PAY (owner, 2026-11-30): their leased
     // feet enter the average at flatsRollPsf, the figure the operating
     // statement bills, beside any commercial leases on the same building.
-    const resLeasedSf = fee || !rec || rec.class === "land" ? 0 : useRentableSf(rec, "multifamily") * (h.occ ?? 0);
-    const resRollYr = resLeasedSf > 0 ? resLeasedSf * flatsRollPsf(rec!, game.econ, h) : 0;
-    const allLeasedSf = leasedSf + resLeasedSf;
+    // (rollRead, the one Leasing and Markets read)
     // No feet let, no contract rent: the ask is not a rent (the cell is blank).
-    const rentPsf = fee || !rec || rec.class === "land" || allLeasedSf <= 0 ? 0 : (rollYr + resRollYr) / allLeasedSf;
+    const rentPsf = rec?.class === "land" ? 0 : roll.psf;
     const u = !fee && rec && rec.bldgArea ? unitStatus(rec, h, game.month) : null;
     return {
       h, rec, v, noi, cf, occ, or,
       addr: rec?.address ?? h.bbl,
       cls: fee ? "Leased land" : dv ? devUseLabel(dv.use) : (rec ? useLabel(rec) : ""),
-      inJob,
       area: fee ? 0 : (rec?.bldgArea ?? 0),
       spaces: u ? u.leased : -1,
       rentPsf,
-      rentYr: rollYr + resRollYr, leasedAll: allLeasedSf,
-      cost: h.costBasis + inJob,
+      rentYr: roll.rentYr, leasedAll: roll.leasedSf, mktPsf: roll.mktPsf,
+      cost,
       // WHAT YOU PAID, PER FOOT. Every other price in this business is quoted
       // per square foot — rent, NOI, value, replacement cost — and the one
       // number the book kept in whole dollars was the one you compare all of
@@ -163,7 +168,7 @@ export function PortfolioPage() {
       // a building in the portfolio facility has no loan of its own: the lender reads the facility's buildings together
       dscr: rec && !fee && h.loan ? dscr(rec, game, h) : pool && game.facility!.bbls.includes(h.bbl) ? pool.dscr : null,
       walt: !fee && h.tenants.length ? walt(h, game.month) : null,
-      gain: v - h.costBasis - inJob,
+      gain: v - cost,
       debt,
       equity: v - debt,
       ds: dsMo,
@@ -194,8 +199,14 @@ export function PortfolioPage() {
   const ranked = sort.key === "noi" && sort.dir === -1;
   // Property … menu. Extra lead cells when ranking or bundling.
   const bookCols = 14 + (ranked ? 1 : 0) + (bundling ? 1 : 0);
+  // ONE TYPE, OR ONLY WHAT WANTS LOOKING AT: what a row says under its address, or a figure on it in red
+  const types = [...new Set(rows.map((r) => r.cls))].sort();
+  const type = types.includes(only.type) ? only.type : "";
+  const alarm = (r: PRow) => (needs.get(r.h.bbl)?.length ?? 0) > 0 || !!game.workouts?.[r.h.bbl] || !!r.h.loan?.sweep
+    || fallenCover(r) || (r.dscr !== null && r.dscr < 1) || r.cf < 0;
   // NEEDS YOU (UI_IMPROVEMENTS_PLAN §5): the map docket's own rows, by building
   const needs = needsByBbl(docket);
+  const listed = rows.filter((r) => (!type || r.cls === type) && (!only.alarm || alarm(r)));
   const schemes = holdings.filter((h) => h.devDraft && !game.developments[h.bbl]);
   const assessmentWatch = holdings.flatMap((h) => {
     const q = taxAppealQuote(game, parcels, h.bbl);
@@ -398,6 +409,18 @@ export function PortfolioPage() {
       )}
       {/* ONE ROW A BUILDING (cleanup plan §3): its actions sit behind one menu,
           and what is going on there is the line under its address. */}
+      {rows.length >= FILTER_FROM && (
+        <div className="btn-row book-filter">
+          {types.length > 1 && (
+            <select value={type} aria-label="Type" onChange={(e) => setOnly({ ...only, type: e.target.value })}>
+              <option value="">All types</option>
+              {types.map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          )}
+          <button type="button" className={"btn btn-sm" + (only.alarm ? " btn-on" : "")} aria-pressed={only.alarm}
+            onClick={() => setOnly({ ...only, alarm: !only.alarm })}>Needs attention, {rows.filter(alarm).length}</button>
+        </div>
+      )}
       {/* the book scrolls sideways inside its card on a narrow window, rather than running off it */}
       <div className="book-wrap">
       <table className="tbl tbl-book tbl-book-one">
@@ -422,7 +445,7 @@ export function PortfolioPage() {
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ h, rec, v, noi, cf, or, debt, ds, dscr: cover, walt: wl, dmd, score, rentPsf, leasedAll, cls }, i) => {
+          {listed.map(({ h, rec, v, noi, cf, or, debt, ds, dscr: cover, walt: wl, dmd, score, rentPsf, leasedAll, mktPsf, cls }, i) => {
             const wk = game.workouts?.[h.bbl];
             // a crane on your own dirt is a status, not a secret
             const dv = game.developments[h.bbl];
@@ -434,9 +457,7 @@ export function PortfolioPage() {
               && !h.groundLeased
               && !game.groundLeases?.[h.bbl]
               && !dv;
-            // the lender's test looks back a year: today's income can already be under it (the building's debt card says the same)
-            const nowCover = h.loan && ds > 0 ? noi / 12 / ds : null;
-            const fallen = nowCover !== null && cover !== null && h.loan!.minDSCR > 0 && cover >= h.loan!.minDSCR && nowCover < h.loan!.minDSCR;
+            const fallen = fallenCover({ h, noi, ds, dscr: cover }), nowCover = ds > 0 ? noi / 12 / ds : null;
             const wkPaid = !!wk && fundableNow(game, parcels, { bbl: h.bbl }) >= (defaultedLoan(wk, h)?.monthlyPmt ?? Infinity);
             // THE MARKET BESIDE THE ROW'S OWN RENT (owner, 2026-12-12). `rentPsf` is
             // every lease on the roll at its contract rent and the let flats at what
@@ -444,15 +465,7 @@ export function PortfolioPage() {
             // what leases sign at after free rent and fit-out, as the file and Leasing
             // print it: each shop at its use's market, the flats at the mark their
             // roll is held against (`flatsMarkPsf`).
-            const rentLow = (() => {
-              if (h.groundLeased || !rec || rec.class === "land" || !(leasedAll > 0 && rentPsf > 0)) return null;
-              const shopSf = h.tenants.reduce((a, t) => a + t.sf, 0);
-              const shopMkt = h.tenants.reduce(
-                (a, t) => a + t.sf * marketRentFor(game.econ, rec, h, t.use ?? (rec.class as BuiltClass), "effective"), 0);
-              const flatSf = Math.max(0, leasedAll - shopSf);
-              const mkt = (shopMkt + flatSf * (flatSf > 0 ? flatsMarkPsf(rec, game.econ, h) : 0)) / leasedAll;
-              return rentPsf < mkt * 0.92 ? mkt : null;
-            })();
+            const rentLow = rentPsf > 0 && rentPsf < mktPsf * 0.92 ? mktPsf : null;
             const signedSf = (dv?.signed ?? []).reduce((a, x) => a + x.sf, 0);
             const asks = needs.get(h.bbl) ?? [];
             const bits = [
@@ -626,19 +639,21 @@ export function PortfolioPage() {
             </tr>
           ))}
         </tbody>
-        {rows.length > 1 && (() => {
+        {rows.length > 0 && !listed.length && <tfoot><tr><td colSpan={bookCols}>None</td></tr></tfoot>}
+        {listed.length > 1 && (() => {
           // THE BOOK IN ONE LINE (§5): sums, and occupancy weighted by the feet it is measured on
-          const T = (f: (r: PRow) => number) => rows.reduce((a, r) => a + f(r), 0);
+          const T = (f: (r: PRow) => number) => listed.reduce((a, r) => a + f(r), 0);
           const sfT = T((r) => (r.or && r.rec ? r.rec.bldgArea : 0));
           // the Occupancy tile's own figure (portfolioOccupancy: leased over lettable), not a second weighting by gross feet (playtest M8)
-          const po = sfT > 0 ? portfolioOccupancy(game, parcels) : null;
-          const occT = po ? po.occ : null;
+          const po = sfT > 0 && listed.length === rows.length ? portfolioOccupancy(game, parcels) : null;
+          const canLet = (r: PRow) => (r.or && r.rec ? rentableSf(r.rec) - r.or.remainderSf : 0);
+          const occT = po ? po.occ : T(canLet) > 0 ? T((r) => r.occ * canLet(r)) / T(canLet) : null;
           return (
             <tfoot>
               <tr className="book-total">
                 {bundling && <td></td>}
                 {ranked && <td></td>}
-                <td>Total, {rows.length}</td>
+                <td>Total, {listed.length === rows.length ? rows.length : `${listed.length} of ${rows.length}`}</td>
                 <td></td>
                 <td className="num">{Math.round(T((r) => (r.h.groundLeased || !r.rec ? 0 : r.rec.bldgArea))).toLocaleString()}</td>
                 <td className="num">{occT === null ? "" : `${(occT * 100).toFixed(1)}%`}</td>
@@ -688,7 +703,10 @@ function RowMenu({ items }: { items: RowMenuItem[] }) {
     const off = (e: Event) => { if (!btn.current?.contains(e.target as Node) && !list.current?.contains(e.target as Node)) setAt(null); };
     document.addEventListener("mousedown", off);
     document.addEventListener("scroll", off, true);
-    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("scroll", off, true); };
+    // Escape closes the menu, not the page behind it (which left the menu floating over the map)
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); setAt(null); btn.current?.focus(); } };
+    window.addEventListener("keydown", esc, true);
+    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("scroll", off, true); window.removeEventListener("keydown", esc, true); };
   }, [open]);
   if (!items.length) return null;
   const toggle = () => {
@@ -1032,18 +1050,28 @@ function ReturnsToDate({ rows }: { rows: { h: Holding; addr: string; cost: numbe
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
   const rets = derive(game, "portfolio.returnsToDate", () => returnsSoFar(game, parcels), [parcels]);
+  const { by, th } = useSort("irr");
   if (!rows.length) return null;
-  const by = new Map(rets.map((r) => [r.bbl, r]));
+  const of = new Map(rets.map((r) => [r.bbl, r]));
+  const at = ({ h, addr, cost, gain }: (typeof rows)[number], k: string) => {
+    const r = of.get(h.bbl);
+    return k === "name" ? addr : k === "held" ? game.month - h.boughtM : k === "cost" ? cost : k === "gain" ? gain
+      : k === "in" ? r?.equityIn : k === "back" ? r?.cashBack : k === "now" ? r?.equityNow : k === "mult" ? r?.multiple : r?.irr;
+  };
   return (
     <div className="page-section">
       <div className="page-section-head">Returns to date</div>
       <table className="tb">
         <thead>
-          <tr><th>Property</th><th className="n">Held</th><th className="n"><Gloss term="basis">Cost basis</Gloss></th><th className="n">Unrealized gain</th><th className="n">Equity in</th><th className="n">Cash returned</th><th className="n">Equity today</th><th className="n"><Gloss term="equity multiple">Equity multiple</Gloss></th><th className="n"><Gloss term="IRR" /></th></tr>
+          <tr>
+            {th("name", "Property", true)}{th("held", "Held")}{th("cost", <Gloss term="basis">Cost basis</Gloss>)}{th("gain", "Unrealized gain")}
+            {th("in", "Equity in")}{th("back", "Cash returned")}{th("now", "Equity today")}
+            {th("mult", <Gloss term="equity multiple">Equity multiple</Gloss>)}{th("irr", <Gloss term="IRR" />)}
+          </tr>
         </thead>
         <tbody>
-          {rows.map(({ h, addr, cost, gain }) => {
-            const r = by.get(h.bbl), mo = game.month - h.boughtM;
+          {by(rows, at).map(({ h, addr, cost, gain }) => {
+            const r = of.get(h.bbl), mo = game.month - h.boughtM;
             return (
               <tr key={h.bbl}>
                 <td><button type="button" className="tb-link" onClick={() => useStore.getState().openProperty(h.bbl, "summary")}>{addr}</button></td>

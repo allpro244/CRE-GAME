@@ -236,6 +236,12 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] Two engine tests fail on main since #1912 (2026-12-23), and nothing on GitHub runs them (they need `--features typed-state`): `player_renewals` (6 tenants leave for room, it wants 10) and `trade_mix` (a town opens with one trade holding too much of the industrial space).
 - [ ] The panels #1917 changed (loan offers, the lender page, the default notice) were built and the page opens, but nobody has looked at them in a running game.
 
+## Money and market pages, open since 2026-12-24
+- [ ] The Seller block on the buying page calls Vasilis Brothers and Saltmarsh Trust an "Institution"; Competitors has them as a "Private owner-operator". For a firm the Type row should be `labelOf(game, rival)`, as Competitors and search print it (`file/Buy.tsx`, `SellerTable`, `KIND_WORD`).
+- [ ] The groundbreaking headline divides by the wrong budget: "$0.6M budget, 74% funded" where the loan is 79% of the budget it prints (`engine-rs/src/actions/dev.rs`).
+- [ ] The buying page's appraisal says "apartment cap" for a rate blended with the shop's (`file/Buy.tsx`), and the Build page's cost list doesn't say the land figure includes carry (`file/Build.tsx`).
+- [ ] Market, Land: Building sites can't be sorted by price, size or residual, and "All lots for sale" opens every building when For sale was opened earlier (`MarketPage.tsx`, `allLots`).
+
 ## Building sites (sites.gd), open since 2026-12-23
 - What the moving cranes and crews cost a frame has not been measured on a real PC.
 - About one crane in twelve is hemmed in so tightly that it has nowhere to lift from; it stands still.

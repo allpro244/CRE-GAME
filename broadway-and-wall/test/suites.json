@@ -192,6 +192,7 @@
     "node test/months-ahead.mjs",
     "node test/month-chain.mjs",
     "node test/page-marks.mjs",
+    "node test/money-pages.mjs",
     "node test/suite-occ.mjs",
     "node test/talk-room.mjs",
     "node test/tape.mjs",

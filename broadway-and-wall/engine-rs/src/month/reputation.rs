@@ -27,13 +27,15 @@ fn returned_capital(f: &GameStateFundHistoryItem) -> bool {
 const QUIET_M: f64 = 84.0;
 const FADE_M: f64 = 120.0;
 const DROP_M: f64 = 360.0;
+const MISCONDUCT_FADE_M: f64 = 240.0;
+const UNREALISED_WEIGHT: f64 = 0.6;
+const UNREALISED_MIN_Y: f64 = 2.0;
+
 /// HOW LONG A LOSS FOLLOWS A SPONSOR: ten years. SEC Industry Guide 5, item 8, has a real estate sponsor set out what it
 /// did over the last ten years with its "adverse business developments" beside it, and staff ask why anything older is
 /// there (comment letters to AEI Core Property Income Trust, 2011, and Excel Trust, 2010).
 const NEG_FADE_M: f64 = 120.0;
-const MISCONDUCT_FADE_M: f64 = 240.0;
-const UNREALISED_WEIGHT: f64 = 0.6;
-const UNREALISED_MIN_Y: f64 = 2.0;
+
 const BANDS: [&str; 7] = ["Toxic", "Questioned", "Unknown", "Emerging", "Proven", "Institutional", "Blue-chip"];
 fn band_idx(b: &str) -> i32 { BANDS.iter().position(|x| *x == b).map_or(-1, |i| i as i32) }
 

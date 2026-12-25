@@ -93,7 +93,7 @@ Each has the command that shows it in the file. Run it again before fixing: #202
 - [x] A large January fall in value is said during the year, as an estimate, and January's message says how much came from the market, the leases, the condition and the price paid (#PRNUM, `test/appraisal-ahead.mjs`). In September the middle building's estimate is within 4%.
 - [ ] The 1 yr button does not stop for such a fall: a year skipped in one click still ends on it.
 - [x] A buyer that cuts its price after you accept says what changed since it bid, with both figures, and its bids show how often it has done it to you (#PRNUM, `test/bid-cuts.mjs`).
-- [ ] Buyers whose money went elsewhere within a month of bidding still withdraw, about one bid in seven taken a month late. Nothing on the bid says how much money they have.
+- [ ] Buyers whose money went elsewhere within a month of bidding still withdraw, about three bids in ten taken a month late. Nothing on the bid says how much money they have.
 - [x] `node test/page-state.mjs` compared the page with an engine that had not been asked (#2034). It now passes 1,000 moves on seeds 1 to 4, the last with 90 buildings from the start. The page never held a wrong figure.
 - [ ] A 1,000 move run of that test takes 3 to 4 GB of memory by its end. Whether the page in the game grows the same way has not been measured.
 - [ ] The buying and sale pages of #2028 were seen in a cloud browser on the real engine, not in the Windows app.

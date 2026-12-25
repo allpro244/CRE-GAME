@@ -835,3 +835,43 @@ of its year.
 | Great City, July of year 41 in an older save, four cores, cloud host, relative only | before | this |
 |---|---|---|
 | the month | 6.1 to 7.4 s | 1.2 to 1.4 s, as the months around it |
+
+## 33. What the fixes of December 22 to 24 cost, and a month with 12% to 14% less work (2026-12-25)
+
+Largest generated town (Great City x Metropolis, map seed 20261216, economy seed 777), one core, machine instructions
+(callgrind) in one month, in billions. First each engine on the game it plays itself, then all four on one saved game, which
+tells dearer code apart from a different town.
+
+| engine | own game: month 61 | month 67 | month 85 | same save: month 61 | month 85 |
+|---|---|---|---|---|---|
+| before the lending fixes (#1917) | 9.04 | 9.29 | 8.83 | 8.28 | 8.01 |
+| with them | 10.10 | 9.67 | 9.61 | 9.15 | 8.67 |
+| before the fixes that followed #1970 on December 24 | 7.13 | 6.86 | 6.56 | 7.35 | 6.88 |
+| main on December 25 | 7.41 | 6.86 | 7.01 | 7.41 | 7.01 |
+| **with this change** | **6.38** | **5.97** | **6.17** | **6.38** | **6.17** |
+
+So the lending fixes made the same month 8% to 10% dearer, and sections 27 to 32 had already won that back. The later fixes
+of December 24 added 1% to 2% on the same save. The rest of what they moved is a different town, not dearer code.
+
+What changed here, with every result the same to the byte:
+
+- **A loan is tested once, at the limit that decides it.** A lender's risk model was searched, about 6 trial loans a quote, for
+  the most it allows. In 85% to 98% of quotes its own ceiling, the income or the debt yield decides first. One look at that
+  limit now shows it (`LossCurve::passes`, `quote.rs`, which says why one look is proof), and only the rest are searched. A
+  lender whose coverage test alone keeps it under the best offer so far isn't sized (`at_most_covered`).
+- **A lot's land price is worked out once on one market** (`Found`, `land/mod.rs`). It was kept with the lot's price of the
+  past year in its key, so a lot asked with and without that price was worked out twice: 803 of 5,233 prices in a month. The
+  best scheme on a lot, asked 741 times on that market, tried every height again; it now works through each use's best height only.
+- **Rounding to a decimal** (`jsnum::fixed`, 700,000 times a month) takes the long 128-bit sum only beside a half.
+- A renter's look over flats it can all afford moves nothing about, and a plan's income path is written into room made for it.
+
+Why no kept answer can be old: a lot's is kept by the market it was struck on (a new number for every market made) and by every
+number the residual reads of the lot, taken apart by name so that a new field does not compile until it is placed. With debug
+checks on, every kept answer is worked out again and compared: the whole test suite and two months of the largest town pass so.
+`a_sure_advance_is_one_the_search_reaches` and `fixed_like_js` compare the two shortcuts with the full sums on random numbers.
+
+Memory: no more than the noise between runs (peak 358 MB before and after on one core, 367 to 381 MB before and 368 to 380
+after on four).
+
+What is left is spread thin. The largest: every lot's land price each month 16%, the household register 23%, the review of the
+tape 15%, the firms' turn 14%. No function is over 4% by itself.

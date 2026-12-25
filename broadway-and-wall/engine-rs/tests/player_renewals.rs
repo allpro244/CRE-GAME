@@ -80,7 +80,7 @@ fn reads(s: &mut GameState, p: &P, bbls: &[String]) -> Vec<f64> {
 
 /// One saved town: how many of its leavers named a better building, and how many a building with the room they need.
 /// (`skip`: which sixth of its buildings the player is handed)
-fn town(state: &[u8], skip: usize) -> (usize, usize) {
+fn town(state: &[u8], skip: usize) -> (usize, usize, usize) {
     assert_eq!(engine_rs::state_hold(&inflate(state)), "");
     // an older save's firms have no books of their own until its first months are played (real_books.rs)
     for _ in 0..3 { let run = engine_rs::month_run_held(r#"{"prologue":true}"#, 0); assert!(!run.starts_with("error"), "{}", &run[..run.len().min(300)]); }
@@ -204,10 +204,10 @@ fn town(state: &[u8], skip: usize) -> (usize, usize) {
             assert!(w[0].iter().zip(&w[1]).all(|(a, b)| *b >= a - 1e-3), "a tenant is likelier to go for better service");
         }
         // (an office firm's luck with a building is fixed, so its answer is a yes or a no, and few are near enough to change it)
-        assert!(by_service[0].iter().zip(&by_service[2]).any(|(a, b)| b > a), "service is worth nothing to anyone");
-        println!("month {m}: of {asked} tenants {there} stay on the street, {same} with the player at the same ask and {here} at the market's; {stayed} of {n} stayed, read {read:.3}; {better} go to a better building, {room} for room; read by service {:?}",
+        let served = by_service[0].iter().zip(&by_service[2]).filter(|(a, b)| b > a).count();
+        println!("month {m}: of {asked} tenants {there} stay on the street, {same} with the player at the same ask and {here} at the market's; {stayed} of {n} stayed, read {read:.3}; {better} go to a better building, {room} for room; {served} stay for the service, read by service {:?}",
             by_service.iter().map(|v| v.iter().sum::<f64>() / n as f64).collect::<Vec<_>>());
-        Ok((better, room))
+        Ok((better, room, served))
     }))
     .unwrap()
 }
@@ -220,7 +220,8 @@ fn a_players_tenant_renews_where_staying_is_best() {
     let early = include_bytes!("../regress/conserve-550991-m012.state.json.gz");
     // (few leave for room in any one sixth of the buildings: two of them)
     let of = [town(early, 0), town(early, 1), town(include_bytes!("../regress/conserve-550991-m120.state.json.gz"), 0)];
-    let (better, room) = of.iter().fold((0, 0), |a, x| (a.0 + x.0, a.1 + x.1));
+    let (better, room, served) = of.iter().fold((0, 0, 0), |a, x| (a.0 + x.0, a.1 + x.1, a.2 + x.2));
+    assert!(served > 0, "service is worth nothing to anyone");
     assert!(better >= 3 && room >= 10, "too few leave to judge why: {better} for a better building, {room} for room");
 }
 

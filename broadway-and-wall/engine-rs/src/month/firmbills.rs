@@ -226,7 +226,7 @@ pub(super) fn falls_due(s: &GameState, r: &Rival, x: &CityLoan) -> bool {
 pub(super) fn gap_of(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival, rooms: &[f64], x: &CityLoan, limit: f64) -> Option<f64> {
     let rec = recs(&x.bbl)?;
     let a = mark::mark_asset(s, lp, r, &rec, true);
-    Some(max(0.0, x.balance.0 - super::rivaldebt::most_rolled(s, rooms, x, mark::asset_grade(r, &rec), a.v, a.noi, limit)))
+    Some(max(0.0, x.balance.0 - super::rivaldebt::most_rolled(s, rooms, x, mark::asset_grade(s, r, &rec), a.v, a.noi, limit)))
 }
 
 /// A firm's bills with its balloons' gaps still to add: they come last in the year's uses.

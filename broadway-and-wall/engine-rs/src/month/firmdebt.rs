@@ -85,7 +85,7 @@ pub fn maturity_window(s: &mut GameState, town: &Town, i: usize, own: &mut Vec<S
         // the terms, read on the state as it stands
         let (v, forced, keep) = town.read(s, |lp, recs, lot_for| {
             let r = &s.rivals[i];
-            let grade = mark::asset_grade(r, &rec);
+            let grade = mark::asset_grade(s, r, &rec);
             let lot = lot_for(&rec);
             let v = appraise::conveyed_value(s, lp, &rec, false, Some(grade));
             let forced = seller::seller_terms(s, lp, recs, r, &rec, bbl, v, SaleWhy::Forced, Some(grade), lot.as_ref());

@@ -12,7 +12,7 @@ const stubs = {
   "@/iface/gen/debt": stub(["loanTestAhead"], (n) => `(...a) => w.${n}(...a)`),
   "@/iface/gen/credit": stub(["fundableNow"], (n) => `(...a) => w.${n}(...a)`),
   "@/iface/gen/facility": stub(["facilityMetrics", "facilityCureNeed"], (n) => `(...a) => w.${n}(...a)`),
-  "@/iface/gen/value": stub(["ownedHoldingValue"], (n) => `(...a) => w.${n}(...a)`),
+  "@/iface/gen/value": stub(["netWorth", "nextAppraisals", "ownedHoldingValue"], (n) => `(...a) => w.${n}(...a)`),
   "@/state/store": `export const useStore = { getState: () => ({}), setState() {}, subscribe() {} };`,
   "@/state/nativeReads": `export const settleReads = async (f) => f();`,
 };
@@ -142,4 +142,14 @@ assert.equal(note.key, "appraisals:12");
 assert.match(note.title, /^Jan 2001 appraisals: /);
 assert.match(note.sub, /^B .*, A /);
 assert.equal(M.appraisalNote(new Map([["a", 1]]), new Map([["a", 1]]), 12, addr), null);
+const minus = (x) => x.replace(/[\u2060\u202f]/g, "");
+// what moved January, and the same said during the year once it is a large part of what you are worth
+const why = { from: 500_000, market: -100_000, income: -60_000, condition: 7_000, paid: 0 };
+assert.match(minus(M.appraisalNote(new Map([["b", 500_000]]), new Map([["b", 347_000]]), 12, addr, () => why).sub), /^Market −\$100K, leases −\$60K, condition \+\$7,000\. /);
+const ahead = [{ bbl: "b", from: 500_000, to: 347_000, why }];
+assert.equal(M.aheadNote(ahead, 8, 4e6, addr), null, "under 5% of net worth: nothing said");
+const said = M.aheadNote(ahead, 8, 1e6, addr);
+assert.equal(said.key, "appraisals-ahead:12");
+assert.match(said.title, /^Jan 2001 appraisals: about .*, estimate/);
+assert.equal(M.aheadNote([{ ...ahead[0], to: 900_000 }], 8, 1e6, addr), null, "a rise is January's news");
 console.log("money-warnings: ok");

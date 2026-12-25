@@ -50,7 +50,7 @@ fn site_key(read: &LandRead) -> String {
 struct Item { bbl: String, rec: ParcelRecord, land: bool, last: f64, ev: bool, key: Option<String>, fresh: Option<f64>, read: Option<LandRead> }
 /// What the firm reads of a deed before it asks anyone: a building's numbers, the lot's schemes, what each plan is worth
 /// to it and what a lot is worth to it held.
-struct Worth<'m> { view: Option<super::dealview::DealView>, lot: Option<super::firmplans::Lot<'m>>, pv: Vec<super::firmplans::PlanValue>, wait: f64 }
+struct Worth<'m> { lot: Option<super::firmplans::Lot<'m>>, pv: Vec<super::firmplans::PlanValue>, wait: f64 }
 /// Each deed's worth to the firm, shared out: a read of the state as it stands and of the deed's own record.
 fn worths<'m>(s: &GameState, p: &JsMap<ParcelRecord>, ri: usize, mk: &'m crate::land::market::Market, items: &[Item]) -> Vec<Worth<'m>> {
     let snap = std::cell::RefCell::new(super::lots::TownSnap::new(s, p));
@@ -77,7 +77,7 @@ fn worths<'m>(s: &GameState, p: &JsMap<ParcelRecord>, ri: usize, mk: &'m crate::
             }
             _ => 0.0,
         };
-        Worth { view, lot, pv, wait }
+        Worth { lot, pv, wait }
     })
 }
 
@@ -162,7 +162,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
     let mut read = Vec::new().into_iter();
     for (k, it) in queue.iter().enumerate() {
         if read.len() == 0 { read = worths(s, p, ri, &mk, &queue[k..]).into_iter(); }
-        let Worth { view, lot, pv, wait } = read.next().unwrap();
+        let Worth { lot, pv, wait } = read.next().unwrap();
         let (bbl, rec) = (&it.bbl, &it.rec);
         was.push((bbl.clone(), s.rivals[ri].lastReviewM.as_ref().and_then(|x| x.get(bbl)).map(|v| v.0)));
         s.rivals[ri].lastReviewM.get_or_insert_with(JsMap::new).set(bbl, JsNum(it.fresh.unwrap_or(month)));
@@ -219,9 +219,8 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         let sv = net(s, mark);
         if best.value < max(k, sv) { continue; }
         if best.plan == "reposition" {
-            let Some(v) = &view else { continue };
-            let (q, spend, months) = super::firmplans::reposition_work(s, rec, v.cond_idx, v.catch_up);
-            if !(spend > 0.0) { continue; }
+            let Some(w) = best.inputs.works else { continue };
+            let (q, spend, months) = (w.cond_idx, round(w.cost), w.months);
             reposq.push(Repos { bbl: bbl.clone(), rec: rec.clone(), q, spend, months, rank: (best.value - max(k, sv)) / max(1.0, spend) });
             continue;
         }

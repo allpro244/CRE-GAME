@@ -2763,6 +2763,13 @@ export declare function leasedFeeValue(gl: import("./types").GroundLease, bare: 
  * panel should call this when GameState is available.
  */
 export declare function ownedHoldingValue(s: GameState, parcels: Record<string, ParcelRecord>, h: Holding): number;
+/** January's appraisal of each of your buildings as it would be struck today (`to`), beside what it is carried at, for those it would change. */
+export declare function nextAppraisals(s: GameState, parcels: Record<string, ParcelRecord>): {
+    bbl: string;
+    from: number;
+    to: number;
+    why: import("./types").ApprMove | null;
+}[];
 /**
  * THE FEE OWNER IS NOT THE LANDLORD.
  *
@@ -2895,7 +2902,7 @@ export declare function registerRolloverReader(fn: (s: GameState, rec: ParcelRec
  * the anchor, this building's cap and the appraiser's read, which always
  * show. [M: a display threshold, not a quantity.]
  */
-export type BridgeKey = "anchor" | "stabilised" | "buildingCap" | "flatsRoll" | "leaseRoll" | "vacancy" | "firstLeaseUp" | "unlet" | "freeRent" | "landFloor" | "taxAbatement" | "catchUp" | "noResidual" | "runOff" | "groundRent" | "leaving" | "rollover" | "sales" | "appraiser" | "other";
+export type BridgeKey = "anchor" | "stabilised" | "buildingCap" | "flatsRoll" | "leaseRoll" | "vacancy" | "firstLeaseUp" | "unlet" | "freeRent" | "landFloor" | "taxAbatement" | "works" | "catchUp" | "noResidual" | "runOff" | "groundRent" | "leaving" | "rollover" | "sales" | "appraiser" | "other";
 export interface ValueBridge {
     steps: {
         key: BridgeKey;
@@ -2995,8 +3002,10 @@ export interface HoldingValueParts {
     floor: number;
     tAbPv: number;
     groundPv: number;
-    /** the repair bill the mark takes off, when the building is valued as repaired */
+    /** the overdue repairs the mark takes off, when the building is valued with all of them done */
     catchUp: number;
+    /** the rest of the bill for the parts the mark has replaced because that pays, already off `marked` */
+    works: number;
     runOff: number;
     /** the deferred maintenance today, whether or not the mark takes it off */
     repairs: number;

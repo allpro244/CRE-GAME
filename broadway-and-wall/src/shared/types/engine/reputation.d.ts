@@ -39,6 +39,10 @@ export interface Evidence {
     m: number;
     /** Signed evidence after fault, size, alignment and own-money weights. */
     ev: number;
+    /** The points it puts on the score today, faded and weighed: these add up to the score. */
+    now: number;
+    /** A loss: the month it is off the record. Not there for a building you still hold, whose mark is read each quarter. */
+    offM?: number;
     /** Size weight (for experience N); 0 for a credit event. */
     size: number;
     kind: "own" | "investor" | "credit" | "derived" | "warning" | "misconduct";
@@ -208,7 +212,24 @@ export interface Reputation {
     /** The band investors act on (after the stability rule). */
     band: Band;
     evidence: Evidence[];
+    /** Below Unknown: when the losses have faded enough for the next band as things stand, and what one more profitable deal of your usual size adds. */
+    mend: {
+        fades: {
+            m: number;
+            band: Band;
+        } | null;
+        deal: {
+            equity: number;
+            by: number;
+        } | null;
+    } | null;
 }
+/** The score today and with this building sold for its money (before tax), and the band investors would act on then. */
+export declare function recordAfterSale(s: GameState, bbl: string, equityIn: number, equityOut: number): {
+    score: number;
+    after: number;
+    band: Band;
+} | null;
 export declare function reputationNow(s: GameState): Reputation;
 /**
  * THE QUARTERLY READ (investor-reporting cadence). Mutates `s.reputation`.

@@ -39,13 +39,22 @@ R.install(E, { parcels: () => parcels, adjacency: () => adjacency, cuts: () => 0
 const near = (a, b, what, by = 2) => assert.ok(Math.abs(a - b) <= by, `${what}: ${Math.round(a)} against ${Math.round(b)}`);
 
 // THREE YEARS, BY HAND: a loan a new one covers costs nothing, one it does not costs the gap, and half of a shared one is half
-const loan = (dueM, owed, net, mine = 1) => ({ bbl: "x", dueM, owed, loan: net ?? 0, net, lender: "", ratePct: null, wasPct: 6, mine });
+const loan = (dueM, owed, net, mine = 1) => ({ bbl: "x", dueM, owed, loan: net ?? 0, net, lender: "", ratePct: null, wasPct: 6, mine, was: 0, next: null });
 const due = [loan(5, 100, 150), loan(8, 100, 60), loan(20, 100, null, 0.5), loan(36, 40, 40)];
 const y = R.yearsAhead(1000, 0, 10, due, [{ left: 90, endM: 18 }], 7);
 assert.deepEqual(y.map((x) => [x.due, x.short, x.tests]), [[2, 40, 7], [1, 50, 0], [1, 0, 0]]);
 near(y[0].jobs, 60, "a job's money goes in over the months it is built", 1e-9);
 near(y[1].jobs, 30, "and the rest the year after", 1e-9);
 near(y[2].cash, 1000 + 30 - 90 - 90 - 7, "three years add up", 1e-9);
+// a new loan's payments take over from the old one's the month it is due: interest only first, then the paydown
+const dear = { ...loan(6, 100, 100), was: 1, next: { io: 2, full: 3, ioM: 12 } };
+assert.deepEqual(R.yearsAhead(1000, 0, 0, [dear], [], 0).map((x) => x.pay), [6, 6 + 12, 24], "6 months at 1 more, then 2 more");
+near(R.yearsAhead(1000, 0, 0, [{ ...loan(12, 100, null), was: 1 }], [], 0)[2].cash, 1000 - 100 + 24, "a loan repaid from cash stops being paid", 1e-9);
+assert.equal(R.yearsAhead(1000, 0, 0, [{ ...dear, mine: 0.5 }], [], 0)[2].pay, 12, "half of a shared one is half");
+// the line pays what cash cannot, its interest is owed the year after, and spare cash pays it down
+const l3 = R.yearsAhead(0, 0, 10, [loan(5, 60, null)], [], 0, { owed: 20, room: 40, ratePct: 10 });
+assert.deepEqual(l3.map((x) => [x.cash, x.line, x.pay]), [[-10, 60, 0], [-4, 60, 4], [0, 58, 4]]);
+assert.ok(R.yearsAhead(500, 0, 0, [], [], 0, { owed: 200, room: 0, ratePct: 5 })[0].line === 0, "spare cash pays the line down");
 const none = R.rebuildSum({ worth: 100, build: 50, lease: 0, today: 50, rent: 0, buyouts: 0, penalty: 0 });
 assert.ok(none.gain === 0 && none.ratio < 1, "a building that only earns its cost back does not pay a builder");
 
@@ -55,7 +64,7 @@ for (const f of readdirSync("engine-rs/regress").filter((x) => x.endsWith(".stat
   R.ifaceState(s);
   const a = R.debtAhead(s, parcels);
   loans += a.due.length;
-  near(a.years.at(-1).cash, s.cash + a.years.reduce((n, x) => n + x.flow - x.short - x.jobs - x.tests, 0), `${name}: cash after three years`);
+  near(a.years.at(-1).cash, s.cash + a.years.reduce((n, x) => n + x.flow - x.pay - x.short - x.jobs - x.tests, 0) + a.years.at(-1).line - (s.loc?.balance ?? 0), `${name}: cash after three years`);
   for (const h of Object.values(s.holdings)) {
     const r = R.rebuildOf(s, parcels, h);
     if (!r) continue;

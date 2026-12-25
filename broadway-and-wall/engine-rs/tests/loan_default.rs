@@ -47,6 +47,12 @@ fn act(s: &mut GameState, name: &str, args: serde_json::Value) -> Result<String,
     let o = debt::run(name, s, args.as_array().unwrap()).unwrap();
     match o.err { Some(e) => Err(e), None => Ok(o.msg.unwrap_or_default()) }
 }
+/// The next payment is on the loan as it stands: it covers at least the interest on it.
+fn covers(s: &GameState) {
+    let l = loan(s);
+    let interest = l.balance.0 * l.ratePct.0 / 1200.0;
+    assert!(l.monthlyPmt.0 >= interest - 1.0, "a payment of ${:.0} does not cover ${interest:.0} of interest", l.monthlyPmt.0);
+}
 /// No covenant to muddy the sums, and a loan with years to run that can be repaid without a penalty.
 fn plain(s: &mut GameState) {
     let m = s.month.0;
@@ -70,7 +76,7 @@ fn a_missed_payment_is_paid_once() {
         plain(s);
         broke(s);
         let (bal, mut taken, mut due) = (loan(s).balance.0, 0.0, 0.0);
-        for _ in 0..3 { taken += pay(s, 0.0); due += loan(s).monthlyPmt.0; }
+        for _ in 0..3 { due += loan(s).monthlyPmt.0; taken += pay(s, 0.0); covers(s); }
         assert!(file(s).is_some(), "three payments were missed and no file is open");
         let asked = file(s).unwrap().cure.0;
         flush(s);
@@ -88,8 +94,8 @@ fn a_payment_missed_once_is_made_up() {
         plain(s);
         broke(s);
         let bal = loan(s).balance.0;
-        assert_eq!(pay(s, 0.0), 0.0, "the payment was missed, and taken");
         let missed = loan(s).monthlyPmt.0;
+        assert_eq!(pay(s, 0.0), 0.0, "the payment was missed, and taken");
         assert!(loan(s).balance.0 > bal, "a month's interest went unpaid and the loan did not grow");
         flush(s);
         let got = pay(s, 0.0);
@@ -109,6 +115,27 @@ fn paying_one_month_does_not_forgive_the_last() {
         assert_eq!(loan(s).arrearsMs.unwrap().0, 2.0, "two payments are still owed");
         pay(s, 0.0);
         assert!(file(s).is_some(), "three payments behind, and no default file");
+    });
+}
+
+/// A year of paying at the default rate closes the file: what was missed joins the loan, and the loan says so.
+#[cfg_attr(test, test)]
+fn a_year_of_payments_puts_what_was_missed_on_the_loan() {
+    town(|s| {
+        plain(s);
+        s.noAutoCure = Some(true);
+        let bal = loan(s).balance.0;
+        loan_mut(s).principal = JsNum(bal);
+        broke(s);
+        for _ in 0..3 { pay(s, 0.0); }
+        let behind = loan(s).pastDue.unwrap().0;
+        assert!(loan(s).balance.0 > bal && loan(s).balance.0 - behind <= bal);
+        flush(s);
+        act(s, "serviceWorkout", json!([DEED, true])).unwrap();
+        for _ in 0..12 { assert!(file(s).is_some()); flush(s); pay(s, 0.0); files(s); }
+        let l = loan(s);
+        assert!(file(s).is_none() && l.pastDue.is_none(), "a year of payments and the file is still open");
+        assert!(l.balance.0 > bal && l.principal.0 >= l.balance.0, "${:.0} is owed on a loan of ${:.0}", l.balance.0, l.principal.0);
     });
 }
 

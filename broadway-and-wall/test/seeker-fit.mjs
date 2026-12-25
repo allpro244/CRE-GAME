@@ -1,16 +1,9 @@
 // RS_TYPED=<typed build> node test/seeker-fit.mjs
-// Two figures the buying page works out before you own a building, against the engine's own once you do: how many of the
-// tenants looking fit its empty space (leaseOutlook), and what its worn parts cost to replace now (partSchedule).
+// Two figures the buying page shows before you own a building, against the same once you do: how many of the tenants
+// looking fit its empty space and how many would sign (leaseOutlook), and what its worn parts cost now (partSchedule).
 import assert from "node:assert/strict";
-import { buildSync } from "esbuild";
-import { fileURLToPath } from "node:url";
 import { rsEngine } from "./rs-engine.mjs";
 import { loadCity, appWhere } from "./city.mjs";
-
-const root = fileURLToPath(new URL("../src/", import.meta.url));
-const { outputFiles } = buildSync({ stdin: { contents: `export { seekersFit } from "@/ui/panels/seekerFit";`, resolveDir: root, loader: "ts" },
-  bundle: true, platform: "node", format: "esm", write: false, alias: { "@": root } });
-const { seekersFit } = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"));
 
 const E = await rsEngine();
 const city = loadCity(), { parcels } = city;
@@ -39,8 +32,9 @@ for (const seed of [4242, 12007]) {
     for (const { u, vacant } of uses) {
       const o = E.leaseOutlook(s, parcels, li.bbl, u);
       if (!o) continue;
-      const fit = seekersFit(g, li.bbl, u, vacant);
+      const { fit, would } = E.leaseOutlook(g, parcels, li.bbl, u, li.ask);
       assert.equal(fit, o.fit, `${li.bbl} ${u} ${vacant} sf`);
+      assert.ok(Math.abs(would - o.would) < 0.1, `${li.bbl} ${u}: would sign ${would} ${o.would}`);
       spaces++;
       if (fit < o.looking) partly++;
     }

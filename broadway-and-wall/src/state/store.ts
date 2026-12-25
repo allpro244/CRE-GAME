@@ -11,7 +11,7 @@ import { fitsTown, openingState, rebuildTown } from "@/state/townIdentity";
 import { dropNativeMonth, nativeLaneTown, nativeRestoreCuts } from "@/state/nativeMonth";
 import { nativeEngine } from "@/godot/engineClient";
 import { MILESTONES } from "@/shared/sim";
-import { monthLines, newDeliveries, newExits, saidLines } from "@/state/monthNews";
+import { marketTurn, monthLines, newDeliveries, newExits, saidLines } from "@/state/monthNews";
 import { cityDeliveriesThisMonth } from "@/iface/gen/cycleDigest";
 import { deliveryWorthCeremony } from "@/iface/gen/deliveryNotice";
 import { monthLabel } from "@/shared/types";
@@ -40,7 +40,7 @@ import { raiseFund, callFundCapital, distributeFund, lendToFund, stopFundJob, bu
 import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setOpsPolicy, demolish } from "@/iface/gen/dev";
 import { netWorth, resolveRec, ownedHoldingValue } from "@/iface/gen/value";
 import { lastReadings, nwOf } from "@/ui/derive";
-import { usd as usdShort, usdSigned, pctSigned } from "@/ui/format";
+import { usd as usdShort, usdExact as usdFull, usdSigned, pctSigned } from "@/ui/format";
 import { placeName } from "@/ui/placeName";
 import { periodRecap, firmTier, yearReview } from "@/iface/gen/standing";
 import { newGoal, goalVerdict } from "@/iface/gen/goals";
@@ -185,7 +185,7 @@ interface AppState {
   /** Step back to the previous room and deed. No-op with nowhere to go. */
   goBack: () => void;
   /** `attnKey`: an attentionItems key — clicking the toast opens it via openAttention. */
-  toast: { text: string; kind: "ok" | "err" | "critical"; at: number; attnKey?: string; yearReview?: boolean } | null;
+  toast: { text: string; kind: "ok" | "err" | "critical"; at: number; attnKey?: string; yearReview?: boolean; /** The lines still up are of a game just left: this one stands alone. */ alone?: boolean } | null;
   /** Command palette (Cmd/Ctrl-K). View flag only — never part of the save. */
   paletteOpen: boolean;
   setPaletteOpen: (v: boolean) => void;
@@ -873,9 +873,9 @@ async function advanceOne(opts?: { quiet?: boolean }): Promise<void> {
   // instead. Continuous play has no line.
   const dCash = next.cash - cash0;
   void tellMonth(game, next, (g, attn) => {
-    const cashBit = monthCashBit(dCash).replace(" · ", ", cash "), own = [...monthLines()];
-    if (opts?.quiet || !(cashBit || attn || own.length)) return own.length ? () => saidLines(own) : null;
-    const text = [`${monthLabel(g.month)}${cashBit}`, ...own, ...(attn && !own.length ? [attn.label] : [])].join(". ");
+    const cashBit = monthCashBit(dCash).replace(" · ", ", cash "), own = [...monthLines()], turn = marketTurn(game, g);
+    if (opts?.quiet || !(cashBit || attn || own.length || turn.length)) return own.length ? () => saidLines(own) : null;
+    const text = [`${monthLabel(g.month)}${cashBit}`, ...own, ...turn, ...(attn && !own.length ? [attn.label] : [])].join(". ");
     return () => { toast(text, "ok", own.length ? undefined : attn?.key); saidLines(own); };
   });
 }
@@ -1470,6 +1470,12 @@ async function gameAfter(fn: (...a: any[]) => GameState, args: unknown[]): Promi
   return null;
 }
 
+/** What a game has told and shown and the save does not hold: none of it is true of another game opened over it. */
+const NOTHING_SAID = {
+  navBack: [], pageJump: null, propertyTab: null, fileFrom: null, loiFocusId: null, autoplay: 0,
+  exitCards: [], fundCard: false, deliveryCeremony: null, deliveriesWaiting: [], moneyCards: [], monthNotes: [],
+  milestoneFlash: null, goalCard: null, yearReviewY: null, yearReviewOpen: false,
+} satisfies Partial<AppState>;
 let mapOnlyBeforePhoto = false;
 export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   parcels: null,
@@ -1817,7 +1823,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         void persist(r.s);
         if (r.s.spectator) toast("Advanced to " + monthLabel(r.s.month) + ".");
         void tellMonth(game, r.s, (g) => {
-          const own = [...monthLines()], text = `${r.reason ? stopLine(r) : "Advanced 1 yr."}${recapBit(game, g)}${own.length ? ` ${own.join(". ")}.` : ""}`;
+          const own = [...monthLines()], text = `${r.reason ? stopLine(r) : "Advanced 1 yr."}${recapBit(game, g)}${marketTurn(game, g).map((x) => ` ${x}.`).join("")}${own.length ? ` ${own.join(". ")}.` : ""}`;
           return () => { toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined); saidLines(own); };
         });
       } finally {
@@ -2339,7 +2345,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (deal?.agreed) toast(agreedLine(deal));
     else if (!deal) toast(`The seller of ${addressOf(bbl)} ended talks.`, "err");
     // (the one answer without a price in it: a last month's refusal)
-    else if (r.msg) toast(/\d/.test(r.msg) ? r.msg : `The seller declined ${usdShort(price)} and wants ${usdShort(deal.theirPrice)}.`);
+    else if (r.msg) toast(!/\d/.test(r.msg) ? `The seller declined ${usdFull(price)} and wants ${usdFull(deal.theirPrice)}.` : deal.final ? `The seller's best and final: ${usdFull(deal.theirPrice)}.` : `The seller countered at ${usdFull(deal.theirPrice)}.`);
   },
 
   closeDeal: async (bbl, product, lev) => {
@@ -3274,9 +3280,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // docket snoozes go with it: they are absolute months, and a snooze set
       // at month 100 would sit on a loaded month-50 save for four game years.
       lastReadings.clear();
-      set({ game: saved, selectedBBL: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [] });
+      set({ game: saved, selectedBBL: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [], ...NOTHING_SAID });
       unsaid = null;
-      set({ exitCards: [], fundCard: false, deliveryCeremony: null, deliveriesWaiting: [] });   // (they are of the game left)
+      saidLines(monthLines());
+      tierFlashed.clear();
       said.seed = undefined;   // (an earlier month of the same game: its years are told again)
       // THE BRANCH NOT TAKEN. Rewind points later than the month just loaded
       // belong to a run that no longer exists; the next game-over card must not
@@ -3289,7 +3296,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
           if (m.slot.startsWith(pre) && m.month > saved.month) await deleteSave(m.slot);
         }
       })().catch(() => {});
-      toast(`Loaded ${slotName(slot)}, ${monthLabel(saved.month)}.`);
+      set({ toast: { text: `Loaded ${slotName(slot)}, ${monthLabel(saved.month)}.`, kind: "ok", at: Date.now(), alone: true } });
     } finally { opening = false; }
   },
 

@@ -4,5 +4,5 @@ export type * from "@/shared/types/engine/streetRolls";
 import type * as T from "@/shared/types/engine/streetRolls";
 import { via } from "../runtime";
 
-export const leaseOutlook: typeof T.leaseOutlook = via("leaseOutlook", {"ret":"read","args":["state","parcels","bbl","json"],"none":null});
+export const leaseOutlook: typeof T.leaseOutlook = via("leaseOutlook", {"ret":"read","args":["state","parcels","bbl","json","json"],"none":null});
 export const lookingFor: typeof T.lookingFor = via("lookingFor", {"ret":"read","args":["state","json"],"none":{"firms":0,"sf":0}});

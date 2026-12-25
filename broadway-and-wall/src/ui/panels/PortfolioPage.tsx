@@ -1,4 +1,4 @@
-import { chargeWords, fileDue } from "@/ui/loanCharges";
+import { chargeWords } from "@/ui/loanCharges";
 import { costPaid } from "@/shared/value";
 import { OwnerMark, fundName, fundPart, purseWords } from "@/ui/kit/Owner";
 import { useState, useEffect, useMemo, useRef, Fragment } from "react";
@@ -18,7 +18,7 @@ import { demandNow } from "@/iface/gen/demand";
 import { unitStatus, portfolioOccupancy, walt } from "@/iface/gen/leasing";
 import { payoffQuote } from "@/iface/gen/notes";
 import { fundableNow } from "@/iface/gen/credit";
-import { payOffDue, dscr } from "@/iface/gen/debt";
+import { paydownDue, dscr } from "@/iface/gen/debt";
 import { portfolioQuote, portfolioSettlement, onFundBook } from "@/iface/gen/portfolio";
 import { taxAppealQuote } from "@/iface/gen/tax";
 import { facilityMetrics } from "@/iface/gen/facility";
@@ -548,12 +548,12 @@ export function PortfolioPage() {
               act: () => open(h.bbl, "money"),
             });
             if (h.loan && !game.facility?.bbls?.includes(h.bbl)) {
-              const due = payOffDue(h.loan, game.month, game.econ);
+              const due = paydownDue(game, h.bbl, Math.round(h.loan.balance));   // (the mezzanine loan is paid off with it)
               const canPay = fundableNow(game, parcels, { bbl: h.bbl }) >= due.due;
               menu.push({
                 label: `Pay off, ${usd(due.due)}`,
                 why: canPay ? undefined : `${purseWords(game, h.bbl)} ${usd(fundableNow(game, parcels, { bbl: h.bbl }))}`,
-                note: due.penalty > 0 ? `Includes ${usd(due.penalty)} ${chargeWords(due.penalty, fileDue(h.loan))}` : undefined,
+                note: due.penalty > 0 ? `Includes ${usd(due.penalty)} ${chargeWords(due.penalty, due.file)}` : undefined,
                 act: () => useStore.getState().payOffLoan(h.bbl),
               });
             }
@@ -1133,7 +1133,7 @@ function ReturnsToDate({ rows }: { rows: { h: Holding; addr: string; cost: numbe
                 <td className="n">{r && usd(r.equityIn)}</td>
                 <td className="n">{r && usd(r.cashBack)}</td>
                 <td className={"n" + (r && r.equityNow < 0 ? " neg" : "")}>{r && usd(r.equityNow)}</td>
-                <td className={"n" + (r && r.multiple < 1 ? " neg" : "")}>{r && `${r.multiple.toFixed(2)}x`}</td>
+                <td className={"n" + (r && r.multiple < 1 && r.years >= 1 ? " neg" : "")}>{r && `${r.multiple.toFixed(2)}x`}</td>
                 <td className={"n" + ((r?.irr ?? 0) < 0 ? " neg" : "")}>{r && r.irr !== null ? pctSigned(r.irr) : ""}</td>
               </tr>
             );

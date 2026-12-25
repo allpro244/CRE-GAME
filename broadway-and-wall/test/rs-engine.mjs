@@ -68,6 +68,7 @@ const EXTRA = {
   assignTenantFloors: { ret: "read", args: ["rec", "json"], undef: true },
   isIronman: { ret: "read", args: ["state"] },
   competitorOpeningTable: { ret: "read", args: ["json", "json", "json"] },   // actions/opening.rs, asked by the new game page
+  prepayPenalty: { ret: "read", args: ["json", "json", "part:indexRate,shortIndex"] },   // (paydownDue is what the page asks)
   recastPayment: { ret: "read", args: ["json", "json"] },
   siteGeometry: { ret: "read", args: ["json", "json", "json", "bbl"] },
   // actions/portfolio.rs run: listStreetPortfolio(s, parcels, bbls, askOverride?)

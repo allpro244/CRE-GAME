@@ -3074,9 +3074,9 @@ func _commit(kit: Dictionary) -> void:
 const FAR_GROUP := 4
 const GROUP_M := 900.0               # metres: every cell of a square this far off is past TREE_SHADOW, so it wears its far mesh
 # Parked cars from CAR_GROUP_M (none nearer than 770 m): 4 to 7 pixels long there and still 2,000 triangles each, 7.5M in a skyline.
-# Their corners are merged on CAR_CELL, two thirds of a pixel, as the moving cars' are (flow.gd COARSE_CELL).
+# Their corners are merged on CAR_CELL, under a pixel, as the moving cars' are (flow.gd COARSE_CELL).
 const CAR_GROUP_M := 1200.0
-const CAR_CELL := 0.5
+const CAR_CELL := 0.75
 const CAR_MID := 600.0               # a cell's parked cars from here to CAR_GROUP_M: 10 pixels long and less
 const CAR_MID_CELL := 0.3
 var _mid := {}                       # a parked car's kind -> its mesh there
@@ -3417,7 +3417,8 @@ func _batch(kind: String, xs: Array) -> Array:
 				fmi.cast_shadow = mmi.cast_shadow
 				near_props.append(fmi)
 				out.append(fmi)
-				if kind in KIT_LODS:
+				if mmi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+					# (the simplified one throws the shadow near by as well: no shadow shows what it leaves out)
 					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					var shade := _stand_in(fmm, c, 0.0, FURN_NEAR)
 					near_props.append(shade)
@@ -3563,7 +3564,12 @@ func _gather(plain: Dictionary, which: String, arr: Array, m: BaseMaterial3D, mn
 # What stands for a piece from FURN_NEAR on, or null where it is light enough as it is: the copy made for it in Blender
 # (<part>_lod.glb), or its corners merged where it is a heavy one without.
 func _lighter(kind: String, mesh: Mesh) -> Mesh:
-	return _merged(kind + "_lod") if not kind in TREES and not _kit.get(kind + "_lod", []).is_empty() else W._far_prop(mesh)
+	if not kind in TREES and not _kit.get(kind + "_lod", []).is_empty(): return _merged(kind + "_lod")
+	if not kind in LIFE_CARS and mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR == 0 and W._tris(mesh) > W.PROP_DETAILED:
+		if not _slimmed.has(kind): _slimmed[kind] = W._slim(mesh, 500)
+		if _slimmed[kind] != null: return _slimmed[kind]
+	return W._far_prop(mesh)
+var _slimmed := {}
 
 
 func _final_mat(kind: String, mname: String, src: Material) -> Material:

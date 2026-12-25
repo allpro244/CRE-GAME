@@ -242,6 +242,13 @@ pub fn iface_act(name: &str, args: &str) -> String {
 }
 
 #[cfg(feature = "typed-state")]
+/// One action for a list of arguments, answered with one patch for all of them (actions/mod.rs acts_held).
+#[wasm_bindgen]
+pub fn iface_acts(name: &str, calls: &str) -> String {
+    actions::acts_held(name, calls).unwrap_or_else(|e| format!("error: {e}"))
+}
+
+#[cfg(feature = "typed-state")]
 /// The held state moved on by the fields that changed (state/patch.rs). "" or "error: ...": then hold a whole one.
 #[wasm_bindgen]
 pub fn state_patch(text: &str) -> String {

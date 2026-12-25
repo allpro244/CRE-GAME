@@ -8,6 +8,7 @@
 //! back, and reports every value that did not come back (a field types.ts does
 //! not declare, a type that does not hold what the game puts in it).
 pub mod types;
+pub mod parts;
 pub mod patch;
 #[cfg(target_arch = "wasm32")]
 pub mod later;

@@ -875,3 +875,30 @@ after on four).
 
 What is left is spread thin. The largest: every lot's land price each month 16%, the household register 23%, the review of the
 tape 15%, the firms' turn 14%. No function is over 4% by itself.
+
+## 34. A decision brings back the records it changed (2026-12-25)
+
+A decision already came back as the fields it changed, not as the whole state. But a field is long: taking one listing off a
+list of 800 sent the list, one line in the log of reasons sent the log, one building's books sent everyone's. Now the state's
+long lists and books cross by the records in them that differ (`engine-rs/src/state/parts.rs`), on the page and in the page's
+own engine alike. A record that did not change stays the very same object, so a screen that watches it has nothing to redraw.
+
+Two more things every decision did:
+
+- **One order for many buildings is one message** (`iface_acts`): Auto-lease for all, List and Take off market on the
+  Portfolio's selection. It was a message, a copy of the state and a comparison of the two for each building.
+- **The town went to the second engine thread again after every decision** (3.4 MB), in case the month played ahead had cut
+  lots. That thread now says whether it did, and the town goes again only then.
+
+Great City x Metropolis, month 64, a player with 110 buildings, the real page on the real engine (4-core cloud host):
+
+| | Before | After |
+|---|---|---|
+| Buying a building: text back from the engine | 5.3 MB | 30 KB |
+| Any decision or setting: the town sent again | 3.4 MB | 0 |
+| Auto-lease for all 110 buildings | 9.8 to 11.1 s, up to 36 MB back | 0.13 to 0.22 s, 0.3 MB |
+
+Proof: `test/page-state.mjs` plays saved games on through purchases, refusals, sales, settings for one and for all, letters,
+stars and months, and after every move holds the page's game, the page's engine and the engine that played it to the byte.
+`engine-rs/tests/state_patch.rs` puts every patch between the saved games together again, and holds one order for many
+buildings to one order for each. `test/months-ahead.mjs` drops months after they have cut lots. No game number changes.

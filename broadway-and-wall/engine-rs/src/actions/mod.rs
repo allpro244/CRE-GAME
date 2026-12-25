@@ -367,6 +367,38 @@ pub fn act_held(name: &str, args: &str) -> Result<String, String> {
         Ok(format!("{out}\u{1}{}", changed.unwrap_or_default()))
     })
 }
+/// One action for a list of arguments, each on the state the one before it left, as so many `act_held`: `calls` is a JSON
+/// list of argument texts. Answers the list of what each said (`{err?, msg?}` + "\u{1}" + ret) + "\u{2}" + one patch for
+/// all of them, "" where the state is as it was. A copy of the largest city and a comparison of the two take most of an
+/// action's time: here there is one of each, and two copies more for every action that is refused.
+pub fn acts_held(name: &str, calls: &str) -> Result<String, String> {
+    drop_copy();
+    let calls: Vec<String> = serde_json::from_str(calls).map_err(|e| format!("calls: {e}"))?;
+    crate::month::with_held(|s| {
+        let was = s.clone();
+        let r = each_act(name, s, &calls, &was);
+        if r.is_err() { *s = was.clone(); }
+        crate::month::heldviews::new_hold();
+        let said = serde_json::to_string(&r?).map_err(|e| format!("write: {e}"))?;
+        Ok(format!("{said}\u{2}{}", crate::state::patch::between(&was, s)?.unwrap_or_default()))
+    })
+}
+fn each_act(name: &str, s: &mut GameState, calls: &[String], was: &GameState) -> Result<Vec<String>, String> {
+    // the last state copied, and the actions that went through since: a refused one may have written before it was, so
+    // the state goes back to the copy and they are done again
+    let (mut kept, mut since): (Option<GameState>, Vec<&String>) = (None, Vec::new());
+    let mut said = Vec::with_capacity(calls.len());
+    for args in calls {
+        crate::month::heldviews::new_hold();
+        let (out, refused) = answer_from(name, s, args)?;
+        said.push(out);
+        if !refused { since.push(args); continue; }
+        *s = kept.as_ref().unwrap_or(was).clone();
+        for again in since.drain(..) { crate::month::heldviews::new_hold(); answer_from(name, s, again)?; }
+        kept = Some(s.clone());
+    }
+    Ok(said)
+}
 /// The held state moved on by a patch (state/patch.rs). On an error it is part-way between two and is let go of: hold a
 /// whole one. (What is held is always a whole state: a page opened after one that died goes on from it.)
 pub fn patch_held(text: &str) -> Result<(), String> {

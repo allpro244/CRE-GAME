@@ -1003,6 +1003,8 @@ func _drive_loop(li: int) -> Dictionary:
 		want += L / lerpf(42.0, 17.0, clampf(demand[e], 0.1, 1.0)) * share
 		if e * 2 + 1 < G.e_clear.size() and G.e_clear[e * 2] > 0.0 and G.e_clear[e * 2 + 1] > 0.0:
 			room = minf(room, (G.e_clear[e * 2] + G.e_clear[e * 2 + 1]) * (1.0 if G.e_one[e] >= 0 else 0.5 / G.e_lanes[e]))
+			if G.e_med[l >> 1] > -INF:      # (beside a median: its own side only)
+				room = minf(room, (G.e_clear[l >> 1] - G.e_med[l >> 1]) / G.e_lanes[e] - 0.2)
 	# laid out again every STEP metres; the lap is a whole number of steps, so the path closes
 	var cum := PackedFloat32Array([0.0])
 	for k in pts.size():

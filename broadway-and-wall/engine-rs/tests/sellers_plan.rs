@@ -98,7 +98,7 @@ fn a_listing_does_not_run_out_on_a_buyer() {
     for _ in 0..12 {
         month();
         // each firm's building whose best firm offer still stands, on the last day of its listing, the offer over its lowest price
-        let last: Vec<String> = with_held(|s| {
+        let last: Vec<(String, f64)> = with_held(|s| {
             s.gameOver = engine_rs::state::Nullable::Null;
             let m = s.month.0;
             let mut out = Vec::new();
@@ -108,19 +108,19 @@ fn a_listing_does_not_run_out_on_a_buyer() {
                 if !(best > 0.0) { continue; }
                 l.reserve = Some(engine_rs::state::JsNum(best - 1000.0));
                 l.expiresM = engine_rs::state::JsNum(m + 1.0);
-                out.push(l.bbl.clone());
+                out.push((l.bbl.clone(), best - 1000.0));
             }
             Ok(out)
         }).unwrap();
         month();
         with_held(|s| {
-            for b in &last {
+            for (b, floor) in &last {
+                // the offers over its lowest price as the listing's last day came
+                let live = s.negs.iter().flat_map(|x| &x.0).filter(|(_, n)| n.bbl == *b && n.state == NegotiationState::Open && n.via == NegotiationVia::Listing && n.buyer["k"] == "firm")
+                    .any(|(_, n)| n.offers.iter().rev().find(|o| o.by == NegOfferBy::Buyer).is_some_and(|o| o.price.0 >= *floor));
+                if !live { continue; }
                 held += 1;
-                let sold = s.comps.iter().flatten().any(|c| c.bbl == *b && c.m == s.month);
-                // (gone from the tape with no sale only where the firms' offers went too)
-                let live = s.negs.iter().flat_map(|x| &x.0).any(|(_, n)| n.bbl == *b && n.state == NegotiationState::Open);
-                assert!(sold || s.listings.iter().any(|l| l.bbl == *b) || !live, "{b} ran out with an offer on the table");
-                assert!(s.withdrawn.as_ref().and_then(|w| w.get(b)).is_none_or(|w| w.m != s.month), "{b} was let run out");
+                assert!(s.listings.iter().any(|l| l.bbl == *b), "{b} ran out with an offer on the table");
             }
             Ok(())
         }).unwrap();

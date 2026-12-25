@@ -38,7 +38,9 @@ fn or0(x: Option<JsNum>) -> f64 { x.map_or(0.0, |v| v.0) }
 
 /// One piece of the record: its month, weight, size, whether investors were in it, and misconduct; its kind and line
 /// as the Investors page shows it (reputation.ts Evidence).
-struct Ev { m: f64, ev: f64, size: f64, investor: bool, misconduct: bool, kind: &'static str, label: String }
+struct Ev { m: f64, ev: f64, size: f64, investor: bool, misconduct: bool, kind: &'static str, label: String,
+    /// the building of yours it is about, where you still hold it
+    bbl: Option<String> }
 
 /// standing.ts DeedReturn.
 pub struct DeedReturn { pub bbl: String, pub equity_in: f64, pub cash_back: f64, pub equity_now: f64, pub multiple: f64, pub irr: Option<f64>, pub years: f64 }
@@ -133,7 +135,7 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
             if gp_share >= 0.10 { ev *= 0.85; }
         }
         ev *= T::OWN_WEIGHT + (1.0 - T::OWN_WEIGHT) * outside;
-        out.push(Ev { m: e.soldM.0, ev, size: if ev > 0.0 { size } else { 0.0 }, investor: syn.is_some(), misconduct: false,
+        out.push(Ev { m: e.soldM.0, ev, size: if ev > 0.0 { size } else { 0.0 }, investor: syn.is_some(), misconduct: false, bbl: None,
             kind: if syn.is_some() { "investor" } else { "own" }, label: e.address.clone() });
     }
     let held: &[GameStateReputationHeldItem] = s.reputation.as_ref().and_then(|r| r.held.as_deref()).unwrap_or(&[]);
@@ -146,7 +148,7 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
         if ev > 0.0 { ev *= size * UNREALISED_WEIGHT; }
         else { ev *= size * UNREALISED_WEIGHT * concentration(d.eqIn.0 / max(1.0, managed + held_book), false); }
         ev *= T::OWN_WEIGHT;
-        out.push(Ev { m: s.month.0, ev, size: if ev > 0.0 { size * UNREALISED_WEIGHT } else { 0.0 }, investor: false, misconduct: false,
+        out.push(Ev { m: s.month.0, ev, size: if ev > 0.0 { size * UNREALISED_WEIGHT } else { 0.0 }, investor: false, misconduct: false, bbl: Some(d.bbl.clone()),
             kind: "own", label: format!("{}x unrealized, at appraisal", to_fixed(d.mult.0, 2)) });
     }
     {
@@ -156,7 +158,7 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
         let fill = if nw > start { max(0.0, implied(nw) - implied(start)) } else { 0.0 };
         let size = size_weight(0.15 * nw, level);
         let mut i = 0.0;
-        while i < fill { out.push(Ev { m: s.month.0, ev: 4.0 * size * T::OWN_WEIGHT, size, investor: false, misconduct: false, kind: "derived", label: "Track record implied by the firm's growth".into() }); i += 1.0; }
+        while i < fill { out.push(Ev { m: s.month.0, ev: 4.0 * size * T::OWN_WEIGHT, size, investor: false, misconduct: false, bbl: None, kind: "derived", label: "Track record implied by the firm's growth".into() }); i += 1.0; }
     }
     for c in closed {
         if c.recap != Some(true) || !(c.lpIn.0 > 0.0) { continue; }
@@ -169,11 +171,11 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
             if c.gpIn.0 / equity >= 0.10 { ev *= 0.85; }
         }
         ev *= T::OWN_WEIGHT + (1.0 - T::OWN_WEIGHT) * (c.lpIn.0 / equity);
-        out.push(Ev { m: c.closedM.0, ev, size: if ev > 0.0 { size } else { 0.0 }, investor: true, misconduct: false, kind: "investor", label: format!("{} (bought out)", c.address) });
+        out.push(Ev { m: c.closedM.0, ev, size: if ev > 0.0 { size } else { 0.0 }, investor: true, misconduct: false, bbl: None, kind: "investor", label: format!("{} (bought out)", c.address) });
     }
     for r in s.recaps.as_deref().unwrap_or(&[]) {
         let e = s.exits.iter().find(|x| x.bbl == r.bbl && x.soldM.0 >= r.m.0 && x.soldM.0 - r.m.0 <= 24.0);
-        if let Some(e) = e { if r.value.0 > 0.0 && e.price.0 > 1.15 * r.value.0 { out.push(Ev { m: e.soldM.0, ev: -10.0, size: 0.0, investor: false, misconduct: false, kind: "credit",
+        if let Some(e) = e { if r.value.0 > 0.0 && e.price.0 > 1.15 * r.value.0 { out.push(Ev { m: e.soldM.0, ev: -10.0, size: 0.0, investor: false, misconduct: false, bbl: None, kind: "credit",
             label: format!("{}: sold {}% over the buyout appraisal", e.address, crate::fmt::number_to_string(round((e.price.0 / r.value.0 - 1.0) * 100.0))) }); } }
     }
     for f in s.fundHistory.as_deref().unwrap_or(&[]) {
@@ -187,24 +189,24 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
             ev *= concentration(f.called.0 / max(1.0, managed + f.called.0), true);
             if f.gpCommit.0 / max(1.0, f.size.0) >= 0.10 { ev *= 0.85; }
         }
-        out.push(Ev { m: f.closedM.0, ev, size: if ev > 0.0 { size } else { 0.0 }, investor: true, misconduct: false, kind: "investor", label: format!("Your fund, {}x to its investors", to_fixed(multiple, 2)) });
+        out.push(Ev { m: f.closedM.0, ev, size: if ev > 0.0 { size } else { 0.0 }, investor: true, misconduct: false, bbl: None, kind: "investor", label: format!("Your fund, {}x to its investors", to_fixed(multiple, 2)) });
     }
-    for c in closed { if c.misconduct == Some(true) { out.push(Ev { m: c.closedM.0, ev: -25.0, size: 0.0, investor: false, misconduct: true, kind: "misconduct", label: format!("{}: completion guarantee broken", c.address) }); } }
+    for c in closed { if c.misconduct == Some(true) { out.push(Ev { m: c.closedM.0, ev: -25.0, size: 0.0, investor: false, misconduct: true, bbl: None, kind: "misconduct", label: format!("{}: completion guarantee broken", c.address) }); } }
     for c in s.fundConflicts.as_deref().unwrap_or(&[]) {
         let withheld = max(0.0, c.entitled.0 - c.fundShare.0);
-        if withheld > 0.0 { out.push(Ev { m: c.m.0, ev: -10.0 * withheld * c.times.map_or(1.0, |v| v.0), size: 0.0, investor: false, misconduct: false, kind: "credit",
+        if withheld > 0.0 { out.push(Ev { m: c.m.0, ev: -10.0 * withheld * c.times.map_or(1.0, |v| v.0), size: 0.0, investor: false, misconduct: false, bbl: None, kind: "credit",
             label: format!("{}: fund allocation conflict. The fund got {}% of a deal it had first call on", c.address, crate::fmt::number_to_string(round(c.fundShare.0 * 100.0))) }); }
     }
     for (_, w) in s.syndications.as_ref().map_or(&[][..], |m| &m.0[..]) {
         let n = w.flags.as_ref().map_or(0, |f| f.len()) as f64;
-        if n > 0.0 { out.push(Ev { m: s.month.0, ev: max(-10.0, -3.0 * n), size: 0.0, investor: false, misconduct: false, kind: "warning",
+        if n > 0.0 { out.push(Ev { m: s.month.0, ev: max(-10.0, -3.0 * n), size: 0.0, investor: false, misconduct: false, bbl: None, kind: "warning",
             label: format!("Investor report flags on a live deal: {}", w.flags.as_deref().unwrap_or(&[]).iter().map(|f| match f.as_str() { "late" => "late delivery", "over" => "over budget", "leaseup" => "income below projections", "dist" => "no distributions in a year", x => x }).collect::<Vec<_>>().join(", ")) }); }
     }
     for c in &s.sponsor.events {
         let inside = s.exits.iter().any(|e| e.address == c.address && (e.soldM.0 - c.m.0).abs() <= 3.0 && e.irr.is_some());
         if inside { continue; }
         let what = match c.kind { SponsorEventKind::Forced => "Forced sale", SponsorEventKind::Deficiency => "Loan shortfall charged to you", SponsorEventKind::Seized => "Seizure", _ => "Discounted payoff" };
-        out.push(Ev { m: c.m.0, ev: -30.0, size: 0.0, investor: false, misconduct: false, kind: "credit", label: format!("{what} \u{b7} {}", c.address) });
+        out.push(Ev { m: c.m.0, ev: -30.0, size: 0.0, investor: false, misconduct: false, bbl: None, kind: "credit", label: format!("{what} \u{b7} {}", c.address) });
     }
     out
 }
@@ -271,7 +273,7 @@ fn rank_street(s: &GameState) -> Vec<Standing> {
     rows.push(Row { id: "you".into(), name: "You".into(), sc: score_of(&player_evidence(s), s.month.0), born: 0.0, fund: fund_done, inst: false, eq: you_eq });
     for r in &s.rivals {
         if r.failedM.is_some() || r.retiredM.is_some() { continue; }
-        let ev: Vec<Ev> = rival_evidence(s, r).into_iter().map(|e| Ev { m: e.m, ev: e.ev, size: e.size, investor: e.investor, misconduct: false, kind: "", label: String::new() }).collect();
+        let ev: Vec<Ev> = rival_evidence(s, r).into_iter().map(|e| Ev { m: e.m, ev: e.ev, size: e.size, investor: e.investor, misconduct: false, bbl: None, kind: "", label: String::new() }).collect();
         let capital = match &r.mind { Some(m) => serde_json::to_value(m.capital).unwrap().as_str().unwrap().to_string(), None => super::mind::source_of(r) };
         let inst = T::get(T::CAPITAL_POOL, &capital) != Some("principal");
         rows.push(Row { id: r.id.clone(), name: r.name.clone(), sc: score_of(&ev, s.month.0), born: r.bornM.0, fund: false, inst, eq: max(0.0, r.aum.map_or(0.0, |v| v.0) - r.debt.0 + r.cash.0) });
@@ -410,6 +412,7 @@ pub(crate) fn reputation_now(s: &GameState) -> serde_json::Value {
     let evidence: Vec<serde_json::Value> = ev.iter().map(|e| {
         let mut v = serde_json::json!({ "m": e.m, "ev": e.ev, "size": e.size, "kind": e.kind, "label": e.label });
         if e.misconduct { v["misconduct"] = serde_json::json!(true); }
+        if let Some(b) = &e.bbl { v["bbl"] = serde_json::json!(b); }
         v
     }).collect();
     serde_json::json!({

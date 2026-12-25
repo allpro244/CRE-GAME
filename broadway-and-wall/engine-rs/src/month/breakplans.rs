@@ -108,10 +108,28 @@ pub(super) fn outcome(s: &mut GameState, pl: &GameStateCityPlansItem, started: b
 
 /// A site as its firm reads it on today's numbers: the lot, its plan, and what it is worth built on, held as it stands,
 /// and sold. `build` is what the site is worth with the approvals still to come and the land carried through them.
-pub(super) struct SiteRead { pub rec: ParcelRecord, pub standing: bool, pub u: super::devplan::Underwriting, pub build: f64, pub hold: f64, pub land: f64 }
+pub struct SiteRead { pub rec: ParcelRecord, pub standing: bool, pub u: super::devplan::Underwriting, pub build: f64, pub hold: f64, pub land: f64 }
+impl SiteRead {
+    /// Whether the firm would build here on this read.
+    pub fn builds(&self) -> bool { would_build(self.build, self.hold, self.land) }
+}
+/// ONE TEST OF A SITE, asked when a firm signs for it and on the day it would break ground: building on it is worth more than
+/// leaving it as it stands, and more than the ground's own price. A signing used to ask only about the price, so one in nine
+/// was for a site worth more to the firm left alone, which its own start would have turned down that day.
+pub(super) fn would_build(build: f64, hold: f64, land: f64) -> bool { build >= max(hold, land) }
+/// What a site is worth to a firm that leaves it as it stands: a building's income, or the wait for a better day to build.
+pub(super) fn left_alone(s: &GameState, r: &Rival, rec: &ParcelRecord, mk: &crate::land::market::Market) -> f64 {
+    if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
+        let lp = super::value::LandPx::new(&s.econ, Some(mk));
+        return super::value::income_value_as_is(&lp, rec, &s.econ, super::flats::grade_of(s, rec), None);
+    }
+    let b = super::bidder::bidder_of(s, r);
+    let bv = super::firmplans::BankerView { id: &r.id, lean: b.lean, eq_prem: b.eq_prem, ltv_cap: b.ltv_cap, file_spread: b.file_spread, own: None };
+    super::firmplans::lot_of(s, rec, mk).map_or(0.0, |l| super::firmplans::hold_value_for(s, &bv, rec, &l, true))
+}
 /// `price`: what the firm pays or paid for the ground. `land_ov`: the ground's price today where neighbours come with it.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn site_read(s: &mut GameState, p: &JsMap<ParcelRecord>, mk: &crate::land::market::Market, pl: &GameStateCityPlansItem, fi: usize, land_ov: Option<f64>, price: Option<f64>) -> Option<SiteRead> {
+pub fn site_read(s: &mut GameState, p: &JsMap<ParcelRecord>, mk: &crate::land::market::Market, pl: &GameStateCityPlansItem, fi: usize, land_ov: Option<f64>, price: Option<f64>) -> Option<SiteRead> {
     let redev = pl.redev == Some(true);
     let rec = rec_of(s, p, &pl.bbl).filter(|r| redev || r.class == AssetClass::Land)?;
     let standing = redev && rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
@@ -124,14 +142,7 @@ pub(super) fn site_read(s: &mut GameState, p: &JsMap<ParcelRecord>, mk: &crate::
     let u = match price { Some(px) => uw(Some(px)).unwrap_or(now), None => now };
     let r = &s.rivals[fi];
     let build = if u.financeable || super::streetread::builds_without_bank(s, r) { super::streetread::site_worth(s, r, &u.plan, &pl.r#use, mk, stretch, wait) } else { f64::NEG_INFINITY };
-    let hold = if standing {
-        let lp = super::value::LandPx::new(&s.econ, Some(mk));
-        super::value::income_value_as_is(&lp, &rec, &s.econ, super::flats::grade_of(s, &rec), None)
-    } else {
-        let bidder = super::bidder::bidder_of(s, r);
-        let bv = super::firmplans::BankerView { id: &r.id, lean: bidder.lean, eq_prem: bidder.eq_prem, ltv_cap: bidder.ltv_cap, file_spread: bidder.file_spread, own: None };
-        super::firmplans::lot_of(s, &rec, mk).map_or(0.0, |l| super::firmplans::hold_value_for(s, &bv, &rec, &l, true))
-    };
+    let hold = left_alone(s, r, &rec, mk);
     Some(SiteRead { rec, standing, u, build, hold, land })
 }
 
@@ -159,10 +170,12 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
                 || n.state == NegotiationState::Open && n.buyer.get("k").and_then(|k| k.as_str()) == Some("firm")));
         if month < pl.breakM.0 || in_deal { keep.push(pl); continue; }
         let price = pl.contract.as_ref().map(|c| c.price.0);
-        let Some(SiteRead { rec, standing, u: _, build, hold, land }) = site_read(s, p, &mk, &pl, fi, None, price) else { outcome(s, &pl, false); continue };
+        let Some(read) = site_read(s, p, &mk, &pl, fi, None, price) else { outcome(s, &pl, false); continue };
+        let pays = read.builds();
+        let SiteRead { rec, standing, land, .. } = read;
         // the ground stands at what the firm paid for it
         let o = CityGround { spec: Some(pl.spec.0), ltc: Some(pl.ltc.0), firm_id: pl.firmId.as_deref(), land_basis: Some(price.unwrap_or(land)), quiet: false, product: None };
-        let go = build >= max(hold, land) && break_city_ground(s, p, adj, &pl.bbl, &rec, &pl.r#use, pl.floors.0, pl.plate.0, &o);
+        let go = pays && break_city_ground(s, p, adj, &pl.bbl, &rec, &pl.r#use, pl.floors.0, pl.plate.0, &o);
         if go {
             if standing { let name = s.rivals[fi].name.clone(); demolish_for(s, p, &pl.bbl, &rec, &name, &pl.r#use); }
             super::supply::sync_supply_views(&mut s.econ, true);

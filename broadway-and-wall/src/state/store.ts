@@ -589,7 +589,8 @@ interface AppState {
   /** Buy one deed back out of the pool at the release price. */
   releaseFacility: (bbl: string) => void;
   /** Close a player fund vintage (earned — never a menu size). */
-  raiseFund: () => void;
+  /** `size`: the target, up to what investors would back; none: all of it. */
+  raiseFund: (size?: number) => void;
   callFundCapital: (amount: number) => void;
   distributeFund: (amount: number) => void;
   /** Whether you lend the fund what it is short; yes pays the bills it has not. */
@@ -3098,10 +3099,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  raiseFund: async () => {
+  raiseFund: async (size) => {
     const { game } = get();
     if (!game) return;
-    const r = await runNow(raiseFund, [game]);
+    const r = await runNow(raiseFund, [game, size]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(`Raising a ${usdShort(r.s.fundRaise?.target ?? 0)} fund.${moneyMoved(game, r.s)}`);

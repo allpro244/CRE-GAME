@@ -63,11 +63,10 @@ macro_rules! fields {
                 v
             }
             fn part(&self, was: &Self, key: &str) -> Option<String> {
-                let _ = was;   // (the economy has no part)
                 match key { $(stringify!($p) => Part::part(&self.$p, &was.$p),)* _ => None }
             }
-            fn set_part<'de, A: MapAccess<'de>>(&mut self, key: &str, _from: &mut A) -> Result<(), A::Error> {
-                match key { $(stringify!($p) => _from.next_value_seed(into_part(&mut self.$p)),)* _ => Err(A::Error::custom(format!("no parts of {key}"))) }
+            fn set_part<'de, A: MapAccess<'de>>(&mut self, key: &str, from: &mut A) -> Result<(), A::Error> {
+                match key { $(stringify!($p) => from.next_value_seed(into_part(&mut self.$p)),)* _ => Err(A::Error::custom(format!("no parts of {key}"))) }
             }
             $($more)*
         }
@@ -152,6 +151,8 @@ fields! { Econ;
     starts, creditIdx, employIdx, stock, occupied, cityVac, absorb12, history,
     ;
     parts:
+    streetRolls, flatRolls, heldTenants, heldBooks, streetCohorts, streetFailed, assessRoll, seekers, playerTours, deals, comps, locSeen,
+    classSeen, deliveryQueue, history,
     ;
 }
 /// The one field patched inside.
@@ -237,18 +238,24 @@ impl Picked {
 }
 /// Hands `s`'s fields over one at a time: only those named are written out, and `INNER` in its turn (`within`).
 fn pick<T: Serialize>(s: &T, fields: &[&'static str], within: Option<&[&'static str]>) -> Result<Picked, serde_json::Error> {
-    let mut p = Pick { fields, within, out: Picked::default() };
+    let mut p = Pick { fields: Some(fields), within, out: Picked::default() };
     s.serialize(&mut p)?;
     Ok(p.out)
 }
-struct Pick<'a> { fields: &'a [&'static str], within: Option<&'a [&'static str]>, out: Picked }
+struct Pick<'a> { fields: Option<&'a [&'static str]>, within: Option<&'a [&'static str]>, out: Picked }
+/// Every field a state has, in its order, with its JSON.
+pub fn every_field(s: &GameState) -> Result<Vec<(&'static str, String)>, serde_json::Error> {
+    let mut p = Pick { fields: None, within: None, out: Picked::default() };
+    s.serialize(&mut p)?;
+    Ok(p.out.got)
+}
 type Never = serde::ser::Impossible<(), serde_json::Error>;
 impl serde::ser::SerializeStruct for &mut Pick<'_> {
     type Ok = ();
     type Error = serde_json::Error;
     fn serialize_field<T: ?Sized + Serialize>(&mut self, key: &'static str, v: &T) -> Result<(), Self::Error> {
         self.out.keys.push(key);
-        if !self.fields.contains(&key) { return Ok(()); }
+        if self.fields.is_some_and(|f| !f.contains(&key)) { return Ok(()); }
         match self.within {
             Some(fields) if key == INNER => self.out.inner = Some(Box::new(pick(&v, fields, None)?)),
             _ => self.out.got.push((key, serde_json::to_string(v)?)),
@@ -293,27 +300,31 @@ impl serde::Serializer for &mut Pick<'_> {
 /// only a field that differs is written out: writing the largest city's state whole, twice, to find the few fields a
 /// decision changed was most of what the decision took.
 pub fn between(was: &GameState, now: &GameState) -> Result<Option<String>, String> {
-    let mut fields = now.differing(was);
-    let mut parts = String::new();
+    let (fields, parts) = apart(was, now);
+    if fields.is_empty() && parts.is_empty() { return Ok(None); }
+    let (within, inner) = apart(&was.econ, &now.econ);
+    let of = |s| pick(s, &fields, Some(&within)).map_err(|e| format!("write: {e}"));
+    Ok(changes(&of(was)?, &of(now)?, &parts, &inner))
+}
+/// The fields of `now` that differ and cross whole, and the JSON of those that cross in part.
+fn apart<T: Fields>(was: &T, now: &T) -> (Vec<&'static str>, String) {
+    let (mut fields, mut parts) = (now.differing(was), String::new());
     fields.retain(|k| {
         let Some(p) = now.part(was, k) else { return true };
         if !p.is_empty() { parts += &format!("{}\"{k}\":{p}", if parts.is_empty() { "" } else { "," }); }
         false
     });
-    if fields.is_empty() && parts.is_empty() { return Ok(None); }
-    let within = now.econ.differing(&was.econ);
-    let of = |s| pick(s, &fields, Some(&within)).map_err(|e| format!("write: {e}"));
-    Ok(changes(&of(was)?, &of(now)?, &parts))
+    (fields, parts)
 }
 /// (Numbers that differ in Rust can be the same JSON: a NaN is not even equal to itself, and crosses as null.)
-fn changes(was: &Picked, now: &Picked, parts: &str) -> Option<String> {
+fn changes(was: &Picked, now: &Picked, parts: &str, within: &str) -> Option<String> {
     let mut set = String::new();
     for (k, v) in &now.got {
         if was.json(k) == Some(v) { continue; }
         if !set.is_empty() { set.push(','); }
         set.push('"'); set.push_str(k); set.push_str("\":"); set.push_str(v);
     }
-    let inner = match (&was.inner, &now.inner) { (Some(a), Some(b)) => changes(a, b, "").map(|p| format!(",\"in\":{{\"{INNER}\":{p}}}")), _ => None };
+    let inner = match (&was.inner, &now.inner) { (Some(a), Some(b)) => changes(a, b, within, "").map(|p| format!(",\"in\":{{\"{INNER}\":{p}}}")), _ => None };
     if set.is_empty() && parts.is_empty() && inner.is_none() && was.keys == now.keys { return None; }
     let keys: Vec<String> = now.keys.iter().map(|k| format!("\"{k}\"")).collect();
     let part = if parts.is_empty() { String::new() } else { format!(",\"part\":{{{parts}}}") };

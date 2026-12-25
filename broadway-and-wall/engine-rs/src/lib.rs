@@ -208,6 +208,36 @@ pub fn state_hold_marked(text: &str) -> String {
     month::hold_marked(text).err().map(|e| format!("error: {e}")).unwrap_or_default()
 }
 
+#[cfg(all(feature = "typed-state", target_arch = "wasm32"))]
+/// The state after the one held, put together beside it (month/mod.rs NEXT): a piece of it, then held in its place, or let go.
+#[wasm_bindgen]
+pub fn state_next(patch: &str) -> String {
+    state::later::ask_with(|at| big_field(at));
+    month::next_piece(patch).err().map(|e| format!("error: {e}")).unwrap_or_default()
+}
+#[cfg(all(feature = "typed-state", target_arch = "wasm32"))]
+#[wasm_bindgen]
+pub fn state_next_take() -> String {
+    actions::drop_copy();
+    month::next_take().err().map(|e| format!("error: {e}")).unwrap_or_default()
+}
+#[cfg(all(feature = "typed-state", target_arch = "wasm32"))]
+#[wasm_bindgen]
+pub fn state_next_drop() { month::next_drop(); }
+
+#[cfg(feature = "typed-state")]
+/// Many reads of the state that waits under `key` (month/mod.rs PASSED): `calls` is a JSON list of [name, arguments' text],
+/// and the answers are what `iface_call` answers each, U+0002 between them. The page asks the month ahead what its
+/// screens ask of the one on screen.
+#[wasm_bindgen]
+pub fn iface_many(calls: &str, key: &str) -> String {
+    let calls: Vec<(String, String)> = match serde_json::from_str(calls) { Ok(c) => c, Err(e) => return format!("error: calls: {e}") };
+    actions::drop_copy();
+    let r = month::with_passed(key, || calls.iter().map(|(name, args)| iface_call(name, args, true)).collect::<Vec<_>>().join("\u{2}"));
+    actions::drop_copy();
+    r.unwrap_or_else(|e| format!("error: {e}"))
+}
+
 #[cfg(feature = "typed-state")]
 /// One ported step on the held state: "\u{1}" and what it returned, "" when it returns nothing, or "error: ...".
 #[wasm_bindgen]

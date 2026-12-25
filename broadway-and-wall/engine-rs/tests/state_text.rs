@@ -7,6 +7,11 @@
 
 use std::io::Read;
 
+/// The states that wait are one list for every thread: the tests that lend take turns.
+fn one_lender() -> std::sync::MutexGuard<'static, ()> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    ONE.lock().unwrap_or_else(|e| e.into_inner())
+}
 fn gz(name: &str) -> String {
     let f = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("regress").join(name);
     let mut text = String::new();
@@ -19,6 +24,7 @@ fn gz(name: &str) -> String {
 /// place, or a new month ahead takes every place, and never more than a Year click's months.
 #[cfg_attr(test, test)]
 fn a_month_ahead_is_the_month_or_nothing() {
+    let _one = one_lender();
     use engine_rs::month as m;
     let run = |how: &str| engine_rs::month_run_held(how, 0);
     assert!(!engine_rs::parcels_load(&gz("town0.parcels-6a0d2a4c.json.gz")).starts_with("error"));
@@ -65,10 +71,38 @@ fn a_month_ahead_is_the_month_or_nothing() {
     assert!(m::take_passed("another").is_ok() && m::held_with_cuts().unwrap() == said);
 }
 
+/// The page asks the month ahead what its screens ask of the one on screen, while that month waits for its click.
+#[cfg_attr(test, test)]
+fn a_state_that_waits_answers_as_when_it_is_held() {
+    let _one = one_lender();
+    use engine_rs::month as m;
+    assert!(!engine_rs::parcels_load(&gz("town0.parcels-6a0d2a4c.json.gz")).starts_with("error"));
+    assert!(!engine_rs::adjacency_load(&gz("town0.adjacency.json.gz")).starts_with("error"));
+    assert_eq!(engine_rs::state_hold(&gz("conserve-550991-m060.state.json.gz")), "");
+    let s: serde_json::Value = serde_json::from_str(&engine_rs::state_held()).unwrap();
+    let mut asks: Vec<(&str, String)> = vec![("netWorth", "[]".into()), ("no such read", "[]".into()), ("firmOverheadMonthly", "[]".into())];
+    for l in s["listings"].as_array().unwrap().iter().take(20) {
+        asks.push(("resolveRec", serde_json::json!([l["bbl"]]).to_string()));
+        asks.push(("inPlace", serde_json::json!([l["bbl"], l["ask"]]).to_string()));
+    }
+    let own: Vec<String> = asks.iter().map(|(n, a)| engine_rs::iface_call(n, a, true)).collect();
+    assert!(own.iter().filter(|a| a.starts_with("error")).count() == 1, "{own:?}");
+    m::lend("waits").unwrap();
+    let calls = serde_json::to_string(&asks).unwrap();
+    std::thread::spawn(move || {
+        assert!(!engine_rs::parcels_load(&gz("town0.parcels-6a0d2a4c.json.gz")).starts_with("error"));
+        assert!(!engine_rs::adjacency_load(&gz("town0.adjacency.json.gz")).starts_with("error"));
+        assert!(engine_rs::iface_many(&calls, "none such").starts_with("error: "));
+        for _ in 0..2 { assert!(engine_rs::iface_many(&calls, "waits").split('\u{2}').eq(own.iter().map(String::as_str))); }
+        assert!(engine_rs::state_held().starts_with("error: "), "this thread holds it still");
+    }).join().unwrap();
+    assert_eq!(m::take_passed("waits"), Ok(()));
+}
+
 #[cfg_attr(test, test)]
 fn a_marked_off_state_is_the_same_text() {
     let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("regress");
-    let mut games = 0;
+    let (mut games, mut shorter) = (0, 0);
     for f in std::fs::read_dir(&dir).unwrap().map(|f| f.unwrap().path()) {
         let name = f.file_name().unwrap().to_string_lossy().into_owned();
         if !name.ends_with(".state.json.gz") { continue; }
@@ -81,7 +115,12 @@ fn a_marked_off_state_is_the_same_text() {
         }
         let marked = engine_rs::month::held_with_cuts().unwrap();
         let (head, body) = marked.split_once('\u{1}').unwrap();
-        assert!(body == plain, "{name}: the marked-off text is not the state's");
+        // but for the empty end of a column, which is left out and said: read back, it is the state to the byte
+        let short = body.contains("\"room\":");
+        shorter += short as usize;
+        assert!(if short { body.len() < plain.len() } else { body == plain }, "{name}: the marked-off text is not the state's");
+        assert_eq!(engine_rs::state_hold(body), "");
+        assert!(engine_rs::state_held() == whole, "{name}: the marked-off text is another state");
         let state: serde_json::Value = serde_json::from_str(body).unwrap();
         let head: serde_json::Value = serde_json::from_str(head).unwrap();
         let cuts = head["cuts"].as_array().unwrap();
@@ -96,9 +135,19 @@ fn a_marked_off_state_is_the_same_text() {
             assert!(!field.is_null() && serde_json::from_str::<serde_json::Value>(&body[from..to]).unwrap() == *field, "{name}: {path:?}");
             seen.push(path.iter().map(|k| k.as_str().unwrap()).collect::<Vec<_>>().join("."));
         }
+        // where each field stands: all of them, in order, one after another
+        let (mut at, fields) = (1, head["fields"].as_array().unwrap());
+        assert_eq!(fields.len(), state.as_object().unwrap().len());
+        for f in fields {
+            let (k, from, to) = (f[0].as_str().unwrap(), f[1].as_u64().unwrap() as usize, f[2].as_u64().unwrap() as usize);
+            assert_eq!(from, at, "{name}: {k}");
+            assert!(serde_json::from_str::<serde_json::Value>(&format!("{{{}}}", &body[from..to])).unwrap() == serde_json::json!({ k: state[k] }), "{name}: {k} does not stand there");
+            at = to + 1;
+        }
+        assert_eq!(at, body.len());
         let given = ["households.a", "economy", "econ.streetRolls", "econ.flatRolls"].into_iter()
             .filter(|p| !p.split('.').fold(&state, |v, k| &v[k]).is_null());
         for p in given { assert!(seen.iter().any(|x| x == p), "{name}: {p} is not marked off ({seen:?})"); }
     }
-    assert!(games > 0, "no saved games in regress/");
+    assert!(games > 0 && shorter > 0, "no saved games in regress/, or none with room in its register");
 }

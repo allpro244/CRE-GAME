@@ -56,7 +56,7 @@ fn score(month: f64, fc: &mut ForecastRecord, lvl: &[f64]) {
 pub fn tick_forecasts(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
     if s.month.0 % 3.0 != 0.0 { return; }
     let lvl = levels(s);
-    let cls: Vec<f64> = BUILT_CLASSES.iter().map(|k| s.econ.growthExp.as_ref().and_then(|g| g.get(k)).map_or(0.0, |x| if x.0.is_nan() { 0.0 } else { x.0 })).collect();
+    let cls: Vec<f64> = BUILT_CLASSES.iter().map(|k| super::dealview::class_growth(&s.econ, k)).collect();
     let month = s.month.0;
     for ri in 0..s.rivals.len() {
         if !alive(&s.rivals[ri]) { continue; }

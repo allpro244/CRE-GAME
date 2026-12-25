@@ -389,6 +389,45 @@ pub struct Underwriting { pub v: f64, pub r: f64, pub r_e: f64, pub rd: f64, pub
 
 /// bentIndex: the policy index as an equity investor's base, bent at low rates.
 pub fn bent_index(i: f64) -> f64 { i + T::BEND * (crate::fmath::exp(-i / T::BEND) - crate::fmath::exp(-T::BEND_REF / T::BEND)) }
+/// What an equity buyer asks before its own premium: the base rate, and the price of risk this month (`risk_ask`).
+pub fn equity_base(e: &Econ) -> f64 { bent_index(e.indexRate.0) + risk_ask(e) }
+/// How much more than usual investors ask to hold property, in points: `tick_risk_ask`'s running figure.
+pub fn risk_ask(e: &Econ) -> f64 { e.riskAsk.map_or(0.0, |v| v.0) }
+/// THE PRICE OF RISK. What investors ask of property over the ten-year follows what lenders ask of companies over it: 1.06
+/// points for each point on Baa bonds, the mean of the eight long-run estimates in Duca and Ling's table 3 (0.81 to 1.29,
+/// by class), and 41% of the gap is closed each quarter, the mean of their eight adjustment speeds (28% to 60%). In
+/// 2007 to 2009 office buyers' premium went up 2.99 points this way. A firm's own premium stands for a usual year, so
+/// only what bonds ask past theirs is added.
+/// https://www.dallasfed.org/-/media/documents/research/papers/2015/wp1504.pdf
+const RISK_PER_BOND_PT: f64 = 1.06;
+const RISK_CLOSED_Q: f64 = 0.41;
+/// The month's step (from nothing on record, the figure bonds call for today).
+pub fn tick_risk_ask(e: &mut Econ) {
+    if e.nat.is_none() { return; }
+    let to = RISK_PER_BOND_PT * (super::pricing::corp_spread_new(e) - super::pricing::CORP_SPREAD_USUAL);
+    let was = e.riskAsk.map_or(to, |v| v.0);
+    e.riskAsk = Some(crate::state::JsNum(was + (1.0 - crate::fmath::pow(1.0 - RISK_CLOSED_Q, 1.0 / 3.0)) * (to - was)));
+}
+/// THE RENT OUTLOOK. How much more or less rents are expected to grow over the coming year than the class's record says,
+/// a share, off the town's jobs. Investors write next year's rent down when jobs go, before any rent has fallen: the
+/// growth they put in for downtown offices was -2.00% in late 2009 and 1.39% in mid 2011 (PwC's survey), while payrolls
+/// were 3.74% down and 1.09% up on the year (BLS): 0.70 points for each point of job growth. Read against the town's own
+/// ten-year pace, since the class's record already holds that.
+/// https://prnewswire.com/news-releases/us-commercial-real-estate-investors-remain-cautiously-optimistic-as-overall-fundamentals-stabilize-according-to-latest-pwc-real-estate-investor-survey-124344924.html
+/// https://fred.stlouisfed.org/graph/fredgraph.csv?id=PAYEMS
+const RENT_PER_JOBS: f64 = 0.70;
+pub fn jobs_outlook(e: &Econ) -> f64 {
+    let h = &e.history;
+    let back = |m: usize| h.len().checked_sub(m).and_then(|i| h[i].jobs).map(|v| v.0).filter(|v| *v > 0.0);
+    let (Some(now), Some(then)) = (e.jobs.map(|v| v.0).filter(|v| *v > 0.0), back(12)) else { return 0.0 };
+    let past = min(120.0, (h.len() as f64 / 12.0).floor() * 12.0);
+    let Some(old) = back(past as usize) else { return 0.0 };
+    RENT_PER_JOBS * (crate::fmath::log(now / then) - crate::fmath::log(now / old) * 12.0 / past)
+}
+/// What everyone in town expects of a class's real rents next year: its ten-year record and the outlook for jobs.
+pub fn class_growth(e: &Econ, k: &str) -> f64 {
+    e.growthExp.as_ref().and_then(|g| g.get(k)).map_or(0.0, |v| if v.0.is_nan() { 0.0 } else { v.0 }) + jobs_outlook(e)
+}
 /// market.ts underwrittenGrowthPct: the contract bump and expected inflation over it.
 pub fn underwritten_growth_pct(e: &Econ) -> f64 {
     let infl = e.nat.as_ref().map_or(0.02, |n| n.inflExp.0);
@@ -433,11 +472,10 @@ pub fn value_to(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&st
 }
 /// The price of a view as it is read, less `works`, the money put in on the day.
 fn value_as(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&str) -> (f64, f64)>, works: f64) -> Underwriting {
-    let i = e.indexRate.0;
-    let r_e = (bent_index(i) + b.eq_prem) / 100.0;
+    let r_e = (equity_base(e) + b.eq_prem) / 100.0;
     let (a, rd) = if v.debt_a > 0.0 { cheapest_mix(v, b.ltv_cap, b.file_spread, r_e) } else { (min(v.debt_a, b.ltv_cap), r_e) };
     let g_base = underwritten_growth_pct(e) / 100.0;
-    let mut belief = e.growthExp.as_ref().and_then(|m| m.get(v.k)).map_or(0.0, |x| x.0) + v.loc_g;
+    let mut belief = class_growth(e, v.k) + v.loc_g;
     if let Some(sig) = rent_sig {
         if b.lean != 0.0 {
             let (g, dev) = sig(v.k);

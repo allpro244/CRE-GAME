@@ -663,7 +663,7 @@ pub fn maturity_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut l
                 let others: Vec<String> = s.streetDeedHolder.iter().flat_map(|d| &d.0).filter(|(b, id)| *id == h.id && *b != bbl && s.holdings.get(b).is_none()).map(|(b, _)| b.clone()).collect();
                 svc.entry(x.holderId.clone()).or_insert(service);
                 let hm = holderlife::holder_mind(s, &h);
-                let (raised, _) = holder_borrow(s, p, snap, &h.id, &others, gap - fund, s.econ.indexRate.0 + hm.premium_pp, hm.ltv_target);
+                let (raised, _) = holder_borrow(s, p, snap, &h.id, &others, gap - fund, s.econ.indexRate.0 + super::dealview::risk_ask(&s.econ) + hm.premium_pp, hm.ltv_target);
                 fund += raised;
             }
         }

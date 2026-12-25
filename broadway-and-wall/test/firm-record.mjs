@@ -44,13 +44,14 @@ function investors(x) {
   // A wind-up's payment is the last a firm makes; a builder's shell pays out the cash it held as the step opened.
   const shell = x.end?.why === "woundUp" && x.step !== "tickRivals";
   const paid = shell ? x.cash0 : x.end?.why === "woundUp" && x.end.v > 0 ? -(dists.at(-1) ?? 0) : 0;
+  // (a call with its own line in the journal is in `deal` already)
   // A call comes off the commitments, then off the distributions (workout.rs call_capital). A merger, a take-over, a
   // dead firm's estate, a closed shell and an opening move those books with no call, and so does a released commitment.
   const noCall = shell || x.born || x.dead || x.step === "tickCorporate" || x.end?.why === "takeover";
-  const committed = x.released ? 0 : sum(legs("uncalled", "commit", "release")) - x.dUncalled;
+  const committed = x.released ? 0 : sum(legs("uncalled", "commit", "release", "call")) - x.dUncalled;
   const call = noCall ? 0 : committed - sum(dists) - x.dDistributed;
   if (x.raise) seen.raise++;
-  if (call) seen.call++;
+  if (call || legs("uncalled", "call").length) seen.call++;
   if (dists.length) seen.dist++;
   if (deal) seen.deal++;
   return { flow: x.raise + call + deal + sum(dists) + (shell ? 0 : paid), paid };
@@ -120,13 +121,17 @@ for (const seed of SEEDS) {
   if (!called) fail("no firm could call its investors: the call was not checked");
 }
 
-// A take-private closes the record at the cash the firm held.
+// A take-private closes the record at the cash the firm held, with its own share of any building held with partners: that
+// building is sold to you first, and the partners' share leaves on the record as the sale's flow.
 {
   g.cash = 5e9;
   const q = E.reading(g, () => E.livingRivals(g).filter((r) => r.bbls.length).map((r) => E.takePrivateQuote(g, parcels, r.id)))
-    .filter((x) => x?.available && x.propertyEquity > 0).sort((a, b) => a.ask - b.ask)[0];
+    .filter((x) => x?.available && x.propertyEquity > 0 && x.ask > 0).sort((a, b) => a.ask - b.ask)[0];
   const res = q && E.offerTakePrivate(g, parcels, q.firmId, q.ask, "cash");
-  const r = res?.s.rivals.find((x) => x.id === q.firmId), held = q && g.rivals.find((x) => x.id === q.firmId).cash;
+  const r = res?.s.rivals.find((x) => x.id === q.firmId), was = q && g.rivals.find((x) => x.id === q.firmId);
+  const sales = (r?.realised ?? []).slice(was?.realised?.length ?? 0).reduce((a, x) => a + (x.deedCf?.out ?? 0), 0);
+  const partners = (r?.record?.cf ?? []).slice(was?.record?.cf.length ?? 0).reduce((a, v, i) => a + (i % 2 ? v : 0), 0);
+  const held = was && was.cash + sales - partners;
   if (r?.record?.end?.why !== "takenPrivate") fail(`no firm was taken private (${res?.err ?? res?.msg ?? "none on offer"})`);
   else if (Math.abs(r.record.end.v - held) > 1) fail(`${r.name}: taken private at ${r.record.end.v}, held ${held}`);
 }

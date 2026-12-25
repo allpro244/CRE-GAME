@@ -77,3 +77,40 @@ fn nobody_lists_what_nobody_would_buy() {
     }
     assert!(listed.is_empty(), "{listed:?}");
 }
+
+#[test]
+fn a_listing_does_not_run_out_on_a_buyer() {
+    hold();
+    let mut held = 0;
+    for _ in 0..12 {
+        month();
+        // each firm's building whose best firm offer still stands, on the last day of its listing, the offer over its lowest price
+        let last: Vec<String> = with_held(|s| {
+            s.gameOver = engine_rs::state::Nullable::Null;
+            let m = s.month.0;
+            let mut out = Vec::new();
+            for l in s.listings.iter_mut().filter(|l| willing(l) && l.sellerId.is_some() && l.clock.is_none() && l.read.is_some() && m > l.listedM.0 && m + 1.0 < l.expiresM.0) {
+                let best = s.negs.iter().flat_map(|x| &x.0).filter(|(_, n)| n.bbl == l.bbl && n.state == NegotiationState::Open && n.via == NegotiationVia::Listing && n.buyer["k"] == "firm")
+                    .filter_map(|(_, n)| n.offers.iter().rev().find(|o| o.by == NegOfferBy::Buyer)).fold(0.0, |a: f64, o| a.max(o.price.0));
+                if !(best > 0.0) { continue; }
+                l.reserve = Some(engine_rs::state::JsNum(best - 1000.0));
+                l.expiresM = engine_rs::state::JsNum(m + 1.0);
+                out.push(l.bbl.clone());
+            }
+            Ok(out)
+        }).unwrap();
+        month();
+        with_held(|s| {
+            for b in &last {
+                held += 1;
+                let sold = s.comps.iter().flatten().any(|c| c.bbl == *b && c.m == s.month);
+                // (gone from the tape with no sale only where the firms' offers went too)
+                let live = s.negs.iter().flat_map(|x| &x.0).any(|(_, n)| n.bbl == *b && n.state == NegotiationState::Open);
+                assert!(sold || s.listings.iter().any(|l| l.bbl == *b) || !live, "{b} ran out with an offer on the table");
+                assert!(s.withdrawn.as_ref().and_then(|w| w.get(b)).is_none_or(|w| w.m != s.month), "{b} was let run out");
+            }
+            Ok(())
+        }).unwrap();
+    }
+    assert!(held >= 3, "{held}");
+}

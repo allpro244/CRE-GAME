@@ -473,21 +473,26 @@ fn own_taste(R: &mut Rand, a: &mut Cols, i: usize) -> f64 {
     a.own.set(i, z);
     z
 }
+/// WHAT A HOME ACROSS THE WATER RENTS FOR, LIKE FOR LIKE: the rent the town's flats are weighed against. It moves by what
+/// the same homes let for from month to month, each part of the stock counting by its homes, as the CPI follows "a panel of
+/// about 40,000 rental units, which are surveyed every six months" (Gallin, Loewenstein, Montag and Verbrugge 2024). It was the newest homes' rent (`mainRent`), and where nobody built, the
+/// few new homes left went to the few richest renters: their rent rose 45% in a slump while the rest stood still.
+fn main_like(r: &Reg) -> f64 { max(1.0, opt(r.mainLike).unwrap_or(r.mainRent.0)) }
 fn island_pull(r: &Reg, a: &Cols, i: usize, x: &X) -> f64 {
-    a.taste.get(i) + opt(r.locMu).unwrap_or(0.0) + commute_saving(a, i, x) / max(1.0, r.mainRent.0)
+    a.taste.get(i) + opt(r.locMu).unwrap_or(0.0) + commute_saving(a, i, x) / main_like(r)
 }
 /// ...against a home of like quality (households.ts `wantsIsland`, 2026-12-14): `q` is the flat's market rent against the island's typical flat's (Block.q)
 fn wants_island(r: &Reg, a: &Cols, i: usize, x: &X, rent_isl: f64, mv: f64, q: f64) -> bool {
     if r.locMu.is_none() { return true; }
     let inc = verified_pay(a, i);
     if mv <= 0.0 && (!(inc > 0.0) || (12.0 * rent_isl) / inc > SCREEN) { return false; }
-    log(rent_isl / (max(1.0, r.mainRent.0) * q)) <= island_pull(r, a, i, x) + mv
+    log(rent_isl / (main_like(r) * q)) <= island_pull(r, a, i, x) + mv
 }
 fn budget_of(r: &Reg, a: &Cols, i: usize, x: &X, mv: f64, q: f64) -> Option<f64> {
     r.locMu?;
     let inc = verified_pay(a, i);
     if !(inc > 0.0) { return Some(0.0); }
-    Some(min(max(1.0, r.mainRent.0) * q * exp(island_pull(r, a, i, x) - mv), (SCREEN * inc) / 12.0))
+    Some(min(main_like(r) * q * exp(island_pull(r, a, i, x) - mv), (SCREEN * inc) / 12.0))
 }
 // ---------------------------------------------------------------- what a flat is worth to a household (households.ts, FLATS_SEARCH_PLAN.md step 2)
 const HOUSING_INC_ELAST: f64 = 0.5;
@@ -635,7 +640,7 @@ fn household_view(r: &Reg, a: &Cols, i: usize, x: &X, v: &FlatValueCtx, mv: f64)
     if let Some(g) = v.geo { for (f, w) in [(a.emp1.get(i), a.wage1.get(i)), (a.emp2.get(i), a.wage2.get(i)), (a.emp3.get(i), a.wage3.get(i))] {
         if let Some(p) = g.work(f) { debug_assert!(!p.2.is_nan()); jobs.push((commute_rate(x, w), p)); }
     } }
-    HouseholdView { ln_pull: log(max(1.0, r.mainRent.0)) + island_pull(r, a, i, x) - mv, kq: y - 1.0, kn: need_of(a, i) / v.n_bar - 1.0, sig: MF_TASTE * y, screen: (SCREEN * pay) / 12.0, jobs }
+    HouseholdView { ln_pull: log(main_like(r)) + island_pull(r, a, i, x) - mv, kq: y - 1.0, kn: need_of(a, i) / v.n_bar - 1.0, sig: MF_TASTE * y, screen: (SCREEN * pay) / 12.0, jobs }
 }
 // Rents and sizes are fixed from renewal notices through tours. Keep
 // household preferences, job locations and the current vacancy count live.
@@ -1054,7 +1059,7 @@ fn settle_own_taste(mo: &mut Mo, r: &Reg, a: &mut Cols) {
 fn solve_loc_mu(mo: &Mo, r: &Reg, a: &Cols, let_of: &dyn Fn(&Cols, usize) -> f64) -> f64 {
     let mut xs: Vec<(f64, f64)> = Vec::new();
     let mut island = 0.0;
-    let mr = max(1.0, r.mainRent.0);
+    let mr = main_like(r);
     for i in 0..n_of(r) {
         let t = a.ten.get(i);
         if t != TEN_RENT && t != TEN_MAINLAND { continue; }
@@ -1069,7 +1074,7 @@ fn solve_loc_mu(mo: &Mo, r: &Reg, a: &Cols, let_of: &dyn Fn(&Cols, usize) -> f64
     xs.last().map_or(0.0, |v| v.0)
 }
 fn sort_opening(mo: &mut Mo, r: &Reg, a: &mut Cols, let_of: &dyn Fn(&Cols, usize) -> f64) {
-    let mr = max(1.0, r.mainRent.0);
+    let mr = main_like(r);
     let loc = opt(r.locMu).unwrap_or(0.0);
     for i in 0..n_of(r) {
         let t = a.ten.get(i);
@@ -1237,6 +1242,7 @@ fn tick_mainland(mo: &mut Mo, r: &mut Reg, a: &mut Cols, cost: f64, cap: f64, m:
         opening = true;
     }
     let main_rent0 = r.mainRent.0;
+    let asks0: Vec<f64> = r.mk.as_ref().unwrap().aB.iter().flatten().map(|x| x.0).collect();
     {
         let mk = r.mk.as_mut().unwrap();
         if mk.homesB.is_none() { mk.homesB = Some(JsNum(0.0)); }
@@ -1304,20 +1310,23 @@ fn tick_mainland(mo: &mut Mo, r: &mut Reg, a: &mut Cols, cost: f64, cap: f64, m:
     let mut cumT: Vec<f64> = Vec::new();
     { let mut c = price_a; for x in &price_t { c += x; cumT.push(c); } }
     let floor_a = MAIN_OPEX * ask0 * (cost / cost0);
-    let (mut last_pos, mut acc_r, mut acc_in) = (0.0, 0.0, 0.0);
+    let (mut last_pos, mut acc_in) = (0.0, 0.0);
+    let mut housed: Vec<usize> = Vec::new();
     for b in &bid {
         acc += b.wt;
-        if b.renter { acc_r += b.wt; }
         if b.i >= 0 { acc_in += b.wt; }
         if b.w > 0.0 { last_pos = b.w; }
         if pA < 0.0 && acc >= price_a { pA = if b.w > 0.0 { b.w } else { last_pos }; }
         for tr in 0..OLDER { if pT[tr] < 0.0 && acc >= cumT[tr] { pT[tr] = if b.w > 0.0 { b.w } else { last_pos }; } }
-        if acc_in > room_a + room_b && b.renter {
-            let j = b.i as usize;
-            a.ten.set(j, TEN_DOUBLED); a.rent.set(j, 0.0); a.blk.set(j, -1.0); a.disp.set(j, 1.0); occ -= b.wt;
-        }
+        // THE HOMES GO TO WHO OFFERS MOST FOR THEM, as the rent they are let at is read: every household looking is in
+        // the one line. Only those already renting were held to it, and the homes they lost went to whoever came first
+        // in the register, so a town's newcomers, last in it, stayed doubled up for years on pay that would rent one.
+        if b.i < 0 { continue; }
+        let j = b.i as usize;
+        if acc_in > room_a + room_b {
+            if b.renter { a.ten.set(j, TEN_DOUBLED); a.rent.set(j, 0.0); a.blk.set(j, -1.0); a.disp.set(j, 1.0); occ -= b.wt; }
+        } else if !b.renter { a.ten.set(j, TEN_MAINLAND); a.blk.set(j, -1.0); a.disp.set(j, 0.0); occ += b.wt; housed.push(j); }
     }
-    let _ = acc_r;
     mo.held = None;
     let last = last_pos;
     r.mainRent = JsNum(max(floor_a, if pA >= 0.0 { pA } else { last }));
@@ -1338,8 +1347,13 @@ fn tick_mainland(mo: &mut Mo, r: &mut Reg, a: &mut Cols, cost: f64, cap: f64, m:
         }
         mk.aB = Some(aB.iter().map(|x| JsNum(*x)).collect());
         mk.aB0 = Some(aB0.iter().map(|x| JsNum(*x)).collect());
+        // the same homes at last month's rents and at this month's
+        let (mut was, mut now) = (mk.homes.0 * main_rent0, mk.homes.0 * main);
+        for (tr, h) in mk.hB.iter().flatten().enumerate() { was += h.0 * asks0.get(tr).copied().unwrap_or(aB[tr]); now += h.0 * aB[tr]; }
+        r.mainLike = Some(JsNum(match opt(r.mainLike) { Some(v) if !opening && r.locMu.is_some() && was > 0.0 => v * now / was, _ => main }));
     }
     if opening { for i in 0..n { if a.ten.get(i) == TEN_MAINLAND { let v = main_rent_for(r, a, i); a.rent.set(i, v); } } }
+    for j in housed { let v = main_rent_for(r, a, j); a.rent.set(j, v); }
     let main = r.mainRent.0;
     let mk = r.mk.as_mut().unwrap();
     mk.occ = JsNum(occ); mk.signed = JsNum(0.0); mk.cards = Vec::new();
@@ -2561,12 +2575,14 @@ fn flat_wait_at(hist: &[FlatRollCqItem], free: f64, x: f64, idx_now: f64) -> f64
 fn flat_comps(s: &GameState, m: f64) -> Option<f64> {
     let (mut sf, mut c) = (0.0, 0.0);
     let now = s.econ.rentIdx.get("multifamily").map_or(f64::NAN, |v| v.0);
+    let esc = flats::price_drift(s);
     if let Some(list) = s.econ.deals.as_ref().and_then(|d| d.get("multifamily")) {
         for d in list {
             if !truthy(or(d.r, 0.0)) && d.m.0 > m - 6.0 {
                 sf += d.sf.0;
                 let i = or(d.i, 0.0);
-                c += (d.c.0 + if truthy(i) && now > 0.0 { log(i / now) } else { 0.0 }) * d.sf.0;
+                // (a letting of some months ago in today's money: the going rent has kept up with prices since, `read_flats`)
+                c += (d.c.0 + if truthy(i) && now > 0.0 { log(i / now) } else { 0.0 } + esc * (m - d.m.0)) * d.sf.0;
             }
         }
     }
@@ -3232,8 +3248,6 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             r.flow.foreclosures = JsNum(r.flow.foreclosures.0 + w);
             r.resale = Some(JsNum(or(r.resale, 0.0) + w));
             a.owed.set(i, 0.0); a.arrears.set(i, 0.0); a.ten.set(i, TEN_DOUBLED); a.mort.set(i, 0.0); a.mortPmt.set(i, 0.0); a.hval.set(i, 0.0);
-        } else if ready_to_rent(&r, &a, i) {
-            if main_has_room(&mut mo, &r, &a, i) { a.ten.set(i, TEN_MAINLAND); let v = sign_mainland(&mut r, &a, i); a.rent.set(i, v); a.disp.set(i, 0.0); }
         }
         if is_twelfth(m + a.id.get(i)) && a.age.get(i) < 110.0 {
             a.age.add(i, 1.0);
@@ -3781,7 +3795,7 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
                 }
             }
             if bs_island > 0.0 && r.locMu.is_some() && mo.R.u() < bs_island {
-                let cut = log(let_avg / max(1.0, r.mainRent.0)) - r.locMu.unwrap().0 - commute_saving(&a, i, &mo.x) / max(1.0, r.mainRent.0) + MOVE_LOG;
+                let cut = log(let_avg / main_like(&r)) - r.locMu.unwrap().0 - commute_saving(&a, i, &mo.x) / main_like(&r) + MOVE_LOG;
                 let mut x = LOC_SIGMA * mo.R.n();
                 let mut t = 0;
                 while t < 64 && x < cut { x = LOC_SIGMA * mo.R.n(); t += 1; }

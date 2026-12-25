@@ -265,12 +265,6 @@ pub fn register_labour(s: &GameState) -> Option<RegisterLabour> {
     o.lf = o.employed + o.unemployed;
     Some(o)
 }
-/// thetaNat (households.ts): the nation's labour-market tightness.
-fn theta_nat(e: &Econ) -> f64 {
-    let u_n = min(0.5, max(0.01, e.nat.as_ref().map_or(0.0586, |n| n.unemp.0)));
-    tb::NAT_OPEN_RATE / (1.0 - tb::NAT_OPEN_RATE) * (1.0 - u_n) / u_n
-}
-
 // ---------------------------------------------------------------- per-industry money
 /// perHead: output per head and pay per head, a month.
 fn per_head(w: f64) -> (Vec<f64>, Vec<f64>) {
@@ -515,6 +509,12 @@ fn tick_quality(E: &mut EconomyState, is_new: &[bool], ln_pay: &[f64]) {
     for n in 0..nf { let i = ix(F.ind.get(n)); if ph[i] > 0.0 { F.q.set(n, F.q.get(n) - qs[i] / ph[i]); } }
 }
 
+/// WHAT A TOWN'S SLACK DOES TO ITS PAY, in logs over the nation's: the wage curve, an elasticity of -0.1 to local
+/// unemployment (Blanchflower and Oswald 2006, "The Wage Curve", New Palgrave: with twice the unemployment "a worker's wage
+/// will then be 10% lower"). That is the whole of it as measured, the bargaining over how hard it is to hire included (their
+/// 1995 paper takes the curve to be "explained by bargaining or efficiency wage forces"). The openings for each person out of
+/// work used to be added on top, at some five times the measured size: a town with newcomers froze its pay for eight years.
+pub fn pay_slack(u_loc: f64, u_nat: f64) -> f64 { tb::WAGE_CURVE * log(max(0.01, u_loc) / max(0.01, u_nat)) }
 /// postPayAndPrices: what the town's firms post — pay, and prices.
 fn post_pay_and_prices(s: &GameState, E: &mut EconomyState, pr: Option<&(Vec<f64>, Vec<f64>)>, spend: &[f64]) {
     let e = &s.econ;
@@ -535,12 +535,6 @@ fn post_pay_and_prices(s: &GameState, E: &mut EconomyState, pr: Option<&(Vec<f64
         openings += max(0.0, want - have); jobs += want;
     }
     let _ = jobs;
-    let th_n = theta_nat(e);
-    let v_left = s.households.as_ref().and_then(|h| h.vacLeft.as_ref());
-    let th_loc = match (v_left, &lab) {
-        (Some(v), Some(l)) if !v.is_empty() && l.unemployed > 0.0 => v.iter().fold(0.0, |t, x| t + x.0) / l.unemployed,
-        _ => th_n,
-    };
     let (mut pS, mut wS, mut hS) = (vec![0.0; N], vec![0.0; N], vec![0.0; N]);
     {
         let F = &E.f;
@@ -561,7 +555,7 @@ fn post_pay_and_prices(s: &GameState, E: &mut EconomyState, pr: Option<&(Vec<f64
         max(0.0, P * (1.0 - pt) - (1.0 - comp - gos - pt) - comp * W) / gos
     }).collect();
     let close = 1.0 - exp(-std::f64::consts::LN_2 / tb::WAGE_GAP_HALF_M);
-    let slack = tb::WAGE_CURVE * log(max(0.01, u_loc) / max(0.01, u_nat));
+    let slack = pay_slack(u_loc, u_nat);
     let prev_nat = E.posted.as_ref().map_or(nat_w, |p| p.natW.0);
     let unit_cost = unit_coster(s, E, nat_w);
     let F = &E.f;
@@ -573,7 +567,7 @@ fn post_pay_and_prices(s: &GameState, E: &mut EconomyState, pr: Option<&(Vec<f64
         let (pay, mut owe) = (F.pay.get(n), F.owe.get(n));
         let rel = log(max(1e-6, pay) / prev_nat);
         let margin = if F.rev.get(n) > 0.0 { F.ebitda.get(n) / F.rev.get(n) } else { gos };
-        let target = slack + (1.0 - tb::MATCH_ETA) * tb::COST_PER_HIRE_M * tb::Q_FILL * (th_loc - th_n) + tb::RENT_SHARE * (margin - gos);
+        let target = slack + tb::RENT_SHARE * (margin - gos);
         let mut next = nat_w * exp(rel + (target - rel) * close);
         if next < pay { owe += log(pay / next); next = pay; }
         else if owe > 0.0 {
@@ -1456,7 +1450,7 @@ fn tick_oil(s: &GameState, E: &mut EconomyState) {
 fn nat_trend_now(E: &EconomyState, i: usize, kept: f64) -> f64 {
     E.natTr.as_ref().and_then(|v| v.get(i)).map_or(0.0, |v| v.0) - (tb::NAT_TREND[i] - tb::NAT_TREND_MEAN) * (1.0 - kept)
 }
-fn tender_orders(E: &mut EconomyState, entry_yr: f64) {
+fn tender_orders(E: &mut EconomyState, entry_yr: f64, size: f64) {
     let nf = slot_n(&E.L);
     if nf == 0 { return; }
     let F = &mut E.f;
@@ -1486,7 +1480,7 @@ fn tender_orders(E: &mut EconomyState, entry_yr: f64) {
     let r = 1.0 / tb::TENDER_M;
     let fill = E.posted.as_ref().and_then(|p| p.fill.as_ref()).map(|v| fv(v));
     let can = |i: usize| match &fill { Some(f) if f.get(i).is_some_and(|x| x.is_finite()) => max(0.0, f[i]) / (1.0 - tb::NAT_OPEN_RATE), _ => 1.0 };
-    let pool: Vec<f64> = S.iter().enumerate().map(|(i, v)| (r + entry_yr / 12.0 * v) * can(i)).collect();
+    let pool: Vec<f64> = S.iter().enumerate().map(|(i, v)| (r * size + entry_yr / 12.0 * v) * can(i)).collect();
     for v in S.iter_mut() { *v = 0.0; }
     let now = &*F;
     let pulls = super::lanes::each(nf, 1000, |n| pull(now, n));
@@ -1534,7 +1528,18 @@ fn tick_exports(s: &GameState, E: &mut EconomyState, R: &mut ERand) {
     let past = E.lfPast.get_or_insert_with(Vec::new);
     if let Some(lf) = lf_now { if lf > 0.0 { past.push(JsNum(lf)); if past.len() > 13 { past.remove(0); } } }
     let g_ex = if past.len() == 13 && past[0].0 > 0.0 { log(past[12].0 / past[0].0) - tb::NAT_LABOUR_FORCE_GROWTH } else { 0.0 };
-    tender_orders(E, max(0.0, tb::ENTRY_YR + tb::ENTRY_PER_LS * g_ex));
+    // THE ORDERS A TOWN WINS GO WITH THE FIRMS IT HAS, AND THOSE WITH ITS WORKERS: a constant number of firms for each worker
+    // "requires that the number of firms grow so that labor demand can meet the increase in labor supply" (Karahan, Pugsley
+    // and Sahin, New York Fed Staff Report 888, equation 1). So the nation's re-tender is won at the opening's share times how the
+    // town's labour force has grown against the nation's. It was the opening's share alone: a town that grew by a quarter
+    // lost the orders its new firms had won and kept its newcomers out of work, and one that shrank won back orders nobody
+    // was there to fill.
+    let mut size = 1.0;
+    if let Some(lf) = lf_now.filter(|x| *x > 0.0) {
+        let nat = exp(tb::NAT_LABOUR_FORCE_GROWTH * max(0.0, s.month.0 - E.openM.0) / 12.0);
+        size = lf / nat / E.lf0.get_or_insert(JsNum(lf / nat)).0;
+    }
+    tender_orders(E, max(0.0, tb::ENTRY_YR + tb::ENTRY_PER_LS * g_ex), size);
     E.swanLn = Some(JsNum(E.swanLn.map_or(0.0, |v| v.0) + log(max(0.5, 1.0 + e.bsJobPull.map_or(0.0, |v| v.0)))));
     if let Some(sw) = e.swanSec.as_ref() {
         let lvl = E.swanInd.get_or_insert_with(|| vec![JsNum(0.0); N]);

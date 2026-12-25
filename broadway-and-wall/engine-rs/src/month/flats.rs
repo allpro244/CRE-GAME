@@ -65,6 +65,8 @@ pub fn price_level12(s: &GameState) -> f64 {
     }
     or(e.inflExp, 0.02)
 }
+/// What the going rent of flats moves by in a month to keep up with prices (`read_flats`), in logs.
+pub(super) fn price_drift(s: &GameState) -> f64 { fmath::log(max(0.01, 1.0 + price_level12(s) / 12.0)) }
 /// citygov.ts stabilisedCap / renewalAsk: a stabilised block's renewal, held to the cap.
 fn stabilised_cap(s: &GameState, year_built: f64) -> Option<f64> {
     let rc = match &s.econ.gov.as_ref()?.policy.rentCap { crate::state::Nullable::Val(r) => r, _ => return None };
@@ -168,7 +170,11 @@ fn read_flats(s: &mut GameState, fs: &mut [F], esc: f64) {
     let before = s.econ.rentIdx.get("multifamily").map_or(f64::NAN, |v| v.0);
     if !(w > 0.0) || !(before > 0.0) { return; }
     let mu = x / w;
-    let g = fmath::exp(mu);
+    // THE GOING RENT KEEPS UP WITH PRICES (`esc`, a month of last year's inflation), and what flats waited for a tenant moves
+    // it from there. The landlords' step on the clock is what they learned, and holds a rent they are content with in
+    // dollars of the day: with none for the year's inflation, one point of it a month was more than the largest step.
+    let drift = fmath::log(max(0.01, 1.0 + esc));
+    let g = fmath::exp(mu + drift);
     s.econ.rentIdx.set("multifamily", JsNum(fixed(before * g, 4)));
     for f in fs.iter_mut() {
         let r = roll(s, f.at);

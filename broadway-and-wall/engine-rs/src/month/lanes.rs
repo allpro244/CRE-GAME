@@ -212,6 +212,24 @@ pub(crate) fn each_with<C, R: Send>(n: usize, least: usize, mine: impl Fn() -> C
 pub(crate) fn each<R: Send>(n: usize, least: usize, f: impl Fn(usize) -> R + Sync) -> Vec<R> { each_with(n, least, || (), |_, i| f(i)) }
 
 
+/// `f` on each of these, each written by one lane alone.
+#[track_caller]
+pub(crate) fn over<T: Send>(items: &mut [T], least: usize, f: impl Fn(&mut T) + Sync) {
+    struct At<T>(*mut T);
+    unsafe impl<T: Send> Sync for At<T> {}
+    let at = At(items.as_mut_ptr());
+    let at = &at;
+    // SAFETY: a place is given to one lane, once, and the slice is lent to this call alone.
+    each(items.len(), least, move |i| f(unsafe { &mut *at.0.add(i) }));
+}
+/// The items let go shared out: a long list of records takes as long to give back as many a pass over it takes to read.
+#[track_caller]
+pub(crate) fn let_go<T: Send>(items: Vec<T>) {
+    let mut items: Vec<std::mem::ManuallyDrop<T>> = items.into_iter().map(std::mem::ManuallyDrop::new).collect();
+    // SAFETY: each is let go once, here (one a failure leaves out is never let go at all).
+    over(&mut items, 64, |x| unsafe { std::mem::ManuallyDrop::drop(x) });
+}
+
 /// What the calling thread knows that a lane has to read the same: the loaded town, which state is held and what the
 /// month has already read of it, and the scopes it is in. A lane takes it for the length of a batch and gives it back.
 #[derive(Clone)]

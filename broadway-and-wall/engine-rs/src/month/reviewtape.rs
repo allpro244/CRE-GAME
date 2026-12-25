@@ -276,13 +276,15 @@ pub fn review_tape(s: &mut GameState, p: &P) {
             let x = &asks[now[j]];
             firm_on_listing(st, &rooms.all[x.rm], x.b, x.rho_f, x.h, others[x.rm], prior)
         });
+        let mut old = Vec::with_capacity(moves.len());
         for (had, n, in_place_of) in moves.into_iter().flatten() {
             let Some(at) = had else { let id = n.id.clone(); s.negs.get_or_insert_with(JsMap::new).set(&id, n); continue };
             let talk = &mut s.negs.as_mut().unwrap().0[at];
             debug_assert_eq!(talk.0, n.id);
-            talk.1 = n;
+            old.push(std::mem::replace(&mut talk.1, n));
             if in_place_of { replaced.insert(at); }
         }
+        super::lanes::let_go(old);
     }
     // A talk past its chase ends on the firm's walk-away price, read once more. What that takes of the deed alone (the deal
     // at the street's appraisal, a desk's advance at the ask) is the same whoever asks, and the walk below writes only the
@@ -351,6 +353,7 @@ pub fn review_tape(s: &mut GameState, p: &P) {
 
     // ---- B to the end
     answer_tape(s, p, &rooms, drop, half_built);
+    super::lanes::let_go(rooms.all);
 }
 
 /// firmDeals.ts limitToday then walkToday for firm `fi` on a deed (its view at the market's appraisal).

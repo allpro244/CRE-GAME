@@ -19,7 +19,7 @@
 const CLASSES = ["office", "retail", "industrial", "multifamily"];
 const EPS = 1e-3;
 const placebo = {
-  id: "placebo-noise", group: "placebo", title: "Placebo: a shock of nothing (the noise floor)",
+  id: "placebo-noise", group: "placebo", until: 1, title: "Placebo: a shock of nothing (the noise floor)",
   what: `The property-insurance market's price \`opexIdx.ins\` raised by ${EPS} (premium ×1.001) at the snapshot and left alone: no owner, tenant or lender could notice it. It exists to measure how far two twins drift apart from a flipped threshold alone.`,
   sources: "Deterministic chaos in an agent economy: twins diverge from any perturbation once one discrete decision differs (econaudit's lesson). Nothing in the record should move.",
   inject(g, city, i, ctx) {
@@ -59,7 +59,7 @@ const placebo = {
 // tenant's cash +$100, never diverged in 180 months on seeds 11/22/33: that
 // cash reaches no decision, so it measured nothing and was dropped.)
 const quiet = (id, title, what, poke) => ({
-  id, group: "placebo", title, what, sources: placebo.sources,
+  id, group: "placebo", until: 1, title, what, sources: placebo.sources,
   inject(g, city, i, ctx) { if (i === 0) ctx.notes.push(poke(g)); },
   land: () => ({ ok: true, msg: "perturbed" }),
   expect: placebo.expect,

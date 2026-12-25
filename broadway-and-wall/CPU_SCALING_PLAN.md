@@ -57,7 +57,7 @@ Graphics may scale freely: they are pictures, not the game.
 | Loan quotes tested once at the limit that decides them; a lot's land price and best scheme worked out once a month; rounding without the long sum | done, 13% to 14% less work a month at year 5 of the largest town (report section 33) |
 | The page's share of a click: a decision brings back the records it changed, one order for many buildings is one message | done, #2017: a purchase 30 KB back, not 5.3 MB (report section 34) |
 | The next month read by the page, and asked what the open page asks, before its click | done: a month click in the largest town about a third of what it was (report section 35) |
-| Opening a save and starting a town: nothing sent, read, cut or built twice, the town cut while the menu shows | done: a 30-year Great City opens in about 60% of the time (report section 36) |
+| Opening a save and starting a town: nothing sent, read, cut or built twice, the town cut while the menu shows | done: a 30-year Great City opens in little more than half the time (report section 36) |
 | Lot, borrower and lender names packed into numbers; the city's loans indexed by borrower in a second map; a talk's sides as an enum; only a month's text differences sent to the page; one codegen unit with fat LTO; the lender that could lend the most asked first | tried and left out: nothing beyond the noise, or more work than saved (report sections 28, 30 and 31) |
 | What one core still plays alone is spread thin, no function over 4% of it but the household register's own 9% | open |
 | `bench.ps1 -Cores 4` | next |

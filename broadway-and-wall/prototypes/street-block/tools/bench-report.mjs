@@ -103,7 +103,7 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     const m = P.menu, from = Number(R.cfg?.launched) || null;
     say(table(["step", "ms"], [
       ...(m && from ? [["Launch → Godot running", f0(t0 - from)], ["Launch → page opened", f0(m.page_opened_unix - from)], ["Launch → menu", f0(m.menu_unix - from)]] : []),
-      ["Break ground → town cut", f0(s.break_ground_to_town_ms)], ["Break ground → playing (page)", f0(s.break_ground_to_playing_ms)],
+      ["Break ground → town cut", f0(s.break_ground_to_town_ms)], ["Break ground → the engine dealt the opening", f0(s.break_ground_to_dealt_ms)], ["Break ground → playing (page)", f0(s.break_ground_to_playing_ms)],
       ["Break ground → Godot built the city", f0(s.break_ground_to_city_built_ms)], ["  of which Godot's city build (with the frames between)", f0(s.godot_city_build_ms)],
       ["Break ground → playable (60 page frames after)", f0(s.break_ground_to_playable_ms)],
     ]));
@@ -112,6 +112,15 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
       const lines = readFileSync(join(dir, `${name}.log`), "utf8").split(/\r?\n/).filter((l) => /^(CITY loaded|WORLD built|STREETS|LIFE built|WALLS|ENGINE|NAMES|LIFE signs|LONG FRAMES)/.test(l));
       if (lines.length) { say(); say("```"); for (const l of lines.slice(0, 20)) say(l.slice(0, 400)); say("```"); }
     }
+    say();
+  }
+
+  // the long game saved, and opened again
+  if (P.save) {
+    say("## Saving and opening a game (ms)"); say();
+    say(table(["", "month", "ms", "the page held, longest", "Godot's worst frame"], [["save under a name", P.save], ["open it again in play", P.load]].filter(([, r]) => r)
+      .map(([l, r]) => [l, r.month, f0(r.ms), f0(r.page?.longest_task_ms), f0(r.godot?.max_ms)])));
+    if (!P.load) { say(); say("Not opened again: the game had cut lots, and opens on a new page."); }
     say();
   }
 

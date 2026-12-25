@@ -972,22 +972,25 @@ with no buildings of the player's: 58.4 MB as text.
 
 | Wait, ms | Before | After |
 |---|---|---|
-| Continue, Great City, year 30 | 47,675 | 27,784 |
-| Load a named save in play, the same | 13,357 | 5,724 |
-| A new Great City | 34,197 | 29,673 (about 4,000 less from the setup page, see below) |
-| Load a named save in play, a new Great City | 4,083 | 2,544 |
-| Continue, small town, year 30 | 8,589 | 6,811 |
+| Continue, Great City, year 30 | 41,000 to 51,700 | 24,400 to 26,300 |
+| Load a named save in play, the same | 13,550 | 5,544 |
+| A new Great City | 31,857 | 25,839, and about 4,000 less from the setup page (below) |
+| Load a named save in play, a new Great City | 4,920 | 2,010 |
+| Continue, small town, year 30 | 8,029 | 6,164 |
+| Load a named save in play, the same | 1,454 | 856 |
 | A new small town | 7,366 | 6,401 |
-| The game opens to the menu, last game the long one | 1,315 | 862 |
-| Back to the menu, Great City | 641 | 479 |
+| The game opens to the menu, its last game the long one | 1,326 | 846 |
+| Back to the menu, Great City | 614 | 390 |
+| Save under a name, Great City: new, and year 30 | 296, 976 | 271, the same |
 
 | Work, Continue at year 30 | Before | After |
 |---|---|---|
-| The state's text sent to the engine | 3 times, 175 MB | once, 58 MB |
-| The save read from the disk, from the game's start | 2 times | once |
-| Loaded from play into another town: the save read | 4 times | once |
-| The page's thread held | 9.0 s | 4.8 s |
+| The state's text sent to the engine | 3 times, 176 MB | once, 47 MB |
+| Saves read from the disk, from the game's start | 2 | 1 |
+| A named save of another town opened in play: saves read | 4 | 1 |
+| The page's thread held, and at most at once | 8.2 s, 2.0 s | 3.8 s, 1.0 s |
 | Blocks of the town built | 386, then 458 again | 386 and 77 building sites |
+| The game's process at its highest (no picture) | 2,707 MB | 2,471 MB |
 
 **Where the time goes.** Three quarters of it is Godot building the town, on one thread, in GDScript. In a new Great City the
 engine dealing the opening takes as long, beside it. Reading the save, the engine and the page are the rest.
@@ -1007,10 +1010,21 @@ engine dealing the opening takes as long, beside it. Reading the save, the engin
   something new in it, and every one was built, then built again.
 - **A shop's door looks for its pavement within 9 m**, not along every path within 240 m: 2.8 s of one frame, now 0.1
   (`people.gd _door_on`). Gardens and plazas ask the cheap question first: the gardens alone look for a door 188,000 times fewer.
-- **Where the town's designs stand is worked out on every core** (`mason.gd _seats`).
+- **Where the town's designs stand is worked out on every core** (`mason.gd _seats`), and where a bus can stop on the thread that
+  lays out the cars (`traffic.gd bus_places`).
+
+**Saving was already unfelt.** Year 30, with the clock running: a save is 170 pieces over about a second, 7 ms at most at a time,
+and the page is never held for 50. Each field is now read as its turn comes, so a save right after a month reads no more at once.
 
 Proof: `engine-rs/tests/open_save.rs` holds a save opened, a game dealt and lots cut on the held state to the old way, and a month
 played on from each, to the byte. `tools/city-hash.gd` (its new `shown` and `designed`) gives the same 463 blocks, 4,370 designed
 buildings, props and reflections for the long game's town told early or late, cut into slices or not, before and after.
 `test/save-kill.mjs` kills the browser at the first piece of a save, twice in the middle and after it: the slot holds the save
-before or the new one, whole. `test/load-over.mjs` holds that no save is read to be offered.
+before or the new one, whole. The cars, their loops and every number of them are the same too. `test/load-over.mjs` holds that no save is read to be offered.
+
+The PC benchmark now saves the long game and opens it again at the end of its last part, inside that part's time, and says when the
+engine had dealt the opening.
+
+**What is left.** Continue's largest part is still Godot's one thread: the ground, the street furniture and the blocks of a Great City are
+some 15 s here. No single step of it is over a second any more but the look for pavements (`streets.gd on_footway`, asked half
+a million times). In a new Great City the engine dealing the opening ends last.

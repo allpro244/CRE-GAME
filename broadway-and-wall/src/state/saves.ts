@@ -9,6 +9,7 @@ import type { GameState } from "@/shared/types/engine/types";
 import { isIronman } from "@/shared/setup";
 import { describeGame } from "@/state/city";
 import { versionRefusal } from "@/shared/save";
+import { columnEnd } from "@/shared/columns";
 import { asKeep, townOf, type TownKeep } from "@/state/townKeep";
 const DB = "broadway-and-wall";
 const STORE = "saves";
@@ -112,8 +113,7 @@ type Column = { length: number; byteLength: number; buffer: ArrayBufferLike; byt
 function inUse(v: unknown): unknown {
   if (!ArrayBuffer.isView(v) || v instanceof DataView) return v;
   const x = v as unknown as Column, b = new Uint8Array(x.buffer, x.byteOffset, x.byteLength);
-  let n = b.length;
-  while (n > 0 && b[n - 1] === 0) n--;
+  const n = columnEnd(b);
   return b.length - n < 64 ? v : { __room: x.length, used: x.slice(0, Math.ceil(n / x.BYTES_PER_ELEMENT)) };
 }
 function whole(v: unknown): unknown {
@@ -127,8 +127,10 @@ function whole(v: unknown): unknown {
 export function* pieces(v: object, at: string[] = []): Generator<Piece> {
   const list = Array.isArray(v), none = (): Piece["d"] => (list ? [] : {});
   let d = none(), n = 0, sent = false;
-  for (const [k, x0] of Object.entries(v)) {
-    const x = inUse(x0), column = x !== x0 || ArrayBuffer.isView(x);
+  // (read one at a time: a month's big fields are parsed when they are first read, src/iface/runtime.ts, and all of them
+  // at once held the page for as long as the whole save takes)
+  for (const k of Object.keys(v)) {
+    const x0 = (v as Record<string, unknown>)[k], x = inUse(x0), column = x !== x0 || ArrayBuffer.isView(x);
     const w = weigh(x, PIECE), big = w >= PIECE && !!x && typeof x === "object" && !column;
     if ((n && n + w > PIECE) || (big && (n || !sent))) { yield { at, d }; d = none(); n = 0; sent = true; }
     if (big) { yield* pieces(x, [...at, k]); continue; }

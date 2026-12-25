@@ -172,7 +172,10 @@ try {
       await timed("an automatic save", () => page.evaluate(() => { const b = Object.keys(window.__bw.getState().parcels)[5]; window.__bw.getState().toggleWatch(b); }), () => page.waitForFunction(() => window.__ev.some((e) => e.k === "saved"), undefined, { timeout: 60000 }));
     } else if (what === "play") {
       // the clock left running for so many months: each automatic save, and how long the page was held in it
-      await timed(`play ${n} months`, () => page.evaluate(() => window.__bw.getState().setAutoplay(2)), async () => { const to = (await st("s.game.month")) + Number(n); await until(`s.game.month >= ${to}`); await page.evaluate(() => window.__bw.getState().setAutoplay(0)); });
+      const to = (await st("s.game.month")) + Number(n);
+      // (it stops for whatever needs the player: pressed again)
+      const press = () => page.evaluate(() => { const s = window.__bw.getState(); s.setAlertsOff(true); window.__bw.setState({ yearReviewY: null, yearReviewOpen: false, deliveryCeremony: null, deliveriesWaiting: [], milestoneFlash: null, exitCards: [], fundCard: false, goalCard: null }); document.querySelector(".modal-backdrop [data-esc], .modal-backdrop button")?.click(); if (!s.autoplay && !s.ticking) s.setAutoplay(2); });
+      await timed(`play ${n} months`, press, async () => { for (const end = Date.now() + 300000; (await st("s.game.month")) < to && Date.now() < end; await wait(200)) await press(); await page.evaluate(() => window.__bw.getState().setAutoplay(0)); });
       const { ev } = all.at(-1), saves = [];
       for (const e of ev) if (e.k === "put" && e.name === "auto") { const l = saves.at(-1); if (l && e.t - l.to < 1500) { l.to = e.t; l.most = Math.max(l.most, e.d); l.sum += e.d; l.n++; } else saves.push({ from: e.t, to: e.t, most: e.d, sum: e.d, n: 1 }); }
       for (const s of saves) console.log(`  a save from ${s.from} to ${s.to}: ${s.n} pieces, ${Math.round(s.sum)} ms, ${s.most} at most; the page held ${ev.filter((e) => e.k === "long" && e.t < s.to && e.t + e.d > s.from - 5).map((e) => `${e.d} from ${e.t}`).join(", ") || "never over 50 ms"}`);

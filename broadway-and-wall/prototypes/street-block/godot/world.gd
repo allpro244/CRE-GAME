@@ -4783,6 +4783,9 @@ func _build_cell(key: String) -> void:
 		pass
 
 
+# The game's own lots by cell, in the order of `dyn`, while a whole town goes up: a cell need not look through all of them.
+var _dyn_in := {}
+
 func _job_start(key: String) -> Dictionary:
 	var mb := MB.new()
 	mb.batch = true
@@ -4791,7 +4794,7 @@ func _job_start(key: String) -> Dictionary:
 		if _apart(dyn.get(key.trim_prefix(SITE))):
 			mine.append(key.trim_prefix(SITE))
 	else:
-		for bbl in dyn:
+		for bbl in (dyn if _dyn_in.is_empty() else _dyn_in.get(key, [])):
 			# (the Build desk's model is one lot, no cell of a town: its site is drawn in place)
 			if cell_of_bbl.get(bbl, "") == key and not (_apart(dyn[bbl]) and key.contains(",")):
 				mine.append(bbl)
@@ -5036,10 +5039,15 @@ func _build_buildings() -> void:
 func _build_cells() -> void:
 	var t := _clock()
 	going_up("buildings", vols_by_cell.size())
+	for bbl in dyn:
+		var of: String = cell_of_bbl.get(bbl, "")
+		if not _dyn_in.has(of): _dyn_in[of] = []
+		_dyn_in[of].append(bbl)
 	for key in vols_by_cell:
 		_build_cell(key)
 		raised[0] += 1
 		await breathe("cell " + key)
+	_dyn_in = {}
 	_bind_field()
 	bt["cells"] = _since(t)
 

@@ -154,6 +154,25 @@ const believed = (base, id, pts) => ({
 const ratesUpBelieved = believed(ratesUp, "capital-rates-up300-believed", 3);
 const ratesDownBelieved = believed(ratesDown, "capital-rates-down300-believed", -3);
 
+// THE SAME TWO STEPS FOR TWO YEARS. Held for ten years the rate stays 3 points off the twin's however deep the slump or
+// high the prices it makes, so nothing can fade. Here the committee gets its own rule back after two years.
+const PULSE_M = 24;
+const pulse = (base, id) => ({
+  ...base, id, until: PULSE_M + 1, title: `${base.title.replace(", held", "")} for two years, then released`,
+  what: `${base.what} After ${PULSE_M} months the hold is lifted and the committee follows its own rule.`,
+  inject(g, city, i, ctx) { if (i < PULSE_M) base.inject(g, city, i, ctx); else if (g.econ.nat) delete g.econ.nat.policyHold; },
+  probes: {},
+  land(c, t) { return base.land(c.slice(0, 13), t.slice(0, 13)); },
+  hold(c, t) {
+    const d = (i) => at(t, i, base.id, "pol") - at(c, i, base.id, "pol");
+    // averaged like the held step's; a cut also holds if it sits on the floor, all there is where rates were low already (as land)
+    const avg = meanGap(c, t, base.id, "pol", 1, PULSE_M);
+    const low = at(t, PULSE_M, base.id, "pol") <= RATE_FLOOR / 100 + 1e-6;
+    return { ok: Math.abs(avg) >= 0.015 || low, msg: `policy ${bp(avg)} averaged over the two years${low ? ", on the floor" : ""}, ${bp(d(60))} at +5` };
+  },
+});
+const ratesUp2y = pulse(ratesUp, "capital-rates-up300-2y"), ratesDown2y = pulse(ratesDown, "capital-rates-down300-2y");
+
 // ------------------------------------------------------------------ 3b
 const EASY = "capital-rates-easy10y";
 const ZERO_RATE = 0.25, ZERO_M = 120;
@@ -365,4 +384,4 @@ const wave = {
   ],
 };
 
-export const SHOCKS = [ratesUp, ratesDown, ratesUpBelieved, ratesDownBelieved, ratesZero, ratesEasy, crunch, wave];
+export const SHOCKS = [ratesUp, ratesDown, ratesUpBelieved, ratesDownBelieved, ratesUp2y, ratesDown2y, ratesZero, ratesEasy, crunch, wave];

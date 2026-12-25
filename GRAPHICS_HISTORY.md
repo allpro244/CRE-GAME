@@ -1273,3 +1273,73 @@ What paid for it: a part's plain colours are one surface, not a draw call each (
 - What stands in a month's worst frame now is mostly the page's own messages, 7 to 8 ms of it.
 - The solid tables and chairs outside some shops belong to the building designs (`mason/src/d`), which this round did not touch.
 - Whole ordinary frames were not timed on a graphics card, and nothing was judged in motion.
+
+## Parks, squares and the shore · 25 December 2026
+
+What lies between the streets, brought up to them. Rookwich (seed 12345, the small town) and Sedgwick Reach (seed 20261216, the Great City), Max, from the game's height, low over it and at walking height; 13:00, last light (19:00), rain and snow. Drawing only: nothing in `src/citygen` or the engine, no lot, price or save, no facade, rooftop or tower.
+
+**The game has no night** (owner, 15 December: no night, no dusk, no lamp light pools), so there was nothing to look at after 19:00 and no lamp light was added.
+
+**The ten worst things, worst first**
+1. The rocky shore was a flat brown sheet, the marsh a lawn with a gravel strip, the beach bare clay.
+2. Flower beds were green blocks with rows of orange cones, like flowerpots.
+3. Trees had round doilies for leaves, some hanging in the air, and stood on cones; low over a park a spray became one leaf a metre long.
+4. Park paths and courts were orange earth, the loudest thing in a park from the air.
+5. Lawns were mint green felt.
+6. Wedges of paving or open water showed between the shore's pieces.
+7. A gravel strip and a second railing ran down the middle of the quay.
+8. The railing was three boxes, 1,800 times over.
+9. Noon rain read as nightfall, with puddles as black blobs even on pale stone.
+10. Park lamps burned at noon, no park had a playground, and the churchyard had no graves.
+
+| Before | After |
+| --- | --- |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/square_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/square_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/park_walk_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/park_walk_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/battery_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/battery_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/beach_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/beach_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/beach_walk_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/beach_walk_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/quay_walk_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/quay_walk_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/rocks_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/rocks_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/marsh_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/marsh_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/great_city_park_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/great_city_park_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/great_city_walk_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/great_city_walk_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/last_light_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/last_light_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/rain_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/rain_after.jpg) |
+
+New, with nothing before it: ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/churchyard_after.jpg)
+
+**What changed**
+- **Trees** (`street_kit.py grown_tree`, `foliage.gdshader`): sprays folded along their twigs, with a stem and leaves standing off it; a trunk that spreads into its roots; no twig far outside the crown. A bigger tree has more leaves, not bigger ones, and with distance leaves grow two and four cells wide, each spray at a distance of its own, so none turns into one ragged leaf. The wood has less than half its triangles, which paid for the whole round. The fir has a far copy of its own (Godot's simplifier had left it without a top).
+- **Parks** (`park.gd`): hedge, bedding and lavender borders; pale stone-dust paths with ragged grass over their edges (`lawnedge`); courts with granite bands; mulch round every trunk; a two-bowl fountain; cast lamps, out by day; a playground (tower, slide, rope bridge, swings, springers) where a lawn has room between its walks; rows of stones in the churchyard. The generator's random numbers are untouched: no tree moved, those on a playground are left out.
+- **The shore** (`streets.gd _shore_life`): boulders heaped at the waterline, beds of reeds, dune grass in drifts, wrack, driftwood, groynes, lifeguard chairs; weed below the tide line, ladders and ring buoys on the sea wall. The wedges between the shore's pieces are filled. The generator's walk along the water is two courses of granite in the paving, and the quay has one railing, at the water.
+- **Rain**: a puddle shows the paving through it, darker, and the exposure is 1.8 times what it was in rain (`atmosphere.gd`).
+
+**Cost.** Ultra, 1920 by 1080, 13:00, `frame-cost.gd`, picture and shadow together. **Counts from a machine without a graphics card, not frame rates.**
+
+| View | Draw calls before | Now | Triangles before | Now |
+| --- | ---: | ---: | ---: | ---: |
+| Rookwich, the game's camera, 300 m | 2,820 | 2,764 | 14.8M | 12.3M |
+| Rookwich, over the square, 45 m | 1,206 | 1,202 | 12.3M | 11.1M |
+| Rookwich, over the battery park, 150 m | 1,786 | 1,765 | 10.9M | 9.8M |
+| Rookwich, the beach, 120 m | 1,002 | 995 | 3.8M | 3.5M |
+| Rookwich, the marsh, 260 m | 1,369 | 1,352 | 6.1M | 5.4M |
+| Rookwich, skyline, 900 m | 3,698 | 3,664 | 7.5M | 7.1M |
+| Great City, the game's camera, 450 m | 4,043 | 4,011 | 17.1M | 15.6M |
+| Great City, over the park, 60 m | 1,436 | 1,414 | 10.8M | 10.1M |
+| Great City, the beach, 260 m | 1,699 | 1,689 | 6.4M | 5.6M |
+| Great City, the marsh, 120 m | 1,289 | 1,285 | 5.9M | 5.6M |
+| Great City, the sea wall, 120 m | 1,291 | 1,282 | 4.6M | 4.2M |
+| Great City, skyline, 1,400 m | 4,189 | 4,156 | 6.7M | 6.6M |
+
+Texture memory is the same (821 MB), buffers 1 MB more at most. No lights were added. What paid: the lighter trees, near and far; no shadow past 190 m from railings, grass and beds; single small things not drawn past 900 m, where they are two or three pixels; the second railing on the quay.
+
+Checked: the same town on 1, 2 and 4 cores (`city-hash.gd`, 16 lines, both towns), `check-lanes.py`, 7,816 garden checks, distant trees, park distances, no car on a median or plaza. A town goes up no slower (4.7 to 4.9 s against 5.3 to 5.7).
+
+Colours were judged in Forward+: the OpenGL renderer hid that the lawn, the rocks and the reeds bleached in full sun.
+
+**Left**
+- Not measured: frame time on a graphics card. Not judged in motion: the reeds, the trees' change of leaves with distance.
+- Rain is still sombre from the air; its sky and light were left alone.
+- Where the promenade bends, its railing's sections overlap or leave gaps, as the generator places them.
+- `check-grounds.gd` stops with a script error (`mode`) and hangs, on `main` too.

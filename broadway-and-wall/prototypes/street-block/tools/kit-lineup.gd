@@ -55,7 +55,7 @@ func run() -> void:
 	var streets = Streets.new()
 	world.add_child(streets)
 	streets.W = world
-	streets._commit({})
+	streets._commit_materials()
 	var row := []
 	var wide := 0.0
 	for one: String in arg.get("parts", "medianbed").split(","):

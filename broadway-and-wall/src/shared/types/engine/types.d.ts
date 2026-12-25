@@ -3710,6 +3710,10 @@ export interface Econ {
     creditIdx: number;
     /** The credit index averaged over the trailing decade (market.ts, monthly EMA): what lenders read as an ordinary year (debt.ts underwritingStandards). */
     creditIdxMean?: number;
+    /** How much more than usual investors ask to hold property, in points (month/dealview.rs tick_risk_ask). */
+    riskAsk?: number;
+    /** What company bonds have asked over the ten-year, a ten-year average, in points (the same place). */
+    bondsUsual?: number;
     employIdx: number;
     stock: Record<BuiltClass, number>;
     baseStock?: Record<BuiltClass, number>;

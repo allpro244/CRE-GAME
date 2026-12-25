@@ -205,20 +205,20 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
 
 // --- 4. the flats' income turns over, it does not jump ----------------------
 {
-  // The first eight well-let blocks of flats on the opening tapes (seeds from
-  // 12007), bought, then a 10% market shock and three months. Pooled: a flat's
-  // rent is its lease's, and one small block's month is one lease or none. Three
-  // months and not one: no lease in a building you have just bought ends in its
-  // first month (12 blocks: 1.0% of the gap after one month, 8.5% after two, 18%
-  // after three, 50% after a year), so one month reads the purchase, not the roll.
+  // The first 48 well-let blocks of flats on the opening tapes (seeds from
+  // 12007), bought, then a 10% market shock and a year. Pooled: a flat's rent
+  // is its lease's, and one small block's month is one lease or none. Eight
+  // blocks were too few: six lots of eight read 1.3% to 8.3% a month, all 48
+  // read 5.2% (2026-12-25). A year and not a month: no lease in a building you
+  // have just bought ends in its first month.
   const blocks = [], walk = [], MONTHS = 12;
-  for (let seed = 12007; seed < 12007 + 40 && blocks.length < 8; seed++) {
+  for (let seed = 12007; seed < 12007 + 80 && blocks.length < 48; seed++) {
     let g = opening(seed);
     const flats = E.reading(g, () => g.listings.map((li) => ({ li, rec: E.resolveRec(parcels, g, li.bbl) })))
       .filter((x) => x.rec && x.rec.class === "multifamily" && x.rec.bldgArea > 0 && !x.li.distress && (x.li.occ ?? 0) > 0.9);
     const mine = [];
     for (const x of flats) {
-      if (blocks.length + mine.length >= 8) break;
+      if (blocks.length + mine.length >= 48) break;
       const r = E.executePurchase(g, parcels, x.li.bbl, x.li.ask, "cash", false, 1);
       if (r.err) continue;
       g = r.s; mine.push(x);
@@ -257,7 +257,7 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
   // each month against the gap open that month: the mark itself moves as the market comes back from the cut
   const turned = walk.reduce((a, [open, by]) => a + open * by, 0) / walk.reduce((a, [open]) => a + open * open, 0);
   for (const b of blocks) console.log(`    ${b.at}: in-place rent $${b.res0?.toFixed(2)} → $${b.res1?.toFixed(2)} against a $${b.mark.toFixed(2)} mark, NOI ${pc(b.noi1 / b.noi0 - 1)}`);
-  ok(blocks.length >= 8 && blocks.every((b) => Math.abs(b.noiSpot / b.noi0 - 1) < 0.005), `${blocks.length} blocks of flats: the shock month itself leaves in-place NOI alone, the roll is the roll`);
+  ok(blocks.length >= 48 && blocks.every((b) => Math.abs(b.noiSpot / b.noi0 - 1) < 0.005), `${blocks.length} blocks of flats: the shock month itself leaves in-place NOI alone, the roll is the roll`);
   ok(gap > 0.01 * res0 && turned > 0.04 && turned < 0.15,
     `over ${MONTHS} months ${(100 * turned).toFixed(1)}% of the gap between in-place rents and their mark turned each month (4% to 15%: each lease comes round once a year)`);
 }

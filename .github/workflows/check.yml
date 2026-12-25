@@ -86,6 +86,9 @@ jobs:
       - name: what broke when the changes of 24 December met stays fixed on the screens (~1 s)
         working-directory: broadway-and-wall
         run: node test/new-breakages.mjs
+      - name: a building taken from you, a fund's end and money that moved are said (~1 s)
+        working-directory: broadway-and-wall
+        run: node test/rare-moments.mjs
       - name: no click keeps the engine's first, empty answer (~1 s)
         working-directory: broadway-and-wall
         run: node test/click-reads.mjs

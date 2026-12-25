@@ -86,7 +86,7 @@ export function loanTests(g: GameState, parcels: ParcelTable): LoanTest[] {
 /** The test and what it takes, in one line. `auto`: the firm pays by itself. */
 export function testLine(t: LoanTest, addr: string, auto = true): string {
   const what = `${addr}: ${monthLabel(t.testM)} ${t.kind} test`;
-  return !auto ? `${what} fails. Cash sweep starts` : t.need > t.have ? `${what} needs about ${usd(t.need)}, more than your cash` : `${what} takes about ${usd(t.need)} of cash${t.rough ? ", rough estimate" : ""}`;
+  return !auto ? `${what} fails. Cash sweep starts` : t.need > t.have ? `${what} needs about ${usd(t.need)}, more than there is to pay it` : `${what} takes about ${usd(t.need)} of cash${t.rough ? ", rough estimate" : ""}`;
 }
 export const ratioOf = (kind: "DSCR" | "LTV", x: number): string => kind === "DSCR" ? `${x.toFixed(2)}x` : `${(x * 100).toFixed(1)}%`;
 

@@ -271,7 +271,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
   // what this loan is sized on: a building bought in the last six months is worth no more than it cost
   const basis = q ? lentOn(game, h, q, value) : value;
   const capPrem = q?.floating ? capPremiumOn(proceeds) : 0;
-  const fee = q ? Math.round(Math.max(proceeds, payoff) * 0.01) + Math.round(proceeds * q.points) + breakCost + capPrem : 0;
+  const fee = q ? Math.round(proceeds * 0.01) + Math.round(proceeds * q.points) + breakCost + capPrem : 0;
   const toYou = proceeds - payoff - fee;
   const amortises = !!q && q.amortYears > 0 && q.ioM < q.termM;
   const dsIo = q ? (proceeds * q.ratePct) / 100 : 0;

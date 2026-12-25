@@ -496,7 +496,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 deedexit::settle_deed_payables_at_exit(s, &mut dv, p, &mut snap, b);
                 let h = s.holdings.get(b).unwrap().clone();
                 let mut ex = crate::state::types::Exit { bbl: b.clone(), address: "x".into(), boughtM: h.boughtM, soldM: s.month, price: h.costBasis, basis: h.costBasis,
-                    gain: crate::state::JsNum(0.0), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None };
+                    gain: crate::state::JsNum(0.0), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };
                 deedexit::close_deed_ledger(s, &mut ex);
                 s.exits.push(ex);
                 deedexit::leave_deed_cond(s, b);

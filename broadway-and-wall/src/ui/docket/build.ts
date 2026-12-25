@@ -106,7 +106,7 @@ function catForKey(key: string): DocketCat {
     head === "renewed" || head === "bank-seized" || head.startsWith("fund-") ||
     // A construction capital call is the firm's own money being demanded,
     // not a deal being negotiated — it reads as capital or it reads wrong.
-    head === "capital-call" || head.startsWith("exchange")
+    head === "capital-call" || head.startsWith("job-") || head === "taken" || head.startsWith("exchange")
   ) return "capital";
   if (
     head === "lease-roll" || head === "nonrenew" || head === "tenant-ask" ||
@@ -327,7 +327,8 @@ export function buildDocket(
   // "tenant-out"), and the docket carries it the month it happens, one row
   // a building, with the reason the engine recorded.
   for (const [bbl, h] of Object.entries(game.holdings)) {
-    const outs = (game.propertyLog?.[bbl] ?? []).filter((e) => e.kind === "tenant-out" && e.m >= month - 1);
+    const outs = (game.propertyLog?.[bbl] ?? []).filter((e) => e.kind === "tenant-out" && e.m >= month - 1
+      && !(h.wentDark?.q === month && h.wentDark.name === e.party));   // (a bankruptcy has its own row the month it comes)
     if (!outs.length) continue;
     const sfOut = outs.reduce((a, e) => a + (e.sf ?? 0), 0);
     const first = outs[0];

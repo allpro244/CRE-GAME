@@ -143,6 +143,7 @@ export function FundDesk() {
     <div className="page-section">
       <div className="page-section-head">Funds</div>
       {failed}
+      {(game.trustNote?.balance ?? 0) > 0 && <Table head="Your last fund's unsold buildings" rows={[["Your part, owed to you", usd(game.trustNote!.balance)], ["Paid each month", usd(game.trustNote!.monthly)]]} />}
       {roadRow ?? <RaiseTerms game={game} />}
       <PastFunds game={game} />
     </div>
@@ -177,7 +178,7 @@ export function FundDesk() {
           <tr><td><OwnerShape kind="fund" /> {name}, {usd(live.size)}</td><td className="n">{usd(live.cash)}</td><td className="n">{usd(live.uncalled)}</td><td className="n">{usd(r.value)}</td><td className="n">{usd(r.debt)}</td>
             <td className="n">{r.irr === null ? "" : `${(r.irr * 100).toFixed(1)}%`}</td><td className={"n" + (r.moic < 1 ? " pf-bad" : "")}>{mult(r.moic)}</td><td className="n">{mult(r.dpi)}</td>
             <td className="n">{usd(live.feesPaid ?? 0)}</td><td className="n">{usd(live.promotePaid)}</td>
-            <td className={"n" + (live.lpEndedM !== undefined ? " pf-bad" : "")}>{live.lpEndedM !== undefined ? `Stopped ${monthLabel(live.lpEndedM)}` : buying ? monthLabel(live.investEndM) : `Ended ${monthLabel(live.investEndM)}`}</td>
+            <td className={"n" + (live.lpEndedM !== undefined ? " pf-bad" : "")}>{live.lpEndedM !== undefined ? `Stopped ${monthLabel(live.lpEndedM)}` : game.month > live.investEndM ? `Ended ${monthLabel(live.investEndM)}` : buying ? monthLabel(live.investEndM) : `${monthLabel(live.investEndM)}, no cash left`}</td>
             <td className="n">{monthLabel(live.extendedTo ?? live.lifeEndM)}</td></tr>
           <tr><td><OwnerShape kind="you" /> Your own</td><td className="n">{usd(game.cash)}</td><td className="n">Line {usd(sp.line)}</td><td className="n">{usd(myV)}</td><td className="n">{usd(myD)}</td><td colSpan={7} /></tr>
         </tbody>

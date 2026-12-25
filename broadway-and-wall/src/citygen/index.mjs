@@ -24,6 +24,8 @@ import { SIZES, DEFAULT_SIZE, scaleCity } from "./cities.mjs";
 import { islandConfig, islandName } from "./island.mjs";
 import { ISLAND, ISLAND_NAME, manhattanIslandConfig } from "./manhattanIsland.mjs";
 import { MANHATTAN, manhattanConfig, manhattanName, EXTENTS, DEFAULT_EXTENT, extentList, loadManhattanPlat, setManhattanPlat } from "./manhattan.mjs";
+import * as TM from "./maths.mjs";
+import { withMaths } from "./maths.mjs";
 
 export { SIZES, DEFAULT_SIZE };
 export { ISLAND };
@@ -276,7 +278,10 @@ export const STREET_PLANS = [
 // cut on it rebuilds the same town (a save without `streets` is Classic).
 export const DEFAULT_STREETS = "natural";
 
-export const CITY_PLAN = 23;   // 23: mixed-use plates and freight yards after use assignment
+export const CITY_PLAN = 24;   // 24: the town's own maths (maths.mjs): every browser cuts the same town
+/** The first plan cut with the town's own maths. An older one is cut with the browser's, and its save keeps what that said. */
+export const FIXED_MATHS_PLAN = 24;
+// 23: mixed-use plates and freight yards after use assignment
 // 21: the tallest tower keeps the coverage floor every other building has (citygen.mjs THE PEAK); 20: fewer, smaller big parks (island.mjs PARK_PROGRAMMES); 19: each town's own mix of traded industries (specialty.mjs); 18: each building's use set by its metro's demand (demand.mjs); 15-17: the removed region map's
 
 /**
@@ -297,7 +302,7 @@ function naturalConfig(cfg0, k) {
   const core = cfg0.cores?.[0]?.xy ?? [0, 0];
   const founding = landingPoint(cfg0.coast, harbour, core, 120 + (cfg0.esplanade ?? 26));
   const parks = [...(cfg0.parks ?? [])];
-  if (!parks.some((p) => Math.hypot(p.cx - founding[0], p.cy - founding[1]) < 150)) {
+  if (!parks.some((p) => TM.hypot(p.cx - founding[0], p.cy - founding[1]) < 150)) {
     parks.push({
       cx: Math.round(founding[0]), cy: Math.round(founding[1]), w: 60, h: 44,
       deg: +coastBearingAt(cfg0.coast, founding).toFixed(1),
@@ -313,8 +318,17 @@ function naturalConfig(cfg0, k) {
 /**
  * Build a whole city. Deterministic: the same id and seed give byte-identical
  * output, which is what lets a save store six digits instead of two megabytes.
+ *
+ * `opts.maths` says whose sines (maths.mjs): "fixed" from plan 24, "browser" before it, or a list a save kept. A town
+ * cut with the browser's comes back with its own list as `mathsDiffs`.
  */
 export function makeCity(cityId, seed, opts) {
+  const maths = opts?.maths ?? ((opts?.planV ?? CITY_PLAN) >= FIXED_MATHS_PLAN ? "fixed" : "browser");
+  const { town, diffs } = withMaths(maths, () => cutCity(cityId, seed, opts));
+  if (diffs) town.mathsDiffs = diffs;
+  return town;
+}
+function cutCity(cityId, seed, opts) {
   if (LEGACY_DRAWN.has(cityId)) {
     throw new Error(`removed city: ${cityId} — all islands are generated from a seed now`);
   }

@@ -2,6 +2,12 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## One seed, one town (2026-12-25, `src/citygen/maths.mjs`, `src/state/townKeep.ts`)
+- [x] New towns (plan 24) are the same in every browser. A save keeps a print of its lots, and an old one what its browser's Math said, so an update cannot move its town. A town that no longer matches is said before play.
+- [ ] An old save not opened since this change is still cut with the web view of the day it is opened. If that has changed and the fixed routines do not give its town back either, the player is told, but the town is lost.
+- [ ] None of this has been seen in the Windows app, nor two versions of its web view compared.
+- [ ] Five places in the engine call Rust's own `.exp()`, which is the system's library, not `fmath::exp`: `lenders.rs` (3), `firmentry.rs` `lp.psf` line, `rivals_open.rs`. Two PCs could round them apart, and so play different months. Not proved.
+
 ## The late game (2026-12-24, FINDINGS_LATE_GAME.md)
 Engine needs, found from the screens:
 - [x] Buying a whole firm with a loan on each building stopped at the first loan refused. No refusal came up again in 2,300 closings on the engine of #1986 (the test town, seeds 12007 and 4242 to year 20, and a saved game over a range of prices). If one does, that building takes the next lender's loan, or closes in cash (#1988).

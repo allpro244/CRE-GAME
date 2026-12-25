@@ -21,7 +21,6 @@
     "city:coverage": "node pipeline/build-city.mjs --all --dry",
     "pipeline:manhattan": "node pipeline/synth.mjs && node pipeline/process.mjs && node pipeline/tiles.mjs",
     "test": "node test/run.mjs",
-    "econ": "node test/run.mjs --econ",
     "playthrough": "node test/playthrough.mjs",
     "playdev": "node test/run.mjs --playdev",
     "rent-chart": "node test/rent-chart.mjs",

@@ -301,7 +301,22 @@
     "node test/rival-smart.mjs",
     "node test/sale-keeps-listing.mjs",
     "node test/station.mjs",
-    "node test/vacant-lease.mjs"
+    "node test/vacant-lease.mjs",
+    "node test/attention-load.mjs",
+    "node test/brokercall.mjs",
+    "node test/career-sweep.mjs",
+    "node test/covenant.mjs",
+    "node test/demise.mjs",
+    "node test/economy.mjs",
+    "node test/firm-record.mjs",
+    "node test/households.mjs",
+    "node test/playdev.mjs",
+    "node test/playthrough.mjs",
+    "node test/pnl.mjs",
+    "node test/rent-chart.mjs",
+    "node test/null-towns.mjs",
+    "YEARS=10 ECON=777 node test/long-game.mjs",
+    "YEARS=20 ECON=22 PLAYERS=build node test/long-game.mjs"
   ],
   "no-playtest": [
     "node test/attention-route.mjs",

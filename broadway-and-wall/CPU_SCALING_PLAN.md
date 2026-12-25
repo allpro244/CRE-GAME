@@ -59,8 +59,9 @@ Graphics may scale freely: they are pictures, not the game.
 | The next month read by the page, and asked what the open page asks, before its click | done: a month click in the largest town about a third of what it was (report section 35) |
 | Opening a save and starting a town: nothing sent, read, cut or built twice, the town cut while the menu shows | done: a 30-year Great City opens in little more than half the time (report section 36) |
 | Godot builds the town on three threads, split by kind: streets, buildings, and the scene on the main one | done: about a third less time, the same city on 1, 2 and 4 cores (report section 37) |
+| The economy changes of December 25 won back: a broker's question stops at the first buyer, buyers' money read once for a firm's sales | done, #2050 and the change after it: a quarter less work than before them, level with December 24 on one core, 3% to 5% over it on eight (report section 38) |
 | Lot, borrower and lender names packed into numbers; the city's loans indexed by borrower in a second map; a talk's sides as an enum; only a month's text differences sent to the page; one codegen unit with fat LTO; the lender that could lend the most asked first | tried and left out: nothing beyond the noise, or more work than saved (report sections 28, 30 and 31) |
-| What one core still plays alone is spread thin, no function over 4% of it but the household register's own 9% | open |
+| What one core still plays alone is spread thin (report section 38 has the list): the household register, the month's closings one after another, the firms' turn | open |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |
 | Firms decide at the same time (`ENGINE_SPEED_OPTIONS.md` option 2; ~1.5x on many cores) | no (owner, 2026-12-22): it changes how games play out |

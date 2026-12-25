@@ -755,11 +755,11 @@ fn guide_of(cum: &[f64]) -> Vec<u32> {
     let (whole, mut k) = (cum.last().copied().unwrap_or(0.0), 0);
     (0..=PARTS).map(|j| { let at = whole * (j as f64 / PARTS as f64); while k < cum.len() && cum[k] < at { k += 1; } k as u32 }).collect()
 }
-/// The first of `cum` (rising) not below `u`: looked for in the part of the `guide` it falls in, where that part's ends
+/// The first of `cum` (rising) not below `u`: looked for in the part of the `guide` it falls in (`share`: u over the whole), where that part's ends
 /// show it is there (a few sums, so those below are just counted), else in all of it.
-fn first_at(cum: &[f64], guide: &[u32], u: f64) -> usize {
+fn first_at(cum: &[f64], guide: &[u32], u: f64, share: f64) -> usize {
     if guide.len() > 1 {
-        let j = (u / cum[cum.len() - 1] * (guide.len() - 1) as f64) as usize;
+        let j = (share * (guide.len() - 1) as f64) as usize;
         if j + 1 < guide.len() {
             let (lo, hi) = (guide[j] as usize, guide[j + 1] as usize);
             if (lo == 0 || cum[lo - 1] < u) && (hi == cum.len() || !(cum[hi] < u)) { return lo + cum[lo..hi].iter().filter(|c| **c < u).count(); }
@@ -770,16 +770,19 @@ fn first_at(cum: &[f64], guide: &[u32], u: f64) -> usize {
 /// `pick_walk` read off the weights' running sums (`cum`; `even`: no weight is below nought). The walk and the sums each
 /// round off less than a bit a listing of the whole weight, so a draw further than `near` from the sums on either side of
 /// a listing falls on that listing in both; a closer one is walked.
-fn pick_listing(list: &[usize], cum: &[f64], guide: &[u32], weights: &[f64], even: bool, u: f64) -> usize {
-    let near = cum[cum.len() - 1] * cum.len() as f64 * 1e-15;
-    let k = first_at(cum, guide, u);
+#[allow(clippy::too_many_arguments)]
+#[inline]
+fn pick_listing(list: &[usize], cum: &[f64], guide: &[u32], weights: &[f64], even: bool, share: f64, u: f64, near: f64) -> usize {
+    let k = first_at(cum, guide, u, share);
     if !even || k == cum.len() || !(cum[k] - u > near) || !(k == 0 || u - cum[k - 1] > near) { return pick_walk(list, weights, u); }
     debug_assert_eq!(list[k], pick_walk(list, weights, u));
     list[k]
 }
 /// A shortlist's draws from `list` (its weights' running sums `cum`), each listing kept in `seen` once.
 fn draw_shortlist(R: &mut Rand, seen: &mut Vec<usize>, list: &[usize], cum: &[f64], guide: &[u32], weights: &[f64], even: bool) {
-    for _ in 0..SHORTLIST { let x = pick_listing(list, cum, guide, weights, even, R.u() * cum[cum.len() - 1]); if !seen.contains(&x) { seen.push(x); } }
+    let whole = cum[cum.len() - 1];
+    let near = whole * cum.len() as f64 * 1e-15;
+    for _ in 0..SHORTLIST { let share = R.u(); let x = pick_listing(list, cum, guide, weights, even, share, share * whole, near); if !seen.contains(&x) { seen.push(x); } }
 }
 fn lend_pay(a: &Cols, i: usize) -> f64 {
     let k = |e: f64| is_working(e) || e == EMP_RETIRED;

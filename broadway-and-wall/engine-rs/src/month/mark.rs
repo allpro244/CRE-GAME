@@ -16,21 +16,25 @@ fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 fn built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && truthy(rec.bldgArea.0) }
 fn own<'a>(r: &'a Rival, bbl: &str) -> Option<&'a RivalCondEntry> { r.cond.as_ref().and_then(|c| c.get(bbl)) }
 
-/// assetGrade: a repositioned building's own grade, else its age's notched by the firm's care.
-pub fn asset_grade(r: &Rival, rec: &ParcelRecord) -> &'static str {
-    if let Some(o) = own(r, &rec.bbl) { return o.grade.as_str(); }
+/// The grade of one of a firm's buildings: its condition's own (deed_cond_idx), so the two never disagree.
+pub fn asset_grade(s: &GameState, r: &Rival, rec: &ParcelRecord) -> &'static str { holding::cond_grade(deed_cond_idx(s, r, rec)) }
+/// The care a building with no record of its own has had: its age's grade, notched by the firm's.
+fn care_grade(r: &Rival, rec: &ParcelRecord) -> &'static str {
     let base = holding::initial_condition(rec);
     let c = r.condIdx.map_or(0.8, |v| v.0);
     let notch = if c > 0.88 { 1.0 } else if c > 0.70 { 0.0 } else { -1.0 };
     let at = GRADES.iter().position(|g| *g == base).map_or(-1.0, |i| i as f64);
     GRADES[max(0.0, min(2.0, at + notch)) as usize]
 }
-/// deedCondIdx (condNow for a repositioned building)
+/// THE CONDITION OF ONE OF A FIRM'S BUILDINGS, the one number every reader takes it from (holding::deed_idx): its own
+/// record (what a sale or a repositioning left it at), moved since with the firm's upkeep, else its age's at the care
+/// the firm gives it. Its grade is this number's. Read as a grade of its own, 167 buildings of 204 opened with a grade
+/// their condition did not have, and a merger, which writes the condition down, marked them all up.
 pub fn deed_cond_idx(s: &GameState, r: &Rival, rec: &ParcelRecord) -> f64 {
     if let Some(o) = own(r, &rec.bbl) {
         return max(0.20, min(rent::cond_ceiling(rec, s.month.0), o.q.0 + r.condIdx.map_or(o.c0.0, |v| v.0) - o.c0.0));
     }
-    rent::initial_cond_idx(rec, s.month.0, Some(asset_grade(r, rec)))
+    rent::initial_cond_idx(rec, s.month.0, Some(care_grade(r, rec)))
 }
 /// marketAdj: the appraisers' trailing read of the sales, by class (1 for dirt).
 pub fn market_adj(s: &GameState, rec: &ParcelRecord) -> f64 {
@@ -88,7 +92,7 @@ pub struct MarkOut { pub v: f64, pub noi: f64, pub cash: Option<f64>, pub occ: O
 /// markAsset (markAssetNow; the window's memo gives the same answer)
 pub fn mark_asset(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, fresh: bool) -> MarkOut {
     let e = &s.econ;
-    let cond = asset_grade(r, rec);
+    let cond = asset_grade(s, r, rec);
     let (v, struck) = book_value(s, lp, r, rec, cond, fresh);
     if rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) {
         let noi = if site_at_work(s, &rec.bbl) { value::lot_statement_noi_at(&s.econ, lp, rec, true) } else { value::lot_statement_noi_at(&s.econ, lp, rec, false) };
@@ -128,7 +132,7 @@ fn off_roll(s: &GameState, r: &Rival, rec: &ParcelRecord) -> (f64, f64) {
 /// mark_asset(..).v alone, for a reader that takes no income: no assessment or statement is struck for it.
 pub fn mark_value(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, fresh: bool) -> f64 {
     let e = &s.econ;
-    let v = book_value(s, lp, r, rec, asset_grade(r, rec), fresh).0;
+    let v = book_value(s, lp, r, rec, asset_grade(s, r, rec), fresh).0;
     let on_roll = e.streetRolls.as_ref().is_some_and(|m| m.get(&rec.bbl).is_some()) || e.flatRolls.as_ref().is_some_and(|m| m.get(&rec.bbl).is_some());
     let v = if !built(rec) || (on_roll && rec.bldgArea.0 > 0.0) { v } else { v * (0.42 + 0.58 * off_roll(s, r, rec).1) };
     debug_assert_eq!(v.to_bits(), mark_asset(s, lp, r, rec, fresh).v.to_bits());
@@ -187,7 +191,7 @@ pub fn appraise_books(s: &mut GameState, parcels: &crate::state::JsMap<ParcelRec
         let mut marks = super::lanes::read(st, &lp, &recs, deeds.len(), 8, |lp, recs, i| {
             let (r, bbl) = deeds[i];
             let rec = recs(bbl)?;
-            let cond = asset_grade(r, &rec);
+            let cond = asset_grade(s, r, &rec);
             let was = r.marks.as_ref().and_then(|m| m.get(bbl)).filter(|w| !jan && has_key(&w.k, &rec, cond)).cloned();
             Some(was.unwrap_or_else(|| RivalMarksEntry { v: JsNum(book_appraisal(st, lp, &rec, cond).0), m: st.month, k: mark_key(&rec, cond) }))
         }).into_iter();

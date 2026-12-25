@@ -446,8 +446,8 @@ fn roll_ix(s: &GameState, bbl: &str) -> Option<usize> { s.econ.streetRolls.as_re
 fn exp_of(e: &Econ, k: &str, load: f64, term_m: f64) -> f64 { street::tenant_expense_psf_yr(street::lease_basis(k), load, term_m, e) }
 
 /// A street building as the month reads it, from its lot: `owner` the last firm listing it, `cond` its grade
-fn bld_of(s: &GameState, m: f64, owner: Option<usize>, cond: &'static str, bbl: &str, rec: Arc<ParcelRecord>) -> Bld {
-    let cond_idx = if owner.is_some() { rent::initial_cond_idx(&rec, m, Some(cond)) } else { holding::cond_idx_for_grade(s, &rec, Some(cond)) };
+fn bld_of(s: &GameState, owner: Option<usize>, cond: &'static str, bbl: &str, rec: Arc<ParcelRecord>) -> Bld {
+    let cond_idx = holding::cond_idx_for_grade(s, &rec, Some(cond));
     let care = owner.map_or(1.0, |o| ord(s.rivals[o].leaseW, 1.0));
     let loan = s.streetLoans.as_ref().and_then(|l| l.get(bbl));
     let stressed = owner.is_some_and(|o| truthy(s.rivals[o].stressMs)) || loan.is_some_and(|l| l.status != StreetLoanStatus::Current);
@@ -524,7 +524,7 @@ impl<'p> View<'p> {
                     let bbl = rolls[i].as_str();
                     OnceLock::from(heldviews::standing_rec(st, bbl, || recs(bbl)).map(|rec| {
                         let cond = flats::grade_with(st, &rec, owners.get(rec.bbl.as_str()).map(|o| o.0));
-                        let mut b = bld_of(st, m, owners.get(bbl).map(|o| o.1), cond, bbl, rec);
+                        let mut b = bld_of(st, owners.get(bbl).map(|o| o.1), cond, bbl, rec);
                         b.catch = catch_in(&dm, st, tot, bbl);
                         if b.catch.is_some() && b.has(1) { b.loc = Some(rent::location_rent_mult(&b.rec, &st.econ, Some("retail"))); }
                         b
@@ -575,7 +575,7 @@ impl<'p> View<'p> {
     fn bld(&self, s: &GameState, ri: usize) -> Option<&Bld> {
         self.at[ri].get_or_init(|| {
             let bbl = &self.rolls[ri];
-            lots::resolve_rec_shared(self.p, s, &self.snap, bbl).map(|rec| { let cond = flats::grade_of(s, &rec); bld_of(s, self.m, self.lords[ri], cond, bbl, rec) })
+            lots::resolve_rec_shared(self.p, s, &self.snap, bbl).map(|rec| { let cond = flats::grade_of(s, &rec); bld_of(s, self.lords[ri], cond, bbl, rec) })
         }).as_ref()
     }
     /// the building where it has been read already

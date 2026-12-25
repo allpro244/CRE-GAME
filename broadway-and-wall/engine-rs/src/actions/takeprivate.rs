@@ -255,7 +255,7 @@ fn quote_json(s: &GameState, p: &P, firm_id: &str) -> Value {
     let mut noi = 0.0;
     let deeds: Vec<Value> = q.deed_rows.iter().map(|(bbl, address, value, land)| {
         let rec = lots::resolve_rec(p, s, &mut snap, bbl).expect("a quoted deed resolves");
-        let grade = crate::month::mark::asset_grade(r, &rec);
+        let grade = crate::month::mark::asset_grade(s, r, &rec);
         let (_, vessel) = crate::month::appraise::conveyed_deed(s, &lp, &rec, false, Some(grade));
         let dn = if *land { 0.0 } else { round(crate::month::holding::holding_noi_yr(&rec, &s.econ, &vessel, s.month.0)) };
         let occ = if *land { 0.0 } else { crate::month::appraise::held_occupancy(&rec, &s.econ, &vessel) };

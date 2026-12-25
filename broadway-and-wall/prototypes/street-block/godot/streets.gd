@@ -676,7 +676,7 @@ func _rocks(a: Vector2, t: Vector2, o: Vector2, long: float, deep: float) -> voi
 				var p := a + t * (s + g - 0.5) - o * (inland + (h - 0.4) * 1.6)
 				shore_items.append(["boulder_a" if hsh(s, inland + a.x, 383) < 0.62 else "boulder_c", p, g * 40.0, Color.WHITE, size, -0.05 * size - (0.62 if inland < -0.6 else (0.1 if inland < 1.0 else 0.0))])
 			elif inland > 6.0 and h > 0.955:
-				shore_items.append(["weeddune", a + t * s - o * inland, h * 90.0, Color(0.3, 0.33, 0.16), 0.9 + 0.7 * h, 0.03])
+				shore_items.append(["weeddune", a + t * s - o * inland, h * 90.0, Color(0.19, 0.21, 0.1), 0.9 + 0.7 * h, 0.03])
 			inland += 1.75
 		s += 1.75
 
@@ -692,9 +692,9 @@ func _reeds(a: Vector2, t: Vector2, o: Vector2, long: float, deep: float) -> voi
 			var q := p + Vector2(h - 0.5, g - 0.5) * 1.3
 			var bed := _drift(p, 11.0) - 0.055 * maxf(0.0, inland - 3.0)      # beds of reeds from the water in, with open mud between
 			if bed > (0.27 if inland > 3.0 else 0.17) and h < (0.8 if inland > 3.0 else 0.95):
-				shore_items.append(["weedreed", q, h * 60.0, Color(0.31 + 0.09 * g, 0.335 + 0.05 * h, 0.17), 0.8 + 0.45 * g, -0.12 if inland < 0.0 else 0.0])
+				shore_items.append(["weedreed", q, h * 60.0, Color(0.17 + 0.06 * g, 0.2 + 0.04 * h, 0.085), 0.8 + 0.45 * g, -0.12 if inland < 0.0 else 0.0])
 			elif h < 0.12 and inland > 1.0:
-				shore_items.append(["weeddune", q, g * 60.0, Color(0.34, 0.36, 0.15), 0.8 + 0.6 * g, 0.0])
+				shore_items.append(["weeddune", q, g * 60.0, Color(0.19, 0.21, 0.085), 0.8 + 0.6 * g, 0.0])
 			inland += 1.7
 		s += 1.7
 
@@ -708,7 +708,7 @@ func _beach(mb, M: Dictionary, a: Vector2, t: Vector2, o: Vector2, long: float, 
 			var p := a + t * (s + 1.5 * (hsh(a.x + s, up, 390) - 0.5)) - o * (deep - up - 0.9 * hsh(a.y + s, up, 391))
 			var h := hsh(p.x * 1.3, p.y * 2.9, 386)
 			if h < (_drift(p, 13.0) - 0.3 - up * 0.075) * 1.7:
-				shore_items.append(["weeddune", p, h * 90.0, Color(0.36, 0.37, 0.19), 0.6 + 1.0 * hsh(p.y, p.x, 387), 0.02])
+				shore_items.append(["weeddune", p, h * 90.0, Color(0.22, 0.235, 0.115), 0.6 + 1.0 * hsh(p.y, p.x, 387), 0.02])
 			up += 0.95
 		s += 0.95
 	# the wrack the last tide left

@@ -2601,7 +2601,7 @@ def fountain():
     for lod in (False, True):
         reset()
         n = 20 if lod else 48
-        stone = mat("fountainstone", (0.36, 0.33, 0.28), 0.8)
+        stone = mat("fountainstone", (0.27, 0.245, 0.205), 0.85)
         dark = mat("fountainbase", (0.25, 0.235, 0.21), 0.85)
         pave = mat("fountainpave", (0.2, 0.2, 0.19), 0.8)
         water = mat("water", (0.2, 0.35, 0.4), 0.05)
@@ -2717,7 +2717,7 @@ def headstones():
         bmesh.ops.transform(p.bm, matrix=Matrix.Rotation(turn, 4, "Z") @ Matrix.Rotation(tilt, 4, "Y"), verts=[v for v in p.bm.verts if v not in old])
 
     arch = lambda w, h, n=7: [(-w / 2, 0), (w / 2, 0)] + [(w / 2 * math.cos(i * math.pi / n), h - w / 2 + w / 2 * math.sin(i * math.pi / n)) for i in range(n + 1)]
-    tones = {"a": (0.36, 0.35, 0.32), "b": (0.24, 0.235, 0.23), "c": (0.42, 0.4, 0.36), "d": (0.31, 0.3, 0.27)}
+    tones = {"a": (0.2, 0.19, 0.17), "b": (0.115, 0.112, 0.11), "c": (0.25, 0.235, 0.205), "d": (0.17, 0.163, 0.145)}
     for v in "abcd":
         reset()
         st = mat("headstone", tones[v], 0.92)
@@ -2856,7 +2856,7 @@ def boulders():
         for far in (False, True):
             rng = random.Random(seed)
             reset()
-            m = mat("boulder", (0.3, 0.29, 0.27), 0.9)
+            m = mat("boulder", (0.115, 0.108, 0.098), 0.95)
             p = Part()
             bmesh.ops.create_icosphere(p.bm, subdivisions=1 if far else 3, radius=1.0)
             cuts = [(Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-0.5, 1))).normalized(), rng.uniform(0.66, 0.9)) for _ in range(10)]
@@ -2901,7 +2901,7 @@ def driftwood():
     import random
     rng = random.Random(6)
     reset()
-    m = mat("driftwood", (0.42, 0.38, 0.32), 0.9)
+    m = mat("driftwood", (0.23, 0.2, 0.165), 0.9)
     p = Part()
     _tube(p, m, [(-1.7, 0.1, 0.12), (-0.7, -0.05, 0.17), (0.4, 0.04, 0.19), (1.3, -0.08, 0.26)], 0.075, 0.17, 7)
     _limb(p, m, (-0.5, 0, 0.18), (-0.95, 0.5, 0.42), 0.05, 0.015, 5)

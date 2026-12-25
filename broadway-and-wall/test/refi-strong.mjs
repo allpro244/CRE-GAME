@@ -146,14 +146,17 @@ const pc = (x) => `${(x * 100).toFixed(0)}%`;
       // company will hold on one borrower; the loan is then capped at the
       // room, which is a third honest sizing, not a malfunction. First seen on
       // seed 12007 after rounds 11-12 (lot gradient, cap-rate trend).
-      const sizedToRoom = /lends one borrower only so much/.test(perm.bindingWhy ?? "");
+      // Or the bank itself is short of capital: the room is the less of the two
+      // (playerquote.rs concentration_room_why), and the loan is held to that figure.
+      const room = E.concentrationRoom(g, E.productById(perm.id), rec.class).capRoom;
+      const sizedToRoom = Number.isFinite(room) && [1, hair.mult].some((k) => Math.abs(perm.maxProceeds / (room * k) - 1) < 0.01);   // (before or after the same roll haircut)
       const line = `${(rec.address ?? bbl).padEnd(22)} ${rec.class.padEnd(11)} occ ${pc(E.physicalOcc(rec, h))} NOI/mark ${pc(noi / value)} → ${perm.id.padEnd(9)} ${pc(perm.ltvAtMax)} of mark, DSCR ${perm.dscrAtMax.toFixed(2)} (${perm.binding}${perm.bindingWhy ? ": " + perm.bindingWhy : ""}) hair ${hair.mult.toFixed(2)}`;
       lines.push(line);
       if (!(sizedToSheet || sizedToCover || sizedToRoom)) { bad++; console.log("  ✗ " + line); }
     }
   }
   for (const l of lines.slice(0, 8)) console.log("    " + l);
-  ok(n >= 15 && bad === 0, `${n} stabilised buildings in an ordinary window: every best permanent quote is sized to the sheet, to coverage or to the lender's name limit (${bad} were neither)`);
+  ok(n >= 15 && bad === 0, `${n} stabilised buildings in an ordinary window: every best permanent quote is sized to the sheet, to coverage or to what the lender has left to lend (${bad} were neither)`);
 }
 
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASS");

@@ -2,15 +2,18 @@
  * THE NEXT THREE YEARS OF DEBT: what comes due, what would replace it, and what is left in cash after paying the rest.
  *
  * Every figure is the engine's as it stands today (refiQuotes, facilityQuotes, dscr, ltv, equityCureNeed, the firm's
- * monthly cash flow). Nothing here is a forecast: rents and rates are held at today's, and the line of credit is left
- * out, so a year that ends below zero is one the line or a sale has to cover.
+ * monthly cash flow, the line of credit's room and rate). Nothing here is a forecast: rents and rates are held at
+ * today's. A new loan's payments take over from the old one's the month it closes. The line works as the month works it
+ * (loc.rs): it pays what cash cannot, and spare cash pays it down. A year that still ends below zero needs a sale.
  */
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import type { RefiQuote } from "@/shared/types/engine/debt";
 import { dscr, equityCureNeed, ltv, ltvTested, payOffDue, refiQuotes } from "@/iface/gen/debt";
 import { facilityQuotes } from "@/iface/gen/facility";
+import { locAvailable, locRate } from "@/iface/gen/credit";
 import { capPremiumOn } from "@/shared/debt";
+import { annualPayment } from "@/ui/panels/shared";
 import { loanTests } from "@/state/moneyAhead";
 import { firmCfMonthly } from "@/ui/kit/derive";
 import { yourPart } from "@/ui/deedMarks";
@@ -20,12 +23,33 @@ export const AHEAD_YEARS = 3;
 const NEAR_DSCR = 1.1, NEAR_LTV = 0.05;
 
 /** A loan coming due. `net` is what the best new loan leaves for repaying it, after its fees; null: no lender would. */
-export interface DueLoan { bbl: string | null; dueM: number; owed: number; loan: number; net: number | null; lender: string; ratePct: number | null; wasPct: number; mine: number }
+export interface DueLoan { bbl: string | null; dueM: number; owed: number; loan: number; net: number | null; lender: string; ratePct: number | null; wasPct: number; mine: number;
+  /** A month's payment on the loan due, today; and on the new one: interest only for `ioM` months, then paid down. */
+  was: number; next: Payment | null }
+export interface Payment { io: number; full: number; ioM: number }
 export interface NearLimit { bbl: string; kind: "DSCR" | "LTV"; at: number; limit: number; cure: number; failing: boolean }
-export interface DebtYear { toM: number; due: number; owed: number; loans: number; short: number; flow: number; jobs: number; tests: number; cash: number }
+export interface DebtYear { toM: number; due: number; owed: number; loans: number; short: number; flow: number; jobs: number; tests: number; cash: number;
+  /** what the new loans' payments add to the year's (less than nothing: they save), and the interest on what the line has paid */
+  pay: number;
+  /** owed on the line of credit at the year's end */
+  line: number }
+/** The line of credit today: owed, what is left to draw, and its rate. */
+export interface Line { owed: number; room: number; ratePct: number }
 
 /** What you pay of a loan due that its replacement does not. */
 export const shortOf = (d: Pick<DueLoan, "owed" | "net" | "mine">): number => Math.max(0, d.owed - Math.max(0, d.net ?? 0)) * d.mine;
+
+/** A month's payment on a new loan of `loan`, as the engine sets it (debt.rs): interest only first, then the paydown, if it has one. */
+export const paymentOn = (loan: number, q: { ratePct: number; amortYears: number; ioM: number; termM: number }): Payment => {
+  const io = (loan * q.ratePct) / 1200;
+  return { io, full: q.amortYears > 0 && q.ioM < q.termM ? annualPayment(loan, q.ratePct, q.amortYears) / 12 : io, ioM: q.ioM };
+};
+/** What a loan due adds to the payments of the months `from` to `to`: the new loan's less the old one's, from the month it is due. */
+export function paymentChange(d: Pick<DueLoan, "dueM" | "was" | "next" | "mine">, from: number, to: number): number {
+  let sum = 0;
+  for (let m = Math.max(from, d.dueM); m < to; m++) sum += (d.next ? (m - Math.max(d.dueM, 0) < d.next.ioM ? d.next.io : d.next.full) : 0) - d.was;
+  return sum * d.mine;
+}
 
 /** The loan that reaches you with the most after its own fees, as the Refinance desk ranks them. */
 export function bestRenewal(quotes: RefiQuote[], payoff: number): { loan: number; net: number; q: RefiQuote } | null {
@@ -49,18 +73,19 @@ export function loansDue(g: GameState, parcels: ParcelTable): DueLoan[] {
     // both liens are repaid by a new first mortgage (the Refinance desk's payoff); no penalty is owed at maturity
     const owed = liens.reduce((n, l) => n + payOffDue(l!, g.month, g.econ).balance, 0);
     const best = bestRenewal(refiQuotes(g, parcels, h.bbl).quotes, owed);
-    out.push({ bbl: h.bbl, dueM, owed, loan: best?.loan ?? 0, net: best?.net ?? null, lender: best?.q.lender ?? "", ratePct: best?.q.ratePct ?? null, wasPct: liens[0]!.ratePct, mine: yourPart(g, h) });
+    out.push({ bbl: h.bbl, dueM, owed, loan: best?.loan ?? 0, net: best?.net ?? null, lender: best?.q.lender ?? "", ratePct: best?.q.ratePct ?? null, wasPct: liens[0]!.ratePct, mine: yourPart(g, h),
+      was: liens.reduce((n, l) => n + l!.monthlyPmt, 0), next: best ? paymentOn(best.loan, best.q) : null });
   }
   const f = g.facility;
   if (f && f.balance > 0 && f.maturityM <= last) {
-    let best: { loan: number; net: number; lender: string; ratePct: number } | null = null;
+    let best: { loan: number; net: number; lender: string; ratePct: number; next: Payment } | null = null;
     for (const q of facilityQuotes(g, parcels, f.bbls.filter((b) => g.holdings[b]))) {
       const loan = Math.floor(q.base);
       if (!q.available || !(loan > 0)) continue;
       const net = loan - Math.round(loan * (0.01 + q.points));
-      if (!best || net > best.net) best = { loan, net, lender: q.lender, ratePct: q.ratePct };
+      if (!best || net > best.net) best = { loan, net, lender: q.lender, ratePct: q.ratePct, next: paymentOn(loan, q) };
     }
-    out.push({ bbl: null, dueM: f.maturityM, owed: f.balance, loan: best?.loan ?? 0, net: best?.net ?? null, lender: best?.lender ?? "", ratePct: best?.ratePct ?? null, wasPct: f.ratePct, mine: 1 });
+    out.push({ bbl: null, dueM: f.maturityM, owed: f.balance, loan: best?.loan ?? 0, net: best?.net ?? null, lender: best?.lender ?? "", ratePct: best?.ratePct ?? null, wasPct: f.ratePct, mine: 1, was: f.monthlyPmt, next: best?.next ?? null });
   }
   return out.sort((a, b) => a.dueM - b.dueM || b.owed - a.owed);
 }
@@ -89,8 +114,9 @@ export const shareIn = (month: number, endM: number, k: number): number => {
   return Math.max(0, Math.min(left, (k + 1) * 12) - k * 12) / left;
 };
 
-export function yearsAhead(cash: number, month: number, flowYr: number, due: DueLoan[], jobs: { left: number; endM: number }[], tests: number): DebtYear[] {
+export function yearsAhead(cash: number, month: number, flowYr: number, due: DueLoan[], jobs: { left: number; endM: number }[], tests: number, loc: Line = { owed: 0, room: 0, ratePct: 0 }): DebtYear[] {
   const out: DebtYear[] = [];
+  let line = loc.owed, room = Math.max(0, loc.room);
   for (let k = 0; k < AHEAD_YEARS; k++) {
     const toM = month + (k + 1) * 12;
     // (a loan past its date is this year's)
@@ -98,8 +124,13 @@ export function yearsAhead(cash: number, month: number, flowYr: number, due: Due
     const short = here.reduce((n, d) => n + shortOf(d), 0);
     const inJobs = jobs.reduce((n, j) => n + j.left * shareIn(month, j.endM, k), 0);
     const tested = k === 0 ? tests : 0;
-    cash += flowYr - short - inJobs - tested;
-    out.push({ toM, due: here.length, owed: here.reduce((n, d) => n + d.owed * d.mine, 0), loans: here.reduce((n, d) => n + d.loan * d.mine, 0), short, flow: flowYr, jobs: inJobs, tests: tested, cash });
+    // (today's cash flow already pays the interest on what the line owes today)
+    const pay = due.reduce((n, d) => n + paymentChange(d, toM - 12, toM), 0) + ((line - loc.owed) * loc.ratePct) / 100;
+    cash += flowYr - pay - short - inJobs - tested;
+    // the line pays what cash cannot, as far as it goes; spare cash pays it down
+    const draw = cash < 0 ? Math.min(room, -cash) : -Math.min(line, cash);
+    cash += draw; line += draw; room -= draw;
+    out.push({ toM, due: here.length, owed: here.reduce((n, d) => n + d.owed * d.mine, 0), loans: here.reduce((n, d) => n + d.loan * d.mine, 0), short, flow: flowYr, jobs: inJobs, tests: tested, cash, pay, line });
   }
   return out;
 }
@@ -112,5 +143,5 @@ export function debtAhead(g: GameState, parcels: ParcelTable) {
   const jobs = Object.values(g.developments ?? {}).map((d) => ({
     left: Math.max(0, d.equityBudget - d.equitySpent) * (g.holdings[d.bbl] ? yourPart(g, g.holdings[d.bbl]) : 1), endM: d.deliverM,
   }));
-  return { due, near, years: yearsAhead(g.cash, g.month, firmCfMonthly(g, parcels) * 12, due, jobs, tests) };
+  return { due, near, years: yearsAhead(g.cash, g.month, firmCfMonthly(g, parcels) * 12, due, jobs, tests, { owed: g.loc?.balance ?? 0, room: locAvailable(g, parcels), ratePct: locRate(g) }) };
 }

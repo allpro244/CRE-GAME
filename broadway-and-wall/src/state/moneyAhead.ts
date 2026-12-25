@@ -3,27 +3,24 @@
  *
  * One rule in one place, for the three that need it: Open items (ui/docket/build.ts), the cards (state/moneyCards.ts)
  * and the clock (state/nativeMonth.ts, which asks it of every month a 1 yr or Next decision click goes past). Every
- * figure is the engine's (dscr, ltv, equityCureNeed, lenderValue, ownedHoldingValue, fundableNow). What is worked out
- * here is only when each test comes and what next January's appraisal would make of today's value.
+ * figure is the engine's (dscr, ltv, equityCureNeed, lenderValue, nextLenderValue, fundableNow). What is worked out
+ * here is only when each test comes.
  */
 import type { GameState, Loan } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
 import { nextCovenantTestMonth } from "@/shared/debt";
-import { dscr, equityCureNeed, lenderValue, ltv, ltvTested } from "@/iface/gen/debt";
+import { dscr, equityCureNeed, lenderValue, ltv, ltvTested, nextLenderValue } from "@/iface/gen/debt";
 import { fundableNow } from "@/iface/gen/credit";
 import { facilityCureNeed, facilityMetrics } from "@/iface/gen/facility";
-import { ownedHoldingValue } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
 
 /** A paydown over this share of the cash that would pay it is worth saying. A display threshold (playtest I2). */
 export const BIG_PAYDOWN = 0.05;
 /** How far ahead a test is said: a year, as a loan coming due is (attention.rs BALLOON_NOTICE_M). */
 const AHEAD_M = 12;
-/** engine-rs playerloans.rs APPRAISAL_ALPHA: how far a yearly appraisal moves from the last one to today's value. */
-const APPRAISAL_ALPHA = 0.4;
 
-export interface LoanReads { dscr: number | null; ltv: number | null; need: number; lender: number; mark: number; have: number }
+export interface LoanReads { dscr: number | null; ltv: number | null; need: number; lender: number; next: number; have: number }
 type Facility = NonNullable<GameState["facility"]>;
 /** The portfolio facility in the place of a building: one loan on a pool of them. */
 export const POOL = "facility";
@@ -57,8 +54,7 @@ export function testAhead(bbl: string, month: number, loan: Loan, apprM: number 
     else {
       let next = (apprM ?? loan.originM) + 12;
       while (next <= month) next += 12;
-      const value = APPRAISAL_ALPHA * r.mark + (1 - APPRAISAL_ALPHA) * r.lender;
-      const balance = r.ltv * r.lender;
+      const value = r.next, balance = r.ltv * r.lender;
       if (value > 0) add("LTV", Math.max(next, free), balance - loan.maxLTV * value, balance / value, loan.maxLTV);
     }
   }
@@ -93,7 +89,7 @@ export function loanTests(g: GameState, parcels: ParcelTable): LoanTest[] {
       dscr: loan.minDSCR > 0 ? dscr(rec, g, h) : null,
       ltv: on ? ltv(rec, g, h, parcels) : null,
       lender: on ? lenderValue(g, rec, h, parcels) : 0,
-      mark: on ? ownedHoldingValue(g, parcels, h) : 0,
+      next: on ? nextLenderValue(g, rec, h, parcels) : 0,
       need: equityCureNeed(rec, g, h, parcels),
       have: Math.max(0, fundableNow(g, parcels, { bbl, allowLoc: false })),
     });
@@ -149,8 +145,8 @@ export async function moneyStopsHeld(from: GameState, month: number, parcels: Pa
     if (on === undefined) ltvOnBy.set(loan.product, on = await ask("ltvTested", [loan]) === true);
     if (!on && !(loan.minDSCR > 0)) return;
     const n = (name: string) => ask(name, [bbl]) as Promise<number | null>;
-    const [d, l, lender, mark] = await Promise.all([loan.minDSCR > 0 ? n("dscr") : null, on ? n("ltv") : null, on ? n("lenderValue") : 0, on ? n("ownedHoldingValue") : 0]);
-    const reads: LoanReads = { dscr: d, ltv: l, lender: lender ?? 0, mark: mark ?? 0, need: Infinity, have: 0 };
+    const [d, l, lender, next] = await Promise.all([loan.minDSCR > 0 ? n("dscr") : null, on ? n("ltv") : null, on ? n("lenderValue") : 0, on ? n("nextLenderValue") : 0]);
+    const reads: LoanReads = { dscr: d, ltv: l, lender: lender ?? 0, next: next ?? 0, need: Infinity, have: 0 };
     if (!testAhead(bbl, month, loan, apprM, on, reads)) return;   // passes, or comes later than is said
     const [need, have] = await Promise.all([n("equityCureNeed"), ask("fundableNow", [{ bbl, allowLoc: false }]) as Promise<number | null>]);
     const t = testAhead(bbl, month, loan, apprM, on, { ...reads, need: need ?? 0, have: Math.max(0, have ?? 0) });

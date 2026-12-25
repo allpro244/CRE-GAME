@@ -49,6 +49,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             ret(jn(hedge_cost(f("commitment"), f("months"), arg(args, 1).as_str().unwrap_or("")))) }
         "takeoutRead" => ret(takeout_read(arg(args, 0), arg(args, 1), arg(args, 2).as_str().unwrap_or(""))),
         "tierProfit" => ret(jn(tier_profit(arg(args, 0)))),
+        // (s, parcels, bbl, plan, reuse): what the scheme would fetch on the day it opens (opening_value)
+        "openingValue" => ret(opening_value(s, &super::text(args, 0), arg(args, 1), arg(args, 2).as_bool() == Some(true)).unwrap_or(Value::Null)),
         "siteDebtAtGroundbreak" => {
             let (due, balance, penalty, lender) = site_debt(s, &super::text(args, 0));
             let mut o = serde_json::json!({ "due": jnum(due), "balance": jnum(balance), "penalty": jnum(penalty) });
@@ -648,6 +650,7 @@ fn plan_whole_json(s: &GameState, args: &[Value], x: &crate::month::devplan::Pla
     let jn = super::jn;
     let mut o = match plan_json(x) { Value::Object(m) => m, _ => unreachable!() };
     let custom = arg(args, 6);
+    o.insert("net".into(), jn(x.net));
     o.insert("use".into(), Value::String(super::text(args, 1)));
     o.insert("contract".into(), Value::String(arg(args, 4).as_str().unwrap_or("gmp").to_string()));
     if let Some((gc, name, markup)) = &x.bid { o.insert("bid".into(), json!({ "gc": jn(*gc), "name": name, "markup": jn(*markup) })); }
@@ -1044,6 +1047,88 @@ fn tier_profit(p: &Value) -> f64 {
     };
     noi / (exit / 100.0 + gap) - f("basisTotal") - p.get("leaseUpForgone").and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
+/// SOLD THE DAY IT OPENS. The scheme as `devmonth::deliver` leaves it (the building, its four new parts, no tenant but one
+/// that signed before the start), appraised as the player's own deed is (credit::live_holding_value) at today's market:
+/// `value`, the share of it leased, and what selling takes of a price (sale::sale_tax_quote), %. Read only: the lot is put
+/// back as it was. test/opening-value.mjs holds it to the appraisal of the same building once it has opened.
+fn opening_value(s: &mut GameState, bbl: &str, plan: &Value, reuse: bool) -> Option<Value> {
+    use crate::month::{appraise, credit, devmonth, holding::HoldView, leasedesk, leasereads, parts, rent, sale};
+    let f = |k: &str| plan.get(k).and_then(|v| v.as_f64());
+    let (sf, floors, rentable, spec) = (f("sf")?, f("floors")?, f("rentable")?, f("spec").unwrap_or(0.5));
+    if !(sf > 0.0) { return None; }
+    let mix: JsMap<JsNum> = serde_json::from_value(plan.get("mix")?.clone()).ok()?;
+    let grades: Option<BuildGrades> = plan.get("grades").and_then(|g| serde_json::from_value(g.clone()).ok());
+    let product = plan.get("product").filter(|v| !v.is_null());
+    let month = s.month.0;
+    let mut b: BuiltOverride = serde_json::from_value(serde_json::json!({
+        "class": devmonth::dominant_of(&mix), "bldgArea": sf, "floors": floors, "buildSpec": spec, "net": f("net").unwrap_or(rentable / sf),
+        "yearBuilt": T::START_YEAR + (month / 12.0).floor() })).ok()?;
+    b.mix = Some(mix.clone());
+    if let Some(&(pk, pu, suite)) = product.and_then(|p| p.get("key")).and_then(|k| k.as_str()).and_then(|k| devmonth::PRODUCT_SUITE.iter().find(|x| x.0 == k)) {
+        b.product = Some(pk.to_string());
+        let mut su = JsMap::new(); su.set(pu, JsNum(crate::jsnum::min(suite, sf))); b.suites = Some(su);
+        b.draw = product.and_then(|p| p.get("draw")).and_then(|v| v.as_f64()).map(|d| JsNum(crate::jsnum::fixed(d, 2)));
+    }
+    let signed: Vec<BtsCommitment> = plan.get("bts").into_iter().chain(product.and_then(|p| p.get("anchors")).and_then(|a| a.as_array()).into_iter().flatten())
+        .filter_map(|v| serde_json::from_value(v.clone()).ok()).collect();
+    lots::with_parcels(|p| {
+        // the lot's own record with the building on it, then the lot as it was
+        let was = s.built.get(bbl).cloned();
+        let was_graded = s.gradesOf.as_ref().map(|m| m.get(bbl).cloned());
+        s.built.set(bbl, b);
+        if let Some(g) = &grades { s.gradesOf.get_or_insert_with(JsMap::new).set(bbl, g.clone()); }
+        let rec = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), bbl);
+        match was { Some(b) => { s.built.set(bbl, b); } None => { s.built.remove(bbl); } }
+        match (was_graded, s.gradesOf.as_mut()) {
+            (None, _) => s.gradesOf = None,
+            (Some(Some(g)), Some(m)) => { m.set(bbl, g); }
+            (Some(None), Some(m)) => { m.remove(bbl); }
+            _ => {}
+        }
+        let rec = rec?;
+        let mut bones = p.get(bbl)?.clone();
+        if !reuse { bones.yearBuilt = rec.yearBuilt; }
+        bones.buildSpec = Some(JsNum(spec));
+        bones.grades = grades.clone();
+        let ceiling = rent::cond_ceiling(&bones, month);
+        let at = |x: f64| crate::jsnum::min(ceiling, crate::land::value::opening_cond_idx(x));
+        let new = if grades.is_some() { [0, 1, 2, 3].map(|i| at(parts::part_spec(&bones, i))) } else { [at(spec); 4] };
+        let mut h: Holding = serde_json::from_value(serde_json::json!({ "bbl": bbl, "boughtM": month, "costBasis": 0, "loan": null, "condition": "good", "tenants": [], "cfHistory": [] })).ok()?;
+        h.condIdx = Some(JsNum(if grades.is_some() { parts::parts_mean(&new) } else { new[0] }));
+        h.parts = Some(parts::to(new));
+        h.svcIdx = Some(JsNum(0.70));
+        let ops = s.opsPolicy.as_ref();
+        h.service = Some(JsNum(ops.map_or(0.0, |o| o.service.0)));
+        h.plan = Some(JsNum(ops.map_or(1.0, |o| o.plan.0)));
+        h.lastCapM = Some(JsNum(month));
+        h.deliveredM = Some(JsNum(month));
+        // taxed on what the lot is assessed at and the work on it, as at delivery
+        let (cost, lot) = (f("costTotal").unwrap_or(0.0), s.holdings.get(bbl));
+        h.assessed = Some(JsNum(lot.map_or_else(|| f("landBasis").unwrap_or(0.0), |x| x.assessed.map_or(x.costBasis.0, |v| v.0)) + cost));
+        h.groundRentOut = s.holdings.get(bbl).and_then(|x| x.groundRentOut.clone());
+        if let Some(a) = plan.get("taxAbate").filter(|a| !a.is_null()) {
+            let g = |k: &str| a.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
+            h.taxAbate = Some(HoldingTaxAbate { pct: JsNum(g("pct")), untilM: JsNum(month + g("years") * 12.0) });
+        }
+        if mix.get("multifamily").is_some_and(|v| v.0 > 0.0) { h.occ = Some(JsNum(0.0)); }
+        h.tenants = signed.iter().map(|b| {
+            let rec = b.recovery.as_str();
+            devmonth::tenant(&b.name, b.r#use.as_str(), b.sector, b.ind, b.credit.0, b.sf.0, b.rentPsf.0, rec == "nnn", rec, month, month + b.termM.0, b.bumpPct, leasereads::deposit_for(b.rentPsf.0, b.sf.0, b.credit.0))
+        }).collect();
+        let mut shell = JsMap::new();
+        for u in leasedesk::leasable_uses(&rec) {
+            if u == "multifamily" { continue; }
+            let free = crate::jsnum::round(leasereads::use_vacant_sf(&rec, &h, &u, Some(month)));
+            if free > 0.0 { shell.set(&u, JsNum(free)); }
+        }
+        h.shellSf = if shell.is_empty() { None } else { Some(shell) };
+        let value = crate::jsnum::round(credit::live_holding_value(s, &mut streetmonth::DeskViews::new(p), &rec, &h));
+        let leased = appraise::held_occupancy(&rec, &s.econ, &HoldView::of(&h));
+        let sell = if value > 0.0 { (1.0 - sale::sale_tax_quote(&h, value, s).0 / value) * 100.0 } else { 0.0 };
+        Some(serde_json::json!({ "value": jn(value), "leased": jn(leased), "sellPct": jn(sell) }))
+    })
+}
+
 /// dev.ts classBuildCostPsf: a gross foot of the class built today, ex land, on the three-floor reference shell.
 fn class_build_cost_psf(ci: f64, k: &str) -> f64 {
     let i = crate::month::devplan::class_ix(k);

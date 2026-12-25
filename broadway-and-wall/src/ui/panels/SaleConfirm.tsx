@@ -57,7 +57,7 @@ export function SaleAcceptConfirm({
       <div className="modal" role="dialog" aria-modal="true">
         <div className="modal-title">{contract ? "Sign contract" : buildings ? `Sell ${buildings} buildings` : "Sell"} at {usd(price)}</div>
         <div className="modal-sub">
-          {address}. {contract ? "The buyer may still lower its price or withdraw. If it signs, the sale closes in 2 months." : "This cannot be undone."}
+          {address.replace(/\.$/, "")}. {contract ? "The buyer may still lower its price or withdraw. If it signs, the sale closes in 2 months." : "This cannot be undone."}
         </div>
         <Facts rows={[
           against && ["Against appraisal", against],

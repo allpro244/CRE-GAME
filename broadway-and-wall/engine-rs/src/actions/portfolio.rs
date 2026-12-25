@@ -276,7 +276,7 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
         if leg.p.kick + leg.p.break_fee > 0.0 { crate::month::fund::log_books_deed(s, "debtSvc", leg.p.kick + leg.p.break_fee, bbl, into_fund); }
         {
             let mut ex = Exit { bbl: bbl.into(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: JsNum(leg.price), basis: h.costBasis,
-                gain: JsNum(leg.p.gain), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None };
+                gain: JsNum(leg.p.gain), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };
             let mut snap = TownSnap::new(s, p);
             let mut dv = DeskViews::new(p);
             crate::month::deedexit::settle_deed_payables_at_exit(s, &mut dv, p, &mut snap, bbl);

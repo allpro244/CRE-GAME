@@ -19,7 +19,14 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 
 ## Played again after #2005 to #2023 (2026-12-25, FINDINGS_NEW_BREAKAGES.md, second part)
 - [x] A payoff counts the mezzanine loan, a paydown past the due date counts its 1%, a loan to value test warns of nothing to pay on a building that loses money, a loaded save leaves nothing of the game before it on screen, and looking at a building writes nothing in the game.
-- [ ] Not played since the changes of 25 December: a fund to its end, a swap completed, a mezzanine loan taken on screen, bankruptcy, the Windows app.
+- [x] A fund to its end, a swap completed, a mezzanine loan taken on screen and bankruptcy: played, see the next section.
+- [ ] Not played since the changes of 25 December: the Windows app.
+## The parts reached rarely (2026-12-25, FINDINGS_NEW_BREAKAGES.md, third part)
+- [x] Buildings taken by creditors or a lender, a credit line that pays the bills, a job short of money and a failed construction lender are said in time. A fund with nothing left is closed. The next construction lender is the one that asks least of you.
+- [ ] A mezzanine loan cannot be paid off by itself, only together with the first loan ("This building already has a mezzanine loan"). It needs its own payoff on the building's Debt page.
+- [ ] An automatic cure can pay more than the building is worth. Seed 4242: creditors sold one building, the firm paid off a $1.14M loan in default on a building worth $640K with the money, was short again and lost the next one. The notice does say it pays by itself.
+- [ ] A firm with $51K to spend bid $36K for a building asking $2.35M, and it stood as the best offer once better ones had been let go (`sales.rs` quiet_offer, seed 12007, month 152). A town nobody plays in is not touched, but the room of buyers is the town's.
+- [ ] Appraisals far from bids: 428 Beacon Ave was appraised at $5.05M in month 110 of seed 12007 (bought at $2.34M, cash flow $101K a year) and its best of the bids was $1.28M. The fund's page, its value and its investors' return read the appraisal.
 
 ## The late game (2026-12-24, FINDINGS_LATE_GAME.md)
 Engine needs, found from the screens:

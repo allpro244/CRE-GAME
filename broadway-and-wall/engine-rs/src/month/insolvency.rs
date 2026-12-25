@@ -132,7 +132,9 @@ pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let mut jobs: Vec<Development> = s.developments.0.iter().filter(|(_, d)| s.holdings.get(&d.bbl).is_some()).map(|(_, d)| d.clone()).collect();
         super::firmops::js_sort_by(&mut jobs, |a, b| (b.equitySpent.0 + b.drawn.0) - (a.equitySpent.0 + a.drawn.0));
         let d = jobs.remove(0);
+        let cash0 = s.cash.0;
         let r = super::winddown::receiver_takes_job(s, &mut dv, p, &mut snap, &d.bbl);
+        super::playerexit::note_taken(s, &d.bbl, "creditors", cash0);
         super::playerexit::mark_sponsor(s, SponsorEventKind::Seized, &r.address, r.shortfall);
         credit::cover_cash_shortfall(s, &mut dv, p, &mut snap);
         let text = format!("Receiver took your project at {}: {}% built, valued at {}. {}{}", r.address,
@@ -151,6 +153,7 @@ pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 fn seize_one(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, snap: &mut TownSnap, owned: &[String]) {
     let mine: Vec<String> = owned.iter().filter(|b| !s.syndications.as_ref().is_some_and(|x| x.get(b).is_some())).cloned().collect();
     let pool = if mine.is_empty() { owned.to_vec() } else { mine };
+    let cash0 = s.cash.0;
     let (mut pick, mut pick_v) = (pool[0].clone(), f64::NEG_INFINITY);
     for b in &pool {
         let h = s.holdings.get(b).unwrap().clone();
@@ -217,7 +220,7 @@ fn seize_one(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, sna
     }
     {
         let mut ex = Exit { bbl: pick.clone(), address: rec.address.clone(), boughtM: ph.boughtM, soldM: s.month, price: JsNum(gross), basis: ph.costBasis,
-            gain: JsNum(gross - ph.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None };
+            gain: JsNum(gross - ph.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };
         deedexit::settle_deed_payables_at_exit(s, dv, p, snap, &pick);
         deedexit::close_deed_ledger(s, &mut ex);
         s.exits.push(ex);
@@ -243,6 +246,7 @@ fn seize_one(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, sna
     }
     super::playerexit::mark_sponsor(s, if you_pay > 0.0 { SponsorEventKind::Deficiency } else { SponsorEventKind::Seized }, &rec.address, if you_pay > 0.0 { you_pay } else { shortfall });
     s.lois.retain(|l| l.bbl != pick);
+    super::playerexit::note_taken(s, &pick, "creditors", cash0);
     credit::cover_cash_shortfall(s, dv, p, snap);
     let under = to_fixed(100.0 * (1.0 - gross / max(1.0, pick_v)), 0);
     let mortgagee_named = mortgagee.as_ref().filter(|m| !m.is_empty());

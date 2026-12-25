@@ -430,7 +430,7 @@ pub(super) fn margin_from_cost(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, 
     let k = if use_ == "mixed" { "multifamily" } else { use_ };
     let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
     let y0 = max(0.01, ra - g_base);
-    let g = g_base + (y0 / (y0 + T::GROWTH_DECAY)) * growth_belief(s, r, m, k, up.loc_g);
+    let g = g_base + (y0 / (y0 + T::GROWTH_DECAY)) * (growth_belief(s, r, m, k, up.loc_g) + dealview::passing_inflation(&s.econ));
     let own = max(0.01, ra - g + tax + up.load) / max(0.01, 1.0 - up.lease_share);
     (1.0 + margin) * own / max(0.01, exit_yield) - 1.0
 }
@@ -619,7 +619,7 @@ pub fn hold_value_for(s: &GameState, bv: &BankerView, rec: &ParcelRecord, lot: &
             w * rd + (1.0 - w) * re + dealview::risk_ask(e) / 100.0
         }
     };
-    let infl = e.nat.as_ref().map_or(0.02, |n| n.inflExp.0);
+    let infl = e.nat.as_ref().map_or(0.02, super::nation::lasting_inflation);
     let kr = max(0.01, (1.0 + kd) / (1.0 + infl) - 1.0);
     let tax_yr = value::tax_rate(e) * (rec.lotArea.0 * crate::land::land_psf(&lot.kr, &crate::land::Ctx::new(lot.mk)));
     let dividend_yr = crate::land::value::interim_use_psf_yr(&lot.kr, lot.mk) * rec.lotArea.0;
@@ -817,7 +817,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     // a plan prices the land and the building: on leased land the buyer has the building alone, and the land would cost it this
     let ground = v.ground.pv;
     let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
-    let b0 = growth_belief(s, r, &m, k, v.loc_g);
+    let b0 = growth_belief(s, r, &m, k, v.loc_g) + dealview::passing_inflation(&s.econ);
     let let_y = v.to_let_y.unwrap_or(0.0) * m.edge.leaseMonths.0;
     let inc = lookback_adj(r, k, s.month.0);
     let n = sell_years(s, &m, o.held_m.unwrap_or(0.0), o.end_m.or_else(|| horizon_end(&m)), o.exit_px.is_some());
@@ -1005,7 +1005,7 @@ pub fn underwritten_noi1(s: &GameState, lp: &value::LandPx, r: &Rival, rec: &Par
     let Some(v) = dealview::deal_view(s, lp, rec, bbl, price, cond, cond_idx, false, false, false, false) else { return 0.0 };
     let m = mind::mind_of(s, r);
     let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
-    let b0 = growth_belief(s, r, &m, v.k, v.loc_g);
+    let b0 = growth_belief(s, r, &m, v.k, v.loc_g) + dealview::passing_inflation(&s.econ);
     let let_y = v.to_let_y.unwrap_or(0.0) * m.edge.leaseMonths.0;
     let st = stream_of(s, rec, &v, g_base, b0, let_y, v.cond_idx, 0.0, &Over::default(), m.edge.leaseRent.0, 1.0);
     noi_path(&st, 1).0[1] - st.tau * (price + v.ground.pv) - v.ground.rent
@@ -1024,7 +1024,7 @@ pub(super) struct OwnInputs<'a> { st: Stream<'a>, c: f64, y: f64, ground: f64 }
 pub(super) fn own_inputs<'a>(s: &GameState, r: &Rival, rec: &ParcelRecord, v: &'a DealView, works: f64) -> OwnInputs<'a> {
     let m = mind::mind_of(s, r);
     let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
-    let b0 = growth_belief(s, r, &m, v.k, v.loc_g);
+    let b0 = growth_belief(s, r, &m, v.k, v.loc_g) + dealview::passing_inflation(&s.econ);
     let let_y = v.to_let_y.unwrap_or(0.0) * m.edge.leaseMonths.0;
     let st = stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, works, &Over::default(), m.edge.leaseRent.0, lookback_adj(r, v.k, s.month.0));
     let c = exit_cap_of(s, &exit_seen(s, r, v.k, 0.0), &m, rec, v, v.cond_idx, 0.0);

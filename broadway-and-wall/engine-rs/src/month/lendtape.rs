@@ -52,7 +52,7 @@ fn reads(s: &GameState, put: &mut impl FnMut(u64) -> bool) -> bool {
     let px = e.deskPx.as_ref();
     put((s.month.0 == 0.0) as u64) && num(s.bankApp, put) && num(s.cityLots, put) && text(s.citySize.as_deref().unwrap_or(""), put) && put(s.citySize.is_some() as u64)
         && put(e.indexRate.0.to_bits()) && num(e.shortIndex, put) && num(e.cpi, put) && put(e.creditIdx.0.to_bits()) && num(e.creditIdxMean, put)
-        && put(n.is_some() as u64) && num(n.map(|n| n.inflExp), put) && num(n.map(|n| n.unemp), put) && num(n.map(|n| n.policy), put) && num(n.and_then(|n| n.creditNat), put)
+        && put(n.is_some() as u64) && num(n.map(|n| n.inflExp), put) && num(n.map(|n| JsNum(super::nation::lasting_inflation(n))), put) && num(n.map(|n| n.unemp), put) && num(n.map(|n| n.policy), put) && num(n.and_then(|n| n.creditNat), put)
         && put(ends.map_or(u64::MAX, |e| e.0 as u64)) && num(ends.and_then(|e| e.1), put) && num(ends.and_then(|e| e.2), put)
         && put(h.len() as u64) && num(if h.len() >= 12 { h[h.len() - 12].natUnemp } else { None }, put)
         && put(super::dealview::jobs_outlook(e).to_bits()) && map(e.landSigma.as_ref(), put) && map(e.landDrift.as_ref(), put) && map(Some(&e.capRate), put) && map(Some(&e.stock), put)

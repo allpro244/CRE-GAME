@@ -569,10 +569,29 @@ pub fn jobs_outlook(e: &Econ) -> f64 {
 pub fn class_growth(e: &Econ, k: &str) -> f64 {
     e.growthExp.as_ref().and_then(|g| g.get(k)).map_or(0.0, |v| if v.0.is_nan() { 0.0 } else { v.0 }) + jobs_outlook(e)
 }
-/// market.ts underwrittenGrowthPct: the contract bump and expected inflation over it.
+/// market.ts underwrittenGrowthPct: the contract bump and the inflation over it that is expected to last. Its rents are
+/// for good, so it is the inflation in the rate they are discounted at: the bond market's (nation.rs lasting_inflation).
+/// With today's in its place, a price rise the ten-year shrugged off was built into rents for ever, and yields went on
+/// falling while the ten-year climbed. In early 1980 prices were rising 10.6% a year, and the part that would last is put at 7.7%
+/// (the Fed's own reading, figure 1).
+/// https://federalreserve.gov/econres/notes/feds-notes/underlying-inflation-its-measurement-and-significance-accessible-20200918.htm
 pub fn underwritten_growth_pct(e: &Econ) -> f64 {
-    let infl = e.nat.as_ref().map_or(0.02, |n| n.inflExp.0);
+    let infl = e.nat.as_ref().map_or(0.02, super::nation::lasting_inflation);
     T::CONTRACT_BUMP_PCT + max(0.0, infl - 0.02) * 100.0
+}
+/// The inflation expected now past what is expected to last, a share a year: it lifts the next rents and fades as the rest
+/// of the outlook does.
+pub fn passing_inflation(e: &Econ) -> f64 { e.nat.as_ref().map_or(0.0, |n| n.inflExp.0 - super::nation::lasting_inflation(n)) }
+/// BUILDING HOLDS RENTS TO WHAT PAYS FOR IT. How far this class's rents can still rise before its best site pays a builder
+/// (devfeas.rs siteHurdle), in logs. Below nothing where one pays already: the share rents have to fall as the new
+/// buildings come. Real rents go back to the rent that pays for a building, from over it as from under: the gap is in the
+/// rent equations for London and Sydney (Hendershott, MacGregor and Tse 2001, tables 1 and 2), and British investors
+/// price it in (Hendershott and MacGregor, NBER 9894). A buyer here only stopped counting on a rise once building paid: with
+/// money held cheap for ten years its best site paid five times over, and it still counted on today's rents for good.
+/// https://inspen.gov.my/images/INSPEN/Publication2025/JPVS%20Book/JVPS%20VOL.%204/Estimating%20the%20Rental%20Adjustment%20Process.pdf
+/// https://ideas.repec.org/p/nbr/nberwo/9894.html
+pub fn room_to_build(e: &Econ, k: &str) -> Option<f64> {
+    e.siteHurdle.as_ref().and_then(|m| m.get(k)).map(|h| h.0).filter(|h| *h > 0.0).map(|h| if h <= 1.0 { -crate::fmath::log(h) } else { 1.0 / h - 1.0 })
 }
 /// value.ts gapDuration
 pub fn gap_duration(r: f64, kappa: f64) -> f64 { 1.0 / max(0.05, 1.0 - (1.0 - kappa) / (1.0 + r)) }
@@ -625,9 +644,10 @@ fn value_as(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&str) -
     belief = super::market::clamp(belief, -0.06, 0.06);
     let y0 = max(0.01, a * rd + (1.0 - a) * r_e - g_base);
     let mut gr = (y0 / (y0 + T::GROWTH_DECAY)) * belief;
-    if let Some(site_h) = e.siteHurdle.as_ref().and_then(|m| m.get(v.k)).map(|x| x.0) {
-        if gr > 0.0 && site_h > 0.0 { gr = min(gr, y0 * (1.0 - crate::fmath::exp(-max(0.0, -crate::fmath::log(site_h))))); }
+    if let Some(room) = room_to_build(e, v.k) {
+        gr = min(gr, if room > 0.0 { y0 * (1.0 - crate::fmath::exp(-room)) } else { y0 / (y0 + T::GROWTH_DECAY) * T::GROWTH_DECAY * room });
     }
+    gr += y0 / (y0 + T::GROWTH_DECAY) * passing_inflation(e);
     let g = g_base + gr;
     let load = v.tau + v.prod / 100.0 + v.loc_prem / 100.0;
     let x = v.stab_pre - v.lease_cap - v.cx;

@@ -95,6 +95,9 @@ export const POSTINGS=[
  ["auction","if let Some(i) = ri { s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + excess); }",[],"before",`if let Some(i)=ri { ${post([R("i"),"cash","foreclosureSurplus","player","excess","&n.bbl"])} }`],
  ["auction","x.balance = JsNum(round(x.balance.0 + io_coupon / 12.0 * x.arrearsMs.map_or(0.0, |v| v.0)));",[['&format!("rival:{}",x.obligorId)',"debt","interestCapitalised",bank("x.lender"),"round(x.balance.0+io_coupon/12.0*x.arrearsMs.map_or(0.0,|v|v.0))-x.balance.0","&x.bbl"]]],
 
+ ["rivaltests","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - paid);",[],"before",
+  `{ let b=s.cityLoans.as_ref().and_then(|l|l.get(bbl)).map_or("x:lender".to_string(),|x|format!("bank:{}",x.lender)); ${post([R("i"),"cash","repay","&b","-paid","bbl"])} }`],
+
  // ---- paper bought and sold
  ["paper","s.rivals[b].cash = JsNum(s.rivals[b].cash.0 - equity);",[[R("b"),"cash","notePurchase",bank("o.lender"),"-equity","&o.bbl"]]],
  ["paper","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - paydown);",[[R("i"),"cash","notePaydown","player","-paydown","&n.bbl"]]],

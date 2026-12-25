@@ -344,9 +344,10 @@ pub fn package_debt<B: AsRef<str>>(s: &GameState, recs: Recs, r: &Rival, bbls: &
 }
 
 /// rivals.ts contractedEquity: the cheques the firm's offers, bids and contracts on your deeds hold, and an
-/// indication on your book, other than on `except`.
+/// indication on your book, other than on `except`; and what its clients have asked back (clients.rs), which it owes them
+/// before it buys anything.
 pub fn contracted_equity(s: &GameState, recs: Recs, r: &Rival, except: Option<&str>) -> f64 {
-    let mut held = 0.0;
+    let mut held = super::clients::due(r);
     for (_, h) in s.holdings.0.iter() {
         if Some(h.bbl.as_str()) == except { continue; }
         let price = hand_price(h, &r.id);

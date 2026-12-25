@@ -181,6 +181,7 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
         let land_v = s.rivals[i].markLand.map_or(0.0, |v| v.0);
         { let town = land.town(s); maturities::tick_maturities(s, town, i, mo.aum, mo.noi, land_v); }
         rivalbook::prune_extensions(&mut s.rivals[i]);
+        super::clients::review(s, i, mo.aum);
         let lev = { let town = land.town(s); payout::rival_payout_month(s, town, i, mo.aum) };
         let m = mind::mind_of(s, &s.rivals[i]);
         let winds_down = m.horizon.get("kind").and_then(|x| x.as_str()) == Some("closed_end") || exiting(&s.rivals[i]);
@@ -189,6 +190,7 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
         let mut to_sell: Vec<String> = Vec::new();
         if !stressed(&s.rivals[i]) {
             leverage_cut(s, &mut land, i, lev, mo.aum, &wound, &mut to_sell);
+            pay_clients(s, &mut land, i, &wound, &mut to_sell);
             own_review(s, p, &mut land, &mut quiet, i, &wound, &mut to_sell);
         }
         for bbl in to_sell { sell_one(s, p, &mut land, &mut quiet, i, &bbl); }
@@ -225,30 +227,51 @@ fn leverage_cut(s: &mut GameState, land: &mut Land<'_>, i: usize, lev: f64, aum:
         debt_after -= workout::row_on(s, &id, &l.bbl).map_or(0.0, |x| x.balance.0);
         aum_after -= max(0.0, l.ask.0);
     }
-    let mut cands: Vec<(String, f64, f64)> = Vec::new();
-    if aum_after > 0.0 && debt_after / aum_after > aim {
-        let town = land.town(s);
-        let (st, mk): (&GameState, _) = (s, town.m.as_deref());
-        let r = &st.rivals[i];
-        // each deed's price and what giving it up costs, shared out: nothing is written here
-        let read = town.read(st, |lp, recs, _| super::lanes::read(st, lp, recs, r.bbls.len(), 1, |lp, recs, k| {
-            let b = &r.bbls[k];
-            if wound.contains(b) || st.holdings.get(b).is_some() || st.listings.iter().any(|l| l.bbl == *b) { return None; }
-            if st.developments.get(b).is_some() || st.cityJobs.iter().flatten().any(|j| j.bbl == *b) || st.cityPlans.iter().flatten().any(|pl| pl.bbl == *b) { return None; }
-            let rec_b = recs(b)?;
-            if is_land(&rec_b) { return None; }
-            let (v_b, keep) = keep_or_sell(st, lp, recs, r, &rec_b, b, mk);
-            if !(v_b > 0.0) { return None; }
-            let proceeds = v_b - super::firmplans::street_sale_cost(v_b, st) - workout::row_on(st, &id, b).map_or(0.0, |x| x.balance.0) - super::rivaldebt::exit_penalty(st, r, b);
-            Some((b.clone(), v_b, (keep.reserve - v_b) / max(1.0, proceeds)))
-        }));
-        cands.extend(read.into_iter().flatten());
-        super::firmops::js_sort_by(&mut cands, |x, y| { let d = x.2 - y.2; if d != 0.0 && !d.is_nan() { d } else if x.0 < y.0 { -1.0 } else if x.0 > y.0 { 1.0 } else { 0.0 } });
-    }
+    let cands = if aum_after > 0.0 && debt_after / aum_after > aim { cheapest_to_give_up(s, land, i, wound) } else { Vec::new() };
     for (b, v, _) in cands {
         if !(aum_after > 0.0 && debt_after / aum_after > aim) { break; }
         debt_after -= workout::row_on(s, &id, &b).map_or(0.0, |x| x.balance.0);
         aum_after -= v;
+        to_sell.push(b);
+    }
+}
+
+/// The buildings a firm could sell, the cheapest to give up first: what it asks over the price, for each dollar the sale
+/// leaves it. Each with its price and that dollar sum.
+fn cheapest_to_give_up(s: &GameState, land: &mut Land<'_>, i: usize, wound: &[String]) -> Vec<(String, f64, f64)> {
+    let town = land.town(s);
+    let (st, mk): (&GameState, _) = (s, town.m.as_deref());
+    let r = &st.rivals[i];
+    // each deed's price and what giving it up costs, shared out: nothing is written here
+    let read = town.read(st, |lp, recs, _| super::lanes::read(st, lp, recs, r.bbls.len(), 1, |lp, recs, k| {
+        let b = &r.bbls[k];
+        if wound.contains(b) || st.holdings.get(b).is_some() || st.listings.iter().any(|l| l.bbl == *b) { return None; }
+        if st.developments.get(b).is_some() || st.cityJobs.iter().flatten().any(|j| j.bbl == *b) || st.cityPlans.iter().flatten().any(|pl| pl.bbl == *b) { return None; }
+        let rec_b = recs(b)?;
+        if is_land(&rec_b) { return None; }
+        let (v_b, keep) = keep_or_sell(st, lp, recs, r, &rec_b, b, mk);
+        if !(v_b > 0.0) { return None; }
+        let proceeds = v_b - super::firmplans::street_sale_cost(v_b, st) - workout::row_on(st, &r.id, b).map_or(0.0, |x| x.balance.0) - super::rivaldebt::exit_penalty(st, r, b);
+        Some((b.clone(), v_b, (keep.reserve - v_b) / max(1.0, proceeds), proceeds))
+    }));
+    let mut cands: Vec<(String, f64, f64, f64)> = read.into_iter().flatten().collect();
+    super::firmops::js_sort_by(&mut cands, |x, y| { let d = x.2 - y.2; if d != 0.0 && !d.is_nan() { d } else if x.0 < y.0 { -1.0 } else if x.0 > y.0 { 1.0 } else { 0.0 } });
+    cands.into_iter().map(|(b, v, _, left)| (b, v, left)).collect()
+}
+
+/// What the firm's clients have asked back (clients.rs) and its spare cash has not paid: at a quarter's end it sells for the
+/// rest, the buildings cheapest to give up first, less what it has on the market already.
+fn pay_clients(s: &mut GameState, land: &mut Land<'_>, i: usize, wound: &[String], to_sell: &mut Vec<String>) {
+    if !(s.month.0 % 3.0 == 2.0) { return; }
+    let mut short = super::clients::due(&s.rivals[i]);
+    if !(short > 0.0) { return; }
+    let id = s.rivals[i].id.clone();
+    for l in s.listings.iter().filter(|l| l.sellerId.as_deref() == Some(id.as_str())) { short -= l.ask.0 - workout::row_on(s, &id, &l.bbl).map_or(0.0, |x| x.balance.0); }
+    if !(short > 0.0) { return; }
+    for (b, _, left) in cheapest_to_give_up(s, land, i, wound) {
+        if !(short > 0.0) { break; }
+        if !(left > 0.0) || to_sell.contains(&b) { continue; }
+        short -= left;
         to_sell.push(b);
     }
 }
@@ -324,7 +347,9 @@ fn sell_one(s: &mut GameState, p: &P, land: &mut Land<'_>, quiet: &mut Option<Ve
     let (v, (reserve, ask)) = town.read(s, |lp, recs, lot_for| {
         let v = appraise::conveyed_value(s, lp, &rec, false, Some(grade));
         let lot = lot_for(&rec);
-        (v, seller::voluntary_terms(s, lp, recs, r, &rec, bbl, v, lot.as_ref()))
+        let (reserve, ask) = seller::voluntary_terms(s, lp, recs, r, &rec, bbl, v, lot.as_ref());
+        // (money its clients want back is raised at the market's price, as a private institution raises it: listings.rs list_rebalance)
+        if super::clients::due(r) > 0.0 { let px = round(v / 1000.0) * 1000.0; (v, (crate::jsnum::min(reserve, px), px)) } else { (v, (reserve, ask)) }
     });
     let beaten = s.beaten.as_deref().unwrap_or(&[]).iter().any(|b| b.bbl == bbl && b.firmId == r.id);
     if beaten && s.approaches.get(bbl).is_none() {
@@ -337,7 +362,7 @@ fn sell_one(s: &mut GameState, p: &P, land: &mut Land<'_>, quiet: &mut Option<Ve
     n.set("ask", JsNum(ask)); n.set("reserve", JsNum(reserve)); n.set("bov", JsNum(round(v)));
     let money = super::demand::money;
     let ev = Ev { a: Some(WhyEventA::Rival), aid: Some(id), name: Some(name.clone()), bbl: Some(bbl.to_string()), n: Some(n),
-        ..Ev::new("market.list", format!("{name} is selling {}: market value {} is above the {} it is worth to hold", rec.address, money(v), money(reserve))) };
+        ..Ev::new("market.list", format!("{name} is selling {}: {}", rec.address, if super::clients::due(r) > 0.0 { format!("its clients want money back, and it takes {} or better", money(reserve)) } else { format!("market value {} is above the {} it is worth to hold", money(v), money(reserve)) })) };
     let why_id = why(s, ev, &[]);
     if quiet_capital(mind::mind_of(s, &s.rivals[i]).capital) {
         let li = super::bidround::RoundListing { bbl: bbl.to_string(), ask: max(1.0, v), reserve: Some(reserve), ..Default::default() };

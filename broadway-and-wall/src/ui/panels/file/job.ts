@@ -54,6 +54,8 @@ export interface JobRead {
   lastCall: { amount: number; m: number } | null;
   /** with a loan: when the takeout stops being interest-only, and when it falls due (dev.ts deliver) */
   ioEndsM: number | null; dueM: number | null;
+  /** 95% leased, as your study had it when ground broke, counted from the delivery month as it stands */
+  leasedM: number | null;
 }
 
 export function jobRead(game: GameState, parcels: ParcelTable, d: Development): JobRead {
@@ -81,6 +83,7 @@ export function jobRead(game: GameState, parcels: ParcelTable, d: Development): 
     lastCall: (d.lastCapitalCall ?? 0) > 0 && d.lastCapitalCallM !== undefined ? { amount: d.lastCapitalCall!, m: d.lastCapitalCallM } : null,
     ioEndsM: borrowed ? d.deliverM + MINI_PERM_IO_M : null,
     dueM: borrowed ? d.deliverM + MINI_PERM_TERM_M : null,
+    leasedM: d.said?.study?.leaseUpM !== undefined ? d.deliverM + d.said.study.leaseUpM : null,
   };
 }
 

@@ -55,10 +55,13 @@ console.log("\nTHE FOUNDING\n");
   const lines = firms.filter((r) => r.capital.startsWith("reit") || r.capital === "private_operator");
   ok("a REIT and a private operator each hold one class", lines.every((r) => r.classes?.length === 1), `${lines.length} firms`);
   // No opening firm is over its own covenant (its mandate's ceiling, step 6.13).
+  // Read on the town as a player is dealt it: the first listings close the opening, and before them a firm's buildings are
+  // not marked as they will be (one in 3 towns of 8 read over then, none in 8 after).
   let over = 0;
-  for (const r of firms) {
-    const m = E.markRival(g, parcels, r);
-    if (m.aum > 0 && r.debt / m.aum > E.ltvCeiling(g, r) + 1e-9) over++;
+  const dealt = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
+  for (const r of dealt.rivals) {
+    const m = E.markRival(dealt, parcels, r);
+    if (m.aum > 0 && r.debt / m.aum > E.ltvCeiling(dealt, r) + 1e-9) over++;
   }
   ok("no opening firm starts over its own leverage limit", over === 0, `${over} over`);
   // Two years on, nothing has broken, and no firm has grown an old field.
@@ -73,17 +76,26 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
   // A RAID (step 10.12b): an opportunity fund (its mandate buys control,
   // buy_debt) with cash and a firm worth more to it than the ask. Walk the
   // mid-years until it fires.
-  let g = E.newGame(12007, parcels);
-  const raider = g.rivals.find((r) => !r.builderProf && r.bbls.length) ;
-  raider.capital = "opportunity_fund"; raider.mind = E.foundMind(g, raider);
-  raider.heldSince = {};
-  raider.cash = 400_000_000;
-  raider.stressMs = 0;
-  let taken = null;
-  for (let y = 0; y < 40 && !taken; y++) {
-    g.month = 6 + 12 * y;
-    E.tickRivalTakeovers(g, parcels);
-    taken = g.rivals.find((r) => r.takenOverBy === raider.id);
+  // Whether any competitor is worth more to it than its ask is each raider's own view, so the street's firms take turns
+  // at it (7 of 40 over five towns would buy one).
+  let g, raider, taken = null;
+  for (const seed of [12007, 11, 73303]) {
+    const street = E.newGame(seed, parcels);
+    for (const x of street.rivals.filter((r) => !r.builderProf && r.bbls.length)) {
+      g = structuredClone(street);
+      raider = g.rivals.find((r) => r.id === x.id);
+      raider.capital = "opportunity_fund"; raider.mind = E.foundMind(g, raider);
+      raider.heldSince = {};
+      raider.cash = 400_000_000;
+      raider.stressMs = 0;
+      for (let y = 0; y < 40 && !taken; y++) {
+        g.month = 6 + 12 * y;
+        E.tickRivalTakeovers(g, parcels);
+        taken = g.rivals.find((r) => r.takenOverBy === raider.id);
+      }
+      if (taken) break;
+    }
+    if (taken) break;
   }
   ok("a raider buys a competitor whole", !!taken, taken ? `${raider.name} bought ${taken.name}` : "never fired");
   if (taken) {

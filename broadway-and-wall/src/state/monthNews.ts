@@ -5,7 +5,7 @@
  */
 import type { GameState } from "@/shared/engineTypes";
 
-/** The sales closed since `a`, by their place in `b.exits`. One forced on you has its own notice. */
+/** The sales closed since `a`, by their place in `b.exits`. One forced on you has its own card (moneyCards.ts `taken`). */
 export const newExits = (a: Pick<GameState, "exits">, b: Pick<GameState, "exits">): number[] =>
   (b.exits ?? []).flatMap((e, i) => (i >= (a.exits?.length ?? 0) && !e.forced ? [i] : []));
 

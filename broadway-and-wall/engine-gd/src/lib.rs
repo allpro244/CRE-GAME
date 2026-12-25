@@ -147,6 +147,7 @@ fn run(j: &Job) -> String {
         "state_take" => { engine_rs::actions::drop_copy(); engine_rs::month::take_passed(&j.a).err().map(|e| format!("error: {e}")).unwrap_or_default() }
         "iface_call" => engine_rs::iface_call(&j.a, &j.b, j.read),
         "iface_act" => engine_rs::iface_act(&j.a, &j.b),
+        "iface_acts" => engine_rs::iface_acts(&j.a, &j.b),
         "month_run_held" => engine_rs::month_run_held(&j.a, j.n),
         "month_run" => engine_rs::month_run(&j.a, &j.b, j.n),
         "month_drop" => String::new(),   // (submit_raw has done it)

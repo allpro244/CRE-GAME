@@ -280,6 +280,7 @@ fn sponsor_position(t: &mut Syndication, equity: f64, month: f64, held: bool) ->
 
 /// The month's mark (sim.ts markMonth): GAV for next month's overhead, the net worth on the record.
 pub fn mark_month(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
+    super::apprmonth::stamp_bases(s, p);
     let (nw, gav) = portfolio_mark(s, p);
     s.prevGav = Some(JsNum(round(gav)));
     s.nwHistory.push(JsNum(round(nw)));

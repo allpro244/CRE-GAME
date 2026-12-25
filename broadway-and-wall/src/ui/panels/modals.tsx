@@ -29,7 +29,7 @@ import { Gloss } from "@/ui/Glossary";
 import { placeName } from "@/ui/placeName";
 import { openViewOn } from "@/ui/deskView";
 import { letterRead, LoiCounterDraft, LoiTermsGrid, loiMarketPsf, marketCounter, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
-import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
+import { SaleAcceptConfirm, buyerRecord, exchangeLine, pricedBefore } from "@/ui/panels/SaleConfirm";
 
 import { fundName } from "@/ui/kit/Owner";
 import { buyerFailed, closing, closingWords } from "@/ui/saleClose";
@@ -641,6 +641,8 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
           close={closing(game, parcels, h, top.b.price)}
           exchangeNote={exchangeLine(game, parcels, h, top.b.price)}
           contract
+          pricedM={pricedBefore(game, top.b)}
+          record={buyerRecord(game, top.b.firmId)}
           onCancel={() => setSaleAcceptConfirm(null)}
           onConfirm={() => { void takeBid(bidBbl, top.i, top.b.name); setSaleAcceptConfirm(null); }}
         />
@@ -658,7 +660,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
             ["Against asking price", overUnder(top.b.price, sale.ask), top.b.price < sale.ask ? "neg" : ""],
             [h.yrApprY === undefined && costPaid(h) > 0 ? "Against cost" : "Against appraisal", overUnder(top.b.price, apMid(bidBbl, ownedHoldingValue(game, parcels, h)))],
           ]} />
-          {top.b.note && <div className="modal-note">Buyer: {top.b.note}</div>}
+          {(top.b.note || buyerRecord(game, top.b.firmId)) && <div className="modal-note">Buyer: {[top.b.note, buyerRecord(game, top.b.firmId)].filter(Boolean).join(" ")}</div>}
           <div className="modal-actions">
             <button className="btn btn-buy" onClick={() => setSaleAcceptConfirm(key)}>
               Accept {usd(top.b.price)}

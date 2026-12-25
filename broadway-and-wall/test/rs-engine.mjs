@@ -69,6 +69,7 @@ const EXTRA = {
   isIronman: { ret: "read", args: ["state"] },
   competitorOpeningTable: { ret: "read", args: ["json", "json", "json"] },   // actions/opening.rs, asked by the new game page
   prepayPenalty: { ret: "read", args: ["json", "json", "part:indexRate,shortIndex"] },   // (paydownDue is what the page asks)
+  termsLine: { ret: "read", args: ["json"] },   // actions/standing.rs (the page words the terms itself)
   recastPayment: { ret: "read", args: ["json", "json"] },
   siteGeometry: { ret: "read", args: ["json", "json", "json", "bbl"] },
   // actions/portfolio.rs run: listStreetPortfolio(s, parcels, bbls, askOverride?)

@@ -259,6 +259,8 @@ export interface HouseholdRegister {
     wage0: number;
     /** A mainland flat's rent, a month, today: indexed by construction cost (the mainland's rent anchor, market.ts `locEff`). */
     mainRent: number;
+    /** What the same homes there let for, chained month by month: the rent the town's flats are weighed against. */
+    mainLike?: number;
     /**
      * THE MAINLAND'S RENTAL MARKET (REAL_ECONOMY_PLAN 5c, 2a; `tickMainland`):
      * its homes (weighted households' worth), the opening's homes, going rent,

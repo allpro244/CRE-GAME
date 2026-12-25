@@ -27,6 +27,29 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
                 else {bidround::land_bid_round(s,lp,recs,rec,&li,lot.as_ref(),None)};
             json!({"n":n,"bids":bids.iter().map(|b|json!({"i":b.r,"max":b.max,"bid":b.bid,"afford":b.afford.is_finite().then_some(b.afford),"plan":b.plan,"kind":b.kind})).collect::<Vec<_>>()})
         }),
+        // each firm in town and the first thing that keeps it out of the room on this deed at this ask, or the most it would
+        // pay and the most it can find ("bids", or "short" where the second is nothing)
+        "whyOut"=>on_town(s,key,|_,lp,recs,lot_for,rec|{
+            let (li,lot)=(offered(&a[0]),lot_for(rec));
+            let land=rec.class.as_str()=="land"||!(rec.bldgArea.0>0.0);
+            let view=if land {None} else {dealview::deal_view(s,lp,rec,&li.bbl,li.ask,li.cond,li.cond_idx,li.open,false,false,false)};
+            json!(s.rivals.iter().enumerate().map(|(i,r)|{
+                let m=mind::mind_of(s,r);
+                let set=|x:Option<engine_rs::state::JsNum>|x.is_some_and(|v|v.0!=0.0&&!v.0.is_nan());
+                let (mut max,mut can)=(0.0,0.0);
+                let why=if r.failedM.is_some() {"gone"} else if set(r.stressMs) {"in trouble"} else if r.homeBy.is_some()||r.sellByM.is_some() {"leaving"}
+                    else if engine_rs::state::firm_of(&s.rivals,&li.bbl)==Some(i) {"seller"}
+                    else if room::deal_room(s,r,Some(&li.bbl),None)<=0.0 {"team full"}
+                    else if !land&&room::ticket_over(s,lp,recs,r,li.ask) {"too small a deal"}
+                    else if !firmplans::box_admits(s,r,rec,view.as_ref(),&Default::default()) {"not its kind"}
+                    else {
+                        if let Some(l)=firmplans::firm_limit(s,lp,recs,r,rec,view.as_ref(),&Default::default(),lot.as_ref()) {max=l.max;}
+                        can=match &view {Some(v)=>bidround::affordable(s,lp,recs,r,v,&li.bbl,room::deal_ltv_cap(s,r),0.0),None=>room::equity_room(s,lp,recs,r,Some(&li.bbl)).max(0.0)};
+                        if !(max>0.0) {"worth nothing to it"} else if !(can>0.0) {"short"} else {"bids"}
+                    };
+                json!({"id":r.id,"capital":m.capital.as_str(),"why":why,"max":max,"can":can,"cash":r.cash.0,"reserve":room::reserve_of(s,lp,recs,r),"aum":r.aum.map_or(0.0,|v|v.0),"debt":r.debt.0})
+            }).collect::<Vec<_>>())
+        }),
         "listing"=>{
             let li=listing(&a[0]);
             json!({"reserve":tapetalk::listing_reserve(&li),"purseFloor":bidround::purse_floor(&offered(&a[0])),"voluntaryAtReserve":tapetalk::voluntary_at_reserve(&li)})

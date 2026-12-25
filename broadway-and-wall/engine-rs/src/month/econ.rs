@@ -1007,6 +1007,7 @@ pub fn tick_econ(s: &mut GameState) {
     s.econ.m = Some(s.month);
     super::market::tick_swans(s);
     super::nation::tick_nation(s);
+    super::dealview::tick_risk_ask(&mut s.econ);
     super::market::tick_industry_cycle(s);
     {
         let e = &mut s.econ;

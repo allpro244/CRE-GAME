@@ -60,7 +60,7 @@ import { cityUp, offerCity, riseNow, setRise } from "@/state/cityRise";
 import { nativeNewGame, nativeNewGameOn, setupRead } from "@/state/nativeNewGame";
 import type { TownRequest } from "@/state/townWorker";
 import { dropNativeGuess, monthOffThread, primeAhead, spanOffThread } from "@/state/simClient";
-import { benchRunSeed } from "@/godot/bench";
+import { BENCH, benchRunSeed } from "@/godot/bench";
 import { actionWaiting, runAction as dispatchAction, runEach, sayUnanswered, type Each } from "@/state/nativeActions";
 import { holdReadsForMonth, pendingNativeReads, settleReads } from "@/state/nativeReads";
 import { withReadStatus } from "@/iface/runtime";
@@ -3276,6 +3276,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         // and the town on screen is not lot for lot the one the save kept
         || (game && !sameLots(peek.town, townOf(game)))
       )) {
+        // (a new page would start the benchmark over, on top of its results)
+        if (BENCH) { toast("That save needs its city built again.", "err"); return; }
         toast(`Loading ${slotName(slot)}. Rebuilding its city first.`);
         try {
           sessionStorage.setItem(RESUME_FLAG, "1");

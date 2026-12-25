@@ -102,7 +102,7 @@ fn a_state_that_waits_answers_as_when_it_is_held() {
 #[cfg_attr(test, test)]
 fn a_marked_off_state_is_the_same_text() {
     let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("regress");
-    let mut games = 0;
+    let (mut games, mut shorter) = (0, 0);
     for f in std::fs::read_dir(&dir).unwrap().map(|f| f.unwrap().path()) {
         let name = f.file_name().unwrap().to_string_lossy().into_owned();
         if !name.ends_with(".state.json.gz") { continue; }
@@ -115,7 +115,12 @@ fn a_marked_off_state_is_the_same_text() {
         }
         let marked = engine_rs::month::held_with_cuts().unwrap();
         let (head, body) = marked.split_once('\u{1}').unwrap();
-        assert!(body == plain, "{name}: the marked-off text is not the state's");
+        // but for the empty end of a column, which is left out and said: read back, it is the state to the byte
+        let short = body.contains("\"room\":");
+        shorter += short as usize;
+        assert!(if short { body.len() < plain.len() } else { body == plain }, "{name}: the marked-off text is not the state's");
+        assert_eq!(engine_rs::state_hold(body), "");
+        assert!(engine_rs::state_held() == whole, "{name}: the marked-off text is another state");
         let state: serde_json::Value = serde_json::from_str(body).unwrap();
         let head: serde_json::Value = serde_json::from_str(head).unwrap();
         let cuts = head["cuts"].as_array().unwrap();
@@ -144,5 +149,5 @@ fn a_marked_off_state_is_the_same_text() {
             .filter(|p| !p.split('.').fold(&state, |v, k| &v[k]).is_null());
         for p in given { assert!(seen.iter().any(|x| x == p), "{name}: {p} is not marked off ({seen:?})"); }
     }
-    assert!(games > 0, "no saved games in regress/");
+    assert!(games > 0 && shorter > 0, "no saved games in regress/, or none with room in its register");
 }

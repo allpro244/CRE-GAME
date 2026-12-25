@@ -297,7 +297,7 @@ export const replacer = (_k: string, v: unknown): unknown =>
 const NONFINITE: Record<string, number> = { "\u0000NaN": NaN, "\u0000Infinity": Infinity, "\u0000-Infinity": -Infinity };
 export const reviver = (_k: string, v: unknown): unknown => {
   if (typeof v === "string") return v.charCodeAt(0) === 0 && v in NONFINITE ? NONFINITE[v] : v;
-  const t = v as { __ta?: unknown; b64?: unknown } | null;
+  const t = v as { __ta?: unknown; b64?: unknown; room?: number } | null;
   if (!t || typeof t !== "object" || typeof t.__ta !== "string" || typeof t.b64 !== "string") return v;
   const bytes = Uint8Array as typeof Uint8Array & { fromBase64?: (s: string) => Uint8Array<ArrayBuffer> };
   let u8: Uint8Array<ArrayBuffer>;
@@ -307,6 +307,8 @@ export const reviver = (_k: string, v: unknown): unknown => {
     u8 = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
   }
+  // (the empty end of a column is not sent: engine-rs state/mod.rs ROOM)
+  if (t.room !== undefined && t.room > u8.length) { const whole = new Uint8Array(t.room); whole.set(u8); u8 = whole; }
   return new (globalThis as unknown as Record<string, new (b: ArrayBuffer) => unknown>)[t.__ta](u8.buffer);
 };
 
@@ -615,7 +617,7 @@ export function dropReady(): void {
   engine?.state_next_drop?.();
 }
 /** Starts reading `text`, the next month's as the engine sent it. Nothing where the engine did not say where its fields stand. */
-export function readReady(text: string): void {
+export function readReady(text: string, done?: () => void): void {
   if (ready?.text === text) return;
   dropReady();
   const { cuts, fields, body } = wire(text);
@@ -652,10 +654,12 @@ export function readReady(text: string): void {
   ready = mine;
   const turn = () => {
     if (ready !== mine || mine.state) return;
-    try { if (!mine.read()) idle(turn); } catch { if (ready === mine) dropReady(); }
+    try { if (!mine.read()) idle(turn); else done?.(); } catch { if (ready === mine) dropReady(); }
   };
   idle(turn);
 }
+/** The next month's state, once all of it is read (to look at: it is on no screen). */
+export const readyState = (text: string | null | undefined): GameState | null => (ready && ready.text === text ? ready.state : null);
 const idle = (f: () => void) => { if (typeof requestIdleCallback === "function") requestIdleCallback(f, { timeout: 1000 }); else setTimeout(f); };
 /** The state read so, what was left of it read now, as `decodeNativeState` gives it; null where it could not be read. */
 function landReady(): GameState | null {

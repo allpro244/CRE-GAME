@@ -13,7 +13,7 @@ import type { GameState } from "@/shared/engineTypes";
 import type { AttentionItem, StopRuleData } from "@/shared/types/engine/sim";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { moneyStopsHeld, tested, testedLine } from "@/state/moneyAhead";
-import { asksNow, decodeNativeState, dropReady, dropStateText, onAsks, parseEngineJson, passedAs, readReady, replacer, sendState, statePatch } from "@/iface/runtime";
+import { asksNow, decodeNativeState, dropReady, dropStateText, onAsks, parseEngineJson, passedAs, readReady, readyState, replacer, sendState, statePatch } from "@/iface/runtime";
 
 /** One call on an engine lane (the lane bound by the caller: godot/engineClient.ts nativeEngine.call). */
 export type EngineCall = (call: string, a?: string, b?: string, n?: number, read?: boolean) => Promise<string>;
@@ -277,6 +277,25 @@ const MEMORY_SHARE = 0.25;
 const FEWEST = 3;
 /** [K] ms the lane has had nothing to do before a Year click's last month is written out too. */
 const QUIET_MS = 2000;
+/**
+ * What the screens will ask of `then` that ask `asked` of `on`: the same, but where a building for sale is asked about at
+ * its price, at its price then; and what is asked of every listing is asked of those that came.
+ */
+export function asksOn(asked: ReadonlySet<string>, on: GameState, then: GameState): string[] {
+  const now = new Map(on.listings.map((l) => [l.bbl, l.ask])), next = new Map(then.listings.map((l) => [l.bbl, l.ask]));
+  const out = new Set<string>(), each = new Map<string, number>();
+  for (const k of asked) {
+    const cut = k.indexOf("\u0001"), name = k.slice(0, cut), args = k.slice(cut + 1), bbl = /^\["([^"]+)"/.exec(args)?.[1], ask = bbl && now.get(bbl);
+    if (ask === undefined || ask === "") { out.add(k); continue; }
+    const plain = args === `["${bbl}"]`, priced = args === `["${bbl}",${ask}]`;
+    if (plain || priced) each.set(`${name}\u0001${priced ? "ask" : ""}`, (each.get(`${name}\u0001${priced ? "ask" : ""}`) ?? 0) + 1);
+    if (!next.has(bbl!)) { if (!priced) out.add(k); continue; }
+    out.add(priced ? `${name}\u0001["${bbl}",${next.get(bbl!)}]` : k);
+  }
+  // (more than half of the list: the whole of it is on the screen)
+  for (const [k, n] of each) if (n * 2 > now.size) for (const [bbl, ask] of next) if (!now.has(bbl)) out.add(k.endsWith("ask") ? `${k.slice(0, -3)}["${bbl}",${ask}]` : `${k}["${bbl}"]`);
+  return [...out];
+}
 /** [K] The reads one message asks at most, and how few are not worth one. */
 const ASKS_MOST = 6000, ASKS_FEW = 20;
 /** A month played ahead: the key its state waits under in the engine, once it is `lent`; whether it cut lots; its text once it has come (null: asked for). */
@@ -368,7 +387,7 @@ export class MonthsAhead {
     const text = this.steps.get(this.at + 1)?.text;
     if (!text || !this.alive) return;
     onAsks(() => this.foresee());
-    readReady(text);
+    readReady(text, () => this.foresee());
     this.foresee();
   }
   /** Nothing of it is wanted any more, the lots it cut in the lane's town least of all. */
@@ -419,7 +438,10 @@ export class MonthsAhead {
   private foresee(): void {
     const n = this.at + 1, step = this.steps.get(n), on = this.on;
     if (this.foreseen || !this.alive || !step?.text || step.cut || on.gameOver) return;
-    const want = [...asksNow(on)].filter((k) => !step.said.has(k) && !step.tried.has(k)).slice(0, ASKS_MOST);
+    // (once its listings are known: half of what a list of them asks names a price, and prices move)
+    const then = readyState(step.text);
+    if (!then) return;
+    const want = asksOn(asksNow(on), on, then).filter((k) => !step.said.has(k) && !step.tried.has(k)).slice(0, ASKS_MOST);
     if (want.length < ASKS_FEW) return;
     for (const k of want) step.tried.add(k);
     this.foreseen = (async () => {

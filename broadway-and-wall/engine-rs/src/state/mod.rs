@@ -92,8 +92,8 @@ const CUT_MARK: &str = "\u{1}cut";
 pub fn text_with_cuts(s: &types::GameState) -> Result<String, String> {
     let said = |e: serde_json::Error| format!("write: {e}");
     let big: Vec<(&str, Box<dyn Fn() -> serde_json::Result<String> + Sync + '_>)> = vec![
-        ("\"households\",\"a\"", Box::new(|| serde_json::to_string(&s.households.as_ref().and_then(|h| h.a.as_ref())))),
-        ("\"economy\"", Box::new(|| serde_json::to_string(&s.economy))),
+        ("\"households\",\"a\"", Box::new(|| without_room(&s.households.as_ref().and_then(|h| h.a.as_ref())))),
+        ("\"economy\"", Box::new(|| without_room(&s.economy))),
         ("\"econ\",\"streetRolls\"", Box::new(|| serde_json::to_string(&s.econ.streetRolls))),
         ("\"econ\",\"flatRolls\"", Box::new(|| serde_json::to_string(&s.econ.flatRolls))),
     ];
@@ -596,18 +596,38 @@ pub fn b64_decode(s: &str) -> Result<Vec<u8>, String> {
 
 impl Serialize for TypedArray {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let mut m = s.serialize_map(Some(2))?;
+        let (mut m, b) = (s.serialize_map(None)?, self.to_bytes());
         m.serialize_entry("__ta", self.name())?;
-        m.serialize_entry("b64", &b64_encode(&self.to_bytes()))?;
+        let used = if ROOM.get() { b.iter().rposition(|x| *x != 0).map_or(0, |i| i + 1) } else { b.len() };
+        // (an array nearly full goes as it is)
+        if b.len() - used < 64 { m.serialize_entry("b64", &b64_encode(&b))?; return m.end(); }
+        m.serialize_entry("b64", &b64_encode(&b[..used]))?;
+        m.serialize_entry("room", &b.len())?;
         m.end()
     }
+}
+thread_local! {
+    /// THE ROOM A COLUMN KEEPS FOR WHAT IS TO COME IS NOT WRITTEN OUT on its way to the page (`text_with_cuts`): the household
+    /// register's columns double when they are full, so up to half of them is zeros. They end in `"room"`, the bytes the
+    /// whole array has, and whoever reads one puts the zeros back: it is the same array there. A state's own text
+    /// (`state_held`, a saved file) is written whole, as ever.
+    static ROOM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+/// `v`'s JSON with the empty end of every array left out.
+fn without_room<T: Serialize>(v: &T) -> serde_json::Result<String> {
+    struct Off;
+    impl Drop for Off { fn drop(&mut self) { ROOM.set(false); } }
+    let _off = Off;
+    ROOM.set(true);
+    serde_json::to_string(v)
 }
 impl<'de> Deserialize<'de> for TypedArray {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
-        struct Wire { __ta: String, b64: String }
+        struct Wire { __ta: String, b64: String, #[serde(default)] room: usize }
         let w = Wire::deserialize(d)?;
-        let b = b64_decode(&w.b64).map_err(serde::de::Error::custom)?;
+        let mut b = b64_decode(&w.b64).map_err(serde::de::Error::custom)?;
+        if b.len() < w.room { b.resize(w.room, 0); }
         Ok(TypedArray::from_bytes(&w.__ta, b))
     }
 }

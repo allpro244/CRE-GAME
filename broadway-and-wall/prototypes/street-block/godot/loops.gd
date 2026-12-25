@@ -24,7 +24,8 @@ const ACC := 1.9                     # m/s2, pulling away
 const BRAKE := 2.8                   # m/s2, stopping
 const CLEAR := 2.1                   # metres, bumper to bumper at a standstill
 const HEADWAY := 2.1                 # seconds between the cars of a platoon through a green
-const LONG := 5000.0                 # metres
+const STOPS_M := 250.0               # metres from one bus stop to the next, at the least
+const LONG := 3000.0                 # metres
 const SHORT := 9.0                   # metres: a stretch between two junctions no car could stand in
 
 var G                                # traffic.gd
@@ -37,9 +38,13 @@ var demand := PackedFloat32Array()   # per edge, 0-1
 var route := PackedFloat32Array()
 var drive := PackedFloat32Array()
 var slots: Array = []
+var waits: Array = []                # where the buses wait, out of traffic.gd's stops
 var stats := {}
 var _cross: Array = []
+var _open := PackedByteArray()       # per lane: a car could drive it (a one-way street: either way, until one is taken)
+var _solo := PackedByteArray()       # per edge: only one way at a time
 var _right := {}                     # junction -> [its four arriving lanes, the lane on the right of each]
+var back := PackedFloat32Array()     # per lane: how much further back than its line the first car stops
 var part := PackedByteArray()        # per lane: the half of the green it has, 1 or 2; 0: all of it
 var _out: Array = []                 # one result per loop (filled on a worker thread)
 var _seed := 1
@@ -52,14 +57,20 @@ func plan(g, dem: PackedFloat32Array, sd: int) -> void:
 	_seed = sd
 	var t0 := Time.get_ticks_msec()
 	_lanes()
-	for pass2 in 6:
+	_fill()
+	for pass2 in 8:
 		_join()
+		if _cross.is_empty() and pass2 < 7:
+			_cross = _in_the_way()
 		if _cross.is_empty():
 			break
 		for l in _cross:
+			_open[l] = 0                     # (not to be tried again)
 			if alive[l]:
 				_kill(l)
 		_even()
+		if pass2 < 5:
+			_fill()
 	_break_up()
 	_follow()
 	stats["plan_ms"] = Time.get_ticks_msec() - t0
@@ -69,6 +80,220 @@ func plan(g, dem: PackedFloat32Array, sd: int) -> void:
 # (on a worker thread: reads the plan, writes only its own place in _out)
 func drive_loop(i: int) -> void:
 	_out[i] = _drive_loop(i)
+
+
+# ------------------------------------------------------------------ no two bodies in one place
+# The laps are laid out loop by loop; where two loops come near each other (a truck on a narrow street, a bus that swings
+# out, a queue that stands in the way round a corner) two bodies could still meet. Every laps' second of the one cycle there is
+# is looked at here, once. What would touch becomes a smaller vehicle, and only if that is not enough does it stay at home.
+var body := {}                       # model -> [half its length, half its width, half its wheelbase, how far left it keeps] (flow.gd)
+const AIR := 0.12                    # metres kept between any two
+const SMALLER := {"car_truck": ["car_van", "car_van"], "car_bus": ["car_van", "car_van"], "car_van": ["car_sedan", "car_hatch"], "car_sedan": ["car_hatch", "car_hatch"]}
+
+func settle() -> void:
+	var t0 := Time.get_ticks_msec()
+	var all := []                        # [the slot, its loop's path, metres round, half as long and as wide as the larger of its two models]
+	for li in _out.size():
+		var o = _out[li]
+		if o == null or o.is_empty():
+			continue
+		for s: Dictionary in o["slots"]:
+			all.append([s, o["path"], o["len"], maxf(body[s["a"]][0], body[s["b"]][0]), maxf(body[s["a"]][1], body[s["b"]][1]), li])
+	var tight := _tight()
+	# whoever comes near enough, each second: the bodies as long as the way they go in it
+	var near := {}                       # Vector2i(slot, slot) -> [the seconds, with each one's second of its lap]
+	for sec in int(CYCLE):
+		var cells := {}
+		for i in all.size():
+			var it: Array = all[i]
+			var s: Dictionary = it[0]
+			var path: PackedFloat32Array = it[1]
+			var lap: PackedFloat32Array = s["lap"]
+			var hot: PackedByteArray = tight[it[5]]
+			var ph := fposmod(sec - s["t0"], CYCLE)
+			for w: int in s["n"]:
+				var k := w * int(CYCLE) + ph
+				var j := int(k) * 2
+				var at := fposmod(lerpf(lap[j], lap[j + 2], k - int(k)), it[2]) / STEP
+				if hot[int(at)] == 0:
+					continue
+				var b := int(at) * 2
+				var p := Vector2(path[b], path[b + 1])
+				var d := Vector2(path[b + 2], path[b + 3]) - p
+				p += d * (at - int(at))
+				var me := [i, k, p, d.normalized(), it[3] + 0.6 + (lap[j + 2] - lap[j]) * 0.5, it[4] + 0.45, at * STEP]
+				var cx := floori(p.x / 16.0); var cy := floori(p.y / 16.0)
+				for dx in 3:
+					for dy in 3:
+						var there = cells.get((cx + dx - 1) * 100003 + cy + dy - 1)
+						if there != null:
+							for o: Array in there:
+								var v: Vector2 = o[2] - p
+								var r: float = me[4] + o[4]
+								if v.length_squared() >= r * r + 4.0:
+									continue
+								if all[o[0]][5] == it[5] and (o[3] as Vector2).dot(me[3]) > 0.8:
+									# (in one line, a step apart: no need to look closer)
+									var gap := absf(o[6] - me[6])
+									gap = minf(gap, it[2] - gap)
+									if gap < 30.0 and gap > it[3] + all[o[0]][3] + 1.2:
+										continue
+								if G._sat([p, me[3], me[4], me[5]], [o[2], o[3], o[4], o[5]]):
+									var key := Vector2i(o[0], i)
+									if not near.has(key):
+										near[key] = []
+									near[key].append([o[1], k])
+				var c := cx * 100003 + cy
+				if cells.has(c): cells[c].append(me)
+				else: cells[c] = [me]
+	# those that do touch
+	var bad := []
+	for key: Vector2i in near:
+		if _touch(all[key.x], all[key.y], near[key]):
+			bad.append(key)
+	stats["touching"] = bad.size()
+	stats["smaller"] = 0
+	var worst := {}                      # slot -> how many it cannot get by
+	var left := []
+	for key: Vector2i in bad:
+		var a: Array = all[key.x]; var b: Array = all[key.y]
+		while _touch(a, b, near[key]):
+			# (the longer of the two first)
+			var one: Array = a if a[3] >= b[3] else b
+			if not SMALLER.has(one[0]["a"]):
+				one = b if one == a else a
+			if not SMALLER.has(one[0]["a"]) or key.x == key.y and a[0]["a"] == "car_bike":
+				left.append(key)
+				worst[key.x] = worst.get(key.x, 0) + 1
+				worst[key.y] = worst.get(key.y, 0) + 1
+				break
+			var to: Array = SMALLER[one[0]["a"]]
+			one[0]["a"] = to[0]; one[0]["b"] = to[1]
+			one[3] = maxf(body[to[0]][0], body[to[1]][0]); one[4] = maxf(body[to[0]][1], body[to[1]][1])
+			stats["smaller"] += 1
+	var out := {}
+	while true:
+		left = left.filter(func(key): return not out.has(key.x) and not out.has(key.y))
+		if left.is_empty():
+			break
+		worst = {}
+		for key in left:
+			for i in ([key.x, key.y] if key.x != key.y else [key.x]):
+				worst[i] = worst.get(i, 0.0) + 1.0 / all[i][0]["n"]
+		var most := -1
+		for i in worst:
+			if most < 0 or worst[i] > worst[most] or (worst[i] == worst[most] and i > most):
+				most = i
+		out[most] = true
+	var gone := 0
+	for i in out:
+		gone += all[i][0]["n"]
+		all[i][0]["out"] = true
+	for o in _out:
+		if o != null and not o.is_empty():
+			o["slots"] = o["slots"].filter(func(s): return not s.has("out"))
+	stats["at_home"] = gone
+	stats["settle_ms"] = Time.get_ticks_msec() - t0
+
+
+# Per loop, per step of its path: is another way, or the same one on another stretch, so near that the widest two could touch?
+# (or will the nose of a bus be there within the second)
+const TIGHT := 3.0                   # metres
+const SWING := 4.6                   # the same in a bend: a bus cuts across it
+func _tight() -> Array:
+	var cells := {}                      # SWING's cell -> [loop, step, loop, step...]
+	var out := []
+	for li in _out.size():
+		var hot := PackedByteArray()
+		var o = _out[li]
+		if o != null and not o.is_empty() and not o["slots"].is_empty():
+			var path: PackedFloat32Array = o["path"]
+			hot.resize(path.size() / 2)
+			for t in path.size() / 2 - 3:
+				var c := floori(path[t * 2] / SWING) * 100003 + floori(path[t * 2 + 1] / SWING)
+				if cells.has(c): cells[c].append_array([li, t])
+				else: cells[c] = [li, t]
+		out.append(hot)
+	var marks := []                      # loop, step: the ones found
+	for li in _out.size():
+		if out[li].is_empty():
+			continue
+		var path: PackedFloat32Array = _out[li]["path"]
+		var nt: int = out[li].size() - 3
+		for t in nt:
+			var x := path[t * 2]; var y := path[t * 2 + 1]
+			var a := posmod(t - 4, nt) * 2; var b := (t + 4) % nt * 2
+			var ux := x - path[a]; var uy := y - path[a + 1]; var wx := path[b] - x; var wy := path[b + 1] - y
+			var r := SWING * SWING if absf(ux * wy - uy * wx) > 6.0 or ux * wx + uy * wy < 0.0 else TIGHT * TIGHT
+			var c := floori(x / SWING) * 100003 + floori(y / SWING)
+			var found := r > TIGHT * TIGHT     # (in a bend even two of one platoon come nearer than their way round tells)
+			for n: int in [c, c - 1, c + 1, c - 100003, c + 100003, c - 100004, c + 100004, c - 100002, c + 100002]:
+				var there = cells.get(n)
+				if there == null:
+					continue
+				for k in range(0, there.size(), 2):
+					var far := absi(there[k + 1] - t)
+					if there[k] == li and mini(far, nt - far) < 7:
+						continue
+					var o: PackedFloat32Array = _out[there[k]]["path"]
+					var dx := o[there[k + 1] * 2] - x; var dy := o[there[k + 1] * 2 + 1] - y
+					if dx * dx + dy * dy < r:
+						found = true
+						if r > TIGHT * TIGHT:
+							marks.append(there[k]); marks.append(there[k + 1])
+						else:
+							break
+				if found and r <= TIGHT * TIGHT:
+					break
+			if found:
+				marks.append(li); marks.append(t)
+	var by := {}
+	for i in range(0, marks.size(), 2):
+		if not by.has(marks[i]):
+			by[marks[i]] = {}
+		by[marks[i]][marks[i + 1]] = true
+	for li in by:
+		var hot: PackedByteArray = out[li]
+		var nt := hot.size() - 3
+		for t in by[li]:
+			for k in range(-6, 7):
+				hot[posmod(t + k, nt)] = 1
+		for k in 3:
+			hot[nt + k] = hot[k]
+		out[li] = hot
+	return out
+
+
+# do two slots' bodies meet at any of these moments, or within half a second of one?
+func _touch(a: Array, b: Array, when: Array) -> bool:
+	for w in when:
+		for q in 5:
+			var dt := (q - 2) * 0.25
+			if G._sat(_box(a, w[0] + dt), _box(b, w[1] + dt)):
+				return true
+	return false
+
+
+# where the body of a slot is at second k of its lap (flow.gd place_at)
+func _box(it: Array, k: float) -> Array:
+	var s: Dictionary = it[0]
+	var lap: PackedFloat32Array = s["lap"]
+	k = fposmod(k, s["n"] * CYCLE)
+	var u := k - int(k)
+	var j := int(k) * 2
+	var u2 := u * u; var u3 := u2 * u
+	var at := lap[j] * (2.0 * u3 - 3.0 * u2 + 1.0) + lap[j + 1] * (u3 - 2.0 * u2 + u) + lap[j + 2] * (3.0 * u2 - 2.0 * u3) + lap[j + 3] * (u3 - u2)
+	var size: Array = body[s["a"]]
+	var q1 := _spot(it, at + size[2]); var q0 := _spot(it, at - size[2])
+	var d := (q1 - q0).normalized()
+	return [(q0 + q1) * 0.5 - Vector2(d.y, -d.x) * size[3], d, it[3] + AIR * 0.5, it[4] + AIR * 0.5]
+
+
+func _spot(it: Array, at: float) -> Vector2:
+	var path: PackedFloat32Array = it[1]
+	var f := fposmod(at, it[2]) / STEP
+	var b := int(f) * 2
+	return Vector2(path[b], path[b + 1]).lerp(Vector2(path[b + 2], path[b + 3]), f - int(f))
 
 
 # the loops' paths and laps, one after the other, into route and drive
@@ -87,6 +312,8 @@ func gather() -> void:
 			drive.append_array(s["lap"])
 			s.erase("lap")
 			slots.append(s)
+		if o.has("waits") and o["slots"].any(func(q): return q["a"] == "car_bus"):
+			waits.append_array(o["waits"])
 		for k in o["stats"]:
 			stats[k] = stats.get(k, 0) + o["stats"][k]
 	_out = []
@@ -105,6 +332,8 @@ func _kill(l: int) -> void:
 	alive[l] = 0
 	ins[_head(l)].erase(l)
 	outs[_tail(l)].erase(l)
+	_moved[_head(l)] = true
+	_moved[_tail(l)] = true
 
 
 func _lanes() -> void:
@@ -112,6 +341,8 @@ func _lanes() -> void:
 	alive.resize(ne * 4)
 	next.resize(ne * 4)
 	next.fill(-1)
+	_open.resize(ne * 4)
+	_solo.resize(ne)
 	for i in G.node_pos.size():
 		ins.append([])
 		outs.append([])
@@ -123,17 +354,19 @@ func _lanes() -> void:
 			stood[c] = []
 		stood[c].append(q)
 	for e in ne:
+		var way: int = G.e_one[e]
+		if way < 0 and G._lane_off(e, 0, 0, 0.0) + G._lane_off(e, 1, 0, 0.0) < 2.1:
+			# (a two-way street with no room for two to pass: one way after all)
+			var d: Vector2 = G.node_pos[G.e_b[e]] - G.node_pos[G.e_a[e]]
+			way = 1 if d.y > 0.0 or (d.y == 0.0 and d.x > 0.0) else 0
+		_solo[e] = 1 if way >= 0 else 0
 		for f in 2:
-			if e < G.e_one.size() and G.e_one[e] >= 0 and G.e_one[e] != f:
-				continue
-			if G.e_one[e] < 0 and G._lane_off(e, 0, 0, 0.0) + G._lane_off(e, 1, 0, 0.0) < 2.1:
-				# (a two-way street with no room for two to pass: one way after all)
-				var d: Vector2 = G.node_pos[G.e_b[e]] - G.node_pos[G.e_a[e]]
-				if (f == 1) != (d.y > 0.0 or (d.y == 0.0 and d.x > 0.0)):
-					continue
 			for k in G.e_lanes[e]:
 				var l: int = (e * 2 + f) * 2 + k
 				if _blocked(l, stood):
+					continue
+				_open[l] = 1
+				if way >= 0 and way != f:
 					continue
 				alive[l] = 1
 				ins[_head(l)].append(l)
@@ -175,6 +408,154 @@ func _even() -> void:
 		if alive[l]:
 			km += G.e_len[l >> 2]
 	stats["used_km"] = km / 1000.0
+
+
+func _revive(l: int) -> void:
+	alive[l] = 1
+	ins[_head(l)].append(l)
+	outs[_tail(l)].append(l)
+
+
+# may cars start using this lane? (on a street with room for one way only, not against those that use it)
+func _spare(l: int) -> bool:
+	return _open[l] == 1 and alive[l] == 0 and (_solo[l >> 2] == 0 or (alive[l ^ 2] == 0 and alive[l ^ 3] == 0))
+
+
+# Lanes left empty are put to use: any way round that closes, over empty lanes and back along ones in use (those are then
+# given up), leaves every junction with as many lanes in as out. It is taken where it wins more metres than it gives up.
+# So a one-way street runs whichever way its neighbours need it to.
+func _fill() -> void:
+	if _dead.is_empty():
+		_dead_ends()
+	var order := []
+	for l in _open.size():
+		if _spare(l) and _dead[l >> 2] == 0 and (_tried[l] == 0 or _moved.has(_head(l)) or _moved.has(_tail(l))):
+			order.append(l)
+			_tried[l] = 1
+	_moved = {}
+	order.sort_custom(func(a, b): return G.e_len[a >> 2] > G.e_len[b >> 2] or (G.e_len[a >> 2] == G.e_len[b >> 2] and a < b))
+	for round2 in 2:
+		var won := false
+		for l in order:
+			if _spare(l) and _close(l):
+				won = true
+		if not won:
+			break
+	var km := 0.0
+	for l in alive.size():
+		if alive[l]:
+			km += G.e_len[l >> 2]
+	stats["used_km"] = km / 1000.0
+
+
+var _dead := PackedByteArray()       # per edge: it leads nowhere but back
+var _tried := PackedByteArray()      # per lane: _fill has been there
+var _moved := {}                     # junctions that lost a lane since
+func _dead_ends() -> void:
+	_dead.resize(_solo.size())
+	_tried.resize(_open.size())
+	var left := PackedInt32Array()
+	var todo := []
+	for v in G.node_edges.size():
+		left.append(G.node_edges[v].size())
+		if left[v] == 1:
+			todo.append(v)
+	while not todo.is_empty():
+		var v: int = todo.pop_back()
+		for e: int in G.node_edges[v]:
+			if _dead[e] == 0:
+				_dead[e] = 1
+				var w: int = G.e_b[e] if G.e_a[e] == v else G.e_a[e]
+				left[w] -= 1
+				if left[w] == 1:
+					todo.append(w)
+
+
+# the cheapest way back from the end of lane l0 to its start, taken if it is worth it
+const FILL_STEP := 25.0              # metres: how finely the ways back are told apart
+const FILL_MOST := 60                # steps: no way back longer than this is looked for
+func _close(l0: int) -> bool:
+	var goal := _tail(l0)
+	var from := {_head(l0): l0}          # junction -> the lane it was reached by
+	var at := {_head(l0): 0}
+	var ring := []
+	ring.resize(FILL_MOST + 1)
+	for i in ring.size():
+		ring[i] = []
+	ring[0].append(_head(l0))
+	var done := {}
+	var found := false
+	for far in FILL_MOST + 1:
+		var i := 0
+		while i < ring[far].size() and not found:
+			var v: int = ring[far][i]
+			i += 1
+			if done.has(v):
+				continue
+			done[v] = true
+			if v == goal:
+				found = true
+				break
+			var by: int = from[v]
+			for e: int in G.node_edges[v]:
+				if e == by >> 2 or _dead[e] == 1:
+					continue
+				var b_end: bool = G.e_b[e] == v
+				var w: int = G.e_a[e] if b_end else G.e_b[e]
+				if done.has(w):
+					continue
+				var best := -1
+				var cost := 1 + int(G.e_len[e] * 0.2 / FILL_STEP)
+				for k in 2:                  # an empty lane out of here ...
+					var l: int = (e * 2 + (0 if b_end else 1)) * 2 + k
+					if best < 0 and _spare(l):
+						best = l
+				if best < 0:                 # ... or one that comes in, given up
+					cost = 1 + int(G.e_len[e] * 1.2 / FILL_STEP)
+					for k in [1, 0]:
+						var l: int = (e * 2 + (1 if b_end else 0)) * 2 + k
+						if best < 0 and alive[l]:
+							best = l
+				if best < 0 or far + cost > FILL_MOST or at.get(w, 9999) <= far + cost:
+					continue
+				from[w] = best
+				at[w] = far + cost
+				ring[far + cost].append(w)
+		if found:
+			break
+	if not found:
+		return false
+	var way := [l0]
+	var v := goal
+	var gain: float = G.e_len[l0 >> 2]
+	while v != _head(l0):
+		var l: int = from[v]
+		way.append(l)
+		gain += -G.e_len[l >> 2] if alive[l] else G.e_len[l >> 2]
+		v = _head(l) if alive[l] else _tail(l)
+	if gain < 20.0:
+		return false
+	for l in way:
+		if alive[l]: _kill(l)
+		else: _revive(l)
+	for l in way:
+		if not _flows(_head(l)) or not _flows(_tail(l)):
+			for m in way:
+				if alive[m]: _kill(m)
+				else: _revive(m)
+			return false
+	return true
+
+
+# can everything that comes to this junction go on without turning back on itself?
+func _flows(v: int) -> bool:
+	for l in ins[v]:
+		var a := 0; var b := 0
+		for m in ins[v]: a += int(m >> 2 == l >> 2)
+		for m in outs[v]: b += int(m >> 2 != l >> 2)
+		if a > b:
+			return false
+	return true
 
 
 # a lane that could only turn back at its end (a dead end), or be come into by turning back, is
@@ -345,6 +726,73 @@ func _join() -> void:
 	stats["crossing"] = crossing
 
 
+# Junctions a few metres apart, and streets that part at a narrow angle, know nothing of each other's lights. Where a way
+# round one comes within a body's width of a lane or a way round another, one of the two has to go: the lane of the shorter
+# street. Only a car that would stand at its stop line in somebody's way round moves back to where it does not.
+const BODY := 1.3                   # metres between the middles of two lanes, at the least
+func _in_the_way() -> Array:
+	var cells := {}                      # 12 m cell -> [[a, b, lane, how far it is to the lane's stop line (< 0: past it, in the junction)]]
+	back.resize(next.size())
+	back.fill(0.0)
+	var out := {}
+	var pushed := 0
+	for pass3 in 2:                      # (the lanes first, then the ways round against them and each other)
+		for l in next.size():
+			if not alive[l] or next[l] < 0:
+				continue
+			var e: int = l >> 2; var f: int = (l >> 1) & 1
+			var L: float = G.e_len[e]
+			var s0: float = minf(_round(e, f == 0) + 2.3, L * 0.45)
+			var s1: float = L - minf(_round(e, f == 1) + 1.2, L * 0.45)
+			var p1: Array = G._lane_pt(e, f, l & 1, s1, 0.0)
+			var pts := PackedVector2Array()
+			if pass3 == 0:
+				var n := maxi(1, int(ceil((s1 - s0) / 10.0)))
+				for i in n + 1:
+					pts.append((p1[0] as Vector2) - (p1[1] as Vector2) * (s1 - s0) * (1.0 - float(i) / n))
+			else:
+				var e2: int = next[l] >> 2; var f2: int = (next[l] >> 1) & 1
+				var p2: Array = G._lane_pt(e2, f2, next[l] & 1, minf(_round(e2, f2 == 0) + 2.3, G.e_len[e2] * 0.45), 0.0)
+				for i in 6:
+					pts.append(_bend(p1, p2, i / 5.0))
+			for i in pts.size() - 1:
+				var a := pts[i]; var b := pts[i + 1]
+				var mid := (a + b) * 0.5
+				var to_go := (s1 - s0) * (1.0 - float(i + 1) / (pts.size() - 1)) if pass3 == 0 else -1.0 - i
+				var c := Vector2i(floori(mid.x / 12.0), floori(mid.y / 12.0))
+				for dx in [-1, 0, 1]:
+					for dy in [-1, 0, 1]:
+						for o: Array in cells.get(c + Vector2i(dx, dy), []):
+							var m: int = o[2]
+							if m == l or out.has(l) or out.has(m) or m >> 2 == e or next[l] == m or next[m] == l:
+								continue
+							if pass3 == 1 and _head(m) == _head(l) and o[3] < 0.0 and G.node_edges[_head(l)].size() >= 3:
+								continue     # (the lights, or the halves of a green, keep these apart)
+							if pass3 == 1 and next[l] >> 2 == m >> 2 and o[3] >= 0.0:
+								continue     # (beside the lane it turns into)
+							var q := Geometry2D.get_closest_points_between_segments(a, b, o[0], o[1])
+							if q[0].distance_to(q[1]) >= BODY:
+								continue
+							if pass3 == 1 and o[3] >= 0.0:
+								if _tail(m) == _head(l):
+									continue     # (out of the same junction: they wait for each other's green)
+								# a lane in the way round of l: can what waits in it wait further back?
+								var far: float = o[3] + (q[1] as Vector2).distance_to(o[1]) + 2.4
+								var len2: float = G.e_len[m >> 2]
+								if _head(m) == _head(l) and far < 16.0 and len2 * 0.55 - far > 12.0:
+									if far > back[m]:
+										pushed += 1
+										back[m] = far
+									continue
+							out[l if G.e_len[e] <= G.e_len[m >> 2] else m] = true
+				if not cells.has(c):
+					cells[c] = []
+				cells[c].append([a, b, l, to_go])
+	stats["in_the_way"] = stats.get("in_the_way", 0) + out.size()
+	stats["set_back"] = pushed
+	return out.keys()
+
+
 func _cost(v: int, a: Array, pa: Array, pb: Array, one: Array, to: Array, lit: bool) -> float:
 	var c := 0.0
 	var n := to.size()
@@ -387,6 +835,85 @@ func _break_up() -> void:
 			for i in 4:
 				next[a[i]] = old[i]
 	stats["turned"] = turned
+	var done := {}
+	stats["split"] = 0
+	for l in next.size():
+		if alive[l] and next[l] >= 0 and not done.has(l):
+			for m in _ring_of(l):
+				done[m] = true
+			_split(l)
+
+
+func _ring_of(l0: int) -> PackedInt32Array:
+	var out := PackedInt32Array([l0])
+	var l := next[l0]
+	while l >= 0 and l != l0 and out.size() < next.size():
+		out.append(l)
+		l = next[l]
+	return out
+
+
+# What is still too long is cut where it comes through one junction twice: the two ways through swap where they lead to,
+# if neither then crosses a way that is green with it, and it is two loops. As near the middle as can be, then again.
+func _split(l0: int) -> void:
+	var todo := [l0]
+	while not todo.is_empty():
+		var lp := _ring_of(todo.pop_back())
+		var upto := PackedFloat32Array([0.0])
+		for l in lp:
+			upto.append(upto[-1] + G.e_len[l >> 2])
+		var all := upto[lp.size()]
+		if all < LONG:
+			continue
+		var here := {}                   # junction -> where in the loop it is come to
+		for i in lp.size():
+			var v := _head(lp[i])
+			if not here.has(v):
+				here[v] = []
+			here[v].append(i)
+		var tries := []
+		for v in here:
+			var h: Array = here[v]
+			for x in h.size():
+				for y in range(x + 1, h.size()):
+					var half: float = upto[h[y] + 1] - upto[h[x] + 1]
+					if minf(half, all - half) > maxf(300.0, all * 0.04):
+						tries.append([absf(half - all * 0.5), lp[h[x]], lp[h[y]], v])
+		tries.sort_custom(func(p, q): return p[0] < q[0] or (p[0] == q[0] and p[1] < q[1]))
+		for t in tries:
+			if _swap(t[3], t[1], t[2]):
+				stats["split"] += 1
+				todo.append(t[1]); todo.append(t[2])
+				break
+
+
+# arriving lanes a and b of junction v take each other's way out, if both can
+func _swap(v: int, a: int, b: int) -> bool:
+	if part[a] > 0 or part[b] > 0:
+		return false
+	var li: Array = ins[v]
+	var pa := []; var pb := []
+	var to := range(li.size())
+	for l in li:
+		var e: int = l >> 2; var f: int = (l >> 1) & 1
+		pa.append(G._lane_pt(e, f, l & 1, G.e_len[e] - G._sb(e, f == 1), 0.0))
+		var n: int = next[l]
+		if l == a: n = next[b]
+		elif l == b: n = next[a]
+		e = n >> 2; f = (n >> 1) & 1
+		pb.append(G._lane_pt(e, f, n & 1, G._sb(e, f == 0), 0.0))
+	var lit: bool = G.node_edges[v].size() >= 3
+	for l in [a, b]:
+		var i := li.find(l)
+		var n: int = next[b] if l == a else next[a]
+		if n >> 2 == l >> 2 or absf((pa[i][1] as Vector2).angle_to(pb[i][1])) > 2.2:
+			return false
+		for j in li.size():
+			# (where there is no light, no two ways may cross at all)
+			if j != i and (_meet(v, li, pa, pb, to, i, j) if lit else Geometry2D.segment_intersects_segment(pa[i][0], pb[i][0], pa[j][0], pb[j][0]) != null):
+				return false
+	var x := next[a]; next[a] = next[b]; next[b] = x
+	return true
 
 
 # metres round the longest of the loops these lanes are on
@@ -439,6 +966,7 @@ func _drive_loop(li: int) -> Dictionary:
 	var want := 0.0
 	var room := INF
 	var halts := PackedFloat32Array()    # where a bus stops: metres along the path, its middle
+	var h_by := []                       # (its place in G.stops)
 	var h_at := PackedInt32Array()       # (and the point it is that far past)
 	for k in lp.size():
 		var l: int = lp[k]
@@ -450,17 +978,20 @@ func _drive_loop(li: int) -> Dictionary:
 		var s1: float = L - minf(_round(e, f == 1) + 1.2, L * 0.45)
 		var p0: Array = G._lane_pt(e, f, l & 1, s0, 0.0)
 		var p1: Array = G._lane_pt(e, f, l & 1, s1, 0.0)
+		var wait := back[l] if back[l] < s1 - s0 - 6.0 else 0.0
 		pts.append(p0[0]); lim.append(v)
-		if e % 2 == 0 and s1 - s0 > 45.0:
-			# (every other street, a bus's length past the junction it comes from: further on, the queue
-			# at the next light would stand where it has to stop)
-			pts.append((p0[0] as Vector2) + (p0[1] as Vector2) * 13.0); lim.append(v)
+		var stop = G.stops.get(l >> 1) if l & 1 == G.e_lanes[e] - 1 else null      # (the lane along the kerb)
+		if stop != null and stop[0] > s0 + 1.0 and stop[0] < s1 - 14.0:
+			pts.append((p0[0] as Vector2) + (p0[1] as Vector2) * (stop[0] - s0)); lim.append(v)
+			h_by.append(stop)
 			h_at.append(pts.size() - 1)
+		if wait > 0.0:
+			pts.append((p1[0] as Vector2) - (p1[1] as Vector2) * wait); lim.append(v)
 		pts.append(p1[0]); lim.append(v)
 		var nd := _head(l)
 		if G.node_edges[nd].size() >= 3:
 			var half := part[l]
-			g_at.append([pts.size() - 1, G._group(nd, e) * 30.0 + (13.0 if half == 2 else 0.0), 0, [GREEN, 11.0, 12.0][half]])
+			g_at.append([pts.size() - (2 if wait > 0.0 else 1), G._group(nd, e) * 30.0 + (13.0 if half == 2 else 0.0), 0, [GREEN, 11.0, 12.0][half]])
 		var e2: int = nx >> 2; var f2: int = (nx >> 1) & 1
 		var p2: Array = G._lane_pt(e2, f2, nx & 1, minf(_round(e2, f2 == 0) + 2.3, G.e_len[e2] * 0.45), 0.0)
 		var bend := absf(p1[1].angle_to(p2[1]))
@@ -533,21 +1064,50 @@ func _drive_loop(li: int) -> Dictionary:
 		var kinds := []
 		for j in n:
 			kinds.append(_kinds(rng, room))
-		if n > 1 and room > 2.95 and rng.randf() < 0.6:
-			kinds[-1] = ["car_bus", "car_bus", 12.0]      # (a bus too: it can wait at its stops, and hold nobody up)
+		if n > 1 and room > 2.55 and not halts.is_empty():
+			kinds[-1] = ["car_bus", "car_bus", 12.0]      # (a bus where there are stops: it can wait at them, and hold nobody up)
 		elif n > 1 and rng.randf() < 0.5:
 			kinds[-1] = ["car_bike", "car_bike", 1.9]     # (a cyclist brings up the rear, and holds nobody up)
 		var g := _platoon(line, grp, green, past, vl, L, kinds, halts)
 		if got.is_empty() or g["xs"].size() * g["n"] > got["xs"].size() * got["n"]:
 			got = g
+	# far from enough: again with short cars only, which get through a green sooner
+	if got["xs"].size() * got["n"] < want * 0.85:
+		for n in range(ask, got["xs"].size(), -1):
+			var kinds := []
+			for j in n:
+				kinds.append(_kinds(rng, 0.0))
+				if kinds[j][2] > 5.0:
+					kinds[j] = ["car_sedan", "car_hatch", 5.0]
+			var g := _platoon(line, grp, green, past, vl, L, kinds, halts)
+			if g["xs"].size() * g["n"] > got["xs"].size() * got["n"]:
+				got = g
 	if got["xs"].is_empty():
 		return out
+	# a bus that never gets time to wait anywhere is a van instead; where the others wait there is to be a stop
+	if got["kinds"][got["xs"].size() - 1][2] > 10.0:
+		out["waits"] = _waits(got["xs"][-1], halts, h_by, L)
+		if out["waits"].is_empty():
+			got["kinds"][got["xs"].size() - 1] = ["car_van", "car_van", 5.4]
 	var xs: Array = got["xs"]; var n_c: int = got["n"]; var h: int = got["home"]; var kinds: Array = got["kinds"]
 	out["stats"]["wanted"] = want
 	out["stats"]["cars"] = xs.size() * n_c
 	for j in xs.size():
 		out["slots"].append({"n": n_c, "t0": grp[h], "a": kinds[j][0], "b": kinds[j][1], "hl": kinds[j][2] * 0.5,
 			"lap": _lap(xs[j], n_c * int(CYCLE), L), "rank": float(j) / xs.size(), "of": xs.size()})
+	return out
+
+
+# the stops of these at which a bus with this lap stands for four seconds or more
+func _waits(x: PackedFloat32Array, halts: PackedFloat32Array, by: Array, L: float) -> Array:
+	var out := []
+	for i in halts.size():
+		var secs := 0
+		for k in x.size() - 1:
+			if x[k + 1] - x[k] < 0.05 and absf(fposmod(x[k] - halts[i] + L * 0.5, L) - L * 0.5) < 1.0:
+				secs += 1
+		if secs >= 4:
+			out.append(by[i])
 	return out
 
 
@@ -701,6 +1261,7 @@ func _run(line: PackedFloat32Array, grp: PackedFloat32Array, green: PackedFloat3
 	var h_i := 0                         # a bus: the stop ahead, and until when it stands there
 	var h_off := 0.0
 	var h_till := -1
+	var h_last := -INF                   # (where it last stood: no two stops nearer than STOPS_M)
 	while h_i < halts.size() and halts[h_i] < x0 + 1.0:
 		h_i += 1
 	var first := true
@@ -755,10 +1316,12 @@ func _run(line: PackedFloat32Array, grp: PackedFloat32Array, green: PackedFloat3
 				while k2 < k + 100 and k2 < lead.size() - 1 and lead[k2] + lead_h <= off + line[g] + 0.1:
 					k2 += 1
 				var spare := k2 - k - 4 - int(maxf(0.0, off + line[g] - h_off - halts[h_i]) / 5.0 + dh / 5.0)
-				h_till = k + mini(spare, 20) if spare >= 7 and dh > -0.5 and off + line[g] > h_off + halts[h_i] + 14.0 else 0
+				h_till = k + mini(spare, 20) if spare >= 7 and h_off + halts[h_i] - h_last > STOPS_M and dh > -0.5 and off + line[g] > h_off + halts[h_i] + 14.0 else 0
 			if h_till > k:
 				w = minf(w, 0.0 if dh < 0.02 else (dh if dh < 1.0 else sqrt(BRAKE * BRAKE + 2.0 * BRAKE * dh) - BRAKE))
 			elif dh < 0.5:
+				if h_till > 0:
+					h_last = h_off + halts[h_i]
 				h_i += 1                 # (stood its time, or going by)
 				h_till = -1
 		if behind:

@@ -481,6 +481,21 @@ func _door_on(q: Vector2) -> Array:
 # the streets' benches and bus shelters (streets.gd xf: kind -> cell -> [[Transform3D, col]]),
 # each filed on the kerb path beside it: people sit on the benches (two to a bench, facing the
 # street) and wait at the stops
+# the bus stops, which come once the cars are laid out (flow.gd): [the middle of each, the way to the kerb, its kind]
+func add_stops(items: Array) -> void:
+	for it in items:
+		var q: Vector2 = it[0]
+		var near := _nearest_path(q)
+		if not near.is_empty() and near[2] <= 8.0:
+			stops.append([near[0], near[1], near[2], q, it[1]])
+		for k in ([-1.4, 0.0, 1.4] if it[2] == "shelter" else [0.0]):
+			var c: Vector2 = q + Vector2(-it[1].y, it[1].x) * k
+			var key := Vector2i(floori(c.x / OBS_CELL), floori(c.y / OBS_CELL))
+			if not obs.has(key):
+				obs[key] = []
+			obs[key].append(Vector3(c.x, c.y, 0.8 if it[2] == "shelter" else 0.15))
+
+
 # the street furniture as circles people keep off (streets.gd's placements): a walker steps
 # round what stands in the way ahead; anyone left inside one is set at its edge
 func set_obstacles(st) -> void:

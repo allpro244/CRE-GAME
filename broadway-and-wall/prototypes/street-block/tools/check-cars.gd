@@ -3,7 +3,7 @@
 #   godot --headless --path /tmp/godot-dev --script "$PWD/tools/check-cars.gd" --fixed-fps 30 -- \
 #     --cars-city=/absolute/payload.json [--cars-runs=street,play,far] [--cars-moves=still,pan,zoom,orbit,month]
 #     [--cars-secs=8] [--cars-at=x,y] [--cars-out=DIR [--cars-every=10]] (pictures, and where each car should be in them: with a display, not --headless)
-#     [--cars-max=0] (exit 1 if a run counts more) [--cars-overlap] (and do any two bodies meet?)
+#     [--cars-max=0] (exit 1 if a run counts more) [--cars-overlap] (and do any two bodies meet?) [--cars-list] (where, and which)
 #
 # It drives the shell's own map camera and asks life for every car the camera draws, wherever it is
 # (life's cars_drawn). A car counts only while it is on the screen in BOTH frames, at least MIN_PX long
@@ -114,34 +114,41 @@ func run() -> void:
 	quit()
 
 
-# Do any two cars' bodies meet, anywhere in the town? The laps repeat with the lamps, so one cycle, a second
+# Do any two cars' bodies meet, anywhere in the town? The laps repeat with the lamps, so one cycle, half a second
 # at a time, is every moment there will ever be.
-func _overlaps(flow, traffic) -> void:
+static func _overlaps(flow, traffic) -> void:
 	var half := [2.42, 2.3, 2.5, 2.7, 3.7, 6.0, 3.7, 0.9, 2.05]      # flow.MODELS' half lengths and widths
 	var wide := [0.93, 0.93, 0.93, 1.0, 1.2, 1.25, 1.2, 0.3, 0.93]
 	var clock = load("res://city_clock.gd")
 	var was: float = clock.t
 	var secs := 0
-	var at := {}
-	for sec in 60:
-		clock.t = float(sec)
+	var at := {}                         # 20 m place -> {the two models, whether one stands, and their slots: half seconds}
+	for half_s in 120:
+		clock.t = half_s * 0.5
 		var grid := {}
 		for c in flow.total:
 			var q: Array = flow.place(c)
 			var m: int = flow._kind(c)
-			var me := [q[0], q[1], half[m], wide[m]]
+			var me := [q[0], q[1], half[m], wide[m], c, q[2]]
 			var k := Vector2i(floori(q[0].x / 14.0), floori(q[0].y / 14.0))
 			for dx in [-1, 0, 1]:
 				for dy in [-1, 0, 1]:
 					for b in grid.get(k + Vector2i(dx, dy), []):
 						if (b[0] - q[0]).length_squared() < 170.0 and traffic._sat(me, b):
 							secs += 1
-							at[Vector2i(q[0] / 20.0)] = true
+							var spot := Vector2i(q[0] / 20.0)
+							if not at.has(spot):
+								at[spot] = {}
+							var what := "%s %s %s (slots %d %d)" % [flow.MODELS[m], "stands by" if q[2] < 0.3 or b[5] < 0.3 else "drives by", flow.MODELS[flow._kind(b[4])], flow.car_slot[c], flow.car_slot[b[4]]]
+							at[spot][what] = at[spot].get(what, 0) + 1
 			if not grid.has(k):
 				grid[k] = []
 			grid[k].append(me)
 	clock.t = was
-	print("CARS overlaps: %d cars laid out; %.2f pairs touching at any moment, at %d places in the town" % [flow.total, secs / 60.0, at.size()])
+	print("CARS overlaps: %d cars laid out; %.2f pairs touching at any moment, at %d places in the town" % [flow.total, secs / 120.0, at.size()])
+	if OS.get_cmdline_user_args().has("--cars-list"):
+		for spot in at:
+			print("CARS meet near payload %s: %s" % [spot * 20, at[spot]])
 
 
 func _in_view(p: Vector2, xf: Transform3D, cam: Camera3D, share := 1.0) -> bool:

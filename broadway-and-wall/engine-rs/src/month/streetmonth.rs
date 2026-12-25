@@ -857,9 +857,9 @@ fn value_of(s: &mut GameState, v: &View, firm: &Tenant, budget: Option<f64>, k: 
     let mkt = b.mkt(k);
     let L = book_of(s, ri, k, mkt, m);
     let post = tm::posted_eff(&L);
-    let res = tm::reservation(&L, ks, post, term_m, stay, b.stressed, v.months_to_let(s, k), &s.econ);
-    let pc = tm::place_cost(v.ctx.pts_of(firm.fid.map(|f| f.0)), b.pos, tm::hour_cost(firm));
     let fr = if k == 1 { v.foot_rel_at(s, ri, b) } else { None };
+    let res = tm::reservation(&L, ks, if stay { tm::next_tenant(post, mkt, tm::foot_factor(ks, fr)) } else { post }, term_m, stay, b.stressed, v.months_to_let(s, k), &s.econ);
+    let pc = tm::place_cost(v.ctx.pts_of(firm.fid.map(|f| f.0)), b.pos, tm::hour_cost(firm));
     let cap = v.capacity(s, firm.sector.as_str(), k);
     let worth = v.worth(s, firm, budget, k, mkt, b.place[k], b.sc(k), take, pc.0, fr, cap);
     let mv = if !stay && moving { tm::move_cost_psf_yr(&s.econ, ks, term_m, Some(firm)) } else { 0.0 };
@@ -1186,7 +1186,8 @@ fn shed_off_share(s: &GameState, v: &View, mo: &mut Month) -> f64 {
     x
 }
 
-fn bargain_of(stay: &Opt, opts: &[Opt]) -> f64 { tm::bargain(&stay.side(), sides(opts.iter().find(|o| !o.stay)).as_ref()) }
+/// What a firm that stays pays: the bargain a new tenant strikes, never more than the space is worth to it nor less than its landlord would take
+fn bargain_of(stay: &Opt, opts: &[Opt]) -> f64 { tm::deal_eff(&stay.side(), sides(opts.iter().find(|o| !o.stay)).as_ref()) }
 
 /// tickStreetRolls: the town's firms live a month (on their own stream)
 pub fn tick_street_rolls(s: &mut GameState, p: &P) {
@@ -2322,7 +2323,8 @@ pub fn renewal_for_player(s: &mut GameState, dv: &mut DeskViews, firm: &mut Tena
     let u = sitting_luck(firm, ks, &rec.bbl);
     firm.tasteU = Some(JsNum(u));
     let worth = players_suite(s, v, firm, k, rec, c.sf, c.score, c.mkt, c.term_m, true, u);
-    let res = players_res(s, v, k, &rec.bbl, c.post, c.term_m, true);
+    let foot = tm::foot_factor(ks, if k == 1 { v.foot_rel(s, rec) } else { None });
+    let res = players_res(s, v, k, &rec.bbl, tm::next_tenant(c.post, c.mkt, foot), c.term_m, true);
     let Some(o) = opts.first().copied() else {
         // nowhere else to go: the rent posted, or what the space is worth to it if that is less
         let r = min(c.post, worth);

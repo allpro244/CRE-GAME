@@ -208,6 +208,10 @@ pub fn note_letting(l: &mut LandlordAsk, k: &str, tom: f64, share: f64, hold_fac
     l.t = JsNum(l.t.0 + (max(0.5, tom) - l.t.0) / LET_MEMORY);
 }
 
+/// WHAT THE NEXT TENANT WOULD PAY FOR A SITTING TENANT'S SPACE: the going rent for it, or the landlord's ask where that is less. A landlord that loses
+/// its tenant waits the market's months to let and signs at the market's rent, whatever it asked meanwhile. Reckoned at its own ask, a full
+/// building's 30 to 40% over the going rent, it let tenants go who would have paid nine tenths of what the next one did.
+pub fn next_tenant(post: f64, mkt: f64, foot: f64) -> f64 { if mkt > 0.0 { min(post, mkt * foot) } else { post } }
 /// reservation: what the landlord will go to
 #[allow(clippy::too_many_arguments)]
 pub fn reservation(l: &LandlordAsk, k: &str, post: f64, term_m: f64, sitting: bool, stressed: bool, months_to_let: f64, e: &Econ) -> f64 {

@@ -33,6 +33,7 @@ func _init(streets_node) -> void:
 
 
 func plan() -> void:
+	_thin_out()
 	_pieces()
 	_centre()
 	_chain()
@@ -93,6 +94,65 @@ func summary() -> String:
 	return "%d streets, km by kind %s; medians %d (%.0f m); plazas %d (%.0f m2)" % [streets.size(), JSON.stringify(km), S.medians.size(), green, plazas.size(), m2]
 
 
+# ------------------------------------------------------------------ where the town thins out
+
+const THIN_OWN := 0.6            # a block is open land where this much of its lots stands empty
+const THIN_ROUND := 0.45         # and this much of all lots within THIN_M (an empty block downtown is a building site)
+const THIN_M := 170.0
+var thin := {}                   # block -> true: open land, as the town was when it opened
+var _lots := {}                  # 60 m cell -> [[middle, block]]
+var _open := {}                  # 170 m cell -> [[middle, m2, empty m2]] a block
+
+func _thin_out() -> void:
+	var all := {}
+	for q in S.P.get("parcels", []):
+		var r: PackedVector2Array = S.W._ring2(q["ring"])
+		if r.size() < 3: continue
+		var c: Vector2 = S.W._centroid(r)
+		var m2: float = S.W._area(r)
+		var b := str(q["block"])
+		if not all.has(b): all[b] = [Vector2.ZERO, 0.0, 0.0]
+		all[b][0] += c * m2
+		all[b][1] += m2
+		if str(q["cls"]) == "land": all[b][2] += m2
+		var k := Vector2i((c / 60.0).floor())
+		if not _lots.has(k): _lots[k] = []
+		_lots[k].append([c, b])
+	for b in all:
+		all[b][0] /= maxf(1.0, all[b][1])
+		var k := Vector2i((all[b][0] / THIN_M).floor())
+		if not _open.has(k): _open[k] = []
+		_open[k].append(all[b])
+	for b in all:
+		if all[b][2] >= all[b][1] * THIN_OWN and openness(all[b][0]) >= THIN_ROUND: thin[b] = true
+
+
+# how much of the lots round here stands empty, 0 to 1
+func openness(q: Vector2) -> float:
+	var c := Vector2i((q / THIN_M).floor())
+	var m2 := 0.0; var bare := 0.0
+	for x in range(c.x - 1, c.x + 2):
+		for y in range(c.y - 1, c.y + 2):
+			for b in _open.get(Vector2i(x, y), []):
+				if b[0].distance_to(q) < THIN_M:
+					m2 += b[1]; bare += b[2]
+	return bare / m2 if m2 > 0.0 else 0.0
+
+
+# is the block this stands on open land?
+func thin_at(q: Vector2) -> bool:
+	if thin.is_empty(): return false
+	var c := Vector2i((q / 60.0).floor())
+	var bd := 90.0; var b := ""
+	for x in range(c.x - 1, c.x + 2):
+		for y in range(c.y - 1, c.y + 2):
+			for l in _lots.get(Vector2i(x, y), []):
+				var d: float = l[0].distance_to(q)
+				if d < bd:
+					bd = d; b = l[1]
+	return thin.has(b)
+
+
 # ------------------------------------------------------------------ one street out of its blocks' lines
 
 func _pieces() -> void:
@@ -127,7 +187,7 @@ func _pieces() -> void:
 
 
 func _add(a: Vector2, b: Vector2, w: float, mk: int) -> void:
-	var p := {"a": a, "b": b, "w": w, "mk": mk, "half": S._paved_half(w), "street": -1, "sgn": 1.0, "med": 0.0, "road": [INF, INF], "open": INF, "id": pieces.size()}
+	var p := {"a": a, "b": b, "w": w, "mk": mk, "half": S._paved_half(w), "street": -1, "sgn": 1.0, "med": 0.0, "road": [INF, INF], "open": INF, "thin": false, "id": pieces.size()}
 	pieces.append(p)
 	var n := ceili(a.distance_to(b) / (CELL * 0.5))
 	for k in n + 1:
@@ -256,6 +316,7 @@ static func _key(a: Vector2) -> Vector2i:
 
 func _file_faces() -> void:
 	var found := []
+	var grown := {}
 	for f in S.P.get("faces", []):
 		var pts: PackedVector2Array = S._line(f["p"])
 		for i in pts.size() - 1:
@@ -277,9 +338,14 @@ func _file_faces() -> void:
 			var side: float = signf(Vector2(n.y, -n.x).dot(p.b - p.a)) * p.sgn
 			var s := 0 if side > 0.0 else 1
 			p.road[s] = minf(p.road[s], hw - sw)
+			if not grown.has(p.id): grown[p.id] = [0, 0]
+			grown[p.id][int(thin_at(m - n * 8.0))] += 1
 			found.append([a, p, side, hw - sw])
 	for p in pieces:
 		var st = streets[p.street]
+		# (no bus lane or flower bed between two fields)
+		p.thin = grown.has(p.id) and grown[p.id][0] == 0
+		if p.thin: continue
 		# a median only where the carriageway is wide enough on both sides of it
 		if st.kind == "median" and maxf(p.road[0], p.road[1]) < INF and minf(p.open, minf(p.road[0], p.road[1])) >= 5.75:
 			p.med = BOULEVARD_MEDIAN if minf(p.road[0], p.road[1]) >= 9.0 else MEDIAN
@@ -287,7 +353,7 @@ func _file_faces() -> void:
 		var p = x[1]
 		var st = streets[p.street]
 		var kind := ""
-		if x[2] == st.side:
+		if x[2] == st.side and not p.thin:
 			if (st.kind == "bus" or (st.kind == "median" and st.w >= BOULEVARD)) and x[3] >= 5.7: kind = "bus"
 			elif st.kind == "bike" and x[3] >= 4.4: kind = "bike"
 		_faces[_key(x[0])] = {"kind": kind, "med": p.med, "piece": p, "side": x[2]}
@@ -300,13 +366,13 @@ func face(a: Vector2):
 
 # is this stretch an avenue (a short wide stub between two junctions is not)?
 func avenue(p: Dictionary) -> bool:
-	return p.w >= AVENUE and streets[p.street].len >= 90.0
+	return p.w >= AVENUE and not p.thin and streets[p.street].len >= 90.0
 
 
 # How far the line between the two ways lies off the middle, along the left of a->b: a bus lane takes more than a parked row.
 func shift(p: Dictionary) -> float:
 	var st = streets[p.street]
-	return (0.65 * st.side * p.sgn) if st.kind == "bus" and minf(p.road[0], p.road[1]) >= 5.7 else 0.0
+	return (0.65 * st.side * p.sgn) if st.kind == "bus" and not p.thin and minf(p.road[0], p.road[1]) >= 5.7 else 0.0
 
 
 # ------------------------------------------------------------------ the plazas

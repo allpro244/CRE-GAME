@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "32a0a6cb1f7cb75f",
+  "fnv": "53f5ac0207b18497",
   "month": 1,
   "cash": 2505701,
-  "why": "#2002: a rival's new loan takes in the mortgage already on its lot, and private flats count at their tenants' rent"
+  "why": "#2013: a town's odds of work are held against the nation's usual market"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "769124fcf9ceef4f",
+  "fnv": "83332dd64d2bb782",
   "month": 13,
   "cash": 1856760.0278334427,
-  "why": "#2002: a rival's new loan takes in the mortgage already on its lot, and private flats count at their tenants' rent"
+  "why": "#2013: a town's odds of work are held against the nation's usual market"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "7f4a1e914b87b9e9",
+  "fnv": "03683149a8a685f2",
   "month": 61,
   "cash": 1978057.8807033922,
-  "why": "#2008: a firm that builds prices a lot as if it starts now"
+  "why": "#2013: a town's odds of work are held against the nation's usual market"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "eb2208b893ce34b8",
+  "fnv": "10fa09cf2aec392a",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2002: a rival's new loan takes in the mortgage already on its lot, and private flats count at their tenants' rent"
+  "why": "#2013: a town's odds of work are held against the nation's usual market"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "6ff0b355af953960",
+  "fnv": "e662dced3d3abbc7",
   "month": 240,
   "cash": 137929.68396876563,
-  "why": "#2002: a rival's new loan takes in the mortgage already on its lot, and private flats count at their tenants' rent"
+  "why": "#2013: a town's odds of work are held against the nation's usual market"
  }
 }

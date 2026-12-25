@@ -90,6 +90,11 @@ const YOUNG_LF: [(f64, f64); 3] = [(18.5, 0.50), (22.0, 0.713), (29.5, 0.83)];
 const FORM_M: f64 = 0.138 / 12.0;
 const SEP_RATE: f64 = 0.0132;
 const UE_RATE: f64 = 0.238;
+/// THE NATION'S USUAL TIGHTNESS, openings for each person out of work: 0.49 over 2001 to 2019 (FRED JTSJOL over UNEMPLOY).
+/// UE_RATE and SEP_RATE are the odds of finding and losing a job in the nation's usual market, so a town's market is held
+/// against that one. It was held against the town's own past (thetaRef, now only on record): a town with more openings for
+/// each jobless person than the nation, but no more than it was used to, found them work no faster.
+const NAT_THETA_USUAL: f64 = 0.49;
 fn theta_memory_rate() -> f64 { 1.0 - exp(-std::f64::consts::LN_2 / 240.0) }
 const SEP_ETA: f64 = 0.3;
 const LEAVE_JOBLESS_M: f64 = 0.05 / 12.0;
@@ -1897,8 +1902,8 @@ fn wage_g(a: &Cols, k: usize, i: usize) -> f64 { match k { 0 => a.wage1.get(i), 
 fn un_g(a: &Cols, k: usize, i: usize) -> f64 { match k { 0 => a.un1.get(i), 1 => a.un2.get(i), _ => a.un3.get(i) } }
 
 fn sep_rate(r: &Reg) -> f64 {
-    match (opt(r.theta), opt(r.thetaRef)) {
-        (Some(t), Some(t0)) if t > 0.0 && t0 > 0.0 => SEP_RATE * pow(t / t0, -SEP_ETA),
+    match opt(r.theta) {
+        Some(t) if t > 0.0 => SEP_RATE * pow(t / NAT_THETA_USUAL, -SEP_ETA),
         _ => SEP_RATE,
     }
 }
@@ -2198,7 +2203,7 @@ fn match_jobs(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &Dem
         }
         if !at_search { r.thetaJolts = Some(JsNum(1.0)); }
         r.thetaRef = Some(JsNum(match opt(r.thetaRef) { None => theta, Some(t0) => t0 + (theta - t0) * theta_memory_rate() }));
-        find = min(1.0, UE_RATE * pow(theta / r.thetaRef.unwrap().0, T::MATCH_ETA));
+        find = min(1.0, UE_RATE * pow(theta / NAT_THETA_USUAL, T::MATCH_ETA));
         r.theta = Some(JsNum(theta));
     }
     let mut budget = find * uW;

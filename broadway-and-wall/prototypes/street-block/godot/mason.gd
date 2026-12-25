@@ -953,7 +953,7 @@ func _seats(ids: Array, rings: Array) -> Array:
 	var turns := ceili(float(ids.size()) / SEATS_A_TURN)
 	if turns < 2: return out
 	var id := WorkerThreadPool.add_group_task(func(i): _seat_some(i + 1, ids, rings, out), turns - 1, -1, true, "where the town's designs stand")
-	while world.slice_ms > 0.0 and not WorkerThreadPool.is_group_task_completed(id): await world.get_tree().process_frame
+	while world.slice_ms > 0.0 and world.at_home() and not WorkerThreadPool.is_group_task_completed(id): await world.get_tree().process_frame
 	WorkerThreadPool.wait_for_group_task_completion(id)
 	return out
 

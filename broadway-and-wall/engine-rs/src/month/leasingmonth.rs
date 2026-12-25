@@ -672,11 +672,11 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 news(s, NewsItemKind::Deal, text, Some(&bbl), None);
                 continue;
             }
-            let leg_all = lots::use_rentable_sf(&rec, &u);
-            let room = max(0.0, free - (1.0 - ld::supportable_occ(&s.econ, &rec, Some(&u))) * leg_all);
-            if room < street::min_lettable_sf(&rec, &u) { continue; }
-            let want_sf = ld::fit_want_sf(&rec, min(min(free, room), need - t.sf.0), free, Some(&u));
-            if want_sf == 0.0 || want_sf.is_nan() || want_sf > room + lots::typical_suite_sf(&rec, &u) * 0.15 { continue; }
+            // all the empty floor is there to take, as it is for a street firm (streetmonth.rs firm_month). An address once had to keep up to 30%
+            // empty, in the player's buildings alone.
+            if free < street::min_lettable_sf(&rec, &u) { continue; }
+            let want_sf = ld::fit_want_sf(&rec, min(free, need - t.sf.0), free, Some(&u));
+            if want_sf == 0.0 || want_sf.is_nan() || want_sf > free + lots::typical_suite_sf(&rec, &u) * 0.15 { continue; }
             hm!().tenants[ix].askedM = Some(JsNum(q));
             let x_term = max(24.0, t.endM.0 - q);
             let hc = hr!().clone();

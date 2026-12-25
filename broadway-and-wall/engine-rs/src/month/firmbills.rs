@@ -99,8 +99,11 @@ fn service(s: &GameState, r: &Rival, rows: &[&CityLoan], mut breakdown: Option<&
     if lb > 0.0 { interest += (lb * line_rate(s, r, Some(rows))) / 100.0 / 12.0; }
     (interest, amort)
 }
+/// The asset managers, a year, for property worth this much: what a purchase adds to the firm's own G&A (the buying page
+/// says it before the offer).
+pub fn ga_added_yr(price: f64) -> f64 { 0.0028 * price }
 /// firmOverheadAnnual (types.ts): the office and the asset managers.
-pub fn firm_overhead_annual(cost_idx: f64, gav: f64) -> f64 { 60_000.0 * cost_idx + 0.0028 * gav }
+pub fn firm_overhead_annual(cost_idx: f64, gav: f64) -> f64 { 60_000.0 * cost_idx + ga_added_yr(gav) }
 /// holderFloor.ts cpiAt: CPI-U at a (fractional) year, log-interpolated.
 pub fn cpi_at(y: f64) -> f64 {
     let (ys, cs) = (T::CPI_U_YEAR, T::CPI_U_VAL);
@@ -235,7 +238,9 @@ impl Owing {
         let (interest, amort) = service(s, r, rows, None);
         let ga_mo = round(firm_overhead_annual(s.econ.costIdx.0, aum) / 12.0) + dev_team_cost_monthly(s, r.devTeam.as_ref().map_or(0.0, |d| d.P.0));
         let taxable = rival_taxable(r, aum, noi12, interest, if r.cash.0 > 0.0 { cash_interest_monthly(s, r.cash.0) } else { 0.0 }, ga_mo);
-        let uses = 12.0 * (interest + amort + ga_mo) + (if taxable > 0.0 { round(taxable * T::INCOME_TAX_RATE) } else { 0.0 }) + committed_equity(s, r);
+        let uses = 12.0 * (interest + amort + ga_mo) + (if taxable > 0.0 { round(taxable * T::INCOME_TAX_RATE) } else { 0.0 }) + committed_equity(s, r)
+            // rent its lenders are sweeping is no money of the firm's
+            + 12.0 * rows.iter().filter_map(|x| x.test.as_ref()?.swept).fold(0.0, |a, v| a + v.0);
         Owing { noi12, taxable, income_mo: noi12 / 12.0 - interest - ga_mo, uses }
     }
     /// What the firm keeps back with its balloons' gaps coming to `gaps`.

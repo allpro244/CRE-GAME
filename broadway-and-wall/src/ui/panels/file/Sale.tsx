@@ -35,6 +35,8 @@ import { asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, 
 import { GROUND_FMV_RESET_M, costPaid } from "@/shared/value";
 import { counterFrom, quietFeeRate, saleClosesIntoExchange, saleExchangeLadder, saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
 import { bestPlan } from "@/iface/gen/plans";
+import { streetBestBid } from "@/iface/gen/propmarket";
+import { multipleSoldAt, returnsSoFar } from "@/ui/deedMarks";
 import { holdVsSell } from "@/iface/gen/holdSell";
 import { unitStatus } from "@/iface/gen/leasing";
 import { fundableNow } from "@/iface/gen/credit";
@@ -90,6 +92,15 @@ function capAt(game: GameState, parcels: ParcelTable, f: P["f"], price: number):
     asIfOwned(game, bbl, price, { roll: h.tenants, occ: h.occ, cond: h.condition, condIdx: h.condIdx, resRentPsf: h.resRentPsf }, rec),
     game.month);
   return { cap: (noi / price) * 100, noi, mkt: capRateFor(rec, game.econ, h.condition, h.condIdx) };
+}
+
+/** The equity multiple a sale at this price would go on the sales record with, before tax; null for a building shared with a fund or a partner, or with no full record of its own cash. */
+function soldAt(game: GameState, parcels: ParcelTable, h: Holding, price: number): { put: number; mult: number } | null {
+  if (closing(game, parcels, h, price).share > 0 || (h.jv?.share ?? 0) > 0 || game.syndications?.[h.bbl]) return null;
+  const r = returnsSoFar(game, parcels).find((x) => x.bbl === h.bbl);
+  if (!r || !(r.equityIn > 0)) return null;
+  const p = saleProceedsToSeller(game, parcels, h, price);
+  return { put: r.equityIn, mult: multipleSoldAt(r, p.net - p.loanPayoff - p.kick - p.breakFee - p.release - p.deposits - p.bills) };
 }
 
 /** The holding as if listed this way, so the fee is the one that process charges. */
@@ -288,6 +299,8 @@ function Proceeds({ game, parcels, f, h, price }: { game: GameState; parcels: Pa
     ["Partners' share", fund ? 0 : -others, 0],
   ] as [string, number, number][]).filter(([, a, b]) => Math.abs(a) >= 1 || (hold && Math.abs(b) >= 1));
   const cell = (x: number) => (Math.abs(x) >= 1 ? signed(x) : "");
+  // WHAT COMES BACK OF WHAT WENT IN (first time player 14: "+3%" on the building, 0.66 of the money put in returned)
+  const back = useMemo(() => soldAt(game, parcels, h, price), [nativeReadsVersion(), game, parcels, h, price]);
   return (
     <>
       <table className="tb">
@@ -296,6 +309,8 @@ function Proceeds({ game, parcels, f, h, price }: { game: GameState; parcels: Pa
         <tfoot>
           <tr><td>{yours < 0 ? (c.share >= 1 ? "Your tax" : "You owe at closing") : "Net to you"}</td><td className={"n" + (yours < 0 ? " pf-bad" : "")}>{usd(Math.abs(yours))}</td>{hold && <td className="n">{signed(hold.keepEquity)}</td>}</tr>
           {fund && <tr><td>{c.name}, {pc(c.share)}</td><td className={"n" + (c.fund < 0 ? " pf-bad" : "")}>{usd(c.fund)}</td></tr>}
+          {back && <tr><td>Equity invested</td><td className="n">{usd(back.put)}</td>{hold && <td />}</tr>}
+          {back && <tr><td><Gloss term="equity multiple">Equity multiple</Gloss>, before tax</td><td className={"n" + (back.mult < 1 ? " pf-bad" : "")}>{back.mult.toFixed(2)}x</td>{hold && <td />}</tr>}
           {hold && !hold.shared && <tr><td>Hold less sell</td><td /><td className="n">{signed(hold.edge)}</td></tr>}
         </tfoot>
       </table>
@@ -359,6 +374,10 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
   const I = useInstructions(undefined, ask, mid);
   const cheque = useMemo(() => chequeLine(game, parcels, asMode(h, mode), hi), [nativeReadsVersion(), game, parcels, h, mode, hi]);
   const c = capAt(game, parcels, f, ask);
+  // THE BROKER'S ESTIMATE: what the best buyer in town would bid asked the appraisal. Over 100 sales on five seeds the best
+  // bid came in 2% (shops) to 20% (offices) under it; half of these reads were within 9% of it.
+  const best = useMemo(() => (mid > 0 && f.built && !isLeasedFee(h) ? streetBestBid(game, parcels, f.rec, { bbl, ask: mid, cond: h.condition, condIdx: h.condIdx }) : null), [nativeReadsVersion(), game, parcels, f.rec, f.built, bbl, mid, h.condition, h.condIdx]);
+  const atBest = useMemo(() => (best ? soldAt(game, parcels, asMode(h, mode), best) : null), [nativeReadsVersion(), game, parcels, h, mode, best]);
   const qf = quietFeeRate(game);
   const fee = (m: "marketed" | "quiet") => Math.round(ask * (m === "marketed" ? 0.025 : qf));
   const hm = asMode(h, mode);
@@ -378,6 +397,8 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
       <Kv rows={[
         [`vs ${word.toLowerCase()}`, mid > 0 ? signedPct(Math.round((ask / mid - 1) * 100) / 100, 0) : "Appraised at $0"],
         ...lenderRow(game, parcels, f, word),
+        ...(best !== null ? [["Best bid, broker's estimate", best > 0 ? `${usd(best)}, ${vsAp(best, mid, word)}` : "No buyers now", best < mid * 0.95 ? "pf-warn" : ""] as KvRow] : []),
+        ...(atBest ? [["Equity multiple at that bid", `${atBest.mult.toFixed(2)}x`, atBest.mult < 1 ? "pf-bad" : ""] as KvRow] : []),
         ...(c ? [
           [<Gloss term="going-in cap">Going-in cap</Gloss>, `${c.noi > 0 ? `${c.cap.toFixed(2)}%` : "None"}${c.mkt !== null ? `, market ${c.mkt.toFixed(2)}%` : ""}`],
           [isLeasedFee(h) ? "Ground rent" : "NOI, taxes reset at sale", signed(c.noi), c.noi < 0 ? "pf-bad" : ""],

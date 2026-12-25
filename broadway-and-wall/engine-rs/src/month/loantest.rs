@@ -12,9 +12,6 @@ use super::credit as cr;
 use super::playerloans as pl;
 use super::streetmonth::DeskViews;
 
-/// Holding.noi12's length (debt.ts COVENANT_TRAIL_M)
-const TRAIL_M: usize = 12;
-
 pub struct TestAhead {
     /// the month the lender first tests this loan from here on, whether it passes or not (None: not in the months read)
     pub first_m: Option<f64>,
@@ -36,6 +33,8 @@ pub fn ahead(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h0: &Hol
         h.apprV = Some(JsNum(pl::lender_value(s, dv, rec, h0)));
         h.apprM = Some(h0.apprM.filter(|m| m.0 >= l0.originM.0).unwrap_or(l0.originM));
     }
+    // (a coverage test failed and not cured stands until the next one)
+    let mut standing = l0.dscrFail == Some(true);
     let mut m = now.0 + 1.0;
     while m <= now.0 + within {
         // (the reads below take the month from the state: it is put back before this returns)
@@ -44,7 +43,7 @@ pub fn ahead(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h0: &Hol
         let noi = JsNum(round(cr::owned_holding_noi_yr_from_rec(s, rec, &h) / 12.0));
         let trail = h.noi12.get_or_insert_with(Vec::new);
         trail.push(noi);
-        if trail.len() > TRAIL_M { trail.remove(0); }
+        if trail.len() > super::holdingsmonth::COVENANT_TRAIL_M { trail.remove(0); }
         if ltv_on && m - h.apprM.map_or(0.0, |a| a.0) >= 12.0 {
             h.apprV = Some(JsNum(round(pl::stepped(h.apprV.map(|a| a.0), mark))));
             h.apprM = Some(JsNum(m));
@@ -59,11 +58,13 @@ pub fn ahead(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h0: &Hol
         let d_test = !holiday && min_dscr > 0.0 && pl::tested_in(&l, m);
         let l_test = !holiday && ltv_on;
         if (d_test || l_test) && out.first_m.is_none() { out.first_m = Some(m); }
-        let d = if d_test { pl::dscr(s, rec, &h) } else { None };
+        // (a building that loses money pays nothing down, whichever limit it is over: read in every tested month, as the month does)
+        let d = if min_dscr > 0.0 && (d_test || l_test) { pl::dscr(s, rec, &h) } else { None };
         let v = if l_test { pl::ltv(s, dv, rec, &h) } else { None };
-        let (d_fail, l_fail) = (d.is_some_and(|d| d < min_dscr), v.is_some_and(|v| v > max_ltv));
+        let (d_fail, l_fail) = (d_test && d.is_some_and(|d| d < min_dscr), v.is_some_and(|v| v > max_ltv));
+        if d_test { standing = d_fail; }
         if d_fail || l_fail {
-            let need = if d.is_some_and(|d| d < min_dscr && d <= 0.0) { 0.0 } else { pl::equity_cure_need(s, dv, rec, &h, d_fail) };
+            let need = if d.is_some_and(|d| d < min_dscr && d <= 0.0) { 0.0 } else { pl::equity_cure_need(s, dv, rec, &h, standing) };
             out.fails = Some(Fail { dscr: d_fail, test_m: m, need, at: if d_fail { d.unwrap() } else { v.unwrap() }, limit: if d_fail { min_dscr } else { max_ltv } });
             break;
         }

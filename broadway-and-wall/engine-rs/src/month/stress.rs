@@ -234,6 +234,9 @@ pub fn rival_stress_month(s: &mut GameState, town: &Town, i: usize, mo: &Month, 
             firmend::milestone(s, &mut r, format!("Went under: {n} building{} to the lenders", plural(n)));
             s.rivals[i] = r;
             charge_sponsor_failure(s, town, i);
+            // (its lenders' losses count the money it still has as theirs, so they are paid it now, not a month on: a sale the
+            // month it fails can leave it some)
+            super::deadfirm::settle_estate(s, i, memo);
             let r = &s.rivals[i];
             let n = r.bbls.len();
             let st = crate::fmt::number_to_string(r.stressMs.map_or(0.0, |v| v.0));

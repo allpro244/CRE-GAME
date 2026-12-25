@@ -25,14 +25,20 @@ impl<P: Part> Part for Option<P> {
         self.as_mut().ok_or_else(|| D::Error::custom("a part of a field that is not there"))?.take(d)
     }
 }
+/// (a big field the page's own engine may not have read yet: later.rs)
+#[cfg(target_arch = "wasm32")]
+impl<P: Part + serde::de::DeserializeOwned + PartialEq> Part for super::Later<P> {
+    fn part(now: &Self, was: &Self) -> Option<String> { if now == was { Some(String::new()) } else { P::part(now, was) } }
+    fn take<'de, D: Deserializer<'de>>(&mut self, d: D) -> Result<(), D::Error> { P::take(self, d) }
+}
 
 /// Two records that cross alike, though Rust may tell them apart (a NaN is not equal to itself, and crosses as null).
 fn alike<T: PartialEq + Serialize>(a: &T, b: &T) -> bool { a == b || matches!((serde_json::to_string(a), serde_json::to_string(b)), (Ok(x), Ok(y)) if x == y) }
 
-/// [K] How many records in a row may have gone from a list, for the rest of it still to be found.
-const GONE: usize = 8;
 impl<T: PartialEq + Serialize + for<'a> Deserialize<'a> + Clone> Part for Vec<T> {
     fn part(now: &Self, was: &Self) -> Option<String> {
+        // how many records in a row may have gone from a list, for the rest of it still to be found
+        let gone = 8;
         enum Piece { Old(usize, usize), New(usize, usize) }
         let mut out: Vec<Piece> = Vec::new();
         let (mut j, mut new) = (0, 0);
@@ -41,7 +47,7 @@ impl<T: PartialEq + Serialize + for<'a> Deserialize<'a> + Clone> Part for Vec<T>
             let at = if old(j) { Some(j) }
                 // changed in its place: the ones after both are the same
                 else if matches!((now.get(i + 1), was.get(j + 1)), (Some(a), Some(b)) if a == b) { None }
-                else { (j + 1..=j + GONE).find(|&k| old(k)) };
+                else { (j + 1..=j + gone).find(|&k| old(k)) };
             match at {
                 Some(k) => {
                     j = k + 1;

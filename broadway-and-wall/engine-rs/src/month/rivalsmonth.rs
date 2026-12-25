@@ -179,6 +179,7 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
         let mo = { let town = land.town(s); rivalbook::rival_money_in(s, town, i) };
         if !firmend::office_and_tax(s, i, &mo, &mut memo) { continue; }
         let land_v = s.rivals[i].markLand.map_or(0.0, |v| v.0);
+        { let town = land.town(s); super::rivaltests::month(s, town, i, &mo, land_v); }
         { let town = land.town(s); maturities::tick_maturities(s, town, i, mo.aum, mo.noi, land_v); }
         rivalbook::prune_extensions(&mut s.rivals[i]);
         super::clients::review(s, i, mo.aum);
@@ -351,6 +352,8 @@ fn sell_one(s: &mut GameState, p: &P, land: &mut Land<'_>, quiet: &mut Option<Ve
         // (money its clients want back is raised at the market's price, as a private institution raises it: listings.rs list_rebalance)
         if super::clients::due(r) > 0.0 { let px = round(v / 1000.0) * 1000.0; (v, (crate::jsnum::min(reserve, px), px)) } else { (v, (reserve, ask)) }
     });
+    // (nobody in town would pay its lowest price: the broker does not take it on)
+    if !town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); super::bidround::broker_takes(s, lp, recs, &rec, ask, reserve, lot.as_ref()) }) { return; }
     let beaten = s.beaten.as_deref().unwrap_or(&[]).iter().any(|b| b.bbl == bbl && b.firmId == r.id);
     if beaten && s.approaches.get(bbl).is_none() {
         let ask2 = max(ask, round(v / 1000.0) * 1000.0);

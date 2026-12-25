@@ -18,6 +18,7 @@ import type { ParcelTable } from "@/data/types";
 import { attentionItems } from "@/iface/gen/sim";
 import { cannotSign, letterRead, loiMarketPsf, signingFunds, signingWords, strandedSf, vsMarketWords } from "@/ui/panels/LoiNegotiate";
 import { currentAskPsfYr } from "@/iface/gen/absorption";
+import { resolveRec, useRentableSf } from "@/iface/gen/value";
 import { dominantUse } from "@/iface/gen/mix";
 import { ASK_GAP_BAD } from "@/ui/panels/file/read";
 import { contractLastM, loanName, loanTests, POOL, ratioOf, testLine, worthSaying } from "@/state/moneyAhead";
@@ -343,6 +344,18 @@ export function buildDocket(
     });
   }
 
+  // APARTMENTS EMPTYING (first time player 28: three flats of four went over a skipped year, and the first word was the
+  // lender's). They write no letters, so a building under 75% leased that was over it within the year has a row.
+  for (const [bbl, h] of Object.entries(game.holdings)) {
+    const rec = parcels ? resolveRec(parcels, game, bbl) : null;
+    if (!rec || !(useRentableSf(rec, "multifamily") > 0) || h.occ === undefined || h.occ >= 0.75) continue;
+    if (h.renovatingUntilM !== undefined && month < h.renovatingUntilM) continue;
+    // (the building's own quarterly record, shops and all: month, occupancy in thousandths)
+    const was = (h.hist ?? []).filter((r) => r[0] >= month - 12 && r[0] > h.boughtM).reduce<number[] | null>((a, r) => (!a || r[1] > a[1] ? r : a), null);
+    if (!was || was[1] < 750) continue;
+    items.push({ key: `flats-empty:${bbl}`, cat: "assets", title: `${addr(bbl)}: apartments ${Math.round(h.occ * 100)}% leased`, sub: `${Math.round(was[1] / 10)}% in ${monthLabel(was[0])}`, bbl, page: "leasing" });
+  }
+
   const fold = (
     rows: { bbl: string; label: string; key: string }[], key: string, title: (n: number) => string, urgent: boolean,
   ) => {
@@ -403,7 +416,7 @@ export function buildDocket(
         items.push({
           key: `roll-cluster:${bbl}`,
           cat: "assets",
-          title: `${addr(bbl)}: ${Math.round((rolling / leased) * 100)}% of leased area expires by ${monthLabel(month + 12)}`,
+          title: `${addr(bbl)}: ${Math.round((rolling / leased) * 100)}% of commercial leases expire by ${monthLabel(month + 12)}`,
           sub: `${Math.round(rolling).toLocaleString()} of ${Math.round(leased).toLocaleString()} sf`,
           bbl,
           page: "leasing",

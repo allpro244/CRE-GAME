@@ -151,6 +151,7 @@ pub mod tape;
 pub mod comps;
 pub mod buying;
 pub mod rivalsmonth;
+pub mod rivaltests;
 pub mod firmwinddown;
 pub mod assembly;
 pub mod transfer;
@@ -1369,7 +1370,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let f = l.reserve.map_or(a0 * 0.8, |v| v.0);
                 let (rho, t0) = (a0 * 0.93, l.listedM.0);
                 let te = if i % 5 == 3 { f64::INFINITY } else { l.expiresM.0 };
-                let book = N::SellerBook { a0, t0, t_end: te, f, rho };
+                let book = N::SellerBook { a0, t0, t_end: te, f, rho, wait: None };
                 let bids: Vec<N::StandingBid> = live.iter().enumerate().map(|(k, r)| {
                     let price = crate::jsnum::round(a0 * (0.7 + 0.08 * k as f64 + 0.01 * (i % 7) as f64));
                     N::StandingBid {
@@ -2998,6 +2999,23 @@ pub fn hold_json(text: &str) -> Result<(), String> {
 /// `hold_json` of a state whose big fields are marks, each read when something looks at it (state/later.rs).
 #[cfg(target_arch = "wasm32")]
 pub fn hold_marked(text: &str) -> Result<(), String> { crate::state::later::marked(|| hold_json(text)) }
+#[cfg(target_arch = "wasm32")]
+thread_local! { static NEXT: std::cell::RefCell<Option<GameState>> = const { std::cell::RefCell::new(None) }; }
+/// THE STATE AFTER THE ONE HELD, A PIECE AT A TIME (src/iface/runtime.ts readReady): each piece is a patch that names all
+/// the state's fields and sets some, their big ones as marks; the first starts from a copy of the held state, and once
+/// every field is set nothing of that copy is left. It waits beside the held state until `next_take` holds it. An error
+/// drops it.
+#[cfg(target_arch = "wasm32")]
+pub fn next_piece(patch: &str) -> Result<(), String> {
+    let mut s = match NEXT.with(|n| n.borrow_mut().take()) { Some(s) => s, None => with_held(|s| Ok(s.clone()))? };
+    crate::state::later::marked(|| crate::state::patch::apply(&mut s, patch))?;
+    NEXT.with(|n| *n.borrow_mut() = Some(s));
+    Ok(())
+}
+#[cfg(target_arch = "wasm32")]
+pub fn next_take() -> Result<(), String> { hold_state(NEXT.with(|n| n.borrow_mut().take()).ok_or("no next state")?); Ok(()) }
+#[cfg(target_arch = "wasm32")]
+pub fn next_drop() { let s = NEXT.with(|n| n.borrow_mut().take()); drop(s); }
 /// Keep a state Rust made (the interface's newGame, actions::make_held), replacing any held one.
 pub fn hold_state(s: GameState) {
     HELD.with(|h| *h.borrow_mut() = Some(s));
@@ -3068,6 +3086,16 @@ fn leave(key: &str, s: GameState, beside: Option<&str>) {
 pub fn lend(key: &str) -> Result<(), String> { leave(key, with_held(|s| Ok(s.clone()))?, None); Ok(()) }
 /// The same, beside the others that wait, in the place of the one under `old` only.
 pub fn lend_beside(key: &str, old: &str) -> Result<(), String> { leave(key, with_held(|s| Ok(s.clone()))?, Some(old)); Ok(()) }
+/// `f` with a copy of the state waiting under `key` held on this thread, which holds nothing after. The state goes on waiting.
+pub fn with_passed<R>(key: &str, f: impl FnOnce() -> R) -> Result<R, String> {
+    let s = PASSED.lock().unwrap().iter().find(|(k, _)| k == key).ok_or("no such state passed")?.1.clone();
+    hold_state((*s).clone());
+    drop(s);
+    let r = f();
+    let_go();
+    heldviews::new_hold();
+    Ok(r)
+}
 /// The JSON of the state waiting under `key`, its big fields marked off (state/mod.rs text_with_cuts): written on any
 /// thread, while the one that left it plays on. The state goes on waiting.
 pub fn passed_with_cuts(key: &str) -> Result<String, String> {

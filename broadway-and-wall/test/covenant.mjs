@@ -47,7 +47,7 @@ const RICH_CASH = 250e6;
 const THIN_CASH = 8e6;
 
 function run(rich) {
-  let files = 0, fclMonths = 0, richFiles = 0, forced = 0, dead = 0, loans = 0, broken = 0;
+  let files = 0, fclMonths = 0, richFiles = 0, forced = 0, dead = 0, wholeLoan = 0, loans = 0, broken = 0;
   const causes = {};
   const worst = [];
   for (let seed = 0; seed < N; seed++) {
@@ -87,12 +87,18 @@ function run(rich) {
       if (rich && g.cash < 50e6) g = { ...g, cash: RICH_CASH };
       for (const h of Object.values(g.holdings)) if (h.loan && (h.loan.sweep || h.loan.curedPaid > 0)) tripped.add(h.bbl);
       for (const w of Object.values(g.workouts ?? {})) {
+        if (w.stage === "foreclosure" && cashBefore > 20e6) fclMonths++;
         const key = w.bbl + w.cause;
         if (seen.has(key)) continue;
         seen.add(key);
         files++;
         causes[w.cause] = (causes[w.cause] ?? 0) + 1;
-        if (cashBefore > 20e6) {
+        // A building that has earned nothing for a year fails its coverage test at any balance: no payment short of the
+        // whole loan cures it, so the game leaves that to the player and opens the file (playerloans.rs earns_nothing).
+        // It is still never foreclosed while the payments are met, which fclMonths below holds.
+        const bal = g.holdings[w.bbl]?.loan?.balance ?? 0;
+        if (cashBefore > 20e6 && w.cause === "covenant" && w.cure >= Math.round(bal) && bal > 0) wholeLoan++;
+        else if (cashBefore > 20e6) {
           richFiles++;
           if (worst.length < 3) {
             const rec = E.resolveRec(parcels, g, w.bbl);
@@ -101,7 +107,6 @@ function run(rich) {
               + `payment $${Math.round(h?.loan?.monthlyPmt ?? 0).toLocaleString()}/mo, cure $${(w.cure / 1e6).toFixed(2)}M`);
           }
         }
-        if (w.stage === "foreclosure" && cashBefore > 20e6) fclMonths++;
       }
     }
     // A FIRM CAN ALSO LOSE ITS BUILDINGS WITHOUT A FILE: levied and sold when
@@ -116,7 +121,7 @@ function run(rich) {
     if (g.gameOver) dead++;
     broken += tripped.size;
   }
-  return { files, causes, richFiles, fclMonths, worst, forced, dead, loans, broken };
+  return { files, causes, wholeLoan, richFiles, fclMonths, worst, forced, dead, loans, broken };
 }
 
 const pad = (s, n) => String(s).padEnd(n);
@@ -130,6 +135,7 @@ console.log(`  ${pad("rich firm ($250M)", 26)}${pad(rich.files, 15)}${JSON.strin
 console.log(`  ${pad("thin firm ($8M)", 26)}${pad(thin.files, 15)}${JSON.stringify(thin.causes)}`);
 console.log(`  ${pad("", 26)}forced sales: rich ${rich.forced}, thin ${thin.forced} · firms wound up: rich ${rich.dead}, thin ${thin.dead}`);
 console.log(`\n  files opened on a firm holding over $20M:  ${rich.richFiles + thin.richFiles}`);
+console.log(`  and on buildings that earn nothing, where only repaying the whole loan would do:  ${rich.wholeLoan + thin.wholeLoan}`);
 for (const w of [...rich.worst, ...thin.worst]) console.log(`    ${w}`);
 
 let bad = 0;

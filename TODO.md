@@ -17,6 +17,10 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [x] A loan over its limits whose first test is over a year off is listed last among the loans near their limits, with the month of that test.
 - [ ] None of these screens has been seen in the Windows app, only in a cloud browser on the native engine.
 
+## Played again after #2005 to #2023 (2026-12-25, FINDINGS_NEW_BREAKAGES.md, second part)
+- [x] A payoff counts the mezzanine loan, a paydown past the due date counts its 1%, a loan to value test warns of nothing to pay on a building that loses money, a loaded save leaves nothing of the game before it on screen, and looking at a building writes nothing in the game.
+- [ ] Not played since the changes of 25 December: a fund to its end, a swap completed, a mezzanine loan taken on screen, bankruptcy, the Windows app.
+
 ## The late game (2026-12-24, FINDINGS_LATE_GAME.md)
 Engine needs, found from the screens:
 - [x] Buying a whole firm with a loan on each building stopped at the first loan refused. No refusal came up again in 2,300 closings on the engine of #1986 (the test town, seeds 12007 and 4242 to year 20, and a saved game over a range of prices). If one does, that building takes the next lender's loan, or closes in cash (#1988).
@@ -43,6 +47,9 @@ Engine needs, found from the screens:
 - [x] `test/money-audit.mjs` found small mismatches between rivals' loans on the record and their payments. When a rival's building opened, its construction loan was written over the mortgage already on the lot, and that mortgage ($110,000 to $504,000 in the four traced) was gone with nobody repaid. The new loan now takes it in, as yours does (`takeout_row`, `rivaldebt.rs`; `engine-rs/tests/rival_loans.rs`).
 - [ ] A builder's lot counts as its own money in full when it breaks ground, even with a mortgage on it (`claim_job`, `claimjob.rs`), so it can owe on the lot and on the building together more than either lender would lend. Your construction lender pays the lot's loan off at closing. Theirs should size the equity the same way.
 
+- [x] Three in four buildings for sale never sold, and the rest went at the full ask. Owners now ask a broker first, open over what they believe and come down, and take an offer worth more than waiting (#2024, `ask_plan` and `holding_out` in `negotiation.rs`, `broker_takes` in `bidround.rs`).
+- [ ] Forced sales in small towns rose by one a year with it, to 20% of sales (real: 2 to 3%, 20% at the worst). A sale takes 3 to 4 months, against 5.6 to 8.6 in life.
+
 ## Warnings and the first hour (2026-12-24, FINDINGS_FIRST_TIME_PLAYER.md, FINDINGS_CLICKS.md)
 - [x] "Call me in undefined 2009": the owner names a whole month (`engine-rs/src/month/stance.rs`, #1986).
 - [x] A building's To do list no longer offers Renovate, and a lease about to end says when the tenant answers (first time player 12, #1979).
@@ -61,7 +68,11 @@ Engine needs, found from the screens:
 - [x] "One tenant has 100% of the leased space" on a loan was a share of the commercial rent, and says so (mismatch 13, #1986).
 - [x] The buying page's cash flow and debt service read the apartment rent the tenants pay (mismatch 1, #1984).
 - [x] A buyer that withdraws as you accept gives its reason, on the screen, in the bid list and in the news (#1986).
-- [ ] The Sell panel can't say how far bids run under appraisal: sales are recorded without the appraisal of the day.
+- [x] The Sell panel gives the best bid a broker would expect and the equity multiple at that bid (#2028). It is the bidders' own arithmetic today, and missed by 9% to 13% of the appraisal in the middle sale.
+- [x] The buying page shows upkeep, added G&A, parts that wear out within 2 years, free rent left and how many tenants would sign (#2028, `test/buy-page-after.mjs`).
+- [ ] Nothing warns during the year of a large January fall in value, and the investor record can turn Toxic on one sale with no warning on the Sell panel (FINDINGS_FIRST_TIME_PLAYER.md, last section).
+- [ ] `node test/page-state.mjs 1 1 60` fails at move 47 on main (seen at #2026, before #2028): after a letter the page's `state.watch` still has a star the engine no longer has. The suite's shorter run (`1 3 30`) passes.
+- [ ] The buying and sale pages of #2028 were seen in a cloud browser on the real engine, not in the Windows app.
 
 ## Playtest fixes (2026-12-24, PLAYTEST_RICHES.md)
 - [x] Section 6's five fixes are built: #1964 to #1967, and lots asked at what a builder could pay (`test/lot-asks.mjs`).
@@ -81,14 +92,19 @@ Engine needs, found from the screens:
 - [ ] Building cost still runs 7 to 8 points ahead of prices in a game's first five years (four towns, #1912 and #1914 in). Not studied.
 - [ ] The largest City layout built 29% less over 30 years with #1912 (two games), mostly large flats and offices. Not studied.
 
+## Speed of the largest city (25 December 2026, GRAPHICS_HISTORY.md, last entries)
+- [ ] No PC has measured either round: frame rate at Ultra, and the long frames of a low flight, which the bounced light made (45 to 52M triangles, now 32 to 34M).
+- [ ] A month landing: 15 to 17 ms of script at worst in the cloud, most of it one older building built in one go (`world.gd _cell_volume`, up to 13 ms). It has to be cut into smaller pieces to get shorter.
+- [ ] A skyline still has 10,000 draw calls: older walls, ground and far blocks, by material. Fewer needs shared materials.
+
 ## Memory follow-ups (2026-12-22, CPU_USE_REPORT.md section 16)
-- [ ] Next PC benchmark: menu near 1.9 GB (2.9 before), Ultra near 10.3 GB (10.4 before). About 600 MB at Ultra has no explanation yet.
+- [ ] Next PC benchmark: menu near 1.9 GB (2.9 before). Ultra will read more than the 10.4 GB of 22 December: the designed buildings came after that build and take 1.1 GB on the card there, 0.6 at High (cloud). Of the 600 MB without an explanation about 270 are half-empty blocks of the driver's; 330 are still not found.
+- [ ] Designed buildings' memory at Ultra: a block keeps its finest level 260 m past its reach (`mason.gd KEEP`). Less would free memory and rebuild blocks more often. Needs a PC to weigh.
 - [ ] Crash report and page recovery (#1869, #1872): not yet seen on the owner's PC, in a large city, or after a real graphics driver failure. When a page reloads itself, keys no longer reach Godot.
 - [ ] `blur_0`, a screen buffer Godot makes and this game's look never reads: 150 MB at Ultra, 37 at High. Leaving it out needs a change in Godot's source. Not tried.
-- [ ] The household register is saved and sent at its whole room, twice what it holds after it doubles (`ensure_cap`, engine-rs/src/month/households.rs): up to 73 million letters of nothing in a long Great City game.
 - [ ] The web view's script cache is off through a browser argument (shell.gd), which WebView2 ignores for an administrator and Microsoft may drop. The lasting fix is to stop sending states as scripts: godot_wry has no other way in, so it needs our own build of the add-on, or answers that carry only what changed.
+- [ ] A month still comes to the page as its whole text (about 21 MB at year 5 of a Great City): the register, the rent rolls and the firms' ledger are most of it and nearly all of them change. Opening a save sends the whole state both ways; rare, and most of that wait is the city being built.
 - [ ] Our own Windows build of Godot with the shader copy off (about 1.4 GB of RAM; the PC benchmark shows the copy is there): not now, 2026-12-22. It is one changed line and an engine build to keep up with every Godot release.
-- [ ] Blocks rebuilt during play still put their instance list on the card twice while TAA is on (up to about 92 MB in a long game).
 
 ## Architectural review follow-up
 
@@ -222,7 +238,7 @@ Done: #823 space given back at renewal counts in the office clock; #824 build de
   - Already there: market charts (City, Markets); LOI cards with Sign, Counter and Decline (Deals); the refinance loan slider with fixed and floating loans (a building's Debt); "Under construction to Apr 2001" in Portfolio.
   - Added: a Demand column in Market, For sale.
   - Not built: the rent roll leasing plan. Auto-lease per building replaced it (`HANDOFF.md`).
-- [ ] Downtown blends into the land around it: parcel sizes, building density and streets taper off instead of stopping at a hard edge.
+- [~] (2026-12-25) Downtown blends into the land around it: open blocks at the edge are meadow with copses and rail fences, the streets there lose their city dressing, and the promenade is a shore park ([the round](GRAPHICS_HISTORY.md#the-edge-of-town-25-december-2026)). Drawing only. Lot sizes and building density at the edge are the generator's (`src/citygen`): tapering them changes every town a seed makes, so they are left as they were.
 - [x] (2026-12-25) Streets look boring: medians, lane markings, crosswalks, street furniture, variety. Each whole street has one character now, and asphalt no street uses is a plaza ([the round](GRAPHICS_HISTORY.md#streets-with-a-character-each-25-december-2026)). Left: side streets under 8.4 m wide have no parked cars (100 km of the Great City's 190 km of kerb), because two rows of moving cars would no longer fit.
 - [ ] Camera zoom-out: two causes fixed (the "2" key; plat preview framing). Confirm in play that it no longer happens.
 
@@ -261,19 +277,26 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] Not checked: an assemblage of several deeds in 3D.
 
 ## Game faults the repaired tests found (2026-12-25)
-The failing tests and the ones that sat out are repaired and run in the nightly (`test/suites.json`, "check"). The ones named here are red there because the game is wrong, not the test: fix the game and they go green. Run each from `broadway-and-wall/`. Worst first.
+Every test in `test/` runs on GitHub, the slow ones in the nightly (`test/suites.json`, "check"). The ones named here are red there because the game is wrong, not the test: fix the game and they go green. Run each from `broadway-and-wall/`. Worst first.
 - [ ] Replacing one part of a worn out, fully let building raises its value by far more than the bill, the day it is ordered: a $38,057 roof adds $139,903, $239,217 of systems adds $332,517, a $152,229 lobby adds $234,737. The appraisal takes the higher of "as it stands" and "repaired, less the bill" (`appraise.rs`, #1990). `node test/valuation-life.mjs`
+- [ ] Offices stop being built. In a town nobody plays in for a century, no office is under way in any month of years 50 to 100 (2 towns of 3; 51 months in the third), and where jobs grow 0.2% to 0.4% a year the office stock shrinks about 0.1% (seeds 11, 12007, 7). Offices are 5% to 13% empty and their rents hold with prices all the while. `node test/null-towns.mjs` (55 minutes; `supply-answers` and `late-densify` in it)
 - [ ] A shop alone under a small walk-up is almost never let: 1 of 8 in 49 months, on one letter, while the lease outlook says 6 of 14 firms would take one (seed 550991). The town's own small shops do sign. `node test/one-suite-leg.mjs`
 - [ ] A competitor's building carries two conditions that disagree: 167 of 204 at the start, 146 of 320 after two years (seed 12007), usually a grade too low. A merger or sale then marks them about 10% higher: a firm worth $15.0M added $17.4M to the one that took it. `asset_grade` against `deed_cond_idx` in `mark.rs`. `node test/succession.mjs`
 - [ ] Great City land opens near nothing and climbs 2.6 times in seven months (seed 20261, opening level 0.014; seed 99 holds steady). It was 6.7 times before #1997 and #2008. See LAND_VALUE_FINDINGS.md. `node test/opening-land-survey.mjs`
 - [ ] An offer on your building can come from a firm that cannot pay it that month (2 towns of 4: seed 550991, Brannock Property Co., $1.263M; seed 12007, Vasilis Brothers, $1.057M). `node test/sale-instructions.mjs`
 - [ ] A family that has to sell everything to settle a divorce asks 26% to 58% over what the building is worth sold that way, all 4 seen in ten years of four towns: its asking price starts at what keeping it is worth (seed 12007 month 5, 295 Vesey St, $595,000 against $375,615). `list_register_deed` in `listings.rs`. `node test/appraisal.mjs`
+- [ ] Brokers hardly ever ring: a player who buys and holds 8 buildings is rung inside seven years in 1 town of 8, one who does nothing never. `QUIETER` in `brokercalls.rs` cuts the calls to a quarter, and most of the rest are dropped on price. `node test/brokercall.mjs`
+- [ ] A new 200,000 sq ft office tower in the largest tested town takes 9 tenants and 5.7 years to fill, where real ones take 20 to 40 leases and 2.5 to 4 years: the tenants that come are too few and too large. `node test/demise.mjs`
+- [ ] When the town's exporters lose 30% of their sales, shops empty before the exporters' own offices and twice as far (12.8 points and 6.8 after four years). `node test/economy.mjs`
+- [ ] The town's books: a firm about to close can hold a few thousand dollars less than nothing (about one a month), farms stay a quarter short of workers all year, and the opening has 3.2% more jobs in the books than in the town. `node test/economy.mjs`
+- [ ] A builder founded during the game has no record until months later, so its first results are lost (5 firms in five years, seed 11): `founders.rs` opens the record for the builders on the old register only. `node test/firm-record.mjs`
+- [ ] A closed firm's building can sit for a month with nobody selling it (seed 777, 1000440001, firm r23 closed in month 106, unlisted in month 109). `YEARS=10 ECON=777 node test/long-game.mjs`
 - [ ] A competitor's deal never draws on the town's shared investor pool in six years: its own investors cover every one. `node test/jv-pool.mjs`
 - [ ] Two listed REITs of 29 open with no plan on their card (seed 12007: Prosper Ridge Group, Exchange Place Properties). `node test/firm-mind.mjs`
 - [ ] Buildings you inherit pay two months of rent before the game starts ($3,142 booked to years -2 and -1, seed 73303). `YEARS=20 node test/setup.mjs`
 - [ ] A low offer for a firm that is mostly cash answers "480 Granby St could not be transferred (Enter a positive purchase price.)" instead of a refusal, and the firm does not remember it (3 firms of 34, seed 12007 month 36: offer under the cash the firm holds). `offer_take_private` in `takeprivate.rs` closes before it refuses. No test holds this.
+- [ ] A firm worth under $500 is offered for sale at $0, which cannot be paid ("Name a price."). `ask` in `takeprivate.rs` rounds to the thousand.
 - [ ] Refusing to join lots can say "would leave 1 properties".
-- [ ] About 60 harnesses in `test/` sit in no suite and were not part of this repair. Of 24 tried, 10 pass (buildout, capital-plan-cash, holder-events, holder-floor, lease-outlook, rival-loans, rival-smart, sale-keeps-listing, station, vacant-lease), 4 fail with the cause not looked into (covenant, demise, firm-record, households) and 10 run past 400 seconds (brokercall, economy, industrial-exit, late-densify, playthrough, rate-stress, rent-anchor, rent-chart, supply-answers, vac-tape). Put each in a suite or delete it.
 
 ## Checks still open (2026-12-21)
 - [x] A firm signs for a site only where it would start building on the same numbers (#2016). The two already read one sum, so the 38% was out of date: 11% of signings failed the firm's own start test that day, nearly all worth more left alone. Late loans in Great City rose with this on an older main and do not on today's, so watch them.
@@ -289,14 +312,14 @@ The failing tests and the ones that sat out are repaired and run in the nightly 
 - [ ] Office tenants renew far more often than most towns' do: 87-91% of the space reaching a lease end over three seeds, against the studies' 55% and this check's 90% limit (`node test/tenantmarket.mjs`; 89% on 2026-12-22, so a small engine change can turn it red). Offices there are only 1-9% empty, so a firm has little to move to.
 - [ ] The hundred-year sign-off on the rival firms passes 7 of its 10 items (`tools/selection-signoff.mjs`, four towns, 2026-12-22). Missed: the spread of ten-year returns is no wider than chance; the best quarter of firms raises less often than the second (22% against 38%); firms born in the last decade and still open have done worse than those that closed.
 - [x] (step 10 of `TENANT_PLAN.md`: the contractors' book now opens once the region's crews are counted, at the bid a typical job is expected to draw; `engine-rs/tests/building_cost.rs`) A new town opens with its builders priced as if idle. The first month's tender (`tick_contractors`, `econ.rs`) runs before `tick_crews` (`citygrowth.rs`) has counted the crews, so it falls back to 10 crews and no upkeep work where the town has 20 and 9. The building cost index opens about 10 points under what the same builders quote that month (8 of 8 seeds) and climbs back over the first half year: seed 5 goes from -9.0% to -1.0% in five months, about +9% on every building cost. The old engine did the same. Found by `node test/contract-price.mjs`, red until it is fixed.
-- [ ] A wave of foreign money stops when the game runs out of fund names: `FOREIGN_FUNDS` (`tables.rs`) has 10, and `firmentry.rs` founds nobody once all are taken. Seed 11 raised $89.6M of $112.5M in five years. The old engine did the same. Found by `node tools/shocks.mjs --landing --only capital-foreign-wave`, red in the nightly until it is fixed.
+- [x] A wave of foreign money stopped when the game ran out of fund names. It can no longer happen: the wave is one of the black swans, and those are off (`BLACK_SWANS_OFF`, `blackswans.rs`), so the month ends a wave as soon as it is set. If the swans ever come back, `FOREIGN_FUNDS` (`tables.rs`, 10 names) needs an answer for the eleventh fund.
 - [x] The new-game screen counts the firms the game deals: hamlet 7, metro 52, giant 104 (#1998). When the opening changes, measure again: `node tools/town-mix.mjs --write=src/data/openingFirms.json --rows` writes both copies.
 - [ ] A rival's combined site has no contract on any of its lots, so others can buy them before it breaks ground. Single lots carry a deposit; the same should hold here. A rival clearing an old building also never takes the lots beside it.
 - [x] `mechanism-audit` has a Rust baseline (owner's yes, 2026-12-24): coins 7, draws 176, unsourced numbers 977, open ledger rows 4. Any rise fails. `--update` only lowers a limit; raising one needs the owner's yes.
 - [x] The Sale and buying panels were looked at in a running game (2026-12-25): nothing is left of the stake controls.
 - [x] The lending fixes (#1917) made a month about 11% slower. Won back: a month of the largest town takes 6.0 to 6.4 billion instructions on one core, against 8.8 to 9.3 before those fixes and 9.6 to 10.1 with them (`CPU_USE_REPORT.md` section 33, 2026-12-25).
 - [ ] Credit is now very tight in under 3% of months (`LENDING_REALISM_STUDY.md`, "What rows 2 to 8 and 10 did"). In life 40% or more of banks were tightening in 18% of quarters since 1990. Find which cause of a real crunch is missing.
-- [ ] Competitors' loans have no coverage tests after closing; yours do, by kind of lender (`month/playerloans.rs`).
+- [x] Competitors' loans are tested while they run, as yours are: a bank once a year, a private lender every quarter, a bond loan's cash trap, nothing from an insurer (`month/rivaltests.rs`, `engine-rs/tests/rival_loan_tests.rs`). A failing building's spare rent pays down its loan, or the firm pays it down to where it passes. Loans in an older save are tested once they are renewed.
 - [ ] Of the panels #1917 changed, the loan offers and the lender list were looked at in a running game (2026-12-25). The default notice was not.
 
 ## Money and market pages, open since 2026-12-24

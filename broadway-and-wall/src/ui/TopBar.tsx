@@ -5,10 +5,11 @@ import { monthLabel } from "@/shared/types";
 import { currentCity } from "@/state/city";
 import { locAvailable, locLimit, locRate } from "@/iface/gen/credit";
 import { availability } from "@/iface/gen/space";
-import { derive, nwOf, standingOf } from "@/ui/derive";
+import { nwOf, standingOf } from "@/ui/derive";
 import type { Standing } from "@/shared/types/engine/standing";
 import { openViewOn } from "@/ui/panels/shared";
-import { firmBookStress, firmOverheadMonthly, portfolioMonthlyCF } from "@/iface/gen/sim";
+import { firmBookStress, firmOverheadMonthly } from "@/iface/gen/sim";
+import { firmCfMonthly, freeRentNow } from "@/ui/kit/derive";
 import { portfolioOccupancy } from "@/iface/gen/leasing";
 import { usd, pct } from "./format";
 import { nextDue } from "./nextDue";
@@ -122,12 +123,22 @@ function fitVitals(box: HTMLElement | null): void {
   // Last resort, below ~1050px: Book. It is a warning the Cash and Next due
   // tiles are already giving in their own numbers.
   if (row.scrollWidth > box.clientWidth) tiles.filter((t) => t.dataset.drop === "4").forEach((t) => t.classList.add("tstat-shed"));
+  fitted.set(row, row.innerHTML);
+}
+/** The bar as it was last fitted. Measuring lays the whole page out, 30 to 80 ms beside a long table, and the bar draws
+ *  several times a month with nothing new on it: it is measured again only when what it shows has changed. */
+const fitted = new WeakMap<Element, string>();
+function fitChanged(box: HTMLElement | null): void {
+  const row = box?.querySelector(".topbar-vital");
+  if (row && fitted.get(row) !== row.innerHTML) fitVitals(box);
 }
 /** Outside TopBar for the same reason as publishSize. */
 function refitVitals(box: HTMLElement | null): (() => void) | undefined {
   if (!box) return;
   const ro = new ResizeObserver(() => fitVitals(box));
   ro.observe(box);
+  // (a typeface that arrives late, or larger text in the settings, widens the readouts with not a word of them changed)
+  for (const tile of box.querySelectorAll(".topbar-vital > *")) ro.observe(tile);
   return () => ro.disconnect();
 }
 
@@ -189,7 +200,7 @@ export default function TopBar() {
         nw: 0, cf: 0, occ: null as number | null, vacDpp: null as number | null,
         line: 0, counts: {} as ReturnType<typeof tabCounts>,
         dNw: null as number | null, nwSpark: [] as number[],
-        dCf: null as number | null, dCfSince: null as number | null,
+        dCf: null as number | null, dCfSince: null as number | null, free: null as ReturnType<typeof freeRentNow> | null,
         dRateBp: null as number | null,
         standing: null as Standing | null,
         dRank: 0,
@@ -204,8 +215,8 @@ export default function TopBar() {
     // account every month without ever appearing here, so an $81K readout sat
     // over a firm clearing ~$30K. Same function the tick charges.
     // Once per state: next month's ΔCF reads this month's back from the cache.
-    const firmCf = (g: typeof deferredGame) =>
-      derive(g, "topbar.firmCf", () => portfolioMonthlyCF(g, parcels!) - firmOverheadMonthly(g, parcels!), [parcels]);
+    const firmCf = (g: typeof deferredGame) => firmCfMonthly(g, parcels!);
+    const free = parcels ? freeRentNow(deferredGame, parcels) : null;
     const cf = parcels ? firmCf(deferredGame) : 0;
     const line = parcels ? locLimit(deferredGame, parcels) : 0;
     // WHAT MOVED THE LINE, AND WHEN IT IS SHORT (playtest M4). The limit on
@@ -276,11 +287,11 @@ export default function TopBar() {
       standing, dRank, due,
       nw, cf, occ, vacDpp, line, lineLeft, counts, linePrev, monthOut, overhead,
       noDeeds: Object.keys(deferredGame.holdings ?? {}).length === 0 && Object.keys(deferredGame.developments ?? {}).length === 0,
-      dNw, nwSpark, dCf, dCfSince, dRateBp,
+      dNw, nwSpark, dCf, dCfSince, free, dRateBp,
     };
   }, [nativeReadsVersion(), deferredGame, deferredPrev]);
   const {
-    nw, cf, occ, vacDpp, line, lineLeft, counts, monthOut, noDeeds, dNw, dCf, dCfSince, dRateBp, standing, dRank, due,
+    nw, cf, occ, vacDpp, line, lineLeft, counts, monthOut, overhead, noDeeds, dNw, dCf, dCfSince, free, dRateBp, standing, dRank, due,
   } = vitals;
 
   // WHICH TOWN IS NOT ASKED HERE ANY MORE. The island, the size and the
@@ -338,7 +349,7 @@ export default function TopBar() {
      the row is wider than its box, the lowest-ranked readouts go first
      (data-drop 1, then 2, then 3) until it fits. Cheap — a handful of tiles. */
   const gameBoxRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => fitVitals(gameBoxRef.current));
+  useLayoutEffect(() => fitChanged(gameBoxRef.current));
   useEffect(() => refitVitals(gameBoxRef.current), [!!game]);
 
   // THE NET-WORTH POPOVER. Plain local state, same dismissal contract as the
@@ -519,7 +530,7 @@ export default function TopBar() {
                 bad={cf < 0 && (!noDeeds || (game.loc?.balance ?? 0) > 0)}
                 keep
                 w={72}
-                delta={dCf !== null ? (
+                delta={free && free.left >= 1000 ? <span className="tstat-of">less {usd(free.left)} free rent</span> : dCf !== null ? (
                   <DeltaChip
                     value={dCf * 12}
                     fmt={usd}
@@ -527,7 +538,7 @@ export default function TopBar() {
                     title={`Change vs ${dCfSince !== null ? monthLabel(dCfSince) : "last month"}`}
                   />
                 ) : null}
-                title="Cash flow. NOI less debt service and G&A, this month x 12. Before TI, LC, capex and tax."
+                title={`Cash flow. NOI less debt service and G&A (${usd(overhead * 12)}/yr), this month x 12. Before TI, LC, upkeep, capex and tax.${free && free.left >= 1000 ? ` Free rent of ${usd(free.left)} comes off it to ${monthLabel(free.until)}.` : ""}`}
               />
             </span>
             {/* THE NEXT CLOCK — see ui/nextDue.ts. Never shed: in a game of

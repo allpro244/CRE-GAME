@@ -5,7 +5,7 @@
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { derive, nwOf, standingOf } from "@/ui/derive";
-import { firmOverheadMonthly, portfolioMonthlyCF } from "@/iface/gen/sim";
+import { firmOverheadMonthly, portfolioFreeRent, portfolioMonthlyCF } from "@/iface/gen/sim";
 import { portfolioOccupancy } from "@/iface/gen/leasing";
 import { loanLender } from "@/iface/gen/debt";
 import { locRate } from "@/iface/gen/credit";
@@ -48,9 +48,15 @@ export function debtBook(g: GameState): DebtBook {
   });
 }
 
-/** The firm's monthly cash flow: deeds less debt, less the office (the top bar's figure). */
+/** The free months your tenants still have, your share: what they take off this month, what is left of them, and when the last ends. */
+export const freeRentNow = (g: GameState, parcels: ParcelTable) =>
+  derive(g, "topbar.freeRent", () => portfolioFreeRent(g, parcels), [parcels]);
+/**
+ * The firm's monthly cash flow: deeds less debt, less the office (the top bar's figure). A lease's free months are not in
+ * it: they end, and times twelve they made the best lease of a game read as a loss (first time player 10).
+ */
 export const firmCfMonthly = (g: GameState, parcels: ParcelTable): number =>
-  derive(g, "topbar.firmCf", () => portfolioMonthlyCF(g, parcels) - firmOverheadMonthly(g, parcels), [parcels]);
+  derive(g, "topbar.firmCf", () => portfolioMonthlyCF(g, parcels) + freeRentNow(g, parcels).mo - firmOverheadMonthly(g, parcels), [parcels]);
 
 export interface HudVitals {
   cash: number;

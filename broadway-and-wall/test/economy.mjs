@@ -285,7 +285,7 @@ const session = (citySeed) => {
   const b = Object.keys(c.parcels);
   return { c, b, tick: (g) => { g = E.advanceQuarter(g, c.parcels, b, c.adjacency); return g.gameOver ? { ...g, gameOver: null, cash: 6e6 } : g; } };
 };
-const W1 = session(1), W3 = session(3);
+const W1 = session(1), W3 = session(18);
 const twin = (ctl, trt, months, tk = W1.tick, each) => {
   const gap = [];
   for (let m = 0; m < months; m++) {
@@ -331,7 +331,7 @@ for (const seed of WIRE_SEEDS) {
     r.jobs = x.trt.econ.jobs / x.ctl.econ.jobs - 1;
     r.mfRent = x.trt.econ.rentIdx.multifamily / x.ctl.econ.rentIdx.multifamily - 1;
   }
-  // WIRE 2: a factory closes (city seed 3; see below)
+  // WIRE 2: a factory closes (city seed 18; see below)
   {
     let base = E.firstListings(E.newGame(seed, W3.c.parcels), W3.c.parcels, W3.b);
     for (let m = 0; m < 36; m++) base = W3.tick(base);
@@ -447,8 +447,9 @@ const n = W.length, col = (f) => W.map(f);
   check(mean(lead) > 2 * se(lead), "...the exporters' floor leads the shops (offices, on this map): emptier than the shops by a year and a half, by more than twice the seeds' SE");
 }
 
-// WIRE 2: A FACTORY CLOSES. On a map with a real plant (city seed 3, its
-// biggest works at month 36), its tenants shut and the floor goes dark; its
+// WIRE 2: A FACTORY CLOSES. On a map with a real plant (city seed 18, the
+// biggest works of the first twenty towns: 164,000 sf, a quarter of the walkers round it; it was town 3 until #2003 drew the
+// towns again and left that one 70,000 sf and 4%; its biggest works at month 36), its tenants shut and the floor goes dark; its
 // workers no longer pass the shops within a walk of it (demand.ts
 // `blockFoot`, streetRolls.ts CATCHMENT). What is checked is the wire itself
 // on a FIXED COHORT: the shops trading round the plant at the closure, each

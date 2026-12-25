@@ -296,9 +296,11 @@ static func _ccw(r: PackedVector2Array) -> PackedVector2Array:
 
 # ------------------------------------------------------------------ ground
 
-func _ground(mb: MB, kind: String, mat, z: float, z1 = null, wall = null) -> void:
+# pick: which material a piece has, where they are not all `mat`
+func _ground(mb: MB, kind: String, mat, z: float, z1 = null, wall = null, pick := Callable()) -> void:
 	var top: float = z if z1 == null else z1
 	for poly in P["ground"].get(kind, []):
+		if pick.is_valid(): mat = pick.call(poly)
 		var rings: Array = []
 		var pts := PackedVector3Array()
 		for fr in poly["r"]:
@@ -1083,9 +1085,7 @@ func _boxes(mb: MB, chunk: MeshInstance3D) -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
-		_lean(mm, buffer.size()/16)
-		mm.mesh = box_meshes[kind%3]
-		mm.buffer = buffer
+		_filled(mm, box_meshes[kind%3], buffer)
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = mm
 		node.set_meta("boxes",kind%3)
@@ -1108,8 +1108,24 @@ var _thin_wait := false
 const THIN_A_FRAME := 250       # (all of a big town's took 1 to 3 ms of every frame the camera moved)
 var thin_cut := true            # false: every box casts at any distance, as before (the benchmark's and the pictures' switch)
 
-# eye, lens and shadow settings of this frame -> how far thin boxes can still show a shadow
-static func thin_shadow_reach(cam: Camera3D, sun: DirectionalLight3D, size: Vector2, atlas: float) -> float:
+# THE SAME FOR THE TRIM THAT HANGS ON A WALL (finish parts: panels, tracery, lintels, piers), each by how far IT sticks out, and
+# only where that is under half the offset: a deep one's shadow falls on more than the wall behind it. Crowns, copings
+# and what stands on a roof are not among them: they are the outline a building throws on the street.
+const HUNG := ["ORNBayardPanel", "ORNBayardTracery", "ORNBayardPier", "ORNIronArch", "ORNIronBelt", "ORNIronCapital", "ORNIronGallery", "ORNIronShaft",
+	"PW1", "PW3", "PW4", "PW5", "PW6", "PW7", "PW8", "PWSash2", "PWLintel7", "PWStile1", "PWFlute1", "PWGallery8", "PWCastFlute", "PWCastApron", "PWBeam", "PWVisor",
+	"IND1", "IND2", "IND3", "IND4", "ParkCase", "GridReveal", "PetalSill", "VaultLiner", "VaultLegs", "BronzeCap", "FacetFin", "DiagridNode",
+	"CourtPier", "GroupPier", "MillColumn", "LoftPanel", "CurtainPost", "FoldedSunFin", "PairedBlade", "SlabPier", "ArcadePier", "OrielSeam", "OrielApron",
+	"AvenuePier", "AvenueSpine", "ExchangeFin", "WafflePier", "BreuerRib", "BKPearl", "BKObsidian", "BKSpandrel", "DistrictPier",
+	"KentNickel", "KentNickelSingle", "KentSteel", "KentSteelSingle", "OutriggerPier", "OutriggerTitanium", "OutriggerTruss", "OutriggerBelt",
+	"ScreenGraphite", "ScreenShade", "ScreenBlade", "ScreenPier", "Sash", "Carving", "Box0", "Box1"]
+var hung_cut := true            # false: that trim casts at any distance (the benchmark's switch `trimshade`)
+
+func _hang(node: MultiMeshInstance3D, part: String) -> void:
+	if part in HUNG and node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+		thin_boxes.append([node, Vector3.ZERO, -1.0, 2.0*node.multimesh.mesh.get_aabb().end.z])
+
+# eye, lens and shadow settings of this frame -> each shadow layer's offset in metres and how far off it starts
+static func shadow_layers(cam: Camera3D, sun: DirectionalLight3D, size: Vector2, atlas: float) -> Array:
 	var far := minf(sun.directional_shadow_max_distance, cam.far)
 	var wide := tan(deg_to_rad(cam.fov)*0.5)
 	var tall := wide*size.y/maxf(1.0,size.x)
@@ -1118,27 +1134,39 @@ static func thin_shadow_reach(cam: Camera3D, sun: DirectionalLight3D, size: Vect
 		wide = tall*size.x/maxf(1.0,size.y)
 	var corner := Vector2(wide,tall).length()
 	var ends := [0.0, sun.directional_shadow_split_1*far, sun.directional_shadow_split_2*far, sun.directional_shadow_split_3*far, far]
-	if sun.directional_shadow_mode != DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS: return INF
+	if sun.directional_shadow_mode != DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS: return []
+	var out := []
 	for i in 4:
 		# the layer's slice of the view as Godot measures it: its corners from their middle (it starts a layer early, to blend)
 		var a: float = ends[maxi(0,i-1)] if sun.directional_shadow_blend_splits else ends[i]
 		var b: float = ends[i+1]
 		var radius := maxf(Vector2(corner*b,(b-a)*0.5).length(), Vector2(corner*a,(b-a)*0.5).length())
-		if sun.shadow_normal_bias*radius*2.0/(atlas*0.5) >= MB.THIN:
-			return ends[i]*Vector2(1.0,corner).length()   # the layers are cut by depth, this is a distance: the widest it can be
+		out.append([sun.shadow_normal_bias*radius*2.0/(atlas*0.5), ends[i]*Vector2(1.0,corner).length()])   # the layers are cut by depth, this is a distance: the widest it can be
+	return out
+
+# how far what sticks out `deep` metres can still show a shadow
+static func reach_in(layers: Array, deep: float) -> float:
+	for l in layers:
+		if l[0] >= deep: return l[1]
 	return INF
+
+static func thin_shadow_reach(cam: Camera3D, sun: DirectionalLight3D, size: Vector2, atlas: float) -> float:
+	return reach_in(shadow_layers(cam, sun, size, atlas), MB.THIN)
 
 func step_thin_shadows(cam: Camera3D, sun: DirectionalLight3D, atlas: float) -> void:
 	var eye := cam.global_position
-	var reach := thin_shadow_reach(cam, sun, get_viewport().get_visible_rect().size, atlas) if thin_cut else INF
+	var layers := shadow_layers(cam, sun, get_viewport().get_visible_rect().size, atlas)
+	# (the layers' offsets and starts all grow with the sun's reach and nothing else the player moves: one number tells of a change)
+	var sum := 0.0
+	for l in layers: sum += l[0] + l[1]
 	if _thin_at < 0:
 		if not _thin_key.is_empty() and thin_boxes.size() == _thin_key[2] and eye.distance_to(_thin_key[0]) < 4.0 \
-				and (reach == _thin_key[1] or absf(reach-_thin_key[1]) < 0.02*_thin_key[1]):
+				and absf(sum-_thin_key[1]) < 0.02*absf(_thin_key[1]) and _thin_key[3] == [thin_cut, hung_cut]:
 			return
-		_thin_from = [eye, reach]
+		_thin_from = [eye, sum, 0, [thin_cut, hung_cut]]
 		_thin_wait = false
 		_thin_at = thin_boxes.size()-1
-	thin_reach = reach
+	thin_reach = reach_in(layers, MB.THIN) if thin_cut else INF
 	# from the last to the first, so many a frame, each by where the camera is by then
 	_thin_at = mini(_thin_at, thin_boxes.size()-1)
 	var last := maxi(-1, _thin_at-THIN_A_FRAME)
@@ -1156,12 +1184,15 @@ func step_thin_shadows(cam: Camera3D, sun: DirectionalLight3D, atlas: float) -> 
 			var room: AABB = node.global_transform*node.get_aabb()
 			box[1] = room.get_center()
 			box[2] = room.size.length()*0.5
+		var reach := thin_reach
+		if box.size() > 3: reach = reach_in(layers, box[3]) if hung_cut else INF
 		var casts: bool = eye.distance_to(box[1])-box[2]-8.0 < reach
 		var want := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if node.cast_shadow != want: node.cast_shadow = want
 	_thin_at = last
 	if _thin_at < 0:
-		_thin_key = [] if _thin_wait else [_thin_from[0], _thin_from[1], thin_boxes.size()]
+		_thin_from[2] = thin_boxes.size()
+		_thin_key = [] if _thin_wait else _thin_from
 
 # Godot keeps three copies of a MultiMesh's buffer in RAM for physics interpolation, which this game does not use
 # (RendererMeshStorage::multimesh_allocate_data): 157 MB for the Great City's boxes alone. Turning it on and off makes
@@ -1181,6 +1212,48 @@ static func _lean(mm: MultiMesh, n: int) -> void:
 		_join(mm)
 	mm.instance_count = n
 
+# `mesh` at each instance of `buf` (12 floats of transform, then colour, then custom data), for what stands still. In a view with
+# TAA or FSR2 Godot keeps every list it is given twice, for things that move: a block rebuilt during play took twice the room
+# on the card for good. Here Godot measures the list's box on a first room that is let go again, and the list goes straight
+# into the last one, which is single. No single instance of such a list can be moved after: fill it again.
+static var once := true          # false: Godot's own way, both halves (the benchmark's switch `twolists`)
+
+static func _filled(mm: MultiMesh, mesh: Mesh, buf: PackedFloat32Array) -> void:
+	var n := buf.size() / (12 + (4 if mm.use_colors else 0) + (4 if mm.use_custom_data else 0))
+	var card := RenderingServer.get_rendering_device()      # (none in the Compatibility renderer, which keeps one list)
+	var town: SceneTree = Engine.get_main_loop()
+	if n == 0 or card == null or not once or not (town.root.use_taa or town.root.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2):
+		_lean(mm, n)
+		mm.mesh = mesh
+		mm.buffer = buf
+		return
+	var r := mm.get_rid()
+	mm.mesh = mesh
+	RenderingServer.multimesh_allocate_data(r, n, RenderingServer.MULTIMESH_TRANSFORM_3D, mm.use_colors, mm.use_custom_data, true)
+	RenderingServer.multimesh_instance_set_transform(r, 0, Transform3D())
+	_join(mm)
+	RenderingServer.multimesh_set_buffer(r, buf)
+	var box := RenderingServer.multimesh_get_aabb(r)
+	mm.instance_count = n
+	mm.custom_aabb = box
+	card.buffer_update(RenderingServer.multimesh_get_buffer_rd_rid(r), 0, buf.size() * 4, buf.to_byte_array())
+
+# [[transform, colour], ...] as such a list
+static func _rows(list: Array) -> PackedFloat32Array:
+	var buf := PackedFloat32Array()
+	buf.resize(list.size() * 16)
+	var o := 0
+	for e in list:
+		var x: Transform3D = e[0]
+		var b := x.basis
+		var c: Color = e[1]
+		buf[o] = b.x.x; buf[o + 1] = b.y.x; buf[o + 2] = b.z.x; buf[o + 3] = x.origin.x
+		buf[o + 4] = b.x.y; buf[o + 5] = b.y.y; buf[o + 6] = b.z.y; buf[o + 7] = x.origin.y
+		buf[o + 8] = b.x.z; buf[o + 9] = b.y.z; buf[o + 10] = b.z.z; buf[o + 11] = x.origin.z
+		buf[o + 12] = c.r; buf[o + 13] = c.g; buf[o + 14] = c.b; buf[o + 15] = c.a
+		o += 16
+	return buf
+
 # The same instances drawn with another mesh. buf is what mm was filled with: MultiMesh.duplicate() would wait for the
 # card and read it back.
 static func _twin(mm: MultiMesh, mesh: Mesh, buf: PackedFloat32Array) -> MultiMesh:
@@ -1188,9 +1261,7 @@ static func _twin(mm: MultiMesh, mesh: Mesh, buf: PackedFloat32Array) -> MultiMe
 	out.transform_format = MultiMesh.TRANSFORM_3D
 	out.use_colors = mm.use_colors
 	out.use_custom_data = mm.use_custom_data
-	_lean(out, mm.instance_count)
-	out.mesh = mesh
-	out.buffer = buf
+	_filled(out, mesh, buf)
 	return out
 
 # Extruded voussoirs. The pointed arch uses the same two centres as in_shape.
@@ -1698,12 +1769,7 @@ func _finish_group(chunk: MeshInstance3D, part: String, instances: Array) -> voi
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = finish_meshes[part]
-	mm.instance_count = instances.size()
-	for j in instances.size():
-		mm.set_instance_transform(j,instances[j][0])
-		mm.set_instance_color(j,instances[j][1])
-	_join(mm)
+	_filled(mm, finish_meshes[part], _rows(instances))
 	var node := MultiMeshInstance3D.new()
 	node.multimesh=mm
 	if part in ["ArcadePier","OrielSeam","OrielApron","FoldedSunFin","CurtainPost"]:
@@ -1727,6 +1793,7 @@ func _finish_group(chunk: MeshInstance3D, part: String, instances: Array) -> voi
 		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	node.set_meta("italianate",part)
 	_finish_range(node)
+	_hang(node, part)
 	chunk.add_child(node)
 
 # Place the opening and the four-riser stoop on the same bay center.
@@ -4865,12 +4932,7 @@ func _cell_stands(key: String, mb: MB, mesh: Mesh) -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
-		mm.mesh = _corbel_mesh(kind)
-		mm.instance_count = list.size()
-		for i in list.size():
-			mm.set_instance_transform(i, list[i][0])
-			mm.set_instance_color(i, list[i][1])
-		_join(mm)
+		_filled(mm, _corbel_mesh(kind), _rows(list))
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		# Only the small brackets under the continuous cornice. The roofline
@@ -7471,6 +7533,50 @@ func _tris(m: Mesh) -> int:
 	return t
 
 
+# From afar a heavy part is drawn in the same squares as the light ones: the street lamps were 600 of a skyline's 10,600 draw
+# calls, three materials a cell. Past streets.gd CAR_GROUP_M to a square's middle one MultiMesh draws the far copy of all its
+# cells; nearer, each cell draws its own (streets.gd _group_far has how, and the switch).
+func _group_far(kind: String, by_part: Dictionary) -> void:
+	for part in by_part:
+		var groups := {}
+		for cell: String in by_part[part]:
+			var g := Vector2i((Vector2(int(cell.get_slice(",", 0)), int(cell.get_slice(",", 1))) / PROP_SUPER).floor())
+			if not groups.has(g): groups[g] = []
+			groups[g].append(cell)
+		for g in groups:
+			var cells: Array = groups[g]
+			if cells.size() < 2: continue
+			var c := Vector3.ZERO
+			var n := 0
+			for cell in cells:
+				for x in prop_xf[kind][cell]: c += x.origin
+				n += prop_xf[kind][cell].size()
+			c /= n
+			var one: MultiMeshInstance3D = by_part[part][cells[0]]
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = one.multimesh.mesh
+			mm.instance_count = n
+			var o := 0
+			for cell in cells:
+				var xs: Array = prop_xf[kind][cell]
+				var own: Array = prop_own.get(kind, {}).get(cell, [])
+				for i in xs.size():
+					var gone: bool = i < own.size() and own[i] != "" and dyn.has(own[i])
+					mm.set_instance_transform(o + i, Transform3D(xs[i].basis.scaled(Vector3.ZERO) if gone else xs[i].basis, xs[i].origin - c) * part[1])
+				prop_mmis[kind + "|" + cell].append([mm, c, part[1], o])
+				o += xs.size()
+			_join(mm)
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.position = c
+			mmi.material_override = one.material_override
+			mmi.layers = Layers.SMALL
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mmi)
+			streets.stand_for(mmi, cells.map(func(cell): return by_part[part][cell]), streets.CAR_GROUP_M)      # (from 900 m the wider squares drew more lamps out of the picture than the calls were worth)
+
+
 # one MultiMesh of a light part for every PROP_SUPER x PROP_SUPER cells; each cell's instances sit at an
 # offset in it, recorded in prop_mmis (the 4th field) so a demolished lot's props still hide
 func _props_merged(kind: String, part: Array) -> void:
@@ -7609,7 +7715,8 @@ func _plan_props() -> void:
 						tall_n += 1
 						if tall_n % 2 == 1: _add_prop("lamp_tall", g3(q.x, q.y, KERB_H), atan2(side.x, side.y))
 					else:
-						_add_prop("lamp", g3(q.x, q.y, KERB_H), atan2(side.x, side.y) + PI)
+						if streets != null and streets.plan.thin_at(q): tall_n += 1      # (half as many between open lots)
+						if tall_n % 2 == 0: _add_prop("lamp", g3(q.x, q.y, KERB_H), atan2(side.x, side.y) + PI)
 				s += 24.0
 			acc = s - L
 		await breathe("lamps")
@@ -7629,6 +7736,7 @@ func _build_props() -> void:
 			else:
 				await _props_merged(kind, part)
 		await breathe("prop " + kind)
+		var far_cells := {}         # (a heavy part's place in the list) -> {cell: its far copy}
 		for cell in prop_xf[kind]:
 			var xs: Array = prop_xf[kind][cell]
 			var c := Vector3.ZERO
@@ -7674,10 +7782,14 @@ func _build_props() -> void:
 				fmi.material_override = mmi.material_override
 				fmi.visibility_range_begin = PROP_NEAR
 				fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				streets._spare_light(mmi, true)
 				add_child(fmi)
 				props.append(fmi)
 				prop_mmis[pk].append([fmm, c, part[1]])
+				if not far_cells.has(part): far_cells[part] = {}
+				far_cells[part][cell] = fmi
 			await breathe("prop " + kind)
+		if not far_cells.is_empty(): _group_far(kind, far_cells)
 	if reflection_field and reflection_field.ground_texture:
 		var crowns := reflection_field.canopy_image(streets.xf)
 		var texture := ImageTexture.create_from_image(crowns)

@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "53f5ac0207b18497",
+  "fnv": "326f80faa177de20",
   "month": 1,
   "cash": 2505701,
-  "why": "#2013: a town's odds of work are held against the nation's usual market"
+  "why": "#2024: an owner lists only what a broker would take on, opens over its read and comes down"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "83332dd64d2bb782",
+  "fnv": "b23f4dc4100f237b",
   "month": 13,
-  "cash": 1856760.0278334427,
-  "why": "#2013: a town's odds of work are held against the nation's usual market"
+  "cash": 1856760.018202153,
+  "why": "#2024: an owner lists only what a broker would take on, opens over its read and comes down"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "03683149a8a685f2",
+  "fnv": "d95dedef85fd2a89",
   "month": 61,
   "cash": 1978057.8807033922,
-  "why": "#2013: a town's odds of work are held against the nation's usual market"
+  "why": "#2024: an owner lists only what a broker would take on, opens over its read and comes down"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "10fa09cf2aec392a",
+  "fnv": "49dd1f907899bd86",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2013: a town's odds of work are held against the nation's usual market"
+  "why": "#2024: an owner lists only what a broker would take on, opens over its read and comes down"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "e662dced3d3abbc7",
+  "fnv": "239c10d356c37fba",
   "month": 240,
-  "cash": 137929.68396876563,
-  "why": "#2013: a town's odds of work are held against the nation's usual market"
+  "cash": 137931.60047304194,
+  "why": "#2024: an owner lists only what a broker would take on, opens over its read and comes down"
  }
 }

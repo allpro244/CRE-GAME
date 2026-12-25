@@ -154,15 +154,9 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             let bbl = arg_str(a, 0);
             let sf = lots::resolve_rec(p, s, &mut snap, bbl).map_or(0.0, |r| r.bldgArea.0);
             if !(sf > 0.0) { return false; }
-            let mut others: Vec<f64> = Vec::new();
-            for (id, _) in &p.0 {
-                if id == bbl { continue; }
-                let ar = lots::resolve_rec(p, s, &mut snap, id).map_or(0.0, |r| r.bldgArea.0);
-                if ar > 0.0 { others.push(ar); }
-            }
-            if others.is_empty() { return true; }
-            crate::month::firmops::js_sort_by(&mut others, |x, y| y - x);
-            others.len() < 5 || sf >= others[4]
+            // one of the five largest: fewer than five others are larger. Most new buildings are told apart by the first few
+            // lots (every month's click asked the whole town, 4,400 lots, for each building finished in it)
+            p.0.iter().filter(|(id, _)| id != bbl).filter(|(id, _)| lots::resolve_rec(p, s, &mut snap, id).is_some_and(|r| r.bldgArea.0 > sf)).nth(4).is_none()
         })),
         // holdVsSell(s, parcels, rec, h, price): the deed by its bbl
         "holdVsSell" => hold_vs_sell(s, arg_str(a, 0), arg_num(a, 1)),
@@ -192,9 +186,9 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             }
             Value::Object(card)
         }),
-        // leaseOutlook(s, parcels, bbl, use)
+        // leaseOutlook(s, parcels, bbl, use, price?): the price a deed not yours is read at
         "leaseOutlook" => { let (b, u) = (arg_str(a, 0).to_string(), arg_str(a, 1).to_string());
-            lots::with_parcels(|p| crate::month::streetmonth::lease_outlook(s, p, &b, &u)).unwrap_or(Value::Null) }
+            lots::with_parcels(|p| crate::month::streetmonth::lease_outlook(s, p, &b, &u, a.get(2).and_then(Value::as_f64))).unwrap_or(Value::Null) }
         // bestPlan(s, parcels, r, rec): the firm by its id, the lot by its bbl
         "bestPlan" => best_plan(s, arg_str(a, 0), arg_str(a, 1)),
         // bidRound(s, parcels, rec, { bbl, ask, reserve: 0, cond, condIdx }) as the property file asks it: each bid's

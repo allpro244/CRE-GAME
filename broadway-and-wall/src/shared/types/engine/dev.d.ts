@@ -1236,6 +1236,12 @@ export declare function assembledLandBasis(s: GameState, parcels: ParcelTable, b
  */
 export declare function tierProfit(p: DevPlan): number;
 /**
+ * SOLD THE DAY IT OPENS: the finished scheme, empty but for a tenant signed before the start, at the appraisal the engine
+ * gives a building you own (dev.rs opening_value), on today's market. `leased` its share let that day (0 to 1), `sellPct`
+ * what selling takes of a price, %. `reuse`: a conversion.
+ */
+export declare function openingValue(s: GameState, parcels: ParcelTable, bbl: string, plan: DevPlan, reuse?: boolean): { value: number; leased: number; sellPct: number } | null;
+/**
  * ...AT WHAT A BUYER PAYS FOR ITS PLANT (2026-12-04). The exit yield is the
  * cap index's, read off trades of the market spec; a buyer of this building
  * deducts its own capital plan (propmarket.ts valueTo, `cx`), which runs with

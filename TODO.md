@@ -13,7 +13,7 @@ Engine needs, found from the screens:
 - [x] Builders do not run out of names: once the plain ones are taken they trade under the founder's full name, then two partners' (finding 6, #1986).
 
 - [ ] Not built from the report: goals for later years, a takeover with lenders and tenants reacting, a voice in the city, and a small town that keeps trading (top 10 items 4, 6, 7 and 10).
-- [ ] Next 3 years holds rents and rates at today's and leaves out what a new loan's payment adds. The line of credit is not counted.
+- [x] Next 3 years counts what the new loans' payments change and the line of credit (#1998). It still holds rents and rates at today's.
 - [ ] The rebuild study prices one building per lot, the one the land price rests on, at standard quality. Other uses and sizes are on the Build desk only once the lot is clear.
 - [ ] None of the late game screens has been seen in the Windows app, only in a cloud browser on the native engine.
 
@@ -23,16 +23,16 @@ Engine needs, found from the screens:
 - [ ] Towns still run about 2 points of unemployment above the nation after #1992. Suspected: the chance of finding a job is set against the town's own past, not the nation's (`thetaRef`, `households.rs`).
 - [ ] In Great City about half as many more small builders fail since #1990 (34 to 51 in 20 years), nearly all shells owing under $0.5M, and 9% fewer buildings sell. Loan losses did not rise.
 - [ ] Builders buy lots they cannot fund. In Great City they hold hundreds of empty flats lots that would pay 25% on cost, with about a tenth of the money to build them (FINDINGS_STRATEGIES.md section 6). Look at what a builder must have in hand before it buys, and at options on later lots.
-- [ ] The Build desk shows what a building is worth let, not what it would fetch empty on opening day (33% profit promised, 14% made in a Town).
+- [x] The Build desk shows the profit of a sale empty on opening day beside a sale once leased, on the engine's own appraisal (`openingValue`, #1998). It prices at today's market, not the month it opens.
 - [ ] `test/money-audit.mjs` finds small mismatches between rivals' loans on the record and their payments (14 over two seeds before #1993, 9 after).
 - [ ] Harnesses that stop on their own fixtures: `valuation-life` (expects a tenant in a building that opens with none), `attention` (a letter id written as text), `firm-tax` (reads before a state is held).
 
 ## Warnings and the first hour (2026-12-24, FINDINGS_FIRST_TIME_PLAYER.md, FINDINGS_CLICKS.md)
 - [x] "Call me in undefined 2009": the owner names a whole month (`engine-rs/src/month/stance.rs`, #1986).
-- [ ] A building's To do list still offers what can't be done: Renovate on a full building, Renew before the tenant has written (first time player 12; `src/ui/panels/file/read.ts`).
-- [ ] The loan to value warning works out next January's appraisal with the engine's weight copied into the page (`APPRAISAL_ALPHA`, `src/state/moneyAhead.ts`). An engine read of the next appraisal would remove the copy.
+- [x] A building's To do list no longer offers Renovate, and a lease about to end says when the tenant answers (first time player 12, #1979).
+- [x] The loan to value warning reads the next appraisal from the engine (`nextLenderValue`, #1998).
 - [x] The portfolio facility's first test is warned of through its free first year, on the same card as a building loan's (#1988). After that year it is tested every month, so a pool that slips under in the month itself is only told as it happens.
-- [ ] Next and Previous on a building for sale (click count 10).
+- [x] Next and Previous on a building for sale follow the list it was opened from (click count 10, #2000, `src/ui/listOrder.ts`).
 - [ ] The cards, the month's message and the T key were seen in a cloud browser with the native engine behind the page, not yet in the Windows app.
 
 ## Engine faults left over (2026-12-24, FINDINGS_BREAKAGES.md, FINDINGS_NUMBER_MISMATCHES.md)
@@ -251,18 +251,20 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 ## Checks still open (2026-12-21)
 - [ ] 34 tests from the TypeScript engine still sit out (`broadway-and-wall/test/waiting.json`). They are ported on the branch `claude/checks-port-3` but red there, or weaker than the original; `broadway-and-wall/CHECKS_LEFT.md` on that branch says what is wrong with each.
 - [ ] A firm's scheme is priced twice: the review that commits it (`dev_scheme`, `firmreview.rs`) and the test on the day it breaks ground (`firm_hurdle`, `breakplans.rs`). Run on the same day, they disagree on about 38% of schemes (1,584 read, 4 towns), so firms commit to work they then drop. Make them one valuation.
-- [ ] A foreclosed lot that its owner had already listed keeps the owner's listing, so its sale pays nobody and the bank never books it (`foreclose`, `streetloans.rs`). Found by the money audit: `SEEDS=33 HZ=49 node test/money-audit.mjs`, 727 Ropewalk, month 48, $11,000; seed 44, months 41 and 50. Once fixed, run seeds 33 and 44 nightly too.
-- [ ] Your missed loan payments may be charged twice. The month takes the payment even when cash goes below zero, still counts it as missed, and the default's cure (`cure_need`, `playerworkout.rs`) then charges three months of payments again. Read in the code, not measured.
-- [ ] Paying off or refinancing a loan by hand while a default is open skips the default interest and the 1% cost that the default notice asks for (`refi.rs`, `actions/debt.rs`). Read in the code, not measured.
-- [ ] Curing a covenant default costs at least 3% of the balance even when less would pass the test (`cure_need`, `playerworkout.rs`). No source is given for the 3%.
-- [ ] Refinancing a big old loan with a small new one still charges the 1% fee on the old balance (`refi.rs refi_cost`). Read in the code, not measured.
+- [x] A foreclosed lot that its owner had already listed kept the owner's listing, so its sale paid nobody. Already fixed when it was looked at again (2026-12-25): the bank's listing takes its place (`foreclose`, `streetloans.rs`; `test/foreclosed-owner-listing.mjs`), and the money audit finds no such sale on seeds 33 and 44, 52 months each.
+- [x] Your missed loan payments were charged twice: three payments of $3,716 missed cost $22,296. A missed payment is now not taken. It goes on the balance, and curing the default pays it once (`miss_payment`, `playerloans.rs`; `engine-rs/tests/loan_default.rs`). Paying one month no longer forgives the ones before it.
+- [x] Paying off, refinancing, paying down or selling with a default open skipped the default interest and the 1% the notice asks for ($5,560 on a $555,958 loan). They now cost the same as curing it (`sync_file_due`, `playerloans.rs`).
+- [ ] The payoff figure on the Debt pages includes those default charges but still calls them a prepayment penalty: the page gets one figure (`payOffDue`). The loan carries them apart as `fileDue`.
+- [x] Curing a covenant default cost at least 3% of the balance even when less passed the test ($16,679 where $5,000 did). No source was found for the 3%, so it is gone: the cure is the paydown that passes (`covenant_cure`, `playerloans.rs`). A loan that passes again has nothing to pay and closes after its 2 clean quarters; a building that earns nothing passes at no size, so there it is the whole balance, and your firm never pays that by itself.
+- [x] Refinancing a big old loan with a small new one charged the 1% fee on the old balance. It is on the new loan now, as on competitors' loans (`refi.rs refi_cost`, `balloon.rs balloon_ladder`).
 - [ ] A building firm's pace is read off the story log (`dev_team_of`, `month/room.rs` reads `s.why.ev`), which drops its oldest entries as new ones come. So one more story of any kind can change when a firm starts its next building. Read the pace off the plans and jobs themselves. Found when the lending news moved a recorded game (2026-12-23).
-- [ ] A bank's seized building sold over its book gives the bank the whole recovery, but one sold under it costs only `BANK_CRE_SHARE` (27%) of the loss (`settle_reo_sale`, `portfolios.rs`; `deadfirm.rs` scales both). Found by `test/reo-package-payee.mjs`: one deed gives First Harbor Bank back $2,000,000 of a $2,000,000 loss, and another costs it $766,497. The old engine did the same.
+- [x] A bank's seized building sold over its book gave the bank the whole recovery, but one sold under it cost only 27% of the loss. Already fixed when it was looked at again (2026-12-25): both move the bank's capital by 27% (`credit_lender_recovery`, `deadfirm.rs`; `engine-rs/tests/bank_losses.rs`, `test/reo-package-payee.mjs`).
 - [ ] Office tenants renew far more often than most towns' do: 87-91% of the space reaching a lease end over three seeds, against the studies' 55% and this check's 90% limit (`node test/tenantmarket.mjs`; 89% on 2026-12-22, so a small engine change can turn it red). Offices there are only 1-9% empty, so a firm has little to move to.
 - [ ] The hundred-year sign-off on the rival firms passes 7 of its 10 items (`tools/selection-signoff.mjs`, four towns, 2026-12-22). Missed: the spread of ten-year returns is no wider than chance; the best quarter of firms raises less often than the second (22% against 38%); firms born in the last decade and still open have done worse than those that closed.
 - [x] (step 10 of `TENANT_PLAN.md`: the contractors' book now opens once the region's crews are counted, at the bid a typical job is expected to draw; `engine-rs/tests/building_cost.rs`) A new town opens with its builders priced as if idle. The first month's tender (`tick_contractors`, `econ.rs`) runs before `tick_crews` (`citygrowth.rs`) has counted the crews, so it falls back to 10 crews and no upkeep work where the town has 20 and 9. The building cost index opens about 10 points under what the same builders quote that month (8 of 8 seeds) and climbs back over the first half year: seed 5 goes from -9.0% to -1.0% in five months, about +9% on every building cost. The old engine did the same. Found by `node test/contract-price.mjs`, red until it is fixed.
 - [ ] A wave of foreign money stops when the game runs out of fund names: `FOREIGN_FUNDS` (`tables.rs`) has 10, and `firmentry.rs` founds nobody once all are taken. Seed 11 raised $89.6M of $112.5M in five years. The old engine did the same. Found by `node tools/shocks.mjs --landing --only capital-foreign-wave`, red in the nightly until it is fixed.
-- [ ] The new-game screen counts the wrong number of rival firms: hamlet 6 (the game deals 7), metro 55 (52), giant 90 (104). Its table (`OPENING_*_ROWS`, `tables.rs`) and `src/data/openingFirms.json` were measured before the opening last changed. Measure again: `node tools/town-mix.mjs --write=src/data/openingFirms.json`, then the engine's rows.
+- [x] The new-game screen counts the firms the game deals: hamlet 7, metro 52, giant 104 (#1998). When the opening changes, measure again: `node tools/town-mix.mjs --write=src/data/openingFirms.json --rows` writes both copies.
+- [ ] `test/town-mix.mjs` stops at its first read (`town.cbpRate`: no state held) and `test/desk-shapes.mjs` waits for a page object that is gone (`window.__bw`).
 - [ ] A rival's combined site has no contract on any of its lots, so others can buy them before it breaks ground. Single lots carry a deposit; the same should hold here. A rival clearing an old building also never takes the lots beside it.
 - [x] `mechanism-audit` has a Rust baseline (owner's yes, 2026-12-24): coins 7, draws 176, unsourced numbers 977, open ledger rows 4. Any rise fails. `--update` only lowers a limit; raising one needs the owner's yes.
 - [ ] The Sale and Parcel panels lost their stake controls (2026-12-21); not yet looked at in a running game.
@@ -273,7 +275,7 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 
 ## Money and market pages, open since 2026-12-24
 - [x] The groundbreaking headline gives the loan as a share of the budget it prints (#1986).
-- [ ] Market, Land: Building sites can't be sorted by price, size or residual, and "All lots for sale" opens every building when For sale was opened earlier (`MarketPage.tsx`, `allLots`).
+- [x] Market, Land: every column of Building sites sorts, and "All lots for sale" shows the lots alone (#2000).
 
 ## Building sites (sites.gd), open since 2026-12-23
 - What the moving cranes and crews cost a frame has not been measured on a real PC.

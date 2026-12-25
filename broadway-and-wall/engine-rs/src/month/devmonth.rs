@@ -285,7 +285,7 @@ pub fn tick_developments(s: &mut GameState) {
 // ---------------------------------------------------------------- delivery
 
 /// products.ts: each product's use and the suite its type lets.
-const PRODUCT_SUITE: [(&str, &str, f64); 10] = [("pad", "retail", 15_000.0), ("strip", "retail", 1_800.0), ("neighborhood", "retail", 2_000.0),
+pub(crate) const PRODUCT_SUITE: [(&str, &str, f64); 10] = [("pad", "retail", 15_000.0), ("strip", "retail", 1_800.0), ("neighborhood", "retail", 2_000.0),
     ("community", "retail", 2_500.0), ("power", "retail", 3_000.0), ("grocery", "retail", 70_000.0), ("flex", "industrial", 5_000.0),
     ("shallowbay", "industrial", 15_000.0), ("bulk", "industrial", 1_000_000.0), ("manufacturing", "industrial", 500_000.0)];
 pub(super) const MINI_PERM_SPREAD: f64 = 2.1;
@@ -310,7 +310,7 @@ pub fn nudge_block_demand(s: &mut GameState, block: &str, pts: f64) {
     let next = crate::jsnum::fixed(max(-TOTAL_CAP, min(TOTAL_CAP, anchor + e)), 2);
     if next == 0.0 { s.blockD.remove(block); } else { s.blockD.set(block, JsNum(next)); }
 }
-fn tenant(name: &str, use_: &str, sector: Sector, ind: Option<JsNum>, credit: f64, sf: f64, rent: f64, net: bool, recovery: &str, start: f64, end: f64, bump: Option<JsNum>, deposit: f64) -> Tenant {
+pub(crate) fn tenant(name: &str, use_: &str, sector: Sector, ind: Option<JsNum>, credit: f64, sf: f64, rent: f64, net: bool, recovery: &str, start: f64, end: f64, bump: Option<JsNum>, deposit: f64) -> Tenant {
     Tenant { zSeen: None, tasteU: None, name: name.into(), fid: None, ind, hcRef: None, spw: None, hdNote: None, staffSign: None, empRef: None, empInd: None, catch: None, quality: None, rentBud: None,
         r#use: TenantUse::from_js(use_), sector, credit: JsNum(credit), sf: JsNum(sf), rentPsf: JsNum(rent), bumpPct: bump, net, recovery: TenantRecovery::from_js(recovery),
         baseStopPsf: None, expPsf: None, startM: JsNum(start), endM: JsNum(end), freeUntilM: None, fitM: None, defaulted: None, deposit: Some(JsNum(deposit)), staff: Some(JsNum(1.0)),
@@ -473,7 +473,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
             points: None, recourse: None, prepay: LoanPrepay::from_js("open"), prepayUntilM: Some(JsNum(month)), kicker: None, extensions: None,
             principal: JsNum(bal), balance: JsNum(bal), ratePct: JsNum(take_rate), spread: JsNum(MINI_PERM_SPREAD), ioUntilM: JsNum(month + MINI_PERM_IO_M), amortYears: JsNum(30.0),
             maturityM: JsNum(month + MINI_PERM_TERM_M), monthlyPmt: JsNum(round((bal * take_rate) / 100.0 / 12.0)), capPremium: None, minDSCR: JsNum(1.05), maxLTV: JsNum(0.9), sweep: false,
-            cleanQs: JsNum(0.0), dscrFail: None, testM: Some(JsNum(super::playerloans::BANK_TEST_M)), trap: None, breachMs: None, curedPaid: None, arrearsMs: None, originM: JsNum(month), holidayUntilM: Some(JsNum(month + 36.0)),
+            cleanQs: JsNum(0.0), dscrFail: None, testM: Some(JsNum(super::playerloans::BANK_TEST_M)), trap: None, breachMs: None, curedPaid: None, arrearsMs: None, pastDue: None, fileDue: None, originM: JsNum(month), holidayUntilM: Some(JsNum(month + 36.0)),
             leaseUpRoom: if held_reserve > 0.0 { Some(JsNum(held_reserve)) } else { None }, holder: Some(lender.clone()), holderFirmId: None,
             cap: if cap_tk { Some(LoanCap { strike: JsNum(tk_num("strike")), expiresM: JsNum(tk_num("expiresM")) }) } else { None } });
     }

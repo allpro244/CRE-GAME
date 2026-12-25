@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "326f80faa177de20",
+  "fnv": "ebd0964e78688113",
   "month": 1,
   "cash": 2505701,
-  "why": "#2024: an owner lists only what a broker would take on, opens over its read and comes down"
+  "why": "#2021: one value for a building with work done on it, over #2024"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b23f4dc4100f237b",
+  "fnv": "f9a53266f4871f08",
   "month": 13,
   "cash": 1856760.018202153,
-  "why": "#2024: an owner lists only what a broker would take on, opens over its read and comes down"
+  "why": "#2021: one value for a building with work done on it, over #2024"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "d95dedef85fd2a89",
+  "fnv": "1650380e7f5c4960",
   "month": 61,
   "cash": 1978057.8807033922,
-  "why": "#2024: an owner lists only what a broker would take on, opens over its read and comes down"
+  "why": "#2021: one value for a building with work done on it, over #2024"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "49dd1f907899bd86",
+  "fnv": "9c212d8a858a5bdd",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2024: an owner lists only what a broker would take on, opens over its read and comes down"
+  "why": "#2021: one value for a building with work done on it, over #2024"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "239c10d356c37fba",
+  "fnv": "dd05700ecad897a3",
   "month": 240,
   "cash": 137931.60047304194,
-  "why": "#2024: an owner lists only what a broker would take on, opens over its read and comes down"
+  "why": "#2021: one value for a building with work done on it, over #2024"
  }
 }

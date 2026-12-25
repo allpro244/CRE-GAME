@@ -165,8 +165,13 @@ fn review_deed(r: &mut Rival, l: &mut DeedLedger, month: f64) {
 /// the city's loan book.
 fn tag_rival_month(now: JsNum, loans: Option<&JsMap<CityLoan>>, r: &mut Rival, by: &[(String, f64, f64, f64)], svc: &[(String, f64)], capex: f64, leasing: f64) {
     let mut map = r.deedCf.take().unwrap_or_else(crate::state::JsMap::new);
-    map.retain(|b, _| r.bbls.iter().any(|x| x == b));
-    let mk_of = |b: &str| by.iter().rev().find(|x| x.0 == b);
+    // (each deed's mark, the last of its name, and its service, the first: looked up, for the firms that hold many)
+    let held: crate::fxhash::FxMap<&str, ()> = r.bbls.iter().map(|b| (b.as_str(), ())).collect();
+    map.retain(|b, _| held.contains_key(b));
+    let marks: crate::fxhash::FxMap<&str, &(String, f64, f64, f64)> = by.iter().map(|x| (x.0.as_str(), x)).collect();
+    let mut served: crate::fxhash::FxMap<&str, f64> = Default::default();
+    for (b, x) in svc { served.entry(b.as_str()).or_insert(*x); }
+    let mk_of = |b: &str| marks.get(b).copied();
     let mut book = 0.0;
     for b in &r.bbls { book += max(0.0, mk_of(b).map_or(0.0, |x| x.1)); }
     let month = now.0;
@@ -183,7 +188,7 @@ fn tag_rival_month(now: JsNum, loans: Option<&JsMap<CityLoan>>, r: &mut Rival, b
         let _ = noi;
         tag_op(l, month, "noi", cash / 12.0);
         if l.uw.is_some() { review_deed(r, l, month); }
-        if let Some(&(_, x)) = svc.iter().find(|x| x.0 == b) { if x != 0.0 && !x.is_nan() { tag_op(l, month, "debtSvc", x); } }
+        if let Some(&x) = served.get(b.as_str()) { if x != 0.0 && !x.is_nan() { tag_op(l, month, "debtSvc", x); } }
         if book > 0.0 && v > 0.0 {
             let w = v / book;
             if capex > 0.0 { tag_op(l, month, "capex", capex * w); }

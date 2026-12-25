@@ -665,7 +665,7 @@ pub fn maybe_new_firm(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         return;
     }
     let id = format!("r{}", s.rivals.len());
-    let found = if founder.is_none() && !ep.distress && !super::syndicators::off("synd") {
+    let found = if founder.is_none() && !ep.distress {
         let most = min(typical - super::founders::first_closed_this_year(s), pool_avail);
         let Some(f) = super::syndicators::first_building(s, p, &id, most) else { s.entryProgress = Some(JsNum(1.0)); return };
         Some(f)

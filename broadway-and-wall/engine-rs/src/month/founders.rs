@@ -120,7 +120,6 @@ fn founder_need(s: &GameState, o: &GameStateBuilderOpeningsItem, probe: &Rival, 
     let cheque = max(0.0, o.basis.0 * (1.0 - o.ltc.0)) * super::room::sponsor_share_of(s, probe);
     let lead = super::devmonth::dominant_of(&super::groundbreak::dev_mix(use_));
     let build = T::get(T::BUILD_MONTHS, lead).unwrap();
-    /*TRIAL*/ if super::syndicators::off("carry") { return round(cheque + super::firmbills::firm_overhead_annual(s.econ.costIdx.0, 0.0) + 12.0 * super::firmbills::dev_team_cost_monthly(s, 1.0)); }
     let months = T::get(T::PLAN_LEAD_M, lead).unwrap() + (build[0] + build[1]) / 2.0;
     round(cheque + months * (super::firmbills::firm_overhead_annual(s.econ.costIdx.0, 0.0) / 12.0 + super::firmbills::dev_team_cost_monthly(s, 1.0)))
 }

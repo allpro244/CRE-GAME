@@ -24,7 +24,6 @@ const COST: [(f64, f64); 5] = [(93_100.0, 1.0), (232_750.0, 0.888), (325_850.0, 
 
 /// The share of the market's fee an owner keeps on buildings it runs in a district of this many rentable feet.
 pub fn kept(sf: f64) -> f64 {
-    /*TRIAL*/ thread_local!(static OFF: bool = super::syndicators::off("mgmt")); if OFF.with(|x| *x) { return 0.0; }
     if sf <= COST[0].0 { return 0.0; }
     for w in COST.windows(2) {
         let ((a, ca), (b, cb)) = (w[0], w[1]);

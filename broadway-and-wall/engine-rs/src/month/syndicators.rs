@@ -4,7 +4,6 @@
 //! firm on the street, whichever was less: $30M to $68M in a Great City, where two in five found nothing to buy and gave it
 //! back within a year.
 //! https://www.slcg.com/files/blog/Reg-D-SLCG%20report-part1.pdf
-/*TRIAL*/ pub fn off(k: &str) -> bool { std::env::var("BW_OFF").is_ok_and(|v| v.contains(k)) }
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::JsMap;

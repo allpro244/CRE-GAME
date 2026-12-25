@@ -149,7 +149,7 @@ Effort: S is a wording or one row change, M is a small feature or engine change.
 | 21 | Build desk | It would stop me if it lost money | Profit reads "Enter study" until I type three figures, but Break ground spends $147K at one click. "Use market figures" is inside a closed section | Open Market study first. Ask to confirm when profit is unknown | S | Confirmed | #1998 |
 | 22 | Top bar, Market | Just a label | "Expansion", "peak", "recession" changed in three months with no message, and nothing says what to do about it | A notice when it changes, with what it usually means for rent, loans and sales | S | Confirmed | #2028 |
 | 23 | Top bar at 1600 wide | | Market disappears when "Next due" appears, so it was gone just when I needed to know it was a recession | Drop Rank first | S | Confirmed, three times | #1975 |
-| 24 | First look | Ignoring a broker is free | "Letting it lapse hurts your standing", five at once, for a firm with three small buildings | Count them once a month, or offer at most two | M | Confirmed in `earlylooks.rs` | Not changed: it is a rule of the months, and would change results. The page says what a lapse does |
+| 24 | First look | Ignoring a broker is free | "Letting it lapse hurts your standing", five at once, for a firm with three small buildings | Count them once a month, or offer at most two | M | Confirmed in `earlylooks.rs` | #2042: no mark. That broker rings you less about that type of building |
 | 25 | First look row | It opens the building | It opened the whole 160 row Market list, with the building's card underneath | Open the building | S | Seen once | #2000 |
 | 26 | Capital "!" | Something is wrong now | "56% of mortgage debt due within 3 yr". It stays red for years | Amber dot, or none until 12 months | S | Known kind (F5) | #2028: only in the last 12 months |
 | 27 | Vacant space | I can act on this | "Typical tenant values it at $6.92/sf ... Your minimum $6.73, moving cost $2.12. Gap $1.29/sf". I never set a minimum | "Too dear by $1.29/sf. Lower the rent or offer free months" | S | Confirmed | #2028 |
@@ -232,9 +232,35 @@ The lease card and its counter screen. The Sell screen. The sale result card, wi
 
 Two new games were then played for two years each through the real page (map 7 and economy 12007, map 21 and economy 4242): three buildings each, leases signed as they came, one sold. What still surprises:
 
-- **The January appraisal is a large fall in a falling market.** Net worth dropped $185K and $201K in one game, $219K and $443K in the other, with buildings still full. The message names the buildings. Nothing during the year says it is coming.
-- **The broker's estimate can be well off.** 168 School St: $722K expected, sold at $721K. 599 Trinity Pl: $930K expected, sold at $1.18M. Over 100 sales the middle miss was 9% to 13% of the appraisal.
-- **A bid can be cut after you accept it.** One buyer went from $829K to $721K in a month.
-- **One bad sale makes the investor record Toxic.** Both games. The notice comes months after the sale, not before it.
+- **The January appraisal is a large fall in a falling market.** (#2042: see below.) Net worth dropped $185K and $201K in one game, $219K and $443K in the other, with buildings still full. The message names the buildings. Nothing during the year says it is coming.
+- **The broker's estimate can be well off.** (#2042.) 168 School St: $722K expected, sold at $721K. 599 Trinity Pl: $930K expected, sold at $1.18M. Over 100 sales the middle miss was 9% to 13% of the appraisal.
+- **A bid can be cut after you accept it.** (#2042.) One buyer went from $829K to $721K in a month.
+- **One bad sale makes the investor record Toxic.** (#2042.) Both games. The notice comes months after the sale, not before it.
 - **A tenant bankrupt six months in** cost $4,756 of repairs and a quarter of a building's space. Its request for a rent cut in the first month was the only sign.
 - **An idle month still says nothing.** The row suggested above for idle cash is not built, nor are the terms with no hover.
+
+## Reputation, warnings and buyers, 2026-12-25 (#2042)
+
+**What real people hold against a sponsor**
+
+| Who | What they look at | For how long | Source |
+|---|---|---|---|
+| Investors | Every program the sponsor ran, with its bad outcomes set beside the good ones | 10 years | SEC Industry Guide 5, item 8, as staff apply it in comment letters (AEI Core Property Income Trust 2011, Excel Trust 2010). The guide's own text was not opened |
+| Investors, after a failure | Little: founders whose last company failed succeed 20% of the time, first timers 18%, those with a success 30% | | Gompers, Kovner, Lerner and Scharfstein, *Journal of Financial Economics* 2010. Venture capital, the nearest study found |
+| Lenders | Bankruptcies, foreclosures and deeds handed back | Not found | Greystone's summary of the 2026 agency rules |
+| Sellers | Whether you close what you sign | | Already its own record in the game, untouched |
+
+So a loss on your own money is now weighed as a gain is, by how many there are. Losses of investors' money, buildings lost to a lender, forced sales and broken guarantees still land in full.
+
+| Record, 0.66x back on your own money | Before | Now |
+|---|---|---|
+| One sale, $250K in | −41, Toxic | −3, Unknown |
+| One sale, $2M in | −82, Toxic | −9, Unknown |
+| Four sales, $2M in each | Toxic | −83, Toxic |
+| One building lost to its lender | Questioned | Questioned |
+
+- The Investors page gives each entry its points today, which add up to the score, when it comes off the record, what moved the score last quarter, and when it mends. The Sell panel says what a sale at that price does to the record before you sell.
+- **First looks:** a broker rings about a type of building as often as you have taken up its looks at that type: half at first, a third after one passed, more after one taken. Forgotten after six years.
+- **January:** a fall of over 5% of net worth is said as soon as today's market would bring it, as an estimate, with the causes. Over 108 appraisals the middle estimate missed by 4.7% in June, 2.8% in September and 1.1% in December. It saw 69 of 73 falls over 5% by September.
+- **Buyers' cuts:** a bid you take the month it is made is never cut. After that the buyer prices the building again. The old reasons ("investment committee did not approve", "their lender cut the loan") were picked by rule, not from what had changed. Now the cut names what moved it most, with the figure when it bid. Buyers whose value had slipped by 1% or 2% used to walk away, over rounding and a guess at the building's condition; now they ask for less, or sign. Of 31 bids taken a month or more late, 16 signed, 5 cut (1.7% in the middle case) and 10 withdrew, nearly all with their money gone elsewhere. For 4 of the 5 cuts the reason was the buyer's own forecast, which nothing on screen shows; what the player can do is take the bid in its first month, and the confirm box says so.
+- **The broker's estimate** has a range beside it: the spread of buyers' own values, 10% either side. 40% to 52% of the best bids landed in it.

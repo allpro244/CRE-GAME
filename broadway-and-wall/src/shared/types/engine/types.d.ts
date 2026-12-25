@@ -692,6 +692,17 @@ export interface Holding {
     yrApprY?: number;
     /** The month it was struck, when that was not January: the building opened, or a ground lease or demolition changed what is owned. */
     yrApprM?: number;
+    /** The building as last appraised, or as first owned: what the next appraisal is told against (apprmonth.rs). */
+    apprBase?: {
+        m: number;
+        v: number;
+        condition: string;
+        condIdx?: number;
+        occ?: number;
+        resRentPsf?: number;
+    };
+    /** What moved the last January appraisal from what the building was carried at; the four add up to it. */
+    yrWhy?: ApprMove;
     /** Accrued expected tours by use (leasing.ts): a party comes through each time it passes 1. */
     /** Months a firm toured this building because its broker put it first (leasing.ts), the last two years. */
     tourLog?: number[];
@@ -1917,6 +1928,14 @@ export interface PortfolioSale {
     /** They came to you. Those bids carry a premium and a short fuse. */
     unsolicited?: boolean;
 }
+/** A change in a building's appraisal by where it came from: the market, its leases, its condition, and the price paid against its first appraisal (under 0: paid over it). */
+export interface ApprMove {
+    from: number;
+    market: number;
+    income: number;
+    condition: number;
+    paid: number;
+}
 export interface Bid {
     name: string;
     /** The street firm bidding — every bidder is one, and it pays from its own book. */
@@ -1941,6 +1960,15 @@ export interface Bid {
     counterM?: number;
     /** the last month its number stands; after it the bidder prices the building again (sales.rs renew_bids) */
     expiresM?: number;
+    /** What the building was to the buyer when it bid (sales.rs bid_read): a year's income before tax in place and at market rents, repairs due, the loan rate in percent, the most lenders lend. `m`: the month it priced it. */
+    read?: {
+        m: number;
+        noi: number;
+        stab: number;
+        repairs: number;
+        rate: number;
+        debtCap: number;
+    };
 }
 /**
  * ONE OFF-MARKET CONVERSATION, and there are exactly three ways it can be
@@ -4969,6 +4997,12 @@ export interface GameState {
         street?: Record<string, import("./reputation").Band>;
         /** Every living rival's place on the street by equity at the last quarterly ranking, by firm id (reputation.ts rivalScaleMult). */
         streetSize?: Record<string, number>;
+        /** What moved the score since the quarter before, the most first (three at most): a building you hold by its lot. */
+        moved?: {
+            label: string;
+            bbl?: string;
+            by: number;
+        }[];
     };
     /**
      * RETIRED (coinvest, 2026-12) — replaced by `fundSplit`. Read only on a
@@ -5497,6 +5531,12 @@ export interface GameState {
         cSum?: number;
         cSq?: number;
     }>;
+    /** The bids you took, by firm: how many, how many of those prices it then cut, and how many deals it dropped (sales.rs note_taken). */
+    bidRecord?: Record<string, {
+        taken: number;
+        cut: number;
+        gone: number;
+    }>;
     /** The desks, with books you can open. See engine/lenders.ts. */
     lenders?: Lender[];
     /**
@@ -5861,14 +5901,21 @@ export interface GameState {
     /**
      * THE HOUSE BROKERS' MEMORY. Three named shops per campaign; every closing
      * pays a fee through the shop that had the seller's ear, and a shop that has
-     * earned enough of your fees starts ringing you before the tape. Looks you
-     * let lapse count against you; going quiet for years fades the score.
+     * earned enough of your fees starts ringing you before the tape. Going
+     * quiet for years fades the score. `looks`: how many first looks of each
+     * class it gave you and how many you took up, which is how often it rings
+     * about that class again (listings.rs look_odds); passing one costs nothing.
      */
     brokerRel?: Record<string, {
         name: string;
         fees: number;
         lastFeeM: number;
         ignores: number;
+        looks?: Record<string, {
+            shown: number;
+            taken: number;
+            m: number;
+        }>;
     }>;
     /**
      * WHAT EACH FIRM BELIEVES (beliefs.ts, ONE_ECONOMY_PLAN.md §6c-C): its own

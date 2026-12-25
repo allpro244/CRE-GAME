@@ -16,7 +16,7 @@ import { spendable } from "@/iface/gen/credit";
 import { streetBookStats } from "@/iface/gen/portfoliosale";
 import { LineChart } from "@/ui/Chart";
 import { gradeOf } from "@/iface/gen/rivals";
-import { houseBrokerName, brokerScore } from "@/iface/gen/broker";
+import { houseBrokerName, brokerLooks, brokerScore } from "@/iface/gen/broker";
 import { EARLY_FEES, EARLY_WINDOW_M } from "@/shared/broker";
 import { usd, sf, pct } from "@/ui/format";
 import { appraisedAt, BrokerCalls, BrokerSwitch, liveBrokerCalls } from "@/ui/panels/broker";
@@ -559,7 +559,7 @@ function BrokerShops() {
         const shops = ["b0", "b1", "b2"].map((id, i) => {
           const rel = game.brokerRel?.[id];
           const score = brokerScore(game, id);
-          const raw = rel ? rel.fees - rel.ignores : 0;
+          const raw = rel ? rel.fees : 0;
           // The score halves once you have been quiet long enough to be a
           // story about the past. Read the fade off the engine's own
           // arithmetic — score disagreeing with the raw ledger — rather than
@@ -571,20 +571,21 @@ function BrokerShops() {
           <div className="deal" style={{ marginTop: 14 }}>
             <div className="deal-head">Your standing with brokers</div>
             <div className="hint" style={{ marginTop: 0 }}>
-              +1 per closed deal, −1 per early listing passed up. At {EARLY_FEES}: about half its listings, {EARLY_WINDOW_M} mo early. Halves after a long gap.
+              At {EARLY_FEES} closed deals a broker shows you listings {EARLY_WINDOW_M} mo early, fewer of a type you pass on. Deals count half after a long gap.
             </div>
             <div className="grid" style={{ gridTemplateColumns: "max-content 1fr" }}>
               {shops.map((sh) => {
-                const deals = sh.rel?.fees ?? 0, ignored = sh.rel?.ignores ?? 0;
+                const deals = sh.rel?.fees ?? 0;
+                const odds = sh.score >= EARLY_FEES ? brokerLooks(game, sh.id) : [];
                 // one deal ends the fade, so the count still to go is on the full score
-                const more = Math.max(1, EARLY_FEES - (deals - ignored));
+                const more = Math.max(1, EARLY_FEES - deals);
                 return (
                   <Row
                     key={sh.id}
                     k={sh.name}
-                    v={[`${deals} deal${deals === 1 ? "" : "s"}, ${ignored} early listing${ignored === 1 ? "" : "s"} passed up`,
+                    v={[`${deals} deal${deals === 1 ? "" : "s"}`,
                       sh.score >= EARLY_FEES ? "shows you listings early" : `${more} more deal${more === 1 ? "" : "s"} to see listings early`,
-                      ...(sh.faded ? ["halved, no recent deals"] : [])].join(", ")}
+                      ...odds.map((o) => `${(CLASS_LABEL[o.class as keyof typeof CLASS_LABEL] ?? o.class).toLowerCase()} about ${Math.round(o.odds * 100)}%`), ...(sh.faded ? ["halved, no recent deals"] : [])].join(", ")}
                     strong={sh.score >= EARLY_FEES}
                   />
                 );

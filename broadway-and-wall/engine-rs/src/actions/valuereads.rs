@@ -197,6 +197,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // (s, parcels)
         "netWorth" => ans(n(lots::with_parcels(|p| crate::month::monthclose::portfolio_mark(s, p).0))),
         "portfolioMark" => ans(lots::with_parcels(|p| { let (nw, gav) = crate::month::monthclose::portfolio_mark(s, p); json!({ "nw": n(nw), "gav": n(gav) }) })),
+        "nextAppraisals" => ans(lots::with_parcels(|p| crate::month::apprmonth::next_appraisals(s, p))),
         // (s, parcels, h)
         "ownedHoldingValue" => {
             let h = s.holdings.get(&b).cloned();

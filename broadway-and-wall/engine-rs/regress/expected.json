@@ -10,10 +10,10 @@
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "be2c2cb3b96b76b3",
+  "fnv": "8dd0c44cc82d7185",
   "month": 13,
   "cash": 1856760.018202153,
-  "why": "#2021: one value for a building with work done on it, over #2042"
+  "why": "#2046: a fund's line stops at 15% of commitments, and land funds are reviewed"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",

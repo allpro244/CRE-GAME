@@ -462,17 +462,43 @@ pub(super) fn scheme_at(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &P
 /// and is a function of the lot's record, the market and the econ, none written while a lot is in hand.
 pub struct Lot<'a> {
     pub mk: &'a crate::land::market::Market, pub kr: crate::land::market::Rec,
-    read: std::sync::OnceLock<LotRead>, up: std::sync::OnceLock<Option<Upkeep>>,
+    read: std::sync::OnceLock<std::sync::Arc<LotRead>>, up: std::sync::OnceLock<Option<Upkeep>>,
     /// the shell's conversion (plans.ts reuseScheme)
     pub reuse: std::sync::OnceLock<Option<Reuse>>,
 }
 /// residual_full's read of a lot: `lot.sc` and `lot.picks`.
+#[derive(Debug)]
 pub struct LotRead { pub sc: Option<crate::land::ResidualScheme>, pub picks: Vec<crate::land::Scheme> }
 impl std::ops::Deref for Lot<'_> {
     type Target = LotRead;
     fn deref(&self) -> &LotRead {
-        self.read.get_or_init(|| { let (sc, picks) = crate::land::residual_full(&self.kr, &crate::land::Ctx::new(self.mk)); LotRead { sc, picks } })
+        self.read.get_or_init(|| lot_read(&self.kr, self.mk).into())
     }
+}
+fn lot_read(kr: &crate::land::market::Rec, mk: &crate::land::market::Market) -> LotRead {
+    let (sc, picks) = crate::land::residual_full(kr, &crate::land::Ctx::new(mk));
+    LotRead { sc, picks }
+}
+type SitesRead = Vec<(u64, crate::fxhash::FxMap<[u64; super::land::PRICE_STRIDE], std::sync::Arc<LotRead>>)>;
+/// The reads of the firms' own empty lots on the last markets made, by market and the lot's numbers, as value.rs LAND_READ
+/// keeps their prices: a firm's review, its bids and its signings all ask for the same ones. It changes no number.
+static SITES_READ: std::sync::Mutex<SitesRead> = std::sync::Mutex::new(Vec::new());
+const SITE_MARKETS_KEPT: usize = 4;
+/// A firm's own lot as the land kernel reads it, with its read (None where the kernel will not take it).
+pub(super) fn site_read_kept(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::Market) -> Option<(crate::land::market::Rec, std::sync::Arc<LotRead>)> {
+    let b = super::land::rec_buf(rec, &s.econ)?;
+    let kr = crate::land::market::Rec::read(&b);
+    // (a market market_of made has a number of its own; any other is read afresh)
+    if mk.gen == 0 { let x = lot_read(&kr, mk).into(); return Some((kr, x)); }
+    let key = b.map(f64::to_bits);
+    if let Some(x) = SITES_READ.lock().unwrap().iter().find(|(g, _)| *g == mk.gen).and_then(|(_, m)| m.get(&key).cloned()) { return Some((kr, x)); }
+    let x: std::sync::Arc<LotRead> = lot_read(&kr, mk).into();
+    let mut c = SITES_READ.lock().unwrap();
+    match c.iter().position(|(g, _)| *g == mk.gen) {
+        Some(i) => { c[i].1.insert(key, x.clone()); }
+        None => { if c.len() >= SITE_MARKETS_KEPT { c.remove(0); } c.push((mk.gen, [(key, x.clone())].into_iter().collect())); }
+    }
+    Some((kr, x))
 }
 /// The lot's shared read: None where the land kernel will not take the lot.
 pub fn lot_of<'a>(s: &GameState, rec: &ParcelRecord, mk: &'a crate::land::market::Market) -> Option<Lot<'a>> {
@@ -488,8 +514,8 @@ fn lot_upkeep<'l>(s: &GameState, rec: &ParcelRecord, lot: &'l Lot) -> Option<&'l
 
 /// A lot whose residual_full has been read already.
 pub(super) fn finish_lot<'a>(_: &GameState, _: &ParcelRecord, mk: &'a crate::land::market::Market,
-    kr: crate::land::market::Rec, sc: Option<crate::land::ResidualScheme>, picks: Vec<crate::land::Scheme>) -> Lot<'a> {
-    Lot { mk, kr, read: LotRead { sc, picks }.into(), up: Default::default(), reuse: Default::default() }
+    kr: crate::land::market::Rec, read: std::sync::Arc<LotRead>) -> Lot<'a> {
+    Lot { mk, kr, read: read.into(), up: Default::default(), reuse: Default::default() }
 }
 
 // ── converting a shell ──────────────────────────────────────────────────
@@ -664,7 +690,8 @@ fn scheme_on_site(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &ParcelR
 /// What this firm's own scheme for a lot costs it past the ground (None: it would build nothing there today).
 pub fn cost_to_build(s: &GameState, r: &Rival, rec: &ParcelRecord, mk: &crate::land::market::Market) -> Option<f64> {
     let m = mind::mind_of(s, r);
-    scheme_on_site(s, r, &m, asset_rate(s, r, &m), rec, lot_of(s, rec, mk).as_ref()).map(|b| b.non_land)
+    let (kr, read) = site_read_kept(s, rec, mk)?;
+    scheme_on_site(s, r, &m, asset_rate(s, r, &m), rec, Some(&finish_lot(s, rec, mk, kr, read))).map(|b| b.non_land)
 }
 
 /// clearedSite: what a site under a let building is worth to a firm that would clear it.

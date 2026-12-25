@@ -90,9 +90,7 @@ Engine needs, found from the screens:
 - [ ] `blur_0`, a screen buffer Godot makes and this game's look never reads: 150 MB at Ultra, 37 at High. Leaving it out needs a change in Godot's source. Not tried.
 - [ ] The household register is saved and sent at its whole room, twice what it holds after it doubles (`ensure_cap`, engine-rs/src/month/households.rs): up to 73 million letters of nothing in a long Great City game.
 - [ ] The web view's script cache is off through a browser argument (shell.gd), which WebView2 ignores for an administrator and Microsoft may drop. The lasting fix is to stop sending states as scripts: godot_wry has no other way in, so it needs our own build of the add-on, or answers that carry only what changed.
-- [ ] Every purchase or setting brings the whole state back (about 35 MB at a Great City). Auto-lease for all buildings on the Leasing page does it once per building (store.ts `autoLease`): one engine call for the list would send it once.
 - [ ] Our own Windows build of Godot with the shader copy off (about 1.4 GB of RAM; the PC benchmark shows the copy is there): not now, 2026-12-22. It is one changed line and an engine build to keep up with every Godot release.
-- [ ] A month or save with a cut or split lot asks the engine for `parcelsDump`, which always answers an error (`piece()`, engine-rs/src/creation/mod.rs).
 - [ ] Blocks rebuilt during play still put their instance list on the card twice while TAA is on (up to about 92 MB in a long game).
 
 ## Architectural review follow-up
@@ -228,7 +226,7 @@ Done: #823 space given back at renewal counts in the office clock; #824 build de
   - Added: a Demand column in Market, For sale.
   - Not built: the rent roll leasing plan. Auto-lease per building replaced it (`HANDOFF.md`).
 - [ ] Downtown blends into the land around it: parcel sizes, building density and streets taper off instead of stopping at a hard edge.
-- [ ] Streets look boring: medians, lane markings, crosswalks, street furniture, variety.
+- [x] (2026-12-25) Streets look boring: medians, lane markings, crosswalks, street furniture, variety. Each whole street has one character now, and asphalt no street uses is a plaza ([the round](GRAPHICS_HISTORY.md#streets-with-a-character-each-25-december-2026)). Left: side streets under 8.4 m wide have no parked cars (100 km of the Great City's 190 km of kerb), because two rows of moving cars would no longer fit.
 - [ ] Camera zoom-out: two causes fixed (the "2" key; plat preview framing). Confirm in play that it no longer happens.
 
 ## On hold

@@ -319,7 +319,8 @@ export class MonthsAhead {
     public on: GameState, readonly parcels: ParcelTable, readonly adjacency: Record<string, string[]> | null, readonly seen: readonly string[] | undefined,
     private readonly call: EngineCall, private readonly lane0: EngineCall, private readonly clerk: EngineCall, private readonly settled?: () => Promise<void>, before?: Promise<void>,
   ) {
-    this.ended = Promise.resolve(before).then(() => this.play()).catch(() => { forgetLaneTown(1); });
+    // (a month dropped on the way says so, and whether it had cut lots by then: engine-rs month/mod.rs month_run_held)
+    this.ended = Promise.resolve(before).then(() => this.play()).catch((e) => { if (!/: error: dropped$/.test(String((e as Error)?.message))) forgetLaneTown(1); });
   }
 
   /** The month after the state on screen, once its text is here (null: there is none). */

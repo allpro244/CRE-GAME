@@ -99,7 +99,9 @@ pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) ->
         let cash = s.rivals[i].cash.0;
         let mut out = match cap.as_str() {
             "reit_listed" | "reit_nontraded" => min(max(0.0, cash - committed), 0.90 * max(0.0, bills.taxable) / 4.0),
-            "core_open_end" | "pension_sma" | "syndicator" => min(surplus, 3.0 * max(0.0, bills.income_mo)),
+            // (what the clients asked back is already held out of the surplus)
+            "core_open_end" | "pension_sma" => { let due = super::clients::due(&s.rivals[i]); min(max(0.0, surplus + due), 3.0 * max(0.0, bills.income_mo) + due) }
+            "syndicator" => min(surplus, 3.0 * max(0.0, bills.income_mo)),
             _ if closed => if investing { 0.0 } else { surplus },
             _ => 0.0,
         };
@@ -108,6 +110,7 @@ pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) ->
             s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - out);
             let mut r = s.rivals[i].clone();
             workout::note_flow(s, &mut r, -out, false);
+            super::clients::paid_back(&mut r, out - 3.0 * max(0.0, bills.income_mo));
             r.distributed = Some(JsNum(r.distributed.map_or(0.0, |v| v.0) + out));
             r.distRecent = Some(JsNum(r.distRecent.map_or(0.0, |v| v.0) + out));
             s.rivals[i] = r;

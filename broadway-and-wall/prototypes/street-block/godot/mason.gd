@@ -1118,23 +1118,30 @@ func _range(b: Dictionary) -> void:
 		mi.visibility_range_begin = from
 		mi.visibility_range_end = ends[l]
 		from = ends[l]
-	_shade(b, ends[NEAR])
+	_shade(b, ends)
 	if b.fine != null:
 		b.fine.visible = r[2] > 0.0
 		b.fine.visibility_range_end = maxf(1.0, r[2] * _lens)
 
 
-# THE SUN'S SHADOW OF A BLOCK FARTHER THAN SHADE_M COMES FROM ITS MIDDLE LEVEL, while the picture still has the near one. The
-# near level is three times the triangles, and each of the sun's shadow layers draws it again: from the air it was the
-# largest single thing in a frame. That far off, what the middle level leaves out is less than the shadow map can hold.
-# Two more nodes over the meshes that are there anyway: the near one, seen but casting nothing, and the middle one's shadow.
+# THE SUN'S SHADOW OF A FAR BLOCK COMES FROM THE NEXT LEVEL DOWN, while the picture keeps the one it has: past SHADE_M the middle
+# one casts for the near, past SHADE_FAR_M the far one for the middle. Each step is a third to a quarter of the triangles, and each
+# of the sun's shadow layers draws them again: from the air it was the largest single thing in a frame. That far off, what
+# the simpler level leaves out is less than the shadow map can hold. Two more nodes a step over the meshes that are there
+# anyway: the finer one, seen but casting nothing, and the simpler one's shadow.
 const SHADE_M := 380.0
-var shade_cut := true         # false: the near level casts at any distance, as before (the benchmark's switch)
-func _shade(b: Dictionary, end: float) -> void:
-	var from := SHADE_M * _lens
-	var on: bool = b.m[NEAR] != null and b.m[MIDDLE] != null and not b.old[NEAR] and not b.old[MIDDLE] and end > from and shade_cut
-	for k in ["bright", "shade"]:
-		var mesh: Mesh = b.m[NEAR if k == "bright" else MIDDLE].mesh if on else null
+const SHADE_FAR_M := 1000.0
+var shade_cut := true         # false: the near level casts at any distance (the benchmark's switch `farcut`)
+var shade_far := true         # false: the middle one does (`blockshade`)
+func _shade(b: Dictionary, ends: Array) -> void:
+	_shade_step(b, NEAR, SHADE_M * _lens, ends[NEAR], shade_cut, "bright", "shade")
+	_shade_step(b, MIDDLE, maxf(SHADE_FAR_M * _lens, ends[NEAR]), ends[MIDDLE], shade_far, "bright2", "shade2")
+
+
+func _shade_step(b: Dictionary, l: int, from: float, end: float, cut: bool, bright: String, shade: String) -> void:
+	var on: bool = b.m[l] != null and b.m[l + 1] != null and not b.old[l] and not b.old[l + 1] and end > from and cut
+	for k in [bright, shade]:
+		var mesh: Mesh = b.m[l if k == bright else l + 1].mesh if on else null
 		var mi = b.get(k)
 		if mi != null and (mesh == null or mi.mesh != mesh):
 			mi.queue_free()
@@ -1143,12 +1150,12 @@ func _shade(b: Dictionary, end: float) -> void:
 			mi = _node(b, mesh)
 			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			mi.layers = Layers.SMALL
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if k == "bright" else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if k == bright else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		b[k] = mi
 		if mi != null:
 			mi.visibility_range_begin = from
 			mi.visibility_range_end = end
-	if on: b.m[NEAR].visibility_range_end = from
+	if on: b.m[l].visibility_range_end = from
 
 
 func requality() -> void:

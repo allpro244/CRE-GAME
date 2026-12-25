@@ -83,7 +83,8 @@ Engine needs, found from the screens:
 - [ ] The largest City layout built 29% less over 30 years with #1912 (two games), mostly large flats and offices. Not studied.
 
 ## Memory follow-ups (2026-12-22, CPU_USE_REPORT.md section 16)
-- [ ] Next PC benchmark: menu near 1.9 GB (2.9 before), Ultra near 10.3 GB (10.4 before). About 600 MB at Ultra has no explanation yet.
+- [ ] Next PC benchmark: menu near 1.9 GB (2.9 before). Ultra will read more than the 10.4 GB of 22 December: the designed buildings came after that build and take 1.1 GB on the card there, 0.6 at High (cloud). Of the 600 MB without an explanation about 270 are half-empty blocks of the driver's; 330 are still not found.
+- [ ] Designed buildings' memory at Ultra: a block keeps its finest level 260 m past its reach (`mason.gd KEEP`). Less would free memory and rebuild blocks more often. Needs a PC to weigh.
 - [ ] Crash report and page recovery (#1869, #1872): not yet seen on the owner's PC, in a large city, or after a real graphics driver failure. When a page reloads itself, keys no longer reach Godot.
 - [ ] `blur_0`, a screen buffer Godot makes and this game's look never reads: 150 MB at Ultra, 37 at High. Leaving it out needs a change in Godot's source. Not tried.
 - [ ] The household register is saved and sent at its whole room, twice what it holds after it doubles (`ensure_cap`, engine-rs/src/month/households.rs): up to 73 million letters of nothing in a long Great City game.
@@ -91,7 +92,6 @@ Engine needs, found from the screens:
 - [ ] Every purchase or setting brings the whole state back (about 35 MB at a Great City). Auto-lease for all buildings on the Leasing page does it once per building (store.ts `autoLease`): one engine call for the list would send it once.
 - [ ] Our own Windows build of Godot with the shader copy off (about 1.4 GB of RAM; the PC benchmark shows the copy is there): not now, 2026-12-22. It is one changed line and an engine build to keep up with every Godot release.
 - [ ] A month or save with a cut or split lot asks the engine for `parcelsDump`, which always answers an error (`piece()`, engine-rs/src/creation/mod.rs).
-- [ ] Blocks rebuilt during play still put their instance list on the card twice while TAA is on (up to about 92 MB in a long game).
 
 ## Architectural review follow-up
 

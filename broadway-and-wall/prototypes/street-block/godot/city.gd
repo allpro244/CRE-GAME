@@ -1520,7 +1520,7 @@ func _process(delta: float) -> void:
 	hud_t += delta
 	if hud_t > 0.25:
 		hud_t = 0.0
-		_update_hud()
+		if hud.visible: _update_hud()        # (H; hidden, it still asked for its counters four times a second)
 
 
 func _stats(ms: Array) -> Dictionary:

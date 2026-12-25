@@ -414,6 +414,27 @@ behind an opaque start screen. #1761 let them go again, and Godot's own count fe
 memory (2,925 on the PC). #1859 never takes it: the sky drawn at launch is small until a town stands. Held at the menu in the
 cloud at 2560x1440: 1,536 before, 512 after; the most at launch 2,739 before, 512 after.
 
+**The 600 MB at Ultra, looked for again (2026-12-25, cloud, 2560x1440, software Vulkan).** About 270 of it is room the driver was asked
+for and nothing uses. Godot takes memory on the card in blocks of up to 256 MB and counts only what is in them:
+
+| MB | Godot counts | Asked of the driver | Between |
+|---|---|---|---|
+| Menu | 103 | 256 | 153 |
+| Great City, High | 1,862 | 1,989 | 127 |
+| Great City, Ultra | 4,194 | 4,593 | 399 |
+
+The other 330 were not found.
+
+**The next PC benchmark will read higher at Ultra than the table above says.** Its build (22 December, 03:53) is from before the designed
+buildings (#1871 and on). A block keeps its finest level as far as the quality draws it (`mason.gd REACH`: 330 m at High, 520 at
+Ultra, 110 m ahead of the camera, and 260 m past that on the way out). Standing over downtown at 450 m, their meshes take 626 MB on
+the card at High and 1,092 at Ultra, of 832 and 1,348 MB of buffers in all. Letting go of blocks sooner would free some of it,
+and build them again on the way back: not changed.
+
+**The instance lists kept twice are gone (2026-12-25).** With TAA on, Godot gives every list room for two and never takes it back.
+`world.gd _filled` now writes a still list straight into a single one. It is worth 15 MB with every block of the Great City rebuilt, not
+the 92 once worked out: there were a million boxes then and there are 268,000 now. `tools/check-lists.gd` holds it.
+
 **Ultra's extra 1.9 GB** is screen buffers, most of it from drawing at twice the width and height: the picture itself 1,205, bounce
 light (SDFGI) 568, TAA's history 337, screen-space light 294, reflections 188, glow 188 (computed at 1440p; High has 345 in
 all). All of them are used on screen. Half-size bounce light would save 170 but changes 2% of pixels visibly, so nothing was

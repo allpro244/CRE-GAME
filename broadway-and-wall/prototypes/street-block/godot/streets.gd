@@ -1816,6 +1816,7 @@ const TREES := ["tree_plane", "tree_plane_y", "tree_locust", "tree_locust_y", "t
 const TREE_SHADOW := 450.0       # metres: LOD trees cast shadows inside, not beyond
 const CAR_SHADE := 300.0         # metres to a 150 m cell's centre: parked cars farther off (194 m and more) cast the simplified car's shadow
 const TREE_FAR := 700.0          # metres: beyond, a tree draws its coarse far copy
+const TREE_LIT := TREE_FAR       # which of a tree's copies stands in the bounced light, by where its range begins (_spare_light)
 const TREE_NEAR := 120.0         # metres: the full tree inside, its light LOD beyond
 const LIFE_CARS := ["car_sedan", "car_suv", "car_van", "car_taxi"]
 
@@ -2549,25 +2550,32 @@ func _group_far(kind: String) -> void:
 		mmi.position = c
 		mmi.layers = Layers.SMALL
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi.visibility_range_begin = CAR_GROUP_M if kind in LIFE_CARS else GROUP_M
-		mmi.set_meta("wide", CELL * FAR_GROUP * 0.71)      # (city.gd apply_tier: its cells reach this much farther than its middle)
 		add_child(mmi)
-		W.props.append(mmi)
-		var owns := []
-		for cell in cells:
-			var own: MultiMeshInstance3D = _far_copies[cell]
-			own.visibility_parent = own.get_path_to(mmi)
-			owns.append(own)
-		_far_groups.append([mmi, owns])
+		stand_for(mmi, cells.map(func(cell): return _far_copies[cell]), CAR_GROUP_M if kind in LIFE_CARS else GROUP_M, false)
+
+
+# `mmi`, a square's far props, is drawn in the place of its cells' own from `from` metres on. For what is seen to the
+# horizon only: past the END of the square's range Godot hides the cells' own as well (far trees vanished, tried 25 December 2026).
+func stand_for(mmi: MultiMeshInstance3D, owns: Array, from := GROUP_M, late := true) -> void:
+	mmi.visibility_range_begin = from
+	_spare_light(mmi, true)
+	mmi.set_meta("wide", CELL * FAR_GROUP * 0.71)      # (city.gd apply_tier: its cells reach this much farther than its middle)
+	W.props.append(mmi)
+	for own in owns: own.visibility_parent = own.get_path_to(mmi)
+	_far_groups.append([mmi, owns, late])
 
 
 # The benchmark's switch: false draws the streets as before, a call a cell to the horizon and whole cars into every shadow layer.
-var _far_groups := []                # [a square's node, its cells' own]
+var _far_groups := []                # [a square's node, its cells' own, is it lamps (they have a switch of their own)]
 var _car_shades := []                # [a cell's near cars, the same casting nothing, their simplified shadow]
-func far_cut(on: bool) -> void:
+func group_cut(on: bool, late := true) -> void:
 	for g in _far_groups:
+		if g[2] != late: continue
 		for own in g[1]: own.visibility_parent = own.get_path_to(g[0]) if on else NodePath()
 		g[0].visible = on
+
+func far_cut(on: bool) -> void:
+	group_cut(on, false)
 	for c in _car_shades:
 		c[0].visibility_range_end = CAR_SHADE if on else TREE_SHADOW
 		c[1].visible = on
@@ -2615,6 +2623,22 @@ func put_stops(items: Array) -> void:
 		for k in by:
 			for mmi in _batch(kind, by[k]):
 				add_child(mmi)
+
+
+# THE BOUNCED LIGHT (SDFGI, Max and up) DRAWS WHAT STANDS ROUND THE CAMERA AGAIN AS IT MOVES, into cells of 0.4 to 6.4 m: all that is
+# static within 400 m, whatever its visibility range. So every tree was drawn four times over there and every parked car and
+# lamp post with its 4,000 triangles, and single frames of a flight held 80 to 125M triangles beside the usual 29M, which
+# Godot's counters leave out. Now the lightest copy of a thing stands for it. All of them are lit by it as before.
+var _light_spares := []
+var light_once := true               # false: every copy, as before (the benchmark's switch `lightcopies`)
+func _spare_light(n: GeometryInstance3D, stays := _cell_now != null) -> void:
+	if n.gi_mode != GeometryInstance3D.GI_MODE_STATIC: return
+	n.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	if stays: _light_spares.append(n)      # (the town's own; yards come and go)
+
+func set_light_once(on: bool) -> void:
+	light_once = on
+	for n in _light_spares: n.gi_mode = GeometryInstance3D.GI_MODE_DISABLED if on else GeometryInstance3D.GI_MODE_STATIC
 
 
 var _far_trees := {}
@@ -2747,15 +2771,14 @@ func _batch(kind: String, xs: Array) -> Array:
 			mm.use_colors = colored or life_car
 			# life's car shader: paint in the custom data, white instance colour (see traffic.gd)
 			mm.use_custom_data = life_car
-			W._lean(mm, xs.size())
-			mm.mesh = mesh
 			# one buffer write, not a call an instance
 			if buf.is_empty(): buf = _placed(xs, c, colored, life_car)
-			mm.buffer = buf
+			W._filled(mm, mesh, buf)
 			shared[mesh] = mm
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.position = c
+		if kind in TREES and st[1] != TREE_LIT: _spare_light(mmi)
 		if kind in TREES:
 			# trees read from the air: their own ranges, not the props' tier range
 			mmi.visibility_range_begin = st[1]
@@ -2780,6 +2803,7 @@ func _batch(kind: String, xs: Array) -> Array:
 			near_mmi.multimesh = mm
 			near_mmi.position = c
 			near_mmi.visibility_range_end = TREE_SHADOW
+			_spare_light(near_mmi)
 			out.append(near_mmi)
 			if far != null and kind in LIFE_CARS:
 				# a parked car is up to 4,000 triangles, drawn again into each of the sun's shadow layers: past CAR_SHADE the
@@ -2791,6 +2815,7 @@ func _batch(kind: String, xs: Array) -> Array:
 				seen.visibility_range_begin = CAR_SHADE
 				seen.visibility_range_end = TREE_SHADOW
 				seen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				_spare_light(seen)
 				out.append(seen)
 				var shade := MultiMeshInstance3D.new()
 				shade.multimesh = mmi.multimesh
@@ -2818,6 +2843,7 @@ func _batch(kind: String, xs: Array) -> Array:
 				fmi.visibility_range_begin = FURN_NEAR
 				fmi.visibility_range_end = SMALL_RANGE
 				fmi.gi_mode = mmi.gi_mode
+				_spare_light(mmi)
 				fmi.cast_shadow = mmi.cast_shadow
 				near_props.append(fmi)
 				out.append(fmi)
@@ -2828,14 +2854,12 @@ func _batch(kind: String, xs: Array) -> Array:
 			var sh := MultiMeshInstance3D.new()
 			var smm := MultiMesh.new()
 			smm.transform_format = MultiMesh.TRANSFORM_3D
-			W._lean(smm, xs.size())
-			smm.mesh = _merged("chainlink", "chainmesh")
 			var sbuf := PackedFloat32Array()
 			sbuf.resize(xs.size() * 12)
 			for i in xs.size():
 				for j in 12:
 					sbuf[i * 12 + j] = buf[i * stride + j]
-			smm.buffer = sbuf
+			W._filled(smm, _merged("chainlink", "chainmesh"), sbuf)
 			sh.multimesh = smm
 			sh.material_override = _chain_shadow()
 			sh.position = c

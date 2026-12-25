@@ -22,7 +22,7 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
   if (!a.due.length && !a.near.length) return null;
   if (pending) return <><div className="page-section">Next 3 years</div><div className="dim">Loading</div></>;
   const name = (bbl: string | null) => (bbl ? placeName(parcels[bbl]?.address, bbl) : "Portfolio facility");
-  const jobs = a.years.some((y) => y.jobs >= 1), tests = a.years.some((y) => y.tests >= 1);
+  const jobs = a.years.some((y) => y.jobs >= 1), tests = a.years.some((y) => y.tests >= 1), pay = a.years.some((y) => Math.abs(y.pay) >= 1), line = a.years.some((y) => y.line >= 1);
   const due = allDue ? a.due : a.due.slice(0, SHOW), near = allNear ? a.near : a.near.slice(0, SHOW);
   const more = (n: number, all: boolean, set: (v: boolean) => void) => n > SHOW
     && <button type="button" className="btn btn-sm" onClick={() => set(!all)}>{all ? "Show fewer" : `Show all ${n}`}</button>;
@@ -32,7 +32,7 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
       <div className="tb-scroll"><table className="tb">
         <thead><tr>
           <th>Year to</th><th className="n">Loans due</th><th className="n">Owed</th><th className="n">New loans</th><th className="n">You repay</th>
-          {tests && <th className="n">Loan tests</th>}{jobs && <th className="n">Construction</th>}<th className="n">Firm cash flow</th><th className="n">Cash at end</th>
+          {tests && <th className="n">Loan tests</th>}{jobs && <th className="n">Construction</th>}<th className="n">Firm cash flow</th>{pay && <th className="n">Loan payment change</th>}<th className="n">Cash at end</th>{line && <th className="n">Line of credit owed</th>}
         </tr></thead>
         <tbody>
           {a.years.map((y) => (
@@ -45,7 +45,9 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
               {tests && <td className="n">{y.tests >= 1 ? usd(y.tests) : ""}</td>}
               {jobs && <td className="n">{y.jobs >= 1 ? usd(y.jobs) : ""}</td>}
               <td className={"n" + (y.flow < 0 ? " neg" : "")}>{usd(y.flow)}</td>
+              {pay && <td className={"n" + (y.pay >= 1 ? " neg" : "")}>{Math.abs(y.pay) >= 1 ? usd(y.pay) : ""}</td>}
               <td className={"n" + (y.cash < 0 ? " neg" : "")}><b>{usd(y.cash)}</b></td>
+              {line && <td className="n">{y.line >= 1 ? usd(y.line) : ""}</td>}
             </tr>
           ))}
         </tbody>

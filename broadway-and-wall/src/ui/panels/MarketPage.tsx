@@ -1,10 +1,11 @@
 import { marketAppraisal } from "@/iface/gen/value";
 import { demandNow } from "@/iface/gen/demand";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import { walt } from "@/iface/gen/leasing";
 import { CLASS_LABEL, type ParcelRecord, type ParcelTable } from "@/data/types";
 import { coldOwner, derive, ownerName } from "@/ui/derive";
+import { keepOrder } from "@/ui/listOrder";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { marketRentPsfYr, resolveRec, landPsfNow, inPlace, landRead, scoreParts, flatsRollPsf, useRentableSf, marketValueBridge } from "@/iface/gen/value";
@@ -598,7 +599,7 @@ function BrokerShops() {
  */
 export function LandPage() {
   // the lots with nothing worth building are on For sale: open it on vacant land
-  const allLots = () => { saveFilters({ ...NO_FILTERS, only: CLASS_LABEL.land }); useStore.getState().setPage("market"); };
+  const allLots = () => { showFilters({ ...NO_FILTERS, only: CLASS_LABEL.land }); useStore.getState().setPage("market"); };
   return <div><RebuildList /><SiteFinder allLots={allLots} /><div style={{ marginTop: 14 }}><LandValueChart /></div></div>;
 }
 
@@ -817,6 +818,9 @@ function loadFilters(): Filters {
     return f.only === "all" || TYPES.includes(f.only) || f.only === CLASS_LABEL.land ? f : { ...f, only: "all" };
   } catch { return NO_FILTERS; }
 }
+/** Filters another page asked for. For sale stays mounted while hidden (RightPanel.tsx), so it takes them as it is shown again. */
+let asked: Filters | null = null;
+function showFilters(f: Filters) { saveFilters(f); asked = f; }
 function saveFilters(f: Filters) { try { localStorage.setItem(FILTER_KEY, JSON.stringify(f)); } catch { /* private mode */ } }
 /** "2.5M", "750k", "$1,200,000" → dollars; blank → null. */
 function parseMoney(t: string): number | null {
@@ -921,12 +925,13 @@ const groupOf = (li: Li): number => ("trouble" in li ? { sale: 1, default: 2, ri
  * same way under it, and your shortlist. The filters are one row, the rest
  * under More; the table scrolls on its own with the header pinned.
  */
-function ForSale({ game, parcels, mine, go }: { game: GameState; parcels: ParcelTable; mine: Mine[]; go: (bbl: string) => void }) {
+function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: ParcelTable; mine: Mine[]; go: (bbl: string) => void }) {
   useNativeReads();
   const lens = useStore((s) => s.lens);
   const setLens = useStore((s) => s.setLens);
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
   const [F, setF0] = useState<Filters>(loadFilters);
+  useEffect(() => { if (asked) { setF0(asked); asked = null; } }, []);
   const setF = (patch: Partial<Filters>) => setF0((f) => { const n = { ...f, ...patch }; saveFilters(n); return n; });
   // the tabs are places, not filters: clearing keeps you where you are
   const clear = () => setF({ ...NO_FILTERS, tab: F.tab });
@@ -1008,6 +1013,10 @@ function ForSale({ game, parcels, mine, go }: { game: GameState; parcels: Parcel
     // going-in yield at the top, then the dirt by price per foot.
     return a.built === b.built ? (a.built ? b.cap - a.cap : a.psf - b.psf) : (a.built ? -1 : 1);
   });
+  // (the order is kept as it stands when a row is opened: Next and Previous on the building go through it)
+  const order = useRef<string[]>([]);
+  order.current = shown.filter((r) => !r.yours).map((r) => r.li.bbl);
+  const go = useCallback((bbl: string) => { keepOrder(useStore.getState().game!, order.current); open(bbl); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /** forced sales the cap filter alone keeps off the whole list, said out loud beside the count: Distressed shows them */
   const missed = F.tab === "all" && F.cap > 0 ? forced.filter((r) => keep(r, 0) && !keep(r, F.cap)).length : 0;
   // The table's lines: the rows, and on Distressed a head over each group. Every line is ROW_H tall.

@@ -24,8 +24,10 @@ import { demandNow } from "@/iface/gen/demand";
 import { spendable } from "@/iface/gen/credit";
 import { usd, sf } from "@/ui/format";
 import { CLASS_LABEL } from "@/data/types";
-import { Gloss } from "@/ui/Glossary";
+import { glossFor } from "@/ui/Glossary";
 import { useNativeReads } from "@/state/nativeReads";
+import { openFrom } from "@/ui/listOrder";
+import { useSort } from "@/ui/kit/sort";
 
 type Row = { bbl: string; address: string; lotSf: number; price: number; pay: number; ratio: number; works?: boolean; scheme: string; owner?: string; dmd: number };
 
@@ -90,31 +92,25 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
   const old = sites.late ? " mt-late" : "", late = lateTitle(sites, "building sites");
   const purse = spendable(game, parcels).total;
 
-  // open the lot's card, where it can be bought or its owner called
-  const go = (bbl: string) => {
-    const st = useStore.getState();
-    st.focus(bbl);
-    st.setPage("property");
-  };
   const ratioCell = (r: number) => (
     <td className={"num" + (r >= 1 ? " pos" : r < 0.8 ? " dim" : "")}>{r > 0 ? `${r.toFixed(2)}x` : "None"}</td>
   );
-  const table = (rows: Row[], priceLabel: string, times: string, owners: boolean) => (
+  // best first, as each list comes: every column sorts it, all of it before the first few are shown
+  const val = (r: Row, k: string) => (k === "lot" ? r.address : k === "size" ? r.lotSf : k === "demand" ? (r.dmd >= 0 ? r.dmd : null) : k === "price" ? r.price : k === "pay" ? r.pay : r.ratio);
+  const sale = useSort("ratio"), market = useSort("price", 1);
+  const table = (all: Row[], showAll: boolean, { by, th }: ReturnType<typeof useSort>, priceLabel: string, times: string, owners: boolean) => { const sorted = by(all, val), rows = showAll ? sorted : sorted.slice(0, SHOW); return (
     <table className="tbl">
       <thead>
         <tr>
-          <th>Lot</th><th className="num">Lot size</th>
-          <th className="num">Demand</th>
-          <th className="num">{priceLabel}</th>
-          <th className="num"><Gloss term="residual land value">Residual</Gloss></th>
-          <th className="num">{times}</th>
+          {th("lot", "Lot", true)}{th("size", "Lot size")}{th("demand", "Demand")}{th("price", priceLabel)}
+          {th("pay", <span title={glossFor("residual land value")}>Residual</span>)}{th("ratio", times)}
           <th>Scheme</th>
           {owners && <th>Owner</th>}
         </tr>
       </thead>
       <tbody>
         {rows.map((r) => (
-          <tr key={r.bbl} onClick={() => go(r.bbl)} style={{ cursor: "pointer" }}>
+          <tr key={r.bbl} onClick={() => openFrom(sorted.map((x) => x.bbl), r.bbl)} style={{ cursor: "pointer" }}>
             <td>{r.address}</td>
             <td className="num">{sf(r.lotSf)}</td>
             <td className={"num" + (r.dmd >= 70 ? " pos" : r.dmd >= 0 && r.dmd < 40 ? " dim" : "")}>{r.dmd >= 0 ? Math.round(r.dmd) : ""}</td>
@@ -128,12 +124,11 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
         ))}
       </tbody>
     </table>
-  );
+  ); };
 
   const { listed, offMarket, vacant, pencilAtMarket, pencilTalks } = sites.got ?? NONE;
   const works = listed.filter((r) => r.works);
   const rest = listed.length - works.length;
-  const off = allOff ? offMarket : offMarket.slice(0, SHOW);
   const more = (all: boolean, set: (v: boolean) => void, count: number) => count > SHOW && (
     <button type="button" className="btn btn-sm" style={{ marginTop: 4 }} onClick={() => set(!all)}>{all ? "Show fewer" : `Show all ${count}`}</button>
   );
@@ -153,7 +148,7 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
       </div>
 
       <div className="page-section" style={{ marginTop: 6 }}>For sale</div>
-      {works.length > 0 && table(allListed ? works : works.slice(0, SHOW), "Asking", "Residual/asking", false)}
+      {works.length > 0 && table(works, allListed, sale, "Asking", "Residual/asking", false)}
       {more(allListed, setAllListed, works.length)}
       {rest > 0 && (
         <div className="hint" style={{ marginTop: 6 }}>
@@ -168,7 +163,7 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
         ? <div className="dim">{late ? "Loading" : "None"}</div>
         : (
           <>
-            {table(off, "Market value", "Residual/value", true)}
+            {table(offMarket, allOff, market, "Market value", "Residual/value", true)}
             {more(allOff, setAllOff, offMarket.length)}
           </>
         )}

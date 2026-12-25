@@ -61,6 +61,7 @@
 .pf-chip-work { border-color: var(--warning); color: var(--warning); }
 .pf-chip-bad { border-color: var(--danger); color: var(--danger); }
 .pf-id-btns { display: flex; gap: 6px; }
+.pf-id-at { align-self: center; font-size: 11px; color: var(--ink-dim); white-space: nowrap; }
 
 /* ---- the six answers */
 .pf-vitals { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
@@ -787,8 +788,11 @@
 /* (a conversion's: at the Build desk the list takes the height of the window) */
 .pf-build-shell > .pf-bench { max-height: min(480px, calc(100vh - 630px)); min-height: 150px; }
 .pf-strip { border-top: 2px solid var(--ink); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
-.pf-strip-figs { display: grid; grid-template-columns: 1.15fr 1fr 1fr 1.15fr; gap: 8px; }
-.pf-strip-fig { display: flex; flex-direction: column; min-width: 0; }
+.pf-strip-figs { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1.05fr; column-gap: 6px; }
+/* (label, figure and note each on one line across the strip, where a label takes two on a small screen) */
+.pf-strip-fig { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: 0; min-width: 0; }
+.pf-strip-fig > span { align-self: end; }
+.pf-strip-convert .pf-strip-fig b { font-size: 17px; }
 .pf-strip-fig span { font-size: 11px; color: var(--ink-dim); }
 .pf-strip-fig b { font-family: var(--mono); font-size: 20px; line-height: 1.2; white-space: nowrap; }
 .pf-room .pf-strip-fig b { font-size: clamp(14px, 0.8vw, 19px); }
@@ -880,6 +884,8 @@
 .pf-proforma td { padding: 2px 0; }
 .pf-proforma td.mono { text-align: right; font-family: var(--mono); }
 .pf-proforma .pf-total td { font-weight: 650; border-top: 1px solid var(--pf-line); }
+.pf-proforma .pf-ways td + td { padding-left: 8px; }
+.pf-proforma .pf-ways td.pf-bad { color: var(--danger); }
 .pf-proforma .pf-sub { color: var(--ink-dim); font-size: 11px; }
 .pf-proforma .pf-table + .pf-head { margin-top: 12px; }
 .pf-proforma .pf-head { font-size: 11px; color: var(--ink-dim); margin-bottom: 2px; }

@@ -175,8 +175,18 @@ pub struct Rec {
 }
 
 pub const REC_STRIDE: usize = 24;
+pub const RESIDUAL_BITS: usize = 25;
 
 impl Rec {
+    /// Every number a residual reads of a lot, by its bits (NaN's for an absent one): all but `kept`, which only the
+    /// price made of the residual reads (land_read_whole). Taken apart by name, so a new field has to be placed here.
+    pub fn residual_bits(&self) -> [u64; RESIDUAL_BITS] {
+        let Rec { parking_fill, lot_area, far_comm, far_res, lot_front, lot_depth, demand, retail_draw, land_psf, year_built, is_land, bldg_area, ground, product, known, comps, filed_own, trade_draw, frozen_far, kept: _ } = self;
+        let n = |v: &Option<f64>| v.unwrap_or(f64::NAN);
+        let (r, w) = comps.unwrap_or((f64::NAN, f64::NAN));
+        [n(parking_fill), *lot_area, *far_comm, *far_res, *lot_front, *lot_depth, *demand, n(retail_draw), *land_psf, *year_built, *is_land as u8 as f64, *bldg_area, *ground,
+            product.map_or(-1.0, |p| p as f64), *known as u8 as f64, r, w, filed_own[0], filed_own[1], filed_own[2], filed_own[3], n(&trade_draw[0]), n(&trade_draw[1]), n(&trade_draw[2]), n(frozen_far)].map(f64::to_bits)
+    }
     /// Absent optionals arrive as NaN (the encoder refuses a NaN value).
     pub fn read(x: &[f64]) -> Rec {
         let opt = |v: f64| if v.is_nan() { None } else { Some(v) };

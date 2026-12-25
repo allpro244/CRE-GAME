@@ -9,7 +9,7 @@ import { build } from "esbuild";
 const w = (globalThis.__w = {});
 const stub = (names, from) => `const w = globalThis.__w; ${names.map((n) => `export const ${n} = ${from(n)};`).join(" ")}`;
 const stubs = {
-  "@/iface/gen/debt": stub(["dscr", "ltv", "lenderValue", "equityCureNeed", "ltvTested"], (n) => `(...a) => w.${n}(...a)`),
+  "@/iface/gen/debt": stub(["dscr", "ltv", "lenderValue", "nextLenderValue", "equityCureNeed", "ltvTested"], (n) => `(...a) => w.${n}(...a)`),
   "@/iface/gen/credit": stub(["fundableNow"], (n) => `(...a) => w.${n}(...a)`),
   "@/iface/gen/facility": stub(["facilityMetrics", "facilityCureNeed"], (n) => `(...a) => w.${n}(...a)`),
   "@/iface/gen/value": stub(["ownedHoldingValue"], (n) => `(...a) => w.${n}(...a)`),
@@ -25,7 +25,7 @@ const code = (await build({ stdin: { contents: `export * from "@/state/moneyAhea
 const M = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 
 const loan = (x = {}) => ({ product: "harborFloat", balance: 700_000, minDSCR: 1.2, maxLTV: 0.8, sweep: false, originM: 0, monthlyPmt: 5000, ...x });
-const reads = (x = {}) => ({ dscr: 1.5, ltv: 0.7, need: 0, lender: 1_000_000, mark: 1_000_000, have: 1_000_000, ...x });
+const reads = (x = {}) => ({ dscr: 1.5, ltv: 0.7, need: 0, lender: 1_000_000, next: 1_000_000, have: 1_000_000, ...x });
 const at = (month, l, r, on = false, apprM = 0) => M.testAhead("b", month, l, apprM, on, reads(r));
 
 // coverage: said from the first month it fails, in the loan's free first year too, for the first test after it
@@ -37,9 +37,9 @@ assert.equal(at(14, loan(), { dscr: 1.0, need: 200_000 }).testM, 17, "in a test'
 assert.equal(at(4, loan(), { dscr: -0.2, need: 200_000 }), null, "no paydown passes a building that loses money");
 
 // loan to value: next January's appraisal, worked out from today's value; the test it fails in its free year waits for the end of it
-const l = at(20, loan(), { mark: 500_000 }, true, 12);
+const l = at(20, loan(), { next: 800_000 }, true, 12);
 assert.equal(l.testM, 24); assert.equal(l.kind, "LTV"); assert.equal(l.need, 700_000 - 0.8 * 800_000);
-assert.equal(at(20, loan(), { mark: 500_000 }, false, 12), null, "a loan with no such test");
+assert.equal(at(20, loan(), { next: 800_000 }, false, 12), null, "a loan with no such test");
 assert.equal(at(4, loan(), { ltv: 0.9, need: 100_000 }, true).testM, 12);
 assert.equal(at(14, loan(), { ltv: 0.9, need: 100_000 }, true).testM, 15);
 

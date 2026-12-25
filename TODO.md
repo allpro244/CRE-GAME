@@ -32,7 +32,7 @@ Engine needs, found from the screens:
 - [x] A building's To do list no longer offers Renovate, and a lease about to end says when the tenant answers (first time player 12, #1979).
 - [x] The loan to value warning reads the next appraisal from the engine (`nextLenderValue`, #1998).
 - [x] The portfolio facility's first test is warned of through its free first year, on the same card as a building loan's (#1988). After that year it is tested every month, so a pool that slips under in the month itself is only told as it happens.
-- [x] Next and Previous on a building for sale follow the list it was opened from (click count 10, #1999, `src/ui/listOrder.ts`).
+- [x] Next and Previous on a building for sale follow the list it was opened from (click count 10, #2000, `src/ui/listOrder.ts`).
 - [ ] The cards, the month's message and the T key were seen in a cloud browser with the native engine behind the page, not yet in the Windows app.
 
 ## Engine faults left over (2026-12-24, FINDINGS_BREAKAGES.md, FINDINGS_NUMBER_MISMATCHES.md)
@@ -274,7 +274,7 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 
 ## Money and market pages, open since 2026-12-24
 - [x] The groundbreaking headline gives the loan as a share of the budget it prints (#1986).
-- [x] Market, Land: every column of Building sites sorts, and "All lots for sale" shows the lots alone (#1999).
+- [x] Market, Land: every column of Building sites sorts, and "All lots for sale" shows the lots alone (#2000).
 
 ## Building sites (sites.gd), open since 2026-12-23
 - What the moving cranes and crews cost a frame has not been measured on a real PC.

@@ -16,7 +16,7 @@ use super::tables as T;
 
 fn clamp(v: f64, a: f64, b: f64) -> f64 { max(a, min(b, v)) }
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
-fn tab(t: &[(&str, f64)], k: &str) -> Option<f64> { t.iter().find(|r| r.0 == k).map(|r| r.1) }
+fn tab(t: &[(&str, f64)], k: &str) -> Option<f64> { t.iter().find(|r| crate::state::same(r.0, k)).map(|r| r.1) }
 fn cond_grade(idx: f64) -> &'static str {
     for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } }
     "obsolete"
@@ -225,7 +225,7 @@ fn synthetic_lease(sf: f64, rent_psf: f64, start: f64, end: f64) -> Tenant {
 
 /// holdingValue: the building's appraisal (holdingValueParts(...).value).
 pub fn holding_value(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Option<f64>) -> f64 {
-    holding_value_parts(lp, rec, e, h0, month).value
+    value_parts(lp, rec, e, h0, month, false).value
 }
 
 /// value.ts HoldingValueParts: the appraisal and the steps it is made of (the value bridge's lines).
@@ -291,13 +291,15 @@ fn run_off(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64, cap: f64) -> 
 /// replacing, on the rent that earns less the bill, and marked at the better. Never the worn rent and the bill together:
 /// that takes the same wear off twice (dealview::value_to). So a job adds no more to the value than its price, the day
 /// it is ordered.
-pub fn holding_value_parts(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Option<f64>) -> ValueParts {
+pub fn holding_value_parts(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Option<f64>) -> ValueParts { value_parts(lp, rec, e, h0, month, true) }
+/// `whole`: the land under it is told whether or not it sets the value; else only the value is the building's own.
+fn value_parts(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Option<f64>, whole: bool) -> ValueParts {
     if h0.ground_leased { return ValueParts::dirt(lp.value(&bare_lot(rec))); }
     if rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) { return ValueParts::dirt(lp.value(rec)); }
     // appraisalView: the owner's ask is read at the market
     let mut h = h0.clone();
     if h0.stance.is_some_and(truthy) || h0.stance_by.is_some() { h.stance = Some(0.0); h.stance_by = None; }
-    let on = shared(lp, rec, e, &h, month);
+    let on = shared(lp, rec, e, &h, month, whole);
     let q = h0.cond_idx.or_else(|| tab(T::COND_CENTRE, h0.condition)).unwrap_or(0.65);
     let at = e.m.map(|v| v.0).or(month).unwrap_or(0.0);
     // a replacement paid for and under way counts as done in all of them
@@ -322,8 +324,8 @@ pub fn holding_value_parts(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldV
 }
 /// What every one of those reads shares: the income in place (the leases signed run to their ends), what is owed on it, and
 /// the lot cleared.
-struct Shared { contract_noi: f64, t_ab_pv: f64, abate: f64, floor: f64, unlet: f64, ground_pv: f64, cap_idx: f64, loc_prem: f64, working: bool }
-fn shared(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h: &HoldView, month: Option<f64>) -> Shared {
+struct Shared { contract_noi: f64, t_ab_pv: f64, abate: f64, new: f64, clearing: f64, whole: bool, unlet: f64, ground_pv: f64, cap_idx: f64, loc_prem: f64, working: bool }
+fn shared(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h: &HoldView, month: Option<f64>, whole: bool) -> Shared {
     let working = month.is_some_and(|m| h.renovating_until.is_some_and(|r| m < r));
     let t_ab = month.and_then(|m| tax_abatement_terms(rec, e, h, m));
     let w = match (h.delivered_m, month) { (Some(d), Some(m)) => value::lease_up_weight(rec, m - d), _ => 0.0 };
@@ -332,7 +334,9 @@ fn shared(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h: &HoldView, month: Option
             + h.ground_rent_out.unwrap_or(0.0) - t_ab.map_or(0.0, |t| t.0),
         t_ab_pv: t_ab.map_or(0.0, |t| t.1),
         abate: month.map_or(0.0, |m| holding::remaining_abatement(h, m)),
-        floor: value::land_appraisal_floor(lp, rec, e, w, month.map_or(0.0, |m| holding::vacant_possession_cost(rec, e, h, m))),
+        new: w,
+        clearing: month.map_or(0.0, |m| holding::vacant_possession_cost(rec, e, h, m)),
+        whole,
         unlet: value::unlet_cut(e, rec.class.as_str(), holding::physical_occ(rec, h)),
         ground_pv: h.gro.map_or(0.0, |g| leasehold_ground_pv(g, e, lp.value(&bare_lot(rec)), month.unwrap_or(g.lastStepM.0), rec.bldgArea.0)),
         cap_idx: value::blend(rec, &e.capRate),
@@ -343,7 +347,7 @@ fn shared(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h: &HoldView, month: Option
 /// One of those reads: the building in the condition `h` says, with `bill` spent on it. `stab_noi`: its income let.
 #[allow(clippy::too_many_arguments)]
 fn parts_as(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h: &HoldView, month: Option<f64>, on: &Shared, bill: f64, stab_noi: f64) -> ValueParts {
-    let Shared { contract_noi, t_ab_pv, abate, floor, unlet, ground_pv, cap_idx, loc_prem, working } = *on;
+    let Shared { contract_noi, t_ab_pv, abate, new, clearing, whole, unlet, ground_pv, cap_idx, loc_prem, working } = *on;
     let cap = value::cap_rate_for(rec, e, h.condition, h.cond_idx) / 100.0;
     let y_all = cap + value::tax_rate(e) * value::tax_borne_share(rec);
     let stabilised = stab_noi / y_all;
@@ -355,6 +359,7 @@ fn parts_as(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h: &HoldView, month: Opti
     // Never add the rent roll to the capitalized value, or treat this
     // alternative as a source of extra collateral above the unencumbered mark.
     let net = marked - bill - abate;
+    let floor = value::land_floor_over(lp, rec, e, new, clearing, if whole { f64::NEG_INFINITY } else { net });
     let run_off_value = if !working && net > floor && contract_noi > 0.0 {
         month.map_or(0.0, |m| min(net, run_off(rec, e, h, m, cap)))
     } else { 0.0 };

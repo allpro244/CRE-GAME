@@ -213,3 +213,18 @@ A tenth of an acre, price per sq ft and what a builder could pay (seed 777):
 **Likely cause, not proven.** Under today's pricing, the best land in the largest city is asked at about 60% of what a builder could pay on it, so a builder keeps the difference. From sales it is asked at close to all of it. The town also opens with 8 buildings planned by firms and not 61, because the opening's own builders face the higher price. The next step is to read the opening's builders and the sellers' asks on the new price before trying it again.
 
 **Playing years before the game starts.** Two years of play before the opening cut the largest later monthly move to between 2% and 5% in small towns, but 17 to 25 of about 155 firms had failed by the opening. It also needs a start year that can move, which about 180 places in the code read as fixed.
+
+## The land index, and land that opens cheap (2026-12-25)
+
+**The index did not follow land.** The Market page draws the land index. It was read off the bids over the map generator's own number for each lot, and nothing is priced on that number any more. On ten Great City maps it moved 0.5 to 2.5 times in the first year while the lots rose 1.1 to 6.9 times, often the other way. On one city map (seed 20261) it opened at 0.003 and rose 42 times while the lots rose 1.7 times. In a new town it now moves by what each lot's own price did in the month, averaged, a lot against itself (repeat sales: Bailey, Muth and Nourse, 1963). A town dealt while the generator's number still counted keeps the old index. `engine-rs/tests/land_index.rs` holds the two together. Lenders read the index too, for how risky land is, so it moves results a little: nothing clearly worse over 10 small towns (25 years) and 10 Great City maps (10 years).
+
+**Why land opens cheap.** Before any sale the town asks its firms what they would pay for 16 buildings of each class. Sixteen are too few to tell what good condition takes off a cap rate, so that effect opens at about a third of what the first year's bids show. New buildings open too cheap, and so does the land they would stand on, and both climb as the evidence comes in.
+
+**Asking 72 buildings a class, as many as the brokers' record holds: tried, not in the game.** Lots' rise in the first year, Great City:
+
+| Seed | 777 | 4242 | 99 | 11 | 222 | 3333 | 555 | 6060 | 8181 | 12007 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Asking 16 | 1.25 | 1.29 | 1.16 | 1.20 | 1.64 | 1.11 | 1.32 | 6.89 | 1.37 | 1.55 |
+| Asking 72 | 1.07 | 1.26 | 1.20 | 1.00 | 1.26 | 1.11 | 1.40 | 1.27 | 1.04 | 1.50 |
+
+Great City gets nothing worse for it. Small towns do: over 25 years late loans go from 0.81% to 1.01% of all loans (up in 8 of 10), and forced sales from 63 to 75 a town (up in 6 of 10; an earlier run of the same change had them up in all 10). Why a better opening read does that is not known. The next step is to find which loans run late: the ones dealt at the opening, or those made on the new values.

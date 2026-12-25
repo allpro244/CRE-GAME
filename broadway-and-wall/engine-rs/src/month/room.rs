@@ -205,8 +205,11 @@ pub fn sites_equity(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Ri
     };
     let all = memo_of(s, r, Kept::Sites, || {
         let jobs = jobs_of(s, &r.id);
+        // (the tape's names in a set for a firm with more than a few deeds, not walked for each)
+        let tape: crate::fxhash::FxMap<&str, ()> = if r.bbls.len() > 3 { s.listings.iter().map(|l| (l.bbl.as_str(), ())).collect() } else { Default::default() };
+        let listed = |b: &str| if r.bbls.len() > 3 { tape.contains_key(b) } else { s.listings.iter().any(|l| l.bbl == b) };
         let held = r.bbls.iter().map(|b| b.as_str())
-            .filter(|b| !jobs.iter().any(|j| j.bbl == *b) && !s.listings.iter().any(|l| l.bbl == *b)).fold(0.0, |a, b| a + needs(b));
+            .filter(|b| !jobs.iter().any(|j| j.bbl == *b) && !listed(b)).fold(0.0, |a, b| a + needs(b));
         plans_of(s, &r.id).into_iter().filter(|pl| !super::landclose::has_deed(s, pl)).fold(held, |a, pl| {
             a + needs(&pl.bbl) + pl.contract.as_ref().map(super::landclose::signed_for).map_or(0.0, |(px, dep)| max(0.0, px - dep)) * sponsor_share_of(s, r)
         })
@@ -417,15 +420,15 @@ pub fn reserve_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Riva
 /// (`on_books`); and what each party has seen of the comps, by class (firmplans.rs comps_cap_read), which are written
 /// where the books are, by a sale or a round that closed or failed.
 #[derive(Default)]
-pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: [OnceLock<Places>; 4] }
+pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: [OnceLock<Places>; 3] }
 #[derive(Default)]
-struct Nums { at: usize, by: [crate::fxhash::FxMap<String, f64>; 6], comps: [crate::fxhash::FxMap<String, CompsRead>; 4] }
+struct Nums { at: usize, by: [crate::fxhash::FxMap<String, f64>; 7], comps: [crate::fxhash::FxMap<String, CompsRead>; 4], cycles: crate::fxhash::FxMap<String, Option<(f64, f64)>>, desks: crate::fxhash::FxMap<String, std::sync::Arc<Vec<f64>>> }
 /// comps_cap_read's answer.
 type CompsRead = Option<(f64, f64, f64)>;
 /// Which number of a firm's a RoomMemo holds: its line's room, its ticket, its reserve, the least and the most its ticket
-/// can be (ticket_over), and the equity its sites still need.
+/// can be (ticket_over), the equity its sites still need, and the closings a year its team is staffed for.
 #[derive(Clone, Copy)]
-enum Kept { Room, Ticket, Reserve, Least, Most, Sites }
+enum Kept { Room, Ticket, Reserve, Least, Most, Sites, Closes }
 impl Nums {
     /// ticket_over as far as the numbers kept settle it.
     fn over(&self, id: &str, ask: f64) -> Option<bool> {
@@ -452,6 +455,21 @@ pub fn room_memo_scope() -> RoomMemoScope {
     if !outer { ROOM_MEMO.with(|m| *m.borrow_mut() = Some(Default::default())); }
     RoomMemoScope(outer)
 }
+/// A scope's numbers kept from one pass to the next, by a caller that writes none of the books in between (rivalsmonth.rs:
+/// one firm's deeds going on the tape one after another). A debug build works each number out again as it is read.
+#[derive(Default)]
+pub struct Carried(Option<SharedMemo>);
+impl Carried {
+    /// `f` in a room memo scope that starts with the numbers kept and leaves its own here. Inside another scope, just `f`.
+    pub fn on<T>(&mut self, f: impl FnOnce() -> T) -> T {
+        if lend().is_some() { return f(); }
+        borrow(Some(self.0.take().unwrap_or_default()));
+        let _scope = RoomMemoScope(false);
+        let out = f();
+        self.0 = lend();
+        out
+    }
+}
 /// The scope of a pass that reads `s`: a copy of the state a read makes on its way (owned_holding_value) keeps nothing.
 fn scope_on(s: &GameState) -> RoomMemoScope {
     let scope = room_memo_scope();
@@ -463,10 +481,15 @@ fn scope_on(s: &GameState) -> RoomMemoScope {
 fn memo_of(s: &GameState, r: &Rival, what: Kept, f: impl FnOnce() -> f64) -> f64 { memo_in(s, &r.id, |x| &mut x.by[what as usize], f) }
 /// What a party (its id) has seen of a class's comps, remembered as memo_of remembers a firm's number.
 pub(super) fn comps_seen(s: &GameState, id: &str, k: BuiltClass, f: impl FnOnce() -> CompsRead) -> CompsRead { memo_in(s, id, |x| &mut x.comps[k as usize], f) }
-fn memo_in<V: Copy + std::fmt::Debug>(s: &GameState, id: &str, kept: impl Fn(&mut Nums) -> &mut crate::fxhash::FxMap<String, V>, f: impl FnOnce() -> V) -> V {
+/// A class's cap record (beliefs.rs cap_cycle), which every firm's exit cap reads, remembered so too.
+pub(super) fn cycle_seen(s: &GameState, k: &str, f: impl FnOnce() -> Option<(f64, f64)>) -> Option<(f64, f64)> { memo_in(s, k, |x| &mut x.cycles, f) }
+/// What each desk has left for a borrower past the opening (rivaldebt.rs desk_rooms): a firm asks it for every building it
+/// bids on.
+pub(super) fn desks_seen(s: &GameState, id: &str, f: impl FnOnce() -> Vec<f64>) -> std::sync::Arc<Vec<f64>> { memo_in(s, id, |x| &mut x.desks, || f().into()) }
+fn memo_in<V: Clone + std::fmt::Debug>(s: &GameState, id: &str, kept: impl Fn(&mut Nums) -> &mut crate::fxhash::FxMap<String, V>, f: impl FnOnce() -> V) -> V {
     let Some(memo) = lend() else { return f() };
     let at = s as *const GameState as usize;
-    let hit = { let mut x = memo.nums.lock().unwrap(); if x.at == 0 || x.at == at { kept(&mut x).get(id).copied() } else { None } };
+    let hit = { let mut x = memo.nums.lock().unwrap(); if x.at == 0 || x.at == at { kept(&mut x).get(id).cloned() } else { None } };
     if let Some(v) = hit {
         #[cfg(debug_assertions)]
         assert_eq!(format!("{v:?}"), format!("{:?}", f()), "room memo: a number of {id} moved inside the pass");
@@ -475,12 +498,12 @@ fn memo_in<V: Copy + std::fmt::Debug>(s: &GameState, id: &str, kept: impl Fn(&mu
     let v = f();
     let mut x = memo.nums.lock().unwrap();
     if x.at == 0 { x.at = at; }
-    if x.at == at { kept(&mut x).insert(id.to_string(), v); }
+    if x.at == at { kept(&mut x).insert(id.to_string(), v.clone()); }
     v
 }
-/// The books a firm has rows in: s.rivals, s.cityLoans, s.cityPlans and s.cityJobs.
+/// The books a firm has rows in: s.rivals, s.cityPlans and s.cityJobs (its loans, on s.cityLoans, are found by the map: rows_of).
 #[derive(Clone, Copy)]
-enum Book { Rivals, Loans, Plans, Jobs }
+enum Book { Rivals, Plans, Jobs }
 /// Each firm's rows in one book of the state at `at`, by their places in it, in its order.
 struct Places { at: usize, by: crate::fxhash::FxMap<String, Vec<u32>> }
 impl Places {
@@ -489,7 +512,6 @@ impl Places {
         let mut put = |id: &str, i: usize| match by.get_mut(id) { Some(b) => b.push(i as u32), None => { by.insert(id.to_string(), vec![i as u32]); } };
         match book {
             Book::Rivals => for (i, r) in s.rivals.iter().enumerate() { put(&r.id, i); },
-            Book::Loans => for (i, (_, x)) in s.cityLoans.iter().flat_map(|l| &l.0).enumerate() { put(&x.obligorId, i); },
             Book::Plans => for (i, p) in s.cityPlans.iter().flatten().enumerate() { if let Some(id) = &p.firmId { put(id, i); } },
             Book::Jobs => for (i, j) in s.cityJobs.iter().flatten().enumerate() { if let Some(id) = &j.firmId { put(id, i); } },
         }
@@ -522,7 +544,7 @@ fn rows_at<'a, X>(s: &GameState, id: &str, list: &'a [X], book: Book, mine: impl
 /// The firm's loans on the city's book, by their deeds.
 pub(super) fn loans_of<'a>(s: &'a GameState, id: &str) -> Vec<&'a (String, CityLoan)> {
     let Some(l) = &s.cityLoans else { return Vec::new() };
-    on_books(s, id, Book::Loans, |b| b.iter().map(|&i| &l.0[i as usize]).collect()).unwrap_or_else(|| l.rows_of(id, |x| &x.obligorId))
+    l.rows_of(id, |x| &x.obligorId)
 }
 /// The firm's plans and its jobs under way (an orphaned one too).
 pub(super) fn plans_of<'a>(s: &'a GameState, id: &str) -> Vec<&'a GameStateCityPlansItem> { rows_at(s, id, s.cityPlans.as_deref().unwrap_or(&[]), Book::Plans, |x| x.firmId.as_deref().is_some_and(|f| same_id(f, id))) }
@@ -818,7 +840,7 @@ fn cheque_on(dep: f64, closes: f64) -> f64 { if dep > 0.0 && closes > 0.0 { dep 
 fn closes_of(s: &GameState, r: &Rival) -> f64 {
     let m = mind::mind_of(s, r);
     if m.capital == CapitalSource::OwnerUser { return 0.0; }
-    let (n, _) = staff_of(s, r);
+    let n = match &r.team { Some(t) => t.N.0, None => memo_of(s, r, Kept::Closes, || staff_of(s, r).0) };
     let closed = m.horizon.get("kind").and_then(|x| x.as_str()) == Some("closed_end");
     let end = if closed { bidder::period_end_m(s, r) } else { None };
     let years = match end {
@@ -857,11 +879,16 @@ fn ticket_on(s: &GameState, r: &Rival, e: f64) -> f64 {
 /// No firm's ticket is over this: the ticket on its cash, its uncalled money and its line at the covenant on all it holds
 /// (workout.rs line_room_with_rows), with nothing committed and no reserve kept. It reads the firm alone, none of its
 /// loans, jobs or bills.
-fn most_ticket(s: &GameState, r: &Rival) -> f64 {
+/// No less than the equity a firm could put in a deal (equity_room), off its own numbers alone: its cash, its covenant's
+/// room and its uncalled money, nothing owed or kept.
+pub(super) fn most_money(s: &GameState, r: &Rival) -> f64 {
     let aum = r.aum.map_or(0.0, |v| v.0);
     let gav = aum + max(0.0, r.cash.0 - r.lineBal.map_or(0.0, |v| v.0));
     let covenant = round(min(mind::mind_of(s, r).ltvMax.0 * max(0.0, aum), T::LOC_LTV * gav));
-    let most = max(0.0, r.cash.0 + max(0.0, covenant - r.debt.0) + deal_callable(s, r));
+    max(0.0, r.cash.0 + max(0.0, covenant - r.debt.0) + deal_callable(s, r))
+}
+fn most_ticket(s: &GameState, r: &Rival) -> f64 {
+    let most = most_money(s, r);
     // (a sum that is no number bounds nothing)
     if most.is_nan() { f64::INFINITY } else { ticket_with(s, r, most) }
 }

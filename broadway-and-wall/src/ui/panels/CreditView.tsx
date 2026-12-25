@@ -161,12 +161,14 @@ function Renewal({ d }: { d: LoanDue }) {
   const r = d.renew;
   if (d.workout) return <span className="neg">In default. Settle first.</span>;
   if (d.mezzPaid !== undefined) return d.mezzPaid ? <>Mezzanine is not renewed. You can repay it.</> : <span className="neg">Mezzanine is not renewed. You cannot repay it.</span>;
-  if (!r) return <span className="neg">No lender would renew</span>;
+  const over = d.overWorth && <div className="neg">{usd(d.overWorth.owed)} owed on a building worth {usd(d.overWorth.worth)}. Not paid automatically.</div>;
+  if (!r) return <><span className="neg">No lender would renew</span>{over}</>;
   const newRate = `${rate(r.ratePct)} ${r.floating ? "floating" : "fixed"}, ${termWord(r.termM)}`;
   if (!r.covers) return (
     <>
       <span className={r.feePaid ? "" : "neg"}>{usd(r.short)} {r.feePaid ? "due from cash and line" : "short"}</span>
       <div className="debt-sub"><BankLink name={r.lender} />, {usd(r.most)} at {newRate}</div>
+      {over}
     </>
   );
   const up = r.ratePct - d.ratePct;

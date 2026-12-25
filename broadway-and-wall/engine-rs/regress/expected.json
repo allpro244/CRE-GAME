@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "5dd983cd782c9d66",
+  "fnv": "ba27e635a3b78481",
   "month": 1,
   "cash": 2505701,
-  "why": "#2043: a firm's building has one condition, over #2041"
+  "why": "#2047: newcomers get homes by what they offer, a town's orders go with its workers, pay counts slack once, flats' rents keep up with prices"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "5fdf3c7eb6614c66",
+  "fnv": "cefcb1047183256d",
   "month": 13,
   "cash": 1856760.0235704125,
-  "why": "#2043: a firm's building has one condition, over #2041"
+  "why": "#2047: newcomers get homes by what they offer, a town's orders go with its workers, pay counts slack once, flats' rents keep up with prices"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "39dd09c2367dfb4f",
+  "fnv": "f658dd17581ecf08",
   "month": 61,
   "cash": 1978057.7865096012,
-  "why": "#2043: a firm's building has one condition, over #2041"
+  "why": "#2047: newcomers get homes by what they offer, a town's orders go with its workers, pay counts slack once, flats' rents keep up with prices"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "fd9a2c6f33af3515",
+  "fnv": "4ee7e34e975fd8ce",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2043: a firm's building has one condition, over #2041"
+  "why": "#2047: newcomers get homes by what they offer, a town's orders go with its workers, pay counts slack once, flats' rents keep up with prices"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "f5540d63e25ac2eb",
+  "fnv": "62b1db7d3d67a72b",
   "month": 240,
   "cash": 137928.30517757565,
-  "why": "#2043: a firm's building has one condition, over #2041"
+  "why": "#2047: newcomers get homes by what they offer, a town's orders go with its workers, pay counts slack once, flats' rents keep up with prices"
  }
 }

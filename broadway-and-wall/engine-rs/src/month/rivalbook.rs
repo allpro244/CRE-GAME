@@ -113,11 +113,10 @@ fn close_month(now: JsNum, r: &mut Rival) {
 pub fn reprice_rows(s: &mut GameState, id: &str) -> Vec<usize> {
     let idx = super::pricing::short_index_of(&s.econ);
     let month = s.month.0;
-    let mut at = Vec::new();
-    let Some(l) = s.cityLoans.as_mut() else { return at };
-    for (k, (_, x)) in l.0.iter_mut().enumerate() {
-        if !super::room::same_id(&x.obligorId, id) { continue; }
-        at.push(k);
+    let Some(l) = s.cityLoans.as_mut() else { return Vec::new() };
+    let at = l.places_of(id, |x| &x.obligorId);
+    for &k in &at {
+        let x = &mut l.0[k].1;
         let Some(p) = super::quote::product_by_id(x.product.as_deref().unwrap_or("harbor")) else { continue };
         if !p.floating { continue; }
         if x.spread.is_none() { x.spread = Some(JsNum(crate::jsnum::fixed(x.ratePct.0 - idx, 2))); }

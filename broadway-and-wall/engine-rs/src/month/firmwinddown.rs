@@ -111,6 +111,8 @@ pub(super) fn wind_down_on(s: &mut GameState, p: &P, i: usize, m: Option<std::sy
         let end_m = min(ex.map_or(f64::INFINITY, |e| e.0), deed_end.unwrap_or(f64::INFINITY));
         if !(month >= end_m) || s.holdings.get(&bbl).is_some() { continue; }
         if s.portfolios.as_deref().unwrap_or(&[]).iter().any(|pf| pf.bbls.contains(&bbl)) { wound.push(bbl); continue; }
+        // (a lot it has signed away to a builder is sold already: on the market again only if the builder walks)
+        if super::firmreview::under_contract(s, &bbl).is_some() { wound.push(bbl); continue; }
         if s.developments.get(&bbl).is_some() || s.cityJobs.as_deref().unwrap_or(&[]).iter().any(|j| j.bbl == bbl) { continue; }
         let town = town.get_or_insert_with(|| Town::with_market(s, p, m.clone()));
         let Some(rec) = town.rec(s, &bbl) else { continue };

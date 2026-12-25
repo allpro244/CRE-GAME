@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 
 /// `o[k]` on a generated object.
-pub fn get<T: Copy>(o: &[(&str, T)], k: &str) -> Option<T> { o.iter().find(|(x, _)| *x == k).map(|(_, v)| *v) }
+pub fn get<T: Copy>(o: &[(&str, T)], k: &str) -> Option<T> { o.iter().find(|(x, _)| crate::state::same(x, k)).map(|(_, v)| *v) }
 
 pub const SECTORS: &'static [&'static str] = &["finance", "law", "tech", "media", "insurance", "logistics", "apparel", "food", "medical", "design"];
 pub const BAND_HURDLES: &'static [(&'static str, &'static [f64])] = &[("Toxic", &[0.12]), ("Questioned", &[0.125]), ("Unknown", &[0.12, 0.15]), ("Emerging", &[0.1, 0.12]), ("Proven", &[0.09, 0.12, 0.18]), ("Institutional", &[0.08, 0.12, 0.18]), ("Blue-chip", &[0.075, 0.12, 0.18])];
@@ -217,7 +217,6 @@ pub const CUSTOMER_CAP: f64 = 0.25;
 pub const RENT_SHARE: f64 = 0.06;
 pub const PRICE_DUR_M: f64 = 9.0;
 pub const PRICE_DEMAND: f64 = 0.1;
-pub const COST_PER_HIRE_M: f64 = 0.75;
 pub const NAT_OPEN_RATE: f64 = 0.0313;
 pub const Q_DEP: f64 = 0.04167547137285199;
 pub const AGGLOM_ELAST: f64 = 0.04;

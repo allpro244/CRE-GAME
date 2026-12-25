@@ -206,7 +206,9 @@ pub fn maybe_land_fund(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let id = format!("r{}", s.rivals.len());
     let ltv = founded_ltv(s, &id, "land_fund");
     let i = push_rival(s, serde_json::json!({ "id": id, "name": name, "capital": "land_fund", "cash": equity - uncalled, "debt": 0,
-        "bbls": [], "targetLtv": ltv, "bornM": month, "uncalled": uncalled }));
+        "bbls": [], "targetLtv": ltv, "bornM": month, "uncalled": uncalled, "fundSize": equity, "fundDeployed": 0 }));
+    // (a fund with an end like any other: its limits, and its investors' yearly look at what it has put to work)
+    super::fundlimits::bind_firm(&mut s.rivals[i], "land_fund");
     open_and_milestone(s, i, format!("Founded as a land fund, with {} raised", money(equity)));
     let from_savers = if savers >= 1.0 { format!(" ({} of it from {} local savers)", money(local), crate::fmt::to_locale_string(round(savers))) } else { String::new() };
     let ev = why::Ev { a: Some(WhyEventA::Rival), aid: Some(id.clone()), name: Some(name.clone()),

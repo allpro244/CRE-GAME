@@ -136,7 +136,6 @@ pub mod listings;
 pub mod holderevents;
 pub mod heirfirm;
 pub mod portfolios;
-pub mod manage;
 pub mod syndicators;
 pub mod maturities;
 pub mod payout;

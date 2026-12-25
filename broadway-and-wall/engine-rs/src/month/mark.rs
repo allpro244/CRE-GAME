@@ -88,8 +88,7 @@ pub fn site_at_work(s: &GameState, bbl: &str) -> bool {
     hit && at <= s.month.0
 }
 /// One deed's mark: value, contract income, what arrived (None: the income), occupancy (None for dirt).
-/// `fee` is the management fee in that income.
-pub struct MarkOut { pub v: f64, pub noi: f64, pub cash: Option<f64>, pub occ: Option<f64>, pub fee: f64 }
+pub struct MarkOut { pub v: f64, pub noi: f64, pub cash: Option<f64>, pub occ: Option<f64> }
 /// markAsset (markAssetNow; the window's memo gives the same answer)
 pub fn mark_asset(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, fresh: bool) -> MarkOut {
     let e = &s.econ;
@@ -97,7 +96,7 @@ pub fn mark_asset(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, fre
     let (v, struck) = book_value(s, lp, r, rec, cond, fresh);
     if rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) {
         let noi = if site_at_work(s, &rec.bbl) { value::lot_statement_noi_at(&s.econ, lp, rec, true) } else { value::lot_statement_noi_at(&s.econ, lp, rec, false) };
-        return MarkOut { v, noi, cash: None, occ: None, fee: 0.0 };
+        return MarkOut { v, noi, cash: None, occ: None };
     }
     // assessedValue, on the assetValue the appraisal has just struck where there was one
     let assessed = struck.unwrap_or_else(|| value::freehold_value(lp, rec, e, cond, None)) * market_adj(s, rec);
@@ -118,11 +117,10 @@ pub fn mark_asset(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, fre
             vh.res_rent_psf = holding::street_flats_psf(e, &rec.bbl).or_else(|| Some(holding::flats_mark_psf(rec, e, &vh)));
         }
         let m = s.month.0;
-        let now = holding::operating_statement(rec, e, &vh, m);
-        return MarkOut { v, noi: holding::contract_noi_yr(rec, e, &vh, m), cash: Some(now.noi), occ: Some(holding::physical_occ(rec, &vh)), fee: now.mgmt };
+        return MarkOut { v, noi: holding::contract_noi_yr(rec, e, &vh, m), cash: Some(holding::holding_noi_yr(rec, e, &vh, m)), occ: Some(holding::physical_occ(rec, &vh)) };
     }
     let (actual, ratio) = off_roll(s, r, rec);
-    MarkOut { v: v * (0.42 + 0.58 * ratio), noi: dealview::noi_after_tax_yr(rec, e, cond, assessed) * ratio - appraise::ground_on(s, rec).rent, cash: None, occ: Some(actual), fee: value::noi_mgmt(rec, e, cond, false, None) * ratio }
+    MarkOut { v: v * (0.42 + 0.58 * ratio), noi: dealview::noi_after_tax_yr(rec, e, cond, assessed) * ratio - appraise::ground_on(s, rec).rent, cash: None, occ: Some(actual) }
 }
 /// A building with no roll on record: its occupancy (the market's, moved by the firm's own), and that over the market's.
 fn off_roll(s: &GameState, r: &Rival, rec: &ParcelRecord) -> (f64, f64) {
@@ -156,23 +154,23 @@ pub fn wip_of(s: &GameState, r: &Rival) -> f64 {
     w
 }
 /// markRival's totals: aum, noi, cash, land and work in place, ltv.
-pub struct BookMark { pub aum: f64, pub noi: f64, pub cash: f64, pub land_v: f64, pub ltv: f64, pub by: Vec<(String, f64, f64, f64)>, pub run: super::manage::Run }
+pub struct BookMark { pub aum: f64, pub noi: f64, pub cash: f64, pub land_v: f64, pub ltv: f64, pub by: Vec<(String, f64, f64, f64)> }
 pub fn mark_rival(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival) -> BookMark {
     let (mut aum, mut noi, mut cash, mut land_v) = (0.0, 0.0, 0.0, 0.0);
-    let (mut by, mut run) = (Vec::new(), super::manage::Run::new());
+    let mut by = Vec::new();
     // every deed is read, on one state, so the marks are shared out; the sums run in the book's order
-    let marks = super::lanes::read(s, lp, recs, r.bbls.len(), 2, |lp, recs, i| recs(&r.bbls[i]).map(|rec| (mark_asset(s, lp, r, &rec, false), built(&rec).then(|| (rec.district.clone(), lots::rentable_sf(&rec))))));
+    let marks = super::lanes::read(s, lp, recs, r.bbls.len(), 2, |lp, recs, i| recs(&r.bbls[i]).map(|rec| (mark_asset(s, lp, r, &rec, false), built(&rec))));
     for (b, m) in r.bbls.iter().zip(marks) {
         let Some((a, built)) = m else { continue };
         let c = a.cash.unwrap_or(a.noi);
         by.push((b.clone(), a.v, a.noi, c));
         aum += a.v; noi += a.noi; cash += c;
-        match built { Some((d, sf)) => super::manage::note(&mut run, &d, sf, a.fee), None => land_v += a.v }
+        if !built { land_v += a.v; }
     }
     let wip = wip_of(s, r);
     aum += wip; land_v += wip;
     let ltv = if aum > 0.0 { r.debt.0 / aum } else if r.debt.0 > 0.0 { 9.0 } else { 0.0 };
-    BookMark { aum, noi, cash, land_v, ltv, by, run }
+    BookMark { aum, noi, cash, land_v, ltv, by }
 }
 
 /// appraiseBooks: every firm's deeds appraised in January (bookAppraisal), and in

@@ -11,7 +11,7 @@ import { ARC_LABEL } from "@/shared/storyline";
 import { LineChart } from "@/ui/Chart";
 import { mindOf, planWord } from "@/iface/gen/firmMind";
 import { movesOf, streetMoves } from "@/iface/gen/firmLog";
-import { sf, usd } from "@/ui/format";
+import { usd } from "@/ui/format";
 import { positionOf } from "@/iface/gen/rivals";
 import { beliefRows, cardLines, latestPlan } from "@/iface/gen/firmCard";
 import type { Deadline } from "@/shared/types/engine/firmCard";
@@ -311,7 +311,6 @@ export function FirmMindCard({ r }: { r: Rival }) {
   const pos = positionOf(game, parcels, r);
   const beliefs = beliefRows(game, r).filter((b) => (pos.book[b.k] ?? 0) > 0 || b.comps > 0);
   const live = r.failedM === undefined;
-  const most = live ? Object.entries(r.run ?? {}).sort((a, b) => b[1][0] - a[1][0])[0] : undefined;
   const dates = live ? pos.deadlines.filter((d) => d.kind !== "maturity" || (d.gap ?? 0) > 0).slice(0, 3) : [];
   const row = (k: ReactNode, v: ReactNode, tone?: string) => <tr><td>{k}</td><td className={"n" + (tone ? ` ${tone}` : "")}>{v}</td></tr>;
   const say = (k: string, v: string | null | undefined) => v ? <tr><td>{k}</td><td>{cap1(plain(v).replace(/ · /g, ", "))}</td></tr> : null;
@@ -329,7 +328,6 @@ export function FirmMindCard({ r }: { r: Rival }) {
           {latest && say("Latest purchase", `${latest.address}: ${latest.plan}`)}
           <tr><td>Founded</td><td>{(r.bornM ?? 0) > 0 ? monthLabel(r.bornM) : `Before ${START_YEAR}`}</td></tr>
           {r.home && parcels && say("Home district", districtName(parcels, r.home))}
-          {most && parcels && say("Largest district", `${districtName(parcels, most[0])}, ${sf(Math.round(most[1][0]))}`)}
         </tbody>
       </table>
       {/* a firm that failed or was bought has no money, team or plans of its own any more */}

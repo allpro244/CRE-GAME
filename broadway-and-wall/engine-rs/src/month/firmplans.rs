@@ -129,9 +129,6 @@ struct Stream<'a> {
     leases: Option<&'a [(f64, f64)]>, flat_gap: f64, flat_k: f64,
     lease_cap: f64, bills: f64, prem: f64, tau: f64, vs: f64, t_r: f64, upfront: f64, abate: f64,
     g_base: f64, b0: f64,
-    /// what it adds to what the firm keeps of its buildings' management fees (manage.rs), a year: the firm's own while it
-    /// holds the building, never the next buyer's
-    own: f64,
     /// plans.ts Stream.cp: the class, the price of the market's risk, the roll's leases and the ordinary roll's rent (none where no roll is read or the plan does not keep it)
     cp: Option<(&'static str, f64, &'a [(f64, f64)], f64)>,
 }
@@ -170,7 +167,7 @@ fn stream_of<'a>(s: &GameState, rec: &ParcelRecord, v: &'a DealView, g_base: f64
         lease_cap: v.lease_cap + v.cx, bills: v.tau, prem: v.prod / 100.0 + v.loc_prem / 100.0, tau: v.tau,
         vs: stab0 / max(0.01, cap_now + v.tau), t_r: (((month + 1.0) / per).ceil() * per - month) / 12.0,
         upfront: works + fill, abate: v.abate.unwrap_or(0.0),
-        g_base, b0, own: 0.0,
+        g_base, b0,
         // the leases kept: holding the roll (TS `over` absent: every field None here) or repositioning around it (stab_pre given)
         cp: match &v.roll {
             Some(t) if over.stab_pre.is_some() || over.vac.is_none() =>
@@ -234,7 +231,7 @@ fn solve(st: &Stream, rr: &Rates, years: f64, terminal: &Terminal, o: &PlanOpts)
         Terminal::Sell { cost, px: Some(px), .. } => max(0.0, *px) * (1.0 - cost),
         Terminal::Sell { cap, cost, px: None } =>
             (st.stab_pre * gi[yi + 1] / max(0.01, cap + st.tau) + gap_pv(max(0.01, cap + g_long))) * (1.0 - cost),
-        Terminal::Keep => (st.stab_pre + st.own - st.lease_cap) * gi[yi + 1] / max(0.01, rr.r - g_long + st.bills + st.prem) + gap_pv(max(0.01, rr.r)),
+        Terminal::Keep => (st.stab_pre - st.lease_cap) * gi[yi + 1] / max(0.01, rr.r - g_long + st.bills + st.prem) + gap_pv(max(0.01, rr.r)),
     };
     let c = if o.owner { 0.0 } else { T::BUY_CLOSING };
     // (the loan's points are in its rate: quote::carried_cost)
@@ -246,7 +243,7 @@ fn solve(st: &Stream, rr: &Rates, years: f64, terminal: &Terminal, o: &PlanOpts)
         for t in 1..=yi {
             let tf = t as f64;
             let d = up.at(-tf);
-            a += (noi[t] + (st.own - st.lease_cap) * gi[t]) * d;
+            a += (noi[t] - st.lease_cap * gi[t]) * d;
             if tf - 1.0 < st.t_r { b += st.bills * gi[t] * d; } else { a -= st.bills * st.vs * gi[t] * d; }
             b += st.prem * gi[t] * d;
             k += rr.rd * d;
@@ -836,14 +833,12 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     };
     let terminal = |cap: f64| if sells { Terminal::Sell { cap, cost: sale_cost, px: o.exit_px } } else { Terminal::Keep };
 
-    let own = if holds || repos { super::manage::adds_yr(r.run.as_ref(), rec, v.fee, o.owner) } else { 0.0 };
-
     let mut seen: Option<ExitSeen> = None;
     // HOLD / LEASE UP
     if holds {
         // It keeps the building as it stands, at the rent it gets so, and spends nothing on the wear it bought: no holding
         // plan does that work. The one that does is the next (REPOSITION), which pays for it and earns the better rent.
-        let st = Stream { own, ..stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, 0.0, &Over::default(), m.edge.leaseRent.0, inc) };
+        let st = stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, 0.0, &Over::default(), m.edge.leaseRent.0, inc);
         let cap = exit_cap_of(s, seen.get_or_insert_with(|| exit_seen(s, r, v.k, years)), &m, rec, v, v.cond_idx, years);
         let p = solve(&st, &rr, years, &terminal(cap), o) - ground;
         let plan = if sells {
@@ -865,7 +860,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
                 _ => 0.0,
             };
             let over = Over { stab_pre: Some(stab_new), vac: Some(m.edge.leaseRent.0 * vac0 * stab_new / max(1.0, v.stab_pre)) };
-            let st = Stream { own, ..stream_of(s, rec, v, g_base, b0, let_y, q, round(works.cost), &over, 1.0, inc) };
+            let st = stream_of(s, rec, v, g_base, b0, let_y, q, round(works.cost), &over, 1.0, inc);
             let cap = exit_cap_of(s, seen.get_or_insert_with(|| exit_seen(s, r, v.k, years)), &m, rec, v, q, years);
             let p = solve(&st, &rr, years, &terminal(cap), o) - ground;
             (p, PlanInputs { works: Some(works), ..inputs_of(n, &st, if sells { Some(cap * 100.0) } else { None }) })

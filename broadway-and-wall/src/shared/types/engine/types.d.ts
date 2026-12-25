@@ -4415,8 +4415,6 @@ export interface Rival {
     capexYr?: number;
     dumped?: number;
     taxPaid?: number;
-    /** What it runs, by district (month/manage.rs): rentable feet and the management fee on them a year, as last marked. */
-    run?: Record<string, [number, number]>;
     /** This year's taxable income so far, and the estimated tax paid on it. */
     taxYr?: [number, number];
     /** The clients of a pension or core account (month/clients.rs): the rest of their money, and what they have asked back. */

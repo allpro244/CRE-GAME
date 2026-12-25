@@ -25,7 +25,7 @@ fn rival_accounts(s: &GameState, town: &Town, r: &Rival) -> (Value, Value) {
     let m = town.read(s, |lp, recs, _| mark::mark_rival(s, lp, recs, r));
     let interest = r.debt.0 * (s.econ.indexRate.0 + 1.9) / 100.0;
     let amort = r.debt.0 / 30.0;
-    let ga = crate::month::firmbills::firm_overhead_annual(s.econ.costIdx.0, m.aum) - crate::month::manage::kept_yr(Some(&m.run));
+    let ga = crate::month::firmbills::firm_overhead_annual(s.econ.costIdx.0, m.aum);
     let built = max(0.0, m.aum - m.land_v);
     let income = statement(m.noi, 0.0018 * built, 0.003 * built, ga, interest, amort);
     let sheet = json!({ "assets": round(m.aum), "debt": round(r.debt.0), "cash": round(r.cash.0), "equity": round(m.aum - r.debt.0 + r.cash.0), "ltv": m.ltv });

@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "dca398251cca29b5",
+  "fnv": "2bfc0ce808b98da4",
   "month": 1,
   "cash": 2505701,
-  "why": "#2041: buyers ask more for risk as company bonds do and expect less rent when jobs go, and lenders lend on the value they expect to last"
+  "why": "#2047: newcomers get homes by what they offer, a town's orders go with its workers, pay counts slack once, flats' rents keep up with prices"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "ff50ec295c1dbde1",
+  "fnv": "cc69880d70d79345",
   "month": 13,
   "cash": 1856760.018202153,
-  "why": "#2041: buyers ask more for risk as company bonds do and expect less rent when jobs go, and lenders lend on the value they expect to last"
+  "why": "#2047: newcomers get homes by what they offer, a town's orders go with its workers, pay counts slack once, flats' rents keep up with prices"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "2426f6f6de18219f",
+  "fnv": "218f8a29ca728cba",
   "month": 61,
   "cash": 1978057.8807033922,
-  "why": "#2041: buyers ask more for risk as company bonds do and expect less rent when jobs go, and lenders lend on the value they expect to last"
+  "why": "#2047: newcomers get homes by what they offer, a town's orders go with its workers, pay counts slack once, flats' rents keep up with prices"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "8a938db377052a32",
+  "fnv": "f4ff70f441ac194a",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2041: buyers ask more for risk as company bonds do and expect less rent when jobs go, and lenders lend on the value they expect to last"
+  "why": "#2047: newcomers get homes by what they offer, a town's orders go with its workers, pay counts slack once, flats' rents keep up with prices"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "d0fe20815a99f262",
+  "fnv": "65624e69025df7e6",
   "month": 240,
   "cash": 137922.838136354,
-  "why": "#2041: buyers ask more for risk as company bonds do and expect less rent when jobs go, and lenders lend on the value they expect to last"
+  "why": "#2047: newcomers get homes by what they offer, a town's orders go with its workers, pay counts slack once, flats' rents keep up with prices"
  }
 }

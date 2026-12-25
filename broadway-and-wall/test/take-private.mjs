@@ -73,8 +73,8 @@ const candidates = (g) => E.livingRivals(g)
 // 1. THE PRICE, and that asking costs the world nothing.
 const pool = candidates(base);
 check(pool.length >= 2, `${pool.length} firms on the street can be quoted`);
-// (A board whose ask rounds to nothing cannot be paid: the game's fault, checked on its own at the end, not in the close)
-const q = pool.find((x) => x.ask > 0);
+// (a firm priced to the thousand: one worth under $10,000 is told to the dollar, and has its own check at the end)
+const q = pool.find((x) => x.ask >= 10_000), others = pool.filter((x) => x !== q && x.ask >= 10_000);
 {
   const streams = JSON.stringify([base.rng, base.streams]);
   const r = base.rivals.find((x) => x.id === q.firmId);
@@ -182,7 +182,7 @@ let owned = null;   // the player after the close — a buyer with a record, for
 // 3. THE CLOSE ON DEBT — each deed financed at its own desk.
 {
   // (the first firm big enough for a lender: the smallest own one shed apiece)
-  const q2 = pool.slice(1).find((x) => E.takePrivateTerms({ ...base, cash: 1e9 }, parcels, x, x.ask, "debt").loans > 0) ?? pool[1];
+  const q2 = others.find((x) => E.takePrivateTerms({ ...base, cash: 1e9 }, parcels, x, x.ask, "debt").loans > 0) ?? others[0];
   let g = structuredClone(base);
   g.cash = Math.max(g.cash, q2.ask + q2.gross * 0.6);
   const t = E.takePrivateTerms(g, parcels, q2, q2.ask, "debt");
@@ -203,7 +203,7 @@ let owned = null;   // the player after the close — a buyer with a record, for
 {
   // a lowball: refused, cooled, remembered (from a firm whose buildings are worth more than its cash: at 60% of the ask
   // of one that is mostly cash there is nothing left to pay for them, and no closing to price)
-  const q = pool.find((x) => 0.6 * x.ask > x.cash - x.debt && 0.6 * x.ask - x.cash + x.debt > 0.25 * x.gross);
+  const q = pool.find((x) => x.ask >= 10_000 && 0.6 * x.ask > x.cash - x.debt && 0.6 * x.ask - x.cash + x.debt > 0.25 * x.gross);
   let g = structuredClone(base);
   g.cash = Math.max(g.cash, q.ask * 3 + q.gross);
   const low = Math.round(q.ask * 0.6);
@@ -270,7 +270,7 @@ let owned = null;   // the player after the close — a buyer with a record, for
 // 5. THE BOARD RINGS YOU — and only if you could close.
 {
   const g = structuredClone(owned);      // a buyer with seven buildings of its own
-  const firm = E.livingRivals(g).find((x) => x.id === pool[1].firmId);
+  const firm = E.livingRivals(g).find((x) => x.id === others[0].firmId);
   firm.stressMs = 2;                       // in arrears: a reason to sell
   let offered = null, rich = null;
   for (let y = 0; y < 12 && !offered; y++) {

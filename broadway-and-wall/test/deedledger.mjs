@@ -65,6 +65,7 @@ const ALLOWED = {
   sold: {
     tickTrustNote: "the wound-down fund's note paid to the sponsor: no deed",
     reviewTape: "a foreclosed deed's surplus from the desk's REO sale (tapetalk.rs settle_reo): the deed left the book at the foreclosure",
+    executePurchase: "the same surplus, on an REO you buy back yourself (purchase.rs settle_reo_surplus)",
     tickPortfolios: "the same surplus, on an REO sold in a package",
     debtClaims: "a receiver's surplus on a crossed pool",
   },

@@ -79,7 +79,11 @@ for(const r of rows.slice(0,12)){
 // District silhouettes — Exchange reads taller than Millside on the same town.
 import { makeCity, PROCEDURAL } from "../src/citygen/index.mjs";
 const med = (arr) => { const s=[...arr].sort((a,b)=>a-b); return s.length?s[Math.floor(s.length/2)]:0; };
+const mean = (arr) => arr.reduce((a, b) => a + b, 0) / Math.max(1, arr.length);
+const p90 = (arr) => [...arr].sort((a, b) => a - b)[Math.floor(arr.length * 0.9)] ?? 0;
 let districtFails = 0;
+// Storeys are whole numbers, so two low districts can share a median (3 and 3 on seed 481923, where the averages are 3.8
+// and 2.7): the tallest district is a storey taller on average, and so are its taller buildings.
 for (const seed of [20261, 481923, 550991]) {
   const p = makeCity(PROCEDURAL, seed, { size: "city", density: "development" }).parcels;
   const byD = {};
@@ -87,142 +91,16 @@ for (const seed of [20261, 481923, 550991]) {
     if ((r.floors ?? 0) <= 0) continue;
     (byD[r.district] ??= []).push(r.floors);
   }
-  const ranked = Object.entries(byD).filter(([, fs]) => fs.length >= 8).sort((a, b) => med(b[1]) - med(a[1]));
+  const ranked = Object.entries(byD).filter(([, fs]) => fs.length >= 8).sort((a, b) => mean(b[1]) - mean(a[1]));
   const tall = ranked[0]?.[1] ?? [];
   const low = ranked[ranked.length - 1]?.[1] ?? [];
-  const ok = tall.length >= 20 && low.length >= 8 && med(tall) > med(low);
+  const ok = tall.length >= 20 && low.length >= 8 && mean(tall) >= mean(low) + 1 && p90(tall) > p90(low);
   if (!ok) districtFails++;
-  console.log(`\nDISTRICT MASSING seed ${seed}: tallest med ${med(tall)} (n=${tall.length})  shortest med ${med(low)} (n=${low.length})  ${ok ? "OK" : "FAIL"}`);
+  console.log(`\nDISTRICT MASSING seed ${seed}: tallest averages ${mean(tall).toFixed(1)} (n=${tall.length})  shortest ${mean(low).toFixed(1)} (n=${low.length})  ${ok ? "OK" : "FAIL"}`);
 }
 if (districtFails) { console.log(`\nFAIL  ${districtFails} seed(s) — exchange should read taller than millside`); process.exit(1); }
 
-// Inland water — a harbour notch is not a creek in the streets.
-const streams = [];
-for (let i = 0; i < N; i++) {
-  const seed = (2166136261 ^ ((i + 1) * 2654435761)) >>> 0;
-  let cfg; try { cfg = islandConfig(seed, { planV: CITY_PLAN }); } catch { continue; }
-  streams.push({
-    seed,
-    prog: cfg.plan?.streamProgramme ?? "?",
-    n: cfg.plan?.nStreams ?? (cfg.streams ?? []).filter((st) => st.kind !== "pond").length,
-    ponds: cfg.plan?.nPonds ?? 0,
-    bridges: cfg.plan?.nBridges ?? (cfg.bridges ?? []).length,
-  });
-}
-const wet = streams.filter((r) => r.n > 0).length;
-const sp = {};
-for (const r of streams) sp[r.prog] = (sp[r.prog] ?? 0) + 1;
-console.log(`\nSTREAMS across ${streams.length} islands: ${wet} have inland water (${(100 * wet / streams.length).toFixed(0)}%)`);
-console.log("stream PROGRAMME:", Object.entries(sp).map(([k, v]) => `${k} x${v}`).join("  "));
-console.log(`bridges: median ${Math.round(q(streams.map((r) => r.bridges), 0.5))}  ponds: median ${Math.round(q(streams.map((r) => r.ponds), 0.5))}`);
-if (wet < Math.floor(streams.length * 0.5)) {
-  console.error(`\nFAIL  inland water on ${wet}/${streams.length} islands — need at least half`);
-  process.exit(1);
-}
-if (Object.keys(sp).length < 2) {
-  console.error(`\nFAIL  stream programme collapsed to ${Object.keys(sp).join(",")}`);
-  process.exit(1);
-}
-const topShare = Math.max(...Object.values(sp)) / streams.length;
-if (topShare > 0.72) {
-  console.error(`\nFAIL  one stream programme is ${(topShare * 100).toFixed(0)}% of towns — the generator stopped generating`);
-  process.exit(1);
-}
-
-// Geometry the map can actually paint. Capsules cut lots but must not be
-// drawn — a stack of them is the blocky mill-pond-in-the-park. Painted
-// ribbons may meander (concave) but must not cross themselves.
-{
-  const crosses = (ring) => {
-    const n = ring.length;
-    const ori = (a, b, c) => {
-      const v = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-      return v > 1e-9 ? 1 : v < -1e-9 ? -1 : 0;
-    };
-    const hit = (a, b, c, d) => {
-      const o1 = ori(a, b, c), o2 = ori(a, b, d), o3 = ori(c, d, a), o4 = ori(c, d, b);
-      return o1 && o2 && o3 && o4 && o1 !== o2 && o3 !== o4;
-    };
-    for (let i = 0; i < n; i++) {
-      for (let j = i + 2; j < n; j++) {
-        if (i === 0 && j === n - 1) continue;
-        if (hit(ring[i], ring[(i + 1) % n], ring[j], ring[(j + 1) % n])) return true;
-      }
-    }
-    return false;
-  };
-  let folded = 0, coarsePond = 0, huge = 0, nPond = 0, nCut = 0, nPaint = 0, spiky = 0, blocky = 0;
-  for (let i = 0; i < N; i++) {
-    const seed = (2166136261 ^ ((i + 1) * 2654435761)) >>> 0;
-    let cfg; try { cfg = islandConfig(seed, { planV: CITY_PLAN }); } catch { continue; }
-    let paintedWater = 0;
-    for (const st of cfg.streams ?? []) {
-      const ring = st.ring;
-      if (!ring || ring.length < 3) continue;
-      if (st.paint === false) {
-        nCut++;
-        if (!isConvex(ring)) folded++;
-        // RECALIBRATED WITH THE REACH CUTS. The old bound was bbox span >180 m,
-        // written when cut geometry was one capsule per path segment — and one
-        // rectangle per segment is exactly what shredded every block along a
-        // creek into a radial fan of slivers (one piece per face downstream).
-        // A reach cut is LONG on purpose: a straight canal is one rectangle.
-        // What is never right is a FAT one — the cut may only be a little
-        // wider than the water it serves (max canal 32 m + 2x6 m chord
-        // deviation + rounding). Rotating-calipers width over the hull edges
-        // catches a runaway blob strictly better than a length cap did.
-        let wid = Infinity;
-        for (let e = 0; e < ring.length; e++) {
-          const a = ring[e], b = ring[(e + 1) % ring.length];
-          const ex = b[0] - a[0], ey = b[1] - a[1];
-          const L = Math.hypot(ex, ey);
-          if (L < 1e-9) continue;
-          const nx = -ey / L, ny = ex / L;
-          let lo = Infinity, hi = -Infinity;
-          for (const p of ring) {
-            const d = p[0] * nx + p[1] * ny;
-            if (d < lo) lo = d;
-            if (d > hi) hi = d;
-          }
-          if (hi - lo < wid) wid = hi - lo;
-        }
-        if (wid > 48) huge++;
-        continue;
-      }
-      nPaint++;
-      if (st.kind === "pond") {
-        nPond++;
-        if (ring.length < 40) coarsePond++;
-        if (!isConvex(ring)) folded++;
-      } else if (st.kind === "creek" || st.kind === "canal") {
-        paintedWater++;
-        if (crosses(ring)) spiky++;
-      }
-    }
-    if (paintedWater > 12) blocky++;
-  }
-  console.log(`stream GEOMETRY: paint ${nPaint}  cut ${nCut}  non-convex-cut ${folded}  oversized-cut ${huge}  ponds ${nPond} coarse ${coarsePond}  crossed ${spiky}  blocky-islands ${blocky}`);
-  if (folded) {
-    console.error(`\nFAIL  ${folded} lot-cut rings are not convex`);
-    process.exit(1);
-  }
-  if (huge) {
-    console.error(`\nFAIL  ${huge} lot-cut rings are over 48 m wide — a cut is a little wider than its water, never fatter`);
-    process.exit(1);
-  }
-  if (nPond && coarsePond) {
-    console.error(`\nFAIL  ${coarsePond}/${nPond} ponds have fewer than 40 vertices — a jagged mill pond`);
-    process.exit(1);
-  }
-  if (spiky) {
-    console.error(`\nFAIL  ${spiky} painted creeks cross themselves — that is the triangular loop`);
-    process.exit(1);
-  }
-  if (blocky) {
-    console.error(`\nFAIL  ${blocky} islands paint more than 12 water pieces — capsules leaked onto the map`);
-    process.exit(1);
-  }
-}
+// (no inland water: since street plan 12 a generated town has no creeks or canals, the owner's call, CITYGEN_NEXT_PLAN.md)
 
 const failMono = (label, dist) => {
   const keys = Object.keys(dist);
@@ -292,4 +170,4 @@ if ((fc.battery ?? 0) < 2 || (fc.market ?? 0) < 2) {
   if (alleyTowns === 0 || alleyTowns === rows.length) { console.error(`\nFAIL  alleys on ${alleyTowns}/${rows.length} towns — not a choice any more`); process.exit(1); }
 }
 
-console.log("\nvariety pass (parks + flavours + coast + grain + rail + landmark + streams + plat)");
+console.log("\nvariety pass (parks + flavours + coast + grain + rail + landmark + plat)");

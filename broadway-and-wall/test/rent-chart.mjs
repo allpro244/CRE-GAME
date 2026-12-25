@@ -25,7 +25,10 @@
 // 1 and the gap is the whole story.
 //
 // WHAT IT ASSERTS, per seed and per regime, as medians over deal-months:
-//   A  what a building QUOTES  ~=  the asking line       (0.85 .. 1.06)
+//   A  the FACE rent in letters ~=  the asking line      (0.85 .. 1.06)
+//      (the line is the face rent of the leases signed over six months,
+//      month/econ.rs, since asks became each landlord's own: a building's
+//      posted ask on space it has not let stands over it, and is printed)
 //   B  what a deal NETS        ~=  the effective line    (0.85 .. 1.15)
 //
 // Band A opens downward because a quote is allowed to sit under the index:
@@ -101,19 +104,20 @@ function run(seed) {
     }
     g = E.advanceQuarter(g, parcels, bbls, adjacency);
     const e = g.econ;
-    const asks = [], ners = [];
+    const asks = [], ners = [], faces = [];
     for (const bbl of mine) {
       const rec = E.resolveRec(parcels, g, bbl), h = g.holdings[bbl];
       if (!rec || !h) continue;
       // Take the building's own multipliers out — plate, location, condition,
       // spec — so a quote and a signed deal can be read against a CITY index.
-      const mult = E.useRentPsfYr(rec, e, h.condition, KLASS)
+      const mult = E.useRentPsfYr(rec, e, h.condition, KLASS, h.condIdx)
         / Math.max(1e-9, e.effRentIdx?.[KLASS] ?? e.rentIdx[KLASS]);
       if (!(mult > 0)) continue;
       const q = E.currentAskPsfYr(rec, e, h, KLASS);
       if (q > 0) asks.push(q / mult);
       for (const l of g.lois) {
         if (l.bbl !== bbl || (l.use ?? rec.class) !== KLASS) continue;
+        faces.push(l.rentPsf / mult);
         ners.push(ner(l.rentPsf, l.termM, l.freeM, l.tiPsf) / mult);
       }
     }
@@ -125,7 +129,7 @@ function run(seed) {
     rows.push({
       m, ask: e.rentIdx[KLASS], eff: e.effRentIdx?.[KLASS] ?? e.rentIdx[KLASS],
       conc: e.concIdx?.[KLASS] ?? 0, vac: e.cityVac?.[KLASS] ?? 0,
-      quoted: asks.length ? mean(asks) : null,
+      posted: asks.length ? mean(asks) : null, face: faces.length ? mean(faces) : null,
       ner: ners.length ? mean(ners) : null, nDeals: ners.length,
     });
   }
@@ -142,7 +146,7 @@ for (const seed of SEEDS) {
     ["glut  ", rows.filter((r) => r.m >= SHOCK + 6)],
   ];
   for (const [label, sub] of regimes) {
-    const q = sub.filter((r) => r.quoted != null).map((r) => r.quoted / r.ask);
+    const q = sub.filter((r) => r.face != null).map((r) => r.face / r.ask), posted = sub.filter((r) => r.posted != null).map((r) => r.posted / r.ask);
     const n = sub.filter((r) => r.ner != null).map((r) => r.ner / r.eff);
     const deals = sub.reduce((a, r) => a + r.nDeals, 0);
     const conc = med(sub.map((r) => r.conc)), vac = med(sub.map((r) => r.vac));
@@ -152,7 +156,7 @@ for (const seed of SEEDS) {
     const mq = med(q), mn = med(n);
     const inA = mq >= ASK_BAND[0] && mq <= ASK_BAND[1];
     const inB = mn >= NER_BAND[0] && mn <= NER_BAND[1];
-    (inA ? pass : fail)(`${head} — A quote/asking ${mq.toFixed(3)} (band ${ASK_BAND.join("..")})`);
+    (inA ? pass : fail)(`${head} — A face/asking ${mq.toFixed(3)} (band ${ASK_BAND.join("..")}); posted asks ${med(posted).toFixed(2)} of it`);
     (inB ? pass : fail)(`${head} — B net effective/effective ${mn.toFixed(3)} (band ${NER_BAND.join("..")})`);
   }
 }

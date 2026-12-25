@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { typedDir } from "./rs-engine.mjs";
 
 const bundle = buildSync({
-  stdin: { contents: 'export * from "./src/state/nativeMonth"; export {landed, reviver, nativeStateText, replacer, decodeNativeState, sendState, dropStateText} from "./src/iface/runtime";', resolveDir: process.cwd() },
+  stdin: { contents: 'export * from "@/state/nativeMonth"; export {landed, reviver, nativeStateText, replacer, decodeNativeState, sendState, dropStateText} from "@/iface/runtime";', resolveDir: process.cwd() },
   alias: { "@": "./src" }, platform: "node", format: "esm", bundle: true, write: false,
 });
 const opened = Date.now();
@@ -41,7 +41,7 @@ async function scenario({ cap = 3, over = false, seen, split = false, interrupt,
     }
     if (name === "state_held") {
       exports++;
-      return JSON.stringify({ month: tick, gameOver: over && tick >= 2,
+      return JSON.stringify({ month: tick, holdings: {}, gameOver: over && tick >= 2,
         ...(split && tick >= 2 ? { cutOrder: ["s:1"], splits: [{ done: true, parent: "parent" }] } : {}) });
     }
     if (name === "creation_json") {

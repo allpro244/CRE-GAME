@@ -445,6 +445,13 @@ pub(super) fn settle_fund(s: &mut GameState) {
     }
     let cash = fm(s).cash.0;
     if cash > 0.0 { apply_distribute(s, cash); }
+    // Payouts are in whole dollars, so cents are left in the account, or are short of it. The investors have them with the
+    // last payout: left here, they were gone from the books when the next fund took this one's place.
+    let cents = fm(s).cash.0;
+    if cash > 0.0 && cents != 0.0 && cents.abs() < 1.0 {
+        move_fund_cash(fm(s), -cents, "dist");
+        log_books(s, "lpDistributed", cents);
+    }
     let owes = unpaid(fm(s));
     if owes > 0.0 {
         // bills nobody lent it the money for: whoever it owes loses them, and it goes on your record
@@ -738,6 +745,22 @@ mod fund_accounts {
             assert_eq!(s.books.last().unwrap().lpCalled.unwrap().0, 9_991_000.0);
             assert_eq!(ff_available(&s), 10_000_000.0);
             assert!(s.news[0].text.contains(&format!("investors received {} for the {} they put in", money(9_991_000.0), money(9_991_000.0))));
+        }
+    }
+
+    /// A fund that ends on a fraction of a dollar pays it out: none is left to vanish when the next fund replaces it, and
+    /// a payout rounded up is no unpaid bill.
+    #[test]
+    fn the_last_cents_are_paid_out() {
+        for cents in [0.23, 0.77] {
+            let mut s = opening();
+            move_fund_cash(fm(&mut s), cents, "deed");
+            let (was, paid) = (s.cash.0 + fund(&s).unwrap().cash.0, s.books.last().unwrap().lpDistributed.map_or(0.0, |v| v.0));
+            settle_fund(&mut s);
+            let f = fund(&s).unwrap();
+            let out = s.books.last().unwrap().lpDistributed.unwrap().0 - paid;
+            assert_eq!((f.cash.0, f.defaultM), (0.0, None), "{cents} over a whole dollar at the end");
+            assert!((was - s.cash.0 - out).abs() < 1e-6, "{} left the two accounts and the books say {out}", was - s.cash.0);
         }
     }
 

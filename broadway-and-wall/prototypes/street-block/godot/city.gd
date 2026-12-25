@@ -481,6 +481,8 @@ func apply_tier(t: int) -> void:
 		mi.visibility_range_begin = hi_end
 		mi.visibility_range_begin_margin = 20.0
 		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF if t == 2 else GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	# (a yard dressed again leaves its old props here freed: the first one stopped all of this, with half the look on)
+	prop_mm.assign(prop_mm.filter(func(mi): return is_instance_valid(mi)))
 	for mi in prop_mm:
 		mi.visibility_range_end = prop_end + maxf(CELL * 0.7, float(mi.get_meta("wide", 0.0)))   # measured to the cell's centre
 		if mi.has_meta("end_cap"):   # thin steel (world.gd THIN_END): never past its own cap

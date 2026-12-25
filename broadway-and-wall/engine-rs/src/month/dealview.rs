@@ -9,7 +9,7 @@ use crate::state::types::{AssetClass, Econ, GameState, ParcelRecord};
 use super::quote::{self, Product};
 use super::room::same_id;
 use super::appraise::Ground;
-use super::{econ as mkt, holding, lots, pricing, rent, stamps, value};
+use super::{econ as mkt, holding, lots, pricing, rent, value};
 use super::tables as T;
 
 fn tab(t: &[(&str, f64)], k: &str) -> Option<f64> { t.iter().find(|r| r.0 == k).map(|r| r.1) }
@@ -83,6 +83,63 @@ pub fn remaining_capex(rec: &ParcelRecord, cond_idx: f64, cost_idx: f64, month: 
         cost += program_area(rec, id) * cost_psf * spec_cost_mult(part_spec(rec, id)) * cost_idx * fraction;
     }
     cost
+}
+
+/// Replacements on a building, and where they leave it: its condition, and the bill.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Works { pub cond_idx: f64, pub cost: f64, pub due_done: bool }
+/// The sets of jobs a building's four parts allow, the best kept first (works_on).
+pub type WorkSets = ([Works; 15], usize);
+/// THE REPLACEMENTS WORTH ASKING ABOUT ON A BUILDING: every set of its four parts, each part at the price an owner pays
+/// for the job (actions/dev.rs start_program) and left as that job leaves it, from the set that lifts its condition most
+/// down, less those that cost more than one lifting it as far. `parts`: the four as they stand (none on record: each at
+/// `idx`); `idx` their mean; `funded`: a job already paid for, left out. An item is curable where doing it adds more than
+/// it costs, and that is asked item by item (the cost to cure, The Appraisal of Real Estate, Appraisal Institute): asked
+/// of all four together, a roof that paid for itself four times over was turned down along with a facade that did not.
+pub fn works_on(rec: &ParcelRecord, idx: f64, cost_idx: f64, month: f64, parts: Option<[f64; 4]>, funded: Option<&str>) -> WorkSets {
+    let mut out = [Works::default(); 15];
+    if !(rec.bldgArea.0 > 0.0) { return (out, 0); }
+    let due_to = min(T::CATCHUP_TO, rent::cond_ceiling(rec, month));
+    let mut jobs = [(0.0, 0.0, false); 4];
+    let (mut n, mut due) = (0, 0);
+    for &(id, cost_psf, _) in T::PROGRAMS {
+        if funded == Some(id) { continue; }
+        let i = match id { "roof" => 0, "facade" => 1, "systems" => 2, _ => 3 };
+        let now = parts.map_or(idx, |p| p[i]);
+        let new = super::parts::part_new(rec, month, i);
+        // (a part in new condition is not replaced: start_program refuses it)
+        if now >= new - 0.005 { continue; }
+        let w = tab(T::PART_WEIGHT, super::parts::PART_IDS[i]).unwrap_or(0.0);
+        jobs[n] = (w * (new - now), program_area(rec, id) * cost_psf * spec_cost_mult(part_spec(rec, id)) * cost_idx, now < due_to);
+        due += (now < due_to) as usize;
+        n += 1;
+    }
+    let mut all = [Works::default(); 15];
+    let sets = (1usize << n) - 1;
+    for (k, o) in all.iter_mut().enumerate().take(sets) {
+        let (mut q, mut cost, mut left) = (idx, 0.0, due);
+        for (i, j) in jobs[..n].iter().enumerate() { if (k + 1) >> i & 1 == 1 { q += j.0; cost += j.1; left -= j.2 as usize; } }
+        *o = Works { cond_idx: q, cost, due_done: due > 0 && left == 0 };
+    }
+    let all = &mut all[..sets];
+    all.sort_by(|a, b| b.cond_idx.total_cmp(&a.cond_idx).then(a.cost.total_cmp(&b.cost)));
+    let mut m = 0;
+    for w in all.iter() { if m == 0 || w.cost < out[m - 1].cost { out[m] = *w; m += 1; } }
+    (out, m)
+}
+/// The better of a building left as it stands (`left`, worth `worth(&left)`) and one of `works` done, priced by `price`
+/// with its bill off. A building in better condition is worth no less before the bill, so a set is priced only where
+/// the last one priced above it, at this set's bill, would still come out ahead.
+pub fn best_of_works<V>(left: V, (works, n): &WorkSets, worth: impl Fn(&V) -> f64, mut price: impl FnMut(&Works) -> V) -> V {
+    let mut best = left;
+    let mut most = f64::INFINITY;
+    for w in &works[..*n] {
+        if most - w.cost <= worth(&best) { continue; }
+        let v = price(w);
+        most = worth(&v) + w.cost;
+        if worth(&v) > worth(&best) { best = v; }
+    }
+    best
 }
 
 /// The parts once the replacement under way is done.
@@ -190,10 +247,10 @@ pub fn lot_noi_after_tax_yr(s: &GameState, lp: &value::LandPx, rec: &ParcelRecor
     owners_noi_after_tax_yr(s, rec, condition, price)
 }
 
-/// A building with its deferred maintenance done (caught_up_idx): what it earns let, and what it costs to keep.
-#[derive(Clone, Copy, Debug)]
-pub struct CaughtUp { pub cond_idx: f64, pub stab_pre: f64, pub lease_cap: f64, pub cx: f64 }
-/// The deal's numbers that do not depend on the bidder (DealView, less its record and roll).
+/// What works_on reads of a building, for a deal's buyers: its lot, its parts and a job already paid for.
+#[derive(Clone, Debug)]
+pub struct Plant { rec: std::sync::Arc<ParcelRecord>, month: f64, parts: Option<[f64; 4]>, funded: Option<&'static str> }
+/// The deal's numbers that do not depend on the bidder (DealView, less its roll).
 #[derive(Clone, Debug)]
 pub struct DealView {
     pub k: &'static str, pub cond: &'static str, pub cond_idx: f64, pub noi_pre: f64, pub stab_pre: f64, pub tau: f64,
@@ -207,18 +264,25 @@ pub struct DealView {
     /// the ground lease the building stands on: `noi_pre`, `stab_pre` and what they are worth are the land's and the
     /// building's together, and this is what of it goes to the land's owner
     pub ground: Ground,
-    /// the building repaired, where it has deferred maintenance (`catch_up`): a buyer does the work and lets at that rent,
-    /// or leaves it, at `stab_pre`, and keeps the money
-    pub fixed: Option<CaughtUp>,
+    /// the building whose parts could be replaced (at_best); None where the read is of a stabilised building
+    pub plant: Option<Plant>,
 }
 impl DealView {
-    /// The same deal with its deferred maintenance done. The leases in place run to their ends; the empty space lets at
-    /// the better building's rent.
-    pub fn repaired(&self) -> Option<DealView> {
-        let f = self.fixed?;
-        let up = if self.stab_pre > 0.0 { f.stab_pre / self.stab_pre } else { 1.0 };
-        Some(DealView { cond: cond_grade(f.cond_idx), cond_idx: f.cond_idx, stab_pre: f.stab_pre, lease_cap: f.lease_cap, cx: f.cx,
-            vac_gap: self.vac_gap.map(|g| g * up), fixed: None, ..self.clone() })
+    /// The same deal with jobs on its parts done: what it then earns let, and what it costs to keep. The leases in place
+    /// run to their ends; the empty space lets at the better building's rent.
+    fn with_works(&self, e: &Econ, plant: &Plant, w: &Works) -> DealView {
+        let g = cond_grade(w.cond_idx);
+        let (lease_cap, cx) = upkeep_of(&plant.rec, e, g, Some(w.cond_idx), plant.month, true);
+        let stab_pre = value::noi_yr(&plant.rec, e, g, true, Some(w.cond_idx));
+        let up = if self.stab_pre > 0.0 { stab_pre / self.stab_pre } else { 1.0 };
+        DealView { cond: g, cond_idx: w.cond_idx, stab_pre, lease_cap, cx, vac_gap: self.vac_gap.map(|g| g * up), plant: None, ..self.clone() }
+    }
+    /// The better of the deal as it stands and with jobs on its parts done, each priced by `price` with the bill off: a
+    /// buyer does the work and lets at that rent, or leaves it, at `stab_pre`, and keeps the money.
+    pub fn at_best<V>(&self, e: &Econ, worth: impl Fn(&V) -> f64, price: impl Fn(&DealView, f64) -> V) -> V {
+        let left = price(self, 0.0);
+        let Some(p) = &self.plant else { return left };
+        best_of_works(left, &works_on(&p.rec, self.cond_idx, e.costIdx.0, p.month, p.parts, p.funded), worth, |w| price(&self.with_works(e, p, w), w.cost))
     }
     /// The owner's income a year before property tax, its ground rent paid.
     pub fn income_pre(&self) -> f64 { self.noi_pre - self.ground.rent }
@@ -284,12 +348,17 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     let li = s.listings.iter().find(|l| same_id(&l.bbl, bbl));
     let hidden = hidden_from_street(s, bbl, outside);
     let own = if hidden { None } else { s.holdings.get(bbl) };
-    let q_street = stamps::street_cond_idx_at(s, rec);
+    let q_street = holding::deed_idx(s, rec);
     let c: &'static str = match li.and_then(|l| l.cond) { Some(lc) => lc.as_str(), None => cond.unwrap_or_else(|| cond_grade(q_street)) };
     let q_seen = match li.and_then(|l| l.condIdx).map(|v| v.0).or(cond_idx).or_else(|| own.and_then(|o| o.condIdx).map(|v| v.0)) {
         Some(v) => v,
-        None => if cond_grade(q_street) == c { q_street } else { rent::initial_cond_idx(rec, s.month.0, Some(c)) },
+        None => holding::cond_idx_for_grade(s, rec, Some(c)),
     };
+    // your own building's parts as they stand, a job paid for counted as done (appraise::holding_value_parts)
+    let funded = own.and_then(|o| o.program.as_ref()).map(|p| p.id.as_str());
+    let parts = own.and_then(|o| o.parts.as_ref()).map(super::parts::of).map(|p| match funded { Some(id) => with_program(rec, p, id, e.m.map_or(s.month.0, |v| v.0)), None => p });
+    let q_seen = match (funded, &parts) { (Some(_), Some(p)) => super::parts::parts_mean(p), _ => q_seen };
+    let c = if funded.is_some() && parts.is_some() { cond_grade(q_seen) } else { c };
     let q = if steps { min(q_seen, T::COND_BANDS.iter().find(|(_, lo)| q_seen >= *lo).map_or(q_seen, |b| b.1)) } else { q_seen };
     let k = rec.class.as_str();
     let tau = value::tax_rate(e) * value::tax_borne_share(rec);
@@ -317,13 +386,8 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     let noi_pre = noi_at + tau * whole + ground.rent;
     let e_month = e.m.map_or(month, |v| v.0);
     let (lease_cap, cx) = upkeep_of(rec, e, c, Some(q), e_month, true);
-    let catch_up = if stabilised { 0.0 } else { catch_up_capex(rec, q, e.costIdx.0, e_month) };
-    let fixed = (catch_up > 0.0).then(|| {
-        let idx = caught_up_idx(rec, q, e_month, None);
-        let g = cond_grade(idx);
-        let (lease_cap, cx) = upkeep_of(rec, e, g, Some(idx), e_month, true);
-        CaughtUp { cond_idx: idx, stab_pre: value::noi_yr(rec, e, g, true, Some(idx)), lease_cap, cx }
-    });
+    let catch_up = if stabilised { 0.0 } else { remaining_capex(rec, q, e.costIdx.0, e_month, parts, funded) };
+    let plant = (!stabilised).then(|| Plant { rec: std::sync::Arc::new(rec.clone()), month: e_month, parts, funded: funded.and_then(|f| T::PROGRAMS.iter().find(|p| p.0 == f)).map(|p| p.0) });
     // the loan a buyer bids with is the best one really on offer: every open lender with room for it, on this class and
     // in this condition, as the closing asks them (rivaldebt::pick_desk). The debt fund lends on the plan, and where
     // none of the others will.
@@ -376,7 +440,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     Some(DealView {
         k, cond: c, cond_idx: q, noi_pre, stab_pre, tau, lease_cap, cx, catch_up, debt_a, debt_cap, rd, rd_curve, prod,
         land: if ground.pv > 0.0 { 0.0 } else { lp.value(rec) }, loc_prem, loc_g, occ: in_occ.unwrap_or_else(|| value::occupancy(rec, e)), clearing,
-        roll, vac_gap, to_let_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent, ground, fixed,
+        roll, vac_gap, to_let_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent, ground, plant,
     })
 }
 
@@ -420,16 +484,13 @@ pub fn cheapest_mix(v: &DealView, cap: f64, file_spread: f64, equity: f64) -> (f
     best
 }
 
-/// valueTo for a view with no roll read and nothing still abated (the street's read). A worn building is priced both
-/// ways and at the better: left as it stands, at the rent it gets and no repair bill, or repaired, at the bill and the
-/// rent that earns. An appraiser takes off the cost to cure only where it is no more than what the wear takes off the value
-/// uncured (the Appraisal Institute, quoted in
+/// valueTo for a view with no roll read and nothing still abated (the street's read). A building is priced as it stands,
+/// at the rent it gets and no bill, and with the parts replaced that are worth replacing, at the bill and the rent that
+/// earns (works_on), and is worth the better. An appraiser takes off the cost to cure only where it is no more than what
+/// the wear takes off the value uncured (the Appraisal Institute, quoted in
 /// https://www.txdot.gov/manuals/row/apr/chapter-3--valuation---legal-aspects---policy/procedures_on_appraisals_of_specific_types_and_sit/exempt-damages--cost-to-cure-.html).
 pub fn value_to(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&str) -> (f64, f64)>) -> Underwriting {
-    let left = value_as(e, v, b, rent_sig, 0.0);
-    let Some(done) = v.repaired() else { return left };
-    let done = value_as(e, &done, b, rent_sig, v.catch_up);
-    if done.v > left.v { done } else { left }
+    v.at_best(e, |u: &Underwriting| u.v, |v, works| value_as(e, v, b, rent_sig, works))
 }
 /// The price of a view as it is read, less `works`, the money put in on the day.
 fn value_as(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&str) -> (f64, f64)>, works: f64) -> Underwriting {

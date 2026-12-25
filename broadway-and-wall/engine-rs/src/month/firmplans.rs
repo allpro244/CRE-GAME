@@ -1013,9 +1013,8 @@ pub fn underwritten_noi1(s: &GameState, lp: &value::LandPx, r: &Rival, rec: &Par
 /// plans.ts ownRead: what this party believes the market pays for a building, $ (0 with no view).
 pub fn own_read(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>) -> f64 {
     let Some(v) = v else { return 0.0 };
-    // (a worn one is worth the better of leaving it so and doing its repairs: dealview::value_to)
-    let left = own_inputs(s, r, rec, v, 0.0).price();
-    v.repaired().map_or(left, |w| max(left, own_inputs(s, r, rec, &w, v.catch_up).price()))
+    // (the better of leaving it so and replacing the parts worth replacing: dealview::value_to)
+    v.at_best(&s.econ, |p| *p, |v, works| own_inputs(s, r, rec, v, works).price())
 }
 
 // Each buyer keeps its own beliefs, lease-up, cap read and discount rate.

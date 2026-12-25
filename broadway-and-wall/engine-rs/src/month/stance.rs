@@ -223,7 +223,7 @@ pub fn firm(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, bbl: &str
     // the new loan the desks would write it, as at the maturity itself (maturities.rs), and the cash it has for the rest
     let short = |x: &CityLoan| {
         let mk = mark::mark_asset(s, lp, r, rec, true);
-        x.balance.0 - maturities::street_refi(s, r, x, mark::asset_grade(r, rec), mk.v, mk.noi).principal > max(0.0, r.cash.0)
+        x.balance.0 - maturities::street_refi(s, r, x, mark::asset_grade(s, r, rec), mk.v, mk.noi).principal > max(0.0, r.cash.0)
     };
     let mut urge: Option<(Why, f64)> = None;
     let mut say = |w: Why, x: f64| if x > 0.0 && urge.is_none_or(|o| x > o.1) { urge = Some((w, min(1.0, x))); };

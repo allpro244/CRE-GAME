@@ -51,7 +51,11 @@ pub fn conveyed_cond_idx(s: &GameState, rec: &ParcelRecord) -> f64 {
     let d = holding::disclosure_for(s, &rec.bbl);
     if let Some(q) = d.as_ref().and_then(|d| d.cond_idx) { return q; }
     if let Some(i) = owner_of(s, &rec.bbl) { if s.rivals[i].failedM.is_none() { return mark::deed_cond_idx(s, &s.rivals[i], rec); } }
-    if let Some(q) = s.holdings.get(&rec.bbl).and_then(|h| h.condIdx) { return q.0; }
+    if let Some(h) = s.holdings.get(&rec.bbl) {
+        // (a replacement you have paid for goes with the deed: the buyer priced it as done, dealview::deal_view_own)
+        if let (Some(job), Some(p)) = (&h.program, &h.parts) { return super::parts::parts_mean(&super::dealview::with_program(rec, super::parts::of(p), &job.id, s.month.0)); }
+        if let Some(q) = h.condIdx { return q.0; }
+    }
     holding::cond_idx_for_grade(s, rec, d.as_ref().and_then(|d| d.cond))
 }
 
@@ -65,7 +69,7 @@ pub fn take_conveyed_cond(s: &mut GameState, i: usize, rec: &ParcelRecord, q0: O
     let r = &mut s.rivals[i];
     let c0 = r.condIdx.map_or(0.72, |v| v.0);
     r.cond.get_or_insert_with(JsMap::new).set(&rec.bbl, RivalCondEntry {
-        grade: Condition::from_js(if g == "obsolete" { "worn" } else { g }).unwrap(), m: month, q: JsNum(q), c0: JsNum(c0),
+        grade: Condition::from_js(g).unwrap(), m: month, q: JsNum(q), c0: JsNum(c0),
     });
 }
 
@@ -266,7 +270,7 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
     take_conveyed_cond(s, bi, rec, q0);
     let was_distress = s.listings.iter().find(|l| l.bbl == bbl).is_some_and(|l| l.distress == Some(true));
     let seller_name2 = match seller { Some(si) => s.rivals[si].name.clone(), None => seller_name.unwrap_or("a private owner").to_string() };
-    let grade = seller.map(|si| mark::asset_grade(&s.rivals[si], rec));
+    let grade = seller.map(|si| mark::asset_grade(s, &s.rivals[si], rec));
     let buyer_name = s.rivals[bi].name.clone();
     comps::record_comp(s, rec, price, &buyer_name, &seller_name2, was_distress, grade, off_market, intent);
     let what = if is_land(rec) { "a site".to_string() } else { class_noun(rec.class.as_str()).to_string() };

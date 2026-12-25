@@ -5,7 +5,7 @@ use crate::fmath::{log, pow};
 use crate::jsnum::{fixed, max, round};
 use crate::state::types::{Econ, GameState, ParcelRecord, SubjectRead};
 use crate::state::{JsMap, JsNum};
-use super::{flats, lots, rent, stamps};
+use super::{flats, lots, rent};
 use super::tables as T;
 
 fn terms(k: &str) -> Option<(f64, f64, f64)> {
@@ -65,11 +65,7 @@ pub fn note_street_subject_rents(s: &mut GameState, parcels: &JsMap<ParcelRecord
                 let term_m = max(1.0, t.endM.0 - t.startM.0 - max(0.0, free_until - t.startM.0));
                 let free_m = max(0.0, free_until - t.startM.0);
                 let cond = flats::grade_of(st, r);
-                let owned = crate::state::firm_of(&st.rivals, bbl).is_some();
-                let ci = if owned { rent::initial_cond_idx(r, m, Some(cond)) } else {
-                    let at = stamps::street_cond_idx_at(st, r);
-                    if cond == cond_grade(at) { at } else { rent::initial_cond_idx(r, m, Some(cond)) }
-                };
+                let ci = super::holding::cond_idx_for_grade(st, r, Some(cond));
                 let mkt = rent::use_rent_psf_yr(r, &st.econ, cond, kk, Some(ci));
                 notes.push((r.clone(), kk, t.rentPsf.0 * paid_share(term_m, free_m), mkt));
             }

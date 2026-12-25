@@ -865,7 +865,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                         let a = mark::mark_asset(s, &lp, r, &rec, fresh);
                         out.extend([a.v, a.noi, u(a.cash), u(a.occ)]);
                     }
-                    let g = mark::asset_grade(r, &rec);
+                    let g = mark::asset_grade(s, r, &rec);
                     out.extend([["worn", "standard", "good"].iter().position(|x| *x == g).map_or(-1.0, |i| i as f64), mark::deed_cond_idx(s, r, &rec)]);
                 }
             }
@@ -1460,7 +1460,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     j += 1;
                     for px in [0.0, 5e5, 3e6, 4e7] { nums.extend([gains_tax_on(s, &lp, r, b, Some(&rec), px), disposal_net(s, &lp, r, b, Some(&rec), px)]); }
                     nums.push(redeploy_cost(s, r, 1e7));
-                    let g = mark::asset_grade(r, &rec);
+                    let g = mark::asset_grade(s, r, &rec);
                     let v = appraise::conveyed_value(s, &lp, &rec, false, Some(g));
                     let why = [SaleWhy::Voluntary, SaleWhy::Forced, SaleWhy::Duress][j % 3];
                     let lot = lot_for(&rec);

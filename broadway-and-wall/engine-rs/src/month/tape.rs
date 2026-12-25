@@ -97,7 +97,7 @@ pub fn push_print(s: &mut GameState, p: CapPrint) {
 
 /// propmarket.ts deedIdx: a building's condition index as the street reads it.
 pub fn deed_idx(s: &GameState, rec: &ParcelRecord, cond: &str) -> f64 {
-    if owner_of(s, &rec.bbl).is_some() { rent::initial_cond_idx(rec, s.month.0, Some(cond)) } else { holding::cond_idx_for_grade(s, rec, Some(cond)) }
+    holding::cond_idx_for_grade(s, rec, Some(cond))
 }
 
 /// propmarket.ts features: location, condition and spec, each 0..1.

@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use crate::fmath::exp;
 use crate::jsnum::{max, round};
-use crate::state::types::{AssetClass, CapitalSource, Condition, GameState, Holder, Holding, Listing, ParcelRecord, PlanKind, Rival, TargetBasis, Tenant};
+use crate::state::types::{AssetClass, CapitalSource, Condition, GameState, Holder, Holding, Listing, ListingReason, ParcelRecord, PlanKind, Rival, TargetBasis, Tenant};
 use crate::state::{JsMap, JsNum};
 use super::{bidder, firmplans, holderlife, land, lanes, lots, mind, owners, room, value};
 use super::firmplans::BankerView;
@@ -124,7 +124,7 @@ struct Conveys { cond: &'static str, idx: f64, assessed: f64 }
 fn conveys(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, li: &Listing, grade: Option<&'static str>) -> Option<Conveys> {
     if rec.class == AssetClass::Land || !truthy(Some(rec.bldgArea)) || li.roll.is_some() { return None; }
     let distress = li.distress.unwrap_or(false);
-    let idx = max(0.30, (match grade { Some(g) => super::rent::initial_cond_idx(rec, s.month.0, Some(g)), None => super::stamps::street_cond_idx_at(s, rec) }) - if distress { 0.10 } else { 0.0 });
+    let idx = max(0.30, super::holding::cond_idx_for_grade(s, rec, grade) - if distress { 0.10 } else { 0.0 });
     let cond: &'static str = match grade { Some(g) if !distress => g, _ => cond_grade(idx) };
     Some(Conveys { cond, idx, assessed: value::freehold_value(lp, rec, &s.econ, cond, None) })
 }
@@ -319,7 +319,7 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let (lp, sn) = (value::LandPx::new(&st.econ, mk.as_ref()), RefCell::new(snap.clone()));
         lanes::read(st, &lp, &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), deeds.len(), 2, |lp, _, i| {
             let (li, (r, v)) = (&st.listings[i], deeds[i].as_ref()?);
-            if li.holder.is_none() || cuts[i].1 || !(*v > 0.0) { return None; }
+            if li.holder.is_none() || cuts[i].1 || !(*v > 0.0) || must_sell(li.distress, li.reason) { return None; }
             holder_floor_read(st, p, &mut lots::TownSnap::new(st, p), lp, r, &li.bbl, *v, None)
         })
     };
@@ -1034,6 +1034,18 @@ fn tick_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (Vec<String>, boo
     (Vec::new(), false, None)
 }
 
+/// Whether an owner on the register is out of choices: a settlement, a partner's share or a loan nobody will refinance
+/// has to be paid. (An estate is not: its tax can wait, and its floor counts what waiting costs.)
+fn must_sell(distress: Option<bool>, reason: Option<ListingReason>) -> bool { distress == Some(true) && reason != Some(ListingReason::Estate) }
+/// The least an owner that must sell can take: what pays its own loan off the deed and the cost of the sale, and never
+/// more than it asks. What keeping the building would be worth to it is not a price it can hold out for, since it cannot
+/// keep it: a forced sale is one with no choice left but the price (Uniform Standards of Professional Appraisal
+/// Practice, "liquidation value": the seller is under extreme compulsion to sell).
+fn must_sell_floor(s: &GameState, bbl: &str, ask: f64) -> f64 {
+    let owed = s.streetLoans.as_ref().and_then(|l| l.get(bbl)).map_or(0.0, |x| x.balance.0 + super::holderfloor::street_prepay_penalty(x, s.month.0, &s.econ));
+    crate::jsnum::min(ask, round(owed / (1.0 - firmplans::street_sale_cost(1_000_000.0, s) / 1_000_000.0) / 1000.0) * 1000.0)
+}
+
 /// sim.ts listRegisterDeed: one deed of a register holder's sale, listed on the seller's terms.
 fn list_register_deed(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, distress: bool, reason: &str, bbls: &[String]) {
     if s.listings.iter().any(|l| l.bbl == bbl) || s.holdings.get(bbl).is_some() || is_civic_land(s, bbl) { return; }
@@ -1053,7 +1065,8 @@ fn list_register_deed(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, dis
         } else { 0.0 };
         let ask = round((if distress { if heard > 0.0 { heard } else { v } } else { anchored_ask(st, &rec, v) }) / 1000.0) * 1000.0;
         let mut sn = lots::TownSnap::new(st, p);
-        let fl = holder_floor_on(st, p, &mut sn, &lp, &rec, bbl, v, Some(bbls));
+        let mut fl = holder_floor_on(st, p, &mut sn, &lp, &rec, bbl, v, Some(bbls));
+        if let Some(f) = fl.as_mut().filter(|_| distress && reason != "estate") { f.0 = must_sell_floor(st, bbl, ask); }
         let mut li: Listing = serde_json::from_value(serde_json::json!({ "bbl": bbl, "ask": 0, "listedM": 0, "expiresM": 0, "reason": reason })).expect("listing");
         let month = st.month.0;
         put_nums(&mut li, match &fl { Some(f) => max(ask, f.0), None => ask }, month, month + LISTING_TERM_M, Some(fl.as_ref().map_or(0.0, |f| f.0)));

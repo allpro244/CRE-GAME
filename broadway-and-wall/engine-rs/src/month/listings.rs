@@ -430,8 +430,31 @@ pub fn house_broker_name(s: &GameState, i: f64) -> String {
 /// broker.ts brokerScore
 pub fn broker_score(s: &GameState, id: &str) -> f64 {
     let Some(rel) = s.brokerRel.as_ref().and_then(|r| r.get(id)) else { return 0.0 };
-    let raw = rel.fees.0 - rel.ignores.0;
+    // (the fees are all there is to it: a first look you passed on is no mark against you, `look_odds`)
+    let raw = rel.fees.0;
     if s.month.0 - rel.lastFeeM.0 > FADE_M { raw * 0.5 } else { raw }
+}
+/// HOW OFTEN A SHOP THAT KNOWS YOU RINGS ABOUT A CLASS OF BUILDING. It gives its first call to whoever is likely to act,
+/// and what it knows of that is what you did with the ones it gave you: the share you took up, by the rule of succession
+/// (Laplace, 1774), which is even odds before the first and never quite none or all after. A look you passed on makes the
+/// next of that class less likely and touches nothing else. A record left alone for FADE_M is forgotten.
+pub fn look_odds(s: &GameState, id: &str, class: &str) -> f64 {
+    let l = s.brokerRel.as_ref().and_then(|r| r.get(id)).and_then(|r| r.looks.as_ref()).and_then(|l| l.get(class)).filter(|l| s.month.0 - l.m.0 <= FADE_M);
+    let (shown, taken) = l.map_or((0.0, 0.0), |l| (l.shown.0, l.taken.0));
+    (taken + 1.0) / (shown + 2.0)
+}
+/// A first look of that class acted on or passed, or a deal closed through the shop.
+pub(super) fn note_look(s: &mut GameState, id: &str, class: &str, acted: bool) {
+    let m = s.month;
+    let Some(rel) = s.brokerRel.as_mut().and_then(|r| r.get_mut(id)) else { return };
+    let looks = rel.looks.get_or_insert_with(JsMap::new);
+    let (shown, taken) = looks.get(class).filter(|l| m.0 - l.m.0 <= FADE_M).map_or((0.0, 0.0), |l| (l.shown.0, l.taken.0));
+    looks.set(class, crate::state::types::GameStateBrokerRelLooksEntry { shown: JsNum(shown + 1.0), taken: JsNum(taken + if acted { 1.0 } else { 0.0 }), m });
+}
+/// brokerLooks(s, id): the classes the shop has a record of you on, and how often it rings about each.
+pub(crate) fn broker_looks(s: &GameState, id: &str) -> serde_json::Value {
+    let looks = s.brokerRel.as_ref().and_then(|r| r.get(id)).and_then(|r| r.looks.as_ref());
+    serde_json::Value::Array(looks.into_iter().flat_map(|l| l.keys()).map(|c| serde_json::json!({ "class": c, "odds": look_odds(s, id, c) })).collect())
 }
 /// broker.ts relFor: the shop's record of you, opened on first use; its name.
 pub(super) fn rel_for(s: &mut GameState, id: &str) -> String {
@@ -439,17 +462,17 @@ pub(super) fn rel_for(s: &mut GameState, id: &str) -> String {
     let name = house_broker_name(s, n);
     let month = s.month;
     let rels = s.brokerRel.get_or_insert_with(JsMap::new);
-    if rels.get(id).is_none() { rels.set(id, crate::state::types::GameStateBrokerRelEntry { name, fees: JsNum(0.0), lastFeeM: month, ignores: JsNum(0.0) }); }
+    if rels.get(id).is_none() { rels.set(id, crate::state::types::GameStateBrokerRelEntry { name, fees: JsNum(0.0), lastFeeM: month, ignores: JsNum(0.0), looks: None }); }
     rels.get(id).unwrap().name.clone()
 }
 /// broker.ts maybeEarlyLook: a known shop rings before the tape (listing `i`).
-pub fn maybe_early_look(s: &mut GameState, i: usize, address: &str) {
+pub fn maybe_early_look(s: &mut GameState, i: usize, address: &str, class: &str) {
     if s.brokersOff.unwrap_or(false) { return; }
     let bbl = s.listings[i].bbl.clone();
     let id = super::beliefs::broker_id_for(s, &bbl);
     if broker_score(s, &id) < EARLY_FEES { return; }
     let listed_m = crate::fmt::number_to_string(s.listings[i].listedM.0);
-    if super::demand::hash01(&format!("look:{}:{bbl}:{listed_m}", seed_str(s))) >= 0.5 { return; }
+    if super::demand::hash01(&format!("look:{}:{bbl}:{listed_m}", seed_str(s))) >= look_odds(s, &id, class) { return; }
     let name = rel_for(s, &id);
     let month = s.month.0;
     let li = &mut s.listings[i];
@@ -545,7 +568,7 @@ pub fn list_defaults(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         s.listings.push(li);
         let i = s.listings.len() - 1;
         listed.insert(bbl.clone());
-        maybe_early_look(s, i, &address(&rec));
+        maybe_early_look(s, i, &address(&rec), rec.class.as_str());
         if super::econ::news_chance(s, &format!("motivated:{bbl}"), 0.6) {
             let gap = if value > 0.0 { (ask - value) / value } else { 0.0 };
             let vs = if gap.abs() < 0.005 { "at appraisal".to_string() } else {
@@ -850,7 +873,7 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
         s.listings.push(li);
         let i = s.listings.len() - 1;
         listed.insert(bbl.clone());
-        maybe_early_look(s, i, &rec.address);
+        maybe_early_look(s, i, &rec.address, rec.class.as_str());
         let text = format!("{} has put {} up for sale before its loan from {} comes due: no lender will refinance the balance.", x.holder, rec.address, x.lender);
         s.news.insert(0, crate::state::types::NewsItem { q: s.month, kind: crate::state::types::NewsItemKind::Event, text, bbl: Some(bbl.clone()), why: None, lease: None });
     }
@@ -954,7 +977,7 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
         s.listings.push(li);
         let i = s.listings.len() - 1;
         listed.insert(bbl.clone());
-        maybe_early_look(s, i, &rec.address);
+        maybe_early_look(s, i, &rec.address, rec.class.as_str());
     }
 }
 
@@ -1057,7 +1080,7 @@ pub fn list_rebalance(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         s.listings.push(li);
         let i = s.listings.len() - 1;
         listed.insert(bbl.clone());
-        maybe_early_look(s, i, &rec.address);
+        maybe_early_look(s, i, &rec.address, rec.class.as_str());
     }
 }
 
@@ -1123,7 +1146,7 @@ fn list_register_deed(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, dis
     if !distress { holder_ask(s, p, &rec, &mut li, None); }
     s.listings.push(li);
     let i = s.listings.len() - 1;
-    maybe_early_look(s, i, &rec.address);
+    maybe_early_look(s, i, &rec.address, rec.class.as_str());
 }
 
 /// sim.ts listHolderExit (the month's): the register's events (holderEvents.ts tickHolderLives) listed by the law the

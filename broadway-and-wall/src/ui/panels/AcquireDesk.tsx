@@ -45,7 +45,7 @@ import { lookingFor } from "@/iface/gen/streetRolls";
 import { useVacantSf, minLettableSf } from "@/iface/gen/leasing";
 import { usd, sf, pctSigned } from "@/ui/format";
 import { closeShort, closeShortLine, yourDeposit } from "@/ui/afford";
-import { CancelPurchaseButton, ExchangeNote, SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
+import { CancelPurchaseButton, ExchangeNote, SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { useLabel, physicalOcc, band, apMid, Row, LocSplitHint } from "@/ui/panels/shared";
 import { BizLink } from "@/ui/BizSheet";
 import { ValueBridgeFold, leaseRentVsMarket, priceVerdict } from "@/ui/panels/ValueBridge";
@@ -338,6 +338,8 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
               close={closeNet(px)}
               exchangeNote={parcels ? exchangeLine(game, parcels, holding, px) : null}
               contract={acceptConfirm.bidIndex !== undefined}
+              pricedM={acceptConfirm.bidIndex !== undefined ? pricedBefore(game, sale.bids![acceptConfirm.bidIndex]) : undefined}
+              record={buyerRecord(game, acceptConfirm.bidIndex !== undefined ? sale.bids![acceptConfirm.bidIndex].firmId : sale.offer!.firmId)}
               onCancel={() => setAcceptConfirm(null)}
               onConfirm={() => {
                 if (acceptConfirm.bidIndex !== undefined) takeBid(bbl, acceptConfirm.bidIndex, sale.bids?.[acceptConfirm.bidIndex]?.name);
@@ -973,7 +975,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
       {earlyLeft > 0 && (
         <div className="hint" style={{ marginTop: 6 }}>
           <strong>First look</strong> from {earlyShop ?? "a broker"}, exclusive for {earlyLeft} mo.
-          {early?.quietFrom ? " Motivated seller. Listed publicly after that." : " Letting it lapse hurts your standing with the broker."}
+          {early?.quietFrom ? " Motivated seller. Listed publicly after that." : " No answer needed. Passing means fewer first looks at this type from them."}
         </div>
       )}
       {card && (

@@ -503,9 +503,9 @@ pub fn residual_core(r: &Rec, cx: &Ctx) -> Core {
 /// would build on it. The price is `core`; the scheme needs each use's best height worked through once more and none of the
 /// others (`floors`; 0: a use that was not tried). In parts, so two lanes seldom wait for each other.
 #[derive(Clone, Copy, Debug)]
-struct Found { core: Core, floors: [u16; 4] }
-type FoundOn = Vec<(u64, crate::fxhash::FxMap<[u64; market::RESIDUAL_BITS], Found>)>;
-static FOUND: [std::sync::Mutex<FoundOn>; 16] = [const { std::sync::Mutex::new(Vec::new()) }; 16];
+pub(crate) struct Found { core: Core, floors: [u16; 4] }
+pub(crate) type FoundOn = Vec<(u64, crate::fxhash::FxMap<[u64; market::RESIDUAL_BITS], Found>)>;
+pub(crate) static FOUND: [std::sync::Mutex<FoundOn>; 16] = [const { std::sync::Mutex::new(Vec::new()) }; 16];
 /// Where a lot's answer is kept: none for a market with no number, one at other rents, or while `land_explain` listens.
 fn found_at(r: &Rec, cx: &Ctx) -> Option<(&'static std::sync::Mutex<FoundOn>, [u64; market::RESIDUAL_BITS])> {
     if cx.m.gen == 0 || !cx.plain || TRACE.with(|t| t.borrow().is_some()) { return None; }

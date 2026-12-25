@@ -922,6 +922,21 @@ the open page asks of a month. All of it on the page's thread, in one piece. Now
 - **The empty end of a column is not sent or saved.** The household register's columns double when they fill, so up to half of
   them is zeros. They are left out of the month's text and of saves, and put back by whoever reads one.
 
+Great City x Metropolis, month 64, a player with 110 buildings, 864 for sale; the real page on the real engine (4-core cloud
+host, each build in turn from the same save, T pressed twice with each page open, 2.5 s after it is opened):
+
+| From T to the month's message, ms | Before (without sections 34 and 35) | After |
+|---|---|---|
+| The map | 434 and 232 | 105 and 85 |
+| Market open | 452 and 628 | 200 and 180 |
+| Portfolio open | 360 and 548 | 160 and 245 |
+| Leasing open | 409 and 367 | 245 and 246 |
+| The page's process after those eight months | 1,100 MB | 1,025 MB |
+| The game's process (no city drawn) after the same, then 11 decisions | 2,361 MB | 2,514 MB |
+
+The game's process pays for the third engine thread's own town and, while it answers, a copy of the state it is asked about.
+What is left in a click with Market open is mostly the page drawing itself and reading each answer.
+
 Proof: `test/page-marks.mjs` lands every saved game after every other one with the reading cut short at each stage, and holds
 the state, the engine's copy and 63 kinds of read to an engine that was given the whole text. `test/month-chain.mjs` plays clicks,
 years, decisions and a cut lot on real engines and holds every figure drawn, asked ahead or not, to an engine that holds that

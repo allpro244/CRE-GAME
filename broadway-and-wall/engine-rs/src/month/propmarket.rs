@@ -194,16 +194,22 @@ pub fn tick_land_read(s: &mut GameState) {
     };
     let prev = s.econ.landReadOut.clone();
     let e = &mut s.econ;
+    // (in a new town the index is the land prices' own, struck where they are kept: apprmonth::land_price_index)
+    let prices = super::apprmonth::index_is_prices(e);
     if win == 0.0 {
-        if x.is_finite() { e.landIdx = JsNum(exp(x)); }
+        if x.is_finite() && !prices { e.landIdx = JsNum(exp(x)); }
         e.landReadOut = Some(EconLandReadOut { n: JsNum(0.0), win: JsNum(0.0), ageM: JsNum(prev.as_ref().map_or(0.0, |p| p.ageM.0) + 1.0), why: prev.and_then(|p| p.why), raw: None });
         return;
     }
     let raw = w_median(&sel.iter().map(|p| (p.L.0 * exp(-dot(&beta, &z_land(p))), p.w.0)).collect::<Vec<_>>(), 0.5);
     let med = exp(x);
     if !(med > 0.0) || !med.is_finite() { return; }
-    let moved = log(med / max(1e-9, e.landIdx.0)).abs() >= 0.02 || month % 12.0 == 0.0;
-    e.landIdx = JsNum(med);
+    let h = &e.history;
+    let line = |i: Option<usize>| i.and_then(|i| h.get(i)).map_or(e.landIdx.0, |x| x.landIdx.0);
+    let (level, before) = if prices { (e.landIdx.0, line(h.len().checked_sub(2))) } else { (med, e.landIdx.0) };
+    let moved = log(level / max(1e-9, before)).abs() >= 0.02 || month % 12.0 == 0.0;
+    let open = max(1e-9, line(Some(0)));
+    e.landIdx = JsNum(level);
     let count = |k: CapPrintKind| sel.iter().filter(|p| std::mem::discriminant(&p.kind) == std::mem::discriminant(&k)).count() as f64;
     let (trades, bids, surveyed) = (count(CapPrintKind::T), count(CapPrintKind::B), count(CapPrintKind::S));
     let mut wsum = 0.0;
@@ -216,10 +222,10 @@ pub fn tick_land_read(s: &mut GameState) {
         let mut t = format!("Land: {} lot sale{} in {} months", number_to_string(trades), plural(trades), number_to_string(win));
         if bids != 0.0 { t += &format!(", {} unclosed bid{} at half weight", number_to_string(bids), plural(bids)); }
         if surveyed != 0.0 { t += &format!(", {} broker estimate{} of what land funds and builders would pay", number_to_string(surveyed), plural(surveyed)); }
-        t += &format!("; appraisers now value land at {}x its opening level", to_fixed(med, 2));
-        if raw.is_finite() { t += &format!(" (the median of these alone {}x)", to_fixed(raw, 2)); }
+        t += &format!("; appraisers now value land at {}x its opening level", to_fixed(level / open, 2));
+        if raw.is_finite() && !prices { t += &format!(" (the median of these alone {}x)", to_fixed(raw / open, 2)); }
         let mut nm = JsMap::new();
-        nm.set("level", JsNum(fixed(med, 4)));
+        nm.set("level", JsNum(fixed(level, 4)));
         nm.set("n", JsNum(n));
         nm.set("win", JsNum(win));
         nm.set("trades", JsNum(trades));

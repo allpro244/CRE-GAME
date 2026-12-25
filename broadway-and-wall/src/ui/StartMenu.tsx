@@ -11,10 +11,9 @@ import { useLeaveGame } from "./LeaveGame";
 import GameSetup from "./GameSetup";
 import { VideoSettingsButton } from "./VideoSettings";
 
-// What each part of putting the town up takes of the whole, by the clock (Great City, 2026-12-22: world.gd's WORLD line).
+// What each part of putting the town up takes of the whole, by the clock (Great City, 2026-12-25: world.gd's WORLD line).
 const UP: Record<string, [number, number, string]> = {
-  ground: [0, 0.13, "ground"], streets: [0.13, 0.14, "streets"], yards: [0.27, 0.17, "lots"],
-  buildings: [0.44, 0.5, "blocks"], last: [0.94, 0.05, "finishing"],
+  ground: [0, 0.38, "ground"], streets: [0.38, 0.16, "streets"], buildings: [0.54, 0.4, "blocks"], last: [0.94, 0.05, "finishing"],
   changes: [0.99, 0.01, "changed blocks"],
 };
 /** THE WAIT, AS IT GOES: each line is what one part of the game has done of its work, told by that part (state/cityRise.ts).

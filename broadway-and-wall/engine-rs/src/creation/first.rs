@@ -62,6 +62,8 @@ pub fn grow_opening_households(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     if s.econ.flatRolls.is_none() { return; }
     let (m0, em0) = (s.month, s.econ.m);
     let before = s.econ.rentIdx.get("multifamily").map_or(f64::NAN, |v| v.0);
+    // (rent these two years collect on a building you inherit was the family's: the deeds come to you as the game opens)
+    let yours = (s.cash, s.books.clone(), s.deedCf.clone(), s.pnl.clone());
     let mut i = 0.0;
     while i < OPENING_FLAT_M {
         s.month = JsNum(m0.0 - OPENING_FLAT_M + i);
@@ -76,6 +78,7 @@ pub fn grow_opening_households(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         i += 1.0;
         crate::creation::dealt::months(i as i32, OPENING_FLAT_M as i32);
     }
+    (s.cash, s.books, s.deedCf, s.pnl) = yours;
     s.month = m0;
     s.econ.m = em0;
     s.econ.deals = None;

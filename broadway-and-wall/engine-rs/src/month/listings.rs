@@ -167,6 +167,26 @@ fn holder_floor_read(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::To
     Some((f, h.id.clone()))
 }
 
+/// A listed building that has come down is the lot it stood on from that month: what was said of the building goes, and it
+/// is asked at what a lot would be, its owner's own belief of it where that is more (put, above). It kept asking the
+/// building's price.
+fn lots_left(s: &mut GameState, deeds: &[Option<(ParcelRecord, f64)>], mk: Option<&crate::land::market::Market>) {
+    let asks: Vec<Option<f64>> = {
+        let st: &GameState = s;
+        let lp = value::LandPx::new(&st.econ, mk);
+        st.listings.iter().zip(deeds).map(|(li, deed)| {
+            let (rec, v) = deed.as_ref().filter(|(r, _)| li.cond.is_some() && li.halfBuilt.is_none() && !(r.bldgArea.0 > 0.0))?;
+            Some(max(*v, if li.distress == Some(true) { 0.0 } else { owner_ask_psf(&lp, rec, st) * rec.lotArea.0 }))
+        }).collect()
+    };
+    for (li, v) in s.listings.iter_mut().zip(asks) {
+        let Some(v) = v else { continue };
+        (li.cond, li.condIdx, li.roll, li.occ, li.resRentPsf, li.askFactor) = (None, None, None, None, None, None);
+        li.ask = JsNum(max(1.0, if v < 33_334.0 { round(v) } else { round(v / 1000.0) * 1000.0 }));
+        li.reserve = li.reserve.map(|r| JsNum(crate::jsnum::min(r.0, li.ask.0)));
+    }
+}
+
 const ASK_FLOOR: f64 = 0.70;
 /// Keep the usual thousand-dollar quote on larger deals. On inexpensive
 /// parcels, rounding to thousands can erase the floor or even the entire ask.
@@ -294,6 +314,7 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             Some((r, v))
         })
     };
+    lots_left(s, &deeds, mk.as_ref());
     // each listing's ask as it is struck or cut, and whether it is withdrawn: its own numbers alone say
     let cuts: Vec<(f64, bool)> = deeds.iter().enumerate().map(|(i, deed)| {
         let v = deed.as_ref().map_or(0.0, |d| d.1);

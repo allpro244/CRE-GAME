@@ -276,7 +276,7 @@ const KIT_LODS := ["medianbed", "mediannose", "cafeset", "treetub", "infokiosk",
 
 
 # (low or thin: past FURN_NEAR their shadow is a pixel or less)
-const LOW := ["weedreed", "weeddune", "park_border", "medianbed", "rail", "boulder_a", "boulder_c"]
+const LOW := ["weedreed", "weeddune", "park_border", "medianbed", "rail", "boulder_a", "boulder_c", "lifeguard"]
 # (no more than two or three pixels from here on, and scattered one by one: not drawn at all)
 const SCATTERED := ["weedreed", "boulder_a", "boulder_c", "lifeguard", "groyne", "swings", "climber"]
 const SCATTERED_END := 900.0
@@ -326,7 +326,6 @@ func ground_materials() -> void:
 		"grass": _ground_mat("grass_ground", 3.5, Color(0.56, 0.75, 0.44), 0.35, {"dry": 0.15, "lawn": 1.0}),
 		"meadow": _ground_mat("grass_ground", 4.5, Color(0.95, 1.12, 0.78), 0.85, {"dry": 0.4, "lawn": 1.0}),
 		"sand": _ground_mat("coast_sand_01", 4.0, SAND, 0.2, {"desat": 0.5}),
-		"wrack": _shader("res://wear.gdshader", {"noise": _noise_tex(0.08, 53), "tone": Color(0.13, 0.11, 0.06), "amount": 1.0, "rough": 0.95, "wheel": 0.0}),
 		"wallweed": _ground_mat("seaworn_stone_tiles", 3.0, Color(0.2, 0.24, 0.13), 0.5),
 		"trodden": _shader("res://wear.gdshader", {"noise": _noise_tex(0.08, 53), "tone": Color(0.3, 0.25, 0.18), "amount": 0.85, "rough": 0.95, "wheel": 0.0}),
 		"plazastone": _ground_mat("granite_tile", 2.4, Color(0.92, 0.9, 0.87), 0.22, {"desat": 0.6, "plaza": 1.0}),
@@ -715,12 +714,12 @@ func _beach(mb, M: Dictionary, a: Vector2, t: Vector2, o: Vector2, long: float, 
 	var was := Vector2.INF
 	for i in int(long / 1.5) + 1:
 		var q := a + t * minf(i * 1.5, long) - o * (3.6 + 1.3 * _drift(a + t * i * 1.5, 5.0))
-		if was != Vector2.INF: _strip_uv(mb, M["wrack"], was, q, 0.0, 0.5 + 0.8 * _drift(q, 3.0), 0.045)
+		if was != Vector2.INF: _strip_uv(mb, M["trodden"], was, q, 0.0, 0.5 + 0.8 * _drift(q, 3.0), 0.045)
 		was = q
 	for j in 2:
 		var h := hsh(a.x, a.y, 388 + j)
 		if h < 0.4: shore_items.append(["driftwood", a + t * long * (0.2 + 1.5 * h) - o * (4.5 + 3.0 * h), h * 50.0, Color.WHITE, 0.6 + 1.1 * h, 0.0])
-		elif h > 0.7: shore_items.append([["boulder_a", "boulder_c"][j], a + t * long * h - o * (3.0 - 4.0 * j), h * 80.0, Color.WHITE, 0.5 + h * 0.6, -0.12 - 0.5 * j])
+		elif h > 0.7: shore_items.append(["boulder_c", a + t * long * h - o * (3.0 - 4.0 * j), h * 80.0, Color.WHITE, 0.5 + h * 0.6, -0.12 - 0.5 * j])
 	if k % 3 == 1:
 		# (its steps to the water)
 		shore_items.append(["lifeguard", a + t * long * 0.5 - o * 6.5, _yaw_of(-o) - PI * 0.5, Color.WHITE, 1.0, 0.02])
@@ -3558,6 +3557,7 @@ func _batch(kind: String, xs: Array) -> Array:
 				near_mmi.visibility_range_end = FURN_NEAR
 				near_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				for from: float in [0.0, FURN_NEAR]:
+					if kind == "weedreed" and from == 0.0: continue      # (thin blades standing close: their own shade is the shader's)
 					var light := _stand_in(mmi.multimesh, c, from, TREE_SHADOW if from > 0.0 else FURN_NEAR)
 					if from > 0.0: light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if not kind in LOW else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					out.append(light)

@@ -1,3 +1,4 @@
+import { chargeWords, fileDue } from "@/ui/loanCharges";
 import { costPaid } from "@/shared/value";
 import { OwnerMark, fundName, fundPart, purseWords } from "@/ui/kit/Owner";
 import { useState, useEffect, useMemo, useRef, Fragment } from "react";
@@ -552,7 +553,7 @@ export function PortfolioPage() {
               menu.push({
                 label: `Pay off, ${usd(due.due)}`,
                 why: canPay ? undefined : `${purseWords(game, h.bbl)} ${usd(fundableNow(game, parcels, { bbl: h.bbl }))}`,
-                note: due.penalty > 0 ? `Includes ${usd(due.penalty)} prepayment penalty` : undefined,
+                note: due.penalty > 0 ? `Includes ${usd(due.penalty)} ${chargeWords(due.penalty, fileDue(h.loan))}` : undefined,
                 act: () => useStore.getState().payOffLoan(h.bbl),
               });
             }
@@ -855,7 +856,7 @@ export function PortfolioLegList({ book, caption }: { book: PortfolioSettlement;
     { k: "Selling costs", f: (l) => l.price - l.net },
     { k: "Loan payoff", f: (l) => l.loanPayoff },
     { k: "Facility release", f: (l) => l.release },
-    { k: "Prepayment", f: (l) => l.kick + l.breakFee },
+    { k: "Loan charges", f: (l) => l.kick + l.breakFee },
     { k: "Investors", f: (l) => l.investors },
     { k: "Deposits, bills", f: (l) => l.deposits + l.bills },
   ];
@@ -894,7 +895,7 @@ export function PortfolioProceeds({ book }: { book: PortfolioSettlement }) {
       <Row k="Selling costs" v={usd(selling)} />
       <Row k="Loan payoffs" v={usd(book.loanPayoff)} />
       {book.kick + book.breakFee > 0 && (
-        <Row k="Prepayment penalties and lender's share" v={usd(book.kick + book.breakFee)} bad />
+        <Row k="Loan charges and lender's share" v={usd(book.kick + book.breakFee)} bad />
       )}
       {book.release > 0 && <Row k="Facility release price" v={usd(book.release)} bad />}
       {book.facilityDue > 0 && (

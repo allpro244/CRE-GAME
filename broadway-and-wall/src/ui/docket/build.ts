@@ -195,7 +195,7 @@ export function buildDocket(
   // building's only tenant leaving off the list. Two or more are one row.
   const looks: { label: string; due?: number; attnKey: string }[] = [];
   // WORN PARTS FOLD TOO: a firm of 17 buildings taken over put a dozen rows on the list and pushed the rest under "Show more".
-  const worn: { bbl: string; label: string; key: string }[] = [];
+  const worn: { bbl: string; label: string; key: string; cost: number }[] = [];
   const attn = attentionItems(game, parcels);
   const have = () => fundableNow(game, parcels!);
   // LETTERS FOLD BY BUILDING AND USE (playtest F4). Nine letters for the same
@@ -219,7 +219,7 @@ export function buildDocket(
     if (head === "loi" && folded.has(Number(a.key.slice(4)))) continue;
     if (head === "sweep") { sweeps.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "balloon" && a.key.endsWith(":rolls")) { rolls.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
-    if (head === "parts-due") { worn.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
+    if (head === "parts-due") { worn.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key, cost: a.cost ?? 0 }); continue; }
     if (head === "early-look") { looks.push({ label: a.label, due: a.lastM, attnKey: a.key }); continue; }
     // A CONTRACT HAS A LAST MONTH (click count 1): with none on its row it sat under Notices and could be put off past
     // the closing, and the deposit went.
@@ -365,7 +365,7 @@ export function buildDocket(
   else if (worn.length) items.push({
     // (the key names the parts, so a row put off comes back when another wears out)
     key: `parts-fold:${worn.map((w) => w.key.slice(10)).sort().join(",")}`, cat: "assets",
-    title: `Parts past due at ${worn.length} buildings`, sub: worn.map((w) => addr(w.bbl)).join(", "), bbls: worn.map((w) => w.bbl),
+    title: `Parts past due at ${worn.length} buildings, ${usd(worn.reduce((n, w) => n + w.cost, 0))} to replace`, sub: worn.map((w) => addr(w.bbl)).join(", "), bbls: worn.map((w) => w.bbl),
   });
   fold(rolls, "rolls-fold", (n) => `${n} loans due within 12 mo, renewing automatically`, false);
 

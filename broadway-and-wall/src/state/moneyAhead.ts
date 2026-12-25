@@ -17,6 +17,9 @@ import { usd } from "@/ui/format";
 
 /** A paydown over this share of the cash that would pay it is worth saying. A display threshold (playtest I2). */
 export const BIG_PAYDOWN = 0.05;
+/** From this many months out a figure is a rough one: tenants fail and leave first, and it has been 68% low to 14% high
+ *  (FINDINGS_NEW_BREAKAGES.md, "The new test estimate"). The month before, it is right to 1%. */
+export const ROUGH_M = 6;
 /** How far ahead a test is said: a year, as a loan coming due is (attention.rs BALLOON_NOTICE_M). */
 const AHEAD_M = 12;
 
@@ -37,11 +40,13 @@ export interface LoanTest {
   /** The ratio the test will read, and its limit. */
   at: number;
   limit: number;
+  /** ROUGH_M or more ahead. */
+  rough?: true;
 }
 
 /** The test a loan fails next that takes cash, as the engine reads it ahead, or null. One no paydown would pass takes none. */
-export const testAhead = (bbl: string, r: LoanTestAhead | null, have: number): LoanTest | null =>
-  r?.fails && r.fails.need > 0 ? { bbl, kind: r.fails.kind, testM: r.fails.testM, need: Math.round(r.fails.need), have, at: r.fails.at, limit: r.fails.limit } : null;
+export const testAhead = (bbl: string, r: LoanTestAhead | null, have: number, month = Infinity): LoanTest | null =>
+  r?.fails && r.fails.need > 0 ? { bbl, kind: r.fails.kind, testM: r.fails.testM, need: Math.round(r.fails.need), have, at: r.fails.at, limit: r.fails.limit, ...(r.fails.testM - month >= ROUGH_M ? { rough: true as const } : {}) } : null;
 /** Large enough against the cash that would pay it for a card, a row or a stop. */
 export const worthSaying = (t: LoanTest): boolean => t.need > BIG_PAYDOWN * Math.max(1, t.have);
 
@@ -55,7 +60,7 @@ export function poolTestAhead(month: number, f: Facility, r: { dscr: number | nu
   if (!low && !(r.ltv !== null && r.ltv > f.maxLTV)) return null;
   const testM = Math.max(month + 1, Math.ceil(f.originM + 12));
   if (!(r.need > 0) || testM - month > AHEAD_M) return null;
-  return { bbl: POOL, kind: low ? "DSCR" : "LTV", testM, need: Math.round(r.need), have: r.have, at: low ? r.dscr! : r.ltv!, limit: low ? f.minDSCR : f.maxLTV };
+  return { bbl: POOL, kind: low ? "DSCR" : "LTV", testM, need: Math.round(r.need), have: r.have, at: low ? r.dscr! : r.ltv!, limit: low ? f.minDSCR : f.maxLTV, ...(testM - month >= ROUGH_M ? { rough: true as const } : {}) };
 }
 
 const tests = (l: Loan) => l.minDSCR > 0 || l.maxLTV > 0;
@@ -67,7 +72,7 @@ export function loanTests(g: GameState, parcels: ParcelTable): LoanTest[] {
   const out: LoanTest[] = [];
   for (const bbl of watched(g)) {
     const rec = parcels[bbl], r = rec ? loanTestAhead(rec, g, g.holdings[bbl], parcels) : null;
-    const t = r?.fails ? testAhead(bbl, r, Math.max(0, fundableNow(g, parcels, { bbl, allowLoc: false }))) : null;
+    const t = r?.fails ? testAhead(bbl, r, Math.max(0, fundableNow(g, parcels, { bbl, allowLoc: false })), g.month) : null;
     if (t) out.push(t);
   }
   if (g.facility && !g.spectator) {
@@ -81,7 +86,7 @@ export function loanTests(g: GameState, parcels: ParcelTable): LoanTest[] {
 /** The test and what it takes, in one line. `auto`: the firm pays by itself. */
 export function testLine(t: LoanTest, addr: string, auto = true): string {
   const what = `${addr}: ${monthLabel(t.testM)} ${t.kind} test`;
-  return !auto ? `${what} fails. Cash sweep starts` : t.need > t.have ? `${what} needs about ${usd(t.need)}, more than your cash` : `${what} takes about ${usd(t.need)} of cash`;
+  return !auto ? `${what} fails. Cash sweep starts` : t.need > t.have ? `${what} needs about ${usd(t.need)}, more than your cash` : `${what} takes about ${usd(t.need)} of cash${t.rough ? ", rough estimate" : ""}`;
 }
 export const ratioOf = (kind: "DSCR" | "LTV", x: number): string => kind === "DSCR" ? `${x.toFixed(2)}x` : `${(x * 100).toFixed(1)}%`;
 
@@ -117,7 +122,7 @@ export async function moneyStopsHeld(from: GameState, month: number, parcels: Pa
   if (!from.spectator && !from.noAutoCure) await Promise.all(watched(from).map(async (bbl) => {
     const r = await ask("loanTestAhead", [bbl]) as LoanTestAhead | null;
     if (!r?.fails) return;
-    const t = testAhead(bbl, r, Math.max(0, (await ask("fundableNow", [{ bbl, allowLoc: false }]) as number | null) ?? 0));
+    const t = testAhead(bbl, r, Math.max(0, (await ask("fundableNow", [{ bbl, allowLoc: false }]) as number | null) ?? 0), month);
     if (t) found.push(t);
   }));
   // (a facility swept or called since stops the year by itself: poolTestAhead reads it as the year began)

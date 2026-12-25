@@ -40,6 +40,8 @@ export interface DocketItem {
   /** An attentionItems key: Open routes through the store's openAttention. */
   attnKey?: string;
   page?: Page;
+  /** Several buildings on one row: it opens the first, and Next goes through the rest. */
+  bbls?: string[];
   /** Tail row only: how many rows the cap folded away. */
   more?: number;
   /** Plan-desk exception — Sign / Counter / Decline on the rail. */
@@ -173,6 +175,7 @@ export function buildDocket(
       `about ${usd(lost)}/yr less rent`,
       a.kind !== "giveback" && a.addM > 0 ? `+${+(a.addM / 12).toFixed(1)} yr term` : "",
       `legal fee from ${usd(ASK_FEE_MIN)}`,
+      "if declined, full rent stays due",
     ].filter(Boolean).join(", ");
   };
 
@@ -266,7 +269,8 @@ export function buildDocket(
   if (looks.length === 1) items.push({ key: looks[0].attnKey, attnKey: looks[0].attnKey, cat: "deals", title: looks[0].label, due: looks[0].due });
   else if (looks.length) {
     const first = Math.min(...looks.map((l) => l.due ?? month));
-    items.push({ key: `early-looks:${looks.map((l) => l.attnKey.split(":")[1]).sort().join(",")}`, cat: "deals", title: `${looks.length} brokers' first looks, the first ends ${monthLabel(first)}`, sub: looks.map((l) => addr(l.attnKey.split(":")[1])).join(", "), due: first, page: "market" });
+    items.push({ key: `early-looks:${looks.map((l) => l.attnKey.split(":")[1]).sort().join(",")}`, cat: "deals", title: `${looks.length} brokers' first looks, the first ends ${monthLabel(first)}`, sub: looks.map((l) => addr(l.attnKey.split(":")[1])).join(", "), due: first,
+      bbls: [...looks].sort((a, b) => (a.due ?? month) - (b.due ?? month)).map((l) => l.attnKey.split(":")[1]) });
   }
 
   for (const ls of letterGroups.values()) {

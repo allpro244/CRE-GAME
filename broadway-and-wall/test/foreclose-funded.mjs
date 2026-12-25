@@ -114,6 +114,8 @@ console.log(`\nFUNDED SPONSOR vs FORECLOSURE CALENDAR — ${bought}\n`);
 {
   let s = clone(g);
   s.cash = Math.round(pmt * 2);                 // the coupon, not the three it owes
+  s.holdings[bought].loan.pastDue = pmt * 3;    // what was missed is in the balance too (playerloans.rs miss_payment)
+  s.holdings[bought].loan.balance += pmt * 3;
   drawLine(s);
   s.workouts = {
     [bought]: {

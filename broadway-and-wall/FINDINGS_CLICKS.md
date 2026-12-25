@@ -76,7 +76,7 @@ Advancing, letters, buying, asking rent, refinancing, listing and comparing were
 | 2. The month's own message | #1975. It failed in the desktop app too: the page asked the engine and read the answer before it came. The year's review, a goal met and what a year did were lost the same way |
 | 3. A loan test that takes cash | #1975 |
 | 4. Open items on every page | #1975 |
-| 10. A key for one month | #1977. Next and Previous on a listing are not built |
+| 10. A key for one month | #1977. Next and Previous on a listing: #2000 |
 
 1. **Announce contracts, and stop their row being snoozed past the closing date.** Confirmed.
    - A seller took a standing offer, the deposit was paid, and only a row in Open items said so. On a second deal the contract ran out and $422K went. No card, no message.
@@ -146,7 +146,7 @@ The Build desk asks players to write their own market study on purpose (`ui-reva
 **Tables that should sort or filter**
 
 - Capital, Loans: no sorting. With 20 loans you would want maturity, rate and DSCR.
-- Market, Land, Building sites: no sorting by price, size or residual.
+- Market, Land, Building sites: no sorting by price, size or residual. Fixed in #2000.
 - Portfolio, Returns to date: no sorting by return.
 - Portfolio, main table: it sorts, but cannot show only buildings with a warning, or one type.
 - City, Industries (24 rows) and Rankings (33 rows): no sorting. Low value.

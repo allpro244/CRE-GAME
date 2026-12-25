@@ -21,8 +21,8 @@ Report first, fixes after: the "Fixed in" column says where. The test scripts ar
 | 5 | A building under conversion can back the portfolio loan. It ends up with two mortgages | Yes | Double pledge | #1982 |
 | 6 | Listing buildings as a package cancels signed sale contracts, free and without a word | Yes, done | Broken contract | #1982 |
 | 7 | "Call me in undefined 2009" | Yes | Wrong text | #1986 |
-| 8 | An old save is refused with engine text cut off mid word | Yes, done | Unclear message | Open |
-| 9 | A broken save file imports as good and shows as "undefined NaN" | Yes, done | Bad list row | Open |
+| 8 | An old save is refused with engine text cut off mid word | Yes, done | Unclear message | #1977 |
+| 9 | A broken save file imports as good and shows as "undefined NaN" | Yes, done | Bad list row | #1977 |
 | 10 | Buying out tenants, or signing a lease, can take cash below zero | Yes | Wrong affordability check | #1982 |
 
 None of these is in TODO.md, PLAYTEST_BUGS.md or PLAYTEST_RICHES.md. (Bug 2 in PLAYTEST_RICHES.md was also about joined lots, but about their value, and that part is fixed and holds.)

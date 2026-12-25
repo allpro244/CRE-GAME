@@ -367,11 +367,11 @@ pub fn accept_private_borrow_quote(s: &mut GameState, dv: &mut DeskViews, p: &Js
     let old_bal = senior_bal + mezz_bal;
     let month = s.month.0;
     let pp = super::facility::prepay_penalty;
-    let penalty = h.loan.val().map_or(0.0, |l| pp(l, l.balance.0, month, &s.econ)) + h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| pp(m, m.balance.0, month, &s.econ));
+    let penalty = h.loan.val().map_or(0.0, |l| pp(l, l.balance.0, month, &s.econ)) + h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| pp(m, m.balance.0, month, &s.econ)) + super::facility::file_due_on(&h);
     let fee = points_fee + penalty;
     let need = max(0.0, old_bal + fee - q.principal.0);
     if need > 0.0 && super::credit::fundable_now(s, dv, p, snap, true) < need {
-        return Err(if penalty > 0.0 { format!("You need {} at closing beyond the new loan, more than your cash and available credit. That includes a {} prepayment penalty.", money(need), money(penalty)) }
+        return Err(if penalty > 0.0 { format!("You need {} at closing beyond the new loan, more than your cash and available credit. That includes a {} {}.", money(need), money(penalty), super::facility::charge_words(penalty, super::facility::file_due_on(&h))) }
             else if mezz_bal > 0.0 { format!("You need {} at closing beyond the new loan, more than your cash and available credit. The payoff covers both the first mortgage and the mezzanine loan.", money(need)) }
             else { format!("You need {} at closing beyond the new loan, more than your cash and available credit.", money(need)) });
     }

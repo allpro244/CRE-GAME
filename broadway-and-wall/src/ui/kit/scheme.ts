@@ -18,7 +18,7 @@
 import type { Contract, DevDraft, DevUse, GameState, UseMix } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { fitFinishes } from "@/godot/designFit";
-import { planDevelopment, devFundingNeed, groundbreakPurse, siteDebtAtGroundbreak, takeoutHedgeRequired, takeoutHedgeCost, constructionQuotes, townBuilderRead, tierProfit, designShaped } from "@/iface/gen/dev";
+import { planDevelopment, devFundingNeed, groundbreakPurse, siteDebtAtGroundbreak, takeoutHedgeRequired, takeoutHedgeCost, constructionQuotes, openingValue, townBuilderRead, tierProfit, designShaped } from "@/iface/gen/dev";
 import type { DevPlan } from "@/shared/types/engine/dev";
 import type { BuildTierKey } from "@/shared/types/engine/value";
 import { bestFloors, maxFloorsFor, maxCoverageFor, zoningEnvelope } from "@/iface/gen/proforma";
@@ -200,6 +200,8 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   // less the income it does not earn while it lets (the yield's own denominator) — dev.ts tierProfit, the firms' test too
   const profit = plan && plan.exitYield > 0 ? tierProfit(plan) : 0;
   const waiting = readsUnanswered() !== asked;
+  // SOLD THE DAY IT OPENS, EMPTY: the engine's own appraisal of the finished scheme (dev.rs opening_value)
+  const opening = plan && withStreet ? openingValue(game, parcels, bbl, plan) : null;
   // THE SAME SCHEME AT EACH OF THE FOUR QUALITIES (the Quality lever): what
   // each costs, earns, is worth and makes — the test a city firm picks its tier by
   const tiers = plan && withStreet ? BUILD_TIERS.map((t) => {
@@ -228,7 +230,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const note = plan ? verdictNote(plan, street) : null;
   return {
     rec, draft, use, legal, prods, product, floors, top, cov, spec, grades, ltcWant, design, plan, planMax, bar, none, prospect: bts,
-    siteDebt, takeout, hedge, need, have, short, worth, profit, tiers, quote, quotes, bank, why, purse, commitArgs, contract, groundRetail,
+    siteDebt, takeout, hedge, need, have, short, worth, profit, opening, tiers, quote, quotes, bank, why, purse, commitArgs, contract, groundRetail,
     street, verdictNote: note, waiting, unshaped, unquoted,
   };
 }
@@ -245,8 +247,8 @@ export const PRICING = "Working out the price…";
 export function holdScheme(d: DeskScheme, last: DeskScheme | null): DeskScheme {
   if (!d.waiting || !last?.plan || last.rec.bbl !== d.rec.bbl) return d;
   if (d.unshaped || last.use !== d.use || last.product !== d.product) return { ...last, waiting: true, why: PRICING, held: true };
-  const { plan, planMax, siteDebt, takeout, hedge, need, have, short, worth, profit, tiers, quote, quotes, purse, street, verdictNote, bar } = last;
-  return { ...d, plan, planMax, siteDebt, takeout, hedge, need, have, short, worth, profit, tiers, quote, quotes, purse, street, verdictNote, bar, why: PRICING };
+  const { plan, planMax, siteDebt, takeout, hedge, need, have, short, worth, profit, opening, tiers, quote, quotes, purse, street, verdictNote, bar } = last;
+  return { ...d, plan, planMax, siteDebt, takeout, hedge, need, have, short, worth, profit, opening, tiers, quote, quotes, purse, street, verdictNote, bar, why: PRICING };
 }
 /** What the Break ground button says while it is off. Why a scheme cannot be built stands in full beside the button. */
 export const offLabel = (d: DeskScheme, money: (v: number) => string) =>

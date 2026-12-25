@@ -47,7 +47,8 @@ import type { GoalId } from "@/shared/types/engine/goals";
 import type { GameSetup } from "@/shared/engineTypes";
 import { isIronman } from "@/shared/setup";
 import { prepareResume } from "@/state/nativeLoad";
-import { loadGame, saveGame, listSaves, deleteSave, type SaveMeta } from "@/state/saves";
+import { loadGame, loadSave, saveGame, listSaves, deleteSave, keepTownBeside, type SaveMeta } from "@/state/saves";
+import { keepOf, keepTown, sameLots, townOf, type TownKeep } from "@/state/townKeep";
 import { REGION_SAVE_REFUSAL } from "@/shared/save";
 import { autosaveEvery } from "@/state/autosave";
 import { currentCity, currentSeed, setSeed, rerollCity, setCity, currentSize, setSize, currentDev, setDev, currentCash0, setCash0 } from "@/state/city";
@@ -139,6 +140,8 @@ export interface Resume {
   over?: boolean;
   /** The game itself, as the engine held it when the page died (state/pageBack.ts): the slot is not read. */
   state?: GameState;
+  /** The player was told that its city came out another way, and opens it so. */
+  anyway?: boolean;
 }
 
 interface AppState {
@@ -208,6 +211,8 @@ interface AppState {
   phase: Phase;
   /** The campaign the start screen can go back to, or null if there is none. */
   resume: Resume | null;
+  /** A save whose city did not come out as it was: the start screen asks before it opens. The counts, where the save kept its lots. */
+  townOdd: { run: Resume; changed?: number; of?: number; yours?: number } | null;
   /** The town being generated right now, so the screen can say what it is doing. */
   building: string | null;
   /** Select it; from anywhere but the map itself the camera goes there too (owner). */
@@ -925,9 +930,9 @@ function recapBit(a: GameState, b: GameState): string {
 }
 
 /** A game kept under a name, and said so; or why it was not. */
-async function writeNamed(slot: string, game: GameState): Promise<boolean> {
+async function writeNamed(slot: string, game: GameState, town?: TownKeep): Promise<boolean> {
   try {
-    await saveGame(slot, game);
+    await saveGame(slot, game, false, town);
   } catch (e) {
     toast(`Not saved: ${saveErrText(e)}.`, "err");
     return false;
@@ -995,8 +1000,8 @@ async function cutsHere(s: GameState, parcels: ParcelTable, bbls: string[] = [])
   try { return await nativeRestoreCuts(s, parcels, bbls, (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read)); }
   catch (e) { console.warn("The native engine could not cut the save's lots:", String((e as Error)?.message ?? e)); return []; }
 }
-async function buildTown(island: string, seed: number, size: string, dev: string, plan?: number, deal?: TownRequest["deal"], parks?: string, streets?: string) {
-  const req = { island, seed, size, dev, plan, parks: parks === "medium" ? undefined : parks, streets: streets === "natural" ? streets : undefined };
+async function buildTown(island: string, seed: number, size: string, dev: string, plan?: number, deal?: TownRequest["deal"], parks?: string, streets?: string, maths?: Uint8Array) {
+  const req = { island, seed, size, dev, plan, parks: parks === "medium" ? undefined : parks, streets: streets === "natural" ? streets : undefined, maths };
   // the town in the worker (normalised there, in place: the table is built.parcels); the opening market is dealt by
   // the desktop's native engine (state/nativeNewGame.ts), the only engine there is
   const { built } = await cutTownOffThread(req);
@@ -1014,6 +1019,7 @@ async function buildTown(island: string, seed: number, size: string, dev: string
 /** The game goes on the page behind the start screen, so whoever draws the town hears of its empty shops and its sites
  *  before it stands; then play begins, on a town that is up. */
 async function enterTown(game: GameState, built: GeneratedCity): Promise<void> {
+  keepTown(game, keepOf(built));   // (every save of it from here on says what its lots are)
   if (riseNow().dealt !== undefined) setRise({ dealt: 1 });
   const parcels = built.parcels as ParcelTable;
   // one change, not two: a save's split lots are drawn into the city before anyone is sent it
@@ -1513,6 +1519,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   loadError: null,
   phase: "boot",
   resume: null,
+  townOdd: null,
   building: null,
   slots: [],
   autoSave: null,
@@ -3146,8 +3153,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   },
 
   keepAutoAs: async (slot) => {
-    const g = await loadGame(AUTO_SLOT);
-    return !!g && await writeNamed(slot, g);
+    const g = await loadSave(AUTO_SLOT);
+    return !!g && await writeNamed(slot, g.state, g.town);
   },
 
   refreshSlots: async () => {
@@ -3180,7 +3187,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     opening = true;
     try {
       const { parcels } = get();
-      const raw = await loadGame(slot);
+      const read = await loadSave(slot), raw = read?.state;
       if (!raw || !parcels) { toast("That save could not be opened.", "err"); return; }
       const prepared = await prepareResume(raw);
       if (!prepared.ok) {
@@ -3212,6 +3219,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         // loaded over it, a save from earlier in the run would walk lots its splits have not
         // cut yet, and in another order. A rebuilt town has exactly the save's.
         || hasCuts(saved) || hasCuts(get().game)
+        // and the town on screen is not lot for lot the one the save kept
+        || !sameLots(read.town, townOf(saved))
       ) {
         toast(`Loading ${slotName(slot)}. Rebuilding its city first.`);
         try {
@@ -3371,10 +3380,12 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = requested ?? get().resume;
     if (!r) return;
     setRise(null);
-    set({ phase: "generating", building: islandName(r.island, r.seed), loadError: null });
+    set({ phase: "generating", building: islandName(r.island, r.seed), loadError: null, townOdd: null });
     await painted();
     try {
-      const raw = r.state ?? await loadGame(r.slot);
+      // (a game handed over by the engine has its town in its last save)
+      const read = await loadSave(r.slot), raw = r.state ?? read?.state;
+      const keep = !r.state || read?.state.seed === r.state.seed ? read?.town : undefined;
       const prepared = r.state ? { ok: true as const, state: r.state } : raw ? await prepareResume(raw) : null;
       if (!prepared?.ok) {
         set({ phase: "menu", building: null });
@@ -3382,17 +3393,20 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         return;
       }
       const rebuilt = await rebuildTown(prepared.state,
-        (plan, parks, streets) => buildTown(r.island, r.seed, r.size, r.dev, plan, undefined, parks, streets),
+        async (plan, parks, streets, maths) => {
+          const town = await buildTown(r.island, r.seed, r.size, r.dev, plan, undefined, parks, streets, maths);
+          return { ...town, prints: town.built.lotPrints };
+        },
         async table => {
           await nativeLaneTown(table, null, 0, (c, a, b, n) => nativeEngine.call(c, a, b, n));
           return setupRead<GameState["econ"]["baseStock"]>("stockFromParcels", []);
-        });
+        }, keep);
       if (!rebuilt) {
         set({ phase: "menu", building: null });
         toast("The streets in that save could not be rebuilt. Try an earlier save of the same game.", "err");
         return;
       }
-      const { game: saved, town: { built, parcels } } = rebuilt;
+      const { game: saved, town: { built, parcels }, odd } = rebuilt;
       // THE CUT LOTS FIRST (engine/sim.ts restoreCuts): a save holds split lots that the
       // generator does not cut, and its listings and deeds name them. Asked before they were
       // put back, the gate below would refuse a campaign with a split lot on the tape.
@@ -3408,12 +3422,20 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         toast("The city in that save no longer matches this version, so the game cannot be continued.", "err");
         return;
       }
+      // The deeds are there, but the city is not the one the save was played in: said before play, never after.
+      if (odd && !r.anyway) {
+        set({ phase: "menu", building: null, townOdd: { run: r, changed: odd.changed?.length, of: odd.of,
+          yours: odd.changed?.filter((b) => saved.holdings[b]).length } });
+        return;
+      }
       setCity(r.island);
       setSeed(r.seed, r.island);
       setSize(r.size, r.island);
       setDev(r.dev, r.island);
       await enterTown(saved, built);
       if (r.state) persist(saved);
+      const town = keepOf(built);
+      if (!keep && !odd && town) void keepTownBeside(saved, town).catch(() => {});
     } catch (e) {
       set({ phase: "menu", building: null });
       get().setLoadError(`The city could not be drawn (${(e as Error).message}). This is a fault in the game: please report it.`);

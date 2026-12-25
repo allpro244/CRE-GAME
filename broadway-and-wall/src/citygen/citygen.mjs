@@ -35,6 +35,7 @@ import { buildField, traceStreets, polygonize, convexCells, simplify, natStream 
 import { assetClass, resolveMix, shopMix } from "./build.mjs";
 import { settleCohorts, towerFloors, rentableArea } from "./stock.mjs";
 import { balanceUses, recordUses } from "./demand.mjs";
+import * as TM from "./maths.mjs";
 
 // --- small helpers ----------------------------------------------------------
 
@@ -43,7 +44,7 @@ export function narrowWidth(ring) {
   let best = Infinity, bestArea = Infinity;
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i], b = ring[(i + 1) % ring.length];
-    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const L = TM.hypot(b[0] - a[0], b[1] - a[1]);
     if (L < 1e-6) continue;
     const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
     let s0 = Infinity, s1 = -Infinity, t0 = Infinity, t1 = -Infinity;
@@ -134,7 +135,7 @@ export function freightPlate(lot, building, street) {
   const sign = Math.sign(ringArea(lot));
   for (let i = 0; i < lot.length; i++) {
     const a = lot[i], b = lot[(i + 1) % lot.length];
-    const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+    const dx = b[0] - a[0], dy = b[1] - a[1], len = TM.hypot(dx, dy);
     if (len < court) continue;
     const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
     if (distToRing([x, y], street) > 0.35) continue; // same party-line test as the frame
@@ -180,7 +181,7 @@ export function crinkle(ring, rand, amp) {
       const p = r[i], q = r[(i + 1) % r.length];
       out.push(p);
       const dx = q[0] - p[0], dy = q[1] - p[1];
-      const len = Math.hypot(dx, dy) || 1;
+      const len = TM.hypot(dx, dy) || 1;
       if (len < 70) continue;
       const off = (rand() * 2 - 1) * Math.min(a, len * 0.22);
       out.push([p[0] + dx / 2 - (dy / len) * off, p[1] + dy / 2 + (dx / len) * off]);
@@ -234,7 +235,7 @@ export function offsetInward(ring, d) {
     const a = ring[(i - 1 + ring.length) % ring.length];
     const b = ring[(i + 1) % ring.length];
     const dx = b[0] - a[0], dy = b[1] - a[1];
-    const len = Math.hypot(dx, dy) || 1;
+    const len = TM.hypot(dx, dy) || 1;
     let nx = -dy / len, ny = dx / len;
     if ((c[0] - p[0]) * nx + (c[1] - p[1]) * ny < 0) { nx = -nx; ny = -ny; }
     return [p[0] + nx * d, p[1] + ny * d];
@@ -245,7 +246,7 @@ export function offsetInward(ring, d) {
 export const rect = (cx, cy, w, h, deg = 0) => {
   const t = (deg * Math.PI) / 180;
   return [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]]
-    .map(([x, y]) => [x * Math.cos(t) - y * Math.sin(t) + cx, x * Math.sin(t) + y * Math.cos(t) + cy]);
+    .map(([x, y]) => [x * TM.cos(t) - y * TM.sin(t) + cx, x * TM.sin(t) + y * TM.cos(t) + cy]);
 };
 
 // The half-planes of a CONVEX ring, oriented so "inside the ring" is
@@ -256,7 +257,7 @@ function insideFaces(ring, grow = 0) {
   return ring.map((a, i) => {
     const b = ring[(i + 1) % ring.length];
     const ex = b[0] - a[0], ey = b[1] - a[1];
-    const len = Math.hypot(ex, ey) || 1;
+    const len = TM.hypot(ex, ey) || 1;
     const ox = ccw ? ey / len : -ey / len;   // outward normal
     const oy = ccw ? -ex / len : ex / len;
     return [ox, oy, a[0] * ox + a[1] * oy + grow];
@@ -310,7 +311,7 @@ function distToRing(p, ring) {
     let t = L2 > 1e-12 ? ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / L2 : 0;
     t = t < 0 ? 0 : t > 1 ? 1 : t;
     const dx = p[0] - (a[0] + ex * t), dy = p[1] - (a[1] + ey * t);
-    const d = Math.hypot(dx, dy);
+    const d = TM.hypot(dx, dy);
     if (d < best) best = d;
   }
   return best;
@@ -322,11 +323,11 @@ function erode(ring, dOf) {
   for (let i = 0; i < ring.length && r; i++) {
     const a = ring[i], b = ring[(i + 1) % ring.length];
     const ex = b[0] - a[0], ey = b[1] - a[1];
-    const len = Math.hypot(ex, ey);
+    const len = TM.hypot(ex, ey);
     if (len < 1e-9) continue;
     const ox = ccw ? ey / len : -ey / len;   // outward normal
     const oy = ccw ? -ex / len : ex / len;
-    const d = typeof dOf === "function" ? dOf(Math.atan2(ey, ex), i) : dOf;
+    const d = typeof dOf === "function" ? dOf(TM.atan2(ey, ex), i) : dOf;
     r = clipRingHalfPlane(r, ox, oy, a[0] * ox + a[1] * oy - d);
   }
   return r ? cleanRing(r) : null;
@@ -353,10 +354,10 @@ function offsetEdges(ring, dOf) {
   for (let i = 0; i < n; i++) {
     const a = ring[i], b = ring[(i + 1) % n];
     const ex = b[0] - a[0], ey = b[1] - a[1];
-    const len = Math.hypot(ex, ey);
+    const len = TM.hypot(ex, ey);
     if (len < 1e-9) return null;
     const nx = ccw ? -ey / len : ey / len, ny = ccw ? ex / len : -ex / len;   // inward normal
-    const d = typeof dOf === "function" ? dOf(Math.atan2(ey, ex), i) : dOf;
+    const d = typeof dOf === "function" ? dOf(TM.atan2(ey, ex), i) : dOf;
     lines.push({ p: [a[0] + nx * d, a[1] + ny * d], u: [ex / len, ey / len] });
   }
   const out = [];
@@ -367,7 +368,7 @@ function offsetEdges(ring, dOf) {
     const t = ((L1.p[0] - L0.p[0]) * L1.u[1] - (L1.p[1] - L0.p[1]) * L1.u[0]) / den;
     const q = [L0.p[0] + L0.u[0] * t, L0.p[1] + L0.u[1] * t];
     // a mitre past four times the setback at a needle corner is a spike
-    if (Math.hypot(q[0] - ring[i][0], q[1] - ring[i][1]) > 40) return null;
+    if (TM.hypot(q[0] - ring[i][0], q[1] - ring[i][1]) > 40) return null;
     out.push(q);
   }
   const a1 = ringArea(out), a0 = ringArea(ring);
@@ -393,7 +394,7 @@ function dilateConvex(ring, d) {
   for (let i = 0; i < ring.length && r; i++) {
     const a = ring[i], b = ring[(i + 1) % ring.length];
     const ex = b[0] - a[0], ey = b[1] - a[1];
-    const len = Math.hypot(ex, ey);
+    const len = TM.hypot(ex, ey);
     if (len < 1e-9) continue;
     const ox = ccw ? ey / len : -ey / len;
     const oy = ccw ? -ex / len : ex / len;
@@ -480,7 +481,7 @@ function classFor(flavor, heat, rand, site) {
   // adding a second draw here would reroll the whole downstream town.
   const r = rand();
   const front = site
-    ? Math.exp(-(site.corrM ?? 9999) / 45) + (site.corner ? 0.35 : 0)
+    ? TM.exp(-(site.corrM ?? 9999) / 45) + (site.corner ? 0.35 : 0)
     : 0.33; // the sweep's mean frontage score, so a siteless call is neutral
   // THE FRONTAGE BOOST IS FOR SHOPFRONTS, NOT CITY BLOCKS (plan 10). On the
   // real Manhattan plat nearly every lot is within a few metres of Broadway
@@ -648,10 +649,10 @@ export function generateCity(cfg) {
 
   const landBox = bboxOfRing(COAST_M);
 
-  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const dist = (a, b) => TM.hypot(a[0] - b[0], a[1] - b[1]);
   const coreHeat = (p) => {
     let h = 0;
-    for (const c of cfg.cores) h += c.w * Math.exp(-(dist(p, c.xy) ** 2) / (2 * c.r * c.r));
+    for (const c of cfg.cores) h += c.w * TM.exp(-(TM.pow(dist(p, c.xy), 2)) / (2 * c.r * c.r));
     return Math.min(1, h);
   };
   // THE GRADIENT WAS STATISTICALLY TRUE AND VISUALLY FALSE. The only heat in
@@ -720,7 +721,7 @@ export function generateCity(cfg) {
       const l2 = dx * dx + dy * dy;
       let t = l2 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2 : 0;
       t = Math.max(0, Math.min(1, t));
-      best = Math.min(best, Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy));
+      best = Math.min(best, TM.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy));
     }
     return best;
   };
@@ -749,7 +750,7 @@ export function generateCity(cfg) {
     const faces = [];
     for (let k = 0; k < 8; k++) {
       const a = (k * Math.PI) / 4;
-      const nx = Math.cos(a), ny = Math.sin(a);
+      const nx = TM.cos(a), ny = TM.sin(a);
       let d = -Infinity;
       for (const p of ring) { const s = p[0] * nx + p[1] * ny; if (s > d) d = s; }
       faces.push([nx, ny, d + grow]);
@@ -781,7 +782,7 @@ export function generateCity(cfg) {
     const t = (d.deg * Math.PI) / 180;
     const [bx0, by0, bx1, by1] = bboxOfRing(ring);
     return {
-      cx: d.cx, cy: d.cy, ux: Math.cos(t), uy: Math.sin(t),
+      cx: d.cx, cy: d.cy, ux: TM.cos(t), uy: TM.sin(t),
       halfU: d.w / 2 + DIAG_CLEAR, halfV: d.h / 2 + DIAG_CLEAR,
       bx0: bx0 - DIAG_CLEAR - 1, by0: by0 - DIAG_CLEAR - 1,
       bx1: bx1 + DIAG_CLEAR + 1, by1: by1 + DIAG_CLEAR + 1,
@@ -855,8 +856,8 @@ export function generateCity(cfg) {
     const f = Array.from({ length: 6 }, () => rr(0.0011, 0.0040));
     const p = Array.from({ length: 6 }, () => rr(0, Math.PI * 2));
     return (x, y, amp) => [
-      amp * (Math.sin(x * f[0] + y * f[1] + p[0]) + 0.55 * Math.sin(y * f[2] + p[1])),
-      amp * (Math.cos(y * f[3] - x * f[4] + p[2]) + 0.55 * Math.cos(x * f[5] + p[3])),
+      amp * (TM.sin(x * f[0] + y * f[1] + p[0]) + 0.55 * TM.sin(y * f[2] + p[1])),
+      amp * (TM.cos(y * f[3] - x * f[4] + p[2]) + 0.55 * TM.cos(x * f[5] + p[3])),
     ];
   })();
 
@@ -907,7 +908,7 @@ export function generateCity(cfg) {
       }
       if (!meets) continue;
       const ex = b[0] - a[0], ey = b[1] - a[1];
-      const len = Math.hypot(ex, ey) || 1;
+      const len = TM.hypot(ex, ey) || 1;
       const ox = SHORE_CCW ? ey / len : -ey / len;   // outward (seaward)
       const oy = SHORE_CCW ? -ex / len : ex / len;
       const lim = a[0] * ox + a[1] * oy;
@@ -1112,8 +1113,8 @@ export function generateCity(cfg) {
   /** The district's own axes and how far the island reaches along them. */
   function frameOf(d) {
     const th = (d.bearingDeg * Math.PI) / 180;
-    const A = [Math.sin(th), Math.cos(th)];
-    const S = [Math.cos(th), -Math.sin(th)];
+    const A = [TM.sin(th), TM.cos(th)];
+    const S = [TM.cos(th), -TM.sin(th)];
     let wMin = Infinity, wMax = -Infinity, uMin = Infinity, uMax = -Infinity;
     for (const p of COAST_M) {
       const w = p[0] * A[0] + p[1] * A[1], u = p[0] * S[0] + p[1] * S[1];
@@ -1194,8 +1195,8 @@ export function generateCity(cfg) {
     const capD = (0.5 * d.stPitch * lamD) / (TAU_ * d.avePitch * 1.12);
     const ampE = Math.min(d.curveAmp ?? 60, capE);
     const ampD = Math.min((d.curveAmp ?? 60) * 0.45, capD);
-    const eOf = (w) => ampE * (Math.sin((TAU_ * w) / lamE + phE) + 0.34 * Math.sin((TAU_ * w) / (lamE * 0.41) + phE * 1.7));
-    const dOf = (u) => ampD * (Math.cos((TAU_ * u) / lamD + phD) + 0.30 * Math.cos((TAU_ * u) / (lamD * 0.47) + phD * 2.3));
+    const eOf = (w) => ampE * (TM.sin((TAU_ * w) / lamE + phE) + 0.34 * TM.sin((TAU_ * w) / (lamE * 0.41) + phE * 1.7));
+    const dOf = (u) => ampD * (TM.cos((TAU_ * u) / lamD + phD) + 0.30 * TM.cos((TAU_ * u) / (lamD * 0.47) + phD * 2.3));
 
     const nodeAt = (i, j) => {
       const base = F.at(U[i] + eOf(W[j]), W[j] + dOf(U[i]));
@@ -1226,7 +1227,7 @@ export function generateCity(cfg) {
     if (!mine.length) return;
     const F = d.focus;
     let rMax = 0;
-    for (const p of COAST_M) rMax = Math.max(rMax, Math.hypot(p[0] - F[0], p[1] - F[1]));
+    for (const p of COAST_M) rMax = Math.max(rMax, TM.hypot(p[0] - F[0], p[1] - F[1]));
     rMax += d.ringPitch * 2;
     // THE CIRCUS IS A RING OF BUILDINGS ROUND A ROUNDABOUT, not a disc.
     // Emitting everything inside `circusR` as one cell made a 193 m circus into
@@ -1249,7 +1250,7 @@ export function generateCity(cfg) {
     for (let i = 2; i <= N; i++) R.push(R[i - 1] + d.ringPitch * rr(0.86, 1.16));
     const nodeAt = (i, j) => {
       const a = th0 + (j / M) * TAU_;
-      return [F[0] + R[i] * Math.cos(a) + rr(-1.4, 1.4), F[1] + R[i] * Math.sin(a) + rr(-1.4, 1.4)];
+      return [F[0] + R[i] * TM.cos(a) + rr(-1.4, 1.4), F[1] + R[i] * TM.sin(a) + rr(-1.4, 1.4)];
     };
     emitQuads(name, d, N, M, nodeAt, {
       uOf: (i) => (R[i] + R[i + 1]) / 2,
@@ -1260,7 +1261,7 @@ export function generateCity(cfg) {
     const island = [];
     for (let j = 0; j < M; j++) {
       const a = th0 + (j / M) * TAU_;
-      island.push([F[0] + plinth * Math.cos(a), F[1] + plinth * Math.sin(a)]);
+      island.push([F[0] + plinth * TM.cos(a), F[1] + plinth * TM.sin(a)]);
     }
     // `circus: true` — the monument island carries the monument, not tax lots.
     // The parcel loop skips it and the context pass turfs it; see THE CIRCUS
@@ -1319,8 +1320,8 @@ export function generateCity(cfg) {
     const jit = ((d.jitterDeg ?? 15) * 0.12 * Math.PI) / 180;
     for (let t = ext.lo + depth * rr(0.8, 1.2); t < ext.hi - depth * 0.6; t += depth * rr(0.85, 1.25)) {
       const pc = centroid(seed);
-      const cur = pc[0] * Math.cos(crossDir) + pc[1] * Math.sin(crossDir);
-      const p = [pc[0] + Math.cos(crossDir) * (t - cur), pc[1] + Math.sin(crossDir) * (t - cur)];
+      const cur = pc[0] * TM.cos(crossDir) + pc[1] * TM.sin(crossDir);
+      const p = [pc[0] + TM.cos(crossDir) * (t - cur), pc[1] + TM.sin(crossDir) * (t - cur)];
       const ang = longDir + rr(-jit, jit);
       const next = [];
       for (const s of strips) {
@@ -1343,14 +1344,14 @@ export function generateCity(cfg) {
         const frac = Math.min(0.7, Math.max(0.04, want / pa));
         const t = e.lo + e.span * frac;
         const pc = centroid(piece);
-        const cur = pc[0] * Math.cos(longDir) + pc[1] * Math.sin(longDir);
-        const p = [pc[0] + Math.cos(longDir) * (t - cur), pc[1] + Math.sin(longDir) * (t - cur)];
+        const cur = pc[0] * TM.cos(longDir) + pc[1] * TM.sin(longDir);
+        const p = [pc[0] + TM.cos(longDir) * (t - cur), pc[1] + TM.sin(longDir) * (t - cur)];
         const [a, b] = splitConvex(piece, p, crossDir + rr(-cjit, cjit));
         if (!a || !b || polygonArea([a]) < 700 || polygonArea([b]) < 700) { out.push(piece); piece = null; break; }
         // keep the end nearer the strip's start as a block, carry on with the rest
         const ca = centroid(a), cb = centroid(b);
-        const ta = ca[0] * Math.cos(longDir) + ca[1] * Math.sin(longDir);
-        const tb = cb[0] * Math.cos(longDir) + cb[1] * Math.sin(longDir);
+        const ta = ca[0] * TM.cos(longDir) + ca[1] * TM.sin(longDir);
+        const tb = cb[0] * TM.cos(longDir) + cb[1] * TM.sin(longDir);
         if (ta < tb) { out.push(a); piece = b; } else { out.push(b); piece = a; }
       }
       if (piece) out.push(piece);
@@ -1498,7 +1499,7 @@ export function generateCity(cfg) {
           const ex = sg.b[0] - sg.a[0], ey = sg.b[1] - sg.a[1], L2 = ex * ex + ey * ey || 1;
           let t = ((p[0] - sg.a[0]) * ex + (p[1] - sg.a[1]) * ey) / L2;
           t = t < 0 ? 0 : t > 1 ? 1 : t;
-          const dd = Math.hypot(p[0] - sg.a[0] - ex * t, p[1] - sg.a[1] - ey * t);
+          const dd = TM.hypot(p[0] - sg.a[0] - ex * t, p[1] - sg.a[1] - ey * t);
           if (dd < best) { best = dd; c = sg.cls; }
         }
       }
@@ -1552,19 +1553,19 @@ export function generateCity(cfg) {
         for (let i = 0; i < n; i++) {
           const a = ring[(i + n - 1) % n], b = ring[i], c = ring[(i + 1) % n];
           const v1 = [a[0] - b[0], a[1] - b[1]], v2 = [c[0] - b[0], c[1] - b[1]];
-          const l1 = Math.hypot(v1[0], v1[1]), l2 = Math.hypot(v2[0], v2[1]);
+          const l1 = TM.hypot(v1[0], v1[1]), l2 = TM.hypot(v2[0], v2[1]);
           if (l1 < 1e-6 || l2 < 1e-6) continue;
-          const ang = Math.acos(Math.max(-1, Math.min(1, (v1[0] * v2[0] + v1[1] * v2[1]) / (l1 * l2))));
+          const ang = TM.acos(Math.max(-1, Math.min(1, (v1[0] * v2[0] + v1[1] * v2[1]) / (l1 * l2))));
           if (ang < worst) { worst = ang; at = i; }
         }
         if (at < 0) break;
         const a = ring[(at + n - 1) % n], b = ring[at], c = ring[(at + 1) % n];
         const u1 = [a[0] - b[0], a[1] - b[1]], u2 = [c[0] - b[0], c[1] - b[1]];
-        const L1 = Math.hypot(u1[0], u1[1]), L2 = Math.hypot(u2[0], u2[1]);
+        const L1 = TM.hypot(u1[0], u1[1]), L2 = TM.hypot(u2[0], u2[1]);
         const bis = [u1[0] / L1 + u2[0] / L2, u1[1] / L1 + u2[1] / L2];
-        const bl = Math.hypot(bis[0], bis[1]);
+        const bl = TM.hypot(bis[0], bis[1]);
         const dir = [bis[0] / bl, bis[1] / bl];
-        const t = TIP_W / (2 * Math.tan(worst / 2));
+        const t = TIP_W / (2 * TM.tan(worst / 2));
         const lim = dir[0] * b[0] + dir[1] * b[1] + t;
         const keep = clipRingHalfPlane(ring, -dir[0], -dir[1], -lim);
         const tip = clipRingHalfPlane(ring, dir[0], dir[1], lim);
@@ -1623,8 +1624,8 @@ export function generateCity(cfg) {
               for (let e = 0; e < cell.length; e++) {
                 if (hOf(cell, e) !== 0) continue;
                 const a = cell[e], q = cell[(e + 1) % cell.length];
-                const L = Math.hypot(q[0] - a[0], q[1] - a[1]);
-                const off = Math.abs(Math.sin(Math.atan2(q[1] - a[1], q[0] - a[0]) - fr.axis));
+                const L = TM.hypot(q[0] - a[0], q[1] - a[1]);
+                const off = Math.abs(TM.sin(TM.atan2(q[1] - a[1], q[0] - a[0]) - fr.axis));
                 if (L > 0.4 * fr.L && off < 0.42) { b.oneRow = 1; break; }
               }
             }
@@ -1667,10 +1668,10 @@ export function generateCity(cfg) {
     const out = graph.map((g, i) => {
       const P = g.pts;
       // numbered from the end nearer the landing: the old town is 1
-      const rev = Math.hypot(P[0][0] - founding[0], P[0][1] - founding[1]) > Math.hypot(P[P.length - 1][0] - founding[0], P[P.length - 1][1] - founding[1]);
+      const rev = TM.hypot(P[0][0] - founding[0], P[0][1] - founding[1]) > TM.hypot(P[P.length - 1][0] - founding[0], P[P.length - 1][1] - founding[1]);
       const pts = rev ? [...P].reverse() : P;
       const cum = [0];
-      for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+      for (let k = 1; k < pts.length; k++) cum.push(cum[k - 1] + TM.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
       return { pts, cum, len: cum[cum.length - 1], major: lines[i].major, name: null };
     });
     const order = out.map((_, i) => i).sort((a, b) => (out[b].major - out[a].major) || (out[b].len - out[a].len));
@@ -1690,7 +1691,7 @@ export function generateCity(cfg) {
     const run = new Map();
     return indexNames(streets.map((s) => {
       const cum = [run.get(s.name) ?? 0];
-      for (let k = 1; k < s.pts.length; k++) cum.push(cum[k - 1] + Math.hypot(s.pts[k][0] - s.pts[k - 1][0], s.pts[k][1] - s.pts[k - 1][1]));
+      for (let k = 1; k < s.pts.length; k++) cum.push(cum[k - 1] + TM.hypot(s.pts[k][0] - s.pts[k - 1][0], s.pts[k][1] - s.pts[k - 1][1]));
       run.set(s.name, cum[cum.length - 1]);
       return { pts: s.pts, cum, len: cum[cum.length - 1], major: s.arterial, name: s.name };
     }));
@@ -1724,7 +1725,7 @@ export function generateCity(cfg) {
           const ex = b[0] - a[0], ey = b[1] - a[1], L2 = ex * ex + ey * ey || 1;
           let t = ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / L2;
           t = t < 0 ? 0 : t > 1 ? 1 : t;
-          const dd = Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t);
+          const dd = TM.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t);
           if (dd < r && (!best || dd < best.d)) {
             const side = ex * (p[1] - a[1]) - ey * (p[0] - a[0]) > 0 ? 1 : -1;
             best = { L, s: L.cum[k - 1] + t * Math.sqrt(L2), side, d: dd };
@@ -1749,7 +1750,7 @@ export function generateCity(cfg) {
       const a = lotRing[i], b = lotRing[(i + 1) % lotRing.length];
       const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       if (distToRing(mid, kerb) > 0.3) continue;
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const len = TM.hypot(b[0] - a[0], b[1] - a[1]);
       const hit = natNaming.nearest(mid, 22);
       if (hit && (!best || len > best.len)) best = { ...hit, len };
     }
@@ -1841,10 +1842,10 @@ export function generateCity(cfg) {
     let minAng = Math.PI;
     for (let i = 0; i < r.length; i++) {
       const a = r[(i - 1 + r.length) % r.length], v = r[i], c = r[(i + 1) % r.length];
-      const l1 = Math.hypot(a[0] - v[0], a[1] - v[1]), l2 = Math.hypot(c[0] - v[0], c[1] - v[1]);
+      const l1 = TM.hypot(a[0] - v[0], a[1] - v[1]), l2 = TM.hypot(c[0] - v[0], c[1] - v[1]);
       if (l1 < 1e-9 || l2 < 1e-9) continue;
       const cos = ((a[0] - v[0]) * (c[0] - v[0]) + (a[1] - v[1]) * (c[1] - v[1])) / (l1 * l2);
-      const angV = Math.acos(Math.max(-1, Math.min(1, cos)));
+      const angV = TM.acos(Math.max(-1, Math.min(1, cos)));
       if (angV < minAng) minAng = angV;
     }
     // NARROWER THAN ONE LOT, AT ANY LENGTH. Under the 8 m stake floor no cut
@@ -1933,9 +1934,9 @@ export function generateCity(cfg) {
     for (let i = 0; i < n; i++) {
       const a = r[(i + n - 1) % n], b = r[i], c = r[(i + 1) % n];
       const v1x = a[0] - b[0], v1y = a[1] - b[1], v2x = c[0] - b[0], v2y = c[1] - b[1];
-      const l1 = Math.hypot(v1x, v1y), l2 = Math.hypot(v2x, v2y);
+      const l1 = TM.hypot(v1x, v1y), l2 = TM.hypot(v2x, v2y);
       if (l1 < 0.5 || l2 < 0.5) continue;
-      m = Math.min(m, (Math.acos(Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2)))) * 180) / Math.PI);
+      m = Math.min(m, (TM.acos(Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2)))) * 180) / Math.PI);
     }
     return m;
   }
@@ -2033,8 +2034,8 @@ export function generateCity(cfg) {
     let best = null;
     for (let i = 0; i < ring.length; i++) {
       const a = ring[i], b = ring[(i + 1) % ring.length];
-      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-6) continue;
-      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      if (TM.hypot(b[0] - a[0], b[1] - a[1]) < 1e-6) continue;
+      const ang = TM.atan2(b[1] - a[1], b[0] - a[0]);
       const e1 = extentAlong(ring, ang), e2 = extentAlong(ring, ang + Math.PI / 2);
       const area = e1.span * e2.span;
       if (!best || area < best.area) {
@@ -2066,9 +2067,9 @@ export function generateCity(cfg) {
     for (let i = 0; i < n; i++) {
       const a = r[(i + n - 1) % n], b = r[i], c = r[(i + 1) % n];
       const v1x = a[0] - b[0], v1y = a[1] - b[1], v2x = c[0] - b[0], v2y = c[1] - b[1];
-      const l1 = Math.hypot(v1x, v1y), l2b = Math.hypot(v2x, v2y);
+      const l1 = TM.hypot(v1x, v1y), l2b = TM.hypot(v2x, v2y);
       if (l1 < 1e-9 || l2b < 1e-9) continue;
-      if ((v1x * v2x + v1y * v2y) / (l1 * l2b) > Math.cos((22 * Math.PI) / 180)) return false;
+      if ((v1x * v2x + v1y * v2y) / (l1 * l2b) > TM.cos((22 * Math.PI) / 180)) return false;
     }
     return true;
   };
@@ -2080,8 +2081,8 @@ export function generateCity(cfg) {
     for (let i = 0; i < n; i++) {
       const a = r[(i + n - 1) % n], b = r[i], c = r[(i + 1) % n];
       const v1x = a[0] - b[0], v1y = a[1] - b[1], v2x = c[0] - b[0], v2y = c[1] - b[1];
-      const l1 = Math.hypot(v1x, v1y), l2 = Math.hypot(v2x, v2y);
-      if (l1 > 1e-9 && l2 > 1e-9 && (v1x * v2x + v1y * v2y) / (l1 * l2) > Math.cos((22 * Math.PI) / 180)) return false;
+      const l1 = TM.hypot(v1x, v1y), l2 = TM.hypot(v2x, v2y);
+      if (l1 > 1e-9 && l2 > 1e-9 && (v1x * v2x + v1y * v2y) / (l1 * l2) > TM.cos((22 * Math.PI) / 180)) return false;
     }
     return true;
   };
@@ -2091,7 +2092,7 @@ export function generateCity(cfg) {
     if (at <= e.lo + 0.5 || at >= e.hi - 0.5) return null;
     const [a, b] = splitConvex(ring, pointAt(ring, dir, (at - e.lo) / e.span), cutDir);
     if (!a || !b) return null;
-    const ca = centroid(a), cdx = Math.cos(dir), cdy = Math.sin(dir);
+    const ca = centroid(a), cdx = TM.cos(dir), cdy = TM.sin(dir);
     return ca[0] * cdx + ca[1] * cdy < at ? [a, b] : [b, a];
   }
   /**
@@ -2181,9 +2182,9 @@ export function generateCity(cfg) {
       for (let i = 0; i < n; i++) {
         const a = r[(i + n - 1) % n], b = r[i], c = r[(i + 1) % n];
         const v1x = a[0] - b[0], v1y = a[1] - b[1], v2x = c[0] - b[0], v2y = c[1] - b[1];
-        const l1 = Math.hypot(v1x, v1y), l2 = Math.hypot(v2x, v2y);
+        const l1 = TM.hypot(v1x, v1y), l2 = TM.hypot(v2x, v2y);
         if (l1 < 1e-9 || l2 < 1e-9) continue;
-        const ang = Math.acos(Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2))));
+        const ang = TM.acos(Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (l1 * l2))));
         if (ang < best) { best = ang; hit = i; }
       }
       // 23, not 22: a point a hair under the stake rule must not survive on
@@ -2191,14 +2192,14 @@ export function generateCity(cfg) {
       if (hit < 0 || best >= (23 * Math.PI) / 180) return r;
       const a = r[(hit + n - 1) % n], b = r[hit], c = r[(hit + 1) % n];
       const u1 = [a[0] - b[0], a[1] - b[1]], u2 = [c[0] - b[0], c[1] - b[1]];
-      const n1 = Math.hypot(...u1), n2 = Math.hypot(...u2);
+      const n1 = TM.hypot(...u1), n2 = TM.hypot(...u2);
       const bis = [u1[0] / n1 + u2[0] / n2, u1[1] / n1 + u2[1] / n2];
-      const bl = Math.hypot(...bis) || 1;
-      const t = Math.max(6, 5 / Math.tan(best / 2));
+      const bl = TM.hypot(...bis) || 1;
+      const t = Math.max(6, 5 / TM.tan(best / 2));
       const p = [b[0] + (bis[0] / bl) * t, b[1] + (bis[1] / bl) * t];
-      const [x, y] = splitConvex(r, p, Math.atan2(bis[1], bis[0]) + Math.PI / 2);
+      const [x, y] = splitConvex(r, p, TM.atan2(bis[1], bis[0]) + Math.PI / 2);
       if (!x || !y) return r;
-      const keep = inRing(b, x) || x.some((q) => Math.hypot(q[0] - b[0], q[1] - b[1]) < 1e-6) ? y : x;
+      const keep = inRing(b, x) || x.some((q) => TM.hypot(q[0] - b[0], q[1] - b[1]) < 1e-6) ? y : x;
       if (polygonArea([keep]) < polygonArea([r]) * 0.5) return r;
       r = keep;
     }
@@ -2377,11 +2378,11 @@ export function generateCity(cfg) {
   /** The rank (0..1) of a standard normal draw (Abramowitz & Stegun 26.2.17). */
   const normCdf = (z) => {
     const t = 1 / (1 + 0.2316419 * Math.abs(z));
-    const d = 0.3989422804 * Math.exp((-z * z) / 2);
+    const d = 0.3989422804 * TM.exp((-z * z) / 2);
     const p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
     return z > 0 ? 1 - p : p;
   };
-  const gauss2 = () => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
+  const gauss2 = () => Math.sqrt(-2 * TM.log(1 - rand())) * TM.cos(2 * Math.PI * rand());
   /** The real building, of this neighbourhood and lot size, at rank `u` of its floors: [floors, FAR x100, year, use]. */
   const recordFor = (stock, lotArea, u) => {
     let b = 0;
@@ -2404,17 +2405,17 @@ export function generateCity(cfg) {
     for (let i = 0; i < lotRing.length; i++) {
       if (party[i]) continue;
       const a = lotRing[i], b = lotRing[(i + 1) % lotRing.length];
-      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const l = TM.hypot(b[0] - a[0], b[1] - a[1]);
       if (l > fl) { fl = l; fi = i; }
     }
     if (fi < 0) return null;
     const fa = lotRing[fi], fb = lotRing[(fi + 1) % lotRing.length];
     const ux = (fb[0] - fa[0]) / fl, uy = (fb[1] - fa[1]) / fl;
-    const depth = extentAlong(lotRing, Math.atan2(uy, ux) + Math.PI / 2).span;
+    const depth = extentAlong(lotRing, TM.atan2(uy, ux) + Math.PI / 2).span;
     const rear = lotRing.map((a, i) => {
       if (!party[i]) return false;
       const b = lotRing[(i + 1) % lotRing.length];
-      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const l = TM.hypot(b[0] - a[0], b[1] - a[1]);
       if (l < 1e-6) return false;
       const cos = Math.abs(((b[0] - a[0]) * ux + (b[1] - a[1]) * uy) / l);
       const mx = (a[0] + b[0]) / 2 - fa[0], my = (a[1] + b[1]) / 2 - fa[1];
@@ -2445,9 +2446,9 @@ export function generateCity(cfg) {
     for (let i = 0; i < n; i++) {
       const a = ring[(i + n - 1) % n], b = ring[i], c = ring[(i + 1) % n];
       const v1 = [a[0] - b[0], a[1] - b[1]], v2 = [c[0] - b[0], c[1] - b[1]];
-      const l1 = Math.hypot(...v1), l2 = Math.hypot(...v2);
+      const l1 = TM.hypot(...v1), l2 = TM.hypot(...v2);
       if (l1 < 1e-9 || l2 < 1e-9) continue;
-      const ang = Math.acos(Math.max(-1, Math.min(1, (v1[0] * v2[0] + v1[1] * v2[1]) / (l1 * l2))));
+      const ang = TM.acos(Math.max(-1, Math.min(1, (v1[0] * v2[0] + v1[1] * v2[1]) / (l1 * l2))));
       if (ang <= (150 * Math.PI) / 180) out.push(b);
     }
     return out;
@@ -2461,10 +2462,10 @@ export function generateCity(cfg) {
     const runs = [];
     for (let i = 0; i < lotRing.length; i++) {
       const a = lotRing[i], b = lotRing[(i + 1) % lotRing.length];
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const len = TM.hypot(b[0] - a[0], b[1] - a[1]);
       if (len < 0.5) continue;
       if (distToRing([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], blockRing) > 0.35) continue;
-      let ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      let ang = TM.atan2(b[1] - a[1], b[0] - a[0]);
       if (ang < 0) ang += Math.PI;
       if (ang >= Math.PI) ang -= Math.PI;
       const hit = runs.find((r) => Math.min(Math.abs(r.ang - ang), Math.PI - Math.abs(r.ang - ang)) < 0.21);
@@ -2645,7 +2646,7 @@ export function generateCity(cfg) {
     // about the cap: raising it is a claim about what this city's densest
     // district is, and it should move with a named precedent rather than to
     // make a mean come out right.
-    const headroom = 2.4 + 9.4 * Math.pow(heat, 2.5);
+    const headroom = 2.4 + 9.4 * TM.pow(heat, 2.5);
     return Math.round(Math.max(2.4, Math.min(38, typFar * headroom)) * 10) / 10;
   };
 
@@ -2665,7 +2666,7 @@ export function generateCity(cfg) {
     return { z, commfar: far, resfar: far };
   }
   function vacancyP(name, heat) {
-    const edge = Math.pow(1 - heat, 1.5);
+    const edge = TM.pow(1 - heat, 1.5);
     // THE MULTIPLIER GOES OUTSIDE THE ORIGINAL CLAMP, and that ordering is the
     // whole point. Folding it inside and widening the floor from 0.2 to 0.06
     // changed the DEFAULT town — the 0.2 was binding on core and resi lots at
@@ -2742,7 +2743,7 @@ export function generateCity(cfg) {
         const L2 = ex * ex + ey * ey;
         let t = L2 > 1e-12 ? ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / L2 : 0;
         t = t < 0 ? 0 : t > 1 ? 1 : t;
-        best = Math.min(best, Math.max(0, Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t) - w / 2));
+        best = Math.min(best, Math.max(0, TM.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t) - w / 2));
       }
     }
     return Number.isFinite(best) ? best : 9999;
@@ -2764,7 +2765,7 @@ export function generateCity(cfg) {
     let ave = false, front = 0;
     lotRing.forEach((a, i) => {
       const b = lotRing[(i + 1) % lotRing.length], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const len = TM.hypot(b[0] - a[0], b[1] - a[1]);
       if (len > front && distToRing(m, street) < 0.35) { front = len; ave = corridorDist(m) < 2; }
     });
     const sf = lotArea * (rec[1] / 100), n = HAND.shopSf.length + 1;
@@ -2844,7 +2845,7 @@ export function generateCity(cfg) {
   // or more of their land as surface parking; 8% is the floor here, which also
   // keeps the player a handful of prime sites in the centre.
   const SETTLE_INFILL = 0.08;
-  const settleP = (sc) => SETTLE_INFILL + (0.97 - SETTLE_INFILL) / (1 + Math.exp(-(sc - settleFrontier) / SETTLE_W));
+  const settleP = (sc) => SETTLE_INFILL + (0.97 - SETTLE_INFILL) / (1 + TM.exp(-(sc - settleFrontier) / SETTLE_W));
   if (PLAN_V >= 3) {
     const h32 = (str) => { let x = 2166136261; for (let i = 0; i < str.length; i++) { x ^= str.charCodeAt(i); x = Math.imul(x, 16777619); } x ^= x >>> 13; x = Math.imul(x, 0x5bd1e995); x ^= x >>> 15; return (x >>> 0) / 4294967296; };
     const rows = [];
@@ -3489,7 +3490,7 @@ export function generateCity(cfg) {
     // that is the brown box in the screenshot. Two parapets on the water
     // cuts are what a street crossing actually shows.
     const t = ((br.deg ?? 0) * Math.PI) / 180;
-    const ux = Math.cos(t), uy = Math.sin(t);
+    const ux = TM.cos(t), uy = TM.sin(t);
     const along = Math.max(2, (br.w ?? 16) / 2 - 0.35);
     const h = br.h ?? 11;
     addDeco(rect(br.cx + ux * along, br.cy + uy * along, 0.5, h, br.deg), 1.05, 0, "bridgerail");
@@ -3511,7 +3512,7 @@ export function generateCity(cfg) {
     if (cfg.lighthouse) return cfg.lighthouse;
     let best = COAST_M[0], bd = 0;
     for (const p2 of COAST_M) {
-      const d2 = Math.hypot(p2[0], p2[1]);
+      const d2 = TM.hypot(p2[0], p2[1]);
       if (d2 > bd) { bd = d2; best = p2; }
     }
     return best;
@@ -3521,7 +3522,7 @@ export function generateCity(cfg) {
     const oct = [];
     for (let k = 0; k < 8; k++) {
       const a2 = (k / 8) * Math.PI * 2;
-      oct.push([lx + 3.1 * Math.cos(a2), ly + 3.1 * Math.sin(a2)]);
+      oct.push([lx + 3.1 * TM.cos(a2), ly + 3.1 * TM.sin(a2)]);
     }
     // A TOWER TAPERS. Fifteen metres of straight octagon with a shed beside it
     // is a navigation mark; what a harbour town actually has on its headland
@@ -3590,7 +3591,7 @@ export function generateCity(cfg) {
     for (let i = 0; i < r.length; i++) {
       const a = r[i], bb = r[(i + 1) % r.length];
       const dx = bb[0] - a[0], dy = bb[1] - a[1];
-      const len = Math.hypot(dx, dy);
+      const len = TM.hypot(dx, dy);
       if (len < 26) continue;                          // too short to be a street
       const ux = dx / len, uy = dy / len;
       // outward normal: away from the block's middle
@@ -3628,7 +3629,7 @@ export function generateCity(cfg) {
   // test still dashed a chord that merely nicked the creek or the Common;
   // walk the edge.
   const edgeClear = (a, c) => {
-    const len = Math.hypot(c[0] - a[0], c[1] - a[1]);
+    const len = TM.hypot(c[0] - a[0], c[1] - a[1]);
     const steps = Math.max(2, Math.ceil(len / 8));
     for (let k = 0; k <= steps; k++) {
       const t = k / steps;
@@ -3644,7 +3645,7 @@ export function generateCity(cfg) {
     if (Math.abs(ringArea(r)) < 380) continue;
     for (let i = 0; i < r.length; i++) {
       const a = r[i], c = r[(i + 1) % r.length];
-      const len = Math.hypot(c[0] - a[0], c[1] - a[1]);
+      const len = TM.hypot(c[0] - a[0], c[1] - a[1]);
       if (len < 20) continue;
       const k = edgeKey(a, c);
       if (centerSeen.has(k)) continue;
@@ -3672,7 +3673,7 @@ export function generateCity(cfg) {
         //    halfway across THAT, and its width is all of it — the centre line
         //    used to sit on the cell edge with the park side's 12 m left as
         //    unmarked asphalt.
-        const L = Math.hypot(c[0] - a[0], c[1] - a[1]);
+        const L = TM.hypot(c[0] - a[0], c[1] - a[1]);
         let nx = -(c[1] - a[1]) / L, ny = (c[0] - a[0]) / L;
         if (ringDist([mid[0] + nx, mid[1] + ny], b.inset) < ringDist([mid[0] - nx, mid[1] - ny], b.inset)) { nx = -nx; ny = -ny; }
         if (DIAG_M.some((rd) => inRing([mid[0] + nx * 2.5, mid[1] + ny * 2.5], rd))) continue;
@@ -3764,7 +3765,7 @@ export function generateCity(cfg) {
     for (let i = 0; i < n; i++) {
       const a = r[i], q = r[(i + 1) % n];
       const dx = q[0] - a[0], dy = q[1] - a[1];
-      const L = Math.hypot(dx, dy) || 1;
+      const L = TM.hypot(dx, dy) || 1;
       const ux = dx / L, uy = dy / L;
       let nx = -uy, ny = ux;
       const mx = (a[0] + q[0]) / 2, my = (a[1] + q[1]) / 2;
@@ -3795,7 +3796,7 @@ export function generateCity(cfg) {
       const turnsOut = e1.nx * e0.ux + e1.ny * e0.uy > 0;
       if (turnsOut && (e0.sw > 0 || e1.sw > 0)) {
         // rounded kerb: an arc about the lot corner from one normal to the next
-        const a0 = Math.atan2(e0.ny, e0.nx), a1 = Math.atan2(e1.ny, e1.nx);
+        const a0 = TM.atan2(e0.ny, e0.nx), a1 = TM.atan2(e1.ny, e1.nx);
         let da = a1 - a0;
         while (da > Math.PI) da -= 2 * Math.PI;
         while (da < -Math.PI) da += 2 * Math.PI;
@@ -3804,7 +3805,7 @@ export function generateCity(cfg) {
           const t = k / steps;
           const ang = a0 + da * t;
           const s = e0.sw + (e1.sw - e0.sw) * t;
-          outer.push([p[0] + Math.cos(ang) * s, p[1] + Math.sin(ang) * s]);
+          outer.push([p[0] + TM.cos(ang) * s, p[1] + TM.sin(ang) * s]);
         }
       } else {
         // inside corner: where the two offset kerb lines meet, capped so a
@@ -3814,7 +3815,7 @@ export function generateCity(cfg) {
         const den = e0.ux * e1.uy - e0.uy * e1.ux;
         const t = ((px1 - px0) * e1.uy - (py1 - py0) * e1.ux) / den;
         const ix = px0 + e0.ux * t, iy = py0 + e0.uy * t;
-        if (Math.hypot(ix - p[0], iy - p[1]) < 3 * Math.max(e0.sw, e1.sw, 0.5)) outer.push([ix, iy]);
+        if (TM.hypot(ix - p[0], iy - p[1]) < 3 * Math.max(e0.sw, e1.sw, 0.5)) outer.push([ix, iy]);
         else { outer.push([px0, py0]); outer.push([px1, py1]); }
       }
     }
@@ -3945,7 +3946,7 @@ export function generateCity(cfg) {
         const k = edgeKey(a, c);
         if (seenX.has(k)) continue;
         seenX.add(k);
-        const len = Math.hypot(c[0] - a[0], c[1] - a[1]);
+        const len = TM.hypot(c[0] - a[0], c[1] - a[1]);
         if (len < 8) continue;
         const ux = (c[0] - a[0]) / len, uy = (c[1] - a[1]) / len;
         const steps = Math.ceil(len);
@@ -3998,7 +3999,7 @@ export function generateCity(cfg) {
       if (!r || r.length < 3 || Math.abs(ringArea(r)) < 380) continue;
       for (let i = 0; i < r.length; i++) {
         const a = r[i], c = r[(i + 1) % r.length];
-        const len = Math.hypot(c[0] - a[0], c[1] - a[1]);
+        const len = TM.hypot(c[0] - a[0], c[1] - a[1]);
         if (len < 20) continue;
         const k = edgeKey(a, c);
         if (seenE.has(k)) continue;
@@ -4061,7 +4062,7 @@ export function generateCity(cfg) {
       used.add(i);
       // a street that meets the water at a glancing angle would need a skew
       // bridge longer than the channel is wide several times over: it stops at the bank
-      if (Math.hypot(to[0] - e.p[0], to[1] - e.p[1]) > 90) continue;
+      if (TM.hypot(to[0] - e.p[0], to[1] - e.p[1]) > 90) continue;
       if (inPark(e.p) || inPark(to)) continue;
       // one bridge to a street: two in line within a few metres are the same crossing
       const mx = (e.p[0] + to[0]) / 2, my = (e.p[1] + to[1]) / 2;
@@ -4070,7 +4071,7 @@ export function generateCity(cfg) {
         const d = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
         return d(p1, p2, p3) * d(p1, p2, p4) < 0 && d(p3, p4, p1) * d(p3, p4, p2) < 0;
       };
-      if (laid.some((q) => Math.hypot(q.m[0] - mx, q.m[1] - my) < 18 || cross(q.a, q.b, e.p, to))) continue;
+      if (laid.some((q) => TM.hypot(q.m[0] - mx, q.m[1] - my) < 18 || cross(q.a, q.b, e.p, to))) continue;
       laid.push({ m: [mx, my], a: e.p, b: to });
       crossingFeatures.push({
         type: "Feature",
@@ -4137,7 +4138,7 @@ export function generateCity(cfg) {
   const pondFeatures = [];
   const plant = (p) => { if (p && !inWater(p)) treeFeatures.push(p); };
   const drySeg = (a, b) => {
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const len = TM.hypot(b[0] - a[0], b[1] - a[1]);
     const steps = Math.max(2, Math.ceil(len / 8));
     for (let k = 0; k <= steps; k++) {
       const t = k / steps;
@@ -4170,12 +4171,12 @@ export function generateCity(cfg) {
         walkDry([c, walk[Math.floor(walk.length / 2)]]);
       }
       const ang = ((cfg.parks[pi]?.deg ?? 0) * Math.PI) / 180;
-      const ux = Math.cos(ang), uy = Math.sin(ang);
+      const ux = TM.cos(ang), uy = TM.sin(ang);
       const vx = -uy, vy = ux;
       for (let i = -4; i <= 4; i++) {
         for (let j = -3; j <= 3; j++) {
           const p = [c[0] + ux * i * 14 + vx * j * 11, c[1] + uy * i * 14 + vy * j * 11];
-          if (inRing(p, green) && Math.hypot(p[0] - c[0], p[1] - c[1]) > 16) plant(p);
+          if (inRing(p, green) && TM.hypot(p[0] - c[0], p[1] - c[1]) > 16) plant(p);
         }
       }
       if (!inWater(c)) {
@@ -4195,7 +4196,7 @@ export function generateCity(cfg) {
         for (let y = minY; y < maxY; y += 18) {
           const p = [x + rr(-3, 3), y + rr(-3, 3)];
           if (!inRing(p, green)) continue;
-          if (Math.hypot(p[0] - c[0], p[1] - c[1]) > Math.min(maxX - minX, maxY - minY) * 0.38 && rand() < 0.18) {
+          if (TM.hypot(p[0] - c[0], p[1] - c[1]) > Math.min(maxX - minX, maxY - minY) * 0.38 && rand() < 0.18) {
             plant(p);
           }
         }
@@ -4210,7 +4211,7 @@ export function generateCity(cfg) {
       const ang = cfg.parks[pi]?.deg ?? 0;
       for (let k = 0; k < 6; k++) {
         const a = (k / 6) * Math.PI * 2 + 0.2;
-        const sx = c[0] + Math.cos(a) * 16, sy = c[1] + Math.sin(a) * 16;
+        const sx = c[0] + TM.cos(a) * 16, sy = c[1] + TM.sin(a) * 16;
         if (!inRing([sx, sy], green) || inWater([sx, sy])) continue;
         addDeco(rect(sx, sy, 6.5, 4.2, ang + k * 30), 3.1, 0, "shed");
         addDeco(rect(sx, sy, 7.4, 5.0, ang + k * 30), 4.4, 3.1, "civicroof");
@@ -4226,7 +4227,7 @@ export function generateCity(cfg) {
       // the allée: paired trees marching along the promenade
       for (let i = 0; i < walk.length; i++) {
         const a = walk[i], b = walk[(i + 1) % walk.length];
-        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const len = TM.hypot(b[0] - a[0], b[1] - a[1]);
         for (let d = 4; d < len; d += rr(8, 12)) {
           const t = d / len;
           const px = a[0] + (b[0] - a[0]) * t, py = a[1] + (b[1] - a[1]) * t;
@@ -4247,9 +4248,9 @@ export function generateCity(cfg) {
       const rel = [];
       for (let k = 0; k < 18; k++) {
         const a2 = (k / 18) * Math.PI * 2;
-        const wob = 1 + 0.14 * Math.sin(a2 * 3 + tilt * 5);
-        const ex = rA * Math.cos(a2) * wob, ey = rB * Math.sin(a2) * wob;
-        rel.push([ex * Math.cos(tilt) - ey * Math.sin(tilt), ex * Math.sin(tilt) + ey * Math.cos(tilt)]);
+        const wob = 1 + 0.14 * TM.sin(a2 * 3 + tilt * 5);
+        const ex = rA * TM.cos(a2) * wob, ey = rB * TM.sin(a2) * wob;
+        rel.push([ex * TM.cos(tilt) - ey * TM.sin(tilt), ex * TM.sin(tilt) + ey * TM.cos(tilt)]);
       }
       const ringAt = (q) => rel.map(([ex, ey]) => [q[0] + ex, q[1] + ey]);
       // Same rr() count on every path. A pond that the race already occupies
@@ -4283,7 +4284,7 @@ export function generateCity(cfg) {
         const p = [x + rr(-4, 4), y + rr(-4, 4)];
         if (!inRing(p, green)) continue;
         if (pondFeatures.some((pd) => inRing(p, pd))) continue;
-        const dc = Math.hypot(p[0] - c[0], p[1] - c[1]);
+        const dc = TM.hypot(p[0] - c[0], p[1] - c[1]);
         const edge = Math.min(maxX - minX, maxY - minY) / 2;
         // dense near the corners and edges, sparse across the lawn
         const pTree = dc > edge * 0.62 ? 0.62 : dc > edge * 0.38 ? 0.26 : 0.05;
@@ -4296,7 +4297,7 @@ export function generateCity(cfg) {
   for (const ring of STREAMS_M) {
     for (let i = 0; i < ring.length; i++) {
       const a = ring[i], b = ring[(i + 1) % ring.length];
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const len = TM.hypot(b[0] - a[0], b[1] - a[1]) || 1;
       for (let d = 4; d < len; d += 9 + drand() * 7) {
         if (drand() > 0.55) continue;
         const t = d / len;
@@ -4338,7 +4339,7 @@ export function generateCity(cfg) {
       addDeco(rect(c[0], c[1], 24, 12, ang), 11.5, 0, "civic");
       addDeco(rect(c[0], c[1], 25.4, 13.2, ang), 13.2, 11.5, "civicroof");
       const t2 = (ang * Math.PI) / 180;
-      const tx = c[0] - 13 * Math.cos(t2), ty = c[1] - 13 * Math.sin(t2);
+      const tx = c[0] - 13 * TM.cos(t2), ty = c[1] - 13 * TM.sin(t2);
       addDeco(rect(tx, ty, 7.4, 7.4, ang), 26, 0, "civic");         // tower
       addDeco(rect(tx, ty, 6.4, 6.4, ang), 31.5, 26, "civic");      // belfry
       addDeco(rect(tx, ty, 4.6, 4.6, ang + 45), 37, 31.5, "civicroof");
@@ -4365,7 +4366,7 @@ export function generateCity(cfg) {
     const c = centroid(st.ring);
     const ang = drr(0, 360);
     const t = (ang * Math.PI) / 180;
-    const mx = c[0] + Math.cos(t) * 8, my = c[1] + Math.sin(t) * 8;
+    const mx = c[0] + TM.cos(t) * 8, my = c[1] + TM.sin(t) * 8;
     if (!inRing([mx, my], st.ring)) continue;
     addDeco(rect(mx, my, 14, 10, ang), 8.5, 0, "civic");
     addDeco(rect(mx, my, 15.2, 11.2, ang), 11.2, 8.5, "civicroof");
@@ -4374,7 +4375,7 @@ export function generateCity(cfg) {
     let best = null, bd = Infinity;
     for (const ring of PARKS_M) {
       const c = centroid(ring);
-      const d = Math.hypot(c[0] - s.xy[0], c[1] - s.xy[1]);
+      const d = TM.hypot(c[0] - s.xy[0], c[1] - s.xy[1]);
       if (d < bd) { bd = d; best = { ring, c }; }
     }
     if (!best || bd > 90) continue;
@@ -4410,7 +4411,7 @@ export function generateCity(cfg) {
         const c = centroid(host);
         const oct = (r) => Array.from({ length: 10 }, (_, k) => {
           const a = (k / 10) * Math.PI * 2;
-          return [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)];
+          return [c[0] + r * TM.cos(a), c[1] + r * TM.sin(a)];
         });
         addDeco(oct(11), 22, 0, "silo");
         addDeco(oct(12), 24, 22, "siloroof");
@@ -4421,7 +4422,7 @@ export function generateCity(cfg) {
       const c = st.xy;
       const oct = (r) => Array.from({ length: 12 }, (_, k) => {
         const a = (k / 12) * Math.PI * 2;
-        return [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)];
+        return [c[0] + r * TM.cos(a), c[1] + r * TM.sin(a)];
       });
       addDeco(oct(16), 8.5, 0, "shed");
       addDeco(oct(17.5), 11, 8.5, "civicroof");
@@ -4458,8 +4459,7 @@ export function generateCity(cfg) {
     // dearest ground, which is how the tallest building in a city actually
     // gets chosen — and it is tallest by a third, not by three per cent,
     // because that is the difference between a landmark and a tall building.
-    const site = builtLots.filter((x) => x.areaM2 > 400)
-      .sort((a, b) => (b.h ** 2 * Math.sqrt(b.areaM2)) - (a.h ** 2 * Math.sqrt(a.areaM2)))[0];
+    const site = TM.sortBy(builtLots.filter((x) => x.areaM2 > 400), (x) => -(TM.pow(x.h, 2) * Math.sqrt(x.areaM2)))[0];
     if (site) {
       const tallest = builtLots.reduce((m, x) => Math.max(m, x.floors), 0);
       // Tallest by a third, and capped: this is a harbour town with a
@@ -4532,8 +4532,8 @@ export function generateCity(cfg) {
   const railFeatures = [];
   for (let i = 0; i < innerRing.length; i++) {
     const a = innerRing[i], b = innerRing[(i + 1) % innerRing.length];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const ang = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+    const len = TM.hypot(b[0] - a[0], b[1] - a[1]);
+    const ang = (TM.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
     // innerRing came out of offsetInward, which is one output vertex per input
     // vertex, so COAST_M[i] is this vertex's own point on the shoreline. Walk
     // BOTH edges together — holding q at the segment's start vertex made the
@@ -4576,7 +4576,7 @@ export function generateCity(cfg) {
       let run = [];
       for (let i = 0; i < line.length - 1; i++) {
         const a = line[i], b = line[i + 1];
-        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const len = TM.hypot(b[0] - a[0], b[1] - a[1]);
         const steps = Math.max(1, Math.ceil(len / 1.5));
         let prev = a, prevDry = dry(a);
         if (prevDry && !run.length) run.push(a);
@@ -4624,7 +4624,7 @@ export function generateCity(cfg) {
   // grow; on a plain seam street they stay the paired rows down its edges.
   (cfg.diagonals ?? []).forEach((d, k) => {
     const t2 = (d.deg * Math.PI) / 180;
-    const ux = Math.cos(t2), uy = Math.sin(t2);
+    const ux = TM.cos(t2), uy = TM.sin(t2);
     const nx2 = -uy, ny2 = ux;
     const med = DIAG_MED[k];
     const off = med ? Math.max(0.9, med / 2 - 1.8) : d.h / 2 - 2.2;
@@ -4672,9 +4672,9 @@ export function generateCity(cfg) {
   for (const line of pathFeatures) {
     for (let i = 0; i < line.length - 1; i++) {
       const a = line[i], b = line[i + 1];
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const len = TM.hypot(b[0] - a[0], b[1] - a[1]);
       if (len < 9) continue;
-      const ang = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+      const ang = (TM.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
       const nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len;
       for (let d = rr(5, 12); d < len - 4; d += rr(22, 38)) {
         const t = d / len;
@@ -4696,11 +4696,11 @@ export function generateCity(cfg) {
     const p = innerRing[i], q = COAST_M[i % COAST_M.length];
     if (rand() > 0.34) continue;
     const sx = q[0] - p[0], sy = q[1] - p[1];
-    const sl = Math.hypot(sx, sy) || 1;
+    const sl = TM.hypot(sx, sy) || 1;
     // local +Y must point out to sea, so the bearing is the seaward one less 90°
     benchFeatures.push({
       p: [p[0] + sx * 0.34, p[1] + sy * 0.34],
-      r: (Math.atan2(sy / sl, sx / sl) * 180) / Math.PI - 90,
+      r: (TM.atan2(sy / sl, sx / sl) * 180) / Math.PI - 90,
     });
   }
 
@@ -4716,9 +4716,9 @@ export function generateCity(cfg) {
   const coveAt = cfg.plan?.cove ?? harbourAt;
   const headAt = cfg.plan?.headland ?? (cfg.lighthouse || null) ?? harbourAt;
   const shoreKindAt = (p) => {
-    const dH = Math.hypot(p[0] - harbourAt[0], p[1] - harbourAt[1]);
-    const dC = Math.hypot(p[0] - coveAt[0], p[1] - coveAt[1]);
-    const dL = Math.hypot(p[0] - headAt[0], p[1] - headAt[1]);
+    const dH = TM.hypot(p[0] - harbourAt[0], p[1] - harbourAt[1]);
+    const dC = TM.hypot(p[0] - coveAt[0], p[1] - coveAt[1]);
+    const dL = TM.hypot(p[0] - headAt[0], p[1] - headAt[1]);
     if (dH <= dC && dH <= dL && dH < 420) return "seawall";
     if (dC <= dH && dC <= dL && dC < 380) return "marsh";
     if (dL <= dH && dL <= dC && dL < 280) return "rock";
@@ -4731,7 +4731,7 @@ export function generateCity(cfg) {
     const kind = shoreKindAt(a);
     const midp = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     const dx = b[0] - a[0], dy = b[1] - a[1];
-    const L = Math.hypot(dx, dy) || 1;
+    const L = TM.hypot(dx, dy) || 1;
     let nx = dy / L, ny = -dx / L;
     const c0 = centroid(COAST_M);
     if ((midp[0] - c0[0]) * nx + (midp[1] - c0[1]) * ny > 0) { nx = -nx; ny = -ny; }
@@ -4890,7 +4890,7 @@ export function generateCity(cfg) {
     for (let i = 0; i < n; i++) {
       const a = ring[i], b = ring[(i + 1) % n];
       const ex = b[0] - a[0], ey = b[1] - a[1];
-      const L = Math.hypot(ex, ey) || 1;
+      const L = TM.hypot(ex, ey) || 1;
       outN.push(ccw ? [ey / L, -ex / L] : [-ey / L, ex / L]);
     }
     // reach just past the kerb line so the frame meets the painted green with
@@ -4908,7 +4908,7 @@ export function generateCity(cfg) {
       // sharpest park corners — the sliver past the cap is paveland anyway)
       const [ox2, oy2] = outN[(i + 1) % n];
       const mx = ox + ox2, my = oy + oy2;
-      const mL = Math.hypot(mx, my);
+      const mL = TM.hypot(mx, my);
       if (mL < 1e-6 || ox * ox2 + oy * oy2 > 0.9994) continue;
       const miter = Math.min(PARK_CLEAR * 3, (PARK_CLEAR * 2) / mL);
       apronPaintM.push([
@@ -5110,7 +5110,7 @@ export function generateCity(cfg) {
             // what a footbridge actually has to span from pavement to pavement
             cw: (() => {
               const t = ((br.deg ?? 0) * Math.PI) / 180;
-              const ux = Math.cos(t), uy = Math.sin(t);
+              const ux = TM.cos(t), uy = TM.sin(t);
               const inCut = (p) => CUT_M.some((r) => inRing(p, r)) || inChannel(p);
               let lo = 0, hi = 0;
               while (lo < 60 && inCut([br.cx - uy * lo, br.cy + ux * lo])) lo += 0.5;
@@ -5119,7 +5119,7 @@ export function generateCity(cfg) {
             })(),
             rw: (() => {
               const t = ((br.deg ?? 0) * Math.PI) / 180;
-              const ux = Math.cos(t), uy = Math.sin(t);
+              const ux = TM.cos(t), uy = TM.sin(t);
               let best = 0;
               for (const sgn of [-1, 1]) {
                 for (let d = (br.w ?? 16) / 2; d < (br.w ?? 16) / 2 + 12; d += 1.5) {
@@ -5213,10 +5213,10 @@ export function generateCity(cfg) {
       // recut the lots, just stop drawing asphalt on the lawn.
       ...(cfg.diagonals ?? []).flatMap((d, i) => {
         const t = (d.deg * Math.PI) / 180;
-        const a = [d.cx - (d.w / 2) * Math.cos(t), d.cy - (d.w / 2) * Math.sin(t)];
-        const b = [d.cx + (d.w / 2) * Math.cos(t), d.cy + (d.w / 2) * Math.sin(t)];
+        const a = [d.cx - (d.w / 2) * TM.cos(t), d.cy - (d.w / 2) * TM.sin(t)];
+        const b = [d.cx + (d.w / 2) * TM.cos(t), d.cy + (d.w / 2) * TM.sin(t)];
         const cls = i < (cfg.plan?.seams ?? 0) ? "seam" : "boulevard";
-        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const len = TM.hypot(b[0] - a[0], b[1] - a[1]);
         const steps = Math.max(2, Math.ceil(len / 8));
         const segs = [];
         let cur = [];

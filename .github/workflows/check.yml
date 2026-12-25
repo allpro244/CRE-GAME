@@ -89,6 +89,12 @@ jobs:
       - name: a save that cannot be opened says why, and a broken file is not taken in (~1 s)
         working-directory: broadway-and-wall
         run: node test/save-refusals.mjs
+      - name: the same seed makes the same town in Node and in Chrome, and an old save's town can be cut again (~1 min)
+        working-directory: broadway-and-wall
+        run: node test/same-town.mjs
+      - name: a save opens on the town it was played in, or says that it cannot (~20 s)
+        working-directory: broadway-and-wall
+        run: node test/town-keep.mjs
       - name: walk mode takes the mouse and the keys and gives them back (headless Chrome, ~5 s)
         working-directory: broadway-and-wall
         run: node test/page-walk.mjs

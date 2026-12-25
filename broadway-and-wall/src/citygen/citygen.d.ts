@@ -21,6 +21,10 @@ declare module "@/citygen/index.mjs" {
     /** The compact volume feed the Three.js skyline renders. */
     buildings3d: unknown[];
     size?: string;
+    /** Plan 23 and older: what this browser's Math said that the fixed routines do not (maths.mjs). */
+    mathsDiffs?: Uint8Array;
+    /** A print of every lot, in the table's order (state/townKeep.ts, put on by the town worker). */
+    lotPrints?: Uint32Array;
     stats: {
       lots: number; blocks: number; coverage: number; edges: number;
       buildings: number; withNeighbours: number; heightsImputed: number;
@@ -37,7 +41,7 @@ declare module "@/citygen/index.mjs" {
   export function loadManhattanPlat(): Promise<unknown>;
   /** Hand the plat to a context that already holds it (the town worker). */
   export function setManhattanPlat(data: unknown): void;
-  export function makeCity(cityId: string, seed: number, opts?: { density?: string; size?: string; planV?: number; parks?: string; streets?: string }): GeneratedCity;
+  export function makeCity(cityId: string, seed: number, opts?: { density?: string; size?: string; planV?: number; parks?: string; streets?: string; maths?: "fixed" | "browser" | Uint8Array }): GeneratedCity;
   /** Which street generator cuts a generated town: the setup page's choice (natural.mjs). */
   export const STREET_PLANS: { id: "classic" | "natural"; name: string; note: string }[];
   export const DEFAULT_STREETS: string;
@@ -46,6 +50,8 @@ declare module "@/citygen/index.mjs" {
   export const DEFAULT_PARKS: string;
   /** The street plan new towns are cut with (see GameState.cityPlan). */
   export const CITY_PLAN: number;
+  /** The first plan cut with the town's own maths (maths.mjs), the same in every browser. */
+  export const FIXED_MATHS_PLAN: number;
   export function sizeList(): { id: string; k: number; name: string; note: string }[];
   export function developmentList(): { id: string; name: string; note: string }[];
   export const DEFAULT_DEVELOPMENT: string;

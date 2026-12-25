@@ -59,6 +59,7 @@ import { FLOOR_PER_RESIDENT, HOME_SF_PER_RESIDENT, JOBS_PER_RESIDENT, OPENING_VA
 import { rentableArea } from "./stock.mjs";
 import { assetClass, resolveMix, shopMix } from "./build.mjs";
 import { townLQ, specSpread } from "./specialty.mjs";
+import * as TM from "./maths.mjs";
 
 /** Kneebone 2009 Table 3: [share within 3 miles of the CBD, share beyond 10 miles], 98 metros, 2006 [S]. */
 const JOB_RINGS = {
@@ -195,10 +196,10 @@ function fit(use, lot) {
     const peers = jobs - industry;
     const office = peers / (peers + lot.area / 230);
     const mill = industry / (industry + lot.area / 550);
-    const road = Math.exp(-lot.pp.corridorm / 220);
+    const road = TM.exp(-lot.pp.corridorm / 220);
     if (use === "office") return (lot.h + transit + office) / 3;
     if (use === "industrial") {
-      const waterfront = lot.flavor === "industrial" ? Math.exp(-lot.pp.shorem / 300) : 0;
+      const waterfront = lot.flavor === "industrial" ? TM.exp(-lot.pp.shorem / 300) : 0;
       return (1 - lot.h + mill + Math.max(road, waterfront)) / 3;
     }
   }
@@ -249,7 +250,7 @@ export function balanceUses(lots, { seed, density, districts, planV = 18, finish
     if (fixed) continue;
     const it = {
       pp, legs, area, access: b.access, h: b.h ?? 0,
-      front: Math.exp(-(pp.corridorm ?? 9999) / 45) + (pp.corner ? 0.35 : 0),
+      front: TM.exp(-(pp.corridorm ?? 9999) / 45) + (pp.corner ? 0.35 : 0),
       flavor: districts?.[pp.district]?.flavor ?? "core",
       moved: false,
     };

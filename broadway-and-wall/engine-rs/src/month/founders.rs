@@ -82,7 +82,7 @@ fn first_close_of(s: &mut GameState) -> f64 {
     FIRST_TIME_SHARE * ["local", "family"].iter().map(|id| max(0.0, p.cap.get(id).map_or(0.0, |v| v.0))).sum::<f64>()
 }
 /// rivals.ts firstClosedThisYear.
-fn first_closed_this_year(s: &GameState) -> f64 {
+pub(super) fn first_closed_this_year(s: &GameState) -> f64 {
     let y = (s.month.0 / 12.0).floor();
     match &s.firstCloseYr { Some(f) if f.y.0 == y => f.amt.0, _ => 0.0 }
 }
@@ -93,7 +93,7 @@ fn note_first_close(s: &mut GameState, amt: f64) {
 }
 
 /// dev.ts founderScheme: for each kind of money, its own scheme on the site less the ground's price; the better.
-pub(crate) fn founder_scheme(s: &GameState, p: &JsMap<ParcelRecord>, mk: &crate::land::market::Market, o: &GameStateBuilderOpeningsItem) -> Option<(&'static str, f64, Rival)> {
+pub(crate) fn founder_scheme(s: &GameState, p: &JsMap<ParcelRecord>, mk: &crate::land::market::Market, o: &GameStateBuilderOpeningsItem) -> Option<(&'static str, f64, Rival, &'static str)> {
     let rec = rec_of(s, p, &o.bbl)?;
     if !(rec.lotArea.0 > 0.0) { return None; }
     let standing = rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
@@ -101,19 +101,28 @@ pub(crate) fn founder_scheme(s: &GameState, p: &JsMap<ParcelRecord>, mk: &crate:
         let lp = super::value::LandPx::new(&s.econ, Some(mk));
         super::listings::owner_ask_psf(&lp, &rec, s) * rec.lotArea.0
     } };
-    let mut best: Option<(&'static str, f64, Rival)> = None;
+    let mut best: Option<(&'static str, f64, Rival, &'static str)> = None;
     for row in FOUNDER_ROWS {
         let probe = founder_probe(s, row, &o.bbl);
         let Some(ds) = super::citygrowth::dev_scheme(s, &probe, &rec, mk, None) else { continue };
         let surplus = ds.on.start - if standing { super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0) } else { 0.0 } - land;
-        if surplus >= 0.0 && best.as_ref().is_none_or(|b| surplus > b.1) { best = Some((row, surplus, probe)); }
+        if surplus >= 0.0 && best.as_ref().is_none_or(|b| surplus > b.1) { best = Some((row, surplus, probe, ds.on.use_)); }
     }
     best
 }
-/// dev.ts founderNeed: its own cheque into the scheme, a year of its office and a year of one development manager.
-fn founder_need(s: &GameState, o: &GameStateBuilderOpeningsItem, probe: &Rival) -> f64 {
+/// What a founder raises: its own cheque into the scheme, and its office and one development manager until the building opens,
+/// the first day it can bring money in: the months to plan it and to build one of its kind, as every firm's own team is
+/// timed (room.rs dev_team_of). It raised a year of them until 2026-12-25, so the 19 months of planning ate the money for the
+/// building before it was started: 95% of small towns' new builders were gone in ten years, where 65% of the workplaces
+/// opened in the US in 2013 were [S: BLS, 34.7% still open in 2023].
+/// https://www.bls.gov/opub/ted/2024/34-7-percent-of-business-establishments-born-in-2013-were-still-operating-in-2023.htm
+fn founder_need(s: &GameState, o: &GameStateBuilderOpeningsItem, probe: &Rival, use_: &str) -> f64 {
     let cheque = max(0.0, o.basis.0 * (1.0 - o.ltc.0)) * super::room::sponsor_share_of(s, probe);
-    round(cheque + super::firmbills::firm_overhead_annual(s.econ.costIdx.0, 0.0) + 12.0 * super::firmbills::dev_team_cost_monthly(s, 1.0))
+    let lead = super::devmonth::dominant_of(&super::groundbreak::dev_mix(use_));
+    let build = T::get(T::BUILD_MONTHS, lead).unwrap();
+    /*TRIAL*/ if super::syndicators::off("carry") { return round(cheque + super::firmbills::firm_overhead_annual(s.econ.costIdx.0, 0.0) + 12.0 * super::firmbills::dev_team_cost_monthly(s, 1.0)); }
+    let months = T::get(T::PLAN_LEAD_M, lead).unwrap() + (build[0] + build[1]) / 2.0;
+    round(cheque + months * (super::firmbills::firm_overhead_annual(s.econ.costIdx.0, 0.0) / 12.0 + super::firmbills::dev_team_cost_monthly(s, 1.0)))
 }
 
 const BUILDER_SURNAMES: [&str; 48] = [
@@ -218,8 +227,8 @@ fn founders_for(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let snap = std::cell::RefCell::new(super::lots::TownSnap::new(st, p));
             schemes.extend(super::lanes::read(st, &super::value::LandPx::new(&st.econ, Some(&mk)), &|b: &str| super::lots::resolve_rec(p, st, &mut snap.borrow_mut(), b), n, 1, |_, _, i| founder_scheme(st, p, &mk, &open[at + i])));
         }
-        let Some((row, _, probe)) = schemes.pop_front().unwrap() else { continue };
-        let need = founder_need(s, o, &probe);
+        let Some((row, _, probe, use_)) = schemes.pop_front().unwrap() else { continue };
+        let need = founder_need(s, o, &probe, use_);
         if !(need > 0.0) || need > first_close_of(s) - first_closed_this_year(s) { continue; }
         let left = { let pl = super::investors::investor_pool(s); super::investors::pool_left(pl, "local") + super::investors::pool_left(pl, "family") };
         if left < need { continue; }

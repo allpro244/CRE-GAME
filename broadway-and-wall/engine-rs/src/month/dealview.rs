@@ -311,6 +311,8 @@ pub struct DealView {
     /// the ground lease the building stands on: `noi_pre`, `stab_pre` and what they are worth are the land's and the
     /// building's together, and this is what of it goes to the land's owner
     pub ground: Ground,
+    /// the management fee in `stab_pre`: what an owner that runs others beside it keeps part of (manage.rs)
+    pub fee: f64,
     /// the building whose parts could be replaced (at_best); None where the read is of a stabilised building
     pub plant: Option<std::sync::Arc<Plant>>,
 }
@@ -446,7 +448,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     } else {
         (noi_after_tax_yr(rec, e, holding::initial_condition(rec), whole) - ground.rent, Some(value::occupancy(rec, e)), None)
     };
-    let stab_pre = value::noi_yr(rec, e, c, true, Some(q));
+    let (stab_pre, fee) = value::noi_and_fee(rec, e, c, true, Some(q));
     let noi_at = if stabilised { stab_pre - tau * whole - ground.rent } else { in_noi };
     let noi_pre = noi_at + tau * whole + ground.rent;
     let e_month = e.m.map_or(month, |v| v.0);
@@ -506,7 +508,7 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     Some(DealView {
         k, cond: c, cond_idx: q, noi_pre, stab_pre, tau, lease_cap, cx, catch_up, debt_a, debt_cap, rd, rd_curve, prod,
         land: if ground.pv > 0.0 { 0.0 } else { lp.value(rec) }, loc_prem, loc_g, occ: in_occ.unwrap_or_else(|| value::occupancy(rec, e)), clearing,
-        roll, vac_gap, to_let_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent, ground, plant,
+        roll, vac_gap, to_let_y, abate: if abate > 0.0 { Some(abate) } else { None }, fill, ord_rent, ground, fee, plant,
     })
 }
 

@@ -104,6 +104,11 @@ fn service(s: &GameState, r: &Rival, rows: &[&CityLoan], mut breakdown: Option<&
 pub fn ga_added_yr(price: f64) -> f64 { 0.0028 * price }
 /// firmOverheadAnnual (types.ts): the office and the asset managers.
 pub fn firm_overhead_annual(cost_idx: f64, gav: f64) -> f64 { 60_000.0 * cost_idx + ga_added_yr(gav) }
+/// A competitor's office a month: the overhead on `aum`, less what running many feet in one district saves it (manage.rs), and
+/// its development managers.
+pub fn office_cost_monthly(s: &GameState, r: &Rival, aum: f64) -> f64 {
+    round((firm_overhead_annual(s.econ.costIdx.0, aum) - super::manage::firm_kept_yr(r)) / 12.0) + dev_team_cost_monthly(s, r.devTeam.as_ref().map_or(0.0, |d| d.P.0))
+}
 /// holderFloor.ts cpiAt: CPI-U at a (fractional) year, log-interpolated.
 pub fn cpi_at(y: f64) -> f64 {
     let (ys, cs) = (T::CPI_U_YEAR, T::CPI_U_VAL);
@@ -259,7 +264,7 @@ impl Owing {
         let aum = r.aum.map_or(0.0, |v| v.0);
         let noi12 = r.markNoi.map_or(0.0, |v| v.0);
         let (interest, amort) = service(s, r, rows, None);
-        let ga_mo = round(firm_overhead_annual(s.econ.costIdx.0, aum) / 12.0) + dev_team_cost_monthly(s, r.devTeam.as_ref().map_or(0.0, |d| d.P.0));
+        let ga_mo = office_cost_monthly(s, r, aum);
         let taxable = rival_taxable(r, aum, noi12, interest, if r.cash.0 > 0.0 { cash_interest_monthly(s, r.cash.0) } else { 0.0 }, ga_mo);
         let uses = 12.0 * (interest + amort + ga_mo) + (if taxable > 0.0 { round(taxable * T::INCOME_TAX_RATE) } else { 0.0 }) + committed_equity(s, r)
             // rent its lenders are sweeping is no money of the firm's

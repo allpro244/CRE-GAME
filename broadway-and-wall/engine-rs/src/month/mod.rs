@@ -136,6 +136,8 @@ pub mod listings;
 pub mod holderevents;
 pub mod heirfirm;
 pub mod portfolios;
+pub mod manage;
+pub mod syndicators;
 pub mod maturities;
 pub mod payout;
 pub mod stress;
@@ -223,7 +225,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "tickRivalTakeovers" => lots::with_parcels(|p| takeovers::tick_rival_takeovers(s, p)),
         "maybeLandFund" => lots::with_parcels(|p| firmentry::maybe_land_fund(s, p)),
         "tickForeignMoney" => firmentry::tick_foreign_money(s),
-        "maybeNewFirm" => firmentry::maybe_new_firm(s),
+        "maybeNewFirm" => lots::with_parcels(|p| firmentry::maybe_new_firm(s, p)),
         "maybeSuccessorFunds" => lots::with_parcels(|p| firmentry::maybe_successor_funds(s, p)),
         "tickTakePrivateApproach" => lots::with_parcels(|p| takeprivate::tick_take_private_approach(s, p)),
         "tickCityGov" => citygov::tick_city_gov(s),

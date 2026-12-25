@@ -31,7 +31,7 @@ pub fn mark_opening_books(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             crate::month::mark::mark_rival(st, &lp, &recs, &st.rivals[i])
         };
         let r = &mut s.rivals[i];
-        r.aum = Some(JsNum(round(mk.aum))); r.markNoi = Some(JsNum(mk.noi)); r.markLand = Some(JsNum(mk.land_v));
+        r.aum = Some(JsNum(round(mk.aum))); r.markNoi = Some(JsNum(mk.noi)); r.markLand = Some(JsNum(mk.land_v)); r.run = (!mk.run.is_empty()).then_some(mk.run);
         let id = r.id.clone();
         let ltv = r.targetLtv.0;
         let bbls = r.bbls.clone();

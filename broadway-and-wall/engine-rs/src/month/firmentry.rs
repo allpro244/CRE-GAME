@@ -613,8 +613,9 @@ fn inherit_record(s: &GameState, parent: &Rival, share: f64) -> Vec<RivalHeritag
 }
 
 /// rivals.ts maybeNewFirm: a first close accrues at the street's pitch (a founder waiting to spin out takes the
-/// slot first); when it reaches one, a new fund is raised from the year's first-time money, sized on its team's record.
-pub fn maybe_new_firm(s: &mut GameState) {
+/// slot first); when it reaches one, a new fund is raised from the year's first-time money, sized on its team's record. A
+/// syndicator with no record waits until it has found a building, and raises what that takes (syndicators.rs).
+pub fn maybe_new_firm(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     if super::heirfirm::investor_seats(s) <= 0.0 { s.entryProgress = Some(JsNum(0.0)); return; }
     let ep = firm_entry_pitch(s);
     let street_open = ep.leverage > 0.0 && ep.product > 0.0 && ep.pitch > 0.0;
@@ -663,6 +664,12 @@ pub fn maybe_new_firm(s: &mut GameState) {
         }
         return;
     }
+    let id = format!("r{}", s.rivals.len());
+    let found = if founder.is_none() && !ep.distress && !super::syndicators::off("synd") {
+        let most = min(typical - super::founders::first_closed_this_year(s), pool_avail);
+        let Some(f) = super::syndicators::first_building(s, p, &id, most) else { s.entryProgress = Some(JsNum(1.0)); return };
+        Some(f)
+    } else { None };
     s.entryProgress = Some(JsNum(progress - 1.0));
     let mut used: Vec<String> = s.rivals.iter().map(|r| r.name.clone()).collect();
     let mut name = String::new();
@@ -678,17 +685,23 @@ pub fn maybe_new_firm(s: &mut GameState) {
     let parent = founder.as_ref().and_then(|f| s.rivals.iter().position(|x| x.id == f.fromFirmId));
     let (rec, street) = match parent { Some(pi) => record_and_street(s, &s.rivals[pi]), None => (None, None) };
     let w = first_close_multiple(rec, street);
-    let low_q = street_quartile_equity(s);
-    let equity = round(min(min(typical * w, if pool_on { max(pool_avail, 0.0) } else { f64::INFINITY }), low_q.unwrap_or(f64::INFINITY)));
-    if !(equity >= 0.25 * typical) || !(equity > 0.0) { return; }
+    let equity = match &found {
+        Some(f) => f.need,
+        None => {
+            let low_q = street_quartile_equity(s);
+            let equity = round(min(min(typical * w, if pool_on { max(pool_avail, 0.0) } else { f64::INFINITY }), low_q.unwrap_or(f64::INFINITY)));
+            if !(equity >= 0.25 * typical) || !(equity > 0.0) { return; }
+            equity
+        }
+    };
     let (from, savers) = investors::draw_rival_raise(s, equity, &raise_ids);
     let got = |id: &str| from.iter().find(|x| x.0 == id).map_or(0.0, |x| x.1);
     if founder.is_none() { note_first_close(s, equity); }
     let kind = if founder.is_some() { "value_add_fund" } else if ep.distress { "opportunity_fund" } else if got("endowment") > 0.0 || got("pension") > 0.0 { "value_add_fund" } else { "syndicator" };
-    let id = format!("r{}", s.rivals.len());
     if founder.is_none() { name = kind_name(s, kind, &mut used); }
     let ltv = founded_ltv(s, &id, kind);
-    let uncalled = round(equity * T::SUCCESSOR_RESERVE);
+    // (money raised for one building is all called at its closing)
+    let uncalled = if found.is_some() { 0.0 } else { round(equity * T::SUCCESSOR_RESERVE) };
     let mut v = serde_json::json!({ "id": id, "name": name, "capital": kind, "cash": equity - uncalled, "debt": 0, "bbls": [], "targetLtv": ltv,
         "bornM": s.month, "uncalled": uncalled, "fundSize": equity, "fundDeployed": 0 });
     if let Some(sf) = spawned_from { v["spawnedFrom"] = sf; }
@@ -728,15 +741,15 @@ pub fn maybe_new_firm(s: &mut GameState) {
     let from_txt = if sv > 0.0 { format!(" from {} local savers{}", crate::fmt::to_locale_string(sv), if inst > 0.0 { format!(" and {} from institutions", money(inst)) } else { String::new() }) } else { " from institutions".to_string() };
     let rec_txt = match rec {
         Some(x) => format!(": its team's record {}% a year to its partners against {}% for the city's firms", crate::fmt::number_to_string(round(x * 100.0)), crate::fmt::number_to_string(round(street.unwrap_or(0.0) * 100.0))),
-        None => ": first fund, no track record, from the year's allocation to new managers".to_string(),
+        None => match &found { Some(f) => format!(" to buy {}", f.address), None => ": first fund, no track record, from the year's allocation to new managers".to_string() },
     };
     let ev = why::Ev { a: Some(WhyEventA::Rival), aid: Some(id.clone()), name: Some(name.clone()), n: Some(nmap(&nv)),
         ..why::Ev::new("firm.founded", format!("{name} raised {}{from_txt}{rec_txt}", money(equity))) };
     why::why(s, ev, &[]);
-    let eqm = crate::fmt::to_fixed(equity / 1e6, 0);
+    let eqm = crate::fmt::to_fixed(equity / 1e6, if equity < 1e7 { 1 } else { 0 });
     let text = match &founder {
         Some(f) => format!("{name} has raised ${eqm}M, spinning out of {}. New buyer in the market.", f.fromFirmName),
-        None => format!("{name} has raised ${eqm}M to buy buildings. New buyer in the market."),
+        None => match &found { Some(f) => format!("{name} has raised ${eqm}M to buy {}. New buyer in the market.", f.address), None => format!("{name} has raised ${eqm}M to buy buildings. New buyer in the market.") },
     };
     news(s, text);
 }

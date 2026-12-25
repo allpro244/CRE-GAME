@@ -106,9 +106,11 @@ pub fn pro_forma_noi_yr(rec: &ParcelRecord, e: &Econ, condition: &str, price: f6
     noi_yr(rec, e, condition, true, None) - price * tax_rate(e) * tax_borne_share(rec)
 }
 /// noiYr for a building (a lot's statement is not ported: callers ask only of buildings).
-pub fn noi_yr(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, cond_idx: Option<f64>) -> f64 {
+pub fn noi_yr(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, cond_idx: Option<f64>) -> f64 { noi_and_fee(rec, e, condition, stabilised, cond_idx).0 }
+/// noi_yr, and the management fee in it.
+pub fn noi_and_fee(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, cond_idx: Option<f64>) -> (f64, f64) {
     // a lot (land, or no building): what it earns as a car park less its carry (value.ts noiYr -> lotStatementYr)
-    if is_land(rec) || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return lot_statement_noi(rec, e); }
+    if is_land(rec) || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return (lot_statement_noi(rec, e), 0.0); }
     let (mut rent_, mut recovered, mut opex) = (0.0, 0.0, 0.0);
     for u in lots::uses_ref(rec) {
         let sf = lots::use_rentable_sf(rec, u);
@@ -120,7 +122,7 @@ pub fn noi_yr(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, c
         recovered += op * occ * tab(T::RECOVERY_RATE, u);
     }
     let egi = rent_ + recovered;
-    egi - opex - egi * T::MGMT_FEE
+    (egi - opex - egi * T::MGMT_FEE, egi * T::MGMT_FEE)
 }
 
 /// value.ts noiLines (no `occOf`: each use's occupancy read, the appraiser's rent): the income stack, line by line.

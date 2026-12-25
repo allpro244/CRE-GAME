@@ -164,7 +164,7 @@ fn capital_per_dollar(l: &Desk, capital_ratio: f64) -> f64 {
     if l.name == "Keystone Agency Finance" { return 0.04; }
     match l.kind { "life" | "conduit" => 0.05, _ => capital_ratio }
 }
-/// A new corporate bond's spread in a usual month, in points.
+/// A new corporate bond's spread in a usual month, in points [D: what corp_spread_new gives at SPREAD_U_MEAN with no shock].
 pub const CORP_SPREAD_USUAL: f64 = 1.5;
 /// corpSpreadNew (market.ts): a new corporate bond's spread, in points.
 pub fn corp_spread_new(e: &Econ) -> f64 {

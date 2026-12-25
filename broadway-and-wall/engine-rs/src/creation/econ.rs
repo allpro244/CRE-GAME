@@ -199,6 +199,7 @@ fn simulate_history(econ: &mut Econ, seed: f64, shell: &GameState) {
         s.month = JsNum(m);
         s.econ.unemployment = Some(s.econ.nat.as_ref().unwrap().unemp);
         crate::month::nation::tick_nation(&mut s);
+        crate::month::dealview::tick_risk_ask(&mut s.econ);
         let ph = nation_phase(s.econ.nat.as_ref().unwrap());
         s.econ.phase = serde_json::from_str(&Value::from(ph).to_string()).unwrap();
         crate::month::market::step_credit(&mut s);
@@ -215,6 +216,7 @@ fn simulate_history(econ: &mut Econ, seed: f64, shell: &GameState) {
     econ.shortIndex = Some(JsNum(short_index_for(n.policy.0, econ.creditIdx.0)));
     econ.rateRegime = sc.rateRegime;
     econ.rateEma = Some(econ.indexRate);
+    econ.riskAsk = sc.riskAsk;
     econ.nat = Some(n);
     let mean = |w: &[f64]| w.iter().fold(0.0, |a, x| a + x) / max(1.0, w.len() as f64);
     let tail = &u_hist[u_hist.len().saturating_sub(36)..];

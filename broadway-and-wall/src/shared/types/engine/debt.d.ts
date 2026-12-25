@@ -292,6 +292,8 @@ export interface LoanDue {
     bbl: string; address: string; lender: string; balance: number; ratePct: number; floating: boolean; dueM: number; workout: boolean;
     /** the new rate is over the limit you set for renewing by itself, so it waits for you: the rise and the limit, in hundredths of a point */
     overLimit?: { jumpBp: number; limitBp: number };
+    /** more is owed on the building than it is worth, so no payment is made for you when it falls due */
+    overWorth?: { owed: number; worth: number };
     /** null: nobody would lend on it today. `short`: what your cash and credit line must find where the new loan is under what is owed; `feePaid`: whether they can */
     renew?: { lender: string; ratePct: number; floating: boolean; termM: number; most: number; fee: number; covers: boolean; feePaid: boolean; short: number } | null;
     /** a mezzanine loan is never renewed: whether your cash and credit line could repay it today */
@@ -569,6 +571,13 @@ export declare function paydownDue(s: GameState, bbl: string, amount: number): {
  */
 export declare function payOffLoan(...a: Parameters<typeof payOffLoanUncapped>): ReturnType<typeof payOffLoanUncapped>;
 declare function payOffLoanUncapped(s: GameState, parcels: ParcelTable, bbl: string): {
+    s: GameState;
+    err?: string;
+    msg?: string;
+};
+/** The mezzanine loan retired by itself: its balance, what its note charges for leaving early and what a default file on
+ *  it asks (`payOffDue` of `h.mezz`), from cash and the line. The first loan is unchanged. */
+export declare function payOffMezz(s: GameState, parcels: ParcelTable, bbl: string): {
     s: GameState;
     err?: string;
     msg?: string;

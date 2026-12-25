@@ -12,7 +12,7 @@ const SECS := 20.0
 func _initialize() -> void:
 	var clock = load("res://city_clock.gd")
 	clock.fixed = true
-	root.add_child(clock.new())
+	if not root.has_node("CityClock"): root.add_child(clock.new())
 	run.call_deferred()
 
 

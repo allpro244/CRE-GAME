@@ -25,7 +25,8 @@ const RUNS := {"street": 14.0, "play150": 150.0, "play400": 400.0, "far": 1600.0
 func _initialize() -> void:
 	var clock = load("res://city_clock.gd")
 	clock.fixed = true
-	root.add_child(clock.new())          # (from the first frame, as the game's autoload is)
+	if not root.has_node("CityClock"):   # (the project's autoload; a second one would run the clock at twice its pace)
+		root.add_child(clock.new())
 	run.call_deferred()
 
 

@@ -284,7 +284,7 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - "Watch site" and the time-lapse are not offered for conversions (a job inside a standing building).
 
 ## Cars (loops.gd, flow.gd), open since 2026-12-22
-- [x] No two bodies meet, at any half second of the cycle, in four towns tried (`tools/check-cars.gd --cars-overlap`; `--cars-list`
+- [x] No two bodies meet, at any half second of the cycle, in six towns tried (`tools/check-cars.gd --cars-overlap`; `--cars-list`
   says where). It was 16 places and 1.47 pairs at any moment in the Great City (seed 20261216), and 175 places in the
   classic street plan. What would touch becomes a smaller vehicle or stays at home (`loops.gd settle`).
 - [x] Buses wait at stops of their own: a shelter, or a pole where the footway is narrow, stands exactly where a bus waits
@@ -299,6 +299,8 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 ## Walk mode (HERO.md), open since 2026-12-23
 - [x] What stands on roofs is solid for the player and the camera, and the player stands on the roof that is drawn, terraces
   included (`roof_things.gd`); on most buildings that was a metre or more above it. `tools/check-walk-roofs.gd`.
+- Over a notch in a building's outline there is still an invisible floor (feet off the drawn roof in 1 to 17 of 100 looks, 77 to 82
+  before), and a parapet up to 1.45 m high at the edge lets the player through, so that a climb over it works.
 - The walls that rise from a terrace stop the player, but only a building's outer walls can be climbed.
 - A roof becomes solid 0.1 to 1 s after the player comes within 18 m of it (a worker reads its shape); landing on one at full swing can be sooner.
 - Not judged on a real PC yet: the web view's cursor capture, a controller, how it feels, and the frame rate in the street

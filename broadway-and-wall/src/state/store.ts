@@ -215,6 +215,8 @@ interface AppState {
   hover: (bbl: string | null) => void;
   /** Select it AND take the camera there. */
   focus: (bbl: string, closePanel?: boolean) => void;
+  /** The next building of a list in the place of this one: Back still goes to the list. */
+  stepTo: (bbl: string) => void;
   /** Route an attentionItems key to the right desk / parcel. */
   openAttention: (key: string) => void;
   /** Prior game snapshot for cycle digest deltas (UI only, not saved). */
@@ -1551,12 +1553,15 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     ...(pushNav(st, closePanel ? "none" : st.page, bbl) ?? {}),
     };
   }),
+  stepTo: (bbl) => startTransition(() => set((st) => ({ selectedBBL: bbl, flyTo: { bbl, n: (st.flyTo?.n ?? 0) + 1 } }))),
   openAttention: async (key) => {
     // a loan about to fail a test opens at its loan, and a contract in its last month at its closing
     const [kind0, bbl0] = key.split(":");
     if (bbl0 === POOL && kind0.startsWith("loan-")) { get().setPage("debt", "Portfolio facility"); return; }
     if (kind0 === "loan-test" || kind0 === "loan-last" || kind0 === "loan-paid") { get().openProperty(bbl0, "money"); return; }
     if (kind0 === "contract-last") { get().openProperty(bbl0, "summary"); return; }
+    // (a broker's first look is one building: open it, not the list it will join)
+    if (kind0 === "early-look") { get().openProperty(bbl0, "summary"); return; }
     if (kind0 === "appraisals") { get().setPage("books"); return; }
     if (kind0 === "record") { get().setPage("investors"); return; }
     const on = get().game;

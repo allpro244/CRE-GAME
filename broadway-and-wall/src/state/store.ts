@@ -61,7 +61,7 @@ import { nativeNewGame, nativeNewGameOn, setupRead } from "@/state/nativeNewGame
 import type { TownRequest } from "@/state/townWorker";
 import { dropNativeGuess, monthOffThread, primeAhead, spanOffThread } from "@/state/simClient";
 import { benchRunSeed } from "@/godot/bench";
-import { actionWaiting, runAction as dispatchAction, sayUnanswered } from "@/state/nativeActions";
+import { actionWaiting, runAction as dispatchAction, runEach, sayUnanswered, type Each } from "@/state/nativeActions";
 import { holdReadsForMonth, pendingNativeReads, settleReads } from "@/state/nativeReads";
 import { withReadStatus } from "@/iface/runtime";
 import { POOL } from "@/state/moneyAhead";
@@ -1360,9 +1360,12 @@ const OPENING_MSG = "A save is opening. Try again once it loads.";
 // Stopped before the engine is asked: a month it is playing would be lost with
 // the decision, and a second decision would be made on a state about to go.
 // (A decision's own second question, asked after a wait, is not a new click.)
-const runAction: typeof dispatchAction = (fn, args, parcels, adjacency) => {
+function askEngine(): void {
   if (opening || useStore.getState().advancing || ticks > 0 || (actionDepth > 0 && deciding.size > 0)) stop();
   decisions++;
+}
+const runAction: typeof dispatchAction = (fn, args, parcels, adjacency) => {
+  askEngine();
   return dispatchAction(fn, args, parcels, adjacency);
 };
 
@@ -1440,8 +1443,18 @@ function holdWhileTicking(config: StateCreator<AppState>): StateCreator<AppState
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function runNow<R>(fn: (...a: any[]) => R, args: unknown[]): Promise<R> {
   const { game, parcels, adjacency } = useStore.getState();
-  const r0 = runAction(fn, args, parcels as never, adjacency as never);
-  const r = r0 instanceof Promise ? await r0 : r0;
+  return answerOn(game, runAction(fn, args, parcels as never, adjacency as never));
+}
+/** One order for many buildings (`rest`: each one's arguments after the game), sent to the engine and answered as one. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function runForEach(fn: (...a: any[]) => unknown, rest: unknown[][]): Promise<Each> {
+  const { game, parcels, adjacency } = useStore.getState();
+  if (!rest.length) return { s: game!, said: [] };
+  askEngine();
+  return answerOn(game, runEach(fn, game!, rest, parcels as never, adjacency as never));
+}
+async function answerOn<R>(game: GameState | null, asked: R | Promise<R | null>): Promise<R> {
+  const r = asked instanceof Promise ? await asked : asked;
   // (null: no answer, and the player has been told: nativeActions.ts)
   if (r === null || useStore.getState().game !== game) throw GONE;
   return r;
@@ -2451,13 +2464,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   listEach: async (rows) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    let next = game, done = 0, why = "";
-    for (const { bbl, ask } of rows) {
-      const r = await runNow(listForSale, [next, parcels, bbl, ask, "marketed"]);
-      if (r.err) { why ||= `${addressOf(bbl)}: ${r.err}`; continue; }
-      next = r.s;
-      done++;
-    }
+    const { s: next, said } = await runForEach(listForSale, rows.map(({ bbl, ask }) => [parcels, bbl, ask, "marketed"]));
+    const no = said.findIndex((r) => r.err), done = said.filter((r) => !r.err).length;
+    const why = no < 0 ? "" : `${addressOf(rows[no].bbl)}: ${said[no].err}`;
     if (done) set({ game: next });
     const left = rows.length - done;
     toast(`${done} building${done === 1 ? "" : "s"} listed at appraised value.${left ? ` ${left} not listed. ${why}` : ""}`, done ? "ok" : "err");
@@ -2466,12 +2475,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   delistEach: async (bbls) => {
     const { game } = get();
     if (!game) return;
-    let next = game;
-    for (const bbl of bbls) {
-      const r = await gameAfter(delist, [next, bbl]);
-      if (!r) return;
-      next = r;
-    }
+    const { s: next } = await runForEach(delist, bbls.map((bbl) => [bbl]));
     if (next === game) return;
     set({ game: next });
     toast(`${bbls.length} building${bbls.length === 1 ? "" : "s"} taken off the market.`);
@@ -2772,12 +2776,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   autoLease: async (bbl, on) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    let next = game;
-    for (const b of Array.isArray(bbl) ? bbl : [bbl]) {
-      const r = await gameAfter(setAutoLease, [next, parcels, b, on]);
-      if (!r) return;
-      next = r;
-    }
+    const { s: next } = await runForEach(setAutoLease, (Array.isArray(bbl) ? bbl : [bbl]).map((b) => [parcels, b, on]));
     if (next === game) return;
     set({ game: next });
     // Switching it on answers the letters already waiting there, and signing them costs money: say so.

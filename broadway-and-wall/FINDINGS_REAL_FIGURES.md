@@ -86,9 +86,9 @@ Ranked by how much a player would feel them. **Confirmed** means both the number
 | 3. Missed loan payments every January | #1993 |
 | 4. Offices too cheap to run | #2036. 38% to 44% of income in small towns, 37% to 45% in Great City (BOMA: 44%). Office rents rose with it |
 | 5. Too many forced sales | Partly. After #1987 to #1994: Great City 7.7% to 6.0% of sales, down on 5 of 6 maps. Small town 13.0% to 14.6%, could be luck. After #2024 small towns have one more a year, on fewer sales: 20% of sales, from 15% |
-| 6. Hardly any offices get built | Not yet |
-| 7. New loans are small | Not yet |
-| 8. Offices are the best investment | Not yet. Follows from 4 and 6 |
+| 6. Hardly any offices get built | Small towns, yes: 0.46% of stock under way, against 0.4% in the US at the end of 2025. Office space let hardly grows in either size, so there is little to build for. Great City swings between 0.1% and 0.4% |
+| 7. New loans are small | Mostly, #PRNUM. 40% to 49% of value in small towns, 38% to 49% in Great City. The rest is what a building's income can carry at the game's interest rates |
+| 8. Offices are the best investment | No longer so, once counted as NCREIF counts: after fit-outs and commissions. Third of four types in both sizes (below) |
 | 9. Shop asking rents jump about | Partly, #2029. What is left is mostly how one city behaves (below) |
 | 10. Great City prices leave little over a safe bond | Not fixed. On hold by the owner |
 
@@ -142,6 +142,37 @@ Main at `713e6ef` against the change, the same 14 maps.
 
 - The first report's 25% to 28% left out the location adjustment and the manager's fee. With them the share was 37% to 38%.
 - **Rents, on hold by the owner:** up $6.70 a foot over all maps, give or take $3.90. Opening rents are set so a new office pays, and it costs $4.40 more to run. US asking rents averaged about [$33 in 2025](https://www.commercialedge.com/blog/national-office-report/).
+
+### After ordinary loans for owners that owe little (#PRNUM, 25 December 2026)
+
+The office cost change (#2036, `9176d24`) against this on top of it, seeds 1 to 10 for 25 years and 1 to 4 for 20 years.
+
+| | Town before | After | Luck | Great City before | After | Luck, 4 maps |
+|---|---|---|---|---|---|---|
+| Average new loan to a firm, share of value | 40.5% | 49.2% | under 1% | 37.7% | 48.7% | 13% |
+| New loans under 45% of value | 56% | 36% | under 1% | 60% | 36% | 13% |
+| Late loans, share of balances | 0.47% | 0.42% | 31% | 0.94% | 1.14% | 38% |
+| Bankruptcies a year | 4.31 | 4.16 | 65% | 7.74 | 6.92 | 25% |
+| Forced sales a year | 6.9 | 6.7 | 69% | 26.9 | 25.5 | 63% |
+| Building sales a year | 36 | 38 | 20% | 340 | 333 | 50% |
+| Sale price a foot, inflation removed | $256 | $259 | 69% | $225 | $238 | 25% |
+
+- **Cause, confirmed:** pension accounts, core funds and listed companies aim to owe 15% to 35% of what they own, and put that share on every building. NCREIF's owners put an ordinary loan, near 50%, on 55% of their buildings and none on the rest ([third quarter of 2026, page on leverage](https://ncreif.org/__static/jdj5jdewjhpevzdobzhqsg9drnuvmlho/3Q2026-NCREIF-Data-Review-Webinar-Slides.pdf)).
+- **Still low:** real loans average 56% to 65%. Private buyers here aim at 60% to 70% and get about 50% to 55%, because buildings yield 6% to 7% while the base rate is near 6% in those towns: the lender's income test stops them.
+
+**Returns by type, after capital spending** (the same runs, after). NCREIF takes fit-outs, commissions and replacements off its returns. The first report did not, which flattered offices most.
+
+| | Town, before capital spending | After it | Great City, before | After it | Real, 20 years to 2025 |
+|---|---|---|---|---|---|
+| Offices | 10.0% | 8.6% | 8.9% | 7.9% | 5.0% |
+| Shops | 10.1% | 9.4% | 8.8% | 8.3% | 6.3% |
+| Apartments | 9.9% | 9.5% | 9.3% | 9.0% | 6.9% |
+| Sheds | 8.6% | 7.9% | 7.1% | 6.7% | 10.7% |
+
+- Each is give or take about half a point in small towns and a point in Great City, so third and second are close.
+- **Sheds are now the odd one out:** last here, first in life. The 20 real years include online shopping's boom.
+- **Office space let grows 0.0% to 0.1% a year** in both sizes. Shops grow 0.5% to 0.7% and sheds 0.6% to 0.9%. The 1.5% under way in the first table is an average over years when US office work grew. At the end of 2025 it was 0.4%, down from 0.8% a year before (Yardi Matrix, seen in search results only: the pages would not open).
+- **Tried and left out:** real owners pay a renewing office tenant 63% of a new one's fit-out ([Cousins, 2025](https://s201.q4cdn.com/928444072/files/doc_financials/2025/q4/8-KEarningsReleaseEx99-1-4Q25.pdf)), the game about a third. Raising it lifted office returns to 9.5%, because buyers took the cost off the price.
 
 ### After the tenant and lease fixes (#2018, #2029, #2032, 25 December 2026)
 

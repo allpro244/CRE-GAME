@@ -2,7 +2,8 @@
 // your building is under construction"). The same lot and job, run to delivery with and without a broker:
 //
 //   1. a broker is hired on the frame and is still there every month to delivery;
-//   2. with one, more interest builds on the frame than without;
+//   2. with one, more interest builds on the frame than without, over the months before either run has a letter (a letter
+//      uses the interest up);
 //   3. each lease it brings is kept at 6%, and none is without a broker;
 //   4. auto-lease set on the job leaves no small pre-lease letter waiting, and stays set at delivery;
 //   5. every pre-lease moves in, unless its company has closed.
@@ -40,6 +41,7 @@ for (const seed of [12007, 41]) {
   }
   if (!bbl) { console.log(`  ..   seed ${seed}: no commercial job to start`); continue; }
   runs++;
+  const built = {};   // interest on the frame by month, to the first letter
   for (const broker of [true, false]) for (const ripe of [false, true]) {
     let s = structuredClone(g);
     // ripe: tenants' interest already built up, so letters are written whatever the town's size
@@ -51,16 +53,19 @@ for (const seed of [12007, 41]) {
       s = r.s;
     }
     s = E.setAutoLease(s, parcels, bbl, true);
-    let kept = true, waiting = 0, last = [], acc = 0;
+    let kept = true, waiting = 0, last = [], acc = 0, wrote = false;
+    const track = [];
     for (let m = 0; m < 72 && s.developments[bbl]; m++) {
       last = s.developments[bbl].signed ?? [];
       acc = s.developments[bbl].preletAcc ?? 0;
       s = month(s);
       if (s.developments[bbl] && broker && !s.holdings[bbl].broker) kept = false;
+      wrote ||= (s.developments[bbl]?.signed ?? []).length > 0 || (s.autoLeaseLog ?? []).some((x) => x.bbl === bbl) || s.lois.some((l) => l.bbl === bbl);
+      if (!wrote && s.developments[bbl]) track.push(s.developments[bbl].preletAcc ?? 0);
       if (s.developments[bbl]) waiting += s.lois.filter((l) => l.bbl === bbl && l.kind === "prelease" && !l.referred).length;
     }
     const n = (s.autoLeaseLog ?? []).filter((x) => x.bbl === bbl).length;
-    if (ripe) { letters += n; signed += last.length; } else if (!last.length && !n) { if (broker) on += acc; else off += acc; }
+    if (ripe) { letters += n; signed += last.length; } else built[broker] = track;
     ok(!s.developments[bbl], `${who}: delivered; ${n} letters answered in its last year, ${last.length} pre-leases, ${Math.round(acc)} sf of interest left`);
     ok(kept, `${who}: the broker stays through the job`);
     ok(last.every((x) => (broker ? x.fee === 0.06 : x.fee === undefined)), `${who}: the rate is kept with each lease`);
@@ -71,6 +76,9 @@ for (const seed of [12007, 41]) {
     const closed = new Set((s.econ.streetFailed ?? []).filter((x) => x.why !== "left").map((x) => x.fid));
     ok(last.every((x) => names.has(x.name) || closed.has(x.loi?.fid)), `${who}: every pre-lease moved in, but for a company that closed`);
   }
+  const shared = Math.min(built.true.length, built.false.length);
+  if (shared) { on += built.true[shared - 1]; off += built.false[shared - 1]; }
+  console.log(`  ..   seed ${seed}: ${shared} months before a letter`);
 }
 ok(runs > 0, `${runs} jobs run`);
 ok(letters > 0 && signed > 0 && paid > 0, `the letters are real: ${letters} answered, ${signed} pre-leases, ${paid} through a broker`);

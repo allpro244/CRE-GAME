@@ -208,7 +208,7 @@ fn with_buyer_view<T>(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, ri:
             let limits = |v: &super::dealview::DealView| {
                 let lim = super::firmplans::firm_limit(s, lp, recs, r, &rec, Some(v), &super::firmplans::PlanOpts::default(), lot.as_ref());
                 let keep = super::room::build_keep(s, lp, recs, r, lim.as_ref().and_then(|l| l.plan.inputs.build).unwrap_or(0.0), bbl);
-                (lim.as_ref().map_or(0.0, |l| l.max), super::bidround::affordable(s, lp, recs, r, v, bbl, super::room::deal_ltv_cap(s, r), keep))
+                (lim.as_ref().map_or(0.0, |l| l.max), super::bidround::affordable(s, lp, recs, r, v, bbl, super::room::borrows(s, r).on_new(reference), keep))
             };
             Some(f(&view, &limits))
         })
@@ -663,7 +663,7 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     }
     {
         let mut ex = Exit { bbl: bbl.into(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: crate::state::JsNum(price), basis: h.costBasis,
-            gain: crate::state::JsNum(gain), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None };
+            gain: crate::state::JsNum(gain), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };
         let mut snap = lots::TownSnap::new(s, p);
         let mut dv = super::streetmonth::DeskViews::new(p);
         super::deedexit::settle_deed_payables_at_exit(s, &mut dv, p, &mut snap, bbl);

@@ -42,7 +42,7 @@ export default function OpenItems() {
         <span className="tstat-label">Open items</span>
         <span className={"tstat-value mono" + (now ? " neg" : "")}>{items.length}</span>
       </button>
-      {open && <div className="nw-pop open-items-pop" role="dialog" aria-label="Open items" style={{ left }}><Docket drop onGo={() => setOpen(false)} /></div>}
+      {open && !game.gameOver && <div className="nw-pop open-items-pop" role="dialog" aria-label="Open items" style={{ left }}><Docket drop onGo={() => setOpen(false)} /></div>}
     </div>
   );
 }

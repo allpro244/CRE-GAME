@@ -74,7 +74,9 @@ fn setback(d: &mut Development, m: f64, kind: &str, cost: Option<f64>, overrun: 
     if let Some(l) = d.setbackLog.as_mut() { l.push(DevSetback { m: JsNum(m), kind: DevSetbackKind::from_js(kind).unwrap(), cost: cost.map(JsNum), overrun: overrun.map(JsNum), months: months.map(JsNum) }); }
 }
 
-/// dev.ts tickRepudiation: a seized lender's job, refinanced at the cheapest open desk that sizes enough.
+/// dev.ts tickRepudiation: a seized lender's job, refinanced. At the cheapest desk whose loan finishes it on the equity you
+/// planned; where none lends that much, at the one that lends most, so the least comes from your cash. The cheapest rate
+/// alone took a bank that could lend 14% of the cost, and its owner paid the other $4.3M in capital calls.
 fn tick_repudiation(s: &mut GameState, bbl: &str, address: &str, progress: f64) {
     let month = s.month.0;
     let d = s.developments.get(bbl).unwrap().clone();
@@ -85,18 +87,21 @@ fn tick_repudiation(s: &mut GameState, bbl: &str, address: &str, progress: f64) 
     let lur = o(d.leaseUpReserve, 0.0);
     let to_complete = max(0.0, d.costTotal.0 - lur) * (1.0 - progress) + lur;
     let equity_left = max(0.0, d.equityBudget.0 - d.equitySpent.0) + o(d.equityPrefunded, 0.0);
-    let mut deal = None;
+    // (a fund's job is paid for by the fund)
+    let purse = if super::credit::fund_purse(s, s.holdings.get(bbl)) { s.fund.as_ref().and_then(|f| f.val()).map_or(0.0, |f| max(0.0, f.cash.0) + max(0.0, f.uncalled.0)) } else { max(0.0, s.cash.0) };
+    let mut fits = Vec::new();
     let mut short = false;
     for q in open {
         let gross = q.ltc_max * d.costTotal.0;
         let reserve = super::devdesk::reserve_for(gross, q.rate_pct, months_left);
         if gross <= d.loanBalance.0 + reserve { continue; }
         let new_money = gross - reserve - d.loanBalance.0;
-        if new_money + equity_left + max(0.0, s.cash.0) < to_complete { short = true; continue; }
-        deal = Some((q, gross, reserve));
-        break;
+        if new_money + equity_left + purse < to_complete { short = true; continue; }
+        fits.push((q, gross, reserve, new_money));
     }
-    let Some((q, gross, reserve)) = deal else {
+    let most = |v: &[(super::devdesk::Quote, f64, f64, f64)]| (0..v.len()).reduce(|a, b| if v[b].3 > v[a].3 { b } else { a });
+    let pick = fits.iter().position(|x| x.3 + equity_left >= to_complete).or_else(|| most(&fits));
+    let Some((q, gross, reserve, _)) = pick.map(|i| fits.swap_remove(i)) else {
         if (month - o(d.repudiatedM, month)) % 6.0 == 0.0 && s.holdings.get(bbl).is_some() {
             let text = if short {
                 format!("Refinance short · {address}: no lender will lend enough. {}% built, ${}M owed to the failed lender's receiver, ${}M to complete. More of your own equity would close the gap.", fx(progress * 100.0, 0), fx(d.loanBalance.0 / 1e6, 1), fx(to_complete / 1e6, 1))
@@ -122,6 +127,7 @@ fn tick_repudiation(s: &mut GameState, bbl: &str, address: &str, progress: f64) 
         d.lender = Some(q.lender.to_string());
         d.repudiatedM = None;
         d.replaceM = None;
+        d.relentM = Some(JsNum(month));
     }
     let f = &mut s.lenderRel;
     let was = f.get(q.lender).map_or(20.0, |v| v.0);

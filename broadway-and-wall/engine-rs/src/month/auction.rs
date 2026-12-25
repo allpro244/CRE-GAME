@@ -236,6 +236,7 @@ pub(super) fn transfer_ground_lease_off_book(s: &mut GameState, bbl: &str) {
 fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, address: &str) {
     let w = s.workouts.as_ref().unwrap().get(bbl).unwrap().clone();
     let h = s.holdings.get(bbl).unwrap().clone();
+    let cash0 = s.cash.0;
     let senior_bal = loan_of(&h).map_or(0.0, |l| l.balance.0);
     let mezz_bal = mezz_of(&h).map_or(0.0, |m| m.balance.0);
     let accrued = w.accrued.map_or(0.0, |v| v.0);
@@ -334,6 +335,7 @@ fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, addr
     s.holdings.remove(bbl);
     if let Some(w) = s.workouts.as_mut() { w.remove(bbl); }
     s.lois.retain(|l| l.bbl != bbl);
+    playerexit::note_taken(s, bbl, &holder, cash0);
     playerexit::mark_sponsor(s, if recourse { SponsorEventKind::Deficiency } else { SponsorEventKind::Seized }, address, if recourse { you_pay } else { shortfall });
     playerloans::bump_lender_rel(s, &holder, -20.0);
     let tail = if shortfall > 0.0 {

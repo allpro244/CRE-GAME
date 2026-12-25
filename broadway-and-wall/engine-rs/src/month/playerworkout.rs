@@ -94,10 +94,9 @@ pub fn workout_mood(s: &GameState, lender: &str, bbl: Option<&str>) -> Mood {
     let will_extend = wo::desk_will_extend(s, lender, rel, perf);
     let t = wo::ext_terms_of(s, lender);
     let short_coupon = perf.is_some_and(|(n, i)| !(n >= i));
-    let ns = |x: f64| crate::fmt::to_locale_string(x);
     let why = if short_coupon {
         let (n, i) = perf.unwrap();
-        format!("NOI of ${}K/yr does not cover interest of ${}K. The lender will not extend a loan that is not covering interest.", ns(round(n / 1000.0)), ns(round(i / 1000.0)))
+        format!("NOI of {}/yr does not cover interest of {}. The lender will not extend a loan that is not covering interest.", money(n), money(i))
     } else if l.failedM.is_some() {
         format!("{lender} has failed. Its receiver leaves loans current on interest in place, with no fee or paydown.")
     } else if l.kind == LenderKind::Conduit {

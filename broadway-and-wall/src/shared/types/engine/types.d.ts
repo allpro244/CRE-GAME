@@ -1437,6 +1437,8 @@ export interface Development {
      * own cash for every one of them.
      */
     replaceM?: number;
+    /** The month another lender took the loan over from one that failed. */
+    relentM?: number;
     commitment: number;
     drawn: number;
     loanBalance: number;
@@ -3949,6 +3951,10 @@ export interface Exit {
      * which investors judge the realised IRR against (reputation.ts).
      */
     planIrr?: number;
+    /** A building taken from you: the lender's name, or "creditors". */
+    takenBy?: string;
+    /** What its taking did to your cash: the sale's money after its loans and tax, less what your guarantee cost. A pool sold for one debt has it on its last building. */
+    takenCash?: number;
 }
 /**
  * One deed's equity cash, from the owner's side: positive back to the owner,

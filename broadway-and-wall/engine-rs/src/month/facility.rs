@@ -312,7 +312,7 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         taken += 1;
         {
             let mut ex = Exit { bbl: bbl.clone(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: JsNum(px), basis: h.costBasis,
-                gain: JsNum(px - h.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None };
+                gain: JsNum(px - h.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };
             super::deedexit::settle_deed_payables_at_exit(s, dv, p, snap, bbl);
             super::deedexit::close_deed_ledger(s, &mut ex);
             s.exits.push(ex);
@@ -329,6 +329,8 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         super::playerexit::mark_sponsor(s, SponsorEventKind::Seized, &rec.address, 0.0);
         let seller = super::privatecredit::firm_short(s);
         let lender = s.facility.as_ref().unwrap().lender.clone();
+        // (the pool is sold for one debt: what it left is said for them all, below)
+        if let Some(e) = s.exits.last_mut() { e.takenBy = Some(lender.clone()); }
         let r = super::insolvency::Reo { lender, loan_basis: min(mark, px), reo_loss: 0.0, share: None };
         super::insolvency::convey_foreclosed(s, p, &rec, px, bid, winner, &seller, "a receiver", Some(cond), mark, Some(&r));
         if !bid { reo.push((bbl.clone(), px)); }
@@ -349,6 +351,7 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         if short > 0.0 { if recourse { format!(" Full recourse: you owe the {} shortfall.", money(short)) } else { format!(" Non-recourse: the {} shortfall is {lender}'s loss.", money(short)) } } else { String::new() });
     news(s, NewsItemKind::Warn, text);
     s.facility = None;
+    if let Some(e) = s.exits.last_mut().filter(|_| taken > 0) { e.takenCash = Some(JsNum(if recourse { surplus - short } else { surplus })); }
     if short > 0.0 && recourse {
         s.cash = JsNum(s.cash.0 - short);
         if (-short).is_finite() { super::fund::log_books(s, "borrowed", -short); }

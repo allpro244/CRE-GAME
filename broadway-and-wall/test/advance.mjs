@@ -155,19 +155,18 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
     const tp = tc.parcels, tb = Object.keys(tp);
     const gs = E.firstListings(E.newGame(sd, tp), tp, tb);
     E.reading(gs, () => {
-      const b = gs.listings.filter((li) => { const r = E.resolveRec(tp, gs, li.bbl); return r && r.class !== "land" && r.bldgArea > 0 && !li.halfBuilt; });
+      const b = gs.listings.filter((li) => { const r = E.resolveRec(tp, gs, li.bbl); return r && r.class !== "land" && r.bldgArea > 0 && !li.halfBuilt && li.ask >= 1.6e6; });
       qn += b.length;
       qk += b.filter((li) => E.buyQuote(gs, tp, li.bbl, li.ask, "savings", 1).principal > 0).length;
     });
   }
-  // FLOOR 25%, NOT 30% (2026-10-13, BANKING.md "The playtest"). The opening
-  // month is a recovery with the credit index near 0.93, and standards are now
-  // centred on an ordinary year (1.0) with the outlook leading — so the
-  // opening sheet sits two to three points under the brochure, as it should
-  // coming out of a recession, and a few more of the smallest listings fall
-  // under the regional's minimum cheque. Measured 29% of 133 on the one
-  // reference town (main: 31%); 51% of 96 on the four-town pool.
-  ok(qn >= 133 && qk / Math.max(1, qn) >= 0.25, `the regional quotes ${(qk / Math.max(1, qn) * 100).toFixed(0)}% of the opening tape across four towns (${qk} of ${qn}; was 9%)`);
+  // ASKED OF THE LISTINGS BIG ENOUGH FOR IT (2026-12-25). It was 25% of the whole tape, which reads how many small buildings
+  // are for sale: since owners list only what buyers would pay for (#2024) the tape is 369 buildings and not 523, and 29% of
+  // them ask $1.6M or more and not 38%, so the share fell from 31% to 22%. The desk itself turned away all but 3 of either
+  // for one reason, a loan under its $1M minimum. $1.6M is where that minimum is five eighths of the price; it quoted 80%
+  // of those before and 73% after. 60% is the old floor on that count (25% was four fifths of the 31% it measured), and
+  // the desk that quoted 9% of the tape would read 23%.
+  ok(qn >= 60 && qk / Math.max(1, qn) >= 0.60, `the regional quotes ${(qk / Math.max(1, qn) * 100).toFixed(0)}% of the opening listings at $1.6M or more across four towns (${qk} of ${qn})`);
   // the life company across three towns and two dates — it is the desk most sensitive to the window and the grade
   let pn = 0, pq = 0;
   // TEN TOWNS, NOT THREE. Three towns' tape at two dates is ~110 listings, and

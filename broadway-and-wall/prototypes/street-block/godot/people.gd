@@ -458,24 +458,58 @@ func change_doors(off: Array, on: Array) -> void:
 			paths[r[0]][6].append([r[1], r[2]])
 
 
-func _door_on(q: Vector2) -> Array:
-		var door: Vector2 = q
-		var best := -1; var bd := 9.0; var bs := 0.0
-		var key := Vector2i(floori(door.x / CELL), floori(door.y / CELL))
-		for dx in [-1, 0, 1]:
-			for dy in [-1, 0, 1]:
-				for id in cells.get(key + Vector2i(dx, dy), []):
-					var pts2: PackedVector2Array = paths[id][0]
-					var cum: PackedFloat32Array = paths[id][1]
-					for g in pts2.size() - 1:
-						var a := pts2[g]; var ab := pts2[g + 1] - a
-						var t := clampf((door - a).dot(ab) / maxf(1e-6, ab.length_squared()), 0.0, 1.0)
-						var d := door.distance_to(a + ab * t)
-						if d < bd:
-							bd = d; best = id; bs = cum[g] + ab.length() * t
-		if best >= 0 and bd > 1.5:
-			return [best, bs, bd - 0.3]
-		return [-1, 0.0, 0.0]
+# The kerbs' pieces by the 40 m cells they pass through: a door is put on the nearest within 9 m, and asking every path within
+# 240 m for it, piece by piece, took most of the time a town's signs took. (Laid out once, with the first doors.)
+const DOOR_M := 9.0
+const PIECE_M := 40.0
+var _pieces := {}                    # Vector2i -> [Vector2i(path, piece)]
+
+func _lay_pieces() -> void:
+	for id in paths.size():
+		var pts: PackedVector2Array = paths[id][0]
+		for g in pts.size() - 1:
+			var lo := pts[g].min(pts[g + 1]); var hi := pts[g].max(pts[g + 1])
+			for x in range(floori(lo.x / PIECE_M), floori(hi.x / PIECE_M) + 1):
+				for y in range(floori(lo.y / PIECE_M), floori(hi.y / PIECE_M) + 1):
+					var k := Vector2i(x, y)
+					if not _pieces.has(k): _pieces[k] = []
+					_pieces[k].append(Vector2i(id, g))
+
+
+func _door_on(door: Vector2) -> Array:
+	if _pieces.is_empty(): _lay_pieces()
+	var best := -1; var bd := DOOR_M; var bs := 0.0; var bg := -1
+	var key := Vector2i(floori(door.x / CELL), floori(door.y / CELL))
+	for x in range(floori((door.x - DOOR_M) / PIECE_M), floori((door.x + DOOR_M) / PIECE_M) + 1):
+		for y in range(floori((door.y - DOOR_M) / PIECE_M), floori((door.y + DOOR_M) / PIECE_M) + 1):
+			for c: Vector2i in _pieces.get(Vector2i(x, y), []):
+				var pts: PackedVector2Array = paths[c.x][0]
+				var a := pts[c.y]; var ab := pts[c.y + 1] - a
+				var t := clampf((door - a).dot(ab) / maxf(1e-6, ab.length_squared()), 0.0, 1.0)
+				var d := door.distance_to(a + ab * t)
+				if d > bd or (d == bd and (best < 0 or not _comes_first(key, c, best, bg))): continue
+				if c.x != best and _place_of(key, c.x) < 0: continue     # (a path with no corner within a cell of the door)
+				bd = d; best = c.x; bg = c.y
+				bs = paths[c.x][1][c.y] + ab.length() * t
+	if best >= 0 and bd > 1.5:
+		return [best, bs, bd - 0.3]
+	return [-1, 0.0, 0.0]
+
+
+# Two pieces as near: the path that comes first in the cells round the door, and the first piece of it.
+func _comes_first(key: Vector2i, c: Vector2i, best: int, bg: int) -> bool:
+	return c.y < bg if c.x == best else _place_of(key, c.x) >= 0 and _place_of(key, c.x) < _place_of(key, best)
+
+
+func _place_of(key: Vector2i, id: int) -> int:
+	var at := 0
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			var l: Array = cells.get(key + Vector2i(dx, dy), [])
+			var i := l.find(id)
+			if i >= 0: return at + i
+			at += l.size()
+	return -1
 
 
 # the streets' benches and bus shelters (streets.gd xf: kind -> cell -> [[Transform3D, col]]),

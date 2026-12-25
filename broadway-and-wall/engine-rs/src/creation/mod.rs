@@ -471,6 +471,13 @@ pub fn creation_json(name: &str, args: &str, text: &str) -> Result<String, Strin
         let Some(r) = piece(name, &args) else { return Err(format!("no creation piece {name} in Rust")) };
         return Ok(format!("null\u{1}{}", r?));
     }
+    // on the state this lane holds, which stays held: a save's lots cut again (restoreCuts), with no state sent for it
+    if text == "held" {
+        let ret = crate::month::with_held(|s| step(name, s, &args));
+        crate::actions::drop_copy();
+        crate::month::heldviews::new_hold();
+        return Ok(format!("null\u{1}{}", ret?.map_or("null".to_string(), |v| v.to_string())));
+    }
     let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
     let ret = step(name, &mut s, &args)?;
     let out = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;

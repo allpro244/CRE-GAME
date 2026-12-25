@@ -1748,21 +1748,24 @@ func near_door(p: Vector2, r := 2.0) -> bool:
 			for cell in W.prop_xf.get(kind, {}):
 				for x in W.prop_xf[kind][cell]:
 					_file_door(Vector2(x.origin.x, -x.origin.z))
-	for d in _doors.get(Vector2i(floori(p.x / 10.0), floori(p.y / 10.0)), []):
-		if p.distance_to(d) < r:
-			return true
+	# (one 10 m cell, or the two or four that `r` reaches into)
+	for cx in range(floori((p.x - r) / 10.0), floori((p.x + r) / 10.0) + 1):
+		for cy in range(floori((p.y - r) / 10.0), floori((p.y + r) / 10.0) + 1):
+			for d in _doors.get(Vector2i(cx, cy), []):
+				if p.distance_to(d) < r:
+					return true
 	return false
 
 
-# a door stands in its own 10 m cell and the eight round it, so near_door asks one (r at most 10)
+# a door stands in its own 10 m cell, once (the ways to a building's doors are asked for several times over, by each of its volumes)
+var _filed := {}
 func _file_door(d: Vector2) -> void:
-	var k0 := Vector2i(floori(d.x / 10.0), floori(d.y / 10.0))
-	for dx in [-1, 0, 1]:
-		for dy in [-1, 0, 1]:
-			var k := k0 + Vector2i(dx, dy)
-			if not _doors.has(k):
-				_doors[k] = []
-			_doors[k].append(d)
+	if _filed.has(d): return
+	_filed[d] = true
+	var k := Vector2i(floori(d.x / 10.0), floori(d.y / 10.0))
+	if not _doors.has(k):
+		_doors[k] = []
+	_doors[k].append(d)
 
 
 # what a street between open lots goes without
@@ -4306,7 +4309,7 @@ func _plaza_items(bbl: String, fronts: Array) -> Array:
 			var xx := lo.x + 2.0
 			while xx < hi.x:
 				var p := Vector2(xx, yy)
-				if absf((p-mid).dot(along))>4.0 and not near_door(p,3.2) and Geometry2D.is_point_in_polygon(p, lot) and not on_footway(p) and _clear_of(p, feet, 2.2):
+				if absf((p-mid).dot(along))>4.0 and Geometry2D.is_point_in_polygon(p, lot) and _clear_of(p, feet, 2.2) and not near_door(p,3.2) and not on_footway(p):
 					var d := _edge_dist(p, lot)
 					for q in placed:
 						d = minf(d, p.distance_to(q) - 2.0)
@@ -4786,7 +4789,8 @@ func _yard_items(bbl: String) -> Array:
 		var x := lo.x + 1.75
 		while x < hi.x:
 			var p := Vector2(x, y)
-			if Geometry2D.is_point_in_polygon(p, lot) and not near_door(p,3.2) and not on_footway(p) and _clear_of(p, feet, 1.6) and _edge_dist(p, lot) > 1.0:
+			# (the walls first: most of a lot is its building)
+			if Geometry2D.is_point_in_polygon(p, lot) and _clear_of(p, feet, 1.6) and _edge_dist(p, lot) > 1.0 and not near_door(p,3.2) and not on_footway(p):
 				open.append(p)
 			x += 3.5
 		y += 3.5

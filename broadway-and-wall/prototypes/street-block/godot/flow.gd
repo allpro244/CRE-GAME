@@ -118,7 +118,16 @@ func build(P: Dictionary, tr: Node3D, cars: float) -> void:
 	_plan = LOOPS.new()
 	_plan.share = OUT * cars
 	_plan.body = _bodies()
-	_task = WorkerThreadPool.add_task(_plan.plan.bind(traffic, _dem, _seed), true, "the cars' loops")
+	var town = traffic.get_parent().get_parent() if traffic.get_parent() else null
+	var st = town.streets if town != null and "streets" in town else null
+	var stops: bool = traffic.bus_places_soon(st)
+	_task = WorkerThreadPool.add_task(_lay_loops.bind(st if stops else null), true, "the cars' loops")
+
+
+# on a worker thread
+func _lay_loops(st) -> void:
+	if st != null: traffic.bus_places(st)
+	_plan.plan(traffic, _dem, _seed)
 
 
 static func _bodies() -> Dictionary:

@@ -17,7 +17,7 @@ pub struct TestAhead {
     pub first_m: Option<f64>,
     pub fails: Option<Fail>,
 }
-/// The first test it fails: `need` is what is paid to pass it, 0 where no paydown would (the building loses money).
+/// The first test it fails: `need` is what is paid to pass it, 0 where none is (the building loses money, or is worth less than its loans).
 pub struct Fail { pub dscr: bool, pub test_m: f64, pub need: f64, pub at: f64, pub limit: f64 }
 
 /// The tests of the `within` months after this one, on the loan and the building as they stand.
@@ -64,7 +64,7 @@ pub fn ahead(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h0: &Hol
         let (d_fail, l_fail) = (d_test && d.is_some_and(|d| d < min_dscr), v.is_some_and(|v| v > max_ltv));
         if d_test { standing = d_fail; }
         if d_fail || l_fail {
-            let need = if d.is_some_and(|d| d < min_dscr && d <= 0.0) { 0.0 } else { pl::equity_cure_need(s, dv, rec, &h, standing) };
+            let need = if d.is_some_and(|d| d < min_dscr && d <= 0.0) || pl::over_worth(s, dv, rec, &h).is_some() { 0.0 } else { pl::equity_cure_need(s, dv, rec, &h, standing) };
             out.fails = Some(Fail { dscr: d_fail, test_m: m, need, at: if d_fail { d.unwrap() } else { v.unwrap() }, limit: if d_fail { min_dscr } else { max_ltv } });
             break;
         }

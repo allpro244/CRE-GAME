@@ -28,6 +28,7 @@ export const nameLimit: typeof T.nameLimit = via("nameLimit", {"ret":"read","arg
 export const onIncome: typeof T.onIncome = via("onIncome", {"ret":"read","args":["json"],"none":false});
 export const payOffDue: typeof T.payOffDue = via("payOffDue", {"ret":"read","args":["json","json","part:indexRate,shortIndex"],"none":{"balance":0,"penalty":0,"due":0}});
 export const payOffLoan: typeof T.payOffLoan = via("payOffLoan", {"ret":"act","args":["state","parcels","bbl"]});
+export const payOffMezz: typeof T.payOffMezz = via("payOffMezz", {"ret":"act","args":["state","parcels","bbl"]});
 export const paydownDue: typeof T.paydownDue = via("paydownDue", {"ret":"read","args":["state","bbl","json"],"none":{"balance":0,"penalty":0,"file":0,"due":0}});
 export const paydownLoan: typeof T.paydownLoan = via("paydownLoan", {"ret":"act","args":["state","parcels","bbl","json"]});
 export const placeMezz: typeof T.placeMezz = via("placeMezz", {"ret":"act","args":["state","parcels","bbl"]});

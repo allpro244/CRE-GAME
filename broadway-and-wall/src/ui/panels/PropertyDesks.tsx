@@ -22,7 +22,7 @@ import { GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN } from "@/s
 import type { GroundReview } from "@/shared/engineTypes";
 import { bareLandRec, leasedFeeValue } from "@/iface/gen/value";
 import { usd, sf } from "@/ui/format";
-import { EXTENSIONS_MAX, LATE_EXTENSION, defaultedLoan } from "@/ui/advisor";
+import { EXTENSIONS_MAX, LATE_EXTENSION, OVER_WORTH, defaultedLoan, overWorth } from "@/ui/advisor";
 import { useLabel, Row } from "@/ui/panels/shared";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -219,7 +219,8 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
   const canAsk = !filed && w.asks < 1 && (loan.extensions ?? 0) < EXTENSIONS_MAX;
   // the ask is used up whatever they answer, and the answer is already known (workoutMood)
   // a first loan past its date is replaced by the firm on its own (playerworkout.rs auto_cure_if_funded)
-  const renews = w.cause === "balloon" && !w.junior && !game.noAutoCure;
+  const over = w.cause !== "arrears" && overWorth(game, parcels, h);
+  const renews = w.cause === "balloon" && !w.junior && !game.noAutoCure && !over;
   const limit = game.debtPolicy?.rollMaxJumpBp === undefined ? "" : ", unless the new rate exceeds your limit";
   const noAsk = !mood.willExtend ? "Extension would be refused today. One request per default."
     : room < paydown ? `Extension needs a ${usd(paydown)} paydown. Cash and credit ${usd(room)}.` : null;
@@ -289,6 +290,7 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
                otherwise auto_cure_if_funded runs every month */
             ? extended ? "Nothing is paid before the extension ends."
               : game.noAutoCure ? "Not paid until you pay it. The Debt page is set to ask first."
+              : over ? OVER_WORTH
               : renews ? `At month end the firm refinances, with any gap paid from cash and credit${limit}.`
               : "At month end the cure is paid from cash and credit."
             : `${usd(w.cure - room)} short of the cure.${renews && !extended ? ` At month end the firm refinances if a lender quotes and cash and credit cover the gap${limit}.` : ""}`}

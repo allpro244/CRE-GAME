@@ -300,3 +300,62 @@ fn a_test_ahead_of_a_building_that_loses_money_takes_nothing() {
 
 #[cfg(not(test))]
 fn main() {}
+
+fn worth(s: &mut GameState) -> f64 {
+    lots::with_parcels(|p| {
+        let (mut snap, mut dv) = (lots::TownSnap::new(s, p), DeskViews::new(p));
+        let h = s.holdings.get(DEED).unwrap().clone();
+        engine_rs::month::credit::owned_holding_value(s, &mut dv, p, &mut snap, &h)
+    })
+}
+/// A loan past its date that no lender will replace, with the money in the bank: paid off by the firm where the building is
+/// worth it, left to the player where more is owed than it is worth. His own payment goes through either way.
+#[cfg_attr(test, test)]
+fn the_firm_never_pays_more_for_a_building_than_it_is_worth() {
+    for (of_worth, pays) in [(0.9, true), (1.5, false)] {
+        town(|s| {
+            plain(s);
+            for l in s.lenders.as_mut().unwrap() { l.failedM = Some(s.month); }
+            let bal = round(worth(s) * of_worth);
+            let m = s.month.0;
+            let l = loan_mut(s);
+            (l.balance, l.principal, l.maturityM) = (JsNum(bal), JsNum(bal), JsNum(m - 1.0));
+            open(s, "balloon", "notice", 0.0);
+            s.noAutoCure = None;
+            (s.cash, s.loc.balance) = (JsNum(bal * 3.0), JsNum(0.0));
+            let was = s.cash.0;
+            files(s);
+            assert_eq!(file(s).is_none(), pays, "{of_worth} of its worth is owed");
+            assert_eq!(s.cash.0 < was, pays);
+            if pays { return; }
+            act(s, "cureWorkout", json!([DEED])).unwrap();
+            assert!(file(s).is_none() && s.holdings.get(DEED).unwrap().loan.val().is_none());
+        });
+    }
+}
+
+/// The mezzanine loan paid off alone: its balance and its own penalty leave the account, the first loan stays, and so does
+/// a file on the first loan. A file on the mezzanine loan is closed by it.
+#[cfg_attr(test, test)]
+fn a_mezzanine_loan_is_paid_off_alone() {
+    for junior in [false, true] {
+        town(|s| {
+            plain(s);
+            flush(s);
+            assert!(act(s, "payOffMezz", json!([DEED])).is_err(), "there is none yet");
+            let m = s.month.0;
+            let mut z = loan(s).clone();
+            (z.product, z.holder, z.balance, z.principal) = ("mezz".into(), Some("Cordage Debt Partners".into()), JsNum(300_000.0), JsNum(300_000.0));
+            (z.prepay, z.prepayUntilM) = (serde_json::from_value(json!("stepdown")).unwrap(), Some(JsNum(m + 24.0)));
+            s.holdings.get_mut(DEED).unwrap().mezz = Some(engine_rs::state::Nullable::Val(z));
+            open(s, "balloon", "notice", 0.0);
+            s.workouts.as_mut().unwrap().get_mut(DEED).unwrap().junior = Some(junior);
+            let (first, was) = (loan(s).balance.0, s.cash.0);
+            act(s, "payOffMezz", json!([DEED])).unwrap();
+            assert_eq!(was - s.cash.0, 306_000.0, "$300,000 and 1% for each year left");
+            assert_eq!(loan(s).balance.0, first);
+            assert!(s.holdings.get(DEED).unwrap().mezz.as_ref().unwrap().val().is_none());
+            assert_eq!(file(s).is_none(), junior);
+        });
+    }
+}

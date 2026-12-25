@@ -5,7 +5,7 @@
 // move the page's game, the page's engine and the engine that played it hold the same state, to the byte; what did not
 // change is the very same object on the page; and one order for many buildings leaves what one order for each does.
 //
-// Run with node test/page-state.mjs [first seed] [seeds] [moves].
+// Run with node test/page-state.mjs [first seed] [seeds] [moves] [buildings bought before the moves begin].
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { readFileSync } from "node:fs";
@@ -54,7 +54,7 @@ function same(a, b, why) {
   if (r) throw new Error(`${why}\n  ${r}`);
 }
 
-async function play(first, moves) {
+async function play(first, moves, book) {
   seed = first * 7919 + 1;
   const parcels = JSON.parse(load("town0.parcels-6a0d2a4c.json.gz")), adjacency = JSON.parse(load("town0.adjacency.json.gz")), bbls = Object.keys(parcels);
   for (const e of [lane, page, alone]) { e.parcels_load(JSON.stringify(parcels)); e.adjacency_load(JSON.stringify(adjacency)); }
@@ -80,8 +80,14 @@ async function play(first, moves) {
     return r.v.s;
   };
   const did = {};
+  // a large portfolio: what is for sale, bought until the player owns that many
+  for (const { bbl } of s.listings) if (Object.keys(s.holdings).length < book) s = await act(R.buyListing, parcels, bbl, "cash", 0);
+  assert.ok(Object.keys(s.holdings).length >= book, `${Object.keys(s.holdings).length} of ${book} buildings bought`);
   for (let i = 0; i < moves; i++) {
     const own = Object.keys(s.holdings), sale = own.filter((b) => s.holdings[b].sale), was = s;
+    // (a letter only where one waits for an answer: with none the engine is asked nothing, and has yet to hear of a star
+    // given just before, which goes to it with the next decision)
+    const letter = s.lois.find((x) => x.awaitM === undefined);
     const [what, move] = pick([
       ["buy", () => act(R.buyListing, parcels, pick(s.listings).bbl, "cash", 0)],
       ["buy", () => act(R.buyListing, parcels, pick(s.listings).bbl, "cash", 0)],
@@ -92,16 +98,18 @@ async function play(first, moves) {
       ["auto-lease one", () => act(R.setAutoLease, parcels, pick(own), rand() < 0.5)],
       ["auto-lease all", () => each(R.setAutoLease, own.map((b) => [parcels, b, rand() < 0.7]))],
       ["limits", () => act(R.setAutoCaps, parcels, { ti: Math.round(rand() * 12), free: 1 })],
-      ["a letter", async () => { const l = s.lois.find((x) => x.awaitM === undefined); return l ? act(R.respondLOI, parcels, l.id, pick(["accept", "decline"])) : s; }],
+      ["a letter", () => act(R.respondLOI, parcels, letter.id, pick(["accept", "decline"]))],
       ["a star", async () => ({ ...s, watch: [...(s.watch ?? []), pick(bbls)] })],
       ["a month", async () => { L.setHeld(null); const n = await R.nativeMonth(s, parcels, bbls, adjacency, call); return n; }],
-    ].filter(([w]) => !(own.length === 0 && /^(list|auto)/.test(w)) && !(sale.length === 0 && w === "take many off")));
+    ].filter(([w]) => !(own.length === 0 && /^(list|auto)/.test(w)) && !(sale.length === 0 && w === "take many off") && !(!letter && w === "a letter")));
     s = await move();
-    if (s.gameOver) break;
+    assert.ok(!s.gameOver, `seed ${first}: the game ended at move ${i} of ${moves}`);
     did[what] = (did[what] ?? 0) + 1;
     const why = `seed ${first}, move ${i}: ${what}`;
     R.ifaceState(s);
     R.netWorth(s, parcels);   // (the page's engine moves on to it)
+    // whatever asked the engine left it holding the very game the page shows; a star and a month do not
+    if (what !== "a star" && what !== "a month") assert.ok(held === s, `${why}: the engine does not hold the page's game`);
     const mine = text(s), theirs = what === "a star" || what === "a month" && held !== s ? mine : lane.state_held();
     same(mine, theirs, `${why}: the page's game is not the engine's`);
     same(page.state_held(), mine, `${why}: the page's engine holds another game`);
@@ -109,11 +117,14 @@ async function play(first, moves) {
     // what the engine did not name is the object that was there, and no record crossed that is as it was
     for (const k of ["holdings", "listings", "rivals", "cityLoans", "streetLoans", "propertyLog"]) {
       if (!was[k] || !s[k] || was[k] === s[k]) continue;
-      const old = new Set(Object.values(was[k])), texts = new Set([...old].map(text));
+      const old = new Set(Object.values(was[k])), now = new Set(Object.values(s[k]));
+      const texts = new Set([...old].map(text)), gone = new Set([...old].filter((v) => !now.has(v)).map(text));
       // (where most of them changed, all of them cross)
       const all = Object.values(s[k]);
       if (all.filter((v) => !texts.has(text(v))).length * 3 > all.length) continue;
-      for (const v of all) assert.ok(typeof v !== "object" || old.has(v) || !texts.has(text(v)), `${why}: a record of ${k} came back as it was`);
+      // (a new record can read like one of another lot: two sold for one price to one buyer in one month. The one that
+      // was there is then still there; one that came back as it was has taken its place)
+      for (const v of all) assert.ok(typeof v !== "object" || old.has(v) || !gone.has(text(v)), `${why}: a record of ${k} came back as it was`);
     }
   }
   // saved and opened again it is that game, to the length of a column, and the room at the end of one was not written
@@ -123,7 +134,7 @@ async function play(first, moves) {
   assert.ok(bytes(kept) < bytes(s) * 0.95, `${bytes(kept)} of ${bytes(s)} bytes of columns written`);
   return did;
 }
-const [from = 1, seeds = 3, moves = 60] = process.argv.slice(2).map(Number), all = {};
-for (let k = from; k < from + seeds; k++) for (const [w, n] of Object.entries(await play(k, moves))) all[w] = (all[w] ?? 0) + n;
+const [from = 1, seeds = 3, moves = 60, book = 0] = process.argv.slice(2).map(Number), all = {};
+for (let k = from; k < from + seeds; k++) for (const [w, n] of Object.entries(await play(k, moves, book))) all[w] = (all[w] ?? 0) + n;
 if (seeds >= 3) assert.ok(Object.keys(all).length >= 9, `only ${Object.keys(all)}`);
 console.log(`page-state: PASS, the page's game, its engine's and the engine's are the same after every move (${Object.entries(all).map(([w, n]) => `${w} ${n}`).join(", ")})`);

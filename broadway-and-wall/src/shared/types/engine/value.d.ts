@@ -2763,6 +2763,13 @@ export declare function leasedFeeValue(gl: import("./types").GroundLease, bare: 
  * panel should call this when GameState is available.
  */
 export declare function ownedHoldingValue(s: GameState, parcels: Record<string, ParcelRecord>, h: Holding): number;
+/** January's appraisal of each of your buildings as it would be struck today (`to`), beside what it is carried at, for those it would change. */
+export declare function nextAppraisals(s: GameState, parcels: Record<string, ParcelRecord>): {
+    bbl: string;
+    from: number;
+    to: number;
+    why: import("./types").ApprMove | null;
+}[];
 /**
  * THE FEE OWNER IS NOT THE LANDLORD.
  *

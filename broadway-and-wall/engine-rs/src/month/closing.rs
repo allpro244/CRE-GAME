@@ -76,9 +76,14 @@ pub fn closing_fee(s: &mut GameState, i: usize, rec: &ParcelRecord, price: f64, 
 pub fn has_plan_at(s: &GameState, town: &Town, r: &Rival, rec: &ParcelRecord, price: f64) -> bool {
     let land = is_land(rec);
     let li = s.listings.iter().find(|l| l.bbl == rec.bbl);
+    // (a building you sell is in the condition it is in, which is what its bid was made on: sales.rs with_buyer_view)
+    let (cond, cond_idx) = match s.holdings.get(&rec.bbl).filter(|h| h.sale.is_some()) {
+        Some(h) => (Some(h.condition.as_str()), h.condIdx.map(|v| v.0)),
+        None => (li.and_then(|l| l.cond).map(|c| c.as_str()), li.and_then(|l| l.condIdx).map(|v| v.0)),
+    };
     town.read(s, |lp, recs, lot_for| {
         let view = if land { None } else {
-            dealview::deal_view(s, lp, rec, &rec.bbl, max(1.0, price), li.and_then(|l| l.cond).map(|c| c.as_str()), li.and_then(|l| l.condIdx).map(|v| v.0), false, false, false, false)
+            dealview::deal_view(s, lp, rec, &rec.bbl, max(1.0, price), cond, cond_idx, false, false, false, false)
         };
         if !land && view.is_none() { return false; }
         let lot = lot_for(rec);

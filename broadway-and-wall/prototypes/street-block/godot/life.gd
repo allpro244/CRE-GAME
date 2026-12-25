@@ -191,7 +191,7 @@ func _frame_work(delta: float) -> void:
 			print("LIFE_PCHECK near the eye (person-seconds): ", pst)
 			get_tree().quit()
 		warp = 0.0
-	if not LongFrames.landing("signs"): signs.work(SIGNS_US)
+	if not LongFrames.landing("signs") and LongFrames.turn(0, not get_parent().cells_due.is_empty()): signs.work(SIGNS_US)
 	signs.update_view(o, delta)
 	if prof:
 		prof_us[2] += Time.get_ticks_usec() - t0

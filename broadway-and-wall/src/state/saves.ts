@@ -95,12 +95,33 @@ function weigh(v: unknown, cap: number): number {
   for (const x of Array.isArray(v) ? v : Object.values(v)) { n += weigh(x, cap - n); if (n >= cap) break; }
   return n;
 }
+/**
+ * THE EMPTY END OF A COLUMN IS NOT WRITTEN. The household register's columns double when they are full, so up to half of
+ * them is room for those to come: tens of MB of zeros in each save of a long Great City game. Kept as the part in use
+ * and the length it has, and given its length again as it is read (`whole`).
+ */
+type Column = { length: number; byteLength: number; buffer: ArrayBufferLike; byteOffset: number; BYTES_PER_ELEMENT: number; slice(a: number, b: number): Column };
+function inUse(v: unknown): unknown {
+  if (!ArrayBuffer.isView(v) || v instanceof DataView) return v;
+  const x = v as unknown as Column, b = new Uint8Array(x.buffer, x.byteOffset, x.byteLength);
+  let n = b.length;
+  while (n > 0 && b[n - 1] === 0) n--;
+  return b.length - n < 64 ? v : { __room: x.length, used: x.slice(0, Math.ceil(n / x.BYTES_PER_ELEMENT)) };
+}
+function whole(v: unknown): unknown {
+  const c = v as { __room?: number; used?: Column } | null;
+  if (typeof c?.__room !== "number" || !ArrayBuffer.isView(c.used)) return v;
+  const x = new (c.used.constructor as new (n: number) => Column & { set(a: unknown): void })(c.__room);
+  x.set(c.used);
+  return x;
+}
 /** `v` (at `at`) in pieces: put back together in order they give the same object, its keys in the same order. */
 export function* pieces(v: object, at: string[] = []): Generator<Piece> {
   const list = Array.isArray(v), none = (): Piece["d"] => (list ? [] : {});
   let d = none(), n = 0, sent = false;
-  for (const [k, x] of Object.entries(v)) {
-    const w = weigh(x, PIECE), big = w >= PIECE && !!x && typeof x === "object" && !ArrayBuffer.isView(x);
+  for (const [k, x0] of Object.entries(v)) {
+    const x = inUse(x0), column = x !== x0 || ArrayBuffer.isView(x);
+    const w = weigh(x, PIECE), big = w >= PIECE && !!x && typeof x === "object" && !column;
     if ((n && n + w > PIECE) || (big && (n || !sent))) { yield { at, d }; d = none(); n = 0; sent = true; }
     if (big) { yield* pieces(x, [...at, k]); continue; }
     if (list) (d as unknown[]).push(x); else (d as Record<string, unknown>)[k] = x;
@@ -113,7 +134,7 @@ export function joined(all: readonly Piece[]): object {
   for (const { at, d } of all) {
     let to: Record<string, unknown> = root ??= {};
     for (const [i, k] of at.entries()) to = (to[k] ??= i === at.length - 1 && Array.isArray(d) ? [] : {}) as Record<string, unknown>;
-    if (Array.isArray(d)) for (const x of d) (to as unknown as unknown[]).push(x); else Object.assign(to, d);
+    if (Array.isArray(d)) for (const x of d) (to as unknown as unknown[]).push(whole(x)); else for (const [k, x] of Object.entries(d)) to[k] = whole(x);
   }
   return root ?? {};
 }

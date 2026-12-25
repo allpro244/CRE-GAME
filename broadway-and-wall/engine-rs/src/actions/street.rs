@@ -154,15 +154,9 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             let bbl = arg_str(a, 0);
             let sf = lots::resolve_rec(p, s, &mut snap, bbl).map_or(0.0, |r| r.bldgArea.0);
             if !(sf > 0.0) { return false; }
-            let mut others: Vec<f64> = Vec::new();
-            for (id, _) in &p.0 {
-                if id == bbl { continue; }
-                let ar = lots::resolve_rec(p, s, &mut snap, id).map_or(0.0, |r| r.bldgArea.0);
-                if ar > 0.0 { others.push(ar); }
-            }
-            if others.is_empty() { return true; }
-            crate::month::firmops::js_sort_by(&mut others, |x, y| y - x);
-            others.len() < 5 || sf >= others[4]
+            // one of the five largest: fewer than five others are larger. Most new buildings are told apart by the first few
+            // lots (every month's click asked the whole town, 4,400 lots, for each building finished in it)
+            p.0.iter().filter(|(id, _)| id != bbl).filter(|(id, _)| lots::resolve_rec(p, s, &mut snap, id).is_some_and(|r| r.bldgArea.0 > sf)).nth(4).is_none()
         })),
         // holdVsSell(s, parcels, rec, h, price): the deed by its bbl
         "holdVsSell" => hold_vs_sell(s, arg_str(a, 0), arg_num(a, 1)),

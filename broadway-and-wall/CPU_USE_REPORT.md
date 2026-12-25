@@ -902,3 +902,42 @@ Proof: `test/page-state.mjs` plays saved games on through purchases, refusals, s
 stars and months, and after every move holds the page's game, the page's engine and the engine that played it to the byte.
 `engine-rs/tests/state_patch.rs` puts every patch between the saved games together again, and holds one order for many
 buildings to one order for each. `test/months-ahead.mjs` drops months after they have cut lots. No game number changes.
+
+## 35. The next month is read, and asked, before its click (2026-12-25)
+
+The month after the one on screen has long been played by the time T is pressed (sections 17 to 21). What the click still
+did was read it: the page's parse of 10 to 15 MB, the page's engine's own reading of the same text, and then every question
+the open page asks of a month. All of it on the page's thread, in one piece. Now, while the player reads:
+
+- **The next month's text is read a few fields to an idle turn** (`src/iface/runtime.ts` `readReady`), into a state on no
+  screen. The page's engine puts its own together beside the one it holds (`state_next`, `engine-rs/src/month/mod.rs` NEXT).
+  The engine says where each field stands (`text_with_cuts`). A click that comes early reads what is left.
+- **The third engine thread answers what the screens will ask of it** (`iface_many`, `src/state/nativeMonth.ts` `foresee`):
+  the questions the open pages asked of this month, put to the next one, with each building for sale at its price then.
+- **A new building is held against the five largest without walking the whole town**: 10 to 15 ms for each building finished
+  that month, every month.
+- **The economy's books cross by the record too** (section 34): a tenant who moves in from another building sent every rent roll
+  in the city back, 7.5 MB, for the one it left.
+- **The top bar is measured only when what it shows has changed.** Each measuring lays the whole page out.
+- **The empty end of a column is not sent or saved.** The household register's columns double when they fill, so up to half of
+  them is zeros. They are left out of the month's text and of saves, and put back by whoever reads one.
+
+Great City x Metropolis, month 64, a player with 110 buildings, 864 for sale; the real page on the real engine (4-core cloud
+host, each build in turn from the same save, T pressed twice with each page open, 2.5 s after it is opened):
+
+| From T to the month's message, ms | Before (without sections 34 and 35) | After |
+|---|---|---|
+| The map | 434 and 232 | 105 and 85 |
+| Market open | 452 and 628 | 200 and 180 |
+| Portfolio open | 360 and 548 | 160 and 245 |
+| Leasing open | 409 and 367 | 245 and 246 |
+| The page's process after those eight months | 1,100 MB | 1,025 MB |
+| The game's process (no city drawn) after the same, then 11 decisions | 2,361 MB | 2,514 MB |
+
+The game's process pays for the third engine thread's own town and, while it answers, a copy of the state it is asked about.
+What is left in a click with Market open is mostly the page drawing itself and reading each answer.
+
+Proof: `test/page-marks.mjs` lands every saved game after every other one with the reading cut short at each stage, and holds
+the state, the engine's copy and 63 kinds of read to an engine that was given the whole text. `test/month-chain.mjs` plays clicks,
+years, decisions and a cut lot on real engines and holds every figure drawn, asked ahead or not, to an engine that holds that
+month alone. `engine-rs/tests/state_text.rs` and `test/page-state.mjs` hold the shortened text and a saved game to the byte.

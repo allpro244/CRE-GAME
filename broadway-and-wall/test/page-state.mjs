@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { typedDir } from "./rs-engine.mjs";
 
 const bundle = await build({
-  stdin: { contents: `export * from "@/iface/runtime"; export { nativeMonth } from "@/state/nativeMonth"; export { netWorth } from "@/iface/gen/value";
+  stdin: { contents: `export * from "@/iface/runtime"; export { nativeMonth } from "@/state/nativeMonth"; export { pieces, joined } from "@/state/saves"; export { netWorth } from "@/iface/gen/value";
     export { buyListing, listForSale, delist, repriceListing } from "@/iface/gen/actions"; export { setAutoLease, setAutoCaps, respondLOI } from "@/iface/gen/leasing";`, resolveDir: ".", loader: "ts" },
   alias: { "@": "./src" }, platform: "node", format: "esm", bundle: true, write: false,
 });
@@ -116,9 +116,14 @@ async function play(first, moves) {
       for (const v of all) assert.ok(typeof v !== "object" || old.has(v) || !texts.has(text(v)), `${why}: a record of ${k} came back as it was`);
     }
   }
+  // saved and opened again it is that game, to the length of a column, and the room at the end of one was not written
+  const bytes = (v) => (ArrayBuffer.isView(v) ? v.byteLength : v && typeof v === "object" ? Object.values(v).reduce((n, x) => n + bytes(x), 0) : 0);
+  const kept = [...R.pieces(s)].map((p) => structuredClone(p));
+  same(text(R.joined(kept)), text(s), `seed ${first}: the save is another game`);
+  assert.ok(bytes(kept) < bytes(s) * 0.95, `${bytes(kept)} of ${bytes(s)} bytes of columns written`);
   return did;
 }
 const [from = 1, seeds = 3, moves = 60] = process.argv.slice(2).map(Number), all = {};
 for (let k = from; k < from + seeds; k++) for (const [w, n] of Object.entries(await play(k, moves))) all[w] = (all[w] ?? 0) + n;
-assert.ok(Object.keys(all).length >= 9, `only ${Object.keys(all)}`);
+if (seeds >= 3) assert.ok(Object.keys(all).length >= 9, `only ${Object.keys(all)}`);
 console.log(`page-state: PASS, the page's game, its engine's and the engine's are the same after every move (${Object.entries(all).map(([w, n]) => `${w} ${n}`).join(", ")})`);

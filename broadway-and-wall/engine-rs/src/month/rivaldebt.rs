@@ -389,13 +389,19 @@ pub fn originate_row(s: &mut GameState, i: usize, bbl: &str, amount: f64, value:
 /// owed on the lot is in it, as it is in yours: written over, that loan was gone and nobody had repaid it.
 pub fn takeout_row(s: &mut GameState, i: usize, bbl: &str, debt: f64, holder: &str, value: f64, noi_yr: f64, o: Ask) {
     let debt = debt + s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == s.rivals[i].id).map_or(0.0, |x| x.balance.0);
-    if write_row(s, i, bbl, debt, debt, value, noi_yr, o, false) > 0.0 { return; }
+    if write_row(s, i, bbl, debt, debt, value, noi_yr, o, false) > 0.0 {
+        // (the building is still to be let: its tests wait as long as those of your loan on a new building)
+        let until = s.month.0 + super::devmonth::LEASE_UP_HOLIDAY_M;
+        if let Some(t) = s.cityLoans.as_mut().and_then(|l| l.get_mut(bbl)).and_then(|x| x.test.as_mut()) { t.holidayUntilM = Some(JsNum(until)); }
+        return;
+    }
     let (m, id) = (s.month.0, s.rivals[i].id.clone());
     let row = CityLoan {
         modM: None, dflt: None, bbl: bbl.to_string(), lender: holder.to_string(), obligorId: id, balance: JsNum(debt),
         ratePct: JsNum(fixed(s.econ.indexRate.0 + super::devmonth::MINI_PERM_SPREAD, 2)), originM: JsNum(m), maturityM: JsNum(m + super::devmonth::MINI_PERM_TERM_M),
         origValue: JsNum(round(max(value, 1.0))), klass: o.klass.unwrap_or("land").to_string(), status: CityLoanStatus::Current, product: None, arrearsMs: None, heldBy: None,
         spread: None, cap: None, whyId: None, covTrip: None, cleanQs: None, share: None, extensions: None,
+        test: Some(super::rivaltests::on_a_construction_loan(m, debt, value)),
     };
     s.cityLoans.as_mut().unwrap().set(bbl, row);
     sync_debt(s, i);
@@ -419,6 +425,7 @@ fn write_row(s: &mut GameState, i: usize, bbl: &str, total: f64, least: f64, val
         origValue: JsNum(round(max(value, 1.0))), klass: o.klass.map(|k| k.to_string()).or(old.as_ref().map(|x| x.klass.clone())).unwrap_or_else(|| "land".into()),
         status: CityLoanStatus::Current, product: Some(d.product.clone()), arrearsMs: None, heldBy: None, spread: None, cap: None, whyId: None,
         covTrip: None, cleanQs: None, share: None, extensions: None,
+        test: super::rivaltests::at_close(s, &d.product, o.condition, total, d.rate_pct, value, noi_yr),
     };
     if !o.opening {
         // (picking a desk moves no book: its room is what it was)
@@ -675,7 +682,7 @@ pub fn mark_payments(s: &mut GameState, i: usize, shortfall: f64, by_row: &[(Str
         }
         let was = x.arrearsMs.map_or(0.0, |v| v.0);
         let arrears = if is_missed { was + 1.0 } else { 0.0 };
-        let watch = extended(&x.bbl) || (x.klass != "land" && !bridge_desk(&x.lender) && cover(&x.bbl) < 1.0);
+        let watch = extended(&x.bbl) || (x.klass != "land" && !bridge_desk(&x.lender) && cover(&x.bbl) < 1.0) || x.test.as_ref().is_some_and(|t| t.sweep == Some(true));
         let mut dflt = x.dflt;
         if arrears >= T::DEFAULT_DPD_M {
             let rec = s.rivals[i].creditRec.take();
@@ -702,7 +709,8 @@ fn file_events(s: &mut GameState, i: usize, k: &str, was: f64, watch: bool) {
     let a = x.arrearsMs.map_or(0.0, |v| v.0);
     let mut bumps: Vec<f64> = Vec::new();
     if a == 3.0 && was < 3.0 { bumps.push(-6.0); } else if a == 0.0 && was >= 3.0 { bumps.push(4.0); }
-    if month % 3.0 == 2.0 {
+    // (a loan with tests of its own is marked down when it fails one: rivaltests.rs)
+    if month % 3.0 == 2.0 && x.test.is_none() {
         if watch {
             if x.covTrip != Some(true) { bumps.push(-3.0); x.covTrip = Some(true); }
             x.cleanQs = Some(JsNum(0.0));
@@ -713,6 +721,6 @@ fn file_events(s: &mut GameState, i: usize, k: &str, was: f64, watch: bool) {
             if c >= 2.0 { x.covTrip = None; x.cleanQs = None; }
         }
     }
-    if x.covTrip != Some(true) && month % 12.0 == 0.0 { bumps.push(0.6); }
+    if x.covTrip != Some(true) && x.test.as_ref().is_none_or(|t| t.sweep != Some(true)) && month % 12.0 == 0.0 { bumps.push(0.6); }
     for b in bumps { bump_rival_rel(&mut s.rivals[i], &lender, b); }
 }

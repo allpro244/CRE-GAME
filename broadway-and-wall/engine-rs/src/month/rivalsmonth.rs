@@ -179,6 +179,7 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
         let mo = { let town = land.town(s); rivalbook::rival_money_in(s, town, i) };
         if !firmend::office_and_tax(s, i, &mo, &mut memo) { continue; }
         let land_v = s.rivals[i].markLand.map_or(0.0, |v| v.0);
+        { let town = land.town(s); super::rivaltests::month(s, town, i, &mo, land_v); }
         { let town = land.town(s); maturities::tick_maturities(s, town, i, mo.aum, mo.noi, land_v); }
         rivalbook::prune_extensions(&mut s.rivals[i]);
         super::clients::review(s, i, mo.aum);

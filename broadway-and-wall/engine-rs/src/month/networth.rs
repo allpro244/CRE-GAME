@@ -124,7 +124,7 @@ pub fn collateral_as_is_at(lp: &LandPx, rec: &ParcelRecord, e: &Econ, occ: f64) 
         gap += sf * short * rent::appr_rent_psf_yr(rec, e, cond, &u, None);
     }
     let income = noi_nat / cap_y - val::lease_up_loss_pv(rec, e, rec.class.as_str(), gap, cap_y, None);
-    max(max(0.0, income), val::land_appraisal_floor(lp, rec, e, 0.0, 0.0))
+    max(max(0.0, income), val::land_floor_over(lp, rec, e, 0.0, 0.0, income))
 }
 
 /// value.ts netWorth

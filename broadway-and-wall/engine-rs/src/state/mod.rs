@@ -198,16 +198,18 @@ impl<V: PartialEq> PartialEq for JsMap<V> { fn eq(&self, o: &Self) -> bool { sel
 #[derive(Clone, Debug, Default)]
 pub struct KeyIndex(std::sync::OnceLock<KeyTable>, Tags);
 /// A short number for a name each entry carries, beside the key index: whose the entry is (`JsMap::rows_of`). 0: not read
-/// yet. An entry that is added, replaced or taken away through the map's own calls takes its number with it; who writes
-/// the name in place says so (`rows_moved`). A copy of the map reads its own.
+/// yet (`HOLES` of those at most, then all are read again). An entry that is added, replaced or taken away through the map's
+/// own calls takes its number with it; who writes the name in place says so (`rows_moved`). A copy of the map reads its own.
 #[derive(Debug, Default)]
-struct Tags(std::sync::OnceLock<Box<Vec<std::sync::atomic::AtomicU32>>>);
+struct Tags(std::sync::OnceLock<Vec<u32>>, usize);
+const HOLES: usize = 32;
 impl Clone for Tags { fn clone(&self) -> Self { Tags::default() } }
 impl Tags {
     /// (`n`: the entries before the change; numbers read of another count are dropped)
-    fn change(&mut self, n: usize, f: impl FnOnce(&mut Vec<std::sync::atomic::AtomicU32>)) {
-        match self.0.get_mut() { Some(t) if t.len() == n => f(t), Some(_) => { self.0.take(); } None => {} }
+    fn change(&mut self, n: usize, holes: usize, f: impl FnOnce(&mut Vec<u32>)) {
+        match self.0.get_mut() { Some(t) if t.len() == n && self.1 + holes <= HOLES => { f(t); self.1 += holes; } Some(_) => self.drop(), None => {} }
     }
+    fn drop(&mut self) { self.0.take(); self.1 = 0; }
 }
 /// Positions by key in one flat table (open addressing, a probe steps to the next slot): a slot is the high half of
 /// the key's hash and its position + 1 (0: empty). It holds no key: a hit is checked against the entry it names. A
@@ -349,11 +351,11 @@ impl<V> JsMap<V> {
     /// `o[k] = v`: in place if present, else where JavaScript puts a new key.
     pub fn set(&mut self, k: &str, v: V) {
         let n = self.0.len();
-        if let Some(i) = self.position(k) { self.0[i].1 = v; self.1 .1.change(n, |t| t[i] = 0.into()); return; }
+        if let Some(i) = self.position(k) { self.0[i].1 = v; self.1 .1.change(n, 1, |t| t[i] = 0); return; }
         match array_index(k) {
             None => {
                 self.0.push((k.to_string(), v));
-                self.1 .1.change(n, |t| t.push(0.into()));
+                self.1 .1.change(n, 1, |t| t.push(0));
                 // the new key goes last: the index, if it was current, stays current with it
                 if !self.1 .0.get_mut().is_some_and(|t| t.n == n && t.insert(k, n)) { self.1 .0.take(); }
             }
@@ -371,7 +373,7 @@ impl<V> JsMap<V> {
                     else { self.0.iter().position(|(x, _)| past(x)).unwrap_or(n) }
                 };
                 self.0.insert(at, (k.to_string(), v));
-                self.1 .1.change(n, |t| t.insert(at, 0.into()));
+                self.1 .1.change(n, 1, |t| t.insert(at, 0));
                 if !self.1 .0.get_mut().is_some_and(|t| t.n == n && t.insert(k, at)) { self.1 .0.take(); }
             }
         }
@@ -382,30 +384,31 @@ impl<V> JsMap<V> {
         // the index, if current, stays current: the key leaves it and the entries after it move up one (a loop that
         // takes keys out of a large map one by one rebuilt the whole index at its next lookup, once per key)
         match (self.1 .0.get_mut(), slot) { (Some(t), Some(j)) => t.remove(&self.0, j, i), _ => { self.1 .0.take(); } }
-        self.1 .1.change(self.0.len(), |t| { t.remove(i); });
+        self.1 .1.change(self.0.len(), 0, |t| { t.remove(i); });
         Some(self.0.remove(i).1)
     }
     /// The entries whose name (`of`) is `name`, in order. The entries of a book are far apart in memory and their names
     /// farther still, so asking each was the dear part: this reads a number an entry, side by side, and only the name of
     /// an entry whose number fits.
-    pub(crate) fn rows_of<'a>(&'a self, name: &str, of: impl Fn(&V) -> &str) -> Vec<&'a (String, V)> {
-        use std::sync::atomic::Ordering::Relaxed;
-        let walk = || self.0.iter().filter(|(_, v)| of(v) == name).collect::<Vec<_>>();
+    pub(crate) fn rows_of<'a>(&'a self, name: &str, of: impl Fn(&V) -> &str) -> Vec<&'a (String, V)> { self.places_of(name, of).into_iter().map(|i| &self.0[i]).collect() }
+    /// rows_of by their places in the map.
+    pub(crate) fn places_of(&self, name: &str, of: impl Fn(&V) -> &str) -> Vec<usize> {
+        let walk = || (0..self.0.len()).filter(|&i| of(&self.0[i].1) == name).collect::<Vec<_>>();
         if self.0.len() < INDEX_MIN { return walk(); }
-        let tags = self.1 .1 .0.get_or_init(|| Box::new(self.0.iter().map(|_| 0.into()).collect()));
-        if tags.len() != self.0.len() { return walk(); }
         let num = |s: &str| KeyTable::hash(s) as u32 | 1;
+        let tags = self.1 .1 .0.get_or_init(|| self.0.iter().map(|(_, v)| num(of(v))).collect());
+        if tags.len() != self.0.len() { return walk(); }
         let (want, mut out) = (num(name), Vec::new());
-        for (i, t) in tags.iter().enumerate() {
-            let mut x = t.load(Relaxed);
-            if x == 0 { x = num(of(&self.0[i].1)); t.store(x, Relaxed); }
-            if x == want && of(&self.0[i].1) == name { out.push(&self.0[i]); }
+        // sixteen numbers looked over at once: most hold none of this name's
+        for (k, part) in tags.chunks(16).enumerate() {
+            if !part.iter().fold(false, |any, t| any | (*t == want) | (*t == 0)) { continue; }
+            for (j, t) in part.iter().enumerate() { let i = k * 16 + j; if (*t == want || *t == 0) && of(&self.0[i].1) == name { out.push(i); } }
         }
-        debug_assert!({ let w = walk(); w.len() == out.len() && w.iter().zip(&out).all(|(a, b)| std::ptr::eq(*a, *b)) }, "a name was written in place without rows_moved");
+        debug_assert_eq!(walk(), out, "a name was written in place without rows_moved");
         out
     }
     /// The names `rows_of` reads were written in place.
-    pub(crate) fn rows_moved(&mut self) { self.1 .1 .0.take(); }
+    pub(crate) fn rows_moved(&mut self) { self.1 .1.drop(); }
     /// Keep the entries `keep` says to, in their order.
     pub fn retain(&mut self, mut keep: impl FnMut(&str, &V) -> bool) {
         let n = self.0.len();
@@ -837,15 +840,22 @@ impl<'de> Deserialize<'de> for Deeds { fn deserialize<D: Deserializer<'de>>(d: D
 
 /// The street's deeds by the firm that holds each: the lists' numbers it was built on, each deed's firm and place,
 /// and a table of them by the deed's hash (as KeyTable's: a hit is checked against the deed it names).
-struct Owners { of: Vec<u64>, at: Vec<(u32, u32)>, slots: Vec<u64> }
-thread_local! { static OWNERS: std::cell::RefCell<Owners> = const { std::cell::RefCell::new(Owners { of: Vec::new(), at: Vec::new(), slots: Vec::new() }) }; }
+/// `twice`: some deed is on two lists.
+struct Owners { of: Vec<u64>, at: Vec<(u32, u32)>, slots: Vec<u64>, twice: bool }
+thread_local! { static OWNERS: std::cell::RefCell<Owners> = const { std::cell::RefCell::new(Owners { of: Vec::new(), at: Vec::new(), slots: Vec::new(), twice: false }) }; }
+/// The most lists that may have changed since the index was built before it is built again: a sale changes two.
+const MOVED_LISTS: usize = 8;
 /// The first firm that holds this deed: `rivals.iter().position(|r| r.bbls.contains(bbl))`, which every deed asked of
-/// the street walked. The index is built again when any firm's list is not the one it was built on.
+/// the street walked. The lists that are not the ones the index was built on are walked, a few at most (`MOVED_LISTS`): the
+/// index answers for the rest.
 pub fn firm_of(rivals: &[types::Rival], bbl: &str) -> Option<usize> {
     let firm = OWNERS.with(|c| {
         let mut c = c.borrow_mut();
-        let Owners { of, at, slots } = &mut *c;
-        if of.len() != rivals.len() || !of.iter().zip(rivals).all(|(n, r)| *n == r.bbls.1) || slots.is_empty() {
+        let Owners { of, at, slots, twice } = &mut *c;
+        let (mut moved, mut n_moved) = ([usize::MAX; MOVED_LISTS], 0);
+        for (i, (n, r)) in of.iter().zip(rivals).enumerate() { if *n != r.bbls.1 { if n_moved < MOVED_LISTS { moved[n_moved] = i; } n_moved += 1; } }
+        if of.len() != rivals.len() || slots.is_empty() || n_moved > MOVED_LISTS || (n_moved > 0 && *twice) {
+            (n_moved, *twice) = (0, false);
             of.clear(); of.extend(rivals.iter().map(|r| r.bbls.1));
             at.clear();
             let n: usize = rivals.iter().map(|r| r.bbls.0.len()).sum();
@@ -858,21 +868,26 @@ pub fn firm_of(rivals: &[types::Rival], bbl: &str) -> Option<usize> {
                     let mut held = false;
                     while slots[k] != 0 {
                         let (x, y) = at[KeyTable::at(slots[k])];
-                        if slots[k] >> 32 == h >> 32 && rivals[x as usize].bbls.0[y as usize] == *b { held = true; break; }
+                        if slots[k] >> 32 == h >> 32 && rivals[x as usize].bbls.0[y as usize] == *b { held = true; *twice = true; break; }
                         k = (k + 1) & mask;
                     }
                     if !held { slots[k] = KeyTable::slot(h, at.len()); at.push((i as u32, j as u32)); }
                 }
             }
         }
+        // the first of the lists that changed to hold it, and the firm the index names if its list stands (no deed was on two
+        // lists, so where it does not, none of the others that stand holds the deed)
+        let moved = &moved[..n_moved];
+        let new = moved.iter().copied().find(|&i| rivals[i].bbls.0.iter().any(|b| same(b, bbl)));
         let (h, mask) = (KeyTable::hash(bbl), slots.len() - 1);
         let mut k = h as usize & mask;
         while slots[k] != 0 {
             let (x, y) = at[KeyTable::at(slots[k])];
-            if slots[k] >> 32 == h >> 32 && rivals[x as usize].bbls.0[y as usize] == bbl { return Some(x as usize); }
+            let x = x as usize;
+            if slots[k] >> 32 == h >> 32 && !moved.contains(&x) && rivals[x].bbls.0[y as usize] == bbl { return Some(new.map_or(x, |n| n.min(x))); }
             k = (k + 1) & mask;
         }
-        None
+        new
     });
     debug_assert_eq!(firm, rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)));
     firm

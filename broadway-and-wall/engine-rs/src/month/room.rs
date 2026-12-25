@@ -420,7 +420,7 @@ pub fn reserve_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Riva
 /// (`on_books`); and what each party has seen of the comps, by class (firmplans.rs comps_cap_read), which are written
 /// where the books are, by a sale or a round that closed or failed.
 #[derive(Default)]
-pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: [OnceLock<Places>; 4] }
+pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: [OnceLock<Places>; 3] }
 #[derive(Default)]
 struct Nums { at: usize, by: [crate::fxhash::FxMap<String, f64>; 7], comps: [crate::fxhash::FxMap<String, CompsRead>; 4], cycles: crate::fxhash::FxMap<String, Option<(f64, f64)>>, desks: crate::fxhash::FxMap<String, std::sync::Arc<Vec<f64>>> }
 /// comps_cap_read's answer.
@@ -501,9 +501,9 @@ fn memo_in<V: Clone + std::fmt::Debug>(s: &GameState, id: &str, kept: impl Fn(&m
     if x.at == at { kept(&mut x).insert(id.to_string(), v.clone()); }
     v
 }
-/// The books a firm has rows in: s.rivals, s.cityLoans, s.cityPlans and s.cityJobs.
+/// The books a firm has rows in: s.rivals, s.cityPlans and s.cityJobs (its loans, on s.cityLoans, are found by the map: rows_of).
 #[derive(Clone, Copy)]
-enum Book { Rivals, Loans, Plans, Jobs }
+enum Book { Rivals, Plans, Jobs }
 /// Each firm's rows in one book of the state at `at`, by their places in it, in its order.
 struct Places { at: usize, by: crate::fxhash::FxMap<String, Vec<u32>> }
 impl Places {
@@ -512,7 +512,6 @@ impl Places {
         let mut put = |id: &str, i: usize| match by.get_mut(id) { Some(b) => b.push(i as u32), None => { by.insert(id.to_string(), vec![i as u32]); } };
         match book {
             Book::Rivals => for (i, r) in s.rivals.iter().enumerate() { put(&r.id, i); },
-            Book::Loans => for (i, (_, x)) in s.cityLoans.iter().flat_map(|l| &l.0).enumerate() { put(&x.obligorId, i); },
             Book::Plans => for (i, p) in s.cityPlans.iter().flatten().enumerate() { if let Some(id) = &p.firmId { put(id, i); } },
             Book::Jobs => for (i, j) in s.cityJobs.iter().flatten().enumerate() { if let Some(id) = &j.firmId { put(id, i); } },
         }
@@ -545,7 +544,7 @@ fn rows_at<'a, X>(s: &GameState, id: &str, list: &'a [X], book: Book, mine: impl
 /// The firm's loans on the city's book, by their deeds.
 pub(super) fn loans_of<'a>(s: &'a GameState, id: &str) -> Vec<&'a (String, CityLoan)> {
     let Some(l) = &s.cityLoans else { return Vec::new() };
-    on_books(s, id, Book::Loans, |b| b.iter().map(|&i| &l.0[i as usize]).collect()).unwrap_or_else(|| l.rows_of(id, |x| &x.obligorId))
+    l.rows_of(id, |x| &x.obligorId)
 }
 /// The firm's plans and its jobs under way (an orphaned one too).
 pub(super) fn plans_of<'a>(s: &'a GameState, id: &str) -> Vec<&'a GameStateCityPlansItem> { rows_at(s, id, s.cityPlans.as_deref().unwrap_or(&[]), Book::Plans, |x| x.firmId.as_deref().is_some_and(|f| same_id(f, id))) }

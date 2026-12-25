@@ -906,7 +906,8 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
         let (lp, sn) = (value::LandPx::new(&st.econ, mk.as_ref()), RefCell::new(snap.clone()));
         // (each buyer's money read once for all the buildings the brokers call about: the reviews only read)
         let _books = super::room::room_memo_scope();
-        lanes::read(st, &lp, &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), bbls.len(), 64, |lp, recs, i| {
+        let recs = |b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b);
+        let mut reads = lanes::read(st, &lp, &recs, bbls.len(), 64, |lp, recs, i| {
             let bbl = &bbls[i];
             let off = held_back(st, &listed, bbl) || jobs.contains(bbl.as_str()) || signed.contains(bbl.as_str());
             debug_assert_eq!(off, blocked(st, &listed, bbl));
@@ -943,12 +944,14 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
                 (ask, super::sellerread::seller_read_of(st, lp, p, &rec, bbl, ask, Some(&id)))
             });
             // (nobody in town would pay its lowest price: the broker does not take it on)
-            let wanted = floor.iter().flatten().map(|(f, id)| told(f.clone(), id.clone()).0).find(|f| !(value < *f)).map(|f| {
-                let lot = mk.as_ref().and_then(|m| firmplans::lot_of(st, &rec, m));
-                super::bidround::broker_takes(st, lp, recs, &rec, value, f, lot.as_ref())
-            });
-            Some(Box::new(Review { ev, age, holder, rec, value, anchored, floor, asked, wanted }))
-        })
+            let lowest = floor.iter().flatten().map(|(f, id)| told(f.clone(), id.clone()).0).find(|f| !(value < *f));
+            let lot = lowest.and(mk.as_ref()).and_then(|m| firmplans::lot_of(st, &rec, m));
+            Some((Box::new(Review { ev, age, holder, rec, value, anchored, floor, asked, wanted: None }), lowest, lot))
+        });
+        let calls: Vec<_> = reads.iter().flatten().filter_map(|(r, lowest, lot)| Some(super::bidround::Call { rec: &r.rec, own: r.value, lowest: (*lowest)?, lot: lot.as_ref() })).collect();
+        let mut taken = super::bidround::brokers_take(st, &lp, &recs, &calls).into_iter();
+        for (r, ..) in reads.iter_mut().flatten().filter(|x| x.1.is_some()) { r.wanted = taken.next(); }
+        reads.into_iter().map(|x| x.map(|x| x.0)).collect()
     };
     for (bbl, review) in bbls.iter().zip(reviews) {
         let Some(review) = review else { continue };

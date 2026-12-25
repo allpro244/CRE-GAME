@@ -20,12 +20,17 @@ pub fn has_deed(s: &GameState, pl: &GameStateCityPlansItem) -> bool {
 /// The site in the firm's name: its price paid in full, nobody left to pay, the neighbours part of the lot.
 fn deeded(pl: &GameStateCityPlansItem, price: f64) -> GameStateCityPlansItem {
     let limit = pl.contract.as_ref().map_or(price, |c| c.limit.0);
-    GameStateCityPlansItem { assemble: None, contract: Some(GameStateCityPlansItemContract { price: JsNum(price), deposit: JsNum(price), holder: None, limit: JsNum(limit) }), ..pl.clone() }
+    GameStateCityPlansItem { assemble: None, contract: Some(GameStateCityPlansItemContract { price: JsNum(price), deposit: JsNum(price), holder: None, limit: JsNum(limit), lots: None }), ..pl.clone() }
 }
-/// The deposit handed back: the owner no longer has the site to sell.
+/// Every deposit on the site handed back: its owner no longer has it to sell, or the firm was outbid.
 pub fn refund(s: &mut GameState, firm: usize, pl: &GameStateCityPlansItem) {
     let Some(c) = pl.contract.as_ref() else { return };
     if let Some(h) = c.holder.as_deref() { if c.deposit.0 != 0.0 && !c.deposit.0.is_nan() { fr::deposit_leg(s, firm, h, -c.deposit.0); } }
+    for l in c.lots.iter().flatten() { if l.deposit.0 != 0.0 { fr::deposit_leg(s, firm, &l.holder, -l.deposit.0); } }
+}
+/// A plan's contracts together, every lot of its site: (the price, the deposits paid on it).
+pub fn signed_for(c: &GameStateCityPlansItemContract) -> (f64, f64) {
+    c.lots.iter().flatten().fold((c.price.0, c.deposit.0), |(p, d), l| (p + l.price.0, d + l.deposit.0))
 }
 
 /// The month's closings: every signed site whose contract has run out is bought by its firm or given up.
@@ -50,19 +55,33 @@ fn close_on(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<S
     let redev = pl.redev == Some(true);
     // a contract dies with its seller's title: the owner's lender took the lot back, so the deposit comes home and the lot
     // is the lender's to sell, at today's price
-    let repossessed = s.listings.iter().any(|l| l.bbl == pl.bbl && l.receiverFor.is_some());
+    let taken_back = |s: &GameState, b: &str| s.listings.iter().any(|l| l.bbl == b && l.receiverFor.is_some());
+    let repossessed = taken_back(s, &pl.bbl);
     let gone = s.holdings.get(&pl.bbl).is_some() || (!redev && s.built.get(&pl.bbl).is_some_and(|b| b.bldgArea.0 > 0.0)) || s.developments.get(&pl.bbl).is_some()
         || s.cityJobs.iter().flatten().any(|j| j.bbl == pl.bbl) || crate::state::firm_of(&s.rivals, &pl.bbl).is_some();
     if repossessed || gone { refund(s, fi, pl); }
     if gone { return None; }
     let c = pl.contract.as_ref().filter(|_| !repossessed);
     let before = s.merged.clone();
-    let kids: Vec<String> = match &pl.assemble { Some(a) if !a.is_empty() && a.iter().all(|k| bp::assembly_free(s, p, &pl.bbl, k)) => a.clone(), _ => Vec::new() };
-    let (land_ov, folded) = if kids.is_empty() { (None, Folded::default()) } else { let (l, f) = fr::assembled_land_basis(s, p, mk, &pl.bbl, &kids); (Some(l), f) };
-    let read = bp::site_read(s, p, mk, pl, fi, land_ov, c.map(|c| c.price.0));
+    let kids: Vec<String> = match &pl.assemble { Some(a) if !a.is_empty() && a.iter().all(|k| bp::assembly_free(s, p, &pl.bbl, k) && !taken_back(s, k)) => a.clone(), _ => Vec::new() };
+    let (land_ov, mut folded) = if kids.is_empty() { (None, Folded::default()) } else { let (l, f) = fr::assembled_land_basis(s, p, mk, &pl.bbl, &kids); (Some(l), f) };
+    // the neighbours at the price signed with each, less its deposit; where one has gone the site is the lead lot alone, and
+    // the others' deposits come home with it
+    let mut c = c.cloned();
+    if let Some(c) = c.as_mut() {
+        let signed = c.lots.clone().unwrap_or_default();
+        if kids.is_empty() {
+            for l in &signed { if l.deposit.0 != 0.0 { fr::deposit_leg(s, fi, &l.holder, -l.deposit.0); } }
+            c.lots = None;
+        }
+        for x in folded.lots.iter_mut() { if let Some(l) = signed.iter().find(|l| l.bbl == x.0) { x.1 = l.price.0 - l.deposit.0; } }
+    }
+    // (price, deposits) under contract; a site signed for before each lot had its contract is bought at today's price
+    let c = c.map(|c| { let (px, dep) = signed_for(&c); (px + if kids.is_empty() { 0.0 } else { round(folded.legal) }, dep) });
+    let read = bp::site_read(s, p, mk, pl, fi, land_ov, c.map(|c| c.0));
     let Some(bp::SiteRead { rec, standing, u, build, hold, land }) = read else { s.merged = before; return None };
-    let price = c.map_or(land, |c| c.price.0);
-    let owed = max(0.0, price - c.map_or(0.0, |c| c.deposit.0));
+    let price = c.map_or(land, |c| c.0);
+    let owed = max(0.0, price - c.map_or(0.0, |c| c.1));
     // it buys while the site, built on, held or sold on, is worth more to it than what it still owes: the deposit is gone
     // either way. With nothing signed it buys only to build.
     let worth = if c.is_some() { max(max(build, hold), land - firmplans::street_sale_cost(land, s)) } else { build };
@@ -78,7 +97,7 @@ fn close_on(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<S
         // (investors who were not there to sign: the scheme is an opening for a new shop)
         if worth >= owed && deal.short && pays(s, deal.g0) { super::ownsites::pool_held(s); fr::note_opening(s, &pl.bbl, u.plan.basis_total, u.plan.ltc, Some(price)); }
         if let Some(c) = c {
-            let text = format!("Walked from the contract on {}; the {} deposit stays with the owner", rec.address, super::demand::money(c.deposit.0));
+            let text = format!("Walked from the contract on {}; the {} deposit stays with the owner{}", rec.address, super::demand::money(c.1), if kids.is_empty() { "" } else { "s" });
             firmops::log_firm(s, &id, FirmMove::Build, text, Some(&pl.bbl), Some(price));
         }
         s.merged = before;

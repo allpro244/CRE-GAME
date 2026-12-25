@@ -130,25 +130,30 @@ pub fn balloon_left(p: &Product, rate_pct: f64) -> f64 {
 
 /// lossCurve: the loss on paper to `L` of value — run down before the balloon, or short at it.
 fn loss_at(p: &Product, v: RiskV, k_over_y: f64, left: f64, l: f64) -> f64 {
-    loss_curve(p, v, k_over_y, left)(l)
+    LossCurve::of(p, v, k_over_y, left).at(l)
 }
 
 // All points of one desk's advance search use the same risk, term and
 // amortization. Compute their common factors once, without retaining any
 // state between loans or changing the sequence of trial advances.
-fn loss_curve(p: &Product, v: RiskV, k_over_y: f64, left: f64) -> impl Fn(f64) -> f64 {
-    let t = max(1.0, p.term_m / 12.0);
-    let kk = min(1.0, k_over_y);
-    let (sigma, mu) = (v.sigma, v.mu);
-    let nu = mu - sigma * sigma / 2.0;
-    let sd = sigma * t.sqrt();
-    let nu_t = nu * t;
-    let pw = 2.0 * nu / (sigma * sigma);
-    let owed_k = 1.0 + left;
-    let d1c = (mu + sigma * sigma / 2.0) * t;
-    let rec_e = T::RECOVERY * exp(mu * t);
-    move |l| {
-        if !(l > 0.0) { return 0.0; }
+struct LossCurve { t: f64, kk: f64, sd: f64, nu_t: f64, pw: f64, owed_k: f64, d1c: f64, rec_e: f64, left: f64 }
+impl LossCurve {
+    fn of(p: &Product, v: RiskV, k_over_y: f64, left: f64) -> Self {
+        let t = max(1.0, p.term_m / 12.0);
+        let kk = min(1.0, k_over_y);
+        let (sigma, mu) = (v.sigma, v.mu);
+        let nu = mu - sigma * sigma / 2.0;
+        let sd = sigma * t.sqrt();
+        let nu_t = nu * t;
+        let pw = 2.0 * nu / (sigma * sigma);
+        let owed_k = 1.0 + left;
+        let d1c = (mu + sigma * sigma / 2.0) * t;
+        let rec_e = T::RECOVERY * exp(mu * t);
+        Self { t, kk, sd, nu_t, pw, owed_k, d1c, rec_e, left }
+    }
+    /// How likely the income falls short before the balloon, the loss where it does, and the loss at the balloon where not.
+    fn parts(&self, l: f64) -> (f64, f64, f64) {
+        let Self { t, kk, sd, nu_t, pw, owed_k, d1c, rec_e, left } = *self;
         let bar = l * kk;
         let hit = if bar > 0.0 && bar < 1.0 {
             let log_bar = log(bar);
@@ -164,8 +169,27 @@ fn loss_curve(p: &Product, v: RiskV, k_over_y: f64, left: f64) -> impl Fn(f64) -
             let d2 = d1 - sd;
             b_el = max(0.0, (lb * norm_cdf(-d2) - rec_e * norm_cdf(-d1)) / (lb * t));
         }
-        let balloon_loss = lb * b_el * t;
+        (hit, term_loss, lb * b_el * t)
+    }
+    fn at(&self, l: f64) -> f64 {
+        if !(l > 0.0) { return 0.0; }
+        let (hit, term_loss, balloon_loss) = self.parts(l);
         hit * term_loss + (1.0 - hit) * balloon_loss
+    }
+    /// Whether the search for the advance that spends `budget` (`advance_until`, nothing ahead of the loan) surely ends at
+    /// `x` or higher, from one look at `x`. The loss a year is an average of two: `term`, the same at every advance, and
+    /// `balloon`, which rises with it, weighted by `hit`, which rises too. So with the average under the budget at `x`,
+    /// it is under it at every smaller advance as well if `balloon` is (both are under it, or `term` is over it and the
+    /// average has only risen on the way to `x`). False where that can't be told; the hair's breadth covers the rounding, and a
+    /// budget next to nothing is left to the search, where the curve is no smoother than `erf`'s own error (1.5e-7).
+    fn passes(&self, x: f64, budget: f64) -> bool {
+        // [M] limits on this sum's own rounding, not on any loan: a search answers wherever they say no
+        const HAIR: f64 = 1e-4;   // [M]
+        const LEAST: f64 = 1e-5;  // [M] over 60 times the error of `erf` (Abramowitz & Stegun 7.1.26: 1.5e-7)
+        if !(x > 0.0 && x < 0.98 && budget > LEAST) { return false; }
+        let (hit, term, balloon) = self.parts(x);
+        let most = budget * (1.0 - HAIR) * x * self.t;
+        balloon < most && hit * term + (1.0 - hit) * balloon < most
     }
 }
 
@@ -183,12 +207,11 @@ pub struct LossAt { pub yield_pct: Option<f64>, pub rate_pct: Option<f64> }
 struct Inputs { v: RiskV, left: f64, k_over_y: f64 }
 
 fn loss_inputs(p: &Product, v: RiskV, coupon: f64, cap_pct: f64) -> Inputs {
-    let land = loss_class_of(p) == "land";
-    let left = balloon_left(p, coupon);
-    let k = if p.term_m <= p.io_m { coupon / 100.0 } else { 12.0 * monthly_payment(1.0, coupon, p.amort_years) };
-    let k_over_y = if land { f64::INFINITY } else { k / max(0.01, cap_pct / 100.0) };
-    Inputs { v, left, k_over_y }
+    Inputs { v, left: balloon_left(p, coupon), k_over_y: over_yield(p, yearly_cost(p, coupon), cap_pct) }
 }
+/// What a dollar of loan takes of the income a year at this rate.
+fn yearly_cost(p: &Product, rate_pct: f64) -> f64 { if p.term_m <= p.io_m { rate_pct / 100.0 } else { 12.0 * monthly_payment(1.0, rate_pct, p.amort_years) } }
+fn over_yield(p: &Product, k: f64, cap_pct: f64) -> f64 { if loss_class_of(p) == "land" { f64::INFINITY } else { k / max(0.01, cap_pct / 100.0) } }
 fn tranche_el(p: &Product, inputs: Inputs, l: f64, attach: f64) -> f64 {
     let Inputs { v, left, k_over_y } = inputs;
     let t = max(1.0, p.term_m / 12.0);
@@ -230,6 +253,12 @@ pub(super) struct Sheet {
     ladder: std::sync::OnceLock<[f64; REACHES.len()]>,
     product: Product,
     base: Inputs,
+    /// the income its coupon takes, a dollar of loan (`loss_inputs`)
+    k: f64,
+    /// its loan's yearly loss at the policy ceiling, where most of its quotes are priced
+    top_el: std::sync::OnceLock<(f64, f64)>,
+    /// no coverage test of its asks less income than this, a dollar of loan (`at_most`)
+    least_cover: f64,
     coupon: f64,
     cap: f64,
     budget: f64,
@@ -255,8 +284,17 @@ impl Sheet {
         self.id == o.id || (self.product == o.product && self.open == o.open && [self.cut, self.coupon, self.cap, self.budget, self.index, self.benchmark, self.standards, self.minimum, self.scale.unwrap_or(-1.0), self.base.v.sigma, self.base.v.mu, self.base.left, self.base.k_over_y]
             .iter().zip([o.cut, o.coupon, o.cap, o.budget, o.index, o.benchmark, o.standards, o.minimum, o.scale.unwrap_or(-1.0), o.base.v.sigma, o.base.v.mu, o.base.left, o.base.k_over_y]).all(|(a, b)| a.to_bits() == b.to_bits()))
     }
-    /// No more than this, whatever the rest of its tests say: the policy ceiling, the coverage at its cheapest coupon
-    /// and the income over the loan.
+    /// The rate a year a loan of `ltv` of the price is expected to lose.
+    fn el(&self, ltv: f64) -> f64 {
+        let (at, top) = *self.top_el.get_or_init(|| { let l = fixed(max(0.20, self.product.max_ltv - 0.03), 4); (l, tranche_el(&self.product, self.base, l, 0.0)) });
+        if ltv.to_bits() == at.to_bits() { top } else { tranche_el(&self.product, self.base, ltv, 0.0) }
+    }
+    /// `at_most`, and no more than its coverage test leaves at the lowest coupon it could ask (a dollar over: its loan is
+    /// rounded to a whole one).
+    pub(super) fn at_most_covered(&self, price: f64, noi_yr: f64, klass: Option<&str>) -> f64 {
+        min(self.at_most(price, noi_yr, klass), max(0.0, noi_yr) / self.least_cover + 1.0)
+    }
+    /// No more than this, whatever the rest of its tests say: the policy ceiling and the income over the loan.
     pub(super) fn at_most(&self, price: f64, noi_yr: f64, klass: Option<&str>) -> f64 {
         let p = &self.product;
         let (loose, shut) = (max(0.0, self.standards), max(0.0, -self.standards));
@@ -300,8 +338,12 @@ impl Sheet {
             let policy = min(0.99, max(attach + 0.02, p.max_ltv - 0.03));
             let ref_v = RiskV { sigma: asset_vol(T::NATIONAL_PROPERTY_VOL), mu: infl };
             let ref_el = desk_ref_el(p, ref_v, base, attach, policy, t);
-            let d = Arc::new(Self { id: MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1, flat: Default::default(), cut, ladder: Default::default(), product: *p, base, coupon, cap, budget: (ref_el / x) * appetite,
-                spread: super::pricing::Spread::of(&px, cls), scale: loss_scale(&px, p), index, benchmark, standards, minimum, open });
+            let (spread, scale) = (super::pricing::Spread::of(&px, cls), loss_scale(&px, p));
+            // the coupon with nothing lost, a basis point under for the rounding, in a building needing no work
+            let least_rate = bank_rate_pct(benchmark, spread.live(scale.map(|_| 0.0)), 0.0, 0.0, 0.0) - 0.01;
+            let least_cover = if p.bridge { 0.0 } else { max(1e-6, yearly_cost(p, underwritten(p, least_rate, benchmark, index)) * coverage(standards, p, None)) * (1.0 - 1e-9) };
+            let d = Arc::new(Self { id: MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1, flat: Default::default(), cut, ladder: Default::default(), product: *p, base, k: yearly_cost(p, coupon), top_el: Default::default(), least_cover, coupon, cap, budget: (ref_el / x) * appetite,
+                spread, scale, index, benchmark, standards, minimum, open });
             if !listed { return d; }
             // the classes' sheets of a month or two, the oldest out first
             if kept.len() >= 16 { kept.remove(0); }
@@ -331,16 +373,26 @@ pub fn desk_advance(s: &GameState, p: &Product, klass: Option<&str>, attach: f64
     advance_until(&Sheet::of(s, p, klass, attach), attach, at, |lo, _| enough.is_some_and(|f| f(lo)))
 }
 
+impl Sheet {
+    fn curve(&self, at: LossAt) -> LossCurve {
+        let (p, cap) = (&self.product, at.yield_pct.unwrap_or(self.cap));
+        let Inputs { v, left, k_over_y } = match at.rate_pct {
+            Some(rate) => loss_inputs(p, self.base.v, rate, cap),
+            // (its own coupon's: worked out with the sheet)
+            None => Inputs { k_over_y: over_yield(p, self.k, cap), ..self.base },
+        };
+        LossCurve::of(p, v, k_over_y, left)
+    }
+}
 // The full search can only return a value inside [lo, hi]. A caller that
 // consumes a capped or rounded result can prove that result is already
 // fixed. Raw advances still use the original 40 steps and callback order.
 fn advance_until(d: &Sheet, attach: f64, at: LossAt, done: impl Fn(f64, f64) -> bool) -> f64 {
     let p = &d.product;
     let budget = d.budget;
-    let Inputs { v, left, k_over_y } = if at.rate_pct.is_none() && at.yield_pct.is_none() { d.base }
-        else { loss_inputs(p, d.base.v, at.rate_pct.unwrap_or(d.coupon), at.yield_pct.unwrap_or(d.cap)) };
     let t = max(1.0, p.term_m / 12.0);
-    let loss = loss_curve(p, v, k_over_y, left);
+    let curve = d.curve(at);
+    let loss = |l: f64| curve.at(l);
     let lo0 = if attach > 0.0 { loss(attach) } else { 0.0 };
     let el = |l: f64| if attach > 0.0 && l > attach { (loss(l) - lo0) / ((l - attach) * t) }
         else if l > 0.0 { loss(l) / (l * t) } else { 0.0 };
@@ -367,6 +419,14 @@ fn sheet_ltv(d: &Sheet, condition: Option<&str>, attach: f64, at: LossAt, over: 
     let rel = 0.0;
     let adjusted = |l: f64| l * max(1.0, over) + worn + rel;
     let sheet = |l: f64| fixed(max(0.20, min(p.max_ltv - 0.03, adjusted(l))), 4);
+    // most sheets stop at their policy ceiling: where the risk model surely allows that much, there is nothing to search
+    if attach == 0.0 {
+        let x = (p.max_ltv - 0.03 - worn) / max(1.0, over) + 1e-9;
+        if adjusted(x) >= p.max_ltv - 0.03 && d.curve(at).passes(x, d.budget) {
+            debug_assert!(sheet(x).to_bits() == sheet(advance_until(d, attach, at, |_, _| false)).to_bits());
+            return sheet(x);
+        }
+    }
     let model = advance_until(d, attach, at, |lo, hi| {
         // Positive multiplier, monotone clamps and the same decimal rounding
         // as the published sheet. Check only once the bracket is narrow.
@@ -380,7 +440,7 @@ pub fn product_spread(s: &GameState, p: &Product, ltv: Option<f64>, klass: Optio
     let ltv = ltv.unwrap_or_else(|| stated_ltv(s, p, klass, None, 0.0, LossAt::default(), 1.0, false));
     if !scaled(p) { return live_spread(&desk_px_of(s, p.lender), loss_class_of(p), None); }
     let d = Sheet::of(s, p, klass, 0.0);
-    d.spread.live(d.scale.map(|x| x * tranche_el(p, d.base, ltv, 0.0)))
+    d.spread.live(d.scale.map(|x| x * d.el(ltv)))
 }
 /// requiredDscr: the sheet's coverage, tightened in a shut market, loosened in a loose one, more for a tired building.
 pub fn required_dscr(s: &GameState, p: &Product, condition: Option<&str>) -> f64 {
@@ -407,13 +467,15 @@ pub fn loan_min(s: &GameState, p: &Product) -> f64 {
 pub fn size_rest(s: &GameState, p: &Product, by_ltv: f64, price: f64, noi_yr: f64, rate_pct: f64, stab: Option<f64>, klass: Option<&str>, condition: Option<&str>) -> (f64, f64, &'static str) {
     size_on(&Sheet::of(s, p, klass, 0.0), by_ltv, price, noi_yr, rate_pct, stab, klass, condition)
 }
+/// The rate a loan is tested at: a floating one's a point up, or as if fixed.
+fn underwritten(p: &Product, rate_pct: f64, benchmark: f64, index: f64) -> f64 { if p.floating { max(rate_pct + 1.0, rate_pct - benchmark + index) } else { rate_pct } }
 fn size_on(d: &Sheet, by_ltv: f64, price: f64, noi_yr: f64, rate_pct: f64, stab: Option<f64>, klass: Option<&str>, condition: Option<&str>) -> (f64, f64, &'static str) {
     let p = &d.product;
     let st = d.standards;
     let (loose, shut) = (max(0.0, st), max(0.0, -st));
-    let uw_rate = if p.floating { max(rate_pct + 1.0, rate_pct - d.benchmark + d.index) } else { rate_pct };
+    let uw_rate = underwritten(p, rate_pct, d.benchmark, d.index);
     let yield_pct = if price > 0.0 { 100.0 * max(0.0, noi_yr) / price } else { 0.0 };
-    let k_uw = if p.term_m <= p.io_m { uw_rate / 100.0 } else { 12.0 * monthly_payment(1.0, uw_rate, p.amort_years) };
+    let k_uw = yearly_cost(p, uw_rate);
     let by_cover = max(0.0, noi_yr) / max(1e-6, k_uw * coverage(st, p, condition));
     let dy_floor = p.debt_yield * (if klass == Some("multifamily") { 0.85 } else { 1.0 }) * (1.0 + 0.25 * shut - 0.12 * loose);
     let by_debt_yield = if dy_floor > 0.0 { max(0.0, noi_yr) / dy_floor } else { f64::INFINITY };
@@ -429,7 +491,12 @@ fn size_on(d: &Sheet, by_ltv: f64, price: f64, noi_yr: f64, rate_pct: f64, stab:
             && high - low < 1.0 && round(low) == round(high)
     };
     let by_model = if noi_yr > 0.0 && price > 0.0 {
-        advance_until(d, 0.0, LossAt { yield_pct: Some(yield_pct), rate_pct: Some(uw_rate) }, enough) * price
+        let at = LossAt { yield_pct: Some(yield_pct), rate_pct: Some(uw_rate) };
+        // the smallest advance at which another test decides: where the risk model surely allows it, nothing is searched
+        let x = min(by_ltv, min(by_debt_yield, if p.bridge { f64::INFINITY } else { by_cover })) / price * (1.0 + 1e-12) + 1e-9;
+        let sure = x > 0.2 && enough(x, x) && LossCurve::of(p, d.base.v, over_yield(p, k_uw, yield_pct), balloon_left(p, uw_rate)).passes(x, d.budget);
+        debug_assert!(!sure || { let full = advance_until(d, 0.0, at, |_, _| false); full >= x });
+        (if sure { x } else { advance_until(d, 0.0, at, enough) }) * price
     } else { 0.0 };
     let by_dscr = if p.bridge { by_model } else { min(by_model, by_cover) };
     let in_place = max(0.0, round(min(by_ltv, min(by_dscr, by_debt_yield))));
@@ -491,7 +558,7 @@ fn quote_fresh(d: &Sheet, price: f64, noi_yr: f64, klass: Option<&str>, stab: Op
     let own_yield = if on_income(p) && worth > 0.0 && noi_yr > 0.0 { LossAt { yield_pct: Some(100.0 * noi_yr / worth), rate_pct: None } } else { LossAt::default() };
     let ltv = || sheet_ltv(d, condition, 0.0, own_yield, over, true);
     let sheet = if own_yield.yield_pct.is_none() && over == 1.0 && !matches!(condition, Some("worn") | Some("obsolete")) { *d.flat.get_or_init(ltv) } else { ltv() };
-    let price_at = |ltv: f64| bank_rate_pct(bench, d.spread.live(d.scale.map(|x| x * tranche_el(p, d.base, ltv, 0.0))), 0.0, 0.0, quality_add - 0.0);
+    let price_at = |ltv: f64| bank_rate_pct(bench, d.spread.live(d.scale.map(|x| x * d.el(ltv))), 0.0, 0.0, quality_add - 0.0);
     let rate_pct = price_at(sheet);
     let by_ltv = sheet * d.cut * price;
     if !d.open { return (0.0, rate_pct, "advance rate"); }
@@ -613,7 +680,10 @@ impl Shelf {
         let mut best = 0.0;
         for (d, spare) in &self.0 {
             // (never sized where it could not beat the best so far)
-            if min(*spare, d.at_most(price, noi_yr, klass)) <= best { continue; }
+            if min(*spare, d.at_most_covered(price, noi_yr, klass)) <= best {
+                debug_assert!(min(*spare, quote_on(d, price, noi_yr, klass, None, condition).0) <= best);
+                continue;
+            }
             best = max(best, min(*spare, quote_on(d, price, noi_yr, klass, None, condition).0));
         }
         best
@@ -752,4 +822,35 @@ pub fn note_competition(s: &mut GameState, won: &Contest, quotes: &[Contest], am
     c.n = JsNum(c.n.0 + 1.0);
     c.marginSum = JsNum(fixed(c.marginSum.0 + margin, 4));
     if best.is_finite() { c.gapSum = JsNum(fixed(c.gapSum.0 + (best - mine), 4)); } else { c.sole = JsNum(c.sole.0 + 1.0); }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// `LossCurve::passes` says yes only where the search itself goes at least as high, over every sheet, a wide spread of
+    /// markets, incomes and rates, and budgets on both sides of the answer; and it says yes most times it could.
+    #[test]
+    fn a_sure_advance_is_one_the_search_reaches() {
+        let mut seed = 7u64;
+        let mut u = |a: f64, b: f64| { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; a + (b - a) * (seed >> 11) as f64 / (1u64 << 53) as f64 };
+        let (mut could, mut said) = (0, 0);
+        for i in 0..60_000 {
+            let p = product_at(i % T::PRODUCT_ROWS.len());
+            let v = RiskV { sigma: u(0.10, 0.45), mu: u(-0.12, 0.06) };
+            let rate = u(1.0, 16.0);
+            let curve = LossCurve::of(&p, v, over_yield(&p, yearly_cost(&p, rate), u(0.5, 20.0)), balloon_left(&p, rate));
+            let el = |l: f64| curve.at(l) / (l * curve.t);
+            // a budget spent somewhere from a fifth of the price to all of it, or one of no matter where
+            let budget = if i % 3 == 0 { u(0.0, 0.05) } else { el(u(0.15, 1.0)) };
+            let (mut lo, mut hi) = (0.2, 0.99);
+            if !(el(lo) > budget) { for _ in 0..40 { let m = (lo + hi) / 2.0; if el(m) < budget { lo = m } else { hi = m } } }
+            for x in [u(0.2, 0.97), lo - 1e-3, lo - 1e-7, lo + 1e-7, lo + 1e-3] {
+                if x <= 0.2 { continue; }
+                let sure = curve.passes(x, budget);
+                assert!(!sure || lo >= x, "{} at {x}: the search stops at {lo} (sigma {}, mu {}, rate {rate}, budget {budget})", p.id, v.sigma, v.mu);
+                if x < lo - 0.01 && budget > 1e-5 { could += 1; said += sure as usize; }
+            }
+        }
+        assert!(could > 10_000 && said as f64 > 0.75 * could as f64, "{said} of {could}");
+    }
 }

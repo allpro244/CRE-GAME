@@ -55,6 +55,8 @@ const city = makeCity("somewhere", 1);
 E.normalizeParcels(city.parcels);
 const bbls = Object.keys(city.parcels);
 const OPEN_MAX = 0.08;
+// the posts nobody has filled yet, a share of all posts: the books count posts, the town counts people in them (tables.rs NAT_OPEN_RATE)
+const OPEN_RATE = 0.0313;
 const SEED = 550991, MONTHS = Number(process.env.MONTHS ?? 18);
 const start = () => E.firstListings(E.newGame(SEED, city.parcels), city.parcels, bbls);
 const tick = (g) => { g = E.advanceQuarter(g, city.parcels, bbls, city.adjacency); return g.gameOver ? { ...g, gameOver: null, cash: 6e6 } : g; };
@@ -68,7 +70,7 @@ let a = start(), b = start(), z = start();
   check(own.length === 1000 && own.every((x, k) => x === engine[k]), "the economy stream is mulberry32, step for step the engine's (rng.rs)");
 }
 const hA = [], hB = [];
-let sumOk = true, mktOk = true, eqOk = true, bookOk = true, worldOk = true, worst = "", months = 0, flowsOk = true, payOk = true, fillOk = true, openMax = 0, firstHeads = NaN, firstJobs = NaN;
+let sumOk = true, mktOk = true, eqOk = true, bookOk = true, worldOk = true, worst = "", months = 0, flowsOk = true, payOk = true, fillOk = true, openMax = 0, overdrawn = new Set(), firstHeads = NaN, firstJobs = NaN;
 for (let m = 1; m <= MONTHS; m++) {
   a = tick(a); b = tick(b);
   z = tick(z);
@@ -82,11 +84,15 @@ for (let m = 1; m <= MONTHS; m++) {
   if (!(Math.abs(sum) <= 1e-9 * gross)) { sumOk = false; worst ||= `month ${m}: ledger sums to ${sum} on ${gross}`; }
   if (!(Math.abs(l.market) <= 1e-6 * l.X + 1e-3)) { mktOk = false; worst ||= `month ${m}: market holds ${l.market}`; }
   // every firm: equity = cash - debt (no fixed assets on these books)
+  const over = new Set();
   for (let n = 0; n < L.slot.n; n++) {
     const d = ec.f.eq[n] - (L.slot.cash[n] - L.slot.debt[n]);
     if (!(Math.abs(d) <= 1e-6 * (1 + Math.abs(L.slot.cash[n]) + L.slot.debt[n]))) { eqOk = false; worst ||= `month ${m}: firm ${ec.f.id[n]} equity off by ${d}`; break; }
-    if (!(L.slot.cash[n] >= -1e-6)) { eqOk = false; worst ||= `month ${m}: firm ${ec.f.id[n]} holds ${L.slot.cash[n]}`; break; }
+    // (a firm out of cash and out of credit ends its last month overdrawn, and closes in the next: its bank bears it, economy.rs
+    // close_books. All of 477 did in 24 town-years, 2026-12-25. One still open and still overdrawn a month later is a fault)
+    if (!(L.slot.cash[n] >= -1e-6)) { over.add(ec.f.id[n]); if (overdrawn.has(ec.f.id[n])) { eqOk = false; worst ||= `month ${m}: firm ${ec.f.id[n]} is overdrawn a second month, ${L.slot.cash[n]}`; break; } }
   }
+  overdrawn = over;
   // the flow table balances by construction: what the market took in, it paid out
   const fl = L.flow;
   const inMkt = Object.entries(fl).filter(([k]) => k.split(":")[0].endsWith(">mkt")).reduce((s, [, v]) => s + v, 0);
@@ -116,7 +122,7 @@ for (let m = 1; m <= MONTHS; m++) {
     if (!(over <= half) || !(-over <= OPEN_MAX * l.heads[i] + half)) { fillOk = false; worst ||= `month ${m}: ${E.INDUSTRY_IDS[i]} has ${l.regEarners[i].toFixed(1)} earners for ${l.heads[i].toFixed(1)} heads (heaviest earner ${wMax[i].toFixed(1)})`; break; }
     openMax = Math.max(openMax, -over / Math.max(1, l.heads[i]));
   }
-  if (!Number.isFinite(firstHeads)) { firstHeads = l.heads.reduce((s, x) => s + x, 0); firstJobs = a.econ.jobs; }
+  if (!Number.isFinite(firstHeads)) { firstHeads = l.heads.reduce((s, x) => s + x, 0); firstJobs = a.econ.jobs / (1 - OPEN_RATE); }
 }
 check(months >= MONTHS - 2, `the books open with the register's first flows and run ${months} of ${MONTHS} months`);
 check(hA.every((h, i) => h === hB[i]), `deterministic: the same books from the same seed every month (${hA.at(-1)})`);
@@ -124,7 +130,7 @@ check(new Set(hA).size === hA.length, "and they move: no two months' books alike
 check(!worldOk, "the world reads the books (step 2): torn up every month, the world parts from the one that keeps them");
 check(sumOk, "the ledger sums to zero every month (to 1e-9 of its gross)");
 check(mktOk && flowsOk, "the market clears every month: what buyers paid in, sellers were paid");
-check(eqOk, "every firm's equity is its cash less its debt, and no firm holds negative cash");
+check(eqOk, "every firm's equity is its cash less its debt, and none is overdrawn for more than its last month");
 check(bookOk, "the loan book is finite and non-negative");
 check(payOk, "one payroll: what the firms pay in wages is what the register's earners are paid, every month (to 1e-9)");
 check(fillOk, `the register's earners in each industry never exceed its heads, and fall short by no more than ${OPEN_MAX * 100}% of them (JOLTS-like openings; at most ${(openMax * 100).toFixed(1)}%), to within half its heaviest household's weight, every month`);
@@ -134,7 +140,7 @@ check(fillOk, `the register's earners in each industry never exceed its heads, a
   // what the town buys of it); from then every off-map industry follows its
   // own demand, so the books' jobs part from the engine's — a measurement
   // (tools/economy.mjs), not an identity. Checked here: the opening.
-  check(Math.abs(firstHeads / firstJobs - 1) < 0.03, `the books open on the town's jobs: ${Math.round(firstHeads)} against ${firstJobs} (construction at what the town buys of it)`);
+  check(Math.abs(firstHeads / firstJobs - 1) < 0.03, `the books open on the town's posts, open ones counted: ${Math.round(firstHeads)} against ${Math.round(firstJobs)} (construction at what the town buys of it)`);
   const named = new Set();
   for (const roll of Object.values(a.econ.streetRolls)) for (const t of roll.t) if (t.fid !== undefined && t.use !== "multifamily") named.add(t.fid);
   let have = 0;

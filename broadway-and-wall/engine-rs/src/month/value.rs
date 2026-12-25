@@ -200,8 +200,15 @@ pub fn wreck_cost(bldg_area: f64, cost_idx: f64) -> f64 {
     if bldg_area > 0.0 { round(max(60_000.0, bldg_area * 14.0 * cost_idx)) } else { 0.0 }
 }
 /// landAppraisalFloor(rec, econ, weight, clearing)
+///
+/// UNDER A STANDING BUILDING THE LAND IS WORTH WHAT A BUILDER COULD PAY FOR IT CLEARED (2026-12-25). Only somebody who
+/// means to pull the building down pays for its site, and that is a builder: his price is the finished building less its
+/// cost and his profit, the figure a broker gives the owner of an empty lot (bidround::lot_opinion). The lot's own price
+/// is read off lots that sold and is slower to move: on downtown lots zoned for towers it stood at 3 to 6 times what any
+/// builder could pay, so an empty 11,000 foot shed was appraised at $20M with no firm in town over $1M, and taxed on it.
 pub fn land_appraisal_floor(lp: &LandPx, rec: &ParcelRecord, e: &Econ, w: f64, clearing: f64) -> f64 {
-    let land = lp.value(rec);
+    let mut land = lp.value(rec);
+    if !is_land(rec) && rec.bldgArea.0 > 0.0 && land > 0.0 { land = min(land, lp.builder(&super::appraise::bare_lot(rec))); }
     let w = clamp(w, 0.0, 1.0);
     let to_clear = if !is_land(rec) && rec.bldgArea.0 > 0.0 { wreck_cost(rec.bldgArea.0, e.costIdx.0) + clearing } else { 0.0 };
     max(0.0, land - (1.0 - w) * to_clear)

@@ -205,8 +205,11 @@ pub fn sites_equity(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Ri
     };
     let all = memo_of(s, r, Kept::Sites, || {
         let jobs = jobs_of(s, &r.id);
+        // (the tape's names in a set for a firm with more than a few deeds, not walked for each)
+        let tape: crate::fxhash::FxMap<&str, ()> = if r.bbls.len() > 3 { s.listings.iter().map(|l| (l.bbl.as_str(), ())).collect() } else { Default::default() };
+        let listed = |b: &str| if r.bbls.len() > 3 { tape.contains_key(b) } else { s.listings.iter().any(|l| l.bbl == b) };
         let held = r.bbls.iter().map(|b| b.as_str())
-            .filter(|b| !jobs.iter().any(|j| j.bbl == *b) && !s.listings.iter().any(|l| l.bbl == *b)).fold(0.0, |a, b| a + needs(b));
+            .filter(|b| !jobs.iter().any(|j| j.bbl == *b) && !listed(b)).fold(0.0, |a, b| a + needs(b));
         plans_of(s, &r.id).into_iter().filter(|pl| !super::landclose::has_deed(s, pl)).fold(held, |a, pl| {
             a + needs(&pl.bbl) + pl.contract.as_ref().map(super::landclose::signed_for).map_or(0.0, |(px, dep)| max(0.0, px - dep)) * sponsor_share_of(s, r)
         })
@@ -419,13 +422,13 @@ pub fn reserve_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Riva
 #[derive(Default)]
 pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: [OnceLock<Places>; 4] }
 #[derive(Default)]
-struct Nums { at: usize, by: [crate::fxhash::FxMap<String, f64>; 6], comps: [crate::fxhash::FxMap<String, CompsRead>; 4] }
+struct Nums { at: usize, by: [crate::fxhash::FxMap<String, f64>; 7], comps: [crate::fxhash::FxMap<String, CompsRead>; 4] }
 /// comps_cap_read's answer.
 type CompsRead = Option<(f64, f64, f64)>;
 /// Which number of a firm's a RoomMemo holds: its line's room, its ticket, its reserve, the least and the most its ticket
-/// can be (ticket_over), and the equity its sites still need.
+/// can be (ticket_over), the equity its sites still need, and the closings a year its team is staffed for.
 #[derive(Clone, Copy)]
-enum Kept { Room, Ticket, Reserve, Least, Most, Sites }
+enum Kept { Room, Ticket, Reserve, Least, Most, Sites, Closes }
 impl Nums {
     /// ticket_over as far as the numbers kept settle it.
     fn over(&self, id: &str, ask: f64) -> Option<bool> {
@@ -451,6 +454,21 @@ pub fn room_memo_scope() -> RoomMemoScope {
     let outer = ROOM_MEMO.with(|m| m.borrow().is_some());
     if !outer { ROOM_MEMO.with(|m| *m.borrow_mut() = Some(Default::default())); }
     RoomMemoScope(outer)
+}
+/// A scope's numbers kept from one pass to the next, by a caller that writes none of the books in between (rivalsmonth.rs:
+/// one firm's deeds going on the tape one after another). A debug build works each number out again as it is read.
+#[derive(Default)]
+pub struct Carried(Option<SharedMemo>);
+impl Carried {
+    /// `f` in a room memo scope that starts with the numbers kept and leaves its own here. Inside another scope, just `f`.
+    pub fn on<T>(&mut self, f: impl FnOnce() -> T) -> T {
+        if lend().is_some() { return f(); }
+        borrow(Some(self.0.take().unwrap_or_default()));
+        let _scope = RoomMemoScope(false);
+        let out = f();
+        self.0 = lend();
+        out
+    }
 }
 /// The scope of a pass that reads `s`: a copy of the state a read makes on its way (owned_holding_value) keeps nothing.
 fn scope_on(s: &GameState) -> RoomMemoScope {
@@ -818,7 +836,7 @@ fn cheque_on(dep: f64, closes: f64) -> f64 { if dep > 0.0 && closes > 0.0 { dep 
 fn closes_of(s: &GameState, r: &Rival) -> f64 {
     let m = mind::mind_of(s, r);
     if m.capital == CapitalSource::OwnerUser { return 0.0; }
-    let (n, _) = staff_of(s, r);
+    let n = match &r.team { Some(t) => t.N.0, None => memo_of(s, r, Kept::Closes, || staff_of(s, r).0) };
     let closed = m.horizon.get("kind").and_then(|x| x.as_str()) == Some("closed_end");
     let end = if closed { bidder::period_end_m(s, r) } else { None };
     let years = match end {

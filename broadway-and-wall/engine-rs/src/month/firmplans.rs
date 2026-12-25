@@ -175,6 +175,11 @@ fn stream_of<'a>(s: &GameState, rec: &ParcelRecord, v: &'a DealView, g_base: f64
     }
 }
 
+/// How much of a growth belief is left in year t of a plan, `exp(-GROWTH_DECAY * (t - 2))`: every plan asks the same years.
+fn growth_left(t: usize) -> f64 {
+    static KEPT: std::sync::LazyLock<[f64; 80]> = std::sync::LazyLock::new(|| std::array::from_fn(|t| exp(-T::GROWTH_DECAY * (t as f64 - 2.0))));
+    KEPT.get(t).copied().unwrap_or_else(|| exp(-T::GROWTH_DECAY * (t as f64 - 2.0)))
+}
 /// noiPath: year t's NOI before tax (t = 1..years) and the growth index.
 fn noi_path(st: &Stream, years: usize) -> (Vec<f64>, Vec<f64>) {
     let (mut noi, mut gi) = (Vec::with_capacity(years + 1), Vec::with_capacity(years + 1));
@@ -185,7 +190,7 @@ fn noi_path(st: &Stream, years: usize) -> (Vec<f64>, Vec<f64>) {
     let w_sum = st.leases.as_ref().map_or(0.0, |l| l.iter().fold(0.0, |a, x| a + x.0));
     for t in 1..=years {
         let tf = t as f64;
-        if t > 1 { g *= 1.0 + st.g_base + st.b0 * exp(-T::GROWTH_DECAY * (tf - 2.0)); }
+        if t > 1 { g *= 1.0 + st.g_base + st.b0 * growth_left(t); }
         let f_let = max(0.0, min(1.0, st.let_y - (tf - 1.0)));
         let f_lease = match &st.leases {
             Some(l) if w_sum > 0.0 => l.iter().fold(0.0, |a, x| a + x.0 * max(0.0, min(1.0, x.1 - (tf - 1.0)))) / w_sum,
@@ -861,10 +866,10 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
         if !sets.is_empty() {
             // (the building left as it stands is this plan with no work in it, which is no plan of its own)
             let none = plan_of(&mut seen, v.cond_idx, v.stab_pre, Default::default());
-            let (p, inputs) = dealview::best_of_works(none, sets, v.let_value(&s.econ), |x| x.0, |k, w| plan_of(&mut seen, w.cond_idx, all[k].stab_pre, *w));
+            let (p, inputs) = dealview::best_of_works(none, sets, v.let_value(&s.econ), |x| x.0, |k, w| plan_of(&mut seen, w.cond_idx, v.stab_with(&s.econ, &all[k]), *w));
             // (money that never just holds a building has this plan or none for it: at the likeliest jobs, whatever they are worth)
             let idle = inputs.works.is_none_or(|w| !(w.cost > 0.0));
-            let (p, inputs) = if idle && !holds { plan_of(&mut seen, sets[0].works.cond_idx, all[0].stab_pre, sets[0].works) } else { (p, inputs) };
+            let (p, inputs) = if idle && !holds { plan_of(&mut seen, sets[0].works.cond_idx, v.stab_with(&s.econ, &all[0]), sets[0].works) } else { (p, inputs) };
             if p > 0.0 && (!idle || !holds) { out.push(PlanValue { plan: "reposition", value: p, label: String::new(), inputs }); }
         }
     }

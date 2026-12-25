@@ -183,9 +183,10 @@ pub fn best_of_works<W>(left: W, sets: &[Worthy], stab: f64, worth: impl Fn(&W) 
         match next { Some((i, _)) => k = i, None => return best }
     }
 }
-/// The building with a set of jobs done: what it earns let, and what it costs to keep.
-#[derive(Clone, Copy, Debug)]
-pub struct Improved { pub works: Works, pub stab_pre: f64, pub lease_cap: f64, pub cx: f64 }
+/// The building with a set of jobs done: what it earns let, and what it costs to keep (upkeep_of), each worked out when a
+/// buyer first asks: most sets are never priced.
+#[derive(Debug)]
+pub struct Improved { pub works: Works, stab_pre: std::sync::OnceLock<f64>, upkeep: std::sync::OnceLock<(f64, f64)> }
 
 /// The parts once the replacement under way is done.
 pub fn with_program(rec: &ParcelRecord, mut parts: [f64; 4], id: &str, month: f64) -> [f64; 4] {
@@ -316,16 +317,18 @@ pub struct DealView {
 impl DealView {
     /// The same deal with jobs on its parts done. The leases in place run to their ends; the empty space lets at the better
     /// building's rent.
-    fn with_works(&self, f: &Improved) -> DealView {
-        let up = if self.stab_pre > 0.0 { f.stab_pre / self.stab_pre } else { 1.0 };
-        DealView { cond: cond_grade(f.works.cond_idx), cond_idx: f.works.cond_idx, stab_pre: f.stab_pre, lease_cap: f.lease_cap, cx: f.cx,
+    fn with_works(&self, e: &Econ, f: &Improved) -> DealView {
+        let (stab_pre, q) = (self.stab_with(e, f), f.works.cond_idx);
+        let up = if self.stab_pre > 0.0 { stab_pre / self.stab_pre } else { 1.0 };
+        let (lease_cap, cx) = *f.upkeep.get_or_init(|| { let p = self.plant.as_ref().unwrap(); upkeep_of(&p.rec, e, cond_grade(q), Some(q), p.month, true) });
+        DealView { cond: cond_grade(q), cond_idx: q, stab_pre, lease_cap, cx,
             vac_gap: self.vac_gap.map(|g| g * up), plant: None, ..self.clone() }
     }
     /// The better of the deal as it stands and with jobs on its parts done, each priced by `price` with the bill off: a
     /// buyer does the work and lets at that rent, or leaves it, at `stab_pre`, and keeps the money.
     pub fn at_best<V>(&self, e: &Econ, worth: impl Fn(&V) -> f64, price: impl Fn(&DealView, f64) -> V) -> V {
         let (sets, all) = self.works(e);
-        best_of_works(price(self, 0.0), sets, self.let_value(e), worth, |k, w| price(&self.with_works(&all[k]), w.cost))
+        best_of_works(price(self, 0.0), sets, self.let_value(e), worth, |k, w| price(&self.with_works(e, &all[k]), w.cost))
     }
     /// The let building's income over its yield, as it stands.
     pub fn let_value(&self, e: &Econ) -> f64 {
@@ -336,14 +339,15 @@ impl DealView {
         let Some(p) = &self.plant else { return (&[], &[]) };
         let (sets, all) = p.worth.get_or_init(|| {
             let (sets, n) = works_worth(&p.rec, e, self.cond_idx, p.month, p.parts, p.funded, self.let_value(e));
-            let all = sets[..n].iter().map(|x| {
-                let q = x.works.cond_idx;
-                let (lease_cap, cx) = upkeep_of(&p.rec, e, cond_grade(q), Some(q), p.month, true);
-                Improved { works: x.works, stab_pre: value::noi_yr(&p.rec, e, cond_grade(q), true, Some(q)), lease_cap, cx }
-            }).collect();
+            let all = sets[..n].iter().map(|x| Improved { works: x.works, stab_pre: Default::default(), upkeep: Default::default() }).collect();
             (sets[..n].to_vec(), all)
         });
         (sets, all)
+    }
+    /// What the building earns let with one of `works`' sets done.
+    pub fn stab_with(&self, e: &Econ, f: &Improved) -> f64 {
+        let q = f.works.cond_idx;
+        *f.stab_pre.get_or_init(|| value::noi_yr(&self.plant.as_ref().unwrap().rec, e, cond_grade(q), true, Some(q)))
     }
     /// The owner's income a year before property tax, its ground rent paid.
     pub fn income_pre(&self) -> f64 { self.noi_pre - self.ground.rent }

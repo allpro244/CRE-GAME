@@ -85,8 +85,13 @@ fn exiting(r: &Rival) -> bool { r.homeBy.is_some() || r.sellByM.is_some() }
 /// One firm's bid in a building's round: its best plan's price, shaded against the room of `n`, as far as it can fund it.
 #[allow(clippy::too_many_arguments)]
 fn firm_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &ParcelRecord, li: &RoundListing, lot: Option<&Lot>, view: &DealView, n: f64, floor: f64) -> Option<Bid> {
+    let lim = firmplans::firm_limit(s, lp, recs, &s.rivals[i], rec, Some(view), &PlanOpts::default(), lot)?;
+    firm_bid_at(s, lp, recs, i, rec, li, view, n, floor, lim)
+}
+/// firm_bid from the most its best plan pays.
+#[allow(clippy::too_many_arguments)]
+fn firm_bid_at(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &ParcelRecord, li: &RoundListing, view: &DealView, n: f64, floor: f64, lim: firmplans::Limit) -> Option<Bid> {
     let r = &s.rivals[i];
-    let lim = firmplans::firm_limit(s, lp, recs, r, rec, Some(view), &PlanOpts::default(), lot)?;
     let mx = lim.max;
     let ltv_cap = room::borrows(s, r).on_new(li.ask);
     let keep = room::build_keep(s, lp, recs, r, lim.plan.inputs.build.unwrap_or(0.0), &li.bbl);
@@ -482,15 +487,41 @@ pub fn lot_opinion(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRe
 /// today. A broker is paid only when a building sells, so it calls its buyers before it takes one on, and an owner who
 /// hears that nobody would pay its lowest price keeps the building. Lots and forced sales are priced on the same calls
 /// (lot_opinion, forced_sale_ask). `own` is the owner's own number, which the loans are read at.
+#[cfg(debug_assertions)]
 fn building_worth(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, own: f64, lot: Option<&Lot>) -> f64 {
     let li = RoundListing { bbl: rec.bbl.clone(), ask: own, floor: Some(0.0), ..Default::default() };
     bid_round(s, lp, recs, rec, &li, lot, None).0.iter().fold(0.0, |a, b| max(a, min(b.max, b.afford)))
 }
 
 /// Whether a broker takes the building on at that lowest price: what it hears from its buyers comes to it, or falls short by
-/// no more than such an opinion misses by (VALUATION_SD).
+/// no more than such an opinion misses by (VALUATION_SD). The first buyer that comes to it settles it, and one whose money
+/// or whose best plan falls short is asked no further: building_worth without pricing every firm. A debug build works that
+/// out beside it.
 pub fn broker_takes(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, own: f64, lowest: f64, lot: Option<&Lot>) -> bool {
-    building_worth(s, lp, recs, rec, own, lot) * (1.0 + T::VALUATION_SD) >= lowest
+    let comes = |x: f64| x * (1.0 + T::VALUATION_SD) >= lowest;
+    let li = RoundListing { bbl: rec.bbl.clone(), ask: own, floor: Some(0.0), ..Default::default() };
+    let yes = comes(0.0) || round_view(s, lp, rec, &li).is_some_and(|view| {
+        let _books = room::room_memo_scope();
+        let firms = firms_in(s, lp, recs, rec, &li, false, None, None);
+        // the room open_round counts, asked for once a buyer has come that far
+        let n = std::sync::OnceLock::new();
+        let n_of = |lp: &value::LandPx, recs: Recs| *n.get_or_init(|| room::tickets_over(s, lp, recs, &firms, li.ask).into_iter().filter(|over| !over).count() as f64);
+        let found = std::sync::atomic::AtomicBool::new(false);
+        super::lanes::read(s, lp, recs, firms.len(), 2, |lp, recs, k| {
+            use std::sync::atomic::Ordering::Relaxed;
+            let r = &s.rivals[firms[k]];
+            if found.load(Relaxed) || !firmplans::box_admits(s, r, rec, Some(&view), &PlanOpts::default()) { return; }
+            // (what it could pay with nothing kept for a scheme and every lender willing: its bid's money is never more, but for the sum's own rounding)
+            if !comes(affordable(s, lp, recs, r, &view, &li.bbl, room::borrows(s, r).on_new(li.ask), 0.0) * (1.0 + 1e-9)) { return; }
+            let Some(lim) = firmplans::limit_of(s, lp, recs, r, rec, Some(&view), &PlanOpts::default(), lot).filter(|l| comes(l.max)) else { return };
+            if found.load(Relaxed) || room::tickets_over(s, lp, recs, &firms[k..=k], li.ask)[0] { return; }
+            if firm_bid_at(s, lp, recs, firms[k], rec, &li, &view, n_of(lp, recs), 0.0, lim).is_some_and(|b| comes(min(b.max, b.afford))) { found.store(true, Relaxed); }
+        });
+        found.into_inner()
+    });
+    #[cfg(debug_assertions)]
+    assert_eq!(yes, comes(building_worth(s, lp, recs, rec, own, lot)));
+    yes
 }
 
 /// landBidRound to its bids: who is in the room, and who of them reads the listing.

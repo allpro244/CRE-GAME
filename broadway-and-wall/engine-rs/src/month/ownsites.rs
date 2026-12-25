@@ -249,7 +249,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         if means.short_of(s, || town(s, false), &s.rivals[ri], x.spend) { back(s, &x.bbl, &was); continue; }
         let draw = super::cityjobs::line_draw_for(s, ri, x.spend);
         if s.rivals[ri].cash.0 + draw < x.spend { back(s, &x.bbl, &was); continue; }
-        means = Default::default();
+        means.money_moved();
         super::rivaldebt::draw_line(s, ri, draw);
         let cost = round(x.spend);
         let r = &mut s.rivals[ri];

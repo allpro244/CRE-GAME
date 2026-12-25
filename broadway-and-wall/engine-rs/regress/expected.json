@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "3cc522299d229507",
+  "fnv": "dca398251cca29b5",
   "month": 1,
   "cash": 2505701,
-  "why": "#2036: an office costs what BOMA found to run, and owners that owe little take ordinary loans on some buildings"
+  "why": "#2041: buyers ask more for risk as company bonds do and expect less rent when jobs go, and lenders lend on the value they expect to last"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "14c1d16cec81a8e3",
+  "fnv": "ff50ec295c1dbde1",
   "month": 13,
   "cash": 1856760.018202153,
-  "why": "#2036: an office costs what BOMA found to run, and owners that owe little take ordinary loans on some buildings"
+  "why": "#2041: buyers ask more for risk as company bonds do and expect less rent when jobs go, and lenders lend on the value they expect to last"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "846f595f5006530f",
+  "fnv": "2426f6f6de18219f",
   "month": 61,
   "cash": 1978057.8807033922,
-  "why": "#2036: an office costs what BOMA found to run, and owners that owe little take ordinary loans on some buildings"
+  "why": "#2041: buyers ask more for risk as company bonds do and expect less rent when jobs go, and lenders lend on the value they expect to last"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "91d1264e28ce4101",
+  "fnv": "8a938db377052a32",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2036: an office costs what BOMA found to run, and owners that owe little take ordinary loans on some buildings"
+  "why": "#2041: buyers ask more for risk as company bonds do and expect less rent when jobs go, and lenders lend on the value they expect to last"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "54379441cdb35fd2",
+  "fnv": "d0fe20815a99f262",
   "month": 240,
   "cash": 137922.838136354,
-  "why": "#2036: an office costs what BOMA found to run, and owners that owe little take ordinary loans on some buildings"
+  "why": "#2041: buyers ask more for risk as company bonds do and expect less rent when jobs go, and lenders lend on the value they expect to last"
  }
 }

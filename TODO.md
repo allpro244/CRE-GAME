@@ -68,14 +68,14 @@ Each has the command that shows it in the file. Run it again before fixing: #202
 - [ ] 1. A recession raises unemployment and hardly touches prices, sales, loans, late loans or bankruptcies. Pricing and bids read neither unemployment nor lenders' standards.
 - [ ] 2. Forced sales fall in a credit crunch and when rates jump, while distressed listings pile up unsold.
 - [ ] 3. Sales hardly fall in a credit crunch, and too little when rates jump.
-- [x] 4. People find homes: 18% more households get 12% more homes of their own in ten years, was 7% for 13% more (#2047). Most are owned or across the water, and flats in town grow 3.9%.
-- [ ] 4b. Flats in town: builders hold lots whose flats pay and lack the money in nine reviews of ten. Two trials that failed are in FINDINGS_SHOCKS.md.
+- [x] 4. People find homes: 18% more households get 12% more homes of their own in ten years, was 7% for 12% more (#2047). They are owned or across the water.
+- [ ] 4b. Flats in town do not grow with the people (+0.6% in ten years). Builders hold lots whose flats pay and lack the money in nine reviews of ten. Two trials that failed are in FINDINGS_SHOCKS.md.
 - [ ] 5. Rates held low: cap rates keep falling after the ten-year has climbed far above where it was, and prices run away.
 - [x] 6. Flats' rents keep up with prices (#2047). It was not the town's pay: landlords' asks had no inflation in them.
 - [x] 7. Flats' rents fall in a slump (#2047): they were weighed against the newest homes across the water alone.
 - [ ] 8. A 3 point rate rise adds 8 to 9 points of unemployment. Real: 1.5 to 5.
 - [ ] 9. Half the jobs a big employer takes are back in 9 months, and no other jobs go with them.
-- [x] 10. Newcomers find work: +0.4 points of unemployment in years 4 and 5, was +4.7 (#2047).
+- [x] 10. Newcomers find work: +0.7 points of unemployment in years 4 and 5, was +5.5 (#2047).
 - [ ] 11. A wave of foreign money brings a Great City 4, 1 and 0 funds in three years. Only three cities.
 - [ ] 12. Dearer building lowers what standing offices and flats are worth, when it should not.
 - [ ] 13. After a wave of new offices, rents are lowest once the space has already been let.

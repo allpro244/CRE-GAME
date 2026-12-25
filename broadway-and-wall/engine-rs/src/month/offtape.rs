@@ -355,7 +355,7 @@ fn close_approach(s: &mut GameState, p: &P, a: &Accept, memo: &mut super::firmen
 /// rivals.ts listForcedExit: a forced exit goes to the open tape on the seller's terms read this month. Only
 /// quietFallsThrough calls it, with no news.
 pub fn list_forced_exit(s: &mut GameState, p: &P, ri: usize, rec: &ParcelRecord, bbl: &str, reason: ListingReason, why_id: Option<f64>) {
-    if s.listings.iter().any(|l| l.bbl == bbl) || owner_of(s, bbl) != Some(ri) { return; }
+    if s.listings.iter().any(|l| l.bbl == bbl) || owner_of(s, bbl) != Some(ri) || super::firmreview::under_contract(s, bbl).is_some() { return; }
     let town = Town::new(s, p);
     let terms = town.read(s, |lp, recs, lot_for| {
         let r = &s.rivals[ri];

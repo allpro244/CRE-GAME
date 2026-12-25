@@ -391,13 +391,15 @@ pub struct Underwriting { pub v: f64, pub r: f64, pub r_e: f64, pub rd: f64, pub
 pub fn bent_index(i: f64) -> f64 { i + T::BEND * (crate::fmath::exp(-i / T::BEND) - crate::fmath::exp(-T::BEND_REF / T::BEND)) }
 /// What an equity buyer asks before its own premium: the base rate, and the price of risk this month (`risk_ask`).
 pub fn equity_base(e: &Econ) -> f64 { bent_index(e.indexRate.0) + risk_ask(e) }
-/// How much more than usual investors ask to hold property, in points: `tick_risk_ask`'s running figure.
+/// How much more than usual investors ask to hold property, in points a year on its whole price, before any loan (as the
+/// survey asks it): `tick_risk_ask`'s running figure.
 pub fn risk_ask(e: &Econ) -> f64 { e.riskAsk.map_or(0.0, |v| v.0) }
 /// THE PRICE OF RISK. What investors ask of property over the ten-year follows what lenders ask of companies over it: 1.06
 /// points for each point on Baa bonds, the mean of the eight long-run estimates in Duca and Ling's table 3 (0.81 to 1.29,
 /// by class), and 41% of the gap is closed each quarter, the mean of their eight adjustment speeds (28% to 60%). In
 /// 2007 to 2009 office buyers' premium went up 2.99 points this way. A firm's own premium stands for a usual year, so
-/// only what bonds ask past theirs is added.
+/// only what bonds ask past theirs is added. The survey is of firms that buy and sell: a private owner sitting on a
+/// building asks what it did when it bought (holderfloor.rs holder_keep).
 /// https://www.dallasfed.org/-/media/documents/research/papers/2015/wp1504.pdf
 const RISK_PER_BOND_PT: f64 = 1.06;
 const RISK_CLOSED_Q: f64 = 0.41;
@@ -474,6 +476,8 @@ pub fn value_to(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&st
 fn value_as(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&str) -> (f64, f64)>, works: f64) -> Underwriting {
     let r_e = (equity_base(e) + b.eq_prem) / 100.0;
     let (a, rd) = if v.debt_a > 0.0 { cheapest_mix(v, b.ltv_cap, b.file_spread, r_e) } else { (min(v.debt_a, b.ltv_cap), r_e) };
+    // the lender's share of the price of risk falls on the buyer's own money (risk_ask is asked on the whole building)
+    let r_e = r_e + if a > 0.0 && a < 1.0 { risk_ask(e) / 100.0 * a / (1.0 - a) } else { 0.0 };
     let g_base = underwritten_growth_pct(e) / 100.0;
     let mut belief = class_growth(e, v.k) + v.loc_g;
     if let Some(sig) = rent_sig {

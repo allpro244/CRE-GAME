@@ -46,3 +46,34 @@ fn rents_are_written_down_when_jobs_go() {
     e.history.clear();
     assert_eq!(dealview::jobs_outlook(&e), 0.0, "a town with no record has no outlook");
 }
+
+#[test]
+fn a_borrower_feels_the_price_of_risk_as_much_as_one_who_pays_cash() {
+    use engine_rs::month::{firmplans, mind};
+    let mut s = town();
+    let ask = |s: &GameState| -> Vec<(bool, f64)> { s.rivals.iter().filter(|r| r.failedM.is_none())
+        .map(|r| (mind::mind_of(s, r).basis.as_str() == "levered_irr", firmplans::firm_asset_rate(s, r))).collect() };
+    s.econ.riskAsk = Some(JsNum(0.0));
+    let calm = ask(&s);
+    s.econ.riskAsk = Some(JsNum(1.0));
+    let dear = ask(&s);
+    assert!(calm.iter().any(|x| x.0) && calm.iter().any(|x| !x.0), "both kinds in town");
+    for (a, b) in calm.iter().zip(&dear) { assert!((b.1 - a.1 - 0.01).abs() < 1e-9, "a point on the building, whoever lends on it: {a:?} {b:?}"); }
+}
+
+#[test]
+fn a_lender_lends_on_the_value_it_expects_to_last() {
+    use engine_rs::month::quote as qt;
+    let mut s = town();
+    let kept = |s: &GameState| -> Vec<(f64, f64)> { qt::products().map(|p| (p.term_m, qt::value_kept(s, &p))).collect() };
+    s.econ.jobs = Some(JsNum(s.econ.jobs.unwrap().0 * 1.10));
+    assert!(kept(&s).iter().all(|k| k.1 == 1.0), "no lender lends on a rise");
+    let most = |s: &GameState| qt::street_quote(s, &qt::product_by_id("cordage").unwrap(), 1e7, 9e5, Some("office"), None, None).0;
+    let was = most(&s);
+    s.econ.jobs = Some(JsNum(s.econ.jobs.unwrap().0 / 1.10 * 0.90));
+    let mut k = kept(&s);
+    k.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    assert!(k.iter().all(|k| k.1 < 0.95 && k.1 > 0.80), "{k:?}");
+    assert!(k.windows(2).all(|w| w[1].1 <= w[0].1), "the longer the loan, the more of the fall it lives through: {k:?}");
+    assert!(most(&s) < 0.95 * was, "{} to {}", was, most(&s));
+}

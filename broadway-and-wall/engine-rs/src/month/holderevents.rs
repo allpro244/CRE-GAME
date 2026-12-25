@@ -205,7 +205,7 @@ fn levy_estate(s: &mut GameState, p: &JsMap<ParcelRecord>, h: &Holder, book: &[S
             tried = true;
             let hm = hl::holder_mind(s, h);
             let mut sn = lots::TownSnap::new(s, p);
-            let rate = s.econ.indexRate.0 + super::dealview::risk_ask(&s.econ) + hm.premium_pp;
+            let rate = s.econ.indexRate.0 + hm.premium_pp;
             let (raised, rate_pct) = super::listings::holder_borrow(s, p, &mut sn, &h.id, book, short, rate, hm.ltv_target);
             if raised > 0.0 {
                 borrowed = raised;

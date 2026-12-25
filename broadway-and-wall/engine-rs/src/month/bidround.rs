@@ -87,7 +87,7 @@ fn firm_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &Parce
     let lim = firmplans::firm_limit(s, lp, recs, r, rec, Some(view), &PlanOpts::default(), lot)?;
     let mx = lim.max;
     let ltv_cap = room::deal_ltv_cap(s, r);
-    let keep = room::build_equity_of(s, r, lim.plan.inputs.build.unwrap_or(0.0));
+    let keep = room::build_keep(s, lp, recs, r, lim.plan.inputs.build.unwrap_or(0.0), &li.bbl);
     let mut afford = affordable(s, lp, recs, r, view, &li.bbl, ltv_cap, keep);
     let want = if li.open { mx } else { over_floor(shaded_bid(mx, n), mx, floor) };
     let bid_on = |afford: f64| round((if afford >= want { want } else if afford >= floor { afford } else { 0.0 }) / 1000.0) * 1000.0;
@@ -442,7 +442,7 @@ fn firm_land_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &
     let lim = lim.unwrap();
     let reserve = room::reserve_of(s, lp, recs, r);
     let room_d = max(0.0, room::room_of(s, r));
-    let avail = r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl)) + room_d - reserve - room::build_equity_of(s, r, lim.plan.inputs.build.unwrap_or(0.0));
+    let avail = r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl)) + room_d - reserve - room::build_keep(s, lp, recs, r, lim.plan.inputs.build.unwrap_or(0.0), &rec.bbl);
     if !(avail > 0.0) { return None; }
     let want = over_floor(shaded_bid(mx, n), mx, floor);
     // on the loan the closing will write: a lot too cheap for one is bid for in cash

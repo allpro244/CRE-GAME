@@ -190,6 +190,35 @@ pub fn build_equity_of(s: &GameState, r: &Rival, build: f64) -> f64 {
     for d in open_construction_desks(s) { ltc = max(ltc, d.1); }
     build * (1.0 - ltc) * sponsor_share_of(s, r)
 }
+/// THE SITES A FIRM ALREADY HAS COME FIRST. The equity its other sites still need before each can start: every lot it holds
+/// that it would build on, and every site it has signed for, with what it still owes on the ground. A job under way is in
+/// the year's bills (firmbills.rs committed_equity), and a lot it has up for sale needs nothing. A construction lender has
+/// the equity shown before it closes, against "any actual or contingent liabilities" of the sponsor's (OCC Comptroller's Handbook, Commercial
+/// Real Estate Lending, version 2.0, 2022, the borrower's global cash flow and equity), so the same dollar cannot stand
+/// behind two sites. Each lot used to be read alone: at year 10 Great City's firms held sites needing nine times their cash.
+pub fn sites_equity(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival, except: Option<&str>) -> f64 {
+    let Some(mk) = lp.market() else { return 0.0 };
+    if mind::mind_of(s, r).build == BuildMode::None { return 0.0; }
+    let needs = |b: &str| -> f64 {
+        recs(b).filter(|x| (x.class == AssetClass::Land || !(x.bldgArea.0 > 0.0)) && x.lotArea.0 > 0.0)
+            .and_then(|rec| super::firmplans::cost_to_build(s, r, &rec, mk)).map_or(0.0, |c| build_equity_of(s, r, c))
+    };
+    let all = memo_of(s, r, Kept::Sites, || {
+        let jobs = jobs_of(s, &r.id);
+        let held = r.bbls.iter().map(|b| b.as_str())
+            .filter(|b| !jobs.iter().any(|j| j.bbl == *b) && !s.listings.iter().any(|l| l.bbl == *b)).fold(0.0, |a, b| a + needs(b));
+        plans_of(s, &r.id).into_iter().filter(|pl| !super::landclose::has_deed(s, pl)).fold(held, |a, pl| {
+            a + needs(&pl.bbl) + pl.contract.as_ref().map_or(0.0, |c| max(0.0, c.price.0 - c.deposit.0)) * sponsor_share_of(s, r)
+        })
+    });
+    // (the lot asked about, where it is one of them)
+    match except { Some(b) if r.bbls.iter().any(|x| x == b) && !s.listings.iter().any(|l| l.bbl == b) => max(0.0, all - needs(b)), _ => all }
+}
+/// The equity a buyer with a plan to build keeps in hand past the price: the scheme's own, after its other sites'.
+pub fn build_keep(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival, build: f64, bbl: &str) -> f64 {
+    if !(build > 0.0) { return 0.0; }
+    build_equity_of(s, r, build) + sites_equity(s, lp, recs, r, Some(bbl))
+}
 
 /// rivals.ts dealLtvCap: the leverage the firm puts on a deal.
 pub fn deal_ltv_cap(s: &GameState, r: &Rival) -> f64 {
@@ -357,13 +386,13 @@ pub fn reserve_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Riva
 #[derive(Default)]
 pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: [OnceLock<Places>; 4] }
 #[derive(Default)]
-struct Nums { at: usize, by: [crate::fxhash::FxMap<String, f64>; 5], comps: [crate::fxhash::FxMap<String, CompsRead>; 4] }
+struct Nums { at: usize, by: [crate::fxhash::FxMap<String, f64>; 6], comps: [crate::fxhash::FxMap<String, CompsRead>; 4] }
 /// comps_cap_read's answer.
 type CompsRead = Option<(f64, f64, f64)>;
 /// Which number of a firm's a RoomMemo holds: its line's room, its ticket, its reserve, the least and the most its ticket
-/// can be (ticket_over).
+/// can be (ticket_over), and the equity its sites still need.
 #[derive(Clone, Copy)]
-enum Kept { Room, Ticket, Reserve, Least, Most }
+enum Kept { Room, Ticket, Reserve, Least, Most, Sites }
 impl Nums {
     /// ticket_over as far as the numbers kept settle it.
     fn over(&self, id: &str, ask: f64) -> Option<bool> {

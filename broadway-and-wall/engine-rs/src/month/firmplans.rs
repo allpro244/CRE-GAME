@@ -662,6 +662,12 @@ fn scheme_on_site(s: &GameState, r: &Rival, m: &FirmMind, ra: f64, rec: &ParcelR
     scheme_at(s, r, m, ra, rec, use_, sc.usable, sc.cost_psf, &sc.work, lot_upkeep(s, rec, ls)?)
 }
 
+/// What this firm's own scheme for a lot costs it past the ground (None: it would build nothing there today).
+pub fn cost_to_build(s: &GameState, r: &Rival, rec: &ParcelRecord, mk: &crate::land::market::Market) -> Option<f64> {
+    let m = mind::mind_of(s, r);
+    scheme_on_site(s, r, &m, asset_rate(s, r, &m), rec, lot_of(s, rec, mk).as_ref()).map(|b| b.non_land)
+}
+
 /// clearedSite: what a site under a let building is worth to a firm that would clear it.
 fn cleared_site(v: &DealView, ra: f64, site: f64) -> f64 {
     if !(v.occ > CLEAR_LET_MAX) { return site; }
@@ -946,7 +952,7 @@ pub fn fundable(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, r: &
         let build = p.inputs.build.unwrap_or(0.0);
         if o.owner || !(build > 0.0) { return true; }
         let rm = *room.get_or_insert_with(|| super::room::equity_room(s, lp, recs, r, Some(&rec.bbl)));
-        rm >= super::room::build_equity_of(s, r, build)
+        rm >= super::room::build_keep(s, lp, recs, r, build, &rec.bbl)
     })
 }
 

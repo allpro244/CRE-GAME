@@ -11,7 +11,7 @@
 //! leaves the state alone, so it has no port here.
 use crate::fmt::{number_to_string, to_fixed};
 use crate::jsnum::{max, min, round};
-use crate::state::types::{BooksMonth, BooksYear, GameState, GameStateFfNetwork, GameStateFundHistoryItem, Holding, NewsItem, NewsItemKind, PlayerFund, PnlYear, SponsorEvent};
+use crate::state::types::{BooksMonth, BooksYear, WorkoutStage, GameState, GameStateFfNetwork, GameStateFundHistoryItem, Holding, NewsItem, NewsItemKind, PlayerFund, PnlYear, SponsorEvent};
 use crate::state::{JsMap, JsNum, Nullable};
 use super::demand::money;
 use super::econ::month_label;
@@ -645,7 +645,11 @@ pub fn tick_firm_held_loans(s: &mut GameState) {
         let fi = s.rivals.iter().position(|r| r.id == x.firmId);
         let loan = s.holdings.get(&x.bbl).and_then(|h| match &h.loan { Nullable::Val(l) => Some(l.clone()), _ => None });
         if let Some(l) = loan.filter(|l| l.holderFirmId.as_deref() == Some(x.firmId.as_str())) {
-            if let Some(fi) = fi { if !(or(l.arrearsMs, 0.0) != 0.0) { let r = &mut s.rivals[fi]; r.cash = JsNum(r.cash.0 + round(nz(l.monthlyPmt.0))); } }
+            // What you paid it: the month's interest, and what came off the loan. A missed payment goes on the loan, so it
+            // brings nothing; one made up later, a cure and a paydown all come off it. None is paid while it forecloses.
+            let filed = s.workouts.as_ref().and_then(|w| w.get(&x.bbl)).is_some_and(|w| w.junior != Some(true) && w.stage == WorkoutStage::Foreclosure);
+            let got = if filed { 0.0 } else { max(0.0, round(nz(x.bal.0 * l.ratePct.0 / 100.0 / 12.0 + x.bal.0 - l.balance.0))) };
+            if let Some(fi) = fi { let r = &mut s.rivals[fi]; r.cash = JsNum(r.cash.0 + got); }
             s.firmHeldLoans.as_mut().unwrap()[i].bal = JsNum(round(l.balance.0));
             continue;
         }

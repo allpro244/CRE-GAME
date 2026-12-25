@@ -214,7 +214,7 @@ pub fn balloon_ladder(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
     let points = T::get(T::PRODUCT_POINTS, product.id).unwrap_or(0.0);
     // as the refinance card costs a loan (refi.rs refi_cost): the points and the cap on what is written
     let fee = if principal >= balance { round(balance * (REFI_FEE + points)) + if product.floating { rivaldebt::cap_premium_on(balance) } else { 0.0 } }
-        else { round(balance * REFI_FEE) + round(principal * points) + if product.floating { rivaldebt::cap_premium_on(principal) } else { 0.0 } };
+        else { round(principal * (REFI_FEE + points)) + if product.floating { rivaldebt::cap_premium_on(principal) } else { 0.0 } };
     Ladder { fee, product, principal, rate_pct, guarantor, coll }
 }
 
@@ -278,7 +278,7 @@ pub fn originate(s: &mut GameState, product: &Product, price: f64, noi_yr: f64, 
         ioUntilM: JsNum(month + product.io_m), amortYears: JsNum(product.amort_years), maturityM: JsNum(month + product.term_m), monthlyPmt: JsNum(pmt),
         capPremium: cap_strike.map(|_| JsNum(rivaldebt::cap_premium_on(principal))),
         minDSCR: JsNum(keeps), maxLTV: JsNum(product.max_ltv),
-        sweep: false, cleanQs: JsNum(0.0), dscrFail: None, testM: test_m, breachMs: None, curedPaid: None, arrearsMs: None, originM: JsNum(month),
+        sweep: false, cleanQs: JsNum(0.0), dscrFail: None, testM: test_m, breachMs: None, curedPaid: None, arrearsMs: None, pastDue: None, fileDue: None, originM: JsNum(month),
         trap: if playerloans::is_trap(s, product) { Some(true) } else { None }, holidayUntilM: None, leaseUpRoom: None, holder: None, holderFirmId: None,
         cap: cap_strike.map(|k| LoanCap { strike: JsNum(k), expiresM: JsNum(month + min(product.term_m, CAP_TERM_M)) }),
     };

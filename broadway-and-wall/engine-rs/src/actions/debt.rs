@@ -100,7 +100,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             if name == "prepayPenalty" { return Some(ret(serde_json::json!(crate::month::facility::prepay_penalty(&l, l.balance.0, month, &s.econ)))); }
             let bal = max(0.0, round(l.balance.0));
             if bal <= 0.0 { return Some(ret(serde_json::json!({ "balance": 0, "penalty": 0, "due": 0 }))); }
-            let pen = crate::month::facility::prepay_penalty(&l, bal, month, &s.econ);
+            let pen = crate::month::facility::prepay_penalty(&l, bal, month, &s.econ) + crate::month::facility::file_due(&l);
             ret(serde_json::json!({ "balance": bal, "penalty": pen, "due": bal + pen }))
         }
         "facilityMetrics" => {
@@ -191,11 +191,9 @@ pub fn repay_loc(s: &mut GameState, amount: f64) -> Outcome {
 }
 
 fn loc_str(x: f64) -> String { crate::fmt::to_locale_string(x) }
-/// debt.ts payOffDue: (balance, penalty, due) on a loan paid off this month.
+/// debt.ts payOffDue: (balance, what is charged on top of it, due) on a loan paid off this month (facility.rs pay_off_due).
 pub(crate) fn pay_off_due(l: &Loan, month: f64, e: &Econ) -> (f64, f64, f64) {
-    let balance = max(0.0, round(l.balance.0));
-    if balance <= 0.0 { return (0.0, 0.0, 0.0); }
-    let penalty = crate::month::facility::prepay_penalty(l, balance, month, e);
+    let (balance, penalty) = crate::month::facility::pay_off_due(l, month, e);
     (balance, penalty, balance + penalty)
 }
 /// The town the player's actions read: the parcels, the lots' snapshot, the month's desk views.
@@ -229,6 +227,7 @@ fn pay_off_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     let balance = senior.0 + mezz.map_or(0.0, |m| m.0);
     let penalty = senior.1 + mezz.map_or(0.0, |m| m.1);
     let due = senior.2 + mezz.map_or(0.0, |m| m.2);
+    let charges = crate::month::facility::charge_words(penalty, crate::month::facility::file_due_on(&h));
     let clear = |s: &mut GameState| {
         let hm = s.holdings.get_mut(bbl).unwrap();
         hm.loan = crate::state::Nullable::Null;
@@ -243,7 +242,7 @@ fn pay_off_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     if can < due {
         let short = due - can;
         return Outcome::err(if penalty > 0.0 {
-            format!("Payoff is ${} (${} balance, ${} prepayment penalty). You are ${} short.", loc_str(due), loc_str(balance), loc_str(penalty), loc_str(short))
+            format!("Payoff is ${} (${} balance, ${} {charges}). You are ${} short.", loc_str(due), loc_str(balance), loc_str(penalty), loc_str(short))
         } else { format!("Payoff is ${}. You are ${} short.", loc_str(due), loc_str(short)) });
     }
     let lender = crate::month::playerloans::loan_lender(&loan);
@@ -257,10 +256,10 @@ fn pay_off_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     let addr = if rec.address.is_empty() { bbl.to_string() } else { rec.address.clone() };
     let and_mezz = if mezz.is_some() { " and Cordage (mezzanine loan)" } else { "" };
     let text = if penalty > 0.0 {
-        format!("Paid off {addr}: ${} to {lender}{and_mezz}, plus a ${} prepayment penalty. The building is free and clear.", loc_str(balance), loc_str(penalty))
+        format!("Paid off {addr}: ${} to {lender}{and_mezz}, plus ${} {charges}. The building is free and clear.", loc_str(balance), loc_str(penalty))
     } else { format!("Paid off {addr}: ${} to {lender}{and_mezz}. The building is free and clear.", loc_str(balance)) };
     news(s, NewsItemKind::Deal, text);
-    Outcome { msg: Some(if penalty > 0.0 { format!("Paid off: ${}, including a ${} prepayment penalty.", loc_str(due), loc_str(penalty)) } else { format!("Paid off: ${}.", loc_str(due)) }), ..Default::default() }
+    Outcome { msg: Some(if penalty > 0.0 { format!("Paid off: ${}, including ${} {charges}.", loc_str(due), loc_str(penalty)) } else { format!("Paid off: ${}.", loc_str(due)) }), ..Default::default() }
 }
 
 /// debt.ts paydownLoan (withinAdvanceCap over paydownLoanUncapped): a partial prepayment from cash and the line,
@@ -284,11 +283,14 @@ fn paydown_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     if !amt.is_finite() || amt <= 0.0 { return Outcome::err("Enter an amount above $0."); }
     let bal = round(loan0.balance.0);
     if amt >= bal { return Outcome::err("That is the full balance. Use Pay off."); }
-    let penalty = crate::month::facility::prepay_penalty(&loan0, amt, s.month.0, &s.econ);
+    // part of a loan past its date closes its part of the default file: the point is due on it (playerloans.rs balloon_cure)
+    let file = if s.workouts.as_ref().and_then(|w| w.get(bbl)).is_some_and(|w| w.junior != Some(true) && w.cause == WorkoutCause::Balloon) { crate::month::playerloans::balloon_cure(amt, None) - amt } else { 0.0 };
+    let penalty = crate::month::facility::prepay_penalty(&loan0, amt, s.month.0, &s.econ) + file;
+    let charges = crate::month::facility::charge_words(penalty, file);
     let due = amt + penalty;
     let room = credit::fundable_on(s, dv, p, snap, true, bbl);
     if room < due {
-        let pen = if penalty > 0.0 { format!(" (${} plus a ${} prepayment penalty)", loc_str(amt), loc_str(penalty)) } else { String::new() };
+        let pen = if penalty > 0.0 { format!(" (${} plus ${} {charges})", loc_str(amt), loc_str(penalty)) } else { String::new() };
         return Outcome::err(format!("Paydown takes ${}{pen}. You have ${} ({}).", loc_str(due), loc_str(max(0.0, round(room))), credit::pot_words(s, dv, p, snap, bbl)));
     }
     let paid = credit::pay_on(s, dv, p, snap, due, true, bbl);
@@ -298,9 +300,13 @@ fn paydown_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     let month = s.month.0;
     {
         let l = s.holdings.get_mut(bbl).unwrap().loan.val_mut().unwrap();
-        l.balance = JsNum(max(0.0, l.balance.0 - amt));
+        // the missed payments are what is paid first
+        let behind = min(amt, l.pastDue.map_or(0.0, |v| v.0));
+        crate::month::playerloans::pay_past_due(l, behind);
+        l.balance = JsNum(max(0.0, l.balance.0 - (amt - behind)));
         crate::month::signing::recast_payment(l, month);
     }
+    crate::month::playerloans::sync_file_due(s, bbl);
     let h = s.holdings.get(bbl).unwrap().clone();
     let loan = h.loan.val().unwrap().clone();
     let lender = crate::month::playerloans::loan_lender(&loan);
@@ -323,11 +329,11 @@ fn paydown_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     }
     let _ = rec;
     let l = s.holdings.get(bbl).unwrap().loan.val().unwrap().clone();
-    let pen_txt = if penalty > 0.0 { format!(", plus a ${} prepayment penalty", loc_str(penalty)) } else { String::new() };
+    let pen_txt = if penalty > 0.0 { format!(", plus ${} {charges}", loc_str(penalty)) } else { String::new() };
     let text = format!("Paid down the {lender} loan on {addr} by ${}{pen_txt}. Balance ${}, debt service ${}/mo.{}", loc_str(amt),
         loc_str(round(l.balance.0)), loc_str(l.monthlyPmt.0), if cured { " Covenants met, cash sweep lifted." } else { "" });
     news(s, NewsItemKind::Deal, text);
-    let pen_msg = if penalty > 0.0 { format!(" (plus a ${} prepayment penalty)", loc_str(penalty)) } else { String::new() };
+    let pen_msg = if penalty > 0.0 { format!(" (plus ${} {charges})", loc_str(penalty)) } else { String::new() };
     Outcome { msg: Some(format!("Paid down ${}{pen_msg}. Debt service ${}/mo.", loc_str(amt), loc_str(l.monthlyPmt.0))), ..Default::default() }
 }
 
@@ -448,6 +454,7 @@ pub fn refinance(s: &mut GameState, bbl: &str, product_id: &str, lev: f64) -> Ou
     }
     o
 }
+fn refi_charges(h: &Holding, penalty: f64) -> &'static str { crate::month::facility::charge_words(penalty, crate::month::facility::file_due_on(h)) }
 #[allow(clippy::too_many_arguments)]
 fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str, product_id: &str, lev: f64) -> Outcome {
     use crate::month::{balloon, playerquote as pq, quote as qt, refi, networth, playerloans, demand::money};
@@ -482,6 +489,7 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
     let mezz_bal = h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0);
     let old_bal = senior_bal + mezz_bal;
     let (fee, penalty) = refi::refi_cost(s, &h, &product, principal);
+    let charges = refi_charges(&h, penalty);
     let cap_premium = if product.floating { crate::month::rivaldebt::cap_premium_on(principal) } else { 0.0 };
     if principal < 100_000.0 { return Outcome::err("Loan sizes under the $100K minimum."); }
     if principal < balloon::least_loan(s, &product) { return Outcome::err(format!("{} has a {} minimum. This loan sizes to {}.", product.lender, money(qt::loan_min(s, &product)), money(principal))); }
@@ -491,7 +499,7 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
     if need > 0.0 && credit::fundable_on(s, dv, p, snap, true, bbl) < need {
         let yieldmaint = h.loan.val().is_some_and(|l| matches!(l.prepay, Some(crate::state::types::LoanPrepay::Yieldmaint)));
         return Outcome::err(if penalty > 0.0 {
-            format!("You need {} at closing beyond the new loan, more than your cash and available credit. That includes a {} prepayment penalty{}.", money(need), money(penalty), if yieldmaint { " (yield maintenance)" } else { "" })
+            format!("You need {} at closing beyond the new loan, more than your cash and available credit. That includes {} {charges}{}.", money(need), money(penalty), if yieldmaint { " (yield maintenance)" } else { "" })
         } else if mezz_bal > 0.0 { format!("You need {} at closing beyond the new loan, more than your cash and available credit. The payoff covers both the first mortgage and the mezzanine loan.", money(need)) }
         else if release_price > 0.0 { format!("You need {} at closing beyond the new loan, more than your cash and available credit. That includes {} to release the building from the facility.", money(need), money(release_price)) }
         else { format!("You need {} at closing beyond the new loan, more than your cash and available credit.", money(need)) });
@@ -530,7 +538,7 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
     if let Some(w) = s.workouts.as_mut() { w.remove(bbl); }
     let mut text = format!("Refinanced {}: {} at {}% ({label})", rec.address, money(principal), crate::fmt::to_fixed(rate_pct, 2));
     if mezz_bal > 0.0 { text += &format!(", {} mezzanine loan repaid", money(mezz_bal)); }
-    if penalty > 0.0 { text += &format!(", {} prepayment penalty", money(penalty)); }
+    if penalty > 0.0 { text += &format!(", {} {charges}", money(penalty)); }
     if cap_premium > 0.0 { text += &format!(", {} rate cap", money(cap_premium)); }
     if let Some((price, unwind)) = release { text += &if unwind { format!(", facility repaid in full ({})", money(price)) } else { format!(", {} facility release price", money(price)) }; }
     text += ".";

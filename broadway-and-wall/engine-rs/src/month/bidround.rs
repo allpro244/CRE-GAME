@@ -52,8 +52,10 @@ pub fn purse_floor(li: &RoundListing) -> f64 {
 
 /// propmarket.ts overFloor: no bidder who clears the floor shades under it.
 fn over_floor(bid: f64, cap: f64, floor: f64) -> f64 { if cap >= floor && bid < floor { floor } else { bid } }
-/// propmarket.ts shade.
+/// propmarket.ts shade: half the width of the spread of buyers' values about the true one.
 fn shade() -> f64 { 3f64.sqrt() * T::VALUATION_SD }
+/// bestBidRange(best): what a broker's estimate of the best bid is good to: that spread, either side.
+pub fn best_bid_range(best: f64) -> (f64, f64) { (round(best * (1.0 - shade()) / 1000.0) * 1000.0, round(best * (1.0 + shade()) / 1000.0) * 1000.0) }
 /// propmarket.ts shadedBid.
 pub fn shaded_bid(mx: f64, n: f64) -> f64 { mx * (1.0 - shade() / max(1.0, n)) }
 

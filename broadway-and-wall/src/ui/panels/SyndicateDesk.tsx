@@ -9,7 +9,11 @@ import { resolveRec } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
 
 /** A fraction as a whole percent. */
+const pts = (x: number) => `${x > 0 ? "+" : ""}${x.toFixed(1).replace("-", "−")}`;
 const pc = (x: number) => `${Math.round(x * 100)}%`;
+
+/** The engine's name for a record its own growth implies (engine-rs reputation.rs). */
+const GROWTH = "Track record implied by the firm's growth";
 
 /** 1st, 2nd, 3rd, 4th … 11th, 12th, 13th … 21st. */
 export function ordinal(n: number): string {
@@ -47,10 +51,10 @@ export function SyndicateDesk() {
     || !!game.fund || (game.fundHistory ?? []).length > 0;
   const evRows = rep.evidence.map((e) => {
     const d = e.bbl ? game.reputation?.held?.find((x) => x.bbl === e.bbl) : undefined;
-    if (!d) return { e, name: e.kind === "derived" ? "Firm growth" : e.label, note: "" };
-    return { e, name: resolveRec(parcels, game, d.bbl)?.address ?? d.bbl, note: `${d.mult.toFixed(2)}x if sold today` };
+    if (!d) return { e, name: e.kind === "derived" ? "Firm growth" : e.label, note: e.offM ? `off the record ${monthLabel(e.offM)}` : "" };
+    return { e, name: resolveRec(parcels, game, d.bbl)?.address ?? d.bbl, note: `${d.mult.toFixed(2)}x if sold today${e.ev < 0 ? ", counts while under 0.90x" : ""}` };
   });
-  const hurts = evRows.some(({ e }) => e.ev < 0);
+  const hurts = evRows.some(({ e }) => e.now < 0);
   const closedOut = terms.perOwn <= 0;
   // what the investors' agreement pays, said in full: they come first, then the player's share of the profit
   const cuts = terms.promotes.map((p, i) => ({ p, over: terms.hurdles[i] })).filter((x) => x.p > 0);
@@ -68,6 +72,9 @@ export function SyndicateDesk() {
         <Row k="Investor record" v={`${terms.band}${pending ? `, ${pending} next quarter at this pace` : ""}`} strong bad={closedOut} />
         <Row k="Investor rank" v={`${ordinal(rep.rank)} of ${rep.of}${place}`} />
         <Row k="Score" v={`${rep.score.toFixed(1).replace("-", "−")}, ${rep.deals} profitable deal${rep.deals === 1 ? "" : "s"}`} title="−100 to 100. Losses fade over 10 yr." bad={rep.score < 0} />
+        {(game.reputation?.moved ?? []).length > 0 && <Row k="Last quarter" v={game.reputation!.moved!.map((x) => `${x.bbl ? resolveRec(parcels, game, x.bbl)?.address ?? x.bbl : x.label === GROWTH ? "Firm growth" : x.label} ${pts(x.by)}`).join(", ")} />}
+        {rep.mend?.fades && <Row k={`${rep.mend.fades.band} again`} v={`${monthLabel(rep.mend.fades.m)}, if nothing else changes`} />}
+        {rep.mend?.deal && <Row k="One profitable deal" v={`${pts(rep.mend.deal.by)}, at your usual ${usd(rep.mend.deal.equity)} of equity`} />}
         {/* the terms of money raised for one building; a fund's own terms are on the fund above */}
         {oneDeal && <Row k="Terms" v={deal} bad={closedOut} />}
         {oneDeal && <Row k="Investor match" v={closedOut ? "None" : `Up to $${terms.perOwn} per $1 of yours`} bad={closedOut} />}
@@ -76,7 +83,6 @@ export function SyndicateDesk() {
           return me ? <Row k="Size rank" v={`${ordinal(me.sizeRank)} of ${rep.of}`} title="By net worth" /> : null;
         })()}
       </div>
-      {hurts && <div className="hint">Buildings held 2 yr or more and worth less than your equity lower the score.</div>}
       {bandIdx(terms.band) < BANDS.length - 1 && (() => {
         const nb = nextBandNeeds(game);
         if (!nb) return null;
@@ -96,14 +102,14 @@ export function SyndicateDesk() {
       })()}
       {(raisedOutside || hurts) && evRows.length > 0 && (
         <table className="tbl" style={{ marginTop: 8 }}>
-          <thead><tr><th>Score history</th><th>Date</th><th>Type</th><th>Points</th></tr></thead>
+          <thead><tr><th>Score history</th><th>Date</th><th>Type</th><th title="Adds up to the score">Points now</th></tr></thead>
           <tbody>
-            {(hurts ? [...evRows].sort((a, b) => a.e.ev - b.e.ev) : [...evRows].reverse()).slice(0, 10).map(({ e, name, note }, i) => (
+            {(hurts ? evRows.filter(({ e }) => e.now !== 0).sort((a, b) => a.e.now - b.e.now) : [...evRows].reverse()).slice(0, 10).map(({ e, name, note }, i) => (
               <tr key={i}>
                 <td>{name}{note ? <span className="dim">, {note}</span> : null}</td>
                 <td>{monthLabel(e.m)}</td>
                 <td>{e.kind === "investor" ? "Investor deal" : e.kind === "own" ? "Own equity" : e.kind === "derived" ? "Growth" : e.kind === "misconduct" ? "Misconduct" : "Loan or fund default"}</td>
-                <td style={{ color: e.ev < 0 ? "var(--neg, #a33)" : undefined }}>{e.ev > 0 ? "+" : ""}{e.ev.toFixed(1).replace("-", "−")}</td>
+                <td style={{ color: e.now < 0 ? "var(--neg, #a33)" : undefined }}>{pts(e.now)}</td>
               </tr>
             ))}
           </tbody>

@@ -35,7 +35,8 @@ import { asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, 
 import { GROUND_FMV_RESET_M, costPaid } from "@/shared/value";
 import { counterFrom, quietFeeRate, saleClosesIntoExchange, saleExchangeLadder, saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
 import { bestPlan } from "@/iface/gen/plans";
-import { streetBestBid } from "@/iface/gen/propmarket";
+import { bestBidRange, streetBestBid } from "@/iface/gen/propmarket";
+import { recordAfterSale } from "@/iface/gen/reputation";
 import { multipleSoldAt, returnsSoFar } from "@/ui/deedMarks";
 import { holdVsSell } from "@/iface/gen/holdSell";
 import { unitStatus } from "@/iface/gen/leasing";
@@ -47,7 +48,7 @@ import { leaseholdQuote, landBuybackCost } from "@/iface/gen/leasehold";
 import { LEASEHOLD_STEP } from "@/shared/leasehold";
 import { counterPriceBounds, nicePriceStep } from "@/ui/priceBounds";
 import { FirmLink } from "@/ui/FirmLink";
-import { ExchangeNote, SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
+import { ExchangeNote, SaleAcceptConfirm, buyerRecord, exchangeLine, pricedBefore } from "@/ui/panels/SaleConfirm";
 import { buyerPlanWords, lostBidWords } from "@/ui/panels/purchaseTerms";
 import { usd, usdExact } from "@/ui/format";
 import { lenderValue, refiQuotes } from "@/iface/gen/debt";
@@ -101,6 +102,14 @@ function soldAt(game: GameState, parcels: ParcelTable, h: Holding, price: number
   if (!r || !(r.equityIn > 0)) return null;
   const p = saleProceedsToSeller(game, parcels, h, price);
   return { put: r.equityIn, mult: multipleSoldAt(r, p.net - p.loanPayoff - p.kick - p.breakFee - p.release - p.deposits - p.bills) };
+}
+
+/** What selling for this multiple does to the investor record, where it is a sale it reads. */
+function recordRow(game: GameState, h: Holding, at: { put: number; mult: number } | null): KvRow[] {
+  const r = at && recordAfterSale(game, h.bbl, Math.round(at.put), Math.round(at.put * at.mult));
+  if (!r || r.after === r.score) return [];
+  const by = r.after - r.score, band = game.reputation?.band ?? "Unknown";
+  return [["Investor record", `${by > 0 ? "+" : "−"}${Math.abs(by).toFixed(1)} points${r.band === band ? `, stays ${band}` : `, falls to ${r.band}`}`, by < 0 ? "pf-bad" : ""]];
 }
 
 /** The holding as if listed this way, so the fee is the one that process charges. */
@@ -311,6 +320,7 @@ function Proceeds({ game, parcels, f, h, price }: { game: GameState; parcels: Pa
           {fund && <tr><td>{c.name}, {pc(c.share)}</td><td className={"n" + (c.fund < 0 ? " pf-bad" : "")}>{usd(c.fund)}</td></tr>}
           {back && <tr><td>Equity invested</td><td className="n">{usd(back.put)}</td>{hold && <td />}</tr>}
           {back && <tr><td><Gloss term="equity multiple">Equity multiple</Gloss>, before tax</td><td className={"n" + (back.mult < 1 ? " pf-bad" : "")}>{back.mult.toFixed(2)}x</td>{hold && <td />}</tr>}
+          {recordRow(game, h, back).map(([k, v, tone]) => <tr key="record"><td>{k}</td><td className={`n ${tone ?? ""}`}>{v}</td>{hold && <td />}</tr>)}
           {hold && !hold.shared && <tr><td>Hold less sell</td><td /><td className="n">{signed(hold.edge)}</td></tr>}
         </tfoot>
       </table>
@@ -377,6 +387,7 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
   // THE BROKER'S ESTIMATE: what the best buyer in town would bid asked the appraisal. Over 100 sales on five seeds the best
   // bid came in 2% (shops) to 20% (offices) under it; half of these reads were within 9% of it.
   const best = useMemo(() => (mid > 0 && f.built && !isLeasedFee(h) ? streetBestBid(game, parcels, f.rec, { bbl, ask: mid, cond: h.condition, condIdx: h.condIdx }) : null), [nativeReadsVersion(), game, parcels, f.rec, f.built, bbl, mid, h.condition, h.condIdx]);
+  const range = best ? bestBidRange(best) : null;
   const atBest = useMemo(() => (best ? soldAt(game, parcels, asMode(h, mode), best) : null), [nativeReadsVersion(), game, parcels, h, mode, best]);
   const qf = quietFeeRate(game);
   const fee = (m: "marketed" | "quiet") => Math.round(ask * (m === "marketed" ? 0.025 : qf));
@@ -398,7 +409,8 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
         [`vs ${word.toLowerCase()}`, mid > 0 ? signedPct(Math.round((ask / mid - 1) * 100) / 100, 0) : "Appraised at $0"],
         ...lenderRow(game, parcels, f, word),
         ...(best !== null ? [["Best bid, broker's estimate", best > 0 ? `${usd(best)}, ${vsAp(best, mid, word)}` : "No buyers now", best < mid * 0.95 ? "pf-warn" : ""] as KvRow] : []),
-        ...(atBest ? [["Equity multiple at that bid", `${atBest.mult.toFixed(2)}x`, atBest.mult < 1 ? "pf-bad" : ""] as KvRow] : []),
+        ...(range && range.hi > range.lo ? [["Usual range of best bids", `${usd(range.lo)} to ${usd(range.hi)}`] as KvRow] : []),
+        ...(atBest ? [["Equity multiple at that bid", `${atBest.mult.toFixed(2)}x`, atBest.mult < 1 ? "pf-bad" : ""] as KvRow, ...recordRow(game, h, atBest)] : []),
         ...(c ? [
           [<Gloss term="going-in cap">Going-in cap</Gloss>, `${c.noi > 0 ? `${c.cap.toFixed(2)}%` : "None"}${c.mkt !== null ? `, market ${c.mkt.toFixed(2)}%` : ""}`],
           [isLeasedFee(h) ? "Ground rent" : "NOI, taxes reset at sale", signed(c.noi), c.noi < 0 ? "pf-bad" : ""],
@@ -483,7 +495,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
       {confirm && (() => {
         const px = confirm.bid !== undefined ? bids[confirm.bid].price : offer!.price;
         return (
-          <SaleAcceptConfirm address={parcels[bbl]?.address ?? bbl} price={px} close={closeNet(px)} exchangeNote={exchangeLine(game, parcels, h, px)}
+          <SaleAcceptConfirm address={parcels[bbl]?.address ?? bbl} price={px} close={closeNet(px)} pricedM={confirm.bid !== undefined ? pricedBefore(game, bids[confirm.bid]) : undefined} record={buyerRecord(game, confirm.bid !== undefined ? bids[confirm.bid].firmId : offer!.firmId)} exchangeNote={exchangeLine(game, parcels, h, px)}
             contract={confirm.bid !== undefined} onCancel={() => setConfirm(null)}
             onConfirm={() => {
               if (confirm.bid !== undefined) st.takeBid(bbl, confirm.bid, bids[confirm.bid]?.name);
@@ -514,7 +526,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
                 <b>{b.name}</b>
                 <span className="pf-mono">{usdExact(b.price)}</span>
                 <em>{mid > 0 ? `${b.price >= mid ? "+" : "−"}${Math.abs(Math.round((b.price / mid - 1) * 100))}%` : ""}</em>
-                <span className="pf-bid-note">{b.dropped ? lostBidWords(b.note) : [buyerPlanWords(b.plan || planOf(b.firmId)), b.note, b.expiresM !== undefined ? `Good to ${monthLabel(b.expiresM)}.` : ""].filter(Boolean).join(" ")}</span>
+                <span className="pf-bid-note">{b.dropped ? lostBidWords(b.note) : [buyerPlanWords(b.plan || planOf(b.firmId)), b.note, buyerRecord(game, b.firmId), b.expiresM !== undefined ? `Good to ${monthLabel(b.expiresM)}.` : ""].filter(Boolean).join(" ")}</span>
               </button>
               {sel === i && !b.dropped && (
                 <div className="pf-bid-acts">
@@ -542,7 +554,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
             <b>{usdExact(offer.price)}</b>
           </div>
           <div className="pf-fx-note">
-            {offer.retrade ? `${offer.retrade[0].toUpperCase()}${offer.retrade.slice(1)}. ` : ""}{buyerFailed(game, offer) ? "" : contract ? `Closes ${monthLabel(offer.expiresM)}.` : `Respond by ${monthLabel(offer.expiresM)}.`}
+            {offer.retrade ? `${offer.retrade[0].toUpperCase()}${offer.retrade.slice(1)}. ${buyerRecord(game, offer.firmId)} ` : ""}{buyerFailed(game, offer) ? "" : contract ? `Closes ${monthLabel(offer.expiresM)}.` : `Respond by ${monthLabel(offer.expiresM)}.`}
             {offer.cover ? ` Next best bid ${usd(offer.cover.price)}, ${offer.cover.from}.` : ""}
           </div>
           <Kv rows={[

@@ -8,8 +8,9 @@
  * is not an event: what it changes is taken in without a word. ui/panels/MoneyCards.tsx draws them.
  */
 import type { GameState, Loan } from "@/shared/engineTypes";
+import type { ApprMove } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
-import { ownedHoldingValue } from "@/iface/gen/value";
+import { netWorth, nextAppraisals, ownedHoldingValue } from "@/iface/gen/value";
 import { swapTaxLeft } from "@/shared/tax";
 import { contractLastM, loanTests, moneyStops, worthSaying, BIG_PAYDOWN, POOL, type LoanTest } from "@/state/moneyAhead";
 import { addLines, monthLines, saidLines } from "@/state/monthNews";
@@ -131,19 +132,41 @@ let facts: Facts | null = null;
 let keys: { at: number; set: ReadonlySet<string> } | null = null;
 let values: { month: number; deeds: string; at: Map<string, number> } | null = null;
 
+/** The January whose fall has been told of once, so it is one message and then a row. */
+let toldOf: number | null = null;
+
 const address = (bbl: string) => placeName(useStore.getState().parcels?.[bbl]?.address, bbl);
 function show(cards: MoneyCard[]): void {
   if (cards.length) useStore.setState((st) => ({ moneyCards: [...st.moneyCards, ...cards.filter((c) => !st.moneyCards.some((x) => x.key === c.key))] }));
 }
 
+/** Where a change in value came from, the largest first: "Market −$120K, leases −$40K. " */
+export function causes(moves: (ApprMove | null | undefined)[]): string {
+  const sum = (k: "market" | "income" | "condition" | "paid") => moves.reduce((n, x) => n + (x?.[k] ?? 0), 0);
+  const all = ([["market", sum("market")], ["leases", sum("income")], ["condition", sum("condition")], ["first appraisal against price paid", sum("paid")]] as [string, number][])
+    .filter(([, x]) => Math.abs(x) >= 1000).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).map(([k, x]) => `${k} ${usdSigned(x)}`).join(", ");
+  return all ? `${all[0].toUpperCase()}${all.slice(1)}. ` : "";
+}
+
+/** A fall in next January's appraisals large enough to say before it comes: over this share of net worth. A display threshold, as BIG_PAYDOWN is. */
+const BIG_FALL = BIG_PAYDOWN;
+/** What January would take off your buildings if it were today, once that is a large part of what you are worth. */
+export function aheadNote(rows: ReturnType<typeof nextAppraisals>, month: number, nw: number, addr: (bbl: string) => string): MonthNote | null {
+  const total = rows.reduce((n, r) => n + r.to - r.from, 0), jan = (Math.floor(month / 12) + 1) * 12;
+  if (total >= -BIG_FALL * Math.max(1, nw)) return null;
+  const moved = rows.map((r) => [r.bbl, r.to - r.from] as const).sort((a, b) => a[1] - b[1]);
+  return { key: `appraisals-ahead:${jan}`, m: month, title: `${monthLabel(jan)} appraisals: about ${usdSigned(total)}, estimate at today's market`,
+    sub: causes(rows.map((r) => r.why)) + moved.slice(0, 3).map(([b, d]) => `${addr(b)} ${usdSigned(d)}`).join(", ") + (moved.length > 3 ? `, ${moved.length - 3} more` : "") };
+}
+
 /** January's appraisals, the biggest changes named: what the year moved and only now shows in net worth. */
-export function appraisalNote(was: Map<string, number>, now: Map<string, number>, month: number, addr: (bbl: string) => string): MonthNote | null {
+export function appraisalNote(was: Map<string, number>, now: Map<string, number>, month: number, addr: (bbl: string) => string, why: (bbl: string) => ApprMove | null | undefined = () => null): MonthNote | null {
   const moved = [...now].flatMap(([b, v]) => (was.has(b) && Math.abs(v - was.get(b)!) >= 1000 ? [[b, v - was.get(b)!] as const] : [])).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
   if (!moved.length) return null;
   const jan = Math.floor(month / 12) * 12, total = moved.reduce((n, x) => n + x[1], 0);
   return {
     key: `appraisals:${jan}`, m: month, title: `${monthLabel(jan)} appraisals: ${usdSigned(total)}`,
-    sub: moved.slice(0, 3).map(([b, d]) => `${addr(b)} ${usdSigned(d)}`).join(", ") + (moved.length > 3 ? `, ${moved.length - 3} more` : ""),
+    sub: causes(moved.map(([b]) => why(b))) + moved.slice(0, 3).map(([b, d]) => `${addr(b)} ${usdSigned(d)}`).join(", ") + (moved.length > 3 ? `, ${moved.length - 3} more` : ""),
   };
 }
 
@@ -156,7 +179,7 @@ function look(): void {
   // a month, or some, went by in this game (a load clears `prevForDigest`)
   const passed = !!was && was.seed === g.seed && g.month > was.month && !!prevForDigest && prevForDigest.seed === g.seed && !g.spectator && !g.gameOver;
   const same = was?.seed === g.seed && was.month === g.month;
-  if (!passed && !same) { keys = values = null; saidLines(monthLines()); useStore.setState({ moneyCards: [], monthNotes: [] }); }
+  if (!passed && !same) { keys = values = null; toldOf = null; saidLines(monthLines()); useStore.setState({ moneyCards: [], monthNotes: [] }); }
   if (passed) {
     const events = eventsBetween(was, g), lapsed = lapsedLetters(was, g, address);
     show(events);
@@ -165,9 +188,10 @@ function look(): void {
     if (lapsed.length) useStore.setState((st) => ({ monthNotes: [...st.monthNotes, ...lapsed] }));
     if (was.band && facts.band && was.band !== facts.band) {
       const m = g.month, title = `Investor record: ${was.band} to ${facts.band}`;
-      const sub = g.reputation?.of ? `Rank ${g.reputation.rank} of ${g.reputation.of}` : undefined;
+      const why = (g.reputation?.moved ?? []).map((x) => `${x.bbl ? address(x.bbl) : x.label} ${x.by > 0 ? "+" : "−"}${Math.abs(x.by)}`).join(", ");
+      const sub = why || (g.reputation?.of ? `Rank ${g.reputation.rank} of ${g.reputation.of}` : undefined);
       useStore.setState((st) => ({ monthNotes: [...st.monthNotes, { key: `record:${m}`, m, title, sub }] }));
-      setTimeout(() => useStore.setState({ toast: { text: `${title}.`, kind: "ok", at: Date.now(), attnKey: "record" } }), 90);
+      setTimeout(() => useStore.setState({ toast: { text: `${title}. ${why ? `${why} points.` : ""}`.trim(), kind: "ok", at: Date.now(), attnKey: "record" } }), 90);
     }
   }
   if (g.spectator || g.gameOver) return;
@@ -187,9 +211,18 @@ function look(): void {
     const from = values;
     values = { month: g.month, deeds, at };
     if (!from || Math.floor(from.month / 12) === Math.floor(g.month / 12)) return;
-    const note = appraisalNote(from.at, at, g.month, address);
+    const note = appraisalNote(from.at, at, g.month, address, (b) => g.holdings[b]?.yrWhy);
     if (!note) return;
     useStore.setState((st) => ({ monthNotes: [...st.monthNotes, note] }));
+    setTimeout(() => useStore.setState({ toast: { text: `${note.title}. ${note.sub}.`, kind: "ok", at: Date.now(), attnKey: note.key } }), 120);
+  });
+  if (deeds) void settleReads(() => aheadNote(nextAppraisals(g, parcels), g.month, netWorth(g, parcels), address), on).then((note) => {
+    if (!note) return;
+    useStore.setState((st) => ({ monthNotes: [...st.monthNotes.filter((n) => n.key !== note.key), note] }));
+    const year = Math.floor(g.month / 12);
+    if (toldOf === year) return;
+    toldOf = year;
+    if (!passed) return;   // (a loaded game shows the row and brings no message)
     setTimeout(() => useStore.setState({ toast: { text: `${note.title}. ${note.sub}.`, kind: "ok", at: Date.now(), attnKey: note.key } }), 120);
   });
 }

@@ -116,6 +116,8 @@ pub fn credit_broker_fee(s: &mut GameState, bbl: &str) {
     super::listings::rel_for(s, &id);
     let m = s.month;
     if let Some(rel) = s.brokerRel.as_mut().and_then(|r| r.get_mut(&id)) { rel.fees.0 += 1.0; rel.lastFeeM = m; }
+    let class = super::lots::with_parcels(|p| { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, bbl) }).map(|r| r.class.as_str());
+    if let Some(c) = class { super::listings::note_look(s, &id, c, true); }
 }
 
 /// firm.ts firmName.

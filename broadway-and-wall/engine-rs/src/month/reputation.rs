@@ -27,10 +27,15 @@ fn returned_capital(f: &GameStateFundHistoryItem) -> bool {
 const QUIET_M: f64 = 84.0;
 const FADE_M: f64 = 120.0;
 const DROP_M: f64 = 360.0;
-const NEG_FADE_M: f64 = 120.0;
 const MISCONDUCT_FADE_M: f64 = 240.0;
 const UNREALISED_WEIGHT: f64 = 0.6;
 const UNREALISED_MIN_Y: f64 = 2.0;
+
+/// HOW LONG A LOSS FOLLOWS A SPONSOR: ten years. SEC Industry Guide 5, item 8, has a real estate sponsor set out what it
+/// did over the last ten years with its "adverse business developments" beside it, and staff ask why anything older is
+/// there (comment letters to AEI Core Property Income Trust, 2011, and Excel Trust, 2010).
+const NEG_FADE_M: f64 = 120.0;
+
 const BANDS: [&str; 7] = ["Toxic", "Questioned", "Unknown", "Emerging", "Proven", "Institutional", "Blue-chip"];
 fn band_idx(b: &str) -> i32 { BANDS.iter().position(|x| *x == b).map_or(-1, |i| i as i32) }
 
@@ -38,7 +43,15 @@ fn or0(x: Option<JsNum>) -> f64 { x.map_or(0.0, |v| v.0) }
 
 /// One piece of the record: its month, weight, size, whether investors were in it, and misconduct; its kind and line
 /// as the Investors page shows it (reputation.ts Evidence).
-struct Ev { m: f64, ev: f64, size: f64, investor: bool, misconduct: bool, kind: &'static str, label: String,
+struct Ev { m: f64, ev: f64, size: f64,
+    /// A LOSS ON YOUR OWN MONEY IS WEIGHED AS A GAIN IS, by how many such results there are (`score_of`): nobody was
+    /// promised anything and no one else lost, so it only says what kind of buyer you are, and one deal says little of
+    /// that either way. Founders whose last company failed do as well in the next as people who never had one, 20%
+    /// against 18%, where those who had a success reach 30% (Gompers, Kovner, Lerner and Scharfstein, "Performance
+    /// Persistence in Entrepreneurship", JFE 2010). So one bad sale leaves a name near unknown and a run of them ruins
+    /// it. This is the size it counts at; 0 for investors' losses, defaults and forced sales, which land in full.
+    thin: f64,
+    investor: bool, misconduct: bool, kind: &'static str, label: String,
     /// the building of yours it is about, where you still hold it
     bbl: Option<String> }
 
@@ -124,6 +137,7 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
         let _ = (&mut outside, &mut gp_share);
         let size = size_weight(equity, level);
         let mut ev = if syn.is_some() { outcome_evidence(actual, pitch, multiple) } else { own_money_evidence(multiple) };
+        let own_choice = syn.is_none() && e.forced != Some(true);
         if syn.is_none() && e.forced == Some(true) { ev = min(ev, -8.0); }
         if ev > 0.0 { ev *= size; }
         else if syn.is_some_and(|c| c.misconduct == Some(true)) {
@@ -131,11 +145,13 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
         } else {
             if syn.is_none() { ev *= size; }
             ev *= fault_mult(s, e.boughtM.0, e.soldM.0);
-            ev *= concentration(equity / max(1.0, managed), syn.is_some());
+            // (a first deal is all of a small book by itself: that weighs double on money raised for it, not on your own)
+            let c = concentration(equity / max(1.0, managed), syn.is_some());
+            ev *= if own_choice { min(1.0, c) } else { c };
             if gp_share >= 0.10 { ev *= 0.85; }
         }
         ev *= T::OWN_WEIGHT + (1.0 - T::OWN_WEIGHT) * outside;
-        out.push(Ev { m: e.soldM.0, ev, size: if ev > 0.0 { size } else { 0.0 }, investor: syn.is_some(), misconduct: false, bbl: None,
+        out.push(Ev { m: e.soldM.0, ev, size: if ev > 0.0 { size } else { 0.0 }, thin: if ev < 0.0 && own_choice { size } else { 0.0 }, investor: syn.is_some(), misconduct: false, bbl: None,
             kind: if syn.is_some() { "investor" } else { "own" }, label: e.address.clone() });
     }
     let held: &[GameStateReputationHeldItem] = s.reputation.as_ref().and_then(|r| r.held.as_deref()).unwrap_or(&[]);
@@ -146,9 +162,10 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
         let size = size_weight(d.eqIn.0, level);
         let mut ev = own_money_evidence(d.mult.0);
         if ev > 0.0 { ev *= size * UNREALISED_WEIGHT; }
-        else { ev *= size * UNREALISED_WEIGHT * concentration(d.eqIn.0 / max(1.0, managed + held_book), false); }
+        // (with the whole market down it counts half, as the sale of it would)
+        else { ev *= fault_mult(s, s.month.0 - d.years.0 * 12.0, s.month.0) * size * UNREALISED_WEIGHT * min(1.0, concentration(d.eqIn.0 / max(1.0, managed + held_book), false)); }
         ev *= T::OWN_WEIGHT;
-        out.push(Ev { m: s.month.0, ev, size: if ev > 0.0 { size * UNREALISED_WEIGHT } else { 0.0 }, investor: false, misconduct: false, bbl: Some(d.bbl.clone()),
+        out.push(Ev { m: s.month.0, ev, size: if ev > 0.0 { size * UNREALISED_WEIGHT } else { 0.0 }, thin: if ev < 0.0 { size * UNREALISED_WEIGHT } else { 0.0 }, investor: false, misconduct: false, bbl: Some(d.bbl.clone()),
             kind: "own", label: format!("{}x unrealized, at appraisal", to_fixed(d.mult.0, 2)) });
     }
     {
@@ -158,7 +175,7 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
         let fill = if nw > start { max(0.0, implied(nw) - implied(start)) } else { 0.0 };
         let size = size_weight(0.15 * nw, level);
         let mut i = 0.0;
-        while i < fill { out.push(Ev { m: s.month.0, ev: 4.0 * size * T::OWN_WEIGHT, size, investor: false, misconduct: false, bbl: None, kind: "derived", label: "Track record implied by the firm's growth".into() }); i += 1.0; }
+        while i < fill { out.push(Ev { m: s.month.0, ev: 4.0 * size * T::OWN_WEIGHT, size, thin: 0.0, investor: false, misconduct: false, bbl: None, kind: "derived", label: "Track record implied by the firm's growth".into() }); i += 1.0; }
     }
     for c in closed {
         if c.recap != Some(true) || !(c.lpIn.0 > 0.0) { continue; }
@@ -171,11 +188,11 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
             if c.gpIn.0 / equity >= 0.10 { ev *= 0.85; }
         }
         ev *= T::OWN_WEIGHT + (1.0 - T::OWN_WEIGHT) * (c.lpIn.0 / equity);
-        out.push(Ev { m: c.closedM.0, ev, size: if ev > 0.0 { size } else { 0.0 }, investor: true, misconduct: false, bbl: None, kind: "investor", label: format!("{} (bought out)", c.address) });
+        out.push(Ev { m: c.closedM.0, ev, size: if ev > 0.0 { size } else { 0.0 }, thin: 0.0, investor: true, misconduct: false, bbl: None, kind: "investor", label: format!("{} (bought out)", c.address) });
     }
     for r in s.recaps.as_deref().unwrap_or(&[]) {
         let e = s.exits.iter().find(|x| x.bbl == r.bbl && x.soldM.0 >= r.m.0 && x.soldM.0 - r.m.0 <= 24.0);
-        if let Some(e) = e { if r.value.0 > 0.0 && e.price.0 > 1.15 * r.value.0 { out.push(Ev { m: e.soldM.0, ev: -10.0, size: 0.0, investor: false, misconduct: false, bbl: None, kind: "credit",
+        if let Some(e) = e { if r.value.0 > 0.0 && e.price.0 > 1.15 * r.value.0 { out.push(Ev { m: e.soldM.0, ev: -10.0, size: 0.0, thin: 0.0, investor: false, misconduct: false, bbl: None, kind: "credit",
             label: format!("{}: sold {}% over the buyout appraisal", e.address, crate::fmt::number_to_string(round((e.price.0 / r.value.0 - 1.0) * 100.0))) }); } }
     }
     for f in s.fundHistory.as_deref().unwrap_or(&[]) {
@@ -189,47 +206,54 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
             ev *= concentration(f.called.0 / max(1.0, managed + f.called.0), true);
             if f.gpCommit.0 / max(1.0, f.size.0) >= 0.10 { ev *= 0.85; }
         }
-        out.push(Ev { m: f.closedM.0, ev, size: if ev > 0.0 { size } else { 0.0 }, investor: true, misconduct: false, bbl: None, kind: "investor", label: format!("Your fund, {}x to its investors", to_fixed(multiple, 2)) });
+        out.push(Ev { m: f.closedM.0, ev, size: if ev > 0.0 { size } else { 0.0 }, thin: 0.0, investor: true, misconduct: false, bbl: None, kind: "investor", label: format!("Your fund, {}x to its investors", to_fixed(multiple, 2)) });
     }
-    for c in closed { if c.misconduct == Some(true) { out.push(Ev { m: c.closedM.0, ev: -25.0, size: 0.0, investor: false, misconduct: true, bbl: None, kind: "misconduct", label: format!("{}: completion guarantee broken", c.address) }); } }
+    for c in closed { if c.misconduct == Some(true) { out.push(Ev { m: c.closedM.0, ev: -25.0, size: 0.0, thin: 0.0, investor: false, misconduct: true, bbl: None, kind: "misconduct", label: format!("{}: completion guarantee broken", c.address) }); } }
     for c in s.fundConflicts.as_deref().unwrap_or(&[]) {
         let withheld = max(0.0, c.entitled.0 - c.fundShare.0);
-        if withheld > 0.0 { out.push(Ev { m: c.m.0, ev: -10.0 * withheld * c.times.map_or(1.0, |v| v.0), size: 0.0, investor: false, misconduct: false, bbl: None, kind: "credit",
+        if withheld > 0.0 { out.push(Ev { m: c.m.0, ev: -10.0 * withheld * c.times.map_or(1.0, |v| v.0), size: 0.0, thin: 0.0, investor: false, misconduct: false, bbl: None, kind: "credit",
             label: format!("{}: fund allocation conflict. The fund got {}% of a deal it had first call on", c.address, crate::fmt::number_to_string(round(c.fundShare.0 * 100.0))) }); }
     }
     for (_, w) in s.syndications.as_ref().map_or(&[][..], |m| &m.0[..]) {
         let n = w.flags.as_ref().map_or(0, |f| f.len()) as f64;
-        if n > 0.0 { out.push(Ev { m: s.month.0, ev: max(-10.0, -3.0 * n), size: 0.0, investor: false, misconduct: false, bbl: None, kind: "warning",
+        if n > 0.0 { out.push(Ev { m: s.month.0, ev: max(-10.0, -3.0 * n), size: 0.0, thin: 0.0, investor: false, misconduct: false, bbl: None, kind: "warning",
             label: format!("Investor report flags on a live deal: {}", w.flags.as_deref().unwrap_or(&[]).iter().map(|f| match f.as_str() { "late" => "late delivery", "over" => "over budget", "leaseup" => "income below projections", "dist" => "no distributions in a year", x => x }).collect::<Vec<_>>().join(", ")) }); }
     }
     for c in &s.sponsor.events {
         let inside = s.exits.iter().any(|e| e.address == c.address && (e.soldM.0 - c.m.0).abs() <= 3.0 && e.irr.is_some());
         if inside { continue; }
         let what = match c.kind { SponsorEventKind::Forced => "Forced sale", SponsorEventKind::Deficiency => "Loan shortfall charged to you", SponsorEventKind::Seized => "Seizure", _ => "Discounted payoff" };
-        out.push(Ev { m: c.m.0, ev: -30.0, size: 0.0, investor: false, misconduct: false, bbl: None, kind: "credit", label: format!("{what} \u{b7} {}", c.address) });
+        out.push(Ev { m: c.m.0, ev: -30.0, size: 0.0, thin: 0.0, investor: false, misconduct: false, bbl: None, kind: "credit", label: format!("{what} \u{b7} {}", c.address) });
     }
     out
 }
 
 /// reputation.ts scoreOf: (score, n, deals, investorDeals, misconduct).
 struct Score { score: f64, n: f64, deals: f64, inv: f64, misconduct: bool }
-fn score_of(ev: &[Ev], now: f64) -> Score {
-    let live: Vec<&Ev> = ev.iter().filter(|e| now - e.m <= DROP_M).collect();
-    let last_pos = live.iter().fold(f64::NEG_INFINITY, |a, e| if e.ev > 0.0 { max(a, e.m) } else { a });
+fn score_of(ev: &[Ev], now: f64) -> Score { points_of(ev, now).0 }
+/// The score, and the points each piece of the record puts on it today: they add up to it, short of its ends at 100.
+fn points_of(ev: &[Ev], now: f64) -> (Score, Vec<f64>) {
+    let live = |e: &Ev| now - e.m <= DROP_M;
+    let last_pos = ev.iter().filter(|e| live(e)).fold(f64::NEG_INFINITY, |a, e| if e.ev > 0.0 { max(a, e.m) } else { a });
     let quiet = now - last_pos;
     let pos_fade = if quiet <= QUIET_M { 1.0 } else { max(0.0, 1.0 - (quiet - QUIET_M) / FADE_M) };
-    let (mut pos, mut neg, mut n, mut deals, mut inv, mut mis) = (0.0, 0.0, 0.0, 0.0, 0.0, false);
-    for e in &live {
-        if e.ev > 0.0 { pos += e.ev * pos_fade; n += e.size * pos_fade; deals += 1.0; if e.investor { inv += 1.0; } }
-        else if e.ev < 0.0 {
-            let fade = if e.misconduct { MISCONDUCT_FADE_M } else { NEG_FADE_M };
-            let f = max(0.0, 1.0 - (now - e.m) / fade);
-            neg += e.ev * f;
-            if e.misconduct && f > 0.0 { mis = true; }
-        }
+    let fade = |e: &Ev| max(0.0, 1.0 - (now - e.m) / if e.misconduct { MISCONDUCT_FADE_M } else { NEG_FADE_M });
+    let (mut n, mut losses, mut deals, mut inv, mut mis) = (0.0, 0.0, 0.0, 0.0, false);
+    for e in ev.iter().filter(|e| live(e)) {
+        if e.ev > 0.0 { n += e.size * pos_fade; deals += 1.0; if e.investor { inv += 1.0; } }
+        else if e.ev < 0.0 { losses += e.thin * fade(e); if e.misconduct && fade(e) > 0.0 { mis = true; } }
     }
-    let shrunk = pos * (n / (n + T::SHRINK_K));
-    Score { score: max(-100.0, min(100.0, shrunk + neg)), n, deals, inv, misconduct: mis }
+    let known = |k: f64| k / (k + T::SHRINK_K);
+    let pts: Vec<f64> = ev.iter().map(|e| {
+        if !live(e) { 0.0 } else if e.ev > 0.0 { e.ev * pos_fade * known(n) }
+        else { e.ev * fade(e) * if e.thin > 0.0 { known(losses) } else { 1.0 } }
+    }).collect();
+    let (mut pos, mut neg, mut own) = (0.0, 0.0, 0.0);
+    for e in ev.iter().filter(|e| live(e)) {
+        if e.ev > 0.0 { pos += e.ev * pos_fade; } else if e.ev < 0.0 { if e.thin > 0.0 { own += e.ev * fade(e); } else { neg += e.ev * fade(e); } }
+    }
+    let shrunk = pos * known(n);
+    (Score { score: max(-100.0, min(100.0, shrunk + (neg + own * known(losses)))), n, deals, inv, misconduct: mis }, pts)
 }
 /// reputation.ts floorBand.
 fn floor_band(sc: &Score, fund: bool) -> &'static str {
@@ -273,7 +297,7 @@ fn rank_street(s: &GameState) -> Vec<Standing> {
     rows.push(Row { id: "you".into(), name: "You".into(), sc: score_of(&player_evidence(s), s.month.0), born: 0.0, fund: fund_done, inst: false, eq: you_eq });
     for r in &s.rivals {
         if r.failedM.is_some() || r.retiredM.is_some() { continue; }
-        let ev: Vec<Ev> = rival_evidence(s, r).into_iter().map(|e| Ev { m: e.m, ev: e.ev, size: e.size, investor: e.investor, misconduct: false, bbl: None, kind: "", label: String::new() }).collect();
+        let ev: Vec<Ev> = rival_evidence(s, r).into_iter().map(|e| Ev { m: e.m, ev: e.ev, size: e.size, thin: 0.0, investor: e.investor, misconduct: false, bbl: None, kind: "", label: String::new() }).collect();
         let capital = match &r.mind { Some(m) => serde_json::to_value(m.capital).unwrap().as_str().unwrap().to_string(), None => super::mind::source_of(r) };
         let inst = T::get(T::CAPITAL_POOL, &capital) != Some("principal");
         rows.push(Row { id: r.id.clone(), name: r.name.clone(), sc: score_of(&ev, s.month.0), born: r.bornM.0, fund: false, inst, eq: max(0.0, r.aum.map_or(0.0, |v| v.0) - r.debt.0 + r.cash.0) });
@@ -299,20 +323,44 @@ fn rank_street(s: &GameState) -> Vec<Standing> {
 
 fn band_of(b: &str) -> Band { Band::from_js(b).unwrap() }
 
+/// What the record's points were put on, by what they are about: a building you hold is one entry however its mark
+/// moves, and a sale takes the place of the mark.
+fn points_by_name(s: &GameState, upto: f64) -> Vec<(String, Option<String>, f64)> {
+    let ev = player_evidence(s);
+    let ev: Vec<Ev> = ev.into_iter().filter(|e| e.bbl.is_some() || e.m <= upto).collect();
+    let pts = points_of(&ev, upto).1;
+    let mut out: Vec<(String, Option<String>, f64)> = Vec::new();
+    for (e, p) in ev.into_iter().zip(pts) {
+        match out.iter_mut().find(|x| if e.bbl.is_some() { x.1 == e.bbl } else { x.1.is_none() && x.0 == e.label }) { Some(x) => x.2 += p, None => out.push((e.label, e.bbl, p)) }
+    }
+    out
+}
+
 /// reputation.ts updateReputation(s, recordMarks(s, parcels)): the quarterly read.
 pub fn update_reputation(s: &mut GameState, held: &[DeedReturn]) {
+    let before = s.reputation.as_ref().map(|r| r.m.0).map_or_else(Vec::new, |m| points_by_name(s, m));
     let marks: Vec<GameStateReputationHeldItem> = held.iter().map(|d| GameStateReputationHeldItem {
         bbl: d.bbl.clone(), eqIn: JsNum(round(d.equity_in)), mult: JsNum(round(d.multiple * 1000.0) / 1000.0), years: JsNum(round(d.years * 10.0) / 10.0),
     }).collect();
     let m = s.month;
     match s.reputation.as_mut() {
         Some(r) => r.held = Some(marks),
-        None => s.reputation = Some(GameStateReputation { band: Band::Unknown, pending: None, pendingQ: None, score: JsNum(0.0), rank: JsNum(0.0), of: JsNum(0.0), m, sizeRank: None, held: Some(marks), street: None, streetSize: None }),
+        None => s.reputation = Some(GameStateReputation { band: Band::Unknown, pending: None, pendingQ: None, score: JsNum(0.0), rank: JsNum(0.0), of: JsNum(0.0), m, sizeRank: None, held: Some(marks), street: None, streetSize: None, moved: None }),
     }
     // reputationNow
     let street = rank_street(s);
     let me = street.iter().find(|x| x.id == "you").unwrap();
     let (r_score, r_rank, r_of, band_now) = (me.score, me.rank, street.len() as f64, me.band);
+    // what moved it since the last read, the most first: said with the news, and on the Investors page
+    let after = points_by_name(s, m.0);
+    let mut moved: Vec<GameStateReputationMovedItem> = after.iter().map(|a| (a, a.2 - before.iter().find(|b| b.0 == a.0 && b.1 == a.1 || a.1.is_some() && b.1 == a.1).map_or(0.0, |b| b.2)))
+        .chain(before.iter().filter(|b| !after.iter().any(|a| b.0 == a.0 && b.1 == a.1 || b.1.is_some() && b.1 == a.1)).map(|b| (b, -b.2)))
+        .map(|(x, by)| GameStateReputationMovedItem { label: x.0.clone(), bbl: x.1.clone(), by: JsNum(round(by * 10.0) / 10.0) })
+        .filter(|x| x.by.0 != 0.0).collect();
+    firmops::js_sort_by(&mut moved, |a, b| b.by.0.abs() - a.by.0.abs());
+    // (nobody has bought or sold anything yet: idle cash grew, and that is no news)
+    if s.holdings.is_empty() && s.exits.is_empty() { moved.clear(); }
+    moved.truncate(3);
     let cur = s.reputation.as_ref().unwrap();
     let cur_band = cur.band.as_str();
     let cur_pending = cur.pending.map(|p| p.as_str());
@@ -326,10 +374,14 @@ pub fn update_reputation(s: &mut GameState, held: &[DeedReturn]) {
     } else { pending = None; pending_q = 0.0; }
     if band != cur_band {
         let up = band_idx(band) > band_idx(cur_band);
+        let said = moved.iter().find(|x| (x.by.0 > 0.0) == up).map_or(String::new(), |x| {
+            let name = x.bbl.as_deref().map_or(x.label.clone(), |b| crate::month::lots::with_parcels(|p| p.get(b).map_or(b.to_string(), |r| r.address.clone())));
+            format!(" {name}: {}{} points.", if x.by.0 < 0.0 { "\u{2212}" } else { "+" }, crate::fmt::number_to_string(x.by.0.abs()))
+        });
         let text = if up {
-            format!("Reputation up: {band} (#{} of {}, score {}). Better terms and more access.", crate::fmt::number_to_string(r_rank), crate::fmt::number_to_string(r_of), to_fixed(r_score, 0))
+            format!("Reputation up: {band} (#{} of {}, score {}). Better terms and more access.{}", crate::fmt::number_to_string(r_rank), crate::fmt::number_to_string(r_of), to_fixed(r_score, 0), said)
         } else {
-            format!("Reputation down: {band} (#{} of {}, score {}). Tighter terms.", crate::fmt::number_to_string(r_rank), crate::fmt::number_to_string(r_of), to_fixed(r_score, 0))
+            format!("Reputation down: {band} (#{} of {}, score {}). Tighter terms.{}", crate::fmt::number_to_string(r_rank), crate::fmt::number_to_string(r_of), to_fixed(r_score, 0), said)
         };
         s.news.insert(0, NewsItem { q: s.month, kind: if up { NewsItemKind::Deal } else { NewsItemKind::Warn }, text, bbl: None, why: None, lease: None });
     }
@@ -340,7 +392,7 @@ pub fn update_reputation(s: &mut GameState, held: &[DeedReturn]) {
     let held_now = s.reputation.as_ref().and_then(|r| r.held.clone());
     s.reputation = Some(GameStateReputation {
         band: band_of(band), pending: pending.map(|p| GameStateReputationPending::from_js(p).unwrap()), pendingQ: Some(JsNum(pending_q)),
-        score: JsNum(r_score), rank: JsNum(r_rank), of: JsNum(r_of), m: s.month, sizeRank: size_rank, held: held_now, street: Some(st), streetSize: Some(st_size),
+        score: JsNum(r_score), rank: JsNum(r_rank), of: JsNum(r_of), m: s.month, sizeRank: size_rank, held: held_now, street: Some(st), streetSize: Some(st_size), moved: if moved.is_empty() { None } else { Some(moved) },
     });
 }
 
@@ -407,10 +459,12 @@ pub(crate) fn reputation_now(s: &GameState) -> serde_json::Value {
     let street = rank_street(s);
     let me = street.iter().find(|x| x.id == "you").unwrap();
     let ev = player_evidence(s);
-    let sc = score_of(&ev, s.month.0);
+    let (sc, pts) = points_of(&ev, s.month.0);
     let of = street.len() as f64;
-    let evidence: Vec<serde_json::Value> = ev.iter().map(|e| {
-        let mut v = serde_json::json!({ "m": e.m, "ev": e.ev, "size": e.size, "kind": e.kind, "label": e.label });
+    let evidence: Vec<serde_json::Value> = ev.iter().zip(&pts).map(|(e, now)| {
+        let mut v = serde_json::json!({ "m": e.m, "ev": e.ev, "now": round(now * 10.0) / 10.0, "size": e.size, "kind": e.kind, "label": e.label });
+        // the month a loss is off the record; a building you still hold stays on it until its mark or its sale takes it off
+        if e.ev < 0.0 && e.bbl.is_none() && e.kind != "warning" { v["offM"] = serde_json::json!(e.m + if e.misconduct { MISCONDUCT_FADE_M } else { NEG_FADE_M }); }
         if e.misconduct { v["misconduct"] = serde_json::json!(true); }
         if let Some(b) = &e.bbl { v["bbl"] = serde_json::json!(b); }
         v
@@ -418,6 +472,52 @@ pub(crate) fn reputation_now(s: &GameState) -> serde_json::Value {
     serde_json::json!({
         "score": me.score, "n": sc.n, "deals": sc.deals, "rank": me.rank, "of": of,
         "percentile": if of > 1.0 { round(100.0 * (of - me.rank) / (of - 1.0)) } else { 100.0 },
-        "bandNow": me.band, "band": s.reputation.as_ref().map_or("Unknown", |r| r.band.as_str()), "evidence": evidence,
+        "bandNow": me.band, "band": s.reputation.as_ref().map_or("Unknown", |r| r.band.as_str()), "evidence": evidence, "mend": mend(s, ev),
     })
+}
+
+/// WHAT WOULD MEND A RECORD under the floor of Unknown: the month the losses have faded enough for the next band, with
+/// everything you hold marked as it is now; and what one more profitable deal of your usual size would add today.
+fn mend(s: &GameState, mut ev: Vec<Ev>) -> serde_json::Value {
+    let now = s.month.0;
+    let sc = score_of(&ev, now);
+    let here = floor_band(&sc, false);
+    if band_idx(here) >= band_idx("Unknown") { return serde_json::Value::Null; }
+    let mut fades = serde_json::Value::Null;
+    for i in 1..=(MISCONDUCT_FADE_M as i32) {
+        for e in ev.iter_mut().filter(|e| e.bbl.is_some() || e.kind == "warning" || e.kind == "derived") { e.m += 1.0; }
+        let then = floor_band(&score_of(&ev, now + i as f64), false);
+        if band_idx(then) > band_idx(here) { fades = serde_json::json!({ "m": now + i as f64, "band": then }); break; }
+    }
+    let mine: Vec<f64> = s.exits.iter().filter_map(|e| e.equityIn).chain(s.reputation.iter().flat_map(|r| r.held.iter().flatten()).map(|h| h.eqIn)).map(|v| v.0).filter(|v| *v > 0.0).collect();
+    let mut deal = serde_json::Value::Null;
+    if !mine.is_empty() {
+        let equity = mine.iter().sum::<f64>() / mine.len() as f64;
+        let size = size_weight(equity, price_level(&s.econ));
+        let mut more = player_evidence(s);
+        more.push(Ev { m: now, ev: own_money_evidence(1.0) * size * T::OWN_WEIGHT, size, thin: 0.0, investor: false, misconduct: false, bbl: None, kind: "own", label: String::new() });
+        deal = serde_json::json!({ "equity": round(equity), "by": round((score_of(&more, now).score - sc.score) * 10.0) / 10.0 });
+    }
+    serde_json::json!({ "fades": fades, "deal": deal })
+}
+
+/// recordAfterSale(s, bbl, equityIn, equityOut): the score today and with this building sold for its money, and the band
+/// investors would then act on.
+pub(crate) fn record_after_sale(s: &mut GameState, bbl: &str, equity_in: f64, equity_out: f64) -> serde_json::Value {
+    let Some(h) = s.holdings.get(bbl) else { return serde_json::Value::Null };
+    if !(equity_in > 0.0) || !equity_out.is_finite() { return serde_json::Value::Null; }
+    let exit = Exit { bbl: bbl.into(), address: String::new(), boughtM: h.boughtM, soldM: s.month, price: JsNum(0.0), basis: JsNum(0.0), gain: JsNum(0.0),
+        forced: None, equityIn: Some(JsNum(equity_in)), equityOut: Some(JsNum(equity_out)), irr: Some(crate::state::Nullable::Null), planIrr: None };
+    let was = score_of(&player_evidence(s), s.month.0).score;
+    let held = s.reputation.as_ref().and_then(|r| r.held.clone());
+    s.exits.push(exit);
+    if let Some(l) = s.reputation.as_mut().and_then(|r| r.held.as_mut()) { l.retain(|x| x.bbl != bbl); }
+    let score = score_of(&player_evidence(s), s.month.0).score;
+    let street = rank_street(s);
+    s.exits.pop();
+    if let Some(r) = s.reputation.as_mut() { r.held = held; }
+    let cur = s.reputation.as_ref().map_or("Unknown", |r| r.band.as_str());
+    let band = street.iter().find(|x| x.id == "you").map_or(cur, |x| if band_idx(x.band) < band_idx(cur) { x.band } else { cur });
+    let f = |x: f64| round(x * 10.0) / 10.0;
+    serde_json::json!({ "score": f(was), "after": f(score), "band": band })
 }

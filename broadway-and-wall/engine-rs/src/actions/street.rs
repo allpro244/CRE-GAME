@@ -141,6 +141,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             json!({ "defaults": defaults, "firms": firms, "banks": banks }) }
         "freeCeilM" => json!(crate::month::tenantmkt::free_ceil_m(arg_num(a, 0), arg_str(a, 1))),
         "brokerScore" => json!(crate::month::listings::broker_score(s, arg_str(a, 0))),
+        "brokerLooks" => crate::month::listings::broker_looks(s, arg_str(a, 0)),
         "houseBrokerName" => json!(crate::month::listings::house_broker_name(s, arg_num(a, 0))),
         // contractorName(e, gc): undefined, the out-of-town builder, a firm still trading, or none
         "contractorName" => match a.first().and_then(Value::as_f64) {
@@ -210,6 +211,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             })
         }
         // propmarket.ts streetBestBid(s, parcels, rec, { bbl, ask, cond?, condIdx? }): the round's top bid, 0 where none
+        "bestBidRange" => { let (lo, hi) = crate::month::bidround::best_bid_range(arg_num(a, 0)); json!({ "lo": lo, "hi": hi }) }
         "streetBestBid" => {
             let bbl = arg_str(a, 0).to_string();
             let o = a.get(1).cloned().unwrap_or(Value::Null);

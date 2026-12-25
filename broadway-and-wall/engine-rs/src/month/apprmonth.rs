@@ -5,7 +5,7 @@
 use crate::fmath;
 use crate::fmt::to_precision;
 use crate::jsnum::{min, round};
-use crate::state::types::{EconLandCompsEntry, EconLandForced, GameState, ParcelRecord};
+use crate::state::types::{EconLandCompsEntry, EconLandForced, GameState, Holding, HoldingApprBase, HoldingYrWhy, ParcelRecord};
 use crate::state::{JsMap, JsNum};
 use super::appr::js_num;
 use super::{credit, holding, land, lots, mark, streetmonth, value};
@@ -13,6 +13,63 @@ use super::{credit, holding, land, lots, mark, streetmonth, value};
 const LAND_HALF_LIFE_M: f64 = 12.0;
 const LAND_MAX_AGE_M: f64 = 60.0;
 const LAND_CREDIBILITY: f64 = 3.0;
+
+/// A building whose appraisal can be told in parts: standing, yours to let, and not being built.
+fn told(s: &GameState, rec: &ParcelRecord, h: &Holding) -> bool {
+    h.groundLeased != Some(true) && s.developments.get(&h.bbl).is_none() && rec.class != crate::state::types::AssetClass::Land && rec.bldgArea.0 > 0.0
+}
+fn base_of(h: &Holding, m: JsNum, v: f64) -> HoldingApprBase {
+    HoldingApprBase { m, v: JsNum(v), condition: h.condition, condIdx: h.condIdx, parts: h.parts.clone(), occ: h.occ, resRentPsf: h.resRentPsf, tenants: h.tenants.clone() }
+}
+/// WHERE A CHANGE IN VALUE CAME FROM, by pricing the building again on today's market as it was when last appraised: its
+/// leases as they stood, each with the time it had left then, and its condition then. What that differs by is the market's.
+/// With today's leases put in, the rest of the way is the leases'; with today's condition, the condition's. `to` is the
+/// value today, `from` what the building is carried at. None with nothing to compare against.
+fn why_moved(s: &mut GameState, dv: &mut streetmonth::DeskViews, rec: &ParcelRecord, h: &Holding, from: f64, to: f64) -> Option<HoldingYrWhy> {
+    let b = h.apprBase.as_ref()?;
+    let gone = s.month.0 - b.m.0;
+    let mut as_was = h.clone();
+    as_was.condition = b.condition; as_was.condIdx = b.condIdx; as_was.parts = b.parts.clone();
+    let let_now = round(credit::live_holding_value(s, dv, rec, &as_was));
+    as_was.occ = b.occ; as_was.resRentPsf = b.resRentPsf; as_was.tenants = b.tenants.clone();
+    for t in as_was.tenants.iter_mut() {
+        t.endM = JsNum(t.endM.0 + gone);
+        for x in [&mut t.freeUntilM, &mut t.nonRenewM] { if let Some(v) = x { v.0 += gone; } }
+    }
+    let then = round(credit::live_holding_value(s, dv, rec, &as_was));
+    Some(HoldingYrWhy { from: JsNum(from), market: JsNum(then - b.v.0), income: JsNum(let_now - then), condition: JsNum(to - let_now), paid: JsNum(b.v.0 - from) })
+}
+/// The first month a building is yours, or after its appraisal is struck again out of season, it is taken down as it is.
+pub fn stamp_bases(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let want: Vec<String> = s.holdings.0.iter().filter(|(_, h)| h.apprBase.as_ref().is_none_or(|b| h.yrApprM.is_some_and(|m| m.0 > b.m.0))).map(|(b, _)| b.to_string()).collect();
+    if want.is_empty() { return; }
+    let mut snap = lots::TownSnap::new(s, p);
+    let mut dv = streetmonth::DeskViews::new(p);
+    let m = s.month;
+    for b in &want {
+        let h = s.holdings.get(b).unwrap().clone();
+        let Some(rec) = lots::resolve_rec(p, s, &mut snap, &h.bbl) else { continue };
+        if !told(s, &rec, &h) { continue; }
+        let v = round(credit::live_holding_value(s, &mut dv, &rec, &h));
+        s.holdings.get_mut(b).unwrap().apprBase = Some(base_of(&h, m, v));
+    }
+}
+/// nextAppraisals(s, parcels): January's appraisal of each of your buildings as it would be struck today, beside what it is
+/// carried at, and where the change comes from. An estimate: the market, the leases and the building all still move.
+pub(crate) fn next_appraisals(s: &mut GameState, p: &JsMap<ParcelRecord>) -> serde_json::Value {
+    let mut snap = lots::TownSnap::new(s, p);
+    let mut dv = streetmonth::DeskViews::new(p);
+    let hs: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
+    let mut out: Vec<serde_json::Value> = Vec::new();
+    for h in &hs {
+        let Some(rec) = lots::resolve_rec(p, s, &mut snap, &h.bbl) else { continue };
+        if !told(s, &rec, h) { continue; }
+        let (from, to) = (round(credit::owned_holding_value_from_rec(s, &mut dv, &rec, h)), round(credit::live_holding_value(s, &mut dv, &rec, h)));
+        if from == to { continue; }
+        out.push(serde_json::json!({ "bbl": h.bbl, "from": from, "to": to, "why": why_moved(s, &mut dv, &rec, h, from, to) }));
+    }
+    serde_json::Value::Array(out)
+}
 
 fn prec(x: f64, p: u32) -> f64 { js_num(&to_precision(x, p)) }
 
@@ -29,7 +86,14 @@ pub fn annual_appraisals(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         if h.yrApprY.is_none() && credit::cost_paid(&h) > 0.0 && h.boughtM.0 >= y * 12.0 { continue; }
         let Some(rec) = lots::resolve_rec(p, s, &mut snap.borrow_mut(), &h.bbl) else { continue };
         let v = round(credit::live_holding_value(s, &mut dv, &rec, &h));
+        let month = s.month;
+        let (why, base) = if told(s, &rec, &h) {
+            let from = round(h.yrApprV.map_or_else(|| credit::cost_paid(&h), |x| x.0));
+            (why_moved(s, &mut dv, &rec, &h, from, v), Some(base_of(&h, month, v)))
+        } else { (None, None) };
         let hm = s.holdings.get_mut(b).unwrap();
+        hm.yrWhy = why;
+        hm.apprBase = base;
         hm.yrApprV = Some(JsNum(v));
         hm.yrApprY = Some(JsNum(y));
         hm.yrApprM = None;

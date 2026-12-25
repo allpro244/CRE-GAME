@@ -268,13 +268,14 @@ fn counter_bid(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &s
         return Answer::msg(if best { format!("{name}: {} is best and final.", money(b0.price.0)) } else { format!("{name} holds at {} this month. Counter again next month.", money(b0.price.0)) });
     }
     let mv = mv.unwrap();
+    let read = crate::month::sales::bid_read(s, p, bbl, b0.firmId.as_deref(), b0.price.0);
     if mv.kind == "accept" {
-        { let b = bids_of(s, bbl); b[i].price = JsNum(px); b[i].expiresM = Some(crate::month::sales::good_until(m.0)); b[i].note = "Agreed to your counter.".into(); crate::month::sales::rank_bids(b); }
+        { let b = bids_of(s, bbl); b[i].price = JsNum(px); b[i].expiresM = Some(crate::month::sales::good_until(m.0)); b[i].read = read; b[i].note = "Agreed to your counter.".into(); crate::month::sales::rank_bids(b); }
         news(s, NewsItemKind::Deal, format!("Bid raised · {} · {name} · {} from {}.", rec.address, money(px), money(b0.price.0)));
         return Answer::msg(format!("Bid raised to {}.", money(px)));
     }
     if mv.kind == "counter" {
-        { let b = bids_of(s, bbl); b[i].price = JsNum(mv.price); b[i].expiresM = Some(crate::month::sales::good_until(m.0)); b[i].note = format!("Countered at {}.", money(mv.price)); crate::month::sales::rank_bids(b); }
+        { let b = bids_of(s, bbl); b[i].price = JsNum(mv.price); b[i].expiresM = Some(crate::month::sales::good_until(m.0)); b[i].read = read; b[i].note = format!("Countered at {}.", money(mv.price)); crate::month::sales::rank_bids(b); }
         news(s, NewsItemKind::Info, format!("Counter · {} · {name} countered at {} from {}.", rec.address, money(mv.price), money(b0.price.0)));
         return Answer::msg(format!("{name} countered at {}.", money(mv.price)));
     }
@@ -293,12 +294,14 @@ fn best_and_final(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl:
     let mut ix: Vec<usize> = Vec::new();
     let mut xs: Vec<crate::month::negotiation::Finalist> = Vec::new();
     let mut known: Vec<bool> = Vec::new();
+    let mut reads: Vec<Option<BidRead>> = Vec::new();
     for (k, b) in bids0.iter().enumerate() {
         if b.dropped == Some(true) { continue; }
         let today = crate::month::sales::walk_away_today(s, p, bbl, b.firmId.as_deref(), b.price.0);
         let kn = match today { Some((w, can, _)) => Some(if can { w } else { 0.0 }), None => b.max.map(|v| v.0) };
         ix.push(k);
         known.push(kn.is_some());
+        reads.push(crate::month::sales::bid_read(s, p, bbl, b.firmId.as_deref(), b.price.0));
         xs.push(crate::month::negotiation::Finalist { price: b.price.0, walk: kn.unwrap_or(b.price.0), dropped: false, player: false, finalist: false });
     }
     crate::month::negotiation::deadline_round(&mut xs, 3);
@@ -313,6 +316,7 @@ fn best_and_final(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl:
         if e.price > b.price.0 { lifted += 1.0; }
         b.price = JsNum(e.price);
         b.expiresM = Some(good);
+        b.read = reads[j].take();
         if known[j] { b.max = Some(JsNum(e.walk)); }
     }
     ns.round = Some(JsNum(1.0));
@@ -345,29 +349,31 @@ fn accept_bid(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &st
     let b = bids0[i].clone();
     let rec = rec_of(s, p, bbl);
     let addr = rec.map_or(bbl.to_string(), |r| r.address);
-    let now = crate::month::sales::walk_away_today(s, p, bbl, b.firmId.as_deref(), b.price.0);
     let m = s.month.0;
-    if let Some((_, _, purse)) = now.filter(|(w, can, _)| !can || *w <= 0.0) {
+    let answer = crate::month::sales::answer_to_yes(s, p, bbl, b.firmId.as_deref(), b.price.0);
+    if let crate::month::sales::Answered::Walks { money: purse } = answer {
         let why = withdrew_why(s, p, bbl, b.firmId.as_deref(), b.price.0, purse);
         let bids = bids_of(s, bbl);
         bids[i].dropped = Some(true);
         bids[i].note = format!("Withdrew: {why}.");
         crate::month::sales::rank_bids(bids);
+        crate::month::sales::note_taken(s, b.firmId.as_deref(), false, true);
         news(s, NewsItemKind::Warn, format!("{} withdrew from {addr} before signing: {why}.", b.name));
         return Answer::msg(format!("{} withdrew: {why}.", b.name));
     }
-    if let Some((walk, _, purse)) = now.filter(|(w, _, _)| *w < b.price.0) {
-        let reason = if purse { "their lender cut the loan" } else if b.countered == Some(true) { "lease expirations in the rent roll" }
-            else { "investment committee did not approve the price" };
+    if let crate::month::sales::Answered::Cuts(walk) = answer {
+        let reason = crate::month::sales::cut_why(s, p, bbl, b.firmId.as_deref(), b.read.as_ref(), b.price.0);
+        crate::month::sales::note_taken(s, b.firmId.as_deref(), true, false);
         let ns = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap();
         let mut o = empty_offer(walk, m + 2.0, &b.name, b.firmId.clone());
-        o.retrade = Some(reason.into());
+        o.retrade = Some(reason.clone());
         o.max = Some(JsNum(walk));
         ns.offer = Some(o);
         ns.bids = None;
         news(s, NewsItemKind::Warn, format!("{} has cut its price on {addr}: {reason}. Now {}, down from {}. Accept, counter or decline.", b.name, money(walk), money(b.price.0)));
         return Answer::msg("Buyer retraded.");
     }
+    crate::month::sales::note_taken(s, b.firmId.as_deref(), false, false);
     let close_m = m + T::CONTRACT_CLOSE_M;
     let ns = s.holdings.get_mut(bbl).unwrap().sale.as_mut().unwrap();
     let mut o = empty_offer(b.price.0, close_m, &b.name, b.firmId.clone());

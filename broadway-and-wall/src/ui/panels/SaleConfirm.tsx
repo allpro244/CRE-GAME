@@ -22,6 +22,18 @@ export function ExchangeNote({ line, className }: { line: string | null; classNa
   return <div className={className}><Gloss term="1031 exchange">1031 exchange</Gloss>{line.replace(/^1031 exchange/, "")}</div>;
 }
 
+/** `pricedM` for a bid: the month it was priced, if months have passed since. */
+export const pricedBefore = (game: GameState, b: { read?: { m: number }; atM?: number } | undefined): number | undefined => {
+  const m = b?.read?.m ?? b?.atM;
+  return m !== undefined && m < game.month ? m : undefined;
+};
+/** How often a buyer cut its price or walked away once you had taken its bid. */
+export function buyerRecord(game: GameState, firmId?: string): string {
+  const r = firmId ? game.bidRecord?.[firmId] : undefined;
+  if (!r) return "";
+  return `You took ${r.taken} bid${r.taken === 1 ? "" : "s"} from them: ${r.cut} price cut${r.cut === 1 ? "" : "s"}, ${r.gone} withdrawn.`;
+}
+
 /** Second beat before closing — irreversible, so ask once more in-game. */
 export function SaleAcceptConfirm({
   address,
@@ -29,6 +41,8 @@ export function SaleAcceptConfirm({
   close,
   exchangeNote,
   contract,
+  record,
+  pricedM,
   buildings,
   against,
   waiting,
@@ -42,6 +56,10 @@ export function SaleAcceptConfirm({
   exchangeNote?: string | null;
   /** Taking a bid off a list signs a contract; the buyer can still retrade before it closes (actions.ts acceptBid). */
   contract?: boolean;
+  /** How this buyer has answered when you took its bids (buyerRecord). */
+  record?: string;
+  /** The month it last priced the building, where that is not this one: a bid taken the month it is made is not cut (test/bid-cuts.mjs). */
+  pricedM?: number;
   /** A package: how many buildings go at once. */
   buildings?: number;
   /** The price against the appraised value, in words. */
@@ -57,7 +75,7 @@ export function SaleAcceptConfirm({
       <div className="modal" role="dialog" aria-modal="true">
         <div className="modal-title">{contract ? "Sign contract" : buildings ? `Sell ${buildings} buildings` : "Sell"} at {usd(price)}</div>
         <div className="modal-sub">
-          {address.replace(/\.$/, "")}. {contract ? "The buyer may still lower its price or withdraw. If it signs, the sale closes in 2 months." : "This cannot be undone."}
+          {address.replace(/\.$/, "")}. {contract ? [pricedM !== undefined && `The buyer bid in ${monthLabel(pricedM)} and prices it again today: it may ask for less or withdraw.`, "If it signs, the sale closes in 2 months.", record].filter(Boolean).join(" ") : "This cannot be undone."}
         </div>
         <Facts rows={[
           against && ["Against appraisal", against],

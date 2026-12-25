@@ -27,6 +27,8 @@
     "node test/seeker-fit.mjs",
     "node test/buy-page-after.mjs",
     "node test/sale-page-after.mjs",
+    "node test/bid-cuts.mjs",
+    "node test/appraisal-ahead.mjs",
     "node test/loan-basis.mjs",
     "node test/jv.mjs",
     "node test/coinvest.mjs",

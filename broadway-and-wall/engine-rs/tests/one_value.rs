@@ -1,11 +1,10 @@
-//! ONE VALUE AND ONE CONDITION. A job on a building adds no more to its value than it costs, on the day it is ordered; a
-//! firm's building has one condition, and the grade it is shown at is that condition's; a listing is asked at what stands
-//! on the lot; an offer under a firm's own cash is refused like any other; and a building you inherit pays you nothing
+//! ONE VALUE. A job on a building adds no more to its value than it costs, on the day it is ordered; a listing is asked at
+//! what stands on the lot; an offer under a firm's own cash is refused like any other; and a building you inherit pays you nothing
 //! before the game opens.
 #![cfg(feature = "typed-state")]
 
 use engine_rs::actions;
-use engine_rs::month::{appraise, holding, land, listings, lots, mark, parts, tables as T, value, with_held};
+use engine_rs::month::{appraise, holding, land, listings, lots, parts, tables as T, value, with_held};
 use engine_rs::state::types::{AssetClass, GameState, ParcelRecord};
 use engine_rs::state::JsNum;
 use serde_json::{json, Value};
@@ -71,27 +70,6 @@ fn a_job_adds_no_more_than_it_costs() {
 }
 
 #[cfg_attr(test, test)]
-fn a_firms_building_has_one_condition() {
-    town();
-    look(|s| {
-        let mut n = 0;
-        for rec in buildings(s) {
-            let Some(r) = s.rivals.iter().find(|r| r.failedM.is_none() && r.bbls.contains(&rec.bbl)) else { continue };
-            let q = mark::deed_cond_idx(s, r, &rec);
-            let grade = mark::asset_grade(s, r, &rec);
-            assert_eq!(grade, cond_grade(q), "{}", rec.address);
-            assert_eq!(grade, engine_rs::month::flats::grade_of(s, &rec));
-            // what the deed conveys on, asked by its grade or by nothing, and what a buyer takes it at
-            for g in [None, Some(grade)] { assert_eq!(appraise::conveyed_vessel(s, &rec, false, g).cond_idx, Some(q.max(0.30)), "{}", rec.address); }
-            assert_eq!(engine_rs::month::buying::conveyed_cond_idx(s, &rec), holding::disclosure_for(s, &rec.bbl).and_then(|d| d.cond_idx).unwrap_or(q));
-            n += 1;
-        }
-        println!("{n} firms' buildings");
-        assert!(n > 50);
-    });
-}
-
-#[cfg_attr(test, test)]
 fn a_listing_is_asked_at_what_stands_there() {
     town();
     look(|s| {
@@ -153,7 +131,6 @@ fn an_inherited_building_pays_from_the_day_it_is_yours() {
 #[cfg(not(test))]
 fn main() {
     a_job_adds_no_more_than_it_costs();
-    a_firms_building_has_one_condition();
     a_listing_is_asked_at_what_stands_there();
     an_offer_under_a_firms_cash_is_refused();
     an_inherited_building_pays_from_the_day_it_is_yours();

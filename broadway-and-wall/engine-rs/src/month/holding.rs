@@ -87,17 +87,9 @@ pub(super) fn disclosure_on<'a>(s: &'a GameState, li: Option<&'a crate::state::t
     None
 }
 
-/// A building's condition, whoever holds it: a live firm's by its own record and care (mark::deed_cond_idx), else the
-/// street's record.
-pub fn deed_idx(s: &GameState, rec: &ParcelRecord) -> f64 {
-    match crate::state::firm_of(&s.rivals, &rec.bbl).map(|i| &s.rivals[i]) {
-        Some(r) if r.failedM.is_none() => super::mark::deed_cond_idx(s, r, rec),
-        _ => stamps::street_cond_idx_at(s, rec),
-    }
-}
-/// A building's condition where its grade is given: its own where that is its grade, else its age's at the grade.
+/// value.ts condIdxForGrade
 pub fn cond_idx_for_grade(s: &GameState, rec: &ParcelRecord, grade: Option<&str>) -> f64 {
-    let at = deed_idx(s, rec);
+    let at = stamps::street_cond_idx_at(s, rec);
     match grade { None => at, Some(g) if g == cond_grade(at) => at, Some(g) => rent::initial_cond_idx(rec, s.month.0, Some(g)) }
 }
 /// value.ts initialCondition

@@ -9,6 +9,7 @@ use crate::state::types::*;
 use crate::state::JsNum;
 use crate::jsnum::{max, min, round};
 
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 fn cond_grade(idx: f64) -> &'static str { for &(g, lo) in super::tables::COND_BANDS { if idx >= lo { return g; } } "obsolete" }
 
 /// The paper a deed conveys with: the listing's disclosed roll, else an approach the owner did not refuse.
@@ -36,7 +37,7 @@ pub fn conveyed_grade(s: &GameState, rec: &ParcelRecord, bbl: &str) -> &'static 
     let g = super::flats::grade_of(s, rec);
     let distress = s.listings.iter().find(|l| l.bbl == bbl).is_some_and(|l| l.distress == Some(true));
     if distress && rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
-        let idx = super::holding::cond_idx_for_grade(s, rec, Some(g));
+        let idx = if owner_of(s, &rec.bbl).is_some() { super::rent::initial_cond_idx(rec, s.month.0, Some(g)) } else { super::holding::cond_idx_for_grade(s, rec, Some(g)) };
         return cond_grade(max(0.30, idx - 0.10));
     }
     g

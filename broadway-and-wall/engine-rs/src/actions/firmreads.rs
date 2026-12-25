@@ -46,7 +46,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // (r, rec): the firm's id, the record's bbl
         "assetGrade" => {
             let b = text(args, 1);
-            ans(firm(s, &a).and_then(|r| with_rec(s, &b, |rec| Value::String(mark::asset_grade(s, r, rec).into()))).unwrap_or(Value::Null))
+            ans(firm(s, &a).and_then(|r| with_rec(s, &b, |rec| Value::String(mark::asset_grade(r, rec).into()))).unwrap_or(Value::Null))
         }
         "markRival" => ans(firm(s, &a).map_or(Value::Null, |r| mark_rival_json(s, r))),
         "livingRivals" => ans(Value::Array(s.rivals.iter().filter(|r| r.failedM.is_none()).map(json_of).collect())),

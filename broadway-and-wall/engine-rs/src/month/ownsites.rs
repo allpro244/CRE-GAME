@@ -59,7 +59,7 @@ fn worths<'m>(s: &GameState, p: &JsMap<ParcelRecord>, ri: usize, mk: &'m crate::
     super::lanes::read(s, &super::value::LandPx::new(&s.econ, Some(mk)), &recs, items.len(), 1, |lp, _, k| {
         let Item { bbl, rec, land, read, .. } = &items[k];
         let own = super::firmplans::PlanOpts { owner: true, held_m: Some(super::seller::deed_held_m(s, r, bbl)), end_m: super::team::deed_end_m(s, r, bbl), ..Default::default() };
-        let grade = if *land { None } else { Some(super::mark::asset_grade(s, r, rec)) };
+        let grade = if *land { None } else { Some(super::mark::asset_grade(r, rec)) };
         let view = if *land { None } else {
             // (planning::market_appraisal: no deed of yours is in the queue)
             let p_ref = super::planning::street_appraisal(s, lp, rec, bbl, grade);

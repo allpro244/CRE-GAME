@@ -69,7 +69,7 @@ pub fn take_conveyed_cond(s: &mut GameState, i: usize, rec: &ParcelRecord, q0: O
     let r = &mut s.rivals[i];
     let c0 = r.condIdx.map_or(0.72, |v| v.0);
     r.cond.get_or_insert_with(JsMap::new).set(&rec.bbl, RivalCondEntry {
-        grade: Condition::from_js(g).unwrap(), m: month, q: JsNum(q), c0: JsNum(c0),
+        grade: Condition::from_js(if g == "obsolete" { "worn" } else { g }).unwrap(), m: month, q: JsNum(q), c0: JsNum(c0),
     });
 }
 
@@ -270,7 +270,7 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
     take_conveyed_cond(s, bi, rec, q0);
     let was_distress = s.listings.iter().find(|l| l.bbl == bbl).is_some_and(|l| l.distress == Some(true));
     let seller_name2 = match seller { Some(si) => s.rivals[si].name.clone(), None => seller_name.unwrap_or("a private owner").to_string() };
-    let grade = seller.map(|si| mark::asset_grade(s, &s.rivals[si], rec));
+    let grade = seller.map(|si| mark::asset_grade(&s.rivals[si], rec));
     let buyer_name = s.rivals[bi].name.clone();
     comps::record_comp(s, rec, price, &buyer_name, &seller_name2, was_distress, grade, off_market, intent);
     let what = if is_land(rec) { "a site".to_string() } else { class_noun(rec.class.as_str()).to_string() };

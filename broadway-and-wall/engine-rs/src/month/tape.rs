@@ -17,6 +17,7 @@ use super::value::LandPx;
 use super::why::{why, Ev};
 use super::{capread, dealview, holding, propmarket, rent, value};
 
+fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 fn built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 }
 /// value.ts demandLinear (100 x demandIdx; read back over 100, which is not always demandIdx to the last bit)
 fn demand_linear(d: f64) -> f64 { 100.0 * rent::demand_idx(d) }
@@ -96,7 +97,7 @@ pub fn push_print(s: &mut GameState, p: CapPrint) {
 
 /// propmarket.ts deedIdx: a building's condition index as the street reads it.
 pub fn deed_idx(s: &GameState, rec: &ParcelRecord, cond: &str) -> f64 {
-    holding::cond_idx_for_grade(s, rec, Some(cond))
+    if owner_of(s, &rec.bbl).is_some() { rent::initial_cond_idx(rec, s.month.0, Some(cond)) } else { holding::cond_idx_for_grade(s, rec, Some(cond)) }
 }
 
 /// propmarket.ts features: location, condition and spec, each 0..1.

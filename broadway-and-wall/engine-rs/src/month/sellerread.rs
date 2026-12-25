@@ -7,7 +7,7 @@ use crate::state::types::{AssetClass, GameState, ParcelRecord, Rival};
 use crate::state::JsMap;
 use super::holding::{self, Disclosure};
 use super::value::{self, LandPx};
-use super::{appraise, dealview, firmplans, mark, tables as T};
+use super::{appraise, dealview, firmplans, mark, rent, stamps, tables as T};
 
 fn cond_grade(idx: f64) -> &'static str {
     for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } }
@@ -26,8 +26,8 @@ pub fn own_read_of(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, bb
     let land = if ground.pv > 0.0 { 0.0 } else { land };
     let mut rf = p_ref;
     if !(rf > 0.0) {
-        let c = cond.unwrap_or_else(|| cond_grade(holding::deed_idx(s, rec)));
-        let q = cond_idx.unwrap_or_else(|| holding::cond_idx_for_grade(s, rec, Some(c)));
+        let c = cond.unwrap_or_else(|| cond_grade(stamps::street_cond_idx_at(s, rec)));
+        let q = cond_idx.unwrap_or_else(|| if owner_idx(s, &rec.bbl).is_some() { rent::initial_cond_idx(rec, s.month.0, Some(c)) } else { holding::cond_idx_for_grade(s, rec, Some(c)) });
         rf = value::noi_yr(rec, &s.econ, c, true, Some(q))
             / max(0.01, firmplans::own_cap_read(s, &r.id, Some(&r.name), rec, rec.class.as_str(), q) + value::tax_rate(&s.econ) * value::tax_borne_share(rec)) - ground.pv;
     }
@@ -44,7 +44,7 @@ pub fn seller_read_of(s: &GameState, lp: &LandPx, _p: &JsMap<ParcelRecord>, rec:
     let li = s.listings.iter().find(|l| l.bbl == bbl);
     let vessel;
     let own = if holding::disclosure_for(s, bbl).is_some() { None } else if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { None } else {
-        let grade = firm.map(|f| mark::asset_grade(s, f, rec));
+        let grade = firm.map(|f| mark::asset_grade(f, rec));
         let q = firm.map(|f| mark::deed_cond_idx(s, f, rec));
         vessel = appraise::conveyed_vessel(s, rec, false, grade);
         appraise::owner_disclosure(rec, &vessel, q)

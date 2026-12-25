@@ -119,7 +119,7 @@ pub(super) fn wind_down_on(s: &mut GameState, p: &P, i: usize, m: Option<std::sy
         let has_li = li.is_some();
         if !wound.contains(&bbl) { wound.push(bbl.clone()); }
         let r = &s.rivals[i];
-        let grade = mark::asset_grade(s, r, &rec);
+        let grade = mark::asset_grade(r, &rec);
         let hard_m = min(ex.map_or(f64::INFINITY, |e| e.1), deed_end.map_or(f64::INFINITY, |d| d + T::FUND_EXTENSION_M));
         let v = town.read(s, |lp, _, _| appraise::conveyed_value(s, lp, &rec, false, Some(grade)));
         if has_li { listed.push(Due { bbl, rec, hard_m, v, grade, keep: None, cost: 0.0, li: true }); continue; }

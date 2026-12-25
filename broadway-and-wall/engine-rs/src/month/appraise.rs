@@ -11,7 +11,7 @@ use crate::state::types::{AssetClass, Econ, GameState, HoldingGroundRentOut, Par
 use crate::state::JsNum;
 use super::holding::{self, HoldView};
 use super::value::{self, LandPx};
-use super::{dealview, econ as mkt, lots, rent};
+use super::{dealview, econ as mkt, lots, rent, stamps};
 use super::tables as T;
 
 fn clamp(v: f64, a: f64, b: f64) -> f64 { max(a, min(b, v)) }
@@ -389,9 +389,9 @@ pub fn conveyed_deed<'a>(s: &'a GameState, lp: &LandPx, rec: &ParcelRecord, dist
 /// the occupancy and the flats' rent do not read it).
 pub fn conveyed_vessel<'a>(s: &'a GameState, rec: &ParcelRecord, distress: bool, grade: Option<&'static str>) -> HoldView<'a> {
     let e = &s.econ;
-    let at = holding::cond_idx_for_grade(s, rec, grade);
-    let base = grade.unwrap_or_else(|| cond_grade(at));
-    let idx = max(0.30, at - if distress { 0.10 } else { 0.0 });
+    let month = s.month.0;
+    let base = grade.unwrap_or_else(|| cond_grade(stamps::street_cond_idx_at(s, rec)));
+    let idx = max(0.30, (match grade { Some(g) => rent::initial_cond_idx(rec, month, Some(g)), None => stamps::street_cond_idx_at(s, rec) }) - if distress { 0.10 } else { 0.0 });
     let cond = if distress { cond_grade(idx) } else { base };
     const NONE: &[Tenant] = &[];
     let mut v = HoldView {

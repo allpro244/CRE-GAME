@@ -199,7 +199,7 @@ fn manage(s: &mut GameState, town: &Town, i: usize) -> Vec<Option<ParcelRecord>>
             let r = &s.rivals[i];
             let q = max(0.20, min(ceiling, own.q.0 + r.condIdx.map_or(own.c0.0, |v| v.0) - own.c0.0));
             let g = cond_grade(q);
-            s.rivals[i].cond.as_mut().unwrap().get_mut(bbl).unwrap().grade = Condition::from_js(g).unwrap();
+            s.rivals[i].cond.as_mut().unwrap().get_mut(bbl).unwrap().grade = Condition::from_js(if g == "obsolete" { "worn" } else { g }).unwrap();
         }
     }
     read.into_iter().map(|x| Some(x?.0)).collect()

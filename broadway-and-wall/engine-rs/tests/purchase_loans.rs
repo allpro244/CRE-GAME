@@ -101,12 +101,12 @@ fn a_firm_bids_on_a_small_lot_with_the_cash_it_will_pay() {
         const HAND: f64 = 80_000.0;
         let lots: Vec<ParcelRecord> = p.0.iter().filter(|(b, _)| !taken(s, b)).filter_map(|(b, _)| lots::resolve_rec_only(&p, s, b))
             .filter(|r| r.class == AssetClass::Land && r.lotArea.0 > 0.0).take(30).collect();
-        // a firm's money for a lot, past its reserve and the equity of the scheme it would build there
+        // a firm's money for a lot, past its reserve and the equity of the scheme it would build there and of its other sites
         let hand = |s: &GameState, i: usize, rec: &ParcelRecord| Town::new(s, &p).read(s, |lp, recs, lot_for| {
             let r = &s.rivals[i];
             let plan = firmplans::firm_limit(s, lp, recs, r, rec, None, &firmplans::PlanOpts::default(), lot_for(rec).as_ref());
             r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl)) + room::room_of(s, r).max(0.0) - room::reserve_of(s, lp, recs, r)
-                - room::build_equity_of(s, r, plan.and_then(|l| l.plan.inputs.build).unwrap_or(0.0))
+                - room::build_keep(s, lp, recs, r, plan.and_then(|l| l.plan.inputs.build).unwrap_or(0.0), &rec.bbl)
         });
         let bids = |s: &GameState, rec: &ParcelRecord| {
             let li = bidround::RoundListing { bbl: rec.bbl.clone(), ask: 100_000.0, floor: Some(1.0), ..Default::default() };

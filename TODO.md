@@ -15,7 +15,7 @@ Engine needs, found from the screens:
 - [x] A bankruptcy stops you only for a tenant that pays 10% or more of all your rent, apartments counted; the month's small ones are one line of news (finding 4, #1986).
 - [x] A fund about to close is in Open items from a year before, with your share due, the date and what you are short. Short, it stops the clock when it comes up and again 3 months before (finding 3, #1988).
 - [ ] `test/take-private.mjs` stops at its first check: the test's own read `funds.sellerTerms` fails with a memory error in the QA build, on `main` too (#1986). With that read left out the rest passes.
-- [ ] A raise can still be shelved without warning in a month when no property sells or loans cost more than buildings earn. The legal fee is lost.
+- [x] A fund raise could be shelved without warning and its legal fee lost. A card now says so 3 months before, with the month, on the same kind of card as a fund about to close. Only a year with no sale and no new building shelves one: dear loans alone never do (`shelved_m`, `fundraise.rs`).
 - [x] Builders do not run out of names: once the plain ones are taken they trade under the founder's full name, then two partners' (finding 6, #1986).
 
 - [ ] Not built from the report: goals for later years, a takeover with lenders and tenants reacting, a voice in the city, and a small town that keeps trading (top 10 items 4, 6, 7 and 10).
@@ -30,7 +30,8 @@ Engine needs, found from the screens:
 - [ ] In Great City about half as many more small builders fail since #1990 (34 to 51 in 20 years), nearly all shells owing under $0.5M, and 9% fewer buildings sell. Loan losses did not rise.
 - [x] Builders bought lots they could not fund: the same money stood behind every lot a firm held. What its other sites still need now comes first, and firms hold about 30% fewer empty lots (#1997). Not built: options on later lots.
 - [x] The Build desk shows the profit of a sale empty on opening day beside a sale once leased, on the engine's own appraisal (`openingValue`, #1998). It prices at today's market, not the month it opens.
-- [ ] `test/money-audit.mjs` finds small mismatches between rivals' loans on the record and their payments (14 over two seeds before #1993, 9 after).
+- [x] `test/money-audit.mjs` found small mismatches between rivals' loans on the record and their payments. When a rival's building opened, its construction loan was written over the mortgage already on the lot, and that mortgage ($110,000 to $504,000 in the four traced) was gone with nobody repaid. The new loan now takes it in, as yours does (`takeout_row`, `rivaldebt.rs`; `engine-rs/tests/rival_loans.rs`).
+- [ ] A builder's lot counts as its own money in full when it breaks ground, even with a mortgage on it (`claim_job`, `claimjob.rs`), so it can owe on the lot and on the building together more than either lender would lend. Your construction lender pays the lot's loan off at closing. Theirs should size the equity the same way.
 - [ ] Harnesses that stop on their own fixtures: `valuation-life` (expects a tenant in a building that opens with none), `attention` (a letter id written as text), `firm-tax` (reads before a state is held).
 
 ## Warnings and the first hour (2026-12-24, FINDINGS_FIRST_TIME_PLAYER.md, FINDINGS_CLICKS.md)
@@ -42,8 +43,9 @@ Engine needs, found from the screens:
 - [ ] The cards, the month's message and the T key were seen in a cloud browser with the native engine behind the page, not yet in the Windows app.
 
 ## Engine faults left over (2026-12-24, FINDINGS_BREAKAGES.md, FINDINGS_NUMBER_MISMATCHES.md)
-- [ ] Private owners' own accounts, and a building whose owner has not sent its rent roll, still read apartments at the market's rent (`engine-rs/src/month/holderfloor.rs` `holder_accounts`, `streetloans.rs`). Shops and offices there are read off the market too.
-- [ ] 23 cents of cash moved with no line in the books in one month of 1,200 (month 848 of a 100 year game). Not traced.
+- [x] Private owners' own accounts, and a building whose owner has not sent its rent roll, read apartments at the market's rent. Their income is now the rent on the tenants' leases (`owners_noi_after_tax_yr`, `dealview.rs`).
+- [ ] Shops and offices in those same accounts are still read off the market, and so is the appraisal (`asset_value`) of every private building.
+- [x] 23 cents of cash moved with no line in the books in one month of 1,200. Payouts are in whole dollars, so a fund being wound up kept some cents, and they were gone when the next fund took its place: the $3,467,750 called that month is the first call of a new $14.3M fund. The last payout now takes the cents. A fund that ended on 50 cents or more was paid out a few cents over, and that went on your record as a default; it no longer does (`settle_fund`, `fund.rs`).
 - [ ] A relief request stays up a month for a building sold that month. Harmless.
 
 ## Buying and building screens, open since 2026-12-24
@@ -285,20 +287,31 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 
 ## Building sites (sites.gd), open since 2026-12-23
 - What the moving cranes and crews cost a frame has not been measured on a real PC.
-- About one crane in twelve is hemmed in so tightly that it has nowhere to lift from; it stands still.
+- [x] Cranes with nowhere to lift from (29 of 247 in three towns) now work in whatever is open to them; a site where even
+  that is not possible has no crane. `tools/check-sites.gd` fails if one stands idle.
 - "Watch site" and the time-lapse are not offered for conversions (a job inside a standing building).
 
 ## Cars (loops.gd, flow.gd), open since 2026-12-22
-- Two bodies still meet at 15 places in the Great City (seed 20261216), 1.5 pairs at any moment. Nearly half of it is one
-  junction near payload (1130, -250), where a stop line lies in the way of the crossing lane; a quarter is two trucks passing
-  near (123, -695); the rest is mostly buses brushing a waiting car for a second as they turn. `tools/check-cars.gd --cars-overlap` counts them.
-- About a quarter of the lane length has no moving cars: dead ends, lanes a parked car stands in, one-ways with no way back.
-- About half the buses (25 of 55) get time to wait at a stop between lights; the rest only queue. Their stops are not
-  matched to the shelters.
+- [x] No two bodies meet, at any half second of the cycle, in six towns tried (`tools/check-cars.gd --cars-overlap`; `--cars-list`
+  says where). It was 16 places and 1.47 pairs at any moment in the Great City (seed 20261216), and 175 places in the
+  classic street plan. What would touch becomes a smaller vehicle or stays at home (`loops.gd settle`).
+- [x] Cars within 180 m of the camera could stay invisible, with only their shadow driving by, if none of the same model was near
+  when the town opened (`flow.gd _swap`: Godot drops what is written to a MultiMesh while it shows no instance).
+- [x] Buses wait at stops of their own: a shelter, or a pole where the footway is narrow, stands exactly where a bus waits
+  (`loops.gd _waits`, `streets.gd put_stops`). A bus that would never get time to wait is a van.
+- Streets with no moving cars are now mostly dead ends (7% of the Great City's streets), streets a parked car blocks (5 km in
+  seed 777, where `streets.gd` parks in the carriageway) and one lane of a pair at a T. Cars that turn round in a dead end would be new work.
+- In the classic plan (old saves only) 6 in 100 fewer cars are out than before and 74% of the lanes is used, not 86%: its
+  junctions lie so close together that some ways round them had to go.
+- The cars are laid out in the background when a town opens; that takes about twice as long as it did, so they come a few seconds later.
 - The cars' graphics-card time has not been measured on a real PC since they became one set (BENCH.md).
 
 ## Walk mode (HERO.md), open since 2026-12-23
-- Things on roofs (planters, stair huts, tanks) are not solid: the player and the camera pass through them. Only the
-  building's own volumes, street furniture, trees and cars are (`hero.gd`).
+- [x] What stands on roofs is solid for the player and the camera, and the player stands on the roof that is drawn, terraces
+  included (`roof_things.gd`); on most buildings that was a metre or more above it. `tools/check-walk-roofs.gd`.
+- Over a notch in a building's outline there is still an invisible floor (feet off the drawn roof in 1 to 17 of 100 looks, 77 to 82
+  before), and a parapet up to 1.45 m high at the edge lets the player through, so that a climb over it works.
+- The walls that rise from a terrace stop the player, but only a building's outer walls can be climbed.
+- A roof becomes solid 0.1 to 1 s after the player comes within 18 m of it (a worker reads its shape); landing on one at full swing can be sooner.
 - Not judged on a real PC yet: the web view's cursor capture, a controller, how it feels, and the frame rate in the street
   at the highest graphics. The player's own code took 0.19 ms a frame here.

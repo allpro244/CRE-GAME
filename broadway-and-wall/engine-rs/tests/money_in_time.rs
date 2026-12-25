@@ -98,6 +98,43 @@ fn the_share_said_is_the_share_taken() {
     }
 }
 
+/// A town where nothing sells or starts for a year loses the raise and its legal fee. That is said three months before.
+#[cfg_attr(test, test)]
+fn a_raise_about_to_be_shelved_is_said_first() {
+    town();
+    let quiet = |s: &mut GameState| attention::attention_items(s, None).into_iter().find(|a| a.key.ends_with(":quiet:near"));
+    let start = look(|s| {
+        let m = s.month.0;
+        s.fund = None;
+        s.fundRaise = Some(serde_json::from_value(json!({ "m": m, "target": 184.5e6 })).unwrap());
+        s.cash = JsNum(60e6);
+        for (_, t) in s.lastTradeM.as_mut().unwrap().0.iter_mut() { t.0 = t.0.min(m); }
+        s.lastTradeM.as_mut().unwrap().0[0].1 = JsNum(m);
+        s.cityJobs = None;
+        m
+    });
+    let mut said = None;
+    for k in 1..=13 {
+        look(|s| s.month.0 = start + k as f64);
+        look(engine_rs::month::fundraise::tick_fund_raise);
+        let (card, on) = look(|s| (quiet(s), s.fundRaise.is_some()));
+        if !on {
+            let m = said.expect("the raise was shelved with no word before");
+            assert_eq!((m, k), (9, 12), "said in month {m}, shelved in month {k}");
+            assert!(look(|s| s.news[0].text.contains("shelved")) && card.is_none());
+            return;
+        }
+        if let (Some(c), None) = (&card, said) { println!("{}", c.label); assert_eq!(c.critical, Some(true)); said = Some(k); }
+        if k == 10 {
+            // one sale, and it is no longer said
+            let mut other = look(|s| s.clone());
+            other.lastTradeM.as_mut().unwrap().0[0].1 = other.month;
+            assert!(quiet(&mut other).is_none());
+        }
+    }
+    panic!("a year with no sale and the raise is still on the road");
+}
+
 // ---------------------------------------------------------------- the facility
 
 #[cfg_attr(test, test)]

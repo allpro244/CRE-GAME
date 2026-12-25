@@ -138,7 +138,7 @@ fn owner_ask_psf(s: &GameState, lp: &super::value::LandPx, rec: &ParcelRecord) -
     let e = &s.econ;
     let truthy = |x: Option<JsNum>| x.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan());
     let belief = if truthy(e.landMkt) && truthy(e.landBelief) { e.landBelief.unwrap().0 / e.landMkt.unwrap().0 } else { 1.0 };
-    lp.psf(rec) * belief * (T::OWNER_ERR_SIGMA * super::tenant::hash_normal(&rec.bbl)).exp()
+    lp.psf(rec) * belief * crate::fmath::exp(T::OWNER_ERR_SIGMA * super::tenant::hash_normal(&rec.bbl))
 }
 
 /// rivals.ts maybeLandFund: every RAISE_M months, a land fund raises when listed dirt (and dirt its owners would

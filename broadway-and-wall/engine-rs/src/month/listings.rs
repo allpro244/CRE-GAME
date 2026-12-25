@@ -335,7 +335,8 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             } else if month - li.listedM.0 >= 4.0 { ask = cut_ask(ask); }
             let talking = st.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some());
             if !planned && v > 0.0 && !distress && ask < v * WITHDRAW_AT && !talking { (ask, true) } else {
-                if floor > 0.0 && ask < floor { ask = floor; }
+                // (and an appraisal that has gone up since holds the ask of an owner on its plan where it stands: it does not raise it)
+                if floor > 0.0 && ask < floor { ask = if planned { crate::jsnum::max(ask, crate::jsnum::min(floor, li.ask.0)) } else { floor }; }
                 (ask, false)
             }
         }

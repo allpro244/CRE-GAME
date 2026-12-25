@@ -87,7 +87,7 @@ Ranked by how much a player would feel them. **Confirmed** means both the number
 | 4. Offices too cheap to run | #2036. 38% to 44% of income in small towns, 37% to 45% in Great City (BOMA: 44%). Office rents rose with it |
 | 5. Too many forced sales | Partly. After #1987 to #1994: Great City 7.7% to 6.0% of sales, down on 5 of 6 maps. Small town 13.0% to 14.6%, could be luck. After #2024 small towns have one more a year, on fewer sales: 20% of sales, from 15% |
 | 6. Hardly any offices get built | Small towns, yes: 0.46% of stock under way, against 0.4% in the US at the end of 2025. Office space let hardly grows in either size, so there is little to build for. Great City swings between 0.1% and 0.4% |
-| 7. New loans are small | Mostly, #PRNUM. 40% to 49% of value in small towns, 38% to 49% in Great City. The rest is what a building's income can carry at the game's interest rates |
+| 7. New loans are small | Mostly, #2036. 40% to 49% of value in small towns, 38% to 49% in Great City. The rest is what a building's income can carry at the game's interest rates |
 | 8. Offices are the best investment | No longer so, once counted as NCREIF counts: after fit-outs and commissions. Third of four types in both sizes (below) |
 | 9. Shop asking rents jump about | Partly, #2029. What is left is mostly how one city behaves (below) |
 | 10. Great City prices leave little over a safe bond | Not fixed. On hold by the owner |
@@ -143,9 +143,9 @@ Main at `713e6ef` against the change, the same 14 maps.
 - The first report's 25% to 28% left out the location adjustment and the manager's fee. With them the share was 37% to 38%.
 - **Rents, on hold by the owner:** up $6.70 a foot over all maps, give or take $3.90. Opening rents are set so a new office pays, and it costs $4.40 more to run. US asking rents averaged about [$33 in 2025](https://www.commercialedge.com/blog/national-office-report/).
 
-### After ordinary loans for owners that owe little (#PRNUM, 25 December 2026)
+### After ordinary loans for owners that owe little (#2036, 25 December 2026)
 
-The office cost change (#2036, `9176d24`) against this on top of it, seeds 1 to 10 for 25 years and 1 to 4 for 20 years.
+In the same pull request as the office costs, measured on its own: `9176d24` against this on top of it, seeds 1 to 10 for 25 years and 1 to 4 for 20 years.
 
 | | Town before | After | Luck | Great City before | After | Luck, 4 maps |
 |---|---|---|---|---|---|---|

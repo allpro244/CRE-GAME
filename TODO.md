@@ -50,7 +50,7 @@ Engine needs, found from the screens:
 - [x] Three in four buildings for sale never sold, and the rest went at the full ask. Owners now ask a broker first, open over what they believe and come down, and take an offer worth more than waiting (#2024, `ask_plan` and `holding_out` in `negotiation.rs`, `broker_takes` in `bidround.rs`).
 - [x] Offices cost what BOMA found to run, 44% of their income (#2036, `OPEX_CONTROLLABLE` in `tables.rs`). Shops, apartments and sheds are still a judgement with no survey behind it.
 - [ ] Office asking rents are 55% to 60% over the US average, from about 40% before #2036. On hold by the owner.
-- [x] New loans were small because owners that aim to owe little put a sliver on every building. They now take an ordinary loan on some and none on the rest (#PRNUM, `Borrows` in `room.rs`).
+- [x] New loans were small because owners that aim to owe little put a sliver on every building. They now take an ordinary loan on some and none on the rest (#2036, `Borrows` in `room.rs`).
 - [ ] An office owner pays a renewing tenant about a third of a new one's fit-out, against 63% in life (Cousins, 2025). Measured: raising it lifts office returns, so it waits for a look at what buyers ask of an office.
 - [ ] Sheds return the least of the four types, and in life the most.
 - [ ] Forced sales in small towns rose by one a year with it, to 20% of sales (real: 2 to 3%, 20% at the worst). A sale takes 3 to 4 months, against 5.6 to 8.6 in life.

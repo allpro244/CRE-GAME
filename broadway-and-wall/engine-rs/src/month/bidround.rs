@@ -88,7 +88,7 @@ fn firm_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &Parce
     let r = &s.rivals[i];
     let lim = firmplans::firm_limit(s, lp, recs, r, rec, Some(view), &PlanOpts::default(), lot)?;
     let mx = lim.max;
-    let ltv_cap = room::deal_ltv_cap(s, r);
+    let ltv_cap = room::borrows(s, r).on_new(li.ask);
     let keep = room::build_keep(s, lp, recs, r, lim.plan.inputs.build.unwrap_or(0.0), &li.bbl);
     let mut afford = affordable(s, lp, recs, r, view, &li.bbl, ltv_cap, keep);
     let want = if li.open { mx } else { over_floor(shaded_bid(mx, n), mx, floor) };

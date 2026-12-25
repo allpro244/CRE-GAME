@@ -605,7 +605,7 @@ func _clear_of(p: Vector2, base := Vector2.INF, nrm := Vector2.ZERO, who := -1, 
 func set_seats(xf: Dictionary) -> void:
 	seats = []
 	stops = []
-	for kind in ["bench", "shelter"]:
+	for kind in ["bench", "shelter", "busstop"]:
 		var cellsd: Dictionary = xf.get(kind, {})
 		for k in cellsd:
 			for it in cellsd[k]:

@@ -153,8 +153,7 @@ func settle() -> void:
 			bad.append(key)
 	stats["touching"] = bad.size()
 	stats["smaller"] = 0
-	var worst := {}                      # slot -> how many it cannot get by
-	var left := []
+	var left := []                       # the pairs that no smaller vehicle gets by
 	for key: Vector2i in bad:
 		var a: Array = all[key.x]; var b: Array = all[key.y]
 		while _touch(a, b, near[key]):
@@ -164,8 +163,6 @@ func settle() -> void:
 				one = b if one == a else a
 			if not SMALLER.has(one[0]["a"]) or key.x == key.y and a[0]["a"] == "car_bike":
 				left.append(key)
-				worst[key.x] = worst.get(key.x, 0) + 1
-				worst[key.y] = worst.get(key.y, 0) + 1
 				break
 			var to: Array = SMALLER[one[0]["a"]]
 			one[0]["a"] = to[0]; one[0]["b"] = to[1]
@@ -176,7 +173,7 @@ func settle() -> void:
 		left = left.filter(func(key): return not out.has(key.x) and not out.has(key.y))
 		if left.is_empty():
 			break
-		worst = {}
+		var worst := {}                  # slot -> how many it cannot get by
 		for key in left:
 			for i in ([key.x, key.y] if key.x != key.y else [key.x]):
 				worst[i] = worst.get(i, 0.0) + 1.0 / all[i][0]["n"]

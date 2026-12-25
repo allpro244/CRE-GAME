@@ -283,7 +283,7 @@ func _build_grid() -> void:
 const PROP_SIZE := {   # kind: [radius, height] (metres)
 	"subway": [2.4, 3.2], "shelter": [1.7, 2.7], "fountain": [3.0, 1.4], "terminal": [6.0, 6.0],
 	"bench": [0.8, 0.9], "planter": [0.6, 0.9], "park_fir": [0.3, 9.0], "signal": [0.2, 4.5],
-	"sign": [0.12, 2.8], "post": [0.12, 3.0], "hydrant": [0.25, 0.8], "bin": [0.35, 1.0],
+	"sign": [0.12, 2.8], "busstop": [0.12, 2.9], "post": [0.12, 3.0], "hydrant": [0.25, 0.8], "bin": [0.35, 1.0],
 	"bikerack": [0.6, 0.9], "meter": [0.12, 1.3], "barrier": [0.8, 1.0], "bollard": [0.15, 1.0],
 	"pile": [0.4, 2.0], "car_": [1.3, 1.5], "tree_": [0.3, 5.0], "namepost": [0.12, 3.4], "park_lantern": [0.2, 4.0], "can": [0.35, 0.8],
 }

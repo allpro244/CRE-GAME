@@ -1650,7 +1650,7 @@ func eye_clear_of_cars(pt: Vector2, eye_y: float) -> Vector2:
 # radius m] to walk round. Built once after the furniture is placed; world's lamps included.
 const OBSTACLE_R := {"park_fir": 0.4, "park_lantern": 0.22, "park_border": 0.65, "treepit": 0.75, "hydrant": 0.3, "hydrant_aged": 0.3, "planter": 0.6, "bench": 1.0,
 	"newsstand": 1.8, "wirebin": 0.35, "can": 0.3, "meter": 0.2, "newsboxes": 0.7, "mailbox": 0.4,
-	"bikerack": 1.0, "foodcart": 1.2, "shelter": 2.1, "signal": 0.25, "namepost": 0.12, "sign": 0.12,
+	"bikerack": 1.0, "foodcart": 1.2, "shelter": 2.1, "signal": 0.25, "namepost": 0.12, "sign": 0.12, "busstop": 0.15,
 	"post": 0.15, "noparking": 0.12, "oneway": 0.12, "firealarm": 0.2, "subway": 2.0, "granitebench": 1.0,
 	"entry_garden": 1.3, "plazaplanter": 1.6}
 var _obstacles: Array = []

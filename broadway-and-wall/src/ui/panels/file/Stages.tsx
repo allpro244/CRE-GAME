@@ -4,7 +4,6 @@
  * to the plan's total cost. The Build desk shows it for the scheme on the desk; the page of a lot for sale for the best
  * building the lot takes (landRead's scheme), at the price you name.
  */
-import { useEffect, useState } from "react";
 import type { DevUse, GameState } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import type { DevPlan } from "@/shared/types/engine/dev";
@@ -51,11 +50,4 @@ export function lotPlan(g: GameState, parcels: ParcelTable, rec: ParcelRecord, p
   const s = landRead(rec, g.econ).scheme;
   return s && planDevelopment(g, parcels, rec.bbl, s.use as DevUse, s.floors, s.coverage, "gmp", undefined,
     { groundRetail: "auto", ...(s.product ? { product: s.product } : {}) }, CONSTRUCTION_LENDER, 0.5, price);
-}
-
-/** A price being dragged, once it has stopped: a plan is not priced for every dollar passed on the way. */
-export function useSettled(v: number): number {
-  const [at, set] = useState(v);
-  useEffect(() => { const t = window.setTimeout(() => set(v), 350); return () => window.clearTimeout(t); }, [v]);
-  return at;
 }

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import { ratioOf } from "@/state/moneyAhead";
+import { ratioOf, ROUGH_M } from "@/state/moneyAhead";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
 import { placeName } from "@/ui/placeName";
@@ -9,6 +9,7 @@ import { debtAhead, shortOf } from "@/ui/debtAhead";
 import { usd } from "@/ui/format";
 
 const SHOW = 5;
+
 
 /** The next three years: cash after the loans that come due, those loans with what would replace them, and loans near a limit. */
 export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) {
@@ -78,14 +79,15 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
             <tr key={l.bbl}>
               <td><button type="button" className="tb-link" onClick={() => useStore.getState().openProperty(l.bbl, "money")}>{name(l.bbl)}</button></td>
               <td>{l.kind}</td>
-              <td>{monthLabel(l.testM)}</td>
-              <td className={"n" + (l.failing ? " neg" : "")}>{ratioOf(l.kind, l.at)}</td>
+              <td>{l.early ? "First, " : ""}{monthLabel(l.testM)}</td>
+              <td className={"n" + (l.failing && !l.early ? " neg" : "")}>{ratioOf(l.kind, l.at)}</td>
               <td className="n">{l.kind === "DSCR" ? "Min" : "Max"} {ratioOf(l.kind, l.limit)}</td>
-              <td className={"n" + (l.cure !== 0 ? " neg" : "")}>{l.cure === null ? "Too large, cash sweep" : l.cure > 0 ? usd(l.cure) : "None"}</td>
+              <td className={"n" + (l.cure !== 0 ? " neg" : "")}>{l.cure === null ? "Too large, cash sweep" : l.cure > 0 ? usd(l.cure) : l.early ? "" : "None"}</td>
             </tr>
           ))}
         </tbody>
-      </table>{more(a.near.length, allNear, setAllNear)}</div>}
+      </table>{near.some((l) => (l.cure ?? 0) > 0 && l.testM - game.month >= ROUGH_M) && <div className="dim">Paydowns {ROUGH_M} mo or more out are rough estimates. Tenants can leave first.</div>}
+        {more(a.near.length, allNear, setAllNear)}</div>}
     </>
   );
 }

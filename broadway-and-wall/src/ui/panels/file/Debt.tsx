@@ -10,6 +10,7 @@
  * engine's own paydown does), refiQuotes for the lenders, mezzQuote for the
  * mezzanine loan. Every button is the store's own action.
  */
+import { chargeLabel, chargeWords, fileDue, fileDueOn } from "@/ui/loanCharges";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useStore } from "@/state/store";
@@ -191,7 +192,9 @@ function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | 
   const l = h.loan!;
   const bal = Math.round(l.balance);
   const cure = Math.min(bal, Math.max(0, Math.round(equityCureNeed(rec, game, h, parcels))));
-  const [amt, setAmt] = useState(cure > 0 ? cure : Math.round(bal * 0.1));
+  // (the cure until you pick an amount: the engine may not have answered at the first draw)
+  const [picked, setAmt] = useState<number | null>(null);
+  const amt = picked ?? (cure > 0 ? cure : Math.round(bal * 0.1));
   const full = amt >= bal;
   const due = payOffDue(l, game.month, game.econ);
   const pen = full ? due.penalty : amt > 0 ? prepayPenalty({ ...l, balance: amt }, game.month, game.econ) : 0;
@@ -231,7 +234,7 @@ function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | 
           { at: bal, k: "Pay off" },
         ]} />
       <Effect rows={rows} note={<>
-        {pen > 0 ? `Prepayment penalty ${usd(pen)}. ` : ""}
+        {pen > 0 ? `${chargeLabel(pen, full ? fileDue(l) : 0)} ${usd(pen)}. ` : ""}
         {cure > 0 && amt >= cure && !full ? "Cures the breach. " : ""}
         {cure > 0 && amt < cure ? `${usd(cure - amt)} short of a cure. ` : ""}
       </>} />
@@ -264,7 +267,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
   const list = all ? [...shown, ...quotes.filter((q) => !(q.available && q.maxProceeds > 0))] : shown;
   const [lev, setLev] = useState(1);
   const q: RefiQuote | undefined = live.find((x) => x.id === pick) ?? live[0];
-  const breakCost = (h.loan ? prepayPenalty(h.loan, game.month, game.econ) : 0) + (h.mezz && h.mezz.balance > 0 ? prepayPenalty(h.mezz, game.month, game.econ) : 0);
+  const breakCost = (h.loan ? payOffDue(h.loan, game.month, game.econ).penalty : 0) + (h.mezz && h.mezz.balance > 0 ? payOffDue(h.mezz, game.month, game.econ).penalty : 0);
   const proceeds = q ? Math.round(q.maxProceeds * lev) : 0;
   // what this loan is sized on: a building bought in the last six months is worth no more than it cost
   const basis = q ? lentOn(game, h, q, value) : value;
@@ -323,7 +326,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
           <div className="pf-ask-top"><span>Loan</span><b>{usd(proceeds)}</b></div>
           <AmountSlider v={proceeds} max={q.maxProceeds} label="Loan amount" set={(n) => setLev(Math.max(0, Math.min(1, Math.round((n / Math.max(1, q.maxProceeds)) * 50) / 50)))}
             marks={[{ at: Math.round(q.maxProceeds * 0.5), k: "50%" }, { at: Math.round(q.maxProceeds * 0.8), k: "80%" }, { at: q.maxProceeds, k: "Max" }]} />
-          <Effect rows={rows} note={`Fees ${usd(fee)}${breakCost > 0 ? `, incl. ${usd(breakCost)} prepayment penalty on the old loan` : ""}.`} />
+          <Effect rows={rows} note={`Fees ${usd(fee)}${breakCost > 0 ? `, incl. ${usd(breakCost)} ${chargeWords(breakCost, fileDueOn(h))} on the old loan` : ""}.`} />
           <Kv rows={[
             ["Lender", <>{q.lender} <WhyButton id={loanWhy(game, q.lender)} /></>],
             ["Terms", `${loanWords(q)}${q.sheetPct !== undefined && q.sheetPct > q.ratePct + 0.005 ? `. Rate matched from ${q.sheetPct.toFixed(2)}%` : ""}`],

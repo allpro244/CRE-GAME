@@ -309,6 +309,7 @@ export const MARKET_COLS: { key: string; label: string; tip?: string; num?: bool
   // the two lines of a rent roll a buyer reads first (owner, 2026-11-13).
   { key: "rent", label: "Rent $/sf", tip: "Average in-place rent, $/sf a year", num: true, desc: true },
   { key: "walt", label: "WALT", tip: "Weighted Average Lease Term. Years left on the leases, weighted by area", num: true, desc: true },
+  { key: "dmd", label: "Demand", tip: "Location demand, 0 to 100", num: true, desc: true },
   { key: "score", label: "Score", tip: "Location and building, 0 to 100. Location only for land. Letter is building class", num: true, desc: true },
 ];
 /** The listing's one score and its parts, on the grade the deed conveys (the listing's stamped condition, or your own building's). */
@@ -872,6 +873,7 @@ function readTape(game: GameState, parcels: ParcelTable, list: Li[]) {
     const cls = typeName(rec);
     const rr = once(() => withReadStatus(() => (built ? rollRead(ip, game.month, rec, game.econ) : null)));
     const sp = once(() => withReadStatus(() => listingScore(game, rec, li)));
+    const dmd = once(() => withReadStatus(() => Math.round(demandNow(game, rec))));
     const cold = once(() => (yours ? null : coldOwner(game, parcels, li.bbl)));
     const land = once(() => (!built && !yours && !off && rec.lotArea > 0 ? { lr: landRead(rec, game.econ), ...landPencils(rec, game.econ, li.ask) } : null));
     const boxed = once(() => !yours && !off && buyBoxSet(game.buyBox) && inBuyBox(game, parcels, li.bbl, li.ask));
@@ -892,6 +894,7 @@ function readTape(game: GameState, parcels: ParcelTable, list: Li[]) {
         case "occ": return built ? (ip?.occ ?? 0) : -1;
         case "rent": return rr().value?.rent ?? -1;
         case "walt": return rr().value?.walt ?? -1;
+        case "dmd": return dmd().value;
         default: return sp().value?.score ?? -1;
       }
     };
@@ -900,6 +903,8 @@ function readTape(game: GameState, parcels: ParcelTable, list: Li[]) {
       get worth() { return worth().value; }, get noWorth() { return worth().placeholder; },
       get rr() { return rr().value; }, get sp() { return sp().value; },
       noRoll, get noRent() { return noRoll || rr().placeholder; }, get noScore() { return sp().placeholder; },
+      /** the location's demand, null until the engine has answered */
+      get dmd() { return dmd().placeholder ? null : dmd().value; },
       get cold() { return cold(); }, get land() { return land(); }, get boxed() { return boxed(); }, get why() { return why(); },
       hood: rec.districtName ?? rec.district,
     };
@@ -907,7 +912,7 @@ function readTape(game: GameState, parcels: ParcelTable, list: Li[]) {
   return { rows, waiting };
 }
 /** Everything a drawn row shows, asked for now. */
-function askRow(r: TapeRead): void { void r.rr; void r.worth; void r.sp; void r.cold; void r.land; void r.boxed; void r.why; }
+function askRow(r: TapeRead): void { void r.rr; void r.worth; void r.dmd; void r.sp; void r.cold; void r.land; void r.boxed; void r.why; }
 
 /** The heads of the Distressed tab, in the order trouble runs: for sale, called for sale, unpaid, shaky. */
 const GROUPS = [
@@ -1309,6 +1314,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                   <td className="num" title={rr?.walt != null ? (rec.class === "multifamily" || (rec.mix?.multifamily ?? 0) > 0 ? "Commercial leases only. Apartments lease yearly" : undefined) : rr ? "Apartments lease yearly" : "No leases"}>{rr?.walt != null ? <span className={rr.walt < 0.05 ? "mkt-under" : undefined}>{leaseYears(rr.walt)}</span> : ""}</td>
                 </>);
               })()}
+              <td className="num">{r.dmd ?? "…"}</td>
               {(() => {
                 // THE ONE NUMBER (owner, 2026-11-18): what a tenant
                 // shops on — the address and the building blended

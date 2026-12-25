@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import type { PlayerFund } from "@/shared/types/engine/fund";
@@ -16,6 +16,9 @@ import { Facts } from "@/ui/Facts";
 import { Gloss } from "@/ui/Glossary";
 import { OwnerMark, OwnerShape, fundName, nextFundName } from "@/ui/kit/Owner";
 import { useNativeReads } from "@/state/nativeReads";
+import { withReadStatus } from "@/iface/runtime";
+import Slider from "@/ui/Slider";
+import { useSettled } from "@/ui/useSettled";
 
 const pc = (x: number) => `${Math.round(x * 100)}%`;
 const mult = (x: number) => `${x.toFixed(2)}x`;
@@ -69,18 +72,34 @@ function AskTwice({ label, sure, go, off, sm }: { label: string; sure: string; g
     onClick={() => { if (ask) go(); setAsk(!ask); }}>{ask ? sure : label}</button>;
 }
 
-/** The terms, before you raise: what you pay, what you earn, and how long it runs. */
+const STEP = 100_000;   // the engine quotes a target to this (engine-rs actions/fund.rs FUND_STEP)
+
+/** The terms, before you raise: the size you choose, who would back it, what you pay, what you earn, and how long it runs. */
 function RaiseTerms({ game }: { game: GameState }) {
-  const q = fundRaiseQuote(game);
-  if (!q.ok) return <div className="pf-buy-small">{q.reason}</div>;
-  const n = nextFundName(game);
+  const [want, setWant] = useState<number | null>(null);
+  const settled = useSettled(want ?? 0);
+  const top = fundRaiseQuote(game);
+  // it opens at the largest your cash covers, or the most investors would back where that is less
+  const open = Math.max(top.least, Math.min(top.most, top.covers)), size = Math.max(top.least, Math.min(top.most, want ?? open));
+  const { value: now, pending } = withReadStatus(() => fundRaiseQuote(game, Math.max(top.least, Math.min(top.most, settled || open))));
+  const kept = useRef(now);
+  if (!pending) kept.current = now;
+  const q = kept.current;
+  if (!(top.most > 0)) return <div className="pf-buy-small">{top.reason}</div>;
+  const n = nextFundName(game), track = Math.max(STEP, Math.round((top.most - top.least) / 200 / STEP) * STEP);
   return (
     <div className="fund-raise">
+      <Slider label="Target size" value={size} min={top.least} max={top.most} step={track} editable="price" format={usd} onChange={(v) => setWant(Math.round(v / STEP) * STEP)} disabled={top.most <= top.least}
+        marks={[...(top.covers >= top.least && top.covers < top.most ? [{ at: top.covers, label: `Your cash covers ${usd(top.covers)}` }] : []), { at: top.most, label: `Investors, up to ${usd(top.most)}` }]} />
+      <Table head="What investors would back" rows={[
+        ["Your reputation", top.band],
+        ...top.backs.map(([k, v]): [string, string] => [k, usd(v)]),
+        ["Your part on top", usd(top.own)],
+      ]} foot={["Largest fund", usd(top.most)]} />
       <Table head={`${n} terms`} rows={[
-        ["Target size", usd(q.size)],
-        ["Investors", q.who.join(", ")],
         [`Your own money, ${pc(q.own / q.size)}`, `${usd(q.own)} at closing`],
         ["Lawyers", `${usd(q.legal)} today`],
+        ["Your cash, incl. drawn on the line", usd(game.cash), game.cash < q.own + q.legal],
         ["Management fee to you", `${(FUND_MGMT_FEE * 100).toFixed(2)}%/yr, ${usd(q.size * FUND_MGMT_FEE)}/yr at target`],
         [<Gloss term="preferred return">Pref to investors</Gloss>, `${pc(FUND_PREF)}/yr`],
         [<Gloss term="promote">Promote to you</Gloss>, `${pc(FUND_PROMOTE)} of profit after pref`],
@@ -93,7 +112,8 @@ function RaiseTerms({ game }: { game: GameState }) {
         ["Runs for", `${q.lifeM / 12} yr`],
       ]} />
       <div className="pf-buy-small">Can close below target. Under 25% of {game.fundHistory?.length ? "your last fund" : "target"}, it fails and the {usd(q.legal)} is lost.</div>
-      <div className="btn-row"><button type="button" className="btn btn-buy" onClick={() => useStore.getState().raiseFund()}>Raise {n}, {usd(q.legal)} today</button></div>
+      {!q.ok && <div className="pf-buy-small pf-bad">{q.reason}</div>}
+      <div className="btn-row"><button type="button" className="btn btn-buy" disabled={!q.ok || q.size !== size} onClick={() => useStore.getState().raiseFund(q.size)}>Raise {usd(size)}, {usd(q.legal)} today</button></div>
     </div>
   );
 }

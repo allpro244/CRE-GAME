@@ -19,6 +19,7 @@
  * contractNoiYr on asIfOwned at the price, capRateFor,
  * leaseholdQuote...). Every button is the store's own action.
  */
+import { chargeLabel, fileDueOn } from "@/ui/loanCharges";
 import { buyerFailed, cashWords, closing, closingWords } from "@/ui/saleClose";
 import { appraisal } from "@/ui/panels/shared";
 import { openForTyping } from "@/ui/selectAll";
@@ -278,7 +279,7 @@ function Proceeds({ game, parcels, f, h, price }: { game: GameState; parcels: Pa
     [hold ? "Price, hold value" : "Price", price, hold?.keep ?? 0],
     ["Selling costs", -costs, 0],
     ["Loan payoff", -p.loanPayoff, -(hold?.debt ?? 0)],
-    ["Prepayment penalty", -p.breakFee, 0],
+    [chargeLabel(p.breakFee, fileDueOn(h)), -p.breakFee, 0],
     ["Lender profit share", -p.kick, 0],
     ["Facility release premium", -p.release, 0],
     ["Tenant deposits", -p.deposits, -p.deposits],
@@ -347,7 +348,9 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
   const hi = Math.round(Math.max(mid * 2, incomeVal * 1.3));
   const lo = Math.round(mid * 0.6);
   const step = nicePriceStep(mid);
-  const [ask, setAsk] = useState(Math.round(mid / step) * step);
+  // (the appraisal until you name a price: kept from the first draw, before the engine had answered, it was $0)
+  const [named, setAsk] = useState<number | null>(null);
+  const ask = named ?? Math.round(mid / step) * step;
   const [picked, setMode] = useState<"marketed" | "quiet">("marketed");
   // a campaign you pulled keeps the brokers away for three months; the quiet way stays open
   const campaignFrom = h.lastCampaignM !== undefined ? h.lastCampaignM + CAMPAIGN_REST_M : 0;

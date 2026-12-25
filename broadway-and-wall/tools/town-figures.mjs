@@ -11,7 +11,7 @@ const [pre, from, to] = [opt("towns", "t"), Number(opt("from", 1)), Number(opt("
 const read = (d, f) => {
   const rows = readFileSync(join(d, f), "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((r) => r.year >= from && r.year <= to), out = {};
   for (const r of rows) r.unempGap = r.unemp - r.natUnemp;
-  for (const k of new Set(rows.flatMap((r) => Object.keys(r)))) { const v = rows.map((r) => r[k]).filter(Number.isFinite); out[k] = v.reduce((x, y) => x + y, 0) / v.length; }
+  for (const k of new Set(rows.flatMap((r) => Object.keys(r)))) { const v = rows.map((r) => (/^(own|largestIs)\./.test(k) ? r[k] ?? 0 : r[k])).filter(Number.isFinite); out[k] = v.reduce((x, y) => x + y, 0) / v.length; }
   return out;
 };
 const files = readdirSync(a).filter((f) => f.startsWith(pre) && f.endsWith(".jsonl") && existsSync(join(b, f)));

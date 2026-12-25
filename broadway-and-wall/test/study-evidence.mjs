@@ -20,23 +20,16 @@
 // every row the sheets show is checked back against the game's state.
 //
 // Like test/build-studio.mjs this reads UI code, so it builds its own bundle.
-import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { runPage } from "./page-render.mjs";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const APP = join(HERE, "..");
-const ENTRY = join(HERE, ".study-evidence.ts");
-const OUT = join(HERE, ".study-evidence.mjs");
-
-writeFileSync(ENTRY, String.raw`
+await runPage("study-evidence", String.raw`
 import { saleComps, newBuildings, NEW_BUILDING_WINDOW_M } from "@/ui/panels/file/comps";
-import { newGame, firstListings, advanceMonth } from "@/engine/sim";
-import { normalizeParcels } from "@/engine/mix";
-import { resolveRec, streetLetShare, useRentableSf } from "@/engine/value";
 import { makeCity, PROCEDURAL, REFERENCE_SEED } from "@/citygen/index.mjs";
-import type { BuiltClass, GameState } from "@/engine/types";
+import { E, show } from "game";
+import { resolveRec, streetLetShare, useRentableSf } from "@/iface/gen/value";
+import type { BuiltClass, GameState } from "@/shared/engineTypes";
+
+const { executePurchase, advanceMonth, firstListings, newGame, normalizeParcels } = E;
 
 const MONTHS = +(process.env.MONTHS ?? 48);
 const built = makeCity(PROCEDURAL, REFERENCE_SEED, {});
@@ -54,8 +47,9 @@ const km = (a: [number, number], b: [number, number]) => {
 
 // ---------------------------------------------------------------- 1. a made-up record
 {
-  const s: GameState = JSON.parse(JSON.stringify(g));
+  const s: GameState = structuredClone(g);
   s.month = 100;
+  show(s, parcels);
   const recs = bbls.map((b) => resolveRec(parcels, s, b)!).filter(Boolean);
   const here = recs.find((r) => r.class === "land" && r.lotArea >= 5000)!;
   const by = (cls: string) => recs.filter((r) => r.class === cls && r.bldgArea > 0 && r.bbl !== here.bbl)
@@ -84,12 +78,19 @@ const km = (a: [number, number], b: [number, number]) => {
   const [A, B, C, D, E] = off;
   const cap = (r: typeof here) => useRentableSf(r, "office");
   s.econ.streetRolls = { ...(s.econ.streetRolls ?? {}) };
-  s.econ.streetRolls[A.bbl] = { ...(s.econ.streetRolls[A.bbl] ?? {}), t: [{ sf: cap(A) * 0.4, rentPsf: 30, startM: 95, endM: 155, use: "office" }] } as never;
+  // (leases and a holding with every field the engine keeps, taken off a building on the street)
+  const lease = Object.values(g.econ.streetRolls).flatMap((r) => r.t).find((t) => t.use === "office")!;
+  const rich = { ...g, cash: 1e9 };
+  let held: any = null;
+  for (const l of rich.listings) { const r = executePurchase(rich, parcels, l.bbl, l.ask, "cash", false, 1); if (!r.err) { held = r.s.holdings[l.bbl]; break; } }
+  s.econ.streetRolls[A.bbl] = { ...(s.econ.streetRolls[A.bbl] ?? {}), t: [{ ...lease, sf: cap(A) * 0.4, rentPsf: 30, startM: 95, endM: 155, use: "office" }] } as never;
   delete s.econ.streetRolls[C.bbl];
-  s.holdings = { ...s.holdings, [E.bbl]: { bbl: E.bbl, tenants: [{ sf: cap(E) * 0.25, rentPsf: 30, startM: 96, endM: 156 }] } as never };
+  s.holdings = { ...s.holdings, [E.bbl]: { ...held, bbl: E.bbl, tenants: [{ ...lease, sf: cap(E) * 0.25, rentPsf: 30, startM: 96, endM: 156 }] } as never };
   const opened = (m: number, use = "office") => [{ m, kind: "delivered", use, sf: 1, floors: 1 }];
   s.propertyLog = { [A.bbl]: opened(90), [B.bbl]: opened(100 - NEW_BUILDING_WINDOW_M - 1), [C.bbl]: opened(92), [D.bbl]: opened(93, "multifamily"), [E.bbl]: opened(94), [here.bbl]: opened(95) } as GameState["propertyLog"];
-  const nb = newBuildings(s, parcels, here.bbl, ["office"]);
+  // (a new object: the engine that answers the screens keeps the copy it was given)
+  const s2 = structuredClone(s); show(s2, parcels);
+  const nb = newBuildings(s2, parcels, here.bbl, ["office"]);
   const a = nb.find((r) => r.bbl === A.bbl), e = nb.find((r) => r.bbl === E.bbl);
   ok("new buildings: one with a roll is listed with its month and its let share", !!a && a.openedM === 90 && Math.abs(a.let - 0.4) < 1e-9, a ? a.openedM + " · " + a.let : "missing");
   ok("new buildings: yours is read from its own tenants", !!e && Math.abs(e.let - 0.25) < 1e-9, e ? String(e.let) : "missing");
@@ -141,23 +142,3 @@ ok("a real run: every sale shown is a deed on the sheet, with the deed's cap", w
 ok("a real run: every new building shown has its opening on record and its let share is its roll's", wrong === 0 && news > 0, news + " rows checked");
 process.exit(fails ? 1 : 0);
 `);
-
-const { build } = await import("esbuild");
-try {
-  await build({
-    entryPoints: [ENTRY], bundle: true, format: "esm", platform: "node", logLevel: "warning",
-    alias: { "@": join(APP, "src") }, loader: { ".css": "empty" },
-    external: ["react", "react-dom", "zustand", "maplibre-gl", "three", "pmtiles"],
-    banner: { js: "globalThis.window = globalThis; globalThis.addEventListener ??= () => {}; globalThis.removeEventListener ??= () => {}; globalThis.document = globalThis.document ?? { addEventListener() {}, removeEventListener() {} };" },
-    outfile: OUT,
-    plugins: [{
-      name: "vite-worker-stub",
-      setup(b) {
-        b.onResolve({ filter: /\?worker/ }, (a) => ({ path: a.path, namespace: "worker-stub" }));
-        b.onLoad({ filter: /.*/, namespace: "worker-stub" }, () => ({ contents: "export default class {}", loader: "js" }));
-      },
-    }],
-  });
-} catch { process.exit(1); }
-const run = spawnSync(process.execPath, [OUT], { stdio: "inherit", cwd: APP });
-process.exit(run.status ?? 1);

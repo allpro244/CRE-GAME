@@ -1,5 +1,4 @@
-// WHAT A PRIVATE HOLDER SELLS FOR (holderFloor.ts; the competitor rebuild,
-// step 5 PR2, design §3.1). Read only: nothing in the month calls it yet.
+// WHAT A PRIVATE HOLDER SELLS FOR (month/holderfloor.rs, month/holdertax.rs).
 //
 // Exact checks on the tax arithmetic: the rate tables by year; the sale's net
 // inverts on every segment (no gain, the recapture slice, above it); the
@@ -9,7 +8,7 @@
 // gets a finite floor, the card says nothing private, and asking changes
 // nothing in the game.
 //
-//   pnpm engine && node test/holder-floor.mjs
+//   node test/holder-floor.mjs
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +19,12 @@ const { loadCity } = await import(join(HERE, "city.mjs"));
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
+
+process.env.BW_SIZE = "town";
+const c = loadCity(0, E.normalizeParcels);
+const P = c.parcels;
+let g = E.firstListings(E.newGame(7919, P), P, c.bbls);
+E.hold(g);
 
 // ------------------------------------------------------------- the tax code
 {
@@ -76,27 +81,23 @@ const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol * Math.max(1, Math.abs
   check(st("institution", "Oak Investment Trust") === "reit" && st("institution", "North Life Assurance") === "corporate", "an investment trust is a REIT; a life office a corporation");
   check(st("local", "Smith & Sons") === "individual" && st("partnership", "X Partners") === "individual" && st("estate", "Y Estate") === "estate",
     "families and partnerships are taxed as people (§701); an estate holds on a stepped-up basis (§1014)");
-  const hc = (kind, name, tier = "small") => E.holderCapital({}, { kind, name, tier });
+  const hc = (kind, name, tier = "small") => E.holderCapital(g, { kind, name, tier });
   check(hc("local", "Smith & Sons") === "private_operator" && hc("local", "Smith & Sons", "major") === "family_office"
     && hc("local", "Ward Family Holdings") === "family_office" && hc("partnership", "X Partners") === "private_operator"
     && hc("developer", "") === "developer_owner"
     && hc("institution", "Z Mutual Trust") === "pension_sma" && hc("institution", "Elm Endowment") === "core_open_end"
     && hc("institution", "Z Investment Trust") === "reit_nontraded",
-    "each holder kind is a row of CAPITAL (holderLife.ts holderCapital: a partnership of named partners is an owner-operator, an endowment core money)");
+    "each holder kind is a row of CAPITAL (month/holderlife.rs holder_capital: a partnership of named partners is an owner-operator, an endowment core money)");
 }
 
 // ------------------------------------------------------------- a town
 {
-  process.env.BW_SIZE = "town";
-  const c = loadCity(0, E.normalizeParcels);
-  const P = c.parcels;
-  let g = E.firstListings(E.newGame(7919, P), P, c.bbls);
   for (let m = 0; m < 6; m++) g = E.advanceQuarter(g, P, c.bbls, c.adjacency);
-  const before = JSON.stringify(g);
+  const before = JSON.stringify(g), held = E.checkpoint(g);
   let n = 0, finite = 0, exemptOk = true, exchOk = true, lockOk = true, cardOk = true, routes = new Set();
   let oneRow = true, estates = 0;
   const deeds = [...(g.listings ?? []).map((l) => l.bbl), ...c.bbls.filter((_, i) => i % 15 === 0)];
-  for (const bbl of deeds) {
+  E.reading(g, () => { for (const bbl of deeds) {
     const rec = E.resolveRec(P, g, bbl);
     if (!rec || rec.class === "land" || !(rec.bldgArea > 0)) continue;
     const h = E.holderOf(g, P, bbl);
@@ -110,7 +111,7 @@ const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol * Math.max(1, Math.abs
     if (h.kind === "estate") { estates++; if (cap !== (E.livesOf(g, h).form === "settled" ? "private_operator" : "family_office")) oneRow = false; }
     if ([f.F, f.K, f.Ftax, f.AB, f.D].every(Number.isFinite) && f.F >= 0 && f.AB >= 0) finite++;
     routes.add(f.route);
-    // F = (K + prepay)/(1 − c): the note's prepayment penalty is a cost of selling (step 8 8.14)
+    // F = (K + prepay)/(1 − c): the note's prepayment penalty is a cost of selling
     if ((f.status === "exempt" || f.status === "reit") && !near(f.F, (f.K + f.prepay) / (1 - f.c))) exemptOk = false;
     // the tax floor sits at or above the untaxed floor; an exchange can only lower it
     if (f.status === "individual" || f.status === "corporate") {
@@ -123,7 +124,7 @@ const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol * Math.max(1, Math.abs
     const text = JSON.stringify(card);
     for (const v of [f.F, f.K, f.Ftax, f.Tdef]) if (v > 1000 && text.includes(String(Math.round(v)))) cardOk = false;
     if ("cash" in card || "F" in card || "K" in card) cardOk = false;
-  }
+  } });
   check(n > 10, `a town at month ${g.month}: ${n} holder deeds read`);
   check(finite === n, `every floor is finite, non-negative, on a non-negative adjusted basis (${finite}/${n})`);
   check(exemptOk, "an exempt holder's floor is its keep, plus any prepayment penalty, grossed up for the cost of selling");
@@ -132,7 +133,7 @@ const near = (a, b, tol = 1e-6) => Math.abs(a - b) <= tol * Math.max(1, Math.abs
   check(cardOk, "the seller's card carries no private number (keep, floor, cash)");
   check(oneRow, `the floor and the mind read one kind of money for every holder (estates by their form: ${estates} read)`);
   check(routes.size >= 2, `more than one route binds across the town (${[...routes].join(", ")})`);
-  check(JSON.stringify(g) === before, "reading the floors writes nothing to the game");
+  check(E.heldText() === held && JSON.stringify(g) === before, "reading the floors writes nothing to the game");
 }
 
 if (bad) { console.log(`\nholder-floor: ${bad} FAILED`); process.exit(1); }

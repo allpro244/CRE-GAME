@@ -6,6 +6,7 @@ December 2026. A study with trials, on the branch `claude/find-town-market`.
 |---|---|
 | 1. `tax`: the later sale owes its tax too | #1994 |
 | 2. `ring`: firms ring firms about buildings | Not yet |
+| Not settled: pension and core funds that never have to sell | #2012 |
 
 **Short answer**
 
@@ -178,7 +179,7 @@ These ran on fewer towns. Without any change, the first ten towns sell 2.9% and 
 ## Not settled
 
 - **Why owners with no plan to sell value town buildings 16% over the market.** This is the larger half of what is left. Office cap rates near 11% in towns, against 7% to 8% in Great City, point the same way.
-- **Pension and core funds that never have to sell.** Real ones return money to clients and rebalance. The register's private institutions do rebalance here (`rebalance_sales`). The firms do not. This looks like the next thing to try.
+- **Pension and core funds that never have to sell.** Real ones return money to clients and rebalance. The register's private institutions do rebalance here (`rebalance_sales`). The firms do not. This looks like the next thing to try. **Done in #2012:** sales in years 31 to 60 rose from 24 to 32 buildings a year (9 of 10 towns), and pension accounts fell from 39% to 31% of the firms' buildings. The largest firm hardly shrank (34% to 32%, could be luck).
 - **No private buyers.** Nobody outside the firms bought a building in any run. Real small markets have many. This is probably why firms reach 95%, but it was not tried.
 - Whether 60 years of `ring` beats `tax` alone.
 - Great City with the trials past year 40, and any size between Town and Great City.

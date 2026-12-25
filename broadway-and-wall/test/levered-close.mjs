@@ -137,7 +137,7 @@ for (const [label, s0] of [["clean sponsor", g], ["shut-out sponsor", marked]]) 
 // closes through the same machinery, and none of them may make net worth.
 for (const [label, s0] of [["clean sponsor", g], ["shut-out sponsor", marked]]) {
   let checked = 0, gained = 0, worst = 0;
-  for (const r of E.livingRivals(s0).filter((x) => x.bbls.length > 0).slice(0, 12)) {
+  for (const r of s0.rivals.filter((x) => x.failedM === undefined && x.bbls.length > 0).slice(0, 12)) {
     const tq = E.takePrivateQuote(s0, parcels, r.id);
     if (!tq?.available) continue;
     const res = E.offerTakePrivate(s0, parcels, tq.firmId, tq.ask * 1.2, "debt");

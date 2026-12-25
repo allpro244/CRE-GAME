@@ -12,7 +12,8 @@
 // lender capital, rival leverage, cap rates, the space market — reads the high
 // rate and answers it. Nothing else is touched.
 //
-//   node test/rate-stress.mjs
+//   node test/rate-stress.mjs                       50 years, 5 seeds
+//   SEEDS=11 YEARS=10 node test/rate-stress.mjs     a short look
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,15 +21,15 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
-const SEEDS = [550991, 12007, 73303, 11, 22];
-const MONTHS = 600;
+const SEEDS = (process.env.SEEDS ?? "550991,12007,73303,11,22").split(",").map(Number);
+const MONTHS = 12 * Number(process.env.YEARS ?? 50);
 const med = (a) => [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) / 2)];
 const pct = (x) => (x * 100).toFixed(1) + "%";
 
 function run(seed, pin) {
   const parcels = JSON.parse(JSON.stringify(P0));
   let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
-  const start = { ...g.econ.stock };
+  const start = { ...g.econ.stock }, rent0 = g.econ.rentIdx.office;
   let starts = 0, lenderFails = 0, rivalFails = 0, peakVac = 0;
   const liveAtStart = g.rivals.length;
   const failedLenders = new Set();
@@ -65,7 +66,7 @@ function run(seed, pin) {
     stockAll: (["office", "retail", "multifamily", "industrial"].reduce((a, k) => a + (e.stock[k] ?? 0), 0))
       / Math.max(1, ["office", "retail", "multifamily", "industrial"].reduce((a, k) => a + (start[k] ?? 0), 0)) - 1,
     vacAvg: vacSum / MONTHS, peakVac,
-    rentReal: (e.rentIdx.office / 62.18) / Math.max(0.1, e.cpi),
+    rentReal: (e.rentIdx.office / rent0) / Math.max(0.1, e.cpi),
     cpi: e.cpi, wage: e.wageIdx, pop: e.population, jobs: e.jobs,
     unemp: e.unemployment, credit: e.creditIdx,
     natUnemp: e.nat?.unemp ?? 0, natInfl: e.nat?.infl ?? 0,

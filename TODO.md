@@ -193,13 +193,13 @@ Done on the branch: a sponsor's successor fund goes on the road for RAISE_M and 
 
 ## Fund follow-ups (2026-11-28, branch `fix2/funds2`: playtest F19 / F10 parity)
 Done on the branch: the GP advance is capped at 15% of commitments and past it the vehicle defaults in kind (fund.ts FUND_BORROW_CAP); rival funds keep a deployment ledger and face the LPs' annual review; JV partners fund their share of a short exit; stale fund tests fixed.
-- [ ] Rival "funds" are the firm itself, and draw a corporate line sized by credit.ts lineSizing (60% total debt / GAV), not capped at 15% of commitments. Seed 11, 180 months: 36 of 171 rival fund reviews had line / fund size above 15% (up to 44%). Splitting a rival's firm and fund books is PARITY_PLAN's Firm record step.
+- [x] A competitor's fund may owe no more on its line than 15% of what its investors committed, as yours may (`firm_line_room`, `fundlimits.rs`; `engine-rs/tests/rival_funds.rs`). Loans on its buildings are outside that, as yours are. Funds raised before there were limits keep none.
 - [ ] No fund-level leverage limit (portfolio LTV) for the player's fund: the seed 12007 bot fund bought 13 deeds on ~$12.9M of debt with $2.5M of equity. A real LPA term; not modelled.
 - [ ] Default is whole-vehicle. Handing back only the bleeding deed needs an unpaid-instalment ledger first (the arrears clock still pays each instalment via monthCF).
 - [ ] The unsolicited approach price is still a die, `q.indicative * rrange(s, 1.0, 1.09)` (portfolio.ts ringer block), against the owner's F7 rule.
-- [ ] Foreign capital waves and land funds carry `uncalled` but no `fundSize`, so the rival LP review leaves them out.
+- [x] A land fund carries its size and what it has put to work, so its investors look at it each year as they do any fund with an end. Foreign money has no end, so that review is not for it.
 - [ ] The rival LP review's paired street baseline was measured on two seeds only (11, 22; 240 months): comps 2428 -> 2542 and 2423 -> 2127, rival buys 3294 -> 3369 and 3097 -> 2782, successor closes 71 -> 86 and 90 -> 76. Every measure moves in opposite directions on the two seeds, which two seeds cannot tell from chaotic divergence. Re-run on 6+ seeds before calling the street unmoved.
-- [ ] An empty rival fund voted off by its LPs has its commitments released and is wound up by the husk rule 24 months after its distributions start; the player's empty fund settles on the spot. Same vote, different wind-up clocks.
+- [x] An empty competitor's fund that its investors vote off winds up that same month, as yours settles on the spot. Already so when it was looked at again (2026-12-25); `engine-rs/tests/rival_funds.rs` now holds it.
 - [ ] A defaulted or failed fund does not block the next raise by itself: `fundRaiseQuote` reads the record (reputation.ts: the fund's multiple and a -30 credit event), not `failed`. Decide whether the record alone is enough.
 - [ ] No test in the suite hits the sponsor-insolvency job branch (sim.ts "A JOB IN THE GROUND IS STILL AN ASSET"). The receiverTakesJob extraction was proven on a forced probe instead (a real job, six months underwater, no line): the same state hash before and after (b8959dc1a1732b9a, seed 9101). A standing test of that branch is worth adding.
 

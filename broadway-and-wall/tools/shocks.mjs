@@ -5,6 +5,7 @@
 //   node tools/shocks.mjs --only supply-office-up50,rates-up300 --seeds 11 --jobs 4
 //   node tools/shocks.mjs --report <dir>                     re-grade saved runs, rewrite SHOCK_TESTS.md
 //   node tools/shocks.mjs --size giant --out <dir> --quiet   another size of town (hamlet, town, city, metro, giant); no report written
+//   ... --resume                                             keep the runs already saved in that folder
 //   ... --player                                             the player owns two buildings a class from the snapshot on, in both twins
 //   node tools/shock-paths.mjs <dir> [<dir> ...]             what moved, year by year, over every town in those folders
 //
@@ -237,7 +238,8 @@ async function childRun() {
   const t0 = Date.now();
   for (let i = 0; i < months; i++) {
     // the shock lands at the snapshot month, before the first month runs on, and is held by its injector after each month
-    if (shock) { shock.inject(g, city, i, ctx, E); E.touched(g); }
+    // (`until`: the months an injector still has something to do; past them the state need not cross to Rust again)
+    if (shock && i < (shock.until ?? Infinity)) { shock.inject(g, city, i, ctx, E); E.touched(g); }
     g = E.advanceMonth(g, city.parcels, bbls, city.adjacency);
     if (g.gameOver) { g = { ...g, gameOver: null, cash: 6e6 }; resurrect++; }
     rows.push(record(E, g, city, shocks, i % 3 === 2 ? snap.sample : null, capRead));
@@ -485,6 +487,8 @@ async function main() {
     let s = ""; p.stdout.on("data", (d) => (s += d));
     p.on("exit", (code) => (code === 0 ? res(s.trim()) : rej(new Error(`${args.join(" ")} exited ${code}`))));
   });
+  // --resume: a run already saved over as many months is kept
+  const saved = (id, sd) => { try { return has("resume") && JSON.parse(readFileSync(join(out, `run-${id}-${sd}.json`), "utf8")).months >= months; } catch { return false; } };
   let failed = 0;
   const pool = async (tasks) => {
     const q = [...tasks]; const done = [];
@@ -497,9 +501,9 @@ async function main() {
   console.log(`shocks: ${shocks.length} · seeds ${seeds.join(",")} · ${months} months after a ${SETTLE_M}-month opening · ${jobs} jobs · out ${out}`);
   await pool(seeds.filter((sd) => has("fresh") || !existsSync(join(out, `snap-${sd}.json`))).map((sd) => ["--run", "snapshot", "--seed", String(sd), "--out", out]));
   // the controls first: a shock defined against its twin's path reads it from disk
-  await pool(seeds.map((sd) => ["--run", "control", "--seed", String(sd), "--out", out, "--months", String(months)]));
+  await pool(seeds.filter((sd) => !saved("control", sd)).map((sd) => ["--run", "control", "--seed", String(sd), "--out", out, "--months", String(months)]));
   const tasks = [];
-  for (const sd of seeds) for (const s of shocks) tasks.push(["--run", s.id, "--seed", String(sd), "--out", out, "--months", String(months)]);
+  for (const sd of seeds) for (const s of shocks) if (!saved(s.id, sd)) tasks.push(["--run", s.id, "--seed", String(sd), "--out", out, "--months", String(months)]);
   await pool(tasks);
   console.log(`all runs in ${((Date.now() - t0) / 60000).toFixed(1)} min`);
   if (has("quiet")) { if (failed) { console.log(`${failed} run(s) FAILED`); process.exitCode = 1; } return; }

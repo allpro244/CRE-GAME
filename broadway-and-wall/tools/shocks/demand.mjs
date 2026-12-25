@@ -51,7 +51,7 @@ function closeFirms(g, E, fids) {
 }
 
 const employer = {
-  id: "demand-employer-leaves", group: "demand", title: "The largest employer leaves",
+  id: "demand-employer-leaves", group: "demand", until: 1, title: "The largest employer leaves",
   what: "The named firm with the most heads closes its local operation at the snapshot. It goes the way a street firm that fails goes (streetRolls.ts `tickFirms`, the dark path): every lease it holds ends, the suites go to make-ready and back on the market, the closure is filed (`streetFailed`, `failedSf`), and it leaves the search queue. The town's books then close it as they close any firm missing from the street (economy.ts `tickFirms`): its heads come off its industry's employment that month, the register lets its earners go, and its supply links lapse. Not written: the replacement — whether new firms form into the gap is the engine's answer.",
   sources: "Plant closures cost a metro about 0.5-1.5 further local jobs per direct job (Moretti 2010 multipliers, run in reverse); office vacancy rises by about the firm's floor; some laid-off households leave, so apartment vacancy rises over 1-2 years; shops follow with a lag.",
   inject(g, city, i, ctx, E) {
@@ -105,7 +105,7 @@ const employer = {
 // Janesville plant (2008) took about 3% of its county's jobs with it.
 const BIG_SHARE = 0.03;
 const employers = {
-  id: "demand-employers-3pct", group: "demand", title: `Employers with ${100 * BIG_SHARE}% of the town's jobs leave`,
+  id: "demand-employers-3pct", group: "demand", until: 1, title: `Employers with ${100 * BIG_SHARE}% of the town's jobs leave`,
   what: `The largest named firms, in order, close at the snapshot until ${100 * BIG_SHARE}% of the town's jobs are gone, each as the largest employer does above.`,
   sources: employer.sources,
   inject(g, city, i, ctx, E) {
@@ -144,7 +144,7 @@ const WAVE_X = Math.pow(1 + WAVE, 1 / WAVE_M) - 1;   // a month, compounding to 
 const ARRIVALS_CORE = 0.5;                          // blackswans.ts ARRIVALS_CORE: the swan's newcomers who want an island flat
 
 const arrivals = {
-  id: "demand-arrivals-30", group: "demand", title: "+30% population over 2 years",
+  id: "demand-arrivals-30", group: "demand", until: WAVE_M, title: "+30% population over 2 years",
   what: `An arrivals wave: ${(100 * WAVE_X).toFixed(2)}% of the register's people a month for ${WAVE_M} months (compounding to +30%), through the arrivals swan's own channel (blackswans.ts \`bsMigPull\`/\`bsArrivals\`, landed by households.ts as renter households across the water looking for work, half of them wanting an island flat). Added on top of the swan tick's value each month, because the tick rewrites it at every month's end.`,
   sources: "Mariel 1980 (+7% of Miami's labour force in months; Card 1990) and the 1990s aliyah (+12% of Israel's population in ~4 years; Friedberg 2001): rents up first (Israel: real rents roughly +10-20% in 1990-92), then home prices, then a building response 1-3 years on; unemployment up briefly, then employment catches up.",
   inject(g, city, i, ctx, E) {
@@ -380,7 +380,7 @@ const online = {
 // unemployment, the committee's cuts, the credit window and the town's exports are the engine's own answers.
 const RECESSION_M = 18, FEAR_C = 0.05, FEAR_K = 0.08, CONF_RHO = 0.85;
 const recession = {
-  id: "demand-recession", group: "demand", title: "A national recession",
+  id: "demand-recession", group: "demand", until: RECESSION_M, title: "A national recession",
   what: `Households' and firms' confidence (econ.nat.dem cc and kc, nation.rs spend_nation) held ${100 * FEAR_C}% and ${100 * FEAR_K}% lower for ${RECESSION_M} months, then released.`,
   sources: "US 2007-10: unemployment 5% to 10%, fed funds 5.25% to 0.25%, prices -37 to -42% (Moody's/RCA CPPI), deal volume about -90% from peak to 2009 (RCA), office vacancy +4 to +5 points and rents -10% (peaks two years after the output trough), CRE loans late 1% to 9% by 2010 (Fed), starts -60%.",
   inject(g, city, i, ctx) {

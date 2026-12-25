@@ -22,7 +22,7 @@ const near = (g, list) => list.includes(g.month - AT);
 function boom(k, up = 0.5) {
   const id = `supply-${k}-up${Math.round(100 * up)}`;
   return {
-    id, group: "supply", title: `+${Math.round(100 * up)}% ${LABEL[k]} stock overnight`,
+    id, group: "supply", until: 1, title: `+${Math.round(100 * up)}% ${LABEL[k]} stock overnight`,
     what: `${Math.round(100 * up)}% more ${LABEL[k]}, finished and empty, on the town's vacant lots (none with a job already on it), best-located lots first, as a boom builds, each at its lot's legal envelope, the last only as tall as the target needs. Unowned, leasing up through the street like any delivery.`,
     sources: "Houston office 1983-87: vacancy to ~30%, effective rents roughly halved, a decade to absorb (Wheaton & Torto); real rent growth ≈ −2 to −3%/yr per point of vacancy over normal (Wheaton-Torto 1988); starts stop until vacancy recovers; values fall more than rents.",
     inject(g, city, i, ctx, E) {
@@ -97,7 +97,7 @@ function boom(k, up = 0.5) {
 
 function loss(k) {
   return {
-    id: `supply-${k}-down20`, group: "supply", title: `−20% ${LABEL[k]} stock lost`,
+    id: `supply-${k}-down20`, group: "supply", until: 1, title: `−20% ${LABEL[k]} stock lost`,
     what: `A fifth of the town's ${LABEL[k]} feet gone overnight (a fire, a wipe-out): buildings spread across the town and its vintages by a hash of their deed, not the player's own. Their tenants mid-lease go looking (streetRolls.ts: a firm is not demolished with its building).`,
     sources: "Scarcity raises rents and cuts vacancy; starts answer 1-3 years after the signal (Wheaton 1999), with overshoot; land in the class's districts rises.",
     inject(g, city, i, ctx, E) {

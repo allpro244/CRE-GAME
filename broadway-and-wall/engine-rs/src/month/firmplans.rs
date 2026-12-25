@@ -483,7 +483,6 @@ type SitesRead = Vec<(u64, crate::fxhash::FxMap<[u64; super::land::PRICE_STRIDE]
 /// The reads of the firms' own empty lots on the last markets made, by market and the lot's numbers, as value.rs LAND_READ
 /// keeps their prices: a firm's review, its bids and its signings all ask for the same ones. It changes no number.
 static SITES_READ: std::sync::Mutex<SitesRead> = std::sync::Mutex::new(Vec::new());
-const SITE_MARKETS_KEPT: usize = 4;
 /// A firm's own lot as the land kernel reads it, with its read (None where the kernel will not take it).
 pub(super) fn site_read_kept(s: &GameState, rec: &ParcelRecord, mk: &crate::land::market::Market) -> Option<(crate::land::market::Rec, std::sync::Arc<LotRead>)> {
     let b = super::land::rec_buf(rec, &s.econ)?;
@@ -496,7 +495,7 @@ pub(super) fn site_read_kept(s: &GameState, rec: &ParcelRecord, mk: &crate::land
     let mut c = SITES_READ.lock().unwrap();
     match c.iter().position(|(g, _)| *g == mk.gen) {
         Some(i) => { c[i].1.insert(key, x.clone()); }
-        None => { if c.len() >= SITE_MARKETS_KEPT { c.remove(0); } c.push((mk.gen, [(key, x.clone())].into_iter().collect())); }
+        None => { if c.len() >= super::value::MARKETS_KEPT { c.remove(0); } c.push((mk.gen, [(key, x.clone())].into_iter().collect())); }
     }
     Some((kr, x))
 }

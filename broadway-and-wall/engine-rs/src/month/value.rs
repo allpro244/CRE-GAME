@@ -35,7 +35,7 @@ pub struct LandPx<'a> {
 static LAND_READ: [std::sync::Mutex<Vec<(u64, crate::fxhash::FxMap<[u64; land::PRICE_STRIDE], (f64, u8)>)>>; 16] = [const { std::sync::Mutex::new(Vec::new()) }; 16];
 /// The markets kept: a step can read the land on more than one econ (a bare one, a scheme's), and a month played ahead
 /// runs beside the next.
-const MARKETS_KEPT: usize = 8;
+pub(super) const MARKETS_KEPT: usize = 8;
 impl<'a> LandPx<'a> {
     pub fn new(e: &'a Econ, m: Option<&'a crate::land::market::Market>) -> LandPx<'a> {
         LandPx { e, cx: m.map(Ctx::new), memo: Default::default() }

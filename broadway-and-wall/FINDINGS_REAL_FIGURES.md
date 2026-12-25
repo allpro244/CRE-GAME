@@ -84,7 +84,7 @@ Ranked by how much a player would feel them. **Confirmed** means both the number
 | 1. Most buildings for sale never sell | #2024. Small towns 25% to 59% sold, Great City 18% to 54%, at 93% and 90% of the first ask |
 | 2. Unemployment the nation does not have | Partly, #1992 and #2013. About 1.9 points are left in small towns and 1.0 in Great City |
 | 3. Missed loan payments every January | #1993 |
-| 4. Offices too cheap to run | Not fixed. The owner's choice |
+| 4. Offices too cheap to run | #2036. 38% to 44% of income in small towns, 37% to 45% in Great City (BOMA: 44%). Office rents rose with it |
 | 5. Too many forced sales | Partly. After #1987 to #1994: Great City 7.7% to 6.0% of sales, down on 5 of 6 maps. Small town 13.0% to 14.6%, could be luck. After #2024 small towns have one more a year, on fewer sales: 20% of sales, from 15% |
 | 6. Hardly any offices get built | Not yet |
 | 7. New loans are small | Not yet |
@@ -127,6 +127,21 @@ Nobody playing, main at `a3a92f9` against the change, seeds 1 to 10 for 25 years
 - **CoStar's measure is not quite this one.** It counts listings withdrawn against all listings, so one that lapses may not count. Real life could be under 72%.
 - **Still off:** a sale takes 3 to 4 months, against 5.6 to 8.6. Four maps cannot show less than 13% luck.
 - Measured with `tools/town-figures.mjs`, which now also gives listings, new loans, office costs and returns by type.
+
+### After office costs from BOMA (#2036, 25 December 2026)
+
+Main at `713e6ef` against the change, the same 14 maps.
+
+| | Town before | After | Luck | Great City before | After | Luck, 4 maps |
+|---|---|---|---|---|---|---|
+| Costs and tax, share of office income | 38.1% | 44.3% | under 1% | 36.9% | 44.5% | 13% |
+| Office rent a foot, inflation removed | $44.7 | $53.1 | 1% | $48.8 | $51.3 | 50% |
+| Office vacancy | 12.0% | 11.2% | 14% | 8.0% | 7.8% | 63% |
+| Office space under way, share of stock | 0.27% | 0.36% | 34% | 0.32% | 0.08% | 75% |
+| Return on offices a year | 10.4% | 10.4% | 96% | 9.6% | 9.1% | 63% |
+
+- The first report's 25% to 28% left out the location adjustment and the manager's fee. With them the share was 37% to 38%.
+- **Rents, on hold by the owner:** up $6.70 a foot over all maps, give or take $3.90. Opening rents are set so a new office pays, and it costs $4.40 more to run. US asking rents averaged about [$33 in 2025](https://www.commercialedge.com/blog/national-office-report/).
 
 ### 1. Most buildings for sale never sell, and those that do sell at the full ask
 - **Game:** 21 to 26% of ordinary listings sell. That comes from quarterly reads, which miss quick sales. A monthly check in three towns found 24, 28 and 53%, or 32% together. The middle sale is at 100% of the first ask.

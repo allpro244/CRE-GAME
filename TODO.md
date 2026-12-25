@@ -48,6 +48,8 @@ Engine needs, found from the screens:
 - [ ] A builder's lot counts as its own money in full when it breaks ground, even with a mortgage on it (`claim_job`, `claimjob.rs`), so it can owe on the lot and on the building together more than either lender would lend. Your construction lender pays the lot's loan off at closing. Theirs should size the equity the same way.
 
 - [x] Three in four buildings for sale never sold, and the rest went at the full ask. Owners now ask a broker first, open over what they believe and come down, and take an offer worth more than waiting (#2024, `ask_plan` and `holding_out` in `negotiation.rs`, `broker_takes` in `bidround.rs`).
+- [x] Offices cost what BOMA found to run, 44% of their income (#2036, `OPEX_CONTROLLABLE` in `tables.rs`). Shops, apartments and sheds are still a judgement with no survey behind it.
+- [ ] Office asking rents are 55% to 60% over the US average, from about 40% before #2036. On hold by the owner.
 - [ ] Forced sales in small towns rose by one a year with it, to 20% of sales (real: 2 to 3%, 20% at the worst). A sale takes 3 to 4 months, against 5.6 to 8.6 in life.
 
 ## How the town reacts to big events (2026-12-25, FINDINGS_SHOCKS.md, measured on `b2f7e2c`)

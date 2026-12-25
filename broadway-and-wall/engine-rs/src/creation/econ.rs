@@ -216,7 +216,9 @@ fn simulate_history(econ: &mut Econ, seed: f64, shell: &GameState) {
     econ.shortIndex = Some(JsNum(short_index_for(n.policy.0, econ.creditIdx.0)));
     econ.rateRegime = sc.rateRegime;
     econ.rateEma = Some(econ.indexRate);
-    econ.riskAsk = sc.riskAsk;
+    // the opening's rents and prices last for decades, so they are struck for a usual year; what bonds ask past one comes in
+    // from the first month (dealview.rs tick_risk_ask)
+    econ.riskAsk = Some(JsNum(0.0));
     econ.bondsUsual = sc.bondsUsual;
     econ.nat = Some(n);
     let mean = |w: &[f64]| w.iter().fold(0.0, |a, x| a + x) / max(1.0, w.len() as f64);

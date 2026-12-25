@@ -1263,6 +1263,7 @@ func _hold(msg: String, m: Dictionary) -> void:
 func _tell_early() -> void:
 	for x in held:
 		var m: Dictionary = x[1]
+		if m.t in ["city", "clear"]: break     # (what follows is of the next town)
 		match str(m.t):
 			"finishes": rising.set_finishes(m.get("items", []))
 			"dyn": rising.set_dyn(m.get("items", []), str(m.get("of", "")))

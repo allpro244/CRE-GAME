@@ -3236,7 +3236,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // A SAVE CARRIES ITS OWN TOWN.
       //
       // Rebuild the town it was played in when the seed (or island) does not
-      // match what is live — same reload choreography as Continue. Its record
+      // match what is live, by the same reload as Continue. Its record
       // says which town that is: the save is read once, by whichever opens it.
       const peek = await peekSave(slot), of = (await saveRecord(slot))?.town, game = get().game;
       if (!peek || !parcels) { toast("That save could not be opened.", "err"); return; }

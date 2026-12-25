@@ -206,6 +206,7 @@ func pose_lift(_n: String) -> float:
 # `exact`: at that very spot, a step aside at most (walk_drop.gd chose it); else on the pavement nearest it
 func begin(c: Node, where: Vector3, exact := false) -> void:
 	city = c
+	things.hero = self
 	var t0 := Time.get_ticks_usec()
 	_load()
 	var t1 := Time.get_ticks_usec()
@@ -253,6 +254,7 @@ func move_to(where: Vector3) -> void:
 func end() -> void:
 	active = false
 	visible = false
+	things.close()
 	line_on = false
 	if speed_fx:
 		speed_fx.visible = false
@@ -291,6 +293,33 @@ const CROWN := {"tree_plane": [5.6, 3.2, 2.5], "tree_plane_y": [4.6, 2.1, 1.8], 
 var crowns := {}          # Vector2i -> [[middle, half as wide, half as tall]]
 var props := {}           # Vector2i -> [[Vector2, r, y0, h]]
 var footway_ref = null    # streets.gd (on_footway), when the city has one
+var things := preload("res://roof_things.gd").new()   # what stands on the roofs near by
+
+
+# Where a building's volume ends for the walker. A designed one's (shell.gd _designed) goes up to its highest point, a crown or
+# a parapet: its roofs lie lower, and what is over the lowest of them is in `things`.
+func roof(x: Dictionary) -> float:
+	if not x.has("m"):
+		return x["y1"]
+	var y = x.get("deck")
+	if y == null:
+		y = minf(float(x["y1"]), deck_of(x["m"]))
+		x["deck"] = y
+	return y if things.here.is_empty() else things.base_of(x["b"]["bbl"], y)
+
+
+# the height of a design's main free roof (mason.gd trays), or of the one it finishes itself
+static func deck_of(m: Dictionary) -> float:
+	var trays: Array = m.get("trays", [])
+	if trays.is_empty():
+		return float(m.get("z", 0.0)) + (float(m["eaves"]) if float(m.get("eaves", 0.0)) > 0.0 else float(m["h"]))
+	var most := 0.0
+	for t in trays: most = maxf(most, (t[2] - t[0]) * (t[3] - t[1]))
+	var z := 0.0
+	for t in trays:
+		if (t[2] - t[0]) * (t[3] - t[1]) > most * 0.3: z = maxf(z, t[4])
+	return float(m.get("z", 0.0)) + z
+
 
 func _build_props() -> void:
 	props.clear()
@@ -455,9 +484,10 @@ func _support(p: Vector3, up := 0.6) -> float:
 	var q := Vector2(p.x, p.z)
 	for i in grid.get(Vector2i(floori(p.x / CELL), floori(p.z / CELL)), []):
 		var x: Dictionary = city.B[i]
-		var top: float = x["y1"]
+		var top := roof(x)
 		if top > best and top <= p.y + up and Geometry2D.is_point_in_polygon(q, x["ring"]):
 			best = top
+	best = things.floor_at(p.x, p.z, p.y + up, best)
 	for e in props.get(Vector2i(floori(p.x / CELL), floori(p.z / CELL)), []):   # stand on a kiosk or a car roof
 		var top: float = float(e[2]) + float(e[3])
 		if top > best and top <= p.y + up and q.distance_to(e[0]) < float(e[1]) * 0.8:
@@ -473,9 +503,16 @@ func _collide() -> Vector3:
 		var moved := false
 		for i in grid.get(Vector2i(floori(q.x / CELL), floori(q.y / CELL)), []):
 			var x: Dictionary = city.B[i]
+			var top := roof(x)
 			if float(x["y1"]) <= pos.y + 0.25 or float(x["y0"]) >= pos.y + HEIGHT:
 				continue
 			var r: PackedVector2Array = x["ring"]
+			if top <= pos.y + 1.0:
+				# at the roof's edge: a crown's wall goes on up from the facade
+				if float(x["y1"]) > top + 0.5 and not Geometry2D.is_point_in_polygon(q, r):
+					top = _lip(q, r, top)
+				if top <= pos.y + 0.25:
+					continue
 			var inside := Geometry2D.is_point_in_polygon(q, r)
 			var best := INF
 			var near := q
@@ -490,10 +527,12 @@ func _collide() -> Vector3:
 					out = Vector2.RIGHT
 				q = near + out * R
 				n = Vector3(out.x, 0, out.y)
-				wall_top = x["y1"]
+				wall_top = top
 				moved = true
 		if not moved:
 			break
+	if pos.y > 2.0:
+		q = things.push(q, pos.y + 0.35, pos.y + HEIGHT, R * 0.9, Vector2(_was.x, _was.z))
 	for e in props.get(Vector2i(floori(q.x / CELL), floori(q.y / CELL)), []):
 		var top: float = float(e[2]) + float(e[3])
 		if top <= pos.y + 0.3 or float(e[2]) >= pos.y + HEIGHT:
@@ -505,6 +544,23 @@ func _collide() -> Vector3:
 			q = e[0] + out * rr
 	pos.x = q.x; pos.z = q.y
 	return n
+
+
+# the top of the wall at the edge of this roof nearest q
+func _lip(q: Vector2, r: PackedVector2Array, deck: float) -> float:
+	var best := INF
+	var near := q
+	for j in r.size():
+		var c := Geometry2D.get_closest_point_to_segment(q, r[j], r[(j + 1) % r.size()])
+		if q.distance_squared_to(c) < best:
+			best = q.distance_squared_to(c); near = c
+	if best > 1.0 or best < 1e-8:
+		return deck
+	var inward := (near - q).normalized()
+	var top := deck
+	for k in [0.15, 0.45, 0.75]:
+		top = maxf(top, things.lip(near.x + inward.x * k, near.y + inward.y * k, deck))
+	return top
 
 
 # nearest wall or roof the segment o -> o + d*len meets: {t, p, n, top} or {}
@@ -532,6 +588,9 @@ func _ray(o: Vector3, d: Vector3, length: float, with_props := false) -> Diction
 					var y := o.y + d.y * t
 					if y >= float(e[2]) and y <= float(e[2]) + float(e[3]):
 						bt = t; best = {"t": t, "p": o + d * t, "n": Vector3.UP, "top": float(e[2]) + float(e[3])}
+		var free: float = things.ray(o, d, bt)
+		if free < bt:
+			bt = free; best = {"t": bt, "p": o + d * bt, "n": Vector3.UP, "top": o.y}
 	var mid := o + d * length * 0.5
 	var o2 := Vector2(o.x, o.z)
 	var d2 := Vector2(d.x, d.z)
@@ -541,12 +600,13 @@ func _ray(o: Vector3, d: Vector3, length: float, with_props := false) -> Diction
 		if box.intersects_segment(o, o + d * length) == null:
 			continue
 		var r: PackedVector2Array = x["ring"]
+		var top: float = roof(x) if with_props else float(x["y1"])      # (a line holds anywhere on the wall)
 		if abs(d.y) > 1e-6:   # roof
-			var t: float = (float(x["y1"]) - o.y) / d.y
+			var t: float = (top - o.y) / d.y
 			if t > 0 and t < bt:
 				var p := o + d * t
 				if Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), r):
-					bt = t; best = {"t": t, "p": p, "n": Vector3.UP, "top": x["y1"]}
+					bt = t; best = {"t": t, "p": p, "n": Vector3.UP, "top": top}
 		for k in r.size():
 			var a: Vector2 = r[k]
 			var e: Vector2 = r[(k + 1) % r.size()] - a
@@ -557,11 +617,11 @@ func _ray(o: Vector3, d: Vector3, length: float, with_props := false) -> Diction
 			var u: float = (a - o2).cross(d2) / den
 			if t > 0 and t < bt and u >= 0 and u <= 1:
 				var y: float = o.y + d.y * t
-				if y >= float(x["y0"]) and y <= float(x["y1"]):
+				if y >= float(x["y0"]) and y <= top:
 					var nn := Vector3(e.y, 0, -e.x).normalized()
 					if nn.dot(Vector3(d.x, 0, d.z)) > 0:
 						nn = -nn
-					bt = t; best = {"t": t, "p": o + d * t, "n": nn, "top": x["y1"]}
+					bt = t; best = {"t": t, "p": o + d * t, "n": nn, "top": top}
 	return best
 
 
@@ -613,6 +673,7 @@ func step(delta: float) -> void:
 		_place_camera(delta, true)
 		_update_fx(delta)
 		return
+	things.look(delta)
 	acc += min(delta, 0.1)
 	var jump_now: bool = _key(KEY_SPACE, "jump", "Space") or (city.has_method("pad_down") and city.pad_down(JOY_BUTTON_A))
 	while acc >= STEP:
@@ -1156,7 +1217,7 @@ func _place_camera(delta: float, snap: bool) -> void:
 func _floor(p: Vector3) -> float:
 	var best := _ground(p)
 	for i in grid.get(Vector2i(floori(p.x / CELL), floori(p.z / CELL)), []):
-		var top: float = city.B[i]["y1"]
+		var top := roof(city.B[i])
 		if top > best and top <= p.y and Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), city.B[i]["ring"]):
 			best = top
 	return best

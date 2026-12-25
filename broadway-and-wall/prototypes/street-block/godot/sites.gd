@@ -398,6 +398,7 @@ func _work(j: Dictionary) -> void:
 			if is_inf(turn): continue
 			j.lifts.append({"az": az, "r0": a[0].distance_to(j.at), "z0": a[1], "turn": turn, "r1": p.distance_to(j.at), "tilt": most[0]})
 		if not j.lifts.is_empty(): break
+	if j.lifts.is_empty(): _hemmed(j)
 	# where it waits: the middle of the widest part it may point to
 	var run := 0; var widest := -1
 	for i in BINS * 2:
@@ -409,6 +410,53 @@ func _work(j: Dictionary) -> void:
 	for i in BINS:
 		if _bin(j.rest_az) == i: j.rest_tilt = j.tilts[i]
 	j.can = widest > 0
+
+
+# A crane hemmed in: none of the usual places is where it may swing. It works in what is open to it then, between any two
+# places there on its own lot: the ground beside the building or the deck, as far apart as they come.
+func _hemmed(j: Dictionary) -> void:
+	var runs := []                       # the directions open to it, each run in one piece
+	var shut := -1
+	for i in BINS:
+		if is_inf(j.tilts[i]): shut = i; break
+	var run := []
+	for k in range(1, BINS + 1):
+		var i := (maxi(shut, 0) + k) % BINS
+		if not is_inf(j.tilts[i]): run.append(i)
+		if (is_inf(j.tilts[i]) or k == BINS) and not run.is_empty():
+			runs.append(run)
+			run = []
+	runs.sort_custom(func(a, b): return a.size() > b.size())
+	for open: Array in runs:
+		var decks := []; var grounds := []       # [direction, metres out]
+		var tilt := 0.0
+		for i in open: tilt = maxf(tilt, j.tilts[i])
+		var reach: float = j.long - 1.0 if j.kind == "flat" else _out(j, tilt)
+		for i in open:
+			var az: float = TAU * i / BINS
+			var r: float = 3.6 * j.scale
+			while r <= reach:
+				var p: Vector2 = j.at + Vector2.from_angle(az) * r
+				if _inside(p, j.plate, 0.9):
+					if not j.has("core") or p.distance_to(j.core[0]) > j.core[1] * 0.75 + 0.8: decks.append([az, r])
+				elif not Geometry2D.is_point_in_polygon(p, j.foot) and _inside(p, j.lot, 0.9): grounds.append([az, r])
+				r += 1.5
+		for from in [grounds, decks]:
+			var most := 2.5
+			var best := []
+			for a in from:
+				for b in decks:
+					var far: float = (Vector2.from_angle(a[0]) * a[1]).distance_to(Vector2.from_angle(b[0]) * b[1])
+					if far > most:
+						most = far
+						best = [a, b]
+			if best.is_empty(): continue
+			var a: Array = best[0]; var b: Array = best[1]
+			var worst := [0.0]
+			var turn := _turn(j.tilts, a[0], b[0], worst)
+			if is_inf(turn): continue
+			j.lifts.append({"az": a[0], "r0": a[1], "z0": 0.3 if from == grounds else float(j.deck), "turn": turn, "r1": b[1], "tilt": worst[0]})
+			return
 
 
 # ------------------------------------------------------------------------------------------------------------- a job
@@ -438,7 +486,7 @@ func raise(bbl: String, d: Dictionary) -> void:
 	if j.has("at"):
 		_fit(j, was)
 		if not was.has("at") or was.at != j.at: _others(j)
-		if not j.can or is_zero_approx(j.long):
+		if not j.can or is_zero_approx(j.long) or j.lifts.is_empty():      # (nowhere to lift from at all: no crane)
 			_no_crane(j)
 	if not j.has("at") and was.has("at") and was.kind != "truck" and _seen(was.at):
 		# taken down: it goes piece by piece
@@ -471,7 +519,7 @@ func _others(j: Dictionary) -> void:
 		var o: Dictionary = jobs[other]
 		if other != j.bbl and o.has("at") and not o.get("going", false) and o.at.distance_to(j.at) < 115.0:
 			_fit(o, o.duplicate())
-			if not o.can: _no_crane(o)
+			if not o.can or o.lifts.is_empty(): _no_crane(o)
 
 
 func drop(bbl: String) -> void:
@@ -845,7 +893,7 @@ func _others_at(j: Dictionary) -> void:
 	for o in jobs.values():
 		if o.has("at") and o.lot[0].distance_to(j.lot[0]) < 160.0:
 			_fit(o)
-			if not o.can: _no_crane(o)
+			if not o.can or o.lifts.is_empty(): _no_crane(o)
 
 
 var _live_due := false

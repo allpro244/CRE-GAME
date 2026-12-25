@@ -22,6 +22,7 @@ town. `world.gd` hands the ground and the street furniture to **`godot/streets.g
 | Kerbside: parked cars (the life step's car models and shader; 6.3 m slots, facing their lane, a cab now and then), pay stations, hydrants (the CC0 file holds a fresh and an aged one side by side; streets.gd splits them), bins, signals with mast arms, signposts, bus stops (a shelter, or a pole on a narrow footway: placed once `loops.gd` knows where the buses wait, `put_stops`), steel corner posts, tactile warning pads at every crossing, subway entrances at stations, benches/planters/bike racks on wide footways, road works now and then | `faces`, `station`, crossings | `_faces`, `_stations`, `_corner_posts`, `put_stops` |
 | What kind of street each is: whole streets joined from the block lines, one character each (planted median, bus lane, bike lane, parked rows, side street); their medians; the asphalt no street uses, as plazas. The traffic reads the same plan | `centerline0/1/2`, `linew`, `faces`, `pavement`, `park` | `street_plan.gd`; `_median`, `_median_items`, `_plazas`, `_plaza_furniture`, `traffic.gd _kerbs` |
 | Open land at the edge of town: meadow over whole blocks, copses, rail fences, streets without city dressing; lawns or meadow along the promenade | `parcels` (how much stands empty round here), `esplanade`, `rail` | `street_plan.gd _thin_out, thin_at, openness`; `_meadow_items`, `_shore_park`, `TOWN_ONLY` |
+| Country roads: a street between open land with no building along it has a gravel shoulder, meadow over its footway and half its trees, and no crosswalks, signals, arrows, bollards, parked cars or bins. All of that is held back and laid the moment the game puts a building beside it | `parcels`, `curb`, `faces`; the game's `dyn` items | `edge_roads.gd`; `_put_at_junction`, `_verges` |
 | Lane paint: red bus lanes with their letters, green bike lanes with a bicycle every 25 m, arrows before the stop lines, hatched boxes where avenues cross, humps. Trench patches, potholes now and then | `faces`, the plan | `_lanes`, `_boxes`, `_lane_kind` |
 | Sidewalk sheds: on some faces of four-floor-plus facades standing on (or within 2.8 m of) the building line, a run of 3.05 m bays from the facade to half a metre short of the kerb: pipe posts with knee braces, hunter-green parapet, pale soffit with a strip light a bay. No trees, lamps or small furniture under them | `faces`, building rings (`W.bidx`) | `_plan_sheds`, `_place_sheds`, `in_shed` |
 | Street vendors: hot-dog carts under blue and yellow umbrellas at avenue corners; green newsstands with magazines on the widest footways (no text) | `faces` (road ≥ 5 m, footway ≥ 3.2 / 3.8 m) | `_plan_vendors` |
@@ -56,6 +57,13 @@ young, each with a LOD; leaf-cluster cards drawn by `godot/foliage.gdshader`; ba
 bark_platanus / bark_brown_02). Sapling Tree Gen is not bundled with Blender 5.3. Godot swaps a part's `paint` for the instance colour (launches), `water` for
 the water shader, the bark and leaves materials per species. Parked cars are the life
 step's (`assets/life`, `blender/life_kit.py`), so there is one car kit.
+
+Parts one walks past (benches, planters, bus shelters, kiosks, signs, the median's beds, ...) come in two: the whole one, and
+`<part>_lod.glb` of a few dozen triangles, which stands for it past `FURN_NEAR` and throws its shadow everywhere (`_lighter`,
+`KIT_LODS`). Plain colours cost nothing: `_merged` puts them all in one surface (`kitpaint.gdshader`), so a part has as many draw
+calls as it has special materials, plus one. Material names that begin with `vary_` take a livery by place, those with `bed_` are
+leaves and petals (`bedding.gdshader`: a planting scheme every 60 m, gone in winter). `poster` is a lit sheet (`poster.gdshader`).
+`tools/kit-lineup.gd` shows any of them close up in seconds; `tools/street-views.gd` takes pictures of a town from exact places.
 
 ## Speed
 

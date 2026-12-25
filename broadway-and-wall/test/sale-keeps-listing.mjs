@@ -25,74 +25,91 @@ const ok = (n, c, d = "") => { console.log(`${c ? "PASS" : "FAIL"}  ${n}${d ? " 
 let g = E.firstListings(E.newGame(4243, parcels), parcels, bbls);
 g = { ...g, cash: 200e6 };
 
-// 1. A PURCHASE: an office building with space on offer and a street book
-let bbl = null, before = null;
-for (let m = 0; m < 36 && !bbl; m++) {
+// 1. A PURCHASE: office buildings with space on offer and a street book
+const mine = [];
+for (let m = 0; m < 36 && !mine.length; m++) {
   g = E.advanceQuarter(g, parcels, bbls, adjacency);
-  for (const li of [...g.listings]) {
-    const rec = E.resolveRec(parcels, g, li.bbl);
-    if (!rec || rec.class === "land" || g.holdings[li.bbl] || !(E.useRentableSf(rec, "office") > 0)) continue;
+  const offered = E.reading(g, () => g.listings.filter((li) => {
     const roll = g.econ.streetRolls?.[li.bbl];
-    if (!roll?.ask?.office || roll.vac?.office === undefined) continue;
+    if (!roll?.ask?.office || roll.vac?.office === undefined || g.holdings[li.bbl]) return false;
+    const rec = E.resolveRec(parcels, g, li.bbl);
+    return rec && rec.class !== "land" && E.useRentableSf(rec, "office") > 0;
+  }));
+  for (const li of offered) {
+    if (mine.length >= 6) break;
+    const roll = g.econ.streetRolls[li.bbl];
     const snap = { ask: structuredClone(roll.ask.office), vac: roll.vac.office };
     const r = E.executePurchase(g, parcels, li.bbl, li.ask, "cash", false, 1);
     if (r.err) continue;
-    g = r.s; bbl = li.bbl; before = snap;
-    break;
+    g = r.s; mine.push({ bbl: li.bbl, before: snap });
   }
 }
-ok("bought an office building with space on offer", !!bbl);
-if (bbl) {
+ok("bought office buildings with space on offer", mine.length > 0, `${mine.length}`);
+for (const { bbl, before } of mine) {
   const h = g.holdings[bbl];
   ok("its asking-rent book came with the deed", h.ask?.office?.a === before.ask.a && h.ask?.office?.c === before.ask.c,
     `street ${before.ask.a} / ${before.ask.c?.toFixed(3)}, now ${h.ask?.office?.a} / ${h.ask?.office?.c?.toFixed(3)}`);
   ok("and the month its space went on offer", h.askVac?.office === before.vac, `street m${before.vac}, now m${h.askVac?.office}`);
-
-  // 2. A SALE TO A FIRM: the player's book and clock go to the street
-  g = E.advanceQuarter(g, parcels, bbls, adjacency);
-  const mine = g.holdings[bbl];
-  const held = { ask: mine?.ask?.office ? { ...mine.ask.office } : null, vac: mine?.askVac?.office, vsf: undefined, ready: 0, empty: 0 };
-  g = E.listForSale(g, parcels, bbl, Math.round(mine.costBasis * 0.8), "marketed").s;
-  let closed = false;
-  for (let m = 0; m < 10 && !closed; m++) {
-    const h2 = g.holdings[bbl];
-    const bids = h2?.sale?.bids;
-    const rivals = E.livingRivals(g).map((r) => r.name);
-    const idx = bids ? bids.findIndex((b) => rivals.includes(b.name) && !b.dropped) : -1;
-    if (idx >= 0) {
-      const r = E.acceptBid(g, parcels, bbl, idx);
-      if (!r.err && r.s.holdings[bbl]?.sale?.offer) {
-        // the book the street will carry is the one last month's pass left (heldBooks)
-        held.ask = g.econ.heldBooks?.[bbl]?.ask?.office ? { ...g.econ.heldBooks[bbl].ask.office } : null;
-        held.vac = g.econ.heldBooks?.[bbl]?.vac?.office;
-        held.vsf = g.econ.heldBooks?.[bbl]?.vsf?.office;
-        held.empty = Math.round(E.useVacantSf(E.resolveRec(parcels, g, bbl), g.holdings[bbl], "office"));
-        held.ready = (g.econ.heldBooks?.[bbl]?.ready ?? []).filter((x) => (x.use ?? "office") === "office" && x.readyM > g.month + 1).reduce((a, x) => a + x.sf, 0);
-        const c = E.acceptSaleOffer(r.s, parcels, bbl, false);
-        if (!c.err) { g = c.s; closed = true; break; }
-      }
-    }
-    g = E.advanceQuarter(g, parcels, bbls, adjacency);
-  }
-  ok("sold it to a firm", closed);
-  console.log(`      at the sale: office on offer ${held.vsf ?? 0} sf since m${held.vac ?? "-"}, ${Math.round(held.ready)} sf being made ready`);
-  if (closed) {
-    g = E.advanceQuarter(g, parcels, bbls, adjacency);
-    const roll = g.econ.streetRolls?.[bbl];
-    ok("the building is back on the street", !!roll);
-    // the street's space on offer is the player's, less what let; the suites in make-ready are not on offer yet
-    // (a suite whose make-ready ends this month, or space under the smallest lettable suite, may be on offer now)
-    ok("the suites being made ready stay off the market", (roll?.vsf?.office ?? 0) <= held.empty - held.ready + 1,
-      `${held.empty} sf empty at the sale, ${Math.round(held.ready)} sf of it being made ready past this month; the street offers ${roll?.vsf?.office ?? 0} sf`);
-    if (held.vac !== undefined) ok("the street's clock carries on from the player's", roll?.vac?.office !== undefined && Math.abs(roll.vac.office - held.vac) < 1,
-      `player's space on offer since m${held.vac}, street's since m${roll?.vac?.office}`);
-    if (held.ask) {
-      // one month of the street's review moves it, but it carries on from the player's book rather than opening at the comps
-      const comps = E.compsFace(g.econ, E.useRentPsfYr(E.resolveRec(parcels, g, bbl), g.econ, "good", "office"), "office");
-      const a = roll?.ask?.office?.a;
-      ok("the street's book carries on from the player's", a !== undefined && Math.abs(Math.log(a / held.ask.a)) < 0.1,
-        `player's ask ${held.ask.a}, street's next month ${a}, the comps ${comps?.toFixed(2)}`);
-    } else console.log("      (the player's book had no office ask to carry)");
-  }
 }
+
+// 2. A SALE TO A FIRM: the player's book and clock go to the street
+g = E.advanceQuarter(g, parcels, bbls, adjacency);
+for (const { bbl } of mine) g = E.listForSale(g, parcels, bbl, Math.round(g.holdings[bbl].costBasis * 0.8), "marketed").s;
+
+/** The building sold today to a firm that bids for it, or null: what the player's book held, and the town a month on. */
+function sellTo(bbl) {
+  // a bid off the campaign's list, or the offer a firm puts in once the call has passed
+  const sale = g.holdings[bbl]?.sale;
+  const rivals = E.livingRivals(g).map((r) => r.name);
+  const idx = sale?.bids ? sale.bids.findIndex((b) => rivals.includes(b.name) && !b.dropped) : -1;
+  if (idx < 0 && !rivals.includes(sale?.offer?.from)) return null;
+  const r = idx >= 0 ? E.acceptBid(g, parcels, bbl, idx) : { s: g };
+  if (r.err || !r.s.holdings[bbl]?.sale?.offer) return null;
+  const c = E.acceptSaleOffer(r.s, parcels, bbl, false);
+  if (c.err) return null;
+  // the book the street will carry is the one last month's pass left (heldBooks)
+  const book = g.econ.heldBooks?.[bbl];
+  return {
+    ask: book?.ask?.office, vac: book?.vac?.office, vsf: book?.vsf?.office ?? 0,
+    empty: Math.round(E.useVacantSf(E.resolveRec(parcels, g, bbl), g.holdings[bbl], "office")),
+    ready: (book?.ready ?? []).filter((x) => (x.use ?? "office") === "office" && x.readyM > g.month + 1).reduce((a, x) => a + x.sf, 0),
+    after: () => E.advanceQuarter(c.s, parcels, bbls, adjacency),
+  };
+}
+
+let sold = 0, clocks = 0, readied = 0;
+for (let m = 0; m < 12 && !(clocks && readied); m++) {
+  for (const { bbl } of mine) {
+    const held = sellTo(bbl);
+    if (!held) continue;
+    // space coming on offer next month starts its own clock, so the clock is read on a sale where none does
+    const still = held.vac !== undefined && held.empty - held.ready - held.vsf <= 1;
+    if (!(still && !clocks) && !(held.ready > 0 && !readied)) continue;
+    sold++;
+    console.log(`      ${bbl} sold in m${g.month}: office on offer ${held.vsf} sf since m${held.vac ?? "-"}, ${Math.round(held.ready)} sf being made ready`);
+    const a = held.after(), roll = a.econ.streetRolls?.[bbl];
+    ok("the building is back on the street", !!roll);
+    if (held.ready > 0) {
+      readied++;
+      // the street's space on offer is the player's, less what let; the suites in make-ready are not on offer yet
+      // (a suite whose make-ready ends this month, or space under the smallest lettable suite, may be on offer now)
+      ok("the suites being made ready stay off the market", (roll?.vsf?.office ?? 0) <= held.empty - held.ready + 1,
+        `${held.empty} sf empty at the sale, ${Math.round(held.ready)} sf of it being made ready past this month; the street offers ${roll?.vsf?.office ?? 0} sf`);
+    }
+    if (still) {
+      clocks++;
+      ok("the street's clock carries on from the player's", roll?.vac?.office !== undefined && Math.abs(roll.vac.office - held.vac) < 1,
+        `player's space on offer since m${held.vac}, street's since m${roll?.vac?.office}`);
+    }
+    // one month of the street's review moves it, but it carries on from the player's book rather than opening at the comps
+    const comps = E.compsFace(a.econ, E.useRentPsfYr(E.resolveRec(parcels, a, bbl), a.econ, "good", "office"), "office");
+    const px = roll?.ask?.office?.a;
+    ok("the street's book carries on from the player's", px !== undefined && held.ask && Math.abs(Math.log(px / held.ask.a)) < 0.1,
+      `player's ask ${held.ask?.a}, street's next month ${px}, the comps ${comps?.toFixed(2)}`);
+  }
+  g = E.advanceQuarter(g, parcels, bbls, adjacency);
+}
+ok("sold to a firm", sold > 0, `${sold}`);
+ok("a sale with the player's space on offer and none joining it", clocks > 0);
+ok("a sale with suites still being made ready", readied > 0);
 process.exit(fails ? 1 : 0);

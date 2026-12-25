@@ -28,7 +28,8 @@ function gift(g, rec) {
     condition: grade, condIdx: E.initialCondIdx(rec, g.month, grade),
     service: 0, stance: 0, plan: 1, svcIdx: 0.55, tenants: [], cfHistory: [],
   };
-  E.genRentRoll(g, rec, h, false, true);
+  E.sync(g);
+  E.genRentRoll(g, rec, h);
   g.holdings[rec.bbl] = h;
   E.clearRivalClaims(g, rec.bbl);
   g.listings = (g.listings ?? []).filter((l) => l.bbl !== rec.bbl);
@@ -36,8 +37,8 @@ function gift(g, rec) {
 }
 
 let g = structuredClone(E.firstListings(E.newGame(4242, parcels, 5_000_000), parcels, bbls));
-const recs = bbls.map((b) => E.resolveRec(parcels, g, b))
-  .filter((r) => r && r.bldgArea > 8000 && r.class === "office" && !E.isCivicLand(g, r.bbl))
+const recs = E.reading(g, () => bbls.map((b) => E.resolveRec(parcels, g, b))
+  .filter((r) => r && r.bldgArea > 8000 && r.class === "office" && !E.isCivicLand(g, r.bbl)))
   .slice(0, 3);
 for (const r of recs) gift(g, r);
 const [a, b] = recs;

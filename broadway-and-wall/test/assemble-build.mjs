@@ -96,7 +96,7 @@ for (const n of [3, 4, 5]) {
   const envelope = {};
   const opening = E.firstListings(E.newGame(7 + n, parcels), parcels, bbls);
   for (const mode of ["all-at-once", "one-at-a-time"]) {
-    let g = { ...opening, cash: opening.cash + 400e6 };
+    let g = { ...opening, cash: opening.cash + 20e9 };
     for (const b of site) g = own(g, b);
 
     const singlePlan = bestPlan(g, biggest);

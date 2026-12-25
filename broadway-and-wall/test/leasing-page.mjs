@@ -16,30 +16,21 @@
 // useSyncExternalStore with the SERVER snapshot, which zustand wires to the
 // store's initial state (game: null), so the entry hands the renderer the live
 // snapshot instead — otherwise every page renders the start menu's world.
-import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { runPage } from "./page-render.mjs";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const APP = join(HERE, "..");
-const ENTRY = join(HERE, ".leasing-page.tsx");
-const OUT = join(HERE, ".leasing-page.mjs");
-
-writeFileSync(ENTRY, String.raw`
+await runPage("leasing-page", String.raw`
 import React from "react";
 import { renderToString } from "react-dom/server";
-import { useStore } from "@/state/store";
 import { LeasingPage } from "@/ui/panels/LeasingPage";
 import { PortfolioPage } from "@/ui/panels/PortfolioPage";
+import { openViewOn } from "@/ui/deskView";
 import { occRead, occLabel } from "@/ui/panels/shared";
-import { portfolioOccupancy } from "@/engine/leasing";
-import { newGame, advanceMonth, firstListings } from "@/engine/sim";
-import { executePurchase } from "@/engine/actions";
-import { normalizeParcels } from "@/engine/mix";
-import { resolveRec } from "@/engine/value";
-import { loiNeedsPrincipal } from "@/engine/leasing";
 import { makeCity, PROCEDURAL, REFERENCE_SEED } from "@/citygen/index.mjs";
+import { E, show } from "game";
+import { portfolioOccupancy, loiNeedsPrincipal } from "@/iface/gen/leasing";
+import { resolveRec } from "@/iface/gen/value";
+
+const { advanceMonth, executePurchase, firstListings, newGame, normalizeParcels } = E;
 
 const built = makeCity(PROCEDURAL, REFERENCE_SEED, {});
 normalizeParcels(built.parcels);
@@ -66,6 +57,7 @@ if (bought < 2) { console.log("FAIL  could not buy two office buildings"); proce
 const h0 = Object.values(g.holdings).find((h) => h.tenants.length);
 if (!h0) { console.log("FAIL  no tenants on the book"); process.exit(1); }
 h0.tenants[0].endM = g.month + 7;
+E.touched(g);
 
 // TWO RENDERS, ONE LETTER EACH. A renewal is engineered (the roll above), so
 // it arrives on the clock; a new-lease letter depends on traffic. Each is
@@ -76,55 +68,60 @@ const liveOn = (kind: "renewal" | "new") => g.lois.find((l) => loiNeedsPrincipal
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
 let fails = 0;
 const ok = (name: string, cond: boolean) => { console.log((cond ? "PASS  " : "FAIL  ") + name); if (!cond) fails++; };
-const origUses = React.useSyncExternalStore;
-(React as any).useSyncExternalStore = (sub: any, get: any) => origUses(sub, get, get);
-const renderLeasing = () => { useStore.setState({ game: g, parcels } as any); return renderToString(<LeasingPage />); };
+const renderLeasing = (view: string) => { show(g, parcels); openViewOn("leasing", view); return renderToString(<LeasingPage />); };
 
 let renewal: any = null;
 for (let m = 0; m < 12 && !renewal; m++) { g = advanceMonth(g, parcels, bbls, adjacency); renewal = liveOn("renewal"); }
 ok("a renewal letter arrived to test against", !!renewal);
 if (renewal) {
-  const html = renderLeasing();
+  const html = renderLeasing("letters");
   console.log("month " + g.month + ": renewal from " + renewal.name + " is live");
-  ok("a letters section renders on Leasing", html.includes("On your desk ·"));
+  const tab = html.replace(/<!-- -->/g, "").match(/LOIs[^0-9]{0,80}?(\d+)/)?.[1];
+  ok("the LOIs tab counts them (" + tab + ")", Number(tab) === g.lois.filter((l) => loiNeedsPrincipal(g, l)).length);
   ok("the renewal from " + renewal.name + " is listed on Leasing", html.includes(esc(renewal.name)));
-  ok("the renewal carries the RENEWAL chip", html.includes("chip-renewal"));
+  ok("the renewal carries the RENEWAL chip", /Renew/.test(html));
 }
 let loi: any = null;
 for (let m = 0; m < 48 && !loi; m++) { g = advanceMonth(g, parcels, bbls, adjacency); loi = liveOn("new"); }
 ok("a new-lease LOI arrived to test against", !!loi);
 if (loi) {
-  const html = renderLeasing();
+  const html = renderLeasing("letters");
   console.log("month " + g.month + ": new-lease letter from " + loi.name + " is live (" + g.lois.filter((l) => loiNeedsPrincipal(g, l)).length + " on the desk)");
   ok("the LOI from " + loi.name + " is listed on Leasing", html.includes(esc(loi.name)));
-  ok("the cards carry their actions", html.includes(">Accept<") || html.includes("Take their final"));
+  ok("the cards carry their actions", />Sign(, |<)/.test(html.replace(/<!-- -->/g, "")) && html.includes(">Decline<"));
 }
 
-// SERVICE AND CAPITAL CARRY THEIR NUMBERS ON THE ROW: what each choice costs
-// against the one in force, and the reads (tenants' score, condition).
+// SERVICE AND UPKEEP CARRY THEIR NUMBERS ON THE ROW of a building that is run apart from the firm's standard: the
+// tenants' rating and the condition, out of 100. A building run as the rest are has no row.
 {
-  const html = renderLeasing();
-  const scores = [...html.matchAll(/ops-score[^>]*>(\d+)(?:<!-- -->)?\/100</g)].map((m) => m[1]);
-  console.log("row scores (service, condition per building): " + scores.join(", ") + (scores.length ? "" : " — markup: " + (html.match(/ops-score[^<]*<[^<]*/)?.[0] ?? "none")));
-  ok("each row shows service and condition as a number out of 100", scores.length >= 2 && scores.length % 2 === 0);
+  const plain = renderLeasing("policy");
+  ok("no building is an exception yet", plain.includes("Exceptions, ") && !plain.includes("ops-score"));
+  for (const h of Object.values(g.holdings)) h.service = 1;
+  g = { ...g }; E.touched(g);
+  const scores = [...renderLeasing("policy").replace(/<!-- -->/g, "").matchAll(/ops-score[^>]*>(Tenant rating|Condition) (\d+)\/100/g)].map((m) => m[1] + " " + m[2]);
+  console.log("row scores: " + scores.join(", "));
+  ok("each row shows service and condition as a number out of 100", scores.length === 2 * Object.keys(g.holdings).length);
+  for (const h of Object.values(g.holdings)) h.service = 0;
+  g = { ...g }; E.touched(g);
 }
 
-// THE TEAM CARD: one concession limit for the firm and the year's scorecard.
+// THE TEAM CARD: one set of limits for the firm and the year's scorecard.
 // Off auto it says so; on auto, after a year, it prints what the team signed.
 {
-  const html = renderLeasing();
-  ok("the auto-lease card renders with the firm's concession limit", html.includes("Auto-lease · your team answers") && html.includes("Concessions") && html.includes(">Lean<") && html.includes(">Generous<"));
+  const plain = (h: string) => h.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+  const n = Object.keys(g.holdings).length, off = plain(renderLeasing("policy"));
+  ok("the auto-lease card renders with the firm's limits", off.includes("Auto-lease, 0 of " + n + " buildings") && ["Free rent", "TI", "Rent floor", "Size limit"].every((x) => off.includes("|" + x + "|")) && off.includes("Last 12 mo|none"));
   for (const h of Object.values(g.holdings)) h.autoLease = true;
+  E.touched(g);
   for (let m = 0; m < 12; m++) g = advanceMonth(g, parcels, bbls, adjacency);
-  const after = renderLeasing();
-  const settled = (g.autoLeaseLog ?? []).length;
-  const card = (after.match(/Last 12 months:[\s\S]*?<\/div>/)?.[0] ?? "").replace(/<[^>]+>/g, "").replace(/&#x27;/g, "'");
-  console.log("a year on auto: " + settled + " letter(s) settled by the team" + (card ? " — " + card : ""));
-  ok("the scorecard prints the team's year", settled ? after.includes("Last 12 months:") : after.includes("Nothing settled in the last twelve months"));
+  const settled = (g.autoLeaseLog ?? []).length, on = plain(renderLeasing("policy")), card = on.match(/Last 12 mo\|([^|]*)/)?.[1] ?? "";
+  console.log("a year on auto: " + settled + " letter(s) settled by the team: " + card);
+  const said = [/(\d+) signed/, /(\d+) declined/, /(\d+) walked/, /(\d+) referred/].reduce((a, r) => a + Number(card.match(r)?.[1] ?? 0), 0);
+  ok("the scorecard prints the team's year", on.includes("Auto-lease, " + n + " of " + n + " buildings") && settled > 0 && said === settled);
 }
 
 // THE PORTFOLIO PAGE AGREES WITH THE TOP BAR. Same store, same game.
-useStore.setState({ game: g, parcels } as any);
+show(g, parcels);
 const book = renderToString(<PortfolioPage />);
 const po = portfolioOccupancy(g, parcels);
 ok("the book has a lettable foot to measure", !!po);
@@ -140,27 +137,3 @@ if (po) {
 }
 process.exit(fails ? 1 : 0);
 `);
-
-// The API rather than the CLI, for one plugin: Vite's `?worker&inline`
-// imports (the sim and town workers) mean nothing to esbuild, and the page
-// never starts a worker under renderToString, so each resolves to an empty
-// class. The CLI cannot express that; it failed the whole harness instead.
-const { build } = await import("esbuild");
-try {
-  await build({
-    entryPoints: [ENTRY], bundle: true, format: "esm", platform: "node", jsx: "automatic", logLevel: "warning",
-    alias: { "@": join(APP, "src") }, loader: { ".css": "empty" },
-    external: ["react", "react-dom", "zustand", "maplibre-gl", "three", "pmtiles"],
-    banner: { js: "globalThis.window = globalThis; globalThis.addEventListener ??= () => {}; globalThis.removeEventListener ??= () => {}; globalThis.document = globalThis.document ?? { addEventListener() {}, removeEventListener() {} }; globalThis.location ??= { search: \"\", href: \"\", hash: \"\" };" },
-    outfile: OUT,
-    plugins: [{
-      name: "vite-worker-stub",
-      setup(b) {
-        b.onResolve({ filter: /\?worker/ }, (a) => ({ path: a.path, namespace: "worker-stub" }));
-        b.onLoad({ filter: /.*/, namespace: "worker-stub" }, () => ({ contents: "export default class {}", loader: "js" }));
-      },
-    }],
-  });
-} catch { process.exit(1); }
-const run = spawnSync(process.execPath, [OUT], { stdio: "inherit", cwd: APP });
-process.exit(run.status ?? 1);

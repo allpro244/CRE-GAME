@@ -61,6 +61,7 @@ import { fundSplitOf } from "@/iface/gen/fund";
 import { fundName } from "@/ui/kit/Owner";
 import { leaseOutlook, lookingFor } from "@/iface/gen/streetRolls";
 import { planSpec } from "@/iface/gen/types";
+import { gaAddedYr } from "@/iface/gen/sim";
 import { outlookLine } from "./read";
 import { useVacantSf, renewalIntent, minLettableSf } from "@/iface/gen/leasing";
 import { useRentableSf, flatsRollPsf, flatsMarkPsf, landRead } from "@/iface/gen/value";
@@ -460,7 +461,9 @@ function BuiltTable({ memo, ip, rec, px }: { memo: ReturnType<typeof readMemo>; 
   const emptyFrom = comm ? game.econ.streetRolls?.[memo.bbl]?.vac?.[comm] : undefined;
   const emptyM = emptyFrom !== undefined ? game.month - emptyFrom : 0;
   // PARTS PAST THEIR LIFE, at what the building's own page will ask to replace them (capplan.ts partSchedule, this month)
-  const due = ip.h ? partSchedule(game, rec, ip.h, 0, 0) : [];
+  const parts = ip.h ? partSchedule(game, rec, ip.h, 0, 2) : [], due = parts.filter((r) => r.m <= game.month);
+  // and those that wear out in the two years after: a lobby due now was $61K, and its roof and systems $129K more five months on
+  const soon = parts.filter((r) => r.m > game.month), partWords = (x: typeof parts) => capFirst(x.map((r) => (PART_LABEL[r.part] ?? r.label).toLowerCase()).join(", "));
   // the upkeep your firm pays from the month after closing, as the building's own page has it (Bench.tsx planYr)
   const upkeep = ip.h ? capPlanBillMo(replacementCost(rec, game.econ), condWear(rec, game.month), planSpec(ip.h.plan).mult) * 12 : 0;
   // months a lease already gave away: the NOI above counts them as paid
@@ -481,8 +484,10 @@ function BuiltTable({ memo, ip, rec, px }: { memo: ReturnType<typeof readMemo>; 
         {memo.waltYrs !== null && <tr><td><Gloss term="WALT" /></td><td className="n">{memo.waltYrs.toFixed(1)} yr</td><td /><td /></tr>}
         {ip.h && <tr><td>Vacant</td><td className="n">{vac > 0.5 ? `${sf(Math.round(vac))}${emptyM > 0 ? `, ${emptyM} mo` : ""}` : "None"}</td><td className="n" colSpan={2}>{look && look.firms > 0 ? (outlook ? outlookLine(outlook, comm!) : `${look.firms} tenant${look.firms === 1 ? "" : "s"} seeking ${comm}`) : look ? `No ${comm} tenants looking` : ""}</td></tr>}
         {remnant >= 1 && vac <= 0.5 && <tr><td>Unleasable remnant</td><td className="n">{sf(Math.round(remnant))}</td><td /><td /></tr>}
-        {due.length > 0 && <tr><td>Replacements due now</td><td className="n pf-bad">{usd(due.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{capFirst(due.map((r) => (PART_LABEL[r.part] ?? r.label).toLowerCase()).join(", "))}</td></tr>}
+        {due.length > 0 && <tr><td>Replacements due now</td><td className="n pf-bad">{usd(due.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(due)}</td></tr>}
+        {soon.length > 0 && <tr><td>Due within 2 yr</td><td className="n pf-bad">{usd(soon.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(soon)}, from {monthLabel(soon[0].m)}</td></tr>}
         {upkeep > 0 && <tr><td>Upkeep</td><td className="n">{usd(upkeep)}/yr</td><td className="n" colSpan={2}>From closing, not in NOI</td></tr>}
+        {ip.h && px > 0 && <tr><td>Added G&A</td><td className="n">{usd(gaAddedYr(px))}/yr</td><td className="n" colSpan={2}>Your staff, not in NOI</td></tr>}
         {free > 0 && <tr><td>Free rent left</td><td className="n pf-bad">{usd(free)}</td><td className="n" colSpan={2}>To {monthLabel(freeTo)}, not yet taken off NOI</td></tr>}
         {yearShare >= 0.01 && <tr><td>Expiring in 12 mo</td><td className="n pf-bad">{Math.round(yearShare * 100)}% of rent</td><td /><td /></tr>}
         {ending.map((e) => (

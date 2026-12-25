@@ -381,6 +381,8 @@ export declare function portfolioPropertyMonthlyCF(s: GameState, parcels: Parcel
  * one number `advanceMonth` charges as G&A and the top bar subtracts — see the
  * long note where the tick charges it.
  */
+/** What a building bought at this price adds to the firm's own G&A, a year. */
+export declare function gaAddedYr(price: number): number;
 export declare function firmOverheadMonthly(s: GameState, parcels: ParcelTable): number;
 export declare function portfolioMonthlyCF(s: GameState, parcels: ParcelTable): number;
 /** The free rent in this month's cash flow, your share: `mo` what the month is short by, `left` the rent still to be let off, `until` the month it all ends. */

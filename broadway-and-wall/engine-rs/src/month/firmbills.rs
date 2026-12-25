@@ -99,8 +99,11 @@ fn service(s: &GameState, r: &Rival, rows: &[&CityLoan], mut breakdown: Option<&
     if lb > 0.0 { interest += (lb * line_rate(s, r, Some(rows))) / 100.0 / 12.0; }
     (interest, amort)
 }
+/// The asset managers, a year, for property worth this much: what a purchase adds to the firm's own G&A (the buying page
+/// says it before the offer).
+pub fn ga_added_yr(price: f64) -> f64 { 0.0028 * price }
 /// firmOverheadAnnual (types.ts): the office and the asset managers.
-pub fn firm_overhead_annual(cost_idx: f64, gav: f64) -> f64 { 60_000.0 * cost_idx + 0.0028 * gav }
+pub fn firm_overhead_annual(cost_idx: f64, gav: f64) -> f64 { 60_000.0 * cost_idx + ga_added_yr(gav) }
 /// holderFloor.ts cpiAt: CPI-U at a (fractional) year, log-interpolated.
 pub fn cpi_at(y: f64) -> f64 {
     let (ys, cs) = (T::CPI_U_YEAR, T::CPI_U_VAL);

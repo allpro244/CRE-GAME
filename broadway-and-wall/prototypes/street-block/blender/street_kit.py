@@ -276,6 +276,27 @@ def noparking():
     p.save("noparking")
 
 
+def busstop():
+    """a bus stop's pole where there is no room for a shelter: a blue flag with a white bus on it, read from both ways
+    along the kerb (+y is the street), and a timetable below"""
+    reset()
+    pole = mat("pole", (0.4, 0.4, 0.38), 0.5, 0.6)
+    blue = mat("signblue", (0.02, 0.09, 0.34), 0.4)
+    white = mat("signwhite", (0.85, 0.85, 0.83), 0.4)
+    p = Part()
+    p.cyl(pole, (0, 0, 1.45), 0.04, 2.9, 8)
+    p.box(blue, (0, 0.32, 2.5), (0.03, 0.52, 0.66))
+    for x in (-0.018, 0.018):
+        p.box(white, (x, 0.32, 2.58), (0.006, 0.36, 0.2))      # the bus: its body,
+        p.box(blue, (x * 1.2, 0.32, 2.61), (0.006, 0.3, 0.07))    # its windows
+        for y in (0.22, 0.42):
+            p.cyl(white, (x, y, 2.46), 0.035, 0.006, 10, "X")   # and wheels
+        p.box(white, (x, 0.32, 2.3), (0.006, 0.4, 0.05))
+    p.box(white, (0.05, 0, 1.45), (0.02, 0.26, 0.4))
+    p.box(blue, (0.062, 0, 1.6), (0.006, 0.26, 0.08))
+    p.save("busstop")
+
+
 def sign():
     reset()
     pole = mat("pole", (0.5, 0.5, 0.48), 0.5, 0.6)
@@ -1682,5 +1703,5 @@ def park_garden():
 
 
 park_garden()
-bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); chainlink(); cellardoor(); ventgrate(); utilitycover(); tyre(); pallet(); shopcart(); rubble(); plazaplanter(); granitebench(); sculptures(); weeds(); grassmat(); mattress(); tyrepile(); slab(); street_trees()
+bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); busstop(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); chainlink(); cellardoor(); ventgrate(); utilitycover(); tyre(); pallet(); shopcart(); rubble(); plazaplanter(); granitebench(); sculptures(); weeds(); grassmat(); mattress(); tyrepile(); slab(); street_trees()
 print("KIT done ->", OUT)

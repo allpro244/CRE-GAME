@@ -87,6 +87,7 @@ pub mod households;
 pub mod leasedesk;
 pub mod credit;
 pub mod loc;
+pub mod loantest;
 pub mod playerloans;
 pub mod playerquote;
 pub mod networth;

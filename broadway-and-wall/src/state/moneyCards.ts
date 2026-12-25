@@ -1,7 +1,8 @@
 /**
  * WHAT HAPPENED TO THE PLAYER'S MONEY SINCE THE LAST MONTH ON SCREEN, one card an event: a seller took an offer, a
- * contract is in its last month or ran out, a loan is about to fail a test that takes cash, and a test took it. All of
- * these were a line of news or a row on the map's list, and $422K went that way unseen (Dec 2026 click count).
+ * contract is in its last month or ran out, a building you were bargaining for went to someone else, a loan is about to
+ * fail a test that takes cash, a test took it, a tax-free swap ran out, and investors ended your fund. All of these were a
+ * line of news or a row on the map's list, and $422K went that way unseen (Dec 2026 click count).
  *
  * Told by comparing two months on screen, so a card comes once and a loaded save brings none. A move the player makes
  * is not an event: what it changes is taken in without a word. ui/panels/MoneyCards.tsx draws them.
@@ -9,26 +10,35 @@
 import type { GameState, Loan } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import { ownedHoldingValue } from "@/iface/gen/value";
-import { contractLastM, loanTests, moneyStops, BIG_PAYDOWN, POOL, type LoanTest } from "@/state/moneyAhead";
+import { swapTaxLeft } from "@/shared/tax";
+import { contractLastM, loanTests, moneyStops, worthSaying, BIG_PAYDOWN, POOL, type LoanTest } from "@/state/moneyAhead";
+import { addLines, monthLines, saidLines } from "@/state/monthNews";
 import { settleReads } from "@/state/nativeReads";
 import { useStore } from "@/state/store";
 import { placeName } from "@/ui/placeName";
-import { usdSigned } from "@/ui/format";
+import { usd, usdSigned } from "@/ui/format";
 
 type Contract = { price: number; deposit: number; seller: string; closeM: number };
 export type MoneyCard = { key: string; m: number; bbl: string } & (
   | ({ kind: "signed" } & Contract) | ({ kind: "last" } & Contract)
   | { kind: "expired"; price: number; deposit: number; seller: string }
   | { kind: "test"; test: LoanTest; next: boolean }
-  | { kind: "paid"; paid: number });
-/** A line for Open items that holds for the month it is about (`m`). */
-export interface MonthNote { key: string; m: number; title: string; sub?: string }
+  | { kind: "paid"; paid: number }
+  | { kind: "outbid"; firm: string; price: number; yours: number }
+  /** A 1031 exchange that ran out: the tax taken, and what was left to buy. */
+  | { kind: "swap"; what: string; tax: number; bought: number; needed: number }
+  /** `wound`: the fund is over and its cash paid out; else its investors only stopped it from buying. */
+  | { kind: "fund"; wound: boolean; why: "review" | "default" | "life"; size: number; called: number; paid: number; lp: number; marked: boolean });
+/** A line for Open items that holds for the month it is about (`m`), or to the month after it (`stay`: gone from the state, so nothing else would say it). */
+export interface MonthNote { key: string; m: number; title: string; sub?: string; bbl?: string; stay?: boolean }
+export const noteShows = (n: MonthNote, month: number): boolean => n.m === month || (!!n.stay && n.m === month - 1);
 
 type Loans = Map<string, { originM: number; paid: number }>;
-export interface Facts { seed: number; month: number; cash: number; talks: NonNullable<GameState["talks"]>; loans: Loans; band?: string }
+export interface Facts { seed: number; month: number; cash: number; talks: NonNullable<GameState["talks"]>; loans: Loans; band?: string;
+  exchanges: GameState["exchanges"]; lois: GameState["lois"]; fund: GameState["fund"] }
 const loanFacts = (l: Loan) => ({ originM: l.originM, paid: l.curedPaid ?? 0 });
 export const factsOf = (g: GameState): Facts => ({
-  seed: g.seed, month: g.month, cash: g.cash, talks: g.talks ?? {}, band: g.reputation?.band,
+  seed: g.seed, month: g.month, cash: g.cash, talks: g.talks ?? {}, band: g.reputation?.band, exchanges: g.exchanges ?? [], lois: g.lois ?? [], fund: g.fund,
   loans: new Map(Object.entries(g.holdings).flatMap(([b, h]) => (h.loan ? [[b, loanFacts(h.loan)] as const] : []))),
 });
 
@@ -50,7 +60,32 @@ export function eventsBetween(a: Facts, g: GameState): MoneyCard[] {
     const paid = (h.loan.curedPaid ?? 0) - was.paid;
     if (paid > BIG_PAYDOWN * Math.max(1, a.cash)) out.push({ key: `paid:${bbl}:${m}`, kind: "paid", m, bbl, paid });
   }
+  for (const b of g.beaten ?? []) if (b.m > a.month && b.m <= m)
+    out.push({ key: `outbid:${b.bbl}:${b.m}`, kind: "outbid", m: b.m, bbl: b.bbl, firm: b.firm, price: b.theirs, yours: b.yours });
+  for (const ex of a.exchanges) {
+    const tax = swapTaxLeft(ex);
+    if (ex.deadlineM < m && tax > 0) out.push({ key: `swap:${ex.what ?? ""}:${ex.deadlineM}`, kind: "swap", m: ex.deadlineM + 1, bbl: "", what: ex.what ?? "", tax, bought: ex.replaced ?? 0, needed: ex.minPrice });
+  }
+  const f = a.fund;
+  if (f && !f.settled) {
+    const over = (g.fundHistory ?? []).find((x) => x.raisedM === f.raisedM), now = g.fund?.raisedM === f.raisedM ? g.fund : undefined;
+    const stopped = now?.lpEndedM !== undefined && f.lpEndedM === undefined;
+    if (over) out.push({ key: `fund-over:${f.raisedM}`, kind: "fund", m: over.closedM, bbl: "", wound: true, size: over.size, called: over.called, paid: over.distributed, lp: over.lpDistributed ?? over.distributed,
+      marked: !!now?.failed, why: now?.defaultM !== undefined ? "default" : (now ?? f).lpEndedM !== undefined ? "review" : "life" });
+    else if (stopped) out.push({ key: `fund-stop:${f.raisedM}`, kind: "fund", m: now!.lpEndedM!, bbl: "", wound: false, why: "review", size: now!.size, marked: false, called: now!.called, paid: now!.distributed, lp: now!.distributed });
+  }
   return out;
+}
+
+/** Letters to you that ran out unanswered since `a`. One your leasing team answers, or a counter still out, is not yours to miss. */
+export function lapsedLetters(a: Facts, g: GameState, addr: (bbl: string) => string): MonthNote[] {
+  const auto = (l: GameState["lois"][number]) => {
+    const h = g.holdings[l.bbl];
+    return !l.referred && !!(h?.autoLease ?? (l.kind === "prelease" && (g.autoLeaseNew ?? Object.values(g.holdings).some((x) => x.autoLease))));
+  };
+  return a.lois.filter((l) => l.expiresM <= g.month && l.awaitM === undefined && !!g.holdings[l.bbl] && !g.lois.some((x) => x.id === l.id) && !auto(l))
+    .map((l) => ({ key: `lapsed:${l.id}`, m: g.month, stay: true, bbl: l.bbl,
+      title: `${l.name} ${l.kind === "renewal" ? "renewal offer" : "LOI"} lapsed at ${addr(l.bbl)}`, sub: `Not answered by ${monthLabel(l.expiresM - 1)}` }));
 }
 
 /** The cards for tests ahead: one when a test is first seen to fail, one in the month before it. */
@@ -97,9 +132,13 @@ function look(): void {
   // a month, or some, went by in this game (a load clears `prevForDigest`)
   const passed = !!was && was.seed === g.seed && g.month > was.month && !!prevForDigest && prevForDigest.seed === g.seed && !g.spectator && !g.gameOver;
   const same = was?.seed === g.seed && was.month === g.month;
-  if (!passed && !same) { keys = values = null; useStore.setState({ moneyCards: [], monthNotes: [] }); }
+  if (!passed && !same) { keys = values = null; saidLines(monthLines()); useStore.setState({ moneyCards: [], monthNotes: [] }); }
   if (passed) {
-    show(eventsBetween(was, g));
+    const events = eventsBetween(was, g), lapsed = lapsedLetters(was, g, address);
+    show(events);
+    addLines([...events.flatMap((c) => (c.kind === "swap" ? [`${usd(c.tax)} capital gains tax paid, 1031 exchange${c.what ? ` for ${c.what}` : ""} closed`]
+      : c.kind === "fund" ? [c.wound ? "Your fund has ended" : "Investors ended your fund's buying"] : [])), ...lapsed.map((n) => n.title)]);
+    if (lapsed.length) useStore.setState((st) => ({ monthNotes: [...st.monthNotes, ...lapsed] }));
     if (was.band && facts.band && was.band !== facts.band) {
       const m = g.month, title = `Investor record: ${was.band} to ${facts.band}`;
       const sub = g.reputation?.of ? `Rank ${g.reputation.rank} of ${g.reputation.of}` : undefined;
@@ -109,7 +148,7 @@ function look(): void {
   }
   if (g.spectator || g.gameOver) return;
   const on = () => useStore.getState().game === g;
-  void settleReads(() => loanTests(g, parcels), on).then((tests) => {
+  void settleReads(() => loanTests(g, parcels).filter(worthSaying), on).then((tests) => {
     if (!tests) return;
     // (a loan taken this month is told next month, not as it is signed; a month whose answers never came leaves
     // `keys` as they were, and the next one tells what is new since)

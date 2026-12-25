@@ -881,9 +881,14 @@ body {
 .modal-kicker {
   font-size: 11px;color: var(--gold); font-weight: 700;
 }
+.modal-title::first-letter { text-transform: uppercase; }  /* a name that starts with "the" */
 .modal-title { font-family: var(--serif); font-size: 20px; margin: 4px 0 2px; overflow-wrap: anywhere; }
 .modal-sub { font-size: 13px; color: var(--ink-dim); margin-bottom: 14px; }
 .modal .grid { font-size: 13px; }
+/* a card whose figures the engine still owes (state/nativeReads.ts useCardWait): nothing on it to read or press yet */
+.app [data-waiting] > * { position: relative; }
+.app [data-waiting] > * > * { visibility: hidden; }
+.app [data-waiting] > *::before { content: "Loading"; position: absolute; top: 22px; left: 26px; font-size: 13px; color: var(--ink-dim); }
 .modal-actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
 .modal-actions .btn { font-size: 15px; padding: 8px 16px; }
 .modal-queue { font-size: 11px; color: var(--ink-dim); margin-top: 10px; font-style: italic; }

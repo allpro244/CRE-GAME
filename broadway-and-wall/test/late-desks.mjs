@@ -55,6 +55,8 @@ assert.equal(R.yearsAhead(1000, 0, 0, [{ ...dear, mine: 0.5 }], [], 0)[2].pay, 1
 const l3 = R.yearsAhead(0, 0, 10, [loan(5, 60, null)], [], 0, { owed: 20, room: 40, ratePct: 10 });
 assert.deepEqual(l3.map((x) => [x.cash, x.line, x.pay]), [[-10, 60, 0], [-4, 60, 4], [0, 58, 4]]);
 assert.ok(R.yearsAhead(500, 0, 0, [], [], 0, { owed: 200, room: 0, ratePct: 5 })[0].line === 0, "spare cash pays the line down");
+// a 1031 exchange's tax is paid the month after its window closes, in the year that month is in
+assert.deepEqual(R.yearsAhead(1000, 0, 0, [], [], 0, undefined, [{ m: 7, tax: 374 }, { m: 12, tax: 26 }, { m: 13, tax: 100 }]).map((x) => [x.tax, x.cash]), [[400, 600], [100, 500], [0, 500]]);
 const none = R.rebuildSum({ worth: 100, build: 50, lease: 0, today: 50, rent: 0, buyouts: 0, penalty: 0 });
 assert.ok(none.gain === 0 && none.ratio < 1, "a building that only earns its cost back does not pay a builder");
 
@@ -64,7 +66,7 @@ for (const f of readdirSync("engine-rs/regress").filter((x) => x.endsWith(".stat
   R.ifaceState(s);
   const a = R.debtAhead(s, parcels);
   loans += a.due.length;
-  near(a.years.at(-1).cash, s.cash + a.years.reduce((n, x) => n + x.flow - x.pay - x.short - x.jobs - x.tests, 0) + a.years.at(-1).line - (s.loc?.balance ?? 0), `${name}: cash after three years`);
+  near(a.years.at(-1).cash, s.cash + a.years.reduce((n, x) => n + x.flow - x.pay - x.short - x.jobs - x.tests - x.tax, 0) + a.years.at(-1).line - (s.loc?.balance ?? 0), `${name}: cash after three years`);
   for (const h of Object.values(s.holdings)) {
     const r = R.rebuildOf(s, parcels, h);
     if (!r) continue;

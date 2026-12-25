@@ -246,9 +246,10 @@ export interface BandTerms {
 }
 export declare const BAND_TERMS: Record<Band, BandTerms>;
 /** The terms the player raises on today. */
-export declare function playerTerms(s: GameState): BandTerms & {
+export interface PlayerTerms extends BandTerms {
     band: Band;
-};
+}
+export declare function playerTerms(s: GameState): PlayerTerms;
 /** The waterfall in a line: "9% pref · 20% to you above 12% · 30% above 18%". */
 export declare function termsLine(t: {
     hurdles: number[];

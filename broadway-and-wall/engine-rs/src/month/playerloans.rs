@@ -79,7 +79,7 @@ pub fn is_trap(s: &GameState, product: &super::quote::Product) -> bool {
 /// The coverage at which a sweep in force ends: the test, and a bond loan's a little over it.
 pub fn sweep_ends_at(l: &Loan) -> f64 { l.minDSCR.0 + if cash_trap(l) { TRAP_OPENS_OVER } else { 0.0 } }
 /// Whether this loan's coverage is tested in month `m`. One that failed is read every quarter until it passes.
-fn tested_in(l: &Loan, m: f64) -> bool {
+pub(super) fn tested_in(l: &Loan, m: f64) -> bool {
     covenant_test_month(m) && (l.sweep || l.dscrFail == Some(true) || l.testM.is_none_or(|e| m % e.0 == e.0 - 1.0))
 }
 
@@ -193,7 +193,7 @@ pub fn ltv(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holdin
     if v > 0.0 { Some(bal / v) } else { None }
 }
 /// The yearly appraisal's step from the last one (`last`) towards today's value (`mark`); the first is today's value.
-fn stepped(last: Option<f64>, mark: f64) -> f64 { match last { None => mark, Some(a) => APPRAISAL_ALPHA * mark + (1.0 - APPRAISAL_ALPHA) * a } }
+pub(super) fn stepped(last: Option<f64>, mark: f64) -> f64 { match last { None => mark, Some(a) => APPRAISAL_ALPHA * mark + (1.0 - APPRAISAL_ALPHA) * a } }
 /// What the lender's next yearly appraisal would come to at today's value (read only: the loan to value warning).
 pub fn next_lender_value(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {
     let last = lender_value(s, dv, rec, h);
@@ -268,7 +268,7 @@ pub fn earns_nothing(s: &GameState, rec: &ParcelRecord, h: &Holding) -> bool {
 
 // The balance is carried from the preceding month. In particular the last
 // IO instalment is due on ioUntilM, even when it is the balloon month.
-fn scheduled_principal(loan: &mut Loan, due: f64) -> f64 {
+pub(super) fn scheduled_principal(loan: &mut Loan, due: f64) -> f64 {
     signing::recast_payment(loan, due - 1.0);
     if due <= loan.ioUntilM.0 { return 0.0; }
     let interest = (loan.balance.0 * loan.ratePct.0) / 100.0 / 12.0;

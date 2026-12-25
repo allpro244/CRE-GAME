@@ -62,6 +62,7 @@ export function SyndicateDesk() {
   const deal = closedOut ? "None, record too weak"
     : `${pc(terms.hurdles[0])} pref. ${cuts.length ? `Promote ${cuts.map((x) => `${pc(x.p)} above ${pc(x.over)}`).join(", ")}` : "No promote"}`;
   const place = rep.rank === 1 ? ", the best" : rep.rank === rep.of ? ", the lowest" : rep.percentile <= 10 ? ", near the bottom" : rep.percentile >= 90 ? ", near the top" : "";
+  if (!terms.investor) return <div className="dim">Loading</div>;   // not answered yet: every figure here would read as nothing raised
   return (
     <>
     <div className="page-section">

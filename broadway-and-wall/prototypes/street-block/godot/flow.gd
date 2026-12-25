@@ -39,7 +39,7 @@ const NEAR_CELL := 100.0
 const CYCLE := 60
 const MODELS := ["car_sedan", "car_suv", "car_taxi", "car_van", "car_truck", "car_bus", "car_mixer", "car_bike", "car_hatch"]
 const AXLE := [1.4, 1.4, 1.45, 1.6, 2.2, 3.2, 2.2, 0.5, 1.25]    # half a wheelbase
-const LEFT := [0.0, 0.0, 0.0, 0.05, 0.25, 0.3, 0.25, -0.6, 0.0]   # metres: the wide ones keep this much towards the middle of the road, a cyclist towards the kerb
+const LEFT := [0.0, 0.0, 0.0, 0.05, 0.25, 0.1, 0.25, -0.6, 0.0]   # metres: the wide ones keep this much towards the middle of the road, a cyclist towards the kerb
 const HALF := [2.42, 2.3, 2.5, 2.7, 3.7, 6.0, 3.7, 0.9, 2.05]    # half their lengths and widths, metres
 const WIDE := [0.93, 0.93, 0.93, 1.0, 1.2, 1.25, 1.2, 0.3, 0.93]
 const TRUCK_PAINTS := [Color(0.92, 0.92, 0.9), Color(0.75, 0.1, 0.08), Color(0.1, 0.25, 0.55), Color(0.12, 0.42, 0.2), Color(0.9, 0.55, 0.1)]
@@ -55,6 +55,7 @@ var spent_us := 0                    # this frame's work, for life's LIFE_PROF
 var _plan: RefCounted                # while the threads work it out
 var _task := -1
 var _group := -1
+var _settled := false
 var _dem := PackedFloat32Array()
 var _seed := 1
 
@@ -114,7 +115,15 @@ func build(P: Dictionary, tr: Node3D, cars: float) -> void:
 	_square.size = Vector2.ONE
 	_plan = LOOPS.new()
 	_plan.share = OUT * cars
+	_plan.body = _bodies()
 	_task = WorkerThreadPool.add_task(_plan.plan.bind(traffic, _dem, _seed), true, "the cars' loops")
+
+
+static func _bodies() -> Dictionary:
+	var out := {}
+	for m in MODELS.size():
+		out[MODELS[m]] = [HALF[m], WIDE[m], AXLE[m], LEFT[m]]
+	return out
 
 
 # the game's own demand score, from the lots round each street's middle
@@ -147,7 +156,7 @@ func _work(wait := false) -> void:
 			return
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
-		if not _plan.loops.is_empty():
+		if not _settled and not _plan.loops.is_empty():
 			# one thread: a line of GDScript run for the first time by two threads at once can fail in one of them (a loop
 			# of cars then went missing, about one start in twenty)
 			_group = WorkerThreadPool.add_group_task(_plan.drive_loop, _plan.loops.size(), 1, true, "the cars' laps")
@@ -156,12 +165,30 @@ func _work(wait := false) -> void:
 			return
 		WorkerThreadPool.wait_for_group_task_completion(_group)
 		_group = -1
+		# (then all of them together: does any body touch another?)
+		_task = WorkerThreadPool.add_task(_plan.settle, true, "the cars' distances")
+		_settled = true
+		_work(wait)
+		return
 	if _plan != null:
 		var t0 := Time.get_ticks_msec()
 		_plan.gather()
 		_lay_out()
+		_put_stops(_plan.waits)
 		print("FLOW %d cars on %d loops, %.0f of %.0f km of lanes; laid out in %d ms %s" % [total, _plan.stats.get("loops", 0), _plan.stats.get("used_km", 0.0), _plan.stats.get("lane_km", 0.0), Time.get_ticks_msec() - t0, _plan.stats])
 		_plan = null
+
+
+# a shelter or a pole wherever a bus waits, and people to wait there
+func _put_stops(stops: Array) -> void:
+	var life := get_parent()
+	var w = life.get_parent() if life else null
+	if w == null or not "streets" in w or w.streets == null or not w.streets.has_method("put_stops"):
+		return
+	var items := stops.map(func(s): return [s[1], s[2], s[3]])
+	w.streets.put_stops(items)
+	if life.get("people") != null:
+		life.people.add_stops(items)
 
 
 func _exit_tree() -> void:
@@ -461,10 +488,6 @@ func _pools() -> void:
 			mm.mesh = meshes[m][k]
 			mm.instance_count = pl["most"]
 			mm.visible_instance_count = 0
-			for i in pl["most"]:
-				mm.set_instance_transform(i, Transform3D())
-				mm.set_instance_color(i, Color.WHITE)
-				mm.set_instance_custom_data(i, Color(0, 0, 0, 0))
 			var mi := _instance(mm, m, AABB(Vector3(-1e4, -5, -1e4), Vector3(2e4, 30, 2e4)), 0.0 if k == 0 else DETAIL_M, DETAIL_M if k == 0 else LIGHT_M)
 			mi.position = Vector3.ZERO
 			mi.visible = false
@@ -542,6 +565,10 @@ func _swap() -> void:
 		for k in w.size():
 			if k >= pl["cars"].size() or pl["cars"][k] != w[k] or _repaint:
 				var row: int = car_row[car_state[w[k]] - 1][w[k]]
+				# (the place and the white too, each time: what is written while a MultiMesh shows none of its instances
+				# never reaches the graphics card, and cars of a model that was not near at the start stayed invisible)
+				mm.set_instance_transform(k, Transform3D())
+				mm.set_instance_color(k, Color.WHITE)
 				mm.set_instance_custom_data(k, Color(row / 1024, row % 1024, 1.0, 0.0))
 		mm.visible_instance_count = w.size()
 		pl["mi"].visible = not w.is_empty()

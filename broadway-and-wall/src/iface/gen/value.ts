@@ -56,7 +56,6 @@ export const partLifeM: typeof T.partLifeM = via("partLifeM", {"ret":"read","arg
 export const physicalOcc: typeof T.physicalOcc = via("physicalOcc", {"ret":"read","args":["rec","holding"],"none":0});
 export const plateEfficiency: typeof T.plateEfficiency = via("plateEfficiency", {"ret":"read","args":["json"],"none":0});
 export const plateOf: typeof T.plateOf = via("plateOf", {"ret":"read","args":["rec"],"none":0});
-export const portfolioMark: typeof T.portfolioMark = via("portfolioMark", {"ret":"read","args":["state","parcels"],"none":{"nw":0,"gav":0}});
 export const proFormaNOIYr: typeof T.proFormaNOIYr = via("proFormaNOIYr", {"ret":"read","args":["rec","econ","json","json"],"none":0});
 export const propertyTaxYr: typeof T.propertyTaxYr = via("propertyTaxYr", {"ret":"read","args":["rec","holding","econ"],"none":0});
 export const recoveryOf: typeof T.recoveryOf = via("recoveryOf", {"ret":"read","args":["tenant"],"none":"nnn"});

@@ -63,7 +63,7 @@ Engine needs, found from the screens:
 - [ ] An office owner pays a renewing tenant about a third of a new one's fit-out, against 63% in life (Cousins, 2025). Measured: raising it lifts office returns, so it waits for a look at what buyers ask of an office.
 - [ ] Sheds return the least of the four types, and in life the most.
 - [ ] Forced sales in small towns rose by one a year with it, to 20% of sales (real: 2 to 3%, 20% at the worst). A sale takes 3 to 4 months, against 5.6 to 8.6 in life.
-- [ ] Small towns sell fewer buildings than they did before #2020: 36.3 to 31.7 a year over the same ten towns and 25 years (1 of 10 up, under 1% luck). A lead, not the cause: it is not #2020 (36.3 to 35.0, 29% luck) nor #2046 (31.2 to 31.7, 46%). At #2039 it was already 30.7, so it came in with a results change between the two: #2018, #2029, #2024, #2032, #2035, #2042, #2021 or #2027. I measured none of them alone; #2024 changed what owners list and at what price, so start there. #2052 does not move sales (31.7 to 32.6, 58%).
+- [ ] Small towns sell fewer buildings than they did before #2020: 36.3 to 31.7 a year over the same ten towns and 25 years (1 of 10 up, under 1% luck). A lead, not the cause: it is not #2020 (36.3 to 35.0, 29% luck) nor #2046 (31.2 to 31.7, 46%). At #2039 it was already 30.7, so it came in with a results change between the two: #2018, #2029, #2024, #2032, #2035, #2042, #2021 or #2027. I measured none of them alone; #2024 changed what owners list and at what price, so start there. #2052 puts some back (30.9 to 32.5, 2%).
 
 ## How the town reacts to big events (2026-12-25, FINDINGS_SHOCKS.md, measured on `b2f7e2c`)
 Each has the command that shows it in the file. Run it again before fixing: #2020 and #2024 landed since.

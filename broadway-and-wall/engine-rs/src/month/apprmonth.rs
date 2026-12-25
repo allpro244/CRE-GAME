@@ -5,7 +5,7 @@
 use crate::fmath;
 use crate::fmt::to_precision;
 use crate::jsnum::{min, round};
-use crate::state::types::{EconLandCompsEntry, EconLandForced, GameState, Holding, HoldingApprBase, HoldingYrWhy, ParcelRecord};
+use crate::state::types::{Econ, EconLandCompsEntry, EconLandForced, GameState, Holding, HoldingApprBase, HoldingYrWhy, ParcelRecord};
 use crate::state::{JsMap, JsNum};
 use super::appr::js_num;
 use super::{credit, holding, land, lots, mark, streetmonth, value};
@@ -186,7 +186,33 @@ pub fn tick_land_kept(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let psf = was.map_or(now, |k| k.0.0 + (now - k.0.0) * toward);
         (psf > 0.0).then(|| (JsNum(prec(psf, 6)), r.lotArea))
     });
-    s.landKept = Some(JsMap::of(read.into_iter().enumerate().filter_map(|(i, k)| Some((p.0[i].0.clone(), k?))).collect()));
+    let kept: JsMap<(JsNum, JsNum)> = JsMap::of(read.into_iter().enumerate().filter_map(|(i, k)| Some((p.0[i].0.clone(), k?))).collect());
+    land_price_index(s, &kept);
+    s.landKept = Some(kept);
+}
+
+/// Whether the land index follows the town's land prices. In a town dealt before the map generator's own number for a lot
+/// stopped counting it goes on as the level of that number, which its prices still hold some of.
+pub fn index_is_prices(e: &Econ) -> bool { e.landSeedM.is_none() && e.landSeedW.is_some_and(|w| w.0 == 0.0) }
+
+/// THE TOWN'S LAND PRICE INDEX: what each lot's own price did in the month, averaged, lot against the same lot (the
+/// repeat-sales idea: Bailey, Muth & Nourse 1963), in the month's dollars. The index was the street's bids over the map
+/// generator's number for each lot, and nothing is priced on that number any more: two dozen bids moved it 2.6 times in seven
+/// months while the lots themselves rose by a half.
+fn land_price_index(s: &mut GameState, now: &JsMap<(JsNum, JsNum)>) {
+    if !index_is_prices(&s.econ) { return; }
+    let Some(was) = s.landKept.as_ref() else { return };
+    let (mut sum, mut n) = (0.0, 0.0);
+    for (bbl, k) in &now.0 {
+        let Some(w) = was.get(bbl).filter(|w| w.1 == k.1 && w.0.0 > 0.0) else { continue };
+        sum += fmath::log(k.0.0 / w.0.0); n += 1.0;
+    }
+    if !(n > 0.0) { return; }
+    // (prices are kept in real dollars; the history's last line is this month's, the one before it last month's)
+    let h = &s.econ.history;
+    let cpi = |i: usize| h.len().checked_sub(i).and_then(|i| h[i].cpi).map(|v| v.0).filter(|v| *v > 0.0);
+    let inflation = match (cpi(1), cpi(2)) { (Some(a), Some(b)) => a / b, _ => 1.0 };
+    s.econ.landIdx = JsNum(s.econ.landIdx.0 * fmath::exp(sum / n) * inflation);
 }
 
 /// comps.ts tickLandComps: each quarter, each district's land comps read as

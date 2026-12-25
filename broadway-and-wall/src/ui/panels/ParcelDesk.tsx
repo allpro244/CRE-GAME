@@ -1,4 +1,4 @@
-import { chargeWords, fileDue } from "@/ui/loanCharges";
+import { chargeWords } from "@/ui/loanCharges";
 import { OwnerName } from "@/ui/kit/Owner";
 import { jobTrouble } from "@/iface/gen/jobTrouble";
 import { stanceOf, costPaid } from "@/shared/value";
@@ -34,7 +34,7 @@ import { whyNoRaze } from "@/ui/panels/file/read";
 import { stacksOf } from "@/iface/gen/plates";
 import { assignTenantFloors } from "@/ui/panels/plates";
 import { supportableOcc } from "@/iface/gen/absorption";
-import { dscr, ltv, payOffDue, rateCapCost, capStrikeFor, prepayPenalty, equityCureNeed, ltvTested } from "@/iface/gen/debt";
+import { dscr, ltv, rateCapCost, capStrikeFor, paydownDue, equityCureNeed, ltvTested } from "@/iface/gen/debt";
 import { fundableNow } from "@/iface/gen/credit";
 import { demandNow } from "@/iface/gen/demand";
 import { leaseholdQuote, landBuybackCost } from "@/iface/gen/leasehold";
@@ -872,7 +872,7 @@ function ParcelPanelInner({
           </div>
           <div className="btn-row">
             {(() => {
-              const due = payOffDue(holding.loan, game.month, game.econ);
+              const due = paydownDue(game, selectedBBL, Math.round(holding.loan.balance));
               const facPledged = !!game.facility?.bbls?.includes(selectedBBL);
               // A JV partner has consent over the debt (vehicles.ts): the button says so rather than erroring.
               const jvBlock = consentFor(game, holding, "debt");
@@ -888,11 +888,11 @@ function ParcelPanelInner({
               );
             })()}
             {(() => {
-              const due = payOffDue(holding.loan, game.month, game.econ);
+              const due = paydownDue(game, selectedBBL, Math.round(holding.loan.balance));
               const no = game.facility?.bbls?.includes(selectedBBL) ? "Release it from the portfolio facility first." : consentFor(game, holding, "debt");
               if (no) return <span className="hint">{no}</span>;
               return <>
-                {due.penalty > 0 && <span className="hint">Incl. {usd(due.penalty)} {chargeWords(due.penalty, fileDue(holding.loan))}</span>}
+                {due.penalty > 0 && <span className="hint">Incl. {usd(due.penalty)} {chargeWords(due.penalty, due.file)}</span>}
                 <ShortBy need={due.due} have={fundableNow(game, parcels)} />
               </>;
             })()}
@@ -1422,7 +1422,7 @@ function PaydownRow({ bbl }: { bbl: string }) {
   const cure = Math.min(bal - 1, Math.round(equityCureNeed(rec, game, h, parcels)));
   const amt = Math.round(Number(txt.replace(/[^0-9.]/g, "")) || 0);
   const valid = amt > 0 && amt < bal;
-  const pen = valid ? prepayPenalty({ ...loan, balance: amt }, game.month, game.econ) : 0;
+  const { penalty: pen, file } = valid ? paydownDue(game, bbl, amt) : { penalty: 0, file: 0 };
   const tooMuch = valid && amt + pen > game.cash;
   const jvBlock = consentFor(game, game.holdings[bbl], "debt");
   return (
@@ -1445,7 +1445,7 @@ function PaydownRow({ bbl }: { bbl: string }) {
       >
         Pay down{valid ? ` ${usd(amt + pen)}` : ""}
       </button>
-      {valid && pen > 0 && <span className="hint">Incl. {usd(pen)} prepayment penalty</span>}
+      {valid && pen > 0 && <span className="hint">Incl. {usd(pen)} {chargeWords(pen, file)}</span>}
     </div>
   );
 }

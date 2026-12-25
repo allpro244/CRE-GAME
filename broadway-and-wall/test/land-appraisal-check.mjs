@@ -43,7 +43,8 @@ const urbanVacant = (s) => bbls.map((b) => E.resolveRec(parcels, s, b))
 // ---- 1. the comps carry a ratio, through each lot's own income approach
 {
   const s = structuredClone(g);
-  s.comps = [];
+  // no sales yet, and none of the bids the street made for empty lots at the opening: the three sales below are all there is
+  s.comps = []; s.landTape = [];
   // the district with the widest spread of income approach per foot of land among its vacant lots
   const byD = new Map();
   E.reading(s, () => {

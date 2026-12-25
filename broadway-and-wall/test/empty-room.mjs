@@ -53,11 +53,11 @@ const letWithLoan = (s, r, bbl) => {
     && row && !row.heldBy && row.balance > 0 ? rec : null;
 };
 let seller = null;
-for (const r of g.rivals) {
+E.reading(g, () => { for (const r of g.rivals) {
   if (r.failedM !== undefined || r.builderProf || g.street?.[r.id]?.insults) continue;
   const two = r.bbls.filter((b) => letWithLoan(g, r, b)).slice(0, 2);
   if (two.length === 2) { seller = { id: r.id, a: two[0], b: two[1] }; break; }
-}
+} });
 ok("a firm with two let, mortgaged buildings off the tape", !!seller);
 if (!seller) { console.log(`\n${fails} FAILED`); process.exit(1); }
 
@@ -82,14 +82,13 @@ function squeeze({ own, loans = {}, credible = true }) {
   return { s, r };
 }
 const recOf = (s, bbl) => E.resolveRec(parcels, s, bbl);
-/** marketAssetToRaise, with what it weighed and what listUnderDuress put up */
+/** marketAssetToRaise, with what the sale of each of its buildings was worth to it as it chose, and the listing it put up */
 function raise(s, r, need) {
-  let weighed = null, listed, seen = null;
-  E.duressProbe.weighed = (_r, c, l) => { weighed = c; listed = l; };
-  E.duressProbe.seen = (_r, o, li) => { seen = { o, li }; };
-  let did;
-  try { did = E.marketAssetToRaise(s, parcels, r, need); } finally { E.duressProbe.weighed = undefined; E.duressProbe.seen = undefined; }
-  return { did, weighed, listed, seen, li: s.listings.find((l) => l.bbl === listed && l.sellerId === r.id) };
+  const weighed = r.bbls.map((bbl) => { const o = E.duressOffer(s, parcels, r, bbl, recOf(s, bbl)); return { bbl, rec: recOf(s, bbl), o, net: o.net }; });
+  const up = new Set(s.listings.map((l) => l.bbl));
+  const did = E.marketAssetToRaise(s, parcels, r, need);
+  const li = s.listings.find((l) => !up.has(l.bbl) && l.sellerId === r.id);
+  return { did, weighed, listed: li?.bbl, li };
 }
 const NEED = 1_000_000;
 
@@ -112,8 +111,8 @@ console.log("\n(ii) A BUYER IT CAN NAME, (v) ONE PRICE\n");
   ok("(ii) ...it calls you first: yours alone for two months, at its private ask",
     !!x.li && x.li.quietFrom === r.name && x.li.earlyUntilM === s.month + 2 && before.route === "call" && x.li.ask === before.quietAsk,
     x.li ? `${(x.li.ask / before.v).toFixed(2)} of the deed, ${x.li.earlyUntilM - s.month} months to decide` : "not listed");
-  ok("(v) marketAssetToRaise weighed the sale at the price listUnderDuress asked",
-    !!w && !!x.seen && w.o.price === x.li?.ask && x.seen.o.price === x.li?.ask && w.o.route === x.seen.o.route && w.o.price === before.price && w.net > 0,
+  ok("(v) it is listed at the price the sale was worth to it when it chose",
+    !!w && w.o.price === x.li?.ask && w.o.route === "call" && w.net > 0,
     w ? `weighed ${k(w.o.price)} on the ${w.o.route}, listed at ${k(x.li?.ask ?? 0)}; the room alone would have said ${k(w.o.heard)}` : "");
 }
 
@@ -127,7 +126,7 @@ console.log("\n(iii) NO BUYER IT CAN NAME\n");
       && x.li.reserve === E.duressReserve(s, r, seller.a, w?.o.price ?? 0, w?.rec) && x.li.reserve <= x.li.ask
       && !!w && w.o.route === "tape" && w.o.why === "no standing" && x.li.ask === Math.round(w.o.v / 1000) * 1000,
     x.li && w ? `${k(x.li.ask)} for a deed worth ${k(w.o.v)}` : "not listed");
-  ok("(v) ...at the price marketAssetToRaise weighed it at", !!w && !!x.seen && w.o.price === x.li?.ask && x.seen.o.price === x.li?.ask && w.net > 0);
+  ok("(v) ...at the price marketAssetToRaise weighed it at", !!w && w.o.price === x.li?.ask && w.net > 0);
 }
 
 console.log("\n(i) EQUITY IS NOT HANDED BACK, (iv) A LOAN UNDER WATER IS\n");

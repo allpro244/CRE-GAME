@@ -21,8 +21,10 @@ pub struct Item {
     #[serde(rename = "lastM", skip_serializing_if = "Option::is_none", default)] pub last_m: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub soft: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none", default)] pub critical: Option<bool>,
+    /// What it costs, $, for a list that adds several up.
+    #[serde(skip_serializing_if = "Option::is_none", default)] pub cost: Option<f64>,
 }
-fn item(key: String, label: String) -> Item { Item { key, label, last_m: None, soft: None, critical: None } }
+fn item(key: String, label: String) -> Item { Item { key, label, last_m: None, soft: None, critical: None, cost: None } }
 /// `critical: cond || undefined`
 fn crit_or_none(c: bool) -> Option<bool> { if c { Some(true) } else { None } }
 
@@ -321,8 +323,9 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                 let many = ids.len() > 1;
                 let names = if many { format!("{} and {}", ids[..ids.len() - 1].join(", "), ids[ids.len() - 1]) } else { ids[0].to_string() };
                 let names = format!("{}{}", names[..1].to_uppercase(), &names[1..]);
-                out.push(Item { soft: Some(true), ..item(format!("parts-due:{}:{}", h.bbl, ids.join("+")),
-                    format!("{names} past due at {a}. {} to replace", money(worn.iter().map(|w| w.1).sum()))) });
+                let cost: f64 = worn.iter().map(|w| w.1).sum();
+                out.push(Item { soft: Some(true), cost: Some(cost), ..item(format!("parts-due:{}:{}", h.bbl, ids.join("+")),
+                    format!("{names} past due at {a}. {} to replace", money(cost))) });
             }
             if h.planCutM.map(|v| v.0) == Some(month) {
                 out.push(item(format!("capital-plan:{}:{}", h.bbl, ns(h.planCutSinceM.or(h.planCutM).unwrap().0)),
@@ -601,7 +604,7 @@ pub fn stop_at(rule: &StopRule, cur: &mut GameState, p: Option<&P>) -> Option<It
         return Some(Item {
             key: format!("{kind}:{}", ns(a.id.0)),
             label: if kind != "swan" { a.title.clone() } else { format!("{}: {}", if good { "Good news for the city" } else { "City shock" }, a.title) },
-            last_m: None, soft: None, critical: Some(kind == "swan" && !good),
+            last_m: None, soft: None, critical: Some(kind == "swan" && !good), cost: None,
         });
     }
     let items = attention_items(cur, p);

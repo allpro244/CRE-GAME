@@ -49,7 +49,7 @@ Engine needs, found from the screens:
 - [ ] The largest firm in an old small town still ends up with about a third of the buildings firms own (34% before #2012, 32% after, could be luck). Whoever is largest changes, the size does not.
 - [ ] Firms never ring each other about a building (`desk_calls` treats a firm's building as nobody to call). Trial `ring` in FINDINGS_TOWN_MARKET.md.
 - [x] A town's odds of finding and losing work are held against the nation's usual market, not the town's own past (#2013). Unemployment above the nation falls from 2.4 to 1.9 points in small towns and from 1.7 to 1.0 in Great City.
-- [ ] Small towns still run about 2 points of unemployment above the nation, with more openings for each jobless person (0.72) than the nation usually has (0.49). So the openings are there and are not filled by the people out of work. Not traced.
+- [x] Small towns ran about 2 points of unemployment above the nation. Slack was counted twice in pay, and it is 0.5 points now (#2047).
 - [ ] In Great City about half as many more small builders fail since #1990 (34 to 51 in 20 years), nearly all shells owing under $0.5M, and 9% fewer buildings sell. Loan losses did not rise.
 - [x] Builders bought lots they could not fund: the same money stood behind every lot a firm held. What its other sites still need now comes first, and firms hold about 30% fewer empty lots (#1997). Not built: options on later lots.
 - [x] The Build desk shows the profit of a sale empty on opening day beside a sale once leased, on the engine's own appraisal (`openingValue`, #1998). It prices at today's market, not the month it opens.
@@ -70,17 +70,18 @@ Each has the command that shows it in the file. Run it again before fixing: #202
 - [ ] 1. A recession raises unemployment and hardly touches prices, sales, loans, late loans or bankruptcies. Pricing and bids read neither unemployment nor lenders' standards.
 - [ ] 2. Forced sales fall in a credit crunch and when rates jump, while distressed listings pile up unsold.
 - [ ] 3. Sales hardly fall in a credit crunch, and too little when rates jump.
-- [ ] 4. 30% more people get 0.7% more flats in ten years.
+- [x] 4. People find homes: 18% more households get 12% more homes of their own in ten years, was 7% for 12% more (#2047). They are owned or across the water.
+- [ ] 4b. Flats in town do not grow with the people (+0.6% in ten years). Builders hold lots whose flats pay and lack the money in nine reviews of ten. Two trials that failed are in FINDINGS_SHOCKS.md.
 - [ ] 5. Rates held low: cap rates keep falling after the ten-year has climbed far above where it was, and prices run away.
-- [ ] 6. Apartment rents do not follow inflation. Suspected: they follow the town's pay, which lags the nation's.
-- [ ] 7. Apartment rents rise in a slump with rates held up (8 of 10 towns).
+- [x] 6. Flats' rents keep up with prices (#2047). It was not the town's pay: landlords' asks had no inflation in them.
+- [x] 7. Flats' rents fall in a slump (#2047): they were weighed against the newest homes across the water alone.
 - [ ] 8. A 3 point rate rise adds 8 to 9 points of unemployment. Real: 1.5 to 5.
 - [ ] 9. Half the jobs a big employer takes are back in 9 months, and no other jobs go with them.
-- [ ] 10. Newcomers push unemployment up 9 points, and it takes years to clear.
+- [x] 10. Newcomers find work: +0.7 points of unemployment in years 4 and 5, was +5.5 (#2047).
 - [ ] 11. A wave of foreign money brings a Great City 4, 1 and 0 funds in three years. Only three cities.
 - [ ] 12. Dearer building lowers what standing offices and flats are worth, when it should not.
 - [ ] 13. After a wave of new offices, rents are lowest once the space has already been let.
-- [ ] 14. A wave of new flats fills in two years with hardly any more people.
+- [x] 14. Not a fault: the town is 8% of the region's homes, and a wave there fills from the rest of the region (FINDINGS_SHOCKS.md).
 - [ ] 15. Your buildings' values move only in January, the street's at once (rows A and B of `LENDER_APPRAISAL_PLAN.md`).
 
 ## Warnings and the first hour (2026-12-24, FINDINGS_FIRST_TIME_PLAYER.md, FINDINGS_CLICKS.md)

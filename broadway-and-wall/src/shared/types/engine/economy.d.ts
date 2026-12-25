@@ -140,6 +140,8 @@ export interface EconomyState {
     servedM?: number[];
     /** The labour force, last thirteen months (tickExports: new firms where the workers are). */
     lfPast?: number[];
+    /** The labour force the town opened with, less what the nation's has grown by since (tickExports: a bigger workforce wins more orders). */
+    lf0?: number;
     /** The island's share of each industry at the opening: its named firms' heads over its heads. */
     sigma?: number[];
     /** Output at the opening (the trades' sales read-out). */
@@ -422,9 +424,6 @@ export declare function migrateEconomy(s: GameState): void;
  * hire here:
  *   - the town's slack: the register's unemployment against the nation's, at
  *     the wage curve's elasticity, -0.10 (Blanchflower & Oswald 1994) [S];
- *   - its industry's openings: the heads its industry staffs to that the
- *     register has not filled: the bargained premium on the market's
- *     tightness (COST_PER_HIRE_M; the Nash wage, below);
  *   - its own ability to pay: rent sharing, RENT_SHARE of its margin over its
  *     industry's (Card, Cardoso, Heining & Kline 2018: an elasticity of pay to
  *     a firm's surplus of 0.05-0.15) [S~];
@@ -453,15 +452,6 @@ export declare function migrateEconomy(s: GameState): void;
  * them into the CPI at the share of the household basket bought in town.
  */
 declare const RENT_SHARE = 0.06, PRICE_DUR_M = 9, PRICE_DEMAND = 0.1;
-/**
- * WHAT A HIRE COSTS, in months of the new hire's pay: recruiting and training,
- * 0.5-1 month in the surveys (Manning 2011, Handbook of Labor Economics 4B,
- * Table 2: Oi, Brown et al. 55-118% of monthly pay, Dube et al. 72%) [S]; the
- * middle is taken. With the filling rate (Q_FILL) it is the vacancy's monthly
- * cost over pay, c/w = COST_PER_HIRE_M x Q_FILL, the Nash wage's tightness
- * term (`postPayAndPrices`).
- */
-declare const COST_PER_HIRE_M = 0.75;
 /**
  * THE NATION'S OPENINGS RATE: JOLTS total nonfarm job openings over openings
  * plus employment, 2001-2019 mean 3.13% (FRED JTSJOR, monthly) [S]. The pay
@@ -616,4 +606,4 @@ export declare function economyByIndustry(s: GameState): {
     /** its oil and refined-fuel bill per dollar of output at today's real oil price (BEA 2023 coefficient x the real price against the opening) — read, not yet paid */
     oilBill: number;
 }[] | null;
-export { PAYOUT_M, DEBT_ADJ_M, TENDER_M, LINK_SHARE, CUSTOMER_CAP, RENT_SHARE, PRICE_DUR_M, PRICE_DEMAND, COST_PER_HIRE_M, Q_DEP, AGGLOM_ELAST, CASH_KEEP_M as ECON_CASH_KEEP_M, ENTRY_YR, ENTRY_PER_LS, EXIT_YR, TERM_LO as LINK_TERM_LO, TERM_SPAN as LINK_TERM_SPAN, LINKS_PER_FIRM, SWITCH_P, SWITCH_DISTRESS, NO_SEC, Z_RHO as OFF_Z_RHO, Z_SIG as OFF_Z_SIG };
+export { PAYOUT_M, DEBT_ADJ_M, TENDER_M, LINK_SHARE, CUSTOMER_CAP, RENT_SHARE, PRICE_DUR_M, PRICE_DEMAND, Q_DEP, AGGLOM_ELAST, CASH_KEEP_M as ECON_CASH_KEEP_M, ENTRY_YR, ENTRY_PER_LS, EXIT_YR, TERM_LO as LINK_TERM_LO, TERM_SPAN as LINK_TERM_SPAN, LINKS_PER_FIRM, SWITCH_P, SWITCH_DISTRESS, NO_SEC, Z_RHO as OFF_Z_RHO, Z_SIG as OFF_Z_SIG };

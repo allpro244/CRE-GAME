@@ -22,10 +22,16 @@ fn inflate(data: &[u8]) -> String {
 }
 fn rec_of(s: &GameState, p: &P, bbl: &str) -> Option<ParcelRecord> { let mut sn = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut sn, bbl) }
 
-/// One in every `every` of the town's office and shop rolls, from the `skip`th on.
+/// The firms that have signed for a building still going up. Such a firm is not deciding on a renewal: it goes there.
+fn signed_away(s: &GameState) -> Vec<f64> {
+    s.cityJobs.iter().flatten().filter(|j| j.orphaned != Some(true)).flat_map(|j| j.signed.iter().flatten())
+        .chain(s.econ.preleased.iter().flat_map(|l| l.0.iter()).flat_map(|(_, l)| l.iter())).filter_map(|l| Some(l.loi.as_ref()?.fid?.0)).collect()
+}
+/// One in every `every` of the town's office and shop rolls, from the `skip`th on, where every tenant has its lease to decide on.
 fn picked(s: &GameState, p: &P, every: usize, skip: usize) -> Vec<String> {
     let rolls = s.econ.streetRolls.as_ref().unwrap();
-    rolls.0.iter().filter(|(b, r)| !r.t.is_empty() && r.t.iter().all(|t| matches!(t.r#use.map(|u| u.as_str()), Some("office") | Some("retail")))
+    let gone = signed_away(s);
+    rolls.0.iter().filter(|(b, r)| !r.t.is_empty() && r.t.iter().all(|t| matches!(t.r#use.map(|u| u.as_str()), Some("office") | Some("retail")) && !t.fid.is_some_and(|f| gone.contains(&f.0)))
         && !s.holdings.get(b).is_some() && rec_of(s, p, b).is_some()).map(|(b, _)| b.clone()).skip(skip).step_by(every).collect()
 }
 /// Those buildings in the player's hands, tenants and all, every lease six months from its end.

@@ -27,16 +27,20 @@ pub fn pool_held(s: &mut GameState) {
     p.held = Some(JsNum(p.held.map_or(0.0, |v| v.0) + 1.0));
 }
 /// A lot as firmplans::lot_of reads it off the land market, before its upkeep (None: the land kernel will not take it).
-type LandRead = Option<(crate::land::market::Rec, std::sync::Arc<super::firmplans::LotRead>)>;
+type LandRead = Option<(crate::land::market::Rec, Option<crate::land::ResidualScheme>, Vec<crate::land::Scheme>)>;
 /// Each lot's read, shared out: a function of the lot's record, the econ and the market alone.
 fn land_reads(s: &GameState, recs: &[&ParcelRecord], mk: &crate::land::market::Market) -> Vec<LandRead> {
     if recs.is_empty() { return Vec::new(); }
-    super::lanes::each(recs.len(), 1, |i| super::firmplans::site_read_kept(s, recs[i], mk))
+    let cx = crate::land::Ctx::new(mk);
+    super::lanes::each(recs.len(), 1, |i| super::land::rec_of(recs[i], &s.econ).map(|kr| {
+        let (sc, picks) = crate::land::residual_full(&kr, &cx);
+        (kr, sc, picks)
+    }))
 }
 /// rivals.ts siteKey: the land market's scheme for a lot, as a key (a change is a review event).
 fn site_key(read: &LandRead) -> String {
-    match read.as_ref().and_then(|(_, x)| x.sc.as_ref()) {
-        Some(sc) if sc.psf > 0.0 => format!("{}|{}|{}", super::land::class_of(sc.use_), crate::fmt::number_to_string(sc.floors),
+    match read {
+        Some((_, Some(sc), _)) if sc.psf > 0.0 => format!("{}|{}|{}", super::land::class_of(sc.use_), crate::fmt::number_to_string(sc.floors),
             sc.product.map_or("", |i| crate::land::products::PRODUCTS[i].key)),
         _ => "-".into(),
     }
@@ -62,7 +66,7 @@ fn worths<'m>(s: &GameState, p: &JsMap<ParcelRecord>, ri: usize, mk: &'m crate::
             super::dealview::deal_view(s, lp, rec, bbl, p_ref, grade, Some(super::mark::deed_cond_idx(s, r, rec)), false, false, false, false)
         };
         // (nothing before the first ground is broken writes what the land market or a lot's read takes of the econ)
-        let lot = match read.clone() { Some(x) => x.map(|(kr, read)| super::firmplans::finish_lot(s, rec, mk, kr, read)), None => super::firmplans::lot_of(s, rec, mk) };
+        let lot = match read.clone() { Some(x) => x.map(|(kr, sc, picks)| super::firmplans::finish_lot(s, rec, mk, kr, sc, picks)), None => super::firmplans::lot_of(s, rec, mk) };
         debug_assert_eq!(format!("{:?}", lot.as_ref().map(|l| (&l.kr, &l.sc, &l.picks))), format!("{:?}", super::firmplans::lot_of(s, rec, mk).as_ref().map(|l| (&l.kr, &l.sc, &l.picks))));
         let pv = super::firmplans::plan_values(s, r, rec, view.as_ref(), &own, false, lot.as_ref());
         let wait = match &lot {

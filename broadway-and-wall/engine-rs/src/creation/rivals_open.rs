@@ -316,7 +316,7 @@ mod tests {
         let mut again = 0;
         for _ in 0..4000 {
             let deeds = (0..1 + (rnd() * 60.0) as usize).map(|i| {
-                let sf = 1500.0 * (rnd() * 6.0).exp();
+                let sf = 1500.0 * crate::fmath::exp(rnd() * 6.0);
                 (format!("{i}"), crate::month::appr::BUILT_CLASSES[(rnd() * 4.0) as usize], sf, sf * (60.0 + 500.0 * rnd()))
             }).collect();
             let t = C::town_target(deeds, 2000.0 + 60000.0 * rnd(), 1.0, true);

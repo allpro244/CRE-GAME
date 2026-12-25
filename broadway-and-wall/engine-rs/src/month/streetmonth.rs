@@ -1665,6 +1665,9 @@ fn tick_firms(s: &mut GameState, p: &P) {
         }).filter(|x| x.1 > 0.0)); }
     }
     let mut suites: [Vec<(f64, f64)>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+    // THE SMALL PLACES STANDING EMPTY, by use: a whole shop or office under the feet a suite is cut to, the player's among them (the feet of each)
+    let mut little: [Vec<f64>; 2] = [Vec::new(), Vec::new()];
+    let is_little = |a: f64| a < T::COMMERCIAL_SUITE_MIN;
     // the most offices, and the most shop space, any one building on these streets has: a company that needs more than all of it sets up elsewhere
     let mut largest = [0.0; 2];
     for ri in 0..v.rolls.len() {
@@ -1672,10 +1675,11 @@ fn tick_firms(s: &mut GameState, p: &P) {
         for k in 0..3 {
             if !b.has(k) { continue; }
             let a = v.avail(s, ri, b, k);
-            if a >= b.min[k] { suites[k].push((a, b.sc(k))); }
+            if a >= b.min[k] { suites[k].push((a, b.sc(k))); if k < 2 && is_little(a) { little[k].push(a); } }
         }
         for k in 0..2 { largest[k] = max(largest[k], b.cap(k)); }
     }
+    for k in 0..2 { little[k].extend(v.player[k].iter().map(|p| p.avail).filter(|a| is_little(*a))); }
     for (bbl, _) in s.holdings.0.iter() { if let Some(rec) = v.p.get(bbl) { for k in 0..2 { largest[k] = max(largest[k], lots::use_rentable_sf(rec, COMM[k])); } } }
     for k in 0..3 {
         let ks = COMM[k];
@@ -1720,7 +1724,14 @@ fn tick_firms(s: &mut GameState, p: &P) {
             + if tgt.is_some() { max(0.0, gap_sf - lost_k) / FORM_M[k] } else { 0.0 };
         // AN OFFICE COMPANY OR A SHOP COMES AT ITS TRADE'S OWN SIZES (trades::Sizes), none larger than its whole trade here, and at its full size though that is
         // more than the month has room for. Once it is in, the town has that much more than its work needs, and less is founded until it evens out.
-        let sizes: Vec<Option<trades::Sizes>> = (0..n_ind).map(|i| if k < 2 && need[k][i] > 0.0 { trades::Sizes::of(i, ks, min(largest[k], here * need[k][i])) } else { None }).collect();
+        let sizes_from = |least: f64| -> Vec<Option<trades::Sizes>> { (0..n_ind).map(|i| if k < 2 && need[k][i] > 0.0 { trades::Sizes::of(i, ks, least, min(largest[k], here * need[k][i])) } else { None }).collect() };
+        // A BUSINESS TOO SMALL FOR A CUT SUITE OPENS WHERE A SMALL PLACE IS EMPTY, one for each that nobody that small is looking for already; with none
+        // it stays at home or in another town, as one too large does. Nearly half of US shops have under 5 staff (trades::WORKPLACES). With every
+        // company founded at 2,000 feet or more, a shop under that was let only to a firm that needed up to twice the room: a fifth of the small
+        // towns' stood empty (10 towns, 25 years), against a twentieth of all their shops.
+        let mut rooms = if k < 2 { little[k].len() as f64 - s.econ.seekers.iter().flatten().filter(|x| x.r#use.as_str() == ks && is_little(x.want.0) && !mo.held.signed(x.fid.0)).count() as f64 } else { 0.0 };
+        let cut = sizes_from(T::COMMERCIAL_SUITE_MIN);
+        let whole = if rooms > 0.0 { sizes_from(little[k].iter().copied().fold(f64::INFINITY, min)) } else { Vec::new() };
         if k < 2 { form -= over_sf[k] / FORM_M[k]; }
         if !(form > 0.0) { continue; }
         let cap_all = scores[k].iter().fold(0.0, |a, x| a + x.1);
@@ -1739,6 +1750,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
         while guard < stop && form > 0.0 {
             guard += 1;
             let mut q = 50.0;
+            let sizes = if rooms > 0.0 { &whole } else { &cut };
             // A shop or an office firm is founded in a trade, draws what it spends on rent around that trade's place in the town, and shops for places
             // worth that. A shop keeps the budget; an office firm the quality of building. A shed firm picks a building's quality, and its trade is drawn after.
             // (its trade is picked as if it were of the trade's average size: how large it is waits on where it looks)
@@ -1791,6 +1803,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
             s.econ.seekers.as_mut().unwrap().push(Seeker { fid, r#use: as_enum(ks), want: JsNum(want), since: JsNum(m), why: SeekerWhy::New, from: None, t: Some(t),
                 tourM: None, fromPlayer: None, was: None, whyId: None, midLease: None, startup: if startup { Some(true) } else { None } });
             space[k].seek.0 += want;
+            if is_little(want) { rooms -= 1.0; }
             form -= want / (street::lvl_now(&mut s.econ, ks) * spw);
         }
     }

@@ -10,10 +10,10 @@
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "4f5c94577ce9a59b",
+  "fnv": "10406f578f366973",
   "month": 13,
   "cash": 1856760.0235704125,
-  "why": "#2054: the land index moves with the lots' own prices"
+  "why": "#2046: a fund's line stops at 15% of commitments, and land funds are reviewed, over #2043"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
@@ -26,17 +26,17 @@
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "eada182396d95845",
+  "fnv": "fd9a2c6f33af3515",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2054: the land index moves with the lots' own prices"
+  "why": "#2043: a firm's building has one condition, over #2041"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "11c8bf5119a04958",
+  "fnv": "f5540d63e25ac2eb",
   "month": 240,
   "cash": 137928.30517757565,
-  "why": "#2054: the land index moves with the lots' own prices"
+  "why": "#2043: a firm's building has one condition, over #2041"
  }
 }

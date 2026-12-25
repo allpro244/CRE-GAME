@@ -3573,8 +3573,8 @@ func _gather(plain: Dictionary, which: String, arr: Array, m: BaseMaterial3D, mn
 # (<part>_lod.glb), or its corners merged where it is a heavy one without.
 func _lighter(kind: String, mesh: Mesh) -> Mesh:
 	if not kind in TREES and not _kit.get(kind + "_lod", []).is_empty(): return _merged(kind + "_lod")
-	if not kind in LIFE_CARS and mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR == 0 and W._tris(mesh) > W.PROP_DETAILED:
-		if not _slimmed.has(kind): _slimmed[kind] = W._slim(mesh, 500)
+	if W._tris(mesh) > W.PROP_DETAILED:
+		if not _slimmed.has(kind): _slimmed[kind] = W._slim(mesh, 1400 if kind in LIFE_CARS else 500)
 		if _slimmed[kind] != null: return _slimmed[kind]
 	return W._far_prop(mesh)
 var _slimmed := {}

@@ -25,6 +25,12 @@ impl<P: Part> Part for Option<P> {
         self.as_mut().ok_or_else(|| D::Error::custom("a part of a field that is not there"))?.take(d)
     }
 }
+/// (a big field the page's own engine may not have read yet: later.rs)
+#[cfg(target_arch = "wasm32")]
+impl<P: Part + serde::de::DeserializeOwned + PartialEq> Part for super::Later<P> {
+    fn part(now: &Self, was: &Self) -> Option<String> { if now == was { Some(String::new()) } else { P::part(now, was) } }
+    fn take<'de, D: Deserializer<'de>>(&mut self, d: D) -> Result<(), D::Error> { P::take(self, d) }
+}
 
 /// Two records that cross alike, though Rust may tell them apart (a NaN is not equal to itself, and crosses as null).
 fn alike<T: PartialEq + Serialize>(a: &T, b: &T) -> bool { a == b || matches!((serde_json::to_string(a), serde_json::to_string(b)), (Ok(x), Ok(y)) if x == y) }

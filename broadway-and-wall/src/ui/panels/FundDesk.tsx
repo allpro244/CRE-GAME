@@ -72,7 +72,7 @@ function AskTwice({ label, sure, go, off, sm }: { label: string; sure: string; g
     onClick={() => { if (ask) go(); setAsk(!ask); }}>{ask ? sure : label}</button>;
 }
 
-const STEP = 100_000;   // the engine quotes a target to this (engine-rs actions/fund.rs FUND_STEP)
+const STEP = 100_000;   // the engine quotes a target to this (engine-rs month/fundraise.rs fund_step)
 
 /** The terms, before you raise: the size you choose, who would back it, what you pay, what you earn, and how long it runs. */
 function RaiseTerms({ game }: { game: GameState }) {

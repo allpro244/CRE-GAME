@@ -151,6 +151,7 @@ pub mod tape;
 pub mod comps;
 pub mod buying;
 pub mod rivalsmonth;
+pub mod rivaltests;
 pub mod firmwinddown;
 pub mod assembly;
 pub mod transfer;

@@ -235,7 +235,9 @@ impl Owing {
         let (interest, amort) = service(s, r, rows, None);
         let ga_mo = round(firm_overhead_annual(s.econ.costIdx.0, aum) / 12.0) + dev_team_cost_monthly(s, r.devTeam.as_ref().map_or(0.0, |d| d.P.0));
         let taxable = rival_taxable(r, aum, noi12, interest, if r.cash.0 > 0.0 { cash_interest_monthly(s, r.cash.0) } else { 0.0 }, ga_mo);
-        let uses = 12.0 * (interest + amort + ga_mo) + (if taxable > 0.0 { round(taxable * T::INCOME_TAX_RATE) } else { 0.0 }) + committed_equity(s, r);
+        let uses = 12.0 * (interest + amort + ga_mo) + (if taxable > 0.0 { round(taxable * T::INCOME_TAX_RATE) } else { 0.0 }) + committed_equity(s, r)
+            // rent its lenders are sweeping is no money of the firm's
+            + 12.0 * rows.iter().filter_map(|x| x.test.as_ref()?.swept).fold(0.0, |a, v| a + v.0);
         Owing { noi12, taxable, income_mo: noi12 / 12.0 - interest - ga_mo, uses }
     }
     /// What the firm keeps back with its balloons' gaps coming to `gaps`.

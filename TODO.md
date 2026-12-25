@@ -81,14 +81,19 @@ Engine needs, found from the screens:
 - [ ] Building cost still runs 7 to 8 points ahead of prices in a game's first five years (four towns, #1912 and #1914 in). Not studied.
 - [ ] The largest City layout built 29% less over 30 years with #1912 (two games), mostly large flats and offices. Not studied.
 
+## Speed of the largest city (25 December 2026, GRAPHICS_HISTORY.md, last entries)
+- [ ] No PC has measured either round: frame rate at Ultra, and the long frames of a low flight, which the bounced light made (45 to 52M triangles, now 32 to 34M).
+- [ ] A month landing: 15 to 17 ms of script at worst in the cloud, most of it one older building built in one go (`world.gd _cell_volume`, up to 13 ms). It has to be cut into smaller pieces to get shorter.
+- [ ] A skyline still has 10,000 draw calls: older walls, ground and far blocks, by material. Fewer needs shared materials.
+
 ## Memory follow-ups (2026-12-22, CPU_USE_REPORT.md section 16)
-- [ ] Next PC benchmark: menu near 1.9 GB (2.9 before), Ultra near 10.3 GB (10.4 before). About 600 MB at Ultra has no explanation yet.
+- [ ] Next PC benchmark: menu near 1.9 GB (2.9 before). Ultra will read more than the 10.4 GB of 22 December: the designed buildings came after that build and take 1.1 GB on the card there, 0.6 at High (cloud). Of the 600 MB without an explanation about 270 are half-empty blocks of the driver's; 330 are still not found.
+- [ ] Designed buildings' memory at Ultra: a block keeps its finest level 260 m past its reach (`mason.gd KEEP`). Less would free memory and rebuild blocks more often. Needs a PC to weigh.
 - [ ] Crash report and page recovery (#1869, #1872): not yet seen on the owner's PC, in a large city, or after a real graphics driver failure. When a page reloads itself, keys no longer reach Godot.
 - [ ] `blur_0`, a screen buffer Godot makes and this game's look never reads: 150 MB at Ultra, 37 at High. Leaving it out needs a change in Godot's source. Not tried.
 - [ ] The web view's script cache is off through a browser argument (shell.gd), which WebView2 ignores for an administrator and Microsoft may drop. The lasting fix is to stop sending states as scripts: godot_wry has no other way in, so it needs our own build of the add-on, or answers that carry only what changed.
 - [ ] A month still comes to the page as its whole text (about 21 MB at year 5 of a Great City): the register, the rent rolls and the firms' ledger are most of it and nearly all of them change. Opening a save sends the whole state both ways; rare, and most of that wait is the city being built.
 - [ ] Our own Windows build of Godot with the shader copy off (about 1.4 GB of RAM; the PC benchmark shows the copy is there): not now, 2026-12-22. It is one changed line and an engine build to keep up with every Godot release.
-- [ ] Blocks rebuilt during play still put their instance list on the card twice while TAA is on (up to about 92 MB in a long game).
 
 ## Architectural review follow-up
 
@@ -296,14 +301,14 @@ Every test in `test/` runs on GitHub, the slow ones in the nightly (`test/suites
 - [ ] Office tenants renew far more often than most towns' do: 87-91% of the space reaching a lease end over three seeds, against the studies' 55% and this check's 90% limit (`node test/tenantmarket.mjs`; 89% on 2026-12-22, so a small engine change can turn it red). Offices there are only 1-9% empty, so a firm has little to move to.
 - [ ] The hundred-year sign-off on the rival firms passes 7 of its 10 items (`tools/selection-signoff.mjs`, four towns, 2026-12-22). Missed: the spread of ten-year returns is no wider than chance; the best quarter of firms raises less often than the second (22% against 38%); firms born in the last decade and still open have done worse than those that closed.
 - [x] (step 10 of `TENANT_PLAN.md`: the contractors' book now opens once the region's crews are counted, at the bid a typical job is expected to draw; `engine-rs/tests/building_cost.rs`) A new town opens with its builders priced as if idle. The first month's tender (`tick_contractors`, `econ.rs`) runs before `tick_crews` (`citygrowth.rs`) has counted the crews, so it falls back to 10 crews and no upkeep work where the town has 20 and 9. The building cost index opens about 10 points under what the same builders quote that month (8 of 8 seeds) and climbs back over the first half year: seed 5 goes from -9.0% to -1.0% in five months, about +9% on every building cost. The old engine did the same. Found by `node test/contract-price.mjs`, red until it is fixed.
-- [ ] A wave of foreign money stops when the game runs out of fund names: `FOREIGN_FUNDS` (`tables.rs`) has 10, and `firmentry.rs` founds nobody once all are taken. Seed 11 raised $89.6M of $112.5M in five years. The old engine did the same. Found by `node tools/shocks.mjs --landing --only capital-foreign-wave`, red in the nightly until it is fixed.
+- [x] A wave of foreign money stopped when the game ran out of fund names. It can no longer happen: the wave is one of the black swans, and those are off (`BLACK_SWANS_OFF`, `blackswans.rs`), so the month ends a wave as soon as it is set. If the swans ever come back, `FOREIGN_FUNDS` (`tables.rs`, 10 names) needs an answer for the eleventh fund.
 - [x] The new-game screen counts the firms the game deals: hamlet 7, metro 52, giant 104 (#1998). When the opening changes, measure again: `node tools/town-mix.mjs --write=src/data/openingFirms.json --rows` writes both copies.
 - [ ] A rival's combined site has no contract on any of its lots, so others can buy them before it breaks ground. Single lots carry a deposit; the same should hold here. A rival clearing an old building also never takes the lots beside it.
 - [x] `mechanism-audit` has a Rust baseline (owner's yes, 2026-12-24): coins 7, draws 176, unsourced numbers 977, open ledger rows 4. Any rise fails. `--update` only lowers a limit; raising one needs the owner's yes.
 - [x] The Sale and buying panels were looked at in a running game (2026-12-25): nothing is left of the stake controls.
 - [x] The lending fixes (#1917) made a month about 11% slower. Won back: a month of the largest town takes 6.0 to 6.4 billion instructions on one core, against 8.8 to 9.3 before those fixes and 9.6 to 10.1 with them (`CPU_USE_REPORT.md` section 33, 2026-12-25).
 - [ ] Credit is now very tight in under 3% of months (`LENDING_REALISM_STUDY.md`, "What rows 2 to 8 and 10 did"). In life 40% or more of banks were tightening in 18% of quarters since 1990. Find which cause of a real crunch is missing.
-- [ ] Competitors' loans have no coverage tests after closing; yours do, by kind of lender (`month/playerloans.rs`).
+- [x] Competitors' loans are tested while they run, as yours are: a bank once a year, a private lender every quarter, a bond loan's cash trap, nothing from an insurer (`month/rivaltests.rs`, `engine-rs/tests/rival_loan_tests.rs`). A failing building's spare rent pays down its loan, or the firm pays it down to where it passes. Loans in an older save are tested once they are renewed.
 - [ ] Of the panels #1917 changed, the loan offers and the lender list were looked at in a running game (2026-12-25). The default notice was not.
 
 ## Money and market pages, open since 2026-12-24

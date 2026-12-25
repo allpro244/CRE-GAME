@@ -155,7 +155,7 @@ fn assemble_lots(s: &mut GameState, bbls: &[String], payoff: bool) -> Outcome {
         if !pooled.is_empty() && f.balance.0 > 0.0 {
             let after = f.bbls.len() - pooled.len() + 1;
             if after < FACILITY_MIN_ASSETS {
-                return Outcome::err(format!("Joining the lots would leave {after} properties in the portfolio facility, min {FACILITY_MIN_ASSETS}. Pledge another building or repay the balance first."));
+                return Outcome::err(format!("Joining the lots would leave {after} {} in the portfolio facility, min {FACILITY_MIN_ASSETS}. Pledge another building or repay the balance first.", if after == 1 { "property" } else { "properties" }));
             }
         }
     }

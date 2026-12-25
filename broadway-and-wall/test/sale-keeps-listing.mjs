@@ -22,7 +22,11 @@ const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(1, E.normalizeParcels);
 let fails = 0;
 const ok = (n, c, d = "") => { console.log(`${c ? "PASS" : "FAIL"}  ${n}${d ? " — " + d : ""}`); if (!c) fails++; };
-let g = E.firstListings(E.newGame(4243, parcels), parcels, bbls);
+let sold = 0, clocks = 0, readied = 0;
+// Two of the sales below are ones a town may not make in its year (one with suites in make-ready, one with none
+// joining the space on offer), so another town is played until both have been seen; every check runs in each.
+for (let seed = 4243; seed < 4243 + 8 && !(clocks && readied); seed++) {
+let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
 g = { ...g, cash: 200e6 };
 
 // 1. A PURCHASE: office buildings with space on offer and a street book
@@ -77,7 +81,6 @@ function sellTo(bbl) {
   };
 }
 
-let sold = 0, clocks = 0, readied = 0;
 for (let m = 0; m < 12 && !(clocks && readied); m++) {
   for (const { bbl } of mine) {
     const held = sellTo(bbl);
@@ -108,6 +111,7 @@ for (let m = 0; m < 12 && !(clocks && readied); m++) {
       `player's ask ${held.ask?.a}, street's next month ${px}, the comps ${comps?.toFixed(2)}`);
   }
   g = E.advanceQuarter(g, parcels, bbls, adjacency);
+}
 }
 ok("sold to a firm", sold > 0, `${sold}`);
 ok("a sale with the player's space on offer and none joining it", clocks > 0);

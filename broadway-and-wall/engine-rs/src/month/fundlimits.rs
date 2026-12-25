@@ -84,6 +84,12 @@ pub fn firm_job_room(s: &GameState, r: &Rival) -> f64 {
         .fold(0.0, |a, j| a + max(0.0, j.cost.map_or(0.0, |v| v.0) - j.commitment.map_or(0.0, |v| v.0) / 1.12));
     crate::jsnum::min(DEAL * size, max(0.0, JOBS * size - jobs))
 }
+/// The most more it may draw on its line: what a fund owes itself, past the loans on its buildings, is held to the share of
+/// its commitments your fund's is (`FUND_BORROW_CAP`: ILPA Model LPA, July 2020, "Borrowing and Guarantees").
+pub fn firm_line_room(r: &Rival) -> f64 {
+    let Some(size) = firm_size(r) else { return f64::INFINITY };
+    round(super::tables::FUND_BORROW_CAP * size) - r.lineBal.map_or(0.0, |v| v.0)
+}
 /// The most of a price or a value it may borrow.
 pub fn firm_ltv(r: &Rival) -> f64 { if firm_size(r).is_some() { LOANS } else { 1.0 } }
 

@@ -48,6 +48,7 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - What is wrong on each screen, checked, with the fix (screen, problem, severity, fix; 375 rows, 2026-12-22): `ui-revamp/SCREEN_FINDINGS.md`.
 - UI work (Market search, docket inbox, lease offers, red means act, Portfolio trends, property file): `ui-revamp/UI_IMPROVEMENTS_PLAN.md` — the bar is beautiful, creative, intuitive and practical (owner, 2026-12-07).
 - Fixing playtest 3's UI findings (one answer per number, silent events, ask gaps, Portfolio speed; ~30 PRs in order): `ui-revamp/PLAYTEST_UI_FIX_PLAN.md`, evidence in `ui-revamp/PLAYTEST_UI.md`.
+- Why one seed is one town in every browser, and how an old save gets its own town back: the heads of `broadway-and-wall/src/citygen/maths.mjs` and `src/state/townKeep.ts`; `test/same-town.mjs` holds it. In `src/citygen` call `TM.sin` and the rest, never `Math.sin` or `**`.
 - City → Markets revamp (Today page, market clock, build spread, money strip, one market's page): `ui-revamp/MARKETS_PLAN.md`.
 - Build desk / build studio (the showpiece: one drawing you shape, a market study with evidence, the job after ground breaks; measured findings and PRs in order): `ui-revamp/BUILD_DESK_PLAN.md`.
 - Whole buildings and rooftops drawn from rules (the Rust library the city and the Build desk share): `broadway-and-wall/mason/README.md`.

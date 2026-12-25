@@ -1026,5 +1026,5 @@ The PC benchmark now saves the long game and opens it again at the end of its la
 engine had dealt the opening.
 
 **What is left.** Continue's largest part is still Godot's one thread: the ground, the street furniture and the blocks of a Great City are
-some 15 s here. No single step of it is over a second any more but the look for pavements (`streets.gd on_footway`, asked half
-a million times). In a new Great City the engine dealing the opening ends last.
+some 15 s here, and the question it asks most is whether a place is on the pavement (`streets.gd on_footway`, over half a
+million times). In a new Great City the engine dealing the opening ends last.

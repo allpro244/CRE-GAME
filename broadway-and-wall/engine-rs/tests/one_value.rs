@@ -27,6 +27,7 @@ fn town() {
     tables();
     assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m120.state.json.gz"))), "");
 }
+fn cond_grade(idx: f64) -> &'static str { T::COND_BANDS.iter().find(|b| idx >= b.1).unwrap().0 }
 fn look<R>(f: impl FnOnce(&mut GameState) -> R) -> R { with_held(|s| Ok(f(s))).unwrap() }
 fn buildings(s: &GameState) -> Vec<ParcelRecord> {
     lots::with_parcels(|p| {
@@ -47,7 +48,7 @@ fn a_job_adds_no_more_than_it_costs() {
         for rec in all.iter().step_by((all.len() / 80).max(1)) {
             for q in [0.25, 0.4, 0.51, 0.53, 0.65, 0.8] {
                 if q > engine_rs::month::rent::cond_ceiling(rec, m) { continue; }
-                let d = holding::Disclosure { roll: Some(&[]), occ: Some(0.9), cond: Some(holding::cond_grade(q)), cond_idx: Some(q), res_rent_psf: Some(20.0) };
+                let d = holding::Disclosure { roll: Some(&[]), occ: Some(0.9), cond: Some(cond_grade(q)), cond_idx: Some(q), res_rent_psf: Some(20.0) };
                 let mark = |job: Option<&'static str>| {
                     let mut v = holding::as_if_owned(s, &rec.bbl, 1e6, &d, rec);
                     (v.assessed, v.parts, v.program) = (Some(1e6), Some([q; 4]), job);
@@ -78,7 +79,7 @@ fn a_firms_building_has_one_condition() {
             let Some(r) = s.rivals.iter().find(|r| r.failedM.is_none() && r.bbls.contains(&rec.bbl)) else { continue };
             let q = mark::deed_cond_idx(s, r, &rec);
             let grade = mark::asset_grade(s, r, &rec);
-            assert_eq!(grade, holding::cond_grade(q), "{}", rec.address);
+            assert_eq!(grade, cond_grade(q), "{}", rec.address);
             assert_eq!(grade, engine_rs::month::flats::grade_of(s, &rec));
             // what the deed conveys on, asked by its grade or by nothing, and what a buyer takes it at
             for g in [None, Some(grade)] { assert_eq!(appraise::conveyed_vessel(s, &rec, false, g).cond_idx, Some(q.max(0.30)), "{}", rec.address); }
@@ -118,7 +119,8 @@ fn an_offer_under_a_firms_cash_is_refused() {
     town();
     let firm = look(|s| {
         s.cash = JsNum(1e9);
-        let i = s.rivals.iter().position(|r| r.failedM.is_none() && r.bbls.len() >= 2 && r.debt.0 == 0.0 || r.failedM.is_none() && r.bbls.len() >= 4).expect("a firm");
+        let building: Vec<String> = s.cityJobs.iter().flatten().filter_map(|j| j.firmId.clone()).collect();
+        let i = s.rivals.iter().position(|r| r.failedM.is_none() && r.bbls.len() >= 2 && !building.contains(&r.id) && engine_rs::month::mind::source_of(r) != "owner_user").expect("a firm with nothing under way");
         s.rivals[i].cash = JsNum(s.rivals[i].debt.0 + 50e6);
         s.rivals[i].id.clone()
     });

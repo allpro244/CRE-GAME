@@ -128,7 +128,7 @@ fn cond_grade(idx: f64) -> &'static str {
 }
 /// rivals.ts ownerOf: the first firm whose book holds the deed.
 fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
-/// rivals.ts gradeOf: a live firm's grade of its building (its work, else the age's grade notched by its care), else the street's.
+/// The grade of a building's one condition (holding::deed_idx): a live firm's by its own record and care, else the street's.
 pub fn grade_of(s: &GameState, rec: &ParcelRecord) -> &'static str { grade_with(s, rec, owner_of(s, &rec.bbl)) }
 /// Each deed the firms list, with the first firm listing it (owner_of) and the last. Read by key only.
 pub(super) fn listed_by(rivals: &[crate::state::types::Rival]) -> crate::fxhash::FxMap<&str, (usize, usize)> {
@@ -142,13 +142,7 @@ pub(super) fn grade_with(s: &GameState, rec: &ParcelRecord, owner: Option<usize>
     if let Some(ri) = owner {
         let r = &s.rivals[ri];
         if r.failedM.is_none() {
-            if let Some(own) = r.cond.as_ref().and_then(|c| c.get(&rec.bbl)) { return own.grade.as_str(); }
-            let base = cond_grade(rent::unrecorded_cond_idx(rec, rec.siteAt.as_ref().map_or(0.0, |a| nz(a.m.0))));
-            let c = or(r.condIdx, 0.8);
-            let notch = if c > 0.88 { 1 } else if c > 0.70 { 0 } else { -1 };
-            const GRADES: [&str; 3] = ["worn", "standard", "good"];
-            let at = GRADES.iter().position(|g| *g == base).map_or(-1, |i| i as i32);
-            return GRADES[(at + notch).clamp(0, 2) as usize];
+            return super::mark::asset_grade(s, r, rec);
         }
     }
     cond_grade(street_cond_idx_at(s, rec))

@@ -590,7 +590,7 @@ func _shore_plants(p: Vector2, o: Vector2, mid: float, half: float, wild: bool, 
 			if copse > 0.56 and j == 0 and h < 0.62:
 				shore_items.append([["tree_locust_y", "tree_plane_y", "tree_pear_y"][int(g * 2.99)], q, g * TAU, Color(0.95 + 0.1 * g, 1.0, 0.8), 0.85 + 0.4 * h])
 			elif g < 0.5:
-				shore_items.append(["weedbrush", q, g * 9.0, Color(0.16 + 0.1 * g, 0.25 + 0.08 * h, 0.07), 0.8 + 0.7 * h])
+				shore_items.append(["weeddune", q, g * 90.0, Color(0.15 + 0.06 * g, 0.2 + 0.05 * h, 0.08), 1.1 + 0.9 * h])
 			else:
 				shore_items.append(["weeddune", q, g * 9.0, Color(0.2, 0.225, 0.1), 1.0 + 0.7 * h])
 	elif k % 3 == 1:

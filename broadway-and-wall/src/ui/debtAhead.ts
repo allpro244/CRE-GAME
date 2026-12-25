@@ -16,7 +16,7 @@ import { locAvailable, locRate } from "@/iface/gen/credit";
 import { capPremiumOn, nextCovenantTestMonth } from "@/shared/debt";
 import { annualPayment } from "@/ui/panels/shared";
 import { loanTests } from "@/state/moneyAhead";
-import { firmCfMonthly } from "@/ui/kit/derive";
+import { firmCfMonthly, freeRentNow } from "@/ui/kit/derive";
 import { yourPart } from "@/ui/deedMarks";
 
 export const AHEAD_YEARS = 3;
@@ -129,7 +129,7 @@ export const shareIn = (month: number, endM: number, k: number): number => {
   return Math.max(0, Math.min(left, (k + 1) * 12) - k * 12) / left;
 };
 
-export function yearsAhead(cash: number, month: number, flowYr: number, due: DueLoan[], jobs: { left: number; endM: number }[], tests: number, loc: Line = { owed: 0, room: 0, ratePct: 0 }, taxes: { m: number; tax: number }[] = []): DebtYear[] {
+export function yearsAhead(cash: number, month: number, flowYr: number, due: DueLoan[], jobs: { left: number; endM: number }[], tests: number, loc: Line = { owed: 0, room: 0, ratePct: 0 }, taxes: { m: number; tax: number }[] = [], free = { left: 0, until: 0 }): DebtYear[] {
   const out: DebtYear[] = [];
   let line = loc.owed, room = Math.max(0, loc.room);
   for (let k = 0; k < AHEAD_YEARS; k++) {
@@ -140,13 +140,15 @@ export function yearsAhead(cash: number, month: number, flowYr: number, due: Due
     const inJobs = jobs.reduce((n, j) => n + j.left * shareIn(month, j.endM, k), 0);
     const tested = k === 0 ? tests : 0;
     const tax = taxes.reduce((n, x) => n + (x.m <= toM && (k === 0 || x.m > toM - 12) ? x.tax : 0), 0);
+    // the free months tenants still have come off the years they fall in, not off every year
+    const flow = flowYr - (free.left > 0 ? free.left * shareIn(month, free.until, k) : 0);
     // (today's cash flow already pays the interest on what the line owes today)
     const pay = due.reduce((n, d) => n + paymentChange(d, toM - 12, toM), 0) + ((line - loc.owed) * loc.ratePct) / 100;
-    cash += flowYr - pay - short - inJobs - tested - tax;
+    cash += flow - pay - short - inJobs - tested - tax;
     // the line pays what cash cannot, as far as it goes; spare cash pays it down
     const draw = cash < 0 ? Math.min(room, -cash) : -Math.min(line, cash);
     cash += draw; line += draw; room -= draw;
-    out.push({ toM, due: here.length, owed: here.reduce((n, d) => n + d.owed * d.mine, 0), loans: here.reduce((n, d) => n + d.loan * d.mine, 0), short, flow: flowYr, jobs: inJobs, tests: tested, tax, cash, pay, line });
+    out.push({ toM, due: here.length, owed: here.reduce((n, d) => n + d.owed * d.mine, 0), loans: here.reduce((n, d) => n + d.loan * d.mine, 0), short, flow, jobs: inJobs, tests: tested, tax, cash, pay, line });
   }
   return out;
 }
@@ -161,5 +163,5 @@ export function debtAhead(g: GameState, parcels: ParcelTable) {
   }));
   // (the engine takes it the month after the window's last)
   const taxes = (g.exchanges ?? []).map((ex) => ({ m: ex.deadlineM + 1, tax: exchangeTaxAtRisk(ex) })).filter((x) => x.tax > 0);
-  return { due, near, taxes, years: yearsAhead(g.cash, g.month, firmCfMonthly(g, parcels) * 12, due, jobs, tests, { owed: g.loc?.balance ?? 0, room: locAvailable(g, parcels), ratePct: locRate(g) }, taxes) };
+  return { due, near, taxes, years: yearsAhead(g.cash, g.month, firmCfMonthly(g, parcels) * 12, due, jobs, tests, { owed: g.loc?.balance ?? 0, room: locAvailable(g, parcels), ratePct: locRate(g) }, taxes, freeRentNow(g, parcels)) };
 }

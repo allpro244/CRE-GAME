@@ -2499,11 +2499,21 @@ pub fn firm_of_seeker(s: &GameState, i: usize) -> Option<Tenant> {
 /// do not — the firms looking, those whose need the space holds, the expected takers over their taste, and medians of
 /// what the space is worth to them, the least the landlord takes, the move, the bills against the town's, their
 /// trade's capacity, and the market rent. None for a use that is not commercial, a deed not held, or nothing to let.
-pub(crate) fn lease_outlook(s: &mut GameState, p: &P, bbl: &str, use_: &str) -> Option<serde_json::Value> {
+/// A deed not yours is read as it would convey at `price`: the rent roll its seller shows, with the asking rent and the
+/// space being made ready that come with it (purchase.rs). None where no roll is shown: a buyer could not know.
+pub(crate) fn lease_outlook(s: &mut GameState, p: &P, bbl: &str, use_: &str, price: Option<f64>) -> Option<serde_json::Value> {
     if !COMM.contains(&use_) { return None; }
     let k = ki(use_);
-    let h = s.holdings.get(bbl)?.clone();
     let rec = { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl)? };
+    let h = match s.holdings.get(bbl) {
+        Some(h) => h.clone(),
+        None => {
+            let d = holding::disclosure_for(s, bbl)?;
+            let mut h: Holding = serde_json::from_value(super::screens::as_if_owned_json(s, bbl, price?, &d, &rec)).ok()?;
+            super::playernotes::take_street_listing_of(s, &rec, &mut h);
+            h
+        }
+    };
     let m = s.month.0;
     let avail = max(0.0, round(lr::use_vacant_sf(&rec, &h, use_, Some(m))));
     let cond = holding::HoldView::of(&h).condition;

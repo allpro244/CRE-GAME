@@ -104,7 +104,7 @@ export function badgesFor(g: GameState, parcels: ParcelTable): Badge[] {
       if (leased > 0 && ending / leased > 0.35) {
         put({
           bbl: h.bbl, tag: "Expirations", cls: "warn", route: "leasing", rank: RANK_ROLLOVER,
-          label: `${Math.round((100 * ending) / leased)}% of leased area expires within 12 mo`,
+          label: `${Math.round((100 * ending) / leased)}% of commercial leases expire within 12 mo`,
         });
       }
     }

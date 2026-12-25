@@ -115,8 +115,10 @@ export function outlookWhy(o: LeaseOutlook): string | null {
   if (!(o.fit > 0)) return o.looking > 0 ? "All need more space than this." : null;
   const gap = o.res + o.bills + o.move - o.worth;
   if (!(gap > 0)) return null;
-  const extra = [o.bills > 0.05 ? `, OpEx above market $${o.bills.toFixed(2)}` : "", o.move > 0.05 ? `, moving cost $${o.move.toFixed(2)}` : ""].join("");
-  return `Typical tenant values it at $${o.worth.toFixed(2)}/sf and can pay ${Math.round(o.capacity * 100)}% of the $${o.mkt.toFixed(2)} market rent. Your minimum $${o.res.toFixed(2)}${extra}. Gap $${gap.toFixed(2)}/sf.`;
+  // what stands in the way, then what to do about it (first time player 27: "your minimum" was never set by the player)
+  const parts = [`worth $${o.worth.toFixed(2)}/sf to the typical tenant`, `your asking rent needs $${o.res.toFixed(2)}`,
+    ...(o.move > 0.05 ? [`moving costs them $${o.move.toFixed(2)}`] : []), ...(o.bills > 0.05 ? [`OpEx above market $${o.bills.toFixed(2)}`] : [])];
+  return `$${gap.toFixed(2)}/sf too expensive: ${parts.join(", ")}. Lower the rent or offer free months.`;
 }
 
 export interface FlatsRead {

@@ -50,6 +50,24 @@ Engine needs, found from the screens:
 - [x] Three in four buildings for sale never sold, and the rest went at the full ask. Owners now ask a broker first, open over what they believe and come down, and take an offer worth more than waiting (#2024, `ask_plan` and `holding_out` in `negotiation.rs`, `broker_takes` in `bidround.rs`).
 - [ ] Forced sales in small towns rose by one a year with it, to 20% of sales (real: 2 to 3%, 20% at the worst). A sale takes 3 to 4 months, against 5.6 to 8.6 in life.
 
+## How the town reacts to big events (2026-12-25, FINDINGS_SHOCKS.md, measured on `b2f7e2c`)
+Each has the command that shows it in the file. Run it again before fixing: #2020 and #2024 landed since.
+- [ ] 1. A recession raises unemployment and hardly touches prices, sales, loans, late loans or bankruptcies. Pricing and bids read neither unemployment nor lenders' standards.
+- [ ] 2. Forced sales fall in a credit crunch and when rates jump, while distressed listings pile up unsold.
+- [ ] 3. Sales hardly fall in a credit crunch, and too little when rates jump.
+- [ ] 4. 30% more people get 0.7% more flats in ten years.
+- [ ] 5. Rates held low: cap rates keep falling after the ten-year has climbed far above where it was, and prices run away.
+- [ ] 6. Apartment rents do not follow inflation. Suspected: they follow the town's pay, which lags the nation's.
+- [ ] 7. Apartment rents rise in a slump with rates held up (8 of 10 towns).
+- [ ] 8. A 3 point rate rise adds 8 to 9 points of unemployment. Real: 1.5 to 5.
+- [ ] 9. Half the jobs a big employer takes are back in 9 months, and no other jobs go with them.
+- [ ] 10. Newcomers push unemployment up 9 points, and it takes years to clear.
+- [ ] 11. A wave of foreign money brings a Great City 4, 1 and 0 funds in three years. Only three cities.
+- [ ] 12. Dearer building lowers what standing offices and flats are worth, when it should not.
+- [ ] 13. After a wave of new offices, rents are lowest once the space has already been let.
+- [ ] 14. A wave of new flats fills in two years with hardly any more people.
+- [ ] 15. Your buildings' values move only in January, the street's at once (rows A and B of `LENDER_APPRAISAL_PLAN.md`).
+
 ## Warnings and the first hour (2026-12-24, FINDINGS_FIRST_TIME_PLAYER.md, FINDINGS_CLICKS.md)
 - [x] "Call me in undefined 2009": the owner names a whole month (`engine-rs/src/month/stance.rs`, #1986).
 - [x] A building's To do list no longer offers Renovate, and a lease about to end says when the tenant answers (first time player 12, #1979).
@@ -68,7 +86,11 @@ Engine needs, found from the screens:
 - [x] "One tenant has 100% of the leased space" on a loan was a share of the commercial rent, and says so (mismatch 13, #1986).
 - [x] The buying page's cash flow and debt service read the apartment rent the tenants pay (mismatch 1, #1984).
 - [x] A buyer that withdraws as you accept gives its reason, on the screen, in the bid list and in the news (#1986).
-- [ ] The Sell panel can't say how far bids run under appraisal: sales are recorded without the appraisal of the day.
+- [x] The Sell panel gives the best bid a broker would expect and the equity multiple at that bid (#2028). It is the bidders' own arithmetic today, and missed by 9% to 13% of the appraisal in the middle sale.
+- [x] The buying page shows upkeep, added G&A, parts that wear out within 2 years, free rent left and how many tenants would sign (#2028, `test/buy-page-after.mjs`).
+- [ ] Nothing warns during the year of a large January fall in value, and the investor record can turn Toxic on one sale with no warning on the Sell panel (FINDINGS_FIRST_TIME_PLAYER.md, last section).
+- [ ] `node test/page-state.mjs 1 1 60` fails at move 47 on main (seen at #2026, before #2028): after a letter the page's `state.watch` still has a star the engine no longer has. The suite's shorter run (`1 3 30`) passes.
+- [ ] The buying and sale pages of #2028 were seen in a cloud browser on the real engine, not in the Windows app.
 
 ## Playtest fixes (2026-12-24, PLAYTEST_RICHES.md)
 - [x] Section 6's five fixes are built: #1964 to #1967, and lots asked at what a builder could pay (`test/lot-asks.mjs`).

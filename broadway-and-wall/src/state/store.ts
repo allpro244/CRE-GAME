@@ -11,7 +11,7 @@ import { fitsTown, openingState, rebuildTown } from "@/state/townIdentity";
 import { dropNativeMonth, nativeLaneTown, nativeRestoreCuts } from "@/state/nativeMonth";
 import { nativeEngine } from "@/godot/engineClient";
 import { MILESTONES } from "@/shared/sim";
-import { monthLines, newDeliveries, newExits, saidLines } from "@/state/monthNews";
+import { marketTurn, monthLines, newDeliveries, newExits, saidLines } from "@/state/monthNews";
 import { cityDeliveriesThisMonth } from "@/iface/gen/cycleDigest";
 import { deliveryWorthCeremony } from "@/iface/gen/deliveryNotice";
 import { monthLabel } from "@/shared/types";
@@ -40,7 +40,7 @@ import { raiseFund, callFundCapital, distributeFund, lendToFund, stopFundJob, bu
 import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setOpsPolicy, demolish } from "@/iface/gen/dev";
 import { netWorth, resolveRec, ownedHoldingValue } from "@/iface/gen/value";
 import { lastReadings, nwOf } from "@/ui/derive";
-import { usd as usdShort, usdSigned, pctSigned } from "@/ui/format";
+import { usd as usdShort, usdExact as usdFull, usdSigned, pctSigned } from "@/ui/format";
 import { placeName } from "@/ui/placeName";
 import { periodRecap, firmTier, yearReview } from "@/iface/gen/standing";
 import { newGoal, goalVerdict } from "@/iface/gen/goals";
@@ -873,9 +873,9 @@ async function advanceOne(opts?: { quiet?: boolean }): Promise<void> {
   // instead. Continuous play has no line.
   const dCash = next.cash - cash0;
   void tellMonth(game, next, (g, attn) => {
-    const cashBit = monthCashBit(dCash).replace(" · ", ", cash "), own = [...monthLines()];
-    if (opts?.quiet || !(cashBit || attn || own.length)) return own.length ? () => saidLines(own) : null;
-    const text = [`${monthLabel(g.month)}${cashBit}`, ...own, ...(attn && !own.length ? [attn.label] : [])].join(". ");
+    const cashBit = monthCashBit(dCash).replace(" · ", ", cash "), own = [...monthLines()], turn = marketTurn(game, g);
+    if (opts?.quiet || !(cashBit || attn || own.length || turn.length)) return own.length ? () => saidLines(own) : null;
+    const text = [`${monthLabel(g.month)}${cashBit}`, ...own, ...turn, ...(attn && !own.length ? [attn.label] : [])].join(". ");
     return () => { toast(text, "ok", own.length ? undefined : attn?.key); saidLines(own); };
   });
 }
@@ -1823,7 +1823,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         void persist(r.s);
         if (r.s.spectator) toast("Advanced to " + monthLabel(r.s.month) + ".");
         void tellMonth(game, r.s, (g) => {
-          const own = [...monthLines()], text = `${r.reason ? stopLine(r) : "Advanced 1 yr."}${recapBit(game, g)}${own.length ? ` ${own.join(". ")}.` : ""}`;
+          const own = [...monthLines()], text = `${r.reason ? stopLine(r) : "Advanced 1 yr."}${recapBit(game, g)}${marketTurn(game, g).map((x) => ` ${x}.`).join("")}${own.length ? ` ${own.join(". ")}.` : ""}`;
           return () => { toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined); saidLines(own); };
         });
       } finally {
@@ -2345,7 +2345,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (deal?.agreed) toast(agreedLine(deal));
     else if (!deal) toast(`The seller of ${addressOf(bbl)} ended talks.`, "err");
     // (the one answer without a price in it: a last month's refusal)
-    else if (r.msg) toast(/\d/.test(r.msg) ? r.msg : `The seller declined ${usdShort(price)} and wants ${usdShort(deal.theirPrice)}.`);
+    else if (r.msg) toast(!/\d/.test(r.msg) ? `The seller declined ${usdFull(price)} and wants ${usdFull(deal.theirPrice)}.` : deal.final ? `The seller's best and final: ${usdFull(deal.theirPrice)}.` : `The seller countered at ${usdFull(deal.theirPrice)}.`);
   },
 
   closeDeal: async (bbl, product, lev) => {

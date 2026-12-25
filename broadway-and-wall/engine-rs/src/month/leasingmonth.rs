@@ -574,7 +574,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 let yrs_in = ((q - t.startM.0) / 12.0).floor();
                 let who = if yrs_in >= 8.0 { format!(", your tenant of {} years at {},", number_to_string(yrs_in), rec.address) } else { format!(" at {}", rec.address) };
                 let text = format!("{}{} wants to hand back {}k sf (downsizing). Take the space back or hold them to the lease. Respond by {}.",
-                    t.name, who, to_fixed(freed / 1000.0, 1), month_label(q + 3.0));
+                    t.name, who, to_fixed(freed / 1000.0, 1), month_label(q + 2.0));
                 news(s, NewsItemKind::Warn, text, Some(&bbl), None);
                 break;
             }
@@ -613,7 +613,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 let who = if yrs_in >= 8.0 { format!(", your tenant of {} years at {},", number_to_string(yrs_in), rec.address) } else { format!(" at {}", rec.address) };
                 let why_txt = if stress > 0.3 { format!("{} downturn", T::INDUSTRY_LABEL.iter().find(|r| r.0 == t.sector.as_str()).map_or("undefined", |r| r.1).to_lowercase()) } else { "its business is losing money".into() };
                 let text = format!("{}{} requests rent relief ({}). Paying ${}/sf vs ${} market. Offers ${}/sf for {} more years of term. Respond by {}.",
-                    t.name, who, why_txt, to_fixed(t.rentPsf.0, 2), to_fixed(market, 2), to_fixed(ask_psf, 2), number_to_string(round(add_m / 12.0)), month_label(q + 3.0));
+                    t.name, who, why_txt, to_fixed(t.rentPsf.0, 2), to_fixed(market, 2), to_fixed(ask_psf, 2), number_to_string(round(add_m / 12.0)), month_label(q + 2.0));
                 news(s, NewsItemKind::Warn, text, None, None);
                 break;
             }

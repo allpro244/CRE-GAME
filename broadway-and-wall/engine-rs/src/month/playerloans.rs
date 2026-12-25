@@ -192,6 +192,13 @@ pub fn ltv(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holdin
     let v = lender_value(s, dv, rec, h);
     if v > 0.0 { Some(bal / v) } else { None }
 }
+/// The yearly appraisal's step from the last one (`last`) towards today's value (`mark`); the first is today's value.
+fn stepped(last: Option<f64>, mark: f64) -> f64 { match last { None => mark, Some(a) => APPRAISAL_ALPHA * mark + (1.0 - APPRAISAL_ALPHA) * a } }
+/// What the lender's next yearly appraisal would come to at today's value (read only: the loan to value warning).
+pub fn next_lender_value(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {
+    let last = lender_value(s, dv, rec, h);
+    round(stepped(Some(last), cr::owned_holding_value_from_rec(s, dv, rec, h)))
+}
 /// debt.ts reappraise: at every closing, then once a year, smoothed
 fn reappraise(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, bbl: &str) {
     let h = holding(s, bbl);
@@ -206,7 +213,7 @@ fn reappraise(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, bbl: &s
     }
     if h.apprM.is_some_and(|m| s.month.0 - m.0 < 12.0) { return; }
     let mark = cr::owned_holding_value_from_rec(s, dv, rec, &h);
-    let v = match h.apprV { None => mark, Some(a) => APPRAISAL_ALPHA * mark + (1.0 - APPRAISAL_ALPHA) * a.0 };
+    let v = stepped(h.apprV.map(|a| a.0), mark);
     let m = s.month;
     let hm = s.holdings.get_mut(bbl).unwrap();
     hm.apprV = Some(JsNum(round(v)));

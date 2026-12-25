@@ -796,6 +796,8 @@ export declare function covenantTestMonth(m: number): boolean;
 export declare function covenantNoiYr(s: GameState, rec: ParcelRecord, h: Holding): number;
 export declare function dscr(rec: ParcelRecord, s: GameState, h: Holding): number | null;
 export declare function lenderValue(s: GameState, rec: ParcelRecord, h: Holding, parcels: ParcelTable): number;
+/** What the lender's next yearly appraisal would come to at today's value (playerloans.rs next_lender_value). */
+export declare function nextLenderValue(s: GameState, rec: ParcelRecord, h: Holding, parcels: ParcelTable): number;
 export declare function ltv(rec: ParcelRecord, s: GameState, h: Holding, parcels: ParcelTable): number | null;
 /**
  * Principal a sponsor must inject to put covenants back onside — the named

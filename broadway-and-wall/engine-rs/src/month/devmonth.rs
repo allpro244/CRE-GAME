@@ -285,7 +285,7 @@ pub fn tick_developments(s: &mut GameState) {
 // ---------------------------------------------------------------- delivery
 
 /// products.ts: each product's use and the suite its type lets.
-const PRODUCT_SUITE: [(&str, &str, f64); 10] = [("pad", "retail", 15_000.0), ("strip", "retail", 1_800.0), ("neighborhood", "retail", 2_000.0),
+pub(crate) const PRODUCT_SUITE: [(&str, &str, f64); 10] = [("pad", "retail", 15_000.0), ("strip", "retail", 1_800.0), ("neighborhood", "retail", 2_000.0),
     ("community", "retail", 2_500.0), ("power", "retail", 3_000.0), ("grocery", "retail", 70_000.0), ("flex", "industrial", 5_000.0),
     ("shallowbay", "industrial", 15_000.0), ("bulk", "industrial", 1_000_000.0), ("manufacturing", "industrial", 500_000.0)];
 pub(super) const MINI_PERM_SPREAD: f64 = 2.1;
@@ -310,7 +310,7 @@ pub fn nudge_block_demand(s: &mut GameState, block: &str, pts: f64) {
     let next = crate::jsnum::fixed(max(-TOTAL_CAP, min(TOTAL_CAP, anchor + e)), 2);
     if next == 0.0 { s.blockD.remove(block); } else { s.blockD.set(block, JsNum(next)); }
 }
-fn tenant(name: &str, use_: &str, sector: Sector, ind: Option<JsNum>, credit: f64, sf: f64, rent: f64, net: bool, recovery: &str, start: f64, end: f64, bump: Option<JsNum>, deposit: f64) -> Tenant {
+pub(crate) fn tenant(name: &str, use_: &str, sector: Sector, ind: Option<JsNum>, credit: f64, sf: f64, rent: f64, net: bool, recovery: &str, start: f64, end: f64, bump: Option<JsNum>, deposit: f64) -> Tenant {
     Tenant { zSeen: None, tasteU: None, name: name.into(), fid: None, ind, hcRef: None, spw: None, hdNote: None, staffSign: None, empRef: None, empInd: None, catch: None, quality: None, rentBud: None,
         r#use: TenantUse::from_js(use_), sector, credit: JsNum(credit), sf: JsNum(sf), rentPsf: JsNum(rent), bumpPct: bump, net, recovery: TenantRecovery::from_js(recovery),
         baseStopPsf: None, expPsf: None, startM: JsNum(start), endM: JsNum(end), freeUntilM: None, fitM: None, defaulted: None, deposit: Some(JsNum(deposit)), staff: Some(JsNum(1.0)),

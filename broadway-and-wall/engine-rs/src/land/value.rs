@@ -76,8 +76,9 @@ pub const COND_PTS: [(f64, f64); 4] = [(0.17, 0.62), (0.43, 0.82), (0.65, 1.0), 
 pub const LOC_SPREAD: [(f64, f64, f64); 4] = [(1.28, 2.20, 0.40), (1.45, 3.10, 0.34), (1.10, 1.95, 0.80), (0.82, 1.55, 0.95)];
 /// OPEX_MIX: labour, energy, repairs
 pub const OPEX_MIX: [(f64, f64, f64); 4] = [(0.49, 0.25, 0.26), (0.45, 0.25, 0.30), (0.60, 0.22, 0.18), (0.20, 0.15, 0.65)];
-pub const OPEX_CONTROLLABLE: [f64; 4] = [4.17, 3.20, 6.21, 0.50];
-pub const OPEX_FIXED: [f64; 4] = [1.72, 1.54, 2.01, 0.30];
+/// month/tables.rs OPEX_CONTROLLABLE and OPEX_FIXED, with their sources
+pub const OPEX_CONTROLLABLE: [f64; 4] = [9.30, 3.20, 6.21, 0.50];
+pub const OPEX_FIXED: [f64; 4] = [0.89, 1.54, 2.01, 0.30];
 /// OPS_SERVICE[1].opex, the market service level (types.ts)
 pub const SERVICE_MARKET_OPEX: f64 = 1.00;
 pub const OPEX_LOC_ELASTICITY: f64 = 0.5;

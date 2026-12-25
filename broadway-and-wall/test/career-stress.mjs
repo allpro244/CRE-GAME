@@ -144,6 +144,8 @@ function decide() {
 const digest = () => createHash("sha256").update(E.heldText()).digest("hex");
 try {
   audit();
+  // a small town can open with nothing for sale: an owner no longer lists what no buyer would pay for (#2024)
+  for (let i = 0; i < 6 && !g.listings.length; i++) { history.push([g.month,"advance"]); const before = g; g = E.advanceMonth(g,P,B,A); audit(before); }
   closingChecks();
   for (let i = 0; i < months && !g.gameOver; i++) {
     for (let j = 0; j < 4 && !g.gameOver; j++) decide();

@@ -653,8 +653,18 @@ pub const FUND_INVEST_M: f64 = 60.0;
 pub const FUND_MGMT_FEE: f64 = 0.0125;
 pub const FUND_RESERVE_FLOOR: f64 = 250000.0;
 pub const TRUST_NOTE_M: f64 = 12.0;
-pub const OPEX_CONTROLLABLE: &'static [(&'static str, f64)] = &[("office", 4.17), ("retail", 3.2), ("multifamily", 6.21), ("industrial", 0.5)];
-pub const OPEX_FIXED: &'static [(&'static str, f64)] = &[("office", 1.72), ("retail", 1.54), ("multifamily", 2.01), ("industrial", 0.3)];
+// What a building costs its owner to run, a rentable foot a year, before property tax and the manager's fee (MGMT_FEE), in
+// 2024 dollars. OFFICE [S: BOMA's Office Experience Exchange Report for 2014, private buildings]: $8.45 to run, and $4.89
+// of property tax and insurance. Of the $8.45, $1.43 is administration, where the manager's fee is, so $7.02 is left
+// (administration was $1.45 in 2016; https://facilityexecutive.com/2017/07/boma-shares-2017-office-industrial-property-benchmarking-reports/).
+// Property tax was $4.01 of $4.65 the year before, so $0.67 of the $4.89 is insurance and the like. At the consumer price
+// index, 236.7 in 2014 and 313.7 in 2024: $9.30 and $0.89. It was $4.17 and $1.72, a judgement no survey was behind.
+// https://www.fmlink.com/bomas-office-experience-exchange-report-reveals-increased-incomes-higher-expenses/
+// (BOMA's buildings are larger and better kept than a small town's: loc_opex_mult takes that off by location.) The owner
+// pays all of it in a gross lease but what has risen since the tenant signed (street.rs base-year stop, RECOVERY_RATE).
+// Shops, apartments and sheds are judgements still.
+pub const OPEX_CONTROLLABLE: &'static [(&'static str, f64)] = &[("office", 9.3), ("retail", 3.2), ("multifamily", 6.21), ("industrial", 0.5)];
+pub const OPEX_FIXED: &'static [(&'static str, f64)] = &[("office", 0.89), ("retail", 1.54), ("multifamily", 2.01), ("industrial", 0.3)];
 pub const OPEX_MIX_LABOUR: &'static [(&'static str, f64)] = &[("office", 0.49), ("retail", 0.45), ("multifamily", 0.6), ("industrial", 0.2)];
 pub const OPEX_MIX_ENERGY: &'static [(&'static str, f64)] = &[("office", 0.25), ("retail", 0.25), ("multifamily", 0.22), ("industrial", 0.15)];
 pub const OPEX_MIX_REPAIRS: &'static [(&'static str, f64)] = &[("office", 0.26), ("retail", 0.3), ("multifamily", 0.18), ("industrial", 0.65)];

@@ -1,5 +1,5 @@
 //! What buyers make of a bad year (month/dealview.rs): they ask more for risk as company bonds do, and write next year's
-//! rents down when jobs go.
+//! rents down when jobs go. And what a lender makes of what they bid (month/listings.rs come_down).
 #![cfg(feature = "typed-state")]
 
 use engine_rs::month::{dealview, pricing, with_held};
@@ -86,4 +86,55 @@ fn a_lender_lends_on_the_value_it_expects_to_last() {
     assert!(k.iter().all(|k| k.1 < 0.95 && k.1 > 0.80), "{k:?}");
     assert!(k.windows(2).all(|w| w[1].1 <= w[0].1), "the longer the loan, the more of the fall it lives through: {k:?}");
     assert!(most(&s) < 0.95 * was, "{} to {}", was, most(&s));
+}
+
+/// A lender asks what a buyer in town will pay once its building has stood four months, and no more; an owner in no
+/// trouble doesn't.
+#[test]
+fn a_lender_comes_down_to_what_a_buyer_will_pay() {
+    use engine_rs::month::{appraise, bidround, firmplans, land, listings, lots, room};
+    let gz = |name: &str| -> String {
+        let f = std::fs::File::open(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("regress").join(name)).unwrap();
+        let mut t = String::new();
+        flate2::read::GzDecoder::new(f).read_to_string(&mut t).unwrap();
+        t
+    };
+    engine_rs::state::load_parcels(&gz("town0.parcels-6a0d2a4c.json.gz")).unwrap();
+    engine_rs::state::load_adjacency(&gz("town0.adjacency.json.gz")).unwrap();
+    let s = town();
+    let month = s.month.0;
+    lots::with_parcels(|p| {
+        let (mut seen, mut lower) = (0, 0);
+        let own: Vec<usize> = (0..s.listings.len()).filter(|&i| { let l = &s.listings[i]; l.receiverFor.is_none() && l.sellerId.is_none() && l.halfBuilt.is_none() && l.distress != Some(true) }).take(8).collect();
+        // each is taken back by a lender that asked double the appraisal four months ago
+        for i in own {
+            let mut t = s.clone();
+            let l = &mut t.listings[i];
+            (l.distress, l.receiverFor, l.listedM, l.read, l.holder, l.askFactor) = (Some(true), Some("cordage".into()), JsNum(month - 4.0), None, None, None);
+            let bbl = l.bbl.clone();
+            let hear = |t: &GameState| -> Option<(f64, f64)> {
+                let mk = land::market_of(&t.econ).unwrap();
+                let snap = std::cell::RefCell::new(lots::TownSnap::new(t, p));
+                let lp = engine_rs::month::value::LandPx::new(&t.econ, Some(&mk));
+                let recs = |b: &str| lots::resolve_rec(p, t, &mut snap.borrow_mut(), b);
+                let Some(rec) = recs(&bbl) else { return None };
+                let mark = appraise::conveyed_value(t, &lp, &rec, true, None);
+                let _books = room::room_memo_scope();
+                Some((mark, bidround::forced_sale_ask(t, &lp, &recs, &rec, &bbl, mark, firmplans::lot_of(t, &rec, &mk).as_ref())))
+            };
+            let Some((mark, first)) = hear(&t) else { continue };
+            if !(first > 0.0) { continue; }
+            let l = &mut t.listings[i];
+            (l.ask, l.reserve) = (JsNum(2.0 * mark), Some(JsNum(1.9 * mark)));
+            listings::reprice_tape(&mut t, p);
+            // (the month brings the list of who rents there up to date first)
+            let (mark, heard) = hear(&t).unwrap();
+            let l = t.listings.iter().find(|l| l.bbl == bbl).expect("still for sale");
+            assert!(l.ask.0 <= heard + 1000.0, "{bbl}: asks {} where a buyer pays {heard}", l.ask.0);
+            seen += 1;
+            if l.ask.0 < 0.70 * mark { lower += 1; }
+        }
+        println!("{seen} buildings, {lower} of them under 70% of the appraisal");
+        assert!(seen >= 3, "only {seen} with a buyer");
+    });
 }

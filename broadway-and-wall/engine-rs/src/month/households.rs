@@ -1320,12 +1320,14 @@ fn tick_mainland(mo: &mut Mo, r: &mut Reg, a: &mut Cols, cost: f64, cap: f64, m:
         for tr in 0..OLDER { if pT[tr] < 0.0 && acc >= cumT[tr] { pT[tr] = if b.w > 0.0 { b.w } else { last_pos }; } }
         // THE HOMES GO TO WHO OFFERS MOST FOR THEM, as the rent they are let at is read: every household looking is in
         // the one line. Only those already renting were held to it, and the homes they lost went to whoever came first
-        // in the register, so a town's newcomers, last in it, stayed doubled up for years on pay that would rent one.
+        // in the register, so a town's newcomers, last in it, stayed doubled up for years on pay that would rent one. (From
+        // the day the game opens: the two years before it are still lived the old way, so that opening rents stay where they
+        // are while the owner has them on hold.)
         if b.i < 0 { continue; }
         let j = b.i as usize;
         if acc_in > room_a + room_b {
             if b.renter { a.ten.set(j, TEN_DOUBLED); a.rent.set(j, 0.0); a.blk.set(j, -1.0); a.disp.set(j, 1.0); occ -= b.wt; }
-        } else if !b.renter { a.ten.set(j, TEN_MAINLAND); a.blk.set(j, -1.0); a.disp.set(j, 0.0); occ += b.wt; housed.push(j); }
+        } else if !b.renter && m >= 0.0 { a.ten.set(j, TEN_MAINLAND); a.blk.set(j, -1.0); a.disp.set(j, 0.0); occ += b.wt; housed.push(j); }
     }
     mo.held = None;
     let last = last_pos;
@@ -1347,10 +1349,10 @@ fn tick_mainland(mo: &mut Mo, r: &mut Reg, a: &mut Cols, cost: f64, cap: f64, m:
         }
         mk.aB = Some(aB.iter().map(|x| JsNum(*x)).collect());
         mk.aB0 = Some(aB0.iter().map(|x| JsNum(*x)).collect());
-        // the same homes at last month's rents and at this month's
+        // the same homes at last month's rents and at this month's, from the day the game opens
         let (mut was, mut now) = (mk.homes.0 * main_rent0, mk.homes.0 * main);
         for (tr, h) in mk.hB.iter().flatten().enumerate() { was += h.0 * asks0.get(tr).copied().unwrap_or(aB[tr]); now += h.0 * aB[tr]; }
-        r.mainLike = Some(JsNum(match opt(r.mainLike) { Some(v) if !opening && r.locMu.is_some() && was > 0.0 => v * now / was, _ => main }));
+        r.mainLike = Some(JsNum(match opt(r.mainLike) { Some(v) if !opening && r.locMu.is_some() && m >= 0.0 && was > 0.0 => v * now / was, _ => main }));
     }
     if opening { for i in 0..n { if a.ten.get(i) == TEN_MAINLAND { let v = main_rent_for(r, a, i); a.rent.set(i, v); } } }
     for j in housed { let v = main_rent_for(r, a, j); a.rent.set(j, v); }
@@ -3248,6 +3250,8 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
             r.flow.foreclosures = JsNum(r.flow.foreclosures.0 + w);
             r.resale = Some(JsNum(or(r.resale, 0.0) + w));
             a.owed.set(i, 0.0); a.arrears.set(i, 0.0); a.ten.set(i, TEN_DOUBLED); a.mort.set(i, 0.0); a.mortPmt.set(i, 0.0); a.hval.set(i, 0.0);
+        } else if m < 0.0 && ready_to_rent(&r, &a, i) && main_has_room(&mut mo, &r, &a, i) {
+            a.ten.set(i, TEN_MAINLAND); let v = sign_mainland(&mut r, &a, i); a.rent.set(i, v); a.disp.set(i, 0.0);
         }
         if is_twelfth(m + a.id.get(i)) && a.age.get(i) < 110.0 {
             a.age.add(i, 1.0);

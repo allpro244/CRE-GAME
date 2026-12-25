@@ -1,8 +1,9 @@
 # WHAT WORKS ON A BUILDING SITE: the cranes and everything else that stands or moves on one. world.gd _job_site draws
 # the building as far as it has got and says here how far that is (raise); this file fits a crane to the lot, keeps it
 # clear of what stands round it, and moves it, its crew and their machines near the camera. A look only: nothing here
-# reaches the game. The parts are Blender's (blender/site_kit.py), each one MultiMesh for the town ("still") and one for
-# what moves this frame ("live"), all with one material.
+# reaches the game. The parts are Blender's (blender/site_kit.py), all with one material: a MultiMesh a part for each
+# STILL_M square of the town ("still") and for each site that moves ("live"). Never one for the whole town: its box holds the
+# camera, so every crane in the city was drawn whole, in the picture and in each of the sun's four shadow layers.
 #
 # THE CRANE. Up to five floors: a truck crane at the kerb. Higher: a tower crane on the building's edge, beside it where
 # the lot has room (tied back to it), else in a bay the floors leave open. A flat arm where it can go all the way round
@@ -28,17 +29,19 @@ const MOST_LIVE := 10
 const RISE_M := 350.0                # a building nearer than this goes up floor by floor
 const STEP_S := 0.6
 const CYCLE := 58.0
+const STILL_M := 500.0               # metres: what stands still is drawn in squares of the town this size
 
 var W                                # the world (world.gd)
 var parts := {}                      # name -> [mesh, its own transform]
 var paint: StandardMaterial3D
 var jobs := {}                       # bbl -> the job as it stands (raise)
-var still := {}                      # part -> MultiMeshInstance3D
-var live := {}
+var still := {}                      # square -> {part -> MultiMeshInstance3D}
+var live := {}                       # bbl -> {part -> MultiMeshInstance3D}
+var _stale := {}                     # squares to lay out again
+var sun: DirectionalLight3D           # whose shadows count as seen (city.gd _shadow_step)
 var resting := false                 # the clock runs or a desk is open: only what is going up goes on
 var posed := false                   # a picture (the Build desk's block): nothing moves at all
 var clock := 0.0
-var _dirty := false
 var _near := []                      # the jobs that move
 var _near_at := Vector3.INF
 var _begun := -1                     # when the game first told of its lots: the sites of one just opened stand at once
@@ -496,7 +499,8 @@ func raise(bbl: String, d: Dictionary) -> void:
 	elif j.has("at") and (j.shown < 0.0 or was.get("going", false)):
 		j.shown = 0.0 if not _early() and _seen(j.at) and j.kind != "truck" else j.mast
 	if j.has("at") and not _seen(j.at): j.shown = j.mast
-	_touch()
+	if not was.is_empty(): _touch(was)
+	_touch(j)
 
 
 func _no_crane(j: Dictionary) -> void:
@@ -520,16 +524,18 @@ func _others(j: Dictionary) -> void:
 		if other != j.bbl and o.has("at") and not o.get("going", false) and o.at.distance_to(j.at) < 115.0:
 			_fit(o, o.duplicate())
 			if not o.can or o.lifts.is_empty(): _no_crane(o)
+			_touch(o)
 
 
 func drop(bbl: String) -> void:
 	_by_lot.erase(bbl)
 	_held.erase(bbl)
+	_posed_at.erase(bbl)
 	if not jobs.has(bbl): return
 	var was: Dictionary = jobs[bbl]
 	jobs.erase(bbl)
 	if was.has("at"): _others(was)
-	_touch()
+	_touch(was)
 
 
 # what is no longer a site (world.gd set_dyn)
@@ -542,9 +548,10 @@ func keep(dyn: Dictionary) -> void:
 		if not jobs.has(bbl): steps.erase(bbl)
 
 
-func _touch() -> void:
+# This job changed: its square is laid out again, not the whole town's kit (a month brings some thirty jobs, a few a frame).
+func _touch(j: Dictionary) -> void:
 	_near_at = Vector3.INF
-	_dirty = true
+	_stale[_square(j)] = true
 
 
 # Places on the deck to work and to set things down: clear of its edge, the core and the mast.
@@ -748,6 +755,36 @@ func _follow(j: Dictionary, pose: Array) -> void:
 	pose[2] = h[2]
 
 
+# What of a crane stands: its mast, what ties it to the building, a truck crane's truck. It is laid out once, while the
+# rest is posed every frame; only a crane on its way up or down takes all of it along.
+func _put_mast(into: Dictionary, j: Dictionary) -> void:
+	var s: float = j.scale
+	var foot := g3(j.at, 0.0)
+	if j.kind == "truck":
+		_add(into, "truck_base", Transform3D(way(j.stand_way), foot + Vector3(0, 0.15, 0)))
+		return
+	var up: float = 3.0 * s
+	var y: float = j.shown - up
+	var mast := way(j.square).scaled(Vector3(s, s, s))
+	while y > -up:
+		_add(into, "crane_mast", Transform3D(mast, foot + Vector3(0, y, 0)))
+		y -= up
+	# a mast beside the building is held to it every 18 m
+	var place: Dictionary = j.get("mast_at", {})
+	if place.is_empty() or place.inside: return
+	y = 14.0
+	while y < minf(j.top - 1.0, j.shown - 6.0):
+		var at := foot + Vector3(0, y, 0)
+		_add(into, "crane_collar", Transform3D(way(j.square).scaled(Vector3(s, s, s)), at))
+		var side: Vector2 = place.out.orthogonal() * s
+		for x in [-1.0, 1.0]: _add(into, "crane_rope", bar(at + g3(side * x * 1.2, 0.0), g3(place.wall - place.out * 0.5 + side * x * 1.8, y), 0.2))
+		y += 18.0
+
+
+func _climbing(j: Dictionary) -> bool:
+	return absf(j.shown - j.mast) >= 0.01
+
+
 func _put_crane(into: Dictionary, j: Dictionary, t: float, moving := false) -> void:
 	var s: float = j.scale
 	var foot := g3(j.at, 0.0)
@@ -759,7 +796,6 @@ func _put_crane(into: Dictionary, j: Dictionary, t: float, moving := false) -> v
 	var ahead := -b.z
 	var tip: Vector3
 	if j.kind == "truck":
-		_add(into, "truck_base", Transform3D(way(j.stand_way), foot + Vector3(0, 0.15, 0)))
 		var tilt := _tilt_for(j, pose[1], 0.0)
 		_add(into, "truck_house", Transform3D(b, head))
 		var arm := ahead * cos(tilt) + Vector3.UP * sin(tilt)
@@ -770,12 +806,6 @@ func _put_crane(into: Dictionary, j: Dictionary, t: float, moving := false) -> v
 			var x := bar(root + arm * a, root + arm * j.long * (k + 1) * 0.25, 0.78 - k * 0.13)
 			_add(into, "truck_boom", x)
 	else:
-		var up: float = 3.0 * s
-		var y: float = j.shown - up
-		var mast := way(j.square).scaled(Vector3(s, s, s))
-		while y > -up:
-			_add(into, "crane_mast", Transform3D(mast, foot + Vector3(0, y, 0)))
-			y -= up
 		if j.kind == "flat":
 			_add(into, "crane_head", Transform3D(big, head))
 			var base := head + Vector3(0, 0.75 * s, 0)
@@ -809,16 +839,6 @@ func _put_crane(into: Dictionary, j: Dictionary, t: float, moving := false) -> v
 	for x in [-0.14, 0.14]: _add(into, "crane_rope", bar(tip + b.x * x, hook + b.x * x + Vector3(0, -0.1, 0), 0.05))
 	_add(into, "crane_hook", Transform3D(b, hook))
 	if pose[3] != "": _add(into, pose[3], Transform3D(way(j.square + sway * 0.4), hook + Vector3(0, -1.3, 0)))
-	# a mast beside the building is held to it every 18 m
-	var place: Dictionary = j.get("mast_at", {})
-	if j.kind != "truck" and not place.is_empty() and not place.inside:
-		var y := 14.0
-		while y < minf(j.top - 1.0, j.shown - 6.0):
-			var at := foot + Vector3(0, y, 0)
-			_add(into, "crane_collar", Transform3D(way(j.square).scaled(Vector3(s, s, s)), at))
-			var side: Vector2 = place.out.orthogonal() * s
-			for x in [-1.0, 1.0]: _add(into, "crane_rope", bar(at + g3(side * x * 1.2, 0.0), g3(place.wall - place.out * 0.5 + side * x * 1.8, y), 0.2))
-			y += 18.0
 
 
 # the crew, the hoist's car, the placing boom, the digger, the flag
@@ -864,29 +884,36 @@ func _put_crew(into: Dictionary, j: Dictionary, t: float) -> void:
 
 
 # ------------------------------------------------------------------------------------------------- drawn, frame by frame
+const LongFrames := preload("res://long_frames.gd")
+
 func _process(delta: float) -> void:
-	delta = minf(delta, 0.1)
-	if W == null or (jobs.is_empty() and still.is_empty() and wrecks.is_empty()): return
-	var moved := false
+	if W == null or (jobs.is_empty() and still.is_empty() and live.is_empty() and wrecks.is_empty()): return
+	var t := Time.get_ticks_usec()
+	_frame_work(minf(delta, 0.1))
+	LongFrames.add("building sites", t)
+
+
+func _frame_work(delta: float) -> void:
 	for bbl in jobs.keys():
 		var j: Dictionary = jobs[bbl]
-		if not j.has("at") or absf(j.shown - j.mast) < 0.01:
+		if not j.has("at") or not _climbing(j):
 			if j.get("going", false):
 				_no_crane(j)
 				j.going = false
 				_others_at(j)
-				_dirty = true
+				_touch(j)
 			continue
 		# up or down with what there is to do, so that a tall one takes no longer than a low one
 		j.shown = move_toward(j.shown, j.mast, delta * maxf(5.0, absf(j.mast - j.shown) * 0.9))
-		moved = true
+		_live_due = true
+		if not _climbing(j) or not _near.has(bbl): _stale[_square(j)] = true      # (it stands: its mast is laid out with the rest)
 	_step(delta)
 	_lower(delta)
 	_wreck(delta)
 	if not resting and not posed: clock += delta
 	_choose()
-	if _dirty: _stand_still()
-	if (not resting and not posed and not _near.is_empty()) or moved or _live_due: _move()
+	if not _stale.is_empty(): _stand_still()
+	if not _near.is_empty() or _live_due: _move()
 
 
 func _others_at(j: Dictionary) -> void:
@@ -894,9 +921,11 @@ func _others_at(j: Dictionary) -> void:
 		if o.has("at") and o.lot[0].distance_to(j.lot[0]) < 160.0:
 			_fit(o)
 			if not o.can or o.lifts.is_empty(): _no_crane(o)
+			_touch(o)
 
 
 var _live_due := false
+var _posed_at := {}                  # bbl -> the clock as one that moves was last posed
 
 func _choose() -> void:
 	var cam := get_viewport().get_camera_3d()
@@ -913,43 +942,95 @@ func _choose() -> void:
 	var now := by.slice(0, MOST_LIVE).map(func(x): return x[1])
 	now.sort()
 	if now != _near:
+		for bbl in now + _near:      # (only the squares of those that begin or stop moving)
+			if jobs.has(bbl) and now.has(bbl) != _near.has(bbl): _stale[_square(jobs[bbl])] = true
 		_near = now
-		_dirty = true
 
 
-# everything that does not move: the kit of every site, and whole cranes and crews of those far off
+static func _square(j: Dictionary) -> Vector2i:
+	return Vector2i((j.lot[0] / STILL_M).floor())
+
+
+# everything that does not move: the kit of every site, the masts, and whole cranes and crews of those far off
 func _stand_still() -> void:
-	_dirty = false
 	_live_due = true
-	var x := {}
+	var lists := {}
+	for at in _stale: lists[at] = {}
+	_stale = {}
 	for bbl in jobs:
 		var j: Dictionary = jobs[bbl]
+		if not lists.has(_square(j)): continue
+		var x: Dictionary = lists[_square(j)]
 		for p in j.list: _add(x, p[0], p[1])
-		if _near.has(bbl): continue
+		var moves := _near.has(bbl)
+		if j.has("at") and not (moves and _climbing(j)): _put_mast(x, j)
+		if moves: continue
 		if j.has("at"): _put_crane(x, j, 20.0 * j.seed)
 		_put_crew(x, j, 20.0 * j.seed)
-	_draw(still, x)
+	for at in lists: _draw(still, at, lists[at])
 
 
+# those near the camera, each as it is now; one that is out of the picture, and whose shadow is, waits as it was
 func _move() -> void:
+	var all := _live_due
 	_live_due = false
-	var x := {}
+	var seen := _seer()
+	for bbl in live.keys():
+		if not _near.has(bbl) and bbl != "": _draw(live, bbl, {})
 	for bbl in _near:
 		if not jobs.has(bbl): continue
 		var j: Dictionary = jobs[bbl]
-		if j.has("at"): _put_crane(x, j, clock, true)
+		if not all and (_posed_at.get(bbl, -1.0) == clock or not _in_picture(j, seen)): continue      # (the clock stands: so does it)
+		_posed_at[bbl] = clock
+		var x := {}
+		if j.has("at"):
+			if _climbing(j): _put_mast(x, j)
+			_put_crane(x, j, clock, true)
 		_put_crew(x, j, clock)
+		_draw(live, bbl, x)
+	if wrecks.is_empty() and not live.has(""): return
+	var x := {}
 	for w in wrecks:
 		if w.top > 4.0:
 			var b := way(w.turn + sin(clock * 1.5) * 0.5).scaled(Vector3.ONE * 0.6)
 			_add(x, "digger_base", Transform3D(way(w.turn).scaled(Vector3.ONE * 0.6), g3(w.at, w.top)))
 			_add(x, "digger_top", Transform3D(b, g3(w.at, w.top)))
-	_draw(live, x)
+	_draw(live, "", x)
 
 
-func _draw(into: Dictionary, lists: Dictionary) -> void:
-	for part in into:
-		if not lists.has(part): into[part].multimesh.visible_instance_count = 0
+# the picture's edges and the way the sun's light goes, for _in_picture; [] where there is no telling
+func _seer() -> Array:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or not is_instance_valid(sun): return []
+	return [cam.get_frustum(), -sun.global_basis.z]
+
+
+# Could any of a site, or of the shadow it throws, be in the picture? A box round all its crane reaches, drawn out along the
+# sunlight down to the ground, against the picture's edges. When in doubt, yes.
+func _in_picture(j: Dictionary, seen: Array) -> bool:
+	if seen.is_empty(): return true
+	var tall: float = maxf(j.top, j.get("shown", 0.0)) + float(j.get("long", 0.0)) + 25.0
+	var wide: float = float(j.get("long", 0.0)) + 45.0
+	var mid: Vector2 = j.get("at", j.lot[0])
+	var box := AABB(g3(mid, -5.0) - Vector3(wide, 0, wide), Vector3(wide * 2.0, tall, wide * 2.0))
+	var light: Vector3 = seen[1]
+	if light.y > -0.05: return true
+	box = box.merge(AABB(box.position + Vector3(light.x, 0, light.z) * (tall / -light.y), box.size))
+	for edge: Plane in seen[0]:
+		if edge.distance_to(box.get_support(-edge.normal)) > 0.0: return false
+	return true
+
+
+func _draw(set_of: Dictionary, key: Variant, lists: Dictionary) -> void:
+	if not set_of.has(key):
+		if lists.is_empty(): return
+		set_of[key] = {}
+	var into: Dictionary = set_of[key]
+	if lists.is_empty():
+		for part in into: into[part].queue_free()
+		set_of.erase(key)
+		return
+	for part in into: into[part].visible = lists.has(part)
 	for part in lists:
 		if not parts.has(part): continue
 		var list: Array = lists[part]
@@ -960,8 +1041,9 @@ func _draw(into: Dictionary, lists: Dictionary) -> void:
 			mmi.multimesh.mesh = parts[part][0]
 			mmi.material_override = paint
 			mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-			# (the small things are left out where they are no more than a pixel or two)
-			mmi.custom_aabb = AABB(Vector3(-20000, -50, -20000), Vector3(40000, 1000, 40000))
+			# (its box is its own instances', which Godot measures: so what is out of the picture is not drawn, and what is
+			# far takes the mesh's own lighter levels, here twice as late as Godot would, under half a pixel off)
+			mmi.lod_bias = 2.0
 			add_child(mmi)
 			into[part] = mmi
 		var mm: MultiMesh = into[part].multimesh
@@ -969,6 +1051,8 @@ func _draw(into: Dictionary, lists: Dictionary) -> void:
 		mm.visible_instance_count = list.size()
 		var own: Transform3D = parts[part][1]
 		for i in list.size(): mm.set_instance_transform(i, list[i] * own)
+
+
 
 
 # ------------------------------------------------------------------------------------- going up floor by floor

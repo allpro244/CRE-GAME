@@ -210,6 +210,12 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             out.push(Item { soft: Some(short <= 0.0), critical: crit_or_none(short > 0.0 && near), last_m: if close > month { Some(close - 1.0) } else { None },
                 ..item(format!("fund-close:{}:{stage}", ns(r.m.0)), format!("Fund closes {when}. Up to {} of your own cash due, {tail}", money(due))) });
         }
+        // Nothing sold or started for a year and the raise is off, its legal fee gone: said 3 months before that day.
+        let off = crate::month::fundraise::shelved_m(s);
+        if off < close && off - month <= 3.0 && off > month {
+            out.push(Item { critical: Some(true), last_m: Some(off - 1.0), ..item(format!("fund-close:{}:quiet:near", ns(r.m.0)),
+                format!("No building has sold or started here in {} months. If none does by {}, your investors drop out, and the fund raise and its legal fee are lost", ns(month - off + 12.0), month_label(off - 1.0))) });
+        }
     }
     for li in &listings {
         if li.reason.as_ref().map(|r| r.as_str()) != Some("receiver") || li.listedM.0 != month || s.holdings.get(&li.bbl).is_some() || watched(s, &li.bbl) { continue; }

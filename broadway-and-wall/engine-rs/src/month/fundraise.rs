@@ -35,6 +35,15 @@ pub(super) fn firm_entry_pitch(s: &GameState) -> EntryPitch {
     EntryPitch { leverage, product, thin, pitch, traded, firms, slots, distress }
 }
 
+/// The month a raise on the road is shelved if no building sells or starts before then: a year after the last one did
+/// (`firm_entry_pitch` counts a year's trades, and with none a fund would have nothing to buy). Dear loans alone never
+/// shelve one: they leave it the investors who buy in distress.
+pub(crate) fn shelved_m(s: &GameState) -> f64 {
+    let sold = s.lastTradeM.iter().flat_map(|t| t.0.iter()).map(|(_, m)| m.0);
+    let started = s.cityJobs.iter().flatten().map(|j| j.startM.0);
+    sold.chain(started).fold(f64::NEG_INFINITY, max) + 12.0
+}
+
 /// syndicate.ts ffAvailable: what the friends-and-family network has not committed to live deals or a live fund.
 pub fn ff_available(s: &GameState) -> f64 {
     let cap = s.ffNetwork.as_ref().map_or_else(|| max(0.0, round(s.nwHistory.first().map_or(0.0, |v| v.0))), |n| n.cap.0);
@@ -84,7 +93,7 @@ pub fn tick_fund_raise(s: &mut GameState) {
     let street = firm_entry_pitch(s);
     if !(street.product > 0.0 && street.pitch > 0.0) {
         s.fundRaise = None;
-        news(s, NewsItemKind::Warn, "You have shelved your fund raise: investors are not backing property funds right now.".into());
+        news(s, NewsItemKind::Warn, "Your fund raise is shelved. No building has sold or started here in a year, so investors see nothing to buy. The legal fee is not refunded.".into());
         return;
     }
     if s.month.0 - r.m.0 < RAISE_M { return; }

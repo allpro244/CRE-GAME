@@ -1,3 +1,4 @@
+import * as TM from "./maths.mjs";
 // City plan 22. The map worker runs before the native engine is available.
 // Keep these dimensional rules aligned with month/lots.rs and land/value.rs.
 export function rentableArea(gross, floors) {
@@ -65,14 +66,14 @@ export function settleCohorts(lots, stations, parcels, build) {
       const [x, y] = b.c;
       let transit = 0, jobs = 0, industry = 0;
       for (const { xy: [sx, sy] } of stations) {
-        transit = Math.max(transit, Math.exp(-((x - sx) ** 2 + (y - sy) ** 2) / (2 * 280 ** 2)));
+        transit = Math.max(transit, TM.exp(-(TM.pow(x - sx, 2) + TM.pow(y - sy, 2)) / (2 * 280 ** 2)));
       }
       const gx = Math.floor(x / reach), gy = Math.floor(y / reach);
       for (let i = gx - 1; i <= gx + 1; i++) for (let j = gy - 1; j <= gy + 1; j++) {
         const cell = cells.get(key(i, j));
         if (!cell) continue;
-        const d = Math.hypot(x - cell.x / cell.jobs, y - cell.y / cell.jobs);
-        const weight = Math.exp(-d / reach);
+        const d = TM.hypot(x - cell.x / cell.jobs, y - cell.y / cell.jobs);
+        const weight = TM.exp(-d / reach);
         jobs += weight * cell.jobs;
         industry += weight * cell.industry;
       }

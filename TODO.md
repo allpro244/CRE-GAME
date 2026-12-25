@@ -2,6 +2,12 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## One seed, one town (2026-12-25, `src/citygen/maths.mjs`, `src/state/townKeep.ts`)
+- [x] New towns (plan 24) are the same in every browser. A save keeps a print of its lots, and an old one what its browser's Math said, so an update cannot move its town. A town that no longer matches is said before play.
+- [ ] An old save not opened since this change is still cut with the web view of the day it is opened. If that has changed and the fixed routines do not give its town back either, the player is told, but the town is lost.
+- [ ] None of this has been seen in the Windows app, nor two versions of its web view compared.
+- [ ] Five places in the engine call Rust's own `.exp()`, which is the system's library, not `fmath::exp`: `lenders.rs` (3), `firmentry.rs` `lp.psf` line, `rivals_open.rs`. Two PCs could round them apart, and so play different months. Not proved.
+
 ## The late game (2026-12-24, FINDINGS_LATE_GAME.md)
 Engine needs, found from the screens:
 - [x] Buying a whole firm with a loan on each building stopped at the first loan refused. No refusal came up again in 2,300 closings on the engine of #1986 (the test town, seeds 12007 and 4242 to year 20, and a saved game over a range of prices). If one does, that building takes the next lender's loan, or closes in cash (#1988).
@@ -9,7 +15,7 @@ Engine needs, found from the screens:
 - [x] A bankruptcy stops you only for a tenant that pays 10% or more of all your rent, apartments counted; the month's small ones are one line of news (finding 4, #1986).
 - [x] A fund about to close is in Open items from a year before, with your share due, the date and what you are short. Short, it stops the clock when it comes up and again 3 months before (finding 3, #1988).
 - [ ] `test/take-private.mjs` stops at its first check: the test's own read `funds.sellerTerms` fails with a memory error in the QA build, on `main` too (#1986). With that read left out the rest passes.
-- [ ] A raise can still be shelved without warning in a month when no property sells or loans cost more than buildings earn. The legal fee is lost.
+- [x] A fund raise could be shelved without warning and its legal fee lost. A card now says so 3 months before, with the month, on the same kind of card as a fund about to close. Only a year with no sale and no new building shelves one: dear loans alone never do (`shelved_m`, `fundraise.rs`).
 - [x] Builders do not run out of names: once the plain ones are taken they trade under the founder's full name, then two partners' (finding 6, #1986).
 
 - [ ] Not built from the report: goals for later years, a takeover with lenders and tenants reacting, a voice in the city, and a small town that keeps trading (top 10 items 4, 6, 7 and 10).
@@ -22,9 +28,10 @@ Engine needs, found from the screens:
 - [ ] Firms never ring each other about a building (`desk_calls` treats a firm's building as nobody to call). Trial `ring` in FINDINGS_TOWN_MARKET.md.
 - [ ] Towns still run about 2 points of unemployment above the nation after #1992. Suspected: the chance of finding a job is set against the town's own past, not the nation's (`thetaRef`, `households.rs`).
 - [ ] In Great City about half as many more small builders fail since #1990 (34 to 51 in 20 years), nearly all shells owing under $0.5M, and 9% fewer buildings sell. Loan losses did not rise.
-- [ ] Builders buy lots they cannot fund. In Great City they hold hundreds of empty flats lots that would pay 25% on cost, with about a tenth of the money to build them (FINDINGS_STRATEGIES.md section 6). Look at what a builder must have in hand before it buys, and at options on later lots.
+- [x] Builders bought lots they could not fund: the same money stood behind every lot a firm held. What its other sites still need now comes first, and firms hold about 30% fewer empty lots (#1997). Not built: options on later lots.
 - [x] The Build desk shows the profit of a sale empty on opening day beside a sale once leased, on the engine's own appraisal (`openingValue`, #1998). It prices at today's market, not the month it opens.
-- [ ] `test/money-audit.mjs` finds small mismatches between rivals' loans on the record and their payments (14 over two seeds before #1993, 9 after).
+- [x] `test/money-audit.mjs` found small mismatches between rivals' loans on the record and their payments. When a rival's building opened, its construction loan was written over the mortgage already on the lot, and that mortgage ($110,000 to $504,000 in the four traced) was gone with nobody repaid. The new loan now takes it in, as yours does (`takeout_row`, `rivaldebt.rs`; `engine-rs/tests/rival_loans.rs`).
+- [ ] A builder's lot counts as its own money in full when it breaks ground, even with a mortgage on it (`claim_job`, `claimjob.rs`), so it can owe on the lot and on the building together more than either lender would lend. Your construction lender pays the lot's loan off at closing. Theirs should size the equity the same way.
 - [ ] Harnesses that stop on their own fixtures: `valuation-life` (expects a tenant in a building that opens with none), `attention` (a letter id written as text), `firm-tax` (reads before a state is held).
 
 ## Warnings and the first hour (2026-12-24, FINDINGS_FIRST_TIME_PLAYER.md, FINDINGS_CLICKS.md)
@@ -36,8 +43,9 @@ Engine needs, found from the screens:
 - [ ] The cards, the month's message and the T key were seen in a cloud browser with the native engine behind the page, not yet in the Windows app.
 
 ## Engine faults left over (2026-12-24, FINDINGS_BREAKAGES.md, FINDINGS_NUMBER_MISMATCHES.md)
-- [ ] Private owners' own accounts, and a building whose owner has not sent its rent roll, still read apartments at the market's rent (`engine-rs/src/month/holderfloor.rs` `holder_accounts`, `streetloans.rs`). Shops and offices there are read off the market too.
-- [ ] 23 cents of cash moved with no line in the books in one month of 1,200 (month 848 of a 100 year game). Not traced.
+- [x] Private owners' own accounts, and a building whose owner has not sent its rent roll, read apartments at the market's rent. Their income is now the rent on the tenants' leases (`owners_noi_after_tax_yr`, `dealview.rs`).
+- [ ] Shops and offices in those same accounts are still read off the market, and so is the appraisal (`asset_value`) of every private building.
+- [x] 23 cents of cash moved with no line in the books in one month of 1,200. Payouts are in whole dollars, so a fund being wound up kept some cents, and they were gone when the next fund took its place: the $3,467,750 called that month is the first call of a new $14.3M fund. The last payout now takes the cents. A fund that ended on 50 cents or more was paid out a few cents over, and that went on your record as a default; it no longer does (`settle_fund`, `fund.rs`).
 - [ ] A relief request stays up a month for a building sold that month. Harmless.
 
 ## Buying and building screens, open since 2026-12-24

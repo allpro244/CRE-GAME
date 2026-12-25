@@ -212,6 +212,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // ---- the screens' summary reads (month/summary.rs)
         // (s, parcels)
         "portfolioMonthlyCF" => ans(n(lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); crate::month::summary::portfolio_monthly_cf(s, p, &mut snap) }))),
+        // (s, parcels)
+        "portfolioFreeRent" => {
+            let (mo, left, until) = lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); crate::month::summary::portfolio_free_rent(s, p, &mut snap) });
+            ans(serde_json::json!({ "mo": n(mo), "left": n(left), "until": n(until) }))
+        }
         "goalProgress" | "goalVerdict" => ans(lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
             if name == "goalVerdict" { crate::month::summary::goal_verdict(s, Some(p), Some(&mut snap)).map_or(Value::Null, |v| Value::String(v.into())) }

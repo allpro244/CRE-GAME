@@ -27,6 +27,28 @@ pub fn portfolio_property_monthly_cf(s: &GameState, p: &JsMap<ParcelRecord>, sna
     }
     cf
 }
+/// THE FREE RENT IN THIS MONTH'S CASH FLOW, your share of it (first time player 10: the best lease of a game read as a
+/// loss of $116K a year, its three free months times twelve). `mo` is what the month's figure is short by while the
+/// leases' free months run, on the statement's own sums; `left` the rent still to be let off, and `until` the last such month's end.
+pub fn portfolio_free_rent(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> (f64, f64, f64) {
+    use super::holding::{operating_statement, remaining_abatement, HoldView};
+    let m = s.month.0;
+    let (mut mo, mut left, mut until) = (0.0, 0.0, m);
+    for h in s.holdings.0.iter().map(|(_, h)| h) {
+        let last = h.tenants.iter().filter_map(|t| t.freeUntilM).fold(m, |a, f| max(a, f.0));
+        if last <= m || h.groundLeased == Some(true) || h.renovatingUntilM.is_some_and(|r| m < r.0) { continue; }
+        let share = your_share(s, h);
+        if !(share > 0.0) { continue; }
+        let Some(rec) = lots::resolve_rec(p, s, snap, &h.bbl) else { continue };
+        // the apartments' free weeks are part of every month's rent, not a lease's opening months
+        let mut v = HoldView::of(h);
+        v.res_free = None;
+        mo += share * (operating_statement(&rec, &s.econ, &v, f64::INFINITY).noi - operating_statement(&rec, &s.econ, &v, m).noi) / 12.0;
+        left += share * remaining_abatement(&v, m);
+        until = max(until, last);
+    }
+    (mo, left, until)
+}
 /// Your share of a deed's cash flow: none of the fund's (it reaches you as the fee and in the fund's payouts), your part
 /// of a building the fund or a partner owns with you.
 fn your_share(s: &GameState, h: &Holding) -> f64 {

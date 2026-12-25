@@ -10,6 +10,7 @@ export const firmOverheadMonthly: typeof T.firmOverheadMonthly = via("firmOverhe
 export const hangUpOnCall: typeof T.hangUpOnCall = via("hangUpOnCall", {"ret":"state","args":["state","bbl"]});
 export const monthCashBit: typeof T.monthCashBit = via("monthCashBit", {"ret":"read","args":["json"],"none":""});
 export const opportunitiesStop: typeof T.opportunitiesStop = via("opportunitiesStop", {"ret":"read","args":["state"],"none":false});
+export const portfolioFreeRent: typeof T.portfolioFreeRent = via("portfolioFreeRent", {"ret":"read","args":["state","parcels"],"none":{"mo":0,"left":0,"until":0}});
 export const portfolioMonthlyCF: typeof T.portfolioMonthlyCF = via("portfolioMonthlyCF", {"ret":"read","args":["state","parcels"],"none":0});
 export const stopAt: typeof T.stopAt = via("stopAt", {"ret":"read","args":["json","state","parcels"],"undef":true});
 export const stopRuleData: typeof T.stopRuleData = via("stopRuleData", {"ret":"read","args":["state","parcels","json"],"none":{"before":[],"dueAtStart":[],"swansBefore":[]}});

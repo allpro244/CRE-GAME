@@ -383,6 +383,8 @@ export declare function portfolioPropertyMonthlyCF(s: GameState, parcels: Parcel
  */
 export declare function firmOverheadMonthly(s: GameState, parcels: ParcelTable): number;
 export declare function portfolioMonthlyCF(s: GameState, parcels: ParcelTable): number;
+/** The free rent in this month's cash flow, your share: `mo` what the month is short by, `left` the rent still to be let off, `until` the month it all ends. */
+export declare function portfolioFreeRent(s: GameState, parcels: ParcelTable): { mo: number; left: number; until: number };
 /** @deprecated Name lied — returns a monthly figure. Prefer `portfolioMonthlyCF`. */
 export declare const portfolioQuarterlyCF: typeof portfolioMonthlyCF;
 /** @deprecated Name lied — the tick is monthly. Prefer `advanceMonth`. */

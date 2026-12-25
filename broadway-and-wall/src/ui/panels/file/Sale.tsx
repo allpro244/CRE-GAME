@@ -35,6 +35,8 @@ import { asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, 
 import { GROUND_FMV_RESET_M, costPaid } from "@/shared/value";
 import { counterFrom, quietFeeRate, saleClosesIntoExchange, saleExchangeLadder, saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
 import { bestPlan } from "@/iface/gen/plans";
+import { streetBestBid } from "@/iface/gen/propmarket";
+import { multipleSoldAt, returnsSoFar } from "@/ui/deedMarks";
 import { holdVsSell } from "@/iface/gen/holdSell";
 import { unitStatus } from "@/iface/gen/leasing";
 import { fundableNow } from "@/iface/gen/credit";
@@ -288,6 +290,10 @@ function Proceeds({ game, parcels, f, h, price }: { game: GameState; parcels: Pa
     ["Partners' share", fund ? 0 : -others, 0],
   ] as [string, number, number][]).filter(([, a, b]) => Math.abs(a) >= 1 || (hold && Math.abs(b) >= 1));
   const cell = (x: number) => (Math.abs(x) >= 1 ? signed(x) : "");
+  // WHAT COMES BACK OF WHAT WENT IN (first time player 14: "+3%" on the building, 0.66 of the money put in returned). The
+  // sales record's own figure at this price, before tax; a building shared with a fund or a partner has their part in it
+  const ret = useMemo(() => (fund || others >= 1 ? null : returnsSoFar(game, parcels).find((r) => r.bbl === f.bbl) ?? null), [nativeReadsVersion(), game, parcels, f.bbl, fund, others >= 1]);
+  const mult = ret && ret.equityIn > 0 ? multipleSoldAt(ret, price - costs - lender - p.deposits - p.bills) : null;
   return (
     <>
       <table className="tb">
@@ -296,6 +302,8 @@ function Proceeds({ game, parcels, f, h, price }: { game: GameState; parcels: Pa
         <tfoot>
           <tr><td>{yours < 0 ? (c.share >= 1 ? "Your tax" : "You owe at closing") : "Net to you"}</td><td className={"n" + (yours < 0 ? " pf-bad" : "")}>{usd(Math.abs(yours))}</td>{hold && <td className="n">{signed(hold.keepEquity)}</td>}</tr>
           {fund && <tr><td>{c.name}, {pc(c.share)}</td><td className={"n" + (c.fund < 0 ? " pf-bad" : "")}>{usd(c.fund)}</td></tr>}
+          {ret && mult !== null && <tr><td>Equity invested</td><td className="n">{usd(ret.equityIn)}</td>{hold && <td />}</tr>}
+          {ret && mult !== null && <tr><td><Gloss term="equity multiple">Equity multiple</Gloss>, before tax</td><td className={"n" + (mult < 1 ? " pf-bad" : "")}>{mult.toFixed(2)}x</td>{hold && <td />}</tr>}
           {hold && !hold.shared && <tr><td>Hold less sell</td><td /><td className="n">{signed(hold.edge)}</td></tr>}
         </tfoot>
       </table>
@@ -359,6 +367,9 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
   const I = useInstructions(undefined, ask, mid);
   const cheque = useMemo(() => chequeLine(game, parcels, asMode(h, mode), hi), [nativeReadsVersion(), game, parcels, h, mode, hi]);
   const c = capAt(game, parcels, f, ask);
+  // THE BROKER'S ESTIMATE: what the best buyer in town would bid asked the appraisal. Over 100 sales on five seeds the best
+  // bid came in 2% (shops) to 20% (offices) under it; half of these reads were within 9% of it.
+  const best = useMemo(() => (mid > 0 && f.built && !isLeasedFee(h) ? streetBestBid(game, parcels, f.rec, { bbl, ask: mid, cond: h.condition, condIdx: h.condIdx }) : null), [nativeReadsVersion(), game, parcels, f.rec, f.built, bbl, mid, h.condition, h.condIdx]);
   const qf = quietFeeRate(game);
   const fee = (m: "marketed" | "quiet") => Math.round(ask * (m === "marketed" ? 0.025 : qf));
   const hm = asMode(h, mode);
@@ -378,6 +389,7 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
       <Kv rows={[
         [`vs ${word.toLowerCase()}`, mid > 0 ? signedPct(Math.round((ask / mid - 1) * 100) / 100, 0) : "Appraised at $0"],
         ...lenderRow(game, parcels, f, word),
+        ...(best !== null ? [["Best bid, broker's estimate", best > 0 ? `${usd(best)}, ${vsAp(best, mid, word)}` : "No buyers now", best < mid * 0.95 ? "pf-warn" : ""] as KvRow] : []),
         ...(c ? [
           [<Gloss term="going-in cap">Going-in cap</Gloss>, `${c.noi > 0 ? `${c.cap.toFixed(2)}%` : "None"}${c.mkt !== null ? `, market ${c.mkt.toFixed(2)}%` : ""}`],
           [isLeasedFee(h) ? "Ground rent" : "NOI, taxes reset at sale", signed(c.noi), c.noi < 0 ? "pf-bad" : ""],

@@ -118,6 +118,10 @@ export function returnsSoFar(s: GameState, parcels: ParcelTable): DeedReturn[] {
   });
 }
 
+/** What a sale that hands you `cash` before tax makes of the money in a deed: the equity multiple its sales record will show (deedexit.rs close_deed_ledger). */
+export const multipleSoldAt = (r: Pick<DeedReturn, "equityIn" | "cashBack">, cash: number): number =>
+  (r.cashBack + Math.max(0, cash)) / Math.max(1, r.equityIn + Math.max(0, -cash));
+
 /**
  * WHAT ONE DEED PUTS IN THE ACCOUNT EACH MONTH: its NOI less its own paper —
  * the mortgage, any mezz, and its share of a pooled facility's payment. One

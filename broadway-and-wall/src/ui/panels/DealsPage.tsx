@@ -12,8 +12,9 @@ import { approachLastM } from "@/iface/gen/acquire";
 import { leasableUses, minLettableSf, useVacantSf, bumpOf, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare } from "@/iface/gen/leasing";
 import { counterFrom, exchangeTaxAtRisk } from "@/iface/gen/actions";
 import { fundableNow, spendable } from "@/iface/gen/credit";
-import { cashToClose } from "@/ui/afford";
-import { usd, sf, pctSigned } from "@/ui/format";
+import { cashToClose, closeShort, closeShortLine, yourDeposit } from "@/ui/afford";
+import { depositAt, depositShortLine } from "@/ui/panels/purchaseTerms";
+import { usd, usdExact, sf, pctSigned } from "@/ui/format";
 import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
 import { liveBrokerCalls } from "@/ui/panels/broker";
 import { Row, apMid, devUseLabel } from "@/ui/panels/shared";
@@ -512,6 +513,23 @@ function ContractCash() {
   );
 }
 
+/** THE ANSWER ON THE ROW: the seller's number taken or the talks ended, without opening the page (click count, small ones). What the deposit and the close need is said as the page says it. */
+function TalkAnswer({ game, parcels, bbl, price }: { game: GameState; parcels: ParcelTable; bbl: string; price: number }) {
+  useNativeReads();
+  const c = closeShort(game, parcels, bbl, price), dep = yourDeposit(game, parcels, bbl, price);
+  const off = depositShortLine(price, c.purse, game.cash, dep), note = off ?? (c.short > 0 ? closeShortLine(c, price) : null);
+  const st = useStore.getState;
+  return (
+    <>
+      <button className="btn btn-sm" style={{ marginTop: 5, marginLeft: 6 }} disabled={!!off}
+        onClick={(e) => { e.stopPropagation(); st().acceptCounter(bbl); }}>Accept {usdExact(price)}</button>
+      <button className="btn btn-sm" style={{ marginTop: 5, marginLeft: 6 }}
+        onClick={(e) => { e.stopPropagation(); st().walkAway(bbl); }}>Walk away</button>
+      <span className={"debt-sub" + (note ? " neg" : " dim")} style={{ marginLeft: 8 }}>{note ?? `Accepting pays a ${usd(depositAt(price))} deposit, non-refundable.`}</span>
+    </>
+  );
+}
+
 /** The engine's legal bill for answering yes (month/autolease.rs answer_ask): 1% of a year of the rent it touches, $8,000 at least. */
 const askLegal = (a: { kind?: string; askPsf: number; currentPsf: number; sf: number; giveSf?: number }) =>
   Math.max(8000, Math.round((a.kind === "giveback" ? a.currentPsf * (a.giveSf ?? 0) : a.askPsf * a.sf) * 0.01));
@@ -694,6 +712,7 @@ export function DealsPage() {
                     onClick={(e) => { e.stopPropagation(); go(t.bbl); }}>
                     {t.agreed ? "Close" : "Open"}
                   </button>
+                  {!t.agreed && <TalkAnswer game={game} parcels={parcels} bbl={t.bbl} price={t.theirPrice} />}
                 </div>
               ))}
               <ContractCash />

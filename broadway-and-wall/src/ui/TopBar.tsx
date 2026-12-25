@@ -5,10 +5,11 @@ import { monthLabel } from "@/shared/types";
 import { currentCity } from "@/state/city";
 import { locAvailable, locLimit, locRate } from "@/iface/gen/credit";
 import { availability } from "@/iface/gen/space";
-import { derive, nwOf, standingOf } from "@/ui/derive";
+import { nwOf, standingOf } from "@/ui/derive";
 import type { Standing } from "@/shared/types/engine/standing";
 import { openViewOn } from "@/ui/panels/shared";
-import { firmBookStress, firmOverheadMonthly, portfolioMonthlyCF } from "@/iface/gen/sim";
+import { firmBookStress, firmOverheadMonthly } from "@/iface/gen/sim";
+import { firmCfMonthly, freeRentNow } from "@/ui/kit/derive";
 import { portfolioOccupancy } from "@/iface/gen/leasing";
 import { usd, pct } from "./format";
 import { nextDue } from "./nextDue";
@@ -199,7 +200,7 @@ export default function TopBar() {
         nw: 0, cf: 0, occ: null as number | null, vacDpp: null as number | null,
         line: 0, counts: {} as ReturnType<typeof tabCounts>,
         dNw: null as number | null, nwSpark: [] as number[],
-        dCf: null as number | null, dCfSince: null as number | null,
+        dCf: null as number | null, dCfSince: null as number | null, free: null as ReturnType<typeof freeRentNow> | null,
         dRateBp: null as number | null,
         standing: null as Standing | null,
         dRank: 0,
@@ -214,8 +215,8 @@ export default function TopBar() {
     // account every month without ever appearing here, so an $81K readout sat
     // over a firm clearing ~$30K. Same function the tick charges.
     // Once per state: next month's ΔCF reads this month's back from the cache.
-    const firmCf = (g: typeof deferredGame) =>
-      derive(g, "topbar.firmCf", () => portfolioMonthlyCF(g, parcels!) - firmOverheadMonthly(g, parcels!), [parcels]);
+    const firmCf = (g: typeof deferredGame) => firmCfMonthly(g, parcels!);
+    const free = parcels ? freeRentNow(deferredGame, parcels) : null;
     const cf = parcels ? firmCf(deferredGame) : 0;
     const line = parcels ? locLimit(deferredGame, parcels) : 0;
     // WHAT MOVED THE LINE, AND WHEN IT IS SHORT (playtest M4). The limit on
@@ -286,11 +287,11 @@ export default function TopBar() {
       standing, dRank, due,
       nw, cf, occ, vacDpp, line, lineLeft, counts, linePrev, monthOut, overhead,
       noDeeds: Object.keys(deferredGame.holdings ?? {}).length === 0 && Object.keys(deferredGame.developments ?? {}).length === 0,
-      dNw, nwSpark, dCf, dCfSince, dRateBp,
+      dNw, nwSpark, dCf, dCfSince, free, dRateBp,
     };
   }, [nativeReadsVersion(), deferredGame, deferredPrev]);
   const {
-    nw, cf, occ, vacDpp, line, lineLeft, counts, monthOut, noDeeds, dNw, dCf, dCfSince, dRateBp, standing, dRank, due,
+    nw, cf, occ, vacDpp, line, lineLeft, counts, monthOut, overhead, noDeeds, dNw, dCf, dCfSince, free, dRateBp, standing, dRank, due,
   } = vitals;
 
   // WHICH TOWN IS NOT ASKED HERE ANY MORE. The island, the size and the
@@ -529,7 +530,7 @@ export default function TopBar() {
                 bad={cf < 0 && (!noDeeds || (game.loc?.balance ?? 0) > 0)}
                 keep
                 w={72}
-                delta={dCf !== null ? (
+                delta={free && free.left >= 1000 ? <span className="tstat-of">less {usd(free.left)} free rent</span> : dCf !== null ? (
                   <DeltaChip
                     value={dCf * 12}
                     fmt={usd}
@@ -537,7 +538,7 @@ export default function TopBar() {
                     title={`Change vs ${dCfSince !== null ? monthLabel(dCfSince) : "last month"}`}
                   />
                 ) : null}
-                title="Cash flow. NOI less debt service and G&A, this month x 12. Before TI, LC, capex and tax."
+                title={`Cash flow. NOI less debt service and G&A (${usd(overhead * 12)}/yr), this month x 12. Before TI, LC, upkeep, capex and tax.${free && free.left >= 1000 ? ` Free rent of ${usd(free.left)} comes off it to ${monthLabel(free.until)}.` : ""}`}
               />
             </span>
             {/* THE NEXT CLOCK — see ui/nextDue.ts. Never shed: in a game of

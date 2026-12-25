@@ -202,7 +202,7 @@ export function DisclosedRoll({ bbl, at }: { bbl: string; at?: number }) {
             <tr key={i}><td><BizLink t={t} />{(t.freeUntilM ?? 0) > game.month && <span className="dim">, free to {monthLabel(t.freeUntilM!)}</span>}</td><td>{CREDIT_LABEL[t.credit]}</td><td className="n">{n0(t.sf)}</td><td className="n">${t.rentPsf.toFixed(2)}</td>
               <td>{recoveryOf(t) === "nnn" ? <Gloss term="NNN">NNN</Gloss> : "Gross"}</td><td className={"n" + (t.endM - game.month < 24 ? " warn" : "")}>{monthLabel(t.endM)}</td></tr>
           ))}
-          {vacant > 400 && <tr><td>Vacant</td><td /><td className="n">{n0(vacant)}</td><td className="n">${useRentPsfYr(rec, game.econ, h.condition, (usesOf(rec).find((u) => u !== "multifamily") ?? "office") as BuiltClass).toFixed(2)}</td><td>Market</td><td /></tr>}
+          {vacant > 400 && <tr><td>Vacant</td><td /><td className="n">{n0(vacant)}</td><td className="n">${useRentPsfYr(rec, game.econ, h.condition, (usesOf(rec).find((u) => u !== "multifamily") ?? "office") as BuiltClass, h.condIdx).toFixed(2)}</td><td>Market</td><td /></tr>}
           {resSf > 0 && <tr><td>Apartments</td><td /><td className="n">{n0(resSf)}</td><td /><td>{((d.occ ?? 0) * 100).toFixed(0)}% leased</td><td /></tr>}
           {roll.length === 0 && resSf === 0 && vacant <= 400 && <tr><td colSpan={6}>No tenants</td></tr>}
         </tbody>
@@ -213,7 +213,7 @@ export function DisclosedRoll({ bbl, at }: { bbl: string; at?: number }) {
           one function, not two that agree. Property tax is struck at the price
           on the table, because a sale reassesses. */}
       <table className="tb">
-        <thead><tr><th>Trailing 12 mo</th><th className="n">At {usd(px)}</th></tr></thead>
+        <thead><tr><th>Income, per year</th><th className="n">At {usd(px)}</th></tr></thead>
         <tbody>
           <tr><td>Base rent</td><td className="n">{usd(st.baseRent)}</td></tr>
           {st.recoveredOpex + st.recoveredTax > 0 && <tr><td>Recoveries</td><td className="n">{usd(st.recoveredOpex + st.recoveredTax)}</td></tr>}
@@ -226,7 +226,7 @@ export function DisclosedRoll({ bbl, at }: { bbl: string; at?: number }) {
         </tbody>
         <tfoot>
           <tr><td>NOI</td><td className={"n" + (st.noi < 0 ? " neg" : "")}>{usd(st.noi)}</td></tr>
-          {free && <tr><td>NOI after free rent</td><td className="n">{usd(inPlace(rec, game, bbl, px).noi)}</td></tr>}
+          {free && <tr><td>NOI once free rent ends</td><td className="n">{usd(inPlace(rec, game, bbl, px).noi)}</td></tr>}
         </tfoot>
       </table>
       {Math.abs(px - standingAssessed) > px * 0.05 && <div className="tb-note">Assessed at {usd(standingAssessed)} today. Resets to the sale price.</div>}

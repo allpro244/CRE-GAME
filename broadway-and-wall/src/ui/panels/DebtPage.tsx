@@ -13,6 +13,7 @@ import type { FacilityQuote, GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { facilityQuotes, facilityMetrics, facilityStatus, facilityDrawTerms, pledgeable, pledged, releaseCost, allocatedAmount } from "@/iface/gen/facility";
 import { FACILITY_MIN_ASSETS, RELEASE_PREMIUM } from "@/shared/facility";
+import { mostCash } from "@/ui/debtAhead";
 import { usd } from "@/ui/format";
 import { PrivateOffer, RefiSection } from "@/ui/panels/RefiDesk";
 import { Gloss } from "@/ui/Glossary";
@@ -330,7 +331,7 @@ export function DebtPage() {
   const candidates = pledgeable(game, parcels);
   const quotes = building && pool.length >= FACILITY_MIN_ASSETS ? facilityQuotes(game, parcels, pool) : [];
   // It opens on the loan that repays the old ones and leaves the most cash (the least to pay in, where none does).
-  const most = quotes.filter((x) => x.available).reduce<FacilityQuote | undefined>((a, x) => (!a || x.netToYou > a.netToYou ? x : a), undefined);
+  const most = mostCash(quotes);
   const qt = quotes.find((x) => x.productId === prod && x.available) ?? most ?? quotes[0];
   // Re-underwritten against the deeds still in the pool, through the same
   // function the engine's own renewal test uses.

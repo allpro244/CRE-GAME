@@ -93,6 +93,10 @@ export function loansDue(g: GameState, parcels: ParcelTable): DueLoan[] {
   return out.sort((a, b) => a.dueM - b.dueM || b.owed - a.owed);
 }
 
+/** Of the loans on offer for a pool, the one that leaves the most cash once it has repaid the old ones. */
+export const mostCash = <Q extends { available: boolean; netToYou: number }>(quotes: Q[]): Q | undefined =>
+  quotes.reduce<Q | undefined>((a, x) => (x.available && (!a || x.netToYou > a.netToYou) ? x : a), undefined);
+
 /** Loans over a limit or close to one, the worst first. One with no test in the year ahead (a new building's, still
  *  leasing up) has no row: there is no limit to pass yet. */
 export function nearLimits(g: GameState, parcels: ParcelTable): NearLimit[] {

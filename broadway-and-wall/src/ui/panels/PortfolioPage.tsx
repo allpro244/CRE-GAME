@@ -912,7 +912,7 @@ export function PortfolioProceeds({ book }: { book: PortfolioSettlement }) {
 
 /** The package's price, or null until the engine has it. The read has no empty answer and throws instead, which took the
  *  whole page down and up again: every building ticked was forgotten, and no package could be put together. */
-function packageQuote(game: GameState, parcels: ParcelTable, bbls: string[]): PortfolioQuote | null {
+export function packageQuote(game: GameState, parcels: ParcelTable, bbls: string[]): PortfolioQuote | null {
   try { return portfolioQuote(game, parcels, bbls); } catch { return null; }
 }
 export function PortfolioSaleDesk({ bundle, clear }: { bundle: string[]; clear: () => void }) {

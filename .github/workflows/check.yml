@@ -83,6 +83,9 @@ jobs:
       - name: a loan test that takes cash and a contract running out are said in time (~1 s)
         working-directory: broadway-and-wall
         run: node test/money-warnings.mjs
+      - name: what broke when the changes of 24 December met stays fixed on the screens (~1 s)
+        working-directory: broadway-and-wall
+        run: node test/new-breakages.mjs
       - name: no click keeps the engine's first, empty answer (~1 s)
         working-directory: broadway-and-wall
         run: node test/click-reads.mjs

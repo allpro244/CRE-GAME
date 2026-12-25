@@ -17,11 +17,10 @@ import { counterFrom, groundLeaseFreeReversion, saleClosesIntoExchange, saleProc
 import { opportunitiesStop } from "@/iface/gen/sim";
 import { MILESTONES } from "@/shared/sim";
 import { exclusiveFeeRate, loiNeedsPrincipal } from "@/iface/gen/leasing";
-import { portfolioQuote } from "@/iface/gen/portfolio";
 import { fundableNow, locRate } from "@/iface/gen/credit";
 import { deedDebtService } from "@/ui/deedMarks";
 import { sf, usd } from "@/ui/format";
-import { PortfolioCap, PortfolioLegList, PortfolioProceeds } from "@/ui/panels/PortfolioPage";
+import { PortfolioCap, PortfolioLegList, PortfolioProceeds, packageQuote } from "@/ui/panels/PortfolioPage";
 import { PackageBids } from "@/ui/panels/PackageBids";
 import { apMid, devUseLabel, NWChart, Row } from "@/ui/panels/shared";
 import { Facts, type Fact } from "@/ui/Facts";
@@ -584,7 +583,9 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
   const pKey = pb ? `portfolio:${game.portfolioSale!.bids.map((b) => `${b.name}=${b.price}`).join(",")}` : "";
   if (pb && !seen.includes(pKey)) {
     const live = game.portfolioSale!;
-    const q = portfolioQuote(game, parcels, live.bbls);
+    const q = packageQuote(game, parcels, live.bbls);
+    // (not answered yet)
+    if (!q) return <div className="modal-backdrop modal-layer-decision" data-waiting={waits(pKey) ?? true}><div className="modal" role="dialog" aria-modal="true"><div className="modal-title">Package bid</div></div></div>;
     const inbound = !!live.unsolicited;
     return (
       <div className="modal-backdrop modal-layer-decision" data-waiting={waits(pKey)}>

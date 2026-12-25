@@ -30,7 +30,7 @@ function giftTower(seed) {
   const lot = bbls
     .filter((b) => {
       const p = P[b];
-      return p && !E.ownerOf(g, b) && p.class === "office" && (p.floors ?? 0) >= 8 && (p.bldgArea ?? 0) >= 40_000;
+      return p && !E.ownerOf(g, b) && !g.listings.some((l) => l.bbl === b) && p.class === "office" && (p.floors ?? 0) >= 8 && (p.bldgArea ?? 0) >= 40_000;
     })
     .sort((a, b) => (P[b].demandScore ?? 0) - (P[a].demandScore ?? 0))[0];
   if (!lot) return null;
@@ -96,8 +96,8 @@ function giftTower(seed) {
   for (const bbl of bbls) {
     if (gifted >= 12) break;
     const rec = E.resolveRec(P, g, bbl);
-    // (never one a firm holds: a deed has one owner, and the engine stops on a building that is both the firm's and yours)
-    if (!rec || !E.isCommercial(rec) || g.holdings[bbl] || E.ownerOf(g, bbl)) continue;
+    // (never one a firm holds or one for sale: a deed has one owner, and the engine stops on a building sold by another that is yours)
+    if (!rec || !E.isCommercial(rec) || g.holdings[bbl] || E.ownerOf(g, bbl) || g.listings.some((l) => l.bbl === bbl)) continue;
     const h = {
       bbl, boughtM: 0, costBasis: 1, loan: null, condition: "standard",
       condIdx: 0.7, tenants: [], cfHistory: [],
@@ -125,7 +125,7 @@ function giftTower(seed) {
   ok("10y identity holds", broken === 0, `${checked} buildings, ${broken} broken`);
   const remShare = vacantSf > 0 ? remnantSf / vacantSf : 0;
   ok("remnant is a minority of vacant sf", remShare < 0.45,
-    `${(remShare * 100).toFixed(1)}% of vacant sf is remnant`);
+    `${(remShare * 100).toFixed(1)}% of ${Math.round(vacantSf).toLocaleString()} vacant sf is remnant`);
   ok("cash still a number", Number.isFinite(g.cash));
 }
 

@@ -22,17 +22,21 @@ for (const li of [...g.listings]) {
 }
 g.cash = Math.max(g.cash, 50_000_000);
 
-const count = new Map();
+const count = new Map(), stopped = new Map();
 let prior = new Set(E.attentionItems(g).map((x) => x.key));
 let interruptedMonths = 0;
 let maxFresh = 0;
 const category = (key) => key.split(":")[0];
 
 for (let m = 0; m < HZ && !g.gameOver; m++) {
+  // What stops the clock is the game's own rule on its own setting (attention.rs stop_at): opportunities, such as an early
+  // look at a building or a lender's sale, wait on the list and stop nothing unless the player asks them to.
+  const stops = E.stopRule(g, parcels);
   g = E.advanceQuarter(g, parcels, bbls, adjacency);
+  const stop = stops(g);
   const now = E.attentionItems(g);
   const fresh = now.filter((x) => !prior.has(x.key));
-  if (fresh.length) interruptedMonths++;
+  if (stop) { interruptedMonths++; stopped.set(category(stop.key), (stopped.get(category(stop.key)) ?? 0) + 1); }
   maxFresh = Math.max(maxFresh, fresh.length);
   for (const x of fresh) count.set(category(x.key), (count.get(category(x.key)) ?? 0) + 1);
 
@@ -51,11 +55,13 @@ for (let m = 0; m < HZ && !g.gameOver; m++) {
 
 const share = interruptedMonths / Math.max(1, Math.min(HZ, g.month));
 console.log(`\nINTERRUPTION LOAD — ${Object.keys(g.holdings).length} buildings, ${g.month} months`);
-console.log(`  months with a new stop: ${interruptedMonths} (${(share * 100).toFixed(1)}%)`);
+console.log(`  months the clock stopped: ${interruptedMonths} (${(share * 100).toFixed(1)}%)`);
 console.log(`  most simultaneous new items: ${maxFresh}`);
 for (const [k, n] of [...count.entries()].sort((a, b) => b[1] - a[1])) {
   console.log(`  ${k.padEnd(18)} ${n}`);
 }
+
+console.log(`  what stopped it: ${[...stopped].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(", ") || "nothing"}`);
 
 let bad = 0;
 if (share > 0.35) {
@@ -66,5 +72,6 @@ if (maxFresh > 8) {
   console.log("  FAIL  more than eight new decisions landed in one month");
   bad++;
 }
+if (!interruptedMonths) { console.log("  FAIL  nothing stopped the clock in the whole run, so the load was not measured"); bad++; }
 if (!bad) console.log("  OK    meaningful stops remain occasional rather than becoming the clock");
 process.exit(bad ? 1 : 0);

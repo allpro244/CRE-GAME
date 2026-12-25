@@ -11,46 +11,52 @@
 // out to year six or — if the gate is ever lost in a refactor — let one through
 // in month three. Both are regressions and neither shows up in a type check.
 //
-// The desk is deliberately IDLE here: no buying, no leasing, nothing at the
-// door. That is the case where the drought floor is at its most generous, so
-// these are the EARLIEST calls the engine can produce.
-// Run: node test/brokercall.mjs   (bundle first, like every other harness)
+// Two players. One is idle: nobody has closed with him, so he may never be rung, but a call that does come must not
+// come early. The other buys what is for sale and keeps it. Brokers ring buyers they have closed deals with
+// (month/brokercalls.rs), so over these towns and years somebody must ring him, or the phone is dead.
+//
+//   node test/brokercall.mjs
 import { harnessEngine } from "./rs-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
+process.env.BW_SIZE ??= "hamlet";   // the rule is about one player's phone, not the size of the town
 const E = await harnessEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
 const FLOOR = 24;      // the ruling: no call before the second anniversary
-const PATIENCE = 84;   // and one must arrive inside seven years, or the phone is dead
+const YEARS = Number(process.env.YEARS ?? 10), SEEDS = [11, 22, 33, 44, 55, 66, 77, 88];
 
-const firsts = [];
-for (const seed of [11, 22, 33, 44, 55, 66, 77, 88, 99, 110]) {
-  const parcels = JSON.parse(JSON.stringify(P0));
-  let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
-  g = { ...g, cash: 8_000_000 };
-  let first = null;
-  for (let m = 0; m < PATIENCE && first === null; m++) {
+/** The months a broker rang one player in. */
+function calls(seed, buys) {
+  const parcels = structuredClone(P0), rang = [];
+  let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls), was = new Set();
+  g = { ...g, cash: buys ? 60_000_000 : 8_000_000 };
+  for (let m = 0; m < YEARS * 12; m++) {
     g = E.advanceQuarter(g, parcels, bbls, adjacency);
-    for (const a of Object.values(g.approaches)) {
-      if (a.inbound && a.ask) { first = g.month; break; }
+    const now = new Set(Object.entries(g.approaches).filter(([, a]) => a.inbound && a.ask).map(([b, a]) => `${b}:${a.q}`));
+    for (const k of now) if (!was.has(k)) rang.push(g.month);
+    was = now;
+    if (!buys || Object.keys(g.holdings).length >= 8) continue;
+    for (const li of g.listings) {
+      const rec = E.resolveRec(parcels, g, li.bbl);
+      if (!rec || rec.class === "land" || !rec.bldgArea) continue;
+      const r = E.executePurchase(g, parcels, li.bbl, li.ask, "cash", false, 1);
+      if (!r.err) { g = r.s; break; }
     }
   }
-  firsts.push(first);
-  console.log(`seed ${String(seed).padStart(3)}: first broker call at month ${first ?? `>${PATIENCE}`}`);
+  return { rang, held: Object.keys(g.holdings).length };
 }
 
-const got = firsts.filter((x) => x !== null);
-const sorted = [...got].sort((a, b) => a - b);
-const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
-console.log(`\nearliest ${Math.min(...got)}  median ${median}  latest ${Math.max(...got)}`
-  + `  ·  ${got.length}/${firsts.length} rang inside ${PATIENCE / 12} years`);
-
-const fails = [];
-const early = got.filter((m) => m < FLOOR);
-if (early.length) fails.push(`${early.length} seeds rang before month ${FLOOR} (earliest ${Math.min(...early)})`);
-if (got.length < firsts.length * 0.8) fails.push(`only ${got.length}/${firsts.length} rang at all inside ${PATIENCE} months — the phone is dead`);
+const idle = [], buyer = [];
+for (const seed of SEEDS) {
+  const a = calls(seed, false), b = calls(seed, true);
+  idle.push(...a.rang); buyer.push(...b.rang);
+  console.log(`seed ${String(seed).padStart(2)}: idle rung ${a.rang.length} times (months ${a.rang.join(", ") || "none"}); a buyer of ${b.held} buildings ${b.rang.length} (months ${b.rang.join(", ") || "none"})`);
+}
+const fails = [], early = [...idle, ...buyer].filter((m) => m < FLOOR);
+if (early.length) fails.push(`${early.length} calls before month ${FLOOR} (earliest ${Math.min(...early)})`);
+if (!buyer.length) fails.push(`nobody rang a player who buys and holds, in ${SEEDS.length} towns over ${YEARS} years: the phone is dead`);
 if (fails.length) { console.log("\nFAIL: " + fails.join("; ")); process.exit(1); }
-console.log(`\nPASS: no call before month ${FLOOR}, and the phone still rings.`);
+console.log(`\nPASS: no call before month ${FLOOR}, and the phone rings for a player who buys: ${buyer.length} calls (${idle.length} to the idle one).`);

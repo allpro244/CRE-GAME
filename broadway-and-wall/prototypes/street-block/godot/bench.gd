@@ -501,10 +501,9 @@ func _switch_off(names: Array) -> void:
 			"thinshadows":   # small mouldings cast into every shadow layer again
 				s.world.thin_cut = false
 				s._shadow_step()
-			"farcut":   # far parked cars, props and blocks drawn as they were before 25 December 2026
-				s.world.streets.far_cut(false)
-				s.world.mason.shade_cut = false
-				s.world.mason.requality()
+			"farcut":   # all of them at once: the far views and the bounced light as they were before 25 December 2026
+				for k in CUTS: cut(s, k, false)
+			"farprops", "carshade", "blockshade", "trimshade", "lampgroups", "lightcopies", "twolists": cut(s, str(nm), false)
 			"leaves": _every_leaf(true)   # every leaf is worked out again, seen or not
 			"gihalf": RenderingServer.gi_set_use_half_resolution(true)   # the bounced light at half the pixels (see _start_cam)
 			"scale100", "scale150", "fsr2native", "fsr2detail", "taa":
@@ -550,6 +549,38 @@ func _switch_off(names: Array) -> void:
 					nd.process_mode = Node.PROCESS_MODE_DISABLED
 
 
+# What a far view leaves out, each with a switch of its own that draws it as before 25 December 2026 (tools/frame-cost.gd --ab too),
+# and `farcut` for all of them together:
+#   farprops    far parked cars, props and near blocks' shadows       carshade    the driving cars' shadow from a coarser car
+#   blockshade  far blocks' shadow from their far level               trimshade   no shadow from wall trim where the map can't hold it
+#   twolists    a rebuilt block's lists on the card once (memory, and only for blocks rebuilt while it is off)
+#   lightcopies one copy of a tree or a street prop in the bounced light, not all four (the longest frames on the move)
+#   lampgroups  far street lamps drawn a 600 m square at a time
+const CUTS := ["farprops", "carshade", "blockshade", "trimshade", "lampgroups", "lightcopies", "twolists"]
+static var groups_off := false
+static func cut_is(on_s, name: String) -> bool:
+	var w = on_s.world
+	return {"farprops": w.mason.shade_cut, "carshade": on_s.life.flow.shade_cut, "blockshade": w.mason.shade_far, "trimshade": w.hung_cut, "lampgroups": not groups_off, "twolists": w.once, "lightcopies": w.streets.light_once}[name]
+
+static func cut(on_s, name: String, on: bool) -> void:
+	var w = on_s.world
+	match name:
+		"farprops":
+			w.streets.far_cut(on)
+			w.mason.shade_cut = on
+			w.mason.requality()
+		"carshade": on_s.life.flow.set_shade_cut(on)
+		"blockshade":
+			w.mason.shade_far = on
+			w.mason.requality()
+		"trimshade": w.hung_cut = on
+		"twolists": w.once = on
+		"lightcopies": w.streets.set_light_once(on)
+		"lampgroups":
+			groups_off = not on
+			w.streets.group_cut(on)
+
+
 var shadow_near := false
 const LEAF_MATS := ["leaves_plane", "leaves_locust", "leaves_pear"]
 func _every_leaf(on: bool) -> void:
@@ -560,7 +591,7 @@ func _absent(name: String) -> bool:
 	match name:
 		"fsr2detail": return not s.has_method("_pixel_share")
 		"thinshadows": return not s.world or not ("thin_cut" in s.world)
-		"farcut": return not s.world or not s.world.streets or not s.world.streets.has_method("far_cut") or not ("shade_cut" in s.world.mason)
+		"farcut", "farprops", "carshade", "blockshade", "trimshade", "lampgroups", "lightcopies", "twolists": return not s.world or not s.world.streets or not s.life or not s.life.flow
 		"leaves":
 			if not s.world or not s.world.streets: return true
 			for n in LEAF_MATS:
@@ -584,10 +615,8 @@ func _switch_on() -> void:
 	if s.world and "thin_cut" in s.world and not s.world.thin_cut:
 		s.world.thin_cut = true
 		s._shadow_step()
-	if not _absent("farcut") and not s.world.mason.shade_cut:
-		s.world.streets.far_cut(true)
-		s.world.mason.shade_cut = true
-		s.world.mason.requality()
+	if not _absent("farcut"):
+		for k in CUTS: if not cut_is(s, k): cut(s, k, true)
 	if not _absent("leaves"): _every_leaf(false)
 	lighting_was.clear()
 	RenderingServer.gi_set_use_half_resolution(false)

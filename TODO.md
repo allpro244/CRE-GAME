@@ -81,14 +81,19 @@ Engine needs, found from the screens:
 - [ ] Building cost still runs 7 to 8 points ahead of prices in a game's first five years (four towns, #1912 and #1914 in). Not studied.
 - [ ] The largest City layout built 29% less over 30 years with #1912 (two games), mostly large flats and offices. Not studied.
 
+## Speed of the largest city (25 December 2026, GRAPHICS_HISTORY.md, last entries)
+- [ ] No PC has measured either round: frame rate at Ultra, and the long frames of a low flight, which the bounced light made (45 to 52M triangles, now 32 to 34M).
+- [ ] A month landing: 15 to 17 ms of script at worst in the cloud, most of it one older building built in one go (`world.gd _cell_volume`, up to 13 ms). It has to be cut into smaller pieces to get shorter.
+- [ ] A skyline still has 10,000 draw calls: older walls, ground and far blocks, by material. Fewer needs shared materials.
+
 ## Memory follow-ups (2026-12-22, CPU_USE_REPORT.md section 16)
-- [ ] Next PC benchmark: menu near 1.9 GB (2.9 before), Ultra near 10.3 GB (10.4 before). About 600 MB at Ultra has no explanation yet.
+- [ ] Next PC benchmark: menu near 1.9 GB (2.9 before). Ultra will read more than the 10.4 GB of 22 December: the designed buildings came after that build and take 1.1 GB on the card there, 0.6 at High (cloud). Of the 600 MB without an explanation about 270 are half-empty blocks of the driver's; 330 are still not found.
+- [ ] Designed buildings' memory at Ultra: a block keeps its finest level 260 m past its reach (`mason.gd KEEP`). Less would free memory and rebuild blocks more often. Needs a PC to weigh.
 - [ ] Crash report and page recovery (#1869, #1872): not yet seen on the owner's PC, in a large city, or after a real graphics driver failure. When a page reloads itself, keys no longer reach Godot.
 - [ ] `blur_0`, a screen buffer Godot makes and this game's look never reads: 150 MB at Ultra, 37 at High. Leaving it out needs a change in Godot's source. Not tried.
 - [ ] The web view's script cache is off through a browser argument (shell.gd), which WebView2 ignores for an administrator and Microsoft may drop. The lasting fix is to stop sending states as scripts: godot_wry has no other way in, so it needs our own build of the add-on, or answers that carry only what changed.
 - [ ] A month still comes to the page as its whole text (about 21 MB at year 5 of a Great City): the register, the rent rolls and the firms' ledger are most of it and nearly all of them change. Opening a save sends the whole state both ways; rare, and most of that wait is the city being built.
 - [ ] Our own Windows build of Godot with the shader copy off (about 1.4 GB of RAM; the PC benchmark shows the copy is there): not now, 2026-12-22. It is one changed line and an engine build to keep up with every Godot release.
-- [ ] Blocks rebuilt during play still put their instance list on the card twice while TAA is on (up to about 92 MB in a long game).
 
 ## Architectural review follow-up
 

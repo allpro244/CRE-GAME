@@ -514,6 +514,8 @@ pub fn list_defaults(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         todo.push((bbl.clone(), Some((cl.lender.clone(), cl.balance.0, cl.ratePct.0))));
     }
     let n_city = todo.len();
+    // (what the town's buyers could pay is the same from one listing to the next: no book is written in between)
+    let mut rooms = super::room::Carried::default();
     for (bbl, x) in s.streetLoans.iter().flat_map(|c| c.0.iter()) {
         if x.status.as_str() != "default" { continue; }
         todo.push((bbl.clone(), None));
@@ -544,7 +546,7 @@ pub fn list_defaults(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                     let recs = |b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b);
                     // the lot's own scheme: a building's buyers price its redevelopment and conversion on it too
                     let lot = mk.as_ref().and_then(|m| firmplans::lot_of(st, &rec, m));
-                    let heard = super::bidround::forced_sale_ask(st, &lp, &recs, &rec, &bbl, value, lot.as_ref());
+                    let heard = rooms.on(|| super::bidround::forced_sale_ask(st, &lp, &recs, &rec, &bbl, value, lot.as_ref()));
                     let mut ask = max(minimum_ask(value), round((if heard > 0.0 { heard } else { value }) / 1000.0) * 1000.0);
                     let reserve = match st.streetLoans.as_ref().and_then(|l| l.get(&bbl)) {
                         Some(loan) => {

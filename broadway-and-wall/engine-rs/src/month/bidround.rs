@@ -493,6 +493,31 @@ fn building_worth(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRec
     bid_round(s, lp, recs, rec, &li, lot, None).0.iter().fold(0.0, |a, b| max(a, min(b.max, b.afford)))
 }
 
+/// bid_round's two keenest bids by what each would pay, the first name of equals first: (the firm, the most it would pay,
+/// what it can fund). What a firm would pay is worked out for all of them; whether it bids at all, which its lenders and its
+/// books settle, only from the keenest down till two do.
+pub fn keenest_two(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, li: &RoundListing, lot: Option<&Lot>) -> [Option<(usize, f64, f64)>; 2] {
+    let mut out = [None; 2];
+    let Some(view) = round_view(s, lp, rec, li) else { return out };
+    let _books = room::room_memo_scope();
+    let rd = open_round(s, lp, recs, rec, li, view, None, None);
+    let view = rd.view.as_ref().unwrap();
+    let mut would: Vec<(usize, firmplans::Limit)> = super::lanes::read(s, lp, recs, rd.count(), 2, |lp, recs, k| firmplans::limit_of(s, lp, recs, &s.rivals[rd.asks[k]], rec, Some(view), &PlanOpts::default(), lot))
+        .into_iter().zip(&rd.asks).filter_map(|(l, &i)| Some((i, l?))).collect();
+    let keener = |a: (usize, f64), b: (usize, f64)| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal).then_with(|| s.rivals[a.0].id.cmp(&s.rivals[b.0].id));
+    would.sort_by(|a, b| keener((a.0, a.1.max), (b.0, b.1.max)));
+    let mut bids = would.into_iter().filter_map(|(i, lim)| firm_bid_at(s, lp, recs, i, rec, li, view, rd.n, rd.floor, lim)).map(|b| (b.r, b.max, b.afford));
+    out = [bids.next(), bids.next()];
+    #[cfg(debug_assertions)]
+    {
+        let mut all: Vec<_> = bid_round(s, lp, recs, rec, li, lot, None).0.iter().map(|b| (b.r, b.max, b.afford)).collect();
+        all.sort_by(|a, b| keener((a.0, a.1), (b.0, b.1)));
+        assert_eq!(out, [all.first().copied(), all.get(1).copied()]);
+    }
+    out
+}
+/// How many buyers broker_takes asks before it shares the rest out.
+const FIRST_ASKED: usize = 3;
 /// Whether a broker takes the building on at that lowest price: what it hears from its buyers comes to it, or falls short by
 /// no more than such an opinion misses by (VALUATION_SD). The first buyer that comes to it settles it, and one whose money
 /// or whose best plan falls short is asked no further: building_worth without pricing every firm. A debug build works that
@@ -506,17 +531,28 @@ pub fn broker_takes(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelR
         // the room open_round counts, asked for once a buyer has come that far
         let n = std::sync::OnceLock::new();
         let n_of = |lp: &value::LandPx, recs: Recs| *n.get_or_init(|| room::tickets_over(s, lp, recs, &firms, li.ask).into_iter().filter(|over| !over).count() as f64);
+        // (what a buyer could pay with nothing kept for a scheme and every lender willing: its bid's money is never more, but
+        // for the sum's own rounding)
+        let funds = |r: &Rival, avail: f64| comes((if avail > 0.0 { room::price_on(avail, min(view.debt_a, room::borrows(s, r).on_new(li.ask)), view.debt_cap) } else { 0.0 }) * (1.0 + 1e-9));
+        // whoever could have the money, on a look at its cash and its covenant, the one content with least first: it is the
+        // likeliest to pay the price, and the order is nothing to the answer
+        let mut able: Vec<(f64, usize)> = firms.iter().map(|&i| (i, &s.rivals[i]))
+            .filter(|(_, r)| funds(r, room::most_money(s, r)) && firmplans::box_admits(s, r, rec, Some(&view), &PlanOpts::default()))
+            .map(|(i, r)| (firmplans::asset_rate(s, r, &mind::mind_of(s, r)), i)).collect();
+        able.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         let found = std::sync::atomic::AtomicBool::new(false);
-        super::lanes::read(s, lp, recs, firms.len(), 2, |lp, recs, k| {
+        let ask = |lp: &value::LandPx, recs: Recs, i: usize| {
             use std::sync::atomic::Ordering::Relaxed;
-            let r = &s.rivals[firms[k]];
-            if found.load(Relaxed) || !firmplans::box_admits(s, r, rec, Some(&view), &PlanOpts::default()) { return; }
-            // (what it could pay with nothing kept for a scheme and every lender willing: its bid's money is never more, but for the sum's own rounding)
-            if !comes(affordable(s, lp, recs, r, &view, &li.bbl, room::borrows(s, r).on_new(li.ask), 0.0) * (1.0 + 1e-9)) { return; }
+            let r = &s.rivals[i];
+            if found.load(Relaxed) || !funds(r, room::equity_room(s, lp, recs, r, Some(&li.bbl))) { return; }
             let Some(lim) = firmplans::limit_of(s, lp, recs, r, rec, Some(&view), &PlanOpts::default(), lot).filter(|l| comes(l.max)) else { return };
-            if found.load(Relaxed) || room::tickets_over(s, lp, recs, &firms[k..=k], li.ask)[0] { return; }
-            if firm_bid_at(s, lp, recs, firms[k], rec, &li, &view, n_of(lp, recs), 0.0, lim).is_some_and(|b| comes(min(b.max, b.afford))) { found.store(true, Relaxed); }
-        });
+            if found.load(Relaxed) || room::tickets_over(s, lp, recs, &[i], li.ask)[0] { return; }
+            if firm_bid_at(s, lp, recs, i, rec, &li, &view, n_of(lp, recs), 0.0, lim).is_some_and(|b| comes(min(b.max, b.afford))) { found.store(true, Relaxed); }
+        };
+        // the first few here, and the rest over the cores where none of those settles it
+        let (first, rest) = able.split_at(able.len().min(FIRST_ASKED));
+        for x in first { ask(lp, recs, x.1); }
+        if !found.load(std::sync::atomic::Ordering::Relaxed) { super::lanes::read(s, lp, recs, rest.len(), 2, |lp, recs, k| ask(lp, recs, rest[k].1)); }
         found.into_inner()
     });
     #[cfg(debug_assertions)]

@@ -372,17 +372,14 @@ fn sell_one(s: &mut GameState, p: &P, land: &mut Land<'_>, quiet: &mut Option<Ve
     let why_id = why(s, ev, &[]);
     if quiet_capital(mind::mind_of(s, &s.rivals[i]).capital) {
         let li = super::bidround::RoundListing { bbl: bbl.to_string(), ask: max(1.0, v), reserve: Some(reserve), ..Default::default() };
-        let (bids, _, _) = rooms.on(|| town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); super::bidround::bid_round(s, lp, recs, &rec, &li, lot.as_ref(), None) }));
-        let mut ranked: Vec<&super::bidround::Bid> = bids.iter().collect();
-        super::firmops::js_sort_by(&mut ranked, |x, y| { let d = y.max - x.max; if d != 0.0 && !d.is_nan() { d } else if s.rivals[x.r].id < s.rivals[y.r].id { -1.0 } else { 1.0 } });
-        let (top, second) = (ranked.first().copied(), ranked.get(1).copied());
-        let f = max(reserve, second.map_or(0.0, |b| b.max));
-        let split = match top { Some(t) if t.max >= reserve => round((reserve + t.max) / 2.0 / 1000.0) * 1000.0, _ => 0.0 };
+        let [top, second] = rooms.on(|| town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); super::bidround::keenest_two(s, lp, recs, &rec, &li, lot.as_ref()) }));
+        let f = max(reserve, second.map_or(0.0, |b| b.1));
+        let split = match top { Some(t) if t.1 >= reserve => round((reserve + t.1) / 2.0 / 1000.0) * 1000.0, _ => 0.0 };
         if let Some(t) = top {
             if split > 0.0 && split >= f {
                 let mut memo = super::firmend::StreetMemo::new();
                 *rooms = Default::default();
-                match super::quiet::open_quiet(s, p, i, &rec, bbl, f, ask, s.month.0 + T::LISTING_TERM_M - 1.0, (t.r, t.max, Some(t.afford)), "voluntary", Some(why_id), &mut memo) {
+                match super::quiet::open_quiet(s, p, i, &rec, bbl, f, ask, s.month.0 + T::LISTING_TERM_M - 1.0, (t.0, t.1, Some(t.2)), "voluntary", Some(why_id), &mut memo) {
                     super::quiet::Quiet::Sold { buyer, .. } => { quiet_sold_news(s, p, i, &rec, buyer); return; }
                     super::quiet::Quiet::Open => { *quiet = None; return; }
                     super::quiet::Quiet::Fell => {}

@@ -1,5 +1,5 @@
 // HOW FIRMS DIFFER, WHAT THEIR RETURNS OWE TO, AND WHO RISES: read off the lines engine-rs/src/bin/firm-years.rs writes.
-//   node tools/firm-figures.mjs <dir> [--towns y-t]            one build
+//   node tools/firm-figures.mjs <dir> [--towns y-t] [--years 25]   one build
 //   node tools/firm-figures.mjs <dir> --against <dir>          two builds side by side, town by town
 // 1. ALIKE: the kind of money's share of the spread between firms' prices for one building, and for pairs of one kind the
 //    correlation over buildings, the spread of the ratio and the share on the same plan (FIRM_CHARACTER_PLAN.md).
@@ -10,7 +10,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 const opt = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
-const dir = process.argv[2], pre = opt("towns", "y-t"), other = opt("against", null);
+const dir = process.argv[2], pre = opt("towns", "y-t"), other = opt("against", null), upTo = Number(opt("years", 999));
 if (!dir) { console.error("node tools/firm-figures.mjs <dir> [--towns y-t] [--against <dir>]"); process.exit(2); }
 const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
 const mean = (v) => v.reduce((a, b) => a + b, 0) / v.length;
@@ -93,7 +93,7 @@ function newborn(rows) {
   return out;
 }
 const towns = (d) => readdirSync(d).filter((f) => f.startsWith(pre) && f.endsWith(".jsonl")).sort();
-const read = (d, f) => { const rows = lines(join(d, f)); return { alike: alike(lines(join(d, f + ".variety"))), ranks: ranks(rows), newborn: newborn(rows), spans: spans(rows) }; };
+const read = (d, f) => { const rows = lines(join(d, f)).filter((r) => r.y <= upTo); return { alike: alike(lines(join(d, f + ".variety"))), ranks: ranks(rows), newborn: newborn(rows), spans: spans(rows) }; };
 const show = (x) => (x === undefined || Number.isNaN(x) ? "" : Math.abs(x) >= 100 ? x.toFixed(0) : Math.abs(x) >= 10 ? x.toFixed(1) : x.toFixed(3));
 const files = towns(dir).filter((f) => !other || existsSync(join(other, f)));
 const sets = [dir, other].filter(Boolean).map((d) => files.map((f) => read(d, f)));

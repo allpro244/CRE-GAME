@@ -23,7 +23,11 @@ void vertex() {
 		// (white petals round a gold eye; the rest a dark one)
 		else if (pick != 2 && pick != 6) COLOR.rgb *= vec3(0.35, 0.22, 0.4);
 	}
-	if (COLOR.a < 0.9) VERTEX.y *= 1.0 - 0.97 * smoothstep(0.72, 0.9, city_season);
+	if (COLOR.a < 0.9) {
+		// (dying back, and then under the ground)
+		float gone = smoothstep(0.72, 0.9, city_season);
+		VERTEX.y = VERTEX.y * (1.0 - 0.97 * gone) - 0.12 * gone;
+	}
 	VERTEX.xz += vec2(sin(TIME * 1.7 + at.x * 0.4 + VERTEX.x * 3.0), cos(TIME * 1.4 + at.z * 0.3)) * 0.02 * max(0.0, low - 0.05);
 }
 

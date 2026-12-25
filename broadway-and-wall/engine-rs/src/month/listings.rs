@@ -437,8 +437,9 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     // an owner that need not sell does not let its listing run out on a buyer: with a firm's offer over its lowest price
     // still on the table it signs for another month, as it already did with yours. The offer stands until the firm walks,
     // buys elsewhere or stops chasing (reviewtape.rs)
+    let ending: Vec<_> = s.listings.iter().filter(|l| l.expiresM.0 <= month && l.clock.is_none() && super::tapetalk::sells_on_plan(l, l.roll.is_some())).collect();
     let offered: HashSet<String> = s.negs.iter().flat_map(|m| &m.0).filter(|(_, n)| n.state == crate::state::types::NegotiationState::Open && n.via == crate::state::types::NegotiationVia::Listing && super::tapetalk::party_k(&n.buyer) == "firm")
-        .filter(|(_, n)| n.offers.iter().rev().find(|o| o.by == super::tapetalk::by_buyer()).map(|o| o.price.0).is_some_and(|px| s.listings.iter().any(|l| l.bbl == n.bbl && l.expiresM.0 <= month && l.clock.is_none() && px >= super::tapetalk::listing_reserve(l) && super::tapetalk::sells_on_plan(l, l.roll.is_some()))))
+        .filter(|(_, n)| n.offers.iter().rev().find(|o| o.by == super::tapetalk::by_buyer()).map(|o| o.price.0).is_some_and(|px| ending.iter().any(|l| l.bbl == n.bbl && px >= super::tapetalk::listing_reserve(l))))
         .map(|(_, n)| n.bbl.clone()).collect();
     for l in s.listings.iter_mut().filter(|l| l.expiresM.0 <= month && offered.contains(&l.bbl)) { l.expiresM = JsNum(month + 1.0); }
     let mut keep: Vec<bool> = Vec::with_capacity(s.listings.len());
@@ -559,6 +560,8 @@ pub fn list_defaults(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         todo.push((bbl.clone(), Some((cl.lender.clone(), cl.balance.0, cl.ratePct.0))));
     }
     let n_city = todo.len();
+    // (what the town's buyers could pay is the same from one listing to the next: no book is written in between)
+    let mut rooms = super::room::Carried::default();
     for (bbl, x) in s.streetLoans.iter().flat_map(|c| c.0.iter()) {
         if x.status.as_str() != "default" { continue; }
         todo.push((bbl.clone(), None));
@@ -589,7 +592,7 @@ pub fn list_defaults(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                     let recs = |b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b);
                     // the lot's own scheme: a building's buyers price its redevelopment and conversion on it too
                     let lot = mk.as_ref().and_then(|m| firmplans::lot_of(st, &rec, m));
-                    let heard = super::bidround::forced_sale_ask(st, &lp, &recs, &rec, &bbl, value, lot.as_ref());
+                    let heard = rooms.on(|| super::bidround::forced_sale_ask(st, &lp, &recs, &rec, &bbl, value, lot.as_ref()));
                     let fetches = if heard > 0.0 { heard } else { value };
                     let mut ask = round(fetches / 1000.0) * 1000.0;
                     let reserve = match st.streetLoans.as_ref().and_then(|l| l.get(&bbl)) {
@@ -950,6 +953,8 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
         let st: &GameState = s;
         let (jobs, signed) = (live_jobs(st), super::firmreview::all_under_contract(st));
         let (lp, sn) = (value::LandPx::new(&st.econ, mk.as_ref()), RefCell::new(snap.clone()));
+        // (each buyer's money read once for all the buildings the brokers call about: the reviews only read)
+        let _books = super::room::room_memo_scope();
         lanes::read(st, &lp, &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), bbls.len(), 64, |lp, recs, i| {
             let bbl = &bbls[i];
             let off = held_back(st, &listed, bbl) || jobs.contains(bbl.as_str()) || signed.contains(bbl.as_str());

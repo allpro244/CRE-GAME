@@ -179,6 +179,29 @@ pub(super) fn gaps_shared(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Opt
     let (limit, rooms) = (mind::mind_of(s, r).ltvMax.0, super::rivaldebt::desk_rooms(s, &r.id, false));
     super::lanes::read(s, lp, recs, due.len(), GAPS_A_LANE, |lp, recs, k| gap_of(s, lp, recs, r, &rooms, due[k], limit)).into_iter().flatten().collect()
 }
+/// Appraisals of a firm's buildings by deed: the grade and condition each was struck at, its value and its income.
+pub(super) type Struck = crate::fxhash::FxMap<String, (&'static str, u64, f64, f64)>;
+/// gaps_shared on the appraisals in `struck`, which keeps those it strikes: for a caller that asks again while only the
+/// firm's money has moved. A building of another grade or condition since is appraised again.
+pub(super) fn gaps_struck(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival, rows: &[&CityLoan], struck: &mut Struck) -> Vec<f64> {
+    let due: Vec<&CityLoan> = rows.iter().copied().filter(|x| falls_due(s, r, x)).collect();
+    if due.is_empty() { return Vec::new(); }
+    let (limit, rooms) = (mind::mind_of(s, r).ltvMax.0, super::rivaldebt::desk_rooms(s, &r.id, false));
+    let kept = &*struck;
+    let found = super::lanes::read(s, lp, recs, due.len(), GAPS_A_LANE, |lp, recs, k| {
+        let x = due[k];
+        let rec = recs(&x.bbl)?;
+        let (grade, q) = (mark::asset_grade(s, r, &rec), mark::deed_cond_idx(s, r, &rec).to_bits());
+        let strike = || { let a = mark::mark_asset(s, lp, r, &rec, true); (grade, q, a.v, a.noi) };
+        let a = kept.get(&x.bbl).copied().filter(|a| a.0 == grade && a.1 == q).unwrap_or_else(strike);
+        debug_assert_eq!((a.2.to_bits(), a.3.to_bits()), { let b = strike(); (b.2.to_bits(), b.3.to_bits()) });
+        let gap = max(0.0, x.balance.0 - super::rivaldebt::most_rolled(s, &rooms, x, grade, a.2, a.3, limit));
+        debug_assert_eq!(Some(gap.to_bits()), gap_of(s, lp, recs, r, &rooms, x, limit).map(f64::to_bits));
+        Some((gap, a))
+    });
+    for (x, a) in due.iter().zip(&found) { if let Some((_, a)) = a { struck.insert(x.bbl.clone(), *a); } }
+    found.into_iter().flatten().map(|x| x.0).collect()
+}
 /// bills_of with the balloons' gaps shared out over the cores, for a caller whose `recs` is the town's own.
 pub(super) fn bills_shared(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival) -> Bills {
     let rows = rows_of(s, &r.id);

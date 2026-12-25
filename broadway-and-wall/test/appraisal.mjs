@@ -171,7 +171,7 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
         if (!li.distress || li.listedM !== g.month || li.receiverFor || li.reason === "estate" || li.halfBuilt) continue;
         const rec = E.resolveRec(parcels, g, li.bbl); if (!rec || rec.class === "land" || !rec.bldgArea) continue;
         const firm = E.ownerOf(g, li.bbl);   // a firm's deed, in the grade it keeps it at
-        forced.push({ reason: li.reason, firm: firm?.name, at: `${rec.address}, seed ${seed} month ${g.month}`, ask: li.ask, mark: E.conveyedValue(g, rec, li.bbl, true, firm ? E.assetGrade(firm, rec) : undefined) });
+        forced.push({ reason: li.reason, firm: firm?.name, at: `${rec.address}, seed ${seed} month ${g.month}`, ask: li.ask, floor: g.streetLoans?.[li.bbl]?.status === "default" ? li.reserve ?? 0 : 0, mark: E.conveyedValue(g, rec, li.bbl, true, firm ? E.assetGrade(firm, rec) : undefined) });
       } });
       if (q === 40) break;
       g = E.advanceQuarter(g, parcels, bbls, adjacency);
@@ -195,9 +195,10 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
   // the $500 an ask struck to the thousand can add. It used to be asked of the
   // median against the comps, two readings of one building whose middle sits at
   // 1.000 and falls either side of it on the sample. A bank's own (asked at its
-  // books) and an estate's (it is not forced) are left out.
-  const over = forced.filter((x) => x.ask - x.mark > 501);
-  for (const x of over.slice(0, 5)) console.log(`    ${x.at} (${x.firm ?? "no firm"}, ${x.reason ?? "no reason"}): asks $${x.ask.toLocaleString()}, worth $${Math.round(x.mark).toLocaleString()}`);
+  // books) and an estate's (it is not forced) are left out. An owner in default asks no less than its lender will release
+  // the deed for (listings.rs default_floor), so there the lender's number is the limit where it is the higher.
+  const over = forced.filter((x) => x.ask - Math.max(x.mark, x.floor) > 501);
+  for (const x of over) console.log(`    ${x.at} (${x.firm ?? "no firm"}, ${x.reason ?? "no reason"}): asks $${x.ask.toLocaleString()}, worth $${Math.round(x.mark).toLocaleString()}`);
   ok(forced.length > 10 && over.length === 0, `${forced.length} sellers who must sell ask no more than the deed is worth so sold (${over.length} over); standing on the tape, all ${dis.length} read p50 ${pct(dis, .5).toFixed(2)} p90 ${pct(dis, .9).toFixed(2)} of the comps`);
   for (const ph of ["expansion", "recession", "recovery"]) { const a = rows.filter((r) => !r.distress && r.phase === ph).map((r) => r.r); if (a.length > 30) console.log(`    ${ph.padEnd(10)} n ${a.length} p50 ${pct(a, .5).toFixed(2)} p90 ${pct(a, .9).toFixed(2)}`); }
 }

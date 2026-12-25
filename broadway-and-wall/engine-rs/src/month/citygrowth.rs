@@ -320,15 +320,17 @@ pub fn dev_scheme(s: &GameState, r: &Rival, rec: &ParcelRecord, mk: &crate::land
     let (mut best, mut floors, mut product) = best_on(s, r, &m, ra, rec, sc.as_ref())?;
     let mut cur = rec.clone();
     let mut kids: Vec<(String, f64, f64)> = Vec::new();
-    if let Some(Map { p, adj: Some(adj) }) = map {
+    // A site is put together from lots somebody on the register can sign for: one its lender has taken back has no owner
+    // there, and is sold on the open market.
+    let signs = |b: &str| s.streetDeedHolder.as_ref().is_none_or(|h| h.get(b).is_some());
+    if let Some(Map { p, adj: Some(adj) }) = map.filter(|_| signs(&rec.bbl)) {
         let mut ns: Vec<String> = adj.get(&rec.bbl).cloned().unwrap_or_default();
         ns.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
         let mut snap = super::lots::TownSnap::new(s, p);
         for n in &ns {
             if *n == rec.bbl || s.holdings.get(n).is_some() || s.merged.as_ref().is_some_and(|x| x.get(n).is_some()) || owned_by_firm(s, n) || s.developments.get(n).is_some() { continue; }
             if s.cityJobs.iter().flatten().any(|j| j.bbl == *n) || s.cityPlans.iter().flatten().any(|pl| pl.bbl == *n || pl.assemble.as_ref().is_some_and(|a| a.iter().any(|x| x == n))) { continue; }
-            // (nobody on the register to sign for it: its lender has taken it back, and sells it on the open market)
-            if s.streetDeedHolder.as_ref().is_some_and(|h| h.get(n).is_none()) { continue; }
+            if !signs(n) { continue; }
             let Some(kr) = super::lots::resolve_rec(p, s, &mut snap, n) else { continue };
             if kr.class != AssetClass::Land || !(kr.lotArea.0 > 0.0) { continue; }
             let price = super::devfeas::redevelopment_basis(s, &kr, mk);

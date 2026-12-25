@@ -77,7 +77,7 @@ pub fn firm_sells(s: &mut GameState, town: &Town, i: usize, bbl: &str, price: f6
     s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + (net - partners_out));
     if outside { s.registerBuys.get_or_insert_with(JsMap::new).set(bbl, GameStateRegisterBuysEntry { px: JsNum(max(0.0, round(price))), from: format!("rival:{id}") }); }
     // (a flow of nothing is not noted: most sales have no deal investors to pay)
-    if -partners_out != 0.0 { let mut r = s.rivals[i].clone(); workout::note_flow(s, &mut r, -partners_out, false); s.rivals[i] = r; }
+    if -partners_out != 0.0 { workout::note_flow_at(s, i, -partners_out, false); }
     let mut led = led;
     if let Some(l) = led.as_mut() {
         firmops::tag_ledger(l, s.month.0, "sold", price - costs - penalty);

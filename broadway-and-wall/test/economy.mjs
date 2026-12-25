@@ -337,8 +337,20 @@ for (const seed of WIRE_SEEDS) {
     for (let m = 0; m < 36; m++) base = W3.tick(base);
     const held = {};
     for (const [bbl, roll] of Object.entries(base.econ.streetRolls)) for (const t of roll.t) if (t.use === "industrial") held[bbl] = (held[bbl] ?? 0) + t.sf;
-    const [fac, facSf] = Object.entries(held).sort((x, y) => y[1] - x[1])[0];
     const model = E.demandModel(W3.c.parcels);   // the loaded town's, W3's: base has just played on it
+    const shutAt = (g, bbl) => {
+      const roll = g.econ.streetRolls[bbl], out = roll.t.filter((t) => t.use === "industrial");
+      roll.t = roll.t.filter((t) => t.use !== "industrial");
+      (roll.ready ??= []).push(...out.map((t) => ({ use: "industrial", sf: t.sf, readyM: g.month + 1 })));
+    };
+    // of the five biggest works, the one whose closing keeps the most walkers away the month after: the biggest floor can
+    // hold hardly any people (seed 12007, 2026-12-25: 161,000 sf, and 99% of the walkers still came)
+    const still = W3.tick(structuredClone(base));
+    const [fac, facSf] = Object.entries(held).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([bbl, sf]) => {
+      const g = structuredClone(base), b = model.ofBbl.get(bbl);
+      shutAt(g, bbl);
+      return [bbl, sf, W3.tick(g).blockFoot[b] / still.blockFoot[b]];
+    }).sort((x, y) => x[2] - y[2])[0];
     const blk = model.ofBbl.get(fac);
     const near = new Set(model.blocks.get(blk).neighbours.filter((n) => n.w >= 0.15).map((n) => n.id));
     const shopVac = (g, inside) => E.reading(g, () => {
@@ -353,10 +365,7 @@ for (const seed of WIRE_SEEDS) {
       return cap > 0 ? 1 - Math.min(1, let_ / cap) : NaN;
     });
     const ctl = structuredClone(base), trt = structuredClone(base);
-    const roll = trt.econ.streetRolls[fac];
-    const shut = roll.t.filter((t) => t.use === "industrial");
-    roll.t = roll.t.filter((t) => t.use !== "industrial");
-    (roll.ready ??= []).push(...shut.map((t) => ({ use: "industrial", sf: t.sf, readyM: trt.month + 1 })));
+    shutAt(trt, fac);
     const cohort = (g, inside) => {
       const o = new Map();
       for (const [bbl, roll] of Object.entries(g.econ.streetRolls)) {

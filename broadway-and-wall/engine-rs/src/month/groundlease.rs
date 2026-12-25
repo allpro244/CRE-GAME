@@ -30,7 +30,7 @@ const GROUND_TENANTS: [(&str, &str, &str); 8] = [
 ];
 
 fn money(x: f64) -> String { super::demand::money(x) }
-fn tab(t: &[(&str, f64)], k: &str) -> f64 { t.iter().find(|r| r.0 == k).map_or(f64::NAN, |r| r.1) }
+fn tab(t: &[(&str, f64)], k: &str) -> f64 { t.iter().find(|r| crate::state::same(r.0, k)).map_or(f64::NAN, |r| r.1) }
 fn is_tower_ground_use(u: &str) -> bool { u == "office" || u == "multifamily" }
 /// How much a builder would put up on the bare lot, as floor area to its size (2 where nothing pays yet).
 fn worth_building(s: &GameState, rec: &ParcelRecord) -> f64 {

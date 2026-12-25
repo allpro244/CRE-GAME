@@ -30,6 +30,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         }),
         "repayLoc" => repay_loc(s, num(args, 0)),
         "payOffLoan" => pay_off_loan(s, &text(args, 0)),
+        "payOffMezz" => pay_off_mezz(s, &text(args, 0)),
         "paydownLoan" => paydown_loan(s, &text(args, 0), num(args, 1)),
         "refinance" => refinance(s, &text(args, 0), &text(args, 1), if args.get(2).is_none() { 1.0 } else { num(args, 2) }),
         "openFacility" => {
@@ -272,6 +273,40 @@ fn pay_off_loan_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: 
     } else { format!("Paid off {addr}: ${} to {lender}{and_mezz}. The building is free and clear.", loc_str(balance)) };
     news(s, NewsItemKind::Deal, text);
     Outcome { msg: Some(if penalty > 0.0 { format!("Paid off: ${}, including ${} {charges}.", loc_str(due), loc_str(penalty)) } else { format!("Paid off: ${}.", loc_str(due)) }), ..Default::default() }
+}
+
+/// The mezzanine loan retired by itself, from cash and the line, on the terms of its own note: what it still charges for
+/// leaving early, and what an open default file on it asks. The first loan stays as it is.
+pub fn pay_off_mezz(s: &mut GameState, bbl: &str) -> Outcome {
+    let before = s.clone();
+    let o = with_town(s, |s, dv, p, snap| pay_off_mezz_uncapped(s, dv, p, snap, bbl));
+    if o.err.is_none() {
+        if let Some(why) = advance_cap_refusal(&before, s) { return Outcome::err(why); }
+    }
+    o
+}
+fn pay_off_mezz_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Outcome {
+    let Some(h) = s.holdings.get(bbl).cloned() else { return Outcome::err("You don't own this building.") };
+    let Some(mezz) = h.mezz.as_ref().and_then(|m| m.val()).filter(|m| m.balance.0 > 0.0).cloned() else { return Outcome::err("No mezzanine loan on this building to pay off.") };
+    let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return Outcome::err("Unknown parcel.") };
+    if let Some(why) = consent_for(s, Some(&h), Consent::Debt) { return Outcome::err(why); }
+    let (balance, penalty, due) = pay_off_due(&mezz, s.month.0, &s.econ);
+    let charges = crate::month::facility::charge_words(penalty, crate::month::facility::file_due(&mezz));
+    let plus = if penalty > 0.0 { format!(", plus ${} {charges}", loc_str(penalty)) } else { String::new() };
+    let can = credit::fundable_on(s, dv, p, snap, true, bbl);
+    if can < due { return Outcome::err(format!("Payoff is ${}{plus}. You are ${} short.", loc_str(balance), loc_str((due - can).ceil()))); }
+    let paid = credit::pay_on(s, dv, p, snap, due, true, bbl);
+    if paid < due { return Outcome::err(format!("Could not fund the ${} payoff.", loc_str(due))); }
+    crate::month::playerloans::log_principal(s, -balance, bbl);
+    if penalty > 0.0 { crate::month::fund::log_books_deed(s, "debtSvc", penalty, bbl, false); }
+    s.holdings.get_mut(bbl).unwrap().mezz = Some(crate::state::Nullable::Null);
+    // (a default file on the first loan is that lender's, and stays open)
+    if let Some(w) = s.workouts.as_mut() { if w.get(bbl).is_some_and(|w| w.junior == Some(true)) { w.remove(bbl); } }
+    let holder = crate::month::playerloans::loan_lender(&mezz);
+    crate::month::playerloans::bump_lender_rel(s, &holder, 0.5);
+    let addr = if rec.address.is_empty() { bbl.to_string() } else { rec.address.clone() };
+    news(s, NewsItemKind::Deal, format!("Paid off the mezzanine loan on {addr}: ${} to {holder}{plus}. First mortgage unchanged.", loc_str(balance)));
+    Outcome { msg: Some(format!("Mezzanine loan paid off: ${}.", loc_str(due))), ..Default::default() }
 }
 
 /// debt.ts paydownLoan (withinAdvanceCap over paydownLoanUncapped): a partial prepayment from cash and the line,

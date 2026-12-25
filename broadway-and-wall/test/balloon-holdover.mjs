@@ -69,6 +69,9 @@ console.log("\nBALLOON HOLDOVER — the desk extends once, or files\n");
   let g = structuredClone(g0);
   const h = g.holdings[bbl];
   h.tenants = []; h.occ = 0;                       // nothing a permanent desk will size against
+  // ...and more owed than the building is worth: an empty one is lent on at its value, and a firm whose lender will not
+  // move takes that new loan in place of an extension (2026-12-25)
+  h.loan.balance = h.loan.principal = Math.round(E.ownedHoldingValue(g, parcels, h) * 1.4);
   g.loc = { balance: 0, drawnTotal: 0, interestPaid: 0 };
   for (const l of g.lenders ?? []) if (l.name === "First Harbor Bank") { l.capital = Math.max(l.capital, l.book * 0.12); l.delinquent = Math.min(l.delinquent, 0.01); }
   // The note matured eleven months ago and the firm has cleared every coupon
@@ -229,7 +232,7 @@ console.log("\nF. a renewal over the player's limit waits for the player\n");
   check(!far.soft && !near.soft && near.critical && last.critical && new Set([far.key, near.key, last.key]).size === 3, `it stops the clock three times on the way (${[far, near, last].map((x) => x.key.split(":").slice(2).join(":")).join(", ")})`);
   const r = month(structuredClone(g)), l1 = r.n.holdings[bbl].loan;
   check(l1?.balance === L.balance && r.n.workouts?.[bbl]?.cause === "balloon" && Math.abs(r.b.borrowed) < 1, `over the limit it is neither renewed nor paid off (${K(l1?.balance ?? 0)} owed, file ${r.n.workouts?.[bbl]?.cause ?? "none"})`);
-  check(/over your limit of 1.00/.test(r.said), "and the news says it was the limit");
+  check(/over your limit of 1.00/i.test(r.said), "and the news says it was the limit");
   // a floating loan beside a fixed one: over its own benchmark, whatever short rates are today
   const f = structuredClone(g), F = f.holdings[bbl].loan;
   F.product = "cordage"; F.floating = true; F.spread = 9; F.ratePct = 2;

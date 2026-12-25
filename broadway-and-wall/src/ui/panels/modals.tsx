@@ -33,7 +33,7 @@ import { SaleAcceptConfirm, buyerRecord, exchangeLine, pricedBefore } from "@/ui
 
 import { fundName } from "@/ui/kit/Owner";
 import { buyerFailed, closing, closingWords } from "@/ui/saleClose";
-import { COUNTER_RULE, counterAt, defaultedLoan, EXTENSIONS_MAX, overUnder } from "@/ui/advisor";
+import { COUNTER_RULE, counterAt, defaultedLoan, EXTENSIONS_MAX, OVER_WORTH, overUnder, overWorth } from "@/ui/advisor";
 import { readThen, useCardWait, useNativeReads } from "@/state/nativeReads";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
 
@@ -137,6 +137,7 @@ function DefaultNoticeBody() {
   // what happens without an answer: the engine's own order (playerworkout.rs auto_cure_if_funded, reinstate_funded_foreclosures)
   const limit = game.debtPolicy?.rollMaxJumpBp === undefined ? "" : " Neither happens if the new rate exceeds your limit.";
   const auto = game.noAutoCure ? "Automatic payment is off."
+    : open.cause !== "arrears" && overWorth(game, parcels, h) ? OVER_WORTH
     : payOff && !open.junior ? (canPay ? `Next month the loan is refinanced. Your cash and credit pay any shortfall, up to the full balance.${limit}`
       : `Next month the loan is refinanced if a lender will quote and your cash and credit cover the gap${limit && ", unless the new rate exceeds your limit"}.`)
     : "Paid automatically next month if cash and credit cover it.";

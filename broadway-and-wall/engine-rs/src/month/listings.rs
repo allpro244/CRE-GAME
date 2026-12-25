@@ -187,22 +187,20 @@ fn lots_left(s: &mut GameState, deeds: &[Option<(ParcelRecord, f64)>], mk: Optio
     }
 }
 
-/// Months a forced sale stands unsold before its broker calls the buyers again: when its ask starts to be cut (reprice_tape).
-const CALL_AGAIN_M: f64 = 4.0;
 /// A LENDER, OR AN OWNER IN DEFAULT, COMES DOWN TO WHAT BUYERS WILL PAY. Its lowest price was worked out from the appraisal:
 /// what a court would get for the building if a buyer paid the appraisal. No court does. In a bad year the best buyer in town
 /// stood 20% under half of these floors, or could not raise the money, and the listings piled up while fewer sold. So
-/// each time a forced sale has stood four months, its broker calls the buyers, and it asks the best that one of them
-/// would bid and can pay (bidround.rs forced_sale_ask). A lender takes that: a bank must be rid of what it took back "at
-/// the earliest time that prudent judgment dictates" (12 CFR 34.82). An owner in default takes what the
+/// each month a forced sale stands unsold its broker calls the buyers again, and it asks the best that one of them would
+/// bid and can pay (bidround.rs forced_sale_ask). Those who sell the housing agency's foreclosures have a broker price
+/// each one when it is listed "and every 30 days thereafter" (GAO-13-542, page 36). A lender takes that price: a bank must
+/// be rid of what it took back "at the earliest time that prudent judgment dictates" (12 CFR 34.82). An owner in default takes what the
 /// court would net from that same price (holderbooks.rs default_floor). Where nobody would bid, the ask goes on being cut.
-/// https://www.law.cornell.edu/cfr/text/12/34.82
+/// https://www.gao.gov/assets/gao-13-542.pdf https://www.law.cornell.edu/cfr/text/12/34.82
 fn come_down(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &lots::TownSnap, deeds: &[Option<(ParcelRecord, f64)>], mk: Option<&crate::land::market::Market>) {
     let month = s.month.0;
     let due: Vec<usize> = s.listings.iter().enumerate().filter(|(_, li)| {
-        let age = month - li.listedM.0;
         li.distress == Some(true) && li.sellerId.is_none() && li.halfBuilt.is_none() && li.reason != Some(ListingReason::Estate)
-            && age >= CALL_AGAIN_M && age % CALL_AGAIN_M == 0.0 && !s.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some())
+            && month > li.listedM.0 && !s.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some())
     }).map(|(i, _)| i).collect();
     if due.is_empty() { return; }
     let told: Vec<Option<(f64, f64)>> = {

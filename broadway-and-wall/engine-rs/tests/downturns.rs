@@ -88,7 +88,7 @@ fn a_lender_lends_on_the_value_it_expects_to_last() {
     assert!(most(&s) < 0.95 * was, "{} to {}", was, most(&s));
 }
 
-/// A lender asks what a buyer in town will pay once its building has stood four months, and no more; an owner in no
+/// A lender asks what a buyer in town will pay once its building has stood a month, and no more; an owner in no
 /// trouble doesn't.
 #[test]
 fn a_lender_comes_down_to_what_a_buyer_will_pay() {
@@ -106,11 +106,11 @@ fn a_lender_comes_down_to_what_a_buyer_will_pay() {
     lots::with_parcels(|p| {
         let (mut seen, mut lower) = (0, 0);
         let own: Vec<usize> = (0..s.listings.len()).filter(|&i| { let l = &s.listings[i]; l.receiverFor.is_none() && l.sellerId.is_none() && l.halfBuilt.is_none() && l.distress != Some(true) }).take(8).collect();
-        // each is taken back by a lender that asked double the appraisal four months ago
+        // each is taken back by a lender that asked double the appraisal last month
         for i in own {
             let mut t = s.clone();
             let l = &mut t.listings[i];
-            (l.distress, l.receiverFor, l.listedM, l.read, l.holder, l.askFactor) = (Some(true), Some("cordage".into()), JsNum(month - 4.0), None, None, None);
+            (l.distress, l.receiverFor, l.listedM, l.read, l.holder, l.askFactor) = (Some(true), Some("cordage".into()), JsNum(month - 1.0), None, None, None);
             let bbl = l.bbl.clone();
             let hear = |t: &GameState| -> Option<(f64, f64)> {
                 let mk = land::market_of(&t.econ).unwrap();

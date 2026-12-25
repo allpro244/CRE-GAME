@@ -33,6 +33,10 @@ assert.equal(M.testAhead("b", null, 1e6), null, "nor one not answered yet");
 assert.equal(M.testAhead("b", read(0, { at: -0.2 }), 1e6), null, "no paydown passes a building that loses money, so none is taken");
 assert.deepEqual(M.testAhead("b", read(200_000), 1e6), { bbl: "b", kind: "DSCR", testM: 14, need: 200_000, have: 1e6, at: 1.0, limit: 1.2 });
 
+// six months or more ahead a tenant can leave first, and the figure says it is rough
+assert.equal(M.testLine(M.testAhead("b", read(200_000), 1e6, 8), "1 Main St"), "1 Main St: Mar 2001 DSCR test takes about $200K of cash, rough estimate");
+assert.equal(M.testAhead("b", read(200_000), 1e6, 9).rough, undefined);
+
 // A SMALL TEST IS LEFT OUT OF A LIST, NEVER OUT OF A SUM: raising cash took a $475K test off the page and out of the forecast
 const rich = M.testAhead("b", read(475_000), 20e6), poor = M.testAhead("b", read(475_000), 2e6);
 assert.equal(M.worthSaying(rich), false); assert.equal(M.worthSaying(poor), true);
@@ -63,7 +67,7 @@ assert.equal((await M.moneyStopsHeld({ ...g, spectator: true }, 4, {}, ask)).siz
 const pool = (x = {}) => ({ balance: 5e6, minDSCR: 1.25, maxLTV: 0.7, originM: 0, lender: "Harbor Trust", recourse: false, bbls: ["b"], ...x });
 const weak = { dscr: 1.0, ltv: 0.6, need: 900_000, have: 1e6 };
 const p1 = M.poolTestAhead(4, pool(), weak);
-assert.deepEqual(p1, { bbl: "facility", kind: "DSCR", testM: 12, need: 900_000, have: 1e6, at: 1.0, limit: 1.25 });
+assert.deepEqual(p1, { bbl: "facility", kind: "DSCR", testM: 12, need: 900_000, have: 1e6, at: 1.0, limit: 1.25, rough: true });
 assert.equal(M.poolTestAhead(20, pool(), weak).testM, 21, "after its first year, next month");
 assert.equal(M.poolTestAhead(4, pool(), { ...weak, dscr: 1.4 }), null, "a pool that passes says nothing");
 assert.equal(M.poolTestAhead(4, pool(), { ...weak, dscr: 1.4, ltv: 0.8 }).kind, "LTV");
@@ -73,7 +77,7 @@ assert.equal(M.poolTestAhead(20, pool({ sweep: true, breachedSince: 19 }), weak)
 const gp = { month: 4, seed: 1, cash: 1e6, holdings: {}, talks: {}, facility: pool() };
 Object.assign(w, { facilityMetrics: () => ({ dscr: 1.0, ltv: 0.6 }), facilityCureNeed: () => 900_000, fundableNow: () => 1e6 });
 assert.deepEqual(M.loanTests(gp, {}), [p1]);
-assert.deepEqual([...M.moneyStops(11, [p1], undefined, addr).entries()], ["test", "last"].map((k) => [`loan-${k}:facility`, "Portfolio facility: Jan 2001 DSCR test takes about $900K of cash"]));
+assert.deepEqual([...M.moneyStops(11, [p1], undefined, addr).entries()], ["test", "last"].map((k) => [`loan-${k}:facility`, "Portfolio facility: Jan 2001 DSCR test takes about $900K of cash, rough estimate"]));
 const askPool = async (n) => ({ facilityMetrics: { dscr: 1.0, ltv: 0.6 }, facilityCureNeed: 900_000, fundableNow: 1e6 })[n];
 assert.deepEqual([...(await M.moneyStopsHeld(gp, 11, {}, askPool)).keys()], ["loan-test:facility", "loan-last:facility"]);
 assert.equal(M.cardHolds(M.testCards(gp, [p1], new Set())[0], gp), true);

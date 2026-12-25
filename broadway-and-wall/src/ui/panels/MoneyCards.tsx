@@ -52,7 +52,7 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     rows = [
       ["Test", `${monthLabel(t.testM)}, ${left(t.testM)}`],
       [t.kind, `${ratioOf(t.kind, t.at)}, ${t.kind === "DSCR" ? "min" : "max"} ${ratioOf(t.kind, t.limit)}`, "neg"],
-      ["Paydown, about", usd(t.need), "neg"],
+      [t.rough ? "Paydown, rough estimate" : "Paydown, about", usd(t.need), "neg"],
       ["Cash", usd(t.have)],
       loan && ["Loan balance", usd(loan.balance)],
       loan && ["Recourse", loan.recourse ? "Yes" : "None"],

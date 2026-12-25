@@ -1,3 +1,4 @@
+import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
@@ -687,7 +688,7 @@ export function AssembleSection({
                 })()}
                 <Row k="Survey, title, legal" v={usd(cost)} />
                 {payoff.due > 0 && (
-                  <Row k="Loan payoff" v={`${usd(payoff.due)}${payoff.penalty > 0 ? `, incl. ${usd(payoff.penalty)} prepayment penalty` : ""}, ${payoff.deeds.length} lot${payoff.deeds.length === 1 ? "" : "s"}`} />
+                  <Row k="Loan payoff" v={`${usd(payoff.due)}${payoff.penalty > 0 ? `, incl. ${usd(payoff.penalty)} ${chargeWords(payoff.penalty, payoff.deeds.reduce((n, d) => n + (game.holdings[d] ? fileDueOn(game.holdings[d]) : 0), 0))}` : ""}, ${payoff.deeds.length} lot${payoff.deeds.length === 1 ? "" : "s"}`} />
                 )}
                 {payoff.due > 0 && <Row k="Cash at closing" v={usd(cost + payoff.due)} strong />}
               </div>

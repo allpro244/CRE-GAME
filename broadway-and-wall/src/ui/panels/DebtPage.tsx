@@ -1,3 +1,4 @@
+import { fileDue } from "@/ui/loanCharges";
 import { OwnerMark, fundName, purseWords } from "@/ui/kit/Owner";
 import { useEffect, useRef, useState, Fragment, type ReactNode } from "react";
 import { consentFor } from "@/iface/gen/vehicles";
@@ -481,7 +482,8 @@ export function DebtPage() {
                     ? <a className="lnk neg" onClick={() => useStore.getState().openProperty(h.bbl, "money")}>In default</a>
                     : l.sweep ? "Cash sweep" : ""}</td>
                   <td className="n">
-                    {pkLive ? <>{usd(own.penalty)}<div className="debt-sub">{pkWord} to {monthLabel(l.prepayUntilM!)}</div></> : "None"}
+                    {pkLive ? <>{usd(own.penalty - fileDue(l))}<div className="debt-sub">{pkWord} to {monthLabel(l.prepayUntilM!)}</div></> : "None"}
+                    {fileDue(l) > 0 && <div className="debt-sub neg">Default charges {usd(fileDue(l))}</div>}
                   </td>
                   <td className="debt-act">
                     <div className="btn-row">
@@ -523,7 +525,8 @@ export function DebtPage() {
                     <td className={mz.maturityM - game.month <= 24 ? "neg" : ""}>{monthLabel(mz.maturityM)}<MonthsLeft n={mz.maturityM - game.month} /></td>
                     <td>{game.workouts?.[h.bbl]?.junior
                       ? <a className="lnk neg" onClick={() => useStore.getState().openProperty(h.bbl, "money")}>In default</a> : ""}</td>
-                    <td className="n">{mzDue!.penalty > 0 ? usd(mzDue!.penalty) : "None"}</td>
+                    <td className="n">{mzDue!.penalty - fileDue(mz) > 0 ? usd(mzDue!.penalty - fileDue(mz)) : "None"}
+                      {fileDue(mz) > 0 && <div className="debt-sub neg">Default charges {usd(fileDue(mz))}</div>}</td>
                     <td></td>
                   </tr>
                 )}

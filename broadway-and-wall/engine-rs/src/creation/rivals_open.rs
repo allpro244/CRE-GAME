@@ -220,12 +220,13 @@ pub fn init_rivals(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {
         let mut equity = 0.0;
         let mut first_loan_m = f64::INFINITY;
         let bbls = s.rivals[i].bbls.clone();
-        let ltv = s.rivals[i].targetLtv.0;
+        let mut book = crate::month::room::Borrows::opening(s, &s.rivals[i]);
         for bbl in &bbls {
             let rec = parcels.get(bbl).unwrap();
             let c = initial_condition(rec);
             let v = { let mk = crate::month::land::market_of(&s.econ); let lp = crate::month::value::LandPx::new(&s.econ, mk.as_ref()); crate::month::value::asset_value(&lp, rec, &s.econ, c, None) };
-            let (debt, noi) = opening_loan(s, rec, v, ltv);
+            let (debt, noi) = opening_loan(s, rec, v, book.on_new(v));
+            book = book.with(v, debt);
             let ask = crate::month::rivaldebt::Ask { klass: Some(rec.class.as_str()), condition: Some(c), opening: true, ..Default::default() };
             if crate::month::rivaldebt::originate_row(s, i, bbl, debt, v, noi, ask, true) > 0.0 {
                 let m = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).map_or(f64::NAN, |x| x.originM.0);
@@ -270,7 +271,7 @@ pub fn restrike_opening_books(s: &mut GameState, parcels: &JsMap<ParcelRecord>) 
         if s.rivals[i].bbls.is_empty() { continue; }
         let (mut equity, mut basis) = (0.0, 0.0);
         let bbls = s.rivals[i].bbls.clone();
-        let ltv = s.rivals[i].targetLtv.0;
+        let mut book = crate::month::room::Borrows::opening(s, &s.rivals[i]);
         let id = s.rivals[i].id.clone();
         for bbl in &bbls {
             let Some(rec) = parcels.get(bbl) else { continue };
@@ -279,7 +280,8 @@ pub fn restrike_opening_books(s: &mut GameState, parcels: &JsMap<ParcelRecord>) 
                 let lp = crate::month::value::LandPx::new(&s.econ, mk.as_ref());
                 book_appraisal(s, &lp, rec, crate::month::mark::asset_grade(s, &s.rivals[i], rec))
             };
-            let (debt, noi) = opening_loan(s, rec, v, ltv);
+            let (debt, noi) = opening_loan(s, rec, v, book.on_new(v));
+            book = book.with(v, debt);
             let mine = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).is_some_and(|x| x.obligorId == id);
             if mine {
                 if debt > 0.0 {

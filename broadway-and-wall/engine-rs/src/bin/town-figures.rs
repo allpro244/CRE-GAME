@@ -16,7 +16,7 @@ struct Listed { listed: f64, term: f64, first: f64, last: f64, reserve: f64, rea
 
 #[cfg(feature = "typed-state")]
 fn main() {
-    use engine_rs::month::{appr::BUILT_CLASSES, flats, land, lots, value, with_held};
+    use engine_rs::month::{appr::BUILT_CLASSES, dealview, flats, land, lots, value, with_held};
     use engine_rs::state::types::*;
     use engine_rs::state::JsNum;
     use std::collections::{BTreeMap, HashMap, HashSet};
@@ -47,7 +47,7 @@ fn main() {
     let mut open: BTreeMap<String, Listed> = BTreeMap::new();
     let mut fates = std::fs::File::create(format!("{out}.listings")).unwrap();
     let mut loans: HashSet<(String, u64, bool)> = HashSet::new();
-    let mut worth: HashMap<String, (&'static str, f64, f64, f64)> = HashMap::new();
+    let mut worth: HashMap<String, (&'static str, f64, f64, f64, f64)> = HashMap::new();
     for _ in 0..years {
         let mut sum: BTreeMap<&str, f64> = BTreeMap::new();
         let (mut psf, mut land_psf): (Vec<f64>, Vec<f64>) = Default::default();
@@ -240,7 +240,7 @@ fn main() {
                 let (mut n, mut firm, mut flats, mut firm_flats, mut planned, mut need) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
                 let mut by: BTreeMap<&str, f64> = BTreeMap::new();
                 let mut holders: HashSet<usize> = HashSet::new();
-                let mut now: HashMap<String, (&'static str, f64, f64, f64)> = HashMap::new();
+                let mut now: HashMap<String, (&'static str, f64, f64, f64, f64)> = HashMap::new();
                 let mut stack: BTreeMap<&str, [f64; 3]> = BTreeMap::new();
                 for (b, _) in &p.0 {
                     if s.merged.as_ref().is_some_and(|m| m.get(b).is_some_and(|x| !x.is_empty())) || jobs.contains(b.as_str()) { continue; }
@@ -254,7 +254,9 @@ fn main() {
                         let worth_now = value::asset_value(&lp, &rec, &s.econ, grade, None);
                         let tax = worth_now * value::tax_rate(&s.econ);
                         if lines.egi > 0.0 && worth_now > 0.0 { let x = stack.entry(k).or_default(); x[0] += lines.egi; x[1] += lines.opex + lines.mgmt + tax; x[2] += lines.noi - tax * value::tax_borne_share(&rec); }
-                        now.insert(b.clone(), (k, rec.bldgArea.0, worth_now, lines.noi - tax * value::tax_borne_share(&rec)));
+                        // (fit-outs, commissions and replacements, a year: a published return is after them)
+                        let (leasing, works) = dealview::upkeep_of(&rec, &s.econ, grade, None, s.month.0, true);
+                        now.insert(b.clone(), (k, rec.bldgArea.0, worth_now, lines.noi - tax * value::tax_borne_share(&rec), leasing + works));
                         continue;
                     }
                     if rec.class != AssetClass::Land || !(rec.lotArea.0 >= 1500.0) || s.civicLand.as_ref().is_some_and(|c| c.get(b).is_some()) { continue; }
@@ -270,9 +272,9 @@ fn main() {
                 }
                 for k in BUILT_CLASSES {
                     if let Some(x) = stack.get(k) { set(&mut row, &format!("costShare.{k}"), 100.0 * x[1] / x[0]); }
-                    let (mut then, mut gain) = (0.0, 0.0);
-                    for (b, (c, sf, w, noi)) in &now { if let Some((_, _, w0, noi0)) = worth.get(b).filter(|x| *c == k && x.0 == k && x.1 == *sf) { then += w0; gain += w - w0 + (noi + noi0) / 2.0; } }
-                    if then > 0.0 { set(&mut row, &format!("return.{k}"), 100.0 * gain / then); }
+                    let (mut then, mut gain, mut spent, mut earned) = (0.0, 0.0, 0.0, 0.0);
+                    for (b, (c, sf, w, noi, cx)) in &now { if let Some((_, _, w0, noi0, cx0)) = worth.get(b).filter(|x| *c == k && x.0 == k && x.1 == *sf) { then += w0; gain += w - w0 + (noi + noi0) / 2.0; spent += (cx + cx0) / 2.0; earned += (noi + noi0) / 2.0; } }
+                    if then > 0.0 { set(&mut row, &format!("return.{k}"), 100.0 * gain / then); set(&mut row, &format!("returnNet.{k}"), 100.0 * (gain - spent) / then); set(&mut row, &format!("capital.{k}"), 100.0 * spent / earned); }
                 }
                 worth = now;
                 set(&mut row, "emptyLots", n); set(&mut row, "firmLots", firm); set(&mut row, "flatsLots", flats); set(&mut row, "firmFlatsLots", firm_flats); set(&mut row, "plannedLots", planned);

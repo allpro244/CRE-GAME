@@ -249,7 +249,7 @@ pub fn package_bids(s: &GameState, p: &P, bbls: &[String], seller_id: Option<&st
     let mut out: Vec<PackageBid> = Vec::new();
     for &i in &firms {
         let r = &s.rivals[i];
-        let (mut mx, mut debt_share, mut ok) = (0.0, 0.0, true);
+        let (mut mx, mut lent_on, mut ok) = (0.0, Vec::new(), true);
         for (k, rec) in recs.iter().enumerate() {
             let v = views[k].as_ref();
             // its own plan for each deed; a lot's is landMaxPrice (none on no dirt)
@@ -262,11 +262,12 @@ pub fn package_bids(s: &GameState, p: &P, bbls: &[String], seller_id: Option<&st
             };
             if !(m > 0.0) { ok = false; break; }
             mx += m;
-            if let Some(v) = v { debt_share += min(v.debt_a, room::deal_ltv_cap(s, r)) * m; }
+            if let Some(v) = v { lent_on.push((v.debt_a, m)); }
         }
         if !ok || !(mx > 0.0) { continue; }
         let bid = round(super::bidround::shaded_bid(mx, n) / 1000.0) * 1000.0;
-        let debt = bid * (debt_share / mx);
+        let share = room::borrows(s, r).on_new(bid);
+        let debt = bid * (lent_on.iter().fold(0.0, |a, &(most, m)| a + min(most, share) * m) / mx);
         let reserve = room::reserve_of(s, &lp, &rs, r);
         let line = max(0.0, super::workout::line_room(s, r, r.aum.map_or(0.0, |v| v.0), r.markNoi.map_or(0.0, |v| v.0), r.markLand.map_or(0.0, |v| v.0)));
         if bid * (1.0 + T::BUY_CLOSING) - debt > r.cash.0 - room::contracted_equity(s, &rs, r, None) + room::deal_callable(s, r) + line - reserve { continue; }

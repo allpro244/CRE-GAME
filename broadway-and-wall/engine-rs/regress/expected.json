@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "55ad46a91d19d58b",
+  "fnv": "3cc522299d229507",
   "month": 1,
   "cash": 2505701,
-  "why": "#2043: a firm's building has one condition"
+  "why": "#2036: an office costs what BOMA found to run, and owners that owe little take ordinary loans on some buildings"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "2998f7310b30eb08",
+  "fnv": "14c1d16cec81a8e3",
   "month": 13,
-  "cash": 1856760.0235704125,
-  "why": "#2043: a firm's building has one condition"
+  "cash": 1856760.018202153,
+  "why": "#2036: an office costs what BOMA found to run, and owners that owe little take ordinary loans on some buildings"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "5ab43fb28d66a01f",
+  "fnv": "846f595f5006530f",
   "month": 61,
-  "cash": 1978057.7865096012,
-  "why": "#2043: a firm's building has one condition"
+  "cash": 1978057.8807033922,
+  "why": "#2036: an office costs what BOMA found to run, and owners that owe little take ordinary loans on some buildings"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "39936e33acfca707",
+  "fnv": "91d1264e28ce4101",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2043: a firm's building has one condition"
+  "why": "#2036: an office costs what BOMA found to run, and owners that owe little take ordinary loans on some buildings"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "a2e3cb611e56ddf5",
+  "fnv": "54379441cdb35fd2",
   "month": 240,
-  "cash": 137940.94377925273,
-  "why": "#2043: a firm's building has one condition"
+  "cash": 137922.838136354,
+  "why": "#2036: an office costs what BOMA found to run, and owners that owe little take ordinary loans on some buildings"
  }
 }

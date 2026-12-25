@@ -127,13 +127,51 @@ pub(crate) fn at_most(n: Option<usize>) -> AtMost { AtMost(MOST.replace(n.map_or
 pub(crate) struct AtMost(usize);
 impl Drop for AtMost { fn drop(&mut self) { MOST.set(self.0); } }
 
+thread_local! {
+    /// The month-bench's count (None: off, as in the game): this thread's time inside batches, and what the same items,
+    /// timed one by one on this one core, would take dealt to 2, 4 and 8 lanes as `each_with` deals them.
+    static TIMED: Cell<Option<[f64; 4]>> = const { Cell::new(None) };
+}
+/// Each batch's place in the code: how often it ran, its items' time, the same on 8 lanes, and its longest items'.
+type Places = std::collections::BTreeMap<(&'static str, u32), (usize, usize, f64, f64, f64)>;
+thread_local! { static PLACES: RefCell<Places> = const { RefCell::new(Places::new()) }; }
+pub fn batch_places() -> Places { PLACES.take() }
+pub fn time_batches(on: bool) -> Option<[f64; 4]> { TIMED.replace(on.then_some([0.0; 4])) }
+/// Waking the lanes and gathering them in, ms a batch.
+const DEAL: f64 = 0.005;
+fn timed<R>(at: &'static std::panic::Location<'static>, n: usize, least: usize, mut f: impl FnMut(usize) -> R) -> Vec<R> {
+    if BUSY.replace(true) { return (0..n).map(f).collect(); }
+    let mut took = Vec::with_capacity(n);
+    let out: Vec<R> = (0..n).map(|i| { let t = std::time::Instant::now(); let r = f(i); took.push(t.elapsed().as_secs_f64() * 1e3); r }).collect();
+    BUSY.set(false);
+    let mut sums = TIMED.get().unwrap();
+    let all: f64 = took.iter().sum();
+    let was = sums[3];
+    sums[0] += all;
+    for (at, most) in [(1, 2), (2, 4), (3, 8)] {
+        let lanes = most.min(n / least.max(1));
+        if lanes < 2 { sums[at] += all; continue; }
+        let mut ends = vec![0.0f64; lanes];
+        for turn in took.chunks((n / (lanes * 8)).max(1)) {
+            let first = (0..lanes).min_by(|a, b| ends[*a].total_cmp(&ends[*b])).unwrap();
+            ends[first] += turn.iter().sum::<f64>();
+        }
+        sums[at] += DEAL + ends.into_iter().fold(0.0, f64::max);
+    }
+    TIMED.set(Some(sums));
+    PLACES.with_borrow_mut(|p| { let e = p.entry((at.file(), at.line())).or_default(); e.0 += 1; e.1 += n; e.2 += all; e.3 += sums[3] - was; e.4 += took.iter().fold(0.0, |a, b| f64::max(a, *b)); });
+    out
+}
+
 /// `(0..n).map(f)`, in order, on as many cores as are free; `mine` makes each lane's own place. `least` is the fewest
 /// items worth a lane.
+#[track_caller]
 pub(crate) fn each_with<C, R: Send>(n: usize, least: usize, mine: impl Fn() -> C + Sync, f: impl Fn(&mut C, usize) -> R + Sync) -> Vec<R> {
     let lanes = width().min(MOST.get()).min(n / least.max(1));
     if lanes < 2 || BUSY.get() || crate::land::TRACE.with(|t| t.borrow().is_some()) {
         if n == 0 { return Vec::new(); }
         let mut c = mine();
+        if TIMED.get().is_some() { return timed(std::panic::Location::caller(), n, least, |i| f(&mut c, i)); }
         return (0..n).map(|i| f(&mut c, i)).collect();
     }
     let mut out: Vec<MaybeUninit<R>> = Vec::with_capacity(n);
@@ -170,6 +208,7 @@ pub(crate) fn each_with<C, R: Send>(n: usize, least: usize, mine: impl Fn() -> C
     unsafe { Vec::from_raw_parts(out.as_mut_ptr() as *mut R, n, out.capacity()) }
 }
 /// `(0..n).map(f)`, in order, on as many cores as are free.
+#[track_caller]
 pub(crate) fn each<R: Send>(n: usize, least: usize, f: impl Fn(usize) -> R + Sync) -> Vec<R> { each_with(n, least, || (), |_, i| f(i)) }
 
 
@@ -208,8 +247,10 @@ impl Drop for Taken {
 /// `(0..n).map(|i| f(lp, recs, i))`, in order, on as many cores as are free, for reads of the state as it stands: each
 /// lane has its own reader of the land prices and of the lots, on the same market and the same month's town as `lp`
 /// and `recs`. The state must be the held one (any other is read on the spot: its town is the caller's alone).
+#[track_caller]
 pub(crate) fn read<R: Send>(s: &GameState, lp: &LandPx, recs: Recs, n: usize, least: usize, f: impl Fn(&LandPx, Recs, usize) -> R + Sync) -> Vec<R> {
-    let here = || { let _still = super::lendtape::still(s); (0..n).map(|i| f(lp, recs, i)).collect() };
+    let at = std::panic::Location::caller();
+    let here = || { let _still = super::lendtape::still(s); if TIMED.get().is_some() { return timed(at, n, least, |i| f(lp, recs, i)); } (0..n).map(|i| f(lp, recs, i)).collect() };
     if n / least.max(1) < 2 || width().min(MOST.get()) < 2 || BUSY.get() || super::streetmonth::opening() { return here(); }
     let Some(snap) = super::lots::held_town(s) else { return here() };
     PARCELS.with(|table| {

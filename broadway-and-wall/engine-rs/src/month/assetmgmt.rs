@@ -143,17 +143,17 @@ fn manage(s: &mut GameState, town: &Town, i: usize) -> Vec<Option<ParcelRecord>>
     // the capital plan's cheque, and the plant's wear
     if s.rivals[i].condIdx.is_none() { s.rivals[i].condIdx = Some(JsNum(0.72)); }
     let (mut wv, mut wear, mut kept, mut ceil, mut bill) = (0.0, 0.0, 0.0, 0.0, 0.0);
-    town.read(s, |lp, _, _| {
-        let r = &s.rivals[i];
-        for (rec, _) in read.iter().flatten() {
-            if !built(rec) { continue; }
-            let v = max(0.0, mark::mark_value(s, lp, r, rec, false));
-            let w = super::leasedesk::cond_wear(rec, s.month.0);
-            // billed on the plant, not the value (dev.ts replacementCost)
-            bill += super::leasedesk::cap_plan_bill_mo(value::replacement_cost(rec, &s.econ), w, FUND_MULT);
-            wv += v; wear += v * w; kept += v * super::parts::maintained_wear(rec, w, s.month.0); ceil += v * rent::cond_ceiling(rec, s.month.0);
-        }
-    });
+    // (each building's value, wear, plan bill, wear with the plan paid and best condition: shared out, added in the book's order)
+    let st: &GameState = s;
+    let plants = town.read(st, |lp, recs, _| super::lanes::read(st, lp, recs, read.len(), 6, |lp, _, k| {
+        let rec = &read[k].as_ref()?.0;
+        if !built(rec) { return None; }
+        let w = super::leasedesk::cond_wear(rec, st.month.0);
+        // billed on the plant, not the value (dev.ts replacementCost)
+        Some((max(0.0, mark::mark_value(st, lp, &st.rivals[i], rec, false)), w, super::leasedesk::cap_plan_bill_mo(value::replacement_cost(rec, &st.econ), w, FUND_MULT),
+            super::parts::maintained_wear(rec, w, st.month.0), rent::cond_ceiling(rec, st.month.0)))
+    }));
+    for (v, w, plan, held, top) in plants.into_iter().flatten() { bill += plan; wv += v; wear += v * w; kept += v * held; ceil += v * top; }
     if wv > 0.0 {
         wear /= wv; kept /= wv; ceil /= wv;
         let c = s.rivals[i].condIdx.unwrap().0 - wear;

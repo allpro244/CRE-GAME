@@ -539,9 +539,8 @@ pub struct Call<'a> { pub rec: &'a ParcelRecord, pub own: f64, pub lowest: f64, 
 /// building_worth without pricing every firm. A debug build works that out beside it.
 pub fn brokers_take(s: &GameState, lp: &value::LandPx, recs: Recs, calls: &[Call]) -> Vec<bool> {
     use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-    /// `firms`: the room, `able` those in it who could have the money, the likeliest to pay first. `n`: the room open_round
-    /// counts, asked for once a buyer has come that far.
-    struct Heard { li: RoundListing, view: DealView, firms: Vec<usize>, able: Vec<usize>, n: std::sync::OnceLock<f64>, yes: AtomicBool }
+    /// `firms`: the room, `able` those in it who could have the money, the likeliest to pay first.
+    struct Heard { li: RoundListing, view: DealView, firms: Vec<usize>, able: Vec<usize>, yes: AtomicBool }
     let _books = room::room_memo_scope();
     let comes = |c: &Call, x: f64| x * (1.0 + T::VALUATION_SD) >= c.lowest;
     // (what a buyer could pay with nothing kept for a scheme and every lender willing: its bid's money is never more, but for
@@ -559,19 +558,41 @@ pub fn brokers_take(s: &GameState, lp: &value::LandPx, recs: Recs, calls: &[Call
             .filter(|(_, r)| funds(c, &li, &view, r, room::most_money(s, r)) && firmplans::box_admits(s, r, c.rec, Some(&view), &PlanOpts::default()))
             .map(|(i, r)| (firmplans::asset_rate(s, r, &mind::mind_of(s, r)), i)).collect();
         able.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        Some(Heard { li, view, firms, able: able.into_iter().map(|x| x.1).collect(), n: Default::default(), yes: AtomicBool::new(false) })
+        Some(Heard { li, view, firms, able: able.into_iter().map(|x| x.1).collect(), yes: AtomicBool::new(false) })
     });
     // each building's likeliest buyer, then each one's next
     let most = heard.iter().flatten().map(|h| h.able.len()).max().unwrap_or(0);
     let asked: Vec<(usize, usize)> = (0..most).flat_map(|at| heard.iter().enumerate().filter_map(move |(k, h)| Some((k, *h.as_ref()?.able.get(at)?)))).collect();
-    super::lanes::read(s, lp, recs, asked.len(), 2, |lp, recs, at| {
-        let (k, i) = asked[at];
+    // A buyer is asked in two parts. Its money and its best plan come first, over every building, till one of a building's
+    // buyers comes that far: only then is the room counted (each firm's smallest cheque, the dear part), over the cores and
+    // not by the one lane that needs it while the rest wait. Then those who came that far, and the buyers not yet asked.
+    enum Asked { No, Later, Near(firmplans::Limit) }
+    let near: Vec<AtomicBool> = calls.iter().map(|_| AtomicBool::new(false)).collect();
+    let best = |lp: &value::LandPx, recs: Recs, (k, i): (usize, usize)| -> Option<firmplans::Limit> {
         let (c, h, r) = (&calls[k], heard[k].as_ref().unwrap(), &s.rivals[i]);
-        if h.yes.load(Relaxed) || !funds(c, &h.li, &h.view, r, room::equity_room(s, lp, recs, r, Some(&h.li.bbl))) { return; }
-        let Some(lim) = firmplans::limit_of(s, lp, recs, r, c.rec, Some(&h.view), &PlanOpts::default(), c.lot).filter(|l| comes(c, l.max)) else { return };
+        if !funds(c, &h.li, &h.view, r, room::equity_room(s, lp, recs, r, Some(&h.li.bbl))) { return None; }
+        firmplans::limit_of(s, lp, recs, r, c.rec, Some(&h.view), &PlanOpts::default(), c.lot).filter(|l| comes(c, l.max))
+    };
+    let first = super::lanes::read(s, lp, recs, asked.len(), 2, |lp, recs, at| {
+        let (k, i) = asked[at];
+        if near[k].load(Relaxed) { return Asked::Later; }
+        let Some(lim) = best(lp, recs, (k, i)).filter(|_| !room::tickets_over(s, lp, recs, &[i], heard[k].as_ref().unwrap().li.ask)[0]) else { return Asked::No };
+        near[k].store(true, Relaxed);
+        Asked::Near(lim)
+    });
+    let rooms: Vec<f64> = heard.iter().zip(&near).map(|(h, near)| match h {
+        Some(h) if near.load(Relaxed) => room::tickets_over(s, lp, recs, &h.firms, h.li.ask).into_iter().filter(|over| !over).count() as f64,
+        _ => 0.0,
+    }).collect();
+    let mut left: Vec<((usize, usize), Option<firmplans::Limit>)> = asked.into_iter().zip(first).filter_map(|(at, x)| match x { Asked::No => None, Asked::Later => Some((at, None)), Asked::Near(l) => Some((at, Some(l))) }).collect();
+    left.sort_by_key(|x| x.1.is_none());
+    super::lanes::read(s, lp, recs, left.len(), 1, |lp, recs, at| {
+        let ((k, i), lim) = (left[at].0, &left[at].1);
+        let (c, h) = (&calls[k], heard[k].as_ref().unwrap());
+        if h.yes.load(Relaxed) { return; }
+        let Some(lim) = lim.clone().or_else(|| best(lp, recs, (k, i))) else { return };
         if h.yes.load(Relaxed) || room::tickets_over(s, lp, recs, &[i], h.li.ask)[0] { return; }
-        let n = *h.n.get_or_init(|| room::tickets_over(s, lp, recs, &h.firms, h.li.ask).into_iter().filter(|over| !over).count() as f64);
-        if firm_bid_at(s, lp, recs, i, c.rec, &h.li, &h.view, n, 0.0, lim).is_some_and(|b| comes(c, min(b.max, b.afford))) { h.yes.store(true, Relaxed); }
+        if firm_bid_at(s, lp, recs, i, c.rec, &h.li, &h.view, rooms[k], 0.0, lim).is_some_and(|b| comes(c, min(b.max, b.afford))) { h.yes.store(true, Relaxed); }
     });
     let out: Vec<bool> = calls.iter().zip(heard).map(|(c, h)| comes(c, 0.0) || h.is_some_and(|h| h.yes.into_inner())).collect();
     #[cfg(debug_assertions)]

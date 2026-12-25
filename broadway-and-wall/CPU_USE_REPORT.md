@@ -962,3 +962,55 @@ Proof: `test/page-marks.mjs` lands every saved game after every other one with t
 the state, the engine's copy and 63 kinds of read to an engine that was given the whole text. `test/month-chain.mjs` plays clicks,
 years, decisions and a cut lot on real engines and holds every figure drawn, asked ahead or not, to an engine that holds that
 month alone. `engine-rs/tests/state_text.rs` and `test/page-state.mjs` hold the shortened text and a saved game to the byte.
+
+## 36. Opening the game, starting a town, loading a save (2026-12-25)
+
+The waits outside of play, from the click to a game that can be played. `tools/start-probe.mjs` runs the real page on the real
+engine and the real city builder, over the dev bridge, and says what moved meanwhile (4-core cloud host, Godot without a
+picture, so the first picture is not in it). The Great City is x Metropolis, map seed 20261216; the long game is its month 360
+with no buildings of the player's: 58.4 MB as text.
+
+| Wait, ms | Before | After |
+|---|---|---|
+| Continue, Great City, year 30 | 47,675 | 27,784 |
+| Load a named save in play, the same | 13,357 | 5,724 |
+| A new Great City | 34,197 | 29,673 (about 4,000 less from the setup page, see below) |
+| Load a named save in play, a new Great City | 4,083 | 2,544 |
+| Continue, small town, year 30 | 8,589 | 6,811 |
+| A new small town | 7,366 | 6,401 |
+| The game opens to the menu, last game the long one | 1,315 | 862 |
+| Back to the menu, Great City | 641 | 479 |
+
+| Work, Continue at year 30 | Before | After |
+|---|---|---|
+| The state's text sent to the engine | 3 times, 175 MB | once, 58 MB |
+| The save read from the disk, from the game's start | 2 times | once |
+| Loaded from play into another town: the save read | 4 times | once |
+| The page's thread held | 9.0 s | 4.8 s |
+| Blocks of the town built | 386, then 458 again | 386 and 77 building sites |
+
+**Where the time goes.** Three quarters of it is Godot building the town, on one thread, in GDScript. In a new Great City the
+engine dealing the opening takes as long, beside it. Reading the save, the engine and the page are the rest.
+
+**What was done twice, or one after the other:**
+
+- **The engine keeps what it opens and deals** (`state_open`, `state_deal`: `engine-rs/src/actions/creation.rs`). It read the save,
+  answered it, forgot it, and was sent it again on both its threads. Now the lane holds the very state the page is told of. A
+  town loaded after a state no longer costs the state (`parcels_load`), and a save's lots are cut again on the state held.
+- **The saves list knows each save's town** (`src/state/saves.ts` SaveTown), so the menu, Continue and a load from play read no
+  save to find out where it was played. A save from before is read once more and its record then made.
+- **The town is cut before it is asked for.** The menu cuts the one Continue would open. The setup page's map was drawn from the
+  town and the town thrown away: Break ground now takes that one (`src/state/townClient.ts`). 3 to 4 seconds of the largest,
+  not in the table for a new game, which the probe starts without the setup page.
+- **Godot starts on the town while the engine opens the save**, where the game has cut no lots.
+- **Godot hears what the game has changed before the blocks go up** (`shell.gd _tell_early`). After thirty years every block had
+  something new in it, and every one was built, then built again.
+- **A shop's door looks for its pavement within 9 m**, not along every path within 240 m: 2.8 s of one frame, now 0.1
+  (`people.gd _door_on`). Gardens and plazas ask the cheap question first: the gardens alone look for a door 188,000 times fewer.
+- **Where the town's designs stand is worked out on every core** (`mason.gd _seats`).
+
+Proof: `engine-rs/tests/open_save.rs` holds a save opened, a game dealt and lots cut on the held state to the old way, and a month
+played on from each, to the byte. `tools/city-hash.gd` (its new `shown` and `designed`) gives the same 463 blocks, 4,370 designed
+buildings, props and reflections for the long game's town told early or late, cut into slices or not, before and after.
+`test/save-kill.mjs` kills the browser at the first piece of a save, twice in the middle and after it: the slot holds the save
+before or the new one, whole. `test/load-over.mjs` holds that no save is read to be offered.

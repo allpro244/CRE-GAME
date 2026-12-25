@@ -32,7 +32,7 @@ async function job(lane, name, a, b) {
   await sleep(rand() < 0.3 ? rand() * 2 : 0);
   if (failing && lane && rand() < 0.01) { L.held = null; throw new Error("error: the engine stopped: on purpose"); }
   switch (name) {
-    case "parcels_load": L.table = JSON.parse(a); L.held = null; L.towns++; return "";
+    case "parcels_load": L.table = JSON.parse(a); L.towns++; return "";   // (a state it holds stays)
     case "adjacency_load": return "";
     case "month_table": return "[]";
     case "month_run_held": {

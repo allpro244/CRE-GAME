@@ -942,18 +942,42 @@ func _seat_town(key: String, bbl: String, g: Dictionary, s: Dictionary) -> Dicti
 
 
 # The generated town: `vols` is every lot's volumes (world.gd P.buildings, with their rings), lowest first.
+# Where a plain design stands on each of these lots (_plot): a third of a millisecond for each, so on every core at once.
+const SEATS_A_TURN := 32
+
+func _seats(ids: Array, rings: Array) -> Array:
+	var out := []
+	out.resize(ids.size())
+	if ids.is_empty(): return out
+	_seat_some(0, ids, rings, out)       # (here first: threads that run a line for the first time together can fail in it, flow.gd _work)
+	var turns := ceili(float(ids.size()) / SEATS_A_TURN)
+	if turns < 2: return out
+	var id := WorkerThreadPool.add_group_task(func(i): _seat_some(i + 1, ids, rings, out), turns - 1, -1, true, "where the town's designs stand")
+	while world.slice_ms > 0.0 and not WorkerThreadPool.is_group_task_completed(id): await world.get_tree().process_frame
+	WorkerThreadPool.wait_for_group_task_completion(id)
+	return out
+
+
+func _seat_some(turn: int, ids: Array, rings: Array, out: Array) -> void:
+	for i in range(turn * SEATS_A_TURN, mini((turn + 1) * SEATS_A_TURN, ids.size())):
+		out[i] = lib.seat(ids[i], rings[i], 0.15, PackedVector2Array())
+
+
 func plan(vols: Dictionary) -> void:
 	if lib == null or designs.is_empty(): return
 	await _towers(vols)
-	for bbl in vols:
-		if of.has(bbl): continue
+	var ids := vols.keys().filter(func(b): return not of.has(b))
+	var rings := ids.map(func(b): return _ground(vols[b], b))
+	var seats := await _seats(ids, rings)
+	for i in ids.size():
+		var bbl: String = ids[i]
 		await world.breathe("designs")
 		var g: Dictionary = vols[bbl][0]
 		var top := 0.0
 		for v in vols[bbl]: top = maxf(top, float(v.height))
 		var fam: String = world._stock_family(str(g.cls), int(g.year), int(g.floors), int(g.tone), bbl, "", top)
-		var ring := _ground(vols[bbl], bbl)
-		var s := _plot("", bbl, ring, PackedVector2Array())
+		var ring: PackedVector2Array = rings[i]
+		var s: Dictionary = seats[i]
 		var b := _seat_town(pick(str(g.cls), int(g.year), int(g.floors), fam if _single(vols[bbl]) else "", bbl, world._centroid(ring), s), bbl, g, s)
 		if b.is_empty():
 			var left := wall(fam)

@@ -127,7 +127,7 @@ Each has the command that shows it in the file. Run it again before fixing: #202
 - [ ] Crash report and page recovery (#1869, #1872): not yet seen on the owner's PC, in a large city, or after a real graphics driver failure. When a page reloads itself, keys no longer reach Godot.
 - [ ] `blur_0`, a screen buffer Godot makes and this game's look never reads: 150 MB at Ultra, 37 at High. Leaving it out needs a change in Godot's source. Not tried.
 - [ ] The web view's script cache is off through a browser argument (shell.gd), which WebView2 ignores for an administrator and Microsoft may drop. The lasting fix is to stop sending states as scripts: godot_wry has no other way in, so it needs our own build of the add-on, or answers that carry only what changed.
-- [ ] A month still comes to the page as its whole text (about 21 MB at year 5 of a Great City): the register, the rent rolls and the firms' ledger are most of it and nearly all of them change. Opening a save sends the whole state both ways; rare, and most of that wait is the city being built.
+- [ ] A month still comes to the page as its whole text (about 21 MB at year 5 of a Great City): the register, the rent rolls and the firms' ledger are most of it and nearly all of them change. Opening a save sends the whole state once each way (report section 36); most of that wait is the city being built.
 - [ ] Our own Windows build of Godot with the shader copy off (about 1.4 GB of RAM; the PC benchmark shows the copy is there): not now, 2026-12-22. It is one changed line and an engine build to keep up with every Godot release.
 
 ## Architectural review follow-up

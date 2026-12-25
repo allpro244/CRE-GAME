@@ -49,7 +49,9 @@ pub fn holding_out(f: f64, rho: f64, left: f64) -> f64 {
 /// read off between them. (A lowest price far under is never reached; one far over is asked with next to nothing on top.)
 type Plan = [f64; 2 + PLAN_M];
 fn plan_z(f: f64) -> (Plan, f64) {
+    // [M: where the table starts and how fine it is, not a number in the rule: a finer one gives the same prices]
     const LO: f64 = -8.0;
+    // [M: the same]
     const STEP: f64 = 0.1;
     static SOLVED: std::sync::OnceLock<Vec<Plan>> = std::sync::OnceLock::new();
     let t = SOLVED.get_or_init(|| (0..=130).map(|i| solve_plan(LO + STEP * i as f64)).collect());

@@ -81,11 +81,11 @@ Ranked by how much a player would feel them. **Confirmed** means both the number
 
 | Gap | Fixed in |
 |---|---|
-| 1. Most buildings for sale never sell | Not fixed. The owner's choice |
+| 1. Most buildings for sale never sell | #PRNUM. Small towns 25% to 59% sold, Great City 18% to 54%, at 93% and 90% of the first ask |
 | 2. Unemployment the nation does not have | Partly, #1992 and #2013. About 1.9 points are left in small towns and 1.0 in Great City |
 | 3. Missed loan payments every January | #1993 |
 | 4. Offices too cheap to run | Not fixed. The owner's choice |
-| 5. Too many forced sales | Partly. After #1987 to #1994: Great City 7.7% to 6.0% of sales, down on 5 of 6 maps. Small town 13.0% to 14.6%, could be luck |
+| 5. Too many forced sales | Partly. After #1987 to #1994: Great City 7.7% to 6.0% of sales, down on 5 of 6 maps. Small town 13.0% to 14.6%, could be luck. After #PRNUM small towns have one more a year, on fewer sales: 20% of sales, from 15% |
 | 6. Hardly any offices get built | Not yet |
 | 7. New loans are small | Not yet |
 | 8. Offices are the best investment | Not yet. Follows from 4 and 6 |
@@ -108,6 +108,25 @@ Nobody playing, the same towns on main before the first of them (`e12beca`) and 
 | Space started a year, thousand sq ft | 86 | 82 | 65% | 400 | 443 | 25% |
 
 Vacancy and rents did not clearly move, but for shed rents in the Town (up 3%). The extra Great City bankruptcies are nearly all small builders with no buildings left (#1990).
+
+### After the seller change (#PRNUM, 25 December 2026)
+
+Nobody playing, main at `a3a92f9` against the change, seeds 1 to 10 for 25 years and 1 to 4 for 20 years.
+
+| | Town before | After | Luck | Great City before | After | Luck, 4 maps |
+|---|---|---|---|---|---|---|
+| Ordinary listings that sell | 25% | 59% | under 1% | 18% | 54% | 13% |
+| Middle sale, share of first ask | 100% | 93% | under 1% | 99% | 90% | 13% |
+| Months to sell | 3.1 | 2.7 | 5% | 4.0 | 4.0 | 88% |
+| Building sales a year | 42 | 37 | 1% | 311 | 354 | 13% |
+| Forced sales a year | 6.3 | 7.2 | 3% | 24.9 | 26.2 | 25% |
+| Late loans, share of balances | 0.56% | 0.63% | 72% | 0.90% | 0.82% | 25% |
+| Sale price a foot, inflation removed | $235 | $254 | 1% | $227 | $229 | 50% |
+
+- **Cause, confirmed:** owners listed at a lowest price 8% over the best buyer, never came down to it, and each price cut used up the bidders' looks, so they dropped out. Listings ran out with good offers standing.
+- **CoStar's measure is not quite this one.** It counts listings withdrawn against all listings, so one that lapses may not count. Real life could be under 72%.
+- **Still off:** a sale takes 3 to 4 months, against 5.6 to 8.6. Four maps cannot show less than 13% luck.
+- Measured with `tools/town-figures.mjs`, which now also gives listings, new loans, office costs and returns by type.
 
 ### 1. Most buildings for sale never sell, and those that do sell at the full ask
 - **Game:** 21 to 26% of ordinary listings sell. That comes from quarterly reads, which miss quick sales. A monthly check in three towns found 24, 28 and 53%, or 32% together. The middle sale is at 100% of the first ask.

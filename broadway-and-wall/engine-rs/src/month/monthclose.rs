@@ -60,7 +60,7 @@ pub fn firm_overhead_monthly(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 
     let gav = match s.prevGav { Some(g) => g.0, None => portfolio_gav(s, p) };
     let n = s.developments.len() as f64;
     let pms = if n > 0.0 { (n / 3.0).ceil() } else { 0.0 };
-    round((60_000.0 * s.econ.costIdx.0 + 0.0028 * gav) / 12.0) + firmbills::dev_team_cost_monthly(s, pms)
+    round(firmbills::firm_overhead_annual(s.econ.costIdx.0, gav) / 12.0) + firmbills::dev_team_cost_monthly(s, pms)
 }
 
 /// sim.ts chargeFirmMonth

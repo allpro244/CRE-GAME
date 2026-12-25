@@ -1133,7 +1133,7 @@ function ReturnsToDate({ rows }: { rows: { h: Holding; addr: string; cost: numbe
                 <td className="n">{r && usd(r.equityIn)}</td>
                 <td className="n">{r && usd(r.cashBack)}</td>
                 <td className={"n" + (r && r.equityNow < 0 ? " neg" : "")}>{r && usd(r.equityNow)}</td>
-                <td className={"n" + (r && r.multiple < 1 ? " neg" : "")}>{r && `${r.multiple.toFixed(2)}x`}</td>
+                <td className={"n" + (r && r.multiple < 1 && r.years >= 1 ? " neg" : "")}>{r && `${r.multiple.toFixed(2)}x`}</td>
                 <td className={"n" + ((r?.irr ?? 0) < 0 ? " neg" : "")}>{r && r.irr !== null ? pctSigned(r.irr) : ""}</td>
               </tr>
             );

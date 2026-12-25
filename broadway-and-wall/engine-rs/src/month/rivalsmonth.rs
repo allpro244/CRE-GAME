@@ -352,6 +352,8 @@ fn sell_one(s: &mut GameState, p: &P, land: &mut Land<'_>, quiet: &mut Option<Ve
         // (money its clients want back is raised at the market's price, as a private institution raises it: listings.rs list_rebalance)
         if super::clients::due(r) > 0.0 { let px = round(v / 1000.0) * 1000.0; (v, (crate::jsnum::min(reserve, px), px)) } else { (v, (reserve, ask)) }
     });
+    // (nobody in town would pay its lowest price: the broker does not take it on)
+    if !town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); super::bidround::broker_takes(s, lp, recs, &rec, ask, reserve, lot.as_ref()) }) { return; }
     let beaten = s.beaten.as_deref().unwrap_or(&[]).iter().any(|b| b.bbl == bbl && b.firmId == r.id);
     if beaten && s.approaches.get(bbl).is_none() {
         let ask2 = max(ask, round(v / 1000.0) * 1000.0);

@@ -47,6 +47,9 @@ Engine needs, found from the screens:
 - [x] `test/money-audit.mjs` found small mismatches between rivals' loans on the record and their payments. When a rival's building opened, its construction loan was written over the mortgage already on the lot, and that mortgage ($110,000 to $504,000 in the four traced) was gone with nobody repaid. The new loan now takes it in, as yours does (`takeout_row`, `rivaldebt.rs`; `engine-rs/tests/rival_loans.rs`).
 - [ ] A builder's lot counts as its own money in full when it breaks ground, even with a mortgage on it (`claim_job`, `claimjob.rs`), so it can owe on the lot and on the building together more than either lender would lend. Your construction lender pays the lot's loan off at closing. Theirs should size the equity the same way.
 
+- [x] Three in four buildings for sale never sold, and the rest went at the full ask. Owners now ask a broker first, open over what they believe and come down, and take an offer worth more than waiting (#2024, `ask_plan` and `holding_out` in `negotiation.rs`, `broker_takes` in `bidround.rs`).
+- [ ] Forced sales in small towns rose by one a year with it, to 20% of sales (real: 2 to 3%, 20% at the worst). A sale takes 3 to 4 months, against 5.6 to 8.6 in life.
+
 ## Warnings and the first hour (2026-12-24, FINDINGS_FIRST_TIME_PLAYER.md, FINDINGS_CLICKS.md)
 - [x] "Call me in undefined 2009": the owner names a whole month (`engine-rs/src/month/stance.rs`, #1986).
 - [x] A building's To do list no longer offers Renovate, and a lease about to end says when the tenant answers (first time player 12, #1979).
@@ -65,7 +68,11 @@ Engine needs, found from the screens:
 - [x] "One tenant has 100% of the leased space" on a loan was a share of the commercial rent, and says so (mismatch 13, #1986).
 - [x] The buying page's cash flow and debt service read the apartment rent the tenants pay (mismatch 1, #1984).
 - [x] A buyer that withdraws as you accept gives its reason, on the screen, in the bid list and in the news (#1986).
-- [ ] The Sell panel can't say how far bids run under appraisal: sales are recorded without the appraisal of the day.
+- [x] The Sell panel gives the best bid a broker would expect and the equity multiple at that bid (#2028). It is the bidders' own arithmetic today, and missed by 9% to 13% of the appraisal in the middle sale.
+- [x] The buying page shows upkeep, added G&A, parts that wear out within 2 years, free rent left and how many tenants would sign (#2028, `test/buy-page-after.mjs`).
+- [ ] Nothing warns during the year of a large January fall in value, and the investor record can turn Toxic on one sale with no warning on the Sell panel (FINDINGS_FIRST_TIME_PLAYER.md, last section).
+- [ ] `node test/page-state.mjs 1 1 60` fails at move 47 on main (seen at #2026, before #2028): after a letter the page's `state.watch` still has a star the engine no longer has. The suite's shorter run (`1 3 30`) passes.
+- [ ] The buying and sale pages of #2028 were seen in a cloud browser on the real engine, not in the Windows app.
 
 ## Playtest fixes (2026-12-24, PLAYTEST_RICHES.md)
 - [x] Section 6's five fixes are built: #1964 to #1967, and lots asked at what a builder could pay (`test/lot-asks.mjs`).

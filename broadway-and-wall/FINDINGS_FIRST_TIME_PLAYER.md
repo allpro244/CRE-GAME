@@ -7,15 +7,15 @@ Two games played through the real screens as someone who has never seen the game
 | # | What goes wrong | Smallest fix | Fixed in |
 |---|---|---|---|
 | 1 | A loan test took $491K of my $1.27M with one month's notice in small grey text | Warn from the first failing month, and stop the clock | #1975 |
-| 2 | Buying flats shows market rent as the rent in place. Income fell 23% the month after I bought | Show the leases that exist |  |
-| 3 | The buy page says $138K of repairs. After buying, $426K is due now | Show the "due now" total before the offer |  |
+| 2 | Buying flats shows market rent as the rent in place. Income fell 23% the month after I bought | Show the leases that exist | #1984 |
+| 3 | The buy page says $138K of repairs. After buying, $426K is due now | Show the "due now" total before the offer | #1978. Parts that wear out within 2 years, upkeep and the added G&A: #2028 |
 | 4 | Nothing says what to do first, what winning is, or what the primer is for | A five line start card | #1977 |
-| 5 | The loan's rate, payment and yearly cash appear only after a deposit you can't get back | Add two columns to the Financing table before the offer |  |
-| 6 | One lender is listed two or three times with no difference shown. The floating loans sort to the top | Add a "Fixed or floating, years" column |  |
+| 5 | The loan's rate, payment and yearly cash appear only after a deposit you can't get back | Add two columns to the Financing table before the offer | #1978 |
+| 6 | One lender is listed two or three times with no difference shown. The floating loans sort to the top | Add a "Fixed or floating, years" column | #1978. Two of one length from one lender: #2028 |
 | 7 | Net worth jumps every January (down $185K, down $360K, up $458K) with no reason given | One line naming the buildings, linking to Books | #1975 |
 | 8 | My investor record became "Toxic" and I was never told I had one | A notice when the tier changes | #1975 |
-| 9 | "20 tenants seeking" before I bought. "0 fit, none would sign" after | Show the "fit" count before the offer |  |
-| 10 | Signing a lease at 19% more rent turned cash flow from +$66K to -$116K a year, in red | Show free rent on its own, don't multiply it by 12 |  |
+| 9 | "20 tenants seeking" before I bought. "0 fit, none would sign" after | Show the "fit" count before the offer | #1978. How many would sign: #2028 |
+| 10 | Signing a lease at 19% more rent turned cash flow from +$66K to -$116K a year, in red | Show free rent on its own, don't multiply it by 12 | #1979 on the building's page, #2028 in the top bar and the seller's statement |
 
 ## How it was played
 
@@ -127,39 +127,39 @@ Effort: S is a wording or one row change, M is a small feature or engine change.
 | # | Screen | I thought | True | Fix | Effort | Status | Fixed in |
 |---|---|---|---|---|---|---|---|
 | 1 | Open items | 1 yr stops for trouble | $491K taken | Warn early, stop the clock | M | Confirmed, part known | #1975 |
-| 3 | Buy page | Repairs are $138K | $426K due now | One row | S | Confirmed |  |
-| 6 | Lender list | Duplicate rows | Fixed or floating | One column | S | Confirmed |  |
+| 3 | Buy page | Repairs are $138K | $426K due now | One row | S | Confirmed | #1978. Parts that wear out within 2 years, upkeep and the added G&A: #2028 |
+| 6 | Lender list | Duplicate rows | Fixed or floating | One column | S | Confirmed | #1978. Two of one length from one lender: #2028 |
 | 4 | First screen | Primer is a tutorial | Rules and glossary | Start card | S | Confirmed | #1977 |
-| 9 | Buy page | 20 tenants want it | 0 fit | Use the other line | S | Confirmed |  |
-| 10 | Top bar | I signed badly | Free rent times 12 | Name the free rent | S | Confirmed |  |
+| 9 | Buy page | 20 tenants want it | 0 fit | Use the other line | S | Confirmed | #1978. How many would sign: #2028 |
+| 10 | Top bar | I signed badly | Free rent times 12 | Name the free rent | S | Confirmed | #1979 on the building's page, #2028 in the top bar and the seller's statement |
 | 7 | Top bar | I lost money this month | January appraisal | One message | S | Confirmed | #1975 |
-| 5 | Buy page | I'd see the cost first | Only after the deposit | Two columns | S | Confirmed |  |
+| 5 | Buy page | I'd see the cost first | Only after the deposit | Two columns | S | Confirmed | #1978 |
 | 8 | Investors | No score kept | Toxic | Notice and Sell row | S | Confirmed | #1975 |
-| 2 | Buy page | Flats pay market rent | 25% less | Use the real leases | M | Confirmed |  |
+| 2 | Buy page | Flats pay market rent | 25% less | Use the real leases | M | Confirmed | #1984 |
 | 11 | Open items, Apr 2000 | The red rows on top are urgent | Five "Boland Reade's first look" rows in red. "Capstan Hardwoods leaving 18 Post Office Sq in 1 month", all of that building's rent, was seventh, cut off below the fold | Your own buildings first. Fold first looks into one row | S | Confirmed | #1975 |
 | 12 | Building, To do | I can do what it says | "Renovate" on a full building needs it 35% let or less, and cost $1.50M on an $830K building. "Renew" with 2 months left has nothing to press. A tenant that stays sends its own offer the month before | Hide what can't be done, or say why in the row: "They will write to you by April" | S | Confirmed, both games | #1979 |
-| 13 | Buy page offers | They refused their own price | I offered $1.18M, the answer was "Best and final: $1.18M". The gap was $6,000 | Show full dollars in offers and counters | S | Confirmed: offer page and sale counter |  |
-| 14 | Value card, Sell | "+3%" is my gain | Best bids came in 8% to 28% under in run 1, 12% under in run 2 | On Sell: "Recent bids run about 12% under appraisal" | S | Confirmed. The gap is known (TODO.md). The player isn't told |  |
+| 13 | Buy page offers | They refused their own price | I offered $1.18M, the answer was "Best and final: $1.18M". The gap was $6,000 | Show full dollars in offers and counters | S | Confirmed: offer page and sale counter | #1978. Deals and the message: #2028 |
+| 14 | Value card, Sell | "+3%" is my gain | Best bids came in 8% to 28% under in run 1, 12% under in run 2 | On Sell: "Recent bids run about 12% under appraisal" | S | Confirmed. The gap is known (TODO.md). The player isn't told | #2028: the best bid a broker would expect, and the equity multiple at that bid |
 | 15 | Sale | A buyer with a "Good record of closing" will close | Withdrew the instant I signed, with no reason. The next bid was $100K lower | Give the reason: loan refused, inspection, found another | S | Seen once | #1986 |
 | 16 | End this game? | "Save first" saves | It opens the Saves page. I ended the game and lost it. The start menu shows "No named saves" and no autosaves | Make the button save, with the name already filled in | S | Confirmed in `TopBar.tsx` | #1977 |
 | 17 | Saves, Load | "Go back" cancels | "Go back" is the button that loads. "Cancel" is beside it | "Load Jan 2000" | S | Confirmed | #1977 |
-| 18 | Top bar, day one | A bug: I own nothing and lose $39K a year | Staff and office costs. First named in Books | Hover: "Staff and office $39K/yr" | S | Known (I6, F5) |  |
-| 19 | Rent cut request | Two deadlines | Message: "Respond by Jun 2001". List: "Answer by May 2001". Same gap on the second request | Print one month | S | Confirmed twice |  |
+| 18 | Top bar, day one | A bug: I own nothing and lose $39K a year | Staff and office costs. First named in Books | Hover: "Staff and office $39K/yr" | S | Known (I6, F5) | #2028 |
+| 19 | Rent cut request | Two deadlines | Message: "Respond by Jun 2001". List: "Answer by May 2001". Same gap on the second request | Print one month | S | Confirmed twice | #2028 |
 | 20 | Rent cut request | Declining might lose the tenant | Nothing says what declining does | Say what follows. In the code, a request left to lapse keeps the full rent and marks the tenant as strained | S | Confirmed that it is not said | #2000 |
 | 21 | Build desk | It would stop me if it lost money | Profit reads "Enter study" until I type three figures, but Break ground spends $147K at one click. "Use market figures" is inside a closed section | Open Market study first. Ask to confirm when profit is unknown | S | Confirmed | #1998 |
-| 22 | Top bar, Market | Just a label | "Expansion", "peak", "recession" changed in three months with no message, and nothing says what to do about it | A notice when it changes, with what it usually means for rent, loans and sales | S | Confirmed |  |
+| 22 | Top bar, Market | Just a label | "Expansion", "peak", "recession" changed in three months with no message, and nothing says what to do about it | A notice when it changes, with what it usually means for rent, loans and sales | S | Confirmed | #2028 |
 | 23 | Top bar at 1600 wide | | Market disappears when "Next due" appears, so it was gone just when I needed to know it was a recession | Drop Rank first | S | Confirmed, three times | #1975 |
-| 24 | First look | Ignoring a broker is free | "Letting it lapse hurts your standing", five at once, for a firm with three small buildings | Count them once a month, or offer at most two | M | Confirmed in `earlylooks.rs` |  |
+| 24 | First look | Ignoring a broker is free | "Letting it lapse hurts your standing", five at once, for a firm with three small buildings | Count them once a month, or offer at most two | M | Confirmed in `earlylooks.rs` | Not changed: it is a rule of the months, and would change results. The page says what a lapse does |
 | 25 | First look row | It opens the building | It opened the whole 160 row Market list, with the building's card underneath | Open the building | S | Seen once | #2000 |
-| 26 | Capital "!" | Something is wrong now | "56% of mortgage debt due within 3 yr". It stays red for years | Amber dot, or none until 12 months | S | Known kind (F5) |  |
-| 27 | Vacant space | I can act on this | "Typical tenant values it at $6.92/sf ... Your minimum $6.73, moving cost $2.12. Gap $1.29/sf". I never set a minimum | "Too dear by $1.29/sf. Lower the rent or offer free months" | S | Confirmed |  |
-| 28 | Flats | I'd hear if they emptied | Over a skipped year 3 of 4 flats went empty. The first I saw was in the loan notice | A row when a building falls under 75% let | S | Confirmed |  |
-| 29 | Market, land | 7,000 sf for $27K is a bargain | "+251%" and "Residual $1/sf". Worth $7,695 | "Worth $1/sf to build on, asking $4" | S | Confirmed |  |
-| 30 | Purchase offers in my inbox | | "Kessler Construction's board will sell you the company for about $0.7M", with no word on what it is or why I'd want it | One line on what you get | S | Seen once |  |
-| 31 | Sale bids | Two different events | The same bids arrive as two cards in a row, Review bids then the bid | One card | S | Confirmed, twice |  |
-| 32 | New game | | Ironman, Sandbox, Seed, Clock stops for, No private funds and Break ground (start) have no explanation. Build-out has one, and it helps | One line under Mode, as Build-out has | S | Confirmed |  |
-| 33 | Portfolio, day one | I overpaid | "Equity multiple 0.95x" in red on closing day | Grey for the first 12 months | S | Known (F5) |  |
-| 34 | Small wording | | "5k sf, 1 floors". "Countered at $1.57M" is their counter, not mine. "Offered them a better deal" when the new rent is $10.31 against my $6.97. "100% of leased area expires" on flats with one shop | Fix the words | S | Confirmed |  |
+| 26 | Capital "!" | Something is wrong now | "56% of mortgage debt due within 3 yr". It stays red for years | Amber dot, or none until 12 months | S | Known kind (F5) | #2028: only in the last 12 months |
+| 27 | Vacant space | I can act on this | "Typical tenant values it at $6.92/sf ... Your minimum $6.73, moving cost $2.12. Gap $1.29/sf". I never set a minimum | "Too dear by $1.29/sf. Lower the rent or offer free months" | S | Confirmed | #2028 |
+| 28 | Flats | I'd hear if they emptied | Over a skipped year 3 of 4 flats went empty. The first I saw was in the loan notice | A row when a building falls under 75% let | S | Confirmed | #2028 |
+| 29 | Market, land | 7,000 sf for $27K is a bargain | "+251%" and "Residual $1/sf". Worth $7,695 | "Worth $1/sf to build on, asking $4" | S | Confirmed | #2028 |
+| 30 | Purchase offers in my inbox | | "Kessler Construction's board will sell you the company for about $0.7M", with no word on what it is or why I'd want it | One line on what you get | S | Seen once | #2028: how many buildings it owns |
+| 31 | Sale bids | Two different events | The same bids arrive as two cards in a row, Review bids then the bid | One card | S | Confirmed, twice | #1979 |
+| 32 | New game | | Ironman, Sandbox, Seed, Clock stops for, No private funds and Break ground (start) have no explanation. Build-out has one, and it helps | One line under Mode, as Build-out has | S | Confirmed | No longer true: Mode, Clock, Seed and the types each have a line. Checked on screen, 2026-12-25 |
+| 33 | Portfolio, day one | I overpaid | "Equity multiple 0.95x" in red on closing day | Grey for the first 12 months | S | Known (F5) | #2028 |
+| 34 | Small wording | | "5k sf, 1 floors". "Countered at $1.57M" is their counter, not mine. "Offered them a better deal" when the new rent is $10.31 against my $6.97. "100% of leased area expires" on flats with one shop | Fix the words | S | Confirmed | #2028. "A better deal" stays: the tenant weighs the address and the move too |
 
 ### Suspected, not proven
 - **An empty building worth four times as much in four months.** 44 Quimby St, run 1: asked $2.46M empty in April 2000, appraised $2.66M to $3.00M. By August a rival owned it, 100% let, appraised $9.79M to $11.04M. Either the best deal in the game was handed to a new player with a red "None" on it, or a rival fills 30,000 sf far too fast. Not traced.
@@ -225,3 +225,16 @@ The lease card and its counter screen. The Sell screen. The sale result card, wi
 - I bought with the first loan in the list and the highest cap rates, as a newcomer would.
 - Run 2 began with the memory of run 1, so its first impressions count for less.
 - No game code, tests or settings were changed.
+
+## Checked again, 2026-12-25 (#2028)
+
+`test/buy-page-after.mjs` buys 20 buildings of each type over five seeds at the asking price and holds the page to the books a month later. Debt service, cash to close, parts due, free rent and tenants that fit are exact. Where no tenant moved, income is exact too, but for apartments, which turn over every month (the middle building +0.9%).
+
+Two new games were then played for two years each through the real page (map 7 and economy 12007, map 21 and economy 4242): three buildings each, leases signed as they came, one sold. What still surprises:
+
+- **The January appraisal is a large fall in a falling market.** Net worth dropped $185K and $201K in one game, $219K and $443K in the other, with buildings still full. The message names the buildings. Nothing during the year says it is coming.
+- **The broker's estimate can be well off.** 168 School St: $722K expected, sold at $721K. 599 Trinity Pl: $930K expected, sold at $1.18M. Over 100 sales the middle miss was 9% to 13% of the appraisal.
+- **A bid can be cut after you accept it.** One buyer went from $829K to $721K in a month.
+- **One bad sale makes the investor record Toxic.** Both games. The notice comes months after the sale, not before it.
+- **A tenant bankrupt six months in** cost $4,756 of repairs and a quarter of a building's space. Its request for a rent cut in the first month was the only sign.
+- **An idle month still says nothing.** The row suggested above for idle cash is not built, nor are the terms with no hover.

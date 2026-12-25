@@ -29,9 +29,9 @@ import type { GameState, BuiltClass, Approach, Talks } from "@/shared/engineType
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { openForTyping } from "@/ui/selectAll";
-import { resolveRec, marketValueBridge, capRateFor, inPlace, appraise, ownedHoldingValue, ownedHoldingNoiYr } from "@/iface/gen/value";
+import { resolveRec, marketValueBridge, capRateFor, capPlanBillMo, condWear, remainingAbatement, inPlace, appraise, ownedHoldingValue, ownedHoldingNoiYr } from "@/iface/gen/value";
 import type { ValueBridge } from "@/shared/types/engine/value";
-import { maxBuildable, takeoverEquityNeed } from "@/iface/gen/dev";
+import { maxBuildable, replacementCost, takeoverEquityNeed } from "@/iface/gen/dev";
 import { landSaleComps } from "./comps";
 import { LandComps } from "./LandComps";
 import { gradeOf, ownerOf } from "@/iface/gen/rivals";
@@ -48,7 +48,6 @@ import { onIncome } from "@/iface/gen/debt";
 import { PRODUCTS } from "@/shared/debt";
 import { partSchedule } from "@/iface/gen/capplan";
 import { PART_LABEL } from "@/shared/value";
-import { seekersFit } from "@/ui/panels/seekerFit";
 import { stayingPower, lenderByName } from "@/iface/gen/lenders";
 import { spendable, locDrawFor } from "@/iface/gen/credit";
 import { cashToClose, closeShort, closeShortLine, pickBuyProduct, yourDeposit } from "@/ui/afford";
@@ -60,7 +59,10 @@ import { CancelPurchaseButton } from "@/ui/panels/SaleConfirm";
 import { Gloss } from "@/ui/Glossary";
 import { fundSplitOf } from "@/iface/gen/fund";
 import { fundName } from "@/ui/kit/Owner";
-import { lookingFor } from "@/iface/gen/streetRolls";
+import { leaseOutlook, lookingFor } from "@/iface/gen/streetRolls";
+import { planSpec } from "@/iface/gen/types";
+import { gaAddedYr } from "@/iface/gen/sim";
+import { outlookLine } from "./read";
 import { useVacantSf, renewalIntent, minLettableSf } from "@/iface/gen/leasing";
 import { useRentableSf, flatsRollPsf, flatsMarkPsf, landRead } from "@/iface/gen/value";
 import { schemeLabel } from "@/ui/panels/SiteFinder";
@@ -353,7 +355,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
         /> : <div className="pf-dim" role="status">{ap.pending ? "Loading appraisal" : "Appraised at $0. No asking price."}</div>}
         {priceReady && <PriceTable rec={rec} game={game} built={built} px={px} ap={ap} mktCap={mktCap} noi={ip.noi}
           label={phase.k === "contract" ? "Contract" : blindMode ? "Your bid" : "Your price"} ask={phase.k === "contract" ? null : talks ? talks.theirPrice : listing ? listing.ask : namedMode ? anchor : null} askLabel={talks ? "Seller" : namedMode ? "Owner" : "Asking"} />}
-        {built ? <BuiltTable memo={memo} ip={ip} rec={rec} /> : <LandTable rec={rec} game={game} parcels={parcels} px={px} />}
+        {built ? <BuiltTable memo={memo} ip={ip} rec={rec} px={px} /> : <LandTable rec={rec} game={game} parcels={parcels} px={px} />}
         {priceReady && phase.k !== "contract" && <CashTable game={game} parcels={parcels} bbl={bbl} px={px} noi={built ? ip.noi : null} />}
         {!built && <LandComps game={game} parcels={parcels} bbl={bbl} />}
         {built && br && (
@@ -413,7 +415,7 @@ function PriceTable({ rec, game, built, px, ap, mktCap, noi, label, ask, askLabe
 }
 
 /** The building in place against its market. */
-function BuiltTable({ memo, ip, rec }: { memo: ReturnType<typeof readMemo>; ip: ReturnType<typeof inPlace>; rec: ParcelRecord }) {
+function BuiltTable({ memo, ip, rec, px }: { memo: ReturnType<typeof readMemo>; ip: ReturnType<typeof inPlace>; rec: ParcelRecord; px: number }) {
   useNativeReads();
   const game = useHeldGame(memo.bbl);
   const known = memo.disclosed;
@@ -454,11 +456,18 @@ function BuiltTable({ memo, ip, rec }: { memo: ReturnType<typeof readMemo>; ip: 
     if (u !== "multifamily" && !comm) comm = u;
   }
   const look = comm ? lookingFor(game, comm) : null;
-  const fit = comm && ip.h ? seekersFit(game, memo.bbl, comm, useVacantSf(rec, ip.h, comm, game.month)) : 0;
+  // who could take it and who would, by the engine's own read of the space as it would convey (streetRolls.ts leaseOutlook)
+  const at = useSettled(px), outlook = useMemo(() => (comm && parcels ? leaseOutlook(game, parcels, memo.bbl, comm, at) : null), [nativeReadsVersion(), game, parcels, memo.bbl, comm, at]);
   const emptyFrom = comm ? game.econ.streetRolls?.[memo.bbl]?.vac?.[comm] : undefined;
   const emptyM = emptyFrom !== undefined ? game.month - emptyFrom : 0;
   // PARTS PAST THEIR LIFE, at what the building's own page will ask to replace them (capplan.ts partSchedule, this month)
-  const due = ip.h ? partSchedule(game, rec, ip.h, 0, 0) : [];
+  const parts = ip.h ? partSchedule(game, rec, ip.h, 0, 2) : [], due = parts.filter((r) => r.m <= game.month);
+  // and those that wear out in the two years after: a lobby due now was $61K, and its roof and systems $129K more five months on
+  const soon = parts.filter((r) => r.m > game.month), partWords = (x: typeof parts) => capFirst(x.map((r) => (PART_LABEL[r.part] ?? r.label).toLowerCase()).join(", "));
+  // the upkeep your firm pays from the month after closing, as the building's own page has it (Bench.tsx planYr)
+  const upkeep = ip.h ? capPlanBillMo(replacementCost(rec, game.econ), condWear(rec, game.month), planSpec(ip.h.plan).mult) * 12 : 0;
+  // months a lease already gave away: the NOI above counts them as paid
+  const free = ip.h ? remainingAbatement(ip.h, game.month) : 0, freeTo = Math.max(0, ...(ip.h?.tenants ?? []).map((t) => t.freeUntilM ?? 0));
   const rent = (k: string, paid: number, mark: number) => (
     <tr key={k}><td>{k}</td><td className={"n" + (paid / mark > 1.1 ? " pf-bad" : "")}>${paid.toFixed(2)}/sf</td><td className="n">${mark.toFixed(2)}/sf</td><td className="n">{signedPc(paid / mark - 1, 0)}</td></tr>
   );
@@ -473,9 +482,13 @@ function BuiltTable({ memo, ip, rec }: { memo: ReturnType<typeof readMemo>; ip: 
         {!split?.comm && !split?.flats && (memo.inPlaceRent !== null && memo.marketOnLet ? rent("Rent", memo.inPlaceRent, memo.marketOnLet)
           : <tr><td>Rent</td><td className="n">{known ? "None" : "Not disclosed"}</td><td className="n">{psf(memo.marketRent)}</td><td /></tr>)}
         {memo.waltYrs !== null && <tr><td><Gloss term="WALT" /></td><td className="n">{memo.waltYrs.toFixed(1)} yr</td><td /><td /></tr>}
-        {ip.h && <tr><td>Vacant</td><td className="n">{vac > 0.5 ? `${sf(Math.round(vac))}${emptyM > 0 ? `, ${emptyM} mo` : ""}` : "None"}</td><td className="n" colSpan={2}>{look && look.firms > 0 ? `${look.firms} tenant${look.firms === 1 ? "" : "s"} seeking ${comm}, ${fit > 0 ? `${fit} fit` : "none fit"}` : look ? `No ${comm} tenants looking` : ""}</td></tr>}
+        {ip.h && <tr><td>Vacant</td><td className="n">{vac > 0.5 ? `${sf(Math.round(vac))}${emptyM > 0 ? `, ${emptyM} mo` : ""}` : "None"}</td><td className="n" colSpan={2}>{look && look.firms > 0 ? (outlook ? outlookLine(outlook, comm!) : `${look.firms} tenant${look.firms === 1 ? "" : "s"} seeking ${comm}`) : look ? `No ${comm} tenants looking` : ""}</td></tr>}
         {remnant >= 1 && vac <= 0.5 && <tr><td>Unleasable remnant</td><td className="n">{sf(Math.round(remnant))}</td><td /><td /></tr>}
-        {due.length > 0 && <tr><td>Replacements due now</td><td className="n pf-bad">{usd(due.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{capFirst(due.map((r) => (PART_LABEL[r.part] ?? r.label).toLowerCase()).join(", "))}</td></tr>}
+        {due.length > 0 && <tr><td>Replacements due now</td><td className="n pf-bad">{usd(due.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(due)}</td></tr>}
+        {soon.length > 0 && <tr><td>Due within 2 yr</td><td className="n pf-bad">{usd(soon.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(soon)}, from {monthLabel(soon[0].m)}</td></tr>}
+        {upkeep > 0 && <tr><td>Upkeep</td><td className="n">{usd(upkeep)}/yr</td><td className="n" colSpan={2}>From closing, not in NOI</td></tr>}
+        {ip.h && px > 0 && <tr><td>Added G&A</td><td className="n">{usd(gaAddedYr(px))}/yr</td><td className="n" colSpan={2}>Your staff, not in NOI</td></tr>}
+        {free > 0 && <tr><td>Free rent left</td><td className="n pf-bad">{usd(free)}</td><td className="n" colSpan={2}>To {monthLabel(freeTo)}, not yet taken off NOI</td></tr>}
         {yearShare >= 0.01 && <tr><td>Expiring in 12 mo</td><td className="n pf-bad">{Math.round(yearShare * 100)}% of rent</td><td /><td /></tr>}
         {ending.map((e) => (
           <tr key={e.t.name}><td className="i">{e.t.name}</td><td className="n pf-bad">{Math.round(e.share * 100)}%, {monthLabel(e.t.endM)}</td><td className="n" colSpan={2}>{Math.round(e.p * 100)}% renewal odds</td></tr>
@@ -548,7 +561,7 @@ function CashTable({ game: shown, parcels, bbl, px, noi }: { game: GameState; pa
 
 /** One way to pay for it: the cheque, and what the loan behind it costs a year. */
 interface Way { k: string | null; need: number; terms: string | null; rate: number | null; ds: number; cf: number | null }
-const LoanHeads = ({ built }: { built: boolean }) => <><th className="n">Rate</th><th className="n">Debt service</th>{built && <th className="n">{"Cash flow, yr\u00a01"}</th>}</>;
+const LoanHeads = ({ built }: { built: boolean }) => <><th className="n">Rate</th><th className="n">Debt service</th>{built && <th className="n">Cash flow/yr</th>}</>;
 const LoanCells = ({ w }: { w: Way }) => <>
   <td className="n">{w.rate !== null && <>{w.rate.toFixed(2)}%<div className="pf-dim">{w.terms}</div></>}</td>
   <td className="n">{w.ds > 0 ? usd(w.ds) : ""}</td>
@@ -1066,6 +1079,8 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
     .map((p) => ({ p, q: quoteOf(p.id) }))
     .sort((a, b) => (b.q.principal > 0 ? 1 : 0) - (a.q.principal > 0 ? 1 : 0) || a.q.allInPct - b.q.allInPct)
     .map((x) => x.p);
+  // two loans of one length from one lender: what tells them apart is how fast they are paid down
+  const twin = (p: (typeof choices)[number]) => choices.some((o) => o !== p && o.lender === p.lender && loanTerm(o) === loanTerm(p) && o.amortYears !== p.amortYears);
   const rec = resolveRec(parcels, game, bbl);
   const ip = rec ? inPlace(rec, game, bbl, offerPrice) : null;
   const goingInPct = offerPrice > 0 ? ((ip?.noi ?? 0) / offerPrice) * 100 : 0;
@@ -1112,7 +1127,7 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
               <tr key={p.id} className={picked === p.id ? "on" : ""} aria-disabled={!!no} onClick={() => { if (!no) setProduct(p.id); }}>
                 <td><label><input type="radio" name={`lender-${bbl}`} checked={picked === p.id} disabled={!!no} onChange={() => setProduct(p.id)} />{p.lender}
                   {sp && sp.word !== "solid" && !no && <span className={sp.word === "at risk" ? "pf-bad" : "pf-warn"}>, {sp.word}</span>}</label></td>
-                <td>{loanTerm(p)}</td>
+                <td>{loanTerm(p)}{twin(p) && <div className="pf-dim">{p.amortYears} yr amort</div>}</td>
                 {no ? <td className="n" colSpan={3}>{no}</td> : <><td className="n">{q.ratePct.toFixed(2)}%</td><td className="n">{((100 * q.pointsFee) / q.principal).toFixed(2)}</td><td className="n">{Math.round((100 * q.principal) / Math.max(1, offerPrice))}%</td></>}
               </tr>
             );
@@ -1150,7 +1165,7 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
           </table>
           {builtInc && (
             <table className="tb">
-              <thead><tr><th>Year 1, in-place rent</th><th /></tr></thead>
+              <thead><tr><th>Per year, in-place rent</th><th /></tr></thead>
               <tbody>
                 <tr><td>NOI</td><td className="n">{usd(noi)}</td></tr>
                 {principal > 0 && <tr><td>Debt service</td><td className="n">{usd(-annualDs)}</td></tr>}

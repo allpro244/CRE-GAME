@@ -190,6 +190,15 @@ const bookFlow = (g) => (g.books ?? []).reduce((a, y) => a + IN.reduce((b, k) =>
   const q = E.fundRaiseQuote(g);
   const ff = E.ffAvailable(g);
   ok("an Unknown sponsor's fund is its friends and family", Math.abs(q.size - ff / (1 - E.FUND_GP_COINVEST)) <= 100_000, `${q.size} vs network ${ff}: ${q.reason}`);
+  // THE SIZE IS YOURS, up to what they would back: your part and the lawyers follow it, and the largest your cash covers is said.
+  ok("what backs it adds up to the most", Math.abs(q.backs.reduce((n, x) => n + x[1], 0) / (1 - E.FUND_GP_COINVEST) - q.most) <= 100_000 && q.size === q.most, JSON.stringify(q.backs));
+  const half = Math.round(q.most / 2 / 100_000) * 100_000, h = E.fundRaiseQuote(g, half);
+  ok("a smaller fund is quoted at its own size", h.size === half && h.own === Math.round(half * E.FUND_GP_COINVEST) && h.most === q.most, `${h.size} of ${h.most}`);
+  ok("none larger than they would back", E.fundRaiseQuote(g, q.most * 9).size === q.most);
+  const tight = { ...g, cash: q.own }, t1 = E.fundRaiseQuote(tight), t2 = E.fundRaiseQuote(tight, t1.covers);
+  ok("short of cash for the most, not for what cash covers", !t1.ok && t1.covers > 0 && t1.covers < t1.most && t2.ok && t2.own + t2.legal <= tight.cash && !E.fundRaiseQuote(tight, t1.covers + 100_000).ok, `${t1.covers} of ${t1.most}: ${t1.reason}`);
+  const rr = E.raiseFund(g, half);
+  ok("the raise goes out at the size picked", !rr.err && rr.s.fundRaise.target === half, rr.err);
   // A Toxic one raises nothing.
   g.reputation = { band: "Toxic", score: -20, rank: 30, of: 30, m: 0 };
   const t = E.fundRaiseQuote(g);

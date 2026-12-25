@@ -13,7 +13,7 @@ import { exchangeTaxAtRisk } from "@/iface/gen/actions";
 import { dscr, loanTestAhead, ltv, ltvTested, payOffDue, refiQuotes } from "@/iface/gen/debt";
 import { facilityQuotes } from "@/iface/gen/facility";
 import { locAvailable, locRate } from "@/iface/gen/credit";
-import { capPremiumOn } from "@/shared/debt";
+import { capPremiumOn, nextCovenantTestMonth } from "@/shared/debt";
 import { annualPayment } from "@/ui/panels/shared";
 import { loanTests } from "@/state/moneyAhead";
 import { firmCfMonthly } from "@/ui/kit/derive";
@@ -30,7 +30,9 @@ export interface DueLoan { bbl: string | null; dueM: number; owed: number; loan:
 export interface Payment { io: number; full: number; ioM: number }
 export interface NearLimit { bbl: string; kind: "DSCR" | "LTV"; at: number; limit: number; failing: boolean;
   /** The loan's next test, and what the first one it fails would take (0: it passes; null: no paydown passes it). */
-  testM: number; cure: number | null }
+  testM: number; cure: number | null;
+  /** Over a limit today, and first tested in `testM`, over a year off: nothing is due yet. */
+  early?: true }
 export interface DebtYear { toM: number; due: number; owed: number; loans: number; short: number; flow: number; jobs: number; tests: number; /** Tax on 1031 exchanges whose window closes in the year. */ tax: number; cash: number;
   /** what the new loans' payments add to the year's (less than nothing: they save), and the interest on what the line has paid */
   pay: number;
@@ -97,8 +99,8 @@ export function loansDue(g: GameState, parcels: ParcelTable): DueLoan[] {
 export const mostCash = <Q extends { available: boolean; netToYou: number }>(quotes: Q[]): Q | undefined =>
   quotes.reduce<Q | undefined>((a, x) => (x.available && (!a || x.netToYou > a.netToYou) ? x : a), undefined);
 
-/** Loans over a limit or close to one, the worst first. One with no test in the year ahead (a new building's, still
- *  leasing up) has no row: there is no limit to pass yet. */
+/** Loans over a limit or close to one, the worst first. One over a limit with no test in the year ahead (a new building's,
+ *  still leasing up) comes last, with the month of its first. */
 export function nearLimits(g: GameState, parcels: ParcelTable): NearLimit[] {
   const out: (NearLimit & { room: number })[] = [];
   for (const h of Object.values(g.holdings)) {
@@ -108,14 +110,17 @@ export function nearLimits(g: GameState, parcels: ParcelTable): NearLimit[] {
     const cov = d !== null ? d / l.minDSCR : Infinity, lev = v !== null ? l.maxLTV / v : Infinity;
     const failsD = d !== null && d < l.minDSCR, failsV = v !== null && v > l.maxLTV;
     const t = loanTestAhead(rec, g, h, parcels);
-    if (!t || t.firstM === null) continue;
-    if (!failsD && !failsV && !t.fails && !(d !== null && cov < NEAR_DSCR) && !(v !== null && v > l.maxLTV - NEAR_LTV)) continue;
+    if (!t || (t.firstM === null && !failsD && !failsV)) continue;
+    if (t.firstM !== null && !failsD && !failsV && !t.fails && !(d !== null && cov < NEAR_DSCR) && !(v !== null && v > l.maxLTV - NEAR_LTV)) continue;
     // one row a loan: the limit it is further over, or nearer to
     const byDscr = cov <= lev;
+    const early = t.firstM === null;
+    const testM = t.fails?.testM ?? t.firstM ?? (v !== null ? Math.max(g.month, Math.ceil(l.holidayUntilM ?? l.originM + 12)) : nextCovenantTestMonth(g.month, l));
     out.push({ bbl: h.bbl, kind: byDscr ? "DSCR" : "LTV", at: byDscr ? d! : v!, limit: byDscr ? l.minDSCR : l.maxLTV,
-      testM: t.fails?.testM ?? t.firstM, cure: !t.fails ? 0 : t.fails.need > 0 ? t.fails.need : null, failing: failsD || failsV, room: Math.min(cov, lev) });
+      testM, cure: !t.fails ? 0 : t.fails.need > 0 ? t.fails.need : null, failing: failsD || failsV, room: Math.min(cov, lev),
+      ...(early ? { early } : {}) });
   }
-  return out.sort((a, b) => a.room - b.room);
+  return out.sort((a, b) => Number(!!a.early) - Number(!!b.early) || a.room - b.room);
 }
 
 /** The months of year `k` (from 0) that fall before month `endM`, over all the months to it: a job's share of that year. */

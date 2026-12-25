@@ -1,3 +1,4 @@
+import { chargeWords, fileDue } from "@/ui/loanCharges";
 import { OwnerName } from "@/ui/kit/Owner";
 import { jobTrouble } from "@/iface/gen/jobTrouble";
 import { stanceOf, costPaid } from "@/shared/value";
@@ -891,7 +892,7 @@ function ParcelPanelInner({
               const no = game.facility?.bbls?.includes(selectedBBL) ? "Release it from the portfolio facility first." : consentFor(game, holding, "debt");
               if (no) return <span className="hint">{no}</span>;
               return <>
-                {due.penalty > 0 && <span className="hint">Incl. {usd(due.penalty)} prepayment penalty</span>}
+                {due.penalty > 0 && <span className="hint">Incl. {usd(due.penalty)} {chargeWords(due.penalty, fileDue(holding.loan))}</span>}
                 <ShortBy need={due.due} have={fundableNow(game, parcels)} />
               </>;
             })()}

@@ -45,14 +45,9 @@ export function SyndicateDesk() {
   const oneDeal = live.length > 0 || Object.keys(game.raises ?? {}).length > 0;
   const raisedOutside = live.length > 0 || closed.length > 0 || Object.keys(game.raises ?? {}).length > 0
     || !!game.fund || (game.fundHistory ?? []).length > 0;
-  // "0.62x held, at the mark" is the engine's label for a held deed's quarterly
-  // mark; it pushes them in `reputation.held` order, so the nth such label is
-  // the nth held entry with that multiple. Name the building.
-  const heldQ = [...(game.reputation?.held ?? [])];
   const evRows = rep.evidence.map((e) => {
-    const i = heldQ.findIndex((d) => e.label.startsWith(`${d.mult.toFixed(2)}x `));
-    if (i < 0) return { e, name: e.kind === "derived" ? "Firm growth" : e.label, note: "" };
-    const d = heldQ.splice(i, 1)[0];
+    const d = e.bbl ? game.reputation?.held?.find((x) => x.bbl === e.bbl) : undefined;
+    if (!d) return { e, name: e.kind === "derived" ? "Firm growth" : e.label, note: "" };
     return { e, name: resolveRec(parcels, game, d.bbl)?.address ?? d.bbl, note: `${d.mult.toFixed(2)}x if sold today` };
   });
   const hurts = evRows.some(({ e }) => e.ev < 0);

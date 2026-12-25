@@ -1,3 +1,4 @@
+import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { useMemo, useRef, useState } from "react";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
@@ -32,7 +33,7 @@ export function RebuildStudy({ bbl, game, parcels }: { bbl: string; game: GameSt
         ["Today's building, at value", usd(r.today)],
         r.rent > 0 && [`NOI lost over ${r.plan.months} mo of construction`, usd(r.rent)],
         r.buyouts > 0 && ["Lease buyouts", usd(r.buyouts)],
-        r.penalty > 0 && [r.release > 0 ? "Release price over its share of the facility" : "Loan prepayment penalty", usd(r.penalty)],
+        r.penalty > 0 && [r.release > 0 ? "Release price over its share of the facility" : `Loan ${chargeWords(r.penalty, h ? fileDueOn(h) : 0)}`, usd(r.penalty)],
       ]} foot={[r.gain >= 0 ? "Gain" : "Loss", usd(Math.abs(r.gain)), r.gain < 0 ? "neg" : r.ratio >= 1 ? "pos" : "warn"]} />
       {r.gain >= 0 && r.ratio < 1 && <div className="pf-lever-text pf-warn">Under the {Math.round(DEV_MARGIN * 100)}% margin builders want.</div>}
       <Facts head={["Cash to do it", `Cash and credit ${usd(have)}`]} rows={[

@@ -401,7 +401,7 @@ void fragment() {
 			puddle = max(puddle, smoothstep(0.35, 0.75, UV.y) * smoothstep(0.35, 0.5, low));
 		}
 		// [city-light] standing water: a dark, flat mirror (no grain of the asphalt under it)
-		col = mix(col, col * 0.2, puddle);
+		col = mix(col, col * 0.56, puddle);   // (an inch of water: the paving shows through it, darker)
 		rough = mix(rough, 0.065, puddle);
 		NORMAL_MAP = mix(NORMAL_MAP, vec3(0.5, 0.5, 1.0), puddle * 0.9);
 		// rain rings on the puddles (and in the gutters' film of water)

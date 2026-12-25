@@ -269,11 +269,17 @@ const KIT_PARTS := ["rail", "park_fir", "park_border", "park_lantern", "bench", 
 	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink", "cellardoor", "ventgrate", "utilitycover", "tyre", "pallet", "shopcart", "rubble", "plazaplanter", "granitebench", "sculpt_cube", "sculpt_arc", "weeds_low", "weeds_tall", "grassmat", "mattress", "tyrepile", "slab",
 	"medianbed", "mediannose", "cafeset", "treetub", "bikedock", "infokiosk", "steamstack", "bagpile", "splitrail",
 	"lawnedge", "headstone_a", "headstone_b", "headstone_c", "headstone_d", "swings", "climber", "springer",
-	"boulder_a", "boulder_b", "boulder_c", "weedreed", "weeddune", "driftwood", "lifeguard", "groyne", "quayladder", "lifebuoy"]
+	"boulder_a", "boulder_c", "weedreed", "weeddune", "driftwood", "lifeguard", "groyne", "quayladder", "lifebuoy"]
 
 # ... and those with a lighter copy of their own for farther off (_lighter)
-const KIT_LODS := ["medianbed", "mediannose", "cafeset", "treetub", "infokiosk", "bikedock", "shelter", "planter", "plazaplanter", "wirebin", "can", "newsboxes", "bench", "post", "park_border", "park_lantern", "rail", "fountain", "park_fir", "swings", "climber", "boulder_a", "boulder_b", "boulder_c", "weedreed", "weeddune", "lifeguard"]
+const KIT_LODS := ["medianbed", "mediannose", "cafeset", "treetub", "infokiosk", "bikedock", "shelter", "planter", "plazaplanter", "wirebin", "can", "newsboxes", "bench", "post", "park_border", "park_lantern", "rail", "fountain", "park_fir", "swings", "climber", "boulder_a", "boulder_c", "weedreed", "weeddune", "lifeguard"]
 
+
+# (low or thin: past FURN_NEAR their shadow is a pixel or less)
+const LOW := ["weedreed", "weeddune", "park_border", "medianbed", "rail", "boulder_a", "boulder_c"]
+# (no more than two or three pixels from here on, and scattered one by one: not drawn at all)
+const SCATTERED := ["weedreed", "boulder_a", "boulder_c", "lifeguard", "groyne", "swings", "climber"]
+const SCATTERED_END := 900.0
 
 const EdgeRoads = preload("res://edge_roads.gd")
 var edge                         # which streets are country roads, and what they get when the town reaches them
@@ -326,7 +332,7 @@ func ground_materials() -> void:
 		"plazastone": _ground_mat("granite_tile", 2.4, Color(0.92, 0.9, 0.87), 0.22, {"desat": 0.6, "plaza": 1.0}),
 		"shoulder": _ground_mat("gravel_ground_01", 3.1, Color(0.6, 0.58, 0.5), 0.6, {"desat": 0.45}),
 		"vacant": _ground_mat("gravel_ground_01", 2.8, Color(0.64, 0.63, 0.6), 0.45, {"weeds": 1.0, "desat": 0.5}),
-		"marsh": _ground_mat("grass_ground", 4.0, Color(0.78, 0.72, 0.5), 0.6, {"dry": 1.0, "desat": 0.35}),
+		"marsh": _ground_mat("grass_ground", 4.0, Color(0.62, 0.7, 0.47), 0.6, {"dry": 0.5, "desat": 0.3}),
 		"rock": _ground_mat("seaside_rock", 5.0, Color(1.5, 1.45, 1.36), 0.4, {"desat": 0.6}),
 		"asphalt": _ground_mat("asphalt_02", 5.0, Color(0.93, 0.92, 0.9), 0.42, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)}),
 		"avenue": _ground_mat("asphalt_02", 5.0, Color(0.6, 0.62, 0.65), 0.3, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)}),
@@ -379,12 +385,10 @@ func ground_materials() -> void:
 	M["trench"] = _ground_mat("asphalt_02", 3.0, Color(0.55, 0.55, 0.56), 0.4)
 	M["pot"] = W._flat(Color(0.05, 0.05, 0.05), 0.9)
 	M["shorerock"] = _ground_mat("seaside_rock", 4.0, Color(0.95, 0.93, 0.88), 0.35, {"desat": 0.5})
-	M["shoremud"] = _ground_mat("brown_mud_leaves_01", 3.4, Color(0.42, 0.4, 0.31), 0.4, {"desat": 0.4})
 	M["shorewet"] = _ground_mat("coast_sand_01", 4.0, SAND, 0.2, {"desat": 0.5, "wetband": 1.0})
 	M["wetsand"] = _ground_mat("coast_sand_01", 4.0, Color(0.72, 0.68, 0.61), 0.2, {"desat": 0.75})
 	M["quayband"] = W._std("granite_tile", 1.6, Color(0.62, 0.63, 0.65), 0.6)
 	M["quaypale"] = W._std("granite_tile", 1.6, Color(1.05, 1.06, 1.08), 0.6)
-	M["quayiron"] = W._flat(Color(0.05, 0.05, 0.055), 0.4, 0.6)
 	_M = M
 
 
@@ -610,7 +614,7 @@ func _shore_life(mb, M: Dictionary) -> void:
 			if r.size() == 4: pieces.append([kind, r])
 	for kind: String in ["beach", "rock", "marsh"]:
 		var mat = M[{"beach": "sand", "rock": "rock", "marsh": "marsh"}[kind]]
-		var under = M[{"beach": "wetsand", "rock": "shorerock", "marsh": "shoremud"}[kind]]
+		var under = M[{"beach": "wetsand", "rock": "shorerock", "marsh": "marsh"}[kind]]
 		var z: float = 0.02 if kind != "rock" else 0.03
 		for k in pieces.size():
 			if pieces[k][0] != kind: continue
@@ -620,8 +624,8 @@ func _shore_life(mb, M: Dictionary) -> void:
 				var next: PackedVector2Array = other[1]
 				if next == r or r[1].distance_to(next[0]) > 9.0 or r[2].distance_to(next[3]) > 12.0: continue
 				var outer := (r[1] + next[0]) * 0.5; var inner := (r[2] + next[3]) * 0.5
-				_quad_up(mb, mat, r[1], next[0], inner, inner, z)
-				_quad_up(mb, mat, r[2], next[3], outer, outer, z)
+				_quad_up(mb, mat, r[1], next[0], next[3], next[3], z)
+				_quad_up(mb, mat, r[1], next[3], r[2], r[2], z)
 				var way := inner.direction_to(outer)
 				if r[1].distance_to(next[0]) > 0.6: mb.quad(under, g3(r[1].x, r[1].y, z), g3(next[0].x, next[0].y, z), g3(next[0].x + way.x * 4.0, next[0].y + way.y * 4.0, -1.2), g3(r[1].x + way.x * 4.0, r[1].y + way.y * 4.0, -1.2), Vector3(way.x, 3.5, -way.y).normalized())
 				if kind == "beach":
@@ -670,7 +674,7 @@ func _rocks(a: Vector2, t: Vector2, o: Vector2, long: float, deep: float) -> voi
 				var g := hsh(a.y + s, a.x - inland, 382)
 				var size := lerpf(0.45, 2.1, g * g) * (1.0 if inland < 5.0 else 0.65)
 				var p := a + t * (s + g - 0.5) - o * (inland + (h - 0.4) * 1.6)
-				shore_items.append([["boulder_a", "boulder_b", "boulder_c"][int(hsh(s, inland + a.x, 383) * 2.99)], p, g * 40.0, Color.WHITE, size, -0.05 * size - (0.62 if inland < -0.6 else (0.1 if inland < 1.0 else 0.0))])
+				shore_items.append(["boulder_a" if hsh(s, inland + a.x, 383) < 0.62 else "boulder_c", p, g * 40.0, Color.WHITE, size, -0.05 * size - (0.62 if inland < -0.6 else (0.1 if inland < 1.0 else 0.0))])
 			elif inland > 6.0 and h > 0.955:
 				shore_items.append(["weeddune", a + t * s - o * inland, h * 90.0, Color(0.3, 0.33, 0.16), 0.9 + 0.7 * h, 0.03])
 			inland += 1.75
@@ -690,7 +694,7 @@ func _reeds(a: Vector2, t: Vector2, o: Vector2, long: float, deep: float) -> voi
 			if bed > (0.27 if inland > 3.0 else 0.17) and h < (0.8 if inland > 3.0 else 0.95):
 				shore_items.append(["weedreed", q, h * 60.0, Color(0.31 + 0.09 * g, 0.335 + 0.05 * h, 0.17), 0.8 + 0.45 * g, -0.12 if inland < 0.0 else 0.0])
 			elif h < 0.12 and inland > 1.0:
-				shore_items.append(["weeds_tall" if g < 0.5 else "weeddune", q, g * 60.0, Color(0.34, 0.36, 0.15), 0.8 + 0.6 * g, 0.0])
+				shore_items.append(["weeddune", q, g * 60.0, Color(0.34, 0.36, 0.15), 0.8 + 0.6 * g, 0.0])
 			inland += 1.7
 		s += 1.7
 
@@ -1361,7 +1365,7 @@ func _in_seawall(p: Vector2) -> bool:
 func _quay_paving(mb, edges: Array) -> void:
 	var band: Material = _M["quayband"]
 	var pale: Material = _M["quaypale"]
-	var iron: Material = _M["quayiron"]
+	var iron: Material = _M["wallweed"]      # (the drain is as wet as the wall below it)
 	var z := 0.505
 	var acc := 0.0
 	for e in edges:
@@ -1426,8 +1430,8 @@ func _shoreline(mb, sand_seam, coping, sand_wet) -> void:
 				# shingle off natural ground (a seawall has its own face)
 				if kind != "seawall" and kind != "pier":
 					var F := 4.5 if kind == "beach" else 3.5
-					var zt := 0.02 if kind == "beach" else 0.0
-					var sm = sand_wet if kind == "beach" else (_M["shoremud"] if kind == "marsh" else rock)
+					var zt := 0.03 if kind == "rock" else (0.0 if kind == "land" else 0.02)
+					var sm = sand_wet if kind == "beach" else (_M["marsh"] if kind == "marsh" else rock)
 					var nrm3 := Vector3(o.x, F / 1.0, -o.y).normalized()
 					mb.quad(sm, g3(a.x, a.y, zt), g3(b.x, b.y, zt), g3(b.x + o.x * F, b.y + o.y * F, -1.2), g3(a.x + o.x * F, a.y + o.y * F, -1.2), nrm3)
 				if kind == "seawall":
@@ -3174,7 +3178,7 @@ var _kit: Dictionary = {}
 var _mats: Dictionary = {}       # material name -> the material that replaces it
 var _paint: StandardMaterial3D
 var _car_mat: ShaderMaterial
-const FAR := ["park_fir", "park_border", "boulder_a", "boulder_b", "boulder_c", "weedreed", "lifeguard", "groyne", "swings", "climber", "namepost", "tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "cafeset"]
+const FAR := ["park_fir", "park_border", "boulder_a", "boulder_c", "weedreed", "lifeguard", "groyne", "swings", "climber", "namepost", "tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "cafeset"]
 
 
 static func _pane(tint: Color) -> StandardMaterial3D:
@@ -3535,9 +3539,10 @@ func _batch(kind: String, xs: Array) -> Array:
 			# draw every one of them again. Both copies share the one MultiMesh.
 			mmi.visibility_range_begin = TREE_SHADOW
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			W.props.append(mmi)
+			if kind in SCATTERED: mmi.visibility_range_end = SCATTERED_END
+			else: W.props.append(mmi)
 			# beyond TREE_SHADOW a detailed kind draws a simplified mesh (world.gd _far_prop)
-			if _cell_now != null: _far_copies[_cell_now] = mmi
+			if _cell_now != null and not kind in SCATTERED: _far_copies[_cell_now] = mmi
 			var far: Mesh = _lighter(kind, mesh)
 			if far != null:
 				var fmm: MultiMesh = W._twin(mm, far, buf)
@@ -3554,7 +3559,7 @@ func _batch(kind: String, xs: Array) -> Array:
 				near_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				for from: float in [0.0, FURN_NEAR]:
 					var light := _stand_in(mmi.multimesh, c, from, TREE_SHADOW if from > 0.0 else FURN_NEAR)
-					if from > 0.0: light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+					if from > 0.0: light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if not kind in LOW else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					out.append(light)
 			elif far != null and kind in LIFE_CARS:
 				# A parked car is up to 6,000 triangles, and was drawn again with them into each of the sun's shadow layers: a copy made for
@@ -3577,7 +3582,7 @@ func _batch(kind: String, xs: Array) -> Array:
 			if kind in ["manhole", "grassmat", "steam", "lawnedge"]:
 				mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			mmi.visibility_range_end = SMALL_RANGE if kind != "lawnedge" else FURN_NEAR
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind in ["manhole", "steam", "lawnedge"] else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind in ["manhole", "steam", "lawnedge", "weeddune", "driftwood", "quayladder", "lifebuoy"] else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			near_props.append(mmi)
 			# a detailed piece (some are 43,000 triangles) whole only inside FURN_NEAR, simplified to SMALL_RANGE
 			var ffar: Mesh = _lighter(kind, mesh)

@@ -2849,10 +2849,10 @@ def springer():
 
 
 def boulders():
-    """three weathered rocks about a metre across, faceted, darker and weedy where the tide wets them"""
+    """two weathered rocks about a metre across, faceted, darker and weedy where the tide wets them"""
     import random
     from mathutils import Vector, noise
-    for v, (seed, sx, sy, sz) in zip("abc", ((3, 0.78, 0.58, 0.5), (17, 0.55, 0.62, 0.62), (29, 0.95, 0.5, 0.36))):
+    for v, (seed, sx, sy, sz) in zip("ac", ((3, 0.78, 0.58, 0.5), (29, 0.95, 0.5, 0.36))):
         for far in (False, True):
             rng = random.Random(seed)
             reset()

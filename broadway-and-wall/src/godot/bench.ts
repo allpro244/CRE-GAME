@@ -20,6 +20,7 @@ import { useStore } from "@/state/store";
 import { riseNow, riseSubscribe } from "@/state/cityRise";
 import { DECIDE, runClicks } from "./benchClicks";
 import { ifaceTotals } from "@/iface/runtime";
+import { hasCuts } from "@/state/saves";
 
 const P = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
 export const BENCH = P.get("bench") === "1";
@@ -93,6 +94,8 @@ function waitFor(f: (m: Msg) => boolean, maxMs: number): Promise<Msg | null> {
 
 // the page's own frames and long tasks: is the panel layer frozen?
 let rafLast = 0, rafMax = 0, rafN = 0;
+/** [K] What is kept of the long game's time for saving it and opening it: a year-30 Great City takes 7 s of the two in the cloud. */
+const WAITS_MS = 20000;
 const longTasks: { s: number; d: number }[] = [];
 function watchPage(): void {
   const tick = () => { const n = performance.now(); if (rafLast) rafMax = Math.max(rafMax, n - rafLast); rafLast = n; rafN++; requestAnimationFrame(tick); };
@@ -266,9 +269,9 @@ async function script(send: (m: object) => void): Promise<void> {
     say(`start: ${cfg.town} / ${cfg.size} / ${cfg.dev}, seed ${cfg.seed}, run seed ${cfg.runSeed}, rust ${cfg.rust}`);
     const startup = await seg("startup", async () => {
       const t0 = performance.now();
-      let tCity = 0, tBuilt = 0;
+      let tCity = 0, tDealt = 0, tBuilt = 0;
       const built = waitFor((m) => m.t === "bench-built", 30 * 60000).then((m) => { tBuilt = performance.now() - t0; return m; });
-      const unsub = riseSubscribe(() => { if (!tCity && riseNow().cut) tCity = performance.now() - t0; });
+      const unsub = riseSubscribe(() => { if (!tCity && riseNow().cut) tCity = performance.now() - t0; if (!tDealt && riseNow().dealt === 1) tDealt = performance.now() - t0; });
       // (the click test buys fifty buildings: a sandbox firm with the cash for them, in the same town and economy)
       const rich = one || cfg.cam === "clicks";
       await st().startRun(cfg.town, cfg.size as never, cfg.dev as never, rich ? 5_000_000_000 : undefined, rich ? { sandbox: true } : {}, cfg.seed);
@@ -283,7 +286,7 @@ async function script(send: (m: object) => void): Promise<void> {
       for (let i = 0; i < 60; i++) await frame();
       const g = st().game;
       return {
-        break_ground_to_town_ms: Math.round(tCity), break_ground_to_playing_ms: Math.round(tPlaying),
+        break_ground_to_town_ms: Math.round(tCity), break_ground_to_dealt_ms: Math.round(tDealt), break_ground_to_playing_ms: Math.round(tPlaying),
         break_ground_to_city_built_ms: Math.round(tBuilt), godot_city_build_ms: b?.ms ?? null,
         break_ground_to_playable_ms: Math.round(performance.now() - t0), load_error: st().loadError,
         lots: st().parcels ? Object.keys(st().parcels!).length : 0, start_month: g?.month ?? null,
@@ -368,6 +371,8 @@ async function script(send: (m: object) => void): Promise<void> {
   // The clicks' game played on, fifty buildings owned: a year with the Build desk open on an empty lot, then as far
   // towards year 40 as the time goes. Its average is the one the speed of a long game is judged by.
   const playLong = async (until: number) => {
+    // (the last of its time is for saving and opening that game: the part is no longer for it)
+    until -= WAITS_MS;
     const empty = () => Object.keys(st().game?.holdings ?? {}).find((b) => st().parcels?.[b]?.class === "land" && !st().game?.developments[b]);
     const ready = async () => {
       if (!empty()) {
@@ -384,6 +389,27 @@ async function script(send: (m: object) => void): Promise<void> {
     };
     await playMonths(until, { count: 12, skip: false, into: "desk", ready, asFar: true });
     await playMonths(until, { count: Math.max(12, 480 - st().game!.month), skip: false, into: "long", asFar: true });
+    await waits();
+  };
+  // Saving the long game under a name, and opening it again over itself, from the call to the frame with its line in.
+  // The save's share of the page is in its `page`, and what the city's frames did meanwhile in its `godot`.
+  const waits = async () => {
+    const slot = "Benchmark", month = st().game?.month;
+    out.save = await seg("save", async () => {
+      const t0 = performance.now(), saved = await st().saveTo(slot);
+      await frame();
+      return { ms: Math.round(performance.now() - t0), month, saved, error: saved ? undefined : st().toast?.text };
+    });
+    // (a game that has cut lots opens on a page of its own, which would end the benchmark)
+    if ((out.save as { saved?: boolean }).saved && !hasCuts(st().game)) {
+      out.load = await seg("load", async () => {
+        const t0 = performance.now(), was = st().game;
+        await st().loadFrom(slot);
+        await frame();
+        return { ms: Math.round(performance.now() - t0), month: st().game?.month, opened: st().game !== was };
+      });
+    }
+    await st().dropSave(slot);
   };
 
   // ---------------------------------------------------------------- 2. the camera

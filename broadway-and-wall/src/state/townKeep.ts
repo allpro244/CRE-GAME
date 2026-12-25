@@ -13,6 +13,7 @@
 import type { Adjacency, ParcelTable } from "@/data/types";
 import type { GameState } from "@/shared/engineTypes";
 import type { GeneratedCity } from "@/citygen/index.mjs";
+import { normalizeParcels } from "@/shared/parcels";
 
 export interface TownKeep { lots: Uint32Array; maths?: Uint8Array }
 
@@ -29,6 +30,14 @@ export function lotPrints(parcels: ParcelTable, adjacency: Adjacency): Uint32Arr
     out[n++] = h >>> 0;
   }
   return out;
+}
+/** A town just cut, as a game takes it. */
+export function finishTown(built: GeneratedCity): GeneratedCity {
+  // Any record the pipeline still files as "mixed" becomes its dominant use
+  // plus an explicit mix, once, at the door. In place: built.parcels is the table.
+  normalizeParcels(built.parcels as ParcelTable);
+  built.lotPrints = lotPrints(built.parcels as ParcelTable, built.adjacency as Adjacency);
+  return built;
 }
 /** The lots of `now` that are not as they were kept. Null: none. */
 export function lotsChanged(was: Uint32Array, now: Uint32Array, bbls: string[]): { changed: string[]; of: number } | null {

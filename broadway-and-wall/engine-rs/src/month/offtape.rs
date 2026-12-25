@@ -359,7 +359,7 @@ pub fn list_forced_exit(s: &mut GameState, p: &P, ri: usize, rec: &ParcelRecord,
     let town = Town::new(s, p);
     let terms = town.read(s, |lp, recs, lot_for| {
         let r = &s.rivals[ri];
-        let grade = super::mark::asset_grade(r, rec);
+        let grade = super::mark::asset_grade(s, r, rec);
         let v = super::appraise::conveyed_value(s, lp, rec, false, Some(grade));
         let lot = lot_for(rec);
         if reason == ListingReason::Voluntary { super::seller::voluntary_terms(s, lp, recs, r, rec, bbl, v, lot.as_ref()) }

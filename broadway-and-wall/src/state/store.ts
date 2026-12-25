@@ -31,7 +31,7 @@ import { listPortfolio, repricePortfolio, counterPortfolio, acceptPortfolioBid, 
 import { buyPortfolio, offerStreetBook, acceptStreetBook } from "@/iface/gen/portfoliosale";
 import { offerTakePrivate } from "@/iface/gen/takeprivate";
 import { contestLandmark } from "@/iface/gen/zoning";
-import { refinance, buyRateCap, payOffLoan, paydownLoan, placeMezz } from "@/iface/gen/debt";
+import { refinance, buyRateCap, payOffLoan, payOffMezz, paydownLoan, placeMezz } from "@/iface/gen/debt";
 import { sellLandLeaseBack, buyLandBack } from "@/iface/gen/leasehold";
 import { buyOutPartner } from "@/iface/gen/jv";
 import { drawLoc, locLimit, locRate, repayLoc } from "@/iface/gen/credit";
@@ -60,7 +60,7 @@ import { cityUp, offerCity, riseNow, setRise } from "@/state/cityRise";
 import { nativeNewGame, nativeNewGameOn, setupRead } from "@/state/nativeNewGame";
 import type { TownRequest } from "@/state/townWorker";
 import { dropNativeGuess, monthOffThread, primeAhead, spanOffThread } from "@/state/simClient";
-import { benchRunSeed } from "@/godot/bench";
+import { BENCH, benchRunSeed } from "@/godot/bench";
 import { actionWaiting, runAction as dispatchAction, runEach, sayUnanswered, type Each } from "@/state/nativeActions";
 import { holdReadsForMonth, pendingNativeReads, settleReads } from "@/state/nativeReads";
 import { withReadStatus } from "@/iface/runtime";
@@ -452,6 +452,7 @@ interface AppState {
   placeMezz: (bbl: string) => void;
   /** Retire a mortgage with cash (and the line if needed) — balance + prepay penalty. */
   payOffLoan: (bbl: string) => void;
+  payOffMezz: (bbl: string) => void;
   paydownLoan: (bbl: string, amount: number) => void;
   sellLandLeaseBack: (bbl: string) => void;
   buyOutPartner: (bbl: string) => void;
@@ -2223,6 +2224,16 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
+  payOffMezz: async (bbl) => {
+    const { game, parcels } = get();
+    if (!game || !parcels) return;
+    const r = await runNow(payOffMezz, [game, parcels, bbl]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(`Mezzanine loan on ${addressOf(bbl)} repaid for ${usdShort(Math.abs(moved(game, r.s, bbl)))}.`);
+    void persist(r.s);
+  },
+
   recapBuyout: async (bbl) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
@@ -3265,6 +3276,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         // and the town on screen is not lot for lot the one the save kept
         || (game && !sameLots(peek.town, townOf(game)))
       )) {
+        // (a new page would start the benchmark over, on top of its results)
+        if (BENCH) { toast("That save needs its city built again.", "err"); return; }
         toast(`Loading ${slotName(slot)}. Rebuilding its city first.`);
         try {
           sessionStorage.setItem(RESUME_FLAG, "1");

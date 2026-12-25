@@ -276,7 +276,11 @@ fn answer_read(name: &str, s: &mut GameState, args: &str) -> Result<String, Stri
     UNPORTED.with(|u| *u.borrow_mut() = None);
     let args: Vec<Value> = match serde_json::from_str::<Value>(args).map_err(|e| format!("args: {e}"))? { Value::Array(a) => a, Value::Null => Vec::new(), v => vec![v] };
     crate::month::credit::loc_memo_clear();
-    let Some(o) = crate::month::fund::acting(|| RUNS.iter().find_map(|run| run(name, s, &args))) else { return Err(format!("no action {name} in Rust")) };
+    // (a tenant's shopping marks a trade it meets for the first time, tenantBooks.ts rentCapacity: a month's to do, not a screen's)
+    let marks = s.econ.revAnchor.clone();
+    let o = crate::month::fund::acting(|| RUNS.iter().find_map(|run| run(name, s, &args)));
+    s.econ.revAnchor = marks;
+    let Some(o) = o else { return Err(format!("no action {name} in Rust")) };
     if let Some(why) = UNPORTED.with(|u| u.borrow_mut().take()) { return Err(format!("{name}: {why} is not in Rust yet")); }
     Ok(encode_answer(o))
 }

@@ -185,7 +185,7 @@ interface AppState {
   /** Step back to the previous room and deed. No-op with nowhere to go. */
   goBack: () => void;
   /** `attnKey`: an attentionItems key — clicking the toast opens it via openAttention. */
-  toast: { text: string; kind: "ok" | "err" | "critical"; at: number; attnKey?: string; yearReview?: boolean } | null;
+  toast: { text: string; kind: "ok" | "err" | "critical"; at: number; attnKey?: string; yearReview?: boolean; /** The lines still up are of a game just left: this one stands alone. */ alone?: boolean } | null;
   /** Command palette (Cmd/Ctrl-K). View flag only — never part of the save. */
   paletteOpen: boolean;
   setPaletteOpen: (v: boolean) => void;
@@ -1470,6 +1470,12 @@ async function gameAfter(fn: (...a: any[]) => GameState, args: unknown[]): Promi
   return null;
 }
 
+/** What a game has told and shown and the save does not hold: none of it is true of another game opened over it. */
+const NOTHING_SAID = {
+  navBack: [], pageJump: null, propertyTab: null, fileFrom: null, loiFocusId: null, autoplay: 0,
+  exitCards: [], fundCard: false, deliveryCeremony: null, deliveriesWaiting: [], moneyCards: [], monthNotes: [],
+  milestoneFlash: null, goalCard: null, yearReviewY: null, yearReviewOpen: false,
+} satisfies Partial<AppState>;
 let mapOnlyBeforePhoto = false;
 export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   parcels: null,
@@ -3274,9 +3280,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       // docket snoozes go with it: they are absolute months, and a snooze set
       // at month 100 would sit on a loaded month-50 save for four game years.
       lastReadings.clear();
-      set({ game: saved, selectedBBL: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [] });
+      set({ game: saved, selectedBBL: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [], ...NOTHING_SAID });
       unsaid = null;
-      set({ exitCards: [], fundCard: false, deliveryCeremony: null, deliveriesWaiting: [] });   // (they are of the game left)
+      saidLines(monthLines());
+      tierFlashed.clear();
       said.seed = undefined;   // (an earlier month of the same game: its years are told again)
       // THE BRANCH NOT TAKEN. Rewind points later than the month just loaded
       // belong to a run that no longer exists; the next game-over card must not
@@ -3289,7 +3296,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
           if (m.slot.startsWith(pre) && m.month > saved.month) await deleteSave(m.slot);
         }
       })().catch(() => {});
-      toast(`Loaded ${slotName(slot)}, ${monthLabel(saved.month)}.`);
+      set({ toast: { text: `Loaded ${slotName(slot)}, ${monthLabel(saved.month)}.`, kind: "ok", at: Date.now(), alone: true } });
     } finally { opening = false; }
   },
 

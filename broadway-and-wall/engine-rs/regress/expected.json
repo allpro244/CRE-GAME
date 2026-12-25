@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "837ee8700ba43dc4",
+  "fnv": "3b5d256b6fc78e71",
   "month": 1,
   "cash": 2505701,
-  "why": "#2018: a business too small for a cut suite opens where a small shop or office stands empty"
+  "why": "#2029: the going rent is read off renewals as well as new leases"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "043a67f0ea623413",
+  "fnv": "85d1432f24bc30c4",
   "month": 13,
   "cash": 1856760.018202153,
-  "why": "#2018: a business too small for a cut suite opens where a small shop or office stands empty"
+  "why": "#2029: the going rent is read off renewals as well as new leases"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "70515c35f4300947",
+  "fnv": "e58e348adcb771cf",
   "month": 61,
   "cash": 1978057.8807033922,
-  "why": "#2018: a business too small for a cut suite opens where a small shop or office stands empty"
+  "why": "#2029: the going rent is read off renewals as well as new leases"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "ee3c01695dda128a",
+  "fnv": "ab6dccf5d03e26a7",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2018: a business too small for a cut suite opens where a small shop or office stands empty"
+  "why": "#2029: the going rent is read off renewals as well as new leases"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "88d9019d55f1b433",
+  "fnv": "97ad84c602d9d71f",
   "month": 240,
-  "cash": 137929.68396876563,
-  "why": "#2018: a business too small for a cut suite opens where a small shop or office stands empty"
+  "cash": 137931.60047304194,
+  "why": "#2029: the going rent is read off renewals as well as new leases"
  }
 }

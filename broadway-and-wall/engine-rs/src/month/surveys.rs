@@ -125,6 +125,7 @@ pub fn note_unlet(s: &mut GameState, k: &str, got: &[Indication]) {
 }
 
 /// The buildings of a class the brokers ask about in a quarter.
+// [M: how many are asked, the number the quarterly survey has always used]
 pub const SURVEY_A_QUARTER: f64 = 6.0;
 /// propmarket.ts tickBrokerSurvey: every class, each on its own month of the quarter, six indications at half weight.
 pub fn tick_broker_survey(s: &mut GameState, p: &JsMap<ParcelRecord>) {

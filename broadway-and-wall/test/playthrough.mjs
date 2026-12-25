@@ -42,7 +42,10 @@ function scanNaN(v, path, out, depth = 0) {
     if (k === "rng" || k === "streams" || k === "news" || k === "hist") continue;
     // A household's taste is NaN until it is drawn — the sentinel is the design
     // (households.ts FIELD_DEFAULT), not a fault.
-    if (k === "taste" && path === "g.households.a") continue;
+    // (and so its savings buffer, its likelihood of owning and its older-flat taste: households.rs new row, long-game-checks.mjs)
+    if (["taste", "tasteB", "bufM", "own"].includes(k) && path === "g.households.a") continue;
+    // an approached owner answers in its own time: that talk has no last month
+    if (k === "T" && x === Infinity && v.clock === "owner") continue;
     scanNaN(x, path ? `${path}.${k}` : k, out, depth + 1);
   }
 }

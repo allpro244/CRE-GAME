@@ -25,6 +25,7 @@ const q=(a,p)=>{const b=[...a].sort((x,y)=>x-y);return b[Math.floor(p*(b.length-
 const corr=(a,b)=>{const m=(x)=>x.reduce((p,c)=>p+c,0)/x.length;const ma=m(a),mb=m(b);
   let n=0,da=0,db=0;for(let i=0;i<a.length;i++){n+=(a[i]-ma)*(b[i]-mb);da+=(a[i]-ma)**2;db+=(b[i]-mb)**2;}
   return n/Math.sqrt(da*db);};
+let bad=0;
 console.log(`\nDEMAND SHAPE — ${N} generated islands\n`);
 console.log("  seed    peaks(R=250m)   corr(demand, -dist to best point)   top-decile clusters   median  p90  ≥45   ≥70   peak district");
 for(let i=0;i<N;i++){
@@ -41,7 +42,7 @@ for(let i=0;i<N;i++){
   const lat0=raw.length?raw.reduce((a,b)=>a+b.lat,0)/raw.length:0;
   const MPD=111_320; // metres per degree of latitude
   const pts=raw.map(p=>({x:p.lon*MPD*Math.cos(lat0*Math.PI/180), y:p.lat*MPD, d:p.d}));
-  if(!pts.length){console.log(`  seed ${seed}: no centroids on parcel records`);continue;}
+  if(!pts.length){console.log(`  seed ${seed}: no centroids on parcel records`);bad++;continue;}
   // local maxima: a point higher than everything within R
   const R=250, R2=R*R;
   let peaks=0;
@@ -66,7 +67,13 @@ for(let i=0;i<N;i++){
   for(const h of hot) if(!cl.some(z=>(z.x-h.x)**2+(z.y-h.y)**2<(400*400))) cl.push(h);
   const peakName = raw.reduce((a,b)=>a.d>b.d?a:b).district || "—";
   const share = (cut) => (dd.filter((x)=>x>=cut).length/dd.length*100).toFixed(0)+"%";
+  // One hill: distance from the best address explains nearly all of a town's demand (r of 0.9 is four fifths of it), or
+  // the town has a single peak and a single hot spot.
+  const r=corr(dd,dist), one=!(r<0.9)||(pk.length<2&&cl.length<2);
+  if(one) bad++;
   console.log(`  ${String(seed).slice(0,9).padStart(9)} ${String(pk.length).padStart(12)} ${corr(dd,dist).toFixed(3).padStart(32)} ${String(cl.length).padStart(20)} ${String(q(dd,0.5)).padStart(8)} ${String(q(dd,0.9)).padStart(4)}  ${share(45).padStart(4)}  ${share(70).padStart(4)}   ${peakName}`);
 }
 console.log("\n  A city of neighbourhoods has several separated peaks and a WEAK correlation");
-console.log("  with distance-to-the-single-best-point. One hill has r near -1 and one cluster.");
+console.log("  with distance-to-the-single-best-point. One hill has r near 1 and one cluster.");
+console.log(bad?`\nFAIL  ${bad} of ${N} towns are one hill`:`\nPASS  none of ${N} towns is one hill`);
+process.exit(bad?1:0);

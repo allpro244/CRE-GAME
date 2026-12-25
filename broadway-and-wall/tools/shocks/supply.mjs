@@ -18,14 +18,16 @@ const builtSf = (g, E, k) => E.classStock(g)[k].sf;
 let NEW = [];
 const near = (g, list) => list.includes(g.month - AT);
 
-function boom(k) {
+/** `up`: the feet added, as a share of the class's stock (50: Houston's offices in the 1980s; 25: a wave like Austin's flats, 2021-24) */
+function boom(k, up = 0.5) {
+  const id = `supply-${k}-up${Math.round(100 * up)}`;
   return {
-    id: `supply-${k}-up50`, group: "supply", title: `+50% ${LABEL[k]} stock overnight`,
-    what: `Half as much ${LABEL[k]} again, finished and empty, on the town's vacant lots (none with a job already on it), best-located lots first, as a boom builds, each at its lot's legal envelope, the last only as tall as the target needs. Unowned, leasing up through the street like any delivery.`,
+    id, group: "supply", title: `+${Math.round(100 * up)}% ${LABEL[k]} stock overnight`,
+    what: `${Math.round(100 * up)}% more ${LABEL[k]}, finished and empty, on the town's vacant lots (none with a job already on it), best-located lots first, as a boom builds, each at its lot's legal envelope, the last only as tall as the target needs. Unowned, leasing up through the street like any delivery.`,
     sources: "Houston office 1983-87: vacancy to ~30%, effective rents roughly halved, a decade to absorb (Wheaton & Torto); real rent growth ≈ −2 to −3%/yr per point of vacancy over normal (Wheaton-Torto 1988); starts stop until vacancy recovers; values fall more than rents.",
     inject(g, city, i, ctx, E) {
       if (i !== 0) return;
-      const target = 0.5 * (g.econ.stock?.[k] ?? 0);
+      const target = up * (g.econ.stock?.[k] ?? 0);
       const lots = E.vacantSites(g, k).filter((r) => !r.job && !r.civic && r.gross > 2000).sort((a, b) => b.demand - a.demand);
       const yb = START_YEAR + Math.floor(g.month / 12);
       let added = 0, n = 0;
@@ -40,7 +42,7 @@ function boom(k) {
         added += sf; n++;
       }
       E.addStock(g, k, added);
-      ctx.notes.push(`${n} buildings, ${(added / 1e6).toFixed(2)}M sf rentable = ${(100 * added / Math.max(1, target) / 2).toFixed(0)}% of the stock (target 50%)${added < 0.9 * target ? " — the town ran out of buildable lots" : ""}`);
+      ctx.notes.push(`${n} buildings, ${(added / 1e6).toFixed(2)}M sf rentable = ${(100 * up * added / Math.max(1, target)).toFixed(0)}% of the stock (target ${Math.round(100 * up)}%)${added < 0.9 * target ? " — the town ran out of buildable lots" : ""}`);
     },
     probes: {
       built: (g, city, E) => (near(g, [0, 1, 60]) ? builtSf(g, E, k) : NaN),
@@ -57,26 +59,26 @@ function boom(k) {
       },
     },
     land(c, t) {
-      const p = `supply-${k}-up50.built`;
+      const p = `${id}.built`;
       // the feet standing on the lots, added, as a share of the class's stock (buildings of the class
       // alone undercount a class whose stock includes mixed buildings' floors: apartments)
       const add = (t[1].probe[p] - c[1].probe[p]) / c[1].stock[k], s1 = t[1].stock[k] / c[1].stock[k];
-      return { ok: add >= 0.45 && s1 >= 1.45, msg: `buildings +${(100 * add).toFixed(0)}% of the stock, econ.stock ×${s1.toFixed(2)} at +1 month` };
+      return { ok: add >= 0.9 * up && s1 >= 1 + 0.9 * up, msg: `buildings +${(100 * add).toFixed(0)}% of the stock, econ.stock ×${s1.toFixed(2)} at +1 month` };
     },
     hold(c, t) {
-      const p = `supply-${k}-up50.built`;
+      const p = `${id}.built`;
       const add = (t[60]?.probe[p] - c[60]?.probe[p]) / c[60]?.stock[k];
       // informational: the shock landed at +1; what stands at +5 years is the market's answer (graded below)
       // the new buildings themselves, tracked by lot (audit probe 2026-11-05, seed 11: 0% of 4.43M sf gone in five
       // years, while econ.stock read +28-32% — it carries off-map stock — and old office converted at 5.9% against 1.8%)
-      const q = `supply-${k}-up50.newStanding`, s5 = t[60]?.probe[q], s10 = t[120]?.probe[q];
+      const q = `${id}.newStanding`, s5 = t[60]?.probe[q], s10 = t[120]?.probe[q];
       const pct = (x) => (Number.isFinite(x) ? (100 * x).toFixed(0) + "%" : "—");
       return { ok: true, msg: `buildings +${Number.isFinite(add) ? (100 * add).toFixed(0) : "—"}% of the stock at +5 years; of the new buildings, ${pct(s5)} still standing at +5 years and ${pct(s10)} at +10` };
     },
     expect: [
-      { obs: `vac.${k}`, unit: "pp", win: "impact", sign: +1, lo: 10, hi: 35, label: `${LABEL[k]} vacancy`, want: "+10 to +35pp (day one is about +30pp)" },
+      { obs: `vac.${k}`, unit: "pp", win: "impact", sign: +1, lo: 20 * up, hi: 70 * up, label: `${LABEL[k]} vacancy`, want: "up by 20-70% of the feet added (day one: about 60-70%)" },
       { obs: `vac.${k}`, unit: "pp", win: "late", sign: +1, lo: 0, hi: 20, label: `${LABEL[k]} vacancy, years 8-15`, want: "smaller than the impact: absorbing (0 to +20pp)" },
-      { obs: `eff.${k}`, unit: "rel", win: "impact", sign: -1, lo: -0.5, hi: -0.08, label: `${LABEL[k]} effective rent`, want: "falls 8-50%", trace: "rent rule for the class (streetRolls.ts / tenantMarket.ts)" },
+      { obs: `eff.${k}`, unit: "rel", win: "impact", sign: -1, lo: -up, hi: -0.16 * up, label: `${LABEL[k]} effective rent`, want: "falls by 0.16-1 times the feet added", trace: "rent rule for the class (streetRolls.ts / tenantMarket.ts)" },
       { obs: `val.${k}`, unit: "rel", win: "impact", sign: -1, lo: -0.6, hi: -0.1, label: `${LABEL[k]} values (existing buildings)`, want: "fall 10-60%, more than rents" },
       { obs: `starts.${k}`, unit: "rel", win: "mid", sign: -1, lo: -1, hi: -0.5, tiny: 0.1, label: `${LABEL[k]} starts, years 3-8`, want: "near zero: −50 to −100%", trace: "builders' pro formas (dev.ts developerLook)" },
       // the same answer on the stock's scale, which reads where the control itself builds next to nothing (tools/shocks.mjs MIN_EVENTS):
@@ -137,4 +139,4 @@ function loss(k) {
   };
 }
 
-export const SHOCKS = CLASSES.flatMap((k) => [boom(k), loss(k)]);
+export const SHOCKS = [...CLASSES.flatMap((k) => [boom(k), loss(k)]), boom("office", 0.25), boom("multifamily", 0.25)];

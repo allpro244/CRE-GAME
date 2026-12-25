@@ -93,6 +93,67 @@ const ratesUp = {
   ],
 };
 
+// ------------------------------------------------------------------ 3a2
+// The same step the other way: the committee held 3 points under the twin's path, and no lower than the floor central
+// banks met in 2009-15 and 2020 (US fed funds 0-0.25%).
+const DOWN = "capital-rates-down300";
+const RATE_FLOOR = 0.25;
+const ratesDown = {
+  id: DOWN, group: "capital", title: "Rates -300bp, held",
+  what: `The central bank's policy rate capped, before and inside every month, at the CONTROL twin's rate that month less 3 points, and never under ${RATE_FLOOR}%.`,
+  sources: "2001-03: fed funds 6.5% to 1%, US apartment and office cap rates down about 1-2 points over 2001-06; 2019-21: the ten-year -1.5 to -2 points, 2021 the record year for US deals (MSCI RCA); starts up after 1-2 years.",
+  needsControl: true,
+  inject(g, city, i, ctx) {
+    const n = g.econ.nat, twin = ctx.ctrl?.[i]?.policy;
+    if (!n || !Number.isFinite(twin)) return;
+    const cap = Math.max(RATE_FLOOR, twin - 3);
+    if (i === 0) ctx.notes.push(`policy ${n.policy.toFixed(2)}% capped at the control's rate - 3 (${cap.toFixed(2)}% at the shock)`);
+    if (n.policy > cap) n.policy = cap;
+    n.policyHold = { hi: cap };
+  },
+  probes: probesFor(),
+  land(c, t) {
+    const d1 = at(t, 1, DOWN, "pol") - at(c, 1, DOWN, "pol"), t1 = at(t, 1, DOWN, "ten") - at(c, 1, DOWN, "ten");
+    return { ok: (d1 <= -0.025 || at(t, 1, DOWN, "pol") <= RATE_FLOOR / 100 + 1e-6) && t1 < 0, msg: `policy ${bp(d1)} and ten-year ${bp(t1)} at +1 month` };
+  },
+  hold(c, t) {
+    const avg = meanGap(c, t, DOWN, "pol", 1, 60), ten = meanGap(c, t, DOWN, "ten", 1, 60);
+    return { ok: avg <= -0.015, msg: `policy ${bp(avg)} averaged over years 0-5; ten-year ${bp(ten)}` };
+  },
+  expect: [
+    { obs: `probe.${DOWN}.ten`, unit: "pp", win: "impact", sign: -1, lo: -2.5, hi: -0.75, label: "ten-year (loan index)", want: "-0.75 to -2.5 points" },
+    ...["office", "multifamily"].map((k) => ({ obs: `probe.${DOWN}.cap_${k}`, unit: "pp", win: "impact", sign: -1, lo: -2.0, hi: -0.3, label: `${LABEL[k]} cap rate`, want: "-30 to -200bp over 1-3 years" })),
+    { obs: "val.office", unit: "rel", win: "impact", sign: +1, lo: 0.05, hi: 0.45, label: "office values", want: "rise 5-45%" },
+    { obs: "val.multifamily", unit: "rel", win: "impact", sign: +1, lo: 0.05, hi: 0.40, label: "apartment values", want: "rise 5-40%" },
+    { obs: `probe.${DOWN}.trades`, unit: "rel", win: "impact", sign: +1, lo: 0.1, hi: 1.0, tiny: 0.05, label: "deal volume (sales a month)", want: "rises 10-100%" },
+    { obs: `probe.${DOWN}.starts`, unit: "rel", win: "mid", sign: +1, lo: 0.1, hi: 1.5, tiny: 0.05, label: "starts, all classes, years 3-8", want: "rise" },
+  ],
+  charts: [
+    { title: "policy rate and ten-year, %", obs: `probe.${DOWN}.ten`, scale: 100 },
+    { title: "office values (sample)", obs: "val.office" },
+  ],
+};
+
+// ------------------------------------------------------------------ 3a3
+// THE SAME TWO STEPS, BELIEVED. In the two above the bond market expects the committee's own rule back within months
+// (nation.rs expected_policy_avg), so the ten-year hardly moves and little reaches property. Here its long-run anchor
+// (`econ.nat.endShift`, points) steps with the policy rate, so loans reprice, and what follows is property's own answer.
+const believed = (base, id, pts) => ({
+  ...base, id, title: `${base.title}, and the bond market believes it`,
+  what: `${base.what} The bond market's long-run anchor (econ.nat.endShift) steps ${pts} points at the shock too, so the ten-year moves with it.`,
+  inject(g, city, i, ctx) {
+    if (i === 0 && g.econ.nat) g.econ.nat.endShift = (g.econ.nat.endShift ?? 0) + pts;
+    base.inject(g, city, i, ctx);
+  },
+  probes: {},   // the base shock's, recorded in every run
+  land(c, t) {
+    const r = base.land(c, t), d = at(t, 12, base.id, "ten") - at(c, 12, base.id, "ten");
+    return { ok: r.ok && Math.sign(d) === Math.sign(pts) && Math.abs(d) >= 0.01, msg: `${r.msg}; ten-year ${bp(d)} at +1 year` };
+  },
+});
+const ratesUpBelieved = believed(ratesUp, "capital-rates-up300-believed", 3);
+const ratesDownBelieved = believed(ratesDown, "capital-rates-down300-believed", -3);
+
 // ------------------------------------------------------------------ 3b
 const EASY = "capital-rates-easy10y";
 const ZERO_RATE = 0.25, ZERO_M = 120;
@@ -250,18 +311,21 @@ const crunch = {
 
 // ------------------------------------------------------------------ 3d
 const WAVE = "capital-foreign-wave";
-const WAVE_DEPTH = -1.5, WAVE_SHARE = 0.10;   // the top of startCapitalWave's range: depth −(0.8 + 0.7), share 0.03 + 0.07
+const WAVE_LEN = 36, WAVE_SHARE = 0.10;   // the top of start_capital_wave's range: share 0.03 + 0.07
 const waveFunds = (g) => (g.rivals ?? []).filter((r) => r.wave);
 const wave = {
   id: WAVE, group: "capital", title: "Foreign capital wave, high end",
-  what: `The capital-wave swan's state set directly, as blackswans.ts startCapitalWave sets it, with its one draw fixed at the top of its range: econ.capWave = { phase "in", 36 months, depth ${WAVE_DEPTH}, share ${WAVE_SHARE} } — money abroad worth 10% of the street's book, which rivals.ts tickForeignMoney raises as named foreign funds (one first close a month, cash, no buildings) and which reaches prices only through what they bid. (startCapitalWave itself draws its depth from the shock stream, so it is not called.) From there the swan runs its own life: hold 12-24 months, then the money goes home and the funds sell.`,
+  what: `Money abroad worth ${100 * WAVE_SHARE}% of what the town's firms own, raised over ${WAVE_LEN} months by firmentry.rs tick_foreign_money as named foreign funds (one first close a month, cash, no buildings), which then bid like any other firm. They stay when the raising ends.`,
   sources: "Japan 1985-91: Japanese investors held about 5-10% of US institutional commercial property at the peak, a third of downtown Los Angeles offices (Farrell 1993); trophy assets first; prices up with rents flat (caps compressed); reversal 1991-95 with heavy losses for late buyers.",
+  // THE MONEY WITHOUT THE EVENT. The swans are off (blackswans.rs BLACK_SWANS_OFF) and the month winds a wave down as
+  // soon as it is set, so the injector sets it again before each of its 36 months, with what has been raised carried
+  // over. The funds then buy as any founded firm does. When it ends they stay (wind_down: nobody calls them home).
   inject(g, city, i, ctx) {
-    if (i !== 0) return;
     const e = g.econ;
-    if (e.capWave) { ctx.notes.push(`a wave was already live at the snapshot (${e.capWave.phase}); not restarted`); return; }
-    e.capWave = { phase: "in", leftM: 36, len: 36, from: e.capitalWave ?? 0, to: WAVE_DEPTH, share: WAVE_SHARE };
-    (e.blackSwans ??= []).push({ m: g.month, kind: "wave", size: Math.round(-WAVE_DEPTH * 100), sf: 0, title: "foreign capital found the city" });
+    if (i > 0 && e.capWave) ctx.wave = { money: e.capWave.money, raised: e.capWave.raised };
+    if (i >= WAVE_LEN) { if (i === WAVE_LEN) delete e.capWave; return; }
+    e.capWave = { phase: "in", leftM: 36, len: 36, from: 0, to: 0, share: WAVE_SHARE, ...ctx.wave };
+    if (i !== 0) return;
     const aum = (g.rivals ?? []).filter((r) => !r.failedM && !r.goneM).reduce((a, r) => a + Math.max(0, r.aum ?? 0), 0);
     ctx.notes.push(`capWave set: phase in, 36 months, share ${WAVE_SHARE} of a street book of about $${(aum / 1e6).toFixed(0)}M`);
   },
@@ -291,7 +355,7 @@ const wave = {
     { obs: `probe.${WAVE}.cap_multifamily`, unit: "pp", win: "impact", sign: -1, lo: -1.5, hi: -0.1, label: "apartment cap rate", want: "compresses" },
     { obs: `probe.${WAVE}.trades`, unit: "rel", win: "impact", sign: +1, lo: 0.05, hi: 1.5, tiny: 0.05, label: "deal volume", want: "rises: the funds buy" },
     ...CLASSES.map((k) => ({ obs: `eff.${k}`, unit: "rel", win: "impact", sign: 0, hi: 0.05, label: `${LABEL[k]} effective rent`, want: "unchanged (within ±5%): rents moving is a miswiring" })),
-    { obs: "val.office", unit: "rel", win: "late", sign: 0, hi: 0.1, label: "office values, years 8-15", want: "back to the control (±10%) once the money has gone" },
+    { obs: "val.office", unit: "rel", win: "late", sign: 0, hi: 0.1, label: "office values, years 8-15", want: "back to the control (±10%) once the money is spent" },
   ],
   charts: [
     { title: "office cap rate, %", obs: `probe.${WAVE}.cap_office`, scale: 100 },
@@ -300,5 +364,4 @@ const wave = {
   ],
 };
 
-// `wave` is left out while the swans are off (blackswans.rs BLACK_SWANS_OFF): the month winds a wave down as soon as it is set.
-export const SHOCKS = [ratesUp, ratesZero, ratesEasy, crunch];
+export const SHOCKS = [ratesUp, ratesDown, ratesUpBelieved, ratesDownBelieved, ratesZero, ratesEasy, crunch, wave];

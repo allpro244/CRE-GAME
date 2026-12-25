@@ -4,6 +4,9 @@
 //   node tools/shocks.mjs --landing                          step 0: does each shock land (and hold)? short runs
 //   node tools/shocks.mjs --only supply-office-up50,rates-up300 --seeds 11 --jobs 4
 //   node tools/shocks.mjs --report <dir>                     re-grade saved runs, rewrite SHOCK_TESTS.md
+//   node tools/shocks.mjs --size giant --out <dir> --quiet   another size of town (hamlet, town, city, metro, giant); no report written
+//   ... --player                                             the player owns two buildings a class from the snapshot on, in both twins
+//   node tools/shock-paths.mjs <dir> [<dir> ...]             what moved, year by year, over every town in those folders
 //
 // A REPORT, NOT A GATE, but for --landing: the nightly fails when a shock does not
 // land or hold, for then its row below would say nothing. Same city, same seed, run twice: one copy shocked at
@@ -38,6 +41,7 @@ export const SETTLE_M = Number(process.env.SETTLE_M ?? 120);   // the shock land
 const HORIZON_M = Number(process.env.HORIZON_M ?? 180);        // fifteen years read after it
 const LANDING_M = 61;                                           // landing at +1, holding at +60
 const SAMPLE_ALL_BELOW = 120;   // a class this small is sampled whole (one building in nine is not a market)
+const SIZE = flag("size");      // the town's size (src/citygen/cities.mjs SIZES); by default the standard reference map, whatever the seed
 const LOT_PANEL_EVERY = 8;      // the lot panel for `lots`: every eighth parcel in bbl order, the same in both twins
 
 // ---------------------------------------------------------------- the shocks
@@ -94,10 +98,12 @@ function record(E, g, city, shocks, sample, capRead) {
     Object.assign(row.val, v.val); Object.assign(row.inc, v.inc); row.lots = v.lots;
   }
   row.cpi = e.cpi ?? 1; row.policy = e.nat?.policy; row.tenY = e.indexRate;
+  row.natU = e.nat?.unemp; row.heads = e.eco?.heads;
   row.jobs = e.jobs; row.pop = e.population; row.u = e.unemployment;
   row.land = e.landMkt; row.landIdx = e.landIdx; row.costIdx = e.costIdx;
   row.chargeOffs = sumLenders(g, (l) => l.chargeOffsTotal);
   row.bankFailed = (g.lenders ?? []).filter((l) => l.failedM !== undefined).length;
+  Object.assign(row, deals(g));
   row.listings = g.listings?.length ?? 0;
   row.distress = (g.listings ?? []).filter((l) => l.distress).length;
   // each shock's own probes, in every run, so a landing check can compare the twins
@@ -106,6 +112,65 @@ function record(E, g, city, shocks, sample, capRead) {
     try { row.probe[`${s.id}.${name}`] = fn(g, city, E); } catch { row.probe[`${s.id}.${name}`] = NaN; }
   }
   return row;
+}
+
+/** The month's deals and the health of those who made them, off the town's own records. */
+function deals(g) {
+  const out = { sales: 0, forced: 0, volume: 0, psf: {}, late: 0, book: 0, lent: 0, firms: 0, broke: 0, buildersBroke: 0, building: {} };
+  for (const k of CLASSES) out.building[k] = 0;
+  const px = {};
+  for (const t of g.salesTape ?? []) if (t.m === g.month) {
+    out.sales++; out.volume += t.price; if (t.d) out.forced++;
+    if (t.sf > 0) { const p = px[t.k] ??= [0, 0]; p[0] += t.price; p[1] += t.sf; }
+  }
+  for (const k in px) out.psf[k] = px[k][0] / px[k][1];
+  for (const book of [g.cityLoans, g.streetLoans]) for (const l of Object.values(book ?? {})) {
+    const b = l.balance * (l.share ?? 1);
+    out.book += b; if ((l.arrearsMs ?? 0) > 0) out.late += b;
+  }
+  for (const t of g.loanTape ?? []) if (t.m === g.month - 1) for (const x of Object.values(t.by)) out.lent += x;
+  for (const r of g.rivals ?? []) if (r.failedM === undefined) out.firms++; else if (r.endReason === "failed") out.broke++;
+  for (const b of g.builders ?? []) if (b.endReason === "folded") out.buildersBroke++;
+  for (const j of g.cityJobs ?? []) if (j.use in out.building && j.startM <= g.month) out.building[j.use] += j.sf;
+  return out;
+}
+
+// ---------------------------------------------------------------- the player's own buildings (--player)
+// DOES A SHOCK REACH THE PLAYER AS IT REACHES THE STREET? Two buildings a class, the middle ones of the value sample by
+// size, bought for cash at the street's read before the twins part, let by auto-lease and left alone.
+const PLAYER_EACH = 2;
+function playerBuys(E, g, city, sample) {
+  g.cash = 5e9; E.touched(g);
+  for (const k of CLASSES) {
+    const lots = sample[k].map((b) => [b, E.resolveRec(city.parcels, g, b)]).filter(([, r]) => r?.bldgArea > 0).sort((a, b) => a[1].bldgArea - b[1].bldgArea);
+    // outward from the middle, until enough of them sell
+    const order = lots.map((x, i) => [Math.abs(i - (lots.length - 1) / 2), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    let n = 0;
+    for (const [b, r] of order) {
+      if (n >= PLAYER_EACH) break;
+      const px = Math.round(E.assetValue(r, g.econ, "standard"));
+      const got = E.executePurchase(g, city.parcels, b, px, "cash", true, 1);
+      if (got.err || !got.s.holdings[b]) continue;
+      g = E.setAutoLease(got.s, city.parcels, b, true); n++;
+    }
+  }
+  return g;
+}
+/** The player's side of a month, by class: what the buildings are worth, earn and pay in tax, how full, and the best refinance offered. */
+function playerRow(E, g, city) {
+  const out = {};
+  for (const h of Object.values(g.holdings)) {
+    const r = E.resolveRec(city.parcels, g, h.bbl);
+    if (!(r?.bldgArea > 0)) continue;
+    const o = out[r.class] ??= { n: 0, val: 0, noi: 0, tax: 0, occ: 0, lend: 0, rate: 0 };
+    const q = E.refiQuotes(g, city.parcels, h.bbl), offers = q.quotes.filter((x) => x.available && x.maxProceeds > 0);
+    const best = offers.sort((a, b) => b.maxProceeds - a.maxProceeds)[0];
+    o.n++; o.val += E.ownedHoldingValue(g, city.parcels, h); o.noi += E.ownedHoldingNoiYr(g, city.parcels, h);
+    o.tax += E.propertyTaxYr(r, h, g.econ); o.occ += E.heldOccupancy(r, g.econ, h);
+    if (best && q.value > 0) { o.lend += best.maxProceeds / q.value; o.rate += best.ratePct; }
+  }
+  for (const o of Object.values(out)) for (const f of ["occ", "lend", "rate"]) o[f] /= o.n;
+  return out;
 }
 
 // a hash of the state as Rust holds it, ignoring nothing: the twins must agree to the byte before the shock
@@ -120,12 +185,14 @@ async function childRun() {
   const shock = id === "control" || id === "snapshot" ? null : shocks.find((s) => s.id === id);
   if (id !== "control" && id !== "snapshot" && !shock) throw new Error(`no shock ${id}`);
   const snapPath = join(out, `snap-${seed}.json`);
-  const city = makeCity("somewhere", 1);
+  // a named size is opened as the game opens it: its own map, the street plan every new town has, and the size told to newGame
+  const city = SIZE ? makeCity("somewhere", seed, { size: SIZE, streets: "natural" }) : makeCity("somewhere", 1);
   E.normalizeParcels(city.parcels);
   let g;
   if (id === "snapshot") {
     const bbls = Object.keys(city.parcels);
-    g = E.firstListings(E.newGame(seed, city.parcels), city.parcels, bbls);
+    const where = SIZE ? { citySize: city.size, cityLots: bbls.length } : undefined;
+    g = E.firstListings(E.newGame(seed, city.parcels, undefined, undefined, where), city.parcels, bbls);
     let resurrect = 0;
     for (let m = 1; m <= SETTLE_M; m++) {
       g = E.advanceMonth(g, city.parcels, bbls, city.adjacency);
@@ -151,6 +218,8 @@ async function childRun() {
   const bbls = Object.keys(city.parcels);
   E.loadTown(city.parcels, city.adjacency);
   g = E.restoreCheckpoint(snap.state);
+  if (has("player")) g = playerBuys(E, g, city, snap.sample);
+  E.hold(g);
   const h0 = hashOf(E.heldText());
   const ctx = { seed, bbls, adjacency: city.adjacency, at: g.month, notes: [] };
   // a shock defined against the counterfactual (e.g. the control's own policy rate + 3) reads its twin's
@@ -172,6 +241,7 @@ async function childRun() {
     g = E.advanceMonth(g, city.parcels, bbls, city.adjacency);
     if (g.gameOver) { g = { ...g, gameOver: null, cash: 6e6 }; resurrect++; }
     rows.push(record(E, g, city, shocks, i % 3 === 2 ? snap.sample : null, capRead));
+    if (has("player") && i % 3 === 2) rows.at(-1).you = playerRow(E, g, city);
   }
   writeFileSync(join(out, `run-${id}-${seed}.json`), JSON.stringify({ id, seed, h0, months, resurrect, notes: ctx.notes, secs: (Date.now() - t0) / 1000, rows }));
   console.log(JSON.stringify({ done: id, seed, h0, secs: Math.round((Date.now() - t0) / 1000) }));
@@ -411,7 +481,7 @@ async function main() {
   qaDir();   // built once here, not by every child at the same time
   const months = landing ? LANDING_M : HORIZON_M;
   const child = (args) => new Promise((res, rej) => {
-    const p = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args], { stdio: ["ignore", "pipe", "inherit"] });
+    const p = spawn(process.execPath, [fileURLToPath(import.meta.url), ...args, ...(SIZE ? ["--size", SIZE] : []), ...(has("player") ? ["--player"] : [])], { stdio: ["ignore", "pipe", "inherit"] });
     let s = ""; p.stdout.on("data", (d) => (s += d));
     p.on("exit", (code) => (code === 0 ? res(s.trim()) : rej(new Error(`${args.join(" ")} exited ${code}`))));
   });
@@ -432,6 +502,7 @@ async function main() {
   for (const sd of seeds) for (const s of shocks) tasks.push(["--run", s.id, "--seed", String(sd), "--out", out, "--months", String(months)]);
   await pool(tasks);
   console.log(`all runs in ${((Date.now() - t0) / 60000).toFixed(1)} min`);
+  if (has("quiet")) { if (failed) { console.log(`${failed} run(s) FAILED`); process.exitCode = 1; } return; }
   const adrift = await report(out, landing, shocks.map((s) => s.id));
   for (const f of adrift) console.log(f);
   if (landing && adrift.length) process.exitCode = 1;   // a shock that does not land tests nothing

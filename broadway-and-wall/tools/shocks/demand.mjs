@@ -21,6 +21,35 @@ function largestFirm(g, E) {
   return TOP;
 }
 
+/** Close these firms' local operations, the way a street firm that fails goes: {n leases, sf}. */
+function closeFirms(g, E, fids) {
+  const e = g.econ, m = g.month + 1;          // the month the closure lands in (advanceMonth increments first)
+  let n = 0, sf = 0;
+  // Mirrors streetRolls.ts's going-dark branch: `vacate` (make-ready, then
+  // showable) and the failure record. Its local `lost` (the shed movers'
+  // pool) and `handed` (the turnover measure) are inside tickFirms and
+  // cannot be reached from here.
+  for (const [bbl, roll] of Object.entries(e.streetRolls ?? {})) {
+    const keep = [];
+    for (const t of roll.t) {
+      if (!fids.has(t.fid)) { keep.push(t); continue; }
+      const k = t.use ?? "office";
+      (roll.ready ??= []).push({ use: k, sf: t.sf, readyM: m + Math.max(1, Math.round(E.reletMonths(k) * 0.5)) });
+      (e.streetFailed ??= []).push({ m, bbl, name: t.name, fid: t.fid, sf: t.sf, use: k, why: "dark", credit: t.credit });
+      (e.failedSf ??= { office: 0, retail: 0, multifamily: 0, industrial: 0 })[k] += t.sf;
+      n++; sf += t.sf;
+    }
+    roll.t = keep;
+  }
+  // a firm that is the player's tenant goes dark in the player's building too (its rent stops)
+  for (const h of Object.values(g.holdings ?? {})) if (h.tenants?.some((t) => fids.has(t.fid))) {
+    for (const t of h.tenants) if (fids.has(t.fid)) { n++; sf += t.sf; }
+    h.tenants = h.tenants.filter((t) => !fids.has(t.fid));
+  }
+  e.seekers = (e.seekers ?? []).filter((sk) => !fids.has(sk.fid));
+  return { n, sf };
+}
+
 const employer = {
   id: "demand-employer-leaves", group: "demand", title: "The largest employer leaves",
   what: "The named firm with the most heads closes its local operation at the snapshot. It goes the way a street firm that fails goes (streetRolls.ts `tickFirms`, the dark path): every lease it holds ends, the suites go to make-ready and back on the market, the closure is filed (`streetFailed`, `failedSf`), and it leaves the search queue. The town's books then close it as they close any firm missing from the street (economy.ts `tickFirms`): its heads come off its industry's employment that month, the register lets its earners go, and its supply links lapse. Not written: the replacement — whether new firms form into the gap is the engine's answer.",
@@ -29,30 +58,8 @@ const employer = {
     if (i !== 0) return;
     const f = largestFirm(g, E);
     if (!f) { ctx.notes.push("no named firm found"); return; }
-    const e = g.econ, m = g.month + 1;          // the month the closure lands in (advanceMonth increments first)
-    let n = 0, sf = 0;
-    // Mirrors streetRolls.ts's going-dark branch: `vacate` (make-ready, then
-    // showable) and the failure record. Its local `lost` (the shed movers'
-    // pool) and `handed` (the turnover measure) are inside tickFirms and
-    // cannot be reached from here.
-    for (const [bbl, roll] of Object.entries(e.streetRolls ?? {})) {
-      const keep = [];
-      for (const t of roll.t) {
-        if (t.fid !== f.fid) { keep.push(t); continue; }
-        const k = t.use ?? "office";
-        (roll.ready ??= []).push({ use: k, sf: t.sf, readyM: m + Math.max(1, Math.round(E.reletMonths(k) * 0.5)) });
-        (e.streetFailed ??= []).push({ m, bbl, name: t.name, fid: t.fid, sf: t.sf, use: k, why: "dark", credit: t.credit });
-        (e.failedSf ??= { office: 0, retail: 0, multifamily: 0, industrial: 0 })[k] += t.sf;
-        n++; sf += t.sf;
-      }
-      roll.t = keep;
-    }
-    // a firm that is the player's tenant goes dark in the player's building too (its rent stops)
-    for (const h of Object.values(g.holdings ?? {})) if (h.tenants?.some((t) => t.fid === f.fid)) {
-      for (const t of h.tenants) if (t.fid === f.fid) { n++; sf += t.sf; }
-      h.tenants = h.tenants.filter((t) => t.fid !== f.fid);
-    }
-    e.seekers = (e.seekers ?? []).filter((sk) => sk.fid !== f.fid);
+    const { n, sf } = closeFirms(g, E, new Set([f.fid]));
+    const e = g.econ;
     ctx.notes.push(`${f.name} (fid ${f.fid}, ${f.use}): ${Math.round(f.heads)} heads = ${(100 * f.heads / Math.max(1, e.jobs)).toFixed(2)}% of the town's jobs; ${n} lease(s), ${(sf / 1000).toFixed(1)}k sf = ${(100 * sf / Math.max(1, e.stock?.[f.use] ?? 1)).toFixed(2)}% of ${f.use} stock`);
   },
   probes: {
@@ -92,6 +99,32 @@ const employer = {
     { title: "office vacancy, %", obs: "vac.office", scale: 100 },
     { title: "apartment vacancy, %", obs: "vac.multifamily", scale: 100 },
   ],
+};
+
+// The largest firm of a town this size holds about 1% of its jobs. A closure that a town remembers is larger: GM's
+// Janesville plant (2008) took about 3% of its county's jobs with it.
+const BIG_SHARE = 0.03;
+const employers = {
+  id: "demand-employers-3pct", group: "demand", title: `Employers with ${100 * BIG_SHARE}% of the town's jobs leave`,
+  what: `The largest named firms, in order, close at the snapshot until ${100 * BIG_SHARE}% of the town's jobs are gone, each as the largest employer does above.`,
+  sources: employer.sources,
+  inject(g, city, i, ctx, E) {
+    if (i !== 0) return;
+    const firms = [...E.namedFirms(g)].sort((a, b) => b.heads - a.heads), jobs = Math.max(1, g.econ.jobs), out = [];
+    let heads = 0;
+    for (const f of firms) { if (heads >= BIG_SHARE * jobs) break; out.push(f); heads += f.heads; }
+    const { n, sf } = closeFirms(g, E, new Set(out.map((f) => f.fid)));
+    ctx.notes.push(`${out.length} firms, ${Math.round(heads)} heads = ${(100 * heads / jobs).toFixed(1)}% of the town's jobs; ${n} leases, ${(sf / 1000).toFixed(0)}k sf (${Object.entries(Object.groupBy(out, (f) => f.use)).map(([k, x]) => `${x.length} ${k}`).join(", ")})`);
+  },
+  land(c, t) {
+    const d = t[2].jobs / c[2].jobs - 1;
+    return { ok: d <= -0.4 * BIG_SHARE, msg: `town jobs ${(100 * d).toFixed(1)}% at +2 months` };
+  },
+  expect: [
+    { obs: "jobs", unit: "rel", win: "impact", sign: -1, lo: -0.08, hi: -0.02, tiny: 0.005, label: "jobs", want: "-2 to -8% (the direct jobs and 0.5-1.5 more each, less rehiring)" },
+    ...employer.expect.filter((x) => !x.obs.startsWith("probe.")),
+  ],
+  charts: employer.charts,
 };
 
 // ---------------------------------------------------------------- 2b. +30% population over 2 years
@@ -340,4 +373,40 @@ const online = {
   ],
 };
 
-export const SHOCKS = [employer, arrivals, remote, online];
+// ---------------------------------------------------------------- 2e. a national recession
+// SPENDING FALLS, NOTHING ELSE IS TOUCHED. nation.rs spend_nation reads two confidence states, the households' (`dem.cc`,
+// in logs of what they spend) and the firms' (`dem.kc`, in logs of the capital they want), each keeping DEM_CONF_RHO of
+// itself a month. The injector holds both down for RECESSION_M months by adding what fades, then lets go. Output,
+// unemployment, the committee's cuts, the credit window and the town's exports are the engine's own answers.
+const RECESSION_M = 18, FEAR_C = 0.05, FEAR_K = 0.08, CONF_RHO = 0.85;
+const recession = {
+  id: "demand-recession", group: "demand", title: "A national recession",
+  what: `Households' and firms' confidence (econ.nat.dem cc and kc, nation.rs spend_nation) held ${100 * FEAR_C}% and ${100 * FEAR_K}% lower for ${RECESSION_M} months, then released.`,
+  sources: "US 2007-10: unemployment 5% to 10%, fed funds 5.25% to 0.25%, prices -37 to -42% (Moody's/RCA CPPI), deal volume about -90% from peak to 2009 (RCA), office vacancy +4 to +5 points and rents -10% (peaks two years after the output trough), CRE loans late 1% to 9% by 2010 (Fed), starts -60%.",
+  inject(g, city, i, ctx) {
+    const d = g.econ.nat?.dem;
+    if (!d || i >= RECESSION_M) return;
+    const add = i === 0 ? 1 : 1 - CONF_RHO;
+    d.cc = (d.cc ?? 0) - FEAR_C * add;
+    d.kc = (d.kc ?? 0) - FEAR_K * add;
+  },
+  probes: { natU: (g) => g.econ.nat?.unemp ?? NaN, gap: (g) => g.econ.nat?.gap ?? NaN },
+  land(c, t) {
+    const p = "demand-recession.", d = (i, k) => t[i].probe[p + k] - c[i].probe[p + k];
+    return { ok: d(12, "gap") <= -0.02 && d(18, "natU") >= 0.01, msg: `national output ${(100 * d(12, "gap")).toFixed(1)} points at +1 year, unemployment ${(100 * d(18, "natU")).toFixed(1)} at +18 months` };
+  },
+  expect: [
+    { obs: "u", unit: "pp", win: "impact", sign: +1, lo: 1, hi: 7, label: "the town's unemployment", want: "+1 to +7 points" },
+    { obs: "jobs", unit: "rel", win: "impact", sign: -1, lo: -0.08, hi: -0.01, tiny: 0.005, label: "the town's jobs", want: "fall 1-8%" },
+    { obs: "vac.office", unit: "pp", win: "impact", sign: +1, lo: 0.5, hi: 6, label: "office vacancy", want: "+0.5 to +6 points" },
+    { obs: "eff.office", unit: "rel", win: "mid", sign: -1, lo: -0.2, hi: -0.02, label: "office effective rent, years 3-8", want: "falls 2-20%" },
+    { obs: "sales", unit: "rel", win: "impact", sign: -1, lo: -0.9, hi: -0.2, tiny: 0.05, label: "deal volume", want: "falls 20-90%" },
+    { obs: "val.office", unit: "rel", win: "impact", sign: -1, lo: -0.45, hi: -0.08, label: "office values", want: "fall 8-45%" },
+  ],
+  charts: [
+    { title: "town unemployment, %", obs: "u", scale: 100 },
+    { title: "office values (sample)", obs: "val.office" },
+  ],
+};
+
+export const SHOCKS = [employer, employers, arrivals, remote, online, recession];

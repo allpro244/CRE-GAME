@@ -29,18 +29,22 @@ export type MoneyCard = { key: string; m: number; bbl: string } & (
   /** A 1031 exchange that ran out: the tax taken, and what was left to buy. */
   | { kind: "swap"; what: string; tax: number; bought: number; needed: number }
   /** `wound`: the fund is over and its cash paid out; else its investors only stopped it from buying. */
-  | { kind: "fund"; wound: boolean; why: "review" | "default" | "life"; size: number; called: number; paid: number; lp: number; marked: boolean });
+  | { kind: "fund"; wound: boolean; why: "review" | "default" | "life"; size: number; called: number; paid: number; lp: number; marked: boolean;
+      /** Its buildings that went to the investors' trust unsold, and what the trust owes you for your part. */
+      inKind: number; trust: number; trustMo: number }
+  /** Buildings a lender or your creditors took: `cash` is what they left you, or less than nothing where you guaranteed a loan. */
+  | { kind: "taken"; by: string; lost: { bbl: string; address: string; price: number; owed: number }[]; cash: number });
 /** A line for Open items that holds for the month it is about (`m`), or to the month after it (`stay`: gone from the state, so nothing else would say it). */
 export interface MonthNote { key: string; m: number; title: string; sub?: string; bbl?: string; stay?: boolean }
 export const noteShows = (n: MonthNote, month: number): boolean => n.m === month || (!!n.stay && n.m === month - 1);
 
-type Loans = Map<string, { originM: number; paid: number }>;
+type Loans = Map<string, { originM: number; paid: number; owed: number }>;
 export interface Facts { seed: number; month: number; cash: number; talks: NonNullable<GameState["talks"]>; loans: Loans; band?: string;
-  exchanges: GameState["exchanges"]; lois: GameState["lois"]; fund: GameState["fund"] }
-const loanFacts = (l: Loan) => ({ originM: l.originM, paid: l.curedPaid ?? 0 });
+  exchanges: GameState["exchanges"]; lois: GameState["lois"]; fund: GameState["fund"]; line: number }
+const loanFacts = (h: { mezz?: { balance: number } | null }, l: Loan) => ({ originM: l.originM, paid: l.curedPaid ?? 0, owed: l.balance + (h.mezz?.balance ?? 0) });
 export const factsOf = (g: GameState): Facts => ({
-  seed: g.seed, month: g.month, cash: g.cash, talks: g.talks ?? {}, band: g.reputation?.band, exchanges: g.exchanges ?? [], lois: g.lois ?? [], fund: g.fund,
-  loans: new Map(Object.entries(g.holdings).flatMap(([b, h]) => (h.loan ? [[b, loanFacts(h.loan)] as const] : []))),
+  seed: g.seed, month: g.month, cash: g.cash, talks: g.talks ?? {}, band: g.reputation?.band, exchanges: g.exchanges ?? [], lois: g.lois ?? [], fund: g.fund, line: g.loc?.balance ?? 0,
+  loans: new Map(Object.entries(g.holdings).flatMap(([b, h]) => (h.loan ? [[b, loanFacts(h, h.loan)] as const] : []))),
 });
 
 /** The cards that need nothing asked: contracts, and cash a test took. */
@@ -72,9 +76,29 @@ export function eventsBetween(a: Facts, g: GameState): MoneyCard[] {
     const over = (g.fundHistory ?? []).find((x) => x.raisedM === f.raisedM), now = g.fund?.raisedM === f.raisedM ? g.fund : undefined;
     const stopped = now?.lpEndedM !== undefined && f.lpEndedM === undefined;
     if (over) out.push({ key: `fund-over:${f.raisedM}`, kind: "fund", m: over.closedM, bbl: "", wound: true, size: over.size, called: over.called, paid: over.distributed, lp: over.lpDistributed ?? over.distributed,
-      marked: !!now?.failed, why: now?.defaultM !== undefined ? "default" : (now ?? f).lpEndedM !== undefined ? "review" : "life" });
-    else if (stopped) out.push({ key: `fund-stop:${f.raisedM}`, kind: "fund", m: now!.lpEndedM!, bbl: "", wound: false, why: "review", size: now!.size, marked: false, called: now!.called, paid: now!.distributed, lp: now!.distributed });
+      inKind: now?.inKind ?? 0, trust: g.trustNote?.balance ?? 0, trustMo: g.trustNote?.monthly ?? 0,
+      marked: !!now?.failed, why: now?.defaultM !== undefined ? "default" : (now ?? f).lpEndedM === over.closedM ? "review" : "life" });
+    else if (stopped) out.push({ key: `fund-stop:${f.raisedM}`, kind: "fund", m: now!.lpEndedM!, bbl: "", wound: false, why: "review", size: now!.size, marked: false, inKind: 0, trust: 0, trustMo: 0, called: now!.called, paid: now!.distributed, lp: now!.distributed });
   }
+  // one card for all that went to the same hands in the same month, as a pool does
+  const taken = new Map<string, Extract<MoneyCard, { kind: "taken" }>>();
+  for (const e of g.exits ?? []) if (e.takenBy && e.soldM > a.month && e.soldM <= m) {
+    const key = `taken:${e.takenBy}:${e.soldM}`;
+    const c = taken.get(key) ?? { key, kind: "taken" as const, m: e.soldM, bbl: "", by: e.takenBy, lost: [], cash: 0 };
+    c.lost.push({ bbl: e.bbl, address: e.address, price: e.price, owed: a.loans.get(e.bbl)?.owed ?? 0 });
+    c.cash += e.takenCash ?? 0;
+    taken.set(key, c);
+  }
+  return [...taken.values(), ...out];
+}
+
+/** What a month moved without a building's name on it: your loans to the fund, and the credit line. Said when it is over 5% of what cash you had, or your cash is spent. */
+export function moneyMoves(a: Facts, g: GameState): string[] {
+  const out: string[] = [], big = (x: number) => Math.abs(x) >= Math.max(5_000, BIG_PAYDOWN * a.cash);
+  const lent = a.fund && g.fund && !g.fund.settled && g.fund.raisedM === a.fund.raisedM ? (g.fund.gpAdvance ?? 0) - (a.fund.gpAdvance ?? 0) : 0;
+  if (lent > 0 && big(lent)) out.push(`${usd(lent)} lent to your fund`);
+  const line = (g.loc?.balance ?? 0) - a.line;
+  if (big(line)) out.push(line > 0 ? `${usd(line)} drawn on your credit line` : `${usd(-line)} of your credit line paid down`);
   return out;
 }
 
@@ -160,7 +184,7 @@ function look(): void {
     const events = eventsBetween(was, g), lapsed = lapsedLetters(was, g, address);
     show(events);
     addLines([...events.flatMap((c) => (c.kind === "swap" ? [`${usd(c.tax)} capital gains tax paid, 1031 exchange${c.what ? ` for ${c.what}` : ""} closed`]
-      : c.kind === "fund" ? [c.wound ? "Your fund has ended" : "Investors ended your fund's buying"] : [])), ...lapsed.map((n) => n.title)]);
+      : c.kind === "fund" ? [c.wound ? "Your fund has ended" : "Investors ended your fund's buying"] : [])), ...moneyMoves(was, g), ...lapsed.map((n) => n.title)]);
     if (lapsed.length) useStore.setState((st) => ({ monthNotes: [...st.monthNotes, ...lapsed] }));
     if (was.band && facts.band && was.band !== facts.band) {
       const m = g.month, title = `Investor record: ${was.band} to ${facts.band}`;

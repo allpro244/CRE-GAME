@@ -170,7 +170,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
   const picked = q.id;
   const proceeds = Math.round(q.maxProceeds * lev);
   const capPremium = q.floating ? capPremiumOn(proceeds) : 0;
-  const fee = Math.round(Math.max(proceeds, payoff) * 0.01) + Math.round(proceeds * q.points) + existing + capPremium;
+  const fee = Math.round(proceeds * 0.01) + Math.round(proceeds * q.points) + existing + capPremium;
   const toYou = proceeds - payoff - fee;
   // what the click must find when the new loan does not cover the old one
   const canPay = Math.max(0, fundableNow(game, parcels, { bbl }));
@@ -244,7 +244,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
               .map((x) => {
                 const px = Math.round(x.maxProceeds);
                 const cap = x.floating ? capPremiumOn(px) : 0;
-                const f = Math.round(Math.max(px, payoff) * 0.01) + Math.round(px * x.points) + existing + cap;
+                const f = Math.round(px * 0.01) + Math.round(px * x.points) + existing + cap;
                 return { x, px, net: px - payoff - f };
               })
               .sort((a, b) => b.net - a.net)
@@ -411,7 +411,7 @@ export function RefiGlance({ bbl }: { bbl: string }) {
   const net = (x: (typeof live)[number]) => {
     const px = Math.round(x.maxProceeds);
     const cap = x.floating ? capPremiumOn(px) : 0;
-    const f = Math.round(Math.max(px, payoff) * 0.01) + Math.round(px * x.points) + cap + breakCost(game, holding);
+    const f = Math.round(px * 0.01) + Math.round(px * x.points) + cap + breakCost(game, holding);
     return px - payoff - f;
   };
   const clears = live.filter((x) => net(x) >= 0).sort((a, b) => a.allInPct - b.allInPct);

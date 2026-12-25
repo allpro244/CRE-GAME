@@ -175,3 +175,62 @@ No fault was found in the rules of the economy.
 - The Windows app and the 3D city.
 - A fund to its end, a swap completed, bankruptcy, a mezzanine loan taken on screen (its payoff is held by a test).
 - #2018, #2020, #2025 and #2026, merged while this ran.
+
+# The parts reached rarely, played to their end on 25 December 2026
+
+Funds, tax-free swaps, bankruptcy, mezzanine loans, buying a whole firm, a building job that goes wrong, and tenants failing in several buildings at once. Played on `main` at f14ab03 (#2031).
+
+**Short answer.** The money is right: in about 1,000 months and every deal, cash, loans and the books agreed to the dollar. What was wrong was, again, being told. Creditors could take your best building and the month's message was "cash +$513K". Two faults cost real money: a failed construction lender could be replaced by a bank that lent almost nothing, and a fund with nothing left went on for years calling its investors for your fee.
+
+## How it was played
+
+- The real page in Chromium on the native engine, at 1366 x 768, clicked by script. No Godot, so no 3D city, and not the Windows app.
+- Two generated cities of 1,395 and about 1,400 lots, $20M, market seeds 12007 and 4242. Every step a player takes was done on screen.
+- What would take years was set in the saved game first, and is marked **set** below: tenants gone, cash gone, a lender failed, an old low cost on a building sold in a swap.
+- After each month and each deal, cash was checked against the books (`Δcash = books + credit line + tenant deposits`, the fund's cash counted in). There was no gap in either town.
+
+| Played | Seed 12007 | Seed 4242 |
+|---|---|---|
+| Fund | Raised, 12 buildings, half the tenants gone (set), 9 sold, 1 bought by me, 2 years of extension, 3 left to its investors, closed in month 158 | 11 buildings, the same bad year, short of cash, taken by its investors in month 46. Again with my loans, to month 96. Again stopped at the yearly review, sold, closed |
+| Fund with a profit | Loans set to almost nothing: $939K of promote paid | |
+| Swap | Four sales. One completed, one part replaced and $72K taxed, one missed and $122K taxed | Three sales. One completed, $4,401 taxed on a small shortfall, one missed and $121K taxed |
+| Bankruptcy | Missed payments, default, seizure by creditors, foreclosure auction, deed in lieu, and playing on | The same, to game over |
+| Mezzanine loan | Refused with the reason; the first loan's test taken in cash | Taken, paid off, defaulted on, taken by creditors, and foreclosed on |
+| A whole firm | Low offer refused, 16 buildings bought for $15.13M, 5 sold as a package | Low offer refused, 15 lots bought, 4 buildings sold as a package |
+| Building job | | 8 floors, cost-plus. The lender failed (set), another took over, finished. Again with no cash: taken by creditors at 60% built |
+| Tenants failing together | 2 buildings in one month (set) | 3 buildings in one month (set) |
+
+## The faults, worst first
+
+| # | What I did | What I saw | What should happen | Fixed |
+|---|---|---|---|---|
+| 1 | Let cash stay below zero for 6 months | Creditors took a $3.1M building. The message was "cash +$513K. 147 Thornstone Ave: 5 loan payments missed". No card, no Open item. 5 buildings went this way in the two games | A card and a message the month it goes, with the price and what is left to me | Yes |
+| 2 | Let two loans go to the foreclosure auction | "cash −$305K". Two buildings gone and $299K charged on my guarantee, unsaid. Nothing in the month before | The same card, and a warning the month before | Yes |
+| 3 | Had a construction lender fail | The next lender was picked by its rate alone: one that lent about $0.9M in place of $5.8M. I then paid $4.3M over the plan in monthly capital calls. Nothing said the lender had failed | The lender that asks least of me, and both events said | Yes |
+| 4 | Sold the last building of a fund whose time to buy was over | It stayed open to the end of its ten years. Its investors were called every month to pay my fee, on capital already lost | Paid out and closed | Yes |
+| 5 | Ran out of cash with a credit line | The line paid every bill, $450K in 16 months, unsaid until it was full and three loans went unpaid | Said when it starts, and again with a year and 3 months left | Yes |
+| 6 | Ran short of cash on a building job | Nothing said that the job needed $1M more than I had | Said while there is time to sell or borrow | Yes |
+| 7 | Ended a fund with buildings unsold | "It reached the end of its life with nothing left to sell". Three went to its investors. $156K and $239K owed to me by them was on no page | How many went, and what I am owed each month | Yes |
+| 8 | Distributed $7.04M | "Distributed $6.10M: $4.93M to investors". They got $5.87M: the promote was left out | What left the fund | Yes |
+| 9 | Had a loan test on a fund's building | "The paydown came out of your cash". The fund paid. The same words on a fund's loan coming due | Who pays | Yes |
+| 10 | Refinanced into a smaller loan | The button said $958K due. It took $949K: the screen put the 1% fee on the old, larger loan | The same figure | Yes |
+| 11 | Missed loan payments | "5 loan payments missed. Forecloses after 3", beside "$4,892 due within 6 months, or it forecloses" | One row once the lender has opened its file | Yes |
+| 12 | Was short of cash, in the fund or my own | Said once, then nothing in the last month before the buildings go | Said again in the last month | Yes |
+
+Smaller, all fixed: a fund that may still buy but has no cash said "Ended Mar 2006" in October 2003; a bankruptcy had two rows; "Quayside Apartment Co.. This cannot be undone"; an empty white box over the game over page; "NOI of $-36K/yr"; cash below zero with no building left said creditors would take your buildings.
+
+## Checked and right
+
+- **The fund's split.** Calls, fees, sales, payouts, promote and the investors' part, to the dollar, over 12 years.
+- **Swap tax.** $194,108 and $125,397 taken, as warned on three pages.
+- **Quotes and what was taken.** A firm for $15.13M, another for $2.18M, packages at $3.40M and $2.88M, a job's $1.87M, a payoff of $1.71M: the same to the dollar.
+- **The loan test on screen.** $704K three months ahead, $700K the month before, $700K taken.
+- **Saves.** Saved and loaded in the middle of the fund, a default, a takeover and a package. The months after were the same to the byte.
+
+## Not tested
+
+- The Windows app and the 3D city.
+- A hostile bid: the game has none. An offer under the asking price is refused, for a year or two.
+- A fire or a flood: the game has none. A shock to the whole country was not played.
+- A mezzanine loan paid off by itself: there is no button for it (`TODO.md`).
+- Private mezzanine from a competitor, and the portfolio facility taken by its receiver.

@@ -41,23 +41,57 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             if !same { return Some(unported("firstListings on a lot list that is not the town's, in its order")); }
             match crate::creation::first_listings(s) { Ok(()) => { s.monthReserve = None; Outcome::ok() } Err(e) => unported(&e) }
         }
-        "prepareSaveForResume" => {
-            if s.cityIsland.as_deref() == Some("region") { return Some(Outcome { ret: Some(serde_json::json!({ "ok": false, "reason": REGION_SAVE_REFUSAL })), ..Outcome::ok() }); }
-            let mut m = s.clone();
-            if let Err(e) = crate::creation::load::load_save(&mut m) { return Some(unported(&e)); }
-            let refuse = |r: String| Outcome { ret: Some(serde_json::json!({ "ok": false, "reason": r })), ..Outcome::ok() };
-            let island = m.cityIsland.clone();
-            if let Some(i) = island.as_deref().filter(|i| !i.is_empty()) {
-                if LEGACY_DRAWN_ISLANDS.contains(&i) { return Some(refuse("this game was on a hand-drawn island that has been removed: start a new game on a generated town".into())); }
-            }
-            if m.citySeed.is_none() { return Some(refuse("save has no city seed".into())); }
-            if let Some(i) = island.as_deref().filter(|i| !i.is_empty()) {
-                if !KNOWN_ISLANDS.contains(&i) { return Some(refuse(format!("this game is on {i}, which this version does not have. It was saved by a newer version: update the game to open it"))); }
-            }
+        "prepareSaveForResume" => match resumed(s.clone()) {
             // the state as text in its own order (Outcome.ret_text), not through serde_json's Value
-            let state = match serde_json::to_string(&m) { Ok(v) => v, Err(e) => return Some(unported(&format!("write: {e}"))) };
-            Outcome { ret_text: Some(format!("{{\"ok\":true,\"state\":{state}}}")), ..Outcome::ok() }
-        }
+            Ok(Ok(m)) => match serde_json::to_string(&m) {
+                Ok(state) => Outcome { ret_text: Some(format!("{{\"ok\":true,\"state\":{state}}}")), ..Outcome::ok() },
+                Err(e) => return Some(unported(&format!("write: {e}"))),
+            },
+            Ok(Err(reason)) => Outcome { ret: Some(serde_json::json!({ "ok": false, "reason": reason })), ..Outcome::ok() },
+            Err(e) => return Some(unported(&e)),
+        },
         _ => return None,
     })
+}
+
+/// save.ts prepareSaveForResume on a state of its own: the save as play goes on from it, or in words why it is not opened.
+fn resumed(mut m: GameState) -> Result<Result<GameState, String>, String> {
+    if m.cityIsland.as_deref() == Some("region") { return Ok(Err(REGION_SAVE_REFUSAL.into())); }
+    crate::creation::load::load_save(&mut m)?;
+    let island = m.cityIsland.as_deref().filter(|i| !i.is_empty());
+    if island.is_some_and(|i| LEGACY_DRAWN_ISLANDS.contains(&i)) {
+        return Ok(Err("this game was on a hand-drawn island that has been removed: start a new game on a generated town".into()));
+    }
+    if m.citySeed.is_none() { return Ok(Err("save has no city seed".into())); }
+    if let Some(i) = island.filter(|i| !KNOWN_ISLANDS.contains(i)) {
+        return Ok(Err(format!("this game is on {i}, which this version does not have. It was saved by a newer version: update the game to open it")));
+    }
+    Ok(Ok(m))
+}
+
+/// `s` held as it is once it has been text (a number no text can hold is none), and that text with its big fields marked
+/// off: what the lane holds and what the page reads are one state, so the page has nothing to send back.
+fn held_as_text(s: GameState) -> Result<String, String> {
+    let text = serde_json::to_string(&s).map_err(|e| format!("write: {e}"))?;
+    drop(s);
+    crate::month::hold_json(&text)?;
+    drop(text);
+    crate::month::held_with_cuts()
+}
+/// A SAVE OPENED ON THIS LANE: its text read, resumed and held. The text of the held state (state/mod.rs text_with_cuts),
+/// or "refused: " and why, which leaves the lane as it was.
+pub fn open_save(text: &str) -> Result<String, String> {
+    match resumed(crate::state::crossing(text).map_err(|e| format!("typed: {e}"))?)? {
+        Ok(s) => held_as_text(s),
+        Err(why) => Ok(format!("refused: {why}")),
+    }
+}
+/// A NEW GAME DEALT ON THIS LANE, on the town it holds: newGame ([seed, cash0, setup, where]) and firstListings, held.
+pub fn deal(args: &str) -> Result<String, String> {
+    let args: Vec<Value> = serde_json::from_str(args).map_err(|e| format!("args: {e}"))?;
+    let made = serde_json::to_string(&new_game(&args)?).map_err(|e| format!("write: {e}"))?;
+    let mut s: GameState = serde_json::from_str(&made).map_err(|e| format!("typed: {e}"))?;
+    drop(made);
+    crate::creation::first_listings(&mut s)?;
+    held_as_text(s)
 }

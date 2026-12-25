@@ -48,9 +48,9 @@ export async function nativeLaneTown(parcels: ParcelTable, adjacency: Record<str
   const town = towns.get(lane), gen = laneGen.get(lane) ?? 0;
   if (town && town.table === parcels && town.adj === adjacency && town.cuts === cuts && town.gen === gen) return;
   towns.delete(lane);
-  if (lane === 0) heldPage = null;
-  await ok(call("parcels_load", JSON.stringify(parcels)), "parcels_load");
-  await ok(call("adjacency_load", JSON.stringify(adjacency ?? null)), "adjacency_load");
+  // (both sent at once: the lane takes its calls in turn. A state it holds stays held)
+  await Promise.all([ok(call("parcels_load", JSON.stringify(parcels)), "parcels_load"),
+    ok(call("adjacency_load", JSON.stringify(adjacency ?? null)), "adjacency_load")]);
   towns.set(lane, { table: parcels, adj: adjacency, cuts, gen });
 }
 
@@ -162,7 +162,6 @@ async function putOn(
   const at = holdRevision;
   if (!town || town.table !== parcels || town.adj !== adjacency || town.cuts !== cuts || town.gen !== gen) {
     towns.delete(lane);
-    was = null;
     await ok(call("parcels_load", JSON.stringify(parcels)), "parcels_load");
     if (!wanted()) return false;
     await ok(call("adjacency_load", JSON.stringify(adjacency ?? null)), "adjacency_load");
@@ -218,14 +217,13 @@ export async function adoptCuts(s: GameState, parcels: ParcelTable, bbls: string
 /**
  * A LOADED SAVE'S CUTS (the load path: sim.ts restoreCuts, by the engine): the page's table loaded into the engine,
  * the save's recorded splits cut in it, and the lots they made copied back into `parcels`. The lanes' towns are
- * forgotten (the page's table changed).
+ * forgotten (the page's table changed); a state lane 0 holds stays held.
  */
 export async function nativeRestoreCuts(s: GameState, parcels: ParcelTable, bbls: string[], call: EngineCall): Promise<string[]> {
   if (!s.cutOrder?.length && !s.splits?.length) return [];
   await ok(call("parcels_load", JSON.stringify(parcels)), "parcels_load");
   forgetLaneTown(0); forgetLaneTown(1); forgetLaneTown(2);
-  heldPage = null;
-  await ok(call("creation_json", "restoreCuts\u0001[]", JSON.stringify(s, replacer)), "restoreCuts");
+  await ok(call("creation_json", "restoreCuts\u0001[]", heldPage === s ? "held" : JSON.stringify(s, replacer)), "restoreCuts");
   return adoptCuts(s, parcels, bbls, call);
 }
 

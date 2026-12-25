@@ -18,6 +18,7 @@
  * makes identity enough. A reference into the state (its econ, a holding, a tenant, a lot's record) crosses as its
  * bbl (a record: when it is a lot of the town's), and anything else that is not the state's gets no answer.
  */
+import { columnEnd } from "@/shared/columns";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 
@@ -293,6 +294,12 @@ function b64(u8: Uint8Array): string {
 export const replacer = (_k: string, v: unknown): unknown =>
   ArrayBuffer.isView(v) && !(v instanceof DataView)
     ? { __ta: v.constructor.name, b64: b64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) } : v;
+/** The same without the empty end of a column, whose length goes beside it (engine-rs state/mod.rs ROOM), for a text only an engine reads. */
+const roomless = (_k: string, v: unknown): unknown => {
+  if (!ArrayBuffer.isView(v) || v instanceof DataView) return v;
+  const b = new Uint8Array(v.buffer, v.byteOffset, v.byteLength), n = columnEnd(b);
+  return b.length - n < 64 ? replacer("", v) : { __ta: v.constructor.name, b64: b64(b.subarray(0, n)), room: b.length };
+};
 // NaN and the infinities in a read's answer, which JSON cannot write (engine-rs actions/mod.rs jn)
 const NONFINITE: Record<string, number> = { "\u0000NaN": NaN, "\u0000Infinity": Infinity, "\u0000-Infinity": -Infinity };
 export const reviver = (_k: string, v: unknown): unknown => {
@@ -1169,27 +1176,24 @@ if (typeof window !== "undefined")
 
 /**
  * A SAVE RESUMED BY THE NATIVE ENGINE (TS_RETIRE_PLAN.md step 2b, the load path): save.ts prepareSaveForResume on
- * engine-rs (actions/creation.rs, creation/load.rs load_save), the saved state held and read once. Rust answers a
- * save of this version; an older one (or anything Rust refuses) answers `why`, and the caller migrates it in
- * TypeScript. The lane holds nothing after (the next action holds the state the store keeps).
+ * engine-rs (actions/creation.rs open_save, creation/load.rs load_save), which goes on holding the state it answers: a
+ * save's whole text crosses once each way. It comes back as a month does, its big fields read when something asks.
  */
 export async function nativeResume(raw: GameState, call: NativeCall, lane: NativeLane):
   Promise<{ v: { ok: true; state: GameState } | { ok: false; reason: string } } | { why: string }> {
   try {
-    // (a month begun meanwhile puts its own state on the lane, and the read below would hand that campaign back)
-    let mine: number;
-    do {
-      lane.setHeld(null);
-      mine = lane.revision();
-      const h = await call("state_hold", JSON.stringify(raw, replacer));
-      if (h) return { why: `hold: ${h.slice(0, 60)}` };
-    } while (lane.revision() !== mine);
-    const got = await call("iface_call", "prepareSaveForResume", "[]", 0, true);
+    const text = JSON.stringify(raw, roomless);
+    await new Promise((r) => setTimeout(r));   // (the start screen moves on between writing 50 MB and sending it)
+    lane.setHeld(null);
+    const mine = lane.revision(), got = await call("state_open", text);
+    if (got.startsWith("refused: ")) return { v: { ok: false, reason: got.slice(9) } };
     if (got.startsWith("error: ")) return { why: `rust: ${got.slice(7, 60)}` };
-    const r = parseEngineJson(got.split("\u0001")[1]) as { ok: true; state: GameState } | { ok: false; reason: string };
-    if (r.ok) landed(r.state);
-    return { v: r };
+    const state = decodeNativeState(got);
+    // (unless a month begun meanwhile has put its own state on the lane)
+    if (lane.revision() === mine) lane.setHeld(state);
+    return { v: { ok: true, state } };
   } catch (e) {
+    lane.setHeld(null);
     return { why: `native: ${String((e as Error)?.message ?? e).slice(0, 60)}` };
-  } finally { lane.setHeld(null); }
+  }
 }

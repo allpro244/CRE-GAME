@@ -1,12 +1,12 @@
 // HOW LONG THE GAME TAKES TO OPEN, START, SAVE, LOAD AND GO BACK, and what moves meanwhile: the real page (the one-file
 // build) in Chromium, the real engine and the real city builder in Godot, over the dev bridge (as tools/clicks-web.mjs of
 // the prototype runs them). Godot draws nothing here, so there is no first picture in it, and the times are this machine's:
-// compare one build with another. The saves stay in --profile, so a long game is played once and opened often.
+// compare one build with another. The saves stay in --saves, so a long game is played once and opened often.
 //
-//   node tools/start-probe.mjs --profile=/tmp/saves --do=new,save,menu,continue,load [--size=giant] [--dev=metropolis]
+//   node tools/start-probe.mjs --saves=/tmp/saves --do=new,save,menu,continue,load [--size=giant] [--dev=metropolis]
 //
 // --do       in this order: new (a new game), years:30 (play on), save (under a name), auto (one automatic save),
-//            menu (back to the menu: the page opens again), continue (from the menu), load (the named save, in play),
+//            play:20 (the clock left running so many months), menu (back to the menu: the page opens again), continue (from the menu), load (the named save, in play),
 //            kill (the browser killed in the middle of an automatic save, and opened again)
 // --project  a dev project made by tools/shell-dev.sh, with engine-gd in addons/engine_gd (default /tmp/godot-dev)
 // --page     the one-file build (default dist/broadway-and-wall.html), its engine from public/engine-rs-typed
@@ -26,7 +26,7 @@ const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = Object.fromEntries(process.argv.slice(2).map((a) => { const [k, ...v] = a.replace(/^--/, "").split("="); return [k, v.join("=") || "1"]; }));
 // (the browser keeps saves by address: a profile is opened at the one --web it was made at)
 const PORT = Number(args.port ?? 8790), WEB = Number(args.web ?? 8791);
-const profile = resolve(args.profile ?? "/tmp/start-probe"), html = resolve(args.page ?? join(APP, "dist/broadway-and-wall.html"));
+const profile = resolve(args.saves ?? "/tmp/start-probe"), html = resolve(args.page ?? join(APP, "dist/broadway-and-wall.html"));
 const typed = resolve(args.typed ?? join(APP, "public/engine-rs-typed"));
 mkdirSync(profile, { recursive: true });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -120,7 +120,7 @@ async function timed(name, go, ready) {
   await go();
   await ready();
   const took = Date.now() - t0;
-  if (prof) { writeFileSync(`${args.cpu}-${name.replace(/\W+/g, "-")}.cpuprofile`, JSON.stringify((await prof.send("Profiler.stop")).profile)); await prof.detach(); }
+  if (prof) { writeFileSync(`${args.cpu}-${name.replace(/\W+/g, "-")}.cpuprofile`, JSON.stringify(Object.values(await prof.send("Profiler.stop"))[0])); await prof.detach(); }
   await wait(1500);
   const ev = (await events()).map((e) => ({ ...e, t: e.t - t0 }));
   all.push({ name, took, ev });
@@ -170,6 +170,12 @@ try {
       await timed("save under a name", () => page.evaluate(() => window.__bw.getState().saveTo("probe")), () => Promise.resolve());
     } else if (what === "auto") {
       await timed("an automatic save", () => page.evaluate(() => { const b = Object.keys(window.__bw.getState().parcels)[5]; window.__bw.getState().toggleWatch(b); }), () => page.waitForFunction(() => window.__ev.some((e) => e.k === "saved"), undefined, { timeout: 60000 }));
+    } else if (what === "play") {
+      // the clock left running for so many months: each automatic save, and how long the page was held in it
+      await timed(`play ${n} months`, () => page.evaluate(() => window.__bw.getState().setAutoplay(2)), async () => { const to = (await st("s.game.month")) + Number(n); await until(`s.game.month >= ${to}`); await page.evaluate(() => window.__bw.getState().setAutoplay(0)); });
+      const { ev } = all.at(-1), saves = [];
+      for (const e of ev) if (e.k === "put" && e.name === "auto") { const l = saves.at(-1); if (l && e.t - l.to < 1500) { l.to = e.t; l.most = Math.max(l.most, e.d); l.sum += e.d; l.n++; } else saves.push({ from: e.t, to: e.t, most: e.d, sum: e.d, n: 1 }); }
+      for (const s of saves) console.log(`  a save from ${s.from} to ${s.to}: ${s.n} pieces, ${Math.round(s.sum)} ms, ${s.most} at most; the page held ${ev.filter((e) => e.k === "long" && e.t < s.to && e.t + e.d > s.from - 5).map((e) => `${e.d} from ${e.t}`).join(", ") || "never over 50 ms"}`);
     } else if (what === "menu") {
       await timed("back to the menu", () => page.evaluate(() => { location.reload(); }), async () => { await wait(300); await menu(); });
     } else if (what === "continue") {

@@ -9,7 +9,7 @@ import { build } from "esbuild";
 
 const w = (globalThis.__w = {});
 const stub = {
-  "@/state/saves": `const w = globalThis.__w; export const loadSave = async () => { w.reads = (w.reads ?? 0) + 1; return { state: w.save, town: undefined }; }, hasCuts = () => false, peekSave = async () => ({}), listSaves = async () => w.list ?? [],
+  "@/state/saves": `const w = globalThis.__w; export const loadSave = async () => { w.took = (w.took ?? 0) + 1; return { state: w.save, town: undefined }; }, hasCuts = () => false, peekSave = async () => ({}), listSaves = async () => w.list ?? [],
     saveRecord = async (slot) => w.list?.find((m) => m.slot === slot) ?? ({ slot, town: { v: 40, island: "somewhere", seed: 7, size: "town", dev: "village", plan: 24, streets: "natural", cuts: false } }), saveGame = async () => ({ syncMs: 1 }), deleteSave = async () => {}, keepTownBeside = async () => {};`,
   "@/state/nativeLoad": `export const prepareResume = async (state) => ({ ok: true, state }), saveResuming = () => false;`,
 };
@@ -49,18 +49,18 @@ assert.ok(!w.reloaded);
 const left = Object.keys(fresh).filter((k) => typeof fresh[k] !== "function" && !["game", "toast", "autosave"].includes(k) && JSON.stringify(now[k]) !== JSON.stringify(fresh[k]));
 assert.deepEqual(left, [], `of the game left, still there: ${left}`);
 assert.deepEqual(monthLines(), [], "and nothing of it is still to be said");
-assert.equal(w.reads, 1, "the save is read once");
+assert.equal(w.took, 1, "the save is read once");
 assert.ok(now.toast.alone, "the lines still up go when the save's own is said");
 // THE MENU OFFERS THE LAST GAME, AND A GAME OF ANOTHER TOWN IS SENT FOR, WITH NO SAVE READ (a long game's is 60 MB)
 const town = { v: 40, island: "somewhere", seed: 9, size: "giant", dev: "metropolis", plan: 24, parks: "medium", streets: "natural" };
 w.list = [{ slot: "old", month: 3, cash: 5, savedAt: 1, seed: 5, town }, { slot: "auto", month: 88, cash: 7e6, savedAt: 9, seed: 5, town }, { slot: "lost", month: 90, cash: 1, savedAt: 10, seed: 6, over: true, town }];
-w.reads = 0;
+w.took = 0;
 await bootMenu();
 const r = useStore.getState().resume;
 assert.deepEqual([useStore.getState().phase, r.slot, r.month, r.cash, r.seed, r.size, r.dev, r.savedAt], ["menu", "auto", 88, 7e6, 9, "giant", "metropolis", 9]);
 useStore.setState({ phase: "playing", game: game(300) });
 await useStore.getState().loadFrom("old");
 assert.ok(w.reloaded, "another town's save is opened by a page of its own");
-assert.equal(w.reads, 0, "a save was read to be offered, or sent for");
+assert.equal(w.took, 0, "a save was read to be offered, or sent for");
 console.log("load-over: OK, a save opened over a game of the same town starts with nothing of it on screen");
 process.exit(0);

@@ -68,7 +68,11 @@ Engine needs, found from the screens:
 - [x] "One tenant has 100% of the leased space" on a loan was a share of the commercial rent, and says so (mismatch 13, #1986).
 - [x] The buying page's cash flow and debt service read the apartment rent the tenants pay (mismatch 1, #1984).
 - [x] A buyer that withdraws as you accept gives its reason, on the screen, in the bid list and in the news (#1986).
-- [ ] The Sell panel can't say how far bids run under appraisal: sales are recorded without the appraisal of the day.
+- [x] The Sell panel gives the best bid a broker would expect and the equity multiple at that bid (#2028). It is the bidders' own arithmetic today, and missed by 9% to 13% of the appraisal in the middle sale.
+- [x] The buying page shows upkeep, added G&A, parts that wear out within 2 years, free rent left and how many tenants would sign (#2028, `test/buy-page-after.mjs`).
+- [ ] Nothing warns during the year of a large January fall in value, and the investor record can turn Toxic on one sale with no warning on the Sell panel (FINDINGS_FIRST_TIME_PLAYER.md, last section).
+- [ ] `node test/page-state.mjs 1 1 60` fails at move 47 on main (seen at #2026, before #2028): after a letter the page's `state.watch` still has a star the engine no longer has. The suite's shorter run (`1 3 30`) passes.
+- [ ] The buying and sale pages of #2028 were seen in a cloud browser on the real engine, not in the Windows app.
 
 ## Playtest fixes (2026-12-24, PLAYTEST_RICHES.md)
 - [x] Section 6's five fixes are built: #1964 to #1967, and lots asked at what a builder could pay (`test/lot-asks.mjs`).

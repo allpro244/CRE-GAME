@@ -63,7 +63,7 @@ export function ReuseSection({ bbl }: { bbl: string }) {
       ) : plan ? (
         <>
           <div className="grid">
-            <Row k="Today" v={`${sf(rec.bldgArea)} · ${rec.floors} floors · ${useLabel(rec)}`} />
+            <Row k="Today" v={`${sf(rec.bldgArea)} · ${rec.floors} floor${rec.floors === 1 ? "" : "s"} · ${useLabel(rec)}`} />
             <Row k="After conversion" v={`${sf(plan.sf)} · ${target === "mixed" ? "70% apartments, 20% offices, 10% shops" : "Apartments"}`} strong />
             <Row k="Conversion cost" v={usd(plan.costTotal)} />
             <Row k="The building today, counted as a cost" v={usd(plan.landBasis)} />

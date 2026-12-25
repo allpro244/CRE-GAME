@@ -186,9 +186,9 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             }
             Value::Object(card)
         }),
-        // leaseOutlook(s, parcels, bbl, use)
+        // leaseOutlook(s, parcels, bbl, use, price?): the price a deed not yours is read at
         "leaseOutlook" => { let (b, u) = (arg_str(a, 0).to_string(), arg_str(a, 1).to_string());
-            lots::with_parcels(|p| crate::month::streetmonth::lease_outlook(s, p, &b, &u)).unwrap_or(Value::Null) }
+            lots::with_parcels(|p| crate::month::streetmonth::lease_outlook(s, p, &b, &u, a.get(2).and_then(Value::as_f64))).unwrap_or(Value::Null) }
         // bestPlan(s, parcels, r, rec): the firm by its id, the lot by its bbl
         "bestPlan" => best_plan(s, arg_str(a, 0), arg_str(a, 1)),
         // bidRound(s, parcels, rec, { bbl, ask, reserve: 0, cond, condIdx }) as the property file asks it: each bid's

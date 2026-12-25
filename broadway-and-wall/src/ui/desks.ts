@@ -133,7 +133,7 @@ export function deskLanding(d: Desk, counts?: TabCounts, g?: GameState | null): 
  * and the tab badge inside the desk count the same thing.
  */
 export type TabCounts = Partial<Record<Page, number>> & {
-  /** "now": something about the firm's borrowing needs an answer; "wall": much of it falls due within three years, or a private lender has offered */
+  /** "now": something about the firm's borrowing needs an answer; "wall": a loan falls due within a year, or a private lender has offered */
   debtWarn?: "now" | "wall" | null; bcallSoon?: number; debtBal?: number; debtWall?: number;
 };
 
@@ -164,12 +164,14 @@ export function tabCounts(g: GameState): TabCounts {
   const book = debtBook(g);
   const debtBal = book.secured, debtWall = book.wall;
   const privateBorrowLive = g.privateBorrowQuotes?.length ?? 0;
+  // a mark that stayed up for the three years before a loan fell due said nothing (first time player 26): the last twelve months
+  const dueSoon = [...Object.values(g.holdings).flatMap((h) => [h.loan, h.mezz]), g.facility].some((l) => !!l && l.balance > 0 && l.maturityM - g.month <= 12);
   // the alarms the Debt page lists first (DebtPage debtAlarms)
   const f = g.facility;
   const debtWarn = g.cash < 0 || (g.fund && !g.fund.settled && g.fund.cash < -1) || Object.keys(g.workouts ?? {}).length > 0
     || f?.breachedSince !== undefined || f?.noticedM !== undefined || f?.accelM !== undefined
     || Object.values(g.holdings).some((h) => h.loan?.sweep) ? "now"
-    : privateBorrowLive > 0 || (debtBal > 0 && debtWall / debtBal > 0.35) ? "wall" : null;
+    : privateBorrowLive > 0 || dueSoon ? "wall" : null;
   return {
     market: booksLive,
     brokers: bcalls.length,

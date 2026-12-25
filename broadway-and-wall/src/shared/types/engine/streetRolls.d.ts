@@ -174,8 +174,10 @@ export interface LeaseOutlook {
  * tours, so each firm counts its chance over the logit taste `shop` draws
  * (standard Gumbel, TASTE): P(u >= -surplus / (TASTE * rent)) = 1 - exp(-exp(surplus / (TASTE * rent))) [D: the
  * Gumbel tail, no new number]. Reads only; draws nothing.
+ *
+ * With `price`, a building you do not own, as it would convey at that price: null unless its rent roll is shown.
  */
-export declare function leaseOutlook(s: GameState, parcels: ParcelTable, bbl: string, use: BuiltClass): LeaseOutlook | null;
+export declare function leaseOutlook(s: GameState, parcels: ParcelTable, bbl: string, use: BuiltClass, price?: number): LeaseOutlook | null;
 /** The firm a player's-desk tour is for (it chose the building: shop → e.playerTours): in talks there from now. */
 export declare function seekerFirm(s: GameState, fid: number, want: number): {
     firm: Tenant;

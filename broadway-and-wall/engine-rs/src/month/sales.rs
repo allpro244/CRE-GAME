@@ -98,9 +98,9 @@ pub fn opening_on_listing(ask: f64, walk: f64, rho_f: f64) -> f64 {
     crate::jsnum::min(ask, super::negotiation::posted_opening(walk, crate::jsnum::min(ask, rho_f), super::tables::VALUATION_SD))
 }
 
-/// What a buyer spends to put an offer in writing: a lawyer's flat fee for a letter of intent, $680 on average
-/// (ContractsCounsel, https://www.contractscounsel.com/b/letter-of-intent-cost, read 2026-12-25; its other pages say $550
-/// to $980).
+/// What a buyer spends to put an offer in writing: a lawyer's flat fee for a letter of intent, $680 on average [S~]
+/// (ContractsCounsel, https://www.contractscounsel.com/b/letter-of-intent-cost, seen quoted in a search, not on the page;
+/// its other pages say $550 to $980).
 const OFFER_COST: f64 = 680.0;
 /// What a seller who has to sell takes, under what the building would fetch: 27% less, the average for homes sold after a
 /// foreclosure in Massachusetts, 1987 to 2009 (Campbell, Giglio and Pathak, "Forced Sales and House Prices", American

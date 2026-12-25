@@ -281,6 +281,7 @@ Every test in `test/` runs on GitHub, the slow ones in the nightly (`test/suites
 - [x] A low offer for a firm that is mostly cash answers "480 Granby St could not be transferred (Enter a positive purchase price.)" instead of a refusal, and the firm does not remember it (3 firms of 34, seed 12007 month 36: offer under the cash the firm holds). `offer_take_private` in `takeprivate.rs` closes before it refuses. Fixed: the board refuses it and remembers.
 - [x] A firm worth under $500 is offered for sale at $0, which cannot be paid ("Name a price."). `ask` in `takeprivate.rs` rounds to the thousand. Fixed: a small firm's price is told to the dollar.
 - [x] Refusing to join lots can say "would leave 1 properties". Fixed.
+- [ ] Flats you buy turn over slower than a year of leases should. Three months after the purchase about 9% of the gap to market rent has closed, where the check wants 12% or more. The check reads 8 blocks, so it passed by luck: over 60 blocks it is 8.9% before #2021 and 9.9% after it. `node test/appraisal.mjs`, section 4.
 
 ## Checks still open (2026-12-21)
 - [x] A firm signs for a site only where it would start building on the same numbers (#2016). The two already read one sum, so the 38% was out of date: 11% of signings failed the firm's own start test that day, nearly all worth more left alone. Late loans in Great City rose with this on an older main and do not on today's, so watch them.

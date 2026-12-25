@@ -43,7 +43,7 @@ Engine needs, found from the screens:
 - [x] `test/money-audit.mjs` found small mismatches between rivals' loans on the record and their payments. When a rival's building opened, its construction loan was written over the mortgage already on the lot, and that mortgage ($110,000 to $504,000 in the four traced) was gone with nobody repaid. The new loan now takes it in, as yours does (`takeout_row`, `rivaldebt.rs`; `engine-rs/tests/rival_loans.rs`).
 - [ ] A builder's lot counts as its own money in full when it breaks ground, even with a mortgage on it (`claim_job`, `claimjob.rs`), so it can owe on the lot and on the building together more than either lender would lend. Your construction lender pays the lot's loan off at closing. Theirs should size the equity the same way.
 
-- [x] Three in four buildings for sale never sold, and the rest went at the full ask. Owners now ask a broker first, open over what they believe and come down, and take an offer worth more than waiting (#PRNUM, `ask_plan` and `holding_out` in `negotiation.rs`, `broker_takes` in `bidround.rs`).
+- [x] Three in four buildings for sale never sold, and the rest went at the full ask. Owners now ask a broker first, open over what they believe and come down, and take an offer worth more than waiting (#2024, `ask_plan` and `holding_out` in `negotiation.rs`, `broker_takes` in `bidround.rs`).
 - [ ] Forced sales in small towns rose by one a year with it, to 20% of sales (real: 2 to 3%, 20% at the worst). A sale takes 3 to 4 months, against 5.6 to 8.6 in life.
 
 ## Warnings and the first hour (2026-12-24, FINDINGS_FIRST_TIME_PLAYER.md, FINDINGS_CLICKS.md)

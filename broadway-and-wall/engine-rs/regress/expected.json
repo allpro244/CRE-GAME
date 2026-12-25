@@ -5,7 +5,7 @@
   "fnv": "789aa07c9a673e79",
   "month": 1,
   "cash": 2505701,
-  "why": "#2017: an owner lists only what a broker would take on, opens over its read and comes down"
+  "why": "#2024: an owner lists only what a broker would take on, opens over its read and comes down"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
@@ -13,7 +13,7 @@
   "fnv": "30372001dfb00571",
   "month": 13,
   "cash": 1856760.0278334427,
-  "why": "#2017: an owner lists only what a broker would take on, opens over its read and comes down"
+  "why": "#2024: an owner lists only what a broker would take on, opens over its read and comes down"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
@@ -21,7 +21,7 @@
   "fnv": "aeffaed17b22edad",
   "month": 61,
   "cash": 1978057.8807033922,
-  "why": "#2017: an owner lists only what a broker would take on, opens over its read and comes down"
+  "why": "#2024: an owner lists only what a broker would take on, opens over its read and comes down"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
@@ -29,7 +29,7 @@
   "fnv": "2d3cde0f1be43c77",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2017: an owner lists only what a broker would take on, opens over its read and comes down"
+  "why": "#2024: an owner lists only what a broker would take on, opens over its read and comes down"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
@@ -37,6 +37,6 @@
   "fnv": "20648c9b9d7e878b",
   "month": 240,
   "cash": 137929.68396876563,
-  "why": "#2017: an owner lists only what a broker would take on, opens over its read and comes down"
+  "why": "#2024: an owner lists only what a broker would take on, opens over its read and comes down"
  }
 }

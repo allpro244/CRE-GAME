@@ -81,11 +81,11 @@ Ranked by how much a player would feel them. **Confirmed** means both the number
 
 | Gap | Fixed in |
 |---|---|
-| 1. Most buildings for sale never sell | #PRNUM. Small towns 25% to 59% sold, Great City 18% to 54%, at 93% and 90% of the first ask |
+| 1. Most buildings for sale never sell | #2024. Small towns 25% to 59% sold, Great City 18% to 54%, at 93% and 90% of the first ask |
 | 2. Unemployment the nation does not have | Partly, #1992 and #2013. About 1.9 points are left in small towns and 1.0 in Great City |
 | 3. Missed loan payments every January | #1993 |
 | 4. Offices too cheap to run | Not fixed. The owner's choice |
-| 5. Too many forced sales | Partly. After #1987 to #1994: Great City 7.7% to 6.0% of sales, down on 5 of 6 maps. Small town 13.0% to 14.6%, could be luck. After #PRNUM small towns have one more a year, on fewer sales: 20% of sales, from 15% |
+| 5. Too many forced sales | Partly. After #1987 to #1994: Great City 7.7% to 6.0% of sales, down on 5 of 6 maps. Small town 13.0% to 14.6%, could be luck. After #2024 small towns have one more a year, on fewer sales: 20% of sales, from 15% |
 | 6. Hardly any offices get built | Not yet |
 | 7. New loans are small | Not yet |
 | 8. Offices are the best investment | Not yet. Follows from 4 and 6 |
@@ -109,7 +109,7 @@ Nobody playing, the same towns on main before the first of them (`e12beca`) and 
 
 Vacancy and rents did not clearly move, but for shed rents in the Town (up 3%). The extra Great City bankruptcies are nearly all small builders with no buildings left (#1990).
 
-### After the seller change (#PRNUM, 25 December 2026)
+### After the seller change (#2024, 25 December 2026)
 
 Nobody playing, main at `a3a92f9` against the change, seeds 1 to 10 for 25 years and 1 to 4 for 20 years.
 

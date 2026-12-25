@@ -1072,8 +1072,9 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
               onClick={() => { setF({ tab: k }); setTop(0); if (scrollRef.current) scrollRef.current.scrollTop = 0; }}>
               {label} <span className="mono">{waitListed ? "…" : n}</span></button>
           ))}
-          {watched.length >= 2 && F.tab === "watch" && (
-            <button type="button" className={"mkt-chip mkt-cmp-btn" + (cmp ? " on" : "")} aria-pressed={cmp} onClick={() => setCmp(!cmp)}
+          {watched.length >= 2 && (
+            <button type="button" className={"mkt-chip mkt-cmp-btn" + (cmp && F.tab === "watch" ? " on" : "")} aria-pressed={cmp && F.tab === "watch"}
+              onClick={() => { const open = F.tab !== "watch" || !cmp; if (F.tab !== "watch") setF({ tab: "watch" }); setCmp(open); }}
               title={watched.length > 3 ? "Compares the first 3 starred" : undefined}>
               Compare {compared.length}{watched.length > 3 ? ` of ${watched.length}` : ""}</button>
           )}
@@ -1252,7 +1253,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                   return (
                     <span className={"chip" + (works ? " chip-pencils" : "")}
                       title={`Residual land value ${per(lr.builder)} per lot sf${lr.scheme ? ` for ${lr.scheme.floors} floor${lr.scheme.floors === 1 ? "" : "s"} of ${CLASS_LABEL[lr.scheme.use as keyof typeof CLASS_LABEL]?.toLowerCase() ?? lr.scheme.use}` : ""}. Asking ${per(askPsf)}, ${per(askPsf * 1.02)} with closing costs.`}>
-                      {works ? "PENCILS" : `RESIDUAL $${lr.builder.toFixed(0)}/SF`}
+                      {works ? "PENCILS" : `RESIDUAL ${per(lr.builder)}, ASK ${per(li.ask / Math.max(1, rec.lotArea))}`}
                     </span>
                   );
                 })()}

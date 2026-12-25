@@ -24,6 +24,8 @@
     "node test/paydown.mjs",
     "node test/purchase-terms.mjs",
     "node test/seeker-fit.mjs",
+    "node test/buy-page-after.mjs",
+    "node test/sale-page-after.mjs",
     "node test/loan-basis.mjs",
     "node test/jv.mjs",
     "node test/coinvest.mjs",

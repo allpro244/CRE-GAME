@@ -325,9 +325,16 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let floor = minimum_ask(v);
             let mut ask = li.ask.0;
             if truthy(li.askFactor) && li.listedM.0 == month && v > 0.0 { ask = round((v * li.askFactor.unwrap().0) / 1000.0) * 1000.0; }
-            if month - li.listedM.0 >= 4.0 { ask = cut_ask(ask); }
+            // an owner that sells on its own plan comes down it a month at a time, to its last price in its last month: its own
+            // lowest price ends it, not the appraisal
+            let built = deed.as_ref().is_some_and(|(r, _)| r.class != AssetClass::Land && r.bldgArea.0 > 0.0);
+            let planned = li.read.is_some() && super::tapetalk::sells_on_plan(li, built);
+            if planned {
+                let (last, left) = (super::tapetalk::comes_down_to(li, true), li.expiresM.0 - 1.0 - month);
+                if month > li.listedM.0 && last < ask { ask = if left > 0.0 { crate::jsnum::min(ask, super::negotiation::tick_up(ask + (last - ask) / (left + 1.0))) } else { super::negotiation::tick_up(last) }; }
+            } else if month - li.listedM.0 >= 4.0 { ask = cut_ask(ask); }
             let talking = st.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some());
-            if v > 0.0 && !distress && ask < v * WITHDRAW_AT && !talking { (ask, true) } else {
+            if !planned && v > 0.0 && !distress && ask < v * WITHDRAW_AT && !talking { (ask, true) } else {
                 if floor > 0.0 && ask < floor { ask = floor; }
                 (ask, false)
             }
@@ -380,6 +387,13 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             }
         }
     }
+    // an owner that need not sell does not let its listing run out on a buyer: with a firm's offer over its lowest price
+    // still on the table it signs for another month, as it already did with yours. The offer stands until the firm walks,
+    // buys elsewhere or stops chasing (reviewtape.rs)
+    let offered: HashSet<String> = s.negs.iter().flat_map(|m| &m.0).filter(|(_, n)| n.state == crate::state::types::NegotiationState::Open && n.via == crate::state::types::NegotiationVia::Listing && super::tapetalk::party_k(&n.buyer) == "firm")
+        .filter(|(_, n)| n.offers.iter().rev().find(|o| o.by == super::tapetalk::by_buyer()).map(|o| o.price.0).is_some_and(|px| s.listings.iter().any(|l| l.bbl == n.bbl && l.expiresM.0 <= month && l.clock.is_none() && px >= super::tapetalk::listing_reserve(l) && super::tapetalk::sells_on_plan(l, l.roll.is_some()))))
+        .map(|(_, n)| n.bbl.clone()).collect();
+    for l in s.listings.iter_mut().filter(|l| l.expiresM.0 <= month && offered.contains(&l.bbl)) { l.expiresM = JsNum(month + 1.0); }
     let mut keep: Vec<bool> = Vec::with_capacity(s.listings.len());
     for l in s.listings.iter() {
         let held = s.holdings.get(&l.bbl).is_some();
@@ -712,6 +726,7 @@ fn holder_ask(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, li: &m
         debug_assert!(read.is_none_or(|r| r.to_bits() == now().to_bits()));
         let read = read.unwrap_or_else(now);
         if !(read > 0.0) { return; }
+        if super::tapetalk::sells_on_plan(li, true) { return super::tapetalk::ask_on_plan(li, s.month.0, read, anchored_ask(s, rec, read)); }
         max(round(anchored_ask(s, rec, read) / 1000.0) * 1000.0, li.reserve.map_or(0.0, |v| v.0))
     };
     li.ask = JsNum(ask);
@@ -857,7 +872,7 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
     // for the floor's exchange, which is looked for again at the deed's turn (on_tape). `floor` is None for an estate's,
     // which reads the tape whole and waits for its turn. `asked`: where the floor lets it list, the ask it starts from and
     // the seller's read at that. (The tape only grows meanwhile, so a floor only falls: what lists now lists then.)
-    struct Review { ev: bool, age: f64, holder: Holder, rec: ParcelRecord, value: f64, anchored: f64, floor: Option<Option<(super::holderfloor::Floor, String)>>, asked: Option<(f64, f64)> }
+    struct Review { ev: bool, age: f64, holder: Holder, rec: ParcelRecord, value: f64, anchored: f64, floor: Option<Option<(super::holderfloor::Floor, String)>>, asked: Option<(f64, f64)>, wanted: Option<bool> }
     let reviews: Vec<Option<Box<Review>>> = {
         let st: &GameState = s;
         let (jobs, signed) = (live_jobs(st), super::firmreview::all_under_contract(st));
@@ -898,19 +913,28 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
                 let ask = max(round(anchored / 1000.0) * 1000.0, reserve);
                 (ask, super::sellerread::seller_read_of(st, lp, p, &rec, bbl, ask, Some(&id)))
             });
-            Some(Box::new(Review { ev, age, holder, rec, value, anchored, floor, asked }))
+            // (nobody in town would pay its lowest price: the broker does not take it on)
+            let wanted = floor.iter().flatten().map(|(f, id)| told(f.clone(), id.clone()).0).find(|f| !(value < *f)).map(|f| {
+                let lot = mk.as_ref().and_then(|m| firmplans::lot_of(st, &rec, m));
+                super::bidround::broker_takes(st, lp, recs, &rec, value, f, lot.as_ref())
+            });
+            Some(Box::new(Review { ev, age, holder, rec, value, anchored, floor, asked, wanted }))
         })
     };
     for (bbl, review) in bbls.iter().zip(reviews) {
         let Some(review) = review else { continue };
-        let Review { ev, age, holder, rec, value, anchored, floor, asked } = *review;
+        let Review { ev, age, holder, rec, value, anchored, floor, asked, wanted } = *review;
         let life = s.holderLife.as_ref().and_then(|l| l.get(&holder.id));
         let why = life.filter(|l| ev && l.reviewM.is_some_and(|m| m.0 == month)).and_then(|l| l.reviewWhy);
         // its floor on the tape as the reviews before it left it (an exchange into a replacement)
         let mut now = || holder_floor_on(s, p, &mut snap, &value::LandPx::new(&s.econ, mk.as_ref()), &rec, bbl, value, None);
         let fl = match floor { Some(f) => f.map(|(f, id)| told(f.on_tape(s, bbl), id)), None => now() };
         debug_assert_eq!(fl, now());
-        let Some((reserve, fl_holder, due_m)) = fl.filter(|f| !(value < f.0)) else {
+        let Some((reserve, fl_holder, due_m)) = fl.filter(|f| !(value < f.0) && wanted.unwrap_or_else(|| {
+            let (st, sn) = (&*s, RefCell::new(lots::TownSnap::new(s, p)));
+            let lot = mk.as_ref().and_then(|m| firmplans::lot_of(st, &rec, m));
+            super::bidround::broker_takes(st, &value::LandPx::new(&st.econ, mk.as_ref()), &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), &rec, value, f.0, lot.as_ref())
+        })) else {
             if age == 0.0 { holder_works(s, p, &mut snap, &holder, &rec, bbl, value); }
             continue;
         };

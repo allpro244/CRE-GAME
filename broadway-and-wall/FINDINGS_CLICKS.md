@@ -76,7 +76,16 @@ Advancing, letters, buying, asking rent, refinancing, listing and comparing were
 | 2. The month's own message | #1975. It failed in the desktop app too: the page asked the engine and read the answer before it came. The year's review, a goal met and what a year did were lost the same way |
 | 3. A loan test that takes cash | #1975 |
 | 4. Open items on every page | #1975 |
+| 5. A tenant countered at market in one press | #1979 |
+| 6. Auto-lease named on the letter | #1979 |
+| 7. Each loan's terms in the lender list | #1978, #2028 |
+| 8. Asking rent on the Vacant list | #1976 |
+| 9. One card for new bids | #1979 |
 | 10. A key for one month | #1977. Next and Previous on a listing: #2000 |
+| Accept and Walk away on the Deals row; Compare as soon as two are starred | #2028 |
+| Sorting: Capital loans, Portfolio returns, Industries | #1976. Building sites: #2000 |
+| Escape on the Actions menu, All lots for sale | #1976 |
+| Not built: a filter on Portfolio for warnings or one type, and sorting Rankings | Low value |
 
 1. **Announce contracts, and stop their row being snoozed past the closing date.** Confirmed.
    - A seller took a standing offer, the deposit was paid, and only a row in Open items said so. On a second deal the contract ran out and $422K went. No card, no message.

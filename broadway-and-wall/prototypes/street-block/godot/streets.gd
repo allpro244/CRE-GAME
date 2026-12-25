@@ -605,6 +605,9 @@ func _banks_done() -> void:
 
 
 func _exit_tree() -> void:
+	if plan != null and plan.net != null:      # (no traffic was built on it)
+		plan.net.free()
+		plan.net = null
 	if _bank_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_bank_task)
 		_bank_task = -1
@@ -1820,7 +1823,7 @@ const OBSTACLE_R := {"park_fir": 0.4, "park_lantern": 0.22, "park_border": 0.65,
 	"newsstand": 1.8, "wirebin": 0.35, "can": 0.3, "meter": 0.2, "newsboxes": 0.7, "mailbox": 0.4,
 	"bikerack": 1.0, "foodcart": 1.2, "shelter": 2.1, "signal": 0.25, "namepost": 0.12, "sign": 0.12, "busstop": 0.15,
 	"post": 0.15, "noparking": 0.12, "oneway": 0.12, "firealarm": 0.2, "subway": 2.0, "granitebench": 1.0,
-	"entry_garden": 1.3, "plazaplanter": 1.6}
+	"entry_garden": 1.3, "plazaplanter": 1.6, "infokiosk": 0.7, "bagpile": 0.8}
 var _obstacles: Array = []
 
 func footway_obstacles() -> Array:
@@ -2056,6 +2059,20 @@ func build_furniture(world) -> void:
 		_put(st[4] + ("_y" if young else ""), g3(q.x, q.y, KERB_H), st[2], tc, (1.0 if young else 0.85) * clampf(st[1], 0.8, 1.15))
 		_put("treepit", g3(q.x, q.y, KERB_H), _yaw_of(st[3]))
 	kit["rail"] = _rail_section()
+	var plume := ArrayMesh.new()
+	var pa := []
+	pa.resize(Mesh.ARRAY_MAX)
+	var pv := PackedVector3Array(); var pu := PackedVector2Array(); var pi_ := PackedInt32Array()
+	for k in 2:
+		var d := Vector3(1, 0, 0) if k == 0 else Vector3(0.5, 0, 0.87)
+		for j in 5:
+			var o := pv.size()
+			for s: float in [0.0, 1.0]:
+				pv.append(d * (s - 0.5) * (0.8 + j * 0.75) + Vector3.UP * j * 1.5); pu.append(Vector2(s, j / 4.0))
+			if j > 0: pi_.append_array([o - 2, o - 1, o, o - 1, o + 1, o])
+	pa[Mesh.ARRAY_VERTEX] = pv; pa[Mesh.ARRAY_TEX_UV] = pu; pa[Mesh.ARRAY_INDEX] = pi_
+	plume.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pa)
+	kit["steam"] = [[plume, Transform3D.IDENTITY, _shader("res://steam.gdshader", {"noise": _noise_tex(0.03, 91)})]]
 	# leaf litter under every tree, shown by the season (litter.gdshader)
 	var lq := PlaneMesh.new()
 	lq.size = Vector2(7.0, 7.0)
@@ -2294,6 +2311,30 @@ func _faces() -> void:
 					_put("cone", g3(q.x, q.y, 0.045), hsh(q.x, q.y) * TAU)
 				var bq := kerb + t * works + nrm * 2.75
 				_put("barrier", g3(bq.x, bq.y, 0.045), _yaw_of(t))
+				if _lane_kind(a, road) == "":
+					# half of them are a leaking steam main: the striped stack over the hole, and its plume
+					var sq := kerb + t * (works + 1.6) + nrm * 1.3
+					if hsh(a.y, a.x, 341) < 0.6:
+						_put("steamstack", g3(sq.x, sq.y, 0.045), 0.0)
+						_put("steam", g3(sq.x, sq.y, 2.65), hsh(sq.x, sq.y) * TAU)
+			elif L > 40.0 and road >= 4.4 and _lane_kind(a, road) == "" and hsh(a.x, a.y, 342) < 0.12:
+				# a bike share dock in the parking lane, its rail at the kerb
+				works = L * (0.35 + 0.3 * hsh(a.y, b.x, 343))
+				if absf(works - hyd) > 6.0 and _may_park(kerb + t * works + nrm * 1.15, t, nrm, 6.0):
+					var dq := kerb + t * works + nrm * 1.05
+					_put("bikedock", g3(dq.x, dq.y, 0.05), _yaw_of(-nrm) - PI * 0.5)
+				else:
+					works = -100.0
+			# an information kiosk on an avenue's wide footway, and the bags put out along a side street
+			if road >= 5.0 and swi >= 3.4 and L > 45.0 and hsh(a.x, a.y, 344) < 0.2:
+				var kq := kerb + t * (L * 0.62) - nrm * 0.6
+				if not near_door(kq, 2.0) and not in_shed(kq, 0.8) and not _crowded(kq):
+					_put("infokiosk", g3(kq.x, kq.y, KERB_H), _yaw_of(nrm))
+			elif road < 5.0 and swi >= 2.2 and L > 25.0 and hsh(a.x, a.y, 345) < 0.3:
+				var gq := kerb + t * (s0 + (s1 - s0) * (0.25 + 0.5 * hsh(b.y, a.x, 346))) - nrm * 0.5
+				var gl := _lot_at(a + t * (gq - kerb).dot(t) - nrm * 1.5)
+				if gl != "" and _lot_cls.get(gl, "land") != "land" and not near_door(gq, 1.8) and not in_shed(gq, 0.8) and not _crowded(gq):
+					_put("bagpile", g3(gq.x, gq.y, KERB_H), _yaw_of(t))
 			# parked cars along the kerb lane, where the carriageway is wide enough
 			# and the kerb is not a bus or bike lane
 			if road < 4.2 or _lane_kind(a, road) != "":
@@ -3071,10 +3112,10 @@ func _batch(kind: String, xs: Array) -> Array:
 				out.append(shade)
 				if _cell_now != null: _car_shades.append([near_mmi, seen, shade])
 		else:
-			if kind == "manhole" or kind == "grassmat":
+			if kind in ["manhole", "grassmat", "steam"]:
 				mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			mmi.visibility_range_end = SMALL_RANGE
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind == "manhole" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind == "manhole" or kind == "steam" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			near_props.append(mmi)
 			# a detailed piece (some are 43,000 triangles) whole only inside FURN_NEAR, simplified to SMALL_RANGE
 			var ffar: Mesh = W._far_prop(mesh)

@@ -1110,3 +1110,44 @@ Picture and sun's shadow together, everything at full detail (see the counter be
 - The driving cars' shadow is 2.9M triangles at 450 m: `flow.gd` gives the shadow node the light model, where its comment says the far mesh. Not touched, as another agent had the file.
 - Older walls: 1,800 shadow draw calls at 450 m, one for each kind of trim in each block.
 - One building in a rebuilt block or one site is a single step of 9 to 16 ms in the cloud, over the 4 ms a frame meant for it.
+
+## Streets with a character each · 25 December 2026
+
+The owner's note: "Streets look boring: medians, lane markings, crosswalks, street furniture, variety." Rookwich (seed 12345, the small town) and Sedgwick Reach (seed 20261216, Great City, Metropolis), 13:00 and 18:30, from the game's camera, the street and the skyline.
+
+**What was wrong, worst first**
+1. From the game's camera every street was the same dark grey, and the footways nearly as dark.
+2. Where grids meet and round the squares lay wide asphalt no street uses (2 hectares in the small town), with pale slivers of the town's base showing through.
+3. The 20 m boulevards were bare: only paint.
+4. Bus and bike lanes were drawn by lot for each block face, so a red lane came and went by the block; the centre line was painted two or three times, a metre apart.
+5. One lamp post for every street.
+
+**What changed** (drawing only: nothing in `src/citygen`, no lot, price or save)
+- `godot/street_plan.gd` joins the generator's lines into whole streets and gives each one character: a planted median, a bus lane (with its letters), a bike lane, or two parked rows. The longest avenues come first, so every town has some of each. Boulevards always have trees down the middle.
+- **Medians** have a granite kerb, trees, hedge, flowers and keep-right boards. They stop short of every junction.
+- **Plazas**: asphalt no street uses is paved, with posts, tree tubs, tables under umbrellas, benches, a bike dock and a kiosk. 35 in the small town (1.6 ha), 55 in the Great City (1.4 ha).
+- Avenues are dark and new, side streets grey and patched, footways lighter. Lane arrows, hatched boxes where two avenues cross, humps on some long side streets.
+- Tall lamps over the avenues, the old lanterns elsewhere. Bags out on side streets, bike docks, kiosks, and now and then a steaming stack over a leaking main.
+- The nine new parts are in `blender/street_kit.py`.
+
+| Before | After |
+| --- | --- |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/square_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/square_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/boulevard_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/boulevard_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/avenue_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/avenue_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/town_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/town_after.jpg) |
+
+**Cost.** Great City, Ultra, 1920 by 1080, `frame-cost.gd`, picture and shadow together. Counts, not frame rates.
+
+| View | Draw calls before | Now | Triangles before | Now |
+| --- | ---: | ---: | ---: | ---: |
+| The game's camera, 450 m | 4,146 | 4,257 | 23.1M | 22.4M |
+| Street, 35 m | 1,802 | 1,902 | 15.6M | 15.0M |
+| Skyline, 1,400 m | 10,052 | 10,306 | 21.3M | 21.9M |
+| Over a boulevard, 260 m | 2,663 | 2,837 | 14.1M | 15.8M |
+
+Fewer from the game's camera and the street, because an avenue's new lamp has 261 triangles and the old one thousands. More over a boulevard: its trees. Video memory and script time are the same. Laying the streets takes 0.4 s longer in the largest city, 0.2 s in the small one (in the cloud).
+
+**Cars.** The lanes keep to their own side of a median, and the edge of a plaza is a road's edge (beside a square cars had kept up to 17 m off their street). No two cars touch in either town. Cars out: Great City 3,259 before and 3,312 now, the small town 1,199 and 993, six other small towns 2,814 and 2,841 together: how the loops fall changes it either way. `check-cars.gd --cars-off-limits` looks at every car against every median and plaza: it found 562 places in the Great City at first, 3 now (a corner cut).
+
+Not measured: frame time on a graphics card. Not judged in motion.

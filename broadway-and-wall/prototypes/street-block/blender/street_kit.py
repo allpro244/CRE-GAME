@@ -1799,14 +1799,13 @@ def cafeset():
     p.cyl(steel, (0, 0, 0.03), 0.3, 0.06, 10)
     p.cyl(steel, (0, 0, 1.3), 0.024, 2.6, 6)
     for i in range(4):
-        n0 = len(p.bm.verts)
+        old = set(p.bm.verts)
         p.box(red, (0, 0, 0.45), (0.38, 0.38, 0.025))
         p.box(red, (0, 0.19, 0.72), (0.38, 0.02, 0.2))
         for sx in (-0.17, 0.17):
             p.box(red, (sx, 0.0, 0.23), (0.02, 0.5, 0.02), rx=0.75)
             p.box(red, (sx, 0.02, 0.42), (0.02, 0.86, 0.02), rx=2.2)
-        p.bm.verts.ensure_lookup_table()
-        vs = p.bm.verts[n0:]
+        vs = [v for v in p.bm.verts if v not in old]
         a = i * math.pi / 2 + rng.uniform(-0.35, 0.35)
         d = rng.uniform(0.66, 0.8)
         bmesh.ops.transform(p.bm, matrix=Matrix.Translation((-math.sin(a) * d, math.cos(a) * d, 0)) @ Matrix.Rotation(a, 4, "Z"), verts=vs)
@@ -1872,13 +1871,21 @@ def bikedock():
             continue
         for y in (0.42, -0.66):
             ring(p, tyre, (x, y, 0.33), 0.31, 0.022, 12)
-        p.box(blue, (x, -0.5, 0.67), (0.09, 0.5, 0.03), rx=0.1)      # the rear guard
-        p.box(blue, (x, -0.16, 0.5), (0.05, 0.75, 0.09), rx=0.25)    # the step-through frame
-        p.box(blue, (x, 0.3, 0.7), (0.05, 0.08, 0.78), rx=0.25)
-        p.box(blue, (x, -0.42, 0.62), (0.04, 0.06, 0.56), rx=0.2)
-        p.box(dark, (x, -0.46, 0.95), (0.13, 0.26, 0.06))
-        p.box(dark, (x, 0.18, 1.08), (0.52, 0.05, 0.05))
-        p.box(blue, (x, 0.42, 0.88), (0.3, 0.26, 0.2))
+        # a step-through frame of fat tubes: head to cranks to saddle, stays to the rear hub, the fork
+        _tube(p, blue, [(x, 0.24, 0.82), (x, 0.12, 0.5), (x, -0.16, 0.34)], 0.045, 0.045, 6)
+        _tube(p, blue, [(x, -0.14, 0.32), (x, -0.32, 0.86)], 0.03, 0.026, 6)
+        _tube(p, blue, [(x + 0.03, -0.16, 0.32), (x + 0.03, -0.66, 0.33), (x + 0.02, -0.28, 0.72)], 0.018, 0.018, 4)
+        _tube(p, blue, [(x + 0.03, 0.42, 0.33), (x, 0.24, 0.84), (x, 0.19, 1.04)], 0.026, 0.022, 5)
+        # the guards over both wheels, the saddle, the bars and the basket
+        for y, a0, a1 in ((-0.66, 0.5, 3.0), (0.42, 0.3, 2.2)):
+            arc = [(y + math.cos(a0 + (a1 - a0) * k / 5) * 0.37, 0.33 + math.sin(a0 + (a1 - a0) * k / 5) * 0.37) for k in range(6)]
+            for (y0, z0), (y1, z1) in zip(arc, arc[1:]):
+                q = [p.bm.verts.new((x + s * 0.045, yy, zz)) for s, yy, zz in ((-1, y0, z0), (1, y0, z0), (1, y1, z1), (-1, y1, z1))]
+                p.bm.faces.new(q).material_index = p.mi(blue)
+                p.bm.faces.new([p.bm.verts.new(v.co - v.co.normalized() * 0.004) for v in reversed(q)]).material_index = p.mi(blue)
+        p.box(dark, (x, -0.36, 0.9), (0.15, 0.26, 0.05))
+        _tube(p, dark, [(x - 0.27, 0.1, 1.1), (x, 0.2, 1.05), (x + 0.27, 0.1, 1.1)], 0.018, 0.018, 5)
+        p.box(blue, (x, 0.42, 0.95), (0.28, 0.24, 0.17))
     p.box(rail, (2.75, 0.72, 0.75), (0.42, 0.24, 1.5))
     p.box(blue, (2.75, 0.72, 1.75), (0.5, 0.1, 0.55))
     p.save("bikedock")
@@ -1930,7 +1937,7 @@ def bagpile():
             c = v.co.normalized()
             k = 1 + 0.07 * math.sin(c.x * 9 + i) * math.sin(c.y * 7 + i * 2)
             up = max(0.0, c.z - 0.8) * 2.2
-            v.co = (x + v.co.x * sx * k * (1 - up), y + v.co.y * sy * k * (1 - up), max(0.0, z + 0.22 + v.co.z * sz * k + up * 0.3))
+            v.co = (x + v.co.x * sx * k * (1 - up), y + v.co.y * sy * k * (1 - up), max(0.0, z + 0.22 + v.co.z * sz * k + up * 0.13))
         for f in {f for v in vs for f in v.link_faces}:
             f.material_index = p.mi(clear if i == 5 else black)
     for j in range(3):

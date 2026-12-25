@@ -398,7 +398,7 @@ func find_plazas() -> void:
 	for c in _junctions:
 		for j: Vector2 in _junctions[c]:
 			var ring := PackedVector2Array()
-			for k in 10: ring.append(j + Vector2.from_angle(k * TAU / 10.0) * 8.5)
+			for k in 10: ring.append(j + Vector2.from_angle(k * TAU / 10.0) * 10.0)
 			var it := [ring, _box(ring), -1 - n_solid[0]]
 			n_solid[0] += 1
 			for x in range(floori(it[1].position.x / 60.0), floori(it[1].end.x / 60.0) + 1):

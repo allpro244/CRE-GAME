@@ -2,6 +2,7 @@
 //! the quote it is refused on, `fundRaiseQuote`), calling LP capital (`callFundCapital`), distributing the
 //! vehicle's cash through the waterfall (`distributeFund`), and the fund's share of the next purchase
 //! (`fundSplitOf`, read only). The raise's close is the month's (fundraise.rs `tick_fund_raise`).
+use crate::month::fundraise::fund_step;
 use serde_json::Value;
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
@@ -13,8 +14,6 @@ use super::{debt::with_town, num, Outcome};
 
 /// fund.ts FUND_GP_COINVEST; rivals.ts RAISE_M, SUCCESSOR_DRY_SHARE
 const FUND_GP_COINVEST: f64 = 0.03;
-/// A target goes by this step [D: fundraise.rs fund_size_now rounds to it].
-const FUND_STEP: f64 = 100_000.0;
 const RAISE_M: f64 = 14.0;
 const SUCCESSOR_DRY_SHARE: f64 = 0.25;
 
@@ -48,15 +47,15 @@ pub(crate) fn successor_bar(f: &PlayerFund, month: f64) -> Option<String> {
 /// The smallest target worth raising: under a quarter of the last fund it closes without one (fundraise.rs close_fund_raise).
 fn least_fund(s: &GameState) -> f64 {
     let prior = s.fundHistory.as_ref().and_then(|h| h.last()).map_or(0.0, |f| f.size.0);
-    max(FUND_STEP, (0.25 * prior / FUND_STEP).ceil() * FUND_STEP)
+    max(fund_step(), (0.25 * prior / fund_step()).ceil() * fund_step())
 }
 /// The largest target your cash covers today: your own part at closing and the lawyers now.
 fn cash_covers(s: &GameState) -> f64 {
     let fits = |size: f64| round(size * FUND_GP_COINVEST) + raise_legal_cost(s, size) <= s.cash.0;
     // (the lawyers are a point of the target or a floor, so the smaller of the two answers, then down past the rounding)
     let most = min(s.cash.0 / (FUND_GP_COINVEST + 0.01), (s.cash.0 - raise_legal_cost(s, 0.0)) / FUND_GP_COINVEST);
-    let mut size = max(0.0, (most / FUND_STEP).floor() * FUND_STEP);
-    while size > 0.0 && !fits(size) { size -= FUND_STEP; }
+    let mut size = max(0.0, (most / fund_step()).floor() * fund_step());
+    while size > 0.0 && !fits(size) { size -= fund_step(); }
     size
 }
 
@@ -75,7 +74,7 @@ pub fn fund_raise_quote(s: &mut GameState, want: Option<f64>) -> (bool, f64, Str
     let band = crate::month::fundraise::player_band(s);
     let sources = crate::month::fundraise::player_sources(s);
     let most = crate::month::fundraise::fund_size_now(s);
-    let size = want.map_or(most, |w| min(most, max(min(least_fund(s), most), (w / FUND_STEP).round() * FUND_STEP)));
+    let size = want.map_or(most, |w| min(most, max(min(least_fund(s), most), (w / fund_step()).round() * fund_step())));
     if !(size > 0.0) {
         return (false, 0.0, if sources.is_empty() { format!("No investor backs a fund from a firm with your reputation ({band}).") } else {
             format!("The investors who would back you ({}) have no money left this year. They have more in January.",

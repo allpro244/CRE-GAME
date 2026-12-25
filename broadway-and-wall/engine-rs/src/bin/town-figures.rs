@@ -59,6 +59,8 @@ fn main() {
                 for l in s.firmLog.iter().flatten().filter(|l| l.m.0 == m) {
                     let Some(b) = &l.bbl else { continue };
                     if l.text.starts_with("Did not start") { add("notStarted", 1.0); }
+                    if l.text.starts_with("Failed a loan test") { add("testFailed", 1.0); }
+                    if l.text.ends_with("to pass its test") { add("testCured", 1.0); }
                     if l.text.starts_with("Walked from the contract") { add("walked", 1.0); }
                     if l.kind == FirmMove::Buy { let site = l.text.contains("to build on"); if site { add("sitesBought", 1.0); } route.insert(b.clone(), if site { "site" } else { "market" }); }
                 }
@@ -103,6 +105,10 @@ fn main() {
                     if l.value.0 > 0.0 && loans.insert((b.clone(), l.originM.0.to_bits(), false)) && l.originM.0 == m { priv_ltvs.push(100.0 * l.balance.0 / l.value.0); }
                 }
                 add("officeJobSf", s.cityJobs.iter().flatten().filter(|j| j.r#use == "office" && !j.orphaned.unwrap_or(false)).map(|j| j.sf.0).sum::<f64>() / 12.0);
+                // the firms' loans whose lender is taking the building's spare rent
+                let (mut on, mut firm_debt) = (0.0, 0.0);
+                for (_, l) in s.cityLoans.iter().flat_map(|x| &x.0) { firm_debt += l.balance.0; if l.test.as_ref().is_some_and(|t| t.sweep == Some(true)) { on += l.balance.0; } }
+                if firm_debt > 0.0 { add("swept", 100.0 * on / firm_debt / 12.0); }
                 add("unemp", 100.0 * v(s.econ.unemployment) / 12.0);
                 add("natUnemp", 100.0 * s.econ.nat.as_ref().map_or(0.0, |n| n.unemp.0) / 12.0);
                 Ok(())

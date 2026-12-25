@@ -33,6 +33,7 @@ const LIGHT_M := 180.0              # and nearer than this the light one
 const MARGIN := 24.0                # the pools hold the cars this much further out than they draw
 const OUT := 2.2                    # cars laid out for each one life.CARS asks for: it set the share of two systems that drove some streets twice over; this keeps as many in view as they had
 const SHADOW_M := 650.0             # metres to a chunk's centre: its cars cast the sun's shadow this far
+const SHADE_MID := 380.0            # and past this one (no car nearer than 170 m) from the coarse mesh: a sixth of the triangles, drawn again in each shadow layer
 const UNDER_M := 1300.0             # and are dark underneath this far
 const CHUNK := 300.0                # cars are drawn in chunks of the town this size: the engine culls the chunks out of view
 const NEAR_CELL := 100.0
@@ -352,15 +353,31 @@ func _chunk(m: int, base: int, n: int, bounds: AABB) -> void:
 		else:
 			mi.visibility_range_begin = FLOW_MID
 			mi.visibility_range_end = FAR + bounds.size.length() * 0.5
+			var far_sh := _instance(mm, m, bounds, DETAIL_M, 1.0e9)
+			far_sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			far_sh.visibility_range_begin = SHADE_MID
+			far_sh.visibility_range_end = SHADOW_M
+			_far_shades.append(far_sh)
 			continue
 		# the sun's shadow of every car but the nearest (they cast their own), from the far mesh
 		var sh := _instance(mm, m, bounds, DETAIL_M, 1.0e9)
 		sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-		sh.visibility_range_end = SHADOW_M
+		sh.visibility_range_end = SHADE_MID
+		_shades.append(sh)
 		# and the dark under them
 		var um := World._twin(mm, _square, buf)
 		var ui := _instance(um, m + MODELS.size(), bounds, 0.0, 1.0e9)
 		ui.visibility_range_end = UNDER_M
+
+
+# The benchmark's switch: false casts every car's shadow from the far mesh, as before.
+var _shades := []
+var _far_shades := []
+var shade_cut := true
+func set_shade_cut(on: bool) -> void:
+	shade_cut = on
+	for n in _shades: n.visibility_range_end = SHADE_MID if on else SHADOW_M
+	for n in _far_shades: n.visible = on
 
 
 func _paint(rng: RandomNumberGenerator, model: String) -> Color:

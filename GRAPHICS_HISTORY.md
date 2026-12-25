@@ -1181,3 +1181,52 @@ The owner's note: "Downtown blends into the land around it", instead of stopping
 Checked: 45 scene checks, building sites, tower looks and walkable roofs on Rookwich, no two cars touching in either town, summer and January.
 
 Not done, because it is not drawing: smaller lots, lower buildings and fewer streets toward the edge. Not measured: frame time on a graphics card.
+
+## Less work per frame, round two · 25 December 2026
+
+The same town and settings as the round before (Great City, 14 months played, Ultra, 1920 by 1080), with the new streets (#2019) and the edge of town (#2025) in; the low flight and the pictures are from before #2025. **Nothing here was measured on a real PC: these are counts from a machine without a graphics card, not frame rates.** "Before" is the same build with this round's switches off.
+
+| Picture and sun's shadow | Draw calls before | Now | Triangles before | Now |
+| --- | ---: | ---: | ---: | ---: |
+| January 15:30, the game's camera, 450 m | 4,415 | 4,403 | 22.8M | 20.3M |
+| Street, 35 m | 1,919 | 1,919 | 15.3M | 15.1M |
+| 1,000 m | 8,763 | 8,538 | 24.3M | 20.7M |
+| Skyline, 1,400 m | 11,016 | 10,431 | 23.5M | 20.8M |
+| July 13:00, 450 m | 5,893 | 5,866 | 28.3M | 25.2M |
+| 1,000 m | 11,097 | 10,843 | 30.8M | 25.6M |
+| Skyline, 1,400 m | 12,584 | 11,970 | 27.0M | 23.0M |
+
+**These do not compare with the last entry's figures.** It counted two frames after the camera had moved, before the small mouldings' shadows had been dropped (that goes 250 a frame): its 31.9M at 450 m is 23.5M once settled. `frame-cost.gd` now waits.
+
+**The longest frames of a low flight** (120 m, Ultra, everything that reaches the card, which Godot's own counters do not show):
+
+| Triangles | Before | Now |
+| --- | ---: | ---: |
+| An ordinary frame | 27.7M | 27.7M |
+| 95 of 100 frames are under | 38.6M | 29.9M |
+| The peaks, each time the bounced light moves on | 45M to 52M | 32M to 34M |
+| One frame after the camera has jumped 150 m (without the new streets) | 125M | 58M |
+
+**What changed**
+- **The bounced light** (`streets.gd _spare_light`). SDFGI, at Max and up, draws what stands round the camera again as it moves, and takes every copy of a thing whatever its visibility range: each tree four times, each parked car and lamp post with its 4,000 triangles, into cells 0.4 to 6.4 m wide. The lightest copy stands for it now.
+- **The driving cars' shadow** (`flow.gd`) comes from the coarse car where a 300 m chunk's middle is past 380 m. 2.7M triangles at 450 m before the new streets, 2.0M with them, 2.9M in July.
+- **Far blocks** (`mason.gd _shade`): past 1,000 m the far level of a block casts its shadow.
+- **Wall trim** (`world.gd HUNG`): panels, lintels and piers stop casting where the shadow map's offset is twice what they stick out, as thin mouldings did already.
+- **Far street lamps** share draw calls from 1,200 m: 540 fewer in a skyline, for 0.3M more triangles outside the picture.
+- **Instance lists** of blocks rebuilt in play are on the card once, not twice: 15 MB at most (CPU_USE_REPORT.md section 16).
+
+**The picture.** With and without all of it, in one run with the clock stopped, so every car stands in the same place: 35 m to 1,400 m, January and July, traffic in view, at the screen's size and at 2x. Of the pixels, 0 to 0.1% differ by more than 8 of 255, along shadow edges, and close up none; with the last round's cuts taken back too, 0.3% of a skyline at 2x. The bounced light was compared apart, in a park full of trees from the air and at eye level (one pixel over 12 of 255), and in four frames of a 120 m low flight (8 of 255 at most). The worst spots were looked at six times enlarged.
+
+**Tried and dropped**
+- Far blocks' shadows from 700 m: 1M triangles more, but shadow edges moved by up to five pixels and one tower's changed shape.
+- Far trees in squares: they vanished. Past the end of a visibility parent's range Godot hides its children too.
+- Sharing a designed building's equal corners: only 4% of them are.
+- Holding back a slow building to the next frame when a month lands: worst frame of scripts 15.8 to 14.4 ms, no more than chance, and twice as many frames until the town stands.
+
+**Script time** was measured again without a renderer: 2 ms a frame in flight, 5 at worst; a month's worst frame 15 to 17 ms, most of it one older building at a time. Beside software Vulkan the same scripts read up to thirty times as long, so such figures mean nothing.
+
+**On a PC:** `Benchmark.cmd` shows each cut with a switch of its own in its Ultra cost passes: `carshade`, `blockshade`, `trimshade`, `lampgroups`, `lightcopies`, and `farprops` for the last round's (called `farcut` there). They take the places of `ground`, `trees`, `furniture`, `props` and `flow`, which `--pcbench-cam=full` still flies, so it runs no longer. `farcut` takes back all of them at once (`godot/bench.gd` CUTS).
+
+**Left**
+- The shadow passes are still half of the triangles at 450 m, a third of that the middle level of blocks from 380 to 1,000 m.
+- A skyline's draw calls: the older walls (about 3,900 with their trim), 1,200 pieces of ground, 1,150 far blocks. Fewer needs shared materials.

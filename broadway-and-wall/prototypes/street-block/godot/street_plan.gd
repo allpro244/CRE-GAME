@@ -73,6 +73,53 @@ func lies_true(a: Vector2, b: Vector2) -> bool:
 	return found
 
 
+# Do the cars keep far enough off this kerb (a to b, n the way out over the road) for a row to park at it and two ways to pass still?
+# The line between the two ways is not always the middle of the asphalt.
+const ROW_TO_LINE := 3.7         # metres: 2.2 of a parked row, 1.5 to the line
+const WAYS := 7.6                # and to the far kerb: the row, 5 m for two ways, 0.4 of gutter
+func room_beside(a: Vector2, b: Vector2, n: Vector2) -> bool:
+	var found := 0
+	for u: float in [0.2, 0.5, 0.8]:
+		var at := a.lerp(b, u)
+		for d: float in [WAYS - 0.6, WAYS - 0.1]:
+			if S.on_footway(at + n * d): return false
+		for l in _lines_at(at):
+			if absf((l[1] - l[0]).normalized().dot(n)) > 0.2: continue
+			var hit := Geometry2D.get_closest_point_to_segment(at, l[0], l[1])
+			var off := (hit - at).dot(n)
+			if off < -1.0 or off > 9.0 or absf((hit - at).cross(n)) > 1.0: continue
+			if off < ROW_TO_LINE: return false
+			found += 1
+	return found > 0
+
+
+# the lines the cars follow within 30 m of q and a little more
+var _lines := {}                 # 30 m cell -> [[a, b]]
+func _lines_at(q: Vector2) -> Array:
+	if _lines.is_empty():
+		_lines[Vector2i(1 << 20, 0)] = []
+		for e in net.e_a.size():
+			var a: Vector2 = net.node_pos[net.e_a[e]]; var b: Vector2 = net.node_pos[net.e_b[e]]
+			var cells := {}
+			var k := ceili(a.distance_to(b) / 15.0) + 1
+			for i in k + 1: cells[Vector2i((a.lerp(b, float(i) / k) / 30.0).floor())] = true
+			for c in cells:
+				if not _lines.has(c): _lines[c] = []
+				_lines[c].append([a, b])
+	var out := []
+	var c := Vector2i((q / 30.0).floor())
+	for x in range(c.x - 1, c.x + 2):
+		for y in range(c.y - 1, c.y + 2): out.append_array(_lines.get(Vector2i(x, y), []))
+	return out
+
+
+# is q on a link of a few metres between two streets? The lanes shift over along it, and no median may stand there.
+func on_link(q: Vector2) -> bool:
+	for l in _lines_at(q):
+		if l[0].distance_to(l[1]) < 20.0 and q.distance_to(Geometry2D.get_closest_point_to_segment(q, l[0], l[1])) < 2.0: return true
+	return false
+
+
 func near_junction(q: Vector2, r: float) -> bool:
 	var c := Vector2i((q / 20.0).floor())
 	for x in range(c.x - 1, c.x + 2):

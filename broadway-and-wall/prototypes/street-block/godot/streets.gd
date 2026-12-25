@@ -885,10 +885,10 @@ func _median(mb, M: Dictionary, a: Vector2, b: Vector2, half: float) -> bool:
 	var n := t.orthogonal()
 	# ... and short of where they swing round into it
 	for k in 10:
-		if not (plan.swept(a - t * half) or plan.swept(a + n * half) or plan.swept(a - n * half)): break
+		if not (plan.on_link(a - t * (half + 1.5)) or plan.swept(a - t * half) or plan.swept(a + n * half) or plan.swept(a - n * half)): break
 		a += t
 	for k in 10:
-		if not (plan.swept(b + t * half) or plan.swept(b + n * half) or plan.swept(b - n * half)): break
+		if not (plan.on_link(b + t * (half + 1.5)) or plan.swept(b + t * half) or plan.swept(b + n * half) or plan.swept(b - n * half)): break
 		b -= t
 	if a.distance_to(b) < 6.0 or (b - a).dot(t) < 0.0: return false
 	var top := KERB_H + 0.02
@@ -2555,7 +2555,8 @@ func _faces() -> void:
 				continue
 			if road < 4.2:
 				var fc = plan.face(a)
-				if road < ONE_ROW or fc == null or fc.side < 0.0 or fc.piece.half < ONE_ROW:
+				# (the same side of every street that runs this way: one that changed sides would leave a single lane)
+				if road < ONE_ROW or fc == null or nrm.x + nrm.y * 0.13 < 0.0 or not plan.room_beside(kerb, kerb + t * L, nrm):
 					continue
 			# off bends: where the face turns more than ~12 degrees without a corner, keep the
 			# last 8 m before and after the vertex clear (a car there sits out in the road)

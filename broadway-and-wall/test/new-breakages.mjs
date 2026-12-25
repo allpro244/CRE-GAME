@@ -27,13 +27,13 @@ const M = await import("data:text/javascript;base64," + Buffer.from(code).toStri
 const parcels = Object.fromEntries([1, 2, 3].map((i) => [`100000000${i}`, { bbl: `100000000${i}`, address: `${i} Anchor Ln` }]));
 const [a, b, c] = Object.keys(parcels);
 const g = (x = {}) => ({ month: 10, seed: 1, cash: 20e6, holdings: {}, talks: {}, lois: [], exits: [], developments: {}, rivals: [], econ: {}, news: [], ...x });
-const worn = (bbl, ids) => ({ key: `parts-due:${bbl}:${ids}`, label: `Roof past due at ${parcels[bbl].address}. $20K to replace`, soft: true });
+const worn = (bbl, ids) => ({ key: `parts-due:${bbl}:${ids}`, label: `Roof past due at ${parcels[bbl].address}. $20K to replace`, soft: true, cost: 20_000 });
 Object.assign(w, { fundableNow: 20e6, loiNeedsPrincipal: true });
 
 // WORN PARTS OF SEVERAL BUILDINGS ARE ONE ROW (a takeover of 17 made one each); one building's keeps its own words
 w.attentionItems = [worn(a, "roof"), worn(b, "roof+lobby"), worn(c, "facade")];
 const rows = M.buildDocket(g(), parcels, {}, true);
-assert.equal(rows.length, 1); assert.equal(rows[0].title, "Parts past due at 3 buildings");
+assert.equal(rows.length, 1); assert.equal(rows[0].title, "Parts past due at 3 buildings, $60K to replace");
 assert.deepEqual(rows[0].bbls, [a, b, c]);
 assert.equal(M.buildDocket(g(), parcels, { [rows[0].key]: 13 }, true).length, 0, "put off, it goes");
 w.attentionItems = [worn(a, "roof"), worn(b, "roof+lobby"), worn(c, "facade+mech")];
@@ -57,12 +57,14 @@ assert.equal(M.nextDue(held, parcels), null);
 w.fundableNow = 2e6;
 assert.ok(M.buildDocket(held, parcels, {}, true).some((r) => r.key === `loan-test:${a}`));
 
-// a loan near its limit says when it is tested and what no paydown passes; one with no test in the year has no row
+// a loan near its limit says when it is tested and what no paydown passes; one over its limit with no test in the year comes last, dated
 assert.deepEqual(M.nearLimits(held, parcels).map((r) => [r.testM, r.cure]), [[14, 475_000]]);
 w.loanTestAhead = { firstM: 14, fails: { kind: "DSCR", testM: 14, need: 0, at: -0.5, limit: 1.05 } }; w.dscr = -0.5;
 assert.equal(M.nearLimits(held, parcels)[0].cure, null, "a building that loses money is not \"None\" to pay");
 w.loanTestAhead = { firstM: null, fails: null };
-assert.deepEqual(M.nearLimits(held, parcels), [], "a new building, leasing up, first tested years off");
+assert.deepEqual(M.nearLimits(g({ holdings: { [a]: { bbl: a, loan: loan({ holidayUntilM: 30 }), tenants: [] } } }), parcels).map((r) => [r.early, r.testM, r.cure]), [[true, 32, 0]], "a new building, leasing up: its first test's date, and nothing to pay yet");
+w.dscr = 2;
+assert.deepEqual(M.nearLimits(held, parcels), [], "and no row where it would pass");
 
 // THE TAX OF A 1031 EXCHANGE IS IN THE FORECAST
 w.exchangeTaxAtRisk = (ex) => ex.t;

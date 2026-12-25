@@ -10,11 +10,11 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 
 ## What broke when the 24 December changes met (2026-12-25, FINDINGS_NEW_BREAKAGES.md)
 - [x] All 17 findings: 1 in #2003, 2 to 17 in #2006.
-- [ ] The fund page offers one size, set by what investors would back: a $117M firm was offered $1.26B, needed $50M in cash and could raise nothing. It also says the credit line cannot be used, while cash drawn from it counts.
+- [x] The fund page lets you choose the size: what each kind of investor would back, your own part and the lawyers at that size, and the largest fund your cash covers (`fundRaiseQuote(s, want)`, `raiseFund(s, want)`). Cash drawn on the credit line counts, and it says so.
 - [ ] Old saves only: a building whose land was sold before #1982 keeps its full value until January.
-- [ ] A loan test is warned of on the leases as signed. A tenant who leaves without saying so first is not in it, so a figure six months out or more has been 68% low to 14% high.
-- [ ] The folded "Parts past due at 5 buildings" row gives no total cost.
-- [ ] A loan failing its limits whose first test is over a year off is no longer listed near its limit, with nothing in its place.
+- [x] A figure for a loan test six months or more ahead is marked a rough estimate, in Open items, on its card and on the Debt page. It has been 68% low to 14% high. Counting every undecided lease that ends first as lost was tried: it changed none of the seven early figures in `loan_tests_ahead.rs`, so what is missing is tenants who fail or leave in the middle of a lease. Not built: a figure for those.
+- [x] The folded "Parts past due at 5 buildings" row gives the total cost.
+- [x] A loan over its limits whose first test is over a year off is listed last among the loans near their limits, with the month of that test.
 - [ ] None of these screens has been seen in the Windows app, only in a cloud browser on the native engine.
 
 ## The late game (2026-12-24, FINDINGS_LATE_GAME.md)
@@ -127,13 +127,13 @@ Checked 2026-12-25: the engine no longer has rezoning, permits, platted lots or 
 - [x] Platted lots as one neighborhood: no longer applies, nothing plats land.
 
 ## New property file desks (2026-12-03, ui-revamp/DESKS_CONCEPT.md, DESKS_CHECKLIST.md)
-- Done: leasing and operations (the old Rent roll & ops) sit behind the answers on the page. Next, one small PR each: debt, selling, build and site (the showpiece), history.
+- [x] Leasing and operations, debt, selling, build, site and history all sit behind the answers on the page.
 
 ## UI clean-up follow-ups (2026-11-10, ui-revamp/CLEANUP_PLAN.md)
 Done 2026-11-11: letter cards' prose to hover; one rent-vs-market colour rule (above market red, below green, ±10% plain); a held building under construction is one Portfolio row; the Debt table fits at 1366px; your own Deals 12m.
 - [ ] Players' "Deals 12m" counts the street log, which keeps 600 entries; a bigger town could truncate it.
-- [ ] Lender capital multiples like 115.81× and 1111× (Tidewater, Bowline): engine numbers, worth a look by whoever owns lenders.ts.
-- [ ] Investor rows are named by matching the engine's "N.NNx held" label to `reputation.held` in order; an engine-side `bbl` on the evidence row would make it exact.
+- [x] Lender capital multiples like 115.81× are gone: the Lenders page shows a capital ratio in percent.
+- [x] Investor rows are named by the building the engine puts on the evidence (`bbl`, `reputation.rs`), no longer by matching its label.
 
 ## Valuation follow-ups (2026-11-28, branch `fix/value`: playtest F8/F20/F16/F9)
 Done on the branch: the roll's gap is held lease by lease (flats over the roll's own turn); the roll-quality spread is out of valuation; the value bridge names each adjustment on the Sell, offer and listing cards; earnest money stays in net worth; Value / cost new is like for like.
@@ -142,7 +142,7 @@ Done on the branch: the roll's gap is held lease by lease (flats over the roll's
 - [ ] Should a building's flats market fall 31% in 12 months? 673 State St, seed 12007: `effRentIdx.multifamily` -19%, and the tier premium (`scoreRentMult`) 1.00 -> 0.85 as city flats vacancy went 3.7% -> 11%. This belongs to the rent and tier model, not valuation.
 - [ ] `appraise()` puts a fixed per-parcel ±3.5% hash read on every appraisal band. The bridge now shows it as "Appraiser's read of this parcel". Whether it should exist is the owner's call.
 - [x] A module-level cache gave a different `ownedHoldingValue` in the module instance that advanced the state than in a fresh one (1000440004, seed 12007, m1, $6,638,836 vs $6,655,254). Done on fix2/determinism: streetRolls `lastParcels` (the street now threaded into the valuation), the month's views (STAY_VIEW, DESK_VIEW, tenantMarket CTX, PURSUIT, rivals hotCache/bookIndex) dropped at the month's close, LAND_MEMO keyed on the street's bands, the firms' industry book a view of the month. `test/memo-purity.mjs` (in `check`) holds it.
-- [ ] The bridge was checked by a server render of `ValueBridgeFold`, not by clicking through the live Sell panel in a browser.
+- [x] The live Sell panel was opened in a running game (2026-12-25). It no longer carries the value bridge; that is on the offer and listing cards. Opened before the engine had answered, it kept an asking price of $0: fixed.
 - [ ] Paired baseline, before vs after the branch (seeds 12007 and 4242, 120 months, `tools/baseline-paired.mjs`). Bank charge-offs rose 0.27% -> 0.37% of the book (both seeds). Office vacancy fell 7.1% -> 6.4% and flats vacancy 6.5% -> 6.0% (both seeds). Industrial occGap fell 0.32 -> 0.11. Higher marks on let buildings size bigger LTV-bound loans, which is one candidate for the charge-offs. Measure on more seeds before calling it settled.
 
 ## Capital follow-ups (2026-11-30, branch `fix3/capital2`)
@@ -173,7 +173,7 @@ Done on the branch: a private owner of a vacant lot names one reservation (`owne
 - [ ] **NEXT PROJECT: the region's housing market and migration.** Seed 31337, 30 years: mainland homes +8% (9,719 -> 10,488) while renters + doubled-up go 9,300 -> 18,700; wages keep up (x2.63 vs rent x2.80). (1) households.ts tickMainland's supply is anchored to the opening (pencil = q/q0); flats caps drift 5.8% -> 8% so q/q0 sits at 0.76-0.95 and almost nothing is built, though value covers construction + a 30% land share 1.0-1.2x on absolute numbers. (2) In-migration and household formation do not respond to housing availability/cost, so new households arrive and double up (22% doubled by year 30; US ~7-8%). Flats end 15-19% vacant at year 50.
 - [x] (#765) Building values: office value swings 8-11%/yr (was 14-18%); industrial vacancy 2-10% at y50 (was up to 26%); asking rents take half of each cut; City > Industries explainer.
 - [ ] ~~FIRST: building values swing too hard.~~ done in #765: 50-year $1M playtest on the build after #762 (tools/play1m.mjs, seed 4242): net worth -84% in year 1 (two buildings bought at the new 77-80% LTV into a recession), then -41%, +139%, -30% years on a steady book; $90.5M at year 50 (7th of 19). Cap rates (log sd 6-15%/yr, one office spike to 15.4%) and office effective rent (~10%/yr) both feed marks. Also 76 covenant-sweep stops.
-- [ ] "GLUT" label on office at 3.3% vacancy (driven by a 7% pipeline) reads wrong in City > Markets.
+- [x] "Glut" no longer comes from the pipeline alone: it takes large concessions, rising availability and falling rents (`econ.rs`, checked 2026-12-25).
 - [x] Opening in equilibrium, first cut (#762): the opening cap survey asks what firms can pay; opening caps 5.4-6.9% instead of 4.8-5.2% under a 5.5% index.
 - [ ] **NEXT BIG FIX: an opening in equilibrium (rest).** Opening cap rates (CAP_BASE, then the pre-game years) land at 4.9-7.9% and re-price to 8-10% within a few years. Everything anchored to "the opening was normal" stays distorted: the mainland builders' pencil (households.ts tickMainland: homes0 x pencil^1.75, pencil includes cap0/cap) falls ~40% and mainland building stalls, so mainland rents outrun pay (+62% in a decade on seed 31337), households fail the rent screen and double up (22% of households by year 30; 2,252 doubled-up households with a deposit still cannot rent). Also why lenders ignore the first 24 months (VOL_OPENING_M) and flats' rent swings in year 1.
 - [x] Doubled-up households in work save for move-in costs and can take island flats (2026-11-12): doubled up -12% at year 30 on seed 31337; the rest is the chain above.
@@ -218,13 +218,10 @@ Done: #823 space given back at renewal counts in the office clock; #824 build de
 ## Next
 - [ ] **Renewal decision is still a roll** (RANDOMNESS_AUDIT queue 4): `renewalIntent` multiplies the street comparison (`stayOdds`) by asserted factors (service, plant, trade, fit, covenant, tenure) clamped 0.10-0.96 and rolls at the expiry. (`fFull`/`fStrain`, computed and never applied, were retired from the reasons 2026-11-30 on fix3/leasing: a player-only exit law and a 0.72 of goodwill no street landlord can incur; see renewalIntent. The expansion letter's supportableOcc gate is the same player-only law, still open.) Make it the street's comparison: the firm's stay reservation (`offerForPlayer` sitting, one taste draw) against the landlord's re-let alternative, with the building's service level priced into the firm's worth of the space so ops spending still matters.
 - [ ] Offer system revamp (waiting on owner OK): price plus terms (deposit, due diligence, financing, closing speed), a seller read, back-and-forth as a thread, live numbers.
-- [ ] Bring the new shell's features into the game where they're worth it:
-  - Markets charts
-  - Lease offer cards with Sign / Counter / Decline
-  - Refinance borrow slider and fixed/floating options
-  - Rent roll leasing plan
-  - Holdings: under-construction tag and completion date
-  - For sale: Demand column
+- [x] Bring the new shell's features into the game where they're worth it (checked in the running game, 2026-12-25):
+  - Already there: market charts (City, Markets); LOI cards with Sign, Counter and Decline (Deals); the refinance loan slider with fixed and floating loans (a building's Debt); "Under construction to Apr 2001" in Portfolio.
+  - Added: a Demand column in Market, For sale.
+  - Not built: the rent roll leasing plan. Auto-lease per building replaced it (`HANDOFF.md`).
 - [ ] Downtown blends into the land around it: parcel sizes, building density and streets taper off instead of stopping at a hard edge.
 - [ ] Streets look boring: medians, lane markings, crosswalks, street furniture, variety.
 - [ ] Camera zoom-out: two causes fixed (the "2" key; plat preview framing). Confirm in play that it no longer happens.
@@ -260,7 +257,7 @@ Done: #823 space given back at renewal counts in the office clock; #824 build de
 ## New property file follow-ups (2026-12-02; the only file for owned deeds since 2026-12-03, src/ui/panels/file/)
 Done: the real building in 3D (the map's own geometry, turn by hand, leases on the walls, hover and click), a Leases / Building / Diagram switch, dark mode.
 - [ ] Where a lease sits along a floor is its share of the floor (the engine's stacking plan has no suite walls), and every storey is drawn the same height (wall height / floors).
-- [ ] The six desks (rent roll, money, sell, build, site, history) still open the older panels in a drawer. Owner wants them redesigned to belong to the new file.
+- [x] The six desks (rent roll, money, sell, build, site, history) belong to the file. The drawer is left for the lot's facts, and a leased lot's statement.
 - [ ] Not checked: an assemblage of several deeds in 3D.
 
 ## Game faults the repaired tests found (2026-12-25)
@@ -279,11 +276,12 @@ The failing tests and the ones that sat out are repaired and run in the nightly 
 - [ ] About 60 harnesses in `test/` sit in no suite and were not part of this repair. Of 24 tried, 10 pass (buildout, capital-plan-cash, holder-events, holder-floor, lease-outlook, rival-loans, rival-smart, sale-keeps-listing, station, vacant-lease), 4 fail with the cause not looked into (covenant, demise, firm-record, households) and 10 run past 400 seconds (brokercall, economy, industrial-exit, late-densify, playthrough, rate-stress, rent-anchor, rent-chart, supply-answers, vac-tape). Put each in a suite or delete it.
 
 ## Checks still open (2026-12-21)
-- [ ] A firm's scheme is priced twice: the review that commits it (`dev_scheme`, `firmreview.rs`) and the test on the day it breaks ground (`firm_hurdle`, `breakplans.rs`). Run on the same day, they disagree on about 38% of schemes (1,584 read, 4 towns), so firms commit to work they then drop. Make them one valuation.
+- [x] A firm signs for a site only where it would start building on the same numbers (#2016). The two already read one sum, so the 38% was out of date: 11% of signings failed the firm's own start test that day, nearly all worth more left alone. Late loans in Great City rose with this on an older main and do not on today's, so watch them.
 - [x] A foreclosed lot that its owner had already listed kept the owner's listing, so its sale paid nobody. Already fixed when it was looked at again (2026-12-25): the bank's listing takes its place (`foreclose`, `streetloans.rs`; `test/foreclosed-owner-listing.mjs`), and the money audit finds no such sale on seeds 33 and 44, 52 months each.
 - [x] Your missed loan payments were charged twice: three payments of $3,716 missed cost $22,296. A missed payment is now not taken. It goes on the balance, and curing the default pays it once (`miss_payment`, `playerloans.rs`; `engine-rs/tests/loan_default.rs`). Paying one month no longer forgives the ones before it.
 - [x] Paying off, refinancing, paying down or selling with a default open skipped the default interest and the 1% the notice asks for ($5,560 on a $555,958 loan). They now cost the same as curing it (`sync_file_due`, `playerloans.rs`).
-- [ ] The payoff figure on the Debt pages includes those default charges but still calls them a prepayment penalty: the page gets one figure (`payOffDue`). The loan carries them apart as `fileDue`.
+- [x] Default charges are named apart from the prepayment penalty wherever a payoff is shown (`src/ui/loanCharges.ts`). The Refinance desk left them out of its fees; they are in now.
+- [ ] Paying down part of a loan past its due date also costs 1% of the part paid. The engine takes it; the paydown slider does not show it.
 - [x] Curing a covenant default cost at least 3% of the balance even when less passed the test ($16,679 where $5,000 did). No source was found for the 3%, so it is gone: the cure is the paydown that passes (`covenant_cure`, `playerloans.rs`). A loan that passes again has nothing to pay and closes after its 2 clean quarters; a building that earns nothing passes at no size, so there it is the whole balance, and your firm never pays that by itself.
 - [x] Refinancing a big old loan with a small new one charged the 1% fee on the old balance. It is on the new loan now, as on competitors' loans (`refi.rs refi_cost`, `balloon.rs balloon_ladder`).
 - [ ] A building firm's pace is read off the story log (`dev_team_of`, `month/room.rs` reads `s.why.ev`), which drops its oldest entries as new ones come. So one more story of any kind can change when a firm starts its next building. Read the pace off the plans and jobs themselves. Found when the lending news moved a recorded game (2026-12-23).
@@ -295,11 +293,11 @@ The failing tests and the ones that sat out are repaired and run in the nightly 
 - [x] The new-game screen counts the firms the game deals: hamlet 7, metro 52, giant 104 (#1998). When the opening changes, measure again: `node tools/town-mix.mjs --write=src/data/openingFirms.json --rows` writes both copies.
 - [ ] A rival's combined site has no contract on any of its lots, so others can buy them before it breaks ground. Single lots carry a deposit; the same should hold here. A rival clearing an old building also never takes the lots beside it.
 - [x] `mechanism-audit` has a Rust baseline (owner's yes, 2026-12-24): coins 7, draws 176, unsourced numbers 977, open ledger rows 4. Any rise fails. `--update` only lowers a limit; raising one needs the owner's yes.
-- [ ] The Sale and Parcel panels lost their stake controls (2026-12-21); not yet looked at in a running game.
+- [x] The Sale and buying panels were looked at in a running game (2026-12-25): nothing is left of the stake controls.
 - [x] The lending fixes (#1917) made a month about 11% slower. Won back: a month of the largest town takes 6.0 to 6.4 billion instructions on one core, against 8.8 to 9.3 before those fixes and 9.6 to 10.1 with them (`CPU_USE_REPORT.md` section 33, 2026-12-25).
 - [ ] Credit is now very tight in under 3% of months (`LENDING_REALISM_STUDY.md`, "What rows 2 to 8 and 10 did"). In life 40% or more of banks were tightening in 18% of quarters since 1990. Find which cause of a real crunch is missing.
 - [ ] Competitors' loans have no coverage tests after closing; yours do, by kind of lender (`month/playerloans.rs`).
-- [ ] The panels #1917 changed (loan offers, the lender page, the default notice) were built and the page opens, but nobody has looked at them in a running game.
+- [ ] Of the panels #1917 changed, the loan offers and the lender list were looked at in a running game (2026-12-25). The default notice was not.
 
 ## Money and market pages, open since 2026-12-24
 - [x] The groundbreaking headline gives the loan as a share of the budget it prints (#1986).

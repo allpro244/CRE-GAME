@@ -1,5 +1,6 @@
 // Permanent debt desk for a single deed — refinance / mezz / payoff.
 // Extracted from ParcelDesk; also embedded from Portfolio and Debt pages.
+import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { lentOn, minDscrToday } from "@/ui/panels/loanBasis";
 import { purseWords } from "@/ui/kit/Owner";
 import { consentFor } from "@/iface/gen/vehicles";
@@ -10,7 +11,7 @@ import { useHeldGame } from "@/ui/heldGame";
 import type { GameState, Holding, PrivateBorrowQuote } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import { resolveRec, isVacantLandLoanCollateral } from "@/iface/gen/value";
-import { refiQuotes, prepayPenalty, mezzQuote, rateCapCost, capStrikeFor } from "@/iface/gen/debt";
+import { refiQuotes, payOffDue, mezzQuote, rateCapCost, capStrikeFor } from "@/iface/gen/debt";
 import { fundableNow } from "@/iface/gen/credit";
 import { capPremiumOn, coverageKept, PRODUCTS } from "@/shared/debt";
 import type { RefiQuote } from "@/shared/types/engine/debt";
@@ -22,11 +23,11 @@ import { loanWhy, loanLead } from "@/ui/whyLinks";
 import { useNativeReads } from "@/state/nativeReads";
 import { Gloss } from "@/ui/Glossary";
 
-/** Both liens' prepayment penalties at today's rates — what `refinance` adds to the fee. */
+/** What both liens charge to be repaid today, an open default file's charges included: what `refinance` adds to the fee. */
 function breakCost(game: GameState, h: Holding | undefined): number {
   if (!h) return 0;
-  return (h.loan ? prepayPenalty(h.loan, game.month, game.econ) : 0)
-    + (h.mezz && h.mezz.balance > 0 ? prepayPenalty(h.mezz, game.month, game.econ) : 0);
+  return (h.loan ? payOffDue(h.loan, game.month, game.econ).penalty : 0)
+    + (h.mezz && h.mezz.balance > 0 ? payOffDue(h.mezz, game.month, game.econ).penalty : 0);
 }
 
 /** A lender's label in trade shorthand: "Lender · 5 yr, 25 yr amort". */
@@ -208,7 +209,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
         </div>
       )}
       <div className="hint">
-        New appraisal {usd(value)}. Payoff {usd(payoff)}{mezzBal > 0 ? `, incl. ${usd(mezzBal)} mezzanine` : ""}{existing > 0 ? `, plus ${usd(existing)} prepayment penalty` : ""}.
+        New appraisal {usd(value)}. Payoff {usd(payoff)}{mezzBal > 0 ? `, incl. ${usd(mezzBal)} mezzanine` : ""}{existing > 0 ? `, plus ${usd(existing)} ${chargeWords(existing, fileDueOn(holding))}` : ""}.
       </div>
       </div>
       <div className="refi-pick">
@@ -301,7 +302,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
         <Row k="DSCR covenant" v={dscrTest(q, annualDs > 0 && q.noiUw > 0 ? q.noiUw / annualDs : null)} />
         <Row k="LTV covenant" v={q.ltvMaintenance === false ? "None" : `max ${Math.round(q.maxLTV * 100)}%, a breach sweeps cash`} />
         <Row k="Matures" v={monthLabel(game.month + q.termM)} />
-        <Row k="Fees" v={`${usd(fee)}: ${(q.points * 100).toFixed(1)} points, 1% closing${capPremium > 0 ? `, ${usd(capPremium)} rate cap` : ""}${existing > 0 ? `, ${usd(existing)} prepayment penalty` : ""}`} />
+        <Row k="Fees" v={`${usd(fee)}: ${(q.points * 100).toFixed(1)} points, 1% closing${capPremium > 0 ? `, ${usd(capPremium)} rate cap` : ""}${existing > 0 ? `, ${usd(existing)} ${chargeWords(existing, fileDueOn(holding))}` : ""}`} />
         <Row k="Prepayment" v={prepayWords(q)} bad={q.prepay === "yieldmaint"} />
         <Row k="Recourse" v={q.recourse ? "Full, firm owes any shortfall" : "None"} bad={q.recourse} />
         {q.kicker !== undefined && <Row k="Lender profit share" v={`${(q.kicker * 100).toFixed(0)}%`} bad />}

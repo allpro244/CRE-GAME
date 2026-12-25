@@ -334,14 +334,23 @@ export declare function successorBar(f: PlayerFund, month: number): string | nul
  * phase, and a minimum track record of realised exits. A yes sends the fund
  * ON THE ROAD (raiseFund); it closes RAISE_M months later (tickFundRaise).
  */
-export declare function fundRaiseQuote(s: GameState): {
+export declare function fundRaiseQuote(s: GameState, want?: number): {
     ok: boolean;
+    /** The target quoted: `want`, held between `least` and `most`; without one, `most`. */
     size: number;
     reason: string;
     /** The terms it would close on: your own money in, the lawyers paid today, who would back it, months to raise, to buy and to run, and the part called at closing. */
     own: number;
     legal: number;
     who: string[];
+    /** What each kind of investor would commit today; with your own part on top they come to `most`. */
+    backs: [string, number][];
+    /** The largest fund investors would back, the smallest that can close, and the largest your cash covers today. */
+    most: number;
+    least: number;
+    covers: number;
+    /** Your reputation, which decides who backs you. */
+    band: string;
     raiseM: number;
     buyM: number;
     lifeM: number;
@@ -358,7 +367,7 @@ export declare function fundRaiseQuote(s: GameState): {
  * quoted that day, while every competitor's sponsor spent RAISE_M months on
  * the road and closed at what the pools held then.
  */
-export declare function raiseFund(s: GameState): {
+export declare function raiseFund(s: GameState, want?: number): {
     s: GameState;
     err?: string;
 };

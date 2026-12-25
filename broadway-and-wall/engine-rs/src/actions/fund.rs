@@ -13,7 +13,7 @@ use super::{debt::with_town, num, Outcome};
 
 /// fund.ts FUND_GP_COINVEST; rivals.ts RAISE_M, SUCCESSOR_DRY_SHARE
 const FUND_GP_COINVEST: f64 = 0.03;
-/// A target goes by this step, as fundraise.rs fund_size_now rounds.
+/// A target goes by this step [D: fundraise.rs fund_size_now rounds to it].
 const FUND_STEP: f64 = 100_000.0;
 const RAISE_M: f64 = 14.0;
 const SUCCESSOR_DRY_SHARE: f64 = 0.25;

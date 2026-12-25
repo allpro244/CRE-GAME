@@ -73,7 +73,8 @@ const candidates = (g) => E.livingRivals(g)
 // 1. THE PRICE, and that asking costs the world nothing.
 const pool = candidates(base);
 check(pool.length >= 2, `${pool.length} firms on the street can be quoted`);
-const q = pool[0];
+// (A board whose ask rounds to nothing cannot be paid: the game's fault, checked on its own at the end, not in the close)
+const q = pool.find((x) => x.ask > 0);
 {
   const streams = JSON.stringify([base.rng, base.streams]);
   const r = base.rivals.find((x) => x.id === q.firmId);
@@ -307,6 +308,16 @@ let owned = null;   // the player after the close — a buyer with a record, for
     if (t.takePrivate?.offer) stranger++;
   }
   check(stranger === 0, "nor a rich name that has never owned a building");
+}
+
+// 6. A PRICE YOU CAN PAY: a board that is for sale names one.
+{
+  // the street's own, and one made worth $300: in arrears, so it sells for whatever clears its debts
+  const g = structuredClone(base), r = g.rivals.find((x) => x.id === q.firmId);
+  Object.assign(r, { stressMs: 2, cash: r.debt - q.gross + 300 });
+  const small = E.takePrivateQuote(g, parcels, q.firmId);
+  const free = [...pool, ...(small?.available ? [small] : [])].filter((x) => !(x.ask > 0));
+  check(!free.length, `every firm for sale names a price over nothing (${free.length} do not${free.length ? `: ${free[0].name} at ${M(free[0].ask)}` : ""})`);
 }
 
 console.log(bad ? `\n${bad} FAILED\n` : "\nall good\n");

@@ -357,6 +357,18 @@ for (const seed of SEEDS) {
         if (!r.err) { g = r.s; mezzDone = true; mezzN++; break; }
       }
     }
+    // (a pool takes two buildings a lender will have, and owners ask over what a building is worth to this bot (#2024), so
+    // most years it holds one or none: from here it pays the ask for the cheapest it can until it has the pair)
+    if (!g.facility && !facDone && m >= 150 && E.pledgeable(g, parcels).length < E.FACILITY_MIN_ASSETS) {
+      const li = g.listings.filter((l) => {
+        const rec = E.resolveRec(parcels, g, l.bbl);
+        return rec && rec.class !== "land" && rec.bldgArea > 0 && !l.halfBuilt && !g.holdings[l.bbl] && l.ask < g.cash * 0.6;
+      }).sort((a, b) => a.ask - b.ask)[0];
+      if (li) {
+        const r = act("executePurchase", (s) => E.executePurchase(s, parcels, li.bbl, li.ask, "cash", false, 1));
+        if (!r.err) g = r.s;
+      }
+    }
     if (!g.facility && !facDone && m >= 150 && m % 12 === 0) {
       const pool = E.pledgeable(g, parcels).map((x) => x.bbl).filter((b) => !g.holdings[b].sale);
       if (pool.length >= E.FACILITY_MIN_ASSETS) {

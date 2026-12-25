@@ -22,12 +22,17 @@ const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, adjacency, bbls } = loadCity(1, E.normalizeParcels);
 let fails = 0;
 const ok = (n, c, d = "") => { console.log(`${c ? "PASS" : "FAIL"}  ${n}${d ? " — " + d : ""}`); if (!c) fails++; };
-let g = E.firstListings(E.newGame(4243, parcels), parcels, bbls);
+let g, mine, bought = 0, sold = 0, clocks = 0, readied = 0;
+// (games until both kinds of sale have been seen: how many offices with space come up for sale is each town's luck)
+for (const seed of [4243, 11, 12007, 550991]) {
+if (clocks && readied) break;
+g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
 g = { ...g, cash: 200e6 };
+console.log(`      seed ${seed}`);
 
 // 1. A PURCHASE: office buildings with space on offer and a street book
-const mine = [];
-for (let m = 0; m < 36 && !mine.length; m++) {
+mine = [];
+for (let m = 0; m < 24 && mine.length < 6; m++) {
   g = E.advanceQuarter(g, parcels, bbls, adjacency);
   const offered = E.reading(g, () => g.listings.filter((li) => {
     const roll = g.econ.streetRolls?.[li.bbl];
@@ -41,12 +46,11 @@ for (let m = 0; m < 36 && !mine.length; m++) {
     const snap = { ask: structuredClone(roll.ask.office), vac: roll.vac.office };
     const r = E.executePurchase(g, parcels, li.bbl, li.ask, "cash", false, 1);
     if (r.err) continue;
-    g = r.s; mine.push({ bbl: li.bbl, before: snap });
+    g = r.s; mine.push({ bbl: li.bbl, before: snap, h: structuredClone(g.holdings[li.bbl]) });
   }
 }
-ok("bought office buildings with space on offer", mine.length > 0, `${mine.length}`);
-for (const { bbl, before } of mine) {
-  const h = g.holdings[bbl];
+bought += mine.length;
+for (const { before, h } of mine) {
   ok("its asking-rent book came with the deed", h.ask?.office?.a === before.ask.a && h.ask?.office?.c === before.ask.c,
     `street ${before.ask.a} / ${before.ask.c?.toFixed(3)}, now ${h.ask?.office?.a} / ${h.ask?.office?.c?.toFixed(3)}`);
   ok("and the month its space went on offer", h.askVac?.office === before.vac, `street m${before.vac}, now m${h.askVac?.office}`);
@@ -54,7 +58,7 @@ for (const { bbl, before } of mine) {
 
 // 2. A SALE TO A FIRM: the player's book and clock go to the street
 g = E.advanceQuarter(g, parcels, bbls, adjacency);
-for (const { bbl } of mine) g = E.listForSale(g, parcels, bbl, Math.round(g.holdings[bbl].costBasis * 0.8), "marketed").s;
+const offer = () => { for (const { bbl } of mine) if (g.holdings[bbl] && !g.holdings[bbl].sale) g = E.listForSale(g, parcels, bbl, Math.round(g.holdings[bbl].costBasis * 0.8), "marketed").s; };
 
 /** The building sold today to a firm that bids for it, or null: what the player's book held, and the town a month on. */
 function sellTo(bbl) {
@@ -77,8 +81,8 @@ function sellTo(bbl) {
   };
 }
 
-let sold = 0, clocks = 0, readied = 0;
-for (let m = 0; m < 12 && !(clocks && readied); m++) {
+for (let m = 0; m < 24 && !(clocks && readied); m++) {
+  offer();
   for (const { bbl } of mine) {
     const held = sellTo(bbl);
     if (!held) continue;
@@ -109,6 +113,8 @@ for (let m = 0; m < 12 && !(clocks && readied); m++) {
   }
   g = E.advanceQuarter(g, parcels, bbls, adjacency);
 }
+}
+ok("bought office buildings with space on offer", bought > 0, `${bought}`);
 ok("sold to a firm", sold > 0, `${sold}`);
 ok("a sale with the player's space on offer and none joining it", clocks > 0);
 ok("a sale with suites still being made ready", readied > 0);

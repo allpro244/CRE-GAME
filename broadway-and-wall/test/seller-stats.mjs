@@ -75,10 +75,12 @@ function bar(g, li) {
 }
 
 // --- Report: the least each could go for, as a share of the ask ---
+// The check that a forced sale goes cheaper is on what the building is worth to a willing buyer, not on the ask: an owner
+// nobody forces opens over what it expects and comes down (#2024), so a share of its ask says how high it opened.
 {
   const SEEDS = [550991, 11, 22, 33, 4242];
   const YEARS = Number(process.env.YEARS ?? 30);
-  const rows = { voluntary: [], distressed: [], contested: [] };
+  const rows = { voluntary: [], distressed: [], contested: [], worthV: [], worthD: [] };
   for (const seed of SEEDS) {
     let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
     for (let y = 0; y < YEARS; y++) {
@@ -89,6 +91,8 @@ function bar(g, li) {
           const b = bar(g, li);
           const need = Math.max(b.floor, b.top) / li.ask;
           (li.distress ? rows.distressed : rows.voluntary).push(need);
+          const rec = E.resolveRec(parcels, g, li.bbl);
+          if (rec.class !== "land" && rec.bldgArea > 0 && !li.halfBuilt) (li.distress ? rows.worthD : rows.worthV).push(Math.max(b.floor, b.top) / E.conveyedValue(g, rec, li.bbl, false));
           rows.contested.push(b.top > b.floor ? 1 : 0);
         }
       });
@@ -104,8 +108,8 @@ function bar(g, li) {
   console.log(`  a firm's bid over the seller's floor on ${(share * 100).toFixed(0)}% of listings`);
   ok("sampled listings", rows.voluntary.length >= 50, `n=${rows.voluntary.length}`);
   ok("sampled distressed listings", rows.distressed.length >= 10, `n=${rows.distressed.length}`);
-  ok("distress clears cheaper than voluntary (median)", q(rows.distressed, 0.5) <= q(rows.voluntary, 0.5) + 1e-9,
-    `distressed=${q(rows.distressed, 0.5).toFixed(3)} voluntary=${q(rows.voluntary, 0.5).toFixed(3)}`);
+  ok("distress clears cheaper than voluntary (median)", q(rows.worthD, 0.5) <= q(rows.worthV, 0.5) + 1e-9,
+    `of the building's worth: distressed=${q(rows.worthD, 0.5).toFixed(3)} (${rows.worthD.length}) voluntary=${q(rows.worthV, 0.5).toFixed(3)} (${rows.worthV.length})`);
 }
 
 console.log(`\n${fails === 0 ? "seller-stats pass" : `${fails} seller-stats failure(s)`}`);

@@ -11,7 +11,7 @@ use super::credit as cr;
 use super::demand::money;
 use super::econ::month_label;
 use super::lots::{self, TownSnap};
-use super::playerloans::{self as pl, balloon_cure, bump_lender_rel, equity_cure_need, log_principal};
+use super::playerloans::{self as pl, balloon_cure, bump_lender_rel, log_principal};
 use super::streetmonth::DeskViews;
 use super::workout as wo;
 use super::{fund, rivaldebt, signing};
@@ -29,7 +29,7 @@ fn or(x: Option<JsNum>, d: f64) -> f64 { x.map_or(d, |v| v.0) }
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 fn wk<'a>(s: &'a GameState, bbl: &str) -> Option<&'a Workout> { s.workouts.as_ref().and_then(|w| w.get(bbl)) }
 fn wkm<'a>(s: &'a mut GameState, bbl: &str) -> &'a mut Workout { s.workouts.as_mut().unwrap().get_mut(bbl).unwrap() }
-fn drop_file(s: &mut GameState, bbl: &str) { if let Some(w) = s.workouts.as_mut() { w.remove(bbl); } }
+fn drop_file(s: &mut GameState, bbl: &str) { if let Some(w) = s.workouts.as_mut() { w.remove(bbl); } pl::sync_file_due(s, bbl); }
 fn mezz_val(h: &Holding) -> Option<&Loan> { h.mezz.as_ref().and_then(|m| m.val()) }
 /// fileLoan: the junior's note on a mezz file, the senior's otherwise
 fn file_loan<'a>(h: Option<&'a Holding>, w: &Workout) -> Option<&'a Loan> {
@@ -121,19 +121,22 @@ fn refresh_cure_amount(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
     if let (true, Some(m), Some(_)) = (w.junior == Some(true), h.as_ref().and_then(mezz_val), rec.as_ref()) {
         let cure = if w.cause == WorkoutCause::Balloon { balloon_cure(m.balance.0, w.accrued) } else {
             let coupon = if truthy(m.monthlyPmt.0) { m.monthlyPmt.0 } else { (m.balance.0 * m.ratePct.0 / 100.0 / 12.0).ceil() };
-            round(coupon * max(3.0, or(m.arrearsMs, 3.0)) + or(w.accrued, 0.0))
+            // (an older save's file has no count of what was missed)
+            round(m.pastDue.map_or(coupon * max(3.0, or(m.arrearsMs, 3.0)), |v| v.0) + or(w.accrued, 0.0))
         };
         wkm(s, bbl).cure = JsNum(cure);
+        pl::sync_file_due(s, bbl);
         return;
     }
     let (Some(h), Some(rec)) = (h, rec) else { return };
     let Some(ln) = h.loan.val() else { return };
     let cure = match w.cause {
-        WorkoutCause::Covenant => max(equity_cure_need(s, dv, &rec, &h, true), round(ln.balance.0 * 0.03)),
+        WorkoutCause::Covenant => pl::covenant_cure(s, dv, &rec, &h),
         WorkoutCause::Balloon => balloon_cure(ln.balance.0, w.accrued),
-        WorkoutCause::Arrears => round(ln.monthlyPmt.0 * max(3.0, or(ln.arrearsMs, 3.0)) + or(w.accrued, 0.0)),
+        WorkoutCause::Arrears => round(or(ln.pastDue, 0.0) + or(w.accrued, 0.0)),
     };
     wkm(s, bbl).cure = JsNum(cure);
+    pl::sync_file_due(s, bbl);
 }
 
 /// workout.ts applyCurePayment
@@ -150,7 +153,12 @@ fn apply_cure_payment(s: &mut GameState, bbl: &str, paid: f64, addr: &str) {
         }
     }
     let has_senior = s.holdings.get(bbl).unwrap().loan.val().is_some();
-    if w.cause == WorkoutCause::Covenant && has_senior && !junior { log_principal(s, -paid, bbl); }
+    if w.cause == WorkoutCause::Covenant && has_senior && !junior {
+        // the missed payments first, which are debt service, then the paydown
+        let behind = min(paid, l.as_ref().map_or(0.0, |l| or(l.pastDue, 0.0)));
+        if behind > 0.0 { fund::log_books_deed(s, "debtSvc", behind, bbl, false); }
+        log_principal(s, -(paid - behind), bbl);
+    }
     else if let (WorkoutCause::Balloon, Some(l)) = (w.cause, &l) {
         let principal = min(paid, max(0.0, l.balance.0));
         log_principal(s, -principal, bbl);
@@ -164,13 +172,17 @@ fn apply_cure_payment(s: &mut GameState, bbl: &str, paid: f64, addr: &str) {
     } else if w.cause == WorkoutCause::Covenant && h.loan.val().is_some() {
         let ln = h.loan.val_mut().unwrap();
         ln.balance = JsNum(max(0.0, ln.balance.0 - paid));
-        if ln.balance.0 <= 0.0 { h.loan = Nullable::Null; } else {
+        ln.pastDue = None;
+        if ln.balance.0 < 1.0 { h.loan = Nullable::Null; } else {
             signing::recast_payment(ln, month);
             ln.sweep = false; ln.cleanQs = JsNum(0.0); ln.breachMs = Some(JsNum(0.0)); ln.arrearsMs = Some(JsNum(0.0)); ln.dscrFail = None;
         }
     } else if let (true, Some(Nullable::Val(m))) = (junior, h.mezz.as_mut()) {
+        pl::pay_past_due(m, paid);
         m.arrearsMs = Some(JsNum(0.0));
     } else if let Some(ln) = h.loan.val_mut() {
+        pl::pay_past_due(ln, paid);
+        signing::recast_payment(ln, month);
         ln.sweep = false; ln.cleanQs = JsNum(0.0); ln.breachMs = Some(JsNum(0.0)); ln.arrearsMs = Some(JsNum(0.0));
     }
     drop_file(s, bbl);
@@ -190,6 +202,9 @@ fn auto_cure_if_funded(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
     if s.noAutoCure == Some(true) { return false; }
     let w = wk(s, bbl).unwrap();
     let cure = w.cure.0;
+    // a loan that passes its tests again waits out its clean quarters like any other, and one that no paydown short of the
+    // whole loan would cure is the player's to pay (playerloans.rs tick_loan)
+    if w.cause == WorkoutCause::Covenant && (cure <= 0.0 || s.holdings.get(bbl).is_some_and(|h| pl::earns_nothing(s, &rec, h))) { return false; }
     if w.cause == WorkoutCause::Balloon && w.junior != Some(true) {
         let lender = w.lender.clone();
         if pl::settle_maturity(s, dv, p, snap, &rec, bbl, max(0.0, cure - l.balance.0)).is_some() { return false; }
@@ -346,7 +361,8 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
         // the month has already taken the payment itself with the building's income. A second loan's coupon it could not
         // meet then is still owed here.
         let due = default_payment(ln(s).monthlyPmt.0);
-        let taken = if junior && or(ln(s).arrearsMs, 0.0) > 0.0 { 0.0 } else { ln(s).monthlyPmt.0 };
+        let missed = or(ln(s).arrearsMs, 0.0) > 0.0;
+        let taken = if missed { 0.0 } else { ln(s).monthlyPmt.0 };
         let left = max(0.0, due - taken);
         let (servicing, stage) = { let w = wk(s, bbl).unwrap(); (w.servicing == Some(true), w.stage) };
         if servicing && stage != WorkoutStage::Foreclosure {
@@ -359,8 +375,11 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
                     wm.decideM = JsNum(month + 1.0);
                     (wm.servicedMs.unwrap().0, wm.cause)
                 };
+                if missed { let pmt = ln(s).monthlyPmt.0; pl::pay_past_due(file_loan_mut(s, bbl, junior), pmt); }
                 file_loan_mut(s, bbl, junior).arrearsMs = Some(JsNum(0.0));
                 if served >= 12.0 && cause != WorkoutCause::Balloon {
+                    // (what he was behind stays in the balance, and is no longer due at once)
+                    file_loan_mut(s, bbl, junior).pastDue = None;
                     drop_file(s, bbl);
                     bump_lender_rel(s, &lender, 6.0);
                     news(s, NewsItemKind::Deal, format!("{lender} closed the default file on {addr} after a year of on-time payments."));
@@ -446,7 +465,8 @@ pub fn cure_workout(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     if wk(s, bbl).is_none() || fl(s, bbl).is_none() { return Err("No loan in default on this building.".into()); }
     let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return Err("Unknown parcel.".into()) };
     refresh_cure_amount(s, dv, p, snap, bbl);
-    let cure = wk(s, bbl).unwrap().cure.0;
+    let (cure, cause) = { let w = wk(s, bbl).unwrap(); (w.cure.0, w.cause) };
+    if cause == WorkoutCause::Covenant && cure <= 0.0 { return Err("The loan passes its tests now. The lender closes the file after 2 straight quarters of passing.".into()); }
     let have = cr::fundable_on(s, dv, p, snap, true, bbl);
     if have < cure { return Err(format!("Cure costs {}. You are {} short.", money(cure), money(cure - have))); }
     let paid = cr::pay_on(s, dv, p, snap, cure, true, bbl);

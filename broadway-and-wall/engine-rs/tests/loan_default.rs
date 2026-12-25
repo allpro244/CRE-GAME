@@ -1,0 +1,208 @@
+//! What a loan in default costs (month/playerloans.rs, month/playerworkout.rs, actions/debt.rs): a missed payment is owed
+//! once, every way of paying the loan off costs what the default notice asks for, and a covenant cure is what passes
+//! the test.
+#![cfg(feature = "typed-state")]
+
+use engine_rs::actions::debt;
+use engine_rs::jsnum::round;
+use engine_rs::month::{lots, playerloans, playerworkout, quote, refi, streetmonth::DeskViews, with_held};
+use engine_rs::state::types::{GameState, Loan, Workout};
+use engine_rs::state::{JsMap, JsNum};
+use serde_json::json;
+use std::io::Read;
+
+const DEED: &str = "1002870008";
+const BANK: &str = "First Harbor Bank";
+
+fn inflate(data: &[u8]) -> String {
+    let mut s = String::new();
+    flate2::read::GzDecoder::new(data).read_to_string(&mut s).unwrap();
+    s
+}
+/// The saved town in its tenth year: one building, with a bank loan on it.
+fn town(f: impl FnOnce(&mut GameState)) {
+    assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
+    assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
+    assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m120.state.json.gz"))), "");
+    with_held(|s| { f(s); Ok(()) }).unwrap();
+}
+fn loan(s: &GameState) -> &Loan { s.holdings.get(DEED).unwrap().loan.val().expect("the loan is gone") }
+fn loan_mut(s: &mut GameState) -> &mut Loan { s.holdings.get_mut(DEED).unwrap().loan.val_mut().unwrap() }
+fn file(s: &GameState) -> Option<&Workout> { s.workouts.as_ref().and_then(|w| w.get(DEED)) }
+/// One month of the building's debt, on a building that earns `noi` a month: what left the account.
+fn pay(s: &mut GameState, noi: f64) -> f64 {
+    s.month.0 += 1.0;
+    lots::with_parcels(|p| {
+        let (mut snap, mut dv) = (lots::TownSnap::new(s, p), DeskViews::new(p));
+        let rec = lots::resolve_rec(p, s, &mut snap, DEED);
+        let was = s.cash.0;
+        let out = playerloans::tick_loan(s, &mut dv, p, &mut snap, rec.as_ref(), DEED, noi, &mut 0.0);
+        out + was - s.cash.0
+    })
+}
+fn files(s: &mut GameState) {
+    lots::with_parcels(|p| playerworkout::tick_workouts(s, &mut DeskViews::new(p), p, &mut lots::TownSnap::new(s, p)));
+}
+fn act(s: &mut GameState, name: &str, args: serde_json::Value) -> Result<String, String> {
+    let o = debt::run(name, s, args.as_array().unwrap()).unwrap();
+    match o.err { Some(e) => Err(e), None => Ok(o.msg.unwrap_or_default()) }
+}
+/// No covenant to muddy the sums, and a loan with years to run that can be repaid without a penalty.
+fn plain(s: &mut GameState) {
+    let m = s.month.0;
+    let l = loan_mut(s);
+    (l.minDSCR, l.maxLTV) = (JsNum(0.0), JsNum(9.0));
+    (l.maturityM, l.prepayUntilM) = (JsNum(m + 60.0), Some(JsNum(m - 1.0)));
+}
+/// Out of money, with nothing left on the line; and in money again.
+fn broke(s: &mut GameState) { (s.cash, s.loc.balance) = (JsNum(-5e6), JsNum(1e9)); }
+fn flush(s: &mut GameState) { (s.cash, s.loc.balance) = (JsNum(5e6), JsNum(0.0)); }
+fn open(s: &mut GameState, cause: &str, stage: &str, accrued: f64) {
+    let m = s.month.0;
+    s.workouts.get_or_insert_with(JsMap::new).set(DEED, serde_json::from_value(json!({ "bbl": DEED, "lender": BANK, "startM": m - 1.0, "stage": stage,
+        "cause": cause, "cure": 0, "decideM": m + 5.0, "asks": 0, "missedMs": 0, "accrued": accrued })).unwrap());
+}
+
+/// Three payments are missed and then paid: three payments leave the account, not six, and the loan ends where it was.
+#[cfg_attr(test, test)]
+fn a_missed_payment_is_paid_once() {
+    town(|s| {
+        plain(s);
+        broke(s);
+        let (bal, mut taken, mut due) = (loan(s).balance.0, 0.0, 0.0);
+        for _ in 0..3 { taken += pay(s, 0.0); due += loan(s).monthlyPmt.0; }
+        assert!(file(s).is_some(), "three payments were missed and no file is open");
+        let asked = file(s).unwrap().cure.0;
+        flush(s);
+        act(s, "cureWorkout", json!([DEED])).unwrap();
+        taken += 5e6 - s.cash.0;
+        assert!((taken - due).abs() <= 2.0, "three payments of about ${:.0} were due and ${taken:.0} was taken", due / 3.0);
+        assert!((asked - due).abs() <= 2.0, "the notice asked for ${asked:.0}, and ${due:.0} was missed");
+        assert!(file(s).is_none() && loan(s).balance.0 <= bal && loan(s).balance.0 > bal - due);
+    });
+}
+/// One month short, then money again: the missed payment is paid with the next, with no file and nothing more.
+#[cfg_attr(test, test)]
+fn a_payment_missed_once_is_made_up() {
+    town(|s| {
+        plain(s);
+        broke(s);
+        let bal = loan(s).balance.0;
+        assert_eq!(pay(s, 0.0), 0.0, "the payment was missed, and taken");
+        let missed = loan(s).monthlyPmt.0;
+        assert!(loan(s).balance.0 > bal, "a month's interest went unpaid and the loan did not grow");
+        flush(s);
+        let got = pay(s, 0.0);
+        assert!((got - missed - loan(s).monthlyPmt.0).abs() <= 30.0, "${got:.0} was paid for two payments of ${missed:.0}");
+        assert!(loan(s).arrearsMs.unwrap().0 == 0.0 && loan(s).balance.0 <= bal);
+    });
+}
+/// A borrower who pays each other month stays behind: the third payment he misses is a default.
+#[cfg_attr(test, test)]
+fn paying_one_month_does_not_forgive_the_last() {
+    town(|s| {
+        plain(s);
+        broke(s);
+        for _ in 0..2 { pay(s, 0.0); }
+        // the building covers this month's payment, and nothing covers the two before
+        pay(s, 20_000.0);
+        assert_eq!(loan(s).arrearsMs.unwrap().0, 2.0, "two payments are still owed");
+        pay(s, 0.0);
+        assert!(file(s).is_some(), "three payments behind, and no default file");
+    });
+}
+
+/// Past its date with a file open, the loan costs the same to pay off by hand, with a new loan or by curing it.
+#[cfg_attr(test, test)]
+fn paying_off_a_default_costs_what_the_notice_asks() {
+    for (cause, stage, accrued, point) in [("balloon", "notice", 0.0, 0.01), ("balloon", "foreclosure", 21_000.0, 0.01), ("arrears", "foreclosure", 21_000.0, 0.0)] {
+        town(|s| {
+            plain(s);
+            if cause == "balloon" { let m = s.month.0; loan_mut(s).maturityM = JsNum(m); }
+            open(s, cause, stage, accrued);
+            s.noAutoCure = Some(true);
+            broke(s); // nothing settles the file on its own
+            files(s);
+            flush(s);
+            let was = s.clone();
+            let bal = round(loan(s).balance.0);
+            let owed = round(bal * (1.0 + point) + accrued);
+
+            act(s, "payOffLoan", json!([DEED])).unwrap();
+            let by_hand = 5e6 - s.cash.0;
+            assert!((by_hand - owed).abs() <= 2.0, "{cause}: paid off by hand for ${by_hand:.0} with ${owed:.0} owed");
+            assert!(s.news[0].text.contains("default charges"), "{}", s.news[0].text);
+
+            // the page's own payoff figure is the same
+            let l = serde_json::to_value(loan(&was)).unwrap();
+            let read = debt::run("payOffDue", &mut was.clone(), &[l, json!(was.month.0), json!({})]).unwrap().ret.unwrap();
+            assert_eq!(read["due"].as_f64().unwrap(), by_hand);
+
+            // a new loan costs that much more than it would on the same loan with no file
+            let cost = |s: &GameState| { let h = s.holdings.get(DEED).unwrap(); refi::refi_cost(s, h, &quote::product_by_id("harbor").unwrap(), 400_000.0).0 };
+            let mut clean = was.clone();
+            clean.workouts = None;
+            playerloans::sync_file_due(&mut clean, DEED);
+            assert!((cost(&was) - cost(&clean) - (owed - bal)).abs() <= 2.0, "{cause}: a new loan costs ${:.0} more, not ${:.0}", cost(&was) - cost(&clean), owed - bal);
+        });
+    }
+}
+
+/// The 1% is on the loan that is written. A big old loan does not make a small new one dearer.
+#[cfg_attr(test, test)]
+fn the_refinance_fee_is_on_the_new_loan() {
+    town(|s| {
+        plain(s);
+        let pr = quote::product_by_id("harbor").unwrap();
+        let cost = |s: &GameState| refi::refi_cost(s, s.holdings.get(DEED).unwrap(), &pr, 200_000.0).0;
+        let small = cost(s);
+        loan_mut(s).balance = JsNum(9e6);
+        assert_eq!(cost(s), small);
+    });
+}
+
+/// A covenant default is cured by the paydown that passes the test, and by nothing where the loan passes it already.
+#[cfg_attr(test, test)]
+fn a_covenant_cure_is_what_passes_the_test() {
+    town(|s| {
+        plain(s);
+        let bal = loan(s).balance.0;
+        {
+            let h = s.holdings.get_mut(DEED).unwrap();
+            let m = s.month.0;
+            h.apprV = Some(JsNum(1e6));
+            h.apprM = Some(JsNum(m));
+            let l = h.loan.val_mut().unwrap();
+            l.maxLTV = JsNum((bal - 5_000.0) / 1e6);
+            (l.sweep, l.breachMs) = (true, Some(JsNum(24.0)));
+        }
+        open(s, "covenant", "notice", 0.0);
+        s.noAutoCure = Some(true);
+        files(s);
+        let ask = file(s).unwrap().cure.0;
+        assert!((ask - 5_000.0).abs() <= 1.0, "$5,000 passes the test and the lender asks for ${ask:.0}");
+        let was = s.cash.0;
+        act(s, "cureWorkout", json!([DEED])).unwrap();
+        assert!(file(s).is_none() && !loan(s).sweep);
+        assert_eq!((was - s.cash.0, bal - loan(s).balance.0), (ask, ask));
+
+        // back under its limit with the file still open: nothing is taken, and nothing is asked
+        loan_mut(s).sweep = true;
+        open(s, "covenant", "notice", 0.0);
+        s.noAutoCure = None;
+        let was = s.cash.0;
+        files(s);
+        assert!(s.cash.0 == was && file(s).unwrap().cure.0 == 0.0);
+
+        // no income at all: no paydown passes, and the firm does not pay the whole loan off by itself
+        loan_mut(s).minDSCR = JsNum(1.2);
+        s.holdings.get_mut(DEED).unwrap().noi12 = Some(vec![JsNum(-100.0); 12]);
+        flush(s);
+        files(s);
+        assert_eq!(file(s).unwrap().cure.0, round(loan(s).balance.0));
+        assert_eq!(s.cash.0, 5e6);
+    });
+}
+
+#[cfg(not(test))]
+fn main() {}

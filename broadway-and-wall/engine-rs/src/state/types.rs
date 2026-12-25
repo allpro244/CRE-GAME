@@ -3329,6 +3329,10 @@ pub struct Loan {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub breachMs: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub curedPaid: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub arrearsMs: Option<JsNum>,
+    /// The payments that were due and not made, $. They are in the balance too (playerloans.rs miss_payment).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub pastDue: Option<JsNum>,
+    /// What an open default file asks on top of the balance if the loan is paid off today, $ (playerloans.rs sync_file_due).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fileDue: Option<JsNum>,
     pub originM: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub holidayUntilM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub leaseUpRoom: Option<JsNum>,

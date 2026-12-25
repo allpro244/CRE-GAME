@@ -723,9 +723,7 @@ fn design_shaped(d: &BuildingDesign) -> bool {
 }
 /// debt.ts payOffDue: (balance, penalty) on a loan paid off this month.
 fn pay_off_due(l: &Loan, month: f64, e: &Econ) -> (f64, f64) {
-    let balance = crate::jsnum::max(0.0, crate::jsnum::round(l.balance.0));
-    if balance <= 0.0 { return (0.0, 0.0); }
-    (balance, crate::month::facility::prepay_penalty(l, balance, month, e))
+    crate::month::facility::pay_off_due(l, month, e)
 }
 /// dev.ts siteDebtAtGroundbreak: the land loan the construction lender has repaid at close: (due, balance, penalty, lender).
 fn site_debt(s: &GameState, bbl: &str) -> (f64, f64, f64, Option<String>) {
@@ -830,6 +828,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     let whole = plan.equity + plan.points_cost + margin + hedge;
     let day_one = plan.equity_at_close + plan.points_cost + hedge;
     let (site_due, site_balance, site_penalty, site_lender) = site_debt(s, bbl);
+    let site_file = s.holdings.get(bbl).map_or(0.0, crate::month::facility::file_due_on);
     if site_due > 0.0 && s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| b == bbl)) {
         return Outcome::err("This site secures your portfolio facility. Release it first. The construction lender requires a first lien.");
     }
@@ -899,7 +898,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
         if nh.mezz.is_some() { nh.mezz = Some(crate::state::Nullable::Null); }
         if let Some(l) = &site_lender { crate::month::playerloans::bump_lender_rel(s, l, 0.5); }
         news(s, format!("Land loan repaid · {} · {}{} at construction closing. The construction lender now holds the first lien on the site.", rec.address, money(site_balance),
-            if site_penalty > 0.0 { format!(" + {} prepayment penalty", money(site_penalty)) } else { String::new() }));
+            if site_penalty > 0.0 { format!(" + {} {}", money(site_penalty), crate::month::facility::charge_words(site_penalty, site_file)) } else { String::new() }));
     }
     if plan.commitment > 0.0 {
         crate::month::playerloans::bump_lender_rel(s, plan.lender, 2.0);

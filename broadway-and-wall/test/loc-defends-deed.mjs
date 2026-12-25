@@ -45,6 +45,9 @@ function buyLevered(seed, lev = 0.65) {
   let { g, bbl } = buyLevered(71, 0.4);
   const h = g.holdings[bbl];
   const lender = h.loan.holder ?? "Savings Bank";
+  // $300K over its limit: a loan that passes its tests has nothing to cure
+  h.loan.maxLTV = (h.loan.balance - 300_000) / h.loan.origValue;
+  h.loan.sweep = true;
   g.workouts = {
     [bbl]: {
       bbl, lender, cause: "covenant", stage: "notice",
@@ -74,6 +77,7 @@ function buyLevered(seed, lev = 0.65) {
   // Deep arrears so the refreshed cure dwarfs liquidity; cash covers ~1.5 coupons
   // and the line is fully drawn so undrawn room is zero.
   h.loan.arrearsMs = 120;
+  h.loan.pastDue = pmt * 120;
   g.cash = Math.round(pmt * 1.5);
   const limit = E.locLimit(g, parcels);
   g.loc = { balance: limit, drawnTotal: limit, interestPaid: 0 };
@@ -101,6 +105,8 @@ function buyLevered(seed, lev = 0.65) {
   const pmt = h.loan.monthlyPmt;
   const lender = h.loan.holder ?? "Savings Bank";
   const cure = Math.round(pmt * 3);
+  h.loan.pastDue = cure;
+  h.loan.balance += cure;
   g.workouts = {
     [bbl]: {
       bbl, lender, cause: "arrears", stage: "foreclosure",

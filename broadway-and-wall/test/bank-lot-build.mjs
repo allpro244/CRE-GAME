@@ -16,6 +16,8 @@ let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 
 // each plan whose land is due to close, its lot taken back by a lender the month before
+// (a site of several lots has a deposit with each owner, #2027)
+const deposits = (p) => (p.contract?.holder ? p.contract.deposit : 0) + (p.contract?.lots ?? []).reduce((a, l) => a + l.deposit, 0);
 const WINDOW = 3;
 let sites = 0, broke = 0, dropped = 0, starts = 0;
 let due = 0, twice = 0, noBooks = 0, free = 0, kept = 0, contracts = 0, bought = 0;
@@ -65,13 +67,13 @@ for (let m = 0; m < 130; m++) {
       bought++;
       // what it paid: out of its cash, off its credit line and from its partners in the site, with the old owner's deposit
       // back in hand first. It is all there is of the price it books.
-      const f0 = firm(g), f1 = firm(a), home = p.contract?.holder ? p.contract.deposit : 0;
+      const f0 = firm(g), f1 = firm(a), home = deposits(p);
       const paid = cash - f1.cash + (f1.revolver ?? 0) - (f0.revolver ?? 0) + (f1.jvs?.[p.bbl]?.lp ?? 0) + home, price = (f1.basis ?? 0) - (f0.basis ?? 0);
       if (!(price > 0) || Math.abs(paid - price) > 3) { free++; if (free <= 5) console.log(`        ${p.bbl} month ${g.month}: booked at ${price}, paid ${paid}`); }
     }
     if (owned && listed) twice++;
     if (owned && a.lenders.find((l) => l.name === bank.name).capital === bank.capital) noBooks++;
-    if (p.contract?.holder && p.contract.deposit > 0) { contracts++; if (!owned && firm(a).cash < cash + p.contract.deposit - 1) kept++; }
+    if (deposits(p) > 0) { contracts++; if (!owned && firm(a).cash < cash + deposits(p) - 1) kept++; }
   }
 }
 // (checked on the sites found along the way)

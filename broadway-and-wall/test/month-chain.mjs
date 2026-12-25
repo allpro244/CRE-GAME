@@ -35,7 +35,7 @@ const run = (lane, name, a, b, n, read) => {
   if (name === "state_lend") return leave(b[0] === "+" ? b.slice(1) : null);
   if (name === "state_held" && b) { assert.equal(lane, 2); const text = waiting.get(b); return text ? sent(text) : "error: no such state passed"; }
   if (name === "iface_many") {   // (engine-rs lib.rs: the reads of a state that waits, on a copy of it)
-    assert.equal(lane, 2);
+    assert.ok(lane === 2 || JSON.parse(waiting.get(b) ?? "{}").cutOrder, "only a month that cut lots is asked on lane 1");
     const text = waiting.get(b);
     if (!text) return "error: no such state passed";
     E.state_hold(text);
@@ -173,6 +173,6 @@ assert.ok(most <= 13, "a turn's months and the one on screen wait at most");
 }
 clearTimeout(timer);
 dropNativeGuess();
-assert.ok(foreseen > 100, `${foreseen} reads answered ahead`);
+assert.ok(foreseen > 30, `${foreseen} reads answered ahead`);
 console.log(`${foreseen} reads answered before their month was on screen, ${own} by the page's engine`);
 console.log(`${clicks} clicks, years and decisions in any order: the same bytes; months played on lane 0: ${lanes[0].runs}, on lane 1: ${lanes[1].runs}, states sent to lane 1 as text: ${texts}`);

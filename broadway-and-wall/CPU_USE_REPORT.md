@@ -916,6 +916,8 @@ the open page asks of a month. All of it on the page's thread, in one piece. Now
   the questions the open pages asked of this month, put to the next one, with each building for sale at its price then.
 - **A new building is held against the five largest without walking the whole town**: 10 to 15 ms for each building finished
   that month, every month.
+- **The economy's books cross by the record too** (section 34): a tenant who moves in from another building sent every rent roll
+  in the city back, 7.5 MB, for the one it left.
 - **The top bar is measured only when what it shows has changed.** Each measuring lays the whole page out.
 - **The empty end of a column is not sent or saved.** The household register's columns double when they fill, so up to half of
   them is zeros. They are left out of the month's text and of saves, and put back by whoever reads one.

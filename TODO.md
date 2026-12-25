@@ -85,8 +85,8 @@ Engine needs, found from the screens:
 - [ ] Next PC benchmark: menu near 1.9 GB (2.9 before), Ultra near 10.3 GB (10.4 before). About 600 MB at Ultra has no explanation yet.
 - [ ] Crash report and page recovery (#1869, #1872): not yet seen on the owner's PC, in a large city, or after a real graphics driver failure. When a page reloads itself, keys no longer reach Godot.
 - [ ] `blur_0`, a screen buffer Godot makes and this game's look never reads: 150 MB at Ultra, 37 at High. Leaving it out needs a change in Godot's source. Not tried.
-- [ ] The household register is saved and sent at its whole room, twice what it holds after it doubles (`ensure_cap`, engine-rs/src/month/households.rs): up to 73 million letters of nothing in a long Great City game.
 - [ ] The web view's script cache is off through a browser argument (shell.gd), which WebView2 ignores for an administrator and Microsoft may drop. The lasting fix is to stop sending states as scripts: godot_wry has no other way in, so it needs our own build of the add-on, or answers that carry only what changed.
+- [ ] A month still comes to the page as its whole text (about 21 MB at year 5 of a Great City): the register, the rent rolls and the firms' ledger are most of it and nearly all of them change. Opening a save sends the whole state both ways; rare, and most of that wait is the city being built.
 - [ ] Our own Windows build of Godot with the shader copy off (about 1.4 GB of RAM; the PC benchmark shows the copy is there): not now, 2026-12-22. It is one changed line and an engine build to keep up with every Godot release.
 - [ ] Blocks rebuilt during play still put their instance list on the card twice while TAA is on (up to about 92 MB in a long game).
 

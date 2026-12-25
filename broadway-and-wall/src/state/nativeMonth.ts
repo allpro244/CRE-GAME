@@ -431,13 +431,13 @@ export class MonthsAhead {
   /**
    * THE NEXT MONTH IS ASKED WHAT THE SCREENS ASK OF THIS ONE, by the third engine thread and on the state that waits, while
    * the player reads: the click that lands it finds the answers there, and asks the page's own engine only for what is new
-   * (a listing that came, a price that moved). Asked again when another page is opened. A month that cut lots is left to
-   * the page: its lots are in lane 1's town alone.
+   * (a listing that came, a price that moved). Asked again when another page is opened. A month that cut lots is
+   * asked on lane 1, whose town alone has them: it is the line's last, and that thread has nothing more to play.
    */
   private foreseen: Promise<void> | null = null;
   private foresee(): void {
     const n = this.at + 1, step = this.steps.get(n), on = this.on;
-    if (this.foreseen || !this.alive || !step?.text || step.cut || on.gameOver) return;
+    if (this.foreseen || !this.alive || !step?.text || on.gameOver) return;
     // (once its listings are known: half of what a list of them asks names a price, and prices move)
     const then = readyState(step.text);
     if (!then) return;
@@ -445,9 +445,10 @@ export class MonthsAhead {
     if (want.length < ASKS_FEW) return;
     for (const k of want) step.tried.add(k);
     this.foreseen = (async () => {
-      await nativeLaneTown(this.parcels, this.adjacency, on.cutOrder?.length ?? 0, this.clerk, 2);
+      if (step.cut) await this.ended;
+      else await nativeLaneTown(this.parcels, this.adjacency, on.cutOrder?.length ?? 0, this.clerk, 2);
       if (this.steps.get(n) !== step || this.at !== n - 1 || !this.alive) return;
-      const got = (await ok(this.clerk("iface_many", JSON.stringify(want.map((k) => k.split("\u0001"))), step.key), "iface_many")).split("\u0002");
+      const got = (await ok((step.cut ? this.call : this.clerk)("iface_many", JSON.stringify(want.map((k) => k.split("\u0001"))), step.key), "iface_many")).split("\u0002");
       if (got.length === want.length) got.forEach((a, i) => { if (!a.startsWith("error: ")) step.said.set(want[i], a); });
     })().catch(() => { forgetLaneTown(2); }).finally(() => { this.foreseen = null; this.foresee(); });
   }

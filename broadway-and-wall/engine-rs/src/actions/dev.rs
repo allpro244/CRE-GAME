@@ -1188,8 +1188,12 @@ fn program_effect(s: &GameState, rec: &ParcelRecord, h: &Holding, id: &str, part
     let price = crate::jsnum::round(crate::month::dealview::program_area(rec, id) * psf
         * crate::month::dealview::spec_cost_mult(grade.unwrap_or_else(|| parts::part_spec(rec, part))) * s.econ.costIdx.0);
     let inflation = s.econ.nat.as_ref().map_or(0.02, |n| n.inflExp.0);
-    let rate = (crate::month::value::cap_rate_for(rec, &s.econ, h.condition.as_str(), Some(from))
-        + crate::month::dealview::underwritten_growth_pct(&s.econ)) / 100.0;
+    // (the return the building's own appraisal reads it at: the cap rate its value page shows)
+    let cap = {
+        let mk = crate::month::land::market_kept(&s.econ);
+        crate::month::appraise::holding_value_parts(&crate::month::value::LandPx::new(&s.econ, mk.as_deref()), rec, &s.econ, &holding::HoldView::of(h), Some(month)).cap
+    };
+    let rate = cap + crate::month::dealview::underwritten_growth_pct(&s.econ) / 100.0;
     let due_pv = if state == "running" { 0.0 } else if due <= month { price }
         else { price * crate::fmath::pow((1.0 + inflation) / (1.0 + rate), (due - month) / 12.0) };
     // Return display scores with the quote. A second, asynchronous read on a

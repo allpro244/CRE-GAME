@@ -146,8 +146,10 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
 }
 {
   // YOUR LOAN, BOUGHT BY A COMPETITOR THAT WANTS THE BUILDING.
-  let g = E.firstListings(E.newGame(12007, parcels, 40_000_000), parcels, bbls);
-  let mine = null;
+  // (one opening tape carries a building like that or it does not, so the towns are asked in turn)
+  let g = null, mine = null;
+  for (let seed = 12007; seed < 12007 + 12 && !mine; seed++) {
+  g = E.firstListings(E.newGame(seed, parcels, 40_000_000), parcels, bbls);
   for (const L of g.listings) {
     const rec = E.resolveRec(parcels, g, L.bbl);
     if (!rec || rec.class === "land" || !rec.bldgArea || L.ask > 8_000_000) continue;
@@ -165,6 +167,7 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
     const opp = { ...fund, capital: "opportunity_fund" }; s.rivals[s.rivals.indexOf(fund)] = opp; opp.mind = E.foundMind(s, opp);
     if (E.dealWorth(s, opp, L.bbl, v) / 1.16 < E.paperAsk(0.9 * v, v, 1)) continue;
     g = E.executePurchase(g, parcels, L.bbl, L.ask, "savings", false, 1).s; mine = L.bbl; break;
+  }
   }
   ok("a levered building to default on", !!mine);
   if (mine) {

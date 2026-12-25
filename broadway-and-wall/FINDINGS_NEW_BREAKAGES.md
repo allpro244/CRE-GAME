@@ -180,7 +180,7 @@ No fault was found in the rules of the economy.
 
 Funds, tax-free swaps, bankruptcy, mezzanine loans, buying a whole firm, a building job that goes wrong, and tenants failing in several buildings at once. Played on `main` at f14ab03 (#2031).
 
-**Short answer.** The money is right: in about 1,500 months and every deal, cash, loans and the books agreed to the dollar. What was wrong was, again, being told. Creditors could take your best building and the month's message was "cash +$513K". Two faults cost real money: a failed construction lender could be replaced by a bank that lent almost nothing, and a fund with nothing left went on for years calling its investors for your fee.
+**Short answer.** The money is right: in about 1,000 months and every deal, cash, loans and the books agreed to the dollar. What was wrong was, again, being told. Creditors could take your best building and the month's message was "cash +$513K". Two faults cost real money: a failed construction lender could be replaced by a bank that lent almost nothing, and a fund with nothing left went on for years calling its investors for your fee.
 
 ## How it was played
 
@@ -204,7 +204,7 @@ Funds, tax-free swaps, bankruptcy, mezzanine loans, buying a whole firm, a build
 
 | # | What I did | What I saw | What should happen | Fixed |
 |---|---|---|---|---|
-| 1 | Let cash stay below zero for 6 months | Creditors took a $3.1M building. The message was "cash +$513K. 147 Thornstone Ave: 5 loan payments missed". No card, no Open item. 7 buildings went this way in the two games | A card and a message the month it goes, with the price and what is left to me | Yes |
+| 1 | Let cash stay below zero for 6 months | Creditors took a $3.1M building. The message was "cash +$513K. 147 Thornstone Ave: 5 loan payments missed". No card, no Open item. 5 buildings went this way in the two games | A card and a message the month it goes, with the price and what is left to me | Yes |
 | 2 | Let two loans go to the foreclosure auction | "cash −$305K". Two buildings gone and $299K charged on my guarantee, unsaid. Nothing in the month before | The same card, and a warning the month before | Yes |
 | 3 | Had a construction lender fail | The next lender was picked by its rate alone: one that lent about $0.9M in place of $5.8M. I then paid $4.3M over the plan in monthly capital calls. Nothing said the lender had failed | The lender that asks least of me, and both events said | Yes |
 | 4 | Sold the last building of a fund whose time to buy was over | It stayed open to the end of its ten years. Its investors were called every month to pay my fee, on capital already lost | Paid out and closed | Yes |

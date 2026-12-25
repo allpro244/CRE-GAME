@@ -13,7 +13,9 @@
 //
 // Two players. One is idle: nobody has closed with him, so he may never be rung, but a call that does come must not
 // come early. The other buys what is for sale and keeps it. Brokers ring buyers they have closed deals with
-// (month/brokercalls.rs), so the rule that a call must come inside seven years, in four towns of five, is asked of him.
+// (month/brokercalls.rs), so he is the one they would ring most. The owner asked for the phone to be four times quieter
+// (`QUIETER` there), so it must stay quiet for him too: no more than one call a town in seven years, on average. No call
+// at all is allowed, so this does not catch a phone that has stopped working.
 //
 //   node test/brokercall.mjs
 import { harnessEngine } from "./rs-engine.mjs";
@@ -58,6 +60,6 @@ for (const seed of SEEDS) {
 }
 const fails = [], early = [...idle, ...buyer].filter((m) => m < FLOOR);
 if (early.length) fails.push(`${early.length} calls before month ${FLOOR} (earliest ${Math.min(...early)})`);
-if (rung < SEEDS.length * 0.8) fails.push(`a broker rang a player who buys and holds in only ${rung} of ${SEEDS.length} towns inside ${YEARS} years: the phone is dead`);
+if (buyer.length > SEEDS.length || idle.length > SEEDS.length) fails.push(`${buyer.length} calls to a player who buys and ${idle.length} to an idle one, in ${SEEDS.length} towns and ${YEARS} years: louder than the owner asked for`);
 if (fails.length) { console.log("\nFAIL: " + fails.join("; ")); process.exit(1); }
-console.log(`\nPASS: no call before month ${FLOOR}, and the phone rings for a player who buys: ${buyer.length} calls (${idle.length} to the idle one).`);
+console.log(`\nPASS: no call before month ${FLOOR}, and the phone is as quiet as asked: ${buyer.length} calls to a player who buys, in ${rung} of ${SEEDS.length} towns, and ${idle.length} to the idle one.`);

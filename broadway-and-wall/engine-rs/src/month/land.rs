@@ -234,7 +234,7 @@ pub fn residual_scheme(r: &ParcelRecord, e: &Econ, m: &Market) -> Result<Option<
 /// value.ts residualScheme(rec, econ, rentMult): the residual with the underwriter's rents at `rent_mult`.
 pub fn residual_scheme_at(r: &ParcelRecord, e: &Econ, m: &Market, rent_mult: f64) -> Result<Option<crate::land::ResidualScheme>, ()> {
     let x = rec_of(r, e).ok_or(())?;
-    let cx = Ctx { m, own: crate::land::market::Rents::of(m), uw: crate::land::value::underwriting_rents(m, rent_mult) };
+    let cx = Ctx { m, own: crate::land::market::Rents::of(m), uw: crate::land::value::underwriting_rents(m, rent_mult), plain: false };
     Ok(crate::land::residual_scheme(&x, &cx))
 }
 

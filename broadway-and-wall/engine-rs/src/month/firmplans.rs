@@ -175,8 +175,9 @@ fn stream_of<'a>(s: &GameState, rec: &ParcelRecord, v: &'a DealView, g_base: f64
 
 /// noiPath: year t's NOI before tax (t = 1..years) and the growth index.
 fn noi_path(st: &Stream, years: usize) -> (Vec<f64>, Vec<f64>) {
-    let mut noi = vec![0.0];
-    let mut gi = vec![0.0];
+    let (mut noi, mut gi) = (Vec::with_capacity(years + 1), Vec::with_capacity(years + 1));
+    noi.push(0.0);
+    gi.push(0.0);
     let mut g = 1.0;
     let g_c = st.noi_pre - st.stab_pre + st.vac - st.flat_gap;
     let w_sum = st.leases.as_ref().map_or(0.0, |l| l.iter().fold(0.0, |a, x| a + x.0));

@@ -1,5 +1,8 @@
 //! A TOWN'S FIGURES BY YEAR, WITH NOBODY PLAYING: what a change to the firms does to building, empty lots, rents, vacancy,
-//! prices, sales, loans, failures and jobs. Plays a town tools/month-bench.mjs wrote (`month-bench new` deals it), and
+//! prices, sales, loans, failures and jobs, and what its leases do: the share of the space at a lease end that is let on to
+//! the same firm (`stay`: what it gives back does not count,
+//! a firm that shops around and stays counts as staying), lease lengths, free months and what tenants pay. `Small` is a
+//! building whose whole space of the use is under the 2,000 feet a suite is cut to: how many, the share empty, the share that stays. Plays a town tools/month-bench.mjs wrote (`month-bench new` deals it), and
 //! writes one line of JSON a year; tools/town-figures.mjs plays many towns and puts two builds side by side.
 //!   town-figures <town dir> <years> <out.jsonl>
 #[cfg(not(feature = "typed-state"))]
@@ -24,11 +27,46 @@ fn main() {
     // how each lot a firm holds came to it: signed for as a site (landclose.rs), bought some other way, or held at the start
     let mut route: HashMap<String, &'static str> = HashMap::new();
     let mut dead: HashSet<String> = HashSet::new();
+    // the leases that ended and wait for the firm's answer: (its firm, building) -> feet, use, the month it ended
+    let mut ending: BTreeMap<(u64, String), (f64, &'static str, f64)> = BTreeMap::new();
+    let on_street = |s: &GameState| -> Vec<(u64, String, f64, &'static str, f64, f64, f64, f64)> {
+        s.econ.streetRolls.iter().flat_map(|r| r.0.iter()).flat_map(|(b, r)| r.t.iter().filter_map(move |t| {
+            let k = t.r#use.map_or("office", |u| u.as_str());
+            Some((t.fid?.0 as u64, b.to_string(), t.sf.0, k, t.startM.0, t.endM.0, t.freeUntilM.map_or(0.0, |x| x.0), t.rentPsf.0))
+        })).collect()
+    };
     with_held(|s| { for r in &s.rivals { if r.failedM.is_some() { dead.insert(r.id.clone()); } } Ok(()) }).unwrap();
     for _ in 0..years {
         let mut sum: BTreeMap<&str, f64> = BTreeMap::new();
         let (mut psf, mut land_psf): (Vec<f64>, Vec<f64>) = Default::default();
+        // by use: feet at a lease end, of them staying; new leases, their feet, months and free months; the same of renewals
+        let mut lease: BTreeMap<&'static str, [f64; 10]> = BTreeMap::new();
+        let mut small: BTreeMap<&'static str, [f64; 2]> = BTreeMap::new();
+        // (its feet of each use, read at the year's start)
+        let mut whole: HashMap<(String, &'static str), f64> = HashMap::new();
+        // by use: feet let to new firms this year and the rent on them, before inflation
+        let mut struck: BTreeMap<&'static str, [f64; 2]> = BTreeMap::new();
+        with_held(|s| {
+            let s = &*s;
+            lots::with_parcels(|p| {
+                let mut snap = lots::TownSnap::new(s, p);
+                for (b, _) in s.econ.streetRolls.iter().flat_map(|r| r.0.iter()) {
+                    let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                    for k in ["office", "retail", "industrial"] { let x = lots::use_rentable_sf(&rec, k); if x > 0.0 { whole.insert((b.to_string(), k), x); } }
+                }
+            });
+            Ok(())
+        }).unwrap();
         for _ in 0..12 {
+            let mut was: HashMap<(u64, String), f64> = HashMap::new();
+            with_held(|s| {
+                let next = s.month.0 + 1.0;
+                for (f, b, sf, k, _, end, _, _) in on_street(s) {
+                    if end <= next { ending.entry((f, b.clone())).or_insert((sf, k, next)); }
+                    was.insert((f, b), end);
+                }
+                Ok(())
+            }).unwrap();
             let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0);
             assert!(r.starts_with("{\"at\":null"), "the runner stops: {}", &r[..r.len().min(200)]);
             with_held(|s| {
@@ -36,6 +74,29 @@ fn main() {
                 // (nobody plays: the run goes on)
                 s.gameOver = engine_rs::state::Nullable::Null;
                 let price = v(s.econ.priceLevel).max(1e-9) * s.econ.cpi.map_or(1.0, |x| x.0);
+                let looking: HashSet<u64> = s.econ.seekers.iter().flatten().map(|k| k.fid.0 as u64).collect();
+                let failed: HashSet<u64> = s.econ.streetFailed.iter().flatten().filter(|x| x.why == Some(EconStreetFailedItemWhy::Dark)).filter_map(|x| Some(x.fid?.0 as u64)).collect();
+                let now: HashMap<(u64, String), (f64, f64)> = on_street(s).into_iter().map(|(f, b, sf, k, start, end, free, rent)| {
+                    let key = (f, b);
+                    let old = was.get(&key).copied();
+                    let l = lease.entry(k).or_default();
+                    let free = (free - m).max(0.0);
+                    if old.is_none() && start == m { l[2] += 1.0; l[3] += end - start - free; l[4] += free; let x = struck.entry(k).or_default(); x[0] += sf; x[1] += sf * rent / price; }
+                    // (a firm that shops around gets six months more on the lease it has, and a firm's name stays on the list meanwhile)
+                    if old.is_some_and(|o| o <= m) && end > m && !looking.contains(&key.0) { l[5] += 1.0; l[6] += end - m - free; l[7] += free; }
+                    (key, (end, sf))
+                }).collect();
+                ending.retain(|key, (sf, k, _)| {
+                    let l = lease.entry(*k).or_default();
+                    let tiny = whole.get(&(key.1.clone(), *k)).is_some_and(|x| *x < 2000.0);
+                    match now.get(key) {
+                        Some((end, keeps)) if *end > m && !looking.contains(&key.0) => { l[0] += *sf; l[1] += keeps.min(*sf); l[8] += 1.0; l[9] += 1.0; if tiny { let x = small.entry(*k).or_default(); x[0] += 1.0; x[1] += 1.0; } false }
+                        Some(_) => true,
+                        // closed for good, not a choice
+                        None if failed.contains(&key.0) => false,
+                        None => { l[0] += *sf; l[8] += 1.0; if tiny { small.entry(*k).or_default()[0] += 1.0; } false }
+                    }
+                });
                 let mut add = |k: &'static str, x: f64| *sum.entry(k).or_default() += x;
                 for c in s.comps.iter().flatten().filter(|c| c.m.0 == m) {
                     let forced = c.distress == Some(true) || c.forced == Some(true);
@@ -72,9 +133,32 @@ fn main() {
                 set(&mut row, &format!("cap.{k}"), s.econ.capRate.get(k).map_or(0.0, |x| x.0));
                 set(&mut row, &format!("stock.{k}"), s.econ.stock.get(k).map_or(0.0, |x| x.0));
             }
+<<<<<<< Updated upstream
             if let Some(h) = &s.households { for (k, x) in [("theta", h.theta), ("thetaRef", h.thetaRef), ("layoffs", h.flow.layoffs), ("hires", h.flow.hires), ("quits", h.flow.quits), ("vacPosted", h.vacPosted)] { set(&mut row, k, v(x)); }
                 set(&mut row, "vacLeft", h.vacLeft.iter().flatten().map(|x| x.0).sum()); }
             if let Some(l) = engine_rs::month::economy::register_labour(s) { set(&mut row, "jobless", l.unemployed); set(&mut row, "labour", l.lf); }
+=======
+            for k in ["office", "retail", "industrial"] {
+                let l = lease.get(k).copied().unwrap_or_default();
+                if l[0] > 0.0 { set(&mut row, &format!("stay.{k}"), 100.0 * l[1] / l[0]); set(&mut row, &format!("stayN.{k}"), 100.0 * l[9] / l[8]); }
+                set(&mut row, &format!("endSf.{k}"), l[0]); set(&mut row, &format!("staySf.{k}"), l[1]);
+                set(&mut row, &format!("newN.{k}"), l[2]);
+                if l[2] > 0.0 { set(&mut row, &format!("newYrs.{k}"), l[3] / l[2] / 12.0); set(&mut row, &format!("newFree.{k}"), l[4] / l[2]); }
+                if l[5] > 0.0 { set(&mut row, &format!("renewYrs.{k}"), l[6] / l[5] / 12.0); set(&mut row, &format!("renewFree.{k}"), l[7] / l[5]); }
+                set(&mut row, &format!("eff.{k}"), s.econ.effRentIdx.as_ref().and_then(|r| r.get(k)).map_or(f64::NAN, |x| x.0) / price);
+                let x = struck.get(k).copied().unwrap_or_default();
+                if x[0] > 0.0 { set(&mut row, &format!("struck.{k}"), x[1] / x[0]); }
+                let x = small.get(k).copied().unwrap_or_default();
+                if x[0] > 0.0 { set(&mut row, &format!("staySmall.{k}"), 100.0 * x[1] / x[0]); }
+                let let_: HashSet<String> = on_street(s).into_iter().filter(|x| x.3 == k).map(|x| x.1).collect();
+                let tiny: Vec<&String> = whole.iter().filter(|(b, x)| b.1 == k && **x < 2000.0 && s.econ.streetRolls.as_ref().is_some_and(|r| r.get(&b.0).is_some())).map(|(b, _)| &b.0).collect();
+                set(&mut row, &format!("small.{k}"), tiny.len() as f64);
+                if !tiny.is_empty() { set(&mut row, &format!("vacSmall.{k}"), 100.0 * tiny.iter().filter(|b| !let_.contains(**b)).count() as f64 / tiny.len() as f64); }
+                let (mut w, mut x) = (0.0, 0.0);
+                for (_, _, sf, u, _, _, _, rent) in on_street(s) { if u == k { w += sf; x += sf * rent; } }
+                if w > 0.0 { set(&mut row, &format!("paid.{k}"), x / w / price); }
+            }
+>>>>>>> Stashed changes
             set(&mut row, "psf", median(std::mem::take(&mut psf)));
             set(&mut row, "landPsf", median(std::mem::take(&mut land_psf)));
             let owner: HashMap<&str, usize> = s.rivals.iter().enumerate().filter(|(_, r)| r.failedM.is_none()).flat_map(|(i, r)| r.bbls.iter().map(move |b| (b.as_str(), i))).collect();
@@ -82,6 +166,16 @@ fn main() {
             let plans: HashSet<&str> = s.cityPlans.iter().flatten().map(|j| j.bbl.as_str()).collect();
             lots::with_parcels(|p| {
                 let mut snap = lots::TownSnap::new(s, p);
+                // what a foot goes for today, on average over every standing building of the use
+                for k in ["office", "retail", "industrial"] {
+                    let (mut w, mut x) = (0.0, 0.0);
+                    for (b, _) in s.econ.streetRolls.iter().flat_map(|r| r.0.iter()) {
+                        let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                        let sf = lots::use_rentable_sf(&rec, k);
+                        if sf > 0.0 { w += sf; x += sf * engine_rs::month::rent::use_rent_psf_yr(&rec, &s.econ, "standard", k, None); }
+                    }
+                    if w > 0.0 { set(&mut row, &format!("mkt.{k}"), x / w / price); }
+                }
                 let mut built_of: HashMap<usize, f64> = HashMap::new();
                 let (mut built, mut value_px, mut n_px) = (0.0, 0.0, 0.0);
                 let (mut n, mut firm, mut flats, mut firm_flats, mut planned, mut need) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);

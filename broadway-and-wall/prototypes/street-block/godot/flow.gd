@@ -488,10 +488,6 @@ func _pools() -> void:
 			mm.mesh = meshes[m][k]
 			mm.instance_count = pl["most"]
 			mm.visible_instance_count = 0
-			for i in pl["most"]:
-				mm.set_instance_transform(i, Transform3D())
-				mm.set_instance_color(i, Color.WHITE)
-				mm.set_instance_custom_data(i, Color(0, 0, 0, 0))
 			var mi := _instance(mm, m, AABB(Vector3(-1e4, -5, -1e4), Vector3(2e4, 30, 2e4)), 0.0 if k == 0 else DETAIL_M, DETAIL_M if k == 0 else LIGHT_M)
 			mi.position = Vector3.ZERO
 			mi.visible = false
@@ -569,6 +565,10 @@ func _swap() -> void:
 		for k in w.size():
 			if k >= pl["cars"].size() or pl["cars"][k] != w[k] or _repaint:
 				var row: int = car_row[car_state[w[k]] - 1][w[k]]
+				# (the place and the white too, each time: what is written while a MultiMesh shows none of its instances
+				# never reaches the graphics card, and cars of a model that was not near at the start stayed invisible)
+				mm.set_instance_transform(k, Transform3D())
+				mm.set_instance_color(k, Color.WHITE)
 				mm.set_instance_custom_data(k, Color(row / 1024, row % 1024, 1.0, 0.0))
 		mm.visible_instance_count = w.size()
 		pl["mi"].visible = not w.is_empty()

@@ -287,6 +287,8 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [x] No two bodies meet, at any half second of the cycle, in six towns tried (`tools/check-cars.gd --cars-overlap`; `--cars-list`
   says where). It was 16 places and 1.47 pairs at any moment in the Great City (seed 20261216), and 175 places in the
   classic street plan. What would touch becomes a smaller vehicle or stays at home (`loops.gd settle`).
+- [x] Cars within 180 m of the camera could stay invisible, with only their shadow driving by, if none of the same model was near
+  when the town opened (`flow.gd _swap`: Godot drops what is written to a MultiMesh while it shows no instance).
 - [x] Buses wait at stops of their own: a shelter, or a pole where the footway is narrow, stands exactly where a bus waits
   (`loops.gd _waits`, `streets.gd put_stops`). A bus that would never get time to wait is a van.
 - Streets with no moving cars are now mostly dead ends (7% of the Great City's streets), streets a parked car blocks (5 km in

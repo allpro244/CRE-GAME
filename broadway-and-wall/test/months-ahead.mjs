@@ -17,29 +17,34 @@ const rand = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
 
 // THE MONTH: what it was, the lots of the town it was played on, and every month before it, in one number
 const hash = text => { let h = 2166136261; for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; return h; };
-const start = (month, of) => ({ month, path: hash(`${of}`), cash: 0, registerMix: {}, cutOrder: [], a: 1, b: 2, c: 3, d: 4 });
+const start = (month, of) => ({ month, path: hash(`${of}`), cash: 0, registerMix: {}, cutOrder: [], holdings: {}, a: 1, b: 2, c: 3, d: 4 });
 function month(s, table) {
-  const path = hash(`${s.path} ${s.month} ${s.cash} ${Object.keys(table).sort()}`), cut = path % 19 === 0, over = path % 61 === 0;
+  const path = hash(`${s.path} ${s.month} ${s.cash} ${Object.keys(table).sort()}`), cut = path % 6 === 0, over = path % 61 === 0;
   if (cut) table[`cut${path}`] = { area: path % 100 };
   return { s: { ...s, month: s.month + 1, path, cutOrder: cut ? [...s.cutOrder, `cut${path}`] : s.cutOrder, ...(over ? { gameOver: { month: s.month + 1 } } : {}) }, cut, over };
 }
 const stops = s => s.gameOver ? { key: "over", label: "Over" } : Math.floor(s.path / 100) % 6 === 0 ? { key: `card${s.path}`, label: "A card" } : null;
 
 let lanes, waiting, dropped, most, failing, free, answers, late;
-const reset = () => { lanes = [0, 1, 2].map(() => ({ held: null, table: null, tail: Promise.resolve(), runs: 0 })); waiting = new Map(); dropped = 0; most = 0; answers = Promise.resolve(); };
+const reset = () => { lanes = [0, 1, 2].map(() => ({ held: null, table: null, tail: Promise.resolve(), runs: 0, towns: 0 })); waiting = new Map(); dropped = 0; most = 0; answers = Promise.resolve(); };
 async function job(lane, name, a, b) {
   const L = lanes[lane], held = () => { assert.ok(L.held, `lane ${lane} holds nothing to ${name}`); return L.held; };
   await sleep(rand() < 0.3 ? rand() * 2 : 0);
   if (failing && lane && rand() < 0.01) { L.held = null; throw new Error("error: the engine stopped: on purpose"); }
   switch (name) {
-    case "parcels_load": L.table = JSON.parse(a); L.held = null; return "";
+    case "parcels_load": L.table = JSON.parse(a); L.held = null; L.towns++; return "";
     case "adjacency_load": return "";
     case "month_table": return "[]";
     case "month_run_held": {
       const { guess } = JSON.parse(a), s = held();
       assert.equal(guess !== undefined, lane === 1);
-      for (let step = 0; step < 4; step++) { if (guess <= dropped) { L.held = null; return "error: dropped"; } await sleep(rand() * 2); }
-      const r = month(s, L.table);
+      // (the lots are cut at its first step: dropped after it, the month leaves them in this thread's table)
+      let r = null;
+      for (let step = 0; step < 4; step++) {
+        if (guess <= dropped) { L.held = null; return r?.cut ? "error: dropped, lots cut" : "error: dropped"; }
+        r ??= month(s, L.table);
+        await sleep(rand() * (rand() < 0.3 ? 12 : 2));
+      }
       L.held = r.s; L.runs++;
       return JSON.stringify({ at: null, cut: r.cut, over: r.over });
     }
@@ -152,10 +157,10 @@ async function play(first) {
   dropNativeGuess();
   await inTime(filling);
   assert.ok(most <= 13, "a turn's months and the one on screen wait at most");
-  return { ...count, lane0: lanes[0].runs, lane1: lanes[1].runs };
+  return { ...count, lane0: lanes[0].runs, lane1: lanes[1].runs, towns: lanes[1].towns };
 }
 const [from = 1, seeds = 24] = process.argv.slice(2).map(Number), all = [];
 for (let s = from; s < from + seeds; s++) all.push(await play(s));
 const sum = k => all.reduce((t, x) => t + x[k], 0);
-console.log(`${seeds} games, ${sum("months")} Month clicks and ${sum("turns")} turns among loads, decisions and failures: the same states, stops and lots as one thread's. Months: ${sum("lane0")} played on lane 0, ${sum("lane1")} on lane 1; turns began with ${sum("ahead")} months ready`);
+console.log(`${seeds} games, ${sum("months")} Month clicks and ${sum("turns")} turns among loads, decisions and failures: the same states, stops and lots as one thread's. Months: ${sum("lane0")} played on lane 0, ${sum("lane1")} on lane 1; turns began with ${sum("ahead")} months ready; lane 1 was given the town ${sum("towns")} times`);
 process.exit(0);

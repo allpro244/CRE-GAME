@@ -149,7 +149,7 @@ Effort: S is a wording or one row change, M is a small feature or engine change.
 | 21 | Build desk | It would stop me if it lost money | Profit reads "Enter study" until I type three figures, but Break ground spends $147K at one click. "Use market figures" is inside a closed section | Open Market study first. Ask to confirm when profit is unknown | S | Confirmed | #1998 |
 | 22 | Top bar, Market | Just a label | "Expansion", "peak", "recession" changed in three months with no message, and nothing says what to do about it | A notice when it changes, with what it usually means for rent, loans and sales | S | Confirmed | #2028 |
 | 23 | Top bar at 1600 wide | | Market disappears when "Next due" appears, so it was gone just when I needed to know it was a recession | Drop Rank first | S | Confirmed, three times | #1975 |
-| 24 | First look | Ignoring a broker is free | "Letting it lapse hurts your standing", five at once, for a firm with three small buildings | Count them once a month, or offer at most two | M | Confirmed in `earlylooks.rs` | #PRNUM: no mark. That broker rings you less about that type of building |
+| 24 | First look | Ignoring a broker is free | "Letting it lapse hurts your standing", five at once, for a firm with three small buildings | Count them once a month, or offer at most two | M | Confirmed in `earlylooks.rs` | #2042: no mark. That broker rings you less about that type of building |
 | 25 | First look row | It opens the building | It opened the whole 160 row Market list, with the building's card underneath | Open the building | S | Seen once | #2000 |
 | 26 | Capital "!" | Something is wrong now | "56% of mortgage debt due within 3 yr". It stays red for years | Amber dot, or none until 12 months | S | Known kind (F5) | #2028: only in the last 12 months |
 | 27 | Vacant space | I can act on this | "Typical tenant values it at $6.92/sf ... Your minimum $6.73, moving cost $2.12. Gap $1.29/sf". I never set a minimum | "Too dear by $1.29/sf. Lower the rent or offer free months" | S | Confirmed | #2028 |
@@ -232,14 +232,14 @@ The lease card and its counter screen. The Sell screen. The sale result card, wi
 
 Two new games were then played for two years each through the real page (map 7 and economy 12007, map 21 and economy 4242): three buildings each, leases signed as they came, one sold. What still surprises:
 
-- **The January appraisal is a large fall in a falling market.** (#PRNUM: see below.) Net worth dropped $185K and $201K in one game, $219K and $443K in the other, with buildings still full. The message names the buildings. Nothing during the year says it is coming.
-- **The broker's estimate can be well off.** (#PRNUM.) 168 School St: $722K expected, sold at $721K. 599 Trinity Pl: $930K expected, sold at $1.18M. Over 100 sales the middle miss was 9% to 13% of the appraisal.
-- **A bid can be cut after you accept it.** (#PRNUM.) One buyer went from $829K to $721K in a month.
-- **One bad sale makes the investor record Toxic.** (#PRNUM.) Both games. The notice comes months after the sale, not before it.
+- **The January appraisal is a large fall in a falling market.** (#2042: see below.) Net worth dropped $185K and $201K in one game, $219K and $443K in the other, with buildings still full. The message names the buildings. Nothing during the year says it is coming.
+- **The broker's estimate can be well off.** (#2042.) 168 School St: $722K expected, sold at $721K. 599 Trinity Pl: $930K expected, sold at $1.18M. Over 100 sales the middle miss was 9% to 13% of the appraisal.
+- **A bid can be cut after you accept it.** (#2042.) One buyer went from $829K to $721K in a month.
+- **One bad sale makes the investor record Toxic.** (#2042.) Both games. The notice comes months after the sale, not before it.
 - **A tenant bankrupt six months in** cost $4,756 of repairs and a quarter of a building's space. Its request for a rent cut in the first month was the only sign.
 - **An idle month still says nothing.** The row suggested above for idle cash is not built, nor are the terms with no hover.
 
-## Reputation, warnings and buyers, 2026-12-25 (#PRNUM)
+## Reputation, warnings and buyers, 2026-12-25 (#2042)
 
 **What real people hold against a sponsor**
 

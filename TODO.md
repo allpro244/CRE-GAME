@@ -88,11 +88,11 @@ Each has the command that shows it in the file. Run it again before fixing: #202
 - [x] A buyer that withdraws as you accept gives its reason, on the screen, in the bid list and in the news (#1986).
 - [x] The Sell panel gives the best bid a broker would expect and the equity multiple at that bid (#2028). It is the bidders' own arithmetic today, and missed by 9% to 13% of the appraisal in the middle sale.
 - [x] The buying page shows upkeep, added G&A, parts that wear out within 2 years, free rent left and how many tenants would sign (#2028, `test/buy-page-after.mjs`).
-- [x] One bad sale of your own no longer makes the investor record Toxic, and passing on a first look is no mark against you. The Sell panel says what a sale does to the record, the Investors page what moved it and what mends it (#PRNUM).
+- [x] One bad sale of your own no longer makes the investor record Toxic, and passing on a first look is no mark against you. The Sell panel says what a sale does to the record, the Investors page what moved it and what mends it (#2042).
 - [ ] Competitors' records still take a loss on their own money in full, as yours did: changing it would change the town (`rival_evidence`, `room.rs`).
-- [x] A large January fall in value is said during the year, as an estimate, and January's message says how much came from the market, the leases, the condition and the price paid (#PRNUM, `test/appraisal-ahead.mjs`). In September the middle building's estimate is within 4%.
+- [x] A large January fall in value is said during the year, as an estimate, and January's message says how much came from the market, the leases, the condition and the price paid (#2042, `test/appraisal-ahead.mjs`). In September the middle building's estimate is within 4%.
 - [ ] The 1 yr button does not stop for such a fall: a year skipped in one click still ends on it.
-- [x] A buyer that cuts its price after you accept says what changed since it bid, with both figures, and its bids show how often it has done it to you (#PRNUM, `test/bid-cuts.mjs`).
+- [x] A buyer that cuts its price after you accept says what changed since it bid, with both figures, and its bids show how often it has done it to you (#2042, `test/bid-cuts.mjs`).
 - [ ] Buyers whose money went elsewhere within a month of bidding still withdraw, about three bids in ten taken a month late. Nothing on the bid says how much money they have.
 - [x] `node test/page-state.mjs` compared the page with an engine that had not been asked (#2034). It now passes 1,000 moves on seeds 1 to 4, the last with 90 buildings from the start. The page never held a wrong figure.
 - [ ] A 1,000 move run of that test takes 3 to 4 GB of memory by its end. Whether the page in the game grows the same way has not been measured.

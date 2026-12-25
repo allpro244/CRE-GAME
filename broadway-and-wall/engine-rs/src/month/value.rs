@@ -417,13 +417,15 @@ pub fn contract_premium_value(e: &Econ, k: &str, leases: &[(f64, f64)], ord_rent
 pub fn contract_premium_at(k: &str, p: f64, leases: &[(f64, f64)], ord_rent: f64, r: f64) -> f64 {
     if !(p > 0.0) || k == "multifamily" { return 0.0; }
     let lo = max(0.005, r - p);
-    let ann = |y: f64, t: f64| if t > 0.0 { if y > 1e-9 { (1.0 - pow(1.0 + y, -t)) / y } else { t } } else { 0.0 };
+    // (every lease is read at the same two rates)
+    let ann = |y: f64, up: &crate::fmath::Powers, t: f64| if t > 0.0 { if y > 1e-9 { (1.0 - up.at(-t)) / y } else { t } } else { 0.0 };
+    let (at_lo, at_r) = (crate::fmath::Powers::of(1.0 + lo), crate::fmath::Powers::of(1.0 + r));
     let mut dv = 0.0;
-    for &(w, yrs) in leases { dv += w * (ann(lo, yrs) - ann(r, yrs)); }
+    for &(w, yrs) in leases { dv += w * (ann(lo, &at_lo, yrs) - ann(r, &at_r, yrs)); }
     if ord_rent > 0.0 {
         let term = tab(T::LEASE_TERM_M, k) / 12.0;
         let mut avg = 0.0;
-        for i in 0..12 { let t = ((i as f64 + 0.5) / 12.0) * term; avg += ann(lo, t) - ann(r, t); }
+        for i in 0..12 { let t = ((i as f64 + 0.5) / 12.0) * term; avg += ann(lo, &at_lo, t) - ann(r, &at_r, t); }
         dv -= ord_rent * avg / 12.0;
     }
     dv

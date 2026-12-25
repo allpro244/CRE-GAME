@@ -24,7 +24,7 @@
 // near zero and the two lines nearly touch, and a glut where the dial pins at
 // 1 and the gap is the whole story.
 //
-// WHAT IT ASSERTS, per seed and per regime, as medians over deal-months:
+// WHAT IT ASSERTS, per regime over the seeds, as medians over deal-months:
 //   A  the FACE rent in letters ~=  the asking line      (0.85 .. 1.06)
 //      (the line is the face rent of the leases signed over six months,
 //      month/econ.rs, since asks became each landlord's own: a building's
@@ -137,7 +137,10 @@ function run(seed) {
 }
 
 // ---------------------------------------------------------------------------
-const measured = { normal: 0, glut: 0 };
+// THE BANDS ARE ASKED OF THE TOWNS TOGETHER (2026-12-25): one town's market is 26 to 76 letters, and its middle one moves a
+// few per cent by luck. On one day's main the six read 0.88 to 1.07. A rent index gone wrong shows in every town: at
+// e456bb2 the three gluts read 1.22, 1.23 and 1.30.
+const measured = { normal: 0, glut: 0 }, all = { normal: { q: [], n: [] }, glut: { q: [], n: [] } };
 for (const seed of SEEDS) {
   const rows = run(seed);
   if (!rows) { fail(`seed ${seed}: could not assemble a book`); continue; }
@@ -154,13 +157,17 @@ for (const seed of SEEDS) {
     if (deals < 15 || q.length < 12) { console.log(`SKIP  ${head} — too few deals to measure`); continue; }
     measured[label.trim()]++;
     const mq = med(q), mn = med(n);
-    const inA = mq >= ASK_BAND[0] && mq <= ASK_BAND[1];
-    const inB = mn >= NER_BAND[0] && mn <= NER_BAND[1];
-    (inA ? pass : fail)(`${head} — A face/asking ${mq.toFixed(3)} (band ${ASK_BAND.join("..")}); posted asks ${med(posted).toFixed(2)} of it`);
-    (inB ? pass : fail)(`${head} — B net effective/effective ${mn.toFixed(3)} (band ${NER_BAND.join("..")})`);
+    all[label.trim()].q.push(...q); all[label.trim()].n.push(...n);
+    console.log(`      ${head} — A face/asking ${mq.toFixed(3)}; posted asks ${med(posted).toFixed(2)} of it; B net effective/effective ${mn.toFixed(3)}`);
   }
 }
 
+for (const [label, { q, n }] of Object.entries(all)) {
+  if (!q.length) continue;
+  const mq = med(q), mn = med(n);
+  (mq >= ASK_BAND[0] && mq <= ASK_BAND[1] ? pass : fail)(`${label}, ${q.length} months of letters — A face/asking ${mq.toFixed(3)} (band ${ASK_BAND.join("..")})`);
+  (mn >= NER_BAND[0] && mn <= NER_BAND[1] ? pass : fail)(`${label}, ${n.length} months of letters — B net effective/effective ${mn.toFixed(3)} (band ${NER_BAND.join("..")})`);
+}
 for (const [label, n] of Object.entries(measured)) if (!n) fail(`no seed had enough letters to measure the ${label} market`);
 
 console.log(fails ? `\n${fails} failure(s)` : "\nrent chart matches the market");

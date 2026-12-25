@@ -80,14 +80,15 @@ fn room_within(name_limit: f64, l: &Lender, on_desk: f64, exposure: f64, opening
 // lender's posted book and just this name's exposure, in original row order:
 // this name's own rows, line and jobs are all it needs.
 fn desk_sums<'a>(s: &'a GameState, obligor: &str, live_only: bool, opening: bool) -> Vec<(&'a str, f64, f64)> {
+    use crate::state::same;
     let mut acc: Vec<(&str, f64, f64)> = Vec::new();
     for l in s.lenders.as_deref().unwrap_or(&[]) {
         if live_only && l.failedM.is_some() { continue; }
-        if !acc.iter().any(|a| a.0 == l.name) { acc.push((&l.name, 0.0, 0.0)); }
+        if !acc.iter().any(|a| same(a.0, &l.name)) { acc.push((&l.name, 0.0, 0.0)); }
     }
     let mut loan = |x: &CityLoan| {
         if x.heldBy.is_some() { return; }
-        let Some(a) = acc.iter_mut().find(|a| a.0 == x.lender) else { return };
+        let Some(a) = acc.iter_mut().find(|a| same(a.0, &x.lender)) else { return };
         let v = x.balance.0 * x.share.map_or(1.0, |v| v.0);
         a.1 += v;
         if x.obligorId == obligor { a.2 += v; }
@@ -97,7 +98,7 @@ fn desk_sums<'a>(s: &'a GameState, obligor: &str, live_only: bool, opening: bool
         let lb = r.lineBal.map_or(0.0, |v| v.0);
         if !(lb > 0.0) { return; }
         let Some(bank) = r.lineBank.as_deref() else { return };
-        let Some(a) = acc.iter_mut().find(|a| a.0 == bank) else { return };
+        let Some(a) = acc.iter_mut().find(|a| same(a.0, bank)) else { return };
         a.1 += lb;
         if r.id == obligor { a.2 += lb; }
     };
@@ -106,7 +107,7 @@ fn desk_sums<'a>(s: &'a GameState, obligor: &str, live_only: bool, opening: bool
         let d = j.debt.map_or(0.0, |v| v.0);
         if !(d != 0.0 && !d.is_nan()) { continue; }
         let Some(lender) = j.lender.as_deref().filter(|x| !x.is_empty()) else { continue };
-        if let Some(a) = acc.iter_mut().find(|a| a.0 == lender) { a.2 += d; }
+        if let Some(a) = acc.iter_mut().find(|a| same(a.0, lender)) { a.2 += d; }
     }
     acc
 }
@@ -177,7 +178,8 @@ fn paid_back(l: &Lender, old: Option<&CityLoan>) -> f64 {
 pub fn most_lent(s: &GameState, obligor: &str, value: f64, noi_yr: f64, max_ltv: f64, o: Ask, old: Option<&CityLoan>) -> (f64, &'static str) {
     let _still = super::lendtape::still(s);
     let ls = s.lenders.as_deref().unwrap_or(&[]);
-    let rooms: Vec<f64> = desk_rooms(s, obligor, o.opening).into_iter().zip(ls).map(|(r, l)| r + paid_back(l, old)).collect();
+    let rooms = if at_opening(s, o.opening) { desk_rooms(s, obligor, true).into() } else { room::desks_seen(s, obligor, || desk_rooms(s, obligor, false)) };
+    let rooms: Vec<f64> = rooms.iter().zip(ls).map(|(r, l)| r + paid_back(l, old)).collect();
     let (most, why, _) = most_lent_in(s, &rooms, value, noi_yr, max_ltv, o);
     (most, why)
 }

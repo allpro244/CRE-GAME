@@ -108,12 +108,11 @@ pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) ->
         out = round(out);
         if out > 0.0 {
             s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - out);
-            let mut r = s.rivals[i].clone();
-            workout::note_flow(s, &mut r, -out, false);
-            super::clients::paid_back(&mut r, out - 3.0 * max(0.0, bills.income_mo));
+            workout::note_flow_at(s, i, -out, false);
+            let r = &mut s.rivals[i];
+            super::clients::paid_back(r, out - 3.0 * max(0.0, bills.income_mo));
             r.distributed = Some(JsNum(r.distributed.map_or(0.0, |v| v.0) + out));
             r.distRecent = Some(JsNum(r.distRecent.map_or(0.0, |v| v.0) + out));
-            s.rivals[i] = r;
         }
     }
     lev

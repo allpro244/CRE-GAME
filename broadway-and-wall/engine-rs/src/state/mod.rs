@@ -316,6 +316,11 @@ pub fn array_index(k: &str) -> Option<u32> {
     if v < 4_294_967_295 { Some(v as u32) } else { None }
 }
 
+/// a == b, for names that mostly differ in length or in their last letter (uses, classes, lots, firms): those are told apart
+/// without a call.
+#[inline]
+pub(crate) fn same(a: &str, b: &str) -> bool { a.len() == b.len() && a.as_bytes().last() == b.as_bytes().last() && a == b }
+
 impl<V> JsMap<V> {
     pub fn new() -> Self { JsMap(Vec::new(), KeyIndex::default()) }
     /// A map of these entries, in this order.
@@ -327,7 +332,7 @@ impl<V> JsMap<V> {
     /// `position`, and the index's slot that gave it.
     fn place(&self, k: &str) -> (Option<usize>, Option<usize>) {
         let n = self.0.len();
-        let walk = || self.0.iter().position(|(x, _)| x == k);
+        let walk = || self.0.iter().position(|(x, _)| same(x, k));
         if n < INDEX_MIN { return (walk(), None); }
         let ix = self.1 .0.get_or_init(|| KeyTable::build(&self.0));
         // the entries changed under the index: walk them
@@ -410,6 +415,16 @@ impl<V> JsMap<V> {
     /// `Object.keys(o)`, in order.
     pub fn keys(&self) -> impl Iterator<Item = &str> { self.0.iter().map(|(k, _)| k.as_str()) }
 }
+
+/// A field nothing changes in place and no month reads often: every copy of its owner shares the one there is. (A month copies
+/// tens of thousands of lot records, and each copy's strings were asked of the allocator and given back.)
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Lasting<T>(std::sync::Arc<T>);
+impl<T> std::ops::Deref for Lasting<T> { type Target = T; fn deref(&self) -> &T { &self.0 } }
+impl<T> From<T> for Lasting<T> { fn from(v: T) -> Self { Lasting(v.into()) } }
+impl From<&str> for Lasting<String> { fn from(v: &str) -> Self { v.to_string().into() } }
+impl<T: Serialize> Serialize for Lasting<T> { fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> { self.0.serialize(s) } }
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Lasting<T> { fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> { T::deserialize(d).map(Into::into) } }
 
 /// A typed array: its elements, decoded, of its own element type. The
 /// state's JSON carries one as its constructor's name and its bytes in

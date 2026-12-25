@@ -71,11 +71,19 @@ console.log("\nThe player's gate, and a spent pool");
     // that sign deal by deal are small builders (about $0.9M, $0.2M of partners against $0.8M their own backers would
     // put in: 572 firm-years, four towns). That small builders go to people they know first is a judgement: no published
     // share was found.
-    // A firm whose backers are all signed up goes to the town.
+    // A firm whose backers are all signed up goes to the town, if its standing opens the town's investors to it
+    // (INVESTOR_TYPES: Emerging at the least; 2 of this street's 24). The first firm found need not have it.
     const p = E.investorPool(t), kept = tr.ffNet;
-    tr.ffNet = { cap: 0 };
-    const town = E.dealPartners(t, tr, 1e5, 0.12);
-    ok(town.lp > 0, `with its own backers all signed up, its partners come from the town's pool ($${Math.round(town.lp)} of a $100,000 deal)`);
+    const asks = t.rivals.filter((x) => x.failedM === undefined && x.retiredM === undefined && E.sponsorShareOf(t, x) < 1).map((x) => {
+      const net = x.ffNet; x.ffNet = { cap: 0 };
+      const deal = E.dealPartners(t, x, 1e5, 0.12);
+      if (net) x.ffNet = net; else delete x.ffNet;
+      // (the town's local investors are the first to open to a firm)
+      return { name: x.name, open: JSON.stringify(deal.sources).includes("local"), lp: deal.lp };
+    });
+    const open = asks.filter((x) => x.open), shut = asks.filter((x) => !x.open);
+    ok(open.length > 0 && open.every((x) => x.lp > 0), `with its own backers all signed up, a firm of good standing finds its partners in the town (${open.map((x) => `${x.name}: $${Math.round(x.lp)}`).join("; ")} of a $100,000 deal)`);
+    ok(shut.every((x) => x.lp === 0), `and one without it finds none (${shut.length} firms)`);
     tr.ffNet = kept;
     for (const id of Object.keys(p.cap)) p.used[id] = p.cap[id];
     tr.ffNet = { cap: 0 };

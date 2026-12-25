@@ -5851,7 +5851,12 @@ pub struct GameStateCityPlansItemContract {
     pub deposit: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub holder: Option<String>,
     pub limit: JsNum,
+    /// A site of several lots: the contract on each of the others. `price`, `deposit` and `holder` are the lead lot's.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lots: Option<Vec<ContractLot>>,
 }
+/// One neighbour's contract in a site put together from several lots.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ContractLot { pub bbl: String, pub price: JsNum, pub deposit: JsNum, pub holder: String }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]

@@ -40,6 +40,8 @@ impl<'a> LandPx<'a> {
     pub fn new(e: &'a Econ, m: Option<&'a crate::land::market::Market>) -> LandPx<'a> {
         LandPx { e, cx: m.map(Ctx::new), memo: Default::default() }
     }
+    /// The land market it prices on.
+    pub(super) fn market(&self) -> Option<&'a crate::land::market::Market> { self.cx.as_ref().map(|c| c.m) }
     /// landPsfNow; NaN where the market or the lot cannot be priced here.
     /// A lot whose price is kept (apprmonth.rs tick_land_kept) is worth that, whatever the evidence says today
     /// (land_read_whole `psf`), so nothing else is worked out: only its winner asks for the rest (`read`).

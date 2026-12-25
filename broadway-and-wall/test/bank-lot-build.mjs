@@ -66,7 +66,7 @@ for (let m = 0; m < 130; m++) {
       // what it paid: out of its cash, off its credit line and from its partners in the site, with the old owner's deposit
       // back in hand first. It is all there is of the price it books.
       const f0 = firm(g), f1 = firm(a), home = p.contract?.holder ? p.contract.deposit : 0;
-      const paid = cash - f1.cash + (f1.revolver ?? 0) - (f0.revolver ?? 0) + (f1.jvs?.[p.bbl]?.lp ?? 0) + home, price = f1.basis - f0.basis;
+      const paid = cash - f1.cash + (f1.revolver ?? 0) - (f0.revolver ?? 0) + (f1.jvs?.[p.bbl]?.lp ?? 0) + home, price = (f1.basis ?? 0) - (f0.basis ?? 0);
       if (!(price > 0) || Math.abs(paid - price) > 3) { free++; if (free <= 5) console.log(`        ${p.bbl} month ${g.month}: booked at ${price}, paid ${paid}`); }
     }
     if (owned && listed) twice++;

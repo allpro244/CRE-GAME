@@ -110,7 +110,7 @@ const pc = (x) => `${(x * 100).toFixed(0)}%`;
 // --- 3. from the owner's chair: stabilised buildings in an ordinary window ---
 {
   let bad = 0, n = 0; const lines = [];
-  // Four buildings or so a seed once the market has listed (below): five seeds are four times the minimum.
+  // Four buildings or so a seed once the market has listed (below): five seeds give about twenty.
   for (const seed of [12007, 4242, 11, 550991, 7919]) {
     let g = E.firstListings(E.newGame(seed, parcels, 400_000_000), parcels, bbls);
     // SHOP ONCE THE MARKET HAS LISTED. The opening tape is now empty or nearly
@@ -153,7 +153,7 @@ const pc = (x) => `${(x * 100).toFixed(0)}%`;
     }
   }
   for (const l of lines.slice(0, 8)) console.log("    " + l);
-  ok(n >= 5 && bad === 0, `${n} stabilised buildings in an ordinary window: every best permanent quote is sized to the sheet, to coverage or to the lender's name limit (${bad} were neither)`);
+  ok(n >= 15 && bad === 0, `${n} stabilised buildings in an ordinary window: every best permanent quote is sized to the sheet, to coverage or to the lender's name limit (${bad} were neither)`);
 }
 
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASS");

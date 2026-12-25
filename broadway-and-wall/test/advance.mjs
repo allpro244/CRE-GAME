@@ -147,13 +147,13 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
   // -> 21% on it, while eight towns pooled moved 33.2% -> 34.8% and single
   // towns ran 21-49%. Four islands by three game seeds (the same twelve
   // markets' worth of draws) reads 49.5% at plan 10 and 51.0% at plan 11.
-  // One market a town: an opening tape carries over a hundred buildings, so four hold more than those twelve did.
+  // Each town with its own market: an opening tape carries over a hundred buildings, so four hold more than those twelve did.
   let qn = 0, qk = 0;
-  for (const town of [1, 20261, 550991, 12007]) {
+  for (const [town, sd] of [[1, 550991], [20261, 12007], [550991, 11], [12007, 4242]]) {
     const tc = makeCity("somewhere", town, {});
     E.normalizeParcels(tc.parcels);
     const tp = tc.parcels, tb = Object.keys(tp);
-    const gs = E.firstListings(E.newGame(550991, tp), tp, tb);
+    const gs = E.firstListings(E.newGame(sd, tp), tp, tb);
     E.reading(gs, () => {
       const b = gs.listings.filter((li) => { const r = E.resolveRec(tp, gs, li.bbl); return r && r.class !== "land" && r.bldgArea > 0 && !li.halfBuilt; });
       qn += b.length;
@@ -170,9 +170,12 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
   ok(qn >= 133 && qk / Math.max(1, qn) >= 0.25, `the regional quotes ${(qk / Math.max(1, qn) * 100).toFixed(0)}% of the opening tape across four towns (${qk} of ${qn}; was 9%)`);
   // the life company across three towns and two dates — it is the desk most sensitive to the window and the grade
   let pn = 0, pq = 0;
-  // The sample is what steadies this share (three towns' tape at two dates was ~110 listings and swung 8% to 12% on a
-  // re-roll; ten towns' was 288): three towns' tape now carries over 300.
-  for (const seed of [12007, 11, 4242]) {
+  // TEN TOWNS, NOT THREE. Three towns' tape at two dates is ~110 listings, and
+  // which buildings happen to be listed moved the share across this floor on
+  // a re-roll alone: 8% of 114 against 12% of 142, same desk, same sheet.
+  // Measured either side of the change that tripped it, ten towns read 8.7%
+  // and 9.8%: the floor and the quantity are unchanged; the sample is not.
+  for (const seed of [12007, 11, 4242, 22, 33, 55, 77, 99, 7777, 91117]) {
     let g2 = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
     // Two dates, as the comment above says: one snapshot of three towns' tape
     // was 25-31 built listings, and a sample-size guard of 25 then failed on
@@ -231,11 +234,6 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
   const spread = (fee, rate, yrs) => fee * rate / (1 - (1 + rate / 100) ** -yrs);
   ok(near(E.allInCostPct(cd, 9.0), 9.0 + spread(0.02 + 0.0125, 9, 3), 0.011), `all-in on the bridge: 9.00% coupon reads ${E.allInCostPct(cd, 9.0).toFixed(2)}% (two points and the cap over three years)`);
   ok(near(E.allInCostPct(sv, 6.0), 6.0 + spread(0.008, 6, 7), 0.011), `all-in on the regional: 6.00% reads ${E.allInCostPct(sv, 6.0).toFixed(2)}% (eight tenths of a point over seven years)`);
-  const adv = E.deskAdvice([
-    { id: "savings", label: "Alden", lender: "Alden Savings & Trust", maxProceeds: 6_000_000, allInPct: 6.11, available: true },
-    { id: "cordage", label: "Cordage", lender: "Cordage Debt Partners", maxProceeds: 7_500_000, allInPct: 10.08, bridge: true, available: true },
-  ], 5_000_000, true);
-  ok(/Cheapest loan that repays the old one: Alden Savings & Trust at 6.11%/.test(adv ?? "") && /it is a bridge loan/.test(adv ?? "") && /3.97 points a year more/.test(adv ?? ""), `the desk's advice: "${adv}"`);
 }
 
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASS");

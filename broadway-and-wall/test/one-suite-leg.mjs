@@ -29,7 +29,7 @@ const lots = bbls.filter((b) => {
   return r.class === "land" && r.lotArea >= 1200 && r.lotArea <= 3000 && (r.demandScore ?? 0) >= 45 && !g.holdings[b] && !E.isCivicLand(g, b)
     && !g.listings.some((l) => l.bbl === b);   // taken by hand below: a deed for sale has another seller
 });
-// several shops, so that one unlucky suite does not decide it
+// eight shops, so that one unlucky suite does not decide it, and most of them have to let
 const SHOPS = 8, built = [];
 for (const b of lots) {
   if (built.length >= SHOPS) break;
@@ -51,8 +51,8 @@ if (built.length) {
   for (const b of built) g.developments[b].deliverM = g.month + 1;   // the structure is not the subject; the lease-up is
   const shops = {};
   const letters = new Set();
-  let signedAt = null;
-  for (let i = 0; i < 49 && signedAt === null; i++) {
+  const let_ = {};
+  for (let i = 0; i < 49 && Object.keys(let_).length < built.length; i++) {
     g = E.advanceMonth(g, parcels, bbls, adjacency);
     for (const l of g.lois) if (built.includes(l.bbl) && l.use === "retail" && l.kind === "new") letters.add(l.id);
     for (const l of g.lois.filter((l) => built.includes(l.bbl) && E.loiNeedsPrincipal(g, l))) { const r = E.respondLOI(g, parcels, l.id, "accept"); if (!r.err) g = r.s; }
@@ -60,12 +60,15 @@ if (built.length) {
       const h = g.holdings[b];
       if (!h || g.developments[b]) continue;
       shops[b] ??= E.unitStatusByUse(E.resolveRec(parcels, g, b), h, g.month).find((x) => x.use === "retail");
-      if (h.tenants.some((t) => t.use === "retail")) signedAt = g.month - h.deliveredM;
+      if (h.tenants.some((t) => t.use === "retail")) let_[b] ??= g.month - h.deliveredM;
     }
   }
   const legs = Object.values(shops);
   ok(legs.length === built.length && legs.every((x) => x.total === 1), `every shop leg is one suite (${legs.map((x) => `${x.total} × ${Math.round(x.sfPer)}`).join(", ")} sf)`);
-  ok(signedAt !== null, `a one-suite shop let within four years of delivery (month ${signedAt ?? "never"}; ${letters.size} letters for ${built.length} shops)`);
+  // (the street's own shops this size let: 7 leases in 24 months on about 7 empty ones, seed 550991, which is most of a
+  // set of eight inside four years)
+  const n = Object.keys(let_).length;
+  ok(n >= built.length / 2, `most one-suite shops let within four years of delivery (${n} of ${built.length}${n ? `, after ${Object.values(let_).join(", ")} months` : ""}; ${letters.size} letters)`);
 }
 
 // ---- 2. the bridge plan expires

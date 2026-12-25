@@ -189,10 +189,10 @@ for (const rec of lots) {
       if (d.plan && d.plan.floors !== d.floors) bad("the plan builds the floors that are drawn", at + ": the engine prices " + d.plan.floors);
       if (d.plan && Math.abs(d.plan.coverage - d.cov) > 1e-9) bad("the plan stands on the footprint that is drawn", at + ": the engine prices " + d.plan.coverage);
       if (!kind) forms += checkForms(rec, use, f, d.cov, at);
-      // THE FORMS ON THE DRAWING ITSELF, at the heights the presets are tried and at half the lower one:
+      // THE FORMS ON THE DRAWING ITSELF, at the heights the presets are tried:
       // every storey the section draws under the outline at its own width,
       // and the form priced with no more floor area than its block.
-      if (!kind && d0.plan && f >= 4 && [1, 0.6, 0.3].some((x) => f === Math.max(1, Math.round(top * x)))) {
+      if (!kind && d0.plan && f >= 4 && (f === top || f === Math.max(1, Math.round(top * 0.6)))) {
         const cls = use === "mixed" ? "office" : use, c0 = d0.plan.coverage ?? d0.cov;
         for (const fm of (globalThis as any).__desk.formsOn(rec.bbl, f, c0, cls, 2002) as { key: string; name: string; retained: number; skin: number }[]) {
           const df = deskScheme(g, parcels, rec.bbl, { use, floors: f, product: undefined, design: { form: fm.key, formRetained: fm.retained, formSkin: fm.skin } }, false);

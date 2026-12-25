@@ -150,7 +150,7 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
 // clean asks with the band itself comfortably met (p50 1.06, p90 1.14). The
 // bands and the floor are unchanged; the estimator gets a fourth window.
 {
-  const rows = [];
+  const rows = [], forced = [];
   for (const seed of [550991, 4242, 91117, 12007]) {
     let g = opening(seed);
     for (let q = 0; q <= 40; q++) {
@@ -165,14 +165,19 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
         // value before the appraiser's discount (rawMarketAppraisal): there
         // they sit at p50 0.97-0.98, p90 1.05-1.08 on these four seeds.
         const raw = E.rawMarketAppraisal(g, rec, li.bbl, E.gradeOf(g, rec), parcels);
-        // (an ask is struck to the thousand, so one at the value to the dollar can print $500 over it)
-        rows.push({ phase: g.econ.phase, distress: !!li.distress, r: li.ask / raw, under: (li.ask - 500) / raw });
+        rows.push({ phase: g.econ.phase, distress: !!li.distress, r: li.ask / raw });
+      } });
+      E.reading(g, () => { for (const li of g.listings) {
+        if (!li.distress || li.listedM !== g.month || li.receiverFor || li.reason === "estate" || li.halfBuilt) continue;
+        const rec = E.resolveRec(parcels, g, li.bbl); if (!rec || rec.class === "land" || !rec.bldgArea) continue;
+        const firm = E.ownerOf(g, li.bbl);   // a firm's deed, in the grade it keeps it at
+        forced.push({ reason: li.reason, firm: firm?.name, at: `${rec.address}, seed ${seed} month ${g.month}`, ask: li.ask, mark: E.conveyedValue(g, rec, li.bbl, true, firm ? E.assetGrade(firm, rec) : undefined) });
       } });
       if (q === 40) break;
       g = E.advanceQuarter(g, parcels, bbls, adjacency);
     }
   }
-  const clean = rows.filter((r) => !r.distress).map((r) => r.r), dis = rows.filter((r) => r.distress).map((r) => r.under);
+  const clean = rows.filter((r) => !r.distress).map((r) => r.r), dis = rows.filter((r) => r.distress).map((r) => r.r);
   ok(clean.length > 200 && pct(clean, .5) >= 0.94 && pct(clean, .5) <= 1.12 && pct(clean, .9) <= 1.40, `${clean.length} asks: p10 ${pct(clean, .1).toFixed(2)} p50 ${pct(clean, .5).toFixed(2)} p90 ${pct(clean, .9).toFixed(2)} of the market value before the appraiser's discount`);
   // A SELLER WHO MUST SELL ASKS WHAT THE STREET WILL PAY, NEVER OVER THE
   // MARK (sim.ts distressList: min(mark, the best shaded worth in the room),
@@ -185,11 +190,15 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
   // 550991 over six years: forced listings 66 on main, 23 here, months on the
   // tape p50 2 and 1; mortgage defaults 12 and 10, months in default 25 and
   // 11) — far fewer of them are standing on the tape at a quarter's end (18).
-  // The rule is the check: at the median a forced seller does not ask over
-  // what the market pays. The tail is not checked: the mark is the deed's own
-  // roll (leasing.ts conveyedValue) and this reads the ask against the comps
-  // (rawMarketAppraisal), two readings of one building.
-  ok(dis.length > 10 && pct(dis, .5) <= 1.0, `${dis.length} motivated sellers ask at or under it: p50 ${pct(dis, .5).toFixed(4)} p90 ${pct(dis, .9).toFixed(2)}`);
+  // The rule itself is the check, on the day each is listed: a seller who must
+  // sell asks no more than its deed is worth sold that way (conveyedValue), to
+  // the $500 an ask struck to the thousand can add. It used to be asked of the
+  // median against the comps, two readings of one building whose middle sits at
+  // 1.000 and falls either side of it on the sample. A bank's own (asked at its
+  // books) and an estate's (it is not forced) are left out.
+  const over = forced.filter((x) => x.ask - x.mark > 501);
+  for (const x of over.slice(0, 5)) console.log(`    ${x.at} (${x.firm ?? "no firm"}, ${x.reason ?? "no reason"}): asks $${x.ask.toLocaleString()}, worth $${Math.round(x.mark).toLocaleString()}`);
+  ok(forced.length > 10 && over.length === 0, `${forced.length} sellers who must sell ask no more than the deed is worth so sold (${over.length} over); standing on the tape, all ${dis.length} read p50 ${pct(dis, .5).toFixed(2)} p90 ${pct(dis, .9).toFixed(2)} of the comps`);
   for (const ph of ["expansion", "recession", "recovery"]) { const a = rows.filter((r) => !r.distress && r.phase === ph).map((r) => r.r); if (a.length > 30) console.log(`    ${ph.padEnd(10)} n ${a.length} p50 ${pct(a, .5).toFixed(2)} p90 ${pct(a, .9).toFixed(2)}`); }
 }
 

@@ -714,6 +714,7 @@ export function DealsPage() {
                 const monthsLeft = a.expiresM - game.month;
                 const yrsIn = Math.floor((game.month - a.tenantStartM) / 12);
                 const addYrs = Math.round(a.addM / 12);
+                const endM = game.holdings[a.bbl]?.tenants.find((t) => t.name === a.name && t.startM === a.tenantStartM)?.endM;
                 return (
                   <div key={a.id} data-deal={`tenant-ask:${a.id}`} className="deal" style={{ marginBottom: 8 }}>
                     <div className="deal-head">
@@ -733,7 +734,7 @@ export function DealsPage() {
                           <Row k="Rent lost" v={`${usd(Math.round((a.currentPsf - a.askPsf) * a.sf))}/yr on ${sf(a.sf)}`} />
                         </>
                       )}
-                      <Row k="If declined" v="Lease and rent unchanged" />
+                      <Row k="If declined" v={`${a.kind === "giveback" ? `Pays for all ${sf(a.sf)}` : `Pays the full $${a.currentPsf.toFixed(2)}/sf`}${endM !== undefined ? ` to ${monthLabel(endM)}` : ""}. Default risk stays`} />
                       <Row k="Answer by" v={`${monthLabel(a.expiresM - 1)}${monthsLeft <= 1 ? " (this month)" : ""}, no answer declines`} bad={monthsLeft <= 1} />
                     </div>
                     {funds < askLegal(a) && <div className="loi-line neg">Legal {usd(askLegal(a))}, cash and credit {usd(funds)}.</div>}

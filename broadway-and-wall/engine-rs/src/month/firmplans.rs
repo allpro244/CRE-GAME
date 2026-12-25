@@ -695,7 +695,10 @@ fn cleared_site(v: &DealView, ra: f64, site: f64) -> f64 {
 #[allow(clippy::too_many_arguments)]
 fn build_plan(s: &GameState, r: &Rival, m: &FirmMind, rec: &ParcelRecord, rr: &Rates, v: Option<&DealView>, demo: f64, o: &PlanOpts, lot: Option<&Lot>) -> Option<PlanValue> {
     let b = scheme_on_site(s, r, m, rr.r, rec, lot)?;
-    let site = match v { Some(v) => cleared_site(v, rr.r, b.site), None => b.site };
+    // It builds now, so the lot is worth what it is to a builder who starts now. `b.site` marks it down for the lots that
+    // would build first (queue_factor): the wait a lot faces with no builder on it, which a firm that waits prices itself
+    // (hold_value_for).
+    let site = match v { Some(v) => cleared_site(v, rr.r, b.start), None => b.start };
     let value = (site - demo) / (1.0 + if o.owner { 0.0 } else { T::BUY_CLOSING });
     if !(value > 0.0) { return None; }
     let inputs = PlanInputs {
@@ -703,7 +706,7 @@ fn build_plan(s: &GameState, r: &Rival, m: &FirmMind, rec: &ParcelRecord, rr: &R
         basis: if m.basis == TargetBasis::LeveredIrr && !(rr.a > 0.0) { "unlevered" } else { m.basis.as_str() },
         ltv: rr.a, rate: rr.rd * 100.0, years: if m.build == BuildMode::ToSell { Some(b.years) } else { None },
         growth: 0.0, let_months: b.let_m,
-        capex: demo + if v.is_some_and(|v| v.occ > CLEAR_LET_MAX) { b.site - site } else { 0.0 },
+        capex: demo + if v.is_some_and(|v| v.occ > CLEAR_LET_MAX) { b.start - site } else { 0.0 },
         noi: b.noi, exit_cap: None,
         scheme: Some(format!("{}, {}k sf", if b.use_ == "multifamily" { "apartments" } else { b.use_ }, crate::fmt::number_to_string(round(b.gsf / 1000.0)))),
         margin: Some(b.margin), build: Some(demo + b.non_land),

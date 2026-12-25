@@ -62,7 +62,20 @@ fn plan_z(f: f64) -> (Plan, f64) {
     (std::array::from_fn(|k| t[i][k] + (t[i + 1][k] - t[i][k]) * w), 0.0)
 }
 fn solve_plan(f: f64) -> Plan {
-    let quantile = |q: f64| { let (mut lo, mut hi) = (-9.0, 9.0); for _ in 0..50 { let m = (lo + hi) / 2.0; if norm_cdf(m) < q { lo = m; } else { hi = m; } } (lo + hi) / 2.0 };
+    // where the share of buyers under a price is `q`, from one under it: Newton's step, halved back where it leaves the bracket
+    let quantile = |q: f64, from: f64| {
+        let (mut lo, mut hi, mut z) = (from, 9.0, from);
+        for _ in 0..60 {
+            let d = norm_cdf(z) - q;
+            if d.abs() < 1e-15 { break; }
+            if d < 0.0 { lo = z; } else { hi = z; }
+            let n = z - d / norm_pdf(z);
+            let next = if n > lo && n < hi { n } else { (lo + hi) / 2.0 };
+            if (next - z).abs() < 1e-12 { break; }
+            z = next;
+        }
+        z
+    };
     // the prices from the last one up, and the share of buyers under the first's own upper end (None: past them all)
     let up = |last: f64| -> Option<([f64; PLAN_M], f64)> {
         let (mut next, mut z, mut at) = (f, last, [0.0; PLAN_M]);
@@ -71,12 +84,12 @@ fn solve_plan(f: f64) -> Plan {
             let q = norm_cdf(z) + norm_pdf(z) * (z - next);
             if k == 0 { return Some((at, q)); }
             if q >= 1.0 - 1e-7 { return None; }
-            (next, z) = (z, quantile(q));
+            (next, z) = (z, quantile(q, z));
         }
         None
     };
     let (mut lo, mut hi) = (f, max(f, 0.0) + 8.0);
-    for _ in 0..50 { let m = (lo + hi) / 2.0; if up(m).is_none_or(|x| x.1 >= 1.0) { hi = m; } else { lo = m; } }
+    for _ in 0..40 { let m = (lo + hi) / 2.0; if up(m).is_none_or(|x| x.1 >= 1.0) { hi = m; } else { lo = m; } }
     let at = up(lo).map_or([lo; PLAN_M], |x| x.0);
     let mut out = [0.0; 2 + PLAN_M];
     (out[0], out[1]) = (at[0], at[PLAN_M - 1]);

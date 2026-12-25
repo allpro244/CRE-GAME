@@ -9,6 +9,7 @@ import type { GameState } from "@/shared/types/engine/types";
 import { isIronman } from "@/shared/setup";
 import { describeGame } from "@/state/city";
 import { versionRefusal } from "@/shared/save";
+import { asKeep, townOf, type TownKeep } from "@/state/townKeep";
 const DB = "broadway-and-wall";
 const STORE = "saves";
 /**
@@ -134,14 +135,14 @@ const underWay = new Map<string, IDBTransaction>();
  * `leaving`: the page is going away, and there may be no later turn to write the next piece in. The campaign goes in
  * all at once, in place of a write to the same slot still under way (which is dropped, and changes nothing).
  */
-export async function saveGame(slot: string, state: GameState, leaving = false): Promise<SaveCost> {
+export async function saveGame(slot: string, state: GameState, leaving = false, town: TownKeep | undefined = townOf(state)): Promise<SaveCost> {
   const t0 = Date.now();
   let syncMs = 0, mine: IDBTransaction | null = null;
   if (leaving) { try { underWay.get(slot)?.abort(); } catch { /* it has just finished */ } }
   await txn([STORE, META], "readwrite", (t) => {
     const store = t.objectStore(STORE), at = Date.now();
     store.delete(partsOf(slot));
-    const end = (rec: object) => { store.put({ ...rec, savedAt: at }, slot); t.objectStore(META).put(metaOf(slot, state, at), slot); };
+    const end = (rec: object) => { store.put({ ...rec, savedAt: at, ...(town ? { town } : {}) }, slot); t.objectStore(META).put(metaOf(slot, state, at), slot); };
     if (leaving) { end({ state }); syncMs = Date.now() - at; return; }
     underWay.set(slot, t);
     mine = t;
@@ -157,9 +158,11 @@ export async function saveGame(slot: string, state: GameState, leaving = false):
   return { syncMs, totalMs: Date.now() - t0 };
 }
 
-export async function loadGame(slot: string): Promise<GameState | null> {
+export const loadGame = async (slot: string): Promise<GameState | null> => (await loadSave(slot))?.state ?? null;
+/** A save's game, and what it keeps of its town (none in a save from before 25 December 2026). */
+export async function loadSave(slot: string): Promise<{ state: GameState; town?: TownKeep } | null> {
   try {
-    let rec: { state?: GameState; parts?: number } | undefined, all: Piece[] = [];
+    let rec: { state?: GameState; parts?: number; town?: TownKeep } | undefined, all: Piece[] = [];
     await txn([STORE], "readonly", (t) => {
       const store = t.objectStore(STORE), a = store.get(slot);
       a.onsuccess = () => {
@@ -169,11 +172,31 @@ export async function loadGame(slot: string): Promise<GameState | null> {
         b.onsuccess = () => { all = b.result as Piece[]; };
       };
     });
-    if (rec?.parts === undefined) return rec?.state ?? null;
-    return rec.parts > 0 && all.length === rec.parts ? joined(all) as GameState : null;
+    const state = rec?.parts === undefined ? rec?.state : rec.parts > 0 && all.length === rec.parts ? joined(all) as GameState : undefined;
+    return state ? { state, town: rec?.town } : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * `state`'s town, written beside every save of the same game that has none: one opened years later still finds it. The
+ * games themselves are not touched (a save written whole, as a page closed, is left: it gets its town when next saved).
+ */
+export async function keepTownBeside(state: GameState, town: TownKeep): Promise<void> {
+  const mine = metaOf("", state, 0);
+  const slots = (await listSaves()).filter((m) => m.seed === mine.seed && m.setup === mine.setup).map((m) => m.slot);
+  if (!slots.length) return;
+  await txn([STORE], "readwrite", (t) => {
+    const store = t.objectStore(STORE);
+    for (const slot of slots) {
+      const a = store.get(slot);
+      a.onsuccess = () => {
+        const rec = a.result as { parts?: number; town?: TownKeep } | undefined;
+        if (rec?.parts !== undefined && !rec.town) store.put({ ...rec, town }, slot);
+      };
+    }
+  });
 }
 
 export async function listSaves(): Promise<SaveMeta[]> {
@@ -240,8 +263,8 @@ function b64Of(u8: Uint8Array): string {
   for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
   return btoa(s);
 }
-export function exportSaveText(state: GameState): string {
-  return JSON.stringify({ kind: "broadway-and-wall-save", v: 1, exportedAt: Date.now(), state }, (_k, val) => {
+export function exportSaveText(state: GameState, town: TownKeep | undefined = townOf(state)): string {
+  return JSON.stringify({ kind: "broadway-and-wall-save", v: 1, exportedAt: Date.now(), state, town }, (_k, val) => {
     if (ArrayBuffer.isView(val) && !(val instanceof DataView)) {
       const v = val as unknown as { constructor: { name: string }; buffer: ArrayBuffer; byteOffset: number; byteLength: number };
       return { __ta: v.constructor.name, b64: b64Of(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) };
@@ -251,7 +274,7 @@ export function exportSaveText(state: GameState): string {
 }
 /** Read a file written by exportSaveText into a named save; returns the slot name, or an error. */
 export async function importSaveText(text: string, slot: string): Promise<{ slot?: string; err?: string }> {
-  let doc: { kind?: string; state?: GameState };
+  let doc: { kind?: string; state?: GameState; town?: unknown };
   try {
     doc = JSON.parse(text, (_k, val) => {
       if (val && typeof val === "object" && typeof val.__ta === "string" && typeof val.b64 === "string" && TA_TYPES[val.__ta]) {
@@ -269,7 +292,7 @@ export async function importSaveText(text: string, slot: string): Promise<{ slot
   if (!Number.isInteger(s.month) || s.month < 0 || !Number.isFinite(s.cash) || !Number.isFinite(s.seed) || !part(s.holdings) || !part(s.econ)) return { err: "That save file is damaged or incomplete." };
   const old = versionRefusal(s.v);
   if (old) return { err: `That save cannot be opened: ${old}.` };
-  await saveGame(slot, s);
+  await saveGame(slot, s, false, asKeep(doc.town));
   return { slot };
 }
 

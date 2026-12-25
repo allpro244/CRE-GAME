@@ -213,7 +213,7 @@ pub fn opening_firm_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
                 let keep = M::seller::seller_terms(s, lp, recs, r, rec, b, v, M::seller::SaleWhy::Voluntary, Some(grade), lot.as_ref());
                 if !(keep.read > 0.0 && keep.reserve <= keep.read) { return (v, None); }
                 let (reserve, ask) = M::seller::voluntary_of(&keep, v);
-                if M::bidround::building_worth(s, lp, recs, rec, ask, lot.as_ref()) < reserve { return (v, None); }
+                if !M::bidround::broker_takes(s, lp, recs, rec, ask, reserve, lot.as_ref()) { return (v, None); }
                 (v, Some((reserve, ask)))
             });
             let Some((reserve, ask)) = terms else { continue };

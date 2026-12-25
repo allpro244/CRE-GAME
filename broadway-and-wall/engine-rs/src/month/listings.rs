@@ -897,7 +897,7 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
             // (nobody in town would pay its lowest price: the broker does not take it on)
             let wanted = floor.iter().flatten().map(|(f, id)| told(f.clone(), id.clone()).0).find(|f| !(value < *f)).map(|f| {
                 let lot = mk.as_ref().and_then(|m| firmplans::lot_of(st, &rec, m));
-                super::bidround::building_worth(st, lp, recs, &rec, value, lot.as_ref()) >= f
+                super::bidround::broker_takes(st, lp, recs, &rec, value, f, lot.as_ref())
             });
             Some(Box::new(Review { ev, age, holder, rec, value, anchored, floor, asked, wanted }))
         })
@@ -914,7 +914,7 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
         let Some((reserve, fl_holder, due_m)) = fl.filter(|f| !(value < f.0) && wanted.unwrap_or_else(|| {
             let (st, sn) = (&*s, RefCell::new(lots::TownSnap::new(s, p)));
             let lot = mk.as_ref().and_then(|m| firmplans::lot_of(st, &rec, m));
-            super::bidround::building_worth(st, &value::LandPx::new(&st.econ, mk.as_ref()), &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), &rec, value, lot.as_ref()) >= f.0
+            super::bidround::broker_takes(st, &value::LandPx::new(&st.econ, mk.as_ref()), &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), &rec, value, f.0, lot.as_ref())
         })) else {
             if age == 0.0 { holder_works(s, p, &mut snap, &holder, &rec, bbl, value); }
             continue;

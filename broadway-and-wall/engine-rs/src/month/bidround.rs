@@ -480,9 +480,15 @@ pub fn lot_opinion(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRe
 /// today. A broker is paid only when a building sells, so it calls its buyers before it takes one on, and an owner who
 /// hears that nobody would pay its lowest price keeps the building. Lots and forced sales are priced on the same calls
 /// (lot_opinion, forced_sale_ask). `own` is the owner's own number, which the loans are read at.
-pub fn building_worth(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, own: f64, lot: Option<&Lot>) -> f64 {
+fn building_worth(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, own: f64, lot: Option<&Lot>) -> f64 {
     let li = RoundListing { bbl: rec.bbl.clone(), ask: own, floor: Some(0.0), ..Default::default() };
     bid_round(s, lp, recs, rec, &li, lot, None).0.iter().fold(0.0, |a, b| max(a, min(b.max, b.afford)))
+}
+
+/// Whether a broker takes the building on at that lowest price: what it hears from its buyers comes to it, or falls short by
+/// no more than such an opinion misses by (VALUATION_SD).
+pub fn broker_takes(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, own: f64, lowest: f64, lot: Option<&Lot>) -> bool {
+    building_worth(s, lp, recs, rec, own, lot) * (1.0 + T::VALUATION_SD) >= lowest
 }
 
 /// landBidRound to its bids: who is in the room, and who of them reads the listing.

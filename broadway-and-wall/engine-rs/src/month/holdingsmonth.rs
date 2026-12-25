@@ -13,7 +13,7 @@ use super::streetmonth::DeskViews;
 use super::{credit, devmonth, facility, fund, loc, monthclose, playerloans, pricing, signing};
 
 /// Holding.noi12's length (debt.ts COVENANT_TRAIL_M)
-const COVENANT_TRAIL_M: usize = 12;
+pub(super) const COVENANT_TRAIL_M: usize = 12;
 
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
     s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None });

@@ -426,6 +426,7 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
                 row.balance = JsNum(bal); row.maturityM = JsNum(until);
                 workout::dearer(&mut row.ratePct, &mut row.spread, bump);
                 row.extensions = Some(JsNum(row.extensions.map_or(0.0, |v| v.0) + 1.0));
+                if let Some(t) = row.test.as_mut() { (t.sweep, t.cleanQs) = (Some(true), None); }
             }
             rivaldebt::sync_debt(s, i);
             set_extended(&mut s.rivals[i], &bbl, until);

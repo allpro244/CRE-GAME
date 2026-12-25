@@ -24,7 +24,7 @@ use super::{fund, land, mark, pricing};
 
 pub const LOC_LTV: f64 = 0.60;
 pub const LOC_SPREAD: f64 = 4.0;
-const COVENANT_TRAIL_M: usize = 12;
+use super::holdingsmonth::COVENANT_TRAIL_M;
 
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 fn built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 }

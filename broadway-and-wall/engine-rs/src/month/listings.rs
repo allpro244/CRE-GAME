@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use crate::fmath::exp;
 use crate::jsnum::{max, round};
-use crate::state::types::{AssetClass, CapitalSource, Condition, GameState, Holder, Holding, Listing, ParcelRecord, PlanKind, Rival, TargetBasis, Tenant};
+use crate::state::types::{AssetClass, CapitalSource, Condition, GameState, Holder, Holding, Listing, ListingReason, ParcelRecord, PlanKind, Rival, TargetBasis, Tenant};
 use crate::state::{JsMap, JsNum};
 use super::{bidder, firmplans, holderlife, land, lanes, lots, mind, owners, room, value};
 use super::firmplans::BankerView;
@@ -167,6 +167,26 @@ fn holder_floor_read(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::To
     Some((f, h.id.clone()))
 }
 
+/// A listed building that has come down is the lot it stood on from that month: what was said of the building goes, and it
+/// is asked at what a lot would be, its owner's own belief of it where that is more (put, above). It kept asking the
+/// building's price.
+fn lots_left(s: &mut GameState, deeds: &[Option<(ParcelRecord, f64)>], mk: Option<&crate::land::market::Market>) {
+    let asks: Vec<Option<f64>> = {
+        let st: &GameState = s;
+        let lp = value::LandPx::new(&st.econ, mk);
+        st.listings.iter().zip(deeds).map(|(li, deed)| {
+            let (rec, v) = deed.as_ref().filter(|(r, _)| li.cond.is_some() && li.halfBuilt.is_none() && !(r.bldgArea.0 > 0.0))?;
+            Some(max(*v, if li.distress == Some(true) { 0.0 } else { owner_ask_psf(&lp, rec, st) * rec.lotArea.0 }))
+        }).collect()
+    };
+    for (li, v) in s.listings.iter_mut().zip(asks) {
+        let Some(v) = v else { continue };
+        (li.cond, li.condIdx, li.roll, li.occ, li.resRentPsf, li.askFactor) = (None, None, None, None, None, None);
+        li.ask = JsNum(max(1.0, if v < 33_334.0 { round(v) } else { round(v / 1000.0) * 1000.0 }));
+        li.reserve = li.reserve.map(|r| JsNum(crate::jsnum::min(r.0, li.ask.0)));
+    }
+}
+
 const ASK_FLOOR: f64 = 0.70;
 /// Keep the usual thousand-dollar quote on larger deals. On inexpensive
 /// parcels, rounding to thousands can erase the floor or even the entire ask.
@@ -294,6 +314,7 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             Some((r, v))
         })
     };
+    lots_left(s, &deeds, mk.as_ref());
     // each listing's ask as it is struck or cut, and whether it is withdrawn: its own numbers alone say
     let cuts: Vec<(f64, bool)> = deeds.iter().enumerate().map(|(i, deed)| {
         let v = deed.as_ref().map_or(0.0, |d| d.1);
@@ -314,7 +335,8 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             } else if month - li.listedM.0 >= 4.0 { ask = cut_ask(ask); }
             let talking = st.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some());
             if !planned && v > 0.0 && !distress && ask < v * WITHDRAW_AT && !talking { (ask, true) } else {
-                if floor > 0.0 && ask < floor { ask = floor; }
+                // (and an appraisal that has gone up since holds the ask of an owner on its plan where it stands: it does not raise it)
+                if floor > 0.0 && ask < floor { ask = if planned { crate::jsnum::max(ask, crate::jsnum::min(floor, li.ask.0)) } else { floor }; }
                 (ask, false)
             }
         }
@@ -326,7 +348,7 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let (lp, sn) = (value::LandPx::new(&st.econ, mk.as_ref()), RefCell::new(snap.clone()));
         lanes::read(st, &lp, &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), deeds.len(), 2, |lp, _, i| {
             let (li, (r, v)) = (&st.listings[i], deeds[i].as_ref()?);
-            if li.holder.is_none() || cuts[i].1 || !(*v > 0.0) { return None; }
+            if li.holder.is_none() || cuts[i].1 || !(*v > 0.0) || must_sell(li.distress, li.reason) { return None; }
             holder_floor_read(st, p, &mut lots::TownSnap::new(st, p), lp, r, &li.bbl, *v, None)
         })
     };
@@ -785,10 +807,8 @@ fn holder_works(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::Tow
         if holder.id != h.id { return; }
         let Some(best) = holder_keep_plan(s, &holder, rec, &view, bbl) else { return };
         if best.plan != "reposition" { return; }
-        let (q, spend, months) = firmplans::reposition_work(s, rec, view.cond_idx, view.catch_up);
-        let spend = round(spend);
-        if !(spend > 0.0) || !(q > view.cond_idx) { return; }
-        (q, spend, months)
+        let Some(w) = best.inputs.works else { return };
+        (w.cond_idx, round(w.cost), w.months)
     };
     let done = s.month.0 + max(1.0, months);
     s.deedWorks.get_or_insert_with(JsMap::new).set(bbl, crate::state::types::GameStateDeedWorksEntry { q: JsNum(q), doneM: JsNum(done), cost: JsNum(spend), holderId: h.id.clone() });
@@ -1081,6 +1101,18 @@ fn tick_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (Vec<String>, boo
     (Vec::new(), false, None)
 }
 
+/// Whether an owner on the register is out of choices: a settlement, a partner's share or a loan nobody will refinance
+/// has to be paid. (An estate is not: its tax can wait, and its floor counts what waiting costs.)
+fn must_sell(distress: Option<bool>, reason: Option<ListingReason>) -> bool { distress == Some(true) && reason != Some(ListingReason::Estate) }
+/// The least an owner that must sell can take: what pays its own loan off the deed and the cost of the sale, and never
+/// more than it asks. What keeping the building would be worth to it is not a price it can hold out for, since it cannot
+/// keep it (The Dictionary of Real Estate Appraisal, Appraisal Institute, "liquidation value": the seller is under
+/// extreme compulsion to sell).
+fn must_sell_floor(s: &GameState, bbl: &str, ask: f64) -> f64 {
+    let owed = s.streetLoans.as_ref().and_then(|l| l.get(bbl)).map_or(0.0, |x| x.balance.0 + super::holderfloor::street_prepay_penalty(x, s.month.0, &s.econ));
+    crate::jsnum::min(ask, round(owed / (1.0 - firmplans::street_sale_cost(1_000_000.0, s) / 1_000_000.0) / 1000.0) * 1000.0)
+}
+
 /// sim.ts listRegisterDeed: one deed of a register holder's sale, listed on the seller's terms.
 fn list_register_deed(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, distress: bool, reason: &str, bbls: &[String]) {
     if s.listings.iter().any(|l| l.bbl == bbl) || s.holdings.get(bbl).is_some() || is_civic_land(s, bbl) { return; }
@@ -1100,7 +1132,8 @@ fn list_register_deed(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, dis
         } else { 0.0 };
         let ask = round((if distress { if heard > 0.0 { heard } else { v } } else { anchored_ask(st, &rec, v) }) / 1000.0) * 1000.0;
         let mut sn = lots::TownSnap::new(st, p);
-        let fl = holder_floor_on(st, p, &mut sn, &lp, &rec, bbl, v, Some(bbls));
+        let mut fl = holder_floor_on(st, p, &mut sn, &lp, &rec, bbl, v, Some(bbls));
+        if let Some(f) = fl.as_mut().filter(|_| distress && reason != "estate") { f.0 = must_sell_floor(st, bbl, ask); }
         let mut li: Listing = serde_json::from_value(serde_json::json!({ "bbl": bbl, "ask": 0, "listedM": 0, "expiresM": 0, "reason": reason })).expect("listing");
         let month = st.month.0;
         put_nums(&mut li, match &fl { Some(f) => max(ask, f.0), None => ask }, month, month + LISTING_TERM_M, Some(fl.as_ref().map_or(0.0, |f| f.0)));

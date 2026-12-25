@@ -313,7 +313,8 @@ fn build_bridge(rec: &ParcelRecord, e: &Econ, h: &crate::month::holding::HoldVie
     let operating = max(net, p.runOff);
     let freehold = max(p.floor, operating) + p.tAbPv;
     raw.push(("firstLeaseUp", p.firstUp - p.blended));
-    raw.push(("unlet", p.marked - p.firstUp));
+    raw.push(("unlet", p.marked + p.works - p.firstUp));
+    raw.push(("works", -p.works));
     raw.push(("freeRent", -p.abate));
     raw.push(("catchUp", -p.catchUp));
     // Show the winning alternative only. A negative residual is not land value.

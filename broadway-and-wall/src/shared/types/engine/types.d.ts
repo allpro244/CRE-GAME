@@ -2893,6 +2893,11 @@ export interface Econ {
         P: number;
         bP?: number[];
         lP?: number[];
+        /** How far over a new lease a renewal is struck (log), asking and after concessions; the read's variance, and its covariance with the rent's. */
+        rgF?: number;
+        rgE?: number;
+        rgP?: number;
+        rgC?: number;
     }>>;
     /** EACH BUILDING'S OWN RENT, READ FROM ITS NEW LEASES (subjectRent.ts): by deed and use, its premium over the model's market rent in logs, that read's variance, and the month a lease last moved it. */
     subjRent?: Record<string, Partial<Record<import("./tenantMarket").Comm, import("./subjectRent").SubjectRead>>>;

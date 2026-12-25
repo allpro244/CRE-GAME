@@ -2,10 +2,10 @@
 //
 //   pnpm engine && node test/listing-terms.mjs
 //
-//   1. a firm's voluntary listing whose ask already stands at its reserve is
-//      withdrawn when a round fails (the market has answered); a compelled
-//      one (fund life) runs on, and a voluntary one above its floor cuts its
-//      ask and stays;
+//   1. a firm's lot whose ask already stands at its reserve is withdrawn when
+//      a round fails (the market has answered). A building's owner asks its
+//      broker before it lists, so its ask at the reserve runs to its term
+//      (#2024), as a compelled one (fund life) does;
 //   2. over a short town, every firm listing placed carries its term: a
 //      voluntary one LISTING_TERM_M, a sale against a deadline at least the
 //      months a sale takes (execSellM), a receiver's frame LISTING_TERM_M.
@@ -40,14 +40,17 @@ console.log("a round that fails at the reserve");
   const v = E.assetValue(rec, g.econ, E.gradeOf(g, rec));
   // a floor nobody on the street meets: ten times the building
   const reserve = Math.round(10 * v / 1000) * 1000;
+  const lot = E.reading(g, () => bbls.map((b) => E.resolveRec(parcels, g, b))
+    .find((r) => r && r.class === "land" && r.lotArea > 1500 && !E.isCivicLand(g, r.bbl) && !g.holdings[r.bbl] && !g.listings.some((l) => l.bbl === r.bbl)));
   const base = { bbl: rec.bbl, listedM: g.month - 3, expiresM: g.month + 6, sellerId: "nobody", reserve };
   const run = (li) => {
     const s = structuredClone(g);
-    s.listings = [...s.listings.filter((l) => l.bbl !== rec.bbl), { ...li }];
+    s.listings = [...s.listings.filter((l) => l.bbl !== li.bbl), { ...li }];
     E.tickListingAbsorption(s, parcels);
-    return s.listings.find((l) => l.bbl === rec.bbl);
+    return s.listings.find((l) => l.bbl === li.bbl);
   };
-  ok(!run({ ...base, ask: reserve, reason: "voluntary" }), "voluntary, ask at the reserve: withdrawn");
+  ok(!run({ ...base, bbl: lot.bbl, ask: 1e9, reserve: 1e9, reason: "voluntary" }), "a lot, voluntary, ask at the reserve: withdrawn");
+  ok(!!run({ ...base, ask: reserve, reason: "voluntary" }), "a building, voluntary, ask at the reserve: runs to its term");
   ok(!!run({ ...base, ask: reserve, reason: "fund-life" }), "fund life, ask at the reserve: runs to its term");
   ok(!!run({ ...base, ask: 2 * reserve, reason: "voluntary" }), "voluntary, ask above the reserve: stays");
   ok(!!run({ ...base, ask: reserve, reason: "voluntary", listedM: g.month }), "voluntary, still premarketing: stays");

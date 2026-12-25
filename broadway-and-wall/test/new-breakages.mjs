@@ -28,7 +28,7 @@ const parcels = Object.fromEntries([1, 2, 3].map((i) => [`100000000${i}`, { bbl:
 const [a, b, c] = Object.keys(parcels);
 const g = (x = {}) => ({ month: 10, seed: 1, cash: 20e6, holdings: {}, talks: {}, lois: [], exits: [], developments: {}, rivals: [], econ: {}, news: [], ...x });
 const worn = (bbl, ids) => ({ key: `parts-due:${bbl}:${ids}`, label: `Roof past due at ${parcels[bbl].address}. $20K to replace`, soft: true, cost: 20_000 });
-Object.assign(w, { fundableNow: 20e6, loiNeedsPrincipal: true });
+Object.assign(w, { fundableNow: 20e6, loiNeedsPrincipal: true, portfolioFreeRent: { mo: 0, left: 0, until: 10 } });
 
 // WORN PARTS OF SEVERAL BUILDINGS ARE ONE ROW (a takeover of 17 made one each); one building's keeps its own words
 w.attentionItems = [worn(a, "roof"), worn(b, "roof+lobby"), worn(c, "facade")];

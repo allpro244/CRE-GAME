@@ -574,7 +574,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 let yrs_in = ((q - t.startM.0) / 12.0).floor();
                 let who = if yrs_in >= 8.0 { format!(", your tenant of {} years at {},", number_to_string(yrs_in), rec.address) } else { format!(" at {}", rec.address) };
                 let text = format!("{}{} wants to hand back {}k sf (downsizing). Take the space back or hold them to the lease. Respond by {}.",
-                    t.name, who, to_fixed(freed / 1000.0, 1), month_label(q + 3.0));
+                    t.name, who, to_fixed(freed / 1000.0, 1), month_label(q + 2.0));
                 news(s, NewsItemKind::Warn, text, Some(&bbl), None);
                 break;
             }
@@ -613,7 +613,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 let who = if yrs_in >= 8.0 { format!(", your tenant of {} years at {},", number_to_string(yrs_in), rec.address) } else { format!(" at {}", rec.address) };
                 let why_txt = if stress > 0.3 { format!("{} downturn", T::INDUSTRY_LABEL.iter().find(|r| r.0 == t.sector.as_str()).map_or("undefined", |r| r.1).to_lowercase()) } else { "its business is losing money".into() };
                 let text = format!("{}{} requests rent relief ({}). Paying ${}/sf vs ${} market. Offers ${}/sf for {} more years of term. Respond by {}.",
-                    t.name, who, why_txt, to_fixed(t.rentPsf.0, 2), to_fixed(market, 2), to_fixed(ask_psf, 2), number_to_string(round(add_m / 12.0)), month_label(q + 3.0));
+                    t.name, who, why_txt, to_fixed(t.rentPsf.0, 2), to_fixed(market, 2), to_fixed(ask_psf, 2), number_to_string(round(add_m / 12.0)), month_label(q + 2.0));
                 news(s, NewsItemKind::Warn, text, None, None);
                 break;
             }
@@ -672,11 +672,11 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 news(s, NewsItemKind::Deal, text, Some(&bbl), None);
                 continue;
             }
-            let leg_all = lots::use_rentable_sf(&rec, &u);
-            let room = max(0.0, free - (1.0 - ld::supportable_occ(&s.econ, &rec, Some(&u))) * leg_all);
-            if room < street::min_lettable_sf(&rec, &u) { continue; }
-            let want_sf = ld::fit_want_sf(&rec, min(min(free, room), need - t.sf.0), free, Some(&u));
-            if want_sf == 0.0 || want_sf.is_nan() || want_sf > room + lots::typical_suite_sf(&rec, &u) * 0.15 { continue; }
+            // all the empty floor is there to take, as it is for a street firm (streetmonth.rs firm_month). An address once had to keep up to 30%
+            // empty, in the player's buildings alone.
+            if free < street::min_lettable_sf(&rec, &u) { continue; }
+            let want_sf = ld::fit_want_sf(&rec, min(free, need - t.sf.0), free, Some(&u));
+            if want_sf == 0.0 || want_sf.is_nan() || want_sf > free + lots::typical_suite_sf(&rec, &u) * 0.15 { continue; }
             hm!().tenants[ix].askedM = Some(JsNum(q));
             let x_term = max(24.0, t.endM.0 - q);
             let hc = hr!().clone();

@@ -51,6 +51,30 @@ function Rising() {
  *
  * Nothing is generated until Break ground is pressed on the setup page.
  */
+/** The save's city came out another way (store.ts continueRun): said before play, and the player decides. */
+function TownOdd() {
+  const odd = useStore((s) => s.townOdd);
+  if (!odd) return null;
+  const close = () => useStore.setState({ townOdd: null });
+  return (
+    <div className="modal-backdrop">
+      <div className="modal" role="alertdialog" aria-label="This city has changed since the save">
+        <div className="modal-title">This city has changed since the save</div>
+        <div className="modal-sub">
+          {odd.changed !== undefined && odd.of
+            ? `${odd.changed.toLocaleString()} of ${odd.of.toLocaleString()} lots differ, ${odd.yours ? `${odd.yours.toLocaleString()} of them yours` : "none of them yours"}. `
+            : "Its lots do not add up to the ones the save was played on. "}
+          If you open it, buildings, tenants and rents may not match.
+        </div>
+        <div className="modal-actions">
+          <button type="button" className="btn" data-esc onClick={close}>Back</button>
+          <button type="button" className="btn btn-sell" onClick={() => void useStore.getState().continueRun({ ...odd.run, anyway: true })}>Open anyway</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function StartMenu() {
   const phase = useStore((s) => s.phase);
   const resume = useStore((s) => s.resume);
@@ -161,6 +185,7 @@ export default function StartMenu() {
         <footer className="hm-foot">Version {version}</footer>
       </div>
       {leaveCard}
+      {phase === "menu" && <TownOdd />}
     </div>
   );
 }

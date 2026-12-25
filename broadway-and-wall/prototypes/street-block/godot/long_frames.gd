@@ -18,6 +18,17 @@ static func add(what: String, t0: int) -> void:
 	frame[what] = int(frame.get(what, 0)) + Time.get_ticks_usec() - t0
 
 
+# Has a month just landed in this frame? The page's messages then take most of it, and what is spread over frames anyway (the
+# changed blocks, the signs) starts with the next. `who` waits one frame at most, then works whatever comes.
+static var waited := {}
+static func landing(who: String) -> bool:
+	var us := 0
+	for k: String in frame:
+		if k.begins_with("page "): us += frame[k]
+	waited[who] = us > 3000 and not waited.get(who, false)
+	return waited[who]
+
+
 # once a frame, before anything has its turn (SceneTree.process_frame): the frame that just ended
 static func close() -> void:
 	var sum := 0

@@ -1069,3 +1069,44 @@ The owner's note: cranes clip into buildings, are out of scale for their lots, a
 - `tools/check-sites.gd` stages 90 jobs on a real town and follows every crane through five rounds: nothing may enter a building, a frame or another crane. With the clearance taken out it fails (thousands of hits), so it does look.
 - Cost, headless in the cloud, 90 sites rebuilt in one month: 418 ms, against 395 ms before. A moving crane costs about 0.05 ms a frame of script. Not measured on a PC.
 - The game has no night, so lights do not come on at the end of a job.
+
+## Less work per frame, same picture · 25 December 2026
+
+Largest generated city (Great City, Metropolis, map seed 20261216, economy seed 777), played 14 months: 33 building sites. Ultra, 1920 by 1080, Forward+ on software Vulkan. **None of this was measured on a real PC: these are counts, not frame rates.**
+
+`tools/town-months.mjs` plays the town and saves what the page sends Godot; `tools/frame-cost.gd` counts what each system draws, times the scripts and lands months. Focus -80, -30 (downtown), yaw 40.
+
+| January, 15:30 | Draw calls before | Now | Triangles before | Now |
+| --- | ---: | ---: | ---: | ---: |
+| The game's camera, 450 m | 5,551 | 5,497 | 39.1M | 31.9M |
+| Street, 35 m | 2,745 | 2,580 | 29.1M | 25.2M |
+| Skyline, 1,400 m | 14,556 | 12,726 | 35.3M | 30.4M |
+| Building sites (-580, -600), 260 m | 4,542 | 4,454 | 33.7M | 27.5M |
+
+| July, 19:00 (the game has no night) | Draw calls before | Now | Triangles before | Now |
+| --- | ---: | ---: | ---: | ---: |
+| 450 m | 4,298 | 4,177 | 27.6M | 21.4M |
+| 35 m | 2,990 | 2,842 | 27.6M | 23.1M |
+| 1,400 m | 14,913 | 13,097 | 32.0M | 27.3M |
+
+Picture and sun's shadow together, everything at full detail (see the counter below). Video memory is the same to 2 MB. No new material or shader.
+
+**What cost the most** (450 m, before; picture + shadow, triangles): the shadow of the designed buildings 11.6M, parked cars, trees and street props 8.3M, older walls 6.7M, driving cars 4.5M, building sites 3.4M, the designed buildings themselves 3.0M. People, signs and pins are small. Scripts take 1.5 to 2.5 ms a frame.
+
+**What changed**
+- **Building sites** (`sites.gd`) were one set of instances for the whole town, in a box 40 km wide. The camera was always inside it, so every crane, crew and 10,000-triangle truck in the city was drawn whole, in the picture and in each of the sun's four shadow layers, wherever one looked. They stand in 500 m squares now, and each site that moves is its own. What stands (masts, ties, trucks) is laid out once, not every frame, and a crane neither in the picture nor throwing a shadow into it is not posed. Scripts on a busy view of sites: 0.61 to 0.32 ms.
+- **Shadows of far blocks** (`mason.gd _shade`): past 380 m the middle level of a block casts its shadow, while the near level is still what one sees.
+- **Parked cars** (`streets.gd`): past 300 m the simplified car casts the shadow. From 1,200 m a coarser car is drawn, as for the driving ones: it is 4 to 7 pixels long there, and had 2,000 triangles.
+- **Far street props** (`streets.gd _group_far`): signals (12 materials) and newsstands (29) took a draw call a material for each 150 m of town. Past 900 m a 600 m square draws them together.
+- **A month landing**: rebuilding blocks and signs starts one frame after the page's messages. Worst frame of scripts over four months: 22.0 to 18.9 ms on average, in the cloud.
+
+**The picture.** Nine views before and after at 2x, by day and at 19:00, traffic and people hidden, camera and cranes held: between 0 and 0.2% of pixels differ by more than 8 of 255, single pixels along shadow edges and far cars. The worst spots were looked at five times enlarged. Screen effects (bounced light, reflections) were off in these pictures and nothing here touches them.
+
+**Godot's triangle counter is too low for some things.** A MultiMesh whose mesh has its own levels of detail counts as one instance, however many it draws. The sites showed as 0.04M where 0.69M were drawn. Earlier figures in this file have that error. `frame-cost.gd` switches levels of detail off to count.
+
+**On a PC:** `Benchmark.cmd` has two new switches in its Ultra cost passes: `sites` (building sites off) and `farcut` (far parked cars, props and shadows as before this round). They take the places of `leaves` and `thinshadows`, which `--pcbench-cam=full` still flies.
+
+**Left, in order of size**
+- The driving cars' shadow is 2.9M triangles at 450 m: `flow.gd` gives the shadow node the light model, where its comment says the far mesh. Not touched, as another agent had the file.
+- Older walls: 1,800 shadow draw calls at 450 m, one for each kind of trim in each block.
+- One building in a rebuilt block or one site is a single step of 9 to 16 ms in the cloud, over the 4 ms a frame meant for it.

@@ -472,6 +472,7 @@ func _parts(name: String) -> Array:
 		# the ground (road, walks, kerbs, markings) and the wheel and oil wear over the lanes
 		"ground": return w.streets.ground_mis if w and w.streets else []
 		"wear": return w.streets.wear_mis if w and w.streets else []
+		"sites": return [w.sites] if w else []      # cranes, crews and all that stands on a building site
 		"landmarks":
 			var out := []
 			if w:
@@ -500,6 +501,10 @@ func _switch_off(names: Array) -> void:
 			"thinshadows":   # small mouldings cast into every shadow layer again
 				s.world.thin_cut = false
 				s._shadow_step()
+			"farcut":   # far parked cars, props and blocks drawn as they were before 25 December 2026
+				s.world.streets.far_cut(false)
+				s.world.mason.shade_cut = false
+				s.world.mason.requality()
 			"leaves": _every_leaf(true)   # every leaf is worked out again, seen or not
 			"gihalf": RenderingServer.gi_set_use_half_resolution(true)   # the bounced light at half the pixels (see _start_cam)
 			"scale100", "scale150", "fsr2native", "fsr2detail", "taa":
@@ -555,6 +560,7 @@ func _absent(name: String) -> bool:
 	match name:
 		"fsr2detail": return not s.has_method("_pixel_share")
 		"thinshadows": return not s.world or not ("thin_cut" in s.world)
+		"farcut": return not s.world or not s.world.streets or not s.world.streets.has_method("far_cut") or not ("shade_cut" in s.world.mason)
 		"leaves":
 			if not s.world or not s.world.streets: return true
 			for n in LEAF_MATS:
@@ -578,6 +584,10 @@ func _switch_on() -> void:
 	if s.world and "thin_cut" in s.world and not s.world.thin_cut:
 		s.world.thin_cut = true
 		s._shadow_step()
+	if not _absent("farcut") and not s.world.mason.shade_cut:
+		s.world.streets.far_cut(true)
+		s.world.mason.shade_cut = true
+		s.world.mason.requality()
 	if not _absent("leaves"): _every_leaf(false)
 	lighting_was.clear()
 	RenderingServer.gi_set_use_half_resolution(false)

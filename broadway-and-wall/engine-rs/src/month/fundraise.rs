@@ -81,10 +81,12 @@ pub(crate) fn player_sources(s: &mut GameState) -> Vec<(&'static str, f64)> {
     let reach = scale_mult(s);
     super::investors::open_sources(s, band, ff, reach)
 }
+/// A fund's target goes by this step, here and at the desk (actions/fund.rs).
+pub(crate) fn fund_step() -> f64 { 100_000.0 }
 /// fund.ts fundSizeNow(...).size: what the open sources would commit today, the co-invest on top, to $100K.
 pub(crate) fn fund_size_now(s: &mut GameState) -> f64 {
     let open = player_sources(s).iter().fold(0.0, |a, x| a + x.1);
-    (open / (1.0 - FUND_GP_COINVEST) / 100_000.0).floor() * 100_000.0
+    (open / (1.0 - FUND_GP_COINVEST) / fund_step()).floor() * fund_step()
 }
 
 /// fund.ts tickFundRaise: a raise on the road is shelved with the window, or closes RAISE_M months on.

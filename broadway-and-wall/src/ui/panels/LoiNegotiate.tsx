@@ -458,6 +458,8 @@ export function LoiTermsGrid({
     ? h?.tenants[loi.tenantIdx]?.rentPsf : undefined;
   const offer = loi.openRentPsf ?? loi.rentPsf;
   const isFinal = loi.stage === "countered";
+  // what the rent paid today is set against: their last word once they have given it, not the letter they opened with
+  const said = isFinal ? loi.counterRentPsf ?? loi.rentPsf : offer;
   const bump = bumpOf(loi);
   const recov = loi.recovery ?? (loi.net ? "nnn" : "gross");
   // what their first letter was worth on the same scale, once either side has moved
@@ -481,9 +483,9 @@ export function LoiTermsGrid({
       {prevRent !== undefined && (
         <Row
           k="Current rent"
-          v={`$${prevRent.toFixed(2)}/sf, offer $${offer.toFixed(2)} (${pctSigned(offer / prevRent - 1, 0)})`}
+          v={`$${prevRent.toFixed(2)}/sf, ${isFinal ? "final offer" : "offer"} $${said.toFixed(2)} (${pctSigned(said / prevRent - 1, 0)})`}
           strong
-          bad={offer < prevRent}
+          bad={said < prevRent}
         />
       )}
       {isFinal && loi.askedRentPsf !== undefined && (

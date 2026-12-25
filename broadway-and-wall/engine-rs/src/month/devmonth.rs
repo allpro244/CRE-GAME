@@ -578,8 +578,7 @@ pub fn tick_programs(s: &mut GameState) {
         let rec = resolve(s, &bbl);
         let h = s.holdings.get_mut(&key).unwrap();
         if let (Some(rec), Some(p)) = (&rec, p) {
-            let c = o(h.condIdx, 0.6);
-            let mut pts = h.parts.as_ref().map_or([c; 4], super::parts::of);
+            let mut pts = super::parts::parts_now(rec, h, month);
             let new = super::parts::part_new(rec, month, p.2);
             pts[p.2] = if g.is_some() { new } else { max(pts[p.2], new) };
             h.parts = Some(super::parts::to(pts));
@@ -604,8 +603,7 @@ pub fn parts_past_due(s: &GameState, rec: &ParcelRecord, h: &Holding) -> Vec<(&'
     let month = s.month.0;
     if h.autoReplace == Some(true) || h.groundLeased == Some(true) || h.renovatingUntilM.is_some_and(|m| month < m.0) || s.developments.get(&h.bbl).is_some() { return Vec::new(); }
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return Vec::new(); }
-    let c = h.condIdx.map_or(0.6, |v| v.0);
-    let parts = h.parts.as_ref().map_or([c; 4], super::parts::of);
+    let parts = super::parts::parts_now(rec, h, month);
     PROGRAMS.iter().filter(|(id, _, part)| {
         let q = parts[*part];
         !h.program.as_ref().is_some_and(|p| p.id == *id) && super::parts::part_due_m(rec, *part, q, month) <= month && q < super::parts::part_new(rec, month, *part) - 0.005
@@ -627,8 +625,7 @@ pub fn tick_auto_replace(s: &mut GameState) {
             let Some(rec) = super::lots::resolve_rec(p, s, &mut snap, &bbl) else { continue };
             if rec.class == AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { continue; }
             let month = s.month.0;
-            let c = h.condIdx.map_or(0.6, |v| v.0);
-            let parts = h.parts.as_ref().map_or([c, c, c, c], super::parts::of);
+            let parts = super::parts::parts_now(&rec, h, month);
             // programEffect's state and due month, for each job in PROGRAMS' order
             let mut best: Option<usize> = None;
             let mut best_due = f64::INFINITY;

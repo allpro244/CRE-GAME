@@ -17,11 +17,10 @@ import { counterFrom, groundLeaseFreeReversion, saleClosesIntoExchange, saleProc
 import { opportunitiesStop } from "@/iface/gen/sim";
 import { MILESTONES } from "@/shared/sim";
 import { exclusiveFeeRate, loiNeedsPrincipal } from "@/iface/gen/leasing";
-import { portfolioQuote } from "@/iface/gen/portfolio";
 import { fundableNow, locRate } from "@/iface/gen/credit";
 import { deedDebtService } from "@/ui/deedMarks";
 import { sf, usd } from "@/ui/format";
-import { PortfolioCap, PortfolioLegList, PortfolioProceeds } from "@/ui/panels/PortfolioPage";
+import { PortfolioCap, PortfolioLegList, PortfolioProceeds, packageQuote } from "@/ui/panels/PortfolioPage";
 import { PackageBids } from "@/ui/panels/PackageBids";
 import { apMid, devUseLabel, NWChart, Row } from "@/ui/panels/shared";
 import { Facts, type Fact } from "@/ui/Facts";
@@ -32,9 +31,9 @@ import { letterRead, LoiCounterDraft, LoiTermsGrid, loiMarketPsf, marketCounter,
 import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
 
 import { fundName } from "@/ui/kit/Owner";
-import { closing, closingWords } from "@/ui/saleClose";
+import { buyerFailed, closing, closingWords } from "@/ui/saleClose";
 import { COUNTER_RULE, counterAt, defaultedLoan, EXTENSIONS_MAX, overUnder } from "@/ui/advisor";
-import { readThen, useNativeReads } from "@/state/nativeReads";
+import { readThen, useCardWait, useNativeReads } from "@/state/nativeReads";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
 
 /** Buildings owned from which a letter mentions auto-lease: letters are the most repeated decision in a large portfolio. */
@@ -91,6 +90,7 @@ export function DefaultNoticeModal() {
 
 function DefaultNoticeBody() {
   useNativeReads();
+  const cardWaits = useCardWait();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels);
   const setPage = useStore((s) => s.setPage);
@@ -142,7 +142,7 @@ function DefaultNoticeBody() {
   const calledOff = filed && waits && !pastYear ? " The auction is called off next month if you can still make the monthly payment." : "";
 
   return (
-    <div className="modal-backdrop modal-layer-default" data-queue={waiting.length}>
+    <div className="modal-backdrop modal-layer-default" data-queue={waiting.length} data-waiting={cardWaits(noticeKey(open))}>
       <div className="modal" role="dialog" aria-modal="true" style={{ maxWidth: 660 }}>
         <div className="modal-kicker">{open.lender}, {monthLabel(game.month)}</div>
         <div className="modal-title">{filed ? "Foreclosure filed" : "Notice of default"}, {address}</div>
@@ -456,8 +456,8 @@ function AlertBody() {
  *  card used to wake on every contract, so taking a bid put a second card in
  *  front of the player — "Offer in hand: Accept / Counter / Decline" — for the
  *  sale they had accepted one click earlier. */
-function offerWantsAnswer(o: { contract?: boolean; held?: boolean } | undefined): boolean {
-  return !!o && !(o.contract && !o.held);
+function offerWantsAnswer(g: GameState, o: NonNullable<Holding["sale"]>["offer"]): boolean {
+  return !!o && (!(o.contract && !o.held) || buyerFailed(g, o));
 }
 
 function decisionAwake(g: ReturnType<typeof useStore.getState>["game"], popupsOff: boolean): boolean {
@@ -476,7 +476,7 @@ function decisionAwake(g: ReturnType<typeof useStore.getState>["game"], popupsOf
   // Auto-lease letters stay quiet (only a referred major lease comes up).
   // Ground-leased fees never wake the modal — the lessee is the landlord.
   for (const h of Object.values(g.holdings)) {
-    if (offerWantsAnswer(h.sale?.offer) && (opp || !h.sale!.unsolicited)) return true;
+    if (offerWantsAnswer(g, h.sale?.offer) && (opp || !h.sale!.unsolicited)) return true;
     // Live bids only — a best-and-final where everyone walked left bids.length
     // > 0 with every row dropped, so the modal still woke and Take errored.
     if ((h.sale?.bids ?? []).some((b) => !b.dropped)) return true;
@@ -548,6 +548,7 @@ function SaleCosts({ h, price, first }: { h: Holding; price: number; first: Fact
 
 function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: boolean } | null) => void }) {
   useNativeReads();
+  const waits = useCardWait();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels);
   const { respondLoi, acceptOffer, declineOffer, counterSale, takeBid, markCardSeen } = useStore.getState();
@@ -582,10 +583,12 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
   const pKey = pb ? `portfolio:${game.portfolioSale!.bids.map((b) => `${b.name}=${b.price}`).join(",")}` : "";
   if (pb && !seen.includes(pKey)) {
     const live = game.portfolioSale!;
-    const q = portfolioQuote(game, parcels, live.bbls);
+    const q = packageQuote(game, parcels, live.bbls);
+    // (not answered yet)
+    if (!q) return <div className="modal-backdrop modal-layer-decision" data-waiting={waits(pKey) ?? true}><div className="modal" role="dialog" aria-modal="true"><div className="modal-title">Package bid</div></div></div>;
     const inbound = !!live.unsolicited;
     return (
-      <div className="modal-backdrop modal-layer-decision">
+      <div className="modal-backdrop modal-layer-decision" data-waiting={waits(pKey)}>
         <div className="modal" role="dialog" aria-modal="true">
           <div className="modal-kicker">
             {inbound ? "Unsolicited offer" : "Package bid"}, {live.bbls.length} buildings
@@ -631,6 +634,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     if (saleAcceptConfirm === key) {
       return (
         <SaleAcceptConfirm
+          waiting={waits(`confirm:${key}`)}
           address={address}
           price={top.b.price}
           close={closing(game, parcels, h, top.b.price)}
@@ -642,7 +646,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
       );
     }
     return (
-      <div className="modal-backdrop modal-layer-decision">
+      <div className="modal-backdrop modal-layer-decision" data-waiting={waits(key)}>
         <div className="modal" role="dialog" aria-modal="true">
           <div className="modal-kicker">Bids, {address}</div>
           <div className="modal-title">{usd(top.b.price)} from <FirmLink name={top.b.name} id={top.b.firmId} /></div>
@@ -674,12 +678,14 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
 
   // Only letters the principal still owns interrupt — covered / leased-fee paper is quiet.
   // a tenant touring the market with your counter has nothing for you to decide until it answers
+  // Put off, it comes back once, in its last month: a renewal ran out that way and the tenant left with no word.
+  const loiKey = (l: (typeof game.lois)[number]) => `loi:${l.id}${l.expiresM - 1 <= game.month ? ":last" : ""}`;
   const loiOnDesk = (l: (typeof game.lois)[number]) =>
-    !seen.includes(`loi:${l.id}`) && l.awaitM === undefined && loiNeedsPrincipal(game, l);
+    !seen.includes(loiKey(l)) && l.awaitM === undefined && loiNeedsPrincipal(game, l);
   const loi = game.lois.find(loiOnDesk);
   const offerKey = (b: string) => `offer:${b}:${game.holdings[b].sale?.offer?.from ?? ""}=${game.holdings[b].sale?.offer?.price}`;
   const offerBbl = cardsOff ? undefined
-    : Object.keys(game.holdings).find((b) => offerWantsAnswer(game.holdings[b].sale?.offer) && !seen.includes(offerKey(b)));
+    : Object.keys(game.holdings).find((b) => offerWantsAnswer(game, game.holdings[b].sale?.offer) && !seen.includes(offerKey(b)));
   if (!loi && !offerBbl) return null;
 
   // THE BROKER'S CALL IS NOT A CARD ANY MORE — it is a row on Marketplace.
@@ -745,14 +751,14 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
       : short > 0 && funds.ok ? `Borrow ${usd(short)} and sign` : `${farUnder ? "Sign anyway" : "Sign"}, ${bill.fund ? "fund pays" : usd(cost)}`;
     const askLow = farUnder && currentAskPsfYr(rec, game.econ, h, loi.use ?? dominantUse(rec)) < market * (1 - ASK_GAP_BAD);
     return (
-      <div className="modal-backdrop modal-layer-decision" data-queue={live.length}>
+      <div className="modal-backdrop modal-layer-decision" data-queue={live.length} data-waiting={waits(loiKey(loi))}>
         <div className="modal" role="dialog" aria-modal="true">
           <div className="modal-kicker">
             {loi.kind === "renewal" ? "Renewal LOI"
               : loi.kind === "expansion" ? "Expansion LOI"
                 : loi.kind === "prelease" ? `Pre-lease LOI, building opens ${monthLabel(loi.deliverM ?? game.month)}`
                   : "LOI"}
-            {isFinal ? ", best and final" : ""}{loi.referred ? ", referred by your leasing team" : ""}
+            {isFinal ? ", best and final" : ""}{loiKey(loi).endsWith(":last") ? ", last month to answer" : ""}{loi.referred ? ", referred by your leasing team" : ""}
           </div>
           <div className="modal-title">{loi.name}</div>
           <div className="modal-sub">
@@ -769,7 +775,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
             : short > 0 && <div className="modal-note">{usd(short)} is drawn on your line of credit at {locRate(game).toFixed(2)}%.</div>}
           {!modalCounter && atMarket && <div className="modal-note">One counter. If accepted, the lease is signed at once. They may send a final offer or walk.</div>}
           {!modalCounter && !isFinal && !h.autoLease && Object.keys(game.holdings).length >= AUTO_LEASE_HINT && (
-            <button type="button" className="tb-link" onClick={() => { for (const l of live) markCardSeen(`loi:${l.id}`); openViewOn("leasing", "policy"); useStore.getState().setPage("leasing"); }}>
+            <button type="button" className="tb-link" onClick={() => { for (const l of live) markCardSeen(loiKey(l)); openViewOn("leasing", "policy"); useStore.getState().setPage("leasing"); }}>
               Let auto-lease answer LOIs like this
             </button>
           )}
@@ -778,7 +784,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
               {farUnder && (
                 <button className="btn btn-buy"
                   onClick={() => {
-                    markCardSeen(`loi:${loi.id}`);
+                    markCardSeen(loiKey(loi));
                     useStore.getState().openProperty(loi.bbl, "ask");
                   }}>
                   Change asking rent
@@ -807,7 +813,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
                 data-esc
                 onClick={() => {
                   // Seen and put off: the deadline does not stop the clock again.
-                  markCardSeen(`loi:${loi.id}`);
+                  markCardSeen(loiKey(loi));
                 }}
               >
                 Decide later
@@ -844,6 +850,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
   if (saleAcceptConfirm === offKey) {
     return (
       <SaleAcceptConfirm
+        waiting={waits(`confirm:${offKey}`)}
         address={placeName(rec.address, offerBbl!)}
         price={offer.price}
         close={closing(game, parcels, h, offer.price)}
@@ -856,8 +863,28 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
       />
     );
   }
+  // THE BUYER'S FIRM FAILED BEFORE THE CLOSING. "Accept offer" was refused two clicks later and the same card came back:
+  // there is nothing to accept, so it says so and puts the building back on the market.
+  if (buyerFailed(game, offer)) {
+    const unasked = !!h.sale!.unsolicited;
+    return (
+      <div className="modal-backdrop modal-layer-decision" data-waiting={waits(`off:${offKey}`)}>
+        <div className="modal" role="dialog" aria-modal="true">
+          <div className="modal-kicker">{placeName(rec.address, offerBbl!)}</div>
+          <div className="modal-title">Buyer failed, sale is off</div>
+          <div className="modal-sub">{offer.from ?? "The buyer"} went out of business and cannot close at {usd(offer.price)}.</div>
+          <Facts rows={[["Appraised value", usd(value)], !unasked && ["Asking price", usd(h.sale!.ask)]]} />
+          <div className="modal-actions">
+            <button className="btn btn-buy" data-esc={unasked || undefined} onClick={() => useStore.getState().dropFailedBuyer(offerBbl!)}>{unasked ? "OK" : "Relist"}</button>
+            {!unasked && <button className="btn" onClick={() => { useStore.getState().delistSale(offerBbl!); }}>Take off the market</button>}
+            {!unasked && <button className="btn" data-esc onClick={() => markCardSeen(offKey)}>Decide later</button>}
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className="modal-backdrop modal-layer-decision">
+    <div className="modal-backdrop modal-layer-decision" data-waiting={waits(offKey)}>
       <div className="modal" role="dialog" aria-modal="true">
         {/* WHICH DIRECTION THIS DEAL POINTS, before anything else on the card.
             An offer to buy YOUR building and a letter of intent you sent for

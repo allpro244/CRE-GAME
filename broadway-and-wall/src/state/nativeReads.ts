@@ -5,8 +5,8 @@
  * and after a render that missed; a screen that calls `useNativeReads()` renders again when the answers land. Off,
  * or with no native engine, nothing here runs and every read answers in TypeScript as before.
  */
-import { useEffect, useReducer } from "react";
-import { withReadStatus, ifaceState, nativeReadsFill, nativeReadsFiller, nativeReadsOn, nativeReadsSubscribe, nativeReadsTown, nativeReadsVersion, nativeReadsWanted, type NativeLane } from "@/iface/runtime";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { withReadStatus, ifaceState, nativeReadsFill, nativeReadsFiller, nativeReadsOn, nativeReadsSubscribe, nativeReadsTown, nativeReadsVersion, nativeReadsWanted, readsMissed, type NativeLane } from "@/iface/runtime";
 import { nativeHeld, nativeLaneTown } from "@/state/nativeMonth";
 import { actionWaiting } from "@/state/nativeActions";
 import { saveResuming } from "@/state/nativeLoad";
@@ -142,4 +142,24 @@ export function useNativeReads(): number {
     return off;
   }, []);    // eslint-disable-line react-hooks/exhaustive-deps
   return v;
+}
+
+/**
+ * A CARD THAT OPENS BY ITSELF WAITS FOR ITS FIGURES. The card gives what it returns the name of what it is about and puts
+ * the answer on its outer element as `data-waiting`: true until one drawing of the card, with everything in it, has asked
+ * nothing the engine has not answered, and undefined from then on for as long as it is about the same thing. A waiting
+ * card says Loading and its buttons are not there to press (index.css): cards opened on "Sign, $0" and "Net proceeds $0",
+ * live, for about a second. The card calls useNativeReads too, so an answer draws it again.
+ */
+export function useCardWait(): (about: string) => true | undefined {
+  const before = readsMissed(), about = useRef<string | null>(null), [done, setDone] = useState<string | null>(null);
+  about.current = null;
+  // (after every drawing: what is in the card has drawn, and asked, by now)
+  useLayoutEffect(() => { if (about.current !== null && done !== about.current && readsMissed() === before) setDone(about.current); });
+  // a read the engine refuses is never answered: with nothing left on the way, the card opens as it is
+  useEffect(() => {
+    const t = setInterval(() => { if (about.current !== null && !nativeReadsWanted()) setDone(about.current); }, 1000);
+    return () => clearInterval(t);
+  }, []);
+  return (what) => { about.current = what; return done === what ? undefined : true; };
 }

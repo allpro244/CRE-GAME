@@ -11,7 +11,7 @@ import { FundPayout, PayoutButton } from "@/ui/panels/FundPayout";
 import { Facts } from "@/ui/Facts";
 import { Gloss } from "@/ui/Glossary";
 import { placeName } from "@/ui/placeName";
-import { useNativeReads } from "@/state/nativeReads";
+import { useCardWait, useNativeReads } from "@/state/nativeReads";
 
 /**
  * THE YEAR, TOLD BACK — once a December closes. A year used to pass with a
@@ -123,7 +123,8 @@ export function MilestoneFlash() {
  */
 export function ExitCard() {
   useNativeReads();
-  const card = useStore((s) => s.exitCard);
+  const waits = useCardWait();
+  const card = useStore((s) => s.exitCards[0]);
   const game = useStore((s) => s.game);
   const dismiss = useStore((s) => s.dismissExitCard);
   const yr = useStore((s) => (s.yearReviewOpen ? s.yearReviewY : null));
@@ -136,7 +137,7 @@ export function ExitCard() {
   // e.gain is the gain the tax is worked out on (after sale costs, on the depreciated cost), so it is not price less cost
   const over = e.price - e.basis;
   return (
-    <div className="delivery-ceremony year-review" role="dialog" aria-modal="true" aria-labelledby="exit-title" onClick={dismiss}>
+    <div className="delivery-ceremony year-review" role="dialog" aria-modal="true" aria-labelledby="exit-title" data-waiting={waits(`exit:${card.i}`)} onClick={dismiss}>
       <div className="delivery-stamp year-review-card" onClick={(ev) => ev.stopPropagation()}>
         <div className="delivery-title" id="exit-title">Sold, {placeName(e.address, e.bbl)}</div>
         <Facts rows={[
@@ -173,6 +174,7 @@ export function ExitCard() {
  */
 export function GoalCard() {
   useNativeReads();
+  const waits = useCardWait();
   const verdict = useStore((s) => s.goalCard);
   const game = useStore((s) => s.game);
   if (!verdict || !game?.goal) return null;
@@ -181,7 +183,7 @@ export function GoalCard() {
   const yrs = ((verdict === "done" ? g.doneM ?? game.month : game.month) - g.setM) / 12;
   const close = () => useStore.setState({ goalCard: null });
   return (
-    <div className="delivery-ceremony year-review" role="dialog" aria-modal="true" aria-labelledby="goal-title" onClick={close}>
+    <div className="delivery-ceremony year-review" role="dialog" aria-modal="true" aria-labelledby="goal-title" data-waiting={waits(`goal:${verdict}`)} onClick={close}>
       <div className="delivery-stamp year-review-card" onClick={(e) => e.stopPropagation()}>
         <div className="delivery-title" id="goal-title">Goal {verdict === "done" ? "met" : "missed"}: {d.label}</div>
         <Facts rows={[

@@ -147,6 +147,16 @@ fn tax(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         },
         // exchangeTaxAtRisk(ex), the exchange by its place in s.exchanges
         "exchangeTaxAtRisk" => { let i = arg_num(a, 0); match at(Some(&s.exchanges), i) { Some(ex) => json!(exchange_tax_at_risk(ex)), None => Value::Null } }
+        // loanTestAhead(rec, s, h, parcels): the loan's next test and the first it would fail within a year (month/loantest.rs)
+        "loanTestAhead" => {
+            let Some(b) = a.first().and_then(Value::as_str) else { return Some(Value::Null) };
+            let Some(h) = s.holdings.get(b).cloned() else { return Some(Value::Null) };
+            super::credit::with_town(s, |s, dv, p, snap| {
+                let Some(rec) = crate::month::lots::resolve_rec(p, s, snap, b) else { return Value::Null };
+                let t = crate::month::loantest::ahead(s, dv, &rec, &h, 12.0);
+                json!({ "firstM": t.first_m, "fails": t.fails.map(|f| json!({ "kind": if f.dscr { "DSCR" } else { "LTV" }, "testM": f.test_m, "need": f.need, "at": f.at, "limit": f.limit })) })
+            })
+        }
         "exchangesTaxAtRisk" => json!(s.exchanges.iter().fold(0.0, |acc, ex| acc + exchange_tax_at_risk(ex))),
         "exchangesStillToBuy" => json!(s.exchanges.iter().fold(0.0, |acc, ex| acc + max(0.0, ex.minPrice.0 - ex.replaced.map_or(0.0, |v| v.0)))),
         // types.ts sweepApy(econ): the bill yield less the money fund's fee, floored at zero; 1% before the nation exists

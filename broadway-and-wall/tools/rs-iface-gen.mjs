@@ -84,7 +84,6 @@ const HAND = {
   // by to read one; actions/stories.rs earlier_part)
   "standing:periodRecap": { args: ["part:month,cash,nwHistory,delivered", "state"] },
   "storyline:beatsBetween": { args: ["part:rivals,cityJobs", "state"] },
-  "cycleDigest:deliveriesThisMonth": { args: ["part:developments", "state"] },
   "cycleDigest:cityDeliveriesThisMonth": { args: ["part:cityJobs", "state"] },
   "cycleDigest:cycleDigest": { args: ["state", "part:econ.capRate,econ.cityVac,econ.indexRate"] },
   // newGoal's arm takes whether a state was given

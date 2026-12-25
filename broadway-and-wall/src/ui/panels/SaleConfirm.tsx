@@ -29,6 +29,9 @@ export function SaleAcceptConfirm({
   close,
   exchangeNote,
   contract,
+  buildings,
+  against,
+  waiting,
   onConfirm,
   onCancel,
 }: {
@@ -39,18 +42,25 @@ export function SaleAcceptConfirm({
   exchangeNote?: string | null;
   /** Taking a bid off a list signs a contract; the buyer can still retrade before it closes (actions.ts acceptBid). */
   contract?: boolean;
+  /** A package: how many buildings go at once. */
+  buildings?: number;
+  /** The price against the appraised value, in words. */
+  against?: string;
+  /** The engine still owes these figures (state/nativeReads.ts useCardWait). */
+  waiting?: true;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
   const net = close.you;
   return (
-    <div className="modal-backdrop modal-layer-decision">
+    <div className="modal-backdrop modal-layer-decision" data-waiting={waiting}>
       <div className="modal" role="dialog" aria-modal="true">
-        <div className="modal-title">{contract ? "Sign contract" : "Sell"} at {usd(price)}</div>
+        <div className="modal-title">{contract ? "Sign contract" : buildings ? `Sell ${buildings} buildings` : "Sell"} at {usd(price)}</div>
         <div className="modal-sub">
           {address}. {contract ? "The buyer may still lower its price or withdraw. If it signs, the sale closes in 2 months." : "This cannot be undone."}
         </div>
         <Facts rows={[
+          against && ["Against appraisal", against],
           close.share > 0 && [close.fund < 0 ? `${close.name} pays` : `${close.name} gets`, <b key="f">{usd(Math.abs(close.fund))}</b>, close.fund < 0 ? "neg" : ""],
           [net < 0 ? (close.share >= 1 ? "Your tax" : "You pay at closing") : "Net proceeds", <b key="n">{usd(Math.abs(net))}</b>, net < 0 ? "neg" : ""]]} />
         {exchangeNote && <div className="modal-note">{exchangeNote}</div>}

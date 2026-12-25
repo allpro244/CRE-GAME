@@ -64,11 +64,20 @@ pub fn prepay_penalty(loan: &Loan, balance: f64, month: f64, e: &Econ) -> f64 {
     let annuity = if r > 0.0 { (1.0 - pow(1.0 + r, -left)) / r } else { left };
     round(max(balance * YM_FLOOR, lost_mo * annuity))
 }
-/// debt.ts payOffDue: (balance, penalty)
-fn pay_off_due(loan: &Loan, month: f64, e: &Econ) -> (f64, f64) {
+/// What an open default file asks on top of the loan's balance (playerloans.rs sync_file_due): interest at the default
+/// rate, and on a loan past its date the point its lender takes to close the file.
+pub fn file_due(l: &Loan) -> f64 { l.fileDue.map_or(0.0, |v| v.0) }
+/// The same on both of a deed's loans.
+pub fn file_due_on(h: &Holding) -> f64 { h.loan.val().map_or(0.0, file_due) + h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, file_due) }
+/// What is charged on top of a payoff, in words: `file` of `charged` is the default file's.
+pub fn charge_words(charged: f64, file: f64) -> &'static str {
+    if !(file > 0.0) { "prepayment penalty" } else if charged > file { "prepayment penalty and default charges" } else { "default charges" }
+}
+/// debt.ts payOffDue: (balance, what is charged on top: the prepayment penalty and an open default file's own)
+pub(crate) fn pay_off_due(loan: &Loan, month: f64, e: &Econ) -> (f64, f64) {
     let balance = max(0.0, round(loan.balance.0));
     if balance <= 0.0 { return (0.0, 0.0); }
-    (balance, prepay_penalty(loan, balance, month, e))
+    (balance, prepay_penalty(loan, balance, month, e) + file_due(loan))
 }
 /// debt.ts stackPayoff: (balance, penalty)
 pub fn stack_payoff(h: &Holding, month: f64, e: &Econ) -> (f64, f64) {

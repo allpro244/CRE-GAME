@@ -55,7 +55,7 @@ fn a_site_under_contract_is_off_the_market() {
     // each lot signed since the test began, and its builder
     let mut held: std::collections::BTreeMap<String, String> = Default::default();
     let (mut watched, mut bad) = (0, vec![]);
-    for _ in 0..48 {
+    for _ in 0..132 {
         let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0);
         assert!(!r.starts_with("error"), "{r}");
         month::with_held(|s| {

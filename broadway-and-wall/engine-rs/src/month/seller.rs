@@ -184,7 +184,7 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
 /// rivals.ts voluntaryTerms: a willing seller's reserve, and its ask at its own read (never under the reserve).
 #[allow(clippy::too_many_arguments)]
 pub fn voluntary_terms(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, rec: &ParcelRecord, bbl: &str, bov: f64, lot: Option<&Lot>) -> (f64, f64) {
-    voluntary_of(&seller_terms(s, lp, recs, r, rec, bbl, bov, SaleWhy::Voluntary, Some(mark::asset_grade(r, rec)), lot), bov)
+    voluntary_of(&seller_terms(s, lp, recs, r, rec, bbl, bov, SaleWhy::Voluntary, Some(mark::asset_grade(s, r, rec)), lot), bov)
 }
 /// voluntary_terms off the terms already struck at the firm's own grade.
 pub fn voluntary_of(t: &Terms, bov: f64) -> (f64, f64) {
@@ -194,7 +194,7 @@ pub fn voluntary_of(t: &Terms, bov: f64) -> (f64, f64) {
 /// rivals.ts rivalAsk: what a firm quotes you for one of its deeds, and its note.
 pub fn rival_ask<'m>(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, bbl: &str, lot_for: &dyn Fn(&ParcelRecord) -> Option<Lot<'m>>) -> (f64, String) {
     let Some(rec) = recs(bbl) else { return (0.0, format!("{}: no deed to quote.", r.name)) };
-    let g = mark::asset_grade(r, &rec);
+    let g = mark::asset_grade(s, r, &rec);
     let v = appraise::conveyed_value(s, lp, &rec, false, Some(g));
     let lot = lot_for(&rec);
     if r.stressMs.is_some_and(|x| truthy(x.0) && x.0 > 4.0) {
@@ -230,7 +230,7 @@ pub struct DuressOffer { pub v: f64, pub heard: f64, pub desperate: f64, pub qui
 #[allow(clippy::too_many_arguments)]
 pub fn duress_offer<'m>(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, bbl: &str, rec: &ParcelRecord, opinion: bool, lot_for: &dyn Fn(&ParcelRecord) -> Option<Lot<'m>>) -> DuressOffer {
     let sell_rec = recs(bbl).unwrap_or_else(|| rec.clone());
-    let v = appraise::conveyed_deed(s, lp, &sell_rec, true, Some(mark::asset_grade(r, &sell_rec))).0;
+    let v = appraise::conveyed_deed(s, lp, &sell_rec, true, Some(mark::asset_grade(s, r, &sell_rec))).0;
     let credible = !s.holdings.0.is_empty() || s.street.as_ref().and_then(|m| m.get(&r.id)).is_some_and(|t| truthy(t.deals.0));
     let heard = if opinion { v } else { let lot = lot_for(&sell_rec); bidround::forced_sale_price(s, lp, recs, &sell_rec, bbl, v, lot.as_ref()) };
     let aum = r.aum.map_or(0.0, |x| x.0);

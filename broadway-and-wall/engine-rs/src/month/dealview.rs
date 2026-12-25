@@ -9,7 +9,7 @@ use crate::state::types::{AssetClass, Econ, GameState, ParcelRecord};
 use super::quote::{self, Product};
 use super::room::same_id;
 use super::appraise::Ground;
-use super::{econ as mkt, holding, lots, pricing, rent, stamps, value};
+use super::{econ as mkt, holding, lots, pricing, rent, value};
 use super::tables as T;
 
 fn tab(t: &[(&str, f64)], k: &str) -> Option<f64> { t.iter().find(|r| r.0 == k).map(|r| r.1) }
@@ -409,11 +409,11 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     let li = s.listings.iter().find(|l| same_id(&l.bbl, bbl));
     let hidden = hidden_from_street(s, bbl, outside);
     let own = if hidden { None } else { s.holdings.get(bbl) };
-    let q_street = stamps::street_cond_idx_at(s, rec);
+    let q_street = holding::deed_idx(s, rec);
     let c: &'static str = match li.and_then(|l| l.cond) { Some(lc) => lc.as_str(), None => cond.unwrap_or_else(|| cond_grade(q_street)) };
     let q_seen = match li.and_then(|l| l.condIdx).map(|v| v.0).or(cond_idx).or_else(|| own.and_then(|o| o.condIdx).map(|v| v.0)) {
         Some(v) => v,
-        None => if cond_grade(q_street) == c { q_street } else { rent::initial_cond_idx(rec, s.month.0, Some(c)) },
+        None => holding::cond_idx_for_grade(s, rec, Some(c)),
     };
     // your own building's parts as they stand, a job paid for counted as done (appraise::holding_value_parts)
     let funded = own.and_then(|o| o.program.as_ref()).map(|p| p.id.as_str());

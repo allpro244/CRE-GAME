@@ -96,7 +96,7 @@ pub fn list_under_duress(s: &mut GameState, town: &Town, i: usize, bbl: &str, re
     let sell_rec = town.rec(s, bbl).unwrap_or_else(|| rec.clone());
     let (floor, vessel) = town.read(s, |lp, _, _| {
         let r = &s.rivals[i];
-        let v = appraise::conveyed_vessel(s, &sell_rec, true, Some(mark::asset_grade(r, &sell_rec)));
+        let v = appraise::conveyed_vessel(s, &sell_rec, true, Some(mark::asset_grade(s, r, &sell_rec)));
         // genRentRoll's copies of the street's tenants, placed on the stack (plates.ts assignTenantFloors)
         let mut roll = v.tenants.to_vec();
         if !roll.is_empty() { super::leasedesk::assign_tenant_floors(&sell_rec, &mut roll); }
@@ -203,7 +203,7 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
             let Some(rec) = recs(bbl) else { continue };
             let mk = mark::mark_asset(s, lp, r, &rec, true);
             if mk.v <= 0.0 { continue; }
-            let ratio = street_refi(s, r, row, mark::asset_grade(r, &rec), mk.v, mk.noi).principal / mk.v;
+            let ratio = street_refi(s, r, row, mark::asset_grade(s, r, &rec), mk.v, mk.noi).principal / mk.v;
             could.push((bbl, rec, ratio, mk.noi, row.balance.0));
         }
         // What a forced sale of one would fetch takes a round of bids from every firm in town, and it is asked only to
@@ -270,7 +270,7 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
         s.rivals[i] = r;
     }
     s.listings.retain(|l| l.bbl != bbl);
-    let deed_v = town.read(s, |lp, _, _| appraise::conveyed_value(s, lp, &rec, true, Some(mark::asset_grade(&s.rivals[i], &rec))));
+    let deed_v = town.read(s, |lp, _, _| appraise::conveyed_value(s, lp, &rec, true, Some(mark::asset_grade(s, &s.rivals[i], &rec))));
     // (what the lender paid out over its loan to take the building is owed to it before the old owner sees more)
     let mut paid_out = 0.0;
     let ask = super::streetloans::reo_ask(deed_v);
@@ -346,7 +346,7 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
         let (v, noi) = (mk.v, mk.noi);
         let due = x.balance.0;
         if due <= 0.0 { continue; }
-        let grade = mark::asset_grade(&s.rivals[i], &rec);
+        let grade = mark::asset_grade(s, &s.rivals[i], &rec);
         let refi = street_refi(s, &s.rivals[i], &x, grade, v, noi);
         let gap = due - refi.principal;
         // the new loan of `to` pays off the old one, all but the gap the firm finds

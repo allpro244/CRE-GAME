@@ -65,7 +65,7 @@ fn view_of_rival(s: &GameState, town: &Town, r: &Rival, book: &[String]) -> Valu
     let m = mind::mind_of(s, r);
     let mut o = Map::new();
     o.insert("id".into(), json!(r.id)); o.insert("name".into(), json!(r.name));
-    o.insert("capital".into(), json!(m.capital.as_str())); o.insert("mandate".into(), json!(mandate_line(&m, s.econ.indexRate.0)));
+    o.insert("capital".into(), json!(m.capital.as_str())); o.insert("mandate".into(), json!(mandate_line(&m, s.econ.indexRate.0 + crate::month::dealview::risk_ask(&s.econ))));
     o.insert("operator".into(), json!(true));
     o.insert("kind".into(), json!(if r.failedM.is_some() { "lender" } else { firm_seller_kind(r) }));
     o.insert("note".into(), json!(r.spawnedFrom.as_ref().map_or(String::new(), |f| format!("Founded by former {} staff.", f.firmName))));

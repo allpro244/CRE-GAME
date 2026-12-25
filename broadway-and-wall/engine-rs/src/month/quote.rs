@@ -247,7 +247,8 @@ pub(super) struct Sheet {
     id: u64,
     /// its advance on a price with no income read and nothing held back for repairs: the same whatever the price
     flat: std::sync::OnceLock<f64>,
-    /// what a bank with too much on this class of building takes off its loan (`class_cut`)
+    /// what a bank with too much on this class of building takes off its loan (`class_cut`), and every lender for the
+    /// value it expects to go (`value_kept`)
     cut: f64,
     /// what it costs over its own benchmark, all in, at each share of `REACHES`
     ladder: std::sync::OnceLock<[f64; REACHES.len()]>,
@@ -317,7 +318,7 @@ impl Sheet {
         let cap = cap_of(s, klass).unwrap_or_else(|| cap_avg(s));
         let benchmark = if p.floating { short_index_of(&s.econ) } else { index };
         let (standards, minimum, open) = (underwriting_standards(s), loan_min(s, p), window_open(s, p));
-        let cut = klass.filter(|_| cls != "land").map_or(1.0, |k| class_cut(s, p.lender, k).0);
+        let cut = klass.filter(|_| cls != "land").map_or(1.0, |k| class_cut(s, p.lender, k).0) * value_kept(s, p);
         let raw = |m: &crate::state::JsMap<crate::state::JsNum>, k: &str| m.get(k).map_or(NONE, |v| v.0.to_bits());
         let n = f64::to_bits;
         let key: Key = [open as u64, n(attach), n(px.fund.0), n(px.opex.0), raw(&px.el, cls), raw(&px.el, "income"), raw(&px.cap, cls), n(appetite),
@@ -353,6 +354,16 @@ impl Sheet {
     }
 }
 
+/// How much of today's price a lender counts on lasting, 1 or less: it lends its share of what it expects the building to
+/// be worth, not of the price. When the town loses jobs the coming years' rents are written down (dealview.rs
+/// jobs_outlook, fading as buyers' own outlook does), and the value with them, over the life of the loan. In October 2008
+/// 85% of banks had tightened on property loans in three months; asked why they had on business loans, all but one of 53
+/// gave a weaker or less certain economic outlook as a reason. A good year adds nothing: no lender lends on a rise.
+/// https://www.federalreserve.gov/boarddocs/snloansurvey/200811/fullreport.pdf
+pub fn value_kept(s: &GameState, p: &Product) -> f64 {
+    let ahead = (1.0 - exp(-T::GROWTH_DECAY * max(1.0, p.term_m / 12.0))) / T::GROWTH_DECAY;
+    exp(min(0.0, super::dealview::jobs_outlook(&s.econ)) * ahead)
+}
 /// A bank with more on one class of building than it wants (45% of its loans, or a quarter over the class's share of the
 /// town) lends less on the next one, to any borrower: what is left of the loan, with the shares behind it.
 pub(super) fn class_cut(s: &GameState, lender: &str, klass: &str) -> (f64, Option<(f64, f64)>) {

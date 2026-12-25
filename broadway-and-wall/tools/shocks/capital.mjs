@@ -165,7 +165,10 @@ const pulse = (base, id) => ({
   land(c, t) { return base.land(c.slice(0, 13), t.slice(0, 13)); },
   hold(c, t) {
     const d = (i) => at(t, i, base.id, "pol") - at(c, i, base.id, "pol");
-    return { ok: Math.abs(d(PULSE_M)) >= 0.015, msg: `policy ${bp(d(PULSE_M))} at +2 years, ${bp(d(60))} at +5` };
+    // averaged like the held step's; a cut also holds if it sits on the floor, all there is where rates were low already (as land)
+    const avg = meanGap(c, t, base.id, "pol", 1, PULSE_M);
+    const low = at(t, PULSE_M, base.id, "pol") <= RATE_FLOOR / 100 + 1e-6;
+    return { ok: Math.abs(avg) >= 0.015 || low, msg: `policy ${bp(avg)} averaged over the two years${low ? ", on the floor" : ""}, ${bp(d(60))} at +5` };
   },
 });
 const ratesUp2y = pulse(ratesUp, "capital-rates-up300-2y"), ratesDown2y = pulse(ratesDown, "capital-rates-down300-2y");

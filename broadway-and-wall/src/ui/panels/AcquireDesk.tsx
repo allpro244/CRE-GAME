@@ -1,3 +1,4 @@
+import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { cashWords, closing, closingWords } from "@/ui/saleClose";
 import { approachLive, approachLastM } from "@/iface/gen/acquire";
 import { readThen, useNativeReads } from "@/state/nativeReads";
@@ -1621,7 +1622,7 @@ export function ListSection({ bbl, appraisal: january, onDone }: { bbl: string; 
   const off = [
     mode === "marketed" ? "the broker's fee" : "the off-market fee", "other selling costs",
     ...(p.loanPayoff > 0 ? [`the ${usd(p.loanPayoff)} loan`] : []),
-    ...(p.breakFee > 0 ? [`its ${usd(p.breakFee)} prepayment penalty`] : []),
+    ...(p.breakFee > 0 ? [`its ${usd(p.breakFee)} ${chargeWords(p.breakFee, fileDueOn(h))}`] : []),
     ...(p.deposits >= 1 ? [`${usd(p.deposits)} tenant deposits`] : []),
     ...(p.bills >= 1 ? [`${usd(p.bills)} unpaid bills`] : []),
     ...(p.partner + p.investors > 0 ? ["your partners' share"] : []),

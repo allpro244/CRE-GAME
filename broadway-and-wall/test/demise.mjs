@@ -1,6 +1,6 @@
 // DEMISE AND MERGE — Phase 2 of LEASING_OVERHAUL_PLAN.md.
 //
-//   pnpm engine && pnpm demise
+//   node test/demise.mjs
 //
 // (a) A tower leases up in 20–40 deals over 2.5–4 years, not whale-only.
 // (b) Demise + merge conserve area and money.
@@ -98,10 +98,10 @@ function giftTower(seed) {
     const rec = E.resolveRec(P, g, bbl);
     if (!rec || !E.isCommercial(rec) || g.holdings[bbl]) continue;
     const h = {
-      bbl, boughtM: 0, costBasis: 1, loan: null, condition: "fair",
+      bbl, boughtM: 0, costBasis: 1, loan: null, condition: "standard",
       condIdx: 0.7, tenants: [], cfHistory: [],
     };
-    E.genRentRoll(g, rec, h, false, false);
+    E.genRentRoll(g, rec, h);
     g.holdings[bbl] = h;
     gifted++;
   }
@@ -129,9 +129,10 @@ function giftTower(seed) {
 }
 
 {
+  const donor = parcels[bbls.find((b) => parcels[b].bldgArea > 0)];
   const match = E.matchBlock(
-    { class: "office", bldgArea: 120_000, floors: 10, mix: { office: 1 } },
-    { tenants: [], occ: 0 },
+    { ...donor, class: "office", bldgArea: 120_000, floors: 10, mix: { office: 1 } },
+    { bbl: donor.bbl, boughtM: 0, costBasis: 1, loan: null, condition: "good", cfHistory: [], tenants: [], occ: 0 },
     "office",
     5_000,
   );

@@ -14,19 +14,19 @@ import { fixtureEngine } from "./fixture-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
+process.env.BW_SIZE ??= "town";   // a few deeds held ten years: a smaller town plays them faster
 const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
-const { parcels, bbls } = loadCity(0, E.normalizeParcels);
+const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 
 function buySome(seed, n = 6, cash = 250_000_000) {
   const out = [];
   let g = E.firstListings(E.newGame(seed, parcels, cash), parcels, bbls);
   const errs = [];
-  for (const L of g.listings ?? []) {
+  const built = E.reading(g, () => (g.listings ?? []).filter((L) => { const rec = E.resolveRec(parcels, g, L.bbl); return rec && rec.class !== "land" && rec.bldgArea; }));
+  for (const L of built) {
     if (out.length >= n) break;
-    const rec = E.resolveRec(parcels, g, L.bbl);
-    if (!rec || rec.class === "land" || !rec.bldgArea) continue;
     if (L.ask < 2_000_000 || L.ask > 80_000_000) continue;
     const r = E.executePurchase(g, parcels, L.bbl, L.ask, "cash", false, 1);
     if (r.err) { errs.push(r.err); continue; }
@@ -42,7 +42,7 @@ function buySome(seed, n = 6, cash = 250_000_000) {
       if (!rec || rec.class === "land" || !rec.bldgArea || rec.bldgArea < 20_000) continue;
       g.holdings[bbl] = {
         bbl, boughtM: 0, costBasis: 8_000_000, loan: null,
-        condition: rec.yearBuilt < 1960 ? "worn" : "average",
+        condition: rec.yearBuilt < 1960 ? "worn" : "standard",
         condIdx: rec.yearBuilt < 1960 ? 0.45 : 0.70,
         tenants: [], cfHistory: [],
       };
@@ -59,7 +59,7 @@ function quoteBook(g, owned, label) {
   console.log(`index ${g.econ.indexRate.toFixed(2)}%  creditIdx ${(g.econ.creditIdx ?? 1).toFixed(2)}  month ${g.month}\n`);
   const counts = {};
   let n = 0;
-  for (const bbl of owned) {
+  E.reading(g, () => { for (const bbl of owned) {
     const h = g.holdings[bbl];
     const rec = E.resolveRec(parcels, g, bbl);
     const v = E.ownedHoldingValue(g, parcels, h);
@@ -71,10 +71,12 @@ function quoteBook(g, owned, label) {
     // THE SAME QUOTE THE DESK MADE: the collateral view's class, the
     // stabilised leg and the building's condition — the sheet moves with the
     // engineer's report now, so a legs call without it is a different loan.
-    const coll = E.debtCollateral(g, parcels, h, rec);
+    const coll = E.debtCollateral(g, parcels, h, rec), nw = E.netWorth(g, parcels);
     for (const q of open.slice(0, 5)) {
       // ...and the guarantor the desk read, since recourse paper prices the name
-      const raw = E.quote(g, E.productById(q.id), v, noi, coll.quoteClass, false, coll.stab, h.condition, { nw: E.netWorth(g, parcels) });
+      // ...on the basis it lends on (what was paid, inside the seasoning months) and the lease income it reads
+      const p = E.productById(q.id);
+      const raw = E.quote(g, p, E.collateralFor(p, coll), coll.noi, coll.quoteClass, false, coll.stab, h.condition, { nw }, coll.value);
       const ltvPct = v > 0 ? (q.maxProceeds / v) * 100 : 0;
       console.log(
         `  ${q.label.padEnd(22)} ${q.ratePct.toFixed(2)}%  proceeds $${(q.maxProceeds / 1e6).toFixed(2)}M  `
@@ -107,7 +109,8 @@ function quoteBook(g, owned, label) {
       counts[q.binding] = (counts[q.binding] ?? 0) + 1;
       n++;
     }
-  }
+  } });
+  if (!n) bad.push(`${label}: no desk quoted anything, so nothing was tested`);
   console.log("Binding counts");
   for (const [k, v] of Object.entries(counts)) {
     if (v) console.log(`  ${k}: ${v}  (${n ? ((v / n) * 100).toFixed(0) : 0}%)`);
@@ -121,11 +124,11 @@ console.log(`owned ${bought.bbls.length} deeds`);
 quoteBook(bought.g, bought.bbls, "Month 0 — opening credit window");
 
 let later = bought.g;
-for (let i = 0; i < 60; i++) later = E.advanceMonth(later, parcels, bbls, {});
+for (let i = 0; i < 60; i++) later = E.advanceMonth(later, parcels, bbls, adjacency);
 quoteBook(later, bought.bbls, "Month 60 — same deeds, five years on");
 
 let late = later;
-for (let i = 0; i < 60; i++) late = E.advanceMonth(late, parcels, bbls, {});
+for (let i = 0; i < 60; i++) late = E.advanceMonth(late, parcels, bbls, adjacency);
 quoteBook(late, bought.bbls, "Month 120 — same deeds, ten years on");
 
 console.log("\nIf LTV at max is far below the desk's advance rate and the DY/DSCR");

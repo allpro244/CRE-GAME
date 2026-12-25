@@ -918,9 +918,9 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
 
 /// holderAlloc.ts ERP, ALLOC_RANGE, ALLOC_REVIEW_MONTH; investors.ts RE_ALLOC.
 const ERP: f64 = 0.046;
-const ALLOC_RANGE: f64 = 0.03;
-const ALLOC_REVIEW_MONTH: f64 = 6.0;
-const RE_ALLOC: f64 = 0.108;
+pub(super) const ALLOC_RANGE: f64 = 0.03;
+pub(super) const ALLOC_REVIEW_MONTH: f64 = 6.0;
+pub(super) const RE_ALLOC: f64 = 0.108;
 
 /// holderAlloc.ts eqIndex: the liquid book's level, off the town's own economy.
 pub fn eq_index(e: &crate::state::types::Econ) -> f64 {

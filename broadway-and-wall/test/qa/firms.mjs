@@ -73,7 +73,7 @@ export default (E,{read,sync,step})=>{
     newFirms:g=>ask(g,"newFirms"),
     wouldBuy:(g,rec,price,firms)=>ask(g,"wouldBuy",rec.bbl,price,firms.map(r=>r.id)),
 
-    credibilityK(groups){const {v,k:[k0],Z}=read("credibilityK","",groups),k=k0??Infinity;return {v,k,Z,a:v/k};},
+    credibilityK(groups){const {v,k:[k0],Z}=read("credibilityK","",groups),k=k0??Infinity;return {v,k,Z};},
     credibilityFromSums(groups){const {k:[k],Z}=read("credibilityFromSums","",groups);return {k:k??Infinity,Z};},
     varianceRatioK:(s2,t2)=>read("varianceRatioK","",s2,t2)[0]??Infinity,
     credWeight:(n,k)=>read("credWeight","",n,k===Infinity?null:k),

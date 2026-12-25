@@ -122,12 +122,22 @@ function fitVitals(box: HTMLElement | null): void {
   // Last resort, below ~1050px: Book. It is a warning the Cash and Next due
   // tiles are already giving in their own numbers.
   if (row.scrollWidth > box.clientWidth) tiles.filter((t) => t.dataset.drop === "4").forEach((t) => t.classList.add("tstat-shed"));
+  fitted.set(row, row.innerHTML);
+}
+/** The bar as it was last fitted. Measuring lays the whole page out, 30 to 80 ms beside a long table, and the bar draws
+ *  several times a month with nothing new on it: it is measured again only when what it shows has changed. */
+const fitted = new WeakMap<Element, string>();
+function fitChanged(box: HTMLElement | null): void {
+  const row = box?.querySelector(".topbar-vital");
+  if (row && fitted.get(row) !== row.innerHTML) fitVitals(box);
 }
 /** Outside TopBar for the same reason as publishSize. */
 function refitVitals(box: HTMLElement | null): (() => void) | undefined {
   if (!box) return;
   const ro = new ResizeObserver(() => fitVitals(box));
   ro.observe(box);
+  // (a typeface that arrives late, or larger text in the settings, widens the readouts with not a word of them changed)
+  for (const tile of box.querySelectorAll(".topbar-vital > *")) ro.observe(tile);
   return () => ro.disconnect();
 }
 
@@ -338,7 +348,7 @@ export default function TopBar() {
      the row is wider than its box, the lowest-ranked readouts go first
      (data-drop 1, then 2, then 3) until it fits. Cheap — a handful of tiles. */
   const gameBoxRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => fitVitals(gameBoxRef.current));
+  useLayoutEffect(() => fitChanged(gameBoxRef.current));
   useEffect(() => refitVitals(gameBoxRef.current), [!!game]);
 
   // THE NET-WORTH POPOVER. Plain local state, same dismissal contract as the

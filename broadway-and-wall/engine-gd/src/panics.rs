@@ -91,7 +91,7 @@ fn in_repo(file: &str) -> String {
 
 /// Whether a call plays on the town. Not a save being opened or a new game's steps: they come before their town, which
 /// the page loads afresh for them.
-fn plays_on_town(call: &str, a: &str) -> bool { matches!(call, "month_run_held" | "month_run" | "iface_act") || call == "iface_call" && a != "prepareSaveForResume" }
+fn plays_on_town(call: &str, a: &str) -> bool { matches!(call, "month_run_held" | "month_run" | "iface_act" | "iface_acts" | "iface_many") || call == "iface_call" && a != "prepareSaveForResume" }
 fn lots() -> Option<usize> { PARCELS.with(|p| p.borrow().as_ref().map(JsMap::len)) }
 
 /// One job on this lane: its answer, or the words for its caller when it panicked ("error: the engine stopped: ...") or
@@ -100,7 +100,7 @@ pub fn job(call: &str, a: &str, f: impl FnOnce() -> String) -> Result<String, St
     if LOST.get() && plays_on_town(call, a) { return Err("error: the engine stopped: the town has to be loaded again".into()); }
     if let Some(c) = LANE.get().and_then(|l| CALLS.get(l)) {
         // the interface's calls and a new game's steps by their own names; every other `a` is a text
-        let name = if matches!(call, "iface_call" | "iface_act" | "creation_json") { a.split('\u{1}').next().unwrap_or("") } else { "" };
+        let name = if matches!(call, "iface_call" | "iface_act" | "iface_acts" | "creation_json") { a.split('\u{1}').next().unwrap_or("") } else { "" };
         let mut c = c.lock().unwrap_or_else(|e| e.into_inner());
         c.clear();
         c.push_str(call);
@@ -111,7 +111,7 @@ pub fn job(call: &str, a: &str, f: impl FnOnce() -> String) -> Result<String, St
         Ok(out) => {
             if call == "parcels_load" && !out.starts_with("error") { LOST.set(false); }
             // after a stop the page may still think its state is held
-            if matches!(call, "iface_call" | "iface_act") && out == "error: no state held" { return Err(out); }
+            if matches!(call, "iface_call" | "iface_act" | "iface_acts") && out == "error: no state held" { return Err(out); }
             Ok(out)
         }
         Err(e) => {

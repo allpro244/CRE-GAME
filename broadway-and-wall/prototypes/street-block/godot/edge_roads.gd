@@ -154,7 +154,7 @@ func work(limit_us: int) -> void:
 		if _job.is_empty() or _due.has(_job.k):
 			var k: Vector2i = _due.keys()[0] if _job.is_empty() else _job.k      # (changed again while it was at it: from the start)
 			_due.erase(k)
-			_job = {"k": k, "mb": S.W.get_script().MB.new(), "i": 0, "any": false}
+			_job = {"k": k, "mb": S.W.mesh_builder(), "i": 0, "any": false}
 		var all: Array = _by_square[_job.k]
 		while _job.i < all.size():
 			var g: Dictionary = all[_job.i]

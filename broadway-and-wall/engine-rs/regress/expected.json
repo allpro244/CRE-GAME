@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "d5fa87d1865a8428",
+  "fnv": "0c618d47a91c5afc",
   "month": 1,
   "cash": 2505701,
-  "why": "#2037: a landlord reckons from the next tenant's rent"
+  "why": "#2032: an office firm weighs a move by what it costs over staying"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "d782a12235af04c7",
+  "fnv": "0b62c68737aa666b",
   "month": 13,
   "cash": 1856760.018202153,
-  "why": "#2037: a landlord reckons from the next tenant's rent"
+  "why": "#2032: an office firm weighs a move by what it costs over staying"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "42fa2aa8845c7472",
+  "fnv": "4e0fd03603a66787",
   "month": 61,
-  "cash": 1978057.7865096012,
-  "why": "#2037: a landlord reckons from the next tenant's rent"
+  "cash": 1978057.8807033922,
+  "why": "#2032: an office firm weighs a move by what it costs over staying"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b8e517b4e6e2e9d2",
+  "fnv": "39257153d52dce45",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2037: a landlord reckons from the next tenant's rent"
+  "why": "#2032: an office firm weighs a move by what it costs over staying"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "cb2cdf2e4769bda1",
+  "fnv": "105f8f19338eea08",
   "month": 240,
-  "cash": 137933.3461257511,
-  "why": "#2037: a landlord reckons from the next tenant's rent"
+  "cash": 137935.68107791574,
+  "why": "#2032: an office firm weighs a move by what it costs over staying"
  }
 }

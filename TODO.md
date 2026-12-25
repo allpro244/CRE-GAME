@@ -223,7 +223,7 @@ Done: #823 space given back at renewal counts in the office clock; #824 build de
   - Added: a Demand column in Market, For sale.
   - Not built: the rent roll leasing plan. Auto-lease per building replaced it (`HANDOFF.md`).
 - [ ] Downtown blends into the land around it: parcel sizes, building density and streets taper off instead of stopping at a hard edge.
-- [ ] Streets look boring: medians, lane markings, crosswalks, street furniture, variety.
+- [x] (2026-12-25) Streets look boring: medians, lane markings, crosswalks, street furniture, variety. Each whole street has one character now, and asphalt no street uses is a plaza ([the round](GRAPHICS_HISTORY.md#streets-with-a-character-each-25-december-2026)). Left: side streets under 8.4 m wide have no parked cars (100 km of the Great City's 190 km of kerb), because two rows of moving cars would no longer fit.
 - [ ] Camera zoom-out: two causes fixed (the "2" key; plat preview framing). Confirm in play that it no longer happens.
 
 ## On hold

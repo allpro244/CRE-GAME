@@ -39,7 +39,11 @@ func build(P: Dictionary) -> void:
 	if OS.get_environment("LIFE_OFF") != "":
 		visible = false   # debugging: the city without its life
 		process_mode = Node.PROCESS_MODE_DISABLED
-	traffic = preload("res://traffic.gd").new()
+	# (the streets were joined up when the ground was laid: street_plan.gd)
+	var st = get_parent().streets if get_parent() != null and "streets" in get_parent() else null
+	traffic = st.plan.take_network() if st != null and st.plan != null else null
+	if traffic == null:
+		traffic = preload("res://traffic.gd").new()
 	add_child(traffic)
 	traffic.build(P)
 	tl.append("streets %d" % (Time.get_ticks_msec() - t0))

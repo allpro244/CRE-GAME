@@ -7566,6 +7566,7 @@ func _plan_props() -> void:
 	bt["kitload"] = _since(tk)
 	await breathe("kit")
 	prop_meshes["lamp"] = _load_prop("res://props/street_lamp_01/street_lamp_01.gltf")
+	prop_meshes["lamp_tall"] = _load_prop("res://props/street_kit/lamp_tall.glb")
 	prop_meshes["ac"] = _load_prop("res://props/exterior_aircon_unit/exterior_aircon_unit.gltf")
 	# the payload's trees (parks, squares) are placed by streets.gd with the game-weight kit tree
 	# lamps every 24 m along the kerbs, on the lots' side
@@ -7578,6 +7579,7 @@ func _plan_props() -> void:
 		cents[key].append(c)
 	for line in P["lines"].get("curb", []):
 		var acc := 12.0
+		var tall_n := 0
 		for i in line.size() - 1:
 			var a := Vector2(line[i][0], line[i][1])
 			var b := Vector2(line[i + 1][0], line[i + 1][1])
@@ -7602,7 +7604,12 @@ func _plan_props() -> void:
 				var q := p + side * 0.55
 				# --- streets (step 3): no lamp in front of a door or a stoop, or under a sidewalk shed
 				if streets == null or not (streets.near_door(q) or streets.in_shed(q, 0.6)):
-					_add_prop("lamp", g3(q.x, q.y, KERB_H), atan2(side.x, side.y) + PI)
+					if streets != null and not prop_meshes["lamp_tall"].is_empty() and streets.tall_lamp(q, t):
+						# (twice as high, so every other one does)
+						tall_n += 1
+						if tall_n % 2 == 1: _add_prop("lamp_tall", g3(q.x, q.y, KERB_H), atan2(side.x, side.y))
+					else:
+						_add_prop("lamp", g3(q.x, q.y, KERB_H), atan2(side.x, side.y) + PI)
 				s += 24.0
 			acc = s - L
 		await breathe("lamps")

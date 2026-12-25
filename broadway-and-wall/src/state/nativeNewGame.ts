@@ -9,6 +9,7 @@ import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { nativeEngine } from "@/godot/engineClient";
 import { decodeNativeState } from "@/iface/runtime";
+import { nativeHeld, nativeLaneTown, type EngineCall } from "@/state/nativeMonth";
 
 export function nativeNewGameOn(): boolean {
   if (typeof window === "undefined" || !nativeEngine.ready()) return false;
@@ -32,22 +33,26 @@ export async function setupRead<T>(name: "generateFirmName" | "competitorOpening
   return JSON.parse(value) as T;
 }
 
-/** newGame(runSeed, parcels, money, setup, where) then firstListings, in the native engine; null when it cannot. */
-export async function nativeNewGame(parcels: ParcelTable, runSeed: number, money: number, setup: unknown, where: { citySize?: string; cityLots?: number }): Promise<GameState | null> {
+/**
+ * newGame(runSeed, parcels, money, setup, where) then firstListings, in the native engine, which holds the town and the
+ * game from then on; null when it cannot.
+ */
+export async function nativeNewGame(parcels: ParcelTable, adjacency: Record<string, string[]> | null, runSeed: number, money: number, setup: unknown, where: { citySize?: string; cityLots?: number }): Promise<GameState | null> {
   try {
-    const call = (c: string, a: string, b = "") => nativeEngine.call(c, a, b);
-    // both sent at once: the engine takes its calls in order, so it need not wait for the page between them
-    const [loaded, opened] = await Promise.all([
-      call("parcels_load", JSON.stringify(parcels)),
-      call("creation_json", `newGame\u0001${JSON.stringify([runSeed, money, setup ?? null, where ?? null, true])}`, "null"),
+    const call: EngineCall = (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read);
+    nativeHeld.set(null);
+    const mine = nativeHeld.revision();
+    // all sent at once: the engine takes its calls in order, so it need not wait for the page between them
+    const [, dealt] = await Promise.all([
+      nativeLaneTown(parcels, adjacency, 0, call),
+      call("state_deal", JSON.stringify([runSeed, money, setup ?? null, where ?? null])),
     ]);
-    if (loaded.startsWith("error")) throw new Error(loaded);
-    const [, made] = split(opened);
-    const [state] = split(await call("creation_json", "firstListings\u0001[]", JSON.parse(made) as string));
-    // a state back from Rust is a save read back (iface/runtime.ts landed)
-    return decodeNativeState(state);
+    if (dealt.startsWith("error: ")) throw new Error(dealt.slice(7));
+    const game = decodeNativeState(dealt);
+    if (nativeHeld.revision() === mine) nativeHeld.set(game);
+    return game;
   } catch (e) {
-    console.warn(`The native engine could not deal the game; dealing it on the page instead. ${String((e as Error)?.message ?? e).slice(0, 120)}`);
+    console.warn(`The native engine could not deal the game. ${String((e as Error)?.message ?? e).slice(0, 120)}`);
     return null;
   }
 }

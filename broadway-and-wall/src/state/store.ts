@@ -48,14 +48,14 @@ import type { GoalId } from "@/shared/types/engine/goals";
 import type { GameSetup } from "@/shared/engineTypes";
 import { isIronman } from "@/shared/setup";
 import { prepareResume } from "@/state/nativeLoad";
-import { loadGame, loadSave, saveGame, listSaves, deleteSave, keepTownBeside, type SaveMeta } from "@/state/saves";
-import { keepOf, keepTown, sameLots, townOf, type TownKeep } from "@/state/townKeep";
-import { REGION_SAVE_REFUSAL } from "@/shared/save";
+import { loadSave, saveGame, listSaves, deleteSave, keepTownBeside, hasCuts, peekSave, saveRecord, type SaveMeta, type SaveTown } from "@/state/saves";
+import { keepOf, keepTown, lotsChanged, sameLots, townOf, type TownKeep } from "@/state/townKeep";
+import { REGION_SAVE_REFUSAL, versionRefusal } from "@/shared/save";
 import { autosaveEvery } from "@/state/autosave";
 import { currentCity, currentSeed, setSeed, rerollCity, setCity, currentSize, setSize, currentDev, setDev, currentCash0, setCash0 } from "@/state/city";
 import { cityList, cityName, CITY_PLAN, type GeneratedCity } from "@/citygen/index.mjs";
 import { siteGeometry, applySplitFeatures } from "@/shared/lotsplitGeom";
-import { cutTownOffThread } from "@/state/townClient";
+import { cutTownAhead, cutTownOffThread, townAhead } from "@/state/townClient";
 import { cityUp, offerCity, riseNow, setRise } from "@/state/cityRise";
 import { nativeNewGame, nativeNewGameOn, setupRead } from "@/state/nativeNewGame";
 import type { TownRequest } from "@/state/townWorker";
@@ -135,6 +135,8 @@ export interface Resume {
   month: number;
   cash: number;
   savedAt: number;
+  /** What else its town is cut from, where the save's record says (state/saves.ts SaveTown). */
+  town?: SaveTown;
   /** The run plays under ironman save rules (engine/setup.ts). */
   ironman?: boolean;
   /** The game has ended: nothing to go on with, only its result to read. */
@@ -1028,8 +1030,10 @@ async function cutsHere(s: GameState, parcels: ParcelTable, bbls: string[] = [])
   try { return await nativeRestoreCuts(s, parcels, bbls, (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read)); }
   catch (e) { console.warn("The native engine could not cut the save's lots:", String((e as Error)?.message ?? e)); return []; }
 }
+const townAsked = (island: string, seed: number, size: string, dev: string, plan?: number, parks?: string, streets?: string, maths?: Uint8Array): TownRequest =>
+  ({ island, seed, size, dev, plan, parks: parks === "medium" ? undefined : parks, streets: streets === "natural" ? streets : undefined, maths });
 async function buildTown(island: string, seed: number, size: string, dev: string, plan?: number, deal?: TownRequest["deal"], parks?: string, streets?: string, maths?: Uint8Array) {
-  const req = { island, seed, size, dev, plan, parks: parks === "medium" ? undefined : parks, streets: streets === "natural" ? streets : undefined, maths };
+  const req = townAsked(island, seed, size, dev, plan, parks, streets, maths);
   // the town in the worker (normalised there, in place: the table is built.parcels); the opening market is dealt by
   // the desktop's native engine (state/nativeNewGame.ts), the only engine there is
   const { built } = await cutTownOffThread(req);
@@ -1038,7 +1042,7 @@ async function buildTown(island: string, seed: number, size: string, dev: string
   if (!deal) return { built, parcels, game: undefined };
   if (!nativeNewGameOn()) throw new Error("no engine: a new game is dealt by the desktop app's native engine");
   // the engine deals the opening while Godot puts the town up: neither needs the other until both are done
-  const dealing = nativeNewGame(parcels, deal.runSeed, deal.money, deal.setup, { citySize: size, cityLots: Object.keys(parcels).length });
+  const dealing = nativeNewGame(parcels, built.adjacency as Adjacency, deal.runSeed, deal.money, deal.setup, { citySize: size, cityLots: Object.keys(parcels).length });
   offerCity(built);
   const game = await dealing;
   if (!game) throw new Error("the native engine could not deal the game");
@@ -3236,8 +3240,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
 
   loadFrom: async (slot) => {
     if (isIronman(get().game)) { toast(IRONMAN_MSG, "err"); return; }
-    const hasCuts = (g: GameState | null | undefined) => !!g && (!!g.cutOrder?.length
-      || (g.splits ?? []).some((sp) => sp.done));
     // a month or a decision already out lands first, in the campaign it was made in
     await settled();
     if (simBusy()) { toast(HOLD_MSG, "err"); return; }
@@ -3245,41 +3247,35 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     opening = true;
     try {
       const { parcels } = get();
-      const read = await loadSave(slot), raw = read?.state;
-      if (!raw || !parcels) { toast("That save could not be opened.", "err"); return; }
-      const prepared = await prepareResume(raw);
-      if (!prepared.ok) {
-        toast(prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : `That save cannot be opened: ${prepared.reason}.`, "err");
-        return;
-      }
-      const saved = prepared.state;
-
       // A SAVE CARRIES ITS OWN TOWN.
       //
       // Rebuild the town it was played in when the seed (or island) does not
-      // match what is live — same reload choreography as Continue.
-      const savedSeed = saved.citySeed;
-      const savedIsland = saved.cityIsland ?? currentCity();
-      const here = get().game?.citySeed ?? currentSeed();
-      const hereIsland = get().game?.cityIsland ?? currentCity();
-      if (
-        (savedSeed !== undefined && savedSeed !== here)
-        || savedIsland !== hereIsland
-        || saved.citySize !== get().game?.citySize
-        || saved.cityDev !== get().game?.cityDev
+      // match what is live, by the same reload as Continue. Its record
+      // says which town that is: the save is read once, by whichever opens it.
+      const peek = await peekSave(slot), of = (await saveRecord(slot))?.town, game = get().game;
+      if (!peek || !parcels) { toast("That save could not be opened.", "err"); return; }
+      if (of?.island === "region") { toast(REGION_SAVE_REFUSAL, "err"); return; }
+      const old = of && versionRefusal(of.v);
+      if (old) { toast(`That save cannot be opened: ${old}.`, "err"); return; }
+      const hereSeed = game?.citySeed ?? currentSeed(), hereIsland = game?.cityIsland ?? currentCity();
+      if (of && (
+        of.seed !== hereSeed >>> 0
+        || (of.island ?? currentCity()) !== hereIsland
+        || of.size !== game?.citySize
+        || of.dev !== game?.cityDev
         // A missing plan needs independent recovery, even on the same seed.
-        || saved.cityPlan === undefined || saved.cityPlan !== get().game?.cityPlan
+        || of.plan === undefined || of.plan !== game?.cityPlan
         // and so is the same seed with more or fewer parks
-        || (saved.cityParks ?? "medium") !== (get().game?.cityParks ?? "medium")
+        || (of.parks ?? "medium") !== (game?.cityParks ?? "medium")
         // and the same seed under the other street generator
-        || (saved.cityStreets ?? "classic") !== (get().game?.cityStreets ?? "classic")
+        || (of.streets ?? "classic") !== (game?.cityStreets ?? "classic")
         // and the live table holds this game's cut lots (splits):
         // loaded over it, a save from earlier in the run would walk lots its splits have not
         // cut yet, and in another order. A rebuilt town has exactly the save's.
-        || hasCuts(saved) || hasCuts(get().game)
+        || of.cuts || hasCuts(game)
         // and the town on screen is not lot for lot the one the save kept
-        || !sameLots(read.town, townOf(saved))
-      ) {
+        || (game && !sameLots(peek.town, townOf(game)))
+      )) {
         toast(`Loading ${slotName(slot)}. Rebuilding its city first.`);
         try {
           sessionStorage.setItem(RESUME_FLAG, "1");
@@ -3288,6 +3284,14 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         location.reload();
         return;
       }
+      const raw = (await loadSave(slot))?.state;
+      if (!raw) { toast("That save could not be opened.", "err"); return; }
+      const prepared = await prepareResume(raw);
+      if (!prepared.ok) {
+        toast(prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : `That save cannot be opened: ${prepared.reason}.`, "err");
+        return;
+      }
+      const saved = prepared.state;
       if (!fitsTown(saved, parcels)) { toast("That save is from another city and cannot be loaded here.", "err"); return; }
       // The digest snapshot belongs to the campaign that was live before the
       // load — a waterfall diffed across two campaigns would be fiction. The
@@ -3442,11 +3446,18 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!r) return;
     setRise(null);
     set({ phase: "generating", building: islandName(r.island, r.seed), loadError: null, townOdd: null });
+    cutFor(r);   // (cut by now, where the menu offered this game)
+    const run = ++runs;
     await painted();
     try {
       // (a game handed over by the engine has its town in its last save)
       const read = await loadSave(r.slot), raw = r.state ?? read?.state;
       const keep = !r.state || read?.state.seed === r.state.seed ? read?.town : undefined;
+      // Godot puts the town up while the engine opens the save: the town is known, unless the game has cut its lots or it
+      // came out another way
+      if (raw && !hasCuts(raw)) void townAhead()?.then(({ built }) => {
+        if (run === runs && get().phase === "generating" && built?.lotPrints && keep && !lotsChanged(keep.lots, built.lotPrints, Object.keys(built.parcels))) offerCity(built);
+      });
       const prepared = r.state ? { ok: true as const, state: r.state } : raw ? await prepareResume(raw) : null;
       if (!prepared?.ok) {
         set({ phase: "menu", building: null });
@@ -3540,10 +3551,18 @@ export async function fetchGzJson(url: string) {
  * from the newest autosave or named snapshot.
  */
 async function resumeFromSlot(slot: string): Promise<Resume | null> {
-  const raw = await loadGame(slot);
-  // a peek at its town only (the save as stored): the load itself resumes it (prepareResume)
-  return raw && resumeOf(raw, slot);
+  // its town and month as the saves list has them, with the save unread: the load itself reads it, once
+  const m = await saveRecord(slot), t = m?.town;
+  return m && t ? {
+    slot, island: t.island ?? currentCity(), seed: t.seed, size: t.size ?? currentSize(), dev: t.dev ?? currentDev(),
+    month: m.month, cash: m.cash, savedAt: m.savedAt, town: t,
+    ...(m.ironman ? { ironman: true } : {}), ...(m.over ? { over: true } : {}),
+  } : null;
 }
+/** The games gone on with so far: what one of them started is not for the next. */
+let runs = 0;
+/** The town of a save the player may go on with is cut while they read the menu (townClient.ts). */
+const cutFor = (r: Resume | null) => cutTownAhead(r?.town ? townAsked(r.island, r.seed, r.size, r.dev, r.town.plan ?? 1, r.town.parks, r.town.streets) : null);
 /** What Continue asks for, to go on with `g`. */
 export function resumeOf(g: GameState, slot: string): Resume | null {
   if (typeof g !== "object" || g.citySeed === undefined) return null;
@@ -3577,11 +3596,10 @@ export async function bootMenu() {
     for (const m of latest) {
       const r = await resumeFromSlot(m.slot);
       if (!r) continue;
-      resume = { ...r, savedAt: m.savedAt };
+      resume = r;
       break;
     }
   } catch { /* no save store: there is nothing to continue, and that is fine */ }
-  useStore.setState({ resume, phase: "menu" });
 
   // LOADING A NAMED SAVE FROM ANOTHER TOWN COMES BACK THROUGH HERE.
   // `loadFrom` stashes the slot and reloads so the town can rebuild cleanly.
@@ -3593,6 +3611,9 @@ export async function bootMenu() {
     if (asked) sessionStorage.removeItem(RESUME_FLAG);
     if (askedSlot) sessionStorage.removeItem(RESUME_SLOT);
   } catch { /* private mode: the menu is the honest place to land */ }
+  // (with a save already asked for, nothing is cut for another)
+  if (!asked) cutFor(resume);
+  useStore.setState({ resume, phase: "menu" });
   if (asked && askedSlot) {
     const r = await resumeFromSlot(askedSlot);
     if (r) {

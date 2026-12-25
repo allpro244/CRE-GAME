@@ -1,0 +1,158 @@
+//! ONE VALUE AND ONE CONDITION. A job on a building adds no more to its value than it costs, on the day it is ordered; a
+//! firm's building has one condition, and the grade it is shown at is that condition's; a listing is asked at what stands
+//! on the lot; an offer under a firm's own cash is refused like any other; and a building you inherit pays you nothing
+//! before the game opens.
+#![cfg(feature = "typed-state")]
+
+use engine_rs::actions;
+use engine_rs::month::{appraise, holding, land, listings, lots, mark, parts, tables as T, value, with_held};
+use engine_rs::state::types::{AssetClass, GameState, ParcelRecord};
+use engine_rs::state::JsNum;
+use serde_json::{json, Value};
+use std::io::Read;
+
+fn inflate(data: &[u8]) -> String {
+    let mut s = String::new();
+    flate2::read::GzDecoder::new(data).read_to_string(&mut s).unwrap();
+    s
+}
+fn tables() -> String {
+    let table = inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"));
+    assert!(engine_rs::parcels_load(&table).parse::<usize>().unwrap() > 0);
+    assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
+    table
+}
+/// The saved town in its tenth year.
+fn town() {
+    tables();
+    assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m120.state.json.gz"))), "");
+}
+fn look<R>(f: impl FnOnce(&mut GameState) -> R) -> R { with_held(|s| Ok(f(s))).unwrap() }
+fn buildings(s: &GameState) -> Vec<ParcelRecord> {
+    lots::with_parcels(|p| {
+        let mut sn = lots::TownSnap::new(s, p);
+        p.0.iter().filter_map(|(b, _)| lots::resolve_rec(p, s, &mut sn, b)).filter(|r| r.class != AssetClass::Land && r.bldgArea.0 > 1500.0 && s.developments.get(&r.bbl).is_none()).collect()
+    })
+}
+
+#[cfg_attr(test, test)]
+fn a_job_adds_no_more_than_it_costs() {
+    town();
+    look(|s| {
+        let mk = land::market_of(&s.econ);
+        let lp = value::LandPx::new(&s.econ, mk.as_ref());
+        let m = s.month.0;
+        let all = buildings(s);
+        let (mut read, mut paid_back) = (0, 0);
+        for rec in all.iter().step_by((all.len() / 80).max(1)) {
+            for q in [0.25, 0.4, 0.51, 0.53, 0.65, 0.8] {
+                if q > engine_rs::month::rent::cond_ceiling(rec, m) { continue; }
+                let d = holding::Disclosure { roll: Some(&[]), occ: Some(0.9), cond: Some(holding::cond_grade(q)), cond_idx: Some(q), res_rent_psf: Some(20.0) };
+                let mark = |job: Option<&'static str>| {
+                    let mut v = holding::as_if_owned(s, &rec.bbl, 1e6, &d, rec);
+                    (v.assessed, v.parts, v.program) = (Some(1e6), Some([q; 4]), job);
+                    appraise::holding_value_parts(&lp, rec, &s.econ, &v, Some(m)).value
+                };
+                let was = mark(None);
+                for (i, &(id, psf, _)) in T::PROGRAMS.iter().enumerate() {
+                    if q >= parts::part_new(rec, m, i) - 0.005 { continue; }
+                    let bill = engine_rs::month::dealview::program_area(rec, id) * psf * engine_rs::month::dealview::spec_cost_mult(parts::part_spec(rec, i)) * s.econ.costIdx.0;
+                    let gain = mark(Some(id)) - was;
+                    assert!(gain <= bill + 0.005 * was + 1.0, "{} at {q}: {bill} of {id} adds {gain} to {was}", rec.address);
+                    read += 1;
+                    if gain >= bill * 0.99 { paid_back += 1; }
+                }
+            }
+        }
+        println!("{read} jobs priced, {paid_back} worth their bill");
+        assert!(read > 300 && paid_back > 20);
+    });
+}
+
+#[cfg_attr(test, test)]
+fn a_firms_building_has_one_condition() {
+    town();
+    look(|s| {
+        let mut n = 0;
+        for rec in buildings(s) {
+            let Some(r) = s.rivals.iter().find(|r| r.failedM.is_none() && r.bbls.contains(&rec.bbl)) else { continue };
+            let q = mark::deed_cond_idx(s, r, &rec);
+            let grade = mark::asset_grade(s, r, &rec);
+            assert_eq!(grade, holding::cond_grade(q), "{}", rec.address);
+            assert_eq!(grade, engine_rs::month::flats::grade_of(s, &rec));
+            // what the deed conveys on, asked by its grade or by nothing, and what a buyer takes it at
+            for g in [None, Some(grade)] { assert_eq!(appraise::conveyed_vessel(s, &rec, false, g).cond_idx, Some(q.max(0.30)), "{}", rec.address); }
+            assert_eq!(engine_rs::month::buying::conveyed_cond_idx(s, &rec), holding::disclosure_for(s, &rec.bbl).and_then(|d| d.cond_idx).unwrap_or(q));
+            n += 1;
+        }
+        println!("{n} firms' buildings");
+        assert!(n > 50);
+    });
+}
+
+#[cfg_attr(test, test)]
+fn a_listing_is_asked_at_what_stands_there() {
+    town();
+    look(|s| {
+        let (i, rec) = {
+            let all = buildings(s);
+            s.listings.iter().enumerate().filter(|(_, l)| l.cond.is_some() && l.halfBuilt.is_none()).find_map(|(i, l)| Some((i, all.iter().find(|r| r.bbl == l.bbl && s.built.get(&r.bbl).is_none())?.clone()))).expect("a listed building")
+        };
+        let was = s.listings[i].ask.0;
+        s.built.set(&rec.bbl, serde_json::from_value(json!({ "class": "land", "bldgArea": 0, "floors": 0, "yearBuilt": 0 })).expect("a cleared lot"));
+        engine_rs::month::heldviews::new_hold();
+        lots::with_parcels(|p| listings::reprice_tape(s, p));
+        let lot = lots::with_parcels(|p| { let mut sn = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut sn, &rec.bbl) }).unwrap();
+        assert!(!(lot.bldgArea.0 > 0.0));
+        let l = s.listings.iter().find(|l| l.bbl == rec.bbl).expect("still for sale");
+        let mk = land::market_of(&s.econ);
+        let worth = value::LandPx::new(&s.econ, mk.as_ref()).value(&lot);
+        println!("{}: asked {was} with its building, {} without, the lot worth {worth}", rec.address, l.ask.0);
+        assert!(l.cond.is_none() && l.roll.is_none() && l.occ.is_none());
+        assert!(l.ask.0 >= worth * 0.95 - 1000.0 && l.ask.0 <= worth * 2.0 + 1000.0);
+    });
+}
+
+#[cfg_attr(test, test)]
+fn an_offer_under_a_firms_cash_is_refused() {
+    town();
+    let firm = look(|s| {
+        s.cash = JsNum(1e9);
+        let i = s.rivals.iter().position(|r| r.failedM.is_none() && r.bbls.len() >= 2 && r.debt.0 == 0.0 || r.failedM.is_none() && r.bbls.len() >= 4).expect("a firm");
+        s.rivals[i].cash = JsNum(s.rivals[i].debt.0 + 50e6);
+        s.rivals[i].id.clone()
+    });
+    let act = |name: &str, args: Value| actions::act_held(name, &args.to_string()).unwrap();
+    let out = act("offerTakePrivate", json!([firm, 20e6, "cash"]));
+    let head: Value = serde_json::from_str(out.split('\u{1}').next().unwrap()).unwrap();
+    println!("{head}");
+    assert!(head["err"].is_null(), "{head}");
+    look(|s| {
+        assert!(s.takePrivate.as_ref().and_then(|t| t.cool.as_ref()).and_then(|c| c.get(&firm)).is_some_and(|m| m.0 > s.month.0), "the board remembers");
+        assert!(s.rivals.iter().any(|r| r.id == firm && r.failedM.is_none()));
+    });
+}
+
+#[cfg_attr(test, test)]
+fn an_inherited_building_pays_from_the_day_it_is_yours() {
+    let n = serde_json::from_str::<Value>(&tables()).unwrap().as_object().unwrap().len();
+    for seed in [73303, 4242] {
+        let made = engine_rs::creation_json("newGame", &format!(r#"[{seed},5000000,{{"inherit":3,"home":"middle"}},{{"citySize":"city","cityLots":{n}}},true]"#), "null");
+        let st: String = serde_json::from_str(made.split_once('\u{1}').expect(&made).1).unwrap();
+        let cash = serde_json::from_str::<Value>(&st).unwrap()["cash"].as_f64().unwrap();
+        let open = engine_rs::creation_json("firstListings", "[]", &st);
+        let g: Value = serde_json::from_str(open.split_once('\u{1}').expect(&open).0).unwrap();
+        assert_eq!(g["holdings"].as_object().unwrap().len(), 3);
+        assert_eq!(g["cash"].as_f64().unwrap(), cash, "seed {seed}");
+        for y in ["books", "pnl"] { for b in g[y].as_array().into_iter().flatten() { assert!(b.get("y").or(b.get("yr")).and_then(Value::as_f64).is_none_or(|y| y >= 0.0), "seed {seed}: {b}"); } }
+    }
+}
+
+#[cfg(not(test))]
+fn main() {
+    a_job_adds_no_more_than_it_costs();
+    a_firms_building_has_one_condition();
+    a_listing_is_asked_at_what_stands_there();
+    an_offer_under_a_firms_cash_is_refused();
+    an_inherited_building_pays_from_the_day_it_is_yours();
+}

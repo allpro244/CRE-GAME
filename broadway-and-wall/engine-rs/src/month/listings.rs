@@ -768,10 +768,8 @@ fn holder_works(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::Tow
         if holder.id != h.id { return; }
         let Some(best) = holder_keep_plan(s, &holder, rec, &view, bbl) else { return };
         if best.plan != "reposition" { return; }
-        let (q, spend, months) = firmplans::reposition_work(s, rec, view.cond_idx, view.catch_up);
-        let spend = round(spend);
-        if !(spend > 0.0) || !(q > view.cond_idx) { return; }
-        (q, spend, months)
+        let Some(w) = best.inputs.works else { return };
+        (w.cond_idx, round(w.cost), w.months)
     };
     let done = s.month.0 + max(1.0, months);
     s.deedWorks.get_or_insert_with(JsMap::new).set(bbl, crate::state::types::GameStateDeedWorksEntry { q: JsNum(q), doneM: JsNum(done), cost: JsNum(spend), holderId: h.id.clone() });
@@ -1060,8 +1058,8 @@ fn tick_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (Vec<String>, boo
 fn must_sell(distress: Option<bool>, reason: Option<ListingReason>) -> bool { distress == Some(true) && reason != Some(ListingReason::Estate) }
 /// The least an owner that must sell can take: what pays its own loan off the deed and the cost of the sale, and never
 /// more than it asks. What keeping the building would be worth to it is not a price it can hold out for, since it cannot
-/// keep it: a forced sale is one with no choice left but the price (Uniform Standards of Professional Appraisal
-/// Practice, "liquidation value": the seller is under extreme compulsion to sell).
+/// keep it (The Dictionary of Real Estate Appraisal, Appraisal Institute, "liquidation value": the seller is under
+/// extreme compulsion to sell).
 fn must_sell_floor(s: &GameState, bbl: &str, ask: f64) -> f64 {
     let owed = s.streetLoans.as_ref().and_then(|l| l.get(bbl)).map_or(0.0, |x| x.balance.0 + super::holderfloor::street_prepay_penalty(x, s.month.0, &s.econ));
     crate::jsnum::min(ask, round(owed / (1.0 - firmplans::street_sale_cost(1_000_000.0, s) / 1_000_000.0) / 1000.0) * 1000.0)

@@ -85,10 +85,10 @@ pub fn remaining_capex(rec: &ParcelRecord, cond_idx: f64, cost_idx: f64, month: 
     cost
 }
 
-/// Replacements on a building, and where they leave it: its condition, and the bill.
+/// Replacements on a building, and where they leave it: its condition, the bill, and the months they take one after another.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Works { pub cond_idx: f64, pub cost: f64, pub due_done: bool }
-/// The sets of jobs a building's four parts allow, the best kept first (works_on).
+pub struct Works { pub cond_idx: f64, pub cost: f64, pub months: f64, pub due_done: bool }
+/// The sets of jobs a building's four parts allow, and how many there are (works_on).
 pub type WorkSets = ([Works; 15], usize);
 /// THE REPLACEMENTS WORTH ASKING ABOUT ON A BUILDING: every set of its four parts, each part at the price an owner pays
 /// for the job (actions/dev.rs start_program) and left as that job leaves it, from the set that lifts its condition most
@@ -100,9 +100,9 @@ pub fn works_on(rec: &ParcelRecord, idx: f64, cost_idx: f64, month: f64, parts: 
     let mut out = [Works::default(); 15];
     if !(rec.bldgArea.0 > 0.0) { return (out, 0); }
     let due_to = min(T::CATCHUP_TO, rent::cond_ceiling(rec, month));
-    let mut jobs = [(0.0, 0.0, false); 4];
+    let mut jobs = [(0.0, 0.0, false, 0.0); 4];
     let (mut n, mut due) = (0, 0);
-    for &(id, cost_psf, _) in T::PROGRAMS {
+    for &(id, cost_psf, months) in T::PROGRAMS {
         if funded == Some(id) { continue; }
         let i = match id { "roof" => 0, "facade" => 1, "systems" => 2, _ => 3 };
         let now = parts.map_or(idx, |p| p[i]);
@@ -110,16 +110,16 @@ pub fn works_on(rec: &ParcelRecord, idx: f64, cost_idx: f64, month: f64, parts: 
         // (a part in new condition is not replaced: start_program refuses it)
         if now >= new - 0.005 { continue; }
         let w = tab(T::PART_WEIGHT, super::parts::PART_IDS[i]).unwrap_or(0.0);
-        jobs[n] = (w * (new - now), program_area(rec, id) * cost_psf * spec_cost_mult(part_spec(rec, id)) * cost_idx, now < due_to);
+        jobs[n] = (w * (new - now), program_area(rec, id) * cost_psf * spec_cost_mult(part_spec(rec, id)) * cost_idx, now < due_to, months);
         due += (now < due_to) as usize;
         n += 1;
     }
     let mut all = [Works::default(); 15];
     let sets = (1usize << n) - 1;
     for (k, o) in all.iter_mut().enumerate().take(sets) {
-        let (mut q, mut cost, mut left) = (idx, 0.0, due);
-        for (i, j) in jobs[..n].iter().enumerate() { if (k + 1) >> i & 1 == 1 { q += j.0; cost += j.1; left -= j.2 as usize; } }
-        *o = Works { cond_idx: q, cost, due_done: due > 0 && left == 0 };
+        let (mut q, mut cost, mut left, mut months) = (idx, 0.0, due, 0.0);
+        for (i, j) in jobs[..n].iter().enumerate() { if (k + 1) >> i & 1 == 1 { q += j.0; cost += j.1; left -= j.2 as usize; months += j.3; } }
+        *o = Works { cond_idx: q, cost, months, due_done: due > 0 && left == 0 };
     }
     let all = &mut all[..sets];
     all.sort_by(|a, b| b.cond_idx.total_cmp(&a.cond_idx).then(a.cost.total_cmp(&b.cost)));
@@ -128,15 +128,18 @@ pub fn works_on(rec: &ParcelRecord, idx: f64, cost_idx: f64, month: f64, parts: 
     (out, m)
 }
 /// The better of a building left as it stands (`left`, worth `worth(&left)`) and one of `works` done, priced by `price`
-/// with its bill off. A building in better condition is worth no less before the bill, so a set is priced only where
-/// the last one priced above it, at this set's bill, would still come out ahead.
+/// with its bill off. A building in better condition is worth no less before the bill, so a set of jobs is worth at most
+/// what the last one priced (a longer list of work) is, and the money it saves on that one: a set that could not come out
+/// ahead even so is not priced. (A buyer's price moves by a little more or less than the bill it is spared, its closing
+/// costs and its loan being shares of the price: SPARED covers that.)
 pub fn best_of_works<V>(left: V, (works, n): &WorkSets, worth: impl Fn(&V) -> f64, mut price: impl FnMut(&Works) -> V) -> V {
+    const SPARED: f64 = 1.15;
     let mut best = left;
-    let mut most = f64::INFINITY;
+    let mut last: Option<(f64, f64)> = None;
     for w in &works[..*n] {
-        if most - w.cost <= worth(&best) { continue; }
+        if last.is_some_and(|(v, cost)| v + SPARED * (cost - w.cost) <= worth(&best)) { continue; }
         let v = price(w);
-        most = worth(&v) + w.cost;
+        last = Some((worth(&v), w.cost));
         if worth(&v) > worth(&best) { best = v; }
     }
     best
@@ -282,7 +285,11 @@ impl DealView {
     pub fn at_best<V>(&self, e: &Econ, worth: impl Fn(&V) -> f64, price: impl Fn(&DealView, f64) -> V) -> V {
         let left = price(self, 0.0);
         let Some(p) = &self.plant else { return left };
-        best_of_works(left, &works_on(&p.rec, self.cond_idx, e.costIdx.0, p.month, p.parts, p.funded), worth, |w| price(&self.with_works(e, p, w), w.cost))
+        best_of_works(left, &self.works(e), worth, |w| price(&self.with_works(e, p, w), w.cost))
+    }
+    /// The jobs its parts allow (works_on).
+    pub fn works(&self, e: &Econ) -> WorkSets {
+        self.plant.as_ref().map_or(([Works::default(); 15], 0), |p| works_on(&p.rec, self.cond_idx, e.costIdx.0, p.month, p.parts, p.funded))
     }
     /// The owner's income a year before property tax, its ground rent paid.
     pub fn income_pre(&self) -> f64 { self.noi_pre - self.ground.rent }

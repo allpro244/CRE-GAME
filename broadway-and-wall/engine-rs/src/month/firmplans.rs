@@ -44,6 +44,8 @@ pub struct PlanInputs {
     pub growth: f64, pub let_months: f64, pub capex: f64, pub noi: f64, pub exit_cap: Option<f64>,
     /// a scheme it would build: use and size, the margin its money needs, and its cost past the price
     pub scheme: Option<String>, pub margin: Option<f64>, pub build: Option<f64>,
+    /// the jobs on its parts a repositioning would do (dealview::works_on)
+    pub works: Option<super::dealview::Works>,
 }
 /// PlanValue.
 #[derive(Clone, Debug)]
@@ -377,18 +379,6 @@ fn label(plan: &str, s: &GameState, inp: &PlanInputs) -> String {
 
 fn has(m: &FirmMind, o: &PlanOpts, p: PlanKind) -> bool { m.r#box.plans.contains(&p) || (o.owner && p == PlanKind::Hold) }
 
-/// dev.ts programCost: a foot of building, or of roof for the roof.
-fn program_cost(rec: &ParcelRecord, s: &GameState, id: &str, cost_psf: f64) -> f64 { round(super::dealview::program_area(rec, id) * cost_psf * super::dealview::spec_cost_mult(super::dealview::part_spec(rec, id)) * s.econ.costIdx.0) }
-
-/// repositionWork: (the grade reached, the spend, the months): every part replaced.
-pub fn reposition_work(s: &GameState, rec: &ParcelRecord, cond_idx: f64, _catch_up: f64) -> (f64, f64, f64) {
-    let q = super::dealview::part_new(rec, s.month.0);
-    if !(q > cond_idx + 1e-9) { return (cond_idx, 0.0, 0.0); }
-    let (mut spend, mut months) = (0.0, 0.0);
-    for &(id, cost_psf, m) in T::PROGRAMS { spend += program_cost(rec, s, id, cost_psf); months += m; }
-    (q, spend, months)
-}
-
 // ── building on a lot ───────────────────────────────────────────────────
 
 /// plans.ts CLEAR_LET_MAX: the share of its feet a building may still have let and be taken down.
@@ -709,7 +699,7 @@ fn build_plan(s: &GameState, r: &Rival, m: &FirmMind, rec: &ParcelRecord, rr: &R
         capex: demo + if v.is_some_and(|v| v.occ > CLEAR_LET_MAX) { b.start - site } else { 0.0 },
         noi: b.noi, exit_cap: None,
         scheme: Some(format!("{}, {}k sf", if b.use_ == "multifamily" { "apartments" } else { b.use_ }, crate::fmt::number_to_string(round(b.gsf / 1000.0)))),
-        margin: Some(b.margin), build: Some(demo + b.non_land),
+        margin: Some(b.margin), build: Some(demo + b.non_land), works: None,
     };
     Some(PlanValue { plan: "redevelop", value, label: String::new(), inputs })
 }
@@ -794,7 +784,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
                     target: rr.target * 100.0,
                     basis: if m.basis == TargetBasis::LeveredIrr && !(rr.a > 0.0) { "unlevered" } else { m.basis.as_str() },
                     ltv: rr.a, rate: rr.rd * 100.0, years: n, growth: 0.0, let_months: 0.0, capex: 0.0, noi: 0.0, exit_cap: None,
-                    scheme: None, margin: None, build: None,
+                    scheme: None, margin: None, build: None, works: None,
                 };
                 out.push(PlanValue { plan: "land_bank", value: v, label: String::new(), inputs });
             }
@@ -832,7 +822,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
         basis: if m.basis == TargetBasis::LeveredIrr && !(rr.a > 0.0) { "unlevered" } else { m.basis.as_str() },
         ltv: rr.a, rate: rr.rd * 100.0, years: n,
         growth: (st.g_base + st.b0) * 100.0, let_months: st.let_y * 12.0, capex: st.upfront, noi: st.stab_pre, exit_cap,
-        scheme: None, margin: None, build: None,
+        scheme: None, margin: None, build: None, works: None,
     };
     let terminal = |cap: f64| if sells { Terminal::Sell { cap, cost: sale_cost, px: o.exit_px } } else { Terminal::Keep };
 
@@ -853,26 +843,24 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
         }
     }
 
-    // REPOSITION
+    // REPOSITION: replace the parts it pays this buyer to replace, all four or fewer (dealview::works_on), as the building's
+    // appraisal and its seller count them
     if repos {
-        let (q, spend, _) = reposition_work(s, rec, v.cond_idx, v.catch_up);
-        if q > v.cond_idx + 0.05 {
+        let best = dealview::best_of_works(None, &v.works(&s.econ), |x: &Option<(f64, PlanInputs)>| x.as_ref().map_or(0.0, |x| x.0), |w| {
+            let q = w.cond_idx;
             let stab_new = value::noi_yr(rec, &s.econ, cond_grade(q), true, Some(q));
-            if stab_new > v.stab_pre {
-                let vac0 = match (v.vac_gap, v.to_let_y) {
-                    (Some(gap), Some(_)) => min(gap, max(0.0, v.stab_pre - v.noi_pre + v.roll.as_ref().map_or(0.0, |r| r.flat_gap))),
-                    _ => 0.0,
-                };
-                let over = Over { stab_pre: Some(stab_new), vac: Some(m.edge.leaseRent.0 * vac0 * stab_new / max(1.0, v.stab_pre)) };
-                let st = stream_of(s, rec, v, g_base, b0, let_y, q, spend, &over, 1.0, inc);
-                let cap = exit_cap_of(s, seen.get_or_insert_with(|| exit_seen(s, r, v.k, years)), &m, rec, v, q, years);
-                let p = solve(&st, &rr, years, &terminal(cap), o) - ground;
-                if p > 0.0 {
-                    let inputs = inputs_of(n, &st, if sells { Some(cap * 100.0) } else { None });
-                    out.push(PlanValue { plan: "reposition", value: p, label: String::new(), inputs });
-                }
-            }
-        }
+            if !(stab_new > v.stab_pre) { return None; }
+            let vac0 = match (v.vac_gap, v.to_let_y) {
+                (Some(gap), Some(_)) => min(gap, max(0.0, v.stab_pre - v.noi_pre + v.roll.as_ref().map_or(0.0, |r| r.flat_gap))),
+                _ => 0.0,
+            };
+            let over = Over { stab_pre: Some(stab_new), vac: Some(m.edge.leaseRent.0 * vac0 * stab_new / max(1.0, v.stab_pre)) };
+            let st = stream_of(s, rec, v, g_base, b0, let_y, q, round(w.cost), &over, 1.0, inc);
+            let cap = exit_cap_of(s, seen.get_or_insert_with(|| exit_seen(s, r, v.k, years)), &m, rec, v, q, years);
+            let p = solve(&st, &rr, years, &terminal(cap), o) - ground;
+            Some((p, PlanInputs { works: Some(*w), ..inputs_of(n, &st, if sells { Some(cap * 100.0) } else { None }) }))
+        });
+        if let Some((p, inputs)) = best.filter(|x| x.0 > 0.0) { out.push(PlanValue { plan: "reposition", value: p, label: String::new(), inputs }); }
     }
 
     // CONVERT: an empty shell turned into flats (the desk's own conversion), only where the desk would let it start
@@ -896,7 +884,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
                     basis: if m.basis == TargetBasis::LeveredIrr && !(rr.a > 0.0) { "unlevered" } else { m.basis.as_str() },
                     ltv: rr.a, rate: rr.rd * 100.0, years: if m.build == BuildMode::ToSell || sells { Some(yrs) } else { None },
                     growth: 0.0, let_months: 0.0, capex: cost - save, noi: p.stab_noi, exit_cap: None,
-                    scheme: Some("apartments".to_string()), margin: Some(margin), build: None,
+                    scheme: Some("apartments".to_string()), margin: Some(margin), build: None, works: None,
                 };
                 out.push(PlanValue { plan: "convert", value, label: String::new(), inputs });
             }

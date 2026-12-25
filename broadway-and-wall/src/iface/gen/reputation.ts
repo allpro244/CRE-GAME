@@ -6,6 +6,6 @@ import { via } from "../runtime";
 
 export const bandIdx: typeof T.bandIdx = via("bandIdx", {"ret":"read","args":["json"],"none":0});
 export const nextBandNeeds: typeof T.nextBandNeeds = via("nextBandNeeds", {"ret":"read","args":["state"],"none":null});
-export const playerTerms: typeof T.playerTerms = via("playerTerms", {"ret":"read","args":["state"]});
+export const playerTerms: typeof T.playerTerms = via("playerTerms", {"ret":"read","args":["state"],"none":{"band":"Toxic","perOwn":0,"hurdles":[],"promotes":[],"devFee":0,"amFee":0,"investor":"","guarantee":false}});
 export const rankStreet: typeof T.rankStreet = via("rankStreet", {"ret":"read","args":["state"],"none":[]});
 export const reputationNow: typeof T.reputationNow = via("reputationNow", {"ret":"read","args":["state"],"none":{"score":0,"n":0,"deals":0,"rank":0,"of":0,"percentile":0,"bandNow":"Toxic","band":"Toxic","evidence":[]}});

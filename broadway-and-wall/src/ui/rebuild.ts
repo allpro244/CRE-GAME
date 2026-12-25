@@ -2,7 +2,9 @@
  * WHAT COULD REPLACE A BUILDING YOU OWN. The best building for the lot (the scheme its land price is worked out on, landRead)
  * priced by the engine's own build plan on the lot as it stands, demolition included, and against it everything that
  * goes: the building at today's value, its rent while the new one goes up, the leases bought out and the penalty for
- * repaying its loan early. The loan's balance is cash you need, not a cost: today's value is before the loan.
+ * repaying its loan early. The loan's balance is cash you need, not a cost: today's value is before the loan. In the
+ * portfolio facility the building has no loan of its own: its release price is that cash, and the part of it over the
+ * building's share of the balance is a cost.
  *
  * The plan is asked with today's value as the price of the land, and its own charge for holding land is left out: the
  * rent the standing building would have paid is that charge, counted here at what it really is.
@@ -16,6 +18,8 @@ import { landRead, ownedContractNoiYr, ownedHoldingValue, resolveRec } from "@/i
 import { devFundingNeed, planDevelopment } from "@/iface/gen/dev";
 import { buyoutQuote } from "@/iface/gen/leasing";
 import { payOffDue } from "@/iface/gen/debt";
+import { allocatedAmount, releaseCost } from "@/iface/gen/facility";
+import { FACILITY_MIN_ASSETS } from "@/shared/facility";
 import { withReadStatus } from "@/iface/runtime";
 
 export interface Rebuild {
@@ -26,13 +30,23 @@ export interface Rebuild {
   cost: number; gain: number;
   /** Value over cost with the margin a builder wants (DEV_MARGIN): 1 or more pays. */
   ratio: number;
-  payoff: number; clear: number; equity: number; cash: number;
+  payoff: number; /** Part of `payoff`: what the portfolio facility asks to let the building go. */ release: number; clear: number; equity: number; cash: number;
 }
 
 /** What the figures come to. Kept apart from the reads so a test can add them up. */
 export function rebuildSum(x: { worth: number; build: number; lease: number; today: number; rent: number; buyouts: number; penalty: number }) {
   const cost = x.build + x.lease + x.today + x.rent + x.buyouts + x.penalty;
   return { cost, gain: x.worth - cost, ratio: cost > 0 ? x.worth / (cost * (1 + DEV_MARGIN)) : 0 };
+}
+
+/** What taking a building out of the portfolio facility costs, and how much of that is over its share of the balance. The
+ *  lender keeps no facility on fewer than two buildings: the last ones go when the whole balance is repaid. */
+export function releaseOf(g: GameState, parcels: ParcelTable, bbl: string): { cash: number; over: number } {
+  const f = g.facility;
+  if (!f || !(f.balance > 0) || !f.bbls.includes(bbl)) return { cash: 0, over: 0 };
+  if (f.bbls.length <= FACILITY_MIN_ASSETS) return { cash: f.balance, over: 0 };
+  const cash = releaseCost(g, parcels, bbl);
+  return { cash, over: Math.max(0, cash - allocatedAmount(g, parcels, bbl)) };
 }
 
 /** A building that can never come down, or is not yours to take down. */
@@ -50,16 +64,17 @@ export function rebuildOf(g: GameState, parcels: ParcelTable, h: Holding): Rebui
   if (!plan || !(plan.exitYield > 0)) return null;
   const bq = buyoutQuote(g, h.bbl);
   const liens = [h.loan, h.mezz].flatMap((l) => (l && l.balance > 0 ? [payOffDue(l, g.month, g.econ)] : []));
+  const pool = releaseOf(g, parcels, h.bbl);
   const parts = {
     worth: plan.stabNoi / (plan.exitYield / 100), build: plan.basisTotal - plan.landBasis - plan.landCarry, lease: plan.leaseUpForgone ?? 0, today,
     rent: Math.max(0, ownedContractNoiYr(g, parcels, h)) * plan.months / 12,
     // the deposits handed back were the tenants' money: cash you need, not a cost
-    buyouts: (bq?.total ?? 0) - (bq?.deposits ?? 0), penalty: liens.reduce((n, l) => n + l.penalty, 0),
+    buyouts: (bq?.total ?? 0) - (bq?.deposits ?? 0), penalty: liens.reduce((n, l) => n + l.penalty, 0) + pool.over,
   };
-  const payoff = liens.reduce((n, l) => n + l.due, 0), clear = bq?.total ?? 0;
+  const payoff = liens.reduce((n, l) => n + l.due, 0) + pool.cash, clear = bq?.total ?? 0;
   // demolition is paid before the construction loan is there to share it
   const equity = devFundingNeed(plan).whole + plan.ltc * plan.demo;
-  return { bbl: h.bbl, rec, plan, use, floors: plan.floors, ...parts, ...rebuildSum(parts), payoff, clear, equity, cash: payoff + clear + equity };
+  return { bbl: h.bbl, rec, plan, use, floors: plan.floors, ...parts, ...rebuildSum(parts), payoff, release: pool.cash, clear, equity, cash: payoff + clear + equity };
 }
 
 /** Every building of yours, a few at a time (readInTurns.ts); the ones that pay a builder's margin, the largest gain first.

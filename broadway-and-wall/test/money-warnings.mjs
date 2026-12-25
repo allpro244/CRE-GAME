@@ -9,14 +9,14 @@ import { build } from "esbuild";
 const w = (globalThis.__w = {});
 const stub = (names, from) => `const w = globalThis.__w; ${names.map((n) => `export const ${n} = ${from(n)};`).join(" ")}`;
 const stubs = {
-  "@/iface/gen/debt": stub(["dscr", "ltv", "lenderValue", "nextLenderValue", "equityCureNeed", "ltvTested"], (n) => `(...a) => w.${n}(...a)`),
+  "@/iface/gen/debt": stub(["loanTestAhead"], (n) => `(...a) => w.${n}(...a)`),
   "@/iface/gen/credit": stub(["fundableNow"], (n) => `(...a) => w.${n}(...a)`),
   "@/iface/gen/facility": stub(["facilityMetrics", "facilityCureNeed"], (n) => `(...a) => w.${n}(...a)`),
   "@/iface/gen/value": stub(["ownedHoldingValue"], (n) => `(...a) => w.${n}(...a)`),
   "@/state/store": `export const useStore = { getState: () => ({}), setState() {}, subscribe() {} };`,
   "@/state/nativeReads": `export const settleReads = async (f) => f();`,
 };
-const code = (await build({ stdin: { contents: `export * from "@/state/moneyAhead"; export * from "@/state/moneyCards";`, resolveDir: ".", loader: "ts" },
+const code = (await build({ stdin: { contents: `export * from "@/state/moneyAhead"; export * from "@/state/moneyCards"; export * from "@/state/monthNews"; export { swapTaxLeft } from "@/shared/tax";`, resolveDir: ".", loader: "ts" },
   bundle: true, write: false, format: "esm", platform: "node",
   plugins: [{ name: "stubs", setup(b) {
     b.onResolve({ filter: /^@\// }, (a) => (stubs[a.path] ? { path: a.path, namespace: "stub" } : b.resolve("./src/" + a.path.slice(2), { resolveDir: process.cwd(), kind: a.kind })));
@@ -25,23 +25,19 @@ const code = (await build({ stdin: { contents: `export * from "@/state/moneyAhea
 const M = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 
 const loan = (x = {}) => ({ product: "harborFloat", balance: 700_000, minDSCR: 1.2, maxLTV: 0.8, sweep: false, originM: 0, monthlyPmt: 5000, ...x });
-const reads = (x = {}) => ({ dscr: 1.5, ltv: 0.7, need: 0, lender: 1_000_000, next: 1_000_000, have: 1_000_000, ...x });
-const at = (month, l, r, on = false, apprM = 0) => M.testAhead("b", month, l, apprM, on, reads(r));
+const read = (need, x = {}) => ({ firstM: 14, fails: { kind: "DSCR", testM: 14, need, at: 1.0, limit: 1.2, ...x } });
 
-// coverage: said from the first month it fails, in the loan's free first year too, for the first test after it
-assert.equal(at(4, loan(), { dscr: 1.5 }), null, "a loan that passes says nothing");
-assert.deepEqual(at(4, loan(), { dscr: 1.0, need: 200_000 }), { bbl: "b", kind: "DSCR", testM: 14, need: 200_000, have: 1_000_000, at: 1.0, limit: 1.2 });
-assert.equal(at(4, loan(), { dscr: 1.0, need: 20_000 }), null, "a small paydown is not worth a card");
-assert.equal(at(4, loan({ testM: 12 }), { dscr: 1.0, need: 200_000 }), null, "a test over a year off is not said yet");
-assert.equal(at(14, loan(), { dscr: 1.0, need: 200_000 }).testM, 17, "in a test's own month, the next one");
-assert.equal(at(4, loan(), { dscr: -0.2, need: 200_000 }), null, "no paydown passes a building that loses money");
+// which test comes and what it takes on its own date is the engine's (engine-rs tests/loan_tests_ahead.rs): the page adds the cash
+assert.equal(M.testAhead("b", { firstM: 14, fails: null }, 1e6), null, "a loan that passes says nothing");
+assert.equal(M.testAhead("b", null, 1e6), null, "nor one not answered yet");
+assert.equal(M.testAhead("b", read(0, { at: -0.2 }), 1e6), null, "no paydown passes a building that loses money, so none is taken");
+assert.deepEqual(M.testAhead("b", read(200_000), 1e6), { bbl: "b", kind: "DSCR", testM: 14, need: 200_000, have: 1e6, at: 1.0, limit: 1.2 });
 
-// loan to value: next January's appraisal, worked out from today's value; the test it fails in its free year waits for the end of it
-const l = at(20, loan(), { next: 800_000 }, true, 12);
-assert.equal(l.testM, 24); assert.equal(l.kind, "LTV"); assert.equal(l.need, 700_000 - 0.8 * 800_000);
-assert.equal(at(20, loan(), { next: 800_000 }, false, 12), null, "a loan with no such test");
-assert.equal(at(4, loan(), { ltv: 0.9, need: 100_000 }, true).testM, 12);
-assert.equal(at(14, loan(), { ltv: 0.9, need: 100_000 }, true).testM, 15);
+// A SMALL TEST IS LEFT OUT OF A LIST, NEVER OUT OF A SUM: raising cash took a $475K test off the page and out of the forecast
+const rich = M.testAhead("b", read(475_000), 20e6), poor = M.testAhead("b", read(475_000), 2e6);
+assert.equal(M.worthSaying(rich), false); assert.equal(M.worthSaying(poor), true);
+Object.assign(w, { loanTestAhead: () => read(475_000), fundableNow: () => 20e6, facilityMetrics: () => null, facilityCureNeed: () => 0 });
+assert.equal(M.loanTests({ month: 4, holdings: { b: { bbl: "b", loan: loan() } } }, { b: {} })[0].need, 475_000, "the sum has it");
 
 // what stops a year: first seen, the month before the test, and a contract's last month; never the same thing twice
 const addr = () => "1 Anchor Ln";
@@ -56,7 +52,7 @@ assert.equal(M.tested({ money: ["loan-test:b"] }, new Map()), undefined);
 // the same for a month only the engine holds: asked of it, and nothing is asked where nothing pays by itself
 const g = { month: 4, seed: 1, cash: 1e6, holdings: { b: { bbl: "b", apprM: 0, loan: loan() } }, talks: { c: talk } };
 const asked = [];
-const ask = async (n) => { asked.push(n); return { dscr: 1.0, ltvTested: false, equityCureNeed: 200_000, fundableNow: 1e6 }[n]; };
+const ask = async (n) => { asked.push(n); return { loanTestAhead: read(200_000), fundableNow: 1e6 }[n]; };
 assert.deepEqual([...(await M.moneyStopsHeld(g, 13, {}, ask)).keys()], ["loan-test:b", "loan-last:b"]);
 asked.length = 0;
 assert.deepEqual([...(await M.moneyStopsHeld({ ...g, noAutoCure: true }, 4, {}, ask)).keys()], ["contract-last:c"]);
@@ -71,7 +67,7 @@ assert.deepEqual(p1, { bbl: "facility", kind: "DSCR", testM: 12, need: 900_000, 
 assert.equal(M.poolTestAhead(20, pool(), weak).testM, 21, "after its first year, next month");
 assert.equal(M.poolTestAhead(4, pool(), { ...weak, dscr: 1.4 }), null, "a pool that passes says nothing");
 assert.equal(M.poolTestAhead(4, pool(), { ...weak, dscr: 1.4, ltv: 0.8 }).kind, "LTV");
-assert.equal(M.poolTestAhead(4, pool(), { ...weak, need: 20_000 }), null, "a small paydown is not worth a card");
+assert.equal(M.worthSaying(M.poolTestAhead(4, pool(), { ...weak, need: 20_000 })), false, "a small paydown is not worth a card");
 assert.equal(M.poolTestAhead(4, pool(), { ...weak, dscr: -0.1 }), null, "no paydown passes a pool that loses money");
 assert.equal(M.poolTestAhead(20, pool({ sweep: true, breachedSince: 19 }), weak), null, "one in breach has its own row");
 const gp = { month: 4, seed: 1, cash: 1e6, holdings: {}, talks: {}, facility: pool() };
@@ -100,6 +96,41 @@ assert.deepEqual(cards(4, []), [false]);
 assert.deepEqual(cards(5, ["loan-test:b"]), []);
 assert.deepEqual(cards(13, ["loan-test:b"]), [true]);
 assert.deepEqual(M.testCards({ ...g, noAutoCure: true }, [test], new Set()), []);
+
+// OUTBID, A SWAP RUN OUT AND A FUND ENDED: each has its card, however many months a quick T put between two looks
+const fund = (x = {}) => ({ raisedM: 0, size: 22.7e6, called: 2e6, distributed: 0, gpCommit: 1e6, ...x });
+const swap = { what: "209 Front St", deadlineM: 4, deferredTax: 374_000, rolledGain: 1.5e6, rolled: 0, minPrice: 3e6, replaced: 0 };
+const quiet = { ...g, talks: {}, holdings: {}, month: 2 };
+const [out1] = M.eventsBetween(M.factsOf(quiet), { ...quiet, month: 4, beaten: [{ bbl: "c", firm: "Rook", m: 3, yours: 8e5, theirs: 842_000 }, { bbl: "d", firm: "Old", m: 1, yours: 1, theirs: 2 }] });
+assert.deepEqual([out1.kind, out1.firm, out1.price], ["outbid", "Rook", 842_000]);
+const [s1, ...none] = M.eventsBetween(M.factsOf({ ...quiet, month: 3, exchanges: [swap] }), { ...quiet, month: 6, exchanges: [] });
+assert.deepEqual([s1.kind, s1.tax, s1.what, none.length], ["swap", 374_000, "209 Front St", 0]);
+assert.deepEqual(kinds({ ...quiet, month: 3, exchanges: [swap] }, { ...quiet, month: 4, exchanges: [] }), [], "completed in time: no tax, no card");
+assert.equal(M.swapTaxLeft({ deferredTax: 100_000, rolledGain: 400_000, rolled: 300_000 }), 25_000, "the part of the gain not carried over");
+const over = { raisedM: 0, closedM: 24, size: 22.7e6, called: 2e6, distributed: 1.5e6, lpDistributed: 1e6 };
+const [f1] = M.eventsBetween(M.factsOf({ ...quiet, month: 23, fund: fund() }), { ...quiet, month: 25, fund: fund({ settled: true, lpEndedM: 24, failed: true }), fundHistory: [over] });
+assert.deepEqual([f1.kind, f1.wound, f1.why, f1.lp, f1.marked], ["fund", true, "review", 1e6, true]);
+const [f2] = M.eventsBetween(M.factsOf({ ...quiet, month: 23, fund: fund() }), { ...quiet, month: 24, fund: fund({ lpEndedM: 24 }) });
+assert.deepEqual([f2.kind, f2.wound], ["fund", false], "with buildings in it, only its buying ends");
+assert.deepEqual(kinds({ ...quiet, month: 24, fund: fund({ lpEndedM: 24 }) }, { ...quiet, month: 25, fund: fund({ lpEndedM: 24 }) }), [], "said once");
+
+// a letter that ran out unanswered has a line; one a leasing team answers, a counter still out and one you signed do not
+const letter = (id, x = {}) => ({ id, bbl: "b", name: "Battery Laundromat", kind: "renewal", expiresM: 4, ...x });
+const deed = (x = {}) => ({ b: { bbl: "b", ...x } });
+const lapse = (l, h = {}) => M.lapsedLetters(M.factsOf({ ...quiet, month: 3, lois: [l] }), { ...quiet, month: 4, lois: [], holdings: deed(h) }, addr).map((n) => n.title);
+assert.deepEqual(lapse(letter(1)), ["Battery Laundromat renewal offer lapsed at 1 Anchor Ln"]);
+assert.deepEqual([lapse(letter(1), { autoLease: true }), lapse(letter(1, { awaitM: 4 })), lapse(letter(1, { expiresM: 6 }))], [[], [], []]);
+assert.deepEqual(lapse(letter(1, { referred: true }), { autoLease: true }).length, 1, "referred up, it was yours");
+const kept = { key: "x", m: 4, title: "", stay: true };
+assert.deepEqual([4, 5, 6].map((m) => M.noteShows(kept, m)), [true, true, false]);
+assert.deepEqual([4, 5].map((m) => M.noteShows({ ...kept, stay: undefined }, m)), [true, false]);
+
+// TWO MONTHS BETWEEN TWO LOOKS: a sale and a finished building of the first of them are still found
+const sold = [{ bbl: "a" }, { bbl: "f", forced: true }, { bbl: "z" }];
+assert.deepEqual(M.newExits({ exits: sold.slice(0, 1) }, { exits: sold }), [2]);
+assert.deepEqual(M.newDeliveries({ month: 3, developments: { a: {}, b: {} } }, { month: 5, holdings: { a: { deliveredM: 4 }, b: {}, c: { deliveredM: 5 } } }), ["a"]);
+M.addLines(["one", "two"]); M.saidLines(["one"]);
+assert.deepEqual(M.monthLines(), ["two"], "a line waits until a message has carried it");
 
 // January's appraisals: the buildings held in both, the largest change first
 const note = M.appraisalNote(new Map([["a", 100_000], ["b", 500_000], ["s", 9e6]]), new Map([["a", 120_000], ["b", 347_000], ["n", 1e6]]), 14, (b) => b.toUpperCase());

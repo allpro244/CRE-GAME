@@ -353,8 +353,7 @@ fn start_program_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str,
     if let Some(why) = super::consent_for(s, Some(h), super::Consent::Redevelop) { return Outcome::err(why); }
     if h.renovatingUntilM.is_some() { return Outcome::err("A renovation is already under way here."); }
     if h.program.is_some() { return Outcome::err("Other work is already under way here."); }
-    let c = h.condIdx.map_or(0.6, |v| v.0);
-    let now = h.parts.as_ref().map_or([c, c, c, c], parts::of);
+    let now = parts::parts_now(&rec, h, s.month.0);
     if g.is_none() && now[part] >= parts::part_new(&rec, s.month.0, part) - 0.005 { return Outcome::err(format!("The {} here is already in new condition.", label.to_lowercase())); }
     let cost_psf = T::PROGRAMS.iter().find(|x| x.0 == id).map(|x| (x.1, x.2)).unwrap();
     let cost = crate::jsnum::round(dealview::program_area(&rec, id) * cost_psf.0 * dealview::spec_cost_mult(g.unwrap_or_else(|| parts::part_spec(&rec, part))) * s.econ.costIdx.0);
@@ -1161,8 +1160,7 @@ fn with_part_grade(rec: &ParcelRecord, part: usize, g: f64) -> ParcelRecord {
 fn program_effect(s: &GameState, rec: &ParcelRecord, h: &Holding, id: &str, part: usize, grade: Option<f64>) -> Value {
     use crate::month::{holding, parts};
     let month = s.month.0;
-    let c = h.condIdx.map_or(0.6, |v| v.0);
-    let ps = h.parts.as_ref().map_or([c, c, c, c], parts::of);
+    let ps = parts::parts_now(rec, h, month);
     let from_part = ps[part];
     let g = grade_for(rec, part, grade);
     let to_part = match g { None => crate::jsnum::max(from_part, parts::part_new(rec, month, part)), Some(g) => parts::part_new(&with_part_grade(rec, part, g), month, part) };
@@ -1309,10 +1307,9 @@ fn step_parts(rec: &ParcelRecord, p: &mut [f64; 4], wear: f64, month: f64, kept:
         p[i] = crate::jsnum::max(0.20, crate::jsnum::min(ceil, p[i]));
     }
 }
-/// The parts a capital plan starts from: the holding's, else its condition on all four.
-fn parts0(rec: &ParcelRecord, h: &Holding) -> [f64; 4] {
-    let i0 = h.condIdx.map_or_else(|| crate::month::rent::initial_cond_idx(rec, h.boughtM.0, Some(h.condition.as_str())), |v| v.0);
-    h.parts.as_ref().map_or([i0, i0, i0, i0], crate::month::parts::of)
+/// The parts a capital plan starts from: the holding's, else what the next month will make of its condition.
+fn parts0(rec: &ParcelRecord, h: &Holding, month: f64) -> [f64; 4] {
+    crate::month::parts::parts_now(rec, h, month)
 }
 /// capplan.ts capPath: the building under a capital plan (0 Defer, 1 Maintain) year by year, and where it ends;
 /// `bump` replaces a part at a month (programRows).
@@ -1320,7 +1317,7 @@ fn cap_path(s: &GameState, rec: &ParcelRecord, h: &Holding, plan: usize, years: 
     use crate::month::{leasedesk as ld, parts};
     let mult = if plan == 0 { 0.0 } else { 1.0 };
     let repl = crate::month::value::replacement_cost(rec, &s.econ);
-    let mut p = parts0(rec, h);
+    let mut p = parts0(rec, h, s.month.0);
     let mut idx = h.condIdx.map_or_else(|| crate::month::rent::initial_cond_idx(rec, h.boughtM.0, Some(h.condition.as_str())), |v| v.0);
     let (mut out, mut total) = (Vec::new(), 0.0);
     let mut y = 0.0;
@@ -1363,7 +1360,7 @@ fn part_schedule(s: &GameState, rec: &ParcelRecord, h: &Holding, years: f64) -> 
     use crate::month::{leasedesk as ld, parts};
     let mult = if h.plan.is_some_and(|v| v.0 == 0.0) { 0.0 } else { 1.0 };
     let repl = crate::month::value::replacement_cost(rec, &s.econ);
-    let mut p = parts0(rec, h);
+    let mut p = parts0(rec, h, s.month.0);
     let running = h.program.as_ref().map(|x| x.id.clone());
     let mut rows = Vec::new();
     let mut m = 0.0;

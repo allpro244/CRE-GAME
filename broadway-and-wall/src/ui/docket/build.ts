@@ -20,8 +20,8 @@ import { cannotSign, letterRead, loiMarketPsf, signingFunds, signingWords, stran
 import { currentAskPsfYr } from "@/iface/gen/absorption";
 import { dominantUse } from "@/iface/gen/mix";
 import { ASK_GAP_BAD } from "@/ui/panels/file/read";
-import { contractLastM, loanName, loanTests, POOL, ratioOf, testLine } from "@/state/moneyAhead";
-import type { MonthNote } from "@/state/moneyCards";
+import { contractLastM, loanName, loanTests, POOL, ratioOf, testLine, worthSaying } from "@/state/moneyAhead";
+import { noteShows, type MonthNote } from "@/state/moneyCards";
 import { buyBoxSet, suggestBuyBox } from "@/iface/gen/buybox";
 import { fundableNow } from "@/iface/gen/credit";
 import { usd } from "@/ui/format";
@@ -105,7 +105,7 @@ function catForKey(key: string): DocketCat {
     head === "renewed" || head === "bank-seized" || head.startsWith("fund-") ||
     // A construction capital call is the firm's own money being demanded,
     // not a deal being negotiated — it reads as capital or it reads wrong.
-    head === "capital-call"
+    head === "capital-call" || head.startsWith("exchange")
   ) return "capital";
   if (
     head === "lease-roll" || head === "nonrenew" || head === "tenant-ask" ||
@@ -194,6 +194,8 @@ export function buildDocket(
   // FIRST LOOKS FOLD (first time player 11). Five brokers' first looks, all "this month" and all in red, pushed a
   // building's only tenant leaving off the list. Two or more are one row.
   const looks: { label: string; due?: number; attnKey: string }[] = [];
+  // WORN PARTS FOLD TOO: a firm of 17 buildings taken over put a dozen rows on the list and pushed the rest under "Show more".
+  const worn: { bbl: string; label: string; key: string }[] = [];
   const attn = attentionItems(game, parcels);
   const have = () => fundableNow(game, parcels!);
   // LETTERS FOLD BY BUILDING AND USE (playtest F4). Nine letters for the same
@@ -217,6 +219,7 @@ export function buildDocket(
     if (head === "loi" && folded.has(Number(a.key.slice(4)))) continue;
     if (head === "sweep") { sweeps.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "balloon" && a.key.endsWith(":rolls")) { rolls.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
+    if (head === "parts-due") { worn.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "early-look") { looks.push({ label: a.label, due: a.lastM, attnKey: a.key }); continue; }
     // A CONTRACT HAS A LAST MONTH (click count 1): with none on its row it sat under Notices and could be put off past
     // the closing, and the deposit went.
@@ -305,7 +308,7 @@ export function buildDocket(
   // cash. The row is up from the first month the building fails, in the loan's free first year too, for coverage and
   // for loan to value (moneyAhead.ts), and is red: it cannot be put off, because the test will not be.
   if (parcels) {
-    for (const t of loanTests(game, parcels)) {
+    for (const t of loanTests(game, parcels).filter(worthSaying)) {
       const pool = t.bbl === POOL, paid = pool ? 0 : game.holdings[t.bbl].loan!.curedPaid, key = `loan-test:${t.bbl}`;
       items.push({
         key, attnKey: key, cat: "capital", bbl: pool ? undefined : t.bbl,
@@ -316,7 +319,7 @@ export function buildDocket(
       });
     }
   }
-  for (const n of notes) if (n.m === month) items.push({ key: n.key, attnKey: n.key, cat: "capital", title: n.title, sub: n.sub });
+  for (const n of notes) if (noteShows(n, month)) items.push({ key: n.key, attnKey: n.bbl ? undefined : n.key, cat: n.bbl ? "assets" : "capital", title: n.title, sub: n.sub, bbl: n.bbl });
 
   // A TENANT WHO LEFT, FOR ONE MONTH (playtest I1). A departure at term was
   // a news line and nothing else; the deed's record keeps it (history.ts
@@ -358,6 +361,12 @@ export function buildDocket(
     }
   };
   fold(sweeps, "sweep-fold", (n) => `Cash sweep at ${n} buildings`, true);
+  if (worn.length === 1) items.push({ key: worn[0].key, cat: "assets", title: worn[0].label, attnKey: worn[0].key, bbl: worn[0].bbl });
+  else if (worn.length) items.push({
+    // (the key names the parts, so a row put off comes back when another wears out)
+    key: `parts-fold:${worn.map((w) => w.key.slice(10)).sort().join(",")}`, cat: "assets",
+    title: `Parts past due at ${worn.length} buildings`, sub: worn.map((w) => addr(w.bbl)).join(", "), bbls: worn.map((w) => w.bbl),
+  });
   fold(rolls, "rolls-fold", (n) => `${n} loans due within 12 mo, renewing automatically`, false);
 
   // (b) The watchlist the attention list does not carry yet. Attention starts
@@ -498,7 +507,7 @@ export function buildDocket(
         key,
         cat: "deals",
         title: "No buy box: brokers call about every building you can afford",
-        sub: `Suggested: ${(box.uses ?? []).map((u) => USE_WORD[u] ?? u).join(", ")}, up to ${usd(box.maxAsk ?? 0)}, going-in cap ${box.minCap ?? 0}% or more`,
+        sub: `Suggested: ${(box.uses ?? []).map((u) => USE_WORD[u] ?? u).join(", ")}, up to ${usd(box.maxAsk ?? 0)}${box.minCap ? `, going-in cap ${box.minCap}% or more` : ""}`,
         apply: { label: "Set buy box", buyBox: box },
         page: "market",
       });

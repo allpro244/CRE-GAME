@@ -17,6 +17,7 @@ export default function FirmStanding() {
   const next = nextFirmMilestone(game);
   // what investors think of you is another measure (Investors), so it is a line here and not this table's name
   const terms = playerTerms(game), rep = reputationNow(game);
+  if (!terms.investor) return null;   // not answered yet
   const pct = Math.round(fc.score * 100);
   return (
     <div className="page-section">

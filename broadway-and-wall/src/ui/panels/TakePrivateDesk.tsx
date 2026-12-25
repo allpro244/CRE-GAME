@@ -142,6 +142,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
                 <div className="tb-more">{usd(q.ask)} or more is accepted. Below it, no talks for 1 yr. Below {usd(q.ask * 0.9)}, 2 yr.</div>
               </div>
               {t && <TermsSheet game={game} t={t} asksLoans={financing === "debt"} />}
+              {t && (game.exchanges ?? []).length > 0 && <div className="tb-note">Buying a firm does not count toward your 1031 exchange. Buildings bought one by one do.</div>}
               {t && (
                 <div className="btn-row" style={{ margin: 0, alignItems: "center" }}>
                   <button className="btn btn-buy" disabled={t.short > 0 || !!t.blocked || busy} onClick={() => setConfirming(true)}>

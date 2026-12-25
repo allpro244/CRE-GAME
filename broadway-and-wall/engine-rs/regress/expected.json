@@ -10,10 +10,10 @@
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "a00f091e1235d909",
+  "fnv": "36d90b89ae808441",
   "month": 13,
   "cash": 1856760.0235704125,
-  "why": "#2043: a firm's building has one condition, over #2036"
+  "why": "#2043: a firm's building has one condition, and an owner that cannot refinance asks today's value"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",

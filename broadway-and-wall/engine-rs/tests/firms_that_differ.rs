@@ -97,7 +97,7 @@ fn a_builder_lives_to_open_its_first_building() {
     for _ in 0..36 { play(); }
     read(|s| {
         let new: Vec<&Rival> = s.rivals[n..].iter().filter(|r| r.builderProf.is_some() && r.spawnedFrom.is_none() && s.month.0 - r.bornM.0 >= 20.0).collect();
-        if new.is_empty() { return; }
+        assert!(!new.is_empty(), "no builder founded in the first 16 months");
         // (its office and one manager, for the 19 months before it can start)
         let early = new.iter().filter(|r| r.failedM.is_some_and(|m| m.0 - r.bornM.0 < 19.0)).count();
         assert!(early * 4 <= new.len(), "{early} of {} closed before they could have started", new.len());

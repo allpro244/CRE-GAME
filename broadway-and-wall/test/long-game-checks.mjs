@@ -121,7 +121,9 @@ export function numbers(g) {
       return;
     }
     if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) walk(v[i], path + "[]", `${where}[${i}]`); return; }
-    for (const k of Object.keys(v)) walk(v[k], path + "." + (ID.test(k) ? "*" : k), where + "." + k);
+    // an owner who was approached answers in its own time: that talk has no last month (iface/runtime.ts writes it back as Infinity)
+    const open = v.clock === "owner" && v.T === Infinity;
+    for (const k of Object.keys(v)) if (!(open && k === "T")) walk(v[k], path + "." + (ID.test(k) ? "*" : k), where + "." + k);
   };
   for (const k of Object.keys(g)) walk(g[k], k, k);
   return { nulls, odd, neg };

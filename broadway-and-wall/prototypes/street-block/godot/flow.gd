@@ -33,6 +33,7 @@ const LIGHT_M := 180.0              # and nearer than this the light one
 const MARGIN := 24.0                # the pools hold the cars this much further out than they draw
 const OUT := 2.2                    # cars laid out for each one life.CARS asks for: it set the share of two systems that drove some streets twice over; this keeps as many in view as they had
 const SHADOW_M := 650.0             # metres to a chunk's centre: its cars cast the sun's shadow this far
+const SHADE_TRIS := 700             # triangles of the car that throws a car's shadow nearer than that, the nearest one's too (shade_mesh)
 const SHADE_MID := 380.0            # and past this one (no car nearer than 170 m) from the coarse mesh: a sixth of the triangles, drawn again in each shadow layer
 const UNDER_M := 1300.0             # and are dark underneath this far
 const CHUNK := 300.0                # cars are drawn in chunks of the town this size: the engine culls the chunks out of view
@@ -97,7 +98,7 @@ func build(P: Dictionary, tr: Node3D, cars: float) -> void:
 		var light := _load_mesh("res://life/%s_lo.glb" % MODELS[m])
 		if light == null:
 			light = full
-		meshes.append([full, light, far_mesh(light, FAR_CELL) if light else null, far_mesh(light, COARSE_CELL) if light else null])
+		meshes.append([full, light, far_mesh(light, FAR_CELL) if light else null, far_mesh(light, COARSE_CELL) if light else null, shade_mesh(light, SHADE_TRIS) if light else null])
 		var mat := ShaderMaterial.new()
 		mat.shader = load("res://life_flow.gdshader")
 		mat.set_shader_parameter("axle", AXLE[m])
@@ -359,8 +360,10 @@ func _chunk(m: int, base: int, n: int, bounds: AABB) -> void:
 			far_sh.visibility_range_end = SHADOW_M
 			_far_shades.append(far_sh)
 			continue
-		# the sun's shadow of every car but the nearest (they cast their own), from the far mesh
-		var sh := _instance(mm, m, bounds, DETAIL_M, 1.0e9)
+		# the sun's shadow of every car, the nearest too, from a copy made for it
+		var sm: MultiMesh = World._twin(mm, meshes[m][4] if meshes[m][4] != null else meshes[m][2], buf)
+		_shade_mms.append([sm, meshes[m][4], meshes[m][2]])
+		var sh := _instance(sm, m, bounds, 0.0, 1.0e9)
 		sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		sh.visibility_range_end = SHADE_MID
 		_shades.append(sh)
@@ -370,14 +373,16 @@ func _chunk(m: int, base: int, n: int, bounds: AABB) -> void:
 		ui.visibility_range_end = UNDER_M
 
 
-# The benchmark's switch: false casts every car's shadow from the far mesh, as before.
+# The benchmark's switch: false casts every car's shadow from the far mesh (the nearest's too, which threw their own before).
 var _shades := []
 var _far_shades := []
+var _shade_mms := []                 # [the instances that cast near by, the mesh made for it, the far mesh]
 var shade_cut := true
 func set_shade_cut(on: bool) -> void:
 	shade_cut = on
 	for n in _shades: n.visibility_range_end = SHADE_MID if on else SHADOW_M
 	for n in _far_shades: n.visible = on
+	for s in _shade_mms: s[0].mesh = s[1] if on and s[1] != null else s[2]
 
 
 func _paint(rng: RandomNumberGenerator, model: String) -> Color:
@@ -508,8 +513,6 @@ func _pools() -> void:
 			var mi := _instance(mm, m, AABB(Vector3(-1e4, -5, -1e4), Vector3(2e4, 30, 2e4)), 0.0 if k == 0 else DETAIL_M, DETAIL_M if k == 0 else LIGHT_M)
 			mi.position = Vector3.ZERO
 			mi.visible = false
-			if k == 0:
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			pl["mi"] = mi
 
 
@@ -695,6 +698,43 @@ func _follow_camera() -> void:
 		m.set_shader_parameter("eye", eye)
 		m.set_shader_parameter("clock", CLOCK.now())
 	_pool()
+
+
+# The car that throws a car's shadow: its outline to a centimetre or two in `budget` triangles. A shadow layer draws every car again, and
+# drew the nearest with their 10,000; corners merged on a grid (far_mesh) make a lumpier outline out of four times as many.
+static func shade_mesh(src: Mesh, budget: int) -> Mesh:
+	var pos := PackedVector3Array()
+	var nor := PackedVector3Array()
+	var ix := PackedInt32Array()
+	var at := {}
+	for si in src.get_surface_count():
+		var a: Array = src.surface_get_arrays(si)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var map := PackedInt32Array()
+		map.resize(v.size())
+		for i in v.size():
+			var k := Vector3i((v[i] * 100.0).round())
+			if not at.has(k):
+				at[k] = pos.size()
+				pos.append(v[i]); nor.append(Vector3.ZERO)
+			map[i] = at[k]
+			nor[map[i]] += n[i]
+		if a[Mesh.ARRAY_INDEX] != null: for i in a[Mesh.ARRAY_INDEX]: ix.append(map[i])
+		else: ix.append_array(map)
+	for i in nor.size(): nor[i] = nor[i].normalized() if nor[i].length_squared() > 1e-8 else Vector3.UP
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = pos; arr[Mesh.ARRAY_NORMAL] = nor; arr[Mesh.ARRAY_INDEX] = ix
+	var im := ImporterMesh.new()
+	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arr)
+	im.generate_lods(180.0, 0.0, [])
+	for l in im.get_surface_lod_count(0):
+		if ix.size() <= budget * 3: break
+		ix = im.get_surface_lod_indices(0, l)
+	arr[Mesh.ARRAY_INDEX] = ix
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return out
 
 
 # A far car is a few pixels, yet the light models are ~4,700 vertices (trucks and mixers, which have no

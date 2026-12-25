@@ -6769,6 +6769,22 @@ export interface CityLoan {
     share?: number;
     /** Times its lender has given it more time (T.EXTENSIONS_MAX at most). */
     extensions?: number;
+    /** What the lender tests while a firm's loan runs, and where the tests stand (month/rivaltests.rs). */
+    test?: {
+        minDSCR: number;
+        maxLTV: number;
+        testM?: number;
+        trap?: boolean;
+        holidayUntilM?: number;
+        dscrFail?: boolean;
+        sweep?: boolean;
+        cleanQs?: number;
+        breachMs?: number;
+        noi12?: number[];
+        apprV?: number;
+        apprM?: number;
+        swept?: number;
+    };
 }
 /** A private owner's mortgage (streetLoans.ts). */
 export interface StreetLoan {

@@ -535,14 +535,15 @@ pub fn forced_sale_price(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &Pa
     forced_sale_bid(s, lp, recs, rec, bbl, mark, lot).0
 }
 
-/// propmarket.ts forcedSaleAsk: what a distressed owner's broker tells it to ask — the best number in the room,
-/// shaded for the competition, never above the mark.
+/// propmarket.ts forcedSaleAsk: what the broker of an owner that must sell, or of a lender, tells it to ask: the best that
+/// a buyer in town would bid and can pay for today, its loan included, never above the mark. Nothing where nobody would
+/// bid at all.
 pub fn forced_sale_ask(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, bbl: &str, mark: f64, lot: Option<&Lot>) -> f64 {
     if !(mark > 0.0) { return 0.0; }
-    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return forced_sale_price(s, lp, recs, rec, bbl, mark, lot); }
     let li = RoundListing { bbl: bbl.to_string(), ask: mark, distress: true, floor: Some(0.0), ..Default::default() };
-    let (bids, n, _) = bid_round(s, lp, recs, rec, &li, lot, None);
+    let (bids, n) = if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { land_bid_round(s, lp, recs, rec, &li, lot, None) }
+        else { let (bids, n, _) = bid_round(s, lp, recs, rec, &li, lot, None); (bids, n) };
     let mut best = 0.0;
-    for b in &bids { best = max(best, shaded_bid(b.max, n)); }
+    for b in &bids { best = max(best, min(b.afford, shaded_bid(b.max, n))); }
     min(mark, best)
 }

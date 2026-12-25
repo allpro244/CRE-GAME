@@ -209,13 +209,15 @@ pub fn quote_over(s: &GameState, p: &Product, price: f64, noi_yr: f64, klass: Op
     let (sheet, sheet_whys) = stated_ltv_why(s, p, klass, condition, own_yield, over);
     let price_at = |ltv: f64| bank_rate_pct(bench, qt::product_spread(s, p, Some(ltv), klass), st.spread_add, rel, quality_add - strong_name_at(ltv));
     let rate_pct = price_at(sheet);
-    let asked = sheet * 1.0 * (1.0 - st.advance_cut) * cmult * price;
+    let asked = sheet * 1.0 * (1.0 - st.advance_cut) * cmult * qt::value_kept(s, p) * price;
     let (by_ltv, no_room) = (min(cap_room, asked), cap_room < asked);
     let advance_ltv_today = if price > 0.0 { by_ltv / price } else { 0.0 };
     let sheet_why = Some(sheet_whys.join(", "));
     let advance_why = if price <= 0.0 { None } else {
         let mut parts: Vec<String> = Vec::new();
         if st.advance_cut > 0.005 { parts.push(format!("{}% less for your credit record", n2s(round(st.advance_cut * 100.0)))); }
+        let kept = qt::value_kept(s, p);
+        if kept < 0.995 { parts.push(format!("{}% less because the town is losing jobs", n2s(round((1.0 - kept) * 100.0)))); }
         if cmult < 0.995 { if let Some(w) = &conc_why { parts.push(w.clone()); } }
         if no_room { if let Some(w) = &room_why { parts.push(w.1.clone()); } }
         if parts.is_empty() { None } else { Some(parts.join("; ")) }

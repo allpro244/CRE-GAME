@@ -175,6 +175,40 @@ fn paying_off_a_default_costs_what_the_notice_asks() {
     }
 }
 
+/// Part of a loan past its date is paid off at the price the page shows for it (its slider left the default file's 1%
+/// out), and all of a loan with a mezzanine loan behind it at the price of both.
+#[cfg_attr(test, test)]
+fn a_paydown_costs_what_the_page_says() {
+    let says = |s: &GameState, amt: f64| { let r = debt::run("paydownDue", &mut s.clone(), &[json!(DEED), json!(amt)]).unwrap().ret.unwrap();
+        ["balance", "penalty", "file", "due"].map(|k| r[k].as_f64().unwrap()) };
+    for cause in ["balloon", "arrears", ""] {
+        town(|s| {
+            plain(s);
+            if cause == "balloon" { let m = s.month.0; loan_mut(s).maturityM = JsNum(m); }
+            if !cause.is_empty() { open(s, cause, "notice", 0.0); s.noAutoCure = Some(true); broke(s); files(s); }
+            flush(s);
+            let amt = round(loan(s).balance.0 * 0.4);
+            let [balance, penalty, file, due] = says(s, amt);
+            assert_eq!([balance, penalty, due], [amt, file, amt + file]);
+            assert_eq!(file, if cause == "balloon" { round(amt * 1.01) - amt } else { 0.0 }, "{cause}");
+            act(s, "paydownLoan", json!([DEED, amt])).unwrap();
+            assert_eq!(5e6 - s.cash.0, due, "{cause}: the page said ${due:.0}");
+        });
+    }
+    town(|s| {
+        plain(s);
+        flush(s);
+        let senior = round(loan(s).balance.0);
+        let mut mezz = loan(s).clone();
+        mezz.balance = JsNum(90_000.0);
+        s.holdings.get_mut(DEED).unwrap().mezz = Some(engine_rs::state::Nullable::Val(mezz));
+        let [balance, _, _, due] = says(s, senior);
+        assert_eq!(balance, senior + 90_000.0);
+        act(s, "payOffLoan", json!([DEED])).unwrap();
+        assert_eq!(5e6 - s.cash.0, due, "the page said ${due:.0}");
+    });
+}
+
 /// The 1% is on the loan that is written. A big old loan does not make a small new one dearer.
 #[cfg_attr(test, test)]
 fn the_refinance_fee_is_on_the_new_loan() {

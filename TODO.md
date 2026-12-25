@@ -24,7 +24,7 @@ Engine needs, found from the screens:
 - [ ] In Great City about half as many more small builders fail since #1990 (34 to 51 in 20 years), nearly all shells owing under $0.5M, and 9% fewer buildings sell. Loan losses did not rise.
 - [ ] Builders buy lots they cannot fund. In Great City they hold hundreds of empty flats lots that would pay 25% on cost, with about a tenth of the money to build them (FINDINGS_STRATEGIES.md section 6). Look at what a builder must have in hand before it buys, and at options on later lots.
 - [x] The Build desk shows the profit of a sale empty on opening day beside a sale once leased, on the engine's own appraisal (`openingValue`, #1998). It prices at today's market, not the month it opens.
-- [ ] `test/money-audit.mjs` finds small mismatches between rivals' loans on the record and their payments (14 over two seeds before #1993, 9 after).
+- [x] `test/money-audit.mjs` found small mismatches between rivals' loans on the record and their payments. When a rival's building opened, its construction loan was written over the mortgage already on the lot, and that mortgage ($110,000 to $504,000 in the four traced) was gone with nobody repaid. The new loan now takes it in, as yours does (`takeout_row`, `rivaldebt.rs`; `engine-rs/tests/rival_loans.rs`).
 - [ ] Harnesses that stop on their own fixtures: `valuation-life` (expects a tenant in a building that opens with none), `attention` (a letter id written as text), `firm-tax` (reads before a state is held).
 
 ## Warnings and the first hour (2026-12-24, FINDINGS_FIRST_TIME_PLAYER.md, FINDINGS_CLICKS.md)
@@ -36,7 +36,8 @@ Engine needs, found from the screens:
 - [ ] The cards, the month's message and the T key were seen in a cloud browser with the native engine behind the page, not yet in the Windows app.
 
 ## Engine faults left over (2026-12-24, FINDINGS_BREAKAGES.md, FINDINGS_NUMBER_MISMATCHES.md)
-- [ ] Private owners' own accounts, and a building whose owner has not sent its rent roll, still read apartments at the market's rent (`engine-rs/src/month/holderfloor.rs` `holder_accounts`, `streetloans.rs`). Shops and offices there are read off the market too.
+- [x] Private owners' own accounts, and a building whose owner has not sent its rent roll, read apartments at the market's rent. Their income is now the rent on the tenants' leases (`owners_noi_after_tax_yr`, `dealview.rs`).
+- [ ] Shops and offices in those same accounts are still read off the market, and so is the appraisal (`asset_value`) of every private building.
 - [ ] 23 cents of cash moved with no line in the books in one month of 1,200 (month 848 of a 100 year game). Not traced.
 - [ ] A relief request stays up a month for a building sold that month. Harmless.
 

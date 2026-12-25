@@ -133,12 +133,22 @@ pub fn note_flow(s: &GameState, r: &mut Rival, v: f64, in_kind: bool) {
         let nav = if in_kind { rivalbook::nav_of(r) } else { rivalbook::raw_eq(r) - v };
         rivalbook::open_record(s, r, nav, false);
     }
-    let rec = r.record.as_mut().unwrap();
+    flow_on(r.record.as_mut().unwrap(), s.month, v, in_kind);
+}
+/// note_flow on the firm in its place, copied out only where its record has still to be opened.
+pub fn note_flow_at(s: &mut GameState, i: usize, v: f64, in_kind: bool) {
+    if v == 0.0 { return; }
+    if let Some(rec) = s.rivals[i].record.as_mut() { return flow_on(rec, s.month, v, in_kind); }
+    let mut r = s.rivals[i].clone();
+    note_flow(s, &mut r, v, in_kind);
+    s.rivals[i] = r;
+}
+fn flow_on(rec: &mut FirmRecord, month: JsNum, v: f64, in_kind: bool) {
     if rec.end.is_none() { if v > 0.0 { rec.fIn = JsNum(rec.fIn.0 + v); } else { rec.fOut = JsNum(rec.fOut.0 - v); } }
     let np = rec.np.map_or((rec.cf.len() / 2) as f64, |x| x.0) + 1.0;
     rec.np = Some(JsNum(np));
-    rec.cf.push(s.month); rec.cf.push(JsNum(-v));
-    if in_kind { let ik = rec.ik.get_or_insert_with(Vec::new); ik.push(s.month); ik.push(JsNum(-v)); }
+    rec.cf.push(month); rec.cf.push(JsNum(-v));
+    if in_kind { let ik = rec.ik.get_or_insert_with(Vec::new); ik.push(month); ik.push(JsNum(-v)); }
 }
 
 /// rivals.ts callCapital: ring the investors; returns what arrived.
@@ -147,9 +157,7 @@ pub fn call_capital(s: &mut GameState, i: usize, want: f64) -> f64 {
     let got = min(round(want), recallable(s, &s.rivals[i]));
     if got < 100_000.0 { return 0.0; }
     s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + got);
-    let mut r = s.rivals[i].clone();
-    note_flow(s, &mut r, got, false);
-    s.rivals[i] = r;
+    note_flow_at(s, i, got, false);
     let r = &s.rivals[i];
     let unc = r.uncalled.map_or(0.0, |v| v.0);
     let from_uncalled = min(got, unc);

@@ -310,7 +310,7 @@ fn resolve_only_on(parcels: &JsMap<ParcelRecord>, s: &GameState, merged: Option<
 }
 /// The lot and the lots folded into it (none, where none are).
 fn pieces_of<'a>(parcels: &'a JsMap<ParcelRecord>, merged: &JsMap<String>, bbl: &str, rec: &'a ParcelRecord) -> Vec<&'a ParcelRecord> {
-    let mut kids = merged.0.iter().filter(|(_, p)| p == bbl).filter_map(|(c, _)| parcels.get(c)).peekable();
+    let mut kids = merged.0.iter().filter(|(_, p)| crate::state::same(p, bbl)).filter_map(|(c, _)| parcels.get(c)).peekable();
     if kids.peek().is_none() { return Vec::new(); }
     std::iter::once(rec).chain(kids).collect()
 }

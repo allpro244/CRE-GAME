@@ -47,6 +47,13 @@ export const EXTENSIONS_MAX = 2;
 /** What the lender may do by itself a year after a loan came due, whatever the player chose (playerworkout.rs holdover_decision). */
 export const LATE_EXTENSION = "12 mo after maturity the lender extends or files to foreclose. An extension takes a fee from your cash and raises the rate.";
 
+/** More is owed on the building than it is worth, so the firm pays nothing on the default by itself (playerloans.rs over_worth). */
+export function overWorth(game: GameState, parcels: ParcelTable, h: Holding): boolean {
+  const owed = [h.loan, h.mezz].reduce((a, l) => a + (l ? l.balance + (l.fileDue ?? 0) : 0), 0);
+  return owed > ownedHoldingValue(game, parcels, h);
+}
+export const OVER_WORTH = "Your debt is more than the building is worth, so nothing is paid unless you pay it.";
+
 /**
  * What a default leaves you to do, from the engine's own tests (month/
  * playerworkout.rs): each month the default is paid from cash and the line when
@@ -63,13 +70,14 @@ export function workoutRead(
   // a first loan past its date is replaced by the firm on its own, unless the player asked to be asked
   // (playerworkout.rs auto_cure_if_funded, playerloans.rs settle_maturity)
   const extended = w.stage === "forbearance", past = w.cause === "balloon" && !extended;
-  const renews = past && !w.junior && !game.noAutoCure;
+  const over = w.cause !== "arrears" && overWorth(game, parcels, h);
+  const renews = past && !w.junior && !game.noAutoCure && !over;
   const late1 = past && (loan.extensions ?? 0) < EXTENSIONS_MAX ? ` ${LATE_EXTENSION}` : "";
   const limit = game.debtPolicy?.rollMaxJumpBp === undefined ? "" : ", unless the rate is over your limit";
   const credit = "cash and available credit";
   if (canPay) {
     return `You can cover the ${usd(w.cure)} ${w.cause === "balloon" ? "payoff" : "cure"}. ${extended ? "Nothing is taken before the extension ends."
-      : game.noAutoCure ? `Nothing is paid until you pay it.${late1}` : renews ? `Next month your firm refinances what a lender will write and pays the rest${limit}.`
+      : game.noAutoCure ? `Nothing is paid until you pay it.${late1}` : over ? `${OVER_WORTH}${late1}` : renews ? `Next month your firm refinances what a lender will write and pays the rest${limit}.`
       : `It is paid next month if ${credit} still cover it.`}`;
   }
   if (w.stage === "foreclosure") {

@@ -350,7 +350,8 @@ pub fn belief_cap(s: &GameState, id: Option<&str>, k: &str) -> f64 {
 }
 
 /// capCycle: the survey's ten-year cap record of a class, (mean of the logs, the AR(1) coefficient); None under twelve quarters.
-pub fn cap_cycle(s: &GameState, k: &str) -> Option<(f64, f64)> {
+pub fn cap_cycle(s: &GameState, k: &str) -> Option<(f64, f64)> { super::room::cycle_seen(s, k, || cap_cycle_fresh(s, k)) }
+fn cap_cycle_fresh(s: &GameState, k: &str) -> Option<(f64, f64)> {
     let h = &s.econ.history;
     let l = lag_of(k);
     let n = h.len() as f64;

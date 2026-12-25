@@ -343,7 +343,9 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
     // The firm cures by itself only where the player has not asked to be asked, and only where the cash passes the
     // test: money that leaves the loan in breach buys nothing, and the sweep starts either way.
     let mut cash_short = None;
-    if ((d_test && d_fail) || l_fail) && !uncurable && s.noAutoCure != Some(true) {
+    let failed = ((d_test && d_fail) || l_fail) && !uncurable && s.noAutoCure != Some(true);
+    let over = if failed { over_worth(s, dv, rec, &h) } else { None };
+    if failed && over.is_none() {
         let need = equity_cure_need(s, dv, rec, &h, d_fail);
         let have = cr::fundable_on(s, dv, p, snap, false, bbl);
         if need > 0.0 && have < need { cash_short = Some((need, have)); }
@@ -380,7 +382,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
                 (true, Some(d)) => format!("T-12 DSCR {}x", fx(d, 2)),
                 _ => format!("LTV {}%", fx(100.0 * lv.unwrap_or(0.0), 0)),
             };
-            let unpaid = cash_short.map_or(String::new(), |(need, have)| format!("The cure is {} and you have {} in cash, so nothing was paid. ", money(need), money(have)));
+            let unpaid = if let Some(o) = over { format!("{} ", over_worth_words(o)) } else { cash_short.map_or(String::new(), |(need, have)| format!("The cure is {} and you have {} in cash, so nothing was paid. ", money(need), money(have))) };
             news(s, NewsItemKind::Warn, format!("Covenant breach at {addr} ({what}). {unpaid}Cash sweep on."));
             bump_lender_rel(s, &lender, -3.0);
         }
@@ -470,6 +472,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
             let (holder, by) = (loan_lender(&old), month_label(q + NOTICE_M));
             news(s, NewsItemKind::Warn, match left {
                 Left::OverLimit { offer, limit, .. } => format!("Loan due · {addr}: the best quote is {offer}. Over your limit of {}, not renewed. {holder} has put the loan in workout. By {by}: refinance, repay, ask for an extension, sell or give a deed in lieu.", fx(limit / 100.0, 2)),
+                Left::OverWorth { owed, worth } => format!("Loan due · {addr}: {} {holder} has put the loan in workout. By {by}: repay, ask for an extension, sell or give a deed in lieu.", over_worth_words((owed, worth))),
                 Left::Short { lend, fee, short, have } => format!("Loan due · {addr}: {} You have {} in cash and available credit. {holder} has put the loan in workout. By {by}: pay {}, ask for an extension, sell or give a deed in lieu.",
                     if lend > 0.0 { format!("refinancing proceeds {} against {} owed plus a {} fee, {} short.", money(lend), money(old.balance.0), money(fee), money(short)) }
                     else { format!("{} owed and no lender is quoting.", money(old.balance.0)) },
@@ -485,14 +488,27 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
 pub enum Left {
     /// a lender would renew it, at a rate over the limit the player set (basis points)
     OverLimit { offer: String, jump: f64, limit: f64 },
+    /// more is owed on the building than it is worth: whether to put cash in is the player's to say
+    OverWorth { owed: f64, worth: f64 },
     /// the best new loan and the player's cash do not repay it
     Short { lend: f64, fee: f64, short: f64, have: f64 },
 }
+/// (what is owed on a building, its worth today) where the first is more: both loans, and what an open default file asks.
+/// A payment that keeps such a building costs more than it leaves the player holding, so the firm never makes it by itself;
+/// it is left to him, with the lender's notice. His own payment always goes through. On a loan he guaranteed the shortfall
+/// may still be his to pay, which the notice says beside the figures.
+pub fn over_worth(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> Option<(f64, f64)> {
+    let owed = h.loan.val().map_or(0.0, |l| l.balance.0) + h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0) + super::facility::file_due_on(h);
+    let worth = cr::owned_holding_value_from_rec(s, dv, rec, h);
+    (owed > worth).then_some((owed, worth))
+}
+/// The same in words.
+pub fn over_worth_words((owed, worth): (f64, f64)) -> String { format!("{} is owed on a building worth about {}, so nothing is paid unless you pay it.", money(owed), money(worth)) }
 /// A loan that has come due, settled as a borrower settles one: a new loan for all of it where a lender will write
 /// one; else the most a lender will write, and the difference in cash and on the line; else, where no new loan is
 /// worth its own fee, the balance itself from cash and the line, with no fee, because nothing new was written.
 /// `None` once it is settled. It is left to the player where the money is not there, or where the new rate is over
-/// the limit he set for renewing on its own. `extra`: what an open default file adds to the balance (balloon_cure).
+/// the limit he set for renewing on its own, or where the building is worth less than is owed on it. `extra`: what an open default file adds to the balance (balloon_cure).
 /// A mezzanine loan stays where it is, due on its own date.
 #[allow(clippy::too_many_arguments)]
 pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &ParcelRecord, bbl: &str, extra: f64) -> Option<Left> {
@@ -509,6 +525,9 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
     let costs = lad.fee + extra;
     let extra_words = if extra > 0.0 { format!(", plus {} of default charges", money(extra)) } else { String::new() };
     let covers = lad.principal >= bal;
+    if !covers {
+        if let Some((owed, worth)) = over_worth(s, dv, rec, &h) { return Some(Left::OverWorth { owed, worth }); }
+    }
     // (what the new loan is written at, what the player pays today)
     let plan = if covers && (have >= costs || lad.principal >= bal + costs) { Some((bal, costs)) }
         else if !covers && lad.principal > costs && have >= bal + costs - lad.principal { Some((lad.principal, bal + costs - lad.principal)) }
@@ -605,14 +624,18 @@ pub fn service_mezz(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     }
     if s.month.0 >= m.maturityM.0 && !has_file(s, bbl) {
         let bal = mezz_mut(s, bbl).balance.0;
-        if cr::fundable_on(s, dv, p, snap, true, bbl) >= bal {
+        let h = holding(s, bbl);
+        let over = over_worth(s, dv, rec, &h);
+        if over.is_none() && cr::fundable_on(s, dv, p, snap, true, bbl) >= bal {
             let paid = cr::pay_on(s, dv, p, snap, bal, true, bbl);
             log_principal(s, -paid, bbl);
             s.holdings.get_mut(bbl).unwrap().mezz = Some(Nullable::Null);
             news(s, NewsItemKind::Deal, format!("Mezzanine loan at {addr} repaid: {} to {holder}.", money(bal)));
         } else {
             open_workout(s, bbl, WorkoutCause::Balloon, balloon_cure(bal, None), true);
-            news(s, NewsItemKind::Warn, format!("The mezzanine loan at {addr} matured and you cannot repay the {}. {holder} has put it in workout. First mortgage not affected.", money(bal)));
+            news(s, NewsItemKind::Warn, if let Some(o) = over {
+                format!("The mezzanine loan at {addr} matured. {} {holder} has put it in workout. First mortgage not affected.", over_worth_words(o))
+            } else { format!("The mezzanine loan at {addr} matured and you cannot repay the {}. {holder} has put it in workout. First mortgage not affected.", money(bal)) });
         }
     }
     coupon

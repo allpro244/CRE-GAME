@@ -63,14 +63,14 @@ pub fn settle_estate(s: &mut GameState, i: usize, memo: &mut StreetMemo) {
 /// rivals.ts deadFirmMonth.
 pub fn dead_firm_month(s: &mut GameState, town: &Town, i: usize, memo: &mut StreetMemo) {
     // firmRecord.ts deadRecordMonth: the record's safety-net close, and its old flows dropped
-    {
+    if s.rivals[i].record.as_ref().is_some_and(|rec| rec.end.is_none()) {
         let mut r = s.rivals[i].clone();
-        if let Some(rec) = r.record.as_ref() {
-            if rec.end.is_none() { let v = rivalbook::nav_of(&r); firmend::close_record(s, &mut r, v, RecordEnd::Net); }
-            let rec = r.record.as_mut().unwrap();
-            if s.month.0 > rec.end.as_ref().unwrap().m.0 + RECORD_WINDOW_M && !rec.cf.is_empty() { rec.cf = Vec::new(); rec.ik = None; }
-        }
+        let v = rivalbook::nav_of(&r);
+        firmend::close_record(s, &mut r, v, RecordEnd::Net);
         s.rivals[i] = r;
+    }
+    if let Some(rec) = s.rivals[i].record.as_mut() {
+        if s.month.0 > rec.end.as_ref().unwrap().m.0 + RECORD_WINDOW_M && !rec.cf.is_empty() { rec.cf = Vec::new(); rec.ik = None; }
     }
     let r = &mut s.rivals[i];
     if r.epilogueM.is_none() && r.bbls.is_empty() { r.epilogueM = Some(s.month); }

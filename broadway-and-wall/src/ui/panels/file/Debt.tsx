@@ -376,6 +376,31 @@ function CapLever({ f, game }: P) {
   );
 }
 
+/** The mezzanine loan paid off by itself: the first loan stays. */
+function MezzPayoff({ f, game, parcels }: P) {
+  useNativeReads();
+  const { h, bbl } = f;
+  const m = h.mezz!, l = h.loan;
+  const { balance, penalty, due } = payOffDue(m, game.month, game.econ);
+  const room = fundableNow(game, parcels, { bbl });
+  const jv = consentFor(game, h, "debt");
+  const v = lenderValue(game, f.rec, h, parcels), senior = l?.balance ?? 0;
+  const ds = l ? dsYr(l, game.month) : 0;
+  return (
+    <>
+      <Effect rows={[
+        { k: "Total debt", a: usd(senior + balance), b: usd(senior), tone: "good" },
+        ...(v > 0 ? [{ k: "Combined LTV", a: pc((senior + balance) / v), b: pc(senior / v), tone: "good" as const }] : []),
+        { k: "Debt service", a: `${usd(ds + m.monthlyPmt * 12)}/yr`, b: `${usd(ds)}/yr`, tone: "good" },
+      ]} note={penalty > 0 ? `${chargeLabel(penalty, m.fileDue ?? 0)} ${usd(penalty)}.` : ""} />
+      {jv && <div className="pf-lever-text pf-bad">{jv}</div>}
+      <OwnerPays game={game} parcels={parcels} bbl={bbl} due={due} what="building" />
+      {!jv && <Short need={due} have={room} />}
+      <Acts><button type="button" className="btn btn-sm btn-buy" disabled={!!jv || due > room} onClick={() => useStore.getState().payOffMezz(bbl)}>Pay off mezzanine, {usd(due)}</button></Acts>
+    </>
+  );
+}
+
 /** A mezzanine loan behind the bank's, and any private lender's offer. */
 function SecondLever({ f, game, parcels }: P) {
   useNativeReads();
@@ -395,7 +420,7 @@ function SecondLever({ f, game, parcels }: P) {
           {jv && <div className="pf-lever-text pf-bad">{jv}</div>}
           <Acts><button type="button" className="btn btn-sm btn-buy" disabled={!!jv} onClick={() => useStore.getState().placeMezz(bbl)}>Borrow {usd(mq.principal)}</button></Acts>
         </>
-      ) : <div className="pf-lever-text pf-dim">{mq.why ?? "No mezzanine quote."}</div>}
+      ) : h.mezz && h.mezz.balance > 0 ? <MezzPayoff f={f} game={game} parcels={parcels} /> : <div className="pf-lever-text pf-dim">{mq.why ?? "No mezzanine quote."}</div>}
       {privs.map((pq) => {
         const net = pq.principal - payoff - Math.round(pq.principal * pq.points);
         return (
@@ -542,7 +567,9 @@ export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: Le
     rows.push(L("loan", "Portfolio facility", `${usd(f.debt.facility)} share`, <FacilityLever {...p} />, { sub: "Release to borrow separately" }));
   } else {
     rows.push(L("refi", "Borrow", "", <RefiLever {...p} setThen={setThen} />));
-    if (privs) rows.push(L("second", "Private offers", `${privs}`, <SecondLever {...p} />));
+    // (the first loan repaid, and the mezzanine loan still there)
+    if (h.mezz && h.mezz.balance > 0) rows.push(L("second", "Mezzanine", usd(h.mezz.balance), <SecondLever {...p} />));
+    else if (privs) rows.push(L("second", "Private offers", `${privs}`, <SecondLever {...p} />));
   }
   return (
     <div className="pf-bench">

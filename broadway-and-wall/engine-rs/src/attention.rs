@@ -94,6 +94,16 @@ fn in_buy_box(s: &GameState, p: &P, snap: &mut TownSnap, bbl: &str, ask: f64) ->
     }
     true
 }
+/// The street firm behind an offer has failed (sales.rs street_buyer_of, which then refuses the closing). A package's bid
+/// is checked where the package is sold.
+fn buyer_gone(s: &GameState, o: &HoldingSaleOffer) -> bool {
+    if o.pkg == Some(true) { return false; }
+    match (o.firmId.as_deref().filter(|x| !x.is_empty()), o.from.as_deref().filter(|x| !x.is_empty())) {
+        (Some(id), _) => !s.rivals.iter().any(|r| r.id == id && r.failedM.is_none()),
+        (None, Some(n)) => !s.rivals.iter().any(|r| r.name == n && r.failedM.is_none()),
+        _ => true,
+    }
+}
 fn loan_pmt(l: &Nullable<Loan>) -> f64 { l.val().map_or(0.0, |l| l.monthlyPmt.0) }
 fn mezz_pmt(h: &Holding) -> f64 { h.mezz.as_ref().map_or(0.0, loan_pmt) }
 
@@ -222,7 +232,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
     let holdings: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
     for h in &holdings {
         if h.deliveredM.map(|v| v.0) != Some(month) || s.merged.as_ref().and_then(|m| m.get(&h.bbl)).is_some_and(|v| !v.is_empty()) { continue; }
-        let b = s.built.get(&h.bbl).map(|b| format!(": {}k sf, {} floors", ns(round(b.bldgArea.0 / 1000.0)), ns(b.floors.0)));
+        let b = s.built.get(&h.bbl).map(|b| format!(": {}k sf, {} floor{}", ns(round(b.bldgArea.0 / 1000.0)), ns(b.floors.0), plural(b.floors.0)));
         let a = addr(s, p, &mut snap, &h.bbl);
         out.push(item(format!("delivered:{}:{}", h.bbl, ns(month)), format!("{a} is finished{}", b.unwrap_or_default())));
     }
@@ -263,14 +273,19 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
     for h in &holdings {
         let a = addr(s, p, &mut snap, &h.bbl);
         if let Some(o) = h.sale.as_ref().and_then(|x| x.offer.as_ref()) {
-            if o.contract == Some(true) && o.held != Some(true) {
+            if buyer_gone(s, o) {
+                // its firm failed before the closing: there is nothing to accept, the sale is off
+                out.push(item(format!("sale-off:{}:{}", h.bbl, ns(o.price.0)), format!("{a}: {} failed. Sale at {} is off", o.from.clone().unwrap_or_else(|| "the buyer".into()), money(o.price.0))));
+            } else if o.contract == Some(true) && o.held != Some(true) {
                 out.push(Item { soft: Some(true), ..item(format!("contract-close:{}:{}", h.bbl, ns(o.price.0)), format!("{a}: sale signed at {}, closes {}", money(o.price.0), month_label(o.expiresM.0))) });
             } else {
                 out.push(Item { last_m: Some(o.expiresM.0), ..item(format!("offer:{}:{}", h.bbl, ns(o.price.0)), format!("{a}: offer {}. Answer by {}", money(o.price.0), month_label(o.expiresM.0))) });
             }
         }
-        if let Some(bids) = h.sale.as_ref().and_then(|x| x.bids.as_ref()).filter(|b| !b.is_empty()) {
-            let top = &bids[0];
+        // (a bidder that dropped out stays on the list: only those still standing are counted)
+        let bids: Vec<_> = h.sale.as_ref().and_then(|x| x.bids.as_ref()).map_or_else(Vec::new, |b| b.iter().filter(|b| b.dropped != Some(true)).collect());
+        if !bids.is_empty() {
+            let top = bids[0];
             let n = bids.len() as f64;
             out.push(item(format!("sale-bids:{}:{}:{}:{}", h.bbl, top.name, ns(top.price.0), ns(n)), format!("{} bid{} on {a}, best {} from {}", ns(n), plural(n), money(top.price.0), top.name)));
         }
@@ -455,12 +470,14 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             item(format!("talks:{}:{}", t.bbl, ns(t.theirPrice.0)), format!("{a}: {} asks {}{}. {idle}", t.sellerName, money(t.theirPrice.0), if t.r#final == Some(true) { ", final" } else { "" }))
         });
     }
+    // A SWAP HAS A ROW FROM THE DAY IT OPENS: its tax was in no list and no forecast until two months before it was taken.
+    // Two months out its key changes, and it stops the clock.
     for ex in &s.exchanges {
-        if ex.deadlineM.0 - month > 2.0 { continue; }
+        let far = ex.deadlineM.0 - month > 2.0;
         let what = ex.what.clone().unwrap_or_default();
-        out.push(item(format!("exchange:{}:{what}", ns(ex.deadlineM.0)), format!("1031 exchange{}: buy {} of property by {} or owe {} of tax",
+        out.push(Item { soft: if far { Some(true) } else { None }, ..item(format!("exchange{}:{}:{what}", if far { "-open" } else { "" }, ns(ex.deadlineM.0)), format!("1031 exchange{}: buy {} of property by {} or owe {} of tax",
             if what.is_empty() { String::new() } else { format!(" ({what})") }, money(max(0.0, ex.minPrice.0 - ex.replaced.map_or(0.0, |v| v.0))), month_label(ex.deadlineM.0),
-            money(crate::month::sale::exchange_tax_at_risk(ex)))));
+            money(crate::month::sale::exchange_tax_at_risk(ex)))) });
     }
     for o in s.noteOffers.iter().flatten() {
         out.push(Item { last_m: Some(o.expiresM.0 - 1.0), ..item(format!("note:{}", o.id), format!("{} is selling its loan on {} at {} cents on the dollar", o.lender, o.address, fx(100.0 * o.askPct.0, 0))) });
@@ -565,7 +582,7 @@ fn answers_your_listing(s: &GameState, key: &str) -> bool {
     let head = it.next().unwrap_or("");
     let bbl = it.next().unwrap_or("");
     if head == "portfolio-bid" { return s.portfolioSale.is_some(); }
-    if head != "offer" && head != "sale-bids" { return false; }
+    if head != "offer" && head != "sale-bids" && head != "sale-off" { return false; }
     s.holdings.get(bbl).and_then(|h| h.sale.as_ref()).is_some_and(|x| x.unsolicited != Some(true))
 }
 /// sim.ts stopAt: what stops the run in the month `cur` reached, on the rule's data.
@@ -584,9 +601,11 @@ pub fn stop_at(rule: &StopRule, cur: &mut GameState, p: Option<&P>) -> Option<It
     let items = attention_items(cur, p);
     let mode = rule.mode.as_deref();
     let month = cur.month.0;
+    // A letter put off is said once more, in its last month (the page then has it seen as `<key>:last`).
+    let again = |a: &Item, x: &Vec<String>| a.key.starts_with("loi:") && a.last_m.is_some_and(|l| month >= l) && !x.contains(&format!("{}:last", a.key));
     let counts = |a: &Item| -> bool {
         if a.critical == Some(true) { return true; }
-        if rule.seen.as_ref().is_some_and(|x| x.contains(&a.key)) { return false; }
+        if rule.seen.as_ref().is_some_and(|x| x.contains(&a.key) && !again(a, x)) { return false; }
         let soft = a.soft == Some(true);
         match mode {
             Some("everything") => true,

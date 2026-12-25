@@ -238,7 +238,7 @@ async function script(send: (m: object) => void): Promise<void> {
     const s = st();
     if (s.page !== "none") s.setPage("none");
     if (s.autoplay) s.setAutoplay(0);
-    useStore.setState({ yearReviewY: null, yearReviewOpen: false, deliveryCeremony: null, milestoneFlash: null });
+    useStore.setState({ yearReviewY: null, yearReviewOpen: false, deliveryCeremony: null, deliveriesWaiting: [], milestoneFlash: null });
   };
 
   // one part of the one benchmark: what stops it is written down, and the next one runs

@@ -103,16 +103,18 @@ const amortOf = (qt: FacilityQuote) => `${qt.ioM ? `${termWord(qt.ioM)} IO, then
 const afterIo = (qt: FacilityQuote, draw: number) =>
   qt.ioM > 0 ? facilityDrawTerms(draw, qt.ratePct, 0, qt.amortYears, qt.quality.noi, qt.quality.value) : null;
 
-/** What the lenders offer on these buildings, lowest rate first; a row picks one. */
-function PoolQuotes({ quotes, picked, pick }: { quotes: FacilityQuote[]; picked?: string; pick: (id: string) => void }) {
+/** What the lenders offer on these buildings: the one that leaves the most cash, then lowest rate first; a row picks one. */
+function PoolQuotes({ quotes, picked, pick, most }: { quotes: FacilityQuote[]; picked?: string; pick: (id: string) => void;
+  /** The loan it opens on, listed first with the reason. */
+  most?: FacilityQuote }) {
   return (
     <table className="tb tb-pick">
       <thead><tr><th>Lender</th><th className="n">Rate</th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Max <Gloss term="LTV" /></th></tr></thead>
       <tbody>
-        {[...quotes].sort((a, b) => Number(b.available) - Number(a.available) || a.ratePct - b.ratePct).map((x) => (
+        {[...quotes].sort((a, b) => Number(b === most) - Number(a === most) || Number(b.available) - Number(a.available) || a.ratePct - b.ratePct).map((x) => (
           <tr key={x.productId} aria-disabled={!x.available || undefined}
             className={picked === x.productId ? "cap-on" : undefined} onClick={() => { if (x.available) pick(x.productId); }}>
-            <td><label><input type="radio" name="pool-lender" checked={picked === x.productId} disabled={!x.available} onChange={() => pick(x.productId)} /><span>{x.lender}<div className="debt-sub">{termWord(x.termM)} {x.floating ? "floating" : "fixed"}</div></span></label></td>
+            <td><label><input type="radio" name="pool-lender" checked={picked === x.productId} disabled={!x.available} onChange={() => pick(x.productId)} /><span>{x.lender}<div className="debt-sub">{termWord(x.termM)} {x.floating ? "floating" : "fixed"}, {x.amortYears} yr amort{x === most ? `. ${x.netToYou >= 0 ? `Most cash to you, ${usd(x.netToYou)}` : `Least cash due, ${usd(-x.netToYou)}`}` : ""}</div></span></label></td>
             {x.available ? <>
               <td className="n">{x.ratePct.toFixed(2)}%</td>
               {/* the 1% facility fee and the lender's points, both on the amount borrowed */}
@@ -215,7 +217,7 @@ export function DebtPage() {
   const pageJump = useStore((s) => s.pageJump);
   useEffect(() => { if (pageJump === "The maturity wall") useStore.setState({ pageJump: "Loans due" }); if (pageJump === "Loan by loan") useStore.setState({ pageJump: "Loans" }); }, [pageJump]);
   const [pool, setPool] = useState<string[]>([]);
-  const [prod, setProd] = useState<string>("savings");
+  const [prod, setProd] = useState<string>("");
   const [lev, setLev] = useState(1);
   const [building, setBuilding] = useState(false);
   const opened = useStore((s) => s.page === "debt");
@@ -327,7 +329,9 @@ export function DebtPage() {
   const facM = facilityMetrics(game, parcels);
   const candidates = pledgeable(game, parcels);
   const quotes = building && pool.length >= FACILITY_MIN_ASSETS ? facilityQuotes(game, parcels, pool) : [];
-  const qt = quotes.find((x) => x.productId === prod) ?? quotes.find((x) => x.available) ?? quotes[0];
+  // It opens on the loan that repays the old ones and leaves the most cash (the least to pay in, where none does).
+  const most = quotes.filter((x) => x.available).reduce<FacilityQuote | undefined>((a, x) => (!a || x.netToYou > a.netToYou ? x : a), undefined);
+  const qt = quotes.find((x) => x.productId === prod && x.available) ?? most ?? quotes[0];
   // Re-underwritten against the deeds still in the pool, through the same
   // function the engine's own renewal test uses.
   const facQuotes = fac && refiFac
@@ -878,7 +882,7 @@ export function DebtPage() {
             </table>
           {qt && (
             <>
-              <PoolQuotes quotes={quotes} picked={qt.productId} pick={setProd} />
+              <PoolQuotes quotes={quotes} picked={qt.productId} pick={setProd} most={most} />
               {(() => {
                 // THE PAYMENT AND THE COVERAGE, AT THE DRAW ON THE SLIDER, from the
                 // same function the close and the monthly covenant test use.

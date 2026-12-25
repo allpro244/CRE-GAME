@@ -1,0 +1,102 @@
+//! THE NEXT LOAN TEST, READ AHEAD (month/loantest.rs): what the page warns a loan test will take is what the test takes.
+//! Buildings are bought on loans and left to themselves, and each paydown the months then make is set beside what was read
+//! the month before, and beside the figure on that month's own books, which the page used to show.
+#![cfg(feature = "typed-state")]
+
+use engine_rs::actions;
+use engine_rs::month::with_held;
+use engine_rs::state::types::GameState;
+use engine_rs::state::JsNum;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::io::Read;
+
+fn inflate(data: &[u8]) -> String {
+    let mut s = String::new();
+    flate2::read::GzDecoder::new(data).read_to_string(&mut s).unwrap();
+    s
+}
+fn look<R>(f: impl FnOnce(&mut GameState) -> R) -> R { with_held(|s| Ok(f(s))).unwrap() }
+fn month() {
+    let run: Value = serde_json::from_str(&engine_rs::month_run_held(r#"{"prologue":true}"#, 0)).unwrap();
+    assert!(run["at"].is_null());
+}
+fn ask(name: &str, args: Value) -> Value {
+    let out = engine_rs::iface_call(name, &args.to_string(), true);
+    assert!(!out.starts_with("error"), "{name}: {out}");
+    serde_json::from_str(out.split_once('\u{1}').unwrap().1).unwrap()
+}
+/// (the loan's own start, what tests have taken so far) by building
+fn paid() -> HashMap<String, (f64, f64)> {
+    look(|s| s.holdings.0.iter().filter_map(|(b, h)| h.loan.val().map(|l| (b.clone(), (l.originM.0, l.curedPaid.map_or(0.0, |v| v.0))))).collect())
+}
+
+struct Test { kind: String, taken: f64, ahead: f64, before: f64, year: Option<f64> }
+
+fn play(state: &[u8], months: usize) -> Vec<Test> {
+    assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
+    assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
+    assert_eq!(engine_rs::state_hold(&inflate(state)), "");
+    let mut out = Vec::new();
+    // what was read of each loan's first failure, by the month it was read in
+    let mut read: HashMap<String, Vec<(f64, f64, f64)>> = HashMap::new();
+    let mut last: HashMap<String, (String, f64, f64, f64)> = HashMap::new();
+    let mut was = paid();
+    for m in 0..months {
+        if m < 5 {
+            look(|s| s.cash = JsNum(4e8));
+            let list: Vec<(String, f64)> = look(|s| s.listings.iter().map(|l| (l.bbl.clone(), l.ask.0)).collect());
+            for (i, (bbl, px)) in list.iter().enumerate() {
+                for product in [["harborFloat", "savings", "harbor"], ["harbor", "savings25", "harborFloat"]][i % 2] {
+                    let r = actions::act_held("executePurchase", &json!([bbl, px, product, true, 1]).to_string()).unwrap();
+                    if !r.contains("\"err\"") { break; }
+                }
+            }
+            // nobody leases them: tenants leave, and the loans begin to fail
+            look(|s| for h in s.holdings.0.iter_mut() { h.1.leasingHold = Some(true); });
+            was = paid();
+        }
+        let now = look(|s| s.month.0);
+        last.clear();
+        for b in was.keys() {
+            let t = ask("loanTestAhead", json!([b]));
+            if t["fails"].is_null() { continue; }
+            let (at, need) = (t["fails"]["testM"].as_f64().unwrap(), t["fails"]["need"].as_f64().unwrap());
+            read.entry(b.clone()).or_default().push((now, at, need));
+            last.insert(b.clone(), (t["fails"]["kind"].as_str().unwrap().into(), at, need, ask("equityCureNeed", json!([b])).as_f64().unwrap()));
+        }
+        month();
+        let is = paid();
+        for (b, (o, p)) in &is {
+            let Some((o0, p0)) = was.get(b) else { continue };
+            if o0 != o || p - p0 < 1.0 { continue; }
+            let (kind, at, need, before) = last.get(b).cloned().unwrap_or(("unsaid".into(), 0.0, 0.0, 0.0));
+            let year = read.get(b).and_then(|v| v.iter().find(|r| r.1 == now + 1.0 && r.0 <= now - 5.0)).map(|r| r.2);
+            out.push(Test { kind: if at == now + 1.0 { kind } else { "unsaid".into() }, taken: p - p0, ahead: need, before, year });
+        }
+        was = is;
+    }
+    out
+}
+
+/// Every paydown was said the month before, on the test's own date, and far closer to it than that month's books were.
+fn close(all: &[Test], at_least: usize) {
+    let off = |a: f64, b: f64| (a - b).abs() / b;
+    for t in all { println!("{:6} took {:>9.0}  said {:>9.0} ({:>5.1}% off)  that month's books {:>9.0} ({:>5.1}% off)  six months or more before {:?}", t.kind, t.taken, t.ahead, 100.0 * off(t.ahead, t.taken), t.before, 100.0 * off(t.before, t.taken), t.year.map(f64::round)); }
+    assert!(all.len() >= at_least, "{} tests took cash", all.len());
+    for t in all { assert!(t.kind != "unsaid" && off(t.ahead, t.taken) < 0.2, "{} said, {} taken ({})", t.ahead, t.taken, t.kind); }
+    let miss = |f: fn(&Test) -> f64| all.iter().map(|t| (f(t) - t.taken).abs()).sum::<f64>();
+    let (ours, books) = (miss(|t| t.ahead), miss(|t| t.before));
+    assert!(ours < 0.1 * books, "{ours} off in all, that month's books {books}");
+}
+
+// (three games, a test each so they run side by side: 16 loan tests between them)
+#[cfg_attr(test, test)]
+fn a_year_in() { close(&play(include_bytes!("../regress/conserve-550991-m012.state.json.gz"), 40), 1); }
+#[cfg_attr(test, test)]
+fn five_years_in() { close(&play(include_bytes!("../regress/conserve-550991-m060.state.json.gz"), 40), 7); }
+#[cfg_attr(test, test)]
+fn ten_years_in() { close(&play(include_bytes!("../regress/conserve-550991-m120.state.json.gz"), 40), 6); }
+
+#[cfg(not(test))]
+fn main() { a_year_in(); five_years_in(); ten_years_in(); }

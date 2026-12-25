@@ -22,7 +22,7 @@ import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { priceVerdict } from "@/ui/panels/ValueBridge";
 import { Gloss } from "@/ui/Glossary";
 import { jobRead, shareOf } from "@/ui/panels/file/job";
-import { closing, closingWords, type Closing } from "@/ui/saleClose";
+import { buyerFailed, closing, closingWords, type Closing } from "@/ui/saleClose";
 import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, saleOfferRead, vsAsk } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
 import { buyerWaits } from "@/ui/desks";
@@ -173,11 +173,12 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
         {final && <span className="chip">Final offer</span>}
       </div>
       {loi.kind === "renewal" && prevRent !== undefined && prevRent > 0 && (() => {
-        const offer = loi.openRentPsf ?? loi.rentPsf;
+        // against their last word once they have given it, not the letter they opened with
+        const offer = final ? loi.counterRentPsf ?? loi.rentPsf : loi.openRentPsf ?? loi.rentPsf;
         const d = Math.round((offer / prevRent - 1) * 100);
         return (
           <div className="loi-line dim">
-            Current rent ${prevRent.toFixed(2)}/sf, offer ${offer.toFixed(2)} ({d > 0 ? "+" : d < 0 ? "−" : ""}{Math.abs(d)}%)
+            Current rent ${prevRent.toFixed(2)}/sf, {final ? "final offer" : "offer"} ${offer.toFixed(2)} ({d > 0 ? "+" : d < 0 ? "−" : ""}{Math.abs(d)}%)
           </div>
         );
       })()}
@@ -298,6 +299,7 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
     .filter(({ b }) => !b.dropped);
   // signed, and nothing left to approve: a sale waiting for its closing month
   const signed = !!offer?.contract && !offer.held;
+  const off = !!offer && buyerFailed(game, offer);
   const suggested = offer ? counterFrom(h?.sale?.ask ?? ask, offer.price) : 0;
   const value = h && parcels ? apMid(bbl, ask) : ask;
   const closeNet = (px: number) => {
@@ -382,14 +384,15 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
       ) : offer ? (
         <>
           <div className="loi-line">
-            {signed ? <><b>Sold</b> to {offer.from ? <FirmLink name={offer.from} id={offer.firmId} /> : "the buyer"} for <b className="mono">{usd(offer.price)}</b>, closes {monthLabel(offer.expiresM)}</> : <>
+            {off ? <><b className="neg">Buyer failed, sale is off</b>. {offer.from ?? "The buyer"} cannot close at {usd(offer.price)}</> : signed ? <><b>Sold</b> to {offer.from ? <FirmLink name={offer.from} id={offer.firmId} /> : "the buyer"} for <b className="mono">{usd(offer.price)}</b>, closes {monthLabel(offer.expiresM)}</> : <>
               {offer.retrade ? <b className="neg">Price cut: </b> : null}
               <b className="mono">{usd(offer.price)}</b> offered{offer.from ? <> by <FirmLink name={offer.from} id={offer.firmId} /></> : ""}
               {h?.sale?.unsolicited ? "" : `, ${vsAsk(offer.price, ask)}`}, expires {monthLabel(offer.expiresM)}
               {offer.cover ? <>, backup {usd(offer.cover.price)} from {offer.cover.from}</> : null}
             </>}
           </div>
-          {!signed && h && parcels && (() => {
+          {off && <div className="btn-row"><button className="btn btn-buy" onClick={() => useStore.getState().dropFailedBuyer(bbl)}>{h?.sale?.unsolicited ? "Clear" : "Relist"}</button></div>}
+          {!signed && !off && h && parcels && (() => {
             // The broker's one line: the price against the appraisal and what it
             // cost, and the tax from the same waterfall Accept runs.
             const read = saleOfferRead(game, parcels, h, offer);
@@ -403,13 +406,13 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
               Decline and Counter on a deal you already signed were controls
               for a decision that no longer exists. Closing early is the one
               real choice. */}
-          {signed && (
+          {signed && !off && (
             <div className="btn-row">
               <button className="btn" onClick={() => setAcceptConfirm({})}>Close now</button>
               <NetLine net={closeNet(offer.price)} />
             </div>
           )}
-          {!countering && !signed && (
+          {!countering && !signed && !off && (
             <div className="btn-row">
               <button className="btn btn-buy" onClick={() => setAcceptConfirm({})}>Accept {usd(offer.price)}</button>
               <button className="btn" onClick={() => declineOffer(bbl)}>Decline</button>
@@ -472,7 +475,7 @@ function dealOf(key: string): { desk: "live" | "sales"; card: string } | null {
   const [kind, id] = key.split(":");
   if (kind === "loi" || kind === "tenant-ask") return { desk: "live", card: `${kind}:${id}` };
   if (kind === "talks" || kind === "contract") return { desk: "live", card: `talks:${id}` };
-  if (kind === "offer" || kind === "sale-bids" || kind === "contract-close") return { desk: "sales", card: `sale:${id}` };
+  if (kind === "offer" || kind === "sale-bids" || kind === "sale-off" || kind === "contract-close") return { desk: "sales", card: `sale:${id}` };
   return null;
 }
 

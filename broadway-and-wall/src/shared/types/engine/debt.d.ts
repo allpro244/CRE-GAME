@@ -798,6 +798,15 @@ export declare function dscr(rec: ParcelRecord, s: GameState, h: Holding): numbe
 export declare function lenderValue(s: GameState, rec: ParcelRecord, h: Holding, parcels: ParcelTable): number;
 /** What the lender's next yearly appraisal would come to at today's value (playerloans.rs next_lender_value). */
 export declare function nextLenderValue(s: GameState, rec: ParcelRecord, h: Holding, parcels: ParcelTable): number;
+/**
+ * The loan's tests in the year ahead, each on its own month's figures (month/loantest.rs): `firstM`, the first test it
+ * meets, passed or not; `fails`, the first it would fail, with what is paid to pass it (`need` 0: no paydown would).
+ */
+export interface LoanTestAhead {
+    firstM: number | null;
+    fails: { kind: "DSCR" | "LTV"; testM: number; need: number; at: number; limit: number } | null;
+}
+export declare function loanTestAhead(rec: ParcelRecord, s: GameState, h: Holding, parcels: ParcelTable): LoanTestAhead | null;
 export declare function ltv(rec: ParcelRecord, s: GameState, h: Holding, parcels: ParcelTable): number | null;
 /**
  * Principal a sponsor must inject to put covenants back onside — the named

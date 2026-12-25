@@ -7,6 +7,13 @@ import { saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
 import { fundName, fundPart } from "@/ui/kit/Owner";
 import { usd } from "@/ui/format";
 
+/** The firm behind an offer has gone out of business, so the sale cannot close (engine-rs month/sales.rs street_buyer_of).
+ *  A package's bid is checked where the package is sold. */
+export function buyerFailed(game: Pick<GameState, "rivals">, offer: { firmId?: string; from?: string; pkg?: boolean }): boolean {
+  if (offer.pkg) return false;
+  return !(game.rivals ?? []).some((r) => r.failedM === undefined && (offer.firmId ? r.id === offer.firmId : r.name === offer.from));
+}
+
 export interface Closing { you: number; fund: number; share: number; name: string }
 
 export function closing(game: GameState, parcels: ParcelTable, h: Holding, price: number): Closing {

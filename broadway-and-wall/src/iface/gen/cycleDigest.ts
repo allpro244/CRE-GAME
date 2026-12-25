@@ -6,4 +6,3 @@ import { via } from "../runtime";
 
 export const cityDeliveriesThisMonth: typeof T.cityDeliveriesThisMonth = via("cityDeliveriesThisMonth", {"ret":"read","args":["part:cityJobs","state"],"none":[]});
 export const cycleDigest: typeof T.cycleDigest = via("cycleDigest", {"ret":"read","args":["state","part:econ.capRate,econ.cityVac,econ.indexRate"],"none":{"month":0,"label":"","phase":"","rumored":null,"ratePct":0,"dRateBp":null,"caps":[],"vac":[],"balloons12":0,"floatingShare":0,"underConstruction":0}});
-export const deliveriesThisMonth: typeof T.deliveriesThisMonth = via("deliveriesThisMonth", {"ret":"read","args":["part:developments","state"],"none":[]});

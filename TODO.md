@@ -24,7 +24,8 @@ Engine needs, found from the screens:
 - [ ] None of the late game screens has been seen in the Windows app, only in a cloud browser on the native engine.
 
 ## The economy (2026-12-24, FINDINGS_REAL_FIGURES.md, FINDINGS_STRATEGIES.md, FINDINGS_TOWN_MARKET.md)
-- [ ] Pension and core funds never have to sell, so in a small town the largest firm ends up with about 41% of the buildings firms own by years 31 to 60 (36% before #1994). Real ones return money to clients and rebalance. The register's private institutions do (`rebalance_sales`), the firms do not.
+- [x] The clients of pension and core accounts take money back when buildings run ahead of the rest of what they hold, and the firm sells for it (#2012). In years 31 to 60 pension accounts hold 31% of the firms' buildings instead of 39%, and a third more buildings sell.
+- [ ] The largest firm in an old small town still ends up with about a third of the buildings firms own (34% before #2012, 32% after, could be luck). Whoever is largest changes, the size does not.
 - [ ] Firms never ring each other about a building (`desk_calls` treats a firm's building as nobody to call). Trial `ring` in FINDINGS_TOWN_MARKET.md.
 - [ ] Towns still run about 2 points of unemployment above the nation after #1992. Suspected: the chance of finding a job is set against the town's own past, not the nation's (`thetaRef`, `households.rs`).
 - [ ] In Great City about half as many more small builders fail since #1990 (34 to 51 in 20 years), nearly all shells owing under $0.5M, and 9% fewer buildings sell. Loan losses did not rise.

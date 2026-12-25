@@ -2,7 +2,7 @@
 //! policy share of the whole. When buildings have run ahead of the rest of their money and the share is over its range, the
 //! clients ask the excess back (the denominator effect). The firm pays it from what it has over, and sells for the rest.
 //! The register's private institutions have always done this (listings.rs rebalance_sales): the same share, range, month and
-//! level for the rest of the money. The firms never did, so in an old town one account ended with four buildings in ten.
+//! level for the rest of the money. The firms never did, so in old towns their pension accounts ended with four of the firms' buildings in ten.
 //! In life, investors had asked for $20 billion of the US open-end core funds at the end of 2022
 //! (https://www.advisorperspectives.com/articles/2023/01/18/investors-seek-to-pull-20-billion-from-core-real-estate-funds).
 use crate::jsnum::{max, min, round};

@@ -264,13 +264,15 @@ func _on_ground(p: Vector2) -> bool:
 	return false
 
 
-const KIT_PARTS := ["park_fir", "park_border", "park_lantern", "bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "busstop", "bollard", "fountain", "subway", "post", "meter", "planter",
+const KIT_PARTS := ["rail", "park_fir", "park_border", "park_lantern", "bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "busstop", "bollard", "fountain", "subway", "post", "meter", "planter",
 	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile",
 	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink", "cellardoor", "ventgrate", "utilitycover", "tyre", "pallet", "shopcart", "rubble", "plazaplanter", "granitebench", "sculpt_cube", "sculpt_arc", "weeds_low", "weeds_tall", "grassmat", "mattress", "tyrepile", "slab",
-	"medianbed", "mediannose", "cafeset", "treetub", "bikedock", "infokiosk", "steamstack", "bagpile", "splitrail"]
+	"medianbed", "mediannose", "cafeset", "treetub", "bikedock", "infokiosk", "steamstack", "bagpile", "splitrail",
+	"lawnedge", "headstone_a", "headstone_b", "headstone_c", "headstone_d", "swings", "climber", "springer",
+	"boulder_a", "boulder_b", "boulder_c", "weedreed", "weeddune", "driftwood", "lifeguard", "groyne", "quayladder", "lifebuoy"]
 
 # ... and those with a lighter copy of their own for farther off (_lighter)
-const KIT_LODS := ["medianbed", "mediannose", "cafeset", "treetub", "infokiosk", "bikedock", "shelter", "planter", "plazaplanter", "wirebin", "can", "newsboxes", "bench", "post"]
+const KIT_LODS := ["medianbed", "mediannose", "cafeset", "treetub", "infokiosk", "bikedock", "shelter", "planter", "plazaplanter", "wirebin", "can", "newsboxes", "bench", "post", "park_border", "park_lantern", "rail", "fountain", "park_fir", "swings", "climber", "boulder_a", "boulder_b", "boulder_c", "weedreed", "weeddune", "lifeguard"]
 
 
 const EdgeRoads = preload("res://edge_roads.gd")
@@ -310,19 +312,22 @@ func index_ground() -> void:
 	_lap("index")
 
 
+const SAND := Color(1.22, 1.16, 1.04)
 func ground_materials() -> void:
 	var M := {
 		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.76, 0.75, 0.73), 0.25, {"desat": 0.95}),
 		"forecourt": _ground_mat("square_concrete_pavers", 7.0, Color(1.0, 0.98, 0.95), 0.25, {"desat": 0.95}),
 		"grass": _ground_mat("grass_ground", 3.5, Color(0.56, 0.75, 0.44), 0.35, {"dry": 0.15, "lawn": 1.0}),
 		"meadow": _ground_mat("grass_ground", 4.5, Color(0.95, 1.12, 0.78), 0.85, {"dry": 0.4, "lawn": 1.0}),
-		"sand": _ground_mat("coast_sand_01", 4.0, Color(1.05, 1.0, 0.92), 0.2),
+		"sand": _ground_mat("coast_sand_01", 4.0, SAND, 0.2, {"desat": 0.5}),
+		"wrack": _shader("res://wear.gdshader", {"noise": _noise_tex(0.08, 53), "tone": Color(0.13, 0.11, 0.06), "amount": 1.0, "rough": 0.95, "wheel": 0.0}),
+		"wallweed": _ground_mat("seaworn_stone_tiles", 3.0, Color(0.2, 0.24, 0.13), 0.5),
 		"trodden": _shader("res://wear.gdshader", {"noise": _noise_tex(0.08, 53), "tone": Color(0.3, 0.25, 0.18), "amount": 0.85, "rough": 0.95, "wheel": 0.0}),
 		"plazastone": _ground_mat("granite_tile", 2.4, Color(0.92, 0.9, 0.87), 0.22, {"desat": 0.6, "plaza": 1.0}),
 		"shoulder": _ground_mat("gravel_ground_01", 3.1, Color(0.6, 0.58, 0.5), 0.6, {"desat": 0.45}),
 		"vacant": _ground_mat("gravel_ground_01", 2.8, Color(0.64, 0.63, 0.6), 0.45, {"weeds": 1.0, "desat": 0.5}),
-		"marsh": _ground_mat("grass_ground", 4.0, Color(0.7, 0.8, 0.65), 0.5, {"dry": 1.0}),
-		"rock": _ground_mat("seaside_rock", 5.0, Color(0.85, 0.85, 0.82), 0.3),
+		"marsh": _ground_mat("grass_ground", 4.0, Color(0.78, 0.72, 0.5), 0.6, {"dry": 1.0, "desat": 0.35}),
+		"rock": _ground_mat("seaside_rock", 5.0, Color(1.5, 1.45, 1.36), 0.4, {"desat": 0.6}),
 		"asphalt": _ground_mat("asphalt_02", 5.0, Color(0.93, 0.92, 0.9), 0.42, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)}),
 		"avenue": _ground_mat("asphalt_02", 5.0, Color(0.6, 0.62, 0.65), 0.3, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)}),
 		"plazapave": _ground_mat("square_concrete_pavers", 4.0, Color(1.16, 1.11, 1.01), 0.18, {"stain": 1.0, "footway": 1.0, "desat": 0.8}),
@@ -339,9 +344,10 @@ func ground_materials() -> void:
 		"fascia": W._flat(Color(0.2, 0.16, 0.12), 0.85),
 		"white": _shader("res://paint.gdshader", {"paint": Color(0.9, 0.9, 0.87), "noise": _noise_tex(0.08, 61)}),
 		"yellow": _shader("res://paint.gdshader", {"paint": Color(0.88, 0.68, 0.16), "noise": _noise_tex(0.08, 61)}),
-		"court": _ground_mat("square_concrete_pavers", 5.5, Color(1.07,.98,.84), .22, {"footway": 1.0}),
-		"path": _ground_mat("gravel_ground_01", 2.5, Color(0.8, 0.76, 0.68), 0.3, {"park_path": 1.0}),
-		"soil": W._flat(Color(0.2, 0.15, 0.1), 1.0),
+		"court": _ground_mat("rectangular_paving", 2.6, Color(1.02, 0.95, 0.82), .2, {"footway": 1.0, "desat": 0.75}),
+		"path": _ground_mat("gravel_ground_01", 1.7, Color(1.17, 1.05, 0.87), 0.2, {"park_path": 1.0, "desat": 0.72}),
+		"soil": _ground_mat("brown_mud_leaves_01", 1.3, Color(0.5, 0.47, 0.42), 0.25, {"desat": 0.5}),
+		"playsoft": _ground_mat("asphalt_02", 1.1, Color(0.95, 0.42, 0.26), 0.12, {"desat": 0.9}),
 		"grate": W._flat(Color(0.12, 0.12, 0.12), 0.5, 0.7),
 		"edging": W._flat(Color(0.16, 0.15, 0.14), 0.5, 0.6),
 	}
@@ -372,9 +378,10 @@ func ground_materials() -> void:
 	M["bikelane"] = _ground_mat("asphalt_02", 5.0, Color(0.28, 0.62, 0.32), 0.3, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)})
 	M["trench"] = _ground_mat("asphalt_02", 3.0, Color(0.55, 0.55, 0.56), 0.4)
 	M["pot"] = W._flat(Color(0.05, 0.05, 0.05), 0.9)
-	M["shorerock"] = _ground_mat("seaside_rock", 4.0, Color(0.7, 0.7, 0.68), 0.35)
-	M["shorewet"] = _ground_mat("coast_sand_01", 4.0, Color(1.05, 1.0, 0.92), 0.2, {"wetband": 1.0})
-	M["wetsand"] = _ground_mat("coast_sand_01", 4.0, Color(0.78, 0.7, 0.58), 0.2)
+	M["shorerock"] = _ground_mat("seaside_rock", 4.0, Color(0.95, 0.93, 0.88), 0.35, {"desat": 0.5})
+	M["shoremud"] = _ground_mat("brown_mud_leaves_01", 3.4, Color(0.42, 0.4, 0.31), 0.4, {"desat": 0.4})
+	M["shorewet"] = _ground_mat("coast_sand_01", 4.0, SAND, 0.2, {"desat": 0.5, "wetband": 1.0})
+	M["wetsand"] = _ground_mat("coast_sand_01", 4.0, Color(0.72, 0.68, 0.61), 0.2, {"desat": 0.75})
 	M["quayband"] = W._std("granite_tile", 1.6, Color(0.62, 0.63, 0.65), 0.6)
 	M["quaypale"] = W._std("granite_tile", 1.6, Color(1.05, 1.06, 1.08), 0.6)
 	M["quayiron"] = W._flat(Color(0.05, 0.05, 0.055), 0.4, 0.6)
@@ -451,6 +458,10 @@ func lay_ground() -> void:
 		garden.draw(self,mb,M,KERB_H)
 	for line in _park_paths():
 		var l := _line(line)
+		if not _in_park(l[l.size() / 2].lerp(l[l.size() / 2 - 1], 0.5)):
+			# the generator's walk along the water, on the promenade's own paving: two courses of pale granite
+			for side: float in [-1.0, 1.0]: _dashes(mb, M["quaypale"], l, 0.42, 0.03, 1.0, 0.0, side * 1.3)
+			continue
 		for j in l.size() - 1:
 			if l[j].distance_to(l[j + 1]) > 0.5:
 				_strip_uv(mb, M["worn"], l[j], l[j + 1], 0.0, 4.6, KERB_H + 0.03)
@@ -465,6 +476,7 @@ func lay_ground() -> void:
 	await W.breathe("piers")
 	_shore_park(mb, M)
 	_shoreline(mb, M["sand"], M["kerb"], M["wetsand"])
+	_shore_life(mb, M)
 	_lap("shore_parks_paths")
 	await W.breathe("shore_parks_paths")
 	# the ground in squares (GROUND_TILE): one mesh for the whole city was drawn whole every frame, on and
@@ -584,6 +596,132 @@ func _shore_plants(p: Vector2, o: Vector2, mid: float, half: float, wild: bool, 
 	elif k % 6 == 3:
 		var q := p + o * (mid + half + 0.9)
 		shore_items.append(["bench", q, _yaw_of(o) - PI * 0.5, Color.WHITE, 1.0])
+
+
+# WHAT GROWS AND LIES ALONG THE WATER. The generator lays the shore in pieces some 30 m long, each four corners: the first two at the
+# water, the others inland. Rock gets boulders, heaped at the waterline and thinning inland; marsh gets reeds, standing in the water's
+# edge, with tussocks behind; a beach its dune grass, a line of wrack, driftwood, groynes and now and then a lifeguard's chair;
+# the sea wall weed below the tide line, ladders and ring buoys.
+func _shore_life(mb, M: Dictionary) -> void:
+	var pieces := []           # [kind, corners]
+	for kind: String in ["beach", "rock", "marsh"]:
+		for poly in P["ground"].get(kind, []):
+			var r: PackedVector2Array = W._ring2(poly["r"][0])
+			if r.size() == 4: pieces.append([kind, r])
+	for kind: String in ["beach", "rock", "marsh"]:
+		var mat = M[{"beach": "sand", "rock": "rock", "marsh": "marsh"}[kind]]
+		var under = M[{"beach": "wetsand", "rock": "shorerock", "marsh": "shoremud"}[kind]]
+		var z: float = 0.02 if kind != "rock" else 0.03
+		for k in pieces.size():
+			if pieces[k][0] != kind: continue
+			var r: PackedVector2Array = pieces[k][1]
+			# (where the shore bends, two pieces leave a wedge open between them, at the water or inland: sea or paving showed through)
+			for other in pieces:
+				var next: PackedVector2Array = other[1]
+				if next == r or r[1].distance_to(next[0]) > 9.0 or r[2].distance_to(next[3]) > 12.0: continue
+				var outer := (r[1] + next[0]) * 0.5; var inner := (r[2] + next[3]) * 0.5
+				_quad_up(mb, mat, r[1], next[0], inner, inner, z)
+				_quad_up(mb, mat, r[2], next[3], outer, outer, z)
+				var way := inner.direction_to(outer)
+				if r[1].distance_to(next[0]) > 0.6: mb.quad(under, g3(r[1].x, r[1].y, z), g3(next[0].x, next[0].y, z), g3(next[0].x + way.x * 4.0, next[0].y + way.y * 4.0, -1.2), g3(r[1].x + way.x * 4.0, r[1].y + way.y * 4.0, -1.2), Vector3(way.x, 3.5, -way.y).normalized())
+				if kind == "beach":
+					var i0 := r[1].move_toward(r[2], 7.0); var i1 := next[0].move_toward(next[3], 7.0)
+					mb.quad(M["shorewet"], g3(r[1].x, r[1].y, 0.03), g3(next[0].x, next[0].y, 0.03), g3(i1.x, i1.y, 0.03), g3(i0.x, i0.y, 0.03), Vector3.UP, [Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)])
+			var a := r[0]; var b := r[1]
+			var t := a.direction_to(b)
+			var o := t.orthogonal()
+			if o.dot(a - r[3]) < 0.0: o = -o
+			var long := a.distance_to(b)
+			var deep := absf((a - r[3]).dot(o))
+			if _on_ground((a + b) * 0.5 + o * 1.5): continue
+			match kind:
+				"rock": _rocks(a, t, o, long, deep)
+				"marsh": _reeds(a, t, o, long, deep)
+				"beach": _beach(mb, M, a, t, o, long, deep, k)
+	var run := 0.0
+	for e in _sea_edges:
+		var a: Vector2 = e[0]; var b: Vector2 = e[1]; var o: Vector2 = e[2]
+		var long := a.distance_to(b)
+		if long < 2.0: continue
+		var f := o * 0.03
+		mb.quad(M["wallweed"], g3(a.x + f.x, a.y + f.y, -0.75), g3(b.x + f.x, b.y + f.y, -0.75), g3(b.x + f.x, b.y + f.y, -0.3), g3(a.x + f.x, a.y + f.y, -0.3), Vector3(o.x, 0, -o.y))
+		var s := 20.0 - run
+		while s < long - 1.5:
+			if s > 1.5:
+				var q := a.lerp(b, s / long)
+				if not piers.any(func(pr): return q.distance_to(pr[0]) < 9.0):
+					var yaw := _yaw_of(o) - PI * 0.5
+					shore_items.append(["quayladder", q, yaw, Color.WHITE, 1.0, 0.53])
+					var p := q + a.direction_to(b) * 1.3 - o * 1.1
+					shore_items.append(["lifebuoy", p, yaw, Color.WHITE, 1.0, 0.5])
+			s += 46.0
+		run = fposmod(run + long, 46.0)
+
+
+func _rocks(a: Vector2, t: Vector2, o: Vector2, long: float, deep: float) -> void:
+	var s := 0.4
+	while s < long:
+		var inland := -2.0
+		while inland < deep - 3.0:
+			var h := hsh(a.x + s * 3.1, a.y + inland * 5.7, 381)
+			# thick at the water, a few far up, and heaped here and there along it
+			var thick := (1.0 - smoothstep(1.0, 9.0, inland)) * 0.95 + 0.07
+			if h < thick * (0.45 + 0.9 * _drift(a + t * s, 9.0)):
+				var g := hsh(a.y + s, a.x - inland, 382)
+				var size := lerpf(0.45, 2.1, g * g) * (1.0 if inland < 5.0 else 0.65)
+				var p := a + t * (s + g - 0.5) - o * (inland + (h - 0.4) * 1.6)
+				shore_items.append([["boulder_a", "boulder_b", "boulder_c"][int(hsh(s, inland + a.x, 383) * 2.99)], p, g * 40.0, Color.WHITE, size, -0.05 * size - (0.62 if inland < -0.6 else (0.1 if inland < 1.0 else 0.0))])
+			elif inland > 6.0 and h > 0.955:
+				shore_items.append(["weeddune", a + t * s - o * inland, h * 90.0, Color(0.3, 0.33, 0.16), 0.9 + 0.7 * h, 0.03])
+			inland += 1.75
+		s += 1.75
+
+
+func _reeds(a: Vector2, t: Vector2, o: Vector2, long: float, deep: float) -> void:
+	var s := 0.3
+	while s < long:
+		var inland := -1.6
+		while inland < deep - 2.0:
+			var p := a + t * s - o * inland
+			var h := hsh(p.x * 1.7, p.y * 2.3, 384)
+			var g := hsh(p.y, p.x, 385)
+			var q := p + Vector2(h - 0.5, g - 0.5) * 1.3
+			var bed := _drift(p, 11.0) - 0.055 * maxf(0.0, inland - 3.0)      # beds of reeds from the water in, with open mud between
+			if bed > (0.27 if inland > 3.0 else 0.17) and h < (0.8 if inland > 3.0 else 0.95):
+				shore_items.append(["weedreed", q, h * 60.0, Color(0.31 + 0.09 * g, 0.335 + 0.05 * h, 0.17), 0.8 + 0.45 * g, -0.12 if inland < 0.0 else 0.0])
+			elif h < 0.12 and inland > 1.0:
+				shore_items.append(["weeds_tall" if g < 0.5 else "weeddune", q, g * 60.0, Color(0.34, 0.36, 0.15), 0.8 + 0.6 * g, 0.0])
+			inland += 1.7
+		s += 1.7
+
+
+func _beach(mb, M: Dictionary, a: Vector2, t: Vector2, o: Vector2, long: float, deep: float, k: int) -> void:
+	# grass where the sand meets the walk, in drifts, thinning toward the water
+	var s := 0.3
+	while s < long:
+		var up := 0.8
+		while up < 6.0:
+			var p := a + t * (s + 1.5 * (hsh(a.x + s, up, 390) - 0.5)) - o * (deep - up - 0.9 * hsh(a.y + s, up, 391))
+			var h := hsh(p.x * 1.3, p.y * 2.9, 386)
+			if h < (_drift(p, 13.0) - 0.3 - up * 0.075) * 1.7:
+				shore_items.append(["weeddune", p, h * 90.0, Color(0.36, 0.37, 0.19), 0.6 + 1.0 * hsh(p.y, p.x, 387), 0.02])
+			up += 0.95
+		s += 0.95
+	# the wrack the last tide left
+	var was := Vector2.INF
+	for i in int(long / 1.5) + 1:
+		var q := a + t * minf(i * 1.5, long) - o * (3.6 + 1.3 * _drift(a + t * i * 1.5, 5.0))
+		if was != Vector2.INF: _strip_uv(mb, M["wrack"], was, q, 0.0, 0.5 + 0.8 * _drift(q, 3.0), 0.045)
+		was = q
+	for j in 2:
+		var h := hsh(a.x, a.y, 388 + j)
+		if h < 0.4: shore_items.append(["driftwood", a + t * long * (0.2 + 1.5 * h) - o * (4.5 + 3.0 * h), h * 50.0, Color.WHITE, 0.6 + 1.1 * h, 0.0])
+		elif h > 0.7: shore_items.append([["boulder_a", "boulder_c"][j], a + t * long * h - o * (3.0 - 4.0 * j), h * 80.0, Color.WHITE, 0.5 + h * 0.6, -0.12 - 0.5 * j])
+	if k % 3 == 1:
+		# (its steps to the water)
+		shore_items.append(["lifeguard", a + t * long * 0.5 - o * 6.5, _yaw_of(-o) - PI * 0.5, Color.WHITE, 1.0, 0.02])
+	if k % 2 == 0:
+		for j in 7: shore_items.append(["groyne", a + t * 1.2 + o * (-6.0 + j * 2.4), _yaw_of(o), Color.WHITE, 1.0, 0.18 - 0.13 * j])
 
 
 # a slow drift over the ground, 0 to 1: trees gather where it is high, across lot lines
@@ -1289,7 +1427,7 @@ func _shoreline(mb, sand_seam, coping, sand_wet) -> void:
 				if kind != "seawall" and kind != "pier":
 					var F := 4.5 if kind == "beach" else 3.5
 					var zt := 0.02 if kind == "beach" else 0.0
-					var sm = sand_wet if kind == "beach" else rock
+					var sm = sand_wet if kind == "beach" else (_M["shoremud"] if kind == "marsh" else rock)
 					var nrm3 := Vector3(o.x, F / 1.0, -o.y).normalized()
 					mb.quad(sm, g3(a.x, a.y, zt), g3(b.x, b.y, zt), g3(b.x + o.x * F, b.y + o.y * F, -1.2), g3(a.x + o.x * F, a.y + o.y * F, -1.2), nrm3)
 				if kind == "seawall":
@@ -2263,7 +2401,6 @@ func load_kit() -> void:
 		kit[sp] = _kit_part("res://props/street_kit/%s.glb" % sp)
 		kit[sp + "_lod"] = _kit_part("res://props/street_kit/%s_lod.glb" % sp)
 		await W.breathe("kit " + sp)
-	kit["rail"] = _rail_section()
 	var plume := ArrayMesh.new()
 	var pa := []
 	pa.resize(Mesh.ARRAY_MAX)
@@ -2329,7 +2466,7 @@ func place() -> void:
 		if not plan.thin_at(q): _put("treepit", g3(q.x, q.y, KERB_H), _yaw_of(st[3]))
 		_later = null
 	for it in shore_items:
-		_put(it[0], g3(it[1].x, it[1].y, 0.07), it[2], it[3], it[4])
+		_put(it[0], g3(it[1].x, it[1].y, it[5] if it.size() > 5 else 0.07), it[2], it[3], it[4])
 	for q in P["points"].get("tree", []):
 		if _in_garden(Vector2(q[0],q[1])):
 			continue
@@ -2887,6 +3024,7 @@ func _waterfront() -> void:
 	# the esplanade rail: one section per generator point, along its bearing
 	for q in P["points"].get("rail", []):
 		var yaw := deg_to_rad(float(q[2])) if q.size() > 2 else 0.0
+		if _behind_quay(Vector2(q[0], q[1])): continue      # (the quay has its own, at the water)
 		_put("rail", g3(q[0], q[1], 0.0), yaw)
 	# the quay: a railing along the seawall's water edge (open at the piers, where the
 	# mooring bollards stand), lamps along the rail, benches facing the water, and a row of
@@ -2936,6 +3074,12 @@ func _waterfront() -> void:
 			s += 3.2
 
 
+func _behind_quay(p: Vector2) -> bool:
+	for e in _sea_edges:
+		if absf(p.x - e[0].x) < 60.0 and absf(p.y - e[0].y) < 60.0 and p.distance_to(Geometry2D.get_closest_point_to_segment(p, e[0], e[1])) < 22.0: return true
+	return false
+
+
 const Garden = preload("res://park.gd")
 var gardens := []
 
@@ -2961,6 +3105,12 @@ func _in_garden(p: Vector2) -> bool:
 		if garden.contains(p): return true
 	return false
 
+func _in_park(p: Vector2) -> bool:
+	for poly in P.ground.get("park", []) + P.ground.get("median", []):
+		if Geometry2D.is_point_in_polygon(p, W._ring2(poly.r[0])): return true
+	return false
+
+
 func _parks() -> void:
 	for garden in gardens:
 		for item in garden.props:
@@ -2968,6 +3118,10 @@ func _parks() -> void:
 			_put(item[0],g3(p.x,p.y,KERB_H+.025),item[2],Color.WHITE,item[3])
 			if item[0] in TREES:
 				_put("litter",g3(p.x,p.y,KERB_H+.035),item[2])
+		for e in garden.grass_edges():
+			var p: Vector2 = e[0]
+			var h := hsh(p.x, p.y, 371)
+			_put("lawnedge", g3(p.x, p.y, KERB_H + .02), _yaw_of(e[1]), Color(0.2 + 0.07 * h, 0.265 + 0.05 * h, 0.105), 0.8 + 0.5 * hsh(p.y, p.x, 372))
 		var f: Vector2 = garden.fountain
 		if f.is_finite():
 			_put("fountain",g3(f.x,f.y,KERB_H+.065),0.0)
@@ -2982,26 +3136,6 @@ func _parks() -> void:
 				_put("fountain",g3(c.x,c.y,KERB_H+.02),0.0)
 
 
-func _rail_section() -> Array:
-	# a 3.2 m length of esplanade railing along +x: a post and two rails
-	var iron := StandardMaterial3D.new()
-	iron.albedo_color = Color(0.1, 0.12, 0.11); iron.metallic = 0.6; iron.roughness = 0.45
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var post := BoxMesh.new(); post.size = Vector3(0.08, 1.1, 0.08)
-	var bar := BoxMesh.new(); bar.size = Vector3(3.2, 0.06, 0.06)
-	st.append_from(post, 0, Transform3D(Basis(), Vector3(-1.6, 0.55, 0)))
-	st.append_from(bar, 0, Transform3D(Basis(), Vector3(0, 1.08, 0)))
-	st.append_from(bar, 0, Transform3D(Basis(), Vector3(0, 0.55, 0)))
-	var m := st.commit()
-	m.surface_set_material(0, iron)
-	return [[m, Transform3D.IDENTITY]]
-
-
-# A kit part as [[single-surface mesh, local transform, its own material], ...]. Split once
-# per part: materials then go on each MultiMesh instance (material_override), never onto
-# the shared imported mesh (surface_set_material there compiles pipelines at load). A part
-# whose file is missing (the kit not built: blender/street_kit.py) is skipped, said once.
 var _missing: Array = []
 
 const LM := preload("res://life_meshes.gd")   # life's cars.bin reader
@@ -3040,7 +3174,7 @@ var _kit: Dictionary = {}
 var _mats: Dictionary = {}       # material name -> the material that replaces it
 var _paint: StandardMaterial3D
 var _car_mat: ShaderMaterial
-const FAR := ["park_fir", "park_border", "namepost", "tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "cafeset"]
+const FAR := ["park_fir", "park_border", "boulder_a", "boulder_b", "boulder_c", "weedreed", "lifeguard", "groyne", "swings", "climber", "namepost", "tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "cafeset"]
 
 
 static func _pane(tint: Color) -> StandardMaterial3D:
@@ -3063,7 +3197,7 @@ func _commit_materials() -> void:
 		"leaves_plane": _shader("res://foliage.gdshader", {"leaf": Color(0.27, 0.42, 0.16), "cells": 6.0}),
 		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.346, 0.474, 0.201), "cells": 11.0}),
 		"leaves_pear": _shader("res://foliage.gdshader", {"leaf": Color(0.2, 0.35, 0.13), "cells": 8.0}),
-		"mulch": _ground_mat("brown_mud_leaves_01", 1.2, Color(0.8, 0.75, 0.7), 0.2),
+		"mulch": _ground_mat("brown_mud_leaves_01", 1.2, Color(0.5, 0.47, 0.42), 0.2, {"desat": 0.5}),
 		"lamp_red": _shader("res://signal_lamp.gdshader", {"which": 0}),
 		"lamp_amber": _shader("res://signal_lamp.gdshader", {"which": 1}),
 		"lamp_green": _shader("res://signal_lamp.gdshader", {"which": 2}),
@@ -3082,7 +3216,7 @@ func _commit_materials() -> void:
 		"advert": _shader("res://glow.gdshader", {"col": Color(0.85, 0.8, 0.6), "glow": Color(0.4, 0.37, 0.28), "strength": 2.0}),
 		"fir_shade": _shader("res://shrub.gdshader", {"fir": true, "green": Color(.082,.134,.077), "noise": _noise_tex(.08,61)}),
 		"fir_tip": _shader("res://shrub.gdshader", {"fir": true, "green": Color(.152,.231,.132), "noise": _noise_tex(.08,61)}),
-		"garden_glass": _shader("res://glow.gdshader", {"col": Color(.95,.81,.57), "glow": Color(1,.62,.24), "strength": 3.0}),
+		"garden_glass": _shader("res://glow.gdshader", {"col": Color(.78,.76,.68), "glow": Color(1,.86,.62), "strength": 0.12, "rough": 0.15}),      # (it is day: the lamps are out)
 		"globe": _shader("res://glow.gdshader", {"col": Color(0.3, 0.75, 0.4), "glow": Color(0.2, 0.9, 0.35), "strength": 2.0, "rough": 0.2}),
 		"screen": _shader("res://glow.gdshader", {"col": Color(0.1, 0.12, 0.1), "glow": Color(0.05, 0.1, 0.06), "strength": 2.0, "rough": 0.1}),
 		"kioskscreen": _shader("res://glow.gdshader", {"col": Color(0.3, 0.5, 0.62), "glow": Color(0.3, 0.55, 0.75), "strength": 1.5, "rough": 0.15}),
@@ -3440,10 +3574,10 @@ func _batch(kind: String, xs: Array) -> Array:
 				out.append_array(more)
 				if _cell_now != null: _car_shades.append([near_mmi, more, mmi])
 		else:
-			if kind in ["manhole", "grassmat", "steam"]:
+			if kind in ["manhole", "grassmat", "steam", "lawnedge"]:
 				mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-			mmi.visibility_range_end = SMALL_RANGE
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind == "manhole" or kind == "steam" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			mmi.visibility_range_end = SMALL_RANGE if kind != "lawnedge" else FURN_NEAR
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind in ["manhole", "steam", "lawnedge"] else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			near_props.append(mmi)
 			# a detailed piece (some are 43,000 triangles) whole only inside FURN_NEAR, simplified to SMALL_RANGE
 			var ffar: Mesh = _lighter(kind, mesh)
@@ -3530,7 +3664,7 @@ const BEDDING := {"bed_petal": 0.5, "bed_eye": 0.25, "bed_leaf": 0.75, "bed_leaf
 
 # does the instance's own colour go over this kind's (_placed)? The merged surface keeps its colours in the vertices, so such a kind stays as it is.
 static func _colored(kind: String) -> bool:
-	return kind == "boat" or kind in TREES or kind.begins_with("weed") or kind == "grassmat"
+	return kind == "boat" or kind in TREES or kind.begins_with("weed") or kind in ["grassmat", "lawnedge"]
 
 func _merged(kind: String, only := "") -> Mesh:
 	var key := kind + "|" + only

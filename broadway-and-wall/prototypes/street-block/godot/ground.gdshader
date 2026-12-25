@@ -305,8 +305,14 @@ void fragment() {
 			float grain = field(drift*4.2+vec2(n2,n3)*0.47);
 			float blades = 1.0-smoothstep(0.12,0.42,px);
 			turf *= 0.93 + 0.14*n3 + 0.24*(grain-0.5)*blades;
-			col = mix(col, turf, 0.23 + far_lawn * 0.77);
-			col *= vec3(0.90,0.985,1.07);
+			// Close to, the photograph's blades in the lawn's own colours, standing in tufts a hand wide.
+			float standing = 1.0-smoothstep(0.035,0.15,px);
+			float hand = field(drift*7.3+vec2(n3,n2)*1.7);
+			float finger = field(drift*21.0+3.1);
+			turf *= 1.0 + standing*(0.7*(hand-0.5) + 0.6*(finger-0.5)*(1.0-smoothstep(0.012,0.055,px)));
+			turf *= mix(1.0,clamp(dot(col,vec3(0.299,0.587,0.114))/0.115,0.62,1.5),standing*0.7);
+			col = mix(col, turf, 0.82 + far_lawn * 0.18);
+			col = mix(vec3(dot(col,vec3(0.299,0.587,0.114))),col,0.84);
 		}
 		vec3 spring = col * vec3(1.0, 1.1, 0.8);
 		vec3 late = mix(col, col * vec3(1.15, 1.06, 0.68), 0.2 + 0.35 * smoothstep(0.4, 0.7, n2));

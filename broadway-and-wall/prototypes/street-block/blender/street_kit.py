@@ -226,44 +226,6 @@ def lathe(p, m, prof, seg=32):
             f.material_index = k
 
 
-def fountain():
-    """A turned stone fountain: a paved granite ring round a basin whose rim is a moulded
-    coping, water in the basin and in a raised bowl on a fluted pedestal, a jet from a
-    finial, and sheets of water spilling from the bowl's lip. 'water' takes the city's
-    water material in Godot; the spill and jet are white, rough water."""
-    reset()
-    stone = mat("stone", (0.3, 0.28, 0.25), 0.75)
-    pave = mat("fountainpave", (0.2, 0.2, 0.19), 0.8)
-    water = mat("water", (0.2, 0.35, 0.4), 0.05)
-    spill = mat("spill", (0.8, 0.85, 0.88), 0.35)
-    p = Part()
-    R = 4.0
-    # the paved ring, flush with the lawn or plaza
-    lathe(p, pave, [(R + 2.2, 0.01), (R + 0.3, 0.01)], 40)
-    # the basin wall: outside face, a moulded coping (torus-like roll and fillet), inside face
-    lathe(p, stone, [(R + 0.32, 0.0), (R + 0.32, 0.35), (R + 0.42, 0.42), (R + 0.45, 0.52), (R + 0.38, 0.62),
-                     (R + 0.2, 0.66), (R - 0.05, 0.64), (R - 0.12, 0.56), (R - 0.12, 0.2)], 40)
-    # the basin's floor, pale tiles under clear water, and the water
-    floor = mat("basinfloor", (0.35, 0.45, 0.45), 0.6)
-    lathe(p, floor, [(R - 0.12, 0.06), (0.0, 0.06)], 40)
-    lathe(p, floor, [(R - 0.12, 0.06), (R - 0.12, 0.42)], 40)
-    lathe(p, water, [(R - 0.12, 0.42), (0.0, 0.42)], 40)
-    # the pedestal: a base, a fluted shaft (a 12-sided column), a neck
-    lathe(p, stone, [(1.0, 0.42), (1.0, 0.6), (0.75, 0.7), (0.55, 0.75)], 24)
-    lathe(p, stone, [(0.42, 0.75), (0.42, 1.55), (0.5, 1.6), (0.32, 1.7)], 12)
-    # the raised bowl: underside curve up to a rolled lip, water inside
-    lathe(p, stone, [(0.32, 1.7), (0.9, 1.78), (1.4, 1.92), (1.62, 2.05), (1.66, 2.16), (1.55, 2.2), (1.45, 2.1)], 32)
-    lathe(p, floor, [(1.45, 1.98), (0.0, 1.98)], 32)
-    lathe(p, water, [(1.45, 2.12), (0.0, 2.12)], 32)
-    # the finial and its jet
-    lathe(p, stone, [(0.25, 2.12), (0.25, 2.4), (0.35, 2.5), (0.12, 2.7), (0.05, 2.75)], 12)
-    lathe(p, spill, [(0.07, 2.75), (0.05, 3.9), (0.1, 4.25), (0.0, 4.3)], 10)
-    lathe(p, spill, [(0.1, 4.2), (0.45, 4.15), (0.8, 3.7), (1.05, 2.9), (1.2, 2.15)], 20)
-    # the water spilling from the bowl's lip, a thin skirt falling and spreading to the basin
-    lathe(p, spill, [(1.66, 2.14), (1.72, 1.6), (1.82, 0.95), (1.95, 0.44)], 32)
-    p.save("fountain")
-
-
 def subway():
     """A subway entrance on the footway: an iron balustrade round the stair opening,
     two green globe lamps at the open end (+y), a name plate. The stair is drawn as
@@ -744,8 +706,8 @@ def grown_tree(name, seed, sp):
     tips = []      # (point, direction, last retained joint)
 
     def grow(p, d, length, r, depth):
-        # a branch of 3 sub-segments bending a little toward light (up) and at random
-        n = 3
+        # a branch of 3 sub-segments bending a little toward light (up) and at random; the finer ones of fewer
+        n = (3, 2, 2, 1)[min(depth, 3)] if depth < sp["depth"] else 1
         pts = [p]
         dirs = [d]
         cur = p.copy(); cd = d.copy()
@@ -783,49 +745,69 @@ def grown_tree(name, seed, sp):
     if sp.get("leader"):
         grow(top, Vector((0, 0, 1)), sp["limb"] * 1.1, sp["r"] * 0.5, 0)
 
+    # a crown has an outline: a lone twig far outside it (its leaves hung in the air) is not grown
+    mid = sum((t[0] for t in tips), Vector()) / len(tips)
+    wide = [max(0.3, math.sqrt(sum((t[0][i] - mid[i]) ** 2 for t in tips) / len(tips))) for i in range(3)]
+    out = lambda q: math.sqrt(sum(((q[i] - mid[i]) / wide[i]) ** 2 for i in range(3)))
+    stray = [t for t in tips if out(t[0]) > sp.get("outline", 2.35)]
+    tips = [t for t in tips if out(t[0]) <= sp.get("outline", 2.35)]
+    gone = {tuple(t[0]) for t in stray}
+    segs = [g for g in segs if not (g[4] >= sp["depth"] and tuple(g[1]) in gone)]
+
     for lod in (False, True):
         reset()
         bark = mat(sp["bark"], (0.07, 0.055, 0.04), 0.9)
         leaves = mat(sp["leaves"], (0.25, 0.4, 0.15), 0.8)
         p = Part()
-        p.cyl(bark, (0, 0, 0.18), sp["r"] * 1.9, 0.36, 10, r2=sp["r"] * 1.05)
-        for (a0, b0, r0, r1, depth) in segs:
-            if lod and depth >= sp["depth"]:
+        # the trunk, spreading into its roots
+        n = 5 if lod else 11
+        k = p.mi(bark)
+        rows = []
+        for z, r in ((0.0, 1.95), (0.1, 1.45), (0.32, 1.14), (0.9, 1.0), (sp["trunk"], 0.78)) if not lod else ((0.0, 1.6), (0.4, 1.08), (sp["trunk"], 0.78)):
+            root = max(0.0, 1.0 - z / 0.32)
+            rows.append([p.bm.verts.new((sp["r"] * r * (1 + 0.2 * root * math.sin(i * math.tau * 4 / n + seed)) * math.cos(i * math.tau / n), sp["r"] * r * (1 + 0.2 * root * math.sin(i * math.tau * 4 / n + seed)) * math.sin(i * math.tau / n), z)) for i in range(n)])
+        for lo, hi in zip(rows, rows[1:]):
+            for i in range(n):
+                p.bm.faces.new((lo[i], lo[(i + 1) % n], hi[(i + 1) % n], hi[i])).material_index = k
+        joints = segs
+        if lod:                              # (the finest branches it keeps are straight)
+            joints = [g for g in segs if g[4] != 2] + [(a[0], b[1], a[2], b[3], 2) for a, b in zip(segs, segs[1:]) if a[4] == b[4] == 2 and a[1] == b[0] and a[2] > b[2] and (a[1] - a[0]).length > 1e-6]
+        for (a0, b0, r0, r1, depth) in joints:
+            if depth < 0 or (lod and depth >= sp["depth"]):
                 continue
-            seg = 8 if depth < 0 else (6 if depth < 1 else (4 if depth < sp["depth"] else 3))
+            seg = (6, 4, 3, 3)[min(depth, 3)] if not lod else 3
             _limb(p, bark, a0, b0, max(r0, 0.012), max(r1, 0.008), seg)
         bmesh.ops.recalc_face_normals(p.bm, faces=p.bm.faces)
         uv_layer = p.bm.loops.layers.uv.verify()
+        size_layer = p.bm.loops.layers.uv.new("size")       # (u: how much longer a spray is than the near tree's, so its leaves are not; v: its width in metres, 1 less it, as the exporter turns v over)
         kl = p.mi(leaves)
-        per_tip = 1 if lod else sp["cards"]
-        size = sp["card"] * (sp["lod_card"] if lod else 1.0)
+        # the leaves: sprays a twig long, each a card folded along its stem and hanging a little to both sides (foliage.gdshader
+        # draws the stem along the middle, u from its base to its tip, and leaves along it)
         for (pt, d, joint) in tips:
             if lod and rnd.random() > sp["lod_keep"]:
                 continue
-            for c in range(per_tip):
-                # The coarse mesh ends one branch earlier. Connect its
-                # spray to that actual joint instead of placing a larger
-                # detached card out where the omitted twig would end.
-                jitter = d * rnd.uniform(-0.2, 0.3) + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.6, 1))) * sp["spread"]
-                if lod:
-                    cpos = joint.lerp(pt, .43) + jitter * .32
-                else:
-                    cpos = pt + jitter * (.23 if c == 0 else .85)
-                n = (d + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(0, 1.2)))).normalized()
-                tx = Vector((0, 0, 1)).cross(n)
-                if tx.length < 0.1:
-                    tx = Vector((1, 0, 0))
-                tx.normalize()
-                ty = n.cross(tx).normalized()
-                rot = rnd.uniform(0, math.tau)
-                tx, ty = tx * math.cos(rot) + ty * math.sin(rot), ty * math.cos(rot) - tx * math.sin(rot)
-                h = size * rnd.uniform(0.85, 1.15) / 2
-                vv = [p.bm.verts.new(q) for q in (cpos - tx * h - ty * h, cpos + tx * h - ty * h, cpos + tx * h + ty * h, cpos - tx * h + ty * h)]
-                f = p.bm.faces.new(vv)
-                f.material_index = kl
-                for loop, uv in zip(f.loops, [(0, 0), (1, 0), (1, 1), (0, 1)]):
-                    loop[uv_layer].uv = uv
-        p.save(name + ("_lod" if lod else ""), recalc=False)
+            m = 1 if lod else sp["cards"]
+            for c in range(m):
+                a = c * 2.39996 + rnd.uniform(-0.5, 0.5)
+                side = d.orthogonal().normalized()
+                side = Matrix.Rotation(a, 3, d) @ side
+                go = (d * (1.0 if c == 0 else 0.55) + side * (0.15 if c == 0 else 0.85) + Vector((0, 0, sp["droop"]))).normalized()
+                long = sp["card"] * (sp["lod_card"] if lod else 1.0) * rnd.uniform(0.85, 1.15)
+                half = long * sp["slim"] * 0.5 * (1.25 if lod else 1.0)
+                base = joint.lerp(pt, rnd.uniform(0.35, 0.95) if c else 0.75) - go * long * (0.3 if lod else 0.12)
+                over = Vector((rnd.uniform(-0.55, 0.55), rnd.uniform(-0.55, 0.55), 1.0))
+                across = go.cross(over).normalized()
+                n3 = across.cross(go).normalized()
+                hang = n3 * half * -0.42
+                q0, q1 = base, base + go * long
+                rowv = [[p.bm.verts.new(q) for q in (w0 + across * half + hang, w0, w0 - across * half + hang)] for w0 in (q0, q1)]
+                for j in range(2):
+                    f = p.bm.faces.new((rowv[0][j], rowv[1][j], rowv[1][j + 1], rowv[0][j + 1]))
+                    f.material_index = kl
+                    for loop, uv in zip(f.loops, ((0, j / 2), (1, j / 2), (1, (j + 1) / 2), (0, (j + 1) / 2))):
+                        loop[uv_layer].uv = uv
+                        loop[size_layer].uv = (sp["lod_card"] if lod else 1.0, 1.0 - 2 * half)
+        p.save(name + ("_lod" if lod else ""), recalc=False, smooth=(sp["bark"],))
 
 
 SPECIES = {
@@ -833,15 +815,15 @@ SPECIES = {
     # open, round crown; big leaves
     "plane": dict(trunk=2.9, r=0.19, limbs=4, angle0=38, limb=3.2, angle=[42, 48, 52], kids=[3, 3, 3],
                   kid_from=0.35, shrink=0.62, rshrink=0.55, depth=3, wiggle=0.25, up=0.12,
-                  cards=6, card=0.75, spread=0.5, lod_card=2.59, lod_keep=0.73, bark="bark_plane", leaves="leaves_plane"),
+                  cards=4, card=1.15, slim=0.78, droop=-0.1, lod_card=1.9, lod_keep=0.95, bark="bark_plane", leaves="leaves_plane"),
     # honey locust: a vase of limbs spreading wide and flat in layers; fine, airy leaflets
-    "locust": dict(trunk=2.9, r=0.15, limbs=5, angle0=46, limb=3.4, angle=[50, 55, 58], kids=[3, 3, 2],
+    "locust": dict(seed=22, trunk=2.9, r=0.15, limbs=5, angle0=42, limb=3.2, angle=[48, 52, 55], kids=[3, 3, 3],
                    kid_from=0.3, shrink=0.6, rshrink=0.55, depth=3, wiggle=0.3, up=0.05,
-                   cards=4, card=0.65, spread=0.55, lod_card=2.36, lod_keep=0.89, bark="bark_brown", leaves="leaves_locust"),
+                   cards=3, card=1.2, slim=0.66, droop=-0.18, lod_card=1.75, lod_keep=0.95, bark="bark_brown", leaves="leaves_locust"),
     # callery pear: a leader and tight, upright limbs; a dense, narrow oval
     "pear": dict(trunk=2.4, r=0.12, limbs=4, angle0=22, limb=2.6, angle=[28, 32, 35], kids=[3, 3, 3],
                  kid_from=0.3, shrink=0.6, rshrink=0.55, depth=3, wiggle=0.2, up=0.25, leader=True,
-                 cards=5, card=0.55, spread=0.38, lod_card=2.54, lod_keep=0.71, bark="bark_brown", leaves="leaves_pear"),
+                 cards=4, card=0.78, slim=0.74, droop=0.12, lod_card=2.1, lod_keep=0.8, bark="bark_brown", leaves="leaves_pear"),
 }
 
 
@@ -1351,14 +1333,14 @@ def shed_end():
 
 def street_trees():
     for spn, sp in SPECIES.items():
-        grown_tree("tree_" + spn, 7 + len(spn), sp)
+        grown_tree("tree_" + spn, sp.get("seed", 7 + len(spn)), sp)
         # a young tree of the same kind: smaller, thinner, a level less
         y = dict(sp)
         y.update(trunk=sp["trunk"] * 1.0, r=sp["r"] * 0.55, limb=sp["limb"] * 0.6, depth=2, cards=sp["cards"] + 1)
         grown_tree("tree_%s_y" % spn, 31 + len(spn), y)
 
 def park_garden():
-    """Winter silhouettes. One metre of clipped border, a fir and a cast iron lantern."""
+    """The parks' fir."""
     import random
     rng = random.Random(731)
     reset()
@@ -1398,35 +1380,6 @@ def park_garden():
                 shoot(rng.uniform(.16,.32), rng.uniform(.62,.86),
                       sign*rng.uniform(.24,.4), .155, rng.uniform(.17,.46))
     p.save("park_fir")
-
-    reset()
-    p = Part()
-    yew = mat("yew", (.042, .082, .026))
-    tip = mat("yew_tips", (.084, .139, .041))
-    ochre = mat("seedheads", (.43, .22, .069))
-    p.box(yew, (0, 0, .37), (1.04, .82, .74))
-    for i in range(14):
-        x, y = rng.uniform(-.45, .45), rng.uniform(-.34, .34)
-        vs = bmesh.ops.create_icosphere(p.bm, subdivisions=1, radius=.25)["verts"]
-        for v in vs:
-            v.co = (x + v.co.x, y + v.co.y, .69 + v.co.z*.75)
-        for f in {f for v in vs for f in v.link_faces}:
-            f.material_index = p.mi(tip if i % 3 else yew)
-        p.cyl(ochre, (x, .67 + rng.uniform(-.13, .13), .28), .12, rng.uniform(.43, .77), 5, r2=.18)
-    p.save("park_border")
-
-    reset()
-    p = Part()
-    iron = mat("garden_iron", (.034, .044, .041), .48, .6)
-    glass = mat("garden_glass", (.95, .75, .46))
-    p.cyl(iron, (0,0,.31), .18, .62, r2=.115)
-    p.cyl(iron, (0,0,1.8), .09, 2.5, r2=.052)
-    for h, r in [(.61,.15), (2.87,.10), (3,.17), (3.56,.29)]:
-        p.cyl(iron, (0,0,h), r, .075)
-    p.cyl(glass, (0,0,3.28), .15, .52, 6, r2=.25)
-    p.cyl(iron, (0,0,3.71), .29, .26, 6, r2=.043)
-    p.cyl(iron, (0,0,3.89), .05, .12)
-    p.save("park_lantern")
 
 
 # ------------------------------------------------------------------ avenues, medians and plazas (25 December 2026)
@@ -2534,6 +2487,502 @@ def newsboxes():
         p.save("newsboxes" + ("_lod" if far else ""), recalc=False)
 
 
+# ------------------------------------------------------------------ parks, squares and the shore
+
+
+def _frond(p, m, base, a, h, reach, w, n=3):
+    """one arching blade of grass from base, leaning out along a: n bends, a point at the end"""
+    from mathutils import Vector
+    d, s = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0))
+    k = p.mi(m)
+    last = None
+    for i in range(n + 1):
+        t = i / n
+        c = Vector(base) + d * reach * t * t + Vector((0, 0, h * (t - 0.28 * t ** 3) / 0.72))
+        if i == n:
+            p.bm.faces.new((last[0], last[1], p.bm.verts.new(c))).material_index = k
+            break
+        ww = w * (1 - 0.35 * t)
+        now = (p.bm.verts.new(c - s * ww), p.bm.verts.new(c + s * ww))
+        if last:
+            p.bm.faces.new((last[0], last[1], now[1], now[0])).material_index = k
+        last = now
+
+
+def park_border():
+    """1.04 m of a park's planting, 1.7 m deep: bedding flowers in front (-y), a clipped box hedge behind them, and a drift of
+    tall grass and spires of lavender at the back"""
+    import random
+    rng = random.Random(733)
+    reset()
+    p = Part()
+    core, box = _hedge_mats()
+    bed = _bed_mats()
+    _hedge(p, core, box, rng, -0.53, 0.53, 0.2, 0.5, 170, 0.06)
+    for row, (y, h) in enumerate(((-0.32, 0.2), (-0.5, 0.16), (-0.68, 0.12))):
+        for i in range(5):
+            _plant(p, bed, (-0.42 + i * 0.21 + 0.1 * (row % 2) + rng.uniform(-0.03, 0.03), y + rng.uniform(-0.03, 0.03), 0), rng, r=0.11, h=h * rng.uniform(0.9, 1.12), blooms=4, size=0.044, blades=5)
+    for i in range(3):
+        x, y = -0.36 + i * 0.36 + rng.uniform(-0.05, 0.05), 0.5 + 0.13 * (i % 2)
+        for j in range(9):
+            _frond(p, bed[2 + j % 2], (x, y, 0), j * 2.4 + rng.uniform(-0.4, 0.4), rng.uniform(0.5, 0.86), rng.uniform(0.12, 0.4), 0.011)
+        for j in range(4):                       # spires over the leaves
+            a = j * 1.7 + i
+            qx, qy, top = x + 0.13 * math.cos(a), y + 0.1 * math.sin(a), rng.uniform(0.72, 0.96)
+            for z in range(4):
+                r = 0.026 * (1 - z * 0.17)
+                c = (qx, qy, top - 0.2 + z * 0.055)
+                q = [(c[0] + r * math.cos(b), c[1] + r * math.sin(b), c[2]) for b in (0.3, 2.4, 4.5)]
+                _quad(p, bed[0], [q[0], q[1], (c[0], c[1], c[2] + 0.065)])
+                _quad(p, bed[0], [q[1], q[2], (c[0], c[1], c[2] + 0.065)])
+                _quad(p, bed[0], [q[2], q[0], (c[0], c[1], c[2] + 0.065)])
+    p.save("park_border", recalc=False, smooth=("plazashrub",))
+    reset()
+    p = Part()
+    core, box = _hedge_mats()
+    bed = _bed_mats()
+    p.prism(box[1], [(-0.21, 0.0), (0.21, 0.0), (0.2, 0.38), (0.11, 0.51), (-0.11, 0.51), (-0.2, 0.38)], -0.53, 0.53)
+    _drape(p, bed[2], -0.53, 0.53, -0.78, -0.2, 0.15, rng, 2)
+    _drape(p, bed[3], -0.53, 0.53, 0.3, 0.78, 0.66, rng, 3)
+    for i, (x, y) in enumerate(((-0.38, -0.34), (-0.05, -0.42), (0.3, -0.33), (-0.22, -0.6), (0.14, -0.62), (0.42, -0.56))):
+        _quad(p, bed[0], [(x - 0.1, y - 0.07, 0.12), (x + 0.09, y - 0.09, 0.11), (x + 0.1, y + 0.08, 0.17), (x - 0.09, y + 0.09, 0.18)])
+    p.save("park_border_lod", recalc=False)
+
+
+def _ring_of(p, m, prof, n, flute=0.0, rot=0.0):
+    """a turned piece with every other corner drawn in by `flute` of its radius: a fluted shaft"""
+    k = p.mi(m)
+    rows = [[p.bm.verts.new((r * (1 - (flute if i % 2 else 0)) * math.cos(rot + i * math.tau / n), r * (1 - (flute if i % 2 else 0)) * math.sin(rot + i * math.tau / n), z)) for i in range(n)] for r, z in prof]
+    for a, b in zip(rows, rows[1:]):
+        for i in range(n):
+            p.bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i])).material_index = k
+
+
+def park_lantern():
+    """a cast-iron park lamp 3.7 m high: an eight-sided foot with a moulded base, a fluted shaft, a ladder bar, and a tapering
+    lantern of six panes between bars under a vented cap"""
+    reset()
+    iron = mat("garden_iron", (0.02, 0.028, 0.026), 0.42, 0.55)
+    glass = mat("garden_glass", (0.95, 0.75, 0.46))
+    stone = mat("lampfoot", (0.33, 0.32, 0.3), 0.85)
+    p = Part()
+    p.cyl(stone, (0, 0, 0.03), 0.27, 0.06, 8)
+    lathe(p, iron, [(0.2, 0.06), (0.21, 0.12), (0.17, 0.17), (0.155, 0.5), (0.175, 0.54), (0.17, 0.6), (0.1, 0.7), (0.085, 0.78), (0.1, 0.81), (0.085, 0.84)], 8)
+    _ring_of(p, iron, [(0.068, 0.84), (0.046, 2.62)], 16, 0.16)
+    lathe(p, iron, [(0.05, 2.62), (0.075, 2.66), (0.05, 2.71), (0.04, 2.84), (0.08, 2.9), (0.16, 2.94), (0.16, 2.97), (0.0, 2.97)], 10)
+    p.cyl(iron, (0, 0, 2.6), 0.013, 0.62, 6, axis="X")
+    for x in (-0.31, 0.31):
+        lathe_at = bmesh.ops.create_icosphere(p.bm, subdivisions=1, radius=0.024)["verts"]
+        bmesh.ops.translate(p.bm, vec=(x, 0, 2.6), verts=lathe_at)
+        for f in {f for v in lathe_at for f in v.link_faces}:
+            f.material_index = p.mi(iron)
+    p.cyl(glass, (0, 0, 3.2), 0.125, 0.44, 6, r2=0.2)
+    for i in range(6):
+        a = i * math.tau / 6
+        _limb(p, iron, (0.128 * math.cos(a), 0.128 * math.sin(a), 2.96), (0.206 * math.cos(a), 0.206 * math.sin(a), 3.43), 0.011, 0.011, 4)
+    lathe(p, iron, [(0.0, 3.42), (0.26, 3.42), (0.265, 3.45), (0.2, 3.52), (0.115, 3.6), (0.1, 3.66), (0.13, 3.68), (0.05, 3.75), (0.02, 3.78), (0.035, 3.82), (0.0, 3.87)], 6)
+    p.save("park_lantern")
+    reset()
+    iron = mat("garden_iron", (0.02, 0.028, 0.026), 0.42, 0.55)
+    glass = mat("garden_glass", (0.95, 0.75, 0.46))
+    p = Part()
+    p.cyl(iron, (0, 0, 0.36), 0.2, 0.72, 5, r2=0.12)
+    p.cyl(iron, (0, 0, 1.84), 0.068, 2.24, 4, r2=0.05)
+    p.cyl(glass, (0, 0, 3.2), 0.13, 0.46, 6, r2=0.21)
+    p.cyl(iron, (0, 0, 3.6), 0.27, 0.34, 6, r2=0.03)
+    p.save("park_lantern_lod")
+
+
+def fountain():
+    """A turned stone fountain: a paved granite ring, a round step, a basin with a moulded coping, and two bowls one over the other
+    on a baluster stem. 'water' takes the city's fountain water in Godot; the spill and jet are white, thin water."""
+    from mathutils import Vector
+    R = 4.0
+    for lod in (False, True):
+        reset()
+        n = 20 if lod else 48
+        stone = mat("fountainstone", (0.36, 0.33, 0.28), 0.8)
+        dark = mat("fountainbase", (0.25, 0.235, 0.21), 0.85)
+        pave = mat("fountainpave", (0.2, 0.2, 0.19), 0.8)
+        water = mat("water", (0.2, 0.35, 0.4), 0.05)
+        spill = mat("spill", (0.8, 0.85, 0.88), 0.35)
+        floor = mat("basinfloor", (0.16, 0.26, 0.27), 0.6)
+        p = Part()
+        lathe(p, pave, [(R + 2.2, 0.01), (R + 0.7, 0.01)], n)
+        lathe(p, dark, [(R + 0.78, 0.0), (R + 0.78, 0.13), (R + 0.74, 0.16), (R + 0.25, 0.16)], n)
+        rim = [(R + 0.27, 0.16), (R + 0.27, 0.24), (R + 0.2, 0.3), (R + 0.2, 0.44), (R + 0.33, 0.5), (R + 0.37, 0.56), (R + 0.33, 0.62), (R + 0.24, 0.65), (R - 0.05, 0.645), (R - 0.12, 0.6), (R - 0.12, 0.2)]
+        lathe(p, stone, rim if not lod else [rim[0], rim[3], rim[5], rim[7], rim[8], rim[10]], n)
+        lathe(p, floor, [(R - 0.12, 0.2), (0.0, 0.2)], n)
+        lathe(p, water, [(R - 0.12, 0.46), (0.0, 0.46)], n)
+        if not lod:                               # panels round the basin's wall, sixteen of them between pilasters
+            for i in range(16):
+                a = i * math.tau / 16
+                p.box(stone, ((R + 0.2) * math.cos(a), (R + 0.2) * math.sin(a), 0.37), (0.06, 0.34, 0.2), a)
+        m = 12 if lod else 32
+        # the stem and its two bowls
+        lathe(p, dark, [(1.0, 0.2), (1.0, 0.56), (0.92, 0.62), (0.62, 0.66)], m if lod else 24)
+        stem = [(0.56, 0.62), (0.56, 0.74), (0.36, 0.84), (0.26, 0.98), (0.3, 1.18), (0.42, 1.36), (0.4, 1.5), (0.24, 1.62), (0.3, 1.7)]
+        lathe(p, stone, stem if not lod else stem[::2], 8 if lod else 20)
+        bowl = [(0.3, 1.7), (0.72, 1.74), (1.2, 1.86), (1.5, 2.02), (1.6, 2.14), (1.69, 2.18), (1.7, 2.24), (1.62, 2.27), (1.52, 2.22), (1.4, 2.12)]
+        lathe(p, stone, bowl if not lod else [bowl[0], bowl[2], bowl[6], bowl[9]], m)
+        lathe(p, water, [(1.5, 2.2), (0.0, 2.2)], m)
+        top = [(0.26, 2.16), (0.2, 2.36), (0.14, 2.56), (0.2, 2.72), (0.34, 2.8), (0.62, 2.9), (0.74, 3.0), (0.79, 3.06), (0.74, 3.1), (0.66, 3.04)]
+        lathe(p, stone, top if not lod else [top[0], top[2], top[7], top[9]], 8 if lod else 24)
+        lathe(p, water, [(0.7, 3.06), (0.0, 3.06)], 8 if lod else 24)
+        if not lod:
+            lathe(p, stone, [(0.13, 3.05), (0.09, 3.2), (0.15, 3.28), (0.1, 3.36), (0.03, 3.4)], 12)
+        # one jet, and what falls from lip to lip
+        lathe(p, spill, [(0.03, 3.38), (0.045, 3.95), (0.0, 4.15)], 6)
+        lathe(p, spill, [(0.05, 4.05), (0.26, 4.02), (0.45, 3.7), (0.56, 3.07)], 8 if lod else 18)
+        lathe(p, spill, [(0.78, 3.07), (0.86, 2.75), (0.95, 2.21)], 10 if lod else 24)
+        lathe(p, spill, [(1.7, 2.22), (1.78, 1.6), (1.88, 0.98), (1.98, 0.47)], m)
+        p.save("fountain_lod" if lod else "fountain", smooth=() if lod else ("fountainstone", "fountainbase"))
+
+
+def rail():
+    """3.2 m of the shore's railing, a post at each end (this one's at x = -1.6): a turned cast post, a broad handrail, two flat rails and
+    upright bars, each third one with a collar"""
+    reset()
+    iron = mat("railiron", (0.022, 0.034, 0.032), 0.4, 0.55)
+    p = Part()
+    p.box(iron, (-1.6, 0, 0.012), (0.2, 0.2, 0.024))
+    lathe_from = set(p.bm.verts)
+    lathe(p, iron, [(0.075, 0.02), (0.08, 0.1), (0.055, 0.14), (0.042, 0.2), (0.042, 0.9), (0.06, 0.94), (0.045, 0.98), (0.055, 1.1), (0.075, 1.15), (0.055, 1.2), (0.0, 1.225)], 8)
+    _turned(p, lathe_from, 0, (-1.6, 0, 0))
+    p.prism(iron, [(-0.038, 1.045), (0.038, 1.045), (0.045, 1.065), (0.026, 1.088), (-0.026, 1.088), (-0.045, 1.065)], -1.55, 1.55)
+    for z in (0.16, 0.9):
+        p.box(iron, (0, 0, z), (3.1, 0.034, 0.02))
+    for i in range(21):
+        x = -1.45 + i * 0.145
+        p.box(iron, (x, 0, 0.6 if i % 3 == 1 else 0.53), (0.014, 0.014, 0.9 if i % 3 == 1 else 0.74))
+        if i % 3 == 1:
+            p.box(iron, (x, 0, 0.53), (0.04, 0.04, 0.045))
+    p.save("rail")
+    reset()
+    iron = mat("railiron", (0.022, 0.034, 0.032), 0.4, 0.55)
+    p = Part()
+    p.box(iron, (-1.6, 0, 0.6), (0.095, 0.095, 1.2))
+    p.box(iron, (0, 0, 1.066), (3.1, 0.08, 0.045))
+    for z in (0.16, 0.9):
+        p.box(iron, (0, 0, z), (3.1, 0.03, 0.03))
+    p.save("rail_lod")
+
+
+def park_fir_lod():
+    """the fir from 190 m on: its trunk and nine tiers of boughs, each a ragged skirt"""
+    import random
+    rng = random.Random(5)
+    reset()
+    p = Part()
+    needles = [mat("fir_shade", (.018, .052, .039)), mat("fir_tip", (.044, .105, .074))]
+    p.cyl(mat("fir_bark", (.105, .063, .038)), (0, 0, .8), .19, 1.6, 4)
+    for tier in range(9):
+        z = 1.35 + tier * 1.0
+        r = 2.55 * (1 - tier / 9.7) ** .84
+        n = 7 if tier < 6 else 5
+        top = p.bm.verts.new((0, 0, z + 1.5 if tier < 8 else 10.75))
+        a0 = tier * 2.4
+        rim = [p.bm.verts.new(((r * (1.08 if i % 2 else .66)) * math.cos(a0 + i * math.pi / n), (r * (1.08 if i % 2 else .66)) * math.sin(a0 + i * math.pi / n), z - (.42 if i % 2 else 0) + rng.uniform(-.12, .12))) for i in range(2 * n)]
+        for i in range(2 * n):
+            p.bm.faces.new((rim[i], rim[(i + 1) % (2 * n)], top)).material_index = p.mi(needles[(i // 2 + tier) % 2])
+    p.save("park_fir_lod", recalc=False)
+
+
+def lawnedge():
+    """1.3 m of a lawn's ragged edge along x: short blades leaning out over it"""
+    import random
+    rng = random.Random(41)
+    reset()
+    blade = mat("weedblade", (0.3, 0.42, 0.14), 0.85)
+    p = Part()
+    k = p.mi(blade)
+    for i in range(74):
+        x, y = rng.uniform(-0.68, 0.68), rng.gauss(0, 0.075)
+        a, h, w = rng.uniform(0, math.tau), rng.uniform(0.035, 0.085), rng.uniform(0.006, 0.011)
+        lx, ly = math.cos(a) * h * 0.6, math.sin(a) * h * 0.6
+        px, py = -math.sin(a) * w, math.cos(a) * w
+        p.bm.faces.new([p.bm.verts.new(q) for q in ((x - px, y - py, -0.01), (x + px, y + py, -0.01), (x + lx, y + ly, h))]).material_index = k
+    p.save("lawnedge", recalc=False)
+
+
+def headstones():
+    """a churchyard's stones: a round-headed slab, a shouldered one leaning, a cross on steps, and a low table tomb"""
+    import random
+    from mathutils import Matrix
+    rng = random.Random(8)
+
+    def slab(p, m, prof, th, tilt=0.0, turn=0.0):
+        old = set(p.bm.verts)
+        p.prism(m, prof, -th / 2, th / 2)
+        bmesh.ops.transform(p.bm, matrix=Matrix.Rotation(turn, 4, "Z") @ Matrix.Rotation(tilt, 4, "Y"), verts=[v for v in p.bm.verts if v not in old])
+
+    arch = lambda w, h, n=7: [(-w / 2, 0), (w / 2, 0)] + [(w / 2 * math.cos(i * math.pi / n), h - w / 2 + w / 2 * math.sin(i * math.pi / n)) for i in range(n + 1)]
+    tones = {"a": (0.36, 0.35, 0.32), "b": (0.24, 0.235, 0.23), "c": (0.42, 0.4, 0.36), "d": (0.31, 0.3, 0.27)}
+    for v in "abcd":
+        reset()
+        st = mat("headstone", tones[v], 0.92)
+        moss = mat("headmoss", (0.13, 0.16, 0.07), 0.95)
+        cut = mat("headcut", tuple(c * 0.55 for c in tones[v]), 0.95)
+        p = Part()
+        if v == "a":
+            slab(p, st, arch(0.62, 1.0), 0.11, 0.05)
+            slab(p, cut, [(y * 0.72, 0.42 + z * 0.42) for y, z in arch(0.62, 1.0)], 0.118, 0.05)
+            _rbox(p, moss, (0, 0, 0.03), (0.3, 0.74, 0.1), 0.03)
+        elif v == "b":
+            slab(p, st, [(-0.29, 0), (0.29, 0), (0.29, 0.72), (0.2, 0.78), (0.17, 0.92), (0.0, 0.99), (-0.17, 0.92), (-0.2, 0.78), (-0.29, 0.72)], 0.09, -0.12, 0.06)
+            for i in range(4):
+                p.box(cut, (0.052 - 0.085 * 0.12 - (0.35 + i * 0.09) * 0.12 + 0.012, 0, 0.35 + i * 0.09), (0.008, 0.36 - 0.05 * (i % 2), 0.018))
+            _rbox(p, moss, (0, 0, 0.02), (0.26, 0.66, 0.08), 0.03)
+        elif v == "c":
+            for i, (w, z) in enumerate(((0.72, 0.08), (0.52, 0.23), (0.36, 0.38))):
+                _rbox(p, st, (0, 0, z), (w, w, 0.16), 0.015)
+            _rbox(p, st, (0, 0, 1.03), (0.13, 0.17, 1.2), 0.02)
+            _rbox(p, st, (0, 0, 1.26), (0.12, 0.62, 0.16), 0.02)
+        else:
+            _rbox(p, st, (0, 0, 0.3), (0.82, 1.7, 0.5), 0.02)
+            _rbox(p, st, (0, 0, 0.6), (0.98, 1.88, 0.1), 0.03)
+            _rbox(p, moss, (0, 0, 0.03), (1.0, 1.9, 0.08), 0.03)
+        p.save("headstone_" + v)
+
+
+def _pipe(p, m, pts, r, seg=6):
+    _tube(p, m, pts, r, r, seg)
+
+
+def swings():
+    """a swing set 5.2 m long: two pairs of splayed steel legs, a top bar, four seats on chains, two of them swung a little"""
+    for far in (False, True):
+        reset()
+        green = mat("playgreen", (0.03, 0.16, 0.12), 0.4, 0.3)
+        chain = mat("chainsteel", (0.3, 0.3, 0.31), 0.45, 0.7)
+        seat = mat("rubber", (0.02, 0.02, 0.022), 0.8)
+        p = Part()
+        s = 4 if far else 8
+        for x in (-2.6, 0, 2.6):
+            for y in (-1, 1):
+                _limb(p, green, (x, y * 1.05, 0), (x, 0, 2.45), 0.045, 0.045, s)
+            if not far and x:
+                _limb(p, green, (x, -0.64, 0.95), (x, 0.64, 0.95), 0.03, 0.03, 6)
+        p.cyl(green, (0, 0, 2.47), 0.05, 5.4, s, axis="X")
+        for i, x in enumerate((-1.95, -0.7, 0.65, 1.9)):
+            off = (0.0, 0.34, -0.2, 0.05)[i]
+            z = 2.44 - math.sqrt(1.95 ** 2 - off ** 2)
+            if not far:
+                for dx in (-0.22, 0.22):
+                    _limb(p, chain, (x + dx, 0, 2.42), (x + dx, off, z), 0.008, 0.008, 3)
+            _rbox(p, seat, (x, off, z), (0.46, 0.17, 0.035), 0.01) if not far else p.box(seat, (x, off, z), (0.46, 0.17, 0.035))
+        p.save("swings_lod" if far else "swings")
+
+
+def climber():
+    """a playground's tower: two decks on posts under pitched roofs, joined by a rope bridge, a slide, a climbing net and a ladder"""
+    for far in (False, True):
+        reset()
+        post = mat("playpost", (0.24, 0.14, 0.07), 0.8)
+        deck = mat("playdeck", (0.33, 0.23, 0.14), 0.85)
+        roof = mat("playroof", (0.42, 0.06, 0.035), 0.55)
+        blue = mat("playblue", (0.03, 0.12, 0.3), 0.5)
+        steel = mat("slidesteel", (0.48, 0.49, 0.5), 0.28, 0.8)
+        rope = mat("rope", (0.42, 0.35, 0.22), 0.9)
+        p = Part()
+        for cx, h in ((-1.9, 1.5), (1.7, 1.1)):
+            for x in (-0.65, 0.65):
+                for y in (-0.65, 0.65):
+                    p.box(post, (cx + x, y, (h + 1.95) / 2), (0.11, 0.11, h + 1.95))
+            p.box(deck, (cx, 0, h - 0.04), (1.42, 1.42, 0.08))
+            top = h + 1.95
+            for a, b in (((-1, -1), (1, -1)), ((1, 1), (-1, 1))):
+                _quad(p, roof, [(cx + a[0] * 0.88, a[1] * 0.88, top - 0.08), (cx + b[0] * 0.88, b[1] * 0.88, top - 0.08), (cx + b[0] * 0.88, 0, top + 0.62), (cx + a[0] * 0.88, 0, top + 0.62)])
+            for sx in (-0.86, 0.86):
+                _quad(p, blue, [(cx + sx, -0.84, top - 0.06), (cx + sx, 0.84, top - 0.06), (cx + sx, 0, top + 0.58)])
+            for y in (-0.65,) if cx < 0 else (-0.65, 0.65):                 # panels and bars between the posts
+                p.box(blue, (cx, y, h + 0.42), (1.2, 0.03, 0.5 if y < 0 else 0.06))
+                if not far:
+                    p.box(post, (cx, y, h + 0.78), (1.2, 0.06, 0.06))
+        # the bridge: boards that hang a little between the decks
+        n = 4 if far else 9
+        for i in range(n):
+            t = (i + 0.5) / n
+            z = 1.46 + (1.06 - 1.46) * t - 0.22 * math.sin(math.pi * t)
+            p.box(deck, (-1.2 + 2.25 * t, 0, z), (2.25 / n - 0.03, 0.95, 0.04))
+        if not far:
+            for y in (-0.5, 0.5):
+                for dz in (0.45, 0.85):
+                    pts = [(-1.22 + 2.3 * i / 6, y, 1.46 + dz - 0.4 * i / 6 - 0.2 * math.sin(math.pi * i / 6)) for i in range(7)]
+                    _pipe(p, rope, pts, 0.014, 4)
+        # the slide off the lower deck, toward +x, with raised lips
+        prof = [(2.38, 1.12), (2.62, 1.1), (3.7, 0.42), (4.15, 0.26), (4.6, 0.24)] if not far else [(2.38, 1.12), (3.9, 0.3), (4.6, 0.24)]
+        for (x0, z0), (x1, z1) in zip(prof, prof[1:]):
+            _quad(p, steel, [(x0, -0.24, z0), (x1, -0.24, z1), (x1, 0.24, z1), (x0, 0.24, z0)])
+            for y in (-0.25, 0.25):
+                _quad(p, blue, [(x0, y, z0 - 0.05), (x1, y, z1 - 0.05), (x1, y, z1 + 0.14), (x0, y, z0 + 0.14)])
+        p.box(post, (4.2, 0, 0.11), (0.08, 0.4, 0.22))
+        # a net up to the high deck on its far side, and a ladder in front
+        if not far:
+            for i in range(6):
+                y = -0.6 + i * 0.24
+                _limb(p, rope, (-3.65, y, 0.0), (-2.58, y, 1.5), 0.012, 0.012, 4)
+            for i in range(1, 6):
+                t = i / 6
+                _limb(p, rope, (-3.65 + 1.07 * t, -0.62, 1.5 * t), (-3.65 + 1.07 * t, 0.62, 1.5 * t), 0.012, 0.012, 4)
+            for x in (-2.15, -1.65):
+                _limb(p, steel, (x, 0.95, 0), (x, 0.68, 1.95), 0.02, 0.02, 6)
+            for i in range(5):
+                p.cyl(steel, (-1.9, 0.92 - 0.04 * i, 0.28 + i * 0.27), 0.015, 0.5, 6, axis="X")
+        p.save("climber_lod" if far else "climber", recalc=not far)
+
+
+def springer():
+    """a rocking horse on a spring"""
+    reset()
+    spring = mat("chainsteel", (0.3, 0.3, 0.31), 0.45, 0.7)
+    body = mat("playyellow", (0.62, 0.35, 0.03), 0.5)
+    dark = mat("rubber", (0.02, 0.02, 0.022), 0.8)
+    p = Part()
+    p.cyl(dark, (0, 0, 0.02), 0.24, 0.04, 10)
+    _pipe(p, spring, [(0.11 * math.cos(i * 1.05), 0.11 * math.sin(i * 1.05), 0.04 + i * 0.0165) for i in range(25)], 0.016, 4)
+    p.prism(body, [(-0.45, 0.62), (-0.36, 0.45), (0.3, 0.45), (0.46, 0.7), (0.62, 0.92), (0.5, 1.02), (0.34, 0.98), (0.22, 0.74), (-0.3, 0.7), (-0.42, 0.76)], -0.05, 0.05)
+    _rbox(p, dark, (0, -0.05, 0.74), (0.26, 0.3, 0.05), 0.02)
+    p.cyl(dark, (0, 0.33, 0.84), 0.016, 0.42, 6, axis="X")
+    p.cyl(dark, (0, 0.12, 0.5), 0.016, 0.44, 6, axis="X")
+    p.save("springer")
+
+
+def boulders():
+    """three weathered rocks about a metre across, faceted, darker and weedy where the tide wets them"""
+    import random
+    from mathutils import Vector, noise
+    for v, (seed, sx, sy, sz) in zip("abc", ((3, 0.78, 0.58, 0.5), (17, 0.55, 0.62, 0.62), (29, 0.95, 0.5, 0.36))):
+        for far in (False, True):
+            rng = random.Random(seed)
+            reset()
+            m = mat("boulder", (0.3, 0.29, 0.27), 0.9)
+            p = Part()
+            bmesh.ops.create_icosphere(p.bm, subdivisions=1 if far else 3, radius=1.0)
+            cuts = [(Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-0.5, 1))).normalized(), rng.uniform(0.66, 0.9)) for _ in range(10)]
+            for q in p.bm.verts:
+                d = q.co.normalized()
+                r = 1.0
+                for n, h in cuts:                    # flat faces where it split
+                    c = d.dot(n)
+                    if c > 0.05:
+                        r = min(r, h / c)
+                r *= 1 + 0.07 * noise.noise(d * 2.1 + Vector((seed, 0, 0))) + (0 if far else 0.028 * noise.noise(d * 7.0))
+                q.co = Vector((d.x * r * sx, d.y * r * sy, d.z * r * sz + sz * 0.45))
+            for f in p.bm.faces:
+                f.material_index = p.mi(m)
+            p.save("boulder_%s%s" % (v, "_lod" if far else ""), recalc=False)
+
+
+def reeds():
+    """a stand of reeds and cattails a metre and a half high, and a tussock of dune grass"""
+    import random
+    for name, seed, n, h, reach, base, w in (("weedreed", 12, 24, 1.55, 0.36, 0.46, 0.019), ("weeddune", 21, 42, 0.6, 0.55, 0.2, 0.0085)):
+        for far in (False, True):
+            rng = random.Random(seed)
+            reset()
+            blade = mat("weedblade", (0.3, 0.42, 0.14), 0.85)
+            head = mat("cattail", (0.13, 0.07, 0.03), 0.95)
+            p = Part()
+            for i in range(n if not far else n // 3):
+                a, r = rng.uniform(0, math.tau), base * math.sqrt(rng.random())
+                _frond(p, blade, (r * math.cos(a), r * math.sin(a), -0.05), a + rng.uniform(-0.8, 0.8), h * rng.uniform(0.6, 1.08), reach * rng.uniform(0.2, 1.0), w * (2.1 if far else 1.0), 1 if far else (2 if name == "weedreed" else 3))
+            if name == "weedreed":
+                for i in range(1 if far else 3):
+                    a, r = i * 2.4 + 0.3, base * rng.uniform(0.2, 0.9)
+                    x, y, t = r * math.cos(a), r * math.sin(a), h * rng.uniform(0.92, 1.2)
+                    _limb(p, blade, (x, y, 0), (x * 1.08, y * 1.08, t), 0.006, 0.004, 3)
+                    p.cyl(head, (x * 1.08, y * 1.08, t), 0.021, 0.18, 3 if far else 4)
+            p.save(name + ("_lod" if far else ""), recalc=False)
+
+
+def driftwood():
+    """a bleached trunk washed up, its roots still on it"""
+    import random
+    rng = random.Random(6)
+    reset()
+    m = mat("driftwood", (0.42, 0.38, 0.32), 0.9)
+    p = Part()
+    _tube(p, m, [(-1.7, 0.1, 0.12), (-0.7, -0.05, 0.17), (0.4, 0.04, 0.19), (1.3, -0.08, 0.26)], 0.075, 0.17, 7)
+    _limb(p, m, (-0.5, 0, 0.18), (-0.95, 0.5, 0.42), 0.05, 0.015, 5)
+    for i in range(7):
+        a = i * math.tau / 7 + rng.uniform(-0.2, 0.2)
+        _limb(p, m, (1.28, -0.08, 0.26), (1.45 + rng.uniform(0, 0.25), -0.08 + math.cos(a) * 0.48, max(0.02, 0.3 + math.sin(a) * 0.45)), 0.07, 0.012, 5)
+    p.save("driftwood")
+
+
+def lifeguard():
+    """a lifeguard's high chair, white, on runners, a ring buoy and a board on it"""
+    for far in (False, True):
+        reset()
+        white = mat("chairwhite", (0.72, 0.72, 0.68), 0.6)
+        red = mat("chairred", (0.55, 0.05, 0.03), 0.5)
+        p = Part()
+        for x in (-0.6, 0.6):
+            _limb(p, white, (x, -1.0, 0.05), (x * 0.85, -0.42, 1.85), 0.06, 0.05, 4)
+            _limb(p, white, (x, 0.95, 0.05), (x * 0.85, 0.36, 2.75), 0.06, 0.05, 4)
+            if not far:
+                p.box(white, (x, 0, 0.05), (0.09, 2.5, 0.1))
+                p.box(white, (x * 0.9, -0.05, 1.0), (0.05, 1.3, 0.08))
+        p.box(white, (0, -0.05, 1.86), (1.15, 0.85, 0.06))
+        for i in range(1 if far else 4):
+            p.box(white, (0, 0.42 + i * 0.012, 2.35 if far else 2.05 + i * 0.19), (1.1, 0.04, 0.7 if far else 0.14))
+        if not far:
+            for x in (-0.56, 0.56):
+                p.box(white, (x, -0.02, 2.16), (0.09, 0.85, 0.04))
+            for i in range(5):
+                p.box(white, (0, -0.96 + i * 0.115, 0.32 + i * 0.33), (1.0, 0.09, 0.045))
+            ring_xz = [(0.27 * math.cos(i * math.tau / 14), 0.66, 1.3 + 0.27 * math.sin(i * math.tau / 14)) for i in range(15)]
+            _tube(p, red, ring_xz, 0.055, 0.055, 6)
+        p.box(red, (0.72, 0.1, 1.25), (0.05, 0.36, 1.7), 0, 0.2)
+        p.save("lifeguard_lod" if far else "lifeguard")
+
+
+def groyne():
+    """2.4 m of a timber groyne: squared posts either side of three planks, weed below"""
+    import random
+    rng = random.Random(14)
+    reset()
+    wood = mat("groynewood", (0.2, 0.17, 0.135), 0.9)
+    weed = mat("groyneweed", (0.055, 0.075, 0.03), 0.95)
+    p = Part()
+    for i, x in enumerate((-0.8, 0.4)):
+        t = 0.62 + rng.uniform(-0.08, 0.12)
+        _rbox(p, wood, (x, 0.13 if i else -0.13, t / 2 - 0.1), (0.2, 0.2, t + 0.9), 0.025, rng.uniform(-0.05, 0.05), rng.uniform(-0.03, 0.03))
+    for i in range(4):
+        p.box(weed if i < 2 else wood, (rng.uniform(-0.03, 0.03), 0, -0.36 + i * 0.235), (2.4, 0.075, 0.215))
+    p.save("groyne")
+
+
+def quayladder():
+    """a sea wall's iron ladder from the coping (z 0) down into the water, its rails bent over the edge; the water is at +y"""
+    reset()
+    iron = mat("ladderiron", (0.09, 0.055, 0.04), 0.7, 0.4)
+    p = Part()
+    for x in (-0.22, 0.22):
+        _tube(p, iron, [(x, -0.42, 0.0), (x, -0.36, 0.5), (x, -0.1, 0.62), (x, 0.12, 0.42), (x, 0.14, -1.5)], 0.022, 0.022, 6)
+    for i in range(6):
+        p.cyl(iron, (0, 0.14, 0.05 - i * 0.25), 0.014, 0.44, 5, axis="X")
+    p.save("quayladder")
+
+
+def lifebuoy():
+    """a ring buoy in its open case on a post, by the water"""
+    reset()
+    post = mat("buoypost", (0.05, 0.055, 0.06), 0.5, 0.4)
+    case = mat("buoycase", (0.5, 0.045, 0.02), 0.5)
+    ring = mat("buoyring", (0.75, 0.73, 0.68), 0.6)
+    p = Part()
+    p.box(post, (0, 0, 0.75), (0.07, 0.07, 1.5))
+    _rbox(p, case, (0, -0.06, 1.32), (0.84, 0.05, 0.84), 0.02)
+    for s, c in (((0.84, 0.12, 0.05), (0, -0.12, 1.72)), ((0.05, 0.12, 0.84), (0.4, -0.12, 1.32)), ((0.05, 0.12, 0.84), (-0.4, -0.12, 1.32))):
+        p.box(case, c, s)
+    for j in range(8):
+        a0, a1 = j * math.tau / 8, (j + 1) * math.tau / 8
+        _tube(p, case if j % 2 else ring, [(0.27 * math.cos(a0 + (a1 - a0) * i / 2), -0.15, 1.32 + 0.27 * math.sin(a0 + (a1 - a0) * i / 2)) for i in range(3)], 0.055, 0.055, 6)
+    p.save("lifebuoy")
+
+
 def _parkbench(p, wood, iron, L, far):
     """a slatted bench with a curved back, cast ends and arms; the sitter faces +y"""
     slats = [(0.2, 0.45, 0.0), (0.1, 0.452, 0.0), (0.0, 0.445, 0.0), (-0.1, 0.44, 0.0), (-0.2, 0.455, -0.5), (-0.245, 0.55, -1.25), (-0.27, 0.65, -1.35), (-0.295, 0.75, -1.35), (-0.32, 0.85, -1.3)]
@@ -2591,7 +3040,17 @@ def post():
         p.save("post", recalc=False, smooth=("steel", "band"))
 
 
+import sys
+ONLY = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []      # blender ... -- rail fountain: just those
+if ONLY:
+    for one in ONLY:
+        globals()[one]()
+    print("KIT done ->", OUT)
+    os._exit(0)
+
 park_garden()
 bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); busstop(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); chainlink(); cellardoor(); ventgrate(); utilitycover(); tyre(); pallet(); shopcart(); rubble(); plazaplanter(); granitebench(); sculptures(); weeds(); grassmat(); mattress(); tyrepile(); slab(); street_trees()
 lamp_tall(); medianbed(); mediannose(); cafeset(); treetub(); bikedock(); infokiosk(); steamstack(); bagpile(); splitrail()
+park_border(); park_lantern(); rail(); park_fir_lod(); lawnedge(); headstones(); swings(); climber(); springer()
+boulders(); reeds(); driftwood(); lifeguard(); groyne(); quayladder(); lifebuoy()
 print("KIT done ->", OUT)

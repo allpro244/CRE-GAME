@@ -6324,6 +6324,7 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 	var bbl := str(it["bbl"])
 	if (it.has("site") or it.has("foldedInto")) and not it.get("cons", false):
 		sites.drop(bbl)
+	if streets != null and streets.edge != null and (float(it.get("h", 0.0)) > 0.0 or it.has("foldedInto")): streets.edge.built(bbl)
 	# Folded deeds suppress the old stock and yard. Only the root emits geometry.
 	if it.has("foldedInto"):
 		if streets != null and streets.has_method("clear_lot"): streets.clear_lot(bbl)

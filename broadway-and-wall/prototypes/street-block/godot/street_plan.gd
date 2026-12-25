@@ -424,6 +424,39 @@ static func _whole(got: Array) -> Array:
 	return cut
 
 
+# the ways round junction n, each as wide as a truck and a little more: from every street's right-hand lane into every other's
+const TURN_M := 15.0
+func _turns(n: int, half := 2.0) -> Array:
+	var out := []
+	var at: Vector2 = net.node_pos[n]
+	for i: int in net.node_edges[n]:
+		for j: int in net.node_edges[n]:
+			if i == j: continue
+			var u := Vector2.from_angle(net._heading_out(n, i)); var v := Vector2.from_angle(net._heading_out(n, j))
+			if u.dot(v) < -0.97: continue
+			var a := at + u * minf(TURN_M, net.e_len[i] * 0.5) - u.orthogonal() * 2.0      # (coming in, the lane is on the other side of the line)
+			var b := at + v * minf(TURN_M, net.e_len[j] * 0.5) + v.orthogonal() * 2.0
+			var way := PackedVector2Array()
+			for k in 7: way.append(net._arc([a, -u], [b, v], k / 6.0)[0])
+			for ring in Geometry2D.offset_polyline(way, half):
+				if not Geometry2D.is_polygon_clockwise(ring): out.append(ring)
+	return out
+
+
+# is q where a car turning at a junction near by would pass, a bus's tail included?
+var _swept := {}                 # junction -> its _turns
+func swept(q: Vector2) -> bool:
+	var c := Vector2i((q / 20.0).floor())
+	for x in range(c.x - 1, c.x + 2):
+		for y in range(c.y - 1, c.y + 2):
+			for j: Vector2 in _junctions.get(Vector2i(x, y), []):
+				if j.distance_to(q) > TURN_M + 3.0: continue
+				if not _swept.has(j): _swept[j] = _turns(net.node_pos.find(j), 2.7)
+				for ring in _swept[j]:
+					if Geometry2D.is_point_in_polygon(q, ring): return true
+	return false
+
+
 func find_plazas() -> void:
 	var solid := {}                # 60 m cell -> outer rings of blocks, parks and alleys
 	var n_solid := [0]
@@ -531,6 +564,17 @@ func find_plazas() -> void:
 			j += 1
 		i += 1
 	await S.W.breathe("plazas")
+	# what the cars sweep as they turn is road too: they swing wide of a junction's middle and cut its corners
+	var clear := []
+	for p in left:
+		var parts: Array = [p]
+		var bb := _box(p).grow(TURN_M + 4.0)
+		for n in net.node_pos.size():
+			if net.node_edges[n].size() < 2 or not bb.has_point(net.node_pos[n]): continue
+			for ring in _turns(n):
+				if not parts.is_empty(): parts = _less(parts, ring, _box(ring))
+		clear.append_array(parts)
+	left = clear
 	for p in left:
 		for core in Geometry2D.offset_polygon(p, -2.35, Geometry2D.JOIN_ROUND):
 			if Geometry2D.is_polygon_clockwise(core): continue

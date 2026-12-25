@@ -136,7 +136,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         }
         "pledgeable" => { let v = with_town(s, super::quotes::pledgeable); ret(v) }
         // read only: a deed's debt readings, on its holding or a what-if one the screen passes (args: bbl, holding?)
-        "dscr" | "ltv" | "lenderValue" | "equityCureNeed" | "covenantNoiYr" => {
+        "dscr" | "ltv" | "lenderValue" | "nextLenderValue" | "equityCureNeed" | "covenantNoiYr" => {
             let b = text(args, 0);
             let h: Option<Holding> = match args.get(1).filter(|v| !v.is_null()) { Some(v) => serde_json::from_value(v.clone()).ok(), None => s.holdings.get(&b).cloned() };
             let v = with_town(s, |s, dv, p, snap| {
@@ -145,6 +145,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
                     "dscr" => serde_json::json!(crate::month::playerloans::dscr(s, &rec, &h)),
                     "ltv" => serde_json::json!(crate::month::playerloans::ltv(s, dv, &rec, &h)),
                     "lenderValue" => serde_json::json!(crate::month::playerloans::lender_value(s, dv, &rec, &h)),
+                    "nextLenderValue" => serde_json::json!(crate::month::playerloans::next_lender_value(s, dv, &rec, &h)),
                     "equityCureNeed" => serde_json::json!(crate::month::playerloans::equity_cure_need(s, dv, &rec, &h, true)),
                     _ => serde_json::json!(credit::covenant_noi_yr(s, &rec, &h)),
                 }

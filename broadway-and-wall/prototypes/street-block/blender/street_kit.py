@@ -1920,6 +1920,20 @@ def steamstack():
     p.save("steamstack", smooth=("stack_orange", "stack_white"))
 
 
+def splitrail():
+    """3 m of split-rail fence along x, for open land at the edge of town: a cleft post and two rough rails that overlap the next"""
+    import random
+    rng = random.Random(21)
+    reset()
+    p = Part()
+    wood = mat("oldwood", (0.2, 0.16, 0.12), 0.95)
+    p.box(wood, (-1.5, 0, 0.55), (0.13, 0.11, 1.15), rz=0.2)
+    for z, r in ((0.45, 0.012), (0.9, -0.018)):
+        a, b = (-1.62, rng.uniform(-0.03, 0.03), z - 0.03), (1.62, rng.uniform(-0.03, 0.03), z + 0.04)
+        _tube(p, wood, [a, ((a[0] + b[0]) / 2, r, z + r), b], 0.062, 0.046, 5)
+    p.save("splitrail")
+
+
 def bagpile():
     """the night's rubbish out at the kerb (x along it, 1.7 m): six tied black bags, a clear one and flattened boxes"""
     import random
@@ -1947,5 +1961,5 @@ def bagpile():
 
 park_garden()
 bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); busstop(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); chainlink(); cellardoor(); ventgrate(); utilitycover(); tyre(); pallet(); shopcart(); rubble(); plazaplanter(); granitebench(); sculptures(); weeds(); grassmat(); mattress(); tyrepile(); slab(); street_trees()
-lamp_tall(); medianbed(); mediannose(); cafeset(); treetub(); bikedock(); infokiosk(); steamstack(); bagpile()
+lamp_tall(); medianbed(); mediannose(); cafeset(); treetub(); bikedock(); infokiosk(); steamstack(); bagpile(); splitrail()
 print("KIT done ->", OUT)

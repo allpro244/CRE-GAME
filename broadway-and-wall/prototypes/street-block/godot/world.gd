@@ -296,9 +296,11 @@ static func _ccw(r: PackedVector2Array) -> PackedVector2Array:
 
 # ------------------------------------------------------------------ ground
 
-func _ground(mb: MB, kind: String, mat, z: float, z1 = null, wall = null) -> void:
+# pick: which material a piece has, where they are not all `mat`
+func _ground(mb: MB, kind: String, mat, z: float, z1 = null, wall = null, pick := Callable()) -> void:
 	var top: float = z if z1 == null else z1
 	for poly in P["ground"].get(kind, []):
+		if pick.is_valid(): mat = pick.call(poly)
 		var rings: Array = []
 		var pts := PackedVector3Array()
 		for fr in poly["r"]:
@@ -7609,7 +7611,8 @@ func _plan_props() -> void:
 						tall_n += 1
 						if tall_n % 2 == 1: _add_prop("lamp_tall", g3(q.x, q.y, KERB_H), atan2(side.x, side.y))
 					else:
-						_add_prop("lamp", g3(q.x, q.y, KERB_H), atan2(side.x, side.y) + PI)
+						if streets != null and streets.plan.thin_at(q): tall_n += 1      # (half as many between open lots)
+						if tall_n % 2 == 0: _add_prop("lamp", g3(q.x, q.y, KERB_H), atan2(side.x, side.y) + PI)
 				s += 24.0
 			acc = s - L
 		await breathe("lamps")

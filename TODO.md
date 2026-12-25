@@ -26,6 +26,7 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] A mezzanine loan cannot be paid off by itself, only together with the first loan ("This building already has a mezzanine loan"). It needs its own payoff on the building's Debt page.
 - [ ] An automatic cure can pay more than the building is worth. Seed 4242: creditors sold one building, the firm paid off a $1.14M loan in default on a building worth $640K with the money, was short again and lost the next one. The notice does say it pays by itself.
 - [ ] A firm with $51K to spend bid $36K for a building asking $2.35M, and it stood as the best offer once better ones had been let go (`sales.rs` quiet_offer, seed 12007, month 152). A town nobody plays in is not touched, but the room of buyers is the town's.
+- [ ] `node test/balloon-holdover.mjs` has two reds, the same on `main` before this work: a loan a year past due is renewed where the test expects its lender to extend it, and no news says that your own limit on the rate stopped a renewal (Open items does).
 - [ ] Appraisals far from bids: 428 Beacon Ave was appraised at $5.05M in month 110 of seed 12007 (bought at $2.34M, cash flow $101K a year) and its best of the bids was $1.28M. The fund's page, its value and its investors' return read the appraisal.
 
 ## The late game (2026-12-24, FINDINGS_LATE_GAME.md)

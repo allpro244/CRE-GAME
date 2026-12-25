@@ -614,7 +614,21 @@ export function statePatch(was: GameState, now: GameState): string | null {
   return changes(was as unknown as Fields, now as unknown as Fields, "econ");
 }
 type Fields = Record<string, unknown>;
-type Patch = { keys: string[]; set: Fields; in?: Record<string, Patch> };
+type Patch = { keys: string[]; set: Fields; part?: Record<string, PartOf>; in?: Record<string, Patch> };
+/** What changed in a long field (engine-rs state/parts.rs): a list as stretches of the old one and new records, a book as
+ *  the keys that went and the records that are new or changed, the log of reasons as each of its two. */
+type PartOf = { list: ([number, number] | { put: unknown[] })[] } | { map: { drop: string[]; set: Fields } } | { of: Record<string, PartOf>; next: unknown };
+function parted(old: unknown, p: PartOf): unknown {
+  if ("list" in p) return p.list.flatMap((x) => Array.isArray(x) ? (old as unknown[]).slice(x[0], x[1]) : x.put);
+  if ("map" in p) {
+    const next = { ...(old as Fields) };
+    for (const k of p.map.drop) delete next[k];
+    return Object.assign(next, p.map.set);
+  }
+  const next: Fields = { ...(old as Fields), next: p.next };
+  for (const [k, q] of Object.entries(p.of)) next[k] = parted((old as Fields)[k], q);
+  return next;
+}
 /** The patch from `a` to `b`, `inner` patched in its turn; null where most of it changed. */
 function changes(a: Fields, b: Fields, inner?: string): string | null {
   const keys = Object.keys(b).filter((k) => fieldOf(b, k) !== undefined);
@@ -627,7 +641,7 @@ function changes(a: Fields, b: Fields, inner?: string): string | null {
 /** `old` moved on by a patch: the same values wherever it names no change. */
 function patched(old: Fields, p: Patch): Fields {
   const next: Fields = {};
-  for (const k of p.keys) next[k] = p.in && k in p.in ? patched(old[k] as Fields, p.in[k]) : k in p.set ? p.set[k] : old[k];
+  for (const k of p.keys) next[k] = p.in && k in p.in ? patched(old[k] as Fields, p.in[k]) : p.part && k in p.part ? parted(old[k], p.part[k]) : k in p.set ? p.set[k] : old[k];
   return next;
 }
 /** The states made from an engine's patch: that patch again, for the page's own engine to follow by. */
@@ -753,15 +767,49 @@ export interface NativeLane {
  */
 export async function nativeAnswer(fn: Function, a: unknown[], parcels: ParcelTable, adjacency: Record<string, string[]> | null,
   call: NativeCall, lane: NativeLane): Promise<{ v: unknown } | { why: string }> {
+  return onLane<unknown>(fn, [a], parcels, adjacency, call, lane, async (name, [args], land) => {
+    const got = await call("iface_act", name, args);
+    if (got.startsWith("error: ")) return { why: `rust: ${got.slice(7, 60)}` };
+    const [head, ret, after] = got.split("\u0001");
+    const h = JSON.parse(head) as { err?: string; msg?: string };
+    const r = parseEngineJson(ret) as unknown;
+    const next = land(after);
+    if (SPECS.get(fn)!.spec.ret === "state") return { v: next };
+    return { v: { s: next, ...h, ...(r && typeof r === "object" ? r : {}) } };
+  });
+}
+/** What one action of many said (`actEach`): the game is the one they all left. */
+export interface Said1 { err?: string; msg?: string }
+/**
+ * One action done to many buildings, each on the state the one before it left, in one message (engine-rs actions/mod.rs
+ * acts_held): what changed comes back once. The argument lists all name the state the first one starts from.
+ */
+export async function nativeAnswers(fn: Function, lists: unknown[][], parcels: ParcelTable, adjacency: Record<string, string[]> | null,
+  call: NativeCall, lane: NativeLane): Promise<{ v: { s: GameState; said: Said1[] } } | { why: string }> {
+  return onLane<{ s: GameState; said: Said1[] }>(fn, lists, parcels, adjacency, call, lane, async (name, texts, land) => {
+    const got = await call("iface_acts", name, JSON.stringify(texts));
+    if (got.startsWith("error: ")) return { why: `rust: ${got.slice(7, 60)}` };
+    const cut = got.indexOf("\u0002");
+    const said = (JSON.parse(got.slice(0, cut)) as string[]).map((x) => JSON.parse(x.slice(0, x.indexOf("\u0001"))) as Said1);
+    return { v: { s: land(got.slice(cut + 1)), said } };
+  });
+}
+/** `ask` with the state and the town on the lane; `land` makes the state an action left from its patch ("": as it was). */
+async function onLane<R>(fn: Function, lists: unknown[][], parcels: ParcelTable, adjacency: Record<string, string[]> | null,
+  call: NativeCall, lane: NativeLane, ask: (name: string, args: string[], land: (patch: string) => GameState) => Promise<{ v: R } | { why: string }>): Promise<{ v: R } | { why: string }> {
   const w = SPECS.get(fn);
   if (!w) return { why: "not a wrapped function" };
   const { name, spec } = w;
   if (spec.ret === "read") return { why: "a read (the native path takes actions)" };
   if (!spec.args.includes("state")) return { why: "no state" };
-  const s = a[spec.args.indexOf("state")] as GameState;
+  const s = lists[0][spec.args.indexOf("state")] as GameState;
   const t: IfaceTown = { parcels: () => parcels, adjacency: () => adjacency, cuts: () => s.cutOrder?.length ?? 0 };
-  const args = rustArgs(spec, a, s, t);
-  if (typeof args === "string") return { why: args };
+  const texts: string[] = [];
+  for (const a of lists) {
+    const args = rustArgs(spec, a, s, t);
+    if (typeof args === "string") return { why: args };
+    texts.push(JSON.stringify(args, replacer));
+  }
   try {
     await lane.town(parcels, adjacency, s.cutOrder?.length ?? 0);
     // what the lane holds is about to be another state: until the answer is in, nothing else may count on it
@@ -774,15 +822,11 @@ export async function nativeAnswer(fn: Function, a: unknown[], parcels: ParcelTa
       const r = was === s ? "" : await sendState(s, call, was);
       if (r) return { why: `hold: ${r.slice(0, 60)}` };
     } while (lane.revision() !== at);
-    const got = await call("iface_act", name, JSON.stringify(args, replacer));
-    if (got.startsWith("error: ")) return { why: `rust: ${got.slice(7, 60)}` };
-    const [head, ret, after] = got.split("\u0001");
-    const h = JSON.parse(head) as { err?: string; msg?: string };
-    const r = parseEngineJson(ret) as unknown;
-    const next = after ? patchedState(s, after) : s;
-    if (lane.revision() === at) lane.setHeld(next);
-    if (spec.ret === "state") return { v: next };
-    return { v: { s: next, ...h, ...(r && typeof r === "object" ? r : {}) } };
+    return await ask(name, texts, (patch) => {
+      const next = patch ? patchedState(s, patch) : s;
+      if (lane.revision() === at) lane.setHeld(next);
+      return next;
+    });
   } catch (e) {
     lane.setHeld(null);
     return { why: `native: ${String((e as Error)?.message ?? e).slice(0, 60)}` };

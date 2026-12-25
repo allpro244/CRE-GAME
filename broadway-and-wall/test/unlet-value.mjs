@@ -14,6 +14,8 @@ const KINDS = ["office", "retail", "industrial"];
 const pct = (x) => `${(100 * x).toFixed(0)}%`;
 let n = 0, noCut = 0, dearer = 0, noFade = 0, hold = 0, letCut = 0, sums = 0, flat = 0;
 const asked = [];
+// the mark before the bill for the jobs worth doing on its parts comes off it (`works`, #2021), which is no part of being empty
+const unletTo = (p) => p.marked + (p.works ?? 0);
 for (const [run, city] of [[12007, 7], [4242, 11], [31337, 23]]) {
   const { parcels: P, adjacency: adj } = makeCity("somewhere", city, { size: "town", density: "village", streets: "natural" });
   const bbls = Object.keys(P);
@@ -32,11 +34,11 @@ for (const [run, city] of [[12007, 7], [4242, 11], [31337, 23]]) {
     const held = at({ tenants: [], askVac: { [k]: g.month - 36 }, autoLease: false, darkMs: 0 });
     const most = at({ tenants: lease(0.8), askVac: {} });
     at({}); n++;
-    if (!now.parts || !(now.parts.marked < now.parts.firstUp)) noCut++;
+    if (!now.parts || !(unletTo(now.parts) < now.parts.firstUp)) noCut++;
     if (late.v > now.v + 1) dearer++;
     if (!(late.parts?.vacCost > now.parts?.vacCost)) noFade++;
     if (Math.abs(held.v - late.v) > 1) hold++;
-    if (most.parts && most.parts.marked !== most.parts.firstUp) letCut++;
+    if (most.parts && Math.abs(unletTo(most.parts) - most.parts.firstUp) > 0.01) letCut++;
     // the steps are the mark's own: with nothing else on it, they come to what is shown
     const p = now.parts;
     if (p && Math.abs(p.stab + p.gapF * p.Df + p.gapC * p.Dc - p.vacCost + p.signed - p.blended) > 1) flat++;

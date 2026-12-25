@@ -846,21 +846,27 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     // REPOSITION: replace the parts it pays this buyer to replace, all four or fewer (dealview::works_on), as the building's
     // appraisal and its seller count them
     if repos {
-        let sets = v.works(&s.econ);
-        let best = dealview::best_of_works(None, sets.iter().map(|f| (f.works, f.stab_pre)), dealview::SPARED_BUYER, |x: &Option<(f64, PlanInputs)>| x.as_ref().map_or(0.0, |x| x.0), |_, w, stab_new| {
-            let q = w.cond_idx;
-            if !(stab_new > v.stab_pre) { return None; }
+        let (sets, all) = v.works(&s.econ);
+        let plan_of = |seen: &mut Option<ExitSeen>, q: f64, stab_new: f64, works: super::dealview::Works| {
             let vac0 = match (v.vac_gap, v.to_let_y) {
                 (Some(gap), Some(_)) => min(gap, max(0.0, v.stab_pre - v.noi_pre + v.roll.as_ref().map_or(0.0, |r| r.flat_gap))),
                 _ => 0.0,
             };
             let over = Over { stab_pre: Some(stab_new), vac: Some(m.edge.leaseRent.0 * vac0 * stab_new / max(1.0, v.stab_pre)) };
-            let st = stream_of(s, rec, v, g_base, b0, let_y, q, round(w.cost), &over, 1.0, inc);
+            let st = stream_of(s, rec, v, g_base, b0, let_y, q, round(works.cost), &over, 1.0, inc);
             let cap = exit_cap_of(s, seen.get_or_insert_with(|| exit_seen(s, r, v.k, years)), &m, rec, v, q, years);
             let p = solve(&st, &rr, years, &terminal(cap), o) - ground;
-            Some((p, PlanInputs { works: Some(*w), ..inputs_of(n, &st, if sells { Some(cap * 100.0) } else { None }) }))
-        });
-        if let Some((p, inputs)) = best.filter(|x| x.0 > 0.0) { out.push(PlanValue { plan: "reposition", value: p, label: String::new(), inputs }); }
+            (p, PlanInputs { works: Some(works), ..inputs_of(n, &st, if sells { Some(cap * 100.0) } else { None }) })
+        };
+        if !sets.is_empty() {
+            // (the building left as it stands is this plan with no work in it, which is no plan of its own)
+            let none = plan_of(&mut seen, v.cond_idx, v.stab_pre, Default::default());
+            let (p, inputs) = dealview::best_of_works(none, sets, v.let_value(&s.econ), |x| x.0, |k, w| plan_of(&mut seen, w.cond_idx, all[k].stab_pre, *w));
+            // (money that never just holds a building has this plan or none for it: at the likeliest jobs, whatever they are worth)
+            let idle = inputs.works.is_none_or(|w| !(w.cost > 0.0));
+            let (p, inputs) = if idle && !holds { plan_of(&mut seen, sets[0].works.cond_idx, all[0].stab_pre, sets[0].works) } else { (p, inputs) };
+            if p > 0.0 && (!idle || !holds) { out.push(PlanValue { plan: "reposition", value: p, label: String::new(), inputs }); }
+        }
     }
 
     // CONVERT: an empty shell turned into flats (the desk's own conversion), only where the desk would let it start

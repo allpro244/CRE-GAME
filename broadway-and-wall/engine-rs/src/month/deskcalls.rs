@@ -239,7 +239,7 @@ fn napkins_of(s: &GameState, town: &Town, taken: &[bool], desks: &[Desk], purses
             let v = dealview::deal_view(s, lp, &d.rec, &p.0[want[k]].0, d.ask, Some(d.grade), None, false, false, true, false)?;
             // let up as it stands, or with parts replaced, the bill on top of the price, at the rent that earns
             let left = value::noi_yr(&d.rec, &s.econ, d.grade, true, None) / d.ask;
-            let up = v.works(&s.econ).iter().fold(left, |up, f| max(up, f.stab_pre / (d.ask + f.works.cost)));
+            let up = v.works(&s.econ).1.iter().fold(left, |up, f| max(up, f.stab_pre / (d.ask + f.works.cost)));
             Some((v, value::noi_yr(&d.rec, &s.econ, d.grade, false, None) / d.ask, up))
         }))
     };

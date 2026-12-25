@@ -127,51 +127,65 @@ pub fn works_on(rec: &ParcelRecord, idx: f64, cost_idx: f64, month: f64, parts: 
     for w in all.iter() { if m == 0 || w.cost < out[m - 1].cost { out[m] = *w; m += 1; } }
     (out, m)
 }
-/// One of those sets a buyer or an appraiser could think worth doing, and the building with it done: what it earns let, and
-/// what it costs to keep.
+/// A set of jobs worth pricing, and about what the building is worth let with them done, before the bill.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Worthy { pub works: Works, pub let_v: f64 }
+/// The sets of works_on worth pricing, the likeliest to pay first. The let building's income over its yield is worked out as
+/// it stands (`stab`) and with every part done; what a shorter list adds to it is read off the line between them, by the
+/// condition it reaches. A set whose bill is over KEENEST times that gain is nobody's to do.
+pub fn works_worth(rec: &ParcelRecord, e: &Econ, idx: f64, month: f64, parts: Option<[f64; 4]>, funded: Option<&str>, stab: f64) -> ([Worthy; 15], usize) {
+    let mut out = [Worthy::default(); 15];
+    let (sets, n) = works_on(rec, idx, e.costIdx.0, month, parts, funded);
+    if n == 0 { return (out, 0); }
+    let q = sets[0].cond_idx;
+    let g = cond_grade(q);
+    let gain = value::noi_yr(rec, e, g, true, Some(q)) / (value::cap_rate_for(rec, e, g, Some(q)) / 100.0 + value::tax_rate(e) * value::tax_borne_share(rec)) - stab;
+    let mut m = 0;
+    for w in &sets[..n] {
+        let more = gain * (w.cond_idx - idx) / (q - idx);
+        if more * KEENEST > w.cost { out[m] = Worthy { works: *w, let_v: stab + more }; m += 1; }
+    }
+    out[..m].sort_by(|a, b| (b.let_v - b.works.cost).total_cmp(&(a.let_v - a.works.cost)));
+    (out, m)
+}
+/// How much more than that a reader may make of the same work: its yield, its growth and its loan are its own, and the line
+/// has bumps in it (a building's score steps from one band of rents to the next).
+const KEENEST: f64 = 1.5;
+/// How far off that line a building can be, as a share of its value: its score is a whole number, and a point of it moves its
+/// rent band and so its value by up to a fiftieth.
+const BUMP: f64 = 0.02;
+/// The better of a building left as it stands (`left`, worth `worth(&left)`) and one of `sets` done, priced by `price` with
+/// its bill off. The set that leaves it in the best condition is priced first. What any other is worth before its bill is
+/// read off the line between the two nearest priced on either side of it, and the one that reads best is priced, till none
+/// reads within BUMP of the best priced.
+pub fn best_of_works<W>(left: W, sets: &[Worthy], stab: f64, worth: impl Fn(&W) -> f64, mut price: impl FnMut(usize, &Works) -> W) -> W {
+    if sets.is_empty() { return left; }
+    let v0 = worth(&left);
+    // (what the building is worth let, and what this reader makes of it before the bill: as it stands, then each set priced)
+    let mut told = [(0.0, 0.0); 16];
+    told[0] = (stab, v0);
+    let (mut n, mut done) = (1, [false; 15]);
+    let mut best = left;
+    let mut k = (0..sets.len()).fold(0, |a, b| if sets[b].let_v > sets[a].let_v { b } else { a });
+    loop {
+        done[k] = true;
+        let v = price(k, &sets[k].works);
+        told[n] = (sets[k].let_v, worth(&v) + sets[k].works.cost); n += 1;
+        if worth(&v) > worth(&best) { best = v; }
+        let mut next: Option<(usize, f64)> = None;
+        for (i, y) in sets.iter().enumerate() {
+            if done[i] { continue; }
+            let (mut lo, mut hi) = (told[0], told[1]);
+            for t in &told[..n] { if t.0 <= y.let_v && t.0 >= lo.0 { lo = *t; } if t.0 >= y.let_v && t.0 <= hi.0 { hi = *t; } }
+            let at = if hi.0 > lo.0 { lo.1 + (hi.1 - lo.1) * (y.let_v - lo.0) / (hi.0 - lo.0) } else { max(lo.1, hi.1) } - y.works.cost;
+            if at + BUMP * v0 > worth(&best) && next.is_none_or(|x| at > x.1) { next = Some((i, at)); }
+        }
+        match next { Some((i, _)) => k = i, None => return best }
+    }
+}
+/// The building with a set of jobs done: what it earns let, and what it costs to keep.
 #[derive(Clone, Copy, Debug)]
 pub struct Improved { pub works: Works, pub stab_pre: f64, pub lease_cap: f64, pub cx: f64 }
-/// How much more than the let building's own gain in value a buyer may make of the same work (its own yield, growth and
-/// loan): a set whose bill is over even that is nobody's to do, and is not priced. An appraiser makes no more of it: the
-/// leases in place only put the gain off.
-const KEENEST: f64 = 1.5;
-/// The sets of works_on worth pricing, the condition best first, each with its income let: that income over its yield
-/// rises by enough to cover the bill, at `keen` times the gain. `stab`: that value as it stands.
-#[allow(clippy::too_many_arguments)]
-pub fn works_worth(rec: &ParcelRecord, e: &Econ, idx: f64, month: f64, parts: Option<[f64; 4]>, funded: Option<&str>, stab: f64, keen: f64) -> impl Iterator<Item = (Works, f64)> {
-    let (sets, n) = works_on(rec, idx, e.costIdx.0, month, parts, funded);
-    let tau = value::tax_rate(e) * value::tax_borne_share(rec);
-    let mut out = [(Works::default(), 0.0); 15];
-    let (mut m, mut most) = (0, f64::INFINITY);
-    for w in &sets[..n] {
-        // (in no better condition than the last one read, so worth no more than it)
-        if (most - stab) * keen <= w.cost { continue; }
-        let g = cond_grade(w.cond_idx);
-        let noi = value::noi_yr(rec, e, g, true, Some(w.cond_idx));
-        most = noi / (value::cap_rate_for(rec, e, g, Some(w.cond_idx)) / 100.0 + tau);
-        if (most - stab) * keen <= w.cost { continue; }
-        out[m] = (*w, noi); m += 1;
-    }
-    out.into_iter().take(m)
-}
-/// The better of a building left as it stands (`left`, worth `worth(&left)`) and one of `works` done, priced by `price`
-/// with its bill off. A building in better condition is worth no less before the bill, so a set of jobs is worth at most
-/// what the last one priced (a longer list of work) is, and the money it saves on that one: a set that could not come out
-/// ahead even so is not priced. `spared`: the most a dollar off the bill adds to a price (an appraisal's is a dollar; a
-/// buyer's closing costs and loan are shares of its price, so it moves by a little more or less).
-pub fn best_of_works<W>(left: W, works: impl Iterator<Item = (Works, f64)>, spared: f64, worth: impl Fn(&W) -> f64, mut price: impl FnMut(usize, &Works, f64) -> W) -> W {
-    let mut best = left;
-    let mut last: Option<(f64, f64)> = None;
-    for (k, (w, noi)) in works.enumerate() {
-        if last.is_some_and(|(v, cost)| v + spared * (cost - w.cost) <= worth(&best)) { continue; }
-        let v = price(k, &w, noi);
-        last = Some((worth(&v), w.cost));
-        if worth(&v) > worth(&best) { best = v; }
-    }
-    best
-}
-/// A buyer's price moves by up to this for a dollar off the bill (best_of_works).
-pub const SPARED_BUYER: f64 = 1.15;
 
 /// The parts once the replacement under way is done.
 pub fn with_program(rec: &ParcelRecord, mut parts: [f64; 4], id: &str, month: f64) -> [f64; 4] {
@@ -281,7 +295,7 @@ pub fn lot_noi_after_tax_yr(s: &GameState, lp: &value::LandPx, rec: &ParcelRecor
 /// What a deal's buyers could do to the building's parts: what works_worth reads of it, and its answer, worked out once for
 /// all of them.
 #[derive(Debug)]
-pub struct Plant { rec: ParcelRecord, month: f64, parts: Option<[f64; 4]>, funded: Option<&'static str>, worth: std::sync::OnceLock<Vec<Improved>> }
+pub struct Plant { rec: ParcelRecord, month: f64, parts: Option<[f64; 4]>, funded: Option<&'static str>, worth: std::sync::OnceLock<(Vec<Worthy>, Vec<Improved>)> }
 /// The deal's numbers that do not depend on the bidder (DealView, less its roll).
 #[derive(Clone, Debug)]
 pub struct DealView {
@@ -310,19 +324,26 @@ impl DealView {
     /// The better of the deal as it stands and with jobs on its parts done, each priced by `price` with the bill off: a
     /// buyer does the work and lets at that rent, or leaves it, at `stab_pre`, and keeps the money.
     pub fn at_best<V>(&self, e: &Econ, worth: impl Fn(&V) -> f64, price: impl Fn(&DealView, f64) -> V) -> V {
-        let sets = self.works(e);
-        best_of_works(price(self, 0.0), sets.iter().map(|f| (f.works, f.stab_pre)), SPARED_BUYER, worth, |k, w, _| price(&self.with_works(&sets[k]), w.cost))
+        let (sets, all) = self.works(e);
+        best_of_works(price(self, 0.0), sets, self.let_value(e), worth, |k, w| price(&self.with_works(&all[k]), w.cost))
     }
-    /// The jobs on its parts worth a buyer's while to price (works_worth).
-    pub fn works(&self, e: &Econ) -> &[Improved] {
-        let Some(p) = &self.plant else { return &[] };
-        p.worth.get_or_init(|| {
-            let stab = self.stab_pre / (value::cap_rate_for(&p.rec, e, self.cond, Some(self.cond_idx)) / 100.0 + self.tau);
-            works_worth(&p.rec, e, self.cond_idx, p.month, p.parts, p.funded, stab, KEENEST).map(|(works, stab_pre)| {
-                let (lease_cap, cx) = upkeep_of(&p.rec, e, cond_grade(works.cond_idx), Some(works.cond_idx), p.month, true);
-                Improved { works, stab_pre, lease_cap, cx }
-            }).collect()
-        })
+    /// The let building's income over its yield, as it stands.
+    pub fn let_value(&self, e: &Econ) -> f64 {
+        self.plant.as_ref().map_or(0.0, |p| self.stab_pre / (value::cap_rate_for(&p.rec, e, self.cond, Some(self.cond_idx)) / 100.0 + self.tau))
+    }
+    /// The jobs on its parts worth a buyer's while to price (works_worth), and the building with each done.
+    pub fn works(&self, e: &Econ) -> (&[Worthy], &[Improved]) {
+        let Some(p) = &self.plant else { return (&[], &[]) };
+        let (sets, all) = p.worth.get_or_init(|| {
+            let (sets, n) = works_worth(&p.rec, e, self.cond_idx, p.month, p.parts, p.funded, self.let_value(e));
+            let all = sets[..n].iter().map(|x| {
+                let q = x.works.cond_idx;
+                let (lease_cap, cx) = upkeep_of(&p.rec, e, cond_grade(q), Some(q), p.month, true);
+                Improved { works: x.works, stab_pre: value::noi_yr(&p.rec, e, cond_grade(q), true, Some(q)), lease_cap, cx }
+            }).collect();
+            (sets[..n].to_vec(), all)
+        });
+        (sets, all)
     }
     /// The owner's income a year before property tax, its ground rent paid.
     pub fn income_pre(&self) -> f64 { self.noi_pre - self.ground.rent }

@@ -307,10 +307,11 @@ pub fn holding_value_parts(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldV
     let left = parts_as(lp, rec, e, &h, month, &on, 0.0, value::noi_yr(rec, e, h.condition, true, h.cond_idx));
     if on.working { return left; }
     let repairs = dealview::remaining_capex(rec, h0.cond_idx.unwrap_or(q), e.costIdx.0, at, h0.parts, h0.program);
-    let works = dealview::works_worth(rec, e, q, at, paid.or(h0.parts), h0.program, left.stab, 1.0);
-    let mut best = dealview::best_of_works(left, works, 1.0, |v| v.value, |_, w, noi| {
+    let (sets, n) = dealview::works_worth(rec, e, q, at, paid.or(h0.parts), h0.program, left.stab);
+    let stab = left.stab;
+    let mut best = dealview::best_of_works(left, &sets[..n], stab, |v| v.value, |_, w| {
         (h.condition, h.cond_idx) = (cond_grade(w.cond_idx), Some(w.cond_idx));
-        let mut v = parts_as(lp, rec, e, &h, month, &on, w.cost, noi);
+        let mut v = parts_as(lp, rec, e, &h, month, &on, w.cost, value::noi_yr(rec, e, h.condition, true, h.cond_idx));
         // the part of the bill that is maintenance put off, told apart where the job does all of it
         if w.due_done { v.catchUp = min(repairs, v.works); v.works -= v.catchUp; }
         v.marked -= v.works;

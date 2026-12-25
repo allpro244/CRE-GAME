@@ -203,7 +203,7 @@ pub(super) fn most_lent_in(s: &GameState, rooms: &[f64], value: f64, noi_yr: f64
         let stab = if p.bridge { o.stab } else { None };
         // a lender that can't beat the best so far, whatever the rest of its tests say, isn't sized (its loan is a whole
         // number of dollars: a dollar over covers the rounding)
-        if best > 0.0 && stab.is_none() && quote::on_income(&p) && !(min(ask, min(d.at_most(value, noi_yr, o.klass) + 1.0, rooms[k])) > best) {
+        if best > 0.0 && stab.is_none() && quote::on_income(&p) && !(min(ask, min(d.at_most_covered(value, noi_yr, o.klass) + 1.0, rooms[k])) > best) {
             debug_assert!(!(min(ask, min(quote::quote_on(&d, value, max(0.0, noi_yr), o.klass, stab, o.condition).0, rooms[k])) > best));
             continue;
         }

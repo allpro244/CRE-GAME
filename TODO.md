@@ -270,7 +270,7 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] A rival's combined site has no contract on any of its lots, so others can buy them before it breaks ground. Single lots carry a deposit; the same should hold here. A rival clearing an old building also never takes the lots beside it.
 - [x] `mechanism-audit` has a Rust baseline (owner's yes, 2026-12-24): coins 7, draws 176, unsourced numbers 977, open ledger rows 4. Any rise fails. `--update` only lowers a limit; raising one needs the owner's yes.
 - [ ] The Sale and Parcel panels lost their stake controls (2026-12-21); not yet looked at in a running game.
-- [ ] The lending fixes (#1917) made a month about 11% slower: 0.395 to 0.439 processor seconds, 24 months from month 60 of the largest town, one core. The owner chose to merge first and fix the speed after. Start with who asks for loan quotes and how often (`best_loan`, `month/bestloan.rs`; `month/quote.rs`).
+- [x] The lending fixes (#1917) made a month about 11% slower. Won back: a month of the largest town takes 6.0 to 6.4 billion instructions on one core, against 8.8 to 9.3 before those fixes and 9.6 to 10.1 with them (`CPU_USE_REPORT.md` section 33, 2026-12-25).
 - [ ] Credit is now very tight in under 3% of months (`LENDING_REALISM_STUDY.md`, "What rows 2 to 8 and 10 did"). In life 40% or more of banks were tightening in 18% of quarters since 1990. Find which cause of a real crunch is missing.
 - [ ] Competitors' loans have no coverage tests after closing; yours do, by kind of lender (`month/playerloans.rs`).
 - [ ] The panels #1917 changed (loan offers, the lender page, the default notice) were built and the page opens, but nobody has looked at them in a running game.

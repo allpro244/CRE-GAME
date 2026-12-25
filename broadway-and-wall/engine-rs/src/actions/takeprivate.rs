@@ -214,12 +214,14 @@ fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, finan
     if !(offered > 0.0) { return Outcome::err("Name a price."); }
     let struck = min(offered, q.ask);
     let done = match run_close(s, p, firm_id, &q, struck, financing) {
-        (Ok(next), _) => next,
-        (Err(e), t) => return Outcome::err(if t.short > 0.0 {
-            format!("Closing needs {} from cash and your line of credit. You can raise {}, {} short.", money(t.need), money(t.purse), money(t.short))
-        } else { e }),
+        (Ok(next), _) => Some(next),
+        (Err(_), t) if t.short > 0.0 => return Outcome::err(format!("Closing needs {} from cash and your line of credit. You can raise {}, {} short.", money(t.need), money(t.purse), money(t.short))),
+        // (a price under the cash the firm holds leaves nothing to pay for its buildings, so there is no such closing:
+        // the board says no to it like any other under its ask)
+        (Err(_), _) if struck < q.ask => None,
+        (Err(e), _) => return Outcome::err(e),
     };
-    if struck < q.ask {
+    let Some(done) = done.filter(|_| struck >= q.ask) else {
         // a clone of the state the offer was made on (TypeScript's cloneState: no monthReserve)
         s.monthReserve = None;
         let insult = struck < q.ask * NEVER_INSULTING_SHARE;
@@ -236,7 +238,7 @@ fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, finan
             msg: Some(if insult { "Rejected as a lowball. The board will not talk again for two years." } else { "Refused. The board will not talk again for a year." }.into()),
             ret: Some(serde_json::json!({ "refused": true })), ..Default::default()
         };
-    }
+    };
     *s = done;
     Outcome { msg: Some(format!("{} taken private: {} building{}, {} for the equity.", q.name, q.deed_rows.len(), if q.deed_rows.len() == 1 { "" } else { "s" }, money(struck))), ..Default::default() }
 }

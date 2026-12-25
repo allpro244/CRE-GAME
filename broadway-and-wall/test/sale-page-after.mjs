@@ -32,6 +32,7 @@ async function runSeed(seed) {
     const v = E.ownedHoldingValue(g, parcels, h), r = E.listForSale(g, parcels, bbl, Math.round(v), "marketed");
     if (r.err) continue;
     est[bbl] = { v, est: E.streetBestBid(g, parcels, rec, { bbl, ask: v, cond: h.condition, condIdx: h.condIdx }), best: 0, cls: rec.class };
+    est[bbl].range = E.bestBidRange(est[bbl].est);
     g = r.s;
   }
   const exits0 = g.exits?.length ?? 0;
@@ -76,5 +77,8 @@ else {
   assert.ok(sold.length >= 5 && bids.length >= 12, JSON.stringify({ sold: sold.length, bids: bids.length }));
   const miss = mid(bids.map((r) => Math.abs(Math.min(r.v, r.est) - r.best) / r.v));
   assert.ok(miss < 0.15, `the middle estimate misses the best bid by ${(100 * miss).toFixed(0)}% of the appraisal`);
-  console.log("The Sell page against the sale", { sold: sold.length, soldUnderCost: sold.filter((r) => r.sold.mult < 1).length, bids: bids.length, bestBidOfAppraisal: +mid(bids.map((r) => r.best / r.v)).toFixed(2), estimateMissesBy: `${(100 * miss).toFixed(0)}%` });
+  // the range the page gives beside the estimate holds at least a third of the best bids that come
+  const inside = bids.filter((r) => r.best >= r.range.lo && r.best <= r.range.hi).length / bids.length;
+  assert.ok(inside >= 0.33 && inside <= 0.85, `${(100 * inside).toFixed(0)}% of best bids inside the range`);
+  console.log("The Sell page against the sale", { sold: sold.length, soldUnderCost: sold.filter((r) => r.sold.mult < 1).length, bids: bids.length, bestBidOfAppraisal: +mid(bids.map((r) => r.best / r.v)).toFixed(2), estimateMissesBy: `${(100 * miss).toFixed(0)}%`, insideTheRange: `${(100 * inside).toFixed(0)}%` });
 }

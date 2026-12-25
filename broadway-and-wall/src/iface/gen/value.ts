@@ -44,6 +44,7 @@ export const marketValueBridge: typeof T.marketValueBridge = via("marketValueBri
 export const netEquivalentRent: typeof T.netEquivalentRent = via("netEquivalentRent", {"ret":"read","args":["econ","json","json"],"none":0});
 export const netWorth: typeof T.netWorth = via("netWorth", {"ret":"read","args":["state","parcels"],"none":0});
 export const newerStock: typeof T.newerStock = via("newerStock", {"ret":"read","args":["state","parcels","rec","json","json"],"none":{"n":0,"sf":0,"latest":[]}});
+export const nextAppraisals: typeof T.nextAppraisals = via("nextAppraisals", {"ret":"read","args":["state","parcels"],"none":[]});
 export const noiLines: typeof T.noiLines = via("noiLines", {"ret":"read","args":["rec","econ","json","json","json","unsent"],"none":{"rentable":0,"gpr":0,"vacancy":0,"recovered":0,"egi":0,"opex":0,"mgmt":0,"noi":0}});
 export const operatingStatement: typeof T.operatingStatement = via("operatingStatement", {"ret":"read","args":["rec","econ","holding","json"],"none":{"baseRent":0,"freeRent":0,"recoveredOpex":0,"recoveredTax":0,"egi":0,"opex":0,"mgmt":0,"reserve":0,"tax":0,"noi":0,"groundRent":0,"leasedSf":0,"vacantSf":0,"leakage":0,"opexPsf":0,"taxPsf":0}});
 export const ownedContractNoiYr: typeof T.ownedContractNoiYr = via("ownedContractNoiYr", {"ret":"read","args":["state","parcels","holding"],"none":0});

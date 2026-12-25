@@ -89,7 +89,7 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
     let mut deposits = 0.0;
     for b in &r.bbls {
         let Some(rec): Option<ParcelRecord> = recs(b) else { continue };
-        let grade = mark::asset_grade(r, &rec);
+        let grade = mark::asset_grade(s, r, &rec);
         // the value and the vessel the deed conveys on (leasing.ts conveyedDeed): its deposits come across with it
         let (value, vessel) = appraise::conveyed_deed(s, lp, &rec, false, Some(grade));
         deposits += vessel.tenants.iter().fold(0.0, |a, t| a + t.deposit.map_or(0.0, |v| v.0));

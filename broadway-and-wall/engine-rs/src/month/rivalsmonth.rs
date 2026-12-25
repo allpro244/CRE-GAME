@@ -204,7 +204,7 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
 
 /// A deed's price as it conveys, and the terms its firm would part with it on.
 fn keep_or_sell(s: &GameState, lp: &super::value::LandPx, recs: super::room::Recs, r: &Rival, rec: &ParcelRecord, bbl: &str, mk: Option<&Market>) -> (f64, seller::Terms) {
-    let grade = mark::asset_grade(r, rec);
+    let grade = mark::asset_grade(s, r, rec);
     let v = appraise::conveyed_value(s, lp, rec, false, Some(grade));
     let lot = mk.and_then(|m| super::firmplans::lot_of(s, rec, m));
     (v, seller::seller_terms(s, lp, recs, r, rec, bbl, v, SaleWhy::Voluntary, Some(grade), lot.as_ref()))
@@ -346,7 +346,7 @@ fn sell_one(s: &mut GameState, p: &P, land: &mut Land<'_>, quiet: &mut Option<Ve
     if s.holdings.get(bbl).is_some() || s.listings.iter().any(|l| l.bbl == bbl) { return; }
     if super::orphans::under_way(s, bbl) { return; }
     let r = &s.rivals[i];
-    let grade = mark::asset_grade(r, &rec);
+    let grade = mark::asset_grade(s, r, &rec);
     let (v, (reserve, ask)) = town.read(s, |lp, recs, lot_for| {
         let v = appraise::conveyed_value(s, lp, &rec, false, Some(grade));
         let lot = lot_for(&rec);

@@ -17,7 +17,7 @@ use super::value::LandPx;
 use super::holderlife as hl;
 use super::tables as T;
 use super::demand::money;
-use super::{bidround, dealview, firmplans, flats, land, lanes, lots, owners, pricing, quote, rivaldebt, value, why, workout};
+use super::{appraise, bidround, dealview, firmplans, flats, land, lanes, lots, owners, pricing, quote, rivaldebt, value, why, workout};
 
 /// streetLoans.ts LAND_ADVANCE: the most a lender advances on a vacant lot. [S~ land loans 25-35% LTV, lender term sheets]
 const LAND_ADVANCE: f64 = 0.35;
@@ -692,18 +692,20 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
         let t = format!("{}'s loan from {} matured unpaid · {} owed · max refinancing {} · building value {}", x.holder, x.lender, usd_k(x.balance.0), usd_k(most), usd_k(x.value.0));
         let ev = why::Ev { k: "loan.default".into(), a: Some(WhyEventA::Household), aid: Some(format!("h:{}", x.holderId)), name: Some(x.holder.clone()), bbl: Some(x.bbl.clone()), n: Some(n), t, m: None };
         x.whyId = Some(JsNum(why::why(s, ev, &[])));
-        // an owner with equity sells: it lists at what its broker hears the street would pay today
+        // an owner with equity sells: it lists at what its broker hears the street would pay today, for the building as it stands and
+        // not as the lender's file last had it
         if let Some(rec) = lots::resolve_rec(p, s, snap, &x.bbl) {
             if s.holdings.get(&x.bbl).is_none() && !s.listings.iter().any(|l| l.bbl == x.bbl) {
                 let mk = land::market_of(&s.econ);
                 let lot = mk.as_ref().and_then(|mk| firmplans::lot_of(s, &rec, mk));
                 let cell = std::cell::RefCell::new(lots::TownSnap::new(s, p));
+                let v = appraise::conveyed_value(s, lp, &rec, true, None);
                 let recs = |b: &str| lots::resolve_rec(p, s, &mut cell.borrow_mut(), b);
-                let heard = bidround::forced_sale_ask(s, lp, &recs, &rec, &x.bbl, x.value.0, lot.as_ref());
+                let heard = bidround::forced_sale_ask(s, lp, &recs, &rec, &x.bbl, v, lot.as_ref());
                 if heard - firmplans::street_sale_cost(heard, s) > x.balance.0 {
                     let building = rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
-                    let noi_pre = if building { dealview::deal_view(s, lp, &rec, &x.bbl, x.value.0, None, None, false, false, false, false).map(|v| v.income_pre()) } else { None };
-                    let reserve = round(hb::default_floor(s, Some(x.ratePct.0), &rec, x.value.0, noi_pre) / 1000.0) * 1000.0;
+                    let noi_pre = if building { dealview::deal_view(s, lp, &rec, &x.bbl, v, None, None, false, false, false, false).map(|v| v.income_pre()) } else { None };
+                    let reserve = round(hb::default_floor(s, Some(x.ratePct.0), &rec, v, noi_pre) / 1000.0) * 1000.0;
                     let ask = round(heard / 1000.0) * 1000.0;
                     let l = json!({ "bbl": x.bbl, "ask": max(ask, reserve), "listedM": month, "expiresM": month + T::NOTICE_M + T::FORECLOSE_M, "distress": true, "reserve": reserve });
                     let mut l: Listing = serde_json::from_value(l).expect("a balloon sale's listing");

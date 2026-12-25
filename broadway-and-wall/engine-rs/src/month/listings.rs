@@ -124,7 +124,7 @@ struct Conveys { cond: &'static str, idx: f64, assessed: f64 }
 fn conveys(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, li: &Listing, grade: Option<&'static str>) -> Option<Conveys> {
     if rec.class == AssetClass::Land || !truthy(Some(rec.bldgArea)) || li.roll.is_some() { return None; }
     let distress = li.distress.unwrap_or(false);
-    let idx = max(0.30, (match grade { Some(g) => super::rent::initial_cond_idx(rec, s.month.0, Some(g)), None => super::stamps::street_cond_idx_at(s, rec) }) - if distress { 0.10 } else { 0.0 });
+    let idx = max(0.30, super::holding::cond_idx_for_grade(s, rec, grade) - if distress { 0.10 } else { 0.0 });
     let cond: &'static str = match grade { Some(g) if !distress => g, _ => cond_grade(idx) };
     Some(Conveys { cond, idx, assessed: value::freehold_value(lp, rec, &s.econ, cond, None) })
 }

@@ -17,12 +17,14 @@ fn gz(name: &str) -> String {
 fn contracts_pass_the_start_they_were_signed_for() {
     engine_rs::state::load_parcels(&gz("town0.parcels-6a0d2a4c.json.gz")).unwrap();
     engine_rs::state::load_adjacency(&gz("town0.adjacency.json.gz")).unwrap();
-    month::hold_state(serde_json::from_str(&gz("conserve-550991-m060.state.json.gz")).unwrap());
     let (mut signed, mut fail) = (0, 0);
-    for _ in 0..18 {
+    // three years from each of three points in the town's life: a town signs few sites a year since #1997
+    for t in 0..108 {
+        if t % 36 == 0 { month::hold_state(serde_json::from_str(&gz(["conserve-550991-m012.state.json.gz", "conserve-550991-m060.state.json.gz", "conserve-550991-m120.state.json.gz"][t / 36])).unwrap()); }
         let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0);
         assert!(!r.starts_with("error"), "{r}");
         month::with_held(|s| {
+            s.gameOver = engine_rs::state::Nullable::Null;
             let mk = land::market_of(&s.econ).unwrap();
             let stretch = streetread::equity_stretch(s);
             lots::with_parcels(|p| for pl in s.cityPlans.iter().flatten() {

@@ -19,7 +19,7 @@ const ok = (name, cond, detail = "") => {
   else console.log(`PASS  ${name}${detail ? " — " + detail : ""}`);
 };
 
-/** What it takes to win this listing this month: the seller's floor and the best bid that can close. */
+/** The least this listing could go for this month: the seller's floor and the best bid that can close. */
 function bar(g, li) {
   const rec = E.resolveRec(parcels, g, li.bbl);
   const building = rec.class !== "land" && rec.bldgArea > 0;
@@ -30,55 +30,58 @@ function bar(g, li) {
 
 // --- The rule, on one seed ---
 {
-  let g = E.firstListings(E.newGame(550991, parcels), parcels, bbls);
-  for (let m = 0; m < 24; m++) g = E.advanceMonth(g, parcels, bbls, adjacency ?? {});
-  g = { ...g, cash: 1e10 };
-  // A voluntary building whose bar sits under its ask, so there is a number to win it with.
-  const li = g.listings.find((l) => {
-    const rec = E.resolveRec(parcels, g, l.bbl);
-    if (l.distress || !rec || rec.class === "land" || !(rec.bldgArea > 0)) return false;
-    const b = bar(g, l);
-    return Math.max(b.floor, b.top) + 1000 < l.ask;
-  });
+  // A voluntary building of a named holder whose bar sits under its ask, so there is a number to win it with: the first
+  // one these towns list, from their second year on.
+  let g, li;
+  for (const seed of [550991, 12007, 11, 4242]) {
+    g = E.playMonths(E.firstListings(E.newGame(seed, parcels), parcels, bbls), parcels, bbls, adjacency ?? {}, 24);
+    for (let q = 0; q < 8 && !li; q++) {
+      if (q) g = E.playMonths(g, parcels, bbls, adjacency ?? {}, 3);
+      g = { ...g, gameOver: null, cash: 1e10 };
+      li = E.reading(g, () => g.listings.find((l) => {
+        const rec = E.resolveRec(parcels, g, l.bbl);
+        if (l.distress || !rec || rec.class === "land" || !(rec.bldgArea > 0) || !E.holderOf(g, parcels, l.bbl)) return false;
+        const b = bar(g, l);
+        return l.ask < 1e6 && Math.max(b.floor, b.top) + 1000 < l.ask;
+      }));
+    }
+    if (li) { console.log(`      ${li.bbl}, seed ${seed}, month ${g.month}`); break; }
+  }
   ok("tape has a voluntary building winnable under its ask", !!li);
   if (!li) process.exit(1);
   const b = bar(g, li);
-  const win = Math.round(Math.max(b.floor, b.top) + 1000);
-
-  const under = E.buyListing(g, parcels, li.bbl, "cash", 1, Math.round(Math.max(b.floor, b.top) - 1000));
-  ok("an offer under the bar is refused", !!under.refused && !under.s.holdings[li.bbl], under.msg ?? under.err);
+  // The seller comes down from its ask over the months it is for sale (buying.rs seller_needs), so what it takes this month
+  // is not its floor. It names the number when it refuses one under it, and then it is held to that number.
+  const under = E.buyListing(g, parcels, li.bbl, "cash", 1, Math.round(b.floor - 1000));
+  const win = 1000 * Number((under.msg ?? "").match(/would take \$(\d+)K\./)?.[1] ?? NaN);
+  ok("an offer under the floor is refused, and the seller says what it would take", !!under.refused && !under.s.holdings[li.bbl] && win > 0, under.msg ?? under.err);
+  ok("...no less than its floor and the best bid in, and no more than it asks", win >= b.floor && win >= b.top && win <= li.ask, `takes ${win} · floor ${Math.round(b.floor)} · top bid ${Math.round(b.top)} · ask ${li.ask}`);
   const again = E.buyListing(under.s, parcels, li.bbl, "cash", 1, win);
   ok("a second number the same month is not taken", !!again.err && !again.s.holdings?.[li.bbl], again.err);
 
-  const took = E.buyListing(g, parcels, li.bbl, "cash", 1, win);
-  ok("an offer over the floor and every closing bid is taken", !!took.s.holdings?.[li.bbl],
-    `${took.msg ?? took.err} · floor ${Math.round(b.floor)} · top bid ${Math.round(b.top)} · ask ${li.ask}`);
+  const took = E.buyListing(g, parcels, li.bbl, "cash", 1, win), short = E.buyListing(g, parcels, li.bbl, "cash", 1, win - 1000);
+  ok("the number it named is taken, and a thousand under it is not", !!took.s.holdings?.[li.bbl] && !short.s.holdings?.[li.bbl], `${took.msg ?? took.err} · ${short.msg ?? short.err}`);
 
   // A cold holder does not take your call at any price.
-  const held = E.holderOf(g, parcels, li.bbl);
-  if (held) {
-    const g2 = structuredClone(g);
-    E.offend(g2, held.id, 18, parcels);
-    const cold = E.buyListing(g2, parcels, li.bbl, "cash", 1, win);
-    ok("cold holder refuses", !cold.s.holdings?.[li.bbl], cold.err ?? cold.msg);
-  } else {
-    console.log("SKIP  cold-holder case (no named holder on sample listing)");
-  }
+  const g2 = structuredClone(g);
+  E.offend(g2, E.holderOf(g, parcels, li.bbl).id, 18, parcels);
+  const cold = E.buyListing(g2, parcels, li.bbl, "cash", 1, win);
+  ok("cold holder refuses", !cold.s.holdings?.[li.bbl], cold.err ?? cold.msg);
 
   // (The kind table's reservation centres went in step 10.24b: a seller's
   // floor is its own, listingReserve.)
 }
 
-// --- Report: what a player must pay, as a share of the ask ---
+// --- Report: the least each could go for, as a share of the ask ---
 {
   const SEEDS = [550991, 11, 22, 33, 4242];
-  const YEARS = 30;
+  const YEARS = Number(process.env.YEARS ?? 30);
   const rows = { voluntary: [], distressed: [], contested: [] };
   for (const seed of SEEDS) {
     let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
-    for (let m = 0; m < YEARS * 12; m++) {
+    for (let y = 0; y < YEARS; y++) {
       if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
-      if (m % 12 === 0) {
+      E.reading(g, () => {
         for (const li of g.listings) {
           if (!(li.ask > 250_000)) continue;
           const b = bar(g, li);
@@ -86,22 +89,21 @@ function bar(g, li) {
           (li.distress ? rows.distressed : rows.voluntary).push(need);
           rows.contested.push(b.top > b.floor ? 1 : 0);
         }
-      }
-      g = E.advanceMonth(g, parcels, bbls, adjacency ?? null);
+      });
+      g = E.playMonths(g, parcels, bbls, adjacency ?? null, 12);
     }
   }
   const q = (a, p) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(p * (s.length - 1))] : NaN; };
   const fmt = (a) => `n=${a.length}  p10=${q(a, 0.1).toFixed(3)}  median=${q(a, 0.5).toFixed(3)}  p90=${q(a, 0.9).toFixed(3)}`;
-  console.log(`\nwhat it takes to win, as a share of the ask (${SEEDS.length} seeds × ${YEARS}y, annual tape):`);
+  console.log(`\nthe least each could go for, as a share of the ask (${SEEDS.length} seeds × ${YEARS}y, annual tape):`);
   console.log(`  voluntary     ${fmt(rows.voluntary)}`);
   console.log(`  distressed    ${fmt(rows.distressed)}`);
   const share = rows.contested.reduce((a, x) => a + x, 0) / Math.max(1, rows.contested.length);
   console.log(`  a firm's bid over the seller's floor on ${(share * 100).toFixed(0)}% of listings`);
   ok("sampled listings", rows.voluntary.length >= 50, `n=${rows.voluntary.length}`);
-  if (rows.distressed.length >= 10) {
-    ok("distress clears cheaper than voluntary (median)", q(rows.distressed, 0.5) <= q(rows.voluntary, 0.5) + 1e-9,
-      `distressed=${q(rows.distressed, 0.5).toFixed(3)} voluntary=${q(rows.voluntary, 0.5).toFixed(3)}`);
-  } else console.log("SKIP  distress vs voluntary (thin sample)");
+  ok("sampled distressed listings", rows.distressed.length >= 10, `n=${rows.distressed.length}`);
+  ok("distress clears cheaper than voluntary (median)", q(rows.distressed, 0.5) <= q(rows.voluntary, 0.5) + 1e-9,
+    `distressed=${q(rows.distressed, 0.5).toFixed(3)} voluntary=${q(rows.voluntary, 0.5).toFixed(3)}`);
 }
 
 console.log(`\n${fails === 0 ? "seller-stats pass" : `${fails} seller-stats failure(s)`}`);

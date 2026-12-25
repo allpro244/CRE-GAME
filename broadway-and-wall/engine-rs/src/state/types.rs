@@ -6105,7 +6105,21 @@ impl SponsorEventKind {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
+pub struct RivalClients {
+    /// the level of the rest of their money when last read, that money, and what they had paid in by then
+    pub eq: JsNum,
+    pub other: JsNum,
+    pub paidIn: JsNum,
+    /// what they have asked back and not had, and what they have had back since the last review
+    pub due: JsNum,
+    pub back: JsNum,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
 pub struct Rival {
+    /// The clients of a pension or core account (month/clients.rs): what else they hold, and what they have asked back.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub clients: Option<RivalClients>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub marks: Option<JsMap<RivalMarksEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub mandateDueM: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub mind: Option<FirmMind>,

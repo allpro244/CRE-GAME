@@ -23,7 +23,6 @@ Engine needs, found from the screens:
 - [x] Terms that are short say what the closing takes with its loans, tenant deposits counted in (#1988).
 - [x] A bankruptcy stops you only for a tenant that pays 10% or more of all your rent, apartments counted; the month's small ones are one line of news (finding 4, #1986).
 - [x] A fund about to close is in Open items from a year before, with your share due, the date and what you are short. Short, it stops the clock when it comes up and again 3 months before (finding 3, #1988).
-- [ ] `test/take-private.mjs` stops at its first check: the test's own read `funds.sellerTerms` fails with a memory error in the QA build, on `main` too (#1986). With that read left out the rest passes.
 - [x] A fund raise could be shelved without warning and its legal fee lost. A card now says so 3 months before, with the month, on the same kind of card as a fund about to close. Only a year with no sale and no new building shelves one: dear loans alone never do (`shelved_m`, `fundraise.rs`).
 - [x] Builders do not run out of names: once the plain ones are taken they trade under the founder's full name, then two partners' (finding 6, #1986).
 
@@ -33,15 +32,16 @@ Engine needs, found from the screens:
 - [ ] None of the late game screens has been seen in the Windows app, only in a cloud browser on the native engine.
 
 ## The economy (2026-12-24, FINDINGS_REAL_FIGURES.md, FINDINGS_STRATEGIES.md, FINDINGS_TOWN_MARKET.md)
-- [ ] Pension and core funds never have to sell, so in a small town the largest firm ends up with about 41% of the buildings firms own by years 31 to 60 (36% before #1994). Real ones return money to clients and rebalance. The register's private institutions do (`rebalance_sales`), the firms do not.
+- [x] The clients of pension and core accounts take money back when buildings run ahead of the rest of what they hold, and the firm sells for it (#2012). In years 31 to 60 pension accounts hold 31% of the firms' buildings instead of 39%, and a third more buildings sell.
+- [ ] The largest firm in an old small town still ends up with about a third of the buildings firms own (34% before #2012, 32% after, could be luck). Whoever is largest changes, the size does not.
 - [ ] Firms never ring each other about a building (`desk_calls` treats a firm's building as nobody to call). Trial `ring` in FINDINGS_TOWN_MARKET.md.
-- [ ] Towns still run about 2 points of unemployment above the nation after #1992. Suspected: the chance of finding a job is set against the town's own past, not the nation's (`thetaRef`, `households.rs`).
+- [x] A town's odds of finding and losing work are held against the nation's usual market, not the town's own past (#2013). Unemployment above the nation falls from 2.4 to 1.9 points in small towns and from 1.7 to 1.0 in Great City.
+- [ ] Small towns still run about 2 points of unemployment above the nation, with more openings for each jobless person (0.72) than the nation usually has (0.49). So the openings are there and are not filled by the people out of work. Not traced.
 - [ ] In Great City about half as many more small builders fail since #1990 (34 to 51 in 20 years), nearly all shells owing under $0.5M, and 9% fewer buildings sell. Loan losses did not rise.
 - [x] Builders bought lots they could not fund: the same money stood behind every lot a firm held. What its other sites still need now comes first, and firms hold about 30% fewer empty lots (#1997). Not built: options on later lots.
 - [x] The Build desk shows the profit of a sale empty on opening day beside a sale once leased, on the engine's own appraisal (`openingValue`, #1998). It prices at today's market, not the month it opens.
 - [x] `test/money-audit.mjs` found small mismatches between rivals' loans on the record and their payments. When a rival's building opened, its construction loan was written over the mortgage already on the lot, and that mortgage ($110,000 to $504,000 in the four traced) was gone with nobody repaid. The new loan now takes it in, as yours does (`takeout_row`, `rivaldebt.rs`; `engine-rs/tests/rival_loans.rs`).
 - [ ] A builder's lot counts as its own money in full when it breaks ground, even with a mortgage on it (`claim_job`, `claimjob.rs`), so it can owe on the lot and on the building together more than either lender would lend. Your construction lender pays the lot's loan off at closing. Theirs should size the equity the same way.
-- [ ] Harnesses that stop on their own fixtures: `valuation-life` (expects a tenant in a building that opens with none), `attention` (a letter id written as text), `firm-tax` (reads before a state is held).
 
 ## Warnings and the first hour (2026-12-24, FINDINGS_FIRST_TIME_PLAYER.md, FINDINGS_CLICKS.md)
 - [x] "Call me in undefined 2009": the owner names a whole month (`engine-rs/src/month/stance.rs`, #1986).
@@ -73,7 +73,6 @@ Engine needs, found from the screens:
 - [x] The three jobs that run only after a merge and stayed red are fixed: `streams`, `rng-discipline` and `mechanism-audit --check`.
 - [ ] A listing keeps its building's ask after the building is gone (12007/7, 1000230001, month 58). Not fixed.
 - [ ] No scheme builds on only part of a joined site.
-- [ ] Tests that already failed before these fixes: memo-purity, valuation-life, lease-up-cost, leaseup-reserve, property-market, assemble, assemble-build, bank-lot-build, land-appraisal-check, listing-terms, opening-land-survey, ownership, seller-stats, delivery-networth, build-studio, refi-bind, opening-screen, levered-close (its last step calls `livingRivals`, which is gone). residual-recon and offmarket run past three minutes. `contracts.rs` and `height.rs` in engine-rs/tests do not compile.
 
 ## Construction cost (2026-12-22, CONSTRUCTION_COST_FINDINGS.md)
 - [x] The owner left the picks to the agent (2026-12-22). Fixes 1, 2, 3, 4, 6, 7 and 8 are built (#1911, #1912; section 9).
@@ -123,10 +122,11 @@ Engine needs, found from the screens:
 
 ## Doing now: lot development
 - [x] Test: sell lots to homebuilders end to end. Engine test `test/homebuild.mjs` passes on seeds 2, 3, 5: builders sign takedowns, build and sell the houses, and the ledger reconciles.
-- [ ] Pro forma before you start: cost and time for each stage (permits/rezoning, streets, lot sales) plus the total.
-- [ ] Stage timeline while it runs: each stage's length, how far along it is, and months left.
-- [ ] Rename "rezoning" to "Apply for permits", and show its timeline when buying a lot.
-- [ ] Platted lots show in the portfolio as one neighborhood (lots, sold, value), not one holding per lot.
+Checked 2026-12-25: the engine no longer has rezoning, permits, platted lots or sales to homebuilders. These rows were built for what it does have, a new building on a lot.
+- [x] Pro forma before you start: the Build desk's Pro forma opens with a table by stage (land, construction, lease-up), the length, end date and cost of each, and the total (`file/Stages.tsx`).
+- [x] Stage timeline while it runs: the job page shows months built of the total and months left, and its Schedule marks when it should be 95% leased on your study.
+- [x] The same stage table when buying a lot, for the best building it takes, at your price. There is no permit or rezoning step in the game to rename.
+- [x] Platted lots as one neighborhood: no longer applies, nothing plats land.
 
 ## New property file desks (2026-12-03, ui-revamp/DESKS_CONCEPT.md, DESKS_CHECKLIST.md)
 - Done: leasing and operations (the old Rent roll & ops) sit behind the answers on the page. Next, one small PR each: debt, selling, build and site (the showpiece), history.
@@ -265,8 +265,22 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] The six desks (rent roll, money, sell, build, site, history) still open the older panels in a drawer. Owner wants them redesigned to belong to the new file.
 - [ ] Not checked: an assemblage of several deeds in 3D.
 
+## Game faults the repaired tests found (2026-12-25)
+The failing tests and the ones that sat out are repaired and run in the nightly (`test/suites.json`, "check"). The ones named here are red there because the game is wrong, not the test: fix the game and they go green. Run each from `broadway-and-wall/`. Worst first.
+- [ ] Replacing one part of a worn out, fully let building raises its value by far more than the bill, the day it is ordered: a $38,057 roof adds $139,903, $239,217 of systems adds $332,517, a $152,229 lobby adds $234,737. The appraisal takes the higher of "as it stands" and "repaired, less the bill" (`appraise.rs`, #1990). `node test/valuation-life.mjs`
+- [ ] A shop alone under a small walk-up is almost never let: 1 of 8 in 49 months, on one letter, while the lease outlook says 6 of 14 firms would take one (seed 550991). The town's own small shops do sign. `node test/one-suite-leg.mjs`
+- [ ] A competitor's building carries two conditions that disagree: 167 of 204 at the start, 146 of 320 after two years (seed 12007), usually a grade too low. A merger or sale then marks them about 10% higher: a firm worth $15.0M added $17.4M to the one that took it. `asset_grade` against `deed_cond_idx` in `mark.rs`. `node test/succession.mjs`
+- [ ] Great City land opens near nothing and climbs 2.6 times in seven months (seed 20261, opening level 0.014; seed 99 holds steady). It was 6.7 times before #1997 and #2008. See LAND_VALUE_FINDINGS.md. `node test/opening-land-survey.mjs`
+- [ ] An offer on your building can come from a firm that cannot pay it that month (2 towns of 4: seed 550991, Brannock Property Co., $1.263M; seed 12007, Vasilis Brothers, $1.057M). `node test/sale-instructions.mjs`
+- [ ] A family that has to sell everything to settle a divorce asks 26% to 58% over what the building is worth sold that way, all 4 seen in ten years of four towns: its asking price starts at what keeping it is worth (seed 12007 month 5, 295 Vesey St, $595,000 against $375,615). `list_register_deed` in `listings.rs`. `node test/appraisal.mjs`
+- [ ] A competitor's deal never draws on the town's shared investor pool in six years: its own investors cover every one. `node test/jv-pool.mjs`
+- [ ] Two listed REITs of 29 open with no plan on their card (seed 12007: Prosper Ridge Group, Exchange Place Properties). `node test/firm-mind.mjs`
+- [ ] Buildings you inherit pay two months of rent before the game starts ($3,142 booked to years -2 and -1, seed 73303). `YEARS=20 node test/setup.mjs`
+- [ ] A low offer for a firm that is mostly cash answers "480 Granby St could not be transferred (Enter a positive purchase price.)" instead of a refusal, and the firm does not remember it (3 firms of 34, seed 12007 month 36: offer under the cash the firm holds). `offer_take_private` in `takeprivate.rs` closes before it refuses. No test holds this.
+- [ ] Refusing to join lots can say "would leave 1 properties".
+- [ ] About 60 harnesses in `test/` sit in no suite and were not part of this repair. Of 24 tried, 10 pass (buildout, capital-plan-cash, holder-events, holder-floor, lease-outlook, rival-loans, rival-smart, sale-keeps-listing, station, vacant-lease), 4 fail with the cause not looked into (covenant, demise, firm-record, households) and 10 run past 400 seconds (brokercall, economy, industrial-exit, late-densify, playthrough, rate-stress, rent-anchor, rent-chart, supply-answers, vac-tape). Put each in a suite or delete it.
+
 ## Checks still open (2026-12-21)
-- [ ] 34 tests from the TypeScript engine still sit out (`broadway-and-wall/test/waiting.json`). They are ported on the branch `claude/checks-port-3` but red there, or weaker than the original; `broadway-and-wall/CHECKS_LEFT.md` on that branch says what is wrong with each.
 - [ ] A firm's scheme is priced twice: the review that commits it (`dev_scheme`, `firmreview.rs`) and the test on the day it breaks ground (`firm_hurdle`, `breakplans.rs`). Run on the same day, they disagree on about 38% of schemes (1,584 read, 4 towns), so firms commit to work they then drop. Make them one valuation.
 - [x] A foreclosed lot that its owner had already listed kept the owner's listing, so its sale paid nobody. Already fixed when it was looked at again (2026-12-25): the bank's listing takes its place (`foreclose`, `streetloans.rs`; `test/foreclosed-owner-listing.mjs`), and the money audit finds no such sale on seeds 33 and 44, 52 months each.
 - [x] Your missed loan payments were charged twice: three payments of $3,716 missed cost $22,296. A missed payment is now not taken. It goes on the balance, and curing the default pays it once (`miss_payment`, `playerloans.rs`; `engine-rs/tests/loan_default.rs`). Paying one month no longer forgives the ones before it.
@@ -281,7 +295,6 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [x] (step 10 of `TENANT_PLAN.md`: the contractors' book now opens once the region's crews are counted, at the bid a typical job is expected to draw; `engine-rs/tests/building_cost.rs`) A new town opens with its builders priced as if idle. The first month's tender (`tick_contractors`, `econ.rs`) runs before `tick_crews` (`citygrowth.rs`) has counted the crews, so it falls back to 10 crews and no upkeep work where the town has 20 and 9. The building cost index opens about 10 points under what the same builders quote that month (8 of 8 seeds) and climbs back over the first half year: seed 5 goes from -9.0% to -1.0% in five months, about +9% on every building cost. The old engine did the same. Found by `node test/contract-price.mjs`, red until it is fixed.
 - [ ] A wave of foreign money stops when the game runs out of fund names: `FOREIGN_FUNDS` (`tables.rs`) has 10, and `firmentry.rs` founds nobody once all are taken. Seed 11 raised $89.6M of $112.5M in five years. The old engine did the same. Found by `node tools/shocks.mjs --landing --only capital-foreign-wave`, red in the nightly until it is fixed.
 - [x] The new-game screen counts the firms the game deals: hamlet 7, metro 52, giant 104 (#1998). When the opening changes, measure again: `node tools/town-mix.mjs --write=src/data/openingFirms.json --rows` writes both copies.
-- [ ] `test/town-mix.mjs` stops at its first read (`town.cbpRate`: no state held) and `test/desk-shapes.mjs` waits for a page object that is gone (`window.__bw`).
 - [ ] A rival's combined site has no contract on any of its lots, so others can buy them before it breaks ground. Single lots carry a deposit; the same should hold here. A rival clearing an old building also never takes the lots beside it.
 - [x] `mechanism-audit` has a Rust baseline (owner's yes, 2026-12-24): coins 7, draws 176, unsourced numbers 977, open ledger rows 4. Any rise fails. `--update` only lowers a limit; raising one needs the owner's yes.
 - [ ] The Sale and Parcel panels lost their stake controls (2026-12-21); not yet looked at in a running game.

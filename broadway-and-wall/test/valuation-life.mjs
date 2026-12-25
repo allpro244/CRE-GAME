@@ -18,22 +18,23 @@ function buy(id) {
   assert.ok(closed.s.holdings[id], closed.err);
   return closed.s;
 }
-const id = "1000640006";
+// (a listed building with no apartments in it: the lease below is on all of it, and flats are let another way)
+const id = start.listings.find((l) => { const r = E.resolveRec(p,start,l.bbl); return r?.bldgArea > 0 && !["land","multifamily"].includes(r.class) && !(E.useRentableSf(r,"multifamily") > 0); })?.bbl;
+assert.ok(id, "a listed building with no apartments");
 // Keep this synthetic lease separate from the organic campaign. Give the tenant
 // the whole building on a gross lease so recoveries cannot obscure the PV check.
 const base = buy(id);
 const rec = E.resolveRec(p,base,id);
+const lease0 = Object.values(start.econ.streetRolls).flatMap((r) => r.t).find((t) => t.use === E.resolveRec(p,start,id).class && !t.defaulted);
+assert.ok(lease0);
 const near = (x,y) => assert.ok(Math.abs(x-y)<0.01, `${x} vs ${y}`);
 function fixture(q, years = 2) {
   const s = structuredClone(base), h=s.holdings[id];
-  // Plan 22 gives this site apartments above retail. The gross lease
-  // fixture uses the entire rentable area, so clear the apartment roll.
-  h.occ = 0;
   h.parts={roof:q,facade:q,mech:q,lobby:q};
   h.condIdx=q;
   h.condition=q<0.34?"obsolete":q<0.52?"worn":q<0.78?"standard":"good";
-  const tenant=h.tenants[0];
-  assert.ok(tenant);
+  // the deed may open with nobody in it, so the lease to write on is one off the street
+  const tenant=lease0;
   h.tenants=[{...tenant,net:false,recovery:"gross",rentPsf:30,endM:s.month+12*years,
     sf:E.rentableSf(rec),freeUntilM:s.month,defaulted:false}];
   return s;

@@ -1,34 +1,4 @@
 {
-  "why": "These tests cannot start: they were written against the TypeScript engine, deleted in #1620. None of them checks anything today. Each needs the engine functions named here before it can move to test/credit-engine.mjs and back into test/suites.json. Delete an entry only when the test is back in a suite, or when what it checked has left the game.",
-  "tests": {
-    "advance.mjs": "reads quote, conveyedGrade, conditionOk, guarantorCap, allInCostPct",
-    "appraisal.mjs": "reads condGrade, rawMarketAppraisal, marketAdj, TAX_RATE",
-    "bid-counter.mjs": "reads CHASE_M, forgoneOf",
-    "credibility.mjs": "reads credibilityK, varianceRatioK, credWeight",
-    "deedledger.mjs": "reads deedIrr, deedCfProbe, settleForeclosures, settleLeasingPayables",
-    "empty-room.mjs": "reads rowOn, duressOffer, syncDebt, duressProbe, marketAssetToRaise, duressReserve, routeSaleNet, firmDeedInLieu",
-    "firm-capital.mjs": "reads legacySource, sourceOf, foundMind, capitalRow, founding, OWN_POOLS, fieldRoster",
-    "firm-mind.mjs": "reads foundMind, capitalRow, sourceOf, institutionSource, ltvCeiling, stripOldFirmFields, tickRivalTakeovers, canRetireInKind, retireInKind, register, poachForBuildToSuit, dealView, maxPrice, bidderOf, beliefSignals, maybeSellYourLoan, paperAsk, firmPlanLine, dur",
-    "firm-position.mjs": "reads CLOSES_PER_PRO, DEAL_WORK_M, LOOKS_PER_CLOSE, ASSETS_PER_AM, rivalPeriodOpen, forgetRivalViews",
-    "firm-tax.mjs": "reads capitalRow, capitalTaxStatus, legacySource, firmTaxStatus, institutionSource, gainRates, streetSaleCost, lastSale, depreciableBasis, deprLifeYrs, gainsTaxOn, moneyProbe, firmSells, register, taxStatusOf, ownerSells, holderSaleTax, holderBasis, yearOfMonth, ho",
-    "glut.mjs": "reads devPencils, forwardVacancy",
-    "holder-ids.mjs": "reads register, migrateHolderIds",
-    "holder-lives.mjs": "reads kappaOf, survival, deathAgeAfter, deathAgeBetween, annuity, buildRegister, livesOf, lambdaSale, lockInShare, holderView, holderKeepPlan, valueTo, holderBidder, situationOf",
-    "jv-pool.mjs": "reads sponsorShareOf, dealPartners, investorPool",
-    "lease-shape.mjs": "reads FREE_MAX_YR, leaseShape, paidShare, letterTerms, face, freeM",
-    "listing-terms.mjs": "reads voluntaryAtReserve, tickListingAbsorption, LISTING_TERM_M, execSellM",
-    "mezz-cure.mjs": "reads settleForeclosures",
-    "offmarket.mjs": "reads stampApproach, holderView, holderFloor, ownerAnswersCall, firmMaxPrice, publicLeads, WITHDRAWN_LEAD_M, deskCalls, dealRoom",
-    "one-suite-leg.mjs": "reads seasonPlan, PLAN_CREDIT_M, PLAN_FADE_M, planStartM",
-    "ownership.mjs": "reads register, holderMind",
-    "quiet-clock.mjs": "reads clearRivalClaims, stopRule",
-    "refi-strong.mjs": "reads collateralHaircut, lenderAppetite, quote, concentrationRoom, monthlyPayment, requiredDscr, debtCollateral, value, noi, hair, quotes",
-    "rival-husks.mjs": "reads FUND_INVEST_M",
-    "sale-instructions.mjs": "reads applySaleInstructions",
-    "seller-stats.mjs": "reads bidRound, landBidRound, listingReserve, offend",
-    "setup.mjs": "reads DEFAULT_SETUP, ERAS, applyEra, simulateHistory, sourceOf, stopRule, normalizeSetup, PRESETS",
-    "succession.mjs": "reads ensureMinds, RETIRE_AGE, eqOf, sourceOf, foundersGone, tickCorporate, familyFirm, gainFromTrade, institutionFor, succession, nextTeamWeight, dealRoom, heirsSellByM",
-    "take-private.mjs": "reads sellerTerms, conveyedDeed, transferTaxRate, tickTakePrivateApproach",
-    "town-mix.mjs": "reads cbpRate, cbpFirms, empShare, CBP_TIERS, syndicatorShare, FORM_D_2025, shareOf, PARTIES, CLASS_OCC, cbecsBand, CBECS_4B, KSV9, townTarget, dollarLevel, FIRM_KINDS, apportion, openingBuilders, foldShares, dealDeeds, HOLDER_KINDS, competitorOpeningRange, registerM"
-  }
+  "why": "Tests that cannot start: they need engine functions named here before they can go back into test/suites.json. None waits now (2026-12-25): the ones written against the TypeScript engine, deleted in #1620, run on the Rust engine again. Add an entry only for a test that cannot start, with what it needs, and delete it only when the test is back in a suite, or when what it checked has left the game.",
+  "tests": {}
 }

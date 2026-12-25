@@ -269,6 +269,9 @@ const KIT_PARTS := ["park_fir", "park_border", "park_lantern", "bench", "signal"
 	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink", "cellardoor", "ventgrate", "utilitycover", "tyre", "pallet", "shopcart", "rubble", "plazaplanter", "granitebench", "sculpt_cube", "sculpt_arc", "weeds_low", "weeds_tall", "grassmat", "mattress", "tyrepile", "slab",
 	"medianbed", "mediannose", "cafeset", "treetub", "bikedock", "infokiosk", "steamstack", "bagpile", "splitrail"]
 
+# ... and those with a lighter copy of their own for farther off (_lighter)
+const KIT_LODS := ["medianbed", "mediannose", "cafeset", "treetub", "infokiosk", "bikedock", "shelter", "planter", "plazaplanter", "wirebin", "can", "newsboxes", "bench", "post"]
+
 
 func build_ground(world) -> void:
 	W = world
@@ -2117,6 +2120,7 @@ func build_furniture(world) -> void:
 	var kit := {}
 	for k in KIT_PARTS:
 		kit[k] = _kit_part("res://props/street_kit/%s.glb" % k)
+		if k in KIT_LODS: kit[k + "_lod"] = _kit_part("res://props/street_kit/%s_lod.glb" % k)
 		await W.breathe("kit " + k)
 	for kind in ["entry_garden","weedbrush","receiver","genset"]:
 		kit[kind] = _kit_part("res://kit/%s.glb" % kind)
@@ -2882,6 +2886,14 @@ var _car_mat: ShaderMaterial
 const FAR := ["park_fir", "park_border", "namepost", "tree_plane", "tree_locust", "tree_pear", "car_sedan", "car_suv", "car_van", "car_taxi", "shelter", "signal", "fountain", "rail", "subway", "boat", "ferry", "terminal", "pile", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "cafeset"]
 
 
+static func _pane(tint: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = tint
+	m.roughness = 0.05
+	return m
+
+
 func _commit(kit: Dictionary) -> void:
 	_kit = kit
 	_paint = StandardMaterial3D.new()
@@ -2918,6 +2930,9 @@ func _commit(kit: Dictionary) -> void:
 		"globe": _shader("res://glow.gdshader", {"col": Color(0.3, 0.75, 0.4), "glow": Color(0.2, 0.9, 0.35), "strength": 2.0, "rough": 0.2}),
 		"screen": _shader("res://glow.gdshader", {"col": Color(0.1, 0.12, 0.1), "glow": Color(0.05, 0.1, 0.06), "strength": 2.0, "rough": 0.1}),
 		"kioskscreen": _shader("res://glow.gdshader", {"col": Color(0.3, 0.5, 0.62), "glow": Color(0.3, 0.55, 0.75), "strength": 1.5, "rough": 0.15}),
+		"poster": _shader("res://poster.gdshader", {}),
+		"shelterglass": _pane(Color(0.62, 0.72, 0.72, 0.16)),
+		"shelterroof": _pane(Color(0.3, 0.4, 0.42, 0.55)),
 		"shedlight": _shader("res://glow.gdshader", {"col": Color(0.95, 0.95, 0.9), "glow": Color(1.0, 0.97, 0.88), "strength": 2.0}),
 	}
 	_mats["yew"] = _mats["plazashrub"]
@@ -2973,7 +2988,7 @@ func _group_far(kind: String) -> void:
 		if kind in LIFE_CARS:
 			if not _coarse.has(kind): _coarse[kind] = preload("res://flow.gd").far_mesh(W._near_prop(_merged(kind)), CAR_CELL)
 			mm.mesh = _coarse[kind]
-		mm.buffer = _placed(xs, c, kind == "boat" or kind.begins_with("weed") or kind == "grassmat", kind in LIFE_CARS)
+		mm.buffer = _placed(xs, c, _colored(kind), kind in LIFE_CARS)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.position = c
@@ -3159,7 +3174,7 @@ static func _tris_of(m: Mesh) -> int:
 func _batch(kind: String, xs: Array) -> Array:
 	var out := []
 	var life_car: bool = kind in LIFE_CARS
-	var colored: bool = kind == "boat" or kind in TREES or kind.begins_with("weed") or kind == "grassmat"
+	var colored := _colored(kind)
 	var c := Vector3.ZERO
 	for x in xs: c += x[0].origin
 	c /= max(1, xs.size())
@@ -3189,7 +3204,7 @@ func _batch(kind: String, xs: Array) -> Array:
 		# some kit pieces are far denser than their size needs (a hydrant 43,158 triangles, a manhole
 		# cover 6,301, a parked car ~10,000; ~1,200 hydrants in a city): above NEAR_BUDGET they are
 		# simplified once at load, fine enough to look the same up close (world.gd _near_prop)
-		if not kind in TREES:
+		if not kind in TREES and not kind in KIT_LODS:
 			mesh = W._near_prop(mesh)
 		if mesh == null:
 			continue
@@ -3224,7 +3239,7 @@ func _batch(kind: String, xs: Array) -> Array:
 			W.props.append(mmi)
 			# beyond TREE_SHADOW a detailed kind draws a simplified mesh (world.gd _far_prop)
 			if _cell_now != null: _far_copies[_cell_now] = mmi
-			var far: Mesh = W._far_prop(mesh)
+			var far: Mesh = _lighter(kind, mesh)
 			if far != null:
 				var fmm: MultiMesh = W._twin(mm, far, buf)
 				mmi.multimesh = fmm
@@ -3234,7 +3249,15 @@ func _batch(kind: String, xs: Array) -> Array:
 			near_mmi.visibility_range_end = TREE_SHADOW
 			_spare_light(near_mmi)
 			out.append(near_mmi)
-			if far != null and kind in LIFE_CARS:
+			if kind in KIT_LODS and far != null:
+				# (made in Blender with a copy for each: the whole one near by, the light one to TREE_SHADOW and in every shadow)
+				near_mmi.visibility_range_end = FURN_NEAR
+				near_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				for from: float in [0.0, FURN_NEAR]:
+					var light := _stand_in(mmi.multimesh, c, from, TREE_SHADOW if from > 0.0 else FURN_NEAR)
+					if from > 0.0: light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+					out.append(light)
+			elif far != null and kind in LIFE_CARS:
 				# a parked car is up to 4,000 triangles, drawn again into each of the sun's shadow layers: past CAR_SHADE the
 				# simplified one throws its shadow (less than a pixel off), and the whole one is only looked at
 				near_mmi.visibility_range_end = CAR_SHADE
@@ -3262,7 +3285,7 @@ func _batch(kind: String, xs: Array) -> Array:
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind == "manhole" or kind == "steam" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			near_props.append(mmi)
 			# a detailed piece (some are 43,000 triangles) whole only inside FURN_NEAR, simplified to SMALL_RANGE
-			var ffar: Mesh = W._far_prop(mesh)
+			var ffar: Mesh = _lighter(kind, mesh)
 			if ffar != null and kind != "chainlink":
 				mmi.visibility_range_end = FURN_NEAR
 				var fmm: MultiMesh = W._twin(mm, ffar, buf)
@@ -3276,6 +3299,11 @@ func _batch(kind: String, xs: Array) -> Array:
 				fmi.cast_shadow = mmi.cast_shadow
 				near_props.append(fmi)
 				out.append(fmi)
+				if kind in KIT_LODS:
+					mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					var shade := _stand_in(fmm, c, 0.0, FURN_NEAR)
+					near_props.append(shade)
+					out.append(shade)
 		out.append(mmi)
 		if kind == "chainlink":
 			# the blended mesh casts no shadow: a cut-out copy throws the fence's dappled
@@ -3310,10 +3338,30 @@ func _batch(kind: String, xs: Array) -> Array:
 	return out
 
 
-# A kind's kit parts as one mesh: a surface each, its transform baked in, its material the
-# swapped one (on this copy, never on the imported mesh). only: keep just that material's
-# surfaces (the fence's shadow caster).
+# a light copy that throws the shadow of the whole one drawn in its place
+func _stand_in(mm: MultiMesh, c: Vector3, from: float, to: float) -> MultiMeshInstance3D:
+	var out := MultiMeshInstance3D.new()
+	out.multimesh = mm
+	out.position = c
+	out.visibility_range_begin = from
+	out.visibility_range_end = to
+	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	out.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	return out
+
+
+# A kind's kit parts as one mesh: its plain colours together in one surface (kitpaint.gdshader; one each made 29 draw calls of a
+# newsstand), the bedding plants' leaves and petals in another, and a surface for each of the rest with its swapped material (on this
+# copy, never on the imported mesh). only: keep just that material's surfaces (the fence's shadow caster).
 var _merged_cache: Dictionary = {}
+var _kitpaint: ShaderMaterial
+var _bedding: ShaderMaterial
+const LIVERY := {"vary_cloth": 1.0, "vary_cloth_under": 2.0, "vary_chair": 3.0}
+const BEDDING := {"bed_petal": 0.5, "bed_eye": 0.25, "bed_leaf": 0.75, "bed_leaf2": 0.75, "bed_box": 1.0, "bed_box2": 1.0, "bed_box3": 1.0}
+
+# does the instance's own colour go over this kind's (_placed)? The merged surface keeps its colours in the vertices, so such a kind stays as it is.
+static func _colored(kind: String) -> bool:
+	return kind == "boat" or kind in TREES or kind.begins_with("weed") or kind == "grassmat"
 
 func _merged(kind: String, only := "") -> Mesh:
 	var key := kind + "|" + only
@@ -3322,6 +3370,8 @@ func _merged(kind: String, only := "") -> Mesh:
 	var parts: Array = _kit.get(kind, [])
 	var base := kind.trim_suffix("_lod")
 	var am: ArrayMesh = null
+	var one := only == "" and not base in LIFE_CARS and not _colored(base)
+	var plain := {}                    # which of the two -> its arrays
 	for part in parts:
 		var mesh: Mesh = part[0]
 		if mesh == null:
@@ -3345,12 +3395,57 @@ func _merged(kind: String, only := "") -> Mesh:
 						nn[i] = (nb * nn[i]).normalized()
 					arr[Mesh.ARRAY_NORMAL] = nn
 				arr[Mesh.ARRAY_TANGENT] = null
+			var end := _final_mat(base, mname, src)
+			if one and arr[Mesh.ARRAY_NORMAL] != null and end is BaseMaterial3D and end == src and end.albedo_texture == null and not end.emission_enabled and end.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+				_gather(plain, "bedding" if BEDDING.has(mname) else "paint", arr, end, mname)
+				continue
 			if am == null:
 				am = ArrayMesh.new()
 			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-			am.surface_set_material(am.get_surface_count() - 1, _final_mat(base, mname, src))
+			am.surface_set_material(am.get_surface_count() - 1, end)
+	if not plain.is_empty() and _kitpaint == null:
+		_kitpaint = _shader("res://kitpaint.gdshader", {})
+		_bedding = _shader("res://bedding.gdshader", {})
+	for which in plain:
+		if am == null:
+			am = ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, plain[which])
+		am.surface_set_material(am.get_surface_count() - 1, _kitpaint if which == "paint" else _bedding)
 	_merged_cache[key] = am
 	return am
+
+
+# one plain surface added to those before it, its material written into its corners
+func _gather(plain: Dictionary, which: String, arr: Array, m: BaseMaterial3D, mname: String) -> void:
+	if not plain.has(which):
+		var to := []
+		to.resize(Mesh.ARRAY_MAX)
+		to[Mesh.ARRAY_VERTEX] = PackedVector3Array(); to[Mesh.ARRAY_NORMAL] = PackedVector3Array()
+		to[Mesh.ARRAY_COLOR] = PackedColorArray(); to[Mesh.ARRAY_INDEX] = PackedInt32Array()
+		if which == "paint": to[Mesh.ARRAY_TEX_UV] = PackedVector2Array()
+		plain[which] = to
+	var all: Array = plain[which]
+	var n: int = arr[Mesh.ARRAY_VERTEX].size()
+	var from: int = all[Mesh.ARRAY_VERTEX].size()
+	all[Mesh.ARRAY_VERTEX].append_array(arr[Mesh.ARRAY_VERTEX])
+	all[Mesh.ARRAY_NORMAL].append_array(arr[Mesh.ARRAY_NORMAL])
+	var c := m.albedo_color             # (as the screen has it: kitpaint.gdshader makes it light again)
+	if which == "bedding": c = c.srgb_to_linear()
+	c.a = float(BEDDING[mname]) if which == "bedding" else m.roughness
+	var cs := PackedColorArray(); cs.resize(n); cs.fill(c)
+	all[Mesh.ARRAY_COLOR].append_array(cs)
+	if which == "paint":
+		var us := PackedVector2Array(); us.resize(n); us.fill(Vector2(m.metallic, LIVERY.get(mname, 0.0)))
+		all[Mesh.ARRAY_TEX_UV].append_array(us)
+	var ix: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(n))
+	for i in ix.size(): ix[i] += from
+	all[Mesh.ARRAY_INDEX].append_array(ix)
+
+
+# What stands for a piece from FURN_NEAR on, or null where it is light enough as it is: the copy made for it in Blender
+# (<part>_lod.glb), or its corners merged where it is a heavy one without.
+func _lighter(kind: String, mesh: Mesh) -> Mesh:
+	return _merged(kind + "_lod") if not kind in TREES and not _kit.get(kind + "_lod", []).is_empty() else W._far_prop(mesh)
 
 
 func _final_mat(kind: String, mname: String, src: Material) -> Material:

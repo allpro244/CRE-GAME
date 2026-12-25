@@ -2,7 +2,7 @@
 //
 //   node test/demise.mjs
 //
-// (a) A tower leases up in 20–40 deals over 2.5–4 years, not whale-only.
+// (a) A tower leases up in 20 to 40 deals over 2.5 to 4 years, not whale-only.
 // (b) Demise + merge conserve area and money.
 // (c) Remnant share of vacant sf is a minority.
 import { fixtureEngine } from "./fixture-engine.mjs";
@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { leaseAtMarket } from "./leasepolicy.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+process.env.BW_SIZE ??= "metro";   // a 200,000 sf tower is a deal among many only in a large town
 const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);

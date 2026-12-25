@@ -9,6 +9,7 @@ import { useNativeReads } from "@/state/nativeReads";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { buildDocket, snoozeUntil, type DocketItem } from "@/ui/docket/build";
+import { openFrom } from "@/ui/listOrder";
 import "./docket.css";
 
 /** `drop`: the same list under the top bar's button, over any page: always open, and `onGo` closes it. */
@@ -68,6 +69,7 @@ export default function Docket({ drop = false, onGo }: { drop?: boolean; onGo?: 
   const openItem = (it: DocketItem) => {
     const st = useStore.getState();
     onGo?.();
+    if (it.bbls) { openFrom(it.bbls, it.bbls[0]); return; }
     if (it.attnKey) { st.openAttention(it.attnKey); return; }
     if (it.bbl && it.page) { st.focus(it.bbl); st.setPage(it.page); return; }
     if (it.bbl) { st.focus(it.bbl, true); return; }
@@ -109,7 +111,7 @@ export default function Docket({ drop = false, onGo }: { drop?: boolean; onGo?: 
                     of them saying the same thing. The sentence is the target now;
                     buttons are kept for rows whose action is something other
                     than "go there". */}
-                {(it.attnKey || it.bbl || it.page) ? (
+                {(it.attnKey || it.bbl || it.bbls || it.page) ? (
                   <button
                     type="button"
                     className="docket-title docket-title-link"

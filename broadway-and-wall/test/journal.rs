@@ -101,6 +101,6 @@ thread_local! {static LENDING: std::cell::Cell<f64> = const { std::cell::Cell::n
 pub fn lending_share(share:f64) {
     LENDING.with(|l| l.set(share));
     // a residual land price holds a construction loan's size and is kept by its market, which the switch does not change
-    for part in &crate::month::value::LAND_READ { part.lock().unwrap().clear(); }
+    for part in &crate::land::FOUND { part.lock().unwrap().clear(); }
 }
 pub fn lending()->f64 { LENDING.with(|l| l.get()) }

@@ -24,19 +24,21 @@ Engine needs, found from the screens:
 - [ ] In Great City about half as many more small builders fail since #1990 (34 to 51 in 20 years), nearly all shells owing under $0.5M, and 9% fewer buildings sell. Loan losses did not rise.
 - [ ] Builders buy lots they cannot fund. In Great City they hold hundreds of empty flats lots that would pay 25% on cost, with about a tenth of the money to build them (FINDINGS_STRATEGIES.md section 6). Look at what a builder must have in hand before it buys, and at options on later lots.
 - [x] The Build desk shows the profit of a sale empty on opening day beside a sale once leased, on the engine's own appraisal (`openingValue`, #1998). It prices at today's market, not the month it opens.
-- [ ] `test/money-audit.mjs` finds small mismatches between rivals' loans on the record and their payments (14 over two seeds before #1993, 9 after).
+- [x] `test/money-audit.mjs` found small mismatches between rivals' loans on the record and their payments. When a rival's building opened, its construction loan was written over the mortgage already on the lot, and that mortgage ($110,000 to $504,000 in the four traced) was gone with nobody repaid. The new loan now takes it in, as yours does (`takeout_row`, `rivaldebt.rs`; `engine-rs/tests/rival_loans.rs`).
+- [ ] A builder's lot counts as its own money in full when it breaks ground, even with a mortgage on it (`claim_job`, `claimjob.rs`), so it can owe on the lot and on the building together more than either lender would lend. Your construction lender pays the lot's loan off at closing. Theirs should size the equity the same way.
 - [ ] Harnesses that stop on their own fixtures: `valuation-life` (expects a tenant in a building that opens with none), `attention` (a letter id written as text), `firm-tax` (reads before a state is held).
 
 ## Warnings and the first hour (2026-12-24, FINDINGS_FIRST_TIME_PLAYER.md, FINDINGS_CLICKS.md)
 - [x] "Call me in undefined 2009": the owner names a whole month (`engine-rs/src/month/stance.rs`, #1986).
-- [ ] A building's To do list still offers what can't be done: Renovate on a full building, Renew before the tenant has written (first time player 12; `src/ui/panels/file/read.ts`).
+- [x] A building's To do list no longer offers Renovate, and a lease about to end says when the tenant answers (first time player 12, #1979).
 - [x] The loan to value warning reads the next appraisal from the engine (`nextLenderValue`, #1998).
 - [x] The portfolio facility's first test is warned of through its free first year, on the same card as a building loan's (#1988). After that year it is tested every month, so a pool that slips under in the month itself is only told as it happens.
-- [ ] Next and Previous on a building for sale (click count 10).
+- [x] Next and Previous on a building for sale follow the list it was opened from (click count 10, #2000, `src/ui/listOrder.ts`).
 - [ ] The cards, the month's message and the T key were seen in a cloud browser with the native engine behind the page, not yet in the Windows app.
 
 ## Engine faults left over (2026-12-24, FINDINGS_BREAKAGES.md, FINDINGS_NUMBER_MISMATCHES.md)
-- [ ] Private owners' own accounts, and a building whose owner has not sent its rent roll, still read apartments at the market's rent (`engine-rs/src/month/holderfloor.rs` `holder_accounts`, `streetloans.rs`). Shops and offices there are read off the market too.
+- [x] Private owners' own accounts, and a building whose owner has not sent its rent roll, read apartments at the market's rent. Their income is now the rent on the tenants' leases (`owners_noi_after_tax_yr`, `dealview.rs`).
+- [ ] Shops and offices in those same accounts are still read off the market, and so is the appraisal (`asset_value`) of every private building.
 - [x] 23 cents of cash moved with no line in the books in one month of 1,200. Payouts are in whole dollars, so a fund being wound up kept some cents, and they were gone when the next fund took its place: the $3,467,750 called that month is the first call of a new $14.3M fund. The last payout now takes the cents. A fund that ended on 50 cents or more was paid out a few cents over, and that went on your record as a default; it no longer does (`settle_fund`, `fund.rs`).
 - [ ] A relief request stays up a month for a building sold that month. Harmless.
 
@@ -268,14 +270,14 @@ Done: the real building in 3D (the map's own geometry, turn by hand, leases on t
 - [ ] A rival's combined site has no contract on any of its lots, so others can buy them before it breaks ground. Single lots carry a deposit; the same should hold here. A rival clearing an old building also never takes the lots beside it.
 - [x] `mechanism-audit` has a Rust baseline (owner's yes, 2026-12-24): coins 7, draws 176, unsourced numbers 977, open ledger rows 4. Any rise fails. `--update` only lowers a limit; raising one needs the owner's yes.
 - [ ] The Sale and Parcel panels lost their stake controls (2026-12-21); not yet looked at in a running game.
-- [ ] The lending fixes (#1917) made a month about 11% slower: 0.395 to 0.439 processor seconds, 24 months from month 60 of the largest town, one core. The owner chose to merge first and fix the speed after. Start with who asks for loan quotes and how often (`best_loan`, `month/bestloan.rs`; `month/quote.rs`).
+- [x] The lending fixes (#1917) made a month about 11% slower. Won back: a month of the largest town takes 6.0 to 6.4 billion instructions on one core, against 8.8 to 9.3 before those fixes and 9.6 to 10.1 with them (`CPU_USE_REPORT.md` section 33, 2026-12-25).
 - [ ] Credit is now very tight in under 3% of months (`LENDING_REALISM_STUDY.md`, "What rows 2 to 8 and 10 did"). In life 40% or more of banks were tightening in 18% of quarters since 1990. Find which cause of a real crunch is missing.
 - [ ] Competitors' loans have no coverage tests after closing; yours do, by kind of lender (`month/playerloans.rs`).
 - [ ] The panels #1917 changed (loan offers, the lender page, the default notice) were built and the page opens, but nobody has looked at them in a running game.
 
 ## Money and market pages, open since 2026-12-24
 - [x] The groundbreaking headline gives the loan as a share of the budget it prints (#1986).
-- [ ] Market, Land: Building sites can't be sorted by price, size or residual, and "All lots for sale" opens every building when For sale was opened earlier (`MarketPage.tsx`, `allLots`).
+- [x] Market, Land: every column of Building sites sorts, and "All lots for sale" shows the lots alone (#2000).
 
 ## Building sites (sites.gd), open since 2026-12-23
 - What the moving cranes and crews cost a frame has not been measured on a real PC.

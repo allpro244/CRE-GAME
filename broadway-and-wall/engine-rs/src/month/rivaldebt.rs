@@ -203,7 +203,7 @@ pub(super) fn most_lent_in(s: &GameState, rooms: &[f64], value: f64, noi_yr: f64
         let stab = if p.bridge { o.stab } else { None };
         // a lender that can't beat the best so far, whatever the rest of its tests say, isn't sized (its loan is a whole
         // number of dollars: a dollar over covers the rounding)
-        if best > 0.0 && stab.is_none() && quote::on_income(&p) && !(min(ask, min(d.at_most(value, noi_yr, o.klass) + 1.0, rooms[k])) > best) {
+        if best > 0.0 && stab.is_none() && quote::on_income(&p) && !(min(ask, min(d.at_most_covered(value, noi_yr, o.klass) + 1.0, rooms[k])) > best) {
             debug_assert!(!(min(ask, min(quote::quote_on(&d, value, max(0.0, noi_yr), o.klass, stab, o.condition).0, rooms[k])) > best));
             continue;
         }
@@ -385,8 +385,10 @@ pub fn originate_row(s: &mut GameState, i: usize, bbl: &str, amount: f64, value:
     max(0.0, write_row(s, i, bbl, prior + amount, prior, value, noi_yr, o, backdate) - prior)
 }
 /// A firm's finished job's loan paid off by a new mortgage for all of it; where no lender writes that, its construction
-/// lender's own loan runs on, on the terms yours does (devmonth.rs).
+/// lender's own loan runs on, on the terms yours does (devmonth.rs). A deed carries one mortgage, so what the firm still
+/// owed on the lot is in it, as it is in yours: written over, that loan was gone and nobody had repaid it.
 pub fn takeout_row(s: &mut GameState, i: usize, bbl: &str, debt: f64, holder: &str, value: f64, noi_yr: f64, o: Ask) {
+    let debt = debt + s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == s.rivals[i].id).map_or(0.0, |x| x.balance.0);
     if write_row(s, i, bbl, debt, debt, value, noi_yr, o, false) > 0.0 { return; }
     let (m, id) = (s.month.0, s.rivals[i].id.clone());
     let row = CityLoan {

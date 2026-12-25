@@ -52,8 +52,8 @@ for (let m = 0; m < 130; m++) {
     if (firm(g).failedM != null) continue;
     if (g.streetLoans) delete g.streetLoans[p.bbl];
     if (g.streetDeedHolder) delete g.streetDeedHolder[p.bbl];
-    // (the lender carries the lot at $1M, so whatever it sells for moves its books)
-    g.listings = g.listings.filter((l) => l.bbl !== p.bbl).concat({ bbl: p.bbl, ask: 20000, listedM: g.month, expiresM: g.month + 12, distress: true, receiverFor: bank.name, reason: "receiver", loanBasis: 20000, reoBook: 1e6, reoLoss: 0, reoShare: 1 });
+    // (the lender carries the lot at $2M, over any price here: one sold for more than its book, with no loss to win back, moves nothing)
+    g.listings = g.listings.filter((l) => l.bbl !== p.bbl).concat({ bbl: p.bbl, ask: 20000, listedM: g.month, expiresM: g.month + 12, distress: true, receiverFor: bank.name, reason: "receiver", loanBasis: 20000, reoBook: 2e6, reoLoss: 0, reoShare: 1 });
     g.cityPlans = [{ ...p, decidedM: g.month - WINDOW }];
     const cash = firm(g).cash;
     E.touched(g); E.checkpoint(g);

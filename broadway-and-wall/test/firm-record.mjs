@@ -49,7 +49,10 @@ function investors(x) {
   // dead firm's estate, a closed shell and an opening move those books with no call, and so does a released commitment.
   const noCall = shell || x.born || x.dead || x.step === "tickCorporate" || x.end?.why === "takeover";
   const committed = x.released ? 0 : sum(legs("uncalled", "commit", "release", "call")) - x.dUncalled;
-  const call = noCall ? 0 : committed - sum(dists) - x.dDistributed;
+  const books = noCall ? 0 : committed - sum(dists) - x.dDistributed;
+  // what of the journal's calls did not come off the commitments came off the distributions, and is in `books` too
+  const twice = Math.max(0, Math.min(books, sum(legs("cash", "call")) + sum(legs("uncalled", "call"))));
+  const call = books - twice;
   if (x.raise) seen.raise++;
   if (call || legs("uncalled", "call").length) seen.call++;
   if (dists.length) seen.dist++;

@@ -3381,10 +3381,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		var L: float = lens[i]
 		if L < 0.05 or hid[i]:
 			continue
-		if _rest_at > 0 and Time.get_ticks_usec() > _rest_at:
-			_resting = true
-			await _rested
-			_resting = false
+		if _rest_at > 0: await _rest()
 		var p := ring[i]
 		var q := ring[(i + 1) % N]
 		var e := q - p
@@ -3597,10 +3594,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 	if slab:
 		_roof(mb, ring, top, tint, fam, year, bbl, vid, deck)
 		return
-	if _rest_at > 0 and Time.get_ticks_usec() > _rest_at:
-		_resting = true
-		await _rested
-		_resting = false
+	if _rest_at > 0: await _rest()
 	if para > 0.0:
 		var cap := _lin("cfcac0") if wc.get_luminance() < 0.35 else _lin("6c7074")   # the coping stands out from the wall
 		if si["kind"] in [FAC.K_PRECAST, FAC.K_CONTEMP, FAC.K_METAL, FAC.K_MIDC, FAC.K_RIBBON, FAC.K_GRID]:
@@ -4749,6 +4743,11 @@ const JOB_OWN := ["eye_boxes", "cur_corbels", "finish_batch", "_field_plates", "
 signal _rested
 var _rest_at := 0                    # microseconds; 0: nothing waits (a town going up, a picture, the Build desk)
 var _resting := false                # a building stands half made
+func _rest() -> void:
+	if Time.get_ticks_usec() < _rest_at: return
+	_resting = true
+	await _rested
+	_resting = false
 
 # Whole buildings and rooftops from rules (mason.gd): which lots have one, and the ones of the cell being built
 var mason := preload("res://mason.gd").new()
@@ -4822,7 +4821,10 @@ func _job_step(job: Dictionary, rest_at := 0) -> bool:
 	var mine: Array = job["mine"]
 	var done := false
 	_resting = false
-	_rest_at = rest_at if i < vols.size() else 0      # (the game's own buildings are made in one go)
+	# (of the game's own, a site at work can rest; a finished building, and a site whose lots are put together only while it is drawn, are
+	# made in one go)
+	var it: Dictionary = dyn.get(mine[i - vols.size()], {}) if i >= vols.size() and i < vols.size() + mine.size() else {}
+	_rest_at = rest_at if i < vols.size() or not it.is_empty() and _open_site(it) and not it.has("site") else 0
 	if job["half"]:
 		_rested.emit()
 	elif i < vols.size():
@@ -6366,7 +6368,7 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 	if design is Dictionary:
 		mb.custom_depth = design.get("depth","")!="" or (design.get("depthAdd") is Array and not design.depthAdd.is_empty()) or (design.get("second") is Dictionary and design.second.get("at")!="top")
 	mb.desk_finish = it.get("finish",{})
-	_draw_dyn_building(mb,it)
+	await _draw_dyn_building(mb,it)
 	if it.has("site"): lot_ring[bbl] = original
 	mb.custom_depth = false
 	mb.desk_finish = {}
@@ -6412,7 +6414,7 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 	if bool(it.get("cons", false)):
 		dyn_props.erase(bbl)
 		_dyn_props_queue()
-		_job_site(mb, it, lot, ring, h)
+		await _job_site(mb, it, lot, ring, h)
 	else:
 		var year := int(it.get("year", 2000))
 		var floors := int(it.get("floors", 1))
@@ -7193,6 +7195,7 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	var c := _centroid(ring)
 	var up := h*clampf((prog-0.14)/0.60,0,1)
 	_site_shed(mb, lr, prog)
+	if _rest_at > 0: await _rest()
 	# an office or a tower of more than 12 floors goes up in steel: red-oxide columns and beams
 	# erected two floors ahead of the metal deck (the deck is concreted behind the ironworkers);
 	# anything else is a concrete frame, a slab at every floor and formwork on the one being poured
@@ -7269,6 +7272,7 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 		var y := f * FLOOR_M
 		if y > up + 0.01:
 			break
+		if _rest_at > 0: await _rest()
 		if f > 0 and y < clad - 0.1: continue      # (behind its walls: a frame drawn there came through the windows)
 		# each floor on its own tier's plate (the design's steps), else the footprint
 		for fr: PackedVector2Array in (_rings_at(tiers, y - 0.05, ring) if not tiers.is_empty() and f > 0 else [ring]):
@@ -7296,6 +7300,7 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 			continue
 		var tc := _centroid(tr)
 		for i in tr.size():
+			if _rest_at > 0: await _rest()
 			var p := tr[i]; var q := tr[(i + 1) % tr.size()]
 			var L := p.distance_to(q)
 			var k := maxi(1, int(round(L / (9.0 if steel else 6.0))))
@@ -7333,10 +7338,11 @@ func _job_site(mb: MB, it: Dictionary, lot: PackedVector2Array, ring: PackedVect
 	elif fam.get_slice("#",0) in WORKS: gk=G_LOADING|(G_LOADING<<4)
 	elif cls=="office": gk=G_LOBBY|(G_LOBBY<<4)
 	for tier in spans:
+		if _rest_at > 0: await _rest()
 		var start: float = tier[1]
 		var end := minf(tier[2],clad)
 		if end-start>0.5 and own.is_empty():
-			_volume(mb,tier[0],start,end,fam,_tint(bbl),false,false,false,gk if start<0.5 else G_NONE,year,bbl)
+			await _volume(mb,tier[0],start,end,fam,_tint(bbl),false,false,false,gk if start<0.5 else G_NONE,year,bbl)
 		# Scaffold follows the active edge of each setback, leaving finished
 		# levels visible below and no empty cage above a lower wing.
 		var s0 := maxf(start,clad-FLOOR_M)

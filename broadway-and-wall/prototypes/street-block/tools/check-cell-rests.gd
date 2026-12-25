@@ -1,5 +1,5 @@
 # A block built a slice a frame (world.gd _rested) is the block built in one go: every corner of every surface, and all that hangs on it.
-#   godot --headless --path <dev project> --script "$PWD/tools/check-cell-rests.gd" -- --city=PAYLOAD.json [--cells=60]
+#   godot --headless --path <dev project> --script "$PWD/tools/check-cell-rests.gd" -- --city=PAYLOAD.json [--cells=60] [--months=ROWS.json (tools/town-months.mjs): the building sites of the last month too]
 # Also says how long the longest step is each way.
 extends SceneTree
 func _initialize() -> void: run.call_deferred()
@@ -32,7 +32,11 @@ func run() -> void:
 	var w = s.world
 	w.set_process(false)
 	var bad := 0; var rests := 0; var whole := 0; var sliced := 0; var n := 0
-	for key: String in w.vols_by_cell.keys().slice(0, int(arg.get("cells", "60"))):
+	var keys: Array = w.vols_by_cell.keys().slice(0, int(arg.get("cells", "60")))
+	if arg.has("months"):
+		for it in JSON.parse_string(FileAccess.get_file_as_string(arg.months))[-1].dyn: w.dyn[str(it.bbl)] = it
+		keys.append_array(w.dyn.keys().filter(func(b): return w._apart(w.dyn[b])).map(func(b): return w.SITE + b))
+	for key: String in keys:
 		var a := made(w, key, 0)
 		var b := made(w, key, 1)
 		n += 1

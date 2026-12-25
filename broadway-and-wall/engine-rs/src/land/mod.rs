@@ -135,10 +135,12 @@ pub struct Ctx<'a> {
     pub m: &'a Market,
     pub own: Rents,
     pub uw: Rents,
+    /// made by `new`, at today's rents: a residual on it is the market's own, and is kept (`Found`)
+    pub plain: bool,
 }
 
 impl<'a> Ctx<'a> {
-    pub fn new(m: &'a Market) -> Ctx<'a> { Ctx { m, own: Rents::of(m), uw: underwriting_rents(m, 1.0) } }
+    pub fn new(m: &'a Market) -> Ctx<'a> { Ctx { m, own: Rents::of(m), uw: underwriting_rents(m, 1.0), plain: true } }
 }
 
 /// groundFloorValuePsfOf (proforma.ts)
@@ -476,6 +478,7 @@ fn pro_forma_full(l: &LotReads, r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext
 
 /// residualCoreOf (value.ts): the builder's best scheme (its psf) and the
 /// holder's option on the lot.
+#[derive(Clone, Copy, Debug)]
 pub struct Core { pub best_psf: Option<f64>, pub opt: Option<Opt> }
 /// value.ts LandOption: the option's price after the queue, V - K, V, K and the trigger, the process, whether to build now, the use, the interim use.
 #[derive(Clone, Copy, Debug)]
@@ -489,7 +492,34 @@ fn trace(f: impl FnOnce() -> String) {
     TRACE.with(|t| if let Some(v) = t.borrow_mut().as_mut() { v.push(f()); });
 }
 
-pub fn residual_core(r: &Rec, cx: &Ctx) -> Core { residual_core_with(r, cx, &mut |_, _| {}) }
+pub fn residual_core(r: &Rec, cx: &Ctx) -> Core {
+    if let Some(f) = found(r, cx) { return f.core; }
+    residual_core_with(r, cx, &mut |_, _| {})
+}
+
+/// WHAT A LOT'S RESIDUAL CAME TO, kept by the market it was struck on (Market.gen, one number for each in the whole
+/// process) and every number it reads of the lot (`Rec::residual_bits`): the same two always give the same answer, so it
+/// changes no number. A month asks the same lot for its price, for what clearing it would leave and for the scheme a firm
+/// would build on it. The price is `core`; the scheme needs each use's best height worked through once more and none of the
+/// others (`floors`; 0: a use that was not tried). In parts, so two lanes seldom wait for each other.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Found { core: Core, floors: [u16; 4] }
+pub(crate) type FoundOn = Vec<(u64, crate::fxhash::FxMap<[u64; market::RESIDUAL_BITS], Found>)>;
+pub(crate) static FOUND: [std::sync::Mutex<FoundOn>; 16] = [const { std::sync::Mutex::new(Vec::new()) }; 16];
+/// Where a lot's answer is kept: none for a market with no number, one at other rents, or while `land_explain` listens.
+fn found_at(r: &Rec, cx: &Ctx) -> Option<(&'static std::sync::Mutex<FoundOn>, [u64; market::RESIDUAL_BITS])> {
+    if cx.m.gen == 0 || !cx.plain || TRACE.with(|t| t.borrow().is_some()) { return None; }
+    let key = r.residual_bits();
+    let part = key.iter().fold(cx.m.gen, |h, x| (h.rotate_left(5) ^ x).wrapping_mul(0x517c_c1b7_2722_0a95)) >> 60;
+    Some((&FOUND[part as usize], key))
+}
+fn found(r: &Rec, cx: &Ctx) -> Option<Found> {
+    let (part, key) = found_at(r, cx)?;
+    let f = part.lock().unwrap().iter().find(|(g, _)| *g == cx.m.gen).and_then(|(_, m)| m.get(&key).copied())?;
+    #[cfg(debug_assertions)]
+    { let (core, floors) = residual_tried(r, cx, &mut |_, _| {}); assert_eq!(format!("{f:?}"), format!("{:?}", Found { core, floors }), "a kept residual is not the lot's"); }
+    Some(f)
+}
 
 /// One scheme the residual tried, as `land_schemes` reports it: use,
 /// floors, coverage, product (-1 none), then 1 and the pro forma's five
@@ -498,8 +528,49 @@ pub const SCHEME_STRIDE: usize = 10;
 
 /// `residual_core`, telling `seen` every scheme it tries and its pro forma.
 pub fn residual_core_with(r: &Rec, cx: &Ctx, seen: &mut dyn FnMut(&Scheme, Option<&ProForma>)) -> Core {
+    let (core, floors) = residual_tried(r, cx, seen);
+    if let Some((part, key)) = found_at(r, cx) {
+        let mut c = part.lock().unwrap();
+        let i = c.iter().position(|(g, _)| *g == cx.m.gen).unwrap_or_else(|| {
+            if c.len() >= MARKETS_KEPT { c.remove(0); }
+            c.push((cx.m.gen, Default::default()));
+            c.len() - 1
+        });
+        c[i].1.insert(key, Found { core, floors });
+    }
+    core
+}
+/// The most each use may cover of a lot, and the scheme of a use at a height on it (None where nothing can be built).
+fn use_far(r: &Rec, far: f64, u: usize) -> f64 { min(far, physical_max_floors(r.lot_area * MAX_COVERAGE[u], r.lot_front, r.lot_depth) * MAX_COVERAGE[u]) }
+fn use_scheme(r: &Rec, far_use: f64, u: usize, floors: f64) -> Option<Scheme> {
+    let coverage = coverage_at(u, far_use, floors);
+    (coverage > 0.0).then(|| Scheme { use_: u, floors, coverage, envelope_far: far_use, product: None, cost_mult: r.ground, lead_m: PLAN_LEAD_M })
+}
+/// Every product that fits the lot.
+fn product_schemes(r: &Rec, far: f64) -> impl Iterator<Item = (&'static str, Scheme)> + '_ {
+    let fits = move |&(i, p): &(usize, &products::Product)| r.lot_area >= PRODUCT_LOT_MIN_SF && i != GROCERY && products::layout(p, r.lot_area, None).is_some();
+    PRODUCTS.iter().enumerate().filter(fits).map(move |(i, p)| {
+        let draw = match p.trade_radius_m { Some(rad) if rad != 0.0 && !p.anchors.is_empty() => products::radius_slot(rad).and_then(|s| r.trade_draw[s]), _ => None };
+        (p.key, Scheme { use_: p.use_, floors: 1.0, coverage: 1.0, envelope_far: far, product: Some((i, draw)), cost_mult: r.ground, lead_m: PLAN_LEAD_M })
+    })
+}
+/// The schemes that decide a lot's residual, told to `seen` in the order `residual_core_with` tries them: each use at the
+/// height found best for it, then the products.
+fn residual_again(r: &Rec, cx: &Ctx, floors: [u16; 4], seen: &mut dyn FnMut(&Scheme, Option<&ProForma>)) {
+    let far = far_limit(r);
+    if floors == [0; 4] { return; }
+    let l = LotReads::new(cx.m, r.loc(), r.filed_own, 0.5);
+    for u in [OFFICE, RETAIL, MULTIFAMILY, INDUSTRIAL] {
+        if floors[u] == 0 { continue; }
+        if let Some(s) = use_scheme(r, use_far(r, far, u), u, floors[u] as f64) { seen(&s, pro_forma_on(&l, r, cx, &s).as_ref()); }
+    }
+    for (_, s) in product_schemes(r, far) { seen(&s, pro_forma_on(&l, r, cx, &s).as_ref()); }
+}
+/// The residual, and the height at which each use bid the most (the first tried where none earned anything).
+fn residual_tried(r: &Rec, cx: &Ctx, seen: &mut dyn FnMut(&Scheme, Option<&ProForma>)) -> (Core, [u16; 4]) {
     let m = cx.m;
-    let none = Core { best_psf: None, opt: None };
+    let mut tried = [0u16; 4];
+    let none = (Core { best_psf: None, opt: None }, tried);
     if r.lot_area == 0.0 || r.lot_area.is_nan() { return none; }
     let far = far_limit(r);
     if !(far > 0.0) { return none; }
@@ -525,45 +596,44 @@ pub fn residual_core_with(r: &Rec, cx: &Ctx, seen: &mut dyn FnMut(&Scheme, Optio
         let psf = o.f * queue_factor(m, u, o.f);
         if opt.as_ref().is_none_or(|x| psf > x.psf) { opt = Some(Opt { psf, intrinsic_psf: v - k, v, k, v_star: o.v_star, beta, sigma, delta, exercise: o.exercise, use_: u, interim_psf }); }
     };
-    let take = |u: usize, pf: &ProForma, best: &mut Option<f64>, consider: &mut dyn FnMut(usize, f64, f64, f64, f64)| {
+    // (`mine`: the most this use has bid so far; true where this scheme bids more)
+    let take = |u: usize, pf: &ProForma, best: &mut Option<f64>, mine: &mut f64, consider: &mut dyn FnMut(usize, f64, f64, f64, f64)| -> bool {
         let value = pf.stab_noi / (pf.exit_yield_pct / 100.0);
         let now_total = (value / (1.0 + DEV_MARGIN) - pf.non_land_basis - pf.lease_up_forgone) / (1.0 + pf.land_carry_rate);
         consider(u, value, pf.non_land_basis + pf.lease_up_forgone, pf.land_carry_rate, pf.exit_yield_pct);
-        if best.is_some_and(|b| now_total / r.lot_area <= b) { return; }
+        let raw = now_total / r.lot_area;
+        // (the queue only ever takes from a bid: one that beats nothing without it is not worked out)
+        if raw <= *mine && best.is_some_and(|b| raw <= b) { return false; }
         let land_total = if now_total > 0.0 { now_total * queue_factor(m, u, now_total / r.lot_area) } else { now_total };
         let psf = land_total / r.lot_area;
-        if !(land_total > 0.0) { return; }
-        if best.is_none_or(|b| psf > b) { *best = Some(psf); }
+        if land_total > 0.0 && best.is_none_or(|b| psf > b) { *best = Some(psf); }
+        let more = psf > *mine;
+        if more { *mine = psf; }
+        more
     };
     for u in [OFFICE, RETAIL, MULTIFAMILY, INDUSTRIAL] {
-        let far_use = min(far, physical_max_floors(r.lot_area * MAX_COVERAGE[u], r.lot_front, r.lot_depth) * MAX_COVERAGE[u]);
+        let far_use = use_far(r, far, u);
+        let mut mine = f64::NEG_INFINITY;
         let mut try_at = |floors: f64| -> f64 {
-            let coverage = coverage_at(u, far_use, floors);
-            if !(coverage > 0.0) { return f64::NEG_INFINITY; }
-            let s = Scheme { use_: u, floors, coverage, envelope_far: far_use, product: None, cost_mult: r.ground, lead_m: PLAN_LEAD_M };
+            let Some(s) = use_scheme(r, far_use, u, floors) else { return f64::NEG_INFINITY };
+            if tried[u] == 0 { tried[u] = floors as u16; }
             let pf = pro_forma_on(&l, r, cx, &s);
             seen(&s, pf.as_ref());
             let pf = match pf { Some(pf) if pf.exit_yield_pct > 0.0 => pf, _ => return f64::NEG_INFINITY };
-            trace(|| format!("{u} {floors} {coverage} - {} {} {} {} {}", pf.stab_noi, pf.exit_yield_pct, pf.non_land_basis, pf.lease_up_forgone, pf.land_carry_rate));
-            take(u, &pf, &mut best, &mut consider);
+            trace(|| format!("{u} {floors} {} - {} {} {} {} {}", s.coverage, pf.stab_noi, pf.exit_yield_pct, pf.non_land_basis, pf.lease_up_forgone, pf.land_carry_rate));
+            if take(u, &pf, &mut best, &mut mine, &mut consider) { tried[u] = floors as u16; }
             (pf.stab_noi / (pf.exit_yield_pct / 100.0) / (1.0 + DEV_MARGIN) - pf.non_land_basis - pf.lease_up_forgone) / (1.0 + pf.land_carry_rate)
         };
         if u == RETAIL || u == INDUSTRIAL { let mut fl = 1.0; while fl <= floors_top(u, far_use) { try_at(fl); fl += 1.0; } } else { each_likely_height(u, floors_top(u, far_use), bend.map_or(f64::INFINITY, |sf| (sf / (r.lot_area * min(far_use, MAX_COVERAGE[u]))).ceil()), &mut try_at); }
     }
-    if r.lot_area >= PRODUCT_LOT_MIN_SF {
-        for (i, p) in PRODUCTS.iter().enumerate() {
-            if i == GROCERY { continue; }
-            if products::layout(p, r.lot_area, None).is_none() { continue; }
-            let draw = match p.trade_radius_m { Some(rad) if rad != 0.0 && !p.anchors.is_empty() => products::radius_slot(rad).and_then(|s| r.trade_draw[s]), _ => None };
-            let s = Scheme { use_: p.use_, floors: 1.0, coverage: 1.0, envelope_far: far, product: Some((i, draw)), cost_mult: r.ground, lead_m: PLAN_LEAD_M };
-            let pf = pro_forma_on(&l, r, cx, &s);
-            seen(&s, pf.as_ref());
-            let pf = match pf { Some(pf) if pf.exit_yield_pct > 0.0 => pf, _ => continue };
-            trace(|| format!("{} 1 1 {} {} {} {} {} {}", p.use_, p.key, pf.stab_noi, pf.exit_yield_pct, pf.non_land_basis, pf.lease_up_forgone, pf.land_carry_rate));
-            take(p.use_, &pf, &mut best, &mut consider);
-        }
+    for (key, s) in product_schemes(r, far) {
+        let pf = pro_forma_on(&l, r, cx, &s);
+        seen(&s, pf.as_ref());
+        let pf = match pf { Some(pf) if pf.exit_yield_pct > 0.0 => pf, _ => continue };
+        trace(|| format!("{} 1 1 {} {} {} {} {} {}", s.use_, key, pf.stab_noi, pf.exit_yield_pct, pf.non_land_basis, pf.lease_up_forgone, pf.land_carry_rate));
+        take(s.use_, &pf, &mut best, &mut { f64::INFINITY }, &mut consider);
     }
-    Core { best_psf: best, opt }
+    (Core { best_psf: best, opt }, tried)
 }
 
 /// readLand (value.ts): the price, a credibility-weighted blend of the
@@ -740,6 +810,13 @@ pub fn residual_scheme(r: &Rec, cx: &Ctx) -> Option<ResidualScheme> { residual_f
 /// highest bid, paying or not) and every product it could carry, the programmes a rent
 /// sensitivity re-runs (value.ts schemeAtRents).
 pub fn residual_full(r: &Rec, cx: &Ctx) -> (Option<ResidualScheme>, Vec<Scheme>) {
+    let Some(f) = found(r, cx) else { return residual_worked(r, cx, |seen| { residual_core_with(r, cx, seen); }) };
+    let x = residual_worked(r, cx, |seen| residual_again(r, cx, f.floors, seen));
+    debug_assert_eq!(format!("{x:?}"), format!("{:?}", residual_worked(r, cx, |seen| { residual_tried(r, cx, seen); })), "a kept residual's scheme is not the lot's");
+    x
+}
+/// `residual_full` from the schemes `run` tells of.
+fn residual_worked(r: &Rec, cx: &Ctx, run: impl FnOnce(&mut dyn FnMut(&Scheme, Option<&ProForma>))) -> (Option<ResidualScheme>, Vec<Scheme>) {
     let m = cx.m;
     let mut picks: Vec<Scheme> = Vec::new();
     let mut pick_for_use: Option<Scheme> = None;
@@ -788,7 +865,7 @@ pub fn residual_full(r: &Rec, cx: &Ctx) -> (Option<ResidualScheme>, Vec<Scheme>)
             });
         }
     };
-    residual_core_with(r, cx, &mut seen);
+    run(&mut seen);
     if let Some(u) = cur { all.push((u, if best_for_use.is_finite() { best_for_use } else { 0.0 }, scheme_for_use.take())); }
     if let Some(p) = pick_for_use.take() { picks.push(p); }
     (best.map(|mut b| { b.all = all; b }), picks)
@@ -797,7 +874,7 @@ pub fn residual_full(r: &Rec, cx: &Ctx) -> (Option<ResidualScheme>, Vec<Scheme>)
 /// value.ts schemeAtRents: the best paying scheme's land $/sf among `picks`, re-run with the
 /// underwriter's rents at `rent_mult` (None where none pays).
 pub fn scheme_at_rents(r: &Rec, m: &Market, picks: &[Scheme], rent_mult: f64) -> Option<f64> {
-    let cx = Ctx { m, own: Rents::of(m), uw: underwriting_rents(m, rent_mult) };
+    let cx = Ctx { m, own: Rents::of(m), uw: underwriting_rents(m, rent_mult), plain: false };
     let mut best: Option<f64> = None;
     let l = LotReads::new(m, r.loc(), r.filed_own, 0.5);
     for p in picks {

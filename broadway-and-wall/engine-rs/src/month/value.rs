@@ -28,14 +28,6 @@ pub struct LandPx<'a> {
     // the price already struck. A step asks the same lot many times (every appraisal floor, every mark).
     memo: std::cell::RefCell<crate::fxhash::FxMap<[u64; land::PRICE_STRIDE], (f64, u8)>>,
 }
-/// The land prices struck on the last few markets market_of made, by market (Market.gen, one number for each in the whole
-/// process) and the lot's numbers: every thread that prices a lot on the same market shares them. In parts, so two
-/// lanes seldom wait for each other.
-#[allow(clippy::type_complexity)]
-static LAND_READ: [std::sync::Mutex<Vec<(u64, crate::fxhash::FxMap<[u64; land::PRICE_STRIDE], (f64, u8)>)>>; 16] = [const { std::sync::Mutex::new(Vec::new()) }; 16];
-/// The markets kept: a step can read the land on more than one econ (a bare one, a scheme's), and a month played ahead
-/// runs beside the next.
-const MARKETS_KEPT: usize = 8;
 impl<'a> LandPx<'a> {
     pub fn new(e: &'a Econ, m: Option<&'a crate::land::market::Market>) -> LandPx<'a> {
         LandPx { e, cx: m.map(Ctx::new), memo: Default::default() }
@@ -52,27 +44,12 @@ impl<'a> LandPx<'a> {
     pub(super) fn read(&self, rec: &ParcelRecord) -> Option<(f64, u8)> {
         let cx = self.cx.as_ref()?;
         let b = land::rec_buf(rec, self.e)?;
+        // a market market_of made (gen > 0) keeps what each lot's residual came to (land/mod.rs Found), for every reader of it
+        if cx.m.gen > 0 { return Some(land_read(&crate::land::market::Rec::read(&b), cx)); }
         let key = b.map(f64::to_bits);
-        // a market market_of made (gen > 0) keeps its prices for every LandPx made on it: the same market, the same
-        // lot numbers, the same price (the memo's rule above), whichever LandPx asks
-        let gen = cx.m.gen;
-        if gen == 0 {
-            if let Some(&p) = self.memo.borrow().get(&key) { return Some(p); }
-            let p = land_read(&crate::land::market::Rec::read(&b), cx);
-            self.memo.borrow_mut().insert(key, p);
-            return Some(p);
-        }
-        let part = &LAND_READ[key.iter().fold(gen, |h, x| (h.rotate_left(5) ^ x).wrapping_mul(0x517c_c1b7_2722_0a95)) as usize >> (usize::BITS - 4)];
-        if let Some(p) = part.lock().unwrap().iter().find(|(g, _)| *g == gen).and_then(|(_, m)| m.get(&key).copied()) { return Some(p); }
+        if let Some(&p) = self.memo.borrow().get(&key) { return Some(p); }
         let p = land_read(&crate::land::market::Rec::read(&b), cx);
-        let mut c = part.lock().unwrap();
-        match c.iter().position(|(g, _)| *g == gen) {
-            Some(i) => { c[i].1.insert(key, p); }
-            None => {
-                if c.len() >= MARKETS_KEPT { c.remove(0); }
-                c.push((gen, [(key, p)].into_iter().collect()));
-            }
-        }
+        self.memo.borrow_mut().insert(key, p);
         Some(p)
     }
     /// What a builder could pay for the lot at today's rents and costs, after its profit (LandRead.builder); 0 where none could.

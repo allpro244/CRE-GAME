@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "0c618d47a91c5afc",
+  "fnv": "a993e6e36d3bf2f6",
   "month": 1,
   "cash": 2505701,
-  "why": "#2032: an office firm weighs a move by what it costs over staying"
+  "why": "#2036: an office costs what BOMA found to run"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "0b62c68737aa666b",
+  "fnv": "27536923c1a0bd28",
   "month": 13,
   "cash": 1856760.018202153,
-  "why": "#2032: an office firm weighs a move by what it costs over staying"
+  "why": "#2036: an office costs what BOMA found to run"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "4e0fd03603a66787",
+  "fnv": "92fe9765ebbfcd02",
   "month": 61,
   "cash": 1978057.8807033922,
-  "why": "#2032: an office firm weighs a move by what it costs over staying"
+  "why": "#2036: an office costs what BOMA found to run"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "39257153d52dce45",
+  "fnv": "265787e554795266",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2032: an office firm weighs a move by what it costs over staying"
+  "why": "#2036: an office costs what BOMA found to run"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "105f8f19338eea08",
+  "fnv": "0ad3061a65841db5",
   "month": 240,
-  "cash": 137935.68107791574,
-  "why": "#2032: an office firm weighs a move by what it costs over staying"
+  "cash": 137922.838136354,
+  "why": "#2036: an office costs what BOMA found to run"
  }
 }

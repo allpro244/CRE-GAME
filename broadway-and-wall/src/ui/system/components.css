@@ -241,7 +241,7 @@
   border-bottom: 1px solid var(--border);
 }
 .app .tbl td.num { font-family: var(--font-mono); font-size: 0.95em; }
-.app .tbl th.num { font-family: var(--font-ui); text-align: right; }
+.app .tbl th.num, .app .tbl th.n { font-family: var(--font-ui); text-align: right; }
 .app .tbl tbody tr:nth-child(even) td { background-color: transparent; }
 .app .tbl tbody tr:hover td { background-color: var(--surface-2); }
 .app .tbl.tbl-static tbody tr:hover td { background-color: transparent; }

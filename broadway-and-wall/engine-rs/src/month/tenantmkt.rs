@@ -315,13 +315,26 @@ pub fn move_bill_psf(e: &Econ, k: &str) -> f64 { move_psf(k) * e.costIdx.0 }
 pub fn level(r: f64, yrs: f64) -> f64 { if r > 1e-6 { r / (1.0 - pow(1.0 + r, -yrs)) } else { 1.0 / yrs } }
 /// What money costs a landlord on this kind of space, a year: the yield it holds the building at
 pub fn landlord_rate(e: &Econ, k: &str) -> f64 { max(0.0, e.capRate.get(k).map_or(6.0, |v| v.0) / 100.0) }
-/// moveCostPsfYr
+/// WHAT OF AN OFFICE MOVE IS THE REMOVAL, a foot at 2025's prices: movers, cabling and setting up again, $12 to $18 for an ordinary move across town
+/// (HubbleHQ, 2026, https://hubblehq.com/blog/office-moving-costs-nyc-2026; weak, a broker's guide). The rest of `move_psf` fits out the new floor.
+const REMOVAL_PSF: f64 = 15.0;
+/// HOW LONG AN OFFICE'S FIT-OUT LASTS, years: 3 to 10 before it is replaced (Treloar 1994, Roussac 2008, Forsythe and Wilkinson 2014, in
+/// https://discovery.ucl.ac.uk/10055037/1/RIDS9-0070.pdf). The longest of them, the one that holds a firm where it is the most.
+const FIT_LIFE_YRS: f64 = 10.0;
+/// moveCostPsfYr: what a move costs a firm over staying where it is, $/sf/yr. AN OFFICE'S FIT-OUT WEARS OUT WHETHER IT STAYS OR GOES. One that
+/// goes throws away what was left of the old one and has the new one for its whole life, past its first lease; one that stays pays for a new one
+/// when the old is done. So the fit-out costs a mover the years it buys early, and the removal, which it loses, is spread over the lease. (All of it on
+/// the first lease alone, and nothing on staying, came to $26 a foot a year on leases of four years: 1 foot in 100 at an office lease's end went to a
+/// better building in town, and 16 left it.) A shop leaves its customers behind when it moves, which nothing here counts, so its whole bill stands.
 pub fn move_cost_psf_yr(e: &Econ, k: &str, term_m: f64, firm: Option<&Tenant>) -> f64 {
     let yrs = max(1.0, term_m / 12.0);
     let cost = move_psf(k) * e.costIdx.0;
     if k == "industrial" { return cost / yrs; }
     let r = max(0.0, firm.and_then(|f| f.fin.as_ref()).map_or(e.indexRate.0 / 100.0, |f| f.fixed.0));
-    cost * level(r, yrs)
+    if k != "office" { return cost * level(r, yrs); }
+    let age = firm.zip(e.m).map_or(0.0, |(f, m)| max(0.0, m.0 - ord(f.fitM, f.startM.0)) / 12.0 % FIT_LIFE_YRS);
+    let removal = REMOVAL_PSF * e.costIdx.0;
+    removal * level(r, yrs) + (cost - removal) * level(r, FIT_LIFE_YRS) * (1.0 - pow(1.0 + r, age - FIT_LIFE_YRS))
 }
 
 /// One side of a deal: the landlord's post and reservation, and the firm's surplus at the post

@@ -76,6 +76,7 @@ import { usd, sf } from "@/ui/format";
 import { Gloss } from "@/ui/Glossary";
 import type { LeverKey } from "./read";
 import { SitePlan } from "./SitePlan";
+import { marketLeaseUp, StageTable, tenantCost } from "./Stages";
 import { Effect, Lever, Acts, Choice, LettersLever, BrokerLever, lettersAuto, type P } from "./Bench";
 import { readThen, useNativeReads } from "@/state/nativeReads";
 import { firmOrigin } from "@/ui/econView";
@@ -995,7 +996,7 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip, opening }: { p: DevPl
   // THE STREET'S WAIT AND CAP (playtest I3): three of the lease-up clock's
   // e-folding months is about 95% let, the form's own reading of "months to let"
   const street = {
-    leaseUpM: p.leaseUpTauM !== undefined ? Math.max(0, Math.round(p.leaseUpTauM * 3)) : undefined,
+    leaseUpM: marketLeaseUp(p),
     cap: p.marketCap > 0 ? Math.round(p.marketCap * 100) / 100 : undefined,
   };
   const leased = (u: BuiltClass) => { const r = withReadStatus(() => vacOf(g, u)); return r.placeholder ? undefined : 100 - r.value; };
@@ -1208,7 +1209,7 @@ function perFoot(v: number, feet: number): string {
  * pays on (each use's own, where the scheme mixes them); the value and the
  * profit on the gross feet.
  */
-function YourProFormaTable({ d }: { d: DeskScheme }) {
+function YourProFormaTable({ d, game }: { d: DeskScheme; game: GameState }) {
   useNativeReads();
   const p = d.plan!;
   const y = yourProForma(p, d.draft.study), net = afterTax(p, y, d.hedge);
@@ -1234,6 +1235,7 @@ function YourProFormaTable({ d }: { d: DeskScheme }) {
   const spent = full + (y?.forgone ?? 0), sellAt = d.opening ? d.opening.sellPct / 100 : 0;
   return (
     <div className="bd-proforma">
+      <StageTable p={p} hedge={d.hedge} leaseUpM={d.draft.study?.leaseUpM} from={game.month} />
       <div className="pf-head">Costs, <span className="pf-sub">{sf(Math.round(gross))} gross</span></div>
       <table className="pf-table"><tbody>
         {head("$/sf")}
@@ -1242,6 +1244,7 @@ function YourProFormaTable({ d }: { d: DeskScheme }) {
         {p.demo > 0 && row("Demolition", p.demo, G)}
         {row("Contingency", p.contingency, G)}
         {row("Lease-up reserve", p.leaseUp, G)}
+        {tenantCost(p) > 500 && row("TI, LC, free rent", tenantCost(p), G)}
         {row("Interest reserve", p.interestReserve, { ...G, sub: p.commitment > 0 ? `${usd(p.commitment)} at ${pct2(p.ratePct)}` : "no loan" })}
         {p.pointsCost > 0 && row("Lender's fee", p.pointsCost, G)}
         {d.hedge > 0 && row(d.takeout === "fixed" ? "Rate lock" : "Rate cap", d.hedge, { ...G, sub: "paid today" })}
@@ -1306,7 +1309,7 @@ function MoneySheet({ d, onStudy, onAll }: { d: DeskScheme; onStudy?: () => void
   const fact = (k: string, v: string) => <div key={k} className={"pf-sheet-r" + (v ? "" : " blank")}><span>{k}</span><b>{v}</b></div>;
   const head = (k: string, per?: string) => <div className="pf-sheet-h"><span>{k}</span>{per && <em>{per}</em>}</div>;
   const area = (v: number, to = 10) => sf(Math.round(v / to) * to);
-  const tenant = p.costTotal - p.hardCost - p.softCost - p.demo - p.contingency - p.leaseUp;
+  const tenant = tenantCost(p);
   const costs = [
     line("Construction", p.hardCost, cost, p.sf),
     line("Soft costs", p.softCost, cost, p.sf),
@@ -1921,7 +1924,6 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
     <div className="pf-bench pf-job">
       <div className="pf-job-top">
         <b>{d.floors} floor{d.floors === 1 ? "" : "s"}, {devUseLabel(d.use).toLowerCase()}, {sf(d.sf)}</b>
-        <span>{Math.round(j.done * 100)}% of schedule elapsed</span>
       </div>
       <div className="pf-job-g">
         <div className="pf-job-h">Money</div>
@@ -1944,6 +1946,8 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
       </div>
       <div className="pf-job-g">
         <div className="pf-job-h">Time</div>
+        <JobRow k="Construction" v={`${Math.max(0, game.month - j.startM)} of ${j.deliverM - j.startM} mo`} part={[Math.max(0, game.month - j.startM), j.deliverM - j.startM]}
+          sub={`${Math.max(0, j.deliverM - game.month)} mo left`} />
         <JobRow k="Started" v={monthLabel(j.startM)} />
         <JobRow k="Opens" v={monthLabel(j.deliverM)} bad={j.slipM > 0}
           sub={j.slipM > 0 ? `was ${monthLabel(j.promisedM)}, ${months(j.slipM)} late` : "on time"} />
@@ -1966,7 +1970,7 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
           {BUILT_CLASSES.filter((u) => d.said!.study!.rent?.[u]! > 0).map((u) => (
             <JobRow key={u} k={`Rent, ${devUseLabel(u).toLowerCase()}`} v={`$${d.said!.study!.rent![u]!.toFixed(2)}/sf`} />
           ))}
-          {d.said.study.leaseUpM !== undefined && <JobRow k="Lease-up to 95%" v={months(d.said.study.leaseUpM)} />}
+          {d.said.study.leaseUpM !== undefined && <JobRow k="Lease-up to 95%" v={months(d.said.study.leaseUpM)} sub={`by ${monthLabel(j.deliverM + d.said.study.leaseUpM)}`} />}
           {d.said.study.cap !== undefined && <JobRow k="Exit cap rate" v={`${d.said.study.cap.toFixed(2)}%`} />}
           {d.said.yours && <JobRow k="Stabilized value" v={usd(d.said.yours.value)} />}
           {d.said.yours && <JobRow k="Profit" v={signed(saidProfit)} bad={saidProfit < 0} />}
@@ -2058,7 +2062,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite, 
         {L("study", "Market study", !plan ? "" : missing.length ? `${missing.length} to enter` : "Complete", <YourStudy d={d} st={st} game={game} parcels={parcels} bbl={bbl} />, missing.length ? "warn" : undefined)}
         {L("loan", "Contract and loan", plan ? (plan.commitment > 0 ? `${Math.round(plan.ltc * 100)}% LTC at ${pct2(plan.ratePct)}` : "No loan") : "", <><Cheque d={d} /><LoanLever st={st} index={game.econ.gcs?.idx} /></>)}
         {L("partners", "Tenant and partners", d.prospect ? d.prospect.name : game.raises?.[bbl] ? "Raising equity" : game.holdings[bbl]?.btsOffer ? "Marketed to tenants" : d.use === "multifamily" ? "Leases at opening" : d.use === "mixed" || d.product ? "You" : "None", <><PartnersLever st={st} bbl={bbl} game={game} />{plan && <BuildSplit bbl={bbl} equity={plan.equity} />}</>)}
-        {plan && L("proforma", "Pro forma", (() => { const y = afterTax(plan, yourProForma(plan, d.draft.study)); return y ? `NOI ${usd(y.noi)}` : missing.length ? "Costs only" : "Pricing"; })(), <div className="pf-proforma"><YourProFormaTable d={d} /></div>)}
+        {plan && L("proforma", "Pro forma", (() => { const y = afterTax(plan, yourProForma(plan, d.draft.study)); return y ? `NOI ${usd(y.noi)}` : missing.length ? "Costs only" : "Pricing"; })(), <div className="pf-proforma"><YourProFormaTable d={d} game={game} /></div>)}
         {plan && lever !== "proforma" && <MoneySheet d={d} onStudy={lever === "study" ? undefined : () => setLever("study")} onAll={() => setLever("proforma")} />}
       </div>
       <ResultStrip key={bbl} st={st} bbl={bbl} onStudy={() => setLever("study")} />

@@ -28,7 +28,7 @@ pub(super) fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
 }
 fn fund(s: &GameState) -> Option<&PlayerFund> { match &s.fund { Some(Nullable::Val(f)) => Some(f), _ => None } }
 pub(super) fn fm(s: &mut GameState) -> &mut PlayerFund { match &mut s.fund { Some(Nullable::Val(f)) => f, _ => unreachable!("no fund") } }
-pub(super) fn live(s: &GameState) -> bool { fund(s).is_some_and(|f| f.settled != Some(true)) }
+pub(crate) fn live(s: &GameState) -> bool { fund(s).is_some_and(|f| f.settled != Some(true)) }
 
 // ── the books ───────────────────────────────────────────────────────────
 
@@ -622,6 +622,10 @@ pub fn tick_fund(s: &mut GameState) {
         } else { "Its investors expect to be paid out.".into() };
         news(s, NewsItemKind::Warn, format!("Your fund has reached the end of its life. It holds {} in cash. {tail}", money(cash)));
     }
+    // ITS TIME TO BUY IS OVER AND ITS LAST BUILDING IS SOLD: there is nothing left to manage, so it is paid out and closed.
+    // Left open to the end of its life it called its investors every month for the manager's fee, for years.
+    let closing = s.talks.iter().flat_map(|t| t.0.iter()).any(|(_, t)| or(t.fundDeposit, 0.0) > 0.0);
+    if deeds == 0.0 && !closing && month > fm(s).investEndM.0 && month < life_end { settle_fund(s); return; }
     if month >= life_end {
         if deeds == 0.0 { settle_fund(s); }
         else if fm(s).extendedTo.is_none() { fm(s).extendedTo = Some(JsNum(life_end + T::FUND_EXTENSION_M)); }

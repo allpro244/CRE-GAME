@@ -46,7 +46,7 @@ pub(crate) fn receiver_takes_job(s: &mut GameState, dv: &mut DeskViews, p: &JsMa
     s.cityJobs.get_or_insert_with(Vec::new).push(job);
     super::cityjobs::stall_supply_project(s, bbl);
     let mut ex = Exit { bbl: bbl.into(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: JsNum(gross), basis: h.costBasis,
-        gain: JsNum(gross - h.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None };
+        gain: JsNum(gross - h.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };
     deedexit::settle_deed_payables_at_exit(s, dv, p, snap, bbl);
     deedexit::close_deed_ledger(s, &mut ex);
     s.exits.push(ex);
@@ -109,7 +109,7 @@ pub fn wind_down_fund(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
         in_kind += 1.0;
         let address = rec.map(|r| r.address).unwrap_or_else(|| b.to_string());
         s.exits.push(Exit { bbl: b.to_string(), address, boughtM: h.boughtM, soldM: s.month, price: JsNum(round(value)), basis: h.costBasis,
-            gain: JsNum(round(value - h.costBasis.0)), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None });
+            gain: JsNum(round(value - h.costBasis.0)), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None });
         deedexit::pool_deed_ledger(s, b);
         deedexit::settle_deed_payables_at_exit(s, dv, p, snap, b);
         let mut ex = s.exits.pop().unwrap();

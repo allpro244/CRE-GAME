@@ -1215,7 +1215,7 @@ The same town and settings as the round before (Great City, 14 months played, Ul
 - **Far street lamps** share draw calls from 1,200 m: 540 fewer in a skyline, for 0.3M more triangles outside the picture.
 - **Instance lists** of blocks rebuilt in play are on the card once, not twice: 15 MB at most (CPU_USE_REPORT.md section 16).
 
-**The picture.** With and without all of it, in one run with the clock stopped, so every car stands in the same place: 35 m to 1,400 m, January and July, traffic in view, at the screen's size and at 2x. Of the pixels, 0 to 0.1% differ by more than 8 of 255, along shadow edges, and close up none; with the last round's cuts taken back too, 0.3% of a skyline at 2x. The bounced light was compared apart, in a park full of trees from the air and at eye level: one pixel over 12 of 255. The worst spots were looked at six times enlarged.
+**The picture.** With and without all of it, in one run with the clock stopped, so every car stands in the same place: 35 m to 1,400 m, January and July, traffic in view, at the screen's size and at 2x. Of the pixels, 0 to 0.1% differ by more than 8 of 255, along shadow edges, and close up none; with the last round's cuts taken back too, 0.3% of a skyline at 2x. The bounced light was compared apart, in a park full of trees from the air and at eye level (one pixel over 12 of 255), and in four frames of a 120 m low flight (8 of 255 at most). The worst spots were looked at six times enlarged.
 
 **Tried and dropped**
 - Far blocks' shadows from 700 m: 1M triangles more, but shadow edges moved by up to five pixels and one tower's changed shape.
@@ -1225,7 +1225,7 @@ The same town and settings as the round before (Great City, 14 months played, Ul
 
 **Script time** was measured again without a renderer: 2 ms a frame in flight, 5 at worst; a month's worst frame 15 to 17 ms, most of it one older building at a time. Beside software Vulkan the same scripts read up to thirty times as long, so such figures mean nothing.
 
-**On a PC:** `Benchmark.cmd` flies `farcut`, which now takes back everything of this round and the last together. Each part has a switch of its own in `godot/bench.gd` CUTS, ready for the benchmark but not flown yet: which passes it flies is a list in `src/godot/bench.ts`, and this round was to leave `src/` alone.
+**On a PC:** `Benchmark.cmd` shows each cut with a switch of its own in its Ultra cost passes: `carshade`, `blockshade`, `trimshade`, `lampgroups`, `lightcopies`, and `farprops` for the last round's (called `farcut` there). They take the places of `ground`, `trees`, `furniture`, `props` and `flow`, which `--pcbench-cam=full` still flies, so it runs no longer. `farcut` takes back all of them at once (`godot/bench.gd` CUTS).
 
 **Left**
 - The shadow passes are still half of the triangles at 450 m, a third of that the middle level of blocks from 380 to 1,000 m.

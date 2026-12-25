@@ -82,7 +82,6 @@ Engine needs, found from the screens:
 - [ ] The largest City layout built 29% less over 30 years with #1912 (two games), mostly large flats and offices. Not studied.
 
 ## Speed of the largest city (25 December 2026, GRAPHICS_HISTORY.md, last entries)
-- [ ] `Benchmark.cmd` shows this day's cuts only together (`farcut`). To see each, add `carshade`, `blockshade`, `trimshade`, `lampgroups` and `lightcopies` to the lists in `src/godot/bench.ts` (PARTS and `off`), in the place of others.
 - [ ] No PC has measured either round: frame rate at Ultra, and the long frames of a low flight, which the bounced light made (45 to 52M triangles, now 32 to 34M).
 - [ ] A month landing: 15 to 17 ms of script at worst in the cloud, most of it one older building built in one go (`world.gd _cell_volume`, up to 13 ms). It has to be cut into smaller pieces to get shorter.
 - [ ] A skyline still has 10,000 draw calls: older walls, ground and far blocks, by material. Fewer needs shared materials.

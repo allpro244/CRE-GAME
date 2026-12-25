@@ -75,7 +75,7 @@ The game also has longer runs of its own, without the launcher's readings:
 
 - **What each system costs.** Three passes (flylow and pan at ultra, flylow at high) are flown again with
   one part switched off each time: `life`, `traffic`, `flow`, `people`, `signs`, `marks`, `labels`,
-  `shadows`, `props`, `streets` (and inside it `trees`, `furniture`, `ground` and `wear`), `landmarks`, `buildings`, `webview`, `sites` (cranes, crews and their kit) and `farcut` (everything far views and the bounced light leave out since 25 December 2026, drawn again; `godot/bench.gd` CUTS has a switch for each: `farprops`, `carshade`, `blockshade`, `trimshade`, `lampgroups`, `lightcopies`), and the lighting effects `sdfgi`, `volfog`, `ssil`, `ssr`, `ssao` and `glow`. Each part off is compared with
+  `shadows`, `props`, `streets` (and inside it `trees`, `furniture`, `ground` and `wear`), `landmarks`, `buildings`, `webview`, `sites` (cranes, crews and their kit) and what far views and the bounced light leave out since 25 December 2026, drawn again: `farprops`, `carshade`, `blockshade`, `trimshade`, `lampgroups`, `lightcopies` (each explained at `godot/bench.gd` CUTS; `farcut` there is all of them), and the lighting effects `sdfgi`, `volfog`, `ssil`, `ssr`, `ssao` and `glow`. Each part off is compared with
   the full picture flown before and after it, and those two full-picture passes also show the noise.
 - **[Lighting comparisons](LIGHTING_PLAN.md).** When the parts pass runs at Max, Extreme or Ultra, it also
   measures `cloudvolume` and `exposure` separately. At Medium it compares `fsr2` with bilinear scaling

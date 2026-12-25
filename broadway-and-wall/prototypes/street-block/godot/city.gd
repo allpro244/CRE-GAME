@@ -482,7 +482,7 @@ func apply_tier(t: int) -> void:
 		mi.visibility_range_begin_margin = 20.0
 		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF if t == 2 else GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 	for mi in prop_mm:
-		mi.visibility_range_end = prop_end + CELL * 0.7   # measured to the cell's centre
+		mi.visibility_range_end = prop_end + maxf(CELL * 0.7, float(mi.get_meta("wide", 0.0)))   # measured to the cell's centre
 		if mi.has_meta("end_cap"):   # thin steel (world.gd THIN_END): never past its own cap
 			mi.visibility_range_end = minf(mi.visibility_range_end, float(mi.get_meta("end_cap")))
 	var vp := get_viewport()
@@ -690,6 +690,7 @@ func _nearby_roof(_eye: Vector3) -> float:
 var shadow_atlas := 4096
 func _shadow_step() -> void:
 	var w = get("world")
+	if w != null and "sites" in w and w.sites != null: w.sites.sun = sun
 	if w != null and w.has_method("step_thin_shadows") and sun.shadow_enabled:
 		w.step_thin_shadows(cam, sun, float(shadow_atlas))
 

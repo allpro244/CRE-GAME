@@ -200,11 +200,24 @@ pub fn wreck_cost(bldg_area: f64, cost_idx: f64) -> f64 {
     if bldg_area > 0.0 { round(max(60_000.0, bldg_area * 14.0 * cost_idx)) } else { 0.0 }
 }
 /// landAppraisalFloor(rec, econ, weight, clearing)
-pub fn land_appraisal_floor(lp: &LandPx, rec: &ParcelRecord, e: &Econ, w: f64, clearing: f64) -> f64 {
-    let land = lp.value(rec);
+///
+/// UNDER A STANDING BUILDING THE LAND IS WORTH WHAT A BUILDER COULD PAY FOR IT CLEARED (2026-12-25). Only somebody who
+/// means to pull the building down pays for its site, and that is a builder: his price is the finished building less its
+/// cost and his profit, the figure a broker gives the owner of an empty lot (bidround::lot_opinion). The lot's own price
+/// is read off lots that sold and is slower to move: on downtown lots zoned for towers it stood at 3 to 6 times what any
+/// builder could pay, so an empty 11,000 foot shed was appraised at $20M with no firm in town over $1M, and taxed on it.
+pub fn land_appraisal_floor(lp: &LandPx, rec: &ParcelRecord, e: &Econ, w: f64, clearing: f64) -> f64 { land_floor_over(lp, rec, e, w, clearing, f64::NEG_INFINITY) }
+/// The same floor for a building worth `worth` standing. Where the lot's own price, cleared, does not come to that, nor
+/// does the builder's, which is never more: his is then not worked out (a fifth of a month's work, 2026-12-25), and what
+/// comes back is at most `worth`.
+pub fn land_floor_over(lp: &LandPx, rec: &ParcelRecord, e: &Econ, w: f64, clearing: f64, worth: f64) -> f64 {
     let w = clamp(w, 0.0, 1.0);
-    let to_clear = if !is_land(rec) && rec.bldgArea.0 > 0.0 { wreck_cost(rec.bldgArea.0, e.costIdx.0) + clearing } else { 0.0 };
-    max(0.0, land - (1.0 - w) * to_clear)
+    let stands = !is_land(rec) && rec.bldgArea.0 > 0.0;
+    let to_clear = if stands { wreck_cost(rec.bldgArea.0, e.costIdx.0) + clearing } else { 0.0 };
+    let land = lp.value(rec);
+    let floor = max(0.0, land - (1.0 - w) * to_clear);
+    if !stands || !(floor > max(0.0, worth)) { return floor; }
+    max(0.0, min(land, lp.builder(&super::appraise::bare_lot(rec))) - (1.0 - w) * to_clear)
 }
 
 /// leasing.ts EXCLUSIVE_FEE: a leasing exclusive's share of the aggregate face rent.
@@ -387,7 +400,8 @@ pub fn freehold_value(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str
     let land = lp.value(rec);
     if is_land(rec) || !truthy(rec.bldgArea.0) { return land; }
     let since = since_m(rec, e);
-    max(income_value_as_is(lp, rec, e, condition, cond_idx), land_appraisal_floor(lp, rec, e, lease_up_weight(rec, since), 0.0))
+    let standing = income_value_as_is(lp, rec, e, condition, cond_idx);
+    max(standing, land_floor_over(lp, rec, e, lease_up_weight(rec, since), 0.0, standing))
 }
 
 // ---------------------------------------------------------------- what a signed lease is worth over the market's rent

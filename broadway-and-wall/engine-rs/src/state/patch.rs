@@ -3,13 +3,16 @@
 //! crosses as the fields that differ, `{"keys": [...], "set": {field: value}}`: `keys` names every field the state has,
 //! in its order (one that is not named is gone), `set` holds the new value of each that changed. The economy is ten
 //! million of those characters (the street's rent rolls), and buying a building changes one short index in it: it
-//! crosses as a patch of its own, `"in": {"econ": {"keys": [...], "set": {...}}}`.
+//! crosses as a patch of its own, `"in": {"econ": {"keys": [...], "set": {...}}}`. And the long lists and books of the
+//! state cross by the records in them that differ, `"part": {field: ...}` (parts.rs): a purchase takes one of 800
+//! listings away and writes in the books of one or two buildings, and those fields whole are 5 of the 5.3 MB it changes.
 //!
 //! `apply` puts such a patch into a state Rust holds; `between` writes one from a state before an action and after it.
 //! Either way the state ends as it would by crossing whole (tests/state_patch.rs).
 use serde::{de::{DeserializeSeed, Deserializer, Error, MapAccess, Visitor}, Serialize};
 use std::marker::PhantomData;
 use super::types::{Econ, GameState};
+use super::parts::{into_part, Part};
 
 /// An optional field's new value, refused where it is null, as a whole state's is (mod.rs opt_strict).
 struct Strict<T>(PhantomData<T>);
@@ -25,11 +28,14 @@ trait Fields: Sized {
     fn drop_unnamed(&mut self, keys: &std::collections::HashSet<&str>) -> Result<(), String>;
     /// The fields that are not as `was` has them.
     fn differing(&self, was: &Self) -> Vec<&'static str>;
+    /// A long field by the records in it that differ from `was`'s ("": none does); None where it crosses whole.
+    fn part(&self, was: &Self, key: &str) -> Option<String>;
+    fn set_part<'de, A: MapAccess<'de>>(&mut self, key: &str, from: &mut A) -> Result<(), A::Error>;
     /// A field patched in its turn ("in"): the state's `econ` alone.
     fn inner<'de, A: MapAccess<'de>>(&mut self, key: &str, _: &mut A) -> Result<(), A::Error> { Err(A::Error::custom(format!("no patch of {key}"))) }
 }
 macro_rules! fields {
-    ($t:ident; optional: $($o:ident,)* ; nullable: $($n:ident,)* ; always: $($r:ident,)* ; $($more:tt)*) => {
+    ($t:ident; optional: $($o:ident,)* ; nullable: $($n:ident,)* ; always: $($r:ident,)* ; parts: $($p:ident,)* ; $($more:tt)*) => {
         impl Fields for $t {
             fn set<'de, A: MapAccess<'de>>(&mut self, key: &str, from: &mut A) -> Result<(), A::Error> {
                 // never called: it names every field, so one added to the struct and not below does not compile
@@ -55,6 +61,12 @@ macro_rules! fields {
                 $(if self.$n != was.$n { v.push(stringify!($n)); })*
                 $(if self.$r != was.$r { v.push(stringify!($r)); })*
                 v
+            }
+            fn part(&self, was: &Self, key: &str) -> Option<String> {
+                match key { $(stringify!($p) => Part::part(&self.$p, &was.$p),)* _ => None }
+            }
+            fn set_part<'de, A: MapAccess<'de>>(&mut self, key: &str, from: &mut A) -> Result<(), A::Error> {
+                match key { $(stringify!($p) => from.next_value_seed(into_part(&mut self.$p)),)* _ => Err(A::Error::custom(format!("no parts of {key}"))) }
             }
             $($more)*
         }
@@ -92,6 +104,11 @@ fields! { GameState;
     v, seed, rng, month, cash, econ, holdings, listings, lois, nextLoiId, approaches, developments, built, cityBuilt,
     landAdj, blockD, sponsor, rivals, lenderRel, totalLots, builtAtStart, exchanges, taxesPaid, loc, books, nwHistory,
     exits, milestones, news, gameOver, insolventMs,
+    ;
+    parts:
+    holdings, listings, lois, approaches, developments, talks, negs, rivals, cityLoans, streetLoans, withdrawn, landKept,
+    streetDeedHolder, streetDeedValue, holderPrem, holderLife, beliefs, deedCf, propertyLog, comps, capTape, landTape, salesTape,
+    firmLog, booksMonthly, news, why,
     ;
     fn inner<'de, A: MapAccess<'de>>(&mut self, key: &str, from: &mut A) -> Result<(), A::Error> {
         if key != INNER { return Err(A::Error::custom(format!("no patch of {key}"))); }
@@ -133,6 +150,10 @@ fields! { Econ;
     indexRate, phase, phaseMLeft, rumoredPhase, cycleDev, landIdx, capRate, rentIdx, costIdx, sectorMom, pipeline,
     starts, creditIdx, employIdx, stock, occupied, cityVac, absorb12, history,
     ;
+    parts:
+    streetRolls, flatRolls, heldTenants, heldBooks, streetCohorts, streetFailed, assessRoll, seekers, playerTours, deals, comps, locSeen,
+    classSeen, deliveryQueue, history,
+    ;
 }
 /// The one field patched inside.
 const INNER: &str = "econ";
@@ -165,6 +186,20 @@ impl<'de, T: Fields> Visitor<'de> for In<'_, T> {
         Ok(())
     }
 }
+/// `part`: the fields that cross by the records that differ.
+struct Parts<'a, T>(&'a mut T);
+impl<'de, T: Fields> DeserializeSeed<'de> for Parts<'_, T> {
+    type Value = ();
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> { d.deserialize_map(self) }
+}
+impl<'de, T: Fields> Visitor<'de> for Parts<'_, T> {
+    type Value = ();
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str("the fields that cross in part") }
+    fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<(), A::Error> {
+        while let Some(k) = m.next_key::<String>()? { self.0.set_part(&k, &mut m)?; }
+        Ok(())
+    }
+}
 struct Patch<'a, T>(&'a mut T);
 impl<'de, T: Fields> DeserializeSeed<'de> for Patch<'_, T> {
     type Value = ();
@@ -172,13 +207,14 @@ impl<'de, T: Fields> DeserializeSeed<'de> for Patch<'_, T> {
 }
 impl<'de, T: Fields> Visitor<'de> for Patch<'_, T> {
     type Value = ();
-    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str("a patch {keys, set, in}") }
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str("a patch {keys, set, part, in}") }
     fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<(), A::Error> {
         let mut keys: Option<Vec<String>> = None;
         while let Some(k) = m.next_key::<String>()? {
             match k.as_str() {
                 "keys" => keys = Some(m.next_value()?),
                 "set" => m.next_value_seed(Set(self.0))?,
+                "part" => m.next_value_seed(Parts(self.0))?,
                 "in" => m.next_value_seed(In(self.0))?,
                 _ => return Err(A::Error::custom(format!("a patch has no {k}"))),
             }
@@ -202,18 +238,24 @@ impl Picked {
 }
 /// Hands `s`'s fields over one at a time: only those named are written out, and `INNER` in its turn (`within`).
 fn pick<T: Serialize>(s: &T, fields: &[&'static str], within: Option<&[&'static str]>) -> Result<Picked, serde_json::Error> {
-    let mut p = Pick { fields, within, out: Picked::default() };
+    let mut p = Pick { fields: Some(fields), within, out: Picked::default() };
     s.serialize(&mut p)?;
     Ok(p.out)
 }
-struct Pick<'a> { fields: &'a [&'static str], within: Option<&'a [&'static str]>, out: Picked }
+struct Pick<'a> { fields: Option<&'a [&'static str]>, within: Option<&'a [&'static str]>, out: Picked }
+/// Every field a state has, in its order, with its JSON.
+pub fn every_field(s: &GameState) -> Result<Vec<(&'static str, String)>, serde_json::Error> {
+    let mut p = Pick { fields: None, within: None, out: Picked::default() };
+    s.serialize(&mut p)?;
+    Ok(p.out.got)
+}
 type Never = serde::ser::Impossible<(), serde_json::Error>;
 impl serde::ser::SerializeStruct for &mut Pick<'_> {
     type Ok = ();
     type Error = serde_json::Error;
     fn serialize_field<T: ?Sized + Serialize>(&mut self, key: &'static str, v: &T) -> Result<(), Self::Error> {
         self.out.keys.push(key);
-        if !self.fields.contains(&key) { return Ok(()); }
+        if self.fields.is_some_and(|f| !f.contains(&key)) { return Ok(()); }
         match self.within {
             Some(fields) if key == INNER => self.out.inner = Some(Box::new(pick(&v, fields, None)?)),
             _ => self.out.got.push((key, serde_json::to_string(v)?)),
@@ -258,22 +300,33 @@ impl serde::Serializer for &mut Pick<'_> {
 /// only a field that differs is written out: writing the largest city's state whole, twice, to find the few fields a
 /// decision changed was most of what the decision took.
 pub fn between(was: &GameState, now: &GameState) -> Result<Option<String>, String> {
-    let fields = now.differing(was);
-    if fields.is_empty() { return Ok(None); }
-    let within = now.econ.differing(&was.econ);
+    let (fields, parts) = apart(was, now);
+    if fields.is_empty() && parts.is_empty() { return Ok(None); }
+    let (within, inner) = apart(&was.econ, &now.econ);
     let of = |s| pick(s, &fields, Some(&within)).map_err(|e| format!("write: {e}"));
-    Ok(changes(&of(was)?, &of(now)?))
+    Ok(changes(&of(was)?, &of(now)?, &parts, &inner))
+}
+/// The fields of `now` that differ and cross whole, and the JSON of those that cross in part.
+fn apart<T: Fields>(was: &T, now: &T) -> (Vec<&'static str>, String) {
+    let (mut fields, mut parts) = (now.differing(was), String::new());
+    fields.retain(|k| {
+        let Some(p) = now.part(was, k) else { return true };
+        if !p.is_empty() { parts += &format!("{}\"{k}\":{p}", if parts.is_empty() { "" } else { "," }); }
+        false
+    });
+    (fields, parts)
 }
 /// (Numbers that differ in Rust can be the same JSON: a NaN is not even equal to itself, and crosses as null.)
-fn changes(was: &Picked, now: &Picked) -> Option<String> {
+fn changes(was: &Picked, now: &Picked, parts: &str, within: &str) -> Option<String> {
     let mut set = String::new();
     for (k, v) in &now.got {
         if was.json(k) == Some(v) { continue; }
         if !set.is_empty() { set.push(','); }
         set.push('"'); set.push_str(k); set.push_str("\":"); set.push_str(v);
     }
-    let inner = match (&was.inner, &now.inner) { (Some(a), Some(b)) => changes(a, b).map(|p| format!(",\"in\":{{\"{INNER}\":{p}}}")), _ => None };
-    if set.is_empty() && inner.is_none() && was.keys == now.keys { return None; }
+    let inner = match (&was.inner, &now.inner) { (Some(a), Some(b)) => changes(a, b, within, "").map(|p| format!(",\"in\":{{\"{INNER}\":{p}}}")), _ => None };
+    if set.is_empty() && parts.is_empty() && inner.is_none() && was.keys == now.keys { return None; }
     let keys: Vec<String> = now.keys.iter().map(|k| format!("\"{k}\"")).collect();
-    Some(format!("{{\"keys\":[{}],\"set\":{{{set}}}{}}}", keys.join(","), inner.unwrap_or_default()))
+    let part = if parts.is_empty() { String::new() } else { format!(",\"part\":{{{parts}}}") };
+    Some(format!("{{\"keys\":[{}],\"set\":{{{set}}}{part}{}}}", keys.join(","), inner.unwrap_or_default()))
 }

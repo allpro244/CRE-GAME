@@ -1702,6 +1702,264 @@ def park_garden():
     p.save("park_lantern")
 
 
+# ------------------------------------------------------------------ avenues, medians and plazas (25 December 2026)
+
+
+def _tube(p, m, pts, r0, r1, seg=8):
+    """a bent pipe through pts, tapering from r0 to r1: one skin, no joints"""
+    from mathutils import Vector
+    rings = []
+    vs = [Vector(q) for q in pts]
+    for i, q in enumerate(vs):
+        d = (vs[min(i + 1, len(vs) - 1)] - vs[max(i - 1, 0)]).normalized()
+        side = d.cross(Vector((1, 0, 0)))
+        side = side.normalized() if side.length > 0.01 else Vector((0, 1, 0))
+        up = side.cross(d).normalized()
+        r = r0 + (r1 - r0) * i / (len(vs) - 1)
+        rings.append([p.bm.verts.new(q + (side * math.cos(a) + up * math.sin(a)) * r) for a in (math.tau * k / seg for k in range(seg))])
+    k = p.mi(m)
+    for a, b in zip(rings, rings[1:]):
+        for j in range(seg):
+            p.bm.faces.new([a[j], a[(j + 1) % seg], b[(j + 1) % seg], b[j]]).material_index = k
+    p.bm.faces.new(rings[-1]).material_index = k
+
+
+def lamp_tall():
+    """An avenue's lamp: an eight-sided steel pole 8.6 m high on a cast base, a curved arm 2.4 m out over the road (+y),
+    a flat cobra head with its lens under it, and a small arm and lantern back over the footway."""
+    reset()
+    p = Part()
+    steel = mat("lamp_steel", (0.3, 0.32, 0.33), 0.45, 0.6)
+    dark = mat("lamp_dark", (0.09, 0.1, 0.1), 0.5, 0.5)
+    lens = mat("lamplens", (0.95, 0.9, 0.78), 0.3)
+    p.cyl(dark, (0, 0, 0.09), 0.23, 0.18, 8, r2=0.21)
+    p.cyl(dark, (0, 0, 0.5), 0.16, 0.66, 8, r2=0.12)
+    p.cyl(steel, (0, 0, 4.4), 0.1, 7.2, 8, r2=0.062)
+    _tube(p, steel, [(0, 0, 7.75), (0, 0.22, 8.25), (0, 0.8, 8.62), (0, 1.6, 8.76), (0, 2.35, 8.78)], 0.05, 0.034, 6)
+    _tube(p, steel, [(0, 0.02, 7.0), (0, 0.5, 7.85), (0, 0.95, 8.62)], 0.018, 0.018, 4)
+    p.prism(steel, [(2.2, 8.72), (2.95, 8.69), (2.98, 8.76), (2.6, 8.88), (2.2, 8.86)], -0.14, 0.14)
+    p.box(lens, (0, 2.62, 8.69), (0.2, 0.52, 0.05))
+    _tube(p, steel, [(0, 0, 4.35), (0, -0.3, 4.62), (0, -0.62, 4.6)], 0.026, 0.02, 5)
+    p.cyl(dark, (0, -0.62, 4.5), 0.16, 0.12, 8, r2=0.05)
+    p.cyl(lens, (0, -0.62, 4.36), 0.09, 0.17, 8, r2=0.13)
+    p.save("lamp_tall", smooth=("lamp_steel",))
+
+
+def medianbed():
+    """2.2 m of a median's planting (x along it, 0.8 m wide): a clipped hedge with a broken top and two drifts of flowers"""
+    import random
+    rng = random.Random(11)
+    reset()
+    p = Part()
+    hedge = [mat("plazashrub", (0.03, 0.07, 0.02)), mat("plazashrub2", (0.05, 0.1, 0.03))]
+    blooms = [mat("bloom_red", (0.55, 0.05, 0.05), 0.8), mat("bloom_gold", (0.78, 0.45, 0.05), 0.8)]
+    for i in range(5):
+        x = -0.88 + i * 0.44
+        vs = bmesh.ops.create_icosphere(p.bm, subdivisions=1, radius=0.33)["verts"]
+        h = rng.uniform(0.9, 1.15)
+        for v in vs:
+            v.co = (x + v.co.x * 1.05, v.co.y * 0.8 + rng.uniform(-0.03, 0.03), 0.28 + v.co.z * h)
+        for f in {f for v in vs for f in v.link_faces}:
+            f.material_index = p.mi(hedge[1 if f.normal.z > 0.5 else 0])
+    for side in (-1, 1):
+        for i in range(7):
+            x, y = -0.96 + i * 0.32 + rng.uniform(-0.06, 0.06), side * rng.uniform(0.33, 0.4)
+            p.cyl(blooms[0 if side < 0 else 1], (x, y, 0.16), 0.05, 0.2 + rng.uniform(0, 0.07), 5, r2=0.13)
+    p.save("medianbed", smooth=("plazashrub", "plazashrub2"))
+
+
+def mediannose():
+    """where a median meets a junction (its end at -x): a yellow keep-right board on a post, and two reflector posts"""
+    reset()
+    p = Part()
+    steel = mat("steel", (0.42, 0.43, 0.44), 0.4, 0.7)
+    yellow = mat("boardyellow", (0.85, 0.6, 0.03), 0.5)
+    black = mat("signblack", (0.02, 0.02, 0.02), 0.5)
+    p.cyl(steel, (0, 0, 0.95), 0.035, 1.9, 6)
+    p.box(yellow, (-0.045, 0, 1.45), (0.02, 0.42, 0.86))
+    for i in range(3):
+        p.box(black, (-0.058, 0, 1.2 + i * 0.25), (0.012, 0.5, 0.07), rx=0.7)
+    for y in (-0.2, 0.2):
+        p.cyl(yellow, (-0.32, y, 0.4), 0.04, 0.8, 6)
+    p.save("mediannose")
+
+
+def cafeset():
+    """A plaza's cafe table: a round steel table, four folding chairs askew, and a square market umbrella 2.6 m across"""
+    import random
+    from mathutils import Matrix
+    rng = random.Random(5)
+    reset()
+    p = Part()
+    red = mat("cafe_red", (0.42, 0.035, 0.03), 0.45, 0.2)
+    steel = mat("cafe_steel", (0.25, 0.26, 0.27), 0.45, 0.5)
+    cloth = mat("umbrella", (0.75, 0.68, 0.52), 0.85)
+    under = mat("umbrella_edge", (0.4, 0.05, 0.05), 0.85)
+    p.cyl(steel, (0, 0, 0.72), 0.36, 0.03, 12)
+    p.cyl(steel, (0, 0, 0.03), 0.3, 0.06, 10)
+    p.cyl(steel, (0, 0, 1.3), 0.024, 2.6, 6)
+    for i in range(4):
+        old = set(p.bm.verts)
+        p.box(red, (0, 0, 0.45), (0.38, 0.38, 0.025))
+        p.box(red, (0, 0.19, 0.72), (0.38, 0.02, 0.2))
+        for sx in (-0.17, 0.17):
+            p.box(red, (sx, 0.0, 0.23), (0.02, 0.5, 0.02), rx=0.75)
+            p.box(red, (sx, 0.02, 0.42), (0.02, 0.86, 0.02), rx=2.2)
+        vs = [v for v in p.bm.verts if v not in old]
+        a = i * math.pi / 2 + rng.uniform(-0.35, 0.35)
+        d = rng.uniform(0.66, 0.8)
+        bmesh.ops.transform(p.bm, matrix=Matrix.Translation((-math.sin(a) * d, math.cos(a) * d, 0)) @ Matrix.Rotation(a, 4, "Z"), verts=vs)
+    # the canopy: four sagging panels, a valance under the edge, and their underside
+    r, z0, z1 = 1.3, 2.2, 2.62
+    rim = []
+    for k in range(4):
+        a = math.pi / 4 + k * math.pi / 2
+        b = a + math.pi / 2
+        c0 = (math.cos(a) * r * 1.414, math.sin(a) * r * 1.414)
+        c1 = (math.cos(b) * r * 1.414, math.sin(b) * r * 1.414)
+        rim += [c0, ((c0[0] + c1[0]) * 0.485, (c0[1] + c1[1]) * 0.485)]
+    for lift, flip in ((0.0, False), (-0.02, True)):
+        top = p.bm.verts.new((0, 0, z1 + lift))
+        ring = [p.bm.verts.new((x, y, z0 + lift + (0.035 if i % 2 else 0))) for i, (x, y) in enumerate(rim)]
+        for i in range(8):
+            t = [ring[i], ring[(i + 1) % 8], top]
+            p.bm.faces.new(list(reversed(t)) if flip else t).material_index = p.mi(cloth)
+    for i in range(8):
+        (x0, y0), (x1, y1) = rim[i], rim[(i + 1) % 8]
+        for s in (1.0, 0.992):
+            q = [p.bm.verts.new((x * s, y * s, z)) for x, y, z in ((x0, y0, z0 - 0.17), (x1, y1, z0 - 0.17), (x1, y1, z0 + 0.03), (x0, y0, z0 + 0.03))]
+            p.bm.faces.new(q if s == 1.0 else list(reversed(q))).material_index = p.mi(under)
+    p.save("cafeset", recalc=False)
+
+
+def treetub():
+    """a plaza's tree tub: a round precast bowl 1.7 m across with a seat edge, soil and low planting (the tree is its own part)"""
+    import random
+    rng = random.Random(3)
+    reset()
+    p = Part()
+    stone = mat("plazagranite", (0.5, 0.49, 0.47), 0.7)
+    soil = mat("soil", (0.06, 0.045, 0.03), 0.95)
+    leaf = [mat("plazashrub", (0.03, 0.07, 0.02)), mat("plazashrub2", (0.05, 0.1, 0.03))]
+    lathe(p, stone, [(0.66, 0.0), (0.72, 0.06), (0.8, 0.44), (0.88, 0.5), (0.88, 0.58), (0.7, 0.58), (0.7, 0.5)], 16)
+    p.cyl(soil, (0, 0, 0.5), 0.71, 0.04, 16)
+    for i in range(6):
+        a = i * math.tau / 6 + rng.uniform(-0.2, 0.2)
+        vs = bmesh.ops.create_icosphere(p.bm, subdivisions=1, radius=0.21)["verts"]
+        for v in vs:
+            v.co = (math.cos(a) * 0.44 + v.co.x, math.sin(a) * 0.44 + v.co.y, 0.6 + v.co.z * 0.8)
+        for f in {f for v in vs for f in v.link_faces}:
+            f.material_index = p.mi(leaf[i % 2])
+    p.save("treetub", smooth=("plazagranite", "plazashrub", "plazashrub2"))
+
+
+def bikedock():
+    """Six bays of a bike share dock (x along the kerb, 4.8 m): a steel rail, a post a bay, four blue bicycles in, and the pay post"""
+    reset()
+    p = Part()
+    rail = mat("dock_rail", (0.2, 0.21, 0.22), 0.5, 0.4)
+    blue = mat("dock_blue", (0.02, 0.1, 0.42), 0.4, 0.2)
+    tyre = mat("rubber", (0.02, 0.02, 0.02), 0.9)
+    rim = mat("dock_rim", (0.4, 0.41, 0.42), 0.4, 0.6)
+    dark = mat("dock_dark", (0.05, 0.05, 0.06), 0.5)
+    p.box(rail, (0, 0.72, 0.04), (4.8, 0.34, 0.08))
+    for i in range(6):
+        x = -2.0 + i * 0.8
+        p.box(rail, (x, 0.72, 0.42), (0.12, 0.2, 0.72))
+        p.box(blue, (x, 0.62, 0.72), (0.13, 0.03, 0.14))
+        if i in (1, 4):
+            continue
+        for y in (0.42, -0.66):
+            ring(p, tyre, (x, y, 0.33), 0.31, 0.022, 12)
+        # a step-through frame of fat tubes: head to cranks to saddle, stays to the rear hub, the fork
+        _tube(p, blue, [(x, 0.24, 0.82), (x, 0.12, 0.5), (x, -0.16, 0.34)], 0.045, 0.045, 6)
+        _tube(p, blue, [(x, -0.14, 0.32), (x, -0.32, 0.86)], 0.03, 0.026, 6)
+        _tube(p, blue, [(x + 0.03, -0.16, 0.32), (x + 0.03, -0.66, 0.33), (x + 0.02, -0.28, 0.72)], 0.018, 0.018, 4)
+        _tube(p, blue, [(x + 0.03, 0.42, 0.33), (x, 0.24, 0.84), (x, 0.19, 1.04)], 0.026, 0.022, 5)
+        # the guards over both wheels, the saddle, the bars and the basket
+        for y, a0, a1 in ((-0.66, 0.5, 3.0), (0.42, 0.3, 2.2)):
+            arc = [(y + math.cos(a0 + (a1 - a0) * k / 5) * 0.37, 0.33 + math.sin(a0 + (a1 - a0) * k / 5) * 0.37) for k in range(6)]
+            for (y0, z0), (y1, z1) in zip(arc, arc[1:]):
+                q = [p.bm.verts.new((x + s * 0.045, yy, zz)) for s, yy, zz in ((-1, y0, z0), (1, y0, z0), (1, y1, z1), (-1, y1, z1))]
+                p.bm.faces.new(q).material_index = p.mi(blue)
+                p.bm.faces.new([p.bm.verts.new(v.co - v.co.normalized() * 0.004) for v in reversed(q)]).material_index = p.mi(blue)
+        p.box(dark, (x, -0.36, 0.9), (0.15, 0.26, 0.05))
+        _tube(p, dark, [(x - 0.27, 0.1, 1.1), (x, 0.2, 1.05), (x + 0.27, 0.1, 1.1)], 0.018, 0.018, 5)
+        p.box(blue, (x, 0.42, 0.95), (0.28, 0.24, 0.17))
+    p.box(rail, (2.75, 0.72, 0.75), (0.42, 0.24, 1.5))
+    p.box(blue, (2.75, 0.72, 1.75), (0.5, 0.1, 0.55))
+    p.save("bikedock")
+
+
+def infokiosk():
+    """a slim information kiosk 2.9 m high (x along the kerb): a dark frame, a lit screen on both broad sides, a tablet at the end"""
+    reset()
+    p = Part()
+    case = mat("kiosk_case", (0.1, 0.11, 0.12), 0.35, 0.5)
+    screen = mat("kioskscreen", (0.35, 0.55, 0.7), 0.2)
+    p.box(case, (0, 0, 0.06), (1.0, 0.36, 0.12))
+    p.box(case, (0, 0, 1.5), (0.9, 0.26, 2.8))
+    for s in (-1, 1):
+        p.box(screen, (0, s * 0.134, 1.85), (0.76, 0.01, 1.6))
+    p.box(screen, (0.455, 0, 1.25), (0.012, 0.18, 0.28))
+    p.save("infokiosk")
+
+
+def steamstack():
+    """The orange and white stack over a leaking steam main: 0.6 m across, 2.6 m high, on its base ring over the manhole"""
+    reset()
+    p = Part()
+    orange = mat("stack_orange", (0.85, 0.2, 0.02), 0.6)
+    white = mat("stack_white", (0.85, 0.85, 0.82), 0.6)
+    dark = mat("stack_dark", (0.05, 0.05, 0.05), 0.8)
+    p.cyl(dark, (0, 0, 0.05), 0.42, 0.1, 14)
+    for i in range(5):
+        r0, r1 = 0.31 - i * 0.008, 0.31 - (i + 1) * 0.008
+        p.cyl(orange if i % 2 == 0 else white, (0, 0, 0.1 + 0.25 + i * 0.5), r0, 0.5, 14, r2=r1)
+    p.cyl(dark, (0, 0, 2.605), 0.24, 0.02, 14)
+    p.save("steamstack", smooth=("stack_orange", "stack_white"))
+
+
+def splitrail():
+    """3 m of split-rail fence along x, for open land at the edge of town: a cleft post and two rough rails that overlap the next"""
+    import random
+    rng = random.Random(21)
+    reset()
+    p = Part()
+    wood = mat("oldwood", (0.2, 0.16, 0.12), 0.95)
+    p.box(wood, (-1.5, 0, 0.55), (0.13, 0.11, 1.15), rz=0.2)
+    for z, r in ((0.45, 0.012), (0.9, -0.018)):
+        a, b = (-1.62, rng.uniform(-0.03, 0.03), z - 0.03), (1.62, rng.uniform(-0.03, 0.03), z + 0.04)
+        _tube(p, wood, [a, ((a[0] + b[0]) / 2, r, z + r), b], 0.062, 0.046, 5)
+    p.save("splitrail")
+
+
+def bagpile():
+    """the night's rubbish out at the kerb (x along it, 1.7 m): six tied black bags, a clear one and flattened boxes"""
+    import random
+    rng = random.Random(8)
+    reset()
+    p = Part()
+    black = mat("bag_black", (0.012, 0.012, 0.014), 0.28)
+    clear = mat("bag_clear", (0.32, 0.4, 0.45), 0.25)
+    card = mat("cardboard", (0.4, 0.27, 0.15), 0.9)
+    spots = [(-0.6, 0, 0), (-0.15, 0.1, 0), (0.33, -0.05, 0), (-0.4, 0.02, 0.36), (0.1, 0.02, 0.38), (0.72, 0.08, 0)]
+    for i, (x, y, z) in enumerate(spots):
+        vs = bmesh.ops.create_icosphere(p.bm, subdivisions=2, radius=0.29)["verts"]
+        sx, sy, sz = rng.uniform(0.9, 1.1), rng.uniform(0.85, 1.0), rng.uniform(0.75, 0.9)
+        for v in vs:
+            c = v.co.normalized()
+            k = 1 + 0.07 * math.sin(c.x * 9 + i) * math.sin(c.y * 7 + i * 2)
+            up = max(0.0, c.z - 0.8) * 2.2
+            v.co = (x + v.co.x * sx * k * (1 - up), y + v.co.y * sy * k * (1 - up), max(0.0, z + 0.22 + v.co.z * sz * k + up * 0.13))
+        for f in {f for v in vs for f in v.link_faces}:
+            f.material_index = p.mi(clear if i == 5 else black)
+    for j in range(3):
+        p.box(card, (0.98 + j * 0.05, 0.05, 0.3), (0.03, 0.62 - j * 0.07, 0.62 - j * 0.05), rz=0.1 * j)
+    p.save("bagpile", smooth=("bag_black", "bag_clear"))
+
+
 park_garden()
 bench(); signal(); namepost(); newsboxes(); oneway(); noparking(); busstop(); sign(); shelter(); bollard(); fountain(); subway(); post(); meter(); planter(); pile(); boat(); cleat(); treepit(); tactile(); kerbramp(); wirebin(); can(); mailbox(); firealarm(); standpipe(); ferry(); terminal(); drain(); cone(); barrier(); bikerack(); shed_bay(); shed_end(); foodcart(); newsstand(); chainlink(); cellardoor(); ventgrate(); utilitycover(); tyre(); pallet(); shopcart(); rubble(); plazaplanter(); granitebench(); sculptures(); weeds(); grassmat(); mattress(); tyrepile(); slab(); street_trees()
+lamp_tall(); medianbed(); mediannose(); cafeset(); treetub(); bikedock(); infokiosk(); steamstack(); bagpile(); splitrail()
 print("KIT done ->", OUT)

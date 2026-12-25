@@ -1110,3 +1110,74 @@ Picture and sun's shadow together, everything at full detail (see the counter be
 - The driving cars' shadow is 2.9M triangles at 450 m: `flow.gd` gives the shadow node the light model, where its comment says the far mesh. Not touched, as another agent had the file.
 - Older walls: 1,800 shadow draw calls at 450 m, one for each kind of trim in each block.
 - One building in a rebuilt block or one site is a single step of 9 to 16 ms in the cloud, over the 4 ms a frame meant for it.
+
+## Streets with a character each · 25 December 2026
+
+The owner's note: "Streets look boring: medians, lane markings, crosswalks, street furniture, variety." Rookwich (seed 12345, the small town) and Sedgwick Reach (seed 20261216, Great City, Metropolis), 13:00 and 18:30, from the game's camera, the street and the skyline.
+
+**What was wrong, worst first**
+1. From the game's camera every street was the same dark grey, and the footways nearly as dark.
+2. Where grids meet and round the squares lay wide asphalt no street uses (2 hectares in the small town), with pale slivers of the town's base showing through.
+3. The 20 m boulevards were bare: only paint.
+4. Bus and bike lanes were drawn by lot for each block face, so a red lane came and went by the block; the centre line was painted two or three times, a metre apart.
+5. One lamp post for every street.
+
+**What changed** (drawing only: nothing in `src/citygen`, no lot, price or save)
+- `godot/street_plan.gd` joins the generator's lines into whole streets and gives each one character: a planted median, a bus lane (with its letters), a bike lane, or two parked rows. The longest avenues come first, so every town has some of each. Boulevards always have trees down the middle.
+- **Medians** have a granite kerb, trees, hedge, flowers and keep-right boards. They stop short of every junction.
+- **Plazas**: asphalt no street uses is paved, with posts, tree tubs, tables under umbrellas, benches, a bike dock and a kiosk. 35 in the small town (1.6 ha), 55 in the Great City (1.4 ha).
+- Avenues are dark and new, side streets grey and patched, footways lighter. Lane arrows, hatched boxes where two avenues cross, humps on some long side streets.
+- Tall lamps over the avenues, the old lanterns elsewhere. Bags out on side streets, bike docks, kiosks, and now and then a steaming stack over a leaking main.
+- The nine new parts are in `blender/street_kit.py`.
+
+| Before | After |
+| --- | --- |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/square_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/square_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/boulevard_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/boulevard_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/avenue_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/avenue_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/town_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/town_after.jpg) |
+
+**Cost.** Great City, Ultra, 1920 by 1080, `frame-cost.gd`, picture and shadow together. Counts, not frame rates.
+
+| View | Draw calls before | Now | Triangles before | Now |
+| --- | ---: | ---: | ---: | ---: |
+| The game's camera, 450 m | 4,146 | 4,257 | 23.1M | 22.4M |
+| Street, 35 m | 1,802 | 1,902 | 15.6M | 15.0M |
+| Skyline, 1,400 m | 10,052 | 10,306 | 21.3M | 21.9M |
+| Over a boulevard, 260 m | 2,663 | 2,837 | 14.1M | 15.8M |
+
+Fewer from the game's camera and the street, because an avenue's new lamp has 261 triangles and the old one thousands. More over a boulevard: its trees. Video memory and script time are the same. Laying the streets takes 0.4 s longer in the largest city, 0.2 s in the small one (in the cloud).
+
+**Cars.** The lanes keep to their own side of a median, and the edge of a plaza is a road's edge (beside a square cars had kept up to 17 m off their street). No two cars touch in either town. Cars out: Great City 3,259 before and 3,312 now, the small town 1,199 and 993, six other small towns 2,814 and 2,841 together: how the loops fall changes it either way. `check-cars.gd --cars-off-limits` looks at every car against every median and plaza: it found 562 places in the Great City at first, 3 now (a corner cut).
+
+Not measured: frame time on a graphics card. Not judged in motion.
+
+## The edge of town · 25 December 2026
+
+The owner's note: "Downtown blends into the land around it", instead of stopping at a hard edge. The towns are islands, so the edge is the outer blocks and the shore. In the small towns a quarter of the blocks stand empty there: fenced gravel rectangles between full city streets, then one band of bare paving all round.
+
+- **Open land.** A block where 60% of the lots stand empty, among lots of which 45% do within 170 m, is a meadow over its lots and what lies between them. Trees gather in copses that run on over the lot lines, with brush, tall grass and, along some streets, a split-rail fence. 89 of Rookwich's 354 blocks, 13 of the Great City's 834. An empty lot downtown is still a fenced building site.
+- **Its streets** have grass between kerb and walk, half the lamps, few parked cars, and no bus lane, median, arrows, news boxes, meters or bins. Small crossings have a stop line and no stripes.
+- **The shore park.** Lawns with trees and benches lie along the promenade, broken where people cross. Where the town is thin the meadow runs down to the walk.
+- A building put up on open land clears its own lot; the rest stays green. Which blocks are open is read from the town as it was generated, so a street that fills up in play keeps its grass and its few parked cars.
+
+| Before | After |
+| --- | --- |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/edge_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/edge_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/island_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/island_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/island_evening_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/island_evening_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/shore_walk_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/shore_walk_after.jpg) |
+
+**Cost**, against the round above. Ultra, 1920 by 1080, picture and shadow together, counts.
+
+| View | Draw calls before | Now | Triangles before | Now |
+| --- | ---: | ---: | ---: | ---: |
+| Rookwich, the game's camera, 300 m | 2,146 | 2,195 | 13.73M | 14.20M |
+| Rookwich, the edge, 450 m | 2,318 | 2,457 | 9.85M | 10.46M |
+| Rookwich, skyline, 900 m | 3,581 | 3,665 | 8.60M | 8.15M |
+| Great City, the game's camera, 450 m | 4,263 | 4,267 | 22.4M | 22.4M |
+| Great City, skyline, 1,400 m | 10,313 | 10,333 | 21.9M | 21.8M |
+
+Checked: 45 scene checks, building sites, tower looks and walkable roofs on Rookwich, no two cars touching in either town, summer and January.
+
+Not done, because it is not drawing: smaller lots, lower buildings and fewer streets toward the edge. Not measured: frame time on a graphics card.

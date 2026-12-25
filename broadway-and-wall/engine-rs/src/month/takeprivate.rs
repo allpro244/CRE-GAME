@@ -106,7 +106,9 @@ pub fn take_private_quote(s: &GameState, lp: &LandPx, recs: room::Recs, mk: Opti
     let property_equity = gross - debt;
     let nav = property_equity + cash;
     let keep = reserve - debt + cash;
-    let ask = round(max(nav, keep) / 1000.0) * 1000.0;
+    // (to the thousand; a price the thousand would swallow is told to the dollar, and is one)
+    let worth = max(nav, keep);
+    let ask = if worth < 10_000.0 { max(1.0, round(worth)) } else { round(worth / 1000.0) * 1000.0 };
     let cool = s.takePrivate.as_ref().and_then(|t| t.cool.as_ref()).and_then(|c| c.get(&r.id)).map(|v| v.0);
     let available = r.failedM.is_none() && deeds > 0 && capital_of(r) != "owner_user" && !(property_equity <= 0.0)
         && !cool.is_some_and(|c| s.month.0 < c) && !blocked(s, r);

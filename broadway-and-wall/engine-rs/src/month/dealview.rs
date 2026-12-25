@@ -9,7 +9,7 @@ use crate::state::types::{AssetClass, Econ, GameState, ParcelRecord};
 use super::quote::{self, Product};
 use super::room::same_id;
 use super::appraise::Ground;
-use super::{econ as mkt, holding, lots, pricing, rent, stamps, value};
+use super::{econ as mkt, holding, lots, pricing, rent, value};
 use super::tables as T;
 
 fn tab(t: &[(&str, f64)], k: &str) -> Option<f64> { t.iter().find(|r| r.0 == k).map(|r| r.1) }
@@ -409,11 +409,11 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     let li = s.listings.iter().find(|l| same_id(&l.bbl, bbl));
     let hidden = hidden_from_street(s, bbl, outside);
     let own = if hidden { None } else { s.holdings.get(bbl) };
-    let q_street = stamps::street_cond_idx_at(s, rec);
+    let q_street = holding::deed_idx(s, rec);
     let c: &'static str = match li.and_then(|l| l.cond) { Some(lc) => lc.as_str(), None => cond.unwrap_or_else(|| cond_grade(q_street)) };
     let q_seen = match li.and_then(|l| l.condIdx).map(|v| v.0).or(cond_idx).or_else(|| own.and_then(|o| o.condIdx).map(|v| v.0)) {
         Some(v) => v,
-        None => if cond_grade(q_street) == c { q_street } else { rent::initial_cond_idx(rec, s.month.0, Some(c)) },
+        None => holding::cond_idx_for_grade(s, rec, Some(c)),
     };
     // your own building's parts as they stand, a job paid for counted as done (appraise::holding_value_parts)
     let funded = own.and_then(|o| o.program.as_ref()).map(|p| p.id.as_str());
@@ -515,6 +515,56 @@ pub struct Underwriting { pub v: f64, pub r: f64, pub r_e: f64, pub rd: f64, pub
 
 /// bentIndex: the policy index as an equity investor's base, bent at low rates.
 pub fn bent_index(i: f64) -> f64 { i + T::BEND * (crate::fmath::exp(-i / T::BEND) - crate::fmath::exp(-T::BEND_REF / T::BEND)) }
+/// What an equity buyer asks before its own premium: the base rate, and the price of risk this month (`risk_ask`).
+pub fn equity_base(e: &Econ) -> f64 { bent_index(e.indexRate.0) + risk_ask(e) }
+/// How much more than usual investors ask to hold property, in points a year on its whole price, before any loan (as the
+/// survey asks it): `tick_risk_ask`'s running figure.
+pub fn risk_ask(e: &Econ) -> f64 { e.riskAsk.map_or(0.0, |v| v.0) }
+/// THE PRICE OF RISK. What investors ask of property over the ten-year follows what lenders ask of companies over it: 1.06
+/// points for each point on Baa bonds, the mean of the eight long-run estimates in Duca and Ling's table 3 (0.81 to 1.29,
+/// by class), and 41% of the gap is closed each quarter, the mean of their eight adjustment speeds (28% to 60%). In
+/// 2007 to 2009 office buyers' premium went up 2.99 points this way. A firm's own premium stands for a usual year, so
+/// only what bonds ask past their own last ten years is added (`bonds_usual`): over a cycle it comes to nothing. The survey is of firms that buy and sell: a private owner sitting on a
+/// building asks what it did when it bought (holderfloor.rs holder_keep).
+/// https://www.dallasfed.org/-/media/documents/research/papers/2015/wp1504.pdf
+const RISK_PER_BOND_PT: f64 = 1.06;
+const RISK_CLOSED_Q: f64 = 0.41;
+/// What bonds asked over the last ten years, for a save that has not kept it: read off the nation's record of unemployment.
+fn bonds_usual(e: &Econ) -> f64 {
+    let us: Vec<f64> = e.history.iter().rev().take(T::CREDIT_MEMORY_M as usize).filter_map(|p| p.natUnemp).map(|u| u.0).filter(|u| u.is_finite()).collect();
+    if us.is_empty() { return super::pricing::corp_spread_new(e); }
+    super::pricing::corp_spread_at(us.iter().sum::<f64>() / us.len() as f64)
+}
+/// The month's step (from nothing on record, the figure bonds call for today).
+pub fn tick_risk_ask(e: &mut Econ) {
+    if e.nat.is_none() { return; }
+    let bonds = super::pricing::corp_spread_new(e);
+    let usual = e.bondsUsual.map_or_else(|| bonds_usual(e), |v| v.0);
+    e.bondsUsual = Some(crate::state::JsNum(usual + (bonds - usual) / T::CREDIT_MEMORY_M));
+    let to = RISK_PER_BOND_PT * (bonds - usual);
+    let was = e.riskAsk.map_or(to, |v| v.0);
+    e.riskAsk = Some(crate::state::JsNum(was + (1.0 - crate::fmath::pow(1.0 - RISK_CLOSED_Q, 1.0 / 3.0)) * (to - was)));
+}
+/// THE RENT OUTLOOK. How much more or less rents are expected to grow over the coming year than the class's record says,
+/// a share, off the town's jobs. Investors write next year's rent down when jobs go, before any rent has fallen: the
+/// growth they put in for downtown offices was -2.00% in late 2009 and 1.39% in mid 2011 (PwC's survey), while payrolls
+/// were 3.74% down and 1.09% up on the year (BLS): 0.70 points for each point of job growth. Read against the town's own
+/// ten-year pace, since the class's record already holds that.
+/// https://prnewswire.com/news-releases/us-commercial-real-estate-investors-remain-cautiously-optimistic-as-overall-fundamentals-stabilize-according-to-latest-pwc-real-estate-investor-survey-124344924.html
+/// https://fred.stlouisfed.org/graph/fredgraph.csv?id=PAYEMS
+const RENT_PER_JOBS: f64 = 0.70;
+pub fn jobs_outlook(e: &Econ) -> f64 {
+    let h = &e.history;
+    let back = |m: usize| h.len().checked_sub(m).and_then(|i| h[i].jobs).map(|v| v.0).filter(|v| *v > 0.0);
+    let (Some(now), Some(then)) = (e.jobs.map(|v| v.0).filter(|v| *v > 0.0), back(12)) else { return 0.0 };
+    let past = min(120.0, (h.len() as f64 / 12.0).floor() * 12.0);
+    let Some(old) = back(past as usize) else { return 0.0 };
+    RENT_PER_JOBS * (crate::fmath::log(now / then) - crate::fmath::log(now / old) * 12.0 / past)
+}
+/// What everyone in town expects of a class's real rents next year: its ten-year record and the outlook for jobs.
+pub fn class_growth(e: &Econ, k: &str) -> f64 {
+    e.growthExp.as_ref().and_then(|g| g.get(k)).map_or(0.0, |v| if v.0.is_nan() { 0.0 } else { v.0 }) + jobs_outlook(e)
+}
 /// market.ts underwrittenGrowthPct: the contract bump and expected inflation over it.
 pub fn underwritten_growth_pct(e: &Econ) -> f64 {
     let infl = e.nat.as_ref().map_or(0.02, |n| n.inflExp.0);
@@ -556,11 +606,12 @@ pub fn value_to(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&st
 }
 /// The price of a view as it is read, less `works`, the money put in on the day.
 fn value_as(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&str) -> (f64, f64)>, works: f64) -> Underwriting {
-    let i = e.indexRate.0;
-    let r_e = (bent_index(i) + b.eq_prem) / 100.0;
+    let r_e = (equity_base(e) + b.eq_prem) / 100.0;
     let (a, rd) = if v.debt_a > 0.0 { cheapest_mix(v, b.ltv_cap, b.file_spread, r_e) } else { (min(v.debt_a, b.ltv_cap), r_e) };
+    // the lender's share of the price of risk falls on the buyer's own money (risk_ask is asked on the whole building)
+    let r_e = r_e + if a > 0.0 && a < 1.0 { risk_ask(e) / 100.0 * a / (1.0 - a) } else { 0.0 };
     let g_base = underwritten_growth_pct(e) / 100.0;
-    let mut belief = e.growthExp.as_ref().and_then(|m| m.get(v.k)).map_or(0.0, |x| x.0) + v.loc_g;
+    let mut belief = class_growth(e, v.k) + v.loc_g;
     if let Some(sig) = rent_sig {
         if b.lean != 0.0 {
             let (g, dev) = sig(v.k);

@@ -208,7 +208,7 @@ pub fn opening_firm_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
             s.rivals[i].lastReviewM.get_or_insert_with(JsMap::new).set(b, JsNum(month - age));
             let town = M::maturities::Town::new(s, p);
             let r = &s.rivals[i];
-            let grade = M::mark::asset_grade(r, rec);
+            let grade = M::mark::asset_grade(s, r, rec);
             let (v, terms) = town.read(s, |lp, recs, lot_for| {
                 let v = M::appraise::conveyed_value(s, lp, rec, false, Some(grade));
                 if !(v > 0.0) { return (v, None); }

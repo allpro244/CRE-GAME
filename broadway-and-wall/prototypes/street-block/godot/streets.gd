@@ -267,7 +267,7 @@ func _on_ground(p: Vector2) -> bool:
 const KIT_PARTS := ["park_fir", "park_border", "park_lantern", "bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "busstop", "bollard", "fountain", "subway", "post", "meter", "planter",
 	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile",
 	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink", "cellardoor", "ventgrate", "utilitycover", "tyre", "pallet", "shopcart", "rubble", "plazaplanter", "granitebench", "sculpt_cube", "sculpt_arc", "weeds_low", "weeds_tall", "grassmat", "mattress", "tyrepile", "slab",
-	"medianbed", "mediannose", "cafeset", "treetub", "bikedock", "infokiosk", "steamstack", "bagpile"]
+	"medianbed", "mediannose", "cafeset", "treetub", "bikedock", "infokiosk", "steamstack", "bagpile", "splitrail"]
 
 
 func build_ground(world) -> void:
@@ -298,6 +298,7 @@ func build_ground(world) -> void:
 		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.76, 0.75, 0.73), 0.25, {"desat": 0.95}),
 		"forecourt": _ground_mat("square_concrete_pavers", 7.0, Color(1.0, 0.98, 0.95), 0.25, {"desat": 0.95}),
 		"grass": _ground_mat("grass_ground", 3.5, Color(0.56, 0.75, 0.44), 0.35, {"dry": 0.15, "lawn": 1.0}),
+		"meadow": _ground_mat("grass_ground", 4.5, Color(0.95, 1.12, 0.78), 0.85, {"dry": 0.4, "lawn": 1.0}),
 		"sand": _ground_mat("coast_sand_01", 4.0, Color(1.05, 1.0, 0.92), 0.2),
 		"trodden": _shader("res://wear.gdshader", {"noise": _noise_tex(0.08, 53), "tone": Color(0.3, 0.25, 0.18), "amount": 0.85, "rough": 0.95, "wheel": 0.0}),
 		"plazastone": _ground_mat("granite_tile", 2.4, Color(0.92, 0.9, 0.87), 0.22, {"desat": 0.6, "plaza": 1.0}),
@@ -309,7 +310,7 @@ func build_ground(world) -> void:
 		"plazapave": _ground_mat("square_concrete_pavers", 4.0, Color(1.16, 1.11, 1.01), 0.18, {"stain": 1.0, "footway": 1.0, "desat": 0.8}),
 		"alley": _ground_mat("asphalt_02", 4.0, Color(0.8, 0.78, 0.75), 0.6, {"road": 1.0, "patch_tex": _noise_tex(0.03, 12)}),
 		"sidewalk": _ground_mat("concrete_pavement", 4.5, Color(0.9, 0.89, 0.87), 0.35, {"stain": 1.0, "footway": 1.0, "desat": 0.92}),
-		"esplanade": _ground_mat("herringbone_pavement", 2.5, Color(0.9, 0.9, 0.89), 0.25, {"desat": 0.9}),
+		"esplanade": _ground_mat("herringbone_pavement", 2.5, Color(1.2, 1.18, 1.14), 0.25, {"desat": 0.9}),
 		"kerb": W._std("granite_tile", 1.2, Color(0.9, 0.9, 0.88), 0.7),
 		"gutter": _ground_mat("concrete_floor_02", 2.0, Color(0.5, 0.5, 0.5), 0.3, {"gutter": 1.0, "desat": 0.9}),
 		"kerbstone": _ground_mat("granite_tile", 1.2, Color(0.85, 0.86, 0.88), 0.2, {"kerbstone": 1.0, "desat": 0.6}),
@@ -347,7 +348,8 @@ func build_ground(world) -> void:
 	await W.breathe("ground_polys")
 	W._ground(mb, "pavement", M["asphalt"], 0.04)
 	W._ground(mb, "alley", M["alley"], 0.05)
-	W._ground(mb, "block", M["forecourt"], 0.0, KERB_H - 0.01, M["kerb"])
+	# (a block of open land is one meadow, over its lots and what lies between them)
+	W._ground(mb, "block", null, 0.0, KERB_H - 0.01, M["kerb"], func(poly): return M["meadow"] if _field(poly) else M["forecourt"])
 	await W.breathe("ground_polys")
 	W._ground(mb, "paveland", M["asphalt"], 0.01)     # (the shore road, and what shows between the blocks' pieces of road)
 	W._ground(mb, "esplanade", M["esplanade"], 0.012)
@@ -437,6 +439,7 @@ func build_ground(world) -> void:
 	_piers(mb, M)
 	_lap("piers")
 	await W.breathe("piers")
+	_shore_park(mb, M)
 	_shoreline(mb, M["sand"], M["kerb"], _ground_mat("coast_sand_01", 4.0, Color(0.78, 0.7, 0.58), 0.2))
 	_lap("shore_parks_paths")
 	await W.breathe("shore_parks_paths")
@@ -453,6 +456,103 @@ func build_ground(world) -> void:
 		ground_mis.append(mi)
 	_lap("ground_mesh")
 	await W.breathe("ground_mesh")
+
+
+func _field(poly: Dictionary) -> bool:
+	return not plan.thin.is_empty() and plan.thin_at(W._centroid(W._ring2(poly["r"][0])))
+
+
+# THE SHORE PARK. The promenade is one band of paving all round the town, 12 to 25 m wide inside its rail. Lawns with trees lie
+# along its town side where the town is built, broken where people cross; where it thins out the meadow runs down to the walk.
+var shore_items: Array = []      # [kind, where, yaw, colour, size]
+func _shore_park(mb, M: Dictionary) -> void:
+	var walls := []
+	for poly in P["ground"].get("seawall", []): walls.append(W._ring2(poly["r"][0]))
+	var in_wall := func(q: Vector2) -> bool: return walls.any(func(r): return Geometry2D.is_point_in_polygon(q, r))
+	for poly in P["ground"].get("esplanade", []):
+		if poly["r"].size() < 2: continue
+		var town: PackedVector2Array = W._ccw(W._ring2(poly["r"][1]))
+		var outer: PackedVector2Array = W._ring2(poly["r"][0])
+		# as far as the rail: how wide the walk is
+		var wide := INF
+		var rails: Array = P["points"].get("rail", [])
+		for i in range(0, rails.size(), maxi(1, rails.size() / 40)):
+			var q := Vector2(rails[i][0], rails[i][1])
+			var d := INF
+			for k in town.size(): d = minf(d, q.distance_to(Geometry2D.get_closest_point_to_segment(q, town[k - 1], town[k])))
+			wide = minf(wide, d)
+		if wide == INF:
+			for q in town:
+				for k in outer.size(): wide = minf(wide, q.distance_to(Geometry2D.get_closest_point_to_segment(q, outer[k - 1], outer[k])) * 0.5)
+		if wide < 7.0: continue
+		var ring := town.duplicate()
+		ring.append(town[0])
+		# every 4 m along the ring: the point, the way out to the water
+		var at := []
+		for i in ring.size() - 1:
+			var a := ring[i]; var b := ring[i + 1]
+			var n := maxi(1, roundi(a.distance_to(b) / 4.0))
+			var o := Vector2((b - a).y, -(b - a).x).normalized()
+			var o0 := (o + _way_out(ring, i - 1)).normalized(); var o1 := (o + _way_out(ring, i + 1)).normalized()
+			for k in n:
+				var f := float(k) / n
+				at.append([a.lerp(b, f), o0.lerp(o1, f).normalized() / maxf(0.7, o0.lerp(o1, f).normalized().dot(o))])
+		var i := 0
+		while i < at.size() - 4:
+			var wild: bool = plan.openness(at[i][0]) >= 0.4
+			var n := mini(at.size() - 1 - i, (18 if wild else 9) + int(7.0 * hsh(at[i][0].x, at[i][0].y, 351)))
+			var d0 := 0.9
+			var d1 := wide * (0.72 if wild else 0.56)
+			for k in n:
+				var p: Array = at[i + k]; var q: Array = at[i + k + 1]
+				# round at both ends
+				var e0 := minf(1.0, minf(k, n - k) / 1.5); var e1 := minf(1.0, minf(k + 1, n - k - 1) / 1.5)
+				var mid := (d0 + d1) * 0.5
+				var h0 := (d1 - d0) * 0.5 * sqrt(1.0 - (1.0 - e0) * (1.0 - e0)); var h1 := (d1 - d0) * 0.5 * sqrt(1.0 - (1.0 - e1) * (1.0 - e1))
+				var u0: Vector2 = p[0] + p[1] * (mid - h0); var u1: Vector2 = q[0] + q[1] * (mid - h1)
+				var v0: Vector2 = p[0] + p[1] * (mid + h0); var v1: Vector2 = q[0] + q[1] * (mid + h1)
+				if in_wall.call(v0) or in_wall.call(v1): continue
+				_quad_up(mb, M["meadow"] if wild else M["grass"], u0, u1, v1, v0, 0.075)
+				for e in [[u0, u1], [v0, v1]]:
+					if e[0].distance_to(e[1]) > 0.1: _band(mb, M["granite"] if not wild else M["edging"], e[0], e[1], 0.3 if not wild else 0.1, 0.08)
+				_shore_plants(p[0], p[1], mid, h0, wild, k)
+			i += n + (1 if wild else 2)
+
+
+func _way_out(ring: PackedVector2Array, i: int) -> Vector2:
+	var n := ring.size() - 1
+	var e := ring[posmod(i, n) + 1] - ring[posmod(i, n)]
+	return Vector2(e.y, -e.x).normalized()
+
+
+func _shore_plants(p: Vector2, o: Vector2, mid: float, half: float, wild: bool, k: int) -> void:
+	if half < 1.6: return
+	var h := hsh(p.x, p.y, 352)
+	if wild:
+		var copse := _drift(p, 38.0)
+		for j in 2:
+			var g := hsh(p.x + j * 3.1, p.y, 353)
+			var q := p + o * (mid + (g * 2.0 - 1.0) * (half - 1.0)) + o.orthogonal() * (hsh(p.y, p.x + j, 354) - 0.5) * 3.0
+			if copse > 0.56 and j == 0 and h < 0.62:
+				shore_items.append([["tree_locust_y", "tree_plane_y", "tree_pear_y"][int(g * 2.99)], q, g * TAU, Color(0.95 + 0.1 * g, 1.0, 0.8), 0.85 + 0.4 * h])
+			elif g < 0.5:
+				shore_items.append(["weedbrush", q, g * 9.0, Color(0.16 + 0.1 * g, 0.25 + 0.08 * h, 0.07), 0.8 + 0.7 * h])
+			else:
+				shore_items.append(["weeds_tall", q, g * 9.0, Color(0.3, 0.32, 0.14), 0.9 + 0.5 * h])
+	elif k % 3 == 1:
+		var q := p + o * (mid + (0.35 if k % 2 == 0 else -0.35) * half)
+		shore_items.append(["tree_locust_y" if h < 0.45 else ("tree_plane" if h < 0.72 else "tree_locust"), q, h * 40.0, Color(0.95 + 0.1 * h, 1.0, 0.9), 0.85 + 0.2 * h])
+	elif k % 6 == 3:
+		var q := p + o * (mid + half + 0.9)
+		shore_items.append(["bench", q, _yaw_of(o) - PI * 0.5, Color.WHITE, 1.0])
+
+
+# a slow drift over the ground, 0 to 1: trees gather where it is high, across lot lines
+func _drift(p: Vector2, m: float) -> float:
+	var q := p / m
+	var i := q.floor(); var f := q - i
+	f = f * f * (Vector2(3, 3) - 2.0 * f)
+	return lerpf(lerpf(hsh(i.x, i.y, 361), hsh(i.x + 1, i.y, 361), f.x), lerpf(hsh(i.x, i.y + 1, 361), hsh(i.x + 1, i.y + 1, 361), f.x), f.y)
 
 
 # The park paths, less the fan the generator lays into a hub (a fountain, a square's middle):
@@ -1010,7 +1110,9 @@ func _paint_crossing(mb, M: Dictionary, seen: Dictionary, c: Vector2, t: Vector2
 	# A crossing is restriped as a unit. Weather all its bars together
 	# and let the underlying aggregate break through in paint.gdshader.
 	var fade := 0.18 + 0.64 * hsh(c.x,c.y,37)
-	var count := floori((half_span*2.0)/1.1)
+	# (none on a small street between open lots: a stop line is all there is)
+	var bare: bool = half_span < 4.6 and plan != null and plan.thin_at(c+t*(half_span+9.0)-h*6.0) and plan.thin_at(c-t*(half_span+9.0)-h*6.0)
+	var count := 0 if bare else floori((half_span*2.0)/1.1)
 	for j in count:
 		var q := c + t*(float(j)-0.5*(count-1))*1.1
 		_band(mb,M["white"],q-h*1.5,q+h*1.5,0.5,0.066,fade)
@@ -1237,6 +1339,12 @@ func _lanes(mb, M: Dictionary) -> void:
 			var fc = plan.face(a)
 			if plan.in_plaza(kerb + t * L * 0.5 + nrm * 2.0):
 				continue
+			var thin: bool = plan.thin_at(mid - nrm * 8.0)
+			if thin and swi >= 2.0 and L > 14.0:
+				# open land: grass between the kerb and the walk
+				var g0: float = 5.0 if s0 > 0.0 else 0.0; var g1: float = L - (5.0 if s1 < L else 0.0)
+				var o0 := kerb - nrm * 0.32; var o1 := kerb - nrm * minf(1.7, swi * 0.6)
+				_quad_up(mb, M["meadow"], o0 + t * g0, o0 + t * g1, o1 + t * g1, o1 + t * g0, KERB_H + 0.008)
 			# the way its traffic runs: the kerb on the right
 			var fwd := Vector2(nrm.y, -nrm.x)
 			var ends := _turn(pts, i + 1, false) if fwd.dot(t) > 0.0 else _turn(pts, i, true)
@@ -1258,7 +1366,7 @@ func _lanes(mb, M: Dictionary) -> void:
 				while gs < s1 - 3.0:
 					_bike_glyph(mb, M["white"], kerb + t * gs + nrm * 1.15, Vector2(nrm.y, -nrm.x))
 					gs += 25.0
-			elif road >= 5.25 and s1 - s0 >= 10.0:
+			elif road >= 5.25 and s1 - s0 >= 10.0 and not thin:
 				# A slightly older edge of asphalt outside the resurfaced
 				# travel lanes. Stop short of corners, including the stripe.
 				lane.call(M["alley"], 0.5, 2.45, 0.052)
@@ -1270,7 +1378,7 @@ func _lanes(mb, M: Dictionary) -> void:
 			var med: float = fc.med if fc != null else 0.0
 			var clear := road - reserved - med
 			# which way each lane goes, painted before the stop line of the wider streets
-			if ends and road >= 5.0 and L > 40.0:
+			if ends and road >= 5.0 and L > 40.0 and not thin:
 				if clear >= 5.6:
 					_arrow(mb, M["white"], from_end.call(17.0) + nrm * (reserved + clear * 0.25), fwd, 1)
 					_arrow(mb, M["white"], from_end.call(17.0) + nrm * (reserved + clear * 0.75), fwd, 2)
@@ -1593,7 +1701,14 @@ func _file_door(d: Vector2) -> void:
 			_doors[k].append(d)
 
 
+# what a street between open lots goes without
+var _open_land := false          # the face _faces() is on now is one
+const TOWN_ONLY := ["wirebin", "can", "mailbox", "firealarm", "newsboxes", "ventgrate", "utilitycover", "subway", "planter", "bikerack", "bench", "meter", "infokiosk", "bagpile",
+	"bikedock", "cone", "barrier", "steamstack", "steam", "noparking", "oneway"]
+
 func _put(kind: String, at: Vector3, yaw: float, col := Color.WHITE, s := 1.0) -> void:
+	if _open_land and kind in TOWN_ONLY:
+		return
 	if kind in AT_DOORS and near_door(Vector2(at.x, -at.z)):
 		return
 	if KEEP_CLEAR.has(kind) and _crowded(Vector2(at.x, -at.z)):
@@ -2058,7 +2173,9 @@ func build_furniture(world) -> void:
 		# a third of the plantings are young trees, a size and a level of branching less
 		var young: bool = st[5]
 		_put(st[4] + ("_y" if young else ""), g3(q.x, q.y, KERB_H), st[2], tc, (1.0 if young else 0.85) * clampf(st[1], 0.8, 1.15))
-		_put("treepit", g3(q.x, q.y, KERB_H), _yaw_of(st[3]))
+		if not plan.thin_at(q): _put("treepit", g3(q.x, q.y, KERB_H), _yaw_of(st[3]))
+	for it in shore_items:
+		_put(it[0], g3(it[1].x, it[1].y, 0.07), it[2], it[3], it[4])
 	kit["rail"] = _rail_section()
 	var plume := ArrayMesh.new()
 	var pa := []
@@ -2090,6 +2207,7 @@ func build_furniture(world) -> void:
 	_lap("load_kit_trees")
 	await W.breathe("load_kit_trees")
 	await _faces()
+	_open_land = false
 	_lap("faces")
 	await W.breathe("faces")
 	await _stations()
@@ -2193,6 +2311,7 @@ func _faces() -> void:
 				nrm = -nrm
 				if not on_footway(mid + nrm * swi * 0.5):
 					continue
+			_open_land = plan.thin_at(mid - nrm * 8.0)
 			# is each end a real corner (the face turns), or does the face run on (a curve)?
 			var c0 := _turn(pts, i, true)
 			var c1 := _turn(pts, i + 1, false)
@@ -2367,7 +2486,7 @@ func _faces() -> void:
 				if free and slot % 4 == 2:
 					var mq := kerb + t * s - nrm * 0.45
 					_put("meter", g3(mq.x, mq.y, KERB_H), _yaw_of(-nrm) - PI * 0.5)
-				if free and h < 0.66:
+				if free and h < (0.14 if _open_land else 0.66):
 					var q := kerb + t * mid_s + nrm * (1.1 + 0.12 * hsh(kerb.y, kerb.x + s, 21))
 					# right-hand traffic: a car faces the way its lane runs (the kerb on its right)
 					var fwd := Vector2(nrm.y, -nrm.x)
@@ -3783,6 +3902,8 @@ func _yard(bbl: String) -> Dictionary:
 	var cleared: bool = not d.is_empty() and not d.get("cons",false) and float(d.get("h",1))<=0.0
 	if cleared or (_lot_cls.get(bbl, "") == "land" and d.is_empty()):
 		var g := _vacant_ground(bbl)
+		if not g.is_empty() and not cleared and plan.thin.has(bbl.left(6)):
+			return {"sig": _sig(bbl), "items": _meadow_items(bbl, g), "lawn": [], "parts": [], "paths": _vacant_paths(bbl) if hsh(g[0][0].x, g[0][0].y, 371) < 0.3 else []}
 		if not g.is_empty():
 			# Regrowth, worn gravel, a hardstand or a cleared foundation.
 			var area: float = W._area(W.lot_ring[bbl])
@@ -4020,6 +4141,52 @@ func _vacant_ground(bbl: String) -> Array:
 		if absf(W._area(p)) > 12.0 and not Geometry2D.is_polygon_clockwise(p):
 			out.append(p)
 	return out
+
+
+# Open land at the edge of town: copses that run on over the lot lines, brush at their feet, tall grass between, and along
+# some of the streets a split-rail fence. The grass itself is the block's (build_ground, "meadow").
+func _meadow_items(bbl: String, ground: Array) -> Array:
+	var items := []
+	var z := KERB_H - 0.01
+	var fenced: bool = hsh(float(int(bbl.left(6)) % 9973), 3.0, 372) < 0.45
+	for gp: PackedVector2Array in ground:
+		var lo := gp[0]; var hi := gp[0]
+		for v in gp:
+			lo = lo.min(v); hi = hi.max(v)
+		var x := floorf(lo.x / 7.0) * 7.0
+		while x < hi.x:
+			var y := floorf(lo.y / 7.0) * 7.0
+			while y < hi.y:
+				var a := hsh(x, y, 373); var b := hsh(y, x, 374)
+				var p := Vector2(x + a * 6.0, y + b * 6.0)
+				y += 7.0
+				if not Geometry2D.is_point_in_polygon(p, gp) or _edge_dist(p, gp) < 0.8: continue
+				var copse := _drift(p, 46.0) + (a - 0.5) * 0.16
+				var at := g3(p.x, p.y, z)
+				if copse > 0.57 and _edge_dist(p, gp) > 1.8:
+					var kind: String = ["tree_locust_y", "tree_plane_y", "tree_locust", "tree_pear_y", "tree_plane"][int(b * 4.99)]
+					items.append([kind, Transform3D(Basis(Vector3.UP, a * TAU).scaled(Vector3.ONE * (0.75 + 0.45 * a)), at), Color(0.9 + 0.15 * b, 0.95 + 0.1 * a, 0.78)])
+				elif copse > 0.5 or a < 0.07:
+					for j in 2:
+						var o := Vector2(hsh(p.x, j, 375) - 0.5, hsh(p.y, j, 376) - 0.5) * 3.0
+						if Geometry2D.is_point_in_polygon(p + o, gp):
+							items.append(["weedbrush", Transform3D(Basis(Vector3.UP, b * 9.0 + j).scaled(Vector3.ONE * (0.8 + 0.8 * a)), g3(p.x + o.x, p.y + o.y, z)), Color(0.15 + 0.1 * b, 0.24 + 0.1 * a, 0.06)])
+				elif b < 0.4:
+					items.append(["weeds_tall", Transform3D(Basis(Vector3.UP, a * 9.0).scaled(Vector3.ONE * (0.9 + 0.6 * b)), at), Color(0.3 + 0.1 * a, 0.33, 0.13)])
+			x += 7.0
+		if not fenced: continue
+		for i in gp.size():
+			var a := gp[i]; var b := gp[(i + 1) % gp.size()]
+			var L := a.distance_to(b)
+			if L < 6.0: continue
+			var t := (b - a) / L
+			if not on_footway((a + b) * 0.5 + Vector2(t.y, -t.x) * 0.8): continue
+			var n := int((L - 1.0) / 3.0)
+			for k in n:
+				if hsh(a.x + k, a.y, 377) < 0.1: continue      # (a panel down here and there)
+				var q := a + t * (2.0 + k * 3.0) - Vector2(t.y, -t.x) * 0.45
+				items.append(["splitrail", Transform3D(Basis(Vector3.UP, _yaw_of(t)), g3(q.x, q.y, z)), Color.WHITE])
+	return items
 
 
 func _vacant_items(bbl: String, paths: Array, ground: Array, mode := 1) -> Array:

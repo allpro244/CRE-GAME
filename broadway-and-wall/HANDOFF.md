@@ -21,7 +21,7 @@ Under `engine-rs/src/`:
 
 ### Harnesses
 
-- **A harness in no suite may still need the deleted TypeScript bundle.** Everything in `test/suites.json` starts (`node test/suites-start.mjs`). Before relying on any other, run `grep -lE '\.engine\.mjs|fresh\.mjs|@/engine/' <file>`: a match means it is probably dead.
+- **Every harness in `test/` runs on GitHub**, by `test/suites.json`, a workflow or `null-towns.mjs`. Put a new one in a suite with it; `node test/suites-start.mjs` says if it can start.
 - **`pnpm audit` runs pnpm's own package check.** For the economy audit, run `node tools/econaudit.mjs`.
 - **An old engine build answers silently.** With `RS_TYPED` or `RS_QA` set, harnesses load that directory without checking its age. Unset them, or rebuild after every Rust edit with `node tools/engine-rs.mjs --typed-state <dir>` (add `--qa` for `RS_QA`).
 - **Rust keeps its own copy of the state.** After editing a state object in place, call `E.touched(g)`, or Rust answers from the old copy.

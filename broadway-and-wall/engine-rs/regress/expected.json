@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "6fcdf0f0ccdce8d5",
+  "fnv": "0ac2815a373b460a",
   "month": 1,
   "cash": 2505701,
-  "why": "#2020: competitors' loans are tested while they run, as yours are"
+  "why": "#2021: a job on a building adds no more to its value than it costs, and an owner that must sell asks what it fetches"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "14d2c6ff31423140",
+  "fnv": "0583051ca7df82ba",
   "month": 13,
   "cash": 1856760.0278334427,
-  "why": "#2020: competitors' loans are tested while they run, as yours are"
+  "why": "#2021: a job on a building adds no more to its value than it costs, and an owner that must sell asks what it fetches"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "930adbb0e4092ced",
+  "fnv": "9a95e2847f6ed421",
   "month": 61,
   "cash": 1978057.8807033922,
-  "why": "#2020: competitors' loans are tested while they run, as yours are"
+  "why": "#2021: a job on a building adds no more to its value than it costs, and an owner that must sell asks what it fetches"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "96dfdc13f822db8e",
+  "fnv": "f992b18bd93910bd",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2020: competitors' loans are tested while they run, as yours are"
+  "why": "#2021: a job on a building adds no more to its value than it costs, and an owner that must sell asks what it fetches"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "9787e94d55a5ece8",
+  "fnv": "f9d6c89e86369a7b",
   "month": 240,
   "cash": 137929.68396876563,
-  "why": "#2020: competitors' loans are tested while they run, as yours are"
+  "why": "#2021: a job on a building adds no more to its value than it costs, and an owner that must sell asks what it fetches"
  }
 }

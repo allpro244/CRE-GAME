@@ -7676,30 +7676,32 @@ func _near_prop(m: Mesh) -> Mesh:
 	return out
 
 
-# The same mesh in `budget` triangles at most, by the engine's own simplifier: it keeps the outline, the texture and the shading, where
-# merging corners on a grid left a hydrant 10,000 triangles and dented. null where it finds no such copy.
+# The same mesh in about `budget` triangles, by the engine's own simplifier: it keeps the outline, the texture and the shading, where
+# merging corners on a grid left a hydrant 10,000 triangles and dented. null where that finds nothing much lighter.
 static func _slim(m: Mesh, budget: int) -> Mesh:
 	var all := 0
 	for i in m.get_surface_count(): all += m.surface_get_array_index_len(i) / 3
 	if all == 0: return null
 	var out := ArrayMesh.new()
+	var got := 0
 	for i in m.get_surface_count():
 		var arr := m.surface_get_arrays(i)
 		var im := ImporterMesh.new()
 		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arr)
 		im.generate_lods(60.0, 25.0, [])
-		var want := int(budget * 3.0 * m.surface_get_array_index_len(i) / 3.0 / all)
-		var best := PackedInt32Array()
-		for l in im.get_surface_lod_count(0):
-			var ix := im.get_surface_lod_indices(0, l)
-			if ix.size() <= want and ix.size() > best.size(): best = ix
-		if best.is_empty(): return null
+		var want := budget * float(m.surface_get_array_index_len(i)) / all
+		var best: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		for l in im.get_surface_lod_count(0):      # (each about half of the one before)
+			if best.size() <= want: break
+			best = im.get_surface_lod_indices(0, l)
 		arr[Mesh.ARRAY_INDEX] = best
+		got += best.size() / 3
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		out.surface_set_material(i, m.surface_get_material(i))
-	return out
+	return out if got < all * 0.7 and got < budget * 2 else null
 
 
+# (what a piece is drawn as past PROP_NEAR)
 func _far_prop(m: Mesh) -> Mesh:
 	if m == null:
 		return null

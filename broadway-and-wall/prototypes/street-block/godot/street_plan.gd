@@ -644,3 +644,21 @@ func in_plaza(q: Vector2) -> bool:
 	for it in _plaza_at.get(Vector2i((q / 60.0).floor()), []):
 		if it.box.has_point(q) and Geometry2D.is_point_in_polygon(q, it.ring): return true
 	return false
+
+
+# May nothing drive at q: a plaza, or a median? (loops.gd asks from its worker threads, once file_medians has run)
+var _median_at := {}             # 30 m cell -> medians
+func file_medians() -> void:
+	for m in S.medians:
+		var n := ceili(m[0].distance_to(m[1]) / 15.0) + 1
+		for k in n + 1:
+			var c := Vector2i((m[0].lerp(m[1], float(k) / n) / 30.0).floor())
+			for x in range(c.x - 1, c.x + 2):
+				for y in range(c.y - 1, c.y + 2):
+					if not _median_at.has(Vector2i(x, y)): _median_at[Vector2i(x, y)] = []
+					if not _median_at[Vector2i(x, y)].has(m): _median_at[Vector2i(x, y)].append(m)
+
+func island(q: Vector2) -> bool:
+	for m in _median_at.get(Vector2i((q / 30.0).floor()), []):
+		if q.distance_to(Geometry2D.get_closest_point_to_segment(q, m[0], m[1])) < m[2]: return true
+	return in_plaza(q)

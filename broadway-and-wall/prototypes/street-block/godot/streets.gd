@@ -849,7 +849,7 @@ func _markings(mb, M: Dictionary) -> void:
 			_band(mb, M["avenue"], p.a, p.b, (p.half - 0.55) * 2.0, 0.048)
 		if p.mk == 0:
 			continue
-		if edge.wild.has(p.id):
+		if edge != null and edge.wild.has(p.id):
 			# (a country road: one broken line, if it is a wide one; the town's two lines wait)
 			var held: Dictionary = edge.group((p.a + p.b) * 0.5, p.id)
 			for run in _street_runs(l, p.w, keep_clear):

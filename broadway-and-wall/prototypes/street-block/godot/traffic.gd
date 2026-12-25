@@ -550,10 +550,11 @@ func _kerbs(P: Dictionary) -> void:
 						if side > 0.5 and dd < best and dd < KERB_M:
 							best = dd; bk = it[3]
 			# (a plaza between here and the kerb: the road ends where it begins)
-			# (looked at all along it: one can reach in at an end only, and cars drove over its corner there)
+			# (looked at all along it: one can reach in at an end only, and cars drove over its corner there. It is the road's edge
+			# where no kerb was found, too)
 			for u: float in [0.1, 0.3, 0.5, 0.7, 0.9]:
 				var gap := 3.0
-				while best < INF and gap < best:
+				while gap < (best if best < INF else 8.0):
 					if st.plan.in_plaza(pa.lerp(pb, u) + right * gap):
 						best = gap
 						bk = ""

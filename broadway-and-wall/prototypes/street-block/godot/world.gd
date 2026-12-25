@@ -7657,7 +7657,7 @@ func _props_merged(kind: String, part: Array) -> void:
 		props.append(mmi)
 
 
-const NEAR_BUDGET := 4000       # triangles: a street piece denser than this is simplified even up close
+const NEAR_BUDGET := 4800       # triangles: a street piece denser than this is simplified even up close
 var _near_cache := {}
 
 func _near_prop(m: Mesh) -> Mesh:
@@ -7668,7 +7668,7 @@ func _near_prop(m: Mesh) -> Mesh:
 	if _tris(m) <= NEAR_BUDGET:
 		_near_cache[m] = m
 		return m
-	var out: Mesh = _slim(m, NEAR_BUDGET) if m.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR == 0 else null
+	var out: Mesh = _slim(m, NEAR_BUDGET)
 	if out == null:
 		var sz := m.get_aabb().size
 		out = preload("res://flow.gd").far_mesh(m, maxf(maxf(sz.x, sz.y), sz.z) / 80.0)
@@ -7680,16 +7680,17 @@ func _near_prop(m: Mesh) -> Mesh:
 # merging corners on a grid left a hydrant 10,000 triangles and dented. null where that finds nothing much lighter.
 static func _slim(m: Mesh, budget: int) -> Mesh:
 	var all := 0
-	for i in m.get_surface_count(): all += m.surface_get_array_index_len(i) / 3
+	var each := range(m.get_surface_count()).map(func(i): return _indexed(m.surface_get_arrays(i)))
+	for arr in each: all += arr[Mesh.ARRAY_INDEX].size() / 3
 	if all == 0: return null
 	var out := ArrayMesh.new()
 	var got := 0
 	for i in m.get_surface_count():
-		var arr := m.surface_get_arrays(i)
+		var arr: Array = each[i]
 		var im := ImporterMesh.new()
 		im.add_surface(Mesh.PRIMITIVE_TRIANGLES, arr)
 		im.generate_lods(60.0, 25.0, [])
-		var want := budget * float(m.surface_get_array_index_len(i)) / all
+		var want := budget * float(arr[Mesh.ARRAY_INDEX].size()) / all
 		var best: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
 		for l in im.get_surface_lod_count(0):      # (each about half of the one before)
 			if best.size() <= want: break
@@ -7699,6 +7700,32 @@ static func _slim(m: Mesh, budget: int) -> Mesh:
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		out.surface_set_material(i, m.surface_get_material(i))
 	return out if got < all * 0.7 and got < budget * 2 else null
+
+
+# triangles written out corner by corner (life_meshes.gd's cars) as corners and an index of them: the simplifier needs to know what meets
+static func _indexed(arr: Array) -> Array:
+	if arr[Mesh.ARRAY_INDEX] != null and not arr[Mesh.ARRAY_INDEX].is_empty(): return arr
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var c: PackedColorArray = arr[Mesh.ARRAY_COLOR] if arr[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+	var at := {}
+	var ix := PackedInt32Array()
+	var from := PackedInt32Array()
+	for i in v.size():
+		var k := [Vector3i((v[i] * 1000.0).round()), Vector3i((n[i] * 8.0).round()), c[i].to_rgba32() if not c.is_empty() else 0]
+		if not at.has(k):
+			at[k] = from.size()
+			from.append(i)
+		ix.append(at[k])
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	for a in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV]:
+		if arr[a] == null: continue
+		var to = arr[a].slice(0, from.size())
+		for i in from.size(): to[i] = arr[a][from[i]]
+		out[a] = to
+	out[Mesh.ARRAY_INDEX] = ix
+	return out
 
 
 # (what a piece is drawn as past PROP_NEAR)

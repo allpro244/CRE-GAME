@@ -3141,10 +3141,11 @@ func group_cut(on: bool, late := true) -> void:
 func far_cut(on: bool) -> void:
 	group_cut(on, false)
 	for c in _car_shades:
-		c[0].visibility_range_end = FURN_NEAR if on else TREE_SHADOW
-		for k in 3: c[1][k].visible = on
-		c[1][3].visibility_range_begin = CAR_SHADE if on else TREE_SHADOW
-		c[1][3].visibility_range_end = CAR_MID if on else CAR_GROUP_M
+		c[0].visibility_range_end = CAR_SHADE if on else TREE_SHADOW
+		c[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		c[1][0].visible = on
+		c[1][1].visibility_range_begin = CAR_SHADE if on else TREE_SHADOW
+		c[1][1].visibility_range_end = CAR_MID if on else CAR_GROUP_M
 		c[2].visibility_range_begin = CAR_MID if on else CAR_GROUP_M
 
 
@@ -3380,20 +3381,20 @@ func _batch(kind: String, xs: Array) -> Array:
 					if from > 0.0: light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 					out.append(light)
 			elif far != null and kind in LIFE_CARS:
-				# A parked car is up to 4,000 triangles, drawn again into each of the sun's shadow layers. Whole it is looked at to
-				# CAR_SHADE, and casts to FURN_NEAR (85 m and more). Past that a simplified one stands for it, first in the shadow, then in
-				# the picture, and one simpler still from CAR_SHADE in the shadow and from CAR_MID in the picture: each less than a pixel off.
-				if not _mid.has(kind): _mid[kind] = preload("res://flow.gd").far_mesh(mesh, CAR_MID_CELL)
+				# A parked car is up to 6,000 triangles, and was drawn again with them into each of the sun's shadow layers: a copy made for
+				# it throws the shadow now (flow.gd shade_mesh). Looked at, it is whole to CAR_SHADE, simplified past it, and simpler still
+				# from CAR_MID: each less than a pixel off.
+				if not _mid.has(kind): _mid[kind] = [preload("res://flow.gd").far_mesh(mesh, CAR_MID_CELL), preload("res://flow.gd").shade_mesh(mesh, 700)]
 				var far_mm: MultiMesh = mmi.multimesh
-				var mid_mm: MultiMesh = W._twin(mm, _mid[kind], buf)
-				near_mmi.visibility_range_end = FURN_NEAR
-				mmi.multimesh = mid_mm
+				near_mmi.visibility_range_end = CAR_SHADE
+				near_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mmi.multimesh = W._twin(mm, _mid[kind][0], buf)
 				mmi.visibility_range_begin = CAR_MID
-				var more := []
-				for part in [[mm, FURN_NEAR, CAR_SHADE, false], [far_mm, FURN_NEAR, CAR_SHADE, true], [mid_mm, CAR_SHADE, TREE_SHADOW, true], [far_mm, CAR_SHADE, CAR_MID, false]]:
-					var one := _stand_in(part[0], c, part[1], part[2])
-					if not part[3]: one.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					more.append(one)
+				var shade := _stand_in(W._twin(mm, _mid[kind][1], buf), c, 0.0, TREE_SHADOW)
+				shade.material_override = _shade_mat()
+				var seen := _stand_in(far_mm, c, CAR_SHADE, CAR_MID)
+				seen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				var more := [shade, seen]
 				out.append_array(more)
 				if _cell_now != null: _car_shades.append([near_mmi, more, mmi])
 		else:
@@ -3455,6 +3456,13 @@ func _batch(kind: String, xs: Array) -> Array:
 		ri.visibility_range_end = 1500.0
 		out.append(ri)
 	return out
+
+
+# (a parked car's shadow copy has no surface of its own to speak of: any plain material will do)
+var _plain: StandardMaterial3D
+func _shade_mat() -> StandardMaterial3D:
+	if _plain == null: _plain = StandardMaterial3D.new()
+	return _plain
 
 
 # a light copy that throws the shadow of the whole one drawn in its place

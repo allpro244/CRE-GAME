@@ -422,7 +422,7 @@ pub fn reserve_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Riva
 #[derive(Default)]
 pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: [OnceLock<Places>; 4] }
 #[derive(Default)]
-struct Nums { at: usize, by: [crate::fxhash::FxMap<String, f64>; 7], comps: [crate::fxhash::FxMap<String, CompsRead>; 4] }
+struct Nums { at: usize, by: [crate::fxhash::FxMap<String, f64>; 7], comps: [crate::fxhash::FxMap<String, CompsRead>; 4], cycles: crate::fxhash::FxMap<String, Option<(f64, f64)>>, desks: crate::fxhash::FxMap<String, std::sync::Arc<Vec<f64>>> }
 /// comps_cap_read's answer.
 type CompsRead = Option<(f64, f64, f64)>;
 /// Which number of a firm's a RoomMemo holds: its line's room, its ticket, its reserve, the least and the most its ticket
@@ -481,10 +481,15 @@ fn scope_on(s: &GameState) -> RoomMemoScope {
 fn memo_of(s: &GameState, r: &Rival, what: Kept, f: impl FnOnce() -> f64) -> f64 { memo_in(s, &r.id, |x| &mut x.by[what as usize], f) }
 /// What a party (its id) has seen of a class's comps, remembered as memo_of remembers a firm's number.
 pub(super) fn comps_seen(s: &GameState, id: &str, k: BuiltClass, f: impl FnOnce() -> CompsRead) -> CompsRead { memo_in(s, id, |x| &mut x.comps[k as usize], f) }
-fn memo_in<V: Copy + std::fmt::Debug>(s: &GameState, id: &str, kept: impl Fn(&mut Nums) -> &mut crate::fxhash::FxMap<String, V>, f: impl FnOnce() -> V) -> V {
+/// A class's cap record (beliefs.rs cap_cycle), which every firm's exit cap reads, remembered so too.
+pub(super) fn cycle_seen(s: &GameState, k: &str, f: impl FnOnce() -> Option<(f64, f64)>) -> Option<(f64, f64)> { memo_in(s, k, |x| &mut x.cycles, f) }
+/// What each desk has left for a borrower past the opening (rivaldebt.rs desk_rooms): a firm asks it for every building it
+/// bids on.
+pub(super) fn desks_seen(s: &GameState, id: &str, f: impl FnOnce() -> Vec<f64>) -> std::sync::Arc<Vec<f64>> { memo_in(s, id, |x| &mut x.desks, || f().into()) }
+fn memo_in<V: Clone + std::fmt::Debug>(s: &GameState, id: &str, kept: impl Fn(&mut Nums) -> &mut crate::fxhash::FxMap<String, V>, f: impl FnOnce() -> V) -> V {
     let Some(memo) = lend() else { return f() };
     let at = s as *const GameState as usize;
-    let hit = { let mut x = memo.nums.lock().unwrap(); if x.at == 0 || x.at == at { kept(&mut x).get(id).copied() } else { None } };
+    let hit = { let mut x = memo.nums.lock().unwrap(); if x.at == 0 || x.at == at { kept(&mut x).get(id).cloned() } else { None } };
     if let Some(v) = hit {
         #[cfg(debug_assertions)]
         assert_eq!(format!("{v:?}"), format!("{:?}", f()), "room memo: a number of {id} moved inside the pass");
@@ -493,7 +498,7 @@ fn memo_in<V: Copy + std::fmt::Debug>(s: &GameState, id: &str, kept: impl Fn(&mu
     let v = f();
     let mut x = memo.nums.lock().unwrap();
     if x.at == 0 { x.at = at; }
-    if x.at == at { kept(&mut x).insert(id.to_string(), v); }
+    if x.at == at { kept(&mut x).insert(id.to_string(), v.clone()); }
     v
 }
 /// The books a firm has rows in: s.rivals, s.cityLoans, s.cityPlans and s.cityJobs.

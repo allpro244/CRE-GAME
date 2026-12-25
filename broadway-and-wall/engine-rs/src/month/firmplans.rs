@@ -9,7 +9,7 @@
 //! The TypeScript memoises the comps read on the state and the month; here
 //! it is read afresh (it is pure).
 
-use crate::fmath::{exp, log};
+use crate::fmath::{exp, log, Powers};
 use super::pows::pow;
 use crate::fmt::to_fixed;
 use crate::jsnum::{max, min, round};
@@ -221,8 +221,8 @@ fn solve(st: &Stream, rr: &Rates, years: f64, terminal: &Terminal, o: &PlanOpts)
     let yi = years as usize;
     let g_long = st.g_base + st.b0 * exp(-T::GROWTH_DECAY * years);
     let gap_pv = |rate: f64| {
-        let mut x = 0.0;
-        for j in 1..=(h as usize + 1) { x += (noi[yi + j] - st.stab_pre * gi[yi + j]) / pow(1.0 + rate, j as f64); }
+        let (mut x, up) = (0.0, Powers::of(1.0 + rate));
+        for j in 1..=(h as usize + 1) { x += (noi[yi + j] - st.stab_pre * gi[yi + j]) / up.at(j as f64); }
         x
     };
     let tv = match terminal {
@@ -236,16 +236,17 @@ fn solve(st: &Stream, rr: &Rates, years: f64, terminal: &Terminal, o: &PlanOpts)
     // a signed lease is worth more than the market's rent, at the asset's own rate (plans.ts solve)
     let signed = signed_of(st, rr.r);
     let sums = |r_disc: f64| {
+        let up = Powers::of(1.0 + r_disc);
         let (mut a, mut b, mut k) = (-st.upfront - st.abate + signed, 0.0, 0.0);
         for t in 1..=yi {
             let tf = t as f64;
-            let d = pow(1.0 + r_disc, -tf);
+            let d = up.at(-tf);
             a += (noi[t] - st.lease_cap * gi[t]) * d;
             if tf - 1.0 < st.t_r { b += st.bills * gi[t] * d; } else { a -= st.bills * st.vs * gi[t] * d; }
             b += st.prem * gi[t] * d;
             k += rr.rd * d;
         }
-        let dn = pow(1.0 + r_disc, -years);
+        let dn = up.at(-years);
         (a + tv * dn, b, k + dn)
     };
     let unlev = || { let (a, b, _) = sums(rr.r); a / (1.0 + c + b) };
@@ -1034,8 +1035,8 @@ impl OwnInputs<'_> {
         let (st, c, y) = (&self.st, self.c, self.y);
         let h = gap_years(st, 0.0);
         let (noi, g) = noi_path(st, (h + 1.0) as usize);
-        let mut gap = 0.0;
-        for t in 1..=(h as usize + 1) { gap += (noi[t] - st.stab_pre * g[t]) / pow(1.0 + y, t as f64); }
+        let (mut gap, up) = (0.0, Powers::of(1.0 + y));
+        for t in 1..=(h as usize + 1) { gap += (noi[t] - st.stab_pre * g[t]) / up.at(t as f64); }
         max(0.0, st.stab_pre / max(0.01, c + st.tau) + gap - st.upfront - st.abate + signed_of(st, y) - self.ground)
     }
 }

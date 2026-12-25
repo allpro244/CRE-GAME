@@ -141,9 +141,10 @@ pub fn log_firm(s: &mut GameState, r: &Rival, kind: FirmMove, text: String) {
     if log.len() > 600 { let n = log.len() - 600; log.drain(0..n); }
 }
 /// firmLog.ts milestone: a line in the firm's career, 40 kept (the first always).
-pub fn milestone(s: &GameState, r: &mut Rival, text: String) {
+pub fn milestone(s: &GameState, r: &mut Rival, text: String) { milestone_in(s.month, r, text) }
+fn milestone_in(month: JsNum, r: &mut Rival, text: String) {
     let c = r.career.get_or_insert_with(Vec::new);
-    c.push(RivalCareerItem { m: s.month, text });
+    c.push(RivalCareerItem { m: month, text });
     if c.len() > 40 { c.remove(1); }
 }
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
@@ -250,9 +251,9 @@ pub fn office_and_tax(s: &mut GameState, i: usize, mo: &Month, memo: &mut Street
     let january = m > 0.0 && m % 12.0 == 0.0;
     let tax_month = m > 0.0 && TAX_INSTALLMENT_M.contains(&(m % 12.0));
     if !closes && !january && !tax_month { pay_office(&mut s.rivals[i], ga_mo); return true; }
-    let c = r.clone();
-    let mut r = std::mem::replace(&mut s.rivals[i], c);
     if closes {
+        let c = r.clone();
+        let mut r = std::mem::replace(&mut s.rivals[i], c);
         return_capital(s, &mut r, memo);
         r.failedM = Some(s.month);
         r.endReason = Some(RivalEndReason::WoundUp);
@@ -261,29 +262,32 @@ pub fn office_and_tax(s: &mut GameState, i: usize, mo: &Month, memo: &mut Street
         s.rivals[i] = r;
         return false;
     }
-    pay_office(&mut r, ga_mo);
+    let (month, rate) = (s.month, s.econ.indexRate);
+    let mut peak = None;
+    let r = &mut s.rivals[i];
+    pay_office(r, ga_mo);
     if january {
         r.eqHist.get_or_insert_with(Vec::new).push((JsNum(m / 12.0), JsNum(round(mo.aum - r.debt.0 + r.cash.0))));
         let eq_now = mo.aum - r.debt.0 + r.cash.0;
         if eq_now > 0.0 && eq_now > r.peakEq.map_or(0.0, |v| v.0) * 1.25 {
             if r.peakEq.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) {
                 let n = r.bbls.len();
-                milestone(s, &mut r, format!("A new high: worth {}, {} building{}", super::demand::money(eq_now), n, if n == 1 { "" } else { "s" }));
+                peak = Some(format!("A new high: worth {}, {} building{}", super::demand::money(eq_now), n, if n == 1 { "" } else { "s" }));
             }
             r.peakEq = Some(JsNum(eq_now));
         }
         let h = r.eqHist.as_mut().unwrap();
         if h.len() > 150 { h.remove(0); }
-        r.rateYr = Some(s.econ.indexRate);
+        r.rateYr = Some(rate);
     }
     if tax_month {
-        let quarter = firmbills::rival_taxable(&r, mo.aum, mo.noi, mo.interest, mo.on_deposit, ga_mo) / 4.0;
-        let tax = tax_installment(&mut r, quarter, m % 12.0 == 11.0);
+        let quarter = firmbills::rival_taxable(r, mo.aum, mo.noi, mo.interest, mo.on_deposit, ga_mo) / 4.0;
+        let tax = tax_installment(r, quarter, m % 12.0 == 11.0);
         if tax > 0.0 {
             r.cash = JsNum(r.cash.0 - tax);
             r.taxPaid = Some(JsNum(r.taxPaid.map_or(0.0, |v| v.0) + tax));
         }
     }
-    s.rivals[i] = r;
+    if let Some(text) = peak { milestone_in(month, r, text); }
     true
 }

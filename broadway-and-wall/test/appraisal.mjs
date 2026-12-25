@@ -208,8 +208,7 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
   // The first 48 well-let blocks of flats on the opening tapes (seeds from
   // 12007), bought, then a 10% market shock and a year. Pooled: a flat's rent
   // is its lease's, and one small block's month is one lease or none. Eight
-  // blocks were too few: six lots of eight read 1.3% to 8.3% a month, all 48
-  // read 5.2% (2026-12-25). A year and not a month: no lease in a building you
+  // blocks were too few: six lots of eight read 1.3% to 8.3% a month (2026-12-25). A year and not a month: no lease in a building you
   // have just bought ends in its first month.
   const blocks = [], walk = [], MONTHS = 12;
   for (let seed = 12007; seed < 12007 + 80 && blocks.length < 48; seed++) {
@@ -229,14 +228,20 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
     const shocked = structuredClone(g);
     for (const k of Object.keys(shocked.econ.rentIdx)) { shocked.econ.rentIdx[k] *= 0.9; if (shocked.econ.effRentIdx) shocked.econ.effRentIdx[k] *= 0.9; }
     const noiSpot = mine.map((x) => noi(shocked, x));
-    let next = shocked;
-    const paid = mine.map((x) => shocked.holdings[x.li.bbl].resRentPsf);
+    // The same blocks with the shock and without it, side by side: what the shock opens between the mark and the rent in
+    // place, and how much of that closes each month. Read on the shocked blocks alone it was the standing gap under it that
+    // was measured: with no shock at all these rents sit 7% to 10% under their mark all year (70 blocks, 2026-12-25; TODO.md).
+    let next = shocked, calm = structuredClone(g);
+    const at = (s, x) => { const h = s.holdings[x.li.bbl]; return [E.flatsMarkPsf(x.rec, s.econ, h), h.resRentPsf]; };
+    const apart = (x) => { const [m1, r1] = at(next, x), [m0, r0] = at(calm, x); return [m1 - m0, r1 - r0]; };
+    const was = mine.map((x) => apart(x)[1]);
     for (let m = 0; m < MONTHS; m++) {
       next = E.advanceMonth(next, parcels, bbls, adjacency);
+      calm = E.advanceMonth(calm, parcels, bbls, adjacency);
       mine.forEach((x, i) => {
-        const h = next.holdings[x.li.bbl], open = E.flatsMarkPsf(x.rec, next.econ, h) - paid[i];
-        walk.push([open, h.resRentPsf - paid[i]]);
-        paid[i] = h.resRentPsf;
+        const [mark, rent] = apart(x);
+        walk.push([mark - was[i], rent - was[i]]);
+        was[i] = rent;
       });
     }
     mine.forEach((x, i) => {
@@ -254,12 +259,12 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
   // the mark it walked toward that month.
   const sum = (f) => blocks.reduce((t, b) => t + f(b), 0);
   const res0 = sum((b) => b.res0), gap = walk.reduce((a, [open]) => a + Math.abs(open), 0) / MONTHS;
-  // each month against the gap open that month: the mark itself moves as the market comes back from the cut
+  // each month against the gap the shock had open that month: the mark itself moves as the market comes back from the cut
   const turned = walk.reduce((a, [open, by]) => a + open * by, 0) / walk.reduce((a, [open]) => a + open * open, 0);
   for (const b of blocks) console.log(`    ${b.at}: in-place rent $${b.res0?.toFixed(2)} → $${b.res1?.toFixed(2)} against a $${b.mark.toFixed(2)} mark, NOI ${pc(b.noi1 / b.noi0 - 1)}`);
   ok(blocks.length >= 48 && blocks.every((b) => Math.abs(b.noiSpot / b.noi0 - 1) < 0.005), `${blocks.length} blocks of flats: the shock month itself leaves in-place NOI alone, the roll is the roll`);
   ok(gap > 0.01 * res0 && turned > 0.04 && turned < 0.15,
-    `over ${MONTHS} months ${(100 * turned).toFixed(1)}% of the gap between in-place rents and their mark turned each month (4% to 15%: each lease comes round once a year)`);
+    `over ${MONTHS} months ${(100 * turned).toFixed(1)}% of the gap the shock opened between in-place rents and their mark turned each month (4% to 15%: each lease comes round once a year)`);
 }
 
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASS");

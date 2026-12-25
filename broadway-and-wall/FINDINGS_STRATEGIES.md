@@ -246,7 +246,7 @@ With no construction loan, build and sell ends at $4.95M in place of $6.42M. The
 
 ### The Build desk promises more than you get
 
-Confirmed. In a Town the desk's profit works out at 33% of cost at the middle and the sale brings 14%. In Great City it is 42% and 30%. The desk values the building fully let ("Stabilized value"), and an opening-day sale is empty: these buildings sold for 79% of the desk's figure in a Town and 83% in Great City. Nothing on the desk says so, and main still does not.
+Confirmed. In a Town the desk's profit works out at 33% of cost at the middle and the sale brings 14%. In Great City it is 42% and 30%. The desk values the building fully let ("Stabilized value"), and an opening-day sale is empty: these buildings sold for 79% of the desk's figure in a Town and 83% in Great City. Fixed in #1998: the desk shows both.
 
 ### Lots still beat plain holding
 
@@ -268,7 +268,7 @@ The owner has put changes to low opening rents and high sale prices on hold. For
 | 2 | **Charge for wear once.** Buyers and the appraiser price a worn building both ways, as it stands with its worn rent and no repair bill, and repaired with the bill and the better rent, and use the higher | The main reason holding fails | $1.82 lost per $1 of repairs due, 71 listings. Full buildings booked at a 20% yield | #1990 |
 | 3 | **Tell the owner what is wearing out.** A part past its due date goes on the to-do list with its cost, and closing on a building asks whether to replace parts when due | The setting that decides the result is off and hidden. Main now shows the bill on the buying page (#1978), which does half of this | 74% against 119% of the price after five years, ten seeds of ten | #1990 |
 | 4 | **Book a swapped building at the price paid**, and keep the tax figure for tax | Net worth and the credit line are wrong for up to a year | Section 5 | #1987 |
-| 5 | **Show what the building would sell for on opening day**, beside the let value on the Build desk | A player borrows and builds on a figure they will not get | Town: 33% promised, 14% made | Not yet |
+| 5 | **Show what the building would sell for on opening day**, beside the let value on the Build desk | A player borrows and builds on a figure they will not get | Town: 33% promised, 14% made | #1998 |
 
 ### Fix 1 was tried: it does not get the lots built
 

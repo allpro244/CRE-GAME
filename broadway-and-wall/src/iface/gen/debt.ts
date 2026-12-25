@@ -24,6 +24,7 @@ export const ltv: typeof T.ltv = via("ltv", {"ret":"read","args":["rec","state",
 export const ltvTested: typeof T.ltvTested = via("ltvTested", {"ret":"read","args":["json"],"none":false});
 export const mezzQuote: typeof T.mezzQuote = via("mezzQuote", {"ret":"read","args":["state","parcels","bbl"],"none":{"available":false,"principal":0,"ratePct":0,"points":0,"termM":0,"ltvCombined":0}});
 export const nameLimit: typeof T.nameLimit = via("nameLimit", {"ret":"read","args":["lender"],"none":null});
+export const nextLenderValue: typeof T.nextLenderValue = via("nextLenderValue", {"ret":"read","args":["state","rec","holding","parcels"],"none":0});
 export const onIncome: typeof T.onIncome = via("onIncome", {"ret":"read","args":["json"],"none":false});
 export const payOffDue: typeof T.payOffDue = via("payOffDue", {"ret":"read","args":["json","json","part:indexRate,shortIndex"],"none":{"balance":0,"penalty":0,"due":0}});
 export const payOffLoan: typeof T.payOffLoan = via("payOffLoan", {"ret":"act","args":["state","parcels","bbl"]});

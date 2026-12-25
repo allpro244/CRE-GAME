@@ -1230,3 +1230,46 @@ The same town and settings as the round before (Great City, 14 months played, Ul
 **Left**
 - The shadow passes are still half of the triangles at 450 m, a third of that the middle level of blocks from 380 to 1,000 m.
 - A skyline's draw calls: the older walls (about 3,900 with their trim), 1,200 pieces of ground, 1,150 far blocks. Fewer needs shared materials.
+
+## The streets up close, and roads where the town ends · 25 December 2026
+
+The last two rounds' streets, looked at from the footway. The median's flowers were coloured wedges and its hedge a row of lumps, a bus shelter was six boxes, a kiosk a slab with a blank light. At the edge of town, full crosswalks and signals stood between empty fields. Rookwich (seed 12345, the small town) and Sedgwick Reach (the Great City), 13:00 and 18:30. Drawing only: nothing in `src/citygen`, no lot, price or save, no facade, rooftop or tower.
+
+| Before | After |
+| --- | --- |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/boulevard_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/boulevard_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/boulevard_evening_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/boulevard_evening_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/parts_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/parts_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/edge_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/edge_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/road_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/road_after.jpg) |
+
+The same corner once something is built on it: ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/road_built.jpg)
+
+**What changed**
+- **Twenty parts made again** in `blender/street_kit.py`: the median's bed (a clipped box hedge, bedding flowers in eight colours, a new planting every 60 m, gone in winter) and its hazard board, plaza tables with folding chairs and ribbed umbrellas, bus shelter, bus stop, information kiosk, bike dock, stop, parking and one-way signs with their words on them, planters, tree tubs, benches, newspaper boxes, pay stations, bollards, litter baskets and trash cans. Lit posters have six designs. Signs, kiosks, boxes and pay stations keep out of the tree pits.
+- **Country roads** (`edge_roads.gd`). A street between open land with no building along it has a gravel shoulder over its kerb, meadow over its footway with a path trodden through, and half its trees. It has no crosswalk, signal, arrow, bollard, parked car or bin; a stop sign and a worn line are all a junction gets. 106 of Rookwich's 774 stretches of street. The city's things for it are made all the same and held back: a building on a lot beside it, or a site at work there, and they are laid, 2 ms a frame.
+- **Cars.** None touches a median or a plaza now, in either town (4 places before in the small one, 3 in the Great City), and `check-cars.gd --cars-off-limits` fails at the first. The lanes look for a plaza all along a street, not at its middle only, and a median ends before cars swing round into it. Side streets 7.8 m wide and more have one parked row, on the same side all along, where the two ways still have 5 m: 1,500 more parked cars in the Great City, and as many on the move (3,376 against 3,312). Narrower ones, as all the small town's, have none: two cars could no longer pass.
+- **A month landing.** An older building and a building site can stop between two walls or floors and go on in the next frame (`world.gd _rest`), and the yards and the signs take turns while blocks are rebuilt. `check-cell-rests.gd` builds blocks both ways and compares every corner: 62 blocks and sites, 1,421 rests, no difference.
+
+**Cost.** Great City, 14 months played, Ultra, 1920 by 1080, 13:00, `frame-cost.gd`, picture and shadow together. **Counts from a machine without a graphics card, not frame rates.**
+
+| View | Draw calls before | Now | Triangles before | Now |
+| --- | ---: | ---: | ---: | ---: |
+| The game's camera, 450 m | 5,860 | 5,610 | 25.4M | 25.4M |
+| Street, 35 m | 1,787 | 1,523 | 13.3M | 12.9M |
+| Skyline, 1,400 m | 11,775 | 11,217 | 22.7M | 22.6M |
+| Over a boulevard, 260 m | 4,560 | 3,305 | 19.5M | 15.0M |
+| On the boulevard, 35 m | 1,447 | 1,177 | 10.1M | 7.9M |
+
+What paid for it: a part's plain colours are one surface, not a draw call each (`kitpaint.gdshader`); a light copy of each part stands for it farther off and in every shadow; a fire hydrant had 10,200 triangles and has 2,700; and a parked or driving car's shadow comes from a copy of 700 triangles at most made for it. The visible parked car is Godot's own simplifier's work now, 4,700 triangles where merging corners on a grid had left 6,300 and dents.
+
+| Scripts, eight months landing, two runs, no renderer | Before | Now |
+| --- | ---: | ---: |
+| The worst frame of a month, on average | 14.9 ms | 12.4 ms |
+| Of that the rebuilt blocks, on average | 11.8 ms | 8.3 ms |
+| An ordinary frame | 2.6 ms | 2.4 ms |
+
+**Left**
+- What stands in a month's worst frame now is mostly the page's own messages, 7 to 8 ms of it.
+- The solid tables and chairs outside some shops belong to the building designs (`mason/src/d`), which this round did not touch.
+- Whole ordinary frames were not timed on a graphics card, and nothing was judged in motion.

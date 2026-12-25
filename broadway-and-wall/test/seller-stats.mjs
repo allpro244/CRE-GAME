@@ -55,7 +55,9 @@ function bar(g, li) {
   const under = E.buyListing(g, parcels, li.bbl, "cash", 1, Math.round(b.floor - 1000));
   const win = 1000 * Number((under.msg ?? "").match(/would take \$(\d+)K\./)?.[1] ?? NaN);
   ok("an offer under the floor is refused, and the seller says what it would take", !!under.refused && !under.s.holdings[li.bbl] && win > 0, under.msg ?? under.err);
-  ok("...no less than its floor and the best bid in, and no more than it asks", win >= b.floor && win >= b.top && win <= li.ask, `takes ${win} · floor ${Math.round(b.floor)} · top bid ${Math.round(b.top)} · ask ${li.ask}`);
+  // A firm's offer already standing at the ask has to be beaten by one step of $1,000 (negotiation.rs seller_walk_away).
+  const standing = E.standingTop(g, li.bbl).price;
+  ok("...no less than its floor and the best bid in, and no more than it asks or one step over the offer standing", win >= b.floor && win >= b.top && win <= Math.max(li.ask, standing + 1000), `takes ${win} · floor ${Math.round(b.floor)} · top bid ${Math.round(b.top)} · standing ${standing} · ask ${li.ask}`);
   const again = E.buyListing(under.s, parcels, li.bbl, "cash", 1, win);
   ok("a second number the same month is not taken", !!again.err && !again.s.holdings?.[li.bbl], again.err);
 
@@ -73,10 +75,12 @@ function bar(g, li) {
 }
 
 // --- Report: the least each could go for, as a share of the ask ---
+// The check that a forced sale goes cheaper is on what the building is worth to a willing buyer, not on the ask: an owner
+// nobody forces opens over what it expects and comes down (#2024), so a share of its ask says how high it opened.
 {
   const SEEDS = [550991, 11, 22, 33, 4242];
   const YEARS = Number(process.env.YEARS ?? 30);
-  const rows = { voluntary: [], distressed: [], contested: [] };
+  const rows = { voluntary: [], distressed: [], contested: [], worthV: [], worthD: [] };
   for (const seed of SEEDS) {
     let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
     for (let y = 0; y < YEARS; y++) {
@@ -87,6 +91,8 @@ function bar(g, li) {
           const b = bar(g, li);
           const need = Math.max(b.floor, b.top) / li.ask;
           (li.distress ? rows.distressed : rows.voluntary).push(need);
+          const rec = E.resolveRec(parcels, g, li.bbl);
+          if (rec.class !== "land" && rec.bldgArea > 0 && !li.halfBuilt) (li.distress ? rows.worthD : rows.worthV).push(Math.max(b.floor, b.top) / E.conveyedValue(g, rec, li.bbl, false));
           rows.contested.push(b.top > b.floor ? 1 : 0);
         }
       });
@@ -102,8 +108,8 @@ function bar(g, li) {
   console.log(`  a firm's bid over the seller's floor on ${(share * 100).toFixed(0)}% of listings`);
   ok("sampled listings", rows.voluntary.length >= 50, `n=${rows.voluntary.length}`);
   ok("sampled distressed listings", rows.distressed.length >= 10, `n=${rows.distressed.length}`);
-  ok("distress clears cheaper than voluntary (median)", q(rows.distressed, 0.5) <= q(rows.voluntary, 0.5) + 1e-9,
-    `distressed=${q(rows.distressed, 0.5).toFixed(3)} voluntary=${q(rows.voluntary, 0.5).toFixed(3)}`);
+  ok("distress clears cheaper than voluntary (median)", q(rows.worthD, 0.5) <= q(rows.worthV, 0.5) + 1e-9,
+    `of the building's worth: distressed=${q(rows.worthD, 0.5).toFixed(3)} (${rows.worthD.length}) voluntary=${q(rows.worthV, 0.5).toFixed(3)} (${rows.worthV.length})`);
 }
 
 console.log(`\n${fails === 0 ? "seller-stats pass" : `${fails} seller-stats failure(s)`}`);

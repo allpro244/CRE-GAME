@@ -91,7 +91,7 @@ fn in_repo(file: &str) -> String {
 
 /// Whether a call plays on the town. Not a save being opened or a new game's steps: they come before their town, which
 /// the page loads afresh for them.
-fn plays_on_town(call: &str, a: &str) -> bool { matches!(call, "month_run_held" | "month_run" | "iface_act" | "iface_acts") || call == "iface_call" && a != "prepareSaveForResume" }
+fn plays_on_town(call: &str, a: &str) -> bool { matches!(call, "month_run_held" | "month_run" | "iface_act" | "iface_acts" | "iface_many") || call == "iface_call" && a != "prepareSaveForResume" }
 fn lots() -> Option<usize> { PARCELS.with(|p| p.borrow().as_ref().map(JsMap::len)) }
 
 /// One job on this lane: its answer, or the words for its caller when it panicked ("error: the engine stopped: ...") or

@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { typedDir } from "./rs-engine.mjs";
 
 const bundle = await build({
-  stdin: { contents: 'export * from "@/state/simClient"; export {nativeHeld, nativeLaneTown, nativeRestoreCuts} from "@/state/nativeMonth"; export {sendState, nativeStateText, decodeNativeState} from "@/iface/runtime";', resolveDir: process.cwd() },
+  stdin: { contents: 'export * from "@/state/simClient"; export {nativeHeld, nativeLaneTown, nativeRestoreCuts} from "@/state/nativeMonth"; export {sendState, nativeStateText, decodeNativeState, install, ifaceState} from "@/iface/runtime"; export {resolveRec, inPlace, netWorth, ownedHoldingValue} from "@/iface/gen/value";', resolveDir: process.cwd() },
   alias: { "@": "./src" }, platform: "node", format: "esm", bundle: true, write: false,
   plugins: [{ name: "engine", setup(b) { b.onLoad({ filter: /godot.engineClient\.ts$/ }, () => ({ contents: "export const nativeEngine = globalThis.testEngine, engineLog = () => {};" })); } }],
 });
@@ -20,7 +20,7 @@ const require = createRequire(import.meta.url), file = join(typedDir(), "engine_
 const engine = () => { delete require.cache[require.resolve(file)]; return require(file); };
 const lanes = [0, 1, 2].map(() => ({ E: engine(), runs: 0, tail: Promise.resolve() })), alone = engine();
 const waiting = new Map();
-let dropped = 0, asked = 0, most = 0;
+let dropped = 0, asked = 0, most = 0, foreseen = 0, own = 0;
 const run = (lane, name, a, b, n, read) => {
   const { E } = lanes[lane];
   if (name === "month_run_held") {
@@ -33,7 +33,17 @@ const run = (lane, name, a, b, n, read) => {
   }
   const leave = (over) => { if (over === null) waiting.clear(); else waiting.delete(over); waiting.set(a, E.state_held()); most = Math.max(most, waiting.size); return ""; };
   if (name === "state_lend") return leave(b[0] === "+" ? b.slice(1) : null);
-  if (name === "state_held" && b) { assert.equal(lane, 2); return waiting.get(b) ?? "error: no such state passed"; }
+  if (name === "state_held" && b) { assert.equal(lane, 2); const text = waiting.get(b); return text ? sent(text) : "error: no such state passed"; }
+  if (name === "iface_many") {   // (engine-rs lib.rs: the reads of a state that waits, on a copy of it)
+    assert.ok(lane === 2 || JSON.parse(waiting.get(b) ?? "{}").cutOrder, "only a month that cut lots is asked on lane 1");
+    const text = waiting.get(b);
+    if (!text) return "error: no such state passed";
+    E.state_hold(text);
+    const said = JSON.parse(a).map(([read, args]) => E.iface_call(read, args, true));
+    E.state_release();
+    foreseen += said.length;
+    return said.join("\u0002");
+  }
   if (name === "state_drop") { E.state_release(); return ""; }
   if (name === "pc_free_mb") return "";
   if (name === "state_take") {
@@ -57,7 +67,7 @@ globalThis.testEngine = {
     return said;
   },
 };
-const { primeAhead, dropNativeGuess, monthOffThread, spanOffThread, nativeHeld, nativeLaneTown, nativeRestoreCuts, sendState, nativeStateText, decodeNativeState } =
+const { primeAhead, dropNativeGuess, monthOffThread, spanOffThread, nativeHeld, nativeLaneTown, nativeRestoreCuts, sendState, nativeStateText, decodeNativeState, install, ifaceState, resolveRec, inPlace, netWorth, ownedHoldingValue } =
   await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
 
 // (a decision goes to the engine as what changed, or as the page's whole text, which writes 186.0 as 186)
@@ -77,11 +87,19 @@ function played(state, cap, year) {
     if (i === cap || (year && read("stopAt", rule) !== "null")) return [alone.state_held(), i];
   }
 }
+/** The state's text as the engine sends it, with where its fields stand (state/mod.rs text_with_cuts). */
+const sent = text => {
+  let at = 1;
+  const s = JSON.parse(text), body = JSON.stringify(s), fields = Object.entries(s).map(([k, v]) => { const from = at; at += JSON.stringify(k).length + JSON.stringify(v).length + 2; return [k, from, at - 1]; });
+  return JSON.stringify({ cuts: [], fields }) + "\u0001" + body;
+};
 let game = decodeNativeState(load("conserve-550991-m060.state.json.gz")), busy = false, timer, clicks = 0;
 // (as state/store.ts: whatever is played ahead is dropped but where it goes on from the state on screen, and lane 0
 // takes that state for the screens' reads)
 async function show(next) {
   game = next;
+  ifaceState(game);
+  look();
   dropNativeGuess(game, parcels);
   clearTimeout(timer);
   timer = setTimeout(() => { if (!busy) primeAhead(game, parcels, adjacency, []); }, 100);
@@ -91,6 +109,23 @@ async function show(next) {
     assert.equal(await sendState(next, lane0, was), "");
     nativeHeld.set(next);
   }
+}
+/** The screens draw the state: a list of buildings for sale, and the player's own. The page's engine answers what is not known. */
+function look() {
+  const page = text => { alone.parcels_load(JSON.stringify(parcels)); alone.adjacency_load(JSON.stringify(adjacency)); assert.equal(alone.state_hold(text), ""); };
+  const seen = [["netWorth", [], netWorth(game, parcels)]];
+  for (const l of game.listings.slice(0, 40)) {
+    const rec = resolveRec(parcels, game, l.bbl);
+    if (rec) seen.push(["resolveRec", [l.bbl], rec], ["inPlace", [l.bbl, l.ask], inPlace(rec, game, l.bbl, l.ask)]);
+  }
+  for (const h of Object.values(game.holdings)) seen.push(["ownedHoldingValue", [h.bbl], ownedHoldingValue(game, parcels, h)]);
+  // every figure is the one an engine that holds this state and nothing else gives
+  page(nativeStateText(game));
+  for (const [name, args, got] of seen) assert.deepEqual(JSON.parse(JSON.stringify(got)), JSON.parse(alone.iface_call(name, JSON.stringify(args), true).split("\u0001")[1]), `month ${game.month}: ${name} ${args}`);
+}
+{
+  const E = engine();
+  install({ ...E, iface_call: (...x) => { own++; return E.iface_call(...x); } }, { parcels: () => parcels, adjacency: () => adjacency, cuts: () => game.cutOrder?.length ?? 0 });
 }
 const click = async () => {
   const [want] = played(game, 1);
@@ -138,4 +173,6 @@ assert.ok(most <= 13, "a turn's months and the one on screen wait at most");
 }
 clearTimeout(timer);
 dropNativeGuess();
+assert.ok(foreseen > 30, `${foreseen} reads answered ahead`);
+console.log(`${foreseen} reads answered before their month was on screen, ${own} by the page's engine`);
 console.log(`${clicks} clicks, years and decisions in any order: the same bytes; months played on lane 0: ${lanes[0].runs}, on lane 1: ${lanes[1].runs}, states sent to lane 1 as text: ${texts}`);

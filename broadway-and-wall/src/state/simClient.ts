@@ -93,8 +93,9 @@ async function monthCore(s: GameState, parcels: ParcelTable, bbls: string[], adj
     if (first) r = await finishNativeMonth(first.text, s, parcels, bbls, lane1, 1, first.key).catch(() => null);
     if (line && first && r) {
       text = first.text;
-      line.next(r);
+      // (the page's engine takes the month it has read ahead, before the line has the one after it read)
       adoptInPage(r, text, first.said);
+      line.next(r);
       where = "native-ahead";
     } else {
       if (line) { landing = false; dropNativeGuess(); }

@@ -286,7 +286,7 @@ pub(crate) fn read_out(e: &mut Econ, k: &str, m: f64) -> Option<(f64, f64, f64, 
     Some((face, eff, max(0.0, min(1.0, (1.0 - eff / max(1e-9, face)) / CONC_DEPTH)), sf, n))
 }
 /// filteredReadOut (tenantMarket.ts): the rent read through a Kalman filter on the month's comps.
-fn filtered_read_out(e: &mut Econ, k: &str, m: f64) -> Option<(f64, f64, f64, f64, f64)> {
+pub fn filtered_read_out(e: &mut Econ, k: &str, m: f64) -> Option<(f64, f64, f64, f64, f64)> {
     let face0 = gm(&e.rentIdx, k).unwrap_or(0.0);
     let eff0 = om(&e.effRentIdx, k).unwrap_or(0.0);
     if e.comps.as_ref().and_then(|c| c.get(k)).is_none() || !(face0 > 0.0) || !(eff0 > 0.0) { return read_out(e, k, m); }
@@ -295,12 +295,12 @@ fn filtered_read_out(e: &mut Econ, k: &str, m: f64) -> Option<(f64, f64, f64, f6
         while !list.is_empty() && list[0].m.0 < m - RENT_COMP_WINDOW_M { list.remove(0); }
     }
     let rf = e.rentFilt.get_or_insert_with(JsMap::new);
-    if rf.get(k).is_none() { rf.set(k, EconRentFiltEntry { P: JsNum(RENT_Q), bP: None, lP: None }); }
+    if rf.get(k).is_none() { rf.set(k, EconRentFiltEntry { P: JsNum(RENT_Q), bP: None, lP: None, rgF: None, rgE: None, rgP: None, rgC: None }); }
     let st = rf.get_mut(k).unwrap();
     st.P = JsNum(st.P.0 + RENT_Q);
+    if let Some(p) = st.rgP.as_mut() { p.0 += RENT_Q; }
     let list = e.comps.as_ref().unwrap().get(k).unwrap();
-    let mut obs: Vec<&Comp> = list.iter().filter(|c| c.m.0 == m && !t(c.r)).collect();
-    if obs.is_empty() { obs = list.iter().filter(|c| c.m.0 == m).collect(); }
+    let obs: Vec<&Comp> = list.iter().filter(|c| c.m.0 == m).collect();
     if obs.is_empty() { return None; }
     let ys: Vec<f64> = list.iter().map(|c| log(c.e.0)).collect();
     let my = ys.iter().fold(0.0, |a, b| a + b) / ys.len() as f64;
@@ -309,15 +309,42 @@ fn filtered_read_out(e: &mut Econ, k: &str, m: f64) -> Option<(f64, f64, f64, f6
     // that big leases pay more a foot and that a mean of logs sits under the mean, so every game's first year fell from the one reading to the
     // other: offices 9%, shops 2 to 5% (eight towns). `n`: how many leases of one size the month's signings are worth as evidence; the mean of
     // a few leases reads low by half their spread over that.
-    let feet = obs.iter().fold(0.0, |a, c| a + c.sf.0);
-    let n = max(1.0, feet * feet / max(1.0, obs.iter().fold(0.0, |a, c| a + c.sf.0 * c.sf.0)));
-    let mean = |g: &dyn Fn(&Comp) -> f64| log(obs.iter().fold(0.0, |a, c| a + g(c) * c.sf.0) / max(1.0, feet)) + rv / (2.0 * n);
-    let (y_e, y_f) = (mean(&|c| c.e.0), mean(&|c| c.f.0));
+    //
+    // EVERY LEASE SIGNED IS A DEAL, a renewal as much as a new one. New leases alone are a few of the month's (shops in Great City: 14 against 23
+    // renewals), and not a fair few: with little to choose from they are the long empty shops, let cheap, so asking rents fell by a third in a
+    // year while shops filled and the renewals were struck 40% above them. The Columbia and CompStak rent index (1.1 million US leases) counts
+    // new leases, renewals, extensions and expansions together by their feet, with the kind of deal in its sums
+    // (https://business.columbia.edu/sites/default/files-efs/imce-uploads/svannieuwerburgh/papers/CQR_12012025.pdf). So the filter reads two things
+    // at once: the rent a new lease strikes, and how far over it a renewal is struck, which drifts from month to month as the rent does. A renewal
+    // struck higher than usual moves both, as far as each is in doubt, and the new leases say which it was.
+    let of = |ren: bool| -> Vec<&Comp> { obs.iter().copied().filter(|c| t(c.r) == ren).collect() };
+    let many = |l: &[&Comp]| { let f = l.iter().fold(0.0, |a, c| a + c.sf.0); max(1.0, f * f / max(1.0, l.iter().fold(0.0, |a, c| a + c.sf.0 * c.sf.0))) };
+    let mean = |l: &[&Comp], g: &dyn Fn(&Comp) -> f64| {
+        let f = l.iter().fold(0.0, |a, c| a + c.sf.0);
+        log(l.iter().fold(0.0, |a, c| a + g(c) * c.sf.0) / max(1.0, f)) + rv / (2.0 * many(l))
+    };
+    let (new, ren) = (of(false), of(true));
     let st = e.rentFilt.as_mut().unwrap().get_mut(k).unwrap();
-    let kk = st.P.0 / (st.P.0 + rv / n);
-    st.P = JsNum((1.0 - kk) * st.P.0);
-    let face = exp(log(face0) + kk * (y_f - log(face0)));
-    let eff = exp(log(eff0) + kk * (y_e - log(eff0)));
+    // (before any renewal was read the gap may be as wide as one lease stands from another)
+    let (mut pg, mut pc) = (o(st.rgP, rv), o(st.rgC, 0.0));
+    let (mut lf, mut le, mut gf, mut ge) = (log(face0), log(eff0), o(st.rgF, 0.0), o(st.rgE, 0.0));
+    if !new.is_empty() {
+        let s = st.P.0 + rv / many(&new);
+        let (k1, k2) = (st.P.0 / s, pc / s);
+        let (df, de) = (mean(&new, &|c| c.f.0) - lf, mean(&new, &|c| c.e.0) - le);
+        lf += k1 * df; gf += k2 * df; le += k1 * de; ge += k2 * de;
+        pg -= k2 * pc; pc -= k1 * pc; st.P = JsNum((1.0 - k1) * st.P.0);
+    }
+    if !ren.is_empty() {
+        let (a, b) = (st.P.0 + pc, pc + pg);
+        let s = a + b + rv / many(&ren);
+        let (k1, k2) = (a / s, b / s);
+        let (df, de) = (mean(&ren, &|c| c.f.0) - lf - gf, mean(&ren, &|c| c.e.0) - le - ge);
+        lf += k1 * df; gf += k2 * df; le += k1 * de; ge += k2 * de;
+        st.P = JsNum(st.P.0 - k1 * a); pg -= k2 * b; pc -= k1 * b;
+    }
+    (st.rgF, st.rgE, st.rgP, st.rgC) = (Some(JsNum(gf)), Some(JsNum(ge)), Some(JsNum(pg)), Some(JsNum(pc)));
+    let (face, eff) = (exp(lf), exp(le));
     let list = e.comps.as_ref().unwrap().get(k).unwrap();
     let mut sf = 0.0;
     for c in list { sf += c.sf.0; }

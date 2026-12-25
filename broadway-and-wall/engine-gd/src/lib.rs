@@ -148,6 +148,7 @@ fn run(j: &Job) -> String {
         "iface_call" => engine_rs::iface_call(&j.a, &j.b, j.read),
         "iface_act" => engine_rs::iface_act(&j.a, &j.b),
         "iface_acts" => engine_rs::iface_acts(&j.a, &j.b),
+        "iface_many" => engine_rs::iface_many(&j.a, &j.b),
         "month_run_held" => engine_rs::month_run_held(&j.a, j.n),
         "month_run" => engine_rs::month_run(&j.a, &j.b, j.n),
         "month_drop" => String::new(),   // (submit_raw has done it)

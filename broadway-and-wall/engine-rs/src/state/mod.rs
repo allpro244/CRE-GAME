@@ -83,7 +83,8 @@ thread_local! { static STRICT: std::cell::Cell<bool> = const { std::cell::Cell::
 pub fn cut<T: Serialize, S: Serializer>(v: &T, s: S) -> Result<S::Ok, S::Error> { if CUT.get() { s.serialize_str(CUT_MARK) } else { v.serialize(s) } }
 thread_local! { static CUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 const CUT_MARK: &str = "\u{1}cut";
-/// THE STATE'S TEXT WITH ITS BIG FIELDS MARKED OFF: `{"cuts":[[key, .., from, to], ..]}`, U+0001, and the state as JSON,
+/// THE STATE'S TEXT WITH ITS BIG FIELDS MARKED OFF: `{"cuts":[[key, .., from, to], ..], "fields":[[key, from, to], ..]}`
+/// (`fields`: where each field of the state stands, from its key on), U+0001, and the state as JSON,
 /// its letters outside ASCII as \uXXXX so that a place in it is the same number here and in the page. The household
 /// register's columns, the firms' ledger and the street's rolls are three quarters of the text and few screens read
 /// them: the page reads each when one does (src/iface/runtime.ts decodeNativeState). They are written over the cores,
@@ -96,15 +97,26 @@ pub fn text_with_cuts(s: &types::GameState) -> Result<String, String> {
         ("\"econ\",\"streetRolls\"", Box::new(|| serde_json::to_string(&s.econ.streetRolls))),
         ("\"econ\",\"flatRolls\"", Box::new(|| serde_json::to_string(&s.econ.flatRolls))),
     ];
+    let starts: std::sync::Mutex<Vec<(&'static str, usize)>> = Default::default();
     let mut texts = crate::month::lanes::each(big.len() + 1, 1, |i| {
         if i > 0 { return big[i - 1].1().map(plain_text); }
         struct Whole;
         impl Drop for Whole { fn drop(&mut self) { CUT.set(false); } }
         let _whole = Whole;
         CUT.set(true);
-        serde_json::to_string(s).map(plain_text)
+        let mut from = 1;
+        let mut rest = String::from("{");
+        for (k, v) in patch::every_field(s)? {
+            if rest.len() > 1 { rest.push(','); from += 1; }
+            rest.push('"'); rest.push_str(k); rest.push_str("\":"); rest.push_str(&plain_text(v));
+            starts.lock().unwrap().push((k, from));
+            from = rest.len();
+        }
+        rest.push('}');
+        Ok(rest)
     }).into_iter().collect::<serde_json::Result<Vec<String>>>().map_err(said)?;
     let rest = texts.remove(0);
+    let starts = starts.into_inner().unwrap();
     // the marks in the rest's order, each with the field its key names
     let mark = serde_json::to_string(CUT_MARK).map_err(said)?;
     let mut at: Vec<(usize, usize)> = Vec::new();
@@ -116,7 +128,12 @@ pub fn text_with_cuts(s: &types::GameState) -> Result<String, String> {
     if at.len() != given { debug_assert!(false, "{} big fields marked of {given}", at.len()); return serde_json::to_string(s).map_err(said); }
     let mut out = String::with_capacity(rest.len() + texts.iter().map(String::len).sum::<usize>());
     let (mut cuts, mut last) = (String::new(), 0);
+    // where each field starts, once the big ones before it are written out
+    let (mut fields, mut next, mut grown) = (Vec::with_capacity(starts.len()), starts.iter().peekable(), 0);
+    let mut upto = |to: usize, grown: usize| while let Some((k, f)) = next.next_if(|(_, f)| *f <= to) { fields.push((*k, f + grown)); };
     for (from, i) in at {
+        upto(from, grown);
+        grown += texts[i].len() - mark.len();
         out.push_str(&rest[last..from]);
         let a = out.len();
         out.push_str(&texts[i]);
@@ -124,7 +141,10 @@ pub fn text_with_cuts(s: &types::GameState) -> Result<String, String> {
         last = from + mark.len();
     }
     out.push_str(&rest[last..]);
-    Ok(format!("{{\"cuts\":[{cuts}]}}\u{1}{out}"))
+    upto(rest.len(), grown);
+    let ends = fields.iter().skip(1).map(|x| x.1 - 1).chain([out.len() - 1]);
+    let fields: Vec<String> = fields.iter().zip(ends).map(|((k, a), b)| format!("[\"{k}\",{a},{b}]")).collect();
+    Ok(format!("{{\"cuts\":[{cuts}],\"fields\":[{}]}}\u{1}{out}", fields.join(",")))
 }
 /// JSON with every letter outside ASCII (always inside its strings) as \uXXXX.
 fn plain_text(t: String) -> String {

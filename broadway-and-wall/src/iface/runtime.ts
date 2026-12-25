@@ -70,6 +70,10 @@ export interface IfaceEngine {
   state_hold(json: string): string;
   /** `state_hold` of a state with a mark where each big field stands (`marked`); an engine built before it has none. */
   state_hold_marked?(json: string): string;
+  /** The state after the one held, put together a piece at a time beside it (month/mod.rs NEXT), then held in its place. */
+  state_next?(patch: string): string;
+  state_next_take?(): string;
+  state_next_drop?(): void;
   /** The held state moved on by the fields that changed (engine-rs state/patch.rs); a build before it has none. */
   state_patch?(patch: string): string;
   state_held(): string;
@@ -165,6 +169,25 @@ let readMemo = new Map<string, string>();
  * still answers on it (state/store.ts keepLastMonth asks what the comparisons need before the month closes).
  */
 const pastMemo = new WeakMap<GameState, Map<string, string>>();
+/**
+ * WHAT THE SCREENS ASK OF THE STATE ON SCREEN, by the keys above. The page they stand on asks the same of the month after
+ * it as that lands, some hundreds to some thousands of reads inside the click: so the engine is asked first, off the page's
+ * thread, while the player reads (state/nativeMonth.ts MonthsAhead `foresee`). `asksMoved` is told when there are more.
+ */
+let asks = new Set<string>();
+let asksOf: GameState | null = null, asksMoved: (() => void) | null = null, asksDue = false;
+function noteAsk(s: GameState, key: string): void {
+  if (s !== asksOf) { if (s !== current) return; asksOf = s; asks = new Set(); }
+  if (asks.has(key)) return;
+  asks.add(key);
+  if (asksDue || !asksMoved) return;
+  asksDue = true;
+  setTimeout(() => { asksDue = false; asksMoved?.(); }, ASKS_MS);
+}
+/** [K] ms the screens have to ask all they ask, once one of them starts. */
+const ASKS_MS = 250;
+export const asksNow = (s: GameState): ReadonlySet<string> => (s === asksOf ? asks : new Set());
+export const onAsks = (f: (() => void) | null): void => { asksMoved = f; };
 function setHeld(s: GameState | null): void {
   // a state held again keeps what it answered (the month's own answers land on the page a moment before the store
   // moves to it: a read in between goes back to the month on screen)
@@ -195,6 +218,7 @@ let current: GameState | null = null;
 
 /** The Rust engine (the typed build) and the town it answers on. */
 export function install(rs: IfaceEngine | null, t: IfaceTown | null = null): void {
+  dropReady();
   engine = rs; town = t; townAt = null; adopted = null; setHeld(null);
 }
 /**
@@ -206,6 +230,15 @@ export function install(rs: IfaceEngine | null, t: IfaceTown | null = null): voi
  */
 export function ifaceAdopt(s: GameState, text: string, said?: ReadonlyMap<string, string>): boolean {
   if (!engine || !townReady()) return false;
+  if (ready?.text === text && ready.state === s && ready.held && !engine.state_next_take!()) {
+    adopted = { n: ready.held, s };
+    (globalThis as { bwBigField?: typeof bigField }).bwBigField = bigField;
+    ready = null;
+    setHeld(s);
+    for (const [k, v] of said ?? []) readMemo.set(k, v);
+    return true;
+  }
+  dropReady();
   const { cuts, body } = wire(text), small = engine.state_hold_marked && cuts.length ? marked(s, cuts, body) : null;
   // (an engine that will not take the marks is given the whole text, as one without them is)
   const r = small === null || engine.state_hold_marked!(small) ? engine.state_hold(body) : "";
@@ -503,12 +536,14 @@ export function landed(s: GameState): GameState {
 // (including an edited copy or a loaded save) must serialize its own fields.
 let snapshot = new WeakMap<GameState, string>();
 
-/** The marks of a state's big fields as the engine sent them ([key, .., from, to]; engine-rs state/mod.rs text_with_cuts), and the state's own text. */
+/** The marks of a state's big fields as the engine sent them ([key, .., from, to]; engine-rs state/mod.rs text_with_cuts), and the state's own text.
+ *  `fields`: where each field of the state stands, from its key on. */
 type Mark = (string | number)[];
-function wire(text: string): { cuts: Mark[]; body: string } {
+type Wire = { cuts: Mark[]; fields?: [string, number, number][]; body: string };
+function wire(text: string): Wire {
   if (!text.startsWith('{"cuts":')) return { cuts: [], body: text };
   const at = text.indexOf("\u0001");
-  return { cuts: (JSON.parse(text.slice(0, at)) as { cuts: Mark[] }).cuts, body: text.slice(at + 1) };
+  return { ...JSON.parse(text.slice(0, at)) as Omit<Wire, "body">, body: text.slice(at + 1) };
 }
 /** The newest state's big fields, to be read once the page is idle (`dropStateText`). `own` gives one that has to wait
  *  longer its own piece of the text, so the whole can go. */
@@ -516,14 +551,14 @@ let unread: { read: () => void; own: () => void }[] = [];
 /** The reader of a big field nobody has read yet, and the text it would read. */
 type Unread = (() => unknown) & { text?: () => string };
 /** `o[key]` read from its piece of the text the first time anything reads it (a copy, a save and a screen alike), then plain. */
-function later(o: Record<string, unknown>, key: string, text: string, from: number, to: number): void {
+function later(o: Record<string, unknown>, key: string, text: string, from: number, to: number, into: typeof unread = unread): void {
   let whole: string | null = text, piece = "";
   const set = (value: unknown) => { whole = null; piece = ""; Object.defineProperty(o, key, { value, writable: true, enumerable: true, configurable: true }); };
   const get: Unread = () => { const v = parseEngineJson(whole === null ? piece : whole.slice(from, to)); set(v); return v; };
   get.text = () => (whole === null ? piece : whole.slice(from, to));
   Object.defineProperty(o, key, { get, set, enumerable: true, configurable: true });
   // a slice keeps the text it is of; joined to a space and looked into, it is written out as a string of its own
-  unread.push({ read: () => { void o[key]; }, own: () => { if (whole !== null) { piece = " " + whole.slice(from, to); piece.charCodeAt(1); whole = null; } } });
+  into.push({ read: () => { void o[key]; }, own: () => { if (whole !== null) { piece = " " + whole.slice(from, to); piece.charCodeAt(1); whole = null; } } });
 }
 /** `o[key]` to hold against another's: one nobody has read yet is not read for it (it is no other state's value: a copy reads it). */
 function fieldOf(o: Record<string, unknown>, key: string): unknown {
@@ -538,6 +573,7 @@ function ownPieces(): void { for (const f of unread) f.own(); unread = []; }
  * when something first reads it, so a month's click does not wait for them.
  */
 export function decodeNativeState(sent: string): GameState {
+  if (ready?.text === sent) { const s = landReady(); if (s) return s; }
   const { cuts, body: text } = wire(sent);
   ownPieces();
   let rest = "", from = 0;
@@ -548,13 +584,97 @@ export function decodeNativeState(sent: string): GameState {
     later(keys.reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], state) as Record<string, unknown>, key, text, a, b);
   }
   snapshot = new WeakMap();
+  keepText(state, text, !text.includes("\\u0000"));
+  return landed(state);
+}
+
+/**
+ * THE NEXT MONTH READ BEFORE IT IS PLAYED. The text of the month after the one on screen is here a second after it, and
+ * waits for a click. Reading it (10 to 15 MB beside the big fields: the page's parse and its engine's) was most of what
+ * the click took, so it is read while the page is idle, a few fields to a turn, into a state nobody sees; the engine
+ * puts its own together beside the one it holds. A click that comes meanwhile reads what is left. Nothing of the
+ * state on screen is touched until the month lands (`decodeNativeState`, `ifaceAdopt`), and a month that is not to be is
+ * dropped whole (`dropReady`).
+ */
+interface Ready {
+  text: string; body: string;
+  state: GameState | null;
+  /** the page's engine has all of it, under this hold (0: it has not, and is given the text as ever) */
+  held: number;
+  unread: typeof unread;
+  plain: boolean;
+  /** One turn's reading; true once there is no more. */
+  read: () => boolean;
+}
+let ready: Ready | null = null;
+/** [K] Letters read in one turn: 4 to 8 ms on the page and in its engine (one field may be longer). */
+const TURN = 300_000;
+export function dropReady(): void {
+  if (!ready) return;
+  ready = null;
+  engine?.state_next_drop?.();
+}
+/** Starts reading `text`, the next month's as the engine sent it. Nothing where the engine did not say where its fields stand. */
+export function readReady(text: string): void {
+  if (ready?.text === text) return;
+  dropReady();
+  const { cuts, fields, body } = wire(text);
+  if (!fields?.length) return;
+  const state: Record<string, unknown> = {}, keys = JSON.stringify(fields.map((f) => f[0])), hold = ++holds;
+  let i = 0, inEngine = !!engine?.state_next && !!heldObj && cuts.length > 0;
+  const mine: Ready = {
+    text, body, state: null, held: 0, unread: [], plain: true,
+    read: () => {
+      if (i < fields.length) {
+        const from = fields[i][1], had = i;
+        while (i < fields.length && (i === had || fields[i][2] - from <= TURN)) i++;
+        const to = fields[i - 1][2], within = cuts.filter((c) => (c.at(-2) as number) >= from && (c.at(-1) as number) <= to);
+        const piece = (put: (c: Mark) => string) => {
+          let out = "", at = from;
+          for (const c of within) { out += body.slice(at, c.at(-2) as number) + put(c); at = c.at(-1) as number; }
+          return `{${out}${body.slice(at, to)}}`;
+        };
+        Object.assign(state, parseEngineJson(piece(() => "null")));
+        for (const c of within) {
+          const [a, b] = c.slice(-2) as [number, number], path = c.slice(0, -2) as string[], key = path.pop()!;
+          later(path.reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], state) as Record<string, unknown>, key, body, a, b, mine.unread);
+        }
+        if (inEngine) inEngine = !engine!.state_next!(`{"keys":${keys},"set":${piece((c) => JSON.stringify(`\u0001later:${hold}:${c.slice(0, -2).join(".")}`))}}`);
+        return false;
+      }
+      mine.plain = !body.includes("\\u0000");
+      mine.state = state as unknown as GameState;
+      mine.held = inEngine ? hold : 0;
+      if (!inEngine) engine?.state_next_drop?.();
+      return true;
+    },
+  };
+  ready = mine;
+  const turn = () => {
+    if (ready !== mine || mine.state) return;
+    try { if (!mine.read()) idle(turn); } catch { if (ready === mine) dropReady(); }
+  };
+  idle(turn);
+}
+const idle = (f: () => void) => { if (typeof requestIdleCallback === "function") requestIdleCallback(f, { timeout: 1000 }); else setTimeout(f); };
+/** The state read so, what was left of it read now, as `decodeNativeState` gives it; null where it could not be read. */
+function landReady(): GameState | null {
+  const r = ready!;
+  try { while (!r.state) r.read(); } catch { dropReady(); return null; }
+  ownPieces();
+  unread = r.unread;
+  snapshot = new WeakMap();
+  keepText(r.state!, r.body, r.plain);
+  return landed(r.state!);
+}
+/** `text` is what `state` was read from, and what it would be written as. */
+function keepText(state: GameState, text: string, plain: boolean): void {
   // An owner clock of null becomes Infinity, which serializes back to null.
   // Other legacy fixups can change the wire representation. Re-encode those.
-  if (!text.includes("\\u0000") && !state.rivals?.some(r => "coldHolders" in r)
+  if (plain && !state.rivals?.some(r => "coldHolders" in r)
       && !Object.values(state.negs ?? {}).some(n => n.clock === "owner" && n.T === undefined)) {
     snapshot.set(state, text);
   }
-  return landed(state);
 }
 
 export function nativeStateText(state: GameState): string {
@@ -701,6 +821,7 @@ function rustAnswer(name: string, spec: Spec, a: unknown[], c: Count): Answer {
   if (typeof args === "string") return { why: args };
   const argText = argTextOf(args);
   const key = spec.ret === "read" ? `${name}\u0001${argText}` : null;
+  if (key !== null && !(args as Over).over) noteAsk(s, key);
   if (s !== heldObj && key !== null) {
     const past = pastMemo.get(s)?.get(key);
     if (past !== undefined) { c.memo++; return { v: readValue(name, spec, past.split("\u0001")[1], a, s, c) }; }

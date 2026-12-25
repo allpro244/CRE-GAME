@@ -237,18 +237,24 @@ impl Picked {
 }
 /// Hands `s`'s fields over one at a time: only those named are written out, and `INNER` in its turn (`within`).
 fn pick<T: Serialize>(s: &T, fields: &[&'static str], within: Option<&[&'static str]>) -> Result<Picked, serde_json::Error> {
-    let mut p = Pick { fields, within, out: Picked::default() };
+    let mut p = Pick { fields: Some(fields), within, out: Picked::default() };
     s.serialize(&mut p)?;
     Ok(p.out)
 }
-struct Pick<'a> { fields: &'a [&'static str], within: Option<&'a [&'static str]>, out: Picked }
+struct Pick<'a> { fields: Option<&'a [&'static str]>, within: Option<&'a [&'static str]>, out: Picked }
+/// Every field a state has, in its order, with its JSON.
+pub fn every_field(s: &GameState) -> Result<Vec<(&'static str, String)>, serde_json::Error> {
+    let mut p = Pick { fields: None, within: None, out: Picked::default() };
+    s.serialize(&mut p)?;
+    Ok(p.out.got)
+}
 type Never = serde::ser::Impossible<(), serde_json::Error>;
 impl serde::ser::SerializeStruct for &mut Pick<'_> {
     type Ok = ();
     type Error = serde_json::Error;
     fn serialize_field<T: ?Sized + Serialize>(&mut self, key: &'static str, v: &T) -> Result<(), Self::Error> {
         self.out.keys.push(key);
-        if !self.fields.contains(&key) { return Ok(()); }
+        if self.fields.is_some_and(|f| !f.contains(&key)) { return Ok(()); }
         match self.within {
             Some(fields) if key == INNER => self.out.inner = Some(Box::new(pick(&v, fields, None)?)),
             _ => self.out.got.push((key, serde_json::to_string(v)?)),

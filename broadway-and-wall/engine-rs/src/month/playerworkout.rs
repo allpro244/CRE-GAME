@@ -375,11 +375,17 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
                     wm.decideM = JsNum(month + 1.0);
                     (wm.servicedMs.unwrap().0, wm.cause)
                 };
-                if missed { let pmt = ln(s).monthlyPmt.0; pl::pay_past_due(file_loan_mut(s, bbl, junior), pmt); }
+                if missed {
+                    let pmt = ln(s).monthlyPmt.0;
+                    pl::pay_past_due(file_loan_mut(s, bbl, junior), pmt);
+                    if !junior { signing::recast_payment(file_loan_mut(s, bbl, junior), month); }
+                }
                 file_loan_mut(s, bbl, junior).arrearsMs = Some(JsNum(0.0));
                 if served >= 12.0 && cause != WorkoutCause::Balloon {
-                    // (what he was behind stays in the balance, and is no longer due at once)
-                    file_loan_mut(s, bbl, junior).pastDue = None;
+                    // what he was behind is no longer due at once: it is part of the loan from here, as an extension's fee is
+                    let ln = file_loan_mut(s, bbl, junior);
+                    ln.pastDue = None;
+                    ln.principal = JsNum(max(ln.principal.0, ln.balance.0));
                     drop_file(s, bbl);
                     bump_lender_rel(s, &lender, 6.0);
                     news(s, NewsItemKind::Deal, format!("{lender} closed the default file on {addr} after a year of on-time payments."));

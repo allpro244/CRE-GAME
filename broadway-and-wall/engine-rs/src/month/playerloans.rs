@@ -424,8 +424,11 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
     let room = signing::lease_up_room(s.holdings.get(bbl));
     let short = gap > 0.0 && gap > room && s.cash.0 < 0.0 && cr::fundable_on(s, dv, p, snap, true, bbl) < gap - room;
     // a payment that is missed is not taken: it is owed (it used to leave the account anyway, and be asked for again)
+    let before = loan_of(s, bbl).balance.0;
     let current = if short { miss_payment(loan_mut(s, bbl), l.monthlyPmt.0); cash_out = 0.0; false }
         else { catch_up(s, dv, p, snap, bbl, &addr, false, max(0.0, gap - room)) };
+    // the next payment is on the balance as it now stands
+    if loan_of(s, bbl).balance.0 != before { signing::recast_payment(loan_mut(s, bbl), q); }
     let arrears = {
         let lm = loan_mut(s, bbl);
         lm.arrearsMs = Some(JsNum(if short { or(lm.arrearsMs, 0.0) + 1.0 } else if current { 0.0 } else { or(lm.arrearsMs, 0.0) }));

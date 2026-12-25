@@ -364,8 +364,13 @@ export function checkInvariants(E, s, parcels, prev) {
                 bad("loan", at, `balance ${l.balance}`);
             if (!fin(l.principal) || l.principal <= 0)
                 bad("loan", at, `original principal ${l.principal}`);
-            if (l.balance > l.principal + 1)
-                bad("loan", at, `balance ${Math.round(l.balance)} exceeds original principal ${Math.round(l.principal)}`);
+            // The payments that were missed are owed on top of what was lent, and are all that may be (playerloans.rs
+            // miss_payment writes them on the balance and on pastDue together).
+            const behind = l.pastDue ?? 0;
+            if (!fin(behind) || behind < 0 || behind > l.balance + 1)
+                bad("loan", at, `past due ${l.pastDue} on a balance of ${Math.round(l.balance)}`);
+            if (l.balance - behind > l.principal + 1)
+                bad("loan", at, `balance ${Math.round(l.balance)}, ${Math.round(behind)} of it past due, exceeds original principal ${Math.round(l.principal)}`);
             if (!fin(l.ratePct) || l.ratePct < 0 || l.ratePct > 60)
                 bad("loan", at, `coupon ${l.ratePct}%`);
             if (!fin(l.monthlyPmt) || l.monthlyPmt < 0)

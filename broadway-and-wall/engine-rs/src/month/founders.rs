@@ -180,6 +180,18 @@ fn new_rival(s: &GameState, name: &str, founder: &str, prof: BuilderProf, row: &
     if let Some(b) = site { v["foundingSite"] = serde_json::json!(b); }
     serde_json::from_value(v).unwrap()
 }
+/// A new firm on the street, with its building team and its record from the month it opens: opened later, its first
+/// results were lost.
+fn open_firm(s: &mut GameState, r: Rival) -> usize {
+    s.rivals.push(r);
+    let i = s.rivals.len() - 1;
+    super::transfer::size_dev_team(s, i);
+    let mut r = s.rivals[i].clone();
+    let nav = super::rivalbook::nav_of(&r);
+    super::rivalbook::open_record(s, &mut r, nav, false);
+    s.rivals[i] = r;
+    i
+}
 /// dev.ts foundBuilderFirm: a founder's firm on the street, its kind of money, what it raised, the site it set up for.
 fn found_builder_firm(s: &mut GameState, row: &str, raised: f64, site: &str) -> usize {
     let n = s.nextBuilderId.map_or(1.0, |v| v.0);
@@ -189,10 +201,7 @@ fn found_builder_firm(s: &mut GameState, row: &str, raised: f64, site: &str) -> 
     let career = format!("Founded by {founder}, a local {}, on {} raised from local and family money",
         if holds { "developer that holds what it builds" } else { "builder that sells what it builds" }, super::demand::money(raised));
     let r = new_rival(s, &name, &founder, builder_prof_of(row), row, raised, fixed(ltv_row(row)[1], 2), Some(site), &career);
-    s.rivals.push(r);
-    let i = s.rivals.len() - 1;
-    super::transfer::size_dev_team(s, i);
-    i
+    open_firm(s, r)
 }
 /// dev.ts newBuilderFirm: an old register's builder becomes a firm, its own habits and its free money.
 fn new_builder_firm(s: &mut GameState, b: &Builder, capital: f64) -> usize {
@@ -200,14 +209,7 @@ fn new_builder_firm(s: &mut GameState, b: &Builder, capital: f64) -> usize {
     let holds = row == "developer_owner";
     let career = format!("Founded by {}, a local {}, with {}", b.founder, if holds { "developer building on its own money" } else { "builder that sells what it builds" }, super::demand::money(capital));
     let r = new_rival(s, &b.name, &b.founder, b.prof.clone(), row, capital, fixed(max(0.0, min(0.8, b.prof.ltc.0)), 2), None, &career);
-    s.rivals.push(r);
-    let i = s.rivals.len() - 1;
-    super::transfer::size_dev_team(s, i);
-    let mut r = s.rivals[i].clone();
-    let nav = super::rivalbook::nav_of(&r);
-    super::rivalbook::open_record(s, &mut r, nav, false);
-    s.rivals[i] = r;
-    i
+    open_firm(s, r)
 }
 
 /// dev.ts foundersFor: who sets up this month, one would-be founder an opening.

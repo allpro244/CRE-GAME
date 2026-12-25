@@ -56,6 +56,7 @@ ok(uncapped === 0, `every firm deal formed in a new game carries its commitment 
 ok(formed > 0, `firms formed deals (${formed})`);
 ok(overCalled === 0, `no deal's investors paid in more than they signed for (${overCalled} over)`);
 ok(overdrawn === 0, `the town's pool is never booked past its year's money (${overdrawn} pool-months over)`);
+ok(withFf > 0, `a firm's own network signs its deals (${withFf})`);
 ok(years.some((y) => y.jv > 0), "firms' deals draw the town's money");
 
 console.log("\nThe player's gate, and a spent pool");

@@ -21,7 +21,8 @@ console.log("\nTHE OPENING LAND SURVEY\n");
 for (const seed of [99, 20261]) {
   const parcels = E.normalizeParcels(makeCity("somewhere", seed, { size: "city" }).parcels);
   const bbls = Object.keys(parcels);
-  const g = E.newGame(seed, parcels, 2_500_000, undefined, { citySize: "city", cityLots: bbls.length });
+  // the town as a game opens it: the opening's last steps (firstListings) take the survey again
+  const g = E.firstListings(E.newGame(seed, parcels, 2_500_000, undefined, { citySize: "city", cityLots: bbls.length }), parcels, bbls);
   const tape = (g.landTape ?? []).filter((p) => p.m === g.month && p.kind === "s");
   ok(tape.length >= 12, `seed ${seed}: the opening carries the survey's indications (${tape.length})`);
   if (!tape.length) { console.log(`        no survey: the land level opens at the formula's ${g.econ.landIdx.toFixed(3)}`); continue; }
@@ -30,7 +31,7 @@ for (const seed of [99, 20261]) {
   ok(g.econ.landIdx >= lo - 1e-9 && g.econ.landIdx <= hi + 1e-9, `seed ${seed}: the opening level is the survey's median (${g.econ.landIdx.toFixed(3)}; middle indications ${lo.toFixed(3)}-${hi.toFixed(3)})`);
   ok(g.econ.landIx?.ref === "s" && Math.abs(Math.exp(g.econ.landIx.x) - g.econ.landIdx) < 1e-9, `seed ${seed}: the appraisers start from it`);
   // the first annual survey, six months in, reads near the opening's, not half of it
-  let g2 = E.firstListings(g, parcels, bbls);
+  let g2 = g;
   for (let m = 0; m < 7; m++) g2 = E.advanceQuarter(g2, parcels, bbls);
   const r = g2.econ.landIdx / g.econ.landIdx;
   ok(r > 0.6 && r < 1.6, `seed ${seed}: month 7's level is x${r.toFixed(2)} of the opening's (it was x0.5-1.3 off the formula)`);

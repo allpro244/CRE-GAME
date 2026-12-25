@@ -89,7 +89,7 @@ const q = pool[0];
   for (const b of r.bbls) {
     const rec = E.resolveRec(parcels, base, b);
     const v = E.conveyedValue(base, rec, b, false, E.assetGrade(r, rec));
-    reserve += E.sellerTerms(base, r, rec, b, Math.max(1, Math.round(v)), SW, E.assetGrade(r, rec)).reserve;
+    reserve += E.sellerTerms(base, parcels, r, rec, b, Math.max(1, Math.round(v)), SW, E.assetGrade(r, rec)).reserve;
   }
   const nav = q.gross - q.debt + q.cash;
   const want = Math.round(Math.max(nav, reserve - q.debt + q.cash) / 1000) * 1000;
@@ -200,7 +200,9 @@ let owned = null;   // the player after the close — a buyer with a record, for
 
 // 4. REFUSALS.
 {
-  // a lowball: refused, cooled, remembered
+  // a lowball: refused, cooled, remembered (from a firm whose buildings are worth more than its cash: at 60% of the ask
+  // of one that is mostly cash there is nothing left to pay for them, and no closing to price)
+  const q = pool.find((x) => 0.6 * x.ask > x.cash - x.debt && 0.6 * x.ask - x.cash + x.debt > 0.25 * x.gross);
   let g = structuredClone(base);
   g.cash = Math.max(g.cash, q.ask * 3 + q.gross);
   const low = Math.round(q.ask * 0.6);

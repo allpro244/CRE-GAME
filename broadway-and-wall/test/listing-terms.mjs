@@ -20,6 +20,7 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 let bad = 0;
 const ok = (c, msg) => { console.log(`  ${c ? "OK  " : "FAIL"}  ${msg}`); if (!c) bad++; };
 
+const g = E.firstListings(E.newGame(4242, parcels), parcels, bbls);
 console.log("the floor test");
 {
   const at = { sellerId: "x", reason: "voluntary", reserve: 1_234_400, ask: 1_234_400 };
@@ -33,10 +34,9 @@ console.log("the floor test");
 
 console.log("a round that fails at the reserve");
 {
-  const g = E.firstListings(E.newGame(4242, parcels), parcels, bbls);
-  const rec = bbls.map((b) => E.resolveRec(parcels, g, b))
+  const rec = E.reading(g, () => bbls.map((b) => E.resolveRec(parcels, g, b))
     .find((r) => r && r.bldgArea > 8000 && r.class !== "land" && !E.isCivicLand(g, r.bbl) && !g.holdings[r.bbl]
-      && !g.listings.some((l) => l.bbl === r.bbl));
+      && !g.listings.some((l) => l.bbl === r.bbl)));
   const v = E.assetValue(rec, g.econ, E.gradeOf(g, rec));
   // a floor nobody on the street meets: ten times the building
   const reserve = Math.round(10 * v / 1000) * 1000;
@@ -59,7 +59,9 @@ console.log("the terms a short town writes");
   let g = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
   const seen = new Set();
   const by = { voluntary: [], deadline: [], frame: [] };
-  for (let m = 0; m < MONTHS; m++) {
+  // (and on until each kind has been listed: a half-built frame comes up only when a builder has failed)
+  for (let m = 0; m < MONTHS || (m < 180 && (!by.frame.length || !by.deadline.length)); m++) {
+    if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
     g = E.advanceMonth(g, parcels, bbls, adjacency);
     for (const l of g.listings) {
       const key = `${l.bbl}:${l.listedM}`;
@@ -75,8 +77,8 @@ console.log("the terms a short town writes");
   console.log(`    placed: ${by.voluntary.length} voluntary, ${by.deadline.length} against a deadline, ${by.frame.length} frames`);
   ok(by.voluntary.length > 0, "the town placed voluntary firm listings");
   ok(by.voluntary.every((x) => x === E.LISTING_TERM_M), `every voluntary listing runs LISTING_TERM_M (${E.LISTING_TERM_M})`);
-  ok(by.deadline.every((x) => x >= E.execSellM()), `every sale against a deadline runs at least execSellM (${E.execSellM()})`);
-  ok(by.frame.every((x) => x === E.LISTING_TERM_M), "every receiver's frame runs LISTING_TERM_M");
+  ok(by.deadline.length > 0 && by.deadline.every((x) => x >= E.execSellM()), `every sale against a deadline runs at least execSellM (${E.execSellM()})`);
+  ok(by.frame.length > 0 && by.frame.every((x) => x === E.LISTING_TERM_M), "every receiver's frame runs LISTING_TERM_M");
 }
 
 console.log(bad ? `\n${bad} failed` : "\nall passed");

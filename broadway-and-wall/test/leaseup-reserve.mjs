@@ -78,7 +78,8 @@ g.lois = [{
   termM: 120, tiPsf: 80, freeM: 4, net: true, expiresM: g.month + 3, arrivedM: g.month,
 }];
 const room0 = h.loan.leaseUpRoom, bal0 = h.loan.balance, cash0 = g.cash;
-const cost = E.loiSigningCost(g.lois[0], 0.04);
+// what it costs to sign: the fit-out, and 4% of the rent to the tenant's broker
+const cost = g.lois[0].sf * (g.lois[0].tiPsf + 0.04 * g.lois[0].rentPsf * g.lois[0].termM / 12);
 const x = E.respondLOI(g, parcels, 9001, "accept", true);
 check(!x.err, `the letter signs${x.err ? ` (${x.err})` : ""}`);
 const h2 = x.s.holdings[b];

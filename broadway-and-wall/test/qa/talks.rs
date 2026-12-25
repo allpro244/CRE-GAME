@@ -38,7 +38,7 @@ fn rule(name:&str,a:&Value)->Option<Value> {
         "sellerWalkAway"=>json!(N::seller_walk_away(num(&a[0]),a[1].as_f64())),
         "sellerAnswer"=>{
             let b=&a[0];
-            let book=SellerBook{a0:num(&b["A0"]),t0:num(&b["t0"]),t_end:deadline(&b["T"]),f:num(&b["F"]),rho:num(&b["rho"])};
+            let book=SellerBook{a0:num(&b["A0"]),t0:num(&b["t0"]),t_end:deadline(&b["T"]),f:num(&b["F"]),rho:num(&b["rho"]),wait:b["wait"].as_f64()};
             let (m,expired)=N::seller_answer(&book,num(&a[1]),&bids(&a[2]));
             json!({"moves":moves(&m),"expired":expired})
         },

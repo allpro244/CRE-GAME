@@ -13,26 +13,73 @@ Findings only, nothing in the engine was changed. Measured on commit `b2f7e2c`, 
 | 1 | A recession raises unemployment and little else. Prices, sales, new loans, late loans and bankruptcies do not answer | **No reaction** | `hit 6 demand-recession`: unemployment +3.5 points in yr 2, flats' values -0.6%, late loans +0.1 points | Unemployment +3.1 points in yr 2 (10 of 10). None of that list is outside chance in yrs 1 to 3. What does answer: flats' rent -3.8% in yr 3, shops 1.3 points emptier, fewer sheds started. Great City the same, except shops' values, -4.8% in yr 2 | |
 | 2 | Forced sales fall when loans dry up or rates jump, while the owners in trouble pile up on the market unsold | **Wrong way** | `hit 10 capital-credit-crunch`: 17 fewer forced sales in yr 1, distressed listings +31, +62, +88% | Forced sales in the first 3 years: 245 in a crunch, 196 with rates up, 326 left alone. Great City yr 1: 27 and 15 fewer a city | |
 | 3 | Sales hardly fall in a credit crunch, and fall too little when rates jump | **Too weak** | `hit 10 capital-credit-crunch`: sales -20, +26, -3% in yrs 1, 2, 3, with new loans down 35 to 53% | Crunch -3, -10, +3% (chance). Rates up -20, -25%. Real: -51% in 2023, -72% by value in 2008 | |
-| 4 | When many people arrive, almost no flats are built for them | **Too weak** | `hit 2 demand-arrivals-30`: people +27% in yr 3, flats +0.2% after ten years | People +28% in yr 3, flats +0.7% after ten years. Great City +30% and +1.0% | |
+| 4 | When many people arrive, almost no flats are built for them | **Too weak** | `hit 2 demand-arrivals-30`: people +27% in yr 3, flats +0.2% after ten years | People +28% in yr 3, flats +0.7% after ten years. Great City +30% and +1.0% | #2047, in part |
 | 5 | Rates held low: buyers' yields keep falling after the ten-year rate has turned and gone far above, so prices run away | **Wrong way** | `hit 1 capital-rates-down300`: in yrs 8 to 10 the ten-year is 13.4 points higher, the office cap rate 8.8 lower | Yrs 8 to 10: ten-year +4.9 points, cap rates -3.8 to -6.2 (10 of 10), land 18 times. Great City +9.0, -2.3 to -4.0, land 10 times | |
-| 6 | Apartment rents do not follow inflation | **No reaction** | `hit 1 capital-rates-down300`: prices +116%, flats' rent -10% in yrs 8 to 10 | Prices +58%, flats' rent +6%, offices, shops and sheds +40 to +53%. Great City +82% and +13% | |
-| 7 | Apartment rents rise in a slump | **Wrong way** | `hit 7 capital-rates-up300`: unemployment +12 points and flats' rent +17% in yrs 4 and 5 | Yrs 8 to 10: unemployment +13 points, consumer prices -8%, flats' rent +12%. Great City +14 points, +7% | |
+| 6 | Apartment rents do not follow inflation | **No reaction** | `hit 1 capital-rates-down300`: prices +116%, flats' rent -10% in yrs 8 to 10 | Prices +58%, flats' rent +6%, offices, shops and sheds +40 to +53%. Great City +82% and +13% | #2047 |
+| 7 | Apartment rents rise in a slump | **Wrong way** | `hit 7 capital-rates-up300`: unemployment +12 points and flats' rent +17% in yrs 4 and 5 | Yrs 8 to 10: unemployment +13 points, consumer prices -8%, flats' rent +12%. Great City +14 points, +7% | #2047 |
 | 8 | Dear money costs far too many jobs | **Too strong** | `hit 7 capital-rates-up300`: unemployment +8.3 points in yr 3 | Nation +8.9 points in yr 3. Lifted after 2 years it still reaches +8.3, then is gone by yr 6. Real: about 1.5 to 5 points for a 3 point rise | |
 | 9 | Work comes back within months after a big employer leaves, and no other jobs go with it | **Too fast** | `hit 2 demand-employers-3pct`: jobs -1.4% in yr 1, -0.2% in yr 2 | 3% of jobs leave. Jobs -2.6% at month 2, -1.1% at month 9, -0.8% in yr 2. Real: the loss is still growing 4 years on. Great City back in a year | |
-| 10 | Newcomers stay out of work for years | **Too strong** | `hit 2 demand-arrivals-30`: unemployment +9.4 points in yr 2, +4.3 in yrs 8 to 10 | +9.1 points in yr 2, +4.4 in yrs 4 and 5. Real: no rise from a 7% jump in workers in Miami | |
+| 10 | Newcomers stay out of work for years | **Too strong** | `hit 2 demand-arrivals-30`: unemployment +9.4 points in yr 2, +4.3 in yrs 8 to 10 | +9.1 points in yr 2, +4.4 in yrs 4 and 5. Real: no rise from a 7% jump in workers in Miami | #2047 |
 | 11 | Foreign money hardly reaches a Great City | **Too weak** | `HORIZON_M=120 node tools/shocks.mjs --size giant --seeds 3 --only capital-foreign-wave --out /tmp/gc`: no fund arrives in 3 years | Funds that came in 3 years: 4, 1 and 0. Small towns got theirs, and prices rose | |
 | 12 | Dearer building lowers what standing buildings are worth | **Wrong way** | `hit 1 cost-construction-up40`: offices -4.9, -17.9, -16.6% in yrs 1, 2, 3 | Offices -7, -11, -12%, flats -5.5, -5.7%. Great City offices -7%, flats -5% and back by yr 4 | |
 | 13 | A glut of offices empties the buildings first and lowers rents last | **Too slow** | `hit 6 supply-office-up25`: rent -5% in yr 2 with 10 points more empty, -31% in yrs 6 and 7 with the glut gone | Vacancy +13 points in yr 1, +0.1 in yrs 6 and 7. Rent -5 in yr 2, -19% in yrs 6 and 7. Great City the same (-31%) | |
-| 14 | A glut of flats fills up too soon | **Too fast** | `hit 7 supply-multifamily-up25`: +14.8 points empty in yr 1, +6.1 in yr 2, none in yr 3 | +16, +6.9, +0.3 points, with 1% more people. Great City +17, +11, +4 | |
+| 14 | A glut of flats fills up too soon | **Too fast** | `hit 7 supply-multifamily-up25`: +14.8 points empty in yr 1, +6.1 in yr 2, none in yr 3 | +16, +6.9, +0.3 points, with 1% more people. Great City +17, +11, +4 | Not a fault, see below |
 | 15 | Your own buildings' values move once a year, in January, when the street's have already moved | **Too slow, player only** | `hit 2 capital-rates-up300-believed --player`: your flats -4% in yr 1, the street's -19% | 4 towns, two buildings of each class. Six months after rates jump: yours 0%, the street's -15%. The same size by yrs 2 to 3 | |
 
 What the player meets most: 1, 2 and 3. A bad year is only a headline, and a buyer who saved up for one finds little to buy.
+
+## Newcomers and flats: what was wrong and what changed (faults 4, 6, 7, 10 and 14)
+
+All five were still there when run again on `cfea265`. The table is ten small towns on main with #2043 in it (`40b1f0ed6`), without the fixes and with them. Figures are against the same town left alone.
+
+| Fault | Before | After |
+|---|---|---|
+| 10. Unemployment after 30% more people, yr 2, yrs 4 and 5, yrs 8 to 10 | +9.1, +5.5, +2.4 points | +7.6, +0.7, -0.1 points |
+| 4. Households in a home of their own ten years on | +7% for 12% more households | +12% for 18% more |
+| 4. Homes owned, homes to let across the water | +7, +10% | +15, +11% |
+| 4. Flats in town ten years on | 0.0% | +0.6% (6 of 10: chance) |
+| 4. Flats' rents in yrs 4 and 5 | +17% | +22% |
+| 6. Flats' rents with rates held low, yrs 8 to 10 | +3%, prices +54% | +28%, prices +58%, offices +43% |
+| 7. Flats' rents in a slump, yrs 8 to 10 | +11% (6 of 10: chance) | -12% (10 of 10) |
+| 14. Flats empty after 25% more of them, yrs 1, 2, 3 (on `cfea265`) | +16, +7.8, +1.0 points | +17, +11, +1.0 points |
+
+**Great City, three maps, all three the same way:** unemployment after the arrivals +6.0 points before and +0.4 now in yrs 4 and 5, flats' rents in a slump +7.5 and -11% in yrs 8 to 10, with rates held low +9.4% (prices +78%) and +51% (prices +90%).
+
+**Five causes, each measured alone:**
+
+- **A. A home went to whoever came first in the register** (`tick_mainland`). Homes across the water are let anew every month. The rent was read off what everybody offered, and the homes were then handed out in the register's order, so newcomers, last in it, lived with others for years on good pay. They now go to who offers most. In the town followed, 5,300 households lived with others eight years on and 4,200 do now, and more of the newcomers buy.
+- **B. The town won the nation's orders by the size it opened at** (`tick_exports`). A town a quarter larger lost the orders its new firms had won. They now go with its workers, since firms per worker stay the same over time (Karahan, Pugsley and Sahin 2019, equation 1). Alone it takes the rise in unemployment in yrs 4 and 5 from 4.7 to 0.3 points.
+- **C. Slack was counted twice in pay** (`pay_slack`). The wage curve (pay 10% lower where unemployment is twice as high, Blanchflower and Oswald) is the whole effect as measured, and the openings for each person out of work were added on top. The town's pay froze for eight years. This also closes most of the gap between small towns' unemployment and the nation's.
+- **D. Flats were weighed against the newest homes across the water alone** (`main_like`). Where nobody builds, those grow few and go to the richest, so their rent rose 45% in a slump while every other home's stood still. They are now weighed against the same homes from month to month. Alone it turns flats' rents in a slump from +5 to -7%.
+- **E. Landlords' asks had no inflation in them** (`read_flats`). They moved only by how long flats stood empty, at most 0.9% a month however long the queue. The going rent now keeps up with prices, and the wait moves it from there. Alone it takes flats' rents with rates held low from +1 to +18%. Fault 6 was not the town's pay: pay kept up.
+
+**What real towns do too.** People squeeze in first. Two years into the wave over a quarter of the region's households live with others in the town followed (9% before it), because newcomers arrive without work and homes take 18 months to build. Flats' rents still lag prices when rates are held low, because cheap money builds a third more homes across the water.
+
+**Fault 4 is fixed for the region and not for the town.** People get homes, nearly all of them owned or across the water. Two earlier runs had flats in town up 4%, and this one has 0.6%, so the fixes do nothing there that can be told from chance. What holds flats back is builders' money. In two towns followed, nine in ten reviews of a lot whose flats pay ended "short of money": a builder with $100,000 to $200,000 in hand and a lot worth $400,000 to $900,000, needing $700,000 or more. Two trials did not help and are not in: counting the lot as the builder's own money in a partnership, and putting a lot its owner cannot build on up for sale.
+
+**Fault 14 is not a fault.** The town on the map has about 8% of the region's homes, so a quarter more flats there is 2% more homes in the region. Austin's wave was a whole metro. In life 67% of the people in new buildings come from the same metro, and most of the moves it sets off are over in three years (Mast 2023). They fill at rents 21 to 28% lower, and rents stay lower, which is the answer to expect.
+
+**The day a game opens is unchanged**, in 20 small towns and a Great City: rents, empty space, sale yields and unemployment. Two of the fixes (A and E) moved flats' opening rents by up to 12% in one town, 3% on average for E, so nothing in the two years a town lives before its game changes. A's old order is therefore still used in those two years.
+
+**What else moved in a town with no event** (ten small towns over 15 years, three Great City maps over ten):
+
+- Unemployment falls by 1.6 to 2.0 points, and by 1.3 to 1.4 in Great City.
+- 3 to 4% fewer people, because pay no longer carries a premium for openings. Consumer prices 2 to 5% lower.
+- Flats' rents 4% lower over the first five years (9 of 10), 6% in Great City (3 of 3), and no different after that.
+- In Great City 8 to 13 more bankruptcies and 13 to 15% fewer sales (3 of 3). The same comparison on `cfea265` had fewer bankruptcies and more sales, also in all three, so it is chance or it comes with what landed since. Three maps cannot say.
+- Vacancies, prices, late loans, bankruptcies and building in small towns: inside chance.
+
+**Fault 9 is no better.** Jobs still come back within a year or two after a big employer leaves (-0.7% in yr 2, was -1.5%, inside chance).
+
+**Found on the way and fixed:** a fund winding down put a lot up for sale that it had already signed away to a builder (`firmwinddown.rs`).
+
+**Sources read:** [Karahan, Pugsley and Sahin](https://www.newyorkfed.org/medialibrary/media/research/staff_reports/sr888.pdf), [Blanchflower and Oswald](https://warwick.ac.uk/fac/soc/economics/staff/ajoswald/download/newpalgravewcfeb06.pdf), [Gallin, Loewenstein, Montag and Verbrugge](https://www.clevelandfed.org/-/media/project/clevelandfedtenant/clevelandfedsite/events/inflation-dynamics-and-drivers/2024/loewenstein.pdf) on following the same rented homes, [Crone, Nakamura and Voith](https://www.philadelphiafed.org/-/media/frbp/assets/working-papers/2008/wp08-28.pdf) (rents rose 5.0% a year in 1940 to 1985, other prices 4.5%), [Mast](https://npr.brightspotcdn.com/f3/8c/d42a0f954679936ffd83de507b1a/journal-of-urban-economics-1-s2-0-s0094119021000656-main.pdf).
 
 ## Why, where it could be seen
 
 - **1.** Followed month by month in town 1 (`demand-recession`). Lenders' easiness stays at 0.96 to 0.97 of normal, the most they lend stays at 89%, and what buyers expect rents to do does not move. The code that sets prices and bids reads neither unemployment nor how careful lenders are: only `buying.rs` reads `creditIdx`, which did not move. The recession also cuts interest rates, which holds prices up.
 - **5.** Not traced. Suspected: buyers pay for the growth just seen, more than for the rate they borrow at. Your own flats in the low rate test earned 48% less, were worth 312% more, and lenders lent 43 to 62 points less of their value.
-- **6.** Suspected, not proved: flats' rents follow the town's own pay, and town pay lags the nation's. In town 1 after six years, consumer prices were 20% higher, the nation's pay 36% and the town's 8%.
+- **6.** Traced since: see above.
 - **15.** Known: `LENDER_APPRAISAL_PLAN.md`, rows A and B. `apprV` in `playerloans.rs` is January's figure.
 - The rest were not traced.
 

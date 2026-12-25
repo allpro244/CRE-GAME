@@ -2038,7 +2038,13 @@ fn month_close(s: &mut GameState, v: &View, mo: &Month, mut space: Vec<EconStree
                         false
                     }
                 };
-                if fresh_list {
+                // AN OFFICE OF YOURS SETS ITS RENT AS THE STREET'S OWN OFFICES DO (2026-12-25): it opens at what tenants have been
+                // signing for and moves on its own months empty (review_ask). It used to be set again every month to the
+                // average the street asks for its empty offices, much of it space that fell empty in a full building at a
+                // rent raised year on year: $36 to $38 a foot where $24 to $29 was being signed. A new 200,000 foot tower,
+                // 12 large towns: 64% let after four years that way, 78% this way. Shops and sheds still follow the street.
+                let own_book = tm::weighs_dark(ks);
+                if fresh_list && !own_book {
                     let ratio = if s.month.0 > 0.0 && !opening() { v.asking(s, k) } else { None };
                     if let Some(r) = ratio.filter(|r| r.is_finite()) {
                         let c = tm::comps_package(&s.econ, ks);
@@ -2055,7 +2061,7 @@ fn month_close(s: &mut GameState, v: &View, mo: &Month, mut space: Vec<EconStree
                     let L = hs.0[hi].1.ask.as_mut().unwrap().get_mut(ks).unwrap();
                     tm::review_ask(L, e, ks, mkt, &o);
                 }
-                if !opening() && s.month.0 > 0.0 {
+                if !opening() && s.month.0 > 0.0 && !own_book {
                     let ratio = v.asking(s, k).or_else(|| Some(v.going(s, k)));
                     if let Some(r) = ratio.filter(|r| r.is_finite() && *r > 0.0) {
                         let c = tm::comps_package(&s.econ, ks);

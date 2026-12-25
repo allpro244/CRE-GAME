@@ -98,6 +98,31 @@ pub fn opening_on_listing(ask: f64, walk: f64, rho_f: f64) -> f64 {
     crate::jsnum::min(ask, super::negotiation::posted_opening(walk, crate::jsnum::min(ask, rho_f), super::tables::VALUATION_SD))
 }
 
+/// What a buyer spends to put an offer in writing: a lawyer's flat fee for a letter of intent, $680 on average [S~]
+/// (ContractsCounsel, https://www.contractscounsel.com/b/letter-of-intent-cost, seen quoted in a search, not on the page;
+/// its other pages say $550 to $980).
+const OFFER_COST: f64 = 680.0;
+/// What a seller who has to sell takes, under what the building would fetch: 27% less, the average for homes sold after a
+/// foreclosure in Massachusetts, 1987 to 2009 (Campbell, Giglio and Pathak, "Forced Sales and House Prices", American
+/// Economic Review, 2011).
+const FORCED_OFF: f64 = 0.27;
+/// The share of the town's recorded building sales whose seller had to sell.
+fn forced_share(s: &GameState) -> f64 {
+    let (mut n, mut f) = (0.0, 0.0);
+    for c in s.comps.iter().flatten().filter(|c| c.cls != "land") { n += 1.0; if c.distress == Some(true) || c.forced == Some(true) { f += 1.0; } }
+    if n > 0.0 { f / n } else { 0.0 }
+}
+/// Whether an offer is worth writing: what the firm would gain at that price, by the chance the seller takes it, against
+/// what the letter costs. The seller's lowest price is the firm's own read of it (`rhat`, give or take `sigma`), or that
+/// less FORCED_OFF where the seller has to sell, as often as sellers in this town do (`forced`). So low offers are made, and
+/// hopeless ones are not: a firm with $51,000 to spend bid $36,000 for a building asking $2.35M, and stood as the best offer.
+fn worth_writing(forced: f64, walk: f64, px: f64, ask: f64, rhat: f64, sigma: f64) -> bool {
+    if px >= ask { return true; }
+    if !(px > 0.0) { return false; }
+    let taken = |r: f64| if sigma > 0.0 { super::mind::norm_cdf((crate::fmath::log(px) - crate::fmath::log(r)) / sigma) } else if px >= r { 1.0 } else { 0.0 };
+    ((1.0 - forced) * taken(rhat) + forced * taken(rhat * (1.0 - FORCED_OFF))) * (walk - px) >= OFFER_COST
+}
+
 /// actions.ts quietOffer: each firm in the room answers your ask on its own line; the best answer from a firm
 /// whose number you have not let go is the offer, pushed to the cover's number when both take the ask.
 pub fn quiet_offer(s: &GameState, lp: &LandPx, classes: &[&str], rec: &ParcelRecord, sale: &HoldingSale, room: &[StreetBid]) -> Option<QuietOffer> {
@@ -109,6 +134,7 @@ pub fn quiet_offer(s: &GameState, lp: &LandPx, classes: &[&str], rec: &ParcelRec
     let rivals = crate::jsnum::max(0.0, ids.len() as f64 - 1.0);
     let (cr_c, cr_z) = super::firmdeals::concession_read(s, "player");
     let sigma = super::tables::VALUATION_SD * crate::jsnum::max(0.0, 1.0 - cr_z).sqrt();
+    let forced = forced_share(s);
     struct Ans { b: StreetBid, b0: f64, t0: f64, px: f64, takes: bool }
     let mut answers: Vec<Ans> = Vec::new();
     for b in room {
@@ -120,7 +146,7 @@ pub fn quiet_offer(s: &GameState, lp: &LandPx, classes: &[&str], rec: &ParcelRec
             rivals: if rivals > 0.0 { Some(rivals) } else { None }, seller: Some((rhat, sigma)), alt: None, fin: false, line: None };
         let (kind, price, _, _) = N::buyer_answer(&bk, t, ask, false);
         let px = match kind { "accept" => ask, "counter" => price, _ => 0.0 };
-        if px > 0.0 { answers.push(Ans { b: b.clone(), b0: bk.b0, t0, px, takes: kind == "accept" }); }
+        if worth_writing(forced, b.walk, px, ask, rhat, sigma) { answers.push(Ans { b: b.clone(), b0: bk.b0, t0, px, takes: kind == "accept" }); }
     }
     let id_of = |a: &Ans| s.rivals[a.b.ri].id.clone();
     super::firmops::js_sort_by(&mut answers, |x, y| {
@@ -421,10 +447,12 @@ pub fn run_call_for_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mu
         let floor = sale.instructions.as_ref().and_then(|i| i.declineBelow).map_or(0.0, |v| v.0);
         let mk = super::land::market_of(&s.econ);
         let lp = LandPx::new(&s.econ, mk.as_ref());
+        let forced = forced_share(s);
         for b in room.iter().take(6) {
-            let opening = opening_on_listing(sale.ask.0, b.walk, own_read_on_listing(s, &lp, &rec, sale.ask.0, &s.rivals[b.ri]));
+            let read = own_read_on_listing(s, &lp, &rec, sale.ask.0, &s.rivals[b.ri]);
+            let opening = opening_on_listing(sale.ask.0, b.walk, read);
             let price = crate::jsnum::min(b.bid, if b.walk >= floor && opening < floor { floor } else { opening });
-            if !(price > 0.0) { continue; }
+            if !worth_writing(forced, b.walk, price, sale.ask.0, crate::jsnum::min(sale.ask.0, read), T::VALUATION_SD) { continue; }
             let credibility = crate::jsnum::max(0.2, crate::jsnum::min(0.97, 1.0 - b.w * (price / crate::jsnum::max(1.0, b.afford))));
             let r = &s.rivals[b.ri];
             bids.push(Bid { name: r.name.clone(), firmId: Some(r.id.clone()), price: crate::state::JsNum(price), credibility: crate::state::JsNum(credibility),
@@ -1087,4 +1115,19 @@ pub fn firm_answer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm_i
     let can = |s: &mut GameState, q: f64| if q == a { can_close } else { can_pay_you(s, p, ri, &rec, q) };
     if can(s, px) { return Some(if kind == "accept" { FirmMove { kind, price, fin, why } } else { FirmMove { kind: "counter", price: px, fin, why: "" } }); }
     if px != open && can(s, open) { Some(FirmMove { kind: "counter", price: open, fin: false, why: "" }) } else { None }
+}
+
+#[cfg(test)]
+mod offer_tests {
+    use super::worth_writing;
+    /// A building asking $2.35M that buyers read at $2.2M, in a town where one seller in five has to sell.
+    #[test]
+    fn a_hopeless_offer_is_not_written_and_a_low_one_is() {
+        let offer = |walk: f64, px: f64| worth_writing(0.2, walk, px, 2_350_000.0, 2_200_000.0, 0.06);
+        assert!(!offer(51_000.0, 36_000.0), "an offer of 2% of the price");
+        assert!(!offer(1_000_000.0, 900_000.0), "an offer of 40% of what it would fetch");
+        assert!(offer(1_800_000.0, 1_600_000.0), "a low offer, on the chance the seller has to sell");
+        assert!(offer(2_300_000.0, 2_150_000.0), "a fair one");
+        assert!(worth_writing(0.0, 60_000.0, 60_000.0, 60_000.0, 90_000.0, 0.06), "the asking price itself");
+    }
 }

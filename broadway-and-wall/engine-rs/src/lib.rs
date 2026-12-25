@@ -191,6 +191,22 @@ pub fn state_hold(text: &str) -> String {
     month::hold_json(text).err().map(|e| format!("error: {e}")).unwrap_or_default()
 }
 
+#[cfg(feature = "typed-state")]
+/// A save opened, and held as play goes on from it (actions/creation.rs open_save): the state's text with its big fields
+/// marked off, "refused: ..." or "error: ...".
+#[wasm_bindgen]
+pub fn state_open(text: &str) -> String {
+    actions::drop_copy();
+    actions::creation::open_save(text).unwrap_or_else(|e| format!("error: {e}"))
+}
+#[cfg(feature = "typed-state")]
+/// A new game dealt on the town loaded, and held (actions/creation.rs deal): its text likewise, or "error: ...".
+#[wasm_bindgen]
+pub fn state_deal(args: &str) -> String {
+    actions::drop_copy();
+    actions::creation::deal(args).unwrap_or_else(|e| format!("error: {e}"))
+}
+
 #[cfg(all(feature = "typed-state", target_arch = "wasm32"))]
 #[wasm_bindgen]
 extern "C" {
@@ -338,6 +354,7 @@ pub fn state_step_n(name: &str, text: &str, n: u32) -> String {
 /// The parcel table (bbl -> ParcelRecord) handed to the steps that read lots: its size, or "error: ...".
 #[wasm_bindgen]
 pub fn parcels_load(text: &str) -> String {
+    actions::drop_copy();   // (a state held through this is as if held after it)
     state::load_parcels(text).map(|n| n.to_string()).unwrap_or_else(|e| format!("error: {e}"))
 }
 
@@ -345,6 +362,8 @@ pub fn parcels_load(text: &str) -> String {
 /// The city's lot adjacency (bbl -> touching bbls, or null) for the steps that assemble sites: its size, or "error: ...".
 #[wasm_bindgen]
 pub fn adjacency_load(text: &str) -> String {
+    actions::drop_copy();
+    month::heldviews::new_hold();
     state::load_adjacency(text).map(|n| n.to_string()).unwrap_or_else(|e| format!("error: {e}"))
 }
 

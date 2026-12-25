@@ -21,7 +21,10 @@ const MONTHS = Number(process.argv[2] ?? 30);
 const L = loadCity(0, E.normalizeParcels);
 const P = L.parcels;
 let g = E.firstListings(E.newGame(7919, P), P, L.bbls);
-for (let m = 0; m < MONTHS; m++) g = E.advanceMonth(g, P, L.bbls);
+const opened = new Map();   // what each listing asked the month it opened
+const note = () => { for (const l of g.listings) if (l.listedM === g.month) opened.set(`${l.bbl}|${l.listedM}`, l.ask); };
+note();
+for (let m = 0; m < MONTHS; m++) { g = E.advanceMonth(g, P, L.bbls); note(); }
 
 const reg = E.register(g, P);
 const tiers = {};
@@ -44,9 +47,10 @@ known("deedWorks", holdersIn(g.deedWorks));
 known("listings", g.listings.map((l) => l.holder).filter(Boolean));
 const talks = Object.values(g.negs ?? {}).filter((n) => n.seller.k === "holder");
 known("negotiations", talks.filter((n) => n.seller.id !== "owner").map((n) => n.seller.id));
-// a listing that names no holder is sold by "the owner" (month/reviewtape.rs); one that names its holder never is
+// a listing that names no holder is sold by "the owner" (month/reviewtape.rs); one that names its holder never is.
+// A deed can end one listing and open the next in one month: a talk opens at its own listing's ask, which says whose it is
 const unnamed = talks.filter((n) => n.seller.id === "owner");
-const blank = unnamed.filter((n) => g.listings.some((l) => l.bbl === n.bbl && l.holder && l.listedM <= n.t0));
+const blank = unnamed.filter((n) => g.listings.some((l) => l.bbl === n.bbl && l.holder && (l.listedM < n.t0 || l.listedM === n.t0 && opened.get(`${l.bbl}|${l.listedM}`) === n.A0)));
 check(!blank.length, `no talk on a listing that names its holder is with an unnamed owner (${unnamed.length} unnamed, ${blank.length} wrong)`);
 known("cause ledger", tagged((g.why?.ev ?? []).map((e) => e.aid)));
 for (const k of ["holderCash", "holderLife", "holderAlloc", "holderExit"]) known(k, Object.keys(g[k] ?? {}));

@@ -166,6 +166,8 @@ fn capital_per_dollar(l: &Desk, capital_ratio: f64) -> f64 {
 }
 /// A new corporate bond's spread in a usual month, in points [D: what corp_spread_new gives at SPREAD_U_MEAN with no shock].
 pub const CORP_SPREAD_USUAL: f64 = 1.5;
+/// A company bond's spread at this national unemployment, with no shock to bonds.
+pub fn corp_spread_at(u: f64) -> f64 { CORP_SPREAD_USUAL + 100.0 * T::SPREAD_U * (u - T::SPREAD_U_MEAN) }
 /// corpSpreadNew (market.ts): a new corporate bond's spread, in points.
 pub fn corp_spread_new(e: &Econ) -> f64 {
     let u = e.nat.as_ref().map_or(T::SPREAD_U_MEAN, |n| if n.unemp.0.is_nan() { T::SPREAD_U_MEAN } else { n.unemp.0 });

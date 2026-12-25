@@ -217,6 +217,7 @@ fn simulate_history(econ: &mut Econ, seed: f64, shell: &GameState) {
     econ.rateRegime = sc.rateRegime;
     econ.rateEma = Some(econ.indexRate);
     econ.riskAsk = sc.riskAsk;
+    econ.bondsUsual = sc.bondsUsual;
     econ.nat = Some(n);
     let mean = |w: &[f64]| w.iter().fold(0.0, |a, x| a + x) / max(1.0, w.len() as f64);
     let tail = &u_hist[u_hist.len().saturating_sub(36)..];

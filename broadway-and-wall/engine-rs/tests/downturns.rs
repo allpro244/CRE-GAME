@@ -15,21 +15,31 @@ fn town() -> GameState {
 #[test]
 fn the_price_of_risk_follows_bonds_and_comes_back() {
     let mut e = town().econ;
-    let usual = e.nat.as_ref().unwrap().unemp.0;
-    e.riskAsk = None;
+    let calm = e.nat.as_ref().unwrap().unemp;
+    (e.riskAsk, e.bondsUsual) = (None, Some(JsNum(pricing::corp_spread_new(&e))));
     dealview::tick_risk_ask(&mut e);
-    let (calm, bond) = (dealview::risk_ask(&e), pricing::corp_spread_new(&e));
-    assert!((calm - 1.06 * (bond - pricing::CORP_SPREAD_USUAL)).abs() < 1e-9, "a town with none on record starts at what bonds ask: {calm}");
-    e.nat.as_mut().unwrap().unemp = JsNum(usual + 0.04);
-    let to = 1.06 * (pricing::corp_spread_new(&e) - pricing::CORP_SPREAD_USUAL);
-    let base = dealview::equity_base(&e);
-    for _ in 0..3 { dealview::tick_risk_ask(&mut e); }
+    assert!(dealview::risk_ask(&e).abs() < 1e-9, "bonds where they usually are ask nothing more of a building");
+    // four points more unemployment: the bond spread's own rise, and 1.06 times it on buildings
+    e.nat.as_mut().unwrap().unemp = JsNum(calm.0 + 0.04);
+    let (usual, base) = (e.bondsUsual, dealview::equity_base(&e));
+    let to = 1.06 * (pricing::corp_spread_new(&e) - usual.unwrap().0);
+    assert!(to > 0.9 && to < 1.1, "{to}");
+    for _ in 0..3 { e.bondsUsual = usual; dealview::tick_risk_ask(&mut e); }
     let after = dealview::risk_ask(&e);
-    assert!(((after - calm) / (to - calm) - 0.41).abs() < 1e-9, "41% of the gap in a quarter: {calm} to {after} of {to}");
-    assert!((dealview::equity_base(&e) - base - (after - calm)).abs() < 1e-9, "a buyer's return moves by as much");
-    e.nat.as_mut().unwrap().unemp = JsNum(usual);
+    assert!((after / to - 0.41).abs() < 1e-9, "41% of the gap in a quarter: {after} of {to}");
+    assert!((dealview::equity_base(&e) - base - after).abs() < 1e-9, "a buyer's return moves by as much");
+    e.nat.as_mut().unwrap().unemp = calm;
     for _ in 0..36 { dealview::tick_risk_ask(&mut e); }
-    assert!((dealview::risk_ask(&e) - calm).abs() < 0.01, "back within three years: {}", dealview::risk_ask(&e));
+    assert!(dealview::risk_ask(&e).abs() < 0.05, "back within three years: {}", dealview::risk_ask(&e));
+}
+
+#[test]
+fn a_town_where_bonds_are_always_dear_gets_used_to_it() {
+    let mut e = town().econ;
+    e.nat.as_mut().unwrap().unemp = JsNum(0.12);
+    let mut most: f64 = 0.0;
+    for _ in 0..600 { dealview::tick_risk_ask(&mut e); most = most.max(dealview::risk_ask(&e)); }
+    assert!(most > 0.8 && dealview::risk_ask(&e).abs() < 0.02 * most, "{most} at the worst, {} fifty years on", dealview::risk_ask(&e));
 }
 
 #[test]

@@ -398,15 +398,24 @@ pub fn risk_ask(e: &Econ) -> f64 { e.riskAsk.map_or(0.0, |v| v.0) }
 /// points for each point on Baa bonds, the mean of the eight long-run estimates in Duca and Ling's table 3 (0.81 to 1.29,
 /// by class), and 41% of the gap is closed each quarter, the mean of their eight adjustment speeds (28% to 60%). In
 /// 2007 to 2009 office buyers' premium went up 2.99 points this way. A firm's own premium stands for a usual year, so
-/// only what bonds ask past theirs is added. The survey is of firms that buy and sell: a private owner sitting on a
+/// only what bonds ask past their own last ten years is added (`bonds_usual`): over a cycle it comes to nothing. The survey is of firms that buy and sell: a private owner sitting on a
 /// building asks what it did when it bought (holderfloor.rs holder_keep).
 /// https://www.dallasfed.org/-/media/documents/research/papers/2015/wp1504.pdf
 const RISK_PER_BOND_PT: f64 = 1.06;
 const RISK_CLOSED_Q: f64 = 0.41;
+/// What bonds asked over the last ten years, for a save that has not kept it: read off the nation's record of unemployment.
+fn bonds_usual(e: &Econ) -> f64 {
+    let us: Vec<f64> = e.history.iter().rev().take(T::CREDIT_MEMORY_M as usize).filter_map(|p| p.natUnemp).map(|u| u.0).filter(|u| u.is_finite()).collect();
+    if us.is_empty() { return super::pricing::corp_spread_new(e); }
+    super::pricing::corp_spread_at(us.iter().sum::<f64>() / us.len() as f64)
+}
 /// The month's step (from nothing on record, the figure bonds call for today).
 pub fn tick_risk_ask(e: &mut Econ) {
     if e.nat.is_none() { return; }
-    let to = RISK_PER_BOND_PT * (super::pricing::corp_spread_new(e) - super::pricing::CORP_SPREAD_USUAL);
+    let bonds = super::pricing::corp_spread_new(e);
+    let usual = e.bondsUsual.map_or_else(|| bonds_usual(e), |v| v.0);
+    e.bondsUsual = Some(crate::state::JsNum(usual + (bonds - usual) / T::CREDIT_MEMORY_M));
+    let to = RISK_PER_BOND_PT * (bonds - usual);
     let was = e.riskAsk.map_or(to, |v| v.0);
     e.riskAsk = Some(crate::state::JsNum(was + (1.0 - crate::fmath::pow(1.0 - RISK_CLOSED_Q, 1.0 / 3.0)) * (to - was)));
 }

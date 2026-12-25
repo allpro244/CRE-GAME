@@ -50,7 +50,7 @@ var pgrid := {}                     # 2 m cell -> the people standing there last
 var obs := {}                       # 4 m cell -> [Vector3(x, y, r)]: the street furniture people keep off (set_obstacles)
 const OBS_CELL := 4.0
 # each kind's footprint as a circle (metres): tree pits and trunks, posts and poles, boxes, benches
-const OBS_R := {"treepit": 1.0, "hydrant": 0.3, "hydrant_aged": 0.3, "lamp": 0.25, "post": 0.2, "signal": 0.3,
+const OBS_R := {"treepit": 1.0, "hydrant": 0.3, "hydrant_aged": 0.3, "lamp": 0.25, "lamp_tall": 0.25, "post": 0.2, "signal": 0.3,
 	"namepost": 0.15, "sign": 0.15, "noparking": 0.15, "oneway": 0.15, "meter": 0.15, "mailbox": 0.4,
 	"firealarm": 0.2, "standpipe": 0.25, "newsboxes": 0.6, "wirebin": 0.35, "can": 0.35, "planter": 0.65,
 	"bikerack": 0.6, "bench": 0.5, "subway": 1.6, "bollard": 0.15, "cone": 0.25, "barrier": 0.6, "fountain": 2.5}

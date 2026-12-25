@@ -119,7 +119,7 @@ pub(super) const SVC_AIM: [f64; 3] = [0.22, 0.55, 0.90];
 /// types.ts OPS_PLAN mult: Defer, Maintain.
 const PLAN_MULT: [f64; 2] = [0.0, 1.0];
 
-fn tab(t: &[(&str, f64)], k: &str) -> f64 { t.iter().find(|r| r.0 == k).map_or(f64::NAN, |r| r.1) }
+fn tab(t: &[(&str, f64)], k: &str) -> f64 { t.iter().find(|r| crate::state::same(r.0, k)).map_or(f64::NAN, |r| r.1) }
 fn truthy(x: Option<JsNum>) -> bool { x.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) }
 fn on(x: Option<bool>) -> bool { x == Some(true) }
 fn news(s: &mut GameState, kind: NewsItemKind, text: String, bbl: Option<&str>, why: Option<f64>) {

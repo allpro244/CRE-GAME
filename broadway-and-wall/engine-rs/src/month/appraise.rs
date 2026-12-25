@@ -16,7 +16,7 @@ use super::tables as T;
 
 fn clamp(v: f64, a: f64, b: f64) -> f64 { max(a, min(b, v)) }
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
-fn tab(t: &[(&str, f64)], k: &str) -> Option<f64> { t.iter().find(|r| r.0 == k).map(|r| r.1) }
+fn tab(t: &[(&str, f64)], k: &str) -> Option<f64> { t.iter().find(|r| crate::state::same(r.0, k)).map(|r| r.1) }
 fn cond_grade(idx: f64) -> &'static str {
     for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } }
     "obsolete"

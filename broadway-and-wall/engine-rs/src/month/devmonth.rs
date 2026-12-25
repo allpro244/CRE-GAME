@@ -291,11 +291,9 @@ pub(crate) const PRODUCT_SUITE: [(&str, &str, f64); 10] = [("pad", "retail", 15_
 pub(super) const MINI_PERM_SPREAD: f64 = 2.1;
 const MINI_PERM_IO_M: f64 = 24.0;
 pub(super) const MINI_PERM_TERM_M: f64 = 60.0;
-/// The coverage and the loan to value a construction lender's own loan keeps, and the months its tests wait while the
-/// building is let.
-pub(super) const MINI_PERM_DSCR: f64 = 1.05;
-pub(super) const MINI_PERM_LTV: f64 = 0.9;
-pub(super) const LEASE_UP_HOLIDAY_M: f64 = 36.0;
+/// What a construction lender's own loan is tested on, yours or a firm's: the coverage and the loan to value it keeps, and
+/// the month its tests begin, once the building has had time to let.
+pub(super) fn mini_perm_tests(month: f64) -> (f64, f64, f64) { (1.05, 0.9, month + 36.0) }
 const DRIFT_CAP: f64 = 34.0;
 const TOTAL_CAP: f64 = 36.0;
 
@@ -477,8 +475,8 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         h.loan = crate::state::Nullable::Val(Loan { dflt: None, renewedM: None, origValue: None, product: "miniperm".into(), floating: Some(!fixed_tk), bench: if fixed_tk { None } else { LoanBench::from_js("long") },
             points: None, recourse: None, prepay: LoanPrepay::from_js("open"), prepayUntilM: Some(JsNum(month)), kicker: None, extensions: None,
             principal: JsNum(bal), balance: JsNum(bal), ratePct: JsNum(take_rate), spread: JsNum(MINI_PERM_SPREAD), ioUntilM: JsNum(month + MINI_PERM_IO_M), amortYears: JsNum(30.0),
-            maturityM: JsNum(month + MINI_PERM_TERM_M), monthlyPmt: JsNum(round((bal * take_rate) / 100.0 / 12.0)), capPremium: None, minDSCR: JsNum(MINI_PERM_DSCR), maxLTV: JsNum(MINI_PERM_LTV), sweep: false,
-            cleanQs: JsNum(0.0), dscrFail: None, testM: Some(JsNum(super::playerloans::BANK_TEST_M)), trap: None, breachMs: None, curedPaid: None, arrearsMs: None, pastDue: None, fileDue: None, originM: JsNum(month), holidayUntilM: Some(JsNum(month + LEASE_UP_HOLIDAY_M)),
+            maturityM: JsNum(month + MINI_PERM_TERM_M), monthlyPmt: JsNum(round((bal * take_rate) / 100.0 / 12.0)), capPremium: None, minDSCR: JsNum(mini_perm_tests(month).0), maxLTV: JsNum(mini_perm_tests(month).1), sweep: false,
+            cleanQs: JsNum(0.0), dscrFail: None, testM: Some(JsNum(super::playerloans::BANK_TEST_M)), trap: None, breachMs: None, curedPaid: None, arrearsMs: None, pastDue: None, fileDue: None, originM: JsNum(month), holidayUntilM: Some(JsNum(mini_perm_tests(month).2)),
             leaseUpRoom: if held_reserve > 0.0 { Some(JsNum(held_reserve)) } else { None }, holder: Some(lender.clone()), holderFirmId: None,
             cap: if cap_tk { Some(LoanCap { strike: JsNum(tk_num("strike")), expiresM: JsNum(tk_num("expiresM")) }) } else { None } });
     }

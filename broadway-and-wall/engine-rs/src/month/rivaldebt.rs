@@ -391,7 +391,7 @@ pub fn takeout_row(s: &mut GameState, i: usize, bbl: &str, debt: f64, holder: &s
     let debt = debt + s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == s.rivals[i].id).map_or(0.0, |x| x.balance.0);
     if write_row(s, i, bbl, debt, debt, value, noi_yr, o, false) > 0.0 {
         // (the building is still to be let: its tests wait as long as those of your loan on a new building)
-        let until = s.month.0 + super::devmonth::LEASE_UP_HOLIDAY_M;
+        let until = super::devmonth::mini_perm_tests(s.month.0).2;
         if let Some(t) = s.cityLoans.as_mut().and_then(|l| l.get_mut(bbl)).and_then(|x| x.test.as_mut()) { t.holidayUntilM = Some(JsNum(until)); }
         return;
     }

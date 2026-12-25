@@ -14,9 +14,6 @@ use super::{balloon, devmonth, firmbills, firmops, playerloans as pl, quote, riv
 use super::demand::money;
 use super::tables as T;
 
-/// Months of income a coverage test reads (playerloans.rs, holdingsmonth.rs COVENANT_TRAIL_M)
-const TRAIL_M: usize = 12;
-
 fn signed(min_dscr: f64, max_ltv: f64) -> CityLoanTest {
     CityLoanTest { minDSCR: JsNum(min_dscr), maxLTV: JsNum(max_ltv), testM: None, trap: None, holidayUntilM: None, dscrFail: None, sweep: None, cleanQs: None, breachMs: None, noi12: None, apprV: None, apprM: None, swept: None }
 }
@@ -32,9 +29,10 @@ pub fn at_close(s: &GameState, product: &str, condition: Option<&str>, total: f6
 }
 /// The construction lender's own loan running on: the player's terms on one (devmonth.rs `deliver`).
 pub fn on_a_construction_loan(month: f64, debt: f64, value: f64) -> CityLoanTest {
-    let mut t = signed(devmonth::MINI_PERM_DSCR, max(devmonth::MINI_PERM_LTV, debt / max(1.0, value)));
+    let (min_dscr, max_ltv, until) = devmonth::mini_perm_tests(month);
+    let mut t = signed(min_dscr, max(max_ltv, debt / max(1.0, value)));
     t.testM = Some(JsNum(pl::BANK_TEST_M));
-    t.holidayUntilM = Some(JsNum(month + devmonth::LEASE_UP_HOLIDAY_M));
+    t.holidayUntilM = Some(JsNum(until));
     t
 }
 
@@ -73,7 +71,7 @@ pub(super) fn month(s: &mut GameState, town: &Town, i: usize, mo: &super::firmen
         if min_dscr > 0.0 {
             let n = t.noi12.get_or_insert_with(Vec::new);
             n.push(JsNum(round(cash_yr / 12.0)));
-            if n.len() > TRAIL_M { n.remove(0); }
+            if n.len() > super::holdingsmonth::COVENANT_TRAIL_M { n.remove(0); }
         }
         if max_ltv > 0.0 {
             // the lender's appraisal: the closing's, then once a year (playerloans.rs reappraise)
@@ -95,7 +93,7 @@ pub(super) fn month(s: &mut GameState, town: &Town, i: usize, mo: &super::firmen
 
         // The cure: the paydown that passes. Free cash pays it, and the line too once there is a default file. Nobody pays
         // down a building worth less than its loan, and a bond loan's trap is no default to cure.
-        let filed = t.breachMs.is_some_and(|b| b.0 >= pl::FILE_AFTER_M);
+        let filed = t.breachMs.is_some_and(|b| pl::breach_opens_file(b.0));
         if breached && !trap && ((tested && d_fail) || l_fail || filed) && v > x.balance.0 && dscr.is_none_or(|d| d > 0.0) {
             let need = pl::cure_need(x.balance.0, &|b| payment_at(&x, b, m), if d_fail { Some((income, min_dscr)) } else { None }, if l_fail { Some((appr, max_ltv)) } else { None });
             let have = max(0.0, (s.rivals[i].cash.0 - reserve).floor());
@@ -119,11 +117,11 @@ pub(super) fn month(s: &mut GameState, town: &Town, i: usize, mo: &super::firmen
             }
             let was = t.breachMs.map_or(0.0, |b| b.0);
             (t.sweep, t.cleanQs, t.breachMs) = (Some(true), None, Some(JsNum(was + 1.0)));
-            if was + 1.0 == pl::FILE_AFTER_M && !trap { rivaldebt::bump_rival_rel(&mut s.rivals[i], &x.lender, -6.0); }
+            if pl::breach_opens_file(was + 1.0) && !pl::breach_opens_file(was) && !trap { rivaldebt::bump_rival_rel(&mut s.rivals[i], &x.lender, -6.0); }
             // Owners give a building up where both hold: it is worth less than its loan, and it does not earn its payments
             // (Goldberg and Capone, "A Dynamic Double-Trigger Model of Multifamily Mortgage Default", Real Estate
             // Economics 30(1), 2002). A loan the firm stands behind it goes on paying.
-            if was + 1.0 >= pl::FILE_AFTER_M && !trap && !recourse(&x) && v < x.balance.0 && dscr.is_some_and(|d| d < 1.0) {
+            if pl::breach_opens_file(was + 1.0) && !trap && !recourse(&x) && v < x.balance.0 && dscr.is_some_and(|d| d < 1.0) {
                 back.push((bbl.clone(), format!("The loan failed its tests for two years: {} owed on a building worth {}, which does not earn its payments.", money(x.balance.0), money(v))));
             }
         } else if t.sweep == Some(true) && pl::covenant_test_month(m) {

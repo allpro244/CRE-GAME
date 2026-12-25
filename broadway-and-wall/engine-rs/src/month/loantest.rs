@@ -12,9 +12,6 @@ use super::credit as cr;
 use super::playerloans as pl;
 use super::streetmonth::DeskViews;
 
-/// Holding.noi12's length (debt.ts COVENANT_TRAIL_M)
-const TRAIL_M: usize = 12;
-
 pub struct TestAhead {
     /// the month the lender first tests this loan from here on, whether it passes or not (None: not in the months read)
     pub first_m: Option<f64>,
@@ -44,7 +41,7 @@ pub fn ahead(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h0: &Hol
         let noi = JsNum(round(cr::owned_holding_noi_yr_from_rec(s, rec, &h) / 12.0));
         let trail = h.noi12.get_or_insert_with(Vec::new);
         trail.push(noi);
-        if trail.len() > TRAIL_M { trail.remove(0); }
+        if trail.len() > super::holdingsmonth::COVENANT_TRAIL_M { trail.remove(0); }
         if ltv_on && m - h.apprM.map_or(0.0, |a| a.0) >= 12.0 {
             h.apprV = Some(JsNum(round(pl::stepped(h.apprV.map(|a| a.0), mark))));
             h.apprM = Some(JsNum(m));

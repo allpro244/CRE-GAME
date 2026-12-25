@@ -23,8 +23,6 @@ const APPRAISAL_ALPHA: f64 = 0.4;
 const DEFAULT_DPD_M: f64 = 3.0;
 /// workout.ts NOTICE_M: the cure period
 const NOTICE_M: f64 = 6.0;
-/// Months in breach before the lender opens a default file.
-pub(super) const FILE_AFTER_M: f64 = 24.0;
 const CORDAGE: &str = "Cordage Debt Partners";
 
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
@@ -82,6 +80,8 @@ pub fn is_trap(s: &GameState, product: &super::quote::Product) -> bool {
 pub fn sweep_ends_at(l: &Loan) -> f64 { l.minDSCR.0 + if cash_trap(l) { TRAP_OPENS_OVER } else { 0.0 } }
 /// Whether this loan's coverage is tested in month `m`. One that failed is read every quarter until it passes.
 pub(super) fn tested_in(l: &Loan, m: f64) -> bool { read_in(l.sweep || l.dscrFail == Some(true), l.testM, m) }
+/// Two years in breach: the lender opens a default file.
+pub(super) fn breach_opens_file(months: f64) -> bool { months >= 24.0 }
 /// tested_in on the terms alone, for a firm's loan too: `failed` where it is failing, `every` the months between tests.
 pub(super) fn read_in(failed: bool, every: Option<JsNum>, m: f64) -> bool {
     covenant_test_month(m) && (failed || every.is_none_or(|e| m % e.0 == e.0 - 1.0))
@@ -391,7 +391,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
             lm.breachMs = Some(JsNum(or(lm.breachMs, 0.0) + 1.0));
             lm.breachMs.unwrap().0
         };
-        if breach_ms >= FILE_AFTER_M && !cash_trap(&l) && !has_file(s, bbl) {
+        if breach_opens_file(breach_ms) && !cash_trap(&l) && !has_file(s, bbl) {
             let h3 = holding(s, bbl);
             let cure = covenant_cure(s, dv, rec, &h3);
             open_workout(s, bbl, WorkoutCause::Covenant, cure, false);

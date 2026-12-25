@@ -29,6 +29,12 @@ static func landing(who: String) -> bool:
 	return waited[who]
 
 
+# While a month's blocks are being rebuilt (4 ms a frame of it), the smaller jobs that follow a month take turns, `mine` 0 or 1, not all of
+# them in every frame. Each is done a few frames later.
+static func turn(mine: int, blocks_due: bool) -> bool:
+	return not blocks_due or Engine.get_process_frames() % 2 == mine
+
+
 # once a frame, before anything has its turn (SceneTree.process_frame): the frame that just ended
 static func close() -> void:
 	var sum := 0

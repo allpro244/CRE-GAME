@@ -665,12 +665,10 @@ func _process(delta: float) -> void:
 func _frame_work(dt: float) -> void:
 	if not _vac_queue.is_empty():
 		_dress_vacant_some()
-	elif not _dress_due.is_empty():
-		_dress_some(2000)
-	if edge != null and not edge.idle():
-		edge.work(2000)
-	elif not yard_dirty.is_empty():
-		_flush_yards(2000)
+	elif not LongFrames.landing("streets") and LongFrames.turn(1, not W.cells_due.is_empty()):
+		if not _dress_due.is_empty(): _dress_some(2000)
+		elif edge != null and not edge.idle(): edge.work(2000)
+		elif not yard_dirty.is_empty(): _flush_yards(2000)
 	if _bank_task >= 0 and WorkerThreadPool.is_task_completed(_bank_task):
 		_banks_done()
 	_snow_poll -= dt

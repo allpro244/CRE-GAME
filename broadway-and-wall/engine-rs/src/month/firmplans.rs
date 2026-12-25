@@ -93,14 +93,16 @@ fn relever(ra: f64, rd: f64, a: f64) -> f64 { ra + (ra - rd) * a / (1.0 - a) }
 
 /// assetRateOf (no room).
 pub fn asset_rate_of(s: &GameState, capital: &str, basis: TargetBasis, premium_pp: f64, spread_pp: &dyn Fn() -> f64) -> f64 {
+    // the price of risk is on the whole building, borrowed money and all (dealview.rs risk_ask)
+    let risk = dealview::risk_ask(&s.econ) / 100.0;
     let target = (dealview::bent_index(s.econ.indexRate.0) + premium_pp) / 100.0;
-    if basis != TargetBasis::LeveredIrr { return target; }
+    if basis != TargetBasis::LeveredIrr { return target + risk; }
     let row = T::get(T::CAPITAL_LTV, capital).unwrap();
     let l_row = (row[0] + row[1]) / 2.0;
-    if !(l_row > 0.0 && l_row < 1.0) { return target; }
+    if !(l_row > 0.0 && l_row < 1.0) { return target + risk; }
     let perm = street_perm_rate_pct(s, l_row);
     let rd_row = (perm + spread_pp()) / 100.0;
-    (1.0 - l_row) * target + l_row * rd_row
+    (1.0 - l_row) * target + l_row * rd_row + risk
 }
 /// plans.ts firmAssetRate: the firm's own unlevered rate.
 pub fn firm_asset_rate(s: &GameState, r: &Rival) -> f64 { asset_rate(s, r, &mind::mind_of(s, r)) }
@@ -114,7 +116,7 @@ fn rates_of(s: &GameState, r: &Rival, m: &FirmMind, v: Option<&DealView>) -> Rat
     let none = Rates { r: ra, rd: ra, a: 0.0, debt_cap: 0.0, target: ra };
     let Some(v) = v else { return none };
     if m.basis != TargetBasis::LeveredIrr || !(v.debt_a > 0.0) { return none; }
-    let (a, rd) = dealview::cheapest_mix(v, m.ltvTarget.0, spread_adj(s, r), (dealview::bent_index(s.econ.indexRate.0) + m.premiumPp.0) / 100.0);
+    let (a, rd) = dealview::cheapest_mix(v, m.ltvTarget.0, spread_adj(s, r), (dealview::equity_base(&s.econ) + m.premiumPp.0) / 100.0);
     if !(a > 0.0 && a < 1.0) || !(rd < ra) { return none; }
     let re = relever(ra, rd, a);
     Rates { r: ra, rd, a, debt_cap: v.whole_debt_cap(), target: re }
@@ -594,22 +596,21 @@ pub fn hold_value_for(s: &GameState, bv: &BankerView, rec: &ParcelRecord, lot: &
     };
     // the lot's natural use: today's best scheme (one that pays is the only one residualSchemeLive reports)
     let k = match &lot.sc { Some(x) if x.psf > 0.0 => super::land::class_of(x.use_), _ => "multifamily" };
-    let mut belief = e.growthExp.as_ref().and_then(|g| g.get(k)).map_or(0.0, |v| v.0);
+    let mut belief = dealview::class_growth(e, k);
     if let Some(o) = &bv.own { belief = (o.growth)(k); }
     else if bv.lean != 0.0 {
         let (g, dev) = beliefs::belief_of(s, Some(bv.id), k);
         belief += if bv.lean > 0.0 { bv.lean * g } else { -bv.lean * (1.0 / (1.0 + dev) - 1.0) * T::GAP_CLOSE_YR };
     }
     belief = max(-0.06, min(0.06, belief));
-    let i = e.indexRate.0;
-    let re = (dealview::bent_index(i) + bv.eq_prem) / 100.0;
+    let re = (dealview::bent_index(e.indexRate.0) + bv.eq_prem) / 100.0;
     let kd = match &bv.own {
         Some(o) => o.rate,
         None => {
             let land = dealview::street_refi_proceeds(s, 1_000_000.0, 0.0, 0.95, None, None);
             let w = min(bv.ltv_cap, land.principal / 1_000_000.0);
             let rd = (land.rate_pct + bv.file_spread) / 100.0;
-            w * rd + (1.0 - w) * re
+            w * rd + (1.0 - w) * re + dealview::risk_ask(e) / 100.0
         }
     };
     let infl = e.nat.as_ref().map_or(0.02, |n| n.inflExp.0);

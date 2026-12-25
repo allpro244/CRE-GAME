@@ -161,3 +161,31 @@ fn main() {
     an_offer_under_a_firms_cash_is_refused();
     an_inherited_building_pays_from_the_day_it_is_yours();
 }
+
+/// The land under a standing building is worth no more than a builder could pay for it cleared, whatever its lot is priced
+/// at; and leaving the builder's sum out where the building is worth more than its land changes no value.
+#[cfg_attr(test, test)]
+fn the_land_under_a_building_is_worth_what_a_builder_could_pay() {
+    town();
+    look(|s| {
+        let mk = land::market_of(&s.econ);
+        let lp = value::LandPx::new(&s.econ, mk.as_ref());
+        let (mut read, mut on_land, mut dear) = (0, 0, 0);
+        for rec in buildings(s) {
+            // a crowded roll and a ruin: the second is where the land decides
+            for (q, occ) in [(0.8, 0.9), (0.25, 0.0)] {
+                let d = holding::Disclosure { roll: Some(&[]), occ: Some(occ), cond: Some(cond_grade(q)), cond_idx: Some(q), res_rent_psf: Some(20.0) };
+                let mut v = holding::as_if_owned(s, &rec.bbl, 1e6, &d, &rec);
+                v.assessed = Some(1e6);
+                let whole = appraise::holding_value_parts(&lp, &rec, &s.econ, &v, Some(s.month.0));
+                assert_eq!(appraise::holding_value(&lp, &rec, &s.econ, &v, Some(s.month.0)), whole.value, "{} at {q}", rec.bbl);
+                let (lot, builder) = (lp.value(&rec), lp.builder(&appraise::bare_lot(&rec)));
+                assert!(whole.floor <= builder.min(lot) + 0.01, "{}: land under it at ${:.0}, a builder pays ${builder:.0}", rec.bbl, whole.floor);
+                read += 1;
+                if whole.floor > 0.0 && whole.value == whole.floor + whole.tAbPv { on_land += 1; }
+                if lot > builder * 1.5 { dear += 1; }
+            }
+        }
+        assert!(read > 200 && on_land > 10 && dear > 10, "{read} values, {on_land} set by the land, {dear} on lots priced over a builder's sum");
+    });
+}

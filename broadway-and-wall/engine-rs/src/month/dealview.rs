@@ -148,11 +148,11 @@ pub fn works_worth(rec: &ParcelRecord, e: &Econ, idx: f64, month: f64, parts: Op
     out[..m].sort_by(|a, b| (b.let_v - b.works.cost).total_cmp(&(a.let_v - a.works.cost)));
     (out, m)
 }
-/// How much more than that a reader may make of the same work: its yield, its growth and its loan are its own, and the line
-/// has bumps in it (a building's score steps from one band of rents to the next).
+/// More than any reader makes of the same work: its yield, its growth and its loan are its own. [M]: over 93,000 readings of
+/// a town in years 1, 10 and 20 (every fifth firm, every building, three conditions), 1.05 in the middle and 1.35 at most.
 const KEENEST: f64 = 1.5;
 /// How far off that line a building can be, as a share of its value: its score is a whole number, and a point of it moves its
-/// rent band and so its value by up to a fiftieth.
+/// rent band. [M]: priced to 0.01, the worst of 1,852 jobs added 2.1% of the building's value over its bill; to this, 1.1%.
 const BUMP: f64 = 0.02;
 /// The better of a building left as it stands (`left`, worth `worth(&left)`) and one of `sets` done, priced by `price` with
 /// its bill off. The set that leaves it in the best condition is priced first. What any other is worth before its bill is

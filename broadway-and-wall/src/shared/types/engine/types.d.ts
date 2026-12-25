@@ -5278,6 +5278,8 @@ export interface GameState {
             deposit: number;
             holder?: string;
             limit: number;
+            /** a site of several lots: the contract on each of the others (the figures above are the lead lot's) */
+            lots?: { bbl: string; price: number; deposit: number; holder: string }[];
         };
     }[];
     cityJobs?: {

@@ -208,7 +208,7 @@ pub fn sites_equity(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Ri
         let held = r.bbls.iter().map(|b| b.as_str())
             .filter(|b| !jobs.iter().any(|j| j.bbl == *b) && !s.listings.iter().any(|l| l.bbl == *b)).fold(0.0, |a, b| a + needs(b));
         plans_of(s, &r.id).into_iter().filter(|pl| !super::landclose::has_deed(s, pl)).fold(held, |a, pl| {
-            a + needs(&pl.bbl) + pl.contract.as_ref().map_or(0.0, |c| max(0.0, c.price.0 - c.deposit.0)) * sponsor_share_of(s, r)
+            a + needs(&pl.bbl) + pl.contract.as_ref().map(super::landclose::signed_for).map_or(0.0, |(px, dep)| max(0.0, px - dep)) * sponsor_share_of(s, r)
         })
     });
     // (the lot asked about, where it is one of them)

@@ -77,6 +77,9 @@ Keys are ignored while the page is typing (`city._keys_blocked()`).
 - Collision and anchors use the city's own volumes (`city.B`: footprint ring, y0, y1) in
   a 16 m grid: no physics bodies. Cost ~0.1 ms a frame on the metropolis payload (1,483
   volumes); a cast is 20 rays.
+- `godot/roof_things.gd`: what stands on the roofs near the walker, read from the drawn shape on a worker thread (30 cm
+  columns): the body, the feet and the camera ask it. Nothing is loaded in the street. `tools/check-walk-roofs.gd` puts the
+  walker on roofs all over a town and counts what they pass through.
 - `city.gd`: hooks only (`hero` created in `set_walking`, stepped from `_walk_step`).
   `third_person := false` restores the old first-person walk.
 - `godot/hero_view.gd` — the hero on a plain stage; contact sheets of the animations.

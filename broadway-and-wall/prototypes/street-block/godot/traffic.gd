@@ -30,6 +30,7 @@ var e_lanes := PackedInt32Array()   # lanes each way: 1 or 2
 var e_v := PackedFloat32Array()     # speed limit, m/s
 var cells: Dictionary = {}          # Vector2i -> [edge ids]
 var e_road := PackedFloat32Array()  # per edge and direction (2e + fwd): centre line to the kerb on its right, or -1
+var stops := {}                     # per edge and direction (2e + fwd) with room for a bus stop at its kerb: [metres along, its middle, the way to the kerb, "shelter" or "busstop"]
 var e_kind: Array = []              # per edge and direction: "bus", "bike" or "" (streets.gd _lane_kind)
 
 
@@ -295,6 +296,72 @@ func build(P: Dictionary) -> void:
 	_one_junction()
 	_kerbs(P)
 	_read_parked()
+	_bus_places()
+
+
+# Where a bus could stop: just past a junction, clear of the queue at the next light, where a gap in the parked cars lets
+# people through to it. A shelter where the footway has the room, clear of doors; a pole with a sign where it has not.
+func _bus_places() -> void:
+	var w = get_parent().get_parent() if get_parent() else null
+	var st = w.streets if w != null and "streets" in w else null
+	if st == null or not st.has_method("footway_obstacles"):
+		return
+	var t0 := Time.get_ticks_msec()
+	var things := {}                     # 8 m cell -> [[middle, radius]]
+	for o in st.footway_obstacles():
+		_by_cell(things, o[0], [o[0], o[1]])
+	for q in _parked:
+		_by_cell(things, q[0], [q[0], -1.0])
+	for e in e_a.size():
+		if e_len[e] < 55.0:
+			continue
+		for f in 2:
+			var k := e * 2 + f
+			if e_road[k] <= 0.0:
+				continue
+			var from := _sb(e, f == 0) + 9.0
+			var to := minf(e_len[e] - _sb(e, f == 1) - 16.0, from + 80.0)
+			var p: Array = _lane_pt(e, f, 0, 0.0, 0.0)
+			var d: Vector2 = p[1]
+			var out := Vector2(d.y, -d.x)
+			var kerb: Vector2 = (node_pos[e_a[e]] if f == 1 else node_pos[e_b[e]]) + out * e_road[k]
+			for kind in ["shelter", "busstop"]:
+				var half := Vector2(2.2, 0.9) if kind == "shelter" else Vector2(0.5, 0.3)      # along the kerb, and across
+				var deep := 1.6 if kind == "shelter" else 0.7
+				var s := from
+				while s < to and not stops.has(k):
+					var at := kerb + d * s + out * deep
+					s += 2.0
+					if _taken(things, at, d, out, half):
+						continue
+					if st.on_footway(kerb + d * s - out * 1.0) or not st.on_footway(at + d * half.x + out * 0.8) or not st.on_footway(at - d * half.x + out * 0.8):
+						continue
+					if kind == "shelter" and (not st.on_footway(at + out * 1.6) or st.near_door(at, 3.0) or st.in_shed(at, 2.5)):
+						continue
+					stops[k] = [s + 0.5, at, -out, kind]      # (the bus's middle two metres on: its door is by the stop)
+	print("TRAFFIC %d kerbs with room for a bus stop, found in %d ms" % [stops.size(), Time.get_ticks_msec() - t0])
+
+
+# is something in the way of a stop at `at`? (things: [middle, radius], a car parked at the kerb: radius -1)
+static func _taken(things: Dictionary, at: Vector2, d: Vector2, out: Vector2, half: Vector2) -> bool:
+	var c := Vector2i(floori(at.x / 8.0), floori(at.y / 8.0))
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			for o: Array in things.get(c + Vector2i(dx, dy), []):
+				var v: Vector2 = o[0] - at
+				if o[1] < 0.0:
+					if absf(v.dot(d)) < 2.9 and absf(v.dot(out)) < 5.0:
+						return true              # (its two metres and a half, and a step to get by)
+				elif absf(v.dot(d)) < half.x + o[1] and absf(v.dot(out)) < half.y + o[1]:
+					return true
+	return false
+
+
+static func _by_cell(cells_of: Dictionary, p: Vector2, it) -> void:
+	var c := Vector2i(floori(p.x / 8.0), floori(p.y / 8.0))
+	if not cells_of.has(c):
+		cells_of[c] = []
+	cells_of[c].append(it)
 
 
 func _node(idx: Dictionary, p: Vector2) -> int:
@@ -524,6 +591,7 @@ func _read_parked() -> void:
 					var x: Transform3D = it[0]
 					var fwd := x.basis * Vector3(0, 0, -1)
 					_parked.append([Vector2(x.origin.x, -x.origin.z), Vector2(fwd.x, -fwd.z).normalized(), bb.size.z * 0.5, bb.size.x * 0.5 - 0.1, "parked", null, 0, false])
+
 
 	e_park.resize(e_a.size() * 2)
 	e_park.fill(INF)

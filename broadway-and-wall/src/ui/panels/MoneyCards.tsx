@@ -1,5 +1,5 @@
 import { useStore } from "@/state/store";
-import { useNativeReads } from "@/state/nativeReads";
+import { useCardWait, useNativeReads } from "@/state/nativeReads";
 import { cardHolds, type MoneyCard } from "@/state/moneyCards";
 import { loanName, POOL, ratioOf } from "@/state/moneyAhead";
 import { loanLender } from "@/iface/gen/debt";
@@ -20,6 +20,7 @@ export default function MoneyCards() {
 
 function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
   useNativeReads();
+  const waits = useCardWait();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels);
   const st = useStore.getState();
@@ -58,6 +59,22 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
       ["If automatic paydown is off", "Cash sweep instead, on every loan"],
     ];
     acts = [["Pay down or refinance", () => open("money")], ["Turn off automatic paydown", () => { done(); st.setAutoCure(false); }]];
+  } else if (c.kind === "outbid") {
+    title = `Outbid, ${at}`;
+    sub = `Sold to ${c.firm}.`;
+    rows = [["Sold at", usd(c.price)], c.yours > 0 && ["Your last price", usd(c.yours)]];
+    acts = [["Find another", () => { done(); st.setPage("market"); }]];
+  } else if (c.kind === "swap") {
+    title = "1031 exchange closed, tax paid";
+    if (c.what) kicker = `Sale of ${c.what}, ${kicker}`;
+    sub = c.bought > 0 ? "You bought less than you sold, so tax was due on the rest." : "Nothing was bought in its place, so the deferred tax was due.";
+    rows = [["Tax paid", usd(c.tax), "neg"], ["Replacement bought", c.bought > 0 ? usd(c.bought) : "None"], ["Replacement needed", usd(c.needed)], ["Cash", usd(game.cash)]];
+  } else if (c.kind === "fund") {
+    title = c.wound ? "Your fund has ended" : "Investors ended your fund's buying";
+    sub = c.why === "review" ? `At the yearly review too little of the fund had been invested.${c.wound ? " It owned nothing, so it was wound up." : " It buys nothing more, and spare cash goes back to the investors each quarter."}`
+      : c.why === "default" ? "It could not pay its bills, and its investors took over." : "It reached the end of its life with nothing left to sell.";
+    rows = [["Fund size", usd(c.size)], ["Called from investors and you", usd(c.called)], ["Paid back, all owners", usd(c.paid)], c.wound && ["Paid back to investors", usd(c.lp)], c.marked && ["Investor record", "Marked down"]];
+    acts = [["Open funds", () => { done(); st.setPage("investors", "Funds"); }]];
   } else {
     title = `Loan paid down, ${at}`;
     if (loan) kicker = `${lender}, ${kicker}`;
@@ -66,7 +83,7 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     acts = [["Open loan", () => open("money")]];
   }
   return (
-    <div className="modal-backdrop modal-layer-default" data-queue={waiting}>
+    <div className="modal-backdrop modal-layer-default" data-queue={waiting} data-waiting={waits(c.key)}>
       <div className="modal money-card" role="dialog" aria-modal="true" style={{ maxWidth: 520 }}>
         <div className="modal-kicker">{kicker}</div>
         <div className="modal-title">{title}</div>

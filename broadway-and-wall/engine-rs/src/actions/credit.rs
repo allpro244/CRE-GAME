@@ -15,7 +15,7 @@ fn arg_str(a: &[Value], i: usize) -> &str { a.get(i).and_then(Value::as_str).unw
 fn arg_num(a: &[Value], i: usize) -> f64 { a.get(i).and_then(Value::as_f64).unwrap_or(f64::NAN) }
 
 /// A read with the town's views: the parcel table, the desks' views and the lots resolved.
-fn with_town<R>(s: &mut GameState, f: impl FnOnce(&mut GameState, &mut DeskViews, &crate::state::JsMap<crate::state::types::ParcelRecord>, &mut lots::TownSnap) -> R) -> R {
+pub(super) fn with_town<R>(s: &mut GameState, f: impl FnOnce(&mut GameState, &mut DeskViews, &crate::state::JsMap<crate::state::types::ParcelRecord>, &mut lots::TownSnap) -> R) -> R {
     lots::with_parcels(|p| {
         let mut dv = DeskViews::new(p);
         let mut snap = lots::TownSnap::new(s, p);

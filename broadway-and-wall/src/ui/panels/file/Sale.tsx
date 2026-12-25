@@ -19,7 +19,7 @@
  * contractNoiYr on asIfOwned at the price, capRateFor,
  * leaseholdQuote...). Every button is the store's own action.
  */
-import { cashWords, closing, closingWords } from "@/ui/saleClose";
+import { buyerFailed, cashWords, closing, closingWords } from "@/ui/saleClose";
 import { appraisal } from "@/ui/panels/shared";
 import { openForTyping } from "@/ui/selectAll";
 import { SalePayout } from "@/ui/panels/FundPayout";
@@ -514,11 +514,11 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
       {offer && sel === null && (
         <div className={"pf-offer" + (offer.retrade ? " pf-offer-retrade" : "")}>
           <div className="pf-offer-h">
-            <span>{offer.retrade ? "Retrade" : contract ? "Under contract" : "Offer"}{offer.from ? <>, <FirmLink name={offer.from} id={offer.firmId} /></> : null}</span>
+            <span>{buyerFailed(game, offer) ? "Buyer failed, sale is off" : offer.retrade ? "Retrade" : contract ? "Under contract" : "Offer"}{offer.from ? <>, <FirmLink name={offer.from} id={offer.firmId} /></> : null}</span>
             <b>{usdExact(offer.price)}</b>
           </div>
           <div className="pf-fx-note">
-            {offer.retrade ? `${offer.retrade[0].toUpperCase()}${offer.retrade.slice(1)}. ` : ""}{contract ? `Closes ${monthLabel(offer.expiresM)}.` : `Respond by ${monthLabel(offer.expiresM)}.`}
+            {offer.retrade ? `${offer.retrade[0].toUpperCase()}${offer.retrade.slice(1)}. ` : ""}{buyerFailed(game, offer) ? "" : contract ? `Closes ${monthLabel(offer.expiresM)}.` : `Respond by ${monthLabel(offer.expiresM)}.`}
             {offer.cover ? ` Next best bid ${usd(offer.cover.price)}, ${offer.cover.from}.` : ""}
           </div>
           <Kv rows={[
@@ -529,14 +529,17 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
         </div>
       )}
 
-      {offer && sel === null && (
+      {offer && sel === null && buyerFailed(game, offer) && (
+        <Acts><button type="button" className="btn btn-sm btn-buy" onClick={() => st.dropFailedBuyer(bbl)}>{sale.unsolicited ? "Clear" : "Relist"}</button></Acts>
+      )}
+      {offer && sel === null && !buyerFailed(game, offer) && (
         <Acts>
           <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({})}>{contract ? "Close now" : `Accept ${usdExact(offer.price)}`}, {closingWords(closeNet(offer.price), cashWords)}</button>
           {!contract && <button type="button" className="btn btn-sm" onClick={() => st.declineOffer(bbl)}>Decline</button>}
           {canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => openCounter(offer.price)}>{counterPx === null ? "Counter…" : "Close counter"}</button>}
         </Acts>
       )}
-      {offer && sel === null && counterBox(offer.from ?? "the buyer", offer.price)}
+      {offer && sel === null && !buyerFailed(game, offer) && counterBox(offer.from ?? "the buyer", offer.price)}
 
       <Proceeds game={game} parcels={parcels} f={f} h={h} price={focus} />
 

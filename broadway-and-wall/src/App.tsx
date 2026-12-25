@@ -56,7 +56,7 @@ export default function App() {
     const over = !!s.game?.gameOver;
     return s.yearReviewY !== null && s.yearReviewOpen && !over ? "year"
       : s.goalCard && s.game?.goal ? "goal"
-      : s.exitCard && !over ? "exit"
+      : s.exitCards.length && !over ? "exit"
       : s.fundCard && !over ? "fund"
       : s.deliveryCeremony ? "delivery"
       : null;
@@ -66,7 +66,7 @@ export default function App() {
   const momentsWaiting = useStore((s) => {
     const over = !!s.game?.gameOver;
     const n = [s.yearReviewY !== null && s.yearReviewOpen && !over, !!(s.goalCard && s.game?.goal),
-      !!(s.exitCard && !over), !!(s.fundCard && !over), !!s.deliveryCeremony].filter(Boolean).length;
+      !!(s.fundCard && !over), !!s.deliveryCeremony].filter(Boolean).length + (over ? 0 : s.exitCards.length) + s.deliveriesWaiting.length;
     return Math.max(0, n - 1);
   });
   useEffect(() => {

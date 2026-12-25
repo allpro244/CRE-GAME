@@ -2,15 +2,15 @@
  * MONEY ABOUT TO GO: which loans will fail a test that takes cash, and which contracts are in their last month.
  *
  * One rule in one place, for the three that need it: Open items (ui/docket/build.ts), the cards (state/moneyCards.ts)
- * and the clock (state/nativeMonth.ts, which asks it of every month a 1 yr or Next decision click goes past). Every
- * figure is the engine's (dscr, ltv, equityCureNeed, lenderValue, nextLenderValue, fundableNow). What is worked out
- * here is only when each test comes.
+ * and the clock (state/nativeMonth.ts, which asks it of every month a 1 yr or Next decision click goes past). Which test
+ * comes, when, and what it takes on its own date is the engine's (loanTestAhead, engine-rs month/loantest.rs). A list
+ * leaves out the tests too small to say (`worthSaying`); a sum never does.
  */
 import type { GameState, Loan } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
-import { nextCovenantTestMonth } from "@/shared/debt";
-import { dscr, equityCureNeed, lenderValue, ltv, ltvTested, nextLenderValue } from "@/iface/gen/debt";
+import type { LoanTestAhead } from "@/shared/types/engine/debt";
+import { loanTestAhead } from "@/iface/gen/debt";
 import { fundableNow } from "@/iface/gen/credit";
 import { facilityCureNeed, facilityMetrics } from "@/iface/gen/facility";
 import { usd } from "@/ui/format";
@@ -20,7 +20,6 @@ export const BIG_PAYDOWN = 0.05;
 /** How far ahead a test is said: a year, as a loan coming due is (attention.rs BALLOON_NOTICE_M). */
 const AHEAD_M = 12;
 
-export interface LoanReads { dscr: number | null; ltv: number | null; need: number; lender: number; next: number; have: number }
 type Facility = NonNullable<GameState["facility"]>;
 /** The portfolio facility in the place of a building: one loan on a pool of them. */
 export const POOL = "facility";
@@ -35,31 +34,16 @@ export interface LoanTest {
   need: number;
   /** What can be paid: the cash that pays for this building. Under `need`, nothing is paid and a cash sweep starts. */
   have: number;
-  /** The ratio the test will read, as it stands today, and its limit. */
+  /** The ratio the test will read, and its limit. */
   at: number;
   limit: number;
 }
 
-/** The next test this loan fails that takes a sum worth saying, or null. */
-export function testAhead(bbl: string, month: number, loan: Loan, apprM: number | undefined, ltvOn: boolean, r: LoanReads): LoanTest | null {
-  const free = Math.ceil(loan.holidayUntilM ?? loan.originM + 12);   // no test before it
-  const found: LoanTest[] = [];
-  const add = (kind: "DSCR" | "LTV", testM: number, need: number, at: number, limit: number) => {
-    if (need > 0 && need > BIG_PAYDOWN * Math.max(1, r.have) && testM - month <= AHEAD_M) found.push({ bbl, kind, testM, need: Math.round(need), have: r.have, at, limit });
-  };
-  // (this month's test has been made: the next is next month's at the soonest)
-  if (loan.minDSCR > 0 && r.dscr !== null && r.dscr > 0 && r.dscr < loan.minDSCR) add("DSCR", nextCovenantTestMonth(month + 1, loan), r.need, r.dscr, loan.minDSCR);
-  if (ltvOn && r.ltv !== null && r.lender > 0) {
-    if (r.ltv > loan.maxLTV) add("LTV", Math.max(month + 1, free), r.need, r.ltv, loan.maxLTV);
-    else {
-      let next = (apprM ?? loan.originM) + 12;
-      while (next <= month) next += 12;
-      const value = r.next, balance = r.ltv * r.lender;
-      if (value > 0) add("LTV", Math.max(next, free), balance - loan.maxLTV * value, balance / value, loan.maxLTV);
-    }
-  }
-  return found.sort((a, b) => a.testM - b.testM || b.need - a.need)[0] ?? null;
-}
+/** The test a loan fails next that takes cash, as the engine reads it ahead, or null. One no paydown would pass takes none. */
+export const testAhead = (bbl: string, r: LoanTestAhead | null, have: number): LoanTest | null =>
+  r?.fails && r.fails.need > 0 ? { bbl, kind: r.fails.kind, testM: r.fails.testM, need: Math.round(r.fails.need), have, at: r.fails.at, limit: r.fails.limit } : null;
+/** Large enough against the cash that would pay it for a card, a row or a stop. */
+export const worthSaying = (t: LoanTest): boolean => t.need > BIG_PAYDOWN * Math.max(1, t.have);
 
 /**
  * The facility's first test, or null. It is tested every month once its first year is over (facility.rs tick_facility), so
@@ -70,29 +54,20 @@ export function poolTestAhead(month: number, f: Facility, r: { dscr: number | nu
   const low = r.dscr !== null && r.dscr < f.minDSCR;
   if (!low && !(r.ltv !== null && r.ltv > f.maxLTV)) return null;
   const testM = Math.max(month + 1, Math.ceil(f.originM + 12));
-  if (!(r.need > BIG_PAYDOWN * Math.max(1, r.have)) || testM - month > AHEAD_M) return null;
+  if (!(r.need > 0) || testM - month > AHEAD_M) return null;
   return { bbl: POOL, kind: low ? "DSCR" : "LTV", testM, need: Math.round(r.need), have: r.have, at: low ? r.dscr! : r.ltv!, limit: low ? f.minDSCR : f.maxLTV };
 }
 
-const watched = (g: GameState): [string, Loan, number | undefined][] => g.spectator ? [] :
-  Object.entries(g.holdings).flatMap(([bbl, h]) => h.loan && h.loan.balance > 0 && !g.workouts?.[bbl] ? [[bbl, h.loan, h.apprM] as [string, Loan, number | undefined]] : []);
+const tests = (l: Loan) => l.minDSCR > 0 || l.maxLTV > 0;
+const watched = (g: GameState): string[] => g.spectator ? [] :
+  Object.entries(g.holdings).flatMap(([bbl, h]) => h.loan && h.loan.balance > 0 && tests(h.loan) && !g.workouts?.[bbl] ? [bbl] : []);
 
-/** The tests ahead on the state on screen, soonest first. A read not answered yet says nothing. */
+/** Every test ahead that takes cash on the state on screen, soonest first, the small ones too. A read not answered yet says nothing. */
 export function loanTests(g: GameState, parcels: ParcelTable): LoanTest[] {
   const out: LoanTest[] = [];
-  for (const [bbl, loan, apprM] of watched(g)) {
-    const h = g.holdings[bbl], rec = parcels[bbl];
-    if (!rec) continue;
-    const on = ltvTested(loan);
-    if (!on && !(loan.minDSCR > 0)) continue;
-    const t = testAhead(bbl, g.month, loan, apprM, on, {
-      dscr: loan.minDSCR > 0 ? dscr(rec, g, h) : null,
-      ltv: on ? ltv(rec, g, h, parcels) : null,
-      lender: on ? lenderValue(g, rec, h, parcels) : 0,
-      next: on ? nextLenderValue(g, rec, h, parcels) : 0,
-      need: equityCureNeed(rec, g, h, parcels),
-      have: Math.max(0, fundableNow(g, parcels, { bbl, allowLoc: false })),
-    });
+  for (const bbl of watched(g)) {
+    const rec = parcels[bbl], r = rec ? loanTestAhead(rec, g, g.holdings[bbl], parcels) : null;
+    const t = r?.fails ? testAhead(bbl, r, Math.max(0, fundableNow(g, parcels, { bbl, allowLoc: false }))) : null;
     if (t) out.push(t);
   }
   if (g.facility && !g.spectator) {
@@ -133,24 +108,17 @@ export const tested = (rule: { money?: string[] }, now: Map<string, string>): st
 };
 export const testedLine = (key: string, addr: (bbl: string) => string) => `${loanName(key.slice(key.indexOf(":") + 1), addr)}: loan tested this month`;
 
-const ltvOnBy = new Map<string, boolean>();
 /**
  * The same for a month the engine holds and the page does not (a year being played): asked of that month, with the loans
  * and contracts of `from`, the state the year began in. A loan or a contract made since stops the year by itself.
  */
 export async function moneyStopsHeld(from: GameState, month: number, parcels: ParcelTable, ask: (name: string, args: unknown[]) => Promise<unknown>): Promise<Map<string, string>> {
-  const tests: LoanTest[] = [];
-  if (!from.spectator && !from.noAutoCure) await Promise.all(watched(from).map(async ([bbl, loan, apprM]) => {
-    let on = ltvOnBy.get(loan.product);
-    if (on === undefined) ltvOnBy.set(loan.product, on = await ask("ltvTested", [loan]) === true);
-    if (!on && !(loan.minDSCR > 0)) return;
-    const n = (name: string) => ask(name, [bbl]) as Promise<number | null>;
-    const [d, l, lender, next] = await Promise.all([loan.minDSCR > 0 ? n("dscr") : null, on ? n("ltv") : null, on ? n("lenderValue") : 0, on ? n("nextLenderValue") : 0]);
-    const reads: LoanReads = { dscr: d, ltv: l, lender: lender ?? 0, next: next ?? 0, need: Infinity, have: 0 };
-    if (!testAhead(bbl, month, loan, apprM, on, reads)) return;   // passes, or comes later than is said
-    const [need, have] = await Promise.all([n("equityCureNeed"), ask("fundableNow", [{ bbl, allowLoc: false }]) as Promise<number | null>]);
-    const t = testAhead(bbl, month, loan, apprM, on, { ...reads, need: need ?? 0, have: Math.max(0, have ?? 0) });
-    if (t) tests.push(t);
+  const found: LoanTest[] = [];
+  if (!from.spectator && !from.noAutoCure) await Promise.all(watched(from).map(async (bbl) => {
+    const r = await ask("loanTestAhead", [bbl]) as LoanTestAhead | null;
+    if (!r?.fails) return;
+    const t = testAhead(bbl, r, Math.max(0, (await ask("fundableNow", [{ bbl, allowLoc: false }]) as number | null) ?? 0));
+    if (t) found.push(t);
   }));
   // (a facility swept or called since stops the year by itself: poolTestAhead reads it as the year began)
   const f = from.facility;
@@ -159,8 +127,8 @@ export async function moneyStopsHeld(from: GameState, month: number, parcels: Pa
     if (m && poolTestAhead(month, f, { ...m, need: Infinity, have: 0 })) {
       const [need, have] = await Promise.all([ask("facilityCureNeed", []) as Promise<number | null>, ask("fundableNow", [{ allowLoc: false }]) as Promise<number | null>]);
       const t = poolTestAhead(month, f, { ...m, need: need ?? 0, have: Math.max(0, have ?? 0) });
-      if (t) tests.push(t);
+      if (t) found.push(t);
     }
   }
-  return moneyStops(month, tests.sort((a, b) => a.testM - b.testM), from.spectator ? undefined : from.talks, (b) => parcels[b]?.address ?? b);
+  return moneyStops(month, found.filter(worthSaying).sort((a, b) => a.testM - b.testM), from.spectator ? undefined : from.talks, (b) => parcels[b]?.address ?? b);
 }

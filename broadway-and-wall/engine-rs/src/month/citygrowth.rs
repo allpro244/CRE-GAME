@@ -327,6 +327,8 @@ pub fn dev_scheme(s: &GameState, r: &Rival, rec: &ParcelRecord, mk: &crate::land
         for n in &ns {
             if *n == rec.bbl || s.holdings.get(n).is_some() || s.merged.as_ref().is_some_and(|x| x.get(n).is_some()) || owned_by_firm(s, n) || s.developments.get(n).is_some() { continue; }
             if s.cityJobs.iter().flatten().any(|j| j.bbl == *n) || s.cityPlans.iter().flatten().any(|pl| pl.bbl == *n || pl.assemble.as_ref().is_some_and(|a| a.iter().any(|x| x == n))) { continue; }
+            // (a lot its lender has taken back is for the lender to sell: it has no owner to sign with, and the closing leaves it out)
+            if s.listings.iter().any(|l| l.bbl == *n && l.receiverFor.is_some()) { continue; }
             let Some(kr) = super::lots::resolve_rec(p, s, &mut snap, n) else { continue };
             if kr.class != AssetClass::Land || !(kr.lotArea.0 > 0.0) { continue; }
             let price = super::devfeas::redevelopment_basis(s, &kr, mk);

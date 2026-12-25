@@ -127,3 +127,51 @@ Played again on the old and new versions side by side: game A to month 96, game 
 - A conversion was started but not played to its opening.
 - The landlord and developer games ran 8 and 28 months on screen, not years. Manhattan was not opened.
 - What each fault did before the 21 changes was read from the code history, not played, except the old save.
+
+# Played again on 25 December 2026, after #2005 to #2023
+
+The changes of the day that could do harm where they meet: a decision brings back only the records it changed (#2017), and the next month is read before its click (#2022). Played on `main` at 8762613.
+
+**Short answer.** Those two hold. No month and no figure read from the engine was wrong, however fast the clicks came. What was wrong is older or beside them: three figures on loans, what a loaded save leaves on screen, and a screen that wrote in the game it was reading.
+
+## How it was played
+
+- The real page in Chromium on the native engine, at 1366 x 768. No Godot, so no 3D city, and not the Windows app.
+- A script pressed buttons and gave orders at random: before a month, while it was out and as it landed, twice quickly, on one page and then on another, with Play and years between. The large decisions (fund, takeover, pooled loan, package, extension, buyout, demolition, construction) were also made one at a time.
+- After each round the page's game, the page's engine and the native engine were compared to the byte. Every answer the page held was asked again of a fourth engine given the whole state, and months were played again on it from the state before them. In part of the games the page's text was also compared with the same page drawn from nothing.
+
+| Game | Played |
+|---|---|
+| Hamlet, market seeds 12007 and 77 | 43 months and 19 years |
+| Town, seed 12007 | Months 0 to 177 |
+| Great City, seed 12007, 121 buildings | Months 0 to 63 |
+| Old save: Town, seed 31337, made on c440e3144 | Months 0 to 72 on the old version, 72 to 134 on the new |
+| Hamlet with lots split on purpose, as no game split one by itself | 56 months, 10 lots split |
+
+Over 100,000 answers and over 300 months were checked this way.
+
+## The faults, worst first
+
+| # | What I did | What I saw | What should happen | From | Fixed |
+|---|---|---|---|---|---|
+| 1 | Looked up the payoff of a building with a mezzanine loan, in its Actions menu or on its Debt page | The price of the first loan alone. The click pays off both: "Pay off, $402K" took $608K | The price of both | Older. The Debt desk had it right | Yes. `paydownDue`, one engine figure for the button and the order |
+| 2 | Paid down part of a loan past its date | 1% more was taken than the slider said: $39,389 for $38,999 | "Default charges $390" on the slider, and in the button's price | #2010 and #2015. Known, left open there | Yes, the same figure |
+| 3 | Waited for a loan to value test warned of on a building that loses money | About $81K and $84K were to be taken on two buildings. Nothing was: no paydown passes there, and a cash sweep starts. "Next 3 years" adds such figures up | No figure, as for a coverage test on such a building | #2006 (`loantest.rs` looked at the losses only in a month with a coverage test) | Yes, `loan_default.rs` |
+| 4 | Opened a save over a later game of the same town | The game left stayed on screen: its milestone, its year's review, its messages (May 2001 over a game in February 2000), and Back led into it | Nothing of it | Older | Yes, `test/load-over.mjs` |
+| 5 | Opened the page of a building with space to let | The page's engine then held another game than the player's: asking who may lease the space marks a trade as met for the first time. No figure changed, as the mark is that month's own. Without the page's own engine, the marks would have gone into the next month | Looking changes nothing | Older than both. Found by comparing the two engines | Yes, `engine-rs/tests/screen_reads.rs` |
+
+No fault was found in the rules of the economy.
+
+## Checked and right
+
+- **The screens of #2014 and #2015.** Two lots' stages add up to their totals ($340K, $773K and $18K make $1.13M). The fund's own part (3%) and lawyers (1%) are what a $20M raise took. Nothing is cut off at 1366 x 768 on the pages looked at.
+- **A rough warning.** One coverage test was put at $299K eight months ahead, marked rough, and $335K the month before. It took $334K.
+- **The same figure on other pages.** Debt, cash flow, net worth, tenant deposits and value agree between Portfolio, Debt, Books, Leasing and the top bar in a town of 14 buildings.
+- **Saves.** One opened during a month, during a purchase and during Play. The months played on from one save gave the later save again.
+- **Memory.** After 160 months the hamlet's page held 61 MB, against 52 MB after 40, while its game grew from 5.2 to 7 MB. In Great City it stayed between 127 and 143 MB.
+
+## Not tested
+
+- The Windows app and the 3D city.
+- A fund to its end, a swap completed, bankruptcy, a mezzanine loan taken on screen (its payoff is held by a test).
+- #2018, #2020, #2025 and #2026, merged while this ran.

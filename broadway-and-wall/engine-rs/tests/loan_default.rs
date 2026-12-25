@@ -5,7 +5,7 @@
 
 use engine_rs::actions::debt;
 use engine_rs::jsnum::round;
-use engine_rs::month::{lots, playerloans, playerworkout, quote, refi, streetmonth::DeskViews, with_held};
+use engine_rs::month::{loantest, lots, playerloans, playerworkout, quote, refi, streetmonth::DeskViews, with_held};
 use engine_rs::state::types::{GameState, Loan, Workout};
 use engine_rs::state::{JsMap, JsNum};
 use serde_json::json;
@@ -263,6 +263,39 @@ fn a_covenant_cure_is_what_passes_the_test() {
         assert_eq!(file(s).unwrap().cure.0, round(loan(s).balance.0));
         assert_eq!(s.cash.0, 5e6);
     });
+}
+
+/// A loan to value test ahead: what it is warned to take is what it takes, and nothing on a building that loses money,
+/// where no paydown passes and a cash sweep starts.
+#[cfg_attr(test, test)]
+fn a_test_ahead_of_a_building_that_loses_money_takes_nothing() {
+    for noi in [30_000.0, -1_000.0] {
+        town(|s| {
+            plain(s);
+            flush(s);
+            s.noAutoCure = None;
+            let (m, bal) = (s.month.0, loan(s).balance.0);
+            {
+                let h = s.holdings.get_mut(DEED).unwrap();
+                (h.apprV, h.apprM, h.noi12) = (Some(JsNum(1e6)), Some(JsNum(m)), Some(vec![JsNum(noi); 12]));
+                let l = h.loan.val_mut().unwrap();
+                (l.minDSCR, l.maxLTV, l.holidayUntilM) = (JsNum(0.5), JsNum((bal - 50_000.0) / 1e6), Some(JsNum(m - 1.0)));
+                (l.sweep, l.dscrFail) = (false, None);
+            }
+            assert!((m + 1.0) % 3.0 != 2.0, "a month with no coverage test");
+            let next = lots::with_parcels(|p| {
+                let (mut snap, mut dv) = (lots::TownSnap::new(s, p), DeskViews::new(p));
+                let (rec, h) = (lots::resolve_rec(p, s, &mut snap, DEED).unwrap(), s.holdings.get(DEED).unwrap().clone());
+                loantest::ahead(s, &mut dv, &rec, &h, 12.0).fails.expect("it is over its limit")
+            });
+            assert_eq!((next.dscr, next.test_m), (false, m + 1.0));
+            let regular = loan(s).monthlyPmt.0;
+            let taken = pay(s, noi) - regular;
+            assert!((taken - next.need).abs() <= 1.0, "warned of ${:.0}, took ${taken:.0}", next.need);
+            assert_eq!(next.need > 0.0, noi > 0.0);
+            assert_eq!(loan(s).sweep, noi < 0.0);
+        });
+    }
 }
 
 #[cfg(not(test))]

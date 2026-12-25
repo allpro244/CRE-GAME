@@ -17,6 +17,10 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [x] A loan over its limits whose first test is over a year off is listed last among the loans near their limits, with the month of that test.
 - [ ] None of these screens has been seen in the Windows app, only in a cloud browser on the native engine.
 
+## Played again after #2005 to #2023 (2026-12-25, FINDINGS_NEW_BREAKAGES.md, second part)
+- [x] A payoff counts the mezzanine loan, a paydown past the due date counts its 1%, a loan to value test warns of nothing to pay on a building that loses money, a loaded save leaves nothing of the game before it on screen, and looking at a building writes nothing in the game.
+- [ ] Not played since the changes of 25 December: a fund to its end, a swap completed, a mezzanine loan taken on screen, bankruptcy, the Windows app.
+
 ## The late game (2026-12-24, FINDINGS_LATE_GAME.md)
 Engine needs, found from the screens:
 - [x] Buying a whole firm with a loan on each building stopped at the first loan refused. No refusal came up again in 2,300 closings on the engine of #1986 (the test town, seeds 12007 and 4242 to year 20, and a saved game over a range of prices). If one does, that building takes the next lender's loan, or closes in cash (#1988).

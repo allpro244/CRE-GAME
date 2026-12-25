@@ -55,7 +55,9 @@ function bar(g, li) {
   const under = E.buyListing(g, parcels, li.bbl, "cash", 1, Math.round(b.floor - 1000));
   const win = 1000 * Number((under.msg ?? "").match(/would take \$(\d+)K\./)?.[1] ?? NaN);
   ok("an offer under the floor is refused, and the seller says what it would take", !!under.refused && !under.s.holdings[li.bbl] && win > 0, under.msg ?? under.err);
-  ok("...no less than its floor and the best bid in, and no more than it asks", win >= b.floor && win >= b.top && win <= li.ask, `takes ${win} · floor ${Math.round(b.floor)} · top bid ${Math.round(b.top)} · ask ${li.ask}`);
+  // A firm's offer already standing at the ask has to be beaten by one step of $1,000 (negotiation.rs seller_walk_away).
+  const standing = E.standingTop(g, li.bbl).price;
+  ok("...no less than its floor and the best bid in, and no more than it asks or one step over the offer standing", win >= b.floor && win >= b.top && win <= Math.max(li.ask, standing + 1000), `takes ${win} · floor ${Math.round(b.floor)} · top bid ${Math.round(b.top)} · standing ${standing} · ask ${li.ask}`);
   const again = E.buyListing(under.s, parcels, li.bbl, "cash", 1, win);
   ok("a second number the same month is not taken", !!again.err && !again.s.holdings?.[li.bbl], again.err);
 

@@ -120,7 +120,7 @@ for (const fn of readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "pc
     say("## Saving and opening a game (ms)"); say();
     say(table(["", "month", "ms", "the page held, longest", "Godot's worst frame"], [["save under a name", P.save], ["open it again in play", P.load]].filter(([, r]) => r)
       .map(([l, r]) => [l, r.month, f0(r.ms), f0(r.page?.longest_task_ms), f0(r.godot?.max_ms)])));
-    if (!P.load) { say(); say("Not opened again: the game had cut lots, and opens on a new page."); }
+    for (const [l, r] of [["saved", P.save], ["opened again", P.load]]) if (r?.error) { say(); say(`Not ${l}: ${r.error}.`); }
     say();
   }
 

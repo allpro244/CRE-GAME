@@ -19,7 +19,7 @@ import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
 import { liveBrokerCalls } from "@/ui/panels/broker";
 import { Row, apMid, devUseLabel } from "@/ui/panels/shared";
 import { LoiCounterDraft, LoiHero, letterRead, loiMarketPsf, openingNe, cannotSign, signingFunds, strandedSf } from "@/ui/panels/LoiNegotiate";
-import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
+import { SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { priceVerdict } from "@/ui/panels/ValueBridge";
 import { Gloss } from "@/ui/Glossary";
 import { jobRead, shareOf } from "@/ui/panels/file/job";
@@ -326,6 +326,8 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
             close={closeNet(px)}
             exchangeNote={parcels ? exchangeLine(game, parcels, h, px) : null}
             contract={acceptConfirm.bidIndex !== undefined}
+            pricedM={acceptConfirm.bidIndex !== undefined ? pricedBefore(game, liveBids.find((x) => x.i === acceptConfirm.bidIndex)?.b) : undefined}
+            record={buyerRecord(game, acceptConfirm.bidIndex !== undefined ? liveBids.find((x) => x.i === acceptConfirm.bidIndex)?.b.firmId : offer!.firmId)}
             onCancel={() => setAcceptConfirm(null)}
             onConfirm={() => {
               if (acceptConfirm.bidIndex !== undefined) takeBid(bbl, acceptConfirm.bidIndex, h?.sale?.bids?.[acceptConfirm.bidIndex]?.name);

@@ -133,11 +133,9 @@ fn main() {
                 set(&mut row, &format!("cap.{k}"), s.econ.capRate.get(k).map_or(0.0, |x| x.0));
                 set(&mut row, &format!("stock.{k}"), s.econ.stock.get(k).map_or(0.0, |x| x.0));
             }
-<<<<<<< Updated upstream
             if let Some(h) = &s.households { for (k, x) in [("theta", h.theta), ("thetaRef", h.thetaRef), ("layoffs", h.flow.layoffs), ("hires", h.flow.hires), ("quits", h.flow.quits), ("vacPosted", h.vacPosted)] { set(&mut row, k, v(x)); }
                 set(&mut row, "vacLeft", h.vacLeft.iter().flatten().map(|x| x.0).sum()); }
             if let Some(l) = engine_rs::month::economy::register_labour(s) { set(&mut row, "jobless", l.unemployed); set(&mut row, "labour", l.lf); }
-=======
             for k in ["office", "retail", "industrial"] {
                 let l = lease.get(k).copied().unwrap_or_default();
                 if l[0] > 0.0 { set(&mut row, &format!("stay.{k}"), 100.0 * l[1] / l[0]); set(&mut row, &format!("stayN.{k}"), 100.0 * l[9] / l[8]); }
@@ -158,7 +156,6 @@ fn main() {
                 for (_, _, sf, u, _, _, _, rent) in on_street(s) { if u == k { w += sf; x += sf * rent; } }
                 if w > 0.0 { set(&mut row, &format!("paid.{k}"), x / w / price); }
             }
->>>>>>> Stashed changes
             set(&mut row, "psf", median(std::mem::take(&mut psf)));
             set(&mut row, "landPsf", median(std::mem::take(&mut land_psf)));
             let owner: HashMap<&str, usize> = s.rivals.iter().enumerate().filter(|(_, r)| r.failedM.is_none()).flat_map(|(i, r)| r.bbls.iter().map(move |b| (b.as_str(), i))).collect();

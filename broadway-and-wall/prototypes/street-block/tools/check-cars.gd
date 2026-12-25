@@ -4,8 +4,7 @@
 #     --cars-city=/absolute/payload.json [--cars-runs=street,play,far] [--cars-moves=still,pan,zoom,orbit,month]
 #     [--cars-secs=8] [--cars-at=x,y] [--cars-out=DIR [--cars-every=10]] (pictures, and where each car should be in them: with a display, not --headless)
 #     [--cars-max=0] (exit 1 if a run counts more) [--cars-overlap] (and do any two bodies meet?) [--cars-list] (where, and which)
-#     [--cars-off-limits] (does any car's body cross a median or a pedestrian plaza, or stand parked on one? exit 1 at more than OFF_LIMITS places)
-#     a tight corner is cut by a hand's breadth here and there)
+#     [--cars-off-limits] (does any car's body cross a median or a pedestrian plaza, or stand parked on one? exit 1 if one does)
 #
 # It drives the shell's own map camera and asks life for every car the camera draws, wherever it is
 # (life's cars_drawn). A car counts only while it is on the screen in BOTH frames, at least MIN_PX long

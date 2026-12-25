@@ -2181,7 +2181,7 @@ const CAR_COLS := [Color(0.92, 0.92, 0.9), Color(0.05, 0.05, 0.06), Color(0.55, 
 const CARS := ["car_sedan", "car_sedan", "car_sedan", "car_suv", "car_suv", "car_van"]
 const TREES := ["tree_plane", "tree_plane_y", "tree_locust", "tree_locust_y", "tree_pear", "tree_pear_y"]
 const TREE_SHADOW := 450.0       # metres: LOD trees cast shadows inside, not beyond
-const CAR_SHADE := 300.0         # metres to a 150 m cell's centre: parked cars farther off (194 m and more) cast the simplified car's shadow
+const CAR_SHADE := 300.0         # metres to a 150 m cell's centre: parked cars farther off (194 m and more) are the simplified car (_batch)
 const TREE_FAR := 700.0          # metres: beyond, a tree draws its coarse far copy
 const TREE_LIT := TREE_FAR       # which of a tree's copies stands in the bounced light, by where its range begins (_spare_light)
 const TREE_NEAR := 120.0         # metres: the full tree inside, its light LOD beyond
@@ -3077,7 +3077,7 @@ const GROUP_M := 900.0               # metres: every cell of a square this far o
 # Their corners are merged on CAR_CELL, two thirds of a pixel, as the moving cars' are (flow.gd COARSE_CELL).
 const CAR_GROUP_M := 1200.0
 const CAR_CELL := 0.5
-const CAR_MID := 700.0               # a cell's parked cars from here to CAR_GROUP_M: 10 pixels long and less
+const CAR_MID := 600.0               # a cell's parked cars from here to CAR_GROUP_M: 10 pixels long and less
 const CAR_MID_CELL := 0.3
 var _mid := {}                       # a parked car's kind -> its mesh there
 var _far_copies := {}                # cell -> its far copy, while a kind is laid out
@@ -3131,7 +3131,7 @@ func stand_for(mmi: MultiMeshInstance3D, owns: Array, from := GROUP_M, late := t
 
 # The benchmark's switch: false draws the streets as before, a call a cell to the horizon and whole cars into every shadow layer.
 var _far_groups := []                # [a square's node, its cells' own, is it lamps (they have a switch of their own)]
-var _car_shades := []                # [a cell's near cars, the same casting nothing, their simplified shadow]
+var _car_shades := []                # [a cell's near cars, what stands for them farther off, the last of it]
 func group_cut(on: bool, late := true) -> void:
 	for g in _far_groups:
 		if g[2] != late: continue
@@ -3141,11 +3141,11 @@ func group_cut(on: bool, late := true) -> void:
 func far_cut(on: bool) -> void:
 	group_cut(on, false)
 	for c in _car_shades:
-		c[0].visibility_range_end = CAR_SHADE if on else TREE_SHADOW
-		c[1].visible = on
-		c[2].visible = on
-		c[3].visibility_range_end = CAR_MID if on else CAR_GROUP_M
-		c[4].visibility_range_begin = CAR_MID if on else CAR_GROUP_M
+		c[0].visibility_range_end = FURN_NEAR if on else TREE_SHADOW
+		for k in 3: c[1][k].visible = on
+		c[1][3].visibility_range_begin = CAR_SHADE if on else TREE_SHADOW
+		c[1][3].visibility_range_end = CAR_MID if on else CAR_GROUP_M
+		c[2].visibility_range_begin = CAR_MID if on else CAR_GROUP_M
 
 
 # instances as a MultiMesh's buffer, about `c`: 12 floats of transform (rows), then the colour, then the custom data (life cars' paint)
@@ -3380,38 +3380,22 @@ func _batch(kind: String, xs: Array) -> Array:
 					if from > 0.0: light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 					out.append(light)
 			elif far != null and kind in LIFE_CARS:
-				# a parked car is up to 4,000 triangles, drawn again into each of the sun's shadow layers: past CAR_SHADE the
-				# simplified one throws its shadow (less than a pixel off), and the whole one is only looked at
-				near_mmi.visibility_range_end = CAR_SHADE
-				var seen := MultiMeshInstance3D.new()
-				seen.multimesh = mm
-				seen.position = c
-				seen.visibility_range_begin = CAR_SHADE
-				seen.visibility_range_end = TREE_SHADOW
-				seen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				_spare_light(seen)
-				out.append(seen)
-				var shade := MultiMeshInstance3D.new()
-				shade.multimesh = mmi.multimesh
-				shade.position = c
-				shade.visibility_range_begin = CAR_SHADE
-				shade.visibility_range_end = TREE_SHADOW
-				shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-				shade.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-				out.append(shade)
-				# from CAR_MID on its corners are merged on CAR_MID_CELL: 2,000 triangles for 10 pixels was most of what a row of them cost
-				var mid := MultiMeshInstance3D.new()
-				mid.multimesh = mmi.multimesh
-				mid.position = c
-				mid.visibility_range_begin = TREE_SHADOW
-				mid.visibility_range_end = CAR_MID
-				mid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				_spare_light(mid)
-				out.append(mid)
+				# A parked car is up to 4,000 triangles, drawn again into each of the sun's shadow layers. Whole it is looked at to
+				# CAR_SHADE, and casts to FURN_NEAR (85 m and more). Past that a simplified one stands for it, first in the shadow, then in
+				# the picture, and one simpler still from CAR_SHADE in the shadow and from CAR_MID in the picture: each less than a pixel off.
 				if not _mid.has(kind): _mid[kind] = preload("res://flow.gd").far_mesh(mesh, CAR_MID_CELL)
-				mmi.multimesh = W._twin(mm, _mid[kind], buf)
+				var far_mm: MultiMesh = mmi.multimesh
+				var mid_mm: MultiMesh = W._twin(mm, _mid[kind], buf)
+				near_mmi.visibility_range_end = FURN_NEAR
+				mmi.multimesh = mid_mm
 				mmi.visibility_range_begin = CAR_MID
-				if _cell_now != null: _car_shades.append([near_mmi, seen, shade, mid, mmi])
+				var more := []
+				for part in [[mm, FURN_NEAR, CAR_SHADE, false], [far_mm, FURN_NEAR, CAR_SHADE, true], [mid_mm, CAR_SHADE, TREE_SHADOW, true], [far_mm, CAR_SHADE, CAR_MID, false]]:
+					var one := _stand_in(part[0], c, part[1], part[2])
+					if not part[3]: one.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					more.append(one)
+				out.append_array(more)
+				if _cell_now != null: _car_shades.append([near_mmi, more, mmi])
 		else:
 			if kind in ["manhole", "grassmat", "steam"]:
 				mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED

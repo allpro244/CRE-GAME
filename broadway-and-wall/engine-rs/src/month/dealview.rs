@@ -169,10 +169,18 @@ pub fn noi_after_tax_yr(rec: &ParcelRecord, e: &Econ, condition: &str, price: f6
 }
 
 /// noi_after_tax_yr of a building as its owner has it: on leased land the rent comes out, and the tax is on the land and
-/// the building together (value::freehold_value).
+/// the building together (value::freehold_value). Its flats bring in the rent on their tenants' leases, not what an
+/// empty one would let at, as they do on a firm's book and on yours (holding::street_flats_psf).
 pub fn owners_noi_after_tax_yr(s: &GameState, rec: &ParcelRecord, condition: &str, price: f64) -> f64 {
     let g = super::appraise::ground_on(s, rec);
-    noi_after_tax_yr(rec, &s.econ, condition, price + g.pv) - g.rent
+    noi_after_tax_yr(rec, &s.econ, condition, price + g.pv) - g.rent + flats_in_place_less_market(&s.econ, rec, condition)
+}
+/// What a building's flats collect a year less what `value::noi_yr` counts for them, after the manager's fee on it.
+fn flats_in_place_less_market(e: &Econ, rec: &ParcelRecord, condition: &str) -> f64 {
+    let sf = super::lots::use_rentable_sf(rec, "multifamily");
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) || !(sf > 0.0) { return 0.0; }
+    let Some(paid) = super::holding::street_flats_psf(e, &rec.bbl) else { return 0.0 };
+    sf * super::rent::use_occupancy(rec, e, "multifamily", false) * (paid - super::rent::appr_rent_psf_yr(rec, e, condition, "multifamily", None)) * (1.0 - super::tables::MGMT_FEE)
 }
 
 /// value.ts noiAfterTaxYr for any deed: a lot (land, or no building) is its lotStatementYr, which carries its own tax.

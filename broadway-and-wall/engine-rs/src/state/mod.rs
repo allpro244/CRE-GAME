@@ -8,6 +8,7 @@
 //! back, and reports every value that did not come back (a field types.ts does
 //! not declare, a type that does not hold what the game puts in it).
 pub mod types;
+pub mod parts;
 pub mod patch;
 #[cfg(target_arch = "wasm32")]
 pub mod later;
@@ -82,7 +83,8 @@ thread_local! { static STRICT: std::cell::Cell<bool> = const { std::cell::Cell::
 pub fn cut<T: Serialize, S: Serializer>(v: &T, s: S) -> Result<S::Ok, S::Error> { if CUT.get() { s.serialize_str(CUT_MARK) } else { v.serialize(s) } }
 thread_local! { static CUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 const CUT_MARK: &str = "\u{1}cut";
-/// THE STATE'S TEXT WITH ITS BIG FIELDS MARKED OFF: `{"cuts":[[key, .., from, to], ..]}`, U+0001, and the state as JSON,
+/// THE STATE'S TEXT WITH ITS BIG FIELDS MARKED OFF: `{"cuts":[[key, .., from, to], ..], "fields":[[key, from, to], ..]}`
+/// (`fields`: where each field of the state stands, from its key on), U+0001, and the state as JSON,
 /// its letters outside ASCII as \uXXXX so that a place in it is the same number here and in the page. The household
 /// register's columns, the firms' ledger and the street's rolls are three quarters of the text and few screens read
 /// them: the page reads each when one does (src/iface/runtime.ts decodeNativeState). They are written over the cores,
@@ -90,20 +92,31 @@ const CUT_MARK: &str = "\u{1}cut";
 pub fn text_with_cuts(s: &types::GameState) -> Result<String, String> {
     let said = |e: serde_json::Error| format!("write: {e}");
     let big: Vec<(&str, Box<dyn Fn() -> serde_json::Result<String> + Sync + '_>)> = vec![
-        ("\"households\",\"a\"", Box::new(|| serde_json::to_string(&s.households.as_ref().and_then(|h| h.a.as_ref())))),
-        ("\"economy\"", Box::new(|| serde_json::to_string(&s.economy))),
+        ("\"households\",\"a\"", Box::new(|| without_room(&s.households.as_ref().and_then(|h| h.a.as_ref())))),
+        ("\"economy\"", Box::new(|| without_room(&s.economy))),
         ("\"econ\",\"streetRolls\"", Box::new(|| serde_json::to_string(&s.econ.streetRolls))),
         ("\"econ\",\"flatRolls\"", Box::new(|| serde_json::to_string(&s.econ.flatRolls))),
     ];
+    let starts: std::sync::Mutex<Vec<(&'static str, usize)>> = Default::default();
     let mut texts = crate::month::lanes::each(big.len() + 1, 1, |i| {
         if i > 0 { return big[i - 1].1().map(plain_text); }
         struct Whole;
         impl Drop for Whole { fn drop(&mut self) { CUT.set(false); } }
         let _whole = Whole;
         CUT.set(true);
-        serde_json::to_string(s).map(plain_text)
+        let mut from = 1;
+        let mut rest = String::from("{");
+        for (k, v) in patch::every_field(s)? {
+            if rest.len() > 1 { rest.push(','); from += 1; }
+            rest.push('"'); rest.push_str(k); rest.push_str("\":"); rest.push_str(&plain_text(v));
+            starts.lock().unwrap().push((k, from));
+            from = rest.len();
+        }
+        rest.push('}');
+        Ok(rest)
     }).into_iter().collect::<serde_json::Result<Vec<String>>>().map_err(said)?;
     let rest = texts.remove(0);
+    let starts = starts.into_inner().unwrap();
     // the marks in the rest's order, each with the field its key names
     let mark = serde_json::to_string(CUT_MARK).map_err(said)?;
     let mut at: Vec<(usize, usize)> = Vec::new();
@@ -115,7 +128,12 @@ pub fn text_with_cuts(s: &types::GameState) -> Result<String, String> {
     if at.len() != given { debug_assert!(false, "{} big fields marked of {given}", at.len()); return serde_json::to_string(s).map_err(said); }
     let mut out = String::with_capacity(rest.len() + texts.iter().map(String::len).sum::<usize>());
     let (mut cuts, mut last) = (String::new(), 0);
+    // where each field starts, once the big ones before it are written out
+    let (mut fields, mut next, mut grown) = (Vec::with_capacity(starts.len()), starts.iter().peekable(), 0);
+    let mut upto = |to: usize, grown: usize| while let Some((k, f)) = next.next_if(|(_, f)| *f <= to) { fields.push((*k, f + grown)); };
     for (from, i) in at {
+        upto(from, grown);
+        grown += texts[i].len() - mark.len();
         out.push_str(&rest[last..from]);
         let a = out.len();
         out.push_str(&texts[i]);
@@ -123,7 +141,10 @@ pub fn text_with_cuts(s: &types::GameState) -> Result<String, String> {
         last = from + mark.len();
     }
     out.push_str(&rest[last..]);
-    Ok(format!("{{\"cuts\":[{cuts}]}}\u{1}{out}"))
+    upto(rest.len(), grown);
+    let ends = fields.iter().skip(1).map(|x| x.1 - 1).chain([out.len() - 1]);
+    let fields: Vec<String> = fields.iter().zip(ends).map(|((k, a), b)| format!("[\"{k}\",{a},{b}]")).collect();
+    Ok(format!("{{\"cuts\":[{cuts}],\"fields\":[{}]}}\u{1}{out}", fields.join(",")))
 }
 /// JSON with every letter outside ASCII (always inside its strings) as \uXXXX.
 fn plain_text(t: String) -> String {
@@ -575,18 +596,38 @@ pub fn b64_decode(s: &str) -> Result<Vec<u8>, String> {
 
 impl Serialize for TypedArray {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let mut m = s.serialize_map(Some(2))?;
+        let (mut m, b) = (s.serialize_map(None)?, self.to_bytes());
         m.serialize_entry("__ta", self.name())?;
-        m.serialize_entry("b64", &b64_encode(&self.to_bytes()))?;
+        let used = if ROOM.get() { b.iter().rposition(|x| *x != 0).map_or(0, |i| i + 1) } else { b.len() };
+        // (an array nearly full goes as it is)
+        if b.len() - used < 64 { m.serialize_entry("b64", &b64_encode(&b))?; return m.end(); }
+        m.serialize_entry("b64", &b64_encode(&b[..used]))?;
+        m.serialize_entry("room", &b.len())?;
         m.end()
     }
+}
+thread_local! {
+    /// THE ROOM A COLUMN KEEPS FOR WHAT IS TO COME IS NOT WRITTEN OUT on its way to the page (`text_with_cuts`): the household
+    /// register's columns double when they are full, so up to half of them is zeros. They end in `"room"`, the bytes the
+    /// whole array has, and whoever reads one puts the zeros back: it is the same array there. A state's own text
+    /// (`state_held`, a saved file) is written whole, as ever.
+    static ROOM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+/// `v`'s JSON with the empty end of every array left out.
+fn without_room<T: Serialize>(v: &T) -> serde_json::Result<String> {
+    struct Off;
+    impl Drop for Off { fn drop(&mut self) { ROOM.set(false); } }
+    let _off = Off;
+    ROOM.set(true);
+    serde_json::to_string(v)
 }
 impl<'de> Deserialize<'de> for TypedArray {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
-        struct Wire { __ta: String, b64: String }
+        struct Wire { __ta: String, b64: String, #[serde(default)] room: usize }
         let w = Wire::deserialize(d)?;
-        let b = b64_decode(&w.b64).map_err(serde::de::Error::custom)?;
+        let mut b = b64_decode(&w.b64).map_err(serde::de::Error::custom)?;
+        if b.len() < w.room { b.resize(w.room, 0); }
         Ok(TypedArray::from_bytes(&w.__ta, b))
     }
 }

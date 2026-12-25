@@ -34,7 +34,7 @@ const ratio = (c, t, row, p) => t[row]?.probe?.[p] / c[row]?.probe?.[p];
 // are raised 40%: (0.55 x 0.40) + (0.45 x 0.40) = +40% of direct cost.
 const COST_UP = 1.4;
 const costUp = {
-  id: "cost-construction-up40", group: "cost", title: "Construction cost +40%, held",
+  id: "cost-construction-up40", group: "cost", until: 1, title: "Construction cost +40%, held",
   what: "The contractors' direct cost raised 40% overnight and left there: last month's materials price and site wage in the cost block (market.ts, `costInputsPrev.mat` and `.wage`) are divided by 1.4, so the input index's own monthly growth step (55% materials, 45% labour) adds exactly +40%, and the level compounds from there like the control's. Materials alone would be +22% of cost (they are 55% of direct cost), so both inputs move. The bid markup (contractors.ts) and the cost index `costIdx` are not written: they answer.",
   sources: "2021-22: US construction input prices +35-40% (BLS PPI inputs to construction), Turner index +16% over two years; residual land value = value − cost, so a cost rise falls on land first (DiPasquale & Wheaton 1996 ch. 7); starts fall when replacement cost exceeds value (Tobin's q for buildings); existing buildings gain as replacement cost rises.",
   inject(g, city, i, ctx, E) {

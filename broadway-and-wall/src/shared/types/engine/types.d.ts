@@ -632,17 +632,18 @@ export interface Loan {
     /**
      * MONTHS THE PAYMENT DID NOT ACTUALLY GET MADE.
      *
-     * `arrears` was declared as a workout cause in this file and could never
-     * happen: nothing anywhere detected a missed payment, because debt service
-     * is taken centrally and the player's cash simply goes negative. So the
-     * workout desk's own copy about arrears was dead text, and the only route to
-     * a foreclosure file was a blown balloon.
+     * A missed payment is not taken: it goes on the balance and on `pastDue`, and
+     * a borrower stays this many payments behind until what he missed is paid.
      *
      * A lender does not see your other buildings. What they see is a payment
      * that did not arrive — which is this building failing to cover its own debt
      * service while the borrower has no cash to make up the difference.
      */
     arrearsMs?: number;
+    /** The payments that were due and not made, $. They are in the balance too. */
+    pastDue?: number;
+    /** What an open default file asks on top of the balance if the loan is paid off today, $: `payOffDue` counts it in `penalty` and `due`. */
+    fileDue?: number;
     originM: number;
     holidayUntilM?: number;
     /**

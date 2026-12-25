@@ -597,7 +597,7 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     s.lois.retain(|l| l.bbl != bbl);
     let tail = format!("{}{}{}",
         if kick > 0.0 { format!(". Lender's share of the profit: {}", money(kick)) } else { String::new() },
-        if break_fee > 0.0 { format!(", prepayment penalty {}", money(break_fee)) } else { String::new() },
+        if break_fee > 0.0 { format!(", {} {}", super::facility::charge_words(break_fee, super::facility::file_due_on(&h)), money(break_fee)) } else { String::new() },
         if exchange {
             format!(". 1031 open: buy {} of property by {} and the {} of tax is deferred. Any part you do not replace is taxed then.",
                 money(super::sale::exchange_min_price(&before, &h, price)), super::econ::month_label(s.month.0 + T::EXCHANGE_WINDOW_M), money(tax))

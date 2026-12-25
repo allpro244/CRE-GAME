@@ -556,7 +556,7 @@ function CashTable({ game: shown, parcels, bbl, px, noi }: { game: GameState; pa
 
 /** One way to pay for it: the cheque, and what the loan behind it costs a year. */
 interface Way { k: string | null; need: number; terms: string | null; rate: number | null; ds: number; cf: number | null }
-const LoanHeads = ({ built }: { built: boolean }) => <><th className="n">Rate</th><th className="n">Debt service</th>{built && <th className="n">{"Cash flow, yr\u00a01"}</th>}</>;
+const LoanHeads = ({ built }: { built: boolean }) => <><th className="n">Rate</th><th className="n">Debt service</th>{built && <th className="n">Cash flow/yr</th>}</>;
 const LoanCells = ({ w }: { w: Way }) => <>
   <td className="n">{w.rate !== null && <>{w.rate.toFixed(2)}%<div className="pf-dim">{w.terms}</div></>}</td>
   <td className="n">{w.ds > 0 ? usd(w.ds) : ""}</td>
@@ -1160,7 +1160,7 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
           </table>
           {builtInc && (
             <table className="tb">
-              <thead><tr><th>Year 1, in-place rent</th><th /></tr></thead>
+              <thead><tr><th>Per year, in-place rent</th><th /></tr></thead>
               <tbody>
                 <tr><td>NOI</td><td className="n">{usd(noi)}</td></tr>
                 {principal > 0 && <tr><td>Debt service</td><td className="n">{usd(-annualDs)}</td></tr>}

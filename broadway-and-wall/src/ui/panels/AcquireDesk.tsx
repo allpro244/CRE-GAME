@@ -183,7 +183,8 @@ export function DisclosedRoll({ bbl, at }: { bbl: string; at?: number }) {
   const h = asIfOwned(game, bbl, px, d, rec);
   // what the assessor's roll says today, before the sale resets it to the price
   const standingAssessed = assetValue(rec, game.econ, d.cond ?? gradeOf(game, rec), d.condIdx);
-  const st = operatingStatement(rec, game.econ, h, game.month);
+  // on the rent the leases pay, as the NOI beside it: a tenant's free months are a sum on their own, not a year's income
+  const st = operatingStatement(rec, game.econ, h, "contract");
   const roll = [...(d.roll ?? [])].sort((a, b) => b.sf - a.sf);
   // RENTABLE FEET, AS THE ROLL IS. `genRentRoll` demises the rentable leg, so
   // vacancy counted off GROSS feet printed the core as empty space: a retail
@@ -192,7 +193,6 @@ export function DisclosedRoll({ bbl, at }: { bbl: string; at?: number }) {
   const resSf = Math.round(useRentableSf(rec, "multifamily"));
   const vacant = Math.max(0, commSf - roll.reduce((a, t) => a + t.sf, 0));
   const n0 = (x: number) => Math.round(x).toLocaleString();
-  const free = roll.some((t) => (t.freeUntilM ?? 0) > game.month);
   return (
     <div className="tb-group">
       <div className="tb-scroll"><table className="tb">
@@ -226,7 +226,6 @@ export function DisclosedRoll({ bbl, at }: { bbl: string; at?: number }) {
         </tbody>
         <tfoot>
           <tr><td>NOI</td><td className={"n" + (st.noi < 0 ? " neg" : "")}>{usd(st.noi)}</td></tr>
-          {free && <tr><td>NOI once free rent ends</td><td className="n">{usd(inPlace(rec, game, bbl, px).noi)}</td></tr>}
         </tfoot>
       </table>
       {Math.abs(px - standingAssessed) > px * 0.05 && <div className="tb-note">Assessed at {usd(standingAssessed)} today. Resets to the sale price.</div>}

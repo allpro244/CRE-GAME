@@ -186,7 +186,7 @@ fn the_other_builders_tenants_are_the_towns_too() {
     town();
     let mut waiting: HashMap<u64, String> = HashMap::new();
     let mut came = 0;
-    for _ in 0..30 {
+    for _ in 0..60 {
         // every job in town has had the interest a letter takes
         with_held(|s| { for j in s.cityJobs.iter_mut().flatten() { j.preletAcc = Some(JsNum(40_000.0)); } Ok(()) }).unwrap();
         month();

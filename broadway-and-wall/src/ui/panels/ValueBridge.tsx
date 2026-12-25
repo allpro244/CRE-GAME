@@ -59,6 +59,7 @@ export function bridgeLine(key: BridgeKey, br: Bridge, rentVs?: number | null, m
     case "noResidual": return "Floor at zero";
     case "runOff": return "In-place cash flow only, no capex";
     case "catchUp": return "Deferred maintenance";
+    case "works": return "Replacements that pay for themselves";
     case "groundRent": return "Ground rent";
     case "leaving": return "Known move-outs";
     case "rollover": return "Re-leasing costs, next 12 mo";

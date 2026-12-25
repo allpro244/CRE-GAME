@@ -51,7 +51,11 @@ pub fn conveyed_cond_idx(s: &GameState, rec: &ParcelRecord) -> f64 {
     let d = holding::disclosure_for(s, &rec.bbl);
     if let Some(q) = d.as_ref().and_then(|d| d.cond_idx) { return q; }
     if let Some(i) = owner_of(s, &rec.bbl) { if s.rivals[i].failedM.is_none() { return mark::deed_cond_idx(s, &s.rivals[i], rec); } }
-    if let Some(q) = s.holdings.get(&rec.bbl).and_then(|h| h.condIdx) { return q.0; }
+    if let Some(h) = s.holdings.get(&rec.bbl) {
+        // (a replacement you have paid for goes with the deed: the buyer priced it as done, dealview::deal_view_own)
+        if let (Some(job), Some(p)) = (&h.program, &h.parts) { return super::parts::parts_mean(&super::dealview::with_program(rec, super::parts::of(p), &job.id, s.month.0)); }
+        if let Some(q) = h.condIdx { return q.0; }
+    }
     holding::cond_idx_for_grade(s, rec, d.as_ref().and_then(|d| d.cond))
 }
 

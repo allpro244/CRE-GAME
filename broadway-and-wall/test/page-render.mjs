@@ -42,7 +42,7 @@ export function show(game, parcels, adjacency = town.adjacency, more = {}) {
 
 /** Bundle `entry` and run it here. It says PASS or FAIL itself and ends with process.exit. */
 export async function runPage(name, entry) {
-  const typed = typedDir(), dir = join(HERE, `.${name}`), file = join(dir, "page.mjs");
+  const typed = typedDir(), dir = join(HERE, `.${name}.page`), file = join(dir, "page.mjs");
   const none = { workers: "export default class {}", map: "module.exports = {}" };
   const { outputFiles } = await build({
     stdin: { contents: entry, resolveDir: APP, loader: "tsx" }, alias: { "@": join(APP, "src") },

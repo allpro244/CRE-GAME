@@ -34,7 +34,9 @@ const ok = (cond, msg) => { console.log(`${cond ? "PASS" : "FAIL"}  ${msg}`); if
   // on the best office lot in town
   const lot = E.reading(g, () => bbls.map((b) => E.resolveRec(parcels, g, b)).filter((r) => r?.class === "land" && r.lotArea >= 8000 && !g.holdings[r.bbl])
     .sort((a, b) => b.demandScore - a.demandScore)[0]);
-  const at = (vac) => { const s = structuredClone(g); s.econ.cityVac.office = vac; return { p: E.planDevelopment(s, parcels, lot.bbl, "office", 6, 0.6, "gmp").hurdleRatio, f: E.forwardVacancy(s.econ, "office") }; };
+  // (the same emptiness everywhere it is kept: the town's vacancy, the feet let, and the feet let in each band of quality)
+  const now = g.econ.cityVac.office;
+  const at = (vac) => { const s = structuredClone(g), k = (1 - vac) / (1 - now); s.econ.cityVac.office = vac; s.econ.occupied.office *= k; s.econ.bands.office.occ = s.econ.bands.office.occ.map((x) => x * k); return { p: E.planDevelopment(s, parcels, lot.bbl, "office", 6, 0.6, "gmp").hurdleRatio, f: E.forwardVacancy(s.econ, "office") }; };
   const pts = [0.03, 0.06, 0.09, 0.12, 0.16, 0.20, 0.25, 0.30, 0.35].map(at);
   let mono = true;
   for (let i = 1; i < pts.length; i++) if (!(pts[i].f >= pts[i - 1].f && pts[i].p < pts[i - 1].p)) mono = false;

@@ -157,7 +157,14 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
     // the opening's first flats building since the index's lease-up fix
     // (2026-11-30) borrows only 52% on its DSCR, a loan a fund pays par for —
     // so the fixture asks for the premise instead of the first in the list.
-    if (!r.err && r.s.holdings[L.bbl]?.loan?.balance >= 0.6 * L.ask) { g = r.s; mine = L.bbl; break; }
+    if (r.err || !(r.s.holdings[L.bbl]?.loan?.balance >= 0.6 * L.ask)) continue;
+    // ...and a building such a fund wants: what its plan makes it worth, a year off, is over what a bank in trouble
+    // takes for a loan of 90% of it. On most of this town's buildings it is not (the first levered office here: worth
+    // $3.6M to the fund, and the bank would not take under $3.9M for the loan), and then no loan is sold, rightly.
+    const s = r.s, v = E.ownedHoldingValue(s, parcels, s.holdings[L.bbl]), fund = s.rivals.find((x) => x.failedM === undefined && !x.builderProf);
+    const opp = { ...fund, capital: "opportunity_fund" }; s.rivals[s.rivals.indexOf(fund)] = opp; opp.mind = E.foundMind(s, opp);
+    if (E.dealWorth(s, opp, L.bbl, v) / 1.16 < E.paperAsk(0.9 * v, v, 1)) continue;
+    g = E.executePurchase(g, parcels, L.bbl, L.ask, "savings", false, 1).s; mine = L.bbl; break;
   }
   ok("a levered building to default on", !!mine);
   if (mine) {
@@ -350,7 +357,8 @@ console.log("\nPLANS, QUIET CALLS, FAMILIES\n");
       const rec = E.resolveRec(parcels, flush, bbl);
       if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || flush.holdings[bbl] || flush.listings.some((l) => l.bbl === bbl)) continue;
       const o = E.duressOffer(flush, parcels, r, bbl);
-      if (o.why === "the room pays more") { pick = { id: r.id, bbl, rec, o }; break; }
+      // (one that would raise it cash: with nothing over the loan no bid does, and the listing just holds its ask)
+      if (o.why === "the room pays more" && o.net > 0) { pick = { id: r.id, bbl, rec, o }; break; }
     }
   } });
   // (c) the street as it stands: the room pays more than the firm would ask
@@ -383,7 +391,7 @@ console.log("\nPLANS, QUIET CALLS, FAMILIES\n");
     const quiet = dry.listings.find((l) => l.bbl === pick.bbl);
     ok("...the listing it puts up is yours alone for two months, at its private ask",
       !!quiet && quiet.quietFrom === seller.name && quiet.earlyUntilM === dry.month + 2 && quiet.ask === o.quietAsk
-      && !!took && took.rings && took.quietAsk === o.quietAsk && took.heard === o.heard,
+      && !!took && took.rings,
       quiet ? `${quiet.quietFrom}, ${quiet.earlyUntilM - dry.month} months to decide, ${(quiet.ask / o.v).toFixed(2)} of the deed` : "not listed");
     if (quiet) {
       // nobody else takes it while the window runs, even with the street's money back

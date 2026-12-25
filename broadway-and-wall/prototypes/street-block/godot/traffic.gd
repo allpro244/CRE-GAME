@@ -251,7 +251,6 @@ func build(P: Dictionary) -> void:
 	network(P)
 	_kerbs(P)
 	_read_parked()
-	_bus_places()
 
 
 # The streets and junctions alone, from the centre lines. streets.gd asks for them first, while it lays the ground: nothing
@@ -313,11 +312,17 @@ func network(P: Dictionary) -> void:
 
 # Where a bus could stop: just past a junction, clear of the queue at the next light, where a gap in the parked cars lets
 # people through to it. A shelter where the footway has the room, clear of doors; a pole with a sign where it has not.
-func _bus_places() -> void:
-	var w = get_parent().get_parent() if get_parent() else null
-	var st = w.streets if w != null and "streets" in w else null
-	if st == null or not st.has_method("footway_obstacles"):
-		return
+# On the thread that lays out the cars, who are the first to ask (flow.gd): `st`, the streets, which only read here once
+# what they work out when first asked is there (`bus_places_soon`).
+func bus_places_soon(st) -> bool:
+	if st == null or not st.has_method("footway_obstacles"): return false
+	st.footway_obstacles()
+	st.near_door(Vector2.ZERO)
+	st.in_shed(Vector2.ZERO)
+	return true
+
+
+func bus_places(st) -> void:
 	var t0 := Time.get_ticks_msec()
 	var things := {}                     # 8 m cell -> [[middle, radius]]
 	for o in st.footway_obstacles():

@@ -16,7 +16,7 @@ use super::demand::money;
 use super::firmops::{self, log_firm, on_seller_clock, set_extended, clear_extended, tag_rival_deed};
 use super::firmplans::{self, Lot};
 use super::seller::{self, DuressOffer};
-use super::{appraise, bidround, econ, holderbooks, lots, mark, mind, rivaldebt, value, workout};
+use super::{appraise, bidround, econ, holderbooks, lots, mark, mind, rivaldebt, room, value, workout};
 use super::tables as T;
 
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
@@ -96,7 +96,7 @@ pub fn list_under_duress(s: &mut GameState, town: &Town, i: usize, bbl: &str, re
     let sell_rec = town.rec(s, bbl).unwrap_or_else(|| rec.clone());
     let (floor, vessel) = town.read(s, |lp, _, _| {
         let r = &s.rivals[i];
-        let v = appraise::conveyed_vessel(s, &sell_rec, true, Some(mark::asset_grade(r, &sell_rec)));
+        let v = appraise::conveyed_vessel(s, &sell_rec, true, Some(mark::asset_grade(s, r, &sell_rec)));
         // genRentRoll's copies of the street's tenants, placed on the stack (plates.ts assignTenantFloors)
         let mut roll = v.tenants.to_vec();
         if !roll.is_empty() { super::leasedesk::assign_tenant_floors(&sell_rec, &mut roll); }
@@ -203,7 +203,7 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
             let Some(rec) = recs(bbl) else { continue };
             let mk = mark::mark_asset(s, lp, r, &rec, true);
             if mk.v <= 0.0 { continue; }
-            let ratio = street_refi(s, r, row, mark::asset_grade(r, &rec), mk.v, mk.noi).principal / mk.v;
+            let ratio = street_refi(s, r, row, mark::asset_grade(s, r, &rec), mk.v, mk.noi).principal / mk.v;
             could.push((bbl, rec, ratio, mk.noi, row.balance.0));
         }
         // What a forced sale of one would fetch takes a round of bids from every firm in town, and it is asked only to
@@ -270,7 +270,7 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
         s.rivals[i] = r;
     }
     s.listings.retain(|l| l.bbl != bbl);
-    let deed_v = town.read(s, |lp, _, _| appraise::conveyed_value(s, lp, &rec, true, Some(mark::asset_grade(&s.rivals[i], &rec))));
+    let deed_v = town.read(s, |lp, _, _| appraise::conveyed_value(s, lp, &rec, true, Some(mark::asset_grade(s, &s.rivals[i], &rec))));
     // (what the lender paid out over its loan to take the building is owed to it before the old owner sees more)
     let mut paid_out = 0.0;
     let ask = super::streetloans::reo_ask(deed_v);
@@ -346,9 +346,21 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
         let (v, noi) = (mk.v, mk.noi);
         let due = x.balance.0;
         if due <= 0.0 { continue; }
-        let grade = mark::asset_grade(&s.rivals[i], &rec);
+        let grade = mark::asset_grade(s, &s.rivals[i], &rec);
         let refi = street_refi(s, &s.rivals[i], &x, grade, v, noi);
         let gap = due - refi.principal;
+        // an owner that owes little keeps ordinary loans: one its book has no place for is repaid when it falls due, out of
+        // what it has over its bills and its signed deals
+        let on_it = room::borrows(s, &s.rivals[i]).on_held(v, due);
+        if on_it <= 0.0 && s.rivals[i].cash.0 > due {
+            let kept = town.read(s, |lp, recs, _| super::firmbills::bills_shared(s, lp, recs, &s.rivals[i]).reserve + room::contracted_equity(s, recs, &s.rivals[i], None));
+            if s.rivals[i].cash.0 - kept >= due {
+                s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - due);
+                tag_rival_deed(month, &mut s.rivals[i], "borrowed", -due, Some(&bbl));
+                pay_off(s, i, &bbl);
+                continue;
+            }
+        }
         // the new loan of `to` pays off the old one, all but the gap the firm finds
         let renew = |s: &mut GameState, to: f64| -> bool {
             let Some(fee) = rivaldebt::renew_row(s, i, &bbl, to, v, noi, None, Some(grade)) else { return false };
@@ -365,8 +377,9 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
         if gap <= 0.0 && renew(s, due) {
             if built(&rec) && v > 0.0 {
                 let aim = mind::mind_of(s, &s.rivals[i]).ltvTarget.0;
-                let head = round(min(aim * v, refi.principal) - due);
-                let book_room = round(aim * aum - s.rivals[i].debt.0);
+                let head = round(min(on_it * v, refi.principal) - due);
+                // (an ordinary loan past the target is one the book is nearer it with: on_held)
+                let book_room = if on_it > aim { head } else { round(aim * aum - s.rivals[i].debt.0) };
                 let take = min(head, book_room);
                 let now = row(s);
                 let term_y = now.as_ref().map_or(0.0, |n| max(0.0, n.maturityM.0 - month) / 12.0);

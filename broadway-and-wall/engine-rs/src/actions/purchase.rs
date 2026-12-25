@@ -146,7 +146,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     if let Some(d) = n.deedCond.as_mut() { d.remove(bbl); }
     if let Some(d) = n.deedWorks.as_mut() { d.remove(bbl); }
     let grade0 = crate::month::flats::grade_of(s, &rec);
-    let cond_idx0 = if owner_of(s, bbl).is_some() { crate::month::rent::initial_cond_idx(&rec, n.month.0, Some(grade0)) } else { crate::month::stamps::street_cond_idx_at(s, &rec) };
+    let cond_idx0 = crate::month::holding::deed_idx(s, &rec);
     let ops = s.opsPolicy.as_ref();
     let mut hj = serde_json::json!({
         "bbl": bbl, "boughtM": n.month.0, "costBasis": price + round(price * T::BUY_CLOSING), "assessed": price, "loan": null,

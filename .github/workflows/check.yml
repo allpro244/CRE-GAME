@@ -86,12 +86,21 @@ jobs:
       - name: what broke when the changes of 24 December met stays fixed on the screens (~1 s)
         working-directory: broadway-and-wall
         run: node test/new-breakages.mjs
+      - name: a building taken from you, a fund's end and money that moved are said (~1 s)
+        working-directory: broadway-and-wall
+        run: node test/rare-moments.mjs
       - name: no click keeps the engine's first, empty answer (~1 s)
         working-directory: broadway-and-wall
         run: node test/click-reads.mjs
       - name: a save that cannot be opened says why, and a broken file is not taken in (~1 s)
         working-directory: broadway-and-wall
         run: node test/save-refusals.mjs
+      - name: a save opened over another game brings nothing of it along, and none is read to be offered (~1 s)
+        working-directory: broadway-and-wall
+        run: node test/load-over.mjs
+      - name: a save is never lost to the game being killed while it saves (headless Chrome, ~15 s)
+        working-directory: broadway-and-wall
+        run: node test/save-kill.mjs
       - name: the same seed makes the same town in Node and in Chrome, and an old save's town can be cut again (~1 min)
         working-directory: broadway-and-wall
         run: node test/same-town.mjs

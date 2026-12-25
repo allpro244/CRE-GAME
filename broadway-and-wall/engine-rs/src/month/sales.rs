@@ -160,6 +160,15 @@ fn sale_alert(s: &mut GameState, title: String, body: String, detail: String) {
     if alerts.len() > 8 { let k = alerts.len() - 8; alerts.drain(..k); }
 }
 
+/// Whether a firm could close with you at this price, asked as your yes will ask it: on what the firm keeps back today, not
+/// the figure it noted when its month opened (room::reserve_of), before its bills and its other business were done.
+fn can_pay_you(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, rec: &ParcelRecord, price: f64) -> bool {
+    let noted = s.monthReserve.take();
+    let can = super::closing::rival_can_close(s, p, ri, rec, price, false);
+    s.monthReserve = noted;
+    can
+}
+
 /// actions.ts roomForYourSale: the street's round on your listed deed (the building round, or the land round),
 /// each firm that could close at its bid, its walk-away the lower of its number and its purse. None for a leased fee.
 pub fn room_for_your_sale(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, campaign: bool) -> Option<Vec<StreetBid>> {
@@ -183,7 +192,7 @@ pub fn room_for_your_sale(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &Parc
     for (r, l) in s.rivals.iter_mut().zip(looks) { r.looks = l; }
     let mut out = Vec::new();
     for b in bids {
-        if !super::closing::rival_can_close(s, p, b.r, rec, b.bid, false) { continue; }
+        if !can_pay_you(s, p, b.r, rec, b.bid) { continue; }
         let afford = b.afford;
         out.push(StreetBid { ri: b.r, bid: b.bid, walk: crate::jsnum::max(b.bid, crate::jsnum::round(crate::jsnum::min(b.max, afford) / 1000.0) * 1000.0), w: b.uw.w, afford,
             plan: if b.plan.is_empty() { None } else { Some(b.plan) } });
@@ -208,7 +217,7 @@ fn with_buyer_view<T>(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, ri:
             let limits = |v: &super::dealview::DealView| {
                 let lim = super::firmplans::firm_limit(s, lp, recs, r, &rec, Some(v), &super::firmplans::PlanOpts::default(), lot.as_ref());
                 let keep = super::room::build_keep(s, lp, recs, r, lim.as_ref().and_then(|l| l.plan.inputs.build).unwrap_or(0.0), bbl);
-                (lim.as_ref().map_or(0.0, |l| l.max), super::bidround::affordable(s, lp, recs, r, v, bbl, super::room::deal_ltv_cap(s, r), keep))
+                (lim.as_ref().map_or(0.0, |l| l.max), super::bidround::affordable(s, lp, recs, r, v, bbl, super::room::borrows(s, r).on_new(reference), keep))
             };
             Some(f(&view, &limits))
         })
@@ -227,7 +236,7 @@ pub fn walk_away_today(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, fi
         let rec = { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl)? };
         let Some(ri) = s.rivals.iter().position(|x| Some(x.id.as_str()) == firm_id) else { return Some(None) };
         if s.rivals[ri].failedM.is_some() { return Some(None); }
-        let can = super::closing::rival_can_close(s, p, ri, &rec, price, false);
+        let can = can_pay_you(s, p, ri, &rec, price);
         Some(Some((rec, can, ri)))
     })? { Some(x) => x, None => return Some((0.0, false, false)) };
     if !is_built(&rec) {
@@ -532,7 +541,7 @@ fn renew_bids(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
                 let rec = rec_of(s, p, bbl);
                 ri.zip(rec).map(|(ri, rec)| {
                     let walk = crate::jsnum::round(v / (1.0 + T::BUY_CLOSING) / 1000.0) * 1000.0;
-                    (walk, super::closing::rival_can_close(s, p, ri, &rec, b.price.0, false) || walk < b.price.0)
+                    (walk, can_pay_you(s, p, ri, &rec, b.price.0) || walk < b.price.0)
                 })
             }
         };
@@ -663,7 +672,7 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     }
     {
         let mut ex = Exit { bbl: bbl.into(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: crate::state::JsNum(price), basis: h.costBasis,
-            gain: crate::state::JsNum(gain), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None };
+            gain: crate::state::JsNum(gain), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };
         let mut snap = lots::TownSnap::new(s, p);
         let mut dv = super::streetmonth::DeskViews::new(p);
         super::deedexit::settle_deed_payables_at_exit(s, &mut dv, p, &mut snap, bbl);
@@ -824,12 +833,21 @@ fn new_sale(ask: f64, m: f64) -> HoldingSale {
     HoldingSale { ask: JsNum(ask), listedM: JsNum(m), unsolicited: Some(true), arriveAcc: None, mode: None, callM: None, bids: None, round: None, offer: None, firmT0: None,
         passed: None, instructions: None }
 }
-fn quiet_offer_now(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, room: &[StreetBid]) -> Option<QuietOffer> {
-    let mut snap = TownSnap::new(s, p);
-    let classes = super::firmdeals::tape_classes(s, p, &mut snap);
-    let m = super::land::market_of(&s.econ);
-    let lp = LandPx::new(&s.econ, m.as_ref());
-    quiet_offer(s, &lp, &classes, rec, s.holdings.get(bbl)?.sale.as_ref()?, room)
+/// The room's answer to your ask: the best offer whose firm could close on it (the number it answers with can be over
+/// the bid it came in on, and past what its money or its loan covers).
+fn quiet_offer_now(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, room: &[StreetBid]) -> Option<QuietOffer> {
+    let mut room = room.to_vec();
+    loop {
+        let q = {
+            let mut snap = TownSnap::new(s, p);
+            let classes = super::firmdeals::tape_classes(s, p, &mut snap);
+            let m = super::land::market_of(&s.econ);
+            let lp = LandPx::new(&s.econ, m.as_ref());
+            quiet_offer(s, &lp, &classes, rec, s.holdings.get(bbl)?.sale.as_ref()?, &room)?
+        };
+        if can_pay_you(s, p, q.top.ri, rec, q.price) { return Some(q); }
+        room.retain(|b| b.ri != q.top.ri);
+    }
 }
 
 /// actions.ts tickSales: the month on your deeds. The phone rings (the holdout, then an unsolicited caller), a
@@ -854,7 +872,7 @@ pub fn tick_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                 } else { 0.0 };
                 let prem = if v > 0.0 { px / v } else { 1.0 };
                 if let Some((ri, n, _)) = asm {
-                    if px > 0.0 && super::closing::rival_can_close(s, p, ri, rec0, px, false) {
+                    if px > 0.0 && can_pay_you(s, p, ri, rec0, px) {
                         let (id, name) = (s.rivals[ri].id.clone(), s.rivals[ri].name.clone());
                         let m = s.month.0;
                         let h = s.holdings.get_mut(bbl).unwrap();
@@ -894,7 +912,7 @@ pub fn tick_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                     }
                     if s.noUnsolicited == Some(true) { continue; }
                     let Some(b) = bidder else { continue };
-                    if !(px > 0.0) || !super::closing::rival_can_close(s, p, b.ri, rec0, px, false) { continue; }
+                    if !(px > 0.0) || !can_pay_you(s, p, b.ri, rec0, px) { continue; }
                     let (id, name) = (s.rivals[b.ri].id.clone(), s.rivals[b.ri].name.clone());
                     let m = s.month.0;
                     let mut sale = new_sale(px, m);
@@ -1066,7 +1084,7 @@ pub fn firm_answer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm_i
     if kind == "counter" && cur > 0.0 && cur + N::PRICE_TICK > w { return Some(FirmMove { kind: "counter", price: cur, fin: true, why: "" }); }
     let step = if kind == "counter" && !fin && cur > 0.0 && price <= cur && cur + N::PRICE_TICK <= min(w, a) { cur + N::PRICE_TICK } else { 0.0 };
     let px = if kind == "accept" { a } else { max(open, max(price, step)) };
-    let can = |s: &mut GameState, q: f64| if q == a { can_close } else { super::closing::rival_can_close(s, p, ri, &rec, q, false) };
+    let can = |s: &mut GameState, q: f64| if q == a { can_close } else { can_pay_you(s, p, ri, &rec, q) };
     if can(s, px) { return Some(if kind == "accept" { FirmMove { kind, price, fin, why } } else { FirmMove { kind: "counter", price: px, fin, why: "" } }); }
     if px != open && can(s, open) { Some(FirmMove { kind: "counter", price: open, fin: false, why: "" }) } else { None }
 }

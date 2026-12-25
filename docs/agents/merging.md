@@ -18,7 +18,7 @@
 | `pnpm gate` | minutes | before merging a change to the engine or money |
 | `pnpm conserve` | ~7 min | after any money change (`conserve:full` is 50 years) |
 | `pnpm check` | 1-2 h | nightly only; never unless asked |
-| `node broadway-and-wall/tools/start-probe.mjs` | | times a real browser start |
+| `node broadway-and-wall/tools/start-probe.mjs` | 1-3 min | times opening, a new game, saving, loading and the menu, split into parts (needs `tools/bootstrap.sh` and engine-gd: its head says how) |
 
 CI gate is the `smoke` job in `.github/workflows/check.yml`: tsc, the page built as the release builds it (`package:onefile`) and opened in headless Chrome (`test/page-loads.mjs`), the wrappers' Rust arms, and engine-rs `cargo test`. A Stop hook runs its fast checks on changed game code before an agent finishes. Use the `verify` skill to see a change working.
 

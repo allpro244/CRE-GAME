@@ -20,6 +20,7 @@ import { useStore } from "@/state/store";
 import { riseNow, riseSubscribe } from "@/state/cityRise";
 import { DECIDE, runClicks } from "./benchClicks";
 import { ifaceTotals } from "@/iface/runtime";
+import { deleteSave, hasCuts } from "@/state/saves";
 
 const P = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
 export const BENCH = P.get("bench") === "1";
@@ -93,6 +94,10 @@ function waitFor(f: (m: Msg) => boolean, maxMs: number): Promise<Msg | null> {
 
 // the page's own frames and long tasks: is the panel layer frozen?
 let rafLast = 0, rafMax = 0, rafN = 0;
+/** [K] What is kept of the long game's time for saving it and opening it: a year-30 Great City takes 7 s of the two in the cloud. */
+const WAITS_MS = 20000;
+/** The save the benchmark makes and deletes again: a name no player has given one. */
+const BENCH_SLOT = "Benchmark (temporary)";
 const longTasks: { s: number; d: number }[] = [];
 function watchPage(): void {
   const tick = () => { const n = performance.now(); if (rafLast) rafMax = Math.max(rafMax, n - rafLast); rafLast = n; rafN++; requestAnimationFrame(tick); };
@@ -244,7 +249,9 @@ async function script(send: (m: object) => void): Promise<void> {
   // one part of the one benchmark: what stops it is written down, and the next one runs
   const parts: Record<string, unknown>[] = [];
   if (one) out.parts = parts;
-  const part = async (name: string, body: (until: number) => Promise<void>) => {
+  // `after`: what is measured once the part itself is, and counts in the file, whatever comes of it: a page that dies in it
+  // leaves a part that is done.
+  const part = async (name: string, body: (until: number) => Promise<void>, after?: (end: number) => Promise<void>) => {
     if (!one) return body(Infinity);
     const names = Object.keys(ONE).slice(0, num("bof", 5)), left = names.length - names.indexOf(name) - 1;
     send({ t: "bench-part", name });
@@ -255,6 +262,10 @@ async function script(send: (m: object) => void): Promise<void> {
     keepCards = false;
     rec.secs = Math.round((performance.now() - t0) / 1000);
     saveSoFar(true);
+    if (after && !rec.error) {
+      try { await after(t0 + ONE[name].min * 60000); } catch (e) { say(`after ${name}: ${String((e as Error)?.message ?? e)}`); }
+      saveSoFar(true);
+    }
     await sleep(500);
   };
 
@@ -266,9 +277,9 @@ async function script(send: (m: object) => void): Promise<void> {
     say(`start: ${cfg.town} / ${cfg.size} / ${cfg.dev}, seed ${cfg.seed}, run seed ${cfg.runSeed}, rust ${cfg.rust}`);
     const startup = await seg("startup", async () => {
       const t0 = performance.now();
-      let tCity = 0, tBuilt = 0;
+      let tCity = 0, tDealt = 0, tBuilt = 0;
       const built = waitFor((m) => m.t === "bench-built", 30 * 60000).then((m) => { tBuilt = performance.now() - t0; return m; });
-      const unsub = riseSubscribe(() => { if (!tCity && riseNow().cut) tCity = performance.now() - t0; });
+      const unsub = riseSubscribe(() => { if (!tCity && riseNow().cut) tCity = performance.now() - t0; if (!tDealt && riseNow().dealt === 1) tDealt = performance.now() - t0; });
       // (the click test buys fifty buildings: a sandbox firm with the cash for them, in the same town and economy)
       const rich = one || cfg.cam === "clicks";
       await st().startRun(cfg.town, cfg.size as never, cfg.dev as never, rich ? 5_000_000_000 : undefined, rich ? { sandbox: true } : {}, cfg.seed);
@@ -283,7 +294,7 @@ async function script(send: (m: object) => void): Promise<void> {
       for (let i = 0; i < 60; i++) await frame();
       const g = st().game;
       return {
-        break_ground_to_town_ms: Math.round(tCity), break_ground_to_playing_ms: Math.round(tPlaying),
+        break_ground_to_town_ms: Math.round(tCity), break_ground_to_dealt_ms: Math.round(tDealt), break_ground_to_playing_ms: Math.round(tPlaying),
         break_ground_to_city_built_ms: Math.round(tBuilt), godot_city_build_ms: b?.ms ?? null,
         break_ground_to_playable_ms: Math.round(performance.now() - t0), load_error: st().loadError,
         lots: st().parcels ? Object.keys(st().parcels!).length : 0, start_month: g?.month ?? null,
@@ -297,6 +308,7 @@ async function script(send: (m: object) => void): Promise<void> {
     out.startup = startup;
     say(`playable in ${(startup as unknown as { break_ground_to_playable_ms: number }).break_ground_to_playable_ms} ms`);
     if (!st().game) throw Error(`the city did not open: ${st().loadError ?? "no reason given"}`);
+    void deleteSave(BENCH_SLOT).catch(() => {});   // (left by a run that was stopped)
     // no cards for the run (a new game turns them back on: store.ts startRun)
     st().setAlertsOff(true);
     calm();
@@ -368,6 +380,7 @@ async function script(send: (m: object) => void): Promise<void> {
   // The clicks' game played on, fifty buildings owned: a year with the Build desk open on an empty lot, then as far
   // towards year 40 as the time goes. Its average is the one the speed of a long game is judged by.
   const playLong = async (until: number) => {
+    until -= WAITS_MS;   // (the last of its time is for saving and opening that game: the part is no longer for it)
     const empty = () => Object.keys(st().game?.holdings ?? {}).find((b) => st().parcels?.[b]?.class === "land" && !st().game?.developments[b]);
     const ready = async () => {
       if (!empty()) {
@@ -384,6 +397,41 @@ async function script(send: (m: object) => void): Promise<void> {
     };
     await playMonths(until, { count: 12, skip: false, into: "desk", ready, asFar: true });
     await playMonths(until, { count: Math.max(12, 480 - st().game!.month), skip: false, into: "long", asFar: true });
+  };
+  // Saving the long game under a name, and opening it again over itself, from the call to the frame with its line in.
+  // The save's share of the page is in its `page`, and what the city's frames did meanwhile in its `godot`.
+  // Neither can cost the benchmark anything: each has a time after which it is left, one that fails says why, and what is
+  // measured is in the file before each, with "it never came back" for one that takes the page down.
+  const waits = async (end: number) => {
+    const inTime = async (ms: number, body: () => Promise<Record<string, unknown>>): Promise<Record<string, unknown>> => {
+      let t: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<Record<string, unknown>>((r) => { t = setTimeout(() => r({ error: `not done after ${Math.round(ms / 1000)} s` }), ms); });
+      try { return await Promise.race([body(), late]); } catch (e) { return { error: String((e as Error)?.message ?? e) }; } finally { clearTimeout(t); }
+    };
+    const measure = async (into: "save" | "load", ms: number, body: () => Promise<Record<string, unknown>>) => {
+      const month = st().game?.month;
+      out[into] = { month, error: "it never came back" };
+      saveSoFar(true);
+      await sleep(500);
+      const r: Record<string, unknown> = await seg(into, () => inTime(ms, body));
+      out[into] = { month, ...r };
+      return !r.error;
+    };
+    const said = () => st().toast?.text ?? "no reason given";
+    const saved = await measure("save", 12000, async () => {
+      const t0 = performance.now(), ok = await st().saveTo(BENCH_SLOT);
+      await frame();
+      return ok ? { ms: Math.round(performance.now() - t0) } : { error: said() };
+    });
+    // (a game that has cut lots opens on a page of its own, which would end the benchmark: store.ts loadFrom)
+    if (saved && hasCuts(st().game)) out.load = { month: st().game?.month, error: "the game had cut lots, and opens on a new page" };
+    else if (saved) await measure("load", Math.max(10000, end - performance.now()), async () => {
+      const t0 = performance.now(), was = st().game;
+      await st().loadFrom(BENCH_SLOT);
+      await frame();
+      return st().game !== was ? { ms: Math.round(performance.now() - t0) } : { error: said() };
+    });
+    await inTime(3000, async () => { await deleteSave(BENCH_SLOT); return {}; });
   };
 
   // ---------------------------------------------------------------- 2. the camera
@@ -429,7 +477,7 @@ async function script(send: (m: object) => void): Promise<void> {
     if (wanted.includes("clicks")) await part("clicks", async (until) => {
       await runClicks({ send, seg, calm, say, only: ["10 owned", DECIDE, "50 owned", "a month running", "a year running"], until, save: saveSoFar });
     });
-    if (wanted.includes("long")) await part("long", playLong);
+    if (wanted.includes("long")) await part("long", playLong, waits);
     banner("Benchmark: finished. Writing the results.");
   } else if (cfg.cam === "clicks") {
     await runClicks({ send, seg, calm, say, only: cfg.qs, until: Infinity, save: saveSoFar });

@@ -14,11 +14,19 @@ E.loadTown(parcels, adjacency);
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 
-let s = E.firstListings(E.newGame(777, parcels), parcels, bbls);
-for (let m = 0; m < 8; m++) s = E.advanceMonth(s, parcels, bbls, adjacency);
-E.checkpoint(s); s = JSON.parse(E.heldText(), reviver);
 const on = (g, b) => Object.values(g.negs ?? {}).filter((n) => n.bbl === b && n.via === "listing" && n.buyer.k === "firm" && n.state === "open");
-const [old, live] = s.listings.filter((l) => on(s, l.bbl).length);
+// the first of these games, from its eighth month, with two listings a rival is talking on
+let s, old, live;
+for (const seed of [777, 11, 12007, 550991]) {
+  s = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
+  for (let m = 0; m < 24 && !live; m++) {
+    s = E.advanceMonth(s, parcels, bbls, adjacency);
+    if (m < 7) continue;
+    E.checkpoint(s); s = JSON.parse(E.heldText(), reviver);
+    [old, live] = s.listings.filter((l) => on(s, l.bbl).length);
+  }
+  if (live) { console.log(`      seed ${seed}, month ${s.month}`); break; }
+}
 assert.ok(old && live, "two listings with a rival at the table");
 // the first ran out and was listed again this month; its buyers have no money left to go on or walk away with
 old.listedM = s.month; old.expiresM = s.month + 12;

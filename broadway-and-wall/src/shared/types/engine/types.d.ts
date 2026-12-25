@@ -1437,6 +1437,8 @@ export interface Development {
      * own cash for every one of them.
      */
     replaceM?: number;
+    /** The month another lender took the loan over from one that failed. */
+    relentM?: number;
     commitment: number;
     drawn: number;
     loanBalance: number;
@@ -3708,6 +3710,10 @@ export interface Econ {
     creditIdx: number;
     /** The credit index averaged over the trailing decade (market.ts, monthly EMA): what lenders read as an ordinary year (debt.ts underwritingStandards). */
     creditIdxMean?: number;
+    /** How much more than usual investors ask to hold property, in points (month/dealview.rs tick_risk_ask). */
+    riskAsk?: number;
+    /** What company bonds have asked over the ten-year, a ten-year average, in points (the same place). */
+    bondsUsual?: number;
     employIdx: number;
     stock: Record<BuiltClass, number>;
     baseStock?: Record<BuiltClass, number>;
@@ -3949,6 +3955,10 @@ export interface Exit {
      * which investors judge the realised IRR against (reputation.ts).
      */
     planIrr?: number;
+    /** A building taken from you: the lender's name, or "creditors". */
+    takenBy?: string;
+    /** What its taking did to your cash: the sale's money after its loans and tax, less what your guarantee cost. A pool sold for one debt has it on its last building. */
+    takenCash?: number;
 }
 /**
  * One deed's equity cash, from the owner's side: positive back to the owner,

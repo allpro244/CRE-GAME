@@ -12,10 +12,13 @@ five parts, about 25 minutes in all, each with its own limit:
 | 2. graphics | pan, zoom, orbit and low flight at High to Ultra, one orbit at Low and Medium: frame rate, 1% lows, video memory; then what each system costs at Ultra, one switched off at a time | 14.5 min |
 | 3. months | 36 months one after another with no pause, each split into the engine and everything else; then one Skip | 8.5 min |
 | 4. clicks | real mouse clicks. The decisions, owning 10 buildings and again 50: list a building, set the ask, counter a tenant, sign a lease, counter a bid, accept a bid. Owning 50: every desk, tab, file and the Build desk; again while a month and a year run | 11 min |
-| 5. a long game | the same game played on: a year of months with the Build desk open, then month after month towards year 40, as far as the time goes. Its average is the one the speed of a long game is judged by | 7.5 min |
+| 5. a long game | the same game played on: a year of months with the Build desk open, then month after month towards year 40, as far as the time goes. Its average is the one the speed of a long game is judged by. In its last seconds that game is saved and opened again | 7.5 min |
 
 - **A part that fails, hangs or crashes** is written down with its reason and the next one runs, in a new game if the old
   one is gone. If time is left, the failed one gets a second try in a fresh game. What was measured is saved as it goes. The zip is written whatever happened.
+- The long game's months are in the file before it is saved and opened. A save or an opening that fails, hangs or takes the
+  page down is named under "Saving and opening a game" in the report, and the part still counts. The save has a name of its
+  own and is deleted again.
 - The launcher (`tools/bench.ps1`, `support/` in the download) keeps the PC awake with the display on, brings the game
   back when another window takes its place, and every 4 s reads the memory, CPU and GPU of the game and its web view.
 - Graphics flies at month 0 under a pinned sky (clear, January, 15:30) in fullscreen: a run that flew at

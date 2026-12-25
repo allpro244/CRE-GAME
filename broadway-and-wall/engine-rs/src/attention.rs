@@ -106,8 +106,26 @@ fn buyer_gone(s: &GameState, o: &HoldingSaleOffer) -> bool {
         _ => true,
     }
 }
+/// Whose money pays what falls due on a building.
+fn purse_words(s: &GameState, h: &Holding) -> &'static str {
+    if crate::month::credit::fund_purse(s, Some(h)) { if crate::month::fund::lends(s) { "the fund, then you" } else { "the fund" } }
+    else if crate::month::fund::co_share_on(s, h) > 0.0 { "the fund and you" }
+    else { "your cash and line of credit" }
+}
 fn loan_pmt(l: &Nullable<Loan>) -> f64 { l.val().map_or(0.0, |l| l.monthlyPmt.0) }
 fn mezz_pmt(h: &Holding) -> f64 { h.mezz.as_ref().map_or(0.0, loan_pmt) }
+
+/// Where the line of credit is paying your bills: what is left on it and what a month draws, from the last 3 months' books.
+/// None while you have a month's shortfall in cash, or while a fund's money is in the same books.
+fn on_the_line(s: &mut GameState, p: Option<&P>, snap: Option<&mut TownSnap>, dv: Option<&mut DeskViews>) -> Option<(f64, f64)> {
+    if !(s.loc.balance.0 > 0.0) || crate::month::fund::live(s) { return None; }
+    let last: Vec<_> = s.booksMonthly.iter().flatten().rev().take_while(|b| s.month.0 - b.m.0 < 3.0).collect();
+    let net = last.iter().fold(0.0, |a, b| a + b.noi.0 + b.interest.0 - b.debtSvc.0 - b.leasing.0 - b.capex.0 - b.dev.0 - b.taxes.0 - b.ga.0);
+    let short = round(-net / last.len().max(1) as f64);
+    if !(short > 0.0) || s.cash.0 >= short { return None; }
+    let (p, snap, dv) = (p?, snap?, dv?);
+    Some((max(0.0, crate::month::credit::loc_available(s, dv, p, snap)), short))
+}
 
 /// sim.ts attentionItems, critical first. Reads the state as TypeScript does (its desk views and the line's memo
 /// fill as they go, which is why it takes `&mut`); the caller hands it a copy where the state must stay as it was.
@@ -122,6 +140,14 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         let lost = r.lost.map_or(0.0, |v| v.0);
         out.push(Item { critical: Some(true), ..item(format!("bank-seized:{}:{}", r.from, ns(sz.0)),
             format!("{} has failed. {} of your deposit was uninsured: {} due back by {}, {} lost", r.from, m(r.amount.0 + lost), m(r.amount.0), month_label(r.payM.0), m(lost))) });
+    }
+    // A BUILDING TAKEN FROM YOU: said the month it goes, and it stops the clock. A fund's own have the fund's card.
+    for e in &s.exits {
+        let Some(by) = e.takenBy.as_ref().filter(|_| e.soldM.0 == month) else { continue };
+        let how = if by == "creditors" { "Your creditors took".to_string() } else { format!("{by} foreclosed on") };
+        let cash = e.takenCash.map_or(0.0, |v| round(v.0));
+        let tail = if cash > 0.0 { format!(", {} left to you", money(cash)) } else if cash < 0.0 { format!(", at a cost of {} to you", money(-cash)) } else { String::new() };
+        out.push(Item { critical: Some(true), ..item(format!("taken:{}:{}", e.bbl, ns(month)), format!("{how} {} at {}{tail}", e.address, money(e.price.0))) });
     }
     for l in &s.lois {
         if !loi_needs_principal(s, l) { continue; }
@@ -179,7 +205,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         if owes >= 1.0 {
             let since = f.shortM.map_or(month, |v| v.0);
             let by = since + crate::month::tables::DEFAULT_DPD_M;
-            out.push(Item { critical: Some(true), last_m: Some(by - 1.0), ..item(format!("fund-short:{}", ns(since)),
+            out.push(Item { critical: Some(true), last_m: Some(by - 1.0), ..item(format!("fund-short:{}{}", ns(since), if month >= by - 1.0 { ":last" } else { "" }),
                 format!("Fund cannot pay {} of bills. Lend it the money, sell a building or stop a job by {}, or its investors remove you", money(owes), month_label(by - 1.0))) });
         }
         // the end, a building at a time: its last two years, each year once
@@ -362,8 +388,8 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                             let gap = max(0.0, bal - lad.principal);
                             let words = if gap <= 0.0 { format!("{lender} would renew, but you cannot pay the {} fee", money(lad.fee)) }
                                 else if lad.principal > lad.fee && have >= gap + lad.fee {
-                                    format!("A renewal today covers {} of the {} owed. The other {} and a {} fee come from your cash and line of credit unless you refinance or sell first", money(lad.principal), money(bal), money(gap), money(lad.fee))
-                                } else if have >= bal { format!("No lender would renew it today. The {} owed comes from your cash and line of credit unless you sell first", money(bal)) }
+                                    format!("A renewal today covers {} of the {} owed. The other {} and a {} fee come from {} unless you refinance or sell first", money(lad.principal), money(bal), money(gap), money(lad.fee), purse_words(s, h))
+                                } else if have >= bal { format!("No lender would renew it today. The {} owed comes from {} unless you sell first", money(bal), purse_words(s, h)) }
                                 else if lad.principal > 0.0 { format!("A renewal today covers {} of the {} owed. Pay it down, refinance or sell first", money(lad.principal), money(bal)) }
                                 else { format!("No lender would renew the {} owed today. Pay it down or sell first", money(bal)) };
                             Item { critical: crit_or_none(mo <= 6.0), ..item(format!("balloon:{}:{far}:gap", h.bbl), format!("{due}. {words}")) }
@@ -373,7 +399,9 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             }
             if l.sweep { swept.push(h.bbl.clone()); }
             let ms = l.arrearsMs.map_or(0.0, |v| v.0);
-            if ms > 0.0 {
+            // (once the lender has opened a default file, the file's own row says what is due and by when)
+            let on_file = s.workouts.as_ref().and_then(|w| w.get(&h.bbl)).is_some_and(|w| w.junior != Some(true));
+            if ms > 0.0 && !on_file {
                 out.push(Item { critical: Some(true), ..item(format!("arrears:{}:{}", h.bbl, ns(ms)),
                     format!("{a}: {} loan payment{} missed. {} forecloses after 3", ns(ms), plural(ms), crate::month::playerloans::loan_lender(l))) });
             }
@@ -454,6 +482,51 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             out.push(item(format!("capital-call:{bbl}:{}", ns(month)), format!("{a}: {amt} construction capital call paid this month")));
         }
     }
+    // A JOB GOING WRONG: a lender that has stopped paying for it, for as long as nobody else does, and each setback the
+    // month it comes. They were in the news alone, which no page shows, and the cash went without a word.
+    let jobs: Vec<Development> = s.developments.0.iter().filter(|(_, d)| s.holdings.get(&d.bbl).is_some()).map(|(_, d)| d.clone()).collect();
+    for d in &jobs {
+        let a = addr(s, p, &mut snap, &d.bbl);
+        if d.repudiatedM.is_some() {
+            let lender = d.lender.clone().unwrap_or_else(|| "The construction lender".into());
+            let room = max(0.0, (d.commitment.0 - d.interestReserve.0) - (d.drawn.0 - d.reserveUsed.0));
+            let next = d.replaceM.map_or(month + 1.0, |v| max(v.0, month + 1.0));
+            out.push(Item { critical: Some(true), ..item(format!("job-lender:{}", d.bbl),
+                format!("{lender} failed and stopped paying for {a}. You pay the {} it still owed, and interest. Another lender may take over from {}", money(room), month_label(next))) });
+        }
+        if d.relentM.map(|v| v.0) == Some(month) {
+            // what is left to build, past the new loan and the equity you planned, is yours
+            let left = max(0.0, d.costTotal.0 - d.buildSpent.map_or(0.0, |v| v.0));
+            let have = max(0.0, (d.commitment.0 - d.interestReserve.0) - (d.drawn.0 - d.reserveUsed.0)) + max(0.0, d.equityBudget.0 - d.equitySpent.0) + d.equityPrefunded.map_or(0.0, |v| v.0);
+            let more = round(left - have);
+            out.push(Item { critical: crit_or_none(more >= 1000.0), ..item(format!("job-loan:{}:{}", d.bbl, ns(month)), format!("{a}: {} took over the construction loan, {} at {}%{}",
+                d.lender.clone().unwrap_or_default(), money(d.commitment.0), fx(d.ratePct.0, 2), if more >= 1000.0 { format!(". It leaves {} more for you to pay", money(more)) } else { String::new() })) });
+        }
+        for x in d.setbackLog.iter().flatten().filter(|x| x.m.0 == month) {
+            let (cost, yours, late) = (x.cost.map_or(0.0, |v| v.0), x.overrun.map_or(0.0, |v| v.0), x.months.map_or(0.0, |v| v.0));
+            let what = match x.kind.as_str() { "sub" => format!("{a}: subcontractor failed, {} to replace it", money(cost)), "delay" => format!("{a}: weather and inspections"), _ => format!("{a}: change orders of {}", money(cost)) };
+            let pays = if yours > 0.0 { format!(", {} over the contingency and yours to pay", money(yours)) } else if cost > 0.0 { ", covered by the contingency".into() } else { String::new() };
+            let when = if late > 0.0 { format!(". Opens {} month{} later, {}", ns(late), plural(late), month_label(d.deliverM.0)) } else { String::new() };
+            let big = yours > 0.05 * max(1.0, s.cash.0);
+            out.push(Item { critical: crit_or_none(big), soft: if big { None } else { Some(true) }, ..item(format!("job-setback:{}:{}:{}", d.bbl, x.kind.as_str(), ns(month)), format!("{what}{pays}{when}")) });
+        }
+    }
+    // WHAT YOUR JOBS STILL TAKE FROM YOU, AGAINST WHAT YOU HAVE. Short of it the bills go on, your cash goes below zero and
+    // six months later the job is a receiver's: said while there is still time to sell or borrow.
+    let own_left = |d: &Development| {
+        let left = max(0.0, d.costTotal.0 - d.buildSpent.map_or(0.0, |v| v.0) - d.equityPrefunded.map_or(0.0, |v| v.0));
+        let loan = if d.repudiatedM.is_some() { 0.0 } else { max(0.0, (d.commitment.0 - d.interestReserve.0) - (d.drawn.0 - d.reserveUsed.0)) };
+        round(max(0.0, left - loan))
+    };
+    let mine: Vec<&Development> = jobs.iter().filter(|d| !crate::month::credit::fund_purse(s, s.holdings.get(&d.bbl)) && own_left(d) > 0.0).collect();
+    let need = mine.iter().fold(0.0, |a, d| a + own_left(d));
+    if let (true, Some(p), Some(sn), Some(dv)) = (need > max(0.0, s.cash.0), p, snap.as_mut(), dv.as_mut()) {
+        let have = max(0.0, crate::month::credit::fundable_now(s, dv, p, sn, true));
+        if need > have {
+            let what = if mine.len() == 1 { format!("{} needs", addr(s, Some(p), &mut snap, &mine[0].bbl)) } else { format!("Your {} jobs need", mine.len()) };
+            out.push(Item { critical: Some(true), ..item("job-short".into(), format!("{what} {} more of your cash to finish. Cash and credit {}", money(need), money(have))) });
+        }
+    }
     let workouts: Vec<Workout> = s.workouts.as_ref().map(|w| w.0.iter().map(|(_, x)| x.clone()).collect()).unwrap_or_default();
     for w in &workouts {
         let left = max(0.0, w.saleM.unwrap_or(w.decideM).0 - month);
@@ -463,8 +536,8 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         let label = if stage == "foreclosure" { format!("{} is foreclosing on {a}. Auction {}", w.lender, in_months(left)) }
             else if servicing { format!("{a}: loan in default, payments current ({} months paid)", ns(w.servicedMs.map_or(0.0, |v| v.0))) }
             else { format!("{}: {} due on {a} {}, or it forecloses", w.lender, money(w.cure.0), within(left)) };
-        // a player who asked to be asked is not cured by his firm, so he is stopped once more before the auction
-        let last = stage == "foreclosure" && left <= 1.0 && s.noAutoCure == Some(true);
+        // still on file the month before: he asked to be asked, or his firm cannot pay it. He is stopped once more
+        let last = stage == "foreclosure" && left <= 1.0;
         let label = if last { format!("{label}. Pay {} to keep it", money(w.cure.0)) } else { label };
         out.push(Item { critical: crit_or_none(stage == "foreclosure" || !servicing), ..item(format!("workout:{}:{stage}{}{}", w.bbl, if servicing { ":paying" } else { "" }, if last { ":last" } else { "" }), label) });
     }
@@ -524,7 +597,19 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
     if s.locOverMs.is_some_and(|v| v.0 > 0.0) { out.push(item("line-over".into(), "Line of credit balance is over its limit. Pay it down or the lender takes your free cash".into())); }
     if s.cash.0 < 0.0 {
         let ms = s.insolventMs.0;
-        out.push(Item { critical: Some(true), ..item("cash".into(), format!("Cash below zero. Sell or refinance {}, or creditors take your buildings", within(6.0 - ms))) });
+        // said when it starts and once more in the last month: one line stood for five months and then a building was gone
+        let owns = s.holdings.0.iter().any(|(_, h)| !crate::month::credit::fund_purse(s, Some(h)));
+        out.push(Item { critical: Some(true), ..item(format!("cash{}", if ms >= 5.0 { ":last" } else { "" }),
+            if owns { format!("Cash below zero. Sell or refinance {}, or creditors take your buildings", within(6.0 - ms)) }
+            else { format!("Cash below zero and no buildings of your own. The game ends {} unless you raise cash", in_months(6.0 - ms)) }) });
+    } else if let Some((left, short)) = on_the_line(s, p, snap.as_mut(), dv.as_mut()) {
+        // YOUR BILLS ARE PAID WITH BORROWED MONEY: the line covers a month's shortfall without a word, and the day it is
+        // full your loans go unpaid. Said when it starts, and once more with 3 months left.
+        let mo = (left / short).floor();
+        // (years of room are no emergency: it stands on the list and stops nothing until a year is left)
+        out.push(Item { critical: crit_or_none(mo <= 12.0), ..item(format!("cash-line{}", if mo <= 3.0 { ":last" } else if mo <= 12.0 { ":year" } else { "" }),
+            format!("Your cash is spent and your line of credit pays the bills. {} left on it, {} at {}/mo", money(left),
+                if mo < 1.0 { "less than 1 month".into() } else if mo > 24.0 { format!("about {} years", ns(round(mo / 12.0))) } else { format!("about {} month{}", ns(mo), plural(mo)) }, money(short))) });
     } else {
         let mut monthly = 0.0;
         for (_, h) in s.holdings.0.iter() {

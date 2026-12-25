@@ -188,7 +188,8 @@ pub fn short_sale_relief(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parcel
     let auction_net = sale_tax_quote(h, as_is, s).0;
     let months = max(1.0, next_july_after(s.month.0, 1.0) - s.month.0);
     let recovery = auction_net - bal * T::FILE_COST - bal * (rate / 100.0) * months / 12.0;
-    if bal - short_by >= recovery { short_by } else { 0.0 }
+    // (what it is short by has the default's charges in it: what reaches the lender is the balance and those, less that)
+    if bal + super::facility::file_due(l) - short_by >= recovery { short_by } else { 0.0 }
 }
 
 /// actions.ts saleProceedsToSeller.
@@ -221,11 +222,17 @@ pub fn sale_proceeds_to_seller(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<
     let tax = sponsors_sale_tax(s, h, price);
     let kicker = h.loan.val().and_then(|l| l.kicker).map_or(0.0, |v| v.0);
     let kick = if kicker != 0.0 && !kicker.is_nan() && prop_gain > 0.0 { round(prop_gain * kicker) } else { 0.0 };
-    let (stack_bal, break_fee) = super::facility::stack_payoff(h, s.month.0, &s.econ);
+    let (stack_bal, mut break_fee) = super::facility::stack_payoff(h, s.month.0, &s.econ);
     let release = super::refi::release_cost(s, dv, p, snap, &h.bbl);
     let mut loan_payoff = stack_bal;
     let mut to_owners = net - loan_payoff - kick - break_fee - release;
-    let forgiven = if to_owners < 0.0 { short_sale_relief(s, dv, p, snap, h, -to_owners) } else { 0.0 };
+    let mut forgiven = if to_owners < 0.0 { short_sale_relief(s, dv, p, snap, h, -to_owners) } else { 0.0 };
+    // a lender that lets a building go for less than it is owed gives up the default's own charges first, which it had not
+    // booked: only the rest is its loss
+    let waived = min(forgiven, super::facility::file_due_on(h));
+    break_fee -= waived;
+    forgiven -= waived;
+    if waived > 0.0 && forgiven <= 0.0 { to_owners = 0.0; }
     if forgiven > 0.0 { loan_payoff -= forgiven; to_owners = 0.0; }
     let (to_sponsor, to_vehicle, _) = super::playerexit::route_proceeds(s, Some(h), to_owners);
     let to_seller = to_sponsor + to_vehicle;

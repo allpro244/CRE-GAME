@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "3b5d256b6fc78e71",
+  "fnv": "5e4b7f0621629fec",
   "month": 1,
   "cash": 2505701,
-  "why": "#2029: the going rent is read off renewals as well as new leases"
+  "why": "#2032: an office firm weighs a move by what it costs over staying"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "85d1432f24bc30c4",
+  "fnv": "6f30e76505d69bda",
   "month": 13,
   "cash": 1856760.018202153,
-  "why": "#2029: the going rent is read off renewals as well as new leases"
+  "why": "#2032: an office firm weighs a move by what it costs over staying"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "e58e348adcb771cf",
+  "fnv": "cc3680831989d34d",
   "month": 61,
   "cash": 1978057.8807033922,
-  "why": "#2029: the going rent is read off renewals as well as new leases"
+  "why": "#2032: an office firm weighs a move by what it costs over staying"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "ab6dccf5d03e26a7",
+  "fnv": "cf8de0a286046ceb",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2029: the going rent is read off renewals as well as new leases"
+  "why": "#2032: an office firm weighs a move by what it costs over staying"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "97ad84c602d9d71f",
+  "fnv": "3d7b36e9245b0344",
   "month": 240,
-  "cash": 137931.60047304194,
-  "why": "#2029: the going rent is read off renewals as well as new leases"
+  "cash": 137935.68107791574,
+  "why": "#2032: an office firm weighs a move by what it costs over staying"
  }
 }

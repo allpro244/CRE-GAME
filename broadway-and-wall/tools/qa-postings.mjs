@@ -88,6 +88,7 @@ export const POSTINGS=[
      if s.rivals[i].cash.0>=fee { ${post(["&a","cash","loanFee","&b","-fee","&bbl"])} } else { ${post(["&a","debt","feeCapitalised","&b","fee","&bbl"])} } }`],
  ["maturities","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + (take - cost));",[[R("i"),"cash","draw",bank("row.lender"),"take","&bbl"],[R("i"),"cash","loanFee",bank("row.lender"),"-cost","&bbl"]]],
  ["maturities","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - gap);",[[R("i"),"cash","repay",bank("x.lender"),"-gap","&bbl"]],"all"],
+ ["maturities","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - due);",[[R("i"),"cash","repay",bank("x.lender"),"-due","&bbl"]],"all"],
  ["maturities","rivaldebt::add_to_line(s, i, gap);",[[R("i"),"debt","movedToLine",bank("x.lender"),"-gap","&bbl"]]],
  ["maturities","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - paid);",[[R("i"),"cash","repay",bank("desk"),"-down","&bbl"],[R("i"),"cash","loanFee",bank("desk"),"down-paid","&bbl"]]],
  ["maturities","let until = month + T::EXTENSION_M;",[[R("i"),"debt","feeCapitalised",bank("desk"),"bal-x.balance.0+down","&bbl"]]],

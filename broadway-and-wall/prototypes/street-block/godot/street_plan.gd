@@ -73,6 +73,53 @@ func lies_true(a: Vector2, b: Vector2) -> bool:
 	return found
 
 
+# Do the cars keep far enough off this kerb (a to b, n the way out over the road) for a row to park at it and two ways to pass still?
+# The line between the two ways is not always the middle of the asphalt.
+const ROW_TO_LINE := 3.7         # metres: 2.2 of a parked row, 1.5 to the line
+const WAYS := 7.6                # and to the far kerb: the row, 5 m for two ways, 0.4 of gutter
+func room_beside(a: Vector2, b: Vector2, n: Vector2) -> bool:
+	var found := 0
+	for u: float in [0.2, 0.5, 0.8]:
+		var at := a.lerp(b, u)
+		for d: float in [WAYS - 0.6, WAYS - 0.1]:
+			if S.on_footway(at + n * d): return false
+		for l in _lines_at(at):
+			if absf((l[1] - l[0]).normalized().dot(n)) > 0.2: continue
+			var hit := Geometry2D.get_closest_point_to_segment(at, l[0], l[1])
+			var off := (hit - at).dot(n)
+			if off < -1.0 or off > 9.0 or absf((hit - at).cross(n)) > 1.0: continue
+			if off < ROW_TO_LINE: return false
+			found += 1
+	return found > 0
+
+
+# the lines the cars follow within 30 m of q and a little more
+var _lines := {}                 # 30 m cell -> [[a, b]]
+func _lines_at(q: Vector2) -> Array:
+	if _lines.is_empty():
+		_lines[Vector2i(1 << 20, 0)] = []
+		for e in net.e_a.size():
+			var a: Vector2 = net.node_pos[net.e_a[e]]; var b: Vector2 = net.node_pos[net.e_b[e]]
+			var cells := {}
+			var k := ceili(a.distance_to(b) / 15.0) + 1
+			for i in k + 1: cells[Vector2i((a.lerp(b, float(i) / k) / 30.0).floor())] = true
+			for c in cells:
+				if not _lines.has(c): _lines[c] = []
+				_lines[c].append([a, b])
+	var out := []
+	var c := Vector2i((q / 30.0).floor())
+	for x in range(c.x - 1, c.x + 2):
+		for y in range(c.y - 1, c.y + 2): out.append_array(_lines.get(Vector2i(x, y), []))
+	return out
+
+
+# is q on a link of a few metres between two streets? The lanes shift over along it, and no median may stand there.
+func on_link(q: Vector2) -> bool:
+	for l in _lines_at(q):
+		if l[0].distance_to(l[1]) < 20.0 and q.distance_to(Geometry2D.get_closest_point_to_segment(q, l[0], l[1])) < 2.0: return true
+	return false
+
+
 func near_junction(q: Vector2, r: float) -> bool:
 	var c := Vector2i((q / 20.0).floor())
 	for x in range(c.x - 1, c.x + 2):
@@ -424,6 +471,39 @@ static func _whole(got: Array) -> Array:
 	return cut
 
 
+# the ways round junction n, each as wide as a truck and a little more: from every street's right-hand lane into every other's
+const TURN_M := 15.0
+func _turns(n: int, half := 2.0) -> Array:
+	var out := []
+	var at: Vector2 = net.node_pos[n]
+	for i: int in net.node_edges[n]:
+		for j: int in net.node_edges[n]:
+			if i == j: continue
+			var u := Vector2.from_angle(net._heading_out(n, i)); var v := Vector2.from_angle(net._heading_out(n, j))
+			if u.dot(v) < -0.97: continue
+			var a := at + u * minf(TURN_M, net.e_len[i] * 0.5) - u.orthogonal() * 2.0      # (coming in, the lane is on the other side of the line)
+			var b := at + v * minf(TURN_M, net.e_len[j] * 0.5) + v.orthogonal() * 2.0
+			var way := PackedVector2Array()
+			for k in 7: way.append(net._arc([a, -u], [b, v], k / 6.0)[0])
+			for ring in Geometry2D.offset_polyline(way, half):
+				if not Geometry2D.is_polygon_clockwise(ring): out.append(ring)
+	return out
+
+
+# is q where a car turning at a junction near by would pass, a bus's tail included?
+var _swept := {}                 # junction -> its _turns
+func swept(q: Vector2) -> bool:
+	var c := Vector2i((q / 20.0).floor())
+	for x in range(c.x - 1, c.x + 2):
+		for y in range(c.y - 1, c.y + 2):
+			for j: Vector2 in _junctions.get(Vector2i(x, y), []):
+				if j.distance_to(q) > TURN_M + 3.0: continue
+				if not _swept.has(j): _swept[j] = _turns(net.node_pos.find(j), 2.7)
+				for ring in _swept[j]:
+					if Geometry2D.is_point_in_polygon(q, ring): return true
+	return false
+
+
 func find_plazas() -> void:
 	var solid := {}                # 60 m cell -> outer rings of blocks, parks and alleys
 	var n_solid := [0]
@@ -531,6 +611,17 @@ func find_plazas() -> void:
 			j += 1
 		i += 1
 	await S.W.breathe("plazas")
+	# what the cars sweep as they turn is road too: they swing wide of a junction's middle and cut its corners
+	var clear := []
+	for p in left:
+		var parts: Array = [p]
+		var bb := _box(p).grow(TURN_M + 4.0)
+		for n in net.node_pos.size():
+			if net.node_edges[n].size() < 2 or not bb.has_point(net.node_pos[n]): continue
+			for ring in _turns(n):
+				if not parts.is_empty(): parts = _less(parts, ring, _box(ring))
+		clear.append_array(parts)
+	left = clear
 	for p in left:
 		for core in Geometry2D.offset_polygon(p, -2.35, Geometry2D.JOIN_ROUND):
 			if Geometry2D.is_polygon_clockwise(core): continue
@@ -553,3 +644,21 @@ func in_plaza(q: Vector2) -> bool:
 	for it in _plaza_at.get(Vector2i((q / 60.0).floor()), []):
 		if it.box.has_point(q) and Geometry2D.is_point_in_polygon(q, it.ring): return true
 	return false
+
+
+# May nothing drive at q: a plaza, or a median? (loops.gd asks from its worker threads, once file_medians has run)
+var _median_at := {}             # 30 m cell -> medians
+func file_medians() -> void:
+	for m in S.medians:
+		var n := ceili(m[0].distance_to(m[1]) / 15.0) + 1
+		for k in n + 1:
+			var c := Vector2i((m[0].lerp(m[1], float(k) / n) / 30.0).floor())
+			for x in range(c.x - 1, c.x + 2):
+				for y in range(c.y - 1, c.y + 2):
+					if not _median_at.has(Vector2i(x, y)): _median_at[Vector2i(x, y)] = []
+					if not _median_at[Vector2i(x, y)].has(m): _median_at[Vector2i(x, y)].append(m)
+
+func island(q: Vector2) -> bool:
+	for m in _median_at.get(Vector2i((q / 30.0).floor()), []):
+		if q.distance_to(Geometry2D.get_closest_point_to_segment(q, m[0], m[1])) < m[2]: return true
+	return in_plaza(q)

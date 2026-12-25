@@ -16,8 +16,8 @@ fn the_trades_that_earn_most_a_foot_take_the_best_offices() {
     assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
     assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
     let (mut rent, mut feet) = ([0.0; 2], [0.0; 2]);
-    // (one town has few of each: six openings)
-    for seed in 4242..4248 {
+    // (one town has few of each, and six openings had too few insurers to tell: 24 of them)
+    for seed in 4242..4266 {
         let made = engine_rs::creation_json("newGame", &format!(r#"[{seed},5000000,{{}},{{"citySize":"town"}},true]"#), "null");
         let st: String = serde_json::from_str(made.split_once('\u{1}').expect(&made).1).unwrap();
         let st = engine_rs::creation_json("firstListings", "[]", &st);

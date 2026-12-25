@@ -124,6 +124,7 @@ pub(crate) fn list_voluntary(s: &mut GameState, ri: usize, bbl: &str, reserve: f
     li.ask = JsNum(ask); li.reserve = Some(JsNum(reserve));
     li.whyId = why_id.map(JsNum);
     super::firmops::on_seller_clock(s, &mut li);
+    if super::tapetalk::sells_on_plan(&li, true) { super::tapetalk::ask_on_plan(&mut li, s.month.0, ask, ask); }
     s.listings.push(li);
 }
 

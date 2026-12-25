@@ -410,10 +410,10 @@ fn tape_pursuits(s: &GameState, rooms: &Rooms, asks: &[Ask], open: &[usize]) -> 
         let b = &rm.bids[x.b];
         let n = neg(s, &firm_neg_id(&li.bbl, firm_of(s, b)));
         let ours = n.filter(|n| n.via == NegotiationVia::Listing && n.t0.0 >= li.listedM.0);
-        if ours.is_some_and(|n| n.state == NegotiationState::Walked && n.why == Some(NegotiationWhy::PastLimit)) { return None; }
         let line = ours.filter(|n| n.state == NegotiationState::Open || n.state == NegotiationState::Walked);
         let w = super::firmdeals::firm_w(b.max, Some(b.afford));
         let a = min(line.and_then(|l| standing(l, by_seller()).map(|o| o.price.0)).unwrap_or(f64::INFINITY), li.ask.0);
+        if ours.is_some_and(|n| still_too_dear(n, a, w)) { return None; }
         let score = if a > 0.0 { (w - a) / a } else { f64::NEG_INFINITY };
         Some((firm_at[b.r], (k, score, if a.is_finite() { w - a } else { 0.0 })))
     });
@@ -451,6 +451,10 @@ fn tape_pursuits(s: &GameState, rooms: &Rooms, asks: &[Ask], open: &[usize]) -> 
     (kept, dropped, forgone, order)
 }
 
+/// A firm that walked because the price was past its limit is back when the price `a` comes down to what it would pay, `w`:
+/// the broker rings everyone who looked when an owner cuts its price.
+fn still_too_dear(n: &Negotiation, a: f64, w: f64) -> bool { n.state == NegotiationState::Walked && n.why == Some(NegotiationWhy::PastLimit) && a > w }
+
 /// firmDeals.ts firmOnListing: one firm in the room of one listing, its move this month: the place in s.negs of the talk
 /// it has on the deed (None: it has none), the talk as the move leaves it, and whether that is a new one in the place of
 /// another (None: no move).
@@ -465,7 +469,7 @@ fn firm_on_listing(s: &GameState, rm: &Room, bk: usize, rho_f: f64, h: f64, riva
     let had = at.map(|at| talk_at(s, at));
     // the talk it has here, on this listing
     let ours = had.filter(|n| n.via == NegotiationVia::Listing && n.t0.0 >= li.listedM.0);
-    if ours.is_some_and(|n| n.state == Walked && n.why == Some(NegotiationWhy::PastLimit)) { return None; }
+    if ours.is_some_and(|n| still_too_dear(n, min(standing(n, by_seller()).map_or(f64::INFINITY, |o| o.price.0), ask.0), super::firmdeals::firm_w(b.max, Some(b.afford)))) { return None; }
     let on = ours.filter(|n| n.state == Open || n.state == Walked);
     let mut n = match on {
         Some(n) => { let mut n = n.clone(); if n.state == Walked { n.state = Open; n.why = None; } n }
@@ -598,14 +602,12 @@ fn weigh(s: &GameState, rm: &Room, out: &HashSet<String>, talks: Vec<String>, yo
         N::StandingBid { id: x.0.clone(), price: x.1, p_fail: Some(x.2), deposit: Some(round(x.1 * T::PSA_DEPOSIT_PCT)),
             counter: Some(min(said.unwrap_or(f64::INFINITY), N::tick_up(max(ask, li_w)))), line: Some((max(n.A0.0, li_w), n.t0.0)), ..Default::default() }
     }).collect();
-    let (moves, expired) = N::seller_answer(&N::SellerBook { a0: ask, t0: li.listedM.0, t_end: rm.t_end, f: rm.f, rho: seller_rho(li) }, t, &bids);
+    let (moves, expired) = N::seller_answer(&N::SellerBook { a0: ask, t0: li.listedM.0, t_end: rm.t_end, f: rm.f, rho: TT::comes_down_to(li, rm.building) }, t, &bids);
     (Answer { moves, expired, talks: raw.into_iter().map(|x| x.0).collect() }, ls)
 }
-/// The seller's own read of its deed.
-fn seller_rho(li: &Listing) -> f64 { li.read.map_or(li.ask.0, |v| v.0) }
 /// seller_review's write: the seller's floor, walk-away price and target, on each firm's talk.
 fn tell_floors(s: &mut GameState, rm: &Room, a: &Answer, floors: &[f64]) {
-    let rho = seller_rho(&s.listings[rm.li]);
+    let rho = TT::comes_down_to(&s.listings[rm.li], rm.building);
     for (id, l) in a.talks.iter().zip(floors) {
         let n = neg_mut(s, id).unwrap();
         if party_k(&n.buyer) != "firm" { continue; }

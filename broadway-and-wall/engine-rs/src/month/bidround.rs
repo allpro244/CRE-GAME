@@ -475,6 +475,15 @@ pub fn lot_opinion(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRe
     pays.sort_by(|a, b| b.total_cmp(a));
     max(lp.builder(rec), pays.get(1).copied().unwrap_or(0.0))
 }
+/// What a broker tells the owner of a building it need not sell: the most any firm in town would pay for it and can fund
+/// today. A broker is paid only when a building sells, so it calls its buyers before it takes one on, and an owner who
+/// hears that nobody would pay its lowest price keeps the building. Lots and forced sales are priced on the same calls
+/// (lot_opinion, forced_sale_ask). `own` is the owner's own number, which the loans are read at.
+pub fn building_worth(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, own: f64, lot: Option<&Lot>) -> f64 {
+    let li = RoundListing { bbl: rec.bbl.clone(), ask: own, floor: Some(0.0), ..Default::default() };
+    bid_round(s, lp, recs, rec, &li, lot, None).0.iter().fold(0.0, |a, b| max(a, min(b.max, b.afford)))
+}
+
 /// landBidRound to its bids: who is in the room, and who of them reads the listing.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn open_land_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, li: &RoundListing, mut looks: Option<&mut Looks>, able: Option<Vec<usize>>) -> Round {

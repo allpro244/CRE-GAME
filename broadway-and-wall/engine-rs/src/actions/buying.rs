@@ -22,7 +22,7 @@ fn seller_needs(s: &GameState, p: &JsMap<ParcelRecord>, li: &Listing, rec: &Parc
     let (t0, t_end, a0) = (n.t0.0, n.T.0, n.A0.0);
     let f = crate::month::tapetalk::listing_reserve(li);
     let l = N::seller_walk_away(f, if o > 0.0 { Some(o) } else { None });
-    let rho = super::buy::read_of(s, p, li, rec);
+    let rho = crate::month::tapetalk::comes_down_to(&Listing { read: Some(crate::state::JsNum(super::buy::read_of(s, p, li, rec))), ..li.clone() }, rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0);
     let g = N::seller_target(l, rho);
     if m >= t_end { return N::tick_up(l); }
     let cap = min(said.unwrap_or(f64::INFINITY), N::tick_up(max(li.ask.0, l)));

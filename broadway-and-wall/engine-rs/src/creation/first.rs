@@ -212,7 +212,9 @@ pub fn opening_firm_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
                 let lot = lot_for(rec);
                 let keep = M::seller::seller_terms(s, lp, recs, r, rec, b, v, M::seller::SaleWhy::Voluntary, Some(grade), lot.as_ref());
                 if !(keep.read > 0.0 && keep.reserve <= keep.read) { return (v, None); }
-                (v, Some(M::seller::voluntary_of(&keep, v)))
+                let (reserve, ask) = M::seller::voluntary_of(&keep, v);
+                if M::bidround::building_worth(s, lp, recs, rec, ask, lot.as_ref()) < reserve { return (v, None); }
+                (v, Some((reserve, ask)))
             });
             let Some((reserve, ask)) = terms else { continue };
             if quiet {
@@ -229,6 +231,7 @@ pub fn opening_firm_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
             let li = s.listings.last_mut().unwrap();
             li.listedM = JsNum(li.listedM.0 - age);
             if li.clock.is_none() { li.expiresM = JsNum(li.expiresM.0 - age); }
+            if M::tapetalk::sells_on_plan(li, true) { M::tapetalk::ask_on_plan(li, month, ask, ask); }
             on_tape.insert(b.clone());
             listed += 1.0;
         }

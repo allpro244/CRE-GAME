@@ -102,6 +102,26 @@ pub fn voluntary_at_reserve(li: &Listing) -> bool {
     if li.sellerId.is_none() || li.reason.map(|r| r.as_str()) != Some("voluntary") { return false; }
     li.ask.0 <= max(res, round(res / 1000.0) * 1000.0)
 }
+/// Whether an owner nobody is forcing sells this building on a plan of its own (negotiation.rs ask_plan): it has a lowest
+/// price, and no lender, court or fund's end sets the date.
+pub fn sells_on_plan(li: &Listing, building: bool) -> bool {
+    use ListingReason::*;
+    building && li.distress != Some(true) && li.receiverFor.is_none() && li.halfBuilt.is_none() && listing_reserve(li) > 0.0
+        && matches!(li.reason, Some(Voluntary | Review | Rebalance | Retire | Divorce | Trust | Estate | NonCore | Buyout))
+}
+/// A new listing's ask on its owner's plan, as far down it as the listing is old. `read`: what the owner believes the
+/// market pays. `from`: the number it opens from, over its read where it paid more (anchored_ask).
+pub fn ask_on_plan(li: &mut Listing, month: f64, read: f64, from: f64) {
+    let f = listing_reserve(li);
+    let (first, last) = (N::ask_plan(f, max(read, from)).0, N::ask_plan(f, read).1);
+    li.read = Some(JsNum(round(read)));
+    li.ask = JsNum(N::ask_at(max(first, last), last, li.listedM.0, max(li.listedM.0, li.expiresM.0 - 1.0), month));
+}
+/// The price the seller comes down to by its last month: the end of its plan, or its own read where it has none.
+pub fn comes_down_to(li: &Listing, building: bool) -> f64 {
+    let read = li.read.map_or(li.ask.0, |v| v.0);
+    if sells_on_plan(li, building) { N::ask_plan(listing_reserve(li), read).1 } else { read }
+}
 /// propmarket.ts equityNeed on a view already struck (answerTape's acceptOf reads the room's view, struck at the
 /// ask, where it has one; the firms' `equity_need` strikes chequeView at the price where it has none).
 pub fn equity_need_on(s: &GameState, debt_a: f64, debt_cap: f64, r: &Rival, price: f64) -> f64 {

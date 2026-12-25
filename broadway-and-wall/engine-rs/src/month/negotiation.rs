@@ -19,6 +19,53 @@ pub fn neg_id(bbl: &str, buyer_key: &str) -> String { format!("{bbl}|{buyer_key}
 
 pub fn seller_walk_away(f: f64, o: Option<f64>) -> f64 { match o { Some(o) if o > 0.0 => max(f, o + PRICE_TICK), _ => f } }
 pub fn seller_target(l: f64, rho: f64) -> f64 { max(l, rho) }
+/// The months a seller's prices are planned over: a listing agreement's term.
+const PLAN_M: usize = T::LISTING_TERM_M as usize;
+/// WHAT AN OWNER ASKS FIRST AND LAST FOR A BUILDING IT NEED NOT SELL: `f` the least it takes, `rho` what it believes the
+/// market pays. It does not know what the best buyer would pay: its read misses by VALUATION_SD, as a buyer's does. A
+/// price nobody has taken says every buyer is under it, so a seller with n months to sell starts over its read and comes
+/// down, each month's price the best against the buyers still possible (Lazear, 1986, "Retail Pricing and Clearance
+/// Sales", American Economic Review 76). At price a_k with the next one a_(k+1), and the least it takes after the last:
+///   P(a_(k-1)) = P(a_k) + p(a_k) (a_k - a_(k+1)),   P(a_0) = 1
+/// solved from the last price up. With a lowest price 6% under its read an owner opens 8% to 9% over it and ends about 4%
+/// under. Nobody set those: CoStar's sales close at 92% to 93% of the ask (FINDINGS_REAL_FIGURES.md, source 1).
+pub fn ask_plan(f: f64, rho: f64) -> (f64, f64) {
+    if !(rho > 0.0) { return (f, f); }
+    let unit = rho * T::VALUATION_SD;
+    let (a, b) = plan_z((max(0.0, f) - rho) / unit);
+    (max(f, rho + a * unit), max(f, rho + b * unit))
+}
+/// ask_plan's first and last price in spreads of the read, by how many spreads over it the lowest price is: solved every
+/// tenth of a spread once, and read off between them. (Past the ends: a lowest price so far under is never reached, and
+/// one so far over is asked with next to nothing on top.)
+fn plan_z(f: f64) -> (f64, f64) {
+    const LO: f64 = -8.0;
+    const STEP: f64 = 0.1;
+    static SOLVED: std::sync::OnceLock<Vec<(f64, f64)>> = std::sync::OnceLock::new();
+    let t = SOLVED.get_or_init(|| (0..=130).map(|i| solve_plan(LO + STEP * i as f64)).collect());
+    let x = max(0.0, (f - LO) / STEP);
+    let i = (x.floor() as usize).min(t.len() - 2);
+    if x >= (t.len() - 1) as f64 { let (top, end) = (LO + STEP * (t.len() - 1) as f64, t[t.len() - 1]); return (f + end.0 - top, f + end.1 - top); }
+    let w = x - i as f64;
+    (t[i].0 + (t[i + 1].0 - t[i].0) * w, t[i].1 + (t[i + 1].1 - t[i].1) * w)
+}
+fn solve_plan(f: f64) -> (f64, f64) {
+    let quantile = |q: f64| { let (mut lo, mut hi) = (-9.0, 9.0); for _ in 0..50 { let m = (lo + hi) / 2.0; if norm_cdf(m) < q { lo = m; } else { hi = m; } } (lo + hi) / 2.0 };
+    // from the last price up: the share of buyers left at each, and the first price (None: it runs past them all)
+    let up = |last: f64| -> Option<(f64, f64)> {
+        let (mut next, mut z) = (f, last);
+        for k in 0..PLAN_M {
+            let q = norm_cdf(z) + norm_pdf(z) * (z - next);
+            if k + 1 == PLAN_M { return Some((z, q)); }
+            if q >= 1.0 - 1e-7 { return None; }
+            (next, z) = (z, quantile(q));
+        }
+        None
+    };
+    let (mut lo, mut hi) = (f, max(f, 0.0) + 8.0);
+    for _ in 0..50 { let m = (lo + hi) / 2.0; if up(m).is_none_or(|x| x.1 >= 1.0) { hi = m; } else { lo = m; } }
+    (up(lo).map_or(lo, |x| x.0), lo)
+}
 /// askAt: the seller's line from its opening down to its target by its deadline.
 pub fn ask_at(a0: f64, g: f64, t0: f64, t_end: f64, t: f64) -> f64 {
     if !t_end.is_finite() { return tick_up(a0); }

@@ -8012,7 +8012,7 @@ func _process(delta: float) -> void:
 func _frame_work(_delta: float) -> void:
 	_near_shops()
 	if not cells_due.is_empty():
-		rebuild_due_cells(true)
+		if not LongFrames.landing("blocks"): rebuild_due_cells(true)
 	elif _field_due:
 		# the reflections' map of the town follows once the cells stand: painted some a frame, then sent whole
 		if _field_painted:

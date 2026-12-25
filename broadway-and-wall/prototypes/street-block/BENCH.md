@@ -75,7 +75,7 @@ The game also has longer runs of its own, without the launcher's readings:
 
 - **What each system costs.** Three passes (flylow and pan at ultra, flylow at high) are flown again with
   one part switched off each time: `life`, `traffic`, `flow`, `people`, `signs`, `marks`, `labels`,
-  `shadows`, `props`, `streets` (and inside it `trees`, `furniture`, `ground` and `wear`), `landmarks`, `buildings` and `webview`, and the lighting effects `sdfgi`, `volfog`, `ssil`, `ssr`, `ssao` and `glow`. Each part off is compared with
+  `shadows`, `props`, `streets` (and inside it `trees`, `furniture`, `ground` and `wear`), `landmarks`, `buildings`, `webview`, `sites` (cranes, crews and their kit) and `farcut` (far parked cars, props and shadows drawn as before 25 December 2026), and the lighting effects `sdfgi`, `volfog`, `ssil`, `ssr`, `ssao` and `glow`. Each part off is compared with
   the full picture flown before and after it, and those two full-picture passes also show the noise.
 - **[Lighting comparisons](LIGHTING_PLAN.md).** When the parts pass runs at Max, Extreme or Ultra, it also
   measures `cloudvolume` and `exposure` separately. At Medium it compares `fsr2` with bilinear scaling
@@ -83,6 +83,9 @@ The game also has longer runs of its own, without the launcher's readings:
 - **Hero mode.** Running and swinging round downtown at high and ultra.
 - **Checkpoint years.** Advance 1 mo three times, 1 yr and Skip, then Portfolio, Market, Leasing, Capital, City and a
   property file opened twice each, cold then warm.
+
+Triangles are Godot's own count, which takes a set of repeated objects whose mesh has levels of detail as one: building sites
+read far too low. `tools/frame-cost.gd` counts them whole.
 
 Every run keeps the 10 worst frames of each stretch with the camera and the page messages that landed in them, and says
 where the memory is (`godot/mem.gd`) at the menu, once the city stands, at each quality and at the end.

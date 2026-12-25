@@ -664,6 +664,14 @@ fn best_of(vs: &[f64]) -> f64 { let mut mx = f64::NEG_INFINITY; for &v in vs { i
 fn pull_of(hv: &HouseholdView, vs: &[f64], ws: impl Fn(usize) -> f64, mx: f64, pull: &mut Vec<f64>) -> f64 {
     pull.clear();
     if !(mx > f64::NEG_INFINITY) { return 0.0; }
+    // (where it can take every one, as in a look over the street's flats it can afford, none moves)
+    if vs.iter().fold(true, |ok, v| ok & (*v > f64::NEG_INFINITY)) {
+        pull.extend(vs.iter().map(|v| (v - mx) / hv.sig));
+        exp_col(pull);
+        let mut sum = 0.0;
+        for (k, p) in pull.iter_mut().enumerate() { *p = ws(k) * *p; sum += *p; }
+        return sum;
+    }
     pull.extend(vs.iter().filter(|v| **v > f64::NEG_INFINITY).map(|v| (v - mx) / hv.sig));
     exp_col(pull);
     // each moved up to its own listing, from the last

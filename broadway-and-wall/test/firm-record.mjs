@@ -126,7 +126,7 @@ for (const seed of SEEDS) {
 
 // A take-private closes the record at the cash the firm held, with its own share of any building held with partners: that
 // building is sold to you first, and the partners' share leaves on the record as the sale's flow, and its credit
-// line is repaid.
+// line is repaid and the tax on its gain paid.
 {
   g.cash = 5e9;
   const q = E.reading(g, () => E.livingRivals(g).filter((r) => r.bbls.length).map((r) => E.takePrivateQuote(g, parcels, r.id)))
@@ -136,7 +136,8 @@ for (const seed of SEEDS) {
   const sales = (r?.realised ?? []).slice(was?.realised?.length ?? 0).reduce((a, x) => a + (x.deedCf?.out ?? 0), 0);
   const partners = (r?.record?.cf ?? []).slice(was?.record?.cf.length ?? 0).reduce((a, v, i) => a + (i % 2 ? v : 0), 0);
   const line = was?.lineBal ?? 0;   // its credit line, repaid out of the sale
-  const held = was && was.cash + sales - partners - line;
+  const tax = (r?.taxPaid ?? 0) - (was?.taxPaid ?? 0);   // on its gain, paid out of the sale
+  const held = was && was.cash + sales - partners - line - tax;
   if (r?.record?.end?.why !== "takenPrivate") fail(`no firm was taken private (${res?.err ?? res?.msg ?? "none on offer"})`);
   else if (Math.abs(r.record.end.v - held) > 1) fail(`${r.name}: taken private at ${r.record.end.v}, held ${held}`);
 }

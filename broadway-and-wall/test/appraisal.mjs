@@ -211,7 +211,7 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
   // months and not one: no lease in a building you have just bought ends in its
   // first month (12 blocks: 1.0% of the gap after one month, 8.5% after two, 18%
   // after three, 50% after a year), so one month reads the purchase, not the roll.
-  const blocks = [], walk = [], MONTHS = 3;
+  const blocks = [], walk = [], MONTHS = 12;
   for (let seed = 12007; seed < 12007 + 40 && blocks.length < 8; seed++) {
     let g = opening(seed);
     const flats = E.reading(g, () => g.listings.map((li) => ({ li, rec: E.resolveRec(parcels, g, li.bbl) })))
@@ -259,7 +259,7 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
   for (const b of blocks) console.log(`    ${b.at}: in-place rent $${b.res0?.toFixed(2)} → $${b.res1?.toFixed(2)} against a $${b.mark.toFixed(2)} mark, NOI ${pc(b.noi1 / b.noi0 - 1)}`);
   ok(blocks.length >= 8 && blocks.every((b) => Math.abs(b.noiSpot / b.noi0 - 1) < 0.005), `${blocks.length} blocks of flats: the shock month itself leaves in-place NOI alone, the roll is the roll`);
   ok(gap > 0.01 * res0 && turned > 0.04 && turned < 0.15,
-    `over ${MONTHS} months ${(100 * turned).toFixed(1)}% of the gap between in-place rents and their mark turned each month, about a twelfth`);
+    `over ${MONTHS} months ${(100 * turned).toFixed(1)}% of the gap between in-place rents and their mark turned each month (4% to 15%: each lease comes round once a year)`);
 }
 
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASS");

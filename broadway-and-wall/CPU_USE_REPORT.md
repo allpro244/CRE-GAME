@@ -1028,3 +1028,55 @@ engine had dealt the opening.
 **What is left.** Continue's largest part is still Godot's one thread: the ground, the street furniture and the blocks of a Great City are
 some 15 s here, and the question it asks most is whether a place is on the pavement (`streets.gd on_footway`, over half a
 million times). In a new Great City the engine dealing the opening ends last.
+
+## 37. The town built on three threads (2026-12-25)
+
+What was left of Continue in section 36: Godot building the town on one thread. Its work by kind, a new Great City alone on a 4-core cloud
+host without a picture, ms:
+
+| Work | On the one thread | Now | Where |
+|---|---|---|---|
+| Materials; the footways, ground and streets sorted | 930 + 860 | 1,000 | sorting beside the materials |
+| The ground's meshes: kerbs, markings, plazas, lanes, wear | 2,100 | 2,300, both and the kits | a thread for the streets |
+| The lots' plan: designs, rooftops, fire escapes, doors | 2,400 | | a thread for the buildings |
+| Street pieces loaded | 700 | | main |
+| Where everything stands on the streets | 900 | 1,200 | the streets' thread |
+| The streets furnished, the yards | 1,000 + 1,400 | 2,900, all three | main; the streets' thread |
+| The blocks | 2,800 | | the buildings' thread; put up on main |
+| Yards and props put up | 200 | 600 | main |
+
+| Great City, year 30 | Before | After |
+|---|---|---|
+| The town goes up, alone, 4 cores | 11.4 to 13.4 s | 8.3 to 8.7 s |
+| The town goes up in Continue, beside the engine and the page, 4 cores | 13.0 to 15.1 s | 9.9 to 10.2 s |
+| The same, held to 2 cores | 15.7 to 17.2 s | 13.2 to 15.1 s |
+| Continue, 4 cores | 20.2 to 22.2 s | 16.6 to 17.4 s |
+| Continue, held to 2 cores | 26.5 to 28.8 s | 25.0 to 28.0 s |
+| The longest frame while it goes up, alone | 539 to 735 ms | 255 to 382 ms |
+| Frames over 60 ms, alone | 26 to 32 | 15 to 17 |
+| Godot's process at its highest, Continue | 2,381 to 2,510 MB | 2,291 to 2,336 MB |
+| The scripts' own memory at its highest | 873 MB | 877 MB: the yards are all up by then, and were not |
+
+A new Great City goes up in 7.2 s in place of 11.1, but the wait for it is the same 22 s: the engine dealing the opening ends last.
+
+**How.** `world.gd build` says what runs beside what, and `_aside` why it is split by kind and not dealt out by the piece: Godot settles what an
+untyped line works on when it first runs, so two threads that run the same line for the first time together can read it half written. The
+two threads share 20-odd small functions, all typed, and no list that one of them writes. `tools/check-lanes.py` reads the scripts and
+fails on a function or a list they come to share that nobody has looked at, and on a thread that waits for a frame. That
+last one was the real fault while this was made: a wait for a frame ends the thread there, the rest runs on the main one with
+nobody waiting for it, and one town in six had other street lamps.
+
+- **What the game changed is heard once, and the streets hear it after their yards are listed**, as before, however the threads run.
+- **A yard round a building of the game is put up once.** It went up as the town had it and again a moment into play.
+- **The main thread sleeps 6 ms of each frame it only waits in.** Without that, two cores were no faster.
+- **A town built in one call** (a lot split in play, tools, pictures) runs the same steps one after another.
+- **A change of graphics quality no longer stops half way.** Once a yard had been dressed again the list of props held one that was
+  gone, and the look was left half applied (`city.gd apply_tier`).
+
+Proof: `tools/city-hash.gd` gives the same 16 lines before and after, built in one call and on threads, held to 1, 2 and 4 cores: the year-30
+Great City (817 lots changed), a new one, and a small town. It now brings the yards up to date first. Old and new drawn by Vulkan
+in software differ by no more than old and old do (moving water and leaves). Closing the game while the threads run ends cleanly.
+
+**Not built nearest the camera first.** Nothing shows until all of it stands, and which design a changed lot gets can hang on the lots
+before it. **What is left** after the town in Continue is some 3.5 s of small steps on the main thread: cars, people, signs, light, labels.
+No graphics card has run this yet: the next PC benchmark's start part will say.

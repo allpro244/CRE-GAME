@@ -263,7 +263,9 @@ class MB:
 			if uvs > 1 or s.has("keep_uv2"): arr[Mesh.ARRAY_TEX_UV2] = s["uv2"]
 			arr[Mesh.ARRAY_COLOR] = s["c"]
 			var fmt := 0
-			if s["c0"].size() == s["v"].size() * 4:
+			var corners: PackedVector3Array = s["v"]
+			var looks: PackedFloat32Array = s["c0"]
+			if looks.size() == corners.size() * 4:
 				arr[Mesh.ARRAY_CUSTOM0] = s["c0"]
 				arr[Mesh.ARRAY_CUSTOM1] = s["c1"]
 				fmt = (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
@@ -272,13 +274,19 @@ class MB:
 		return m
 
 
+# (for streets.gd, on whatever thread: a node says what its script is on its own thread only)
+static func mesh_builder() -> MB:
+	return MB.new()
+
+
 static func _ring2(flat_or_pairs) -> PackedVector2Array:
 	var r := PackedVector2Array()
-	if flat_or_pairs.size() > 0 and flat_or_pairs[0] is Array:
+	var n: int = flat_or_pairs.size()
+	if n > 0 and flat_or_pairs[0] is Array:
 		for q in flat_or_pairs:
 			r.append(Vector2(q[0], q[1]))
 	else:
-		for i in range(0, flat_or_pairs.size() - 1, 2):
+		for i in range(0, n - 1, 2):
 			r.append(Vector2(flat_or_pairs[i], flat_or_pairs[i + 1]))
 	return r
 
@@ -348,8 +356,12 @@ func _strip(mb: MB, mat, line: Array, w: float, z: float, dash := Vector2.ZERO) 
 func _build_ground() -> void:
 	# streets.gd (step 3) draws the ground, kerbs, markings, water and waterfront
 	streets = preload("res://streets.gd").new()
+	streets.begin(self)
+	streets.index_ground()
+	streets.ground_materials()
+	await streets.lay_ground()
 	add_child(streets)
-	await streets.build_ground(self)
+	streets.stand_ground()
 
 
 # ------------------------------------------------------------------ buildings
@@ -833,7 +845,7 @@ func _hidden(p: Vector2, q: Vector2, base: float, top: float, bbl: String, vid: 
 
 
 static func _miter(a: Vector2, b: Vector2) -> Vector2:
-	return (a + b) / max(0.35, 1.0 + a.dot(b))
+	return (a + b) / maxf(0.35, 1.0 + a.dot(b))
 
 
 # Solid brackets or modillions under a cornice's corona, so it reads from below: blocks on the
@@ -1057,7 +1069,8 @@ func _relief(mb: MB, origin: Vector2, t: Vector2, x: float, width: float, low: f
 # The unit shapes of MB.boxes, by kind: _band's five faces along x, y up and z out, and _bar's four sides along y.
 var box_meshes: Array[ArrayMesh] = []
 
-func _boxes(mb: MB, chunk: MeshInstance3D) -> void:
+# (made before the blocks are drawn on a thread of their own: they use the same lines)
+func _box_shapes() -> void:
 	if box_meshes.is_empty():
 		for profile in [0,1]:
 			var unit := MB.new()
@@ -1079,6 +1092,9 @@ func _boxes(mb: MB, chunk: MeshInstance3D) -> void:
 			var e1: Vector3 = sd[0]-sd[1]
 			rod.quad(awning_mat,e1,Vector3.UP+e1,Vector3.UP+e0,e0,sd[0],ZUV,Vector2.ZERO,Color.WHITE)
 		box_meshes.append(rod.commit())
+
+func _boxes(mb: MB, chunk: MeshInstance3D) -> void:
+	_box_shapes()
 	for kind in mb.boxes.size():
 		var buffer: PackedFloat32Array = mb.boxes[kind]
 		if buffer.is_empty(): continue
@@ -1744,12 +1760,12 @@ func _load_finish_meshes() -> void:
 		if finish_meshes.has("HarborTransom"):
 			finish_meshes["HarborMullion"] = finish_meshes["HarborTransom"]
 
-func _finish_cell(chunk: MeshInstance3D) -> void:
-	if finish_batch.is_empty(): return
+func _finish_cell(chunk: MeshInstance3D, batch: Dictionary = finish_batch) -> void:
+	if batch.is_empty(): return
 	_load_finish_meshes()
-	for part in finish_batch:
+	for part in batch:
 		if not finish_meshes.has(part): continue
-		var instances: Array = finish_batch[part]
+		var instances: Array = batch[part]
 		# A 120 m cell can keep several distant banks of fine hardware
 		# alive for one nearby facade. Give only these parts smaller bounds.
 		if part.begins_with("Boulevard") or part.begins_with("INDDock"):
@@ -1762,7 +1778,7 @@ func _finish_cell(chunk: MeshInstance3D) -> void:
 			for group in groups.values(): _finish_group(chunk,part,group)
 		else:
 			_finish_group(chunk,part,instances)
-	finish_batch.clear()
+	batch.clear()
 
 
 func _finish_group(chunk: MeshInstance3D, part: String, instances: Array) -> void:
@@ -1953,7 +1969,7 @@ static func _loading_faces(ring: PackedVector2Array, lot: PackedVector2Array, ex
 		var b := a+t*(length-3.0)
 		var depth := 0.0
 		if lot.size()>=3 and Geometry2D.is_point_in_polygon((a+b)*0.5,lot):
-			for reach in [36.0,30.0,24.0,18.0,15.0,12.0,9.0,6.0]:
+			for reach: float in [36.0,30.0,24.0,18.0,15.0,12.0,9.0,6.0]:
 				var d: Vector2 = out*(reach+0.5)
 				var apron := PackedVector2Array([a,b,b+d,a+d])
 				if Geometry2D.clip_polygons(apron,lot).is_empty() and Geometry2D.intersect_polygons(apron,ring).is_empty():
@@ -1967,17 +1983,24 @@ static func _loading_faces(ring: PackedVector2Array, lot: PackedVector2Array, ex
 	if best<0: return {}
 	var faces := {}
 	faces[best]=depths[best]
-	if modern and depths[best]>=30:
+	if modern and float(depths[best])>=30.0:
 		var axis := (ring[(best+1)%ring.size()]-ring[best]).normalized()
 		for i in depths:
 			var edge := ring[(i+1)%ring.size()]-ring[i]
-			if depths[i]>=30 and edge.normalized().dot(axis)<-0.98:
+			if float(depths[i])>=30.0 and edge.normalized().dot(axis)<-0.98:
 				faces[i]=depths[i]
 				break
 	return faces
 
 
 var apron_mat: ShaderMaterial
+
+func _apron() -> void:
+	if apron_mat!=null: return
+	var source = streets if streets!=null else preload("res://streets.gd").new()
+	apron_mat=source._ground_mat("concrete_floor_02",5.8,Color(0.92,0.91,0.89),0.32,{"apron":1.0,"desat":0.87})
+	if streets==null: source.free()
+
 
 func _truck_court(mb: MB, p: Vector2, e: Vector2, depth: float) -> void:
 	var length := e.length()
@@ -1990,10 +2013,7 @@ func _truck_court(mb: MB, p: Vector2, e: Vector2, depth: float) -> void:
 	var joint := Color(0.12,0.13,0.14)
 	# One textured surface per court replaces the raised paint and joints.
 	# The same shader handles rain and snow as on the adjoining pavement.
-	if apron_mat==null:
-		var source = streets if streets!=null else preload("res://streets.gd").new()
-		apron_mat=source._ground_mat("concrete_floor_02",5.8,Color(0.92,0.91,0.89),0.32,{"apron":1.0,"desat":0.87})
-		if streets==null: source.free()
+	_apron()
 	var a := p+t*1.5
 	var b := p+e-t*1.5
 	var c := b+n*depth
@@ -3982,7 +4002,12 @@ func set_shop_let(sign_items: Array) -> void:
 	set_shop_vacancy(v)
 
 
+var _vacancy_said = null             # heard while the blocks are being drawn on their thread, which reads what is known: taken after
+
 func set_shop_vacancy(items: Array) -> void:
+	if _drawing:
+		_vacancy_said = items
+		return
 	var nv := {}
 	for it in items:
 		nv[str(it["bbl"])] = clampf(float(it.get("vacant", 0.0)), 0.0, 1.0)
@@ -4009,7 +4034,7 @@ func _cell_key(v: Vector2) -> String:
 static func _centroid(r: PackedVector2Array) -> Vector2:
 	var c := Vector2.ZERO
 	for v in r: c += v
-	return c / max(1, r.size())
+	return c / maxi(1, r.size())
 
 
 func _add_prop(kind: String, at: Vector3, yaw: float, s := 1.0) -> void:
@@ -4837,7 +4862,7 @@ func _job_step(job: Dictionary, rest_at := 0) -> bool:
 	elif job["mesh"] == null:
 		job["mesh"] = mb.commit()
 	else:
-		_cell_stands(job["key"], mb, job["mesh"])
+		_cell_stands(job)
 		done = true
 	_rest_at = 0
 	job["half"] = _resting
@@ -4915,11 +4940,10 @@ func _cell_volume(mb: MB, b: Dictionary) -> void:
 
 
 # the finished cell takes the place of the one that stands
-func _cell_stands(key: String, mb: MB, mesh: Mesh) -> void:
-	if _capture_field:
-		reflection_field.replace(key,_field_plates)
-		_field_plates = []
-		_capture_field = false
+func _cell_stands(job: Dictionary) -> void:
+	var key: String = job["key"]
+	var mb: MB = job["mb"]
+	if job["_capture_field"]: reflection_field.replace(key,job["_field_plates"])
 	if chunks.has(key):
 		chunks[key].queue_free()
 		chunks.erase(key)
@@ -4938,20 +4962,19 @@ func _cell_stands(key: String, mb: MB, mesh: Mesh) -> void:
 					reflection_field.replace(SITE + bbl, [])
 				mason.hand_over(SITE + bbl, key)
 	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
+	mi.mesh = job["mesh"]
 	add_child(mi)
-	cell_boxes[key] = eye_boxes
+	cell_boxes[key] = job["eye_boxes"]
 	chunks[key] = mi
 	if key.begins_with(SITE): sites.lower(key.trim_prefix(SITE), mi)
-	_finish_cell(mi)
+	_finish_cell(mi, job["finish_batch"])
 	_boxes(mb, mi)
 	_cell_occluder(key, mi)
-	mason.place(key, whole)
-	whole = []
+	mason.place(key, job["whole"])
 	# the cell's cornice brackets and modillions (_corbels): one MultiMesh a shape, children of the
 	# chunk so a rebuild drops them with it
-	for kind in cur_corbels:
-		var list: Array = cur_corbels[kind]
+	for kind in job["cur_corbels"]:
+		var list: Array = job["cur_corbels"][kind]
 		if list.is_empty():
 			continue
 		var mm := MultiMesh.new()
@@ -4966,7 +4989,6 @@ func _cell_stands(key: String, mb: MB, mesh: Mesh) -> void:
 		mmi.visibility_range_end_margin = 12.0
 		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		mi.add_child(mmi)
-	cur_corbels = {}
 	for part in mi.get_children():
 		if part is GeometryInstance3D: part.layers = Layers.SMALL
 
@@ -4976,6 +4998,10 @@ var bt := {}   # buildings phase timings, ms (printed on the WORLD line)
 # The town's lots and volumes, and every kit part that hangs on them: what the street furniture and the cells read.
 func _plan_buildings() -> void:
 	_start_field()
+	await _plan_lots()
+
+
+func _plan_lots() -> void:
 	lobby_walls.clear()
 	lobby_points.clear()
 	approach_points.clear()
@@ -5038,18 +5064,100 @@ func _build_buildings() -> void:
 
 func _build_cells() -> void:
 	var t := _clock()
-	going_up("buildings", vols_by_cell.size())
+	_draw_cells(_cell_jobs())
+	await _stand_cells()
+	_bind_field()
+	bt["cells"] = _since(t)
+
+
+# THE TOWN'S BLOCKS, DRAWN IN ONE PLACE AND PUT UP IN ANOTHER: `_draw_cells` makes each block's lists and mesh, on a thread of its own
+# while a town goes up behind the start screen, and `_stand_cells` hangs them in the scene as they come. In the
+# town's own order, not nearest first: none is seen before all stand, and which design a lot of the game gets can hang on the lots
+# before it. One thread draws them, not several: see `_aside`.
+var _drawn: Array = []               # jobs whose mesh is ready
+var _drawn_lock := Mutex.new()
+var _drawing := false                # (the members a job uses, JOB_OWN, are the drawing thread's then)
+var _cells_of := 0
+
+func _cell_jobs() -> Array:
+	# (what either thread would make when it is first asked for)
+	_box_shapes()
+	for kind in ["scroll", "block"]: _corbel_mesh(kind)
+	_load_finish_meshes()
+	_apron()
 	for bbl in dyn:
 		var of: String = cell_of_bbl.get(bbl, "")
 		if not _dyn_in.has(of): _dyn_in[of] = []
 		_dyn_in[of].append(bbl)
+	# (all of them go up now, whatever the news made due)
+	cells_due = cells_due.filter(func(key): return not vols_by_cell.has(key))
 	for key in vols_by_cell:
-		_build_cell(key)
-		raised[0] += 1
-		await breathe("cell " + key)
+		cells_due_set.erase(key)
+		cells_later.erase(key)
+	var jobs := vols_by_cell.keys().map(_job_start)
 	_dyn_in = {}
-	_bind_field()
-	bt["cells"] = _since(t)
+	_cells_of = jobs.size()
+	_drawing = true
+	return jobs
+
+
+# `yards`: posted once the lots' yards are listed. The town's own buildings ask nothing of them, the game's dress theirs again: so a
+# block with one of those waits for it, but no more than WAITING of them (half a block is as much memory as a whole one).
+const WAITING := 40
+
+func _draw_cells(jobs: Array, yards: Semaphore = null) -> void:
+	var heard := false
+	var waiting := []
+	while not jobs.is_empty():
+		var job: Dictionary = jobs.pop_front()
+		while job["i"] < job["vols"].size(): _job_step(job)
+		if job["mine"].is_empty():
+			_cell_drawn(job)
+			continue
+		waiting.append(job)
+		if not heard:
+			if waiting.size() < WAITING and not jobs.is_empty() and yards and not yards.try_wait(): continue
+			if yards and (waiting.size() >= WAITING or jobs.is_empty()): yards.wait()
+			_streets_hear()
+			heard = true
+		for one in waiting: _cell_drawn(one)
+		waiting = []
+	if not heard:
+		if yards: yards.wait()
+		_streets_hear()
+
+
+# the streets go by what the game has changed from here on
+func _streets_hear() -> void:
+	if streets == null: return
+	streets.game = dyn
+	streets.looks = finishes
+
+
+func _cell_drawn(job: Dictionary) -> void:
+	while job["mesh"] == null: _job_step(job)
+	job["mb"].surf.clear()               # (the mesh has them now)
+	_drawn_lock.lock()
+	_drawn.append(job)
+	_drawn_lock.unlock()
+
+
+func _stand_cells() -> void:
+	going_up("buildings", _cells_of)
+	while raised[0] < _cells_of:
+		_drawn_lock.lock()
+		var ready := _drawn
+		_drawn = []
+		_drawn_lock.unlock()
+		for job in ready:
+			_cell_stands(job)
+			raised[0] += 1
+			await breathe("cell " + job["key"])
+		if ready.is_empty(): await _next_frame()
+	_drawing = false
+	if _vacancy_said != null:
+		set_shop_vacancy(_vacancy_said)
+		_vacancy_said = null
 
 
 # ARCADES. A freestanding post-war office or apartment tower often stands on columns: the ground
@@ -7410,7 +7518,7 @@ static func _area(r: PackedVector2Array) -> float:
 	for i in r.size():
 		var p := r[i]; var q := r[(i + 1) % r.size()]
 		a += p.x * q.y - q.x * p.y
-	return abs(a) * 0.5
+	return absf(a) * 0.5
 
 
 func _box(mb: MB, mat, at: Vector3, size: Vector2, h: float) -> void:
@@ -7756,14 +7864,19 @@ func _far_prop(m: Mesh) -> Mesh:
 	_far_cache[m] = out
 	return out
 
-func _plan_props() -> void:
-	var tk := _clock()
+func _load_props() -> void:
 	_proc_props()
-	bt["kitload"] = _since(tk)
 	await breathe("kit")
 	prop_meshes["lamp"] = _load_prop("res://props/street_lamp_01/street_lamp_01.gltf")
+	await breathe("lamps")
 	prop_meshes["lamp_tall"] = _load_prop("res://props/street_kit/lamp_tall.glb")
 	prop_meshes["ac"] = _load_prop("res://props/exterior_aircon_unit/exterior_aircon_unit.gltf")
+	await breathe("lamps")
+	_lamp_tall = not prop_meshes["lamp_tall"].is_empty()
+
+
+var _lamp_tall := false
+func _plan_lamps() -> void:
 	# the payload's trees (parks, squares) are placed by streets.gd with the game-weight kit tree
 	# lamps every 24 m along the kerbs, on the lots' side
 	var cents := {}
@@ -7800,7 +7913,7 @@ func _plan_props() -> void:
 				var q := p + side * 0.55
 				# --- streets (step 3): no lamp in front of a door or a stoop, or under a sidewalk shed
 				if streets == null or not (streets.near_door(q) or streets.in_shed(q, 0.6)):
-					if streets != null and not prop_meshes["lamp_tall"].is_empty() and streets.tall_lamp(q, t):
+					if streets != null and _lamp_tall and streets.tall_lamp(q, t):
 						# (twice as high, so every other one does)
 						tall_n += 1
 						if tall_n % 2 == 1: _add_prop("lamp_tall", g3(q.x, q.y, KERB_H), atan2(side.x, side.y))
@@ -7809,7 +7922,6 @@ func _plan_props() -> void:
 						if tall_n % 2 == 0: _add_prop("lamp", g3(q.x, q.y, KERB_H), atan2(side.x, side.y) + PI)
 				s += 24.0
 			acc = s - L
-		await breathe("lamps")
 
 
 func _build_props() -> void:
@@ -8009,8 +8121,8 @@ var slice_ms := 0.0
 var slice_from := 0
 var idle_us := 0               # the time it was not building: the frames between the slices
 var worst := [0.0, ""]         # the longest slice, ms, and what was being built when it ended
-var at := "ground"             # what is going up: ground, streets, yards, buildings, last
-var raised := [0, 1]           # how much of it, of how much
+var at := "ground"             # what is going up: ground, streets, buildings, last
+var raised := [0, 1]           # how much of it, of how much (a part of one that cannot be counted)
 var before_cells := Callable() # called just before the buildings: what the game already knows of them (the shell's)
 
 func going_up(what: String, of: int) -> void:
@@ -8018,7 +8130,7 @@ func going_up(what: String, of: int) -> void:
 	raised = [0, maxi(1, of)]
 
 func breathe(what: String) -> void:
-	if slice_ms <= 0.0: return
+	if slice_ms <= 0.0 or not at_home(): return
 	var now := Time.get_ticks_usec()
 	var ms := (now - slice_from) / 1000.0
 	if ms < slice_ms: return
@@ -8026,6 +8138,56 @@ func breathe(what: String) -> void:
 	await get_tree().process_frame
 	slice_from = Time.get_ticks_usec()
 	idle_us += slice_from - now
+
+
+# WHAT MAY LEAVE THE MAIN THREAD. A town going up behind the start screen has up to two threads beside it: one for the streets
+# (streets.gd) and one for the buildings (_plan_lots, _draw_cells). They make lists, transforms and meshes; what loads pieces,
+# asks the renderer anything or touches the scene stays here. Two threads never run the same lines for the first time together:
+# Godot settles what an untyped line works on when it first runs, and a second thread there in that moment can read it half
+# written and go on with nothing in its hand (flow.gd: about one start in twenty). So the work is split by kind, not dealt out by the
+# piece, and tools/check-lanes.py names what two of them share: a function may be only if its lines are typed, a list only if nobody writes it.
+# Built in one call (`slice_ms` 0) each runs here in its turn, and the town is the same to the byte: tools/city-hash.gd.
+var _home := OS.get_thread_caller_id()
+var _threads: Array[Thread] = []
+
+# On the main thread? Nothing on another may wait for a frame: its call would end there, and the rest run on the main one with nobody waiting for it.
+func at_home() -> bool:
+	return OS.get_thread_caller_id() == _home
+
+func _aside(what: Callable) -> Thread:
+	if slice_ms <= 0.0:
+		await what.call()
+		return null
+	var t := Thread.new()
+	_threads.append(t)
+	t.start(what)
+	return t
+
+
+# the frames go on while a thread is waited for, and most of each is slept: on two cores this one is needed by the thread
+const NAP_MS := 6
+
+func _next_frame() -> void:
+	if slice_ms <= 0.0: return
+	OS.delay_msec(NAP_MS)
+	var now := Time.get_ticks_usec()
+	var ms := (now - slice_from) / 1000.0
+	if ms > worst[0]: worst = [ms, at]
+	await get_tree().process_frame
+	slice_from = Time.get_ticks_usec()
+
+
+func _back(t: Thread) -> void:
+	if t == null: return
+	while t.is_alive(): await _next_frame()
+	t.wait_to_finish()
+	_threads.erase(t)
+
+
+func _exit_tree() -> void:
+	for t in _threads: t.wait_to_finish()
+	_threads.clear()
+	if streets and not streets.is_inside_tree(): streets.free()
 
 
 # microseconds spent building so far, and the milliseconds since an earlier reading
@@ -8043,23 +8205,63 @@ func build(payload: Dictionary) -> void:
 	var ph := {}
 	var tp := _clock()
 	P = payload
+	streets = preload("res://streets.gd").new()      # (in the scene once its ground is laid: until then its thread's)
+	streets.begin(self)
+	for lm in P.get("landmarks", []):
+		landmark_bbls[str(lm["bbl"])] = true
+	var lane := await _aside(streets.index_ground)
 	await _make_materials()
 	mason.begin(self)
 	await breathe("materials")
+	streets.ground_materials()
+	await breathe("materials")
 	ph["materials"] = _since(tp); tp = _clock()
-	await _build_ground()
+	raised[0] = 0.3
+	await _back(lane)
+	ph["index"] = _since(tp); tp = _clock()
+	# the ground beside the lots' plan, and the pieces of both kits loaded meanwhile
+	lane = await _aside(streets.lay_ground)
+	var lots := await _aside(_plan_lots)
+	await _load_props()
+	await streets.load_kit()
+	ph["kits"] = _since(tp); tp = _clock()
+	raised[0] = 0.6
+	await _back(lots)
+	await _back(lane)
 	ph["ground"] = _since(tp); tp = _clock()
-	for lm in P.get("landmarks", []):
-		landmark_bbls[str(lm["bbl"])] = true
-	await _plan_buildings()
-	ph["plan"] = _since(tp); tp = _clock()
+	add_child(streets)
+	streets.stand_ground()
+	_start_field()
+	await breathe("ground")
+	# where everything on the streets stands: the doors must be known, and the shopfronts ask what stands before them
 	going_up("streets", 1)
-	await _plan_props()
-	await streets.build_furniture(self)
-	ph["furniture"] = _since(tp); tp = _clock()
+	lane = await _aside(func():
+		streets.stood = mason.of
+		_plan_lamps()
+		await streets.place())
+	await _back(lane)
+	ph["street plan"] = _since(tp); tp = _clock()
+	streets.edge.open()
+	await breathe("edge roads")
+	# the yards beside the blocks, while the streets are furnished
 	if before_cells.is_valid(): before_cells.call()
-	await _build_cells()
+	await breathe("news")
+	var yards_listed := Semaphore.new()
+	lane = await _aside(func():
+		streets.dress_yards()
+		yards_listed.post())
+	var blocks := await _aside(_draw_cells.bind(_cell_jobs(), yards_listed))
+	await streets._commit()
+	ph["furniture"] = _since(tp); tp = _clock()
+	await _stand_cells()
+	await _back(lane)
+	await _back(blocks)
+	_bind_field()
 	ph["buildings"] = _since(tp); tp = _clock()
+	await streets._flush_yards()
+	streets.set_process(true)
+	print(streets.timing())
+	ph["yards"] = _since(tp); tp = _clock()
 	going_up("last", 1)
 	if not landmark_bbls.is_empty():
 		var lmn := preload("res://landmarks.gd").new()

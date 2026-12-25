@@ -9,7 +9,7 @@ Engine needs, found from the screens:
 - [x] A bankruptcy stops you only for a tenant that pays 10% or more of all your rent, apartments counted; the month's small ones are one line of news (finding 4, #1986).
 - [x] A fund about to close is in Open items from a year before, with your share due, the date and what you are short. Short, it stops the clock when it comes up and again 3 months before (finding 3, #1988).
 - [ ] `test/take-private.mjs` stops at its first check: the test's own read `funds.sellerTerms` fails with a memory error in the QA build, on `main` too (#1986). With that read left out the rest passes.
-- [ ] A raise can still be shelved without warning in a month when no property sells or loans cost more than buildings earn. The legal fee is lost.
+- [x] A fund raise could be shelved without warning and its legal fee lost. A card now says so 3 months before, with the month, on the same kind of card as a fund about to close. Only a year with no sale and no new building shelves one: dear loans alone never do (`shelved_m`, `fundraise.rs`).
 - [x] Builders do not run out of names: once the plain ones are taken they trade under the founder's full name, then two partners' (finding 6, #1986).
 
 - [ ] Not built from the report: goals for later years, a takeover with lenders and tenants reacting, a voice in the city, and a small town that keeps trading (top 10 items 4, 6, 7 and 10).
@@ -37,7 +37,7 @@ Engine needs, found from the screens:
 
 ## Engine faults left over (2026-12-24, FINDINGS_BREAKAGES.md, FINDINGS_NUMBER_MISMATCHES.md)
 - [ ] Private owners' own accounts, and a building whose owner has not sent its rent roll, still read apartments at the market's rent (`engine-rs/src/month/holderfloor.rs` `holder_accounts`, `streetloans.rs`). Shops and offices there are read off the market too.
-- [ ] 23 cents of cash moved with no line in the books in one month of 1,200 (month 848 of a 100 year game). Not traced.
+- [x] 23 cents of cash moved with no line in the books in one month of 1,200. Payouts are in whole dollars, so a fund being wound up kept some cents, and they were gone when the next fund took its place: the $3,467,750 called that month is the first call of a new $14.3M fund. The last payout now takes the cents. A fund that ended on 50 cents or more was paid out a few cents over, and that went on your record as a default; it no longer does (`settle_fund`, `fund.rs`).
 - [ ] A relief request stays up a month for a building sold that month. Harmless.
 
 ## Buying and building screens, open since 2026-12-24

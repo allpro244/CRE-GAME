@@ -1,3 +1,4 @@
+import { chargeLabel, fileDueOn } from "@/ui/loanCharges";
 import { costPaid } from "@/shared/value";
 import type { GameState, Holding, Workout } from "@/shared/engineTypes";
 import { isIronman } from "@/shared/setup";
@@ -532,7 +533,7 @@ function SaleCosts({ h, price, first }: { h: Holding; price: number; first: Fact
         ...first,
         off("Selling costs", price - p.net),
         off(p.forgiven > 0 ? `Loan payoff, lender forgives ${usd(p.forgiven)}` : "Loan payoff", p.loanPayoff),
-        off("Prepayment penalty", p.breakFee),
+        off(chargeLabel(p.breakFee, fileDueOn(h)), p.breakFee),
         off("Lender's profit share", p.kick),
         off("Portfolio facility release", p.release),
         off(`${h.jv?.partner ?? "Partner"}, ${Math.round((h.jv?.share ?? 0) * 100)}%`, p.partner),

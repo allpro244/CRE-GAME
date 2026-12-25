@@ -17,7 +17,6 @@ use super::value::LandPx;
 use super::why::{why, Ev};
 use super::{capread, dealview, holding, propmarket, rent, value};
 
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 fn built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 }
 /// value.ts demandLinear (100 x demandIdx; read back over 100, which is not always demandIdx to the last bit)
 fn demand_linear(d: f64) -> f64 { 100.0 * rent::demand_idx(d) }

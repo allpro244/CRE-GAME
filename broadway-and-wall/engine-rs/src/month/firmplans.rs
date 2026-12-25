@@ -846,9 +846,9 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     // REPOSITION: replace the parts it pays this buyer to replace, all four or fewer (dealview::works_on), as the building's
     // appraisal and its seller count them
     if repos {
-        let best = dealview::best_of_works(None, &v.works(&s.econ), |x: &Option<(f64, PlanInputs)>| x.as_ref().map_or(0.0, |x| x.0), |w| {
+        let sets = v.works(&s.econ);
+        let best = dealview::best_of_works(None, sets.iter().map(|f| (f.works, f.stab_pre)), dealview::SPARED_BUYER, |x: &Option<(f64, PlanInputs)>| x.as_ref().map_or(0.0, |x| x.0), |_, w, stab_new| {
             let q = w.cond_idx;
-            let stab_new = value::noi_yr(rec, &s.econ, cond_grade(q), true, Some(q));
             if !(stab_new > v.stab_pre) { return None; }
             let vac0 = match (v.vac_gap, v.to_let_y) {
                 (Some(gap), Some(_)) => min(gap, max(0.0, v.stab_pre - v.noi_pre + v.roll.as_ref().map_or(0.0, |r| r.flat_gap))),

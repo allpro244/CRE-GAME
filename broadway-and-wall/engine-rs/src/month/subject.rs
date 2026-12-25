@@ -38,11 +38,6 @@ pub fn note_subject_rent(e: &mut Econ, rec: &ParcelRecord, k: &str, m: f64, eff:
     by.set(k, SubjectRead { y: JsNum(fixed(y, 5)), P: JsNum(fixed((1.0 - kk) * cp, 6)), m: JsNum(m), yb: rec.yearBuilt, a: JsNum(round(rec.bldgArea.0)) });
 }
 
-fn cond_grade(idx: f64) -> &'static str {
-    for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } }
-    "obsolete"
-}
-
 /// noteStreetSubjectRents with sim.ts's market: the street desk's own view of the building
 /// (its owner's grade; a firm's deed at the age curve, a street deed at its own index).
 pub fn note_street_subject_rents(s: &mut GameState, parcels: &JsMap<ParcelRecord>) {

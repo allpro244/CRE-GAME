@@ -127,23 +127,51 @@ pub fn works_on(rec: &ParcelRecord, idx: f64, cost_idx: f64, month: f64, parts: 
     for w in all.iter() { if m == 0 || w.cost < out[m - 1].cost { out[m] = *w; m += 1; } }
     (out, m)
 }
+/// One of those sets a buyer or an appraiser could think worth doing, and the building with it done: what it earns let, and
+/// what it costs to keep.
+#[derive(Clone, Copy, Debug)]
+pub struct Improved { pub works: Works, pub stab_pre: f64, pub lease_cap: f64, pub cx: f64 }
+/// How much more than the let building's own gain in value a buyer may make of the same work (its own yield, growth and
+/// loan): a set whose bill is over even that is nobody's to do, and is not priced. An appraiser makes no more of it: the
+/// leases in place only put the gain off.
+const KEENEST: f64 = 1.5;
+/// The sets of works_on worth pricing, the condition best first, each with its income let: that income over its yield
+/// rises by enough to cover the bill, at `keen` times the gain. `stab`: that value as it stands.
+#[allow(clippy::too_many_arguments)]
+pub fn works_worth(rec: &ParcelRecord, e: &Econ, idx: f64, month: f64, parts: Option<[f64; 4]>, funded: Option<&str>, stab: f64, keen: f64) -> impl Iterator<Item = (Works, f64)> {
+    let (sets, n) = works_on(rec, idx, e.costIdx.0, month, parts, funded);
+    let tau = value::tax_rate(e) * value::tax_borne_share(rec);
+    let mut out = [(Works::default(), 0.0); 15];
+    let (mut m, mut most) = (0, f64::INFINITY);
+    for w in &sets[..n] {
+        // (in no better condition than the last one read, so worth no more than it)
+        if (most - stab) * keen <= w.cost { continue; }
+        let g = cond_grade(w.cond_idx);
+        let noi = value::noi_yr(rec, e, g, true, Some(w.cond_idx));
+        most = noi / (value::cap_rate_for(rec, e, g, Some(w.cond_idx)) / 100.0 + tau);
+        if (most - stab) * keen <= w.cost { continue; }
+        out[m] = (*w, noi); m += 1;
+    }
+    out.into_iter().take(m)
+}
 /// The better of a building left as it stands (`left`, worth `worth(&left)`) and one of `works` done, priced by `price`
 /// with its bill off. A building in better condition is worth no less before the bill, so a set of jobs is worth at most
 /// what the last one priced (a longer list of work) is, and the money it saves on that one: a set that could not come out
-/// ahead even so is not priced. (A buyer's price moves by a little more or less than the bill it is spared, its closing
-/// costs and its loan being shares of the price: SPARED covers that.)
-pub fn best_of_works<V>(left: V, (works, n): &WorkSets, worth: impl Fn(&V) -> f64, mut price: impl FnMut(&Works) -> V) -> V {
-    const SPARED: f64 = 1.15;
+/// ahead even so is not priced. `spared`: the most a dollar off the bill adds to a price (an appraisal's is a dollar; a
+/// buyer's closing costs and loan are shares of its price, so it moves by a little more or less).
+pub fn best_of_works<W>(left: W, works: impl Iterator<Item = (Works, f64)>, spared: f64, worth: impl Fn(&W) -> f64, mut price: impl FnMut(usize, &Works, f64) -> W) -> W {
     let mut best = left;
     let mut last: Option<(f64, f64)> = None;
-    for w in &works[..*n] {
-        if last.is_some_and(|(v, cost)| v + SPARED * (cost - w.cost) <= worth(&best)) { continue; }
-        let v = price(w);
+    for (k, (w, noi)) in works.enumerate() {
+        if last.is_some_and(|(v, cost)| v + spared * (cost - w.cost) <= worth(&best)) { continue; }
+        let v = price(k, &w, noi);
         last = Some((worth(&v), w.cost));
         if worth(&v) > worth(&best) { best = v; }
     }
     best
 }
+/// A buyer's price moves by up to this for a dollar off the bill (best_of_works).
+pub const SPARED_BUYER: f64 = 1.15;
 
 /// The parts once the replacement under way is done.
 pub fn with_program(rec: &ParcelRecord, mut parts: [f64; 4], id: &str, month: f64) -> [f64; 4] {
@@ -250,9 +278,10 @@ pub fn lot_noi_after_tax_yr(s: &GameState, lp: &value::LandPx, rec: &ParcelRecor
     owners_noi_after_tax_yr(s, rec, condition, price)
 }
 
-/// What works_on reads of a building, for a deal's buyers: its lot, its parts and a job already paid for.
-#[derive(Clone, Debug)]
-pub struct Plant { rec: std::sync::Arc<ParcelRecord>, month: f64, parts: Option<[f64; 4]>, funded: Option<&'static str> }
+/// What a deal's buyers could do to the building's parts: what works_worth reads of it, and its answer, worked out once for
+/// all of them.
+#[derive(Debug)]
+pub struct Plant { rec: ParcelRecord, month: f64, parts: Option<[f64; 4]>, funded: Option<&'static str>, worth: std::sync::OnceLock<Vec<Improved>> }
 /// The deal's numbers that do not depend on the bidder (DealView, less its roll).
 #[derive(Clone, Debug)]
 pub struct DealView {
@@ -268,28 +297,32 @@ pub struct DealView {
     /// building's together, and this is what of it goes to the land's owner
     pub ground: Ground,
     /// the building whose parts could be replaced (at_best); None where the read is of a stabilised building
-    pub plant: Option<Plant>,
+    pub plant: Option<std::sync::Arc<Plant>>,
 }
 impl DealView {
-    /// The same deal with jobs on its parts done: what it then earns let, and what it costs to keep. The leases in place
-    /// run to their ends; the empty space lets at the better building's rent.
-    fn with_works(&self, e: &Econ, plant: &Plant, w: &Works) -> DealView {
-        let g = cond_grade(w.cond_idx);
-        let (lease_cap, cx) = upkeep_of(&plant.rec, e, g, Some(w.cond_idx), plant.month, true);
-        let stab_pre = value::noi_yr(&plant.rec, e, g, true, Some(w.cond_idx));
-        let up = if self.stab_pre > 0.0 { stab_pre / self.stab_pre } else { 1.0 };
-        DealView { cond: g, cond_idx: w.cond_idx, stab_pre, lease_cap, cx, vac_gap: self.vac_gap.map(|g| g * up), plant: None, ..self.clone() }
+    /// The same deal with jobs on its parts done. The leases in place run to their ends; the empty space lets at the better
+    /// building's rent.
+    fn with_works(&self, f: &Improved) -> DealView {
+        let up = if self.stab_pre > 0.0 { f.stab_pre / self.stab_pre } else { 1.0 };
+        DealView { cond: cond_grade(f.works.cond_idx), cond_idx: f.works.cond_idx, stab_pre: f.stab_pre, lease_cap: f.lease_cap, cx: f.cx,
+            vac_gap: self.vac_gap.map(|g| g * up), plant: None, ..self.clone() }
     }
     /// The better of the deal as it stands and with jobs on its parts done, each priced by `price` with the bill off: a
     /// buyer does the work and lets at that rent, or leaves it, at `stab_pre`, and keeps the money.
     pub fn at_best<V>(&self, e: &Econ, worth: impl Fn(&V) -> f64, price: impl Fn(&DealView, f64) -> V) -> V {
-        let left = price(self, 0.0);
-        let Some(p) = &self.plant else { return left };
-        best_of_works(left, &self.works(e), worth, |w| price(&self.with_works(e, p, w), w.cost))
+        let sets = self.works(e);
+        best_of_works(price(self, 0.0), sets.iter().map(|f| (f.works, f.stab_pre)), SPARED_BUYER, worth, |k, w, _| price(&self.with_works(&sets[k]), w.cost))
     }
-    /// The jobs its parts allow (works_on).
-    pub fn works(&self, e: &Econ) -> WorkSets {
-        self.plant.as_ref().map_or(([Works::default(); 15], 0), |p| works_on(&p.rec, self.cond_idx, e.costIdx.0, p.month, p.parts, p.funded))
+    /// The jobs on its parts worth a buyer's while to price (works_worth).
+    pub fn works(&self, e: &Econ) -> &[Improved] {
+        let Some(p) = &self.plant else { return &[] };
+        p.worth.get_or_init(|| {
+            let stab = self.stab_pre / (value::cap_rate_for(&p.rec, e, self.cond, Some(self.cond_idx)) / 100.0 + self.tau);
+            works_worth(&p.rec, e, self.cond_idx, p.month, p.parts, p.funded, stab, KEENEST).map(|(works, stab_pre)| {
+                let (lease_cap, cx) = upkeep_of(&p.rec, e, cond_grade(works.cond_idx), Some(works.cond_idx), p.month, true);
+                Improved { works, stab_pre, lease_cap, cx }
+            }).collect()
+        })
     }
     /// The owner's income a year before property tax, its ground rent paid.
     pub fn income_pre(&self) -> f64 { self.noi_pre - self.ground.rent }
@@ -394,7 +427,8 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     let e_month = e.m.map_or(month, |v| v.0);
     let (lease_cap, cx) = upkeep_of(rec, e, c, Some(q), e_month, true);
     let catch_up = if stabilised { 0.0 } else { remaining_capex(rec, q, e.costIdx.0, e_month, parts, funded) };
-    let plant = (!stabilised).then(|| Plant { rec: std::sync::Arc::new(rec.clone()), month: e_month, parts, funded: funded.and_then(|f| T::PROGRAMS.iter().find(|p| p.0 == f)).map(|p| p.0) });
+    let plant = (!stabilised).then(|| std::sync::Arc::new(Plant { rec: rec.clone(), month: e_month, parts,
+        funded: funded.and_then(|f| T::PROGRAMS.iter().find(|p| p.0 == f)).map(|p| p.0), worth: Default::default() }));
     // the loan a buyer bids with is the best one really on offer: every open lender with room for it, on this class and
     // in this condition, as the closing asks them (rivaldebt::pick_desk). The debt fund lends on the plan, and where
     // none of the others will.

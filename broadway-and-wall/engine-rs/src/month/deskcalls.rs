@@ -237,11 +237,9 @@ fn napkins_of(s: &GameState, town: &Town, taken: &[bool], desks: &[Desk], purses
         town.read(s, |lp, recs, _| lanes::read(s, lp, recs, want.len(), 2, |lp, _, k| {
             let Some(Some(d)) = &deeds[want[k]] else { return None };
             let v = dealview::deal_view(s, lp, &d.rec, &p.0[want[k]].0, d.ask, Some(d.grade), None, false, false, true, false)?;
-            let (q, m) = (holding::cond_idx_for_grade(s, &d.rec, Some(d.grade)), s.econ.m.map_or(s.month.0, |v| v.0));
-            let (works, n) = dealview::works_on(&d.rec, q, s.econ.costIdx.0, m, None, None);
             // let up as it stands, or with parts replaced, the bill on top of the price, at the rent that earns
             let left = value::noi_yr(&d.rec, &s.econ, d.grade, true, None) / d.ask;
-            let up = works[..n].iter().fold(left, |up, w| max(up, value::noi_yr(&d.rec, &s.econ, holding::cond_grade(w.cond_idx), true, Some(w.cond_idx)) / (d.ask + w.cost)));
+            let up = v.works(&s.econ).iter().fold(left, |up, f| max(up, f.stab_pre / (d.ask + f.works.cost)));
             Some((v, value::noi_yr(&d.rec, &s.econ, d.grade, false, None) / d.ask, up))
         }))
     };

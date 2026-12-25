@@ -292,58 +292,65 @@ fn run_off(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64, cap: f64) -> 
 /// that takes the same wear off twice (dealview::value_to). So a job adds no more to the value than its price, the day
 /// it is ordered.
 pub fn holding_value_parts(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Option<f64>) -> ValueParts {
-    let built = !h0.ground_leased && rec.class != AssetClass::Land && truthy(rec.bldgArea.0);
-    let working = month.is_some_and(|m| h0.renovating_until.is_some_and(|r| m < r));
-    if !built || working { return parts_as(lp, rec, e, h0, month, None); }
+    if h0.ground_leased { return ValueParts::dirt(lp.value(&bare_lot(rec))); }
+    if rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) { return ValueParts::dirt(lp.value(rec)); }
+    // appraisalView: the owner's ask is read at the market
+    let mut h = h0.clone();
+    if h0.stance.is_some_and(truthy) || h0.stance_by.is_some() { h.stance = Some(0.0); h.stance_by = None; }
+    let on = shared(lp, rec, e, &h, month);
     let q = h0.cond_idx.or_else(|| tab(T::COND_CENTRE, h0.condition)).unwrap_or(0.65);
     let at = e.m.map(|v| v.0).or(month).unwrap_or(0.0);
-    let repairs = dealview::remaining_capex(rec, q, e.costIdx.0, at, h0.parts, h0.program);
-    // a replacement paid for and under way counts as done in both
-    let paid = h0.program.and_then(|id| h0.parts.map(|p| dealview::with_program(rec, p, id, at)));
+    // a replacement paid for and under way counts as done in all of them
+    let paid = if on.working { None } else { h0.program.and_then(|id| h0.parts.map(|p| dealview::with_program(rec, p, id, at))) };
     let q = paid.as_ref().map_or(q, super::parts::parts_mean);
-    let left = parts_as(lp, rec, e, h0, month, paid.map(|_| (q, 0.0)));
-    let works = dealview::works_on(rec, q, e.costIdx.0, at, paid.or(h0.parts), h0.program);
-    let mut best = dealview::best_of_works(left, &works, |v| v.value, |w| {
-        let mut v = parts_as(lp, rec, e, h0, month, Some((w.cond_idx, w.cost)));
+    if paid.is_some() { (h.condition, h.cond_idx) = (cond_grade(q), Some(q)); }
+    let left = parts_as(lp, rec, e, &h, month, &on, 0.0, value::noi_yr(rec, e, h.condition, true, h.cond_idx));
+    if on.working { return left; }
+    let repairs = dealview::remaining_capex(rec, h0.cond_idx.unwrap_or(q), e.costIdx.0, at, h0.parts, h0.program);
+    let works = dealview::works_worth(rec, e, q, at, paid.or(h0.parts), h0.program, left.stab, 1.0);
+    let mut best = dealview::best_of_works(left, works, 1.0, |v| v.value, |_, w, noi| {
+        (h.condition, h.cond_idx) = (cond_grade(w.cond_idx), Some(w.cond_idx));
+        let mut v = parts_as(lp, rec, e, &h, month, &on, w.cost, noi);
         // the part of the bill that is maintenance put off, told apart where the job does all of it
-        if w.due_done { v.catchUp = min(repairs, v.works); v.works -= v.catchUp; v.marked -= v.works; } else { v.marked -= v.works; }
+        if w.due_done { v.catchUp = min(repairs, v.works); v.works -= v.catchUp; }
+        v.marked -= v.works;
         v
     });
     best.repairs = repairs;
     best
 }
-/// One of those reads: as it stands, or (`job`) at the condition the work leaves and less its cost. The income in
-/// place is the same in each: the leases signed run to their ends.
-fn parts_as(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Option<f64>, job: Option<(f64, f64)>) -> ValueParts {
-    // appraisalView: the owner's ask is read at the market
-    let mut hv = h0.clone();
-    if h0.stance.is_some_and(truthy) || h0.stance_by.is_some() { hv.stance = Some(0.0); hv.stance_by = None; }
-    let h = &hv;
-    if h.ground_leased { return ValueParts::dirt(lp.value(&bare_lot(rec))); }
-    if rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) { return ValueParts::dirt(lp.value(rec)); }
-    let reno = |m: f64| h.renovating_until.is_some_and(|r| m < r);
-    let in_gut = month.is_some_and(reno);
+/// What every one of those reads shares: the income in place (the leases signed run to their ends), what is owed on it, and
+/// the lot cleared.
+struct Shared { contract_noi: f64, t_ab_pv: f64, abate: f64, floor: f64, unlet: f64, ground_pv: f64, cap_idx: f64, loc_prem: f64, working: bool }
+fn shared(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h: &HoldView, month: Option<f64>) -> Shared {
+    let working = month.is_some_and(|m| h.renovating_until.is_some_and(|r| m < r));
     let t_ab = month.and_then(|m| tax_abatement_terms(rec, e, h, m));
-    let contract_noi = holding::holding_noi_yr(rec, e, h, if in_gut { month.unwrap() } else { f64::INFINITY })
-        + h.ground_rent_out.unwrap_or(0.0) - t_ab.map_or(0.0, |t| t.0);
-    let mut after = h.clone();
-    if let Some((idx, _)) = job { after.condition = cond_grade(idx); after.cond_idx = Some(idx); }
-    let h = &after;
+    let w = match (h.delivered_m, month) { (Some(d), Some(m)) => value::lease_up_weight(rec, m - d), _ => 0.0 };
+    Shared {
+        contract_noi: holding::holding_noi_yr(rec, e, h, if working { month.unwrap() } else { f64::INFINITY })
+            + h.ground_rent_out.unwrap_or(0.0) - t_ab.map_or(0.0, |t| t.0),
+        t_ab_pv: t_ab.map_or(0.0, |t| t.1),
+        abate: month.map_or(0.0, |m| holding::remaining_abatement(h, m)),
+        floor: value::land_appraisal_floor(lp, rec, e, w, month.map_or(0.0, |m| holding::vacant_possession_cost(rec, e, h, m))),
+        unlet: value::unlet_cut(e, rec.class.as_str(), holding::physical_occ(rec, h)),
+        ground_pv: h.gro.map_or(0.0, |g| leasehold_ground_pv(g, e, lp.value(&bare_lot(rec)), month.unwrap_or(g.lastStepM.0), rec.bldgArea.0)),
+        cap_idx: value::blend(rec, &e.capRate),
+        loc_prem: dealview::loc_risk_premium(e, rec, rec.class.as_str()).0,
+        working,
+    }
+}
+/// One of those reads: the building in the condition `h` says, with `bill` spent on it. `stab_noi`: its income let.
+#[allow(clippy::too_many_arguments)]
+fn parts_as(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h: &HoldView, month: Option<f64>, on: &Shared, bill: f64, stab_noi: f64) -> ValueParts {
+    let Shared { contract_noi, t_ab_pv, abate, floor, unlet, ground_pv, cap_idx, loc_prem, working } = *on;
     let cap = value::cap_rate_for(rec, e, h.condition, h.cond_idx) / 100.0;
-    let stab_noi = value::noi_yr(rec, e, h.condition, true, h.cond_idx);
     let y_all = cap + value::tax_rate(e) * value::tax_borne_share(rec);
     let stabilised = stab_noi / y_all;
     let tr = term_and_reversion_parts(e, rec, h, month, stabilised, contract_noi, cap, y_all);
     let blended = tr.value;
-    let abate = month.map_or(0.0, |m| holding::remaining_abatement(h, m));
     let as_is = month.and_then(|m| lease_up_mark(lp, rec, e, h, m, cap, contract_noi, stab_noi));
-    let w = match (h.delivered_m, month) { (Some(d), Some(m)) => value::lease_up_weight(rec, m - d), _ => 0.0 };
-    let floor = value::land_appraisal_floor(lp, rec, e, w, month.map_or(0.0, |m| holding::vacant_possession_cost(rec, e, h, m)));
     let first_up = match as_is { Some((mark, wt)) => blended + wt * max(0.0, mark - blended), None => blended };
-    let marked = first_up * (1.0 - value::unlet_cut(e, rec.class.as_str(), holding::physical_occ(rec, h)));
-    let working = month.is_some_and(reno);
-    let bill = job.map_or(0.0, |c| c.1);
-    let t_ab_pv = t_ab.map_or(0.0, |t| t.1);
+    let marked = first_up * (1.0 - unlet);
     // Never add the rent roll to the capitalized value, or treat this
     // alternative as a source of extra collateral above the unencumbered mark.
     let net = marked - bill - abate;
@@ -351,12 +358,10 @@ fn parts_as(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Opt
         month.map_or(0.0, |m| min(net, run_off(rec, e, h, m, cap)))
     } else { 0.0 };
     let freehold = max(floor, max(run_off_value, net)) + t_ab_pv;
-    let ground_pv = h.gro.map_or(0.0, |g| leasehold_ground_pv(g, e, lp.value(&bare_lot(rec)), month.unwrap_or(g.lastStepM.0), rec.bldgArea.0));
-    let cap_idx = value::blend(rec, &e.capRate);
     ValueParts {
         value: if h.gro.is_some() { max(0.0, freehold - ground_pv) } else { freehold },
         building: true, noi: contract_noi, capIdx: (if truthy(cap_idx) { cap_idx } else { 6.0 }) / 100.0, cap,
-        locPrem: dealview::loc_risk_premium(e, rec, rec.class.as_str()).0 / 100.0,
+        locPrem: loc_prem / 100.0,
         yAll: y_all, stab: stabilised,
         gapF: tr.gap_f, gapC: tr.gap_c, vacN: tr.vac_n, Df: tr.df, Dc: tr.dc, Dm: tr.dm, vacCost: tr.vac_cost, signed: tr.signed,
         blended, firstUp: first_up, marked, abate, floor, tAbPv: t_ab_pv, groundPv: ground_pv, catchUp: 0.0, works: bill, repairs: 0.0, runOff: run_off_value,

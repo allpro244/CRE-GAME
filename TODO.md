@@ -36,7 +36,8 @@ Engine needs, found from the screens:
 - [x] The clients of pension and core accounts take money back when buildings run ahead of the rest of what they hold, and the firm sells for it (#2012). In years 31 to 60 pension accounts hold 31% of the firms' buildings instead of 39%, and a third more buildings sell.
 - [ ] The largest firm in an old small town still ends up with about a third of the buildings firms own (34% before #2012, 32% after, could be luck). Whoever is largest changes, the size does not.
 - [ ] Firms never ring each other about a building (`desk_calls` treats a firm's building as nobody to call). Trial `ring` in FINDINGS_TOWN_MARKET.md.
-- [ ] Towns still run about 2 points of unemployment above the nation after #1992. Suspected: the chance of finding a job is set against the town's own past, not the nation's (`thetaRef`, `households.rs`).
+- [x] A town's odds of finding and losing work are held against the nation's usual market, not the town's own past (#2013). Unemployment above the nation falls from 2.4 to 1.9 points in small towns and from 1.7 to 1.0 in Great City.
+- [ ] Small towns still run about 2 points of unemployment above the nation, with more openings for each jobless person (0.72) than the nation usually has (0.49). So the openings are there and are not filled by the people out of work. Not traced.
 - [ ] In Great City about half as many more small builders fail since #1990 (34 to 51 in 20 years), nearly all shells owing under $0.5M, and 9% fewer buildings sell. Loan losses did not rise.
 - [x] Builders bought lots they could not fund: the same money stood behind every lot a firm held. What its other sites still need now comes first, and firms hold about 30% fewer empty lots (#1997). Not built: options on later lots.
 - [x] The Build desk shows the profit of a sale empty on opening day beside a sale once leased, on the engine's own appraisal (`openingValue`, #1998). It prices at today's market, not the month it opens.

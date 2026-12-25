@@ -9,10 +9,11 @@ import { build } from "esbuild";
 
 const w = (globalThis.__w = {});
 const stub = {
-  "@/state/saves": `const w = globalThis.__w; export const loadSave = async () => ({ state: w.save, town: undefined }), loadGame = async () => w.save, listSaves = async () => [], saveGame = async () => ({ syncMs: 1 }), deleteSave = async () => {}, keepTownBeside = async () => {};`,
+  "@/state/saves": `const w = globalThis.__w; export const loadSave = async () => { w.took = (w.took ?? 0) + 1; return { state: w.save, town: undefined }; }, hasCuts = () => false, peekSave = async () => ({}), listSaves = async () => w.list ?? [],
+    saveRecord = async (slot) => w.list?.find((m) => m.slot === slot) ?? ({ slot, town: { v: 40, island: "somewhere", seed: 7, size: "town", dev: "village", plan: 24, streets: "natural", cuts: false } }), saveGame = async () => ({ syncMs: 1 }), deleteSave = async () => {}, keepTownBeside = async () => {};`,
   "@/state/nativeLoad": `export const prepareResume = async (state) => ({ ok: true, state }), saveResuming = () => false;`,
 };
-const code = (await build({ stdin: { contents: `export { useStore } from "@/state/store"; export { addLines, monthLines } from "@/state/monthNews";`, resolveDir: ".", loader: "ts" },
+const code = (await build({ stdin: { contents: `export { useStore, bootMenu } from "@/state/store"; export { addLines, monthLines } from "@/state/monthNews";`, resolveDir: ".", loader: "ts" },
   bundle: true, write: false, format: "esm", platform: "node", loader: { ".css": "empty" }, define: { "import.meta.env": "{}" }, logLevel: "error",
   banner: { js: `globalThis.window ??= globalThis; globalThis.location ??= { search: "", href: "http://x/", reload() { globalThis.__w.reloaded = true; } }; globalThis.addEventListener ??= () => {}; globalThis.document ??= { addEventListener() {}, removeEventListener() {}, documentElement: { style: {}, classList: { toggle() {} } } };
     globalThis.localStorage ??= { getItem: () => null, setItem() {} }; globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });` },
@@ -27,7 +28,7 @@ const code = (await build({ stdin: { contents: `export { useStore } from "@/stat
     b.onLoad({ filter: /.*/, namespace: "nomap" }, () => ({ contents: "module.exports = {}" }));
     b.onResolve({ filter: /^@\// }, (a) => b.resolve("./src/" + a.path.slice(2), { resolveDir: process.cwd(), kind: a.kind }));
   } }] })).outputFiles[0].text;
-const { useStore, addLines, monthLines } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+const { useStore, bootMenu, addLines, monthLines } = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 
 const game = (month) => ({ v: 40, seed: 5, month, cash: 1e6, citySeed: 7, cityIsland: "somewhere", citySize: "town", cityDev: "village", cityPlan: 24, cityStreets: "natural",
   holdings: {}, listings: [], lois: [], news: [], exits: [], econ: {}, developments: {}, rivals: [], talks: {} });
@@ -48,6 +49,18 @@ assert.ok(!w.reloaded);
 const left = Object.keys(fresh).filter((k) => typeof fresh[k] !== "function" && !["game", "toast", "autosave"].includes(k) && JSON.stringify(now[k]) !== JSON.stringify(fresh[k]));
 assert.deepEqual(left, [], `of the game left, still there: ${left}`);
 assert.deepEqual(monthLines(), [], "and nothing of it is still to be said");
+assert.equal(w.took, 1, "the save is read once");
 assert.ok(now.toast.alone, "the lines still up go when the save's own is said");
+// THE MENU OFFERS THE LAST GAME, AND A GAME OF ANOTHER TOWN IS SENT FOR, WITH NO SAVE READ (a long game's is 60 MB)
+const town = { v: 40, island: "somewhere", seed: 9, size: "giant", dev: "metropolis", plan: 24, parks: "medium", streets: "natural" };
+w.list = [{ slot: "old", month: 3, cash: 5, savedAt: 1, seed: 5, town }, { slot: "auto", month: 88, cash: 7e6, savedAt: 9, seed: 5, town }, { slot: "lost", month: 90, cash: 1, savedAt: 10, seed: 6, over: true, town }];
+w.took = 0;
+await bootMenu();
+const r = useStore.getState().resume;
+assert.deepEqual([useStore.getState().phase, r.slot, r.month, r.cash, r.seed, r.size, r.dev, r.savedAt], ["menu", "auto", 88, 7e6, 9, "giant", "metropolis", 9]);
+useStore.setState({ phase: "playing", game: game(300) });
+await useStore.getState().loadFrom("old");
+assert.ok(w.reloaded, "another town's save is opened by a page of its own");
+assert.equal(w.took, 0, "a save was read to be offered, or sent for");
 console.log("load-over: OK, a save opened over a game of the same town starts with nothing of it on screen");
 process.exit(0);

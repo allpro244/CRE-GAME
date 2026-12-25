@@ -56,6 +56,11 @@ Engine needs, found from the screens:
 - [ ] A builder's lot counts as its own money in full when it breaks ground, even with a mortgage on it (`claim_job`, `claimjob.rs`), so it can owe on the lot and on the building together more than either lender would lend. Your construction lender pays the lot's loan off at closing. Theirs should size the equity the same way.
 
 - [x] Three in four buildings for sale never sold, and the rest went at the full ask. Owners now ask a broker first, open over what they believe and come down, and take an offer worth more than waiting (#2024, `ask_plan` and `holding_out` in `negotiation.rs`, `broker_takes` in `bidround.rs`).
+- [x] Offices cost what BOMA found to run, 44% of their income (#2036, `OPEX_CONTROLLABLE` in `tables.rs`). Shops, apartments and sheds are still a judgement with no survey behind it.
+- [ ] Office asking rents are 55% to 60% over the US average, from about 40% before #2036. On hold by the owner.
+- [x] New loans were small because owners that aim to owe little put a sliver on every building. They now take an ordinary loan on some and none on the rest (#2036, `Borrows` in `room.rs`).
+- [ ] An office owner pays a renewing tenant about a third of a new one's fit-out, against 63% in life (Cousins, 2025). Measured: raising it lifts office returns, so it waits for a look at what buyers ask of an office.
+- [ ] Sheds return the least of the four types, and in life the most.
 - [ ] Forced sales in small towns rose by one a year with it, to 20% of sales (real: 2 to 3%, 20% at the worst). A sale takes 3 to 4 months, against 5.6 to 8.6 in life.
 
 ## How the town reacts to big events (2026-12-25, FINDINGS_SHOCKS.md, measured on `b2f7e2c`)
@@ -135,7 +140,8 @@ Each has the command that shows it in the file. Run it again before fixing: #202
 - [ ] Crash report and page recovery (#1869, #1872): not yet seen on the owner's PC, in a large city, or after a real graphics driver failure. When a page reloads itself, keys no longer reach Godot.
 - [ ] `blur_0`, a screen buffer Godot makes and this game's look never reads: 150 MB at Ultra, 37 at High. Leaving it out needs a change in Godot's source. Not tried.
 - [ ] The web view's script cache is off through a browser argument (shell.gd), which WebView2 ignores for an administrator and Microsoft may drop. The lasting fix is to stop sending states as scripts: godot_wry has no other way in, so it needs our own build of the add-on, or answers that carry only what changed.
-- [ ] A month still comes to the page as its whole text (about 21 MB at year 5 of a Great City): the register, the rent rolls and the firms' ledger are most of it and nearly all of them change. Opening a save sends the whole state both ways; rare, and most of that wait is the city being built.
+- [ ] A month still comes to the page as its whole text (about 21 MB at year 5 of a Great City): the register, the rent rolls and the firms' ledger are most of it and nearly all of them change. Opening a save sends the whole state once each way (report section 36); most of that wait is the city being built.
+- [ ] Opening a game (report section 36), not yet seen on a Windows PC: Continue on a long save, and the benchmark's new save and load rows. Left: the pavement test the street furniture asks half a million times, and the ground, furniture and blocks, which one thread builds (some 15 s of a Great City in the cloud).
 - [ ] Our own Windows build of Godot with the shader copy off (about 1.4 GB of RAM; the PC benchmark shows the copy is there): not now, 2026-12-22. It is one changed line and an engine build to keep up with every Godot release.
 
 ## Architectural review follow-up

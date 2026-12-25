@@ -152,7 +152,7 @@ function PhotoFrameHint({ orbit }: { orbit: number }) {
  * the same tick. The store still sets a single `toast`; this keeps the last
  * three on screen, newest at the bottom, each for as long as it takes to read.
  */
-type ToastItem = { text: string; kind: "ok" | "err" | "critical"; at: number; attnKey?: string; yearReview?: boolean; id: number };
+type ToastItem = { text: string; kind: "ok" | "err" | "critical"; at: number; attnKey?: string; yearReview?: boolean; alone?: boolean; id: number };
 let toastSeq = 0;
 function Toast() {
   const toast = useStore((s) => s.toast);
@@ -163,7 +163,7 @@ function Toast() {
     // A line about the same thing replaces the older one: a balloon toasted
     // in June ("7 months") and again in July ("6 months") used to sit stacked,
     // the same sentence twice with one number changed.
-    setItems((xs) => [...xs.filter((x) => x.text !== toast.text && !(toast.attnKey && x.attnKey === toast.attnKey)), { ...toast, id }].slice(-3));
+    setItems((xs) => [...xs.filter((x) => !toast.alone && x.text !== toast.text && !(toast.attnKey && x.attnKey === toast.attnKey)), { ...toast, id }].slice(-3));
     // ~3s for a short line, longer for a long one; errors linger, and a stop
     // for something being taken from you lingers longest.
     const ms = Math.min(9000, 2600 + toast.text.length * 35)

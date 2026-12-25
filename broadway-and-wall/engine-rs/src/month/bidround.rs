@@ -296,13 +296,12 @@ fn plan_tape_looks(s: &GameState, lp: &value::LandPx, recs: Recs, looks: &mut Lo
         lookers.iter().enumerate().filter_map(|(j, f)| {
             if o.ask < f.ticket { return None; }
             let k = by[f.r].as_ref().unwrap();
-            let was = k.seen.get(o.b).map(|v| v.0);
-            if let Some(w) = was { if o.ask >= w { return None; } }
+            if k.seen.get(o.b).is_some() { return None; }
             let passed = k.pass.as_ref().and_then(|p| p.get(o.b)).map(|v| v.0);
             let again = passed.is_some_and(|p| o.ask >= p);
             if o.owner == Some(f.r) { return None; }
             if o.early && o.broker != f.shop { return None; }
-            Some((j, again, was.is_some() || (passed.is_some() && !again)))
+            Some((j, again, passed.is_some() && !again))
         }).collect::<Vec<_>>()
     });
     // a comparator's `a || b`: a NaN or a zero falls through to the next key
@@ -373,11 +372,13 @@ fn looks_a_month(s: &GameState, k: &mut RivalLooks, ri: usize) -> f64 {
     match k.L { Some(l) => l.0, None => { let l = max(1.0, room::staff_l(s, &s.rivals[ri]).floor()); k.L = Some(JsNum(l)); l } }
 }
 /// tapeLook's answer: None, the firm has no look for this listing this month; else the look's place in its plan, if it
-/// has one, and whether the read costs it a look (one it has read at this ask or less does not).
+/// has one, and whether the read costs it a look. A building it read and bid on costs none, whatever the ask is since: the
+/// work is done, and a price cut is a call from the broker. Charging for each cut again put the firms already bidding out
+/// of the room as an owner came down to what they would pay.
 fn look_of(s: &GameState, k: &mut RivalLooks, ri: usize, bbl: &str, ask: f64) -> Option<(Option<usize>, bool)> {
     let in_plan = k.plan.iter().position(|b| b == bbl);
     if let Some(p) = k.pass.as_ref().and_then(|p| p.get(bbl)) { if ask >= p.0 && in_plan.is_none() { return None; } }
-    if let Some(w) = k.seen.get(bbl) { if ask >= w.0 { return Some((in_plan, false)); } }
+    if k.seen.get(bbl).is_some() { return Some((in_plan, false)); }
     if in_plan.is_none() && k.used.0 + k.plan.len() as f64 >= looks_a_month(s, k, ri) { return None; }
     Some((in_plan, true))
 }
@@ -475,6 +476,21 @@ pub fn lot_opinion(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRe
     pays.sort_by(|a, b| b.total_cmp(a));
     max(lp.builder(rec), pays.get(1).copied().unwrap_or(0.0))
 }
+/// What a broker tells the owner of a building it need not sell: the most any firm in town would pay for it and can fund
+/// today. A broker is paid only when a building sells, so it calls its buyers before it takes one on, and an owner who
+/// hears that nobody would pay its lowest price keeps the building. Lots and forced sales are priced on the same calls
+/// (lot_opinion, forced_sale_ask). `own` is the owner's own number, which the loans are read at.
+fn building_worth(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, own: f64, lot: Option<&Lot>) -> f64 {
+    let li = RoundListing { bbl: rec.bbl.clone(), ask: own, floor: Some(0.0), ..Default::default() };
+    bid_round(s, lp, recs, rec, &li, lot, None).0.iter().fold(0.0, |a, b| max(a, min(b.max, b.afford)))
+}
+
+/// Whether a broker takes the building on at that lowest price: what it hears from its buyers comes to it, or falls short by
+/// no more than such an opinion misses by (VALUATION_SD).
+pub fn broker_takes(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, own: f64, lowest: f64, lot: Option<&Lot>) -> bool {
+    building_worth(s, lp, recs, rec, own, lot) * (1.0 + T::VALUATION_SD) >= lowest
+}
+
 /// landBidRound to its bids: who is in the room, and who of them reads the listing.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn open_land_round(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, li: &RoundListing, mut looks: Option<&mut Looks>, able: Option<Vec<usize>>) -> Round {

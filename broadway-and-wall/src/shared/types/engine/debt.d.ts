@@ -549,6 +549,15 @@ export declare function payOffDue(loan: Loan, month: number, econ: Pick<Econ, "i
     penalty: number;
     due: number;
 };
+/** What paying `amount` off this building's loan takes today, as `paydownLoan` charges it: `balance` is what comes off the
+ *  debt, `penalty` all that is charged on top, `file` the part of it an open default file asks. An amount of the whole
+ *  loan or more is `payOffLoan`: the mezzanine loan is paid off with it. */
+export declare function paydownDue(s: GameState, bbl: string, amount: number): {
+    balance: number;
+    penalty: number;
+    file: number;
+    due: number;
+};
 /**
  * RETIRE A MORTGAGE WITH CASH (and the line, if needed).
  *

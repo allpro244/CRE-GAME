@@ -132,7 +132,10 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
         let l = N::seller_walk_away(f, if o > 0.0 { Some(o) } else { None });
         let rho = read_of(s, p, &li, &rec);
         if let Some(x) = s.listings.iter_mut().find(|x| x.bbl == bbl) { if x.read.is_none() { x.read = Some(JsNum(rho)); } }
-        let book = N::SellerBook { a0: max(n.A0.0, l), t0: n.t0.0, t_end: n.T.0, f, rho };
+        // (an owner with a plan comes down to its last price)
+        let (now, building) = (s.listings.iter().find(|x| x.bbl == bbl).unwrap(), rec.class != crate::state::types::AssetClass::Land && rec.bldgArea.0 > 0.0);
+        let (rho, wait) = (tapetalk::comes_down_to(now, building), tapetalk::holds_out_for(now, building, s.month.0));
+        let book = N::SellerBook { a0: max(n.A0.0, l), t0: n.t0.0, t_end: n.T.0, f, rho, wait };
         let said_m = standing(&n, by_seller()).cloned();
         let firms_note = |k: usize| if k > 0 { format!(" {k} firm{} in talks with offers standing.", if k == 1 { "" } else { "s" }) } else { String::new() };
         if let Some(sm) = said_m.as_ref().filter(|x| x.m.0 == month) {

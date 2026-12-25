@@ -13,6 +13,10 @@ export const newExits = (a: Pick<GameState, "exits">, b: Pick<GameState, "exits"
 export const newDeliveries = (a: Pick<GameState, "month" | "developments">, b: Pick<GameState, "month" | "holdings">): string[] =>
   Object.keys(a.developments ?? {}).filter((bbl) => { const m = b.holdings[bbl]?.deliveredM; return m !== undefined && m > a.month && m <= b.month; });
 
+/** The town's market turning since `a`, as the top bar names it (first time player 22: it went from expansion to recession in three months with no word). */
+export const marketTurn = (a: Pick<GameState, "econ">, b: Pick<GameState, "econ">): string[] =>
+  a.econ.phase !== b.econ.phase ? [b.econ.phase === "peak" ? "Market now at its peak" : `Market now in ${b.econ.phase}`] : [];
+
 /** Lines for the month's message that no list on the state would raise, kept until a message has carried them (store.ts tellMonth). */
 let lines: string[] = [];
 export const monthLines = (): readonly string[] => lines;

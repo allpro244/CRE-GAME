@@ -112,6 +112,27 @@ fn paying_one_month_does_not_forgive_the_last() {
     });
 }
 
+/// A year of paying at the default rate closes the file: what was missed joins the loan, and the loan says so.
+#[cfg_attr(test, test)]
+fn a_year_of_payments_puts_what_was_missed_on_the_loan() {
+    town(|s| {
+        plain(s);
+        s.noAutoCure = Some(true);
+        let bal = loan(s).balance.0;
+        loan_mut(s).principal = JsNum(bal);
+        broke(s);
+        for _ in 0..3 { pay(s, 0.0); }
+        let behind = loan(s).pastDue.unwrap().0;
+        assert!(loan(s).balance.0 > bal && loan(s).balance.0 - behind <= bal);
+        flush(s);
+        act(s, "serviceWorkout", json!([DEED, true])).unwrap();
+        for _ in 0..12 { assert!(file(s).is_some()); flush(s); pay(s, 0.0); files(s); }
+        let l = loan(s);
+        assert!(file(s).is_none() && l.pastDue.is_none(), "a year of payments and the file is still open");
+        assert!(l.balance.0 > bal && l.principal.0 >= l.balance.0, "${:.0} is owed on a loan of ${:.0}", l.balance.0, l.principal.0);
+    });
+}
+
 /// Past its date with a file open, the loan costs the same to pay off by hand, with a new loan or by curing it.
 #[cfg_attr(test, test)]
 fn paying_off_a_default_costs_what_the_notice_asks() {

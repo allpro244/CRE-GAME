@@ -81,6 +81,12 @@ Engine needs, found from the screens:
 - [ ] Building cost still runs 7 to 8 points ahead of prices in a game's first five years (four towns, #1912 and #1914 in). Not studied.
 - [ ] The largest City layout built 29% less over 30 years with #1912 (two games), mostly large flats and offices. Not studied.
 
+## Speed of the largest city (25 December 2026, GRAPHICS_HISTORY.md, last entries)
+- [ ] `Benchmark.cmd` shows this day's cuts only together (`farcut`). To see each, add `carshade`, `blockshade`, `trimshade`, `lampgroups` and `lightcopies` to the lists in `src/godot/bench.ts` (PARTS and `off`), in the place of others.
+- [ ] No PC has measured either round: frame rate at Ultra, and the long frames of a low flight, which the bounced light made (45 to 52M triangles, now 32 to 34M).
+- [ ] A month landing: 15 to 17 ms of script at worst in the cloud, most of it one older building built in one go (`world.gd _cell_volume`, up to 13 ms). It has to be cut into smaller pieces to get shorter.
+- [ ] A skyline still has 10,000 draw calls: older walls, ground and far blocks, by material. Fewer needs shared materials.
+
 ## Memory follow-ups (2026-12-22, CPU_USE_REPORT.md section 16)
 - [ ] Next PC benchmark: menu near 1.9 GB (2.9 before). Ultra will read more than the 10.4 GB of 22 December: the designed buildings came after that build and take 1.1 GB on the card there, 0.6 at High (cloud). Of the 600 MB without an explanation about 270 are half-empty blocks of the driver's; 330 are still not found.
 - [ ] Designed buildings' memory at Ultra: a block keeps its finest level 260 m past its reach (`mason.gd KEEP`). Less would free memory and rebuild blocks more often. Needs a PC to weigh.

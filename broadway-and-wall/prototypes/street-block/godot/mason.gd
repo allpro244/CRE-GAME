@@ -1131,7 +1131,7 @@ func _range(b: Dictionary) -> void:
 # anyway: the finer one, seen but casting nothing, and the simpler one's shadow.
 const SHADE_M := 380.0
 const SHADE_FAR_M := 1000.0
-var shade_cut := true         # false: the near level casts at any distance (the benchmark's switch `farcut`)
+var shade_cut := true         # false: the near level casts at any distance (the benchmark's switch `farprops`)
 var shade_far := true         # false: the middle one does (`blockshade`)
 func _shade(b: Dictionary, ends: Array) -> void:
 	_shade_step(b, NEAR, SHADE_M * _lens, ends[NEAR], shade_cut, "bright", "shade")

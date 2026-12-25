@@ -3056,7 +3056,7 @@ func put_stops(items: Array) -> void:
 
 # THE BOUNCED LIGHT (SDFGI, Max and up) DRAWS WHAT STANDS ROUND THE CAMERA AGAIN AS IT MOVES, into cells of 0.4 to 6.4 m: all that is
 # static within 400 m, whatever its visibility range. So every tree was drawn four times over there and every parked car and
-# lamp post with its 4,000 triangles: of a low flight's frames of 29M triangles some held 53M, and one after a jump 125M, which
+# lamp post with its 4,000 triangles: of a low flight's frames of 29M triangles some held 52M, and one after a jump 125M, which
 # Godot's counters leave out. Now the lightest copy of a thing stands for it. All of them are lit by it as before.
 var _light_spares := []
 var light_once := true               # false: every copy, as before (the benchmark's switch `lightcopies`)

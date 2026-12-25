@@ -218,6 +218,7 @@ func run() -> void:
 		s.orbit_lens = float(n[5]) if n.size() > 5 else s.orbit_lens
 		# (the camera eases into place by the clock, blocks load where it stands, and the thin mouldings' shadows are gone
 		# through some a frame: counted after two frames, a view had up to a third more shadow than it keeps)
+		RenderingServer.render_loop_enabled = false
 		var there := Time.get_ticks_msec() + 1500
 		while Time.get_ticks_msec() < there: await process_frame
 		s.world.rebuild_due_cells(false)

@@ -89,7 +89,7 @@ for (let m = 1; m <= MONTHS; m++) {
     const d = ec.f.eq[n] - (L.slot.cash[n] - L.slot.debt[n]);
     if (!(Math.abs(d) <= 1e-6 * (1 + Math.abs(L.slot.cash[n]) + L.slot.debt[n]))) { eqOk = false; worst ||= `month ${m}: firm ${ec.f.id[n]} equity off by ${d}`; break; }
     // (a firm out of cash and out of credit ends its last month overdrawn, and closes in the next: its bank bears it, economy.rs
-    // close_books. All of 477 did in 24 town-years, 2026-12-25. One still open and still overdrawn a month later is a fault)
+    // close_books. All 475 seen did in 24 town-years, 2026-12-25. One still open and still overdrawn a month later is a fault)
     if (!(L.slot.cash[n] >= -1e-6)) { over.add(ec.f.id[n]); if (overdrawn.has(ec.f.id[n])) { eqOk = false; worst ||= `month ${m}: firm ${ec.f.id[n]} is overdrawn a second month, ${L.slot.cash[n]}`; break; } }
   }
   overdrawn = over;

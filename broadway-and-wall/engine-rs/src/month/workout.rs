@@ -191,7 +191,7 @@ pub(super) fn line_room_with_rows(s: &GameState, r: &Rival, aum: f64, noi_yr: f6
     let own;
     let rows = match rows { Some(_) => rows, None => { own = firmbills::rows_of(s, &r.id); Some(&own[..]) } };
     let bank_room = match firmbills::line_bank(s, r, rows) { Some(b) => max(0.0, rivaldebt::desk_room_with_rows(s, b, &r.id, false, rows)), None => 0.0 };
-    min(min(covenant, market) - r.debt.0, bank_room)
+    min(min(min(covenant, market) - r.debt.0, bank_room), super::fundlimits::firm_line_room(r))
 }
 
 /// forecastRecord.ts forecastLambda.

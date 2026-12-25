@@ -137,7 +137,7 @@ pub fn site_read(s: &mut GameState, p: &JsMap<ParcelRecord>, mk: &crate::land::m
     let stretch = super::streetread::equity_stretch(s);
     let s: &GameState = s;
     let uw = |land: Option<f64>| super::devplan::underwrite_site(s, p, &rec, &pl.r#use, pl.floors.0, pl.plate.0, land, wait, None, pl.spec.0, Some(pl.ltc.0));
-    let now = uw(if standing { Some(super::devfeas::redevelopment_basis(s, &rec, mk)) } else { land_ov })?;
+    let now = uw(if standing && land_ov.is_none() { Some(super::devfeas::redevelopment_basis(s, &rec, mk)) } else { land_ov })?;
     let land = now.plan.land_basis;
     let u = match price { Some(px) => uw(Some(px)).unwrap_or(now), None => now };
     let r = &s.rivals[fi];

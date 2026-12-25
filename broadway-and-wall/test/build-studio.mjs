@@ -24,10 +24,9 @@
 //   - a form keeps more floor area than the block (`retained` above 1), which
 //     is floor area drawn that the engine does not build: proforma.ts holds
 //     it to 1, and that rail must not bind.
-// The 3D city measures a stepped building in the browser (RealCity.stackOn);
-// here the same geometry (citygen/forms.mjs) is run on a rectangular lot of
-// the parcel's area for the drawing, and on the deed's own outline for the
-// forms.
+// The desk measures a stepped building on the lot (map/deskShapes.ts); here that
+// is run on a rectangular lot of the parcel's area for the drawing, and on the
+// deed's own outline for the forms.
 //
 // Measured before forms stood on the footprint (2026-12-08, the reference
 // town's 381 vacant lots, 14,988 schemes): 10,527 of 62,666 form offers kept
@@ -40,17 +39,9 @@
 // one floor more than the engine would build, above the outline.
 //
 // Like test/leasing-page.mjs this renders React, so it builds its own bundle.
-import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { runPage } from "./page-render.mjs";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const APP = join(HERE, "..");
-const ENTRY = join(HERE, ".build-studio.tsx");
-const OUT = join(HERE, ".build-studio.mjs");
-
-writeFileSync(ENTRY, String.raw`
+await runPage("build-studio", String.raw`
 import React from "react";
 import { renderToString } from "react-dom/server";
 import { BuildStage, StudioCtx, setbackLine } from "@/ui/panels/file/Build";
@@ -59,51 +50,39 @@ import { jobRead } from "@/ui/panels/file/job";
 import { jobMarks } from "@/ui/panels/file/JobCalendar";
 import { builderRecord, builtRecordOf, saidDid, saidLines } from "@/ui/panels/file/said";
 import { SitePlan, sitePlanOf, stallMarks } from "@/ui/panels/file/SitePlan";
-import { layoutProduct, productsForUse } from "@/engine/products";
-import { firmShort } from "@/engine/firm";
 import { deskScheme, legalUses, productsHere, topFloors } from "@/ui/kit/scheme";
-import { newGame, firstListings } from "@/engine/sim";
-import { normalizeParcels } from "@/engine/mix";
-import { resolveRec, lotStatementYr, ownedHoldingNoiYrFromRec, siteAtWork, useRentableSf } from "@/engine/value";
 import { makeCity, PROCEDURAL, REFERENCE_SEED } from "@/citygen/index.mjs";
 import { applyStack, floorSpans, formMetrics, formTiers, formsFor, schemeFootprint, CUSTOM_FORM } from "@/citygen/forms.mjs";
-import { zoningEnvelope } from "@/engine/proforma";
 import { presetOn } from "@/ui/kit/StackEditor";
+import { E, show } from "game";
+import { layoutProduct } from "@/iface/gen/products";
+import { productsForUse } from "@/shared/products";
+import { firmShort } from "@/iface/gen/firm";
+import { ownedHoldingNoiYr, resolveRec, lotStatementYr, siteAtWork, useRentableSf } from "@/iface/gen/value";
+import { zoningEnvelope } from "@/iface/gen/proforma";
+
+const { executePurchase, firstListings, newGame, normalizeParcels } = E;
 
 const built = makeCity(PROCEDURAL, REFERENCE_SEED, {});
 normalizeParcels(built.parcels);
 const parcels = built.parcels;
 const g = firstListings(newGame(550991, parcels), parcels, Object.keys(parcels));
 
-// the city's measure of a building (RealCity.stackOn, formsOn) on a 1.6:1 rectangle of the lot's area
 const FT = 0.3048;
-const ringsOf = (bbl: string, cov: number) => {
-  const a = parcels[bbl].lotArea * FT * FT, w = Math.sqrt(a * 1.6), dd = a / w;
-  const lot = [[-w / 2, -dd / 2], [w / 2, -dd / 2], [w / 2, dd / 2], [-w / 2, dd / 2]];
-  return { lot, footprint: schemeFootprint(lot, cov) };
-};
-(globalThis as any).__three = {
-  stackOn(bbl: string, floors: number, cov: number, stack: { floors: number; insetFt: number }[], o: { form?: string; year?: number; cls?: string } = {}) {
-    const { lot, footprint } = ringsOf(bbl, cov);
-    const hM = Math.max(3, floors * 3.55);
-    let base = [{ ring: footprint, base: 0, top: hM }];
-    if (o.form && o.form !== CUSTOM_FORM) {
-      const t = formTiers({ bbl, footprint, lotRing: lot, hM, year: o.year ?? 2000, klass: o.cls ?? "office", form: o.form });
-      if (!t) return null;
-      base = t;
-    }
-    const r = stack.length > 1 ? applyStack(base, hM, stack) : { tiers: base, bad: -1 };
-    const b0 = floorSpans(footprint, [{ ring: footprint, base: 0, top: hM }], hM, 1)[0];
-    return { wFt: b0.wFt, dFt: b0.dFt, sf: b0.sf, hFt: hM / FT, floors: floorSpans(footprint, r.tiers ?? base, hM, floors), bad: r.bad, metrics: r.tiers ? formMetrics(footprint, r.tiers, hM) : null };
-  },
-  formsOn(bbl: string, floors: number, cov: number, cls: string, year: number) {
-    const { lot, footprint } = ringsOf(bbl, cov);
-    return formsFor({ bbl, footprint, lotRing: lot, hM: Math.max(3, floors * 3.55), year, klass: cls, floors });
-  },
-};
+// The desk measures a building on the town's own lots (ui/deskMeasure.ts, map/deskShapes.ts). Here each lot is a 1.6:1
+// rectangle of its area, so that a storey's width on the drawing is known to the pixel; the deeds' own outlines are below.
+{
+  const [lon0, lat0] = (built.manifest as any).core, kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
+  const features = Object.keys(parcels).map((bbl) => {
+    const a = parcels[bbl].lotArea * FT * FT, w = Math.sqrt(a * 1.6), dd = a / w;
+    const at = [[-w / 2, -dd / 2], [w / 2, -dd / 2], [w / 2, dd / 2], [-w / 2, dd / 2], [-w / 2, -dd / 2]];
+    return { type: "Feature", properties: { bbl }, geometry: { type: "Polygon", coordinates: [at.map(([x, y]) => [lon0 + x / kx, lat0 + y / 111320])] } };
+  });
+  show(g, parcels, built.adjacency, { city: { ...built, parcelFeatures: { type: "FeatureCollection", features } } });
+}
 
 let fails = 0, said = 0;
-const bad = (name: string, detail: string) => { fails++; if (said++ < 12) console.log("FAIL  " + name + " — " + detail); };
+const bad = (name: string, detail: string) => { fails++; if (said++ < 40) console.log("FAIL  " + name + " — " + detail); };
 
 // 50 vacant lots across the sizes the town has, smallest to largest
 const all = Object.keys(parcels).sort().map((b) => resolveRec(parcels, g, b)!).filter((r) => r && r.class === "land" && r.lotArea >= 2500 && !!r.zoneDist)
@@ -210,12 +189,12 @@ for (const rec of lots) {
       if (d.plan && d.plan.floors !== d.floors) bad("the plan builds the floors that are drawn", at + ": the engine prices " + d.plan.floors);
       if (d.plan && Math.abs(d.plan.coverage - d.cov) > 1e-9) bad("the plan stands on the footprint that is drawn", at + ": the engine prices " + d.plan.coverage);
       if (!kind) forms += checkForms(rec, use, f, d.cov, at);
-      // THE FORMS ON THE DRAWING ITSELF, at the heights the presets are tried:
+      // THE FORMS ON THE DRAWING ITSELF, at the heights the presets are tried and at half the lower one:
       // every storey the section draws under the outline at its own width,
       // and the form priced with no more floor area than its block.
-      if (!kind && d0.plan && f >= 4 && (f === top || f === Math.max(1, Math.round(top * 0.6)))) {
+      if (!kind && d0.plan && f >= 4 && [1, 0.6, 0.3].some((x) => f === Math.max(1, Math.round(top * x)))) {
         const cls = use === "mixed" ? "office" : use, c0 = d0.plan.coverage ?? d0.cov;
-        for (const fm of (globalThis as any).__three.formsOn(rec.bbl, f, c0, cls, 2002) as { key: string; name: string; retained: number; skin: number }[]) {
+        for (const fm of (globalThis as any).__desk.formsOn(rec.bbl, f, c0, cls, 2002) as { key: string; name: string; retained: number; skin: number }[]) {
           const df = deskScheme(g, parcels, rec.bbl, { use, floors: f, product: undefined, design: { form: fm.key, formRetained: fm.retained, formSkin: fm.skin } }, false);
           const who = fm.name + " on " + at;
           const sv = renderToString(<StudioCtx.Provider value={{ d: df, set: () => {}, tryOut: () => {}, peek: () => {}, peeking: false, trying: false, fresh: false }}><BuildStage game={g} parcels={parcels} bbl={rec.bbl} /></StudioCtx.Provider>).match(/<svg[\s\S]*?<\/svg>/)?.[0] ?? "";
@@ -260,7 +239,7 @@ for (const rec of lots) {
         else if (d.plan.sf < d0.plan.sf) smaller++;
       }
       // the words and the handles: inside the drawing, and none on another
-      const texts = [...svg.matchAll(/<text([^>]*)>([\s\S]*?)<\/text>/g)].map((m) => ({ tag: m[1], body: m[2].replace(/<!-- -->/g, "").replace(/&[#\w]+;/g, "x") }));
+      const texts = [...svg.matchAll(/<text([^>]*)>([\s\S]*?)<\/text>/g)].map((m) => ({ tag: m[1], body: m[2].replace(/<[^>]*>/g, "").replace(/&[#\w]+;/g, "x") }));
       const big = texts.find((t) => /pf-st-big/.test(t.tag)), note = texts.find((t) => /pf-st-note/.test(t.tag));
       const boxes: Box[] = [];
       if (big) boxes.push(textBox(big.tag, big.body, 13, 8, "the size label"));
@@ -333,26 +312,38 @@ console.log((fails ? "FAIL  " : "PASS  ") + drawn + " of " + schemes + " schemes
   eq("an old job has no list", j.setbackList, null);
   const jl = jobRead(at, parcels, { ...(dev as object), events: 4, setbackLog: log } as never);
   eq("the list, newest first", jl.setbackList?.map((x) => x.m).join(","), "21,19,17,14");
-  eq("a change order the contingency covered", setbackLine(log[0] as never), "$300K, paid from the contingency");
+  eq("a change order the contingency covered", setbackLine(log[0] as never), "$300K, from contingency");
   eq("a delay", setbackLine(log[1] as never), "2 months later");
-  eq("a failed subcontractor", setbackLine(log[2] as never), "$500K: $200K of it added to the budget · 2 months later");
-  eq("a change order past the contingency", setbackLine(log[3] as never), "$250K, added to the budget");
-  eq("a contract let over the estimate", setbackLine({ m: 10, kind: "bid", cost: 805000, overrun: 0 } as never), "$805K, paid from the contingency");
+  eq("a failed subcontractor", setbackLine(log[2] as never), "$500K: $200K added to budget, 2 months later");
+  eq("a change order past the contingency", setbackLine(log[3] as never), "$250K added to budget");
+  eq("a contract let over the estimate", setbackLine({ m: 10, kind: "bid", cost: 805000, overrun: 0 } as never), "$805K, from contingency");
+
+  // a holding, a lease and a firm's job with every field the engine keeps, to write the ones below on
+  const rich = { ...g, cash: 1e9 };
+  let held: any = null;
+  for (const l of rich.listings) { const r = executePurchase(rich, parcels, l.bbl, l.ask, "cash", false, 1); if (!r.err) { held = r.s.holdings[l.bbl]; break; } }
+  const lease0 = Object.values(g.econ.streetRolls).flatMap((r) => r.t).find((t) => t.use === "office")!;
+  const job0 = { use: "multifamily", sf: 4200, floors: 1, deliverM: 40, spec: 0.5, yoc: 9.24, mix: { multifamily: 1 }, firmId: g.rivals[0].id, cost: 614724, spent: 0, equityLeft: 184417,
+    contingency: 34424, debt: 0, commitment: 450433, ratePct: 7.59, lender: "Alden Savings & Trust" };
+  show(g, parcels);
+  const me = firmShort(g);
 
   // A BUILDING SITE IS NOT A CAR PARK: the lot's statement drops the takings once ground breaks, for whoever owns it
-  const lot = lots.map((r) => ({ r, st: lotStatementYr(r, g.econ) })).find((x) => x.st.park > 0);
+  const lot = lots.filter((r) => !(g.cityJobs ?? []).some((j) => j.bbl === r.bbl)).map((r) => ({ r, st: lotStatementYr(r, g.econ) })).find((x) => x.st.park > 0);
   if (!lot) bad("a lot that pays as a car park exists", "none of " + lots.length);
   else {
-    const h = { bbl: lot.r.bbl, tenants: [], condition: "B" } as never;
-    const idle = ownedHoldingNoiYrFromRec(g, lot.r, h);
-    const working = { ...g, developments: { ...g.developments, [lot.r.bbl]: dev } };
-    const onSite = ownedHoldingNoiYrFromRec(working, lot.r, h);
-    eq("the waiting lot books its car park less the carry", Math.round(idle), Math.round(lot.st.park - lot.st.carry));
-    eq("the site books the carry alone", Math.round(onSite), Math.round(-lot.st.carry));
+    const h = { ...held, bbl: lot.r.bbl, tenants: [] } as never;
+    show(g, parcels);
+    const idle = ownedHoldingNoiYr(g, parcels, h);
+    const working = { ...g, developments: { ...g.developments, [lot.r.bbl]: { ...(dev as object), bbl: lot.r.bbl } } };
     eq("the site's statement has no takings", lotStatementYr(lot.r, g.econ, true).park, 0);
     eq("no job, no site", siteAtWork(g, lot.r.bbl), false);
+    show(working, parcels);
+    const onSite = ownedHoldingNoiYr(working, parcels, h);
+    eq("the waiting lot books its car park less the carry", Math.round(idle), Math.round(lot.st.park - lot.st.carry));
+    eq("the site books the carry alone", Math.round(onSite), Math.round(-lot.st.carry));
     eq("the player's job makes a site", siteAtWork(working, lot.r.bbl), true);
-    const firms = (startM: number) => ({ developments: {}, month: 22, cityJobs: [{ bbl: lot.r.bbl, startM }] }) as never;
+    const firms = (startM: number) => { const w = { ...g, month: 22, cityJobs: [{ ...job0, bbl: lot.r.bbl, startM }] }; show(w, parcels); return w; };
     eq("a firm's job makes a site once ground breaks", siteAtWork(firms(20), lot.r.bbl), true);
     eq("a firm's job not yet started does not", siteAtWork(firms(25), lot.r.bbl), false);
   }
@@ -370,12 +361,13 @@ console.log((fails ? "FAIL  " : "PASS  ") + drawn + " of " + schemes + " schemes
       bbl: built.bbl, use: "office", sf: built.bldgArea, floors: built.floors, openedM: 34, cost: 10.6e6, setbacks: 2, appraised: 8e6,
       said: { startM: 10, cost: 10e6, months: 20, study: { rent: { office: 38 }, leaseUpM: 9, cap: 6 }, yours: { noi: 7e5, value: 12e6, yoc: 7, profit: 2e6 } },
     };
-    const lease = (sfT: number, rentPsf: number) => ({ name: "T", use: "office", sector: "tech", credit: "regional", sf: sfT, rentPsf, net: false, startM: 34, endM: 154 });
+    const lease = (sfT: number, rentPsf: number) => ({ ...lease0, name: "T", use: "office", sf: sfT, rentPsf, net: false, startM: 34, endM: 154 });
     const hold = {
-      bbl: built.bbl, tenants: [lease(osf * 0.5, 40), lease(osf * 0.25, 30)], condition: "good", costBasis: 10.6e6, boughtM: 5, deliveredM: 34,
+      ...held, bbl: built.bbl, tenants: [lease(osf * 0.5, 40), lease(osf * 0.25, 30)], condition: "good", costBasis: 10.6e6, boughtM: 5, deliveredM: 34,
       loan: null, mezz: null, hist: [[36, 400, 3000, 1e5], [39, 700, 3500, 3e5], [42, 960, 3667, 6e5], [45, 750, 3667, 6e5]],
     };
     const world = { ...g, month: 46, holdings: { [built.bbl]: hold }, developments: {}, builtRecords: [record] } as never;
+    show(world, parcels);
     eq("the record of the building on a lot", builtRecordOf(world, built.bbl), record);
     eq("no record, no strip", builtRecordOf(g, built.bbl), null);
     const x = saidDid(world, parcels, record as never);
@@ -390,25 +382,31 @@ console.log((fails ? "FAIL  " : "PASS  ") + drawn + " of " + schemes + " schemes
     eq("worth said", x.worth?.said, 12e6); eq("appraised the day it opened", x.worth?.opened, 8e6);
     if (!(x.worth?.today! > 0)) bad("the appraisal the deed carries today", String(x.worth?.today));
     // nothing let, and past the date
-    const empty = saidDid({ ...(world as object), holdings: { [built.bbl]: { ...hold, tenants: [], hist: [] } } } as never, parcels, record as never);
+    const bareW = { ...(world as object), holdings: { [built.bbl]: { ...hold, tenants: [], hist: [] } } } as never;
+    show(bareW, parcels);
+    const empty = saidDid(bareW, parcels, record as never);
     const E2 = saidLines(empty, name);
     eq("nothing let", E2.find((y) => y.k === "Rent, office")?.did, "nothing let yet");
     eq("empty and past the date", [E2.find((y) => y.k === "95% let")?.did, E2.find((y) => y.k === "95% let")?.note, E2.find((y) => y.k === "95% let")?.tone].join(" | "), "0% after 12 months | 3 months past your date | bad");
     // sold: the cost and the time stand, the worth is the price it fetched
-    const soldW = { ...(world as object), month: 52, holdings: {}, propertyLog: { [built.bbl]: [{ m: 50, kind: "trade", party: "A buyer", otherParty: firmShort(g), amount: 11e6 }] } } as never;
+    const soldW = { ...(world as object), month: 52, holdings: {}, propertyLog: { [built.bbl]: [{ m: 50, kind: "trade", party: "A buyer", otherParty: me, amount: 11e6 }] } } as never;
+    show(soldW, parcels);
     const S = saidLines(saidDid(soldW, parcels, record as never), name);
     eq("sold: the pairs", S.map((l) => l.k).join(", "), "Cost, Time to build, Worth");
     eq("sold: the worth is the price", [S[2].said, S[2].did, S[2].note, S[2].tone].join(" | "), "$12.00M | sold for $11.00M | m50 | bad");
     // no study: only what the job itself can answer
     const bare = { ...record, said: { startM: 10, cost: 10e6, months: 20 } };
-    eq("no study: cost and time alone", saidLines(saidDid({ ...(world as object), builtRecords: [bare] } as never, parcels, bare as never), name).map((l) => l.k).join(", "), "Cost, Time to build");
+    const bareSaid = { ...(world as object), builtRecords: [bare] } as never;
+    show(bareSaid, parcels);
+    eq("no study: cost and time alone", saidLines(saidDid(bareSaid, parcels, bare as never), name).map((l) => l.k).join(", "), "Cost, Time to build");
     // THE RECORD ACROSS JOBS (5.3): the building above, still held, and a second one built on budget, early, and sold
     const other = Object.values(parcels).find((r) => r.bbl !== built.bbl && r.class === "office" && r.bldgArea > 20000);
     if (!other) bad("a second building for the record", "none");
     else {
       const second = { bbl: other.bbl, use: "office", sf: other.bldgArea, floors: other.floors, openedM: 40, cost: 5e6, setbacks: 0, appraised: 6e6,
         said: { startM: 20, cost: 5e6, months: 22, study: { rent: { office: 30 }, leaseUpM: 6, cap: 6 }, yours: { noi: 4e5, value: 6e6, yoc: 8, profit: 1e6 } } };
-      const both = { ...(world as object), builtRecords: [record, second], propertyLog: { [other.bbl]: [{ m: 44, kind: "trade", party: "A buyer", otherParty: firmShort(g), amount: 7.2e6 }] } } as never;
+      const both = { ...(world as object), builtRecords: [record, second], propertyLog: { [other.bbl]: [{ m: 44, kind: "trade", party: "A buyer", otherParty: me, amount: 7.2e6 }] } } as never;
+      show(both, parcels);
       const R = builderRecord(both, parcels, name);
       eq("the record lists every building, newest first", R.rows.map((r) => r.x.r.bbl).join(), [other.bbl, built.bbl].join());
       eq("the second is off the books", R.rows[0].x.owned, false);
@@ -431,6 +429,7 @@ console.log((fails ? "FAIL  " : "PASS  ") + drawn + " of " + schemes + " schemes
 // studio draws that plan (not a section) for the product the plan prices.
 {
   const before4 = fails;
+  show(g, parcels);
   let plans = 0, staged = 0;
   const kinds = new Set<string>();
   // every product on every lot size it takes (a sweep, 7% apart), then the town's own lots
@@ -499,24 +498,3 @@ console.log((stepsOk ? "PASS  " : "FAIL  ") + steppedN + " of them stepped (pyra
 if (!stepsOk) fails++;
 process.exit(fails ? 1 : 0);
 `);
-
-// (see test/leasing-page.mjs for why the API and the worker stub)
-const { build } = await import("esbuild");
-try {
-  await build({
-    entryPoints: [ENTRY], bundle: true, format: "esm", platform: "node", jsx: "automatic", logLevel: "warning",
-    alias: { "@": join(APP, "src") }, loader: { ".css": "empty" },
-    external: ["react", "react-dom", "zustand", "maplibre-gl", "three", "pmtiles"],
-    banner: { js: "globalThis.window = globalThis; globalThis.addEventListener ??= () => {}; globalThis.removeEventListener ??= () => {}; globalThis.document = globalThis.document ?? { addEventListener() {}, removeEventListener() {} };" },
-    outfile: OUT,
-    plugins: [{
-      name: "vite-worker-stub",
-      setup(b) {
-        b.onResolve({ filter: /\?worker/ }, (a) => ({ path: a.path, namespace: "worker-stub" }));
-        b.onLoad({ filter: /.*/, namespace: "worker-stub" }, () => ({ contents: "export default class {}", loader: "js" }));
-      },
-    }],
-  });
-} catch { process.exit(1); }
-const run = spawnSync(process.execPath, [OUT], { stdio: "inherit", cwd: APP });
-process.exit(run.status ?? 1);

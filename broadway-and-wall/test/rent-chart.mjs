@@ -33,11 +33,11 @@
 // most of the book is. Band B is symmetric because it is an average of signed
 // paper against the index that claims to be that average — bid dispersion cuts
 // both ways (growth tenants bid over the quote, stale space signs under it).
-import { fixtureEngine } from "./fixture-engine.mjs";
+import { qaEngine } from "./qa-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await fixtureEngine();
+const E = await qaEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
@@ -78,7 +78,7 @@ function run(seed) {
     if (!rec || mine.includes(rec.bbl)) continue;
     const r = E.executePurchase(g, parcels, rec.bbl, 5_000_000, "cash", false, 1);
     if (r.err) continue;
-    g = r.s; g.holdings[rec.bbl].broker = true; mine.push(rec.bbl);
+    g = r.s; g.holdings[rec.bbl].broker = true; E.touched(g); mine.push(rec.bbl);
   }
   if (mine.length < 3) return null;
 
@@ -96,7 +96,7 @@ function run(seed) {
           class: KLASS, mix: { [KLASS]: 1 }, bldgArea: inj,
           floors: Math.max(2, Math.round(inj / Math.max(1, site.lotArea) / 0.7)),
           yearBuilt: 1900 + Math.floor(g.month / 12) } } };
-        E.addStock(g.econ, KLASS, inj);
+        E.addStock(g, KLASS, inj);
       }
     }
     g = E.advanceQuarter(g, parcels, bbls, adjacency);
@@ -133,6 +133,7 @@ function run(seed) {
 }
 
 // ---------------------------------------------------------------------------
+const measured = { normal: 0, glut: 0 };
 for (const seed of SEEDS) {
   const rows = run(seed);
   if (!rows) { fail(`seed ${seed}: could not assemble a book`); continue; }
@@ -147,6 +148,7 @@ for (const seed of SEEDS) {
     const conc = med(sub.map((r) => r.conc)), vac = med(sub.map((r) => r.vac));
     const head = `seed ${seed} ${label}  dial ${conc.toFixed(2)}  vac ${(vac * 100).toFixed(1)}%  ${deals} letters`;
     if (deals < 15 || q.length < 12) { console.log(`SKIP  ${head} — too few deals to measure`); continue; }
+    measured[label.trim()]++;
     const mq = med(q), mn = med(n);
     const inA = mq >= ASK_BAND[0] && mq <= ASK_BAND[1];
     const inB = mn >= NER_BAND[0] && mn <= NER_BAND[1];
@@ -154,6 +156,8 @@ for (const seed of SEEDS) {
     (inB ? pass : fail)(`${head} — B net effective/effective ${mn.toFixed(3)} (band ${NER_BAND.join("..")})`);
   }
 }
+
+for (const [label, n] of Object.entries(measured)) if (!n) fail(`no seed had enough letters to measure the ${label} market`);
 
 console.log(fails ? `\n${fails} failure(s)` : "\nrent chart matches the market");
 process.exit(fails ? 1 : 0);

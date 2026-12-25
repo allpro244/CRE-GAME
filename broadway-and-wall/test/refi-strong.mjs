@@ -31,11 +31,13 @@ const pc = (x) => `${(x * 100).toFixed(0)}%`;
 
 // --- 1. the haircut is a committee's notch, weighted by what is commercial --
 {
-  const t = (sf, rentPsf, credit, endM, sector = "law") => ({ name: "t", use: "office", sector, credit, sf, rentPsf, startM: 0, endM });
-  const office = { bbl: "x", class: "office", bldgArea: 20000, floors: 4, unitsRes: 0, lotArea: 5000 };
-  const flats = { bbl: "y", class: "multifamily", bldgArea: 40000, floors: 6, unitsRes: 40, lotArea: 6000 };
+  const t = (sf, rentPsf, credit, endM, sector = "law") => ({ name: "t", use: "office", sector, credit, sf, rentPsf, net: false, startM: 0, endM });
+  // two of the town's own lots, given the buildings the case is about
+  const lot = (klass, o) => { const r = structuredClone(Object.values(parcels).find((x) => x.class === klass && !x.mix)); return { ...r, ...o }; };
+  const office = lot("office", { bbl: "x", bldgArea: 20000, floors: 4, unitsRes: 0, lotArea: 5000 });
+  const flats = lot("multifamily", { bbl: "y", bldgArea: 40000, floors: 6, unitsRes: 40, lotArea: 6000 });
   const econ = E.newGame(1, parcels).econ;
-  const H = (tenants, extra = {}) => ({ bbl: "x", tenants, occ: 0.95, condition: "standard", boughtM: 0, costBasis: 0, programsDone: {}, ...extra });
+  const H = (tenants, extra = {}) => ({ bbl: "x", tenants, loan: null, cfHistory: [], occ: 0.95, condition: "standard", boughtM: 0, costBasis: 0, programsDone: {}, ...extra });
   const single = E.collateralHaircut(H([t(20000, 40, 2, 130)]), 0, econ, office);
   ok(near(single.mult, 1), `one A tenant on a ten-year lease: no haircut (${single.mult.toFixed(2)}) — a credit-tenant lease is the most financeable income there is`);
   const weakShort = E.collateralHaircut(H([t(20000, 40, 0, 40)]), 0, econ, office);
@@ -108,14 +110,8 @@ const pc = (x) => `${(x * 100).toFixed(0)}%`;
 // --- 3. from the owner's chair: stabilised buildings in an ordinary window ---
 {
   let bad = 0, n = 0; const lines = [];
-  // Five towns, not four: the four sat on exactly the five-building minimum,
-  // so the sample size was a function of where each era opened its asks.
-  // Ten, not five (2026-10-13): street plan 11 re-cut the reference town's
-  // canal side and re-dealt its listings. Most opening tapes on it carry no
-  // stabilised building over $1.5M at all, and the five seeds read four
-  // buildings (all from 12007), none of them mis-sized — the same fault, a
-  // town later. Ten seeds read eight: 4, 1, 1 and 2 from 12007, 20603, 22, 33.
-  for (const seed of [12007, 4242, 11, 550991, 7919, 91117, 20603, 22, 33, 44]) {
+  // Four buildings or so a seed once the market has listed (below): five seeds are four times the minimum.
+  for (const seed of [12007, 4242, 11, 550991, 7919]) {
     let g = E.firstListings(E.newGame(seed, parcels, 400_000_000), parcels, bbls);
     // SHOP ONCE THE MARKET HAS LISTED. The opening tape is now empty or nearly
     // (seeds 12007, 4242, 11: 0, 0 and 3 listings, none a building), the
@@ -123,7 +119,7 @@ const pc = (x) => `${(x * 100).toFixed(0)}%`;
     // those seeds carries 27-57 stabilised buildings over $1.5M. Read off the
     // opening tape this check sampled nothing and failed on n = 0.
     for (let m = 0; m < 6; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
-    const cands = g.listings.map((li) => { const r = E.resolveRec(parcels, g, li.bbl); if (!r || r.class === "land" || !r.bldgArea || li.halfBuilt) return null; const ip = E.inPlace(r, g, li.bbl, li.ask); return { bbl: li.bbl, ask: li.ask, noi: ip.noi, occ: ip.occ, y: ip.noi / li.ask }; })
+    const cands = E.reading(g, () => g.listings.map((li) => { const r = E.resolveRec(parcels, g, li.bbl); if (!r || r.class === "land" || !r.bldgArea || li.halfBuilt) return null; const ip = E.inPlace(r, g, li.bbl, li.ask); return { bbl: li.bbl, ask: li.ask, noi: ip.noi, occ: ip.occ, y: ip.noi / li.ask }; }))
       .filter((x) => x && x.noi > 0 && x.ask > 1.5e6 && x.occ >= 0.85).sort((a, b) => b.y - a.y).slice(0, 5);
     for (const c of cands) { const r = E.executePurchase(g, parcels, c.bbl, c.ask, "cash", false, 1); if (!r.err) g = r.s; }
     for (let q = 0; q < 4; q++) g = E.advanceQuarter(g, parcels, bbls, adjacency);

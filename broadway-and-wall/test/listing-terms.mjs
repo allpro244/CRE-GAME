@@ -20,6 +20,7 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 let bad = 0;
 const ok = (c, msg) => { console.log(`  ${c ? "OK  " : "FAIL"}  ${msg}`); if (!c) bad++; };
 
+const g = E.firstListings(E.newGame(4242, parcels), parcels, bbls);
 console.log("the floor test");
 {
   const at = { sellerId: "x", reason: "voluntary", reserve: 1_234_400, ask: 1_234_400 };
@@ -33,10 +34,9 @@ console.log("the floor test");
 
 console.log("a round that fails at the reserve");
 {
-  const g = E.firstListings(E.newGame(4242, parcels), parcels, bbls);
-  const rec = bbls.map((b) => E.resolveRec(parcels, g, b))
+  const rec = E.reading(g, () => bbls.map((b) => E.resolveRec(parcels, g, b))
     .find((r) => r && r.bldgArea > 8000 && r.class !== "land" && !E.isCivicLand(g, r.bbl) && !g.holdings[r.bbl]
-      && !g.listings.some((l) => l.bbl === r.bbl));
+      && !g.listings.some((l) => l.bbl === r.bbl)));
   const v = E.assetValue(rec, g.econ, E.gradeOf(g, rec));
   // a floor nobody on the street meets: ten times the building
   const reserve = Math.round(10 * v / 1000) * 1000;

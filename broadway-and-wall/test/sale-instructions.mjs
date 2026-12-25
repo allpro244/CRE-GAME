@@ -17,6 +17,9 @@
 //   C. A floor above every offer leaves the building unsold, with no offer
 //      ever on the desk, and the broker's turn-downs on the tape.
 //   D. An accept that would leave the account short is held for the owner.
+//   E. The offer that lands is one its firm can close on: on every town that
+//      has a small office to sell, the first offer can be taken the month it
+//      lands (B asks it of one town).
 //
 // A test that cannot fail is a fake: remove the applySaleInstructions call
 // from tickSales and A and C fail (checked when this was written).
@@ -31,16 +34,18 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 const M = (x) => `$${(x / 1e6).toFixed(3)}M`;
-const clone = (g) => JSON.parse(JSON.stringify(g));
+const clone = (g) => structuredClone(g);
 const offerKeys = (g, bbl) => E.attentionItems(g, parcels)
   .map((a) => a.key).filter((k) => k.startsWith(`offer:${bbl}:`) || k.startsWith(`sale-bids:${bbl}:`));
 
 // One unlevered office bought for cash, then listed quietly a touch under the
 // mark so offers come.
-function setUp(seed, instructions) {
+const bought = new Map();
+function buyOn(seed) {
+  if (bought.has(seed)) return bought.get(seed);
   let g = E.firstListings(E.newGame(seed, parcels, 6_000_000), parcels, bbls);
   for (let m = 0; m < 6; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
-  const li = g.listings.map((l) => ({ l, rec: E.resolveRec(parcels, g, l.bbl) }))
+  const li = E.reading(g, () => g.listings.map((l) => ({ l, rec: E.resolveRec(parcels, g, l.bbl) })))
     .filter((x) => x.rec && x.rec.class === "office" && x.rec.bldgArea > 5000 && x.l.ask < 4_000_000)
     .sort((a, b) => b.l.ask - a.l.ask)[0];
   if (!li) throw new Error("no office on the tape");
@@ -48,7 +53,11 @@ function setUp(seed, instructions) {
   if (r.err) throw new Error(r.err);
   g = r.s;
   for (let m = 0; m < 3; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
-  const bbl = li.l.bbl;
+  bought.set(seed, { g, bbl: li.l.bbl });
+  return bought.get(seed);
+}
+function setUp(seed, instructions) {
+  const { g, bbl } = buyOn(seed);
   const ask = Math.round(E.ownedHoldingValue(g, parcels, g.holdings[bbl]) * 0.92);
   const l = E.listForSale(g, parcels, bbl, ask, "quiet", instructions);
   if (l.err) throw new Error(l.err);
@@ -59,7 +68,8 @@ function setUp(seed, instructions) {
 // it. 4242 alone was the seed until street plan 11 re-dealt the reference
 // town (2026-10-13), after which its sixth-month tape had no office under $4M
 // and the run threw before checking anything.
-const SEED = [4242, 12007, 11, 550991, 7919, 91117, 20603].find((sd) => { try { setUp(sd); return true; } catch { return false; } }) ?? 4242;
+const SEEDS = [4242, 12007, 11, 550991, 7919, 91117, 20603];
+const SEED = SEEDS.find((sd) => { try { setUp(sd); return true; } catch { return false; } }) ?? 4242;
 const HZ = 60;
 console.log("\nSTANDING SALE INSTRUCTIONS — the broker takes the call\n");
 
@@ -148,11 +158,30 @@ if (atOffer) {
   };
   g.holdings[ctl.bbl].sale.instructions = { acceptAtOrAbove: 1 };
   const man = E.acceptSaleOffer(clone(g), parcels, ctl.bbl, false);
-  check(!man.err && man.s.cash < 0, `D: precondition — the manual close would leave cash at ${M(man.s.cash)}`);
+  check(/short/.test(man.err ?? "") && !!man.s.holdings[ctl.bbl], `D: precondition: the owner could not close it by hand either (${man.err ?? "it closed"})`);
   E.applySaleInstructions(g, parcels);
   check(!!g.holdings[ctl.bbl]?.sale?.offer?.held, "D: a short close is held for the owner, not signed by the broker");
   check(g.cash === 0 && !(g.exits ?? []).some((x) => x.bbl === ctl.bbl && x.soldM === g.month), "D: no money moved, no exit");
   check(E.attentionItems(g, parcels).some((a) => a.key.startsWith(`offer:${ctl.bbl}:`)), "D: it is on the owner's desk");
+}
+
+// ---- E: the first offer on the other towns can be taken as it lands
+{
+  let landed = 0;
+  for (const seed of SEEDS.slice(0, 5).filter((x) => x !== SEED)) {
+    let s;
+    try { s = setUp(seed); } catch { continue; }
+    let { g } = s, o = null;
+    for (let m = 0; m < 12 && !o; m++) {
+      g = E.advanceMonth(g, parcels, bbls, adjacency);
+      o = g.holdings[s.bbl]?.sale?.offer ?? null;
+    }
+    if (!o) continue;
+    landed++;
+    const r = E.acceptSaleOffer(g, parcels, s.bbl, false);
+    check(!r.err, `E: seed ${seed}, the ${M(o.price)} offer from ${o.from} (its limit ${M(o.max)}, ask ${M(s.ask)}) can be taken the month it lands (${r.err ?? "ok"})`);
+  }
+  check(landed >= 2, `E: first offers landed on ${landed} other towns`);
 }
 
 console.log(bad ? `\n${bad} FAILED` : "\nall clear");

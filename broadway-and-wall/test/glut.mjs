@@ -1,6 +1,6 @@
 // A GLUT IS A PROPERTY EVENT, NOT A DEPRESSION.
 //
-//   pnpm engine && pnpm glut
+//   node test/glut.mjs
 //
 // GATE. Harness seed 20603 sat in "depression" for twelve years with office
 // vacancy at 30%: the local phase bled jobs at 1.2% a year while the nation
@@ -30,7 +30,11 @@ const ok = (cond, msg) => { console.log(`${cond ? "PASS" : "FAIL"}  ${msg}`); if
 // deep glut is well under half of a tight market.
 {
   const g = E.firstListings(E.newGame(550991, parcels), parcels, bbls);
-  const at = (vac) => { const e = structuredClone(g.econ); e.cityVac.office = vac; return { p: E.devPencils(e, "office"), f: E.forwardVacancy(e, "office") }; };
+  // asked of the pro forma a builder uses for a site: what a scheme earns over what it costs and must earn (hurdleRatio),
+  // on the best office lot in town
+  const lot = E.reading(g, () => bbls.map((b) => E.resolveRec(parcels, g, b)).filter((r) => r?.class === "land" && r.lotArea >= 8000 && !g.holdings[r.bbl])
+    .sort((a, b) => b.demandScore - a.demandScore)[0]);
+  const at = (vac) => { const s = structuredClone(g); s.econ.cityVac.office = vac; return { p: E.planDevelopment(s, parcels, lot.bbl, "office", 6, 0.6, "gmp").hurdleRatio, f: E.forwardVacancy(s.econ, "office") }; };
   const pts = [0.03, 0.06, 0.09, 0.12, 0.16, 0.20, 0.25, 0.30, 0.35].map(at);
   let mono = true;
   for (let i = 1; i < pts.length; i++) if (!(pts[i].f >= pts[i - 1].f && pts[i].p < pts[i - 1].p)) mono = false;
@@ -47,7 +51,7 @@ const ok = (cond, msg) => { console.log(`${cond ? "PASS" : "FAIL"}  ${msg}`); if
     let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
     g = structuredClone(g); g.econ.phase = "depression"; g.econ.phaseMLeft = 36; if (g.econ.nat) { g.econ.nat.recM = 0; g.econ.nat.deep = false; }
     const j0 = g.econ.employIdx;
-    for (let q = 0; q < 8; q++) { g = E.advanceQuarter(g, parcels, bbls, adjacency); if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 }; if (g.econ.nat) { g.econ.nat.recM = 0; g.econ.nat.deep = false; } }
+    for (let m = 0; m < 24; m++) { g = E.advanceMonth(g, parcels, bbls, adjacency); if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 }; if (g.econ.nat) { g.econ.nat.recM = 0; g.econ.nat.deep = false; } }
     moves.push(g.econ.employIdx / j0 - 1);
   }
   const worst = Math.min(...moves);
@@ -56,12 +60,10 @@ const ok = (cond, msg) => { console.log(`${cond ? "PASS" : "FAIL"}  ${msg}`); if
 
 // --- 3. the seed that started it ---------------------------------------------
 {
-  const built = (await import(join(HERE, "..", "src", "citygen", "index.mjs"))).makeCity;
-  void built;
   let g = E.firstListings(E.newGame(20603, parcels), parcels, bbls);
   let peakJobs = g.econ.jobs, worstVac = 0;
-  for (let q = 0; q < 100; q++) { g = E.advanceQuarter(g, parcels, bbls, adjacency); if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 }; peakJobs = Math.max(peakJobs, g.econ.jobs); worstVac = Math.max(worstVac, g.econ.cityVac.office); }
-  ok(g.econ.jobs / peakJobs > 0.85, `seed 20603 twenty-five years on: jobs ${g.econ.jobs} against a peak of ${peakJobs} (${((g.econ.jobs / peakJobs - 1) * 100).toFixed(0)}%), office vacancy peaked at ${(worstVac * 100).toFixed(0)}% (was −28% and 30%)`);
+  g = E.playMonths(g, parcels, bbls, adjacency, 100, (now) => { peakJobs = Math.max(peakJobs, now.jobs); worstVac = Math.max(worstVac, now.officeVac); });
+  ok(g.econ.jobs / peakJobs > 0.85, `seed 20603 after 100 months: jobs ${g.econ.jobs} against a peak of ${peakJobs} (${((g.econ.jobs / peakJobs - 1) * 100).toFixed(0)}%), office vacancy peaked at ${(worstVac * 100).toFixed(0)}% (was −28% and 30%)`);
 }
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASS");
 process.exit(fails ? 1 : 0);

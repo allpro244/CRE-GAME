@@ -880,11 +880,16 @@ fn ticket_on(s: &GameState, r: &Rival, e: f64) -> f64 {
 /// No firm's ticket is over this: the ticket on its cash, its uncalled money and its line at the covenant on all it holds
 /// (workout.rs line_room_with_rows), with nothing committed and no reserve kept. It reads the firm alone, none of its
 /// loans, jobs or bills.
-fn most_ticket(s: &GameState, r: &Rival) -> f64 {
+/// No less than the equity a firm could put in a deal (equity_room), off its own numbers alone: its cash, its covenant's
+/// room and its uncalled money, nothing owed or kept.
+pub(super) fn most_money(s: &GameState, r: &Rival) -> f64 {
     let aum = r.aum.map_or(0.0, |v| v.0);
     let gav = aum + max(0.0, r.cash.0 - r.lineBal.map_or(0.0, |v| v.0));
     let covenant = round(min(mind::mind_of(s, r).ltvMax.0 * max(0.0, aum), T::LOC_LTV * gav));
-    let most = max(0.0, r.cash.0 + max(0.0, covenant - r.debt.0) + deal_callable(s, r));
+    max(0.0, r.cash.0 + max(0.0, covenant - r.debt.0) + deal_callable(s, r))
+}
+fn most_ticket(s: &GameState, r: &Rival) -> f64 {
+    let most = most_money(s, r);
     // (a sum that is no number bounds nothing)
     if most.is_nan() { f64::INFINITY } else { ticket_with(s, r, most) }
 }

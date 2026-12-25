@@ -82,7 +82,7 @@ Ranked by how much a player would feel them. **Confirmed** means both the number
 | Gap | Fixed in |
 |---|---|
 | 1. Most buildings for sale never sell | Not fixed. The owner's choice |
-| 2. Unemployment the nation does not have | Partly, #1992. About 2 points are left |
+| 2. Unemployment the nation does not have | Partly, #1992 and #2013. About 1.9 points are left in small towns and 1.0 in Great City |
 | 3. Missed loan payments every January | #1993 |
 | 4. Offices too cheap to run | Not fixed. The owner's choice |
 | 5. Too many forced sales | Partly. After #1987 to #1994: Great City 7.7% to 6.0% of sales, down on 5 of 6 maps. Small town 13.0% to 14.6%, could be luck |

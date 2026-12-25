@@ -4374,6 +4374,8 @@ export interface Rival {
     taxPaid?: number;
     /** This year's taxable income so far, and the estimated tax paid on it. */
     taxYr?: [number, number];
+    /** The clients of a pension or core account (month/clients.rs): the rest of their money, and what they have asked back. */
+    clients?: { eq: number; other: number; paidIn: number; due: number; back: number };
     distributed?: number;
     failedM?: number;
     /** WHY they stopped existing (2026-10-14). `failedM` is set by five different

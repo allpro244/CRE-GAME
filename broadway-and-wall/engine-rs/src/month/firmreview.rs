@@ -317,6 +317,8 @@ impl Pricer<'_> {
             worth = worth_of(&u);
             if !(worth - land >= 0.0) { return None; }
         }
+        // it signs only for what it would start on the same numbers (breakplans.rs)
+        if !super::breakplans::would_build(worth, super::breakplans::left_alone(s, self.r, site, mk), land) { return None; }
         Some(Priced { use_, floors: ds.floors, plate, spec: tier_spec, kids, u, worth })
     }
 }

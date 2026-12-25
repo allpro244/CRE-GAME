@@ -95,10 +95,6 @@ fn main() {
                     o.top = o.top.max(n.r#priv.as_ref().and_then(|p| p.W).map_or(0.0, |w| w.0));
                     o.offer = n.offers.iter().filter(|x| x.by == NegOfferBy::Buyer).fold(o.offer, |a, x| a.max(x.price.0));
                 }
-                if std::env::var("TRACE").is_ok() { for l in &s.listings { if let Some(o) = open.get(&l.bbl).filter(|o| !o.forced) {
-                    let ns: Vec<String> = s.negs.iter().flat_map(|x| &x.0).filter(|(_, n)| n.bbl == l.bbl && n.via == NegotiationVia::Listing).map(|(_, n)| format!("[{} {:?}/{:?} W{:.0} bid{:.0}@{} said{:.0} Tb{}]", n.buyer.get("id").map_or("", |x| x.as_str().unwrap_or("")), n.state, n.why, n.r#priv.as_ref().and_then(|p| p.W).map_or(0.0, |w| w.0 / 1e3), n.offers.iter().rev().find(|x| x.by == NegOfferBy::Buyer).map_or(0.0, |x| x.price.0 / 1e3), n.offers.iter().rev().find(|x| x.by == NegOfferBy::Buyer).map_or(0.0, |x| x.m.0), n.offers.iter().rev().find(|x| x.by == NegOfferBy::Seller).map_or(0.0, |x| x.price.0 / 1e3), n.r#priv.as_ref().and_then(|p| p.Tb).map_or(0.0, |w| w.0))).collect();
-                    eprintln!("TR {} listed{} m{} exp{} ask{:.0} F{:.0} read{:.0} {} {}", l.bbl, o.listed, m, l.expiresM.0, l.ask.0 / 1e3, v(l.reserve) / 1e3, v(l.read) / 1e3, o.why, ns.join(" "));
-                } } }
                 // the loans written this month on standing buildings, a firm's and a private owner's
                 for (b, l) in s.cityLoans.iter().flat_map(|x| &x.0) {
                     if l.klass != "construction" && l.klass != "land" && l.origValue.0 > 0.0 && loans.insert((b.clone(), l.originM.0.to_bits(), true)) && l.originM.0 == m { ltvs.push(100.0 * l.balance.0 / l.origValue.0); lent += l.balance.0; lent_on += l.origValue.0; }
@@ -132,6 +128,9 @@ fn main() {
             set(&mut row, "monthsToSell", median(std::mem::take(&mut waits)));
             let mean = |x: &[f64]| x.iter().sum::<f64>() / x.len() as f64;
             set(&mut row, "ltvNew", mean(&ltvs)); set(&mut row, "ltvNewDollars", 100.0 * lent / lent_on); set(&mut row, "ltvUnder45", 100.0 * ltvs.iter().filter(|x| **x < 45.0).count() as f64 / ltvs.len() as f64); set(&mut row, "loansNew", ltvs.len() as f64); set(&mut row, "ltvNewPrivate", mean(&priv_ltvs));
+            if let Some(h) = &s.households { for (k, x) in [("theta", h.theta), ("thetaRef", h.thetaRef), ("layoffs", h.flow.layoffs), ("hires", h.flow.hires), ("quits", h.flow.quits), ("vacPosted", h.vacPosted)] { set(&mut row, k, v(x)); }
+                set(&mut row, "vacLeft", h.vacLeft.iter().flatten().map(|x| x.0).sum()); }
+            if let Some(l) = engine_rs::month::economy::register_labour(s) { set(&mut row, "jobless", l.unemployed); set(&mut row, "labour", l.lf); }
             set(&mut row, "psf", median(std::mem::take(&mut psf)));
             set(&mut row, "landPsf", median(std::mem::take(&mut land_psf)));
             let owner: HashMap<&str, usize> = s.rivals.iter().enumerate().filter(|(_, r)| r.failedM.is_none()).flat_map(|(i, r)| r.bbls.iter().map(move |b| (b.as_str(), i))).collect();
@@ -185,8 +184,12 @@ fn main() {
                 let firms: f64 = built_of.values().sum();
                 set(&mut row, "built", built); set(&mut row, "firmBuilt", firms);
                 set(&mut row, "largest", 100.0 * built_of.values().fold(0.0, |a: f64, b| a.max(*b)) / firms.max(1.0));
-                let of = |k: CapitalSource| 100.0 * built_of.iter().filter(|(i, _)| s.rivals[**i].mind.as_ref().is_some_and(|m| m.capital == k)).map(|x| x.1).sum::<f64>() / firms.max(1.0);
-                set(&mut row, "pension", of(CapitalSource::PensionSma)); set(&mut row, "core", of(CapitalSource::CoreOpenEnd));
+                // whose they are, by the kind of money behind the firm, and which kind the largest is
+                let kind = |i: usize| s.rivals[i].mind.as_ref().map_or("none", |m| m.capital.as_str());
+                for (&i, n) in &built_of { *row.entry(format!("own.{}", kind(i))).or_insert(0.0) += 100.0 * n / firms.max(1.0); }
+                let mut top: Vec<(usize, f64)> = built_of.iter().map(|(i, n)| (*i, *n)).collect();
+                top.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+                if let Some((i, _)) = top.first() { set(&mut row, &format!("largestIs.{}", kind(*i)), 100.0); }
             });
             set(&mut row, "firmCashM", s.rivals.iter().filter(|r| r.failedM.is_none()).map(|r| r.cash.0.max(0.0)).sum::<f64>() / 1e6 / price);
             set(&mut row, "firms", s.rivals.iter().filter(|r| r.failedM.is_none() && r.retiredM.is_none()).count() as f64);

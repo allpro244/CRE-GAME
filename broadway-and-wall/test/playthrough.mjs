@@ -5,7 +5,7 @@
 // routing, and the numbers those desks print. Reports throws, NaNs, invariant
 // breaks, quote/close mismatches, and action-contract lies.
 //
-//   pnpm engine && BW_SIZE=hamlet node test/playthrough.mjs
+//   BW_SIZE=hamlet node test/playthrough.mjs
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { permittedUse } from "./permitted-use.mjs";
 import { dirname, join } from "node:path";
@@ -264,10 +264,11 @@ catch (e) { fail(`opening attention: ${e.message}`); }
   const bbl = Object.keys(g.holdings)[0];
   if (bbl) {
     try {
-      const quotes = E.PRODUCTS
-        ? E.PRODUCTS.filter((p) => !p.mezz).map((p) => ({ id: p.id, q: E.refinanceQuote?.(g, parcels, bbl, p.id) }))
-        : [];
-      void quotes;
+      const { quotes, value, payoff } = E.refiQuotes(g, parcels, bbl);
+      if (!quotes.length) fail("the refinancing desk shows no lender");
+      const nans = [];
+      scanNaN({ quotes, value, payoff }, "refi", nans);
+      if (nans.length) fail(`refinancing quotes: ${nans.slice(0, 8).join("; ")}`);
       const r = E.refinance(g, parcels, bbl, "savings", 1);
       if (r.err) note(`refi: ${r.err}`);
       else { g = r.s; pass("refinanced first holding"); }

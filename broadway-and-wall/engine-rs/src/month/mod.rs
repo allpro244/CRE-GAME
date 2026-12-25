@@ -143,6 +143,7 @@ pub mod deadfirm;
 pub mod assetmgmt;
 pub mod streetread;
 pub mod claimjob;
+mod clients;
 pub mod closing;
 pub mod position;
 pub mod pows;

@@ -71,6 +71,7 @@ import { usd, usdExact, sf } from "@/ui/format";
 import { blindBidPrice, parsePriceInput, nicePriceStep } from "@/ui/priceBounds";
 import { openViewOn } from "@/ui/deskView";
 import { beside } from "@/ui/listOrder";
+import { lotPlan, StageTable, useSettled } from "./Stages";
 import { FundChoice, OfferPayer, closeWords } from "@/ui/panels/FundSplit";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
@@ -351,7 +352,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
         /> : <div className="pf-dim" role="status">{ap.pending ? "Loading appraisal" : "Appraised at $0. No asking price."}</div>}
         {priceReady && <PriceTable rec={rec} game={game} built={built} px={px} ap={ap} mktCap={mktCap} noi={ip.noi}
           label={phase.k === "contract" ? "Contract" : blindMode ? "Your bid" : "Your price"} ask={phase.k === "contract" ? null : talks ? talks.theirPrice : listing ? listing.ask : namedMode ? anchor : null} askLabel={talks ? "Seller" : namedMode ? "Owner" : "Asking"} />}
-        {built ? <BuiltTable memo={memo} ip={ip} rec={rec} /> : <LandTable rec={rec} game={game} />}
+        {built ? <BuiltTable memo={memo} ip={ip} rec={rec} /> : <LandTable rec={rec} game={game} parcels={parcels} px={px} />}
         {priceReady && phase.k !== "contract" && <CashTable game={game} parcels={parcels} bbl={bbl} px={px} noi={built ? ip.noi : null} />}
         {!built && <LandComps game={game} parcels={parcels} bbl={bbl} />}
         {built && br && (
@@ -483,19 +484,21 @@ function BuiltTable({ memo, ip, rec }: { memo: ReturnType<typeof readMemo>; ip: 
   );
 }
 
-function LandTable({ rec, game }: { rec: ParcelRecord; game: GameState }) {
+function LandTable({ rec, game, parcels, px }: { rec: ParcelRecord; game: GameState; parcels: ParcelTable; px: number }) {
   useNativeReads();
   const most = maxBuildable(rec);
   // the same land residual the Market's Land table reads (landRead)
   const read = landRead(rec, game.econ);
   const pay = Math.max(0, read.builder) * rec.lotArea;
-  return (
+  const at = useSettled(px), plan = useMemo(() => lotPlan(game, parcels, rec, at), [nativeReadsVersion(), game, parcels, rec, at]);
+  return (<>
     <table className="tb"><tbody>
       <tr><td>Best size</td><td className="n">{most.gsf > 0 ? `${Math.round(most.gsf).toLocaleString()} GSF, ${most.floors} floor${most.floors === 1 ? "" : "s"}` : "None"}</td></tr>
       <tr><td><Gloss term="residual land value">Residual land value</Gloss></td><td className={"n" + (pay <= 0 ? " pf-bad" : "")}><b>{pay > 0 ? usd(pay) : "$0, does not pencil"}</b></td></tr>
       {pay > 0 && read.scheme && <tr><td>Scheme</td><td className="n">{capFirst(schemeLabel(read.scheme.use, read.scheme.floors))}</td></tr>}
     </tbody></table>
-  );
+    {plan && <StageTable p={plan} />}
+  </>);
 }
 
 /** What each way of paying takes from cash and the line, and what is left (afford.ts cashToClose, locDrawFor: cash first, then the line). */

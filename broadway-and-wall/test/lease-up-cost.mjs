@@ -21,6 +21,9 @@ const floors = Math.min(12, E.maxFloorsFor(parcels[land], 0.62, "office"));
 
 function planAt(costIdx, rentMult, ltc) {
   const g = structuredClone(g0);
+  // (a job is priced off what labour and materials cost, `costInputIdx`, and the builders' own index over it, `costIdx`)
+  if (!(g.econ.costInputIdx > 0)) throw new Error("no input cost index to move");
+  g.econ.costInputIdx *= costIdx / g.econ.costIdx;
   g.econ.costIdx = costIdx;
   for (const k of ["office", "retail", "multifamily", "industrial"]) {
     g.econ.rentIdx[k] *= rentMult;

@@ -887,7 +887,8 @@
 .pf-proforma .pf-ways td + td { padding-left: 8px; }
 .pf-proforma .pf-ways td.pf-bad { color: var(--danger); }
 .pf-proforma .pf-sub { color: var(--ink-dim); font-size: 11px; }
-.pf-proforma .pf-table + .pf-head { margin-top: 12px; }
+.pf-proforma .pf-table + .pf-head, .pf-stages + .pf-head { margin-top: 12px; }
+.pf-stages .pf-total td { font-weight: 600; color: var(--text); }
 .pf-proforma .pf-head { font-size: 11px; color: var(--ink-dim); margin-bottom: 2px; }
 
 /* ---------------------------------------------------------------- the story (history) */

@@ -135,6 +135,8 @@ fn run(j: &Job) -> String {
         "parcels_load" => engine_rs::parcels_load(&j.a),
         "adjacency_load" => engine_rs::adjacency_load(&j.a),
         "state_hold" => engine_rs::state_hold(&j.a),
+        "state_open" => engine_rs::state_open(&j.a),
+        "state_deal" => engine_rs::state_deal(&j.a),
         "state_held" if !j.b.is_empty() => engine_rs::month::passed_with_cuts(&j.b).unwrap_or_else(|e| format!("error: {e}")),   // (one that waits: month/mod.rs PASSED)
         "state_held" if j.a == "cuts" => engine_rs::month::held_with_cuts().unwrap_or_else(|e| format!("error: {e}")),
         "state_held" => engine_rs::state_held(),

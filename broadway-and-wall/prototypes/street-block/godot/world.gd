@@ -8060,6 +8060,7 @@ func build(payload: Dictionary) -> void:
 		await breathe("landmarks")
 	ph["landmarks"] = _since(tp); tp = _clock()
 	await _build_props()
+	if not dyn.is_empty(): _props_follow_dyn(dyn.keys())     # (told before the town went up: shell.gd _tell_early)
 	_load_sites()
 	await breathe("sites")
 	ph["props"] = _since(tp); tp = _clock()

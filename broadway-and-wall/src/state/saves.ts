@@ -44,6 +44,14 @@ export interface SaveMeta {
   over?: boolean;
   /** Which game it is a save of, and whether that game allows named saves. */
   seed?: number; ironman?: boolean;
+  /** The town it was played in, and the state's version: enough to offer it, and to cut its town, with the save unread
+   *  (none in a record from before 26 December 2026, or for a save that names no town). */
+  town?: SaveTown;
+}
+export interface SaveTown {
+  v: number; island?: string; seed: number; size?: string; dev?: string; plan?: number; parks?: string; streets?: string;
+  /** It holds lots split or joined in play. */
+  cuts?: boolean;
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -145,7 +153,11 @@ const metaOf = (slot: string, state: GameState, savedAt: number): SaveMeta => ({
   slot, month: state.month, cash: state.cash, savedAt,
   setup: describeGame(state), sandbox: !!state.setup?.sandbox,
   over: !!state.gameOver, seed: state.seed, ironman: isIronman(state),
+  ...(state.citySeed === undefined ? {} : { town: { v: state.v, island: state.cityIsland, seed: state.citySeed >>> 0, size: state.citySize, dev: state.cityDev,
+    plan: state.cityPlan, parks: state.cityParks, streets: state.cityStreets, cuts: hasCuts(state) } }),
 });
+/** Lots split or joined in play: the state's town is not the one its seed cuts. */
+export const hasCuts = (g: GameState | null | undefined): boolean => !!g && (!!g.cutOrder?.length || !!g.splits?.some((sp) => sp.done));
 
 /** What one write cost: `syncMs` it worked on the page's thread (in pieces), `totalMs` until it was on disk. */
 export interface SaveCost { syncMs: number; totalMs: number; }
@@ -198,6 +210,32 @@ export async function loadSave(slot: string): Promise<{ state: GameState; town?:
   } catch {
     return null;
   }
+}
+
+/** What is written with a save beside its game, the game unread: what it keeps of its town. Null: it is not all there. */
+export async function peekSave(slot: string): Promise<{ town?: TownKeep } | null> {
+  try {
+    let rec: { state?: GameState; parts?: number; town?: TownKeep } | undefined, n = 0;
+    await txn([STORE], "readonly", (t) => {
+      const store = t.objectStore(STORE), a = store.get(slot), b = store.count(partsOf(slot));
+      a.onsuccess = () => { rec = a.result as typeof rec; };
+      b.onsuccess = () => { n = b.result; };
+    });
+    return rec && (rec.parts === undefined ? rec.state : rec.parts > 0 && n === rec.parts) ? { town: rec.town } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The list's record of a save, with the town it is of. One from before records had it is made again from the save itself. */
+export async function saveRecord(slot: string): Promise<SaveMeta | null> {
+  const m = (await listSaves()).find((x) => x.slot === slot);
+  if (!m || m.town) return m ?? null;
+  const read = await loadSave(slot);
+  if (!read) return null;
+  const now = metaOf(slot, read.state, m.savedAt);
+  await txn([META], "readwrite", (t) => { t.objectStore(META).put(now, slot); }).catch(() => {});
+  return now;
 }
 
 /**

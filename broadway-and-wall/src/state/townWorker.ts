@@ -14,11 +14,9 @@
  * structured copy is dealing the same market. See state/townClient.ts.
  */
 import { makeCity, setManhattanPlat, type GeneratedCity } from "@/citygen/index.mjs";
-import { normalizeParcels } from "@/shared/parcels";
 import type { GameState } from "@/shared/engineTypes";
 import type { GameSetup } from "@/shared/engineTypes";
-import type { Adjacency, ParcelTable } from "@/data/types";
-import { lotPrints } from "@/state/townKeep";
+import { finishTown } from "@/state/townKeep";
 
 export type TownRequest = {
   island: string; seed: number; size: string; dev: string; plan?: number;
@@ -39,11 +37,7 @@ export type TownReply = { built?: GeneratedCity; game?: GameState; err?: string 
 export function cutTown(r: TownRequest): { built: GeneratedCity; game?: GameState } {
   const built = makeCity(r.island, r.seed, { size: r.size, density: r.dev, planV: r.plan, parks: r.parks, streets: r.streets, maths: r.maths });
   if (r.maths) built.mathsDiffs = r.maths;
-  // Any record the pipeline still files as "mixed" becomes its dominant use
-  // plus an explicit mix, once, at the door. In place: built.parcels is the table.
-  normalizeParcels(built.parcels as ParcelTable);
-  built.lotPrints = lotPrints(built.parcels as ParcelTable, built.adjacency as Adjacency);
-  return { built };
+  return { built: finishTown(built) };
 }
 
 // only when loaded as a worker: the page imports cutTown from here too

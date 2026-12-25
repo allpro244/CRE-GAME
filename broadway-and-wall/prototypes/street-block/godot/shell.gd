@@ -1257,6 +1257,18 @@ func _hold(msg: String, m: Dictionary) -> void:
 	held.append([msg, m])
 
 
+# WHAT THE GAME HAS CHANGED, TOLD BEFORE THE BLOCKS GO UP, where the page has said it by then (a save: it comes with the
+# town). Told once the town stood, every block with a new building in it was built a second time: after thirty years
+# that is all of them. (Heard again with the rest once it stands, when it changes nothing: tools/city-hash.gd.)
+func _tell_early() -> void:
+	for x in held:
+		var m: Dictionary = x[1]
+		match str(m.t):
+			"finishes": rising.set_finishes(m.get("items", []))
+			"dyn": rising.set_dyn(m.get("items", []), str(m.get("of", "")))
+	rising.set_shop_vacancy(vacancy_items)
+
+
 func _raise_city(payload: Dictionary) -> void:
 	var tc := Time.get_ticks_usec()
 	raising = page_phase != "playing"
@@ -1337,7 +1349,7 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	rising.slice_ms = slice
 	if slice > 0.0: rising.process_mode = Node.PROCESS_MODE_DISABLED   # nothing of the town runs before it stands
 	add_child(rising)
-	rising.before_cells = func(): rising.set_shop_vacancy(vacancy_items)
+	rising.before_cells = _tell_early
 	await rising.build(payload)
 	world = rising
 	world.cells_stand.connect(_blocks_stand)

@@ -1169,27 +1169,23 @@ if (typeof window !== "undefined")
 
 /**
  * A SAVE RESUMED BY THE NATIVE ENGINE (TS_RETIRE_PLAN.md step 2b, the load path): save.ts prepareSaveForResume on
- * engine-rs (actions/creation.rs, creation/load.rs load_save), the saved state held and read once. Rust answers a
- * save of this version; an older one (or anything Rust refuses) answers `why`, and the caller migrates it in
- * TypeScript. The lane holds nothing after (the next action holds the state the store keeps).
+ * engine-rs (actions/creation.rs open_save, creation/load.rs load_save), which goes on holding the state it answers: a
+ * save's whole text crosses once each way. It comes back as a month does, its big fields read when something asks.
  */
 export async function nativeResume(raw: GameState, call: NativeCall, lane: NativeLane):
   Promise<{ v: { ok: true; state: GameState } | { ok: false; reason: string } } | { why: string }> {
   try {
-    // (a month begun meanwhile puts its own state on the lane, and the read below would hand that campaign back)
-    let mine: number;
-    do {
-      lane.setHeld(null);
-      mine = lane.revision();
-      const h = await call("state_hold", JSON.stringify(raw, replacer));
-      if (h) return { why: `hold: ${h.slice(0, 60)}` };
-    } while (lane.revision() !== mine);
-    const got = await call("iface_call", "prepareSaveForResume", "[]", 0, true);
+    const text = JSON.stringify(raw, replacer);
+    lane.setHeld(null);
+    const mine = lane.revision(), got = await call("state_open", text);
+    if (got.startsWith("refused: ")) return { v: { ok: false, reason: got.slice(9) } };
     if (got.startsWith("error: ")) return { why: `rust: ${got.slice(7, 60)}` };
-    const r = parseEngineJson(got.split("\u0001")[1]) as { ok: true; state: GameState } | { ok: false; reason: string };
-    if (r.ok) landed(r.state);
-    return { v: r };
+    const state = decodeNativeState(got);
+    // (unless a month begun meanwhile has put its own state on the lane)
+    if (lane.revision() === mine) lane.setHeld(state);
+    return { v: { ok: true, state } };
   } catch (e) {
+    lane.setHeld(null);
     return { why: `native: ${String((e as Error)?.message ?? e).slice(0, 60)}` };
-  } finally { lane.setHeld(null); }
+  }
 }

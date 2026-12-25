@@ -1,0 +1,237 @@
+# Does the town react to big events as a real one does? (2026-12-25)
+
+Findings only, nothing in the engine was changed. Measured on commit `b2f7e2c`, all of it.
+
+**Verdict:** rents, empty space and prices answer new buildings, dear money and lost tenants in the right direction, and mostly in the right order. Three things are missing. **A recession hardly leaves the job market**: it takes a little off flats' rents, and nothing off prices, loans or sales. **Trouble never turns into sales.** And **new people get almost no new homes**.
+
+## The faults, worst first
+
+"Town 6" is seed 6. The command is `hit <seed> <event>`, set up under "Run one yourself". Figures are against the same town left alone. "yr 2" is the average of the second year after the event.
+
+| # | Fault | Mark | One town that shows it | All ten small towns, and Great City | Fixed in |
+|---|---|---|---|---|---|
+| 1 | A recession raises unemployment and little else. Prices, sales, new loans, late loans and bankruptcies do not answer | **No reaction** | `hit 6 demand-recession`: unemployment +3.5 points in yr 2, flats' values -0.6%, late loans +0.1 points | Unemployment +3.1 points in yr 2 (10 of 10). None of that list is outside chance in yrs 1 to 3. What does answer: flats' rent -3.8% in yr 3, shops 1.3 points emptier, fewer sheds started. Great City the same, except shops' values, -4.8% in yr 2 | |
+| 2 | Forced sales fall when loans dry up or rates jump, while the owners in trouble pile up on the market unsold | **Wrong way** | `hit 10 capital-credit-crunch`: 17 fewer forced sales in yr 1, distressed listings +31, +62, +88% | Forced sales in the first 3 years: 245 in a crunch, 196 with rates up, 326 left alone. Great City yr 1: 27 and 15 fewer a city | |
+| 3 | Sales hardly fall in a credit crunch, and fall too little when rates jump | **Too weak** | `hit 10 capital-credit-crunch`: sales -20, +26, -3% in yrs 1, 2, 3, with new loans down 35 to 53% | Crunch -3, -10, +3% (chance). Rates up -20, -25%. Real: -51% in 2023, -72% by value in 2008 | |
+| 4 | When many people arrive, almost no flats are built for them | **Too weak** | `hit 2 demand-arrivals-30`: people +27% in yr 3, flats +0.2% after ten years | People +28% in yr 3, flats +0.7% after ten years. Great City +30% and +1.0% | |
+| 5 | Rates held low: buyers' yields keep falling after the ten-year rate has turned and gone far above, so prices run away | **Wrong way** | `hit 1 capital-rates-down300`: in yrs 8 to 10 the ten-year is 13.4 points higher, the office cap rate 8.8 lower | Yrs 8 to 10: ten-year +4.9 points, cap rates -3.8 to -6.2 (10 of 10), land 18 times. Great City +9.0, -2.3 to -4.0, land 10 times | |
+| 6 | Apartment rents do not follow inflation | **No reaction** | `hit 1 capital-rates-down300`: prices +116%, flats' rent -10% in yrs 8 to 10 | Prices +58%, flats' rent +6%, offices, shops and sheds +40 to +53%. Great City +82% and +13% | |
+| 7 | Apartment rents rise in a slump | **Wrong way** | `hit 7 capital-rates-up300`: unemployment +12 points and flats' rent +17% in yrs 4 and 5 | Yrs 8 to 10: unemployment +13 points, consumer prices -8%, flats' rent +12%. Great City +14 points, +7% | |
+| 8 | Dear money costs far too many jobs | **Too strong** | `hit 7 capital-rates-up300`: unemployment +8.3 points in yr 3 | Nation +8.9 points in yr 3. Lifted after 2 years it still reaches +8.3, then is gone by yr 6. Real: about 1.5 to 5 points for a 3 point rise | |
+| 9 | Work comes back within months after a big employer leaves, and no other jobs go with it | **Too fast** | `hit 2 demand-employers-3pct`: jobs -1.4% in yr 1, -0.2% in yr 2 | 3% of jobs leave. Jobs -2.6% at month 2, -1.1% at month 9, -0.8% in yr 2. Real: the loss is still growing 4 years on. Great City back in a year | |
+| 10 | Newcomers stay out of work for years | **Too strong** | `hit 2 demand-arrivals-30`: unemployment +9.4 points in yr 2, +4.3 in yrs 8 to 10 | +9.1 points in yr 2, +4.4 in yrs 4 and 5. Real: no rise from a 7% jump in workers in Miami | |
+| 11 | Foreign money hardly reaches a Great City | **Too weak** | `HORIZON_M=120 node tools/shocks.mjs --size giant --seeds 3 --only capital-foreign-wave --out /tmp/gc`: no fund arrives in 3 years | Funds that came in 3 years: 4, 1 and 0. Small towns got theirs, and prices rose | |
+| 12 | Dearer building lowers what standing buildings are worth | **Wrong way** | `hit 1 cost-construction-up40`: offices -4.9, -17.9, -16.6% in yrs 1, 2, 3 | Offices -7, -11, -12%, flats -5.5, -5.7%. Great City offices -7%, flats -5% and back by yr 4 | |
+| 13 | A glut of offices empties the buildings first and lowers rents last | **Too slow** | `hit 6 supply-office-up25`: rent -5% in yr 2 with 10 points more empty, -31% in yrs 6 and 7 with the glut gone | Vacancy +13 points in yr 1, +0.1 in yrs 6 and 7. Rent -5 in yr 2, -19% in yrs 6 and 7. Great City the same (-31%) | |
+| 14 | A glut of flats fills up too soon | **Too fast** | `hit 7 supply-multifamily-up25`: +14.8 points empty in yr 1, +6.1 in yr 2, none in yr 3 | +16, +6.9, +0.3 points, with 1% more people. Great City +17, +11, +4 | |
+| 15 | Your own buildings' values move once a year, in January, when the street's have already moved | **Too slow, player only** | `hit 2 capital-rates-up300-believed --player`: your flats -4% in yr 1, the street's -19% | 4 towns, two buildings of each class. Six months after rates jump: yours 0%, the street's -15%. The same size by yrs 2 to 3 | |
+
+What the player meets most: 1, 2 and 3. A bad year is only a headline, and a buyer who saved up for one finds little to buy.
+
+## Why, where it could be seen
+
+- **1.** Followed month by month in town 1 (`demand-recession`). Lenders' easiness stays at 0.96 to 0.97 of normal, the most they lend stays at 89%, and what buyers expect rents to do does not move. The code that sets prices and bids reads neither unemployment nor how careful lenders are: only `buying.rs` reads `creditIdx`, which did not move. The recession also cuts interest rates, which holds prices up.
+- **5.** Not traced. Suspected: buyers pay for the growth just seen, more than for the rate they borrow at. Your own flats in the low rate test earned 48% less, were worth 312% more, and lenders lent 43 to 62 points less of their value.
+- **6.** Suspected, not proved: flats' rents follow the town's own pay, and town pay lags the nation's. In town 1 after six years, consumer prices were 20% higher, the nation's pay 36% and the town's 8%.
+- **15.** Known: `LENDER_APPRAISAL_PLAN.md`, rows A and B. `apprV` in `playerloans.rs` is January's figure.
+- The rest were not traced.
+
+## Each event: what should happen, and what does
+
+In the order it should happen. "Real" gives a source number; without one it is what usually happens and not a sourced figure. "Now" is the ten small towns. Great City is named where it differs.
+
+### Rates up 3 points
+
+Run three ways: held ten years, held and believed by the bond market, and lifted after two years. The last is the fair test of fading.
+
+| In order | Real | Game | Mark |
+|---|---|---|---|
+| Ten-year rate | Moves little at first on the policy rate alone (1) | +0.8, +2.2 points | Right |
+| Sales | -51% in 2023 (2) | -20, -25%, then +71% in yr 3 once lifted | Too weak |
+| Cap rates | +0.4 to +0.8 for each point on the ten-year (3) | About +0.8 for each point | Right, top of the range |
+| Prices | Offices -16%, flats -8% in 2023 (2) | -14 to -21% in yr 2, back by yrs 6 and 7 once lifted | Right |
+| New building | Falls | -33, -72%, and above normal by yr 4 once lifted | Right |
+| Loans made | Fall | -8, -23, -32% held | Right |
+| Late loans | Rise after a year or two | +0.3 to +1.3 points | Right way, small |
+| Forced sales | Rise | 3.9 fewer a town in yr 1 | Wrong way |
+| Bankruptcies | Rise | +1.5 to +6.4 a town over ten years, held | Right way |
+| Jobs | Unemployment +0.5 to +1.6 for each point (4) | +2.8 for each point by yr 3 | Too strong |
+| Rents | Offices down after a year or two, flats slower | Offices down, flats up | Flats wrong way |
+
+### Rates down 3 points
+
+Rates were near the floor in some towns, so the cut that landed is 2.8 points on average.
+
+| In order | Real | Game | Mark |
+|---|---|---|---|
+| Cap rates | Follow the ten-year down, and up again (3) | Down 5 to 6 points and stay down when the ten-year climbs | Wrong way after yr 5 |
+| Prices | Rise, then give it back | For 2 years: +11 to +18% in yr 2, then sheds and shops 7 to 10% below by yrs 6 and 7 | Right. Held: runaway |
+| Sales | Rise | +28% in yr 1 | Right |
+| New building | Rises after a year | Great City +66% in yr 2, four times as much in yr 3 | Right |
+| Jobs | Up, then a hangover | -2.6 points of unemployment in yr 3, then +2.6 in yrs 6 and 7 | Right |
+| Bankruptcies | Fall, then rise after the boom | +4.8 to +6.9 a town late | Right |
+| Rents | Follow prices in the shops | All but flats | Flats no reaction |
+
+### A recession (18 months of weak spending and hiring)
+
+| In order | Real | Game | Mark |
+|---|---|---|---|
+| Jobs | First to go | Unemployment +1.3, +3.1 points, back in yr 3 | Right |
+| Sales | -72% by value in 2008 (5) | +2, -2% | No reaction |
+| Loans made | Fall | -2, 0% | No reaction |
+| Vacancy | Offices 12.5 to 17.6% in 3 years (6) | Offices +0.2 in yr 2, shops +1.3, flats +0.9 points | Offices no reaction, the rest weak |
+| Office rents | -6% in 2 years (6) | No fall outside chance | No reaction |
+| Flats' rents | Fall a little | -1.4, -3.8, -3.7% from yr 2 | Right |
+| Prices | -43% in 2 years, crunch included (7) | Offices +6%, flats -2% in yr 2: chance | No reaction |
+| Late loans | To 8.8% in 2010 (8) | -0.1 points | No reaction |
+| Forced sales | From 4% to about 20% of sales in a year (9) | 329 against 326 | No reaction |
+| New building | Falls | -10, -25%: chance. Sheds alone -40 to -53% | Weak |
+
+2007 to 2009 was a recession and a credit crunch together, so it is the upper end. A mild recession alone would move prices less. It would not leave sales and late loans still.
+
+### A credit crunch (lenders lend half as much for three years)
+
+| In order | Real | Game | Mark |
+|---|---|---|---|
+| Loans made | Construction loans shrank by $64B in 1990 to 1992 (10) | -30, -36, -39%, back in yr 4 | Right |
+| Sales | Fall hard (5, 10) | -3, -10, +3% | Too weak |
+| New building | "Plummeted" (10) | -45, -70% | Right |
+| Prices | Fall (10) | Flats and sheds -10%, shops -11%, offices -1 to -3% | Right, offices weak |
+| Late loans, bankruptcies | Rise | +0.8 points, +2.2 a town | Right |
+| Forced sales | Rise (9) | 245 against 326 | Wrong way |
+| Fades | When lending returns | By yrs 4 and 5 | Right |
+
+### A big employer leaves (offices with 3% of all jobs)
+
+| In order | Real | Game | Mark |
+|---|---|---|---|
+| Jobs | The region loses more than the plant did: 35% of the loss is other firms, 4 years on (11) | -2.6% at month 2, half back by month 9 | Too fast, no spread |
+| Office vacancy | Jumps and stays | +5.5, +2.9, +3.2, +1.6 points | Right |
+| Office rents | Fall after | -6, -7, -7, -11% | Right |
+| Office prices | Fall | -28, -23, -22, -23, then -7% | Right |
+| Flats | A little emptier, rents softer | +0.5 points, rent -1.9 to -3.5% | Right |
+| People | Some leave | -0.5% | Right way, small |
+| Loans, sales, building | Small | None outside chance | Cannot say |
+
+Great City: +2.9 points of empty offices and -15% in yr 1, gone in yr 2.
+
+### A wave of new offices (25% more at once)
+
+| In order | Real | Game | Mark |
+|---|---|---|---|
+| Vacancy | Jumps, and takes about ten years in Houston (12) | +13, +9, +8, +4, then gone in 6 years | A little fast |
+| Rents | Fall while the space is empty | Lowest in yrs 6 and 7, when it is let | Too slow |
+| Prices | Fall with rents | -11% in yr 1, lowest (-19%) in yrs 4 and 5 | Right |
+| New offices | Stop for years (12) | Hardly any are ever built: known | Cannot say |
+| Other buildings | Hardly notice | Same | Right |
+
+### A wave of new flats (25% more at once)
+
+| In order | Real | Game | Mark |
+|---|---|---|---|
+| Vacancy | Austin about 5 to 10 or 14%, still high years on (13) | +16, +6.9, +0.3 points | Too fast |
+| Rents | Austin -17 to -22% from the top (13) | -4, -18, -24, -22, -15% | Right |
+| Prices | Fall with rents | -11, -23, -27, -23, -14% | Right |
+| New building | Austin starts -27% (13) | -51, -79, -53, -66% | Right, for a larger wave |
+
+The renters come from across the water, not from new people.
+
+### Building costs up 40%
+
+| In order | Real | Game | Mark |
+|---|---|---|---|
+| New building | Fewer starts. Materials rose 41% in 2020 to 2022 (14) | -80, -78, -73% | Right |
+| Land | Falls | -20 to -55% | Right |
+| Standing buildings | Hold, or rise later as less is built | Offices -7, -11, -12% | Wrong way |
+| Rents | Rise after years | Flats +9% in yrs 8 to 10 | Right |
+| Builders | Some fail | 28% fewer firms by yr 6. Great City: 1 or 2 more fail | Right |
+
+### Property tax doubled
+
+| In order | Real | Game | Mark |
+|---|---|---|---|
+| Prices | Fall where the owner pays, hardly where tenants do (15) | Flats -12, -14, -12%, offices -11% in yr 1, shops and sheds none | Right |
+| Land | Falls | -6 to -9% | Right |
+| Rents | Rise slowly as less is built | Flats +5 to +7% in yrs 6 to 10 | Right |
+| Bankruptcies | A few more | +3.3 a town, late | Right |
+| Sales, loans, jobs | Small | None outside chance | Right |
+
+### Foreign money (10% of what firms own, over three years)
+
+| In order | Real | Game | Mark |
+|---|---|---|---|
+| Sales | Rise first | +54, +30% | Right |
+| Prices | About 2% for each point of share, for homes in Britain (16) | +3 to +8%, cap rates -0.3 to -0.8 points | Right |
+| Rents | Do not move | Same | Right |
+| Ends | When the money goes home | Offices +29% in yrs 8 to 10 | Set by the test: the funds stay. Part is luck |
+
+Great City: see fault 11.
+
+### Fast growth (30% more people in two years)
+
+| In order | Real | Game | Mark |
+|---|---|---|---|
+| Jobs | Follow the people. Unemployment did not rise in Miami in 1980 (17) | Jobs +12, +20%, but unemployment +4 to +9 points for three years | Too strong |
+| Flats' rents | About +1% for each 1% more people (18) | +0.1, +3.4, +9.1, +17% for 21 to 28% more people | Too slow, too weak |
+| Flats' vacancy | Falls hard | -0.7 to -1.2 points | Too weak |
+| New flats | Rise for years | +0.7% in ten years | Too weak |
+| Shops | Rents rise | +34% in yrs 4 and 5 | Right |
+| Prices, land | Rise | Flats +25%, land +62 to +78% | Right |
+
+## Reactions that never fade, vanish at once, or reach only one side
+
+- **Never fade:** nothing that was lifted. A crunch is over by yr 5, a rate rise by yr 7. Held rates, dear building and high tax cannot fade, since the test holds them. Low rates held for ten years do not settle at all: they run away (fault 5).
+- **Undo themselves within months:** the jobs a big employer takes (fault 9).
+- **Only the player:** the January value (fault 15).
+- **Only competitors:** none found. In 4 towns each event reached the player's loans, rates, tax and buildings at about the street's size. In a crunch, lenders offered the player 35 to 40 points of value less, and came back after three years.
+
+## What could be luck
+
+- Ten small towns. I call an effect real when nearly all of them moved the same way and further than in two tests that change nothing. Offices' prices in a crunch and flats' rents with rates up (fault 7) do not pass that. The two empty tests alone move office values by up to 9%, land 11%, starts 21% and listings 10%.
+- **Three Great Cities prove nothing on their own.** They are used only to say whether they agree. Faults 9 and 11 lean on them most.
+- One town is not proof. The town in each row was picked because it shows the fault clearly.
+- Fault 7: 8 of 10 towns, and town 1 goes the other way. Fault 13: rent is down in all of the ten at some point, but the lowest year differs.
+- Fault 3 in a crunch is a finding of "nothing seen". A fall under about 10% could hide in the noise.
+- The rate tests that hold for ten years are harsher than anything real. Faults 5, 6 and 7 come from them, and would be smaller in a normal game.
+- "Real" is mostly one episode in one country. Sources marked [S] were seen only as a search extract.
+
+## Not counted, not tested
+
+- Low opening rents, high sale prices and offices hardly ever being built are known. They are not counted here.
+- No Manhattan map. The player test was 4 small towns, with cash purchases, and nobody made decisions.
+- Main has moved on. #2020 (competitors' loans are tested while they run) and #2024 (owners list at what buyers would pay) may already change faults 2 and 3.
+
+## Run one yourself
+
+Needs the engine of `b2f7e2c` to give these exact figures. On today's engine the same commands show whether a fault is still there.
+
+```bash
+cd broadway-and-wall
+hit() { local n=$1 e=$2; shift 2; HORIZON_M=120 node tools/shocks.mjs --size town --seeds $n --quiet "$@" --out /tmp/hit-$e-$n --only $e && node tools/shock-paths.mjs /tmp/hit-$e-$n; }
+hit 6 demand-recession
+```
+
+- All ten towns with the noise: `--seeds 1,2,3,4,5,6,7,8,9,10 --only <event>,placebo-noise,placebo-lender`. Then `node tools/shock-paths.mjs <folder>`, and `--by-seed val.office,u` for each town. A star marks what is outside chance.
+- Great City: `--size giant --seeds 1,2,3`.
+- Every event ran 120 months after a 120 month opening. 180 small town runs, 54 Great City runs and 64 with a player. None failed, and every pair was identical until the event.
+
+## Sources
+
+1. [Policy surprises and long rates](https://www.nber.org/papers/w25127.pdf) [S]
+2. MSCI on 2023: [sales](https://dallasnews.com/business/real-estate/2024/01/24/dallas-leads-us-in-commercial-property-sales-in-face-of-big-declines), [prices](https://www.bisnow.com/national/news/capital-markets/msci-capital-markets-2023-pricing-steady-sales-down-122567) [S]
+3. [CBRE on cap rates and the ten-year](https://www.globest.com/2024/10/14/cap-rates-adjust-as-the-10-year-treasury-yield-fluctuates) [S]
+4. [Coibion 2012](https://www.aeaweb.org/articles?id=10.1257/mac.4.2.1), [Romer and Romer 2023](https://www.nber.org/system/files/working_papers/w31170/w31170.pdf) [S]
+5. [Counselors of Real Estate on 2008 sales](https://cre.org/real-estate-issues/emerging-from-the-rubble) [S]
+6. Reis on offices: [vacancy](https://calculatedriskblog.com/2010/04/reis-us-office-vacancy-rate-highest.html), [rents](https://www.calculatedriskblog.com/2011/01/reis-office-vacancy-rate-steady-in-q4.html) [S]
+7. [Moody's prices, November 2009](https://calculatedriskblog.com/2009/11/moodys-cre-prices-off-43-from-peak.html) [S]
+8. [Fed, late commercial property loans](https://fred.stlouisfed.org/data/DRCRELEXFACBS) [S]
+9. [Moody's on distressed sales](https://calculatedriskblog.com/2010/04/moodys-cre-prices-decline-26-in.html) [S]
+10. 1990 to 1992: [FDIC](https://www.fdic.gov/system/files/2024-08/137_165.pdf), [Boston Fed](https://www.bostonfed.org/-/media/Documents/conference/36/conf36.pdf). They differ on how much was the crunch [S]
+11. [Gathmann, Helm and Schönberg on mass layoffs in Germany](https://econpapers.repec.org/RePEc:oup:jeurec:v:18:y:2020:i:1:p:427-468.) [S]
+12. Texas offices in the 1980s: [MIT](https://dspace.mit.edu/bitstream/1721.1/76014/2/21113772-MIT.pdf), [Dallas Fed](https://www.dallasfed.org/~/media/documents/research/swe/2005/swe0502a.pdf) [S]
+13. Austin: [rents](https://www.yahoo.com/news/austin-rents-tumble-22-peak-130017907.html), [vacancy](https://teamprice.com/articles/austin-rent-drops-nearly-20-as-vacancy-rises-sharply), [starts](https://www.northmarq.com/sites/default/files/docs/NMMarketInsights-Q22026-Austin.pdf) [S]
+14. [CBRE on building costs, 2022](https://www.cbre.com/insights/books/2022-us-construction-cost-trends/02-construction-activity) [S]
+15. [Rolheiser, MIT, on who pays office property tax](https://cre.mit.edu/?p=16972) [S]
+16. [Sá on foreign buyers and home prices](https://cepr.org/article/effect-foreign-investors-local-housing-markets-evidence-uk) [S]
+17. [Card on the Mariel boatlift](https://davidcard.berkeley.edu/papers/mariel.pdf) [S]
+18. [Saiz on arrivals and rents](https://repec.iza.org/dp2189.pdf) [S]

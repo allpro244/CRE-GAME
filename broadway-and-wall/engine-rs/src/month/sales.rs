@@ -98,6 +98,20 @@ pub fn opening_on_listing(ask: f64, walk: f64, rho_f: f64) -> f64 {
     crate::jsnum::min(ask, super::negotiation::posted_opening(walk, crate::jsnum::min(ask, rho_f), super::tables::VALUATION_SD))
 }
 
+/// What a buyer spends to put an offer in writing: a lawyer's flat fee for a letter of intent, $680 on average
+/// (ContractsCounsel, https://www.contractscounsel.com/b/letter-of-intent-cost, read 2026-12-25; its other pages say $550
+/// to $980).
+const OFFER_COST: f64 = 680.0;
+/// Whether an offer is worth writing: what the firm would gain at that price, by the chance the seller takes it (the firm's
+/// own read of the seller's lowest price), against what the letter costs. A firm with $51,000 to spend bid $36,000 for a
+/// building asking $2.35M, and stood as the best offer.
+fn worth_writing(walk: f64, px: f64, ask: f64, rhat: f64, sigma: f64) -> bool {
+    if px >= ask { return true; }
+    if !(px > 0.0) { return false; }
+    let p = if sigma > 0.0 { super::mind::norm_cdf((crate::fmath::log(px) - crate::fmath::log(rhat)) / sigma) } else if px >= rhat { 1.0 } else { 0.0 };
+    p * (walk - px) >= OFFER_COST
+}
+
 /// actions.ts quietOffer: each firm in the room answers your ask on its own line; the best answer from a firm
 /// whose number you have not let go is the offer, pushed to the cover's number when both take the ask.
 pub fn quiet_offer(s: &GameState, lp: &LandPx, classes: &[&str], rec: &ParcelRecord, sale: &HoldingSale, room: &[StreetBid]) -> Option<QuietOffer> {
@@ -120,7 +134,7 @@ pub fn quiet_offer(s: &GameState, lp: &LandPx, classes: &[&str], rec: &ParcelRec
             rivals: if rivals > 0.0 { Some(rivals) } else { None }, seller: Some((rhat, sigma)), alt: None, fin: false, line: None };
         let (kind, price, _, _) = N::buyer_answer(&bk, t, ask, false);
         let px = match kind { "accept" => ask, "counter" => price, _ => 0.0 };
-        if px > 0.0 { answers.push(Ans { b: b.clone(), b0: bk.b0, t0, px, takes: kind == "accept" }); }
+        if worth_writing(b.walk, px, ask, rhat, sigma) { answers.push(Ans { b: b.clone(), b0: bk.b0, t0, px, takes: kind == "accept" }); }
     }
     let id_of = |a: &Ans| s.rivals[a.b.ri].id.clone();
     super::firmops::js_sort_by(&mut answers, |x, y| {
@@ -413,9 +427,10 @@ pub fn run_call_for_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mu
         let mk = super::land::market_of(&s.econ);
         let lp = LandPx::new(&s.econ, mk.as_ref());
         for b in room.iter().take(6) {
-            let opening = opening_on_listing(sale.ask.0, b.walk, own_read_on_listing(s, &lp, &rec, sale.ask.0, &s.rivals[b.ri]));
+            let read = own_read_on_listing(s, &lp, &rec, sale.ask.0, &s.rivals[b.ri]);
+            let opening = opening_on_listing(sale.ask.0, b.walk, read);
             let price = crate::jsnum::min(b.bid, if b.walk >= floor && opening < floor { floor } else { opening });
-            if !(price > 0.0) { continue; }
+            if !worth_writing(b.walk, price, sale.ask.0, crate::jsnum::min(sale.ask.0, read), T::VALUATION_SD) { continue; }
             let credibility = crate::jsnum::max(0.2, crate::jsnum::min(0.97, 1.0 - b.w * (price / crate::jsnum::max(1.0, b.afford))));
             let r = &s.rivals[b.ri];
             bids.push(Bid { name: r.name.clone(), firmId: Some(r.id.clone()), price: crate::state::JsNum(price), credibility: crate::state::JsNum(credibility),

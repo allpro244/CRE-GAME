@@ -416,6 +416,7 @@ html.ui-next .map-root { left: var(--rail-w); top: var(--hud-h); }
 .fund-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; align-items: start; margin: 16px 0; }
 .fund-cols > div { display: flex; flex-direction: column; gap: 16px; }
 .fund-raise { max-width: 560px; }
+.fund-raise .tb + .tb { margin-top: 16px; }
 @media (max-width: 1100px) { .fund-cols { grid-template-columns: 1fr; } }
 .fund-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
 .fund-acts .btn-row { margin-top: 6px; }

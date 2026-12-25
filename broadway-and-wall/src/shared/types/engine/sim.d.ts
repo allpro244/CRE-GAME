@@ -270,6 +270,8 @@ export type AttentionItem = {
      * read like a broker's call.
      */
     critical?: boolean;
+    /** What it costs, $, for a list that adds several up (parts past due). */
+    cost?: number;
 };
 export declare function attentionItems(s: GameState, parcels?: ParcelTable | null): AttentionItem[];
 /**

@@ -45,6 +45,8 @@ export interface Evidence {
     label: string;
     /** A broken guarantee or the like: fades over 20 years, and keeps the firm Toxic while it lives. */
     misconduct?: boolean;
+    /** The building of yours it is about, where you still hold it. */
+    bbl?: string;
 }
 /**
  * THE OUTCOME TABLE (§3.4): investors' actual IRR against the pitch, and their

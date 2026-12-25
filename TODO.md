@@ -123,10 +123,11 @@ Engine needs, found from the screens:
 
 ## Doing now: lot development
 - [x] Test: sell lots to homebuilders end to end. Engine test `test/homebuild.mjs` passes on seeds 2, 3, 5: builders sign takedowns, build and sell the houses, and the ledger reconciles.
-- [ ] Pro forma before you start: cost and time for each stage (permits/rezoning, streets, lot sales) plus the total.
-- [ ] Stage timeline while it runs: each stage's length, how far along it is, and months left.
-- [ ] Rename "rezoning" to "Apply for permits", and show its timeline when buying a lot.
-- [ ] Platted lots show in the portfolio as one neighborhood (lots, sold, value), not one holding per lot.
+Checked 2026-12-25: the engine no longer has rezoning, permits, platted lots or sales to homebuilders. These rows were built for what it does have, a new building on a lot.
+- [x] Pro forma before you start: the Build desk's Pro forma opens with a table by stage (land, construction, lease-up), the length, end date and cost of each, and the total (`file/Stages.tsx`).
+- [x] Stage timeline while it runs: the job page shows months built of the total and months left, and its Schedule marks when it should be 95% leased on your study.
+- [x] The same stage table when buying a lot, for the best building it takes, at your price. There is no permit or rezoning step in the game to rename.
+- [x] Platted lots as one neighborhood: no longer applies, nothing plats land.
 
 ## New property file desks (2026-12-03, ui-revamp/DESKS_CONCEPT.md, DESKS_CHECKLIST.md)
 - Done: leasing and operations (the old Rent roll & ops) sit behind the answers on the page. Next, one small PR each: debt, selling, build and site (the showpiece), history.

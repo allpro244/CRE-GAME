@@ -191,7 +191,7 @@ pub(super) fn gaps_struck(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Opt
     let found = super::lanes::read(s, lp, recs, due.len(), GAPS_A_LANE, |lp, recs, k| {
         let x = due[k];
         let rec = recs(&x.bbl)?;
-        let (grade, q) = (mark::asset_grade(r, &rec), mark::deed_cond_idx(s, r, &rec).to_bits());
+        let (grade, q) = (mark::asset_grade(s, r, &rec), mark::deed_cond_idx(s, r, &rec).to_bits());
         let strike = || { let a = mark::mark_asset(s, lp, r, &rec, true); (grade, q, a.v, a.noi) };
         let a = kept.get(&x.bbl).copied().filter(|a| a.0 == grade && a.1 == q).unwrap_or_else(strike);
         debug_assert_eq!((a.2.to_bits(), a.3.to_bits()), { let b = strike(); (b.2.to_bits(), b.3.to_bits()) });

@@ -53,7 +53,6 @@ const HAND = {
   "lenders:depositApy": { args: ["part:nat.policy", "json"] },
   "lenders:lenderHealth": { args: ["json", "part:creditIdx,nat.creditNat"] },
   "debt:payOffDue": { args: ["json", "json", "part:indexRate,shortIndex"] },
-  "debt:prepayPenalty": { args: ["json", "json", "part:indexRate,shortIndex"] },
   "dev:classBuildCostPsf": { args: ["part:costIdx", "json"] },
   "dev:takeoutRead": { args: ["part:indexRate", "json", "json"] },
   "value:grossTaxYr": { args: ["rec", "holding", "part:taxMult,m"] },

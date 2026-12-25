@@ -8,6 +8,15 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] None of this has been seen in the Windows app, nor two versions of its web view compared.
 - [ ] Five places in the engine call Rust's own `.exp()`, which is the system's library, not `fmath::exp`: `lenders.rs` (3), `firmentry.rs` `lp.psf` line, `rivals_open.rs`. Two PCs could round them apart, and so play different months. Not proved.
 
+## What broke when the 24 December changes met (2026-12-25, FINDINGS_NEW_BREAKAGES.md)
+- [x] All 17 findings: 1 in #2003, 2 to 17 in #2006.
+- [ ] The fund page offers one size, set by what investors would back: a $117M firm was offered $1.26B, needed $50M in cash and could raise nothing. It also says the credit line cannot be used, while cash drawn from it counts.
+- [ ] Old saves only: a building whose land was sold before #1982 keeps its full value until January.
+- [ ] A loan test is warned of on the leases as signed. A tenant who leaves without saying so first is not in it, so a figure six months out or more has been 68% low to 14% high.
+- [ ] The folded "Parts past due at 5 buildings" row gives no total cost.
+- [ ] A loan failing its limits whose first test is over a year off is no longer listed near its limit, with nothing in its place.
+- [ ] None of these screens has been seen in the Windows app, only in a cloud browser on the native engine.
+
 ## The late game (2026-12-24, FINDINGS_LATE_GAME.md)
 Engine needs, found from the screens:
 - [x] Buying a whole firm with a loan on each building stopped at the first loan refused. No refusal came up again in 2,300 closings on the engine of #1986 (the test town, seeds 12007 and 4242 to year 20, and a saved game over a range of prices). If one does, that building takes the next lender's loan, or closes in cash (#1988).

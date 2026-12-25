@@ -93,8 +93,10 @@ fn filtered_band_read_out(list: &[Comp], idx: f64, rent_filt: &mut Option<JsMap<
     let mut out = vec![None; NB];
     if !(idx > 0.0) { return out; }
     let filt = rent_filt.get_or_insert_with(JsMap::new);
-    if filt.get(k).is_none() { filt.set(k, EconRentFiltEntry { P: JsNum(tb::RENT_Q), bP: None, lP: None }); }
+    if filt.get(k).is_none() { filt.set(k, EconRentFiltEntry { P: JsNum(tb::RENT_Q), bP: None, lP: None, rgF: None, rgE: None, rgP: None, rgC: None }); }
     let st = filt.get_mut(k).unwrap();
+    // (a renewal's usual gap to a new lease, as the index reads it: econ.rs filtered_read_out)
+    let gap = st.rgE.map_or(0.0, |x| x.0);
     let slot = if lp { &mut st.lP } else { &mut st.bP };
     let mut bp = nums(slot.get_or_insert_with(|| vec![JsNum(tb::RENT_Q); NB]));
     let mut rv = 1e-4;
@@ -107,11 +109,10 @@ fn filtered_band_read_out(list: &[Comp], idx: f64, rent_filt: &mut Option<JsMap<
         let v = at_or(&bp, b, tb::RENT_Q) + tb::RENT_Q;
         put(&mut bp, b, v);
         let hit = |c: &&Comp| key(c) == Some(b as f64) && c.m.0 == m;
-        let mut obs: Vec<&Comp> = list.iter().filter(|c| hit(c) && !c.r.is_some_and(|r| truthy(r.0))).collect();
-        if obs.is_empty() { obs = list.iter().filter(hit).collect(); }
+        let obs: Vec<&Comp> = list.iter().filter(hit).collect();
         if obs.is_empty() || !(at(prev, b) > 0.0) { continue; }
         let n = obs.len() as f64;
-        let y = obs.iter().fold(0.0, |a, c| a + log(max(1e-9, c.nb.0) / idx) - off(c)) / n;
+        let y = obs.iter().fold(0.0, |a, c| a + log(max(1e-9, c.nb.0) / idx) - off(c) - if c.r.is_some_and(|r| truthy(r.0)) { gap } else { 0.0 }) / n;
         let kk = bp[b] / (bp[b] + rv / n);
         bp[b] = (1.0 - kk) * bp[b];
         let p0 = prev[b];

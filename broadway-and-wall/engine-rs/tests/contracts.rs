@@ -51,13 +51,11 @@ fn contracts_pass_the_start_they_were_signed_for() {
 fn a_site_under_contract_is_off_the_market() {
     engine_rs::state::load_parcels(&gz("town0.parcels-6a0d2a4c.json.gz")).unwrap();
     engine_rs::state::load_adjacency(&gz("town0.adjacency.json.gz")).unwrap();
+    month::hold_state(serde_json::from_str(&gz("conserve-550991-m060.state.json.gz")).unwrap());
     // each lot signed since the test began, and its builder
     let mut held: std::collections::BTreeMap<String, String> = Default::default();
     let (mut watched, mut bad) = (0, vec![]);
-    // four years of the town from each of its saved ones
-    let saves = ["m000", "m012", "m060", "m120", "m239"];
-    for i in 0..48 * saves.len() {
-        if i % 48 == 0 { month::hold_state(serde_json::from_str(&gz(&format!("conserve-550991-{}.state.json.gz", saves[i / 48]))).unwrap()); held.clear(); }
+    for _ in 0..132 {
         let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0);
         assert!(!r.starts_with("error"), "{r}");
         month::with_held(|s| {

@@ -207,7 +207,7 @@ pub fn forecast_lambda(r: &Rival, k: &str) -> f64 {
 /// plans.ts growthBelief.
 pub fn growth_belief(s: &GameState, r: &Rival, m: &FirmMind, k: &str, loc_g: f64) -> f64 {
     let e = &s.econ;
-    let cls = e.growthExp.as_ref().and_then(|g| g.get(k)).map_or(0.0, |v| v.0);
+    let cls = dealview::class_growth(e, k);
     let mut b = cls + loc_g;
     if m.outlook.extrapolation.0 != 0.0 {
         let (g, dev) = super::beliefs::belief_of(s, Some(&r.id), k);

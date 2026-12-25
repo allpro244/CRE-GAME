@@ -1134,6 +1134,10 @@ pub struct Econ {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub rateAimTo: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub rateAimM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub m: Option<JsNum>,
+    /// How much more than usual investors ask to hold property, in points (month/dealview.rs tick_risk_ask).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub riskAsk: Option<JsNum>,
+    /// What company bonds have asked over the ten-year, a ten-year average, in points (the same place).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub bondsUsual: Option<JsNum>,
     pub creditIdx: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub creditIdxMean: Option<JsNum>,
     pub employIdx: JsNum,

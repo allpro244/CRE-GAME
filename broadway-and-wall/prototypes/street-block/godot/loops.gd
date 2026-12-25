@@ -48,12 +48,17 @@ var back := PackedFloat32Array()     # per lane: how much further back than its 
 var part := PackedByteArray()        # per lane: the half of the green it has, 1 or 2; 0: all of it
 var _out: Array = []                 # one result per loop (filled on a worker thread)
 var _seed := 1
+var _plan = null                     # street_plan.gd: where the plazas and medians are
 var share := 0.36                    # cars, as a share of one every 17 to 42 m of lane by the demand (flow.gd sets it)
 
 
 func plan(g, dem: PackedFloat32Array, sd: int) -> void:
 	G = g
 	demand = dem
+	var town = G.get_parent().get_parent() if G.get_parent() else null
+	if town != null and "streets" in town and town.streets != null:
+		_plan = town.streets.plan
+		_plan.file_medians()
 	_seed = sd
 	var t0 := Time.get_ticks_msec()
 	_lanes()
@@ -1024,6 +1029,7 @@ func _drive_loop(li: int) -> Dictionary:
 		var q := pts[seg].lerp(pts[(seg + 1) % pts.size()], clampf((s - cum[seg]) / maxf(cum[seg + 1] - cum[seg], 0.001), 0.0, 1.0))
 		path[t * 2] = q.x; path[t * 2 + 1] = q.y
 		vl[t] = minf(lim[seg], lim[(seg + 1) % pts.size()])
+	if _plan != null: _keep_off(path, nt)
 	for t in 3:                          # (the start again past the end: the shader reads on)
 		path[(nt + t) * 2] = path[t * 2]; path[(nt + t) * 2 + 1] = path[t * 2 + 1]
 	# slow in time for each bend
@@ -1358,6 +1364,35 @@ func _run(line: PackedFloat32Array, grp: PackedFloat32Array, green: PackedFloat3
 		if log == null and goal - x < 0.02:
 			break
 	return [xs, t - t_h if goal - x < 0.02 else INF]
+
+
+# Where a car on this path would have a corner over a plaza or a median, the path gives way, a hand's breadth at a time and evenly over
+# 8 m each way: a turn that cuts a corner, a lane that shifts over beside a median's end.
+func _keep_off(path: PackedFloat32Array, nt: int) -> void:
+	for round4 in 6:
+		var push := {}
+		for t in nt:
+			var a := posmod(t - 1, nt) * 2; var b := (t + 1) % nt * 2
+			var from := Vector2(path[a], path[a + 1]); var to := Vector2(path[b], path[b + 1])
+			var d := (to - from).normalized()
+			var c := (from + to) * 0.5
+			var r := Vector2(d.y, -d.x)
+			var hit := [false, false]
+			for s in 2:
+				for along: float in [-2.5, -1.25, 0.0, 1.25, 2.5]:
+					if _plan.island(c + d * along + r * (0.98 if s == 1 else -0.98)):
+						hit[s] = true
+						break
+			if hit[0] != hit[1]: push[t] = r * (0.2 if hit[0] else -0.2)
+		if push.is_empty(): return
+		var move := {}
+		for t: int in push:
+			for k in range(-4, 5):
+				var m: Vector2 = push[t] * (0.5 + 0.5 * cos(k * PI / 5.0))
+				var i := posmod(t + k, nt)
+				if not move.has(i) or move[i].length_squared() < m.length_squared(): move[i] = m
+		for i: int in move:
+			path[i * 2] += move[i].x; path[i * 2 + 1] += move[i].y
 
 
 # a lap as the car a cycle behind sees it

@@ -550,12 +550,15 @@ func _kerbs(P: Dictionary) -> void:
 						if side > 0.5 and dd < best and dd < KERB_M:
 							best = dd; bk = it[3]
 			# (a plaza between here and the kerb: the road ends where it begins)
-			var gap := 3.0
-			while best < INF and gap < best:
-				if st.plan.in_plaza(m + right * gap):
-					best = gap
-					bk = ""
-				gap += 0.5
+			# (looked at all along it: one can reach in at an end only, and cars drove over its corner there. It is the road's edge
+			# where no kerb was found, too)
+			for u: float in [0.1, 0.3, 0.5, 0.7, 0.9]:
+				var gap := 3.0
+				while gap < (best if best < INF else 8.0):
+					if st.plan.in_plaza(pa.lerp(pb, u) + right * gap):
+						best = gap
+						bk = ""
+					gap += 0.5
 			if best < INF:
 				e_road[e * 2 + fwd] = best
 				e_med[e * 2 + fwd] = st.median_side(pa, pb, right)
@@ -620,6 +623,11 @@ func _read_parked() -> void:
 					var x: Transform3D = it[0]
 					var fwd := x.basis * Vector3(0, 0, -1)
 					_parked.append([Vector2(x.origin.x, -x.origin.z), Vector2(fwd.x, -fwd.z).normalized(), bb.size.z * 0.5, bb.size.x * 0.5 - 0.1, "parked", null, 0, false])
+			# (and those that park here once the town gets this far: edge_roads.gd)
+			for it in w.streets.edge.cars():
+				if it[0] == kind:
+					var fwd: Vector3 = it[1].basis * Vector3(0, 0, -1)
+					_parked.append([Vector2(it[1].origin.x, -it[1].origin.z), Vector2(fwd.x, -fwd.z).normalized(), bb.size.z * 0.5, bb.size.x * 0.5 - 0.1, "parked", null, 0, false])
 
 
 	e_park.resize(e_a.size() * 2)

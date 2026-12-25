@@ -13,7 +13,7 @@
 //
 // Two players. One is idle: nobody has closed with him, so he may never be rung, but a call that does come must not
 // come early. The other buys what is for sale and keeps it. Brokers ring buyers they have closed deals with
-// (month/brokercalls.rs), so over these towns and years somebody must ring him, or the phone is dead.
+// (month/brokercalls.rs), so the rule that a call must come inside seven years, in four towns of five, is asked of him.
 //
 //   node test/brokercall.mjs
 import { harnessEngine } from "./rs-engine.mjs";
@@ -26,7 +26,7 @@ const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
 
 const FLOOR = 24;      // the ruling: no call before the second anniversary
-const YEARS = Number(process.env.YEARS ?? 10), SEEDS = [11, 22, 33, 44, 55, 66, 77, 88];
+const YEARS = Number(process.env.YEARS ?? 7), SEEDS = [11, 22, 33, 44, 55, 66, 77, 88];
 
 /** The months a broker rang one player in. */
 function calls(seed, buys) {
@@ -50,13 +50,14 @@ function calls(seed, buys) {
 }
 
 const idle = [], buyer = [];
+let rung = 0;
 for (const seed of SEEDS) {
   const a = calls(seed, false), b = calls(seed, true);
-  idle.push(...a.rang); buyer.push(...b.rang);
+  idle.push(...a.rang); buyer.push(...b.rang); rung += b.rang.length > 0;
   console.log(`seed ${String(seed).padStart(2)}: idle rung ${a.rang.length} times (months ${a.rang.join(", ") || "none"}); a buyer of ${b.held} buildings ${b.rang.length} (months ${b.rang.join(", ") || "none"})`);
 }
 const fails = [], early = [...idle, ...buyer].filter((m) => m < FLOOR);
 if (early.length) fails.push(`${early.length} calls before month ${FLOOR} (earliest ${Math.min(...early)})`);
-if (!buyer.length) fails.push(`nobody rang a player who buys and holds, in ${SEEDS.length} towns over ${YEARS} years: the phone is dead`);
+if (rung < SEEDS.length * 0.8) fails.push(`a broker rang a player who buys and holds in only ${rung} of ${SEEDS.length} towns inside ${YEARS} years: the phone is dead`);
 if (fails.length) { console.log("\nFAIL: " + fails.join("; ")); process.exit(1); }
 console.log(`\nPASS: no call before month ${FLOOR}, and the phone rings for a player who buys: ${buyer.length} calls (${idle.length} to the idle one).`);

@@ -26,6 +26,8 @@ const count = new Map(), stopped = new Map();
 let prior = new Set(E.attentionItems(g).map((x) => x.key));
 let interruptedMonths = 0;
 let maxFresh = 0;
+// what waits on the list and stops nothing (attention.rs OPPORTUNITY_KEYS): things for sale and openings, not decisions due
+const OPPORTUNITIES = new Set(["watch", "portfolio-bid", "broker", "early-look", "talks", "note", "private-ask", "street-book", "take-private", "auction", "private-borrow", "reo"]);
 const category = (key) => key.split(":")[0];
 
 for (let m = 0; m < HZ && !g.gameOver; m++) {
@@ -37,7 +39,7 @@ for (let m = 0; m < HZ && !g.gameOver; m++) {
   const now = E.attentionItems(g);
   const fresh = now.filter((x) => !prior.has(x.key));
   if (stop) { interruptedMonths++; stopped.set(category(stop.key), (stopped.get(category(stop.key)) ?? 0) + 1); }
-  maxFresh = Math.max(maxFresh, fresh.length);
+  maxFresh = Math.max(maxFresh, fresh.filter((x) => !x.soft && !OPPORTUNITIES.has(category(x.key))).length);
   for (const x of fresh) count.set(category(x.key), (count.get(category(x.key)) ?? 0) + 1);
 
   // A principal who answers the desk every month. These are real decisions,
@@ -56,7 +58,7 @@ for (let m = 0; m < HZ && !g.gameOver; m++) {
 const share = interruptedMonths / Math.max(1, Math.min(HZ, g.month));
 console.log(`\nINTERRUPTION LOAD — ${Object.keys(g.holdings).length} buildings, ${g.month} months`);
 console.log(`  months the clock stopped: ${interruptedMonths} (${(share * 100).toFixed(1)}%)`);
-console.log(`  most simultaneous new items: ${maxFresh}`);
+console.log(`  most new decisions in one month: ${maxFresh}`);
 for (const [k, n] of [...count.entries()].sort((a, b) => b[1] - a[1])) {
   console.log(`  ${k.padEnd(18)} ${n}`);
 }

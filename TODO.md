@@ -262,12 +262,11 @@ The failing tests and the ones that sat out are repaired and run in the nightly 
 - [ ] The Build desk and the appraisal are 5.5% apart on one new building ($6.94M and $7.31M): the appraisal charges far less for letting it. `node test/delivery-networth.mjs`
 - [ ] A competitor's deal never draws on the town's shared investor pool in six years: its own investors cover every one. `node test/jv-pool.mjs`
 - [ ] Competitors run on private money open no more in debt than landlords who do not trade (40.4% and 40.6% over four towns), where that money borrows 50% to 80%. `node test/ownership.mjs`
-- [ ] The life company quotes too few buildings: 1.4% of 357 on the market, against a floor of 2%. `node test/advance.mjs`
 - [ ] Two listed REITs of 29 open with no plan on their card (seed 12007: Prosper Ridge Group, Exchange Place Properties). `node test/firm-mind.mjs`
 - [ ] Buildings you inherit pay two months of rent before the game starts ($3,142 booked to years -2 and -1, seed 73303). `YEARS=20 node test/setup.mjs`
-- [ ] The town deals other firms than the new game screen's table says: 3 REITs for 2, 6 private operators for 7. `node test/town-mix.mjs`
 - [ ] A low offer for a firm that is mostly cash answers "480 Granby St could not be transferred (Enter a positive purchase price.)" instead of a refusal, and the firm does not remember it (3 firms of 34, seed 12007 month 36: offer under the cash the firm holds). `offer_take_private` in `takeprivate.rs` closes before it refuses. No test holds this.
 - [ ] Refusing to join lots can say "would leave 1 properties".
+- [ ] About 60 harnesses in `test/` sit in no suite and were not part of this repair. Of 24 tried, 10 pass (buildout, capital-plan-cash, holder-events, holder-floor, lease-outlook, rival-loans, rival-smart, sale-keeps-listing, station, vacant-lease), 4 fail with the cause not looked into (covenant, demise, firm-record, households) and 10 run past 400 seconds (brokercall, economy, industrial-exit, late-densify, playthrough, rate-stress, rent-anchor, rent-chart, supply-answers, vac-tape). Put each in a suite or delete it.
 
 ## Checks still open (2026-12-21)
 - [ ] A firm's scheme is priced twice: the review that commits it (`dev_scheme`, `firmreview.rs`) and the test on the day it breaks ground (`firm_hurdle`, `breakplans.rs`). Run on the same day, they disagree on about 38% of schemes (1,584 read, 4 towns), so firms commit to work they then drop. Make them one valuation.

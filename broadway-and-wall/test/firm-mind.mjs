@@ -241,6 +241,8 @@ console.log("\nPHASE 5 — NEW MECHANICS\n");
       // a payment the building and the firm cannot meet — so the coupon is not
       // fundable and the file is not pulled back from the steps (the house rule)
       h0.loan.monthlyPmt = 25_000_000;
+      // and four of them missed: what is past due on the loan is what curing it costs (playerworkout.rs refresh_cure_amount)
+      h0.loan.arrearsMs = 4; h0.loan.pastDue = 4 * h0.loan.monthlyPmt;
       // the first foreclosure sales settle in month 31 (auction.ts FIRST_SALE_M), the August after a July
       while (g.month % 12 !== 5 || g.month < 29) g.month++;
       w.saleM = g.month + 1; w.decideM = w.saleM;

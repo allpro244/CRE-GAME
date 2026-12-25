@@ -167,7 +167,8 @@ check(!E.FIRM_KINDS.some((k) => !seats[k] && Object.values(dealt).includes(k)), 
 // ---- the setup page (step 2b PR5): actions/opening.rs table reads the measured table; a rank is one more than the firms with a bigger stake
 const range = (...a) => { const t = E.competitorOpeningTable(...a); return { ...t, rankOf: (cash) => 1 + t.rankBy.filter((x) => x > cash).length }; };
 console.log("\nthe setup page:");
-const SZ = { hamlet: 6, town: 15, city: 29, metro: 55, giant: 90 };
+// the counts as measured (tools/town-mix.mjs --write), which each size's own check below holds to the count's formula
+const SZ = Object.fromEntries(Object.keys(SIZES).map((k) => [k, OPENING[k].fields.standard.firms]));
 for (const [sz, n] of Object.entries(SZ)) {
   const cr = range(sz), rich = range(sz, "standard", "vhigh");
   const sum = cr.mix.reduce((a, m) => a + m.pct, 0), seatsOf = cr.mix.reduce((a, m) => a + m.seats, 0);

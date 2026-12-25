@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "73d90173be2ace15",
+  "fnv": "44b7dfccb7395591",
   "month": 1,
   "cash": 2505701,
-  "why": "#2002: a rival's new loan takes in the mortgage already on its lot, and private flats count at their tenants' rent"
+  "why": "#2008: a firm that builds prices a lot as if it starts now"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b698c0f217fc7d11",
+  "fnv": "3ced4f1c868f0ff7",
   "month": 13,
   "cash": 1856760.0278334427,
-  "why": "#2002: a rival's new loan takes in the mortgage already on its lot, and private flats count at their tenants' rent"
+  "why": "#2008: a firm that builds prices a lot as if it starts now"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "137b4c32ddacb992",
+  "fnv": "7f4a1e914b87b9e9",
   "month": 61,
   "cash": 1978057.8807033922,
-  "why": "#1997: the equity a builder's other sites still need comes before it buys another"
+  "why": "#2008: a firm that builds prices a lot as if it starts now"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "bb937bde39b7af7f",
+  "fnv": "1b6d12bd93511e7a",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2002: a rival's new loan takes in the mortgage already on its lot, and private flats count at their tenants' rent"
+  "why": "#2008: a firm that builds prices a lot as if it starts now"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "11097ac97528577a",
+  "fnv": "6012226cccd888b7",
   "month": 240,
   "cash": 137929.68396876563,
-  "why": "#2002: a rival's new loan takes in the mortgage already on its lot, and private flats count at their tenants' rent"
+  "why": "#2008: a firm that builds prices a lot as if it starts now"
  }
 }

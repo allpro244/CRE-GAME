@@ -1368,7 +1368,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let f = l.reserve.map_or(a0 * 0.8, |v| v.0);
                 let (rho, t0) = (a0 * 0.93, l.listedM.0);
                 let te = if i % 5 == 3 { f64::INFINITY } else { l.expiresM.0 };
-                let book = N::SellerBook { a0, t0, t_end: te, f, rho };
+                let book = N::SellerBook { a0, t0, t_end: te, f, rho, wait: None };
                 let bids: Vec<N::StandingBid> = live.iter().enumerate().map(|(k, r)| {
                     let price = crate::jsnum::round(a0 * (0.7 + 0.08 * k as f64 + 0.01 * (i % 7) as f64));
                     N::StandingBid {

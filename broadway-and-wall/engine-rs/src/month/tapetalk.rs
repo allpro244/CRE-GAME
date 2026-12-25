@@ -117,6 +117,10 @@ pub fn ask_on_plan(li: &mut Listing, month: f64, read: f64, from: f64) {
     li.read = Some(JsNum(round(read)));
     li.ask = JsNum(N::ask_at(max(first, last), last, li.listedM.0, max(li.listedM.0, li.expiresM.0 - 1.0), month));
 }
+/// What holding out is worth to a seller on its plan, in `month`; None for a seller without one.
+pub fn holds_out_for(li: &Listing, building: bool, month: f64) -> Option<f64> {
+    sells_on_plan(li, building).then(|| N::holding_out(listing_reserve(li), li.read.map_or(li.ask.0, |v| v.0), li.expiresM.0 - 1.0 - month))
+}
 /// The price the seller comes down to by its last month: the end of its plan, or its own read where it has none.
 pub fn comes_down_to(li: &Listing, building: bool) -> f64 {
     let read = li.read.map_or(li.ask.0, |v| v.0);

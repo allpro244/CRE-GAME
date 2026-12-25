@@ -602,7 +602,7 @@ fn weigh(s: &GameState, rm: &Room, out: &HashSet<String>, talks: Vec<String>, yo
         N::StandingBid { id: x.0.clone(), price: x.1, p_fail: Some(x.2), deposit: Some(round(x.1 * T::PSA_DEPOSIT_PCT)),
             counter: Some(min(said.unwrap_or(f64::INFINITY), N::tick_up(max(ask, li_w)))), line: Some((max(n.A0.0, li_w), n.t0.0)), ..Default::default() }
     }).collect();
-    let (moves, expired) = N::seller_answer(&N::SellerBook { a0: ask, t0: li.listedM.0, t_end: rm.t_end, f: rm.f, rho: TT::comes_down_to(li, rm.building) }, t, &bids);
+    let (moves, expired) = N::seller_answer(&N::SellerBook { a0: ask, t0: li.listedM.0, t_end: rm.t_end, f: rm.f, rho: TT::comes_down_to(li, rm.building), wait: TT::holds_out_for(li, rm.building, t) }, t, &bids);
     (Answer { moves, expired, talks: raw.into_iter().map(|x| x.0).collect() }, ls)
 }
 /// seller_review's write: the seller's floor, walk-away price and target, on each firm's talk.
@@ -883,7 +883,8 @@ fn answer_tape(s: &mut GameState, p: &P, rooms: &Rooms, mut drop: HashSet<String
         if sold.contains_key(bbl) || signed.contains(bbl) || met.contains(bbl) || s.talks.as_ref().is_some_and(|x| x.get(bbl).is_some()) { continue; }
         let li = &s.listings[rooms.all[*ri].li];
         if t - li.listedM.0 < T::PREMARKET_M { continue; }
-        if TT::voluntary_at_reserve(li) {
+        // (a building's owner on its plan asks to the end of its term: its lowest price may still be met)
+        if TT::voluntary_at_reserve(li) && !TT::sells_on_plan(li, rooms.all[*ri].building) {
             let ask = li.ask;
             drop.insert(bbl.clone());
             s.withdrawn.get_or_insert_with(JsMap::new).set(bbl, GameStateWithdrawnEntry { m: JsNum(t), ask });

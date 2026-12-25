@@ -32,31 +32,42 @@ const PLAN_M: usize = T::LISTING_TERM_M as usize;
 pub fn ask_plan(f: f64, rho: f64) -> (f64, f64) {
     if !(rho > 0.0) { return (f, f); }
     let unit = rho * T::VALUATION_SD;
-    let (a, b) = plan_z((max(0.0, f) - rho) / unit);
-    (max(f, rho + a * unit), max(f, rho + b * unit))
+    let (z, over) = plan_z((max(0.0, f) - rho) / unit);
+    (max(f, rho + (z[0] + over) * unit), max(f, rho + (z[1] + over) * unit))
 }
-/// ask_plan's first and last price in spreads of the read, by how many spreads over it the lowest price is: solved every
-/// tenth of a spread once, and read off between them. (Past the ends: a lowest price so far under is never reached, and
-/// one so far over is asked with next to nothing on top.)
-fn plan_z(f: f64) -> (f64, f64) {
+/// What holding out is worth to that owner with `left` more months to ask in: the prices still to come, each by its chance
+/// that no buyer is left under the one before, and the least it takes if none sells. An offer worth more is taken today.
+pub fn holding_out(f: f64, rho: f64, left: f64) -> f64 {
+    if !(rho > 0.0) { return f; }
+    let unit = rho * T::VALUATION_SD;
+    let (z, over) = plan_z((max(0.0, f) - rho) / unit);
+    let k = PLAN_M - 1 - (max(0.0, left) as usize).min(PLAN_M - 1);
+    max(f, rho + (z[2 + k] + over) * unit)
+}
+/// ask_plan's first and last price and what holding out is worth after each month's price, in spreads of the read, by how
+/// many spreads over it the lowest price is (and a shift for one past the end): solved every tenth of a spread once, and
+/// read off between them. (A lowest price far under is never reached; one far over is asked with next to nothing on top.)
+type Plan = [f64; 2 + PLAN_M];
+fn plan_z(f: f64) -> (Plan, f64) {
     const LO: f64 = -8.0;
     const STEP: f64 = 0.1;
-    static SOLVED: std::sync::OnceLock<Vec<(f64, f64)>> = std::sync::OnceLock::new();
+    static SOLVED: std::sync::OnceLock<Vec<Plan>> = std::sync::OnceLock::new();
     let t = SOLVED.get_or_init(|| (0..=130).map(|i| solve_plan(LO + STEP * i as f64)).collect());
-    let x = max(0.0, (f - LO) / STEP);
-    let i = (x.floor() as usize).min(t.len() - 2);
-    if x >= (t.len() - 1) as f64 { let (top, end) = (LO + STEP * (t.len() - 1) as f64, t[t.len() - 1]); return (f + end.0 - top, f + end.1 - top); }
+    let (x, end) = (max(0.0, (f - LO) / STEP), t.len() - 1);
+    if x >= end as f64 { return (t[end], f - (LO + STEP * end as f64)); }
+    let i = x.floor() as usize;
     let w = x - i as f64;
-    (t[i].0 + (t[i + 1].0 - t[i].0) * w, t[i].1 + (t[i + 1].1 - t[i].1) * w)
+    (std::array::from_fn(|k| t[i][k] + (t[i + 1][k] - t[i][k]) * w), 0.0)
 }
-fn solve_plan(f: f64) -> (f64, f64) {
+fn solve_plan(f: f64) -> Plan {
     let quantile = |q: f64| { let (mut lo, mut hi) = (-9.0, 9.0); for _ in 0..50 { let m = (lo + hi) / 2.0; if norm_cdf(m) < q { lo = m; } else { hi = m; } } (lo + hi) / 2.0 };
-    // from the last price up: the share of buyers left at each, and the first price (None: it runs past them all)
-    let up = |last: f64| -> Option<(f64, f64)> {
-        let (mut next, mut z) = (f, last);
-        for k in 0..PLAN_M {
+    // the prices from the last one up, and the share of buyers under the first's own upper end (None: past them all)
+    let up = |last: f64| -> Option<([f64; PLAN_M], f64)> {
+        let (mut next, mut z, mut at) = (f, last, [0.0; PLAN_M]);
+        for k in (0..PLAN_M).rev() {
+            at[k] = z;
             let q = norm_cdf(z) + norm_pdf(z) * (z - next);
-            if k + 1 == PLAN_M { return Some((z, q)); }
+            if k == 0 { return Some((at, q)); }
             if q >= 1.0 - 1e-7 { return None; }
             (next, z) = (z, quantile(q));
         }
@@ -64,7 +75,16 @@ fn solve_plan(f: f64) -> (f64, f64) {
     };
     let (mut lo, mut hi) = (f, max(f, 0.0) + 8.0);
     for _ in 0..50 { let m = (lo + hi) / 2.0; if up(m).is_none_or(|x| x.1 >= 1.0) { hi = m; } else { lo = m; } }
-    (up(lo).map_or(lo, |x| x.0), lo)
+    let at = up(lo).map_or([lo; PLAN_M], |x| x.0);
+    let mut out = [0.0; 2 + PLAN_M];
+    (out[0], out[1]) = (at[0], at[PLAN_M - 1]);
+    // after the k-th price, with every buyer under it: the later prices by their chances, then the lowest
+    let mut worth = f;
+    for k in (0..PLAN_M).rev() {
+        out[2 + k] = worth;
+        if k > 0 { let here = norm_cdf(at[k]) / max(1e-12, norm_cdf(at[k - 1])); worth = (1.0 - here) * at[k] + here * worth; }
+    }
+    out
 }
 /// askAt: the seller's line from its opening down to its target by its deadline.
 pub fn ask_at(a0: f64, g: f64, t0: f64, t_end: f64, t: f64) -> f64 {
@@ -73,9 +93,9 @@ pub fn ask_at(a0: f64, g: f64, t0: f64, t_end: f64, t: f64) -> f64 {
     if t >= t_end { return tick_up(g); }
     tick_up(g + (a0 - g) * (1.0 - (t - t0) / (t_end - t0)))
 }
-/// SellerBook
+/// SellerBook. `wait`: what holding out is worth to a seller with a plan (holding_out).
 #[derive(Clone, Copy, Debug)]
-pub struct SellerBook { pub a0: f64, pub t0: f64, pub t_end: f64, pub f: f64, pub rho: f64 }
+pub struct SellerBook { pub a0: f64, pub t0: f64, pub t_end: f64, pub f: f64, pub rho: f64, pub wait: Option<f64> }
 /// StandingBid (with an owner's own fields for ownerAnswer)
 #[derive(Clone, Debug, Default)]
 pub struct StandingBid { pub id: String, pub price: f64, pub p_fail: Option<f64>, pub deposit: Option<f64>, pub counter: Option<f64>, pub line: Option<(f64, f64)>,
@@ -120,7 +140,7 @@ pub fn seller_answer(book: &SellerBook, t: f64, bids: &[StandingBid]) -> (Vec<Mo
     let bi = best_of(&key);
     let (bb, bev) = live[bi];
     let mut moves = Vec::new();
-    let takes = bb.price >= per[bi].0 || (last && bb.price >= book.f && bev >= max(book.f, best_other(&evs, &bb.id).unwrap_or(0.0)));
+    let takes = bb.price >= per[bi].0 || ((last || book.wait.is_some_and(|w| bev >= w)) && bb.price >= book.f && bev >= max(book.f, best_other(&evs, &bb.id).unwrap_or(0.0)));
     if takes { moves.push(Move { kind: "accept", id: bb.id.clone(), price: bb.price, fin: false }); }
     if !last {
         let fin = t + 1.0 >= book.t_end;

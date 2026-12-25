@@ -158,7 +158,7 @@ pub(super) fn open_quiet(s: &mut GameState, p: &JsMap<ParcelRecord>, seller: usi
     let mv = firm_move(&firm_book(w, rho, b0, t, tb, t_end, 0.0, Some(topv), None, false, None), t, Some(a0), None, t_end, None);
     let bid = match mv { FirmMove::Offer { price, .. } if price > 0.0 => price, _ => return Quiet::Fell };
     let id = N::neg_id(bbl, &N::party_key("firm", Some(&s.rivals[ri].id)));
-    let book = N::SellerBook { a0, t0: t, t_end, f, rho: rho_s };
+    let book = N::SellerBook { a0, t0: t, t_end, f, rho: rho_s, wait: None };
     let (moves, _) = N::seller_answer(&book, t, &[N::StandingBid { id: id.clone(), price: bid, p_fail: Some(p_fail), deposit: Some(round(bid * T::PSA_DEPOSIT_PCT)), ..Default::default() }]);
     let Some(m) = moves.first().cloned() else { return Quiet::Fell };
     if m.kind == "accept" {

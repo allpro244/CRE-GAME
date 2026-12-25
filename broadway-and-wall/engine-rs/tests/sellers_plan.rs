@@ -2,7 +2,7 @@
 //! month (listings.rs list_reviews_at, rivalsmonth.rs sell_one, negotiation.rs ask_plan).
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::negotiation::ask_plan;
+use engine_rs::month::negotiation::{ask_plan, holding_out, seller_answer, SellerBook, StandingBid};
 use engine_rs::month::tapetalk::sells_on_plan;
 use engine_rs::month::with_held;
 use engine_rs::state::types::*;
@@ -39,6 +39,19 @@ fn the_plan_opens_over_the_read_and_ends_over_the_lowest_price() {
 }
 
 #[test]
+fn a_good_offer_is_not_refused_to_the_last_month() {
+    // holding out is worth less each month, down to the lowest price
+    let worth: Vec<f64> = (0..6).map(|left| holding_out(0.94e6, 1e6, left as f64)).collect();
+    assert!(worth.windows(2).all(|w| w[1] > w[0]) && worth[0] == 0.94e6 && worth[5] < ask_plan(0.94e6, 1e6).0, "{worth:?}");
+    let answer = |price: f64, t: f64| {
+        let book = SellerBook { a0: 1.08e6, t0: 0.0, t_end: 5.0, f: 0.94e6, rho: ask_plan(0.94e6, 1e6).1, wait: Some(holding_out(0.94e6, 1e6, 5.0 - t)) };
+        seller_answer(&book, t, &[StandingBid { id: "a".into(), price, ..Default::default() }]).0[0].kind
+    };
+    // an offer 3% under what it believes the building is worth: refused in the first month, taken in the fourth
+    assert_eq!((answer(0.97e6, 0.0), answer(0.97e6, 3.0), answer(0.945e6, 3.0)), ("counter", "accept", "counter"));
+}
+
+#[test]
 fn a_willing_seller_opens_over_its_read_and_comes_down() {
     hold();
     let (mut asks, mut opened, mut cut): (HashMap<(String, u64), f64>, usize, usize) = Default::default();
@@ -54,7 +67,7 @@ fn a_willing_seller_opens_over_its_read_and_comes_down() {
                 }
                 else if let Some(was) = asks.get(&key) {
                     // (a private owner's lowest price is read again each month, and an ask never goes under it)
-                    assert!(l.ask.0 <= *was || Some(l.ask) == l.reserve, "{} went up from {was} to {}", l.bbl, l.ask.0);
+                    assert!(l.ask.0 <= *was || Some(l.ask) == l.reserve, "{} went up from {was} to {}: {:?}", l.bbl, l.ask.0, (l.reserve, l.read, l.reason, l.listedM, l.expiresM, s.month));
                     if l.ask.0 < *was { cut += 1; }
                 }
                 asks.insert(key, l.ask.0);

@@ -1,8 +1,8 @@
 //! THE BUILDING A NEW SYNDICATOR SETS UP FOR (FIRM_CHARACTER_PLAN.md, new firms). A sponsor with no record raises money for
 //! one building it has found, not a pool to go shopping with: of 34,455 real estate offerings filed with the SEC on Form D
-//! from 2009 to July 2022 the median asks for at most $3M, from 18 investors. Until 2026-12-25 it raised a twentieth of the town's money for the year or the size of a small
-//! firm on the street, whichever was less: $30M to $68M in a Great City, where two in five found nothing to buy and gave it
-//! back within a year.
+//! from 2009 to July 2022 the median asks for at most $3M, from 18 investors. Until 2026-12-25 it raised 6% of the town's
+//! money for the year or the size of a small firm on the street, whichever was less: $30M to $68M in a Great City, where
+//! two in five never bought a building and gave it back within a year.
 //! https://www.slcg.com/files/blog/Reg-D-SLCG%20report-part1.pdf
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;

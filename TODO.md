@@ -22,7 +22,7 @@ Engine needs, found from the screens:
 - [ ] Firms never ring each other about a building (`desk_calls` treats a firm's building as nobody to call). Trial `ring` in FINDINGS_TOWN_MARKET.md.
 - [ ] Towns still run about 2 points of unemployment above the nation after #1992. Suspected: the chance of finding a job is set against the town's own past, not the nation's (`thetaRef`, `households.rs`).
 - [ ] In Great City about half as many more small builders fail since #1990 (34 to 51 in 20 years), nearly all shells owing under $0.5M, and 9% fewer buildings sell. Loan losses did not rise.
-- [ ] Builders buy lots they cannot fund. In Great City they hold hundreds of empty flats lots that would pay 25% on cost, with about a tenth of the money to build them (FINDINGS_STRATEGIES.md section 6). Look at what a builder must have in hand before it buys, and at options on later lots.
+- [x] Builders bought lots they could not fund: the same money stood behind every lot a firm held. What its other sites still need now comes first, and firms hold about 30% fewer empty lots (#1997). Not built: options on later lots.
 - [ ] The Build desk shows what a building is worth let, not what it would fetch empty on opening day (33% profit promised, 14% made in a Town).
 - [ ] `test/money-audit.mjs` finds small mismatches between rivals' loans on the record and their payments (14 over two seeds before #1993, 9 after).
 - [ ] Harnesses that stop on their own fixtures: `valuation-life` (expects a tenant in a building that opens with none), `attention` (a letter id written as text), `firm-tax` (reads before a state is held).

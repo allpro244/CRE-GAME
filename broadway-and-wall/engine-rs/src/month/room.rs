@@ -193,8 +193,8 @@ pub fn build_equity_of(s: &GameState, r: &Rival, build: f64) -> f64 {
 /// THE SITES A FIRM ALREADY HAS COME FIRST. The equity its other sites still need before each can start: every lot it holds
 /// that it would build on, and every site it has signed for, with what it still owes on the ground. A job under way is in
 /// the year's bills (firmbills.rs committed_equity), and a lot it has up for sale needs nothing. A construction lender has
-/// the equity shown before it closes, against everything else the sponsor has promised (the OCC's handbook on commercial
-/// real estate lending reads a sponsor's contingent liabilities and global cash flow), so the same dollar cannot stand
+/// the equity shown before it closes, against "any actual or contingent liabilities" of the sponsor's (OCC Comptroller's Handbook, Commercial
+/// Real Estate Lending, version 2.0, 2022, the borrower's global cash flow and equity), so the same dollar cannot stand
 /// behind two sites. Each lot used to be read alone: at year 10 Great City's firms held sites needing nine times their cash.
 pub fn sites_equity(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival, except: Option<&str>) -> f64 {
     let Some(mk) = lp.market() else { return 0.0 };

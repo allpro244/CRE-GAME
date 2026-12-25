@@ -288,6 +288,8 @@ Land gets dearer, nothing more is built, and late loans double. So it is not mer
 
 **Why rivals leave the lots (confirmed on three Great City maps, year 10): the builders own them and have no money to build them.** Firms held 674 empty flats lots. Building them all needs about $3.4B of their own money, at 35% of cost. They held $0.36B. 60% of the lots belong to a firm already busy on another job. Only 6% belong to a firm with nothing under way that could pay for one. The likely fault is in what lets a builder buy lots it cannot fund. Real builders often hold later lots on option for a small deposit. That is the place to look next.
 
+**The cause, found and fixed in #1997.** A firm bidding on a lot kept back that lot's own building money, but not what the lots it already held still needed, so one building's money could buy ten sites. Now the other sites come first. Empty lots held by firms fell 31% in the Town (10 seeds, real) and 28% in Great City (3 of 3 maps, too few to prove), and late loans did not rise. `tools/town-figures.mjs` makes the figures.
+
 None of these is a cap. Fix 1 raises what lots cost, so check that enough still pencil in a Town, where the margin is already normal: 14% has little room to fall. Fix 2 raises what worn buildings cost to buy as well as what they sell for, so measure entry yields before and after. Fixes 2 and 3 overlap. If only one is done, do 2.
 
 Smaller ideas:

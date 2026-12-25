@@ -2585,7 +2585,7 @@ func _faces() -> void:
 				if free and slot % 4 == 2:
 					var mq := _off_trees(kerb + t * s - nrm * 0.45, t, 0.2)
 					_put("meter", g3(mq.x, mq.y, KERB_H), _yaw_of(-nrm) - PI * 0.5)
-				if free and h < (0.14 if _open_land else 0.66):
+				if free and h < (0.14 if _open_land else (0.66 if road >= 4.2 else 0.55)):
 					var q := kerb + t * mid_s + nrm * (1.1 + 0.12 * hsh(kerb.y, kerb.x + s, 21))
 					# right-hand traffic: a car faces the way its lane runs (the kerb on its right)
 					var fwd := Vector2(nrm.y, -nrm.x)
@@ -3077,7 +3077,7 @@ const GROUP_M := 900.0               # metres: every cell of a square this far o
 # Their corners are merged on CAR_CELL, under a pixel, as the moving cars' are (flow.gd COARSE_CELL).
 const CAR_GROUP_M := 1200.0
 const CAR_CELL := 0.75
-const CAR_MID := 600.0               # a cell's parked cars from here to CAR_GROUP_M: 10 pixels long and less
+const CAR_MID := 500.0               # a cell's parked cars from here to CAR_GROUP_M: 10 pixels long and less
 const CAR_MID_CELL := 0.3
 var _mid := {}                       # a parked car's kind -> its mesh there
 var _far_copies := {}                # cell -> its far copy, while a kind is laid out

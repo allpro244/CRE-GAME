@@ -28,7 +28,7 @@ impl AcqLoan {
     }
     pub fn of(&self, s: &GameState, r: &Rival) -> f64 {
         let ask = rivaldebt::Ask { klass: Some(self.klass.as_str()), stab: self.stab, condition: Some(self.grade), standing: true, ..Default::default() };
-        room::purchase_loan(rivaldebt::most_lent(s, &r.id, self.uw, self.noi, min(1.0, room::deal_ltv_cap(s, r)), ask, None).0)
+        room::purchase_loan(rivaldebt::most_lent(s, &r.id, self.uw, self.noi, min(1.0, room::borrows(s, r).on_new(self.uw)), ask, None).0)
     }
 }
 

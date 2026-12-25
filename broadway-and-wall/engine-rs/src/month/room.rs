@@ -226,6 +226,38 @@ pub fn deal_ltv_cap(s: &GameState, r: &Rival) -> f64 {
     max(0.0, min(min(m.ltvTarget.0, m.ltvMax.0), super::fundlimits::firm_ltv(r)))
 }
 
+/// What a lender ordinarily puts on a building, and the least such a loan averages. Of the buildings institutions hold
+/// (NCREIF, third quarter of 2026), 55% by value carry a loan, those near 50% of what they are worth, for 27% over all of
+/// them; the average on the ones with a loan has run from 41% (2016) to 66% (2009).
+/// https://ncreif.org/__static/jdj5jdewjhpevzdobzhqsg9drnuvmlho/3Q2026-NCREIF-Data-Review-Webinar-Slides.pdf
+pub const WHOLE_LOAN: f64 = 0.5;
+const LEAST_WHOLE_LOAN: f64 = 0.41;
+/// How a firm borrows on its buildings. One that aims at an ordinary mortgage's share or more puts its target on each. One
+/// that aims lower takes an ordinary loan on some and none on the rest, so its whole book holds the target: a small loan on
+/// every building would cost each its own closing and tie each to a lender.
+#[derive(Clone, Copy)]
+pub struct Borrows { target: f64, most: f64, debt: f64, assets: f64 }
+pub fn borrows(s: &GameState, r: &Rival) -> Borrows {
+    Borrows { target: deal_ltv_cap(s, r), most: mind::mind_of(s, r).ltvMax.0, debt: max(0.0, r.debt.0), assets: r.aum.map_or(0.0, |v| max(0.0, v.0)) }
+}
+impl Borrows {
+    /// A firm's on the first day, before any of its buildings has a loan: its dealt leverage, inside its mandate's most.
+    pub fn opening(s: &GameState, r: &Rival) -> Borrows { Borrows { target: r.targetLtv.0, most: max(r.targetLtv.0, mind::mind_of(s, r).ltvMax.0), debt: 0.0, assets: 0.0 } }
+    /// The share it borrows on a building at `price`, new to its book.
+    pub fn on_new(&self, price: f64) -> f64 { self.share(price, self.assets + max(0.0, price)) }
+    /// The share it borrows on a building worth `v` it holds already, `owed` of its debt on it today.
+    pub fn on_held(&self, v: f64, owed: f64) -> f64 { Borrows { debt: max(0.0, self.debt - owed), ..*self }.share(v, max(self.assets, v)) }
+    fn share(&self, price: f64, assets: f64) -> f64 {
+        if self.target >= LEAST_WHOLE_LOAN || !(self.target > 0.0) || !(price > 0.0) { return self.target; }
+        // an ordinary loan where it leaves the book nearer the target than none would, inside the most it may owe
+        let room = self.target * assets - self.debt;
+        if room < WHOLE_LOAN * price / 2.0 { return 0.0; }
+        max(0.0, min(WHOLE_LOAN, (self.most * assets - self.debt) / price))
+    }
+    /// The book with one more building in it.
+    pub fn with(self, price: f64, loan: f64) -> Borrows { Borrows { debt: self.debt + loan, assets: self.assets + price, ..self } }
+}
+
 /// What the desks lend a firm toward one purchase: nothing under the smallest loan they write you (MIN_ACQ_LOAN,
 /// month/buy.rs), so a firm that would borrow less pays cash.
 pub fn purchase_loan(amt: f64) -> f64 { if amt < T::MIN_ACQ_LOAN { 0.0 } else { amt } }
@@ -308,7 +340,7 @@ fn acquisition_loan(s: &GameState, rec: &ParcelRecord, price: f64, r: &Rival) ->
     let noi = in_place_noi(s, rec, &rec.bbl, uw_basis);
     let stab = dealview::stab_view_for(rec, &s.econ, grade, uw_basis, None, super::appraise::ground_on(s, rec));
     let ask = super::rivaldebt::Ask { klass: Some(rec.class.as_str()), stab, condition: Some(grade), standing: true, ..Default::default() };
-    purchase_loan(super::rivaldebt::most_lent(s, &r.id, uw_basis, noi, min(1.0, deal_ltv_cap(s, r)), ask, None).0)
+    purchase_loan(super::rivaldebt::most_lent(s, &r.id, uw_basis, noi, min(1.0, borrows(s, r).on_new(price)), ask, None).0)
 }
 
 /// rivals.ts contractCheque: the cheque a firm's closing on a deed of yours would write at `price`.
@@ -340,7 +372,7 @@ pub fn package_debt<B: AsRef<str>>(s: &GameState, recs: Recs, r: &Rival, bbls: &
         let noi = if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { 0.0 } else { in_place_noi_as(s, rec, &rec.bbl, px, outside) };
         (px, noi, Some(rec.class.as_str()), Some(super::holding::initial_condition(rec)))
     }).collect();
-    min(price, super::rivaldebt::package_loans(s, &r.id, deal_ltv_cap(s, r), &items).iter().sum())
+    min(price, super::rivaldebt::package_loans(s, &r.id, borrows(s, r).on_new(price), &items).iter().sum())
 }
 
 /// rivals.ts contractedEquity: the cheques the firm's offers, bids and contracts on your deeds hold, and an

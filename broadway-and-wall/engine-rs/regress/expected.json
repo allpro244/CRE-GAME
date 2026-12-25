@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "05076798c1321204",
+  "fnv": "ffca9536d2b0c688",
   "month": 1,
   "cash": 2505701,
-  "why": "#2002: a rival's new loan takes in the mortgage already on its lot, and private flats count at their tenants' rent"
+  "why": "#1997: the equity a builder's other sites still need comes before it buys another"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "5534b4ccff3be4b0",
+  "fnv": "54ce337fa6573a3d",
   "month": 13,
   "cash": 1856760.0278334427,
-  "why": "#2002: a rival's new loan takes in the mortgage already on its lot, and private flats count at their tenants' rent"
+  "why": "#1997: the equity a builder's other sites still need comes before it buys another"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "1636b2a19045d192",
+  "fnv": "137b4c32ddacb992",
   "month": 61,
   "cash": 1978057.8807033922,
-  "why": "#1994: a firm that keeps a building still owes the tax of its later sale"
+  "why": "#1997: the equity a builder's other sites still need comes before it buys another"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "455663fd3bade84f",
+  "fnv": "e11d85fa66fde3f1",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2002: a rival's new loan takes in the mortgage already on its lot, and private flats count at their tenants' rent"
+  "why": "#1997: the equity a builder's other sites still need comes before it buys another"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "0757bf1f8ba2055b",
+  "fnv": "2c5844ab4c5e5655",
   "month": 240,
   "cash": 137929.68396876563,
-  "why": "#2002: a rival's new loan takes in the mortgage already on its lot, and private flats count at their tenants' rent"
+  "why": "#1997: the equity a builder's other sites still need comes before it buys another"
  }
 }

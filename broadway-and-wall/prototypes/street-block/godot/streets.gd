@@ -261,7 +261,7 @@ func _on_ground(p: Vector2) -> bool:
 	return false
 
 
-const KIT_PARTS := ["park_fir", "park_border", "park_lantern", "bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "bollard", "fountain", "subway", "post", "meter", "planter",
+const KIT_PARTS := ["park_fir", "park_border", "park_lantern", "bench", "signal", "namepost", "newsboxes", "oneway", "noparking", "sign", "shelter", "busstop", "bollard", "fountain", "subway", "post", "meter", "planter",
 	"pile", "boat", "cleat", "ferry", "terminal", "drain", "cone", "barrier", "bikerack", "treepit", "tactile",
 	"kerbramp", "wirebin", "can", "mailbox", "firealarm", "standpipe", "shed_bay", "shed_end", "shed_cap", "foodcart", "newsstand", "chainlink", "cellardoor", "ventgrate", "utilitycover", "tyre", "pallet", "shopcart", "rubble", "plazaplanter", "granitebench", "sculpt_cube", "sculpt_arc", "weeds_low", "weeds_tall", "grassmat", "mattress", "tyrepile", "slab"]
 
@@ -1650,7 +1650,7 @@ func eye_clear_of_cars(pt: Vector2, eye_y: float) -> Vector2:
 # radius m] to walk round. Built once after the furniture is placed; world's lamps included.
 const OBSTACLE_R := {"park_fir": 0.4, "park_lantern": 0.22, "park_border": 0.65, "treepit": 0.75, "hydrant": 0.3, "hydrant_aged": 0.3, "planter": 0.6, "bench": 1.0,
 	"newsstand": 1.8, "wirebin": 0.35, "can": 0.3, "meter": 0.2, "newsboxes": 0.7, "mailbox": 0.4,
-	"bikerack": 1.0, "foodcart": 1.2, "shelter": 2.1, "signal": 0.25, "namepost": 0.12, "sign": 0.12,
+	"bikerack": 1.0, "foodcart": 1.2, "shelter": 2.1, "signal": 0.25, "namepost": 0.12, "sign": 0.12, "busstop": 0.15,
 	"post": 0.15, "noparking": 0.12, "oneway": 0.12, "firealarm": 0.2, "subway": 2.0, "granitebench": 1.0,
 	"entry_garden": 1.3, "plazaplanter": 1.6}
 var _obstacles: Array = []
@@ -1980,7 +1980,7 @@ func build_furniture(world) -> void:
 
 
 # Along every block face: parked cars in the kerb lane, hydrants, bins and signals at the
-# corners, a bus shelter on the wide streets, a sign now and then.
+# corners, a sign now and then.
 func _faces() -> void:
 	for f in P.get("faces", []):
 		await W.breathe("faces")
@@ -2008,13 +2008,7 @@ func _faces() -> void:
 			var s1 := L - (8.0 if c1 else 0.0)
 			var road := hwi - swi             # the carriageway's half, kerb to centre
 			var kerb := a + nrm * swi
-			var stop_zone := Vector2(-1, -1)
-			# a bus stop on wide streets, now and then
-			if road >= 7.0 and swi >= 3.3 and L > 60.0 and hsh(a.x, a.y, 11) < 0.35:
-				var sp := L * 0.5
-				var q := kerb + t * sp - nrm * 1.6
-				_put("shelter", g3(q.x, q.y, KERB_H), _yaw_of(nrm) - PI * 0.5)
-				stop_zone = Vector2(sp - 10.0, sp + 12.0)
+			# (the bus stops come later, where the buses wait: put_stops)
 			# a hydrant near one corner; its kerb stays clear
 			var hyd := -100.0
 			if L > 20.0:
@@ -2109,7 +2103,7 @@ func _faces() -> void:
 				while fs < L - 12.0:
 					var q := a + t * fs + nrm * 0.85
 					var kk := hsh(q.x, q.y, 72)
-					if on_footway(q) and absf(fs - hyd) > 2.0 and not (fs > stop_zone.x - 3.0 and fs < stop_zone.y + 3.0):
+					if on_footway(q) and absf(fs - hyd) > 2.0:
 						if kk < 0.45:
 							_put("bench", g3(q.x, q.y, KERB_H), _yaw_of(nrm) - PI * 0.5)
 						elif kk < 0.8:
@@ -2151,7 +2145,7 @@ func _faces() -> void:
 				if s + clen > s1:
 					break
 				var mid_s := s + clen * 0.5
-				var free: bool = absf(mid_s - hyd) > 5.0 and not (mid_s > stop_zone.x and mid_s < stop_zone.y) and absf(mid_s - works) > 8.0
+				var free: bool = absf(mid_s - hyd) > 5.0 and absf(mid_s - works) > 8.0
 				if free:
 					free = _may_park(kerb + t * mid_s + nrm * 1.15, t, nrm, clen)
 				if free and slot % 4 == 2:
@@ -2602,6 +2596,25 @@ static func _placed(xs: Array, c: Vector3, colored: bool, life_car: bool) -> Pac
 			var pc: Color = xs[i][1]
 			buf[o] = pc.r; buf[o + 1] = pc.g; buf[o + 2] = pc.b; buf[o + 3] = 0.0
 	return buf
+
+
+# the bus stops, once flow.gd knows where the buses wait: [its middle, the way to the kerb, "shelter" or "busstop"]
+const STOP_CELL := 300.0
+func put_stops(items: Array) -> void:
+	for kind in ["shelter", "busstop"]:
+		var by := {}
+		for it in items:
+			if it[2] != kind:
+				continue
+			var x := Transform3D(Basis(Vector3.UP, _yaw_of(it[1]) - PI * 0.5), g3(it[0].x, it[0].y, KERB_H))
+			var k := Vector2i(floori(x.origin.x / STOP_CELL), floori(x.origin.z / STOP_CELL))
+			if not by.has(k):
+				by[k] = []
+			by[k].append([x, Color.WHITE])
+		xf[kind] = by
+		for k in by:
+			for mmi in _batch(kind, by[k]):
+				add_child(mmi)
 
 
 var _far_trees := {}

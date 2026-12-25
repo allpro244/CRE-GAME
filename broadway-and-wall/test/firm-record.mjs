@@ -49,7 +49,10 @@ function investors(x) {
   // dead firm's estate, a closed shell and an opening move those books with no call, and so does a released commitment.
   const noCall = shell || x.born || x.dead || x.step === "tickCorporate" || x.end?.why === "takeover";
   const committed = x.released ? 0 : sum(legs("uncalled", "commit", "release", "call")) - x.dUncalled;
-  const call = noCall ? 0 : committed - sum(dists) - x.dDistributed;
+  const books = noCall ? 0 : committed - sum(dists) - x.dDistributed;
+  // what of the journal's calls did not come off the commitments came off the distributions, and is in `books` too
+  const twice = Math.max(0, Math.min(books, sum(legs("cash", "call")) + sum(legs("uncalled", "call"))));
+  const call = books - twice;
   if (x.raise) seen.raise++;
   if (call || legs("uncalled", "call").length) seen.call++;
   if (dists.length) seen.dist++;
@@ -123,7 +126,7 @@ for (const seed of SEEDS) {
 
 // A take-private closes the record at the cash the firm held, with its own share of any building held with partners: that
 // building is sold to you first, and the partners' share leaves on the record as the sale's flow, and its credit
-// line is repaid.
+// line is repaid and the tax on its gain paid.
 {
   g.cash = 5e9;
   const q = E.reading(g, () => E.livingRivals(g).filter((r) => r.bbls.length).map((r) => E.takePrivateQuote(g, parcels, r.id)))
@@ -133,7 +136,8 @@ for (const seed of SEEDS) {
   const sales = (r?.realised ?? []).slice(was?.realised?.length ?? 0).reduce((a, x) => a + (x.deedCf?.out ?? 0), 0);
   const partners = (r?.record?.cf ?? []).slice(was?.record?.cf.length ?? 0).reduce((a, v, i) => a + (i % 2 ? v : 0), 0);
   const line = was?.lineBal ?? 0;   // its credit line, repaid out of the sale
-  const held = was && was.cash + sales - partners - line;
+  const tax = (r?.taxPaid ?? 0) - (was?.taxPaid ?? 0);   // on its gain, paid out of the sale
+  const held = was && was.cash + sales - partners - line - tax;
   if (r?.record?.end?.why !== "takenPrivate") fail(`no firm was taken private (${res?.err ?? res?.msg ?? "none on offer"})`);
   else if (Math.abs(r.record.end.v - held) > 1) fail(`${r.name}: taken private at ${r.record.end.v}, held ${held}`);
 }

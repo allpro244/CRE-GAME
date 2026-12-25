@@ -36,6 +36,8 @@ gets a garden (lawn round the building, small trees, a bench under some), a shop
 forecourt (trees in pits, planters); industry and empty land stay bare. Yard props are per
 150 m cell batches rebuilt on the next idle frame; every lot is dressed at build (~80 ms).
 
+What stands along the shore and in the parks: `streets.gd _shore_life` (boulders, reeds, dune grass, wrack, groynes, lifeguard chairs, the sea wall's weed, ladders and ring buoys) and `park.gd` (`_playground`, `_graves`, `grass_edges`).
+
 Weather and season: `ground.gdshader` reads step 4's globals `city_snow`, `city_wet`,
 `city_season` (registered by streets.gd if atmosphere.gd has not). Snow lies on lawns and
 footways (shovelled thinner) and is ploughed to grey slush on the roads; wet darkens and

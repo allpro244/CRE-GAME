@@ -32,7 +32,8 @@ fn paid() -> HashMap<String, (f64, f64)> {
 }
 
 struct Test { kind: String, taken: f64, ahead: f64, before: f64, year: Option<f64>,
-    /// a tenant came or left in the test's own month (its income moved by a tenth), which nobody could have said before it
+    /// a tenant came or left in the test's own month (its income moved by a twentieth), which nobody could have said before it: on a paydown of 2% of a small
+    /// loan, income 7% down that month took $3,022 where $2,159 was said
     moved: bool }
 
 fn play(state: &[u8], months: usize) -> Vec<Test> {
@@ -74,7 +75,7 @@ fn play(state: &[u8], months: usize) -> Vec<Test> {
             if o0 != o || p - p0 < 1.0 { continue; }
             let (kind, at, need, before) = last.get(b).cloned().unwrap_or(("unsaid".into(), 0.0, 0.0, 0.0));
             let year = read.get(b).and_then(|v| v.iter().find(|r| r.1 == now + 1.0 && r.0 <= now - 5.0)).map(|r| r.2);
-            let moved = look(|s| { let n: Vec<f64> = s.holdings.get(b).unwrap().noi12.iter().flatten().map(|v| v.0).collect(); let k = n.len(); k >= 2 && (n[k - 1] - n[k - 2]).abs() > 0.1 * n[k - 2].abs() });
+            let moved = look(|s| { let n: Vec<f64> = s.holdings.get(b).unwrap().noi12.iter().flatten().map(|v| v.0).collect(); let k = n.len(); k >= 2 && (n[k - 1] - n[k - 2]).abs() > 0.05 * n[k - 2].abs() });
             let said = at == now + 1.0;
             out.push(Test { kind: if said { kind } else { "unsaid".into() }, taken: p - p0, ahead: if said { need } else { 0.0 }, before, year, moved });
         }

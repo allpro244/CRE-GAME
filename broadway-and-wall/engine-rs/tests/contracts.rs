@@ -79,3 +79,31 @@ fn a_site_under_contract_is_off_the_market() {
     assert!(watched >= 100, "only {watched} contract months: the test has nothing to hold");
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+/// A SITE OF SEVERAL LOTS IS SIGNED FOR LOT BY LOT: each owner has a price and a deposit, from the day the firm takes the
+/// site off the market. It used to be held for three months on no contract, for nothing.
+#[test]
+fn a_combined_site_pays_every_owner_a_deposit() {
+    engine_rs::state::load_parcels(&gz("town0.parcels-6a0d2a4c.json.gz")).unwrap();
+    engine_rs::state::load_adjacency(&gz("town0.adjacency.json.gz")).unwrap();
+    let mut sites = 0;
+    for t in 0..108 {
+        if t % 36 == 0 { month::hold_state(serde_json::from_str(&gz(["conserve-550991-m012.state.json.gz", "conserve-550991-m060.state.json.gz", "conserve-550991-m120.state.json.gz"][t / 36])).unwrap()); }
+        let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0);
+        assert!(!r.starts_with("error"), "{r}");
+        month::with_held(|s| {
+            s.gameOver = engine_rs::state::Nullable::Null;
+            for pl in s.cityPlans.iter().flatten().filter(|pl| pl.decidedM.0 == s.month.0) {
+                let Some(kids) = &pl.assemble else { continue };
+                let c = pl.contract.as_ref().unwrap_or_else(|| panic!("month {}: {} and {} lots beside it are held on no contract", s.month.0, pl.bbl, kids.len()));
+                let lots = c.lots.as_deref().unwrap_or(&[]);
+                assert_eq!(lots.iter().map(|l| &l.bbl).collect::<Vec<_>>(), kids.iter().collect::<Vec<_>>());
+                assert!(c.deposit.0 > 0.0 && lots.iter().all(|l| l.price.0 <= 100.0 || l.deposit.0 > 0.0), "{c:?}");
+                sites += 1;
+            }
+            Ok(())
+        }).unwrap();
+    }
+    println!("{sites} combined sites signed");
+    assert!(sites >= 1, "no combined site signed: the test has nothing to hold");
+}

@@ -296,13 +296,12 @@ fn plan_tape_looks(s: &GameState, lp: &value::LandPx, recs: Recs, looks: &mut Lo
         lookers.iter().enumerate().filter_map(|(j, f)| {
             if o.ask < f.ticket { return None; }
             let k = by[f.r].as_ref().unwrap();
-            let was = k.seen.get(o.b).map(|v| v.0);
-            if let Some(w) = was { if o.ask >= w { return None; } }
+            if k.seen.get(o.b).is_some() { return None; }
             let passed = k.pass.as_ref().and_then(|p| p.get(o.b)).map(|v| v.0);
             let again = passed.is_some_and(|p| o.ask >= p);
             if o.owner == Some(f.r) { return None; }
             if o.early && o.broker != f.shop { return None; }
-            Some((j, again, was.is_some() || (passed.is_some() && !again)))
+            Some((j, again, passed.is_some() && !again))
         }).collect::<Vec<_>>()
     });
     // a comparator's `a || b`: a NaN or a zero falls through to the next key
@@ -373,11 +372,13 @@ fn looks_a_month(s: &GameState, k: &mut RivalLooks, ri: usize) -> f64 {
     match k.L { Some(l) => l.0, None => { let l = max(1.0, room::staff_l(s, &s.rivals[ri]).floor()); k.L = Some(JsNum(l)); l } }
 }
 /// tapeLook's answer: None, the firm has no look for this listing this month; else the look's place in its plan, if it
-/// has one, and whether the read costs it a look (one it has read at this ask or less does not).
+/// has one, and whether the read costs it a look. A building it read and bid on costs none, whatever the ask is since: the
+/// work is done, and a price cut is a call from the broker. Charging for each cut again put the firms already bidding out
+/// of the room as an owner came down to what they would pay.
 fn look_of(s: &GameState, k: &mut RivalLooks, ri: usize, bbl: &str, ask: f64) -> Option<(Option<usize>, bool)> {
     let in_plan = k.plan.iter().position(|b| b == bbl);
     if let Some(p) = k.pass.as_ref().and_then(|p| p.get(bbl)) { if ask >= p.0 && in_plan.is_none() { return None; } }
-    if let Some(w) = k.seen.get(bbl) { if ask >= w.0 { return Some((in_plan, false)); } }
+    if k.seen.get(bbl).is_some() { return Some((in_plan, false)); }
     if in_plan.is_none() && k.used.0 + k.plan.len() as f64 >= looks_a_month(s, k, ri) { return None; }
     Some((in_plan, true))
 }

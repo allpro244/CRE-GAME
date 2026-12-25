@@ -95,6 +95,10 @@ fn main() {
                     o.top = o.top.max(n.r#priv.as_ref().and_then(|p| p.W).map_or(0.0, |w| w.0));
                     o.offer = n.offers.iter().filter(|x| x.by == NegOfferBy::Buyer).fold(o.offer, |a, x| a.max(x.price.0));
                 }
+                if std::env::var("TRACE").is_ok() { for l in &s.listings { if let Some(o) = open.get(&l.bbl).filter(|o| !o.forced) {
+                    let ns: Vec<String> = s.negs.iter().flat_map(|x| &x.0).filter(|(_, n)| n.bbl == l.bbl && n.via == NegotiationVia::Listing).map(|(_, n)| format!("[{} {:?}/{:?} W{:.0} bid{:.0}@{} said{:.0} Tb{}]", n.buyer.get("id").map_or("", |x| x.as_str().unwrap_or("")), n.state, n.why, n.r#priv.as_ref().and_then(|p| p.W).map_or(0.0, |w| w.0 / 1e3), n.offers.iter().rev().find(|x| x.by == NegOfferBy::Buyer).map_or(0.0, |x| x.price.0 / 1e3), n.offers.iter().rev().find(|x| x.by == NegOfferBy::Buyer).map_or(0.0, |x| x.m.0), n.offers.iter().rev().find(|x| x.by == NegOfferBy::Seller).map_or(0.0, |x| x.price.0 / 1e3), n.r#priv.as_ref().and_then(|p| p.Tb).map_or(0.0, |w| w.0))).collect();
+                    eprintln!("TR {} listed{} m{} exp{} ask{:.0} F{:.0} read{:.0} {} {}", l.bbl, o.listed, m, l.expiresM.0, l.ask.0 / 1e3, v(l.reserve) / 1e3, v(l.read) / 1e3, o.why, ns.join(" "));
+                } } }
                 // the loans written this month on standing buildings, a firm's and a private owner's
                 for (b, l) in s.cityLoans.iter().flat_map(|x| &x.0) {
                     if l.klass != "construction" && l.klass != "land" && l.origValue.0 > 0.0 && loans.insert((b.clone(), l.originM.0.to_bits(), true)) && l.originM.0 == m { ltvs.push(100.0 * l.balance.0 / l.origValue.0); lent += l.balance.0; lent_on += l.origValue.0; }

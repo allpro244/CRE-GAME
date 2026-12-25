@@ -89,7 +89,7 @@ Ranked by how much a player would feel them. **Confirmed** means both the number
 | 6. Hardly any offices get built | Not yet |
 | 7. New loans are small | Not yet |
 | 8. Offices are the best investment | Not yet. Follows from 4 and 6 |
-| 9. Shop asking rents jump about | Not yet |
+| 9. Shop asking rents jump about | Partly, #2029. What is left is mostly how one city behaves (below) |
 | 10. Great City prices leave little over a safe bond | Not fixed. On hold by the owner |
 
 ### After the fixes (#1987 to #1994, 24 December 2026)
@@ -127,6 +127,35 @@ Nobody playing, main at `a3a92f9` against the change, seeds 1 to 10 for 25 years
 - **CoStar's measure is not quite this one.** It counts listings withdrawn against all listings, so one that lapses may not count. Real life could be under 72%.
 - **Still off:** a sale takes 3 to 4 months, against 5.6 to 8.6. Four maps cannot show less than 13% luck.
 - Measured with `tools/town-figures.mjs`, which now also gives listings, new loans, office costs and returns by type.
+
+### After the tenant and lease fixes (#2018, #2029, #2032, 25 December 2026)
+
+Nobody playing, 25 years, ten small towns (size Town, built as a village) and three Great City maps, on main before the first of them (`e9208e9`) and with all three. Renewals count only the feet kept: a tenant that renews smaller has given the rest back. Three maps cannot show better than 25% luck.
+
+| | Small town before | After | Luck | Great City before | After | Luck |
+|---|---|---|---|---|---|---|
+| Small shops standing empty | 20.7% | 11.0% | under 1% | 36.1% | 13.7% | 25% |
+| Office space kept at a lease end | 65.7% | 64.8% | 55% | 74.8% | 72.2% | 50% |
+| Shop space kept | 78.1% | 78.6% | 72% | 76.8% | 78.7% | 25% |
+| Shed space kept | 71.2% | 72.6% | 36% | 61.7% | 60.1% | 50% |
+| Offices empty | 13.1% | 12.0% | 11% | 8.31% | 8.29% | 100% |
+| Shops empty | 4.71% | 4.68% | 96% | 5.71% | 5.31% | 50% |
+| Sheds empty | 5.03% | 4.55% | 15% | 7.57% | 7.28% | 50% |
+| Apartments empty | 5.09% | 5.12% | 76% | 5.55% | 5.33% | 25% |
+| Office asking rent, $ | 47.7 | 47.0 | 76% | 44.9 | 49.2 | 25% |
+| Shop asking rent, $ | 46.1 | 45.6 | 51% | 40.6 | 39.5 | 25% |
+| Shed asking rent, $ | 12.8 | 12.9 | 77% | 12.0 | 12.0 | 100% |
+| Shop rents, spread of yearly changes, points | 6.62 | 6.57 | 91% | 11.2 | 8.72 | 25% |
+| Shop rents, best year | 15.1% | 13.4% | 27% | 30.9% | 21.1% | 25% |
+| Shop rents, worst year | -14.4% | -12.1% | 34% | -23.5% | -14.6% | 25% |
+| Office rents, spread of yearly changes, points | 7.00 | 6.63 | 41% | 6.27 | 4.49 | 25% |
+| New office lease, years | 4.01 | 4.08 | 6% | 4.15 | 4.14 | 100% |
+| New shop lease, years | 5.78 | 5.66 | 3% | 5.35 | 5.09 | 25% |
+| Free rent, new office lease, months | 5.34 | 5.19 | 6% | 5.30 | 4.94 | 25% |
+| Free rent, new shop lease, months | 3.45 | 3.48 | 81% | 3.31 | 3.17 | 50% |
+| Forced, share of sales | 16.5% | 16.0% | 72% | 8.03% | 7.10% | 50% |
+| Loan balances late | 0.48% | 0.75% | 22% | 1.28% | 0.84% | 50% |
+| Bankruptcies, whole run | 120 | 115 | 68% | 152 | 169 | 25% |
 
 ### 1. Most buildings for sale never sell, and those that do sell at the full ask
 - **Game:** 21 to 26% of ordinary listings sell. That comes from quarterly reads, which miss quick sales. A monthly check in three towns found 24, 28 and 53%, or 32% together. The middle sale is at 100% of the first ask.
@@ -178,8 +207,9 @@ Nobody playing, main at `a3a92f9` against the change, seeds 1 to 10 for 25 years
 ### 9. Shop asking rents jump about
 - **Game:** in Great City the yearly change has a spread of 9.5 points, with an average best year of +27%. Rents tenants are actually paying move only 1.2.
 - **Real:** +4.5% was a strong US year. I found no series for single cities, so the size of the gap is not known.
-- **Cause, not found.** The gap between asking and paid rents suggests the asking figure follows a few new leases.
-- **Fix:** check how many leases set the figure each month before changing anything.
+- **Cause, found (#2029).** The index read only a month's new leases, about 14 in Great City against 23 renewals, and those few are mostly long empty shops let cheap. On one map it fell by a third in a year while shops were filling and renewals were struck 40% above it. It now reads both, as the CompStak and Columbia index does.
+- **What is left is mostly real.** In [that study](https://business.columbia.edu/sites/default/files-efs/imce-uploads/svannieuwerburgh/papers/CQR_12012025.pdf) [O] the nation explains 2.3% of a city's yearly change in shop rents, at a slope of 0.58, so one city swings about 3.8 times as much as the country. US shop rents on all leases have had a best year of +9% and a worst of -13%. Beside that, +22 and -16% in Great City is not odd. The game's shop rents climb when under 3% of shops stand empty.
+- **Not fixed:** in a small town with 2 or 3 new shop leases a month the index is as jumpy as it was.
 
 ### 10. Prices in Great City leave little reward over a safe bond
 - **Game:** apartments pay 1.1 points over the ten-year, shops 1.3 and sheds 1.5. Small towns pay 1.9 to 2.7. **Real:** 2.3, 3.2 and 3.4 from 2010 to 2020. Those years had very low rates, which widens the gap. NCREIF's own values since 2000 average 2.2 points for all types.
@@ -193,7 +223,7 @@ Nobody playing, main at `a3a92f9` against the change, seeds 1 to 10 for 25 years
 | Lenders lose too little on a default | 6 to 10% | 29% | Follows partly from gap 7: small loans are well covered |
 | Life insurers hold too few loans | 3 to 6% | 15% | `BANKING_COMPETITION_PLAN.md`, insurers' allocations, still open |
 | Small towns run out of sheds after year 20 | 2.4% empty | 5.9% | `ECONOMY_REALISM_AUDIT.md` rows 1 and 2 |
-| Offices renew a little too often | 77% | 63 to 70% | The next best space is dear to move to: a move costs $90 a foot (`tenantmkt.rs:38`) |
+| Offices renew a little too often | 77%. Counting only the feet kept, 66% in small towns and 75% in Great City; 65 and 72% since #2032 | 63 to 70% | The whole moving bill fell on the first lease and staying was free |
 
 ## What changed since the earlier studies
 

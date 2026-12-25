@@ -81,6 +81,7 @@ fn loans_due(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, within: f
                 o["renew"] = if lad.principal > 0.0 { renewal(lad.product.lender, (lad.rate_pct, lad.product.floating, lad.product.term_m), lad.principal, lad.fee, covers, pays, if covers { 0.0 } else { wire }) } else { Value::Null };
                 // (a rate over the limit you set is left to you: it does not renew by itself)
                 if let Some((jump, limit)) = balloon::over_roll_limit(s, &l, &lad) { o["overLimit"] = json!({ "jumpBp": n(jump), "limitBp": n(limit) }); }
+                if !covers { if let Some((owed, worth)) = playerloans::over_worth(s, &mut dv, &rec, &h) { o["overWorth"] = json!({ "owed": n(owed), "worth": n(worth) }); } }
             }
             out.push((l.maturityM.0, o));
         }

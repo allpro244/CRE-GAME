@@ -366,7 +366,8 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                 let roll = match (rec.as_ref(), p, snap.as_mut(), dv.as_mut()) {
                     (Some(rec), Some(p), Some(sn), Some(dv)) if !workout => {
                         let lad = crate::month::balloon::balloon_ladder(s, dv, p, sn, h, rec, l.balance.0);
-                        Some((lad, crate::month::credit::fundable_now(s, dv, p, sn, true)))
+                        let over = if lad.principal >= l.balance.0 { None } else { crate::month::playerloans::over_worth(s, dv, rec, h) };
+                        Some((lad, crate::month::credit::fundable_now(s, dv, p, sn, true), over))
                     }
                     _ => None,
                 };
@@ -375,7 +376,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                 // what happens on the day, worked out as the day will (playerloans.rs settle_maturity)
                 out.push(match roll {
                     None => Item { critical: crit_or_none(mo <= 6.0), ..item(format!("balloon:{}:{far}:gap", h.bbl), due) },
-                    Some((lad, have)) => {
+                    Some((lad, have, over)) => {
                         let (bal, lender) = (l.balance.0, lad.product.lender);
                         if let Some((jump, limit)) = crate::month::balloon::over_roll_limit(s, l, &lad) {
                             // over his limit it does not renew, so he is stopped a year out, six months out and in the last month
@@ -386,7 +387,8 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                                 format!("{due}. It renews on its own with {lender} at about {}%{} unless you refinance or sell", fx(lad.rate_pct, 2), if lad.product.floating { " floating" } else { "" })) }
                         } else {
                             let gap = max(0.0, bal - lad.principal);
-                            let words = if gap <= 0.0 { format!("{lender} would renew, but you cannot pay the {} fee", money(lad.fee)) }
+                            let words = if let Some(o) = over { crate::month::playerloans::over_worth_words(o).trim_end_matches('.').to_string() }
+                                else if gap <= 0.0 { format!("{lender} would renew, but you cannot pay the {} fee", money(lad.fee)) }
                                 else if lad.principal > lad.fee && have >= gap + lad.fee {
                                     format!("A renewal today covers {} of the {} owed. The other {} and a {} fee come from {} unless you refinance or sell first", money(lad.principal), money(bal), money(gap), money(lad.fee), purse_words(s, h))
                                 } else if have >= bal { format!("No lender would renew it today. The {} owed comes from {} unless you sell first", money(bal), purse_words(s, h)) }
@@ -417,9 +419,11 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                 let mo = m.maturityM.0 - month;
                 if mo > 0.0 && mo <= 12.0 {
                     let avail = match (p, snap.as_mut(), dv.as_mut()) { (Some(p), Some(sn), Some(dv)) => crate::month::credit::fundable_now(s, dv, p, sn, true), _ => s.cash.0 };
-                    let covered = avail >= m.balance.0;
+                    let rec = match (p, snap.as_mut()) { (Some(p), Some(sn)) => crate::month::lots::resolve_rec(p, s, sn, &h.bbl), _ => None };
+                    let over = match (rec.as_ref(), dv.as_mut()) { (Some(rec), Some(dv)) => crate::month::playerloans::over_worth(s, dv, rec, h), _ => None };
+                    let covered = avail >= m.balance.0 && over.is_none();
                     out.push(Item { soft: Some(covered), last_m: Some(m.maturityM.0), ..item(format!("mezz-balloon:{}:{}", h.bbl, if covered { "paid" } else { "short" }),
-                        format!("{a}: mezzanine loan due {}, {} to {holder}. {}", month_label(m.maturityM.0), money(m.balance.0), if covered { "Covered by cash and line of credit" } else { "More than your cash and line of credit" })) });
+                        format!("{a}: mezzanine loan due {}, {} to {holder}. {}", month_label(m.maturityM.0), money(m.balance.0), if let Some(o) = over { crate::month::playerloans::over_worth_words(o).trim_end_matches('.').to_string() } else if covered { "Covered by cash and line of credit".into() } else { "More than your cash and line of credit".into() })) });
                 }
             }
         }

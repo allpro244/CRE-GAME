@@ -34,6 +34,7 @@ import { readMemo, type MemoRead } from "@/ui/panels/PropertyOverview";
 import { letterRead } from "@/ui/panels/LoiNegotiate";
 import { deedDebtService } from "@/ui/deedMarks";
 import { usd, sf, cover as coverage } from "@/ui/format";
+import { overWorth } from "@/ui/advisor";
 
 /** What a click on the building can land on. */
 export type Pick =
@@ -577,6 +578,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
       const record = cured > 0 ? ` ${usd(cured)} paid down at earlier tests.` : "";
       const ahead = game.noAutoCure
         ? ` Automatic paydown off: the ${monthLabel(testM)} test fails and a cash sweep starts.`
+        : overWorth(game, parcels, h) ? ` Your debt is more than the building is worth, so nothing is paid down at the ${monthLabel(testM)} test. A cash sweep starts.`
         : debt.dscr <= 0
           ? ` No paydown passes the ${monthLabel(testM)} test. A cash sweep starts.`
           : next > Math.max(0, game.cash) ? ` ${monthLabel(testM)} test needs about ${usd(next)}, cash ${usd(Math.max(0, game.cash))}. If short, a cash sweep starts.`

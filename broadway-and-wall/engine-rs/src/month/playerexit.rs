@@ -27,6 +27,12 @@ pub fn route_proceeds(s: &GameState, h: Option<&Holding>, to_owners: f64) -> (f6
         Some(Vehicle::Jv(share)) => { let p = round(to_owners * share); (to_owners - p, 0.0, p) }
     }
 }
+/// A building taken from you is on its sale's record with who took it and what that did to your cash: the screens say it
+/// the month it happens. `cash0`: your cash before.
+pub(super) fn note_taken(s: &mut GameState, bbl: &str, by: &str, cash0: f64) {
+    let d = s.cash.0 - cash0;
+    if let Some(e) = s.exits.iter_mut().rev().find(|e| e.bbl == bbl) { e.takenBy = Some(by.into()); e.takenCash = Some(JsNum(d)); }
+}
 /// sponsor.ts markSponsor
 pub fn mark_sponsor(s: &mut GameState, kind: SponsorEventKind, address: &str, amount: f64) {
     let before = sponsor_standing(s).institutional;

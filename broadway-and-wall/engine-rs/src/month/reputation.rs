@@ -507,7 +507,7 @@ pub(crate) fn record_after_sale(s: &mut GameState, bbl: &str, equity_in: f64, eq
     let Some(h) = s.holdings.get(bbl) else { return serde_json::Value::Null };
     if !(equity_in > 0.0) || !equity_out.is_finite() { return serde_json::Value::Null; }
     let exit = Exit { bbl: bbl.into(), address: String::new(), boughtM: h.boughtM, soldM: s.month, price: JsNum(0.0), basis: JsNum(0.0), gain: JsNum(0.0),
-        forced: None, equityIn: Some(JsNum(equity_in)), equityOut: Some(JsNum(equity_out)), irr: Some(crate::state::Nullable::Null), planIrr: None };
+        forced: None, equityIn: Some(JsNum(equity_in)), equityOut: Some(JsNum(equity_out)), irr: Some(crate::state::Nullable::Null), planIrr: None, takenBy: None, takenCash: None };
     let was = score_of(&player_evidence(s), s.month.0).score;
     let held = s.reputation.as_ref().and_then(|r| r.held.clone());
     s.exits.push(exit);

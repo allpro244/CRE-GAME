@@ -875,8 +875,10 @@ async function advanceOne(opts?: { quiet?: boolean }): Promise<void> {
   void tellMonth(game, next, (g, attn) => {
     const cashBit = monthCashBit(dCash).replace(" · ", ", cash "), own = [...monthLines()], turn = marketTurn(game, g);
     if (opts?.quiet || !(cashBit || attn || own.length || turn.length)) return own.length ? () => saidLines(own) : null;
-    const text = [`${monthLabel(g.month)}${cashBit}`, ...own, ...turn, ...(attn && !own.length ? [attn.label] : [])].join(". ");
-    return () => { toast(text, "ok", own.length ? undefined : attn?.key); saidLines(own); };
+    // (what cannot wait is said beside the month's own lines, and first: a line on a letter hid a building being lost)
+    const now = attn && (!own.length || attn.critical) ? attn : undefined;
+    const text = [`${monthLabel(g.month)}${cashBit}`, ...(now?.critical ? [now.label] : []), ...own, ...turn, ...(now && !now.critical ? [now.label] : [])].join(". ");
+    return () => { toast(text, "ok", now?.key); saidLines(own); };
   });
 }
 
@@ -3130,7 +3132,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(distributeFund, [game, amount]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    const out = (r.s.fund?.distributed ?? 0) - (game.fund?.distributed ?? 0), yours = cashMoved(game, r.s);
+    // (what left the fund: its record of payouts leaves your promote out)
+    const out = (game.fund?.cash ?? 0) - (r.s.fund?.cash ?? 0), yours = cashMoved(game, r.s);
     toast(`Distributed ${usdShort(out)}: ${usdShort(yours)} to you, ${usdShort(Math.max(0, out - yours))} to investors.`);
     void persist(r.s);
   },

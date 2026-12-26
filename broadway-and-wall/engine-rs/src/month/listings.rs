@@ -502,10 +502,19 @@ pub fn broker_score(s: &GameState, id: &str) -> f64 {
 /// and what it knows of that is what you did with the ones it gave you: the share you took up, by the rule of succession
 /// (Laplace, 1774), which is even odds before the first and never quite none or all after. A look you passed on makes the
 /// next of that class less likely and touches nothing else. A record left alone for FADE_M is forgotten.
+///
+/// The ones it has out with you and has not heard about count as shown. A record was written only when a look lapsed, so
+/// until the first two months were up every new listing was even odds: 28 first calls in one month, from shops that had
+/// not had an answer to the last.
 pub fn look_odds(s: &GameState, id: &str, class: &str) -> f64 {
     let l = s.brokerRel.as_ref().and_then(|r| r.get(id)).and_then(|r| r.looks.as_ref()).and_then(|l| l.get(class)).filter(|l| s.month.0 - l.m.0 <= FADE_M);
     let (shown, taken) = l.map_or((0.0, 0.0), |l| (l.shown.0, l.taken.0));
-    (taken + 1.0) / (shown + 2.0)
+    look_odds_of(shown + looks_out(s, id), taken)
+}
+fn look_odds_of(shown: f64, taken: f64) -> f64 { (taken + 1.0) / (shown + 2.0) }
+/// The first looks a shop has out with you that you have neither opened talks on nor let lapse.
+fn looks_out(s: &GameState, id: &str) -> f64 {
+    s.listings.iter().filter(|l| l.via.as_deref() == Some(id) && l.earlyUntilM.is_some() && s.talks.as_ref().is_none_or(|t| t.get(&l.bbl).is_none())).count() as f64
 }
 /// A first look of that class acted on or passed, or a deal closed through the shop.
 pub(super) fn note_look(s: &mut GameState, id: &str, class: &str, acted: bool) {
@@ -536,7 +545,12 @@ pub fn maybe_early_look(s: &mut GameState, i: usize, address: &str, class: &str)
     let id = super::beliefs::broker_id_for(s, &bbl);
     if broker_score(s, &id) < EARLY_FEES { return; }
     let listed_m = crate::fmt::number_to_string(s.listings[i].listedM.0);
-    if super::demand::hash01(&format!("look:{}:{bbl}:{listed_m}", seed_str(s))) >= look_odds(s, &id, class) { return; }
+    // A FIRST LOOK GOES TO ONE BUYER. The shop has other clients (beliefs.rs shop_of: the firms that hear of its listings
+    // first), and each is as likely to act as you were before it had any record of you. Asked about you alone, three shops
+    // rang one small firm about half of everything a city put up for sale.
+    let yours = look_odds(s, &id, class);
+    let others = super::bidround::clients_for(s, &id, &bbl, class == "land") * look_odds_of(0.0, 0.0);
+    if super::demand::hash01(&format!("look:{}:{bbl}:{listed_m}", seed_str(s))) >= yours / (yours + others) { return; }
     let name = rel_for(s, &id);
     let month = s.month.0;
     let li = &mut s.listings[i];

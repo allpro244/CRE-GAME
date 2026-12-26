@@ -133,6 +133,19 @@ pub fn close_block(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, rec: &P
     if bound || has_plan_at(s, &town, r, rec, price) { None } else { Some(Block::Price) }
 }
 
+/// close_block for a building of yours, with the lender's fee in the cheque as the sale itself has it (buying.rs rival_buys).
+/// close_block leaves the fee out where the firm holds nothing for another closing, which spares a town of firms the asking,
+/// so a buyer with just enough was let through here and then could not close.
+pub fn sale_block(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, rec: &ParcelRecord, price: f64, bound: bool) -> Option<Block> {
+    if let Some(b) = close_block(s, p, i, rec, price, bound) { return Some(b); }
+    let debt = AcqLoan::new(s, p, rec, price).of(s, &s.rivals[i]);
+    let fee = closing_fee(s, i, rec, price, debt);
+    let town = Town::new(s, p);
+    let held = town.read(s, |_, recs, _| room::contracted_equity(s, recs, &s.rivals[i], Some(&rec.bbl)));
+    let fin = closing_finance(s, &town, &s.rivals[i], price, debt, held, fee);
+    (s.rivals[i].cash.0 - held + fin.call + fin.draw < fin.need).then_some(Block::Money)
+}
+
 /// rivals.ts rivalsWhoCanClose: every living firm that could close on the deed at the price.
 pub fn rivals_who_can_close(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, price: f64) -> Vec<usize> {
     let mut out = Vec::new();

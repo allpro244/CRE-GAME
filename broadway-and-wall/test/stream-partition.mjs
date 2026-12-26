@@ -97,25 +97,28 @@ g = E.advanceMonth(g, p0, bbls, adjacency);
 
 // (c1) firm calls draw "reach" and nothing else: an owner's answer is its own position (month/stance.rs), not a draw
 {
-  const before = { ...g.streams }, rng0 = g.rng;
   // the firms' desks work until an owner has answered: a firm's call opens a talk only on an answer (offtape.rs open_approach)
-  const rounds = (calls) => {
-    const c = structuredClone(g);
+  const rounds = (at, calls) => {
+    const c = structuredClone(at);
     c.streams.calls = calls;
     let tries = 0, opened = [];
     for (; tries < 12 && !opened.length; tries++) {
       Object.assign(c, crossing(E.rs.state_step("tickOffTape", JSON.stringify(c, replacer))));
-      opened = Object.values(c.negs ?? {}).filter((n) => n.via === "approach" && n.buyer?.k === "firm" && !g.negs?.[n.id]);
+      opened = Object.values(c.negs ?? {}).filter((n) => n.via === "approach" && n.buyer?.k === "firm" && !at.negs?.[n.id]);
     }
     return { c, tries, opened };
   };
-  const { c, tries, opened } = rounds(before.calls);
+  // A town this size opens one or two such talks a month and none in some (41 in its first two years at #2047), so it is
+  // asked month by month, for a year at most.
+  let at = g, months = 1, got = rounds(at, at.streams.calls);
+  for (; months < 12 && !got.opened.length; months++) { at = E.advanceMonth(at, p0, bbls, adjacency); got = rounds(at, at.streams.calls); }
+  const before = { ...at.streams }, rng0 = at.rng, { c, tries, opened } = got;
   const moved = Object.keys(c.streams).filter((k) => c.streams[k] !== before[k]);
   ok(c.streams.reach !== before.reach, `firms' desks knock on doors on "reach" (${tries} desk rounds)`);
-  ok(opened.length > 0, `owners answer firms' calls (${opened.length} new talks)`);
+  ok(opened.length > 0, `owners answer firms' calls (${opened.length} new talks, month ${months})`);
   ok(c.streams.calls === before.calls, `and no answer is a draw on "calls"`);
   ok(moved.join() === "reach" && c.rng === rng0, `firm calls move no other stream (moved: ${moved.join(", ")})`);
-  const other = rounds((before.calls ^ 0x5bd1e995) >>> 0 || 1);
+  const other = rounds(at, (before.calls ^ 0x5bd1e995) >>> 0 || 1);
   ok(JSON.stringify(other.c.negs) === JSON.stringify(c.negs), `and every answer is the same whatever "calls" holds`);
 }
 

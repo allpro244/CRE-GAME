@@ -243,7 +243,8 @@ fn with_buyer_view<T>(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, ri:
             let limits = |v: &super::dealview::DealView| {
                 let lim = super::firmplans::firm_limit(s, lp, recs, r, &rec, Some(v), &super::firmplans::PlanOpts::default(), lot.as_ref());
                 let keep = super::room::build_keep(s, lp, recs, r, lim.as_ref().and_then(|l| l.plan.inputs.build).unwrap_or(0.0), bbl);
-                (lim.as_ref().map_or(0.0, |l| l.max), super::bidround::affordable(s, lp, recs, r, v, bbl, super::room::borrows(s, r).on_new(reference), keep))
+                let mx = lim.as_ref().map_or(0.0, |l| l.max);
+                (mx, super::bidround::affordable(s, lp, recs, r, v, bbl, mx, keep))
             };
             Some(f(&view, &limits))
         })

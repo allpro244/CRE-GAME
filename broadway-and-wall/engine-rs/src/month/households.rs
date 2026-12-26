@@ -2867,16 +2867,16 @@ impl Life {
         let (kids, k_old, others, age, partner) = (a.kids.get(i), a.kOld.get(i), others_of(a, i), a.age.get(i), a.partner.get(i));
         let mut out = Life::default();
         if kids > 0.0 && k_old >= ADULT_AT { return out; }
-        let mut note = |over: f64| { out.over[out.n as usize] = over; out.n += 1; };
-        if kids < 8.0 { note(birth_m(a, i)); }
-        if others > 0.0 && (a.oAge.get(i) < 35.0 || is_working(a.emp3.get(i))) { note(min(1.0, others * FORM_M)); }
+        let mut chance = |over: f64| { out.over[out.n as usize] = over; out.n += 1; };
+        if kids < 8.0 { chance(birth_m(a, i)); }
+        if others > 0.0 && (a.oAge.get(i) < 35.0 || is_working(a.emp3.get(i))) { chance(min(1.0, others * FORM_M)); }
         let band = age_band(age);
-        if partner == 0.0 && age >= 18.0 { note(UNION_YR[band] / 24.0); } else if partner == 1.0 { note(SPLIT_YR[band] / 12.0); }
-        if kids > 0.0 { note(kids * death_m((k_old + a.kYoung.get(i)) / 2.0) + if a.kYoung.get(i) == 0.0 { death_m(0.0) } else { 0.0 }); }
-        if others > 0.0 { note(others * death_m(a.oAge.get(i))); }
+        if partner == 0.0 && age >= 18.0 { chance(UNION_YR[band] / 24.0); } else if partner == 1.0 { chance(SPLIT_YR[band] / 12.0); }
+        if kids > 0.0 { chance(kids * death_m((k_old + a.kYoung.get(i)) / 2.0) + if a.kYoung.get(i) == 0.0 { death_m(0.0) } else { 0.0 }); }
+        if others > 0.0 { chance(others * death_m(a.oAge.get(i))); }
         let dies = death_m(age);
-        note(dies);
-        if partner == 1.0 { note(dies); }
+        chance(dies);
+        if partner == 1.0 { chance(dies); }
         out
     }
     /// Whether nothing happens: the draws taken, or none of them.

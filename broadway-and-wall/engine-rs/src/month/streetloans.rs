@@ -705,7 +705,7 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 if heard - firmplans::street_sale_cost(heard, s) > x.balance.0 {
                     let building = rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
                     let noi_pre = if building { dealview::deal_view(s, lp, &rec, &x.bbl, v, None, None, false, false, false, false).map(|v| v.income_pre()) } else { None };
-                    let reserve = round(hb::default_floor(s, Some(x.ratePct.0), &rec, v, noi_pre) / 1000.0) * 1000.0;
+                    let reserve = round(hb::default_floor(s, Some(x.ratePct.0), &rec, heard, noi_pre) / 1000.0) * 1000.0;
                     let ask = round(heard / 1000.0) * 1000.0;
                     let l = json!({ "bbl": x.bbl, "ask": max(ask, reserve), "listedM": month, "expiresM": month + T::NOTICE_M + T::FORECLOSE_M, "distress": true, "reserve": reserve });
                     let mut l: Listing = serde_json::from_value(l).expect("a balloon sale's listing");

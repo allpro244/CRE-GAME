@@ -2,7 +2,7 @@
 //! as yours (month/manage.rs), and the first money it raises, sized on what it sets out to do (founders.rs, syndicators.rs).
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{dealview, firmbills, firmplans, lots, manage, maturities::Town, monthclose, room, syndicators, tape, with_held};
+use engine_rs::month::{dealview, firmbills, firmplans, land, lots, manage, maturities::Town, monthclose, room, syndicators, tape, with_held};
 use engine_rs::state::types::*;
 use std::io::Read;
 

@@ -129,6 +129,7 @@ Engine needs, found from the screens:
   | Great City, sale price a foot | $447 | $441 |
   | Great City, sale price of appraisal | 102.5% | 103.9% |
 
+- [ ] A founder can raise money for a lot that stops paying the same month, because another firm breaks ground before the founder may sign (`tick_city_growth`, `citygrowth.rs`: founders, then starts, then reviews). It then looks for another site on the money it raised. 1 of 8 founders in the test's town.
 - [ ] A builder asks $810,000 for a shed appraised at $1.36M (`test/invariants.mjs`, `BOT=exotic`, seed 4053, month 34, 23 South Bank St). No firm in town would pay over $644,000. The ask was set a year before and the appraisal rose from $1.25M to $1.36M in its last four months, so look at the appraisal.
 - [ ] Builders' cash is tied up in sites they already hold, so old buildings worth their site draw low bids. A founder is raised only for a site withdrawn unsold; doing it for every site for sale was tried and builds nothing more.
 - [x] A building sold for 0.6 of the money put in counted against the player's name half as much as against a rival's (-32.8 against -65.7). The player's rule is the one with a source (Gompers and others, 2010: one loss on your own money says little): a rival's losses on its own money, sold by choice, are now weighed by it too, and both are scored by one routine (`reputation.rs`). `node test/rival-deedledger.mjs`

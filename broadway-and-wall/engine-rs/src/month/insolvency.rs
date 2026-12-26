@@ -62,8 +62,16 @@ pub(super) fn convey_foreclosed(s: &mut GameState, p: &JsMap<ParcelRecord>, rec:
             if let Some(k) = s.listings.iter().rposition(|l| l.bbl == rec.bbl && l.listedM.0 == m && l.distress == Some(true) && l.ask.0 == px) { s.listings.remove(k); }
             return Some(s.rivals[i].name.clone());
         }
-        comps::record_comp(s, rec, px, creditors, seller, true, cond, false, None);
-        return None;
+        // NOBODY CLOSED. Where a lender is owed, its own bid stands and it takes the deed. The deed was left for sale with no
+        // lender named on it, so its sale paid nobody, the loan's loss was never made good and a sale nobody made went on the record.
+        s.listings.retain(|l| l.bbl != rec.bbl);
+        if reo.is_none() {
+            comps::record_comp(s, rec, px, creditors, seller, true, cond, false, None);
+            let mut li = listing(px);
+            li.reserve = Some(JsNum(0.0));
+            s.listings.push(li);
+            return None;
+        }
     }
     let ask = super::streetloans::reo_ask(mark);
     let mut li = listing(ask);
@@ -252,10 +260,11 @@ fn seize_one(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, sna
     let mortgagee_named = mortgagee.as_ref().filter(|m| !m.is_empty());
     let head = if gp_out {
         format!("Your creditors took your interest in {}. Investors removed you as manager and took the building at {} (appraisal less transfer costs, investors paid first). ", rec.address, money(gross))
-    } else if fsale.is_some_and(|f| !f.1) {
-        format!("The creditors took {} by credit bid at {}{}: {}. No higher bids. ", rec.address, money(gross),
+    } else if fsale.is_some_and(|f| !f.1 || fire_buyer.is_none() && lien > 0.0 && mortgagee_named.is_some()) {
+        format!("The creditors took {} by credit bid at {}{}: {}. {} ", rec.address, money(gross),
             match mortgagee_named { Some(m) if lien > 0.0 => format!(" ({m} holds title)"), _ => String::new() },
-            if claim < pick_v { format!("the debt owed, {under}% under appraisal") } else { format!("appraised value, against {} owed", money(claim)) })
+            if claim < pick_v { format!("the debt owed, {under}% under appraisal") } else { format!("appraised value, against {} owed", money(claim)) },
+            if fsale.is_some_and(|f| f.1) { "The high bidder did not close." } else { "No higher bids." })
     } else {
         format!("The creditors took {} and {} at {}, {}. ", rec.address,
             match &fire_buyer { Some(b) => format!("sold it to {b}"), None => "listed it for sale".into() }, money(gross),

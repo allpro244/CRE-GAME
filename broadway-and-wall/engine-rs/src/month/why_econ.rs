@@ -124,8 +124,8 @@ pub fn why_industry(s: &mut GameState, i: usize) -> Option<f64> {
         let label = INDUSTRY_LABELS[i];
         let short = if served < 0.995 {
             let sv = l.served.as_ref().unwrap()[i].0;
-            format!(" · short of staff: it filled {}% of the city's orders with {} of the {} people needed; the rest is bought outside the city",
-                number_to_string(round(100.0 * sv)), to_locale_string(round(at(&l.regEarners, i, 0.0))), to_locale_string(round(l.impliedHeads[i].0)))
+            format!(" · {} of {} staff, {}% of orders filled",
+                to_locale_string(round(at(&l.regEarners, i, 0.0))), to_locale_string(round(l.impliedHeads[i].0)), number_to_string(round(100.0 * sv)))
         } else { String::new() };
         let mut ev = Ev::new("industry.month", format!("{label} · {} jobs, {} against its past year · households {} · firms {} · exports {}{short}",
             to_locale_string(round(emp)), sgn(de), sgn(hh), sgn(fi), sgn(ex)));

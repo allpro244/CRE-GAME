@@ -134,7 +134,7 @@ The same rules were measured on two earlier bases (`0d8fa5e` with the jobs fix).
 
 **What moved in a town with no event** (twenty small towns over ten years): money lent +4.6% (up in 15). Inside chance: buildings sold +5%, prices paid +1%, forced sales +2%, late loans 0.39 to 0.32%, bankruptcies 8.5 to 9.0 a town, unemployment, jobs, people and building. Firms' late loans 0.25 to 0.24% and buildings started 7.9 to 8.0 a year (ten of the towns).
 
-In Great City left alone for five years bankruptcies went from 21 to 26 a town (up in 3 of 3), forced sales +27% (2 of 3) and building under way -23% (down in 3), with buildings started 33 to 35 a year. None of it shows in the twenty small towns, and three maps cannot say.
+In Great City left alone, six maps over ten years: forced sales 29 to 33 a year (up in 4 of 6, a split chance gives 1 time in 8), building under way -12% (down in 4, 1 time in 5), buildings started 39 to 40 a year, sales +7% (up in 5), firms' late loans 0.62 to 0.64%. Bankruptcies are the same, 30 a town in ten years. Three maps over five years had shown 21 to 26 bankruptcies and 23% less building: both were luck.
 
 **Sources read:** [Van Dijk, Geltner and Van de Minne](https://www.dnb.nl/media/mfdcuyr2/working-paper-no-583_tcm47-371999.pdf), MIT Center for Real Estate in [May](https://news.mit.edu/2009/tbi-0512.html) and [August 2009](https://news.mit.edu/2009/tbi-0803.html), the bank regulators on [workouts, October 2009](https://www.federalreserve.gov/newsevents/pressreleases/bcreg20091030a.htm).
 

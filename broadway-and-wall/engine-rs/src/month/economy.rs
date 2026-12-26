@@ -1774,10 +1774,10 @@ pub fn tick_firms(s: &mut GameState) {
     grow_cols(&mut E);
     // a firm that closes or opens: its share of the trade's heads, off or onto those that bid for its orders (tender_orders)
     let trade: Vec<f64> = E.cur.as_ref().map_or(Vec::new(), |c| fv(&c.heads));
-    let bids = |E: &mut EconomyState, n: usize, sign: f64| {
+    let bids = |E: &mut EconomyState, n: usize, opens: bool| {
         let i = ix(E.f.ind.get(n));
         let (hc, all) = (E.f.hc.get(n), atf(&trade, i));
-        if let (Some(b), true) = (E.bidders.as_mut().and_then(|b| b.get_mut(i)), all > 0.0) { b.0 += sign * hc / all; }
+        if let (Some(b), true) = (E.bidders.as_mut().and_then(|b| b.get_mut(i)), all > 0.0) { let share = min(1.0, hc / all); b.0 = if opens { b.0 + share } else { b.0 * (1.0 - share) }; }
     };
     {
         let n0 = slot_n(&E.L);
@@ -1788,7 +1788,7 @@ pub fn tick_firms(s: &mut GameState) {
             if id < 0.0 { keep[n] = true; continue; }
             let Some(k) = seen_at.get(id) else {
                 if !opening { if let Some(emp) = E.emp.as_mut() { let i = ix(E.f.ind.get(n)); emp[i] = JsNum(max(0.0, emp[i].0 - E.f.hc.get(n))); } }
-                bids(&mut E, n, -1.0);
+                bids(&mut E, n, false);
                 close_books(&mut E.L, n); keep[n] = false; continue;
             };
             let sn = &seen[k].1;
@@ -1824,14 +1824,13 @@ pub fn tick_firms(s: &mut GameState) {
             let ind = assign(&mut R, sn.sec, sn.floor, sn.ind, s.econ.townLQ.as_deref());
             let sec = tb::SECTORS.iter().position(|x| *x == sn.sec).map_or(-1.0, |p| p as f64);
             let n = add_firm(&mut E, *fid, ind, sec, sn.hc, sn.z, s.month.0);
-            if !opening { bids(&mut E, n, 1.0); }
+            if !opening { bids(&mut E, n, true); }
             E.f.rent.set(n, sn.rent_mo);
             set_bank(&mut E.f, n, sn.bank);
             open_books(&mut E, n, atf(&opw, ix(ind)), short, opening, sn.bank);
             if let Some(b) = sn.bank { E.f.dep.set(n, b.dep); hold_deposit(&mut E, n, sn.deposit); }
         }
     }
-    if let Some(b) = E.bidders.as_mut() { for x in b.iter_mut() { x.0 = max(0.0, x.0); } }
     let nf = slot_n(&E.L);
     let mut named = vec![0.0; N];
     for n in 0..nf { if E.f.id.get(n) >= 0.0 { named[ix(E.f.ind.get(n))] += E.f.hc.get(n); } }

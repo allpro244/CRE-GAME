@@ -135,7 +135,7 @@ pub fn weighs_dark(k: &str) -> bool { k == "office" }
 /// of their leases with a number nobody else was paying, 30% over new leases in small towns and in Great City. In life
 /// the two are close: renewals a little over new leases in Chicago (Webb & Fisher 1996), 4% to 10% under them in Stockholm
 /// (Englund et al. 2004; Gunnelin & Soderberg 2003), as Amedee-Manesme, Des Rosiers & Gregoire (2017) sum them up. What is
-/// left over new leases now, 12% to 16%, is mostly the free rent, which a building with nothing to fill does not give. (Shops renew
+/// left over new leases now, 13% to 15%, is mostly the free rent, which a building with nothing to fill does not give. (Shops renew
 /// at 6% under new leases and sheds at 17% over. The same change to them took a fifth off shed rents, so they are left.)
 pub fn review_ask(l: &mut LandlordAsk, e: &Econ, k: &str, mkt: f64, o: &Review) {
     if !weighs_dark(k) { return review_ask_by_patience(l, e, k, mkt, o); }

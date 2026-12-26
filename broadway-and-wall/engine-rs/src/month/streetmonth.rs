@@ -201,6 +201,9 @@ pub(super) fn staff_month(s: &GameState, t: &mut Tenant, k: &str, c: Option<f64>
     } }
     let z_now = t.fin.as_ref().and_then(|f| f.z).map_or(0.0, |v| v.0);
     let dz = z_now - ord(t.zSeen, z_now);
+    // An office company's staff follow its luck in full: the paper OFFICE_Z_RHO comes from measures the staff themselves. (`dz` is what the
+    // staff move by over 0.7, the part of it that every other tenant's follow.)
+    let dz = if k == "office" { dz / 0.7 } else { dz };
     t.zSeen = Some(JsNum(z_now));
     let r = emp / max(1e-6, prev);
     let over = if ind.is_some() { max(1.0, idx(ind).and_then(|i| e.islandFill.as_ref().and_then(|v| v.get(i))).map_or(1.0, |v| v.0)) } else { 1.0 };
@@ -1273,7 +1276,9 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
     let insolvent = tenant::tenant_insolvent(t.fin.as_ref().unwrap());
     let (hc, spw, sf, over) = (street::firm_hc(t), t.spw, t.sf.0, t.endM.0 <= m);
     let fid = t.fid.unwrap().0;
-    if insolvent || draws::rng(s) < mo.fail_of(credit) {
+    let fails = mo.fail_of(credit);
+    let mut u = 0.0;
+    if insolvent || { u = draws::rng(s); u < fails } {
         let t = roll(s, ri).t[i].clone();
         if let Some(k) = comm_ix(ks) { mo.lost[k] += street::firm_hc(&t); }
         let why_id = if t.sf.0 >= 8000.0 { Some(why_firm_dark(s, &t, bbl)) } else { None };
@@ -1286,6 +1291,7 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
         vacate(s, mo, ri, ks, t.sf.0);
         return false;
     }
+    if owners_settle_on_closing(&roll(s, ri).t[i], u, fails) { firm_mut(s, ri, i).nonRenewWhy = Some(CLOSING.into()); }
     let Some(k) = comm_ix(ks) else { return true };
     let mine = mo.seeking.get(&key(fid)).copied();
     // one waiting for a building to open, or for the player's answer, stays where it is, month to month once its lease is up
@@ -1306,7 +1312,7 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
     // the feet it would stay on
     let keeps = if mine.is_some() || over { hc * street::lvl_now(&mut s.econ, ks) * street::stay_spw(&mut s.econ, ks, spw) } else { need };
     // most firms, most months: a lease still running and room enough
-    if mine.is_none() && !over && !(need > sf * 1.5) { return true; }
+    if mine.is_none() && !over && (!(need > sf * 1.5) || is_closing(&roll(s, ri).t[i])) { return true; }
     let mut t = roll(s, ri).t[i].clone();
     // one that had signed for other space before the player sold this building (`sign_ahead`) goes when its lease here ends
     if let Some(next) = t.next.as_ref().filter(|_| mine.is_none()) {
@@ -1342,7 +1348,7 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
         return true;
     }
     if t.endM.0 <= m {
-        if closes_with_lease(s, &t) {
+        if is_closing(&t) {
             mo.lost[k] += street::firm_hc(&t);
             let why_id = if t.sf.0 >= 5000.0 && !opening() {
                 let mut ev = Ev::new("tenant.closed", format!("{} closed at lease end · {}k sf · {CLOSING}", t.name, to_fixed(t.sf.0 / 1000.0, 1)));
@@ -2317,22 +2323,23 @@ fn is_startup(name: &str, heads: f64) -> bool {
 /// Business Dynamics Statistics 2023, sectors 51 to 55, 2000 to 2019, by starting size:
 /// https://www2.census.gov/programs-surveys/bds/tables/time-series/2023/bds2023_sec_iez.csv), and about a third of owners who closed call
 /// the business a success when it did (Headd, 2003, Small Business Economics 21(1), https://doi.org/10.1023/A:1024433630958, read in
-/// its abstract). The rest run out of money, which the books decide (`tenant_insolvent`). With those alone, 1.8% of offices of 20 to 99 people
-/// closed in a year and 0.4% of the larger ones, and the rest renewed.
+/// its abstract). The rest run out of money, which the books decide (`tenant_insolvent`). With those alone, 2.9% of offices of 20 to 99 people
+/// closed in a year and 2.0% of the larger ones, and the rest renewed.
 const SOLVENT_CLOSE_YR: f64 = 0.055 / 3.0;
 /// What such a tenant says when its lease is nearly up.
-pub(super) const CLOSING: &str = "the owners are closing this office or merging it into another";
-/// The odds an office tenant whose lease is ending decided during it to close. It pays the rent it signed for and goes when the lease does:
-/// the years at risk are the lease's, read as the length it would sign for today. (Shops keep nine tenants in ten in life, and more than
-/// that go here already, so they are left alone; no such count was looked for on sheds.)
+pub const CLOSING: &str = "the owners are closing this office or merging it into another";
+/// Whether this month settles it. `u` is the month's draw of what no books see coming (BACKGROUND_FAIL: a fraud, a founder's death), past
+/// what shuts the company at once: the owners settle on closing, pay the rent they signed for and go when the lease does.
+/// (Shops keep nine tenants in ten in life, and more than that go here already, so they are left alone; no such count was looked for on sheds.)
+pub(super) fn owners_settle_on_closing(t: &Tenant, u: f64, fail: f64) -> bool {
+    street::use_of(t) == "office" && u >= fail && u < fail + SOLVENT_CLOSE_YR / 12.0 && t.nonRenewM.is_none()
+}
+/// Settled: the reason stands on the tenant (`nonRenewWhy`), and its landlord hears it with the notice (`nonRenewM`), not before.
+pub(super) fn is_closing(t: &Tenant) -> bool { t.nonRenewWhy.as_deref() == Some(CLOSING) }
+/// The odds, to a landlord that has heard nothing, that an office tenant settled on closing at some time in a lease as long as it signs for today.
 pub(super) fn closing_odds(e: &Econ, t: &Tenant) -> f64 {
     if street::use_of(t) != "office" { return 0.0; }
     1.0 - exp(-SOLVENT_CLOSE_YR * lr::firm_term_m(e, t) / 12.0)
-}
-/// Whether this one did. One answer for each lease, whenever it is asked.
-pub(super) fn closes_with_lease(s: &GameState, t: &Tenant) -> bool {
-    let Some(f) = t.fid else { return false };
-    super::demand::hash01(&format!("closes:{}:{}:{}", number_to_string(s.seed.0), number_to_string(f.0), number_to_string(t.endM.0))) < closing_odds(&s.econ, t)
 }
 
 /// How many shortlists a firm is shown before its lease is over. One that must move is shown one in every month of a

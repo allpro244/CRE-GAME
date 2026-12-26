@@ -95,23 +95,36 @@ All seven mended on 26 December (`FINDINGS_NEWCOMER.md`).
 
 ## Why office tenants go (6)
 
-Nobody playing, 12 small towns over 12 years and 6 Great City maps over 6. "Luck" is how often chance alone would do as much.
+Nobody playing. "Luck" is how often chance alone would do as much.
 
-| | Small towns, before and after | Great City, before and after | In life |
-|---|---|---|---|
-| Renewals over new leases | 30% to 16% (luck under 1%) | 26% to 12% (3%) | Chicago a little over, Stockholm 4% to 10% under |
-| Office space kept at a lease's end | 63% to 74% (under 1%) | 60% to 73% (3%) | 63% to 70%, two landlords |
-| Offices empty | 11.8% to 8.4% (under 1%) | 9.3% to 7.4% (3%) | 12.6% |
-| Office asking rent a foot | $52.0 to $48.3 (under 1%) | $51.3 to $47.7 (3%) | |
-| Free months, new lease | 5.3 to 4.5 | 5.8 to 5.2 | 8.9 (CBRE, 2024) |
-| Free months, tenant that stays | 1.1 to 0.8 | 1.2 to 1.1 | About half a new one's, a broker's guess |
+| | Before | Renewals alone | All of it | In life |
+|---|---|---|---|---|
+| **12 small towns, 12 years** | | | | |
+| Renewals over new leases | 31% | 18% | 15% | Chicago a little over, Stockholm 4% to 10% under |
+| Office space kept at a lease's end | 61% | 74% | 70% | 63% to 70%, two landlords |
+| Offices empty | 11.6% | 7.5% | 8.9% | 12.6% |
+| Office asking rent a foot | $52.1 | $49.1 | $50.1 (luck under 1%) | |
+| **Great City, 6 maps, 6 years** | | | | |
+| Renewals over new leases | 28% | 12% | 13% | As above |
+| Office space kept at a lease's end | 60% | 72% | 68% | As above |
+| Offices empty | 10.0% | 6.4% | 7.7% | 12.6% |
+| Office asking rent a foot | $50.5 | $48.3 | $49.4 (luck 13%) | |
+| **Office companies, 6 small towns, 15 years** | | | | |
+| Of about 20 people up, a fifth more in a year | 5.3% | 5.2% | 11.2% | 11.8% |
+| Of about 20 people up, a fifth fewer in a year | 12.7% | 9.9% | 21.0% | 17.1% |
+| Closed in a year, 10 to 19 people | 4.2% | 3.2% | 4.9% | 5.3% |
+| Closed in a year, 20 to 99 people | 2.9% | 2.4% | 4.2% | 5.6% |
+| Of those, out of money | 2.9% | 2.4% | 2.5% | About two thirds of closings |
 
-3% is the least that six maps can show. The rent fell in all twelve towns and all six maps, so it is not luck.
+Landlords' own loans did not move beyond luck: firms that failed (2.5 to 2.7 a year in small towns, 6.9 to 7.1 in Great City), loan tests failed and new loans. Nor did flats, shops, sheds, jobs or people.
+
+Free months: a new office tenant gets 4.5 to 4.9 and one that stays 0.7 to 1.0, about a fifth. In life a new one gets 8.9 (CBRE, 2024) and brokers put one that stays nearer half of that, a weak source. Not changed.
 
 | Why a tenant goes | In the engine | |
 |---|---|---|
-| It outgrows its space, or needs less | Yes, too weak | A fifth more people in a year: 7.7% of office companies of about 20 people or more, 11.8% in the Census. A fifth fewer: 8.3% against 17.1%. Good and bad years fade too fast (`TENANT_PLAN.md`) |
-| It wants a better building, or is offered less elsewhere | Yes | It compares real buildings. About 5 in 100 move across town at a lease's end. No source was found for how fast a company tires of a building, so nothing was added |
-| It runs out of money | Yes | |
-| Its owner retires or sells up, or it merges and shuts the office | **Was missing** | 1.8% of offices of 20 to 99 people closed in a year and 0.4% of larger ones, against 5.6% and 5.5% in the Census. Added at a third of the Census's closings, the share whose owners call the business a success ([Headd, 2003](https://doi.org/10.1023/A:1024433630958), abstract only) |
-| It leaves town | Yes | |
+| It outgrows its space, or needs less | It was, too weak | Good and bad years faded by 17% a year, 5% in life, and staff followed 70% of them. Now 5% and all of them, for offices (`OFFICE_Z_RHO`, `tenant.rs`) |
+| Its owner retires or sells up, or it merges and shuts the office | **Was missing** | Added at a third of the Census's closings, the share whose owners call the business a success ([Headd, 2003](https://doi.org/10.1023/A:1024433630958), abstract only). It shares the draw each company already makes a month (`owners_settle_on_closing`, `streetmonth.rs`) |
+| It wants a better building, or is offered less elsewhere | It was | It compares real buildings. No source was found for how fast a company tires of a building, so nothing was added |
+| It runs out of money, or leaves town | It was | |
+
+Offices are still emptier in life by 4 to 5 points. What is left is not known.

@@ -256,6 +256,12 @@ pub fn money_rate(e: &Econ, t: &Tenant, bill: f64) -> f64 {
 /// How far a firm's sales a head stand from its trade's, in logs: its own fortunes, less what its staff have followed them
 pub fn sales_a_head(f: &TenantFin) -> f64 { f.z.map_or(0.0, |v| v.0) - log(max(1e-6, f.staffZ.map_or(1.0, |v| v.0))) }
 
+/// AN OFFICE COMPANY'S GOOD AND BAD YEARS LAST. What a US workplace's staff gains or loses for good fades by 5% a year: 0.9489 of it is there a
+/// year on (Pugsley, Sedlacek and Sterk, "The Nature of Firm Growth", CFM Discussion Paper 2017-37, Table 1, the shocks after it opens:
+/// https://www.lse.ac.uk/CFM/assets/pdf/CFM-Discussion-Papers-2017/CFMDP2017-37-Paper.pdf). A year's shocks measure 0.2554 there and 0.26
+/// here (Z_SIG), so only how fast they fade was wrong: at Z_RHO, 17% a year. The shops and sheds keep Z_RHO until they are looked at.
+const OFFICE_Z_RHO: f64 = 0.995638; // 0.9489 ^ (1 / 12)
+
 /// tickTenantFin (tenantBooks.ts): a month of the tenant's books.
 pub fn tick_tenant_fin(e: &mut Econ, t: &mut Tenant, rent_due_yr: f64, credit_open: f64, row: Option<Row>) {
     tenant_fin(e, t);
@@ -271,6 +277,7 @@ pub(super) fn tick_open_books(e: &Econ, t: &mut Tenant, rent_due_yr: f64, credit
         f.rev0 = JsNum(12.0 * r.rev);
     }
     let sector = t.sector.as_str();
+    let rho = if t.r#use.map_or("office", |u| u.as_str()) == "office" { OFFICE_Z_RHO } else { tb::Z_RHO };
     let prod = trade_prod(e, sector);
     let short = e.nat.as_ref().map_or(4.0, |n| n.policy.0) / 100.0;
     let long = e.indexRate.0 / 100.0;
@@ -288,13 +295,13 @@ pub(super) fn tick_open_books(e: &Econ, t: &mut Tenant, rent_due_yr: f64, credit
         // hashNormal(`${name}|${sector}|${round(rev0)}|z|${month}`), the key hashed as its parts
         let draw = KeyHash::new().put(name).put("|").put(sector).put("|").num(round(f.rev0.0)).put("|z|").num(mth).normal();
         debug_assert_eq!(draw.to_bits(), hash_normal(&format!("{name}|{sector}|{}|z|{}", number_to_string(round(f.rev0.0)), number_to_string(mth))).to_bits());
-        f.z = Some(JsNum(tb::Z_RHO * f.z.map_or(0.0, |v| v.0) + tb::Z_SIG * zg * draw + link));
+        f.z = Some(JsNum(rho * f.z.map_or(0.0, |v| v.0) + tb::Z_SIG * zg * draw + link));
         f.zM = Some(JsNum(mth));
         if let Some(n) = f.zN.as_mut() { n.0 += 1.0; }
     }
     let sig = tb::Z_SIG * zg;
     let zn = f.zN.map_or(f64::INFINITY, |v| v.0);
-    let own = exp(f.z.map_or(0.0, |v| v.0) - 0.5 * sig * sig * (1.0 - super::pows::pow(tb::Z_RHO, 2.0 * zn)) / (1.0 - tb::Z_RHO * tb::Z_RHO));
+    let own = exp(f.z.map_or(0.0, |v| v.0) - 0.5 * sig * sig * (1.0 - super::pows::pow(rho, 2.0 * zn)) / (1.0 - rho * rho));
     if real && (row.is_some() || f.own.is_some()) { real_month(e, t, rent_due_yr, credit_open, own, row); return; }
     let rev = f.rev0.0 * staff / max(1e-6, f.staffZ.map_or(1.0, |v| v.0)) * (prod / max(1e-6, f.prod0.0)) * price_level * own;
     let rr = f.revRef.map_or(rev, |v| v.0);

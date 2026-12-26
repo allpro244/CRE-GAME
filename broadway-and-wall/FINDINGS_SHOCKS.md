@@ -117,7 +117,7 @@ Run again on main with the jobs fix in it (`c24c99b77`). Buildings sold, ten sma
 
 The same rules were measured on two earlier bases (`0d8fa5e` with the jobs fix). There a crunch took 2, 7 and 17% off sales in yrs 1 to 3, and a crunch with a recession 12 and 12%.
 
-@@GIANT2@@
+**Great City, three maps, yrs 1 and 2:** rates up take 33 and 59% off sales, was 29 and 31%. A recession takes 24 and 19%, was 29% and then 9% more, and 10 and 13% off new loans, was 9 and 2% (3 of 3 each). A crunch takes 12% off sales in its first year (3 of 3) and nothing after, was 5% (2 of 3).
 
 **Why sales did not fall** (eight towns followed deal by deal through a crunch, 1,439 sales and 1,488 without and with it). Buyers with cash bought as many buildings as ever, whoever was selling. Owners who chose to sell went on selling, at whatever price buyers had come down to, and private owners whose loans were coming due sold three times as often.
 
@@ -133,6 +133,8 @@ The same rules were measured on two earlier bases (`0d8fa5e` with the jobs fix).
 - **Foreclosed lots still pile up while rates are high** (2b). Two cures were built and neither moved it, so neither is in. (1) Whoever buys lots to wait expects building to pay again, as those who buy buildings do. It put the lots' worth up, and nobody bought. (2) A builder with no scheme that pays holds a lot beside one of its own. With rates held high the lots pile up as before. They already ask $1,000 to $20,000. Builders have $20M and more in hand and buy land only to build now, and the one land fund in a town has about $50,000. In life those lots go to house builders and to buyers of land from outside, and a town here has neither.
 
 **What moved in a town with no event** (twenty small towns over ten years): money lent +4.6% (up in 15). Inside chance: buildings sold +5%, prices paid +1%, forced sales +2%, late loans 0.39 to 0.32%, bankruptcies 8.5 to 9.0 a town, unemployment, jobs, people and building. Firms' late loans 0.25 to 0.24% and buildings started 7.9 to 8.0 a year (ten of the towns).
+
+In Great City left alone for five years bankruptcies went from 21 to 26 a town (up in 3 of 3), forced sales +27% (2 of 3) and building under way -23% (down in 3), with buildings started 33 to 35 a year. None of it shows in the twenty small towns, and three maps cannot say.
 
 **Sources read:** [Van Dijk, Geltner and Van de Minne](https://www.dnb.nl/media/mfdcuyr2/working-paper-no-583_tcm47-371999.pdf), MIT Center for Real Estate in [May](https://news.mit.edu/2009/tbi-0512.html) and [August 2009](https://news.mit.edu/2009/tbi-0803.html), the bank regulators on [workouts, October 2009](https://www.federalreserve.gov/newsevents/pressreleases/bcreg20091030a.htm).
 

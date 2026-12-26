@@ -579,8 +579,8 @@ pub fn underwritten_growth_pct(e: &Econ) -> f64 {
 /// (devfeas.rs siteHurdle), in logs; nothing where one pays; and where the best pays more than the best here has paid over
 /// the last ten years, the share rents have to fall as the new buildings come. Real rents go back to the rent that pays for a
 /// building, from over it as from under: the gap is in the rent equations for London and Sydney (Hendershott, MacGregor
-/// and Tse 2001, tables 1 and 2), and British investors price it in (Hendershott and MacGregor, NBER 9894; it finds American
-/// and Australian ones slower to). A buyer here only stopped counting on a rise once building paid: with money held cheap for
+/// and Tse 2001, tables 1 and 2), and British investors price it in (Hendershott and MacGregor, NBER 9894; the work it answers found American
+/// and Australian ones too slow to). A buyer here only stopped counting on a rise once building paid: with money held cheap for
 /// ten years its best site paid five times over, and it still counted on today's rents for good. In a usual year the one
 /// best site pays a little too (flats 1.1 to 1.3 times over) and real rents stay where they are, so only what it pays past
 /// that is counted.

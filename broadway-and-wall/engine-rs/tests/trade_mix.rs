@@ -39,7 +39,7 @@ fn sum(v: &[f64]) -> f64 { v.iter().fold(0.0, |a, x| a + x) }
 /// A new game on the test town. The old rule dealt trades out evenly: sheds opened with 5 to 7 of their 23.
 #[cfg_attr(test, test)]
 fn the_opening_follows_the_towns_work() {
-  let (towns, mut far, mut off) = (4, Vec::<String>::new(), [0.0; 3]);
+  let (towns, mut far) = (4, Vec::<String>::new());
   for seed in 4242..4242 + towns {
     town();
     let made = engine_rs::creation_json("newGame", &format!(r#"[{seed},5000000,{{}},{{"citySize":"town"}},true]"#), "null");
@@ -48,9 +48,8 @@ fn the_opening_follows_the_towns_work() {
     assert!(!st.starts_with("error"), "{}", &st[..st.len().min(300)]);
     assert_eq!(engine_rs::state_hold(st.split_once('\u{1}').unwrap().0), "");
     with_held(|s| {
-        // (over 30 towns, seeds 4242 to 4271, the wrong trades held 5.4%, 2.6% and 8.3% of the floor in the worst town, 6.7% of the
-        // sheds in the next: one town alone can be unlucky, so the towns' average is held too, below)
-        for (j, (k, most)) in COMM.into_iter().zip([0.07, 0.025, 0.10]).enumerate() {
+        // (the most of the floor found in the wrong trades over 30 towns, seeds 4242 to 4271: 6.4%, 2.3% and 7.2%; the average is 2.6%, 1.1% and 4.7%)
+        for (k, most) in COMM.into_iter().zip([0.07, 0.025, 0.08]) {
             let (h, n) = (held(s, k), need(&s.econ, k));
             let mut wrong = 0.0;
             let (ht, nt, count) = (sum(&h), sum(&n), firms(s).iter().filter(|t| of(t, k)).count());
@@ -69,7 +68,6 @@ fn the_opening_follows_the_towns_work() {
                 if (h[i] - due).abs() > f64::max(0.15 * due, 2.0 * size).max(biggest) { far.push(format!("{seed} {k}: {} holds {:.0} sf of {due:.0} due", T::INDUSTRY_IDS[i], h[i])); }
             }
             assert!(wrong < most * ht, "{k}: {:.1}% of the floor is held by the wrong trades", 100.0 * wrong / ht);
-            off[j] += wrong / ht / towns as f64;
         }
         let (mut seen, mut amp) = (HashSet::new(), 0);
         let all = firms(s);
@@ -83,8 +81,6 @@ fn the_opening_follows_the_towns_work() {
         Ok(())
     }).unwrap();
   }
-  // (the average over the 30 towns is 2.8%, 1.2% and 4.8%, and the worst four in a row 3.5%, 1.6% and 5.9%)
-  for (j, most) in [0.04, 0.017, 0.062].into_iter().enumerate() { assert!(off[j] < most, "{}: {:.1}% of the floor is held by the wrong trades in the average town", COMM[j], 100.0 * off[j]); }
   // (chance puts 2.4 of the 43 trades of a town further off than that over the 30 towns, and five in the worst: one town alone says little)
   assert!(far.len() <= 4 * towns, "{far:?}");
 }

@@ -6,6 +6,7 @@
 //! stabViewFor) and its coupon at each size (streetRateAt).
 use crate::jsnum::{max, min, round};
 use crate::state::types::{AssetClass, Econ, GameState, ParcelRecord};
+use crate::state::JsMap;
 use super::quote::{self, Product};
 use super::room::same_id;
 use super::appraise::Ground;
@@ -576,6 +577,23 @@ pub fn underwritten_growth_pct(e: &Econ) -> f64 {
     let infl = e.nat.as_ref().map_or(0.02, |n| n.inflExp.0);
     T::CONTRACT_BUMP_PCT + max(0.0, infl - 0.02) * 100.0
 }
+/// BUILDING HOLDS RENTS TO WHAT PAYS FOR IT. How far this class's rents can still rise before its best site pays a builder
+/// (devfeas.rs siteHurdle), in logs; nothing where one pays; and where the best pays more than the best here has paid over
+/// the last ten years, the share rents have to fall as the new buildings come. Real rents go back to the rent that pays for a
+/// building, from over it as from under: the gap is in the rent equations for London and Sydney (Hendershott, MacGregor
+/// and Tse 2001, tables 1 and 2), and British investors price it in (Hendershott and MacGregor, NBER 9894; the work it answers found American
+/// and Australian ones too slow to). A buyer here only stopped counting on a rise once building paid: with money held cheap for
+/// ten years its best site paid five times over, and it still counted on today's rents for good. In a usual year the one
+/// best site pays a little too (flats 1.1 to 1.3 times over) and real rents stay where they are, so only what it pays past
+/// that is counted.
+/// https://inspen.gov.my/images/INSPEN/Publication2025/JPVS%20Book/JVPS%20VOL.%204/Estimating%20the%20Rental%20Adjustment%20Process.pdf
+/// https://ideas.repec.org/p/nbr/nberwo/9894.html
+pub fn room_to_build(e: &Econ, k: &str) -> Option<f64> {
+    let of = |m: &Option<JsMap<crate::state::JsNum>>| m.as_ref().and_then(|m| m.get(k)).map(|v| v.0);
+    let now = crate::fmath::log(of(&e.siteHurdle).filter(|h| *h > 0.0)?);
+    let past = now - max(0.0, of(&e.siteUsual).unwrap_or(now));
+    Some(if now <= 0.0 { -now } else if past > 0.0 { crate::fmath::exp(-past) - 1.0 } else { 0.0 })
+}
 /// value.ts gapDuration
 pub fn gap_duration(r: f64, kappa: f64) -> f64 { 1.0 / max(0.05, 1.0 - (1.0 - kappa) / (1.0 + r)) }
 /// rdAt: the desk's coupon at a share of the price, off the deal's curve.
@@ -627,8 +645,8 @@ fn value_as(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&str) -
     belief = super::market::clamp(belief, -0.06, 0.06);
     let y0 = max(0.01, a * rd + (1.0 - a) * r_e - g_base);
     let mut gr = (y0 / (y0 + T::GROWTH_DECAY)) * belief;
-    if let Some(site_h) = e.siteHurdle.as_ref().and_then(|m| m.get(v.k)).map(|x| x.0) {
-        if gr > 0.0 && site_h > 0.0 { gr = min(gr, y0 * (1.0 - crate::fmath::exp(-max(0.0, -crate::fmath::log(site_h))))); }
+    if let Some(room) = room_to_build(e, v.k) {
+        gr = min(gr, if room > 0.0 { y0 * (1.0 - crate::fmath::exp(-room)) } else { y0 / (y0 + T::GROWTH_DECAY) * T::GROWTH_DECAY * room });
     }
     let g = g_base + gr;
     let load = v.tau + v.prod / 100.0 + v.loc_prem / 100.0;

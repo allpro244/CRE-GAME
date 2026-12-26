@@ -2,7 +2,7 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "089e22bbae8463a4",
+  "fnv": "96bbecc62b428bc4",
   "month": 1,
   "cash": 2505701,
   "why": "#2069: an owner with many feet in a district keeps part of the management fee, and a firm pays more near its own"
@@ -34,7 +34,7 @@
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "74cab3feb05bde4f",
+  "fnv": "f2b439e6b7465d40",
   "month": 240,
   "cash": 137928.30517757565,
   "why": "#2069: an owner with many feet in a district keeps part of the management fee, and a firm pays more near its own"

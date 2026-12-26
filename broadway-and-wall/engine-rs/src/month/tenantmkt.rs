@@ -132,11 +132,11 @@ pub fn weighs_dark(k: &str) -> bool { k == "office" }
 /// A FULL OFFICE BUILDING ASKS WHAT OTHERS SIGN FOR. With nothing empty there is no empty suite to tell its landlord it asks
 /// too much, so the leases signed around it are all it has to go by, and it moves to them at the pace of a year's comps. It
 /// never looked: it added inflation, went up 6% whenever a tenant renewed at its price, and met its own tenants at the end
-/// of their leases with a number nobody else was paying, 28% over new leases in small towns and 36% in Great City. In life
+/// of their leases with a number nobody else was paying, 30% over new leases in small towns and in Great City. In life
 /// the two are close: renewals a little over new leases in Chicago (Webb & Fisher 1996), 4% to 10% under them in Stockholm
 /// (Englund et al. 2004; Gunnelin & Soderberg 2003), as Amedee-Manesme, Des Rosiers & Gregoire (2017) sum them up. What is
-/// left over new leases now is mostly the free rent, which a building with nothing to fill does not give. (Shops and sheds
-/// renew at 6% under and 11% over new leases, and are left as they were.)
+/// left over new leases now, 17%, is mostly the free rent, which a building with nothing to fill does not give. (Shops renew
+/// at 6% under new leases and sheds at 17% over. The same change to them took a fifth off shed rents, so they are left.)
 pub fn review_ask(l: &mut LandlordAsk, e: &Econ, k: &str, mkt: f64, o: &Review) {
     if !weighs_dark(k) { return review_ask_by_patience(l, e, k, mkt, o); }
     if l.m.0 >= o.m { return; }

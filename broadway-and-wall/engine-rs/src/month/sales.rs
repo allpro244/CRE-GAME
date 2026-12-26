@@ -190,7 +190,7 @@ fn sale_alert(s: &mut GameState, title: String, body: String, detail: String) {
 /// the figure it noted when its month opened (room::reserve_of), before its bills and its other business were done.
 fn can_pay_you(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, rec: &ParcelRecord, price: f64) -> bool {
     let noted = s.monthReserve.take();
-    let can = super::closing::rival_can_close(s, p, ri, rec, price, false);
+    let can = super::closing::sale_block(s, p, ri, rec, price, false).is_none();
     s.monthReserve = noted;
     can
 }
@@ -615,20 +615,33 @@ fn renew_bids(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
     }
 }
 
-/// THE MONTH IS OVER, AND EACH BUYER LOOKS AT WHAT IT HAS LEFT. An offer is a letter and binds nobody: a buyer that has
+/// THE MONTH IS OVER, AND EACH BUYER LOOKS AT WHAT IT HAS LEFT. An offer is a letter and binds nobody. A buyer that has
 /// spent the money on another building, has no staff for one more or is in trouble itself takes it back then, and does
-/// not wait to be told yes. What would stop it closing is asked of the same rule that stops the closing (closing.rs
-/// close_block), so an offer you can still see is one you can take. A signed contract is held to its day.
+/// not wait to be told yes. One to whom the building is worth a little less than last month says so and comes down to its
+/// number, as a bidder does (answer_to_yes). So an offer you can still see is one you can take: 91 of 327 that stood
+/// used to fail when they were taken. A signed contract is held to its day.
 pub fn withdraw_offers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let keys: Vec<String> = s.holdings.0.iter().filter(|(_, h)| h.sale.as_ref().is_some_and(|x| x.offer.is_some() || x.bids.is_some())).map(|(b, _)| b.to_string()).collect();
     for bbl in &keys {
         let Some(rec) = rec_of(s, p, bbl) else { continue };
         let sale = s.holdings.get(bbl).unwrap().sale.clone().unwrap();
         if let Some(o) = sale.offer.as_ref().filter(|o| o.contract != Some(true) && o.pkg != Some(true)) {
+            let who = o.from.as_deref().unwrap_or("The buyer");
             let Some(why) = stops_buyer(s, p, &rec, o.firmId.as_deref(), o.from.as_deref(), o.price.0) else { continue };
+            if why == super::closing::Block::Price {
+                match answer_to_yes(s, p, bbl, o.firmId.as_deref(), o.price.0) {
+                    Answered::Signs => continue,
+                    Answered::Cuts(walk) => {
+                        sale_mut(s, bbl).offer.as_mut().unwrap().price = JsNum(walk);
+                        news(s, "warn", format!("Offer cut · {} · {who} now offers {}, down from {}: that is what it is worth to it today.", rec.address, money(walk), money(o.price.0)));
+                        continue;
+                    }
+                    Answered::Walks { .. } => {}
+                }
+            }
             let unsol = sale.unsolicited == Some(true);
             if unsol { s.holdings.get_mut(bbl).unwrap().sale = None; } else { sale_mut(s, bbl).offer = None; }
-            news(s, "warn", format!("Offer withdrawn · {} · {}: {}.{}", rec.address, o.from.as_deref().unwrap_or("The buyer"), why.words(), if unsol { "" } else { " Still listed." }));
+            news(s, "warn", format!("Offer withdrawn · {} · {who}: {}.{}", rec.address, why.words(), if unsol { "" } else { " Still listed." }));
             continue;
         }
         let Some(mut bids) = sale.bids.filter(|b| b.iter().any(|x| x.dropped != Some(true))) else { continue };
@@ -652,7 +665,7 @@ pub fn withdraw_offers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 fn stops_buyer(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, firm: Option<&str>, from: Option<&str>, price: f64) -> Option<super::closing::Block> {
     let Some(ri) = street_buyer_of(s, firm, from) else { return Some(super::closing::Block::Closed) };
     let noted = s.monthReserve.take();
-    let stop = super::dealview::as_outsider(|| super::closing::close_block(s, p, ri, rec, price, false));
+    let stop = super::dealview::as_outsider(|| super::closing::sale_block(s, p, ri, rec, price, false));
     s.monthReserve = noted;
     stop
 }
@@ -701,10 +714,15 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
         if super::room::deal_room(s, &s.rivals[bi], Some(bbl), None) <= 0.0 {
             return Err(format!("{} is at its deal limit and cannot close this one now.", s.rivals[bi].name));
         }
-        if !super::closing::rival_can_close(s, p, bi, &rec, price, offer.contract == Some(true)) {
-            return Err(format!("{} can no longer pay {}.", s.rivals[bi].name, money(price)));
+        // (whether it still wants the building at its price is the bidders' question, answer_to_yes; the rest is what it has)
+        let bound = offer.contract == Some(true) || matches!(answer_to_yes(s, p, bbl, offer.firmId.as_deref(), price), Answered::Signs);
+        if let Some(why) = super::closing::sale_block(s, p, bi, &rec, price, bound) {
+            return Err(format!("{} cannot buy it at {}: {}.", s.rivals[bi].name, money(price), why.words()));
         }
     }
+    // The loan the buyer was found good for, on the building as you let it, is the one it closes with. It was sized again once
+    // the deed had left your books and its leases with it, came out smaller, and a buyer that could pay "could not close".
+    let loan = buyer.map(|_| super::closing::AcqLoan::new(s, p, &rec, price));
     let before = s.clone();
     let mut snap = lots::TownSnap::new(s, p);
     let mut dv = super::streetmonth::DeskViews::new(p);
@@ -776,7 +794,7 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
         let named = s.rivals.iter().position(|r| r.id == id);
         let short = super::privatecredit::firm_short(s);
         let mut memo = super::firmend::StreetMemo::new();
-        took = match named { Some(ni) => super::buying::rival_buys(s, p, &rec, price, Some(ni), Some(&short), false, Some("player"), true, &mut memo), None => None };
+        took = match named { Some(ni) => super::buying::rival_buys_on(s, p, &rec, price, Some(ni), Some(&short), false, Some("player"), true, &mut memo, loan), None => None };
         if took.is_none() {
             let name = before.rivals[bi].name.clone();
             *s = before;

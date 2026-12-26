@@ -636,7 +636,7 @@ const tierFlashed = new Map<number, number>();
 /** The live fund owned some of this building: its sale card shows what a payout would pay. */
 const sharedWithFund = (g: GameState, bbl: string): boolean => !!g.fund && !g.fund.settled && (!!g.holdings[bbl]?.fundOwned || (g.holdings[bbl]?.fundShare ?? 0) > 0);
 /** The engine's refusal of a sale whose buyer has not the money (sales.rs accept_sale_offer). */
-const BUYER_BROKE = /can no longer pay/;
+const BUYER_BROKE = /can no longer pay|cannot buy it at/;
 const cardsOpen = () => !useStore.getState().popupsOff;
 /** The goal chosen on the start screen, applied when the town is built. */
 export const pendingGoal: { id: GoalId | null } = { id: null };

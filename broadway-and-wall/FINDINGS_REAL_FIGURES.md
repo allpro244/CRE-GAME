@@ -373,7 +373,14 @@ Sources, all opened: [BEA, jobs by county, 1969 to 2022](https://apps.bea.gov/re
 
 Ten small towns, nobody playing, 50 years, one line for each version of the engine.
 
-@@MERGES@@
+| Engine after | Jobs a year | Luck | Left, net, for 1,000 households a year | Unemployment |
+|---|---|---|---|---|
+| #2051 (`ca941797`) | 0.26% | | 3.3 | 6.6% |
+| #2046, funds' credit lines | 0.24% | 26% | 3.3 | 6.7% |
+| #2054, the land index | 0.23% | 70% | 3.6 | 6.7% |
+| #2052, old buildings downtown | 0.21% | 62% | 3.4 | 6.7% |
+| **#2047, newcomers and flats' rents** | **0.00%** | **under 1%, all 10 towns** | 4.7 | 5.4% |
+| #2053, defaults come down to what a buyer pays | 0.04% | 34% | 4.2 | 5.3% |
 
 **#2047 did it**, in all 10 towns (luck: under 1%). It was right in both its rules: a town's firms win the nation's orders by the workers the town has, and pay follows unemployment alone. But those rules read how many people a town has, and the game was losing them all along:
 
@@ -381,13 +388,13 @@ Ten small towns, nobody playing, 50 years, one line for each version of the engi
 2. **People out of work left for other towns, and none came from other towns.** Some 5% of households with nobody at work leave a year, in every town, and the game had them arrive nowhere.
 3. **Nobody came from abroad.** The nation's orders grow by a labour force that counts them. The town's people did not.
 
-Before #2047 a town short of workers paid 11 to 13% over the nation, and that drew back about half of what it lost. With pay back at the nation's, the loss showed.
+Before #2047 a town short of workers paid 11 to 13% over the nation, and that drew some of them back. With pay back at the nation's, the loss showed.
 
 ### The cure
 
 **Movers and newcomers** (`arrivals_m`, `households.rs`). As many arrive as leave when pay, prices, services and the odds of work are the nation's. More come when they are better, fewer when worse, as before. Beside them come people from abroad, at the rate Census counts for a place of that size: 1.25 for 1,000 people a year at 100,000 people, and more in larger places (926 areas; the same slope in 2011 to 2019 and in 2021 to 2024).
 
-**Growth for nothing, taken out** (`tick_quality`, `economy.rs`). A town opens with firms much alike and they grow apart over twenty years. The better ones win more orders, and the game counted that as the town beating the nation, whose firms grow apart just the same: 5% more orders in small towns, 25% in great cities. With people free to follow the orders, it alone gave small towns 0.14% a year. It is out, so the towns grow less than they would have.
+**Growth for nothing, taken out** (`tick_quality`, `economy.rs`). A town opens with firms much alike and they grow apart over twenty years. The better ones win more orders, and the game counted that as the town beating the nation, whose firms grow apart just the same: after twenty years 5% and 13% more orders in two small towns followed, 23% in a great city. With people free to follow the orders, it alone gave small towns 0.14% a year. It is out, so the towns grow less than they would have.
 
 No growth rate is written down anywhere, and nothing holds a town up or down.
 

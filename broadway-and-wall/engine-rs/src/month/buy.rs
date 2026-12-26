@@ -276,6 +276,8 @@ pub fn loan_since_agreed(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord
         "borrower" => why.push("the lender is at its limit for you".into()),
         "closed" => why.push("the lender has stopped lending".into()),
         "condition" => why.push("the building's condition".into()),
+        "minloan" if none => why.push("under its smallest loan".into()),
+        "income" if none => why.push("NOI too low".into()),
         _ => if let Some(w) = q.advance_why.as_ref().filter(|w| !w.is_empty()) { why.push(w.clone()); },
     }
     let now = if none { "No loan now".to_string() } else { format!("Now {} at {}", money(q.principal), pc(q.rate_pct)) };

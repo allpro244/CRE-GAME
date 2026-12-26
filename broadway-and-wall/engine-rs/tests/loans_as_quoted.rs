@@ -34,8 +34,39 @@ fn town() {
 const DESKS: [&str; 9] = ["harbor", "savings", "savings25", "pelican", "conduit", "harborFloat", "agencyArm", "agencyFixed", "cordage"];
 fn loan(b: &str) -> (f64, f64) { look(|s| s.holdings.get(b).and_then(|h| h.loan.val()).map_or((0.0, 0.0), |l| (l.balance.0, l.ratePct.0))) }
 
-/// Every firm's building bought at its list price or a fair one, on each loan quoted, at a price that costs its lender: the
-/// sale's own losses are the seller's lender's, not a reason to refuse you.
+/// Buildings bought at a price that costs the bank behind the seller, on that bank's own loan, when it has little more to lend
+/// than the loan it quotes: the loss at this very table left it nothing, and it refused.
+#[cfg_attr(test, test)]
+fn a_bank_that_loses_at_the_sale_still_lends_what_it_quoted() {
+    town();
+    look(|s| s.cash = JsNum(9e7));
+    let s0 = look(|s| s.clone());
+    let deeds: Vec<(String, f64)> = s0.cityLoans.iter().flat_map(|m| m.0.iter())
+        .filter(|(b, l)| l.lender == "First Harbor Bank" && s0.rivals.iter().any(|r| r.bbls.iter().any(|x| x == b))).map(|(b, l)| (b.to_string(), (l.balance.0 * 0.6).round())).collect();
+    let (mut n, mut off) = (0, Vec::new());
+    for (b, px) in &deeds {
+        look(|s| {
+            let yours = engine_rs::month::lenders::owed_by_you(s, "First Harbor Bank");
+            let l = s.lenders.as_mut().unwrap().iter_mut().find(|l| l.name == "First Harbor Bank").unwrap();
+            // room for this loan and no more
+            l.capital = JsNum(engine_rs::month::rivaldebt::target_capital(&l.name) * (l.book.0 + yours - l.yours.0 + px * 0.5));
+        });
+        heldviews::new_hold(); actions::drop_copy();
+        let q = ask("buyQuote", json!([b, px, "harbor", 1]));
+        if f(&q, "principal") > 0.0 {
+            match act("executePurchase", json!([b, px, "harbor", true, 1])) {
+                Ok(()) => { n += 1; if (loan(b).0 - f(&q, "principal")).abs() > 1.0 || (loan(b).1 - f(&q, "ratePct")).abs() > 1e-9 { off.push(format!("{b}: quoted {}, signed {:?}", f(&q, "principal"), loan(b))); } }
+                Err(e) if e.contains("it quoted") => { n += 1; off.push(format!("{b}: {e}")); }
+                Err(_) => {}
+            }
+        }
+        back(&s0);
+    }
+    assert!(n >= 3, "{n} closings of {} buildings", deeds.len());
+    assert!(off.is_empty(), "{} of {n} closings are not the loan quoted:\n{}", off.len(), off.join("\n"));
+}
+
+/// The rest of the town's buildings, listed or a firm's, on every loan quoted.
 #[cfg_attr(test, test)]
 fn a_purchase_closes_on_the_loan_it_was_quoted() {
     town();

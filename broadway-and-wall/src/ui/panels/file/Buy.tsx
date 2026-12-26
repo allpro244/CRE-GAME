@@ -19,6 +19,7 @@
  * disagree with another screen. The seller's reserve in a blind conversation
  * is never shown in any form (types.ts Approach.reserve).
  */
+import { LOAN_MOVES, LoanSince } from "@/ui/panels/LoanSince";
 import { useClosingCheck } from "@/ui/closingCheck";
 import { WalkHere } from "@/ui/WalkDrop";
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -44,7 +45,7 @@ import { streetView } from "@/iface/gen/firmDeals";
 import { situationCard } from "@/iface/gen/holderFloor";
 import { ownerAt } from "@/iface/gen/ownership";
 import { coldOnDeed, coldRefuseMsg, holderOf } from "@/iface/gen/owners";
-import { assemblagePressure, buyQuote, loanSinceAgreed } from "@/iface/gen/actions";
+import { assemblagePressure, buyQuote } from "@/iface/gen/actions";
 import { onIncome } from "@/iface/gen/debt";
 import { PRODUCTS } from "@/shared/debt";
 import { partSchedule } from "@/iface/gen/capplan";
@@ -91,8 +92,6 @@ import "./file.css";
 import { useNativeReads } from "@/state/nativeReads";
 
 const SMALL_LOAN = 0.1;
-/** What can move a loan quoted today before the closing. */
-const LOAN_MOVES = "Loans are not locked until you close. Rates, NOI, the appraisal, your net worth or the lender's limits can change them.";
 const pc = (x: number, d = 2) => `${fixed(x * 100, d)}%`;
 const signedPc = (x: number, d = 1) => `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(d)}%`;
 const usdSigned = (x: number) => `${x >= 0 ? "+" : "−"}${usd(Math.abs(x))}`;
@@ -1125,11 +1124,6 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
   // the closing itself, run on a copy (closingcheck.rs): whatever it would refuse is said here, not after the press
   const check = useClosingCheck(game, parcels, off ? "buyOffMarket" : "closeDeal", pending ? null : [bbl, closeProduct, closeLev]);
   const refused = pending ? null : fundRefusal(game, parcels, bbl, offerPrice, equity, principal) ?? (short > 0 ? null : check.err);
-  // under contract: what has changed on this loan since the price was agreed, and on the cheapest one no longer offered
-  const agreed = off ? [] : game.talks?.[bbl]?.loans ?? [];
-  const gone = agreed.filter((l) => quoteOf(l.product).principal <= 0).sort((a, b) => a.ratePct - b.ratePct)[0];
-  const moved = off ? [] : [picked, ...(gone && gone.product !== picked ? [gone.product] : [])]
-    .map((id) => ({ id, say: id === "cash" ? null : loanSinceAgreed(game, parcels, bbl, id) })).filter((x) => x.say);
   // a loan of 4% of the price is no way to buy it: with the declined, not among the rows to choose from
   const real = (id: string) => quoteOf(id).principal > SMALL_LOAN * offerPrice;
   const none = choices.filter((p) => quoteOf(p.id).principal <= 0).length, small = choices.filter((p) => !real(p.id)).length - none;
@@ -1171,8 +1165,7 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
         </div>
       )}
       {!pending && noLoan && <div className="pf-buy-small">{noLoan}</div>}
-      {!pending && moved.map((x) => <div key={x.id} className="pf-buy-small pf-warn">{PRODUCTS.find((p) => p.id === x.id)?.lender}: {x.say}</div>)}
-      {!off && !pending && principal > 0 && <div className="pf-buy-small">{LOAN_MOVES}</div>}
+      {!off && !pending && <LoanSince game={game} parcels={parcels} bbl={bbl} picked={picked} lends={(id) => quoteOf(id).principal > 0} />}
       {!pending && principal > 0 && prodDef && <div className="pf-buy-small">{loanWords(prodDef)}, {selected.allInPct.toFixed(2)}% <Gloss term="all-in rate">all-in</Gloss>. {loanFacts(prodDef)} Matures {monthLabel(game.month + prodDef.termM)}. {limit}</div>}
       {!pending && allNegLev && <div className="pf-buy-small pf-bad"><Gloss term="negative leverage">Negative leverage</Gloss>: cheapest loan {cheapest!.allInPct.toFixed(2)}% all-in, going-in cap {fixed(goingInPct, 2)}%.{product === null && picked === "cash" ? " All cash selected." : ""}</div>}
       {!pending && (

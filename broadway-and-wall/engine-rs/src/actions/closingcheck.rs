@@ -11,16 +11,17 @@ const CLOSINGS: [&str; 9] = ["executePurchase", "closeDeal", "buyOffMarket", "re
 fn check(s: &GameState, name: &str, args: &str) -> Value {
     let mut c = s.clone();
     let mut bbl = String::new();
+    let second = name.ends_with("Mezz");
     crate::month::credit::loc_memo_clear();
     let out = super::with_raw_args(args, |a| { bbl = text(a, 0); super::RUNS.iter().find_map(|run| run(name, &mut c, a)) });
     crate::month::credit::loc_memo_clear();
     let Some(o) = out else { return json!({ "err": null }) };
     // (a refusal the action answers in words, an owner who holds out, is no fault of the loan's)
     if let Some(e) = o.err { return json!({ "err": e }); }
-    let loan = c.holdings.get(&bbl).and_then(|h| if name == "placeMezz" { h.mezz.as_ref().and_then(|m| m.val()) } else { h.loan.val() });
+    let loan = c.holdings.get(&bbl).and_then(|h| if second { h.mezz.as_ref().and_then(|m| m.val()) } else { h.loan.val() });
     let old = s.holdings.get(&bbl).and_then(|h| h.loan.val());
     let mut v = json!({ "err": null });
-    if let Some(l) = loan.filter(|l| name == "placeMezz" || old != Some(*l)) {
+    if let Some(l) = loan.filter(|l| second || old != Some(*l)) {
         v["principal"] = jn(l.principal.0);
         v["ratePct"] = jn(l.ratePct.0);
         if let Some(pr) = crate::month::quote::product_by_id(&l.product) { v["allInPct"] = jn(crate::month::buy::all_in_cost_pct(s, &pr, l.ratePct.0)); }

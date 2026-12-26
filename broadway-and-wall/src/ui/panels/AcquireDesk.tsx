@@ -1,4 +1,5 @@
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
+import { LoanSince } from "@/ui/panels/LoanSince";
 import { useClosingCheck } from "@/ui/closingCheck";
 import { cashWords, closing, closingWords } from "@/ui/saleClose";
 import { approachLive, approachLastM } from "@/iface/gen/acquire";
@@ -1406,6 +1407,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
           {max.principal <= 0 && (
             <div className="hint">{noLoanLine(prodDef, max, rec)}</div>
           )}
+          {!off && !pending && <LoanSince game={game} parcels={parcels} bbl={bbl} picked={picked} lends={(id) => quoteOf(id).principal > 0} />}
           {!pending && principal > 0 && rec && rec.class !== "land" && rec.bldgArea > 0 && (
             <div className="grid">
               <Row k={<Gloss term="all-in rate">All-in rate</Gloss>} v={`${selected.allInPct.toFixed(2)}%`} bad={negLev} />

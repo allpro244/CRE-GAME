@@ -2,6 +2,13 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## Every screen looked at (2026-12-26, FINDINGS_SCREENS.md)
+Engine faults seen from the pages, not fixed there. Town games: map 7, market 5150. Hamlet: map 11, market 5150. Played by `tools/late/rich.mjs`.
+- [ ] A 5,000 sq ft apartment building goes from $1.7M to $5.1M at one January appraisal and sells for $2.0M a year later (town, 1 Broad St, months 47 to 48 and 60). Net worth nearly doubles and halves again.
+- [ ] No IRR for a building held 13 years or more: `deed_irr` (`firmend.rs`) starts its search at -99% a month, and over about 153 months that is past what a number can hold. The page works it out itself now. A long hold still sells with no IRR on its record, so "Sale at 20% IRR" cannot be earned on one. Mending it changes results.
+- [ ] An automatic renewal borrows only what is owed, so a small balance is under most lenders' minimum: 156 Kiln St owes $1.46M, two lenders would write $2.1M and $3.3M, and the renewal takes $868K and $602K of your cash (hamlet, month 300).
+- [ ] A half-built lot for sale is appraised as bare land: $391K for one 94% complete and asking $1.12M (Great City, map 12, market 5150, month 60, 43 North Post Office Sq). The page says "Lot alone" now.
+
 ## One seed, one town (2026-12-25, `src/citygen/maths.mjs`, `src/state/townKeep.ts`)
 - [x] New towns (plan 24) are the same in every browser. A save keeps a print of its lots, and an old one what its browser's Math said, so an update cannot move its town. A town that no longer matches is said before play.
 - [ ] An old save not opened since this change is still cut with the web view of the day it is opened. If that has changed and the fixed routines do not give its town back either, the player is told, but the town is lost.

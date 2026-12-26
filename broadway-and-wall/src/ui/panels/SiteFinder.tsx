@@ -145,7 +145,7 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
         {vacant > 0 ? `${pencilAtMarket || "None"} of the city's ${vacant} vacant lots ${pencilAtMarket === 1 ? "is" : "are"} worth building on at market value${pencilTalks > 0 ? `, ${pencilTalks} in talks` : ""}.` : late ? "Loading" : "No vacant lots."}
       </div>
 
-      <div className="page-section" style={{ marginTop: 6 }}>For sale</div>
+      {allListed || works.length + rest > 0 ? <div className="page-section" style={{ marginTop: 6 }}>For sale</div> : null}
       {works.length > 0 && table(works, allListed, sale, "Asking", "Residual/asking", false)}
       {more(allListed, setAllListed, works.length)}
       {rest > 0 && (

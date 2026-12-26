@@ -29,7 +29,8 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
     && <button type="button" className="btn btn-sm" onClick={() => set(!all)}>{all ? "Show fewer" : `Show all ${n}`}</button>;
   return (
     <>
-      <div className="page-section">Next 3 years, at today's rents and rates</div>
+      <div className="page-section">Next 3 years</div>
+      <div className="cap-note">At today's rents and rates</div>
       <div className="tb-scroll"><table className="tb">
         <thead><tr>
           <th>Year to</th><th className="n">Loans due</th><th className="n">Owed</th><th className="n">New loans</th><th className="n">You repay</th>

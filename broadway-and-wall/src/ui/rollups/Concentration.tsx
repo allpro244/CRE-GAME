@@ -5,6 +5,7 @@ import { useStore } from "@/state/store";
 import { useLabel } from "@/ui/panels/shared";
 import { resolveRec, ownedHoldingValue, useRentableSf, flatsRollPsf } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
+import { jobMoney } from "@/ui/deedMarks";
 import { tenantTrade } from "@/ui/econView";
 import "./rollups.css";
 
@@ -63,10 +64,10 @@ export function Concentration() {
       if (game.merged?.[h.bbl]) continue;
       const rec = resolveRec(parcels, game, h.bbl);
       if (!rec) continue;
-      const v = ownedHoldingValue(game, parcels, h);
+      const job = game.developments[h.bbl], v = ownedHoldingValue(game, parcels, h) + jobMoney(game, h.bbl).spent;
       totV += v;
       // the same name the Portfolio table gives it (playtest M8)
-      const cls = h.groundLeased ? "Leased land" : useLabel(rec);
+      const cls = job ? "Under construction" : h.groundLeased ? "Leased land" : useLabel(rec);
       byClass.set(cls, (byClass.get(cls) ?? 0) + v);
       byDistrict.set(districtLabel(rec), (byDistrict.get(districtLabel(rec)) ?? 0) + v);
       for (const t of h.tenants) {

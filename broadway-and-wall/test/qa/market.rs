@@ -21,7 +21,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
                 let u=dealview::value_to(&s.econ,&v,&bidder::bidder_of(s,r),Some(&|k|beliefs::belief_of(s,Some(&r.id),k)));
                 let lot=lot_for(&rec);
                 let limit=firmplans::firm_limit(s,lp,recs,r,&rec,Some(&v),&Default::default(),lot.as_ref());
-                json!({"max":u.v/(1.0+tables::BUY_CLOSING+tables::LOAN_POINTS*u.w),"rE":u.r_e,"advance":v.debt_a,"ratePct":v.rd,
+                json!({"max":u.v/(1.0+tables::BUY_CLOSING+tables::LOAN_POINTS*u.w),"rE0":(dealview::equity_base(&s.econ)+bidder::bidder_of(s,r).eq_prem)/100.0,"advance":v.debt_a,"ratePct":v.rd,
                     "limit":limit.map(|l|l.max)})
             })
         }),

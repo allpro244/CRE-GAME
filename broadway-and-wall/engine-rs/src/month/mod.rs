@@ -518,7 +518,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "finishRenovations" => devmonth::finish_renovations(s),
         "orphanToTape" => orphans::orphan_to_tape(s),
         "strikeExpectedTenders" => tenders::strike_expected_tenders(s),
-        "reconcileContracts" => tenders::reconcile_contracts(s),
+        "reconcileContracts" => { tenders::reconcile_contracts(s); lots::with_parcels(|p| sales::withdraw_offers(s, p)); }
         "rescueOrphan" => orphans::rescue_orphan(s),
         // rivals.ts reviewOwnSites for every living firm, in the roster's order (as tickRivals calls it)
         // dev.ts tickCityGrowth: the month's development and the city's growth, whole

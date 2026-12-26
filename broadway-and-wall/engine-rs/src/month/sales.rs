@@ -615,6 +615,54 @@ fn renew_bids(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
     }
 }
 
+/// THE MONTH IS OVER, AND EACH BUYER LOOKS AT WHAT IT HAS LEFT. An offer is a letter and binds nobody: a buyer that has
+/// spent the money on another building, has no staff for one more or is in trouble itself takes it back then, and does
+/// not wait to be told yes. What would stop it closing is asked of the same rule that stops the closing (closing.rs
+/// close_block), so an offer you can still see is one you can take. A signed contract is held to its day.
+pub fn withdraw_offers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let keys: Vec<String> = s.holdings.0.iter().filter(|(_, h)| h.sale.as_ref().is_some_and(|x| x.offer.is_some() || x.bids.is_some())).map(|(b, _)| b.to_string()).collect();
+    for bbl in &keys {
+        let Some(rec) = rec_of(s, p, bbl) else { continue };
+        let sale = s.holdings.get(bbl).unwrap().sale.clone().unwrap();
+        if let Some(o) = sale.offer.as_ref().filter(|o| o.contract != Some(true) && o.pkg != Some(true)) {
+            let Some(why) = stops_buyer(s, p, &rec, o.firmId.as_deref(), o.from.as_deref(), o.price.0) else { continue };
+            let unsol = sale.unsolicited == Some(true);
+            if unsol { s.holdings.get_mut(bbl).unwrap().sale = None; } else { sale_mut(s, bbl).offer = None; }
+            news(s, "warn", format!("Offer withdrawn · {} · {}: {}.{}", rec.address, o.from.as_deref().unwrap_or("The buyer"), why.words(), if unsol { "" } else { " Still listed." }));
+            continue;
+        }
+        let Some(mut bids) = sale.bids.filter(|b| b.iter().any(|x| x.dropped != Some(true))) else { continue };
+        let mut said: Vec<String> = Vec::new();
+        for b in bids.iter_mut().filter(|b| b.dropped != Some(true)) {
+            // (one whose price alone has moved comes back with less when you take it, as before: answer_to_yes)
+            let Some(why) = stops_buyer(s, p, &rec, b.firmId.as_deref(), Some(b.name.as_str()), b.price.0).filter(|w| *w != super::closing::Block::Price) else { continue };
+            b.dropped = Some(true);
+            b.note = format!("Withdrew: {}.", why.words());
+            said.push(format!("{} withdrew: {}", b.name, why.words()));
+        }
+        if said.is_empty() { continue; }
+        rank_bids(&mut bids);
+        let live = bids.iter().filter(|b| b.dropped != Some(true)).count();
+        sale_mut(s, bbl).bids = Some(bids);
+        news(s, "warn", format!("Bids · {}. {}. {live} standing.", rec.address, said.join(". ")));
+        if live == 0 { no_bids_left(s, bbl); }
+    }
+}
+/// What stops the buyer behind an offer closing on it today.
+fn stops_buyer(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, firm: Option<&str>, from: Option<&str>, price: f64) -> Option<super::closing::Block> {
+    let Some(ri) = street_buyer_of(s, firm, from) else { return Some(super::closing::Block::Closed) };
+    let noted = s.monthReserve.take();
+    let stop = super::dealview::as_outsider(|| super::closing::close_block(s, p, ri, rec, price, false));
+    s.monthReserve = noted;
+    stop
+}
+/// The last bidder has gone: the listing is as it was before them.
+fn no_bids_left(s: &mut GameState, bbl: &str) {
+    let sm = sale_mut(s, bbl);
+    sm.bids = None; sm.round = None;
+    if sm.callM.is_none() { sm.mode = Some(HoldingSaleMode::Quiet); }
+}
+
 // ---------------------------------------------------------------- the closing
 
 /// The signed contract a building is being sold on, in words: who is buying it, at what, and when it closes. None: it is

@@ -1387,17 +1387,11 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
             t.endM = JsNum(m + HOLDOVER_M);
             put(s, &t);
         } else {
-            let renew_eff = stay.as_ref().map(|o| bargain_of(o, &opts));
-            let deal = stay.as_ref().map(|o| (o.ask, renew_eff.unwrap(), o.ff));
+            let deal = stay.as_ref().map(|o| (o.ask, bargain_of(o, &opts), o.ff));
             let L = book_of(s, ri, k, b.mkt(k), m);
             let gave = renew_in_place(s, v, b, ri, i, &mut t, keeps, deal, &L);
             put(s, &t);
             renewed(s, b, mo, ri, &t, gave);
-            if let (Some(o), Some(re)) = (stay.as_ref(), renew_eff) {
-                if re >= o.post * 0.995 && v.avail(s, ri, b, k) < b.min[k] {
-                    with_book(s, ri, k, b.mkt(k), m, |L, _| tm::note_letting(L, ks, 0.0, 1.0, opening()));
-                }
-            }
         }
     } else if need > t.sf.0 * 1.5 {
         let room = v.avail(s, ri, b, k);

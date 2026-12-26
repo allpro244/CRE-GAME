@@ -21,6 +21,15 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [x] A payoff counts the mezzanine loan, a paydown past the due date counts its 1%, a loan to value test warns of nothing to pay on a building that loses money, a loaded save leaves nothing of the game before it on screen, and looking at a building writes nothing in the game.
 - [x] A fund to its end, a swap completed, a mezzanine loan taken on screen and bankruptcy: played, see the next section.
 - [ ] Not played since the changes of 25 December: the Windows app.
+## A newcomer's ten years, twice (2026-12-26, FINDINGS_NEWCOMER.md)
+- [x] The ten moments that lost a new player and the seven small things left from the twenty years: on the page.
+- [ ] A lender refuses at closing the loan it quoted: "First Harbor Bank will not lend the $135K it quoted" (hamlet New Chadwold, map 31, market 4747, March 2000, 206 Post Office Sq, 5 yr fixed at its maximum, the fourth purchase in two months). The quote stands on the page and is refused again. A month later its floating loan closed. `purchase.rs`: `originate` answers none after the sale has moved the seller's books.
+- [ ] An accepted counter says "net effective $16.30/sf" where the card said $16.04 for that rent: the message leaves out TI (`respond.rs` `ne_ask`; same town, May 2002, Maritime Pet Grooming).
+- [ ] "$1.22M left on it, about 610 years at $167/mo" (`attention.rs`, the credit line's row; same town, January 2007).
+- [ ] The central bank chair's card sends you to "the Economy page". It is City, Markets (engine text, kept in saves).
+- [ ] `test/sale-page-after.mjs` is red: page 0.216x, record 0.205x (building 1001550008, seed 12007), and 0.010 is allowed. It calls the engine only, nothing this work changed. Not traced. CI does not run it.
+- [ ] None of it has been seen in the Windows app.
+
 ## Twenty years on the page, twice (2026-12-25, FINDINGS_TWENTY_YEARS.md)
 - [x] The page's faults, and a crash of Godot when a late Great City save was loaded (`world.gd` `_dyn_props_refresh`).
 - [x] A signed sale is lost when the month offers were due comes round: `tick_sales` runs the call for offers on a listing under contract.
@@ -28,7 +37,11 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [x] `locOverMs` is not cleared when the credit line is paid off, so auto-lease treats the firm as in trouble (`autolease.rs`). The false warning is gone.
 - [x] Auto-lease lets the only tenant of a building under 10,000 sf go without asking.
 - [x] A seller countered you and sold to somebody else for less the same month. It asks for your best first (`weigh`, `reviewtape.rs`). Unused contingency stayed in a building's cost. All in `engine-rs/tests/signed_deals.rs`.
-- [ ] Offers stand from buyers who can no longer pay them.
+- [x] Offers stood from buyers who could no longer pay them, and more than a quarter were refused when taken (`withdraw_offers`, `sales.rs`; `engine-rs/tests/offers_and_calls.rs`).
+- [x] Brokers' first looks are 4.5 times fewer. FINDINGS_TWENTY_YEARS.md has what the other three were (8, 10 and 12).
+- [ ] Office tenants renew 30% over new leases. The cause is known (`review_ask`, `tenantmkt.rs`: a full building never reads what others sign for), and the repair alone leaves too few offices empty, because the price stood in for the real reasons tenants move. Both go in one PR.
+- [ ] Sheds renew 17% to 20% over new leases. The repair tried for offices took a fifth off shed rents.
+- [ ] A building under 75% let is appraised a step lower (`unlet_cut`, `value.rs`), so one flat moving out of a 15 flat building can take a fifth off it for a month.
 - [x] `test/sale-page-after.mjs` and `test/auto-lease.mjs` were red on `main`. The Sell page took tenants' deposits off your return; the lease test offered spaces too small to let.
 - [x] `tools/check-lanes.py` could not see a deferred call that reads a list a thread writes. It holds every one against the threads now, and `test/lanes-share.mjs` puts the crash back into a copy to see it named.
 - [ ] The crash fix has not been seen in the Windows app.

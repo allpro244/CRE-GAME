@@ -139,7 +139,7 @@ fn founder_need(s: &GameState, f: &Founding) -> f64 {
     let build = T::get(T::BUILD_MONTHS, lead).unwrap();
     let building = (build[0] + build[1]) / 2.0;
     let months = T::get(T::PLAN_LEAD_M, lead).unwrap() + building;
-    round(cheque + months * super::firmbills::firm_overhead_annual(s.econ.costIdx.0, 0.0) / 12.0 + building * super::firmbills::dev_team_cost_monthly(s, super::firmbills::managers_for(1.0)))
+    round(cheque + months * super::firmbills::firm_overhead_annual(s.econ.costIdx.0, 0.0) / 12.0 + building * super::firmbills::dev_team_cost_monthly(s, super::monthclose::job_managers(1)))
 }
 
 const BUILDER_SURNAMES: [&str; 48] = [

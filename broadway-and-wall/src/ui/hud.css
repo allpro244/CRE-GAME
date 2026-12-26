@@ -104,7 +104,7 @@ text-transform: none;
 
 .app .card-queue {
   position: fixed; z-index: 95;
-  top: 64px; left: 50%; transform: translateX(-50%);
+  bottom: 16px; left: 50%; transform: translateX(-50%);   /* (at the top it lay over the month's message) */
   display: inline-flex; align-items: center; gap: 8px;
   padding: 6px 12px;
   font: 600 var(--fs-xs)/1.2 var(--font-ui);
@@ -161,10 +161,13 @@ text-transform: none;
    had the same fault. */
 .app .toast-stack { z-index: 70; }
 .app .milestone-flash { z-index: 70; }
+.app:has(> .modal-backdrop, > .delivery-ceremony) .milestone-flash { visibility: hidden; }
 
 /* The primer offer sat on the map's lens bar, hiding Land through Sites on
    a player's very first screen. It rides above the bar now. */
 .app .primer-offer { bottom: 72px; }
+/* (behind an open page it showed through, half under the page) */
+.app:has(.page-backdrop) .primer-offer { visibility: hidden; }
 
 /* ---------- the parcel card's action footer ------------------------------ */
 .app .panel-cta {

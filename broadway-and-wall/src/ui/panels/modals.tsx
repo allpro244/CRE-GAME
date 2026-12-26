@@ -13,6 +13,8 @@ import { listSaves, type SaveMeta } from "@/state/saves";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { ownedHoldingValue, ownedMonthlyNoi, resolveRec } from "@/iface/gen/value";
+import { uses as usesOf } from "@/iface/gen/mix";
+import { soldAt } from "@/ui/soldAt";
 import { ordinal } from "@/iface/gen/standing";
 import { counterFrom, groundLeaseFreeReversion, saleClosesIntoExchange, saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
 import { opportunitiesStop } from "@/iface/gen/sim";
@@ -361,9 +363,11 @@ function AlertBody() {
   const gl = ground && a.bbl ? game.groundLeases?.[a.bbl] : undefined;
   const glYears = gl ? Math.round((gl.endM - gl.startM) / 12) : 0;
   const glReview = gl ? (gl.review === "cpi" ? "CPI, 2% to 4% a year" : gl.review === "fmv" ? "Reset to market every 20 yr, capped" : `+${gl.stepPct}% every ${Math.round(gl.stepEveryM / 12)} yr`) : "";
+  const lots = useStore.getState().parcels, builtRec = goBuilt && lots ? resolveRec(lots, game, a.bbl!) : null;
+  const builtFlats = !!builtRec && usesOf(builtRec).every((u) => u === "multifamily");
   const foot = goBooks ? "Sold as one package, all cash."
     // what the deed actually carries (dev.ts delivery sets it only by the firm's default, autoLeaseOnClose)
-    : goBuilt ? (game.holdings[a.bbl!]?.autoLease ? "Auto-lease on. Large leases still need your signature." : "Auto-lease off. LOIs need your signature.")
+    : goBuilt ? (game.holdings[a.bbl!]?.autoLease ? "Auto-lease on. Large leases still need your signature." : builtFlats ? "Apartments lease by themselves at your asking rent." : "Auto-lease off. LOIs need your signature.")
     : null;
   return (
     <div className={"modal-backdrop alert-back" + (bad ? " alert-tint-bad" : "") + (ground ? " alert-tint-ground" : "")} data-queue={queued + 1}
@@ -527,6 +531,7 @@ function SaleCosts({ h, price, first }: { h: Holding; price: number; first: Fact
   // deposits and brokers' bills the engine takes off at the close
   const owed = p.toSeller - toFund - p.investors - (deferred ? 0 : p.tax) - net;
   const off = (k: string, v: number): Fact => Math.abs(v) > 1 && [k, usd(-v)];
+  const back = soldAt(game, parcels, h, price);
   const exchange = deferred ? exchangeLine(game, parcels, h, price) : null;
   return (
     <>
@@ -543,6 +548,7 @@ function SaleCosts({ h, price, first }: { h: Holding; price: number; first: Fact
         !deferred && off(h.fundOwned && fund ? "Your share of capital gains tax" : "Capital gains tax", p.tax),
         off("Tenant deposits and unpaid commissions", owed),
       ]} foot={[net < 0 ? (h.fundOwned && fund ? "Your tax" : "You pay at closing") : "Net proceeds", usd(Math.abs(net)), net < 0 ? "neg" : ""]} />
+      {back && <Facts rows={[["Equity invested", usd(back.put)], [<><Gloss term="equity multiple">Equity multiple</Gloss>, rent included</>, `${back.mult.toFixed(2)}x`, back.mult < 1 ? "neg" : ""]]} />}
       <div className="modal-note">{p.gain < 0 ? "Taxable loss" : "Taxable gain"} {usd(Math.abs(p.gain))}.{exchange ? ` ${exchange}` : ""}</div>
     </>
   );
@@ -803,7 +809,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
               </button>
               {atMarket && (
                 <button className="btn" onClick={() => void counter(atMarket)}>
-                  Counter at market, ${atMarket.rentPsf.toFixed(2)}
+                  Counter at ${atMarket.rentPsf.toFixed(2)} rent
                 </button>
               )}
               {!isFinal && !loi.countered && (

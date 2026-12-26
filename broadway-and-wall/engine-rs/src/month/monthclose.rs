@@ -55,10 +55,17 @@ pub fn portfolio_gav(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
     gav
 }
 
+/// Development managers on staff for so many jobs under way, yours or a competitor's (firmbills.rs managers).
+pub(super) fn job_managers(jobs: usize) -> f64 { (jobs as f64 / super::room::PROJECTS_PER_PM).ceil() }
+/// What one more job adds to your staff a year, said on the Build page before it starts: a manager, where those you have are full.
+pub fn job_staff_yr(s: &GameState) -> f64 {
+    let n = s.developments.len();
+    12.0 * (firmbills::dev_team_cost_monthly(s, job_managers(n + 1)) - firmbills::dev_team_cost_monthly(s, job_managers(n)))
+}
 /// sim.ts firmOverheadMonthly: last month's GAV at the one overhead formula, plus the development managers.
 pub fn firm_overhead_monthly(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
     let gav = match s.prevGav { Some(g) => g.0, None => portfolio_gav(s, p) };
-    let pms = firmbills::managers_for(s.developments.len() as f64);
+    let pms = job_managers(s.developments.len());
     round((firmbills::firm_overhead_annual(s.econ.costIdx.0, gav) - super::manage::kept_yr(Some(&your_run(s, p)))) / 12.0) + firmbills::dev_team_cost_monthly(s, pms)
 }
 /// What a building takes off your G&A a year by standing beside others you run (manage.rs): one you have, or would buy.
@@ -662,5 +669,14 @@ pub fn liquidity_notice(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let l = if liquid >= 1e6 { money(liquid) } else { format!("${}k", crate::fmt::to_fixed(liquid / 1000.0, 0)) };
         let text = format!("{}k sf is vacant, and you have {l} between cash and your line of credit. TI and commissions are due at signing.", crate::fmt::to_fixed(empty_sf / 1000.0, 0));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text, bbl: None, why: None, lease: None });
+    }
+}
+
+#[cfg(test)]
+mod staff_tests {
+    /// One manager for three jobs: the first adds one, the second and third none, the fourth another.
+    #[test]
+    fn a_manager_for_every_three_jobs() {
+        assert_eq!([0, 1, 2, 3, 4, 6, 7].map(super::job_managers), [0.0, 1.0, 1.0, 1.0, 2.0, 2.0, 3.0]);
     }
 }

@@ -27,6 +27,8 @@
  * and every action is the store's own, so nothing here can disagree with
  * another screen.
  */
+import { landRead } from "@/iface/gen/value";
+import { schemeLabel } from "@/ui/panels/SiteFinder";
 import { costPaid } from "@/shared/value";
 import { ownedFigure } from "@/ui/kit/Owner";
 import { demandNow } from "@/iface/gen/demand";
@@ -216,6 +218,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
     if (asked === "ops") openBench("building");
     else if (asked === "leasing") openBench("full");
     else if (asked === "ask") openBench("full", "ask");
+    else if (asked === "works") openBench("building", "works");
     else if (asked === "money") { if (f?.leasedFee) setDesk("money"); else openBench("debt", f?.debt.facility ? "loan" : "refi"); }
     else if (asked === "deal") openBench("sale");
     else if (asked === "build") openBench("build");
@@ -634,7 +637,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   // a second click on the open answer puts the card back to the list of things to do
   const door = (m: BenchMode) => () => onBench(bench === m ? "todo" : m);
   const { rec, h, bbl, memo: m, debt } = f;
-  const best = maxBuildable(rec);
+  const best = maxBuildable(rec), scheme = landRead(rec, game.econ).scheme;
   const value = m ? m.value : marketAppraisal(game, rec, bbl, h.condition, parcels);
   const br = blockReport(game, parcels, rec.block);
   const drift = br?.drift ?? 0;
@@ -691,7 +694,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
         </Vital>
       ) : (
         <Vital q="Best size" door={f.leasedFee ? undefined : "Build"} on={bench === "build"} onClick={f.leasedFee ? undefined : door("build")}
-          k={best.gsf > 0 ? `${best.floors} floor${best.floors === 1 ? "" : "s"}, at today's rents and costs` : "At today's rents and costs"} v={best.gsf > 0 ? `${Math.round(best.gsf).toLocaleString()} GSF` : "None"} />
+          k={best.gsf > 0 ? `${scheme?.floors === best.floors ? schemeLabel(scheme.use, best.floors) : `${best.floors} floor${best.floors === 1 ? "" : "s"}`}, at today's rents and costs` : "At today's rents and costs"} v={best.gsf > 0 ? `${Math.round(best.gsf).toLocaleString()} GSF` : "None"} />
       )}
       {m ? (
         <Vital q="Rent vs market" door="Rents" on={bench === "rent"} onClick={door("rent")}

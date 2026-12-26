@@ -17,6 +17,7 @@
  * pre-advance snapshot); the cached value is reused only while every one of
  * them is the same object as when it was computed.
  */
+import { capFirst } from "@/ui/format";
 import type { GameState } from "@/shared/engineTypes";
 import { nativeReadsVersion } from "@/iface/runtime";
 import type { ParcelTable } from "@/data/types";
@@ -73,7 +74,7 @@ export const standingOf = (game: GameState, parcels: ParcelTable): Standing =>
  * carry the name themselves. Anything else falls through to `ownerAt`.
  */
 export const ownerName = (game: GameState, parcels: ParcelTable, bbl: string): string | null =>
-  ownerOf(game, bbl)?.name ?? holderOf(game, parcels, bbl)?.name ?? ownerAt(game, parcels, bbl)?.name ?? null;
+  capFirst(ownerOf(game, bbl)?.name ?? holderOf(game, parcels, bbl)?.name ?? ownerAt(game, parcels, bbl)?.name) ?? null;
 
 /** Is anyone in town not taking your call this month? */
 const anyoneCold = (game: GameState): boolean =>

@@ -27,6 +27,7 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] An accepted counter says "net effective $16.30/sf" where the card said $16.04 for that rent: the message leaves out TI (`respond.rs` `ne_ask`; same town, May 2002, Maritime Pet Grooming).
 - [ ] "$1.22M left on it, about 610 years at $167/mo" (`attention.rs`, the credit line's row; same town, January 2007).
 - [ ] The central bank chair's card sends you to "the Economy page". It is City, Markets (engine text, kept in saves).
+- [ ] `test/sale-page-after.mjs` is red: page 0.216x, record 0.205x (building 1001550008, seed 12007), and 0.010 is allowed. It calls the engine only, nothing this work changed. Not traced. CI does not run it.
 - [ ] None of it has been seen in the Windows app.
 
 ## Twenty years on the page, twice (2026-12-25, FINDINGS_TWENTY_YEARS.md)

@@ -589,10 +589,10 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
     if let Some(o) = s.takePrivate.as_ref().and_then(|t| t.offer.as_ref()) {
         if month <= o.expiresM.0 {
             out.push(Item { last_m: Some(o.expiresM.0), ..item(format!("take-private:{}:{}", o.firmId, ns(o.m.0)),
-                format!("{} board will sell you the company{} for about {}. Answer by {}", crate::month::takeprivate::poss(&o.name),
+                format!("{} board will sell you the company{} for about ${}M. Answer by {}", crate::month::takeprivate::poss(&o.name),
                     // what you get
                     s.rivals.iter().find(|r| r.id == o.firmId).map_or(String::new(), |r| match r.bbls.len() { 0 => ", which owns no buildings,".into(), 1 => ", 1 building,".into(), n => format!(", {n} buildings,") }),
-                    money(o.ask.0), month_label(o.expiresM.0))) });
+                    fx(o.ask.0 / 1e6, 1), month_label(o.expiresM.0))) });
         }
     }
     for n in s.notes.iter().flatten() {

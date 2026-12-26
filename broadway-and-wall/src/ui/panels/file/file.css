@@ -796,7 +796,7 @@
 .pf-strip-fig span { font-size: 11px; color: var(--ink-dim); }
 .pf-strip-fig b { font-family: var(--mono); font-size: 20px; line-height: 1.2; white-space: nowrap; }
 .pf-room .pf-strip-fig b { font-size: clamp(14px, 0.8vw, 19px); }
-.pf-strip-fig em { font-style: normal; font-size: 11px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-strip-fig em { font-style: normal; font-size: 11px; color: var(--ink-dim); }
 .pf-strip-fig em.pf-bad, .pf-strip-fig b.pf-bad { color: var(--danger); }
 .pf-strip-fig .pf-link { font-size: 11px; }
 /* the receipt: what the last change did, four seconds; its room is kept so nothing under it jumps */

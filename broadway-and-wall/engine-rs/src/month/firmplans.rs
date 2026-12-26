@@ -35,9 +35,7 @@ const STREET_SALE_COST: f64 = 0.015 + 0.012;
 #[derive(Clone, Debug, Default)]
 pub struct PlanOpts { pub owner: bool, pub held_m: Option<f64>, pub end_m: Option<f64>, pub exit_px: Option<f64>,
     /// income plans only (plans.ts PlanOpts.income: what a cap-rate survey asks, and windDown's keep)
-    pub income: bool,
-    /// the firm owns the building and means to keep it, so it may do any work on it that pays (seller::own_plan)
-    pub upkeep: bool }
+    pub income: bool }
 
 /// PlanInputs.
 #[derive(Clone, Debug)]
@@ -726,10 +724,7 @@ fn building_gate(s: &GameState, m: &FirmMind, rec: &ParcelRecord, v: &DealView, 
     let core = matches!(m.capital, CapitalSource::PensionSma | CapitalSource::CoreOpenEnd | CapitalSource::ReitNontraded | CapitalSource::CrossBorder);
     let core_off = !o.owner && core && !(v.occ >= value::CORE_LEASED_MIN);
     let holds = standing && !core_off && (has(m, o, PlanKind::Hold) || ((has(m, o, PlanKind::LeaseUpHold) || has(m, o, PlanKind::LeaseUpSell)) && empty));
-    // (what an owner may do to a building it is keeping is not what its money may go and buy: a core fund buys no worn
-    // building, and replaces the roof of its own. Its returns are reported after that spending:
-    // https://ncreif.org/__static/jdj5jdewjflcnm1tatf1rmxvqkyxudhg/Expanded-NPI-Snapshot-Report-4Q2025.pdf)
-    let repos = !income && standing && (has(m, o, PlanKind::Reposition) || o.upkeep);
+    let repos = !income && standing && has(m, o, PlanKind::Reposition);
     let converts = !income && has(m, o, PlanKind::Convert) && k != "multifamily" && !locked(s, &rec.bbl) && !(v.occ > CLEAR_LET_MAX)
         && match &m.r#box.classes { Nullable::Val(c) => c.iter().any(|x| x.as_str() == "multifamily"), Nullable::Null => true };
     let builds = !income && has(m, o, PlanKind::Redevelop) && !locked(s, &rec.bbl);

@@ -146,7 +146,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "firmLimit"=>with_firm(s,&a[0],|s,i|on_town(s,key,|t,lp,recs,lot_for,rec|{
             let v=if a[1]==true {firmdeals::default_view(&mut s.clone(),t.p,rec,a[4]==true)} else if a[1].is_null() {None} else {view_of(s,lp,rec,&a[1]).map(|x|x.0)};
             let o=&a[2];
-            let opts=firmplans::PlanOpts{owner:o["owner"]==true,income:o["income"]==true,held_m:o["heldM"].as_f64(),end_m:o["endM"].as_f64(),exit_px:o["exitPx"].as_f64(),..Default::default()};
+            let opts=firmplans::PlanOpts{owner:o["owner"]==true,income:o["income"]==true,held_m:o["heldM"].as_f64(),end_m:o["endM"].as_f64(),exit_px:o["exitPx"].as_f64()};
             let lot=if a[3]==true {lot_for(rec)} else {None};
             let run=||firmplans::firm_limit(s,lp,recs,&s.rivals[i],rec,v.as_ref(),&opts,lot.as_ref());
             json!([(if a[4]==true {dealview::as_outsider(run)} else {run()}).map(|l|json!({"max":l.max,"plan":{"plan":l.plan.plan,"value":l.plan.value,"label":l.plan.label}}))])

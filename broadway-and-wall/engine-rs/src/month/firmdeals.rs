@@ -70,7 +70,7 @@ pub(super) fn street_view(s: &GameState, lp: &LandPx, rec: &ParcelRecord, outsid
 #[allow(clippy::too_many_arguments)]
 pub fn limit_today(s: &GameState, lp: &LandPx, recs: Recs, r: &Rival, rec: &ParcelRecord, view: Option<&super::dealview::DealView>, lot: Option<&super::firmplans::Lot>) -> (f64, f64) {
     if !(rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0)) && view.is_none() { return (0.0, 0.0); }
-    let lim = super::firmplans::firm_limit(s, lp, recs, r, rec, view, &super::firmplans::PlanOpts::default(), lot);
+    let lim = super::firmplans::firm_limit(s, lp, recs, r, rec, view, &super::firmplans::PlanOpts { owner: false, held_m: None, end_m: None, exit_px: None, income: false }, lot);
     let max_ = lim.as_ref().map_or(0.0, |l| l.max);
     let build = lim.as_ref().and_then(|l| l.plan.inputs.build).unwrap_or(0.0);
     (max_, super::room::build_keep(s, lp, recs, r, build, &rec.bbl))

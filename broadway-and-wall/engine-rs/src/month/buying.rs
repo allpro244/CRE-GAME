@@ -248,7 +248,7 @@ pub fn rival_buys_on(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRec
     let intent: Option<&'static str> = if built {
         let town = Town::new(s, p);
         town.read(s, |lp, recs, lot_for| {
-            let o = firmplans::PlanOpts::default();
+            let o = firmplans::PlanOpts { owner: false, held_m: None, end_m: None, exit_px: None, income: false };
             // firmLimit with no view of the deal, as rivalBuys asks it (planValues reads it at its market appraisal)
             let lot = lot_for(rec);
             firmplans::limit_of(s, lp, recs, &s.rivals[bi], rec, None, &o, lot.as_ref()).map(|l| l.plan.plan)

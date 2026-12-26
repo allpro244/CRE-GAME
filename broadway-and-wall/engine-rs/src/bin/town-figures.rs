@@ -241,6 +241,11 @@ fn main() {
             let mut row: BTreeMap<String, f64> = sum.iter().map(|(k, x)| (k.to_string(), *x)).collect();
             let set = |row: &mut BTreeMap<String, f64>, k: &str, x: f64| { row.insert(k.to_string(), x); };
             for k in BUILT_CLASSES {
+                // what tenants that renew pay over what new ones sign for, by feet, over the last twelve months' leases
+                let signed = |again: bool| { let (mut w, mut x) = (0.0, 0.0);
+                    for c in s.econ.comps.as_ref().and_then(|c| c.get(k)).into_iter().flatten().filter(|c| c.m.0 > s.month.0 - 12.0 && c.r.is_some_and(|r| r.0 > 0.0) == again) { w += c.sf.0; x += c.sf.0 * c.e.0; }
+                    x / w };
+                if k != "multifamily" { set(&mut row, &format!("renewalOverNew.{k}"), 100.0 * (signed(true) / signed(false) - 1.0)); }
                 set(&mut row, &format!("vac.{k}"), 100.0 * s.econ.cityVac.get(k).map_or(0.0, |x| x.0));
                 set(&mut row, &format!("rent.{k}"), s.econ.history.last().and_then(|h| h.rent.as_ref()).and_then(|r| r.get(k)).map_or(f64::NAN, |x| x.0) / price);
                 set(&mut row, &format!("cap.{k}"), s.econ.capRate.get(k).map_or(0.0, |x| x.0));

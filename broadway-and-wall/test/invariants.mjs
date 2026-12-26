@@ -163,12 +163,19 @@ function run(botName, seed) {
             purchases++; g = r.s; break buying;
           }
         }
-      } else for (const c of cands.slice(0, 6)) {
-        const r = E.buyListing(g, parcels, c.l.bbl, B.prod(c), B.lev, Math.round(c.l.ask * 0.97));
-        if (r.err) continue;
-        g = r.s;
-        // (a seller who turns the bid down leaves the next listing to try)
-        if (g.holdings[c.l.bbl]) { purchases++; break; }
+      } else {
+        // One bid under the ask, which a seller with a firm's offer in hand, or a higher lowest price, is right to turn
+        // down; then the ask, on the bot's loan or in cash where its bank writes none (its smallest is $1M).
+        let tries = 0;
+        buying: for (const c of cands.slice(0, 6)) {
+          for (const [prod, lev] of [[B.prod(c), B.lev], ["cash", 1]]) {
+            const r = E.buyListing(g, parcels, c.l.bbl, prod, lev, Math.round(c.l.ask * (tries ? 1 : 0.97)));
+            if (r.err) continue;
+            tries++; g = r.s;
+            if (g.holdings[c.l.bbl]) { purchases++; break buying; }
+            break;   // refused: a seller hears one offer a month, so the next listing
+          }
+        }
       }
     }
 

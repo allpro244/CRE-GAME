@@ -2,7 +2,7 @@
 //! money costs more than the landlord's asks for the fit-out and pays rent for it; one whose money is cheap takes less and pays less rent.
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{holding, lots, respond, tenantmkt as tm, with_held};
+use engine_rs::month::{holding, leasedesk, lots, respond, tenantmkt as tm, with_held};
 use engine_rs::state::types::*;
 use engine_rs::state::JsNum;
 use std::io::Read;
@@ -45,6 +45,7 @@ fn a_tenant_asks_for_what_costs_it_most_to_find() {
     // every new letter is asked for a tenth more rent and half the fit-out
     let (mut dear, mut cheap) = (Vec::new(), Vec::new());
     let mut seen = std::collections::HashSet::new();
+    let mut took = 0;
     let letters = |v: &[(f64, f64)]| v.iter().map(|x| x.0.to_bits()).collect::<std::collections::HashSet<_>>().len();
     for n in 0..120 {
         // four years, and on until there are three letters of each kind to judge
@@ -56,7 +57,11 @@ fn a_tenant_asks_for_what_costs_it_most_to_find() {
                 let Some(l) = s.lois.iter().find(|l| l.id.0 == id).cloned() else { continue };
                 let c = respond::Counter { rent_psf: Some((l.rentPsf.0 * 110.0).round() / 100.0), ti_psf: Some((l.tiPsf.0 / 2.0).floor()), free_m: Some(l.freeM.0), bump_pct: l.bumpPct.map(|b| b.0), term_m: None, best_final: false, due: false };
                 let mut sn = lots::TownSnap::new(s, p);
-                let _ = respond::respond_loi(s, p, &mut sn, id, respond::Action::Counter, Some(c));
+                // a counter taken is answered in the card's own figure: what you keep after free rent and the fit-out
+                let net = leasedesk::owner_effective_psf(&l, c.rent_psf.unwrap(), c.ti_psf.unwrap(), c.free_m, c.bump_pct);
+                if let Ok(said) = respond::respond_loi(s, p, &mut sn, id, respond::Action::Counter, Some(c)) {
+                    if said.contains("accepted your counter") { took += 1; assert!(said.contains(&format!("net effective ${net:.2}/sf")), "the card said ${net:.2}: {said}"); }
+                }
             }
             Ok(())
         })).unwrap();
@@ -73,6 +78,7 @@ fn a_tenant_asks_for_what_costs_it_most_to_find() {
     for v in [&mut dear, &mut cheap] { v.sort_by(|a, b| a.0.total_cmp(&b.0)); v.dedup_by_key(|x| x.0); }
     println!("{} whose money costs more than the landlord's, {} whose money costs less", dear.len(), cheap.len());
     assert!(dear.len() >= 3 && cheap.len() >= 3, "too few of each to judge");
+    assert!(took > 0, "no counter taken");
     assert!(dear.iter().filter(|x| x.1 > 0.0).count() * 2 > dear.len(), "those short of money do not ask for the fit-out");
     assert!(cheap.iter().all(|x| x.1 <= 0.0), "one with cheap money asked for more fit-out");
 }

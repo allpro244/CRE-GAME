@@ -168,6 +168,12 @@ fn takes_on(s: &GameState, r: &Rival, rec: &ParcelRecord, li: &RoundListing, lan
     if room::deal_room(s, r, Some(&rec.bbl), Some(in_hand)) <= 0.0 { return false; }
     land || !li.open || mind::mind_of(s, r).r#box.worn
 }
+/// How many of a house broker's own clients could take on a deed it has just listed.
+pub(super) fn clients_for(s: &GameState, shop: &str, bbl: &str, land: bool) -> f64 {
+    let in_hand = room::in_hand_counts(s, Some(bbl));
+    s.rivals.iter().filter(|r| in_market(r) && beliefs::shop_of(s, &r.id) == shop && !r.bbls.iter().any(|b| b == bbl)
+        && !(land && mind::mind_of(s, r).r#box.land == BoxLand::Never) && room::deal_room(s, r, Some(bbl), Some(&in_hand)) > 0.0).count() as f64
+}
 /// The firms in a listing's room, in their order: a marketed listing is in the room of the firms with a look for it
 /// (tapeLook). `able`: the ones that could be, where they were read ahead (able_firms).
 #[allow(clippy::too_many_arguments)]
@@ -448,9 +454,9 @@ fn firm_land_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &
     let mx = lim.as_ref().map_or(0.0, |l| l.max);
     if !(mx > 0.0) { return None; }
     let lim = lim.unwrap();
-    let reserve = room::reserve_of(s, lp, recs, r);
-    let room_d = max(0.0, room::room_of(s, r));
-    let avail = r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl)) + room_d - reserve - room::build_keep(s, lp, recs, r, lim.plan.inputs.build.unwrap_or(0.0), &rec.bbl);
+    // the money it has for a building (affordable) and for its last price on this lot (firmdeals.rs walk_on_cheque): what its
+    // investors have promised counts, and a fund's limits hold
+    let avail = room::equity_room(s, lp, recs, r, Some(&rec.bbl)) - room::build_keep(s, lp, recs, r, lim.plan.inputs.build.unwrap_or(0.0), &rec.bbl);
     if !(avail > 0.0) { return None; }
     let want = over_floor(shaded_bid(mx, n), mx, floor);
     // on the loan the closing will write: a lot too cheap for one is bid for in cash

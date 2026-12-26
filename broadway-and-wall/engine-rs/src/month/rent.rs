@@ -145,7 +145,7 @@ pub fn overall_score(rec: &ParcelRecord, econ: &Econ, use_: Option<&str>, cond_i
 }
 /// The bands' weights at a score, remembered (as land/value.rs's): a lot's score is asked for by every reader of its
 /// rent and its vacancy. A hit is the score's own bits, so exactly the answer the sum gives.
-fn band_kernel(score: f64) -> [f64; N_BANDS] {
+pub(super) fn band_kernel(score: f64) -> [f64; N_BANDS] {
     const N: usize = 4096;
     thread_local! { static KEPT: std::cell::RefCell<Vec<(u64, [f64; N_BANDS])>> = const { std::cell::RefCell::new(Vec::new()) }; }
     if score.is_nan() { return band_kernel_of(score); }

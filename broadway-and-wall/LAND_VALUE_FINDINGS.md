@@ -291,3 +291,40 @@ Age hardly matters: 0.95 under 10 years, 0.91 over 60.
 
 A crunch brings 74% more forced sales than a quiet town has (61% more before) and a rate rise 88% (78%). The discount in a crunch is shallower than it was: 18% under the appraisal, from 27%.
 
+## Buildings nobody touched whose appraisal leaps (2026-12-26)
+
+The question: 1 Broad St went from $1.73M to $5.09M in a January and back. What is left of such leaps, and which part of the appraisal makes them? Every standing building in 20 small towns over 25 years and 6 Great City maps over 10, every month, nobody playing: `engine-rs/src/bin/appraisal-moves.rs` plays, `tools/appraisal-moves.mjs` names the part.
+
+| Moves of 30% or more in a month, before | Small towns | Great City |
+|---|---|---|
+| In a million building months | 2,187 | 1,012 |
+| All | 7,369 | 3,291 |
+| Of them with the same tenants | 185 | 246 |
+| The wait for a tenant | 2,887 | 1,502 |
+| Under 75% let | 2,172 | 429 |
+| The building's own rent, after a lease | 1,980 | 810 |
+| The site | 131 | 503 |
+| Rents signed over or under the market | 161 | 33 |
+| The location premium | 29 | 12 |
+
+**Cured**
+- **The lot's price inside the letting up mark.** #2052 took the lot's own price out from under standing buildings, and one copy was left: for its first years a building with empty space was marked at that price at least, with nothing off for clearing. Full, it was not. So one empty flat added $3.4M. It goes from the first month played, as other rules do while openings are on hold.
+- **The location premium.** It was one number for each ten points of an address's score. It is read across them now, as rent and vacancy are. With the same tenants it made 20 leaps in the small towns, and makes none.
+
+The count hardly moves (7,343 and 3,265): both faults are rare and large.
+
+**On hold, in `claude/appraisal-waits`: openings move**
+- The months a space has stood dark are added to its wait. 4 small towns over 15 years:
+
+| Shops dark for | Months until they let | The appraisal | The market's own clock |
+|---|---|---|---|
+| Under 1 month | 9 | 10 | 10 |
+| 6 to 12 months | 12 | 22 | 13 |
+| Over 2 years | 9 | 50 | 18 |
+
+- A building of two uses lets its shops on the flats' clock. That is the gap in `test/delivery-networth.mjs`.
+
+**Not faults**
+- A shop's own lease moves its market rent by two thirds of the surprise. The leases bear that out: a shop that lets over the market goes on doing so (between buildings 0.18 to 0.21 in logs, one deal's noise 0.24 in small towns and 0.16 in Great City).
+- A lease renewed: the cost of emptying the building goes up the same day, and rent above the market lasts for years more.
+- Great City's land in its first months is still settling. Most of its leaps in the site are then.

@@ -116,6 +116,15 @@ pub fn frame_pays(s: &GameState, rec: &ParcelRecord) -> bool {
     let (Some(mk), Some(j)) = (super::land::market_of(&s.econ), stalled_on(s, &rec.bbl)) else { return false };
     room_bids(s, j, rec, &mk).first().is_some_and(|b| *b > super::value::LandPx::new(&s.econ, Some(&mk)).value(rec))
 }
+/// What a lot with nobody's half-built building on it is worth: what the town's builders would pay for the job (the second of
+/// them, whom the best has to beat; the best where only one would bid), or the bare lot where that is more. It is what a
+/// receiver asks for one. It was appraised as the lot alone: $391K for one 94% complete and asking $1.12M.
+pub fn with_frame(s: &GameState, lp: &super::value::LandPx, rec: &ParcelRecord, lot: f64) -> f64 {
+    if rec.class != AssetClass::Land { return lot; }
+    let (Some(mk), Some(j)) = (lp.market(), stalled_on(s, &rec.bbl)) else { return lot };
+    let bids = room_bids(s, j, rec, mk);
+    max(lot, round(bids.get(1).or(bids.first()).copied().unwrap_or(0.0) / 1000.0) * 1000.0)
+}
 fn half_built_of(j: &GameStateCityJobsItem) -> ListingHalfBuilt {
     let mut hb = serde_json::json!({ "use": j.r#use, "sf": j.sf.0, "floors": j.floors.0,
         "progress": min(0.95, j.spent.map_or(0.0, |v| v.0) / max(1.0, super::cityjobs::job_cost_now(j))), "costToComplete": to_finish(j) });

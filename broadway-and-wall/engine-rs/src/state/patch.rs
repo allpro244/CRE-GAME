@@ -118,7 +118,7 @@ fields! { GameState;
 fields! { Econ;
     optional:
     assessRoll, shortIndex, population, jobs, unemployment, wageIdx, outputIdx, cpi, retExp, growthExp, rentAnchor,
-    cityIntensity, cityIntensity0, builtSf0, pool, structTight, structTightPrev, districtHeat, landComps, landSeedW,
+    cityIntensity, cityIntensity0, builtSf0, pool, structTight, structTightPrev, districtHeat, landComps, landSales, siteShare, landSeedW,
     landSeedM, landForced, wage0, col0, constructionAppetite, deskPx, concIdx, pkgDeepM, rentPath,
     effRentIdx, locIdxMean, locIdxMeanBy, locIdxDevP90, nat, inflExp, priceRelPrev, shelter12, participation,
     natUnempPrev, indIdx, indShock, firmBooks, failedSf, streetCohorts, streetRolls, landLeases, preleased, streetFailShare,

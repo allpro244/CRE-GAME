@@ -417,6 +417,16 @@ No growth rate is written down anywhere, and nothing holds a town up or down.
 
 "Before #2047" is main at `fecaf68c`, "Main" is `12b899b9`. One Great City map stopped at 42 years, so all three are read at 40. The nation's labour force grows 0.35% a year in all of them.
 
+**Where those who arrive come from**, at the nation's pay and odds of work, for 1,000 households a year. Only the last is new to the game as a source; the first two were there and short of what left.
+
+| | Small towns | Great City |
+|---|---|---|
+| Movers from other towns, renters and owners each at their own rate | 30.1 (93%) | 29.4 (85%) |
+| People out of work in other towns | 1.3 (4%) | 1.6 (5%) |
+| From abroad | 1.1 (4%) | 3.6 (11%) |
+
+**What is on hold does not move at the opening.** The saved opening of a game is the same to the last byte with the change and without it: rents, sale prices and land. Over the 50 years sale yields are where they were (offices 9.3% from 9.4%, shops 7.5% both, sheds 7.2% both, flats 6.8% both). Rents rise a little, as in the table.
+
 **Worst first, what is still not real:**
 
 - **Towns differ less than real ones.** Their growth is spread by 0.24 points, real small areas' by 0.8. Two towns in ten stand still and none shrinks over 50 years, though seven in ten lose jobs in some decade. Real areas also part ways by their weather, their universities and the cost of living there, and those are not in the game.

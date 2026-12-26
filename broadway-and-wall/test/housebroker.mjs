@@ -63,9 +63,10 @@ const advance = (g, n) => {
       if (n.bbl && /first look/i.test(n.text)) lookNewsWithBbl++;
     }
     // anything that was inside its window last month must still be on the tape
-    // (or the window's over) — never absorbed by somebody else mid-window
+    // (or the window's over) — never absorbed by somebody else mid-window. An owner whose building is now worth more
+    // than it asks may take it off the market (listings.rs WITHDRAW_AT): that is not a buyer getting in ahead of you
     for (const [bbl, until] of before) {
-      if (g.month < until && !g.listings.some((l) => l.bbl === bbl) && !g.holdings[bbl]) stolenInWindow++;
+      if (g.month < until && !g.listings.some((l) => l.bbl === bbl) && !g.holdings[bbl] && g.withdrawn?.[bbl]?.m !== g.month) stolenInWindow++;
     }
   }
   ok("first looks arrive off-tape for a principal with a book", earlySeen.size >= 1, `${earlySeen.size} in 5 years`);

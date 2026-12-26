@@ -81,8 +81,70 @@ A new firm is no more likely to end up large, and firms of one kind still think 
 
 **Still wrong.**
 - No firm founded in play reaches the top five by year 25 or year 50.
-- A small builder pays a whole development manager for one small job, about $200K a year with its office in 2023 money. Real ones do the work themselves or hire it by the job. Most still close within ten years.
+- A small builder paid a whole development manager with no job under way. Fixed in 0e.
 - The money behind a fund started by people leaving a firm is held to the lower quarter of what the street's firms have. No source for that.
+
+### 0e. A new builder starts with a site it will build on, and staff when it builds (2026-12)
+`month/founders.rs`, `month/firmreview.rs` (`would_sign`), `month/firmbills.rs` (`managers`), `month/room.rs` (`build_keep`); tests in `engine-rs/tests/firms_that_differ.rs`.
+
+**Why new builders closed** (185 founders followed in three small towns over 25 years, on the build after #2069)
+- 107 of them never put forward a scheme for the site they were founded for. The founding test was shorter than the one a builder puts to every site, and nobody's in particular. 106 never started a building.
+- Each paid a development manager from the first day, about $94,000 a year in 2000 money, with nothing under way. Yours are paid for jobs under way.
+- A purchase with no plan to build kept nothing back for a scheme already on file. Of 45 starts that still paid, 24 could not be funded.
+
+**The rules now**
+- A founder sets up only for a site the firm it is opening would sign for, on that firm's own test.
+- A firm pays one development manager for every three jobs under way: one rule for you and for them.
+- Money a scheme on file still needs is kept from every other purchase.
+
+**Outside money was not the cause.** Firms already sign partners for each job. Tried alone (8 small towns, 20 years; 90% of new builders gone in ten years without them):
+| Tried | Gone in ten years | What else |
+|---|---|---|
+| A developer's fee of 4% of cost, paid out of the job | 90% | no more jobs |
+| Partners put in 80% of the equity for a firm with no record, not 50% | 91% | thinner firms, fewer jobs |
+| A lot it already owns counts as its equity with the lender | 87% | within luck |
+
+Don't try these again for this. The third is still a fault of its own: a scheme on file borrows against building and land (`claimjob.rs`), a lot already owned against the building alone (`ownsites.rs`), and so does yours. The law counts a borrower's land at its appraised value (12 USC 1831bb).
+
+**Measured** (on the build after #2067, each town with and without it; "luck" as in 0d)
+
+| 20 small towns, 50 years | Before | After | Luck |
+|---|---|---|---|
+| New builders gone in ten years, % | 88.1 | 74.9 | 0% |
+| New builders that ever start a building, % | 45 | 68 | 0% |
+| New builders founded, a town | 80.7 | 46.9 | 0% |
+| Of those, last ten years, a town | 8.7 | 11.6 | 4% |
+| New builders that end in unpaid debts, a town | 11.7 | 5.9 | 0% |
+| Growth a year, all new builders, % | -10.3 | -3.5 | 0% |
+| Growth a year, those that last ten years, % | -1.8 | -1.8 | 100% |
+| Towns with a new firm in the top five at year 50 | 0 | 2 | |
+| Largest firm's share at year 50, % | 35.2 | 35.0 | |
+
+| A year | 20 small towns, 25 years | 3 Great City maps, 15 years |
+|---|---|---|
+| Firms that fail | 3.3 to 2.7 (0%) | 14.0 to 11.5 (25%) |
+| Firms founded | 3.7 to 3.1 (0%) | 11.1 to 9.0 (25%) |
+| Buildings started | 6.5 to 6.8 (13%) | 39.5 to 40.5 (100%) |
+| Flats standing, average | +1.8% (5%) | -0.2% (50%) |
+| Flats' rent | level (89%) | level (50%) |
+| Price a foot | $250 to $255 (28%) | $361 to $373 (25%) |
+| Forced sales | 7.8 to 7.6 (63%) | 13.6 to 14.5 (75%) |
+| Late loans | 0.38 to 0.45 (19%) | 0.26 to 0.31 (75%) |
+| Buildings sold | 39.9 to 40.8 (32%) | 424 to 414 (75%) |
+| Largest firm's share, % | 21.7 to 21.8 (84%) | 8.0 to 8.1 (75%) |
+
+**Why founded firms grow slower than dealt ones** (base, 20 small towns, middle firm-year)
+- Most are builders, and builders earn little here: 1.6% a year for those dealt at the start, against 5.0% for other firms and 6.7% for syndicators.
+- They are small. A new builder's office and staff took 13.9% of its worth a year (7.0% now), against 0.3% to 0.4% for dealt firms that don't build. Dealt builders under $5M shrink too: -4.5% a year.
+- 39% of a new builder's worth is bare land, which earns nothing, and it has nothing planned or under way in 61% of its years (52% now).
+- It is not money borrowed: they owe less of what they own (35%) than dealt builders (43%).
+- New syndicators that last earn 5.7% a year, near the 6.7% of dealt ones.
+
+**Real life.** 65% of US workplaces opened in 2013 were gone in ten years (BLS); about 58% of real estate ones, from sites quoting BLS table 7, which could not be opened. A sponsor puts in 10% to 20% of the equity (Enterprise Community, 2021), 15% to 20% or more on a first deal (a trade glossary). A developer's fee is 3% to 5% of cost (a trade article, no survey). Nearly 80% of home builders and trade contractors are self-employed (NAHB, 2025).
+
+**Still wrong**
+- Builders that last don't grow. Why building pays them so little is not traced.
+- 7 to 8 in 10 still close in ten years, against about 6 in life.
 
 ### Not simple, so not done here (measured in COMPETITOR_AUDIT.md)
 - **97% of firm refinancings land in the balloon month.** The cause is stated at rivals.ts tickMaturities: firm loans carry no prepayment terms, so an early refinance would be free. The fix is putting the product's prepayment terms on firm loans, as the player's loans already have (the lenders' step, BANKING.md).

@@ -584,7 +584,7 @@ function BrokerShops() {
                     key={sh.id}
                     k={sh.name}
                     v={[`${deals} deal${deals === 1 ? "" : "s"}`,
-                      sh.score >= EARLY_FEES ? "shows you listings early" : `${more} more deal${more === 1 ? "" : "s"} to see listings early`,
+                      sh.score >= EARLY_FEES ? "shows you listings early" : `${more} more needed`,
                       ...odds.map((o) => `${(CLASS_LABEL[o.class as keyof typeof CLASS_LABEL] ?? o.class).toLowerCase()} about ${Math.round(o.odds * 100)}%`), ...(sh.faded ? ["halved, no recent deals"] : [])].join(", ")}
                     strong={sh.score >= EARLY_FEES}
                   />
@@ -652,7 +652,9 @@ export function LandValueChart() {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const h = game.econ.history ?? [];
+  // (from its first month on, as City, Land reads it: month 0 holds the opening survey, not the market, and with it this page
+  // said land had fallen 14% where that one said it had risen 97%)
+  const h = (game.econ.history ?? []).slice(1);
   const e = game.econ;
 
   const land = useReadInTurns("landPrices", game, () => readLandPrices(game, parcels), [game, parcels]);
@@ -679,7 +681,7 @@ export function LandValueChart() {
           becomes most of the answer. `cpi` has always been on the history
           record; nothing needed to be measured to draw this, it just was not
           being drawn. */}
-      {h.length < 4 && <div className="hint">Chart available after 4 months.</div>}
+      {h.length < 4 && <div className="hint">Chart available after 5 months.</div>}
       {h.length >= 4 && <LineChart
         height={150}
         series={[
@@ -710,7 +712,7 @@ export function LandValueChart() {
         {yrsRow("1 yr", 12)}
         {yrsRow("5 yr", 60)}
         {yrsRow("20 yr", 240)}
-        {psfRow("Bottom quartile", (l) => `up to ${perSf(l.quarter)}`)}
+        {psfRow("Bottom quartile", (l) => (l.quarter < 1 ? perSf(l.quarter) : `up to ${perSf(l.quarter)}`))}
         {psfRow("Median lot", (l) => perSf(l.middle), { strong: true })}
         {psfRow("Top decile", (l) => `from ${perSf(l.dearest)}`)}
         {psfRow("Best areas", (l) => l.best !== null ? perSf(l.best) : "None", { title: "Average, demand 80 or higher" })}
@@ -1191,7 +1193,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
             builder can pay for this lot after cost and margin at today's rents),
             set against the ask. Most lots have no builder bid at all, and
             saying so here saves opening forty lots to find the two that work. */
-        const lotTag = r.land && !half && (() => {
+        const lotTag = half ? <span className="chip" title={`${usd(half.costToComplete)} to finish`}>Half-built, {Math.round(half.progress * 100)}% complete</span> : r.land && (() => {
           const { lr } = r.land;
           const ask$ = `$${(li.ask / Math.max(1, rec.lotArea)).toFixed(0)}`;
           // ...AND SAY SO WHEN THERE IS NONE. On three small lots
@@ -1257,7 +1259,6 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
                   </span>
                 )}
                 {notToYou && <span className="chip chip-cold" title={`${cold} will not deal with you`}>Will not sell</span>}
-                {half && <span className="chip" title={`${Math.round(half.progress * 100)}% complete. ${usd(half.costToComplete)} to finish.`}>HALF-BUILT</span>}
                 {lotTag && <span className="mkt-lot-tag">{lotTag}</span>}
                 {/* a landmark is flagged on the listing, not first found at the demolish button (owner, 2026-12-12) */}
                 {game.landmarks?.[li.bbl] !== undefined && <span className="chip" title="No demolition or additions">LANDMARK</span>}
@@ -1278,10 +1279,11 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
               <td>{r.cls}{built && rec.yearBuilt ? <span className="dim mkt-yr">{rec.yearBuilt}</span> : null}</td>
               <td className="num">{Math.round(built ? rec.bldgArea : rec.lotArea).toLocaleString("en-US")}</td>
               <td className="num" title={off ? "Not listed" : undefined}>{off ? "" : usd(li.ask)}</td>
-              <td className="num">{off ? "" : "$" + Math.round(r.psf)}</td>
+              <td className="num">{off ? "" : "$" + Math.round(r.psf).toLocaleString("en-US")}</td>
               {(() => {
                 if (off) return <td className="num dim" title={debt!}>{r.noWorth ? "…" : r.worth > 0 ? `owes ${Math.round((off.owes / r.worth) * 100)}%` : ""}</td>;
                 if (r.noWorth) return <td className="num">…</td>;
+                if (half) return <td className="num" title={`Lot alone appraised at ${usd(r.worth)}`}></td>;
                 const p = r.worth > 0 ? Math.round((li.ask / r.worth - 1) * 100) : null;
                 return <td className="num" style={{ color: p !== null && p <= -3 ? "var(--pos)" : p !== null && p >= 3 ? "var(--neg)" : undefined }}
                   title={p === null ? "No appraisal" : `Appraised at ${usd(r.worth)}`}>{p === null ? "" : `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p)}%`}</td>;

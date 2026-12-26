@@ -54,7 +54,7 @@ import { uses as usesOf, isMixedUse, mixName, districtLabel, useSf } from "@/ifa
 import { usd, sf, cover } from "@/ui/format";
 import { nextCovenantTestMonth } from "@/shared/debt";
 import { fundableNow } from "@/iface/gen/credit";
-import { moneyInJob, returnsSoFar } from "@/ui/deedMarks";
+import { jobMoney, returnsSoFar } from "@/ui/deedMarks";
 import { Gloss } from "@/ui/Glossary";
 import { letterRead } from "@/ui/panels/LoiNegotiate";
 import { BizLink } from "@/ui/BizSheet";
@@ -654,8 +654,8 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   const cfFree = freeTo > 0 ? ownedHoldingNoiYr(game, parcels, h) - debt.dsYr : cf;
   const debtAll = debt.balance + debt.mezz + debt.facility;
   const job = game.developments[bbl];
-  const inJob = moneyInJob(game, bbl);
-  const equity = (value + inJob - debtAll) * (1 - (h.jv?.share ?? 0));
+  const { spent: inJob, loan: jobLoan } = jobMoney(game, bbl);
+  const equity = (value + inJob - jobLoan - debtAll) * (1 - (h.jv?.share ?? 0));
   const r = m?.roll ? occRead(rec, m.roll) : null;
   const mtm = m && m.inPlaceRent !== null && m.marketOnLet ? m.inPlaceRent / m.marketOnLet - 1 : null;
   const gapAsk = askGap(f);
@@ -678,7 +678,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
       <Vital q="Value" door={h.sale ? "Sale" : noSale ? undefined : "Sell"} on={bench === "sale"} onClick={noSale && !h.sale ? undefined : door("sale")}
         k={inJob > 0 ? `${m ? "Building" : "Land"} ${usd(value)}, job cost ${usd(inJob)}` : m ? `$${Math.round(value / Math.max(1, rec.bldgArea)).toLocaleString()}/sf, ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}, ${basis}` : cap1(basis)}
         v={usd(value + inJob)}
-        sub={<>{gain !== null && <>Cost {usd(cost)}, {signed(gain)}<br /></>}{equityLine}{!atCost && <><br />Range {band(bbl, value)}</>}{noSale && !h.sale && <><br />{noSale}</>}</>} />
+        sub={<>{gain !== null && <>Cost {usd(cost)}, {signed(gain)}<br /></>}{equityLine}{!atCost && !job && <><br />Range {band(bbl, value)}</>}{noSale && !h.sale && <><br />{noSale}</>}</>} />
       <Vital q="NOI" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "Per year, in place" : f.leasedFee ? "Ground rent, per year" : onSite ? "Per year, building site" : "Per year, parking lot"}
         v={usd(noi)} bad={noi < 0}
         sub={debt.dsYr > 0 || cfFree < cf - 1 ? <>{debt.dsYr > 0 && <>Cash flow <span className={cf < 0 ? "pf-bad" : ""}>{usd(cf)}</span></>}

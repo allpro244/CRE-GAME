@@ -108,11 +108,34 @@ export function quarters(rec: ParcelRecord, h: Holding): number[][] {
   return (h.hist ?? []).map((r) => (up > 1 ? [r[0], r[1], Math.round(r[2] * up), r[3]] : r));
 }
 
+/** The yearly return on dated money, in and out by month; null when no single rate fits it or the record is not whole. */
+export function yearlyReturn(flows: [number, number][]): number | null {
+  if (!flows.some(([, v]) => v < 0) || !flows.some(([, v]) => v > 0)) return null;
+  const m0 = flows[0][0], at = (r: number) => flows.reduce((a, [m, v]) => a + v / Math.pow(1 + r, (m - m0) / 12), 0);
+  if (Math.max(...flows.map(([m]) => m)) - m0 < 12) return null;   // (under a year a yearly rate says nothing)
+  let lo = -0.99, hi = 10;
+  if (at(lo) * at(hi) > 0) return null;
+  for (let i = 0; i < 80; i++) { const mid = (lo + hi) / 2; if (at(lo) * at(mid) <= 0) hi = mid; else lo = mid; }
+  return (lo + hi) / 2;
+}
+
+/**
+ * The IRR of a deed held about 13 years or more, which the engine leaves out: its search starts at a monthly rate whose powers
+ * run past what a number can hold (firmend.rs deed_irr). Same ledger and same rule, a year's rate, null where no rate fits.
+ */
+function longIrr(s: GameState, r: DeedReturn): number | null {
+  const cf = s.deedCf?.[r.bbl]?.cf;
+  if (!cf?.length) return null;
+  const flows: [number, number][] = [];
+  for (let i = 0; i + 1 < cf.length; i += 2) flows.push([cf[i], cf[i + 1]]);
+  return yearlyReturn([...flows, [s.month, r.equityNow]]);
+}
+
 /** The engine's return on each deed, with the money in a job under way counted as equity: it counts it going in and not what it became. */
 export function returnsSoFar(s: GameState, parcels: ParcelTable): DeedReturn[] {
   return returnsToDate(s, parcels).map((r) => {
     const inJob = moneyInJob(s, r.bbl);
-    if (!inJob) return r;
+    if (!inJob) return r.irr === null && r.years >= 1 ? { ...r, irr: longIrr(s, r) } : r;
     const equityNow = r.equityNow + inJob;
     return { ...r, equityNow, multiple: (r.cashBack + equityNow) / Math.max(1, r.equityIn), irr: null };
   });

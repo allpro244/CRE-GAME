@@ -257,7 +257,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
         <Fig k="Deliveries, 12 mo" v={`${Math.round(comp12).toLocaleString()} sf`} />
         <Fig k="Under construction" v={`${sf(pipe)} sf`} sub={`${(pipe / Math.max(1, stock) * 100).toFixed(1)}% of inventory`} />
         <Fig k="Scheduled deliveries" v={sched.map((v) => sf(v)).join(", ")} sub={in3} />
-        <Fig k={<Gloss term="months of supply">Months of supply</Gloss>} v={mos === null ? "" : mos > 120 ? "Over 120" : mos.toFixed(0)} sub={mos !== null ? "Available and under construction, at recent absorption" : pace < 0 ? "Absorption is negative" : "No absorption yet"} />
+        <Fig k={<Gloss term="months of supply">Months of supply</Gloss>} v={mos === null ? "" : mos > 120 ? "Over 120" : mos.toFixed(0)} sub={mos !== null ? "Available and under construction, at recent absorption" : pace < 0 ? "Recent absorption is negative" : "No absorption yet"} />
         {k !== "multifamily" && <Fig k="Tenants in the market" v={seekers.length.toLocaleString()} sub={`${sf(seekSf)} sf required`} />}
       </Head>
 
@@ -270,7 +270,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
         {sales.n > 0 && <Fig k="Median price" v={`$${sales.medPsf.toFixed(0)}/sf`} sub={sales.medPsfPrev ? `${signed((sales.medPsf / sales.medPsfPrev - 1) * 100, 0)}% in 1 yr` : undefined} />}
         {sales.n > 0 && <Fig k="Forced sales" v={`${(sales.distShare * 100).toFixed(0)}%`} />}
         <Fig k={<Gloss term="cap rate">Cap rate</Gloss>} v={`${cap.toFixed(2)}%`}
-          sub={!read ? undefined : !read.win ? "No sales or offers in 3 yr" : `${read.trades} sale${read.trades === 1 ? "" : "s"} in ${read.win} mo, middle half ${read.p25.toFixed(1)}% to ${read.p75.toFixed(1)}%`} />
+          sub={!read ? undefined : !read.win ? "No sales or offers in 3 yr" : `${read.trades ? `${read.trades} sale${read.trades === 1 ? "" : "s"}` : "Offers only"} in ${read.win} mo, middle half ${read.p25.toFixed(1)}% to ${read.p75.toFixed(1)}%`} />
         <Fig k="Cap rate spread" v={`${signed((cap - e.indexRate) * 100, 0)} bps`} sub={`Over ${e.indexRate.toFixed(2)}% base rate`} />
         {debtRate !== undefined && <Fig k="Buyer loan rate" v={`${debtRate.toFixed(2)}%`} />}
         {read?.bidAsk !== undefined && !!read.win && <Fig k="Bid-ask gap" v={`${(read.bidAsk * 100).toFixed(0)} bps`} />}

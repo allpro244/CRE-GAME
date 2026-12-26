@@ -200,6 +200,7 @@ export function buildDocket(
   // building's only tenant leaving off the list. Two or more are one row.
   const looks: { label: string; due?: number; attnKey: string }[] = [];
   // WORN PARTS FOLD TOO: a firm of 17 buildings taken over put a dozen rows on the list and pushed the rest under "Show more".
+  const unpaid: { bbl: string; label: string; key: string }[] = [];
   const worn: { bbl: string; label: string; key: string; cost: number }[] = [];
   // BANK-OWNED LISTINGS FOLD: six came up in one month and pushed the player's own buildings under "Show more"
   const reo: { bbl: string; label: string; key: string }[] = [];
@@ -230,6 +231,7 @@ export function buildDocket(
     if (head === "sweep") { sweeps.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "balloon" && a.key.endsWith(":rolls")) { rolls.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "parts-due") { worn.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key, cost: a.cost ?? 0 }); continue; }
+    if (head === "capital-plan") { unpaid.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "reo") { reo.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "early-look") { looks.push({ label: a.label, due: a.lastM, attnKey: a.key }); continue; }
     // A CONTRACT HAS A LAST MONTH (click count 1): with none on its row it sat under Notices and could be put off past
@@ -417,6 +419,11 @@ export function buildDocket(
     // (the key names the parts, so a row put off comes back when another wears out)
     key: `parts-fold:${worn.map((w) => w.key.slice(10)).sort().join(",")}`, cat: "assets",
     title: `Parts past due at ${worn.length} buildings, ${usd(worn.reduce((n, w) => n + w.cost, 0))} to replace`, sub: names(worn.map((w) => w.bbl)), bbls: worn.map((w) => w.bbl),
+  });
+  if (unpaid.length === 1) items.push({ key: unpaid[0].key, cat: "assets", title: unpaid[0].label, attnKey: unpaid[0].key, bbl: unpaid[0].bbl });
+  else if (unpaid.length) items.push({
+    key: `repairs-fold:${unpaid.map((w) => w.key.slice(13)).sort().join(",")}`, cat: "assets",
+    title: `No cash for planned repairs at ${unpaid.length} buildings. Condition will decline`, sub: names(unpaid.map((w) => w.bbl)), bbls: unpaid.map((w) => w.bbl),
   });
   fold(rolls, "rolls-fold", (n) => `${n} loans due within 12 mo, renewing automatically`, false);
 

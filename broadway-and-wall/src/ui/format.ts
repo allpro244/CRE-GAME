@@ -90,3 +90,6 @@ export const pctSigned = (frac: number, digits = 1): string => {
 
 /** A name that ends a sentence: "Beaumont Ledger Co." has its stop already. */
 export const endStop = (name: string): string => (name.endsWith(".") ? name : `${name}.`);
+
+/** "the Jessamine Estate" as a cell or a line begins with it. */
+export function capFirst<T extends string | null | undefined>(x: T): T { return (x ? x[0].toUpperCase() + x.slice(1) : x) as T; }

@@ -88,10 +88,17 @@ fn class_noun(k: &str) -> &str { match k { "office" => "office", "multifamily" =
 #[allow(clippy::too_many_arguments)]
 pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, price: f64, prefer: Option<usize>, seller_name: Option<&str>,
     off_market: bool, payee: Option<&str>, signed: bool, memo: &mut super::firmend::StreetMemo) -> Option<usize> {
+    rival_buys_on(s, p, rec, price, prefer, seller_name, off_market, payee, signed, memo, None)
+}
+/// rival_buys with the underwriting its lender has done already (`sized`), where the building can no longer be read as it was sold.
+#[allow(clippy::too_many_arguments)]
+pub fn rival_buys_on(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, price: f64, prefer: Option<usize>, seller_name: Option<&str>,
+    off_market: bool, payee: Option<&str>, signed: bool, memo: &mut super::firmend::StreetMemo, sized: Option<AcqLoan>) -> Option<usize> {
     let bbl = rec.bbl.clone();
     let seller = owner_of(s, &bbl);
     let concede_key = comps::seller_key_of(s, p, &bbl);
-    let loan = AcqLoan::new(s, p, rec, price);
+    let known = sized.as_ref().map(|l| (l.noi, l.stab));
+    let loan = sized.unwrap_or_else(|| AcqLoan::new(s, p, rec, price));
     let closing = round(price * T::BUY_CLOSING);
     if prefer.is_some_and(|pi| Some(pi) == seller || stressed(&s.rivals[pi])) { return None; }
     // one town for every read down to the sale: nothing is written before it (closing_fee asks the desks, no record kept)
@@ -155,7 +162,7 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
     let li_at = s.listings.iter().find(|l| l.bbl == bbl);
     let is_distress = li_at.is_some_and(|l| l.distress == Some(true));
     let (li_cond, li_cond_idx) = (li_at.and_then(|l| l.cond).map(|c| c.as_str()), li_at.and_then(|l| l.condIdx).map(|v| v.0));
-    let going_in_noi = room::in_place_noi(s, rec, &bbl, price);
+    let going_in_noi = known.map_or_else(|| room::in_place_noi(s, rec, &bbl, price), |k| k.0);
     let mut best = prefer;
     if prefer.is_none() {
         let Some(job) = s.cityJobs.as_deref().unwrap_or(&[]).iter().find(|j| j.bbl == bbl).cloned() else { return None };
@@ -226,7 +233,7 @@ pub fn rival_buys(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord
     }
     if fin.debt > 0.0 {
         let cond = holding::initial_condition(rec);
-        let stab = super::dealview::stab_view_for(rec, &s.econ, cond, price, None, super::appraise::ground_on(s, rec));
+        let stab = known.map_or_else(|| super::dealview::stab_view_for(rec, &s.econ, cond, price, None, super::appraise::ground_on(s, rec)), |k| k.1);
         let lent = rivaldebt::originate_row(s, bi, &bbl, fin.debt, price, going_in_noi, rivaldebt::Ask { klass: Some(rec.class.as_str()), stab, condition: Some(cond), ..Default::default() }, false);
         // (a lender that writes less than the firm counted on leaves the firm to find the rest)
         let short = fin.debt - lent;

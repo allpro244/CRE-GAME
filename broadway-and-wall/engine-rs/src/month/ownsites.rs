@@ -275,7 +275,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         let share = deal.g;
         // the mortgage on what stands there is paid off when the construction loan closes (cityjobs.rs `retire_lot_loan`)
         let payoff = if plan.commitment > 0.0 { let (owed, early) = super::cityjobs::lot_owed(s, ri, &x.bbl); owed + early } else { 0.0 };
-        if plan.equity * share > super::fundlimits::firm_job_room(s, &s.rivals[ri]) || means.short_of(s, || town(s, broke), &s.rivals[ri], plan.equity * share + payoff) {
+        if plan.equity * share > super::fundlimits::firm_job_room(s, &s.rivals[ri]) || means.short_of(s, || town(s, broke), &s.rivals[ri], plan.equity * share + payoff + super::firmbills::hire_yr(s, &s.rivals[ri])) {
             if sells && x.net > x.alt && x.ask > 0.0 && !listed.contains(&x.bbl) {
                 let r = &s.rivals[ri];
                 let lp = super::value::LandPx::new(&s.econ, Some(&mk));

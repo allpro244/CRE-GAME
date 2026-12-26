@@ -45,7 +45,8 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     // the money to carry it, a mandate that builds it and investors to sign
     let deployable = { let town = Town::new(s, p); town.read(s, |lp, recs, _| room::deployable(s, lp, recs, &s.rivals[i])) };
     let deal = investors::deal_partners(s, i, equity_left, deal_pitch(plan));
-    let fits = |s: &GameState, g: f64| equity_left * g + early <= deployable && free_cash(s, &Town::new(s, p), &s.rivals[i]) >= 0.0;
+    let hire = super::firmbills::hire_yr(s, &s.rivals[i]);
+    let fits = |s: &GameState, g: f64| equity_left * g + early + hire <= deployable && free_cash(s, &Town::new(s, p), &s.rivals[i]) >= 0.0;
     let funded = fits(s, deal.g);
     if !funded && !(deal.short && fits(s, deal.g0)) { return None; }
     if !streetread::box_builds(s, &s.rivals[i], use_) { return None; }

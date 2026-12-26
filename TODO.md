@@ -3,10 +3,11 @@
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
 ## Every strategy played again (2026-12-26, FINDINGS_STRATEGIES.md, measured on `b44e39475`)
-- [ ] Great City land can be appraised at many times its worth, and a bank lends on it. Seed 12007, map 7: a lot bought for $1.50M in month 19 is appraised at $85.89M in month 36 and First Harbor Bank lends $19.4M in month 37; it sold for $8.69M. A district's middle ratio of sale price to what a builder would pay (`tick_land_comps`, `apprmonth.rs`) is put on every lot (`land_read_whole`), and it is huge where a builder would pay almost nothing. Still there after #2089: seed 5150, map 53, month 39, 115 times from two sales.
-- [ ] Old sheds on tower sites are appraised far over what they sell for, and net worth counts it in January. Great City seed 5150, map 53, month 27: lot 1006450001 bought for $2.57M, appraised at $12.14M. Not run again since #2088 and #2089.
+- [x] Great City land could be appraised at many times its worth, and a bank lent on it: a lot bought for $1.50M was appraised at $85.89M, First Harbor Bank lent $19.4M, and it sold for $8.69M. Land sales are now read across the town, allowing for what sets each lot apart (`read_sales`, `apprmonth.rs`), and a lender counts no more than somebody would pay (`lent_on`, `bidround.rs`). `engine-rs/tests/land_sales_read.rs`; LAND_VALUE_FINDINGS.md, last section.
+- [x] Old sheds on tower sites were appraised at their whole site, though buyers paid about what they earn. An appraisal takes the share of the step up to the site that buyers have paid lately (`site_share`, `apprmonth.rs`).
+- [ ] Some still are: 23% of old buildings on rich Great City sites sell, unforced, for under half their appraisal (29% before). What a buyer pays turns on how much money the few firms that build have that month.
 - [ ] Forced sellers now and then let a good building go at half price: small town, seed 777, map 31, month 96, an office for $10.5M appraised at $19.6M. Cause not traced. Not run again since #2088.
-- [ ] A firm's loan request stays open for up to two months after it has sold the building: small town, seed 5150, month 56, 448 Tannery Rd; seed 1492, month 106, 90 Chandlery Row. `tick_private_credit` closes it only when it expires.
+- [x] A firm's loan request stayed open for up to two months after it had sold the building. It goes with the building now (`withdraw_asks`, `privatecredit.rs`).
 - [ ] Not a fault, for a decision: Great City flats sell at 39% over cost and 1% lose money (real aim 15 to 20%). Low opening rents and high sale prices are on hold by the owner.
 
 ## Every screen looked at (2026-12-26, FINDINGS_SCREENS.md)

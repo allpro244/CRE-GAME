@@ -21,7 +21,7 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - Which strategies pay over 20 years and why, does skill pay, exploits with steps (2026-12-26): `broadway-and-wall/FINDINGS_STRATEGIES.md`; its scripts are `tools/strategy-replays.mjs` and `tools/strategy-table.mjs`.
 - Whether an owner sells when asked, private owners and competitors: what they said before, real figures, the rule now (`engine-rs/src/month/stance.rs`) and what it changed (2026-12-23): `broadway-and-wall/OWNER_SALES_FINDINGS.md`.
 - What it costs to build: how the cost is worked out, cost by height and over time against real indexes, contractors, exploits, ranked fixes and which are built (2026-12-22): `broadway-and-wall/CONSTRUCTION_COST_FINDINGS.md`.
-- How land is priced, what is wrong with it, and what removing FAR needs (2026-12-22, findings only): `broadway-and-wall/LAND_VALUE_FINDINGS.md`; sources on cost by height, frames, build time and parking: `broadway-and-wall/LAND_VALUE_SOURCES.md`.
+- How land is priced, what is wrong with it, and what removing FAR needs (2026-12-22, findings only): `broadway-and-wall/LAND_VALUE_FINDINGS.md` (its last section: how land sales are read since 2026-12-26; `tools/land-figures.mjs` compares two builds); sources on cost by height, frames, build time and parking: `broadway-and-wall/LAND_VALUE_SOURCES.md`.
 - Post-skyline / no-playtest queue: `broadway-and-wall/NO_PLAYTEST_PLAN.md`.
 - Rents by asset class collapsing (50-year runs, find the cause): `broadway-and-wall/RENT_COLLAPSE_HANDOFF.md`.
 - Buyers all think alike / selling negotiation feels scripted / builder firms as buyers: `broadway-and-wall/BUYERS_HANDOFF.md`.

@@ -29,7 +29,7 @@ Not fixed in #2061. Those marked fixed came after it (`engine-rs/tests/signed_de
 | 3 | T, 116 to 273 | The credit line counted as over its limit for 13 years after it was repaid | `month/loc.rs`: `locOverMs` is only cleared in a month when the line has a balance. The false warning is fixed here, but `month/autolease.rs` still treats the firm as in trouble | Clear it when the balance is 0 **Fixed:** cleared the month the line is back under its limit, and a line with nothing drawn is over nothing |
 | 4 | G, 164 | Auto-lease refused to renew the only tenant of 767 Ferry Slip, and the building went empty. Nothing was asked | The rule asks you only above 10,000 sf **and** 25% of the building. This tenant had 9,953 sf and 100% | Ask when the tenant is most of the building, at any size **Fixed:** the renewal of a tenant with more than half the building is yours to answer, at any size |
 | 5 | G, 88 and 90; T, 147 | Offers from buyers who cannot pay: $2.38M and $2.07M on 1064 Harbour Ave, $172K on 3 State St. Each failed when accepted | The buyer's cash is checked at closing, not while the offer stands | Withdraw the offer when the buyer can no longer pay **Fixed:** at the end of the month a buyer that cannot buy takes its offer back, and one to whom the building is worth less comes down to its number. On a saved game 91 of 327 offers were refused when taken; now none of 305 is |
-| 6 | T, 63; G, 85 | Tenants renewed far over market: $48.71 against $28.60 at 135 Bank St, $51.67 against $28.08 at 767 Ferry Slip. Expansions were 40% to 60% over | Not traced | A renewal near market **Traced, being fixed on its own:** offices, both of them. A landlord with a full building never reads what others are signing for: it adds inflation and goes up 6% each time a tenant renews (`review_ask`, `tenantmkt.rs`) |
+| 6 | T, 63; G, 85 | Tenants renewed far over market: $48.71 against $28.60 at 135 Bank St, $51.67 against $28.08 at 767 Ferry Slip. Expansions were 40% to 60% over | Not traced | A renewal near market **Fixed:** offices, both of them. A landlord with a full building never read what others were signing for: it added inflation and went up 6% each time a tenant renewed. See "Why office tenants go" below |
 | 7 | G, 28 | Land up 214% in 28 months, through a recession. 463 of 520 lots for sale were worth building on at their asking price. 795 North State St asked $2.35M with a residual land value of $15.58M | Not traced | Owners ask closer to what the land is worth |
 | 8 | G, 35 to 36 | December's forecast of January appraisals was a fall of $1.91M. It landed at $3.24M. One building, 963 Vesey St, was forecast at $647K and fell $1.75M | Not traced | A forecast within reach of the result **Traced:** two causes. The price of the site under an old building leapt from month to month, fixed by #2068: December's average miss in this city went from 3.6% of a building's value to 2.1%. The rest is an ordinary month: a building moves about 2%, and 2% of what you own can be half of a small fall. Tenants' notices are already counted |
 | 9 | T, 0 to 11 | Cap rates rose 1.2 to 1.7 points in the first year while the 10-year Treasury rose 0.4. A new player's first buildings lose value and nothing says why | Not traced | Check the opening year |
@@ -92,3 +92,39 @@ All seven mended on 26 December (`FINDINGS_NEWCOMER.md`).
 - A lot's name is cut and its tag hidden in the For sale list, though there is room (T, 0).
 - The card for a lost deposit does not say the fund lost it (G, 32).
 - "about $0.4M" for $400K, and "the Jessamine Estate" in lower case at the start of a cell (T, 1).
+
+## Why office tenants go (6)
+
+Nobody playing. "Luck" is how often chance alone would do as much.
+
+| | Before | Renewals alone | All of it | In life |
+|---|---|---|---|---|
+| **12 small towns, 12 years** | | | | |
+| Renewals over new leases | 31% | 18% | 15% | Chicago a little over, Stockholm 4% to 10% under |
+| Office space kept at a lease's end | 61% | 74% | 70% | 63% to 70%, two landlords |
+| Offices empty | 11.6% | 7.5% | 8.9% | 12.6% |
+| Office asking rent a foot | $52.1 | $49.1 | $50.1 (luck under 1%) | |
+| **Great City, 6 maps, 6 years** | | | | |
+| Renewals over new leases | 28% | 12% | 13% | As above |
+| Office space kept at a lease's end | 60% | 72% | 68% | As above |
+| Offices empty | 10.0% | 6.4% | 7.7% | 12.6% |
+| Office asking rent a foot | $50.5 | $48.3 | $49.4 (luck 13%) | |
+| **Office companies, 6 small towns, 15 years** | | | | |
+| Of about 20 people up, a fifth more in a year | 5.3% | 5.2% | 11.2% | 11.8% |
+| Of about 20 people up, a fifth fewer in a year | 12.7% | 9.9% | 21.0% | 17.1% |
+| Closed in a year, 10 to 19 people | 4.2% | 3.2% | 4.9% | 5.3% |
+| Closed in a year, 20 to 99 people | 2.9% | 2.4% | 4.2% | 5.6% |
+| Of those, out of money | 2.9% | 2.4% | 2.5% | About two thirds of closings |
+
+Landlords' own loans did not move beyond luck: firms that failed (2.5 to 2.7 a year in small towns, 6.9 to 7.1 in Great City), loan tests failed and new loans. Nor did flats, shops, sheds, jobs or people.
+
+Free months: a new office tenant gets 4.5 to 4.9 and one that stays 0.7 to 1.0, about a fifth. In life a new one gets 8.9 (CBRE, 2024) and brokers put one that stays nearer half of that, a weak source. Not changed.
+
+| Why a tenant goes | In the engine | |
+|---|---|---|
+| It outgrows its space, or needs less | It was, too weak | Good and bad years faded by 17% a year, 5% in life, and staff followed 70% of them. Now 5% and all of them, for offices (`OFFICE_Z_RHO`, `tenant.rs`) |
+| Its owner retires or sells up, or it merges and shuts the office | **Was missing** | Added at a third of the Census's closings, the share whose owners call the business a success ([Headd, 2003](https://doi.org/10.1023/A:1024433630958), abstract only). It shares the draw each company already makes a month (`owners_settle_on_closing`, `streetmonth.rs`) |
+| It wants a better building, or is offered less elsewhere | It was | It compares real buildings. No source was found for how fast a company tires of a building, so nothing was added |
+| It runs out of money, or leaves town | It was | |
+
+Offices are still emptier in life by 4 to 5 points. What is left is not known.

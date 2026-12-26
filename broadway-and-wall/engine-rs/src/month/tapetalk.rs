@@ -257,6 +257,7 @@ pub fn strike_deal_opts(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
         note: format!("Agreed at {} with {name}{} The {} deposit is paid and non-refundable. Arrange any loan and close by {due}, or the seller keeps the deposit.",
             fm(px), if name.ends_with('.') { "" } else { "." }, fm(dep)),
         agreed: Some(true), agreedPrice: Some(JsNum(px)), closeByM: Some(JsNum(month + T::CLOSE_WINDOW_M)), deposit: Some(JsNum(dep)), fundDeposit: (fund_part > 0.0).then_some(JsNum(fund_part)), offMarket: if off_market { Some(true) } else { None },
+        loans: Some(super::buy::loans_when_agreed(s, p, bbl, px)),
     };
     s.talks.get_or_insert_with(JsMap::new).set(bbl, t);
     super::buy::pick_split(s, bbl, split);

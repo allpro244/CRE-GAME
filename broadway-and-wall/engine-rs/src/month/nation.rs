@@ -183,7 +183,7 @@ fn central_bank_chair(s: &mut GameState, n: &mut EconNat) -> f64 {
                 "dove" => format!("Seen as a dove. Inflation is running {infl}% and the policy rate is {pol}%. Expect lower rates for now and a higher risk of inflation."),
                 _ => format!("Seen as a centrist. Inflation is running {infl}% and the policy rate is {pol}%. Little change in policy expected."),
             };
-            let detail = format!("The term runs to {}. The bank's stance, target rate and credibility are on the Economy page under Central bank.",
+            let detail = format!("The term runs to {}. The bank's stance, target rate and credibility are in City, under Markets.",
                 number_to_string(2000.0 + ((month + term) / 12.0).floor()));
             raise_alert(s, AlertKind::Fed, if stance == "hawk" { AlertTone::Bad } else { AlertTone::Good },
                 format!("{name} named chair of the central bank"), body, Some(detail));

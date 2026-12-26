@@ -19,6 +19,8 @@
  * disagree with another screen. The seller's reserve in a blind conversation
  * is never shown in any form (types.ts Approach.reserve).
  */
+import { LOAN_MOVES, LoanSince } from "@/ui/panels/LoanSince";
+import { useClosingCheck } from "@/ui/closingCheck";
 import { WalkHere } from "@/ui/WalkDrop";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
@@ -357,6 +359,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
           label={phase.k === "contract" ? "Contract" : blindMode ? "Your bid" : "Your price"} ask={phase.k === "contract" ? null : talks ? talks.theirPrice : listing ? listing.ask : namedMode ? anchor : null} askLabel={talks ? "Seller" : namedMode ? "Owner" : "Asking"} />}
         {built ? <BuiltTable memo={memo} ip={ip} rec={rec} px={px} /> : <LandTable rec={rec} game={game} parcels={parcels} px={px} />}
         {priceReady && phase.k !== "contract" && <CashTable game={game} parcels={parcels} bbl={bbl} px={px} noi={built ? ip.noi : null} />}
+        {priceReady && (phase.k === "listed" || phase.k === "talks" || !!bidOn) && <div className="pf-buy-small">{LOAN_MOVES}</div>}
         {!built && <LandComps game={game} parcels={parcels} bbl={bbl} />}
         {built && br && (
           <div className="pf-buy-pair">
@@ -1118,7 +1121,9 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
   const limit = loanLimitLine(prodDef, max, offerPrice);
   const noLoan = max.principal > 0 ? null : noLoanLine(prodDef, max, rec);
   const lines = closingLines(selected, offerPrice, postedDeposit);
-  const refused = pending ? null : fundRefusal(game, parcels, bbl, offerPrice, equity, principal);
+  // the closing itself, run on a copy (closingcheck.rs): whatever it would refuse is said here, not after the press
+  const check = useClosingCheck(game, parcels, off ? "buyOffMarket" : "closeDeal", pending ? null : [bbl, closeProduct, closeLev]);
+  const refused = pending ? null : fundRefusal(game, parcels, bbl, offerPrice, equity, principal) ?? (short > 0 ? null : check.err);
   // a loan of 4% of the price is no way to buy it: with the declined, not among the rows to choose from
   const real = (id: string) => quoteOf(id).principal > SMALL_LOAN * offerPrice;
   const none = choices.filter((p) => quoteOf(p.id).principal <= 0).length, small = choices.filter((p) => !real(p.id)).length - none;
@@ -1160,6 +1165,7 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
         </div>
       )}
       {!pending && noLoan && <div className="pf-buy-small">{noLoan}</div>}
+      {!off && !pending && <LoanSince game={game} parcels={parcels} bbl={bbl} picked={picked} lends={(id) => quoteOf(id).principal > 0} />}
       {!pending && principal > 0 && prodDef && <div className="pf-buy-small">{loanWords(prodDef)}, {selected.allInPct.toFixed(2)}% <Gloss term="all-in rate">all-in</Gloss>. {loanFacts(prodDef)} Matures {monthLabel(game.month + prodDef.termM)}. {limit}</div>}
       {!pending && allNegLev && <div className="pf-buy-small pf-bad"><Gloss term="negative leverage">Negative leverage</Gloss>: cheapest loan {cheapest!.allInPct.toFixed(2)}% all-in, going-in cap {fixed(goingInPct, 2)}%.{product === null && picked === "cash" ? " All cash selected." : ""}</div>}
       {!pending && (

@@ -120,8 +120,7 @@ pub(super) fn would_build(build: f64, hold: f64, land: f64) -> bool { build >= m
 /// What a site is worth to a firm that leaves it as it stands: a building's income, or the wait for a better day to build.
 pub(super) fn left_alone(s: &GameState, r: &Rival, rec: &ParcelRecord, mk: &crate::land::market::Market) -> f64 {
     if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
-        let lp = super::value::LandPx::new(&s.econ, Some(mk));
-        return super::value::income_value_as_is(&lp, rec, &s.econ, super::flats::grade_of(s, rec), None);
+        return super::value::income_value_as_is(rec, &s.econ, super::flats::grade_of(s, rec), None);
     }
     let b = super::bidder::bidder_of(s, r);
     let bv = super::firmplans::BankerView { id: &r.id, lean: b.lean, eq_prem: b.eq_prem, ltv_cap: b.ltv_cap, file_spread: b.file_spread, own: None };

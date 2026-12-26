@@ -178,7 +178,7 @@ function Renewal({ d }: { d: LoanDue }) {
     <>
       {newRate}{/* a floating rate and a fixed one are not the same price */ r.floating !== d.floating ? `, was ${d.floating ? "floating" : "fixed"}` : Math.abs(up) < 0.005 ? "" : <span className={up > 0 ? "neg" : "pos"}>, {signedBps(up)}</span>}
       {d.overLimit && <div className="neg">Over your {signedBps(d.overLimit.limitBp / 100)} limit. Will not renew automatically.</div>}
-      <div className="debt-sub"><BankLink name={r.lender} />, fees {usd(r.fee)}{r.feePaid ? "" : <span className="neg">, more than you have</span>}</div>
+      <div className="debt-sub"><BankLink name={r.lender} />, {r.cashOut ? `${usd(d.balance + r.cashOut)}, the least it lends, ` : ""}fees {usd(r.fee)}{r.feePaid ? "" : <span className="neg">, more than you have</span>}</div>
     </>
   );
 }

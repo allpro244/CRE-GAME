@@ -1283,7 +1283,6 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
               {(() => {
                 if (off) return <td className="num dim" title={debt!}>{r.noWorth ? "…" : r.worth > 0 ? `owes ${Math.round((off.owes / r.worth) * 100)}%` : ""}</td>;
                 if (r.noWorth) return <td className="num">…</td>;
-                if (half) return <td className="num" title={`Lot alone appraised at ${usd(r.worth)}`}></td>;
                 const p = r.worth > 0 ? Math.round((li.ask / r.worth - 1) * 100) : null;
                 return <td className="num" style={{ color: p !== null && p <= -3 ? "var(--pos)" : p !== null && p >= 3 ? "var(--neg)" : undefined }}
                   title={p === null ? "No appraisal" : `Appraised at ${usd(r.worth)}`}>{p === null ? "" : `${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p)}%`}</td>;

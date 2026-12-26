@@ -183,8 +183,10 @@ pub fn offer_words(old: &Loan, lad: &Ladder, jump: f64) -> String {
 }
 
 /// debt.ts balloonLadder: the desk that renews, what it writes (nothing under the smallest loan written), at the rate
-/// the player would sign, and what that loan costs: nothing where there is none
-pub struct Ladder { pub fee: f64, pub product: Product, pub principal: f64, pub rate_pct: f64, pub guarantor: f64, pub coll: Collateral }
+/// the player would sign, and what that loan costs: nothing where there is none. `write`: the loan it would write for what is
+/// owed: that, or the least it writes at all where that is more and nobody writes so small a one. The rest is the owner's in
+/// cash. It read as no loan, so $1.46M owed with $2.1M and $3.3M on offer took $868K of the owner's cash to renew.
+pub struct Ladder { pub write: f64, pub fee: f64, pub product: Product, pub principal: f64, pub rate_pct: f64, pub guarantor: f64, pub coll: Collateral }
 pub fn balloon_ladder(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, h: &Holding, rec: &ParcelRecord, balance: f64) -> Ladder {
     let coll = debt_collateral(s, dv, p, snap, h, rec);
     let guarantor = networth::net_worth(s, dv, p, snap);
@@ -201,21 +203,23 @@ pub fn balloon_ladder(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
         let q = pq::quote_over(s, pr, collateral_for(pr, &coll), coll.noi, klass, coll.stab, Some(cond), Some(guarantor), Some(coll.value), old);
         let (pp, r) = (q.principal, q.rate_pct);
         (*pr, round(pp * coll.hair), r, qt::spread_of(s, pr.id, r) + qt::over_of(s, pr, r, T::HOLD_YR))
-    }).filter(|x| min(x.1, balance) >= least_loan(s, &x.0)).collect();
+    }).filter(|x| x.1 >= least_loan(s, &x.0)).collect();
     let mut pick: Option<(Product, f64, f64, f64)> = None;
-    for x in sized.iter().filter(|x| x.1 >= balance) { if pick.as_ref().is_none_or(|a| x.3 < a.3) { pick = Some(*x); } }
-    if pick.is_none() { for x in &sized { if pick.as_ref().is_none_or(|a| x.1 > a.1) { pick = Some(*x); } } }
+    for x in sized.iter().filter(|x| x.1 >= balance && balance >= least_loan(s, &x.0)) { if pick.as_ref().is_none_or(|a| x.3 < a.3) { pick = Some(*x); } }
+    // (a fund's loans have a limit of their own, so its buildings borrow no more than they owe)
+    if pick.is_none() && super::credit::fund_side(s, &h.bbl).is_none() { for x in sized.iter().filter(|x| x.1 >= balance) { if pick.as_ref().is_none_or(|a| x.3 < a.3) { pick = Some(*x); } } }
+    if pick.is_none() { for x in sized.iter().filter(|x| x.1 < balance) { if pick.as_ref().is_none_or(|a| x.1 > a.1) { pick = Some(*x); } } }
     let Some((product, principal, sheet_pct, _)) = pick else {
         let pr = qt::products().next().unwrap();
         let rate_pct = pq::quote(s, &pr, coll.value, coll.noi, klass, coll.stab, Some(cond), None, None).rate_pct;
-        return Ladder { fee: 0.0, product: pr, principal: 0.0, rate_pct, guarantor, coll };
+        return Ladder { write: 0.0, fee: 0.0, product: pr, principal: 0.0, rate_pct, guarantor, coll };
     };
     let rate_pct = terms(s, &product, coll.value, coll.noi, coll.hair, Some(cond), klass, coll.stab, Some(guarantor), spec, None, old).map_or(sheet_pct, |t| t.1);
     let points = T::get(T::PRODUCT_POINTS, product.id).unwrap_or(0.0);
     // as the refinance card costs a loan (refi.rs refi_cost): the points and the cap on what is written
-    let fee = if principal >= balance { round(balance * (REFI_FEE + points)) + if product.floating { rivaldebt::cap_premium_on(balance) } else { 0.0 } }
-        else { round(principal * (REFI_FEE + points)) + if product.floating { rivaldebt::cap_premium_on(principal) } else { 0.0 } };
-    Ladder { fee, product, principal, rate_pct, guarantor, coll }
+    let write = min(principal, max(balance, least_loan(s, &product)));
+    let fee = round(write * (REFI_FEE + points)) + if product.floating { rivaldebt::cap_premium_on(write) } else { 0.0 };
+    Ladder { write, fee, product, principal, rate_pct, guarantor, coll }
 }
 
 /// amortize.ts scheduledPayment

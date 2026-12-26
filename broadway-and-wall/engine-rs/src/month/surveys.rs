@@ -36,7 +36,7 @@ fn sample(s: &GameState, p: &JsMap<ParcelRecord>, stands: impl Fn(AssetClass, f6
 pub fn survey_cap(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, view: &DealView, price: f64) -> Option<f64> {
     if !(price > 0.0) || !built(rec) { return None; }
     let e = &s.econ;
-    if !(value::income_value_as_is(lp, rec, e, view.cond, Some(view.cond_idx)) > lp.value(rec) * 1.02) { return None; }
+    if !(value::income_value_as_is(rec, e, view.cond, Some(view.cond_idx)) > lp.value(rec) * 1.02) { return None; }
     let c = (view.stab_pre / (price + view.ground.pv) - view.tau) * 100.0;
     if c > 0.5 && c < 40.0 { Some(fixed(c, 3)) } else { None }
 }

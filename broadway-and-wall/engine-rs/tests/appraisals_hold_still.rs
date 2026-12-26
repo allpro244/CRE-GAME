@@ -36,7 +36,7 @@ fn the_land_under_a_building_does_not_make_its_appraisal_leap() {
                 for (b, _) in &p.0 {
                     let Some(rec) = lots::resolve_rec(p, s, &mut snap, b).filter(|r| r.class != AssetClass::Land && r.bldgArea.0 > 0.0 && r.lotArea.0 > 0.0) else { continue };
                     let grade = flats::grade_of(s, &rec);
-                    let (v, earns) = (value::asset_value(&lp, &rec, &s.econ, grade, None), value::income_value_as_is(&lp, &rec, &s.econ, grade, None));
+                    let (v, earns) = (value::asset_value(&lp, &rec, &s.econ, grade, None), value::income_value_as_is(&rec, &s.econ, grade, None));
                     let mut bare = rec.clone();
                     (bare.bldgArea.0, bare.class) = (0.0, AssetClass::Land);
                     let builder = lp.builder(&bare);

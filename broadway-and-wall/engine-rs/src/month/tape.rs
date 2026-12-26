@@ -119,7 +119,7 @@ pub fn raw_market_appraisal_as(s: &GameState, lp: &LandPx, rec: &ParcelRecord, b
     let cond = d.as_ref().and_then(|d| d.cond).or(grade).unwrap_or_else(|| holding::initial_condition(rec));
     let idx = d.as_ref().and_then(|d| d.cond_idx).unwrap_or_else(|| holding::cond_idx_for_grade(s, rec, d.as_ref().and_then(|d| d.cond).or(grade)));
     match &d {
-        None => value::asset_value(lp, rec, &s.econ, cond, Some(idx)),
+        None => super::orphans::with_frame(s, lp, rec, value::asset_value(lp, rec, &s.econ, cond, Some(idx))),
         Some(d) => {
             let mut v = holding::as_if_owned(s, bbl, 0.0, d, rec);
             v.cost_basis = 0.0;
@@ -156,7 +156,7 @@ pub(super) fn cap_reader(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &s
     if !built(rec) { return None; }
     let e = &s.econ;
     let idx = cond_idx.or_else(|| s.holdings.get(bbl).and_then(|h| h.condIdx).map(|v| v.0)).unwrap_or_else(|| deed_idx(s, rec, cond));
-    let income = value::income_value_as_is(lp, rec, e, cond, Some(idx));
+    let income = value::income_value_as_is(rec, e, cond, Some(idx));
     if !(income > lp.value(rec) * 1.02) { return None; }
     let mv = own_mv.unwrap_or_else(|| raw_market_appraisal(s, lp, rec, bbl, cond));
     if !(mv > 0.0) { return None; }

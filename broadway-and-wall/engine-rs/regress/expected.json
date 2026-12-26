@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "d0a6e13439f073be",
+  "fnv": "6b45ab23fe1d6bb6",
   "month": 1,
   "cash": 2505701,
-  "why": "#2079: a founder sets up only for a site its own firm would sign for, firms pay a development manager only for jobs under way, and money a scheme on file needs is kept from other purchases"
+  "why": "#2083: dear money and a lost employer cost the jobs they do in life"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "99d3072ff59a2cee",
+  "fnv": "a793893c4c1ffcc5",
   "month": 13,
   "cash": 1856760.0229242186,
-  "why": "#2079: a founder sets up only for a site its own firm would sign for, firms pay a development manager only for jobs under way, and money a scheme on file needs is kept from other purchases"
+  "why": "#2083: dear money and a lost employer cost the jobs they do in life"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "7f28c894f27504ba",
+  "fnv": "8e5c4217cf93e1b8",
   "month": 61,
   "cash": 1978057.791790948,
-  "why": "#2079: a founder sets up only for a site its own firm would sign for, firms pay a development manager only for jobs under way, and money a scheme on file needs is kept from other purchases"
+  "why": "#2089: a new building with empty space is not marked at its lot's own price, and the location premium is read across the bands"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "3d17f974413ace47",
+  "fnv": "f379934bc97a83e4",
   "month": 121,
   "cash": 988516.0922673465,
-  "why": "#2079: a founder sets up only for a site its own firm would sign for, firms pay a development manager only for jobs under way, and money a scheme on file needs is kept from other purchases"
+  "why": "#2089: a new building with empty space is not marked at its lot's own price, and the location premium is read across the bands"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "df30720a91df1bde",
+  "fnv": "6012b8d72d84ee06",
   "month": 240,
   "cash": 137928.32395872113,
-  "why": "#2079: a founder sets up only for a site its own firm would sign for, firms pay a development manager only for jobs under way, and money a scheme on file needs is kept from other purchases"
+  "why": "#2089: a new building with empty space is not marked at its lot's own price, and the location premium is read across the bands"
  }
 }

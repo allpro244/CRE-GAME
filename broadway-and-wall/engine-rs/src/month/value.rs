@@ -258,12 +258,15 @@ pub fn let_gap_commission(rec: &ParcelRecord, e: &Econ, condition: &str, cond_id
 }
 
 /// leaseUpMarkAt with no `filled` and no `forgoneIn` (the unowned record's)
-pub fn lease_up_mark_at(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, since: f64, let_share: f64, cap_no_roll: f64, cond_idx: Option<f64>) -> Option<f64> {
-    lease_up_mark_at_full(lp, rec, e, condition, since, let_share, cap_no_roll, None, cond_idx, None)
+pub fn lease_up_mark_at(rec: &ParcelRecord, e: &Econ, condition: &str, since: f64, let_share: f64, cap_no_roll: f64, cond_idx: Option<f64>) -> Option<f64> {
+    lease_up_mark_at_full(rec, e, condition, since, let_share, cap_no_roll, None, cond_idx, None)
 }
+/// The building filling up, and never its site: what the site would fetch cleared is the appraisal's own floor (land_floor_over),
+/// with the building gone and the builder's price. This mark stood at the lot's own price at least, with nothing taken off for
+/// clearing it, so a new building was worth $1.7M full and $5.1M with one flat empty.
 /// leaseUpMarkAt, whole: `filled` the building's mark with the gap let, `forgone_in` the income given up while it lets.
 #[allow(clippy::too_many_arguments)]
-pub fn lease_up_mark_at_full(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, since: f64, let_share: f64, cap_no_roll: f64, filled: Option<f64>, cond_idx: Option<f64>, forgone_in: Option<f64>) -> Option<f64> {
+pub fn lease_up_mark_at_full(rec: &ParcelRecord, e: &Econ, condition: &str, since: f64, let_share: f64, cap_no_roll: f64, filled: Option<f64>, cond_idx: Option<f64>, forgone_in: Option<f64>) -> Option<f64> {
     if !truthy(rec.bldgArea.0) || since < 0.0 || !(lease_up_weight(rec, since) > 0.0) { return None; }
     let apt = class_str(rec) == "multifamily";
     let stab_occ = stabilised_occupancy(rec, e);
@@ -281,7 +284,10 @@ pub fn lease_up_mark_at_full(lp: &LandPx, rec: &ParcelRecord, e: &Econ, conditio
     // the commission to let it, and no second fit-out (value.ts letGapCommission)
     let fill = let_gap_commission(rec, e, condition, cond_idx, vacant_sf);
     let forgone = forgone_in.unwrap_or_else(|| stab * (cap_no_roll + tax_load) * gap_frac * left * 0.5);
-    Some(max(lp.value(rec), filled.unwrap_or(stab) - fill - forgone))
+    let mark = filled.unwrap_or(stab) - fill - forgone;
+    // (The time before the game opens is still lived the old way: opening rents and land prices are on hold.)
+    if e.m.is_some_and(|m| m.0 < 1.0) { let m = super::land::market_kept(e); return Some(max(LandPx::new(e, m.as_deref()).value(rec), mark)); }
+    Some(mark)
 }
 
 /// The months empty space may expect to wait for its tenant: the market's clock, and what this space has shown of its own.
@@ -365,7 +371,7 @@ pub fn lease_up_loss_pv(rec: &ParcelRecord, e: &Econ, use_: &str, gap: f64, cap_
 }
 
 /// incomeValueAsIs
-pub fn income_value_as_is(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {
+pub fn income_value_as_is(rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {
     if is_land(rec) || !truthy(rec.bldgArea.0) { return 0.0; }
     let cap = cap_rate_for(rec, e, condition, cond_idx) / 100.0;
     let cap_y = cap + tax_rate(e) * tax_borne_share(rec);
@@ -411,7 +417,7 @@ pub fn income_value_as_is(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: 
     // (lease_up_mark_at's own first test, so a building past its lease-up, nearly all of them, reads no occupancy for it)
     let w = lease_up_weight(rec, since);
     let full = if since < 0.0 || !(w > 0.0) { income } else {
-        match lease_up_mark_at(lp, rec, e, condition, since, occupancy(rec, e), cap, cond_idx) { None => income, Some(a) => income + w * max(0.0, a - income) }
+        match lease_up_mark_at(rec, e, condition, since, occupancy(rec, e), cap, cond_idx) { None => income, Some(a) => income + w * max(0.0, a - income) }
     };
     // (a building earning what it would let has nothing to fill)
     if nois.0 < nois.1 { full * (1.0 - unlet_cut(e, class_str(rec), occupancy(rec, e))) } else { full }
@@ -432,7 +438,7 @@ pub fn freehold_value(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str
     let land = lp.value(rec);
     if is_land(rec) || !truthy(rec.bldgArea.0) { return land; }
     let since = since_m(rec, e);
-    let standing = income_value_as_is(lp, rec, e, condition, cond_idx);
+    let standing = income_value_as_is(rec, e, condition, cond_idx);
     max(standing, land_floor_over(lp, rec, e, lease_up_weight(rec, since), 0.0, standing))
 }
 

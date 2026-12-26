@@ -257,6 +257,8 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         r.cash = JsNum(r.cash.0 - cost);
         r.capexYr = Some(JsNum(r.capexYr.map_or(0.0, |v| v.0) + cost));
         super::firmops::tag_rival_deed(month, r, "capex", cost, Some(&x.bbl));
+        // (what a rebuilding costs is part of what the building cost, as a renovation of yours is)
+        if month > 0.0 { super::seller::add_cost(r, &x.bbl, cost, true); }
         r.works.get_or_insert_with(JsMap::new).set(&x.bbl, RivalWorksEntry { q: JsNum(x.q), doneM: JsNum(month + max(1.0, x.months)), cost: JsNum(cost) });
         let id = r.id.clone();
         super::firmops::log_firm(s, &id, FirmMove::Build, format!("Repositioning {}: {} of work, done {}", x.rec.address, super::demand::money(cost), super::econ::month_label(month + max(1.0, x.months))), Some(&x.bbl), Some(cost));

@@ -934,7 +934,7 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
                 let own = super::appraise::conveyed_value(st, &lp, &rec, false, None);
                 let read = if built { super::sellerread::seller_read_of(st, &lp, p, &rec, &bbl, own, Some(&x.holderId)) } else { own };
                 let clears = clears_loan(st, &bbl);
-                if read >= clears { break 'terms li(round(read / 1000.0) * 1000.0, max(clears, round(crate::jsnum::min(heard, read) / 1000.0) * 1000.0), false); }
+                if read >= clears { break 'terms li(round(read / 1000.0) * 1000.0, max(clears, round(heard / 1000.0) * 1000.0), false); }
             }
             let noi = if built { super::dealview::deal_view(st, &lp, &rec, &bbl, value, None, None, false, false, true, false).map(|v| v.income_pre()) } else { None };
             // (what a court would net from a buyer in town, not from the appraisal: come_down, above)

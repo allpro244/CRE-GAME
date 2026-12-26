@@ -21,7 +21,7 @@ fn duress(s:&GameState,p:&engine_rs::state::JsMap<ParcelRecord>,id:&str,bbl:&str
 /// account, run on a copy.
 fn raises(g:&GameState,p:&engine_rs::state::JsMap<ParcelRecord>)->Vec<(String,f64)> {
     let mut g=g.clone();
-    rivalsmonth::maybe_new_firm(&mut g);
+    firmentry::maybe_new_firm(&mut g,p);
     let cash:Vec<f64>=g.rivals.iter().map(|r|r.cash.0).collect();
     rivalsmonth::maybe_successor_funds(&mut g,p);
     g.rivals.iter().zip(cash).map(|(r,c)|(r.id.clone(),r.cash.0-c)).collect()
@@ -186,7 +186,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
                 "median":if m%12.0==11.0 {view("streetStanding",&[])["medianRival"].clone()} else {Value::Null}})
         },
         // the firms founded by the entry step alone, on a copy
-        "newFirms"=>{let mut g=s.clone(); firmentry::maybe_new_firm(&mut g); json!(g.rivals[s.rivals.len()..])},
+        "newFirms"=>{let mut g=s.clone(); lots::with_parcels(|p|firmentry::maybe_new_firm(&mut g,p)); json!(g.rivals[s.rivals.len()..])},
         // which of these firms takes a building at a price, each asked on its own copy
         "wouldBuy"=>lots::with_parcels(|p|{
             let rec=rec_of(p,s,key);

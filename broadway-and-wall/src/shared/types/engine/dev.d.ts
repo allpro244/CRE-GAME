@@ -920,6 +920,10 @@ export interface ProgramEffect {
     rentPct: number;
     /** operating cost (before tax and fee) after over before, minus 1 (mechanicals only; 0 otherwise) */
     opexPct: number;
+    /** the market's rent a year at an ordinary occupancy, today and once done */
+    rentNow: number; rent: number;
+    /** what is left when the bill is paid, against leaving the building as it stands (engine-rs month/renovation.rs) */
+    left: number;
 }
 export declare function programEffect(s: GameState, rec: ParcelRecord, h: Holding, p: CapProgram, grade?: number): ProgramEffect;
 export declare function startProgram(...a: Parameters<typeof startProgramUncapped>): ReturnType<typeof startProgramUncapped>;

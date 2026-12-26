@@ -28,7 +28,7 @@ import { OPS_SERVICE, OPS_PLAN, SVC_START } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import { flatsAskPsf, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo, renovationCost, renovationFunding, condScore100, landValue, physicalOcc, useRentableSf, propertyTaxYr, grossTaxYr, rentableSf } from "@/iface/gen/value";
-import { ASK_MIN_PCT, askPctOfStance, askStanceOfPct, stanceOf, RENO_MONTHS, BUYOUT_PREMIUM, PART_LABEL } from "@/shared/value";
+import { ASK_MIN_PCT, askPctOfStance, askStanceOfPct, stanceOf, BUYOUT_PREMIUM, PART_LABEL } from "@/shared/value";
 import { taxAppealQuote } from "@/iface/gen/tax";
 import { currentAskPsfYr, currentPackage } from "@/iface/gen/absorption";
 import { isCommercial, vacantSf, leasableUses, minLettableSf, specSuiteQuote, buyoutQuote, autoLeaseRule, walt, marketedAgeM, brokerRead } from "@/iface/gen/leasing";
@@ -47,7 +47,7 @@ import { rentExposure, shortInd } from "@/ui/econView";
 import { RentExposure } from "@/ui/panels/IndustriesView";
 import { WhyButton } from "@/ui/WhyChain";
 import { landWhy } from "@/ui/whyLinks";
-import { usd, sf } from "@/ui/format";
+import { afterCost, usd, sf } from "@/ui/format";
 import { outlookLine, outlookWhy, askGap, askGapWord, atMarketAsk, extendRead, longFor, whyNoRaze, whyNoSale, ASK_GAP_WARN, ASK_GAP_BAD, type FileRead, type BenchMode, type LeverKey, type Lens } from "./read";
 import { DebtBench } from "./Debt";
 import { SaleBench } from "./Sale";
@@ -674,6 +674,8 @@ function Schedule({ f, game, plan, gav }: P & { plan: 0 | 1; gav: number }) {
   );
 }
 
+/** A yearly change with its sign. */
+const yr = (d: number) => `${d < 0 ? "−" : "+"}${usd(Math.abs(d))}/yr`;
 export function WorksLever({ f, game, parcels }: P) {
   useNativeReads();
   const purse = fundableNow(game, parcels, { bbl: f.bbl });
@@ -690,16 +692,17 @@ export function WorksLever({ f, game, parcels }: P) {
         const e = programEffect(game, rec, h, p, other);
         const cost = programCost(rec, game, p, other);
         const bits: string[] = [];
-        if (e.rentPct >= 0.005) bits.push(`rent +${(e.rentPct * 100).toFixed(0)}%`);
-        if (e.opexPct <= -0.005) bits.push(`operating cost −${(-e.opexPct * 100).toFixed(0)}%`);
+        if (Math.abs(e.rent - e.rentNow) >= 500) bits.push(`Market rent ${yr(e.rent - e.rentNow)}`);
+        if (e.opexPct <= -0.005) bits.push(`OpEx −${(-e.opexPct * 100).toFixed(0)}%`);
         const isNew = other === undefined && e.partTo - e.partFrom < 0.005;
-        const what = isNew ? "like new" : bits.length ? bits.join(", ") : "little rent gain at this age";
+        const what = isNew ? "Like new" : bits.length ? bits.join(", ") : "Market rent unchanged";
         const due = e.dueM <= game.month ? "due now" : `due ${monthLabel(e.dueM)}`;
         return (
           <div className="pf-work" key={p.id}>
             <div>
               <b>{p.label}</b>
-              <span>Condition {Math.round(e.partBefore)} to {Math.round(e.partAfter)}, building {Math.round(e.buildingBefore)} to {Math.round(e.buildingAfter)}, {what}, {due}, {p.months} mo</span>
+              <span>{what}, {due}, {p.months} mo</span>
+              {!isNew && e.state !== "running" && <span className={e.left < 0 ? "pf-bad" : "pf-good"}>{afterCost(e.left)}</span>}
               {e.state === "fresh" && <span>If done when due {usd(e.duePV)}, in today's dollars</span>}
               {e.state !== "running" && !isNew && !h.program && cost > purse && <span className="pf-bad">{has} {usd(purse)}.</span>}
               {e.state !== "running" && (
@@ -732,23 +735,22 @@ function GutLever({ f, game, parcels }: P) {
   const has = purseWords(game, bbl);
   const leased = isCommercial(rec) ? h.tenants.reduce((a, t) => a + t.sf, 0) / Math.max(1, rentableSf(rec)) : 0;
   const tooFull = leased > 0.35;
-  const dark = holdingNOIYr(rec, game.econ, { ...h, renovatingUntilM: game.month + RENO_MONTHS }, game.month);
   return (
     <>
       <Effect rows={[
         { k: "Construction", a: "", b: usd(quote.work) },
         { k: "Lease buyouts", a: "", b: usd(quote.buyout) },
         { k: "Deposits returned", a: "", b: usd(quote.refunds) },
-        { k: has, a: usd(purse), b: usd(purse - cost), tone: "bad" },
-        { k: "NOI during work", a: `${usd(f.memo?.noi ?? 0)}/yr`, b: `${usd(dark)}/yr`, tone: "bad" },
-        { k: "Complete", a: "", b: monthLabel(game.month + RENO_MONTHS) },
+        { k: "Market rent, leased", a: `${usd(quote.rentNow)}/yr`, b: `${usd(quote.rent)}/yr` },
+        { k: "Gain after cost", a: "", b: usd(quote.left), tone: quote.left < 0 ? "bad" : "good" },
+        { k: "Complete", a: "", b: monthLabel(game.month + quote.months) },
       ]} note={`Every lease ends at once. Building stays vacant until complete.`} />
       {tooFull && <div className="pf-lever-text pf-bad">{Math.round(leased * 100)}% leased. Must be 35% or less to start.</div>}
       {h.program && <div className="pf-lever-text pf-bad">Replacement under way to {monthLabel(h.program.untilM)}. It must finish first.</div>}
       {!tooFull && cost > purse && <div className="pf-lever-text pf-bad">Cost {usd(cost)}, {has} {usd(purse)}.</div>}
       <OwnerPays game={game} parcels={parcels} bbl={bbl} due={cost} what="building" />
       <Acts>
-        <button type="button" className="btn btn-sm btn-buy" disabled={tooFull || !!h.program || cost > purse} onClick={() => useStore.getState().renovate(bbl)}>Renovate, {usd(cost)}, {RENO_MONTHS} mo</button>
+        <button type="button" className="btn btn-sm btn-buy" disabled={tooFull || !!h.program || cost > purse} onClick={() => useStore.getState().renovate(bbl)}>Renovate, {usd(cost)}, {quote.months} mo</button>
       </Acts>
     </>
   );
@@ -892,7 +894,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
     rows.push(L("works", "Capital replacements", running ? `${running.label} under way` : dueN ? `${dueN} of ${PROGRAMS.length} due` : "None due", <WorksLever {...p} />, {
       sub: running ? `Complete ${monthLabel(h.program!.untilM)}` : "Roof, facade, mechanical systems, lobby",
     }));
-    if (h.condition !== "good") rows.push(L("gut", "Full renovation", usd(renovationFunding(rec, game)?.total ?? renovationCost(rec, game.econ)), <GutLever {...p} />, { sub: `${RENO_MONTHS} mo vacant` }));
+    if (h.condition !== "good") rows.push(L("gut", "Full renovation", usd(renovationFunding(rec, game)?.total ?? renovationCost(rec, game.econ)), <GutLever {...p} />, { sub: "Vacant until complete" }));
   }
 
   const sc = mode === "building" && !!rec.bldgArea;

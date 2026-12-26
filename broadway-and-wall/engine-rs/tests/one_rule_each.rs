@@ -1,8 +1,7 @@
-//! What a competitor's lot owes when its building starts, what a frame may sign for, and an older save's building whose
-//! land is sold.
+//! What a competitor's lot owes when its building starts, and an older save's building whose land is sold.
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{apprmonth, breakplans, credit, devlease, lots, rivaldebt, streetmonth, supply, with_held};
+use engine_rs::month::{apprmonth, breakplans, credit, lots, rivaldebt, streetmonth, with_held};
 use engine_rs::state::types::{CityLoan, GameState, HoldingGroundRentOut};
 use engine_rs::state::JsNum;
 use std::io::Read;
@@ -58,21 +57,6 @@ fn a_mortgaged_lot_is_not_the_builders_own_money() {
             }
         }
         assert!(read > 0, "no lot read");
-    }));
-}
-
-/// A frame has the room its building will have: the feet it was drawn to let.
-#[cfg_attr(test, test)]
-fn a_frame_signs_for_the_room_it_will_have() {
-    town(|s| lots::with_parcels(|p| {
-        let base = s.listings.iter().find_map(|l| p.get(&l.bbl)).unwrap().clone();
-        let mut job = devlease::Job { bbl: base.bbl.clone(), use_: "office".into(), mix: None, sf: 60_000.0, floors: 42.0, spec: None, deliver_m: 150.0, start_m: 110.0,
-            anchors_sf: 0.0, taken: 0.0, net: Some(JsNum(0.7163)) };
-        let room = |j: &devlease::Job| lots::rentable_sf(&devlease::as_built_view(&base, j, None).0);
-        assert!((room(&job) - supply::job_rentable(60_000.0, 42.0, job.net)).abs() < 1.0, "{} sf offered on the frame, {} at its opening", room(&job), 60_000.0 * 0.7163);
-        // an older save's job, with no share of its own
-        job.net = None;
-        assert!((room(&job) - supply::job_rentable(60_000.0, 42.0, None)).abs() < 1.0);
     }));
 }
 

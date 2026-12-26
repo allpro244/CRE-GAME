@@ -230,21 +230,29 @@ fn going_return(st: &Stream, cap: f64, years: f64, terminal: &Terminal) -> f64 {
     let like = Stream { noi_pre: st.stab_pre, vac: 0.0, let_y: 0.0, leases: None, flat_gap: 0.0, upfront: 0.0, abate: 0.0, own: 0.0, cp: None, ..*st };
     let price = st.stab_pre / max(0.01, cap + st.tau);
     let o = PlanOpts { owner: true, ..Default::default() };
+    let path = path_of(&like, years);
     let (mut lo, mut hi) = (-0.5, 0.5);
     for _ in 0..24 {
         let r = (lo + hi) / 2.0;
         let at = Rates { r, rd: r, a: 0.0, debt_cap: 0.0, target: r };
-        if solve(&like, &at, years, terminal, &o) > price { lo = r; } else { hi = r; }
+        if solve_on(&like, &path, &at, years, terminal, &o) > price { lo = r; } else { hi = r; }
     }
     (lo + hi) / 2.0
 }
 
 /// solve: the price that earns the target.
-fn solve(st: &Stream, rr: &Rates, years: f64, terminal: &Terminal, o: &PlanOpts) -> f64 {
+fn solve(st: &Stream, rr: &Rates, years: f64, terminal: &Terminal, o: &PlanOpts) -> f64 { solve_on(st, &path_of(st, years), rr, years, terminal, o) }
+/// The income ahead, whatever the rate: the years its empty space takes past the plan, each year's income and growth, and
+/// the growth after them.
+struct Path { h: f64, noi: Vec<f64>, gi: Vec<f64>, g_long: f64 }
+fn path_of(st: &Stream, years: f64) -> Path {
     let h = gap_years(st, years);
     let (noi, gi) = noi_path(st, (years + 1.0 + h) as usize);
+    Path { h, noi, gi, g_long: st.g_base + st.b0 * exp(-T::GROWTH_DECAY * years) }
+}
+fn solve_on(st: &Stream, path: &Path, rr: &Rates, years: f64, terminal: &Terminal, o: &PlanOpts) -> f64 {
+    let (h, noi, gi, g_long) = (path.h, &path.noi, &path.gi, path.g_long);
     let yi = years as usize;
-    let g_long = st.g_base + st.b0 * exp(-T::GROWTH_DECAY * years);
     let gap_pv = |rate: f64| {
         let (mut x, up) = (0.0, Powers::of(1.0 + rate));
         for j in 1..=(h as usize + 1) { x += (noi[yi + j] - st.stab_pre * gi[yi + j]) / up.at(j as f64); }
@@ -854,11 +862,14 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     // (what it would build or convert is new money at risk, and still has to earn the firm's own return)
     let asks = rr;
     // (a worn building, and the better one it is once the work is done, each against buildings in that condition)
+    let (seen_now, seen_then) = (std::cell::OnceCell::new(), std::cell::OnceCell::new());
     let going = |q: f64, stab: f64| {
         if !o.reinvests || !(stab > 0.0) { return asks; }
         let st = Stream { stab_pre: stab * inc, ..stream_of(s, rec, v, g_base, b0, 0.0, q, 0.0, &Over::default(), 1.0, inc) };
-        let cap = |yrs: f64| exit_cap_of(s, &exit_seen(s, r, v.k, yrs), &m, rec, v, q, yrs);
-        let y = going_return(&st, cap(0.0), years, &terminal(cap(years)));
+        let now = exit_cap_of(s, seen_now.get_or_init(|| exit_seen(s, r, v.k, 0.0)), &m, rec, v, q, 0.0);
+        // (a firm that keeps its building sells at no yield)
+        let then = if sells { exit_cap_of(s, seen_then.get_or_init(|| exit_seen(s, r, v.k, years)), &m, rec, v, q, years) } else { now };
+        let y = going_return(&st, now, years, &terminal(then));
         Rates { r: y, rd: y, a: 0.0, debt_cap: 0.0, target: y }
     };
     let rr = going(v.cond_idx, v.stab_pre);

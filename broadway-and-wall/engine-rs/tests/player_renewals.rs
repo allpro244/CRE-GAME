@@ -14,6 +14,8 @@ type P = JsMap<ParcelRecord>;
 const NEEDS_ROOM: (&str, &str) = ("they need more room than the building has, and ", " has it");
 const RENT: &str = "the rent is more than the space is worth to them";
 const BETTER: &str = " offered them a better deal";
+/// It shuts the office, whatever the rent and wherever else it could go: the street's are left out of the count below as failures are
+const CLOSING: &str = "the owners are closing this office or merging it into another";
 
 fn inflate(data: &[u8]) -> String {
     let mut s = String::new();
@@ -103,7 +105,7 @@ fn town(state: &[u8], skip: usize) -> (usize, usize, usize) {
             r.ready = Some([BuiltClass::Office, BuiltClass::Retail].map(|u| StreetRollReadyItem { r#use: u, sf: JsNum(1e9), readyM: JsNum(m + 24.0) }).to_vec());
         }
         let alone = answers(s, p, &bbls);
-        let nowhere: Vec<&String> = alone.iter().filter_map(|x| x.2.as_ref()).filter(|w| *w != RENT).collect();
+        let nowhere: Vec<&String> = alone.iter().filter_map(|x| x.2.as_ref()).filter(|w| *w != RENT && *w != CLOSING).collect();
         assert!(nowhere.is_empty(), "there is nothing else to let in town, and {} of {} tenants leave, the first because \"{}\"", nowhere.len(), alone.len(), nowhere[0]);
 
         // which firms stay where they are, a few leases ending at a time as a town's do: with the landlord each has, which is
@@ -144,7 +146,7 @@ fn town(state: &[u8], skip: usize) -> (usize, usize, usize) {
                 }
                 let got = answers(s, p, &bbls);
                 if n == 1 { alone_in.0 += got.len(); alone_in.1 += got.iter().filter(|x| x.2.is_none()).count(); }
-                kept[n] += got.iter().filter(|(b, i, w)| w.is_none() && street.iter().any(|f| f.0 == s.holdings.get(b).unwrap().tenants[*i].fid.unwrap().0.to_bits())).count();
+                kept[n] += got.iter().filter(|(b, i, w)| w.as_deref().is_none_or(|w| w == CLOSING) && street.iter().any(|f| f.0 == s.holdings.get(b).unwrap().tenants[*i].fid.unwrap().0.to_bits())).count();
             }
         }
 
@@ -161,10 +163,10 @@ fn town(state: &[u8], skip: usize) -> (usize, usize, usize) {
             let known = |at: Option<&str>| at.is_some_and(|at| streets.contains(at));
             if known(w.strip_suffix(BETTER)) { better += 1; }
             else if known(w.strip_prefix(NEEDS_ROOM.0).and_then(|x| x.strip_suffix(NEEDS_ROOM.1))) { room += 1; }
-            else { assert!(w == RENT, "tenant {i} at {b} goes because \"{w}\""); }
+            else { assert!(w == RENT || w == CLOSING, "tenant {i} at {b} goes because \"{w}\""); }
         }
         // each has signed at the building it names, which keeps the space for it, and moves in when its lease here is over
-        let leavers: Vec<(String, f64, TenantNext)> = got.iter().filter(|x| x.2.as_deref().is_some_and(|w| w != RENT)).map(|(b, i, w)| {
+        let leavers: Vec<(String, f64, TenantNext)> = got.iter().filter(|x| x.2.as_deref().is_some_and(|w| w != RENT && w != CLOSING)).map(|(b, i, w)| {
             let t = &s.holdings.get(b).unwrap().tenants[*i];
             let next = t.next.as_deref().unwrap_or_else(|| panic!("{} at {b} goes because \"{}\" and has signed nowhere", t.name, w.as_deref().unwrap())).clone();
             let at = rec_of(s, p, &next.bbl).unwrap().address;

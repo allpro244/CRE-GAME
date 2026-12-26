@@ -50,15 +50,15 @@ function spans(rows) {
     const a = by.get(y), b = new Map((by.get(y + 10) ?? []).map((r) => [r.id, r])), p = new Map((by.get(y - 10) ?? []).map((r) => [r.id, r]));
     if (!a || !b.size) continue;
     const s = a.filter((r) => b.has(r.id) && r.idx > 0 && b.get(r.id).idx > 0 && eq(r) > 0).map((r) => ({ kind: r.kind, ret: 100 * ((b.get(r.id).idx / r.idx) ** 0.1 - 1), size: eq(r), debt: r.aum > 0 ? r.debt / r.aum : 0, premium: r.ltv,
-      build: r.edge.buildCost, letting: r.edge.leaseMonths, optimism: r.lean.optimism, before: p.get(r.id)?.idx > 0 ? (r.idx / p.get(r.id).idx) ** 0.1 : NaN }));
+      hood: r.hood, build: r.edge.buildCost, letting: r.edge.leaseMonths, optimism: r.lean.optimism, before: p.get(r.id)?.idx > 0 ? (r.idx / p.get(r.id).idx) ** 0.1 : NaN }));
     for (const k of group(s, (r) => r.kind).values()) { if (k.length < 3) continue; const m = median(k.map((r) => r.ret)); for (const r of k) out.push({ ...r, over: r.ret - m }); }
   }
   return out;
 }
 function returns(all) {
   const out = { "spans of ten years": all.length, "spread of returns inside a kind (sd), points a year": Math.sqrt(mean(all.map((r) => r.over ** 2))) };
-  for (const k of ["size", "debt", "premium", "build", "letting", "optimism", "before"]) {
-    const v = all.filter((r) => Number.isFinite(r[k])), name = { size: "net worth", debt: "debt owed", premium: "debt it aims at", build: "its building cost", letting: "its letting time", optimism: "its optimism", before: "its last ten years" }[k];
+  for (const k of ["size", "debt", "premium", "hood", "build", "letting", "optimism", "before"]) {
+    const v = all.filter((r) => Number.isFinite(r[k])), name = { size: "net worth", debt: "debt owed", premium: "debt it aims at", hood: "feet it runs in its districts", build: "its building cost", letting: "its letting time", optimism: "its optimism", before: "its last ten years" }[k];
     if (v.length > 20 && new Set(v.map((r) => r[k])).size > 2) out[`return follows ${name}`] = corr(rank(v.map((r) => r.over)), rank(v.map((r) => r[k])));
   }
   return out;

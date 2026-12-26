@@ -215,6 +215,7 @@ pub(super) fn rival_money_in(s: &mut GameState, town: &super::maturities::Town, 
     close_month(s.month, r);
     r.markNoi = Some(JsNum(mk.noi));
     r.markLand = Some(JsNum(mk.land_v));
+    r.run = (!mk.run.is_empty()).then_some(mk.run);
     let id = r.id.clone();
     let rows = reprice_rows(s, &id);
     let (interest, amort, by_row) = {

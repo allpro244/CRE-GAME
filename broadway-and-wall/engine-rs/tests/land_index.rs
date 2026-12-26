@@ -28,18 +28,23 @@ fn the_index_moves_with_the_lots_own_prices() {
         let lots: HashMap<String, (f64, f64)> = s.landKept.iter().flat_map(|k| k.0.iter()).map(|(b, k)| (b.clone(), (k.0.0, k.1.0))).collect();
         Ok((lots, s.econ.landIdx.0, s.econ.history.last().unwrap().cpi.unwrap().0))
     }).unwrap();
+    // Month by month, each lot against itself: a lot counts in every month it stands whole, as the index counts it, so lots
+    // joined or split on the way do not open a gap (32 of 1,473 did in one run, and had risen far more than the rest).
     let mut was: Option<(HashMap<String, (f64, f64)>, f64, f64)> = None;
+    let (mut lots_rose, mut idx_rose) = (1.0, 1.0);
     for m in 0..24 {
         let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0);
         assert!(!r.starts_with("error"), "{r}");
         month::with_held(|s| { s.gameOver = engine_rs::state::Nullable::Null; Ok(()) }).unwrap();
-        if m == 0 { was = Some(read()); }
+        let now = read();
+        if let Some((lots0, idx0, cpi0)) = &was {
+            let rose: Vec<f64> = now.0.iter().filter_map(|(b, k)| lots0.get(b).filter(|w| w.1 == k.1).map(|w| (k.0 / w.0).ln())).collect();
+            assert!(rose.len() > 100, "{} lots", rose.len());
+            lots_rose *= (rose.iter().sum::<f64>() / rose.len() as f64).exp() * now.2 / cpi0;
+            idx_rose *= now.1 / idx0;
+            assert!((idx_rose / lots_rose).ln().abs() < 0.001, "month {m}: the index has moved {idx_rose:.4} times and the lots {lots_rose:.4}");
+        }
+        was = Some(now);
     }
-    let ((lots0, idx0, cpi0), (lots, idx, cpi)) = (was.unwrap(), read());
-    // the lots priced both times and not joined or split since
-    let rose: Vec<f64> = lots.iter().filter_map(|(b, k)| lots0.get(b).filter(|w| w.1 == k.1).map(|w| (k.0 / w.0).ln())).collect();
-    assert!(rose.len() > 100, "{} lots", rose.len());
-    let lots_rose = (rose.iter().sum::<f64>() / rose.len() as f64).exp() * cpi / cpi0;
-    println!("{} lots rose {lots_rose:.4} times in 23 months, the index {:.4}", rose.len(), idx / idx0);
-    assert!((idx / idx0 / lots_rose).ln().abs() < 0.02, "the index moved {:.3} times and the lots {lots_rose:.3}", idx / idx0);
+    println!("the lots rose {lots_rose:.4} times in 23 months, the index {idx_rose:.4}");
 }

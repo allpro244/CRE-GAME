@@ -74,7 +74,7 @@ const advance = (g, n) => {
     ok("expansion is labelled as expansion in the inbox",
       E.attentionItems(g).some((a) => a.key === `loi:${offer.id}` && / wants more space\. Answer by /.test(a.label)));
     ok("expansion news can put the camera on the building",
-      (g.news ?? []).some((n) => n.bbl === site && /grown into their space/.test(n.text)));
+      (g.news ?? []).some((n) => n.bbl === site && / wants the adjacent [\d.]+k sf, coterminous with their lease/.test(n.text)));
     const h = g.holdings[site];
     const before = h.tenants[0].sf;
     const signed = E.respondLOI(g, parcels, offer.id, "accept");

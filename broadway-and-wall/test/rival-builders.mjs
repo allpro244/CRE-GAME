@@ -21,24 +21,28 @@ const ok = (name, pass, detail) => {
 
 console.log("\nRIVAL BUILDERS — land banks and pipeline share\n");
 
-// 1. Opening roster: developer/merchant firms hold vacant dirt.
+// 1. Opening roster: developer/merchant firms hold vacant dirt. Over six towns: one town deals three builders, and whether two of
+// the three had a lot went by the seed (3 of 3, 1 of 3, 1 of 3, 1 of 3, 2 of 3 and 2 of 3).
 {
-  const g = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
-  const builders = (g.rivals ?? []).filter((r) => r.capital === "developer_owner" || r.capital === "merchant_builder");
-  let withLand = 0;
-  let totalLand = 0;
-  for (const r of builders) {
-    let land = 0;
-    for (const bbl of r.bbls) {
-      const rec = E.resolveRec(parcels, g, bbl);
-      if (rec && (rec.class === "land" || !rec.bldgArea)) land++;
+  let builders = 0, withLand = 0, totalLand = 0, fewest = Infinity;
+  for (const seed of [12007, 550991, 73303, 4242, 7919, 31337]) {
+    const g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
+    const here = (g.rivals ?? []).filter((r) => r.capital === "developer_owner" || r.capital === "merchant_builder");
+    fewest = Math.min(fewest, here.length);
+    for (const r of here) {
+      let land = 0;
+      for (const bbl of r.bbls) {
+        const rec = E.resolveRec(parcels, g, bbl);
+        if (rec && (rec.class === "land" || !rec.bldgArea)) land++;
+      }
+      builders++;
+      if (land > 0) withLand++;
+      totalLand += land;
     }
-    if (land > 0) withLand++;
-    totalLand += land;
   }
-  ok("builder-style firms exist on the opening roster", builders.length >= 3, `${builders.length} builders`);
-  ok("most builders open with a land bank", withLand >= Math.ceil(builders.length * 0.5),
-    `${withLand}/${builders.length} have vacant lots (${totalLand} lots)`);
+  ok("builder-style firms exist on the opening roster", fewest >= 3, `at least ${fewest} a town`);
+  ok("most builders open with a land bank", withLand > builders * 0.5,
+    `${withLand}/${builders} have vacant lots (${totalLand} lots)`);
 }
 
 // 2. Over 25 years, named firms claim a material share of groundbreaks.

@@ -228,3 +228,66 @@ A tenth of an acre, price per sq ft and what a builder could pay (seed 777):
 | Asking 72 | 1.07 | 1.26 | 1.20 | 1.00 | 1.26 | 1.11 | 1.40 | 1.27 | 1.04 | 1.50 |
 
 Great City gets nothing worse for it. Small towns do: over 25 years late loans go from 0.81% to 1.01% of all loans (up in 8 of 10), and forced sales from 63 to 75 a town (up in 6 of 10; an earlier run of the same change had them up in all 10). Why a better opening read does that is not known. The next step is to find which loans run late: the ones dealt at the opening, or those made on the new values.
+
+## An appraisal against what buyers pay (2026-12-26)
+
+The question: an empty shed whose owner had to sell asked $471,000 with its site appraised at $1.57M. Which side is wrong? Every building and lot in 10 small towns over 25 years and 3 Great City maps over 10, once a year: the appraisal against the best bid any firm would make that day. The tool is `tools/appraisal-gap.mjs` with `engine-rs/src/bin/appraisal-gap.rs`.
+
+**How wide, on main at #2068.** Best bid over appraisal:
+
+| | Small towns: middle | Bid under half | Great City: middle | Bid under half |
+|---|---|---|---|---|
+| Sheds | 0.95 | 3.9% | 0.96 | 0.4% |
+| Apartments | 0.92 | 0.8% | 0.88 | 0.0% |
+| Shops | 0.91 | 3.2% | 0.92 | 2.6% |
+| Offices | 0.83 | 10.5% | 0.85 | 0.3% |
+| Empty buildings | 0.88 | 9.4% | 0.91 | 5.7% |
+| Under a tenth of the feet a new building would have | 0.85 | 18.6% (of 43) | 0.90 | 15.1% |
+| Appraised at what they earn | 0.92 | 2.9% | 0.90 | 0.2% |
+| **Appraised at their site** | **0.76** | **26%** | **0.79** | **23%** |
+| Empty lots | 0.13 | 63% | 1.08 | 25% |
+
+Age hardly matters: 0.95 under 10 years, 0.91 over 60.
+
+**The appraisals are not the wrong side.** Sales are the test. US institutions' buildings sold 12% away from an appraisal made two quarters before, either way, and 4 to 5% net (Cannon and Cole, 1984 to 2010, https://ideas.repec.org/p/pra/mprapa/52621.html). The game's unforced sales land 9% away in small towns and 14% in Great City, 4% and 12% under. Buildings appraised at their site sell at 97% of it in small towns (334 unforced sales, on main at #2066).
+
+**What is short is money.** Money aside, the keenest firm would pay 1.4 times the appraisal of a site under an old building in small towns and 1.7 in Great City. In 94 to 96% of the readings it cannot: its cash is promised to the other sites it holds. What was wrong was how sellers answered that:
+
+1. A private owner a year ahead of its loan falling due asked at once what the best buyer had the money for that day. A firm in that place asks its own number and comes down. Now both do, until a sale begun that month would close too late. One that owes more than its building fetches waits for the loan to fall due.
+2. A private owner was put up for sale at a forced price after **one** missed payment, and stayed there when it had caught up. It now takes what the town's loan books call a default, 90 days or an unpaid balloon (12 CFR 217.101), and an owner that catches up withdraws.
+3. A forced seller's ask could only fall. A lot listed in a month nobody had cash asked $4,714 with a builder in town that would pay $118,000. The broker's price is now this month's, up or down, for firms and their receivers too.
+4. A firm bidding on a lot left out what its investors have promised it, where its last price for the same lot counted it.
+
+**Tried, not in the game: a new builder founded for any site still for sale**, where today one is founded only for a site withdrawn unsold. It founds more builders (3.6 to 4.0 a year) and as many more fail (3.4 to 3.7, both 1% luck), and builds nothing more.
+
+**What it did**, nobody playing, main at #2072 against main with all of it but the rule for an owner that owes more than its building fetches. That rule was added after; the branch replayed with it, on #2067, keeps the same forced sales (12.8% and 2.1% of sales) and sales (6.4% and 8.6% of buildings).
+
+| | 20 small towns, 25 years: before | After | Luck | 3 Great City maps, 10 years: before | After (three maps cannot show under 25% luck) | Real |
+|---|---|---|---|---|---|---|
+| Forced, share of sales | 16.7% | 12.8% | 0% | 3.8% | 2.2% | 2 to 3%, 20% at the worst |
+| Forced sales a year | 7.4 | 4.8 | 0% | 17.6 | 9.8 | |
+| Buildings sold a year | 7.2% | 6.4% | 0% | 8.9% | 8.9% | about 5.5% |
+| **Sale price a foot** | **$248** | **$259** | **0%** | $402 | $412 | |
+| Empty land sold, a foot | $65 | $77 | 12% | $195 | $210 | |
+| Buildings started a year | 7.1 | 7.1 | 84% | 37 | 41 | |
+| Loan balances late (firms) | 0.38% | 0.34% | 44% | 0.46% | 0.27% | |
+| New loan to a private owner, share of value | 29.8% | 31.3% | 1% | 31.4% | 31.8% | |
+| Firms that fail a year | 3.3 | 3.3 | 51% | 9.7 | 10.2 | |
+| Shed rent | $13.0 | $13.3 | 1% | $20.6 | $21.0 | |
+| Unforced sale price over appraisal, middle | 0.97 | 0.96 | | | | |
+| Average gap between the two, either way | 9.4% | 9.8% | | | | 12% |
+
+**Sale prices rise 4% in small towns, up in 16 of 20.** They are on hold; this was not aimed at them. Fewer owners give buildings away, and the tape other prices are read off has fewer giveaways on it.
+
+**What it did not do.** Low bids on old buildings worth their site: 1.4 to 1.0 in every 1,000 buildings bid under half (16% luck). The most a lender's tests allow passes the best bid in 3.7% and 4.5% of readings (11% luck). Both rest on how little cash builders have.
+
+**Bad years still hurt.** Ten small towns, the four years after the event, on main at #2067 (`tools/shocks.mjs`). Forced sales of buildings, their middle price against the appraisal, and a foot:
+
+| | Before: sales | Of appraisal | A foot | After: sales | Of appraisal | A foot |
+|---|---|---|---|---|---|---|
+| Nothing happens | 239 | 0.86 | $107 | 160 | 0.84 | $142 |
+| Lenders cut lending in half | 384 | 0.73 | $77 | 278 | 0.82 | $112 |
+| Rates up 3 points | 425 | 0.74 | $57 | 301 | 0.78 | $59 |
+
+A crunch brings 74% more forced sales than a quiet town has (61% more before) and a rate rise 88% (78%). The discount in a crunch is shallower than it was: 18% under the appraisal, from 27%.
+

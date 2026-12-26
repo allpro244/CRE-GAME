@@ -112,7 +112,9 @@ pub fn voluntary_at_reserve(li: &Listing) -> bool {
 pub fn sells_on_plan(li: &Listing, building: bool) -> bool {
     use ListingReason::*;
     building && li.distress != Some(true) && li.receiverFor.is_none() && li.halfBuilt.is_none() && listing_reserve(li) > 0.0
-        && matches!(li.reason, Some(Voluntary | Review | Rebalance | Retire | Divorce | Trust | Estate | NonCore | Buyout))
+        && (matches!(li.reason, Some(Voluntary | Review | Rebalance | Retire | Divorce | Trust | Estate | NonCore | Buyout))
+            // (a private owner selling ahead of its balloon, while there is time for a sale: listings.rs list_reviews_at)
+            || li.reason == Some(Maturity) && li.sellerId.is_none())
 }
 /// A new listing's ask on its owner's plan, as far down it as the listing is old. `read`: what the owner believes the
 /// market pays. `from`: the number it opens from, over its read where it paid more (anchored_ask).

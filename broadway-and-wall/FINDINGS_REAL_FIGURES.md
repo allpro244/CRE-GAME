@@ -205,32 +205,34 @@ Nobody playing, 25 years, ten small towns (size Town, built as a village) and th
 
 ### The sum of the changes since 24 December (26 December 2026)
 
-Nobody playing, the same towns on every engine: 20 small towns (size Town, built as a village, seeds 1 to 20) for 25 years and 6 Great City maps (seeds 1 to 6) for 10. "24 December" is `5935d09`, its last commit. "Now" is main at `12b899b` with the repairs below. Six maps cannot show less than 3% luck.
+Nobody playing, the same towns on every engine: 20 small towns (size Town, built as a village, seeds 1 to 20) for 25 years and 6 Great City maps (seeds 1 to 6) for 10. "24 December" is `5935d09`, its last commit. "Now" is main at `3591ccf` (#2062) with the last repair below (#2068), so #2053 is in it and #2065 is not. Six maps cannot show less than 3% luck.
 
 | | Town, 24 Dec | Now | Luck | Great City, 24 Dec | Now | Luck | Real |
 |---|---|---|---|---|---|---|---|
-| Buildings sold a year | 7.1% | 6.6% | 9% | 10.0% | **11.4%** | 3% | 5.5% on average, 2% to 9% by city (Ghent, FINDINGS_TOWN_MARKET.md) |
-| Forced, share of sales | 12.6% | **18.4%** | under 1% | 5.8% | 3.8% | 3% | 2 to 3%, 20% at the worst (1, 3) |
-| Ordinary listings that sell | 33% | 54% | under 1% | 26% | 52% | 3% | About 72 to 78% (1) |
-| Middle sale, share of first ask | 100% | 92% | under 1% | | | | 92 to 93% (1) |
-| Sale price a foot, inflation removed | $235 | $260 | under 1% | $404 | $434 | 6% | |
-| Value a foot, every building | $300 | $299 | 81% | $559 | $619 | 3% | |
-| Empty land sold, $ a foot | $47 | $54 | 27% | $275 | $263 | 62% | |
-| Office rent, $ | 59.7 | 60.3 | 77% | 79.3 | 88.8 | 3% | On hold |
-| Shop, shed, apartment rent, $ | 45.7, 13.0, 42.4 | 45.1, 13.1, 42.3 | 29% or more | 58.7, 19.3, 48.3 | 60.1, 20.1, 48.9 | 6% or more | |
-| Offices empty | 10.7% | 10.9% | 63% | 9.2% | 9.3% | 84% | 12.6% (9) |
-| Shops empty | 4.4% | 5.3% | under 1% | 8.7% | 9.4% | 28% | 7.4% (10) |
-| Sheds empty | 4.4% | 4.7% | 8% | 9.1% | 8.2% | 6% | 5.9% (9) |
-| Apartments empty | 5.2% | 5.6% | under 1% | 5.2% | 5.3% | 34% | 6.4% (9) |
-| Cap rates: office, shops, sheds, apartments | 8.2, 7.9, 7.6, 7.0% | 8.7, 8.0, 7.6, 7.3% | Offices and apartments under 1% | 6.4, 5.7, 5.9, 5.7% | 6.5, 6.0, 6.0, 6.1% | Shops 3% | |
-| Buildings started a year | 5.0 | 6.4 | under 1% | 39 | 46 | 16% | |
+| Buildings sold a year | 7.1% | 6.6% | 7% | 10.0% | **11.2%** | 9% | 5.5% on average, 2% to 9% by city (Ghent, FINDINGS_TOWN_MARKET.md) |
+| Forced, share of sales | 12.6% | **18.3%** | under 1% | 5.8% | 3.9% | 3% | 2 to 3%, 20% at the worst (1, 3) |
+| Ordinary listings that sell | 33% | 54% | under 1% | 26% | 53% | 3% | About 72 to 78% (1) |
+| Middle sale, share of first ask | 100% | 92% | under 1% | 100% | 89% | 3% | 92 to 93% (1) |
+| Sale price a foot, inflation removed | $235 | $265 | under 1% | $404 | $435 | 9% |  |
+| Value a foot, every building | $300 | $299 | 85% | $559 | $622 | 3% |  |
+| Empty land sold, $ a foot | $47 | $60 | 20% | $275 | $277 | 94% |  |
+| Office rent, $ | 59.7 | 59.9 | 93% | 79.3 | 88.1 | 3% | On hold |
+| Shop, shed, apartment rent, $ | 45.7, 13.0, 42.4 | 45.1, 13.2, 42.5 | 23% or more | 58.7, 19.3, 48.3 | 59.6, 20.1, 49.3 | 6% or more |  |
+| Offices empty | 10.7% | 10.8% | 87% | 9.2% | 9.6% | 44% | 12.6% (9) |
+| Shops empty | 4.4% | 5.1% | 1% | 8.7% | 9.4% | 25% | 7.4% (10) |
+| Sheds empty | 4.4% | 4.8% | 8% | 9.1% | 7.9% | 6% | 5.9% (9) |
+| Apartments empty | 5.2% | 5.6% | under 1% | 5.2% | 5.4% | 22% | 6.4% (9) |
+| Cap rates: office, shops, sheds, apartments | 8.2, 7.9, 7.6, 7.0% | 8.8, 8.0, 7.6, 7.3% | Offices and apartments under 1% | 6.4, 5.7, 5.9, 5.7% | 6.5, 6.0, 6.1, 6.1% | Shops 3% |  |
+| Buildings started a year | 5.0 | 6.5 | under 1% | 39 | 46 | 6% |  |
+| New buildings, share of all buildings a year | 0.9% | 1.1% | | 0.8% | 1.0% | | 1.0 to 1.2% (30) |
 | Average new loan to a firm, share of value | 39% | 49% | under 1% | 36% | 49% | 3% | 56 to 65% (4) |
-| Loan balances late | 0.40% | 0.44% | 54% | 0.87% | 0.63% | 9% | 2.3%, middle quarter 1.5% (6) |
-| Bankruptcies a year | 0.98 | 0.94 | 76% | 0.22 | 0.15 | 88% | |
-| Firms that close owing nothing, a year | 3.1 | 2.8 | 13% | 5.9 | **9.4** | 6% | |
-| New firms a year | 4.8 | 4.5 | 24% | 6.8 | 9.6 | 6% | |
-| Unemployment above the nation, points | 2.0 | 0.2 | under 1% | 1.2 | -0.2 | 3% | Within 1 point (28) |
-| People | 76,100 | 74,600 | 1% | 2.10M | 2.08M | 9% | |
+| Loan balances late | 0.40% | 0.43% | 65% | 0.87% | 0.56% | 9% | 2.3%, middle quarter 1.5% (6) |
+| Bankruptcies a year | 0.98 | 0.91 | 59% | 0.22 | 0.18 | 94% |  |
+| Firms that close owing nothing, a year | 3.1 | 2.6 | 2% | 5.9 | **9.1** | 3% |  |
+| Firms that end for any reason, share of all firms a year | 16% | 14% | | 5% | 7% | | 7.4 to 10.1% (31) |
+| New firms a year | 4.8 | 4.3 | 7% | 6.8 | 9.4 | 3% |  |
+| Unemployment above the nation, points | 2.0 | 0.3 | under 1% | 1.2 | -0.3 | 3% | Within 1 point (28) |
+| People | 76,100 | 75,100 | 3% | 2.10M | 2.08M | 6% |  |
 
 **Which merge moved what.** The engine at each step, the same 20 small towns, first 6 years (Great City: 10 years). Steps not listed were not run on their own: #2003, #1997, #2008, #2002, #2012, #2013, #2016, #2020, #2018, #2029, #2032, #2035, #2042 and #2046.
 
@@ -243,9 +245,9 @@ Nobody playing, the same towns on every engine: 20 small towns (size Town, built
 - **Great City never sold too few,** and sells more now, on 6 maps of 6. It is above any real city in the source.
 - **#2043's 13% fewer sales did not repeat.** Played again on the code it merged onto (8 towns, 12 years): 38.1 to 37.7. It did cure something: ordinary sales went from 126% of the building's own appraisal to 104%.
 - **#2021's 24% dearer land in Great City** is 10% on these maps (up on 6 of 6). Over all the changes land there did not clearly move.
-- **Prices a foot are up 11% in small towns, but what all buildings are worth is not,** so which buildings sell has changed. In Great City both rose about 10%, most of it before #2021. No fault was found behind it, and it waits for the owner.
-- **Firms that close owing nothing: the rise is real, and no fault was found behind it.** Most are private operators that sold every building and gave the money back: 38 a map in 10 years, from 21 (3 maps), by a rule that was there before. #2021 adds 2.3 a year on 6 maps of 6, and why it does was not traced. New firms rose by nearly as many.
-- **Worst now: forced sales in small towns**, 18% of sales and up in 19 of 20. Part came before #2053 (16%).
+- **Prices a foot are up 13% in small towns, but what all buildings are worth is not,** so which buildings sell has changed. In Great City they rose 8 and 11%, most of it before #2021. No fault was found behind it, and it waits for the owner.
+- **Firms that close owing nothing: the rise is real, and no fault was found behind it.** Most are private operators that sold every building and gave the money back: 38 a map in 10 years, from 21 (3 maps), by a rule that was there before. #2021 adds 2.3 a year on 6 maps of 6, and why it does was not traced. New firms rose by nearly as many. All endings together now run at 7% of firms a year in Great City, just under real estate firms in life, and 14% in small towns, above them (31). About a third of owners who close call the business a success (32). In the game 62% of firms that end in small towns and 88% in Great City owe nothing, so too few end badly in Great City.
+- **Worst now: forced sales in small towns**, 18% of sales and up in 20 of 20. Part came before #2053 (16%).
 
 **Faults found on the way, and repaired.** Together they move nothing past luck in either size.
 - What a firm that aims to owe little can pay was worked out on whether it would borrow at the seller's ask, not at the price it can reach. It was told to find in cash what it would have borrowed (`Borrows::reach`, `room.rs`).
@@ -253,8 +255,10 @@ Nobody playing, the same towns on every engine: 20 small towns (size Town, built
 - A firm that cannot pay to rebuild a site sold it at its own books' value, up to a year old: one asked $512,000 on an appraisal of $950,000 (`ownsites.rs`).
 - Owners read the land under a building at the lot's price, where the appraisal takes a builder's since #2052 (`seller_read`, `seller.rs`).
 
+- **Appraisals of old buildings on tower lots leapt from month to month.** One unchanged shed: $3.90M, 1.19, 2.25, 1.50, 2.68, 3.39, 3.49, 2.23, 1.57, 3.37M (`city.mjs` town 0, seed 4000, lot 1000870006). An earlier version of this page blamed the lots a builder would build first. A trial showed that was a small part. What a builder can pay for a site is the little left after the cost of building, so it moves several times over with each month's rents, yields and queue for crews. Every lot's own price is kept for that reason: it moves half way to new evidence in a year (`tick_land_kept`, `apprmonth.rs`; Geltner 1993, Quan and Quigley 1991, Genesove and Mayer 2001). #2052 read the builder's price past that rule. The site under a building now keeps it too (`siteKept`). Leaps over 15% in a month on an unchanged building, for every 1,000 building months: 1.02 to none in 10 small towns over 6 years, 6.37 to 0.20 in 2 Great City maps over 3. What moves an appraisal now is a tenant, rents, yields, costs or a land sale.
+
 **Found and not fixed**
-- **Appraisals of old buildings on tower lots jump from month to month.** One unchanged shed: $3.90M, 1.19, 2.25, 1.50, 2.68, 3.39, 3.49, 2.23, 1.57, 3.37M (`city.mjs` town 0, seed 4000, lot 1000870006). The builder's price under it (#2052) is cut for the other lots a builder would build first (`queue_factor`, `land/value.rs`), to 0.41 one month and 0.89 the next. Lots are ranked to the dollar, so the best tower lot waits for nobody and one a few percent under it for years of building, and lots change places from month to month. `HORIZON=120 SEEDS=1 node test/invariants.mjs` stays red on it.
+- **A lender can lend on a site no builder would pay for any more.** The site follows the evidence slowly, so its price can stand above what a builder pays today. Buildings appraised over 25% above that: 2.9 in 1,000 at any time in small towns and 4.1 while unemployment climbs; 6.2 and 4.8 in Great City. Half last 3 months or less, 9 in 10 under a year, the longest 42 months. The middle one is appraised 34 to 43% above the most anyone would pay. Nobody can sell at that price, because a firm bids what the building is worth to it. A loan is also held to the building's income, which is small here, so the middle one could borrow 26 to 46% of what the best buyer pays. It could borrow more than any buyer pays in none of 443,000 readings in 8 small towns over 25 years, and in 21 of 588,000 in 3 Great City maps over 12, by $552,000 at the worst. None of the 21 came while unemployment was climbing.
 - **Buyers' money, not their view of a building, stops half the sales.** Of firms' buildings whose owner would sell, some firm values 70% at the owner's lowest price or more, and one that can pay it turns up for 34% (6 small towns, 15 years).
 - **Syndicators that raise money, buy nothing and close within the year:** about 13 a Great City map in 10 years, from 5 (3 maps). The rule that closes them is not new. Why they find nothing to buy was not traced.
 
@@ -429,5 +433,8 @@ Before #2047 a town short of workers paid 11 to 13% over the nation, and that dr
 27. [Census, start to completion](https://www.census.gov/construction/nrc/xls/avg_starttocomp_cust.xlsx), from `LAND_VALUE_SOURCES.md`
 28. [Brookings, on unemployment, metro areas](https://www.brookings.edu/articles/on-unemployment-metro-areas/)
 29. [BLS job openings and unemployment](https://www.bls.gov/charts/job-openings-and-labor-turnover/job-openings-unemployment-beveridge-curve.htm)
+30. EIA building survey: [2018, table B8](https://www.eia.gov/consumption/commercial/data/2018/bc/html/b8.php), 537,000 of 5.92 million commercial buildings built in the nine years 2010 to 2018, which is 1.0% a year; [2012](https://www.eia.gov/consumption/commercial/reports/2012/buildstock), 12% built in the ten years before. The divisions are my own, and demolished buildings are left out
+31. [Census Business Dynamics Statistics, sector file 2022](https://www2.census.gov/programs-surveys/bds/tables/time-series/2022/bds2022_sec.csv): firms that died over all firms, real estate and rental (sector 53), 2010 to 2022. The division is my own. The game's firms are larger than most of these
+32. [Headd 2003, Small Business Economics](https://ideas.repec.org/a/kap/sbusec/v21y2003i1d10.1023_a1024433630958.html), read in summary only
 
 Ten-year Treasury average, 2000 to 2025: [monthly series](https://github.com/datasets/bond-yields-us-10y).

@@ -172,7 +172,13 @@ pub fn tick_land_kept(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let mut r = rec(&p.0[i].0)?;
         if !(r.lotArea.0 > 0.0) { return None; }
         let was = r.landKept.take().filter(|k| k.1 == r.lotArea && k.0.0 > 0.0);
-        let mut now = lp.psf(&r) / cpi;
+        let (px, builder) = lp.psf_and_builder(&r);
+        let mut now = px / cpi;
+        // the site under a building, at what a builder would pay, moves by the same rule: an appraisal rests on it
+        let site = (r.bldgArea.0 > 0.0).then(|| {
+            let was = r.siteKept.filter(|k| k.1 == r.lotArea);
+            (JsNum(prec(was.map_or(builder / cpi, |k| k.0.0 + (builder / cpi - k.0.0) * toward), 6)), r.lotArea)
+        });
         if let Some(kids) = joined.get(p.0[i].0.as_str()) {
             let mut apart = 0.0;
             for b in std::iter::once(p.0[i].0.as_str()).chain(kids.iter().copied()) {
@@ -182,11 +188,18 @@ pub fn tick_land_kept(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             }
             now = crate::jsnum::max(now, apart / r.lotArea.0);
         }
-        if !now.is_finite() { return was.map(|k| (k.0, r.lotArea)); }
+        if !now.is_finite() { return Some((was.map(|k| (k.0, r.lotArea)), site)); }
         let psf = was.map_or(now, |k| k.0.0 + (now - k.0.0) * toward);
-        (psf > 0.0).then(|| (JsNum(prec(psf, 6)), r.lotArea))
+        Some(((psf > 0.0).then(|| (JsNum(prec(psf, 6)), r.lotArea)), site))
     });
-    let kept: JsMap<(JsNum, JsNum)> = JsMap::of(read.into_iter().enumerate().filter_map(|(i, k)| Some((p.0[i].0.clone(), k?))).collect());
+    let (mut kept, mut sites) = (Vec::new(), Vec::new());
+    for (i, x) in read.into_iter().enumerate() {
+        let Some((lot, site)) = x else { continue };
+        if let Some(k) = lot { kept.push((p.0[i].0.clone(), k)); }
+        if let Some(k) = site { sites.push((p.0[i].0.clone(), k)); }
+    }
+    let kept: JsMap<(JsNum, JsNum)> = JsMap::of(kept);
+    s.siteKept = Some(JsMap::of(sites));
     land_price_index(s, &kept);
     s.landKept = Some(kept);
 }

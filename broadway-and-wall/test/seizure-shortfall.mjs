@@ -128,7 +128,9 @@ for (const seed of (process.env.SEEDS ?? "4242,11").split(",").map(Number)) {
   mzRun.chargedOff -= ctl.chargedOff; mzRun.mezzOff -= ctl.mezzOff;
   check(!!mzRun.ex,"the mezzanine seizure reached a forced exit");
   if (mzRun.ex) {
-    const mzClaim = mzRun.claim.mezzBal + mzRun.claim.mezzPenalty;
+    // (the month's own interest is missed, and since #1999 a missed payment goes on the balance, once: the claim is on both)
+    const c = mzRun.claim, missed = c.mezzBal * g.holdings[bbl].loan.ratePct / 1200;
+    const mzClaim = (c.mezzBal + missed) * (1 + c.mezzPenalty / c.mezzBal);
     const hole = mzRun.chargedOff + mzRun.mezzOff;
     check(hole > mzClaim && Math.abs(mzRun.mezzOff - mzClaim) <= TOL,
       `with a mezz behind it: Cordage writes off its whole claim (${K(mzRun.mezzOff)} of ${K(mzClaim)}) before the senior loses a dollar`);

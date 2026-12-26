@@ -93,7 +93,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             v.noi_pre=v.stab_pre;
             let sig=|k:&str|beliefs::belief_of(s,Some(&r.id),k);
             let uw=dealview::value_to(&s.econ,&v,&bidder::bidder_of(s,r),Some(&sig));
-            json!({"noiYr":v.stab_pre-v.lease_cap,"price":uw.v})
+            json!({"noiYr":v.stab_pre-v.lease_cap,"capexYr":v.cx,"price":uw.v})
         },
         _=>return None
     }))

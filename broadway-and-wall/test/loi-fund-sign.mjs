@@ -75,7 +75,7 @@ check((h?.tenants ?? []).reduce((a, t) => a + t.sf, 0) > beforeSf,
   "rent-roll square footage rose on the live holding");
 check((r.s.loc?.balance ?? 0) > 0, "line of credit was drawn to fund TI + commission");
 check(!(r.s.lois ?? []).some((l) => l.id === 1), "letter left the desk");
-check(/let/i.test(r.msg ?? ""), `success message reports occupancy (${r.msg})`);
+check(/ is \d+% leased\./.test(r.msg ?? ""), `success message reports occupancy (${r.msg})`);
 
 const vac = E.useVacantSf(E.resolveRec(parcels, r.s, bbl) ?? rec, h, "office", r.s.month);
 check(vac < vacBefore, `vacant office sf fell on the live holding (${Math.round(vacBefore)} → ${Math.round(vac)})`);

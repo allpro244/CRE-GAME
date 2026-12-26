@@ -84,10 +84,11 @@ const bbl = mine[0].bbl;
     check(!listed.err, "quiet listing");
     g = listed.s;
     g.holdings[bbl].sale.offer = { price: Math.round(v * 0.85), expiresM: g.month };
-    const beforeNews = (g.news ?? []).length;
+    const addr = E.resolveRec(parcels, g, bbl).address, price = g.holdings[bbl].sale.offer.price;
     g = E.advanceMonth(g, parcels, bbls);
-    const lapse = (g.news ?? []).slice(0, Math.max(0, (g.news ?? []).length - beforeNews) + 8)
-      .some((n) => /lapsed unanswered/i.test(n.text));
+    // (of all the month's news: the list is full at 120 lines, so its length says nothing about how many are new, and the
+    // first eight are not the month)
+    const lapse = g.news.some((n) => n.q === g.month && n.text.includes(` offer on ${addr} lapsed unanswered.`) && n.text.includes(`$${Math.round(price / 1000)}K`));
     check(lapse, "expired quiet offer leaves a news line");
     check(!g.holdings[bbl]?.sale?.offer, "lapsed offer is cleared");
   }

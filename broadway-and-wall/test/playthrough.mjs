@@ -50,7 +50,14 @@ function scanNaN(v, path, out, depth = 0) {
   }
 }
 
-function checkState(g, label, prev) {
+// (these only read: the state is handed over once for each walk, not again for each of its thousands of questions, which made
+// this the second longest test of the night at 36 minutes)
+const checkState = (g, label, prev) => E.reading(g, () => stateChecked(g, label, prev));
+const walkListings = (g) => E.reading(g, () => listingsWalked(g));
+const walkHoldings = (g) => E.reading(g, () => holdingsWalked(g));
+const walkAttention = (g) => E.reading(g, () => attentionWalked(g));
+
+function stateChecked(g, label, prev) {
   const nans = [];
   scanNaN(g, "g", nans);
   if (nans.length) fail(`${label}: NaN/Inf ${nans.slice(0, 8).join("; ")}`);
@@ -96,7 +103,7 @@ function deskNumbers(g, bbl) {
   }
 }
 
-function walkListings(g) {
+function listingsWalked(g) {
   for (const L of g.listings ?? []) {
     deskNumbers(g, L.bbl);
     for (const prod of ["cash", "savings", "harbor", "cordage", "land"]) {
@@ -108,7 +115,7 @@ function walkListings(g) {
   }
 }
 
-function walkHoldings(g) {
+function holdingsWalked(g) {
   for (const h of Object.values(g.holdings)) {
     deskNumbers(g, h.bbl);
     if (h.loan) {
@@ -129,7 +136,7 @@ function walkHoldings(g) {
   }
 }
 
-function walkAttention(g) {
+function attentionWalked(g) {
   for (const item of E.attentionItems(g, parcels)) {
     const route = E.routeAttention(item.key, g);
     if (!route.page) fail(`orphan attention ${item.key} (${item.label})`);
@@ -150,7 +157,7 @@ catch (e) { fail(`opening attention: ${e.message}`); }
 
 // ---- buy at ask on the cheapest financeable building ----------------------
 {
-  const ranked = [...(g.listings ?? [])]
+  const ranked = E.reading(g, () => [...(g.listings ?? [])]
     .map((L) => {
       const rec = E.resolveRec(parcels, g, L.bbl);
       const q = E.buyQuote(g, parcels, L.bbl, L.ask, "savings", 1);
@@ -158,7 +165,7 @@ catch (e) { fail(`opening attention: ${e.message}`); }
       return { L, rec, q, cashQ };
     })
     .filter((x) => x.rec && x.rec.class !== "land" && x.rec.bldgArea > 0 && x.L.ask > 200_000)
-    .sort((a, b) => a.L.ask - b.L.ask);
+    .sort((a, b) => a.L.ask - b.L.ask));
 
   let bought = 0;
   for (const x of ranked) {
@@ -202,11 +209,11 @@ catch (e) { fail(`opening attention: ${e.message}`); }
 // ---- off-market approach on a handful of unlisted buildings ----------------
 {
   let named = 0, blind = 0, refused = 0, approached = 0;
-  const cands = bbls.filter((b) => {
+  const cands = E.reading(g, () => bbls.filter((b) => {
     const rec = E.resolveRec(parcels, g, b);
     return rec && rec.class !== "land" && rec.bldgArea > 0 && !g.holdings[b]
       && !(g.listings ?? []).some((l) => l.bbl === b);
-  }).slice(0, 25);
+  })).slice(0, 25);
   for (const bbl of cands) {
     if (g.approaches[bbl]) continue;
     const r = E.approachOwner(g, parcels, adjacency, bbl);

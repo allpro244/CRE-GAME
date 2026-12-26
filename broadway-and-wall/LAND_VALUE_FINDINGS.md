@@ -313,8 +313,8 @@ The question: 1 Broad St went from $1.73M to $5.09M in a January and back. What 
 
 The count hardly moves (7,343 and 3,265): both faults are rare and large.
 
-**On hold, in `claude/appraisal-waits`: openings move**
-- The months a space has stood dark are added to its wait. 4 small towns over 15 years:
+**The wait for a tenant, cured after them.** It takes the leaps from 7,343 to 5,659 in small towns and from 3,265 to 2,244 in Great City.
+- The months a space had stood dark were added to its wait. 4 small towns over 15 years:
 
 | Shops dark for | Months until they let | The appraisal | The market's own clock |
 |---|---|---|---|
@@ -322,7 +322,7 @@ The count hardly moves (7,343 and 3,265): both faults are rare and large.
 | 6 to 12 months | 12 | 22 | 13 |
 | Over 2 years | 9 | 50 | 18 |
 
-- A building of two uses lets its shops on the flats' clock. That is the gap in `test/delivery-networth.mjs`.
+- A building of two uses let its shops on the flats' clock. That was the gap in `test/delivery-networth.mjs`.
 
 **Not faults**
 - A shop's own lease moves its market rent by two thirds of the surprise. The leases bear that out: a shop that lets over the market goes on doing so (between buildings 0.18 to 0.21 in logs, one deal's noise 0.24 in small towns and 0.16 in Great City).

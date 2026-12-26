@@ -17,8 +17,8 @@ is good at, and whose money it runs), not different formulas, styles or feuds.
   - neither side reads anything the other cannot see.
 
 **How each step is measured.** A report, not a target to tune toward.
-- `node tools/firm-variety.mjs`: the kind's share of the spread and the same-kind correlations should fall.
-- `node tools/firm-iq.mjs`: bidding discipline, valuation error and returns must not get worse.
+- `node tools/firm-figures.mjs`, fed by the engine's `firm-years` program: how alike firms think, how ranks move, what became of new firms, and what a firm's returns go with. It replaces `firm-variety.mjs` and `firm-iq.mjs`, which went with the old engine.
+- `node tools/town-figures.mjs --against`: sales, prices, rents, forced sales and failures in the same towns before and after.
 - `pnpm conserve` after anything that moves money.
 
 ## The steps, in order
@@ -28,7 +28,7 @@ is good at, and whose money it runs), not different formulas, styles or feuds.
   `value.ts asOutsider` / `hiddenFromStreet`, used by the unsolicited caller (`actions.ts walkAwayToday`, `unsolicitedBidder`).
   - Before, one firm's number for one deed moved $456K between the deed let and the deed empty and worn, with nothing disclosed.
   - `test/rival-parity.mjs` checks the number does not move before disclosure and does after.
-- `tools/firm-variety.mjs` is committed as the yardstick. Its baseline is in "Baseline" below.
+- `tools/firm-variety.mjs` was the yardstick then. Its baseline is in "Baseline" below; `tools/firm-figures.mjs` replaces it.
 - The portfolio approach (portfolio.ts, the unsolicited call) now picks deeds by the let share the street sees and prices them deed by deed on the caller's own underwriting (`packageBids` under `asOutsider`). It used the player's true occupancy and the player's own appraisal times a drawn 1.00–1.09 (one draw removed: 143 → 142).
 
 ### 0b. A firm's pull on tenants is not its own record (done, 2026-12-11)
@@ -41,6 +41,25 @@ is good at, and whose money it runs), not different formulas, styles or feuds.
 - `rivals.ts acquisitionLoan` and `packageFinance` took a flat 0.82 off a firm's own leverage whenever creditIdx fell under 0.8 [none sourced]. The desks already size the squeeze (`streetRefiProceeds`: the windows, the standards, their appetite), the same quote the player's loan comes from. So the squeeze was counted twice, and for firms only.
 - Measured: creditIdx never fell under 0.8 in 20 years on 4 seeds (lowest 0.843, seed 4242), and the runs were identical before and after. The rule could only ever fire in a deeper crunch than these seeds produced.
 - `test/rival-parity.mjs`: with credit shut, a firm's loan on a deal where its own covenant binds is the desks' quote ($267,200 both; $219,104 on the old code).
+
+### 0d. A new firm opens with what its first building takes (2026-12)
+`month/syndicators.rs`, `month/firmentry.rs`, `month/founders.rs`; tests in `engine-rs/tests/firms_that_differ.rs`.
+
+**What was wrong.**
+- A small town founded about 127 builders in 50 years. They opened with $0.49M, 95% were gone in ten years and 26% never owned a building. They raised a year of office costs for a job that takes three.
+- A city syndicator with no record opened with $30M to $68M of promised money, 43% never bought anything, and the firm was wound up after 11 months.
+
+**What a new firm does now.**
+- **A syndicator with no record raises for one building.** It finds the building for sale that looks cheapest against its own limit, and raises the price and closing costs less the loan, the work it plans, and one year of its office. If nothing for sale works, there is no firm yet.
+  Source: SEC Form D filings studied by SLCG, 34,455 real estate offerings: the median offering is at most $3M, from 18 investors.
+- **A builder raises enough to live until its first building opens:** the site and its share of the building, plus its office and one development manager through planning and construction.
+  Source for how long firms last: BLS, 34.7% of establishments opened in 2013 were still open in 2023.
+- A fund started by people leaving a firm, and a fund that buys in a crash, start as they did.
+
+**Still wrong.**
+- No firm founded in play reaches the top five by year 25 or year 50.
+- A small builder pays a whole development manager for one small job, about $200K a year with its office in 2023 money. Real ones do the work themselves or hire it by the job. Most still close within ten years.
+- The money behind a fund started by people leaving a firm is held to the lower quarter of what the street's firms have. No source for that.
 
 ### Not simple, so not done here (measured in COMPETITOR_AUDIT.md)
 - **97% of firm refinancings land in the balloon month.** The cause is stated at rivals.ts tickMaturities: firm loans carry no prepayment terms, so an early refinance would be free. The fix is putting the product's prepayment terms on firm loans, as the player's loans already have (the lenders' step, BANKING.md).
@@ -65,6 +84,7 @@ is good at, and whose money it runs), not different formulas, styles or feuds.
 ### 5. People are staff, from one hiring pool
 - Firm principals and the player's hires come from the same pool, with the same edge from their background (class or district).
 - Succession at a firm means its people leaving. Both sides can hire them.
+- **Left out for now (2026-12).** A firm's traits at its founding barely go with what it earns: across 20 small towns and 3 cities, returns inside a kind spread 4 to 5 points a year, and their rank correlation is at most 0.13 with building cost, 0.12 with optimism and about 0 with letting. A shared pool would have to say how much a person's background is worth, and no source was found for that size. Without one it would be a made-up number.
 
 ### 6. One investor model
 - Firm funds (rivals.ts fund fields) and the player's fund (fund.ts) use the same rules:
@@ -76,7 +96,7 @@ is good at, and whose money it runs), not different formulas, styles or feuds.
 - A firm card shows deeds, recorded mortgages and their maturities, a fund's announced term, and the realised track record.
 - Firms read exactly those facts about the player and nothing more.
 
-## Baseline (tools/firm-variety.mjs at step 0)
+## Baseline (the old engine's firm-variety.mjs at step 0)
 
 Seeds 12007, 4242, 73303, 550991 at months 36, 120 and 240, up to 120 buildings a sample. For every living firm whose box admits the building, its own number (`firmLimit`) at the appraisal.
 
@@ -86,3 +106,18 @@ Seeds 12007, 4242, 73303, 550991 at months 36, 120 and 240, up to 120 buildings 
 - Three samples (4242 and 12007 at month 240, 73303 at month 36) show same-kind sd near 0.21; the rest sit at 0.007–0.037. The source of those three is not yet traced; the firm's edge (`letRecord`) is the first suspect.
 
 Every later step reports these numbers again. The target is that the same-kind correlation falls and the same-plan share falls, while bidding discipline (buys above the firm's own number, 0.1% today) and valuation error (sd 0.248 against the appraisal's 0.250) hold.
+
+## Baseline on the Rust engine (`firm-figures.mjs`, December 2026, before step 0d)
+
+| | Small towns | Great City |
+|---|---|---|
+| Spread between firms explained by the kind of money | 98.1% | 93.8% |
+| Same kind: correlation of what they would pay | 0.991 | 0.993 |
+| Same kind: same plan for the building | 96.5% | 98.3% |
+| Years with a new largest firm | 11.4% | about 4% |
+| Firms founded in play in the top five at year 25 | 0 | 0 |
+
+**The real world, for comparison.**
+- NMHC's 50 largest US apartment owners: 40 of the 2020 list were still on it in 2025, and 7 of its top 10.
+- AIMCO was first in 2000, 30th in 2020 and off the list by 2025. Greystar was 8th in 2020 and first in 2024.
+- These are national owners. No list of the largest owners in one small city over time was found.

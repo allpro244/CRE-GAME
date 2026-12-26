@@ -288,9 +288,19 @@ pub fn lease_up_mark_at_full(lp: &LandPx, rec: &ParcelRecord, e: &Econ, conditio
 /// The market's wait counts as one letting seen in that time; months dark add to the time, feet let since add to the
 /// lettings (`seen`, in fills of the space). So space no one has taken in three years is not worth the market's nine months.
 pub fn own_wait(market: f64, dark: f64, seen: f64) -> f64 { (market + dark) / (1.0 + seen) }
+/// The market's wait for empty space in this building. A tenant for a standing building's floor chooses among what stands empty.
+/// A new building fills from nothing, over the years in which the space going up opens and the space tenants give back is let
+/// on, so while it is new those count too, as they do in the Build desk's reserve (`Letting::lease_up_months`). They did
+/// not: the desk had an empty new office let in 25 months and its appraisal in 14, so it opened worth 29% more than the desk had it.
+fn market_wait(rec: &ParcelRecord, e: &Econ, use_: &str, cond_idx: Option<f64>) -> f64 {
+    let vac = rent::score_vac_of(e, use_, rent::overall_score(rec, e, Some(use_), cond_idx));
+    let stands = mkt::lease_up_months_of(e, use_, 0.0, 0.0, vac, false);
+    let new = lease_up_weight(rec, since_m(rec, e));
+    if new > 0.0 { stands + new * max(0.0, mkt::lease_up_months_of(e, use_, 0.0, 0.0, vac, true) - stands) } else { stands }
+}
 /// own_wait for one use of a building: empty since month `since` (None: no record, or let), `tenants` its roll.
 pub fn own_to_let_months(rec: &ParcelRecord, e: &Econ, use_: &str, cond_idx: Option<f64>, tenants: &[crate::state::types::Tenant], since: Option<f64>) -> f64 {
-    let market = mkt::lease_up_months_of(e, use_, 0.0, 0.0, rent::score_vac_of(e, use_, rent::overall_score(rec, e, Some(use_), cond_idx)), false);
+    let market = market_wait(rec, e, use_, cond_idx);
     let (Some(at), Some(m)) = (since, e.m) else { return market };
     let dark = m.0 - at;
     if !(dark > 0.0) { return market; }

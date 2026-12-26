@@ -414,10 +414,10 @@ No growth rate is written down anywhere, and nothing holds a town up or down.
 | Empty: offices, shops, sheds, flats | 12.1, 4.3, 3.4, 5.2% | 11.7, 4.6, 3.9, 5.4% | 11.4, 4.5, 3.4, 5.6% | |
 | Rents after inflation a year: offices, shops | -0.13%, 0.20% | -0.29%, 0.04% | -0.14%, 0.29% | |
 | Rents after inflation a year: sheds, flats | -0.47%, 0.39% | -0.54%, 0.24% | -0.36%, 0.38% | |
-| **Great City, 3 maps of 2.6 to 8.4 million:** jobs a year, 40 years | not run | 0.33% | 0.67% (3 of 3 up) | 1.44% where the nation did 1.29% (2 to 20 million) |
-| Unemployment, the nation's being 5.5% | | 3.9% | 5.4% | |
+| **Great City, 3 maps of 2.6 to 8.4 million:** jobs a year, 40 years | not run | 0.33% | 0.68% (3 of 3 up) | 1.44% where the nation did 1.29% (2 to 20 million) |
+| Unemployment, the nation's being 5.5% | | 3.9% | 5.5% | |
 
-"Before #2047" is main at `fecaf68c`, "Main" is `12b899b9`. "Now" is this change on main at #2060. Great City was played before the answer to unemployment went in, where a town with the nation's own unemployment has little to answer. The nation's labour force grows 0.35% a year in all of them.
+"Before #2047" is main at `fecaf68c`, "Main" is `12b899b9`. "Now" is this change on main at #2060. The nation's labour force grows 0.35% a year in all of them.
 
 **A century, the same ten small towns:** jobs grow 0.23% a year, from -0.21% to 0.53%. Two towns end smaller than they began and four shrink in the second fifty years. Main's six: -0.12% a year, five of the six smaller. Unemployment is over 10% in 26 years of 1,000, against 18 of 600 on main.
 
@@ -438,7 +438,7 @@ No growth rate is written down anywhere, and nothing holds a town up or down.
 - **Small towns have more out of work than on main,** 5.9% against 5.3%, less than before #2047.
 - **Small towns grow almost as fast as the nation.** In life they fell half a point a year behind it.
 
-**What #2047 put right holds.** With 30% more people at once in six small towns, unemployment is 8.6 points up in the second year, 1.0 in years 4 and 5, and nothing after that (7.6, 0.7 and -0.1 when #2047 landed). Flats' rents are 24% up in years 4 and 5. In a slump they are 7.9% down in the third year, in 6 towns of 6. The slump was run before the change to firms' quality, and both before the stronger answer to unemployment.
+**What #2047 put right holds,** measured on main with this change in it. With 30% more people at once in six small towns, unemployment is 8.3 points up in the second year, 1.0 in years 4 and 5, and nothing after that (7.6, 0.7 and -0.1 when #2047 landed). Flats' rents are 28% up in years 4 and 5. In a slump they are 5.1% down in the third year, in 6 towns of 6.
 
 ### Offices after year 50
 

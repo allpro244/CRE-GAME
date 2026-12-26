@@ -46,6 +46,9 @@ fn main() {
     // loans already seen, and what each building was worth and earned a year ago
     let mut open: BTreeMap<String, Listed> = BTreeMap::new();
     let mut fates = std::fs::File::create(format!("{out}.listings")).unwrap();
+    // every firm that closes (one line each in <out>.ends): why, its kind of money, its age, the most buildings it held
+    let mut ends = std::fs::File::create(format!("{out}.ends")).unwrap();
+    let mut most: HashMap<String, usize> = HashMap::new();
     let mut loans: HashSet<(String, u64, bool)> = HashSet::new();
     let mut worth: HashMap<String, (&'static str, f64, f64, f64, f64)> = HashMap::new();
     // who holds each building, by the kind of money behind the firm (a private owner or a lender has no entry), as of last month
@@ -129,6 +132,11 @@ fn main() {
                     if let Some(mv) = c.mv { if mv.0 > 0.0 && !forced { over_mark.push(100.0 * c.price.0 / mv.0); } }
                 }
                 held = now_held;
+                for (id, n) in s.rivals.iter().map(|r| (&r.id, r.bbls.len())) { let e = most.entry(id.clone()).or_insert(0); *e = (*e).max(n); }
+                for r in s.rivals.iter().filter(|r| r.failedM.is_some() && !dead.contains(&r.id)) {
+                    writeln!(ends, "{}", serde_json::json!({ "m": m, "why": r.endReason.map_or("other", |e| e.as_str()), "capital": r.mind.as_ref().map_or("none", |m| m.capital.as_str()), "builder": r.builderProf.is_some(), "born": r.bornM.0, "most": most.get(&r.id),
+                        "distributed": r.distributed.map_or(0.0, |v| v.0) / price, "last": r.career.iter().flatten().last().map(|c| c.text.clone()) })).unwrap();
+                }
                 for r in &s.rivals { if r.failedM.is_some() && !dead.contains(&r.id) { *more.entry(format!("end.{}", r.endReason.map_or("other", |e| e.as_str()))).or_default() += 1.0; } }
                 let mut add = |k: &'static str, x: f64| *sum.entry(k).or_default() += x;
                 for c in s.comps.iter().flatten().filter(|c| c.m.0 == m) {

@@ -20,7 +20,6 @@ use super::econ::month_label;
 
 const COVENANT_TEST_EVERY_M: f64 = 3.0;
 const APPRAISAL_ALPHA: f64 = 0.4;
-const DEFAULT_DPD_M: f64 = 3.0;
 /// workout.ts NOTICE_M: the cure period
 const NOTICE_M: f64 = 6.0;
 const CORDAGE: &str = "Cordage Debt Partners";
@@ -444,7 +443,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
         news(s, NewsItemKind::Warn, format!("Missed payment · {addr}: ${}K short on debt service, no cash to cover it. Month {}. At 3 months {lender} opens a default file, then notice and auction.",
             ns(round(gap / 1000.0)), ns(arrears)));
     }
-    if arrears >= DEFAULT_DPD_M {
+    if arrears >= T::DEFAULT_DPD_M {
         let mut fl = loan_of(s, bbl).dflt;
         let r = rivaldebt::note_loan_default(s, s.creditRec.clone(), &mut fl);
         s.creditRec = r;
@@ -610,7 +609,7 @@ pub fn service_mezz(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
             mm.arrearsMs = Some(JsNum(or(mm.arrearsMs, 0.0) + 1.0));
             mm.arrearsMs.unwrap().0
         };
-        if arrears >= DEFAULT_DPD_M {
+        if arrears >= T::DEFAULT_DPD_M {
             let mut fl = mezz_mut(s, bbl).dflt;
             let r = rivaldebt::note_loan_default(s, s.creditRec.clone(), &mut fl);
             s.creditRec = r;

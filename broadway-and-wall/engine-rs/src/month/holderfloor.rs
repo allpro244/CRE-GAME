@@ -29,7 +29,7 @@ pub fn holder_view(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, ho
     // v0 is read for its income only (ownRead): no desk is asked (dealView noLoan)
     let v0 = dealview::deal_view_own(s, lp, rec, bbl, value, None, None, false, false, own(), true, false)?;
     let reader = firmplans::street_reader(&holder_id.map_or_else(|| "street".to_string(), |id| format!("holder:{id}")), None);
-    let read = max(v0.land, firmplans::own_read(s, &reader, rec, Some(&v0)));
+    let read = super::seller::seller_read(s, lp, rec, &v0, firmplans::own_read(s, &reader, rec, Some(&v0)));
     let view = if read > 0.0 { dealview::deal_view_own(s, lp, rec, bbl, read, None, None, false, false, own(), false, false).unwrap_or(v0) } else { v0 };
     Some((view, if read > 0.0 { read } else { value }))
 }

@@ -103,6 +103,23 @@ const MOVE_ELAST: f64 = 3.0;
 const MOVE_OWN_M: f64 = MOVE_M * 1.0 / (0.65 * 1.0 + 0.35 * 4.3);
 const MOVE_RENT_M: f64 = MOVE_M * 4.3 / (0.65 * 1.0 + 0.35 * 4.3);
 const HOUSING_SUPPLY_ELAST: f64 = 1.75;
+/// WHAT A TOWN'S UNEMPLOYMENT DOES TO WHO MOVES THERE: with a point more of it than usual against the nation, net migration is
+/// 0.26% of the people a year lower (standard error 0.03). House, Proebsting and Tesar, "Quantifying the Benefits of Labor Mobility in a
+/// Currency Union", Review of Economic Studies 2025, section 3.2, the US states; the same with pay beside it, and near it where
+/// demand alone moves unemployment (their note 13). Most of it is fewer coming, not more going (Foschi, House, Proebsting and Tesar
+/// 2025). It is the whole of the response, so those who leave out of work are a part of it. The odds of work were the employed share of the labour
+/// force here over the nation's, to the third power: a third of the measured size, and a town whose trades shrank kept
+/// its people and 10% out of work for decades.
+const MOVE_UNEMP: f64 = 0.26;
+/// WHO COMES FROM ABROAD, net, people a year for each 1,000 living here, by the size of the place: 1.25 where 100,000 live, and
+/// 0.27 of a percent more for each percent more people. Census, metropolitan and micropolitan areas, components of change 2011
+/// to 2019 (cbsa-est2019-alldata.csv, INTERNATIONALMIG over POPESTIMATE, 926 areas, a Poisson fit): 0.8 at 40,000 to 80,000,
+/// 1.7 at 320,000 to 640,000, 4.4 over 5 million, 2.8 in all. 2021 to 2024 gives twice the level and the same slope (0.273).
+/// NAT_LABOUR_FORCE_GROWTH, which the nation's orders grow by, counts them (CBO: they are all the growth there is once deaths
+/// pass births). The register had only births, deaths and moves within the nation, so its towns fell behind the nation's
+/// orders for good.
+const ABROAD_AT_100K: f64 = 1.25 / 1000.0;
+const ABROAD_SIZE_ELAST: f64 = 0.27;
 fn wage_sigma() -> f64 { (2.0 * log(65470.0 / 48069.0)).sqrt() }
 const UI_REPLACE: f64 = T::UI_REPLACE;
 const UI_MONTHS: f64 = T::UI_MONTHS;
@@ -1978,6 +1995,31 @@ struct Job { ind: usize, code: f64, pay: f64, value: f64 }
 /// The chance that a job in a trade ends this month, its closed firms' workers aside. SEP_RATE is every way out of work
 /// into looking for it, a layoff and a closing among them, so what the closings took is part of it and not on top.
 fn sep_after(sep: f64, at_work: f64, shut: f64) -> f64 { if shut > 0.0 { max(0.0, sep * at_work - shut) / max(1e-9, at_work - shut) } else { sep } }
+/// THE HOUSEHOLDS THAT COME THIS MONTH TO A TOWN THAT PAYS AS THE NATION DOES, before what its pay makes of it.
+/// Whoever leaves one town arrives in another, so where nothing is better or worse here as many come as go. A town is a
+/// sliver of the nation: its homes to let take in renters at the rate the nation's renters move, its owners' homes owners at
+/// theirs (places people leave often are the ones they come to often: Coen-Pirani 2010, JME 57(7)), and those who left other
+/// towns out of work (LEAVE_JOBLESS_M) land here too, at the nation's unemployment. It was MOVE_M flat, the average of a
+/// nation where 65% own: a town with more renters lost them at their own rate, and its jobless on top, and got neither
+/// back, some 3 households in 1,000 every year at better pay than the nation's. Beside them, who comes from abroad.
+/// (The two years before the game opens are still lived the old way, as a share of the households: opening rents are on hold.)
+fn arrivals_m(r: &Reg, a: &Cols, x: &X, m: f64) -> f64 {
+    if m < 0.0 { return MOVE_M; }
+    let (mut movers, mut jobless, mut people, mut hh) = (0.0, 0.0, 0.0, 0.0);
+    for i in 0..n_of(r) {
+        let w = a.wt.get(i);
+        let (e1, e2, e3) = (a.emp1.get(i), a.emp2.get(i), a.emp3.get(i));
+        hh += w; people += w * (a.adults.get(i) + a.kids.get(i));
+        movers += w * if a.ten.get(i) == TEN_OWN { MOVE_OWN_M } else { MOVE_RENT_M };
+        if !(is_working(e1) || is_working(e2) || is_working(e3)) && (e1 == EMP_UNEMP || e2 == EMP_UNEMP) { jobless += w; }
+    }
+    let (u_n, u_l) = (max(0.01, x.nat_unemp.unwrap_or(0.05)), max(0.01, x.unemployment.unwrap_or(0.05)));
+    let abroad = ABROAD_AT_100K / 12.0 * pow(max(1.0, people) / 1e5, ABROAD_SIZE_ELAST) * hh;
+    let all = movers + jobless * LEAVE_JOBLESS_M * u_n / u_l + abroad;
+    // (what unemployment takes off, less what those who left out of work took already; of a flow that cannot fall under nothing)
+    let fewer = MOVE_UNEMP / 12.0 * (u_l - u_n) * hh - jobless * LEAVE_JOBLESS_M * (1.0 - u_n / u_l);
+    all * exp(-fewer / max(1e-9, all))
+}
 /// `lost`: by trade, the weight of the workers who have already gone from standing firms this month. A shrinking trade
 /// counts them toward its cut: it leaves their jobs empty first and lays off only what is left. Employers that shrink a
 /// little do it without layoffs, and past that layoffs follow the cut one for one (Davis, Faberman and Haltiwanger 2012,
@@ -3802,15 +3844,15 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         }
         compact(&mut r, &mut a, &out);
     }
-    let draw = if D.is_some() && !mo.settling { MOVE_M * pow(max(0.01, here_rel(&mo.x) * work_odds(&mo.x)), MOVE_ELAST) } else { 0.0 };
+    let coming = if D.is_some() && !mo.settling { arrivals_m(&r, &a, &mo.x, m) * pow(max(0.01, here_rel(&mo.x) * if m < 0.0 { work_odds(&mo.x) } else { 1.0 }), MOVE_ELAST) } else { 0.0 };
     let wave = or(s.econ.bsMigPull, 0.0);
     let bs_island = match s.econ.bsArrivals.as_ref() { Some(b) if wave > 0.0 => b.island.0 * min(1.0, b.monthly.0 / wave), _ => 0.0 };
-    if (wave > 0.0 || draw > 0.0) && D.is_some() {
+    if (wave > 0.0 || coming > 0.0) && D.is_some() {
         let mut ppl = 0.0;
         for i in 0..n_of(&r) { ppl += a.wt.get(i) * (a.adults.get(i) + a.kids.get(i)); }
         let mut hh = 0.0;
         for i in 0..n_of(&r) { hh += a.wt.get(i); }
-        r.drawAcc = Some(JsNum(or(r.drawAcc, 0.0) + (hh * draw) / max(0.01, r.wRegion.0)));
+        r.drawAcc = Some(JsNum(or(r.drawAcc, 0.0) + (if m < 0.0 { hh * coming } else { coming }) / max(0.01, r.wRegion.0)));
         let drawn = r.drawAcc.unwrap().0.floor();
         r.drawAcc = Some(JsNum(r.drawAcc.unwrap().0 - drawn));
         if mo.x.fiscal() > 1.0 { let moved = drawn * r.wRegion.0; let x = &mo.x; with_reg(s, &mut r, |s| why_fiscal(s, x, moved, "came")); }

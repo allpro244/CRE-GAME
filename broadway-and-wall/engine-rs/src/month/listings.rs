@@ -790,7 +790,9 @@ pub fn maturity_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut l
             if crate::jsnum::min(offer, x.balance.0) >= super::quote::product_by_id(q.product).map_or(0.0, |p| super::quote::loan_min(s, &p)) { takeout = max(takeout, offer); }
         }
         let gap = round(x.balance.0 - takeout);
-        if gap <= 0.0 { s.streetLoans.as_mut().unwrap().get_mut(&bbl).unwrap().gap = None; review.insert(bbl); continue; }
+        let cash = s.holderCash.as_ref().and_then(|c| c.get(&x.holderId)).map_or(0.0, |v| v.0);
+        // (what no new lender covers, its own gives it time for: workout.rs)
+        if gap <= 0.0 || x.arrearsMs.0 == 0.0 && super::workout::counts_on_time(s, &x.lender, T::FILE_OPENS_AT, x.noiYr.0, x.balance.0, x.ratePct.0, x.extensions, cash) { s.streetLoans.as_mut().unwrap().get_mut(&bbl).unwrap().gap = None; review.insert(bbl); continue; }
         s.streetLoans.as_mut().unwrap().get_mut(&bbl).unwrap().gap = Some(JsNum(gap));
         let service = svc.get(&x.holderId).copied().unwrap_or_else(|| s.streetLoans.as_ref().unwrap().0.iter().filter(|(_, y)| y.holderId == x.holderId)
             .fold(0.0, |t, (_, y)| { let (i, a) = super::streetloans::street_debt_service(s, y); t + i + a }));

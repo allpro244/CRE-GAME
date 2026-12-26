@@ -51,5 +51,8 @@ pub fn seller_read_of(s: &GameState, lp: &LandPx, _p: &JsMap<ParcelRecord>, rec:
     };
     let cond = li.and_then(|l| l.cond.map(|c| c.as_str())).or_else(|| own.as_ref().and_then(|d| d.cond));
     let cond_idx = li.and_then(|l| l.condIdx.map(|v| v.0)).or_else(|| own.as_ref().and_then(|d| d.cond_idx));
-    own_read_of(s, lp, who, rec, bbl, p_ref, cond, cond_idx, own)
+    let read = own_read_of(s, lp, who, rec, bbl, p_ref, cond, cond_idx, own);
+    // (an owner that need not sell goes by last year's market)
+    let forced = li.is_some_and(|l| l.distress == Some(true) || l.receiverFor.is_some());
+    if forced || rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { read } else { read * dealview::owners_late(&s.econ, rec.class.as_str()) }
 }

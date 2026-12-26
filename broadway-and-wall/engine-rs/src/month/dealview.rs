@@ -552,6 +552,36 @@ pub fn tick_risk_ask(e: &mut Econ) {
     let was = e.riskAsk.map_or(to, |v| v.0);
     e.riskAsk = Some(crate::state::JsNum(was + (1.0 - crate::fmath::pow(1.0 - RISK_CLOSED_Q, 1.0 / 3.0)) * (to - was)));
 }
+/// OWNERS GO BY LAST YEAR'S MARKET. Months behind the market that the price an owner would sell at runs, up and down: in New York and Phoenix
+/// what buyers would pay fell "a full year earlier" than what owners would take (Van Dijk, Geltner and Van de Minne, DNB working paper 583).
+/// Early in 2009 buyers' prices were 28% down on the year and owners' rose 1% in the quarter, "property owners refusing to sell into such losses",
+/// and the sales went with them (MIT Center for Real Estate, 12 May 2009). An owner here took today's number the month it changed.
+/// https://www.dnb.nl/media/mfdcuyr2/working-paper-no-583_tcm47-371999.pdf
+/// https://news.mit.edu/2009/tbi-0512.html
+const OWNERS_LATE_M: f64 = 12.0;
+/// What a foot of the class is worth on the town's figures: its let rent over its yield, in logs.
+fn class_price(e: &Econ, k: &str) -> Option<f64> {
+    let of = |m: Option<&JsMap<crate::state::JsNum>>| m.and_then(|m| m.get(k)).map(|v| v.0).filter(|v| *v > 0.0);
+    let rent = of(e.effRentIdx.as_ref()).or_else(|| of(Some(&e.rentIdx)))?;
+    let cap = of(Some(&e.capRate))?;
+    let vac = e.cityVac.get(k).map_or(0.0, |v| v.0);
+    Some(crate::fmath::log(rent * max(0.01, 1.0 - vac) / cap))
+}
+/// The month's step: what owners go by follows the market a year behind, and they add the inflation they expect to it.
+pub fn tick_owners(e: &mut Econ) {
+    let up = e.nat.as_ref().map_or(0.02, |n| n.inflExp.0) / 12.0;
+    let now: Vec<(&str, f64)> = super::appr::BUILT_CLASSES.iter().filter_map(|k| Some((*k, class_price(e, k)?))).collect();
+    let by = e.ownersBy.get_or_insert_with(JsMap::new);
+    for (k, p) in now {
+        let was = by.get(k).map_or(p, |v| v.0);
+        by.set(k, crate::state::JsNum(was + up + (p - was - up) / OWNERS_LATE_M));
+    }
+}
+/// How far over (or under) today's market an owner that need not sell puts its building: the share of today's price.
+pub fn owners_late(e: &Econ, k: &str) -> f64 {
+    match (e.ownersBy.as_ref().and_then(|m| m.get(k)), class_price(e, k)) { (Some(by), Some(now)) => crate::fmath::exp(by.0 - now), _ => 1.0 }
+}
+
 /// THE RENT OUTLOOK. How much more or less rents are expected to grow over the coming year than the class's record says,
 /// a share, off the town's jobs. Investors write next year's rent down when jobs go, before any rent has fallen: the
 /// growth they put in for downtown offices was -2.00% in late 2009 and 1.39% in mid 2011 (PwC's survey), while payrolls

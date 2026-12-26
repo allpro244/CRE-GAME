@@ -56,6 +56,17 @@ pub fn ext_due(s: &GameState, lender: &str, balance: f64) -> (f64, f64, f64) {
     let [fee, bump, down] = ext_terms_of(s, lender);
     (round(balance * fee), bump, round(balance * down))
 }
+/// WHETHER AN OWNER CAN COUNT ON MORE TIME from the lender it has, should no one lend it enough when its loan comes due: the test its
+/// lender puts it to on the day (a building that covers its interest, the paydown in hand, no more than EXTENSIONS_MAX before). It is what an owner
+/// falls back on, and in 2009 it is what most did: "prudent loan workouts are often in the best interest of both financial
+/// institutions and borrowers" (the bank regulators, 30 October 2009), and banks still extend such loans
+/// rather than book the loss (New York Fed Staff Report 1130). Owners here got it on the day and never saw it coming: a year ahead,
+/// when no new lender would lend enough, they sold.
+/// https://www.federalreserve.gov/newsevents/pressreleases/bcreg20091030a.htm https://www.newyorkfed.org/medialibrary/media/research/staff_reports/sr1130.pdf
+#[allow(clippy::too_many_arguments)]
+pub fn counts_on_time(s: &GameState, lender: &str, rel: f64, noi: f64, balance: f64, rate_pct: f64, extensions: Option<JsNum>, money: f64) -> bool {
+    may_extend(extensions) && money >= ext_due(s, lender, balance).2 && desk_will_extend(s, lender, rel, Some((noi, balance * rate_pct / 100.0)))
+}
 /// A loan's rate up by `bump`, a floating one's over its index.
 pub fn dearer(rate: &mut JsNum, spread: &mut Option<JsNum>, bump: f64) {
     rate.0 = crate::jsnum::fixed(rate.0 + bump, 2);

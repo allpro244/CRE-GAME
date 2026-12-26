@@ -153,7 +153,13 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
     let row = row_of(s, r, bbl);
     let payoff = row.map_or(0.0, |x| x.balance.0);
     let sell_cost = firmplans::street_sale_cost(1_000_000.0, s) / 1_000_000.0;
-    let clear = min(payoff / max(0.5, 1.0 - sell_cost), short_sale_floor(s, r, rec, bbl, mark_v, view.as_ref().map(|v| v.income_pre())).unwrap_or(f64::INFINITY));
+    // (what its lender would settle for is what a court would net it: from the best buyer in town, where the firm must sell,
+    // and not from the appraisal, which nobody has offered: listings.rs come_down)
+    let court = if why == SaleWhy::Forced && payoff > 0.0 {
+        let heard = bidround::forced_sale_ask(s, lp, recs, rec, bbl, mark_v, lot);
+        if heard > 0.0 { heard } else { mark_v }
+    } else { mark_v };
+    let clear = min(payoff / max(0.5, 1.0 - sell_cost), short_sale_floor(s, r, rec, bbl, court, view.as_ref().map(|v| v.income_pre())).unwrap_or(f64::INFINITY));
     let rnd = |x: f64| round(max(0.0, x) / 1000.0) * 1000.0;
     match why {
         SaleWhy::Duress => return Terms { reserve: 0.0, ask: rnd(max(read, clear)), in_use, read },

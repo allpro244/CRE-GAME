@@ -128,6 +128,15 @@ pub struct Review { pub m: f64, pub months_to_let: f64, pub dark_m: Option<f64>,
 /// The landlords who set an asking rent by what a month empty costs them, against what a lower rent gives up
 pub fn weighs_dark(k: &str) -> bool { k == "office" }
 /// reviewAsk: one month of a landlord's book on one kind of space
+///
+/// A FULL OFFICE BUILDING ASKS WHAT OTHERS SIGN FOR. With nothing empty there is no empty suite to tell its landlord it asks
+/// too much, so the leases signed around it are all it has to go by, and it moves to them at the pace of a year's comps. It
+/// never looked: it added inflation, went up 6% whenever a tenant renewed at its price, and met its own tenants at the end
+/// of their leases with a number nobody else was paying, 30% over new leases in small towns and in Great City. In life
+/// the two are close: renewals a little over new leases in Chicago (Webb & Fisher 1996), 4% to 10% under them in Stockholm
+/// (Englund et al. 2004; Gunnelin & Soderberg 2003), as Amedee-Manesme, Des Rosiers & Gregoire (2017) sum them up. What is
+/// left over new leases now, 12% to 16%, is mostly the free rent, which a building with nothing to fill does not give. (Shops renew
+/// at 6% under new leases and sheds at 17% over. The same change to them took a fifth off shed rents, so they are left.)
 pub fn review_ask(l: &mut LandlordAsk, e: &Econ, k: &str, mkt: f64, o: &Review) {
     if !weighs_dark(k) { return review_ask_by_patience(l, e, k, mkt, o); }
     if l.m.0 >= o.m { return; }
@@ -148,6 +157,7 @@ pub fn review_ask(l: &mut LandlordAsk, e: &Econ, k: &str, mkt: f64, o: &Review) 
         else if c < 0.0 { if !o.hold_face { d += log(keep); } c = 0.0; }
         l.c = JsNum(c);
     } else {
+        d += to_comps;
         l.c = JsNum(l.c.0 * (1.0 - pull));
     }
     l.c = JsNum(max(0.0, min(PKG_MAX, l.c.0)));
@@ -190,7 +200,8 @@ fn review_ask_by_patience(l: &mut LandlordAsk, e: &Econ, k: &str, mkt: f64, o: &
     l.a = JsNum(fixed(l.a.0 * exp(max(-0.2, min(0.2, d))), 2));
 }
 
-/// noteLetting: the landlord learns from a letting
+/// noteLetting: the landlord learns from a letting. Only from a new one: a tenant that renews pays not to move, which says
+/// nothing of what the next would pay.
 pub fn note_letting(l: &mut LandlordAsk, k: &str, tom: f64, share: f64, hold_face: bool) {
     if weighs_dark(k) {
         if tom == 0.0 && share >= 1.0 && !hold_face {

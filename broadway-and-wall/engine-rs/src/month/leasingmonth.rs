@@ -167,7 +167,7 @@ fn catch_share_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<f
 /// streetRolls.ts playerTenantLeft: a firm whose lease is over moves into the space it signed for elsewhere (true), or is
 /// out looking, as it has been since it gave notice
 fn player_tenant_left(s: &mut GameState, p: &JsMap<ParcelRecord>, t: &mut Tenant, bbl: &str, why_id: Option<f64>) -> bool {
-    if on(t.defaulted) { return false; }
+    if on(t.defaulted) || t.leavingFor.as_deref() == Some(streetmonth::CLOSING) { return false; }
     if streetmonth::move_in(s, p, t) { return true; }
     street::to_seekers_from(s, t, "move", Some(bbl));
     if let Some(sk) = s.econ.seekers.as_mut().and_then(|v| v.last_mut()).filter(|sk| Some(sk.fid) == t.fid) {
@@ -455,7 +455,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 if yrs_in >= 8.0 || n.sf.0 >= 8000.0 {
                     let to = n.next.as_ref().filter(|_| moved).and_then(|x| lots::resolve_rec(p, s, snap, &x.bbl));
                     gone = format!(" {}{} {}.", n.name, if yrs_in >= 8.0 { format!(" ({} years)", number_to_string(yrs_in)) } else { String::new() },
-                        to.map_or("moved out; seeking space elsewhere".to_string(), |r| format!("moved to {}", r.address)));
+                        to.map_or(if n.leavingFor.as_deref() == Some(streetmonth::CLOSING) { "closed" } else { "moved out; seeking space elsewhere" }.to_string(), |r| format!("moved to {}", r.address)));
                 }
             }
             let left_ids: Vec<Option<f64>> = left_why.iter().map(|x| Some(x.1)).collect();
@@ -731,7 +731,10 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 continue;
             }
             if s.lois.iter().any(|l| l.bbl == bbl && l.tenantIdx.map(|v| v.0) == Some(ix as f64)) { continue; }
-            if let Some(lf) = t.leavingFor.as_deref().filter(|x| !x.is_empty()) {
+            // (an office closing with its lease says so now, as one on the street goes when its own ends)
+            let closing = t.leavingFor.as_deref().is_none_or(str::is_empty) && streetmonth::closes_with_lease(s, &t);
+            if closing { hm!().tenants[ix].leavingFor = Some(streetmonth::CLOSING.into()); }
+            if let Some(lf) = if closing { Some(streetmonth::CLOSING) } else { t.leavingFor.as_deref().filter(|x| !x.is_empty()) } {
                 let lf = lf.to_string();
                 { let tt = &mut hm!().tenants[ix]; tt.nonRenewM = Some(JsNum(q)); tt.nonRenewWhy = Some(lf.clone()); }
                 let text = format!("Non-renewal · {} · {}: {}. {}k sf available {}.", t.name, rec.address, lf, to_fixed(t.sf.0 / 1000.0, 1), month_label(t.endM.0));

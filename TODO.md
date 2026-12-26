@@ -6,7 +6,7 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [x] New towns (plan 24) are the same in every browser. A save keeps a print of its lots, and an old one what its browser's Math said, so an update cannot move its town. A town that no longer matches is said before play.
 - [ ] An old save not opened since this change is still cut with the web view of the day it is opened. If that has changed and the fixed routines do not give its town back either, the player is told, but the town is lost.
 - [ ] None of this has been seen in the Windows app, nor two versions of its web view compared.
-- [ ] Five places in the engine call Rust's own `.exp()`, which is the system's library, not `fmath::exp`: `lenders.rs` (3), `firmentry.rs` `lp.psf` line, `rivals_open.rs`. Two PCs could round them apart, and so play different months. Not proved.
+- [x] Five places in the engine called Rust's own `.exp()`, which is the system's library, so two PCs could round them apart. All use `fmath::exp` now, and `engine-rs/tests/one_maths.rs` fails on any other.
 
 ## What broke when the 24 December changes met (2026-12-25, FINDINGS_NEW_BREAKAGES.md)
 - [x] All 17 findings: 1 in #2003, 2 to 17 in #2006.
@@ -30,7 +30,7 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [x] A seller countered you and sold to somebody else for less the same month. It asks for your best first (`weigh`, `reviewtape.rs`). Unused contingency stayed in a building's cost. All in `engine-rs/tests/signed_deals.rs`.
 - [ ] Offers stand from buyers who can no longer pay them.
 - [x] `test/sale-page-after.mjs` and `test/auto-lease.mjs` were red on `main`. The Sell page took tenants' deposits off your return; the lease test offered spaces too small to let.
-- [ ] `tools/check-lanes.py` cannot see a deferred call that reads a list a thread writes.
+- [x] `tools/check-lanes.py` could not see a deferred call that reads a list a thread writes. It holds every one against the threads now, and `test/lanes-share.mjs` puts the crash back into a copy to see it named.
 - [ ] The crash fix has not been seen in the Windows app.
 ## The parts reached rarely (2026-12-25, FINDINGS_NEW_BREAKAGES.md, third part)
 - [x] Buildings taken by creditors or a lender, a credit line that pays the bills, a job short of money and a failed construction lender are said in time. A fund with nothing left is closed. The next construction lender is the one that asks least of you.

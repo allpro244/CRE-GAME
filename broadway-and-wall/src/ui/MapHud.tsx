@@ -233,7 +233,7 @@ const Hud = memo(function Hud({ game, parcels }: { game: GameState | null; parce
                     className="map-hud-row"
                     onClick={() => useStore.getState().openProperty(s.bbl, "build")}
                   >
-                    {s.address}, ${s.residualPsf.toFixed(0)}/sf
+                    {s.address}, ${Math.round(s.residualPsf).toLocaleString()}/sf
                   </button>
                 ))}
               </div>

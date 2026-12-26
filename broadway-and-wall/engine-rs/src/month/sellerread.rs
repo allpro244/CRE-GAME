@@ -17,13 +17,12 @@ fn cond_grade(idx: f64) -> &'static str {
 fn owner_idx(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 
 /// plans.ts ownReadOf: a party's read of a building at `p_ref` (land at its land value; with no reference price,
-/// the building's stabilised income at the party's own cap read), never under the dirt.
+/// the building's stabilised income at the party's own cap read), or its site where a builder would pay more.
 #[allow(clippy::too_many_arguments)]
 pub fn own_read_of(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, bbl: &str, p_ref: f64, cond: Option<&'static str>, cond_idx: Option<f64>, own: Option<Disclosure>) -> f64 {
     let land = lp.value(rec);
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return land; }
     let ground = appraise::ground_on(s, rec);
-    let land = if ground.pv > 0.0 { 0.0 } else { land };
     let mut rf = p_ref;
     if !(rf > 0.0) {
         let c = cond.unwrap_or_else(|| cond_grade(holding::deed_idx(s, rec)));
@@ -32,7 +31,8 @@ pub fn own_read_of(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, bb
             / max(0.01, firmplans::own_cap_read(s, &r.id, Some(&r.name), rec, rec.class.as_str(), q) + value::tax_rate(&s.econ) * value::tax_borne_share(rec)) - ground.pv;
     }
     let v = if rf > 0.0 { dealview::deal_view_own(s, lp, rec, bbl, rf, cond, cond_idx, false, false, own, true, false) } else { None };
-    max(land, firmplans::own_read(s, r, rec, v.as_ref()))
+    let own = firmplans::own_read(s, r, rec, v.as_ref());
+    match &v { Some(v) => super::seller::seller_read(s, lp, rec, v, own), None if ground.pv > 0.0 => own, None => value::read_with_site(lp, rec, &s.econ, 0.0, own) }
 }
 
 /// plans.ts sellerReadOf.

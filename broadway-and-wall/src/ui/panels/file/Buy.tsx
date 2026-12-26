@@ -75,7 +75,7 @@ import { openViewOn } from "@/ui/deskView";
 import { beside } from "@/ui/listOrder";
 import { lotPlan, StageTable } from "./Stages";
 import { useSettled } from "@/ui/useSettled";
-import { FundChoice, OfferPayer, closeWords } from "@/ui/panels/FundSplit";
+import { FundChoice, OfferPayer, closeWords, fundRefusal } from "@/ui/panels/FundSplit";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
 import { LocSplitHint, useLabel } from "@/ui/panels/shared";
@@ -459,7 +459,7 @@ function BuiltTable({ memo, ip, rec, px }: { memo: ReturnType<typeof readMemo>; 
   // who could take it and who would, by the engine's own read of the space as it would convey (streetRolls.ts leaseOutlook)
   const at = useSettled(px), outlook = useMemo(() => (comm && parcels ? leaseOutlook(game, parcels, memo.bbl, comm, at) : null), [nativeReadsVersion(), game, parcels, memo.bbl, comm, at]);
   const emptyFrom = comm ? game.econ.streetRolls?.[memo.bbl]?.vac?.[comm] : undefined;
-  const emptyM = emptyFrom !== undefined ? game.month - emptyFrom : 0;
+  const emptyM = emptyFrom !== undefined ? Math.round(game.month - emptyFrom) : 0;
   // PARTS PAST THEIR LIFE, at what the building's own page will ask to replace them (capplan.ts partSchedule, this month)
   const parts = ip.h ? partSchedule(game, rec, ip.h, 0, 2) : [], due = parts.filter((r) => r.m <= game.month);
   // and those that wear out in the two years after: a lobby due now was $61K, and its roof and systems $129K more five months on
@@ -839,7 +839,9 @@ function Notices({ bbl, game, parcels, listing, phase }: {
   const live = phase.k === "contract" ? [] : streetView(game, bbl).firms.filter((f) => f.state === "open" || f.state === "walked");
   if (live.length) {
     const said = otherFirmsLine(live);
-    rows.push(["Other buyers", <>{said.count}<div className="pf-dim">{said.names}</div></>]);
+    // a counter over the asking price is the next step over a firm's standing bid (engine-rs actions/buy.rs negotiate)
+    const over = !!listing && (game.talks?.[bbl]?.theirPrice ?? 0) > listing.ask && live.some((f) => f.state === "open");
+    rows.push(["Other buyers", <>{said.count}<div className="pf-dim">{said.names}</div>{over && <div className="pf-warn">The seller wants more than its asking price: another offer is higher than yours</div>}</>]);
   }
   const others = Object.values(game.talks ?? {}).filter((t) => t.bbl !== bbl);
   if (others.length > 0) rows.push(["Your other deals", others.map((t) => `${parcels[t.bbl]?.address ?? t.bbl} ${usd(t.agreedPrice ?? t.theirPrice)}${t.agreed ? ", under contract" : ""}`).join("; ")]);
@@ -1112,6 +1114,7 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
   const limit = loanLimitLine(prodDef, max, offerPrice);
   const noLoan = max.principal > 0 ? null : noLoanLine(prodDef, max, rec);
   const lines = closingLines(selected, offerPrice, postedDeposit);
+  const refused = pending ? null : fundRefusal(game, parcels, bbl, offerPrice, equity, principal);
   return (
     <div className="pf-fin" aria-busy={pending}>
       <table className="tb tb-pick" role="radiogroup" aria-label="Lender">
@@ -1168,8 +1171,9 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
               <thead><tr><th>Per year, in-place rent</th><th /></tr></thead>
               <tbody>
                 <tr><td>NOI</td><td className="n">{usd(noi)}</td></tr>
-                {principal > 0 && <tr><td>Debt service</td><td className="n">{usd(-annualDs)}</td></tr>}
+                {principal > 0 && <tr><td>Debt service{dscrIo !== null ? <>, <Gloss term="IO" /></> : null}</td><td className="n">{usd(-annualDs)}</td></tr>}
                 <tr><td>Cash flow</td><td className={"n" + (cf < 0 ? " pf-bad" : "")}>{usd(cf)}</td></tr>
+                {dscrIo !== null && <tr><td>Cash flow after <Gloss term="IO" />, from {monthLabel(game.month + prodDef!.ioM)}</td><td className={"n" + (noi < annualDsAm ? " pf-bad" : "")}>{usd(noi - annualDsAm)}</td></tr>}
                 <tr><td><Gloss term="cash-on-cash">Cash on cash</Gloss></td><td className={"n" + (coc < 0 ? " pf-bad" : "")}>{fixed(coc, 1)}%</td></tr>
                 {dscrAm !== null && <tr><td><Gloss term="DSCR" /></td><td className={"n" + (dscrAm < 1 ? " pf-bad" : dscrAm < 1.25 ? " pf-warn" : "")}>{fixed(dscrAm, 2)}x{dscrIo !== null ? `, ${fixed(dscrIo, 2)}x IO` : ""}</td></tr>}
                 {principal > 0 && <tr><td><Gloss term="debt yield">Debt yield</Gloss></td><td className={"n" + (dy < 8 ? " pf-warn" : "")}>{fixed(dy, 1)}%</td></tr>}
@@ -1183,13 +1187,14 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
       {!pending && sponsorDue > 0 && <LocSplitHint need={sponsorDue} game={game} parcels={parcels} />}
       <LandmarkAtButton bbl={bbl} game={game} />
       <div className="pf-lever-acts">
-        <button type="button" className="btn btn-buy" disabled={pending || short > 0} onClick={() => {
+        <button type="button" className="btn btn-buy" disabled={pending || short > 0 || !!refused} onClick={() => {
           if (off) useStore.getState().buyOff(bbl, closeProduct as never, closeLev);
           else useStore.getState().closeDeal(bbl, closeProduct, closeLev);
         }}>{off ? "Buy" : "Close"}, {pending ? "updating" : closeWords(game, split, equity, postedDeposit, fundPosted)}</button>
         {!off && <CancelPurchaseButton bbl={bbl} deposit={postedDeposit} />}
       </div>
       {!pending && short > 0 && <div className="pf-buy-small pf-bad">{usd(short)} short.{fundShort > 0 ? " The fund cannot cover its share." : ""}</div>}
+      {refused && <div className="pf-buy-small pf-bad">{refused}</div>}
     </div>
   );
 }

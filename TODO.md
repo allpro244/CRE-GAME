@@ -21,6 +21,16 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [x] A payoff counts the mezzanine loan, a paydown past the due date counts its 1%, a loan to value test warns of nothing to pay on a building that loses money, a loaded save leaves nothing of the game before it on screen, and looking at a building writes nothing in the game.
 - [x] A fund to its end, a swap completed, a mezzanine loan taken on screen and bankruptcy: played, see the next section.
 - [ ] Not played since the changes of 25 December: the Windows app.
+## Twenty years on the page, twice (2026-12-25, FINDINGS_TWENTY_YEARS.md)
+- [x] The page's faults, and a crash of Godot when a late Great City save was loaded (`world.gd` `_dyn_props_refresh`).
+- [ ] A signed sale is lost when the month offers were due comes round: `tick_sales` runs the call for offers on a listing under contract.
+- [ ] A fund that ends on schedule is recorded as a default of $0 (`settle_fund`, `owes > 0.0` on a fraction of a cent).
+- [ ] `locOverMs` is not cleared when the credit line is paid off, so auto-lease treats the firm as in trouble (`autolease.rs`). The false warning is gone.
+- [ ] Auto-lease lets the only tenant of a building under 10,000 sf go without asking.
+- [ ] Offers stand from buyers who can no longer pay them.
+- [ ] `test/sale-page-after.mjs` is red on `main`: the Sell page's multiple and the record's are 0.046 apart on a sale at a loss.
+- [ ] `tools/check-lanes.py` cannot see a deferred call that reads a list a thread writes.
+- [ ] The crash fix has not been seen in the Windows app.
 ## The parts reached rarely (2026-12-25, FINDINGS_NEW_BREAKAGES.md, third part)
 - [x] Buildings taken by creditors or a lender, a credit line that pays the bills, a job short of money and a failed construction lender are said in time. A fund with nothing left is closed. The next construction lender is the one that asks least of you.
 - [x] A mezzanine loan can be paid off by itself: open Mezzanine on the building's Debt page (`payOffMezz`, `engine-rs/tests/loan_default.rs`).
@@ -62,6 +72,9 @@ Engine needs, found from the screens:
 - [x] New loans were small because owners that aim to owe little put a sliver on every building. They now take an ordinary loan on some and none on the rest (#2036, `Borrows` in `room.rs`).
 - [ ] An office owner pays a renewing tenant about a third of a new one's fit-out, against 63% in life (Cousins, 2025). Measured: raising it lifts office returns, so it waits for a look at what buyers ask of an office.
 - [ ] Sheds return the least of the four types, and in life the most.
+- [x] The changes since 24 December added up (FINDINGS_REAL_FIGURES.md, "The sum of the changes"). Small towns sell 6.6% of their buildings a year, from 7.1%, and Great City 11.4%, from 10.0%. The fall is #2021's and stays: owners' prices now count the work firms used to find for free.
+- [ ] The appraisal of an old building on a tower lot can double or halve in a month: the builder's price under it (#2052) is cut for the lots a builder would build first, ranked to the dollar, so a lot that slips one place can lose half its price. `HORIZON=120 SEEDS=1 node test/invariants.mjs` is red on it (seed 4000, lot 1000870006).
+- [ ] About 13 syndicators a Great City map raise money, buy nothing and close within the year, in 10 years (5 on 24 December, 3 maps). Not traced.
 - [ ] Forced sales in small towns rose by one a year with it, to 20% of sales (real: 2 to 3%, 20% at the worst). A sale takes 3 to 4 months, against 5.6 to 8.6 in life.
 - [ ] Small towns sell fewer buildings than they did before #2020: 36.3 to 31.7 a year over the same ten towns and 25 years (1 of 10 up, under 1% luck). A lead, not the cause: it is not #2020 (36.3 to 35.0, 29% luck) nor #2046 (31.2 to 31.7, 46%). At #2039 it was already 30.7, so it came in with a results change between the two: #2018, #2029, #2024, #2032, #2035, #2042, #2021 or #2027. I measured none of them alone; #2024 changed what owners list and at what price, so start there. #2052 puts some back (30.9 to 32.5, 2%).
 

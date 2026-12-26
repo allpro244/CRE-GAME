@@ -271,6 +271,8 @@ export declare const BAND_TERMS: Record<Band, BandTerms>;
 /** The terms the player raises on today. */
 export interface PlayerTerms extends BandTerms {
     band: Band;
+    /** What a firm of your size draws from a pool, over what a middling one does (investors.rs scale_at). */
+    reach: number;
 }
 export declare function playerTerms(s: GameState): PlayerTerms;
 /** The waterfall in a line: "9% pref · 20% to you above 12% · 30% above 18%". */

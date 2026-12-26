@@ -83,10 +83,11 @@ function RaiseTerms({ game }: { game: GameState }) {
       <Table head="What investors would back" rows={[
         ["Your reputation", top.band],
         ...top.backs.map(([k, v]): [string, string] => [k, usd(v)]),
-        ["Your part on top", usd(top.own)],
+        [`Your own part, ${pc(top.own / top.most)}`, usd(top.own)],
       ]} foot={["Largest fund", usd(top.most)]} />
       <Table head={`${n} terms`} rows={[
-        [`Your own money, ${pc(q.own / q.size)}`, `${usd(q.own)} at closing`],
+        // at the largest fund this is the last line of the table above
+        ...(q.size === top.most ? [] : [[`Your own part, ${pc(q.own / q.size)}`, usd(q.own)] as [string, string]]),
         ["Lawyers", `${usd(q.legal)} today`],
         ["Your cash, incl. drawn on the line", usd(game.cash), game.cash < q.own + q.legal],
         ["Management fee to you", `${(FUND_MGMT_FEE * 100).toFixed(2)}%/yr, ${usd(q.size * FUND_MGMT_FEE)}/yr at target`],
@@ -96,7 +97,7 @@ function RaiseTerms({ game }: { game: GameState }) {
         ["Limits, of fund size", "One deal 25%, development 40%, vacant land 10%"],
         ["Loan limit", "70% of building value"],
         ["Closes", `${monthLabel(game.month + q.raiseM)}, ${q.raiseM} mo`],
-        ["Called at closing", pc(q.firstCall)],
+        ["Called at closing", `${pc(q.firstCall)} of investors' money, all of yours`],
         ["Buys for", `${q.buyM / 12} yr`],
         ["Runs for", `${q.lifeM / 12} yr`],
       ]} />

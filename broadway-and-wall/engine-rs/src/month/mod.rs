@@ -937,7 +937,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 if built {
                     out.extend([value::cap_rate_for(r, e, "standard", None), value::cap_rate_for(r, e, "worn", Some(0.55)),
                         value::noi_yr(r, e, "standard", false, None), value::noi_yr(r, e, "good", true, Some(0.8)),
-                        value::income_value_as_is(&lp, r, e, "standard", None), value::occupancy(r, e), value::tax_borne_share(r)].map(crate::state::JsNum));
+                        value::income_value_as_is(r, e, "standard", None), value::occupancy(r, e), value::tax_borne_share(r)].map(crate::state::JsNum));
                 }
                 out.extend([value::asset_value(&lp, r, e, "standard", None), value::asset_value(&lp, r, e, "worn", Some(0.55))].map(crate::state::JsNum));
             }

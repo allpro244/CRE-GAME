@@ -163,7 +163,7 @@ pub(crate) fn street_appraisal(st: &GameState, lp: &LandPx, rec: &ParcelRecord, 
     let cond = d.as_ref().and_then(|d| d.cond).or(grade).unwrap_or_else(|| super::holding::initial_condition(rec));
     let idx = d.as_ref().and_then(|d| d.cond_idx).unwrap_or_else(|| super::holding::cond_idx_for_grade(st, rec, d.as_ref().and_then(|d| d.cond).or(grade)));
     let raw = match &d {
-        None => super::value::asset_value(lp, rec, &st.econ, cond, Some(idx)),
+        None => super::orphans::with_frame(st, lp, rec, super::value::asset_value(lp, rec, &st.econ, cond, Some(idx))),
         Some(d) => {
             let mut v = super::holding::as_if_owned(st, bbl, 0.0, d, rec);
             v.cost_basis = 0.0;

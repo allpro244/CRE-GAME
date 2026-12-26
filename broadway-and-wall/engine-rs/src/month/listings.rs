@@ -435,9 +435,13 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     // an owner that need not sell does not let its listing run out on a buyer: with a firm's offer over its lowest price
     // still on the table it signs for another month, as it already did with yours. The offer stands until the firm walks,
     // buys elsewhere or stops chasing (reviewtape.rs)
-    let ending: Vec<_> = s.listings.iter().filter(|l| l.expiresM.0 <= month && l.clock.is_none() && super::tapetalk::sells_on_plan(l, l.roll.is_some())).collect();
-    let offered: HashSet<String> = s.negs.iter().flat_map(|m| &m.0).filter(|(_, n)| n.state == crate::state::types::NegotiationState::Open && n.via == crate::state::types::NegotiationVia::Listing && super::tapetalk::party_k(&n.buyer) == "firm")
-        .filter(|(_, n)| n.offers.iter().rev().find(|o| o.by == super::tapetalk::by_buyer()).map(|o| o.price.0).is_some_and(|px| ending.iter().any(|l| l.bbl == n.bbl && px >= super::tapetalk::listing_reserve(l))))
+    let mut ending: crate::fxhash::FxMap<&str, f64> = Default::default();
+    for l in s.listings.iter().filter(|l| l.expiresM.0 <= month && l.clock.is_none() && super::tapetalk::sells_on_plan(l, l.roll.is_some())) {
+        let least = super::tapetalk::listing_reserve(l);
+        ending.entry(&l.bbl).and_modify(|x| *x = x.min(least)).or_insert(least);
+    }
+    let offered: HashSet<String> = s.negs.iter().flat_map(|m| &m.0).filter(|(_, n)| ending.contains_key(n.bbl.as_str()) && n.state == crate::state::types::NegotiationState::Open && n.via == crate::state::types::NegotiationVia::Listing && super::tapetalk::party_k(&n.buyer) == "firm")
+        .filter(|(_, n)| n.offers.iter().rev().find(|o| o.by == super::tapetalk::by_buyer()).map(|o| o.price.0).is_some_and(|px| ending.get(n.bbl.as_str()).is_some_and(|least| px >= *least)))
         .map(|(_, n)| n.bbl.clone()).collect();
     for l in s.listings.iter_mut().filter(|l| l.expiresM.0 <= month && offered.contains(&l.bbl)) { l.expiresM = JsNum(month + 1.0); }
     let mut keep: Vec<bool> = Vec::with_capacity(s.listings.len());

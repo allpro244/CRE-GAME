@@ -95,7 +95,7 @@ fn rule(name:&str,a:&Value)->Option<Value> {
             let out_json=|xs:&[offtape::Accept]|xs.iter().map(|x|json!({"firmId":x.firm_id,"key":x.key,"price":x.price,"surplus":x.surplus,"equity":x.equity})).collect::<Vec<_>>();
             let (kept,dropped)=offtape::settle(a[0].as_array().expect("accepts").iter().map(accept).collect(),
                 &mut |id|(num(&a[1][id]["k"]),num(&a[1][id]["eq"])),&mut Default::default(),
-                &mut |key,_|a[2].get(key).filter(|v|!v.is_null()).map(accept));
+                &mut |keys,_|keys.iter().filter_map(|key|a[2].get(key.as_str()).filter(|v|!v.is_null()).map(accept)).collect());
             json!({"kept":out_json(&kept),"dropped":out_json(&dropped)})
         },
         "standing"=>standing_json(offtape::standing(&row!(a[0]),row!(a[1]))),

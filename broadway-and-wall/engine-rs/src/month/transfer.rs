@@ -95,7 +95,9 @@ pub fn firm_sells(s: &mut GameState, town: &Town, i: usize, bbl: &str, price: f6
 /// rivals.ts transferDeed: strip the deed from whoever has it (paying them where there is a price), then record it on `to`.
 pub fn transfer_deed(s: &mut GameState, town: &Town, bbl: &str, to: usize, price: f64, deal: bool, rec: Option<&ParcelRecord>, memo: &mut super::firmend::StreetMemo) {
     let mut since: Option<f64> = None;
-    for k in 0..s.rivals.len() {
+    // (a deed on no firm's list, as after its seller's sale, has nobody to be taken from)
+    let from = if crate::state::firm_of(&s.rivals, bbl).is_some() { s.rivals.len() } else { 0 };
+    for k in 0..from {
         if k == to || !s.rivals[k].bbls.iter().any(|b| b == bbl) { continue; }
         if !deal && price <= 0.0 && since.is_none() { since = Some(s.rivals[k].heldSince.as_ref().and_then(|h| h.get(bbl)).map_or(s.rivals[k].bornM.0, |v| v.0)); }
         if price > 0.0 { firm_sells(s, town, k, bbl, price, false, rec, memo); continue; }

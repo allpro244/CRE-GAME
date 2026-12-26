@@ -2738,10 +2738,11 @@ fn compact(r: &mut Reg, a: &mut Cols, gone: &Marks) {
         if j != i { runs.push((i, end, j)); }
         j += end - i; i = end;
     }
-    for c in cols!(a) { each!(c, v => {
+    // (each column is its own list: shared out)
+    lanes::over(&mut cols!(a), if n < 2000 { usize::MAX } else { 2 }, |c| each!(c, v => {
         for &(i, end, j) in &runs { v.copy_within(i..end, j); }
         for x in &mut v[j..n] { *x = Default::default(); }
-    }) }
+    }));
     r.n = JsNum(j as f64);
 }
 /// A household's kind, which `consolidate` never mixes: its tenure, its people, its age to ten years, and for each
@@ -2853,8 +2854,39 @@ fn kept(c: &TypedArray, x: f64) -> f64 {
 /// rent (`off`), its housing, pay, transfers and what it takes home, its columns after it has paid, what it could not
 /// pay, what it spent and on what.
 #[derive(Clone, Copy, Default)]
-struct Money { off: f64, housing: f64, gross: f64, xfer: f64, net: f64, yperm: f64, rate: f64, debt: f64, owed: f64, sav: f64, unpaid: f64, spend: f64, shares: [f64; 6] }
+struct Money { life: Life, off: f64, housing: f64, gross: f64, xfer: f64, net: f64, yperm: f64, rate: f64, debt: f64, owed: f64, sav: f64, unpaid: f64, spend: f64, shares: [f64; 6] }
 impl Money { fn bits(&self) -> [u64; 6] { [self.housing, self.net, self.yperm, self.debt, self.sav, self.spend].map(f64::to_bits) } }
+/// THE MONTH'S CHANCES IN A HOUSEHOLD'S LIFE, worked out ahead with its money: what each of its draws has to stay at or over
+/// for nothing to happen (a birth, a grown child leaving, a union or a split, a death), in the order they are drawn; `n` of
+/// them, or none for a household whose month has more to it (a birthday, a child come of age). Nearly every household draws
+/// clear of all of them. One that does not goes back to its first draw and lives its month in full.
+#[derive(Clone, Copy, Default)]
+struct Life { n: u8, over: [f64; 7] }
+impl Life {
+    fn of(a: &Cols, i: usize) -> Life {
+        let (kids, k_old, others, age, partner) = (a.kids.get(i), a.kOld.get(i), others_of(a, i), a.age.get(i), a.partner.get(i));
+        let mut out = Life::default();
+        if kids > 0.0 && k_old >= ADULT_AT { return out; }
+        let mut draw = |over: f64| { out.over[out.n as usize] = over; out.n += 1; };
+        if kids < 8.0 { draw(birth_m(a, i)); }
+        if others > 0.0 && (a.oAge.get(i) < 35.0 || is_working(a.emp3.get(i))) { draw(min(1.0, others * FORM_M)); }
+        let band = age_band(age);
+        if partner == 0.0 && age >= 18.0 { draw(UNION_YR[band] / 24.0); } else if partner == 1.0 { draw(SPLIT_YR[band] / 12.0); }
+        if kids > 0.0 { draw(kids * death_m((k_old + a.kYoung.get(i)) / 2.0) + if a.kYoung.get(i) == 0.0 { death_m(0.0) } else { 0.0 }); }
+        if others > 0.0 { draw(others * death_m(a.oAge.get(i))); }
+        let dies = death_m(age);
+        draw(dies);
+        if partner == 1.0 { draw(dies); }
+        out
+    }
+    /// Whether nothing happens: the draws taken, or none of them.
+    fn quiet(&self, R: &mut Rand) -> bool {
+        let was = R.st;
+        let clear = self.n > 0 && self.over[..self.n as usize].iter().fold(true, |ok, over| { let u = R.u(); ok & !(u < *over) });
+        if !clear { R.st = was; }
+        clear
+    }
+}
 /// Reads the household's own row and what the loop holds still (`mo.x`, `mo.ctx`, `mo.qby`, `mainRent`, the asks across
 /// the water, `ownMu`, `locMu`).
 fn money_month(mo: &Mo, r: &Reg, a: &Cols, i: usize, H: &HomeMkt, mood_x: f64, med: f64) -> Money {
@@ -2894,7 +2926,7 @@ fn money_month(mo: &Mo, r: &Reg, a: &Cols, i: usize, H: &HomeMkt, mood_x: f64, m
     else if owed > 0.0 { let p = min(owed, max(0.0, cash - sub)); owed = kept(&a.owed, owed + -p); cash -= p; if owed < 1.0 { owed = 0.0; } }
     else if cash > 1.5 * target && debt > 0.0 { let p = min(debt, cash - target); debt = kept(&a.debt, debt + -p); cash -= p; }
     owed = kept(&a.owed, owed + unpaid);
-    Money { off, housing, gross, xfer, net, yperm, rate, debt, owed, sav: kept(&a.sav, cash), unpaid, spend, shares: spend_shares(pay_of(a, i), med) }
+    Money { life: Life::of(a, i), off, housing, gross, xfer, net, yperm, rate, debt, owed, sav: kept(&a.sav, cash), unpaid, spend, shares: spend_shares(pay_of(a, i), med) }
 }
 fn first_month(r: &mut Reg, a: &mut Cols, i: usize, x: &X) {
     let w = a.wt.get(i);
@@ -3137,8 +3169,10 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         let sep = sep_rate(&r);
         // a row's month moves its own row alone, so a column at a time comes to the same; the draws stay in the rows' order
         let f = |ind: f64| match &g_ind { Some(g) if ind != IND_NONE => g[ind as usize], _ => gW };
-        scale(&mut a.wage1, n0, |i| f(a.ind1.get(i))); scale(&mut a.wage2, n0, |i| f(a.ind2.get(i))); scale(&mut a.wage3, n0, |i| f(a.ind3.get(i)));
-        scale(&mut a.yperm, n0, |_| gW);
+        lanes::over(&mut [(&mut a.wage1, Some(&a.ind1)), (&mut a.wage2, Some(&a.ind2)), (&mut a.wage3, Some(&a.ind3)), (&mut a.yperm, None)], 1, |(c, ind)| match ind {
+            Some(ind) => scale(c, n0, |i| f(ind.get(i))),
+            None => scale(c, n0, |_| gW),
+        });
         for i in 0..n0 {
             let t = a.ten.get(i);
             if t == TEN_MAINLAND && is_twelfth(m + a.id.get(i)) { let v = main_rent_for(&r, &a, i); a.rent.set(i, v); }
@@ -3256,7 +3290,11 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         } else if m < 0.0 && ready_to_rent(&r, &a, i) && main_has_room(&mut mo, &r, &a, i) {
             a.ten.set(i, TEN_MAINLAND); let v = sign_mainland(&mut r, &a, i); a.rent.set(i, v); a.disp.set(i, 0.0);
         }
-        if is_twelfth(m + a.id.get(i)) && a.age.get(i) < 110.0 {
+        let birthday = is_twelfth(m + a.id.get(i)) && a.age.get(i) < 110.0;
+        // (what has happened to it this far this month moves its money and its home, and none of its people)
+        debug_assert!(paid.life.over == Life::of(&a, i).over);
+        if !birthday && paid.life.quiet(&mut mo.R) { continue; }
+        if birthday {
             a.age.add(i, 1.0);
             if a.kids.get(i) > 0.0 { a.kOld.add(i, 1.0); a.kYoung.add(i, 1.0); }
             if others_of(&a, i) > 0.0 && a.oAge.get(i) < 110.0 {

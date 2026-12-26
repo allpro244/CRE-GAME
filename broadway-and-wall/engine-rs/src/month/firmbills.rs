@@ -118,7 +118,8 @@ fn jobs_under_way(s: &GameState, r: &Rival) -> usize { super::room::jobs_of(s, &
 /// members are larger, 3% with no payroll. Until ground breaks the owner does the work, and is paid in the office
 /// (firm_overhead_annual). How many jobs it can take on is still room.rs dev_team_of's.
 /// https://eyeonhousing.org/2025/08/most-home-builders-are-small-businesses/
-pub fn managers(s: &GameState, r: &Rival) -> f64 { if r.devTeam.is_none() { 0.0 } else { super::monthclose::job_managers(jobs_under_way(s, r)) } }
+/// (Until the game opens they are paid the old way: what a town opens at is on hold.)
+pub fn managers(s: &GameState, r: &Rival) -> f64 { if !super::room::played(s) { r.devTeam.as_ref().map_or(0.0, |d| d.P.0) } else if r.devTeam.is_none() { 0.0 } else { super::monthclose::job_managers(jobs_under_way(s, r)) } }
 /// holderFloor.ts cpiAt: CPI-U at a (fractional) year, log-interpolated.
 pub fn cpi_at(y: f64) -> f64 {
     let (ys, cs) = (T::CPI_U_YEAR, T::CPI_U_VAL);

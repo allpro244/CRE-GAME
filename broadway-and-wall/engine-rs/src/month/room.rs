@@ -198,12 +198,14 @@ fn schemes_equity(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Riva
     let all = memo_of(s, r, Kept::Schemes, || plans.iter().fold(0.0, |a, pl| a + need(pl)));
     match plans.iter().find(|pl| pl.bbl == except) { Some(pl) => max(0.0, all - need(pl)), None => all }
 }
+/// Whether the game is being played: not the two years a town lives before it, nor the day it opens.
+pub(super) fn played(s: &GameState) -> bool { s.month.0 > 0.0 }
 /// The equity a buyer keeps in hand past the price. One with a plan to build: the scheme's own, after its other sites'. Any
 /// other: what its schemes on file still need. It kept nothing for them, so a builder with a site bought and its approvals on
 /// the way spent the building's money on something else for sale, and could not start (24 of 45 starts that still paid, over three
-/// small towns and 25 years).
+/// small towns and 25 years). (Until the game opens it is kept the old way: opening land prices are on hold.)
 pub fn build_keep(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival, build: f64, bbl: &str) -> f64 {
-    if !(build > 0.0) { return schemes_equity(s, lp, recs, r, bbl); }
+    if !(build > 0.0) { return if played(s) { schemes_equity(s, lp, recs, r, bbl) } else { 0.0 }; }
     build_equity_of(s, r, build) + sites_equity(s, lp, recs, r, Some(bbl))
 }
 

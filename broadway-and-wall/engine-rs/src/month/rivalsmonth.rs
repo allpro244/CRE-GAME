@@ -195,7 +195,17 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
         }
         // (what the town's buyers could pay is the same from one of the firm's listings to the next)
         let mut rooms = super::room::Carried::default();
-        for bbl in to_sell { sell_one(s, p, &mut land, &mut quiet, &mut rooms, i, &bbl); }
+        // ...and so are the terms of each: they are read together over the cores, and again after a sale that writes more than
+        // its listing (one to a named buyer: a firm that deals so has its deeds read one by one)
+        let mut reads = Vec::new().into_iter();
+        for (k, bbl) in to_sell.iter().enumerate() {
+            if reads.len() == 0 {
+                let n = if quiet_capital(mind::mind_of(s, &s.rivals[i]).capital) { 1 } else { to_sell.len() - k };
+                reads = sale_reads(s, land.town(s), &mut rooms, i, &to_sell[k..k + n]).into_iter();
+            }
+            let read = reads.next().unwrap();
+            if sell_one(s, p, &mut land, &mut quiet, &mut rooms, i, bbl, read) { reads = Vec::new().into_iter(); }
+        }
         { let town = land.town(s); stress::rival_stress_month(s, town, i, &mo, land_v, &mut memo); }
     }
     if s.month.0 > 0.0 && s.month.0 % 12.0 == 0.0 { year_on_record(s); }
@@ -337,30 +347,54 @@ fn own_review(s: &mut GameState, p: &P, land: &mut Land<'_>, quiet: &mut Option<
     for (d, sell) in due.into_iter().zip(sells) { if sell { to_sell.push(d.b); } }
 }
 
-/// tickRivals' listing of one deed it means to sell: offered first to you where you lost it to this firm, sold quietly
-/// to a named buyer where the firm's capital deals that way, else listed.
-fn sell_one(s: &mut GameState, p: &P, land: &mut Land<'_>, quiet: &mut Option<Vec<String>>, rooms: &mut super::room::Carried, i: usize, bbl: &str) {
-    let town = land.town(s);
-    let Some(rec) = town.rec(s, bbl) else { return };
-    if s.holdings.get(bbl).is_some() || s.listings.iter().any(|l| l.bbl == bbl) { return; }
-    if super::orphans::under_way(s, bbl) { return; }
-    let r = &s.rivals[i];
-    let grade = mark::asset_grade(s, r, &rec);
-    let (v, (reserve, ask)) = town.read(s, |lp, recs, lot_for| {
-        let v = appraise::conveyed_value(s, lp, &rec, false, Some(grade));
-        let lot = lot_for(&rec);
+/// What a firm's sale of one deed starts from: the deed, its value, the firm's lowest price and ask, and whether a broker
+/// takes it on at that.
+struct SaleRead { rec: ParcelRecord, v: f64, reserve: f64, ask: f64, taken: bool }
+/// The terms each of these deeds would sell on as things stand (None: it is not the firm's to sell), shared out over the
+/// cores. No deed's read the listing of another: they turn on the firm's books, the market and what the town's other firms
+/// can pay.
+fn sale_reads(s: &GameState, town: &Town, rooms: &mut super::room::Carried, i: usize, bbls: &[String]) -> Vec<Option<SaleRead>> {
+    let (r, mk) = (&s.rivals[i], town.m.as_deref());
+    rooms.on(|| town.read(s, |lp, recs, _| {
+      let mut reads: Vec<_> = super::lanes::read(s, lp, recs, bbls.len(), 1, |lp, recs, k| {
+        let bbl = bbls[k].as_str();
+        let rec = recs(bbl)?;
+        if s.holdings.get(bbl).is_some() || s.listings.iter().any(|l| l.bbl == bbl) || super::orphans::under_way(s, bbl) { return None; }
+        let v = appraise::conveyed_value(s, lp, &rec, false, Some(mark::asset_grade(s, r, &rec)));
+        let lot = mk.and_then(|mk| super::firmplans::lot_of(s, &rec, mk));
         let (reserve, ask) = seller::voluntary_terms(s, lp, recs, r, &rec, bbl, v, lot.as_ref());
         // (money its clients want back is raised at the market's price, as a private institution raises it: listings.rs list_rebalance)
-        if super::clients::due(r) > 0.0 { let px = round(v / 1000.0) * 1000.0; (v, (crate::jsnum::min(reserve, px), px)) } else { (v, (reserve, ask)) }
-    });
+        let (reserve, ask) = if super::clients::due(r) > 0.0 { let px = round(v / 1000.0) * 1000.0; (crate::jsnum::min(reserve, px), px) } else { (reserve, ask) };
+        Some((SaleRead { rec, v, reserve, ask, taken: false }, lot))
+      });
+      let calls: Vec<_> = reads.iter().flatten().map(|(x, lot)| super::bidround::Call { rec: &x.rec, own: x.ask, lowest: x.reserve, lot: lot.as_ref() }).collect();
+      let mut taken = super::bidround::brokers_take(s, lp, recs, &calls).into_iter();
+      for (x, _) in reads.iter_mut().flatten() { x.taken = taken.next().unwrap(); }
+      reads.into_iter().map(|x| x.map(|x| x.0)).collect()
+    }))
+}
+/// tickRivals' listing of one deed it means to sell: offered first to you where you lost it to this firm, sold quietly
+/// to a named buyer where the firm's capital deals that way, else listed.
+/// `read`: its terms (sale_reads). Whether it wrote more than a listing.
+#[allow(clippy::too_many_arguments)]
+fn sell_one(s: &mut GameState, p: &P, land: &mut Land<'_>, quiet: &mut Option<Vec<String>>, rooms: &mut super::room::Carried, i: usize, bbl: &str, read: Option<SaleRead>) -> bool {
+    let town = land.town(s);
+    let Some(SaleRead { rec, v, reserve, ask, taken }) = read else { return false };
+    if s.listings.iter().any(|l| l.bbl == bbl) { return false; }
+    #[cfg(debug_assertions)]
+    {
+        let now = sale_reads(s, town, &mut Default::default(), i, &[bbl.to_string()]).pop().unwrap().unwrap();
+        assert_eq!((v.to_bits(), reserve.to_bits(), ask.to_bits(), taken), (now.v.to_bits(), now.reserve.to_bits(), now.ask.to_bits(), now.taken), "a listing moved the next deed's terms");
+    }
     // (nobody in town would pay its lowest price: the broker does not take it on)
-    if !rooms.on(|| town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); super::bidround::broker_takes(s, lp, recs, &rec, ask, reserve, lot.as_ref()) })) { return; }
+    if !taken { return false; }
+    let r = &s.rivals[i];
     let beaten = s.beaten.as_deref().unwrap_or(&[]).iter().any(|b| b.bbl == bbl && b.firmId == r.id);
     if beaten && s.approaches.get(bbl).is_none() {
         let ask2 = max(ask, round(v / 1000.0) * 1000.0);
         approach_beaten(s, p, i, &rec, bbl, ask2, v);
         *rooms = Default::default();
-        return;
+        return true;
     }
     let (name, id) = (r.name.clone(), r.id.clone());
     let mut n = JsMap::new();
@@ -369,6 +403,7 @@ fn sell_one(s: &mut GameState, p: &P, land: &mut Land<'_>, quiet: &mut Option<Ve
     let ev = Ev { a: Some(WhyEventA::Rival), aid: Some(id), name: Some(name.clone()), bbl: Some(bbl.to_string()), n: Some(n),
         ..Ev::new("market.list", format!("{name} is selling {}: {}", rec.address, if super::clients::due(r) > 0.0 { format!("its clients want money back, and it takes {} or better", money(reserve)) } else { format!("market value {} is above the {} it is worth to hold", money(v), money(reserve)) })) };
     let why_id = why(s, ev, &[]);
+    let mut moved = false;
     if quiet_capital(mind::mind_of(s, &s.rivals[i]).capital) {
         let li = super::bidround::RoundListing { bbl: bbl.to_string(), ask: max(1.0, v), reserve: Some(reserve), ..Default::default() };
         let [top, second] = rooms.on(|| town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); super::bidround::keenest_two(s, lp, recs, &rec, &li, lot.as_ref()) }));
@@ -379,12 +414,13 @@ fn sell_one(s: &mut GameState, p: &P, land: &mut Land<'_>, quiet: &mut Option<Ve
                 let mut memo = super::firmend::StreetMemo::new();
                 *rooms = Default::default();
                 match super::quiet::open_quiet(s, p, i, &rec, bbl, f, ask, s.month.0 + T::LISTING_TERM_M - 1.0, (t.0, t.1, Some(t.2)), "voluntary", Some(why_id), &mut memo) {
-                    super::quiet::Quiet::Sold { buyer, .. } => { quiet_sold_news(s, p, i, &rec, buyer); return; }
-                    super::quiet::Quiet::Open => { *quiet = None; return; }
-                    super::quiet::Quiet::Fell => {}
+                    super::quiet::Quiet::Sold { buyer, .. } => { quiet_sold_news(s, p, i, &rec, buyer); return true; }
+                    super::quiet::Quiet::Open => { *quiet = None; return true; }
+                    super::quiet::Quiet::Fell => moved = true
                 }
             }
         }
     }
     list_voluntary(s, i, bbl, reserve, ask, why_id);
+    moved
 }

@@ -217,7 +217,6 @@ pub const CUSTOMER_CAP: f64 = 0.25;
 pub const RENT_SHARE: f64 = 0.06;
 pub const PRICE_DUR_M: f64 = 9.0;
 pub const PRICE_DEMAND: f64 = 0.1;
-pub const COST_PER_HIRE_M: f64 = 0.75;
 pub const NAT_OPEN_RATE: f64 = 0.0313;
 pub const Q_DEP: f64 = 0.04167547137285199;
 pub const AGGLOM_ELAST: f64 = 0.04;
@@ -470,7 +469,10 @@ pub const LOAN_MIN_STEP: f64 = 1.25;
 pub const REFI_FEE: f64 = 0.01;
 pub const CAP_PREMIUM_PCT: f64 = 0.0125;
 pub const CAP_TERM_M: f64 = 36.0;
+/// [S] A borrower is in default once it is past due more than 90 days on a loan that matters (12 CFR 217.101, wholesale
+/// obligors: https://www.law.cornell.edu/cfr/text/12/217.101).
 pub const DEFAULT_DPD_M: f64 = 3.0;
+
 pub const PRODUCT_POINTS: &'static [(&'static str, f64)] = &[("harbor", 0.006), ("savings", 0.008), ("savings25", 0.008), ("pelican", 0.008), ("conduit", 0.01), ("harborFloat", 0.006), ("savingsFloat", 0.008), ("agencyArm", 0.01), ("agencyFixed", 0.01), ("ashford", 0.008), ("bowline", 0.0075), ("cordage", 0.02), ("mezz", 0.025), ("land", 0.015), ("tideLand", 0.012)];
 pub const MIN_ACQ_LOAN: f64 = 100000.0;
 pub const BILL_FUNDS_GAP_PCT: f64 = 0.1;

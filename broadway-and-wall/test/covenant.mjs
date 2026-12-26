@@ -47,7 +47,7 @@ const RICH_CASH = 250e6;
 const THIN_CASH = 8e6;
 
 function run(rich) {
-  let files = 0, fclMonths = 0, richFiles = 0, forced = 0, dead = 0, wholeLoan = 0, loans = 0, broken = 0;
+  let files = 0, fclMonths = 0, richFiles = 0, forced = 0, dead = 0, wholeLoan = 0, overWorth = 0, loans = 0, broken = 0;
   const causes = {};
   const worst = [];
   for (let seed = 0; seed < N; seed++) {
@@ -78,7 +78,7 @@ function run(rich) {
       }
     }
     loans += bought;
-    const seen = new Set(), tripped = new Set();
+    const seen = new Set(), tripped = new Set(), left = new Set();
     for (let m = 0; m < HZ; m++) {
       const cashBefore = g.cash;
       g = E.advanceQuarter(g, parcels, bbls, adjacency);
@@ -87,8 +87,12 @@ function run(rich) {
       if (rich && g.cash < 50e6) g = { ...g, cash: RICH_CASH };
       for (const h of Object.values(g.holdings)) if (h.loan && (h.loan.sweep || h.loan.curedPaid > 0)) tripped.add(h.bbl);
       for (const w of Object.values(g.workouts ?? {})) {
-        if (w.stage === "foreclosure" && cashBefore > 20e6) fclMonths++;
         const key = w.bbl + w.cause;
+        // More is owed on the building than it is worth: the firm does not put its money in by itself, the notice leaves that
+        // to the player (playerloans.rs over_worth, #2048), and this player answers nothing.
+        const hw = g.holdings[w.bbl];
+        if (!seen.has(key) && hw?.loan && (hw.loan.balance ?? 0) + (hw.mezz?.balance ?? 0) > E.ownedHoldingValue(g, parcels, hw)) left.add(key);
+        if (w.stage === "foreclosure" && cashBefore > 20e6 && !left.has(key)) fclMonths++;
         if (seen.has(key)) continue;
         seen.add(key);
         files++;
@@ -98,6 +102,7 @@ function run(rich) {
         // It is still never foreclosed while the payments are met, which fclMonths below holds.
         const bal = g.holdings[w.bbl]?.loan?.balance ?? 0;
         if (cashBefore > 20e6 && w.cause === "covenant" && w.cure >= Math.round(bal) && bal > 0) wholeLoan++;
+        else if (cashBefore > 20e6 && left.has(key)) overWorth++;
         else if (cashBefore > 20e6) {
           richFiles++;
           if (worst.length < 3) {
@@ -121,7 +126,7 @@ function run(rich) {
     if (g.gameOver) dead++;
     broken += tripped.size;
   }
-  return { files, causes, wholeLoan, richFiles, fclMonths, worst, forced, dead, loans, broken };
+  return { files, causes, wholeLoan, overWorth, richFiles, fclMonths, worst, forced, dead, loans, broken };
 }
 
 const pad = (s, n) => String(s).padEnd(n);
@@ -136,6 +141,7 @@ console.log(`  ${pad("thin firm ($8M)", 26)}${pad(thin.files, 15)}${JSON.stringi
 console.log(`  ${pad("", 26)}forced sales: rich ${rich.forced}, thin ${thin.forced} · firms wound up: rich ${rich.dead}, thin ${thin.dead}`);
 console.log(`\n  files opened on a firm holding over $20M:  ${rich.richFiles + thin.richFiles}`);
 console.log(`  and on buildings that earn nothing, where only repaying the whole loan would do:  ${rich.wholeLoan + thin.wholeLoan}`);
+console.log(`  and on buildings worth less than is owed on them, left to the player to pay or not:  ${rich.overWorth + thin.overWorth}`);
 for (const w of [...rich.worst, ...thin.worst]) console.log(`    ${w}`);
 
 let bad = 0;

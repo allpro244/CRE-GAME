@@ -556,7 +556,7 @@ export function ResidualRead({ bbl }: { bbl: string }) {
   }
   return (
     <div className="grid">
-      <Row k="Best use" v={s ? `${USE_LABEL[s.use] ?? s.use}, does not pencil` : "None pencils"} strong />
+      <Row k="Best use" v={s ? `${USE_LABEL[s.use] ?? s.use}, not worth building` : "None worth building"} strong />
       {s && <Row k="Stabilized value" v={`$${s.valuePsf.toFixed(0)}/sf`} />}
       {s && <Row k="Build cost" v={`$${s.costPsf.toFixed(0)}/sf`} />}
       {s && <Row k="Residual land value" v={read.builder > 0 ? `$${read.builder.toFixed(0)}/sf` : "$0"} />}

@@ -446,7 +446,7 @@ export default function TopBar() {
                 // drop 4, with Firm: the last tile to go, and only where the bar cannot
                 // hold date, cash and net worth otherwise (a phone: at 390 px it pushed
                 // Net worth off the screen). The Capital desk has it a tap away.
-                <Stat label="Available credit" value={over > 0 ? `${usd(over)} over limit` : usd(left)} n={left} bad={tight} w={72} keep drop={4}
+                <Stat label="Available credit" value={over > 0 ? `${usd(over)} over limit` : usd(left)} n={left} bad={tight} w={72} keep drop={drawn > 0 ? undefined : 4}
                   delta={drawn > 0 ? <span className={"tstat-of tstat-used" + (tight ? " neg" : "")}>{usd(drawn)} drawn, {rate.toFixed(2)}%</span> : null}
                   onClick={() => setPage("debt", "Line of credit")} />
               );
@@ -529,6 +529,7 @@ export default function TopBar() {
                 value={`${usd(cf * 12)}/yr`}
                 bad={cf < 0 && (!noDeeds || (game.loc?.balance ?? 0) > 0)}
                 keep
+                drop={(game.loc?.balance ?? 0) > 0 ? 4 : undefined}   // (a line in use pays the bills: what is left on it outlasts this)
                 w={72}
                 delta={free && free.left >= 1000 ? <span className="tstat-of">less {usd(free.left)} free rent</span> : dCf !== null ? (
                   <DeltaChip

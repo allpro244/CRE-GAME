@@ -346,7 +346,7 @@
 .pf-next-bench > .pf-link { margin: 0 0 6px; align-self: flex-start; }
 .pf-bench-h { font-size: 20px; margin-bottom: 10px; }
 .pf-bar-ghost { position: absolute; top: 1px; bottom: 1px; border: 1.5px dashed var(--teal); border-left: 0; border-radius: 0 3px 3px 0; background: color-mix(in srgb, var(--teal) 14%, transparent); box-sizing: border-box; }
-.pf-bench { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; max-height: 560px; margin: 0 -4px; padding: 0 4px 2px; }
+.pf-bench { display: flex; flex-direction: column; gap: 4px; margin: 0 -4px; padding: 0 4px 2px; }
 .pf-bench-note { background: var(--pf-soft); border-radius: var(--r-md); padding: 8px 10px; }
 .pf-bench-foot { font-size: 12px; color: var(--ink-dim); line-height: 1.4; padding: 8px 2px 0; }
 .pf-bench-foot b { color: var(--ink); }
@@ -786,7 +786,7 @@
 /* THE BUILD STUDIO'S BENCH: the levers scroll, the result under them does not (BUILD_DESK_PLAN 1.1) */
 .pf-build-shell { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 /* (a conversion's: at the Build desk the list takes the height of the window) */
-.pf-build-shell > .pf-bench { max-height: min(480px, calc(100vh - 630px)); min-height: 150px; }
+.pf-build-shell > .pf-bench { overflow-y: auto; max-height: min(480px, calc(100vh - 630px)); min-height: 150px; }
 .pf-strip { border-top: 2px solid var(--ink); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .pf-strip-figs { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1.05fr; column-gap: 6px; }
 /* (label, figure and note each on one line across the strip, where a label takes two on a small screen) */
@@ -796,7 +796,7 @@
 .pf-strip-fig span { font-size: 11px; color: var(--ink-dim); }
 .pf-strip-fig b { font-family: var(--mono); font-size: 20px; line-height: 1.2; white-space: nowrap; }
 .pf-room .pf-strip-fig b { font-size: clamp(14px, 0.8vw, 19px); }
-.pf-strip-fig em { font-style: normal; font-size: 11px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-strip-fig em { font-style: normal; font-size: 11px; color: var(--ink-dim); }
 .pf-strip-fig em.pf-bad, .pf-strip-fig b.pf-bad { color: var(--danger); }
 .pf-strip-fig .pf-link { font-size: 11px; }
 /* the receipt: what the last change did, four seconds; its room is kept so nothing under it jumps */
@@ -1191,3 +1191,6 @@
 .pf-buy .pf-owner-link { text-decoration: underline solid var(--border-strong); text-underline-offset: 2px; border: 0; }
 .pf-buy .pf-main { align-items: start; }
 .pf-buy .pf-main > *, .pf-buy .pf-side-col > .pf-card { height: auto; flex: 0 0 auto; }
+
+/* LIST stays in sight under a panel longer than the window: it stood at the end of a box that scrolled with no sign of it */
+.pf-sale .pf-lever-acts:has(> .btn-sell) { position: sticky; bottom: 0; z-index: 2; background: var(--surface-1, #fff); padding: 8px 0; }

@@ -689,7 +689,7 @@ pub fn roll_balloon(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
         n.set("value", JsNum(x.value.0));
         n.set("noiYr", JsNum(x.noiYr.0));
         n.set("holderCash", JsNum(round(hc)));
-        let t = format!("{}'s loan from {} matured unpaid · {} owed · max refinancing {} · building value {}", x.holder, x.lender, usd_k(x.balance.0), usd_k(most), usd_k(x.value.0));
+        let t = format!("{} loan from {} matured unpaid · {} owed · max refinancing {} · building value {}", super::takeprivate::poss(&x.holder), x.lender, usd_k(x.balance.0), usd_k(most), usd_k(x.value.0));
         let ev = why::Ev { k: "loan.default".into(), a: Some(WhyEventA::Household), aid: Some(format!("h:{}", x.holderId)), name: Some(x.holder.clone()), bbl: Some(x.bbl.clone()), n: Some(n), t, m: None };
         x.whyId = Some(JsNum(why::why(s, ev, &[])));
         // an owner with equity sells: it lists at what its broker hears the street would pay today, for the building as it stands and

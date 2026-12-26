@@ -284,7 +284,10 @@ pub fn lease_up_mark_at_full(rec: &ParcelRecord, e: &Econ, condition: &str, sinc
     // the commission to let it, and no second fit-out (value.ts letGapCommission)
     let fill = let_gap_commission(rec, e, condition, cond_idx, vacant_sf);
     let forgone = forgone_in.unwrap_or_else(|| stab * (cap_no_roll + tax_load) * gap_frac * left * 0.5);
-    Some(filled.unwrap_or(stab) - fill - forgone)
+    let mark = filled.unwrap_or(stab) - fill - forgone;
+    // (The time before the game opens is still lived the old way: opening rents and land prices are on hold.)
+    if e.m.is_some_and(|m| m.0 < 1.0) { let m = super::land::market_kept(e); return Some(max(LandPx::new(e, m.as_deref()).value(rec), mark)); }
+    Some(mark)
 }
 
 /// The months empty space may expect to wait for its tenant: the market's clock, and what this space has shown of its own.

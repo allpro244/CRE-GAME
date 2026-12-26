@@ -58,7 +58,7 @@ fn worths<'m>(s: &GameState, p: &JsMap<ParcelRecord>, ri: usize, mk: &'m crate::
     let r = &s.rivals[ri];
     super::lanes::read(s, &super::value::LandPx::new(&s.econ, Some(mk)), &recs, items.len(), 1, |lp, _, k| {
         let Item { bbl, rec, land, read, .. } = &items[k];
-        let own = super::firmplans::PlanOpts { owner: true, held_m: Some(super::seller::deed_held_m(s, r, bbl)), end_m: super::team::deed_end_m(s, r, bbl), ..Default::default() };
+        let own = super::firmplans::PlanOpts { owner: true, held_m: Some(super::seller::deed_held_m(s, r, bbl)), end_m: super::team::deed_end_m(s, r, bbl), reinvests: super::seller::reinvests(s, r, bbl), ..Default::default() };
         let grade = if *land { None } else { Some(super::mark::asset_grade(s, r, rec)) };
         let view = if *land { None } else {
             // (planning::market_appraisal: no deed of yours is in the queue)
@@ -125,6 +125,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         let land = rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0);
         // (nor may the owner of a building alone clear it: the land's owner has the lot)
         let landmarked = super::appraise::land_lease_of(s, bbl).is_some() || s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) || s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some());
+        let repos = repos || super::seller::reinvests(s, r, bbl);
         if !land && (s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) || !(repos || (clears && !landmarked))) { continue; }
         open.push((bbl, rec, land));
     }

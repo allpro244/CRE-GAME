@@ -94,11 +94,25 @@ pub fn duress_reserve(s: &GameState, lp: &value::LandPx, r: &Rival, bbl: &str, p
     hi * 1000.0
 }
 
-/// propmarket.ts redeployCost: what putting a sale's proceeds back to work costs money with no planned exit.
-pub fn redeploy_cost(s: &GameState, r: &Rival, gross: f64) -> f64 {
+/// WHERE A SALE'S MONEY GOES. True while the money in a building is meant to be in buildings: always for a firm with no
+/// date to sell by, and to the end of its plan for one whose investors were promised their money on a date. Sold before
+/// that, the price has to buy another building at the market's price. False where the sale is what the money is there for:
+/// a plan that is up, a building put up to be sold, a firm closing.
+/// The test of a sale is the return of keeping against the return on what the money would buy instead (Brueggeman and
+/// Fisher, Real Estate Finance and Investments, the chapter on disposition), and not against what a new deal is pitched at.
+pub fn reinvests(s: &GameState, r: &Rival, bbl: &str) -> bool {
     let m = mind::mind_of(s, r);
-    if !matches!(m.holdYears, crate::state::Nullable::Null) || exiting(r) || !(gross > 0.0) { return 0.0; }
-    gross * (T::BUY_CLOSING + T::LOAN_POINTS * max(0.0, m.ltvTarget.0))
+    if exiting(r) { return false; }
+    let crate::state::Nullable::Val(hold) = &m.holdYears else { return true };
+    if m.build == BuildMode::ToSell && r.deliveredM.as_ref().is_some_and(|d| d.get(bbl).is_some()) { return false; }
+    deed_held_m(s, r, bbl) < 12.0 * hold.0
+}
+
+/// propmarket.ts redeployCost: what putting a sale's proceeds back to work costs money that is still meant to be in
+/// buildings: the closing and the loan's points.
+pub fn redeploy_cost(s: &GameState, r: &Rival, bbl: &str, gross: f64) -> f64 {
+    if !reinvests(s, r, bbl) || !(gross > 0.0) { return 0.0; }
+    gross * (T::BUY_CLOSING + T::LOAN_POINTS * max(0.0, mind::mind_of(s, r).ltvTarget.0))
 }
 
 /// propmarket.ts shortSaleFloor: what an underwater owner's lender takes instead of foreclosing.
@@ -150,6 +164,7 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
     let in_use = match &view {
         Some(v) => {
             let mut o = PlanOpts { owner: true, held_m: Some(deed_held_m(s, r, bbl)), end_m: team::deed_end_m(s, r, bbl), ..Default::default() };
+            o.reinvests = why == SaleWhy::Voluntary && keeping.is_none() && reinvests(s, r, bbl);
             if let Some((end_m, exit_px)) = keeping { o.income = true; o.end_m = Some(end_m); o.exit_px = exit_px; }
             firmplans::limit_of(s, lp, recs, r, rec, Some(v), &o, lot).map_or(mark_v, |l| { kept = (l.plan.inputs.years, l.uw.r); l.max })
         }
@@ -190,7 +205,7 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
     let tax = gains_tax_on(s, lp, r, bbl, Some(rec), in_use);
     let rate = max(0.0, kept.1);
     let later = tax * match kept.0 { Some(y) => crate::fmath::pow(1.0 + rate, -max(0.0, y)), None => { let l = super::holderlife::lambda_sale(); l / (l + rate) } };
-    let keep = max(0.0, in_use - carry_cost - later) + tax + firmplans::street_sale_cost(in_use, s) + super::rivaldebt::exit_penalty(s, r, bbl) + redeploy_cost(s, r, in_use);
+    let keep = max(0.0, in_use - carry_cost - later) + tax + firmplans::street_sale_cost(in_use, s) + super::rivaldebt::exit_penalty(s, r, bbl) + redeploy_cost(s, r, bbl, in_use);
     let reserve = rnd(max(clear, keep));
     Terms { reserve, ask: rnd(max(reserve, keep)), in_use, read }
 }

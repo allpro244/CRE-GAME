@@ -35,7 +35,10 @@ const STREET_SALE_COST: f64 = 0.015 + 0.012;
 #[derive(Clone, Debug, Default)]
 pub struct PlanOpts { pub owner: bool, pub held_m: Option<f64>, pub end_m: Option<f64>, pub exit_px: Option<f64>,
     /// income plans only (plans.ts PlanOpts.income: what a cap-rate survey asks, and windDown's keep)
-    pub income: bool }
+    pub income: bool,
+    /// an owner weighing a sale whose money would go back into the town's buildings: it keeps this one at what they return
+    /// (going_return), not at what it would ask of a new purchase
+    pub reinvests: bool }
 
 /// PlanInputs.
 #[derive(Clone, Debug)]
@@ -86,6 +89,7 @@ fn cond_grade(idx: f64) -> &'static str {
 
 // ── the firm's numbers ──────────────────────────────────────────────────
 
+#[derive(Clone, Copy)]
 struct Rates { r: f64, rd: f64, a: f64, debt_cap: f64, target: f64 }
 
 /// Modigliani & Miller II.
@@ -218,6 +222,22 @@ fn gap_years(st: &Stream, n: f64) -> f64 {
 }
 
 enum Terminal { Sell { cap: f64, cost: f64, px: Option<f64> }, Keep }
+
+/// What the town's buildings of a kind return at their going price to whoever keeps one as long as this firm would, on its
+/// own view of rents and of what they will sell for: the rate at which one like this, let as such buildings are, is worth
+/// its yearly income over `cap`. A firm that sells and buys again gets this and no more, whatever return it would like.
+fn going_return(st: &Stream, cap: f64, years: f64, terminal: &Terminal) -> f64 {
+    let like = Stream { noi_pre: st.stab_pre, vac: 0.0, let_y: 0.0, leases: None, flat_gap: 0.0, upfront: 0.0, abate: 0.0, own: 0.0, cp: None, ..*st };
+    let price = st.stab_pre / max(0.01, cap + st.tau);
+    let o = PlanOpts { owner: true, ..Default::default() };
+    let (mut lo, mut hi) = (-0.5, 0.5);
+    for _ in 0..24 {
+        let r = (lo + hi) / 2.0;
+        let at = Rates { r, rd: r, a: 0.0, debt_cap: 0.0, target: r };
+        if solve(&like, &at, years, terminal, &o) > price { lo = r; } else { hi = r; }
+    }
+    (lo + hi) / 2.0
+}
 
 /// solve: the price that earns the target.
 fn solve(st: &Stream, rr: &Rates, years: f64, terminal: &Terminal, o: &PlanOpts) -> f64 {
@@ -744,7 +764,10 @@ fn building_gate(s: &GameState, m: &FirmMind, rec: &ParcelRecord, v: &DealView, 
     let core = matches!(m.capital, CapitalSource::PensionSma | CapitalSource::CoreOpenEnd | CapitalSource::ReitNontraded | CapitalSource::CrossBorder);
     let core_off = !o.owner && core && !(v.occ >= value::CORE_LEASED_MIN);
     let holds = standing && !core_off && (has(m, o, PlanKind::Hold) || ((has(m, o, PlanKind::LeaseUpHold) || has(m, o, PlanKind::LeaseUpSell)) && empty));
-    let repos = !income && standing && has(m, o, PlanKind::Reposition);
+    // (what an owner may do to a building it is keeping is not what its money may go and buy: a core fund buys no worn
+    // building, and replaces the roof of its own. Its returns are reported after that spending:
+    // https://ncreif.org/__static/jdj5jdewjflcnm1tatf1rmxvqkyxudhg/Expanded-NPI-Snapshot-Report-4Q2025.pdf)
+    let repos = !income && standing && (has(m, o, PlanKind::Reposition) || o.reinvests);
     let converts = !income && has(m, o, PlanKind::Convert) && k != "multifamily" && !locked(s, &rec.bbl) && !(v.occ > CLEAR_LET_MAX)
         && match &m.r#box.classes { Nullable::Val(c) => c.iter().any(|x| x.as_str() == "multifamily"), Nullable::Null => true };
     let builds = !income && has(m, o, PlanKind::Redevelop) && !locked(s, &rec.bbl);
@@ -827,14 +850,25 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     let sells = n.is_some();
     let years = n.unwrap_or(KEEP_YEARS);
     let sale_cost = street_sale_cost(1_000_000.0, s) / 1_000_000.0;
-    let inputs_of = |n: Option<f64>, st: &Stream, exit_cap: Option<f64>| PlanInputs {
+    let terminal = |cap: f64| if sells { Terminal::Sell { cap, cost: sale_cost, px: o.exit_px } } else { Terminal::Keep };
+    // (what it would build or convert is new money at risk, and still has to earn the firm's own return)
+    let asks = rr;
+    // (a worn building, and the better one it is once the work is done, each against buildings in that condition)
+    let going = |q: f64, stab: f64| {
+        if !o.reinvests || !(stab > 0.0) { return asks; }
+        let st = Stream { stab_pre: stab * inc, ..stream_of(s, rec, v, g_base, b0, 0.0, q, 0.0, &Over::default(), 1.0, inc) };
+        let cap = |yrs: f64| exit_cap_of(s, &exit_seen(s, r, v.k, yrs), &m, rec, v, q, yrs);
+        let y = going_return(&st, cap(0.0), years, &terminal(cap(years)));
+        Rates { r: y, rd: y, a: 0.0, debt_cap: 0.0, target: y }
+    };
+    let rr = going(v.cond_idx, v.stab_pre);
+    let inputs_of = |rr: &Rates, n: Option<f64>, st: &Stream, exit_cap: Option<f64>| PlanInputs {
         target: rr.target * 100.0,
         basis: if m.basis == TargetBasis::LeveredIrr && !(rr.a > 0.0) { "unlevered" } else { m.basis.as_str() },
         ltv: rr.a, rate: rr.rd * 100.0, years: n,
         growth: (st.g_base + st.b0) * 100.0, let_months: st.let_y * 12.0, capex: st.upfront, noi: st.stab_pre, exit_cap,
         scheme: None, margin: None, build: None, works: None,
     };
-    let terminal = |cap: f64| if sells { Terminal::Sell { cap, cost: sale_cost, px: o.exit_px } } else { Terminal::Keep };
 
     let own = if holds || repos { super::manage::adds_yr(r.run.as_ref(), rec, v.fee, o.owner) } else { 0.0 };
 
@@ -850,7 +884,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
             if has(&m, o, PlanKind::LeaseUpSell) && (empty || !has(&m, o, PlanKind::Hold)) { "lease_up_sell" } else { "hold" }
         } else if empty && has(&m, o, PlanKind::LeaseUpHold) { "lease_up_hold" } else { "hold" };
         if p > 0.0 {
-            let inputs = inputs_of(n, &st, if sells { Some(cap * 100.0) } else { None });
+            let inputs = inputs_of(&rr, n, &st, if sells { Some(cap * 100.0) } else { None });
             out.push(PlanValue { plan, value: p, label: String::new(), inputs });
         }
     }
@@ -864,11 +898,12 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
                 (Some(gap), Some(_)) => min(gap, max(0.0, v.stab_pre - v.noi_pre + v.roll.as_ref().map_or(0.0, |r| r.flat_gap))),
                 _ => 0.0,
             };
+            let rr = going(q, stab_new);
             let over = Over { stab_pre: Some(stab_new), vac: Some(m.edge.leaseRent.0 * vac0 * stab_new / max(1.0, v.stab_pre)) };
             let st = Stream { own, ..stream_of(s, rec, v, g_base, b0, let_y, q, round(works.cost), &over, 1.0, inc) };
             let cap = exit_cap_of(s, seen.get_or_insert_with(|| exit_seen(s, r, v.k, years)), &m, rec, v, q, years);
             let p = solve(&st, &rr, years, &terminal(cap), o) - ground;
-            (p, PlanInputs { works: Some(works), ..inputs_of(n, &st, if sells { Some(cap * 100.0) } else { None }) })
+            (p, PlanInputs { works: Some(works), ..inputs_of(&rr, n, &st, if sells { Some(cap * 100.0) } else { None }) })
         };
         if !sets.is_empty() {
             // (the building left as it stands is this plan with no work in it, which is no plan of its own)
@@ -889,7 +924,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
         };
         if let Some(p) = p.filter(|p| p.stab_noi > 0.0 && p.exit_yield > 0.0) {
             let yrs = p.months / 12.0;
-            let margin = margin_at(s, r, &m, rr.r, "multifamily", yrs, p.exit_yield / 100.0, p.tax_load_pct / 100.0, &p.up);
+            let margin = margin_at(s, r, &m, asks.r, "multifamily", yrs, p.exit_yield / 100.0, p.tax_load_pct / 100.0, &p.up);
             let mkt = p.stab_noi / (p.exit_yield / 100.0);
             let cost = p.cost_total + p.interest_reserve + p.points_cost;
             let save = p.hard_cost * (1.0 - m.edge.buildCost.0);
@@ -912,7 +947,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     // TEAR DOWN AND BUILD
     if builds {
         let demo = value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0);
-        if let Some(b) = build_plan(s, r, &m, rec, &rr, Some(v), demo, o, lot) { out.push(b); }
+        if let Some(b) = build_plan(s, r, &m, rec, &asks, Some(v), demo, o, lot) { out.push(b); }
     }
 
     // OCCUPY
@@ -923,7 +958,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
         let st = stream_of(s, rec, v, g_base, b0, 0.0, v.cond_idx, fit_out, &Over::default(), 1.0, 1.0);
         let p = solve(&st, &rr, KEEP_YEARS, &Terminal::Keep, o) - ground;
         if p > 0.0 {
-            let inputs = inputs_of(None, &st, None);
+            let inputs = inputs_of(&rr, None, &st, None);
             out.push(PlanValue { plan: "occupy", value: p, label: String::new(), inputs });
         }
     }

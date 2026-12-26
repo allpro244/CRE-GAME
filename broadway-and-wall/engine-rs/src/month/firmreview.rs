@@ -503,7 +503,7 @@ fn firm_dev_review<'a>(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&
     let mut jobs = super::fundlimits::firm_job_room(s, &s.rivals[ri]);
     let deal_most = super::fundlimits::firm_deal_room(s, &s.rivals[ri], false);
     let mut deployable = { let town = super::maturities::Town::new(s, p); super::position::deployable(s, &town, &s.rivals[ri])
-        - town.read(s, |lp, recs, _| super::room::sites_equity(s, lp, recs, &s.rivals[ri], None)) };
+        - town.read(s, |lp, recs, _| super::room::sites_equity(s, lp, recs, &s.rivals[ri], None)) - super::firmbills::hire_yr(s, &s.rivals[ri]) };
     let mut signed = false;
     for c in cands {
         let no_room = super::room::dev_room(s, &s.rivals[ri], month, None) <= 0.0;

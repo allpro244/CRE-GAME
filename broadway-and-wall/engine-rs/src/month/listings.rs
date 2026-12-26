@@ -1288,10 +1288,12 @@ pub fn list_holder_exit(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     for b in &bbls { list_register_deed(s, p, b, distress, reason, &bbls); }
 }
 
-/// The lots that came to market this month, whoever sells them, each at no less than its broker's opinion of what it would
-/// bring (bidround.rs lot_opinion). The appraisal is a year behind the sales it follows, and an owner that asked it sold
+/// The lots that came to market this month, whoever sells them, and the buildings whose owners chose to sell, each at no less
+/// than its broker's opinion of what it would bring (bidround.rs lot_opinion, building_opinion). An owner asked its own read
+/// of a building however far that was under what others would pay: its broker had called them and only said that they would
+/// come to its lowest price. An owner that must sell, and a lender, are priced on the same calls already (forced_sale_ask). The appraisal is a year behind the sales it follows, and an owner that asked it sold
 /// to the first caller at under what builders were paying. Its lowest price stays its own.
-fn price_new_lots(s: &mut GameState, p: &JsMap<ParcelRecord>, fresh: impl Fn(&Listing) -> bool) {
+fn price_new(s: &mut GameState, p: &JsMap<ParcelRecord>, fresh: impl Fn(&Listing) -> bool) {
     let new: Vec<usize> = (0..s.listings.len()).filter(|&i| fresh(&s.listings[i]) && s.listings[i].halfBuilt.is_none()).collect();
     if new.is_empty() { return; }
     let asks = {
@@ -1300,9 +1302,12 @@ fn price_new_lots(s: &mut GameState, p: &JsMap<ParcelRecord>, fresh: impl Fn(&Li
         let (lp, sn, m) = (value::LandPx::new(&st.econ, mk.as_ref()), RefCell::new(lots::TownSnap::new(st, p)), mk.as_ref());
         lanes::read(st, &lp, &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), new.len(), 1, |lp, recs, k| {
             let li = &st.listings[new[k]];
-            let rec = recs(&li.bbl).filter(|r| r.class == AssetClass::Land || !truthy(Some(r.bldgArea)))?;
+            let rec = recs(&li.bbl)?;
+            let bare = rec.class == AssetClass::Land || !truthy(Some(rec.bldgArea));
+            if !bare && (must_sell(li.distress, li.reason) || li.distress == Some(true) || li.receiverFor.is_some()) { return None; }
             let lot = m.and_then(|m| firmplans::lot_of(st, &rec, m));
-            let says = round(super::bidround::lot_opinion(st, lp, recs, &rec, li.ask.0, lot.as_ref()) / 1000.0) * 1000.0;
+            let heard = if bare { super::bidround::lot_opinion } else { super::bidround::building_opinion };
+            let says = round(heard(st, lp, recs, &rec, li.ask.0, lot.as_ref()) / 1000.0) * 1000.0;
             (says > li.ask.0).then_some(says)
         })
     };
@@ -1319,7 +1324,7 @@ pub fn refresh_listings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     list_rebalance(s, p);
     land_sales(s, p);
     let m = s.month.0;
-    price_new_lots(s, p, |l| l.listedM.0 == m);
+    price_new(s, p, |l| l.listedM.0 == m);
     super::orphans::tag_frames(s, p);
 }
 /// sim.ts refreshListings(…, opening = true): the tape with a past. The register's exits replayed for the months a
@@ -1337,7 +1342,7 @@ pub fn refresh_listings_opening(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     list_defaults(s, p);
     list_reviews_at(s, p, true);
     land_sales(s, p);
-    price_new_lots(s, p, |_| true);
+    price_new(s, p, |_| true);
 }
 
 #[cfg(test)]

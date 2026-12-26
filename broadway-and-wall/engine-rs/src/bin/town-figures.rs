@@ -16,7 +16,7 @@ struct Listed { listed: f64, term: f64, first: f64, last: f64, reserve: f64, rea
 
 #[cfg(feature = "typed-state")]
 fn main() {
-    use engine_rs::month::{appr::BUILT_CLASSES, dealview, flats, land, lots, value, with_held};
+    use engine_rs::month::{appr::BUILT_CLASSES, appraise, bidround, dealview, firmplans, flats, land, lots, value, with_held};
     use engine_rs::state::types::*;
     use engine_rs::state::JsNum;
     use std::collections::{BTreeMap, HashMap, HashSet};
@@ -46,6 +46,7 @@ fn main() {
     // loans already seen, and what each building was worth and earned a year ago
     let mut open: BTreeMap<String, Listed> = BTreeMap::new();
     let mut fates = std::fs::File::create(format!("{out}.listings")).unwrap();
+    let mut asks = std::io::BufWriter::new(std::fs::File::create(format!("{out}.asks")).unwrap());
     // every firm that closes (one line each in <out>.ends): why, its kind of money, its age, the most buildings it held
     let mut ends = std::fs::File::create(format!("{out}.ends")).unwrap();
     let mut most: HashMap<String, usize> = HashMap::new();
@@ -209,6 +210,31 @@ fn main() {
                     if !open.contains_key(&l.bbl) { *more.entry(format!("listed.{}", if forced { "forced" } else { l.reason.map_or("none", |r| r.as_str()) })).or_default() += 1.0; }
                     let o = open.entry(l.bbl.clone()).or_insert_with(|| Listed { listed: l.listedM.0, first: l.ask.0, cls: rec.class.as_str(), forced, firm: l.sellerId.is_some(), why: l.reason.map_or("", |r| r.as_str()), ..Default::default() });
                     (o.last, o.reserve, o.read, o.term) = (l.ask.0, v(l.reserve), v(l.read), l.expiresM.0 - l.listedM.0);
+                }
+                // what each building an owner chose to sell asks, beside its appraisal that month, and in its first month beside
+                // the best and the second best that the town's firms would pay and can (one line each in <out>.asks)
+                {
+                    let mk = land::market_of(&s.econ);
+                    let lp = value::LandPx::new(&s.econ, mk.as_ref());
+                    lots::with_parcels(|p| {
+                        let snap = std::cell::RefCell::new(lots::TownSnap::new(s, p));
+                        let recs = |b: &str| lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
+                        for l in &s.listings {
+                            if l.distress == Some(true) || l.receiverFor.is_some() || l.reason == Some(ListingReason::Maturity) || l.halfBuilt.is_some() { continue; }
+                            let Some(rec) = recs(&l.bbl).filter(|r| r.class != AssetClass::Land && r.bldgArea.0 > 0.0) else { continue };
+                            let ap = appraise::conveyed_value(s, &lp, &rec, false, None);
+                            let mut line = serde_json::json!({ "m": m, "bbl": l.bbl, "cls": rec.class.as_str(), "firm": l.sellerId.is_some(), "listed": l.listedM.0, "ask": l.ask.0, "ap": ap });
+                            if l.listedM.0 == m {
+                                let lot = mk.as_ref().and_then(|mk| firmplans::lot_of(s, &rec, mk));
+                                let li = bidround::RoundListing { bbl: l.bbl.clone(), ask: l.ask.0, floor: Some(0.0), ..Default::default() };
+                                let mut pays: Vec<f64> = bidround::bid_round(s, &lp, &recs, &rec, &li, lot.as_ref(), None).0.iter().map(|b| b.max.min(b.afford)).collect();
+                                pays.sort_by(|a, b| b.total_cmp(a));
+                                line["best"] = pays.first().copied().unwrap_or(0.0).into();
+                                line["next"] = pays.get(1).copied().unwrap_or(0.0).into();
+                            }
+                            writeln!(asks, "{line}").unwrap();
+                        }
+                    });
                 }
                 for (_, n) in s.negs.iter().flat_map(|x| &x.0) {
                     let Some(o) = open.get_mut(&n.bbl).filter(|o| n.via == NegotiationVia::Listing && n.t0.0 >= o.listed && n.buyer.get("k").is_some_and(|k| k == "firm")) else { continue };

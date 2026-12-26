@@ -62,15 +62,22 @@ function investors(x) {
 
 // A take-over closes the target at the price the raider paid its owners.
 {
-  const c = E.newGame(12007, parcels), raider = c.rivals.find((r) => !r.builderProf && r.bbls.length);
-  raider.capital = "opportunity_fund"; raider.mind = E.foundMind(c, raider);
-  raider.heldSince = {}; raider.cash = 400_000_000; raider.stressMs = 0;
+  // (whether any firm is worth more to a raider than its ask is that raider's view, so the street's firms take turns)
   let target = null, before;
-  for (let y = 0; y < 40 && !target; y++) {
-    c.month = 6 + 12 * y;
-    before = new Map(c.rivals.map((r) => [r.id, r.distributed ?? 0]));
-    E.tickRivalTakeovers(c, parcels);
-    target = c.rivals.find((r) => r.takenOverBy === raider.id);
+  search: for (const seed of [12007, 11, 73303]) {
+    const street = E.newGame(seed, parcels);
+    for (const x of street.rivals.filter((r) => !r.builderProf && r.bbls.length)) {
+      const c = structuredClone(street), raider = c.rivals.find((r) => r.id === x.id);
+      raider.capital = "opportunity_fund"; raider.mind = E.foundMind(c, raider);
+      raider.heldSince = {}; raider.cash = 400_000_000; raider.stressMs = 0;
+      for (let y = 0; y < 40; y++) {
+        c.month = 6 + 12 * y;
+        before = new Map(c.rivals.map((r) => [r.id, r.distributed ?? 0]));
+        E.tickRivalTakeovers(c, parcels);
+        target = c.rivals.find((r) => r.takenOverBy === raider.id) ?? null;
+        if (target) break search;
+      }
+    }
   }
   const paid = target && target.distributed - before.get(target.id), end = target?.record?.end;
   if (!(paid > 0)) fail("no firm was taken over: the price was not checked");

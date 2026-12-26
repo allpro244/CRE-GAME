@@ -116,6 +116,15 @@ Nobody playing. "Luck" is how often chance alone would do as much.
 | Closed in a year, 20 to 99 people | 2.9% | 2.4% | 4.2% | 5.6% |
 | Of those, out of money | 2.9% | 2.4% | 2.5% | About two thirds of closings |
 
+Once more on `main` of 2026-12-26 (after #2089), the 12 small towns played three times each on both sides, $1,000 apart:
+
+| | Main | With this | Luck | Main against itself |
+|---|---|---|---|---|
+| Renewals over new leases | 32% | 16% | under 1% | within 3% of itself |
+| Office space kept at a lease's end | 62% | 67% | 2% | within 2% |
+| Offices empty | 12.8% | 9.6% | under 1% | within 3% |
+| Office asking rent a foot | $59.3 | $56.9, down 4.0% | 2% | within 1% |
+
 Landlords' own loans did not move beyond luck: firms that failed (2.5 to 2.7 a year in small towns, 6.9 to 7.1 in Great City), loan tests failed and new loans. Nor did flats, shops, sheds, jobs or people.
 
 Free months: a new office tenant gets 4.5 to 4.9 and one that stays 0.7 to 1.0, about a fifth. In life a new one gets 8.9 (CBRE, 2024) and brokers put one that stays nearer half of that, a weak source. Not changed.
@@ -127,4 +136,4 @@ Free months: a new office tenant gets 4.5 to 4.9 and one that stays 0.7 to 1.0, 
 | It wants a better building, or is offered less elsewhere | It was | It compares real buildings. No source was found for how fast a company tires of a building, so nothing was added |
 | It runs out of money, or leaves town | It was | |
 
-Offices are still emptier in life by 4 to 5 points. What is left is not known.
+Offices are still emptier in life, by 3 to 5 points. What is left is not known.

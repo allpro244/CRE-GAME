@@ -144,12 +144,13 @@ impl Rents {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SaleFit { pub a: f64, pub b: f64, pub q: [f64; 3], pub q0: [f64; 3] }
 /// The numbers of a SaleFit, as they are laid out behind a lot's own (month/land.rs PRICE_STRIDE).
-pub const SALE_FIT: usize = 8;
+pub const SALE_FIT: usize = std::mem::size_of::<SaleFit>() / std::mem::size_of::<f64>();
 /// What sales are told apart by, but for the income approach: the going rate, the address, the feet that may be built and the lot's size.
-pub const LOT_X: usize = 4;
+pub type LotX = [f64; 4];
+pub const LOT_X: usize = std::mem::size_of::<LotX>() / std::mem::size_of::<f64>();
 impl SaleFit {
     /// None for a lot nothing may be built on: no lot that sold is like it.
-    pub fn lot_x(demand: f64, far: f64, lot_area: f64) -> Option<[f64; LOT_X]> {
+    pub fn lot_x(demand: f64, far: f64, lot_area: f64) -> Option<LotX> {
         (far > 0.0 && lot_area > 0.0).then(|| [1.0, demand / 100.0, crate::fmath::log(far), crate::fmath::log(lot_area / 5000.0)])
     }
     fn read(x: &[f64]) -> Option<SaleFit> {

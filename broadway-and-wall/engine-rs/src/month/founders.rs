@@ -39,6 +39,8 @@ pub fn public_openings(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let Some(mk) = super::land::market_of(&s.econ) else { return };
     let month = s.month.0;
     let ws: Vec<(String, f64)> = s.withdrawn.iter().flat_map(|w| &w.0).filter(|(_, x)| !(x.m.0 < month - 1.0)).map(|(b, x)| (b.clone(), x.ask.0)).collect();
+    let mut ws = ws;
+    if super::trial("C") { ws.extend(s.listings.iter().filter(|l| l.listedM.0 < month && l.halfBuilt.is_none()).map(|l| (l.bbl.clone(), l.ask.0))); }
     // each lot by itself, shared out (an opening noted is read by none of them), then noted in the list's order
     let st: &GameState = s;
     let snap = std::cell::RefCell::new(super::lots::TownSnap::new(st, p));

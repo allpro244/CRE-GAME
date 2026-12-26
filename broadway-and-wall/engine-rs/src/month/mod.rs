@@ -3125,3 +3125,9 @@ pub fn step_json(name: &str, text: &str) -> Result<String, String> {
     // what the step returned, after a \u{1} (which JSON never holds unescaped)
     Ok(match ret { Some(r) => format!("{out}\u{1}{r}"), None => out })
 }
+
+/// TRIAL ONLY, never merged: switches for measuring one change at a time.
+pub fn trial(k: &str) -> bool {
+    static ON: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ON.get_or_init(|| std::env::var("BW_TRIAL").unwrap_or_default()).contains(k)
+}

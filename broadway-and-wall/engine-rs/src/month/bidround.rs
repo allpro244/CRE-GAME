@@ -450,7 +450,8 @@ fn firm_land_bid(s: &GameState, lp: &value::LandPx, recs: Recs, i: usize, rec: &
     let lim = lim.unwrap();
     // the money it has for a building (affordable) and for its last price on this lot (firmdeals.rs walk_on_cheque): what its
     // investors have promised counts, and a fund's limits hold
-    let avail = room::equity_room(s, lp, recs, r, Some(&rec.bbl)) - room::build_keep(s, lp, recs, r, lim.plan.inputs.build.unwrap_or(0.0), &rec.bbl);
+    let have = if super::trial("B") { room::equity_room(s, lp, recs, r, Some(&rec.bbl)) } else { r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl)) + max(0.0, room::room_of(s, r)) - room::reserve_of(s, lp, recs, r) };
+    let avail = have - room::build_keep(s, lp, recs, r, lim.plan.inputs.build.unwrap_or(0.0), &rec.bbl);
     if !(avail > 0.0) { return None; }
     let want = over_floor(shaded_bid(mx, n), mx, floor);
     // on the loan the closing will write: a lot too cheap for one is bid for in cash

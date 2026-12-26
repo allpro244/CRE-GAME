@@ -17,8 +17,8 @@ Findings only, nothing in the engine was changed. Measured on commit `b2f7e2c`, 
 | 5 | Rates held low: buyers' yields keep falling after the ten-year rate has turned and gone far above, so prices run away | **Wrong way** | `hit 1 capital-rates-down300`: in yrs 8 to 10 the ten-year is 13.4 points higher, the office cap rate 8.8 lower | Yrs 8 to 10: ten-year +4.9 points, cap rates -3.8 to -6.2 (10 of 10), land 18 times. Great City +9.0, -2.3 to -4.0, land 10 times | #2060, in part |
 | 6 | Apartment rents do not follow inflation | **No reaction** | `hit 1 capital-rates-down300`: prices +116%, flats' rent -10% in yrs 8 to 10 | Prices +58%, flats' rent +6%, offices, shops and sheds +40 to +53%. Great City +82% and +13% | #2047 |
 | 7 | Apartment rents rise in a slump | **Wrong way** | `hit 7 capital-rates-up300`: unemployment +12 points and flats' rent +17% in yrs 4 and 5 | Yrs 8 to 10: unemployment +13 points, consumer prices -8%, flats' rent +12%. Great City +14 points, +7% | #2047 |
-| 8 | Dear money costs far too many jobs | **Too strong** | `hit 7 capital-rates-up300`: unemployment +8.3 points in yr 3 | Nation +8.9 points in yr 3. Lifted after 2 years it still reaches +8.3, then is gone by yr 6. Real: about 1.5 to 5 points for a 3 point rise | |
-| 9 | Work comes back within months after a big employer leaves, and no other jobs go with it | **Too fast** | `hit 2 demand-employers-3pct`: jobs -1.4% in yr 1, -0.2% in yr 2 | 3% of jobs leave. Jobs -2.6% at month 2, -1.1% at month 9, -0.8% in yr 2. Real: the loss is still growing 4 years on. Great City back in a year | |
+| 8 | Dear money costs far too many jobs | **Too strong** | `hit 7 capital-rates-up300`: unemployment +8.3 points in yr 3 | Nation +8.9 points in yr 3. Lifted after 2 years it still reaches +8.3, then is gone by yr 6. Real: about 1.5 to 5 points for a 3 point rise | See "Jobs", in part |
+| 9 | Work comes back within months after a big employer leaves, and no other jobs go with it | **Too fast** | `hit 2 demand-employers-3pct`: jobs -1.4% in yr 1, -0.2% in yr 2 | 3% of jobs leave. Jobs -2.6% at month 2, -1.1% at month 9, -0.8% in yr 2. Real: the loss is still growing 4 years on. Great City back in a year | See "Jobs" |
 | 10 | Newcomers stay out of work for years | **Too strong** | `hit 2 demand-arrivals-30`: unemployment +9.4 points in yr 2, +4.3 in yrs 8 to 10 | +9.1 points in yr 2, +4.4 in yrs 4 and 5. Real: no rise from a 7% jump in workers in Miami | #2047 |
 | 11 | Foreign money hardly reaches a Great City | **Too weak** | `HORIZON_M=120 node tools/shocks.mjs --size giant --seeds 3 --only capital-foreign-wave --out /tmp/gc`: no fund arrives in 3 years | Funds that came in 3 years: 4, 1 and 0. Small towns got theirs, and prices rose | |
 | 12 | Dearer building lowers what standing buildings are worth | **Wrong way** | `hit 1 cost-construction-up40`: offices -4.9, -17.9, -16.6% in yrs 1, 2, 3 | Offices -7, -11, -12%, flats -5.5, -5.7%. Great City offices -7%, flats -5% and back by yr 4 | #2060, in part: offices still lose |
@@ -70,6 +70,36 @@ All five were still there when run again on `f8a9c30`. "Before" is the run just 
 - **Buyers count on today's inflation for good** (fault 5). Counting only on the part the bond market expects to last damps a boom further, but it took 34% off Great City land in a normal market, so it is not in.
 
 **What moved in a town with no event.** Forced sales +24% in small towns and +55% in Great City with #2053, because buildings that stood unsold now sell. A fifth of sales are forced, which was too many before. New building -17 and -22% with it. Shops' yields up 0.2 to 0.4 points with #2060.
+
+## Jobs: what was wrong and what changed (faults 8 and 9)
+
+Both were run again on main with #2067 in it (`0d8fa5e`). Fault 9 had got worse: with people coming and going again, every job was back by the third year. Figures are ten small towns against the same towns left alone.
+
+| Fault | Before | After | Real |
+|---|---|---|---|
+| 8. The nation's unemployment, rates up 3 points for two years, yrs 1, 2, 3 | +1.1, +5.0, +8.3 points | +0.6, +3.0, +5.3 | 1.2 to 4.8 at the worst (4) |
+| 8. The town's | +0.2, +3.3, +7.6 | +0.2, +1.7, +4.9 | The same |
+| 8. The same rise held for ten years, yr 3, yrs 4 and 5 | +7.8, +12 | +5.1, +8.9 | Never tried in life |
+| 9. Jobs after employers with 3% of them leave, yrs 1, 2, 3 | -1.2, -0.4, +0.1% | -1.5, -1.1, -1.1% | Still falling in yr 4 (11) |
+| 9. The same, yrs 4 and 5, 6 and 7 | +0.2, +0.4% | -1.0, -0.7% | |
+| 9. People, yrs 4 and 5 | +0.3%, chance | -0.7% | Some leave |
+
+@@GIANT@@
+
+**Three causes**, the first two measured in sixty nations run alone:
+
+- **Lenders' caution was counted three times in what firms invest** (`spend_nation`). A slump widens the spread on a loan, slows what is lent, and was then taken off the capital firms want once more. Investment fell 29% in two years, against 9% in the Federal Reserve's model. With this and the next, 11%. Alone it takes the nation's worst from 8.5 to 5.2 points.
+- **Trade answered the dollar the month it moved** (`spend_nation`). It now takes the years it takes in life: exports 2.9, 5.7 and 7.1% lower after one, two and three years of a dollar 10% dearer (Gruber, McCallum and Vigfusson 2016). With both, output is 2.1 and 5.0% lower after one and two years. The Federal Reserve's own model gives 1.8 and 5.1% for the same three points (Reifschneider, Tetlow and Williams 1999, table 3).
+- **A trade won the same orders however few of its firms were left** (`tender_orders`). Those that stayed won a closed employer's customers back within a year. Its share of the bidders now goes with it, and new ones come as founders do.
+
+**Still wrong, and why:**
+
+- **The nation loses too many jobs for each point of output.** 0.8 points of unemployment for one of output, where the Federal Reserve's model has 0.4 (`OKUN`). Put right alone, no nation of the sixty saw unemployment rise 1.5 points in a year any more, because the shocks that start a slump are too small as well. The two have to change together.
+- **The first jobs back are too quick.** A trade advertises for every worker its floor holds, ordered or not. In one town the restaurants had orders for 3,170, employed 3,119 and looked for 990 more, and whoever is let go falls into those. Making a trade advertise only what its orders need was built and measured. Open jobs went from 6.5 to 5.1% (3.1% in life), but towns left alone ended with 5% fewer jobs (9 of 10), and it did little for a lost employer, so it is not in.
+
+**What moved in a town with no event** (ten small towns over ten years): unemployment 6.3 to 5.7% (down in 10), sales +12% (up in 8). Jobs +0.3 and people +1.1%, chance. Bankruptcies 13.8 to 11.8 a town, forced sales, late loans, prices, rents and building: chance. In a credit crunch 0.4 banks a town fail in yrs 2 and 3, was 0.1: could be chance.
+
+**Sources read:** [Reifschneider, Tetlow and Williams](https://www.federalreserve.gov/pubs/bulletin/1999/0199lead.pdf), [Gruber, McCallum and Vigfusson](https://www.federalreserve.gov/econresdata/notes/ifdp-notes/2016/the-dollar-in-the-us-international-transactions-model-20160208.html), [Bassett, Chosak, Driscoll and Zakrajsek](https://www.federalreserve.gov/pubs/feds/2012/201224/201224pap.pdf).
 
 ## Newcomers and flats: what was wrong and what changed (faults 4, 6, 7, 10 and 14)
 

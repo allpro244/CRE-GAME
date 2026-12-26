@@ -260,7 +260,13 @@ export function AlertModal() {
 }
 
 /** A card more than a year old is no longer news. */
-const stale = (g: GameState, a: AlertRow) => g.month - a.q > 12;
+const stale = (g: GameState, a: AlertRow) => g.month - a.q > 12 || bidsGone(g, a);
+/** Bids on a building sold or taken off the market since: the card offered to review bids there were none of. */
+function bidsGone(g: GameState, a: AlertRow): boolean {
+  const { parcels } = useStore.getState();
+  if (a.kind !== "sale" || a.tone !== "good" || !parcels || !/ at /.test(a.title)) return false;
+  return !Object.values(g.holdings).some((h) => h.sale && a.title.endsWith(` at ${parcels[h.bbl]?.address}`));
+}
 type AlertRow = NonNullable<NonNullable<ReturnType<typeof useStore.getState>["game"]>["alerts"]>[number];
 /** Does this card stay on screen? A swan always; anything else unless the cards are off, its kind is muted, or it does not take the screen. */
 /** Cards no setting silences: a swan, and the central bank moving (owner, Oct 2026). */
@@ -321,7 +327,8 @@ function AlertBody() {
   // interruption and not the event — which is the condition the paragraph
   // above sets for a card being safe to turn off.
   if (!a || game.gameOver) return null;
-  const bad = a.tone !== "good";
+  // (a new central bank chair is news, whichever way it leans: no red screen)
+  const bad = a.tone !== "good" && a.kind !== "fed";
   const KICKER: Record<string, [string, string]> = {
     // [what a bad one is called, what a good one is called]
     swan: ["Market shock", "Market event"],
@@ -389,7 +396,7 @@ function AlertBody() {
         ) : (
           <>
             <div className="alert-body">{a.body}</div>
-            {a.detail && <div className="alert-detail">{a.detail}</div>}
+            {a.detail && !a.body.includes(a.detail) && <div className="alert-detail">{a.detail}</div>}
           </>
         )}
         {foot && <div className="alert-foot">{foot}</div>}
@@ -981,7 +988,7 @@ export function GameOverPage() {
   const n = game.exits.length;
   // What was lost and what is owed. The engine's cause stands in when the lenders took nothing.
   const lost = taken > 0
-    ? `Lenders took ${taken === n ? (n === 1 ? "your only building" : `all ${n} buildings`) : `${taken} of your buildings`}.${finalNw < 0 ? ` You still owe ${usd(-finalNw)}.` : ""}`
+    ? `${game.exits.every((e) => !e.forced || e.takenBy === "creditors") ? "Creditors" : "Lenders and creditors"} took ${taken === n ? (n === 1 ? "your only building" : `all ${n} buildings`) : `${taken} of your buildings`}.${finalNw < 0 ? ` You still owe ${usd(-finalNw)}.` : ""}`
     : over.cause;
   const miles = Object.keys(game.milestones ?? {}).length;
   // WHERE THE FIRM FINISHED, AND ITS BEST YEAR. The card listed the firm's
@@ -1089,7 +1096,7 @@ function PostMortem() {
             const sales = forced.map((e) => {
               const j = events.findIndex((x, i) => !used.has(i) && x.m === e.soldM && x.address === e.address);
               if (j >= 0) used.add(j);
-              return { m: e.soldM, k: `f${e.bbl}${e.soldM}`, at: placeName(e.address, e.bbl), what: j >= 0 ? what(events[j]) : "Forced sale", price: usd(e.price), basis: usd(e.basis), short: j >= 0 ? events[j].amount : 0 };
+              return { m: e.soldM, k: `f${e.bbl}${e.soldM}`, at: placeName(e.address, e.bbl), what: e.takenBy === "creditors" ? "Taken by creditors" : j >= 0 ? what(events[j]) : "Forced sale", price: usd(e.price), basis: usd(e.basis), short: j >= 0 ? events[j].amount : 0 };
             });
             return [...sales, ...events.flatMap((e, i) => used.has(i) ? [] : [{ m: e.m, k: `s${i}`, at: e.address, what: what(e), price: "", basis: "", short: e.amount }])];
           })().sort((a, b) => a.m - b.m).map((r) => (

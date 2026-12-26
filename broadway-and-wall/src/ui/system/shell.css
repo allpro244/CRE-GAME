@@ -343,7 +343,7 @@ text-transform: none;
   margin: -20px -32px 20px;
   padding: 8px 32px;
   gap: 4px;
-  background: color-mix(in srgb, var(--surface-1) 94%, transparent);
+  background: var(--surface-1);
   border-bottom: 1px solid var(--border);
   box-shadow: none;
 }

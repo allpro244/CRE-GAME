@@ -8,7 +8,7 @@ import type { GameState } from "@/shared/engineTypes";
 import { Facts, type Fact } from "@/ui/Facts";
 import { ownerOf } from "@/ui/kit/Owner";
 import { placeName } from "@/ui/placeName";
-import { capFirst, endStop, usd } from "@/ui/format";
+import { capFirst, endStop, usd, usdSigned } from "@/ui/format";
 
 /**
  * THE PLAYER'S MONEY, SAID IN TIME (state/moneyCards.ts finds them). Not on the Offer cards switch, as the lender's
@@ -68,11 +68,14 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     acts = [["Pay down or refinance", () => open("money")], ["Turn off automatic paydown", () => { done(); st.setAutoCure(false); }]];
   } else if (c.kind === "taken") {
     const one = c.lost.length === 1 ? c.lost[0] : null, creditors = c.by === "creditors";
+    const gap = one && creditors ? one.price - one.owed - c.cash : 0;
     title = `${creditors ? "Taken by your creditors" : "Foreclosed"}, ${one ? one.address : `${c.lost.length} buildings`}`;
     if (!creditors) kicker = `${c.by}, ${kicker}`;
     sub = creditors ? "Your cash was below zero for 6 months or more." : "The loan was in default and was not paid off before the auction.";
     rows = [
       ...(one ? [["Sold at", usd(one.price)] as Fact, one.owed > 0 && (["Loans on it", usd(one.owed)] as Fact)] : c.lost.map((x): Fact => [x.address, usd(x.price)])),
+      // (what the sale cost, or the card's own figures do not add up: $4.50M less $1.58M was $2.44M)
+      one && gap >= 1000 && ["Tax and selling costs", usdSigned(-gap)],
       c.cash < 0 ? ["Cost to you", usd(-c.cash), "neg"] : ["Left to you", c.cash > 0 ? usd(c.cash) : "None"],
       ["Cash", usd(game.cash), game.cash < 0 ? "neg" : ""],
     ];

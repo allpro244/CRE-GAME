@@ -106,16 +106,14 @@ fn bank_step(gap: f64, restoring: bool, pressured: bool, u_rise6: f64) -> f64 {
     step
 }
 
-/// The inflation the bond market expects to last, a share a year: the central bank's target as far as it is believed, and
-/// what people expect of prices now for the rest.
-pub fn lasting_inflation(n: &EconNat) -> f64 { let cred = n.credibility.0; cred * o(n.inflTarget, 0.02) + (1.0 - cred) * n.inflExp.0 }
-
 /// expectedPolicyAvg (market.ts): the policy rate the bond market expects over the index's life.
 fn expected_policy_avg(n: &EconNat, want: f64, restoring: bool, month: f64) -> f64 {
     let policy = n.policy.0;
     let dev0 = match n.ruleShadow { Some(r) => policy - r.0, None => 0.0 };
     let mut dev_decay = 1.0;
-    let long_run = 100.0 * (n.neutralReal.0 + lasting_inflation(n)) + o(n.endShift, 0.0);
+    let tgt = o(n.inflTarget, 0.02);
+    let cred = n.credibility.0;
+    let long_run = 100.0 * (n.neutralReal.0 + cred * tgt + (1.0 - cred) * n.inflExp.0) + o(n.endShift, 0.0);
     let gap0 = want - long_run;
     let (mut p, mut sum, mut decay) = (policy, 0.0, 1.0);
     let pressure = o(n.pressureM, 0.0);
@@ -541,7 +539,9 @@ fn nation_month(s: &mut GameState, n: &mut EconNat) {
     let tp = n.termPrem.unwrap().0;
     n.termPrem = some(tp + 0.10 * (prem_base - tp) + rrange(s, -0.30, 0.30));
     {
-        let model_lr = 100.0 * (n.neutralReal.0 + lasting_inflation(n));
+        let cr = n.credibility.0;
+        let tg = o(n.inflTarget, 0.02);
+        let model_lr = 100.0 * (n.neutralReal.0 + cr * tg + (1.0 - cr) * n.inflExp.0);
         n.endShift = some(o(n.endShift, 0.0) + (n.policy.0 - model_lr - o(n.endShift, 0.0)) / 144.0);
     }
     let path = expected_policy_avg(n, want, restore > 0.0, s.month.0);

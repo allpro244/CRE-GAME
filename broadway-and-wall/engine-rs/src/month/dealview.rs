@@ -570,19 +570,11 @@ pub fn jobs_outlook(e: &Econ) -> f64 {
 pub fn class_growth(e: &Econ, k: &str) -> f64 {
     e.growthExp.as_ref().and_then(|g| g.get(k)).map_or(0.0, |v| if v.0.is_nan() { 0.0 } else { v.0 }) + jobs_outlook(e)
 }
-/// market.ts underwrittenGrowthPct: the contract bump and the inflation over it that is expected to last. Its rents are
-/// for good, so it is the inflation in the rate they are discounted at: the bond market's (nation.rs lasting_inflation).
-/// With today's in its place, a price rise the ten-year shrugged off was built into rents for ever, and yields went on
-/// falling while the ten-year climbed. In early 1980 prices were rising 10.6% a year, and the part that would last is put at 7.7%
-/// (the Fed's own reading, figure 1).
-/// https://federalreserve.gov/econres/notes/feds-notes/underlying-inflation-its-measurement-and-significance-accessible-20200918.htm
+/// market.ts underwrittenGrowthPct: the contract bump and expected inflation over it.
 pub fn underwritten_growth_pct(e: &Econ) -> f64 {
-    let infl = e.nat.as_ref().map_or(0.02, super::nation::lasting_inflation);
+    let infl = e.nat.as_ref().map_or(0.02, |n| n.inflExp.0);
     T::CONTRACT_BUMP_PCT + max(0.0, infl - 0.02) * 100.0
 }
-/// The inflation expected now past what is expected to last, a share a year: it lifts the next rents and fades as the rest
-/// of the outlook does.
-pub fn passing_inflation(e: &Econ) -> f64 { e.nat.as_ref().map_or(0.0, |n| n.inflExp.0 - super::nation::lasting_inflation(n)) }
 /// BUILDING HOLDS RENTS TO WHAT PAYS FOR IT. How far this class's rents can still rise before its best site pays a builder
 /// (devfeas.rs siteHurdle), in logs; nothing where one pays; and where the best pays more than the best here has paid over
 /// the last ten years, the share rents have to fall as the new buildings come. Real rents go back to the rent that pays for a
@@ -654,7 +646,6 @@ fn value_as(e: &Econ, v: &DealView, b: &Bidder, rent_sig: Option<&dyn Fn(&str) -
     if let Some(room) = room_to_build(e, v.k) {
         gr = min(gr, if room > 0.0 { y0 * (1.0 - crate::fmath::exp(-room)) } else { y0 / (y0 + T::GROWTH_DECAY) * T::GROWTH_DECAY * room });
     }
-    gr += y0 / (y0 + T::GROWTH_DECAY) * passing_inflation(e);
     let g = g_base + gr;
     let load = v.tau + v.prod / 100.0 + v.loc_prem / 100.0;
     let x = v.stab_pre - v.lease_cap - v.cx;

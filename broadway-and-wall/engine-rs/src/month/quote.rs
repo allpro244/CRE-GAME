@@ -66,8 +66,7 @@ pub fn window_open(s: &GameState, p: &Product) -> bool {
 #[derive(Clone, Copy)]
 pub struct RiskV { pub sigma: f64, pub mu: f64 }
 fn asset_vol(index_vol: f64) -> f64 { (index_vol * index_vol + T::IDIO_VOL * T::IDIO_VOL).sqrt() }
-/// The growth a lender counts on in any building: the inflation expected to last as long as its loan.
-fn infl_of(s: &GameState) -> f64 { log(1.0 + s.econ.nat.as_ref().map_or(0.02, super::nation::lasting_inflation)) }
+fn infl_of(s: &GameState) -> f64 { log(1.0 + s.econ.nat.as_ref().map_or(0.02, |n| n.inflExp.0)) }
 /// The land index's yearly growth over these months: how many readings, their mean and their spread. Every quote asks, and
 /// the index moves once a month: the last answer is kept with the index it was read from.
 fn land_growth(h: &[crate::state::types::EconHistoryPoint]) -> (f64, f64, f64) {

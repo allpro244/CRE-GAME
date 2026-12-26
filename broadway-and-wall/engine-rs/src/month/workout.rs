@@ -226,5 +226,5 @@ pub fn held_growth(s: &GameState, r: &Rival, rec: &ParcelRecord, yield_now: f64)
     let k = rec.class.as_str();
     let m = mind::mind_of(s, r);
     let y0 = max(0.01, yield_now);
-    g_base + (y0 / (y0 + T::GROWTH_DECAY)) * (growth_belief(s, r, &m, k, dealview::loc_risk_premium(&s.econ, rec, k).1) + dealview::passing_inflation(&s.econ))
+    g_base + (y0 / (y0 + T::GROWTH_DECAY)) * growth_belief(s, r, &m, k, dealview::loc_risk_premium(&s.econ, rec, k).1)
 }

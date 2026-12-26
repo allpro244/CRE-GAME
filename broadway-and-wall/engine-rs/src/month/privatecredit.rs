@@ -118,30 +118,28 @@ pub fn tick_private_credit(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
     let sleeve = private_sleeve_capacity(s, dv, p, snap);
     if sleeve < 250_000.0 { return; }
     struct Cand { ri: usize, bbl: String, as_is: f64, face: f64, why: String }
-    let mut cands: Vec<Cand> = Vec::new();
-    for ri in 0..s.rivals.len() {
-        if s.rivals[ri].failedM.is_some() { continue; }
-        let bbls = s.rivals[ri].bbls.clone();
-        for bbl in &bbls {
-            if deed_already_liens(s, bbl) { continue; }
-            let rid = s.rivals[ri].id.clone();
-            if s.privateAsks.as_ref().unwrap().iter().any(|a| a.bbl == *bbl || a.rivalId == rid) { continue; }
-            if s.privateQuoteCool.as_ref().and_then(|c| c.get(&ask_cool_key(&rid))).map_or(-1.0, |v| v.0) > month { continue; }
-            let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { continue };
-            if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { continue; }
-            let r = &s.rivals[ri];
-            let ca = networth::collateral_as_is(&rec, &s.econ, r.occ.map_or(0.7, |v| v.0));
-            let as_is = round(if ca != 0.0 && !ca.is_nan() { ca } else {
-                let m = land::market_of(&s.econ);
-                let lp = LandPx::new(&s.econ, m.as_ref());
-                val::asset_value(&lp, &rec, &s.econ, mark::asset_grade(s, r, &rec), None)
-            });
-            if as_is < 400_000.0 { continue; }
-            let Some((face, why)) = rival_needs_private(s, r, as_is) else { continue };
-            if face > sleeve { continue; }
-            cands.push(Cand { ri, bbl: bbl.clone(), as_is, face, why });
-        }
-    }
+    // every building of a firm that may ask, appraised on the state as it stands: shared out, and taken in the firms' order
+    let cands: Vec<Cand> = {
+        let st: &GameState = s;
+        let asks = st.privateAsks.as_deref().unwrap_or(&[]);
+        let may = |r: &Rival| r.failedM.is_none() && !asks.iter().any(|a| a.rivalId == r.id) && !(st.privateQuoteCool.as_ref().and_then(|c| c.get(&ask_cool_key(&r.id))).map_or(-1.0, |v| v.0) > month);
+        let deeds: Vec<(usize, &String)> = st.rivals.iter().enumerate().filter(|(_, r)| may(r)).flat_map(|(ri, r)| r.bbls.iter().map(move |b| (ri, b))).collect();
+        let m = land::market_kept(&st.econ);
+        let snap = std::cell::RefCell::new(&mut *snap);
+        super::lanes::read(st, &LandPx::new(&st.econ, m.as_deref()), &|b: &str| lots::resolve_rec(p, st, &mut snap.borrow_mut(), b), deeds.len(), 8, |lp, recs, k| {
+            let (ri, bbl) = deeds[k];
+            if deed_already_liens(st, bbl) || asks.iter().any(|a| a.bbl == *bbl) { return None; }
+            let rec = recs(bbl)?;
+            if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return None; }
+            let r = &st.rivals[ri];
+            let ca = networth::collateral_as_is_at(lp, &rec, &st.econ, r.occ.map_or(0.7, |v| v.0));
+            let as_is = round(if ca != 0.0 && !ca.is_nan() { ca } else { val::asset_value(lp, &rec, &st.econ, mark::asset_grade(st, r, &rec), None) });
+            if as_is < 400_000.0 { return None; }
+            let (face, why) = rival_needs_private(st, r, as_is)?;
+            if face > sleeve { return None; }
+            Some(Cand { ri, bbl: bbl.clone(), as_is, face, why })
+        }).into_iter().flatten().collect()
+    };
     if cands.is_empty() { return; }
     let k = (draw(s, "econ") * cands.len() as f64).floor() as usize;
     let pick = &cands[k];

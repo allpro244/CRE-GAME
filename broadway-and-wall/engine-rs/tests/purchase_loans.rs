@@ -105,7 +105,7 @@ fn a_firm_bids_on_a_small_lot_with_the_cash_it_will_pay() {
         let hand = |s: &GameState, i: usize, rec: &ParcelRecord| Town::new(s, &p).read(s, |lp, recs, lot_for| {
             let r = &s.rivals[i];
             let plan = firmplans::firm_limit(s, lp, recs, r, rec, None, &firmplans::PlanOpts::default(), lot_for(rec).as_ref());
-            r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl)) + room::room_of(s, r).max(0.0) - room::reserve_of(s, lp, recs, r)
+            room::equity_room(s, lp, recs, r, Some(&rec.bbl))
                 - room::build_keep(s, lp, recs, r, plan.and_then(|l| l.plan.inputs.build).unwrap_or(0.0), &rec.bbl)
         });
         let bids = |s: &GameState, rec: &ParcelRecord| {
@@ -132,11 +132,43 @@ fn a_firm_bids_on_a_small_lot_with_the_cash_it_will_pay() {
     .unwrap();
 }
 
+/// What its investors have promised a firm buys it a lot as it buys it a building: a bid on a lot left it out until
+/// 2026-12-26, where its own last price for the same lot counted it (firmdeals.rs walk_on_cheque).
+#[cfg_attr(test, test)]
+fn a_firm_bids_on_a_lot_with_the_money_it_can_call() {
+    let p = town();
+    with_held(|s| {
+        let lots: Vec<ParcelRecord> = p.0.iter().filter(|(b, _)| !taken(s, b)).filter_map(|(b, _)| lots::resolve_rec_only(&p, s, b))
+            .filter(|r| r.class == AssetClass::Land && r.lotArea.0 > 0.0).take(30).collect();
+        let afford = |s: &GameState, rec: &ParcelRecord, i: usize| {
+            let li = bidround::RoundListing { bbl: rec.bbl.clone(), ask: 100_000.0, floor: Some(1.0), ..Default::default() };
+            Town::new(s, &p).read(s, |lp, recs, lot_for| bidround::land_bid_round(s, lp, recs, rec, &li, lot_for(rec).as_ref(), None).0).into_iter().find(|b| b.r == i).map(|b| b.afford)
+        };
+        let (mut read, mut left_out) = (0, Vec::new());
+        for rec in &lots {
+            for i in 0..s.rivals.len() {
+                let mut called = s.clone();
+                called.rivals[i].uncalled = Some(JsNum(called.rivals[i].uncalled.map_or(0.0, |v| v.0) + 20e6));
+                if engine_rs::month::fundlimits::firm_size(&called.rivals[i]).is_some() || !(room::deal_callable(&called, &called.rivals[i]) > room::deal_callable(s, &s.rivals[i])) { continue; }
+                let (Some(was), Some(now)) = (afford(s, rec, i), afford(&called, rec, i)) else { continue };
+                read += 1;
+                if !(now > was + 10e6) { left_out.push(format!("{} could pay {was:.0} for {} and {now:.0} with $20M more to call", s.rivals[i].name, rec.bbl)); }
+            }
+            if read >= 10 { break; }
+        }
+        assert!(read >= 3, "only {read} firms bid on a lot with money to call");
+        assert!(left_out.is_empty(), "{left_out:#?}");
+        Ok(())
+    })
+    .unwrap();
+}
+
 #[cfg(not(test))]
 fn main() {
     a_firm_closes_without_a_loan_too_small_to_write();
     a_firm_holds_the_whole_price_of_a_bid_it_will_pay_in_cash();
     a_firm_bids_on_a_small_lot_with_the_cash_it_will_pay();
+    a_firm_bids_on_a_lot_with_the_money_it_can_call();
 }
 
 /// A lender that writes nothing names its own reason: the money it has left, not the building's income.

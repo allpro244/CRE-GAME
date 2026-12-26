@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "a3855f54d3ee6349",
+  "fnv": "6e7b1dff64a30cad",
   "month": 1,
   "cash": 2505701,
-  "why": "#2090: empty space waits as long as the town's does, each use on its own clock"
+  "why": "#2100: a building taken back is always somebody's to sell; only the reasons behind layoffs and industries are worded otherwise here"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "9b7ab913cc368289",
+  "fnv": "4fd7195bdce260d1",
   "month": 13,
   "cash": 1856760.0229242186,
-  "why": "#2090: empty space waits as long as the town's does, each use on its own clock"
+  "why": "#2100: a building taken back is always somebody's to sell; only the reasons behind layoffs and industries are worded otherwise here"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "676989eb550d758a",
+  "fnv": "8d58548bdcf2c789",
   "month": 61,
   "cash": 1978057.791790948,
-  "why": "#2090: empty space waits as long as the town's does, each use on its own clock"
+  "why": "#2100: a building taken back is always somebody's to sell; only the reasons behind layoffs and industries are worded otherwise here"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "49f34e13c979bb66",
+  "fnv": "c2361e0cbd75c740",
   "month": 121,
   "cash": 988516.0922673465,
-  "why": "#2090: empty space waits as long as the town's does, each use on its own clock"
+  "why": "#2100: a building taken back is always somebody's to sell; only the reasons behind layoffs and industries are worded otherwise here"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "9ad108ccc274d88b",
+  "fnv": "5cddc4b4edd730ab",
   "month": 240,
   "cash": 137928.31485997874,
-  "why": "#2090: empty space waits as long as the town's does, each use on its own clock"
+  "why": "#2100: a building taken back is always somebody's to sell; only the reasons behind layoffs and industries are worded otherwise here"
  }
 }

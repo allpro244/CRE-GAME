@@ -586,7 +586,7 @@ pub fn passing_inflation(e: &Econ) -> f64 { e.nat.as_ref().map_or(0.0, |n| n.inf
 /// (devfeas.rs siteHurdle), in logs. Below nothing where one pays already: the share rents have to fall as the new
 /// buildings come. Real rents go back to the rent that pays for a building, from over it as from under: the gap is in the
 /// rent equations for London and Sydney (Hendershott, MacGregor and Tse 2001, tables 1 and 2), and British investors
-/// price it in (Hendershott and MacGregor, NBER 9894). A buyer here only stopped counting on a rise once building paid: with
+/// price it in (Hendershott and MacGregor, NBER 9894; it finds American and Australian ones slower to). A buyer here only stopped counting on a rise once building paid: with
 /// money held cheap for ten years its best site paid five times over, and it still counted on today's rents for good.
 /// https://inspen.gov.my/images/INSPEN/Publication2025/JPVS%20Book/JVPS%20VOL.%204/Estimating%20the%20Rental%20Adjustment%20Process.pdf
 /// https://ideas.repec.org/p/nbr/nberwo/9894.html

@@ -138,3 +138,37 @@ fn a_lender_comes_down_to_what_a_buyer_will_pay() {
         assert!(seen >= 3, "only {seen} with a buyer");
     });
 }
+
+/// Once a class's best site pays a builder, buyers count on its rents falling back; while none does, on room to rise. Dearer
+/// building therefore supports what stands.
+#[test]
+fn rents_are_held_to_what_pays_for_a_new_building() {
+    use engine_rs::month::mind;
+    use engine_rs::state::JsMap;
+    let mut s = town();
+    let with = |s: &mut GameState, h: f64| -> Vec<f64> {
+        let mut m = JsMap::new();
+        for k in ["office", "retail", "industrial", "multifamily"] { m.set(k, JsNum(h)); }
+        s.econ.siteHurdle = Some(m);
+        s.rivals.iter().filter(|r| r.failedM.is_none()).map(|r| engine_rs::month::workout::growth_belief(s, r, &mind::mind_of(s, r), "retail", 0.0)).collect()
+    };
+    let (none, even, pays, floods) = (with(&mut s, 0.5), with(&mut s, 1.0), with(&mut s, 1.5), with(&mut s, 1e9));
+    assert!(even.iter().all(|g| *g <= 0.0), "nobody counts on a rise a new building would take away");
+    assert!(pays.iter().all(|g| *g < -0.1), "a site that pays half as much again brings rents down: {pays:?}");
+    assert!(floods.iter().all(|g| *g > -0.6), "rents cannot lose more than all of themselves: {floods:?}");
+    assert!(none.iter().zip(&even).all(|(a, b)| a >= b) && even.iter().zip(&pays).all(|(a, b)| a > b));
+}
+
+/// Rents are counted on to rise for good with the inflation the bond market expects to last, and not with today's.
+#[test]
+fn a_passing_price_rise_is_not_built_into_rents_for_good() {
+    let mut e = town().econ;
+    let was = dealview::underwritten_growth_pct(&e);
+    let n = e.nat.as_mut().unwrap();
+    (n.credibility, n.inflExp) = (JsNum(1.0), JsNum(0.06));
+    let trusted = dealview::underwritten_growth_pct(&e);
+    assert!((trusted - was).abs() < 1.0 && (dealview::passing_inflation(&e) - 0.04).abs() < 0.005, "{was} to {trusted}");
+    e.nat.as_mut().unwrap().credibility = JsNum(0.0);
+    assert!((dealview::underwritten_growth_pct(&e) - trusted - 4.0).abs() < 0.5, "a central bank nobody believes: all of it lasts");
+    assert!(dealview::passing_inflation(&e).abs() < 1e-12);
+}

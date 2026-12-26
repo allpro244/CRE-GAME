@@ -177,3 +177,37 @@ fn an_owner_that_owes_keeps_cash_for_its_loan() {
     let bare = [CfadsDeed { v: 5e5, noi: -1e4, dirt: true, up: None }];
     assert!(holder_cfads(&s, &bare, 3e4, 0.0).2 > 3e4, "a bare lot: the year's interest and its taxes");
 }
+
+/// Owners who need not sell go by the market of a year ago, on the way down and on the way up.
+#[test]
+fn owners_go_by_last_years_market() {
+    for k in [1.25, 0.8] {
+        let mut e = town().econ;
+        for _ in 0..120 { dealview::tick_owners(&mut e); }
+        let calm = dealview::owners_late(&e, "retail");
+        assert!((calm - 1.0).abs() < 0.05, "in a year like the last they ask what the market pays: {calm}");
+        let cap = e.capRate.get("retail").unwrap().0;
+        e.capRate.set("retail", JsNum(cap * k));
+        let first = dealview::owners_late(&e, "retail") / calm;
+        assert!((first - k).abs() < 1e-9, "the month prices move, theirs do not: {first}");
+        for _ in 0..12 { dealview::tick_owners(&mut e); }
+        let year = (dealview::owners_late(&e, "retail") / calm).ln() / k.ln();
+        for _ in 0..36 { dealview::tick_owners(&mut e); }
+        let four = (dealview::owners_late(&e, "retail") / calm).ln() / k.ln();
+        assert!((0.3..0.4).contains(&year) && four < 0.05, "{year:.2} of it left after a year, {four:.2} after four");
+    }
+}
+
+/// An owner counts on time from its own lender where that lender would give it on the day, and only there.
+#[test]
+fn an_owner_counts_on_its_lenders_time() {
+    use engine_rs::month::workout::{counts_on_time, ext_due};
+    let s = town();
+    let bank = s.lenders.as_ref().unwrap().iter().find(|l| l.kind.as_str() == "bank" && l.failedM.is_none()).unwrap().name.clone();
+    let down = ext_due(&s, &bank, 1e6).2;
+    let ask = |noi: f64, n: f64, money: f64| counts_on_time(&s, &bank, 50.0, noi, 1e6, 7.0, Some(JsNum(n)), money);
+    assert!(ask(70_000.0, 0.0, down) && ask(90_000.0, 1.0, down + 1.0));
+    assert!(!ask(69_000.0, 0.0, down), "the building does not cover its interest");
+    assert!(!ask(90_000.0, 2.0, 1e6), "it has had all the time a lender gives");
+    assert!(down == 0.0 || !ask(90_000.0, 0.0, down - 1.0), "it has not the money to pay the loan down");
+}

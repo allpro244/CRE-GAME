@@ -54,6 +54,20 @@ impl<'a> LandPx<'a> {
         self.memo.borrow_mut().insert(key, p);
         Some(p)
     }
+    /// landPsfNow, and what a builder could pay a foot, off one read.
+    pub(super) fn psf_and_builder(&self, rec: &ParcelRecord) -> (f64, f64) {
+        let Some((cx, b)) = self.cx.as_ref().and_then(|cx| Some((cx, land::rec_buf(rec, self.e)?))) else { return (f64::NAN, 0.0) };
+        let r = crate::land::land_read_whole(&crate::land::market::Rec::read(&b), cx);
+        (r.psf, max(0.0, r.builder))
+    }
+    /// What a builder would pay for the site under a building, cleared: as it has been kept over the past year
+    /// (apprmonth.rs tick_land_kept), or at today's rents and costs for a lot nothing is kept of yet.
+    pub fn site(&self, rec: &ParcelRecord) -> f64 {
+        match rec.siteKept.filter(|k| k.1 == rec.lotArea) {
+            Some(k) => rec.lotArea.0 * k.0.0 * self.e.cpi.map_or(1.0, |v| v.0),
+            None => self.builder(&super::appraise::bare_lot(rec)),
+        }
+    }
     /// What a builder could pay for the lot at today's rents and costs, after its profit (LandRead.builder); 0 where none could.
     pub fn builder(&self, rec: &ParcelRecord) -> f64 {
         let Some((cx, b)) = self.cx.as_ref().and_then(|cx| Some((cx, land::rec_buf(rec, self.e)?))) else { return 0.0 };
@@ -223,7 +237,7 @@ pub fn land_floor_over(lp: &LandPx, rec: &ParcelRecord, e: &Econ, w: f64, cleari
     let land = lp.value(rec);
     let floor = max(0.0, land - (1.0 - w) * to_clear);
     if !stands || !(floor > max(0.0, worth)) { return floor; }
-    max(0.0, min(land, lp.builder(&super::appraise::bare_lot(rec))) - (1.0 - w) * to_clear)
+    max(0.0, min(land, lp.site(rec)) - (1.0 - w) * to_clear)
 }
 
 /// leasing.ts EXCLUSIVE_FEE: a leasing exclusive's share of the aggregate face rent.

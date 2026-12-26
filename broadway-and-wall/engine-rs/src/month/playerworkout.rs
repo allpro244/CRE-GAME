@@ -345,7 +345,7 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
             }
             refresh_cure_amount(s, dv, p, snap, bbl);
             let cure = wk(s, bbl).unwrap().cure.0;
-            news(s, NewsItemKind::Warn, format!("The loan at {addr} matured with {lender}'s default file still open. {} is owed. Paying interest buys at most 1 year.", money(cure)));
+            news(s, NewsItemKind::Warn, format!("The loan at {addr} matured with {} default file still open. {} is owed. Paying interest buys at most 1 year.", super::takeprivate::poss(&lender), money(cure)));
         }
         if wk(s, bbl).unwrap().cause == WorkoutCause::Covenant && !ln(s).sweep {
             drop_file(s, bbl);
@@ -426,7 +426,7 @@ pub fn tick_workouts(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
                 if w.cause == WorkoutCause::Covenant && six {
                     news(s, NewsItemKind::Warn, format!("{lender} still requires a paydown on the loan at {addr} ({}). No foreclosure while payments are current. The cash sweep stays on until the covenants are met.", money(w.cure.0)));
                 } else if w.cause == WorkoutCause::Balloon && six {
-                    news(s, NewsItemKind::Warn, format!("{lender}'s loan at {addr} is past maturity. No foreclosure yet while interest is current. Refinance, sell or repay."));
+                    news(s, NewsItemKind::Warn, format!("{} loan at {addr} is past maturity. No foreclosure yet while interest is current. Refinance, sell or repay.", super::takeprivate::poss(&lender)));
                 }
                 continue;
             }

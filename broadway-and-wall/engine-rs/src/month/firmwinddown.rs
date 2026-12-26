@@ -70,7 +70,7 @@ fn list_wind_down_package(s: &mut GameState, p: &P, m: &Option<std::sync::Arc<Ma
     s.nextPortfolioId = Some(JsNum(next));
     let name = s.rivals[i].name.clone();
     let n = crate::fmt::number_to_string(take.len() as f64);
-    let reason = if called { format!("{name}'s investors have called their money home, and it is selling {n} buildings as one package.") }
+    let reason = if called { format!("{} investors have called their money home, and it is selling {n} buildings as one package.", super::takeprivate::poss(&name)) }
         else { format!("{name} is winding the fund down and selling {n} buildings as one package.") };
     let mut pf: PortfolioListing = serde_json::from_value(serde_json::json!({
         "id": format!("pf{}", crate::fmt::number_to_string(next)), "bbls": take, "ask": 0, "gross": 0, "listedM": 0, "expiresM": 0, "cuts": 0,

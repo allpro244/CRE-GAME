@@ -135,7 +135,7 @@ pub(crate) fn ensure_negs(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut
             openedM: JsNum(opened), t0: JsNum(opened), T: JsNum(max(month, li.expiresM.0 - 1.0)),
             clock: match li.clock { Some(c) => NegotiationClock::from_js(c.as_str()).unwrap(), None => NegotiationClock::Listing },
             A0: JsNum(max(li.ask.0, t.theirPrice.0)), offers, state: NegotiationState::Open, why: None, psa: None,
-            r#priv: Some(NegotiationPriv { F: JsNum(0.0), L: JsNum(0.0), G: JsNum(0.0), W: None, Tb: None, rho: Some(JsNum(rho)), b0: None }), exit: None,
+            r#priv: Some(NegotiationPriv { F: JsNum(0.0), L: JsNum(0.0), G: JsNum(0.0), W: None, Tb: None, rho: Some(JsNum(rho)), b0: None }), exit: None, calledM: None,
         };
         s.negs.get_or_insert_with(JsMap::new).set(&id, n);
     }
@@ -170,7 +170,7 @@ fn tick_one(s: &mut GameState, p: &JsMap<ParcelRecord>, t: &Talks) {
     if month > n.T.0 {
         n.state = NegotiationState::Expired;
         drop_talk(s, &t.bbl);
-        warn(s, "info", format!("Negotiation over · {} · {}'s listing expired with no deal.", addr(p, &t.bbl), cap(&t.sellerName)));
+        warn(s, "info", format!("Negotiation over · {} · {} listing expired with no deal.", addr(p, &t.bbl), super::takeprivate::poss(&cap(&t.sellerName))));
         return;
     }
     let n = n.clone();

@@ -101,7 +101,8 @@ function soldAt(game: GameState, parcels: ParcelTable, h: Holding, price: number
   const r = returnsSoFar(game, parcels).find((x) => x.bbl === h.bbl);
   if (!r || !(r.equityIn > 0)) return null;
   const p = saleProceedsToSeller(game, parcels, h, price);
-  return { put: r.equityIn, mult: multipleSoldAt(r, p.net - p.loanPayoff - p.kick - p.breakFee - p.release - p.deposits - p.bills) };
+  // (the tenants' deposits go to the buyer, and are no loss of yours: they were not counted as money of yours when they came)
+  return { put: r.equityIn, mult: multipleSoldAt(r, p.net - p.loanPayoff - p.kick - p.breakFee - p.release - p.bills) };
 }
 
 /** What selling for this multiple does to the investor record, where it is a sale it reads. */

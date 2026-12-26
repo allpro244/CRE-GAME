@@ -57,8 +57,8 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
             let on_advance = !hold_capped && !stab_c && !raw.dy_constrained && !raw.dscr_constrained && !guar;
             if guar { if let Some(w) = raw.guarantor_why.as_ref().filter(|w| !w.is_empty()) { parts.push(w.clone()); } }
             if model_c && !guar && !hold_capped {
-                parts.push(format!("{}'s risk model sizes to {}% LTV on this income, under its {}% limit and {}x DSCR test",
-                    pr.lender, crate::fmt::number_to_string(round((if value > 0.0 { principal / value } else { 0.0 }) * 100.0)),
+                parts.push(format!("{} risk model sizes to {}% LTV on this income, under its {}% limit and {}x DSCR test",
+                    crate::month::takeprivate::poss(&pr.lender), crate::fmt::number_to_string(round((if value > 0.0 { principal / value } else { 0.0 }) * 100.0)),
                     crate::fmt::number_to_string(round((pr.max_ltv - 0.03) * 100.0)), fx(pr.min_dscr, 2)));
             }
             if on_advance { if let Some(w) = raw.advance_why.as_ref().filter(|w| !w.is_empty()) { parts.push(w.clone()); } }
@@ -88,7 +88,7 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         else if principal == 0.0 && raw.none_why == Some("income") && !dirt { Some("NOI does not support a loan.".into()) }
         else if pr.min_loan != 0.0 && principal == 0.0 && !dirt {
             let lm = qt::loan_min(s, &pr);
-            Some(format!("Loan sizes below {}'s ${}M minimum.", pr.lender, fx(lm / 1e6, if lm >= 1e6 { 1 } else { 2 })))
+            Some(format!("Loan sizes below {} ${}M minimum.", crate::month::takeprivate::poss(&pr.lender), fx(lm / 1e6, if lm >= 1e6 { 1 } else { 2 })))
         } else if hold_capped {
             Some(format!("{} lends up to ${}M on one building.",
                 pr.lender, fx(pq::hold_max_of(s, &pr).unwrap_or(0.0) / 1e6, 0)))

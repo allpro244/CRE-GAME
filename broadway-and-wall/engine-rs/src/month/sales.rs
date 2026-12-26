@@ -956,8 +956,10 @@ pub fn tick_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         }
         let Some(sale) = s.holdings.get(bbl).and_then(|h| h.sale.clone()) else { continue };
         let m = s.month.0;
-        if let Some(call_m) = sale.callM.filter(|c| m < c.0) {
-            let _ = call_m;
+        // Under contract nobody else is asked for a bid. The call for offers was still run in the month it had been due, and
+        // its bids took the signed sale's place. The date stays: a sale that falls through is back before the other buyers.
+        let signed = sale.offer.as_ref().is_some_and(|o| o.contract == Some(true));
+        if sale.callM.is_some_and(|c| !signed && m < c.0) {
             let rec = rec_of(s, p, bbl);
             let room = match rec.as_ref() { Some(r) => room_for_your_sale(s, p, r, bbl, true), None => None };
             let pre = room.as_ref().and_then(|rm| rm.iter().find(|b| b.walk >= sale.ask.0).cloned());
@@ -974,7 +976,7 @@ pub fn tick_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                 if !ready.is_empty() { let mut snap = TownSnap::new(s, p); run_call_for_offers(s, p, &mut snap, bbl, Some(&ready)); }
             }
         }
-        if s.holdings.get(bbl).and_then(|h| h.sale.as_ref()).and_then(|x| x.callM).is_some_and(|c| s.month.0 >= c.0) {
+        if !signed && s.holdings.get(bbl).and_then(|h| h.sale.as_ref()).and_then(|x| x.callM).is_some_and(|c| s.month.0 >= c.0) {
             let mut snap = TownSnap::new(s, p);
             run_call_for_offers(s, p, &mut snap, bbl, None);
         }

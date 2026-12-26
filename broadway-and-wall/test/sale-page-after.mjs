@@ -49,7 +49,7 @@ async function runSeed(seed) {
       const h = g.holdings[bbl], o = h?.sale?.offer;
       if (!o) continue;
       const p = E.saleProceedsToSeller(g, parcels, h, o.price), ret = E.returnsToDate(g, parcels).find((x) => x.bbl === bbl);
-      if (ret) est[bbl].page = { m: g.month, px: o.price, mult: multipleSoldAt(ret, p.net - p.loanPayoff - p.kick - p.breakFee - p.release - p.deposits - p.bills) };
+      if (ret) est[bbl].page = { m: g.month, px: o.price, mult: multipleSoldAt(ret, p.net - p.loanPayoff - p.kick - p.breakFee - p.release - p.bills) };
       const r = E.acceptSaleOffer(g, parcels, bbl);
       if (!r.err) g = r.s;
     }
@@ -72,8 +72,8 @@ else {
   })))).flat();
   if (say) for (const r of out) console.log(JSON.stringify(r));
   const sold = out.filter((r) => r.sold?.mult && r.page && Math.abs(r.sold.px - r.page.px) < 1), bids = out.filter((r) => r.best > 0);
-  // (the record nets the closing month's own loss against the sale, so it counts a little less put in)
-  for (const r of sold) assert.ok(Math.abs(r.page.mult - r.sold.mult) < 0.035, `${r.bbl} seed ${r.seed}: page ${r.page.mult.toFixed(3)}x, record ${r.sold.mult.toFixed(3)}x`);
+  // (they agree but for a cost the month of the sale brings after the page is read)
+  for (const r of sold) assert.ok(Math.abs(r.page.mult - r.sold.mult) < 0.01, `${r.bbl} seed ${r.seed}: page ${r.page.mult.toFixed(3)}x, record ${r.sold.mult.toFixed(3)}x`);
   assert.ok(sold.length >= 5 && bids.length >= 12, JSON.stringify({ sold: sold.length, bids: bids.length }));
   const miss = mid(bids.map((r) => Math.abs(Math.min(r.v, r.est) - r.best) / r.v));
   assert.ok(miss < 0.15, `the middle estimate misses the best bid by ${(100 * miss).toFixed(0)}% of the appraisal`);

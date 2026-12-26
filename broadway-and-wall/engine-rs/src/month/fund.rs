@@ -448,7 +448,8 @@ pub(super) fn settle_fund(s: &mut GameState) {
     // Payouts are in whole dollars, so cents are left in the account, or are short of it. The investors have them with the
     // last payout: left here, they were gone from the books when the next fund took this one's place.
     let cents = fm(s).cash.0;
-    if cash > 0.0 && cents != 0.0 && cents.abs() < 1.0 {
+    // (an account already cents under is the same: tested for being above zero, it closed as a default of $0)
+    if cents != 0.0 && cents.abs() < 1.0 {
         move_fund_cash(fm(s), -cents, "dist");
         log_books(s, "lpDistributed", cents);
     }

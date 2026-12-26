@@ -957,7 +957,11 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
                 let own = super::appraise::conveyed_value(st, &lp, &rec, false, None);
                 let read = if built { super::sellerread::seller_read_of(st, &lp, p, &rec, &bbl, own, Some(&x.holderId)) } else { own };
                 let clears = clears_loan(st, &bbl);
-                if read >= clears { break 'terms li(round(read / 1000.0) * 1000.0, max(clears, round(heard / 1000.0) * 1000.0), false); }
+                // (what it owes is more than it believes the market pays: no sale repays the lender, so it goes on paying and keeps
+                // the building till the loan falls due, as a firm does. Such an owner gave a lot worth $55,000 away for $9,000 a
+                // year early, on a loan it was paying)
+                if read < clears { continue 'sales; }
+                break 'terms li(round(read / 1000.0) * 1000.0, max(clears, round(heard / 1000.0) * 1000.0), false);
             }
             let noi = if built { super::dealview::deal_view(st, &lp, &rec, &bbl, value, None, None, false, false, true, false).map(|v| v.income_pre()) } else { None };
             // (what a court would net from a buyer in town, not from the appraisal: come_down, above)

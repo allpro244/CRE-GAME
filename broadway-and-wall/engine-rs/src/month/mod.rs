@@ -162,6 +162,7 @@ pub mod workout;
 pub mod firmplans;
 pub mod parts;
 pub mod rent;
+pub mod renovation;
 pub mod market;
 pub mod nation;
 pub mod plans;

@@ -1189,10 +1189,11 @@ fn program_effect(s: &GameState, rec: &ParcelRecord, h: &Holding, id: &str, part
         * crate::month::dealview::spec_cost_mult(grade.unwrap_or_else(|| parts::part_spec(rec, part))) * s.econ.costIdx.0);
     let inflation = s.econ.nat.as_ref().map_or(0.02, |n| n.inflExp.0);
     // (the return the building's own appraisal reads it at: the cap rate its value page shows)
-    let cap = {
-        let mk = crate::month::land::market_kept(&s.econ);
-        crate::month::appraise::holding_value_parts(&crate::month::value::LandPx::new(&s.econ, mk.as_deref()), rec, &s.econ, &holding::HoldView::of(h), Some(month)).cap
-    };
+    let mk = crate::month::land::market_kept(&s.econ);
+    let lp = crate::month::value::LandPx::new(&s.econ, mk.as_deref());
+    let cap = crate::month::appraise::holding_value_parts(&lp, rec, &s.econ, &holding::HoldView::of(h), Some(month)).cap;
+    let months = T::PROGRAMS.iter().find(|x| x.0 == id).unwrap().2;
+    let sum = crate::month::renovation::job(s, &lp, rec, &holding::HoldView::of(h), &rec1, after, part == 2, months, price);
     let rate = cap + crate::month::dealview::underwritten_growth_pct(&s.econ) / 100.0;
     let due_pv = if state == "running" { 0.0 } else if due <= month { price }
         else { price * crate::fmath::pow((1.0 + inflation) / (1.0 + rate), (due - month) / 12.0) };
@@ -1202,7 +1203,8 @@ fn program_effect(s: &GameState, rec: &ParcelRecord, h: &Holding, id: &str, part
     serde_json::json!({ "state": state, "dueM": jn(due), "duePV": jn(due_pv),
         "partBefore": jn(score(from_part)), "partAfter": jn(score(to_part)),
         "buildingBefore": jn(score(from)), "buildingAfter": jn(score(to)), "partFrom": jn(from_part), "partTo": jn(to_part), "condFrom": jn(from), "condTo": jn(to),
-        "rentPct": jn(if r0 > 0.0 { r1 / r0 - 1.0 } else { 0.0 }), "opexPct": jn(opex_pct) })
+        "rentPct": jn(if r0 > 0.0 { r1 / r0 - 1.0 } else { 0.0 }), "opexPct": jn(opex_pct),
+        "rentNow": jn(sum.rent_now), "rent": jn(sum.rent), "left": jn(sum.left) })
 }
 
 /// dev.ts equityStretchPeek: equityStretch's read without striking the month's memo (the desk reads, it does not move).

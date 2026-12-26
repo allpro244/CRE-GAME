@@ -83,7 +83,7 @@ fields! { GameState;
     firmStock0, dryHist, firmLive0, registerMix, holderAlloc, deedSalt, openingPipelineSeeded, recordPlan, lowballMs,
     btsProspects, lastUnsolicitedM, talks, negs, builders, nextBuilderId, builderOpenings, firstCloseYr, cityPlans,
     cityJobs, startDebt, merged, groundLeases, cityGroundLeases, specOf,
-    gradesOf, stockVintage, distressWaveM, varianceApps, splits, splitSeq, cutOrder, splitRefusedM,
+    gradesOf, renewedOf, stockVintage, distressWaveM, varianceApps, splits, splitSeq, cutOrder, splitRefusedM,
     varianceApp, landmarks, landmarkCalendar, blockA, blockE, blockFoot, blockJ, lines, civicLand, poles, street,
     beaten, psaTape, buyerRecord, bidRecord, lenders, cityLoans, streetLoans, withdrawn, leadSeen, holderCash, holderCfads,
     streetDeedHolder, registerBuys, streetDeedValue, loanTape, loanCompete, monthReserve, rivalOpex, firmLog, bankApp,

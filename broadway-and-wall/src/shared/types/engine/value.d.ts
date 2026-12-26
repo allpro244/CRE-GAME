@@ -1,5 +1,5 @@
-import { DEV_MARGIN, BUYOUT_PREMIUM, BUILD_TIERS, BUILDING_WEIGHTS, GRADE_KEYS, GRADE_SHARE, PART_IDS, PART_WEIGHT, PART_LABEL, ASK_STEP, ASK_MIN_PCT, RECOVERY_RATE, LEASE_BASIS, ASSESS_RATIO, REVAL_YEARS, COMMERCIAL_EFFECTIVE, GROUND_FMV_RESET_M, RENO_MONTHS, MILL_RATE, TAX_RATE, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX } from "@/shared/value";
-export { DEV_MARGIN, BUYOUT_PREMIUM, BUILD_TIERS, BUILDING_WEIGHTS, GRADE_KEYS, GRADE_SHARE, PART_IDS, PART_WEIGHT, PART_LABEL, ASK_STEP, ASK_MIN_PCT, RECOVERY_RATE, LEASE_BASIS, ASSESS_RATIO, REVAL_YEARS, COMMERCIAL_EFFECTIVE, GROUND_FMV_RESET_M, RENO_MONTHS, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX };
+import { DEV_MARGIN, BUYOUT_PREMIUM, BUILD_TIERS, BUILDING_WEIGHTS, GRADE_KEYS, GRADE_SHARE, PART_IDS, PART_WEIGHT, PART_LABEL, ASK_STEP, ASK_MIN_PCT, RECOVERY_RATE, LEASE_BASIS, ASSESS_RATIO, REVAL_YEARS, COMMERCIAL_EFFECTIVE, GROUND_FMV_RESET_M, MILL_RATE, TAX_RATE, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX } from "@/shared/value";
+export { DEV_MARGIN, BUYOUT_PREMIUM, BUILD_TIERS, BUILDING_WEIGHTS, GRADE_KEYS, GRADE_SHARE, PART_IDS, PART_WEIGHT, PART_LABEL, ASK_STEP, ASK_MIN_PCT, RECOVERY_RATE, LEASE_BASIS, ASSESS_RATIO, REVAL_YEARS, COMMERCIAL_EFFECTIVE, GROUND_FMV_RESET_M, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX };
 import type { ParcelRecord, ParcelTable, BuildGrades } from "@/data/types";
 import type { BuildingParts, Condition, Econ, GameState, Holding, Sector, Tenant } from "./types";
 import { START_YEAR } from "./types";
@@ -3016,9 +3016,18 @@ export declare function taxAbatementTerms(rec: ParcelRecord, econ: Econ, h: Hold
     pv: number;
 } | null;
 export declare function monthlyNOI(rec: ParcelRecord, econ: Econ, h: Holding, currentQ: number): number;
-export declare const RENO_COST_PSF: Record<BuiltClass, number>;
 export declare function renovationCost(rec: ParcelRecord, econ: Econ): number;
-export declare function renovationFunding(rec: ParcelRecord, s: GameState): {work: number; buyout: number; refunds: number; total: number} | null;
+export declare function renovationFunding(rec: ParcelRecord, s: GameState): {
+    work: number; buyout: number; refunds: number; total: number;
+    /** the months it stands empty */
+    months: number;
+    /** the market's rent a year at an ordinary occupancy, today and once done */
+    rentNow: number; rent: number;
+    /** its appraisal left as it stands, with no works counted */
+    now: number;
+    /** what is left when the bill is paid, against leaving it as it stands (engine-rs month/renovation.rs) */
+    left: number;
+} | null;
 /**
  * WHAT A BUILDING IS WORTH THE DAY YOU TAKE IT OFF A RECEIVER — the
  * appraiser's as-is value of a worn building holding `occ` of its feet.

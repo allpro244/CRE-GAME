@@ -212,16 +212,35 @@ fn tag_dev(month: f64, r: &mut Rival, amt: f64, bbl: &str) {
     else { l.cf.push(JsNum(month)); l.cf.push(JsNum(round(-amt * 100.0) / 100.0)); }
 }
 
-/// The part of a lot's old loan its firm pays itself at the building's closing, its partners in for their share, and the
-/// charge for paying that loan early.
-pub(super) fn pay_at_closing(s: &mut GameState, ri: usize, bbl: &str, payoff: f64, early: f64) {
-    let partners_in = jv_fund(s, ri, bbl, payoff);
-    if s.rivals[ri].cash.0 < payoff + early { draw_for(s, ri, payoff + early); }
-    let month = s.month.0;
-    let r = &mut s.rivals[ri];
-    r.cash = JsNum(r.cash.0 - (payoff + early));
-    note_deployed(r, payoff + early - partners_in);
-    tag_dev(month, r, payoff + early, bbl);
+/// What a firm owes on a lot it means to build on, and the charge for paying it early.
+pub(super) fn lot_owed(s: &GameState, ri: usize, bbl: &str) -> (f64, f64) {
+    let r = &s.rivals[ri];
+    let owed = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == r.id).map_or(0.0, |x| x.balance.0);
+    (owed, if owed > 0.0 { super::rivaldebt::exit_penalty(s, r, bbl) } else { 0.0 })
+}
+/// THE LOT'S OWN MORTGAGE IS PAID OFF WHEN A CONSTRUCTION LOAN ON IT CLOSES, for a firm as for you (actions/dev.rs
+/// `site_debt`): its lender takes a first mortgage, and bank limits count
+/// every older loan on the lot against what may be lent (12 CFR 34, subpart D, appendix A; OCC Advisory Letter 2003-7:
+/// "deduct any existing senior liens"). Fannie Mae's single-close guide has the new loan "pay off existing liens on the lot".
+///
+/// `first_draw` of it comes out of the new loan, the rest and the early charge out of the firm's purse; `partners` pay
+/// their part of the rest where it is part of the deal they signed.
+pub(super) fn retire_lot_loan(s: &mut GameState, ri: usize, bbl: &str, first_draw: f64, lender: &str, partners: bool) {
+    let (owed, early) = lot_owed(s, ri, bbl);
+    if !(owed > 0.0) { return; }
+    let own = owed - first_draw;
+    s.cityLoans.as_mut().unwrap().remove(bbl);
+    if own + early > 0.0 {
+        let partners_in = if partners { jv_fund(s, ri, bbl, own) } else { 0.0 };
+        if s.rivals[ri].cash.0 < own + early { draw_for(s, ri, own + early); }
+        let month = s.month.0;
+        let r = &mut s.rivals[ri];
+        r.cash = JsNum(r.cash.0 - (own + early));
+        note_deployed(r, own + early - partners_in);
+        tag_dev(month, r, own + early, bbl);
+    }
+    let _ = lender; // (whose first draw it is: the money audit writes it down, tools/qa-postings.mjs)
+    super::rivaldebt::sync_debt(s, ri);
 }
 /// rivals.ts lineDrawFor: what the firm's line can add toward `need` (its marks as last struck, else struck now).
 pub(super) fn line_draw_for(s: &GameState, ri: usize, need: f64) -> f64 {

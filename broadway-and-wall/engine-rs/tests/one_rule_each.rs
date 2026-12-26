@@ -1,7 +1,7 @@
 //! What a competitor's lot owes when its building starts, and an older save's building whose land is sold.
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{apprmonth, breakplans, credit, lots, rivaldebt, streetmonth, with_held};
+use engine_rs::month::{apprmonth, breakplans, credit, devplan, groundbreak, lots, rivaldebt, streetmonth, with_held};
 use engine_rs::state::types::{CityLoan, GameState, HoldingGroundRentOut};
 use engine_rs::state::JsNum;
 use std::io::Read;
@@ -52,6 +52,40 @@ fn a_mortgaged_lot_is_not_the_builders_own_money() {
                 assert_eq!((d0, d1), (0.0, 240_000.0), "{b}: what is owed the day it starts");
                 assert!((left1 - left0 - 240_000.0).abs() <= 1.0, "{b}: ${left0:.0} of its own money to come with the lot paid for, ${left1:.0} with $240,000 owed on it");
                 assert!((all1 - all0).abs() <= 1.0, "{b}: it will owe ${all0:.0} on the building with the lot paid for, ${all1:.0} with a loan on the lot");
+                read += 1;
+                break;
+            }
+        }
+        assert!(read > 0, "no lot read");
+    }));
+}
+
+/// A firm that builds on land it already had pays off the lot's mortgage in cash as its construction loan closes, as you do.
+#[cfg_attr(test, test)]
+fn a_firm_building_on_its_own_land_pays_off_the_lot() {
+    town(|s| lots::with_parcels(|p| {
+        let any = s.cityLoans.as_ref().unwrap().0[0].1.clone();
+        let mut read = 0;
+        for i in 0..s.rivals.len() {
+            if s.rivals[i].failedM.is_some() || read == 3 { continue; }
+            let id = s.rivals[i].id.clone();
+            for b in s.rivals[i].bbls.iter().map(|b| b.to_string()).collect::<Vec<_>>() {
+                let Some(rec) = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), &b) else { continue };
+                if rec.bldgArea.0 > 0.0 || !(rec.lotArea.0 > 2500.0) || s.cityJobs.iter().flatten().any(|j| j.bbl == b) { continue; }
+                let Some(u) = devplan::underwrite_development(s, p, &b, "multifamily", 3.0, 0.6, None, 0.0, None, 0.5, None).filter(|u| u.plan.commitment > 0.0) else { continue };
+                let start = |owed: f64| {
+                    let mut t = s.clone();
+                    t.rivals[i].cash = JsNum(1e9);
+                    let loans = t.cityLoans.as_mut().unwrap();
+                    loans.remove(&b);
+                    if owed > 0.0 { loans.set(&b, CityLoan { bbl: b.clone(), obligorId: id.clone(), balance: JsNum(owed), product: None, ..any.clone() }); }
+                    rivaldebt::sync_debt(&mut t, i);
+                    groundbreak::break_ground(&mut t, p, i, &b, &rec, "multifamily", &u.plan, false, false, None);
+                    (t.cityLoans.as_ref().unwrap().get(&b).map_or(0.0, |x| x.balance.0), t.rivals[i].debt.0, t.rivals[i].cash.0)
+                };
+                let ((_, debt0, cash0), (on_lot, debt1, cash1)) = (start(0.0), start(240_000.0));
+                assert_eq!(on_lot, 0.0, "{b}: the lot's mortgage is still there beside the construction loan");
+                assert!((debt1 - debt0).abs() <= 1.0 && (cash0 - cash1 - 240_000.0).abs() <= 1.0, "{b}: owes ${:.0} more and has ${:.0} less than on a lot paid for", debt1 - debt0, cash0 - cash1);
                 read += 1;
                 break;
             }

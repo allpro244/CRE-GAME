@@ -10,7 +10,7 @@ use super::devplan::Plan;
 use crate::fmath::pow;
 use super::maturities::Town;
 use super::tables as T;
-use super::{cityjobs, firmops, investors, mind, rivaldebt, room, streetread};
+use super::{cityjobs, firmops, investors, mind, room, streetread};
 
 fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 
@@ -38,9 +38,8 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
     // WHAT IS OWED ON THE LOT IS NOT THE FIRM'S MONEY IN IT. The building's lender pays that loan off out of its own first
     // draw, as far as its loan goes, and the firm the rest and the charge for paying early. With no construction loan the
     // lot's mortgage stays where it is and the whole of the works is cash, as it was.
-    let lot = if best_ltc > 0.0 { s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == s.rivals[i].id).map_or(0.0, |x| x.balance.0) } else { 0.0 };
+    let (lot, early) = if best_ltc > 0.0 { cityjobs::lot_owed(s, i, bbl) } else { (0.0, 0.0) };
     let first_draw = min(lot, round(project_cost * best_ltc));
-    let (own_payoff, early) = (lot - first_draw, if lot > 0.0 { rivaldebt::exit_penalty(s, &s.rivals[i], bbl) } else { 0.0 });
     let equity_left = max(0.0, round(project_cost * (1.0 - best_ltc)) - (round(land) - lot));
 
     // the money to carry it, a mandate that builds it and investors to sign
@@ -69,7 +68,7 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
         j.site = Some(JsNum(round(land)));
         j.spent = Some(JsNum(round(land)));
         j.debt = Some(JsNum(first_draw));
-        j.equityLeft = Some(JsNum(max(0.0, equity_left - own_payoff)));
+        j.equityLeft = Some(JsNum(max(0.0, equity_left - (lot - first_draw))));
         if best_ltc < ltc {
             j.commitment = Some(JsNum(round(project_cost * best_ltc * 1.12)));
             j.ratePct = Some(JsNum(if best_ltc > 0.0 { plan.rate_pct } else { 0.0 }));
@@ -80,11 +79,7 @@ pub fn claim_job(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
             j.lender = Some(plan.lender.to_string());
         }
     }
-    if lot > 0.0 {
-        s.cityLoans.as_mut().unwrap().remove(bbl);
-        if own_payoff + early > 0.0 { cityjobs::pay_at_closing(s, i, bbl, own_payoff, early); }
-        rivaldebt::sync_debt(s, i);
-    }
+    if lot > 0.0 { cityjobs::retire_lot_loan(s, i, bbl, first_draw, plan.lender, true); }
     poach_for_build_to_suit(s, p, i, &rec, if use_ == "mixed" { "retail" } else { use_ }, sf, deliver_m);
     if near_player {
         let text = format!("{} broke ground at {}: {}k sf of {}, {}, delivery {}. Competes with your nearby building.",

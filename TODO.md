@@ -124,8 +124,10 @@ Each has the command that shows it in the file. Run it again before fixing: #202
 - [x] 5. Rates held low: yields stop falling at 3 to 4% and flats' and sheds' turn up with the ten-year (#2060). Land still goes up 31 times, was 45.
 - [x] 6. Flats' rents keep up with prices (#2047). It was not the town's pay: landlords' asks had no inflation in them.
 - [x] 7. Flats' rents fall in a slump (#2047): they were weighed against the newest homes across the water alone.
-- [ ] 8. A 3 point rate rise adds 8 to 9 points of unemployment. Real: 1.5 to 5.
-- [ ] 9. Half the jobs a big employer takes are back in 9 months, and no other jobs go with them.
+- [x] 8. A 3 point rate rise adds 5 points of unemployment in its third year, was 8 (#2083). Real: 1.2 to 4.8.
+- [ ] 8b. The nation loses 0.8 points of unemployment for each point of output, twice life's figure (`OKUN`). Its shocks are too small as well, so both have to change together (FINDINGS_SHOCKS.md, "Jobs").
+- [x] 9. A big employer's jobs stay lost: 1.1% fewer in the third year, was none (#2083).
+- [ ] 9b. Trades advertise jobs nobody has ordered, so the first ones let go find work too fast. A cure that took 5% off towns left alone is in FINDINGS_SHOCKS.md.
 - [x] 10. Newcomers find work: +0.7 points of unemployment in years 4 and 5, was +5.5 (#2047).
 - [ ] 11. A wave of foreign money brings a Great City 4, 1 and 0 funds in three years. Only three cities.
 - [x] 12. Dearer building supports standing shops, sheds and flats (#2060).

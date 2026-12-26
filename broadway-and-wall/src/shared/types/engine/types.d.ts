@@ -3607,6 +3607,8 @@ export interface Econ {
      *  or not (dev.ts refreshDevelopmentFeasibility). Missing for a use no
      *  vacant site permits. */
     siteHurdle?: Partial<Record<BuiltClass, number>>;
+    /** How many times over the best site has paid a builder in the last ten years, in logs (dealview.rs room_to_build). */
+    siteUsual?: Partial<Record<BuiltClass, number>>;
     /** Loan index at the opening, the reference for tenure choice (market.ts). */
     tenureRef?: number;
     cohorts?: Record<BuiltClass, {

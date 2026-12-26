@@ -6,6 +6,7 @@
 //! stabViewFor) and its coupon at each size (streetRateAt).
 use crate::jsnum::{max, min, round};
 use crate::state::types::{AssetClass, Econ, GameState, ParcelRecord};
+use crate::state::JsMap;
 use super::quote::{self, Product};
 use super::room::same_id;
 use super::appraise::Ground;
@@ -583,15 +584,21 @@ pub fn underwritten_growth_pct(e: &Econ) -> f64 {
 /// of the outlook does.
 pub fn passing_inflation(e: &Econ) -> f64 { e.nat.as_ref().map_or(0.0, |n| n.inflExp.0 - super::nation::lasting_inflation(n)) }
 /// BUILDING HOLDS RENTS TO WHAT PAYS FOR IT. How far this class's rents can still rise before its best site pays a builder
-/// (devfeas.rs siteHurdle), in logs. Below nothing where one pays already: the share rents have to fall as the new
-/// buildings come. Real rents go back to the rent that pays for a building, from over it as from under: the gap is in the
-/// rent equations for London and Sydney (Hendershott, MacGregor and Tse 2001, tables 1 and 2), and British investors
-/// price it in (Hendershott and MacGregor, NBER 9894; it finds American and Australian ones slower to). A buyer here only stopped counting on a rise once building paid: with
-/// money held cheap for ten years its best site paid five times over, and it still counted on today's rents for good.
+/// (devfeas.rs siteHurdle), in logs; nothing where one pays; and where the best pays more than the best here has paid over
+/// the last ten years, the share rents have to fall as the new buildings come. Real rents go back to the rent that pays for a
+/// building, from over it as from under: the gap is in the rent equations for London and Sydney (Hendershott, MacGregor
+/// and Tse 2001, tables 1 and 2), and British investors price it in (Hendershott and MacGregor, NBER 9894; it finds American
+/// and Australian ones slower to). A buyer here only stopped counting on a rise once building paid: with money held cheap for
+/// ten years its best site paid five times over, and it still counted on today's rents for good. In a usual year the one
+/// best site pays a little too (flats 1.1 to 1.3 times over) and real rents stay where they are, so only what it pays past
+/// that is counted.
 /// https://inspen.gov.my/images/INSPEN/Publication2025/JPVS%20Book/JVPS%20VOL.%204/Estimating%20the%20Rental%20Adjustment%20Process.pdf
 /// https://ideas.repec.org/p/nbr/nberwo/9894.html
 pub fn room_to_build(e: &Econ, k: &str) -> Option<f64> {
-    e.siteHurdle.as_ref().and_then(|m| m.get(k)).map(|h| h.0).filter(|h| *h > 0.0).map(|h| if h <= 1.0 { -crate::fmath::log(h) } else { 1.0 / h - 1.0 })
+    let of = |m: &Option<JsMap<crate::state::JsNum>>| m.as_ref().and_then(|m| m.get(k)).map(|v| v.0);
+    let now = crate::fmath::log(of(&e.siteHurdle).filter(|h| *h > 0.0)?);
+    let past = now - max(0.0, of(&e.siteUsual).unwrap_or(now));
+    Some(if now <= 0.0 { -now } else if past > 0.0 { crate::fmath::exp(-past) - 1.0 } else { 0.0 })
 }
 /// value.ts gapDuration
 pub fn gap_duration(r: f64, kappa: f64) -> f64 { 1.0 / max(0.05, 1.0 - (1.0 - kappa) / (1.0 + r)) }

@@ -282,7 +282,7 @@ function ParcelPanelInner({
         // question on a built lot is a different one: would a rebuild out-earn
         // what stands, and the answer names both bids so the player can read
         // which side is winning and by how much.
-        const head = `${dirt ? "Development" : "Redevelopment"} ${pencils ? "pencils" : "does not pencil"}`;
+        const head = `${pencils ? "Worth" : "Not worth"} ${dirt ? "building" : "rebuilding"}`;
         // On a built lot the three bids are for the DIRT, and on most of the
         // city both the builder's and the holder's are zero — a rebuild does
         // not pencil at today's rents or the next peak's, and the land reads

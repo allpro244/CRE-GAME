@@ -28,6 +28,8 @@ import { uses as usesOf, dominantUse } from "@/iface/gen/mix";
 import { dscr, ltv, ltvTested, lenderValue, equityCureNeed } from "@/iface/gen/debt";
 import { nextCovenantTestMonth } from "@/shared/debt";
 import { consentFor } from "@/iface/gen/vehicles";
+import { programCost, programEffect } from "@/iface/gen/dev";
+import { PROGRAMS } from "@/shared/dev";
 import { marketRentFor, askNetFor } from "@/iface/gen/leasing";
 import { taxAppealQuote } from "@/iface/gen/tax";
 import { readMemo, type MemoRead } from "@/ui/panels/PropertyOverview";
@@ -574,7 +576,9 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
       // `curedPaid` and the same sizing the cure uses (`equityCureNeed`).
       const loan = h.loan!;
       const testM = nextCovenantTestMonth(month, loan);
-      const next = debt.dscr > 0 ? equityCureNeed(rec, game, h, parcels) : 0;
+      // (what the test will take on its own date, as Open items has it: sized on today's average it read $4,115 beside $540K)
+      const said = loanTests(game, parcels).find((x) => x.bbl === bbl);
+      const next = said ? said.need : debt.dscr > 0 ? equityCureNeed(rec, game, h, parcels) : 0;
       const cured = loan.curedPaid ?? 0;
       const record = cured > 0 ? ` ${usd(cured)} paid down at earlier tests.` : "";
       const ahead = game.noAutoCure
@@ -643,6 +647,10 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   }
   // empty space that can be shown
   for (const v of f.vac) {
+    if (v.turningUntilM !== null && v.turning >= minLettableSf(rec, v.use)) out.push({
+      key: `turn:${v.use}`, tone: "watch", verb: "Vacant", line: `${sf(Math.round(v.turning))} ${v.use} being cleared, ready to lease ${monthLabel(v.turningUntilM)}`,
+      act: { kind: "bench", mode: "full", lever: "ask", label: "Set asking rent" },
+    });
     if (v.avail < minLettableSf(rec, v.use)) continue;
     const over = v.mkt > 0 ? v.askNet / v.mkt - 1 : 0;
     // An ask far from market is the reason the space sits: say so first, and
@@ -659,8 +667,12 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   if (f.flats && f.flats.total > 0 && f.flats.leased < f.flats.total * 0.85) {
     out.push({ key: "flats", tone: "watch", verb: "Lease apartments", line: `${f.flats.total - f.flats.leased} of ${f.flats.total} units vacant`, why: `In-place rent ${usd(f.flats.roll * f.flats.unitSf / 12)}/mo, new leases ${usd(f.flats.mark * f.flats.unitSf / 12)}/mo`, act: { kind: "pick", pick: { kind: "flats" }, label: "View units" } });
   }
-  if (f.built && (h.condition === "worn" || h.condition === "obsolete") && h.renovatingUntilM === undefined) {
-    out.push({ key: "cond", tone: h.condition === "obsolete" ? "watch" : "open", verb: "Replace parts", line: `Condition ${h.condition}. Lowers rent and value.`, act: { kind: "bench", mode: "building", lever: "works", label: "View parts" } });
+  // the parts Open items and the buying page call due, by name: a building in fair condition with a lobby past its life said "None"
+  const worn = h.condition === "worn" || h.condition === "obsolete";
+  const due = f.built && !h.program ? PROGRAMS.filter((p) => programEffect(game, rec, h, p).state === "due") : [];
+  if (f.built && (worn || due.length > 0) && h.renovatingUntilM === undefined) {
+    out.push({ key: "cond", tone: h.condition === "obsolete" ? "watch" : "open", verb: "Replace parts",
+      line: [due.length > 0 && `${due.map((p, i) => (i ? p.label.toLowerCase() : p.label)).join(", ")} due now, ${usd(due.reduce((a, p) => a + programCost(rec, game, p), 0))}.`, worn && `Condition ${h.condition}. Lowers rent and value.`].filter(Boolean).join(" "), act: { kind: "bench", mode: "building", lever: "works", label: "View parts" } });
   }
   // rents under the market: income that arrives as leases roll
   const gap = f.tenants.reduce((a, x) => a + Math.max(0, x.mkt - x.t.rentPsf) * x.t.sf, 0);

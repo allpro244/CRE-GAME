@@ -10,6 +10,7 @@ import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import type { RefiQuote } from "@/shared/types/engine/debt";
 import { exchangeTaxAtRisk } from "@/iface/gen/actions";
+import { inTerm } from "@/state/moneyAhead";
 import { dscr, loanTestAhead, ltv, ltvTested, payOffDue, refiQuotes } from "@/iface/gen/debt";
 import { facilityQuotes } from "@/iface/gen/facility";
 import { locAvailable, locRate } from "@/iface/gen/credit";
@@ -111,7 +112,7 @@ export function nearLimits(g: GameState, parcels: ParcelTable): NearLimit[] {
     const d = l.minDSCR > 0 ? dscr(rec, g, h) : null, v = ltvTested(l) ? ltv(rec, g, h, parcels) : null;
     const cov = d !== null ? d / l.minDSCR : Infinity, lev = v !== null ? l.maxLTV / v : Infinity;
     const failsD = d !== null && d < l.minDSCR, failsV = v !== null && v > l.maxLTV;
-    const t = loanTestAhead(rec, g, h, parcels);
+    const t = inTerm(l, loanTestAhead(rec, g, h, parcels));
     if (!t || (t.firstM === null && !failsD && !failsV)) continue;
     if (t.firstM !== null && !failsD && !failsV && !t.fails && !(d !== null && cov < NEAR_DSCR) && !(v !== null && v > l.maxLTV - NEAR_LTV)) continue;
     // one row a loan: the limit it is further over, or nearer to

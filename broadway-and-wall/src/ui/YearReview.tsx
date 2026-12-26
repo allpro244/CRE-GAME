@@ -98,8 +98,13 @@ export function MilestoneFlash() {
   const flash = useStore((s) => s.milestoneFlash);
   useEffect(() => {
     if (!flash) return;
-    const t = setTimeout(() => useStore.setState({ milestoneFlash: null }), 4200);
-    return () => clearTimeout(t);
+    // under a card it is hidden (hud.css), and its seconds do not run
+    let left = 4200;
+    const t = setInterval(() => {
+      if (document.querySelector(".app > .modal-backdrop, .app > .delivery-ceremony")) return;
+      if ((left -= 300) <= 0) useStore.setState({ milestoneFlash: null });
+    }, 300);
+    return () => clearInterval(t);
   }, [flash]);
   if (!flash) return null;
   return (

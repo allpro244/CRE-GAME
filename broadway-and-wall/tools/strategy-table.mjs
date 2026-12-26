@@ -57,7 +57,9 @@ if (firms.length) {
 if (process.argv.includes("--deals")) for (const [k, by] of Object.entries(runs)) {
   const v = Object.values(by), all = v.flatMap((r) => r.log.filter((x) => x.k === "sell")), buys = v.flatMap((r) => r.log.filter((x) => x.k === "buy")), t = {};
   for (const r of v) for (const [n, a] of Object.entries(r.acts)) { const x = (t[n] ??= { n: 0, up: 0, down: 0 }); x.n += a.n; x.up += a.up; x.down += a.down; }
-  const pay = all.map((x) => x.price * 0.97 / x.basis - 1);
+  // a 1031 exchange takes the last sale's gain off a building's cost for tax, so its cost is never less than the price paid
+  const paid = new Map(v.flatMap((r) => r.log.filter((x) => x.k === "buy").map((x) => [`${r.run.econ} ${x.b} ${x.m}`, x.price])));
+  const pay = v.flatMap((r) => r.log.filter((x) => x.k === "sell").map((x) => x.price * 0.97 / Math.max(x.basis, paid.get(`${r.run.econ} ${x.b} ${x.boughtM}`) ?? 0) - 1));
   console.log(`\n${k}: ${buys.length} bought at ${P(med(buys.filter((x) => x.appr > 0).map((x) => x.price / x.appr)))} of appraisal; ${all.length} sold, middle profit on cost ${P(med(pay))}, at a loss ${P(pay.filter((x) => x < 0).length / pay.length)}, months held ${med(all.map((x) => x.m - x.boughtM))}`);
   console.log("  net worth moved by a click: " + Object.entries(t).filter(([, a]) => a.up - a.down > 1e5).map(([n, a]) => `${n} ${a.n}x ${M(a.up / v.length)}/${M(a.down / v.length)}`).join(", "));
   for (const j of v.flatMap((r) => r.jumps.map((j) => ({ s: r.run.econ, ...j }))).sort((a, b) => b.d - a.d).slice(0, 3)) console.log(`  jump: seed ${j.s} month ${j.m} ${j.name} ${JSON.stringify(j.a)} +${M(j.d)} on ${M(j.nw)}`);

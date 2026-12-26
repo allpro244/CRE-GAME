@@ -338,6 +338,22 @@ impl Pricer<'_> {
     }
 }
 
+/// What this firm would sign for on a lot today, by the test its own review puts to every site: its plan there, and what the
+/// site is worth to it over the ground's price. None: a lot it would leave, or one that is not there to sign for.
+pub(super) fn would_sign(s: &GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<String>>>, mk: &crate::land::market::Market, stretch: f64, r: &Rival, bbl: &str) -> Option<(super::devplan::Plan, f64)> {
+    let taken = s.holdings.get(bbl).is_some() || s.developments.get(bbl).is_some() || s.cityJobs.iter().flatten().any(|j| j.bbl == bbl)
+        || s.merged.as_ref().and_then(|m| m.get(bbl)).is_some_and(|v| !v.is_empty()) || s.civicLand.as_ref().is_some_and(|c| c.get(bbl).is_some())
+        || crate::state::firm_of(&s.rivals, bbl).is_some()
+        || s.cityPlans.iter().flatten().any(|pl| pl.bbl == bbl || pl.assemble.iter().flatten().any(|k| k == bbl));
+    if taken { return None; }
+    let (rec, cleared) = screen(s, mk, super::lots::resolve_rec(p, s, &mut super::lots::TownSnap::new(s, p), bbl)?)?;
+    let pricer = Pricer { r, map: super::citygrowth::Map { p, adj }, mk, stretch, ltv_max: super::mind::mind_of(s, r).ltvMax.0 };
+    let x = pricer.price(s, &rec, cleared, false)?;
+    if !x.u.financeable && !super::streetread::builds_without_bank(s, r) { return None; }
+    let over = x.worth - x.u.plan.land_basis;
+    Some((x.u.plan, over))
+}
+
 /// The schemes on file as a firm's turn comes: each by its lot (its place on the list), and the lots they take into
 /// their sites. Lookup only.
 #[derive(Debug, PartialEq)]
@@ -487,7 +503,7 @@ fn firm_dev_review<'a>(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&
     let mut jobs = super::fundlimits::firm_job_room(s, &s.rivals[ri]);
     let deal_most = super::fundlimits::firm_deal_room(s, &s.rivals[ri], false);
     let mut deployable = { let town = super::maturities::Town::new(s, p); super::position::deployable(s, &town, &s.rivals[ri])
-        - town.read(s, |lp, recs, _| super::room::sites_equity(s, lp, recs, &s.rivals[ri], None)) };
+        - town.read(s, |lp, recs, _| super::room::sites_equity(s, lp, recs, &s.rivals[ri], None)) - super::firmbills::hire_yr(s, &s.rivals[ri]) };
     let mut signed = false;
     for c in cands {
         let no_room = super::room::dev_room(s, &s.rivals[ri], month, None) <= 0.0;

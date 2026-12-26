@@ -210,3 +210,18 @@ fn the_other_builders_tenants_are_the_towns_too() {
     println!("{came} companies moved into a building they had signed for while it went up, {} wait", waiting.len());
     assert!(came > 0, "no company moved into a new building");
 }
+
+/// A tower's core and stairs take more of each floor, so less of it can be let than of a low building. The job knows its share,
+/// and what is signed for while it goes up is held to it: tenants were signed by the old rule for more than would open.
+#[cfg_attr(test, test)]
+fn a_tower_going_up_signs_for_the_room_it_will_have() {
+    town();
+    with_held(|s| lots::with_parcels(|p| {
+        let base = p.0.iter().find(|(_, r)| r.class.as_str() == "land" && r.lotArea.0 > 8_000.0).unwrap().1.clone();
+        let job = |net| devlease::Job { bbl: base.bbl.clone(), use_: "office".into(), mix: None, sf: 60_000.0, floors: 42.0, net, spec: None, deliver_m: s.month.0 + LATE, start_m: s.month.0 - LATE, anchors_sf: 0.0, taken: 0.0 };
+        let room = |net| lots::use_rentable_sf(&devlease::as_built_view(&base, &job(net), None).0, "office");
+        assert_eq!(room(Some(JsNum(0.7))).round(), 42_000.0);
+        assert!(room(None) > 42_000.0, "the old rule gives a tower no more than this one has: the test says nothing");
+        Ok(())
+    })).unwrap();
+}

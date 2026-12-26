@@ -59,6 +59,13 @@ export const POSTINGS=[
 
  // ---- building: the site, the works and the loan drawn for them
  ["orphans","r.cash = JsNum(r.cash.0 - wreck);",[[r,"cash","demolition","x:contractors","-wreck","&j.bbl"]]],
+ // the lot's own loan repaid when its building's closes: from the new loan's first draw, the rest and the early charge in cash
+ ["cityjobs","s.cityLoans.as_mut().unwrap().remove(bbl);",[],"before",
+  `{ let a=${R("ri").slice(1)}; let old=format!("bank:{}",s.cityLoans.as_ref().unwrap().get(bbl).unwrap().lender);
+     ${post(["&a","debt","constructionDraw",'&format!("bank:{lender}")',"first_draw","bbl"])}
+     ${post(["&a","debt","refinanced","&old","-first_draw","bbl"])}
+     ${post(["&a","cash","repay","&old","-own","bbl"])}
+     ${post(["&a","cash","loanFee","&old","-early","bbl"])} }`],
  ["groundbreak","r.cash = JsNum(r.cash.0 - day_one);",[[r,"cash","construction","x:jobs","-day_one","bbl"]]],
  ["cityjobs","j.debt = Some(JsNum(o(j.debt, 0.0) + from_debt));\n            super::rivaldebt::sync_debt(s, ri);",[],"before",`{ let a=format!("rival:{}",j.firmId.as_deref().unwrap_or("")); ${post(["&a","debt","constructionDraw",'&format!("bank:{}",j.lender.as_deref().unwrap_or("?"))',"from_debt","&bbl"])} }`],
  ["cityjobs","j.debt = Some(JsNum(o(j.debt, 0.0) + cap));",[],"before",`{ let a=format!("rival:{}",j.firmId.as_deref().unwrap_or("")); ${post(["&a","debt","interestCapitalised",'&format!("bank:{}",j.lender.as_deref().unwrap_or("?"))',"cap","&bbl"])} }`],

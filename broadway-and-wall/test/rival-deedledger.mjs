@@ -40,6 +40,8 @@ console.log("\nB. the same deal, the same evidence");
     const pe = E.playerEvidence(s).find((e) => e.m === 36 && e.kind === "own");
     const re = E.rivalEvidence(s, r).find((e) => e.m === 36 && e.kind !== "investor");
     ok(pe && re && Math.abs(pe.ev - re.ev) < 1e-9 && pe.size === re.size, `${mult}x${forced ? " in trouble" : ""}: player ${pe?.ev.toFixed(3)}, firm ${re?.ev.toFixed(3)}`);
+    // one loss on its own money, sold by choice, says little of a firm, as it says little of you: a forced sale lands in full
+    if (mult < 1) { const sc = E.scoreOf([re], 36).score; ok(forced ? Math.abs(sc - Math.max(-100, re.ev)) < 1e-9 : sc > 0.5 * re.ev, `  and by itself a score of ${sc.toFixed(1)}`); }
   }
   // A row with no trusted ledger keeps the street's view (the transition).
   const read = (deedCf) => E.rivalEvidence({ ...g0, month: 36 }, { ...r0, bornM: 1, heritage: [], stressMs: 0, realised: [{ m: 36, eq: 1e6, ...deedCf }] }).find((e) => e.m === 36);

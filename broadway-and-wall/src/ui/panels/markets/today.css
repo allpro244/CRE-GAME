@@ -60,6 +60,7 @@
 .mt-mark-z { background: var(--card); border-color: var(--danger); border-radius: 0; }
 
 .mt-since, .mt-act { min-width: 0; }
+.mt-today .mt-act td { white-space: normal; }
 .mt-link { all: unset; cursor: pointer; display: block; padding: 6px 0; font-size: var(--fs-sm, 12.5px); color: var(--ink); line-height: 1.35; }
 .mt-link:hover { text-decoration: underline; }
 .mt-link:focus-visible { outline: 2px solid var(--focus, var(--gold)); outline-offset: 1px; }

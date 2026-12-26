@@ -1509,7 +1509,7 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
           {fig("Yield on cost", now?.yoc != null ? pct2(now.yoc) : "", now?.yoc != null ? "your study" : ask)}
           {fig(`Profit, ${d.opening ? openedAs(d.opening) : "empty"}`, now?.empty != null ? signed(now.empty) : "", "at opening", (now?.empty ?? 0) < 0, "Sold the day it opens, appraised at today's market. Before selling costs.")}
           {fig("Profit, leased", now?.profit != null ? signed(now.profit) : "", now?.profit != null ? "your study" : ask, (now?.profit ?? 0) < 0, "Before selling costs.")}
-          {fig("Equity", d.waiting && !(d.need.whole > 0) ? "…" : usd(d.need.whole), d.waiting && !(d.need.whole > 0) ? "" : d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${compact(d.have - d.need.whole)} available`, !!d.purse.closed || d.short > 0, spareNote(d.purse.fund))}
+          {fig("Equity", d.waiting && !(d.need.whole > 0) ? "…" : usd(d.need.whole), d.waiting && !(d.need.whole > 0) ? "" : d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${compact(d.have - d.need.whole)} left after`, !!d.purse.closed || d.short > 0, spareNote(d.purse.fund))}
         </div>
       ) : <div className="pf-fx-note">{d.none}</div>}
       <ReceiptLine rcpt={rcpt} trying={st.trying} />
@@ -1573,7 +1573,7 @@ function Cheque({ d }: { d: DeskScheme }) {
         <span>Equity needed <b className="pf-mono">{usd(need)}</b></span>
         {d.purse.closed ? <span className="pf-bad">{d.purse.closed}</span>
           : d.short > 0 ? <span className="pf-bad">short {usd(d.short)}</span>
-          : <span className="pf-good">{usd(have - need)} available</span>}
+          : <span className="pf-good">{usd(have - need)} left after</span>}
       </div>
       <div className="pf-cheque-bar">
         <i className="pf-cheque-have" style={{ width: w(have) }} />
@@ -2161,7 +2161,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
             {stripFig("Yield on cost", now.yoc != null ? pct2(now.yoc) : "", now.yoc != null ? "your study" : ask)}
             {stripFig(`Profit, ${opening ? openedAs(opening) : "empty"}`, now.empty != null ? signed(now.empty) : "", "at opening", (now.empty ?? 0) < 0, "Sold the day it opens, appraised at today's market. Before selling costs.")}
             {stripFig("Profit, leased", now.profit != null ? signed(now.profit) : "", now.profit != null ? "your study" : ask, (now.profit ?? 0) < 0, "Before selling costs.")}
-            {stripFig("Equity", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${compact(have - need)} available`, !!purse.closed || short > 0, spareNote(purse.fund))}
+            {stripFig("Equity", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${compact(have - need)} left after`, !!purse.closed || short > 0, spareNote(purse.fund))}
           </div>
           <ReceiptLine rcpt={rcpt} />
           <button type="button" className="btn btn-buy pf-ground" disabled={short > 0 || !!purse.closed || taken}

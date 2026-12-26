@@ -635,6 +635,8 @@ const tierFlashed = new Map<number, number>();
  */
 /** The live fund owned some of this building: its sale card shows what a payout would pay. */
 const sharedWithFund = (g: GameState, bbl: string): boolean => !!g.fund && !g.fund.settled && (!!g.holdings[bbl]?.fundOwned || (g.holdings[bbl]?.fundShare ?? 0) > 0);
+/** The engine's refusal of a sale whose buyer has not the money (sales.rs accept_sale_offer). */
+const BUYER_BROKE = /can no longer pay/;
 const cardsOpen = () => !useStore.getState().popupsOff;
 /** The goal chosen on the start screen, applied when the town is built. */
 export const pendingGoal: { id: GoalId | null } = { id: null };
@@ -916,7 +918,7 @@ function ownerShut(s: GameState, bbl: string): string | null {
 }
 /** A price agreed: what it took from you and by when the rest is due. */
 const agreedLine = (d: import("@/shared/types/engine/types").Talks) =>
-  `Agreed at ${usdShort(d.agreedPrice ?? d.theirPrice)}.${d.deposit ? ` ${usdShort(d.deposit)} deposit paid${d.fundDeposit ? `, ${usdShort(d.fundDeposit)} by the fund` : ""}.` : ""} Choose financing and close${d.closeByM ? ` by ${monthLabel(d.closeByM - 1)}` : ""}.`;
+  `Agreed at ${usdShort(d.agreedPrice ?? d.theirPrice)}.${d.deposit ? ` ${usdShort(d.deposit)} deposit paid${!d.fundDeposit ? "" : d.fundDeposit >= d.deposit ? " by the fund" : `, ${usdShort(d.fundDeposit)} of it by the fund`}.` : ""} Choose financing and close${d.closeByM ? ` by ${monthLabel(d.closeByM - 1)}` : ""}.`;
 /** Shortlisted properties whose owner you could write to today: not yours, not for sale, no answer on file. */
 export const lettersTo = (s: GameState) => (s.watch ?? []).filter((b) => !s.holdings[b] && !s.approaches[b] && !s.talks?.[b] && !s.listings.some((l) => l.bbl === b));
 /** What an owner you rang said to your price. */
@@ -2977,6 +2979,14 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const { game, parcels } = get();
     if (!game || !parcels) return;
     const r = await runNow(acceptSaleOffer, [game, parcels, bbl]);
+    // A BUYER THAT CANNOT PAY HAS NO OFFER (sales.rs accept_sale_offer): it stayed up with Accept on it, and each press brought
+    // the same refusal and the same card back
+    if (r.err && BUYER_BROKE.test(r.err)) {
+      const off = get().game === game ? await gameAfter(declineSaleOffer, [game, bbl]) : null;
+      if (off) { set({ game: off }); void persist(off); }
+      toast(`${r.err} The offer is off.${off?.holdings[bbl]?.sale ? " Still listed." : ""}`, "err");
+      return;
+    }
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     const n = r.s.exits?.length ?? 0;

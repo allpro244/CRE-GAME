@@ -21,6 +21,16 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [x] A payoff counts the mezzanine loan, a paydown past the due date counts its 1%, a loan to value test warns of nothing to pay on a building that loses money, a loaded save leaves nothing of the game before it on screen, and looking at a building writes nothing in the game.
 - [x] A fund to its end, a swap completed, a mezzanine loan taken on screen and bankruptcy: played, see the next section.
 - [ ] Not played since the changes of 25 December: the Windows app.
+## Twenty years on the page, twice (2026-12-25, FINDINGS_TWENTY_YEARS.md)
+- [x] The page's faults, and a crash of Godot when a late Great City save was loaded (`world.gd` `_dyn_props_refresh`).
+- [ ] A signed sale is lost when the month offers were due comes round: `tick_sales` runs the call for offers on a listing under contract.
+- [ ] A fund that ends on schedule is recorded as a default of $0 (`settle_fund`, `owes > 0.0` on a fraction of a cent).
+- [ ] `locOverMs` is not cleared when the credit line is paid off, so auto-lease treats the firm as in trouble (`autolease.rs`). The false warning is gone.
+- [ ] Auto-lease lets the only tenant of a building under 10,000 sf go without asking.
+- [ ] Offers stand from buyers who can no longer pay them.
+- [ ] `test/sale-page-after.mjs` is red on `main`: the Sell page's multiple and the record's are 0.046 apart on a sale at a loss.
+- [ ] `tools/check-lanes.py` cannot see a deferred call that reads a list a thread writes.
+- [ ] The crash fix has not been seen in the Windows app.
 ## The parts reached rarely (2026-12-25, FINDINGS_NEW_BREAKAGES.md, third part)
 - [x] Buildings taken by creditors or a lender, a credit line that pays the bills, a job short of money and a failed construction lender are said in time. A fund with nothing left is closed. The next construction lender is the one that asks least of you.
 - [x] A mezzanine loan can be paid off by itself: open Mezzanine on the building's Debt page (`payOffMezz`, `engine-rs/tests/loan_default.rs`).

@@ -1,6 +1,7 @@
 export const usd = (n: number): string => {
   if (!Number.isFinite(n)) return "None";
   const a = Math.abs(n);
+  if (a < 0.5) return "$0";   // never a minus on nothing
   // WORD JOINER between minus and dollar so a 62px table cell cannot split
   // "−$121K" into a bare dash over the number — the same lie as an empty
   // column. `"−" + usd(abs)` at the call site is the other half of that fault.
@@ -86,3 +87,6 @@ export const pctSigned = (frac: number, digits = 1): string => {
   const sign = r > 0 ? "+" : r < 0 ? "\u2212" : "";
   return sign + Math.abs(r).toFixed(digits) + "%";
 };
+
+/** A name that ends a sentence: "Beaumont Ledger Co." has its stop already. */
+export const endStop = (name: string): string => (name.endsWith(".") ? name : `${name}.`);

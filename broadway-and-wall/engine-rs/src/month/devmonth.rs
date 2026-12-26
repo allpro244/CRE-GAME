@@ -410,6 +410,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         h.deliveredM = Some(JsNum(month));
     }
     super::signing::move_deposit(s, &bbl, -deposits);
+    let saved = max(0.0, d.contingency.0 - d.contingencyUsed.0);
     if let Some(b) = &d.bts {
         let dep = super::leasereads::deposit_for(b.rentPsf.0, b.sf.0, b.credit.0);
         super::signing::move_deposit(s, &bbl, dep);
@@ -432,11 +433,12 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
     {
         let h = s.holdings.get_mut(&bbl).unwrap();
         if dmix.get("multifamily").map_or(0.0, |v| v.0) > 0.0 { h.occ = Some(JsNum(0.0)); }
-        h.costBasis.0 += d.costTotal.0;
-        let base = h.assessed.map_or(h.costBasis.0 - d.costTotal.0, |v| v.0);
-        h.assessed = Some(JsNum(base + d.costTotal.0));
+        // what it cost to build: the contingency nothing called on comes back in cash, and was never spent
+        let cost = d.costTotal.0 - saved;
+        let base = h.assessed.map_or(h.costBasis.0, |v| v.0);
+        h.costBasis.0 += cost;
+        h.assessed = Some(JsNum(base + cost));
     }
-    let saved = max(0.0, d.contingency.0 - d.contingencyUsed.0);
     if saved > 0.0 { s.cash.0 += saved; super::fund::log_books_deed(s, "dev", -saved, &bbl, false); }
     let mut d = d;
     let lease = o(d.leaseUpReserve, 0.0);

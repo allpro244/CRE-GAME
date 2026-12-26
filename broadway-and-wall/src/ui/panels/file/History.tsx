@@ -146,7 +146,7 @@ export function HistoryBench({ f, game, parcels }: { f: FileRead; game: GameStat
       {ret ? (
         <table className="tb"><tbody>
           <tr><td><Gloss term="equity multiple">Equity multiple</Gloss></td><td className={"n" + (ret.multiple < 1 ? " pf-bad" : "")}><b>{ret.multiple.toFixed(2)}x</b></td></tr>
-          <tr><td><Gloss term="IRR" /></td><td className={"n" + ((ret.irr ?? 0) < 0 ? " pf-bad" : "")}>{ret.irr !== null ? `${ret.irr <= -0.0005 ? "−" : ""}${Math.abs(ret.irr * 100).toFixed(1)}%` : "After 1 yr"}</td></tr>
+          <tr><td><Gloss term="IRR" /></td><td className={"n" + ((ret.irr ?? 0) < 0 ? " pf-bad" : "")}>{ret.irr !== null ? `${ret.irr <= -0.0005 ? "−" : ""}${Math.abs(ret.irr * 100).toFixed(1)}%` : ret.years < 1 ? "After 1 yr" : "None"}</td></tr>
           <tr><td>Held</td><td className="n">{ret.years.toFixed(1)} yr</td></tr>
           <tr><td>Equity invested</td><td className="n">{usd(ret.equityIn)}</td></tr>
           <tr><td>Cash returned</td><td className="n">{usd(ret.cashBack)}</td></tr>

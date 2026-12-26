@@ -2,6 +2,13 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## Every screen looked at (2026-12-26, FINDINGS_SCREENS.md)
+Engine faults seen from the pages, not fixed there. Town games: map 7, market 5150. Hamlet: map 11, market 5150. Played by `tools/late/rich.mjs`.
+- [ ] A 5,000 sq ft apartment building goes from $1.7M to $5.1M at one January appraisal and sells for $2.0M a year later (town, 1 Broad St, months 47 to 48 and 60). Net worth nearly doubles and halves again.
+- [ ] No IRR for a building held 13 years or more: `deed_irr` (`firmend.rs`) starts its search at -99% a month, and over about 153 months that is past what a number can hold. The page works it out itself now. A long hold still sells with no IRR on its record, so "Sale at 20% IRR" cannot be earned on one. Mending it changes results.
+- [ ] An automatic renewal borrows only what is owed, so a small balance is under most lenders' minimum: 156 Kiln St owes $1.46M, two lenders would write $2.1M and $3.3M, and the renewal takes $868K and $602K of your cash (hamlet, month 300).
+- [ ] A half-built lot for sale is appraised as bare land: $391K for one 94% complete and asking $1.12M (Great City, map 12, market 5150, month 60, 43 North Post Office Sq). The page says "Lot alone" now.
+
 ## One seed, one town (2026-12-25, `src/citygen/maths.mjs`, `src/state/townKeep.ts`)
 - [x] New towns (plan 24) are the same in every browser. A save keeps a print of its lots, and an old one what its browser's Math said, so an update cannot move its town. A town that no longer matches is said before play.
 - [ ] An old save not opened since this change is still cut with the web view of the day it is opened. If that has changed and the fixed routines do not give its town back either, the player is told, but the town is lost.
@@ -101,6 +108,7 @@ Engine needs, found from the screens:
 - [ ] A building sold for 0.6 of the money put in counts against the player's name half as much as against a rival's (-32.8 against -65.7), where every other sale counts the same. `node test/rival-deedledger.mjs` is red on it, on main at #2062.
 - [x] Syndicators that raise money, buy nothing and close within the year: 22 on 3 Great City maps in 10 years, now 6. They raised $30M or more with no building in mind; now one raises only for a building that is for sale and works (#2066). What stops the last 6 was not traced.
 - [ ] Forced sales in small towns rose by one a year with it, to 20% of sales (real: 2 to 3%, 20% at the worst). A sale takes 3 to 4 months, against 5.6 to 8.6 in life.
+- [ ] What is left of forced sales once owners that owe keep nine months' payments by them (buildings only: 10.3% of sales in 20 small towns, 2.3% in 6 Great City maps; real 2 to 3%; #2077). By cause, lots included, of 7.1 a year in small towns: 2.1 merchant builders' (three in four of builders' late loans are under two years old, see why new builders close), 1.5 private owners' buildings and 0.8 their bare lots, 1.3 taken back by lenders, 0.8 other firms', 0.3 lots sold by funds closing down, 0.3 estates and divorces. Lenders give a loan that has run out more time if the building covers its interest, and never rework one that has missed payments. Firms' own late loans went up with #2077 (0.38 to 0.52% of balances, 18 of 20 towns), not traced.
 - [ ] Small towns sell fewer buildings than they did before #2020: 36.3 to 31.7 a year over the same ten towns and 25 years (1 of 10 up, under 1% luck). A lead, not the cause: it is not #2020 (36.3 to 35.0, 29% luck) nor #2046 (31.2 to 31.7, 46%). At #2039 it was already 30.7, so it came in with a results change between the two: #2018, #2029, #2024, #2032, #2035, #2042, #2021 or #2027. I measured none of them alone; #2024 changed what owners list and at what price, so start there. #2052 puts some back (30.9 to 32.5, 2%).
 
 ## How the town reacts to big events (2026-12-25, FINDINGS_SHOCKS.md, measured on `b2f7e2c`)

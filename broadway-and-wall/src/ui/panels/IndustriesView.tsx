@@ -95,7 +95,7 @@ export function Industries() {
                   <span className={"mono" + (tChg !== null && tChg < 0 ? " neg" : "")} style={{ fontSize: 11 }}>{tChg === null ? "" : pctSigned(tChg)}</span>
                 </span>
               </td>
-              <td className="n">{mine.reduce((a, r) => a + r.firms, 0)}</td>
+              <td className="n">{mine.reduce((a, r) => a + r.firms, 0).toLocaleString("en-US")}</td>
               <td className="n">{tYours.firms || ""}</td>
               <td className="n">{tYours.firms ? sf(tYours.sf) : ""}</td>
             </tr>,
@@ -116,7 +116,7 @@ export function Industries() {
                       <span className={"mono" + (chg !== null && chg < 0 ? " neg" : "")} style={{ fontSize: 11 }}>{chg === null ? "" : pctSigned(chg)}</span>
                     </span>
                   </td>
-                  <td className="n">{r.firms}</td>
+                  <td className="n">{r.firms.toLocaleString("en-US")}</td>
                   <td className="n">{y?.firms ?? ""}</td>
                   <td className="n">{y ? sf(y.sf) : ""}</td>
                 </tr>

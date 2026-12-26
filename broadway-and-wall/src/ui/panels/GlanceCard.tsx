@@ -23,7 +23,7 @@ import { walt } from "@/iface/gen/leasing";
 import { ownerAt } from "@/iface/gen/ownership";
 import { useStore } from "@/state/store";
 import { FirmLink } from "@/ui/FirmLink";
-import { usd, sf } from "@/ui/format";
+import { cover, usd, sf } from "@/ui/format";
 import { apMid, band, useLabel, occRead, occLabel } from "@/ui/panels/shared";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { useNativeReads } from "@/state/nativeReads";
@@ -126,10 +126,10 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
               bad={noiYr < 0} />
             <Fig k="Occupancy" v={occ ? occLabel(occ) : `${(ip.occ * 100).toFixed(0)}%`}
               warn={(occ ? occ.lettableOcc : ip.occ) < 0.75} />
-            {pricePsf !== null && <Fig k={listing && !h ? "Asking/GSF" : "Value/GSF"} v={`$${pricePsf.toFixed(0)}`} />}
+            {pricePsf !== null && <Fig k={listing && !h ? "Asking/GSF" : "Value/GSF"} v={`$${Math.round(pricePsf).toLocaleString("en-US")}`} />}
             {h
               ? (d !== null
-                ? <Fig k={<><Gloss term="DSCR" />{(h.loan?.minDSCR ?? 0) > 0 ? `, min ${h.loan!.minDSCR.toFixed(2)}x` : ""}</>} v={`${d.toFixed(2)}x`} bad={d < (h.loan?.minDSCR ?? 1.2)} />
+                ? <Fig k={<><Gloss term="DSCR" />{(h.loan?.minDSCR ?? 0) > 0 ? `, min ${h.loan!.minDSCR.toFixed(2)}x` : ""}</>} v={cover(d)} bad={d < (h.loan?.minDSCR ?? 1.2)} />
                 : <Fig k="Cash flow/yr" v={usd(noiYr - dsYr)} bad={noiYr - dsYr < 0} />)
               : listing ? <Fig k="NOI/yr" v={usd(inPlace(rec, game, bbl, listing.ask).noi)} /> : null}
           </>

@@ -21,6 +21,8 @@ const signed = (x: number, say: (v: number) => string) => `${x < 0 ? "−" : "+"
 /** Red on the Debt page from here too: a loan due within two years. */
 const DUE_M = 24;
 
+/** How long what moved the standards is still worth a line: a 2005 reason stood over a 2025 chart. */
+const WHY_M = 24;
 /** Lending standards as a line, and in words against a year ago. */
 function Standards() {
   const game = useStore((s) => s.game)!;
@@ -36,7 +38,7 @@ function Standards() {
     <>
       <div className="page-section">Lending standards</div>
       <div className={"cap-note" + (st <= -0.15 ? " neg" : "")}><b>{word.charAt(0).toUpperCase() + word.slice(1)}</b>{than ? `, ${than}` : ""}</div>
-      {log?.why && <div className="cap-note">{monthLabel(log.bandM)}: {log.why}</div>}
+      {log?.why && game.month - log.bandM <= WHY_M && <div className="cap-note">{monthLabel(log.bandM)}: {log.why}</div>}
       {line.length > 2 ? (
         <LineChart height={200} bandsLeft
           series={[{ label: "Lending standards", color: "#3d6f9e", pts: line }]}
@@ -133,7 +135,7 @@ function LoansDue() {
       {due.length ? (
         <div className="tb-scroll">
         <table className="tb">
-          <thead><tr><th>Loan</th><th>Lender</th><th>Matures</th><th className="n">Balance</th><th className="n">Rate</th><th>Renewal today</th><th></th></tr></thead>
+          <thead><tr><th>Loan</th><th>Lender</th><th>Matures</th><th className="n">Balance</th><th className="n">Rate</th><th>Automatic renewal, today</th><th></th></tr></thead>
           <tbody>
             {due.map((d) => {
               const left = d.dueM - game.month;

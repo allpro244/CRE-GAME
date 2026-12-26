@@ -296,7 +296,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
   const rows: Fx[] = q ? [
     { k: "Loan", a: usd(payoff), b: usd(proceeds) },
     { k: "LTV", a: f.debt.ltv !== null ? pc(f.debt.ltv) : "0%", b: pc(proceeds / Math.max(1, basis)), tone: proceeds / Math.max(1, basis) > 0.75 ? "bad" : undefined },
-    { k: "DSCR", a: ds0 > 0 && noi > 0 ? x2(noi / ds0) : "None", b: x2(d1), tone: d1 !== null && d1 < coverageKept(q, d1) ? "bad" : undefined },
+    { k: "DSCR, leases in place", a: ds0 > 0 && noi > 0 ? x2(noi / ds0) : "None", b: x2(d1), tone: d1 !== null && d1 < coverageKept(q, d1) ? "bad" : undefined },
     { k: "Debt service", a: `${usd(ds0)}/yr`, b: `${usd(ds1)}/yr` },
     ...(amortises && q.ioM > 0 ? [{ k: `Debt service, ${yearsWord(q.ioM)} IO`, a: "", b: `${usd(dsIo)}/yr` }] : []),
     { k: "Cash flow", a: `${signed(noi - ds0)}/yr`, b: `${signed(noi - ds1)}/yr`, tone: noi - ds1 < 0 ? "bad" : noi - ds1 > noi - ds0 ? "good" : undefined },
@@ -488,7 +488,7 @@ function FacilityLever({ f, game, parcels }: P) {
 function DebtStage({ f, game, value, then, lever, go }: { f: P["f"]; game: P["game"]; value: number; then: Stack | null; lever: LeverKey | null; go: (k: LeverKey) => void }) {
   useNativeReads();
   const { h } = f;
-  const l = h.loan;
+  const l = h.loan, job = game.developments[f.bbl];
   const path = useMemo(() => l ? balancePath(l, game.month) : [], [nativeReadsVersion(), l, game.month]);
   const ds = dsYr(l, game.month);
   const hist = (h.hist ?? []).filter((r) => r[0] <= game.month);
@@ -529,6 +529,8 @@ function DebtStage({ f, game, value, then, lever, go }: { f: P["f"]; game: P["ga
           {fig("Debt service", `${usd(d.dsYr)}/yr`, `${game.facility.ratePct.toFixed(2)}% ${game.facility.floating ? "floating" : "fixed"}`)}
           {fig("Matures", monthLabel(game.facility.maturityM), game.facility.lender)}
           {fig("Appraisal", usd(value))}
+        </> : job ? <>
+          {fig("Construction loan", job.commitment > 0 ? usd(job.loanBalance) : "None", job.commitment > 0 ? `${job.ratePct.toFixed(2)}%, of ${usd(job.commitment)}` : undefined)}
         </> : <>
           {fig("Lender's appraisal", usd(value), undefined, false, { to: "refi", verb: "Borrow" })}
         </>}
@@ -554,6 +556,7 @@ export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: Le
   useNativeReads();
   const { h, rec } = f;
   const l = h.loan;
+  const job = game.developments[f.bbl];
   const p: P = { f, game, parcels };
   const [then, setThen] = useState<Stack | null>(null);
   const toggle = (k: LeverKey) => { const n = lever === k ? null : k; setLever(n); setThen(null); };
@@ -575,6 +578,9 @@ export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: Le
     rows.push(L("second", "Mezzanine", h.mezz && h.mezz.balance > 0 ? usd(h.mezz.balance) : privs ? `${privs} offer${privs > 1 ? "s" : ""}` : "None", <SecondLever {...p} />));
   } else if (f.debt.facility > 0) {
     rows.push(L("loan", "Portfolio facility", `${usd(f.debt.facility)} share`, <FacilityLever {...p} />, { sub: "Release to borrow separately" }));
+  } else if (job) {
+    // no mortgage until it opens: the job's own loan is the debt (the bench offered a first loan on the lot, at 0% LTV)
+    rows.push(L("loan", "Construction loan", job.commitment > 0 ? `${usd(job.loanBalance)} of ${usd(job.commitment)}` : "None", <div className="pf-lever-text">Opens {monthLabel(job.deliverM)}.</div>));
   } else {
     rows.push(L("refi", "Borrow", "", <RefiLever {...p} setThen={setThen} />));
     // (the first loan repaid, and the mezzanine loan still there)
@@ -584,7 +590,7 @@ export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: Le
   return (
     <div className="pf-bench">
       <DebtStage f={f} game={game} value={value} then={then} lever={lever} go={(k) => { if (lever !== k) toggle(k); }} />
-      {value > 0 && <CapitalStack now={now} then={shown} />}
+      {value > 0 && !job && <CapitalStack now={now} then={shown} />}
       {rows}
     </div>
   );

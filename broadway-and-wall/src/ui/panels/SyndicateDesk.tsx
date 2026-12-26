@@ -71,7 +71,7 @@ export function SyndicateDesk() {
       <div className="grid">
         <Row k="Investor record" v={`${terms.band}${pending ? `, ${pending} next quarter at this pace` : ""}`} strong bad={closedOut} />
         <Row k="Investor rank" v={`${ordinal(rep.rank)} of ${rep.of}${place}`} />
-        <Row k="Score" v={`${rep.score.toFixed(1).replace("-", "−")}, ${rep.deals} profitable deal${rep.deals === 1 ? "" : "s"}`} title="−100 to 100. Losses fade over 10 yr." bad={rep.score < 0} />
+        <Row k="Score" v={`${rep.score.toFixed(1).replace("-", "−")}, ${rep.deals} gain${rep.deals === 1 ? "" : "s"} on record`} title="−100 to 100. Losses fade over 10 yr." bad={rep.score < 0} />
         {(game.reputation?.moved ?? []).length > 0 && <Row k="Last quarter" v={game.reputation!.moved!.map((x) => `${x.bbl ? resolveRec(parcels, game, x.bbl)?.address ?? x.bbl : x.label === GROWTH ? "Firm growth" : x.label} ${pts(x.by)}`).join(", ")} />}
         {rep.mend?.fades && <Row k={`${rep.mend.fades.band} again`} v={`${monthLabel(rep.mend.fades.m)}, if nothing else changes`} />}
         {rep.mend?.deal && <Row k="One profitable deal" v={`${pts(rep.mend.deal.by)}, at your usual ${usd(rep.mend.deal.equity)} of equity`} />}
@@ -93,7 +93,7 @@ export function SyndicateDesk() {
               {nb.rows.map((r) => (
                 <tr key={r.label}>
                   <td>{r.label}{r.ok ? ", met" : ""}</td><td>{r.have.replace(/^-/, "−")}</td>
-                  <td style={{ color: r.ok ? undefined : "var(--neg, #a33)" }}>{r.need.replace(/^-/, "−")}</td>
+                  <td style={{ color: r.ok ? undefined : "var(--neg, #a33)" }}>{r.need.replace(/^-/, "−").replace("#1 or better", "#1")}</td>
                 </tr>
               ))}
             </tbody>

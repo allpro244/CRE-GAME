@@ -728,8 +728,8 @@
 .pf-comps-tab { width: 100%; border-collapse: collapse; font-size: 11px; }
 .pf-comps-tab th { white-space: nowrap; text-align: left; font-weight: 600; color: var(--ink-dim); padding: 2px 4px; border-bottom: 1px solid var(--pf-line); }
 .pf-comps-tab td { padding: 2px 3px; border-bottom: 1px dotted var(--pf-line); white-space: nowrap; }
-/* the address takes what the figures leave and is cut short before the table is: the card is 316px wide at 1366 */
-.pf-comps-tab td:first-child { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* the address takes what the figures leave, on as many lines as it needs: the card is 316px wide at 1366 */
+.pf-comps-tab td:first-child { width: 100%; max-width: 0; white-space: normal; }
 .pf-comps-tab em { display: block; font-style: normal; font-size: 11px; color: var(--ink-dim); }
 .pf-yours-bank { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; align-items: baseline; border-top: 1px dashed var(--pf-line); padding-top: 6px; font-size: 11px; color: var(--ink-dim); }
 .pf-yours-bank b { font-family: var(--mono); font-size: 13px; color: var(--ink); }

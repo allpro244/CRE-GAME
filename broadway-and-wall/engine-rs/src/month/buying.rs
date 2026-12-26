@@ -175,8 +175,8 @@ pub fn rival_buys_on(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRec
             // rivals.ts frameBid (dev/city's orphans.rs)
             let surplus = (match mk { Some(mk) => super::orphans::frame_bid(st, r, &job, rec, mk), None => 0.0 }) - price;
             // positionOf's deployable, read where the bid clears the price; the restart's equity too: a frame bought with
-            // the last of the money stands
-            if surplus >= 0.0 && fin.equity + fin.closing + super::orphans::restart_equity(&job) > min(super::fundlimits::firm_job_room(st, r), room::deployable(st, lp, recs, r)) { return f64::NAN; }
+            // the last of the money stands, and what it borrowed on the lot is paid off when the works are lent on
+            if surplus >= 0.0 && fin.equity + fin.closing + fin.debt + super::orphans::restart_equity(&job) > min(super::fundlimits::firm_job_room(st, r), room::deployable(st, lp, recs, r)) { return f64::NAN; }
             surplus
         }));
         for (&ci, surplus) in candidates.iter().zip(surpluses) {

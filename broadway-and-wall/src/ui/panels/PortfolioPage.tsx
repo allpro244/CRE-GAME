@@ -743,6 +743,9 @@ function RowMenu({ items }: { items: RowMenuItem[] }) {
   const btn = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const open = at !== null;
+  // a digit key or Back leaves the page without a click. The page stays mounted, hidden (RightPanel's
+  // kept desks), and the list is outside it, so it hung over the next page: shut it as the page hides.
+  useEffect(() => () => setAt(null), []);
   useEffect(() => {
     if (!open) return;
     const off = (e: Event) => { if (!btn.current?.contains(e.target as Node) && !list.current?.contains(e.target as Node)) setAt(null); };

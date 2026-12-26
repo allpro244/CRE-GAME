@@ -135,6 +135,7 @@ pub fn forget_deed(s: Option<&mut GameState>, r: &mut Rival, bbl: &str) {
         s.deedCond.get_or_insert_with(JsMap::new).set(bbl, GameStateDeedCondEntry { q: JsNum(q), m });
     }
     macro_rules! del { ($($f:ident),*) => { $( if let Some(x) = r.$f.as_mut() { x.remove(bbl); } )* } }
+    if r.costOf.as_ref().is_some_and(|m| m.get(bbl).is_some()) { super::seller::drop_cost(r, bbl, true); }
     del!(jvs, heldSince, extendedTo, deliveredM, deedFundM, deedCf, lastReviewM, siteScheme, cond, works);
 }
 /// rivals.ts setExtended / clearExtended.

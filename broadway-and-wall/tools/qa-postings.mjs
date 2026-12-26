@@ -70,6 +70,9 @@ export const POSTINGS=[
  ["cityjobs","j.debt = Some(JsNum(o(j.debt, 0.0) + from_debt));\n            super::rivaldebt::sync_debt(s, ri);",[],"before",`{ let a=format!("rival:{}",j.firmId.as_deref().unwrap_or("")); ${post(["&a","debt","constructionDraw",'&format!("bank:{}",j.lender.as_deref().unwrap_or("?"))',"from_debt","&bbl"])} }`],
  ["cityjobs","j.debt = Some(JsNum(o(j.debt, 0.0) + cap));",[],"before",`{ let a=format!("rival:{}",j.firmId.as_deref().unwrap_or("")); ${post(["&a","debt","interestCapitalised",'&format!("bank:{}",j.lender.as_deref().unwrap_or("?"))',"cap","&bbl"])} }`],
  ["cityjobs","j.debt = Some(JsNum(o(j.debt, 0.0) + capitalised));",[],"before",`{ let a=format!("rival:{}",j.firmId.as_deref().unwrap_or("")); ${post(["&a","debt","interestCapitalised",'&format!("bank:{}",j.lender.as_deref().unwrap_or("?"))',"capitalised","&bbl"])} }`],
+ // the letting budget the construction loan pays over on opening day, and the lender's fee the day it closes
+ ["cityjobs","r.cash = JsNum(r.cash.0 + advance);",[[r,"cash","lettingBudget","x:builtLoan","advance"],[r,"debt","lettingBudget","x:builtLoan","advance"]]],
+ ["cityjobs","r.cash = JsNum(r.cash.0 - points);",[[r,"cash","loanFee",FEES,"-points","bbl"]]],
  // the building opens: its construction loan becomes the mortgage, which is written at whole dollars
  ["deliveries","s.cityJobs.as_mut().unwrap()[i].debt = Some(JsNum(0.0));",[['&format!("rival:{firm_id}")',"debt","takeoutRounding","x:round","cdebt-s.cityJobs.as_ref().unwrap()[i].debt.map_or(0.0,|v|v.0)","bbl"]]],
  ["deliveries","b.capital = JsNum(round(b.capital.0 + result));",[['&format!("builder:{}",b.id)',"capital","schemeResult","x:build","round(b.capital.0+result)-b.capital.0"]]],

@@ -10,6 +10,7 @@
 
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
+use crate::state::{JsMap, JsNum};
 use super::firmplans::{self, Lot, PlanOpts};
 use super::room::Recs;
 use super::tables as T;
@@ -24,10 +25,39 @@ fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&
 /// rivals.ts exiting.
 fn exiting(r: &Rival) -> bool { r.homeBy.is_some() || r.sellByM.is_some() }
 
-/// rivals.ts basisShare: the deed's share of the firm's aggregate book.
-pub fn basis_share(r: &Rival) -> f64 {
+/// WHAT A DEED COST THE FIRM: the price and the works on that deed, as yours is (Holding.costBasis). A sale was taxed on the
+/// firm's average cost a deed, so a builder with two bare lots and a new building was taxed as if the building had cost
+/// a third of the three: it paid 20 to 30% of what a project cost on a profit of 13 to 35% (FINDINGS_BUILDERS.md).
+/// Basis is the cost of that property: 26 USC 1012. A deed from before costs were kept by deed has its part of what is
+/// left, by what each is worth, as the price of several bought together is split (IRS Publication 551).
+/// (Until the game opens, `played`, it is the average: a town opens as it did.)
+pub fn deed_cost(r: &Rival, bbl: &str, played: bool) -> f64 {
+    if !played { let basis = r.basis.map_or(0.0, |v| v.0); return min(basis, basis / max(1.0, r.bbls.len() as f64)); }
+    let known = r.costOf.as_ref();
+    if let Some(c) = known.and_then(|m| m.get(bbl)) { return c.0; }
     let basis = r.basis.map_or(0.0, |v| v.0);
-    min(basis, basis / max(1.0, r.bbls.len() as f64))
+    let rest = max(0.0, basis - known.map_or(0.0, |m| m.0.iter().fold(0.0, |a, (_, v)| a + v.0)));
+    let others: Vec<&String> = r.bbls.iter().filter(|b| known.is_none_or(|m| m.get(b).is_none())).collect();
+    let mark = |b: &str| r.marks.as_ref().and_then(|m| m.get(b)).map_or(0.0, |x| max(0.0, x.v.0));
+    let all = others.iter().fold(0.0, |a, b| a + mark(b));
+    let own = mark(bbl);
+    if own > 0.0 && all > 0.0 && others.iter().all(|b| mark(b) > 0.0) { return min(rest, rest * own / all); }
+    min(rest, rest / max(1.0, others.len() as f64))
+}
+/// `cost` more put into a deed: on the firm's books and, once the game is open, on the deed.
+pub fn add_cost(r: &mut Rival, bbl: &str, cost: f64, played: bool) {
+    let was = if played { deed_cost_kept(r, bbl) } else { None };
+    r.basis = Some(JsNum(round(r.basis.map_or(0.0, |v| v.0) + cost)));
+    if played { r.costOf.get_or_insert_with(JsMap::new).set(bbl, JsNum(round(was.unwrap_or(0.0) + cost))); }
+}
+/// What the books already have in a deed the firm holds (None: it does not hold it).
+fn deed_cost_kept(r: &Rival, bbl: &str) -> Option<f64> { r.bbls.iter().any(|b| b == bbl).then(|| deed_cost(r, bbl, true)) }
+/// A deed gone: its cost comes off the books. Returns what that was.
+pub fn drop_cost(r: &mut Rival, bbl: &str, played: bool) -> f64 {
+    let cost = deed_cost(r, bbl, played);
+    if let Some(m) = r.costOf.as_mut() { m.remove(bbl); }
+    r.basis = Some(JsNum(max(0.0, round(r.basis.map_or(0.0, |v| v.0) - cost))));
+    cost
 }
 
 /// holderFloor.ts firmTaxStatus.
@@ -44,7 +74,7 @@ pub fn gains_tax_on(s: &GameState, lp: &value::LandPx, r: &Rival, bbl: &str, rec
     let dealer = matches!(cap, Some(CapitalSource::ReitListed) | Some(CapitalSource::ReitNontraded))
         && s.month.0 - r.heldSince.as_ref().and_then(|h| h.get(bbl)).map_or_else(born, |v| v.0) < T::REIT_SAFE_HARBOUR_M;
     if !dealer && !(rates.a1 > 0.0) && !(rates.a2 > 0.0) { return 0.0; }
-    let cost = basis_share(r);
+    let cost = deed_cost(r, bbl, super::room::played(s));
     let c = firmplans::street_sale_cost(1_000_000.0, s) / 1_000_000.0;
     let x = max(0.0, price) * (1.0 - c);
     let mut d = 0.0;

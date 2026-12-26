@@ -256,8 +256,9 @@ pub fn rival_buys_on(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRec
         if s.rivals[bi].cash.0 < 0.0 { let top = super::cityjobs::line_draw_for(s, bi, 0.0); if top > 0.0 { rivaldebt::draw_line(s, bi, top); } }
     }
     {
+        let played = super::room::played(s);
         let r = &mut s.rivals[bi];
-        r.basis = Some(JsNum(round(r.basis.map_or(0.0, |v| v.0) + price + closing)));
+        super::seller::add_cost(r, &bbl, price + closing, played);
         r.aum = Some(JsNum(round(r.aum.map_or(0.0, |v| v.0) + price)));
     }
     let intent: Option<&'static str> = if built {

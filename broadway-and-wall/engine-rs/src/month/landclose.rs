@@ -114,7 +114,7 @@ fn close_on(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<S
     r.cash = JsNum(r.cash.0 - owed);
     cityjobs::note_deployed(r, owed - lp);
     firmops::tag_rival_deed(month, r, "bought", owed - lp, Some(&pl.bbl));
-    r.basis = Some(JsNum(round(r.basis.map_or(0.0, |v| v.0) + price)));
+    super::seller::add_cost(r, &pl.bbl, price, month > 0.0);
     let who = r.name.clone();
     let q0 = if standing { Some(super::buying::conveyed_cond_idx(s, &rec)) } else { None };
     {

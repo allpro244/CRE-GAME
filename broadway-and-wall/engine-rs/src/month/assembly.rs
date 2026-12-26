@@ -116,7 +116,6 @@ pub fn tick_rival_assembly(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                 let r = &mut s.rivals[i];
                 r.cash = JsNum(r.cash.0 - cost);
                 firmops::tag_rival_deed(month, r, "dev", cost, Some(&parent));
-                r.bbls.retain(|b| !children.contains(b));
             }
             for c in &children {
                 let bought = { let r = &s.rivals[i]; r.heldSince.as_ref().and_then(|h| h.get(c)).map_or(r.bornM.0, |v| v.0) };
@@ -125,6 +124,7 @@ pub fn tick_rival_assembly(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                     let has = r.deedCf.as_ref().is_some_and(|m| m.get(c).is_some() || m.get(&parent).is_some());
                     if has { fold_deed_ledger(r.deedCf.get_or_insert_with(JsMap::new), c, &parent, bought); }
                 }
+                if month > 0.0 { let c0 = super::seller::drop_cost(&mut s.rivals[i], c, true); super::seller::add_cost(&mut s.rivals[i], &parent, c0, true); }
                 { let mut r = s.rivals[i].clone(); firmops::forget_deed(Some(s), &mut r, c); s.rivals[i] = r; }
                 let mut add = vec![c.clone()];
                 add.extend(kids_of(&kids, c));
@@ -132,6 +132,7 @@ pub fn tick_rival_assembly(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                 kids.retain(|x| &x.0 != c);
                 pool.retain(|b| b != c);
             }
+            s.rivals[i].bbls.retain(|b| !children.contains(b));
             let id = s.rivals[i].id.clone();
             let area = crate::fmt::to_locale_string(round(site.lotArea.0));
             firmops::log_firm(s, &id, FirmMove::Plan, format!("assembled {} lots at {} into one site of {area} sf", crate::fmt::number_to_string(deeds), site.address), Some(&parent), None);

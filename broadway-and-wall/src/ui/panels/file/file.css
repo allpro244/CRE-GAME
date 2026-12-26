@@ -263,7 +263,9 @@
 .pf-fall-neg { background: var(--danger); }
 .pf-fall-v { font-family: var(--mono); font-size: 12px; text-align: right; }
 .pf-fall-notes { border-top: 1px solid var(--pf-line); padding-top: 6px; margin-top: 2px; }
-.pf-fall-note { font-size: 12px; color: var(--ink-dim); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-fall-note { font-size: 12px; color: var(--ink-dim); text-align: right; }
+.pf-fall-notes .pf-fall-row { grid-template-columns: auto minmax(0, 1fr) 68px 54px; }
+.pf-fall-notes .pf-fall-k { white-space: normal; }
 .pf-fall-strong { border-top: 1px solid var(--pf-line); padding-top: 3px; margin-top: 1px; }
 .pf-fall-strong .pf-fall-k { color: var(--ink); font-weight: 650; }
 .pf-fall-strong .pf-fall-v { font-weight: 700; }
@@ -786,7 +788,7 @@
 /* THE BUILD STUDIO'S BENCH: the levers scroll, the result under them does not (BUILD_DESK_PLAN 1.1) */
 .pf-build-shell { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 /* (a conversion's: at the Build desk the list takes the height of the window) */
-.pf-build-shell > .pf-bench { overflow-y: auto; max-height: min(480px, calc(100vh - 630px)); min-height: 150px; }
+.pf-build-shell:where(:has(> .pf-strip)) > .pf-bench { overflow-y: auto; max-height: min(480px, max(320px, calc(100vh - 630px))); }
 .pf-strip { border-top: 2px solid var(--ink); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .pf-strip-figs { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1.05fr; column-gap: 6px; }
 /* (label, figure and note each on one line across the strip, where a label takes two on a small screen) */
@@ -936,7 +938,7 @@
 .pf-site-scale text { font-size: 11px; fill: var(--ink-dim); font-family: var(--mono); }
 .pf-site-read { font-size: 12px; color: var(--ink-dim); min-height: 18px; }
 .pf-site-read b { color: var(--ink); font-weight: 600; }
-.pf-lg-site { background: transparent !important; border: 2.5px solid var(--ink); box-sizing: border-box; }
+.pf-lg-site { background: transparent !important; border: 2.5px solid var(--ink) !important; box-sizing: border-box; }
 .pf-lg-join { background: color-mix(in srgb, var(--gold) 35%, transparent) !important; border: 2px solid var(--gold); box-sizing: border-box; }
 .pf-site-v .pf-bv-top b { font-family: var(--mono); }
 .pf-site-bids { display: grid; gap: 3px; margin-top: 2px; }

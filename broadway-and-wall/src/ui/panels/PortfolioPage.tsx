@@ -743,6 +743,9 @@ function RowMenu({ items }: { items: RowMenuItem[] }) {
   const btn = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const open = at !== null;
+  // a digit key or Back leaves the page without a click. The page stays mounted, hidden (RightPanel's
+  // kept desks), and the list is outside it, so it hung over the next page: shut it as the page hides.
+  useEffect(() => () => setAt(null), []);
   useEffect(() => {
     if (!open) return;
     const off = (e: Event) => { if (!btn.current?.contains(e.target as Node) && !list.current?.contains(e.target as Node)) setAt(null); };
@@ -1171,14 +1174,14 @@ function needsByBbl(items: DocketItem[]): Map<string, Need[]> {
     if (it.more !== undefined || it.key.startsWith("news:")) continue;
     const head = it.key.split(":")[0];
     // (worn parts are one row for all their buildings: each still says so here)
-    const of = (head === "parts-fold" ? it.bbls ?? [] : [it.bbl ?? it.attnKey?.split(":")[1]]).filter((b): b is string => !!b && /^\d{6,}$/.test(b));
+    const of = (head === "parts-fold" || head === "repairs-fold" ? it.bbls ?? [] : [it.bbl ?? it.attnKey?.split(":")[1]]).filter((b): b is string => !!b && /^\d{6,}$/.test(b));
     if (!of.length) continue;
     const sale = head === "offer" || head === "sale-bids" || head === "sale-off" || head === "contract-close";
     // (an "arrears" row is this building's own loan payments, missed)
     const label = head === "loi" ? "LOI" : head === "lois" ? "LOIs" : head === "tenant-ask" ? "Tenant request" : head === "sweep" ? "Cash sweep"
       : head.includes("balloon") ? "Loan due" : head === "roll-cluster" || head === "lease-roll" ? "Lease expirations"
       : head === "deliver" || head === "delivered" ? "Delivery" : head.includes("arrears") ? "Missed payment" : head === "offer" ? "Offer"
-      : head === "sale-bids" ? "Bids" : head === "sale-off" ? "Sale is off" : head === "contract-close" ? "Closing" : head === "nonrenew" ? "Move-out" : head === "out" || head === "tenant-dark" ? "Tenant left" : head === "parts-fold" || head === "parts-due" ? "Parts due" : head === "flats-empty" ? "Vacancy" : head === "low-ask" ? "Asking price" : it.cat === "capital" ? "Debt" : "Review";
+      : head === "sale-bids" ? "Bids" : head === "sale-off" ? "Sale is off" : head === "contract-close" ? "Closing" : head === "nonrenew" ? "Move-out" : head === "out" || head === "tenant-dark" ? "Tenant left" : head === "parts-fold" || head === "parts-due" ? "Parts due" : head === "capital-plan" || head === "repairs-fold" ? "Repairs" : head === "flats-empty" ? "Vacancy" : head === "low-ask" ? "Asking price" : it.cat === "capital" ? "Debt" : "Review";
     const tab: PropertyTab = it.cat === "capital" ? "money" : sale ? "deal"
       : head === "loi" || head === "lois" || head === "out" || head === "tenant-ask" || head === "roll-cluster" || head === "lease-roll" || head === "nonrenew" ? "leasing" : "summary";
     const red = !!it.urgent || (it.due !== undefined && it.due - (useStore.getState().game?.month ?? 0) <= 1);

@@ -11,7 +11,7 @@ import { locRate, spendable } from "@/iface/gen/credit";
 import { RAISE_M } from "@/shared/rivals";
 import { resolveRec } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
-import { deedMark, deedDebtService, deedSheet, yourPart } from "@/ui/deedMarks";
+import { deedMark, deedDebtService, deedSheet, yearlyReturn, yourPart } from "@/ui/deedMarks";
 import { Facts } from "@/ui/Facts";
 import { Gloss } from "@/ui/Glossary";
 import { OwnerMark, OwnerShape, fundName, nextFundName } from "@/ui/kit/Owner";
@@ -22,17 +22,6 @@ import { useSettled } from "@/ui/useSettled";
 
 const pc = (x: number) => `${Math.round(x * 100)}%`;
 const mult = (x: number) => `${x.toFixed(2)}x`;
-
-/** The yearly return on dated money, in and out by month; null when no single rate fits it or the record is not whole. */
-export function yearlyReturn(flows: [number, number][]): number | null {
-  if (!flows.some(([, v]) => v < 0) || !flows.some(([, v]) => v > 0)) return null;
-  const m0 = flows[0][0], at = (r: number) => flows.reduce((a, [m, v]) => a + v / Math.pow(1 + r, (m - m0) / 12), 0);
-  if (Math.max(...flows.map(([m]) => m)) - m0 < 12) return null;   // (under a year a yearly rate says nothing)
-  let lo = -0.99, hi = 10;
-  if (at(lo) * at(hi) > 0) return null;
-  for (let i = 0; i < 80; i++) { const mid = (lo + hi) / 2; if (at(lo) * at(mid) <= 0) hi = mid; else lo = mid; }
-  return (lo + hi) / 2;
-}
 
 /** The fund as its investors read it: what it is worth, what a sale today would pay each side, and their return. */
 function readFund(game: GameState, parcels: ParcelTable, f: PlayerFund) {

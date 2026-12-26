@@ -26,15 +26,17 @@ fn ask(name: &str, args: Value) -> Value {
     assert!(!out.starts_with("error"), "{name}: {out}");
     serde_json::from_str(out.split_once('\u{1}').unwrap().1).unwrap()
 }
-/// (the loan's own start, what tests have taken so far) by building
-fn paid() -> HashMap<String, (f64, f64)> {
-    look(|s| s.holdings.0.iter().filter_map(|(b, h)| h.loan.val().map(|l| (b.clone(), (l.originM.0, l.curedPaid.map_or(0.0, |v| v.0))))).collect())
+/// (the loan's own start, what tests have taken so far, its rate, what is owed) by building
+fn paid() -> HashMap<String, (f64, f64, f64, f64)> {
+    look(|s| s.holdings.0.iter().filter_map(|(b, h)| h.loan.val().map(|l| (b.clone(), (l.originM.0, l.curedPaid.map_or(0.0, |v| v.0), l.ratePct.0, l.balance.0)))).collect())
 }
 
 struct Test { kind: String, taken: f64, ahead: f64, before: f64, year: Option<f64>,
     /// a tenant came or left in the test's own month (its income moved by a twentieth), which nobody could have said before it: on a paydown of 2% of a small
     /// loan, income 7% down that month took $3,022 where $2,159 was said
-    moved: bool }
+    moved: bool,
+    /// a floating rate that moved in the test's own month: the loan the income carries moves with it, by this much
+    rate: f64 }
 
 fn play(state: &[u8], months: usize) -> Vec<Test> {
     assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
@@ -70,14 +72,14 @@ fn play(state: &[u8], months: usize) -> Vec<Test> {
         }
         month();
         let is = paid();
-        for (b, (o, p)) in &is {
-            let Some((o0, p0)) = was.get(b) else { continue };
+        for (b, (o, p, rate, owed)) in &is {
+            let Some((o0, p0, rate0, _)) = was.get(b) else { continue };
             if o0 != o || p - p0 < 1.0 { continue; }
             let (kind, at, need, before) = last.get(b).cloned().unwrap_or(("unsaid".into(), 0.0, 0.0, 0.0));
             let year = read.get(b).and_then(|v| v.iter().find(|r| r.1 == now + 1.0 && r.0 <= now - 5.0)).map(|r| r.2);
             let moved = look(|s| { let n: Vec<f64> = s.holdings.get(b).unwrap().noi12.iter().flatten().map(|v| v.0).collect(); let k = n.len(); k >= 2 && (n[k - 1] - n[k - 2]).abs() > 0.05 * n[k - 2].abs() });
             let said = at == now + 1.0;
-            out.push(Test { kind: if said { kind } else { "unsaid".into() }, taken: p - p0, ahead: if said { need } else { 0.0 }, before, year, moved });
+            out.push(Test { kind: if said { kind } else { "unsaid".into() }, taken: p - p0, ahead: if said { need } else { 0.0 }, before, year, moved, rate: owed * (rate / rate0 - 1.0).abs() });
         }
         was = is;
     }
@@ -87,12 +89,12 @@ fn play(state: &[u8], months: usize) -> Vec<Test> {
 /// Every paydown was said the month before, on the test's own date, and far closer to it than that month's books were.
 fn close(all: &[Test], at_least: usize) {
     let off = |a: f64, b: f64| (a - b).abs() / b;
-    for t in all { println!("{:6}{} took {:>9.0}  said {:>9.0} ({:>5.1}% off)  that month's books {:>9.0} ({:>5.1}% off)  six months or more before {:?}", t.kind, if t.moved { " (income moved)" } else { "" }, t.taken, t.ahead, 100.0 * off(t.ahead, t.taken), t.before, 100.0 * off(t.before, t.taken), t.year.map(f64::round)); }
+    for t in all { if t.rate > 0.0 { println!("(its rate moved that month: ${:.0} on what is owed)", t.rate); } println!("{:6}{} took {:>9.0}  said {:>9.0} ({:>5.1}% off)  that month's books {:>9.0} ({:>5.1}% off)  six months or more before {:?}", t.kind, if t.moved { " (income moved)" } else { "" }, t.taken, t.ahead, 100.0 * off(t.ahead, t.taken), t.before, 100.0 * off(t.before, t.taken), t.year.map(f64::round)); }
     assert!(all.len() >= at_least, "{} tests took cash", all.len());
     // (the books are kept in whole dollars a month, and a dollar a month of income carries $144 of loan: a test missed by a few
     // hundred dollars is read a few dollars out, not wrong)
-    let near = |a: f64, b: f64| off(a, b) < 0.2 || (a - b).abs() <= 5.0 * 144.0;
-    for t in all { assert!(t.moved || t.kind != "unsaid" && near(t.ahead, t.taken), "{} said, {} taken ({})", t.ahead, t.taken, t.kind); }
+    let near = |t: &Test| off(t.ahead, t.taken) < 0.2 || (t.ahead - t.taken).abs() <= 5.0 * 144.0 + t.rate;
+    for t in all { assert!(t.moved || t.kind != "unsaid" && near(t), "{} said, {} taken ({}), ${:.0} of it the rate's", t.ahead, t.taken, t.kind, t.rate); }
     let miss = |f: fn(&Test) -> f64| all.iter().map(|t| (f(t) - t.taken).abs()).sum::<f64>();
     let (ours, books) = (miss(|t| t.ahead), miss(|t| t.before));
     // (a third, not nothing: a rent can still change in the test's own month, and every miss is counted here, `moved` too)

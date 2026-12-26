@@ -162,3 +162,18 @@ fn rents_are_held_to_what_pays_for_a_new_building() {
     assert!(floods.iter().all(|g| *g > -0.6), "rents cannot lose more than all of themselves: {floods:?}");
     assert!(none.iter().zip(&even).all(|(a, b)| a >= b) && even.iter().zip(&pays).all(|(a, b)| a > b));
 }
+
+/// A private owner that owes money keeps nine monthly payments by it, however well its rents cover them; one that owes nothing
+/// keeps what its buildings will not pay.
+#[test]
+fn an_owner_that_owes_keeps_cash_for_its_loan() {
+    use engine_rs::month::holderbooks::{holder_cfads, CfadsDeed};
+    let s = town();
+    let good = [CfadsDeed { v: 5e6, noi: 5e5, dirt: false, up: None }];
+    let (_, _, owes) = holder_cfads(&s, &good, 2.4e5, 0.0);
+    assert_eq!(owes, 1.8e5, "nine months of $240,000 a year");
+    assert_eq!(holder_cfads(&s, &good, 0.0, 0.0).2, 0.0);
+    assert!(holder_cfads(&s, &good, 2.4e5, 5e4).2 >= 2.3e5, "and the bills it knows are coming");
+    let bare = [CfadsDeed { v: 5e5, noi: -1e4, dirt: true, up: None }];
+    assert!(holder_cfads(&s, &bare, 3e4, 0.0).2 > 3e4, "a bare lot: the year's interest and its taxes");
+}

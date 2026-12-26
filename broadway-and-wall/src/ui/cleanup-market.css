@@ -63,6 +63,8 @@
    below its text) and ends in an ellipsis, the address whole on hover: at
    1440 px it was 300 px wide and pushed Score 55 px past the box. */
 .app .tbl.mkt-tape td:first-child { width: 100%; min-width: 180px; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* (at 1920 too: the width goes to the address, whose tag was cut away whole) */
+.app .tbl.mkt-tape th:not(:last-child), .app .tbl.mkt-tape td:not(:last-child) { padding-right: 8px; }
 .app .tbl.mkt-tape td.mkt-none { max-width: none; white-space: normal; }
 .mkt-none { text-align: center; padding: 18px 0 !important; cursor: default; }
 .app .page .tbl.mkt-tape, .app .tbl.mkt-tape { overflow: visible; }
@@ -94,7 +96,6 @@
 @media (max-width: 1366px) {
   .app .tbl.mkt-tape { font-size: 12px; }
   .app .tbl.mkt-tape td:first-child { min-width: 140px; }
-  .app .tbl.mkt-tape th:not(:last-child), .app .tbl.mkt-tape td:not(:last-child) { padding-right: 8px; }
 }
 
 /* A window of 1366 or less: the widest tables ran off the page's right edge, with their last column cut and no way to reach it. */

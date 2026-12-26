@@ -153,6 +153,30 @@ fn an_inherited_building_pays_from_the_day_it_is_yours() {
     }
 }
 
+/// A new building fills behind the space going up and the space tenants give back, in its appraisal as in the Build desk's
+/// reserve; a building that has stood for years behind what is empty today.
+#[cfg_attr(test, test)]
+fn a_new_building_waits_behind_what_is_going_up() {
+    town();
+    look(|s| {
+        let office = buildings(s).into_iter().find(|r| r.class == AssetClass::Office).unwrap();
+        let mut new = office.clone();
+        new.yearBuilt = engine_rs::state::JsNum(T::START_YEAR + (s.month.0 / 12.0).floor());
+        let mut old = office;
+        old.yearBuilt = engine_rs::state::JsNum(1960.0);
+        let mut waits = |going_up: f64| {
+            s.econ.pipeline.set("office", engine_rs::state::JsNum(going_up));
+            [&new, &old].map(|r| value::own_to_let_months(r, &s.econ, "office", Some(0.9), &[], None))
+        };
+        let ([new0, old0], [new1, old1]) = (waits(0.0), waits(1e6));
+        println!("months to let: a new office {new0:.1}, and {new1:.1} with a million feet going up; an old one {old0:.1} and {old1:.1}");
+        // (of a million feet going up, the share that will stand empty is in its way)
+        assert!(new1 > new0 + 1.0, "a million feet of offices going up add nothing to a new one's wait");
+        assert!(new0 > old0 + 1.0, "the space tenants give back adds nothing to a new one's wait");
+        assert_eq!(old0, old1);
+    });
+}
+
 #[cfg(not(test))]
 fn main() {
     a_job_adds_no_more_than_it_costs();

@@ -140,7 +140,7 @@
 .app .goal-bar span { background: var(--accent-bright); }
 
 /* ---------- game over ---------- */
-.app .gameover-page { padding: 36px 8px 8px; }
+.app .gameover-page { padding: 24px 32px; }
 .app .gameover-page .page-title { font-size: 20px; }
 
 /* ---------- search palette ---------- */

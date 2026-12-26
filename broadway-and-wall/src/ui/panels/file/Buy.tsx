@@ -342,6 +342,8 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   const px = phase.k === "contract" ? anchor : Math.max(range.lo, Math.min(range.hi, bid ?? start));
 
   const ip = useMemo(() => inPlace(rec, game, bbl, px), [nativeReadsVersion(), rec, game, bbl, px]);
+  // a building begun and not finished: the appraisal and the residual are the bare lot's, so nothing is set against them
+  const half = !built && !!listing?.halfBuilt;
   const mktCap = built ? capRateFor(rec, game.econ, ip.h?.condition ?? grade, ip.h?.condIdx) : 0;
 
   return (
@@ -349,15 +351,15 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
       <div className="pf-card pf-buy-col">
         {priceReady ? <PriceLine
           lo={range.lo} hi={range.hi} step={step} value={px} onChange={setBid} locked={phase.k === "contract" || phase.k === "checking" || phase.k === "cold" || (phase.k === "refused" && !bidOn) || phase.k === "blindCold"}
-          ap={ap}
+          ap={ap} apLabel={half ? "Lot alone" : "Appraisal"}
           ask={phase.k === "contract" ? null : listing ? listing.ask : namedMode ? anchor : null}
           askLabel={namedMode ? "Owner" : "Asking"}
           their={talks ? talks.theirPrice : null} trail={trail} loanBasis={listing?.loanBasis} settle={settle}
           blind={blindMode} lastBid={bidOn?.lastBid}
         /> : <div className="pf-dim" role="status">{ap.pending ? "Loading appraisal" : "Appraised at $0. No asking price."}</div>}
-        {priceReady && <PriceTable rec={rec} game={game} built={built} px={px} ap={ap} mktCap={mktCap} noi={ip.noi}
+        {priceReady && <PriceTable half={half} rec={rec} game={game} built={built} px={px} ap={ap} mktCap={mktCap} noi={ip.noi}
           label={phase.k === "contract" ? "Contract" : blindMode ? "Your bid" : "Your price"} ask={phase.k === "contract" ? null : talks ? talks.theirPrice : listing ? listing.ask : namedMode ? anchor : null} askLabel={talks ? "Seller" : namedMode ? "Owner" : "Asking"} />}
-        {built ? <BuiltTable memo={memo} ip={ip} rec={rec} px={px} /> : <LandTable rec={rec} game={game} parcels={parcels} px={px} />}
+        {built ? <BuiltTable memo={memo} ip={ip} rec={rec} px={px} /> : !half && <LandTable rec={rec} game={game} parcels={parcels} px={px} />}
         {priceReady && phase.k !== "contract" && <CashTable game={game} parcels={parcels} bbl={bbl} px={px} noi={built ? ip.noi : null} />}
         {priceReady && (phase.k === "listed" || phase.k === "talks" || !!bidOn) && <div className="pf-buy-small">{LOAN_MOVES}</div>}
         {!built && <LandComps game={game} parcels={parcels} bbl={bbl} />}
@@ -394,24 +396,24 @@ type Ap = { lo: number; mid: number; hi: number; pending: boolean };
 type Seller = ReturnType<typeof sellerOf>;
 
 /** Your price against the seller's and the appraisal. */
-function PriceTable({ rec, game, built, px, ap, mktCap, noi, label, ask, askLabel }: {
-  rec: ParcelRecord; game: GameState; built: boolean; px: number; ap: Ap; mktCap: number; noi: number; label: string; ask: number | null; askLabel: string;
+function PriceTable({ half, rec, game, built, px, ap, mktCap, noi, label, ask, askLabel }: {
+  half: boolean; rec: ParcelRecord; game: GameState; built: boolean; px: number; ap: Ap; mktCap: number; noi: number; label: string; ask: number | null; askLabel: string;
 }) {
   useNativeReads();
   const area = Math.max(1, built ? rec.bldgArea : rec.lotArea);
   // the income at each price: a sale resets the property tax to what was paid
   const noiAt = (p: number) => (p === px ? noi : inPlace(rec, game, rec.bbl, p).noi);
   const cap = (p: number) => { const n = noiAt(p); return p > 0 && n > 0 ? pc(n / p) : "None"; };
-  const cols: { k: string; p: number }[] = [{ k: label, p: px }, ...(ask !== null ? [{ k: askLabel, p: ask }] : []), ...(ap.mid > 0 ? [{ k: "Appraisal", p: ap.mid }] : [])];
+  const cols: { k: string; p: number }[] = [{ k: label, p: px }, ...(ask !== null ? [{ k: askLabel, p: ask }] : []), ...(ap.mid > 0 ? [{ k: half ? "Lot alone" : "Appraisal", p: ap.mid }] : [])];
   return (
     <table className="tb">
       <thead><tr><th />{cols.map((c) => <th key={c.k} className="n">{c.k}</th>)}{built && <th className="n">Market</th>}</tr></thead>
       <tbody>
         <tr><td>Price</td>{cols.map((c) => <td key={c.k} className="n"><b>{usd(c.p)}</b></td>)}{built && <td />}</tr>
-        <tr><td>{built ? "Price/GSF" : "Price/sf land"}</td>{cols.map((c) => <td key={c.k} className="n">${(c.p / area).toFixed(c.p / area < 100 ? 2 : 0)}</td>)}{built && <td />}</tr>
+        <tr><td>{built ? "Price/GSF" : "Price/sf land"}</td>{cols.map((c) => <td key={c.k} className="n">${c.p / area < 100 ? (c.p / area).toFixed(2) : Math.round(c.p / area).toLocaleString("en-US")}</td>)}{built && <td />}</tr>
         {built && <tr><td><Gloss term="going-in cap">Going-in cap</Gloss></td>{cols.map((c) => <td key={c.k} className="n">{cap(c.p)}</td>)}<td className="n">{mktCap.toFixed(2)}%</td></tr>}
-        {ap.mid > 0 && <tr><td>vs appraisal</td>{cols.map((c) => <td key={c.k} className="n">{c.k === "Appraisal" ? "" : vs(c.p, ap.mid)}</td>)}{built && <td />}</tr>}
-        {ap.mid > 0 && <tr><td>Appraisal range</td><td className="n" colSpan={cols.length}>{usd(ap.lo)} to {usd(ap.hi)}</td>{built && <td />}</tr>}
+        {ap.mid > 0 && !half && <tr><td>vs appraisal</td>{cols.map((c) => <td key={c.k} className="n">{c.k === "Appraisal" ? "" : vs(c.p, ap.mid)}</td>)}{built && <td />}</tr>}
+        {ap.mid > 0 && !half && <tr><td>Appraisal range</td><td className="n" colSpan={cols.length}>{usd(ap.lo)} to {usd(ap.hi)}</td>{built && <td />}</tr>}
       </tbody>
     </table>
   );
@@ -553,8 +555,8 @@ function CashTable({ game: shown, parcels, bbl, px, noi }: { game: GameState; pa
           const d = locDrawFor(game, parcels, w.need);
           const short = d.short > 0 ? d.short + below : 0;
           return (
-            <tr key={`${w.k}${w.terms}`}><td>{w.k}</td><LoanCells w={w} /><td className="n"><b>{usd(w.need)}</b></td>{line && <td className="n">{d.draw > 0 ? `${usd(d.draw)} at ${d.rate.toFixed(2)}%` : "$0"}</td>}
-              <td className={"n" + (short > 0 ? " pf-bad" : "")}>{short > 0 ? `${usd(short)} short` : usd(sp.cash - d.cash)}</td></tr>
+            <tr key={`${w.k}${w.terms}`}><td>{w.k}</td><LoanCells w={w} /><td className="n"><b>{usd(w.need)}</b></td>{line && <td className="n">{d.draw > 0 ? <>{usd(d.draw)}<div className="pf-dim">at {d.rate.toFixed(2)}%</div></> : "$0"}</td>}
+              <td className={"n" + (short > 0 ? " pf-bad" : "")}>{short > 0 ? <>{usd(short)}<div>short</div></> : usd(sp.cash - d.cash)}</td></tr>
           );
         })}
         {levered === null && <tr><td colSpan={7}>No lender will quote.</td></tr>}
@@ -630,9 +632,9 @@ function OwnedTable({ game, parcels, rec, px, noi }: { game: GameState; parcels:
       <table className="tb">
         <thead><tr><th>Your portfolio</th><th className="n">Value/GSF</th><th className="n"><Gloss term="cap rate">Cap rate</Gloss></th></tr></thead>
         <tbody>
-          <tr className="on"><td>This building</td><td className="n">${at.toFixed(0)}</td><td className="n">{px > 0 && noi > 0 ? pc(noi / px) : "None"}</td></tr>
+          <tr className="on"><td>This building</td><td className="n">${Math.round(at).toLocaleString("en-US")}</td><td className="n">{px > 0 && noi > 0 ? pc(noi / px) : "None"}</td></tr>
           {(all ? near : near.slice(0, OWNED_ROWS)).map((p) => (
-            <tr key={p.bbl}><td><button type="button" className="tb-link" onClick={() => useStore.getState().select(p.bbl)}>{p.name}</button></td><td className="n">${p.psf.toFixed(0)}</td><td className="n">{pc(p.cap)}</td></tr>
+            <tr key={p.bbl}><td><button type="button" className="tb-link" onClick={() => useStore.getState().select(p.bbl)}>{p.name}</button></td><td className="n">${Math.round(p.psf).toLocaleString("en-US")}</td><td className="n">{pc(p.cap)}</td></tr>
           ))}
         </tbody>
       </table>
@@ -652,7 +654,7 @@ function SellerTable({ bbl, game, parcels, rec, seller, listing }: { bbl: string
   const firmId = lost ? undefined : ownerOf(game, bbl)?.id, firm = firmId ? game.rivals?.find((r) => r.id === firmId) : undefined;
   const kind = o?.publicOwner ? "Public" : lost ? "Lender (REO)" : listing?.receiverFor && listing.sellerId ? "Receiver" : (firm ? labelOf(game, firm) : card && STATUS_WORD[card.status]) || KIND_WORD[seller.kind] || "Private owner";
   const rows: [string, ReactNode, string?][] = [["Type", kind]];
-  if (listing?.receiverFor) rows.push([listing.sellerId ? "Failed owner" : "Borrower", capFirst(listing.receiverFor)]);
+  if (listing?.receiverFor) rows.push([listing.sellerId ? "Failed owner" : "Lender", capFirst(listing.receiverFor)]);
   if (o && !o.publicOwner) {
     rows.push(["Portfolio", `${o.book.length} propert${o.book.length === 1 ? "y" : "ies"}, ${usd(o.sheet.assets)}`]);
     rows.push(["LTV", o.sheet.debt > 0 ? `${(o.sheet.ltv * 100).toFixed(0)}%` : "No debt"]);
@@ -692,8 +694,8 @@ function RollBlock({ bbl, rec, ip, px, opened }: { opened: boolean; bbl: string;
 
 const H = 128, PADX = 22, AXIS_Y = 60;
 
-function PriceLine({ lo, hi, step, value, onChange, locked, ap, ask, askLabel, their, trail, loanBasis, blind, lastBid, settle }: {
-  lo: number; hi: number; step: number; value: number; onChange: (v: number) => void; locked: boolean;
+function PriceLine({ apLabel, lo, hi, step, value, onChange, locked, ap, ask, askLabel, their, trail, loanBasis, blind, lastBid, settle }: {
+  apLabel: string; lo: number; hi: number; step: number; value: number; onChange: (v: number) => void; locked: boolean;
   ap: Ap; ask: number | null; askLabel: string; their: number | null; settle?: SettleRead | null;
   trail: { by: string; price: number }[]; loanBasis?: number; blind: boolean; lastBid?: number;
 }) {
@@ -770,7 +772,7 @@ function PriceLine({ lo, hi, step, value, onChange, locked, ap, ask, askLabel, t
         {/* appraisal band; none to draw when it is $0 */}
         {ap.mid > 0 && <>
         <rect x={xOf(ap.lo)} y={AXIS_Y - 26} width={Math.max(2, xOf(ap.hi) - xOf(ap.lo))} height={14} rx={3} className="pf-bpl-ap" />
-        <text x={(xOf(ap.lo) + xOf(ap.hi)) / 2} y={AXIS_Y - 30} className="pf-bpl-lbl" textAnchor="middle">Appraisal</text>
+        <text x={(xOf(ap.lo) + xOf(ap.hi)) / 2} y={AXIS_Y - 30} className="pf-bpl-lbl" textAnchor="middle">{apLabel}</text>
         <line x1={xOf(ap.mid)} x2={xOf(ap.mid)} y1={AXIS_Y - 26} y2={AXIS_Y - 12} className="pf-bpl-apmid" />
         </>}
         {/* the seller's usual close */}

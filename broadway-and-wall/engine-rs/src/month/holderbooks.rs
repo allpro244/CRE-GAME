@@ -47,8 +47,13 @@ pub fn holder_cfads(s: &GameState, deeds: &[CfadsDeed], debt_yr: f64, needs: f64
         leasing += d.up.map_or(0.0, |u| u.leasing); capex += d.up.map_or(0.0, |u| u.capex);
     }
     let net = statement_net(noi, leasing, capex, holder_overhead(s, deeds.len() as f64, assets));
-    (net, noi, holder_reserve(debt_yr + (noi - net), noi, needs))
+    (net, noi, max(holder_reserve(debt_yr + (noi - net), noi, needs), LIQUID_M / 12.0 * debt_yr + max(0.0, needs)))
 }
+/// THE CASH A LENDER WANTS TO SEE. A borrower and those behind it keep at least nine monthly payments on hand once a loan has
+/// closed (Fannie Mae's Multifamily Guide, small loans, 910.06: https://mfguide.fanniemae.com/system/files/08-17-23-12-50-17-PM/Small%20Mortgage%20Loan%20Increase%20%28Redline%29.pdf).
+/// An owner whose rents covered its bills used to keep nothing, so the first tenant it lost put it in default: half of the
+/// private owners' late loans were on buildings that covered their own payments.
+const LIQUID_M: f64 = 9.0;
 
 /// holderReserve: what its buildings will not pay of the next twelve months' uses, plus the dated needs inside them.
 pub fn holder_reserve(uses12: f64, noi12: f64, needs12: f64) -> f64 {

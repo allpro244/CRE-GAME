@@ -4177,7 +4177,7 @@ func _dyn_props_queue() -> void:
 		call_deferred("_dyn_props_refresh")
 
 # Not while a thread puts buildings up: _dyn_kit adds to this list there, and a year-20 Great City save crashed as it loaded
-# (tools/check-lanes.py cannot see a deferred call). Still dirty until then, so the thread asks for no second one.
+# (tools/check-lanes.py holds a deferred call against the threads, and looks for this wait). Still dirty until then, so the thread asks for no second one.
 func _dyn_props_refresh() -> void:
 	while not _threads.is_empty(): await get_tree().process_frame
 	dyn_props_dirty = false

@@ -261,6 +261,12 @@ pub fn coverage_kept(s: &GameState, product: &Product, condition: Option<&str>, 
 #[allow(clippy::too_many_arguments)]
 pub fn originate(s: &mut GameState, product: &Product, price: f64, noi_yr: f64, lev: f64, condition: Option<&str>, klass: Option<&str>, stab: Option<StabView>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> Option<Loan> {
     let (principal, rate, offers) = terms(s, product, price, noi_yr, lev, condition, klass, stab, guarantor, spec, appraisal, old)?;
+    Some(write_note(s, product, price, noi_yr, condition, klass, principal, rate, &offers))
+}
+/// The note itself, on terms already quoted: nothing is weighed again, so what was quoted is what is signed. `offers`: the
+/// other lenders' quotes the rate was held to.
+#[allow(clippy::too_many_arguments)]
+pub fn write_note(s: &mut GameState, product: &Product, price: f64, noi_yr: f64, condition: Option<&str>, klass: Option<&str>, principal: f64, rate: f64, offers: &[Contest]) -> Loan {
     let pmt = scheduled_payment(principal, rate, product.io_m > 0.0, product.amort_years);
     let month = s.month.0;
     let short = short_index_of(&s.econ);
@@ -282,9 +288,9 @@ pub fn originate(s: &mut GameState, product: &Product, price: f64, noi_yr: f64, 
         trap: if playerloans::is_trap(s, product) { Some(true) } else { None }, holidayUntilM: None, leaseUpRoom: None, holder: None, holderFirmId: None,
         cap: cap_strike.map(|k| LoanCap { strike: JsNum(k), expiresM: JsNum(month + min(product.term_m, CAP_TERM_M)) }),
     };
-    qt::note_competition(s, &Contest { lender: product.lender, product: product.id, rate_pct: rate, principal, room: None, over: qt::over_of(s, &product, rate, T::HOLD_YR) }, &offers, principal, price, klass);
+    qt::note_competition(s, &Contest { lender: product.lender, product: product.id, rate_pct: rate, principal, room: None, over: qt::over_of(s, product, rate, T::HOLD_YR) }, offers, principal, price, klass);
     playerloans::bump_lender_rel(s, product.lender, 2.0);
     let r = rivaldebt::note_loan_closed(s, s.creditRec.clone(), product.term_m);
     s.creditRec = Some(r);
-    Some(loan)
+    loan
 }

@@ -112,7 +112,9 @@ pub fn voluntary_at_reserve(li: &Listing) -> bool {
 pub fn sells_on_plan(li: &Listing, building: bool) -> bool {
     use ListingReason::*;
     building && li.distress != Some(true) && li.receiverFor.is_none() && li.halfBuilt.is_none() && listing_reserve(li) > 0.0
-        && matches!(li.reason, Some(Voluntary | Review | Rebalance | Retire | Divorce | Trust | Estate | NonCore | Buyout))
+        && (matches!(li.reason, Some(Voluntary | Review | Rebalance | Retire | Divorce | Trust | Estate | NonCore | Buyout))
+            // (a private owner selling ahead of its balloon, while there is time for a sale: listings.rs list_reviews_at)
+            || li.reason == Some(Maturity) && li.sellerId.is_none())
 }
 /// A new listing's ask on its owner's plan, as far down it as the listing is old. `read`: what the owner believes the
 /// market pays. `from`: the number it opens from, over its read where it paid more (anchored_ask).
@@ -257,6 +259,7 @@ pub fn strike_deal_opts(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
         note: format!("Agreed at {} with {name}{} The {} deposit is paid and non-refundable. Arrange any loan and close by {due}, or the seller keeps the deposit.",
             fm(px), if name.ends_with('.') { "" } else { "." }, fm(dep)),
         agreed: Some(true), agreedPrice: Some(JsNum(px)), closeByM: Some(JsNum(month + T::CLOSE_WINDOW_M)), deposit: Some(JsNum(dep)), fundDeposit: (fund_part > 0.0).then_some(JsNum(fund_part)), offMarket: if off_market { Some(true) } else { None },
+        loans: Some(super::buy::loans_when_agreed(s, p, bbl, px)),
     };
     s.talks.get_or_insert_with(JsMap::new).set(bbl, t);
     super::buy::pick_split(s, bbl, split);

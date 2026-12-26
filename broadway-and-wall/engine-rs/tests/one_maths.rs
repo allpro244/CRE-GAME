@@ -43,3 +43,20 @@ fn the_engine_does_its_own_maths() {
     assert!(lines > 20_000, "only {lines} lines read");
     assert!(bad.is_empty(), "the system's own maths rounds differently from one PC to another. Use fmath (src/fmath.rs):\n{}", bad.join("\n"));
 }
+
+/// The engine's own words name a page by what it is called: there is no "Economy page" (it is City, Markets).
+#[test]
+fn no_words_send_the_player_to_a_page_that_is_not_there() {
+    fn look(dir: &Path, bad: &mut Vec<String>) {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let path = e.unwrap().path();
+            if path.is_dir() { look(&path, bad); continue; }
+            for (n, line) in std::fs::read_to_string(&path).unwrap_or_default().lines().enumerate() {
+                if line.split("//").next().unwrap().contains("Economy page") { bad.push(format!("{}:{}", path.display(), n + 1)); }
+            }
+        }
+    }
+    let mut bad = Vec::new();
+    look(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut bad);
+    assert!(bad.is_empty(), "{bad:?}");
+}

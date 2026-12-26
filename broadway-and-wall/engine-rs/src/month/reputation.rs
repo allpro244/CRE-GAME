@@ -56,7 +56,9 @@ struct Ev { m: f64, ev: f64, size: f64,
     bbl: Option<String> }
 
 /// standing.ts DeedReturn.
-pub struct DeedReturn { pub bbl: String, pub equity_in: f64, pub cash_back: f64, pub equity_now: f64, pub multiple: f64, pub irr: Option<f64>, pub years: f64 }
+pub struct DeedReturn { pub bbl: String, pub equity_in: f64, pub cash_back: f64, pub equity_now: f64, pub multiple: f64, pub irr: Option<f64>, pub years: f64,
+    /// what this month alone has brought or taken so far: a sale this month is one flow with it in the ledger, not two
+    pub month_net: f64 }
 
 use super::sale::partner_share;
 
@@ -81,9 +83,10 @@ pub fn returns_to_date(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lo
         let eq_now = (if loan.is_some_and(|x| x.recourse == Some(true)) { raw } else { max(0.0, raw) }) * (1.0 - partner_share(s, h));
         let mut cf: Vec<f64> = l.cf.iter().map(|v| v.0).collect();
         let last = cf.len() - 2;
+        let month_net = if cf[last] == m { cf[last + 1] } else { 0.0 };
         if cf[last] == m { cf[last + 1] += eq_now; } else { cf.push(m); cf.push(eq_now); }
         let irr = if m - h.boughtM.0 >= 12.0 { super::firmend::deed_irr(&cf) } else { None };
-        rows.push(DeedReturn { bbl: h.bbl.clone(), equity_in: inn, cash_back: back, equity_now: eq_now, multiple: (back + eq_now) / inn, irr, years: (m - h.boughtM.0) / 12.0 });
+        rows.push(DeedReturn { bbl: h.bbl.clone(), equity_in: inn, cash_back: back, equity_now: eq_now, multiple: (back + eq_now) / inn, irr, years: (m - h.boughtM.0) / 12.0, month_net });
     }
     firmops::js_sort_by(&mut rows, |a, b| b.irr.unwrap_or(-9.0) - a.irr.unwrap_or(-9.0));
     rows
@@ -102,7 +105,7 @@ pub fn record_marks(s: &mut GameState, p: &JsMap<ParcelRecord>) -> Vec<DeedRetur
         if have.contains(&h.bbl) || credit::fund_purse(s, Some(h)) || !(credit::cost_paid(h) > 0.0) { continue; }
         let value = credit::owned_holding_value(s, &mut dv, p, &mut snap, h);
         let share = 1.0 - partner_share(s, h);
-        rows.push(DeedReturn { bbl: h.bbl.clone(), equity_in: 0.35 * credit::cost_paid(h) * share, cash_back: 0.0, equity_now: value * share, multiple: value / credit::cost_paid(h), irr: None, years: (m - h.boughtM.0) / 12.0 });
+        rows.push(DeedReturn { bbl: h.bbl.clone(), equity_in: 0.35 * credit::cost_paid(h) * share, cash_back: 0.0, equity_now: value * share, multiple: value / credit::cost_paid(h), irr: None, years: (m - h.boughtM.0) / 12.0, month_net: 0.0 });
     }
     rows
 }

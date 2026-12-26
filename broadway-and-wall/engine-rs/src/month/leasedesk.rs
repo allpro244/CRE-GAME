@@ -414,6 +414,5 @@ pub fn renewal_intent(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord,
         Some(sm::Goes::Better(at)) => format!("better deal available at {at}"),
         Some(g) => g.line(),
     };
-    // (it may be closing the office with this lease, and does not say so until its notice)
-    RenewalRead { p: o.p * (1.0 - sm::closing_odds(&s.econ, &t)), why: vec![why], outgrown: if case.outgrown { Some(case.need) } else { None } }
+    RenewalRead { p: o.p, why: vec![why], outgrown: if case.outgrown { Some(case.need) } else { None } }
 }

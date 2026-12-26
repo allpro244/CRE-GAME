@@ -41,7 +41,8 @@ fn an_empty_flat_adds_nothing_to_a_new_building() {
             rec.yearBuilt = JsNum(2000.0 + s.month.0 / 12.0 - 1.0);
             let grade = flats::grade_of(s, &rec);
             let mut h = appraise::conveyed_vessel(s, &rec, false, Some(grade));
-            (h.delivered_m, h.tenants) = (Some(s.month.0 - 12.0), &[]);
+            // (its tenants pay today's rent, so what is let and what is not are worth the same a foot)
+            (h.delivered_m, h.tenants, h.res_rent_psf) = (Some(s.month.0 - 12.0), &[], None);
             let mut worth = |occ: f64, rec: &ParcelRecord| { h.occ = Some(occ); appraise::holding_value(&lp, rec, &s.econ, &h, Some(s.month.0)) };
             let full = worth(1.0, &rec);
             // its lot at three times the building, on the comps; nothing to a builder

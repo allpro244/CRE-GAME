@@ -1,0 +1,48 @@
+//! A private owner whose lender will not renew sells ahead of the balloon as a firm does (month/listings.rs
+//! list_reviews_at): with months to go it asks what the building brings and at least what pays off the loan, and asks what
+//! a buyer pays today only once a sale begun that month would close too late.
+#![cfg(feature = "typed-state")]
+
+use engine_rs::month::{appraise, land, lots, position, value, with_held};
+use engine_rs::state::types::ListingReason;
+use std::io::Read;
+
+fn inflate(data: &[u8]) -> String {
+    let mut s = String::new();
+    flate2::read::GzDecoder::new(data).read_to_string(&mut s).unwrap();
+    s
+}
+
+#[test]
+fn an_owner_with_time_left_does_not_ask_less_than_it_owes() {
+    assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
+    assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
+    let (mut early, mut late, mut under) = (0, 0, Vec::new());
+    for save in [&include_bytes!("../regress/conserve-550991-m000.state.json.gz")[..], include_bytes!("../regress/conserve-550991-m060.state.json.gz"), include_bytes!("../regress/conserve-550991-m120.state.json.gz")] {
+        assert_eq!(engine_rs::state_hold(&inflate(save)), "");
+        for _ in 0..36 {
+            assert!(engine_rs::month_run_held(r#"{"prologue":true}"#, 0).starts_with("{\"at\":null"));
+            with_held(|s| {
+                s.gameOver = engine_rs::state::Nullable::Null;
+                let s = &*s;
+                let mk = land::market_of(&s.econ);
+                let lp = value::LandPx::new(&s.econ, mk.as_ref());
+                lots::with_parcels(|p| for l in s.listings.iter().filter(|l| l.reason == Some(ListingReason::Maturity) && l.sellerId.is_none()) {
+                    let Some(loan) = s.streetLoans.as_ref().and_then(|x| x.get(&l.bbl)) else { continue };
+                    let Some(rec) = lots::resolve_rec_only(p, s, &l.bbl) else { continue };
+                    let left = loan.maturityM.0 - s.month.0;
+                    if left <= position::exec_sell_m() { late += (l.distress == Some(true)) as usize; continue; }
+                    let worth = appraise::conveyed_value(s, &lp, &rec, false, None);
+                    // (a building worth no more than its loan is its lender's loss to take, and is sold as one)
+                    if l.listedM.0 != s.month.0 || worth < 1.25 * loan.balance.0 { continue; }
+                    early += 1;
+                    if l.ask.0 < loan.balance.0 || l.ask.0 < 0.7 * worth { under.push(format!("{}: asks {:.0} with {left} months to go, owes {:.0}, appraised at {worth:.0}", l.bbl, l.ask.0, loan.balance.0)); }
+                });
+                Ok(())
+            }).unwrap();
+        }
+    }
+    assert!(under.is_empty(), "{under:#?}");
+    // (it is a test of something: owners did sell with time to spare, and some ran out of it)
+    assert!(early >= 5 && late >= 1, "{early} sales began in time, {late} listings ran out of it");
+}

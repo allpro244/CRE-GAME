@@ -198,6 +198,11 @@ fn lots_left(s: &mut GameState, deeds: &[Option<(ParcelRecord, f64)>], mk: Optio
 /// https://www.gao.gov/assets/gao-13-542.pdf https://www.law.cornell.edu/cfr/text/12/34.82
 fn come_down(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &lots::TownSnap, deeds: &[Option<(ParcelRecord, f64)>], mk: Option<&crate::land::market::Market>) {
     let month = s.month.0;
+    // a private owner selling ahead of its balloon is out of time once a sale begun today would close too late
+    let late: Vec<usize> = s.listings.iter().enumerate().filter(|(_, li)| li.reason == Some(ListingReason::Maturity) && li.sellerId.is_none() && li.distress != Some(true)
+        && !s.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some())
+        && s.streetLoans.as_ref().and_then(|l| l.get(&li.bbl)).is_some_and(|x| x.maturityM.0 - month <= super::position::exec_sell_m())).map(|(i, _)| i).collect();
+    for i in late { s.listings[i].distress = Some(true); }
     let due: Vec<usize> = s.listings.iter().enumerate().filter(|(_, li)| {
         li.distress == Some(true) && li.sellerId.is_none() && li.halfBuilt.is_none() && li.reason != Some(ListingReason::Estate)
             && month > li.listedM.0 && !s.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some())
@@ -897,33 +902,50 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
     let mk = land::market_of(&s.econ);
     let month = s.month.0;
     let (mat_review, duress) = maturity_reviews(s, p, &mut snap);
-    for bbl in duress {
+    'sales: for bbl in duress {
         if blocked(s, &listed, &bbl) || owned_by_firm(s, &bbl) { continue; }
         let Some(x) = s.streetLoans.as_ref().and_then(|l| l.get(&bbl)).cloned() else { continue };
         let Some(rec) = lots::resolve_rec(p, s, &mut snap, &bbl) else { continue };
         let built = rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
-        let li = {
+        let li = 'terms: {
             let st: &GameState = s;
             let lp = value::LandPx::new(&st.econ, mk.as_ref());
             let value = super::appraise::conveyed_value(st, &lp, &rec, true, None);
-            if !(value > 0.0) { continue; }
+            if !(value > 0.0) { continue 'sales; }
             let sn = RefCell::new(lots::TownSnap::new(st, p));
             let recs = |b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b);
             let lot = mk.as_ref().and_then(|m| firmplans::lot_of(st, &rec, m));
             let heard = super::bidround::forced_sale_ask(st, &lp, &recs, &rec, &bbl, value, lot.as_ref());
+            let li = |ask: f64, reserve: f64, distress: bool| {
+                let mut li = serde_json::from_value::<Listing>(serde_json::json!({ "bbl": bbl, "ask": 0, "listedM": 0, "expiresM": 0, "reason": "maturity", "holder": x.holderId })).expect("listing");
+                if distress { li.distress = Some(true); }
+                put_nums(&mut li, ask, month, max(month + 1.0, x.maturityM.0 - CONTRACT_CLOSE_M), Some(reserve));
+                li
+            };
+            // WHILE THERE IS TIME FOR A SALE IT IS AN ORDINARY ONE, as a firm's is (firmdebt.rs maturity_window). The loan is
+            // months from due and paid to date, so its owner asks what it believes the building brings and comes down month by
+            // month, to what pays off the loan or what a buyer would pay today, if that is more. It used to ask, the month its
+            // lender said no, what the best buyer in town had the money for: one owing $991,000 for nine more months asked
+            // $471,000 for a site appraised at $1.57M. An appraisal is what a building brings when "a reasonable time is
+            // allowed for exposure in the open market" (12 CFR 34.42), and this owner has that time. Once it has not, it asks
+            // what a buyer pays today (come_down).
+            // https://www.law.cornell.edu/cfr/text/12/34.42
+            if x.maturityM.0 - month > super::position::exec_sell_m() {
+                let own = super::appraise::conveyed_value(st, &lp, &rec, false, None);
+                let read = if built { super::sellerread::seller_read_of(st, &lp, p, &rec, &bbl, own, Some(&x.holderId)) } else { own };
+                let clears = clears_loan(st, &bbl);
+                if read >= clears { break 'terms li(round(read / 1000.0) * 1000.0, max(clears, round(crate::jsnum::min(heard, read) / 1000.0) * 1000.0), false); }
+            }
             let noi = if built { super::dealview::deal_view(st, &lp, &rec, &bbl, value, None, None, false, false, true, false).map(|v| v.income_pre()) } else { None };
             // (what a court would net from a buyer in town, not from the appraisal: come_down, above)
             let fetches = if heard > 0.0 { heard } else { value };
             let reserve = round(super::holderbooks::default_floor(st, Some(x.ratePct.0), &rec, fetches, noi) / 1000.0) * 1000.0;
             let ask = round(max(fetches, reserve) / 1000.0) * 1000.0;
-            let mut li = serde_json::from_value::<Listing>(serde_json::json!({
-                "bbl": bbl, "ask": 0, "listedM": 0, "expiresM": 0, "distress": true, "reason": "maturity", "holder": x.holderId,
-            })).expect("listing");
-            put_nums(&mut li, ask, month, max(month + 1.0, x.maturityM.0 - CONTRACT_CLOSE_M), Some(reserve));
-            li
+            li(ask, reserve, true)
         };
         let mut li = li;
         if built { stamp_li(s, &rec, &mut li, None); }
+        if li.distress != Some(true) { holder_ask(s, p, &rec, &mut li, None); }
         s.listings.push(li);
         let i = s.listings.len() - 1;
         listed.insert(bbl.clone());
@@ -1162,14 +1184,16 @@ fn tick_holders(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (Vec<String>, boo
 
 /// Whether an owner on the register is out of choices: a settlement, a partner's share or a loan nobody will refinance
 /// has to be paid. (An estate is not: its tax can wait, and its floor counts what waiting costs.)
-fn must_sell(distress: Option<bool>, reason: Option<ListingReason>) -> bool { distress == Some(true) && reason != Some(ListingReason::Estate) }
+fn must_sell(distress: Option<bool>, reason: Option<ListingReason>) -> bool { reason == Some(ListingReason::Maturity) || distress == Some(true) && reason != Some(ListingReason::Estate) }
 /// The least an owner that must sell can take: what pays its own loan off the deed and the cost of the sale, and never
 /// more than it asks. What keeping the building would be worth to it is not a price it can hold out for, since it cannot
 /// keep it (The Dictionary of Real Estate Appraisal, Appraisal Institute, "liquidation value": the seller is under
 /// extreme compulsion to sell).
-fn must_sell_floor(s: &GameState, bbl: &str, ask: f64) -> f64 {
+fn must_sell_floor(s: &GameState, bbl: &str, ask: f64) -> f64 { crate::jsnum::min(ask, clears_loan(s, bbl)) }
+/// The price that pays an owner's loan off the deed and the cost of the sale.
+fn clears_loan(s: &GameState, bbl: &str) -> f64 {
     let owed = s.streetLoans.as_ref().and_then(|l| l.get(bbl)).map_or(0.0, |x| x.balance.0 + super::holderfloor::street_prepay_penalty(x, s.month.0, &s.econ));
-    crate::jsnum::min(ask, round(owed / (1.0 - firmplans::street_sale_cost(1_000_000.0, s) / 1_000_000.0) / 1000.0) * 1000.0)
+    round(owed / (1.0 - firmplans::street_sale_cost(1_000_000.0, s) / 1_000_000.0) / 1000.0) * 1000.0
 }
 
 /// sim.ts listRegisterDeed: one deed of a register holder's sale, listed on the seller's terms.

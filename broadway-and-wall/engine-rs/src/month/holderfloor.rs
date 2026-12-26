@@ -29,7 +29,7 @@ pub fn holder_view(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, ho
     // v0 is read for its income only (ownRead): no desk is asked (dealView noLoan)
     let v0 = dealview::deal_view_own(s, lp, rec, bbl, value, None, None, false, false, own(), true, false)?;
     let reader = firmplans::street_reader(&holder_id.map_or_else(|| "street".to_string(), |id| format!("holder:{id}")), None);
-    let read = max(v0.land, firmplans::own_read(s, &reader, rec, Some(&v0)));
+    let read = super::seller::seller_read(s, lp, rec, &v0, firmplans::own_read(s, &reader, rec, Some(&v0)));
     let view = if read > 0.0 { dealview::deal_view_own(s, lp, rec, bbl, read, None, None, false, false, own(), false, false).unwrap_or(v0) } else { v0 };
     Some((view, if read > 0.0 { read } else { value }))
 }
@@ -163,7 +163,14 @@ pub fn revealed_premium(s: &GameState, holder_id: &str, bbl: &str) -> Option<f64
     s.holderPrem.as_ref().and_then(|m| m.get(bbl)).filter(|r| r.holderId == holder_id).map(|r| r.pp.0)
 }
 
-/// holderFloor.ts holderKeep: what keeping the building is worth to the holder, on the firm model.
+/// Whether a private owner that keeps the building has work done on its parts: it has worn below standard, and
+/// repositioning is among the owner's plans (listings.rs holder_works does the work).
+pub fn does_works(s: &GameState, h: &Holder, cond: &str) -> bool {
+    matches!(cond, "worn" | "obsolete") && hl::holder_mind(s, h).plans.contains(&"reposition")
+}
+/// holderFloor.ts holderKeep: what keeping the building is worth to the holder, on the firm model. The jobs on its parts
+/// that would pay are in it only where the owner does them: counted for every owner, one that never would held out for
+/// what the work adds, and no buyer that has yet to pay for it could meet the price.
 pub fn holder_keep(s: &GameState, h: &Holder, rec: &ParcelRecord, view: &DealView, bbl: Option<&str>, premium_override: Option<f64>) -> Keep {
     let capital = hl::holder_capital(s, h);
     let basis: TargetBasis = serde_json::from_value(serde_json::Value::String(T::get(T::CAPITAL_BASIS, capital).unwrap().into())).unwrap();
@@ -174,6 +181,8 @@ pub fn holder_keep(s: &GameState, h: &Holder, rec: &ParcelRecord, view: &DealVie
     } else { 1.0 };
     let r_a = firmplans::asset_rate_of(s, capital, basis, premium_pp, &|| 0.0) - dealview::risk_ask(&s.econ) / 100.0;
     let eq_prem = r_a * 100.0 - dealview::equity_base(&s.econ);
+    let as_kept;
+    let view = if view.plant.is_none() || does_works(s, h, view.cond) { view } else { as_kept = DealView { plant: None, ..view.clone() }; &as_kept };
     let uw = dealview::value_to(&s.econ, view, &Bidder { lean: 0.0, lease: 1.0, ltv_cap: 0.0, eq_prem, file_spread: 0.0, builds: h.kind == SellerKind::Developer }, None);
     let mgmt = if h.kind == SellerKind::Local || h.kind == SellerKind::Partnership { value::noi_mgmt(rec, &s.econ, view.cond, false, Some(view.cond_idx)) } else { 0.0 };
     let own = if mgmt > 0.0 { hl::self_management_pv(s, h, mgmt, uw.r) } else { 0.0 };

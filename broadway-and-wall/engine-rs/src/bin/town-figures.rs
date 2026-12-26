@@ -56,6 +56,8 @@ fn main() {
         s.rivals.iter().filter(|r| r.failedM.is_none()).flat_map(|r| { let k = r.mind.as_ref().map_or("none", |m| m.capital.as_str()); r.bbls.iter().map(move |b| (b.to_string(), k.to_string())) }).collect()
     };
     let mut held: HashMap<String, String> = HashMap::new();
+    let jumps = std::env::var_os("BW_JUMPS").is_some();
+    let mut seen_v: HashMap<String, (f64, f64, &'static str, f64, f64)> = HashMap::new();
     with_held(|s| { held = holders_of(s); Ok(()) }).unwrap();
     for _ in 0..years {
         let mut sum: BTreeMap<&str, f64> = BTreeMap::new();
@@ -121,6 +123,34 @@ fn main() {
                         None => { l[0] += *sf; l[8] += 1.0; if tiny { small.entry(*k).or_default()[0] += 1.0; } false }
                     }
                 });
+                // (asked for, since it values every building every month) how far an unchanged building's appraisal moves in a month
+                if jumps {
+                    let mk = land::market_of(&s.econ).expect("a land market");
+                    let lp = value::LandPx::new(&s.econ, Some(&mk));
+                    lots::with_parcels(|p| {
+                        let mut snap = lots::TownSnap::new(s, p);
+                        let mut now = HashMap::new();
+                        for (b, _) in &p.0 {
+                            if s.merged.as_ref().is_some_and(|m| m.get(b).is_some_and(|x| !x.is_empty())) { continue; }
+                            let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+                            if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { continue; }
+                            let grade = flats::grade_of(s, &rec);
+                            let v = value::asset_value(&lp, &rec, &s.econ, grade, None);
+                            let stand = value::income_value_as_is(&lp, &rec, &s.econ, grade, None);
+                            let lot = lp.value(&rec);
+                            if let Some((v0, a0, g0, st0, l0)) = seen_v.get(b) { if *a0 == rec.bldgArea.0 && *g0 == grade && *v0 > 0.0 && v > 0.0 {
+                                let d = engine_rs::fmath::log(v / v0).abs();
+                                *more.entry("jumpOf".into()).or_default() += 1.0;
+                                if d > 0.15 && *st0 > 0.0 && engine_rs::fmath::log(stand / st0).abs() < 0.05 { *more.entry("jumpLand".into()).or_default() += 1.0; }
+                                if d > 0.15 { *more.entry("jump15".into()).or_default() += 1.0; }
+                                if d > 0.40 { *more.entry("jump50".into()).or_default() += 1.0; }
+                                let w = more.entry("jumpWorst".into()).or_default(); *w = w.max(100.0 * (engine_rs::fmath::exp(d) - 1.0));
+                            } }
+                            now.insert(b.clone(), (v, rec.bldgArea.0, grade, stand, lot));
+                        }
+                        seen_v = now;
+                    });
+                }
                 let now_held = holders_of(s);
                 for c in s.comps.iter().flatten().filter(|c| c.m.0 == m && c.cls != "land") {
                     let (from, to) = (held.get(&c.bbl).map_or("private", |x| x.as_str()), now_held.get(&c.bbl).map_or("private", |x| x.as_str()));
@@ -222,6 +252,7 @@ fn main() {
                 set(&mut row, &format!("stock.{k}"), s.econ.stock.get(k).map_or(0.0, |x| x.0));
             }
             for (k, x) in &more { set(&mut row, k, *x); }
+            if let Some(n) = more.get("jumpOf") { for k in ["jump15", "jump50", "jumpLand"] { set(&mut row, k, 1000.0 * more.get(k).copied().unwrap_or(0.0) / n); } }
             set(&mut row, "ofMark", median(std::mem::take(&mut over_mark)));
             set(&mut row, "people", v(s.econ.population));
             let had = |k: &str| sum.get(k).copied().unwrap_or(0.0);

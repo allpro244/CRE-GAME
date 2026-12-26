@@ -257,6 +257,23 @@ impl Borrows {
         if room < WHOLE_LOAN * price / 2.0 { return 0.0; }
         max(0.0, min(WHOLE_LOAN, (self.most * assets - self.debt) / price))
     }
+    /// THE MOST IT CAN PAY with `avail` in equity, where a lender goes to `debt_a` of the price and `debt_cap` in all:
+    /// each price on the loan it takes at that price (on_new), up to `upto` where it asks about no more than that. Asked
+    /// whether it borrows at the seller's ask, or at the most the building is worth to it, a firm that takes a loan on the
+    /// smaller purchase it has the money for was told to pay that in cash.
+    pub fn reach(&self, avail: f64, debt_a: f64, debt_cap: f64, upto: f64) -> f64 {
+        if self.target >= LEAST_WHOLE_LOAN || !(self.target > 0.0) { return price_on(avail, min(debt_a, self.target), debt_cap); }
+        let pays = |p: f64| equity_on(p, min(debt_a, self.on_new(p)), debt_cap) <= avail * (1.0 + 1e-9);
+        // with a loan: as far as the ordinary share goes, inside the most it may owe, and while the book still wants one
+        let full = price_on(avail, min(debt_a, WHOLE_LOAN), debt_cap);
+        let owes = (avail + self.most * self.assets - self.debt) / max(0.05, 1.0 + T::BUY_CLOSING - self.most);
+        let wants = if self.target < WHOLE_LOAN / 2.0 { (self.target * self.assets - self.debt) / (WHOLE_LOAN / 2.0 - self.target) } else { f64::INFINITY };
+        let lent = min(min(full, owes), wants * (1.0 - 1e-9));
+        let cash = avail / (1.0 + T::BUY_CLOSING);
+        let most = if lent > cash && self.on_new(lent) > 0.0 && pays(lent) { lent } else { cash };
+        // (a price it borrows for can lie over one it would have to find in cash)
+        if most < upto || pays(upto) { most } else { cash }
+    }
     /// The book with one more building in it.
     pub fn with(self, price: f64, loan: f64) -> Borrows { Borrows { debt: self.debt + loan, assets: self.assets + price, ..self } }
 }

@@ -207,6 +207,12 @@ pub fn wreck_cost(bldg_area: f64, cost_idx: f64) -> f64 {
 /// is read off lots that sold and is slower to move: on downtown lots zoned for towers it stood at 3 to 6 times what any
 /// builder could pay, so an empty 11,000 foot shed was appraised at $20M with no firm in town over $1M, and taxed on it.
 pub fn land_appraisal_floor(lp: &LandPx, rec: &ParcelRecord, e: &Econ, w: f64, clearing: f64) -> f64 { land_floor_over(lp, rec, e, w, clearing, f64::NEG_INFINITY) }
+/// What an owner reads a standing building at, where it reads it at `standing` as it is: that, or its site where a builder
+/// would pay more, as the appraisal has it (land_floor_over). Read at the lot's own price it held out for money no builder
+/// had. `clearing`: what emptying it costs.
+pub fn read_with_site(lp: &LandPx, rec: &ParcelRecord, e: &Econ, clearing: f64, standing: f64) -> f64 {
+    max(standing, land_floor_over(lp, rec, e, 0.0, clearing, standing))
+}
 /// The same floor for a building worth `worth` standing. Where the lot's own price, cleared, does not come to that, nor
 /// does the builder's, which is never more: his is then not worked out (a fifth of a month's work, 2026-12-25), and what
 /// comes back is at most `worth`.

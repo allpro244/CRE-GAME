@@ -416,7 +416,7 @@ function AlertBody() {
             </button>
           )}
           {goFed && (
-            <button className="btn" onClick={() => { dismissAlert(); setPage("economy"); }}>
+            <button className="btn" onClick={() => { dismissAlert(); openViewOn("economy", "town"); setPage("economy"); }}>
               Central bank
             </button>
           )}
@@ -905,7 +905,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
             "Your ask is $1.88M · vs. your ask 0.0%" about a building the
             player never listed. The number is theirs; say so. */}
         <div className="modal-sub">
-          {offer.from && <><FirmLink name={offer.from} id={offer.firmId} />. </>}Expires {monthLabel(offer.expiresM)}.{h.sale!.unsolicited ? "" : ` Asking ${usd(h.sale!.ask)}.`}
+          {offer.from && <><FirmLink name={offer.from} id={offer.firmId} />{offer.from.endsWith(".") ? " " : ". "}</>}Expires {monthLabel(offer.expiresM)}.{h.sale!.unsolicited ? "" : ` Asking ${usd(h.sale!.ask)}.`}
         </div>
         <SaleCosts h={h} price={offer.price} first={[
           !h.sale!.unsolicited && ["Against asking price", overUnder(offer.price, h.sale!.ask)],

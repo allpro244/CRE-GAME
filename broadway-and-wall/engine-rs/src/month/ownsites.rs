@@ -215,7 +215,8 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         let landmarked = super::appraise::land_lease_of(s, bbl).is_some() || s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) || s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some());
         if best.plan != "reposition" && (!clears || landmarked) { continue; }
         let k = pv.get(1).map_or(0.0, |x| x.value);
-        let mark = super::mark::mark_value(s, &lp, r, rec, false);
+        // (today's appraisal: the books' own can be a year old, and a site it cannot build on was put up for sale at that)
+        let mark = super::mark::mark_value(s, &lp, r, rec, true);
         let sv = net(s, mark);
         if best.value < max(k, sv) { continue; }
         if best.plan == "reposition" {

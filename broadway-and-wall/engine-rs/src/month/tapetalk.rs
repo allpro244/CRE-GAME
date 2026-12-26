@@ -24,9 +24,14 @@ pub(super) fn news(s: &mut GameState, kind: &str, text: String) {
 // ---------------------------------------------------------------- a talk's parties and offers
 
 /// A party's kind (`k`).
-pub fn party_k(v: &Value) -> &str { v.get("k").and_then(|x| x.as_str()).unwrap_or("") }
+pub fn party_k(v: &Value) -> &str {
+    // (its last field, by name: asked of every talk in town many times a month)
+    match v.as_object().and_then(|m| m.iter().next_back()) { Some((k, x)) if k == "k" => x.as_str(), _ => v.get("k").and_then(|x| x.as_str()) }.unwrap_or("")
+}
 /// A party's id, where it has one.
-pub fn party_id(v: &Value) -> Option<&str> { v.get("id").and_then(|x| x.as_str()) }
+pub fn party_id(v: &Value) -> Option<&str> {
+    match v.as_object().and_then(|m| m.iter().next()) { Some((k, x)) if k == "id" => x.as_str(), _ => v.get("id").and_then(|x| x.as_str()) }
+}
 /// negotiation.ts partyKey of a party.
 pub fn party_key_of(v: &Value) -> String { N::party_key(party_k(v), party_id(v)) }
 /// firmDeals.ts firmParty.

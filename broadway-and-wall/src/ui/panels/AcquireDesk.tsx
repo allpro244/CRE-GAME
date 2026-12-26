@@ -13,7 +13,8 @@ import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
 import type { Approach, BuiltClass, GroundReview, Holding, SaleInstructions } from "@/shared/engineTypes";
 import type { ParcelRecord } from "@/data/types";
-import { assetValue, marketAppraisal, resolveRec, useRentPsfYr, operatingStatement, recoveryOf, inPlace, proFormaNOIYr, disclosureFor, asIfOwned, isLeasedFee, ownedContractNoiYr, useRentableSf, contractNoiYr, capRateFor, valueBridge, marketValueBridge } from "@/iface/gen/value";
+import { assetValue, marketAppraisal, resolveRec, useRentPsfYr, operatingStatement, inPlace, proFormaNOIYr, disclosureFor, asIfOwned, isLeasedFee, ownedContractNoiYr, useRentableSf, contractNoiYr, capRateFor, valueBridge, marketValueBridge } from "@/iface/gen/value";
+import { recoveryOf } from "@/shared/value";
 import { demolitionCost } from "@/iface/gen/dev";
 import { bestPlan } from "@/iface/gen/plans";
 import { buyQuote, quietFeeRate, saleFeeRate, saleClosesIntoExchange, saleProceedsToSeller, groundLeaseQuote, counterFrom } from "@/iface/gen/actions";
@@ -200,7 +201,7 @@ export function DisclosedRoll({ bbl, at }: { bbl: string; at?: number }) {
         <tbody>
           {roll.map((t, i) => (
             <tr key={i}><td><BizLink t={t} />{(t.freeUntilM ?? 0) > game.month && <span className="dim">, free to {monthLabel(t.freeUntilM!)}</span>}</td><td>{CREDIT_LABEL[t.credit]}</td><td className="n">{n0(t.sf)}</td><td className="n">${t.rentPsf.toFixed(2)}</td>
-              <td>{recoveryOf(t) === "nnn" ? <Gloss term="NNN">NNN</Gloss> : "Gross"}</td><td className={"n" + (t.endM - game.month < 24 ? " warn" : "")}>{monthLabel(t.endM)}</td></tr>
+              <td>{recoveryOf(t) === "nnn" ? <Gloss term="NNN">NNN</Gloss> : recoveryOf(t) === "base" ? <Gloss term="base-year stop">Base year</Gloss> : <Gloss term="gross lease">Gross</Gloss>}</td><td className={"n" + (t.endM - game.month < 24 ? " warn" : "")}>{monthLabel(t.endM)}</td></tr>
           ))}
           {vacant > 400 && <tr><td>Vacant</td><td /><td className="n">{n0(vacant)}</td><td className="n">${useRentPsfYr(rec, game.econ, h.condition, (usesOf(rec).find((u) => u !== "multifamily") ?? "office") as BuiltClass, h.condIdx).toFixed(2)}</td><td>Market</td><td /></tr>}
           {resSf > 0 && <tr><td>Apartments</td><td /><td className="n">{n0(resSf)}</td><td /><td>{((d.occ ?? 0) * 100).toFixed(0)}% leased</td><td /></tr>}

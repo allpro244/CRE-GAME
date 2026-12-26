@@ -148,13 +148,12 @@ pub fn maybe_land_fund(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     if s.month.0 % T::RAISE_M != T::RAISE_M - 1.0 { return; }
     let (pipeline, lots_n, dry) = {
         let s: &GameState = s;
-        let bv = entrant_banker_view();
         let snap = std::cell::RefCell::new(lots::TownSnap::new(s, p));
         let mk = super::land::market_of(&s.econ);
         let lp = super::value::LandPx::new(&s.econ, mk.as_ref());
         let recs = |b: &str| lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
         let hold = |rec: &ParcelRecord| match mk.as_ref().and_then(|m| firmplans::lot_of(s, rec, m)) {
-            Some(l) => firmplans::hold_value_for(s, &bv, rec, &l, false),
+            Some(l) => firmplans::hold_value_for(s, &entrant_banker_view(), rec, &l, false),
             None => if rec.lotArea.0 > 0.0 { f64::NAN } else { 0.0 },
         };
         let (mut pipeline, mut n) = (0.0, 0usize);
@@ -166,16 +165,20 @@ pub fn maybe_land_fund(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             if !(floor > 0.0) { continue; }
             if hold(&rec) >= floor * (1.0 + T::BUY_CLOSING) { pipeline += floor; n += 1; }
         }
-        for (bbl, _) in p.0.iter() {
-            if s.listings.iter().any(|l| &l.bbl == bbl) || s.cityJobs.as_ref().is_some_and(|js| js.iter().any(|j| &j.bbl == bbl)) || s.holdings.get(bbl).is_some()
+        let busy: crate::fxhash::FxMap<&str, ()> = s.listings.iter().map(|l| &l.bbl).chain(s.cityJobs.iter().flatten().map(|j| &j.bbl)).map(|b| (b.as_str(), ())).collect();
+        // (each lot nobody has listed, and what its owner would sell it for where a holder would pay that: shared out)
+        let sells = super::lanes::read(s, &lp, &recs, p.len(), 64, |lp, recs, k| {
+            let bbl = &p.0[k].0;
+            if busy.contains_key(bbl.as_str()) || s.holdings.get(bbl).is_some()
                 || crate::state::firm_of(&s.rivals, bbl).is_some() || s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some())
-                || s.civicLand.as_ref().is_some_and(|c| c.get(bbl).is_some()) { continue; }
-            let Some(rec) = recs(bbl) else { continue };
-            if rec.class.as_str() != "land" || !(rec.lotArea.0 > 0.0) { continue; }
-            let reservation = max(lp.value(&rec), owner_ask_psf(s, &lp, &rec) * rec.lotArea.0);
-            if !(reservation > 0.0) { continue; }
-            if hold(&rec) >= reservation * (1.0 + T::BUY_CLOSING) { pipeline += reservation; n += 1; }
-        }
+                || s.civicLand.as_ref().is_some_and(|c| c.get(bbl).is_some()) { return None; }
+            let rec = recs(bbl)?;
+            if rec.class.as_str() != "land" || !(rec.lotArea.0 > 0.0) { return None; }
+            let reservation = max(lp.value(&rec), owner_ask_psf(s, lp, &rec) * rec.lotArea.0);
+            if !(reservation > 0.0) { return None; }
+            (hold(&rec) >= reservation * (1.0 + T::BUY_CLOSING)).then_some(reservation)
+        });
+        for x in sells.into_iter().flatten() { pipeline += x; n += 1; }
         let mut dry = 0.0;
         if n >= 2 {
             for i in living(s) {

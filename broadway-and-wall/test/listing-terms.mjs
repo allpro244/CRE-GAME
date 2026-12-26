@@ -61,7 +61,7 @@ console.log("the terms a short town writes");
   const MONTHS = Number(process.env.MONTHS ?? 18);
   let g = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
   const seen = new Set();
-  const by = { voluntary: [], deadline: [], frame: [] };
+  const by = { voluntary: [], deadline: [], frame: [], reo: [], fund: [] };
   // (and on until each kind has been listed: a half-built frame comes up only when a builder has failed)
   for (let m = 0; m < MONTHS || (m < 180 && (!by.frame.length || !by.deadline.length)); m++) {
     if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
@@ -72,7 +72,11 @@ console.log("the terms a short town writes");
       seen.add(key);
       if (l.listedM !== g.month - 1 && l.listedM !== g.month) continue;
       const life = l.expiresM - l.listedM;
-      if (l.halfBuilt) by.frame.push(life);
+      // (a frame a bank took at the auction is the bank's own sale, 8 to 14 months, auction.rs; and a fund near its end lists for
+      // what is left of its life, firmops.rs on_seller_clock)
+      if (l.halfBuilt && l.reoBook) by.reo.push(life);
+      else if (l.clock) by.fund.push(life);
+      else if (l.halfBuilt) by.frame.push(life);
       else if (l.sellerId && l.reason === "voluntary") by.voluntary.push(life);
       else if (l.sellerId && (l.reason === "fund-life" || l.reason === "merchant")) by.deadline.push(life);
     }
@@ -82,6 +86,7 @@ console.log("the terms a short town writes");
   ok(by.voluntary.every((x) => x === E.LISTING_TERM_M), `every voluntary listing runs LISTING_TERM_M (${E.LISTING_TERM_M})`);
   ok(by.deadline.length > 0 && by.deadline.every((x) => x >= E.execSellM()), `every sale against a deadline runs at least execSellM (${E.execSellM()})`);
   ok(by.frame.length > 0 && by.frame.every((x) => x === E.LISTING_TERM_M), "every receiver's frame runs LISTING_TERM_M");
+  ok(by.reo.every((x) => x >= 8 && x <= 14) && by.fund.every((x) => x >= 1 && x < E.LISTING_TERM_M), `a bank's frame runs 8 to 14 months (${by.reo.length}), and a listing against its fund's end is shorter than the term (${by.fund.length})`);
 }
 
 console.log(bad ? `\n${bad} failed` : "\nall passed");

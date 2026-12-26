@@ -31,6 +31,8 @@ export interface Payment { io: number; full: number; ioM: number }
 export interface NearLimit { bbl: string; kind: "DSCR" | "LTV"; at: number; limit: number; failing: boolean;
   /** The loan's next test, and what the first one it fails would take (0: it passes; null: no paydown passes it). */
   testM: number; cure: number | null;
+  /** What the ratio will read at that test, where it passes today and fails then. */
+  then?: number;
   /** Over a limit today, and first tested in `testM`, over a year off: nothing is due yet. */
   early?: true }
 export interface DebtYear { toM: number; due: number; owed: number; loans: number; short: number; flow: number; jobs: number; tests: number; /** Tax on 1031 exchanges whose window closes in the year. */ tax: number; cash: number;
@@ -113,10 +115,11 @@ export function nearLimits(g: GameState, parcels: ParcelTable): NearLimit[] {
     if (!t || (t.firstM === null && !failsD && !failsV)) continue;
     if (t.firstM !== null && !failsD && !failsV && !t.fails && !(d !== null && cov < NEAR_DSCR) && !(v !== null && v > l.maxLTV - NEAR_LTV)) continue;
     // one row a loan: the limit it is further over, or nearer to
-    const byDscr = cov <= lev;
+    // (a test it will fail comes first: a coverage test taking $583K stood here as "LTV 76.1%, max 82.0%")
+    const byDscr = t.fails ? t.fails.kind === "DSCR" : cov <= lev;
     const early = t.firstM === null;
     const testM = t.fails?.testM ?? t.firstM ?? (v !== null ? Math.max(g.month, Math.ceil(l.holidayUntilM ?? l.originM + 12)) : nextCovenantTestMonth(g.month, l));
-    out.push({ bbl: h.bbl, kind: byDscr ? "DSCR" : "LTV", at: byDscr ? d! : v!, limit: byDscr ? l.minDSCR : l.maxLTV,
+    out.push({ bbl: h.bbl, kind: byDscr ? "DSCR" : "LTV", at: byDscr ? d! : v!, ...(t.fails && !failsD && !failsV ? { then: t.fails.at } : {}), limit: byDscr ? l.minDSCR : l.maxLTV,
       testM, cure: !t.fails ? 0 : t.fails.need > 0 ? t.fails.need : null, failing: failsD || failsV, room: Math.min(cov, lev),
       ...(early ? { early } : {}) });
   }

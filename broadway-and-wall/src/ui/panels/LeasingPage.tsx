@@ -16,7 +16,8 @@ import type { ParcelRecord } from "@/data/types";
 import { autoLeaseOnClose, planSpec } from "@/iface/gen/types";
 import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, serviceSpec } from "@/shared/types";
-import { isLeasedFee, marketRentPsfYr, resolveRec, useRentableSf, flatsAskPsf, recoveryOf } from "@/iface/gen/value";
+import { isLeasedFee, marketRentPsfYr, resolveRec, useRentableSf, flatsAskPsf } from "@/iface/gen/value";
+import { recoveryOf } from "@/shared/value";
 import { isCommercial, walt, notReadySf, vacantSf, loiNeedsPrincipal, portfolioOccupancy, autoLeaseRule, autoLeaseYear } from "@/iface/gen/leasing";
 import { FreeCapStepper, TiCapStepper, SfLimitStepper } from "./AutoCapStepper";
 import { useSf } from "@/iface/gen/mix";
@@ -145,7 +146,7 @@ export function LeasingPage() {
           value={totSf ? ((100 * Math.min(totLeased, totSf)) / totSf).toFixed(1) + "%" : ""}
           warn={totSf > 0 && totLeased / totSf < 0.8}
           title={totRemainder ? `Excludes ${sf(totRemainder)} too small to lease on its own.` : undefined}
-          why={totRemainder > 0 ? <span className="dim lz-small">, {sf(totRemainder)} unleasable</span> : undefined}
+          why={totRemainder > 0 ? <span className="dim lz-small">({sf(totRemainder)} unleasable)</span> : undefined}
         />
         <Big label="Leased" value={`${Math.round(totLeased).toLocaleString()} of ${sf(totSf)}`} />
         <Big label="Rent/yr" value={usd(totRoll)} />

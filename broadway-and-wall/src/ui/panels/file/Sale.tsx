@@ -50,7 +50,7 @@ import { counterPriceBounds, nicePriceStep } from "@/ui/priceBounds";
 import { FirmLink } from "@/ui/FirmLink";
 import { ExchangeNote, SaleAcceptConfirm, buyerRecord, exchangeLine, pricedBefore } from "@/ui/panels/SaleConfirm";
 import { buyerPlanWords, lostBidWords } from "@/ui/panels/purchaseTerms";
-import { usd, usdExact } from "@/ui/format";
+import { endStop, usd, usdExact } from "@/ui/format";
 import { lenderValue, refiQuotes } from "@/iface/gen/debt";
 import type { LeverKey } from "./read";
 import { Lever, Acts, Choice, Short, type P } from "./Bench";
@@ -555,7 +555,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
           </div>
           <div className="pf-fx-note">
             {offer.retrade ? `${offer.retrade[0].toUpperCase()}${offer.retrade.slice(1)}. ${buyerRecord(game, offer.firmId)} ` : ""}{buyerFailed(game, offer) ? "" : contract ? `Closes ${monthLabel(offer.expiresM)}.` : `Respond by ${monthLabel(offer.expiresM)}.`}
-            {offer.cover ? ` Next best bid ${usd(offer.cover.price)}, ${offer.cover.from}.` : ""}
+            {offer.cover ? ` Next best bid ${usd(offer.cover.price)}, ${endStop(offer.cover.from)}` : ""}
           </div>
           <Kv rows={[
             ...(c ? [[<Gloss term="going-in cap">Going-in cap</Gloss>, `${c.noi > 0 ? `${c.cap.toFixed(2)}%` : "None"}${c.mkt !== null ? `, market ${c.mkt.toFixed(2)}%` : ""}`, offer.price < mid * 0.95 ? "pf-bad" : ""] as KvRow] : []),

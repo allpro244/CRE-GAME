@@ -227,7 +227,7 @@ export function BuildingDatabase() {
               </td>
               <td className="num">{r.dmd}</td>
               <td className="num">{usd(r.val)}</td>
-              <td className="num">${r.psf.toFixed(0)}</td>
+              <td className="num">${Math.round(r.psf).toLocaleString()}</td>
               <td className={r.owner === "You" ? undefined : "dim"}>{r.owner}</td>
             </tr>
           ))}
@@ -656,7 +656,7 @@ export function LandValueChart() {
   const e = game.econ;
 
   const land = useReadInTurns("landPrices", game, () => readLandPrices(game, parcels), [game, parcels]);
-  const perSf = (v: number) => `${v < 1 ? "under $1" : `$${v.toFixed(0)}`} per sf of lot`;
+  const perSf = (v: number) => `${v < 1 ? "under $1" : `$${Math.round(v).toLocaleString()}`} per sf of lot`;
   const late = lateTitle(land, "land prices");
   const psfRow = (k: string, v: (l: LandPrices) => string, more?: { strong?: boolean; title?: string }) =>
     <Row k={k} v={land.got ? v(land.got) : "…"} {...more} late={land.late} title={late ?? more?.title} />;

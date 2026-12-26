@@ -62,7 +62,9 @@ function crunch() {
   ok("...at a wider rate", shut.ratePct > open.ratePct, `${open.ratePct.toFixed(2)}% -> ${shut.ratePct.toFixed(2)}%`);
   ok("so the same firm pays less for the same building", shut.max < open.max * 0.97, `${(shut.max / open.max * 100).toFixed(1)}% of the open-window number`);
   ok("...and takes a lower bid to a room (firmplans.rs firm_limit)", shut.limit < open.limit, `$${Math.round(open.limit)} -> $${Math.round(shut.limit)}`);
-  ok("and nothing else moved: the equity target is the same", Math.abs(shut.rE - open.rE) < 1e-12);
+  // (what the firm's money asks before it borrows; on top of it comes a premium for what it borrows, which is its own choice of
+  // the cheapest mix at the loan it is offered, dealview.rs cheapest_mix)
+  ok("and nothing else moved: the equity target is the same", Math.abs(shut.rE0 - open.rE0) < 1e-12, `${(100 * open.rE0).toFixed(2)}% -> ${(100 * shut.rE0).toFixed(2)}%`);
 }
 
 // ---- 3. sellers

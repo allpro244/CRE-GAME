@@ -6,6 +6,8 @@
 //!   cargo run --release --features typed-state --bin month-bench -- new  <town dir>
 //!   cargo run --release --features typed-state --bin month-bench -- play <town dir> <state.json> <months> [--fp <file>]
 //!       [--save <dir> --at 12,60,120] [--steps] [--span] [--dump <dir>]
+//! `--steps` with BW_LANES=1 also says what of each step one core plays alone, and what the step would take on 2, 4 and 8
+//! lanes, on a PC of any size: every item of every batch is timed and dealt out as lanes.rs deals them.
 //!   cargo run --release --features typed-state --bin month-bench -- ahead <town dir> <state.json> <months> [--fp <file>]
 //! `ahead`: each month on the app's second engine thread, the state lent to it and passed back (month/mod.rs PASSED).
 use std::collections::BTreeMap;
@@ -73,14 +75,14 @@ fn play(a: &[String]) {
     let rule = ok(engine_rs::iface_call("stopRuleData", "[null]", true), "stopRuleData");
     let rule = rule.split('\u{1}').nth(1).unwrap().to_string();
     let (mut fps, mut runs, mut outs, mut stops) = (String::new(), Vec::new(), Vec::new(), Vec::new());
-    let mut steps: BTreeMap<&'static str, f64> = BTreeMap::new();
+    let mut steps: BTreeMap<&'static str, [f64; 5]> = BTreeMap::new();
     for i in 1..=n {
         if has("--steps") { engine_rs::month::runner::profile_start(); }
         let t = Instant::now();
         let r = ok(engine_rs::month_run_held(if has("--span") { "{}" } else { r#"{"prologue":true}"# }, 0), "month_run_held");
         runs.push(ms(t));
         assert!(r.starts_with("{\"at\":null"), "the runner stops: {r}");
-        if has("--steps") { for (k, v) in engine_rs::month::runner::profile_take() { *steps.entry(k).or_default() += v; } }
+        if has("--steps") { for (k, v) in engine_rs::month::runner::profile_take() { let e = steps.entry(k).or_default(); for j in 0..5 { e[j] += v[j]; } } }
         let t = Instant::now();
         ok(engine_rs::iface_call("stopAt", &format!("[{rule}]"), true), "stopAt");
         stops.push(ms(t));
@@ -102,8 +104,15 @@ fn play(a: &[String]) {
     println!("mean month {:.0} ms (best {:.0}), stop {:.0} ms, state out {:.0} ms, state in {:.0} ms", mean(&runs), min(&runs), mean(&stops), mean(&outs), hold_ms);
     if has("--steps") {
         let mut v: Vec<_> = steps.into_iter().collect();
-        v.sort_by(|a, b| b.1.total_cmp(&a.1));
-        for (k, t) in v.iter().take(30) { println!("{:>9.1} ms  {k}", t / runs.len() as f64); }
+        v.sort_by(|a, b| b.1[4].total_cmp(&a.1[4]));
+        v.insert(0, ("all steps", std::array::from_fn(|j| v.iter().map(|x| x.1[j]).sum())));
+        println!("ms a month, with BW_LANES=1\n  1 lane   alone  2 lanes  4 lanes  8 lanes");
+        for (k, t) in v.iter().take(40) { println!("{}  {k}", t.iter().map(|t| format!("{:>8.1}", t / runs.len() as f64)).collect::<Vec<_>>().join(" ")); }
+        println!("the batches, ms a month: times, items, on 1 lane, on 8, the longest item of each");
+        let mut b: Vec<_> = engine_rs::month::lanes::batch_places().into_iter().collect();
+        b.sort_by(|a, b| b.1.3.total_cmp(&a.1.3));
+        let m = runs.len() as f64;
+        for ((file, line), (times, items, one, eight, long)) in b.iter().take(40) { println!("{:>8.1} {:>9.1} {:>8.1} {:>8.1} {:>8.1}  {}:{line}", *times as f64 / m, *items as f64 / m, one / m, eight / m, long / m, file.rsplit('/').next().unwrap()); }
     }
 }
 

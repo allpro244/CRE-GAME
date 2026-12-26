@@ -46,13 +46,23 @@ fn main() {
     // loans already seen, and what each building was worth and earned a year ago
     let mut open: BTreeMap<String, Listed> = BTreeMap::new();
     let mut fates = std::fs::File::create(format!("{out}.listings")).unwrap();
+    // every firm that closes (one line each in <out>.ends): why, its kind of money, its age, the most buildings it held
+    let mut ends = std::fs::File::create(format!("{out}.ends")).unwrap();
+    let mut most: HashMap<String, usize> = HashMap::new();
     let mut loans: HashSet<(String, u64, bool)> = HashSet::new();
     let mut worth: HashMap<String, (&'static str, f64, f64, f64, f64)> = HashMap::new();
+    // who holds each building, by the kind of money behind the firm (a private owner or a lender has no entry), as of last month
+    let holders_of = |s: &GameState| -> HashMap<String, String> {
+        s.rivals.iter().filter(|r| r.failedM.is_none()).flat_map(|r| { let k = r.mind.as_ref().map_or("none", |m| m.capital.as_str()); r.bbls.iter().map(move |b| (b.to_string(), k.to_string())) }).collect()
+    };
+    let mut held: HashMap<String, String> = HashMap::new();
+    with_held(|s| { held = holders_of(s); Ok(()) }).unwrap();
     for _ in 0..years {
         let mut sum: BTreeMap<&str, f64> = BTreeMap::new();
         let (mut psf, mut land_psf): (Vec<f64>, Vec<f64>) = Default::default();
         let (mut of_ask, mut waits, mut ltvs, mut priv_ltvs): (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) = Default::default();
         let (mut lent, mut lent_on) = (0.0, 0.0);
+        let (mut more, mut over_mark): (BTreeMap<String, f64>, Vec<f64>) = Default::default();
         // by use: feet at a lease end, of them staying; new leases, their feet, months and free months; the same of renewals
         let mut lease: BTreeMap<&'static str, [f64; 10]> = BTreeMap::new();
         let mut small: BTreeMap<&'static str, [f64; 2]> = BTreeMap::new();
@@ -111,6 +121,23 @@ fn main() {
                         None => { l[0] += *sf; l[8] += 1.0; if tiny { small.entry(*k).or_default()[0] += 1.0; } false }
                     }
                 });
+                let now_held = holders_of(s);
+                for c in s.comps.iter().flatten().filter(|c| c.m.0 == m && c.cls != "land") {
+                    let (from, to) = (held.get(&c.bbl).map_or("private", |x| x.as_str()), now_held.get(&c.bbl).map_or("private", |x| x.as_str()));
+                    *more.entry(format!("soldBy.{from}")).or_default() += 1.0;
+                    *more.entry(format!("boughtBy.{to}")).or_default() += 1.0;
+                    let forced = c.distress == Some(true) || c.forced == Some(true);
+                    let why = open.get(&c.bbl).map_or("not listed", |o| o.why);
+                    *more.entry(format!("soldFor.{}", if forced { "forced" } else { why })).or_default() += 1.0;
+                    if let Some(mv) = c.mv { if mv.0 > 0.0 && !forced { over_mark.push(100.0 * c.price.0 / mv.0); } }
+                }
+                held = now_held;
+                for (id, n) in s.rivals.iter().map(|r| (&r.id, r.bbls.len())) { let e = most.entry(id.clone()).or_insert(0); *e = (*e).max(n); }
+                for r in s.rivals.iter().filter(|r| r.failedM.is_some() && !dead.contains(&r.id)) {
+                    writeln!(ends, "{}", serde_json::json!({ "m": m, "why": r.endReason.map_or("other", |e| e.as_str()), "capital": r.mind.as_ref().map_or("none", |m| m.capital.as_str()), "builder": r.builderProf.is_some(), "born": r.bornM.0, "most": most.get(&r.id),
+                        "distributed": r.distributed.map_or(0.0, |v| v.0) / price, "last": r.career.iter().flatten().last().map(|c| c.text.clone()) })).unwrap();
+                }
+                for r in &s.rivals { if r.failedM.is_some() && !dead.contains(&r.id) { *more.entry(format!("end.{}", r.endReason.map_or("other", |e| e.as_str()))).or_default() += 1.0; } }
                 let mut add = |k: &'static str, x: f64| *sum.entry(k).or_default() += x;
                 for c in s.comps.iter().flatten().filter(|c| c.m.0 == m) {
                     let forced = c.distress == Some(true) || c.forced == Some(true);
@@ -149,6 +176,7 @@ fn main() {
                     let Some(rec) = lots::with_parcels(|p| lots::resolve_rec_only(p, s, &l.bbl)) else { continue };
                     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { continue; }
                     let forced = l.distress == Some(true) || l.receiverFor.is_some();
+                    if !open.contains_key(&l.bbl) { *more.entry(format!("listed.{}", if forced { "forced" } else { l.reason.map_or("none", |r| r.as_str()) })).or_default() += 1.0; }
                     let o = open.entry(l.bbl.clone()).or_insert_with(|| Listed { listed: l.listedM.0, first: l.ask.0, cls: rec.class.as_str(), forced, firm: l.sellerId.is_some(), why: l.reason.map_or("", |r| r.as_str()), ..Default::default() });
                     (o.last, o.reserve, o.read, o.term) = (l.ask.0, v(l.reserve), v(l.read), l.expiresM.0 - l.listedM.0);
                 }
@@ -188,6 +216,9 @@ fn main() {
                 set(&mut row, &format!("cap.{k}"), s.econ.capRate.get(k).map_or(0.0, |x| x.0));
                 set(&mut row, &format!("stock.{k}"), s.econ.stock.get(k).map_or(0.0, |x| x.0));
             }
+            for (k, x) in &more { set(&mut row, k, *x); }
+            set(&mut row, "ofMark", median(std::mem::take(&mut over_mark)));
+            set(&mut row, "people", v(s.econ.population));
             let had = |k: &str| sum.get(k).copied().unwrap_or(0.0);
             set(&mut row, "officeUnderWay", 100.0 * had("officeJobSf") / s.econ.stock.get("office").map_or(1.0, |x| x.0.max(1.0)));
             set(&mut row, "listSoldPct", 100.0 * had("listSold") / had("listEnded"));
@@ -276,6 +307,15 @@ fn main() {
                     for (b, (c, sf, w, noi, cx)) in &now { if let Some((_, _, w0, noi0, cx0)) = worth.get(b).filter(|x| *c == k && x.0 == k && x.1 == *sf) { then += w0; gain += w - w0 + (noi + noi0) / 2.0; spent += (cx + cx0) / 2.0; earned += (noi + noi0) / 2.0; } }
                     if then > 0.0 { set(&mut row, &format!("return.{k}"), 100.0 * gain / then); set(&mut row, &format!("returnNet.{k}"), 100.0 * (gain - spent) / then); set(&mut row, &format!("capital.{k}"), 100.0 * spent / earned); }
                 }
+                // what a foot is worth on the books, every building of the kind together, so what happens to be sold does not move it
+                for k in BUILT_CLASSES {
+                    let (w, a) = now.values().filter(|x| x.0 == k).fold((0.0, 0.0), |(w, a), x| (w + x.2, a + x.1));
+                    if a > 0.0 { set(&mut row, &format!("worth.{k}"), w / a / price); }
+                }
+                let (w, a) = now.values().fold((0.0, 0.0), |(w, a), x| (w + x.2, a + x.1));
+                let owed = s.cityLoans.iter().flat_map(|x| &x.0).map(|(_, l)| l.balance.0).sum::<f64>() + s.streetLoans.iter().flat_map(|x| &x.0).map(|(_, l)| l.balance.0).sum::<f64>();
+                set(&mut row, "worth", w / a.max(1.0) / price); set(&mut row, "debtToWorth", 100.0 * owed / w.max(1.0));
+                set(&mut row, "salesPct", 100.0 * had("sales") / f64::max(1.0, built)); set(&mut row, "forcedPct", 100.0 * had("forced") / had("sales"));
                 worth = now;
                 set(&mut row, "emptyLots", n); set(&mut row, "firmLots", firm); set(&mut row, "flatsLots", flats); set(&mut row, "firmFlatsLots", firm_flats); set(&mut row, "plannedLots", planned);
                 set(&mut row, "flatsNeedM", need / 1e6 / price); set(&mut row, "flatsHoldersCashM", holders.iter().map(|i| s.rivals[*i].cash.0.max(0.0)).sum::<f64>() / 1e6 / price); set(&mut row, "landMark", value_px / f64::max(1.0, n_px));

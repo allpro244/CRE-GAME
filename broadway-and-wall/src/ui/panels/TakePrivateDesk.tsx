@@ -3,8 +3,10 @@ import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
 import { takePrivateQuote, takePrivateTerms } from "@/iface/gen/takeprivate";
-import type { TakePrivateTerms } from "@/shared/types/engine/takeprivate";
+import type { TakePrivateQuote, TakePrivateTerms } from "@/shared/types/engine/takeprivate";
 import { productById } from "@/iface/gen/debt";
+import { spendable } from "@/iface/gen/credit";
+import { PRODUCTS } from "@/shared/debt";
 import { usd, sf } from "@/ui/format";
 import { standsAs } from "@/ui/panels/shared";
 import { Gloss } from "@/ui/Glossary";
@@ -194,10 +196,17 @@ function BuyFirmConfirm({ name, price, buildings, t, refused, onConfirm, onCance
   );
 }
 
-interface SaleRow { id: string; name: string; kind: string; n: number; gross: number; debt: number; cash: number; ask: number; premium: number; need: number | null; short: boolean; how: "cash" | "debt" }
+interface SaleRow { id: string; name: string; kind: string; n: number; gross: number; debt: number; cash: number; ask: number; premium: number; need: number | null; /** Out of reach: the least it could take. */ least: number | null; short: boolean; how: "cash" | "debt" }
 
 /** What each firm's closing takes, asked one firm at a time: each is a closing run on a copy, and a month waits behind it. */
 const closings = new WeakMap<GameState, Map<string, { t: TakePrivateTerms; how: "cash" | "debt" }>>();
+
+const MOST_LENT = Math.max(...PRODUCTS.filter((p) => !p.mezz).map((p) => p.maxLTV));
+/**
+ * The least cash a firm could take: its price with the largest loan anyone writes on every building. A CLOSING IS RUN ONE BUILDING AT A TIME, so a firm of 100 buildings took a minute to answer, and asking all 104 of
+ * a Great City froze the page for minutes and held the next month behind it. One plainly out of reach is not asked: its own page still does.
+ */
+const leastNeed = (q: TakePrivateQuote) => (1 - MOST_LENT) * Math.max(0, q.ask - q.cash + q.debt);
 
 /** Every firm whose owners would sell it whole today, the ones you can pay for first. */
 export function FirmsForSale({ q: search = "", onOpen }: { q?: string; onOpen: (id: string) => void }) {
@@ -208,6 +217,7 @@ export function FirmsForSale({ q: search = "", onOpen }: { q?: string; onOpen: (
   const { value: quotes, pending } = useMemo(() => withReadStatus(() => (game.rivals ?? []).filter((r) => r.failedM === undefined)
     .flatMap((r) => { const q = takePrivateQuote(game, parcels, r.id); return q?.available ? [{ q, kind: labelOf(game, r) }] : []; })),
   [nativeReadsVersion(), game, parcels]);
+  const purse = spendable(game, parcels).total;
   let got = closings.get(game);
   if (!got) closings.set(game, got = new Map());
   const have = got;
@@ -218,7 +228,7 @@ export function FirmsForSale({ q: search = "", onOpen }: { q?: string; onOpen: (
     void (async () => {
       // the smallest first: what they need decides which are within reach
       for (const { q } of quotes.slice().sort((a, b) => a.q.ask - b.q.ask)) {
-        if (have.has(q.firmId)) continue;
+        if (have.has(q.firmId) || leastNeed(q) > purse) continue;
         const t = await settleReads(() => takePrivateTerms(game, parcels, q, q.ask, "debt"), live);
         if (!t) return;
         // (loans use up room on the line of credit: all cash may still go through)
@@ -226,6 +236,8 @@ export function FirmsForSale({ q: search = "", onOpen }: { q?: string; onOpen: (
         if (c === undefined) return;
         have.set(q.firmId, c && c.short <= 0 ? { t: c, how: "cash" } : { t, how: "debt" });
         if (on) drawAgain((n) => n + 1);
+        await new Promise((r) => setTimeout(r));   // a click or a month between two firms is not kept waiting for them all
+        if (!live()) return;
       }
     })();
     return () => { on = false; };
@@ -233,7 +245,7 @@ export function FirmsForSale({ q: search = "", onOpen }: { q?: string; onOpen: (
   const needle = search.trim().toLowerCase();
   const rows: SaleRow[] = quotes.filter(({ q }) => !needle || q.name.toLowerCase().includes(needle)).map(({ q, kind }) => {
     const got = have.get(q.firmId), t = got?.t;
-    return { id: q.firmId, name: q.name, kind, n: q.deeds.length, gross: q.gross, debt: q.debt, cash: q.cash, ask: q.ask, premium: Math.round((q.premium - 1) * 1000) / 1000 || 0, need: t ? t.need : null, short: !!t && (t.short > 0 || !!t.blocked), how: got?.how ?? "debt" };
+    return { id: q.firmId, name: q.name, kind, n: q.deeds.length, gross: q.gross, debt: q.debt, cash: q.cash, ask: q.ask, premium: Math.round((q.premium - 1) * 1000) / 1000 || 0, need: t ? t.need : null, least: t ? null : leastNeed(q) > purse ? leastNeed(q) : null, short: !!t && (t.short > 0 || !!t.blocked), how: got?.how ?? "debt" };
   });
   return (
     <DataTable id="firms-for-sale" cols={SALE_COLS} rows={rows} rowKey={(r) => r.id} initialSort={{ col: "need", dir: 1 }}
@@ -245,8 +257,8 @@ const SALE_COLS: Col<SaleRow>[] = [
   { id: "kind", label: "Type", get: (r) => r.kind },
   { id: "n", label: "Properties", get: (r) => r.n, fmt: "n" },
   { id: "ask", label: "Asking", get: (r) => r.ask, fmt: "usd" },
-  { id: "need", label: "Cash needed", title: "Cash and credit, with new loans where lenders offer them. Red: more than you have", get: (r) => r.need, fmt: "usd",
-    cell: (r) => (r.need === null ? "" : usd(r.need)), tone: (r) => (r.short ? "neg" : undefined) },
+  { id: "need", label: "Cash needed", title: "Cash and credit, with new loans where lenders offer them. Red: more than you have", get: (r) => r.need ?? r.least, fmt: "usd",
+    cell: (r) => (r.need !== null ? usd(r.need) : r.least !== null ? `Over ${usd(r.least)}` : ""), tone: (r) => (r.short || r.least !== null ? "neg" : undefined) },
   { id: "gross", label: "Appraised", title: "Appraised value of its properties", get: (r) => r.gross, fmt: "usd" },
   { id: "debt", label: "Debt", title: "Repaid at closing", get: (r) => r.debt, fmt: "usd" },
   { id: "cash", label: "Its cash", title: "Transfers to you", get: (r) => r.cash, fmt: "usd" },

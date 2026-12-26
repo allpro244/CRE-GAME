@@ -2,6 +2,13 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## Every strategy played again (2026-12-26, FINDINGS_STRATEGIES.md, measured on `b44e39475`)
+- [ ] Great City land can be appraised at many times its worth, and a bank lends on it. Seed 12007, map 7: a lot bought for $1.50M in month 19 is appraised at $85.89M in month 36 and First Harbor Bank lends $19.4M in month 37; it sold for $8.69M. A district's middle ratio of sale price to what a builder would pay (`tick_land_comps`, `apprmonth.rs`) is put on every lot (`land_read_whole`), and it is huge where a builder would pay almost nothing. Still there after #2089: seed 5150, map 53, month 39, 115 times from two sales.
+- [ ] Old sheds on tower sites are appraised far over what they sell for, and net worth counts it in January. Great City seed 5150, map 53, month 27: lot 1006450001 bought for $2.57M, appraised at $12.14M. Not run again since #2088 and #2089.
+- [ ] Forced sellers now and then let a good building go at half price: small town, seed 777, map 31, month 96, an office for $10.5M appraised at $19.6M. Cause not traced. Not run again since #2088.
+- [ ] A firm's loan request stays open for up to two months after it has sold the building: small town, seed 5150, month 56, 448 Tannery Rd; seed 1492, month 106, 90 Chandlery Row. `tick_private_credit` closes it only when it expires.
+- [ ] Not a fault, for a decision: Great City flats sell at 39% over cost and 1% lose money (real aim 15 to 20%). Low opening rents and high sale prices are on hold by the owner.
+
 ## Every screen looked at (2026-12-26, FINDINGS_SCREENS.md)
 Engine faults seen from the pages, all cured since (tests: `engine-rs/tests/nothing_done_to_it.rs`). Town games: map 7, market 5150. Hamlet: map 11, market 5150. Played by `tools/late/rich.mjs`.
 - [x] A 5,000 sq ft apartment building goes from $1.7M to $5.1M at one January appraisal and sells for $2.0M a year later (town, 1 Broad St, months 47 to 48 and 60). One flat stood empty that January, and a new building with empty space was never marked under its lot's own land price.
@@ -52,7 +59,8 @@ Engine faults seen from the pages, all cured since (tests: `engine-rs/tests/noth
 - [x] A seller countered you and sold to somebody else for less the same month. It asks for your best first (`weigh`, `reviewtape.rs`). Unused contingency stayed in a building's cost. All in `engine-rs/tests/signed_deals.rs`.
 - [x] Offers stood from buyers who could no longer pay them, and more than a quarter were refused when taken (`withdraw_offers`, `sales.rs`; `engine-rs/tests/offers_and_calls.rs`).
 - [x] Brokers' first looks are 4.5 times fewer. FINDINGS_TWENTY_YEARS.md has what the other three were (8, 10 and 12).
-- [ ] Office tenants renew 30% over new leases. The cause is known (`review_ask`, `tenantmkt.rs`: a full building never reads what others sign for), and the repair alone leaves too few offices empty, because the price stood in for the real reasons tenants move. Both go in one PR.
+- [x] Office tenants renewed 28% to 31% over new leases, now 13% to 15%. Office companies grow and shrink as in the Census, and one can close at its lease's end with money in the bank. Figures in FINDINGS_TWENTY_YEARS.md, 6.
+- [ ] Offices stand 8% to 10% empty against 12.6% in life, and it is not known what is left. Shops' and sheds' good and bad years still fade as fast as offices' did (`Z_RHO`, `tables.rs`).
 - [ ] Sheds renew 17% to 20% over new leases. The repair tried for offices took a fifth off shed rents.
 - [ ] A building under 75% let is appraised a step lower (`unlet_cut`, `value.rs`), so one flat moving out of a 15 flat building can take a fifth off it for a month.
 - [x] `test/sale-page-after.mjs` and `test/auto-lease.mjs` were red on `main`. The Sell page took tenants' deposits off your return; the lease test offered spaces too small to let.

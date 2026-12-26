@@ -5551,6 +5551,23 @@ pub struct Talks {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub deposit: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fundDeposit: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub offMarket: Option<bool>,
+    /// what each lender offered on it the day the price was agreed, to say what changed by the closing (closingcheck.rs)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub loans: Option<Vec<LoanWhenAgreed>>,
+}
+
+/// One lender's quote the day a price was agreed, and what it was made of.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct LoanWhenAgreed {
+    pub product: String,
+    pub m: JsNum,
+    pub principal: JsNum,
+    pub ratePct: JsNum,
+    /// the market rate it is priced over
+    pub bench: JsNum,
+    pub ltvCap: JsNum,
+    pub noi: JsNum,
+    pub appraised: JsNum,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

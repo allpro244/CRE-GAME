@@ -615,8 +615,9 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         let mo = (left / short).floor();
         // (years of room are no emergency: it stands on the list and stops nothing until a year is left)
         out.push(Item { critical: crit_or_none(mo <= 12.0), ..item(format!("cash-line{}", if mo <= 3.0 { ":last" } else if mo <= 12.0 { ":year" } else { "" }),
-            format!("Your cash is spent and your line of credit pays the bills. {} left on it, {} at {}/mo", money(left),
-                if mo < 1.0 { "less than 1 month".into() } else if mo > 24.0 { format!("about {} years", ns(round(mo / 12.0))) } else { format!("about {} month{}", ns(mo), plural(mo)) }, money(short))) });
+            // (one quiet month's draw says nothing of years ahead: past two of them the figure is what is left and what a month took)
+            format!("Your cash is spent and your line of credit pays the bills. {} left on it, {}{}/mo", money(left),
+                if mo < 1.0 { "less than 1 month at ".to_string() } else if mo > 24.0 { "drawn at ".into() } else { format!("about {} month{} at ", ns(mo), plural(mo)) }, money(short))) });
     } else {
         let mut monthly = 0.0;
         for (_, h) in s.holdings.0.iter() {

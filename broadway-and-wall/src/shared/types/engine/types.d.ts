@@ -6523,6 +6523,8 @@ export interface Talks {
     fundDeposit?: number;
     /** Struck on an off-market approach, not a listing — there is no tape entry to keep alive. */
     offMarket?: boolean;
+    /** What each lender offered on it the day the price was agreed (`loanSinceAgreed` says what changed). */
+    loans?: { product: string; m: number; principal: number; ratePct: number; bench: number; ltvCap: number; noi: number; appraised: number }[];
 }
 export type StartCash = (typeof START_CASH_CHOICES)[number];
 /** @deprecated the opening bankroll is chosen — see START_CASH_CHOICES. */

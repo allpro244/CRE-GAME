@@ -1,4 +1,6 @@
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
+import { LoanSince } from "@/ui/panels/LoanSince";
+import { useClosingCheck } from "@/ui/closingCheck";
 import { cashWords, closing, closingWords } from "@/ui/saleClose";
 import { approachLive, approachLastM } from "@/iface/gen/acquire";
 import { readThen, useNativeReads } from "@/state/nativeReads";
@@ -1267,6 +1269,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
     return alt?.id ?? "cash";
   })();
   const { max, selected, prodDef, annualDs, annualDsAm, ioToBalloon, pending, closeProduct, closeLev } = select(picked, lev);
+  const { err: closeNo } = useClosingCheck(game, parcels, off ? "buyOffMarket" : "closeDeal", pending ? null : off ? [bbl, closeProduct, closeLev, bid] : [bbl, closeProduct, closeLev]);
   const { principal, equity } = selected;
   // THE RESOLVED RECORD, for the same reason buyQuote uses one: the static
   // table is the lot at generation, not what is standing on it today.
@@ -1404,6 +1407,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
           {max.principal <= 0 && (
             <div className="hint">{noLoanLine(prodDef, max, rec)}</div>
           )}
+          {!off && !pending && <LoanSince game={game} parcels={parcels} bbl={bbl} picked={picked} lends={(id) => quoteOf(id).principal > 0} />}
           {!pending && principal > 0 && rec && rec.class !== "land" && rec.bldgArea > 0 && (
             <div className="grid">
               <Row k={<Gloss term="all-in rate">All-in rate</Gloss>} v={`${selected.allInPct.toFixed(2)}%`} bad={negLev} />
@@ -1449,7 +1453,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
             <button type="button" className="btn" onClick={() => setStage("structure")}>Back</button>
             <button
               className="btn btn-buy"
-              disabled={pending || short > 0}
+              disabled={pending || short > 0 || !!closeNo}
               onClick={() => {
                 if (off) buyOff(bbl, closeProduct as never, closeLev, bid);
                 else useStore.getState().closeDeal(bbl, closeProduct, closeLev);
@@ -1461,6 +1465,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
               <CancelPurchaseButton bbl={bbl} deposit={postedDeposit} />
             )}
           </div>
+          {!pending && !(short > 0) && closeNo && <div className="hint neg">{closeNo}</div>}
           {!pending && short > 0 && (
               <div className="hint">
                 You are {usd(short)} short.

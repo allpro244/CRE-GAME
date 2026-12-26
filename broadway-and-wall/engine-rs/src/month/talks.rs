@@ -95,7 +95,7 @@ pub fn mirror_talk(s: &mut GameState, n: &Negotiation, kind: SellerKind, name: &
         round: JsNum(round_n), maxRounds: JsNum(round_n + max(0.0, n.T.0 - s.month.0)), openedM: n.openedM,
         r#final: if theirs.is_some_and(|o| o.r#final == Some(true)) { Some(true) } else { None }, stalls: None,
         note: note.map(|x| x.to_string()).or(prev_note).unwrap_or_default(),
-        agreed: None, agreedPrice: None, closeByM: None, deposit: None, fundDeposit: None, offMarket: None,
+        agreed: None, agreedPrice: None, closeByM: None, deposit: None, fundDeposit: None, offMarket: None, loans: None,
     };
     s.talks.get_or_insert_with(JsMap::new).set(&n.bbl.clone(), t);
 }

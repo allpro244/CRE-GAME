@@ -214,6 +214,8 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
   const extended = w.stage === "forbearance";
   // every cure is paid from cash, then the line (playerworkout.rs cure_workout)
   const room = fundableNow(game, parcels, { bbl: w.bbl });
+  // an extension's fee is paid from what there is, and the rest of it goes on the loan (playerworkout.rs pay_extension)
+  const extNow = Math.round(Math.min(fee + paydown, Math.max(paydown, room))), extAdded = fee + paydown - extNow;
   const canCure = room >= w.cure;
   const couponOk = room >= loan.monthlyPmt;
   const canAsk = !filed && w.asks < 1 && (loan.extensions ?? 0) < EXTENSIONS_MAX;
@@ -275,7 +277,7 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
           </button>
           {canAsk && (
             <button className="btn" disabled={!!noAsk} onClick={() => askForbearance(bbl)}>
-              Request extension{mood.willExtend ? `, ${usd(fee + paydown)}` : ""}
+              Request extension{mood.willExtend ? `, ${usd(extNow)}${extAdded > 0 ? ` and ${usd(extAdded)} added to the loan` : ""}` : ""}
             </button>
           )}
           <button className="btn btn-danger" onClick={() => setAsking(true)}>

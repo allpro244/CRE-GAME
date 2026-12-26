@@ -165,21 +165,11 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     holding.costBasis = JsNum(price + round(price * T::BUY_CLOSING));
     holding.assessed = Some(JsNum(price + crate::month::appraise::ground_on(n, &rec).pv));
     if let Some(prod) = financing {
-        let uw_basis = bq.uw_basis;
+        // THE LOAN QUOTED IS THE LOAN SIGNED. It was sized again here, after the sale had moved the seller's books, its
+        // lenders' and yours: a seller's bank that took a loss at this very table then refused you the loan it had quoted,
+        // and a rate could move by a few hundredths.
         let grade = buy::conveyed_grade(s, &rec, bbl);
-        let stab = crate::month::balloon::stab_view_for(&rec, &n.econ, grade, uw_basis, None, crate::month::appraise::ground_on(n, &rec));
-        let noi = crate::month::room::in_place_noi(n, &rec, bbl, uw_basis);
-        let nw = { let mut s2 = s.clone(); let mut dv = DeskViews::new(p); let mut snap = TownSnap::new(&s2, p); crate::month::networth::net_worth(&mut s2, &mut dv, p, &mut snap) };
-        let appr = crate::month::planning::market_appraisal(n, p, &rec, bbl, Some(grade));
-        let loan = crate::month::balloon::originate(n, &prod, uw_basis, noi, lev * bq.hair, Some(grade), Some(rec.class.as_str()), stab, Some(nw), rec.buildSpec.map(|v| v.0), Some(appr), None);
-        let Some(mut loan) = loan else {
-            return Err(format!("{} will not lend the {} it quoted. Use another lender or pay all cash.", prod.lender, money(bq.principal)));
-        };
-        if bq.principal > 0.0 && loan.balance.0 != bq.principal {
-            loan.balance = JsNum(bq.principal);
-            loan.principal = JsNum(bq.principal);
-            crate::month::signing::recast_payment(&mut loan, n.month.0);
-        }
+        let loan = crate::month::balloon::write_note(n, &prod, bq.uw_basis, bq.uw_noi, Some(grade), Some(rec.class.as_str()), bq.principal, bq.rate_pct, &bq.offers);
         holding.loan = crate::state::Nullable::Val(loan);
     }
     if !entity && !from_fund && !o.no_exchange {

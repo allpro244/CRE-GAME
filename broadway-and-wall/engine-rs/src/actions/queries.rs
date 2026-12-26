@@ -310,7 +310,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
                 crate::month::reputation::returns_to_date(c, p, &mut snap, &mut dv)
             });
             Value::Array(rows.iter().map(|r| serde_json::json!({ "bbl": r.bbl, "equityIn": n(r.equity_in), "cashBack": n(r.cash_back), "equityNow": n(r.equity_now),
-                "multiple": n(r.multiple), "irr": r.irr.map_or(Value::Null, n), "years": n(r.years) })).collect())
+                "multiple": n(r.multiple), "irr": r.irr.map_or(Value::Null, n), "years": n(r.years), "monthNet": n(r.month_net) })).collect())
         })),
         // (s, parcels, bbl, price, product, lev = 1): on a copy of the state (the desks' views)
         "buyQuote" => {

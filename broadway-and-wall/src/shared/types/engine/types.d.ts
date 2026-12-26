@@ -5384,6 +5384,8 @@ export interface GameState {
      * sets the record's buildSpec to the grades' cost-weighted mean.
      */
     gradesOf?: Record<string, BuildGrades>;
+    /** The year a building passes for since its last full renovation, by bbl (engine-rs month/renovation.rs). */
+    renewedOf?: Record<string, number>;
     /**
      * THE CITY'S STOCK BY VINTAGE — sf-weighted mean year built, per use.
      * Restamped each January by sim.ts (stampStockVintage) so the building

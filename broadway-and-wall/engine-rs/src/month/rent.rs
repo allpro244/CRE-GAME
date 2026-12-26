@@ -53,8 +53,10 @@ pub fn loc_score_of(rec: &ParcelRecord, cls: &str) -> f64 {
 
 /// value.ts bonesSpec: the bones' grade, or the one spec (an absent spec is 0.5; a null one reads as 0).
 fn spec_of(rec: &ParcelRecord) -> f64 { match &rec.grades { Some(g) => g.bones.0, None => ord(rec.buildSpec, 0.5) } }
+/// The year a building passes for: the year it was built, or the later one a full renovation left it at (renovation.rs).
+pub fn eff_year(rec: &ParcelRecord) -> f64 { let y = nz(rec.yearBuilt.0); match rec.effYear { Some(e) if e.0 > y => e.0, _ => y } }
 pub fn cond_ceiling(rec: &ParcelRecord, month: f64) -> f64 {
-    let age = START_YEAR + (month / 12.0).floor() - nz(rec.yearBuilt.0);
+    let age = START_YEAR + (month / 12.0).floor() - eff_year(rec);
     let spec = spec_of(rec);
     let lift = (spec - 0.5) * 0.14;
     let wear = 0.0022 * (1.0 - (spec - 0.5) * 0.45);
@@ -62,7 +64,7 @@ pub fn cond_ceiling(rec: &ParcelRecord, month: f64) -> f64 {
 }
 /// initialCondIdx.
 pub fn initial_cond_idx(rec: &ParcelRecord, month: f64, grade: Option<&str>) -> f64 {
-    let age = START_YEAR + (month / 12.0).floor() - nz(rec.yearBuilt.0);
+    let age = START_YEAR + (month / 12.0).floor() - eff_year(rec);
     let notch = match grade { Some("good") => 0.10, Some("worn") => -0.08, _ => 0.0 };
     clamp(worn_at(age) + notch, 0.0, cond_ceiling(rec, month))
 }
@@ -73,12 +75,12 @@ fn worn_at(age: f64) -> f64 {
     if age >= 0.0 && age < 400.0 && age.fract() == 0.0 { KEPT.get_or_init(|| (0..400).map(|y| of(y as f64)).collect())[age as usize] } else { of(age) }
 }
 fn vintage_condition(rec: &ParcelRecord) -> &'static str {
-    let y = nz(rec.yearBuilt.0);
+    let y = eff_year(rec);
     if y >= 2000.0 { "good" } else if y >= 1965.0 { "standard" } else { "worn" }
 }
 /// unrecordedCondIdx: a building nobody has recorded, aged from its vintage.
 pub fn unrecorded_cond_idx(rec: &ParcelRecord, month: f64) -> f64 {
-    let m0 = max(0.0, (nz(rec.yearBuilt.0) - START_YEAR) * 12.0);
+    let m0 = max(0.0, (eff_year(rec) - START_YEAR) * 12.0);
     let g = vintage_condition(rec);
     let q0 = if m0 > 0.0 { initial_cond_idx(rec, m0, Some(g)) } else { cond_points()[match g { "good" => 3, "standard" => 2, _ => 1 }].0 };
     if month <= m0 { return q0; }
@@ -111,7 +113,7 @@ pub fn building_score_parts(rec: &ParcelRecord, cond_idx: Option<f64>, month: f6
     let idx = match cond_idx { Some(c) => c, None => unrecorded_cond_idx(rec, month) };
     let condition = 35.0 * max(0.0, min(1.0, (idx - 0.20) / 0.77));
     let year = START_YEAR + (month / 12.0).floor();
-    let age = year - if truthy(rec.yearBuilt.0) { rec.yearBuilt.0 } else { year };
+    let age = year - if truthy(rec.yearBuilt.0) { eff_year(rec) } else { year };
     let stock_age = year - or(vintage.get(rec.class.as_str()), year - 40.0);
     let competitiveness = competitiveness_at((age - stock_age) / 10.0);
     (round(structure + condition + competitiveness), structure, condition, competitiveness)

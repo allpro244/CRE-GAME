@@ -161,6 +161,9 @@ pub fn orphan_to_tape(s: &mut GameState) {
             let mut snap = super::lots::TownSnap::new(s, p);
             let Some(rec) = super::lots::resolve_rec(p, s, &mut snap, &j.bbl) else { continue };
             if s.holdings.get(&j.bbl).is_some() || s.listings.iter().any(|l| l.bbl == j.bbl) { continue; }
+            // (a closed firm's land is its receiver's to sell, frame and all: deadfirm.rs dead_firm_month, tag_frames. Listed here it
+            // had no receiver to renew it: after six months it stood a month with nobody selling it)
+            if s.rivals.iter().any(|r| r.failedM.is_some() && r.bbls.iter().any(|b| *b == j.bbl)) { continue; }
             let bids = room_bids(s, &j, &rec, &mk);
             let dirt = super::value::LandPx::new(&s.econ, Some(&mk)).value(&rec);
             // bought with its land by a firm that owes nothing on it: the owner's to finish or clear (rescue_one), and

@@ -69,12 +69,12 @@ const gut = E.startRenovation(original,p,apt);
 assert.ok(!gut.err,gut.err);
 assert.equal(original.cash - gut.s.cash,quote.total);
 assert.equal(gut.s.holdings[apt].occ,0);
-assert.match(gut.s.news[0].text,/6 months/);
+assert.ok(quote.months > 6 && gut.s.news[0].text.includes(`${quote.months} months`));
 assert.ok(E.startProgram(gut.s,p,apt,"roof").err);
 let working = copy(gut.s);
-for (let m=1;m<=6;m++) {
+for (let m=1;m<=quote.months;m++) {
   working = advance(working);
-  assert.equal(working.holdings[apt].renovatingUntilM != null, m<6);
+  assert.equal(working.holdings[apt].renovatingUntilM != null, m<quote.months);
 }
 console.log("Renovation funding, refusal, reload and completion OK",quote);
 assert.ok(Object.values(start.econ.parkingFill).every(v => v >= 0 && v <= 1));

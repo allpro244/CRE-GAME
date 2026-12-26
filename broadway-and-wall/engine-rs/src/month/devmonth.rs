@@ -662,28 +662,16 @@ pub fn tick_auto_replace(s: &mut GameState) {
     });
 }
 
-/// dev.ts finishRenovation (sim.ts tickMonth, on each deed whose `renovatingUntilM` has come): the grades lifted a
-/// step toward modern (0.4 of the way to 0.75), the condition to the building's ceiling, all four parts with it.
+/// A full renovation finishes (each deed whose `renovatingUntilM` has come, before the month's income): the building is what
+/// renovation.rs leaves it.
 pub fn finish_renovation(s: &mut GameState, key: &str, bbl: &str, rec: &ParcelRecord) {
     let month = s.month.0;
-    let spec0 = rec.buildSpec.map_or(0.5, |v| v.0);
-    let lift = |x: f64| if x < 0.75 { x + 0.4 * (0.75 - x) } else { x };
-    let spec = lift(spec0);
-    let grades = s.gradesOf.as_ref().and_then(|g| g.get(bbl)).map(|g0| {
-        let f = |x: JsNum| JsNum(crate::jsnum::fixed(lift(x.0), 4));
-        BuildGrades { bones: f(g0.bones), roof: f(g0.roof), facade: f(g0.facade), mech: f(g0.mech), lobby: f(g0.lobby) }
-    });
-    match &grades {
-        Some(g) => { s.gradesOf.as_mut().unwrap().set(bbl, g.clone()); }
-        None => if spec != spec0 { s.specOf.get_or_insert_with(JsMap::new).set(bbl, JsNum(crate::jsnum::fixed(spec, 4))); },
-    }
-    let mut ceiling = rec.clone();
-    ceiling.buildSpec = Some(JsNum(match &grades { Some(g) => super::lots::spec_of_grades(g), None => spec }));
-    ceiling.grades = grades.clone();
-    let idx = super::rent::cond_ceiling(&ceiling, month);
+    let (done, idx) = super::renovation::after(rec, month);
+    super::renovation::write(s, bbl, &done);
+    let p = |i| JsNum(super::parts::part_new(&done, month, i));
     let h = s.holdings.get_mut(key).unwrap();
     h.condIdx = Some(JsNum(idx));
-    h.parts = Some(BuildingParts { roof: JsNum(idx), facade: JsNum(idx), mech: JsNum(idx), lobby: JsNum(idx) });
+    h.parts = Some(BuildingParts { roof: p(0), facade: p(1), mech: p(2), lobby: p(3) });
     h.condition = Condition::from_js(cond_grade(idx)).unwrap();
     h.lastCapM = Some(JsNum(month));
     h.renovatingUntilM = None;

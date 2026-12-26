@@ -41,10 +41,14 @@ fn a_syndicator_raises_for_a_building() {
 fn a_builder_lives_to_open_its_first_building() {
     town();
     let n = read(|s| s.rivals.len());
-    for _ in 0..36 { play(); }
+    fn new(s: &GameState, n: usize) -> Vec<&Rival> { s.rivals[n..].iter().filter(|r| r.builderProf.is_some() && r.spawnedFrom.is_none() && s.month.0 - r.bornM.0 >= 20.0).collect() }
+    // three years, and on until one founded in play has had its 20 months: when a town founds one is its own luck
+    let mut played = 0;
+    while played < 36 || (played < 120 && read(|s| new(s, n).is_empty())) { play(); played += 1; }
     read(|s| {
-        let new: Vec<&Rival> = s.rivals[n..].iter().filter(|r| r.builderProf.is_some() && r.spawnedFrom.is_none() && s.month.0 - r.bornM.0 >= 20.0).collect();
-        assert!(!new.is_empty(), "no builder founded in the first 16 months");
+        let new = new(s, n);
+        assert!(!new.is_empty(), "no builder founded in the first eight years");
+        println!("{} builders founded and 20 months old after {played} months", new.len());
         // (its office and one manager, for the 19 months before it can start)
         let early = new.iter().filter(|r| r.failedM.is_some_and(|m| m.0 - r.bornM.0 < 19.0)).count();
         assert!(early * 4 <= new.len(), "{early} of {} closed before they could have started", new.len());

@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use crate::fmath::exp;
 use crate::jsnum::{max, round};
-use crate::state::types::{AssetClass, CapitalSource, Condition, GameState, Holder, Holding, Listing, ListingReason, ParcelRecord, PlanKind, Rival, TargetBasis, Tenant};
+use crate::state::types::{AssetClass, CapitalSource, Condition, GameState, Holder, Holding, Listing, ListingReason, ParcelRecord, PlanKind, Rival, StreetLoan, TargetBasis, Tenant};
 use crate::state::{JsMap, JsNum};
 use super::{bidder, firmplans, holderlife, land, lanes, lots, mind, owners, room, value};
 use super::firmplans::BankerView;
@@ -312,6 +312,7 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         s.listings.retain(|l| !live.contains(&l.bbl) || l.halfBuilt.is_some());
     }
     if let Some(m) = &s.merged { s.listings.retain(|l| m.get(&l.bbl).is_none()); }
+    cured_owners_keep(s);
     let mut snap = lots::TownSnap::new(s, p);
     deliver_holder_works(s, p, &mut snap);
     let mut bare: Vec<usize> = Vec::new();
@@ -554,6 +555,18 @@ fn held_back(s: &GameState, listed: &HashSet<String>, bbl: &str) -> bool {
 /// The sites of the live jobs.
 fn live_jobs(s: &GameState) -> FxSet<&str> { s.cityJobs.iter().flatten().filter(|j| !j.orphaned.unwrap_or(false)).map(|j| j.bbl.as_str()).collect() }
 
+/// Whether a private owner's loan is in default as the town's loan books count one: a balloon unpaid, or payments ninety days
+/// behind (DEFAULT_DPD_M). One missed month put the building on the market at what a buyer would pay that day.
+fn in_default(x: &StreetLoan) -> bool { x.balloonM.is_some() || x.arrearsMs.0 >= T::DEFAULT_DPD_M }
+/// An owner that sold because it was behind and has caught up takes the building off the market: nothing makes it sell any
+/// more, and it was asking a forced seller's price. (A buyer it is already talking to is heard out.)
+fn cured_owners_keep(s: &mut GameState) {
+    let kept: HashSet<String> = s.listings.iter().filter(|l| l.distress == Some(true) && l.reason.is_none() && l.sellerId.is_none() && l.receiverFor.is_none() && l.loanBasis.is_none() && l.halfBuilt.is_none()
+        && !s.talks.as_ref().is_some_and(|t| t.get(&l.bbl).is_some()) && super::tapetalk::standing_top(s, &l.bbl).2 == 0
+        && s.streetLoans.as_ref().and_then(|x| x.get(&l.bbl)).is_some_and(|x| x.balloonM.is_none() && x.arrearsMs.0 == 0.0)).map(|l| l.bbl.clone()).collect();
+    if !kept.is_empty() { s.listings.retain(|l| !kept.contains(&l.bbl)); }
+}
+
 /// sim.ts listDefaults: a firm's loan past its cure period is sold by its lender (at what clears the paper); a private
 /// owner in default lists ahead of the court (at what its broker hears, not under the tape's floor or the court's).
 pub fn list_defaults(s: &mut GameState, p: &JsMap<ParcelRecord>) {
@@ -570,7 +583,8 @@ pub fn list_defaults(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     // (what the town's buyers could pay is the same from one listing to the next: no book is written in between)
     let mut rooms = super::room::Carried::default();
     for (bbl, x) in s.streetLoans.iter().flat_map(|c| c.0.iter()) {
-        if x.status.as_str() != "default" { continue; }
+        // (an owner a month or two behind may yet catch up, and is not selling)
+        if !in_default(x) { continue; }
         todo.push((bbl.clone(), None));
     }
     for (k, (bbl, lender)) in todo.into_iter().enumerate() {

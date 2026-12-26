@@ -90,7 +90,7 @@ import { useSort } from "@/ui/kit/sort";
  * printed: a pool drawn to its limit lands a hair under its own minimum.
  */
 const under = (x: number, min: number) => Math.round(x * 100) < Math.round(min * 100);
-const pc = (x: number, d = 0) => `${(x * 100).toFixed(d)}%`;
+const pc = (x: number, d = 0) => `${x < 0 ? "−" : ""}${(Math.abs(x) * 100).toFixed(d)}%`;
 /** Buildings picked in Portfolio to borrow on together: the facility desk opens on them. */
 let wantedPool: string[] = [];
 export function openPool(bbls: string[]): void {

@@ -699,7 +699,7 @@ export function WorksLever({ f, game, parcels }: P) {
           <div className="pf-work" key={p.id}>
             <div>
               <b>{p.label}</b>
-              <span>Condition {Math.round(e.partBefore)} to {Math.round(e.partAfter)}, building {Math.round(e.buildingBefore)} to {Math.round(e.buildingAfter)}. {what}, {due}, {p.months} mo</span>
+              <span>Condition {Math.round(e.partBefore)} to {Math.round(e.partAfter)}, building {Math.round(e.buildingBefore)} to {Math.round(e.buildingAfter)}, {what}, {due}, {p.months} mo</span>
               {e.state === "fresh" && <span>If done when due {usd(e.duePV)}, in today's dollars</span>}
               {e.state !== "running" && !isNew && !h.program && cost > purse && <span className="pf-bad">{has} {usd(purse)}.</span>}
               {e.state !== "running" && (

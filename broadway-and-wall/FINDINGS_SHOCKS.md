@@ -84,7 +84,7 @@ Both were run again on main with #2067 in it (`0d8fa5e`). Fault 9 had got worse:
 | 9. The same, yrs 4 and 5, 6 and 7 | +0.2, +0.4% | -1.0, -0.7% | |
 | 9. People, yrs 4 and 5 | +0.3%, chance | -0.7% | Some leave |
 
-@@GIANT@@
+**Great City, three maps:** the two year rise adds 5.2 points to the nation's unemployment in yr 3, was 8.5, and 4.4 to the town's, was 7.9 (3 of 3 both). A lost employer's jobs still come back there: -1.0, -0.2 and -0.5% in yrs 1 to 3, was -0.9, -0.2 and -0.2%, inside chance. Its trades have more firms left to bid.
 
 **Three causes**, the first two measured in sixty nations run alone:
 

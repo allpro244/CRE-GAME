@@ -58,7 +58,7 @@ fn worths<'m>(s: &GameState, p: &JsMap<ParcelRecord>, ri: usize, mk: &'m crate::
     let r = &s.rivals[ri];
     super::lanes::read(s, &super::value::LandPx::new(&s.econ, Some(mk)), &recs, items.len(), 1, |lp, _, k| {
         let Item { bbl, rec, land, read, .. } = &items[k];
-        let own = super::firmplans::PlanOpts { owner: true, held_m: Some(super::seller::deed_held_m(s, r, bbl)), end_m: super::team::deed_end_m(s, r, bbl), ..Default::default() };
+        let own = super::seller::own_plan(s, r, bbl);
         let grade = if *land { None } else { Some(super::mark::asset_grade(s, r, rec)) };
         let view = if *land { None } else {
             // (planning::market_appraisal: no deed of yours is in the queue)
@@ -112,7 +112,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
     let month = s.month.0;
     let m = super::mind::mind_of(s, &s.rivals[ri]);
     let clears = m.r#box.plans.contains(&PlanKind::Redevelop) || m.r#box.plans.contains(&PlanKind::Convert);
-    let repos = m.r#box.plans.contains(&PlanKind::Reposition);
+    let repos = m.r#box.plans.contains(&PlanKind::Reposition) || super::seller::keeps_up(&s.rivals[ri]);
     let mut open: Vec<(&String, ParcelRecord, bool)> = Vec::new();
     let own: Vec<String> = s.rivals[ri].bbls.to_vec();
     debug_assert_eq!(own.len(), recs.len());

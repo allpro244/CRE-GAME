@@ -92,7 +92,7 @@ pub fn has_plan_at(s: &GameState, town: &Town, r: &Rival, rec: &ParcelRecord, pr
         };
         if !land && view.is_none() { return false; }
         let lot = lot_for(rec);
-        let o = firmplans::PlanOpts { owner: false, held_m: None, end_m: None, exit_px: None, income: false };
+        let o = firmplans::PlanOpts::default();
         firmplans::limit_of(s, lp, recs, r, rec, view.as_ref(), &o, lot.as_ref()).map_or(0.0, |l| l.max) >= price
     })
 }

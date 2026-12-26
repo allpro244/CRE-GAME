@@ -111,6 +111,13 @@ pub fn deed_held_m(s: &GameState, r: &Rival, bbl: &str) -> f64 {
     max(0.0, s.month.0 - r.heldSince.as_ref().and_then(|h| h.get(bbl)).map_or(r.bornM.0, |v| v.0))
 }
 
+/// A firm that is not closing keeps its buildings up, whatever its money may go and buy: it may do any work on one that pays.
+pub fn keeps_up(r: &Rival) -> bool { !exiting(r) }
+/// A firm weighing its own building: how long it has held it, when it has to be out, and whether it would still do work on it.
+pub fn own_plan(s: &GameState, r: &Rival, bbl: &str) -> PlanOpts {
+    PlanOpts { owner: true, held_m: Some(deed_held_m(s, r, bbl)), end_m: team::deed_end_m(s, r, bbl), upkeep: keeps_up(r), ..Default::default() }
+}
+
 /// What an owner believes the market pays for its building, `own` as it stands (value::read_with_site); under a building on
 /// leased land there is no site of its own to sell.
 pub fn seller_read(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, v: &dealview::DealView, own: f64) -> f64 {
@@ -149,7 +156,7 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
     let mut kept: (Option<f64>, f64) = (None, 0.0);
     let in_use = match &view {
         Some(v) => {
-            let mut o = PlanOpts { owner: true, held_m: Some(deed_held_m(s, r, bbl)), end_m: team::deed_end_m(s, r, bbl), ..Default::default() };
+            let mut o = own_plan(s, r, bbl);
             if let Some((end_m, exit_px)) = keeping { o.income = true; o.end_m = Some(end_m); o.exit_px = exit_px; }
             firmplans::limit_of(s, lp, recs, r, rec, Some(v), &o, lot).map_or(mark_v, |l| { kept = (l.plan.inputs.years, l.uw.r); l.max })
         }

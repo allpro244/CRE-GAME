@@ -182,7 +182,7 @@ fn firm_plan_line(s: &GameState, p: &P, snap: &std::cell::RefCell<lots::TownSnap
         if !land && view.is_none() { continue; }
         let lot = mk.as_ref().and_then(|m| firmplans::lot_of(s, &rec, m));
         // (as its owner: what it would buy is no guide to what it does with what it has)
-        let o = firmplans::PlanOpts { owner: true, ..Default::default() };
+        let o = firmplans::PlanOpts { owner: true, upkeep: crate::month::seller::keeps_up(r), ..Default::default() };
         if let Some(pv) = firmplans::plan_values(s, r, &rec, view.as_ref(), &o, false, lot.as_ref()).into_iter().next() {
             return Some(format!("At {}: {}", rec.address, pv.label));
         }

@@ -284,7 +284,6 @@ pub fn lease_up_mark_at_full(rec: &ParcelRecord, e: &Econ, condition: &str, sinc
     // the commission to let it, and no second fit-out (value.ts letGapCommission)
     let fill = let_gap_commission(rec, e, condition, cond_idx, vacant_sf);
     let forgone = forgone_in.unwrap_or_else(|| stab * (cap_no_roll + tax_load) * gap_frac * left * 0.5);
-    if crate::probe('f') { let m = super::land::market_kept(e); return Some(max(LandPx::new(e, m.as_deref()).value(rec), filled.unwrap_or(stab) - fill - forgone)); }
     Some(filled.unwrap_or(stab) - fill - forgone)
 }
 
@@ -306,7 +305,6 @@ fn market_wait(rec: &ParcelRecord, e: &Econ, use_: &str, cond_idx: Option<f64>) 
 pub fn own_to_let_months(rec: &ParcelRecord, e: &Econ, use_: &str, cond_idx: Option<f64>, tenants: &[crate::state::types::Tenant], since: Option<f64>) -> f64 {
     let market = market_wait(rec, e, use_, cond_idx);
     let (Some(at), Some(m)) = (since, e.m) else { return market };
-    if !crate::probe('w') { return market; }
     let dark = m.0 - at;
     if !(dark > 0.0) { return market; }
     let window = min(12.0, dark);

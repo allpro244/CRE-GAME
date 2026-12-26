@@ -411,6 +411,3 @@ pub fn land_explain(market_json: &str, rec: &[f64]) -> String {
 pub fn json_roundtrip(text: &str) -> String {
     match jsvalue::parse(text) { Ok(v) => jsvalue::stringify(&v), Err(e) => format!("error at {}: {}", e.0, e.1) }
 }
-
-/// TEMP: a switch for the measuring runs: BW_OFF=abc turns those cures off
-pub fn probe(c: char) -> bool { static OFF: std::sync::OnceLock<String> = std::sync::OnceLock::new(); OFF.get_or_init(|| std::env::var("BW_OFF").unwrap_or_default()).contains(c) }

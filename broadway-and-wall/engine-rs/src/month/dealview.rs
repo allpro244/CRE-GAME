@@ -211,7 +211,6 @@ pub fn loc_risk_premium(e: &Econ, rec: &ParcelRecord, k: &str) -> (f64, f64) {
     let Some(bk) = e.bands.as_ref().and_then(|b| b.get(k)) else { return (0.0, 0.0) };
     let w = T::get(T::SCORE_LOC_WEIGHT, k).unwrap_or(0.5);
     let score = w * rent::loc_score_of(rec, k) + (1.0 - w) * 50.0;
-    if crate::probe('a') { let b = max(0.0, min(T::N_BANDS - 1.0, (score / 10.0).floor())); if b.is_nan() { return (0.0, 0.0); } return (t.prem.get(b as usize).map_or(0.0, |x| x.0), t.g.get(b as usize).map_or(0.0, |x| x.0)); }
     if score.is_nan() { return (0.0, 0.0); }
     let near = rent::band_kernel(score);
     let (mut on, mut prem, mut g) = (0.0, 0.0, 0.0);

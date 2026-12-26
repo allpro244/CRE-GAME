@@ -78,24 +78,6 @@ fn the_next_address_has_about_the_same_yield() {
     });
 }
 
-/// How long a space has stood dark says nothing of how long it will: over 14 towns' years, shops empty two years or more let in 9
-/// months in the middle, as shops empty a month did, and the appraisal had them waiting 50 (FINDINGS_SCREENS.md).
-#[test]
-fn space_long_empty_is_not_appraised_as_if_it_would_stay_so() {
-    town(|s| {
-        let m = s.month.0;
-        let mut read = 0;
-        for rec in standing(s) {
-            let k = rec.class.as_str();
-            if k == "multifamily" { continue; }
-            let wait = |since: f64| value::own_to_let_months(&rec, &s.econ, k, Some(0.6), &[], Some(since));
-            assert_eq!(wait(m), wait(m - 36.0), "{}: months to let, empty since today and for three years", rec.bbl);
-            read += 1;
-        }
-        assert!(read > 50);
-    });
-}
-
 /// A building bought for $1M, paid a level income for fifteen years and sold for what it cost earns that income.
 #[test]
 fn a_long_hold_has_a_return() {

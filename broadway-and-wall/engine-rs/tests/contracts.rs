@@ -88,8 +88,9 @@ fn a_combined_site_pays_every_owner_a_deposit() {
     engine_rs::state::load_parcels(&gz("town0.parcels-6a0d2a4c.json.gz")).unwrap();
     engine_rs::state::load_adjacency(&gz("town0.adjacency.json.gz")).unwrap();
     let mut sites = 0;
-    for t in 0..108 {
-        if t % 36 == 0 { month::hold_state(serde_json::from_str(&gz(["conserve-550991-m012.state.json.gz", "conserve-550991-m060.state.json.gz", "conserve-550991-m120.state.json.gz"][t / 36])).unwrap()); }
+    // (the oldest town signs its first within the year; the younger three may sign none)
+    for t in 0..144 {
+        if t % 36 == 0 { month::hold_state(serde_json::from_str(&gz(["conserve-550991-m012.state.json.gz", "conserve-550991-m060.state.json.gz", "conserve-550991-m120.state.json.gz", "conserve-550991-m239.state.json.gz"][t / 36])).unwrap()); }
         let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0);
         assert!(!r.starts_with("error"), "{r}");
         month::with_held(|s| {

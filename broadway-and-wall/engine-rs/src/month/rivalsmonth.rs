@@ -24,7 +24,6 @@ fn is_land(rec: &ParcelRecord) -> bool { rec.class == AssetClass::Land || !(rec.
 
 // ---------------------------------------------------------------- pieces owned by other ports (named stubs)
 
-fn maybe_new_firm(s: &mut GameState) { super::firmentry::maybe_new_firm(s) }
 fn maybe_successor_funds(s: &mut GameState, p: &P) { super::firmentry::maybe_successor_funds(s, p) }
 fn maybe_land_fund(s: &mut GameState, p: &P) { super::firmentry::maybe_land_fund(s, p) }
 fn tick_foreign_money(s: &mut GameState) { super::firmentry::tick_foreign_money(s) }
@@ -142,7 +141,7 @@ pub fn year_on_record(s: &mut GameState) {
 /// rivals.ts tickRivals: the firms' month.
 pub fn tick_rivals(s: &mut GameState, p: &P) {
     if s.rivals.is_empty() { return; }
-    maybe_new_firm(s);
+    super::firmentry::maybe_new_firm(s, p);
     maybe_successor_funds(s, p);
     maybe_land_fund(s, p);
     tick_foreign_money(s);

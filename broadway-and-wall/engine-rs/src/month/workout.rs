@@ -215,9 +215,7 @@ pub fn growth_belief(s: &GameState, r: &Rival, m: &FirmMind, k: &str, loc_g: f64
     }
     b += m.outlook.optimism.0 * T::FORECAST_SD_G;
     b = max(-0.06, min(0.06, b));
-    if let Some(h) = e.siteHurdle.as_ref().and_then(|x| x.get(k)) {
-        if b > 0.0 && h.0 > 0.0 { b = min(b, T::GROWTH_DECAY * max(0.0, -crate::fmath::log(h.0))); }
-    }
+    if let Some(room) = dealview::room_to_build(e, k) { b = min(b, T::GROWTH_DECAY * room); }
     b
 }
 

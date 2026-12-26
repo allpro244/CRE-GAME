@@ -229,7 +229,7 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
 }
 
 /// reputation.ts scoreOf: (score, n, deals, investorDeals, misconduct).
-struct Score { score: f64, n: f64, deals: f64, inv: f64, misconduct: bool }
+struct Score { pub score: f64, pub n: f64, pub deals: f64, pub inv: f64, pub misconduct: bool }
 fn score_of(ev: &[Ev], now: f64) -> Score { points_of(ev, now).0 }
 /// The score, and the points each piece of the record puts on it today: they add up to it, short of its ends at 100.
 fn points_of(ev: &[Ev], now: f64) -> (Score, Vec<f64>) {

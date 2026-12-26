@@ -107,7 +107,7 @@ pub fn poach_for_build_to_suit(s: &mut GameState, p: &crate::state::JsMap<Parcel
     }
     let Some((k, ti, _, addr)) = pick else { return };
     let r = &s.rivals[i];
-    let text_leaving = format!("signed at {}'s new building, {}", r.name, rec.address);
+    let text_leaving = format!("signed at {} new building, {}", super::takeprivate::poss(&r.name), rec.address);
     let h = s.holdings.get_mut(&k).unwrap();
     let t = &mut h.tenants[ti];
     t.leavingFor = Some(text_leaving);

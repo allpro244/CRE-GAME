@@ -348,7 +348,7 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         if !reo.is_empty() { format!(" ({} to {lender} on its credit bid)", reo.len()) } else { String::new() },
         if surplus > 0.0 { format!(". Surplus to you {}.", money(surplus)) } else { ". No surplus.".into() },
         if released > 0 { format!(" Loan repaid and {released} building{} released to you.", if released == 1 { " is" } else { "s are" }) } else { String::new() },
-        if short > 0.0 { if recourse { format!(" Full recourse: you owe the {} shortfall.", money(short)) } else { format!(" Non-recourse: the {} shortfall is {lender}'s loss.", money(short)) } } else { String::new() });
+        if short > 0.0 { if recourse { format!(" Full recourse: you owe the {} shortfall.", money(short)) } else { format!(" Non-recourse: the {} shortfall is {} loss.", money(short), super::takeprivate::poss(&lender)) } } else { String::new() });
     news(s, NewsItemKind::Warn, text);
     s.facility = None;
     if let Some(e) = s.exits.last_mut().filter(|_| taken > 0) { e.takenCash = Some(JsNum(if recourse { surplus - short } else { surplus })); }
@@ -476,7 +476,7 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
                 news(s, NewsItemKind::Warn, format!("Facility covenant breach · {lender}: {what}{unpaid}Cash sweep on all pledged buildings until the covenants are met."));
             }
             Some(since) if q - since.0 == FACILITY_CURE_M => {
-                news(s, NewsItemKind::Warn, format!("The facility has been in covenant breach for 1 year. {lender}'s cash sweep stays on. It will not accelerate while payments are current. Pay down or refinance to end the sweep."));
+                news(s, NewsItemKind::Warn, format!("The facility has been in covenant breach for 1 year. {} cash sweep stays on. It will not accelerate while payments are current. Pay down or refinance to end the sweep.", super::takeprivate::poss(&lender)));
             }
             _ => {}
         }

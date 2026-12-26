@@ -18,14 +18,16 @@
 - The market seed is random in the game, so it was fixed to repeat a run. Month 0 is January 2000.
 - Both games lived through recessions. The town game was saved, loaded back to an older save and loaded forward again: every figure compared was the same.
 
-## Faults in the engine and the economy, worst first (not fixed here)
+## Faults in the engine and the economy, worst first
+
+Not fixed in #2061. Those marked fixed came after it (`engine-rs/tests/signed_deals.rs`).
 
 | # | Game, month | What I saw | Cause, where found | What should happen |
 |---|---|---|---|---|
-| 1 | T, 102 to 103 | **A signed sale vanished.** 128 Court St: bid of $1.93M accepted in July 2008, "closes Sep 2008". In August the contract was gone without a word, and the same buyer bid $1.57M | `month/sales.rs`, `tick_sales` still runs the call for offers in the month it was due, though a contract is signed. `accept_bid` in `actions/sell.rs` leaves the date in place | No call for offers while under contract |
-| 2 | G, 172 | **A fund that ended on schedule was recorded as a default of $0.** The card said it "could not pay its bills", and the investor record lost 29.5 points | `month/fund.rs`, `settle_fund` tests `owes > 0.0`, which is true for a fraction of a cent | Under $1 owed is nothing owed |
-| 3 | T, 116 to 273 | The credit line counted as over its limit for 13 years after it was repaid | `month/loc.rs`: `locOverMs` is only cleared in a month when the line has a balance. The false warning is fixed here, but `month/autolease.rs` still treats the firm as in trouble | Clear it when the balance is 0 |
-| 4 | G, 164 | Auto-lease refused to renew the only tenant of 767 Ferry Slip, and the building went empty. Nothing was asked | The rule asks you only above 10,000 sf **and** 25% of the building. This tenant had 9,953 sf and 100% | Ask when the tenant is most of the building, at any size |
+| 1 | T, 102 to 103 | **A signed sale vanished.** 128 Court St: bid of $1.93M accepted in July 2008, "closes Sep 2008". In August the contract was gone without a word, and the same buyer bid $1.57M | `month/sales.rs`, `tick_sales` still runs the call for offers in the month it was due, though a contract is signed. `accept_bid` in `actions/sell.rs` leaves the date in place | No call for offers while under contract **Fixed:** under contract nobody else is asked, and the call that was due is made if the sale falls through |
+| 2 | G, 172 | **A fund that ended on schedule was recorded as a default of $0.** The card said it "could not pay its bills", and the investor record lost 29.5 points | `month/fund.rs`, `settle_fund` tests `owes > 0.0`, which is true for a fraction of a cent | Under $1 owed is nothing owed **Fixed:** cents either side of nothing go with the last payout. A seizure a few cents short is no longer a shortfall charged to you, by the same rule |
+| 3 | T, 116 to 273 | The credit line counted as over its limit for 13 years after it was repaid | `month/loc.rs`: `locOverMs` is only cleared in a month when the line has a balance. The false warning is fixed here, but `month/autolease.rs` still treats the firm as in trouble | Clear it when the balance is 0 **Fixed:** cleared the month the line is back under its limit, and a line with nothing drawn is over nothing |
+| 4 | G, 164 | Auto-lease refused to renew the only tenant of 767 Ferry Slip, and the building went empty. Nothing was asked | The rule asks you only above 10,000 sf **and** 25% of the building. This tenant had 9,953 sf and 100% | Ask when the tenant is most of the building, at any size **Fixed:** the renewal of a tenant with more than half the building is yours to answer, at any size |
 | 5 | G, 88 and 90; T, 147 | Offers from buyers who cannot pay: $2.38M and $2.07M on 1064 Harbour Ave, $172K on 3 State St. Each failed when accepted | The buyer's cash is checked at closing, not while the offer stands | Withdraw the offer when the buyer can no longer pay |
 | 6 | T, 63; G, 85 | Tenants renewed far over market: $48.71 against $28.60 at 135 Bank St, $51.67 against $28.08 at 767 Ferry Slip. Expansions were 40% to 60% over | Not traced | A renewal near market |
 | 7 | G, 28 | Land up 214% in 28 months, through a recession. 463 of 520 lots for sale were worth building on at their asking price. 795 North State St asked $2.35M with a residual land value of $15.58M | Not traced | Owners ask closer to what the land is worth |
@@ -34,10 +36,10 @@
 | 10 | T, 143 | Building apartments showed a 46% profit on cost even if sold empty. Rent had gone from $30 to $44 since 2009 | Not traced | Check against real margins |
 | 11 | G, 36 to 37 | 19, then 28 brokers' first looks at once, for a firm worth $14M | Not traced | A handful |
 | 12 | G, 62 to 88 | One listing kept open brought 11 offers in 26 months, each 13% to 40% over the asking price | The asking price stayed while the appraisal rose. The page now points out an asking price far under appraisal | Bids near what buyers think it is worth, or a prompt to reprice |
-| 13 | T, 1 | The seller countered my offer at $641K, then sold to someone else at $622K in the same month | Not traced | A last word before selling for less |
-| 14 | T, 17 | 39 Court St: $84K of unused contingency came back in cash, but its cost basis stayed at $1.52M | Not traced | Cost falls by what was returned |
+| 13 | T, 1 | The seller countered my offer at $641K, then sold to someone else at $622K in the same month | Not traced | A last word before selling for less **Fixed:** a seller in talks with you asks once for your best, and gives you the month, before it takes less than it asked you |
+| 14 | T, 17 | 39 Court St: $84K of unused contingency came back in cash, but its cost basis stayed at $1.52M | Not traced | Cost falls by what was returned **Fixed:** cost and tax assessment are what was spent |
 
-Smaller: "Ostrander Builders's" in the news (`claimjob.rs`; `takeprivate::poss` does it right). "Zoning max 111 floors" in a hamlet. A suggested buy box of "going-in cap 1.25% or more" (G, 28).
+Smaller: "Ostrander Builders's" in the news (`claimjob.rs`; `takeprivate::poss` does it right; every firm's name goes through it now). "Zoning max 111 floors" in a hamlet. A suggested buy box of "going-in cap 1.25% or more" (G, 28).
 
 ## Faults on the page, worst first
 
@@ -64,7 +66,7 @@ Smaller: "Ostrander Builders's" in the news (`claimjob.rs`; `takeprivate::poss` 
 
 Smaller, all fixed: "11.120000000000001 mo"; "$684K over limit" written as "Over $684K"; "$463K available" on the Build page, which was what would be left; "Rank −66 66 of 105"; "Co.."; "−$0"; "$1683" without its comma; "Review Review" on a building's row; "To do: None" on a building with a loan test coming; "% let" for leased; 14 lots called buildings; "$26K deposit paid, $26K by the fund"; firms that had failed listed with blank figures; a card's Central bank button that opened a page without it; a dark blue link on a red message; "Demand flat since 2000" in February 2000.
 
-**A check that is already red on `main`:** `test/sale-page-after.mjs` fails with "page 0.518x, record 0.564x" (building 1000470002, seed 4242), on untouched `main` at 7097355 too. The multiple the Sell page gives and the one the record keeps are 0.046 apart on a sale at a loss; the test allows 0.035. CI does not run it.
+**A check that is already red on `main`:** `test/sale-page-after.mjs` fails with "page 0.518x, record 0.564x" (building 1000470002, seed 4242), on untouched `main` at 7097355 too. The multiple the Sell page gives and the one the record keeps are 0.046 apart on a sale at a loss; the test allows 0.035. CI does not run it. **Since fixed:** the page was wrong. It took the tenants' deposits off what the sale gave you, though they were never counted as money you put in. The two now agree to the third decimal on 36 sales. `test/auto-lease.mjs` was red too: it offered spaces under the 2,000 sq ft a suite is cut to, and the game blamed your cash for the refusal. It gives the real reason now.
 
 ## Every five years
 

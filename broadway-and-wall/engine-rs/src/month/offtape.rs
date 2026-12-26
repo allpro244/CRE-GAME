@@ -264,7 +264,7 @@ fn open_approach(s: &mut GameState, c: &DeskCall, on: Option<(&deskcalls::OwnerA
         id: id.clone(), bbl, via: NegotiationVia::Approach, buyer: super::tapetalk::firm_party(&rid), seller: serde_json::json!({ "k": "holder", "id": c.held.id }),
         openedM: JsNum(t), t0: JsNum(t), T: JsNum(f64::INFINITY), clock: NegotiationClock::Owner, A0: JsNum(ask.unwrap_or(0.0)),
         offers: ask.map(|a| offer(NegOfferBy::Seller, a)).into_iter().chain([offer(NegOfferBy::Buyer, price)]).collect(),
-        state: NegotiationState::Open, why: None, psa: None, exit: None,
+        state: NegotiationState::Open, why: None, psa: None, exit: None, calledM: None,
         r#priv: Some(NegotiationPriv { F: f, L: f, G: f, W: Some(JsNum(w)), Tb: Some(JsNum(tb)), rho: Some(JsNum(rho_f)), b0: Some(JsNum(b0)) }),
     };
     s.negs.get_or_insert_with(JsMap::new).set(&id, n);

@@ -913,7 +913,8 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
     case "listed":
     case "talks": {
       const t = phase.k === "talks" ? phase.t : null;
-      const ladder = t && game.negs?.[negId(bbl, { k: "player" })]?.offers || [];
+      const talk = t ? game.negs?.[negId(bbl, { k: "player" })] : undefined;
+      const ladder = talk?.offers ?? [];
       const offeredThisMonth = ladder.some((o) => o.by === "buyer" && o.m === game.month);
       const monthsLeft = t ? Math.max(0, t.maxRounds - t.round) : 0;
       // the engine marks a counter "final" only when the seller makes one; a refusal in the last month leaves the same two moves
@@ -921,6 +922,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
       const done = !!t && (!!t.final || (lastMonth && offeredThisMonth));
       return (
         <>
+          {t && talk?.calledM === game.month && <div className="pf-warn" role="status">Seller has another offer and wants your best this month.</div>}
           {t ? <>
             <Facts rows={[
               ["Seller", `${usdExact(t.theirPrice)}${t.final ? ", final" : ""}`],

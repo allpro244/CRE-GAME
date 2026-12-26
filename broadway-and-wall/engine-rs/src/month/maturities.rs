@@ -306,7 +306,7 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     let off = max(0.0, 1.0 - ask / max(1.0, deed_v));
     let n = s.rivals[i].bbls.len();
     let mut text = if surplus > 0.0 {
-        format!("{desk} foreclosed on {name}'s {}. {why} The sale repaid the loan, with a {} surplus to the borrower. ", rec.address, money(surplus))
+        format!("{desk} foreclosed on {whose} {}. {why} The sale repaid the loan, with a {} surplus to the borrower. ", rec.address, money(surplus), whose = super::takeprivate::poss(&name))
     } else {
         format!("{name} gave {} back to {desk} by deed in lieu. {why} Non-recourse, {} loss to the lender. ", rec.address, money(max(0.0, owed - ask)))
     };

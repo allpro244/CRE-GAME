@@ -131,6 +131,25 @@ fn managers_come_with_the_jobs() {
     });
 }
 
+/// What one more job adds to a builder's staff: a manager where those it has are full, as the Build page tells you.
+#[cfg_attr(test, test)]
+fn a_builder_counts_the_manager_it_takes_on() {
+    town();
+    read(|s| {
+        let live = |s: &GameState, i: usize| s.cityJobs.iter().flatten().filter(|j| j.firmId.as_deref() == Some(s.rivals[i].id.as_str()) && j.orphaned != Some(true)).count();
+        let (mut full, mut free) = (0, 0);
+        for i in 0..s.rivals.len() {
+            if s.rivals[i].failedM.is_some() || s.rivals[i].retiredM.is_some() || s.rivals[i].devTeam.is_none() { continue; }
+            let n = live(s, i);
+            let more = firmbills::hire_yr(s, &s.rivals[i]);
+            // a fourth job takes a second manager: the third is run by the first
+            if n % 3 == 0 { assert!((more - 12.0 * firmbills::dev_team_cost_monthly(s, 1.0)).abs() <= 12.0, "{n} jobs, {more}"); full += 1; }
+            else { assert_eq!(more, 0.0, "{n} jobs"); free += 1; }
+        }
+        assert!(full > 0 && free > 0, "{full} would hire, {free} would not");
+    });
+}
+
 /// Money a scheme on file needs is kept from every other purchase, whether or not the buyer would build there.
 #[cfg_attr(test, test)]
 fn a_scheme_on_file_keeps_its_money() {

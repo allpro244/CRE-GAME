@@ -123,7 +123,7 @@ pub fn managers(s: &GameState, r: &Rival) -> f64 { if !super::room::played(s) { 
 /// What the managers one more job takes on cost its firm a year (yours: monthclose.rs job_staff_yr). A firm holds a year of its
 /// bills back before it starts or signs for anything (`Owing::reserve`), and these are bills only once the ground is broken: a
 /// builder that left them out started jobs it could staff only with the money for its other buildings' loans.
-pub(super) fn hire_yr(s: &GameState, r: &Rival) -> f64 {
+pub fn hire_yr(s: &GameState, r: &Rival) -> f64 {
     if !super::room::played(s) || r.devTeam.is_none() { return 0.0; }
     let n = jobs_under_way(s, r);
     let cost = |n: usize| dev_team_cost_monthly(s, super::monthclose::job_managers(n));

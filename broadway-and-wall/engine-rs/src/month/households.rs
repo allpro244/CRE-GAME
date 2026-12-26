@@ -1868,7 +1868,7 @@ fn why_fiscal(s: &mut GameState, x: &X, moved: f64, dir: &str) {
 
 // ---------------------------------------------------------------- the jobs the town's firms hold
 /// `at`: each firm's place in `hc` (its code and heads) and in `rel` (its pay against its trade's), by its code as a whole number.
-struct Demand { heads: Vec<f64>, codes: Vec<Vec<f64>>, cum: Vec<Vec<f64>>, pay: Vec<f64>, at: ById, hc: Vec<(i64, f64)>, rel: Vec<f64> }
+struct Demand { heads: Vec<f64>, posts: Vec<f64>, codes: Vec<Vec<f64>>, cum: Vec<Vec<f64>>, pay: Vec<f64>, at: ById, hc: Vec<(i64, f64)>, rel: Vec<f64> }
 impl Demand {
     fn place(&self, c: f64) -> Option<usize> { self.at.get(c as i64 as f64) }
     fn hc(&self, c: f64) -> Option<f64> { self.place(c).map(|k| self.hc[k].1) }
@@ -1897,7 +1897,14 @@ fn read_demand(s: &GameState) -> Option<Demand> {
     let w = or(s.econ.wageIdx, 1.0);
     let pubv = s.econ.eco.as_ref().and_then(|e| e.payIdx.as_ref());
     let pay = (0..N_IND).map(|i| industry_cash_pay(i, match pubv { Some(p) if p.len() == N_IND => p[i].0, _ => w })).collect();
-    Some(Demand { heads: cur.heads.iter().map(|v| v.0).collect(), codes, cum, pay, at, hc, rel })
+    // A FIRM REPLACES WHO LEAVES ONLY IF ITS ORDERS STILL NEED THE HAND. The town's firms are counted at the workers their floor holds
+    // (`heads`), and a trade with more floor than orders advertised for all of them: in one town the restaurants had orders for
+    // 3,170 people, employed 3,119 and looked for 990 more. Such posts, half of all, were filled by whoever the rest of the town let go.
+    // So a trade looks for what its orders call for (`emp`), and nobody is let go for it. 3% of jobs stand open in the nation
+    // (JOLTS, 2001 to 2019), and 4 to 7% did here. (The two years before the game opens are lived the old way.)
+    let heads: Vec<f64> = cur.heads.iter().map(|v| v.0).collect();
+    let posts = match &E.emp { Some(e) if s.month.0 >= 0.0 => heads.iter().enumerate().map(|(i, h)| min(*h, e.get(i).map_or(*h, |v| v.0))).collect(), _ => heads.clone() };
+    Some(Demand { heads, posts, codes, cum, pay, at, hc, rel })
 }
 fn firm_pay(D: &Demand, ind: usize, code: f64) -> f64 { D.pay[ind] * D.place(code).map_or(1.0, |k| D.rel[k]) }
 fn draw_firm(R: &mut Rand, D: &Demand, ind: usize) -> f64 {
@@ -2057,7 +2064,7 @@ fn match_jobs(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &Dem
             add(&mut r.flow.layoffs, w);
         }
     }
-    let mut V: Vec<f64> = D.heads.iter().enumerate().map(|(i, h)| h - N[i]).collect();
+    let mut V: Vec<f64> = D.posts.iter().enumerate().map(|(i, h)| h - N[i]).collect();
     let mut search_w = 0.0;
     for sl in slots_of(r, a, |e| e == EMP_UNEMP) { search_w += a.wt.get(sl / 3); }
     let thN = theta_nat(&mo.x);

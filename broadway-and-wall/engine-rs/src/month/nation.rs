@@ -229,7 +229,7 @@ fn spend_nation(s: &mut GameState, n: &mut EconNat, x: SpendIn) -> f64 {
         n.dem = Some(EconNatDem {
             C: JsNum(DEM_C0 * y), K: JsNum(k0 * y), I: JsNum(DEM_I0 * y), Ih: JsNum(DEM_IH0 * y), N: JsNum(DEM_NU * y),
             Yp: JsNum(y * (1.0 - DEM_TAX)), Ye: JsNum(y), Se: JsNum(y), f: JsNum(0.0), Y: JsNum(y), sup: JsNum(0.0), uH: Vec::new(),
-            rr: None, ws: None, cc: None, kc: None, cMood: None, wr: None, q: None, unmet: None,
+            rr: None, ws: None, cc: None, kc: None, cMood: None, wr: None, q: None, qx: None, qm: None, unmet: None,
         });
     }
     let mut d = n.dem.take().unwrap();
@@ -267,7 +267,15 @@ fn spend_nation(s: &mut GameState, n: &mut EconNat, x: SpendIn) -> f64 {
     d.Ye = JsNum(d.Ye.0 + (y_prev - d.Ye.0) / DEM_YE_M);
     let uc = max(0.03, x.corp_rate - infl + DEM_DELTA);
     let uc0 = max(0.03, x.corp_neutral - infl + DEM_DELTA);
-    let fin = (1.0 + DEM_WIN_K * (o(n.creditNat, 1.0) - 1.0)) * (1.0 - 0.2 * panic);
+    // WHAT DEAR OR SCARCE CREDIT DOES TO INVESTMENT IS IN THE LOAN'S PRICE (`uc`: the spread widens with unemployment,
+    // SPREAD_U) AND IN WHAT IS LENT (`cred_flow`: lenders' caution slows it, CRED_PER_WINDOW), and a slump already cuts what firms want (`Ye`).
+    // Lenders' caution, which is nearly all the last year's rise in unemployment, was taken off the capital firms want a second time on
+    // top: three points on the policy rate took 29% off investment in two years, against 9% in the Federal Reserve's own model
+    // (Reifschneider, Tetlow and Williams 1999, table 3). "Changes in lending standards" have to be stripped of what the
+    // outlook explains before they say anything of credit (Bassett, Chosak, Driscoll and Zakrajsek, FEDS 2012-24). A panic is no such answer to
+    // the outlook, and stays. (The two years before the game opens are lived the old way: what a town opens at is on hold.)
+    let played = s.month.0 >= 0.0;
+    let fin = (if played { 1.0 } else { 1.0 + DEM_WIN_K * (o(n.creditNat, 1.0) - 1.0) }) * (1.0 - 0.2 * panic);
     let ws = o(d.ws, 0.0) + (DEM_WS_U * (u_star - u) - o(d.ws, 0.0)) / DEM_WS_M;
     d.ws = some(ws);
     let k_star = k0 * (1.0 + DEM_YE_W * (d.Ye.0 - 1.0)) * pow(uc0 / uc, DEM_SIGMA_K) * fin
@@ -290,8 +298,15 @@ fn spend_nation(s: &mut GameState, n: &mut EconNat, x: SpendIn) -> f64 {
     let home_real = n.policy.0 / 100.0 - n.inflExp.0 - n.neutralReal.0;
     let q = o(d.q, 0.0) + (ROW_UIP * (home_real - wr) + sw.as_ref().map_or(0.0, |w| w.q.0) - o(d.q, 0.0)) / ROW_Q_M;
     d.q = some(q);
-    let xx = x0 * exp(ROW_X_INC * (d.f.0 + sw.as_ref().map_or(0.0, |w| w.f.0)) - ROW_X_PRICE * q + sw.as_ref().map_or(0.0, |w| w.x.0));
-    let m = DEM_IMP * (d.C.0 + d.I.0 + d.Ih.0 + g) * exp(ROW_M_PRICE * q);
+    // TRADE FOLLOWS THE DOLLAR OVER YEARS: buyers abroad change suppliers as their contracts end. With the dollar 10% dearer exports are
+    // 2.9, 5.7 and 7.1% lower after one, two and three years and imports 2.1, 3.9 and 3.9% higher (Gruber, McCallum and
+    // Vigfusson, IFDP Notes 2016, table 3: the third year's effect in full, and the lag nearest to the
+    // first two's). All of it came at once.
+    let slow = |past: Option<JsNum>, m: f64| if played { past.map_or(q, |v| v.0 + (q - v.0) / m) } else { q };
+    let (qx, qm) = (slow(d.qx, ROW_X_M), slow(d.qm, ROW_M_M));
+    let (ex, em) = if played { (d.qx, d.qm) = (some(qx), some(qm)); (ROW_X_DOLLAR, ROW_M_DOLLAR) } else { (ROW_X_PRICE, ROW_M_PRICE) };
+    let xx = x0 * exp(ROW_X_INC * (d.f.0 + sw.as_ref().map_or(0.0, |w| w.f.0)) - ex * qx + sw.as_ref().map_or(0.0, |w| w.x.0));
+    let m = DEM_IMP * (d.C.0 + d.I.0 + d.Ih.0 + g) * exp(em * qm);
     let sales = d.C.0 + d.I.0 + d.Ih.0 + g + xx - m;
     // INVENTORIES
     d.Se = JsNum(d.Se.0 + (sales - d.Se.0) / 3.0);

@@ -23,7 +23,9 @@ const PRELEASE_LEAD: [(&str, f64); 3] = [("office", 9.0), ("retail", 12.0), ("in
 const MIXED_STACK: [(&str, f64); 3] = [("retail", 0.15), ("office", 0.45), ("multifamily", 0.40)];
 
 /// The job as the letters read it (leasing.ts PreleaseJob).
-pub struct Job { pub bbl: String, pub use_: String, pub mix: Option<JsMap<JsNum>>, pub sf: f64, pub floors: f64, pub spec: Option<f64>, pub deliver_m: f64, pub start_m: f64, pub anchors_sf: f64, pub taken: f64 }
+pub struct Job { pub bbl: String, pub use_: String, pub mix: Option<JsMap<JsNum>>, pub sf: f64, pub floors: f64, pub spec: Option<f64>, pub deliver_m: f64, pub start_m: f64, pub anchors_sf: f64, pub taken: f64,
+    /// the share of it that can be let, as it was drawn (None: a job from an older save, by the old rule)
+    pub net: Option<JsNum> }
 
 /// proforma.ts devMix (no custom programme).
 fn dev_mix(use_: &str, mix: &Option<JsMap<JsNum>>) -> JsMap<JsNum> {
@@ -48,6 +50,8 @@ pub fn as_built_view(base: &ParcelRecord, j: &Job, h0: Option<&Holding>) -> (Par
     rec.class = AssetClass::from_js(super::devmonth::dominant_of(&mix)).unwrap();
     rec.bldgArea = JsNum(j.sf);
     rec.floors = JsNum(j.floors);
+    // (without it the frame signed tenants by the old rule, for more than the building has to let the day it opens)
+    rec.net = j.net;
     rec.mix = Some(mix);
     rec.yearBuilt = JsNum(T::START_YEAR + (j.deliver_m / 12.0).floor());
     rec.buildSpec = Some(JsNum(j.spec.unwrap_or(0.5)));
@@ -321,7 +325,7 @@ fn construction_leasing(s: &mut GameState, dv: &mut super::streetmonth::DeskView
         if h.groundLeased == Some(true) { continue; }
         let pending = s.lois.iter().fold(0.0, |a, l| a + if l.kind.as_str() == "prelease" && l.bbl == bbl { l.sf.0 } else { 0.0 });
         let job = Job { bbl: bbl.clone(), use_: d.r#use.as_str().to_string(), mix: Some(d.mix.clone()), sf: d.sf.0, floors: d.floors.0, spec: d.spec.map(|v| v.0),
-            deliver_m: d.deliverM.0, start_m: d.startM.0, anchors_sf: d.anchors.iter().flatten().fold(0.0, |a, x| a + x.sf.0), taken: d.signed.iter().flatten().fold(0.0, |a, x| a + x.sf.0) };
+            deliver_m: d.deliverM.0, start_m: d.startM.0, anchors_sf: d.anchors.iter().flatten().fold(0.0, |a, x| a + x.sf.0), taken: d.signed.iter().flatten().fold(0.0, |a, x| a + x.sf.0), net: d.net };
         let mut acc = d.preletAcc;
         let out = prelease_step(s, dv, &base, &job, &mut acc, Some(&h), pending);
         s.developments.get_mut(&key).unwrap().preletAcc = acc;
@@ -344,7 +348,7 @@ fn construction_leasing(s: &mut GameState, dv: &mut super::streetmonth::DeskView
         let Some(ri) = s.rivals.iter().position(|x| x.id == firm) else { continue };
         let Some(base) = super::lots::with_parcels(|p| p.get(&j.bbl).cloned()) else { continue };
         let job = Job { bbl: j.bbl.clone(), use_: j.r#use.clone(), mix: j.mix.clone(), sf: j.sf.0, floors: j.floors.0, spec: j.spec.map(|v| v.0),
-            deliver_m: j.deliverM.0, start_m: j.startM.0, anchors_sf: 0.0, taken: j.signed.iter().flatten().fold(0.0, |a, x| a + x.sf.0) };
+            deliver_m: j.deliverM.0, start_m: j.startM.0, anchors_sf: 0.0, taken: j.signed.iter().flatten().fold(0.0, |a, x| a + x.sf.0), net: j.net };
         let mut acc = j.preletAcc;
         let out = prelease_step(s, dv, &base, &job, &mut acc, None, 0.0);
         s.cityJobs.as_mut().unwrap()[ji].preletAcc = acc;
@@ -362,7 +366,7 @@ fn construction_leasing(s: &mut GameState, dv: &mut super::streetmonth::DeskView
 /// The player's job as the letters read it.
 fn job_of(d: &Development) -> Job {
     Job { bbl: d.bbl.clone(), use_: d.r#use.as_str().to_string(), mix: Some(d.mix.clone()), sf: d.sf.0, floors: d.floors.0, spec: d.spec.map(|v| v.0),
-        deliver_m: d.deliverM.0, start_m: d.startM.0, anchors_sf: d.anchors.iter().flatten().fold(0.0, |a, x| a + x.sf.0), taken: 0.0 }
+        deliver_m: d.deliverM.0, start_m: d.startM.0, anchors_sf: d.anchors.iter().flatten().fold(0.0, |a, x| a + x.sf.0), taken: 0.0, net: d.net }
 }
 /// leasing.ts letterView: the as-built view a pre-lease letter on the player's job is priced against (None when the job is gone).
 pub fn letter_view(s: &GameState, loi: &LOI) -> Option<(ParcelRecord, Holding)> {

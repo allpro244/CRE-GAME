@@ -212,6 +212,17 @@ fn tag_dev(month: f64, r: &mut Rival, amt: f64, bbl: &str) {
     else { l.cf.push(JsNum(month)); l.cf.push(JsNum(round(-amt * 100.0) / 100.0)); }
 }
 
+/// The part of a lot's old loan its firm pays itself at the building's closing, its partners in for their share, and the
+/// charge for paying that loan early.
+pub(super) fn pay_at_closing(s: &mut GameState, ri: usize, bbl: &str, payoff: f64, early: f64) {
+    let partners_in = jv_fund(s, ri, bbl, payoff);
+    if s.rivals[ri].cash.0 < payoff + early { draw_for(s, ri, payoff + early); }
+    let month = s.month.0;
+    let r = &mut s.rivals[ri];
+    r.cash = JsNum(r.cash.0 - (payoff + early));
+    note_deployed(r, payoff + early - partners_in);
+    tag_dev(month, r, payoff + early, bbl);
+}
 /// rivals.ts lineDrawFor: what the firm's line can add toward `need` (its marks as last struck, else struck now).
 pub(super) fn line_draw_for(s: &GameState, ri: usize, need: f64) -> f64 {
     let r = &s.rivals[ri];

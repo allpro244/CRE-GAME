@@ -204,7 +204,7 @@ fn come_down(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &lots::TownSnap, 
         && s.streetLoans.as_ref().and_then(|l| l.get(&li.bbl)).is_some_and(|x| x.maturityM.0 - month <= super::position::exec_sell_m())).map(|(i, _)| i).collect();
     for i in late { s.listings[i].distress = Some(true); }
     let due: Vec<usize> = s.listings.iter().enumerate().filter(|(_, li)| {
-        li.distress == Some(true) && li.sellerId.is_none() && li.halfBuilt.is_none()
+        li.distress == Some(true) && li.halfBuilt.is_none()
             && month > li.listedM.0 && !s.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some())
     }).map(|(i, _)| i).collect();
     if due.is_empty() { return; }
@@ -218,6 +218,9 @@ fn come_down(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &lots::TownSnap, 
             let lot = mk.and_then(|m| firmplans::lot_of(st, rec, m));
             let heard = super::bidround::forced_sale_ask(st, lp, recs, rec, &li.bbl, *v, lot.as_ref());
             if !(heard > 0.0) { return None; }
+            // (a firm, or the receiver of one that failed, has struck its own lowest price: only its ask is this month's. One stood
+            // at $148,000 for fifteen months with a builder in town that would pay $380,000)
+            if li.sellerId.is_some() { return Some((heard, None)); }
             if li.receiverFor.is_some() { return Some((heard, Some(heard))); }
             // (an estate or a settlement has its own lowest price, from what waiting costs it: only its ask is this month's)
             let Some(loan) = st.streetLoans.as_ref().and_then(|l| l.get(&li.bbl)).filter(|_| li.reason != Some(ListingReason::Estate)) else { return Some((heard, None)) };

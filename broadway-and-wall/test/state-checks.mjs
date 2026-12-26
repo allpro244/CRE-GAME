@@ -461,16 +461,21 @@ export function checkInvariants(E, s, parcels, prev) {
             // A lender, or an owner that has to sell and has run out of time, asks what the best buyer in town would pay
             // (listings.rs come_down), and a town whose builders have no money left pays a third of what a site is worth to
             // them. So its ask is held to that buyer and not to the appraisal: asking less than somebody would pay is the
-            // fault this looks for. A firm, an owner with time to sell and one that has caught up on its loan answer to the
+            // fault this looks for. An owner with time to sell and one that has caught up on its loan answer to the
             // appraisal.
             const loan = s.streetLoans?.[li.bbl];
             const time = loan && (li.reason === "maturity" ? loan.maturityM - s.month > (E.qaRead?.("selling.execSellM") ?? 0) : !li.reason && loan.balloonM == null && !(loan.arrearsMs > 0));
             let least = v;
-            if (v > 0 && li.ask < v * 0.60 && li.distress && !li.sellerId && !time && E.qaRead) {
-                E.hold(s);
+            if (v > 0 && li.ask < v * 0.60 && li.distress && !time && E.qaRead) {
+                // its ask was struck during the month, and a buyer's money comes and goes: under what one would pay both as the
+                // month began and as it closed (a look with no month before it says nothing)
                 const built = lr.class !== "land" && lr.bldgArea > 0;
-                const { bids } = E.qaRead(built ? "selling.bidRound" : "selling.landBidRound", li.bbl, { ...li, ask: v, reserve: 1, reason: "maturity" });
-                least = Math.min(v, Math.max(0, ...bids.map((b) => Math.min(b.max, b.afford ?? b.max))));
+                least = 0;
+                if (prev) least = Math.min(v, ...[prev, s].map((at) => {
+                    E.hold(at);
+                    const { bids } = E.qaRead(built ? "selling.bidRound" : "selling.landBidRound", li.bbl, { ...li, ask: v, reserve: 1, reason: "maturity" });
+                    return Math.max(0, ...bids.map((b) => Math.min(b.max, b.afford ?? b.max)));
+                }));
             }
             if (v > 0 && li.ask < least * 0.60) {
                 bad("listing", `listing ${li.bbl}`, `asking ${(li.ask / 1e6).toFixed(2)}M against a ${(v / 1e6).toFixed(2)}M appraisal — ${((1 - li.ask / v) * 100).toFixed(0)}% under`);

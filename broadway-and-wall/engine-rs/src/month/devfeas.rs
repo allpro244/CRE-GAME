@@ -135,6 +135,14 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
             if hs.len() >= 4 { sh.set(use_, JsNum(fixed(hs[(((hs.len() - 1) as f64) * (36.0 / 37.0)).floor() as usize], 4))); } else { sh.remove(use_); }
         }
         s.econ.sitePencil = Some(pencil);
+        // (what its best site has usually paid, over the last ten years: what buyers hold today's against)
+        let mut usual = s.econ.siteUsual.take().unwrap_or_default();
+        for k in BUILT_CLASSES {
+            let Some(now) = sh.get(k).map(|h| h.0).filter(|h| *h > 0.0).map(crate::fmath::log) else { continue };
+            let was = usual.get(k).map_or(now, |v| v.0);
+            usual.set(k, JsNum(was + (now - was) * 12.0 / super::tables::CREDIT_MEMORY_M));
+        }
+        s.econ.siteUsual = Some(usual);
         s.econ.siteHurdle = Some(sh);
     });
 }

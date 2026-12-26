@@ -16,6 +16,7 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - Economy realism queue (every number real, nothing artificial; from the 2026-11-05 audit): `broadway-and-wall/REAL_ECONOMY_PLAN.md`.
 - Economy realism audit of the Rust engine (2026-12-22): 41 unreal outcomes ranked, each with its line of code, fix and trial result: `broadway-and-wall/ECONOMY_REALISM_AUDIT.md`.
 - The economy against real published figures, with sources, and which gaps are fixed (2026-12-24): `broadway-and-wall/FINDINGS_REAL_FIGURES.md`.
+- Why a Great City sold too many buildings, what real cities sell, who sells and how long they hold, and the cure that is on hold (2026-12-26): `broadway-and-wall/FINDINGS_GREAT_CITY_SALES.md`.
 - Why small towns stop trading, seven trials, and which fix is in (2026-12-24): `broadway-and-wall/FINDINGS_TOWN_MARKET.md`.
 - How the town reacts to one big event at a time (rates, recession, crunch, employer, new buildings, costs, tax, foreign money, growth) against real life, 15 faults with the command that shows each (2026-12-25): `broadway-and-wall/FINDINGS_SHOCKS.md`.
 - Which strategies pay over 20 years and why, and which fixes are in (2026-12-24): `broadway-and-wall/FINDINGS_STRATEGIES.md`; its bots are on the branch `claude/find-strategy-replays`.

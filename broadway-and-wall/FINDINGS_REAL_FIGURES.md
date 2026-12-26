@@ -23,7 +23,7 @@ Findings only when written. The table under "The ten biggest gaps" says which ar
 | Listings that sell (ordinary sellers) | T 26% (monthly check: 32%), GC 21% | About 72 to 78%: 22 to 28% are withdrawn | CoStar, US, 2017 to 2026 [S] 1 | **Far off** |
 | Sale price against first ask | Middle sale 100% | 92 to 93% | CoStar, 2023 to 2025 [S] 1 | **Off** |
 | Months to sell, those that sell | 4 to 5 | 5.6 to 8.6 (171 to 261 days) | CoStar, 2017 and 2026 [S] 1 | Quick |
-| Buildings sold a year | T 4 to 9%, GC 6 to 11% of buildings | New York offices 4 to 12% of value or space | Devaney, 2002 to 2015 [O] 2 | Good |
+| Buildings sold a year | T 4 to 9%, GC 6 to 11% of buildings | By number 2 to 4.5% in New York, Chicago and San Francisco, 2.5% in New York. 10% of value in New York | City records, FINDINGS_GREAT_CITY_SALES.md [O] | **High in Great City** (corrected 26 December) |
 | Forced sales, share of sales | T 14.5% [8 to 21], GC 7.0% [5 to 9] | 2 to 3% normally, 20% at the late 2010 peak | CoStar, MSCI [S] 1, 3 | **High** |
 | **Loans** | | | | |
 | Loan to value, new loans | Mean T 39%, GC 36%. By dollars T 51%, GC 47% | Mean: banks 56%, CMBS 65%, insurers 57% | Fed study, 2012 to 2017 [O] 4 | **Low** |
@@ -209,7 +209,7 @@ Nobody playing, the same towns on every engine: 20 small towns (size Town, built
 
 | | Town, 24 Dec | Now | Luck | Great City, 24 Dec | Now | Luck | Real |
 |---|---|---|---|---|---|---|---|
-| Buildings sold a year | 7.1% | 6.6% | 7% | 10.0% | **11.2%** | 9% | 5.5% on average, 2% to 9% by city (Ghent, FINDINGS_TOWN_MARKET.md) |
+| Buildings sold a year | 7.1% | 6.6% | 7% | 10.0% | **11.2%** | 9% | 2 to 4.5% by number in large cities (FINDINGS_GREAT_CITY_SALES.md). 5.5% is of floor space, US average (Ghent) |
 | Forced, share of sales | 12.6% | **18.3%** | under 1% | 5.8% | 3.9% | 3% | 2 to 3%, 20% at the worst (1, 3) |
 | Ordinary listings that sell | 33% | 54% | under 1% | 26% | 53% | 3% | About 72 to 78% (1) |
 | Middle sale, share of first ask | 100% | 92% | under 1% | 100% | 89% | 3% | 92 to 93% (1) |

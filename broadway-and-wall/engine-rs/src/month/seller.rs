@@ -98,8 +98,10 @@ pub fn duress_reserve(s: &GameState, lp: &value::LandPx, r: &Rival, bbl: &str, p
 /// date to sell by, and to the end of its plan for one whose investors were promised their money on a date. Sold before
 /// that, the price has to buy another building at the market's price. False where the sale is what the money is there for:
 /// a plan that is up, a building put up to be sold, a firm closing.
-/// The test of a sale is the return of keeping against the return on what the money would buy instead (Brueggeman and
-/// Fisher, Real Estate Finance and Investments, the chapter on disposition), and not against what a new deal is pitched at.
+/// The test of a sale is what keeping returns on the money a sale would bring, against what that money would buy (Fisher for
+/// the CCIM Institute: "hold as is" against "sell and buy", https://carnm.realtor/?p=22683), and not what a new deal is
+/// pitched at. Weighed by that, a firm sold whatever the market priced above its own pitch, and half of a Great City's
+/// buildings that sold were sold again within five years (FINDINGS_GREAT_CITY_SALES.md).
 pub fn reinvests(s: &GameState, r: &Rival, bbl: &str) -> bool {
     let m = mind::mind_of(s, r);
     if exiting(r) { return false; }

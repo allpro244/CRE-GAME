@@ -83,6 +83,8 @@ Smaller, all fixed: "11.120000000000001 mo"; "$684K over limit" written as "Over
 
 ## Seen on the page and left
 
+All seven mended on 26 December (`FINDINGS_NEWCOMER.md`).
+
 - The new job's staff add about $70K a year to overhead, and the Build page does not say so (T, 1).
 - An empty suite's asking rent ($56.21) is a face rent beside a market rent ($35.61) after free rent and TI, with no word that they differ (G, 26).
 - A loan of 4% of the price is offered as a normal row (T, 1).

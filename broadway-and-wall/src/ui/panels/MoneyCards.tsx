@@ -4,18 +4,20 @@ import { cardHolds, type MoneyCard } from "@/state/moneyCards";
 import { loanName, POOL, ratioOf } from "@/state/moneyAhead";
 import { loanLender } from "@/iface/gen/debt";
 import { monthLabel } from "@/shared/types";
+import type { GameState } from "@/shared/engineTypes";
 import { Facts, type Fact } from "@/ui/Facts";
 import { ownerOf } from "@/ui/kit/Owner";
 import { placeName } from "@/ui/placeName";
-import { endStop, usd } from "@/ui/format";
+import { capFirst, endStop, usd } from "@/ui/format";
 
 /**
  * THE PLAYER'S MONEY, SAID IN TIME (state/moneyCards.ts finds them). Not on the Offer cards switch, as the lender's
  * notice is not: a deposit or a paydown is gone whether or not anyone was told.
  */
-export default function MoneyCards() {
-  const c = useStore((s) => (s.game && !s.game.gameOver ? s.moneyCards.find((x) => cardHolds(x, s.game!)) : undefined));
-  const waiting = useStore((s) => (s.game && !s.game.gameOver ? s.moneyCards.filter((x) => cardHolds(x, s.game!)).length : 0));
+export default function MoneyCards({ tests = false }: { tests?: boolean }) {
+  const mine = (x: MoneyCard, g: GameState) => (x.kind === "test") === tests && cardHolds(x, g);
+  const c = useStore((s) => (s.game && !s.game.gameOver ? s.moneyCards.find((x) => mine(x, s.game!)) : undefined));
+  const waiting = useStore((s) => (s.game && !s.game.gameOver ? s.moneyCards.filter((x) => mine(x, s.game!)).length : 0));
   return c ? <Card key={c.key} c={c} waiting={waiting} /> : null;
 }
 
@@ -38,15 +40,15 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
   let kicker = monthLabel(c.m), title = "", sub = "", rows: Fact[] = [], acts: [string, () => void][] = [];
   if (c.kind === "signed" || c.kind === "last") {
     title = c.kind === "signed" ? `Offer accepted, ${at}` : `Last month to close, ${at}`;
-    kicker = `${c.seller}, ${kicker}`;
+    kicker = `${capFirst(c.seller)}, ${kicker}`;
     sub = `Close by ${monthLabel(c.closeM)} or lose the deposit.`;
-    rows = [["Price", usd(c.price)], ["Deposit paid", usd(c.deposit), c.kind === "last" ? "neg" : ""], ["Close by", `${monthLabel(c.closeM)}, ${left(c.closeM)}`, c.closeM <= game.month ? "neg" : ""]];
+    rows = [["Price", usd(c.price)], ["Deposit paid", usd(c.deposit), c.kind === "last" ? "neg" : ""], c.fund > 0 && ["Paid by your fund", usd(c.fund)], ["Close by", `${monthLabel(c.closeM)}, ${left(c.closeM)}`, c.closeM <= game.month ? "neg" : ""]];
     acts = [["Choose financing", () => open("summary")]];
   } else if (c.kind === "expired") {
     title = `Contract expired, ${at}`;
-    kicker = `${c.seller}, ${kicker}`;
+    kicker = `${capFirst(c.seller)}, ${kicker}`;
     sub = "You did not close in time. The seller keeps the deposit.";
-    rows = [["Price", usd(c.price)], ["Deposit lost", usd(c.deposit), "neg"]];
+    rows = [["Price", usd(c.price)], ["Deposit lost", usd(c.deposit), "neg"], c.fund > 0 && ["Paid by your fund", usd(c.fund)]];
   } else if (c.kind === "test") {
     const t = c.test, short = t.need > t.have;
     title = `${c.next ? "Loan test next month" : "Loan failing its test"}, ${at}`;

@@ -460,6 +460,7 @@ export function LoiTermsGrid({
   const isFinal = loi.stage === "countered";
   // what the rent paid today is set against: their last word once they have given it, not the letter they opened with
   const said = isFinal ? loi.counterRentPsf ?? loi.rentPsf : offer;
+  const rivals = loi.blockId === undefined ? [] : game.lois.filter((l) => l.id !== loi.id && l.bbl === loi.bbl && l.blockId === loi.blockId);
   const bump = bumpOf(loi);
   const recov = loi.recovery ?? (loi.net ? "nnn" : "gross");
   // what their first letter was worth on the same scale, once either side has moved
@@ -522,7 +523,7 @@ export function LoiTermsGrid({
       {!isFinal && <Row k="Rent" v={`$${loi.rentPsf.toFixed(2)}/sf`} strong />}
       <Row
         k={<Gloss term="net effective">Net effective</Gloss>}
-        v={`$${r.ne.toFixed(2)}/sf, ${vsMarketWords(r.vsMkt)} ($${r.market.toFixed(2)})`}
+        v={`$${r.ne.toFixed(2)}/sf, ${vsMarketWords(r.vsMkt)} net effective ($${r.market.toFixed(2)})`}
         strong
         bad={r.vsMkt < -0.1}
       />
@@ -545,6 +546,8 @@ export function LoiTermsGrid({
           v={usd(n) + (k === "Commission" && feeRate ? `, ${Math.round(feeRate * 100)}% of rent` : "")} />
       ))}
       {r.bill.later > 0 && <Row k="Commission later" v={`${usd(r.bill.later)}, owed`} title={BILL_HELP.Commission} />}
+      {/* TWO LETTERS, ONE SPACE: only one can sign, and a counter to one brings the other's answer forward. */}
+      {rivals.length > 0 && <Row k="Same space wanted by" v={rivals.map((l) => `${l.name}${l.awaitM !== undefined ? ", has your counter" : ""}`).join("; ")} strong />}
       {/* "Answer by Jan 2008" in January read like a date, not a deadline. */}
       <Row k="Answer by" v={monthLabel(loi.expiresM - 1) + (loi.expiresM - 1 <= game.month ? ", this month" : loi.expiresM - 2 === game.month ? ", next month" : "")} bad={loi.expiresM - 1 <= game.month} />
       {recov === "gross" && <Row k="OpEx" v="Full gross, landlord pays all" bad />}

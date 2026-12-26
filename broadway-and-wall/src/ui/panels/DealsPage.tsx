@@ -713,7 +713,7 @@ export function DealsPage() {
                   <button className={"btn btn-sm" + (t.agreed ? " btn-buy" : "")}
                     style={{ marginTop: 5 }}
                     onClick={(e) => { e.stopPropagation(); go(t.bbl); }}>
-                    {t.agreed ? "Close" : "Open"}
+                    {t.agreed ? "Choose financing" : "Open"}
                   </button>
                   {!t.agreed && <TalkAnswer game={game} parcels={parcels} bbl={t.bbl} price={t.theirPrice} />}
                 </div>

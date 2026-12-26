@@ -355,7 +355,7 @@ function Buildings({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void })
     { id: "vac", label: "Vacant sf", get: (r) => r.empty, fmt: "n" },
     { id: "ask", label: "Asking rent", title: "New leases. Asking rent on comparable space plus or minus your setting.", num: true, get: (r) => askOf(game, r) || null, cell: (r) => <AskCell r={r} /> },
     { id: "avg", label: "Avg rent", get: (r) => avg(r) || null, fmt: "psf" },
-    { id: "mkt", label: "Market rent", get: (r) => r.mkt || null, fmt: "psf" },
+    { id: "mkt", label: "Market rent, net", title: "What new leases sign at after free rent and TI. Asking rent is before them.", get: (r) => r.mkt || null, fmt: "psf" },
     { id: "gap", label: "vs market", get: gap, fmt: "pctd", tone: (r) => rollTone(gap(r)) },
     // off by default: the page's tiles and Portfolio have both, and the list is about what is empty
     { id: "roll", label: "Rent/yr", get: (r) => r.rentRoll, fmt: "usd", hidden: true },

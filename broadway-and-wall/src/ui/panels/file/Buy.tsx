@@ -61,7 +61,7 @@ import { fundSplitOf } from "@/iface/gen/fund";
 import { fundName } from "@/ui/kit/Owner";
 import { leaseOutlook, lookingFor } from "@/iface/gen/streetRolls";
 import { planSpec } from "@/iface/gen/types";
-import { gaAddedYr } from "@/iface/gen/sim";
+import { gaAddedYr, gaSavedYr } from "@/iface/gen/sim";
 import { outlookLine } from "./read";
 import { useVacantSf, renewalIntent, minLettableSf } from "@/iface/gen/leasing";
 import { useRentableSf, flatsRollPsf, flatsMarkPsf, landRead } from "@/iface/gen/value";
@@ -459,6 +459,7 @@ function BuiltTable({ memo, ip, rec, px }: { memo: ReturnType<typeof readMemo>; 
   // who could take it and who would, by the engine's own read of the space as it would convey (streetRolls.ts leaseOutlook)
   const at = useSettled(px), outlook = useMemo(() => (comm && parcels ? leaseOutlook(game, parcels, memo.bbl, comm, at) : null), [nativeReadsVersion(), game, parcels, memo.bbl, comm, at]);
   const emptyFrom = comm ? game.econ.streetRolls?.[memo.bbl]?.vac?.[comm] : undefined;
+  const saved = useMemo(() => (parcels ? gaSavedYr(game, parcels, memo.bbl) : 0), [nativeReadsVersion(), game, parcels, memo.bbl]);
   const emptyM = emptyFrom !== undefined ? Math.round(game.month - emptyFrom) : 0;
   // PARTS PAST THEIR LIFE, at what the building's own page will ask to replace them (capplan.ts partSchedule, this month)
   const parts = ip.h ? partSchedule(game, rec, ip.h, 0, 2) : [], due = parts.filter((r) => r.m <= game.month);
@@ -488,6 +489,7 @@ function BuiltTable({ memo, ip, rec, px }: { memo: ReturnType<typeof readMemo>; 
         {soon.length > 0 && <tr><td>Due within 2 yr</td><td className="n pf-bad">{usd(soon.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(soon)}, from {monthLabel(soon[0].m)}</td></tr>}
         {upkeep > 0 && <tr><td>Upkeep</td><td className="n">{usd(upkeep)}/yr</td><td className="n" colSpan={2}>From closing, not in NOI</td></tr>}
         {ip.h && px > 0 && <tr><td>Added G&A</td><td className="n">{usd(gaAddedYr(px))}/yr</td><td className="n" colSpan={2}>Your staff, not in NOI</td></tr>}
+        {saved > 0 && <tr><td>Management saved</td><td className="n">{usd(saved)}/yr</td><td className="n" colSpan={2}>Off G&A, with your others in {rec.districtName ?? "the district"}</td></tr>}
         {free > 0 && <tr><td>Free rent left</td><td className="n pf-bad">{usd(free)}</td><td className="n" colSpan={2}>To {monthLabel(freeTo)}, not yet taken off NOI</td></tr>}
         {yearShare >= 0.01 && <tr><td>Expiring in 12 mo</td><td className="n pf-bad">{Math.round(yearShare * 100)}% of rent</td><td /><td /></tr>}
         {ending.map((e) => (

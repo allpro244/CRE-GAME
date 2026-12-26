@@ -131,22 +131,22 @@ for (const seed of SEEDS) {
   if (!called) fail("no firm could call its investors: the call was not checked");
 }
 
-// A take-private closes the record at the cash the firm held, with its own share of any building held with partners: that
-// building is sold to you first, and the partners' share leaves on the record as the sale's flow, and its credit
-// line is repaid and the tax on its gain paid.
+// A take-private closes the record at the cash the firm held once its buildings are sold to you and its lenders, taxes and
+// partners are paid: what it had, and every dollar the journal saw move through its account at the closing.
 {
   g.cash = 5e9;
-  const q = E.reading(g, () => E.livingRivals(g).filter((r) => r.bbls.length).map((r) => E.takePrivateQuote(g, parcels, r.id)))
-    .filter((x) => x?.available && x.propertyEquity > 0 && x.ask > 0).sort((a, b) => a.ask - b.ask)[0];
-  const res = q && E.offerTakePrivate(g, parcels, q.firmId, q.ask, "cash");
-  const r = res?.s.rivals.find((x) => x.id === q.firmId), was = q && g.rivals.find((x) => x.id === q.firmId);
-  const sales = (r?.realised ?? []).slice(was?.realised?.length ?? 0).reduce((a, x) => a + (x.deedCf?.out ?? 0), 0);
-  const partners = (r?.record?.cf ?? []).slice(was?.record?.cf.length ?? 0).reduce((a, v, i) => a + (i % 2 ? v : 0), 0);
-  const line = was?.lineBal ?? 0;   // its credit line, repaid out of the sale
-  const tax = (r?.taxPaid ?? 0) - (was?.taxPaid ?? 0);   // on its gain, paid out of the sale
-  const held = was && was.cash + sales - partners - line - tax;
-  if (r?.record?.end?.why !== "takenPrivate") fail(`no firm was taken private (${res?.err ?? res?.msg ?? "none on offer"})`);
-  else if (Math.abs(r.record.end.v - held) > 1) fail(`${r.name}: taken private at ${r.record.end.v}, held ${held}`);
+  const onSale = E.reading(g, () => E.livingRivals(g).filter((r) => r.bbls.length).map((r) => E.takePrivateQuote(g, parcels, r.id)))
+    .filter((x) => x?.available && x.propertyEquity > 0 && x.ask > 0).sort((a, b) => a.ask - b.ask).slice(0, 10);
+  if (!onSale.length) fail("no firm was on sale to take private");
+  for (const q of onSale) {
+    E.rs.journal_begin();
+    const res = E.offerTakePrivate(g, parcels, q.firmId, q.ask, "cash"), legs = JSON.parse(E.rs.journal_finish());
+    const r = res?.s?.rivals.find((x) => x.id === q.firmId), was = g.rivals.find((x) => x.id === q.firmId);
+    const moved = legs.filter((l) => l[0] === `rival:${q.firmId}` && l[1] === "cash"), held = moved.reduce((a, l) => a + l[4], was.cash);
+    if (r?.record?.end?.why !== "takenPrivate") fail(`${was.name} was not taken private (${res?.err ?? res?.msg})`);
+    else if (!moved.some((l) => l[2] === "sale")) fail(`${was.name}: taken private with no sale of its buildings`);
+    else if (Math.abs(r.record.end.v - held) > 1) fail(`${r.name}: taken private at ${r.record.end.v}, held ${held}`);
+  }
 }
 
 console.log(`${checks} firm-months checked, ${flowsSeen} with outside flows (${Object.entries(seen).map(([k, n]) => `${n} ${k}`).join(", ")}); max |record - investors| $${maxDiff.toFixed(2)}; ends ${JSON.stringify(ends)}`);

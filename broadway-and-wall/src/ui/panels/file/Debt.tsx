@@ -10,6 +10,7 @@
  * engine's own paydown does), refiQuotes for the lenders, mezzQuote for the
  * mezzanine loan. Every button is the store's own action.
  */
+import { useClosingCheck } from "@/ui/closingCheck";
 import { chargeLabel, chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -265,7 +266,10 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
   const shown = [...head].sort((a, b) => a.ratePct - b.ratePct);
   const list = all ? [...shown, ...quotes.filter((q) => !(q.available && q.maxProceeds > 0))] : shown;
   const [lev, setLev] = useState(1);
-  const q: RefiQuote | undefined = live.find((x) => x.id === pick) ?? live[0];
+  const most: RefiQuote | undefined = live.find((x) => x.id === pick) ?? live[0];
+  const check = useClosingCheck(game, parcels, "refinance", most ? [bbl, most.id, lev] : null);
+  // (the rate at this amount: the other lenders beat it by more on a smaller loan)
+  const q = most && { ...most, ratePct: check.ratePct ?? most.ratePct, allInPct: check.allInPct ?? most.allInPct };
   const breakCost = (h.loan ? payOffDue(h.loan, game.month, game.econ).penalty : 0) + (h.mezz && h.mezz.balance > 0 ? payOffDue(h.mezz, game.month, game.econ).penalty : 0);
   const proceeds = q ? Math.round(q.maxProceeds * lev) : 0;
   // what this loan is sized on: a building bought in the last six months is worth no more than it cost
@@ -344,9 +348,9 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
             [<Gloss term="recourse">Recourse</Gloss>, q.recourse ? "Full, firm owes any shortfall" : "None", q.recourse ? "pf-bad" : ""],
             ...(q.kicker ? [["Lender profit share", pc(q.kicker)] as KvRow] : []),
           ]} />
-          {jv ? <div className="pf-lever-text pf-bad">{jv}</div> : proceeds < 100_000 ? <div className="pf-lever-text pf-bad">Minimum loan $100K.</div> : <Short need={-toYou} have={room} />}
+          {jv ? <div className="pf-lever-text pf-bad">{jv}</div> : proceeds < 100_000 ? <div className="pf-lever-text pf-bad">Minimum loan $100K.</div> : -toYou > room ? <Short need={-toYou} have={room} /> : check.err && <div className="pf-lever-text pf-bad">{check.err}</div>}
           <Acts>
-            <button type="button" className="btn btn-sm btn-buy" disabled={proceeds < 100_000 || !q.available || !!jv || -toYou > room}
+            <button type="button" className="btn btn-sm btn-buy" disabled={proceeds < 100_000 || !q.available || !!jv || -toYou > room || !!check.err}
               onClick={() => useStore.getState().refi(bbl, q.id, lev)}>
               {h.loan ? "Refinance" : "Borrow"}, {toYou >= 0 ? `net ${usd(toYou)}` : `you owe ${usd(-toYou)}`}
             </button>
@@ -407,7 +411,8 @@ function SecondLever({ f, game, parcels }: P) {
   const { bbl, h } = f;
   const mq = useMemo(() => mezzQuote(game, parcels, bbl), [nativeReadsVersion(), game, parcels, bbl]);
   const privs = (game.privateBorrowQuotes ?? []).filter((q) => q.bbl === bbl);
-  const jv = consentFor(game, h, "debt");
+  const check = useClosingCheck(game, parcels, "placeMezz", mq.available ? [bbl] : null);
+  const jv = consentFor(game, h, "debt") ?? check.err;
   const payoff = (h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0);
   return (
     <>
@@ -421,10 +426,17 @@ function SecondLever({ f, game, parcels }: P) {
           <Acts><button type="button" className="btn btn-sm btn-buy" disabled={!!jv} onClick={() => useStore.getState().placeMezz(bbl)}>Borrow {usd(mq.principal)}</button></Acts>
         </>
       ) : h.mezz && h.mezz.balance > 0 ? <MezzPayoff f={f} game={game} parcels={parcels} /> : <div className="pf-lever-text pf-dim">{mq.why ?? "No mezzanine quote."}</div>}
-      {privs.map((pq) => {
-        const net = pq.principal - payoff - Math.round(pq.principal * pq.points);
-        return (
-          <div key={pq.id} className="pf-confirm">
+      {privs.map((pq) => <PrivateLoan key={pq.id} pq={pq} game={game} parcels={parcels} payoff={payoff} />)}
+    </>
+  );
+}
+
+function PrivateLoan({ pq, game, parcels, payoff }: { pq: NonNullable<P["game"]["privateBorrowQuotes"]>[number]; payoff: number } & Pick<P, "game" | "parcels">) {
+  useNativeReads();
+  const no = useClosingCheck(game, parcels, "acceptPrivateBorrowQuote", [pq.id]).err;
+  const net = pq.principal - payoff - Math.round(pq.principal * pq.points);
+  return (
+          <div className="pf-confirm">
             <Kv head={`${pq.lenderName}, bridge loan`} rows={[
               ["Rate", `${pq.ratePct.toFixed(2)}%`],
               ["Term", yearsWord(pq.termM)],
@@ -433,14 +445,12 @@ function SecondLever({ f, game, parcels }: P) {
               ["Expires", monthLabel(pq.expiresM)],
             ]} />
             <div className="pf-lever-text pf-dim">{pq.why}</div>
+            {no && <div className="pf-lever-text pf-bad">{no}</div>}
             <Acts>
-              <button type="button" className="btn btn-sm btn-buy" onClick={() => useStore.getState().acceptPrivateBorrowQuote(pq.id)}>Borrow {usd(pq.principal)}</button>
+              <button type="button" className="btn btn-sm btn-buy" disabled={!!no} onClick={() => useStore.getState().acceptPrivateBorrowQuote(pq.id)}>Borrow {usd(pq.principal)}</button>
               <button type="button" className="btn btn-sm" onClick={() => useStore.getState().declinePrivateBorrowQuote(pq.id)}>Decline</button>
             </Acts>
           </div>
-        );
-      })}
-    </>
   );
 }
 

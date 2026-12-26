@@ -81,3 +81,9 @@ required-features = ["typed-state"]
 name = "months"
 path = "examples/months.rs"
 required-features = ["typed-state"]
+
+# every loan's quote against its closing (engine-rs/examples/loans-as-quoted.rs)
+[[example]]
+name = "loans-as-quoted"
+path = "examples/loans-as-quoted.rs"
+required-features = ["typed-state"]

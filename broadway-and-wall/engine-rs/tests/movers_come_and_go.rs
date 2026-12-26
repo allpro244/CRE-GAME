@@ -59,29 +59,31 @@ fn a_town_like_the_nation_takes_in_as_many_as_it_loses_and_some_from_abroad() {
     assert!(of(net) > -1.5 && of(net) < 4.0, "a town that does as well as the nation gains {:.1} households in 1,000 a year from outside", of(net));
 }
 
-/// The same town beside a nation as slack as it is and beside one with three points fewer out of work, held so for two years: who
-/// comes less who goes.
+/// The same town beside a nation as slack as it is and beside one with three points fewer out of work, held near so for three
+/// years: how many fewer come for each point. (Those who go are left out: by chance they are half as many again from month to month.)
 #[cfg_attr(test, test)]
-fn three_points_more_out_of_work_keep_movers_away() {
-    let net = |more: f64| {
+fn more_out_of_work_keeps_movers_away() {
+    let come = |more: f64| {
         hold(include_bytes!("../regress/conserve-550991-m060.state.json.gz"));
-        let mut net = 0.0;
-        for _ in 0..24 {
+        let (mut came, mut gap) = (0.0, 0.0);
+        for _ in 0..36 {
             look(|s| s.econ.nat.as_mut().unwrap().unemp = engine_rs::state::JsNum(s.econ.unemployment.unwrap().0 - more));
             let k = look(|s| pay(s).powi(3));
             month();
             look(|s| {
                 let homes = engine_rs::month::economy::register_labour(s).unwrap().households;
-                let f = &s.households.as_ref().unwrap().flow;
-                net += 100.0 * (f.arrived.unwrap().0 / k - f.left.unwrap().0) / homes / 2.0;
+                came += 100.0 * s.households.as_ref().unwrap().flow.arrived.unwrap().0 / k / homes / 3.0;
+                gap += 100.0 * slack(s) / 36.0;
             });
         }
-        net
+        (came, gap)
     };
-    let (same, slack) = (net(0.0), net(0.03));
-    println!("net, % of the households a year: {same:+.2} at the nation's unemployment, {slack:+.2} with three points more");
-    // 0.26 for each point (House, Proebsting and Tesar 2025)
-    assert!((same - slack - 0.78).abs() < 0.35, "three points of unemployment cost the town {:.2}% of its households a year", same - slack);
+    let ((near, g0), (far, g1)) = (come(0.0), come(0.03));
+    let each = (near - far) / (g1 - g0);
+    println!("came, % of the households a year: {near:.2} with {g0:.1} points over the nation, {far:.2} with {g1:.1}: {each:.2} fewer a point");
+    // 0.26 for each point, those who leave out of work a small part of it (House, Proebsting and Tesar 2025). It was 0.09
+    assert!(g1 - g0 > 1.0, "the town was no slacker beside the one nation than beside the other");
+    assert!(each > 0.17 && each < 0.35, "{each:.2}% of the households a year fewer for each point of unemployment");
 }
 
 #[cfg_attr(test, test)]

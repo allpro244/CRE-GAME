@@ -2,7 +2,7 @@
 //! (appraisals_hold_still.rs), and four figures beside it that were wrong in the same games (TODO.md, "Every screen looked at").
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{appraise, balloon, dealview, firmend, land, lots, orphans, playerloans, streetmonth::DeskViews, value, with_held};
+use engine_rs::month::{appraise, balloon, dealview, firmend, holding, land, lots, orphans, playerloans, streetmonth::DeskViews, value, with_held};
 use engine_rs::state::types::{AssetClass, GameState, ParcelRecord};
 use engine_rs::state::{JsMap, JsNum};
 use serde_json::json;
@@ -77,6 +77,59 @@ fn the_next_address_has_about_the_same_yield() {
         let step = reads.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f64::max);
         assert!(hi - lo > 1.0, "the places of this town all yield the same: {lo:.2} to {hi:.2}");
         assert!(step < 0.2, "a tenth of a point of place moves the yield {step:.2} points");
+    });
+}
+
+/// How long a space has stood dark says nothing of how long it will: over 4 towns and 15 years, shops empty two years or more let in 9
+/// months in the middle, as shops empty a month did, and the appraisal had them waiting 50 (LAND_VALUE_FINDINGS.md).
+#[test]
+fn how_long_space_has_stood_dark_is_no_part_of_its_value() {
+    town(|s| {
+        let m = s.month.0;
+        let s = &*s;
+        let mk = land::market_of(&s.econ);
+        let lp = value::LandPx::new(&s.econ, mk.as_ref());
+        let mut read = 0;
+        for rec in standing(s).into_iter().filter(|r| r.class != AssetClass::Multifamily) {
+            let mut worth = |since: f64| {
+                let mut dark = JsMap::new();
+                for u in lots::uses_ref(&rec) { dark.set(u, JsNum(since)); }
+                let mut h = appraise::conveyed_vessel(s, &rec, false, None);
+                (h.tenants, h.occ, h.vac) = (&[], None, Some(&dark));
+                let p = appraise::holding_value_parts(&lp, &rec, &s.econ, &h, Some(m));
+                (p.value, p.vacCost)
+            };
+            assert_eq!(worth(m), worth(m - 36.0), "{}: empty since today, and for three years", rec.bbl);
+            read += 1;
+        }
+        assert!(read > 50);
+    });
+}
+
+/// Shops under flats take as long to let as shops do: the empty space of a building of two uses waits on each use's own clock.
+#[test]
+fn each_use_waits_its_own_time() {
+    town(|s| {
+        let s = &*s;
+        let mk = land::market_of(&s.econ);
+        let lp = value::LandPx::new(&s.econ, mk.as_ref());
+        let mut read = 0;
+        for rec in standing(s).into_iter().filter(|r| lots::uses_ref(r).len() > 1) {
+            let mut h = appraise::conveyed_vessel(s, &rec, false, Some("good"));
+            (h.tenants, h.occ, h.cond_idx, h.assessed) = (&[], Some(0.0), Some(0.9), Some(1e6));
+            let p = appraise::holding_value_parts(&lp, &rec, &s.econ, &h, Some(s.month.0));
+            if !(p.vacN > 0.0) || !(p.vacCost > 0.0) || p.works > 0.0 { continue; }
+            let (mut noi, mut lost, mut fee) = (0.0, 0.0, 0.0);
+            for (u, sf) in holding::empty_by_use(&rec, &s.econ, &h) {
+                let n = holding::use_gap_noi_yr(&rec, &s.econ, &h, u, sf);
+                noi += n; lost += n * value::waited_years(value::own_to_let_months(&rec, &s.econ, u, h.cond_idx) / 12.0, p.yAll);
+                fee += sf * value::let_commission_psf(&s.econ, u, engine_rs::month::rent::appr_rent_psf_yr(&rec, &s.econ, h.condition, u, h.cond_idx));
+            }
+            let want = p.vacN * lost / noi + fee;
+            assert!((p.vacCost / want - 1.0).abs() < 1e-6, "{}: filling it costs ${:.0}, and ${want:.0} use by use", rec.bbl, p.vacCost);
+            read += 1;
+        }
+        assert!(read >= 5, "{read} buildings of two uses");
     });
 }
 

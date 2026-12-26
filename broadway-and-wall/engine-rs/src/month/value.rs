@@ -259,14 +259,14 @@ pub fn let_gap_commission(rec: &ParcelRecord, e: &Econ, condition: &str, cond_id
 
 /// leaseUpMarkAt with no `filled` and no `forgoneIn` (the unowned record's)
 pub fn lease_up_mark_at(rec: &ParcelRecord, e: &Econ, condition: &str, since: f64, let_share: f64, cap_no_roll: f64, cond_idx: Option<f64>) -> Option<f64> {
-    lease_up_mark_at_full(rec, e, condition, since, let_share, cap_no_roll, None, cond_idx, None)
+    lease_up_mark_at_full(rec, e, condition, since, let_share, cap_no_roll, None, cond_idx, None, None)
 }
 /// The building filling up, and never its site: what the site would fetch cleared is the appraisal's own floor (land_floor_over),
 /// with the building gone and the builder's price. This mark stood at the lot's own price at least, with nothing taken off for
 /// clearing it, so a new building was worth $1.7M full and $5.1M with one flat empty.
 /// leaseUpMarkAt, whole: `filled` the building's mark with the gap let, `forgone_in` the income given up while it lets.
 #[allow(clippy::too_many_arguments)]
-pub fn lease_up_mark_at_full(rec: &ParcelRecord, e: &Econ, condition: &str, since: f64, let_share: f64, cap_no_roll: f64, filled: Option<f64>, cond_idx: Option<f64>, forgone_in: Option<f64>) -> Option<f64> {
+pub fn lease_up_mark_at_full(rec: &ParcelRecord, e: &Econ, condition: &str, since: f64, let_share: f64, cap_no_roll: f64, filled: Option<f64>, cond_idx: Option<f64>, forgone_in: Option<f64>, fill_in: Option<f64>) -> Option<f64> {
     if !truthy(rec.bldgArea.0) || since < 0.0 || !(lease_up_weight(rec, since) > 0.0) { return None; }
     let apt = class_str(rec) == "multifamily";
     let stab_occ = stabilised_occupancy(rec, e);
@@ -282,36 +282,26 @@ pub fn lease_up_mark_at_full(rec: &ParcelRecord, e: &Econ, condition: &str, sinc
     if !(stab > 0.0) { return None; }
     let vacant_sf = gap * lots::rentable_sf(rec);
     // the commission to let it, and no second fit-out (value.ts letGapCommission)
-    let fill = let_gap_commission(rec, e, condition, cond_idx, vacant_sf);
+    let fill = fill_in.unwrap_or_else(|| let_gap_commission(rec, e, condition, cond_idx, vacant_sf));
     let forgone = forgone_in.unwrap_or_else(|| stab * (cap_no_roll + tax_load) * gap_frac * left * 0.5);
     Some(filled.unwrap_or(stab) - fill - forgone)
 }
 
-/// The months empty space may expect to wait for its tenant: the market's clock, and what this space has shown of its own.
-/// The market's wait counts as one letting seen in that time; months dark add to the time, feet let since add to the
-/// lettings (`seen`, in fills of the space). So space no one has taken in three years is not worth the market's nine months.
+/// The months the auto-lease desk gives an empty space of the player's at the ask it is letting at: the market's clock, which
+/// counts as one letting seen in that time, the months dark and the lettings since (autolease.rs auto_wait_months).
 pub fn own_wait(market: f64, dark: f64, seen: f64) -> f64 { (market + dark) / (1.0 + seen) }
 /// The market's wait for empty space in this building. A tenant for a standing building's floor chooses among what stands empty.
 /// A new building fills from nothing, over the years in which the space going up opens and the space tenants give back is let
 /// on, so while it is new those count too, as they do in the Build desk's reserve (`Letting::lease_up_months`). They did
 /// not: the desk had an empty new office let in 25 months and its appraisal in 14, so it opened worth 29% more than the desk had it.
-fn market_wait(rec: &ParcelRecord, e: &Econ, use_: &str, cond_idx: Option<f64>) -> f64 {
+/// How long the space has stood dark is no part of it. It was added on, on the guess that space no one had taken was space no one
+/// wanted, and leases say otherwise: over 4 towns' 15 years a shop dark for two years or more let in 9 months and one dark for
+/// under a month in 9, where the guess came to 50 and 10 (LAND_VALUE_FINDINGS.md).
+pub fn own_to_let_months(rec: &ParcelRecord, e: &Econ, use_: &str, cond_idx: Option<f64>) -> f64 {
     let vac = rent::score_vac_of(e, use_, rent::overall_score(rec, e, Some(use_), cond_idx));
     let stands = mkt::lease_up_months_of(e, use_, 0.0, 0.0, vac, false);
     let new = lease_up_weight(rec, since_m(rec, e));
     if new > 0.0 { stands + new * max(0.0, mkt::lease_up_months_of(e, use_, 0.0, 0.0, vac, true) - stands) } else { stands }
-}
-/// own_wait for one use of a building: empty since month `since` (None: no record, or let), `tenants` its roll.
-pub fn own_to_let_months(rec: &ParcelRecord, e: &Econ, use_: &str, cond_idx: Option<f64>, tenants: &[crate::state::types::Tenant], since: Option<f64>) -> f64 {
-    let market = market_wait(rec, e, use_, cond_idx);
-    let (Some(at), Some(m)) = (since, e.m) else { return market };
-    let dark = m.0 - at;
-    if !(dark > 0.0) { return market; }
-    let window = min(12.0, dark);
-    let on = || tenants.iter().filter(|t| t.r#use.map_or(class_str(rec), |u| u.as_str()) == use_);
-    let empty = max(1.0, lots::use_rentable_sf(rec, use_) - on().fold(0.0, |a, t| a + t.sf.0));
-    let taken = on().filter(|t| m.0 - t.startM.0 < window).fold(0.0, |a, t| a + min(empty, t.sf.0));
-    own_wait(market, dark, taken / empty * dark / window)
 }
 /// The years of rent `yrs` of waiting gives up, in today's money at yield `y`.
 pub fn waited_years(yrs: f64, y: f64) -> f64 { if y > 1e-9 { (1.0 - pow(1.0 + y, -yrs)) / y } else { yrs } }
@@ -362,9 +352,14 @@ fn stabilised_income(rec: &ParcelRecord, e: &Econ, (noi_now, noi_nat): (f64, f64
 /// leaseUpLossPv
 pub fn lease_up_loss_pv(rec: &ParcelRecord, e: &Econ, use_: &str, gap: f64, cap_y: f64, cond_idx: Option<f64>) -> f64 {
     if !(gap > 0.0) { return 0.0; }
-    let roll = e.streetRolls.as_ref().and_then(|m| m.get(&rec.bbl));
-    let since = roll.and_then(|r| r.vac.as_ref()?.get(use_)).map(|v| v.0);
-    gap * waited_years(own_to_let_months(rec, e, use_, cond_idx, roll.map_or(&[], |r| &r.t), since) / 12.0, cap_y)
+    // (each use on its own clock, by the feet of it to let)
+    let (mut sf, mut lost) = (0.0, 0.0);
+    for u in lots::uses_ref(rec) {
+        let now = rent::street_let_share(rec, e, u).unwrap_or_else(|| rent::use_occupancy(rec, e, u, false));
+        let empty = lots::use_rentable_sf(rec, u) * max(0.0, rent::use_occupancy(rec, e, u, true) - now);
+        if empty > 0.0 { sf += empty; lost += empty * waited_years(own_to_let_months(rec, e, u, cond_idx) / 12.0, cap_y); }
+    }
+    gap * if sf > 0.0 { lost / sf } else { waited_years(own_to_let_months(rec, e, use_, cond_idx) / 12.0, cap_y) }
 }
 
 /// incomeValueAsIs

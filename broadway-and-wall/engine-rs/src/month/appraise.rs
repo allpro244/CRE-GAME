@@ -151,7 +151,22 @@ pub fn held_occupancy(rec: &ParcelRecord, e: &Econ, h: &HoldView) -> f64 {
 }
 pub(super) fn to_let_months(rec: &ParcelRecord, e: &Econ, h: &HoldView) -> f64 {
     let k = rec.class.as_str();
-    value::own_to_let_months(rec, e, k, h.cond_idx, h.tenants, h.vac.and_then(|v| v.get(k)).map(|v| v.0))
+    value::own_to_let_months(rec, e, k, h.cond_idx)
+}
+/// The empty space of a building of more than one use, each let at its own rent, on its own clock and for its own commission:
+/// (what letting it adds a year, the years of it given up, the commission). None where there is one use. All of it stood on
+/// the main use's clock and terms, so shops that take 41 months to let were let in the 9 their block's flats take, and a new
+/// building opened worth more than the Build desk, which weighs the uses, had it at (test/delivery-networth.mjs).
+pub(super) fn empty_mixed(rec: &ParcelRecord, e: &Econ, h: &HoldView, y: f64) -> Option<(f64, f64, f64)> {
+    if lots::uses_ref(rec).len() < 2 { return None; }
+    let (mut noi, mut lost, mut fee) = (0.0, 0.0, 0.0);
+    for (u, sf) in holding::empty_by_use(rec, e, h) {
+        let n = holding::use_gap_noi_yr(rec, e, h, u, sf);
+        let m = value::own_to_let_months(rec, e, u, h.cond_idx);
+        noi += n; lost += n * value::waited_years(m / 12.0, y);
+        fee += sf * value::let_commission_psf(e, u, super::rent::appr_rent_psf_yr(rec, e, h.condition, u, h.cond_idx));
+    }
+    Some((noi, if noi > 0.0 { lost / noi } else { 0.0 }, fee))
 }
 /// termAndReversionParts(...).value
 #[allow(clippy::too_many_arguments)]
@@ -171,11 +186,12 @@ fn term_and_reversion_parts(e: &Econ, rec: &ParcelRecord, h: &HoldView, month: O
     let (df, dl) = holding::roll_durations(&terms, r);
     let gap_f = terms.flat_gap;
     let vac_sf = max(0.0, value::stabilised_occupancy(rec, e) - holding::physical_occ(rec, h)) * lots::rentable_sf(rec);
-    let vac_n = if vac_sf > 0.0 { min(holding::lease_up_gap_noi_yr(rec, e, h, vac_sf), max(0.0, gap_f - gap_t)) } else { 0.0 };
+    let mixed = if vac_sf > 0.0 { empty_mixed(rec, e, h, y_all) } else { None };
+    let vac_n = if let Some(x) = mixed { min(x.0, max(0.0, gap_f - gap_t)) } else if vac_sf > 0.0 { min(holding::lease_up_gap_noi_yr(rec, e, h, vac_sf), max(0.0, gap_f - gap_t)) } else { 0.0 };
     let gap_c = gap_t - gap_f + vac_n;
     let dc = dl.unwrap_or(dm);
-    let vac_y = if vac_n > 0.0 { value::waited_years(to_let_months(rec, e, h) / 12.0, y_all) } else { 0.0 };
-    let vac_fee = if vac_n > 0.0 { value::let_gap_commission(rec, e, h.condition, h.cond_idx, vac_sf) } else { 0.0 };
+    let vac_y = if let Some(x) = mixed { x.1 } else if vac_n > 0.0 { value::waited_years(to_let_months(rec, e, h) / 12.0, y_all) } else { 0.0 };
+    let vac_fee = if let Some(x) = mixed { x.2 } else if vac_n > 0.0 { value::let_gap_commission(rec, e, h.condition, h.cond_idx, vac_sf) } else { 0.0 };
     // ...and the leases in place against an ordinary roll (value.ts contractPremiumValue)
     let signed = value::contract_premium_value(e, rec.class.as_str(), &terms.leases, value::ordinary_roll_rent(rec, e, h.condition, h.cond_idx), r);
     let vac_cost = vac_n * vac_y + vac_fee;
@@ -196,14 +212,26 @@ fn lease_up_mark(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64, cap: f6
     if !(gap > 0.0) { return None; }
     let gap_sf = gap * lots::rentable_sf(rec);
     let flats = clamp(1.0 - lots::commercial_share(rec), 0.0, 1.0) > 0.5;
-    let gap_noi = holding::lease_up_gap_noi_yr(rec, e, h, gap_sf);
+    let y0 = cap + value::tax_rate(e) * value::tax_borne_share(rec);
+    let mixed = empty_mixed(rec, e, h, y0);
+    let gap_noi = mixed.map_or_else(|| holding::lease_up_gap_noi_yr(rec, e, h, gap_sf), |x| x.0);
     let filled_noi = contract_noi + gap_noi;
     let y_filled = cap + value::tax_rate(e) * value::tax_borne_share(rec);
     let res_sf = lots::use_rentable_sf(rec, "multifamily");
     let cls = rec.class.as_str();
     let extra: Vec<Tenant>;
     let mut filled_h = h.clone();
-    if flats && res_sf > 0.0 {
+    if mixed.is_some() {
+        let mut v: Vec<Tenant> = h.tenants.to_vec();
+        for (u, sf) in holding::empty_by_use(rec, e, h) {
+            if u == "multifamily" { filled_h.occ = Some(min(1.0, h.occ.unwrap_or(0.0) + sf / res_sf)); continue; }
+            let mut t = synthetic_lease(sf, holding::managed_rent_psf_yr(rec, e, h, u), month, month + tab(T::LEASE_TERM_M, u).unwrap_or(f64::NAN));
+            t.r#use = serde_json::from_value(serde_json::json!(u)).ok();
+            v.push(t);
+        }
+        extra = v;
+        filled_h.tenants = &extra;
+    } else if flats && res_sf > 0.0 {
         filled_h.occ = Some(min(1.0, h.occ.unwrap_or(0.0) + gap_sf / res_sf));
     } else {
         let mut v: Vec<Tenant> = h.tenants.to_vec();
@@ -212,8 +240,8 @@ fn lease_up_mark(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64, cap: f6
         filled_h.tenants = &extra;
     }
     let filled = term_and_reversion(e, rec, &filled_h, Some(month), stab_noi / y_filled, filled_noi, cap, y_filled);
-    let forgone = gap_noi * value::waited_years(to_let_months(rec, e, h) / 12.0, y_filled);
-    let mark = value::lease_up_mark_at_full(rec, e, h.condition, since, let_share, cap, Some(filled), h.cond_idx, Some(forgone))?;
+    let forgone = gap_noi * mixed.map_or_else(|| value::waited_years(to_let_months(rec, e, h) / 12.0, y_filled), |x| x.1);
+    let mark = value::lease_up_mark_at_full(rec, e, h.condition, since, let_share, cap, Some(filled), h.cond_idx, Some(forgone), mixed.map(|x| x.2))?;
     Some((mark, weight))
 }
 /// The gap let at market for the filled read: a lease of `sf` at `rent`, nothing else on it.

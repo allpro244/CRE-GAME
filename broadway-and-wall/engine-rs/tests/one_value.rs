@@ -166,7 +166,7 @@ fn a_new_building_waits_behind_what_is_going_up() {
         old.yearBuilt = engine_rs::state::JsNum(1960.0);
         let mut waits = |going_up: f64| {
             s.econ.pipeline.set("office", engine_rs::state::JsNum(going_up));
-            [&new, &old].map(|r| value::own_to_let_months(r, &s.econ, "office", Some(0.9), &[], None))
+            [&new, &old].map(|r| value::own_to_let_months(r, &s.econ, "office", Some(0.9)))
         };
         let ([new0, old0], [new1, old1]) = (waits(0.0), waits(1e6));
         println!("months to let: a new office {new0:.1}, and {new1:.1} with a million feet going up; an old one {old0:.1} and {old1:.1}");

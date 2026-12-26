@@ -1,8 +1,8 @@
 // AN EMPTY BUILDING IS WORTH WHAT ITS BUYERS PAY FOR IT EMPTY. A new shop with no tenant for five years stayed booked at
 // $5.0M against a best bid of $3.5M: the appraiser took the rent and commission to fill it off a let building's value, as
 // if core money, which buys nothing under 75% let, were still bidding, and forgot how long the space had already waited.
-// The brokers' survey now asks the same firms for the same buildings empty (month/surveys.rs, value::unlet_cut), and the
-// appraiser, the bidders and the leasing desk read one wait that counts the months dark (value::own_wait).
+// The brokers' survey now asks the same firms for the same buildings empty (month/surveys.rs, value::unlet_cut). The wait is the
+// market's: how long the space has stood dark says nothing of how long it will (value::own_to_let_months).
 //
 //   RS_TYPED=<dir> node test/unlet-value.mjs
 import { rsEngine } from "./rs-engine.mjs";
@@ -36,7 +36,7 @@ for (const [run, city] of [[12007, 7], [4242, 11], [31337, 23]]) {
     at({}); n++;
     if (!now.parts || !(unletTo(now.parts) < now.parts.firstUp)) noCut++;
     if (late.v > now.v + 1) dearer++;
-    if (!(late.parts?.vacCost > now.parts?.vacCost)) noFade++;
+    if (late.parts?.vacCost !== now.parts?.vacCost) noFade++;
     if (Math.abs(held.v - late.v) > 1) hold++;
     if (most.parts && Math.abs(unletTo(most.parts) - most.parts.firstUp) > 0.01) letCut++;
     // the steps are the mark's own: with nothing else on it, they come to what is shown
@@ -47,7 +47,7 @@ for (const [run, city] of [[12007, 7], [4242, 11], [31337, 23]]) {
 check(asked.every((x) => x > 0 && x < 0.5), `what the street takes off for empty, by class: ${asked.map(pct).join(" ")}`);
 check(n >= 6, `${n} buildings appraised empty today, empty three years and 80% let`);
 check(noCut === 0, `an empty one is worth less than its let value less the cost of filling it (${noCut} not)`);
-check(dearer === 0 && noFade === 0, `three years dark lengthens the wait and is worth no more (${dearer} dearer, ${noFade} no longer)`);
+check(dearer === 0 && noFade === 0, `three years dark is worth what empty today is (${dearer} dearer, ${noFade} with another wait)`);
 check(hold === 0, `stopping the leasing does not reset the months dark (${hold} do)`);
 check(letCut === 0, `80% let takes none of it off (${letCut} do)`);
 check(sums === 0 && flat === 0, `the appraisal's steps come to the appraisal (${sums + flat} do not)`);

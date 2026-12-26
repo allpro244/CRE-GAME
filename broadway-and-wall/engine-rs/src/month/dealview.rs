@@ -499,9 +499,11 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
         if !stabilised && noi_pre - g_f < stab_pre {
             let gap = max(0.0, value::stabilised_occupancy(rec, e) - in_occ.unwrap_or(f64::NAN));
             if gap > 0.0 {
-                vac_gap = Some(min(stab_pre - noi_pre + g_f, holding::lease_up_gap_noi_yr(rec, e, h, gap * lots::rentable_sf(rec))));
-                to_let_y = Some(value::own_to_let_months(rec, e, k, Some(q), h.tenants, h.vac.and_then(|v| v.get(k)).map(|v| v.0)) / 12.0);
-                fill = Some(value::let_gap_commission(rec, e, h.condition, h.cond_idx, gap * lots::rentable_sf(rec)));
+                // (a building of several uses as its appraisal has it; undiscounted, as the years are here)
+                let mixed = super::appraise::empty_mixed(rec, e, h, 0.0);
+                vac_gap = Some(min(stab_pre - noi_pre + g_f, mixed.map_or_else(|| holding::lease_up_gap_noi_yr(rec, e, h, gap * lots::rentable_sf(rec)), |x| x.0)));
+                to_let_y = Some(mixed.map_or_else(|| value::own_to_let_months(rec, e, k, Some(q)) / 12.0, |x| x.1));
+                fill = Some(if let Some(x) = mixed { x.2 } else {value::let_gap_commission(rec, e, h.condition, h.cond_idx, gap * lots::rentable_sf(rec)) });
             }
         }
     }

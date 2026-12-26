@@ -473,10 +473,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // (rec, econ, condition, condIdx?)
         "incomeValueAsIs" => {
             let (c, i) = (grade(args, 1).unwrap_or(""), opt(args, 2));
-            or_null(with_rec(s, &b, |rec, _| {
-                let mk = crate::month::land::market_of(&s.econ);
-                n(value::income_value_as_is(&value::LandPx::new(&s.econ, mk.as_ref()), rec, &s.econ, c, i))
-            }))
+            or_null(with_rec(s, &b, |rec, _| n(value::income_value_as_is(rec, &s.econ, c, i))))
         }
         // (rec, econ, site = false)
         "lotStatementYr" => {

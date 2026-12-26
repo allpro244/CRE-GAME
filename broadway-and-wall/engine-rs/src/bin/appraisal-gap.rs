@@ -36,7 +36,7 @@ fn main() {
                     let Some(rec) = recs(&c.bbl) else { continue };
                     let ap = if rec.class == AssetClass::Land { lp.value(&rec) } else { appraise::conveyed_value(s, &lp, &rec, false, None) };
                     writeln!(out, "{}", serde_json::json!({ "t": "sale", "m": s.month.0, "bbl": c.bbl, "cls": c.cls, "now": rec.class.as_str(), "px": c.price.0, "ap": ap, "sf": rec.bldgArea.0, "lot": rec.lotArea.0,
-                        "earns": if rec.class == AssetClass::Land { 0.0 } else { value::income_value_as_is(&lp, &rec, &s.econ, flats::grade_of(s, &rec), None) }, "floor": if rec.class == AssetClass::Land { ap } else { value::land_appraisal_floor(&lp, &rec, &s.econ, 0.0, 0.0) },
+                        "earns": if rec.class == AssetClass::Land { 0.0 } else { value::income_value_as_is(&rec, &s.econ, flats::grade_of(s, &rec), None) }, "floor": if rec.class == AssetClass::Land { ap } else { value::land_appraisal_floor(&lp, &rec, &s.econ, 0.0, 0.0) },
                         "forced": c.distress == Some(true) || c.forced == Some(true), "cpi": price })).unwrap();
                 }
                 if month % every != 0 { return; }
@@ -74,7 +74,7 @@ fn main() {
                     }
                     // the best bid for the same site with the building gone, less what clearing it costs, and by which plan
                     let (mut bare_best, mut bare_who, mut bankers) = (0.0f64, "none".to_string(), 0);
-                    if stands && ap > value::income_value_as_is(&lp, &rec, &s.econ, grade, None) * 1.001 { if let Some(v) = &view {
+                    if stands && ap > value::income_value_as_is(&rec, &s.econ, grade, None) * 1.001 { if let Some(v) = &view {
                         let bare = appraise::bare_lot(&rec);
                         let lot = firmplans::lot_of(s, &bare, &mk);
                         let cost = value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0) + if v.occ > 0.1 { v.clearing } else { 0.0 };
@@ -86,7 +86,7 @@ fn main() {
                         }
                     } }
                     let (site, builder) = if stands { (lp.site(&rec), lp.builder(&appraise::bare_lot(&rec))) } else { (0.0, lp.builder(&rec)) };
-                    let earns = if stands { value::income_value_as_is(&lp, &rec, &s.econ, grade, None) } else { 0.0 };
+                    let earns = if stands { value::income_value_as_is(&rec, &s.econ, grade, None) } else { 0.0 };
                     let floor = if stands { view.as_ref().map_or(0.0, |v| value::land_appraisal_floor(&lp, &rec, &s.econ, 0.0, v.clearing)) } else { ap };
                     let sc = land::residual_scheme(&appraise::bare_lot(&rec), &s.econ, &mk).ok().flatten();
                     let (gsf, use_, fl) = sc.as_ref().map_or((0.0, "none", 0.0), |x| (x.usable * rec.lotArea.0, land::class_of(x.use_), x.built.floors));

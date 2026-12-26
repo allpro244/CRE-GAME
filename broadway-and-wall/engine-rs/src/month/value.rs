@@ -368,7 +368,7 @@ pub fn lease_up_loss_pv(rec: &ParcelRecord, e: &Econ, use_: &str, gap: f64, cap_
 }
 
 /// incomeValueAsIs
-pub fn income_value_as_is(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {
+pub fn income_value_as_is(rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {
     if is_land(rec) || !truthy(rec.bldgArea.0) { return 0.0; }
     let cap = cap_rate_for(rec, e, condition, cond_idx) / 100.0;
     let cap_y = cap + tax_rate(e) * tax_borne_share(rec);
@@ -435,7 +435,7 @@ pub fn freehold_value(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str
     let land = lp.value(rec);
     if is_land(rec) || !truthy(rec.bldgArea.0) { return land; }
     let since = since_m(rec, e);
-    let standing = income_value_as_is(lp, rec, e, condition, cond_idx);
+    let standing = income_value_as_is(rec, e, condition, cond_idx);
     max(standing, land_floor_over(lp, rec, e, lease_up_weight(rec, since), 0.0, standing))
 }
 

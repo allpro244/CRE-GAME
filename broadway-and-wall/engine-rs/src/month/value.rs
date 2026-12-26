@@ -291,7 +291,7 @@ pub fn own_wait(market: f64, dark: f64, seen: f64) -> f64 { (market + dark) / (1
 /// The market's wait for empty space in this building. A tenant for a standing building's floor chooses among what stands empty.
 /// A new building fills from nothing, over the years in which the space going up opens and the space tenants give back is let
 /// on, so while it is new those count too, as they do in the Build desk's reserve (`Letting::lease_up_months`). They did
-/// not: the desk had an empty new office let in 25 months and its appraisal in 14, so it opened worth 12% more than planned.
+/// not: the desk had an empty new office let in 25 months and its appraisal in 14, so it opened worth 29% more than the desk had it.
 fn market_wait(rec: &ParcelRecord, e: &Econ, use_: &str, cond_idx: Option<f64>) -> f64 {
     let vac = rent::score_vac_of(e, use_, rent::overall_score(rec, e, Some(use_), cond_idx));
     let stands = mkt::lease_up_months_of(e, use_, 0.0, 0.0, vac, false);

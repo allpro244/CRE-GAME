@@ -27,20 +27,26 @@ console.log("\nRIVAL SMART — credit was fixed; bidding and capital structure c
 
 // ---------------------------------------------------------------------------
 // 1. A new firm's money on its first day (firmentry.rs maybe_new_firm), read
-//    before the firm has spent any of it.
+//    before the firm has spent any of it. A fund's investors commit and it calls
+//    their money as it buys; a syndicator's pay in all of it, for one building
+//    (syndicators.rs).
 // ---------------------------------------------------------------------------
 {
-  const p = clone();
-  let g = E.firstListings(E.newGame(44101, p), p, bbls);
-  let born = [];
-  for (let m = 0; m < 180 && !born.length; m++) {
-    born = E.newFirms(g).filter((r) => !r.builderProf);
-    if (born.length) break;
-    g = E.advanceMonth(g, p, bbls, adjacency);
-    if (g.gameOver) g = { ...g, gameOver: null, cash: Math.max(g.cash, 5e6) };
+  const fund = [], syndicator = [];
+  for (const seed of [44101, 44102, 44103, 44104]) {
+    const p = clone();
+    let g = E.firstListings(E.newGame(seed, p), p, bbls);
+    for (let m = 0; m < 180 && !(fund.length && syndicator.length); m++) {
+      for (const r of E.newFirms(g).filter((r) => !r.builderProf)) (r.capital === "syndicator" && !r.spawnedFrom ? syndicator : fund).push(r);
+      g = E.advanceMonth(g, p, bbls, adjacency);
+      if (g.gameOver) g = { ...g, gameOver: null, cash: Math.max(g.cash, 5e6) };
+    }
+    if (fund.length && syndicator.length) break;
   }
-  check(born.length > 0, `a new fund is raised (month ${g.month})`);
-  for (const r of born) {
+  check(syndicator.length > 0, `syndicators founded (${syndicator.length})`);
+  for (const r of syndicator) check(r.cash > 0 && !r.uncalled && r.cash === r.fundSize, `${r.name} has its whole raise in cash (${r.cash} of ${r.fundSize})`);
+  check(fund.length > 0, `funds founded (${fund.length})`);
+  for (const r of fund) {
     const called = r.cash, uncalled = r.uncalled ?? 0;
     check(uncalled > 0, `${r.name} holds uncalled commitments (${(uncalled / 1e6).toFixed(1)}M)`);
     check(called > 0, `${r.name} has called cash (${(called / 1e6).toFixed(1)}M)`);

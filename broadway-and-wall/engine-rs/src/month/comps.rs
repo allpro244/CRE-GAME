@@ -97,7 +97,7 @@ pub fn record_comp_own(s: &mut GameState, rec: &ParcelRecord, price: f64, buyer:
     let land_at = if built { None } else { Some((price * land_evidence_adj(&comp, e), land_evidence_weight(&comp, e))) };
     drop(lp);
     if let Some(r) = trade { tape::print_trade_write(s, &r, rec, price, buyer, seller, cond, distress, off_market); }
-    if let Some((px_e, w)) = land_at { tape::print_land_trade(s, rec, px_e, w); }
+    if let Some((px_e, w)) = land_at { tape::print_land_trade(s, rec, px_e, w); super::apprmonth::meet_own_sale(s, &comp); }
     s.compsTotal = Some(JsNum(s.compsTotal.map_or(0.0, |v| v.0) + 1.0));
     s.compsVolume = Some(JsNum(s.compsVolume.map_or(0.0, |v| v.0) + px));
     if built || rec.lotArea.0 > 0.0 {

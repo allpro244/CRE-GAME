@@ -66,6 +66,27 @@ fn two_odd_sales_do_not_price_a_district() {
     }));
 }
 
+/// A lot that sells for a seventh of what it was carried at, by an owner nobody forced, is not carried there afterwards. A
+/// forced sale says nothing of it.
+#[test]
+fn a_lot_s_own_sale_counts_for_it() {
+    town(|s| lots::with_parcels(|p| {
+        apprmonth::tick_land_comps(s, p);
+        apprmonth::tick_land_kept(s, p);
+        let rec = all(s, p).into_iter().find(|r| empty(r) && s.landKept.as_ref().unwrap().get(&r.bbl).is_some()).unwrap();
+        let carried = |s: &GameState| s.landKept.as_ref().unwrap().get(&rec.bbl).unwrap().0.0 * rec.lotArea.0 * s.econ.cpi.unwrap().0;
+        let was = carried(s);
+        let mut t = s.clone();
+        comps::record_comp(&mut t, &rec, was / 7.0, "a bidder", "a lender", true, None, false, None);
+        assert_eq!(carried(&t), was, "a forced sale moved it");
+        comps::record_comp(s, &rec, was / 7.0, "a builder", "an owner", false, None, false, None);
+        let now = carried(s);
+        assert!((now / (was / 7f64.sqrt()) - 1.0).abs() < 0.001, "carried at ${was:.0}, sold for a seventh, carried at ${now:.0}");
+        for _ in 0..3 { apprmonth::tick_land_kept(s, p); }
+        assert!(carried(s) < 0.5 * was, "three months on it is back at ${:.0}", carried(s));
+    }));
+}
+
 /// A lot on the books at ten times what anybody would pay is worth what somebody would pay to a lender.
 #[test]
 fn a_lender_does_not_count_what_no_buyer_would_pay() {

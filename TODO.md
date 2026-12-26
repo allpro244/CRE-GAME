@@ -9,6 +9,14 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] A firm's loan request stays open for up to two months after it has sold the building: small town, seed 5150, month 56, 448 Tannery Rd; seed 1492, month 106, 90 Chandlery Row. `tick_private_credit` closes it only when it expires.
 - [ ] Not a fault, for a decision: Great City flats sell at 39% over cost and 1% lose money (real aim 15 to 20%). Low opening rents and high sale prices are on hold by the owner.
 
+## Renovations (2026-12-26, FINDINGS_RENOVATIONS.md, `engine-rs/src/month/renovation.rs`)
+- [x] A full renovation left a building as old as it found it. It now replaces everything but the bones, takes that share off the building's age, and costs and takes that share of building it (`engine-rs/tests/full_renovation.rs`).
+- [x] The page says before the start what a job costs, what rent it brings and what is left, for each part and for a full renovation, and that is what the building is then worth.
+- [ ] An appraisal, and every buyer, counts works that pay as done with only the bill taken off, so the seller of a tired building gets all the gain and whoever does the work none. An appraiser takes a profit for the person doing it off as well, as the game does for a conversion (`DEV_MARGIN`). Curing it (`dealview::works_on`, `appraise::value_as`, the REPOSITION plan in `firmplans.rs`) moves opening prices, so it waits for the owner.
+- [ ] Competitors never weigh a full renovation, only parts. It was the best plan on 1 of 220 buildings looked at in Great City and on none of 361 in small towns.
+- [ ] One job at a time on a building: four parts take 18 months where an owner would do them together in six, and space held empty for them loses a year's rent. Competitors' jobs run one after another too.
+- [ ] An empty building under renovation pays $1.20 a foot a year for taxes, insurance and everything else, whatever it is worth (`holding_noi_yr`). No source.
+
 ## Every screen looked at (2026-12-26, FINDINGS_SCREENS.md)
 Engine faults seen from the pages, all cured since (tests: `engine-rs/tests/nothing_done_to_it.rs`). Town games: map 7, market 5150. Hamlet: map 11, market 5150. Played by `tools/late/rich.mjs`.
 - [x] A 5,000 sq ft apartment building goes from $1.7M to $5.1M at one January appraisal and sells for $2.0M a year later (town, 1 Broad St, months 47 to 48 and 60). One flat stood empty that January, and a new building with empty space was never marked under its lot's own land price.

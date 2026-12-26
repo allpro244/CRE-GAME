@@ -40,7 +40,8 @@ export function dangling(g, P) {
   for (const j of g.cityJobs ?? []) {
     if (!lot(j.bbl)) bad("project: no such lot", j.bbl);
     if (j.firmId && !firms.has(j.firmId)) bad("project: no such sponsor", j.bbl, j.firmId);
-    if (j.firmId && firms.has(j.firmId) && !live(j.firmId) && !j.orphaned) bad("project: sponsor closed, job not handed on", j.bbl, j.firmId);
+    // (a job is stopped when its month's bill comes up, and a firm closes later in the month than that: cityjobs.rs)
+    if (j.firmId && firms.has(j.firmId) && !live(j.firmId) && g.month > firms.get(j.firmId).failedM && !j.orphaned) bad("project: sponsor closed, job not handed on", j.bbl, j.firmId);
     if (j.builderId && !(g.builders ?? []).some((x) => x.id === j.builderId)) bad("project: no such builder", j.bbl, j.builderId);
   }
   for (const r of g.rivals ?? []) {

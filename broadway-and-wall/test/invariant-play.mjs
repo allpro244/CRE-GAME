@@ -37,10 +37,14 @@ const clone = (g) => structuredClone(g);
 
 let base = E.firstListings(E.newGame(4242, parcels, 20_000_000), parcels, bbls);
 for (let m = 0; m < 6; m++) base = E.advanceMonth(base, parcels, bbls, adjacency);
-const pick = base.listings.map((l) => ({ l, rec: E.resolveRec(parcels, base, l.bbl) }))
+const picked = () => base.listings.map((l) => ({ l, rec: E.resolveRec(parcels, base, l.bbl) }))
   .filter((x) => x.rec && x.rec.class !== "land" && x.rec.bldgArea > 5000 && x.l.ask < 5_000_000)
-  .sort((a, b) => b.l.ask - a.l.ask)[0];
-ok("setup: a building on the tape", !!pick);
+  .sort((a, b) => b.l.ask - a.l.ask)
+  // the dearest one the bank lends on. Some months it lends on none: its loans are at the limit its capital sets
+  .find((x) => !E.executePurchase(base, parcels, x.l.bbl, x.l.ask, "harbor", false, 1).err);
+let pick = picked();
+for (let m = 0; m < 24 && !pick; m++) { base = E.advanceMonth(base, parcels, bbls, adjacency); pick = picked(); }
+ok("setup: a building on the tape that First Harbor Bank lends on", !!pick);
 
 // ---- BALLOON: a year past maturity, coupon unfunded, inside a notice window
 if (pick) {
@@ -52,6 +56,9 @@ if (pick) {
     const h = g.holdings[bbl];
     h.loan.maturityM = g.month - 13;
     h.loan.arrearsMs = 1;
+    // more owed than the building is worth, so no other bank takes the loan over (one that would lend it all renews it
+    // without the owner's cash, #2089)
+    h.loan.balance = h.loan.principal = Math.round(pick.l.ask * 1.6);
     // Filed on, pulled back to notice last month when the coupon cleared:
     // a fresh six-month window, now with nothing to pay the coupon from.
     g.workouts = { [bbl]: { bbl, lender: "First Harbor Bank", startM: h.loan.maturityM, stage: "notice", cause: "balloon",

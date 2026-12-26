@@ -16,7 +16,7 @@
 //   4 raise       P(raise) by return quartile monotone, top above bottom
 //   5 hazard      P(end) bottom quartile over top above 1
 //   6 survivors   survivors' life return above exits', every birth decade with both
-//   7 out of sample  first half's rank against the second's > 0, pooled by firms
+//   7 out of sample  first half's rank against the second's > 0 at two standard errors, pooled by firms
 //   8 minds       the flat run's spread SD and persistence slope below the dealt run's
 //   9 learning    Spearman(λ, next year's accuracy over the street's) > 0
 //  10 safety net  no record closed by the safety net
@@ -43,7 +43,9 @@ item(5, "hazard bottom / top above 1", hz[0] !== null && hz[3] !== null && (hz[3
 const both = V.cohorts.filter((c) => c.nA > 0 && c.nG > 0 && fin(c.alive) && fin(c.gone));
 item(6, "survivors beat exits in each birth decade", both.length > 0 && both.every((c) => c.alive > c.gone), both.map((c) => `${c.d}: ${(100 * c.alive).toFixed(1)}% vs ${(100 * c.gone).toFixed(1)}%`).join("; "));
 const oN = V.oos.reduce((s, o) => s + (fin(o.rho) ? o.n : 0), 0), oR = oN ? V.oos.reduce((s, o) => s + (fin(o.rho) ? o.n * o.rho : 0), 0) / oN : NaN;
-item(7, "out of sample rank correlation > 0", fin(oR) && oR > 0, `pooled ${fin(oR) ? oR.toFixed(2) : "—"} over ${oN} firms`);
+// (over about forty firms the luck of the draw is 0.16 either way: +0.04, -0.11, +0.18 and -0.13 on four nights, so this item
+// passed and failed by turns. Two standard errors, as item 2 asks)
+item(7, "out of sample rank correlation > 0 at 2 SE", fin(oR) && oR * Math.sqrt(oN - 1) > 2, `pooled ${fin(oR) ? oR.toFixed(2) : "—"} over ${oN} firms`);
 if (F) {
   const sdOf = (v) => { const xs = v.spread.map((s) => s.sd).filter(fin); return xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : NaN; };
   const sd0 = sdOf(V), sd1 = sdOf(F), b0 = V.persistence.b, b1 = F.persistence.b;

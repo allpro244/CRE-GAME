@@ -1,6 +1,9 @@
 // A cheap lot that does not sell gets cheaper too. The monthly 1.5% cut is quoted to the thousand, and under $33,334 the
 // rounding put the whole cut back: a lot asked $33,000 for ten years.
 //
+// An owner that need not sell cuts so. A lender asks what the best buyer would pay instead, every month (#2053;
+// test/reo-reappraised.mjs).
+//
 //   node test/small-ask-cut.mjs
 import assert from "node:assert/strict";
 import { harnessEngine, reviver } from "./rs-engine.mjs";
@@ -22,7 +25,7 @@ const lots = bbls.filter((b) => !held.has(b) && !s.holdings[b] && !s.merged?.[b]
 // the smallest lots in town, one asked under the rounding and one over it, both above the 70% floor under every ask
 const asks = [33000, 400000];
 assert.ok(lots.length === 2 && lots.every((b, i) => worth(b) * 0.7 < asks[i] * 0.98), `lots worth less than the asks (${lots.map(worth).map(Math.round)})`);
-s.listings = lots.map((b, i) => ({ bbl: b, ask: asks[i], listedM: 180, expiresM: 206, distress: true, reason: "receiver", receiverFor: s.lenders[0].name, reserve: 1000 }));
+s.listings = lots.map((b, i) => ({ bbl: b, ask: asks[i], listedM: 180, expiresM: 206, reason: "voluntary", reserve: 1000 }));
 E.touched(s); E.checkpoint(s);
 const r = E.rs.state_step_held("repriceTape");
 assert.ok(!String(r).startsWith("error"), r);

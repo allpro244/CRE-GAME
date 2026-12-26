@@ -1,7 +1,7 @@
-// THE LONG MARKET CHECKS, ON THE SAME CENTURIES. rent-anchor, supply-answers, industrial-exit, late-densify and vac-tape
-// each ask their own question of towns nobody plays in (qa/null-town.mjs keeps a century once it is played). One at a
+// THE LONG MARKET CHECKS, ON THE SAME CENTURIES. rent-anchor, supply-answers, industrial-exit, late-densify, vac-tape and
+// cycle-dev each ask their own question of towns nobody plays in (qa/null-town.mjs keeps a century once it is played). One at a
 // time, on a machine of their own, each played the same six centuries again. This plays every century they read once, as
-// many at a time as the machine has cores, and then runs the five.
+// many at a time as the machine has cores, and then runs the six.
 //
 //   node test/null-towns.mjs                  JOBS=2 to play fewer at once
 import { spawn, spawnSync } from "node:child_process";
@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { qaDir } from "./qa-engine.mjs";
 import { typedDir } from "./rs-engine.mjs";
 
-const HERE = dirname(fileURLToPath(import.meta.url)), CHECKS = ["rent-anchor", "supply-answers", "industrial-exit", "late-densify", "vac-tape"];
+const HERE = dirname(fileURLToPath(import.meta.url)), CHECKS = ["rent-anchor", "supply-answers", "industrial-exit", "late-densify", "vac-tape", "cycle-dev"];
 if (process.env.NULL_TOWN) {
   const { nullTown } = await import("./qa/null-town.mjs");
   await nullTown(...JSON.parse(process.env.NULL_TOWN));

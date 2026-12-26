@@ -92,9 +92,12 @@ function bar(g, li) {
           if (!(li.ask > 250_000)) continue;
           const b = bar(g, li);
           const need = Math.max(b.floor, b.top) / li.ask;
-          (li.distress ? rows.distressed : rows.voluntary).push(need);
+          // (an estate is marked distressed and is not forced: since #2021 it holds out for its own lowest price, 1.01 to 1.22
+          // times what the building is worth in three towns, where an owner in default took 0.69 to 0.80 and a bank 0.56 to 0.74)
+          const forced = li.distress && li.reason !== "estate";
+          (forced ? rows.distressed : rows.voluntary).push(need);
           const rec = E.resolveRec(parcels, g, li.bbl);
-          if (rec.class !== "land" && rec.bldgArea > 0 && !li.halfBuilt) (li.distress ? rows.worthD : rows.worthV).push(Math.max(b.floor, b.top) / E.conveyedValue(g, rec, li.bbl, false));
+          if (rec.class !== "land" && rec.bldgArea > 0 && !li.halfBuilt) (forced ? rows.worthD : rows.worthV).push(Math.max(b.floor, b.top) / E.conveyedValue(g, rec, li.bbl, false));
           rows.contested.push(b.top > b.floor ? 1 : 0);
         }
       });

@@ -52,8 +52,10 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
 // within 27 months. The claim is about the covenant, not about one lot.
 let g0 = E.firstListings(E.newGame(12007, parcels), parcels, bbls);
 g0 = adv(g0);
-check(["credit","holdingsmonth"].every(mod=>
-    /const COVENANT_TRAIL_M: usize = 12;/.test(readFileSync(join(HERE,"../engine-rs/src/month",mod+".rs"),"utf8"))) && [2, 5, 8, 11].every(isQ) && ![0, 1, 3, 4].some(isQ),
+// (one constant since #1917: holdingsmonth.rs keeps it, credit.rs, loantest.rs and rivaltests.rs read it there and set none of their own)
+const srcOf = (mod) => readFileSync(join(HERE,"../engine-rs/src/month",mod+".rs"),"utf8");
+check(/const COVENANT_TRAIL_M: usize = 12;/.test(srcOf("holdingsmonth"))
+    && ["credit","loantest","rivaltests"].every((mod) => /holdingsmonth::COVENANT_TRAIL_M/.test(srcOf(mod)) && !/const COVENANT_TRAIL_M/.test(srcOf(mod))) && [2, 5, 8, 11].every(isQ) && ![0, 1, 3, 4].some(isQ),
   "the test is the trailing twelve months, struck in Mar / Jun / Sep / Dec");
 
 

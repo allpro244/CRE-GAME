@@ -28,7 +28,7 @@ const { loadCity } = await import(join(HERE, "city.mjs"));
 let bad = 0;
 const ok = (c, msg) => { console.log(`  ${c ? "OK  " : "FAIL"} ${msg}`); if (!c) bad++; };
 
-const { parcels, bbls, seed } = loadCity(0, E.normalizeParcels);
+const { parcels, bbls, adjacency, seed } = loadCity(0, E.normalizeParcels);
 let g = E.newGame(seed, parcels);
 g = E.firstListings(g, parcels, bbls);
 g.cash = 5e8;
@@ -57,11 +57,15 @@ ok(E.exclusivePays(0, 12, 36) && !E.exclusivePays(0, 12, 96) && !E.exclusivePays
 
 // 2-4 on a real building
 let bbl = null;
-for (const l of g.listings) {
-  const r = E.resolveRec(parcels, g, l.bbl);
-  if (!r || r.class !== "office") continue;
-  const b = E.buyListing(g, parcels, l.bbl, "cash", 1);
-  if (!b.err) { g = b.s; bbl = l.bbl; break; }
+// (no office may be for sale the day the town opens: about thirty listings in all, #2078, #2088)
+for (let m = 0; m < 24 && !bbl; m++) {
+  if (m) g = E.advanceMonth(g, parcels, bbls, adjacency);
+  for (const l of g.listings) {
+    const r = E.resolveRec(parcels, g, l.bbl);
+    if (!r || r.class !== "office") continue;
+    const b = E.buyListing(g, parcels, l.bbl, "cash", 1);
+    if (!b.err && b.s.holdings[l.bbl]) { g = b.s; bbl = l.bbl; break; }
+  }
 }
 ok(!!bbl, `bought an office building (${bbl})`);
 const rec = E.resolveRec(parcels, g, bbl);

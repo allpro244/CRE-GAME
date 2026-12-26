@@ -156,7 +156,7 @@ pub(super) fn cap_reader(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &s
     if !built(rec) { return None; }
     let e = &s.econ;
     let idx = cond_idx.or_else(|| s.holdings.get(bbl).and_then(|h| h.condIdx).map(|v| v.0)).unwrap_or_else(|| deed_idx(s, rec, cond));
-    let income = value::income_value_as_is(lp, rec, e, cond, Some(idx));
+    let income = value::income_value_as_is(rec, e, cond, Some(idx));
     if !(income > lp.value(rec) * 1.02) { return None; }
     let mv = own_mv.unwrap_or_else(|| raw_market_appraisal(s, lp, rec, bbl, cond));
     if !(mv > 0.0) { return None; }

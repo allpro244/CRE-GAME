@@ -63,7 +63,7 @@ pub(super) fn worth_clearing(s: &GameState, rec: &ParcelRecord, mk: &crate::land
     if winner != 0 { return None; }
     let grade = super::flats::grade_of(s, rec);
     let cleared = psf * rec.lotArea.0 - super::value::wreck_cost(rec.bldgArea.0, e.costIdx.0);
-    (cleared > super::value::income_value_as_is(&lp, rec, e, grade, None)).then_some(cleared)
+    (cleared > super::value::income_value_as_is(rec, e, grade, None)).then_some(cleared)
 }
 
 /// The neighbours folded into a site with what each one's owner is paid, and the legal and title work.

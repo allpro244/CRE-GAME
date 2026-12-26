@@ -136,7 +136,7 @@ fn main() {
                             if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { continue; }
                             let grade = flats::grade_of(s, &rec);
                             let v = value::asset_value(&lp, &rec, &s.econ, grade, None);
-                            let stand = value::income_value_as_is(&lp, &rec, &s.econ, grade, None);
+                            let stand = value::income_value_as_is(&rec, &s.econ, grade, None);
                             let lot = lp.value(&rec);
                             if let Some((v0, a0, g0, st0, l0)) = seen_v.get(b) { if *a0 == rec.bldgArea.0 && *g0 == grade && *v0 > 0.0 && v > 0.0 {
                                 let d = engine_rs::fmath::log(v / v0).abs();

@@ -173,7 +173,7 @@ fn clear_lot(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, rec: &Par
 
 /// dev.ts worthMoreCleared.
 fn worth_more_cleared(s: &GameState, lp: &super::value::LandPx, rec: &ParcelRecord, cond: &str) -> bool {
-    super::value::income_value_as_is(lp, rec, &s.econ, cond, None) < lp.value(rec) - super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0)
+    super::value::income_value_as_is(rec, &s.econ, cond, None) < lp.value(rec) - super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0)
 }
 
 /// The worst empty-ish anonymous building of a class, on its own stream (dev.ts's two valves).

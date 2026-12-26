@@ -580,10 +580,13 @@ pub fn brokers_take(s: &GameState, lp: &value::LandPx, recs: Recs, calls: &[Call
         near[k].store(true, Relaxed);
         Asked::Near(lim)
     });
-    let rooms: Vec<f64> = heard.iter().zip(&near).map(|(h, near)| match h {
-        Some(h) if near.load(Relaxed) => room::tickets_over(s, lp, recs, &h.firms, h.li.ask).into_iter().filter(|over| !over).count() as f64,
-        _ => 0.0,
-    }).collect();
+    let in_room: Vec<(usize, usize)> = (0..calls.len()).filter(|&k| near[k].load(Relaxed)).flat_map(|k| heard[k].iter().flat_map(move |h| h.firms.iter().map(move |&i| (k, i)))).collect();
+    let stays = super::lanes::read(s, lp, recs, in_room.len(), 12, |lp, recs, at| {
+        let (k, i) = in_room[at];
+        !room::ticket_over(s, lp, recs, &s.rivals[i], heard[k].as_ref().unwrap().li.ask)
+    });
+    let mut rooms = vec![0.0; calls.len()];
+    for (&(k, _), stays) in in_room.iter().zip(stays) { if stays { rooms[k] += 1.0; } }
     let mut left: Vec<((usize, usize), Option<firmplans::Limit>)> = asked.into_iter().zip(first).filter_map(|(at, x)| match x { Asked::No => None, Asked::Later => Some((at, None)), Asked::Near(l) => Some((at, Some(l))) }).collect();
     left.sort_by_key(|x| x.1.is_none());
     super::lanes::read(s, lp, recs, left.len(), 1, |lp, recs, at| {

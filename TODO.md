@@ -21,6 +21,14 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [x] A payoff counts the mezzanine loan, a paydown past the due date counts its 1%, a loan to value test warns of nothing to pay on a building that loses money, a loaded save leaves nothing of the game before it on screen, and looking at a building writes nothing in the game.
 - [x] A fund to its end, a swap completed, a mezzanine loan taken on screen and bankruptcy: played, see the next section.
 - [ ] Not played since the changes of 25 December: the Windows app.
+## A newcomer's ten years, twice (2026-12-26, FINDINGS_NEWCOMER.md)
+- [x] The ten moments that lost a new player and the seven small things left from the twenty years: on the page.
+- [ ] A lender refuses at closing the loan it quoted: "First Harbor Bank will not lend the $135K it quoted" (hamlet New Chadwold, map 31, market 4747, March 2000, 206 Post Office Sq, 5 yr fixed at its maximum, the fourth purchase in two months). The quote stands on the page and is refused again. A month later its floating loan closed. `purchase.rs`: `originate` answers none after the sale has moved the seller's books.
+- [ ] An accepted counter says "net effective $16.30/sf" where the card said $16.04 for that rent: the message leaves out TI (`respond.rs` `ne_ask`; same town, May 2002, Maritime Pet Grooming).
+- [ ] "$1.22M left on it, about 610 years at $167/mo" (`attention.rs`, the credit line's row; same town, January 2007).
+- [ ] The central bank chair's card sends you to "the Economy page". It is City, Markets (engine text, kept in saves).
+- [ ] None of it has been seen in the Windows app.
+
 ## Twenty years on the page, twice (2026-12-25, FINDINGS_TWENTY_YEARS.md)
 - [x] The page's faults, and a crash of Godot when a late Great City save was loaded (`world.gd` `_dyn_props_refresh`).
 - [x] A signed sale is lost when the month offers were due comes round: `tick_sales` runs the call for offers on a listing under contract.

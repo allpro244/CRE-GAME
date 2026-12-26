@@ -51,6 +51,7 @@ import { demolitionCost, takeoutHedgeCost, takeoutHedgeRequired, takeoutRead, bt
 import type { DevPlan } from "@/shared/types/engine/dev";
 import { BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, MINI_PERM_SPREAD } from "@/shared/dev";
 import { buildTier, resolveRec, gradesAt, physicalOcc } from "@/iface/gen/value";
+import { jobStaffYr } from "@/iface/gen/sim";
 import { locRate, spendable } from "@/iface/gen/credit";
 import type { GradeKey } from "@/shared/types/engine/value";
 import { BUILD_TIERS, GRADE_KEYS, GRADE_SHARE, PART_LABEL } from "@/shared/value";
@@ -1517,7 +1518,7 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
         {d.why && !(d.waiting && p) ? offLabel(d, usd) : taken ? "Breaking ground" : `Break ground, ${usd(d.need.dayOne)} today`}
       </button>
       {p && game && !d.why && <CashNow game={game} dayOne={d.need.dayOne} fund={d.purse.fund} />}
-      {p && <CashLater p={p} margin={d.need.margin} />}
+      {p && <CashLater p={p} margin={d.need.margin} staff={d.purse.fund || !game ? 0 : jobStaffYr(game)} />}
       {sure && p && !d.why && <ProfitUnknown missing={missing} today={d.need.dayOne} cost={p.basisTotal + d.hedge} empty={now?.empty ?? null} verb="Break ground" onGo={go} onStudy={() => { setSure(false); onStudy(); }} onClose={() => setSure(false)} />}
     </div>
   );
@@ -1553,9 +1554,9 @@ function CashNow({ game, dayOne, fund }: { game: GameState; dayOne: number; fund
   if (fund || dayOne <= cash) return null;
   return <div className="pf-fx-note pf-bad">Takes all {usd(cash)} of your cash and {usd(dayOne - cash)} from your credit line at {locRate(game).toFixed(2)}%.</div>;
 }
-function CashLater({ p, margin }: { p: DevPlan; margin: number }) {
+function CashLater({ p, margin, staff }: { p: DevPlan; margin: number; staff: number }) {
   const later = p.equity - p.equityAtClose;
-  return <div className="pf-fx-note">{later >= 500 ? `${usd(later)} during construction, ` : ""}{usd(margin)} overrun reserve.</div>;
+  return <div className="pf-fx-note">{later >= 500 ? `${usd(later)} during construction, ` : ""}{usd(margin)} overrun reserve.{staff > 0 && ` Adds ${usd(staff)}/yr of staff until it opens.`}</div>;
 }
 /** A click that has been taken and not yet answered: true until the game changes, or six seconds pass (it was refused). */
 function useTaken(game: GameState | null): [boolean, () => void] {
@@ -2177,7 +2178,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
             onClick={() => (missing.length ? setSure(true) : go())}>
             {short > 0 ? `Short ${usd(short)}` : taken ? "Starting" : `Convert, ${usd(cash.dayOne)} today`}
           </button>
-          <CashLater p={plan} margin={cash.margin} />
+          <CashLater p={plan} margin={cash.margin} staff={purse.fund ? 0 : jobStaffYr(game)} />
           {short <= 0 && !purse.closed && <CashNow game={game} dayOne={cash.dayOne} fund={purse.fund} />}
           {sure && <ProfitUnknown missing={missing} today={cash.dayOne} cost={plan.basisTotal} empty={now.empty} verb="Convert" onGo={go} onStudy={() => { setSure(false); toStudy(); }} onClose={() => setSure(false)} />}
         </div>

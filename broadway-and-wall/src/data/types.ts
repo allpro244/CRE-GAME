@@ -56,6 +56,8 @@ export interface ParcelRecord {
   siteAt?: { m: number; seed: number; ground?: number };
   /** The lot's price a foot as the past year left it, and the lot size it was struck on (GameState.landKept). */
   landKept?: [number, number];
+  /** What a builder would pay a foot for the site under the building, kept the same way (GameState.siteKept). */
+  siteKept?: [number, number];
   floors: number;
   yearBuilt: number;
   unitsRes: number;

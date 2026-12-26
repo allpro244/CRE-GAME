@@ -292,8 +292,11 @@ fn run_off(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64, cap: f64) -> 
 /// that takes the same wear off twice (dealview::value_to). So a job adds no more to the value than its price, the day
 /// it is ordered.
 pub fn holding_value_parts(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Option<f64>) -> ValueParts { value_parts(lp, rec, e, h0, month, true) }
+/// The same with no work done but what is already paid for: the building left as it stands.
+pub fn value_left(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h: &HoldView, month: Option<f64>) -> ValueParts { value_as(lp, rec, e, h, month, true, false) }
+fn value_parts(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h: &HoldView, month: Option<f64>, whole: bool) -> ValueParts { value_as(lp, rec, e, h, month, whole, true) }
 /// `whole`: the land under it is told whether or not it sets the value; else only the value is the building's own.
-fn value_parts(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Option<f64>, whole: bool) -> ValueParts {
+fn value_as(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Option<f64>, whole: bool, works: bool) -> ValueParts {
     if h0.ground_leased { return ValueParts::dirt(lp.value(&bare_lot(rec))); }
     if rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) { return ValueParts::dirt(lp.value(rec)); }
     // appraisalView: the owner's ask is read at the market
@@ -307,7 +310,7 @@ fn value_parts(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: 
     let q = paid.as_ref().map_or(q, super::parts::parts_mean);
     if paid.is_some() { (h.condition, h.cond_idx) = (cond_grade(q), Some(q)); }
     let left = parts_as(lp, rec, e, &h, month, &on, 0.0, value::noi_yr(rec, e, h.condition, true, h.cond_idx));
-    if on.working { return left; }
+    if on.working || !works { return left; }
     let repairs = dealview::remaining_capex(rec, h0.cond_idx.unwrap_or(q), e.costIdx.0, at, h0.parts, h0.program);
     let (sets, n) = dealview::works_worth(rec, e, q, at, paid.or(h0.parts), h0.program, left.stab);
     let stab = left.stab;

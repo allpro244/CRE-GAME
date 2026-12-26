@@ -369,7 +369,7 @@ function Verdict({ d }: { d: DeskScheme }) {
   return (
     <div className={"bd-verdict " + tone}>
       <div className="bd-cell"><div className="bd-lab">Profit</div><div className={"bd-big mono " + (profit < 0 ? "neg" : "pos")}>{profit < 0 ? "−" : ""}{usd(Math.abs(profit))}</div></div>
-      <div className="bd-cell" title="Before property tax"><div className="bd-lab">Yield on cost / required</div><div className="bd-mid mono">{pct2(p.yieldOnCost)} / {pct2(p.requiredYield)}</div></div>
+      <div className="bd-cell" title="Yield on cost, before property tax"><div className="bd-lab">Yield / required</div><div className="bd-mid mono">{pct2(p.yieldOnCost)} / {pct2(p.requiredYield)}</div></div>
       <div className="bd-cell" title={`Incl. ${usd(d.need.margin)} contingency`}><div className="bd-lab">Equity</div><div className="bd-mid mono">{usd(d.need.whole)}</div></div>
       <div className="bd-cell"><div className="bd-lab">Construction</div><div className="bd-mid mono">{p.months} months</div></div>
       {d.verdictNote && <div className="bd-note say">{d.verdictNote}</div>}

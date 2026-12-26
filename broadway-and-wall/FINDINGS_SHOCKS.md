@@ -107,7 +107,7 @@ All five were still there when run again on `cfea265`. The table is ten small to
 **What else moved in a town with no event** (ten small towns over 15 years, three Great City maps over ten):
 
 - Unemployment falls by 1.6 to 2.0 points, and by 1.3 to 1.4 in Great City.
-- 3 to 4% fewer people, because pay no longer carries a premium for openings. Consumer prices 2 to 5% lower.
+- 3 to 4% fewer people, because pay no longer carries a premium for openings. Consumer prices 2 to 5% lower. (Over 50 years this stopped small towns growing. The premium had been hiding that movers left and did not arrive: fixed, see "How fast towns grow" in `FINDINGS_REAL_FIGURES.md`.)
 - Flats' rents 4% lower over the first five years (9 of 10), 6% in Great City (3 of 3), and no different after that.
 - In Great City 8 to 13 more bankruptcies and 13 to 15% fewer sales (3 of 3). The same comparison on `cfea265` had fewer bankruptcies and more sales, also in all three, so it is chance or it comes with what landed since. Three maps cannot say.
 - Vacancies, prices, late loans, bankruptcies and building in small towns: inside chance.

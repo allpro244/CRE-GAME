@@ -485,7 +485,7 @@ fn hash_u01(id: f64, m: f64) -> f64 {
     h as f64 / 4294967296.0
 }
 /// tickQuality: each firm's quality, kept up by spending. `ln_pay`: the log of each firm's pay (a millionth at least).
-fn tick_quality(E: &mut EconomyState, is_new: &[bool], ln_pay: &[f64]) {
+fn tick_quality(E: &mut EconomyState, is_new: &[bool], ln_pay: &[f64], played: bool) {
     let nf = slot_n(&E.L);
     let (L, F) = (&E.L, &mut E.f);
     let (mut zh, mut zs, mut ph, mut ps) = (vec![0.0; 2 * N], vec![0.0; 2 * N], vec![0.0; N], vec![0.0; N]);
@@ -505,8 +505,14 @@ fn tick_quality(E: &mut EconomyState, is_new: &[bool], ln_pay: &[f64]) {
         if cash_of(L, Slot(n)) >= costs { F.q.set(n, q + tb::Q_DEP * (target - q)); } else { F.q.set(n, q + log(1.0 - tb::Q_DEP)); }
     }
     let mut qs = vec![0.0; N];
-    for n in 0..nf { qs[ix(F.ind.get(n))] += F.hc.get(n) * F.q.get(n); }
-    for n in 0..nf { let i = ix(F.ind.get(n)); if ph[i] > 0.0 { F.q.set(n, F.q.get(n) - qs[i] / ph[i]); } }
+    // QUALITY IS AGAINST THE KIND'S AVERAGE, AS A BUYER MEETS IT: exp(q), not its log. The nation's firms are the same kind of
+    // firms and differ as widely, so the town's average firm is worth its price like the nation's average one. The logs were
+    // centred instead. A town opens with firms much alike, they grow apart over twenty years, and with its logs held at
+    // nought the average firm's exp(q) rose: the town won 5% (small towns) to 25% (great cities) more of the nation's orders than it
+    // opened with, for nothing. (From the day the game opens, so that the opening stays as it is.)
+    for n in 0..nf { let q = F.q.get(n); qs[ix(F.ind.get(n))] += F.hc.get(n) * if played { exp(q) } else { q }; }
+    for (q, h) in qs.iter_mut().zip(&ph) { if *h > 0.0 { *q /= h; if played { *q = log(*q); } } }
+    for n in 0..nf { let i = ix(F.ind.get(n)); if ph[i] > 0.0 { F.q.set(n, F.q.get(n) - qs[i]); } }
 }
 
 /// WHAT A TOWN'S SLACK DOES TO ITS PAY, in logs over the nation's: the wage curve, an elasticity of -0.1 to local
@@ -589,7 +595,7 @@ fn post_pay_and_prices(s: &GameState, E: &mut EconomyState, pr: Option<&(Vec<f64
         F.owe.set(n, owe); F.pay.set(n, pay); ln_pay.push(ln);
         if let Some(p) = price { F.price.set(n, p); }
     }
-    tick_quality(E, &is_new, &ln_pay);
+    tick_quality(E, &is_new, &ln_pay, s.month.0 >= 0.0);
     let F = &E.f;
     let (mut hp, mut hh, mut hpr) = (vec![0.0; N], vec![0.0; N], vec![0.0; N]);
     let (mut tp, mut th) = (0.0, 0.0);

@@ -122,7 +122,20 @@ Don't try these again for this. The third is still a fault of its own: a scheme 
 
 An earlier run, on other maps and the build after #2067 and without the pay counted ahead, gave 88 to 75% gone in ten years, 45 to 68% that start a building, and a new firm in the top five of 2 towns in 20.
 
-Rents, flats, sales and the largest firm on these rules: being measured (40 small town runs, 3 Great City maps).
+| A year | 40 small town runs, 25 years | 3 Great City maps, 15 years |
+|---|---|---|
+| Firms that fail | 3.3 to 2.8 (0%) | 13.7 to 11.4 (25%) |
+| Firms founded | 3.6 to 3.2 (0%) | 11.3 to 8.2 (25%) |
+| Buildings started | 6.9 to 7.0 (58%) | 37.2 to 35.7 (50%) |
+| Flats standing, average | +0.2% (74%) | +0.4% (25%) |
+| Flats' rent | level (47%) | level (25%) |
+| Price a foot | $272 to $266 (6%) | $371 to $377 (75%) |
+| Land price a foot | $63 to $73 (2%) | $159 to $116 (50%) |
+| Forced sales | 3.2 to 3.4 (27%) | 7.7 to 6.0 (50%) |
+| Buildings sold | 32.8 to 34.1 (3%) | 410 to 397 (75%) |
+| Largest firm's share, % | 23.6 to 22.4 (3%) | 8.3 to 8.4 (100%) |
+
+One run a town, so read the smaller moves as noise (`docs/agents/checks.md`). Land rose in 19 of the 40, so a few towns make that average.
 
 **Late loans do not rise.** One run a town read 0.30 to 0.39% of balances, "up in 25 of 40, luck 6%". Main against itself, with $1,000 moved in one firm's account, gave 0.30, 0.32 and 0.38%. With three runs a town on each side (120 a side): 0.33 to 0.32% (68%), forced listings 8.9 to 8.7 a year (44%), starts 6.7 and 6.7 (97%). None of the three rules stood out taken alone.
 

@@ -123,7 +123,7 @@ Each has the command that shows it in the file. Run it again before fixing: #202
 - [x] 3. Sales fall 29 to 38% when rates jump 3 points (#2041).
 - [ ] 3b. A credit crunch alone still hardly stops sales (+1, -21% in its first two years, could be chance). With a recession on top -9 and -22%, with rates up -33 and -51% (real 2023: -51%). Owners now go by last year's market (#2088). Only 32% of a price is borrowed here, so buyers lose little when lenders shut.
 - [x] 4. People find homes: 18% more households get 12% more homes of their own in ten years, was 7% for 12% more (#2047). They are owned or across the water.
-- [ ] 4b. Flats in town do not grow with the people (+0.6% in ten years). Builders hold lots whose flats pay and lack the money in nine reviews of ten. Two trials that failed are in FINDINGS_SHOCKS.md. What new builders that build more (`FIRM_CHARACTER_PLAN.md` step 0e) do for flats is being measured.
+- [ ] 4b. Flats in town do not grow with the people (+0.6% in ten years). Builders hold lots whose flats pay and lack the money in nine reviews of ten. Two trials that failed are in FINDINGS_SHOCKS.md. Fewer new builders fail since #2079 (`FIRM_CHARACTER_PLAN.md` step 0e), and flats in town do not move (+0.2%, 74% luck).
 - [x] 5. Rates held low: yields stop falling at 3 to 4% and flats' and sheds' turn up with the ten-year (#2060). Land still goes up 31 times, was 45.
 - [x] 6. Flats' rents keep up with prices (#2047). It was not the town's pay: landlords' asks had no inflation in them.
 - [x] 7. Flats' rents fall in a slump (#2047): they were weighed against the newest homes across the water alone.

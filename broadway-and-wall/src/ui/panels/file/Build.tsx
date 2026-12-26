@@ -26,6 +26,7 @@
  * same reading the old desk, the map card and the footer use. Every write is
  * the store's own setDevDraft; the button is the store's develop.
  */
+import { useClosingCheck } from "@/ui/closingCheck";
 import { RebuildStudy } from "@/ui/panels/RebuildDesk";
 import { fitPlate, isDeck } from "@/godot/designFit";
 import { previewFits } from "@/map/deskShapes";
@@ -1497,6 +1498,8 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
   const now = useMemo(() => figuresOf(d), [nativeReadsVersion(), d]);
   const rcpt = useReceipt(d.waiting ? null : now, st.trying);
   const fig = stripFig;
+  const parcels = useStore((s) => s.parcels);
+  const { err: no } = useClosingCheck(game, parcels, "startDevelopment", p && !d.why && !d.waiting && !st.trying ? [bbl, ...d.commitArgs] : null);
   const ask = p && stillToFill(p, d.draft.study).length === 0 ? "Pricing" : <button type="button" className="pf-link" style={{ margin: 0 }} onClick={onStudy}>Enter study</button>;
   const [taken, take] = useTaken(game);
   const [sure, setSure] = useState(false);
@@ -1514,9 +1517,10 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
         </div>
       ) : <div className="pf-fx-note">{d.none}</div>}
       <ReceiptLine rcpt={rcpt} trying={st.trying} />
-      <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || st.trying || taken} title={d.why ?? undefined} onClick={() => (missing.length ? setSure(true) : go())}>
+      <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || !!no || st.trying || taken} title={d.why ?? no ?? undefined} onClick={() => (missing.length ? setSure(true) : go())}>
         {d.why && !(d.waiting && p) ? offLabel(d, usd) : taken ? "Breaking ground" : `Break ground, ${usd(d.need.dayOne)} today`}
       </button>
+      {no && <div className="pf-fx-note pf-bad">{no}</div>}
       {p && game && !d.why && <CashNow game={game} dayOne={d.need.dayOne} fund={d.purse.fund} />}
       {p && <CashLater p={p} margin={d.need.margin} staff={d.purse.fund || !game ? 0 : jobStaffYr(game)} />}
       {sure && p && !d.why && <ProfitUnknown missing={missing} today={d.need.dayOne} cost={p.basisTotal + d.hedge} empty={now?.empty ?? null} verb="Break ground" onGo={go} onStudy={() => { setSure(false); onStudy(); }} onClose={() => setSure(false)} />}
@@ -2124,6 +2128,7 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
   const toStudy = () => studyAt.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   const ask = <button type="button" className="pf-link" style={{ margin: 0 }} onClick={toStudy}>Enter study</button>;
   const [sure, setSure] = useState(false);
+  const { err: no } = useClosingCheck(game, parcels, "startAdaptiveReuse", plan && short <= 0 && !purse.closed ? [bbl, target, mixed] : null);
   const missing = plan ? stillToFill(plan, study) : [];
   const go = () => { setSure(false); take(); useStore.getState().convertUse(bbl, target, mixed); };
   return (
@@ -2173,11 +2178,12 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
             {stripFig("Equity", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${compact(have - need)} left${!purse.fund && have > game.cash ? ", incl. credit" : ""}`, !!purse.closed || short > 0, spareNote(purse.fund))}
           </div>
           <ReceiptLine rcpt={rcpt} />
-          <button type="button" className="btn btn-buy pf-ground" disabled={short > 0 || !!purse.closed || taken}
+          <button type="button" className="btn btn-buy pf-ground" disabled={short > 0 || !!purse.closed || !!no || taken}
             title={short > 0 ? `Incl. points and ${usd(cash.margin)} (6%) contingency.` : undefined}
             onClick={() => (missing.length ? setSure(true) : go())}>
             {short > 0 ? `Short ${usd(short)}` : taken ? "Starting" : `Convert, ${usd(cash.dayOne)} today`}
           </button>
+          {no && <div className="pf-fx-note pf-bad">{no}</div>}
           <CashLater p={plan} margin={cash.margin} staff={purse.fund ? 0 : jobStaffYr(game)} />
           {short <= 0 && !purse.closed && <CashNow game={game} dayOne={cash.dayOne} fund={purse.fund} />}
           {sure && <ProfitUnknown missing={missing} today={cash.dayOne} cost={plan.basisTotal} empty={now.empty} verb="Convert" onGo={go} onStudy={() => { setSure(false); toStudy(); }} onClose={() => setSure(false)} />}

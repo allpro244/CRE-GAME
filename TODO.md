@@ -23,11 +23,14 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] Not played since the changes of 25 December: the Windows app.
 ## A newcomer's ten years, twice (2026-12-26, FINDINGS_NEWCOMER.md)
 - [x] The ten moments that lost a new player and the seven small things left from the twenty years: on the page.
-- [ ] A lender refuses at closing the loan it quoted: "First Harbor Bank will not lend the $135K it quoted" (hamlet New Chadwold, map 31, market 4747, March 2000, 206 Post Office Sq, 5 yr fixed at its maximum, the fourth purchase in two months). The quote stands on the page and is refused again. A month later its floating loan closed. `purchase.rs`: `originate` answers none after the sale has moved the seller's books.
-- [ ] An accepted counter says "net effective $16.30/sf" where the card said $16.04 for that rent: the message leaves out TI (`respond.rs` `ne_ask`; same town, May 2002, Maritime Pet Grooming).
-- [ ] "$1.22M left on it, about 610 years at $167/mo" (`attention.rs`, the credit line's row; same town, January 2007).
-- [ ] The central bank chair's card sends you to "the Economy page". It is City, Markets (engine text, kept in saves).
-- [ ] `test/sale-page-after.mjs` is red: page 0.216x, record 0.205x (building 1001550008, seed 12007), and 0.010 is allowed. It calls the engine only, nothing this work changed. Not traced. CI does not run it.
+- [x] A lender refused at closing the loan it quoted. The closing sized the loan again after the sale had moved the seller's books, so a bank that took a loss at that same table then refused you (`purchase.rs`). The loan quoted is now the loan signed (`write_note`, `balloon.rs`).
+- [x] Every other closing that would be refused, or signed at another rate, says so before the button is pressed: the page asks the closing itself, run on a copy (`closingCheck`, `closingcheck.rs`). It was a loan under the lender's minimum on the refinance slider, the fund's limits on a refinancing, a mezzanine loan and a building job, and a pooled loan of $0 shown as open.
+- [x] Under contract, what has moved a loan since the price was agreed is said with the figures (`loanSinceAgreed`). `engine-rs/tests/loans_as_quoted.rs`; every loan type, quote against closing: `engine-rs/examples/loans-as-quoted.rs`.
+- [ ] Nobody can lock a loan between agreeing a price and closing. The loan at closing is another in every case one month on. A signed term sheet belongs with the offer system, which waits for the owner.
+- [x] An accepted counter gave the tenant's own figure for the net effective rent, not yours. It gives the card's.
+- [x] "$1.22M left on it, about 610 years at $167/mo" is "drawn at $167/mo". Months are given up to two years.
+- [x] The central bank chair's card names City, under Markets. A card already in a save keeps its old words.
+- [x] `test/sale-page-after.mjs`: the record adds the month of a sale up to one figure, so a bill on the building that month comes off both the money put in and the money back; the Sell page counted it as money put in. Both use one rule now (`multipleSoldAt`), and the test allows 0.001, not 0.010.
 - [ ] None of it has been seen in the Windows app.
 
 ## Twenty years on the page, twice (2026-12-25, FINDINGS_TWENTY_YEARS.md)

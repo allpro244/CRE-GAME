@@ -11,7 +11,10 @@ import { loadCity, appWhere } from "./city.mjs";
 const SEEDS = (process.env.SEEDS ?? "4242,12007,31337").split(",").map(Number), say = process.argv.includes("--say");
 const mid = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
 /** src/ui/deedMarks.ts multipleSoldAt */
-const multipleSoldAt = (r, cash) => (r.cashBack + Math.max(0, cash)) / Math.max(1, r.equityIn + Math.max(0, -cash));
+const multipleSoldAt = (r, cash) => {
+  const last = r.monthNet + cash, put = r.equityIn - Math.max(0, -r.monthNet) + Math.max(0, -last);
+  return (r.cashBack - Math.max(0, r.monthNet) + Math.max(0, last)) / Math.max(1, put);
+};
 
 async function runSeed(seed) {
   const E = await rsEngine(), city = loadCity(), { parcels, adjacency } = city, bbls = Object.keys(parcels), out = [];
@@ -72,8 +75,8 @@ else {
   })))).flat();
   if (say) for (const r of out) console.log(JSON.stringify(r));
   const sold = out.filter((r) => r.sold?.mult && r.page && Math.abs(r.sold.px - r.page.px) < 1), bids = out.filter((r) => r.best > 0);
-  // (they agree but for a cost the month of the sale brings after the page is read)
-  for (const r of sold) assert.ok(Math.abs(r.page.mult - r.sold.mult) < 0.01, `${r.bbl} seed ${r.seed}: page ${r.page.mult.toFixed(3)}x, record ${r.sold.mult.toFixed(3)}x`);
+  // (one figure, to the dollar the record rounds to)
+  for (const r of sold) assert.ok(Math.abs(r.page.mult - r.sold.mult) < 0.001, `${r.bbl} seed ${r.seed}: page ${r.page.mult.toFixed(3)}x, record ${r.sold.mult.toFixed(3)}x`);
   assert.ok(sold.length >= 5 && bids.length >= 12, JSON.stringify({ sold: sold.length, bids: bids.length }));
   const miss = mid(bids.map((r) => Math.abs(Math.min(r.v, r.est) - r.best) / r.v));
   assert.ok(miss < 0.15, `the middle estimate misses the best bid by ${(100 * miss).toFixed(0)}% of the appraisal`);

@@ -18,6 +18,7 @@ pub mod buy;
 pub mod buybox;
 pub mod buying;
 pub mod city;
+pub mod closingcheck;
 pub mod comps;
 pub mod creation;
 pub mod credit;
@@ -185,6 +186,7 @@ const RUNS: &[Run] = &[
     buybox::run,
     buying::run,
     city::run,
+    closingcheck::run,
     comps::run,
     creation::run,
     credit::run,

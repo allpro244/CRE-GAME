@@ -56,6 +56,20 @@ is good at, and whose money it runs), not different formulas, styles or feuds.
   Source for how long firms last: BLS, 34.7% of establishments opened in 2013 were still open in 2023.
 - A fund started by people leaving a firm, and a fund that buys in a crash, start as they did.
 
+**Measured** (the build after #2062, each town with and without it, 25 years; "luck" is how often chance alone would give a change this large):
+
+| A year | 20 small towns | The same maps, other luck | 3 Great City maps |
+|---|---|---|---|
+| Firms that fail | 4.5 to 3.2 (0%) | 4.4 to 3.3 (0%) | 10.2 to 8.9 (25%) |
+| Firms founded | 4.8 to 3.5 (0%) | 4.6 to 3.5 (0%) | 8.8 to 7.4 (25%) |
+| Buildings sold | 37.2 to 38.5 (10%) | 36.8 to 38.3 (5%) | 506 to 483 (50%) |
+| Forced sales | 7.4 to 7.5 (74%) | 7.4 to 7.5 (81%) | 16.7 to 15.7 (100%) |
+| Late loans | 0.44 to 0.42 (84%) | 0.41 to 0.39 (58%) | 0.72 to 0.53 (25%) |
+| Price a foot | $260 to $262 (72%) | $250 to $255 (34%) | $461 to $453 (75%) |
+| Largest firm's share, % | 22.9 to 21.7 (28%) | 22.3 to 20.3 (1%) | 8.1 to 9.2 (75%) |
+
+Rents, building and vacancy hardly move. With three maps 25% is the lowest "luck" can read, so the city column alone proves little.
+
 **Still wrong.**
 - No firm founded in play reaches the top five by year 25 or year 50.
 - A small builder pays a whole development manager for one small job, about $200K a year with its office in 2023 money. Real ones do the work themselves or hire it by the job. Most still close within ten years.

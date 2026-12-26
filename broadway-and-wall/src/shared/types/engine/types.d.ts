@@ -3719,6 +3719,8 @@ export interface Econ {
     riskAsk?: number;
     /** What company bonds have asked over the ten-year, a ten-year average, in points (the same place). */
     bondsUsual?: number;
+    /** what owners who need not sell go by, class by class: the market of the past year */
+    ownersBy?: Record<string, number>;
     employIdx: number;
     stock: Record<BuiltClass, number>;
     baseStock?: Record<BuiltClass, number>;

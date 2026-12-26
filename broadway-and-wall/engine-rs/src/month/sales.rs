@@ -627,9 +627,13 @@ pub fn withdraw_offers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let sale = s.holdings.get(bbl).unwrap().sale.clone().unwrap();
         if let Some(o) = sale.offer.as_ref().filter(|o| o.contract != Some(true) && o.pkg != Some(true)) {
             let who = o.from.as_deref().unwrap_or("The buyer");
-            let Some(why) = stops_buyer(s, p, &rec, o.firmId.as_deref(), o.from.as_deref(), o.price.0) else { continue };
+            let Some(mut why) = stops_buyer(s, p, &rec, o.firmId.as_deref(), o.from.as_deref(), o.price.0, false) else { continue };
             if why == super::closing::Block::Price {
-                match answer_to_yes(s, p, bbl, o.firmId.as_deref(), o.price.0) {
+                // (the price is asked about before the lender's fee, so at the number it would sign for the money is asked about again)
+                let answer = answer_to_yes(s, p, bbl, o.firmId.as_deref(), o.price.0);
+                let signs_at = match answer { Answered::Signs => Some(o.price.0), Answered::Cuts(walk) => Some(walk), Answered::Walks { .. } => None };
+                let short = signs_at.and_then(|px| stops_buyer(s, p, &rec, o.firmId.as_deref(), o.from.as_deref(), px, true));
+                if let Some(w) = short { why = w; } else { match answer {
                     Answered::Signs => continue,
                     Answered::Cuts(walk) => {
                         sale_mut(s, bbl).offer.as_mut().unwrap().price = JsNum(walk);
@@ -637,7 +641,7 @@ pub fn withdraw_offers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                         continue;
                     }
                     Answered::Walks { .. } => {}
-                }
+                } }
             }
             let unsol = sale.unsolicited == Some(true);
             if unsol { s.holdings.get_mut(bbl).unwrap().sale = None; } else { sale_mut(s, bbl).offer = None; }
@@ -648,7 +652,7 @@ pub fn withdraw_offers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let mut said: Vec<String> = Vec::new();
         for b in bids.iter_mut().filter(|b| b.dropped != Some(true)) {
             // (one whose price alone has moved comes back with less when you take it, as before: answer_to_yes)
-            let Some(why) = stops_buyer(s, p, &rec, b.firmId.as_deref(), Some(b.name.as_str()), b.price.0).filter(|w| *w != super::closing::Block::Price) else { continue };
+            let Some(why) = stops_buyer(s, p, &rec, b.firmId.as_deref(), Some(b.name.as_str()), b.price.0, false).filter(|w| *w != super::closing::Block::Price) else { continue };
             b.dropped = Some(true);
             b.note = format!("Withdrew: {}.", why.words());
             said.push(format!("{} withdrew: {}", b.name, why.words()));
@@ -661,11 +665,11 @@ pub fn withdraw_offers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         if live == 0 { no_bids_left(s, bbl); }
     }
 }
-/// What stops the buyer behind an offer closing on it today.
-fn stops_buyer(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, firm: Option<&str>, from: Option<&str>, price: f64) -> Option<super::closing::Block> {
+/// What stops the buyer behind an offer closing on it today; of its money and standing alone where the price is agreed (`bound`).
+fn stops_buyer(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, firm: Option<&str>, from: Option<&str>, price: f64, bound: bool) -> Option<super::closing::Block> {
     let Some(ri) = street_buyer_of(s, firm, from) else { return Some(super::closing::Block::Closed) };
     let noted = s.monthReserve.take();
-    let stop = super::dealview::as_outsider(|| super::closing::sale_block(s, p, ri, rec, price, false));
+    let stop = super::dealview::as_outsider(|| super::closing::sale_block(s, p, ri, rec, price, bound));
     s.monthReserve = noted;
     stop
 }

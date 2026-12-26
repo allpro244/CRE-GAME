@@ -112,6 +112,13 @@ pub(super) fn ensure_firm_in(s: &mut GameState, t: &mut Tenant, ind: Option<&sup
     if t.staffSign.is_none() { t.staffSign = Some(t.staff.unwrap_or(JsNum(1.0))); }
     if t.hcRef.is_none() { let l = lvl_now(&mut s.econ, use_of(t)); t.hcRef = Some(JsNum(t.sf.0 / l)); }
 }
+/// A firm's own things, onto the lease it signs: its number, its books, its staff and its trade
+pub(super) fn carry_firm(lease: &mut Tenant, firm: &Tenant) {
+    lease.fid = firm.fid; lease.quality = firm.quality; lease.rentBud = firm.rentBud; lease.staff = firm.staff; lease.empRef = firm.empRef; lease.fin = firm.fin.clone();
+    if firm.ind.is_some() { lease.ind = firm.ind; }
+    if firm.empInd.is_some() { lease.empInd = firm.empInd; }
+    lease.staffSign = Some(firm.staff.unwrap_or(JsNum(1.0)));
+}
 pub(crate) fn firm_hc(t: &Tenant) -> f64 { ord(t.hcRef, t.sf.0) * ord(t.staff, 1.0) / max(0.2, ord(t.staffSign, 1.0)) }
 /// The feet a tenant of the player's needs now: a street firm's own sum (`firm_need_now`), read without writing on the
 /// firm. One whose heads were never written down needs the suite it signed for, moved by its staff since.

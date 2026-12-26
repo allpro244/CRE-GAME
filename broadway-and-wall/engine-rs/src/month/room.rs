@@ -685,7 +685,8 @@ fn median_of(mut a: Vec<f64>) -> f64 {
     super::appr::js_sort_numbers(&mut a);
     (a[(a.len() - 1) >> 1] + a[a.len() >> 1]) / 2.0
 }
-/// Jobs one development manager runs at once: the middle of the 2 to 4 practitioners quote (devTeam.ts).
+/// Jobs one development manager runs at once [S~: practitioners quote 2 to 4 for each, from the plans to the opening (ULI and
+/// NAIOP job descriptions and staffing guides); D: the middle of that].
 pub const PROJECTS_PER_PM: f64 = 3.0;
 /// devTeam.ts devTeamOf's team: its managers, places, looks a month, pace (months) and cheque.
 pub struct SizedTeam { pub p: f64, pub slots: f64, pub l: f64, pub d: f64, pub e: f64 }

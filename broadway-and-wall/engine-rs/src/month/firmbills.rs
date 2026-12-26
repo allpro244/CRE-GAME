@@ -113,10 +113,11 @@ pub fn office_cost_monthly(s: &GameState, r: &Rival, aum: f64) -> f64 {
 fn jobs_under_way(s: &GameState, r: &Rival) -> f64 { super::room::jobs_of(s, &r.id).iter().filter(|j| j.orphaned != Some(true)).count() as f64 }
 /// The development managers on a firm's payroll. A FIRM HIRES FOR THE JOBS IT HAS, as yours does (monthclose.rs). It paid for
 /// the team its money and its sites could keep busy, and never less than one manager, with nothing under way: a new builder
-/// spent a tenth of its opening money a year on somebody with nothing to run. Four in five US home builders and trade
-/// contractors have nobody on the payroll [S: NAHB, "Most Home Builders are Small Businesses", 2021]; until ground breaks the
-/// owner does the work, and is paid in the office (firm_overhead_annual). How many jobs it can take on is still room.rs dev_team_of's.
-/// https://www.nahb.org/blog/2021/07/Most-Home-Builders-are-Small-Businesses
+/// spent a tenth of its opening money a year on somebody with nothing to run. Nearly 80% of US home builders and trade
+/// contractors are self-employed [S: NAHB, "Most Home Builders are Small Businesses", August 2025, on 2022 data]; NAHB's own
+/// members are larger, 3% with no payroll. Until ground breaks the owner does the work, and is paid in the office
+/// (firm_overhead_annual). How many jobs it can take on is still room.rs dev_team_of's.
+/// https://eyeonhousing.org/2025/08/most-home-builders-are-small-businesses/
 pub fn managers(s: &GameState, r: &Rival) -> f64 { if r.devTeam.is_none() { 0.0 } else { managers_for(jobs_under_way(s, r)) } }
 /// The development managers `jobs` under way take, whoever runs them.
 pub fn managers_for(jobs: f64) -> f64 { (jobs / super::room::PROJECTS_PER_PM).ceil() }

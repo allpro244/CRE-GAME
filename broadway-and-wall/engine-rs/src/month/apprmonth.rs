@@ -181,7 +181,12 @@ pub(super) fn meet_own_sale(s: &mut GameState, c: &crate::state::types::Comp2) {
     let cpi = s.econ.cpi.map_or(1.0, |v| v.0);
     let Some(k) = s.landKept.as_mut().and_then(|m| m.get_mut(&c.bbl)) else { return };
     let Some(sold) = own_sale(c, k.1.0, cpi).filter(|_| k.0.0 > 0.0) else { return };
-    k.0 = JsNum(prec(k.0.0 * fmath::pow(sold / k.0.0, OWN_SALE), 6));
+    let was = k.0.0;
+    k.0 = JsNum(prec(was * fmath::pow(sold / was, OWN_SALE), 6));
+    let moved = fmath::log(k.0.0 / was);
+    // the town's index is its lots' own moves averaged (land_price_index), and the month's reading starts from here
+    let n = s.landKept.as_ref().map_or(0, |m| m.len()) as f64;
+    if index_is_prices(&s.econ) && n > 0.0 { s.econ.landIdx = JsNum(s.econ.landIdx.0 * fmath::exp(moved / n)); }
 }
 
 /// HOW FAST A LOT'S PRICE FOLLOWS THE EVIDENCE: half of a change in a year, the same memory the town's comps have

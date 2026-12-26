@@ -184,7 +184,7 @@ fn term_and_reversion_parts(e: &Econ, rec: &ParcelRecord, h: &HoldView, month: O
 
 /// leaseUpMark: a new building's as-is mark while it lets, and its weight.
 #[allow(clippy::too_many_arguments)]
-fn lease_up_mark(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64, cap: f64, contract_noi: f64, stab_noi: f64) -> Option<(f64, f64)> {
+fn lease_up_mark(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64, cap: f64, contract_noi: f64, stab_noi: f64) -> Option<(f64, f64)> {
     if !truthy(rec.bldgArea.0) { return None; }
     let delivered = h.delivered_m?;
     let since = month - delivered;
@@ -213,7 +213,7 @@ fn lease_up_mark(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h: &HoldView, month:
     }
     let filled = term_and_reversion(e, rec, &filled_h, Some(month), stab_noi / y_filled, filled_noi, cap, y_filled);
     let forgone = gap_noi * value::waited_years(to_let_months(rec, e, h) / 12.0, y_filled);
-    let mark = value::lease_up_mark_at_full(lp, rec, e, h.condition, since, let_share, cap, Some(filled), h.cond_idx, Some(forgone))?;
+    let mark = value::lease_up_mark_at_full(rec, e, h.condition, since, let_share, cap, Some(filled), h.cond_idx, Some(forgone))?;
     Some((mark, weight))
 }
 /// The gap let at market for the filled read: a lease of `sf` at `rent`, nothing else on it.
@@ -353,7 +353,7 @@ fn parts_as(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h: &HoldView, month: Opti
     let stabilised = stab_noi / y_all;
     let tr = term_and_reversion_parts(e, rec, h, month, stabilised, contract_noi, cap, y_all);
     let blended = tr.value;
-    let as_is = month.and_then(|m| lease_up_mark(lp, rec, e, h, m, cap, contract_noi, stab_noi));
+    let as_is = month.and_then(|m| lease_up_mark(rec, e, h, m, cap, contract_noi, stab_noi));
     let first_up = match as_is { Some((mark, wt)) => blended + wt * max(0.0, mark - blended), None => blended };
     let marked = first_up * (1.0 - unlet);
     // Never add the rent roll to the capitalized value, or treat this

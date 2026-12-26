@@ -294,8 +294,8 @@ export interface LoanDue {
     overLimit?: { jumpBp: number; limitBp: number };
     /** more is owed on the building than it is worth, so no payment is made for you when it falls due */
     overWorth?: { owed: number; worth: number };
-    /** null: nobody would lend on it today. `short`: what your cash and credit line must find where the new loan is under what is owed; `feePaid`: whether they can */
-    renew?: { lender: string; ratePct: number; floating: boolean; termM: number; most: number; fee: number; covers: boolean; feePaid: boolean; short: number } | null;
+    /** null: nobody would lend on it today. `short`: what your cash and credit line must find where the new loan is under what is owed; `feePaid`: whether they can; `cashOut`: what the least this lender lends is over what is owed */
+    renew?: { lender: string; ratePct: number; floating: boolean; termM: number; most: number; fee: number; covers: boolean; feePaid: boolean; short: number; cashOut?: number } | null;
     /** a mezzanine loan is never renewed: whether your cash and credit line could repay it today */
     mezzPaid?: boolean;
 }

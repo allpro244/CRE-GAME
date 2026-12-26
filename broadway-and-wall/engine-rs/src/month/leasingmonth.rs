@@ -529,8 +529,9 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             let yrs_in = ((q - t.startM.0) / 12.0).floor();
             let tenure = if yrs_in >= 8.0 { format!(", {} years in the building,", number_to_string(yrs_in)) } else { String::new() };
             let left_txt = if left_m / 12.0 > 1.0 { format!("{} years", to_fixed(left_m / 12.0, 1)) } else { format!("{} month{}", number_to_string(left_m), if left_m == 1.0 { "" } else { "s" }) };
-            let dark_text = format!("{}{} filed for bankruptcy and went dark at {}. {}k sf vacant, {} left on the lease. Deposit kept: ${}K.",
-                t.name, tenure, rec.address, to_fixed(t.sf.0 / 1000.0, 1), left_txt, to_fixed(kept / 1000.0, 0));
+            // (the alert's own title names the tenant and the building)
+            let empties = format!("{}k sf vacant, {} left on the lease. Deposit kept: ${}K.", to_fixed(t.sf.0 / 1000.0, 1), left_txt, to_fixed(kept / 1000.0, 0));
+            let dark_text = format!("{}{} filed for bankruptcy and went dark at {}. {empties}", t.name, tenure, rec.address);
             let rent_yr = t.rentPsf.0 * t.sf.0;
             let e = ev("tenant.dark", WhyEventA::Tenant, Some(&t.name), &rec.bbl, &[("sf", t.sf.0), ("rentYr", round(rent_yr)), ("monthsLeft", left_m)],
                 format!("{} went dark · {}k sf · rent roll −${}k/yr", t.name, to_fixed(t.sf.0 / 1000.0, 1), number_to_string(round(rent_yr / 1000.0))));
@@ -541,7 +542,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             if rent_yr >= MAJOR_TENANT * book_rent {
                 let detail = format!("${}K a year of rent gone · {}% of the building · {}% of your rent roll.", number_to_string(round(rent_yr / 1000.0)),
                     number_to_string(round((t.sf.0 / rsf) * 100.0)), number_to_string(round((rent_yr / max(1.0, book_rent)) * 100.0)));
-                raise_alert(s, &rec.bbl, dark_why, format!("{} went dark at {}", t.name, rec.address), dark_text, detail);
+                raise_alert(s, &rec.bbl, dark_why, format!("{} went dark at {}", t.name, rec.address), format!("It filed for bankruptcy{}. {empties}", if yrs_in >= 8.0 { format!(" after {} years in the building", number_to_string(yrs_in)) } else { String::new() }), detail);
             } else {
                 small.push(SmallFailure { name: t.name.clone(), address: rec.address.clone(), rent_yr, kept, text: dark_text, why: dark_why });
             }

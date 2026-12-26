@@ -77,8 +77,9 @@ fn loans_due(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, within: f
                 let covers = lad.principal >= bal;
                 // (what your cash and credit line must find: the fee, and what the new loan leaves of the old one)
                 let wire = if covers { lad.fee } else { bal + lad.fee - lad.principal };
-                let pays = lad.principal >= bal + lad.fee || credit::fundable_on(s, &mut dv, p, &mut snap, true, &h.bbl) >= wire;
+                let pays = lad.principal >= bal + lad.fee || lad.write >= bal + lad.fee || credit::fundable_on(s, &mut dv, p, &mut snap, true, &h.bbl) >= wire;
                 o["renew"] = if lad.principal > 0.0 { renewal(lad.product.lender, (lad.rate_pct, lad.product.floating, lad.product.term_m), lad.principal, lad.fee, covers, pays, if covers { 0.0 } else { wire }) } else { Value::Null };
+                if lad.write > bal { o["renew"]["cashOut"] = n(lad.write - bal); }
                 // (a rate over the limit you set is left to you: it does not renew by itself)
                 if let Some((jump, limit)) = balloon::over_roll_limit(s, &l, &lad) { o["overLimit"] = json!({ "jumpBp": n(jump), "limitBp": n(limit) }); }
                 if !covers { if let Some((owed, worth)) = playerloans::over_worth(s, &mut dv, &rec, &h) { o["overWorth"] = json!({ "owed": n(owed), "worth": n(worth) }); } }

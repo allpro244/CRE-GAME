@@ -677,11 +677,18 @@ pub fn interim_value_psf(r: &Rec, m: &Market) -> f64 {
     c / (cap + idle_land_carry_rate(m))
 }
 
+/// The location premium on a use's yield, read across the bands around the address's score (month/dealview.rs loc_risk_premium).
 pub(super) fn loc_risk_prem(m: &Market, l: Loc, k: usize) -> f64 {
     let t = match m.locRisk.as_ref().and_then(|d| d.get(k)) { Some(t) => t, None => return 0.0 };
+    let Some(bk) = m.bands.as_ref().and_then(|d| d.get(k)) else { return 0.0 };
     let w = SCORE_LOC_WEIGHT[k];
-    let bi = max(0.0, min((N_BANDS - 1) as f64, ((w * loc_score_of(l, k) + (1.0 - w) * 50.0) / 10.0).floor()));
-    t.prem.get(bi as usize).copied().unwrap_or(0.0)
+    let score = w * loc_score_of(l, k) + (1.0 - w) * 50.0;
+    if crate::probe('a') { let bi = max(0.0, min((N_BANDS - 1) as f64, (score / 10.0).floor())); return t.prem.get(bi as usize).copied().unwrap_or(0.0); }
+    if score.is_nan() { return 0.0; }
+    let near = band_kernel(score);
+    let (mut on, mut prem) = (0.0, 0.0);
+    for b in 0..N_BANDS { if bk.stock[b] > 0.0 { on += near[b]; prem += near[b] * t.prem.get(b).copied().unwrap_or(0.0); } }
+    if on > 0.0 { prem / on } else { 0.0 }
 }
 
 /// capRateFor's fit (value.ts): what a building's place, condition and spec do to its class's cap rate.

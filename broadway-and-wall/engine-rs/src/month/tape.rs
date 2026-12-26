@@ -119,7 +119,7 @@ pub fn raw_market_appraisal_as(s: &GameState, lp: &LandPx, rec: &ParcelRecord, b
     let cond = d.as_ref().and_then(|d| d.cond).or(grade).unwrap_or_else(|| holding::initial_condition(rec));
     let idx = d.as_ref().and_then(|d| d.cond_idx).unwrap_or_else(|| holding::cond_idx_for_grade(s, rec, d.as_ref().and_then(|d| d.cond).or(grade)));
     match &d {
-        None => value::asset_value(lp, rec, &s.econ, cond, Some(idx)),
+        None => super::orphans::with_frame(s, lp, rec, value::asset_value(lp, rec, &s.econ, cond, Some(idx))),
         Some(d) => {
             let mut v = holding::as_if_owned(s, bbl, 0.0, d, rec);
             v.cost_basis = 0.0;

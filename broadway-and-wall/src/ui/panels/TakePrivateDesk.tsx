@@ -95,7 +95,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
               <tr><td><Gloss term="NOI">NOI</Gloss></td><td className="n">{usd(q.noi)}{q.gross > 0 ? `, ${((q.noi / q.gross) * 100).toFixed(1)}% cap` : ""}</td></tr>
               <tr><td>Debt, repaid at closing</td><td className="n">{usd(q.debt)}</td></tr>
               <tr><td>Cash, transfers to you</td><td className={"n" + (q.cash < 0 ? " neg" : "")}>{usd(q.cash)}</td></tr>
-              <tr className="on"><td>Net worth</td><td className={"n" + (q.nav <= 0 ? " neg" : "")}>{usd(q.nav)}</td></tr>
+              <tr className="on"><td>Net worth at today's appraisals</td><td className={"n" + (q.nav <= 0 ? " neg" : "")}>{usd(q.nav)}</td></tr>
               {q.keep > q.nav && <tr><td>Hold value to the firm</td><td className="n">{usd(q.keep)}</td></tr>}
               <tr className="on"><td>Asking price{q.keep > q.nav ? ", at hold value" : ", at net worth"}</td><td className="n">{usd(q.ask)}</td></tr>
               <tr><td>Premium over value less debt</td><td className="n">{overWord(q.premium)}</td></tr>

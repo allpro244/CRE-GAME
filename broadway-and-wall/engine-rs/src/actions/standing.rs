@@ -101,7 +101,7 @@ pub fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
                 "perOwn": if per > 0.0 { fixed(per * scale_mult(s), 2) } else { 0.0 },
                 "hurdles": T::get(T::BAND_HURDLES, band).unwrap(), "promotes": T::get(T::BAND_PROMOTES, band).unwrap(),
                 "devFee": T::get(T::BAND_DEV_FEE, band).unwrap(), "amFee": T::get(T::BAND_AM_FEE, band).unwrap(),
-                "investor": T::get(T::BAND_INVESTOR, band).unwrap(), "guarantee": T::get(T::BAND_GUARANTEE, band).unwrap(), "band": band,
+                "investor": T::get(T::BAND_INVESTOR, band).unwrap(), "guarantee": T::get(T::BAND_GUARANTEE, band).unwrap(), "band": band, "reach": scale_mult(s),
             })
         }
         "rankStreet" => reputation::rank_street_view(s),

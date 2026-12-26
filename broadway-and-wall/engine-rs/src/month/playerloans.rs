@@ -528,13 +528,21 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         if let Some((owed, worth)) = over_worth(s, dv, rec, &h) { return Some(Left::OverWorth { owed, worth }); }
     }
     // (what the new loan is written at, what the player pays today)
-    let plan = if covers && (have >= costs || lad.principal >= bal + costs) { Some((bal, costs)) }
+    let out = max(0.0, lad.write - bal);
+    let plan = if covers && (have + out >= costs || lad.principal >= bal + costs) { Some((lad.write, costs)) }
         else if !covers && lad.principal > costs && have >= bal + costs - lad.principal { Some((lad.principal, bal + costs - lad.principal)) }
         else { None };
     if let Some((write, due)) = plan {
         let (cond, klass) = (h.condition.as_str(), lad.coll.quote_class.clone());
         let (c, owed) = (&lad.coll, owed_on(&h));
         if let Some(mut fresh) = balloon::originate(s, &lad.product, c.value, c.noi, c.hair, Some(cond), Some(&klass), c.stab, Some(lad.guarantor), rec.buildSpec.map(|v| v.0), None, owed.as_ref().map(|o| (o.0.as_str(), o.1))) {
+            if out > 0.0 {
+                s.cash = JsNum(s.cash.0 + out);
+                log_principal(s, out, bbl);
+                let part = round(out * super::sale::partner_share(s, &h));
+                if part > 0.0 { s.cash = JsNum(s.cash.0 - part); fund::log_books_deed(s, "lpDistributed", part, bbl, false); }
+                cr::loc_memo_clear();
+            }
             let paid = cr::pay_on(s, dv, p, snap, due, true, bbl);
             let costs_paid = min(costs, paid);
             if costs_paid > 0.0 { fund::log_books_deed(s, "debtSvc", costs_paid, bbl, false); }
@@ -551,8 +559,9 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
             let (rate, pmt) = (fresh.ratePct.0, fresh.monthlyPmt.0);
             s.holdings.get_mut(bbl).unwrap().loan = Nullable::Val(fresh);
             news(s, if covers { NewsItemKind::Deal } else { NewsItemKind::Warn }, if covers {
-                format!("Loan renewed · {addr} · {} · {} at {}%, {} yr, ${}/mo, {} fee{extra_words}. No cash out.",
-                    lad.product.lender, money(write), fx(rate, 2), ns(round(lad.product.term_m / 12.0)), crate::fmt::to_locale_string(pmt), money(lad.fee))
+                format!("Loan renewed · {addr} · {} · {} at {}%, {} yr, ${}/mo, {} fee{extra_words}. {}.",
+                    lad.product.lender, money(write), fx(rate, 2), ns(round(lad.product.term_m / 12.0)), crate::fmt::to_locale_string(pmt), money(lad.fee),
+                    if out > 0.0 { format!("It writes no smaller loan, so {} over the {} owed is cash to you", money(out), money(bal)) } else { "No cash out".to_string() })
             } else {
                 format!("Loan due at {addr}: {} refinanced {} of the {} owed at {}%. You paid the remaining {} and a {} fee{extra_words}.",
                     lad.product.lender, money(write), money(bal), fx(rate, 2), money(bal - write), money(lad.fee))

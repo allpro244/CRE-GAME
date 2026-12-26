@@ -202,14 +202,24 @@ pub fn caught_up_idx(rec: &ParcelRecord, cond_idx: f64, month: f64, parts: Optio
     match parts { Some(p) => super::parts::parts_mean(&p.map(|x| max(x, to))), None => max(cond_idx, to) }
 }
 
-/// locRiskPremium: the address's band's premium and its growth against the class.
+/// locRiskPremium: what an address's place adds to its yield, and its growth against the class. Read across the bands around its
+/// score, as its rent and its vacancy are (rent::band_kernel), over the bands the class has space in. It was the one band the score
+/// fell in, so an office whose address went from 69 to 70 went from a 3.5% yield to a 9.3% one, and lost half its value, in a month.
 pub fn loc_risk_premium(e: &Econ, rec: &ParcelRecord, k: &str) -> (f64, f64) {
     let Some(t) = e.locRisk.as_ref().and_then(|m| m.get(k)) else { return (0.0, 0.0) };
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return (0.0, 0.0); }
+    let Some(bk) = e.bands.as_ref().and_then(|b| b.get(k)) else { return (0.0, 0.0) };
     let w = T::get(T::SCORE_LOC_WEIGHT, k).unwrap_or(0.5);
-    let b = max(0.0, min(T::N_BANDS - 1.0, ((w * rent::loc_score_of(rec, k) + (1.0 - w) * 50.0) / 10.0).floor()));
-    if b.is_nan() { return (0.0, 0.0); }
-    (t.prem.get(b as usize).map_or(0.0, |x| x.0), t.g.get(b as usize).map_or(0.0, |x| x.0))
+    let score = w * rent::loc_score_of(rec, k) + (1.0 - w) * 50.0;
+    if crate::probe('a') { let b = max(0.0, min(T::N_BANDS - 1.0, (score / 10.0).floor())); if b.is_nan() { return (0.0, 0.0); } return (t.prem.get(b as usize).map_or(0.0, |x| x.0), t.g.get(b as usize).map_or(0.0, |x| x.0)); }
+    if score.is_nan() { return (0.0, 0.0); }
+    let near = rent::band_kernel(score);
+    let (mut on, mut prem, mut g) = (0.0, 0.0, 0.0);
+    for (b, n) in near.iter().enumerate() {
+        if !(bk.stock.get(b).is_some_and(|x| x.0 > 0.0)) { continue; }
+        on += n; prem += n * t.prem.get(b).map_or(0.0, |x| x.0); g += n * t.g.get(b).map_or(0.0, |x| x.0);
+    }
+    if on > 0.0 { (prem / on, g / on) } else { (0.0, 0.0) }
 }
 
 /// debt.ts streetRateAt: a sheet's coupon to a street borrower at `ltv` of the basis.

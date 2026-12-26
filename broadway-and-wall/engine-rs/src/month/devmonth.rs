@@ -542,7 +542,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
     }
     let due = if s.holdings.get(&bbl).and_then(|h| h.loan.val()).is_some_and(|l| l.balance.0 > 0.0) { format!("The loan matures {}. Lease up and refinance before then.", super::econ::month_label(month + MINI_PERM_TERM_M)) }
         else { "No loan on the building.".to_string() };
-    let body = format!("{}k sf of {}, {}, ${}M in total{}. {due}", fx(d.sf.0 / 1000.0, 0), match d.r#use.as_str() { "mixed" => "mixed use", "industrial" => "industrial space", k => super::playerquote::kind_word(k) },
+    let body = format!("{} gross sf of {}, {}, ${}M in total{}. {due}", crate::fmt::to_locale_string(round(d.sf.0)), match d.r#use.as_str() { "mixed" => "mixed use", "industrial" => "industrial space", k => super::playerquote::kind_word(k) },
         if d.events.0 == 0.0 { "on time".to_string() } else { format!("after {} setback{}", crate::fmt::number_to_string(d.events.0), if d.events.0 > 1.0 { "s" } else { "" }) },
         fx(d.costTotal.0 / 1e6, 1), if saved > 0.0 { format!(", with {} of contingency returned", money(saved)) } else { String::new() });
     let title = format!("{address} is complete");

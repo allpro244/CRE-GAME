@@ -2609,6 +2609,9 @@ export interface Econ {
             cMood?: number;
             wr?: number;
             q?: number;
+            /** the dollar as exports and imports have answered it so far */
+            qx?: number;
+            qm?: number;
             unmet?: number;
         };
         /** national inflation, annualised */

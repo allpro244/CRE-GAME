@@ -770,6 +770,7 @@ pub(super) fn going_rate_on(s: &GameState, shelf: &Shelf, ltv: f64) -> f64 {
 // ── the contest (debt.ts matchedRate, noteShutOut, noteCompetition) ─────
 
 /// One desk's offer in a contest: its quote, what it costs this borrower besides the coupon and, where asked, its room.
+#[derive(Clone, Debug)]
 pub struct Contest { pub lender: &'static str, pub product: &'static str, pub rate_pct: f64, pub principal: f64, pub room: Option<f64>, pub over: f64 }
 impl Contest {
     /// what the borrower pays a year over the benchmark, all in

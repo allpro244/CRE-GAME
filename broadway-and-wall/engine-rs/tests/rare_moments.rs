@@ -117,6 +117,11 @@ fn a_line_that_pays_the_bills_is_said() {
     });
     let on = row("cash-line").expect("the line pays the bills and nothing says so");
     assert!(on.label.contains("$31K/mo"), "{}", on.label);
+    // a quiet month's $167 against a line of millions is no "610 years" (FINDINGS_NEWCOMER.md)
+    look(|s| for b in s.booksMonthly.as_mut().unwrap() { b.noi = JsNum(35_000.0 + 5_000.0 + 1_000.0 - 167.0); });
+    let small = row("cash-line").unwrap().label;
+    assert!(small.ends_with("left on it, drawn at $167/mo"), "{small}");
+    look(|s| for b in s.booksMonthly.as_mut().unwrap() { b.noi = JsNum(10_000.0); });
     // (the line's room is worked out on the buildings: with it nearly full the row stops the clock)
     let left = look(|s| { let mut c = s.clone(); lots::with_parcels(|p| { let mut dv = engine_rs::month::streetmonth::DeskViews::new(p); let mut sn = lots::TownSnap::new(&c, p); engine_rs::month::credit::loc_available(&mut c, &mut dv, p, &mut sn) }) });
     assert_eq!(on.critical, if left <= 31_000.0 * 13.0 { Some(true) } else { None }, "{left} left");

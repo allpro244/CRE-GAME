@@ -1,4 +1,5 @@
 import { fileDue } from "@/ui/loanCharges";
+import { useClosingCheck } from "@/ui/closingCheck";
 import { OwnerMark, fundName, purseWords } from "@/ui/kit/Owner";
 import { useEffect, useRef, useState, Fragment, type ReactNode } from "react";
 import { consentFor } from "@/iface/gen/vehicles";
@@ -348,6 +349,7 @@ export function DebtPage() {
   // the engine keeps two buildings behind a facility with a balance
   const lastTwo = !!fac && fac.balance > 0 && fac.bbls.length <= FACILITY_MIN_ASSETS;
   const twoWhy = `Min ${FACILITY_MIN_ASSETS} buildings. Repay in full to release these.`;
+  const { err: poolNo } = useClosingCheck(game, parcels, "openFacility", qt?.available && pool.length >= FACILITY_MIN_ASSETS ? [pool, qt.productId, lev] : null);
   const toYou = qt ? Math.floor(qt.base * lev) - qt.payoff - qt.penalties - Math.round(Math.floor(qt.base * lev) * (0.01 + qt.points)) : 0;
 
   const purse = fac || building ? spendable(game, parcels).total : 0;
@@ -932,12 +934,13 @@ export function DebtPage() {
                 hint={drawHint(qt, Math.floor(qt.base * lev))}
               />
               <div className="btn-row">
-                <button className="btn btn-buy" disabled={!qt.available || pool.length < FACILITY_MIN_ASSETS || -toYou > purse}
+                <button className="btn btn-buy" disabled={!qt.available || pool.length < FACILITY_MIN_ASSETS || -toYou > purse || !!poolNo}
                   onClick={() => { useStore.getState().openFacility(pool, qt.productId, lev); setBuilding(false); }}>
                   {fac ? "Refinance" : "Borrow"} {usd(Math.floor(qt.base * lev))}
                 </button>
                 <button className="btn" onClick={() => setBuilding(false)}>Cancel</button>
                 {needs(-toYou)}
+                {!(-toYou > purse) && poolNo && <span className="neg">{poolNo}</span>}
               </div>
             </>
           )}

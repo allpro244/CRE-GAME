@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "cc28c39be83fa97d",
+  "fnv": "c5ba5d7e1a4c722c",
   "month": 1,
   "cash": 2505701,
-  "why": "#2060: buyers count on new building to hold rents, and only on inflation that will last"
+  "why": "#2062: a firm pays what its loan lets it, and owners ask for no work they never do"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "275066048893e87b",
+  "fnv": "cca7806e7dbd0677",
   "month": 13,
   "cash": 1856760.0235704125,
-  "why": "#2060: buyers count on new building to hold rents, and only on inflation that will last"
+  "why": "#2062: a firm pays what its loan lets it, and owners ask for no work they never do"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "a30b6d3b3d3849c1",
+  "fnv": "96bc8e8baf6125c0",
   "month": 61,
   "cash": 1978057.7865096012,
-  "why": "#2060: buyers count on new building to hold rents, and only on inflation that will last"
+  "why": "#2062: a firm pays what its loan lets it, and owners ask for no work they never do"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "745e384109c5e16b",
+  "fnv": "fb908f7837a08012",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2060: buyers count on new building to hold rents, and only on inflation that will last"
+  "why": "#2062: a firm pays what its loan lets it, and owners ask for no work they never do"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "5601dd4b94f48bc5",
+  "fnv": "d85053aff756c35b",
   "month": 240,
   "cash": 137928.30517757565,
-  "why": "#2060: buyers count on new building to hold rents, and only on inflation that will last"
+  "why": "#2062: a firm pays what its loan lets it, and owners ask for no work they never do"
  }
 }

@@ -850,7 +850,7 @@ pub fn holder_keep_plan(s: &GameState, h: &Holder, rec: &ParcelRecord, view: &su
 fn holder_works(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, h: &Holder, rec: &ParcelRecord, bbl: &str, value: f64) {
     if s.deedWorks.as_ref().is_some_and(|w| w.get(bbl).is_some()) { return; }
     let g = super::flats::grade_of(s, rec);
-    if g != "worn" && g != "obsolete" { return; }
+    if !super::holderfloor::does_works(s, h, g) { return; }
     let (q, spend, months) = {
         let mk = land::market_kept(&s.econ);
         let lp = value::LandPx::new(&s.econ, mk.as_deref());

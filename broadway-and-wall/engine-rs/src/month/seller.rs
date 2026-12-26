@@ -111,6 +111,11 @@ pub fn deed_held_m(s: &GameState, r: &Rival, bbl: &str) -> f64 {
     max(0.0, s.month.0 - r.heldSince.as_ref().and_then(|h| h.get(bbl)).map_or(r.bornM.0, |v| v.0))
 }
 
+/// What an owner believes the market pays for its building, `own` as it stands (value::read_with_site); under a building on
+/// leased land there is no site of its own to sell.
+pub fn seller_read(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, v: &dealview::DealView, own: f64) -> f64 {
+    if v.ground.pv > 0.0 { max(0.0, own) } else { value::read_with_site(lp, rec, &s.econ, v.clearing, own) }
+}
 /// propmarket.ts SaleWhy.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SaleWhy { Duress, Forced, Voluntary }
@@ -134,7 +139,7 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
     let vessel = if listed || !built(rec) { None } else { Some(appraise::conveyed_vessel(s, rec, false, grade)) };
     let own = || vessel.as_ref().and_then(|v| appraise::owner_disclosure(rec, v, q_own));
     let view0 = dealview::deal_view_own(s, lp, rec, bbl, max(1.0, mark_v), grade, q_own, false, false, own(), true, false);
-    let read = match &view0 { Some(v0) => max(v0.land, firmplans::own_read(s, r, rec, Some(v0))), None => mark_v };
+    let read = match &view0 { Some(v0) => seller_read(s, lp, rec, v0, firmplans::own_read(s, r, rec, Some(v0))), None => mark_v };
     let view = match &view0 {
         None => None,
         Some(_) if read > 0.0 => dealview::deal_view_own(s, lp, rec, bbl, read, grade, q_own, false, false, own(), false, false),

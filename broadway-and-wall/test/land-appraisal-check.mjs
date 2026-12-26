@@ -18,6 +18,8 @@
 //    income approach: three sales of the district's best lot at 1.10x its
 //    income approach price a poor lot in the same district at 1.10x ITS
 //    income approach, not at the best lot's price per buildable foot.
+//    That is the day a game opens. From the first month played the sales are read across the town
+//    (month/apprmonth.rs read_sales; engine-rs/tests/land_sales_read.rs).
 // 2. A vacant lot's year is one statement: what holdingNOIYr books monthly
 //    for an owned lot is lotStatementYr's car park less its carry, and the
 //    property file shows that statement, not "earns nothing".

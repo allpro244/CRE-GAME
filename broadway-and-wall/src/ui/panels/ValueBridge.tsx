@@ -36,13 +36,18 @@ export function bridgeLine(key: BridgeKey, br: Bridge, rentVs?: number | null, m
       + (Math.abs(p.locPrem ?? 0) >= 0.0005 ? `, location ${p.locPrem > 0 ? "+" : "−"}${Math.round(Math.abs(p.locPrem) * 10000)} bps` : "");
     case "flatsRoll": {
       const f = i.flatsVsMkt ?? 0;
+      // the appraiser prices the repairs and the rent they bring together: the gap is then to a building already repaired
+      if ((p.works ?? 0) > 0) return `Apartment rents after the replacements, ${Math.round(i.flatsMonths ?? 12)} mo`;
       return `Apartment rents ${Math.abs(100 * f).toFixed(1)}% ${f >= 0 ? "above" : "below"} market, ${Math.round(i.flatsMonths ?? 12)} mo`;
     }
     case "leaseRoll": {
-      const up = (br.steps.find((s) => s.key === "leaseRoll")?.v ?? p.gapC) >= 0, walt = i.leases > 0 ? `, ${i.walt.toFixed(1)} yr WALT` : "";
-      // the rent is the cause when it is clearly off market in the step's own direction
+      // `up`: the leases earn more than a stabilized roll. The NOI line already counts that income for good, so the step then
+      // takes off what ends with the leases; with no NOI line the step is the gap itself.
+      const step = br.steps.find((s) => s.key === "leaseRoll")?.v ?? p.gapC, noNoi = br.steps[0]?.key === "stabilised";
+      const up = noNoi ? step >= 0 : step < 0, walt = i.leases > 0 ? `, ${i.walt.toFixed(1)} yr WALT` : "";
+      // the rent is the cause when it is clearly off market in that direction
       if (i.leases > 0 && rentVs != null && Math.abs(rentVs) > 0.03 && rentVs > 0 === up) {
-        return `Leases ${Math.round(100 * Math.abs(rentVs))}% ${up ? "above" : "below"} market${walt}`;
+        return `Rents ${Math.round(100 * Math.abs(rentVs))}% ${up ? "above" : "below"} market until leases end${walt}`;
       }
       const fuller = i.occ - i.stabOcc;
       if (Math.abs(fuller) > 0.005 && fuller > 0 === up && (rentVs !== undefined || i.leases === 0)) {

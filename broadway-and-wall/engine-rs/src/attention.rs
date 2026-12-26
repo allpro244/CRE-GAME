@@ -390,9 +390,9 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                             let words = if let Some(o) = over { crate::month::playerloans::over_worth_words(o).trim_end_matches('.').to_string() }
                                 else if gap <= 0.0 { format!("{lender} would renew, but you cannot pay the {} fee", money(lad.fee)) }
                                 else if lad.principal > lad.fee && have >= gap + lad.fee {
-                                    format!("A renewal today covers {} of the {} owed. The other {} and a {} fee come from {} unless you refinance or sell first", money(lad.principal), money(bal), money(gap), money(lad.fee), purse_words(s, h))
+                                    format!("A renewal today is {} short of the {} owed. That and a {} fee come from {} unless you refinance or sell first", money(gap), money(bal), money(lad.fee), purse_words(s, h))
                                 } else if have >= bal { format!("No lender would renew it today. The {} owed comes from {} unless you sell first", money(bal), purse_words(s, h)) }
-                                else if lad.principal > 0.0 { format!("A renewal today covers {} of the {} owed. Pay it down, refinance or sell first", money(lad.principal), money(bal)) }
+                                else if lad.principal > 0.0 { format!("A renewal today is {} short of the {} owed. Pay it down, refinance or sell first", money(gap), money(bal)) }
                                 else { format!("No lender would renew the {} owed today. Pay it down or sell first", money(bal)) };
                             Item { critical: crit_or_none(mo <= 6.0), ..item(format!("balloon:{}:{far}:gap", h.bbl), format!("{due}. {words}")) }
                         }
@@ -598,7 +598,8 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             if let Some(told) = n.toldM { out.push(item(format!("npl:{}:{}", n.id, ns(told.0)), format!("{} defaulted on the loan you hold on {}", n.obligor, n.address))); }
         }
     }
-    if s.locOverMs.is_some_and(|v| v.0 > 0.0) { out.push(item("line-over".into(), "Line of credit balance is over its limit. Pay it down or the lender takes your free cash".into())); }
+    // (the count is kept from the last month the line was over, and stays once the line is paid off in full: month/loc.rs)
+    if s.locOverMs.is_some_and(|v| v.0 > 0.0) && s.loc.balance.0 > 0.0 { out.push(item("line-over".into(), "Line of credit balance is over its limit. Pay it down or the lender takes your free cash".into())); }
     if s.cash.0 < 0.0 {
         let ms = s.insolventMs.0;
         // said when it starts and once more in the last month: one line stood for five months and then a building was gone
@@ -640,7 +641,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         if committed > 0.0 && s.cash.0 + parked_cash - committed < operating_reserve(s) {
             // the whole bill (commissions too), as each letter shows it
             let bill = s.lois.iter().map(|l| crate::month::signing::signing_bill(s, l)).filter(|b| !b.fund).fold(0.0, |a, b| a + max(0.0, b.now + b.later));
-            out.push(Item { soft: Some(true), ..item("ti-book".into(), format!("Signing every open LOI costs {}, available {}", money(bill), money(max(0.0, s.cash.0 + parked_cash)))) });
+            out.push(Item { soft: Some(true), ..item("ti-book".into(), format!("Signing every open LOI costs {}, cash {}", money(bill), money(max(0.0, s.cash.0 + parked_cash)))) });
         }
     }
     if s.gameOver.val().is_some() { out.push(item("over".into(), "Game over".into())); }

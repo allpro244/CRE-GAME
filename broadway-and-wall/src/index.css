@@ -2416,6 +2416,7 @@ color: var(--ink-dim);
   background: #8f2416; color: #fff7ef; border: 2px solid #5e1309;
   font-family: var(--font-ui); font-size: 15px; font-weight: 600;
 }
+.toast-stack .toast.toast-critical .toast-go { color: inherit; text-decoration: underline; }
 @keyframes at-risk-arrive { 0% { transform: translateY(-6px); opacity: 0; } 100% { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .at-risk { animation: none; }

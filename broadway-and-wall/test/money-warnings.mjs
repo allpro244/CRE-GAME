@@ -152,4 +152,15 @@ const said = M.aheadNote(ahead, 8, 1e6, addr);
 assert.equal(said.key, "appraisals-ahead:12");
 assert.match(said.title, /^Jan 2001 appraisals: about .*, estimate/);
 assert.equal(M.aheadNote([{ ...ahead[0], to: 900_000 }], 8, 1e6, addr), null, "a rise is January's news");
+
+// A SKIP OVER SEVERAL JANUARIES names the span and no causes, which are the last January's alone (FINDINGS_TWENTY_YEARS.md)
+const span = M.appraisalNote(new Map([["a", 1e6]]), new Map([["a", 1.5e6]]), 60, () => "1 Main St", () => ({ market: -58_000 }), 20);
+assert.equal(minus(span.title), "Appraisals since Sep 2001: +$500K");
+assert.equal(minus(span.sub), "1 Main St +$500K");
+
+// A RECORD THAT FELL names what pulled it down, a building once, and one that rose what lifted it
+const moved = [{ bbl: "a", label: "sale", by: 3 }, { bbl: "b", label: "default", by: -4.2 }, { bbl: "b", label: "default", by: -1 }];
+assert.equal(M.recordMoves(moved, false, (b) => `${b} St`), "b St −5.2");
+assert.equal(M.recordMoves(moved, true, (b) => `${b} St`), "a St +3");
+
 console.log("money-warnings: ok");

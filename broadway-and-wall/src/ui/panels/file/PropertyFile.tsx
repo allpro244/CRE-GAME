@@ -40,7 +40,8 @@ import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
-import { resolveRec, marketAppraisal, scoreParts, scoreCard, buildingScore, recoveryOf, useRentPsfYr, ownedHoldingNoiYr, landValue, rentableRatio, plateOf, lotStatementYr, siteAtWork } from "@/iface/gen/value";
+import { resolveRec, marketAppraisal, scoreParts, scoreCard, buildingScore, useRentPsfYr, ownedHoldingNoiYr, landValue, rentableRatio, plateOf, lotStatementYr, siteAtWork } from "@/iface/gen/value";
+import { recoveryOf } from "@/shared/value";
 import { maxBuildable } from "@/iface/gen/dev";
 import { loanLender } from "@/iface/gen/debt";
 import { blockReport } from "@/iface/gen/demand";
@@ -732,7 +733,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
       )}
       <Vital q={b ? "Score" : "Demand"} door={b ? "Manage" : undefined} on={bench === "building"} onClick={b ? door("building") : undefined}
         k={b ? `Class ${b.grade}, ${h.condition} condition` : null} v={`${b ? sp.score : Math.round(demandNow(game, rec))}/100`}
-        sub={<>Demand {Math.abs(drift) >= 0.5 ? <span className={drift > 0 ? "pf-good" : "pf-warn"}>{points(drift)}</span> : "flat"} since {START_YEAR}</>}>
+        sub={game.month < 12 ? undefined : <>Demand {Math.abs(drift) >= 0.5 ? <span className={drift > 0 ? "pf-good" : "pf-warn"}>{points(drift)}</span> : "flat"} since {START_YEAR}</>}>
         <div className="pf-score" aria-hidden><div style={{ height: `${Math.max(4, Math.min(100, sp.score))}%` }} /></div>
       </Vital>
     </div>

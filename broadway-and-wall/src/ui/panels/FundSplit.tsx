@@ -4,7 +4,8 @@
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { useStore } from "@/state/store";
-import { fundSplitOf, splitCheques } from "@/iface/gen/fund";
+import { fundSplitOf, fundState, splitCheques } from "@/iface/gen/fund";
+import { ownedHoldingValue } from "@/iface/gen/value";
 import { spendable } from "@/iface/gen/credit";
 import { usd } from "@/ui/format";
 import { cashToClose } from "@/ui/afford";
@@ -44,6 +45,27 @@ function PayTable({ game, parcels, due, fund, share }: { game: GameState; parcel
       ))}</tbody>
     </table>
   );
+}
+
+/**
+ * WHY THE FUND MAY NOT CLOSE THIS, before the button is pressed. Its limits (engine-rs month/fundlimits.rs) were first said
+ * by the refusal, with the deposit already paid: one deal's share of the fund, and its loans against its buildings.
+ * `equity` is the whole deal's, `principal` its loan. Null when it may, and on a deal that is all yours.
+ */
+export function fundRefusal(game: GameState, parcels: ParcelTable, bbl: string, price: number, equity: number, principal: number): string | null {
+  if (!splitOffered(game)) return null;
+  const split = fundSplitOf(game, parcels, bbl, price);
+  if (!(split > 0)) return null;
+  const { room } = splitCheques(game, equity, split, 0, bbl), part = equity * split;
+  if (room !== undefined && room !== null && part > room + 1) return `${fundName(game)} may put ${usd(room)} into this deal, not ${usd(part)}. Borrow more, or pay part yourself.`;
+  const most = fundState(game)?.limits?.find(([k]) => k === "loans")?.[2];
+  if (!most || !(principal > 0)) return null;
+  let owed = principal * split, worth = price * split;
+  for (const h of Object.values(game.holdings)) {
+    const k = game.developments?.[h.bbl] ? 0 : fundPart(game, h);
+    if (k > 0) { owed += k * ((h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0)); worth += k * ownedHoldingValue(game, parcels, h); }
+  }
+  return owed > most * worth + 1 ? `${fundName(game)}'s loans would be ${Math.round((100 * owed) / Math.max(1, worth))}% of its buildings' value, limit ${Math.round(most * 100)}%. Borrow less.` : null;
 }
 
 /** The choice on a purchase. `posted` is the deposit already paid, `fundPosted` the fund's part of it. */

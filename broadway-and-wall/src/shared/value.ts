@@ -6,6 +6,12 @@ import type { BuiltClass } from "@/shared/engineTypes";
   // held against change orders; unspent is yours
 
 /**
+ * Who pays a lease's OpEx and taxes, off the lease itself (engine-rs month/leasedesk.rs recovery_of). The page asked the
+ * engine, which finds a lease only in a building you own: a seller's roll and every LOI got no answer and read as NNN.
+ */
+export const recoveryOf = (t: { recovery?: "nnn" | "base" | "gross"; net?: boolean }): "nnn" | "base" | "gross" => t.recovery ?? (t.net ? "nnn" : "gross");
+
+/**
  * THE DEVELOPER'S MARGIN — what the trade requires to take the risk, as a
  * share of cost. 15-20% on cost is the standard hurdle a lender underwrites
  * to and a developer will not go below; below it, nobody breaks ground.

@@ -132,6 +132,15 @@ let facts: Facts | null = null;
 let keys: { at: number; set: ReadonlySet<string> } | null = null;
 let values: { month: number; deeds: string; at: Map<string, number> } | null = null;
 
+/** The investor record's grades, worst first. */
+const BANDS = ["Toxic", "Questioned", "Unknown", "Emerging", "Proven", "Institutional", "Blue-chip"];
+/** What moved the record the way its grade went, a building once. A fall named three gains and nothing that pulled it down. */
+export function recordMoves(moved: { bbl?: string; label: string; by: number }[], up: boolean, addr: (bbl: string) => string): string {
+  const by = new Map<string, number>();
+  for (const x of moved) { const k = x.bbl ? addr(x.bbl) : x.label; by.set(k, (by.get(k) ?? 0) + x.by); }
+  return [...by].map(([k, v]) => [k, Math.round(v * 10) / 10] as const).filter(([, v]) => (up ? v > 0 : v < 0)).map(([k, v]) => `${k} ${v > 0 ? "+" : "−"}${Math.abs(v)}`).join(", ");
+}
+
 /** The January whose fall has been told of once, so it is one message and then a row. */
 let toldOf: number | null = null;
 
@@ -160,13 +169,16 @@ export function aheadNote(rows: ReturnType<typeof nextAppraisals>, month: number
 }
 
 /** January's appraisals, the biggest changes named: what the year moved and only now shows in net worth. */
-export function appraisalNote(was: Map<string, number>, now: Map<string, number>, month: number, addr: (bbl: string) => string, why: (bbl: string) => ApprMove | null | undefined = () => null): MonthNote | null {
+export function appraisalNote(was: Map<string, number>, now: Map<string, number>, month: number, addr: (bbl: string) => string, why: (bbl: string) => ApprMove | null | undefined = () => null, since?: number): MonthNote | null {
   const moved = [...now].flatMap(([b, v]) => (was.has(b) && Math.abs(v - was.get(b)!) >= 1000 ? [[b, v - was.get(b)!] as const] : [])).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
   if (!moved.length) return null;
   const jan = Math.floor(month / 12) * 12, total = moved.reduce((n, x) => n + x[1], 0);
+  // A SKIP OVER SEVERAL JANUARIES: the change is all of theirs, and a building's causes are its last one's alone (+$500K
+  // stood over "Market −$58K, condition −$52K")
+  const many = since !== undefined && jan - since > 12;
   return {
-    key: `appraisals:${jan}`, m: month, title: `${monthLabel(jan)} appraisals: ${usdSigned(total)}`,
-    sub: causes(moved.map(([b]) => why(b))) + moved.slice(0, 3).map(([b, d]) => `${addr(b)} ${usdSigned(d)}`).join(", ") + (moved.length > 3 ? `, ${moved.length - 3} more` : ""),
+    key: `appraisals:${jan}`, m: month, title: many ? `Appraisals since ${monthLabel(since)}: ${usdSigned(total)}` : `${monthLabel(jan)} appraisals: ${usdSigned(total)}`,
+    sub: (many ? "" : causes(moved.map(([b]) => why(b)))) + moved.slice(0, 3).map(([b, d]) => `${addr(b)} ${usdSigned(d)}`).join(", ") + (moved.length > 3 ? `, ${moved.length - 3} more` : ""),
   };
 }
 
@@ -188,7 +200,7 @@ function look(): void {
     if (lapsed.length) useStore.setState((st) => ({ monthNotes: [...st.monthNotes, ...lapsed] }));
     if (was.band && facts.band && was.band !== facts.band) {
       const m = g.month, title = `Investor record: ${was.band} to ${facts.band}`;
-      const why = (g.reputation?.moved ?? []).map((x) => `${x.bbl ? address(x.bbl) : x.label} ${x.by > 0 ? "+" : "−"}${Math.abs(x.by)}`).join(", ");
+      const why = recordMoves(g.reputation?.moved ?? [], BANDS.indexOf(facts.band) > BANDS.indexOf(was.band), address);
       const sub = why || (g.reputation?.of ? `Rank ${g.reputation.rank} of ${g.reputation.of}` : undefined);
       useStore.setState((st) => ({ monthNotes: [...st.monthNotes, { key: `record:${m}`, m, title, sub }] }));
       setTimeout(() => useStore.setState({ toast: { text: `${title}. ${why ? `${why} points.` : ""}`.trim(), kind: "ok", at: Date.now(), attnKey: "record" } }), 90);
@@ -211,7 +223,9 @@ function look(): void {
     const from = values;
     values = { month: g.month, deeds, at };
     if (!from || Math.floor(from.month / 12) === Math.floor(g.month / 12)) return;
-    const note = appraisalNote(from.at, at, g.month, address, (b) => g.holdings[b]?.yrWhy);
+    // (a building that opened since was a lot then: its value is the job's, not January's)
+    const stood = new Map([...from.at].filter(([b]) => !((g.holdings[b]?.deliveredM ?? -1) > from.month)));
+    const note = appraisalNote(stood, at, g.month, address, (b) => g.holdings[b]?.yrWhy, from.month);
     if (!note) return;
     useStore.setState((st) => ({ monthNotes: [...st.monthNotes, note] }));
     setTimeout(() => useStore.setState({ toast: { text: `${note.title}. ${note.sub}.`, kind: "ok", at: Date.now(), attnKey: note.key } }), 120);

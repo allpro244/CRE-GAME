@@ -112,7 +112,8 @@ for (const k of PRODUCT_KEYS) {
   const shell = P.shellPsf + P.powerPsf;
   const perSf = raw / st.gsf;
   const costMult = E.projectCostMult(g, site, P.use, E.siteGroundMult(parcels, site));
-  const adj = perSf / costMult;
+  // ...and before what the builders who would bid charge for a job of this size (a large one draws fewer: contractors.rs)
+  const adj = perSf / costMult / E.tenderQuote(g, site, st.gsf).ratio;
   ok(adj >= shell && adj <= shell + 2 * (st.pavedSf / st.gsf) * P.pavePsf + 2 * (st.openSf / st.gsf) * P.openPsf + 1, `${k}: hard cost $${adj.toFixed(0)}/sf (2024) against a $${shell} shell`);
   // RENT
   const ab = { ...E.resolveRec(parcels, g, site), class: P.use, mix: { [P.use]: 1 }, bldgArea: p.sf, floors: 1, buildSpec: 0.5, product: k,

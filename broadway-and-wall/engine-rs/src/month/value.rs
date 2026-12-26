@@ -286,7 +286,7 @@ pub fn lease_up_mark_at_full(rec: &ParcelRecord, e: &Econ, condition: &str, sinc
     let forgone = forgone_in.unwrap_or_else(|| stab * (cap_no_roll + tax_load) * gap_frac * left * 0.5);
     let mark = filled.unwrap_or(stab) - fill - forgone;
     // (The time before the game opens is still lived the old way: opening rents and land prices are on hold.)
-    if e.m.is_some_and(|m| m.0 < 1.0) { let m = super::land::market_kept(e); return Some(max(LandPx::new(e, m.as_deref()).value(rec), mark)); }
+    if !played(e) { let m = super::land::market_kept(e); return Some(max(LandPx::new(e, m.as_deref()).value(rec), mark)); }
     Some(mark)
 }
 
@@ -297,14 +297,30 @@ pub fn own_wait(market: f64, dark: f64, seen: f64) -> f64 { (market + dark) / (1
 /// A new building fills from nothing, over the years in which the space going up opens and the space tenants give back is let
 /// on, so while it is new those count too, as they do in the Build desk's reserve (`Letting::lease_up_months`). They did
 /// not: the desk had an empty new office let in 25 months and its appraisal in 14, so it opened worth 29% more than the desk had it.
-/// How long the space has stood dark is no part of it. It was added on, on the guess that space no one had taken was space no one
-/// wanted, and leases say otherwise: over 4 towns' 15 years a shop dark for two years or more let in 9 months and one dark for
-/// under a month in 9, where the guess came to 50 and 10 (LAND_VALUE_FINDINGS.md).
-pub fn own_to_let_months(rec: &ParcelRecord, e: &Econ, use_: &str, cond_idx: Option<f64>) -> f64 {
+fn market_wait(rec: &ParcelRecord, e: &Econ, use_: &str, cond_idx: Option<f64>) -> f64 {
     let vac = rent::score_vac_of(e, use_, rent::overall_score(rec, e, Some(use_), cond_idx));
     let stands = mkt::lease_up_months_of(e, use_, 0.0, 0.0, vac, false);
     let new = lease_up_weight(rec, since_m(rec, e));
     if new > 0.0 { stands + new * max(0.0, mkt::lease_up_months_of(e, use_, 0.0, 0.0, vac, true) - stands) } else { stands }
+}
+/// Whether the game has opened: a month somebody plays, or no month at all.
+pub fn played(e: &Econ) -> bool { e.m.is_none_or(|m| m.0 >= 1.0) }
+/// The months empty space of one use of a building waits for a tenant: the town's own clock, however long it has stood dark. The
+/// months dark were added on, on the guess that space no one had taken was space no one wanted, and leases say otherwise: over 4
+/// towns' 15 years a shop dark for two years or more let in 9 months and one dark for under a month in 9, where the guess came to
+/// 50 and 10 (LAND_VALUE_FINDINGS.md). (The time before the game opens is still lived the old way, on `since`, the month it went
+/// empty, and `tenants`, its roll: opening land prices would move.)
+pub fn own_to_let_months(rec: &ParcelRecord, e: &Econ, use_: &str, cond_idx: Option<f64>, tenants: &[crate::state::types::Tenant], since: Option<f64>) -> f64 {
+    let market = market_wait(rec, e, use_, cond_idx);
+    if played(e) { return market; }
+    let (Some(at), Some(m)) = (since, e.m) else { return market };
+    let dark = m.0 - at;
+    if !(dark > 0.0) { return market; }
+    let window = min(12.0, dark);
+    let on = || tenants.iter().filter(|t| t.r#use.map_or(class_str(rec), |u| u.as_str()) == use_);
+    let empty = max(1.0, lots::use_rentable_sf(rec, use_) - on().fold(0.0, |a, t| a + t.sf.0));
+    let taken = on().filter(|t| m.0 - t.startM.0 < window).fold(0.0, |a, t| a + min(empty, t.sf.0));
+    own_wait(market, dark, taken / empty * dark / window)
 }
 /// The years of rent `yrs` of waiting gives up, in today's money at yield `y`.
 pub fn waited_years(yrs: f64, y: f64) -> f64 { if y > 1e-9 { (1.0 - pow(1.0 + y, -yrs)) / y } else { yrs } }
@@ -355,14 +371,20 @@ fn stabilised_income(rec: &ParcelRecord, e: &Econ, (noi_now, noi_nat): (f64, f64
 /// leaseUpLossPv
 pub fn lease_up_loss_pv(rec: &ParcelRecord, e: &Econ, use_: &str, gap: f64, cap_y: f64, cond_idx: Option<f64>) -> f64 {
     if !(gap > 0.0) { return 0.0; }
+    let roll = e.streetRolls.as_ref().and_then(|m| m.get(&rec.bbl));
+    let years = |u: &str| {
+        let since = roll.and_then(|r| r.vac.as_ref()?.get(u)).map(|v| v.0);
+        waited_years(own_to_let_months(rec, e, u, cond_idx, roll.map_or(&[], |r| &r.t), since) / 12.0, cap_y)
+    };
+    if !played(e) { return gap * years(use_); }
     // (each use on its own clock, by the feet of it to let)
     let (mut sf, mut lost) = (0.0, 0.0);
     for u in lots::uses_ref(rec) {
         let now = rent::street_let_share(rec, e, u).unwrap_or_else(|| rent::use_occupancy(rec, e, u, false));
         let empty = lots::use_rentable_sf(rec, u) * max(0.0, rent::use_occupancy(rec, e, u, true) - now);
-        if empty > 0.0 { sf += empty; lost += empty * waited_years(own_to_let_months(rec, e, u, cond_idx) / 12.0, cap_y); }
+        if empty > 0.0 { sf += empty; lost += empty * years(u); }
     }
-    gap * if sf > 0.0 { lost / sf } else { waited_years(own_to_let_months(rec, e, use_, cond_idx) / 12.0, cap_y) }
+    gap * if sf > 0.0 { lost / sf } else { years(use_) }
 }
 
 /// incomeValueAsIs

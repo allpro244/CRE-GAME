@@ -122,7 +122,7 @@ fn each_use_waits_its_own_time() {
             let (mut noi, mut lost, mut fee) = (0.0, 0.0, 0.0);
             for (u, sf) in holding::empty_by_use(&rec, &s.econ, &h) {
                 let n = holding::use_gap_noi_yr(&rec, &s.econ, &h, u, sf);
-                noi += n; lost += n * value::waited_years(value::own_to_let_months(&rec, &s.econ, u, h.cond_idx) / 12.0, p.yAll);
+                noi += n; lost += n * value::waited_years(value::own_to_let_months(&rec, &s.econ, u, h.cond_idx, h.tenants, None) / 12.0, p.yAll);
                 fee += sf * value::let_commission_psf(&s.econ, u, engine_rs::month::rent::appr_rent_psf_yr(&rec, &s.econ, h.condition, u, h.cond_idx));
             }
             let want = p.vacN * lost / noi + fee;

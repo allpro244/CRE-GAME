@@ -254,7 +254,7 @@ Nobody playing, the same towns on every engine: 20 small towns (size Town, built
 - Owners read the land under a building at the lot's price, where the appraisal takes a builder's since #2052 (`seller_read`, `seller.rs`).
 
 **Found and not fixed**
-- **Appraisals of old buildings on tower lots jump from month to month.** One unchanged shed: $3.90M, 1.19, 2.25, 1.50, 2.68, 3.39, 3.49, 2.23, 1.57, 3.37M (`city.mjs` town 0, seed 4000, lot 1000870006). The builder's price under it (#2052) takes a discount for flats under way in town, 0.41 one month and 0.89 the next as one project came or went. `HORIZON=120 SEEDS=1 node test/invariants.mjs` stays red on it.
+- **Appraisals of old buildings on tower lots jump from month to month.** One unchanged shed: $3.90M, 1.19, 2.25, 1.50, 2.68, 3.39, 3.49, 2.23, 1.57, 3.37M (`city.mjs` town 0, seed 4000, lot 1000870006). The builder's price under it (#2052) is cut for the other lots a builder would build first (`queue_factor`, `land/value.rs`), to 0.41 one month and 0.89 the next. Lots are ranked to the dollar, so the best tower lot waits for nobody and one a few percent under it for years of building, and lots change places from month to month. `HORIZON=120 SEEDS=1 node test/invariants.mjs` stays red on it.
 - **Buyers' money, not their view of a building, stops half the sales.** Of firms' buildings whose owner would sell, some firm values 70% at the owner's lowest price or more, and one that can pay it turns up for 34% (6 small towns, 15 years).
 - **Syndicators that raise money, buy nothing and close within the year:** about 13 a Great City map in 10 years, from 5 (3 maps). The rule that closes them is not new. Why they find nothing to buy was not traced.
 

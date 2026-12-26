@@ -26,17 +26,17 @@
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "ae38baf76dce664a",
+  "fnv": "e54d8080ed1e7be4",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2069: an owner with many feet in a district keeps part of the management fee, and a firm pays more near its own"
+  "why": "#2071: an offer the buyer cannot close on is cut or withdrawn at month end, and a broker's first look goes to other clients too"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "f2b439e6b7465d40",
+  "fnv": "bc8a07a9220839f7",
   "month": 240,
   "cash": 137928.30517757565,
-  "why": "#2069: an owner with many feet in a district keeps part of the management fee, and a firm pays more near its own"
+  "why": "#2071: an offer the buyer cannot close on is cut or withdrawn at month end, and a broker's first look goes to other clients too"
  }
 }

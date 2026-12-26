@@ -282,6 +282,54 @@ Nobody playing, 25 years, ten small towns (size Town, built as a village) and th
 
 Nothing found here should be fixed by a cap or a hidden adjustment. Each fix above is a rule real owners, lenders or employers follow.
 
+## How fast towns grow (2026-12-26)
+
+**Verdict:** real small towns do grow slowly, and a quarter to a third of them shrink. The game's had all stopped, for a reason no real town has: people left and nobody took their place.
+
+### Real towns
+
+American metropolitan and micropolitan areas of the two sizes the game's towns stand for, by their people in the first year. Growth a year, compounded.
+
+| | Small, 46,000 to 114,000 people | Middle-sized, 311,000 to 803,000 | The nation |
+|---|---|---|---|
+| Jobs, 1995 to 2019, middle area | 0.46% | 1.24% | 1.29% |
+| One in ten below, one in ten above | -0.40%, 1.60% | 0.20%, 2.21% | |
+| Areas that lost jobs | 26% | 4% | |
+| Jobs, 1970 to 2020, middle area | 1.01% | 1.44% | 1.52% |
+| People, 1995 to 2019, middle area | 0.38% | 0.92% | 0.90% |
+| Areas that lost people | 32% | 11% | |
+| Homes, 2000 to 2010, middle area | 0.80% | 1.30% | 1.25% |
+| Births less deaths, for 1,000 people a year, 2011 to 2019 | 1.3 | 3.4 | |
+| The same, 2021 to 2024 | -2.3 | 0.6 | |
+| From abroad, for 1,000 people a year, 2011 to 2019 | 0.9 | 1.8 | 2.8 |
+| Moves within the nation, 2011 to 2019 | -0.7 | 2.6 | 0 |
+
+Set these beside the nation they grew in. The game's nation follows the Congressional Budget Office: its labour force grows 0.35% a year, where it grew 0.9% from 1990 to 2019. A small town that grew 0.5% then would do well to grow at all now.
+
+New space, the whole nation: what was built from 2010 to 2018 and still stood, a year, was 0.9% of all offices, 1.3% of shops and malls and 1.6% of warehouses. From 2000 to 2009 it was 1.4%, 2.6% and 1.8%. No figure by size of town was found.
+
+Sources, all opened: [BEA, jobs by county, 1969 to 2022](https://apps.bea.gov/regional/zip/CAEMP25N.zip) and [before 2001](https://apps.bea.gov/regional/zip/CAEMP25S.zip), [BEA, people by county](https://apps.bea.gov/regional/zip/CAINC30.zip), [Census, what changed each area's people, 2010 to 2019](https://www2.census.gov/programs-surveys/popest/datasets/2010-2019/metro/totals/cbsa-est2019-alldata.csv) and [2020 to 2024](https://www2.census.gov/programs-surveys/popest/datasets/2020-2024/metro/totals/cbsa-est2024-alldata.csv), [Census, homes by county](https://www2.census.gov/programs-surveys/popest/datasets/2000-2010/intercensal/housing/hu-est00int-tot.csv), [EIA, commercial buildings by the year they were built, table B9](https://www.eia.gov/consumption/commercial/data/2018/bc/xls/b9.xlsx). The sums are my own: counties added up into the areas as drawn in 2018.
+
+### What had stopped the game's towns
+
+Ten small towns, nobody playing, 50 years, one line for each version of the engine.
+
+@@MERGES@@
+
+**#2047 did it**, in all 10 towns (luck: under 1%). It was right in both its rules: a town's firms win the nation's orders by the workers the town has, and pay follows unemployment alone. But those rules read how many people a town has, and the game was losing them all along:
+
+1. **Movers left and did not arrive.** Renters move 4.3 times as often as owners. They left the town at that rate, and came at the rate of an average household in a nation where two in three own. A town with more renters lost some every year, whatever it paid.
+2. **People out of work left for other towns, and none came from other towns.** Some 5% of households with nobody at work leave a year, in every town, and the game had them arrive nowhere.
+3. **Nobody came from abroad.** The nation's orders grow by a labour force that counts them. The town's people did not.
+
+Before #2047 a town short of workers paid 11 to 13% over the nation, and that drew back about half of what it lost. With pay back at the nation's, the loss showed.
+
+### The cure
+
+`arrivals_m` in `households.rs`. As many arrive as leave when pay, prices, services and the odds of work are the nation's. More come when they are better, fewer when worse, as before. Beside them come people from abroad, at the rate Census counts for a place of that size: 1.25 for 1,000 people a year at 100,000 people, and more in larger places (926 areas; the same slope in 2011 to 2019 and in 2021 to 2024). No growth rate is written down anywhere, and nothing holds a town up or down.
+
+@@AFTER@@
+
 ## Checks on my own script
 
 - My first renewal rates were too high. A tenant that decides to leave gets six more months, and I had counted that as a renewal. Fixed before any figure here.

@@ -10,7 +10,7 @@ fn main() { eprintln!("firm-years needs --features typed-state"); }
 
 #[cfg(feature = "typed-state")]
 fn main() {
-    use engine_rs::month::{investors, mind, room, with_held};
+    use engine_rs::month::{firmbills, investors, mind, room, with_held};
     use std::collections::HashSet;
     use std::io::Write;
     let a: Vec<String> = std::env::args().skip(1).collect();
@@ -45,6 +45,13 @@ fn main() {
                     // the firm's own share of a deal; and what the town's shared pool holds and gave firms' deals this year
                     "net": investors::firm_network_cap(r) / price, "netLeft": investors::firm_ff_left(r) / price, "jvs": r.jvs.as_ref().map_or(0, |j| j.0.len()),
                     "partners": r.jvs.iter().flat_map(|j| &j.0).map(|(_, j)| v(j.committed)).sum::<f64>() / price, "share": room::sponsor_share_of(s, r),
+                    // what the year costs and earns it: its buildings' income, its office and development managers, its loans' interest,
+                    // the lots it holds, and its schemes approved and under way with their whole cost
+                    "noi": v(r.markNoi) / price, "land": v(r.markLand) / price, "ga": 12.0 * firmbills::office_cost_monthly(s, r, v(r.aum)) / price,
+                    "team": 12.0 * firmbills::dev_team_cost_monthly(s, firmbills::managers(s, r)) / price, "int": 12.0 * firmbills::monthly_service(s, r).0 / price,
+                    "plans": s.cityPlans.iter().flatten().filter(|p| p.firmId.as_deref() == Some(r.id.as_str())).count(),
+                    "jobs": s.cityJobs.iter().flatten().filter(|j| j.firmId.as_deref() == Some(r.id.as_str()) && j.orphaned != Some(true)).count(),
+                    "jobCost": s.cityJobs.iter().flatten().filter(|j| j.firmId.as_deref() == Some(r.id.as_str()) && j.orphaned != Some(true)).map(|j| v(j.cost)).sum::<f64>() / price,
                     "pool": s.investorPool.as_ref().map_or(0.0, |p| p.cap.0.iter().map(|(_, x)| x.0).sum::<f64>()) / price, "poolJv": s.investorPool.as_ref().map_or(0.0, |p| v(p.jv)) / price,
                 });
                 writeln!(file, "{row}").unwrap();

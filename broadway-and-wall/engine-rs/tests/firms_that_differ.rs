@@ -2,7 +2,7 @@
 //! as yours (month/manage.rs), and the first money it raises, sized on what it sets out to do (founders.rs, syndicators.rs).
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{dealview, firmbills, firmplans, lots, manage, maturities::Town, monthclose, syndicators, tape, with_held};
+use engine_rs::month::{dealview, firmbills, firmplans, lots, manage, maturities::Town, monthclose, room, syndicators, tape, with_held};
 use engine_rs::state::types::*;
 use std::io::Read;
 
@@ -102,13 +102,69 @@ fn a_builder_lives_to_open_its_first_building() {
         for _ in 0..84 { play(); }
         read(|s| for r in s.rivals[n..].iter().filter(|r| r.builderProf.is_some() && r.spawnedFrom.is_none() && s.month.0 - r.bornM.0 >= 20.0) {
             founded += 1;
-            // (its office and one manager, for the 19 months before it can start)
+            // (its office, for the 19 months before it can start)
             if r.failedM.is_some_and(|m| m.0 - r.bornM.0 < 19.0) { early += 1; }
         });
     }
     println!("{early} of {founded} builders closed before they could have started");
     assert!(founded >= 4, "only {founded} builders founded in 28 years: the test has nothing to hold");
     assert!(early * 4 <= founded, "{early} of {founded} closed before they could have started");
+}
+
+/// A builder pays a development manager for the jobs it has under way, one for every three, and none for none: your rule.
+#[cfg_attr(test, test)]
+fn managers_come_with_the_jobs() {
+    town();
+    read(|s| {
+        let live = |s: &GameState, i: usize| s.cityJobs.iter().flatten().filter(|j| j.firmId.as_deref() == Some(s.rivals[i].id.as_str()) && j.orphaned != Some(true)).count();
+        let builds: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none() && s.rivals[i].retiredM.is_none() && s.rivals[i].devTeam.is_some()).collect();
+        let (mut idle, mut busy) = (0, 0);
+        for i in builds {
+            let r = &s.rivals[i];
+            let office = (firmbills::firm_overhead_annual(s.econ.costIdx.0, 1e7) - manage::firm_kept_yr(r)) / 12.0;
+            let wage = firmbills::office_cost_monthly(s, r, 1e7) - office;
+            let n = live(s, i);
+            assert!((wage - firmbills::dev_team_cost_monthly(s, (n as f64 / 3.0).ceil())).abs() <= 1.0, "{}: {wage} for {n} jobs", r.name);
+            if n == 0 { idle += 1 } else { busy += 1 }
+        }
+        assert!(idle > 0 && busy > 0, "{idle} with nothing under way, {busy} building");
+    });
+}
+
+/// Money a scheme on file needs is kept from every other purchase, whether or not the buyer would build there.
+#[cfg_attr(test, test)]
+fn a_scheme_on_file_keeps_its_money() {
+    town();
+    let (kept, none) = read(|s| lots::with_parcels(|p| Town::new(s, p).read(s, |lp, recs, _| {
+        let (mut kept, mut none) = (0, 0);
+        for r in s.rivals.iter().filter(|r| r.failedM.is_none() && r.retiredM.is_none()) {
+            let on_file: Vec<&str> = s.cityPlans.iter().flatten().filter(|pl| pl.firmId.as_deref() == Some(r.id.as_str())).map(|pl| pl.bbl.as_str()).collect();
+            let keep = room::build_keep(s, lp, recs, r, 0.0, "elsewhere");
+            if on_file.is_empty() { assert_eq!(keep, 0.0, "{} keeps money for nothing", r.name); none += 1; continue; }
+            if keep > 0.0 { kept += 1; }
+            // (a scheme does not keep money from its own site)
+            if let [only] = on_file[..] { assert_eq!(room::build_keep(s, lp, recs, r, 0.0, only), 0.0, "{}", r.name); }
+        }
+        (kept, none)
+    })));
+    assert!(kept > 0 && none > 0, "{kept} firms keep money for a scheme, {none} have none");
+}
+
+/// A founder signs for the site it set up to build on, the month it opens.
+#[cfg_attr(test, test)]
+fn a_founder_signs_for_its_site() {
+    town();
+    let (mut founded, mut signed) = (0, 0);
+    for _ in 0..48 {
+        play();
+        read(|s| for r in s.rivals.iter().filter(|r| r.bornM.0 == s.month.0 - 1.0) {
+            let Some(site) = r.foundingSite.as_deref() else { continue };
+            founded += 1;
+            if s.cityPlans.iter().flatten().any(|pl| pl.bbl == site && pl.firmId.as_deref() == Some(r.id.as_str())) { signed += 1; }
+        });
+    }
+    // (another builder can sign for it first, the same month)
+    assert!(founded >= 3 && signed * 4 >= founded * 3, "{signed} of {founded} signed");
 }
 
 #[cfg(not(test))]

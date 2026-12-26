@@ -58,8 +58,7 @@ pub fn portfolio_gav(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
 /// sim.ts firmOverheadMonthly: last month's GAV at the one overhead formula, plus the development managers.
 pub fn firm_overhead_monthly(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
     let gav = match s.prevGav { Some(g) => g.0, None => portfolio_gav(s, p) };
-    let n = s.developments.len() as f64;
-    let pms = if n > 0.0 { (n / 3.0).ceil() } else { 0.0 };
+    let pms = firmbills::managers_for(s.developments.len() as f64);
     round((firmbills::firm_overhead_annual(s.econ.costIdx.0, gav) - super::manage::kept_yr(Some(&your_run(s, p)))) / 12.0) + firmbills::dev_team_cost_monthly(s, pms)
 }
 /// What a building takes off your G&A a year by standing beside others you run (manage.rs): one you have, or would buy.

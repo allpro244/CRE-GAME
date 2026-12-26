@@ -107,8 +107,19 @@ pub fn firm_overhead_annual(cost_idx: f64, gav: f64) -> f64 { 60_000.0 * cost_id
 /// A competitor's office a month: the overhead on `aum`, less what running many feet in one district saves it (manage.rs), and
 /// its development managers.
 pub fn office_cost_monthly(s: &GameState, r: &Rival, aum: f64) -> f64 {
-    round((firm_overhead_annual(s.econ.costIdx.0, aum) - super::manage::firm_kept_yr(r)) / 12.0) + dev_team_cost_monthly(s, r.devTeam.as_ref().map_or(0.0, |d| d.P.0))
+    round((firm_overhead_annual(s.econ.costIdx.0, aum) - super::manage::firm_kept_yr(r)) / 12.0) + dev_team_cost_monthly(s, managers(s, r))
 }
+/// A firm's jobs under way.
+fn jobs_under_way(s: &GameState, r: &Rival) -> f64 { super::room::jobs_of(s, &r.id).iter().filter(|j| j.orphaned != Some(true)).count() as f64 }
+/// The development managers on a firm's payroll. A FIRM HIRES FOR THE JOBS IT HAS, as yours does (monthclose.rs). It paid for
+/// the team its money and its sites could keep busy, and never less than one manager, with nothing under way: a new builder
+/// spent a tenth of its opening money a year on somebody with nothing to run. Four in five US home builders and trade
+/// contractors have nobody on the payroll [S: NAHB, "Most Home Builders are Small Businesses", 2021]; until ground breaks the
+/// owner does the work, and is paid in the office (firm_overhead_annual). How many jobs it can take on is still room.rs dev_team_of's.
+/// https://www.nahb.org/blog/2021/07/Most-Home-Builders-are-Small-Businesses
+pub fn managers(s: &GameState, r: &Rival) -> f64 { if r.devTeam.is_none() { 0.0 } else { managers_for(jobs_under_way(s, r)) } }
+/// The development managers `jobs` under way take, whoever runs them.
+pub fn managers_for(jobs: f64) -> f64 { (jobs / super::room::PROJECTS_PER_PM).ceil() }
 /// holderFloor.ts cpiAt: CPI-U at a (fractional) year, log-interpolated.
 pub fn cpi_at(y: f64) -> f64 {
     let (ys, cs) = (T::CPI_U_YEAR, T::CPI_U_VAL);

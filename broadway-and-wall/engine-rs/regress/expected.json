@@ -2,31 +2,31 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "96bbecc62b428bc4",
+  "fnv": "a288b7843a2d5917",
   "month": 1,
   "cash": 2505701,
-  "why": "#2069: an owner with many feet in a district keeps part of the management fee, and a firm pays more near its own"
+  "why": "#2067: movers arrive in a town as often as they leave it and answer its unemployment as measured, people come from abroad, and firms growing apart wins a town no orders"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "cea00163de0ed172",
+  "fnv": "d9af07f3817839ed",
   "month": 13,
   "cash": 1856760.0235704125,
-  "why": "#2069: an owner with many feet in a district keeps part of the management fee, and a firm pays more near its own"
+  "why": "#2067: movers arrive in a town as often as they leave it and answer its unemployment as measured, people come from abroad, and firms growing apart wins a town no orders"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "069a7532238cf472",
+  "fnv": "353c67b046a060f3",
   "month": 61,
   "cash": 1978057.7865096012,
-  "why": "#2069: an owner with many feet in a district keeps part of the management fee, and a firm pays more near its own"
+  "why": "#2067: movers arrive in a town as often as they leave it and answer its unemployment as measured, people come from abroad, and firms growing apart wins a town no orders"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "e54d8080ed1e7be4",
+  "fnv": "3ee181aad83eb823",
   "month": 121,
   "cash": 988516.050916745,
   "why": "#2071: an offer the buyer cannot close on is cut or withdrawn at month end, and a broker's first look goes to other clients too"
@@ -34,7 +34,7 @@
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "bc8a07a9220839f7",
+  "fnv": "65be8f107af76ec5",
   "month": 240,
   "cash": 137928.30517757565,
   "why": "#2071: an offer the buyer cannot close on is cut or withdrawn at month end, and a broker's first look goes to other clients too"

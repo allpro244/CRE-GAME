@@ -21,6 +21,8 @@ fn fnv(text: &str) -> String {
 fn read(p: &str) -> String { std::fs::read_to_string(p).unwrap_or_else(|e| panic!("{p}: {e}")) }
 fn ok(r: String, what: &str) -> String { assert!(!r.starts_with("error"), "{what}: {}", &r[..r.len().min(300)]); r }
 fn after(s: &str) -> &str { &s[s.find('\u{1}').expect("a returned value") + 1..] }
+/// The clock the engine is handed to time its steps by: ms since the first look.
+fn clock() -> f64 { static FROM: std::sync::OnceLock<Instant> = std::sync::OnceLock::new(); FROM.get_or_init(Instant::now).elapsed().as_secs_f64() * 1e3 }
 fn ms(t: Instant) -> f64 { t.elapsed().as_secs_f64() * 1e3 }
 
 pub fn town(dir: &str) {
@@ -77,7 +79,7 @@ fn play(a: &[String]) {
     let (mut fps, mut runs, mut outs, mut stops) = (String::new(), Vec::new(), Vec::new(), Vec::new());
     let mut steps: BTreeMap<&'static str, [f64; 5]> = BTreeMap::new();
     for i in 1..=n {
-        if has("--steps") { engine_rs::month::runner::profile_start(); }
+        if has("--steps") { engine_rs::month::runner::profile_start(clock); }
         let t = Instant::now();
         let r = ok(engine_rs::month_run_held(if has("--span") { "{}" } else { r#"{"prologue":true}"# }, 0), "month_run_held");
         runs.push(ms(t));

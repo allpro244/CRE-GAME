@@ -492,7 +492,7 @@ export interface Posted {
  * Hulten & Sichel 2009, organisational capital) [S]; a firm short of cash
  * does not, and its quality wears away at that rate. A new firm opens at its
  * target. Quality is against its kind's, so each industry's is read about its
- * heads-weighted mean: a firm that stops investing falls behind its rivals,
+ * heads-weighted mean (of exp(q), what a buyer weighs, not of its log): a firm that stops investing falls behind its rivals,
  * and the town's share of the nation moves on its prices (the opening's
  * spread of quality is in `xa0`). Read by the national tender (`tenderOrders`) and the named links
  * (`tickLinks`).

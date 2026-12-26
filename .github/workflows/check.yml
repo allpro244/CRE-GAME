@@ -113,6 +113,9 @@ jobs:
       - name: the Godot bridge needs nothing of the old map's drawing (three, MapLibre, src/map/real; ~0.1 s)
         working-directory: broadway-and-wall
         run: node test/godot-decoupled.mjs
+      - name: two threads of a town going up share nothing that one of them writes, deferred calls included (~4 s)
+        working-directory: broadway-and-wall
+        run: node test/lanes-share.mjs
       - name: the Build desk offers the facades Godot draws (~0.1 s)
         working-directory: broadway-and-wall
         run: node tools/godot-facades.mjs --check

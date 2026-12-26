@@ -1,6 +1,9 @@
 //! EVERY FIRM'S YEARS, WITH NOBODY PLAYING: what the firms' own records say of who does well, who raises money and who
 //! ends, for looking at whether skill shows. Plays a town tools/month-bench.mjs wrote and writes one line of JSON for each
 //! firm each January, and one for each firm that ends (`end`).
+//! Beside it, <out.jsonl>.variety holds HOW ALIKE THE FIRMS THINK (FIRM_CHARACTER_PLAN.md's yardstick, once
+//! tools/firm-variety.mjs): at years 3, 10 and 20, up to 120 buildings, each priced by every firm whose mandate admits it,
+//! one line a firm and building. tools/firm-figures.mjs reads both.
 //!   firm-years <town dir> <years> <out.jsonl>
 #[cfg(not(feature = "typed-state"))]
 fn main() { eprintln!("firm-years needs --features typed-state"); }
@@ -17,6 +20,7 @@ fn main() {
     assert!(!engine_rs::adjacency_load(&read(format!("{dir}/adjacency.json"))).starts_with("error"));
     assert_eq!(engine_rs::state_hold(&read(format!("{dir}/m000.json"))), "");
     let mut file = std::fs::File::create(out).unwrap();
+    let mut alike = std::fs::File::create(format!("{out}.variety")).unwrap();
     let mut ended: HashSet<String> = HashSet::new();
     let v = |x: Option<engine_rs::state::JsNum>| x.map_or(0.0, |x| x.0);
     for month in 1..=years * 12 {
@@ -45,8 +49,30 @@ fn main() {
                 });
                 writeln!(file, "{row}").unwrap();
             }
+            if [36, 120, 240].contains(&month) { variety(s, month, &mut alike); }
             Ok(())
         }).unwrap();
     }
     println!("{dir} {years} years");
+}
+
+/// Each firm's own number, as a share of the appraisal, and its plan for a sample of the town's buildings.
+#[cfg(feature = "typed-state")]
+fn variety(s: &engine_rs::state::types::GameState, month: usize, out: &mut std::fs::File) {
+    use engine_rs::month::{dealview, firmplans, lots, maturities::Town, mind, tape};
+    use engine_rs::state::types::AssetClass;
+    use std::io::Write;
+    lots::with_parcels(|p| Town::new(s, p).read(s, |lp, recs, lot_for| {
+        let all: Vec<_> = p.0.iter().filter_map(|(b, _)| recs(b)).filter(|r| r.class != AssetClass::Land && r.bldgArea.0 > 0.0 && s.holdings.get(&r.bbl).is_none()).collect();
+        for rec in all.iter().step_by((all.len() / 120).max(1)) {
+            let mark = tape::market_appraisal_as(s, lp, rec, &rec.bbl, None);
+            let Some(view) = dealview::deal_view(s, lp, rec, &rec.bbl, mark, None, None, false, false, false, false) else { continue };
+            let (lot, o) = (lot_for(rec), firmplans::PlanOpts::default());
+            for r in s.rivals.iter().filter(|r| r.failedM.is_none() && r.retiredM.is_none() && !r.stressMs.is_some_and(|x| x.0 > 0.0) && !r.bbls.contains(&rec.bbl)) {
+                if !firmplans::box_admits(s, r, rec, Some(&view), &o) { continue; }
+                let Some(l) = firmplans::firm_limit(s, lp, recs, r, rec, Some(&view), &o, lot.as_ref()) else { continue };
+                writeln!(out, "{}", serde_json::json!({ "m": month, "b": rec.bbl, "id": r.id, "kind": mind::mind_of(s, r).capital.as_str(), "x": l.max / mark, "plan": l.plan.plan })).unwrap();
+            }
+        }
+    }));
 }

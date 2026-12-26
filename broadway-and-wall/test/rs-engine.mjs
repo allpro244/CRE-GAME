@@ -72,6 +72,10 @@ const EXTRA = {
   termsLine: { ret: "read", args: ["json"] },   // actions/standing.rs (the page words the terms itself)
   recastPayment: { ret: "read", args: ["json", "json"] },
   siteGeometry: { ret: "read", args: ["json", "json", "json", "bbl"] },
+  // actions/queries.rs, leasereads.rs, study.rs: no wrapper left since the page stopped asking
+  loiSigningCost: { ret: "read", args: ["json", "json"] },
+  exclusiveGainM: { ret: "read", args: ["json", "json"] },
+  studyMissing: { ret: "read", args: ["json", "json"] },
   // actions/portfolio.rs run: listStreetPortfolio(s, parcels, bbls, askOverride?)
   listStreetPortfolio: { ret: "act", args: ["state", "parcels", "json", "json"] },
 };

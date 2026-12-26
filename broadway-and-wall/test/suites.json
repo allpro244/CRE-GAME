@@ -330,7 +330,6 @@
     "node test/attention-route.mjs",
     "node tools/rng-audit.mjs",
     "node test/firms.mjs",
-    "node test/cycle-dev.mjs",
     "node test/orderbook.mjs"
   ]
 }

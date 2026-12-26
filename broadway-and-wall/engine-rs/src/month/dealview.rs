@@ -40,7 +40,7 @@ pub fn upkeep_of(rec: &ParcelRecord, e: &Econ, c: &str, q: Option<f64>, month: f
         let per_sf = (1.0 - p) * (ti + T::LC_NEW * rent_) + p * (refresh * ti + T::LC_RENEW * rent_);
         lease_cap += per_sf * sf * rent::use_occupancy(rec, e, u, true);
     }
-    let yb = if truthy(rec.yearBuilt.0) { rec.yearBuilt.0 } else { T::START_YEAR };
+    let yb = if truthy(rec.yearBuilt.0) { rent::eff_year(rec) } else { T::START_YEAR };
     let age = max(0.0, T::START_YEAR + (month / 12.0).floor() - yb);
     let wear = tab(T::COND_DECAY, k).unwrap_or(0.0024) * (1.0 + min(0.5, age / 220.0)) * spec_wear_mult(rec.buildSpec.map(|x| x.0));
     (lease_cap, T::CAP_PLAN_RATE * value::replacement_cost(rec, e) * wear / T::COND_WEAR_REF)
@@ -499,9 +499,11 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
         if !stabilised && noi_pre - g_f < stab_pre {
             let gap = max(0.0, value::stabilised_occupancy(rec, e) - in_occ.unwrap_or(f64::NAN));
             if gap > 0.0 {
-                vac_gap = Some(min(stab_pre - noi_pre + g_f, holding::lease_up_gap_noi_yr(rec, e, h, gap * lots::rentable_sf(rec))));
-                to_let_y = Some(value::own_to_let_months(rec, e, k, Some(q), h.tenants, h.vac.and_then(|v| v.get(k)).map(|v| v.0)) / 12.0);
-                fill = Some(value::let_gap_commission(rec, e, h.condition, h.cond_idx, gap * lots::rentable_sf(rec)));
+                // (a building of several uses as its appraisal has it; undiscounted, as the years are here)
+                let mixed = super::appraise::empty_mixed(rec, e, h, 0.0);
+                vac_gap = Some(min(stab_pre - noi_pre + g_f, mixed.map_or_else(|| holding::lease_up_gap_noi_yr(rec, e, h, gap * lots::rentable_sf(rec)), |x| x.0)));
+                to_let_y = Some(mixed.map_or_else(|| value::own_to_let_months(rec, e, k, Some(q), h.tenants, h.vac.and_then(|v| v.get(k)).map(|v| v.0)) / 12.0, |x| x.1));
+                fill = Some(if let Some(x) = mixed { x.2 } else { value::let_gap_commission(rec, e, h.condition, h.cond_idx, gap * lots::rentable_sf(rec)) });
             }
         }
     }

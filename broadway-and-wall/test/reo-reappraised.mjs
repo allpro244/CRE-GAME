@@ -34,6 +34,11 @@ assert.ok(a && b, "both are still for sale");
 check(a.expiresM > 200, "the listing that ran out is renewed");
 check(a.ask <= v * 1.1, `at what the lot is worth now: ${usd(a.ask)} asked, ${usd(v)} worth, ${usd(worth(lots[0]) * 5)} before`);
 check(a.reserve <= v * 1.1 && a.reserve > 0, `and its floor is no higher than that (${usd(a.reserve)}, was ${usd(v * 4)})`);
-check(b.ask > worth(lots[1]) * 4, `one still inside its term takes only the month's cut (${usd(b.ask)})`);
+// (it took only a 1.5% cut a month until its term ran out. Since #2053 a lender has each one priced again "every 30 days", as
+// those who sell the housing agency's foreclosures do: GAO-13-542, page 36)
+const w = worth(lots[1]);
+check(b.expiresM === 206, "one still inside its term keeps its term");
+check(b.ask <= w * 1.1, `and is asked at what it is worth now as well: ${usd(b.ask)} asked, ${usd(w)} worth, ${usd(w * 5)} before`);
+check(b.reserve <= w * 1.1 && b.reserve > 0, `with a floor no higher than that (${usd(b.reserve)}, was ${usd(w * 4)})`);
 console.log(bad ? `\n${bad} FAILED` : "\nall clear");
 process.exit(bad ? 1 : 0);

@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "6e7b1dff64a30cad",
+  "fnv": "a4c06daa771e0b50",
   "month": 1,
   "cash": 2505701,
-  "why": "#2100: a building taken back is always somebody's to sell; only the reasons behind layoffs and industries are worded otherwise here"
+  "why": "#2098: land sales are read across the town and a lot's own sale counts for it, old buildings on rich sites by what such buildings fetch, and lenders count land at what somebody would pay"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "4fd7195bdce260d1",
+  "fnv": "a7ce06b38d7dea13",
   "month": 13,
-  "cash": 1856760.0229242186,
-  "why": "#2100: a building taken back is always somebody's to sell; only the reasons behind layoffs and industries are worded otherwise here"
+  "cash": 1856760.731694856,
+  "why": "#2098: land sales are read across the town and a lot's own sale counts for it, old buildings on rich sites by what such buildings fetch, and lenders count land at what somebody would pay"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "8d58548bdcf2c789",
+  "fnv": "3a21853c974401b3",
   "month": 61,
   "cash": 1978057.791790948,
-  "why": "#2100: a building taken back is always somebody's to sell; only the reasons behind layoffs and industries are worded otherwise here"
+  "why": "#2098: land sales are read across the town and a lot's own sale counts for it, old buildings on rich sites by what such buildings fetch, and lenders count land at what somebody would pay"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "c2361e0cbd75c740",
+  "fnv": "02d0a89dfcdb8509",
   "month": 121,
   "cash": 988516.0922673465,
-  "why": "#2100: a building taken back is always somebody's to sell; only the reasons behind layoffs and industries are worded otherwise here"
+  "why": "#2098: land sales are read across the town and a lot's own sale counts for it, old buildings on rich sites by what such buildings fetch, and lenders count land at what somebody would pay"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "5cddc4b4edd730ab",
+  "fnv": "172d381a20e8313a",
   "month": 240,
   "cash": 137928.31485997874,
-  "why": "#2100: a building taken back is always somebody's to sell; only the reasons behind layoffs and industries are worded otherwise here"
+  "why": "#2098: land sales are read across the town and a lot's own sale counts for it, old buildings on rich sites by what such buildings fetch, and lenders count land at what somebody would pay"
  }
 }

@@ -385,9 +385,42 @@ Before #2047 a town short of workers paid 11 to 13% over the nation, and that dr
 
 ### The cure
 
-`arrivals_m` in `households.rs`. As many arrive as leave when pay, prices, services and the odds of work are the nation's. More come when they are better, fewer when worse, as before. Beside them come people from abroad, at the rate Census counts for a place of that size: 1.25 for 1,000 people a year at 100,000 people, and more in larger places (926 areas; the same slope in 2011 to 2019 and in 2021 to 2024). No growth rate is written down anywhere, and nothing holds a town up or down.
+**Movers and newcomers** (`arrivals_m`, `households.rs`). As many arrive as leave when pay, prices, services and the odds of work are the nation's. More come when they are better, fewer when worse, as before. Beside them come people from abroad, at the rate Census counts for a place of that size: 1.25 for 1,000 people a year at 100,000 people, and more in larger places (926 areas; the same slope in 2011 to 2019 and in 2021 to 2024).
 
-@@AFTER@@
+**Growth for nothing, taken out** (`tick_quality`, `economy.rs`). A town opens with firms much alike and they grow apart over twenty years. The better ones win more orders, and the game counted that as the town beating the nation, whose firms grow apart just the same: 5% more orders in small towns, 25% in great cities. With people free to follow the orders, it alone gave small towns 0.14% a year. It is out, so the towns grow less than they would have.
+
+No growth rate is written down anywhere, and nothing holds a town up or down.
+
+| 50 years, nobody playing | Before #2047 | Main | Now | Real |
+|---|---|---|---|---|
+| **Small towns, 10 seeds:** jobs a year | 0.21% | 0.04% | 0.35% (10 of 10 up) | 0.46% where the nation did 1.29% |
+| Slowest and fastest town | -0.01%, 0.30% | -0.30%, 0.34% | 0.01%, 0.78% | -0.40%, 1.60% for the middle eight in ten |
+| People a year | 0.22% | 0.04% | 0.37% | 0.38% where the nation did 0.90% |
+| Homes across the water a year | 1.05% | 0.99% | 0.93% | 0.80% in the 2000s |
+| Unemployment, the nation's being 4.9% | 6.7% | 5.3% | 6.3% | |
+| Pay over the nation's, against the opening | +11% | 0% | -2% | |
+| Buildings started a year | 4.9 | 4.9 | 5.4 | |
+| Let space a year: offices, shops | -0.02%, 0.50% | -0.05%, 0.37% | 0.05%, 0.46% | |
+| Let space a year: sheds, flats | 0.21%, 1.05% | 0.18%, 1.13% | 0.23%, 1.30% | |
+| Empty: offices, shops, sheds, flats | 12.1, 4.3, 3.4, 5.2% | 11.7, 4.6, 3.9, 5.4% | 11.7, 4.4, 3.5, 5.6% | |
+| Rents after inflation a year: offices, shops | -0.13%, 0.20% | -0.29%, 0.04% | -0.01%, 0.41% | |
+| Rents after inflation a year: sheds, flats | -0.47%, 0.39% | -0.54%, 0.24% | -0.34%, 0.35% | |
+| **Great City, 3 maps of 2.6 to 8.4 million:** jobs a year, 40 years | not run | 0.33% | 0.67% (3 of 3 up) | 1.44% where the nation did 1.29% (2 to 20 million) |
+| Unemployment, the nation's being 5.5% | | 3.9% | 5.4% | |
+
+"Before #2047" is main at `fecaf68c`, "Main" is `12b899b9`. One Great City map stopped at 42 years, so all three are read at 40. The nation's labour force grows 0.35% a year in all of them.
+
+**Worst first, what is still not real:**
+
+- **Towns differ less than real ones.** Their growth is spread by 0.24 points, real small areas' by 0.8. Two towns in ten stand still and none shrinks over 50 years, though seven in ten lose jobs in some decade. Real areas also part ways by their weather, their universities and the cost of living there, and those are not in the game.
+- **Unemployment is a point higher than on main in small towns.** People come to look for work before the work is there. It is still lower than before #2047.
+- **Small towns grow as fast as the nation.** In life they fell half a point a year behind it.
+
+**What #2047 put right holds.** With 30% more people at once in six small towns, unemployment is 8.6 points up in the second year, 1.0 in years 4 and 5, and nothing after that (7.6, 0.7 and -0.1 when #2047 landed). Flats' rents are 24% up in years 4 and 5. In a slump they are 7.9% down in the third year, in 6 towns of 6. The slump was run before the change to firms' quality.
+
+### Offices after year 50
+
+@@OFF@@
 
 ## Checks on my own script
 

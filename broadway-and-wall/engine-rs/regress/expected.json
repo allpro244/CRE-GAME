@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "2e328600333f3d37",
+  "fnv": "d4d7c0d8b2648074",
   "month": 1,
   "cash": 2505701,
-  "why": "#2078: a private owner sells at a forced price only once its loan is in default or out of time, forced asks are this month's price, and a bid on a lot counts the money a firm can call"
+  "why": "#2077: an owner that owes keeps nine months of payments by it"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "d0de400a8d10d8d2",
+  "fnv": "229e0721949bf007",
   "month": 13,
   "cash": 1856760.0235704125,
-  "why": "#2078: a private owner sells at a forced price only once its loan is in default or out of time, forced asks are this month's price, and a bid on a lot counts the money a firm can call"
+  "why": "#2075: a rival's own losses weigh on its name as yours do, a lot's mortgage is paid off when a construction loan closes, a frame signs for the room it was drawn with, and a new building waits for tenants beside the space going up"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "353c67b046a060f3",
+  "fnv": "3c82aba37eb506ae",
   "month": 61,
   "cash": 1978057.7865096012,
-  "why": "#2067: movers arrive in a town as often as they leave it and answer its unemployment as measured, people come from abroad, and firms growing apart wins a town no orders"
+  "why": "#2075: a rival's own losses weigh on its name as yours do, a lot's mortgage is paid off when a construction loan closes, a frame signs for the room it was drawn with, and a new building waits for tenants beside the space going up"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "fd58439ae69576ff",
+  "fnv": "6b628fee1d10b95e",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2078: a private owner sells at a forced price only once its loan is in default or out of time, forced asks are this month's price, and a bid on a lot counts the money a firm can call"
+  "why": "#2075: a rival's own losses weigh on its name as yours do, a lot's mortgage is paid off when a construction loan closes, a frame signs for the room it was drawn with, and a new building waits for tenants beside the space going up"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "607eae33376e6eb5",
+  "fnv": "bad4c3d1ec933d6f",
   "month": 240,
   "cash": 137928.30517757565,
-  "why": "#2078: a private owner sells at a forced price only once its loan is in default or out of time, forced asks are this month's price, and a bid on a lot counts the money a firm can call"
+  "why": "#2075: a rival's own losses weigh on its name as yours do, a lot's mortgage is paid off when a construction loan closes, a frame signs for the room it was drawn with, and a new building waits for tenants beside the space going up"
  }
 }

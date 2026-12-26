@@ -68,6 +68,37 @@ fn an_offer_you_can_see_is_one_you_can_take() {
     assert!(stood >= 20);
 }
 
+/// The least cash at which a buyer's offer stands at the month's end is enough to close on. Its lender's fee was quoted again once the
+/// building's tenants had left the seller's books, for up to four times as much.
+#[cfg_attr(test, test)]
+fn a_buyer_with_just_enough_can_close() {
+    town(YEAR_10);
+    let mine = buy_all();
+    for b in &mine { let ask = look(|s| s.holdings.get(b).unwrap().costBasis.0.round()); let _ = act("listForSale", json!([b, ask, "quiet"])); }
+    for _ in 0..3 { month(); }
+    let offers: Vec<(String, f64, String)> = look(|s| mine.iter().filter_map(|b| { let o = s.holdings.get(b)?.sale.as_ref()?.offer.as_ref()?; Some((b.clone(), o.price.0, o.firmId.clone()?)) }).collect());
+    let was = look(|s| { s.monthReserve = None; s.clone() });
+    let (mut tight, mut failed) = (0, Vec::new());
+    for (b, px, id) in offers {
+        let mut stands = |cash: f64| look(|s| {
+            *s = was.clone();
+            s.rivals.iter_mut().find(|r| r.id == id).unwrap().cash = JsNum(cash);
+            // (the town is left as the month's end leaves it, which is what you see: an offer withdrawn there frees its buyer's money)
+            lots::with_parcels(|p| sales::withdraw_offers(s, p));
+            s.holdings.get(&b).unwrap().sale.as_ref().and_then(|x| x.offer.as_ref()).is_some_and(|o| o.price.0 == px)
+        });
+        let (mut no, mut yes) = (-1e9, look(|_| was.rivals.iter().find(|r| r.id == id).unwrap().cash.0));
+        if !stands(yes) || stands(no) { continue; }
+        while yes - no > 1.0 { let mid = (yes + no) / 2.0; if stands(mid) { yes = mid } else { no = mid } }
+        assert!(stands(yes));
+        tight += 1;
+        if let Err(e) = act("acceptSaleOffer", json!([b])) { failed.push(format!("{b} at {px}: {e}")); }
+    }
+    println!("{tight} buyers with just enough, {} could not close", failed.len());
+    assert!(tight >= 10);
+    assert!(failed.is_empty(), "{failed:?}");
+}
+
 #[cfg_attr(test, test)]
 fn a_first_look_goes_to_one_of_a_brokers_clients() {
     let mut rung = 0;

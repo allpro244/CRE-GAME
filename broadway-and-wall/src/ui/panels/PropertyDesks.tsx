@@ -255,7 +255,7 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
         <Row k="Cure amount" v={usd(w.cure)} bad={!canCure} />
         <Row k="Cash and credit" v={usd(room)} bad={!canCure} />
       </div>
-      <div className="hint" style={{ marginBottom: 8 }}>{mood.why}</div>
+      <div className="hint" style={{ marginBottom: 8 }}>{mood.why.replace(/^NOI of/, "Last quarter's NOI of")}</div>
       {asking ? (
         <div className="pf-confirm">
           <div className="pf-confirm-h">Deed in lieu of foreclosure</div>

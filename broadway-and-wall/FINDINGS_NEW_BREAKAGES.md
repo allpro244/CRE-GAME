@@ -54,7 +54,7 @@
 | After a tenant's final offer, the card still compares your rent with their first offer | #2006 |
 | "18k sf, 1 floors". "Suggested buy box: going-in cap 0% or more". A lower case "the Hargreaves Estate" as a card title | #2006 |
 | Right after loading a save, the map panel lists jobs by lot number ("1001350003, Nov 2010") before the names arrive | #2006, block and lot until then |
-| Old saves only: a building whose land was sold before #1982 keeps its full value until January. In D, $3.31M of net worth disappeared then | Open, `TODO.md` |
+| Old saves only: a building whose land was sold before #1982 keeps its full value until January. In D, $3.31M of net worth disappeared then | Fixed 2026-12-26: appraised without its land the first month it is played |
 
 ### The new test estimate
 

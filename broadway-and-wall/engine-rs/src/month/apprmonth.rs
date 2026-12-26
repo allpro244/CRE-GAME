@@ -4,7 +4,7 @@
 
 use crate::fmath;
 use crate::fmt::to_precision;
-use crate::jsnum::{min, round};
+use crate::jsnum::{max, min, round};
 use crate::state::types::{Econ, EconLandCompsEntry, EconLandForced, GameState, Holding, HoldingApprBase, HoldingYrWhy, ParcelRecord};
 use crate::state::{JsMap, JsNum};
 use super::appr::js_num;
@@ -39,8 +39,20 @@ fn why_moved(s: &mut GameState, dv: &mut streetmonth::DeskViews, rec: &ParcelRec
     let then = round(credit::live_holding_value(s, dv, rec, &as_was));
     Some(HoldingYrWhy { from: JsNum(from), market: JsNum(then - b.v.0), income: JsNum(let_now - then), condition: JsNum(to - let_now), paid: JsNum(b.v.0 - from) })
 }
+/// AN OLDER SAVE'S BUILDING WHOSE LAND WAS SOLD THIS YEAR kept January's value of the two together until the next January
+/// (before #1982). A sale strikes the mark again the day it closes now, and says when (yrApprM): one that does not say is
+/// appraised as it stands, once, on its leased land.
+pub fn mend_land_sold(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let y = (s.month.0 / 12.0).floor();
+    let stale: Vec<String> = s.holdings.0.iter().filter(|(_, h)| h.yrApprY.is_some_and(|v| v.0 == y)
+        && h.groundRentOut.as_ref().is_some_and(|g| g.startM.0 >= max(y * 12.0, h.boughtM.0) && h.yrApprM.is_none_or(|m| m.0 < g.startM.0))).map(|(b, _)| b.to_string()).collect();
+    if stale.is_empty() { return; }
+    let mut dv = streetmonth::DeskViews::new(p);
+    for b in &stale { super::groundlease::restrike_appraisal(s, &mut dv, p, b); }
+}
 /// The first month a building is yours, or after its appraisal is struck again out of season, it is taken down as it is.
 pub fn stamp_bases(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    mend_land_sold(s, p);
     let want: Vec<String> = s.holdings.0.iter().filter(|(_, h)| h.apprBase.as_ref().is_none_or(|b| h.yrApprM.is_some_and(|m| m.0 > b.m.0))).map(|(b, _)| b.to_string()).collect();
     if want.is_empty() { return; }
     let mut snap = lots::TownSnap::new(s, p);

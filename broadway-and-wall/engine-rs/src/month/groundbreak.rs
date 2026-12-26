@@ -83,6 +83,8 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
         super::firmops::record_property_event(s, bbl, ev);
     }
     let deal = match deal { Some(d) => d, None => { let pitch = super::claimjob::deal_pitch(plan); super::investors::deal_partners(s, ri, plan.equity, pitch) } };
+    // (the lot goes into the partnership as the firm's own: what it owes on it is the firm's to pay, not its partners')
+    if plan.commitment > 0.0 { super::cityjobs::retire_lot_loan(s, ri, bbl, 0.0, "", false); }
     super::investors::form_jv(s, ri, bbl, plan.land_basis, &deal);
     super::cityjobs::jv_fund(s, ri, bbl, day_one);
     {

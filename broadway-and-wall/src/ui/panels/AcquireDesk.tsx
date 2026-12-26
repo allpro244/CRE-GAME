@@ -1140,7 +1140,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
         const said = otherFirmsLine(live);
         return (
           <div className="hint dim">
-            Other buyers: {said.count}. {said.names}.
+            Other buyers: {said.count}. {said.names}{said.names.endsWith(".") ? "" : "."}
             {talks && !lastMonth && " Your offer stands. The seller can accept at any month end."}
           </div>
         );

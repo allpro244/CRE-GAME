@@ -549,6 +549,7 @@ func _update() -> void:
 
 	# Keep daylight neutral so the sun, rather than the grade, warms lit faces.
 	env.tonemap_exposure = (1.0 + 0.25 * low_sun - 0.13 * late_light) * (1.0 + dull * 0.32)
+	if weather == "rain": env.tonemap_exposure *= 1.8      # (a wet noon is grey; it read as nightfall)
 	var golden := 1.0 - smoothstep(10.0, 22.0, el)
 	_sat = 0.99 + golden * 0.02 - dull * 0.06 - (0.1 if weather in ["rain", "snow"] else 0.0) - winter * 0.02
 	env.adjustment_saturation = _sat

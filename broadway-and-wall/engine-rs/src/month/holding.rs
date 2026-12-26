@@ -305,6 +305,23 @@ pub fn vacant_possession_cost(rec: &ParcelRecord, e: &Econ, h: &HoldView, month:
     c
 }
 /// leaseUpGapNoiYr: what letting `gap_sf` adds to the statement.
+/// The feet of each use a building has empty that it would let: (use, feet).
+pub fn empty_by_use<'r>(rec: &'r ParcelRecord, e: &Econ, h: &HoldView) -> Vec<(&'r str, f64)> {
+    lots::uses_ref(rec).into_iter().filter_map(|u| {
+        let sf = lots::use_rentable_sf(rec, u);
+        let on = if u == "multifamily" { sf * h.occ.unwrap_or(0.0) } else { h.tenants.iter().filter(|t| t.r#use.map_or(rec.class.as_str(), |x| x.as_str()) == u).fold(0.0, |a, t| a + t.sf.0) };
+        let gap = sf * rent::use_occupancy(rec, e, u, true) - on;
+        (gap > 0.0).then_some((u, gap))
+    }).collect()
+}
+/// What letting `gap_sf` of one use adds a year: lease_up_gap_noi_yr on that use's own rent and terms.
+pub fn use_gap_noi_yr(rec: &ParcelRecord, e: &Econ, h: &HoldView, u: &str, gap_sf: f64) -> f64 {
+    let rent_ = rent::appr_rent_psf_yr(rec, e, h.condition, u, h.cond_idx);
+    if u == "multifamily" { return gap_sf * rent_ * (1.0 - T::MGMT_FEE - T::APT_RESERVE); }
+    let opex = managed_opex_psf(u, e, plant_save(rec, h), recoverable_service(h.service)) * value::loc_opex_mult(rec, e, u);
+    let tax = gross_tax_yr(rec, h, e) / max(1.0, lots::rentable_sf(rec));
+    gap_sf * (rent_ + tab(T::RECOVERY_RATE, u) * (opex + tax)) * (1.0 - T::MGMT_FEE)
+}
 pub fn lease_up_gap_noi_yr(rec: &ParcelRecord, e: &Econ, h: &HoldView, gap_sf: f64) -> f64 {
     if !(gap_sf > 0.0) { return 0.0; }
     let cls = rec.class.as_str();

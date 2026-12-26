@@ -238,12 +238,12 @@ pub fn tick_month(s: &mut GameState, ctx: &mut Ctx, from: usize) -> Result<Stop,
         let e = &MONTH[i];
         if e.kind == Kind::Ts { break Some(i); }
         if runs(s, ctx, e.when) {
-            let t0 = PROFILE.with(|p| p.borrow().is_some()).then(|| { super::lanes::time_batches(true); std::time::Instant::now() });
+            let t0 = PROFILE.with(|p| p.borrow().as_ref().map(|p| p.0)).map(|clock| { super::lanes::time_batches(Some(clock)); (clock, clock()) });
             run_entry(e.name, s, ctx)?;
-            if let Some(t0) = t0 {
-                let all = t0.elapsed().as_secs_f64() * 1e3;
-                let [shared, two, four, eight] = super::lanes::time_batches(false).unwrap_or_default();
-                PROFILE.with(|p| if let Some(v) = p.borrow_mut().as_mut() { v.push((e.name, [all, all - shared, all - shared + two, all - shared + four, all - shared + eight])) });
+            if let Some((clock, t0)) = t0 {
+                let all = clock() - t0;
+                let [shared, two, four, eight] = super::lanes::time_batches(None).unwrap_or_default();
+                PROFILE.with(|p| if let Some(v) = p.borrow_mut().as_mut() { v.1.push((e.name, [all, all - shared, all - shared + two, all - shared + four, all - shared + eight])) });
             }
         }
         i += 1;
@@ -253,15 +253,15 @@ pub fn tick_month(s: &mut GameState, ctx: &mut Ctx, from: usize) -> Result<Stop,
 }
 
 thread_local! {
-    /// THE MONTH'S TIMES, ENTRY BY ENTRY (CPU_USE_REPORT.md; tools/native-bench): off (None) unless a bench turns it
-    /// on with `profile_start`. Only reads the clock: the month is the same with it on or off.
-    static PROFILE: std::cell::RefCell<Option<Vec<(&'static str, [f64; 5])>>> = const { std::cell::RefCell::new(None) };
+    /// THE MONTH'S TIMES, ENTRY BY ENTRY (CPU_USE_REPORT.md; src/bin/month-bench): off (None) unless a bench turns it on
+    /// with `profile_start`. The engine has no clock of its own (test/rng-discipline.mjs): the bench hands it one.
+    static PROFILE: std::cell::RefCell<Option<(super::lanes::Clock, Vec<(&'static str, [f64; 5])>)>> = const { std::cell::RefCell::new(None) };
 }
-/// Start timing each entry the runner runs on this thread (tools/native-bench).
-pub fn profile_start() { PROFILE.with(|p| *p.borrow_mut() = Some(Vec::new())); }
+/// Start timing each entry the runner runs on this thread, by the bench's `clock`.
+pub fn profile_start(clock: super::lanes::Clock) { PROFILE.with(|p| *p.borrow_mut() = Some((clock, Vec::new()))); }
 /// The entries run since `profile_start`, in order, with their ms on this one core, the part of it outside every batch, and
 /// what each would take on 2, 4 and 8 lanes (with BW_LANES=1: lanes.rs `timed`); timing goes off.
-pub fn profile_take() -> Vec<(&'static str, [f64; 5])> { PROFILE.with(|p| p.borrow_mut().take().unwrap_or_default()) }
+pub fn profile_take() -> Vec<(&'static str, [f64; 5])> { PROFILE.with(|p| p.borrow_mut().take().map_or_else(Vec::new, |p| p.1)) }
 
 /// The month's entries still in TypeScript, in order.
 pub fn month_ts_left() -> Vec<&'static str> { MONTH.iter().filter(|e| e.kind == Kind::Ts).map(|e| e.name).collect() }

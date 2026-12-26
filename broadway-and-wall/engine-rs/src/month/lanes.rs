@@ -127,24 +127,26 @@ pub(crate) fn at_most(n: Option<usize>) -> AtMost { AtMost(MOST.replace(n.map_or
 pub(crate) struct AtMost(usize);
 impl Drop for AtMost { fn drop(&mut self) { MOST.set(self.0); } }
 
+/// A bench's own clock, in ms. The engine reads none to work anything out (test/rng-discipline.mjs), so what times it brings its own.
+pub type Clock = fn() -> f64;
 thread_local! {
     /// The month-bench's count (None: off, as in the game): this thread's time inside batches, and what the same items,
     /// timed one by one on this one core, would take dealt to 2, 4 and 8 lanes as `each_with` deals them.
-    static TIMED: Cell<Option<[f64; 4]>> = const { Cell::new(None) };
+    static TIMED: Cell<Option<(Clock, [f64; 4])>> = const { Cell::new(None) };
 }
 /// Each batch's place in the code: how often it ran, its items' time, the same on 8 lanes, and its longest items'.
 type Places = std::collections::BTreeMap<(&'static str, u32), (usize, usize, f64, f64, f64)>;
 thread_local! { static PLACES: RefCell<Places> = const { RefCell::new(Places::new()) }; }
 pub fn batch_places() -> Places { PLACES.take() }
-pub fn time_batches(on: bool) -> Option<[f64; 4]> { TIMED.replace(on.then_some([0.0; 4])) }
+pub fn time_batches(on: Option<Clock>) -> Option<[f64; 4]> { TIMED.replace(on.map(|clock| (clock, [0.0; 4]))).map(|t| t.1) }
 /// Waking the lanes and gathering them in, ms a batch.
 const DEAL: f64 = 0.005;
 fn timed<R>(at: &'static std::panic::Location<'static>, n: usize, least: usize, mut f: impl FnMut(usize) -> R) -> Vec<R> {
     if BUSY.replace(true) { return (0..n).map(f).collect(); }
+    let (clock, mut sums) = TIMED.get().unwrap();
     let mut took = Vec::with_capacity(n);
-    let out: Vec<R> = (0..n).map(|i| { let t = std::time::Instant::now(); let r = f(i); took.push(t.elapsed().as_secs_f64() * 1e3); r }).collect();
+    let out: Vec<R> = (0..n).map(|i| { let t = clock(); let r = f(i); took.push(clock() - t); r }).collect();
     BUSY.set(false);
-    let mut sums = TIMED.get().unwrap();
     let all: f64 = took.iter().sum();
     let was = sums[3];
     sums[0] += all;
@@ -158,7 +160,7 @@ fn timed<R>(at: &'static std::panic::Location<'static>, n: usize, least: usize, 
         }
         sums[at] += DEAL + ends.into_iter().fold(0.0, f64::max);
     }
-    TIMED.set(Some(sums));
+    TIMED.set(Some((clock, sums)));
     PLACES.with_borrow_mut(|p| { let e = p.entry((at.file(), at.line())).or_default(); e.0 += 1; e.1 += n; e.2 += all; e.3 += sums[3] - was; e.4 += took.iter().fold(0.0, |a, b| f64::max(a, *b)); });
     out
 }

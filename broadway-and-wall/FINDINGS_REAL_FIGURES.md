@@ -341,6 +341,115 @@ Nobody playing, the same towns on every engine: 20 small towns (size Town, built
 
 Nothing found here should be fixed by a cap or a hidden adjustment. Each fix above is a rule real owners, lenders or employers follow.
 
+## How fast towns grow (2026-12-26)
+
+**Verdict:** real small towns do grow slowly, and a quarter to a third of them shrink. The game's had all stopped, for a reason no real town has: people left and nobody took their place.
+
+### Real towns
+
+American metropolitan and micropolitan areas of the two sizes the game's towns stand for, by their people in the first year. Growth a year, compounded.
+
+| | Small, 46,000 to 114,000 people | Middle-sized, 311,000 to 803,000 | The nation |
+|---|---|---|---|
+| Jobs, 1995 to 2019, middle area | 0.46% | 1.24% | 1.29% |
+| One in ten below, one in ten above | -0.40%, 1.60% | 0.20%, 2.21% | |
+| Areas that lost jobs | 26% | 4% | |
+| Jobs, 1970 to 2020, middle area | 1.01% | 1.44% | 1.52% |
+| People, 1995 to 2019, middle area | 0.38% | 0.92% | 0.90% |
+| Areas that lost people | 32% | 11% | |
+| Homes, 2000 to 2010, middle area | 0.80% | 1.30% | 1.25% |
+| Births less deaths, for 1,000 people a year, 2011 to 2019 | 1.3 | 3.4 | |
+| The same, 2021 to 2024 | -2.3 | 0.6 | |
+| From abroad, for 1,000 people a year, 2011 to 2019 | 0.9 | 1.8 | 2.8 |
+| Moves within the nation, 2011 to 2019 | -0.7 | 2.6 | 0 |
+
+Set these beside the nation they grew in. The game's nation follows the Congressional Budget Office: its labour force grows 0.35% a year, where it grew 0.9% from 1990 to 2019. A small town that grew 0.5% then would do well to grow at all now.
+
+New space, the whole nation: what was built from 2010 to 2018 and still stood, a year, was 0.9% of all offices, 1.3% of shops and malls and 1.6% of warehouses. From 2000 to 2009 it was 1.4%, 2.6% and 1.8%. No figure by size of town was found.
+
+Sources, all opened: [BEA, jobs by county, 1969 to 2022](https://apps.bea.gov/regional/zip/CAEMP25N.zip) and [before 2001](https://apps.bea.gov/regional/zip/CAEMP25S.zip), [BEA, people by county](https://apps.bea.gov/regional/zip/CAINC30.zip), [Census, what changed each area's people, 2010 to 2019](https://www2.census.gov/programs-surveys/popest/datasets/2010-2019/metro/totals/cbsa-est2019-alldata.csv) and [2020 to 2024](https://www2.census.gov/programs-surveys/popest/datasets/2020-2024/metro/totals/cbsa-est2024-alldata.csv), [Census, homes by county](https://www2.census.gov/programs-surveys/popest/datasets/2000-2010/intercensal/housing/hu-est00int-tot.csv), [EIA, commercial buildings by the year they were built, table B9](https://www.eia.gov/consumption/commercial/data/2018/bc/xls/b9.xlsx). The sums are my own: counties added up into the areas as drawn in 2018.
+
+### What had stopped the game's towns
+
+Ten small towns, nobody playing, 50 years, one line for each version of the engine.
+
+| Engine after | Jobs a year | Luck | Left, net, for 1,000 households a year | Unemployment |
+|---|---|---|---|---|
+| #2051 (`ca941797`) | 0.26% | | 3.3 | 6.6% |
+| #2046, funds' credit lines | 0.24% | 26% | 3.3 | 6.7% |
+| #2054, the land index | 0.23% | 70% | 3.6 | 6.7% |
+| #2052, old buildings downtown | 0.21% | 62% | 3.4 | 6.7% |
+| **#2047, newcomers and flats' rents** | **0.00%** | **under 1%, all 10 towns** | 4.7 | 5.4% |
+| #2053, defaults come down to what a buyer pays | 0.04% | 34% | 4.2 | 5.3% |
+
+**#2047 did it**, in all 10 towns (luck: under 1%). It was right in both its rules: a town's firms win the nation's orders by the workers the town has, and pay follows unemployment alone. But those rules read how many people a town has, and the game was losing them all along:
+
+1. **Movers left and did not arrive.** Renters move 4.3 times as often as owners. They left the town at that rate, and came at the rate of an average household in a nation where two in three own. A town with more renters lost some every year, whatever it paid.
+2. **People out of work left for other towns, and none came from other towns.** Some 5% of households with nobody at work leave a year, in every town, and the game had them arrive nowhere.
+3. **Nobody came from abroad.** The nation's orders grow by a labour force that counts them. The town's people did not.
+
+Before #2047 a town short of workers paid 11 to 13% over the nation, and that drew some of them back. With pay back at the nation's, the loss showed.
+
+### The cure
+
+**Movers and newcomers** (`arrivals_m`, `households.rs`). As many arrive as leave when pay, prices, services and the odds of work are the nation's. More come when they are better, fewer when worse, as before. Beside them come people from abroad, at the rate Census counts for a place of that size: 1.25 for 1,000 people a year at 100,000 people, and more in larger places (926 areas; the same slope in 2011 to 2019 and in 2021 to 2024).
+
+**Growth for nothing, taken out** (`tick_quality`, `economy.rs`). A town opens with firms much alike and they grow apart over twenty years. The better ones win more orders, and the game counted that as the town beating the nation, whose firms grow apart just the same: after twenty years 5% and 13% more orders in two small towns followed, 23% in a great city. With people free to follow the orders, it alone gave small towns 0.14% a year. It is out, so the towns grow less than they would have.
+
+**People answer a town's unemployment as strongly as measured** (`MOVE_UNEMP`, `households.rs`). In US states a point more of it than usual goes with 0.26% fewer people a year from moves, five years on 1.3% ([House, Proebsting and Tesar 2025](https://www.restud.com/wp-content/uploads/2025/06/MS32021.pdf), section 3.2), mostly because fewer come ([Foschi, House, Proebsting and Tesar 2025](https://www.brookings.edu/wp-content/uploads/2025/03/2_Foschi-et-al.pdf)). The game's movers answered with 0.08%: they weighed the share of people in work, which hardly moves. Found by playing whole centuries: a town whose trades shrank kept its people, and up to 15% of them out of work. Main does it too, 17% in one town of six.
+
+No growth rate is written down anywhere, and nothing holds a town up or down.
+
+| 50 years, nobody playing | Before #2047 | Main | Now | Real |
+|---|---|---|---|---|
+| **Small towns, 10 seeds:** jobs a year | 0.21% | 0.04% | 0.31% (10 of 10 up) | 0.46% where the nation did 1.29% |
+| Slowest and fastest town | -0.01%, 0.30% | -0.30%, 0.34% | -0.05%, 0.57% | -0.40%, 1.60% for the middle eight in ten |
+| People a year | 0.22% | 0.04% | 0.31% | 0.38% where the nation did 0.90% |
+| Homes across the water a year | 1.05% | 0.99% | 0.86% | 0.80% in the 2000s |
+| Unemployment, the nation's being 4.9% | 6.7% | 5.3% | 5.9% | |
+| Pay over the nation's, against the opening | +11% | 0% | -1% | |
+| Buildings started a year | 4.9 | 4.9 | 5.5 (9 of 10 up) | |
+| Let space a year: offices, shops | -0.02%, 0.50% | -0.05%, 0.37% | 0.10%, 0.46% | |
+| Let space a year: sheds, flats | 0.21%, 1.05% | 0.18%, 1.13% | 0.22%, 1.18% | |
+| Empty: offices, shops, sheds, flats | 12.1, 4.3, 3.4, 5.2% | 11.7, 4.6, 3.9, 5.4% | 11.4, 4.5, 3.4, 5.6% | |
+| Rents after inflation a year: offices, shops | -0.13%, 0.20% | -0.29%, 0.04% | -0.14%, 0.29% | |
+| Rents after inflation a year: sheds, flats | -0.47%, 0.39% | -0.54%, 0.24% | -0.36%, 0.38% | |
+| **Great City, 3 maps of 2.6 to 8.4 million:** jobs a year, 40 years | not run | 0.33% | 0.67% (3 of 3 up) | 1.44% where the nation did 1.29% (2 to 20 million) |
+| Unemployment, the nation's being 5.5% | | 3.9% | 5.4% | |
+
+"Before #2047" is main at `fecaf68c`, "Main" is `12b899b9`. "Now" is this change on main at #2060. Great City was played before the answer to unemployment went in, where a town with the nation's own unemployment has little to answer. The nation's labour force grows 0.35% a year in all of them.
+
+**A century, the same ten small towns:** jobs grow 0.23% a year, from -0.21% to 0.53%. Two towns end smaller than they began and four shrink in the second fifty years. Main's six: -0.12% a year, five of the six smaller. Unemployment is over 10% in 26 years of 1,000, against 18 of 600 on main.
+
+**Where those who arrive come from**, at the nation's pay and odds of work, for 1,000 households a year. Only the last is new to the game as a source; the first two were there and short of what left.
+
+| | Small towns | Great City |
+|---|---|---|
+| Movers from other towns, renters and owners each at their own rate | 30.1 (93%) | 29.4 (85%) |
+| People out of work in other towns | 1.3 (4%) | 1.6 (5%) |
+| From abroad | 1.1 (4%) | 3.6 (11%) |
+
+**What is on hold does not move at the opening.** The saved opening of a game is the same to the last byte with the change and without it: rents, sale prices and land. Over the 50 years sale yields are where they were (offices 9.3% from 9.4%, shops 7.5% both, sheds 7.2% both, flats 6.8% both). Rents rise a little, as in the table.
+
+**Worst first, what is still not real:**
+
+- **Towns differ less than real ones.** Over 50 years their growth is spread by 0.20 points and over a century by 0.26, where real small areas' is 0.8 to 1.0. Real areas also part ways by their weather, their universities and what it costs to live there, and those are not in the game.
+- **A shrinking town still has too many out of work.** Late in a century three of the ten sit 4 to 6 points over the nation.
+- **Small towns have more out of work than on main,** 5.9% against 5.3%, less than before #2047.
+- **Small towns grow almost as fast as the nation.** In life they fell half a point a year behind it.
+
+**What #2047 put right holds.** With 30% more people at once in six small towns, unemployment is 8.6 points up in the second year, 1.0 in years 4 and 5, and nothing after that (7.6, 0.7 and -0.1 when #2047 landed). Flats' rents are 24% up in years 4 and 5. In a slump they are 7.9% down in the third year, in 6 towns of 6. The slump was run before the change to firms' quality, and both before the stronger answer to unemployment.
+
+### Offices after year 50
+
+Building does not come back by itself. In years 50 to 100 an office is under way in 212, 135 and 17 months of 600 in three of the ten towns and in none in the other seven. The three are among those that grow. Why nobody starts one, read on the 40 best empty lots of three towns (`underwrite_development`):
+
+- **The land runs out.** A town opens with 170 to 250 empty lots and has 10 to 30 left after thirty years. Flats and shops take them.
+- **An office does not pay for itself.** Where the best lot gave a builder 1.1 to 1.3 times what it needs at the opening, it gives 0.65 to 0.87 after thirty years, and flats on the same lots 1.2 to 1.6. An office costs $275 to $430 a foot to build in 2025 dollars and earns $23 to $40 a year. It would have to earn 6 to 7% on its whole cost and land, and earns 5 to 7%.
+- **Few new offices are needed.** Tenants take 0.1% more office space a year and 11% stands empty, so rents never climb to where a new one pays. Real towns this size barely grew either, and had built theirs when they did.
+
+So this is the town's own answer, not a missing rule, for as long as jobs grow this slowly. Not looked at: whether builders clear old buildings for new ones as often as in life.
+
 ## Checks on my own script
 
 - My first renewal rates were too high. A tenant that decides to leave gets six more months, and I had counted that as a renewal. Fixed before any figure here.

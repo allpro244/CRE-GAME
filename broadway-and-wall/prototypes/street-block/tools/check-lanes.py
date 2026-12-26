@@ -5,7 +5,10 @@
 #   python3 tools/check-lanes.py [show]        show: with the source of every shared function
 # What makes a shared function safe: no operator on an untyped value. `abs(x) * 2` and `a / max(1, n)` are such (abs, max, min and clamp
 # answer untyped: use absf, maxi ...), and so is anything taken from a Dictionary or an Array before it has a type.
-# It goes by names, so it can name too much; it cannot see a call by a name it does not know (Callable, call_deferred).
+# A deferred call (`call_deferred("name")`, `name.call_deferred()`) runs on the main thread some frames later, so it is held against
+# every thread of every stretch, whoever asked for it and when, unless the first thing it does is wait for them all to end (WAITS)
+# or it was looked at (HELD).
+# It goes by names, so it can name too much; it cannot see a call by a name it does not know (a Callable in a variable).
 import os
 import re,sys,itertools
 SHOW='show' in sys.argv
@@ -48,17 +51,42 @@ def reach(starts,skip=()):
                 elif call and o not in al and len(byname.get(c,[]))==1 and c not in('new','get','has','append','duplicate','size','clear','plan','draw','build','merge','contains','begin','row','face','near'): todo.append(byname[c][0])
                 elif call and o not in al and f=='streets' and c in('plan','draw','contains') and o in('garden','garden'): todo.append(('park',c))
     return seen-set(skip)
+# WHAT IS PUT OFF: the functions named by a deferred call anywhere in the scripts
+WAITS=re.compile(r'\s*while not (?:W\.|world\.)?_threads\.is_empty\(\): await get_tree\(\)\.process_frame\s*$')
+# Looked at, 26 December 2026: put off, but never while a thread writes what it reads. Each holds only as long as its lines stand.
+HELD={
+    # dress_yards says a flush is on its way before it lists a yard, so _mark asks for none until world.gd has every thread back and
+    # flushes them all itself; a block with a building of the game's waits for that list (yards_listed)
+    'streets._flush_yards': [('streets','dress_yards','_flush_queued = true'),('streets','_mark','if not _flush_queued and'),('world','_draw_cells','yards.wait()')],
+}
+def held(n): return n in HELD and all(any(line in l.split('#')[0] for _,l in F[f].get(fn,[])) for f,fn,line in HELD[n])
+def deferred(fns):
+    out=set()
+    for f in fns:
+        for n in fns[f]:
+            for i,l in fns[f][n]:
+                l=re.sub(r'\s#(?!\w{6}).*','',l)
+                for o,c in re.findall(r'(?:([\w]+)\.)?call_deferred\(\s*&?"(\w+)"',l)+re.findall(r'(?:\b(\w+)\.)?\b(\w+)(?:\.bind\([^()]*\))?\.call_deferred\(',l):
+                    g=al.get(o,f)
+                    if o and o not in al and o!='self': continue
+                    if c in fns.get(g,{}): out.add((g,c))
+    first=lambda f,n: next((l for _,l in fns[f][n][1:] if l.strip() and not l.strip().startswith('#')),'')
+    return {(f,n) for f,n in out if not WAITS.match(first(f,n)) and not held(f+'.'+n)}
 L={
  'P1':{'G':[('streets','index_ground')],'M':[('world','_make_materials'),('mason','begin'),('streets','ground_materials')]},
  'P2':{'G':[('streets','lay_ground')],'B':[('world','_plan_lots')],'M':[('world','_load_props'),('streets','load_kit')]},
  'P4a':{'G':[('streets','dress_yards')],'B':[('world','_cell_volume'),('world','MB.commit'),('world','_job_step')],'M':[('streets','_commit'),('world','_cell_stands'),('world','_next_frame')]},
  'P4b':{'B':[('world','_dyn_building'),('world','_cell_volume'),('world','MB.commit'),('world','_job_step')],'M':[('streets','_commit'),('world','_cell_stands'),('world','_next_frame')]},
 }
+PUT_OFF=sorted(deferred(F))
+if SHOW: print('put off, and neither waits for the threads nor is held:',*('.'.join(x) for x in PUT_OFF))
+for ph in L: L[ph]['D']=PUT_OFF
 allsh={}
 for ph,ls in L.items():
     SK={'M':[('world','_job_drop'),('world','_job_step'),('world','_cell_volume'),('world','_dyn_building')],'B':[('world','_cell_stands')]+([('world','_dyn_building')] if ph=='P4a' else [])}
     R={k:reach(v,SK.get(k,()) if ph[:2]=='P4' else ()) for k,v in ls.items()}
     for a,b in itertools.combinations(R,2):
+        if {a,b}=={'M','D'}: continue     # (both the main thread)
         sh=R[a]&R[b]
         if SHOW: print(ph,a,b,'share',len(sh),' '.join(sorted('.'.join(x) for x in sh)))
         for x in sh: allsh.setdefault(x,set()).add(ph+a+b)
@@ -100,7 +128,7 @@ for ph,ls in L.items():
     for a in A:
         for v,w in A[a][1].items():
             for b in A:
-                if a==b: continue
+                if a==b or {a,b}=={'M','D'}: continue
                 t=A[b][0].get(v,set())|A[b][1].get(v,set())
                 if t:
                     found.add('.'.join(v))
@@ -109,7 +137,7 @@ for ph,ls in L.items():
 # NO THREAD WAITS FOR A FRAME: every await a thread can reach is of breathe, of a function looked at here, or behind at_home()
 for ph,ls in L.items():
     for k,v in ls.items():
-        if k=='M': continue
+        if k in 'MD': continue
         for f,n in reach(v):
             for i,l in F[f][n]:
                 if re.search(r'\bawait\b[^#]*(process_frame|frame_post_draw|\.timeout|_rested)',l) and (f,n)!=('world','breathe') and (f,n)!=('world','_rest') and 'at_home()' not in l:

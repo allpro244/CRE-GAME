@@ -4,8 +4,8 @@
 //! renters in proportion to its pull; or, once the household register runs,
 //! only posts its pull and ask for the households to choose. With its
 //! helpers: market.ts `recordDeal` and `priceLevel12`, absorption.ts
-//! `staleDiscount`, citygov.ts `renewalAsk`, rivals.ts `gradeOf`, letRecord.ts
-//! `noteLet`, and the bands the flats are read in (`measureFlatBands`).
+//! `staleDiscount`, citygov.ts `renewalAsk`, rivals.ts `gradeOf`,
+//! and the bands the flats are read in (`measureFlatBands`).
 //!
 //! streetRolls.ts's `growing` (the opening's fill) is streetmonth.rs's
 //! `opening()`: set only while the opening street is grown (creation/

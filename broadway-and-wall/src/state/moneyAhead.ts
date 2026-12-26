@@ -71,11 +71,13 @@ const watched = (g: GameState): string[] => g.spectator ? [] :
 /** Its lender sweeps the building already and the cash is not there: the next test changes nothing, so it is not said each quarter. */
 const swept = (g: GameState, bbl: string, t: LoanTest) => !!g.holdings[bbl]?.loan?.sweep && t.need > t.have;
 
+/** A test after the loan falls due is never made on it: the loan is repaid or renewed first, and the new one starts a year without tests. */
+export const inTerm = (l: Loan | null | undefined, r: LoanTestAhead | null): LoanTestAhead | null => (r?.fails && l && r.fails.testM > l.maturityM ? { ...r, fails: null } : r);
 /** Every test ahead that takes cash on the state on screen, soonest first, the small ones too. A read not answered yet says nothing. */
 export function loanTests(g: GameState, parcels: ParcelTable): LoanTest[] {
   const out: LoanTest[] = [];
   for (const bbl of watched(g)) {
-    const rec = parcels[bbl], r = rec ? loanTestAhead(rec, g, g.holdings[bbl], parcels) : null;
+    const rec = parcels[bbl], r = rec ? inTerm(g.holdings[bbl].loan, loanTestAhead(rec, g, g.holdings[bbl], parcels)) : null;
     if (!r?.fails) continue;
     // (not answered yet it reads as no cash, and the row said "more than there is to pay it" beside $3.00M)
     const { value: have, pending } = withReadStatus(() => fundableNow(g, parcels, { bbl, allowLoc: false }));
@@ -127,7 +129,7 @@ export const testedLine = (key: string, addr: (bbl: string) => string) => `${loa
 export async function moneyStopsHeld(from: GameState, month: number, parcels: ParcelTable, ask: (name: string, args: unknown[]) => Promise<unknown>): Promise<Map<string, string>> {
   const found: LoanTest[] = [];
   if (!from.spectator && !from.noAutoCure) await Promise.all(watched(from).map(async (bbl) => {
-    const r = await ask("loanTestAhead", [bbl]) as LoanTestAhead | null;
+    const r = inTerm(from.holdings[bbl].loan, await ask("loanTestAhead", [bbl]) as LoanTestAhead | null);
     if (!r?.fails) return;
     const t = testAhead(bbl, r, Math.max(0, (await ask("fundableNow", [{ bbl, allowLoc: false }]) as number | null) ?? 0), month);
     if (t && !swept(from, bbl, t)) found.push(t);

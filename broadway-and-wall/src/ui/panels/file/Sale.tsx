@@ -37,7 +37,7 @@ import { counterFrom, quietFeeRate, saleClosesIntoExchange, saleExchangeLadder, 
 import { bestPlan } from "@/iface/gen/plans";
 import { bestBidRange, streetBestBid } from "@/iface/gen/propmarket";
 import { recordAfterSale } from "@/iface/gen/reputation";
-import { multipleSoldAt, returnsSoFar } from "@/ui/deedMarks";
+import { soldAt } from "@/ui/soldAt";
 import { holdVsSell } from "@/iface/gen/holdSell";
 import { unitStatus } from "@/iface/gen/leasing";
 import { fundableNow } from "@/iface/gen/credit";
@@ -50,7 +50,7 @@ import { counterPriceBounds, nicePriceStep } from "@/ui/priceBounds";
 import { FirmLink } from "@/ui/FirmLink";
 import { ExchangeNote, SaleAcceptConfirm, buyerRecord, exchangeLine, pricedBefore } from "@/ui/panels/SaleConfirm";
 import { buyerPlanWords, lostBidWords } from "@/ui/panels/purchaseTerms";
-import { endStop, usd, usdExact } from "@/ui/format";
+import { capFirst, endStop, usd, usdExact } from "@/ui/format";
 import { lenderValue, refiQuotes } from "@/iface/gen/debt";
 import type { LeverKey } from "./read";
 import { Lever, Acts, Choice, Short, type P } from "./Bench";
@@ -75,7 +75,6 @@ function lenderRow(game: GameState, parcels: ParcelTable, f: P["f"], word: Basis
 }
 /** Months after a broker campaign is pulled before another can start (actions/sell.rs list_for_sale). */
 const CAMPAIGN_REST_M = 3;
-const capFirst = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 const signed = (v: number) => `${v < 0 ? "−" : ""}${usd(Math.abs(v))}`;
 
 // ---------------------------------------------------------------- what the price buys
@@ -95,15 +94,6 @@ function capAt(game: GameState, parcels: ParcelTable, f: P["f"], price: number):
   return { cap: (noi / price) * 100, noi, mkt: capRateFor(rec, game.econ, h.condition, h.condIdx) };
 }
 
-/** The equity multiple a sale at this price would go on the sales record with, before tax; null for a building shared with a fund or a partner, or with no full record of its own cash. */
-function soldAt(game: GameState, parcels: ParcelTable, h: Holding, price: number): { put: number; mult: number } | null {
-  if (closing(game, parcels, h, price).share > 0 || (h.jv?.share ?? 0) > 0 || game.syndications?.[h.bbl]) return null;
-  const r = returnsSoFar(game, parcels).find((x) => x.bbl === h.bbl);
-  if (!r || !(r.equityIn > 0)) return null;
-  const p = saleProceedsToSeller(game, parcels, h, price);
-  // (the tenants' deposits go to the buyer, and are no loss of yours: they were not counted as money of yours when they came)
-  return { put: r.equityIn, mult: multipleSoldAt(r, p.net - p.loanPayoff - p.kick - p.breakFee - p.release - p.bills) };
-}
 
 /** What selling for this multiple does to the investor record, where it is a sale it reads. */
 function recordRow(game: GameState, h: Holding, at: { put: number; mult: number } | null): KvRow[] {

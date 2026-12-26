@@ -141,7 +141,7 @@ fields! { Econ;
     swanUseM, swanJobDrift, openYear, uStar, jobs0, pop0, townLQ, industComp, secular, sectorShare, supplyPress,
     sitePencil, siteHurdle, siteUsual, tenureRef, cohorts, deliveryQueue, settledBbls, startOwed, cityBuildCash, rentWhy,
     entitling, brokeMonth, decidedMonth, filed, filedAt, filedStamp, planRho, planOutcomes, decided, completions12,
-    rateRegime, rateAimTo, rateAimM, m, creditIdxMean, riskAsk, bondsUsual, baseStock, offMapSf, playerOcc, playerNow, streetVac, bands,
+    rateRegime, rateAimTo, rateAimM, m, creditIdxMean, riskAsk, bondsUsual, ownersBy, baseStock, offMapSf, playerOcc, playerNow, streetVac, bands,
     bandStamp, tierCtx, darkSf, preVacMult, vacTellM, sectorPhase, sectorPhaseM, sublet,
     ;
     nullable:

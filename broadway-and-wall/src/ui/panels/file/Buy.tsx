@@ -342,7 +342,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   const px = phase.k === "contract" ? anchor : Math.max(range.lo, Math.min(range.hi, bid ?? start));
 
   const ip = useMemo(() => inPlace(rec, game, bbl, px), [nativeReadsVersion(), rec, game, bbl, px]);
-  // a building begun and not finished: the appraisal and the residual are the bare lot's, so nothing is set against them
+  // a building begun and not finished: the residual is the bare lot's. The appraisal counts what stands (orphans.rs with_frame)
   const half = !built && !!listing?.halfBuilt;
   const mktCap = built ? capRateFor(rec, game.econ, ip.h?.condition ?? grade, ip.h?.condIdx) : 0;
 
@@ -351,13 +351,13 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
       <div className="pf-card pf-buy-col">
         {priceReady ? <PriceLine
           lo={range.lo} hi={range.hi} step={step} value={px} onChange={setBid} locked={phase.k === "contract" || phase.k === "checking" || phase.k === "cold" || (phase.k === "refused" && !bidOn) || phase.k === "blindCold"}
-          ap={ap} apLabel={half ? "Lot alone" : "Appraisal"}
+          ap={ap} apLabel="Appraisal"
           ask={phase.k === "contract" ? null : listing ? listing.ask : namedMode ? anchor : null}
           askLabel={namedMode ? "Owner" : "Asking"}
           their={talks ? talks.theirPrice : null} trail={trail} loanBasis={listing?.loanBasis} settle={settle}
           blind={blindMode} lastBid={bidOn?.lastBid}
         /> : <div className="pf-dim" role="status">{ap.pending ? "Loading appraisal" : "Appraised at $0. No asking price."}</div>}
-        {priceReady && <PriceTable half={half} rec={rec} game={game} built={built} px={px} ap={ap} mktCap={mktCap} noi={ip.noi}
+        {priceReady && <PriceTable rec={rec} game={game} built={built} px={px} ap={ap} mktCap={mktCap} noi={ip.noi}
           label={phase.k === "contract" ? "Contract" : blindMode ? "Your bid" : "Your price"} ask={phase.k === "contract" ? null : talks ? talks.theirPrice : listing ? listing.ask : namedMode ? anchor : null} askLabel={talks ? "Seller" : namedMode ? "Owner" : "Asking"} />}
         {built ? <BuiltTable memo={memo} ip={ip} rec={rec} px={px} /> : !half && <LandTable rec={rec} game={game} parcels={parcels} px={px} />}
         {priceReady && phase.k !== "contract" && <CashTable game={game} parcels={parcels} bbl={bbl} px={px} noi={built ? ip.noi : null} />}
@@ -396,15 +396,15 @@ type Ap = { lo: number; mid: number; hi: number; pending: boolean };
 type Seller = ReturnType<typeof sellerOf>;
 
 /** Your price against the seller's and the appraisal. */
-function PriceTable({ half, rec, game, built, px, ap, mktCap, noi, label, ask, askLabel }: {
-  half: boolean; rec: ParcelRecord; game: GameState; built: boolean; px: number; ap: Ap; mktCap: number; noi: number; label: string; ask: number | null; askLabel: string;
+function PriceTable({ rec, game, built, px, ap, mktCap, noi, label, ask, askLabel }: {
+  rec: ParcelRecord; game: GameState; built: boolean; px: number; ap: Ap; mktCap: number; noi: number; label: string; ask: number | null; askLabel: string;
 }) {
   useNativeReads();
   const area = Math.max(1, built ? rec.bldgArea : rec.lotArea);
   // the income at each price: a sale resets the property tax to what was paid
   const noiAt = (p: number) => (p === px ? noi : inPlace(rec, game, rec.bbl, p).noi);
   const cap = (p: number) => { const n = noiAt(p); return p > 0 && n > 0 ? pc(n / p) : "None"; };
-  const cols: { k: string; p: number }[] = [{ k: label, p: px }, ...(ask !== null ? [{ k: askLabel, p: ask }] : []), ...(ap.mid > 0 ? [{ k: half ? "Lot alone" : "Appraisal", p: ap.mid }] : [])];
+  const cols: { k: string; p: number }[] = [{ k: label, p: px }, ...(ask !== null ? [{ k: askLabel, p: ask }] : []), ...(ap.mid > 0 ? [{ k: "Appraisal", p: ap.mid }] : [])];
   return (
     <table className="tb">
       <thead><tr><th />{cols.map((c) => <th key={c.k} className="n">{c.k}</th>)}{built && <th className="n">Market</th>}</tr></thead>
@@ -412,8 +412,8 @@ function PriceTable({ half, rec, game, built, px, ap, mktCap, noi, label, ask, a
         <tr><td>Price</td>{cols.map((c) => <td key={c.k} className="n"><b>{usd(c.p)}</b></td>)}{built && <td />}</tr>
         <tr><td>{built ? "Price/GSF" : "Price/sf land"}</td>{cols.map((c) => <td key={c.k} className="n">${c.p / area < 100 ? (c.p / area).toFixed(2) : Math.round(c.p / area).toLocaleString("en-US")}</td>)}{built && <td />}</tr>
         {built && <tr><td><Gloss term="going-in cap">Going-in cap</Gloss></td>{cols.map((c) => <td key={c.k} className="n">{cap(c.p)}</td>)}<td className="n">{mktCap.toFixed(2)}%</td></tr>}
-        {ap.mid > 0 && !half && <tr><td>vs appraisal</td>{cols.map((c) => <td key={c.k} className="n">{c.k === "Appraisal" ? "" : vs(c.p, ap.mid)}</td>)}{built && <td />}</tr>}
-        {ap.mid > 0 && !half && <tr><td>Appraisal range</td><td className="n" colSpan={cols.length}>{usd(ap.lo)} to {usd(ap.hi)}</td>{built && <td />}</tr>}
+        {ap.mid > 0 && <tr><td>vs appraisal</td>{cols.map((c) => <td key={c.k} className="n">{c.k === "Appraisal" ? "" : vs(c.p, ap.mid)}</td>)}{built && <td />}</tr>}
+        {ap.mid > 0 && <tr><td>Appraisal range</td><td className="n" colSpan={cols.length}>{usd(ap.lo)} to {usd(ap.hi)}</td>{built && <td />}</tr>}
       </tbody>
     </table>
   );

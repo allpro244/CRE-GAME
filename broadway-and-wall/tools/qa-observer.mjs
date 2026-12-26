@@ -124,6 +124,8 @@ export function prepareQA(app,root,write=true){
  edit("fund",'move_fund_cash(f, -want, "dist");',`
    crate::journal::post("fund","cash","dist","player",-w.to_gp-w.promote,"");
    crate::journal::post("fund","cash","dist","x:LP",-w.to_lp,"");`);
+ // the cents a closing fund's whole-dollar payouts leave, or are short of: its investors' (settle_fund)
+ edit("fund",'move_fund_cash(fm(s), -cents, "dist");','crate::journal::post("fund","cash","dist","x:LP",-cents,"");');
  edit("fund","s.cash = JsNum(s.cash.0 - give);",'crate::journal::post("player","cash","dist","x:LP",-give,"");');
  edit("fund","s.cash = JsNum(s.cash.0 + (w.promote + w.to_gp));",'crate::journal::post("player","cash","dist","fund",w.promote+w.to_gp,"");');
  edit("citygov","g.cash.0 += face;",'crate::journal::post("city","cash","borrow","x:bondholders",face,"");');

@@ -28,7 +28,7 @@ pub(super) fn redevelopment_basis(s: &GameState, rec: &ParcelRecord, mk: &crate:
     let e = &s.econ;
     let lp = super::value::LandPx::new(e, Some(mk));
     let grade = super::flats::grade_of(s, rec);
-    let as_building = super::value::income_value_as_is(&lp, rec, e, grade, None);
+    let as_building = super::value::income_value_as_is(rec, e, grade, None);
     let (psf, winner) = lp.read(rec).unwrap_or_else(|| panic!("devfeas: a lot the land kernel will not take"));
     if winner != 0 { return max(as_building, psf * rec.lotArea.0); }
     let cleared = psf * rec.lotArea.0 - if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 { super::value::wreck_cost(rec.bldgArea.0, e.costIdx.0) } else { 0.0 };
@@ -241,7 +241,7 @@ pub fn refresh_land_queue(s: &mut GameState) {
                 if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
                     let idx = super::stamps::street_cond_idx_at(st, &rec);
                     let grade = cond_grade(idx);
-                    let as_is = super::value::income_value_as_is(&super::value::LandPx::new(&st.econ, Some(&mk_bare)), &rec, &st.econ, grade, Some(idx));
+                    let as_is = super::value::income_value_as_is(&rec, &st.econ, grade, Some(idx));
                     if sch.psf * rec.lotArea.0 <= as_is { return None; }
                     if rec.class.as_str() == use_ { sf -= rec.bldgArea.0; }
                 }

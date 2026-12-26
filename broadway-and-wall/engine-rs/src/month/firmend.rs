@@ -21,12 +21,15 @@ pub fn deed_irr(cf: &[f64]) -> Option<f64> {
     let mut i = 1;
     while i < cf.len() { if cf[i] > 0.0 { pos = true; } if cf[i] < 0.0 { neg = true; } i += 2; }
     if !pos || !neg { return None; }
-    let m0 = cf[0];
+    let (m0, m1) = (cf[0], cf[cf.len() - 2]);
+    // The money's worth on its first day, or at a loss on its last: the sign is the same, which is all that is read of it, and
+    // no month's factor passes 1. All on the first day, a loss of 99% a month over 153 months was past what a number can hold,
+    // so a building held 13 years or more had no return on its record.
     let npv = |r: f64| {
-        let lg = log1p(r);
+        let (lg, on) = (log1p(r), if r < 0.0 { m1 } else { m0 });
         let mut v = 0.0;
         let mut i = 0;
-        while i < cf.len() { v += cf[i + 1] * exp(-(cf[i] - m0) * lg); i += 2; }
+        while i < cf.len() { v += cf[i + 1] * exp(-(cf[i] - on) * lg); i += 2; }
         v
     };
     let mut grid: Vec<f64> = (-60..=60).map(|k| { let x = k as f64 / 60.0; if x < 0.0 { -0.99 * x * x } else { 1.0 * x * x } }).collect();

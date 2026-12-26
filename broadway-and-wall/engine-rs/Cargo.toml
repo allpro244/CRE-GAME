@@ -57,6 +57,11 @@ path = "src/bin/appraisal-gap.rs"
 required-features = ["typed-state"]
 
 [[bin]]
+name = "appraisal-moves"
+path = "src/bin/appraisal-moves.rs"
+required-features = ["typed-state"]
+
+[[bin]]
 name = "json-check"
 path = "src/bin/json-check.rs"
 

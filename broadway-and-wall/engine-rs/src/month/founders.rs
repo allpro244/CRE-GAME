@@ -92,7 +92,7 @@ fn note_first_close(s: &mut GameState, amt: f64) {
     s.firstCloseYr = Some(GameStateFirstCloseYr { y: JsNum(y), amt: JsNum(first_closed_this_year(s) + max(0.0, amt)) });
 }
 
-/// dev.ts founderScheme: for each kind of money, its own scheme on the site less the ground's price; the better.
+/// The builders a town opens with (creation/pipeline_open.rs). dev.ts founderScheme: for each kind of money, its own scheme on the site less the ground's price; the better.
 pub(crate) fn founder_scheme(s: &GameState, p: &JsMap<ParcelRecord>, mk: &crate::land::market::Market, o: &GameStateBuilderOpeningsItem) -> Option<(&'static str, f64, Rival, &'static str)> {
     let rec = rec_of(s, p, &o.bbl)?;
     if !(rec.lotArea.0 > 0.0) { return None; }
@@ -110,18 +110,36 @@ pub(crate) fn founder_scheme(s: &GameState, p: &JsMap<ParcelRecord>, mk: &crate:
     }
     best
 }
-/// What a founder raises: its own cheque into the scheme, and its office and one development manager until the building opens,
-/// the first day it can bring money in: the months to plan it and to build one of its kind, as every firm's own team is
+/// Who would found a firm on this opening, and what for: the kind of money, the scheme and the firm.
+struct Founding { row: &'static str, over: f64, firm: Rival, use_: &'static str, basis: f64, ltc: f64 }
+/// A FOUNDER SETS UP TO BUILD ON A SITE IT WOULD SIGN FOR, read by the firm it is about to open, on the test that firm puts to
+/// every site (firmreview.rs would_sign): the better of the two kinds of money. It was a shorter test (the scheme over the
+/// asking price), by nobody in particular: 107 of 185 founders in three small towns raised money for a site they then turned down,
+/// and lived on it with nothing to build.
+fn founding(s: &GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<String>>>, mk: &crate::land::market::Market, stretch: f64, bbl: &str) -> Option<Founding> {
+    let mut best: Option<Founding> = None;
+    for row in FOUNDER_ROWS {
+        let firm = would_be(s, row, 0.0, bbl);
+        let Some((plan, over)) = fr::would_sign(s, p, adj, mk, stretch, &firm, bbl) else { continue };
+        if best.as_ref().is_some_and(|b| over <= b.over) { continue; }
+        best = Some(Founding { row, over, firm, use_: super::devmonth::dominant_of(&plan.mix), basis: plan.basis_total, ltc: plan.ltc });
+    }
+    best
+}
+/// What a founder raises: its own cheque into the scheme, its office until the building opens, and a development manager while it is
+/// built (firmbills.rs managers), the building's opening
+/// being the first day it can bring money in: the months to plan it and to build one of its kind, as every firm's own team is
 /// timed (room.rs dev_team_of). It raised a year of them until 2026-12-25, so the 19 months of planning ate the money for the
 /// building before it was started: 95% of small towns' new builders were gone in ten years, where 65% of the workplaces
 /// opened in the US in 2013 were [S: BLS, 34.7% still open in 2023].
 /// https://www.bls.gov/opub/ted/2024/34-7-percent-of-business-establishments-born-in-2013-were-still-operating-in-2023.htm
-fn founder_need(s: &GameState, o: &GameStateBuilderOpeningsItem, probe: &Rival, use_: &str) -> f64 {
-    let cheque = max(0.0, o.basis.0 * (1.0 - o.ltc.0)) * super::room::sponsor_share_of(s, probe);
-    let lead = super::devmonth::dominant_of(&super::groundbreak::dev_mix(use_));
+fn founder_need(s: &GameState, f: &Founding) -> f64 {
+    let cheque = max(0.0, f.basis * (1.0 - f.ltc)) * super::room::sponsor_share_of(s, &f.firm);
+    let lead = f.use_;
     let build = T::get(T::BUILD_MONTHS, lead).unwrap();
-    let months = T::get(T::PLAN_LEAD_M, lead).unwrap() + (build[0] + build[1]) / 2.0;
-    round(cheque + months * (super::firmbills::firm_overhead_annual(s.econ.costIdx.0, 0.0) / 12.0 + super::firmbills::dev_team_cost_monthly(s, 1.0)))
+    let building = (build[0] + build[1]) / 2.0;
+    let months = T::get(T::PLAN_LEAD_M, lead).unwrap() + building;
+    round(cheque + months * super::firmbills::firm_overhead_annual(s.econ.costIdx.0, 0.0) / 12.0 + building * super::firmbills::dev_team_cost_monthly(s, super::monthclose::job_managers(1)))
 }
 
 const BUILDER_SURNAMES: [&str; 48] = [
@@ -194,14 +212,17 @@ fn open_firm(s: &mut GameState, r: Rival) -> usize {
 }
 /// dev.ts foundBuilderFirm: a founder's firm on the street, its kind of money, what it raised, the site it set up for.
 fn found_builder_firm(s: &mut GameState, row: &str, raised: f64, site: &str) -> usize {
-    let n = s.nextBuilderId.map_or(1.0, |v| v.0);
-    s.nextBuilderId = Some(JsNum(n + 1.0));
-    let (name, founder) = builder_name(s, n);
+    let r = would_be(s, row, raised, site);
+    s.nextBuilderId = Some(JsNum(s.nextBuilderId.map_or(1.0, |v| v.0) + 1.0));
+    open_firm(s, r)
+}
+/// The next firm a founder would open: its name, its people and how it judges a site come with its place on the street.
+fn would_be(s: &GameState, row: &str, raised: f64, site: &str) -> Rival {
+    let (name, founder) = builder_name(s, s.nextBuilderId.map_or(1.0, |v| v.0));
     let holds = row == "developer_owner";
     let career = format!("Founded by {founder}, a local {}, on {} raised from local and family money",
         if holds { "developer that holds what it builds" } else { "builder that sells what it builds" }, super::demand::money(raised));
-    let r = new_rival(s, &name, &founder, builder_prof_of(row), row, raised, fixed(ltv_row(row)[1], 2), Some(site), &career);
-    open_firm(s, r)
+    new_rival(s, &name, &founder, builder_prof_of(row), row, raised, fixed(ltv_row(row)[1], 2), Some(site), &career)
 }
 /// dev.ts newBuilderFirm: an old register's builder becomes a firm, its own habits and its free money.
 fn new_builder_firm(s: &mut GameState, b: &Builder, capital: f64) -> usize {
@@ -212,30 +233,36 @@ fn new_builder_firm(s: &mut GameState, b: &Builder, capital: f64) -> usize {
     open_firm(s, r)
 }
 
+/// The most schemes read ahead of their founders' turns: lanes enough for any machine, and few to throw away.
+const SCHEMES_AHEAD: usize = 8;
 /// dev.ts foundersFor: who sets up this month, one would-be founder an opening.
-fn founders_for(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+fn founders_for(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<String>>>) {
     let open = s.builderOpenings.take().unwrap_or_default();
     s.builderOpenings = Some(Vec::new());
     let Some(mk) = super::land::market_of(&s.econ) else { return };
     // The founders' schemes ahead of their turns, shared out: no more at a time than there are seats, so none is worked
-    // out that no founder could sit down for (a new firm holds no lot, so no later scheme reads it).
+    // out that no founder could sit down for, and those left are read again once a firm has opened: the next founder's is
+    // another firm, with a judgement of its own.
+    let stretch = super::streetread::equity_stretch(s);
     let mut schemes = std::collections::VecDeque::new();
     for (at, o) in open.iter().enumerate() {
         let seats = firm_seats(s);
         if seats <= 0.0 { break; }
         if schemes.is_empty() {
-            let (st, n) = (&*s, (seats as usize).clamp(1, open.len() - at));
+            let (st, n) = (&*s, SCHEMES_AHEAD.min(seats as usize).clamp(1, open.len() - at));
             let snap = std::cell::RefCell::new(super::lots::TownSnap::new(st, p));
-            schemes.extend(super::lanes::read(st, &super::value::LandPx::new(&st.econ, Some(&mk)), &|b: &str| super::lots::resolve_rec(p, st, &mut snap.borrow_mut(), b), n, 1, |_, _, i| founder_scheme(st, p, &mk, &open[at + i])));
+            schemes.extend(super::lanes::read(st, &super::value::LandPx::new(&st.econ, Some(&mk)), &|b: &str| super::lots::resolve_rec(p, st, &mut snap.borrow_mut(), b), n, 1, |_, _, i| founding(st, p, adj, &mk, stretch, &open[at + i].bbl)));
         }
-        let Some((row, _, probe, use_)) = schemes.pop_front().unwrap() else { continue };
-        let need = founder_need(s, o, &probe, use_);
+        let Some(f) = schemes.pop_front().unwrap() else { continue };
+        let need = founder_need(s, &f);
         if !(need > 0.0) || need > first_close_of(s) - first_closed_this_year(s) { continue; }
         let left = { let pl = super::investors::investor_pool(s); super::investors::pool_left(pl, "local") + super::investors::pool_left(pl, "family") };
         if left < need { continue; }
         super::investors::draw_rival_raise(s, need, &["local", "family"]);
         note_first_close(s, need);
+        let row = f.row;
         let i = found_builder_firm(s, row, need, &o.bbl);
+        schemes.clear();
         let r = &s.rivals[i];
         let text = format!("New {} · {} · founder {} · {} raised to build on an available site.", if row == "developer_owner" { "developer" } else { "builder" },
             r.name, r.founder.as_deref().unwrap_or(""), super::demand::money(r.cash.0));
@@ -276,8 +303,8 @@ fn convert_register(s: &mut GameState) {
 
 /// dev.ts tickBuilderFirms: the founders, then at the January sizing a builder with a year of looks and nothing found,
 /// and nothing on its books, winds up.
-fn tick_builder_firms(s: &mut GameState, p: &JsMap<ParcelRecord>) {
-    founders_for(s, p);
+fn tick_builder_firms(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<String>>>) {
+    founders_for(s, p, adj);
     if s.month.0 % 12.0 != 0.0 { return; }
     let month = s.month;
     let mut memo = super::firmend::StreetMemo::new();
@@ -305,7 +332,7 @@ fn tick_builder_firms(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 }
 
 /// dev.ts tickBuilders: the roster, once a month.
-pub fn tick_builders(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+pub fn tick_builders(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<String>>>) {
     if s.builderFirms != Some(true) { convert_register(s); }
-    tick_builder_firms(s, p);
+    tick_builder_firms(s, p, adj);
 }

@@ -413,6 +413,8 @@ function SecondLever({ f, game, parcels }: P) {
   const privs = (game.privateBorrowQuotes ?? []).filter((q) => q.bbl === bbl);
   const check = useClosingCheck(game, parcels, "placeMezz", mq.available ? [bbl] : null);
   const jv = consentFor(game, h, "debt") ?? check.err;
+  // interest only to the end (shared/debt.ts, the mezz sheet): what it costs a year, said before it is borrowed
+  const mezzYr = (mq.principal * mq.ratePct) / 100, noi = f.memo?.noi ?? 0;
   const payoff = (h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0);
   return (
     <>
@@ -421,6 +423,8 @@ function SecondLever({ f, game, parcels }: P) {
           <Effect rows={[
             { k: "Total debt", a: usd(payoff), b: usd(payoff + mq.principal) },
             { k: "Combined LTV", a: f.debt.ltv !== null ? pc(f.debt.ltv) : "0%", b: pc(mq.ltvCombined), tone: "bad" },
+            { k: "Debt service", a: `${usd(f.debt.dsYr)}/yr`, b: `${usd(f.debt.dsYr + mezzYr)}/yr` },
+            { k: "Cash flow", a: `${signed(noi - f.debt.dsYr)}/yr`, b: `${signed(noi - f.debt.dsYr - mezzYr)}/yr`, tone: noi - f.debt.dsYr - mezzYr < 0 ? "bad" : undefined },
           ]} note={`Cordage, subordinate to the mortgage: ${mq.ratePct.toFixed(2)}%, ${yearsWord(mq.termM)}, ${(mq.points * 100).toFixed(1)}% fee.`} />
           {jv && <div className="pf-lever-text pf-bad">{jv}</div>}
           <Acts><button type="button" className="btn btn-sm btn-buy" disabled={!!jv} onClick={() => useStore.getState().placeMezz(bbl)}>Borrow {usd(mq.principal)}</button></Acts>
@@ -570,7 +574,7 @@ export function DebtBench({ f, game, parcels, lever, setLever }: P & { lever: Le
   const shown = lever === "paydown" || lever === "refi" ? then : null;
   if (l) {
     const breach = f.debt.dscr !== null && f.debt.dscr < l.minDSCR && covenantLive(l, game.month);
-    rows.push(L("loan", "Loan terms", l.holder ?? "", <LoanLever {...p} />, { sub: f.debt.sweep ? "Cash sweep" : breach ? "DSCR below minimum" : covenantRead(f, game)?.close ? "DSCR near minimum" : undefined, tone: breach || f.debt.sweep || covenantRead(f, game)?.close ? "bad" : undefined }));
+    rows.push(L("loan", "Loan terms", l.holder ?? "", <LoanLever {...p} />, { sub: f.debt.sweep ? "Cash sweep" : f.debt.dscr !== null && f.debt.dscr < l.minDSCR ? "DSCR below minimum" : covenantRead(f, game)?.close ? "DSCR near minimum" : undefined, tone: breach || f.debt.sweep || covenantRead(f, game)?.close ? "bad" : undefined }));
     const cure = Math.max(0, Math.round(equityCureNeed(rec, game, h, parcels)));
     rows.push(L("paydown", "Pay down", cure > 0 ? `${usd(cure)} to cure` : `${usd(paydownDue(game, f.bbl, Math.round(l.balance)).due)} payoff`, <PaydownLever {...p} setThen={setThen} />, { tone: cure > 0 ? "warn" : undefined }));
     rows.push(L("refi", "Refinance", "", <RefiLever {...p} setThen={setThen} />));

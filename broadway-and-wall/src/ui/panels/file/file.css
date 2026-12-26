@@ -938,7 +938,7 @@
 .pf-site-scale text { font-size: 11px; fill: var(--ink-dim); font-family: var(--mono); }
 .pf-site-read { font-size: 12px; color: var(--ink-dim); min-height: 18px; }
 .pf-site-read b { color: var(--ink); font-weight: 600; }
-.pf-lg-site { background: transparent !important; border: 2.5px solid var(--ink); box-sizing: border-box; }
+.pf-lg-site { background: transparent !important; border: 2.5px solid var(--ink) !important; box-sizing: border-box; }
 .pf-lg-join { background: color-mix(in srgb, var(--gold) 35%, transparent) !important; border: 2px solid var(--gold); box-sizing: border-box; }
 .pf-site-v .pf-bv-top b { font-family: var(--mono); }
 .pf-site-bids { display: grid; gap: 3px; margin-top: 2px; }

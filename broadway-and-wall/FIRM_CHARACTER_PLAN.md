@@ -117,6 +117,17 @@ Source: J. Goodman, Harvard JCHS W04-7 (2004), about 2,000 US apartment properti
 | Price a foot | $262 to $253 (15%) | $255 to $251 (40%) | $453 to $453 (100%) |
 | Largest firm's share, % | 21.7 to 21.0 (34%) | 20.3 to 22.4 (1%) | 9.2 to 8.4 (50%) |
 
+**Who gains** (20 small towns, 50 years, with and without it):
+
+| | Without | With | Luck |
+|---|---|---|---|
+| Largest firm's share of net worth at year 50, % | 33.4 | 32.9 | 78% |
+| Top five's share at year 50, % | 83.1 | 82.6 | 77% |
+| Share held by firms founded in play at year 50, % | 2.3 | 1.5 | 10% |
+| New firms gone in ten years, % | 88.1 | 89.1 | 21% |
+| Largest firm's share over years 1 to 25, % (40 runs) | 21.0 | 21.7 | 5% |
+
+- The saving itself goes only to owners past 93,000 feet in a district, so a small firm gets none of it. The largest do not run away over 50 years, and new firms do no better: they lean a little worse, within luck.
 - Nothing moves clearly one way in both sets of small towns. Forced sales and failures lean up by less than half a sale and a sixth of a firm a year.
 - Firms of one kind differ a little more: the kind of money explains 96.0% of the spread, from 98.0% (10 small towns), and 94.1% from 95.0% (3 cities). It is a small step: 4% of rent times a fifth is under 1% of rent.
 

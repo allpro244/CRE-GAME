@@ -1153,3 +1153,83 @@ hunters' draws (18), whose random numbers follow one another. Nothing else is ov
 Tried and left out: firms' money checked in full before they are priced on a quiet sale (more work in a new town than it saved).
 Looked at and not built: a firm's appraisals kept from one step of the month to the next (too many steps write what an appraisal
 reads to prove that it stands), and the lenders' search started from a guess (about 1% by its share of the work).
+
+## 39. What still waits on one core, shorter in a late game (2026-12-26)
+
+The largest generated town (Great City x Metropolis, map seed 20261216, economy seed 777), 4-core cloud host, relative only.
+
+**What the two economy changes before this cost** (machine instructions in one month, one core, billions, every engine on the
+same two saves):
+
+| engine | new town, month 5 | year 30, month 361 |
+|---|---|---|
+| after #2054 | 6.17 | 11.42 |
+| after **#2052**, land appraised at what a builder would pay | 6.26 (+1.5%) | 11.86 (+3.8%) |
+| after #2047, newcomers | 6.25 | 11.82 |
+| after #2058, where this work began | 6.26 | 11.85 |
+| with this (#2059, all but its last step) | 6.24 | 11.46 (3.3% less) |
+
+The small saved game that CI counts reads 1% higher than main's, all of it in the land price, whose functions are called exactly as
+often as before: the compiler laid them out another way. So a percent or two either way in such a count may be the build alone.
+The recorded count stands.
+
+**On the clock**, main with #2053 against the same with this change, the best of 6 to 12 runs taken in turn (a neighbour on the
+host only ever adds time: one step nobody touched swung by 29% between runs, so single runs say nothing here):
+
+| ms a month | new town, before | after | year 30, before | after |
+|---|---|---|---|---|
+| 1 lane | 769 | 688 | 1,444 | 1,320 (9% less) |
+| 2 lanes | 558 | 569 | 1,069 | 952 (11% less) |
+| 4 lanes | 427 | 432 | 846 | 729 (14% less) |
+| 8 lanes, worked out | 307 | 284 | 585 | 545 (7% less) |
+
+A new town is about where it was: its differences, both ways, are inside the noise. The gain is in a late game. Eight lanes are
+worked out from every item of every batch, timed on one core and dealt out as `lanes.rs` deals them.
+
+By part at year 30, ms a month, main and then this:
+
+| | one core alone | | 4 lanes | | 8 lanes | |
+|---|---|---|---|---|---|---|
+| review of the tape | 140 | 98 | 217 | 185 | 180 | 144 |
+| the firms' turn | 60 | 64 | 148 | 157 | 129 | 136 |
+| household register | 73 | 74 | 113 | 121 | 94 | 99 |
+| street rolls | 27 | 28 | 36 | 37 | 31 | 33 |
+| the town's economy | 16 | 17 | 21 | 23 | 18 | 20 |
+| listings | 14 | 12 | 30 | 28 | 23 | 21 |
+| private credit | 13 | 0 | 13 | 3 | 13 | 2 |
+| sales off the tape | 10 | 10 | 23 | 24 | 17 | 18 |
+| **all** | **393** | **336** | **710** | **686** | **585** | **545** |
+
+These runs of "this" were 4% to 8% slower than main's at steps nobody touched, so the smaller parts read a little worse than they are.
+In all, two parts gave nearly the whole gain, the tape and private credit. The firms' turn and the register gave
+nothing that can be told from the noise.
+
+What changed, with every month the same to the byte:
+
+- **Settling the tape** (`offtape.rs` `settle`, `reviewtape.rs`). When a firm could not carry all it had won, each seller it let
+  go answered again, and at each answer the whole list of firms and deeds let go so far was copied. At year 30 that was some 35 ms a
+  month on one core, as much as half of all the month's closings. There is one list now, and a pass's answers are weighed side
+  by side: each reads and writes its own deed's talks alone.
+- **Private credit** appraised every building in town one after another, and made the land market again for each. Shared out.
+- **A broker's yes or no** counted the room on one lane while the others waited for it. The room is counted over all of them.
+- **The register**: what each of a household's draws must clear for nothing to happen is worked out ahead with its money, so a
+  quiet month is a few comparisons. A row that does not clear them goes back to its first draw. Columns are packed side by side.
+- **The firms' upkeep** is read over the cores, and long lists of talks and rooms are let go over them.
+- **Walks inside walks** became lookups: a firm's marks by deed, a deed's owner at a transfer, lots on the tape for a land fund.
+
+**How to see it**: `BW_LANES=1 month-bench play ... --steps` prints for each step its time, what one core plays alone and what 2, 4
+and 8 lanes would take, then every batch by its place in the code with its longest item. Take the best of several runs in turn.
+
+**Checked**: 28 months (new town, years 10 and 30) on 1, 2, 4 and 8 lanes against main; 4 months with every debug check on; the engine's
+whole test suite; the money check. Most memory held at year 30: 500 MB on one lane before and after.
+
+**The work done before the click** (sections 17 to 21 and 35). Nothing is missing from it: the months ahead start 0.3 s after the
+game last changed, and are thrown away only when the game on screen changes. A star or a draft on the Build desk is such a
+change too, though no month reads it. Then the next month is played again at once. Keeping the months would mean writing the
+star into every state that waits and every text on its way to the page: looked at and not built.
+
+**What is left on one core**, the largest first: the month's purchases closed one after another (some 60 ms at year 30: each
+writes the books, the lenders' room and the sales that the next one reads, so they stay in order), the register's flat hunters and
+hires, whose draws follow one another, and the firms' turn. In the firms' turn most of the wait is batches of one or two
+buildings, which more cores can't shorten: the time there is in the longest item. Only less work helps, or reading for many firms
+at once, which would need proof that no firm's turn moves what the next one reads.

@@ -180,9 +180,10 @@ fn others() {
         if mood["willExtend"] != json!(true) && mood["will_extend"] != json!(true) { continue; }
         let bal = look(|s| { let h = s.holdings.get(b).unwrap(); if w.junior == Some(true) { h.mezz.as_ref().unwrap().val().unwrap().balance.0 } else { h.loan.val().unwrap().balance.0 } });
         let (fee, down) = ((bal * f(&mood, "feePct")).round(), (bal * f(&mood, "paydownPct")).round());
-        // (the page hides the button once the lender has filed, and says what of the fee goes on the loan)
-        if down > can() || w.stage == WorkoutStage::Foreclosure { continue; }
-        let now = (fee + down).min(down.max(can())).round();
+        // (the page hides the button once the lender has filed or answered, and says what of the fee goes on the loan)
+        let room = look(|s| engine_rs::month::lots::with_parcels(|p| { let mut dv = engine_rs::month::streetmonth::DeskViews::new(p); let mut sn = engine_rs::month::lots::TownSnap::new(s, p); engine_rs::month::credit::fundable_on(s, &mut dv, p, &mut sn, true, b) }));
+        if down > room || w.stage == WorkoutStage::Foreclosure || w.asks.0 >= 1.0 { continue; }
+        let now = (fee + down).min(down.max(room)).round();
         let added = fee + down - now;
         let was = purse();
         let r = act("requestForbearance", json!([b]));

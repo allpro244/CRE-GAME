@@ -82,6 +82,9 @@ still a 1928 floorplate, slab-to-slab and core, which no cheque retrofits.
 re-clad and re-plant. Then `condIdx` is set to `condCeiling` of the lifted
 spec and grade is read from the index. No multiplier.
 
+**Superseded (2026-12-26, FINDINGS_RENOVATIONS.md):** the replaced parts go in at 0.75, the bones keep their grade, and
+the building passes for the average age of its shares (`engine-rs/src/month/renovation.rs`).
+
 ### 2. Capital programmes may be paid once and counted three times — VERIFY FIRST
 
 One programme cheque currently moves three separate things:

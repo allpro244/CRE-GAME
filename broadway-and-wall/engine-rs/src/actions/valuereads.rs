@@ -103,11 +103,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "renovationFunding" => or_null(with_rec(s, &b, |rec| {
             let Some(h) = s.holdings.get(&b) else { return Value::Null };
             let (work, buyout, refunds) = super::renovation::funding(rec, s, h);
-            serde_json::json!({"work":work, "buyout":buyout, "refunds":refunds, "total":work+buyout+refunds})
+            let mk = crate::month::land::market_kept(&s.econ);
+            let sum = crate::month::renovation::full(s, &crate::month::value::LandPx::new(&s.econ, mk.as_deref()), rec, &crate::month::holding::HoldView::of(h));
+            serde_json::json!({"work":work, "buyout":buyout, "refunds":refunds, "total":work+buyout+refunds, "months": n(sum.months), "rentNow": n(sum.rent_now), "rent": n(sum.rent), "now": n(sum.now), "left": n(sum.left)})
         })),
-        "renovationCost" => or_null(with_rec(s, &b, |rec| n(if rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) { 0.0 } else {
-            round(rec.bldgArea.0 * T::get(T::RENO_COST_PSF, rec.class.as_str()).unwrap_or(f64::NAN) * s.econ.costIdx.0)
-        }))),
+        "renovationCost" => or_null(with_rec(s, &b, |rec| n(crate::month::renovation::cost(rec, &s.econ)))),
         "plateEfficiency" => {
             let ref_loss = lots::core_loss(T::REF_PLATE_SF, None);
             ans(n(max(0.78, min(1.0, (1.0 - lots::core_loss(num(args, 0), None)) / (1.0 - ref_loss)))))

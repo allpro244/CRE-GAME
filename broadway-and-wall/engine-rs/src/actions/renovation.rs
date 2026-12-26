@@ -5,24 +5,16 @@ use serde_json::Value;
 use crate::jsnum::{max, round};
 use crate::state::types::*;
 use crate::state::JsNum;
-use crate::month::tables as T;
-use crate::month::{credit, lots, streetmonth};
+use crate::month::{credit, lots, renovation, streetmonth};
 use super::{text, Consent, Outcome};
 
 fn money(x: f64) -> String { crate::month::demand::money(x) }
-
-/// value.ts renovationCost: the class's renovation cost a square foot, at today's construction costs.
-fn renovation_cost(rec: &ParcelRecord, e: &Econ) -> f64 {
-    if rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return 0.0; }
-    let psf = T::RENO_COST_PSF.iter().find(|r| r.0 == rec.class.as_str()).map_or(f64::NAN, |r| r.1);
-    round(rec.bldgArea.0 * psf * e.costIdx.0)
-}
 
 /// Occupied buildings require a negotiated surrender before immediate possession.
 /// Refunds settle liabilities separately and must never be booked as improvement costs.
 pub(super) fn funding(rec: &ParcelRecord, s: &GameState, h: &Holding) -> (f64, f64, f64) {
     let buyout = crate::month::holding::vacant_possession_cost(rec, &s.econ, &crate::month::holding::HoldView::of(h), s.month.0);
-    (renovation_cost(rec, &s.econ), round(buyout), crate::month::deedexit::deposits_on(h))
+    (renovation::cost(rec, &s.econ), round(buyout), crate::month::deedexit::deposits_on(h))
 }
 
 /// actions.ts startRenovationUncapped.
@@ -60,7 +52,7 @@ fn start(s: &mut GameState, bbl: &str) -> Outcome {
             let short = dep - s.cash.0;
             credit::draw_line_in_place(s, &mut dv, p, &mut snap, short);
         }
-        s.holdings.get_mut(bbl).unwrap().renovatingUntilM = Some(JsNum(month + T::RENO_MONTHS));
+        s.holdings.get_mut(bbl).unwrap().renovatingUntilM = Some(JsNum(month + renovation::months(&rec)));
         crate::month::signing::move_deposit(s, bbl, -dep);
         let nh = s.holdings.get_mut(bbl).unwrap();
         // Establish the paid cost once. Tenant surrender is an expense, and a deposit
@@ -69,7 +61,7 @@ fn start(s: &mut GameState, bbl: &str) -> Outcome {
         nh.tenants = Vec::new();
         if nh.occ.is_some() || rec.class == AssetClass::Multifamily { nh.occ = Some(JsNum(0.0)); }
         s.lois.retain(|l| l.bbl != bbl);
-        let text = format!("Renovation started · {} · {} · {} months.", rec.address, money(cost), crate::fmt::number_to_string(T::RENO_MONTHS));
+        let text = format!("Renovation started · {} · {} · {} months.", rec.address, money(cost), crate::fmt::number_to_string(renovation::months(&rec)));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
         Outcome::ok()
     })

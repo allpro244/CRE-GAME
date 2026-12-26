@@ -37,7 +37,7 @@ export const STRATS = {
   district40: { hold: { ltv: 0.4, care: true, repair: true, district: true } },
   // TAKES WHAT IS OFFERED: the first building on the list it can pay for, at the ask, on the most the first lender gives
   taker: { hold: { ltv: 0.8, take: true } },
-  // part-empty buildings, renovated where that adds more than it costs, let, then kept or sold
+  // part-empty buildings, with the works the page says leave something, let, then kept or sold
   fix: { hold: { ltv: 0.4, empty: true, repair: true, fix: true } },
   fixSell: { hold: { ltv: 0.4, empty: true, repair: true, fix: true, sellLet: true } },
   // part-empty buildings on 70% debt, cash taken out once let, repeat
@@ -280,11 +280,14 @@ async function play(run) {
       if (l.rentPsf >= ask * (last ? 0.8 : 0.92)) { const x = act("respondLOI", l.id, "accept", true); if (!x.err) note("bigLease", { b: l.bbl, kind: l.kind, sf: l.sf, rent: +l.rentPsf.toFixed(2), ask: +ask.toFixed(2), termM: l.termM }); }
     }
   };
-  const fixed = new Set(), looked = new Set();
-  /** What a full renovation adds over its cost, by the appraisal a building like it gets in good condition. */
-  const fixGain = (b, r, h) => {
-    const f = E.renovationFunding(r, g); if (!f || f.total > g.cash * 0.7) return -1;
-    return E.marketAppraisal(g, r, b, "good", P) - val(h) - f.total;
+  const looked = new Set();
+  /** What the page says works leave once paid for: each part, and a full renovation where it may start. The best of them. */
+  const PART = { systems: "mech", facade: "facade", lobby: "lobby", roof: "roof" };
+  const bestWork = (b, r, h) => {
+    const jobs = Object.keys(PART).map((id) => ({ id, left: E.programEffect(g, r, h, { id, part: PART[id] }).left, cost: E.programCost(r, g, { id, part: PART[id] }) }));
+    const f = h.condition === "good" || (r.class !== "multifamily" && occ(h) > 0.35) ? null : E.renovationFunding(r, g);
+    if (f) jobs.push({ id: "full", left: f.left, cost: f.total });
+    return jobs.filter((x) => x.left > 0 && x.cost < g.cash * 0.7).sort((x, y) => y.left - x.left)[0];
   };
   const run1 = () => {
     letters();
@@ -294,7 +297,10 @@ async function play(run) {
       const o = occ(h);
       if (o < 0.85 && !h.broker) act("setBroker", b, true); else if (o > 0.95 && g.holdings[b].broker) act("setBroker", b, false);
       if (!g.holdings[b].autoLease) act("setAutoLease", b, true);
-      if (cfg.hold?.fix && !want[b] && !fixed.has(b) && h.condition !== "good") { const x = fixGain(b, r, h); if (!looked.has(b)) { looked.add(b); note("fixLook", { b, gain: Math.round(x), value: Math.round(val(h)), occ: +o.toFixed(2), cond: h.condition }); } if (x > 0 && act("startRenovation", b).err === undefined) { fixed.add(b); note("reno", { b, gain: Math.round(x) }); continue; } }
+      if (cfg.hold?.fix && !want[b] && !h.program && h.renovatingUntilM === undefined && g.month % 3 === 0) {
+        const x = bestWork(b, r, h); if (!looked.has(b)) { looked.add(b); note("fixLook", { b, gain: Math.round(x?.left ?? 0), value: Math.round(val(h)), occ: +o.toFixed(2), cond: h.condition }); }
+        if (x && (x.id === "full" ? act("startRenovation", b) : act("startProgram", b, x.id)).err === undefined) { note("reno", { b, id: x.id, gain: Math.round(x.left), cost: Math.round(x.cost) }); if (x.id === "full") continue; }
+      }
       if (cfg.hold?.sellLet && o >= 0.9 && g.month - h.boughtM >= 12 && !want[b]) sellAt(g.holdings[b], "built", 1.03);
       if (cfg.hold?.flip && !want[b]) sellAt(g.holdings[b], "flip", 1.06);
       if (cfg.hold?.crash && g.econ.phase === "peak" && g.month - h.boughtM >= 24 && !want[b]) sellAt(g.holdings[b], "built", 1.03);

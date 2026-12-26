@@ -46,9 +46,10 @@ pub fn post_standing(n: &mut Negotiation, m: f64, by: NegOfferBy, price: f64, fi
 pub struct Accept { pub firm_id: String, pub key: String, pub price: f64, pub surplus: f64, pub equity: f64 }
 
 /// firmDeals.ts settle: each firm keeps its accepts by surplus while it has places and equity; a deed whose
-/// accept was dropped is answered again without that firm (`rerun`), until nothing drops. `out` gathers the
+/// accept was dropped is answered again without that firm (`rerun`: the deeds of a pass, by key, and the accepts they come
+/// to in that order), until nothing drops. `out` gathers the
 /// firm|deed pairs dropped. Returns (the kept, in deed order; the dropped, in the order dropped).
-pub fn settle(acc: Vec<Accept>, cap_of: &mut dyn FnMut(&str) -> (f64, f64), out: &mut HashSet<String>, rerun: &mut dyn FnMut(&str, &HashSet<String>) -> Option<Accept>) -> (Vec<Accept>, Vec<Accept>) {
+pub fn settle(acc: Vec<Accept>, cap_of: &mut dyn FnMut(&str) -> (f64, f64), out: &mut HashSet<String>, rerun: &mut dyn FnMut(&[String], &HashSet<String>) -> Vec<Accept>) -> (Vec<Accept>, Vec<Accept>) {
     let mut cur = acc;
     let mut dropped: Vec<Accept> = Vec::new();
     for _ in 0..10_000 {
@@ -72,7 +73,7 @@ pub fn settle(acc: Vec<Accept>, cap_of: &mut dyn FnMut(&str) -> (f64, f64), out:
         let mut next: Vec<Accept> = Vec::new();
         for (k, a) in cur.into_iter().enumerate() { if !drop.contains(&k) { next.push(a); } }
         cur = next;
-        for key in keys { if let Some(a) = rerun(&key, out) { cur.push(a); } }
+        cur.extend(rerun(&keys, out));
     }
     super::firmops::js_sort_by(&mut cur, |x, y| if x.key < y.key { -1.0 } else if x.key > y.key { 1.0 } else { 0.0 });
     (cur, dropped)
@@ -540,7 +541,7 @@ pub fn tick_off_tape(s: &mut GameState, p: &P) {
                 caps.push((fid.to_string(), c));
                 c
             };
-            let mut rerun = |key: &str, o: &HashSet<String>| accept_of(st, p, &approaches, key, o);
+            let mut rerun = |keys: &[String], o: &HashSet<String>| -> Vec<Accept> { keys.iter().filter_map(|key| accept_of(st, p, &approaches, key, o)).collect() };
             settle(std::mem::take(&mut pending), &mut cap_of, &mut out, &mut rerun).0
         };
         for a in kept {

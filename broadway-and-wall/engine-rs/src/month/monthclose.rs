@@ -55,8 +55,8 @@ pub fn portfolio_gav(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
     gav
 }
 
-/// Development managers on staff for so many jobs: one for every three.
-fn job_managers(jobs: usize) -> f64 { (jobs as f64 / 3.0).ceil() }
+/// Development managers on staff for so many jobs under way, yours or a competitor's (firmbills.rs managers).
+pub(super) fn job_managers(jobs: usize) -> f64 { (jobs as f64 / super::room::PROJECTS_PER_PM).ceil() }
 /// What one more job adds to your staff a year, said on the Build page before it starts: a manager, where those you have are full.
 pub fn job_staff_yr(s: &GameState) -> f64 {
     let n = s.developments.len();

@@ -427,7 +427,7 @@ pub fn tick_city_growth(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>
     retire_off_map_surplus(s, p, &keys);
     super::deliveries::tick_deliveries(s, p);
     super::founders::public_openings(s, p);
-    super::founders::tick_builders(s, p);
+    super::founders::tick_builders(s, p, adj);
     tick_dev_teams(s, p);
     super::breakplans::break_committed_plans(s, p, adj);
     super::firmreview::firm_dev_reviews(s, p, &keys, adj);

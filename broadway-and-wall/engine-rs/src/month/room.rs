@@ -186,9 +186,26 @@ pub fn sites_equity(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Ri
     // (the lot asked about, where it is one of them)
     match except { Some(b) if r.bbls.iter().any(|x| x == b) && !s.listings.iter().any(|l| l.bbl == b) => max(0.0, all - needs(b)), _ => all }
 }
-/// The equity a buyer with a plan to build keeps in hand past the price: the scheme's own, after its other sites'.
+/// The equity a firm's schemes on file still need: the site where it is signed for and not paid, and the building.
+fn schemes_equity(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival, except: &str) -> f64 {
+    let Some(mk) = lp.market() else { return 0.0 };
+    let need = |pl: &GameStateCityPlansItem| -> f64 {
+        let build = recs(&pl.bbl).and_then(|rec| super::firmplans::cost_to_build(s, r, &rec, mk)).map_or(0.0, |c| build_equity_of(s, r, c));
+        let owed = if super::landclose::has_deed(s, pl) { 0.0 } else { pl.contract.as_ref().map(super::landclose::signed_for).map_or(0.0, |(px, dep)| max(0.0, px - dep)) };
+        build + owed * sponsor_share_of(s, r)
+    };
+    let plans = plans_of(s, &r.id);
+    let all = memo_of(s, r, Kept::Schemes, || plans.iter().fold(0.0, |a, pl| a + need(pl)));
+    match plans.iter().find(|pl| pl.bbl == except) { Some(pl) => max(0.0, all - need(pl)), None => all }
+}
+/// Whether the game is being played: not the two years a town lives before it, nor the day it opens.
+pub(super) fn played(s: &GameState) -> bool { s.month.0 > 0.0 }
+/// The equity a buyer keeps in hand past the price. One with a plan to build: the scheme's own, after its other sites'. Any
+/// other: what its schemes on file still need. It kept nothing for them, so a builder with a site bought and its approvals on
+/// the way spent the building's money on something else for sale, and could not start (24 of 45 starts that still paid, over three
+/// small towns and 25 years). (Until the game opens it is kept the old way: opening land prices are on hold.)
 pub fn build_keep(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival, build: f64, bbl: &str) -> f64 {
-    if !(build > 0.0) { return 0.0; }
+    if !(build > 0.0) { return if played(s) { schemes_equity(s, lp, recs, r, bbl) } else { 0.0 }; }
     build_equity_of(s, r, build) + sites_equity(s, lp, recs, r, Some(bbl))
 }
 
@@ -408,13 +425,13 @@ pub fn reserve_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Riva
 #[derive(Default)]
 pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: [OnceLock<Places>; 3] }
 #[derive(Default)]
-struct Nums { at: usize, by: [crate::fxhash::FxMap<String, f64>; 7], comps: [crate::fxhash::FxMap<String, CompsRead>; 4], cycles: crate::fxhash::FxMap<String, Option<(f64, f64)>>, desks: crate::fxhash::FxMap<String, std::sync::Arc<Vec<f64>>> }
+struct Nums { at: usize, by: [crate::fxhash::FxMap<String, f64>; 8], comps: [crate::fxhash::FxMap<String, CompsRead>; 4], cycles: crate::fxhash::FxMap<String, Option<(f64, f64)>>, desks: crate::fxhash::FxMap<String, std::sync::Arc<Vec<f64>>> }
 /// comps_cap_read's answer.
 type CompsRead = Option<(f64, f64, f64)>;
 /// Which number of a firm's a RoomMemo holds: its line's room, its ticket, its reserve, the least and the most its ticket
 /// can be (ticket_over), the equity its sites still need, and the closings a year its team is staffed for.
 #[derive(Clone, Copy)]
-enum Kept { Room, Ticket, Reserve, Least, Most, Sites, Closes }
+enum Kept { Room, Ticket, Reserve, Least, Most, Sites, Schemes, Closes }
 impl Nums {
     /// ticket_over as far as the numbers kept settle it.
     fn over(&self, id: &str, ask: f64) -> Option<bool> {
@@ -639,6 +656,9 @@ fn median_of(mut a: Vec<f64>) -> f64 {
     super::appr::js_sort_numbers(&mut a);
     (a[(a.len() - 1) >> 1] + a[a.len() >> 1]) / 2.0
 }
+/// Jobs one development manager runs at once [S~: practitioners quote 2 to 4 for each, from the plans to the opening (ULI and
+/// NAIOP job descriptions and staffing guides); D: the middle of that].
+pub const PROJECTS_PER_PM: f64 = 3.0;
 /// devTeam.ts devTeamOf's team: its managers, places, looks a month, pace (months) and cheque.
 pub struct SizedTeam { pub p: f64, pub slots: f64, pub l: f64, pub d: f64, pub e: f64 }
 /// devTeam.ts devTeamOf with no parcel table (teamFor; sizeDevTeam(s, null, r)): None for a firm gone or that does not build.
@@ -651,7 +671,6 @@ pub fn dev_team_sized_with(s: &GameState, r: &Rival, town: Option<&super::maturi
     dev_team_of(s, r, town)
 }
 fn dev_team_of(s: &GameState, r: &Rival, with: Option<&super::maturities::Town>) -> Option<SizedTeam> {
-    const PROJECTS_PER_PM: f64 = 3.0;
     let m = mind::mind_of(s, r);
     let month = s.month.0;
     let box_: Option<Vec<String>> = match &m.r#box.classes { crate::state::Nullable::Val(c) => Some(c.iter().map(|x| x.as_str().to_string()).collect()), _ => None };

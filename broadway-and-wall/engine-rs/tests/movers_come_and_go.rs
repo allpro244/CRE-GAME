@@ -26,35 +26,62 @@ fn month() {
     look(|s| s.gameOver = engine_rs::state::Nullable::Null);
 }
 
-/// How much better a household does here than in the nation, as a mover reads it: real pay, the city's services, the odds of work.
-fn odds(s: &GameState) -> f64 {
+/// How much better a household's pay does here than in the nation, as a mover reads it: what it buys, and the city's services.
+fn pay(s: &GameState) -> f64 {
     let e = &s.econ;
     let v = |x: Option<engine_rs::state::JsNum>| x.map_or(1.0, |x| x.0);
-    let real = v(e.wageIdx) / v(e.natWageIdx) / (v(e.cpi) / v(e.natCpi));
-    real * v(e.fiscalRel) * (1.0 - v(e.unemployment)) / (1.0 - e.nat.as_ref().unwrap().unemp.0)
+    v(e.wageIdx) / v(e.natWageIdx) / (v(e.cpi) / v(e.natCpi)) * v(e.fiscalRel)
 }
+/// The town's unemployment over the nation's.
+fn slack(s: &GameState) -> f64 { s.econ.unemployment.unwrap().0 - s.econ.nat.as_ref().unwrap().unemp.0 }
 
 #[cfg_attr(test, test)]
 fn a_town_like_the_nation_takes_in_as_many_as_it_loses_and_some_from_abroad() {
     hold(include_bytes!("../regress/conserve-550991-m060.state.json.gz"));
-    let (mut came, mut went, mut homes, mut people) = (0.0, 0.0, 0.0, 0.0);
+    let (mut net, mut went, mut homes, mut people) = (0.0, 0.0, 0.0, 0.0);
     const YEARS: f64 = 10.0;
     for _ in 0..(12.0 * YEARS) as usize {
         // what a mover reads is last month's figures
-        let k = look(|s| odds(s)).powi(3);
+        let (k, u) = look(|s| (pay(s).powi(3), slack(s)));
         month();
         look(|s| {
             let l = engine_rs::month::economy::register_labour(s).unwrap();
             let f = &s.households.as_ref().unwrap().flow;
-            came += f.arrived.unwrap().0 / k; went += f.left.unwrap().0;
             homes = l.households; people = l.persons;
+            // had pay and unemployment been the nation's
+            net += f.arrived.unwrap().0 / k - f.left.unwrap().0 + 0.26 / 12.0 * u * homes; went += f.left.unwrap().0;
         });
     }
-    let net = 1000.0 * (came - went) / homes / YEARS;
-    println!("{people:.0} people; for each 1,000 households a year {:.1} left and {:.1} would have come at the nation's pay and odds of work: {net:+.1}", 1000.0 * went / homes / YEARS, 1000.0 * came / homes / YEARS);
+    let of = |x: f64| 1000.0 * x / homes / YEARS;
+    println!("{people:.0} people; for each 1,000 households a year {:.1} left, and {:+.1} net would have come at the nation's pay and unemployment", of(went), of(net));
     // from abroad a town of this size takes 1 to 2 in 1,000 (Census 2011 to 2019), and who happens to leave in ten years is worth
     // about 1 either way. As it was, the town lost 3.9.
-    assert!(net > -1.5 && net < 4.0, "a town that does as well as the nation gains {net:.1} households in 1,000 a year from outside");
+    assert!(of(net) > -1.5 && of(net) < 4.0, "a town that does as well as the nation gains {:.1} households in 1,000 a year from outside", of(net));
+}
+
+/// The same town beside a nation as slack as it is and beside one with three points fewer out of work, held so for two years: who
+/// comes less who goes.
+#[cfg_attr(test, test)]
+fn three_points_more_out_of_work_keep_movers_away() {
+    let net = |more: f64| {
+        hold(include_bytes!("../regress/conserve-550991-m060.state.json.gz"));
+        let mut net = 0.0;
+        for _ in 0..24 {
+            look(|s| s.econ.nat.as_mut().unwrap().unemp = engine_rs::state::JsNum(s.econ.unemployment.unwrap().0 - more));
+            let k = look(|s| pay(s).powi(3));
+            month();
+            look(|s| {
+                let homes = engine_rs::month::economy::register_labour(s).unwrap().households;
+                let f = &s.households.as_ref().unwrap().flow;
+                net += 100.0 * (f.arrived.unwrap().0 / k - f.left.unwrap().0) / homes / 2.0;
+            });
+        }
+        net
+    };
+    let (same, slack) = (net(0.0), net(0.03));
+    println!("net, % of the households a year: {same:+.2} at the nation's unemployment, {slack:+.2} with three points more");
+    // 0.26 for each point (House, Proebsting and Tesar 2025)
+    assert!((same - slack - 0.78).abs() < 0.35, "three points of unemployment cost the town {:.2}% of its households a year", same - slack);
 }
 
 #[cfg_attr(test, test)]

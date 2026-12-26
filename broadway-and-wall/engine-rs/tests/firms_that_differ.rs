@@ -11,10 +11,11 @@ fn inflate(data: &[u8]) -> String {
     flate2::read::GzDecoder::new(data).read_to_string(&mut s).unwrap();
     s
 }
-fn town() {
+fn town() { hold(include_bytes!("../regress/conserve-550991-m120.state.json.gz")); }
+fn hold(saved: &[u8]) {
     assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
     assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
-    assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m120.state.json.gz"))), "");
+    assert_eq!(engine_rs::state_hold(&inflate(saved)), "");
 }
 fn read<T>(f: impl FnOnce(&mut GameState) -> T) -> T {
     let mut out = None;
@@ -39,20 +40,22 @@ fn a_syndicator_raises_for_a_building() {
 /// Firms founded in play open with what they raised, and it outlasts their first building's plans.
 #[cfg_attr(test, test)]
 fn a_builder_lives_to_open_its_first_building() {
-    town();
-    let n = read(|s| s.rivals.len());
-    fn new(s: &GameState, n: usize) -> Vec<&Rival> { s.rivals[n..].iter().filter(|r| r.builderProf.is_some() && r.spawnedFrom.is_none() && s.month.0 - r.bornM.0 >= 20.0).collect() }
-    // three years, and on until one founded in play has had its 20 months: when a town founds one is its own luck
-    let mut played = 0;
-    while played < 36 || (played < 120 && read(|s| new(s, n).is_empty())) { play(); played += 1; }
-    read(|s| {
-        let new = new(s, n);
-        assert!(!new.is_empty(), "no builder founded in the first eight years");
-        println!("{} builders founded and 20 months old after {played} months", new.len());
-        // (its office and one manager, for the 19 months before it can start)
-        let early = new.iter().filter(|r| r.failedM.is_some_and(|m| m.0 - r.bornM.0 < 19.0)).count();
-        assert!(early * 4 <= new.len(), "{early} of {} closed before they could have started", new.len());
-    });
+    // seven years from each of four points in the town's life: a town founds a builder or two in that time, and one is no sample
+    let (mut founded, mut early) = (0, 0);
+    for saved in [&include_bytes!("../regress/conserve-550991-m012.state.json.gz")[..], &include_bytes!("../regress/conserve-550991-m060.state.json.gz")[..],
+        &include_bytes!("../regress/conserve-550991-m120.state.json.gz")[..], &include_bytes!("../regress/conserve-550991-m239.state.json.gz")[..]] {
+        hold(saved);
+        let n = read(|s| s.rivals.len());
+        for _ in 0..84 { play(); }
+        read(|s| for r in s.rivals[n..].iter().filter(|r| r.builderProf.is_some() && r.spawnedFrom.is_none() && s.month.0 - r.bornM.0 >= 20.0) {
+            founded += 1;
+            // (its office and one manager, for the 19 months before it can start)
+            if r.failedM.is_some_and(|m| m.0 - r.bornM.0 < 19.0) { early += 1; }
+        });
+    }
+    println!("{early} of {founded} builders closed before they could have started");
+    assert!(founded >= 4, "only {founded} builders founded in 28 years: the test has nothing to hold");
+    assert!(early * 4 <= founded, "{early} of {founded} closed before they could have started");
 }
 
 #[cfg(not(test))]

@@ -93,9 +93,32 @@ A new firm is no more likely to end up large, and firms of one kind still think 
 - Firms value buildings with it. The player's market pages show the player's own version, built on the same sources.
 - **Owner's call before it lands:** this means the player stops seeing the city's actual current record (MarketPage.tsx:795 and CompsSheet.tsx:106 chart `econ.history`).
 
-### 2. Running costs fall with scale in a district, for both sides
-- One operating-cost rule in the shared income statement: management cost per foot falls with the feet an owner runs in that district.
-- It must be sourced: an [S] management-fee or staffing schedule.
+### 2. Running costs fall with scale in a district, for both sides (done, 2026-12)
+`engine-rs/src/month/manage.rs`; tests in `engine-rs/tests/firms_that_differ.rs`.
+
+**The rule.**
+- Every building still pays the market's 4% management fee. Appraisers, lenders and other buyers read that.
+- An owner with many feet in one district runs them for less and keeps the difference: its G&A is lower by it. One rule for a competitor and for the player.
+- A firm pays more for a building near its own, by what that building would save it. The Buy page shows the player the same saving.
+
+**How much.** Nothing up to 93,000 feet in a district, 11% of the fee at 233,000 and 20% from 652,000.
+Source: J. Goodman, Harvard JCHS W04-7 (2004), about 2,000 US apartment properties: management and administrative costs a flat by size, weighted by the National Apartment Association's survey.
+- Judgement: the study is of flats on one site. Here a district's buildings share an office the same way, and shops, offices and sheds follow flats.
+- Left out: the study's saving on staff who work in the building, because that is one building's staff.
+
+**Measured** (on the build after #2062, with step 0d in both; 25 years):
+
+| A year | 20 small towns | The same maps, other luck | 3 Great City maps |
+|---|---|---|---|
+| Buildings sold | 38.5 to 39.5 (27%) | 38.3 to 39.0 (29%) | 483 to 484 (100%) |
+| Forced sales | 7.5 to 8.0 (22%) | 7.5 to 7.7 (51%) | 15.7 to 15.9 (100%) |
+| Firms that fail | 3.2 to 3.3 (12%) | 3.3 to 3.4 (35%) | 8.9 to 9.3 (25%) |
+| Late loans | 0.42 to 0.43 (98%) | 0.39 to 0.44 (49%) | 0.53 to 0.53 (100%) |
+| Price a foot | $262 to $253 (15%) | $255 to $251 (40%) | $453 to $453 (100%) |
+| Largest firm's share, % | 21.7 to 21.0 (34%) | 20.3 to 22.4 (1%) | 9.2 to 8.4 (50%) |
+
+- Nothing moves clearly one way in both sets of small towns. Forced sales and failures lean up by less than half a sale and a sixth of a firm a year.
+- Firms of one kind differ a little more: the kind of money explains 96.0% of the spread, from 98.0% (10 small towns), and 94.1% from 95.0% (3 cities). It is a small step: 4% of rent times a fifth is under 1% of rent.
 
 ### 3. Concentration is priced by the lenders
 - Lenders size and price a loan by how concentrated the borrower's book is in that district and class. This extends the existing single-borrower limit (`singleNameCap`, `nameLimit`).

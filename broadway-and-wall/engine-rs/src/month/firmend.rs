@@ -242,8 +242,7 @@ fn tax_installment(r: &mut Rival, quarter: f64, last: bool) -> f64 {
 /// False when the firm wound up (the loop's `continue`).
 pub fn office_and_tax(s: &mut GameState, i: usize, mo: &Month, memo: &mut StreetMemo) -> bool {
     let r = &s.rivals[i];
-    let ga_mo = round(firmbills::firm_overhead_annual(s.econ.costIdx.0, mo.aum) / 12.0)
-        + firmbills::dev_team_cost_monthly(s, r.devTeam.as_ref().map_or(0.0, |d| d.P.0));
+    let ga_mo = firmbills::office_cost_monthly(s, r, mo.aum);
     let building = s.cityJobs.as_deref().unwrap_or(&[]).iter().any(|j| j.firmId.as_deref() == Some(r.id.as_str()) && j.orphaned != Some(true));
     let stress = r.stressMs.map_or(0.0, |v| v.0);
     let closes = r.bbls.is_empty() && r.debt.0 <= 0.0 && !(stress != 0.0 && !stress.is_nan()) && !(r.uncalled.map_or(0.0, |v| v.0) > 0.0) && r.cash.0 < ga_mo && !building;

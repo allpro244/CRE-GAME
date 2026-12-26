@@ -60,7 +60,31 @@ pub fn firm_overhead_monthly(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 
     let gav = match s.prevGav { Some(g) => g.0, None => portfolio_gav(s, p) };
     let n = s.developments.len() as f64;
     let pms = if n > 0.0 { (n / 3.0).ceil() } else { 0.0 };
-    round(firmbills::firm_overhead_annual(s.econ.costIdx.0, gav) / 12.0) + firmbills::dev_team_cost_monthly(s, pms)
+    round((firmbills::firm_overhead_annual(s.econ.costIdx.0, gav) - super::manage::kept_yr(Some(&your_run(s, p)))) / 12.0) + firmbills::dev_team_cost_monthly(s, pms)
+}
+/// What a building takes off your G&A a year by standing beside others you run (manage.rs): one you have, or would buy.
+pub fn ga_saved_yr(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> f64 {
+    let Some(rec) = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), bbl).filter(|r| r.class != AssetClass::Land && r.bldgArea.0 > 0.0) else { return 0.0 };
+    let own = s.holdings.get(bbl);
+    let fee = match own {
+        Some(h) => super::holding::operating_statement(&rec, &s.econ, &super::holding::HoldView::of(h), s.month.0).mgmt,
+        None => super::value::noi_mgmt(&rec, &s.econ, super::holding::initial_condition(&rec), true, None),
+    };
+    round(super::manage::adds_yr(Some(&your_run(s, p)), &rec, fee, own.is_some()))
+}
+/// What you run, by district (manage.rs), at this month's fees.
+pub fn your_run(s: &GameState, p: &JsMap<ParcelRecord>) -> super::manage::Run {
+    let mut run = super::manage::Run::new();
+    if s.holdings.0.is_empty() { return run; }
+    let mut snap = lots::TownSnap::new(s, p);
+    for (b, h) in s.holdings.0.iter() {
+        let Some(rec) = lots::resolve_rec(p, s, &mut snap, b).filter(|r| r.class != AssetClass::Land && r.bldgArea.0 > 0.0) else { continue };
+        let v = super::holding::HoldView::of(h);
+        if v.ground_leased { continue; }
+        let gut = v.renovating_until.is_some_and(|x| s.month.0 < x);
+        super::manage::note(&mut run, &rec.district, lots::rentable_sf(&rec), if gut { 0.0 } else { super::holding::operating_statement(&rec, &s.econ, &v, s.month.0).mgmt });
+    }
+    run
 }
 
 /// sim.ts chargeFirmMonth

@@ -97,7 +97,9 @@ function classify(file, code) {
   if (/\bconst\s+founding\b/.test(code)) return "taste";
   // a draw set against a threshold: rng(s) < p, p > rng(s), rng(s) >= x …
   if (/\b(draw|rng|rrange|marketRng|hash01)\s*\([^()]*(\([^()]*\)[^()]*)*\)\s*[<>]=?/.test(code)
-    || /[<>]=?\s*(draw|rng|rrange|marketRng|hash01)\s*\(/.test(code)) return "coin";
+    || /[<>]=?\s*(draw|rng|rrange|marketRng|hash01)\s*\(/.test(code)
+    // … or kept first and set against it on the same line: { u = rng(s); u < p }
+    || /\b(\w+)\s*=\s*(?:\w+::)?(?:draw|rng|rrange|hash01)\s*\([^()]*\);\s*\1\s*[<>]/.test(code)) return "coin";
   return "draw";
 }
 

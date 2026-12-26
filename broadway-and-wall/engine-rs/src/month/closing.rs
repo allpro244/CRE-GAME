@@ -65,10 +65,15 @@ pub(super) fn closing_finance_on(s: &GameState, lp: &super::value::LandPx, recs:
 /// rivals.ts closingFee: the acquisition loan's cost at the table (rivalDebt.ts originationCost).
 pub fn closing_fee(s: &mut GameState, i: usize, rec: &ParcelRecord, price: f64, debt: f64) -> f64 {
     if !(debt > 0.0) { return 0.0; }
-    let cond = holding::initial_condition(rec);
     let noi = room::in_place_noi(s, rec, &rec.bbl, price);
-    let stab = dealview::stab_view_for(rec, &s.econ, cond, price, None, super::appraise::ground_on(s, rec));
-    let klass = rec.class.as_str();
+    let stab = dealview::stab_view_for(rec, &s.econ, holding::initial_condition(rec), price, None, super::appraise::ground_on(s, rec));
+    closing_fee_on(s, i, rec, price, debt, noi, stab)
+}
+/// closing_fee on the income its lender has read already. A building of yours is read before it leaves your books: read again after, its
+/// leases gone, the loan was the same and its fee four times as much.
+pub(super) fn closing_fee_on(s: &mut GameState, i: usize, rec: &ParcelRecord, price: f64, debt: f64, noi: f64, stab: Option<f64>) -> f64 {
+    if !(debt > 0.0) { return 0.0; }
+    let (cond, klass) = (holding::initial_condition(rec), rec.class.as_str());
     rivaldebt::origination_cost(s, i, &rec.bbl, debt, price, noi, rivaldebt::Ask { klass: Some(klass), stab, condition: Some(cond), ..Default::default() })
 }
 
@@ -138,8 +143,9 @@ pub fn close_block(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, rec: &P
 /// so a buyer with just enough was let through here and then could not close.
 pub fn sale_block(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, rec: &ParcelRecord, price: f64, bound: bool) -> Option<Block> {
     if let Some(b) = close_block(s, p, i, rec, price, bound) { return Some(b); }
-    let debt = AcqLoan::new(s, p, rec, price).of(s, &s.rivals[i]);
-    let fee = closing_fee(s, i, rec, price, debt);
+    let loan = AcqLoan::new(s, p, rec, price);
+    let debt = loan.of(s, &s.rivals[i]);
+    let fee = closing_fee_on(s, i, rec, price, debt, loan.noi, loan.stab);
     let town = Town::new(s, p);
     let held = town.read(s, |_, recs, _| room::contracted_equity(s, recs, &s.rivals[i], Some(&rec.bbl)));
     let fin = closing_finance(s, &town, &s.rivals[i], price, debt, held, fee);

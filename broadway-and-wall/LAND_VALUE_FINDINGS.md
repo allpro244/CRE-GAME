@@ -260,3 +260,24 @@ Age hardly matters: 0.95 under 10 years, 0.91 over 60.
 
 **Tried, not in the game: a new builder founded for any site still for sale**, where today one is founded only for a site withdrawn unsold. It founds more builders (3.6 to 4.0 a year) and as many more fail (3.4 to 3.7, both 1% luck), and builds nothing more.
 
+**What it did**, nobody playing, main at #2072 against main with all of it but the rule for an owner that owes more than its building fetches. That rule was added after; the branch replayed with it, on #2067, keeps the same forced sales (12.8% and 2.1% of sales) and sales (6.4% and 8.6% of buildings).
+
+| | 20 small towns, 25 years: before | After | Luck | 3 Great City maps, 10 years: before | After (three maps cannot show under 25% luck) | Real |
+|---|---|---|---|---|---|---|
+| Forced, share of sales | 16.7% | 12.8% | 0% | 3.8% | 2.2% | 2 to 3%, 20% at the worst |
+| Forced sales a year | 7.4 | 4.8 | 0% | 17.6 | 9.8 | |
+| Buildings sold a year | 7.2% | 6.4% | 0% | 8.9% | 8.9% | about 5.5% |
+| **Sale price a foot** | **$248** | **$259** | **0%** | $402 | $412 | |
+| Empty land sold, a foot | $65 | $77 | 12% | $195 | $210 | |
+| Buildings started a year | 7.1 | 7.1 | 84% | 37 | 41 | |
+| Loan balances late (firms) | 0.38% | 0.34% | 44% | 0.46% | 0.27% | |
+| New loan to a private owner, share of value | 29.8% | 31.3% | 1% | 31.4% | 31.8% | |
+| Firms that fail a year | 3.3 | 3.3 | 51% | 9.7 | 10.2 | |
+| Shed rent | $13.0 | $13.3 | 1% | $20.6 | $21.0 | |
+| Unforced sale price over appraisal, middle | 0.97 | 0.96 | | | | |
+| Average gap between the two, either way | 9.4% | 9.8% | | | | 12% |
+
+**Sale prices rise 4% in small towns, up in 16 of 20.** They are on hold; this was not aimed at them. Fewer owners give buildings away, and the tape other prices are read off has fewer giveaways on it.
+
+**What it did not do.** Low bids on old buildings worth their site: 1.4 to 1.0 in every 1,000 buildings bid under half (16% luck). The most a lender's tests allow passes the best bid in 3.7% and 4.5% of readings (11% luck). Both rest on how little cash builders have.
+

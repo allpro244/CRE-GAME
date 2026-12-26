@@ -56,6 +56,22 @@ fn main() {
         s.rivals.iter().filter(|r| r.failedM.is_none()).flat_map(|r| { let k = r.mind.as_ref().map_or("none", |m| m.capital.as_str()); r.bbls.iter().map(move |b| (b.to_string(), k.to_string())) }).collect()
     };
     let mut held: HashMap<String, String> = HashMap::new();
+    // every building sale (one line each in <out>.sales): who sold it and to whom, why, for what, and how long it was held
+    let mut deals = std::fs::File::create(format!("{out}.sales")).unwrap();
+    let firm_row = |s: &GameState, r: &Rival| serde_json::json!({ "id": r.id, "capital": r.mind.as_ref().map_or("none", |m| m.capital.as_str()), "plan": r.mind.as_ref().and_then(|m| m.holdYears.val()).map(|v| v.0),
+        "builder": r.builderProf.is_some(), "ends": r.fundEndM.map(|v| v.0), "age": s.month.0 - r.bornM.0, "n": r.bbls.len(), "cash": r.cash.0, "debt": r.debt.0 });
+    type Owned = (String, f64, bool, serde_json::Value);
+    let owners_of = |s: &GameState| -> HashMap<String, Owned> {
+        s.rivals.iter().filter(|r| r.failedM.is_none()).flat_map(|r| { let row = firm_row(s, r); r.bbls.iter().map(move |b| (b.to_string(), (r.id.clone(),
+            r.heldSince.as_ref().and_then(|h| h.get(b)).map_or(r.bornM.0, |v| v.0), r.deliveredM.as_ref().is_some_and(|d| d.get(b).is_some()), row.clone()))) }).collect()
+    };
+    let mut owned: HashMap<String, Owned> = HashMap::new();
+    let mut since: HashMap<String, f64> = HashMap::new();
+    with_held(|s| {
+        owned = owners_of(s);
+        lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); for (b, _) in &p.0 { if let Some(m) = engine_rs::month::listings::deed_basis_month(s, p, &mut snap, b) { since.insert(b.clone(), m); } } });
+        Ok(())
+    }).unwrap();
     let jumps = std::env::var_os("BW_JUMPS").is_some();
     let mut seen_v: HashMap<String, (f64, f64, &'static str, f64, f64)> = HashMap::new();
     with_held(|s| { held = holders_of(s); Ok(()) }).unwrap();
@@ -159,9 +175,17 @@ fn main() {
                     let forced = c.distress == Some(true) || c.forced == Some(true);
                     let why = open.get(&c.bbl).map_or("not listed", |o| o.why);
                     *more.entry(format!("soldFor.{}", if forced { "forced" } else { why })).or_default() += 1.0;
+                    let o = open.get(&c.bbl);
+                    let was = owned.get(&c.bbl);
+                    let to = s.rivals.iter().find(|r| r.failedM.is_none() && r.bbls.iter().any(|b| **b == *c.bbl)).map(|r| firm_row(s, r));
+                    let from_m = was.map(|w| w.1).or_else(|| since.get(&c.bbl).copied());
+                    writeln!(deals, "{}", serde_json::json!({ "m": m, "bbl": c.bbl, "cls": c.cls, "sf": c.sf.0, "price": c.price.0 / price, "mv": c.mv.map(|x| x.0 / price), "forced": forced, "why": why, "off": c.offMarket == Some(true),
+                        "held": from_m.map(|x| m - x), "built": was.is_some_and(|w| w.2), "seller": was.map(|w| &w.3), "buyer": to, "reserve": o.map(|o| o.reserve / price), "read": o.map(|o| o.read / price), "first": o.map(|o| o.first / price), "wait": o.map(|o| m - o.listed) })).unwrap();
+                    since.insert(c.bbl.clone(), m);
                     if let Some(mv) = c.mv { if mv.0 > 0.0 && !forced { over_mark.push(100.0 * c.price.0 / mv.0); } }
                 }
                 held = now_held;
+                owned = owners_of(s);
                 for (id, n) in s.rivals.iter().map(|r| (&r.id, r.bbls.len())) { let e = most.entry(id.clone()).or_insert(0); *e = (*e).max(n); }
                 for r in s.rivals.iter().filter(|r| r.failedM.is_some() && !dead.contains(&r.id)) {
                     writeln!(ends, "{}", serde_json::json!({ "m": m, "why": r.endReason.map_or("other", |e| e.as_str()), "capital": r.mind.as_ref().map_or("none", |m| m.capital.as_str()), "builder": r.builderProf.is_some(), "born": r.bornM.0, "most": most.get(&r.id),

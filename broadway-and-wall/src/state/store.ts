@@ -2982,9 +2982,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // A BUYER THAT CANNOT PAY HAS NO OFFER (sales.rs accept_sale_offer): it stayed up with Accept on it, and each press brought
     // the same refusal and the same card back
     if (r.err && BUYER_BROKE.test(r.err)) {
-      const off = get().game === game ? await gameAfter(declineSaleOffer, [game, bbl]) : null;
-      if (off) { set({ game: off }); void persist(off); }
-      toast(`${r.err} The offer is off.${off?.holdings[bbl]?.sale ? " Still listed." : ""}`, "err");
+      toast(`${r.err} The offer is off.`, "err");
+      if (get().game === game) await get().dropFailedBuyer(bbl);
       return;
     }
     if (r.err) { toast(r.err, "err"); return; }

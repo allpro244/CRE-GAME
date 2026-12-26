@@ -6419,6 +6419,8 @@ export interface NegOffer {
     };
 }
 export interface Negotiation {
+    /** the month the seller, with another offer in hand, asked you for your best */
+    calledM?: number;
     /** `${bbl}|${partyKey(buyer)}`: one live talk per buyer per deed */
     id: string;
     bbl: string;

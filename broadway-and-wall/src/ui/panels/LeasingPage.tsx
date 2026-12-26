@@ -405,7 +405,7 @@ function lettersAnswered(game: GameState, rows: BookRow[]): number {
   return rows.filter((r) => r.commercial && !r.h.autoLease).reduce((n, r) => {
     const space = (["office", "retail", "industrial"] as const).reduce((a, u) => a + useSf(r.rec, u), 0);
     const max = r.h.autoCaps?.maxSf ?? game.autoCaps?.maxSf ?? Infinity;
-    return n + game.lois.filter((l) => l.bbl === r.h.bbl && l.sf < max && !(l.sf >= 10_000 && l.sf >= 0.25 * space)).length;
+    return n + game.lois.filter((l) => l.bbl === r.h.bbl && l.sf < max && !(l.sf >= 10_000 && l.sf >= 0.25 * space || l.kind === "renewal" && l.sf > space / 2)).length;
   }, 0);
 }
 const answeredNow = (n: number) => `${n} pending LOI${n === 1 ? "" : "s"} answered at once`;

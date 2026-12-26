@@ -252,7 +252,7 @@ pub fn tick_private_borrow(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
         s.privateBorrowQuotes.as_mut().unwrap().remove(i);
         let cool = s.month.0 + PRIVATE_QUOTE_COOL_M;
         s.privateQuoteCool.get_or_insert_with(JsMap::new).set(&q.bbl, JsNum(cool));
-        news(s, NewsItemKind::Rumor, format!("{}'s private loan offer on {} has lapsed.", q.lenderName, q.address));
+        news(s, NewsItemKind::Rumor, format!("{} private loan offer on {} has lapsed.", super::takeprivate::poss(&q.lenderName), q.address));
     }
     if s.privateBorrowQuotes.as_ref().unwrap().len() >= MAX_BORROW_QUOTES { return; }
     let mut cands: Vec<(String, f64, f64, String, usize, f64)> = Vec::new();
@@ -345,7 +345,7 @@ pub fn decline_private_ask(s: &mut GameState, id: &str) -> Result<String, String
     let until = s.month.0 + PRIVATE_QUOTE_COOL_M;
     s.privateQuoteCool.get_or_insert_with(JsMap::new).set(&ask_cool_key(&ask.rivalId), JsNum(until));
     let me = firm_short(s);
-    news(s, NewsItemKind::Info, format!("{me} declined {}'s loan request on {}.", ask.rivalName, ask.address));
+    news(s, NewsItemKind::Info, format!("{me} declined {} loan request on {}.", super::takeprivate::poss(&ask.rivalName), ask.address));
     Ok("Declined.".into())
 }
 
@@ -410,6 +410,6 @@ pub fn decline_private_borrow_quote(s: &mut GameState, id: &str) -> Result<Strin
     let until = s.month.0 + PRIVATE_QUOTE_COOL_M;
     s.privateQuoteCool.get_or_insert_with(JsMap::new).set(&q.bbl, JsNum(until));
     let me = firm_short(s);
-    news(s, NewsItemKind::Info, format!("{me} declined {}'s private loan offer on {}.", q.lenderName, q.address));
+    news(s, NewsItemKind::Info, format!("{me} declined {} private loan offer on {}.", super::takeprivate::poss(&q.lenderName), q.address));
     Ok("Declined.".into())
 }

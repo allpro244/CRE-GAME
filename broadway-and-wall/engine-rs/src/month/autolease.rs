@@ -136,7 +136,7 @@ pub fn auto_wait_months(s: &GameState, rec: &ParcelRecord, h: &Holding, use_: &s
     value::own_wait(market, dark, seen)
 }
 fn auto_rate_pct(s: &GameState, bbl: &str) -> f64 {
-    let distressed = s.cash.0 < 0.0 || s.locOverMs.map_or(0.0, |v| v.0) > 0.0 || s.workouts.as_ref().is_some_and(|w| w.get(bbl).is_some());
+    let distressed = s.cash.0 < 0.0 || super::loc::over_months(s) > 0.0 || s.workouts.as_ref().is_some_and(|w| w.get(bbl).is_some());
     pricing::loc_rate(s) + if distressed { DISTRESS_ADD_PCT } else { 0.0 }
 }
 
@@ -239,24 +239,27 @@ fn auto_why(ne: f64, r: &AutoAccept) -> String {
     format!("nets ${}/sf after free rent and TI; auto-lease takes ${}/sf or better today (your ask nets ${}, about {} mo to the next LOI, {}% discount rate)",
         to_fixed(ne, 2), to_fixed(r.accept_ne, 2), to_fixed(r.ask_ne, 2), number_to_string(round(r.wait_m)), to_fixed(r.rate_pct, 1))
 }
-/// isMajorLease
+/// isMajorLease: a large lease in a building of any size, or the renewal of a tenant that has more than half of it. Whether
+/// the building keeps most of its rent is the owner's to say: the only tenant of one was let go for having 9,953 sq ft.
 pub fn is_major_lease(rec: &ParcelRecord, l: &LOI) -> bool {
     let commercial = ld::leasable_uses(rec).iter().fold(0.0, |a, u| a + lots::use_rentable_sf(rec, u));
-    l.sf.0 >= 10_000.0 && l.sf.0 >= 0.25 * commercial
+    l.sf.0 >= 10_000.0 && l.sf.0 >= 0.25 * commercial || l.kind == LOIKind::Renewal && l.sf.0 > commercial / 2.0
 }
 /// principalFee
 fn principal_fee(h: Option<&Holding>, l: &LOI) -> f64 {
     signing::exclusive_fee_rate(h, Some(l)).unwrap_or(if matches!(l.kind.as_str(), "new" | "prelease") { signing::TENANT_REP_FEE } else { signing::RENEWAL_SELF_FEE })
 }
-/// autoSign
+/// autoSign: signed, or why not. (Every refusal was put down to money: a tenant whose space had just gone to another was told
+/// off for the fit-out you could not pay.)
 #[allow(clippy::too_many_arguments)]
-fn auto_sign(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &ParcelRecord, l: &mut LOI, rule: &AutoAccept) -> bool {
+fn auto_sign(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &ParcelRecord, l: &mut LOI, rule: &AutoAccept) -> Result<(), String> {
+    let broke = || Err("cash and line of credit cannot cover TI and LC".to_string());
     if l.kind.as_str() == "prelease" {
         // NOTHING MOVES TODAY: the fit-out, commission and deposit move the month the building delivers (dev.ts deliver)
         let market = loi_market(s, rec, &l.bbl.clone(), l);
         let ne = loi_mandate_score(l, market);
         let deal = if rule.ask_ne > 0.0 { (ne * market) / rule.ask_ne } else { 1.0 };
-        if super::devlease::commit_prelease(s, l, rec).is_err() { return false; }
+        super::devlease::commit_prelease(s, l, rec)?;
         remove_loi(s, l.id.0);
         let mut e = entry(s, &l.bbl, AutoLeaseEntryV::Signed, l.sf.0);
         e.ne = Some(JsNum(ne));
@@ -266,7 +269,7 @@ fn auto_sign(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sna
         let text = format!("{AUTO_WHO} signed a pre-lease with {} at {}, delivery {}: {} sf at ${}/sf from delivery, net effective {}% of ask.",
             l.name, rec.address, month_label(l.deliverM.map_or(s.month.0, |v| v.0)), to_locale_string(round(l.sf.0)), to_fixed(l.rentPsf.0, 2), number_to_string(round(deal * 100.0)));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: Some(l.bbl.clone()), why: None, lease: None });
-        return true;
+        return Ok(());
     }
     let bbl = l.bbl.clone();
     // the log and the news carry the holding's own bbl (TS h.bbl)
@@ -274,10 +277,10 @@ fn auto_sign(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sna
     let fee = principal_fee(s.holdings.get(&bbl), l);
     let cost = signing::loi_signing_cash(l);
     if signing::vehicle_signs(s, s.holdings.get(&bbl)) {
-        if signing::vehicle_purse(s) < cost { return false; }
+        if signing::vehicle_purse(s) < cost { return broke(); }
     } else {
         let own = max(0.0, cost - signing::lease_up_room(s.holdings.get(&bbl)));
-        if max(0.0, s.cash.0) + credit::loc_available(s, dv, p, snap) < own { return false; }
+        if max(0.0, s.cash.0) + credit::loc_available(s, dv, p, snap) < own { return broke(); }
         let short = (own - s.cash.0).ceil();
         if short > 0.0 { credit::draw_line_in_place(s, dv, p, snap, short); }
     }
@@ -285,9 +288,8 @@ fn auto_sign(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sna
     let ne = loi_mandate_score(l, market);
     let deal = if rule.ask_ne > 0.0 { (ne * market) / rule.ask_ne } else { 1.0 };
     let before = s.holdings.get(&bbl).map_or(0, |h| h.tenants.len());
-    let res = signing::sign_loi(s, rec, &bbl, l, Some(fee));
-    let failed = res.is_err() || (l.kind.as_str() == "new" && s.holdings.get(&bbl).map_or(0, |h| h.tenants.len()) <= before);
-    if failed { return false; }
+    signing::sign_loi(s, rec, &bbl, l, Some(fee))?;
+    if l.kind.as_str() == "new" && s.holdings.get(&bbl).map_or(0, |h| h.tenants.len()) <= before { return Err("the space is gone".into()); }
     credit::cover_cash_shortfall(s, dv, p, snap);
     remove_loi(s, l.id.0);
     let mut e = entry(s, &hb, AutoLeaseEntryV::Signed, l.sf.0);
@@ -305,7 +307,7 @@ fn auto_sign(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sna
         q: s.month, kind: NewsItemKind::Deal, text, bbl: Some(hb.clone()), why: None,
         lease: Some(NewsItemLease { name: l.name.clone(), address: rec.address.clone(), sf: JsNum(round(l.sf.0)), rentPsf: l.rentPsf, termM: l.termM, freeM: l.freeM, tiPsf: l.tiPsf, kind: Some(kind_s.to_string()) }),
     });
-    true
+    Ok(())
 }
 
 /// `most_ti`: the most fit-out the owner lets its desk pay, $/sf
@@ -478,7 +480,7 @@ pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p 
                 let e = entry(s, &hb, AutoLeaseEntryV::Referred, mine.sf.0);
                 log_auto(s, e);
                 let text = format!("{AUTO_WHO} referred {} at {} to you: ", mine.name, rec.address)
-                    + &if major { format!("{} sf is a major lease and needs your approval.", to_locale_string(round(mine.sf.0))) }
+                    + &if major { format!("{} sf is {} and needs your approval.", to_locale_string(round(mine.sf.0)), if mine.sf.0 >= 10_000.0 { "a major lease" } else { "most of the building" }) }
                        else { format!("{} sf is over your {} sf auto-lease limit.", to_locale_string(round(mine.sf.0)), to_locale_string(caps.max_sf.unwrap())) };
                 news(s, NewsItemKind::Warn, text);
                 if let Some(o) = s.lois.iter_mut().find(|o| o.id.0 == mine.id.0) { *o = mine; }
@@ -492,7 +494,7 @@ pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p 
                 let prefix: &str = $prefix;
                 if let Some(over) = auto_over_cap(&caps, &mine, mkt_face) { auto_pass(s, &mine, &rec, &format!("{prefix}{over}")); }
                 else if !clears!(&mine) { let ne = ne_of(s, &mine); auto_pass(s, &mine, &rec, &format!("{prefix}{}", auto_why(ne, &rule))); }
-                else if !auto_sign(s, dv, p, snap, &rec, &mut mine, &rule) { auto_pass(s, &mine, &rec, "cash and line of credit cannot cover TI and LC"); }
+                else if let Err(why) = auto_sign(s, dv, p, snap, &rec, &mut mine, &rule) { auto_pass(s, &mine, &rec, why.trim_end_matches('.')); }
             }} }
             let countered_stage = mine.stage == Some(LOIStage::Countered);
             if clears!(&mine) || countered_stage { settle!(if countered_stage { "final offer " } else { "" }); break 'one; }

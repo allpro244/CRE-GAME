@@ -19,10 +19,11 @@ import { useStore } from "@/state/store";
 import { placeName } from "@/ui/placeName";
 import { usd, usdSigned } from "@/ui/format";
 
-type Contract = { price: number; deposit: number; seller: string; closeM: number };
+/** `fund`: the part of the deposit your fund paid. */
+type Contract = { price: number; deposit: number; fund: number; seller: string; closeM: number };
 export type MoneyCard = { key: string; m: number; bbl: string } & (
   | ({ kind: "signed" } & Contract) | ({ kind: "last" } & Contract)
-  | { kind: "expired"; price: number; deposit: number; seller: string }
+  | { kind: "expired"; price: number; deposit: number; fund: number; seller: string }
   | { kind: "test"; test: LoanTest; next: boolean }
   | { kind: "paid"; paid: number }
   | { kind: "outbid"; firm: string; price: number; yours: number }
@@ -52,13 +53,13 @@ export function eventsBetween(a: Facts, g: GameState): MoneyCard[] {
   const out: MoneyCard[] = [], m = g.month;
   for (const t of Object.values(g.talks ?? {})) {
     if (!t.agreed) continue;
-    const at = { m, bbl: t.bbl, price: t.agreedPrice ?? t.theirPrice, deposit: t.deposit ?? 0, seller: t.sellerName, closeM: contractLastM(t) };
+    const at = { m, bbl: t.bbl, price: t.agreedPrice ?? t.theirPrice, deposit: t.deposit ?? 0, fund: t.fundDeposit ?? 0, seller: t.sellerName, closeM: contractLastM(t) };
     if (!a.talks[t.bbl]?.agreed) out.push({ key: `signed:${t.bbl}:${m}`, kind: "signed", ...at });
     else if (at.closeM <= m && contractLastM(a.talks[t.bbl]) > a.month) out.push({ key: `last:${t.bbl}:${m}`, kind: "last", ...at });
   }
   for (const t of Object.values(a.talks))
     if (t.agreed && !g.talks?.[t.bbl]?.agreed && !g.holdings[t.bbl] && m > contractLastM(t) && (t.deposit ?? 0) > 0)
-      out.push({ key: `expired:${t.bbl}:${m}`, kind: "expired", m, bbl: t.bbl, price: t.agreedPrice ?? t.theirPrice, deposit: t.deposit!, seller: t.sellerName });
+      out.push({ key: `expired:${t.bbl}:${m}`, kind: "expired", m, bbl: t.bbl, price: t.agreedPrice ?? t.theirPrice, deposit: t.deposit!, fund: t.fundDeposit ?? 0, seller: t.sellerName });
   for (const [bbl, h] of Object.entries(g.holdings)) {
     const was = a.loans.get(bbl);
     if (!h.loan || !was || was.originM !== h.loan.originM) continue;

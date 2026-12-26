@@ -255,7 +255,9 @@ export function buildDocket(
       // A critical item (missed payments, an accelerated facility, a seized
       // bank) cannot be snoozed: "Later" on it hid a three-month receiver window.
       urgent: urgentKey(a.key) || a.critical || (letter?.referred || (deal && contractLastM(deal) <= month) ? true : undefined),
-      title: head === "nonrenew" ? declined(a.key.split(":")[1], a.label) : a.label,
+      title: head === "nonrenew" ? declined(a.key.split(":")[1], a.label)
+        // (the engine's row rounds a small firm to "$0.4M")
+        : head === "take-private" && game.takePrivate?.offer ? a.label.replace(/\$[\d.]+M/, usd(game.takePrivate.offer.ask)) : a.label,
       // THE TERMS ON THE ROW. Sign / Counter / Decline sat on a line that
       // said only "LOI from X" — a blind decision. The letter's own size,
       // term, rent against the market the Deals desk quotes, and the cheque

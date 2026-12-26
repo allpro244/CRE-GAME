@@ -46,7 +46,10 @@
 /* two-line heads: the width they gave up goes to the address and its tags */
 .app .tbl.mkt-tape thead th { white-space: normal; line-height: 1.25; vertical-align: bottom; letter-spacing: 0.03em; }
 /* a lot has no income, cap rate, occupancy, rent or leases */
-.mkt-lots :is(th, tr:not(.mkt-pad, .mkt-group) td):is(:nth-child(7), :nth-child(8), :nth-child(9), :nth-child(10), :nth-child(11)) { display: none; }
+.mkt-lots :is(th, tr:not(.mkt-pad, .mkt-group, .mkt-lot) td):is(:nth-child(7), :nth-child(8), :nth-child(9), :nth-child(10), :nth-child(11)) { display: none; }
+/* a lot's tag: in the income columns, and beside the name where a list of lots has none */
+.mkt-lots .mkt-lot-cell, .mkt-tape:not(.mkt-lots) .mkt-lot-tag { display: none; }
+.mkt-lot-cell { text-align: right; }
 .mkt-legend { font-size: 12px; white-space: nowrap; }
 .mkt-under { font-family: var(--font-ui); font-size: 12px; letter-spacing: 0; }
 .mkt-note { color: var(--warn, #b7791f); font-weight: 700; margin-left: 1px; cursor: help; }
@@ -68,6 +71,7 @@
 .mkt-head { display: flex; gap: 12px; align-items: stretch; margin: 4px 0 10px; }
 .mkt-head .mkt-filters { flex: 1 1 auto; margin: 0; }
 .mkt-map { flex: 0 0 auto; border: 1px solid rgba(146,110,40,0.25); border-radius: 8px; cursor: crosshair; background: var(--surface-2, transparent); }
+.app .mkt-tape td:first-child .chip { padding: 0 4px; letter-spacing: 0; margin-left: 5px; }
 .mkt-star { font: inherit; font-size: 14px; line-height: 1; padding: 0 6px 0 0; border: 0; background: none; color: var(--ink-dim); cursor: pointer; vertical-align: middle; }
 .mkt-star:hover { color: var(--gold); }
 .mkt-star.on { color: var(--gold); }

@@ -106,7 +106,7 @@ export interface DesignPreview {
   stands?: boolean;
 }
 /** The desks on a property's full page. Mirrors ui/panels/shared PropTab. */
-export type PropertyTab = "summary" | "leasing" | "money" | "ops" | "deal" | "build" | "history" | "ask";
+export type PropertyTab = "summary" | "leasing" | "money" | "ops" | "deal" | "build" | "history" | "ask" | "works";
 
 export type Page = "none" | "portfolio" | "deals" | "market" | "buildings" | "players" | "economy" | "books" | "news" | "leasing" | "debt" | "investors" | "property" | "saves" | "notes" | "settings" | "primer" | "firm" | "rankings" | "banks" | "industries" | "land" | "brokers";
 
@@ -946,7 +946,7 @@ function stopLine(r: { s: GameState; months: number; reason: string | null; key?
   const after = `Stopped after ${r.months} mo: `;
   if (!r.critical) return `${after}${(r.reason ?? "").replace(/\.$/, "")}.`;
   const bbl = r.key ? routeAttention(r.key, r.s).bbl : undefined;
-  return after + (bbl && useStore.getState().parcels?.[bbl] ? `action needed at ${addressOf(bbl)}.` : "see At risk.");
+  return after + (bbl && useStore.getState().parcels?.[bbl] ? `${(r.reason ?? `action needed at ${addressOf(bbl)}`).split(". ")[0].replace(/\.$/, "")}.` : "see At risk.");
 }
 /** What a multi-month run did, as a tail for its toast. Empty when nothing did. */
 function recapBit(a: GameState, b: GameState): string {
@@ -1623,6 +1623,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (kind0 === "contract-last") { get().openProperty(bbl0, "summary"); return; }
     // (a broker's first look is one building: open it, not the list it will join)
     if (kind0 === "early-look") { get().openProperty(bbl0, "summary"); return; }
+    if (kind0 === "parts-due") { get().openProperty(bbl0, "works"); return; }
+    // (a signed contract opens where it is closed)
+    if (kind0 === "contract") { get().openProperty(bbl0, "summary"); return; }
     if (kind0 === "appraisals") { get().setPage("books"); return; }
     if (kind0 === "record") { get().setPage("investors"); return; }
     const on = get().game;
@@ -2364,7 +2367,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (deal?.agreed) toast(agreedLine(deal));
     else if (!deal) toast(`The seller of ${addressOf(bbl)} ended talks.`, "err");
     // (the one answer without a price in it: a last month's refusal)
-    else if (r.msg) toast(!/\d/.test(r.msg) ? `The seller declined ${usdFull(price)} and wants ${usdFull(deal.theirPrice)}.` : deal.final ? `The seller's best and final: ${usdFull(deal.theirPrice)}.` : `The seller countered at ${usdFull(deal.theirPrice)}.`);
+    else if (r.msg) toast(!/\d/.test(r.msg) && deal.theirPrice <= price ? `The seller will take ${usdFull(deal.theirPrice)}. Accept to sign.` : !/\d/.test(r.msg) ? `The seller declined ${usdFull(price)} and wants ${usdFull(deal.theirPrice)}.` : deal.final ? `The seller's best and final: ${usdFull(deal.theirPrice)}.` : `The seller countered at ${usdFull(deal.theirPrice)}.`);
   },
 
   closeDeal: async (bbl, product, lev) => {

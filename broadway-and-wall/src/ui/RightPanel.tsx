@@ -227,6 +227,8 @@ export default function GamePanels() {
       <DefaultNoticeModal />
       <MoneyCards />
       <AlertModal />
+      {/* (a loan about to fail comes after the tenant that failed it) */}
+      <MoneyCards tests />
       <DecisionModal />
       {/* yield to every page: this used to paint over them at the same
           z-index, so the rail lit up and nothing opened */}

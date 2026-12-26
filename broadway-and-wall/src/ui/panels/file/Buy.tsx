@@ -69,7 +69,7 @@ import { schemeLabel } from "@/ui/panels/SiteFinder";
 import { landmarkHardship } from "@/iface/gen/zoning";
 import { districtLabel, isMixedUse, mixName, uses as usesOf } from "@/iface/gen/mix";
 import { describePropertyEvent, propertyTimeline } from "@/iface/gen/history";
-import { usd, usdExact, sf } from "@/ui/format";
+import { capFirst, usd, usdExact, sf } from "@/ui/format";
 import { blindBidPrice, parsePriceInput, nicePriceStep } from "@/ui/priceBounds";
 import { openViewOn } from "@/ui/deskView";
 import { beside } from "@/ui/listOrder";
@@ -89,13 +89,13 @@ import { SiteCtx, useSiteSel, SiteStage, SiteLensCtl } from "./Site";
 import "./file.css";
 import { useNativeReads } from "@/state/nativeReads";
 
+const SMALL_LOAN = 0.1;
 const pc = (x: number, d = 2) => `${fixed(x * 100, d)}%`;
 const signedPc = (x: number, d = 1) => `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(d)}%`;
 const usdSigned = (x: number) => `${x >= 0 ? "+" : "−"}${usd(Math.abs(x))}`;
 /** Dollars and cents a foot, the minus before the dollar sign. */
 const psf = (x: number) => `${x < 0 ? "−" : ""}$${Math.abs(x).toFixed(2)}/sf`;
 const vs = (a: number, b: number) => (!(b > 0) ? "" : Math.abs(a / b - 1) < 0.0005 ? "0.0%" : signedPc(a / b - 1));
-const capFirst = (x: string) => (x ? x[0].toUpperCase() + x.slice(1) : x);
 /** The last month a price agreed today can be closed in (three months, counting this one). */
 const closeByFrom = (month: number) => monthLabel(month + 2);
 
@@ -208,7 +208,7 @@ function BuyHeader({ rec, bbl, game, phase, listed, onDrawer }: {
     <div className="pf-id">
       <div className="pf-id-facts">
         <span className="pf-fact pf-strong">{status}</span>
-        {listing?.distress && <span className="pf-fact pf-warn">Motivated seller</span>}
+        {listing?.distress && <span className="pf-fact pf-warn">{listing.reason === "maturity" ? "Seller's loan is due" : "Motivated seller"}</span>}
         {game.landmarks?.[bbl] !== undefined && <span className="pf-fact pf-bad">Landmark</span>}
         {game.landmarkCalendar?.[bbl] && game.landmarks?.[bbl] === undefined && <span className="pf-fact pf-bad">Landmark vote pending</span>}
         {facts.map((x, i) => <span key={i} className="pf-fact">{x}</span>)}
@@ -510,7 +510,7 @@ function LandTable({ rec, game, parcels, px }: { rec: ParcelRecord; game: GameSt
   return (<>
     <table className="tb"><tbody>
       <tr><td>Best size</td><td className="n">{most.gsf > 0 ? `${Math.round(most.gsf).toLocaleString()} GSF, ${most.floors} floor${most.floors === 1 ? "" : "s"}` : "None"}</td></tr>
-      <tr><td><Gloss term="residual land value">Residual land value</Gloss></td><td className={"n" + (pay <= 0 ? " pf-bad" : "")}><b>{pay > 0 ? usd(pay) : "$0, does not pencil"}</b></td></tr>
+      <tr><td><Gloss term="residual land value">Residual land value</Gloss></td><td className={"n" + (pay <= 0 ? " pf-bad" : "")}><b>{pay > 0 ? usd(pay) : "$0, not worth building"}</b></td></tr>
       {pay > 0 && read.scheme && <tr><td>Scheme</td><td className="n">{capFirst(schemeLabel(read.scheme.use, read.scheme.floors))}</td></tr>}
     </tbody></table>
     {plan && <StageTable p={plan} />}
@@ -929,8 +929,8 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
             <Facts rows={[
               ["Seller", `${usdExact(t.theirPrice)}${t.final ? ", final" : ""}`],
               ["Your offer", usdExact(t.yourPrice)],
-              ["Gap", usdExact(Math.max(0, t.theirPrice - t.yourPrice)), t.theirPrice - t.yourPrice > t.yourPrice * 0.08 ? "pf-warn" : ""],
-              ["Off market in", lastMonth ? "End of this month" : `${monthsLeft} mo`, lastMonth ? "pf-bad" : ""],
+              ...(t.theirPrice > t.yourPrice ? [["Gap", usdExact(t.theirPrice - t.yourPrice), t.theirPrice - t.yourPrice > t.yourPrice * 0.08 ? "pf-warn" : ""] as [string, string, string]] : []),
+              ["Off market", lastMonth ? "End of this month" : `In ${monthsLeft} mo`, lastMonth ? "pf-bad" : ""],
               ["Next offer", done ? "None left" : offeredThisMonth ? monthLabel(game.month + 1) : lastMonth ? "Now, last one" : "Now"],
             ]} />
             {ladder.length > 1 && (
@@ -1119,12 +1119,15 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
   const noLoan = max.principal > 0 ? null : noLoanLine(prodDef, max, rec);
   const lines = closingLines(selected, offerPrice, postedDeposit);
   const refused = pending ? null : fundRefusal(game, parcels, bbl, offerPrice, equity, principal);
+  // a loan of 4% of the price is no way to buy it: with the declined, not among the rows to choose from
+  const real = (id: string) => quoteOf(id).principal > SMALL_LOAN * offerPrice;
+  const none = choices.filter((p) => quoteOf(p.id).principal <= 0).length, small = choices.filter((p) => !real(p.id)).length - none;
   return (
     <div className="pf-fin" aria-busy={pending}>
       <table className="tb tb-pick" role="radiogroup" aria-label="Lender">
         <thead><tr><th>Lender</th><th>Terms</th><th className="n">Rate</th><th className="n">Points</th><th className="n">Max <Gloss term="LTV" /></th></tr></thead>
         <tbody>
-          {choices.filter((p) => showAll || quoteOf(p.id).principal > 0 || p.id === picked)
+          {choices.filter((p) => showAll || real(p.id) || p.id === picked)
             .sort((a, b) => Number(quoteOf(b.id).principal > 0) - Number(quoteOf(a.id).principal > 0) || quoteOf(a.id).ratePct - quoteOf(b.id).ratePct).map((p) => {
             const q = quoteOf(p.id);
             const desk = lenderByName(game, p.lender);
@@ -1133,7 +1136,7 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
             return (
               <tr key={p.id} className={picked === p.id ? "on" : ""} aria-disabled={!!no} onClick={() => { if (!no) setProduct(p.id); }}>
                 <td><label><input type="radio" name={`lender-${bbl}`} checked={picked === p.id} disabled={!!no} onChange={() => setProduct(p.id)} />{p.lender}
-                  {sp && sp.word !== "solid" && !no && <span className={sp.word === "at risk" ? "pf-bad" : "pf-warn"}>, {sp.word}</span>}</label></td>
+                  {sp && sp.word !== "solid" && !no && <span className={sp.word === "at risk" ? "pf-bad" : "pf-warn"}>{sp.word}</span>}</label></td>
                 <td>{loanTerm(p)}{twin(p) && <div className="pf-dim">{p.amortYears} yr amort</div>}</td>
                 {no ? <td className="n" colSpan={3}>{no}</td> : <><td className="n">{q.ratePct.toFixed(2)}%</td><td className="n">{((100 * q.pointsFee) / q.principal).toFixed(2)}</td><td className="n">{Math.round((100 * q.principal) / Math.max(1, offerPrice))}%</td></>}
               </tr>
@@ -1144,9 +1147,9 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
           </tr>
         </tbody>
       </table>
-      {choices.some((p) => quoteOf(p.id).principal <= 0) && (
+      {choices.some((p) => !real(p.id)) && (
         <button type="button" className="tb-link tb-more" onClick={() => setShowAll(!showAll)}>
-          {showAll ? "Hide declined" : `Show ${choices.filter((p) => quoteOf(p.id).principal <= 0).length} declined`}
+          {showAll ? "Show fewer" : [small > 0 && `Show ${small} under ${SMALL_LOAN * 100}% of the price`, none > 0 && `${small > 0 ? "" : "Show "}${none} declined`].filter(Boolean).join(", ")}
         </button>
       )}
       {max.principal > 0 && (

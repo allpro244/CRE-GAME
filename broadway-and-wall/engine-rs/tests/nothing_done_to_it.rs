@@ -2,7 +2,7 @@
 //! (appraisals_hold_still.rs), and four figures beside it that were wrong in the same games (TODO.md, "Every screen looked at").
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{appraise, balloon, dealview, firmend, flats, land, lots, orphans, playerloans, streetmonth::DeskViews, value, with_held};
+use engine_rs::month::{appraise, balloon, dealview, firmend, land, lots, orphans, playerloans, streetmonth::DeskViews, value, with_held};
 use engine_rs::state::types::{AssetClass, GameState, ParcelRecord};
 use engine_rs::state::{JsMap, JsNum};
 use serde_json::json;
@@ -39,10 +39,11 @@ fn an_empty_flat_adds_nothing_to_a_new_building() {
         let mut read = 0;
         for mut rec in standing(s).into_iter().filter(|r| r.class == AssetClass::Multifamily && lots::uses_ref(r).len() == 1) {
             rec.yearBuilt = JsNum(2000.0 + s.month.0 / 12.0 - 1.0);
-            let grade = flats::grade_of(s, &rec);
+            // (as new: in a worn one an empty flat is done up and let for more while the let ones wait for their leases to end)
+            let grade = "good";
             let mut h = appraise::conveyed_vessel(s, &rec, false, Some(grade));
             // (its tenants pay today's rent, so what is let and what is not are worth the same a foot)
-            (h.delivered_m, h.tenants, h.res_rent_psf) = (Some(s.month.0 - 12.0), &[], None);
+            (h.delivered_m, h.tenants, h.res_rent_psf, h.cond_idx) = (Some(s.month.0 - 12.0), &[], None, Some(0.9));
             let mut worth = |occ: f64, rec: &ParcelRecord| { h.occ = Some(occ); appraise::holding_value(&lp, rec, &s.econ, &h, Some(s.month.0)) };
             let full = worth(1.0, &rec);
             // its lot at three times the building, on the comps; nothing to a builder
@@ -50,8 +51,7 @@ fn an_empty_flat_adds_nothing_to_a_new_building() {
             rec.landKept = Some((JsNum(3.0 * full / rec.lotArea.0 / cpi), rec.lotArea));
             rec.siteKept = Some((JsNum(0.0), rec.lotArea));
             let (full, part) = (worth(1.0, &rec), worth(0.8, &rec));
-            // (a full building is read off its leases, one still letting up off what it will let for: they part by up to 1%)
-            assert!(part <= full * 1.01, "{}: ${full:.0} with every flat let, ${part:.0} with a fifth of them empty", rec.bbl);
+            assert!(part <= full * 1.001, "{}: ${full:.0} with every flat let, ${part:.0} with a fifth of them empty", rec.bbl);
             read += 1;
         }
         assert!(read > 20, "{read} blocks of flats");

@@ -247,7 +247,7 @@ pub fn stop_psf_now(rec: &ParcelRecord, e: &Econ, h: &Holding, use_: Option<&str
     op + tax
 }
 /// playerBookLet: the player's book learns from a letting
-fn player_book_let(s: &mut GameState, rec: &ParcelRecord, bbl: &str, use_: &str, took: f64) {
+fn player_book_let(s: &mut GameState, rec: &ParcelRecord, bbl: &str, use_: &str, took: f64, renewal_at_post: bool) {
     if use_ == "multifamily" { return; }
     let month = s.month.0;
     let h = s.holdings.get(bbl).unwrap();
@@ -256,6 +256,7 @@ fn player_book_let(s: &mut GameState, rec: &ParcelRecord, bbl: &str, use_: &str,
     let full = left < super::street::min_lettable_sf(rec, use_);
     let since = h.askVac.as_ref().and_then(|a| a.get(use_)).map(|v| v.0);
     let l = s.holdings.get_mut(bbl).unwrap().ask.as_mut().unwrap().get_mut(use_).unwrap();
+    if renewal_at_post { if full { tm::note_letting(l, use_, 0.0, 1.0, false); } return; }
     tm::note_letting(l, use_, since.map_or(0.0, |v| max(0.0, month - v)), if full { 1.0 } else { took / max(1.0, took + left) }, false);
 }
 /// streetRolls.ts seekerSigned: the firm leaves the pool and any street suite it held over in; what it carries
@@ -486,6 +487,8 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
         let wanted = lr::deposit_for(rent_t, sf_t, cr_t);
         move_deposit(s, bbl, wanted - dep_t);
         s.holdings.get_mut(bbl).unwrap().tenants[i].deposit = Some(JsNum(wanted));
+        let post_eff = { let h = s.holdings.get(bbl).unwrap(); lr::current_ask_psf_yr(rec, &s.econ, h, &use_) * (1.0 - lr::current_package(&s.econ, h, &use_)) };
+        if l.rentPsf.0 * tm::paid_share(l.termM.0, l.freeM.0) >= post_eff * 0.995 { player_book_let(s, rec, bbl, &use_, sf_t, true); }
     } else {
         let use_ = l.r#use.map(|u| u.as_str().to_string()).or_else(|| ld::leasable_uses(rec).into_iter().next()).unwrap_or_else(|| "office".into());
         let sf = min(l.sf.0, max(0.0, lr::use_vacant_sf(rec, s.holdings.get(bbl).unwrap(), &use_, Some(month))));
@@ -564,7 +567,7 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
             ld::blocks_of(rec, h);
         }
         note_tenant_sf_change(s, &use_, -sf);
-        player_book_let(s, rec, bbl, &use_, sf);
+        player_book_let(s, rec, bbl, &use_, sf, false);
     }
     s.holdings.get_mut(bbl).unwrap().darkMs = Some(JsNum(0.0));
     let occ_pct = 100.0 * lettable_occ(rec, s.holdings.get(bbl).unwrap());

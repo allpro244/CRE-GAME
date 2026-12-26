@@ -1,11 +1,10 @@
-//! WHAT AN OFFER, A CALL AND A RENEWAL ARE WORTH (FINDINGS_TWENTY_YEARS.md 5, 6 and 11): an offer you can still see is one you
-//! can take, a broker's first look goes to one of its clients and not always to you, and a landlord whose building is full
-//! asks what others are signing for.
+//! WHAT AN OFFER AND A CALL ARE WORTH (FINDINGS_TWENTY_YEARS.md 5 and 11): an offer you can still see is one you can take, and
+//! a broker's first look goes to one of its clients and not always to you.
 #![cfg(feature = "typed-state")]
 
 use engine_rs::actions;
-use engine_rs::month::{lots, sales, tenantmkt as tm, with_held};
-use engine_rs::state::types::{GameState, LandlordAsk};
+use engine_rs::month::{lots, sales, with_held};
+use engine_rs::state::types::GameState;
 use engine_rs::state::JsNum;
 use serde_json::{json, Value};
 use std::io::Read;
@@ -84,20 +83,4 @@ fn a_first_look_goes_to_one_of_a_brokers_clients() {
     println!("rung {rung} times in 48 months");
     // (88 before; in five fresh towns 544 became 120)
     assert!((5..=50).contains(&rung), "rung {rung} times in four years");
-}
-
-#[cfg_attr(test, test)]
-fn a_full_office_building_asks_what_others_sign_for() {
-    town(YEAR_10);
-    look(|s| {
-        let e = &s.econ;
-        let (mkt, m) = (30.0, s.month.0);
-        let review = |k: f64| tm::Review { m: k, months_to_let: 24.0, dark_m: None, stressed: false, infl12: 0.025, hold_face: false, going: 1.0, cap: 1.5 };
-        let comps = tm::comps_face(e, mkt, "office");
-        for start in [1.5, 1.0, 0.7] {
-            let mut l = LandlordAsk { a: JsNum(comps * start), c: JsNum(0.1), t: JsNum(12.0), m: JsNum(m) };
-            for k in 1..=48 { tm::review_ask(&mut l, e, "office", mkt, &review(m + k as f64)); }
-            assert!((l.a.0 / comps - 1.0).abs() < 0.06, "opened at {start} of what others sign for, it asks {:.2} of it four years on", l.a.0 / comps);
-        }
-    });
 }

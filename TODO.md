@@ -28,10 +28,10 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [x] `locOverMs` is not cleared when the credit line is paid off, so auto-lease treats the firm as in trouble (`autolease.rs`). The false warning is gone.
 - [x] Auto-lease lets the only tenant of a building under 10,000 sf go without asking.
 - [x] A seller countered you and sold to somebody else for less the same month. It asks for your best first (`weigh`, `reviewtape.rs`). Unused contingency stayed in a building's cost. All in `engine-rs/tests/signed_deals.rs`.
-- [x] Offers stood from buyers who could no longer pay them, and more than a quarter were refused when taken (`withdraw_offers`, `sales.rs`; `engine-rs/tests/offers_and_renewals.rs`).
-- [x] Office tenants renewed 30% over new leases, 17% now, and brokers' first looks are 4.5 times fewer. FINDINGS_TWENTY_YEARS.md has what the other three were (8, 10 and 12).
-- [ ] Too few offices stand empty since that: 7.7% in small towns and 7.2% in Great City, from 12.4% and 10.6%, against 12.6% in life. Tenants that were driven out by the price now stay: 74% to 77% of the space, from 61% to 64%. In life about 59% of leases, and 79% of those over 20,000 sq ft. What else makes an office tenant move is missing (REAL_ECONOMY_PLAN.md, step 9a).
-- [ ] Sheds renew 17% to 20% over new leases. The change made for offices took a fifth off shed rents, so it was left out.
+- [x] Offers stood from buyers who could no longer pay them, and more than a quarter were refused when taken (`withdraw_offers`, `sales.rs`; `engine-rs/tests/offers_and_calls.rs`).
+- [x] Brokers' first looks are 4.5 times fewer. FINDINGS_TWENTY_YEARS.md has what the other three were (8, 10 and 12).
+- [ ] Office tenants renew 30% over new leases. The cause is known (`review_ask`, `tenantmkt.rs`: a full building never reads what others sign for), and the repair alone leaves too few offices empty, because the price stood in for the real reasons tenants move. Both go in one PR.
+- [ ] Sheds renew 17% to 20% over new leases. The repair tried for offices took a fifth off shed rents.
 - [ ] A building under 75% let is appraised a step lower (`unlet_cut`, `value.rs`), so one flat moving out of a 15 flat building can take a fifth off it for a month.
 - [x] `test/sale-page-after.mjs` and `test/auto-lease.mjs` were red on `main`. The Sell page took tenants' deposits off your return; the lease test offered spaces too small to let.
 - [ ] `tools/check-lanes.py` cannot see a deferred call that reads a list a thread writes.

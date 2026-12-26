@@ -272,7 +272,9 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         let pitch = super::claimjob::deal_pitch(plan);
         let deal = super::investors::deal_partners(s, ri, plan.equity, pitch);
         let share = deal.g;
-        if plan.equity * share > super::fundlimits::firm_job_room(s, &s.rivals[ri]) || means.short_of(s, || town(s, broke), &s.rivals[ri], plan.equity * share) {
+        // the mortgage on what stands there is paid off when the construction loan closes (cityjobs.rs `retire_lot_loan`)
+        let payoff = if plan.commitment > 0.0 { let (owed, early) = super::cityjobs::lot_owed(s, ri, &x.bbl); owed + early } else { 0.0 };
+        if plan.equity * share > super::fundlimits::firm_job_room(s, &s.rivals[ri]) || means.short_of(s, || town(s, broke), &s.rivals[ri], plan.equity * share + payoff) {
             if sells && x.net > x.alt && x.ask > 0.0 && !listed.contains(&x.bbl) {
                 let r = &s.rivals[ri];
                 let lp = super::value::LandPx::new(&s.econ, Some(&mk));
@@ -280,7 +282,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
                 let reserve = round((keep + super::seller::gains_tax_on(s, &lp, r, &x.bbl, Some(&x.rec), keep) + super::firmplans::street_sale_cost(keep, s)) / 1000.0) * 1000.0;
                 let ask = round(max(x.ask, reserve) / 1000.0) * 1000.0;
                 let mut n = JsMap::new();
-                n.set("ask", JsNum(ask)); n.set("reserve", JsNum(reserve)); n.set("keep", JsNum(round(keep))); n.set("need", JsNum(round(plan.equity * share))); n.set("top", JsNum(round(x.ask)));
+                n.set("ask", JsNum(ask)); n.set("reserve", JsNum(reserve)); n.set("keep", JsNum(round(keep))); n.set("need", JsNum(round(plan.equity * share + payoff))); n.set("top", JsNum(round(x.ask)));
                 let t = format!("{} lists {}: it cannot pay for the building it planned there, and a buyer would pay more than the {} the site is worth to it as it stands", r.name, x.rec.address, super::demand::money(keep));
                 list_site(s, ri, &x.bbl, ask, reserve, n, t);
                 listed.push(x.bbl.clone());
@@ -289,11 +291,11 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
             }
             back(s, &x.bbl, &was); continue;
         }
-        let need = round(plan.equity * 0.40 * share);
+        let need = round(plan.equity * 0.40 * share + payoff);
         let draw = super::cityjobs::line_draw_for(s, ri, need);
         if s.rivals[ri].cash.0 + draw < need {
             if deal.short {
-                let n0 = round(plan.equity * 0.40 * deal.g0);
+                let n0 = round(plan.equity * 0.40 * deal.g0 + payoff);
                 if s.rivals[ri].cash.0 + super::cityjobs::line_draw_for(s, ri, n0) >= n0 { pool_held(s); }
             }
             back(s, &x.bbl, &was); continue;

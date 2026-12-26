@@ -46,7 +46,7 @@ is good at, and whose money it runs), not different formulas, styles or feuds.
 `month/syndicators.rs`, `month/firmentry.rs`, `month/founders.rs`; tests in `engine-rs/tests/firms_that_differ.rs`.
 
 **What was wrong.**
-- A small town founded about 127 builders in 50 years. They opened with $0.49M, 95% were gone in ten years and 26% never owned a building. They raised a year of office costs for a job that takes three.
+- A small town founded about 127 builders in 50 years. They opened with about $0.5M, 95% were gone in ten years and 26% never owned a building. They raised a year of office costs for a job that takes three.
 - A city syndicator with no record opened with $30M to $68M of promised money, 43% never bought anything, and the firm was wound up after 11 months.
 
 **What a new firm does now.**
@@ -68,7 +68,16 @@ is good at, and whose money it runs), not different formulas, styles or feuds.
 | Price a foot | $260 to $262 (72%) | $250 to $255 (34%) | $461 to $453 (75%) |
 | Largest firm's share, % | 22.9 to 21.7 (28%) | 22.3 to 20.3 (1%) | 8.1 to 9.2 (75%) |
 
-Rents, building and vacancy hardly move. With three maps 25% is the lowest "luck" can read, so the city column alone proves little.
+| New firms | 10 small towns, 50 years | 3 Great City maps, 25 years |
+|---|---|---|
+| Builders founded, a town | 124 to 72 | 104 to 92 |
+| What a builder opens with, $M of 2000 | 0.56 to 1.05 | 1.1 to 2.5 |
+| Builders that never own a building, % | 25 to 13 | 19 to 11 |
+| Builders gone in ten years, % | 95 to 88 | 75 to 70 |
+| What a new fund firm opens with, $M | 1.8 to 0.8 | 41 to 3.1 |
+| Fund firms that never own a building, % | 44 to 37 | 38 to 32 |
+
+A new firm is no more likely to end up large, and firms of one kind still think alike (their prices correlate 0.984 before, 0.988 after). Rents, building and vacancy hardly move. With three maps 25% is the lowest "luck" can read, so the city column alone proves little.
 
 **Still wrong.**
 - No firm founded in play reaches the top five by year 25 or year 50.

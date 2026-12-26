@@ -313,7 +313,7 @@ The question: 1 Broad St went from $1.73M to $5.09M in a January and back. What 
 
 The count hardly moves (7,343 and 3,265): both faults are rare and large.
 
-**The wait for a tenant, cured after them.** It takes the leaps from 7,533 to 5,887 in small towns and from 3,069 to 2,308 in Great City. It goes from the first month played: before the game opens, the clock for each use took 5.5% off small towns' land (160 towns, 3% luck).
+**The wait for a tenant, cured after them.** It takes the leaps from 7,459 to 6,336 in small towns and from 2,775 to 2,027 in Great City. It goes from the first month played: before the game opens, the clock for each use took 5.5% off small towns' land (160 towns, 3% luck).
 - The months a space had stood dark were added to its wait. 4 small towns over 15 years:
 
 | Shops dark for | Months until they let | The appraisal | The market's own clock |

@@ -28,7 +28,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = process.env.STRESS_OUT ?? join(HERE, "..", "ECONOMY_STRESS.md");
 const CITY_SEED = Number(process.env.CITY_SEED ?? 20261);
 const SEEDS = Number(process.env.SEEDS ?? 6);
-const MARKET_SEEDS = [550991, 12007, 73303, 11, 22, 4242, 90210, 313, 777, 2468].slice(0, SEEDS);
+const ALL_SEEDS = [550991, 12007, 73303, 11, 22, 4242, 90210, 313, 777, 2468], MARKET_SEEDS = ALL_SEEDS.slice(0, SEEDS);
 const career = process.argv.find((a) => a.startsWith("--career="))?.slice(9).split(":");   // one play, for careers()
 const only = career ? ["career"] : (process.argv.find((a) => a.startsWith("--only=")) ?? "").slice(7).split(",").filter(Boolean);
 /**
@@ -741,7 +741,9 @@ if (want("D")) {
       firms: (g.rivals ?? []).filter((x) => x.failedM === undefined && !x.dead).length,
     };
   };
-  for (const ms of MARKET_SEEDS.slice(0, 2)) {
+  // (every town, was two: over five nights two towns gave cranes of 1.12, 1.19, 1.06, 0.66 and 0.91, and trades of 1.32, 1.04,
+  // 1.17, 0.71 and 1.19, so the verdict went by the night)
+  for (const ms of MARKET_SEEDS) {
     rows.push({ ms, loose: arm(ms, 1.35), tight: arm(ms, 0.55) });
   }
   const r0 = (k) => med(rows.map((r) => r.loose[k])), r1 = (k) => med(rows.map((r) => r.tight[k]));
@@ -754,6 +756,7 @@ if (want("D")) {
   lines.push(``);
   lines.push(`cranes, loose / tight: ${buildGap.toFixed(2)}x   (need >= 1.15 — cheap money has to build something)`);
   lines.push(`trades, loose / tight: ${tradeGap.toFixed(2)}x   (need >= 1.10 — dear money has to stop deals)`);
+  for (const [k, label] of [["builds", "cranes"], ["trades", "trades"]]) lines.push(`   ${label} by town: ${rows.map((r) => (r.loose[k] / Math.max(1, r.tight[k])).toFixed(2)).join("  ")}`);
   const ok = [buildGap >= 1.15, tradeGap >= 1.10].filter(Boolean).length;
   report("D", "CREDIT IS A CONSTRAINT — pin the index loose, then tight",
     ok === 2 ? "WIRED" : ok === 1 ? "WEAK" : "BROKEN", lines);
@@ -1238,7 +1241,8 @@ if (want(31)) {
 // stand on.
 if (want(34)) {
   const lines = [];
-  const outs = await careers(MARKET_SEEDS.map((ms) => ["core", ms]));
+  // (ten worlds, was six: on four nights six gave 83%, 17%, 67% and 50% survivors, so the verdict went by the night)
+  const outs = await careers([...new Set([...MARKET_SEEDS, ...ALL_SEEDS])].map((ms) => ["core", ms]));
   const real = outs.map((o) => o.nw / Math.max(0.1, o.cpi)).sort((a, b) => a - b);
   const p = (x) => real[Math.min(real.length - 1, Math.floor(x * real.length))];
   lines.push(`${real.length} worlds, one core strategy, ${MONTHS / 12} years each:`);

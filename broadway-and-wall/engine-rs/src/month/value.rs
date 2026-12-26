@@ -303,8 +303,8 @@ fn market_wait(rec: &ParcelRecord, e: &Econ, use_: &str, cond_idx: Option<f64>) 
     let new = lease_up_weight(rec, since_m(rec, e));
     if new > 0.0 { stands + new * max(0.0, mkt::lease_up_months_of(e, use_, 0.0, 0.0, vac, true) - stands) } else { stands }
 }
-/// Whether the game has opened: a month somebody plays, or no month at all.
-pub fn played(e: &Econ) -> bool { e.m.is_none_or(|m| m.0 >= 1.0) }
+/// Whether the game has opened. (A town being dealt has no month yet.)
+pub fn played(e: &Econ) -> bool { e.m.is_some_and(|m| m.0 >= 1.0) }
 /// The months empty space of one use of a building waits for a tenant: the town's own clock, however long it has stood dark. The
 /// months dark were added on, on the guess that space no one had taken was space no one wanted, and leases say otherwise: over 4
 /// towns' 15 years a shop dark for two years or more let in 9 months and one dark for under a month in 9, where the guess came to

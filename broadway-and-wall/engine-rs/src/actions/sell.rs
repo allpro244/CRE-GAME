@@ -391,7 +391,9 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Answer> {
     // clone's reserves where TypeScript clones (a refusal is the state as it was)
     if name == "acceptSaleOffer" {
         let b = arg_str(a, 0).to_string();
-        return Some(match lots::with_parcels(|p| crate::month::sales::accept_sale_offer(s, p, &b)) { Ok(()) => Answer::ok(), Err(e) => Answer::err(e) });
+        // (on what the buyer keeps back today, as the end of the month asked it, not the figure it noted when its month opened)
+        let noted = s.monthReserve.take();
+        return Some(match lots::with_parcels(|p| crate::month::sales::accept_sale_offer(s, p, &b)) { Ok(()) => Answer::ok(), Err(e) => { s.monthReserve = noted; Answer::err(e) } });
     }
     if !NAMES.contains(&name) { return None; }
     // each answers on a clone (actions.ts clone), which carries none of the month's noted reserves

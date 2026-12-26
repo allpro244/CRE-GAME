@@ -97,7 +97,7 @@ export function testLine(t: LoanTest, addr: string, auto = true): string {
   const what = `${addr}: ${monthLabel(t.testM)} ${t.kind} test`;
   return !auto ? `${what} fails. Cash sweep starts` : t.need > t.have ? `${what} needs about ${usd(t.need)}, more than the cash to pay it` : `${what} takes about ${usd(t.need)} of cash${t.rough ? ", rough estimate" : ""}`;
 }
-export const ratioOf = (kind: "DSCR" | "LTV", x: number): string => kind === "DSCR" ? `${x.toFixed(2)}x` : `${(x * 100).toFixed(1)}%`;
+export const ratioOf = (kind: "DSCR" | "LTV", x: number): string => kind === "DSCR" ? (x < 0 ? "below 0x" : `${x.toFixed(2)}x`) : `${(x * 100).toFixed(1)}%`;
 
 /** The last month a contract to buy can close in (the engine ends it at `closeByM`). */
 export const contractLastM = (t: { closeByM?: number; openedM: number }): number => (t.closeByM ?? t.openedM + 3) - 1;

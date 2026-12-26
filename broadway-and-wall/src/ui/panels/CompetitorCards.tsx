@@ -321,7 +321,7 @@ export function FirmMindCard({ r }: { r: Rival }) {
         <thead><tr><th colSpan={2}>Mandate</th></tr></thead>
         <tbody>
           {say("Strategy", lines.mandate)}
-          {say("Fund", lines.fund)}
+          {say("Fund", lines.fund?.replace(/(\d+)% invested/, (was, n) => (Number(n) > 100 ? "fully invested" : was)))}
           {say("Buys", lines.box)}
           {say("Business plans", lines.plans)}
           {say("Advantage", lines.edge)}

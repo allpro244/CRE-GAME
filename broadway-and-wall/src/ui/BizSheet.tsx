@@ -47,7 +47,8 @@ export function BizLink({ t }: { t: { name: string; fid?: number } }) {
 
 const yr = (v: number) => usd(v * 12);
 /** A figure as a share of sales, in whole percent. */
-const share = (v: number, of: number) => `${(v / (of || 1) * 100).toFixed(0)}%`;
+const minus = (t: string) => t.replace("-", "−");
+const share = (v: number, of: number) => minus(`${(v / (of || 1) * 100).toFixed(0)}%`);
 
 export function BizSheet() {
   useNativeReads();
@@ -93,7 +94,7 @@ export function BizSheet() {
             {b && (
               <div className="biz-sub">
                 {over ? b.label : <button type="button" className="biz-link" onClick={() => goIndustry(b.industry)}>{b.label}</button>}
-                {", "}{Math.round(b.heads).toLocaleString()} jobs{place && `, credit ${CREDIT_LABEL[place.t.credit]}`}
+                {", "}{Math.round(b.heads).toLocaleString()} {Math.round(b.heads) === 1 ? "job" : "jobs"}{place && `, credit ${CREDIT_LABEL[place.t.credit]}`}
               </div>
             )}
             {place && (
@@ -133,7 +134,7 @@ export function BizSheet() {
                   {([["Wages", b.wages], ["Materials and services", b.inputs], ["Rent", b.rent], ["Production tax", b.prodTax]] as [string, number][]).map(([k, v]) => (
                     <tr key={k}><td>{k}</td><td className="n">{yr(-v)}</td><td className="n">{share(v, b.revenue)}</td></tr>
                   ))}
-                  <tr><td><b>EBITDA</b></td><td className={"n" + (b.ebitda < 0 ? " neg" : "")}><b>{yr(b.ebitda)}</b></td><td className="n">{(b.margin * 100).toFixed(1)}%</td></tr>
+                  <tr><td><b>EBITDA</b></td><td className={"n" + (b.ebitda < 0 ? " neg" : "")}><b>{yr(b.ebitda)}</b></td><td className="n">{minus((b.margin * 100).toFixed(1))}%</td></tr>
                   {([["Interest", b.interest], ["Income tax", b.incomeTax]] as [string, number][]).map(([k, v]) => (
                     <tr key={k}><td>{k}</td><td className="n">{yr(-v)}</td><td className="n">{share(v, b.revenue)}</td></tr>
                   ))}

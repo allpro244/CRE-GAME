@@ -268,7 +268,7 @@ export default function Waterfall({ compact }: { compact?: boolean }) {
 
   let cashShown = model.cashRows;
   let cashRestAmt = 0, cashRestN = 0;
-  if (compact && model.cashRows.length > 6) {
+  if (compact && model.cashRows.length > 7) {
     const keep = new Set(
       [...model.cashRows].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 6).map((r) => r.key),
     );

@@ -33,7 +33,7 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
       <div className="cap-note">At today's rents and rates</div>
       <div className="tb-scroll"><table className="tb">
         <thead><tr>
-          <th>Year to</th><th className="n">Loans due</th><th className="n">Owed</th><th className="n">New loans</th><th className="n">You repay</th>
+          <th>Year to</th><th className="n">Loans due</th><th className="n">Owed</th><th className="n">New loans</th><th className="n">You pay</th>
           {tests && <th className="n">Loan tests</th>}{tax && <th className="n">1031 tax</th>}{jobs && <th className="n">Construction</th>}<th className="n">Firm cash flow</th>{pay && <th className="n">Loan payment change</th>}<th className="n">Cash at end</th>{line && <th className="n">Line of credit owed</th>}
         </tr></thead>
         <tbody>
@@ -56,11 +56,11 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
         </tbody>
       </table></div>
       {due.length > 0 && <div className="tb-scroll" style={{ marginTop: 16 }}><table className="tb">
-        <thead><tr><th>Loan due</th><th>Due</th><th className="n">Owed</th><th className="n">New loan</th><th>Lender</th><th className="n">Rate now</th><th className="n">New rate</th><th className="n">You repay</th><th /></tr></thead>
+        <thead><tr><th>Loan due</th><th>Due</th><th className="n">Owed</th><th className="n">New loan</th><th>Lender</th><th className="n">Rate now</th><th className="n">New rate</th><th className="n">You pay</th><th /></tr></thead>
         <tbody>
           {due.map((d) => (
-            <tr key={d.bbl ?? "facility"}>
-              <td>{name(d.bbl)}</td>
+            <tr key={`${d.bbl ?? "facility"}${d.mezz ? ":mezz" : ""}`}>
+              <td>{name(d.bbl)}{d.mezz ? ", mezzanine" : ""}</td>
               <td>{monthLabel(d.dueM)}</td>
               <td className="n">{usd(d.owed)}</td>
               <td className={"n" + (d.net === null ? " neg" : "")}>{d.net === null ? "None" : usd(d.loan)}</td>
@@ -81,7 +81,7 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
               <td><button type="button" className="tb-link" onClick={() => useStore.getState().openProperty(l.bbl, "money")}>{name(l.bbl)}</button></td>
               <td>{l.kind}</td>
               <td>{l.early ? "First, " : ""}{monthLabel(l.testM)}</td>
-              <td className={"n" + (l.failing && !l.early ? " neg" : "")}>{ratioOf(l.kind, l.at)}{l.then !== undefined ? `, ${l.then < 0 ? "below 0x" : ratioOf(l.kind, l.then)} at the test` : ""}</td>
+              <td className={"n" + (l.failing && !l.early ? " neg" : "")}>{ratioOf(l.kind, l.at)}{l.then !== undefined ? `, ${ratioOf(l.kind, l.then)} at the test` : ""}</td>
               <td className="n">{l.kind === "DSCR" ? "Min" : "Max"} {ratioOf(l.kind, l.limit)}</td>
               <td className={"n" + (l.cure !== 0 ? " neg" : "")}>{l.cure === null ? "Too large, cash sweep" : l.cure > 0 ? usd(l.cure) : l.early ? "" : "None"}</td>
             </tr>

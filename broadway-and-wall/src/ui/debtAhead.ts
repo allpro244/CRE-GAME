@@ -1,20 +1,19 @@
 /**
  * THE NEXT THREE YEARS OF DEBT: what comes due, what would replace it, and what is left in cash after paying the rest.
  *
- * Every figure is the engine's as it stands today (refiQuotes, facilityQuotes, dscr, ltv, loanTestAhead, the firm's
+ * Every figure is the engine's as it stands today (loansDue, facilityQuotes, dscr, ltv, loanTestAhead, the firm's
  * monthly cash flow, the line of credit's room and rate, the tax a 1031 exchange still owes if nothing more is bought). Nothing here is a forecast: rents and rates are held at
  * today's. A new loan's payments take over from the old one's the month it closes. The line works as the month works it
  * (loc.rs): it pays what cash cannot, and spare cash pays it down. A year that still ends below zero needs a sale.
  */
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
-import type { RefiQuote } from "@/shared/types/engine/debt";
 import { exchangeTaxAtRisk } from "@/iface/gen/actions";
 import { inTerm } from "@/state/moneyAhead";
-import { dscr, loanTestAhead, ltv, ltvTested, payOffDue, refiQuotes } from "@/iface/gen/debt";
+import { dscr, loansDue as renewals, loanTestAhead, ltv, ltvTested } from "@/iface/gen/debt";
 import { facilityQuotes } from "@/iface/gen/facility";
 import { locAvailable, locRate } from "@/iface/gen/credit";
-import { capPremiumOn, nextCovenantTestMonth } from "@/shared/debt";
+import { nextCovenantTestMonth, PRODUCTS } from "@/shared/debt";
 import { annualPayment } from "@/ui/panels/shared";
 import { loanTests } from "@/state/moneyAhead";
 import { firmCfMonthly, freeRentNow } from "@/ui/kit/derive";
@@ -25,7 +24,7 @@ export const AHEAD_YEARS = 3;
 const NEAR_DSCR = 1.1, NEAR_LTV = 0.05;
 
 /** A loan coming due. `net` is what the best new loan leaves for repaying it, after its fees; null: no lender would. */
-export interface DueLoan { bbl: string | null; dueM: number; owed: number; loan: number; net: number | null; lender: string; ratePct: number | null; wasPct: number; mine: number;
+export interface DueLoan { bbl: string | null; mezz?: boolean; dueM: number; owed: number; loan: number; net: number | null; lender: string; ratePct: number | null; wasPct: number; mine: number;
   /** A month's payment on the loan due, today; and on the new one: interest only for `ioM` months, then paid down. */
   was: number; next: Payment | null }
 export interface Payment { io: number; full: number; ioM: number }
@@ -59,30 +58,20 @@ export function paymentChange(d: Pick<DueLoan, "dueM" | "was" | "next" | "mine">
   return sum * d.mine;
 }
 
-/** The loan that reaches you with the most after its own fees, as the Refinance desk ranks them. */
-export function bestRenewal(quotes: RefiQuote[], payoff: number): { loan: number; net: number; q: RefiQuote } | null {
-  let best: { loan: number; net: number; q: RefiQuote } | null = null;
-  for (const q of quotes) {
-    const loan = Math.round(q.maxProceeds);
-    if (!q.available || !(loan > 0)) continue;
-    const net = loan - Math.round(Math.max(loan, payoff) * 0.01) - Math.round(loan * q.points) - (q.floating ? capPremiumOn(loan) : 0);
-    if (!best || net > best.net) best = { loan, net, q };
-  }
-  return best;
-}
-
+/**
+ * What replaces each loan as it falls due: the engine's own automatic renewal, which borrows what is owed from the cheapest
+ * lender that covers it, as Lenders shows it. It was the largest loan on offer: a $1.86M loan became $7.05M here, its payments
+ * were charged to the years after and its cash was not. A mezzanine loan is not renewed.
+ */
 export function loansDue(g: GameState, parcels: ParcelTable): DueLoan[] {
   const last = g.month + AHEAD_YEARS * 12, out: DueLoan[] = [];
-  for (const h of Object.values(g.holdings)) {
-    const liens = [h.loan, h.mezz].filter((l) => l && l.balance > 0);
-    if (g.workouts?.[h.bbl]) continue;   // in default: the lender's terms, not a renewal
-    const dueM = Math.min(...liens.map((l) => l!.maturityM));
-    if (!liens.length || dueM > last) continue;
-    // both liens are repaid by a new first mortgage (the Refinance desk's payoff); no penalty is owed at maturity
-    const owed = liens.reduce((n, l) => n + payOffDue(l!, g.month, g.econ).balance, 0);
-    const best = bestRenewal(refiQuotes(g, parcels, h.bbl).quotes, owed);
-    out.push({ bbl: h.bbl, dueM, owed, loan: best?.loan ?? 0, net: best?.net ?? null, lender: best?.q.lender ?? "", ratePct: best?.q.ratePct ?? null, wasPct: liens[0]!.ratePct, mine: yourPart(g, h),
-      was: liens.reduce((n, l) => n + l!.monthlyPmt, 0), next: best ? paymentOn(best.loan, best.q) : null });
+  for (const d of renewals(g, parcels, AHEAD_YEARS * 12)) {
+    const h = g.holdings[d.bbl], l = d.mezzPaid !== undefined ? h?.mezz : h?.loan;
+    if (!h || !l || d.workout) continue;   // the facility is below; in default: the lender's terms, not a renewal
+    const r = d.renew, mezz = d.mezzPaid !== undefined, loan = r ? (r.covers ? d.balance : r.most) : 0;
+    const p = r && PRODUCTS.find((x) => x.lender === r.lender && x.floating === r.floating && x.termM === r.termM);
+    out.push({ bbl: d.bbl, mezz, dueM: d.dueM, owed: d.balance, loan, net: r ? loan - r.fee : mezz ? 0 : null, lender: r?.lender ?? "", ratePct: r?.ratePct ?? null, wasPct: d.ratePct,
+      mine: yourPart(g, h), was: l.monthlyPmt, next: r ? paymentOn(loan, { ratePct: r.ratePct, termM: r.termM, amortYears: p?.amortYears ?? 30, ioM: p?.ioM ?? 0 }) : null });
   }
   const f = g.facility;
   if (f && f.balance > 0 && f.maturityM <= last) {
@@ -119,7 +108,7 @@ export function nearLimits(g: GameState, parcels: ParcelTable): NearLimit[] {
     // (a test it will fail comes first: a coverage test taking $583K stood here as "LTV 76.1%, max 82.0%")
     const byDscr = t.fails ? t.fails.kind === "DSCR" : cov <= lev;
     const early = t.firstM === null;
-    const testM = t.fails?.testM ?? t.firstM ?? (v !== null ? Math.max(g.month, Math.ceil(l.holidayUntilM ?? l.originM + 12)) : nextCovenantTestMonth(g.month, l));
+    const testM = t.fails?.testM ?? t.firstM ?? (!byDscr ? Math.max(g.month, Math.ceil(l.holidayUntilM ?? l.originM + 12)) : nextCovenantTestMonth(g.month, l));
     out.push({ bbl: h.bbl, kind: byDscr ? "DSCR" : "LTV", at: byDscr ? d! : v!, ...(t.fails && !failsD && !failsV ? { then: t.fails.at } : {}), limit: byDscr ? l.minDSCR : l.maxLTV,
       testM, cure: !t.fails ? 0 : t.fails.need > 0 ? t.fails.need : null, failing: failsD || failsV, room: Math.min(cov, lev),
       ...(early ? { early } : {}) });

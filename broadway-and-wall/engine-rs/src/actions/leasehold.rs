@@ -111,6 +111,7 @@ pub fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
 fn mark_now(h: &mut Holding, month: f64, v: f64) {
     h.yrApprY = Some(JsNum((month / 12.0).floor()));
     h.yrApprV = Some(JsNum(v));
+    h.yrApprM = Some(JsNum(month));
 }
 
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {

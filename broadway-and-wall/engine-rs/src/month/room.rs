@@ -12,16 +12,11 @@ use super::tables as T;
 use std::sync::{atomic::{AtomicU32, Ordering}, Mutex, OnceLock};
 use super::{bidder, lenders, mind};
 
-// reputation.ts's clock (not exported there): a positive record holds for QUIET_M, fades over FADE_M,
-// and drops at DROP_M; a negative one fades over NEG_FADE_M, misconduct over MISCONDUCT_FADE_M
-const QUIET_M: f64 = 84.0;
-const FADE_M: f64 = 120.0;
-pub(super) const DROP_M: f64 = 360.0;
-const NEG_FADE_M: f64 = 120.0;
-
 /// One piece of evidence on a firm's record (reputation.ts Evidence): its month, weight, size and whether
 /// investors were in it.
-pub(super) struct Ev { pub m: f64, pub ev: f64, pub size: f64, pub investor: bool }
+pub(super) struct Ev { pub m: f64, pub ev: f64, pub size: f64, pub investor: bool,
+    /// a loss on the firm's own money: the size it is weighed by, as yours is (reputation.rs Ev)
+    pub thin: f64 }
 
 /// reputation.ts priceLevel.
 pub(super) fn price_level(e: &Econ) -> f64 { e.priceLevel.map_or(1.0, |v| v.0) * e.cpi.map_or(1.0, |v| v.0) }
@@ -88,7 +83,7 @@ pub(super) fn rival_evidence(s: &GameState, r: &Rival) -> Vec<Ev> {
         let implied = if first_eq > T::REF_EQUITY * level { min(10.0, (2.0 * log2(first_eq / (T::REF_EQUITY * level))).floor()) } else { 0.0 };
         let size = size_weight(0.15 * first_eq, level);
         let mut i = 1.0;
-        while i <= implied { out.push(Ev { m: -36.0 * i, ev: 4.0 * size, size, investor: false }); i += 1.0; }
+        while i <= implied { out.push(Ev { m: -36.0 * i, ev: 4.0 * size, size, investor: false, thin: 0.0 }); i += 1.0; }
     }
     let rows: &[RivalRealisedItem] = r.realised.as_deref().unwrap_or(&[]);
     let ledger_of = |d: &'_ RivalRealisedItem| -> Option<(f64, f64)> {
@@ -102,6 +97,8 @@ pub(super) fn rival_evidence(s: &GameState, r: &Rival) -> Vec<Ev> {
     for d in rows {
         let led = ledger_of(d);
         let lp = d.lp == Some(true);
+        // the firm's own money, and its own choice to sell
+        let own_choice = !lp && d.forced != Some(true) && !d.mult.is_some_and(|m| m.0 == 0.0);
         let size = size_weight(eq_of(d), level);
         let mut ev = match led {
             Some((i, o)) => {
@@ -116,52 +113,24 @@ pub(super) fn rival_evidence(s: &GameState, r: &Rival) -> Vec<Ev> {
         if ev > 0.0 { ev *= size; } else {
             if !lp { ev *= size; }
             ev *= fault_mult(s, d.m.0 - 36.0, d.m.0);
-            ev *= concentration(eq_of(d) / max(1.0, managed), lp);
+            let c = concentration(eq_of(d) / max(1.0, managed), lp);
+            ev *= if own_choice { min(1.0, c) } else { c };
             if lp || led.is_some() { ev *= 0.85; }
         }
         ev *= if lp { 1.0 } else { T::OWN_WEIGHT };
-        out.push(Ev { m: d.m.0, ev, size: if ev > 0.0 { size } else { 0.0 }, investor: lp });
+        out.push(Ev { m: d.m.0, ev, size: if ev > 0.0 { size } else { 0.0 }, investor: lp, thin: if ev < 0.0 && own_choice { size } else { 0.0 } });
     }
-    for h in r.heritage.as_deref().unwrap_or(&[]) { out.push(Ev { m: h.m.0, ev: h.ev.0, size: h.size.0, investor: false }); }
+    for h in r.heritage.as_deref().unwrap_or(&[]) { out.push(Ev { m: h.m.0, ev: h.ev.0, size: h.size.0, investor: false, thin: 0.0 }); }
     if r.stressMs.map_or(0.0, |v| v.0) >= 6.0 {
-        out.push(Ev { m: s.month.0, ev: -15.0 * fault_mult(s, s.month.0 - 36.0, s.month.0), size: 0.0, investor: false });
+        out.push(Ev { m: s.month.0, ev: -15.0 * fault_mult(s, s.month.0 - 36.0, s.month.0), size: 0.0, investor: false, thin: 0.0 });
     }
     out
-}
-
-/// reputation.ts scoreOf: (score, n, deals, investorDeals); no rival evidence is misconduct.
-pub(super) fn score_of(ev: &[Ev], now: f64) -> (f64, f64, f64, f64) {
-    let live: Vec<&Ev> = ev.iter().filter(|e| now - e.m <= DROP_M).collect();
-    let last_pos = live.iter().fold(f64::NEG_INFINITY, |a, e| if e.ev > 0.0 { max(a, e.m) } else { a });
-    let quiet = now - last_pos;
-    let pos_fade = if quiet <= QUIET_M { 1.0 } else { max(0.0, 1.0 - (quiet - QUIET_M) / FADE_M) };
-    let (mut pos, mut neg, mut n, mut deals, mut inv) = (0.0, 0.0, 0.0, 0.0, 0.0);
-    for e in &live {
-        if e.ev > 0.0 { pos += e.ev * pos_fade; n += e.size * pos_fade; deals += 1.0; if e.investor { inv += 1.0; } }
-        else if e.ev < 0.0 {
-            let f = max(0.0, 1.0 - (now - e.m) / NEG_FADE_M);
-            neg += e.ev * f;
-        }
-    }
-    let shrunk = pos * (n / (n + T::SHRINK_K));
-    (max(-100.0, min(100.0, shrunk + neg)), n, deals, inv)
-}
-
-/// reputation.ts floorBand (not a fund; no misconduct on a rival's record).
-pub(super) fn floor_band(score: f64, n: f64, deals: f64, inv: f64) -> &'static str {
-    if score < -40.0 { return "Toxic"; }
-    if score < -10.0 { return "Questioned"; }
-    if score >= 40.0 && n >= 8.0 && deals >= 3.0 && (inv >= 1.0 || (n >= 12.0 && deals >= 6.0)) { return "Institutional"; }
-    if score >= 25.0 && n >= 3.0 && deals >= 2.0 { return "Proven"; }
-    if score >= 10.0 { return "Emerging"; }
-    "Unknown"
 }
 
 /// reputation.ts rivalBand: its band at the last quarterly ranking, or the floor its own record allows.
 pub fn rival_band(s: &GameState, r: &Rival) -> &'static str {
     if let Some(b) = s.reputation.as_ref().and_then(|x| x.street.as_ref()).and_then(|st| st.get(&r.id)) { return b.as_str(); }
-    let (score, n, deals, inv) = score_of(&rival_evidence(s, r), s.month.0);
-    floor_band(score, n, deals, inv)
+    super::reputation::record_band(rival_evidence(s, r), s.month.0)
 }
 
 /// rivals.ts raisesByDeal: the firm's kind of money raises deal by deal.
@@ -217,9 +186,26 @@ pub fn sites_equity(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Ri
     // (the lot asked about, where it is one of them)
     match except { Some(b) if r.bbls.iter().any(|x| x == b) && !s.listings.iter().any(|l| l.bbl == b) => max(0.0, all - needs(b)), _ => all }
 }
-/// The equity a buyer with a plan to build keeps in hand past the price: the scheme's own, after its other sites'.
+/// The equity a firm's schemes on file still need: the site where it is signed for and not paid, and the building.
+fn schemes_equity(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival, except: &str) -> f64 {
+    let Some(mk) = lp.market() else { return 0.0 };
+    let need = |pl: &GameStateCityPlansItem| -> f64 {
+        let build = recs(&pl.bbl).and_then(|rec| super::firmplans::cost_to_build(s, r, &rec, mk)).map_or(0.0, |c| build_equity_of(s, r, c));
+        let owed = if super::landclose::has_deed(s, pl) { 0.0 } else { pl.contract.as_ref().map(super::landclose::signed_for).map_or(0.0, |(px, dep)| max(0.0, px - dep)) };
+        build + owed * sponsor_share_of(s, r)
+    };
+    let plans = plans_of(s, &r.id);
+    let all = memo_of(s, r, Kept::Schemes, || plans.iter().fold(0.0, |a, pl| a + need(pl)));
+    match plans.iter().find(|pl| pl.bbl == except) { Some(pl) => max(0.0, all - need(pl)), None => all }
+}
+/// Whether the game is being played: not the two years a town lives before it, nor the day it opens.
+pub(super) fn played(s: &GameState) -> bool { s.month.0 > 0.0 }
+/// The equity a buyer keeps in hand past the price. One with a plan to build: the scheme's own, after its other sites'. Any
+/// other: what its schemes on file still need. It kept nothing for them, so a builder with a site bought and its approvals on
+/// the way spent the building's money on something else for sale, and could not start (24 of 45 starts that still paid, over three
+/// small towns and 25 years). (Until the game opens it is kept the old way: opening land prices are on hold.)
 pub fn build_keep(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Rival, build: f64, bbl: &str) -> f64 {
-    if !(build > 0.0) { return 0.0; }
+    if !(build > 0.0) { return if played(s) { schemes_equity(s, lp, recs, r, bbl) } else { 0.0 }; }
     build_equity_of(s, r, build) + sites_equity(s, lp, recs, r, Some(bbl))
 }
 
@@ -439,13 +425,13 @@ pub fn reserve_of(s: &GameState, lp: &super::value::LandPx, recs: Recs, r: &Riva
 #[derive(Default)]
 pub(super) struct RoomMemo { nums: Mutex<Nums>, asks: AtomicU32, books: [OnceLock<Places>; 3] }
 #[derive(Default)]
-struct Nums { at: usize, by: [crate::fxhash::FxMap<String, f64>; 7], comps: [crate::fxhash::FxMap<String, CompsRead>; 4], cycles: crate::fxhash::FxMap<String, Option<(f64, f64)>>, desks: crate::fxhash::FxMap<String, std::sync::Arc<Vec<f64>>> }
+struct Nums { at: usize, by: [crate::fxhash::FxMap<String, f64>; 8], comps: [crate::fxhash::FxMap<String, CompsRead>; 4], cycles: crate::fxhash::FxMap<String, Option<(f64, f64)>>, desks: crate::fxhash::FxMap<String, std::sync::Arc<Vec<f64>>> }
 /// comps_cap_read's answer.
 type CompsRead = Option<(f64, f64, f64)>;
 /// Which number of a firm's a RoomMemo holds: its line's room, its ticket, its reserve, the least and the most its ticket
 /// can be (ticket_over), the equity its sites still need, and the closings a year its team is staffed for.
 #[derive(Clone, Copy)]
-enum Kept { Room, Ticket, Reserve, Least, Most, Sites, Closes }
+enum Kept { Room, Ticket, Reserve, Least, Most, Sites, Schemes, Closes }
 impl Nums {
     /// ticket_over as far as the numbers kept settle it.
     fn over(&self, id: &str, ask: f64) -> Option<bool> {
@@ -670,6 +656,9 @@ fn median_of(mut a: Vec<f64>) -> f64 {
     super::appr::js_sort_numbers(&mut a);
     (a[(a.len() - 1) >> 1] + a[a.len() >> 1]) / 2.0
 }
+/// Jobs one development manager runs at once [S~: practitioners quote 2 to 4 for each, from the plans to the opening (ULI and
+/// NAIOP job descriptions and staffing guides); D: the middle of that].
+pub const PROJECTS_PER_PM: f64 = 3.0;
 /// devTeam.ts devTeamOf's team: its managers, places, looks a month, pace (months) and cheque.
 pub struct SizedTeam { pub p: f64, pub slots: f64, pub l: f64, pub d: f64, pub e: f64 }
 /// devTeam.ts devTeamOf with no parcel table (teamFor; sizeDevTeam(s, null, r)): None for a firm gone or that does not build.
@@ -682,7 +671,6 @@ pub fn dev_team_sized_with(s: &GameState, r: &Rival, town: Option<&super::maturi
     dev_team_of(s, r, town)
 }
 fn dev_team_of(s: &GameState, r: &Rival, with: Option<&super::maturities::Town>) -> Option<SizedTeam> {
-    const PROJECTS_PER_PM: f64 = 3.0;
     let m = mind::mind_of(s, r);
     let month = s.month.0;
     let box_: Option<Vec<String>> = match &m.r#box.classes { crate::state::Nullable::Val(c) => Some(c.iter().map(|x| x.as_str().to_string()).collect()), _ => None };

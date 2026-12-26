@@ -196,11 +196,11 @@ export function OwnerStatement({ o, onFocus, extra, extraLate }: {
             <thead><tr><th>Annual cash flow, run rate</th><th /></tr></thead>
             <tbody>
               <tr><td><Gloss term="NOI">NOI</Gloss></td><td className="n">{usd(i.noi)}</td></tr>
-              <tr><td><Gloss term="TI">TI</Gloss> and <Gloss term="LC">LC</Gloss></td><td className="n">{"−⁠" + usd(i.leasing)}</td></tr>
-              <tr><td>Capex</td><td className="n">{"−⁠" + usd(i.capex)}</td></tr>
-              <tr><td><Gloss term="G&A">G&amp;A</Gloss></td><td className="n">{"−⁠" + usd(i.ga)}</td></tr>
-              <tr><td>Interest</td><td className="n">{"−⁠" + usd(i.interest)}</td></tr>
-              <tr><td>Principal</td><td className="n">{"−⁠" + usd(i.amort)}</td></tr>
+              <tr><td><Gloss term="TI">TI</Gloss> and <Gloss term="LC">LC</Gloss></td><td className="n">{usd(-i.leasing)}</td></tr>
+              <tr><td>Capex</td><td className="n">{usd(-i.capex)}</td></tr>
+              <tr><td><Gloss term="G&A">G&amp;A</Gloss></td><td className="n">{usd(-i.ga)}</td></tr>
+              <tr><td>Interest</td><td className="n">{usd(-i.interest)}</td></tr>
+              <tr><td>Principal</td><td className="n">{usd(-i.amort)}</td></tr>
               <tr className="on"><td>Cash flow after debt service</td><td className={"n" + (i.net < 0 ? " neg" : "")}>{usd(i.net)}</td></tr>
             </tbody>
           </table>

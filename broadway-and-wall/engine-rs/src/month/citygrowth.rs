@@ -173,7 +173,7 @@ fn clear_lot(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, rec: &Par
 
 /// dev.ts worthMoreCleared.
 fn worth_more_cleared(s: &GameState, lp: &super::value::LandPx, rec: &ParcelRecord, cond: &str) -> bool {
-    super::value::income_value_as_is(lp, rec, &s.econ, cond, None) < lp.value(rec) - super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0)
+    super::value::income_value_as_is(rec, &s.econ, cond, None) < lp.value(rec) - super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0)
 }
 
 /// The worst empty-ish anonymous building of a class, on its own stream (dev.ts's two valves).
@@ -427,7 +427,7 @@ pub fn tick_city_growth(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>
     retire_off_map_surplus(s, p, &keys);
     super::deliveries::tick_deliveries(s, p);
     super::founders::public_openings(s, p);
-    super::founders::tick_builders(s, p);
+    super::founders::tick_builders(s, p, adj);
     tick_dev_teams(s, p);
     super::breakplans::break_committed_plans(s, p, adj);
     super::firmreview::firm_dev_reviews(s, p, &keys, adj);

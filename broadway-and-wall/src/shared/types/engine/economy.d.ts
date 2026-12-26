@@ -136,6 +136,8 @@ export interface EconomyState {
     /** What the town's firms in each industry would win of a tender, quality and price, when their orders were first booked (`tickExports`); the orders they held after last month's tender. */
     xa0?: number[];
     xoTot?: number[];
+    /** the firms each trade has to bid for its orders, over what it opened with */
+    bidders?: number[];
     /** Each local trade's share of the town's orders it served last month: custom lost to out-of-town suppliers returns at the re-tender pace (step 4). */
     servedM?: number[];
     /** The labour force, last thirteen months (tickExports: new firms where the workers are). */

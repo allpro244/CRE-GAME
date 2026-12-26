@@ -88,7 +88,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "leaseUpWeight"=>json!(value::lease_up_weight(&at!(a,0),num(a,1))),
         "landAppraisalFloor"=>{ let e=at!(a,1,Econ); on_land(&e,|lp|json!(value::land_appraisal_floor(lp,&at!(a,0),&e,num(a,2),num(a,3)))) }
         // (rec, econ, condition, months since it opened, share let, cap)
-        "leaseUpMarkAt"=>{ let e=at!(a,1,Econ); on_land(&e,|lp|json!([value::lease_up_mark_at(lp,&at!(a,0),&e,grade(&a[2]).expect("a grade"),num(a,3),num(a,4),num(a,5),None)])) }
+        "leaseUpMarkAt"=>{ let e=at!(a,1,Econ); json!([value::lease_up_mark_at(&at!(a,0),&e,grade(&a[2]).expect("a grade"),num(a,3),num(a,4),num(a,5),None)]) }
         // what a refinance pays the pool to let this deed go, or null when it is not pledged
         "refiRelease"=>lots::with_parcels(|p|{
             let mut g=s.clone();

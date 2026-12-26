@@ -206,12 +206,12 @@ export function SettingsPage() {
         on={!alertsOff}
         set={(v) => setAlertsOff(!v)}
         label="Alert cards"
-        detail="Off: bids on your listings and packages, and ground tenant defaults, show on Deals and in the news. Economic shocks and a new Fed chair always stop the game."
+        detail="Off: bids on your listings and packages, and ground tenant defaults, show on Deals and in the news. Economic shocks and a new central bank chair always stop the game."
       />
       {mutedAlerts.length > 0 && (
         <div className="dim" style={{ margin: "4px 0 10px" }}>
           Alerts turned off: {mutedAlerts.map((k, i) => (
-            <span key={k}>{i > 0 ? ", " : ""}{({ bank: "bank failures", portfolio: "package bids", ground: "ground tenant defaults", sale: "bids on your listings", fed: "Fed news", delivered: "finished buildings" } as Record<string, string>)[k] ?? k}{" "}
+            <span key={k}>{i > 0 ? ", " : ""}{({ bank: "bank failures", portfolio: "package bids", ground: "ground tenant defaults", sale: "bids on your listings", fed: "central bank news", delivered: "finished buildings" } as Record<string, string>)[k] ?? k}{" "}
               <button type="button" className="linkish" onClick={() => muteAlertKind(k, false)}>Turn on</button></span>
           ))}
         </div>

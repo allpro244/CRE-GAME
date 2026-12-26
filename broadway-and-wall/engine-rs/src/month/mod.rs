@@ -530,7 +530,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         // tickCityGrowth's deliveries: every job whose month has come opens (rivals.ts jobDelivered, dev.ts settleMerchant)
         "tickDeliveries" => lots::with_parcels(|p| deliveries::tick_deliveries(s, p)),
         // dev.ts publicOpenings then tickBuilders (tickCityGrowth's builders: the openings, the founders, the January wind-up)
-        "tickBuildersAll" => lots::with_parcels(|p| { founders::public_openings(s, p); founders::tick_builders(s, p); }),
+        "tickBuildersAll" => lots::with_parcels(|p| { founders::public_openings(s, p); founders::tick_builders(s, p, None); }),
         // dev.ts breakCommittedPlans: the plans on file whose start month has come start, close or walk
         "breakCommittedPlans" => lots::with_parcels(|p| { let adj = crate::state::ADJACENCY.with(|a| a.borrow().clone()); breakplans::break_committed_plans(s, p, adj.as_deref()); }),
         // dev.ts firmDevReviews (tickCityGrowth's reviews): every living firm with a team prices its sites and commits
@@ -937,7 +937,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 if built {
                     out.extend([value::cap_rate_for(r, e, "standard", None), value::cap_rate_for(r, e, "worn", Some(0.55)),
                         value::noi_yr(r, e, "standard", false, None), value::noi_yr(r, e, "good", true, Some(0.8)),
-                        value::income_value_as_is(&lp, r, e, "standard", None), value::occupancy(r, e), value::tax_borne_share(r)].map(crate::state::JsNum));
+                        value::income_value_as_is(r, e, "standard", None), value::occupancy(r, e), value::tax_borne_share(r)].map(crate::state::JsNum));
                 }
                 out.extend([value::asset_value(&lp, r, e, "standard", None), value::asset_value(&lp, r, e, "worn", Some(0.55))].map(crate::state::JsNum));
             }

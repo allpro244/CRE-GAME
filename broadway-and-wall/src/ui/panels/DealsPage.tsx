@@ -221,7 +221,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
               </div>
             )}
             <div className={"loi-fig" + mark("occAfter")}>
-              <span className="loi-fig-k">After signing</span><b className="mono">{Math.round(F.occAfter * 100)}% leased</b><em>WALT {F.waltAfter.toFixed(1)} yr</em>
+              <span className="loi-fig-k">Leased after</span><b className="mono">{Math.round(F.occAfter * 100)}%</b><em>WALT {F.waltAfter.toFixed(1)} yr</em>
             </div>
             <div className="loi-fig">
               <span className="loi-fig-k">Answer by</span>

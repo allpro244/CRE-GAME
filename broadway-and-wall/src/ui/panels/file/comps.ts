@@ -127,7 +127,9 @@ export function landSaleComps(s: GameState, parcels: ParcelTable, bbl: string, n
     if (!rec) continue;
     seen.add(c.bbl);
     out.push({
-      bbl: c.bbl, address: c.address, psf: c.psf, price: c.price, lotSf: rec.lotArea,
+      bbl: c.bbl, address: c.address, psf: c.psf, price: c.price,
+      // (a lot since joined to its neighbor has no size of its own left: the sale's)
+      lotSf: rec.lotArea > 0 ? rec.lotArea : c.price / c.psf,
       soldM: c.m, demand: Math.round(rec.demandScore ?? 0), km: kmBetween(here.centroid, rec.centroid),
       forced: !!(c.distress || c.forced), offMarket: !!c.offMarket,
     });

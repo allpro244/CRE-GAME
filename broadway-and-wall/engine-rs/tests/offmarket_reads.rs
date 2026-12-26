@@ -33,9 +33,9 @@ fn offmarket_calls_match_fresh_underwriting() {
                 for call in calls {
                     let buyer = &s.rivals[call.r];
                     let town = Town::new(s, p);
-                    let limit = town.read(s, |lp, recs, lot_for| {
+                    let (limit, keep) = town.read(s, |lp, recs, lot_for| {
                         let lot = lot_for(&call.rec);
-                        firmplans::firm_limit(
+                        let limit = firmplans::firm_limit(
                             s,
                             lp,
                             recs,
@@ -45,10 +45,12 @@ fn offmarket_calls_match_fresh_underwriting() {
                             &firmplans::PlanOpts::default(),
                             lot.as_ref(),
                         )
-                        .unwrap()
+                        .unwrap();
+                        // (its own scheme here, or what its schemes on file still need)
+                        let build = limit.plan.inputs.build.unwrap_or(0.);
+                        let keep = room::build_keep(s, lp, recs, buyer, build, &call.rec.bbl);
+                        (limit, keep)
                     });
-                    let keep =
-                        room::build_equity_of(s, buyer, limit.plan.inputs.build.unwrap_or(0.));
                     assert_eq!(limit.max.to_bits(), call.max.to_bits());
                     assert_eq!(keep.to_bits(), call.keep.to_bits());
                 }

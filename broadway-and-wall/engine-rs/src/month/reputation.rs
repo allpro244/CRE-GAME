@@ -26,7 +26,7 @@ fn returned_capital(f: &GameStateFundHistoryItem) -> bool {
 
 const QUIET_M: f64 = 84.0;
 const FADE_M: f64 = 120.0;
-const DROP_M: f64 = 360.0;
+pub(super) const DROP_M: f64 = 360.0;
 const MISCONDUCT_FADE_M: f64 = 240.0;
 const UNREALISED_WEIGHT: f64 = 0.6;
 const UNREALISED_MIN_Y: f64 = 2.0;
@@ -232,7 +232,7 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
 }
 
 /// reputation.ts scoreOf: (score, n, deals, investorDeals, misconduct).
-struct Score { score: f64, n: f64, deals: f64, inv: f64, misconduct: bool }
+struct Score { pub score: f64, pub n: f64, pub deals: f64, pub inv: f64, pub misconduct: bool }
 fn score_of(ev: &[Ev], now: f64) -> Score { points_of(ev, now).0 }
 /// The score, and the points each piece of the record puts on it today: they add up to it, short of its ends at 100.
 fn points_of(ev: &[Ev], now: f64) -> (Score, Vec<f64>) {
@@ -268,6 +268,12 @@ fn floor_band(sc: &Score, fund: bool) -> &'static str {
     if sc.score >= 10.0 { return "Emerging"; }
     "Unknown"
 }
+/// A competitor's record, to be scored as yours is.
+fn as_yours(ev: Vec<super::room::Ev>) -> Vec<Ev> {
+    ev.into_iter().map(|e| Ev { m: e.m, ev: e.ev, size: e.size, thin: e.thin, investor: e.investor, misconduct: false, bbl: None, kind: "", label: String::new() }).collect()
+}
+/// The band a competitor's record allows by itself.
+pub(super) fn record_band(ev: Vec<super::room::Ev>, now: f64) -> &'static str { floor_band(&score_of(&as_yours(ev), now), false) }
 /// reputation.ts rankBand.
 fn rank_band(rank: f64, of: f64) -> &'static str {
     let blue = max(1.0, round(0.05 * of));
@@ -300,7 +306,7 @@ fn rank_street(s: &GameState) -> Vec<Standing> {
     rows.push(Row { id: "you".into(), name: "You".into(), sc: score_of(&player_evidence(s), s.month.0), born: 0.0, fund: fund_done, inst: false, eq: you_eq });
     for r in &s.rivals {
         if r.failedM.is_some() || r.retiredM.is_some() { continue; }
-        let ev: Vec<Ev> = rival_evidence(s, r).into_iter().map(|e| Ev { m: e.m, ev: e.ev, size: e.size, thin: 0.0, investor: e.investor, misconduct: false, bbl: None, kind: "", label: String::new() }).collect();
+        let ev = as_yours(rival_evidence(s, r));
         let capital = match &r.mind { Some(m) => serde_json::to_value(m.capital).unwrap().as_str().unwrap().to_string(), None => super::mind::source_of(r) };
         let inst = T::get(T::CAPITAL_POOL, &capital) != Some("principal");
         rows.push(Row { id: r.id.clone(), name: r.name.clone(), sc: score_of(&ev, s.month.0), born: r.bornM.0, fund: false, inst, eq: max(0.0, r.aum.map_or(0.0, |v| v.0) - r.debt.0 + r.cash.0) });

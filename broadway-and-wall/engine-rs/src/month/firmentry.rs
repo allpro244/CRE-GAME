@@ -610,7 +610,7 @@ fn firm_name_from_founder(s: &mut GameState, stem: &str, used: &[String]) -> Str
 }
 /// reputation.ts inheritRecord: the spinout's share of its parent's good deals, newest thirty, dated as they were.
 fn inherit_record(s: &GameState, parent: &Rival, share: f64) -> Vec<RivalHeritageItem> {
-    let mut ev: Vec<super::room::Ev> = super::room::rival_evidence(s, parent).into_iter().filter(|e| e.ev > 0.0 && s.month.0 - e.m <= super::room::DROP_M).collect();
+    let mut ev: Vec<super::room::Ev> = super::room::rival_evidence(s, parent).into_iter().filter(|e| e.ev > 0.0 && s.month.0 - e.m <= super::reputation::DROP_M).collect();
     super::firmops::js_sort_by(&mut ev, |a, b| b.m - a.m);
     ev.into_iter().take(30).map(|e| RivalHeritageItem { m: JsNum(e.m), ev: JsNum(round(e.ev * share * 100.0) / 100.0), size: JsNum(round(e.size * share * 1000.0) / 1000.0) }).collect()
 }
@@ -642,9 +642,7 @@ pub fn maybe_new_firm(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         None => Vec::new(),
     };
     let raise_band = if heritage.is_empty() { "Unknown" } else {
-        let ev: Vec<super::room::Ev> = heritage.iter().map(|h| super::room::Ev { m: h.m.0, ev: h.ev.0, size: h.size.0, investor: false }).collect();
-        let (sc, n, deals, inv) = super::room::score_of(&ev, month);
-        super::room::floor_band(sc, n, deals, inv)
+        super::reputation::record_band(heritage.iter().map(|h| super::room::Ev { m: h.m.0, ev: h.ev.0, size: h.size.0, investor: false, thin: 0.0 }).collect(), month)
     };
     let mut raise_ids: Vec<&'static str> = vec!["local", "family"];
     if investors::band_idx(raise_band) >= investors::band_idx("Institutional") { raise_ids.push("endowment"); }

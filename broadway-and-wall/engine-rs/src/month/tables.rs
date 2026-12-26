@@ -360,6 +360,11 @@ pub const ROW_Q_M: f64 = 12.0;
 pub const ROW_X_INC: f64 = 1.5;
 pub const ROW_X_PRICE: f64 = 0.5;
 pub const ROW_M_PRICE: f64 = 0.3;
+/// How far exports and imports move with the dollar in full, and over how many months (nation.rs spend_nation: IFDP Notes 2016, table 3)
+pub const ROW_X_DOLLAR: f64 = 0.71;
+pub const ROW_M_DOLLAR: f64 = 0.39;
+pub const ROW_X_M: f64 = 17.0;
+pub const ROW_M_M: f64 = 12.0;
 pub const CAPITAL_LABEL: &'static [(&'static str, &'static str)] = &[("pension_sma", "pension and insurance separate account"), ("core_open_end", "open-end core fund"), ("reit_listed", "listed REIT"), ("reit_nontraded", "non-traded REIT"), ("value_add_fund", "value-add fund"), ("opportunity_fund", "opportunity fund"), ("family_office", "family office"), ("syndicator", "syndicator"), ("private_operator", "private owner-operator"), ("owner_user", "owner-occupier"), ("merchant_builder", "merchant builder"), ("developer_owner", "developer that holds"), ("land_fund", "land fund"), ("cross_border", "cross-border investor")];
 pub const CAPITAL_BASIS: &'static [(&'static str, &'static str)] = &[("pension_sma", "unlevered"), ("core_open_end", "unlevered"), ("reit_listed", "unlevered"), ("reit_nontraded", "unlevered"), ("value_add_fund", "levered_irr"), ("opportunity_fund", "levered_irr"), ("family_office", "unlevered"), ("syndicator", "levered_irr"), ("private_operator", "levered_irr"), ("owner_user", "cost_of_space"), ("merchant_builder", "levered_irr"), ("developer_owner", "unlevered"), ("land_fund", "levered_irr"), ("cross_border", "unlevered")];
 pub const CAPITAL_PREMIUM: &'static [(&'static str, &'static [f64])] = &[("pension_sma", &[2.5, 3.5]), ("core_open_end", &[2.7, 3.7]), ("reit_listed", &[3.0, 4.5]), ("reit_nontraded", &[3.0, 4.5]), ("value_add_fund", &[10.0, 13.0]), ("opportunity_fund", &[14.0, 17.0]), ("family_office", &[4.5, 7.0]), ("syndicator", &[10.0, 14.0]), ("private_operator", &[7.0, 11.0]), ("owner_user", &[4.0, 6.0]), ("merchant_builder", &[14.0, 20.0]), ("developer_owner", &[4.0, 5.5]), ("land_fund", &[12.0, 16.0]), ("cross_border", &[2.0, 3.5])];

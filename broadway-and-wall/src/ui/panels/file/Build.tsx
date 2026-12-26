@@ -2135,10 +2135,10 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
     <div className="pf-build-shell">
       <div className="pf-bench pf-build">
         <div className="pf-h pf-bench-sub">Conversion</div>
-        <div className="pf-choices pf-two">
+        {(el.ok || !whys.some((w) => w.key === "never")) && <div className="pf-choices pf-two">
           <Choice on={target === "multifamily"} now={false} label="Apartments" blurb="Keep the shell, new apartment interiors" onPick={() => pick("multifamily")} />
           <Choice on={target === "mixed"} now={false} label="Mixed use" blurb="70% apartments, 20% office, 10% retail" onPick={() => pick("mixed")} />
-        </div>
+        </div>}
         {!el.ok ? whys.map((w) => (
           <Fragment key={w.key}>
             <div className="pf-lever-text pf-bad">{w.text}</div>

@@ -1456,7 +1456,7 @@ fn tick_oil(s: &GameState, E: &mut EconomyState) {
 fn nat_trend_now(E: &EconomyState, i: usize, kept: f64) -> f64 {
     E.natTr.as_ref().and_then(|v| v.get(i)).map_or(0.0, |v| v.0) - (tb::NAT_TREND[i] - tb::NAT_TREND_MEAN) * (1.0 - kept)
 }
-fn tender_orders(E: &mut EconomyState, entry_yr: f64, size: f64) {
+fn tender_orders(E: &mut EconomyState, month: f64, entry_yr: f64, size: f64) {
     let nf = slot_n(&E.L);
     if nf == 0 { return; }
     let F = &mut E.f;
@@ -1486,7 +1486,17 @@ fn tender_orders(E: &mut EconomyState, entry_yr: f64, size: f64) {
     let r = 1.0 / tb::TENDER_M;
     let fill = E.posted.as_ref().and_then(|p| p.fill.as_ref()).map(|v| fv(v));
     let can = |i: usize| match &fill { Some(f) if f.get(i).is_some_and(|x| x.is_finite()) => max(0.0, f[i]) / (1.0 - tb::NAT_OPEN_RATE), _ => 1.0 };
-    let pool: Vec<f64> = S.iter().enumerate().map(|(i, v)| (r * size + entry_yr / 12.0 * v) * can(i)).collect();
+    // ORDERS ARE WON BY THE FIRMS THERE TO BID. When a firm closes, its share of its trade's bidders goes with it, and its old customers
+    // find a new supplier wherever there is one. A trade went on winning what all its firms had won, so those left had a closed employer's
+    // orders back within the year. In Germany a mass layoff still costs its region more jobs four years on than in its first
+    // (Gathmann, Helm and Schonberg 2020). New bidders come as founders do when a town has more workers than firms: half of the gap a
+    // year (ENTRY_PER_LS).
+    if month >= 0.0 {
+        let back = 1.0 - pow(1.0 - tb::ENTRY_PER_LS, 1.0 / 12.0);
+        for b in E.bidders.get_or_insert_with(|| vec![JsNum(1.0); N]) { b.0 += (1.0 - b.0) * back; }
+    }
+    let bid = |i: usize| E.bidders.as_ref().and_then(|b| b.get(i)).map_or(1.0, |b| b.0);
+    let pool: Vec<f64> = S.iter().enumerate().map(|(i, v)| (r * size * bid(i) + entry_yr / 12.0 * v) * can(i)).collect();
     for v in S.iter_mut() { *v = 0.0; }
     let now = &*F;
     let pulls = super::lanes::each(nf, 1000, |n| pull(now, n));
@@ -1545,7 +1555,7 @@ fn tick_exports(s: &GameState, E: &mut EconomyState, R: &mut ERand) {
         let nat = exp(tb::NAT_LABOUR_FORCE_GROWTH * max(0.0, s.month.0 - E.openM.0) / 12.0);
         size = lf / nat / E.lf0.get_or_insert(JsNum(lf / nat)).0;
     }
-    tender_orders(E, max(0.0, tb::ENTRY_YR + tb::ENTRY_PER_LS * g_ex), size);
+    tender_orders(E, s.month.0, max(0.0, tb::ENTRY_YR + tb::ENTRY_PER_LS * g_ex), size);
     E.swanLn = Some(JsNum(E.swanLn.map_or(0.0, |v| v.0) + log(max(0.5, 1.0 + e.bsJobPull.map_or(0.0, |v| v.0)))));
     if let Some(sw) = e.swanSec.as_ref() {
         let lvl = E.swanInd.get_or_insert_with(|| vec![JsNum(0.0); N]);
@@ -1762,6 +1772,13 @@ pub fn tick_firms(s: &mut GameState) {
     // (nor of the deposits its landlords hold: those were paid before)
     let deps = !opening && !E.f.id.is_empty() && E.f.dep.is_empty();
     grow_cols(&mut E);
+    // a firm that closes or opens: its share of the trade's heads, off or onto those that bid for its orders (tender_orders)
+    let trade: Vec<f64> = E.cur.as_ref().map_or(Vec::new(), |c| fv(&c.heads));
+    let bids = |E: &mut EconomyState, n: usize, opens: bool| {
+        let i = ix(E.f.ind.get(n));
+        let (hc, all) = (E.f.hc.get(n), atf(&trade, i));
+        if let (Some(b), true) = (E.bidders.as_mut().and_then(|b| b.get_mut(i)), all > 0.0) { let share = min(1.0, hc / all); b.0 = if opens { b.0 + share } else { b.0 * (1.0 - share) }; }
+    };
     {
         let n0 = slot_n(&E.L);
         let mut keep = vec![false; n0];
@@ -1771,6 +1788,7 @@ pub fn tick_firms(s: &mut GameState) {
             if id < 0.0 { keep[n] = true; continue; }
             let Some(k) = seen_at.get(id) else {
                 if !opening { if let Some(emp) = E.emp.as_mut() { let i = ix(E.f.ind.get(n)); emp[i] = JsNum(max(0.0, emp[i].0 - E.f.hc.get(n))); } }
+                bids(&mut E, n, false);
                 close_books(&mut E.L, n); keep[n] = false; continue;
             };
             let sn = &seen[k].1;
@@ -1806,6 +1824,7 @@ pub fn tick_firms(s: &mut GameState) {
             let ind = assign(&mut R, sn.sec, sn.floor, sn.ind, s.econ.townLQ.as_deref());
             let sec = tb::SECTORS.iter().position(|x| *x == sn.sec).map_or(-1.0, |p| p as f64);
             let n = add_firm(&mut E, *fid, ind, sec, sn.hc, sn.z, s.month.0);
+            if !opening { bids(&mut E, n, true); }
             E.f.rent.set(n, sn.rent_mo);
             set_bank(&mut E.f, n, sn.bank);
             open_books(&mut E, n, atf(&opw, ix(ind)), short, opening, sn.bank);

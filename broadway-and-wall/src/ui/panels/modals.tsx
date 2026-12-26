@@ -327,7 +327,8 @@ function AlertBody() {
   // interruption and not the event — which is the condition the paragraph
   // above sets for a card being safe to turn off.
   if (!a || game.gameOver) return null;
-  const bad = a.tone !== "good";
+  // (a new central bank chair is news, whichever way it leans: no red screen)
+  const bad = a.tone !== "good" && a.kind !== "fed";
   const KICKER: Record<string, [string, string]> = {
     // [what a bad one is called, what a good one is called]
     swan: ["Market shock", "Market event"],

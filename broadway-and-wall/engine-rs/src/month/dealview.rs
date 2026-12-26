@@ -202,14 +202,23 @@ pub fn caught_up_idx(rec: &ParcelRecord, cond_idx: f64, month: f64, parts: Optio
     match parts { Some(p) => super::parts::parts_mean(&p.map(|x| max(x, to))), None => max(cond_idx, to) }
 }
 
-/// locRiskPremium: the address's band's premium and its growth against the class.
+/// locRiskPremium: what an address's place adds to its yield, and its growth against the class. Read across the bands around its
+/// score, as its rent and its vacancy are (rent::band_kernel), over the bands the class has space in. It was the one band the score
+/// fell in, so an office whose address went from 69 to 70 went from a 3.5% yield to a 9.3% one, and lost half its value, in a month.
 pub fn loc_risk_premium(e: &Econ, rec: &ParcelRecord, k: &str) -> (f64, f64) {
     let Some(t) = e.locRisk.as_ref().and_then(|m| m.get(k)) else { return (0.0, 0.0) };
     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return (0.0, 0.0); }
+    let Some(bk) = e.bands.as_ref().and_then(|b| b.get(k)) else { return (0.0, 0.0) };
     let w = T::get(T::SCORE_LOC_WEIGHT, k).unwrap_or(0.5);
-    let b = max(0.0, min(T::N_BANDS - 1.0, ((w * rent::loc_score_of(rec, k) + (1.0 - w) * 50.0) / 10.0).floor()));
-    if b.is_nan() { return (0.0, 0.0); }
-    (t.prem.get(b as usize).map_or(0.0, |x| x.0), t.g.get(b as usize).map_or(0.0, |x| x.0))
+    let score = w * rent::loc_score_of(rec, k) + (1.0 - w) * 50.0;
+    if score.is_nan() { return (0.0, 0.0); }
+    let near = rent::band_kernel(score);
+    let (mut on, mut prem, mut g) = (0.0, 0.0, 0.0);
+    for (b, n) in near.iter().enumerate() {
+        if !(bk.stock.get(b).is_some_and(|x| x.0 > 0.0)) { continue; }
+        on += n; prem += n * t.prem.get(b).map_or(0.0, |x| x.0); g += n * t.g.get(b).map_or(0.0, |x| x.0);
+    }
+    if on > 0.0 { (prem / on, g / on) } else { (0.0, 0.0) }
 }
 
 /// debt.ts streetRateAt: a sheet's coupon to a street borrower at `ltv` of the basis.
@@ -552,6 +561,36 @@ pub fn tick_risk_ask(e: &mut Econ) {
     let was = e.riskAsk.map_or(to, |v| v.0);
     e.riskAsk = Some(crate::state::JsNum(was + (1.0 - crate::fmath::pow(1.0 - RISK_CLOSED_Q, 1.0 / 3.0)) * (to - was)));
 }
+/// OWNERS GO BY LAST YEAR'S MARKET. Months behind the market that the price an owner would sell at runs, up and down: in New York and Phoenix
+/// what buyers would pay fell "a full year earlier" than what owners would take (Van Dijk, Geltner and Van de Minne, DNB working paper 583).
+/// Early in 2009 buyers' prices were 28% down on the year and owners' rose 1% in the quarter, "property owners refusing to sell into such losses",
+/// and the sales went with them (MIT Center for Real Estate, 12 May 2009). An owner here took today's number the month it changed.
+/// https://www.dnb.nl/media/mfdcuyr2/working-paper-no-583_tcm47-371999.pdf
+/// https://news.mit.edu/2009/tbi-0512.html
+const OWNERS_LATE_M: f64 = 12.0;
+/// What a foot of the class is worth on the town's figures: its let rent over its yield, in logs.
+fn class_price(e: &Econ, k: &str) -> Option<f64> {
+    let of = |m: Option<&JsMap<crate::state::JsNum>>| m.and_then(|m| m.get(k)).map(|v| v.0).filter(|v| *v > 0.0);
+    let rent = of(e.effRentIdx.as_ref()).or_else(|| of(Some(&e.rentIdx)))?;
+    let cap = of(Some(&e.capRate))?;
+    let vac = e.cityVac.get(k).map_or(0.0, |v| v.0);
+    Some(crate::fmath::log(rent * max(0.01, 1.0 - vac) / cap))
+}
+/// The month's step: what owners go by follows the market a year behind, and they add the inflation they expect to it.
+pub fn tick_owners(e: &mut Econ) {
+    let up = e.nat.as_ref().map_or(0.02, |n| n.inflExp.0) / 12.0;
+    let now: Vec<(&str, f64)> = super::appr::BUILT_CLASSES.iter().filter_map(|k| Some((*k, class_price(e, k)?))).collect();
+    let by = e.ownersBy.get_or_insert_with(JsMap::new);
+    for (k, p) in now {
+        let was = by.get(k).map_or(p, |v| v.0);
+        by.set(k, crate::state::JsNum(was + up + (p - was - up) / OWNERS_LATE_M));
+    }
+}
+/// How far over (or under) today's market an owner that need not sell puts its building: the share of today's price.
+pub fn owners_late(e: &Econ, k: &str) -> f64 {
+    match (e.ownersBy.as_ref().and_then(|m| m.get(k)), class_price(e, k)) { (Some(by), Some(now)) => crate::fmath::exp(by.0 - now), _ => 1.0 }
+}
+
 /// THE RENT OUTLOOK. How much more or less rents are expected to grow over the coming year than the class's record says,
 /// a share, off the town's jobs. Investors write next year's rent down when jobs go, before any rent has fallen: the
 /// growth they put in for downtown offices was -2.00% in late 2009 and 1.39% in mid 2011 (PwC's survey), while payrolls

@@ -2898,16 +2898,16 @@ impl Life {
         let (kids, k_old, others, age, partner) = (a.kids.get(i), a.kOld.get(i), others_of(a, i), a.age.get(i), a.partner.get(i));
         let mut out = Life::default();
         if kids > 0.0 && k_old >= ADULT_AT { return out; }
-        let mut draw = |over: f64| { out.over[out.n as usize] = over; out.n += 1; };
-        if kids < 8.0 { draw(birth_m(a, i)); }
-        if others > 0.0 && (a.oAge.get(i) < 35.0 || is_working(a.emp3.get(i))) { draw(min(1.0, others * FORM_M)); }
+        let mut risk = |over: f64| { out.over[out.n as usize] = over; out.n += 1; };
+        if kids < 8.0 { risk(birth_m(a, i)); }
+        if others > 0.0 && (a.oAge.get(i) < 35.0 || is_working(a.emp3.get(i))) { risk(min(1.0, others * FORM_M)); }
         let band = age_band(age);
-        if partner == 0.0 && age >= 18.0 { draw(UNION_YR[band] / 24.0); } else if partner == 1.0 { draw(SPLIT_YR[band] / 12.0); }
-        if kids > 0.0 { draw(kids * death_m((k_old + a.kYoung.get(i)) / 2.0) + if a.kYoung.get(i) == 0.0 { death_m(0.0) } else { 0.0 }); }
-        if others > 0.0 { draw(others * death_m(a.oAge.get(i))); }
+        if partner == 0.0 && age >= 18.0 { risk(UNION_YR[band] / 24.0); } else if partner == 1.0 { risk(SPLIT_YR[band] / 12.0); }
+        if kids > 0.0 { risk(kids * death_m((k_old + a.kYoung.get(i)) / 2.0) + if a.kYoung.get(i) == 0.0 { death_m(0.0) } else { 0.0 }); }
+        if others > 0.0 { risk(others * death_m(a.oAge.get(i))); }
         let dies = death_m(age);
-        draw(dies);
-        if partner == 1.0 { draw(dies); }
+        risk(dies);
+        if partner == 1.0 { risk(dies); }
         out
     }
     /// Whether nothing happens: the draws taken, or none of them.
@@ -3833,15 +3833,15 @@ pub fn tick_household_register(s: &mut GameState, parcels: &P) {
         }
         compact(&mut r, &mut a, &out);
     }
-    let draw = if D.is_some() && !mo.settling { arrivals_m(&r, &a, &mo.x, m) * pow(max(0.01, here_rel(&mo.x) * work_odds(&mo.x)), MOVE_ELAST) } else { 0.0 };
+    let coming = if D.is_some() && !mo.settling { arrivals_m(&r, &a, &mo.x, m) * pow(max(0.01, here_rel(&mo.x) * work_odds(&mo.x)), MOVE_ELAST) } else { 0.0 };
     let wave = or(s.econ.bsMigPull, 0.0);
     let bs_island = match s.econ.bsArrivals.as_ref() { Some(b) if wave > 0.0 => b.island.0 * min(1.0, b.monthly.0 / wave), _ => 0.0 };
-    if (wave > 0.0 || draw > 0.0) && D.is_some() {
+    if (wave > 0.0 || coming > 0.0) && D.is_some() {
         let mut ppl = 0.0;
         for i in 0..n_of(&r) { ppl += a.wt.get(i) * (a.adults.get(i) + a.kids.get(i)); }
         let mut hh = 0.0;
         for i in 0..n_of(&r) { hh += a.wt.get(i); }
-        r.drawAcc = Some(JsNum(or(r.drawAcc, 0.0) + (if m < 0.0 { hh * draw } else { draw }) / max(0.01, r.wRegion.0)));
+        r.drawAcc = Some(JsNum(or(r.drawAcc, 0.0) + (if m < 0.0 { hh * coming } else { coming }) / max(0.01, r.wRegion.0)));
         let drawn = r.drawAcc.unwrap().0.floor();
         r.drawAcc = Some(JsNum(r.drawAcc.unwrap().0 - drawn));
         if mo.x.fiscal() > 1.0 { let moved = drawn * r.wRegion.0; let x = &mo.x; with_reg(s, &mut r, |s| why_fiscal(s, x, moved, "came")); }

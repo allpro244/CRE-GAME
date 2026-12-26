@@ -10,23 +10,66 @@ Findings only, nothing in the engine was changed. Measured on commit `b2f7e2c`, 
 
 | # | Fault | Mark | One town that shows it | All ten small towns, and Great City | Fixed in |
 |---|---|---|---|---|---|
-| 1 | A recession raises unemployment and little else. Prices, sales, new loans, late loans and bankruptcies do not answer | **No reaction** | `hit 6 demand-recession`: unemployment +3.5 points in yr 2, flats' values -0.6%, late loans +0.1 points | Unemployment +3.1 points in yr 2 (10 of 10). None of that list is outside chance in yrs 1 to 3. What does answer: flats' rent -3.8% in yr 3, shops 1.3 points emptier, fewer sheds started. Great City the same, except shops' values, -4.8% in yr 2 | |
-| 2 | Forced sales fall when loans dry up or rates jump, while the owners in trouble pile up on the market unsold | **Wrong way** | `hit 10 capital-credit-crunch`: 17 fewer forced sales in yr 1, distressed listings +31, +62, +88% | Forced sales in the first 3 years: 245 in a crunch, 196 with rates up, 326 left alone. Great City yr 1: 27 and 15 fewer a city | |
-| 3 | Sales hardly fall in a credit crunch, and fall too little when rates jump | **Too weak** | `hit 10 capital-credit-crunch`: sales -20, +26, -3% in yrs 1, 2, 3, with new loans down 35 to 53% | Crunch -3, -10, +3% (chance). Rates up -20, -25%. Real: -51% in 2023, -72% by value in 2008 | |
+| 1 | A recession raises unemployment and little else. Prices, sales, new loans, late loans and bankruptcies do not answer | **No reaction** | `hit 6 demand-recession`: unemployment +3.5 points in yr 2, flats' values -0.6%, late loans +0.1 points | Unemployment +3.1 points in yr 2 (10 of 10). None of that list is outside chance in yrs 1 to 3. What does answer: flats' rent -3.8% in yr 3, shops 1.3 points emptier, fewer sheds started. Great City the same, except shops' values, -4.8% in yr 2 | #2041, in part: see below |
+| 2 | Forced sales fall when loans dry up or rates jump, while the owners in trouble pile up on the market unsold | **Wrong way** | `hit 10 capital-credit-crunch`: 17 fewer forced sales in yr 1, distressed listings +31, +62, +88% | Forced sales in the first 3 years: 245 in a crunch, 196 with rates up, 326 left alone. Great City yr 1: 27 and 15 fewer a city | #2053 |
+| 3 | Sales hardly fall in a credit crunch, and fall too little when rates jump | **Too weak** | `hit 10 capital-credit-crunch`: sales -20, +26, -3% in yrs 1, 2, 3, with new loans down 35 to 53% | Crunch -3, -10, +3% (chance). Rates up -20, -25%. Real: -51% in 2023, -72% by value in 2008 | Rates: #2041. Credit: still open, see below |
 | 4 | When many people arrive, almost no flats are built for them | **Too weak** | `hit 2 demand-arrivals-30`: people +27% in yr 3, flats +0.2% after ten years | People +28% in yr 3, flats +0.7% after ten years. Great City +30% and +1.0% | #2047, in part |
-| 5 | Rates held low: buyers' yields keep falling after the ten-year rate has turned and gone far above, so prices run away | **Wrong way** | `hit 1 capital-rates-down300`: in yrs 8 to 10 the ten-year is 13.4 points higher, the office cap rate 8.8 lower | Yrs 8 to 10: ten-year +4.9 points, cap rates -3.8 to -6.2 (10 of 10), land 18 times. Great City +9.0, -2.3 to -4.0, land 10 times | |
+| 5 | Rates held low: buyers' yields keep falling after the ten-year rate has turned and gone far above, so prices run away | **Wrong way** | `hit 1 capital-rates-down300`: in yrs 8 to 10 the ten-year is 13.4 points higher, the office cap rate 8.8 lower | Yrs 8 to 10: ten-year +4.9 points, cap rates -3.8 to -6.2 (10 of 10), land 18 times. Great City +9.0, -2.3 to -4.0, land 10 times | #2060, in part |
 | 6 | Apartment rents do not follow inflation | **No reaction** | `hit 1 capital-rates-down300`: prices +116%, flats' rent -10% in yrs 8 to 10 | Prices +58%, flats' rent +6%, offices, shops and sheds +40 to +53%. Great City +82% and +13% | #2047 |
 | 7 | Apartment rents rise in a slump | **Wrong way** | `hit 7 capital-rates-up300`: unemployment +12 points and flats' rent +17% in yrs 4 and 5 | Yrs 8 to 10: unemployment +13 points, consumer prices -8%, flats' rent +12%. Great City +14 points, +7% | #2047 |
 | 8 | Dear money costs far too many jobs | **Too strong** | `hit 7 capital-rates-up300`: unemployment +8.3 points in yr 3 | Nation +8.9 points in yr 3. Lifted after 2 years it still reaches +8.3, then is gone by yr 6. Real: about 1.5 to 5 points for a 3 point rise | |
 | 9 | Work comes back within months after a big employer leaves, and no other jobs go with it | **Too fast** | `hit 2 demand-employers-3pct`: jobs -1.4% in yr 1, -0.2% in yr 2 | 3% of jobs leave. Jobs -2.6% at month 2, -1.1% at month 9, -0.8% in yr 2. Real: the loss is still growing 4 years on. Great City back in a year | |
 | 10 | Newcomers stay out of work for years | **Too strong** | `hit 2 demand-arrivals-30`: unemployment +9.4 points in yr 2, +4.3 in yrs 8 to 10 | +9.1 points in yr 2, +4.4 in yrs 4 and 5. Real: no rise from a 7% jump in workers in Miami | #2047 |
 | 11 | Foreign money hardly reaches a Great City | **Too weak** | `HORIZON_M=120 node tools/shocks.mjs --size giant --seeds 3 --only capital-foreign-wave --out /tmp/gc`: no fund arrives in 3 years | Funds that came in 3 years: 4, 1 and 0. Small towns got theirs, and prices rose | |
-| 12 | Dearer building lowers what standing buildings are worth | **Wrong way** | `hit 1 cost-construction-up40`: offices -4.9, -17.9, -16.6% in yrs 1, 2, 3 | Offices -7, -11, -12%, flats -5.5, -5.7%. Great City offices -7%, flats -5% and back by yr 4 | |
+| 12 | Dearer building lowers what standing buildings are worth | **Wrong way** | `hit 1 cost-construction-up40`: offices -4.9, -17.9, -16.6% in yrs 1, 2, 3 | Offices -7, -11, -12%, flats -5.5, -5.7%. Great City offices -7%, flats -5% and back by yr 4 | #2060, in part: offices still lose |
 | 13 | A glut of offices empties the buildings first and lowers rents last | **Too slow** | `hit 6 supply-office-up25`: rent -5% in yr 2 with 10 points more empty, -31% in yrs 6 and 7 with the glut gone | Vacancy +13 points in yr 1, +0.1 in yrs 6 and 7. Rent -5 in yr 2, -19% in yrs 6 and 7. Great City the same (-31%) | |
 | 14 | A glut of flats fills up too soon | **Too fast** | `hit 7 supply-multifamily-up25`: +14.8 points empty in yr 1, +6.1 in yr 2, none in yr 3 | +16, +6.9, +0.3 points, with 1% more people. Great City +17, +11, +4 | Not a fault, see below |
 | 15 | Your own buildings' values move once a year, in January, when the street's have already moved | **Too slow, player only** | `hit 2 capital-rates-up300-believed --player`: your flats -4% in yr 1, the street's -19% | 4 towns, two buildings of each class. Six months after rates jump: yours 0%, the street's -15%. The same size by yrs 2 to 3 | |
 
 What the player meets most: 1, 2 and 3. A bad year is only a headline, and a buyer who saved up for one finds little to buy.
+
+## Downturns: what was wrong and what changed (faults 1, 2, 3, 5 and 12)
+
+All five were still there when run again on `f8a9c30`. "Before" is the run just before each fault's own fix. Figures are ten small towns against the same towns left alone, "after" with all three changes in (`d30e8ee`).
+
+| Fault | Before | After |
+|---|---|---|
+| 1. Values in a recession, yr 2: offices, shops, sheds, flats | +4, -2, -5, -1% | -4, -12, -9, -9%, back by yr 4 |
+| 1. Buildings sold in a recession, yr 1 | No change | -10% (7 of 10) |
+| 2. Forced sales a year in a credit crunch, yrs 3 and 4, against the town left alone | 10.3 for 9.4, 16.2 for 9.4 | 14.0 for 9.3, 19.0 for 7.7 (up in 9) |
+| 2. The same with rates up | 5.5 for 9.4, 11.7 for 9.4 | 15.4 for 9.3, 14.3 for 7.7 (up in 7) |
+| 2. The same with a crunch and a recession at once (`crash-2008`) | Not run | 19.5 for 9.3, 24.7 for 7.7 (up in 9 and 8) |
+| 3. Buildings sold with rates up, yrs 1, 2, 3 | -20, -25% in yrs 1 and 2 | -35, -38, -29%. Real: -51% in 2023 |
+| 3. Buildings sold in a credit crunch, yrs 1, 2, 3 | -3, -10, +3% | -16% (8 of 10), then -1, +12%: chance |
+| 3. The same with `crash-2008` | Not run | -15% (9 of 10), -2, +28% |
+| 5. Yields with rates held low, yr 3 | 2.4 to 3.6 points down | 2.0 to 3.2 down |
+| 5. The same in yr 10, the ten-year up from 4.5 to 12.2% | 1.8 to 2.4% and flat | 2.9 to 4.4%, flats' and sheds' rising again |
+| 5. Land by yr 10 | 45 times | 31 times |
+| 12. Dearer building, yrs 3 and 10: shops, sheds, flats | -2, 0, -4%, then +8, +1, +1% | -1, +1, -2%, then +5, +8, +3% |
+| 12. The same: offices | -11, -12% | -14, -12% |
+
+**What changed, each with its source in the code:**
+
+- **Buyers ask more for risk when company bonds do** (`tick_risk_ask`, #2041), and what everyone expects of rents follows the town's jobs (`jobs_outlook`). Lenders lend on the value they expect to last (`value_kept`).
+- **A lender, or an owner in default, asks what a buyer in town would bid and can pay** (`come_down`, #2053), called again each month. Its floor was a share of the appraisal, which in a bad year nobody paid.
+- **Buyers expect rents to fall back once building pays more than it usually does here** (`room_to_build`, #2060). They only stopped counting on a rise, while the best site paid five times over.
+
+**A player who borrowed all it could, and one who bought for cash and waited** (eight towns, $10M each, two years to buy and then the event, average net worth in year 8):
+
+| | Left alone | Crunch and recession at once | Rates up 3 points |
+|---|---|---|---|
+| Borrowed all it could | $11.3M | $11.8M, but $5.2M against $8.6M two years in (lower in 8 of 8) | Owes more than it owns in 6 of 8 |
+| Paid cash and waited | $19.8M | $22.4M (ahead in 4 of 8), 9 buildings bought at a fifth under their appraisal | $12.6M, solvent in all 8 |
+
+**Still wrong, and why:**
+
+- **Sales fall for one year in a credit crunch and then come back** (fault 3), also when a recession comes with it (`crash-2008`). In 2008 they fell 72% by value. Buyers who need a loan do step back. Pension accounts, core funds, listed trusts and foreign money buy as much as before. The money behind them reads yields over the ten-year, which widens in a crash, so it is drawn in when in life it fled. Three fixes were built and measured: shares that fall when bonds ask more, new money weighed against the price of risk, and clients who stop adding once property is over its share. All point the right way and none moves sales, since the firms hold enough cash already. An owner's own loan priced at its ten-year average was tried too, with no effect.
+- **A recession still hardly moves new loans, late loans or bankruptcies** (fault 1).
+- **With rates up, foreclosed lots pile up.** No builder wants them at any price while money is that dear. Buildings sell within months.
+- **Offices lose value when building gets dearer** (fault 12): their refits, repairs and insurance really do cost more.
+- **Buyers count on today's inflation for good** (fault 5). Counting only on the part the bond market expects to last damps a boom further, but it took 34% off Great City land in a normal market, so it is not in.
+
+**What moved in a town with no event.** Forced sales +24% in small towns and +55% in Great City with #2053, because buildings that stood unsold now sell. A fifth of sales are forced, which was too many before. New building -17 and -22% with it. Shops' yields up 0.2 to 0.4 points with #2060.
 
 ## Newcomers and flats: what was wrong and what changed (faults 4, 6, 7, 10 and 14)
 
@@ -78,7 +121,7 @@ All five were still there when run again on `cfea265`. The table is ten small to
 ## Why, where it could be seen
 
 - **1.** Followed month by month in town 1 (`demand-recession`). Lenders' easiness stays at 0.96 to 0.97 of normal, the most they lend stays at 89%, and what buyers expect rents to do does not move. The code that sets prices and bids reads neither unemployment nor how careful lenders are: only `buying.rs` reads `creditIdx`, which did not move. The recession also cuts interest rates, which holds prices up.
-- **5.** Not traced. Suspected: buyers pay for the growth just seen, more than for the rate they borrow at. Your own flats in the low rate test earned 48% less, were worth 312% more, and lenders lent 43 to 62 points less of their value.
+- **5.** Traced since: see above. Suspected then: buyers pay for the growth just seen, more than for the rate they borrow at. Your own flats in the low rate test earned 48% less, were worth 312% more, and lenders lent 43 to 62 points less of their value.
 - **6.** Traced since: see above.
 - **15.** Known: `LENDER_APPRAISAL_PLAN.md`, rows A and B. `apprV` in `playerloans.rs` is January's figure.
 - The rest were not traced.

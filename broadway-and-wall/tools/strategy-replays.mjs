@@ -147,8 +147,9 @@ async function play(run) {
   const rec = (b) => E.resolveRec(P, g, b);
   const own = () => Object.values(g.holdings);
   const built = (r) => !!r && r.class !== "land" && r.bldgArea > 0;
-  const val = (h) => E.ownedHoldingValue(g, P, h);
-  const occ = (h) => E.physicalOcc(rec(h.bbl), h);
+  const now = (h) => g.holdings[h.bbl] ?? h;   // (an action replaces the records it changes: read today's, never one picked up before it)
+  const val = (h) => E.ownedHoldingValue(g, P, now(h));
+  const occ = (h) => E.physicalOcc(rec(h.bbl), now(h));
   const mine = (h) => !g.developments[h.bbl];
   /** Years left on the leases, weighted by rent (the Offer page's WALT). */
   const walt0 = (ts) => ts.reduce((a, t) => a + t.sf * t.rentPsf * Math.max(0, t.endM - g.month) / 12, 0) / Math.max(1, ts.reduce((a, t) => a + t.sf * t.rentPsf, 0));
@@ -222,9 +223,9 @@ async function play(run) {
   };
   const close = (h, price, n) => {
     const v = val(h), w = want[h.bbl], r = rec(h.bbl), d = { b: h.bbl, price, value: Math.round(v), basis: Math.round(h.costBasis), occ: built(r) ? +occ(h).toFixed(2) : null, use: r.class, sf: r.bldgArea, bids: n,
-      loan: Math.round(h.loan?.balance ?? 0), net: Math.round(E.sellerCashAtClose(g, P, h, price)), fundPart: h.fundShare ?? (h.fundOwned ? 1 : 0), deliveredM: h.deliveredM, boughtM: h.boughtM, why: w?.why, waited: w ? g.month - w.since : null };
-    const r2 = act("acceptSaleOffer", h.bbl);
-    if (!g.holdings[h.bbl]) { note("sell", d); delete want[h.bbl]; return true; }
+      loan: Math.round(h.loan?.balance ?? 0), net: Math.round(E.sellerCashAtClose(g, P, now(h), price)), fundPart: h.fundShare ?? (h.fundOwned ? 1 : 0), deliveredM: h.deliveredM, boughtM: h.boughtM, why: w?.why, waited: w ? g.month - w.since : null };
+    const nw0 = E.netWorth(g, P), r2 = act("acceptSaleOffer", h.bbl);
+    if (!g.holdings[h.bbl]) { note("sell", { ...d, nwChange: Math.round(E.netWorth(g, P) - nw0) }); delete want[h.bbl]; return true; }
     return !r2.err && false;
   };
   /** The least share of today's value taken: near it at first, less the longer nobody pays it. Forced sales take what there is. */
@@ -242,7 +243,7 @@ async function play(run) {
       let h = g.holdings[b];
       if (!h) { delete want[b]; continue; }
       if (!h.sale) { const w = want[b]; sellAt(h, w.why, w.over); continue; }
-      const floor = least(h) * val(h), pay = (px) => E.sellerCashAtClose(g, P, h, px) + Math.max(0, g.cash) >= 0;
+      const floor = least(h) * val(h), pay = (px) => E.sellerCashAtClose(g, P, now(h), px) + Math.max(0, g.cash) >= 0;
       if (h.sale.offer) {
         const px = h.sale.offer.price;
         if (px >= floor * 0.97 && pay(px)) { if (close(h, px, h.sale.bids?.length ?? 1)) continue; }
@@ -279,7 +280,7 @@ async function play(run) {
       if (l.rentPsf >= ask * (last ? 0.8 : 0.92)) { const x = act("respondLOI", l.id, "accept", true); if (!x.err) note("bigLease", { b: l.bbl, kind: l.kind, sf: l.sf, rent: +l.rentPsf.toFixed(2), ask: +ask.toFixed(2), termM: l.termM }); }
     }
   };
-  const fixed = new Set();
+  const fixed = new Set(), looked = new Set();
   /** What a full renovation adds over its cost, by the appraisal a building like it gets in good condition. */
   const fixGain = (b, r, h) => {
     const f = E.renovationFunding(r, g); if (!f || f.total > g.cash * 0.7) return -1;
@@ -293,7 +294,7 @@ async function play(run) {
       const o = occ(h);
       if (o < 0.85 && !h.broker) act("setBroker", b, true); else if (o > 0.95 && g.holdings[b].broker) act("setBroker", b, false);
       if (!g.holdings[b].autoLease) act("setAutoLease", b, true);
-      if (cfg.hold?.fix && !want[b] && !fixed.has(b) && h.condition !== "good") { const x = fixGain(b, r, h); if (x > 0 && act("startRenovation", b).err === undefined) { fixed.add(b); note("reno", { b, gain: Math.round(x) }); continue; } }
+      if (cfg.hold?.fix && !want[b] && !fixed.has(b) && h.condition !== "good") { const x = fixGain(b, r, h); if (!looked.has(b)) { looked.add(b); note("fixLook", { b, gain: Math.round(x), value: Math.round(val(h)), occ: +o.toFixed(2), cond: h.condition }); } if (x > 0 && act("startRenovation", b).err === undefined) { fixed.add(b); note("reno", { b, gain: Math.round(x) }); continue; } }
       if (cfg.hold?.sellLet && o >= 0.9 && g.month - h.boughtM >= 12 && !want[b]) sellAt(g.holdings[b], "built", 1.03);
       if (cfg.hold?.flip && !want[b]) sellAt(g.holdings[b], "flip", 1.06);
       if (cfg.hold?.crash && g.econ.phase === "peak" && g.month - h.boughtM >= 24 && !want[b]) sellAt(g.holdings[b], "built", 1.03);
@@ -320,7 +321,7 @@ async function play(run) {
     // short of cash: three months of the last half-year's losses in hand, or the weakest building is for sale
     const mo = (g.booksMonthly ?? []).slice(-6), burn = -mo.reduce((a, x) => a + x.noi + x.interest - x.debtSvc - x.leasing - x.capex - x.ga - x.taxes, 0) / Math.max(1, mo.length);
     if (g.cash < Math.max(20_000, 3 * burn) && !Object.values(want).some((w) => w.why === "cash")) {
-      const h = own().filter((x) => mine(x) && !want[x.bbl] && E.sellerCashAtClose(g, P, x, val(x) * 0.85) > 0).sort((a, z) => (E.ownedHoldingNoiYr(g, P, a) - 12 * (a.loan?.monthlyPmt ?? 0)) / val(a) - (E.ownedHoldingNoiYr(g, P, z) - 12 * (z.loan?.monthlyPmt ?? 0)) / val(z))[0];
+      const h = own().filter((x) => mine(x) && !want[x.bbl] && E.sellerCashAtClose(g, P, now(x), val(x) * 0.85) > 0).sort((a, z) => (E.ownedHoldingNoiYr(g, P, now(a)) - 12 * (a.loan?.monthlyPmt ?? 0)) / val(a) - (E.ownedHoldingNoiYr(g, P, now(z)) - 12 * (z.loan?.monthlyPmt ?? 0)) / val(z))[0];
       if (h) { note("short", { b: h.bbl, cash: Math.round(g.cash), burn: Math.round(burn) }); sellAt(h, "cash", 1); }
     }
   };
@@ -503,7 +504,7 @@ async function play(run) {
     offers += c.length;
     for (const q of c.sort((a, z) => z.noi / z.gross - a.noi / a.gross).slice(0, 5)) for (const how of ["debt", "cash"]) {
       const t = E.takePrivateTerms(g, P, q, q.ask, how);
-      if (!t || t.blocked || t.short > 0 || t.need > t.purse * 0.85 || (how === "debt" && q.noi < 1.2 * t.loans * 0.075)) continue;
+      if (!t || t.blocked || t.short > 0 || t.need > g.cash * 0.6 || (how === "debt" && q.noi < 1.2 * t.loans * 0.075)) continue;
       const nw0 = E.netWorth(g, P), x = act("offerTakePrivate", q.firmId, q.ask, how);
       if (!x.err && !x.refused) { note("firm", { name: q.name, sit: q.situation, how, ask: Math.round(q.ask), nav: Math.round(q.nav), gross: Math.round(q.gross), debt: Math.round(q.debt), noi: Math.round(q.noi), n: q.deeds.length, need: Math.round(t.need), nw0: Math.round(nw0), nw1: Math.round(E.netWorth(g, P)) }); return; }
     }
@@ -538,6 +539,13 @@ async function play(run) {
     }
   };
 
+  /** Cash in hand if every building went at its value today: after its loan, the seller's costs and the tax its page shows. */
+  const soldOut = () => {
+    let t = g.cash - (g.loc?.balance ?? 0) - (g.exchanges ?? []).reduce((a, x) => a + E.exchangeTaxAtRisk(x), 0);
+    for (const h of own()) if (mine(h)) { const px = val(h), q = E.saleProceedsToSeller(g, P, now(h), px), in1031 = q.tax > 0 && !h.fundOwned && !h.fundShare; t += E.sellerCashAtClose(g, P, now(h), px) - (in1031 ? q.tax : 0); }
+    return Math.round(t);
+  };
+
   // ------------------------------------------------------------------ twenty years
   let broke = null;
   const asked = {};   // TRACE: what the to-do list still asked for after the bot's month
@@ -560,12 +568,12 @@ async function play(run) {
     const bm = g.booksMonthly?.at(-1);
     const lean = process.env.FULL ? own() : [];
     months.push({ m: g.month, cash: Math.round(g.cash), nw: Math.round(E.netWorth(g, P)), loc: Math.round(g.loc?.balance ?? 0), phase: g.econ.phase, idx: g.econ.baseRate ?? g.econ.rate, bm: process.env.FULL ? bm : undefined,
-      h: lean.map((h) => { const r = rec(h.bbl), b1 = built(r); return [h.bbl, r.class, Math.round(val(h)), b1 ? Math.round(E.ownedHoldingNoiYr(g, P, h)) : 0, b1 ? +occ(h).toFixed(2) : 0, Math.round(h.loan?.balance ?? 0), Math.round(h.loan?.monthlyPmt ?? 0), h.loan?.ratePct ?? 0, h.loan?.maturityM ?? 0, +(h.condIdx ?? 0).toFixed(2), Math.min(999, ...h.tenants.map((t) => t.endM - g.month)), g.developments[h.bbl] ? 1 : 0]; }) });
+      h: lean.map((h) => { const r = rec(h.bbl), b1 = built(r); return [h.bbl, r.class, Math.round(val(h)), b1 ? Math.round(E.ownedHoldingNoiYr(g, P, now(h))) : 0, b1 ? +occ(h).toFixed(2) : 0, Math.round(h.loan?.balance ?? 0), Math.round(h.loan?.monthlyPmt ?? 0), h.loan?.ratePct ?? 0, h.loan?.maturityM ?? 0, +(h.condIdx ?? 0).toFixed(2), Math.min(999, ...h.tenants.map((t) => t.endM - g.month)), g.developments[h.bbl] ? 1 : 0]; }) });
     if (m % 12 === 0 && run.strat === "idle") firmsYear(g.month - 12);
     if (m % 12 === 0 || broke) {
       const debt = own().reduce((a, h) => a + (h.loan?.balance ?? 0), 0) + (g.loc?.balance ?? 0) + Object.values(g.developments).reduce((a, d) => a + (d.loanDrawn ?? d.drawn ?? 0), 0);
       const vac = g.econ.cityVac, cs = g.econ.costIndex;
-      years.push({ y: m / 12, nw: broke ? 0 : Math.round(E.netWorth(g, P)), cash: Math.round(g.cash), debt: Math.round(debt), n: own().length, jobs: Object.keys(g.developments).length, value: Math.round(own().reduce((a, h) => a + val(h), 0)), phase: g.econ.phase, vac, cost: cs, cpi: g.econ.cpi ?? g.econ.priceLevel, ten: g.econ.indexRate, fund: inFund() ? 1 : 0, ga: Math.round(E.firmOverheadMonthly(g, P)), rep: E.reputationNow(g)?.band });
+      years.push({ y: m / 12, nw: broke ? 0 : Math.round(E.netWorth(g, P)), cash: Math.round(g.cash), debt: Math.round(debt), n: own().length, jobs: Object.keys(g.developments).length, value: Math.round(own().reduce((a, h) => a + val(h), 0)), phase: g.econ.phase, vac, cost: cs, cpi: g.econ.cpi ?? g.econ.priceLevel, ten: g.econ.indexRate, fund: inFund() ? 1 : 0, ga: Math.round(E.firmOverheadMonthly(g, P)), out: broke ? 0 : soldOut(), tax: Math.round(g.taxesPaid ?? 0), rep: E.reputationNow(g)?.band });
     }
     if (broke) break;
   }

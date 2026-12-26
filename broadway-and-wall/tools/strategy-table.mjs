@@ -14,20 +14,20 @@ const size = opt("size", "town"), start = Number(opt("start", 2.5)), base = opt(
 const runs = {};
 for (const f of readdirSync(dir).filter((x) => x.startsWith(`${size}-`) && x.endsWith(`-${start}.json.gz`))) { const r = JSON.parse(gunzipSync(readFileSync(join(dir, f)))); (runs[r.run.strat] ??= {})[r.run.econ] = r; }
 export const med = (v) => { const s = [...v].sort((a, b) => a - b), n = s.length; return n ? (s[(n - 1) >> 1] + s[n >> 1]) / 2 : NaN; };
-const M = (x) => (Math.abs(x) < 5e3 ? "$0" : `${x < 0 ? "-" : ""}$${(Math.abs(x) / 1e6).toFixed(Math.abs(x) >= 1e8 ? 0 : Math.abs(x) >= 1e7 ? 1 : 2)}M`), P = (x) => (Number.isFinite(x) ? `${(100 * x).toFixed(1)}%` : "lost all");
+const M = (x) => (Math.abs(x) < 5e3 ? "$0" : `${x < 0 ? "-" : ""}$${(Math.abs(x) / 1e6).toFixed(Math.abs(x) >= 1e8 ? 0 : Math.abs(x) >= 1e7 ? 1 : 2)}M`), P = (x) => (Number.isFinite(x) ? `${(100 * x).toFixed(1)}%` : "none");
 const at = (r, y) => (r.broke && r.broke.m <= y * 12 ? 0 : r.yearly.find((x) => x.y === y)?.nw ?? NaN);
 const cagr = (r, y = r.years) => { const e = at(r, y); return e > 0 ? (e / r.start) ** (1 / y) - 1 : -1; };
-const worst = (r) => { let w = Infinity, was = r.start; for (const x of r.yearly) { const now = r.broke && x === r.yearly.at(-1) ? 0 : x.nw; w = Math.min(w, was > 0 ? now / was - 1 : 0); was = now; } return w; };
+const worst = (r) => { let w = Infinity, was = r.start; for (const x of r.yearly) { const now = r.broke && x === r.yearly.at(-1) ? 0 : x.nw; w = Math.min(w, was > 0 ? Math.max(-1, now / was - 1) : 0); was = now; } return w; };
 /** How often random signs on the differences give an average this large. */
 export const luck = (d) => { const n = d.length, all = Math.abs(d.reduce((a, b) => a + b, 0)); let hit = 0; for (let i = 0; i < 2 ** n; i++) { let t = 0; for (let j = 0; j < n; j++) t += (i >> j) & 1 ? d[j] : -d[j]; if (Math.abs(t) >= all - 1e-9) hit++; } return hit / 2 ** n; };
 const lg = (x) => Math.log(Math.max(x, 0.02e6));
 
 console.log(`${size}, from ${M(start * 1e6)}`);
-console.log(`| Strategy | Year 5 | Year 10 | Year 20 | A year | Worst run | Best run | Worst year, middle | Worst year of all | Broke | Against ${base} | Won | Luck |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|`);
+console.log(`| Strategy | Year 5 | Year 10 | Year 20 | If sold up | A year | Worst run | Best run | Worst year, middle | Worst year of all | Broke | Against ${base} | Won | Luck |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|`);
 const rows = Object.entries(runs).map(([k, by]) => {
   const v = Object.values(by), Y = v[0].years, e = v.map((r) => at(r, Y));
   const pairs = Object.keys(by).filter((s) => runs[base]?.[s]).map((s) => [at(by[s], Y), at(runs[base][s], Y)]);
-  return { k, n: v.length, end: med(e), line: [k, M(med(v.map((r) => at(r, 5)))), M(med(v.map((r) => at(r, 10)))), M(med(e)), P(med(v.map((r) => cagr(r)))), M(Math.min(...e)), M(Math.max(...e)), P(med(v.map(worst))), P(Math.min(...v.map(worst))), `${v.filter((r) => r.broke).length} of ${v.length}`,
+  return { k, n: v.length, end: med(e), line: [k, M(med(v.map((r) => at(r, 5)))), M(med(v.map((r) => at(r, 10)))), M(med(e)), M(med(v.map((r) => (r.broke ? 0 : r.yearly.at(-1).out ?? NaN)))), P(med(v.map((r) => cagr(r)))), M(Math.min(...e)), M(Math.max(...e)), P(med(v.map(worst))), P(Math.min(...v.map(worst))), `${v.filter((r) => r.broke).length} of ${v.length}`,
     k === base ? "" : M(med(pairs.map(([a, b]) => a - b))), k === base ? "" : `${pairs.filter(([a, b]) => a > b).length} of ${pairs.length}`, k === base ? "" : `${(100 * luck(pairs.map(([a, b]) => lg(a) - lg(b)))).toFixed(1)}%`] };
 });
 for (const r of rows.sort((a, b) => b.end - a.end)) console.log(`| ${r.line.join(" | ")} |`);

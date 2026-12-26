@@ -13,6 +13,7 @@ import type { LoanTestAhead } from "@/shared/types/engine/debt";
 import { loanTestAhead } from "@/iface/gen/debt";
 import { fundableNow } from "@/iface/gen/credit";
 import { facilityCureNeed, facilityMetrics } from "@/iface/gen/facility";
+import { withReadStatus } from "@/iface/runtime";
 import { usd } from "@/ui/format";
 
 /** A paydown over this share of the cash that would pay it is worth saying. A display threshold (playtest I2). */
@@ -67,13 +68,19 @@ const tests = (l: Loan) => l.minDSCR > 0 || l.maxLTV > 0;
 const watched = (g: GameState): string[] => g.spectator ? [] :
   Object.entries(g.holdings).flatMap(([bbl, h]) => h.loan && h.loan.balance > 0 && tests(h.loan) && !g.workouts?.[bbl] ? [bbl] : []);
 
+/** Its lender sweeps the building already and the cash is not there: the next test changes nothing, so it is not said each quarter. */
+const swept = (g: GameState, bbl: string, t: LoanTest) => !!g.holdings[bbl]?.loan?.sweep && t.need > t.have;
+
 /** Every test ahead that takes cash on the state on screen, soonest first, the small ones too. A read not answered yet says nothing. */
 export function loanTests(g: GameState, parcels: ParcelTable): LoanTest[] {
   const out: LoanTest[] = [];
   for (const bbl of watched(g)) {
     const rec = parcels[bbl], r = rec ? loanTestAhead(rec, g, g.holdings[bbl], parcels) : null;
-    const t = r?.fails ? testAhead(bbl, r, Math.max(0, fundableNow(g, parcels, { bbl, allowLoc: false })), g.month) : null;
-    if (t) out.push(t);
+    if (!r?.fails) continue;
+    // (not answered yet it reads as no cash, and the row said "more than there is to pay it" beside $3.00M)
+    const { value: have, pending } = withReadStatus(() => fundableNow(g, parcels, { bbl, allowLoc: false }));
+    const t = pending ? null : testAhead(bbl, r, Math.max(0, have), g.month);
+    if (t && !swept(g, bbl, t)) out.push(t);
   }
   if (g.facility && !g.spectator) {
     const m = facilityMetrics(g, parcels);
@@ -86,7 +93,7 @@ export function loanTests(g: GameState, parcels: ParcelTable): LoanTest[] {
 /** The test and what it takes, in one line. `auto`: the firm pays by itself. */
 export function testLine(t: LoanTest, addr: string, auto = true): string {
   const what = `${addr}: ${monthLabel(t.testM)} ${t.kind} test`;
-  return !auto ? `${what} fails. Cash sweep starts` : t.need > t.have ? `${what} needs about ${usd(t.need)}, more than there is to pay it` : `${what} takes about ${usd(t.need)} of cash${t.rough ? ", rough estimate" : ""}`;
+  return !auto ? `${what} fails. Cash sweep starts` : t.need > t.have ? `${what} needs about ${usd(t.need)}, more than the cash to pay it` : `${what} takes about ${usd(t.need)} of cash${t.rough ? ", rough estimate" : ""}`;
 }
 export const ratioOf = (kind: "DSCR" | "LTV", x: number): string => kind === "DSCR" ? `${x.toFixed(2)}x` : `${(x * 100).toFixed(1)}%`;
 
@@ -123,7 +130,7 @@ export async function moneyStopsHeld(from: GameState, month: number, parcels: Pa
     const r = await ask("loanTestAhead", [bbl]) as LoanTestAhead | null;
     if (!r?.fails) return;
     const t = testAhead(bbl, r, Math.max(0, (await ask("fundableNow", [{ bbl, allowLoc: false }]) as number | null) ?? 0), month);
-    if (t) found.push(t);
+    if (t && !swept(from, bbl, t)) found.push(t);
   }));
   // (a facility swept or called since stops the year by itself: poolTestAhead reads it as the year began)
   const f = from.facility;

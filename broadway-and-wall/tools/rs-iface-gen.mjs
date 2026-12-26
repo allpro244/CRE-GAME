@@ -125,7 +125,6 @@ const HAND = {
   "space:blockKey": { args: ["json"] },
   // its parameter is `{ recovery?, net? }`, not Tenant; Rust's arm takes the tenant as its deed's bbl and its index
   // on the roll (queries.rs), which the switch finds by identity in the held state
-  "value:recoveryOf": { args: ["tenant"] },
   // ownPaper (the roll its owner discloses): Rust's arm does not take it (queries.rs: [bbl, price]), so a call that
   // passes one answers in TypeScript
   "value:inPlace": { args: ["rec", "state", "bbl", "json", "unsent"] },

@@ -211,7 +211,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
     ...marked.map(({ r, m }): FirmRow => {
       const dead = r.failedM !== undefined;
       return {
-        id: r.id, name: r.name, you: false, dead, capital: labelOf(game, r), kind: mindOf(game, r).capital,
+        id: r.id, name: r.name, you: false, dead, capital: dead ? statusOf(r, m) : labelOf(game, r), kind: mindOf(game, r).capital,
         bldgs: r.bbls.length, gav: dead ? null : m.aum, debt: dead ? null : r.debt, eq: dead ? null : rivalEquity(m, r),
         ltv: dead || m.aum <= 0 ? null : m.ltv, cash: dead ? null : r.cash, deals: deals.get(r.id) ?? 0,
         status: statusOf(r, m), from: r.spawnedFrom?.firmName ?? "",

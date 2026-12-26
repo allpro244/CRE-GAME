@@ -111,7 +111,7 @@ base.month = 24;
       lastCapitalCallM: g.month, lastCapitalCall: 750_000,
     },
   };
-  g.locOverMs = 1;
+  g.locOverMs = 1; g.loc = { ...g.loc, balance: 900_000 };   // (a line paid off in full is over nothing)
   g.cash = -25_000;
   g.insolventMs = 4;
   const a = E.attentionItems(g);

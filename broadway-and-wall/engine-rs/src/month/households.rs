@@ -2334,7 +2334,9 @@ fn match_jobs(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, D: &Dem
             ev.a = Some(WhyEventA::Firm); ev.aid = Some(number_to_string(code)); ev.name = Some(name);
             ev.n = Some(jm(&[("workers", ws), ("headsBefore", round(p)), ("heads", round(h))]));
             let id = with_reg(s, r, |s| {
-                let c = streetmonth::why_firm_loss(s, code).or_else(|| ind_of.and_then(|i| why_econ::why_industry(s, i)));
+                let c = streetmonth::why_firm_loss(s, code).or_else(|| ind_of.and_then(|i| why_econ::why_industry(s, i)))
+                    // (the first month: no industry has closed a month yet, and a layoff with no cause ended the reader's chain there)
+                    .or_else(|| Some(super::why::why_nation(s)));
                 why(s, ev, &[c])
             });
             ids.push((code, id));

@@ -148,3 +148,22 @@ fn what_moved_a_loan_since_the_price_was_agreed_is_said() {
     }
     assert!(n >= 5, "{n} loans looked at");
 }
+
+/// A bank whose loans are at the limit its capital sets lends on no building that month, and says it is the bank: it said "The
+/// building does not meet their lending terms" of all fifty for sale (seed 4242, months 5 to 7).
+#[cfg_attr(test, test)]
+fn a_bank_with_nothing_left_to_lend_does_not_blame_the_building() {
+    town();
+    look(|s| s.cash = JsNum(9e7));
+    let s0 = look(|s| s.clone());
+    let deeds: Vec<(String, f64)> = s0.listings.iter().map(|l| (l.bbl.clone(), l.ask.0)).collect();
+    let buy = |b: &String, px: f64| { let r = act("executePurchase", json!([b, px, "harbor", true, 1])); back(&s0); r };
+    let lent: Vec<&(String, f64)> = deeds.iter().filter(|(b, px)| f(&ask("buyQuote", json!([b, px, "harbor", 1])), "principal") > 0.0 && buy(b, *px).is_ok()).collect();
+    assert!(lent.len() >= 3, "First Harbor Bank lends on {} of {} for sale: too few to ask about", lent.len(), deeds.len());
+    for (b, px) in lent {
+        look(|s| s.lenders.as_mut().unwrap().iter_mut().find(|l| l.name == "First Harbor Bank").unwrap().capital = JsNum(1.0));
+        heldviews::new_hold(); actions::drop_copy();
+        let e = buy(b, *px).unwrap_err();
+        assert!(e.contains("First Harbor Bank is short of capital and has nothing left to lend.") && !e.contains("The building"), "{b}: {e}");
+    }
+}

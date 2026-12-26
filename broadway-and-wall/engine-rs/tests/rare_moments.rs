@@ -201,3 +201,35 @@ fn a_failed_construction_lender_is_said_and_the_next_asks_least_of_you() {
     });
     assert!(row("job-loan:").is_some_and(|x| x.label.contains("took over the construction loan")), "nobody says who lends now");
 }
+
+/// A firm that closes with a job half up: its receiver sells the lot, frame and all, and goes on until somebody buys. It was listed
+/// for six months with no receiver named, so nobody renewed it and it stood a month off the market (seed 1111, month 51).
+#[cfg_attr(test, test)]
+fn a_closed_firms_stalled_job_is_its_receivers_to_sell() {
+    town();
+    let jobs: Vec<(String, String, String)> = look(|s| s.cityJobs.iter().flatten().filter(|j| j.orphaned != Some(true)).filter_map(|j| {
+        let r = s.rivals.iter().find(|r| Some(&r.id) == j.firmId.as_ref() && r.failedM.is_none() && r.bbls.iter().any(|b| *b == j.bbl))?;
+        Some((j.bbl.clone(), r.id.clone(), r.name.clone()))
+    }).collect());
+    assert!(!jobs.is_empty(), "no firm is building in the saved town");
+    let s0 = look(|s| s.clone());
+    let (mut seen, mut bare) = (0, Vec::new());
+    for (lot, id, name) in jobs.iter().take(6) {
+        look(|s| {
+            *s = s0.clone();
+            s.listings.retain(|l| l.bbl != *lot);
+            let m = s.month;
+            s.cityJobs.as_mut().unwrap().iter_mut().filter(|j| j.firmId.as_ref() == Some(id)).for_each(|j| j.orphaned = Some(true));
+            let r = s.rivals.iter_mut().find(|r| r.id == *id).unwrap();
+            (r.failedM, r.bbls, r.cash) = (Some(m), vec![lot.clone()].into(), JsNum(0.0));
+        });
+        engine_rs::month::heldviews::new_hold(); actions::drop_copy();
+        month();
+        look(|s| if let Some(l) = s.listings.iter().find(|l| l.bbl == *lot) {
+            seen += 1;
+            if l.receiverFor.as_ref() != Some(name) || l.halfBuilt.is_none() { bare.push(format!("{lot}: receiver {:?}, frame {}", l.receiverFor, l.halfBuilt.is_some())); }
+        });
+    }
+    assert!(seen > 0, "none of {} came to the market", jobs.len());
+    assert!(bare.is_empty(), "for sale with nobody to renew it: {}", bare.join("; "));
+}

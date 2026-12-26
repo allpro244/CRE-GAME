@@ -1,5 +1,5 @@
 // THE TOWN WITH NOBODY PLAYING, ONE ROW A MONTH. The long market checks (rent-anchor, supply-answers, industrial-exit,
-// late-densify, vac-tape) ask different questions of the same centuries, and a century is most of an hour of one core,
+// late-densify, vac-tape, cycle-dev) ask different questions of the same centuries, and a century is most of an hour of one core,
 // so each is played once per engine build and read again by the next check. The book is keyed by the engine's own bytes,
 // the town and the seed: a changed engine or town plays anew.
 import {createHash} from "node:crypto";
@@ -19,7 +19,7 @@ let E,tables,build;
 
 const row=g=>{
   const e=g.econ, last=e.history?.[e.history.length-1];
-  return {m:g.month,jobs:e.jobs,cpi:e.cpi,wageIdx:e.wageIdx||1,costIdx:e.costIdx,industComp:e.industComp??1,
+  return {m:g.month,cycleDev:e.cycleDev,jobs:e.jobs,cpi:e.cpi,wageIdx:e.wageIdx||1,costIdx:e.costIdx,industComp:e.industComp??1,
     stock:each(k=>e.stock[k]),cityVac:each(k=>e.cityVac?.[k]??null),rentIdx:each(k=>e.rentIdx[k]),
     residenceVac:each(k=>E.residenceVac(e,k)),availability:each(k=>E.availability(e,k)),
     subletOffice:e.sublet?.office??0,structTightOffice:e.structTight?.office??0,pipelineOffice:e.pipeline?.office??0,

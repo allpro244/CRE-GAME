@@ -184,6 +184,8 @@ export interface DeedReturn {
     multiple: number;
     irr: number | null;
     years: number;
+    /** what this month alone has brought (or taken, under zero) so far, inside cashBack or equityIn */
+    monthNet: number;
 }
 export declare function returnsToDate(s: GameState, parcels: ParcelTable): DeedReturn[];
 /**

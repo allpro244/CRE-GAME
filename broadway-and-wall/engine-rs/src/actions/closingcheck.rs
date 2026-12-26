@@ -1,0 +1,46 @@
+//! WHAT THE BUTTON WILL DO, ASKED BEFORE IT IS PRESSED. `closingCheck(action, args)` runs the action itself on a copy of the
+//! state and says why it would be refused, or the loan it signs: one body for what the page promises and what the closing
+//! does, so the two cannot differ. `loanSinceAgreed(bbl, product)` says what has moved a lender's loan since a price was agreed.
+use serde_json::{json, Value};
+use crate::state::types::GameState;
+use super::{jn, text, Outcome};
+
+/// The closings a page may ask about; no other action runs from a read.
+const CLOSINGS: [&str; 9] = ["executePurchase", "closeDeal", "buyOffMarket", "refinance", "placeMezz", "startDevelopment", "startAdaptiveReuse", "openFacility", "acceptPrivateBorrowQuote"];
+
+fn check(s: &GameState, name: &str, args: &str) -> Value {
+    let mut c = s.clone();
+    let mut bbl = String::new();
+    crate::month::credit::loc_memo_clear();
+    let out = super::with_raw_args(args, |a| { bbl = text(a, 0); super::RUNS.iter().find_map(|run| run(name, &mut c, a)) });
+    crate::month::credit::loc_memo_clear();
+    let Some(o) = out else { return json!({ "err": null }) };
+    // (a refusal the action answers in words, an owner who holds out, is no fault of the loan's)
+    if let Some(e) = o.err { return json!({ "err": e }); }
+    let loan = c.holdings.get(&bbl).and_then(|h| if name == "placeMezz" { h.mezz.as_ref().and_then(|m| m.val()) } else { h.loan.val() });
+    let old = s.holdings.get(&bbl).and_then(|h| h.loan.val());
+    let mut v = json!({ "err": null });
+    if let Some(l) = loan.filter(|l| name == "placeMezz" || old != Some(*l)) {
+        v["principal"] = jn(l.principal.0);
+        v["ratePct"] = jn(l.ratePct.0);
+        if let Some(pr) = crate::month::quote::product_by_id(&l.product) { v["allInPct"] = jn(crate::month::buy::all_in_cost_pct(s, &pr, l.ratePct.0)); }
+    }
+    v
+}
+
+pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
+    let ret = |v: Value| Some(Outcome { ret: Some(v), ..Default::default() });
+    match name {
+        "closingCheck" => {
+            let (what, args) = (text(a, 0), text(a, 1));
+            if !CLOSINGS.contains(&what.as_str()) { return ret(json!({ "err": null })); }
+            ret(check(s, &what, &args))
+        }
+        "loanSinceAgreed" => {
+            let (bbl, product) = (text(a, 0), text(a, 1));
+            let said = crate::month::lots::with_parcels(|p| super::on_copy(s, |c| crate::month::buy::loan_since_agreed(c, p, &bbl, &product)));
+            ret(said.map_or(Value::Null, Value::String))
+        }
+        _ => None,
+    }
+}

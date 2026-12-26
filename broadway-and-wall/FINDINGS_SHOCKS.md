@@ -12,7 +12,7 @@ Findings only, nothing in the engine was changed. Measured on commit `b2f7e2c`, 
 |---|---|---|---|---|---|
 | 1 | A recession raises unemployment and little else. Prices, sales, new loans, late loans and bankruptcies do not answer | **No reaction** | `hit 6 demand-recession`: unemployment +3.5 points in yr 2, flats' values -0.6%, late loans +0.1 points | Unemployment +3.1 points in yr 2 (10 of 10). None of that list is outside chance in yrs 1 to 3. What does answer: flats' rent -3.8% in yr 3, shops 1.3 points emptier, fewer sheds started. Great City the same, except shops' values, -4.8% in yr 2 | #2041, in part: see below |
 | 2 | Forced sales fall when loans dry up or rates jump, while the owners in trouble pile up on the market unsold | **Wrong way** | `hit 10 capital-credit-crunch`: 17 fewer forced sales in yr 1, distressed listings +31, +62, +88% | Forced sales in the first 3 years: 245 in a crunch, 196 with rates up, 326 left alone. Great City yr 1: 27 and 15 fewer a city | #2053 |
-| 3 | Sales hardly fall in a credit crunch, and fall too little when rates jump | **Too weak** | `hit 10 capital-credit-crunch`: sales -20, +26, -3% in yrs 1, 2, 3, with new loans down 35 to 53% | Crunch -3, -10, +3% (chance). Rates up -20, -25%. Real: -51% in 2023, -72% by value in 2008 | Rates: #2041. Credit: still open, see below |
+| 3 | Sales hardly fall in a credit crunch, and fall too little when rates jump | **Too weak** | `hit 10 capital-credit-crunch`: sales -20, +26, -3% in yrs 1, 2, 3, with new loans down 35 to 53% | Crunch -3, -10, +3% (chance). Rates up -20, -25%. Real: -51% in 2023, -72% by value in 2008 | Rates: #2041, #2088. Credit: still open, see below |
 | 4 | When many people arrive, almost no flats are built for them | **Too weak** | `hit 2 demand-arrivals-30`: people +27% in yr 3, flats +0.2% after ten years | People +28% in yr 3, flats +0.7% after ten years. Great City +30% and +1.0% | #2047, in part |
 | 5 | Rates held low: buyers' yields keep falling after the ten-year rate has turned and gone far above, so prices run away | **Wrong way** | `hit 1 capital-rates-down300`: in yrs 8 to 10 the ten-year is 13.4 points higher, the office cap rate 8.8 lower | Yrs 8 to 10: ten-year +4.9 points, cap rates -3.8 to -6.2 (10 of 10), land 18 times. Great City +9.0, -2.3 to -4.0, land 10 times | #2060, in part |
 | 6 | Apartment rents do not follow inflation | **No reaction** | `hit 1 capital-rates-down300`: prices +116%, flats' rent -10% in yrs 8 to 10 | Prices +58%, flats' rent +6%, offices, shops and sheds +40 to +53%. Great City +82% and +13% | #2047 |
@@ -100,6 +100,43 @@ Both were run again on main with #2067 in it (`0d8fa5e`). Fault 9 had got worse:
 **What moved in a town with no event** (twenty small towns over ten years): unemployment 6.1 to 5.9% (down in 14), more money lent (+4.5%, up in 17), late loans up in 15 of the 20 but hardly on average (0.24 to 0.25%). Inside chance: buildings sold +9% (up in 14), jobs +0.2%, people +0.4%, bankruptcies 11.4 to 10.2 a town, building +15% (up in 13), forced sales +0.2%, prices paid -0.3%. In a credit crunch 0.4 banks a town fail in yrs 2 and 3, was 0.1: could be chance.
 
 **Sources read:** [Reifschneider, Tetlow and Williams](https://www.federalreserve.gov/pubs/bulletin/1999/0199lead.pdf), [Gruber, McCallum and Vigfusson](https://www.federalreserve.gov/econresdata/notes/ifdp-notes/2016/the-dollar-in-the-us-international-transactions-model-20160208.html), [Bassett, Chosak, Driscoll and Zakrajsek](https://www.federalreserve.gov/pubs/feds/2012/201224/201224pap.pdf).
+
+## Sales and loans in bad years: what changed and what did not (faults 1b, 2b and 3b)
+
+Run again on main with the jobs fix in it (`c24c99b77`). Buildings sold, ten small towns against the same towns left alone, yrs 1 and 2:
+
+| Event | Before | After | Real |
+|---|---|---|---|
+| Rates up 3 points for two years | -19, -43% | -33, -51% (10 of 10) | -51% in 2023 |
+| A crunch and a recession at once | +3, +5% | -9, -22% (7 of 10: could be chance) | -72% by value in 2008 |
+| A credit crunch | +7, 0% | +1, -21% (7 of 10 in yr 2: could be chance) | |
+| A recession | -2, +5% | -14 (8 of 10), -21% (6 of 10) | |
+| New loans in a recession | -4, -4% | -5, -6% (9 of 10 in yr 2) | |
+| Late loans and bankruptcies in a recession | None outside chance | None outside chance | |
+| Forced sales a year in a crunch, against the town left alone | +3.2, +0.2, +4.6 in yrs 1 to 3 | +2.8, -0.7, +2.4 | Rise |
+
+The same rules were measured on two earlier bases (`0d8fa5e` with the jobs fix). There a crunch took 2, 7 and 17% off sales in yrs 1 to 3, and a crunch with a recession 12 and 12%.
+
+**Great City, three maps, yrs 1 and 2:** rates up take 33 and 59% off sales, was 29 and 31%. A recession takes 24 and 19%, was 29% and then 9% more, and 10 and 13% off new loans, was 9 and 2% (3 of 3 each). A crunch takes 12% off sales in its first year (3 of 3) and nothing after, was 5% (2 of 3).
+
+**Why sales did not fall** (eight towns followed deal by deal through a crunch, 1,439 sales and 1,488 without and with it). Buyers with cash bought as many buildings as ever, whoever was selling. Owners who chose to sell went on selling, at whatever price buyers had come down to, and private owners whose loans were coming due sold three times as often.
+
+**Two causes, now changed:**
+
+- **Owners took today's price the month it changed.** They now go by the market of the past year, with the inflation they expect on top, up as well as down (`owners_late`). In New York and Phoenix what buyers would pay fell a year before what owners would take (Van Dijk, Geltner and Van de Minne, DNB working paper 583). Early in 2009 buyers' prices were 28% down on the year, and owners' rose 1% in the quarter (MIT, May 2009). With it a crunch takes the sales firms choose to make from 740 to 443 in eight towns.
+- **Owners never counted on their own lender.** A loan that comes due where no new lender will lend enough is extended on the day, if the building covers its interest. A year ahead the owner did not know it, and sold (`counts_on_time`).
+
+**Still wrong, and why:**
+
+- **A credit crunch alone still hardly stops sales** (3b). Only 32% of the price of a building is borrowed in a normal year here, so buyers lose little when lenders shut. It takes 5 to 10% off prices, and a gap that small stops few sales. Waiting for lower prices would not stop buyers either: a building earns more than cash does, so it pays to wait only for a fall of over 3% or so.
+- **Late loans and bankruptcies do not answer a recession** (1b). Owners hardly earn less: rents fall 4% at most and 1 point more stands empty, while the policy rate falls 3.7 points and their floating loans with it. The jobs are back in the third year. More late loans have to come from tenants who shrink and fail, not from the loans.
+- **Foreclosed lots still pile up while rates are high** (2b). Two cures were built and neither moved it, so neither is in. (1) Whoever buys lots to wait expects building to pay again, as those who buy buildings do. It put the lots' worth up, and nobody bought. (2) A builder with no scheme that pays holds a lot beside one of its own. With rates held high the lots pile up as before. They already ask $1,000 to $20,000. Builders have $20M and more in hand and buy land only to build now, and the one land fund in a town has about $50,000. In life those lots go to house builders and to buyers of land from outside, and a town here has neither.
+
+**What moved in a town with no event** (twenty small towns over ten years): money lent +4.6% (up in 15). Inside chance: buildings sold +5%, prices paid +1%, forced sales +2%, late loans 0.39 to 0.32%, bankruptcies 8.5 to 9.0 a town, unemployment, jobs, people and building. Firms' late loans 0.25 to 0.24% and buildings started 7.9 to 8.0 a year (ten of the towns).
+
+In Great City left alone for five years bankruptcies went from 21 to 26 a town (up in 3 of 3), forced sales +27% (2 of 3) and building under way -23% (down in 3), with buildings started 33 to 35 a year. None of it shows in the twenty small towns, and three maps cannot say.
+
+**Sources read:** [Van Dijk, Geltner and Van de Minne](https://www.dnb.nl/media/mfdcuyr2/working-paper-no-583_tcm47-371999.pdf), MIT Center for Real Estate in [May](https://news.mit.edu/2009/tbi-0512.html) and [August 2009](https://news.mit.edu/2009/tbi-0803.html), the bank regulators on [workouts, October 2009](https://www.federalreserve.gov/newsevents/pressreleases/bcreg20091030a.htm).
 
 ## Newcomers and flats: what was wrong and what changed (faults 4, 6, 7, 10 and 14)
 

@@ -53,7 +53,14 @@ pub fn maturity_window(s: &mut GameState, town: &Town, i: usize, own: &mut Vec<S
             firmbills::gap_of(s, lp, recs, r, &rooms, near[k].0, ltv_max)
         }));
         for ((x, hard), gap) in near.into_iter().zip(gaps) {
-            if let Some(gap) = gap.filter(|g| *g > 0.0) { dues.push(Due { bbl: x.bbl.clone(), hard_m: hard, gap }); }
+            // (what no new lender covers, its own gives it time for: workout.rs)
+            let time = |gap: f64| {
+                let desk = workout::desk_for(s, r, &x.bbl);
+                let rel = r.lenderRel.as_ref().and_then(|f| f.get(&desk)).map_or(20.0, |v| v.0);
+                let noi = town.rec(s, &x.bbl).map_or(0.0, |rec| town.read(s, |lp, _, _| mark::mark_asset(s, lp, r, &rec, true).noi));
+                x.arrearsMs.is_none_or(|a| a.0 == 0.0) && gap > 0.0 && workout::counts_on_time(s, &desk, rel, noi, x.balance.0, x.ratePct.0, x.extensions, r.cash.0)
+            };
+            if let Some(gap) = gap.filter(|g| *g > 0.0 && !time(*g)) { dues.push(Due { bbl: x.bbl.clone(), hard_m: hard, gap }); }
         }
     }
     if dues.is_empty() { return; }

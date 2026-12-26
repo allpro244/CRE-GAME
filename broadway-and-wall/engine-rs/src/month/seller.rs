@@ -171,6 +171,9 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
         SaleWhy::Forced => return Terms { reserve: rnd(clear), ask: rnd(max(clear, read)), in_use, read },
         SaleWhy::Voluntary => {}
     }
+    // (a firm that need not sell goes by last year's market, for what it keeps and for what it asks)
+    let late = if built(rec) { dealview::owners_late(&s.econ, rec.class.as_str()) } else { 1.0 };
+    let (in_use, read) = (in_use * late, read * late);
     let mut carry_cost = 0.0;
     if let (Some(row), Some(v)) = (row, &view) {
         if row.balance.0 > 0.0 {

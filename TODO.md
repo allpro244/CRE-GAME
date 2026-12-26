@@ -114,11 +114,11 @@ Engine needs, found from the screens:
 ## How the town reacts to big events (2026-12-25, FINDINGS_SHOCKS.md, measured on `b2f7e2c`)
 Each has the command that shows it in the file. Run it again before fixing: #2020 and #2024 landed since.
 - [x] 1. A recession takes 4 to 12% off prices in its second year and 10% off sales in its first (#2041). Buyers read bonds and jobs.
-- [ ] 1b. A recession still hardly moves new loans, late loans or bankruptcies.
+- [ ] 1b. Late loans and bankruptcies do not answer a recession: rents fall 4% at most while the policy rate falls 3.7 points, so owners hardly earn less. It has to come from tenants who shrink and fail. Sales now fall 14% and new loans 5 to 6% (#2088).
 - [x] 2. Forced sales rise in a credit crunch: 14 and 19 a year in its third and fourth, 9 and 8 in the town left alone (#2053). Lenders come down to what a buyer will pay.
-- [ ] 2b. Foreclosed bare lots still pile up while rates are high: no builder wants them at any price.
+- [ ] 2b. Foreclosed bare lots still pile up while rates are high. They ask $1,000 to $20,000 already, and nobody in a town buys land to hold: no house builders, no buyers from outside. Two cures that did not move it are in FINDINGS_SHOCKS.md.
 - [x] 3. Sales fall 29 to 38% when rates jump 3 points (#2041).
-- [ ] 3b. In a credit crunch sales fall 16% for a year and come back, also with a recession on top (real: -72% by value in 2008). Buyers who need no loan carry on. Four fixes that did not move it are in FINDINGS_SHOCKS.md.
+- [ ] 3b. A credit crunch alone still hardly stops sales (+1, -21% in its first two years, could be chance). With a recession on top -9 and -22%, with rates up -33 and -51% (real 2023: -51%). Owners now go by last year's market (#2088). Only 32% of a price is borrowed here, so buyers lose little when lenders shut.
 - [x] 4. People find homes: 18% more households get 12% more homes of their own in ten years, was 7% for 12% more (#2047). They are owned or across the water.
 - [ ] 4b. Flats in town do not grow with the people (+0.6% in ten years). Builders hold lots whose flats pay and lack the money in nine reviews of ten. Two trials that failed are in FINDINGS_SHOCKS.md.
 - [x] 5. Rates held low: yields stop falling at 3 to 4% and flats' and sheds' turn up with the ten-year (#2060). Land still goes up 31 times, was 45.

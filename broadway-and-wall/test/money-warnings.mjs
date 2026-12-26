@@ -42,6 +42,8 @@ const rich = M.testAhead("b", read(475_000), 20e6), poor = M.testAhead("b", read
 assert.equal(M.worthSaying(rich), false); assert.equal(M.worthSaying(poor), true);
 Object.assign(w, { loanTestAhead: () => read(475_000), fundableNow: () => 20e6, facilityMetrics: () => null, facilityCureNeed: () => 0 });
 assert.equal(M.loanTests({ month: 4, holdings: { b: { bbl: "b", loan: loan() } } }, { b: {} })[0].need, 475_000, "the sum has it");
+// a loan due in month 10 is repaid or renewed before a test in month 14: $615K was said to be at stake on one due ten months earlier
+assert.deepEqual(M.loanTests({ month: 4, holdings: { b: { bbl: "b", loan: { ...loan(), maturityM: 10 } } } }, { b: {} }), [], "a test after the loan is due is never made");
 
 // what stops a year: first seen, the month before the test, and a contract's last month; never the same thing twice
 const addr = () => "1 Anchor Ln";

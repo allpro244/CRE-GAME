@@ -830,7 +830,7 @@ export function Bench({ f, game, parcels, mode, lever, setLever, setLens, onBenc
           const g = gapOf(u);
           const others = u !== "multifamily" && atMarketAsk(h, u);
           return <span key={u}>{psf2(askOf(u))}/sf{uses.length > 1 ? ` ${useName(u).toLowerCase()}` : u === "multifamily" ? " at turnover" : ""}
-            {g !== null && g > 0.03 && others && <>, market {psf2(askOf(u) * (1 - currentPackage(game.econ, h, u)) / (1 + g))}</>}
+            {g !== null && g > 0.03 && others && <>, {psf2(askOf(u) * (1 - currentPackage(game.econ, h, u)))} net effective, market {psf2(askOf(u) * (1 - currentPackage(game.econ, h, u)) / (1 + g))}</>}
             {g !== null && Math.abs(g) >= 0.03 && !(g > 0 && others) && <>, <b className={Math.abs(g) > ASK_GAP_BAD ? "pf-bad" : Math.abs(g) > ASK_GAP_WARN ? "pf-warn" : ""}>{askGapWord(g)}</b></>}</span>;
         }).reduce<ReactNode[]>((a, x, i) => (i ? [...a, ", ", x] : [x]), []),
         tone: worst && worst.gap > 0 && atMarketAsk(h, worst.use) ? undefined : worst && Math.abs(worst.gap) > ASK_GAP_BAD ? "bad" : worst && Math.abs(worst.gap) > ASK_GAP_WARN ? "warn" : undefined,

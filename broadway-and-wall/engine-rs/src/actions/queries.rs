@@ -396,6 +396,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // sim.ts (s, parcels): on a copy of the state (the mark it may take)
         // (price)
         "gaAddedYr" => ans(n(crate::month::firmbills::ga_added_yr(num(args, 0)))),
+        "jobStaffYr" => ans(n(crate::month::monthclose::job_staff_yr(s))),
         "gaSavedYr" => ans(n(lots::with_parcels(|p| crate::month::monthclose::ga_saved_yr(s, p, &b)))),
         "firmOverheadMonthly" => ans(n(lots::with_parcels(|p| super::on_copy(s, |c| crate::month::monthclose::firm_overhead_monthly(c, p))))),
         // types.ts (v?)

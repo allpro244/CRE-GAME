@@ -142,9 +142,7 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
     <div className={"page-section" + old} style={{ marginTop: 14 }} title={late}>
       <div className="page-section-head">Building sites</div>
       <div className="hint">
-        {listed.length === 0 ? late ? "Loading" : "No vacant lots for sale."
-          : `${listed.length} vacant lot${listed.length === 1 ? "" : "s"} for sale, ${works.length} pencil${works.length === 1 ? "s" : ""} at asking.`}
-        {vacant > 0 && ` Citywide, ${pencilAtMarket} of ${vacant} pencil at market value${pencilTalks > 0 ? `, ${pencilTalks} in talks` : ""}.`}
+        {vacant > 0 ? `${pencilAtMarket || "None"} of the city's ${vacant} vacant lots ${pencilAtMarket === 1 ? "is" : "are"} worth building on at market value${pencilTalks > 0 ? `, ${pencilTalks} in talks` : ""}.` : late ? "Loading" : "No vacant lots."}
       </div>
 
       <div className="page-section" style={{ marginTop: 6 }}>For sale</div>
@@ -152,13 +150,13 @@ export function SiteFinder({ allLots }: { allLots: () => void }) {
       {more(allListed, setAllListed, works.length)}
       {rest > 0 && (
         <div className="hint" style={{ marginTop: 6 }}>
-          {rest} {works.length ? "more " : ""}for sale, {rest === 1 ? "does not pencil" : "none pencil"} at asking.{" "}
+          {rest} {works.length ? "more " : ""}for sale, {rest === 1 ? "not" : "none"} worth building on at asking.{" "}
           <button type="button" className="news-link" onClick={allLots}>All lots for sale</button>
         </div>
       )}
 
       <div className="page-section" style={{ marginTop: 10 }}>Off market</div>
-      <div className="hint">Lots that pencil at market value. Owners usually want more.</div>
+      <div className="hint">Worth building on at market value. Owners usually want more.</div>
       {offMarket.length === 0
         ? <div className="dim">{late ? "Loading" : "None"}</div>
         : (

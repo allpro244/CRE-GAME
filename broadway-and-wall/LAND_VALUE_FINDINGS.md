@@ -281,3 +281,13 @@ Age hardly matters: 0.95 under 10 years, 0.91 over 60.
 
 **What it did not do.** Low bids on old buildings worth their site: 1.4 to 1.0 in every 1,000 buildings bid under half (16% luck). The most a lender's tests allow passes the best bid in 3.7% and 4.5% of readings (11% luck). Both rest on how little cash builders have.
 
+**Bad years still hurt.** Ten small towns, the four years after the event, on main at #2067 (`tools/shocks.mjs`). Forced sales of buildings, their middle price against the appraisal, and a foot:
+
+| | Before: sales | Of appraisal | A foot | After: sales | Of appraisal | A foot |
+|---|---|---|---|---|---|---|
+| Nothing happens | 239 | 0.86 | $107 | 160 | 0.84 | $142 |
+| Lenders cut lending in half | 384 | 0.73 | $77 | 278 | 0.82 | $112 |
+| Rates up 3 points | 425 | 0.74 | $57 | 301 | 0.78 | $59 |
+
+A crunch brings 74% more forced sales than a quiet town has (61% more before) and a rate rise 88% (78%). The discount in a crunch is shallower than it was: 18% under the appraisal, from 27%.
+

@@ -216,6 +216,7 @@ pub fn spec_of_grades(g: &crate::state::types::BuildGrades) -> f64 {
 fn resolve_base(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
     let mut r = resolve_standing(s, rec);
     r.landKept = s.landKept.as_ref().and_then(|k| k.get(&rec.bbl)).copied();
+    r.siteKept = s.siteKept.as_ref().and_then(|k| k.get(&rec.bbl)).copied();
     r
 }
 fn resolve_standing(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {

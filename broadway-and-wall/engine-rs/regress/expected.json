@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b6495612c6c0dbf6",
+  "fnv": "a8aed423a69d62c6",
   "month": 1,
   "cash": 2505701,
-  "why": "#2060: buyers count on new building to hold rents, and only on inflation that will last"
+  "why": "#2068: the site under a building keeps its price and moves half way to new evidence in a year"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "1294349eb10987a0",
+  "fnv": "73b307873d7eebb7",
   "month": 13,
   "cash": 1856760.0235704125,
-  "why": "#2060: buyers count on new building to hold rents, and only on inflation that will last"
+  "why": "#2068: the site under a building keeps its price and moves half way to new evidence in a year"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "d721103f0db726e9",
+  "fnv": "4712b006923196e9",
   "month": 61,
   "cash": 1978057.7865096012,
-  "why": "#2060: buyers count on new building to hold rents, and only on inflation that will last"
+  "why": "#2068: the site under a building keeps its price and moves half way to new evidence in a year"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "d8fbbdc36af4349c",
+  "fnv": "739a4e5adf6a3e2c",
   "month": 121,
   "cash": 988516.050916745,
-  "why": "#2060: buyers count on new building to hold rents, and only on inflation that will last"
+  "why": "#2068: the site under a building keeps its price and moves half way to new evidence in a year"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "a685f5f2527ffe51",
+  "fnv": "e562dc00a9dd6c12",
   "month": 240,
   "cash": 137928.30517757565,
-  "why": "#2060: buyers count on new building to hold rents, and only on inflation that will last"
+  "why": "#2068: the site under a building keeps its price and moves half way to new evidence in a year"
  }
 }

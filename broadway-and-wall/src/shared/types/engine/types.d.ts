@@ -5156,6 +5156,8 @@ export interface GameState {
     lastTradeM?: Record<string, number>;
     /** What a foot of each lot has been priced at over the past year, in opening dollars, and the lot size it was struck on (apprmonth.rs tick_land_kept). */
     landKept?: Record<string, [number, number]>;
+    /** What a builder would pay a foot for the site under each building, kept as landKept is. */
+    siteKept?: Record<string, [number, number]>;
     /** The town's built floor area when the street's firm ceiling was first read (rivals.ts firmCeiling). */
     firmStock0?: number;
     /** The street's dry-powder ratio at each month's close since the game began (rivals.ts recordDryPowder); marketAppetite reads the latest over its median. */
@@ -6419,6 +6421,8 @@ export interface NegOffer {
     };
 }
 export interface Negotiation {
+    /** the month the seller, with another offer in hand, asked you for your best */
+    calledM?: number;
     /** `${bbl}|${partyKey(buyer)}`: one live talk per buyer per deed */
     id: string;
     bbl: string;

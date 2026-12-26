@@ -244,7 +244,7 @@ fn seize_one(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, sna
         }
         None => comps::record_comp(s, &rec, gross, "the deal's investors", &firm, true, Some(cond), false, None),
     }
-    super::playerexit::mark_sponsor(s, if you_pay > 0.0 { SponsorEventKind::Deficiency } else { SponsorEventKind::Seized }, &rec.address, if you_pay > 0.0 { you_pay } else { shortfall });
+    super::playerexit::mark_sponsor(s, if you_pay >= 1.0 { SponsorEventKind::Deficiency } else { SponsorEventKind::Seized }, &rec.address, if you_pay >= 1.0 { you_pay } else { shortfall });
     s.lois.retain(|l| l.bbl != pick);
     super::playerexit::note_taken(s, &pick, "creditors", cash0);
     credit::cover_cash_shortfall(s, dv, p, snap);

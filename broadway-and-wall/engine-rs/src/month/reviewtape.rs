@@ -484,7 +484,7 @@ fn firm_on_listing(s: &GameState, rm: &Room, bk: usize, rho_f: f64, h: f64, riva
             openedM: JsNum(t), t0: JsNum(t), T: JsNum(rm.t_end),
             clock: match li.clock { Some(c) => NegotiationClock::from_js(c.as_str()).unwrap(), None => NegotiationClock::Listing },
             A0: ask, offers: Vec::new(), state: Open, why: None, psa: None,
-            r#priv: Some(NegotiationPriv { F: JsNum(rm.f), L: JsNum(rm.f), G: JsNum(rm.f), W: None, Tb: None, rho: None, b0: Some(JsNum(b.bid)) }), exit: None,
+            r#priv: Some(NegotiationPriv { F: JsNum(rm.f), L: JsNum(rm.f), G: JsNum(rm.f), W: None, Tb: None, rho: None, b0: Some(JsNum(b.bid)) }), exit: None, calledM: None,
         },
     };
     let in_place_of = had.is_some() && on.is_none();
@@ -538,7 +538,8 @@ fn call_for_best(s: &GameState, rm: &Room) -> Vec<(String, usize, f64)> {
 }
 
 /// firmDeals.ts TapeAnswer: the seller's moves, whether its listing is over, and the talks (bid id = talk id).
-struct Answer { moves: Vec<N::Move>, expired: bool, talks: Vec<String> }
+/// `calls`: it has a firm's offer it would take, and asks you for your best before it does.
+struct Answer { moves: Vec<N::Move>, expired: bool, talks: Vec<String>, calls: bool }
 
 /// What the answers read and write as the deals settle.
 struct Ctx<'a> { s: &'a mut GameState, p: &'a P, rooms: &'a Rooms<'a>, talks: DeedTalks, answers: HashMap<String, Answer>, signed: HashSet<String>, caps: HashMap<String, (f64, f64)> }
@@ -605,8 +606,16 @@ fn weigh(s: &GameState, rm: &Room, out: &HashSet<String>, talks: Vec<String>, yo
         N::StandingBid { id: x.0.clone(), price: x.1, p_fail: Some(x.2), deposit: Some(round(x.1 * T::PSA_DEPOSIT_PCT)),
             counter: Some(min(said.unwrap_or(f64::INFINITY), N::tick_up(max(ask, li_w)))), line: Some((max(n.A0.0, li_w), n.t0.0)), ..Default::default() }
     }).collect();
-    let (moves, expired) = N::seller_answer(&N::SellerBook { a0: ask, t0: li.listedM.0, t_end: rm.t_end, f: rm.f, rho: TT::comes_down_to(li, rm.building), wait: TT::holds_out_for(li, rm.building, t) }, t, &bids);
-    (Answer { moves, expired, talks: raw.into_iter().map(|x| x.0).collect() }, ls)
+    let (mut moves, expired) = N::seller_answer(&N::SellerBook { a0: ask, t0: li.listedM.0, t_end: rm.t_end, f: rm.f, rho: TT::comes_down_to(li, rm.building), wait: TT::holds_out_for(li, rm.building, t) }, t, &bids);
+    // THE LAST WORD BEFORE IT SELLS FOR LESS THAN IT ASKED YOU. A broker with more than one buyer tells each of them there
+    // is another and asks for its best (the National Association of Realtors' "A Buyers' and Sellers' Guide to Multiple Offer
+    // Negotiations"; its Code of Ethics, Standard of Practice 1-15, on saying that other offers exist). Firms had it
+    // (call_for_best); you did not: the seller named you a price and took less from somebody else as the month turned. It
+    // asks once, never in its last month, and not where a firm pays what it asked of you.
+    let calls = yours.is_some() && t < rm.t_end && neg(s, &player_neg_id(bbl)).is_some_and(|y| y.calledM.is_none() && standing(y, by_seller())
+        .is_some_and(|said| moves.iter().any(|m| m.kind == "accept" && m.id != y.id && m.price < said.price.0)));
+    if calls { moves.retain(|m| m.kind != "accept"); }
+    (Answer { moves, expired, talks: raw.into_iter().map(|x| x.0).collect(), calls }, ls)
 }
 /// seller_review's write: the seller's floor, walk-away price and target, on each firm's talk.
 fn tell_floors(s: &mut GameState, rm: &Room, a: &Answer, floors: &[f64]) {
@@ -890,9 +899,14 @@ fn answer_tape(s: &mut GameState, p: &P, rooms: &Rooms, mut drop: HashSet<String
             };
             let text = format!("{} came back at {}{}.", super::talks::cap(&name), TT::money(m.price), if m.fin { ", final" } else { "" })
                 + &if top_n > 0 { format!(" {top_n} firm{} in talks with offers standing.", if top_n == 1 { "" } else { "s" }) } else { String::new() };
+            let text = if a.calls { format!("{} has another offer and asks for your best this month.", super::talks::cap(&name)) } else { text };
+            if a.calls { neg_mut(s, &m.id).unwrap().calledM = Some(JsNum(t)); }
             let n = neg(s, &m.id).unwrap().clone();
             super::talks::mirror_talk(s, &n, kind, &name, Some(&text));
+            if a.calls { TT::news(s, "warn", format!("Best offers · {} · {} has another offer and asks for your best. It sells to the best one at the end of {}.", rm.rec.address, super::talks::cap(&name), super::econ::month_label(t))); }
         }
+        // (an offer it holds in its hand is no failed round)
+        if a.calls { continue; }
         if t - s.listings[rm.li].listedM.0 < T::PREMARKET_M { continue; }
         // (the moves above write a talk's seller side, never a firm's standing offer: the rounds stand as they were read)
         let read = failed.take();

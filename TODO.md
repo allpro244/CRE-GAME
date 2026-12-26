@@ -23,12 +23,13 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] Not played since the changes of 25 December: the Windows app.
 ## Twenty years on the page, twice (2026-12-25, FINDINGS_TWENTY_YEARS.md)
 - [x] The page's faults, and a crash of Godot when a late Great City save was loaded (`world.gd` `_dyn_props_refresh`).
-- [ ] A signed sale is lost when the month offers were due comes round: `tick_sales` runs the call for offers on a listing under contract.
-- [ ] A fund that ends on schedule is recorded as a default of $0 (`settle_fund`, `owes > 0.0` on a fraction of a cent).
-- [ ] `locOverMs` is not cleared when the credit line is paid off, so auto-lease treats the firm as in trouble (`autolease.rs`). The false warning is gone.
-- [ ] Auto-lease lets the only tenant of a building under 10,000 sf go without asking.
+- [x] A signed sale is lost when the month offers were due comes round: `tick_sales` runs the call for offers on a listing under contract.
+- [x] A fund that ends on schedule is recorded as a default of $0 (`settle_fund`, `owes > 0.0` on a fraction of a cent).
+- [x] `locOverMs` is not cleared when the credit line is paid off, so auto-lease treats the firm as in trouble (`autolease.rs`). The false warning is gone.
+- [x] Auto-lease lets the only tenant of a building under 10,000 sf go without asking.
+- [x] A seller countered you and sold to somebody else for less the same month. It asks for your best first (`weigh`, `reviewtape.rs`). Unused contingency stayed in a building's cost. All in `engine-rs/tests/signed_deals.rs`.
 - [ ] Offers stand from buyers who can no longer pay them.
-- [ ] `test/sale-page-after.mjs` is red on `main`: the Sell page's multiple and the record's are 0.046 apart on a sale at a loss.
+- [x] `test/sale-page-after.mjs` and `test/auto-lease.mjs` were red on `main`. The Sell page took tenants' deposits off your return; the lease test offered spaces too small to let.
 - [ ] `tools/check-lanes.py` cannot see a deferred call that reads a list a thread writes.
 - [ ] The crash fix has not been seen in the Windows app.
 ## The parts reached rarely (2026-12-25, FINDINGS_NEW_BREAKAGES.md, third part)
@@ -73,7 +74,8 @@ Engine needs, found from the screens:
 - [ ] An office owner pays a renewing tenant about a third of a new one's fit-out, against 63% in life (Cousins, 2025). Measured: raising it lifts office returns, so it waits for a look at what buyers ask of an office.
 - [ ] Sheds return the least of the four types, and in life the most.
 - [x] The changes since 24 December added up (FINDINGS_REAL_FIGURES.md, "The sum of the changes"). Small towns sell 6.6% of their buildings a year, from 7.1%, and Great City 11.4%, from 10.0%. The fall is #2021's and stays: owners' prices now count the work firms used to find for free.
-- [ ] The appraisal of an old building on a tower lot can double or halve in a month: the builder's price under it (#2052) is cut for the lots a builder would build first, ranked to the dollar, so a lot that slips one place can lose half its price. `HORIZON=120 SEEDS=1 node test/invariants.mjs` is red on it (seed 4000, lot 1000870006).
+- [x] The appraisal of an old building on a tower lot could double or halve in a month, because what a builder would pay for the site under it (#2052) was read afresh each month. The site now keeps its price as every lot does, moving half way to new evidence in a year (`siteKept`, `tick_land_kept`, `apprmonth.rs`; `engine-rs/tests/appraisals_hold_still.rs`).
+- [ ] A loan can be more than any buyer would pay, on an old building appraised at a site whose price has fallen since: 21 of 588,000 quarterly readings in 3 Great City maps over 12 years, by $552,000 at the worst, and none in 8 small towns. The site follows new evidence slowly. A lender could hold such a loan to what a builder pays today. Figures in `FINDINGS_REAL_FIGURES.md`.
 - [ ] About 13 syndicators a Great City map raise money, buy nothing and close within the year, in 10 years (5 on 24 December, 3 maps). Not traced.
 - [ ] Forced sales in small towns rose by one a year with it, to 20% of sales (real: 2 to 3%, 20% at the worst). A sale takes 3 to 4 months, against 5.6 to 8.6 in life.
 - [ ] Small towns sell fewer buildings than they did before #2020: 36.3 to 31.7 a year over the same ten towns and 25 years (1 of 10 up, under 1% luck). A lead, not the cause: it is not #2020 (36.3 to 35.0, 29% luck) nor #2046 (31.2 to 31.7, 46%). At #2039 it was already 30.7, so it came in with a results change between the two: #2018, #2029, #2024, #2032, #2035, #2042, #2021 or #2027. I measured none of them alone; #2024 changed what owners list and at what price, so start there. #2052 puts some back (30.9 to 32.5, 2%).

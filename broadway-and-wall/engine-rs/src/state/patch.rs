@@ -79,7 +79,7 @@ fields! { GameState;
     leasingPayables, asks, nextAskId, leaseReplies, nextTourId, syndications, synClosed, ffNetwork,
     feeIncomeYr, investorPool, fundHistory, recaps, poolEntry, rivalReputation, rivalDealTerms, builderFirms,
     poolBindMs, entryProgress, raises, reputation, fundPay, fundSplit, fundPicks, fundConflicts, platformSales, takePrivate,
-    fundFailedM, founderBids, retiredHolders, holderIds, deedHolder, quietMs, opsPolicy, minLeaseDefault, lastTradeM, landKept,
+    fundFailedM, founderBids, retiredHolders, holderIds, deedHolder, quietMs, opsPolicy, minLeaseDefault, lastTradeM, landKept, siteKept,
     firmStock0, dryHist, firmLive0, registerMix, holderAlloc, deedSalt, openingPipelineSeeded, recordPlan, lowballMs,
     btsProspects, lastUnsolicitedM, talks, negs, builders, nextBuilderId, builderOpenings, firstCloseYr, cityPlans,
     cityJobs, startDebt, merged, groundLeases, cityGroundLeases, specOf,
@@ -106,7 +106,7 @@ fields! { GameState;
     exits, milestones, news, gameOver, insolventMs,
     ;
     parts:
-    holdings, listings, lois, approaches, developments, talks, negs, rivals, cityLoans, streetLoans, withdrawn, landKept,
+    holdings, listings, lois, approaches, developments, talks, negs, rivals, cityLoans, streetLoans, withdrawn, landKept, siteKept,
     streetDeedHolder, streetDeedValue, holderPrem, holderLife, beliefs, deedCf, propertyLog, comps, capTape, landTape, salesTape,
     firmLog, booksMonthly, news, why,
     ;

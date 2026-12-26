@@ -16,7 +16,7 @@ fn main() {
         let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0);
         let ms = t.elapsed().as_secs_f64() * 1e3; sum += ms;
         assert!(!r.starts_with("error"), "{r}");
-        for (k, v) in engine_rs::month::runner::profile_take() { *steps.entry(k).or_insert(0.0) += v; }
+        for (k, v) in engine_rs::month::runner::profile_take() { *steps.entry(k).or_insert(0.0) += v[0]; }
         let t = Instant::now(); out = engine_rs::state_held();
         println!("month {i}: {ms:.0} ms, state_held {:.0} ms, {} bytes, {}", t.elapsed().as_secs_f64() * 1e3, out.len(), fnv(&out));
     }

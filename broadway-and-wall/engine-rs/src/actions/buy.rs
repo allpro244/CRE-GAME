@@ -54,7 +54,7 @@ pub(super) fn talk_on(s: &GameState, p: &P, li: &Listing, rec: &ParcelRecord) ->
         clock: match li.clock { Some(c) => NegotiationClock::from_js(c.as_str()).unwrap(), None => NegotiationClock::Listing },
         A0: li.ask, offers: Vec::new(), state: NegotiationState::Open, why: None, psa: None,
         r#priv: Some(NegotiationPriv { F: JsNum(0.0), L: JsNum(0.0), G: JsNum(0.0), W: None, Tb: None, rho: Some(JsNum(read_of(s, p, li, rec))), b0: None }),
-        exit: None,
+        exit: None, calledM: None,
     }
 }
 
@@ -146,7 +146,7 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
                 s.negs.get_or_insert_with(JsMap::new).set(&done.id.clone(), done);
                 return Ok(msg(format!("Agreed at {}. Now close the purchase.", fmt_m(px))));
             }
-            keep_neg(s, &n, kind, &name, &format!("{}'s price this month is {}.{}", cap(&name), fmt_m(sm.price.0), firms_note(street.len())));
+            keep_neg(s, &n, kind, &name, &format!("{} price this month is {}.{}", crate::month::takeprivate::poss(&cap(&name)), fmt_m(sm.price.0), firms_note(street.len())));
             return Ok(msg(format!("Their price this month is {}.", fmt_m(sm.price.0))));
         }
         let said = said_m.map(|x| x.price.0);
@@ -160,7 +160,7 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
             let mut x = n.clone(); x.state = NegotiationState::Expired;
             keep_neg(s, &x, kind, &name, "");
             // TypeScript answers this refusal on the talks it closed (`{ s: next, err }`)
-            return Ok(Outcome { keep: true, ..Outcome::err(format!("{}'s listing has expired. Talks are over.", cap(&name))) });
+            return Ok(Outcome { keep: true, ..Outcome::err(format!("{} listing has expired. Talks are over.", crate::month::takeprivate::poss(&cap(&name)))) });
         }
         if mine.as_ref().is_some_and(|m| m.kind == "accept") {
             tapetalk::strike_deal(s, p, bbl, px, kind, &name, &rec.address)?;

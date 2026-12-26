@@ -59,7 +59,7 @@ async function runSeed(seed) {
       const key = (t) => `${t.name}/${t.use ?? ""}/${t.sf}/${t.rentPsf}`, had = new Set(day.tenants.map(key));
       const freeMo = E.portfolioFreeRent(s, parcels).mo;
       out.push({ seed, type, bbl: li.bbl, sf: rec.bldgArea, moved: h.tenants.length !== day.tenants.length || h.tenants.some((t) => !had.has(key(t))),
-        noi: [ip.noi / 12, bk.noi + freeMo], ds: [(loan?.annualDs ?? 0) / 12, bk.ds], upkeep: [upkeep, bk.capex], ga: [E.gaAddedYr(li.ask) / 12, bk.ga - idle],
+        noi: [ip.noi / 12, bk.noi + freeMo], ds: [(loan?.annualDs ?? 0) / 12, bk.ds], upkeep: [upkeep, bk.capex], ga: [(E.gaAddedYr(li.ask) - E.gaSavedYr(g, parcels, li.bbl)) / 12, bk.ga - idle],
         due: [due, sum(E.partSchedule(s, r2, h, 0, 0).map((r) => r.cost))], equity: [loan ? loan.selected.equity : cut.cash, g.cash - b.s.cash],
         free: [free, freeAfter], freeLeft: let_.left, who: [who, whoAfter], rent: type === "multifamily" ? [ip.h.resRentPsf, h.resRentPsf] : null });
       n++;

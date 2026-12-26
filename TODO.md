@@ -83,19 +83,23 @@ Engine needs, found from the screens:
 
 ## How the town reacts to big events (2026-12-25, FINDINGS_SHOCKS.md, measured on `b2f7e2c`)
 Each has the command that shows it in the file. Run it again before fixing: #2020 and #2024 landed since.
-- [ ] 1. A recession raises unemployment and hardly touches prices, sales, loans, late loans or bankruptcies. Pricing and bids read neither unemployment nor lenders' standards.
-- [ ] 2. Forced sales fall in a credit crunch and when rates jump, while distressed listings pile up unsold.
-- [ ] 3. Sales hardly fall in a credit crunch, and too little when rates jump.
+- [x] 1. A recession takes 4 to 12% off prices in its second year and 10% off sales in its first (#2041). Buyers read bonds and jobs.
+- [ ] 1b. A recession still hardly moves new loans, late loans or bankruptcies.
+- [x] 2. Forced sales rise in a credit crunch: 14 and 19 a year in its third and fourth, 9 and 8 in the town left alone (#2053). Lenders come down to what a buyer will pay.
+- [ ] 2b. Foreclosed bare lots still pile up while rates are high: no builder wants them at any price.
+- [x] 3. Sales fall 29 to 38% when rates jump 3 points (#2041).
+- [ ] 3b. In a credit crunch sales fall 16% for a year and come back, also with a recession on top (real: -72% by value in 2008). Buyers who need no loan carry on. Four fixes that did not move it are in FINDINGS_SHOCKS.md.
 - [x] 4. People find homes: 18% more households get 12% more homes of their own in ten years, was 7% for 12% more (#2047). They are owned or across the water.
 - [ ] 4b. Flats in town do not grow with the people (+0.6% in ten years). Builders hold lots whose flats pay and lack the money in nine reviews of ten. Two trials that failed are in FINDINGS_SHOCKS.md.
-- [ ] 5. Rates held low: cap rates keep falling after the ten-year has climbed far above where it was, and prices run away.
+- [x] 5. Rates held low: yields stop falling at 3 to 4% and flats' and sheds' turn up with the ten-year (#2060). Land still goes up 31 times, was 45.
 - [x] 6. Flats' rents keep up with prices (#2047). It was not the town's pay: landlords' asks had no inflation in them.
 - [x] 7. Flats' rents fall in a slump (#2047): they were weighed against the newest homes across the water alone.
 - [ ] 8. A 3 point rate rise adds 8 to 9 points of unemployment. Real: 1.5 to 5.
 - [ ] 9. Half the jobs a big employer takes are back in 9 months, and no other jobs go with them.
 - [x] 10. Newcomers find work: +0.7 points of unemployment in years 4 and 5, was +5.5 (#2047).
 - [ ] 11. A wave of foreign money brings a Great City 4, 1 and 0 funds in three years. Only three cities.
-- [ ] 12. Dearer building lowers what standing offices and flats are worth, when it should not.
+- [x] 12. Dearer building supports standing shops, sheds and flats (#2060).
+- [ ] 12b. Offices still lose 6 to 15% when building gets dearer, on what refits and repairs cost.
 - [ ] 13. After a wave of new offices, rents are lowest once the space has already been let.
 - [x] 14. Not a fault: the town is 8% of the region's homes, and a wave there fills from the rest of the region (FINDINGS_SHOCKS.md).
 - [ ] 15. Your buildings' values move only in January, the street's at once (rows A and B of `LENDER_APPRAISAL_PLAN.md`).
@@ -386,7 +390,7 @@ Every test in `test/` runs on GitHub, the slow ones in the nightly (`test/suites
 - [x] A bank's seized building sold over its book gave the bank the whole recovery, but one sold under it cost only 27% of the loss. Already fixed when it was looked at again (2026-12-25): both move the bank's capital by 27% (`credit_lender_recovery`, `deadfirm.rs`; `engine-rs/tests/bank_losses.rs`, `test/reo-package-payee.mjs`).
 - [x] Office tenants renew far more often than most towns' do: 87-91% of the space reaching a lease end, against this check's 90% limit. Now 70% (`node test/tenantmarket.mjs`, 2026-12-25, #2032).
 - [ ] The hundred-year sign-off on the rival firms (`tools/selection-signoff.mjs`): why skill does not show, found 2026-12-25 on ten small towns of 60 years (`engine-rs/src/bin/firm-years.rs`).
-  - **Firms hardly differ in skill.** Letting speed and rent are 1.00 for nearly every firm, and only builders have an edge of their own (3% to 6% of building cost). No trait a firm is founded with goes with its return over its own kind (rank correlation -0.10 to +0.10 in the large groups). What does carry over from the first half of a firm's life to the second (+0.18 to +0.43) is the size and the buildings it was dealt. What would make firms differ is already planned: `FIRM_CHARACTER_PLAN.md` steps 1 (knowing a district), 2 (running costs that fall with scale) and 5 (people). Step 1 needs the owner's yes.
+  - **Firms hardly differ in skill.** Letting speed and rent are 1.00 for nearly every firm, and only builders have an edge of their own (3% to 6% of building cost). No trait a firm is founded with goes with its return over its own kind (rank correlation -0.10 to +0.10 in the large groups). What does carry over from the first half of a firm's life to the second (+0.18 to +0.43) is the size and the buildings it was dealt. `FIRM_CHARACTER_PLAN.md`: step 2 (management costs less a foot with more feet in a district) is in, and moves how alike they are only a little (their kind explains 96% of what they would pay, from 98%). Step 5 (people) is left out: no source says how much a person's background is worth. Step 1 (knowing a district) is what is left, and needs the owner's yes.
   - **New firms start small**, now with what their first building takes (`FIRM_CHARACTER_PLAN.md` step 0d): syndicators at about $2M in cities, small-town builders at about $1M where they had $0.5M. Fewer die without owning a building, but most still close within ten years, and none reaches the top five by year 50. Next cause: a small builder pays a whole development manager for one job.
   - **The largest firm of an old small town is still one it was dealt at the start**, whatever its kind.
   - The raising item mixed firms that go to investors with accounts paid their share of the year's savings whatever they returned. It now ranks the first alone: 8%, 14%, 21%, 20% from the worst quarter to the best. The best quarter is level with the third because it holds more tiny firms; among firms over $100M it is 11%, 15%, 25%, 33%. The link is weak all the same: the sign-off's own table on two towns of 50 years says 11%, 10%, 17%, 13%, so the item still fails.

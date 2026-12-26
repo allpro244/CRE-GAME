@@ -462,9 +462,11 @@ export function checkInvariants(E, s, parcels, prev) {
             // town whose builders have no money left pays a third of what the site is worth to them. So its ask is held to
             // that buyer and not to the appraisal: asking less than somebody would pay is still the fault this looks for.
             // Every owner with time to sell, and every firm and lender, answers to the appraisal.
-            const pressed = li.distress && !li.sellerId && !li.receiverFor && li.reason !== "estate";
+            const loan = s.streetLoans?.[li.bbl];
+            const pressed = li.distress && !li.sellerId && !li.receiverFor && E.qaRead && loan
+                && (loan.balloonM != null || loan.arrearsMs > 0 || loan.maturityM - s.month <= E.qaRead("selling.execSellM"));
             let least = v;
-            if (v > 0 && li.ask < v * 0.60 && pressed && E.qaRead) {
+            if (v > 0 && li.ask < v * 0.60 && pressed) {
                 E.hold(s);
                 const built = lr.class !== "land" && lr.bldgArea > 0;
                 const { bids } = E.qaRead(built ? "selling.bidRound" : "selling.landBidRound", li.bbl, { ...li, ask: v, reserve: 1, reason: "maturity" });

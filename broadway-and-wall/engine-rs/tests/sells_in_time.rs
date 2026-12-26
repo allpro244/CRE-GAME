@@ -46,3 +46,34 @@ fn an_owner_with_time_left_does_not_ask_less_than_it_owes() {
     // (it is a test of something: owners did sell with time to spare, and some ran out of it)
     assert!(early >= 5 && late >= 1, "{early} sales began in time, {late} listings ran out of it");
 }
+
+#[test]
+fn an_owner_a_month_behind_is_not_a_forced_seller_and_one_that_catches_up_stops_selling() {
+    assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
+    assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
+    let (mut late, mut sold_for, mut wrong) = (0, 0, Vec::new());
+    for save in [&include_bytes!("../regress/conserve-550991-m000.state.json.gz")[..], include_bytes!("../regress/conserve-550991-m120.state.json.gz")] {
+        assert_eq!(engine_rs::state_hold(&inflate(save)), "");
+        for month in 0..36 {
+            assert!(engine_rs::month_run_held(r#"{"prologue":true}"#, 0).starts_with("{\"at\":null"));
+            with_held(|s| {
+                s.gameOver = engine_rs::state::Nullable::Null;
+                let s = &*s;
+                late += s.streetLoans.iter().flat_map(|l| &l.0).filter(|(_, x)| x.balloonM.is_none() && x.arrearsMs.0 >= 1.0 && x.arrearsMs.0 < 3.0).count();
+                // the forced sales of owners behind on a loan: no other reason, nobody else selling
+                for l in s.listings.iter().filter(|l| l.distress == Some(true) && l.reason.is_none() && l.sellerId.is_none() && l.receiverFor.is_none() && l.loanBasis.is_none() && l.halfBuilt.is_none()) {
+                    let Some(x) = s.streetLoans.as_ref().and_then(|m| m.get(&l.bbl)) else { continue };
+                    if x.balloonM.is_some() { continue; }
+                    sold_for += 1;
+                    let new = l.listedM.0 == s.month.0;
+                    let talks = s.negs.iter().flat_map(|n| &n.0).any(|(_, n)| n.bbl == l.bbl);
+                    // (the save's own listings were made by the rule before; an owner in talks hears its buyer out)
+                    if new && x.arrearsMs.0 < 3.0 || month > 0 && !new && x.arrearsMs.0 == 0.0 && !talks { wrong.push(format!("{} month {}: listed in {}, {} months behind", l.bbl, s.month.0, l.listedM.0, x.arrearsMs.0)); }
+                }
+                Ok(())
+            }).unwrap();
+        }
+    }
+    assert!(wrong.is_empty(), "{} of {sold_for}: {:#?}", wrong.len(), &wrong[..wrong.len().min(12)]);
+    assert!(late >= 10, "only {late} loans a month or two behind: untested");
+}

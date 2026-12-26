@@ -50,7 +50,7 @@ assert.equal(M.buildDocket(g({ month: 11 }), parcels, {}, true, [lapsed]).length
 // A SMALL TEST LEAVES THE LIST AND NOT THE FORECAST: with the credit line drawn, $475K went out of both
 const loan = (x = {}) => ({ product: "harbor", balance: 7e6, minDSCR: 1.2, maxLTV: 0.8, originM: 0, monthlyPmt: 5000, maturityM: 90, ratePct: 6, ...x });
 const held = g({ holdings: { [a]: { bbl: a, loan: loan(), tenants: [] } } });
-Object.assign(w, { loanTestAhead: { firstM: 14, fails: { kind: "DSCR", testM: 14, need: 475_000, at: 1.0, limit: 1.2 } }, dscr: 1.0, ltvTested: false, locAvailable: 0, locRate: 8, refiQuotes: { quotes: [] }, resolveRec: null });
+Object.assign(w, { loansDue: [], loanTestAhead: { firstM: 14, fails: { kind: "DSCR", testM: 14, need: 475_000, at: 1.0, limit: 1.2 } }, dscr: 1.0, ltvTested: false, locAvailable: 0, locRate: 8, refiQuotes: { quotes: [] }, resolveRec: null });
 assert.ok(!M.buildDocket(held, parcels, {}, true).some((r) => r.key.startsWith("loan-test")), "2% of the cash is not worth a row");
 assert.equal(M.debtAhead(held, parcels).years[0].tests, 475_000, "it is still taken");
 assert.equal(M.nextDue(held, parcels), null);

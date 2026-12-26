@@ -130,8 +130,8 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
                 <div className="btn-row" style={{ alignItems: "center", margin: 0 }}>
                   <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     Your price
-                    <input className="input" type="number" min={0} step={10000} value={price}
-                      onChange={(e) => setOffer(Number(e.target.value))} style={{ width: 140 }} />
+                    <input className="input" inputMode="numeric" value={`$${price.toLocaleString("en-US")}`}
+                      onChange={(e) => setOffer(Number(e.target.value.replace(/\D/g, "")))} style={{ width: 140 }} />
                   </label>
                   <select aria-label="Financing" value={financing} onChange={(e) => setFinancing(e.target.value as "cash" | "debt")}>
                     <option value="debt">New loan on each building</option>

@@ -23,12 +23,13 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [ ] Not played since the changes of 25 December: the Windows app.
 ## Twenty years on the page, twice (2026-12-25, FINDINGS_TWENTY_YEARS.md)
 - [x] The page's faults, and a crash of Godot when a late Great City save was loaded (`world.gd` `_dyn_props_refresh`).
-- [ ] A signed sale is lost when the month offers were due comes round: `tick_sales` runs the call for offers on a listing under contract.
-- [ ] A fund that ends on schedule is recorded as a default of $0 (`settle_fund`, `owes > 0.0` on a fraction of a cent).
-- [ ] `locOverMs` is not cleared when the credit line is paid off, so auto-lease treats the firm as in trouble (`autolease.rs`). The false warning is gone.
-- [ ] Auto-lease lets the only tenant of a building under 10,000 sf go without asking.
+- [x] A signed sale is lost when the month offers were due comes round: `tick_sales` runs the call for offers on a listing under contract.
+- [x] A fund that ends on schedule is recorded as a default of $0 (`settle_fund`, `owes > 0.0` on a fraction of a cent).
+- [x] `locOverMs` is not cleared when the credit line is paid off, so auto-lease treats the firm as in trouble (`autolease.rs`). The false warning is gone.
+- [x] Auto-lease lets the only tenant of a building under 10,000 sf go without asking.
+- [x] A seller countered you and sold to somebody else for less the same month. It asks for your best first (`weigh`, `reviewtape.rs`). Unused contingency stayed in a building's cost. All in `engine-rs/tests/signed_deals.rs`.
 - [ ] Offers stand from buyers who can no longer pay them.
-- [ ] `test/sale-page-after.mjs` is red on `main`: the Sell page's multiple and the record's are 0.046 apart on a sale at a loss.
+- [x] `test/sale-page-after.mjs` and `test/auto-lease.mjs` were red on `main`. The Sell page took tenants' deposits off your return; the lease test offered spaces too small to let.
 - [ ] `tools/check-lanes.py` cannot see a deferred call that reads a list a thread writes.
 - [ ] The crash fix has not been seen in the Windows app.
 ## The parts reached rarely (2026-12-25, FINDINGS_NEW_BREAKAGES.md, third part)

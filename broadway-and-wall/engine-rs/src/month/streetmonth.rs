@@ -1156,7 +1156,7 @@ fn sign_at(s: &mut GameState, v: &View, firm: &Tenant, k: usize, pick: &Opt, sec
             let (who, paid) = if firm.endM.0 > m { (format!("{}, leaving your building at {was_at} in {},", firm.name, econ::month_label(firm.endM.0)), "pays") }
                 else { (format!("{}, who left your building at {was_at},", firm.name), "paid") };
             let text = format!("{who} signed for {}k sf at {}{} · rent {} vs what it {paid} you.", to_fixed(pick.take / 1000.0, 1), to,
-                owner.map_or(String::new(), |o| format!(" ({o}'s building)")), if rent_ch.is_finite() { fmt_pct(rent_ch) } else { "n/a".into() });
+                owner.map_or(String::new(), |o| format!(" ({} building)", super::takeprivate::poss(&o))), if rent_ch.is_finite() { fmt_pct(rent_ch) } else { "n/a".into() });
             s.news.insert(0, NewsItem { q: JsNum(m), kind: NewsItemKind::Info, text, bbl: None, why: Some(JsNum(why_id)), lease: None });
         }
     }

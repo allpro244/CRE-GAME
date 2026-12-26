@@ -217,7 +217,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                 format!("Fund ends {}, {} building{} to sell", month_label(end), ns(to_sell), plural(to_sell))) });
         }
         let adv = if live { f.gpAdvance.map_or(0.0, |v| v.0) } else { 0.0 };
-        if adv > 0.0 {
+        if adv >= 1.0 {
             let cap = round(FUND_BORROW_CAP * f.size.0);
             let room = max(0.0, cap - f.gpAdvance.map_or(0.0, |v| v.0));
             let mut pmt = 0.0;
@@ -552,6 +552,8 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         let a = addr(s, p, &mut snap, &t.bbl);
         out.push(if t.agreed == Some(true) {
             item(format!("contract:{}", t.bbl), format!("{a}: price agreed at {}. Close by {} or lose the deposit", money(t.agreedPrice.unwrap_or(t.theirPrice).0), month_label(t.closeByM.map_or(month + 1.0, |v| v.0) - 1.0)))
+        } else if crate::month::tapetalk::neg(s, &crate::month::tapetalk::player_neg_id(&t.bbl)).is_some_and(|n| n.calledM.is_some_and(|m| m.0 == month)) {
+            Item { last_m: Some(month), ..item(format!("talks:{}:best", t.bbl), format!("{a}: {} has another offer and asks for your best this month. Your offer is {}", t.sellerName, money(t.yourPrice.0))) }
         } else {
             item(format!("talks:{}:{}", t.bbl, ns(t.theirPrice.0)), format!("{a}: {} asks {}{}. {idle}", t.sellerName, money(t.theirPrice.0), if t.r#final == Some(true) { ", final" } else { "" }))
         });
@@ -599,7 +601,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         }
     }
     // (the count is kept from the last month the line was over, and stays once the line is paid off in full: month/loc.rs)
-    if s.locOverMs.is_some_and(|v| v.0 > 0.0) && s.loc.balance.0 > 0.0 { out.push(item("line-over".into(), "Line of credit balance is over its limit. Pay it down or the lender takes your free cash".into())); }
+    if crate::month::loc::over_months(s) > 0.0 { out.push(item("line-over".into(), "Line of credit balance is over its limit. Pay it down or the lender takes your free cash".into())); }
     if s.cash.0 < 0.0 {
         let ms = s.insolventMs.0;
         // said when it starts and once more in the last month: one line stood for five months and then a building was gone

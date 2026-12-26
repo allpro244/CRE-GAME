@@ -112,8 +112,8 @@ pub fn tick_bank_foreclosures(s: &mut GameState, p: &P) {
         let sale_m = playerworkout::next_july_after(s.month.0, 5.0);
         let r = &s.rivals[ri];
         let f: BankForeclosure = serde_json::from_value(serde_json::json!({ "bbl": bbl, "lender": l.name, "firmId": r.id, "firm": r.name, "debt": debt, "noticedM": s.month, "saleM": sale_m })).unwrap();
-        let text = format!("{} has scheduled a foreclosure sale of {}'s building at {}: {} owed, auction {}. {} can stop it by bringing the loan current.",
-            l.name, r.name, rec.address, money(debt), super::econ::month_label(sale_m), r.name);
+        let text = format!("{} has scheduled a foreclosure sale of {} building at {}: {} owed, auction {}. {} can stop it by bringing the loan current.",
+            l.name, super::takeprivate::poss(&r.name), rec.address, money(debt), super::econ::month_label(sale_m), r.name);
         s.bankFcls.as_mut().unwrap().push(f);
         news(s, NewsItemKind::Event, text);
         return;
@@ -209,7 +209,7 @@ pub fn settle_foreclosures(s: &mut GameState, p: &P) {
         s.listings.push(li);
         let m = s.month;
         s.lastTradeM.get_or_insert_with(JsMap::new).set(&f.bbl, m);
-        news(s, NewsItemKind::Event, format!("{} took {}'s building at {} at auction on a credit bid. It is now REO, listed at {}.", f.lender, rname, rec.address, money(lst)));
+        news(s, NewsItemKind::Event, format!("{} took {} building at {} at auction on a credit bid. It is now REO, listed at {}.", f.lender, super::takeprivate::poss(&rname), rec.address, money(lst)));
         reo.push((f.lender.clone(), f.bbl.clone(), f.firm.clone()));
         sold += 1;
     }

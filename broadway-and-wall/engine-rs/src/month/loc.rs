@@ -115,5 +115,7 @@ pub fn tick_loc(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, 
                 fund::log_books(s, "debtSvc", penalty);
             }
         } else { s.locOverMs = Some(JsNum(0.0)); }
-    }
+    } else if s.locOverMs.is_some_and(|v| v.0 > 0.0) { s.locOverMs = Some(JsNum(0.0)); }
 }
+/// How many months the line has been over its limit. A line with nothing drawn is over nothing, from the day it is repaid.
+pub fn over_months(s: &GameState) -> f64 { if s.loc.balance.0 > 0.0 { s.locOverMs.map_or(0.0, |v| v.0) } else { 0.0 } }

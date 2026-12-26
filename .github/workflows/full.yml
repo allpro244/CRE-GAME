@@ -73,10 +73,18 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0,1,2,3,4,5,6,7,8,9]
-        suite: [check, no-playtest]
+        suite: [check]
+        count: [10]
+        # five commands, a machine for each: on ten shards the runner refused the suite whole, and none of the five ran at night
+        include:
+          - { suite: no-playtest, shard: 0, count: 5 }
+          - { suite: no-playtest, shard: 1, count: 5 }
+          - { suite: no-playtest, shard: 2, count: 5 }
+          - { suite: no-playtest, shard: 3, count: 5 }
+          - { suite: no-playtest, shard: 4, count: 5 }
     env:
       NIGHTLY_SHARD: ${{ matrix.shard }}
-      NIGHTLY_COUNT: "10"
+      NIGHTLY_COUNT: ${{ matrix.count }}
       RS_TYPED: ${{ github.workspace }}/.qa/typed-wasm
       RS_QA: ${{ github.workspace }}/.qa/qa-wasm
     runs-on: ubuntu-latest

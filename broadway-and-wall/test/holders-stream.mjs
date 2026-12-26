@@ -47,7 +47,13 @@ check(g.streams.owners === owners0, "owners has no consumer left");
 const held = g.listings.filter((l) => l.holder && !l.sellerId);
 check(held.length > 0, `holders have listings on the tape (${held.length})`);
 // (a sale ahead of a balloon runs until the contract must be signed to close by it, not a term: sim.ts, reason "maturity")
-check(held.filter((l) => l.reason !== "maturity").every((l) => l.expiresM - l.listedM === E.LISTING_TERM_M), `each runs LISTING_TERM_M = ${E.LISTING_TERM_M} months`);
+// (and since #2024 an owner that need not sell signs for one month more, a month at a time, while a firm's offer over its lowest
+// price is still on the table: listings.rs, "still on the table")
+const offered = (l) => Object.values(g.negs ?? {}).some((n) => n.bbl === l.bbl && n.via === "listing" && n.state === "open"
+  && n.offers.findLast((o) => o.by === "buyer")?.price >= l.reserve);
+const term = held.filter((l) => l.reason !== "maturity"), past = term.filter((l) => l.expiresM - l.listedM !== E.LISTING_TERM_M);
+check(term.length > past.length, `some run LISTING_TERM_M = ${E.LISTING_TERM_M} months (${term.length - past.length})`);
+check(past.every((l) => l.listedM + E.LISTING_TERM_M <= g.month && l.expiresM === g.month + 1 && offered(l)), `each other one is past them, for one month more, with an offer over its lowest price (${past.length})`);
 
 if (bad) { console.log(`\n${bad} failed`); process.exit(1); }
 console.log("\nholders-stream: pass");

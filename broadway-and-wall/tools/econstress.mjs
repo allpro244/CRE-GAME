@@ -1130,7 +1130,11 @@ if (want(30)) {
         if(g.month!==before+1) throw Error("stopped clock M"+before);
         if (m % 12 === 0) bad += scan(`bound:${label}`, g, parcels);
       }
-    } catch (e) { err = e.message; }
+    } catch (e) {
+      // (a panic stops the engine for good: said here, or the next town's loading takes the blame for it)
+      if (e instanceof WebAssembly.RuntimeError) throw Error(`the engine stopped under "${label}", month ${g.month}`, { cause: e });
+      err = e.message;
+    }
     if (err || bad) broke++;
     lines.push(`${label.padEnd(42)} ${err ? `THREW: ${err}` : bad ? `${bad} numerical problems` : `survived 5 years`}`
       + (err ? "" : ` · vac ${pct(g.econ.cityVac.office)} · rent ${g.econ.rentIdx.office.toFixed(0)} · pop ${g.econ.population}`));

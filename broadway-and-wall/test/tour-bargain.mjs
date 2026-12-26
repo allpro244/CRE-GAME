@@ -182,8 +182,9 @@ else ok(`(iii) every firm holds its walk-away as its reservation, and resNE carr
     const l = g.lois.find((x) => x.kind === "renewal"), h = g.holdings[lot], t = asked.holdings[lot].tenants[0];
     if (!l) continue;
     renewals++;
-    // the building as the desk read it that month: worn by the month, the tenant still to be asked
-    asked.holdings[lot] = { ...h, tenants: asked.holdings[lot].tenants };
+    // the building as the desk read it that month: worn by the month, the tenant still to be asked, on its own books of the
+    // month (they are closed before it is: tick_tenant_fin, leasingmonth.rs, since #1914)
+    asked.holdings[lot] = { ...h, tenants: [{ ...h.tenants[0], tasteU: t.tasteU }] };
     const rec = E.resolveRec(parcels, g, lot), { face, pkg } = E.letterPost(g, rec, h, use), postEff = face * (1 - pkg);
     const stay = E.renewal(asked, rec, asked.holdings[lot], 0);
     const share = E.renewalRefreshShare((g.month - (t.fitM ?? t.startM)) / 12);

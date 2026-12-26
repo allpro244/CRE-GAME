@@ -343,7 +343,7 @@ console.log("\nFEE OWNER IS NOT THE LANDLORD\n");
   const prog = E.startProgram(g6, parcels, bbl, "lobby");
   check(!!prog.err && /leases your land/i.test(prog.err), "capital program refused while ground lease is live");
   const brok = E.setBroker(g6, parcels, bbl, true);
-  check(!!brok.err && /leases your land/i.test(brok.err), "leasing exclusive refused on a leased fee");
+  check(!!brok.err && /ground tenant controls leasing/i.test(brok.err), "leasing exclusive refused on a leased fee");
   const spec = E.buildSpecSuites(g6, parcels, bbl, "office", 5_000);
   check(!!spec.err && /leases your land/i.test(spec.err), "spec suites refused on a leased fee");
 

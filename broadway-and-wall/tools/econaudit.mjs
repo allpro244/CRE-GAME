@@ -82,7 +82,8 @@ const OBS = {
   "distress listings": (r) => r.distressListings,
 };
 // district/ring observables, resolved against a named group
-const gObs = (name, f) => (r) => (r.dist[name] ? f(r.dist[name]) : NaN);
+// (`use`: the class it reads. A month with too few of its buildings to call a market is null, which `diverge` leaves out)
+const gObs = (name, f, use = "office") => (r) => { const d = r.dist[name], v = d ? f(d) : NaN; return Number.isNaN(v) && d?.few[use] ? null : v; };
 
 const ELASTICITY = [];   // {input, output, dir, mag, lag, verdict}
 const cell = (input, output, d, expect, opts) => {
@@ -433,8 +434,8 @@ if (wanted(7)) {
       g.econ.population = Math.round(g.econ.population * 1.06);   // the flats get filled
     };
     const rows = paired(inject, groups);
-    const dRet = medDiv(rows, gObs("r0_150m", (d) => d.rent.retail));
-    const dRetFar = medDiv(rows, gObs("r900m_plus", (d) => d.rent.retail));
+    const dRet = medDiv(rows, gObs("r0_150m", (d) => d.rent.retail, "retail"));
+    const dRetFar = medDiv(rows, gObs("r900m_plus", (d) => d.rent.retail, "retail"));
     const dRetCity = medDiv(rows, (r) => r.rent.retail);
     const lines = [
       `nearby retail rent (<150m) ${fmtDiv(dRet)}`,
@@ -465,8 +466,8 @@ if (wanted(7)) {
     };
     const rows = paired(inject, groups);
     const dOff = medDiv(rows, gObs("r0_150m", (d) => d.rent.office));
-    const dRet = medDiv(rows, gObs("r0_150m", (d) => d.rent.retail));
-    const dRetOcc = medDiv(rows, gObs("r0_150m", (d) => d.occ.retail));
+    const dRet = medDiv(rows, gObs("r0_150m", (d) => d.rent.retail, "retail"));
+    const dRetOcc = medDiv(rows, gObs("r0_150m", (d) => d.occ.retail, "retail"));
     const lines = [
       `local office rent      ${fmtDiv(dOff)}`,
       `local retail rent      ${fmtDiv(dRet)}   (the lunch trade goes with the offices)`,

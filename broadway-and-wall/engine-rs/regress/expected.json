@@ -2,10 +2,10 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "a8aed423a69d62c6",
+  "fnv": "716f12e010faeb3a",
   "month": 1,
   "cash": 2505701,
-  "why": "#2068: the site under a building keeps its price and moves half way to new evidence in a year"
+  "why": "#2060: buyers count on new building to hold rents"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
@@ -34,9 +34,9 @@
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "e562dc00a9dd6c12",
+  "fnv": "0014f8fcb6cef47f",
   "month": 240,
   "cash": 137928.30517757565,
-  "why": "#2068: the site under a building keeps its price and moves half way to new evidence in a year"
+  "why": "#2060: buyers count on new building to hold rents"
  }
 }

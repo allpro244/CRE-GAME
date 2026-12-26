@@ -77,3 +77,25 @@ fn an_owner_a_month_behind_is_not_a_forced_seller_and_one_that_catches_up_stops_
     assert!(wrong.is_empty(), "{} of {sold_for}: {:#?}", wrong.len(), &wrong[..wrong.len().min(12)]);
     assert!(late >= 10, "only {late} loans a month or two behind: untested");
 }
+
+#[test]
+fn a_forced_seller_asks_what_buyers_pay_this_month_up_or_down() {
+    assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
+    assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
+    let (mut up, mut down) = (0, 0);
+    for save in [&include_bytes!("../regress/conserve-550991-m012.state.json.gz")[..], include_bytes!("../regress/conserve-550991-m120.state.json.gz")] {
+        assert_eq!(engine_rs::state_hold(&inflate(save)), "");
+        let mut asked: std::collections::HashMap<(String, u64), f64> = Default::default();
+        for _ in 0..36 {
+            assert!(engine_rs::month_run_held(r#"{"prologue":true}"#, 0).starts_with("{\"at\":null"));
+            with_held(|s| {
+                s.gameOver = engine_rs::state::Nullable::Null;
+                for l in s.listings.iter().filter(|l| l.distress == Some(true) && l.sellerId.is_none() && l.halfBuilt.is_none()) {
+                    if let Some(was) = asked.insert((l.bbl.clone(), l.listedM.0.to_bits()), l.ask.0) { if l.ask.0 > was { up += 1 } else if l.ask.0 < was { down += 1 } }
+                }
+                Ok(())
+            }).unwrap();
+        }
+    }
+    assert!(up >= 3 && down >= 3, "{up} asks went up and {down} down");
+}

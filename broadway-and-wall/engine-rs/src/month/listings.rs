@@ -204,11 +204,11 @@ fn come_down(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &lots::TownSnap, 
         && s.streetLoans.as_ref().and_then(|l| l.get(&li.bbl)).is_some_and(|x| x.maturityM.0 - month <= super::position::exec_sell_m())).map(|(i, _)| i).collect();
     for i in late { s.listings[i].distress = Some(true); }
     let due: Vec<usize> = s.listings.iter().enumerate().filter(|(_, li)| {
-        li.distress == Some(true) && li.sellerId.is_none() && li.halfBuilt.is_none() && li.reason != Some(ListingReason::Estate)
+        li.distress == Some(true) && li.sellerId.is_none() && li.halfBuilt.is_none()
             && month > li.listedM.0 && !s.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some())
     }).map(|(i, _)| i).collect();
     if due.is_empty() { return; }
-    let told: Vec<Option<(f64, f64)>> = {
+    let told: Vec<Option<(f64, Option<f64>)>> = {
         let st: &GameState = s;
         let (lp, sn) = (value::LandPx::new(&st.econ, mk), RefCell::new(snap.clone()));
         let _books = room::room_memo_scope();
@@ -218,19 +218,25 @@ fn come_down(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &lots::TownSnap, 
             let lot = mk.and_then(|m| firmplans::lot_of(st, rec, m));
             let heard = super::bidround::forced_sale_ask(st, lp, recs, rec, &li.bbl, *v, lot.as_ref());
             if !(heard > 0.0) { return None; }
-            if li.receiverFor.is_some() { return Some((heard, heard)); }
-            let loan = st.streetLoans.as_ref().and_then(|l| l.get(&li.bbl))?;
+            if li.receiverFor.is_some() { return Some((heard, Some(heard))); }
+            // (an estate or a settlement has its own lowest price, from what waiting costs it: only its ask is this month's)
+            let Some(loan) = st.streetLoans.as_ref().and_then(|l| l.get(&li.bbl)).filter(|_| li.reason != Some(ListingReason::Estate)) else { return Some((heard, None)) };
             let built = rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
             let noi = if built { super::dealview::deal_view(st, lp, rec, &li.bbl, *v, None, None, false, false, true, false).map(|v| v.income_pre()) } else { None };
-            Some((heard, super::holderbooks::default_floor(st, Some(loan.ratePct.0), rec, heard, noi)))
+            Some((heard, Some(super::holderbooks::default_floor(st, Some(loan.ratePct.0), rec, heard, noi))))
         })
     };
+    let sell_cost = firmplans::street_sale_cost(1_000_000.0, s) / 1_000_000.0;
     let tick = |x: f64| if x < 33_334.0 { max(1.0, round(x)) } else { round(x / 1000.0) * 1000.0 };
     for (i, t) in due.into_iter().zip(told) {
         let (Some((heard, least)), li) = (t, &mut s.listings[i]) else { continue };
-        let least = crate::jsnum::min(tick(least), li.reserve.map_or(f64::INFINITY, |r| r.0));
-        li.reserve = Some(JsNum(least));
-        li.ask = JsNum(crate::jsnum::min(li.ask.0, max(tick(heard), least)));
+        // (the broker's price is this month's, up or down. It only ever fell: a lot listed in a month nobody had money went on
+        // asking $4,714 with a builder in town that would pay $118,000, and could. A lender still takes what pays off its loan.)
+        if let Some(least) = least {
+            let clears = li.loanBasis.filter(|_| li.receiverFor.is_some()).map_or(f64::INFINITY, |b| tick(b.0 / (1.0 - sell_cost)));
+            li.reserve = Some(JsNum(crate::jsnum::min(tick(least), clears)));
+        }
+        li.ask = JsNum(max(tick(heard), li.reserve.map_or(0.0, |r| r.0)));
     }
 }
 
@@ -559,10 +565,10 @@ fn live_jobs(s: &GameState) -> FxSet<&str> { s.cityJobs.iter().flatten().filter(
 /// behind (DEFAULT_DPD_M). One missed month put the building on the market at what a buyer would pay that day.
 fn in_default(x: &StreetLoan) -> bool { x.balloonM.is_some() || x.arrearsMs.0 >= T::DEFAULT_DPD_M }
 /// An owner that sold because it was behind and has caught up takes the building off the market: nothing makes it sell any
-/// more, and it was asking a forced seller's price. (A buyer it is already talking to is heard out.)
+/// more, and it was asking a forced seller's price. (Your own talks with it are heard out, as with any listing withdrawn.)
 fn cured_owners_keep(s: &mut GameState) {
     let kept: HashSet<String> = s.listings.iter().filter(|l| l.distress == Some(true) && l.reason.is_none() && l.sellerId.is_none() && l.receiverFor.is_none() && l.loanBasis.is_none() && l.halfBuilt.is_none()
-        && !s.talks.as_ref().is_some_and(|t| t.get(&l.bbl).is_some()) && super::tapetalk::standing_top(s, &l.bbl).2 == 0
+        && !s.talks.as_ref().is_some_and(|t| t.get(&l.bbl).is_some())
         && s.streetLoans.as_ref().and_then(|x| x.get(&l.bbl)).is_some_and(|x| x.balloonM.is_none() && x.arrearsMs.0 == 0.0)).map(|l| l.bbl.clone()).collect();
     if !kept.is_empty() { s.listings.retain(|l| !kept.contains(&l.bbl)); }
 }

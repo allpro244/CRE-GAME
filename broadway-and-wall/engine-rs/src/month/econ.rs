@@ -381,19 +381,15 @@ fn read_space(e: &mut Econ, k: &str, lag: f64, month: f64) {
     let p_sf = e.playerNow.as_ref().and_then(|p| gm(&p.sf, k)).unwrap_or(0.0);
     let p_occ = e.playerNow.as_ref().and_then(|p| gm(&p.occ, k)).unwrap_or(0.0);
     let occ = gm(&e.occupied, k).unwrap();
-    let (mut excess, mut on_offer) = (0.0, None);
+    let mut excess = 0.0;
     if !mf {
-        let street = e.streetSpace.as_ref().and_then(|m| m.get(k));
-        // (what the street's firms are letting on is counted, lease by lease: streetmonth.rs `offer_sublets`; a save's first month and the
-        // shops have none counted)
-        on_offer = street.and_then(|f| f.onOffer).map(|x| x.0);
-        if on_offer.is_none() { excess = street.and_then(|f| f.excess).map_or(0.0, |x| x.0); }
+        excess = e.streetSpace.as_ref().and_then(|m| m.get(k)).and_then(|f| f.excess).map_or(0.0, |x| x.0);
         excess += match e.offMap.as_ref().and_then(|m| m.get(k)) {
             Some(m) => max(0.0, m.occ.0 - m.need.0),
             None => max(0.0, occ - om(&e.offWant, k).unwrap_or(occ)),
         };
     }
-    let marketable = clamp(excess * get(DEMISABLE, k), 0.0, occ * get(SUBLET_MAX, k)) + on_offer.unwrap_or(0.0);
+    let marketable = clamp(excess * get(DEMISABLE, k), 0.0, occ * get(SUBLET_MAX, k));
     {
         let sub = e.sublet.get_or_insert_with(zero4);
         let v = gm(sub, k).unwrap_or(f64::NAN);

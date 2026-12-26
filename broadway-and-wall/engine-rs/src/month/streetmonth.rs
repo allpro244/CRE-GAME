@@ -76,8 +76,6 @@ pub fn with_opening<T>(refs: [Option<f64>; 3], f: impl FnOnce() -> T) -> T {
     OPENING_NAMES.with(|n| *n.borrow_mut() = None);
     out
 }
-/// TRIAL
-pub(super) fn trial(c: char) -> bool { static T: std::sync::OnceLock<String> = std::sync::OnceLock::new(); T.get_or_init(|| std::env::var("BW_T").unwrap_or_default()).contains(c) }
 const REQ_FIT: [f64; 3] = [0.8, 0.5, 0.5];
 const FIT_W: f64 = 12.0;
 const CATCHMENT: f64 = 0.5;
@@ -203,8 +201,8 @@ pub(super) fn staff_month(s: &GameState, t: &mut Tenant, k: &str, c: Option<f64>
     } }
     let z_now = t.fin.as_ref().and_then(|f| f.z).map_or(0.0, |v| v.0);
     let dz = z_now - ord(t.zSeen, z_now);
-    // A company's staff follow its luck in full: the paper FIRM_Z_RHO comes from measures the staff themselves. (`dz` is what the staff move
-    // by over 0.7, the part of it they followed before.)
+    // Where they last, a company's staff follow its good and bad years in full: the paper FIRM_Z_RHO comes from measures the staff
+    // themselves. (`dz` is what the staff move by over 0.7, the part of it that every other tenant's follow.)
     let dz = if tenant::years_last(t, grows) { dz / 0.7 } else { dz };
     t.zSeen = Some(JsNum(z_now));
     let r = emp / max(1e-6, prev);
@@ -343,8 +341,6 @@ struct Opt {
     at: usize,
     take: f64, mkt: f64, ff: f64, ask: f64, post: f64, res: f64, worth: f64, mv: f64, joint: f64, u: f64, d_link: f64, d_work: f64,
     stay: bool, player: bool, parts: Option<[f64; 5]>,
-    /// its place among the month's sublets, where a tenant is letting it and not the landlord
-    sub: Option<usize>,
 }
 impl Opt { fn side(&self) -> DealSide { DealSide { post: self.post, joint: self.joint, res: self.res } } }
 fn sides(o: Option<&Opt>) -> Option<DealSide> { o.map(|x| x.side()) }
@@ -381,8 +377,6 @@ struct View<'p> {
     /// lives, so what is read of a roll may stand until its count moves
     keep: bool,
     player: [Vec<PCand>; 3],
-    /// what tenants are letting on this month (`offer_sublets`)
-    sublets: RefCell<Vec<Sublet>>,
 }
 /// A roll's floor by use: what its firms hold, and what is being made ready. `v` is the roll's count of floor moves it
 /// was read at (0: never).
@@ -519,7 +513,7 @@ impl<'p> View<'p> {
         let mut v = View { p, snap, market, m, at: Vec::new(), lords: Vec::new(), rolls, load: [0; 3].map(|_| vec![Cell::new(None); n]), assessed: vec![Cell::new((0, 0.0)); n],
             foot_tot: 0.0, catch_mean: 0.0, loc_mean: 0.0,
             ctx, mtl: Default::default(), typ: Default::default(), going: Default::default(), typ_cap: Default::default(), asking: Default::default(), places: Default::default(), offices: OnceCell::new(),
-            by_use: Default::default(), look: Default::default(), floor: vec![Cell::new(Floor::default()); n], keep: false, player: [Vec::new(), Vec::new(), Vec::new()], sublets: RefCell::new(Vec::new()) };
+            by_use: Default::default(), look: Default::default(), floor: vec![Cell::new(Floor::default()); n], keep: false, player: [Vec::new(), Vec::new(), Vec::new()] };
         // the first firm listing each deed, and the last
         let owners = flats::listed_by(&s.rivals);
         if let Some(foot) = s.blockFoot.as_ref() {
@@ -878,7 +872,7 @@ fn value_of(s: &mut GameState, v: &View, firm: &Tenant, budget: Option<f64>, k: 
     let going = v.going(s, k);
     let joint = worth + exp_of(&s.econ, ks, typ, term_m) - post - exp_of(&s.econ, ks, load, term_m) - mv + tm::liking(ks, mkt, going, cap) * u;
     let ff = tm::foot_factor(ks, fr);
-    Opt { at: ri, take, mkt, ff, ask: L.a.0, post, res, worth, mv, joint, u, d_link: pc.1, d_work: pc.2, stay, player: false, parts: None, sub: None }
+    Opt { at: ri, take, mkt, ff, ask: L.a.0, post, res, worth, mv, joint, u, d_link: pc.1, d_work: pc.2, stay, player: false, parts: None }
 }
 
 /// shop: the broker's shortlist, valued, best first
@@ -888,7 +882,7 @@ fn shop(s: &mut GameState, v: &View, firm: &Tenant, k: usize, want: f64, from: O
     let m = v.m;
     let q = ord(firm.quality, 50.0);
     let term_m = lr::firm_term_m(&s.econ, firm);
-    enum C { P(usize), S(usize), T(usize) }
+    enum C { P(usize), S(usize) }
     let mut tot = 0.0;
     let kp = tm::keen_pow(ks);
     let req_fit = want * REQ_FIT[k];
@@ -937,15 +931,6 @@ fn shop(s: &mut GameState, v: &View, firm: &Tenant, k: usize, want: f64, from: O
         if !(w > 0.0) { continue; }
         cands.push((C::S(ri), l.avail, w)); tot += w;
     }
-    // what tenants are letting on, weighed as a landlord's space is: by its size, its fit, its price against the market, and how far its listing carries
-    if !street_only { for (i, x) in v.sublets.borrow().iter().enumerate().filter(|(_, x)| x.k == k && Some(x.ri) != from_ri) {
-        let Some(b) = v.seen(x.ri) else { continue };
-        if x.avail < max(b.min[k], min(req_fit, x.avail + 1.0)) { continue; }
-        let keen = if kp != 0.0 { min(4.0, pow(b.mkt(k) / max(0.01, x.ask), kp)) } else { 1.0 };
-        let off = match near { Some((bud, pl)) => (pl.ln[x.ri] - bud).abs() / pl.width, None => (b.sc(k) - q).abs() / FIT_W };
-        let w = x.avail.sqrt() * exp(-off) * keen * lr::reach_of(0.0, true);
-        if w > 0.0 { cands.push((C::T(i), x.avail, w)); tot += w; }
-    } }
     let mut out: Vec<Opt> = stay.into_iter().collect();
     let mut n = 0;
     while n < SHORTLIST && tot > 1e-12 && !cands.is_empty() {
@@ -973,7 +958,7 @@ fn shop(s: &mut GameState, v: &View, firm: &Tenant, k: usize, want: f64, from: O
                 if joint + ppost - res < 0.0 { continue; }
                 let fit = tm::tenant_quality_terms(ord(firm.quality, psc), psc).0;
                 out.push(Opt { at: pi, take, mkt: pmkt, ff: tm::foot_factor(ks, fr), ask: ppost, post: ppost, res, worth, mv, joint, u, d_link: pc.1, d_work: pc.2,
-                    stay: false, player: true, parts: Some([cap, fit, pc.0 / max(1.0, take), ex, taste]), sub: None });
+                    stay: false, player: true, parts: Some([cap, fit, pc.0 / max(1.0, take), ex, taste]) });
             }
             C::S(ri) => {
                 let Some(b) = v.seen(ri) else { continue };
@@ -982,19 +967,6 @@ fn shop(s: &mut GameState, v: &View, firm: &Tenant, k: usize, want: f64, from: O
                 if avail - take < floor { take = if avail <= want * 1.4 { avail } else { max(floor, avail - floor) }; }
                 if take < floor { continue; }
                 let o = value_of(s, v, firm, budget, k, b, ri, take, term_m, false, moving);
-                if o.joint + o.post - o.res < 0.0 { continue; }
-                out.push(o);
-            }
-            C::T(i) => {
-                let (ri, ask, res, left_m) = { let x = &v.sublets.borrow()[i]; (x.ri, x.ask, x.res, x.left_m) };
-                let Some(b) = v.seen(ri) else { continue };
-                let floor = b.min[k];
-                let mut take = min(want, avail);
-                if avail - take < floor { take = if avail <= want * 1.4 { avail } else { max(floor, avail - floor) }; }
-                if take < floor { continue; }
-                // the place is worth what it is from its landlord, for the months the lease has left and at the tenant's price
-                let o = value_of(s, v, firm, budget, k, b, ri, take, left_m, false, moving);
-                let o = Opt { ask, post: ask, res, joint: o.joint + o.post - ask, sub: Some(i), ..o };
                 if o.joint + o.post - o.res < 0.0 { continue; }
                 out.push(o);
             }
@@ -1112,7 +1084,6 @@ fn sign_at(s: &mut GameState, v: &View, firm: &Tenant, k: usize, pick: &Opt, sec
     let ks = COMM[k];
     let m = s.month.0;
     let ri = pick.at;
-    if let Some(i) = pick.sub { return sublet_at(s, v, i, firm, k, pick, second, want, contest); }
     debug_assert!(!pick.player && roll_ix(s, &v.rolls[ri]) == Some(ri));
     let Some(b) = v.bld(s, ri) else { return false };
     let sc = b.sc(k);
@@ -1122,7 +1093,10 @@ fn sign_at(s: &mut GameState, v: &View, firm: &Tenant, k: usize, pick: &Opt, sec
     let (face, free_m) = tm::lease_shape(max(pick.ask, eff), eff, 0.0, term_m, ks, 1.0);
     let mut lease = street::street_lease(s, v.market.as_ref(), &b.rec, b.cond, b.cond_idx, ks, pick.take, &firm.name, &firm.sector, firm.credit.0,
         face / max(0.01, pick.mkt), term_m, free_m);
-    street::carry_firm(&mut lease, firm);
+    lease.fid = firm.fid; lease.quality = firm.quality; lease.rentBud = firm.rentBud; lease.staff = firm.staff; lease.empRef = firm.empRef; lease.fin = firm.fin.clone();
+    if firm.ind.is_some() { lease.ind = firm.ind; }
+    if firm.empInd.is_some() { lease.empInd = firm.empInd; }
+    lease.staffSign = Some(firm.staff.unwrap_or(JsNum(1.0)));
     lease.tasteU = Some(JsNum(fixed(pick.u, 4)));
     // THE TOWN WAS STANDING BEFORE THE YEARS THAT GROW IT: the firms that first fill it are found part way through their leases, any part as
     // likely as any other. Signed all together, they would all come up together, in the player's first year and again ten years on.
@@ -1188,86 +1162,6 @@ fn sign_at(s: &mut GameState, v: &View, firm: &Tenant, k: usize, pick: &Opt, sec
                 owner.map_or(String::new(), |o| format!(" ({} building)", super::takeprivate::poss(&o))), if rent_ch.is_finite() { fmt_pct(rent_ch) } else { "n/a".into() });
             s.news.insert(0, NewsItem { q: JsNum(m), kind: NewsItemKind::Info, text, bbl: None, why: Some(JsNum(why_id)), lease: None });
         }
-    }
-    true
-}
-
-/// SPACE A TENANT HOLDS AND DOES NOT NEED, LET ON. A company that shrinks owes the rent on all its floor until its lease ends. In life it lets
-/// on what it can cut off for the months left, and that space takes tenants from the landlords beside it: 143 million feet of US offices were on
-/// offer so in 2009, 209 million in 2023 (Colliers, https://knowledge-leader.colliers.com/?p=12152). It was only counted here (`Econ.sublet`):
-/// nobody could rent it, so a recession that took staff out of the offices emptied none of them until their leases ended. The first
-/// lease stands and the landlord is paid as before: what the newcomer does not pay, the company does. What it asks is what earns it most over the
-/// months left, so nothing here is a discount: in life it is 11% to 27% under direct space (CBRE, Colliers), more the shorter the lease.
-/// Offices and sheds. A shop is one room behind one front (`street::stay_spw`), and your own tenants ask you to take space back.
-struct Sublet { ri: usize, k: usize, fid: f64, avail: f64, ask: f64, res: f64, left_m: f64 }
-impl Sublet {
-    /// the feet of it still to be had: none once the company has gone or found a use for them
-    fn room(&self, s: &GameState) -> f64 { if roll(s, self.ri).t.iter().any(|t| t.fid.map(|f| f.0) == Some(self.fid)) { self.avail } else { 0.0 } }
-}
-/// What a tenant letting space on asks and will take, $/sf/yr, with `left_m` months of lease left, and the months it expects to be paid. At a
-/// higher rent it waits longer and the lease runs down meanwhile: `tm::post_months_to_let`, the months a landlord counts on at that rent. It will take
-/// what waiting would bring.
-fn sublet_price(k: usize, going: f64, liking: f64, months_to_let: f64, left_m: f64) -> (f64, f64, f64) {
-    let paid = |p: f64| { let w = max(0.1, tm::post_months_to_let(COMM[k], p, going, liking, months_to_let)); left_m - w * (1.0 - exp(-left_m / w)) };
-    // the rent that brings in most: what it brings in rises to one top and falls from there
-    let (mut lo, mut hi) = (going * 0.01, going * 3.0);
-    for _ in 0..40 { let (a, b) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0); if a * paid(a) < b * paid(b) { lo = a; } else { hi = b; } }
-    let p = (lo + hi) / 2.0;
-    (p, p * paid(p) / left_m, paid(p))
-}
-/// The companies with space to let on this month, in the rolls' order
-fn offer_sublets(s: &mut GameState, v: &View, mo: &Month) {
-    let m = s.month.0;
-    let mut out = Vec::new();
-    for ri in 0..v.rolls.len() {
-        for i in 0..roll(s, ri).t.len() {
-            let t = &roll(s, ri).t[i];
-            let Some(k) = leg_of(t).filter(|&k| (k == 0 && trial('L')) || (k == 2 && trial('l'))) else { continue };
-            let (Some(fid), ks, left_m, sf) = (t.fid, COMM[k], t.endM.0 - m, t.sf.0) else { continue };
-            if left_m < 1.0 || t.freeUntilM.is_some_and(|f| f.0 > m) || mo.seeking.contains_key(&key(fid.0)) || mo.held.any(fid.0) { continue; }
-            let (hc, spw, sector) = (street::firm_hc(t), ord(t.spw, 1.0), t.sector);
-            let Some(b) = v.seen(ri) else { continue };
-            let spare = (sf - max(b.min[k], hc * street::lvl_now(&mut s.econ, ks) * spw)).floor();
-            if spare < b.min[k] || !(b.mkt(k) > 0.0) { continue; }
-            let (going, cap) = (v.going(s, k), v.capacity(s, sector.as_str(), k));
-            let (ask, res, paid_m) = sublet_price(k, tm::going_rent(ks, b.mkt(k), going), tm::liking(ks, b.mkt(k), going, cap), v.months_to_let(s, k), left_m);
-            // the wall that cuts it off, and the broker, out of what it brings in
-            let wall = super::leasedesk::DEMISE_PSF * min(spare, sf - spare) * s.econ.costIdx.0;
-            if ask * spare * paid_m / 12.0 * (1.0 - EXCLUSIVE_FEE) <= wall { continue; }
-            out.push(Sublet { ri, k, fid: fid.0, avail: spare, ask, res, left_m });
-        }
-    }
-    *v.sublets.borrow_mut() = out;
-}
-/// A firm signs for space a tenant is letting on: a lease in the building to the day the first one ends, as the space stands. The first tenant
-/// pays the landlord what the newcomer does not. (No landlord let it, so no asking rent learns from it and no direct rent is recorded.)
-#[allow(clippy::too_many_arguments)]
-fn sublet_at(s: &mut GameState, v: &View, i: usize, firm: &Tenant, k: usize, pick: &Opt, second: Option<&Opt>, want: f64, contest: Option<(f64, f64)>) -> bool {
-    let (ks, m, ri) = (COMM[k], s.month.0, pick.at);
-    let (fid, left_m) = { let x = &v.sublets.borrow()[i]; (x.fid, x.left_m) };
-    let Some(b) = v.bld(s, ri) else { return false };
-    let Some(ti) = roll(s, ri).t.iter().position(|t| t.fid.map(|f| f.0) == Some(fid)) else { return false };
-    let eff = match contest { Some((ce, _)) => max(pick.res, min(ce, pick.post + pick.joint)), None => tm::deal_eff(&pick.side(), sides(second).as_ref()) };
-    let mut lease = street::street_lease(s, v.market.as_ref(), &b.rec, b.cond, b.cond_idx, ks, pick.take, &firm.name, &firm.sector, firm.credit.0, eff / max(0.01, pick.mkt), left_m, 0.0);
-    street::carry_firm(&mut lease, firm);
-    lease.tasteU = Some(JsNum(fixed(pick.u, 4)));
-    let spw = street::rent_spw(&mut s.econ, ks);
-    lease.hcRef = Some(JsNum(want / (street::lvl_now(&mut s.econ, ks) * spw)));
-    if spw != 1.0 { lease.spw = Some(JsNum(spw)); }
-    lease.endM = roll(s, ri).t[ti].endM;
-    let paid = lease.rentPsf.0 * lease.sf.0;
-    let from = { let t = &mut roll_mut(s, ri).t[ti];
-        let owed = t.rentPsf.0 * t.sf.0;
-        t.sf.0 -= pick.take;
-        t.rentPsf = JsNum(fixed(max(0.0, owed - paid) / t.sf.0, 2));
-        t.name.clone() };
-    roll_mut(s, ri).t.push(lease);
-    v.sublets.borrow_mut()[i].avail -= pick.take;
-    if pick.take >= 5000.0 {
-        let mut ev = Ev::new("tenant.sublet", format!("{from} let {}k sf on to {} at {} · ${}/sf to {}", to_fixed(pick.take / 1000.0, 1), firm.name, b.rec.address, to_fixed(eff, 0), econ::month_label(m + left_m)));
-        ev.a = Some(WhyEventA::Tenant); ev.aid = Some(number_to_string(fid)); ev.name = Some(from); ev.bbl = Some(v.rolls[ri].clone());
-        ev.n = Some(nums(&[("sf", pick.take), ("rentPsf", fixed(eff, 2))]));
-        why(s, ev, &[None]);
     }
     true
 }
@@ -1603,7 +1497,6 @@ fn tick_firms(s: &mut GameState, p: &P) {
         let mut i = 0;
         roll_mut(s, ri).t.retain(|_| { i += 1; keep.get(i - 1) != Some(&false) });
     }
-    if !opening() && (trial('L') || trial('l')) { offer_sublets(s, &v, &mo); }
     // Seekers whose firm is gone; new firms that ran out of patience.
     {
         let lost_add: Vec<(usize, f64)> = s.econ.seekers.as_ref().unwrap().iter()
@@ -1612,29 +1505,14 @@ fn tick_firms(s: &mut GameState, p: &P) {
         for (k, h) in lost_add { mo.lost[k] += h; }
         let list = s.econ.seekers.take().unwrap();
         let rolls = s.econ.streetRolls.as_ref().unwrap();
-        let mut away: Vec<(usize, usize, f64)> = Vec::new();
         let mut out = Vec::new();
         for (i, k) in list.into_iter().enumerate() {
             let from = k.from.as_deref().filter(|f| !f.is_empty());
             let ok = mo.seeking.get(&key(k.fid.0)) == Some(&i)
                 && match from { Some(f) => rolls.get(f).is_some_and(|r| r.t.iter().any(|t| t.fid.map(|x| x.0) == Some(k.fid.0))), None => k.t.is_some() }
                 && ((from.is_some() && k.midLease != Some(true)) || mo.held.any(k.fid.0) || m - k.since.0 <= PATIENCE_M[ki(k.r#use.as_str())]);
-            // A NEW COMPANY THAT HAS SEARCHED ITS MONTHS AND FOUND NO ROOM is founded somewhere else: others come for its work (`stuck`)
-            let ok = ok && !(trial('P') && !opening() && k.why == SeekerWhy::New && ki(k.r#use.as_str()) < 2 && !mo.held.any(k.fid.0) && m - k.since.0 >= SEARCH_M[ki(k.r#use.as_str())]);
-            if !ok && k.why == SeekerWhy::New && !mo.held.any(k.fid.0) { if let Some((t, i)) = k.t.as_ref().and_then(|t| Some((t, idx(t.ind.map(|x| x.0))?))) { let u = ki(k.r#use.as_str()); if u < 2 { away.push((u, i, tm::tenant_heads(t))); } } }
             // the months it waits for its building are not months of looking
             if ok { let wait = if mo.held.signed(k.fid.0) { 1.0 } else { 0.0 }; out.push(Seeker { since: JsNum(k.since.0 + wait), ..k }); }
-        }
-        if trial('E') && !opening() {
-            let mut w = s.econ.workAway.take().unwrap_or_else(|| vec![vec![JsNum(0.0); n_ind]; 2]);
-            for k in 0..2 {
-                // it comes up for these streets again as its companies close or move, which they do as often as the companies here
-                let held: f64 = (0..n_rolls).map(|ri| v.floor(s, ri).held[k]).sum();
-                let gone = min(1.0, mo.lost[k] * street::lvl_now(&mut s.econ, COMM[k]) / max(1.0, held));
-                for x in w[k].iter_mut() { x.0 *= 1.0 - gone; }
-            }
-            for (k, i, h) in away { w[k][i].0 += h; }
-            s.econ.workAway = Some(w);
         }
         s.econ.seekers = Some(out);
         let n = s.econ.seekers.as_ref().unwrap().len();
@@ -1650,7 +1528,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
 
     // ---- 2. space and headcount by class, and the firms that form
     let mut space: Vec<EconStreetSpaceEntry> = (0..3).map(|_| EconStreetSpaceEntry { r#let: JsNum(0.0), cap: JsNum(0.0), seek: JsNum(0.0), ratio: None,
-        byBand: Some(EconStreetSpaceEntryByBand { stock: vec![JsNum(0.0); N_BANDS as usize], occ: vec![JsNum(0.0); N_BANDS as usize] }), excess: None, onOffer: None, turned: None }).collect();
+        byBand: Some(EconStreetSpaceEntryByBand { stock: vec![JsNum(0.0); N_BANDS as usize], occ: vec![JsNum(0.0); N_BANDS as usize] }), excess: None, turned: None }).collect();
     let mut scores: [Vec<(f64, f64)>; 3] = [Vec::new(), Vec::new(), Vec::new()];
     for ri in 0..v.rolls.len() {
         let Some(b) = v.bld(s, ri) else { continue };
@@ -1778,8 +1656,6 @@ fn tick_firms(s: &mut GameState, p: &P) {
             for i in 0..n_ind {
                 let hd = sf_head(i, COMM[k]);
                 let due = share * need[k][i] / hd;
-                // (less the work of companies that looked here, found no room and settled elsewhere)
-                let due = max(0.0, due - s.econ.workAway.as_ref().filter(|_| k < 2).map_or(0.0, |w| w[k][i].0));
                 due_all[i] += due;
                 want[k] += due * hd;
                 gap[k][i] = max(0.0, due - named[k][i]);
@@ -2012,13 +1888,10 @@ fn tick_firms(s: &mut GameState, p: &P) {
         let firsts: Vec<&ParcelRecord> = live.iter().filter_map(|bd| v.seen(bd.opts[0].at)).map(|b| &*b.rec).collect();
         lanes::each_with(firsts.len(), 2, || value::LandPx::new(e, mk), |lp, i| { lp.psf(firsts[i]); });
     }
-    let room_for = |s: &GameState, v: &View, o: &Opt, k: usize| -> f64 {
-        if let Some(i) = o.sub { return v.sublets.borrow()[i].room(s); }
-        v.seen(o.at).map_or(0.0, |b| v.avail(s, o.at, b, k))
-    };
+    let room_for = |s: &GameState, v: &View, o: &Opt, k: usize| -> f64 { v.seen(o.at).map_or(0.0, |b| v.avail(s, o.at, b, k)) };
     while !live.is_empty() {
         // proposals by suite, in the order first proposed
-        let mut groups: Vec<((usize, usize, Option<usize>), Vec<(usize, Option<usize>, f64, f64)>)> = Vec::new();
+        let mut groups: Vec<((usize, usize), Vec<(usize, Option<usize>, f64, f64)>)> = Vec::new();
         let mut bidders: Vec<Bidder> = Vec::new();
         for mut bd in live.into_iter() {
             while bd.at < bd.opts.len() && room_for(s, &v, &bd.opts[bd.at], bd.k) < bd.opts[bd.at].take { bd.at += 1; }
@@ -2028,7 +1901,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
             for j in bd.at + 1..bd.opts.len() { if room_for(s, &v, &bd.opts[j], bd.k) >= bd.opts[j].take { alt = Some(j); break; } }
             let offer = tm::bargain(&o.side(), alt.map(|j| bd.opts[j].side()).as_ref());
             let ceil = tm::bid_ceiling(&o.side(), alt.map(|j| bd.opts[j].side()).as_ref(), offer);
-            let gk = (o.at, bd.k, o.sub);
+            let gk = (o.at, bd.k);
             let bi = bidders.len();
             match groups.iter_mut().find(|g| g.0 == gk) { Some(g) => g.1.push((bi, alt, offer, ceil)), None => groups.push((gk, vec![(bi, alt, offer, ceil)])) }
             bidders.push(bd);
@@ -2227,8 +2100,6 @@ fn month_close(s: &mut GameState, v: &View, mo: &Month, mut space: Vec<EconStree
             s.econ.turnMeas.get_or_insert_with(JsMap::new).set(COMM[k], JsNum(was + (12.0 * mo.handed[k] / l - was) / 24.0));
         }
     } }
-    // what tenants are still letting on once the month's firms have signed (econ::read_space)
-    if !opening() { if trial('L') || trial('l') { for k in if trial('L') { 0..3 } else { 2..3 } { if k == 1 { continue; } space[k].onOffer = Some(JsNum(round(v.sublets.borrow().iter().filter(|x| x.k == k).map(|x| x.room(s)).sum()))); } } }
     // the opening's signings turn nobody away and count none (`turnedAway` is left empty)
     if !opening() { for k in 0..3 { space[k].turned = Some(JsNum(turned_away[k])); } }
     let mut ss = JsMap::new();

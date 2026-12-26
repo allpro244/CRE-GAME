@@ -86,7 +86,6 @@ fn row(s: &GameState, was: &Leases, now: &Leases, dead: &mut HashSet<String>) ->
         set("ask", s.econ.rentIdx.get(k).map_or(f64::NAN, |x| x.0) / price);
         set("eff", s.econ.effRentIdx.as_ref().and_then(|r| r.get(k)).map_or(f64::NAN, |x| x.0) / price);
         set("sublet", s.econ.sublet.as_ref().and_then(|x| x.get(k)).map_or(0.0, |x| x.0));
-        set("offer", s.econ.streetSpace.as_ref().and_then(|m| m.get(k)).and_then(|x| x.onOffer).map_or(0.0, |x| x.0));
         set("stock", s.econ.stock.get(k).map_or(0.0, |x| x.0));
         set("cap", s.econ.capRate.get(k).map_or(0.0, |x| x.0));
         if k == "multifamily" { continue; }

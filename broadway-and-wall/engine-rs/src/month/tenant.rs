@@ -256,14 +256,17 @@ pub fn money_rate(e: &Econ, t: &Tenant, bill: f64) -> f64 {
 /// How far a firm's sales a head stand from its trade's, in logs: its own fortunes, less what its staff have followed them
 pub fn sales_a_head(f: &TenantFin) -> f64 { f.z.map_or(0.0, |v| v.0) - log(max(1e-6, f.staffZ.map_or(1.0, |v| v.0))) }
 
-/// A COMPANY'S GOOD AND BAD YEARS LAST. What a US workplace's staff gains or loses for good fades by 5% a year: 0.9489 of it is there a
-/// year on (Pugsley, Sedlacek and Sterk, "The Nature of Firm Growth", CFM Discussion Paper 2017-37, Table 1, the shocks after it opens:
+/// THE GOOD AND BAD YEARS OF OFFICE COMPANIES AND SHEDS LAST. What a US workplace's staff gains or loses for good fades by 5% a year: 0.9489 of
+/// it is there a year on (Pugsley, Sedlacek and Sterk, "The Nature of Firm Growth", CFM Discussion Paper 2017-37, Table 1, the shocks after it opens:
 /// https://www.lse.ac.uk/CFM/assets/pdf/CFM-Discussion-Papers-2017/CFMDP2017-37-Paper.pdf). It covers nearly every private employer of every
-/// trade, each measured against its own four digit industry, so it holds for shops and sheds as for offices. A year's shocks measure 0.2554
-/// there and 0.26 here (Z_SIG), so only how fast they fade was wrong: at Z_RHO, 17% a year.
+/// trade, each measured against its own four digit industry. A year's shocks measure 0.2554 there and 0.26 here (Z_SIG), so only how fast they fade
+/// was wrong: at Z_RHO, 17% a year. Of US workplaces with 20 to 99 people that stay open, sheds cut 8.2% of their jobs in a year (Census Bureau, Business
+/// Dynamics Statistics 2023, 2000 to 2019: https://www2.census.gov/programs-surveys/bds/tables/time-series/2023/bds2023_sec_iez.csv, sectors 31 to
+/// 33, 42 and 48 to 49): 6.3% here at Z_RHO, 9.0% now. Shops cut 8.7% there and 4.8% here, and keep Z_RHO all the same: at this one they
+/// come nearer (7.0%), but keep 68% of their space at a lease's end where they kept 73%, and in life about 90%.
 const FIRM_Z_RHO: f64 = 0.995638; // 0.9489 ^ (1 / 12)
-/// Whether a firm's good and bad years last. (The street a new town opens on was grown with only the offices' lasting, and stays as it is.)
-pub(super) fn years_last(t: &Tenant, grows: bool) -> bool { let k = t.r#use.map_or("office", |u| u.as_str()); k == "office" || (k == "industrial" && !grows && super::streetmonth::trial('S')) || (k == "retail" && !grows && super::streetmonth::trial('R')) }
+/// Whether a firm's good and bad years last. (`grows`: the street a new town opens on, grown with the offices' alone lasting, stays as it is.)
+pub(super) fn years_last(t: &Tenant, grows: bool) -> bool { match t.r#use.map_or("office", |u| u.as_str()) { "office" => true, "industrial" => !grows, _ => false } }
 
 /// tickTenantFin (tenantBooks.ts): a month of the tenant's books.
 pub fn tick_tenant_fin(e: &mut Econ, t: &mut Tenant, rent_due_yr: f64, credit_open: f64, row: Option<Row>, grows: bool) {

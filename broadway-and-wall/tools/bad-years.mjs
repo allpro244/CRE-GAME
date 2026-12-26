@@ -72,7 +72,7 @@ for (const k of U3) {
     [`feet added by those that stay, % · ${k}`]: [(Y) => 100 * sum(Y, `grown.${k}`) / avg(Y, `sf.${k}`), "pp"],
     [`firms under a month of cash, % · ${k}`]: [(Y) => avg(Y, `short.${k}`), "pp"], [`firms not covering interest, % · ${k}`]: [(Y) => avg(Y, `uncovered.${k}`), "pp"],
     [`feet let anew, % · ${k}`]: [(Y) => 100 * sum(Y, `newSf.${k}`) / avg(Y, `sf.${k}`), "pp"],
-    [`feet tenants are letting on, % · ${k}`]: [(Y) => 100 * avg(Y, `offer.${k}`) / avg(Y, `sf.${k}`), "pp"], [`feet counted as sublet, % · ${k}`]: [(Y) => 100 * avg(Y, `sublet.${k}`) / avg(Y, `sf.${k}`), "pp"],
+    [`feet counted as sublet, % · ${k}`]: [(Y) => 100 * avg(Y, `sublet.${k}`) / avg(Y, `sf.${k}`), "pp"],
     [`feet looking, % · ${k}`]: [(Y) => 100 * avg(Y, `seek.${k}`) / avg(Y, `sf.${k}`), "pp"],
     [`free months, new · ${k}`]: [(Y) => sum(Y, `newFree.${k}`) / sum(Y, `newN.${k}`), "n"], [`free months, renewed · ${k}`]: [(Y) => sum(Y, `renewFree.${k}`) / sum(Y, `renewN.${k}`), "n"],
     [`stay at lease end, % · ${k}`]: [(Y) => 100 * sum(Y, `staySf.${k}`) / sum(Y, `upSf.${k}`), "pp"],

@@ -55,8 +55,9 @@ fn the_letting_budget_is_not_built_in() {
     town(|s| lots::with_parcels(|p| starts(s, p, |t, _, b, plan, _| {
         assert!(plan.lease_up > 1000.0, "{b}: a plan with nothing to let it");
         let spent = works(t, b);
-        let cost = t.cityJobs.as_ref().unwrap().iter().find(|j| j.bbl == b).unwrap().cost.unwrap().0;
-        assert!(spent + plan.lease_up <= cost + 2.0, "{b}: the works took ${spent:.0} of a ${cost:.0} budget, ${:.0} of it for letting the building", plan.lease_up);
+        let j = t.cityJobs.as_ref().unwrap().iter().find(|j| j.bbl == b).unwrap();
+        let (cost, left) = (j.cost.unwrap().0, j.contingency.unwrap().0);
+        assert!(spent + left + plan.lease_up <= cost + 2.0, "{b}: the works took ${spent:.0} of a ${cost:.0} budget with ${left:.0} of its contingency left and ${:.0} set aside to let the building", plan.lease_up);
     })));
 }
 

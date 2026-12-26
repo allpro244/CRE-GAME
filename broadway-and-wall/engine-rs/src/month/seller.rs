@@ -27,7 +27,7 @@ fn exiting(r: &Rival) -> bool { r.homeBy.is_some() || r.sellByM.is_some() }
 
 /// WHAT A DEED COST THE FIRM: the price and the works on that deed, as yours is (Holding.costBasis). A sale was taxed on the
 /// firm's average cost a deed, so a builder with two bare lots and a new building was taxed as if the building had cost
-/// a third of the three: it paid 20 to 30% of what a project cost on a profit of 13 to 35% (FINDINGS_BUILDERS.md).
+/// a third of the three: builders paid $16 to $24 of tax for each $100 a project cost, on $20 to $43 of profit (FINDINGS_BUILDERS.md).
 /// Basis is the cost of that property: 26 USC 1012. A deed from before costs were kept by deed has its part of what is
 /// left, by what each is worth, as the price of several bought together is split (IRS Publication 551).
 /// (Until the game opens, `played`, it is the average: a town opens as it did.)

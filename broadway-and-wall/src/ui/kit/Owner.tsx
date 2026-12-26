@@ -29,9 +29,9 @@ export function ownerOf(game: GameState, h: Holding | undefined | null): OwnerRe
   const name = fundName(game);
   if (share >= 1) return { kind: "fund", other: 1, label: name, title: `${name} owns this building. Its costs come out of the fund and its income goes to it` };
   if (share > 0) return both(name, share, `${name} owns ${pc(share)} and you own ${pc(1 - share)}. Each pays and gets its own part`);
-  if (game.syndications?.[h.bbl]) return { kind: "both", other: 0, label: "You and investors", title: "You own this building with outside investors" };
+  if (game.syndications?.[h.bbl]) return { kind: "both", other: 0, label: "You and investors", title: "Shared with investors" };
   if (h.jv) return both(h.jv.partner, h.jv.share, `${h.jv.partner} owns ${pc(h.jv.share)} and you own ${pc(1 - h.jv.share)}`);
-  return { kind: "you", other: 0, label: "You", title: "You own this building" };
+  return { kind: "you", other: 0, label: "You", title: "Your building" };
 }
 const pc = (x: number) => `${Math.round(x * 100)}%`;
 const both = (name: string, share: number, title: string): OwnerRead =>

@@ -930,7 +930,7 @@ pub fn list_reviews_at(s: &mut GameState, p: &JsMap<ParcelRecord>, opening: bool
             // allowed for exposure in the open market" (12 CFR 34.42), and this owner has that time. Once it has not, it asks
             // what a buyer pays today (come_down).
             // https://www.law.cornell.edu/cfr/text/12/34.42
-            if super::trial("A") && x.maturityM.0 - month > super::position::exec_sell_m() {
+            if x.maturityM.0 - month > super::position::exec_sell_m() {
                 let own = super::appraise::conveyed_value(st, &lp, &rec, false, None);
                 let read = if built { super::sellerread::seller_read_of(st, &lp, p, &rec, &bbl, own, Some(&x.holderId)) } else { own };
                 let clears = clears_loan(st, &bbl);

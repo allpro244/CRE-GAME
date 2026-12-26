@@ -468,10 +468,11 @@ export function checkInvariants(E, s, parcels, prev) {
             let least = v;
             if (v > 0 && li.ask < v * 0.60 && li.distress && !time && E.qaRead) {
                 // its ask was struck during the month, and a buyer's money comes and goes: under what one would pay both as the
-                // month began and as it closed (a look with no month before it says nothing)
+                // month began and as it closed (a look with no month before it says nothing).
+                // One listed this month is priced on whoever has the money that day, and its broker prices it again next month
                 const built = lr.class !== "land" && lr.bldgArea > 0;
                 least = 0;
-                if (prev) least = Math.min(v, ...[prev, s].map((at) => {
+                if (prev && li.listedM < s.month) least = Math.min(v, ...[prev, s].map((at) => {
                     E.hold(at);
                     const { bids } = E.qaRead(built ? "selling.bidRound" : "selling.landBidRound", li.bbl, { ...li, ask: v, reserve: 1, reason: "maturity" });
                     return Math.max(0, ...bids.map((b) => Math.min(b.max, b.afford ?? b.max)));

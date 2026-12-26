@@ -166,7 +166,7 @@ export function LineChart({
       ))}
       {bands.map((b, i) => (
         <g key={"b" + i}>
-          <line x1={PAD_L} x2={W - PAD_R} y1={py(b.at)} y2={py(b.at)} stroke={b.color ?? "#a8402e"} strokeWidth={1.1} strokeDasharray="5 4" opacity={0.8} />
+          <line x1={PAD_L} x2={W - PAD_R} y1={py(b.at)} y2={py(b.at)} stroke={b.color ?? "var(--danger)"} strokeWidth={1.1} strokeDasharray="5 4" opacity={0.8} />
         </g>
       ))}
       {split !== undefined && split > 0 && (
@@ -205,7 +205,7 @@ export function LineChart({
       })}
       {/* the lines' names, over the series and ringed in paper: a line that ran past one struck it out */}
       {bands.map((b, i) => b.label && (
-        <text key={"t" + i} x={bandsLeft ? PAD_L + 5 : W - PAD_R} y={py(b.at) - 2.5} textAnchor={bandsLeft ? "start" : "end"} fontSize={10} fill={b.color ?? "#a8402e"}
+        <text key={"t" + i} x={bandsLeft ? PAD_L + 5 : W - PAD_R} y={py(b.at) - 2.5} textAnchor={bandsLeft ? "start" : "end"} fontSize={10} fill={b.color ?? "var(--danger)"}
           stroke="var(--surface-1)" strokeWidth={3} strokeLinejoin="round" style={{ paintOrder: "stroke" }}>{b.label}</text>
       ))}
       {xLabels && (

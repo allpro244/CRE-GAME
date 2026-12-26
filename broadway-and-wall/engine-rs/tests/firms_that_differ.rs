@@ -150,21 +150,24 @@ fn a_scheme_on_file_keeps_its_money() {
     assert!(kept > 0 && none > 0, "{kept} firms keep money for a scheme, {none} have none");
 }
 
-/// A founder signs for the site it set up to build on, the month it opens.
+/// A founder signs for the site it set up to build on, the month it opens, unless another builder has it by then.
 #[cfg_attr(test, test)]
 fn a_founder_signs_for_its_site() {
     town();
-    let (mut founded, mut signed) = (0, 0);
+    let (mut founded, mut signed, mut left) = (0, 0, Vec::new());
     for _ in 0..48 {
         play();
         read(|s| for r in s.rivals.iter().filter(|r| r.bornM.0 == s.month.0 - 1.0) {
             let Some(site) = r.foundingSite.as_deref() else { continue };
             founded += 1;
-            if s.cityPlans.iter().flatten().any(|pl| pl.bbl == site && pl.firmId.as_deref() == Some(r.id.as_str())) { signed += 1; }
+            let on = s.cityPlans.iter().flatten().find(|pl| pl.bbl == site || pl.assemble.iter().flatten().any(|b| b == site));
+            if on.is_some_and(|pl| pl.firmId.as_deref() == Some(r.id.as_str())) { signed += 1; continue; }
+            let gone = on.is_some() || s.cityJobs.iter().flatten().any(|j| j.bbl == site) || s.holdings.get(site).is_some() || s.rivals.iter().any(|x| x.id != r.id && x.bbls.iter().any(|b| b == site));
+            if !gone { left.push(format!("{} at month {} left {site}, with {:.0}: {:?}", r.id, r.bornM.0, r.cash.0, s.cityPlans.iter().flatten().filter(|pl| pl.firmId.as_deref() == Some(r.id.as_str())).map(|pl| pl.bbl.as_str()).collect::<Vec<_>>())); }
         });
     }
-    // (another builder can sign for it first, the same month)
-    assert!(founded >= 3 && signed * 4 >= founded * 3, "{signed} of {founded} signed");
+    assert!(founded >= 3 && signed > 0, "{signed} of {founded} signed");
+    assert!(left.is_empty(), "{signed} of {founded} signed, and these left a site nobody else had: {left:#?}");
 }
 
 #[cfg(not(test))]

@@ -24,8 +24,10 @@ The words from #2080 on the Build, mezzanine, portfolio loan and lender screens 
 ## Left
 
 - **Not seen:** the Windows app, the 3D map and the drawings in the building and Build viewers (they said "Loading"), walking, a mezzanine loan held, a loan extension, a ground lease signed or in default, loans bought, a package bid, a takeover past its price.
-- A firm's page shows its net worth twice, 0.5% apart: Petrakis Building Co. $475K and $473K (Great City, map 12, market 5150, month 60).
-- Investors shows friends and local money 2% apart in two tables: $22.96M and $22.50M (hamlet, map 11, market 5150, month 300).
-- "Your part on top" and "Your own money" are the same figure twice on Investors.
-- Tenant bankruptcy says who went dark in the title and again under it. The words are saved with the game, so they were left.
-- Completion cards say "7k sf" where pages say "6,700 GSF". Also saved words.
+
+Mended since:
+- A firm's net worth twice, 0.5% apart: the lower one is the take private desk's, on today's appraisals and not January's. It says so.
+- Friends and local money 2% apart: one table counted what your firm's size draws and the other did not. Both do.
+- "Your part on top" and "Your own money": one line at the largest fund, and the figure for your size below it.
+- Tenant bankruptcy says who went dark once. New messages only.
+- Completion cards give the feet the page gives.

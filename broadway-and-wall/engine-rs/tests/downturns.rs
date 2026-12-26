@@ -138,3 +138,27 @@ fn a_lender_comes_down_to_what_a_buyer_will_pay() {
         assert!(seen >= 3, "only {seen} with a buyer");
     });
 }
+
+/// Once a class's best site pays a builder, buyers count on its rents falling back; while none does, on room to rise. Dearer
+/// building therefore supports what stands.
+#[test]
+fn rents_are_held_to_what_pays_for_a_new_building() {
+    use engine_rs::month::mind;
+    use engine_rs::state::JsMap;
+    let mut s = town();
+    let mut usual = JsMap::new();
+    for k in ["office", "retail", "industrial", "multifamily"] { usual.set(k, JsNum(engine_rs::fmath::log(1.2))); }
+    let with = |s: &mut GameState, h: f64| -> Vec<f64> {
+        let mut m = JsMap::new();
+        for k in ["office", "retail", "industrial", "multifamily"] { m.set(k, JsNum(h)); }
+        s.econ.siteHurdle = Some(m);
+        s.econ.siteUsual = Some(usual.clone());
+        s.rivals.iter().filter(|r| r.failedM.is_none()).map(|r| engine_rs::month::workout::growth_belief(s, r, &mind::mind_of(s, r), "retail", 0.0)).collect()
+    };
+    let (none, even, pays, floods) = (with(&mut s, 0.5), with(&mut s, 1.0), with(&mut s, 1.8), with(&mut s, 1e9));
+    assert_eq!(even, with(&mut s, 1.2), "a best site that pays what it always has takes nothing off rents");
+    assert!(even.iter().all(|g| *g <= 0.0), "nobody counts on a rise a new building would take away");
+    assert!(pays.iter().all(|g| *g < -0.1), "a site that pays half as much again as usual brings rents down: {pays:?}");
+    assert!(floods.iter().all(|g| *g > -0.6), "rents cannot lose more than all of themselves: {floods:?}");
+    assert!(none.iter().zip(&even).all(|(a, b)| a >= b) && even.iter().zip(&pays).all(|(a, b)| a > b));
+}

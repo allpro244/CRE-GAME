@@ -139,7 +139,7 @@ fields! { Econ;
     landQueuePrev, landQueueW, landSigma, landDrift, vintageMean, priceLevel, costAnchorReal, locEff, industryMom,
     indTrend, industryPhase, industryPhaseM, swanTrade, swanTradeTo, swanTradeM, swanTradeRef, swanUse, swanUseTo,
     swanUseM, swanJobDrift, openYear, uStar, jobs0, pop0, townLQ, industComp, secular, sectorShare, supplyPress,
-    sitePencil, siteHurdle, tenureRef, cohorts, deliveryQueue, settledBbls, startOwed, cityBuildCash, rentWhy,
+    sitePencil, siteHurdle, siteUsual, tenureRef, cohorts, deliveryQueue, settledBbls, startOwed, cityBuildCash, rentWhy,
     entitling, brokeMonth, decidedMonth, filed, filedAt, filedStamp, planRho, planOutcomes, decided, completions12,
     rateRegime, rateAimTo, rateAimM, m, creditIdxMean, riskAsk, bondsUsual, baseStock, offMapSf, playerOcc, playerNow, streetVac, bands,
     bandStamp, tierCtx, darkSf, preVacMult, vacTellM, sectorPhase, sectorPhaseM, sublet,

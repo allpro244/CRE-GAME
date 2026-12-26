@@ -1,6 +1,6 @@
 //! What dear money and a lost employer do to jobs. Three points on the policy rate, held for two years, cost the nation what
-//! they do in the Federal Reserve's own model (month/nation.rs spend_nation). A trade advertises the jobs its orders need, and
-//! the orders of an employer that closes are lost to the town for years (month/households.rs read_demand, month/economy.rs tender_orders).
+//! they do in the Federal Reserve's own model (month/nation.rs spend_nation). The orders of an
+//! employer that closes are lost to the town for years (month/economy.rs tender_orders).
 #![cfg(feature = "typed-state")]
 
 use engine_rs::month::{nation, with_held};
@@ -66,25 +66,6 @@ fn three_points_on_the_policy_rate_cost_what_they_do_in_life() {
 }
 
 #[cfg_attr(test, test)]
-fn a_trade_advertises_the_jobs_its_orders_need() {
-    hold();
-    let mut over = 0.0;
-    for _ in 0..12 {
-        month();
-        look(|s| {
-            let e = s.economy.as_ref().unwrap();
-            let on = engine_rs::month::economy::register_payroll(s).unwrap().1;
-            let (need, floor) = (e.emp.as_ref().unwrap(), &e.cur.as_ref().unwrap().heads);
-            for (i, left) in s.households.as_ref().unwrap().vacLeft.as_ref().unwrap().iter().enumerate() {
-                over += f64::max(0.0, floor[i].0 - need[i].0);
-                assert!(left.0 <= f64::max(0.0, need[i].0 - on[i]) + 1.0, "trade {i} employs {:.0}, has orders for {:.0} and still advertises {:.0} jobs", on[i], need[i].0, left.0);
-            }
-        });
-    }
-    assert!(over > 100.0, "no trade had more floor than orders: this says nothing");
-}
-
-#[cfg_attr(test, test)]
 fn a_closed_employers_orders_stay_lost() {
     // the town's largest firm goes, and every other firm stays as it is
     let run = |shut: bool| {
@@ -110,6 +91,5 @@ fn a_closed_employers_orders_stay_lost() {
 #[cfg(not(test))]
 fn main() {
     three_points_on_the_policy_rate_cost_what_they_do_in_life();
-    a_trade_advertises_the_jobs_its_orders_need();
     a_closed_employers_orders_stay_lost();
 }

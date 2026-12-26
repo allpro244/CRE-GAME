@@ -2,6 +2,7 @@
   "check": [
     "node tools/ui-words.mjs",
     "node test/rng-discipline.mjs",
+    "node test/lanes-share.mjs",
     "node test/stream-partition.mjs",
     "pnpm -s exec vite build --logLevel warn && node package/build-onefile.mjs && node test/page-loads.mjs",
     "node test/page-parts.mjs",

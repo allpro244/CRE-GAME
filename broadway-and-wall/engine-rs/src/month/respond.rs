@@ -218,7 +218,7 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
             let free_bit = if loi.freeM.0 != 0.0 && !loi.freeM.0.is_nan() {
                 format!(" {} month{} free rent before cash rent starts.", number_to_string(loi.freeM.0), if loi.freeM.0 == 1.0 { "" } else { "s" })
             } else { String::new() };
-            Ok(format!("Lease signed. {} is {}% let.{}", address, to_fixed(occ_pct, 0), free_bit) + &draw_note(sg.drawn))
+            Ok(format!("Lease signed. {} is {}% leased.{}", address, to_fixed(occ_pct, 0), free_bit) + &draw_note(sg.drawn))
         }
         Action::Counter => {
             let c = counter.unwrap_or_default();

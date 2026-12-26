@@ -80,7 +80,7 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
               <td><button type="button" className="tb-link" onClick={() => useStore.getState().openProperty(l.bbl, "money")}>{name(l.bbl)}</button></td>
               <td>{l.kind}</td>
               <td>{l.early ? "First, " : ""}{monthLabel(l.testM)}</td>
-              <td className={"n" + (l.failing && !l.early ? " neg" : "")}>{ratioOf(l.kind, l.at)}</td>
+              <td className={"n" + (l.failing && !l.early ? " neg" : "")}>{ratioOf(l.kind, l.at)}{l.then !== undefined ? `, ${l.then < 0 ? "below 0x" : ratioOf(l.kind, l.then)} at the test` : ""}</td>
               <td className="n">{l.kind === "DSCR" ? "Min" : "Max"} {ratioOf(l.kind, l.limit)}</td>
               <td className={"n" + (l.cure !== 0 ? " neg" : "")}>{l.cure === null ? "Too large, cash sweep" : l.cure > 0 ? usd(l.cure) : l.early ? "" : "None"}</td>
             </tr>

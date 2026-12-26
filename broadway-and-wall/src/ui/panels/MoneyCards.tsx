@@ -7,7 +7,7 @@ import { monthLabel } from "@/shared/types";
 import { Facts, type Fact } from "@/ui/Facts";
 import { ownerOf } from "@/ui/kit/Owner";
 import { placeName } from "@/ui/placeName";
-import { usd } from "@/ui/format";
+import { endStop, usd } from "@/ui/format";
 
 /**
  * THE PLAYER'S MONEY, SAID IN TIME (state/moneyCards.ts finds them). Not on the Offer cards switch, as the lender's
@@ -77,7 +77,7 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     acts = game.cash < 0 && Object.keys(game.holdings).length > 0 ? [["Open portfolio", () => { done(); st.setPage("portfolio"); }]] : [["Open debt", () => { done(); st.setPage("debt"); }]];
   } else if (c.kind === "outbid") {
     title = `Outbid, ${at}`;
-    sub = `Sold to ${c.firm}.`;
+    sub = `Sold to ${endStop(c.firm)}`;
     rows = [["Sold at", usd(c.price)], c.yours > 0 && ["Your last price", usd(c.yours)]];
     acts = [["Find another", () => { done(); st.setPage("market"); }]];
   } else if (c.kind === "swap") {

@@ -1178,7 +1178,7 @@ function needsByBbl(items: DocketItem[]): Map<string, Need[]> {
     const label = head === "loi" ? "LOI" : head === "lois" ? "LOIs" : head === "tenant-ask" ? "Tenant request" : head === "sweep" ? "Cash sweep"
       : head.includes("balloon") ? "Loan due" : head === "roll-cluster" || head === "lease-roll" ? "Lease expirations"
       : head === "deliver" || head === "delivered" ? "Delivery" : head.includes("arrears") ? "Missed payment" : head === "offer" ? "Offer"
-      : head === "sale-bids" ? "Bids" : head === "sale-off" ? "Sale is off" : head === "contract-close" ? "Closing" : head === "nonrenew" ? "Move-out" : head === "out" ? "Tenant left" : it.cat === "capital" ? "Debt" : "Review";
+      : head === "sale-bids" ? "Bids" : head === "sale-off" ? "Sale is off" : head === "contract-close" ? "Closing" : head === "nonrenew" ? "Move-out" : head === "out" || head === "tenant-dark" ? "Tenant left" : head === "parts-fold" || head === "parts-due" ? "Parts due" : head === "flats-empty" ? "Vacancy" : head === "low-ask" ? "Asking price" : it.cat === "capital" ? "Debt" : "Review";
     const tab: PropertyTab = it.cat === "capital" ? "money" : sale ? "deal"
       : head === "loi" || head === "lois" || head === "out" || head === "tenant-ask" || head === "roll-cluster" || head === "lease-roll" || head === "nonrenew" ? "leasing" : "summary";
     const red = !!it.urgent || (it.due !== undefined && it.due - (useStore.getState().game?.month ?? 0) <= 1);

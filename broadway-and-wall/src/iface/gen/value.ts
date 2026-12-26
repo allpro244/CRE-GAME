@@ -59,7 +59,6 @@ export const plateEfficiency: typeof T.plateEfficiency = via("plateEfficiency", 
 export const plateOf: typeof T.plateOf = via("plateOf", {"ret":"read","args":["rec"],"none":0});
 export const proFormaNOIYr: typeof T.proFormaNOIYr = via("proFormaNOIYr", {"ret":"read","args":["rec","econ","json","json"],"none":0});
 export const propertyTaxYr: typeof T.propertyTaxYr = via("propertyTaxYr", {"ret":"read","args":["rec","holding","econ"],"none":0});
-export const recoveryOf: typeof T.recoveryOf = via("recoveryOf", {"ret":"read","args":["tenant"],"none":"nnn"});
 export const remainingAbatement: typeof T.remainingAbatement = via("remainingAbatement", {"ret":"read","args":["holding","json"],"none":0});
 export const renovationCost: typeof T.renovationCost = via("renovationCost", {"ret":"read","args":["rec","econ"],"none":0});
 export const renovationFunding: typeof T.renovationFunding = via("renovationFunding", {"ret":"read","args":["rec","state"],"none":null});

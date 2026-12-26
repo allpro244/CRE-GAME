@@ -240,7 +240,7 @@ fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, finan
         };
     };
     *s = done;
-    Outcome { msg: Some(format!("{} taken private: {} building{}, {} for the equity.", q.name, q.deed_rows.len(), if q.deed_rows.len() == 1 { "" } else { "s" }, money(struck))), ..Default::default() }
+    Outcome { msg: Some(format!("{} taken private: {} propert{}, {} for the equity.", q.name, q.deed_rows.len(), if q.deed_rows.len() == 1 { "y" } else { "ies" }, money(struck))), ..Default::default() }
 }
 
 /// takeprivate.ts takePrivateQuote(s, parcels, firmId), whole, as the screen reads it (null: no such firm). The

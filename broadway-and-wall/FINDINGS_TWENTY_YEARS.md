@@ -1,0 +1,90 @@
+# Twenty years on the real page, twice
+
+25 December 2026. Two games played through the screens on `main` at 7097355, after about 40 changes had merged in two days. Everything was done by clicking the page: nothing was bought, borrowed, leased or sold by calling the engine. A figure that looked odd was checked against the engine before it was called a fault.
+
+**Short answer.** The money is right and saves are safe. The worst fault was in the city drawing: a year-21 Great City save crashed Godot as it loaded, both times I tried, until it was fixed here. The rest was mostly the page: the list of firms for sale held a big city's game for over four minutes, the buying page opened on a loan that left you with nothing, and a warning about a repaid credit line stayed up for 13 years. The page's faults are fixed, except for the short list at the end. The engine's faults are listed with seed and month and are **not** fixed here. The worst of them loses a signed sale.
+
+## How it was played
+
+| | Town game (T) | Great City game (G) |
+|---|---|---|
+| Town | Hamlet, Glenddon Roads, map 11 | Great City, Chadbourne Neck, map 12 |
+| Market seed | 5150 | 9001 |
+| Start | $2.5M | $10M and 2 buildings |
+| Played | January 2000 to October 2022, months 0 to 273 | January 2000 to March 2021, months 0 to 254 |
+| Done | Bought, borrowed, leased, built, took over a 14-lot firm, defaulted, lost two buildings to lenders, started again from $750K | Bought, borrowed, leased, raised a fund, sold, lost the fund, sold land for $9.07M, ended with $27M |
+
+- The real page in Chromium with the native Rust engine behind it. There was no 3D map, and it was not the Windows app.
+- The market seed is random in the game, so it was fixed to repeat a run. Month 0 is January 2000.
+- Both games lived through recessions. The town game was saved, loaded back to an older save and loaded forward again: every figure compared was the same.
+
+## Faults in the engine and the economy, worst first (not fixed here)
+
+| # | Game, month | What I saw | Cause, where found | What should happen |
+|---|---|---|---|---|
+| 1 | T, 102 to 103 | **A signed sale vanished.** 128 Court St: bid of $1.93M accepted in July 2008, "closes Sep 2008". In August the contract was gone without a word, and the same buyer bid $1.57M | `month/sales.rs`, `tick_sales` still runs the call for offers in the month it was due, though a contract is signed. `accept_bid` in `actions/sell.rs` leaves the date in place | No call for offers while under contract |
+| 2 | G, 172 | **A fund that ended on schedule was recorded as a default of $0.** The card said it "could not pay its bills", and the investor record lost 29.5 points | `month/fund.rs`, `settle_fund` tests `owes > 0.0`, which is true for a fraction of a cent | Under $1 owed is nothing owed |
+| 3 | T, 116 to 273 | The credit line counted as over its limit for 13 years after it was repaid | `month/loc.rs`: `locOverMs` is only cleared in a month when the line has a balance. The false warning is fixed here, but `month/autolease.rs` still treats the firm as in trouble | Clear it when the balance is 0 |
+| 4 | G, 164 | Auto-lease refused to renew the only tenant of 767 Ferry Slip, and the building went empty. Nothing was asked | The rule asks you only above 10,000 sf **and** 25% of the building. This tenant had 9,953 sf and 100% | Ask when the tenant is most of the building, at any size |
+| 5 | G, 88 and 90; T, 147 | Offers from buyers who cannot pay: $2.38M and $2.07M on 1064 Harbour Ave, $172K on 3 State St. Each failed when accepted | The buyer's cash is checked at closing, not while the offer stands | Withdraw the offer when the buyer can no longer pay |
+| 6 | T, 63; G, 85 | Tenants renewed far over market: $48.71 against $28.60 at 135 Bank St, $51.67 against $28.08 at 767 Ferry Slip. Expansions were 40% to 60% over | Not traced | A renewal near market |
+| 7 | G, 28 | Land up 214% in 28 months, through a recession. 463 of 520 lots for sale were worth building on at their asking price. 795 North State St asked $2.35M with a residual land value of $15.58M | Not traced | Owners ask closer to what the land is worth |
+| 8 | G, 35 to 36 | December's forecast of January appraisals was a fall of $1.91M. It landed at $3.24M. One building, 963 Vesey St, was forecast at $647K and fell $1.75M | Not traced | A forecast within reach of the result |
+| 9 | T, 0 to 11 | Cap rates rose 1.2 to 1.7 points in the first year while the 10-year Treasury rose 0.4. A new player's first buildings lose value and nothing says why | Not traced | Check the opening year |
+| 10 | T, 143 | Building apartments showed a 46% profit on cost even if sold empty. Rent had gone from $30 to $44 since 2009 | Not traced | Check against real margins |
+| 11 | G, 36 to 37 | 19, then 28 brokers' first looks at once, for a firm worth $14M | Not traced | A handful |
+| 12 | G, 62 to 88 | One listing kept open brought 11 offers in 26 months, each 13% to 40% over the asking price | The asking price stayed while the appraisal rose. The page now points out an asking price far under appraisal | Bids near what buyers think it is worth, or a prompt to reprice |
+| 13 | T, 1 | The seller countered my offer at $641K, then sold to someone else at $622K in the same month | Not traced | A last word before selling for less |
+| 14 | T, 17 | 39 Court St: $84K of unused contingency came back in cash, but its cost basis stayed at $1.52M | Not traced | Cost falls by what was returned |
+
+Smaller: "Ostrander Builders's" in the news (`claimjob.rs`; `takeprivate::poss` does it right). "Zoning max 111 floors" in a hamlet. A suggested buy box of "going-in cap 1.25% or more" (G, 28).
+
+## Faults on the page, worst first
+
+| # | Game, month | What I saw | Now |
+|---|---|---|---|
+| 0 | G, 254 | **Resume on the Great City save crashed Godot**, both times I tried. Since #2055 a thread puts buildings up while the main thread goes through the same list of their balconies and steps (`world.gd`, `_dyn_props_refresh`). `tools/check-lanes.py` cannot see it, because the call is deferred. Seen on Linux without the building models; the race does not depend on them, but Windows was not tried | The list waits until no thread is building. The game loaded on all 6 fresh starts since |
+| 1 | G, 119 | City > Competitors > Firms for sale **froze the page for over 4 minutes** on the page's own engine, and held the next month for over 5 on the native one. It worked out a full takeover of all 104 firms, building by building | The page answers in about 1 second, and no later pause is over 2. Only firms you could reach are worked out. The rest say the least they would need |
+| 2 | T, 1 and 36; G, 1 | **The buying page opened on the wrong loan.** It picked the lowest rate, even a loan of 19% of the price. That left me $727K short, or closed with all my cash and the credit line, with a workable loan two rows down | It opens on the cheapest loan your own cash can close with |
+| 3 | T, 116 to 273 | "Line of credit balance is over its limit. Pay it down or the lender takes your free cash", in red, for 13 years with a balance of $0. It also stopped long skips | Gone when nothing is owed |
+| 4 | G, 35 | A fund's limits (25% in one deal, loans to 70% of value) were said only when you pressed Close, with $104K of the fund's deposit already down | Said beside the loan before the offer, and Close is off |
+| 5 | G, 1 | Every lease in a building you do not own was shown as NNN. 1167 North Mill St has 5 leases that are not, so its costs looked like the tenants' | The real lease type |
+| 6 | G, 88 and 90 | Accept offer, Close sale, "can no longer pay", and the same card came back with Accept offer | The offer is off, and the card says you are still listed |
+| 7 | G, 28 | Three loans had tests in December 2002: $1.80M of my $1.91M. Each row gave its own figure and nothing gave the total | "3 tests that month, $1.80M in all" |
+| 8 | T, 17, 228 and 273; G, 1 | Appraisal messages were wrong. After a long skip, three years' change stood over one year's causes: "+$500K. Market −$58K". A building that had just opened counted as a gain of $1.39M. On the buying page, rents over market read as "below stabilized" | Says "since" and the month, leaves out new buildings, and names the right direction |
+| 9 | G, 164 | "You declined the renewal", for one auto-lease had declined | Says your leasing team did |
+| 10 | G, 28 | The Debt page named the test nearest its limit today, not the one that would fail. 884 Larkin was listed at 68% loan to value and failed on income | Names the test that will fail, and what it will read |
+| 11 | G, 39 | "Investor record: Unknown to Questioned", and the only causes named were gains | Names what pulled it down |
+| 12 | T, 88 to 93; G, 158 and 202 | A loan test card every quarter for a building whose lender already took its cash. "More than there is to pay it" beside $3.00M | Not repeated. "More than the cash to pay it", once the figure is known |
+| 13 | G, 148 to 172 | A fund's last year was shown only in three single months, so a skip missed it | In Open items for its last 12 months |
+| 14 | T, 147; G, 88 | My own listing asked half of its appraisal and nothing said so | A row in Open items at 20% under |
+| 15 | G, 14 to 36 | Open items were a wall: 16 addresses in one row, a row for each bank-owned building, and my own purchases as news, twice each | Three names and "N more". Repeats folded. Own purchases left out |
+
+| 16 | Both, at 1280x720 | Tables ran off the right edge with no way to reach the end: All buildings, Vacant, Expiring, Competitors, "Opportunities and risks" on the City page, and "Per rent roll" on the buying page | They fit. Every tab was checked again at that size |
+
+Smaller, all fixed: "11.120000000000001 mo"; "$684K over limit" written as "Over $684K"; "$463K available" on the Build page, which was what would be left; "Rank −66 66 of 105"; "Co.."; "−$0"; "$1683" without its comma; "Review Review" on a building's row; "To do: None" on a building with a loan test coming; "% let" for leased; 14 lots called buildings; "$26K deposit paid, $26K by the fund"; firms that had failed listed with blank figures; a card's Central bank button that opened a page without it; a dark blue link on a red message; "Demand flat since 2000" in February 2000.
+
+**A check that is already red on `main`:** `test/sale-page-after.mjs` fails with "page 0.518x, record 0.564x" (building 1000470002, seed 4242), on untouched `main` at 7097355 too. The multiple the Sell page gives and the one the record keeps are 0.046 apart on a sale at a loss; the test allows 0.035. CI does not run it.
+
+## Every five years
+
+| Years | Fun | A chore | What I wanted to know |
+|---|---|---|---|
+| T, 2000 to 2004 | Buying 135 Bank St at a 14.6% cap rate in the slump and watching $2.5M become $4.9M. Bargaining with a tenant over an LOI | Four loan test cards for one building in two years, each with a different figure. Signing LOIs one at a time | What all the bills in one month come to. Why apartments were empty |
+| T, 2005 to 2014 | Trouble that was fair and well told: I took over a firm of 14 lots with nearly all my cash, defaulted, and lost 135 Bank St to creditors and 19 Jarvis to its lender | The same test card every quarter for a building whose lender already took its cash | No note made at the time |
+| T, 2015 to 2022 | Going from $750K to $2M with one small building | Little: I skipped 16 and 36 months at a time | Why that building lost half its tenants in a year |
+| G, 2000 to 2004 | Raising a fund. Filling the empty 1064 Harbour Ave | Three loans tested every quarter, three cards each time. Brokers' first looks | One figure for all the tests. Which building to sell first |
+| G, 2005 to 2009 | Selling 1064 Harbour Ave after refilling it, then buying in the slump | 28 letters for shops of 2,000 sf. 27 open items, half of them repeats. Eleven offers on one listing | Which buildings earn their keep. When to turn on auto-lease |
+| G, 2010 to 2021 | Selling the land under an empty office for $9.07M. Net worth reached $27M | Loan tests every quarter | That auto-lease was about to let an only tenant go |
+
+**Worked well, leave alone:** the notice of default and its choices, "Borrow $5,000 and sign", the takeover's terms and its confirmation, named saves and loading, and the cards for buildings taken by lenders.
+
+## Seen on the page and left
+
+- The new job's staff add about $70K a year to overhead, and the Build page does not say so (T, 1).
+- An empty suite's asking rent ($56.21) is a face rent beside a market rent ($35.61) after free rent and TI, with no word that they differ (G, 26).
+- A loan of 4% of the price is offered as a normal row (T, 1).
+- "N more waiting" covers the messages above it. The "First purchase" flash comes a month late, over another card (G, 32; T, 1).
+- A lot's name is cut and its tag hidden in the For sale list, though there is room (T, 0).
+- The card for a lost deposit does not say the fund lost it (G, 32).
+- "about $0.4M" for $400K, and "the Jessamine Estate" in lower case at the start of a cell (T, 1).

@@ -47,7 +47,7 @@ fn firm_book_stress(s: &GameState) -> Value {
         return out(if workouts == 1 { "default".into() } else { format!("{} defaults", n2s(w)) }, true,
             format!("{} loan{} in default. The city: {phase}.", n2s(w), if workouts == 1 { "" } else { "s" }));
     }
-    let over = s.locOverMs.map_or(0.0, |v| v.0);
+    let over = if s.loc.balance.0 > 0.0 { s.locOverMs.map_or(0.0, |v| v.0) } else { 0.0 };
     if over >= 3.0 { return out("over line".into(), true, format!("Your line of credit has been over its limit for {} months. The bank is charging a penalty. The city: {phase}.", n2s(over))); }
     if over > 0.0 { return out("watch".into(), true, format!("Your line of credit is over its limit. Pay it down before the bank charges a penalty. The city: {phase}.")); }
     if s.cash.0 < 0.0 { return out("short".into(), true, format!("Cash is below zero. If the line of credit cannot cover it for 6 months, creditors take your buildings. The city: {phase}.")); }

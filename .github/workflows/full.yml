@@ -73,10 +73,18 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0,1,2,3,4,5,6,7,8,9]
-        suite: [check, no-playtest]
+        suite: [check]
+        count: [10]
+        # five commands, a machine for each: on ten shards the runner refused the suite whole, and none of the five ran at night
+        include:
+          - { suite: no-playtest, shard: 0, count: 5 }
+          - { suite: no-playtest, shard: 1, count: 5 }
+          - { suite: no-playtest, shard: 2, count: 5 }
+          - { suite: no-playtest, shard: 3, count: 5 }
+          - { suite: no-playtest, shard: 4, count: 5 }
     env:
       NIGHTLY_SHARD: ${{ matrix.shard }}
-      NIGHTLY_COUNT: "10"
+      NIGHTLY_COUNT: ${{ matrix.count }}
       RS_TYPED: ${{ github.workspace }}/.qa/typed-wasm
       RS_QA: ${{ github.workspace }}/.qa/qa-wasm
     runs-on: ubuntu-latest
@@ -166,9 +174,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # (what test/suites.json runs is not run again here: baseline, money-audit and the full conserve were, 44 minutes a night)
         command:
-          - pnpm baseline:check
-          - pnpm money-audit
           - BW_SIZE=hamlet pnpm qa:journal
           - pnpm qa:save
           - BW_SIZE=hamlet node broadway-and-wall/test/desktop-resume.mjs
@@ -177,7 +184,6 @@ jobs:
           - BW_SEED=77 YEARS=30 pnpm qa:journal-parity
           - BW_SEED=4242 YEARS=30 pnpm qa:journal-parity
           - BW_SEED=12007 YEARS=30 pnpm qa:journal-parity
-          - pnpm conserve:full
           # a job for each part of the stress battery: all of it in one job ran past the 330 minute limit and said nothing
           - pnpm econ:stress --only=33
           - pnpm econ:stress --only=A

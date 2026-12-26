@@ -67,6 +67,8 @@ const loanDue = (dueIn, { ltv = 0.85, cash = 0, pre } = {}) => {
   r.cash = cash; r.uncalled = 0; r.distRecent = 0;
   // a line drawn to its covenant: nothing left on it
   r.debt = Math.max(r.debt ?? 0, r.aum ?? 0);
+  // (on its own row too: the firm's debt is its loans and its line, and the month adds them up again before it looks)
+  r.lineBal = Math.max(0, r.debt - E.rowsOf(s, r).reduce((a, x) => a + x.balance, 0));
   pre?.(s, r, v);
   return { s, r, rec, v, row };
 };
@@ -110,7 +112,8 @@ console.log("a sale's time left (8 months)");
 console.log("no sale's time left (4 months)");
 {
   const x = runWith(4);
-  const forced = E.sellerTerms(x.s, parcels, x.r, x.rec, deed, x.v, "forced", E.assetGrade(x.r, x.rec));
+  // (as the firm read them: before its own listing stood on the market)
+  const o = loanDue(4), forced = E.sellerTerms(o.s, parcels, o.r, o.rec, deed, o.v, "forced", E.assetGrade(o.r, o.rec));
   ok(!!x.li && x.li.reason === "maturity" && x.li.reserve === forced.reserve, "it lists on forced terms");
   ok(!!x.li && x.li.expiresM === x.s.month + 4 - E.CONTRACT_CLOSE_M, "it expires a contract's close before the balloon");
   // its own keep-terms listing drops to forced terms in place

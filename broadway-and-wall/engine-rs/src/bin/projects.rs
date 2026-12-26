@@ -343,6 +343,8 @@ mod run {
             let Some((u, use_, cov)) = held(|s| scheme(s, b, None, spare(s))) else { return false };
             let c0 = held(|s| s.cash.0);
             match act("startDevelopment", json!([b, use_, u.floors, cov, "gmp"])) {
+                // (the plans went to the city, and the lot waits for them)
+                Ok(_) if held(|s| s.developments.get(b).is_none()) => false,
                 Ok(_) => held(|s| {
                     let mut pr = Proj { who: "you".into(), kind: "you".into(), bbl: b.to_string(), use_: use_.into(), end: "open", route, ..Default::default() };
                     plan_into(&mut pr, &u);

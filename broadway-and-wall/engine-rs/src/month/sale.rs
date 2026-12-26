@@ -141,6 +141,8 @@ pub fn sale_fee_rate(h: &Holding, s: &GameState) -> f64 {
     if h.sale.as_ref().and_then(|x| x.mode).is_some_and(|m| m.as_str() == "marketed") { return 0.025; }
     quiet_fee_rate(s)
 }
+/// A building its owner put up and sells within a year of its opening.
+fn built_to_sell(h: &Holding, s: &GameState) -> bool { h.deliveredM.is_some_and(|d| s.month.0 - d.0 < 12.0) }
 /// actions.ts saleTaxQuote: (net, gain, tax, recapture, appreciation).
 pub fn sale_tax_quote(h: &Holding, price: f64, s: &GameState) -> (f64, f64, f64, f64, f64) {
     let net = round(price * (1.0 - sale_fee_rate(h, s) - super::firmplans::transfer_tax_rate(s) - T::SALE_FRICTION));
@@ -151,7 +153,10 @@ pub fn sale_tax_quote(h: &Holding, price: f64, s: &GameState) -> (f64, f64, f64,
     let gain = net - (basis - depr);
     let recapture = max(0.0, min(depr, gain));
     let appreciation = max(0.0, gain - recapture);
-    let tax = round(recapture * T::RECAPTURE_RATE + appreciation * T::CAP_GAINS_RATE);
+    // a building put up to be sold is a builder's stock: its profit is income, not a gain on an investment (26 USC 1221(a)(1)). One
+    // kept a year after it opens is an investment (1222)
+    let rate = if built_to_sell(h, s) { T::INCOME_TAX_RATE } else { T::CAP_GAINS_RATE };
+    let tax = round(recapture * T::RECAPTURE_RATE + appreciation * rate);
     (net, gain, tax, recapture, appreciation)
 }
 /// actions.ts saleGains: (the owner's gain, the building's).
@@ -170,7 +175,7 @@ pub fn sponsors_sale_tax(s: &GameState, h: &Holding, price: f64) -> f64 {
     tax
 }
 /// actions.ts saleClosesIntoExchange.
-pub fn sale_closes_into_exchange(s: &GameState, h: &Holding, tax: f64) -> bool { tax > 0.0 && !exchange_needs_consent(s, h) }
+pub fn sale_closes_into_exchange(s: &GameState, h: &Holding, tax: f64) -> bool { tax > 0.0 && !built_to_sell(h, s) && !exchange_needs_consent(s, h) }   // (nor may stock be exchanged: 1031(a)(2))
 
 /// types.ts nextJulyAfter.
 pub fn next_july_after(m: f64, min_gap: f64) -> f64 {

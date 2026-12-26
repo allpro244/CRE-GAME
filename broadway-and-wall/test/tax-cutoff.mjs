@@ -39,18 +39,20 @@ const emptied = structuredClone(july);
 emptied.holdings[lot].tenants = [];
 emptied.holdings[lot].condition = "standard";
 if (emptied.holdings[lot].occ !== undefined) emptied.holdings[lot].occ = 0;
+const said = E.renovationFunding(P[lot], emptied);
 const result = E.startRenovation(emptied, P, lot);
 assert.ok(!result.err, result.err);
 const active = E.restoreCheckpoint(E.checkpoint(E.setAutoLease(result.s, P, lot, true)));
 const invoice = cash - active.cash;
-// The inflation path depends on the regional opening. Rebuild the exact
-// industrial invoice at the month of commitment ($90 per gross SF).
+// The bill is the work as it was quoted at the month of commitment (engine-rs tests/full_renovation.rs holds the price).
 assert.equal(P[lot].class, "industrial");
 assert.equal(P[lot].bldgArea, 6588);
-assert.equal(invoice, Math.round(6588 * 90 * july.econ.costIdx));
+assert.ok(said.work > 0 && said.buyout === 0);
+assert.equal(invoice, said.work);
 assert.equal(active.books[0].capex - capex, invoice);
-const completed = until(active, 12);
-const next = until(E.restoreCheckpoint(E.checkpoint(completed)), 13);
+assert.equal(active.holdings[lot].renovatingUntilM, 6 + said.months);
+const completed = until(active, 6 + said.months);
+const next = until(E.restoreCheckpoint(E.checkpoint(completed)), 7 + said.months);
 const quote = E.saleProceedsToSeller(next, P, next.holdings[lot], 228_000);
 assert.deepEqual({
   taxes: [baseline.taxesPaid, bought.taxesPaid],

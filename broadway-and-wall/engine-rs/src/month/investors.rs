@@ -204,5 +204,5 @@ pub fn form_jv(s: &mut GameState, i: usize, bbl: &str, in_kind: f64, deal: &JvDe
     }
     let mut sm = JsMap::new();
     for (k, v) in src { sm.set(k, JsNum(v)); }
-    jvs.set(bbl, RivalJvsEntry { lp: JsNum(0.0), gp: JsNum(max(0.0, round(in_kind))), m: month, mw: None, pitch: Some(JsNum(deal.pitch)), g: Some(JsNum(deal.g)), committed: Some(JsNum(deal.lp)), src: Some(sm), paid: None });
+    jvs.set(bbl, RivalJvsEntry { lp: JsNum(0.0), gp: JsNum(max(0.0, round(in_kind))), m: month, mw: None, pitch: Some(JsNum(deal.pitch)), g: Some(JsNum(deal.g)), committed: Some(JsNum(deal.lp)), src: Some(sm), paid: None, letting: None });
 }

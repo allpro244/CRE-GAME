@@ -2,7 +2,7 @@
 //! room.rs still_held, investors.rs firm_fund_network, firmplans.rs comps_cap_fresh).
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{dealcash, investors, lots, maturities::Town, room, seller, transfer, with_held};
+use engine_rs::month::{cityjobs, dealcash, investors, lots, maturities::Town, room, seller, transfer, with_held};
 use engine_rs::state::types::*;
 use engine_rs::state::{JsMap, JsNum};
 use std::io::Read;
@@ -74,6 +74,43 @@ fn a_refinancing_is_shared() {
         let later = seller::jv_lp_take(Some(&jv), 1e6, m);
         let mut fresh = jv.clone(); fresh.paid = None;
         assert!(later < seller::jv_lp_take(Some(&fresh), 1e6, m) + 1.0);
+    });
+}
+
+/// The construction lender advances what is left of the letting budget on opening day, and it is owed on the building. The
+/// letting bills come out of it before the partners are asked, and what is left of it is the deal's.
+#[cfg_attr(test, test)]
+fn a_letting_loan_pays_the_letting_bills() {
+    on_town(|s| {
+        let (i, b) = deal(s);
+        while s.month.0 % 3.0 != 0.0 { s.month = JsNum(s.month.0 + 1.0); }
+        let m = s.month.0;
+        let id = s.rivals[i].id.clone();
+        { let jv = s.rivals[i].jvs.as_mut().unwrap().get_mut(&b).unwrap(); (jv.committed, jv.g) = (Some(JsNum(900_000.0)), Some(JsNum(0.5))); }
+        s.rivals[i].deedCf.get_or_insert_with(JsMap::new).set(&b, serde_json::from_value(serde_json::json!({ "cf": [m - 60.0, -500_000], "pooled": 1 })).unwrap());
+        // the day it opens, with $100K to let it and room for all of it in the loan
+        s.cityJobs.get_or_insert_with(Vec::new).push(serde_json::from_value(serde_json::json!({ "bbl": b, "use": "retail", "sf": 10_000, "floors": 1,
+            "startM": m - 12.0, "deliverM": m, "firmId": id, "debt": 500_000, "commitment": 900_000, "letting": 100_000 })).unwrap());
+        let cash = s.rivals[i].cash.0;
+        let ji = s.cityJobs.as_ref().unwrap().len() - 1;
+        cityjobs::release_letting(s, i, ji);
+        assert_eq!(s.rivals[i].cash.0, cash + 100_000.0);
+        s.cityJobs.as_mut().unwrap().pop();
+        s.rivals[i].deliveredM.as_mut().unwrap().set(&b, JsNum(m));
+        let half = dealcash::of_sale(s, &s.rivals[i], &b, 1e6, 0.0, 0.0);
+        // a quarter's bills, inside the advance and then past it
+        let mut quarter = |s: &mut GameState, net: f64| {
+            s.month = JsNum(s.month.0 + if s.month.0 == m { 2.0 } else { 3.0 });
+            let at = s.month;
+            s.rivals[i].deedCf.as_mut().unwrap().get_mut(&b).unwrap().cf.extend([at, JsNum(net)]);
+            dealcash::settle(s, i);
+            let jv = s.rivals[i].jvs.as_ref().unwrap().get(&b).unwrap().clone();
+            (jv.lp.0, dealcash::paid(&jv))
+        };
+        assert_eq!(half, 550_000.0, "half of the price and of the advance, which the building owes");
+        assert_eq!(quarter(s, -60_000.0), (500_000.0, 0.0), "the partners paid bills the loan had covered");
+        assert_eq!(quarter(s, -70_000.0), (515_000.0, 0.0), "and only half of what is past it");
+        assert_eq!(quarter(s, 20_000.0), (515_000.0, 10_000.0), "nothing of it is left to share");
     });
 }
 

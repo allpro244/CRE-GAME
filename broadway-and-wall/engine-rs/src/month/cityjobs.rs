@@ -63,8 +63,9 @@ pub fn site_risk(s: &mut GameState, progress: f64, gmp: bool, ch: &str) -> Optio
 /// works, bought nothing, and the same bills were paid again after the opening (FINDINGS_BUILDERS.md).
 pub fn job_cost_now(j: &GameStateCityJobsItem) -> f64 { max(o(j.spent, 0.0), o(j.cost, 0.0) - max(0.0, o(j.contingency, 0.0)) - max(0.0, o(j.letting, 0.0))) }
 /// THE LETTING BUDGET ON OPENING DAY: what the construction loan has left to lend of it, paid to the firm and owed on the
-/// building, as a fund's is (devmonth.rs `deliver`). The rest was the firm's own equity and is in its account still.
-pub(super) fn release_letting(s: &mut GameState, ri: usize, ji: usize) {
+/// building, as a fund's is (devmonth.rs `deliver`). The rest was the firm's own equity and is in its account still. Where the
+/// building has partners the advance is the deal's: it pays the letting bills before they are asked to (dealcash.rs `settle`).
+pub fn release_letting(s: &mut GameState, ri: usize, ji: usize) {
     let j = &mut s.cityJobs.as_mut().unwrap()[ji];
     let set_aside = max(0.0, o(j.letting, 0.0));
     if !(set_aside > 0.0) { return; }
@@ -73,8 +74,11 @@ pub(super) fn release_letting(s: &mut GameState, ri: usize, ji: usize) {
     j.letting = None;
     if !(advance > 0.0) { return; }
     j.debt = Some(JsNum(debt + advance));
+    let (bbl, month) = (j.bbl.clone(), s.month.0);
     let r = &mut s.rivals[ri];
     r.cash = JsNum(r.cash.0 + advance);
+    super::firmops::tag_rival_deed(month, r, "borrowed", advance, Some(&bbl));
+    if let Some(jv) = r.jvs.as_mut().and_then(|j| j.get_mut(&bbl)).filter(|j| j.lp.0 > 0.0) { jv.letting = Some(JsNum(advance)); }
     super::rivaldebt::sync_debt(s, ri);
 }
 /// THE CONSTRUCTION LENDER'S FEE, paid as the loan closes, as yours is (actions/dev.rs `day_one`). A competitor's plan counted

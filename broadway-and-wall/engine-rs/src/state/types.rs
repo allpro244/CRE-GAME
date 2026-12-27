@@ -6794,6 +6794,8 @@ pub struct RivalJvsEntry {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub g: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub committed: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub src: Option<JsMap<JsNum>>,
+    /// What the construction lender advanced to let the building, not yet spent on it (month/cityjobs.rs release_letting).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub letting: Option<JsNum>,
     /// What the deal has paid its investors before its sale, and what it still owes (month/dealcash.rs). None: nothing yet.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub paid: Option<RivalJvPaid>,
 }

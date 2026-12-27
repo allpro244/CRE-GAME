@@ -56,7 +56,7 @@ Against the same script on main the new rule won in 7 of 10 towns. That could be
 
 - The buildings return about 8% before the office. Investors come first with 8% a year, so there is no promote, in the game or in life. What is left is the fee: 1.25% a year, less 0.28% of extra office and the lawyers.
 - On $10M that is about $0.5M in ten years. Real funds are thought to need [at least $20M](https://www.naiop.org/research-and-publications/magazine/classic-articles/how-to-set-up-a-private-equity-real-estate-fund).
-- A fund pays a sponsor who beats 8%, or who has no money left. SMALLSTART
+- A fund pays a sponsor who beats 8%, or who has no money left. From $1M a fund ends at $1.94M against $2.09M alone (ahead in 3 of 10, could be luck): friends and family put in no more than you started with, and the fee on $1M is $12,500 a year.
 - **The page:** the raise shows the office cost it adds beside the fee.
 
 ## 5. Debt
@@ -66,13 +66,17 @@ Against the same script on main the new rule won in 7 of 10 towns. That could be
 - **Why.** Buildings yield 1.4 points over the ten-year rate. In life it is [2.0](https://www.invesco.com/apac/en/institutional/insights/alternative/real-estate-cap-rates-outlook-commercial-real-estate-values-interest-rates-outlook.html) to [3.2](https://www.wealthmanagement.com/investing-strategies/cap-rate-spreads-indicator-of-opportunity-) points over the long run, and 1.6 to 1.7 lately. Loans cost 2.2 points over, against [1.5 to 2.2](https://www.globest.com/amp/2026/04/22/loan-spreads-tighten-giving-cre-borrowers-a-better-shot-at-2026-refis/) in life. So the high sale prices eat what debt would add. They are on hold by the owner, so nothing was changed.
 - The buying page already says "Negative leverage" in red, with both rates.
 
-## 6. What is still wrong, worst first
+## 6. With nobody playing
+
+NOBODYPLAYING
+
+## 7. What is still wrong, worst first
 
 1. Debt gives an owner no reward, because sale prices are high against rates. For the owner to decide.
 2. Competitors never buy a whole firm.
 3. A healthy firm is worth buying only for its buildings: running two offices as one saves the fixed part, and that is small.
 
-## 7. Limits
+## 8. Limits
 
 - Ten towns, one game each. Trust the prices paid more than the ends.
 - "Before" was played on `98833890`, "now" on the change with #2094 in it.

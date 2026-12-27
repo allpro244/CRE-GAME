@@ -955,8 +955,6 @@ impl DeedTable {
 /// and the deeds of the lists that had changed by then (`moved`).
 struct Owners { of: Vec<u64>, now: Vec<u64>, all: DeedTable, moved: DeedTable }
 thread_local! { static OWNERS: std::cell::RefCell<Owners> = const { std::cell::RefCell::new(Owners { of: Vec::new(), now: Vec::new(), all: DeedTable::new(), moved: DeedTable::new() }) }; }
-/// The most lists that may have changed since `all` was built before it is built again: a sale changes two.
-const MOVED_LISTS: usize = 32;
 /// The first firm that holds this deed: `rivals.iter().position(|r| r.bbls.contains(bbl))`, which every deed asked of
 /// the street walked. The lists that are not the ones the table was built on have a table of their own, made again when one
 /// of them changes.
@@ -969,6 +967,8 @@ pub fn firm_of(rivals: &[types::Rival], bbl: &str) -> Option<usize> {
             now.extend(rivals.iter().map(|r| r.bbls.1));
             let changed = if of.len() == now.len() && !all.slots.is_empty() { of.iter().zip(&*now).filter(|(a, b)| a != b).count() } else { usize::MAX };
             // (with a deed on two lists the first of them can't be told once either has changed)
+            // the most lists that may have changed since `all` was built before it is built again: a sale changes two
+            const MOVED_LISTS: usize = 32;
             if changed > MOVED_LISTS || (changed > 0 && all.twice) {
                 of.clone_from(now);
                 all.fill(rivals, 0..rivals.len());

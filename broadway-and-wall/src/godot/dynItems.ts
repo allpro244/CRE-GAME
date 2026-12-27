@@ -17,12 +17,13 @@ import type { BuildingDesign, BuiltClass, BuiltOverride, GameState } from "@/sha
 import { START_YEAR } from "@/shared/types";
 import { CUSTOM_FORM, formTiers, schemeFootprint, stackBands } from "@/citygen/forms.mjs";
 import { signatureParts, type Landmark } from "./landmarks";
+import { fitSky, type StreetSky } from "./streetSky";
 import { masonItem, readWhole, type MasonItem } from "./masonDesign";
 
 const FLOOR_M = 3.55;   // MapView: one storey, the city's
 type LL = [number, number];
 /** The design fields Godot reads (world.gd _dyn_building). */
-export type DynDesign = Pick<BuildingDesign, "facade" | "roof" | "crown" | "base" | "depth" | "depthAdd" | "second" | "corner" | "trim">;
+export type DynDesign = Pick<BuildingDesign, "facade" | "roof" | "crown" | "base" | "depth" | "depthAdd" | "second" | "corner" | "trim"> & StreetSky;
 export interface DynItem {
   product?: string; stalls?: number;
   finish?: ReturnType<typeof finish>;
@@ -74,7 +75,8 @@ function designed(it: DynItem, d: BuildingDesign | undefined, lots: LotRings | u
   const coverage = Math.min(1, Math.max(0.3, cov ?? 0.78));
   if (it.site && it.h > 0) it.fp = schemeFootprint(it.site, coverage, ringCentroid(it.site)) as LL[];
   if (!d) return it;
-  const pick: DynDesign = {};
+  // (what suits it as it stands: its use, floors and shops can change without the desk)
+  const pick: DynDesign = readWhole(d)?.key || d.signature || it.product ? {} : fitSky(d, klass, it.shops ?? klass === "retail", it.floors);
   const whole = masonItem(d, it.floors);
   // (a whole design that does not go to this height leaves the street's choice, not the style it stands in for)
   if (d.facade && (whole?.key || !readWhole(d)?.key)) pick.facade = d.facade;

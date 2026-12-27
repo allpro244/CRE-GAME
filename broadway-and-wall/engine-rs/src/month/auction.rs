@@ -297,10 +297,10 @@ fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, addr
         let paid = s.firmHeldLoans.as_ref().and_then(|v| v.iter().find(|x| x.bbl == bbl && x.firmId == fid)).map(|x| x.paid.0);
         let month = s.month.0;
         let r = &mut s.rivals[fi];
+        super::seller::add_cost(r, bbl, paid.unwrap_or(gross), month > 0.0);
         r.bbls.push(bbl.to_string());
         r.heldSince.get_or_insert_with(JsMap::new).set(bbl, JsNum(month));
         super::transfer::note_deal(r, bbl, month);
-        r.basis = Some(JsNum(round(r.basis.map_or(0.0, |v| v.0) + paid.unwrap_or(gross))));
         if paid.is_some() { if let Some(x) = s.firmHeldLoans.as_mut().and_then(|v| v.iter_mut().find(|x| x.bbl == bbl && x.firmId == fid)) { x.payoff = Some(JsNum(0.0)); } }
     }
     if holder_firm.is_none() {

@@ -93,3 +93,6 @@ export const endStop = (name: string): string => (name.endsWith(".") ? name : `$
 
 /** "the Jessamine Estate" as a cell or a line begins with it. */
 export function capFirst<T extends string | null | undefined>(x: T): T { return (x ? x[0].toUpperCase() + x.slice(1) : x) as T; }
+
+/** What a job leaves once it is paid for, against the building left as it is. */
+export const afterCost = (left: number): string => `${left < 0 ? "Loss" : "Gain"} after cost ${usd(Math.abs(left))}`;

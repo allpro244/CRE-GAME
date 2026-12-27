@@ -508,7 +508,7 @@ function factsOf(f: FileRead, game: GameState): string[] {
   if (f.built) {
     const what = isMixedUse(rec) ? mixName(rec) : useLabel(rec);
     facts.push(what.charAt(0).toUpperCase() + what.slice(1));
-    facts.push(`${rec.floors} floor${rec.floors === 1 ? "" : "s"}`, `${Math.round(rec.bldgArea).toLocaleString()} GSF`, `Built ${rec.yearBuilt}`);
+    facts.push(`${rec.floors} floor${rec.floors === 1 ? "" : "s"}`, `${Math.round(rec.bldgArea).toLocaleString()} GSF`, `Built ${rec.yearBuilt}${rec.effYear ? `, effective ${Math.round(rec.effYear)}` : ""}`);
   } else {
     // a lot with a job on it is a building site, not vacant land (BUILD_DESK_PLAN 0.2)
     facts.push(f.leasedFee ? "Ground leased" : game.developments[bbl] ? "Building site" : "Vacant land", `${sf(rec.lotArea)} lot`);

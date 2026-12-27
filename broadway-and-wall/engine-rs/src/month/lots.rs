@@ -235,7 +235,8 @@ fn resolve_standing(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
             _ => b.and_then(|b| b.buildSpec).map(|v| v.0),
         },
     };
-    if b.is_none() && !truthy(adj) && !truthy(dd) && !marked && spec.is_none() { return rec.clone(); }
+    let renewed = s.renewedOf.as_ref().and_then(|m| m.get(bbl)).copied();
+    if b.is_none() && !truthy(adj) && !truthy(dd) && !marked && spec.is_none() && renewed.is_none() { return rec.clone(); }
     let mut out = rec.clone();
     if let Some(sp) = spec { out.buildSpec = Some(JsNum(sp)); }
     if let Some(g) = grades { out.grades = Some(g.clone()); }
@@ -243,6 +244,7 @@ fn resolve_standing(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
         let built_far = if rec.lotArea.0 > 0.0 { rec.bldgArea.0 / rec.lotArea.0 } else { 0.0 };
         out.frozenFar = Some(JsNum(built_far));
     }
+    if renewed.is_some() { out.effYear = renewed; }
     if truthy(adj) { out.landPsf = JsNum(rec.landPsf.0 * adj); }
     if truthy(dd) {
         let d1 = live_demand_at(s, rec.demandScore.0, &rec.block, dd);

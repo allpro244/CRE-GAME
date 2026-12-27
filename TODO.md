@@ -2,6 +2,12 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## Competitors with a character (2026-12-27, FIRM_CHARACTER_PLAN.md 0f, #2106 on hold)
+- [ ] Competitors keep their partners' money: 40% of their deals pay partners back in small towns, 23% in Great City. Cured in #2106; on hold for the price of land in small towns (-14%, luck 15%).
+- [ ] No firm founded in play is among the five largest at year 25, with #2106 or without.
+- [ ] A competitor's partners ask less of it than yours ask of you with the same record (`FUND_PREF`, `FUND_PROMOTE` against `BAND_HURDLES`, `BAND_PROMOTES`), and pay it no fees where yours do.
+- [ ] A firm's leasing record is one figure for all it lets. By use and district it would say what the firm is good at.
+
 ## Every strategy played again (2026-12-26, FINDINGS_STRATEGIES.md, measured on `b44e39475`)
 - [ ] Great City land can be appraised at many times its worth, and a bank lends on it. Seed 12007, map 7: a lot bought for $1.50M in month 19 is appraised at $85.89M in month 36 and First Harbor Bank lends $19.4M in month 37; it sold for $8.69M. A district's middle ratio of sale price to what a builder would pay (`tick_land_comps`, `apprmonth.rs`) is put on every lot (`land_read_whole`), and it is huge where a builder would pay almost nothing. Still there after #2089: seed 5150, map 53, month 39, 115 times from two sales.
 - [ ] Old sheds on tower sites are appraised far over what they sell for, and net worth counts it in January. Great City seed 5150, map 53, month 27: lot 1006450001 bought for $2.57M, appraised at $12.14M. Not run again since #2088 and #2089.

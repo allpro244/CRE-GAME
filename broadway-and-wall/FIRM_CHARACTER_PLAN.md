@@ -153,6 +153,73 @@ One run a town, so read the smaller moves as noise (`docs/agents/checks.md`). La
 - 8 in 10 still close in ten years, against about 6 in life.
 - No new firm rises to the top five: not one of 20 towns at year 50 on the last measure.
 
+### 0f. A competitor pays the investors in its deals as you pay yours (2026-12, built, not merged: #2106)
+`month/dealcash.rs`, `month/room.rs` (`still_held`), `month/investors.rs` (`firm_fund_network`), `month/firmplans.rs` (`comps_cap_fresh`); tests in `engine-rs/tests/partners_are_paid.rs`.
+
+**The look first** (main at #2103, nobody playing, 25 years, one run a map; `firm-years`, `tools/firm-lives.mjs`)
+
+| | 5 small towns | 2 Great City maps |
+|---|---|---|
+| A firm's purchases a year, and sales | 1.6, 1.1 | 4.6, 3.9 |
+| Its purchases in its main district, and of its main use | 60%, 84% | 62%, 70% |
+| Of year 1's five largest, still there in year 10, and year 25 | 3.8, 3.2 | 3.0, 2.5 |
+| Firms founded in play among the five largest, years 5 to 25 | 0 | 0 |
+| Best place of a firm founded in play, year 25 | 11th | 27th |
+| Firms under $3M gone in ten years, and over $30M | 87%, 9% | 94%, 34% |
+
+- Who leads: the REITs, pension accounts, foreign investors and private operators dealt at the start, in every decade.
+- What a player sees of a firm: most lines in its log were renovations and loan paydowns. Its page leaves those out now.
+
+**Why small firms never rise**
+1. The leaders start at $45M to $200M, a new firm at about $1M, and the town's own investors are too few to close that in 25 years.
+2. Sound builders lost their name. A competitor paid its own credit line out of a sale before its partners, kept their share of rent and refinancings, and struck them off when work stopped. Its partners got their money back in 40% of deals and nothing in 26%.
+3. Its record counted sales alone. Yours counts what you hold and how far you have grown.
+4. A new syndicator could not ask the people who know it for its next building, as you can. 1 of 31 ever raised again.
+
+**Measured** on main at #2094, 20 small towns, 25 years, three runs each side, every firm's cash moved by $1,000 to $3,000 between runs. "Itself" is the range of main's three runs.
+
+| | Main | Itself | With it | Luck |
+|---|---|---|---|---|
+| Partners who get their money back, % of deals | 39.8 | 38.7 to 41.1 | 72.4 | 0% |
+| Firms of $3M to $10M gone in ten years, % | 67.9 | 63.3 to 70.4 | 53.9 | 2% |
+| Firms of $10M to $30M gone in ten years, % | 43.1 | 39.8 to 48.3 | 36.5 | 2% |
+| Return a year, $3M to $10M, % | 5.4 | 4.1 to 7.4 | 7.4 | 25% |
+| Return a year, over $30M, % | 6.0 | 6.0 to 6.1 | 6.2 | 12% |
+| Founded in play among the ten largest, year 25 | 1.20 | 1.10 to 1.25 | 1.08 | 57% |
+| Founded in play among the five largest, year 25 | 0 | 0 | 0 | |
+| **Largest founded firm at its best, $M** | 62 | 61 to 65 | 47 | 2% |
+| **Largest firm's share of firms' space, %** | 22.1 | 21.8 to 22.3 | 24.4 | 1% |
+| **Land price a foot** | $74 | 68 to 86 | $64 | 15% |
+| Building price a foot | $270 | 268 to 274 | $275 | 16% |
+| Rents, four uses | | | +0.5% to +1.3% | 2% to 22% |
+| Buildings started a year | 6.9 | 6.8 to 7.0 | 6.8 | 39% |
+| Buildings sold a year | 32.2 | 31.7 to 32.5 | 32.9 | 13% |
+| Late loans, % | 0.28 | 0.27 to 0.29 | 0.36 | 15% |
+| Firms that fail a year | 2.62 | 2.57 to 2.68 | 2.63 | 96% |
+
+| Great City, 6 maps, 10 years, three runs each side | Main | Itself | With it | Luck |
+|---|---|---|---|---|
+| Partners who get their money back, % of deals (one run) | 22.9 | | 83.1 | 3% |
+| Founded in play among the ten largest, year 10 (one run) | 0 | | 0 | |
+| Largest firm's share of firms' space, % | 5.5 | 5.4 to 5.5 | 5.7 | 41% |
+| Land price a foot | $141 | 130 to 157 | $140 | 94% |
+| Building price a foot | $392 | 387 to 395 | $401 | 6% |
+| Rents, four uses | | | -0.3% to +1.0% | 3% to 69% |
+| Buildings started a year | 40.8 | 40.4 to 41.2 | 38.8 | 19% |
+| Buildings sold a year | 444 | 441 to 447 | 440 | 69% |
+| Late loans, % | 0.44 | 0.42 to 0.46 | 0.39 | 59% |
+| Firms that fail a year | 9.7 | 9.5 to 10.0 | 10.1 | 6% |
+
+Six maps cannot show luck under 3%.
+
+**Still wrong**
+- No small firm rises to the top. New builders were living partly on their partners' money: paid properly, they are worth less (on the first build: $31M a town in year 20, from $49M), and new syndicators, who can raise again, more ($19M, from $10M).
+- The largest firm ends a little larger.
+- A competitor's partners take an 8% preferred return and it keeps 20% above that, whatever its record. Yours ask 12% of a firm with no record, and you keep nothing until 15% (`BAND_HURDLES`, `BAND_PROMOTES`). That is still in its favor.
+- Your deals pay you a development and a management fee once you have a record; a competitor's pay it none.
+- What the player's strategies earn with it was not measured, and `conserve` was not run: both wait for the owner's word on the price of land. `money-audit` passes over 240 months.
+- Giving a pension account or a pooled fund a circle of its own to raise from was tried: the largest firm's share went to 26.2%. Don't.
+
 ### Not simple, so not done here (measured in COMPETITOR_AUDIT.md)
 - **97% of firm refinancings land in the balloon month.** The cause is stated at rivals.ts tickMaturities: firm loans carry no prepayment terms, so an early refinance would be free. The fix is putting the product's prepayment terms on firm loans, as the player's loans already have (the lenders' step, BANKING.md).
 - **The distress cadence** (rivals.ts: a cushion of 0.4% of AUM, a sale every second month in arrears, a deed in lieu every third). Replacing it needs a cash forecast of the firm's own next months.

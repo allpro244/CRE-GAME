@@ -1,4 +1,5 @@
-//! WHY NO OFFICE EVER PAID (FINDINGS_OFFICES.md). A builder's sum for an office let against space that no tenant can rent.
+//! WHY NO OFFICE EVER PAID (FINDINGS_OFFICES.md). A builder's sum for an office was wrong twice: it let against space that no
+//! tenant can rent, and it left out feet that an office's tenants pay for.
 #![cfg(feature = "typed-state")]
 
 use engine_rs::month::{devplan, econ, lots, with_held};
@@ -61,13 +62,47 @@ fn space_nobody_can_rent_keeps_no_tenant_from_a_new_building() {
     }).unwrap();
 }
 
-/// Before the game opens it is read the old way: opening land prices are on hold.
+/// An office is let by its rentable feet, the common floor among them, for a firm and for the player alike. Flats and sheds are not.
+#[test]
+fn a_tower_lets_the_floor_its_tenants_pay_for() {
+    town("m120");
+    month();
+    with_held(|s| {
+        lots::with_parcels(|p| {
+            for b in sites(s, p) {
+                for floors in [4.0, 10.0, 20.0, 40.0] {
+                    let firm = plan(s, p, &b, "office", floors, Some(devplan::PlayerAsk { ground_retail: Some(false), ..Default::default() }));
+                    let old = engine_rs::land::value::new_net_share(firm.sf / firm.floors, firm.floors, 0.0);
+                    let share = firm.rentable / firm.sf;
+                    assert!(share > old && share <= 0.921, "{b}: {floors} floors let {share:.3} of themselves, {old:.3} by the working floor alone");
+                    if firm.floors >= 40.0 { assert!(share > 0.78, "{b}: a tower lets {share:.3}"); }
+                    // the working floor and at most 15% on it
+                    assert!(share <= old * 1.151 + 1e-3, "{b}: {share:.3} on {old:.3}");
+                    let player = plan(s, p, &b, "office", floors, Some(devplan::PlayerAsk { lender: Some("bank".into()), ground_retail: Some(false), ..Default::default() }));
+                    assert_eq!((firm.net, firm.rentable), (player.net, player.rentable), "{b}: one building, two sizes");
+                }
+                for (u, floors) in [("multifamily", 20.0), ("industrial", 1.0), ("retail", 1.0)] {
+                    let x = plan(s, p, &b, u, floors, Some(devplan::PlayerAsk { ground_retail: Some(false), ..Default::default() }));
+                    let flats = if u == "multifamily" { 1.0 } else { 0.0 };
+                    assert_eq!(x.net, engine_rs::land::value::new_net_share(x.sf / x.floors, x.floors, flats).max(0.0), "{b}: {u} let by their own floor");
+                }
+            }
+        });
+        Ok(())
+    }).unwrap();
+}
+
+/// Before the game opens both are read the old way: opening land prices are on hold.
 #[test]
 fn an_opening_town_is_read_as_it_was() {
     town("m000");
     with_held(|s| {
         spare(s, 0.1);
         assert!(econ::spare_offered(&s.econ, "office") > 0.0);
+        lots::with_parcels(|p| {
+            let x = plan(s, p, &sites(s, p)[0], "office", 20.0, Some(devplan::PlayerAsk { ground_retail: Some(false), ..Default::default() }));
+            assert_eq!(x.net, engine_rs::land::value::new_net_share(x.sf / x.floors, x.floors, 0.0));
+        });
         Ok(())
     }).unwrap();
 }

@@ -254,7 +254,7 @@ fn pro_forma_full(l: &LotReads, r: &Rec, cx: &Ctx, o: &Scheme, d: &Desk, x: &Ext
     let mix = if prod.is_some() { raw } else {
         match d.ground_retail { Some(false) => cap_retail(raw, fl), on => cap_retail(with_street_retail(raw, fl, plate, l, on == Some(true)), fl) }
     };
-    let net = if d.shell || prod.is_some() { rentable_ratio(plate, fl) } else { new_net_share(plate, fl, flats_share(&mix)) };
+    let net = if d.shell || prod.is_some() { rentable_ratio(plate, fl) } else { new_rentable_share(plate, fl, &mix, m.tierCtx.as_ref().is_some_and(|t| t.month >= 1.0)) };
     let rentable = round((gsf * net) / 100.0) * 100.0;
     if rentable < 2000.0 { return None; }
     let pre_let = match prod { Some(p) => max(0.0, min(1.0, products::anchor_share(p))), None => 0.0 };

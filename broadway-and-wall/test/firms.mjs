@@ -75,9 +75,9 @@ const { parcels, adjacency, bbls } = loadCity(0, E.normalizeParcels);
   } else if (refused) {
     // Fertile-tape refuse is still a valid outcome of the hazard — but then we
     // at least required the refuse news and a cleared bid.
-    ok("raise refused clears bid", !(g.founderBids ?? []).length);
+    ok("raise refused clears bid", !(g.founderBids ?? []).some((b) => b.stem === "Whitcomb"));   // (other teams may be out raising)
     ok("refuse news names the parent", true);
-    ok("no phantom firm", !(g.rivals ?? []).some((r) => r.name.startsWith("Whitcomb")));
+    ok("no phantom firm", !(g.rivals ?? []).some((r) => r.spawnedFrom?.firmId === parent.id && r.name.startsWith("Whitcomb")));   // (a town may have a Whitcomb of its own)
   }
 }
 

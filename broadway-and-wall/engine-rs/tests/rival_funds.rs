@@ -2,7 +2,7 @@
 //! yearly look at what it has put to work, and the end of an empty one they vote off (month/payout.rs, month/stress.rs).
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{fundlimits, workout, with_held};
+use engine_rs::month::{firmentry, fundlimits, workout, with_held};
 use engine_rs::state::{types::*, JsNum};
 use std::io::Read;
 
@@ -73,3 +73,34 @@ fn an_empty_fund_voted_off_ends_that_month() {
 
 #[cfg(not(test))]
 fn main() {}
+
+/// A team that has left its firm and cannot raise enough this month goes on pitching until its window shuts, and the news
+/// says so then. It was dropped in the month it fell short, with nothing said (found 2026-12-27, `test/firms.mjs`).
+#[cfg_attr(test, test)]
+fn a_team_short_of_money_goes_on_pitching() {
+    town();
+    let (from, firms) = read(|s| {
+        let i = (0..s.rivals.len()).find(|&i| s.rivals[i].failedM.is_none()).unwrap();
+        let (from, name, m) = (s.rivals[i].id.clone(), s.rivals[i].name.clone(), s.month.0);
+        s.founderBids = Some(vec![serde_json::from_value(serde_json::json!({ "readyM": m, "stem": "Quillfeather", "role": "pm", "fromFirmId": from, "fromFirmName": name })).unwrap()]);
+        // nobody backs a first fund bigger than the smaller firms in town, and here those own next to nothing
+        for r in s.rivals.iter_mut().filter(|r| r.failedM.is_none()) { r.cash = JsNum(r.debt.0 - r.aum.map_or(0.0, |v| v.0) + 1_000.0); }
+        s.entryProgress = Some(JsNum(1.0));
+        engine_rs::month::lots::with_parcels(|p| firmentry::maybe_new_firm(s, p));
+        (name, s.rivals.len())
+    });
+    read(|s| {
+        assert!(s.entryProgress.unwrap().0 < 1.0, "the street was shut, so nobody was asked: the case is not tested");
+        assert!(!s.rivals.iter().any(|r| r.name.starts_with("Quillfeather")), "it raised a fund with no money about");
+        assert_eq!(s.founderBids.as_ref().map_or(0, |b| b.len()), 1, "the team out of {from} is gone and nothing was said");
+        // ...and its window shuts, with a word
+        for _ in 0..40 {
+            s.entryProgress = Some(JsNum(0.0));
+            engine_rs::month::lots::with_parcels(|p| firmentry::maybe_new_firm(s, p));
+            if s.founderBids.as_ref().is_none_or(|b| b.is_empty()) { break; }
+        }
+        assert!(s.founderBids.as_ref().is_none_or(|b| b.is_empty()), "still pitching after its window");
+        assert!(s.news.iter().any(|n| n.text.contains(&from) && n.text.contains("could not raise the money")), "nothing in the news");
+        assert_eq!(s.rivals.len(), firms);
+    });
+}

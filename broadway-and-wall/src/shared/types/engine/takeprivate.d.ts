@@ -35,9 +35,9 @@ export interface TakePrivateQuote {
     propertyEquity: number;
     nav: number;
     /**
-     * What the equity is worth to its owners to keep: Σ over the deeds of the
-     * least each would sell for on the firm's own terms (sellerTerms reserve,
-     * from its situation), less the debt, plus the cash.
+     * The least the board takes: what its owners would have without this sale. Each deed kept, less its share of the
+     * office, or sold by itself after costs; in arrears, at what buyers in town would pay today. Less the debt, plus the cash.
+     * The page does not show it.
      */
     keep: number;
     /**
@@ -49,10 +49,14 @@ export interface TakePrivateQuote {
     premium: number;
     /** How the board got to its number. */
     askWhy: string[];
-    /** What the board asks for the equity — and the least it takes: max(NAV, keep). */
+    /** What the board asks for the equity: max(NAV, keep). */
     ask: number;
     noi: number;
     deposits: number;
+    /** The deeds sold one by one at their appraisals, less what selling costs and the debt, plus the cash. */
+    apart: number;
+    /** Parts past their life in its buildings, at what replacing them costs today. */
+    partsDue: number;
 }
 /**
  * WHAT THE FIRM IS WORTH AND WHAT ITS BOARD WANTS FOR IT. Pure: reads the
@@ -96,12 +100,8 @@ export interface TakePrivateTerms {
  */
 export declare function takePrivateTerms(s: GameState, parcels: ParcelTable, q: TakePrivateQuote, price: number, financing: "cash" | "debt"): TakePrivateTerms;
 /**
- * MAKE THE OFFER. At or over the ask the board takes the ask. Under it, the
- * board says no and will not take the call for a year — two if the number was
- * an insult. The ask IS its floor: it is built from the least each building
- * would sell for and the NAV, so there is nothing under it the board would
- * rather have than its alternative (the hashed two-to-six-point slack it used
- * to keep under the ask is gone).
+ * MAKE THE OFFER. At or over the ask the board takes the ask. Under it, the board takes what leaves its owners better off
+ * than no sale (`keep`), and refuses less: no call for a year, two if the number was an insult.
  * The money is checked BEFORE the board is asked, as `buyListing` does: an
  * offer you could not fund is not an offer.
  */

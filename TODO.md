@@ -2,6 +2,12 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## Choices that never paid (2026-12-27, `broadway-and-wall/FINDINGS_CHOICES.md`)
+- [x] Taking over firms: a board took nothing under net asset value, in default too. It takes what beats its owners' other choices now, and a competitor pays the transfer tax you pay (`month/takeprivate.rs` `without_you`, `engine-rs/tests/what_a_board_takes.rs`). Its page shows overdue parts and what selling one by one would leave.
+- [x] Waiting for a crash, a fund, bargaining and care: the scripts played them badly. Played well they match or beat plain holding (`tools/strategy-replays.mjs` crashIn, fundPlain, bargain0, care0). Markets shows rent over cap rate against its five-year high; the fund raise shows the office cost it adds.
+- [ ] For the owner: debt on buildings you hold gives nothing. Buildings yield 1.4 points over the ten-year rate (2.0 to 3.2 in life), because of the high sale prices that are on hold.
+- [ ] Competitors never buy a whole firm: none in 20 small towns over 25 years or six Great City maps over 10, though the rule is there (`tick_rival_takeovers`). Not traced.
+
 ## Every strategy played again (2026-12-26, FINDINGS_STRATEGIES.md, measured on `b44e39475`)
 - [x] Great City land could be appraised at many times its worth, and a bank lent on it: a lot bought for $1.50M was appraised at $85.89M, First Harbor Bank lent $19.4M, and it sold for $8.69M. Land sales are now read across the town, allowing for what sets each lot apart (`read_sales`, `apprmonth.rs`), and a lender counts no more than somebody would pay (`lent_on`, `bidround.rs`). `engine-rs/tests/land_sales_read.rs`; LAND_VALUE_FINDINGS.md, last section.
 - [x] Old sheds on tower sites were appraised at their whole site, though buyers paid about what they earn. An appraisal takes the share of the step up to the site that buyers have paid lately (`site_share`, `apprmonth.rs`).

@@ -408,7 +408,7 @@ fn withdraw_portfolio(s: &mut GameState, id: &str) {
 }
 
 /// acquire.ts NEVER_INSULTING_SHARE: a counter is never insulting within this share of the asking price.
-const NEVER_INSULTING_SHARE: f64 = 0.90;
+pub(super) const NEVER_INSULTING_SHARE: f64 = 0.90;
 
 /// portfoliosale.ts buyPortfolio(s, parcels, id, price?): somebody else's book bought whole, all cash (the line
 /// counts), each deed conveyed by executePurchase at its share of the price by value, a desk's REO deeds settled

@@ -53,7 +53,9 @@ fn you_wait_for_the_city() {
 #[cfg_attr(test, test)]
 fn plans_go_in_with_a_building_standing() {
     town();
-    let b = look(|s| s.holdings.0.iter().map(|(b, _)| b.clone()).find(|b| s.developments.get(b).is_none() && engine_rs::month::lots::with_parcels(|p| p.get(b).is_some_and(|r| r.bldgArea.0 > 0.0)))).expect("a building of yours");
+    let built = |b: &str| engine_rs::month::lots::with_parcels(|p| p.get(b).is_some_and(|r| r.bldgArea.0 > 0.0));
+    let asked: Vec<(String, f64)> = look(|s| s.listings.iter().filter(|l| l.halfBuilt.is_none() && built(&l.bbl)).map(|l| (l.bbl.clone(), l.ask.0)).collect());
+    let b = asked.into_iter().find(|(b, ask)| act("executePurchase", json!([b, ask, "cash", false, 1])).is_ok()).expect("a building to buy").0;
     act("filePlans", json!([b])).unwrap();
     let (at, now) = look(|s| (s.holdings.get(&b).unwrap().plansM.unwrap().0, s.month.0));
     assert_eq!(at, now + 19.0);

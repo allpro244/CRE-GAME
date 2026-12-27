@@ -1410,3 +1410,14 @@ The Great City's pictures are taken without the probe, which does not fit this m
 - The sea from the height of the whole town has little on it: no boats under way, no wakes.
 - From above, trees of one street are one size and colour.
 - Not measured: frame time on a graphics card. Not judged in motion: the glitter, the clouds' shade as it drifts.
+
+## Street fronts, window frames and roof metal on the older walls, 27 December 2026
+
+What #1779 offered and the whole designs did not already bring, carried over by hand. An older wall at the Build desk takes fitted shopfronts (canvas awnings, metal canopy, bronze, steel), an entrance (glass canopy, stone surround, steel, stoop, portico) or loading docks, with its metal, stone or canvas; window frames in five colors; and five metals on a pitched roof. Whole designs, landmarks and the six rooftops are as they were. The choice rides at the end of `BuildingDesign.kit` (`src/godot/streetSky.ts`), unpriced, and only what suits the use, height and ground floor is offered or drawn.
+
+- Two faults of the older roofs and bases went with it: gable and shed roofs had no end walls, so one saw through them, and columns or an arcade on a lot under 6 m wide left the building in the air.
+- 468 older designs were drawn on both sides: the meshes are the same to the last number, but for the gables and sheds, which are closed.
+- Six customized buildings in Rookwich (12345, natural, village; Compatibility, Medium, 1120 × 630): 2,884 draw calls close up on both sides, triangles 13,775,838 to 13,778,146; from the skyline 3,357 on both sides, 7,530,931 to 7,531,459.
+- The concrete under the trim takes three quarters of the light from any color it is given, so chosen stone is drawn in `ceramic` and metal in `pier_metal`.
+- Left out of #1779: its rooftops (the ones from #1871 stand), the new gambrel shape, crown footings, arcade arches and paver tones, which would have changed buildings already standing.
+- Repeat with `tools/check-street-sky.gd` and `tools/desk-validation.mjs`.

@@ -257,6 +257,8 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         r.cash = JsNum(r.cash.0 - cost);
         r.capexYr = Some(JsNum(r.capexYr.map_or(0.0, |v| v.0) + cost));
         super::firmops::tag_rival_deed(month, r, "capex", cost, Some(&x.bbl));
+        // (what a rebuilding costs is part of what the building cost, as a renovation of yours is)
+        if month > 0.0 { super::seller::add_cost(r, &x.bbl, cost, true); }
         r.works.get_or_insert_with(JsMap::new).set(&x.bbl, RivalWorksEntry { q: JsNum(x.q), doneM: JsNum(month + max(1.0, x.months)), cost: JsNum(cost) });
         let id = r.id.clone();
         super::firmops::log_firm(s, &id, FirmMove::Build, format!("Repositioning {}: {} of work, done {}", x.rec.address, super::demand::money(cost), super::econ::month_label(month + max(1.0, x.months))), Some(&x.bbl), Some(cost));
@@ -268,13 +270,14 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         note_pencil(s, ri, &x.bbl);
         if super::room::dev_room(s, &s.rivals[ri], month, None) <= 0.0 { back(s, &x.bbl, &was); continue; }
         let plan = &x.plan;
+        let (cheque, fee) = (super::claimjob::cheque_of(s, plan), super::claimjob::points_of(s, plan));
         if plan.commitment > 0.0 && !super::rivaldebt::desk_with_room(s, &s.rivals[ri].id, plan.commitment, false) { back(s, &x.bbl, &was); continue; }
         let pitch = super::claimjob::deal_pitch(plan);
-        let deal = super::investors::deal_partners(s, ri, plan.equity, pitch);
+        let deal = super::investors::deal_partners(s, ri, cheque, pitch);
         let share = deal.g;
         // the mortgage on what stands there is paid off when the construction loan closes (cityjobs.rs `retire_lot_loan`)
         let payoff = if plan.commitment > 0.0 { let (owed, early) = super::cityjobs::lot_owed(s, ri, &x.bbl); owed + early } else { 0.0 };
-        if plan.equity * share > super::fundlimits::firm_job_room(s, &s.rivals[ri]) || means.short_of(s, || town(s, broke), &s.rivals[ri], plan.equity * share + payoff + super::firmbills::hire_yr(s, &s.rivals[ri])) {
+        if cheque * share > super::fundlimits::firm_job_room(s, &s.rivals[ri]) || means.short_of(s, || town(s, broke), &s.rivals[ri], cheque * share + payoff + super::firmbills::hire_yr(s, &s.rivals[ri])) {
             if sells && x.net > x.alt && x.ask > 0.0 && !listed.contains(&x.bbl) {
                 let r = &s.rivals[ri];
                 let lp = super::value::LandPx::new(&s.econ, Some(&mk));
@@ -282,7 +285,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
                 let reserve = round((keep + super::seller::gains_tax_on(s, &lp, r, &x.bbl, Some(&x.rec), keep) + super::firmplans::street_sale_cost(keep, s)) / 1000.0) * 1000.0;
                 let ask = round(max(x.ask, reserve) / 1000.0) * 1000.0;
                 let mut n = JsMap::new();
-                n.set("ask", JsNum(ask)); n.set("reserve", JsNum(reserve)); n.set("keep", JsNum(round(keep))); n.set("need", JsNum(round(plan.equity * share + payoff))); n.set("top", JsNum(round(x.ask)));
+                n.set("ask", JsNum(ask)); n.set("reserve", JsNum(reserve)); n.set("keep", JsNum(round(keep))); n.set("need", JsNum(round(cheque * share + payoff))); n.set("top", JsNum(round(x.ask)));
                 let t = format!("{} lists {}: it cannot pay for the building it planned there, and a buyer would pay more than the {} the site is worth to it as it stands", r.name, x.rec.address, super::demand::money(keep));
                 list_site(s, ri, &x.bbl, ask, reserve, n, t);
                 listed.push(x.bbl.clone());
@@ -291,11 +294,11 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
             }
             back(s, &x.bbl, &was); continue;
         }
-        let need = round(plan.equity * 0.40 * share + payoff);
+        let need = round((plan.equity * 0.40 + fee) * share + payoff);
         let draw = super::cityjobs::line_draw_for(s, ri, need);
         if s.rivals[ri].cash.0 + draw < need {
             if deal.short {
-                let n0 = round(plan.equity * 0.40 * deal.g0 + payoff);
+                let n0 = round((plan.equity * 0.40 + fee) * deal.g0 + payoff);
                 if s.rivals[ri].cash.0 + super::cityjobs::line_draw_for(s, ri, n0) >= n0 { pool_held(s); }
             }
             back(s, &x.bbl, &was); continue;

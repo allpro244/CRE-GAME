@@ -192,7 +192,7 @@ export function prepareQA(app,root,write=true){
    crate::journal::post(&rk(r),"cash","closing","x:fees",-closing,&bbl);`);
  edit("buying","r.cash = JsNum(r.cash.0 - cost);",`
    crate::journal::post(&rk(r),"cash","loanFee",&format!("bank:{}",row.lender),-cost,&bbl);`);
- edit("buying","r.basis = Some(JsNum(round(r.basis.map_or(0.0, |v| v.0) + price + closing)));","crate::journal::end_close();");
+ edit("buying","super::seller::add_cost(r, &bbl, price + closing, played);","crate::journal::end_close();");
  edit("transfer","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + (net - partners_out));",`
    for (cat,cp,d) in [("sale","x:unverifiedBuyer",price),("closing","x:fees",-costs),
       ("tax","x:tax",-tax),("notePayoff","x:credit",-relief),("prepay","x:credit",-penalty),("jvShare","x:partners",-partners_out)] {

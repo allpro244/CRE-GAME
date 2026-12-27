@@ -58,6 +58,16 @@ export const STRATS = {
   fund: { build: { exit: "open" }, fund: true }, fundHold: { hold: { ltv: 0.4, care: true, repair: true }, fund: true }, fundIdle: { fund: true },
   // whole firms, bought at the board's price when that is under what they own; kept, or sold building by building
   takeover: { take: "keep", hold: { ltv: 0, never: true, repair: true } }, takeStrip: { take: "strip", hold: { ltv: 0, never: true } },
+  // THE SAME CHOICES PLAYED WITH JUDGEMENT. A loan only where its rate is under what the building earns, a year of payments in cash.
+  lever: { hold: { ltv: 0.5, pos: true, reserve: true } },
+  // the plain owner who bargains for every building
+  bargain0: { hold: { ltv: 0 }, bargain: true },
+  // cash until buildings cost 10% less than their best of the last five years, then buying as the plain owner does, and keeping
+  crashIn: { hold: { ltv: 0, crash: "price" } },
+  // a fund beside a firm that puts all its own money to work
+  fundPlain: { hold: { ltv: 0 }, fund: true },
+  // the plain owner who also bids for whole firms: what selling up would leave their owners, and a fifth off the buildings in a default
+  judge: { take: "judge", hold: { ltv: 0 } },
   // private loans up to 70% of value and loans other lenders sell
   lender: { lend: true },
 };
@@ -303,7 +313,7 @@ async function play(run) {
       }
       if (cfg.hold?.sellLet && o >= 0.9 && g.month - h.boughtM >= 12 && !want[b]) sellAt(g.holdings[b], "built", 1.03);
       if (cfg.hold?.flip && !want[b]) sellAt(g.holdings[b], "flip", 1.06);
-      if (cfg.hold?.crash && g.econ.phase === "peak" && g.month - h.boughtM >= 24 && !want[b]) sellAt(g.holdings[b], "built", 1.03);
+      if (cfg.hold?.crash === true && g.econ.phase === "peak" && g.month - h.boughtM >= 24 && !want[b]) sellAt(g.holdings[b], "built", 1.03);
       if (!g.holdings[b]) continue;
       if (cfg.hold?.repair && !g.holdings[b].autoReplace) act("setOps", b, { autoReplace: true });
       if (care) for (const [i, t] of (g.holdings[b].tenants ?? []).entries()) if (t.endM - g.month === 18) { act("blendExtend", b, i); break; }
@@ -339,7 +349,7 @@ async function play(run) {
   const buyBuildings = () => {
     const k = cfg.hold, spare = () => (cfg.fund ? purse() : g.cash) - (care || k.reserve ? 12 * debtSvcMo() + 0.05 * own().reduce((a, h) => a + val(h), 0) : 0);
     if (Object.keys(pend).length || spare() < 0.15 * OPEN) return;
-    if (k.never || (k.crash && !["recession", "depression"].includes(g.econ.phase))) return;
+    if (k.never || (k.crash === "price" ? !fell : k.crash && !["recession", "depression"].includes(g.econ.phase))) return;
     if (k.take) {
       for (const l of g.listings) {
         const r = rec(l.bbl);
@@ -378,7 +388,8 @@ async function play(run) {
     }
     seen.sort((a, z) => (care || k.empty) ? z.cap - a.cap : a.l.ask / a.why.appr - z.l.ask / z.why.appr);
     for (const { l, why } of seen.slice(0, 6)) {
-      const f = loanFor(l.bbl, l.ask, k.ltv);
+      let f = loanFor(l.bbl, l.ask, k.ltv);
+      if (k.pos && f.desk !== "cash" && !(f.q.ratePct < why.cap)) f = loanFor(l.bbl, l.ask, 0);
       if (care && f.desk !== "cash") {
         const pay = f.q.principal * (f.q.ratePct / 100 + 0.012);
         if (why.noi < 1.4 * pay) continue;
@@ -389,6 +400,16 @@ async function play(run) {
       buy(l.bbl, l.ask, f, why);
       return;
     }
+  };
+
+  // what the same buildings are worth a foot, as the Markets page has it: read each quarter against its best of five years
+  let fell = false;
+  const psf = [], sample = B.filter((b) => built(P[b]) && P[b].bldgArea > 1500).filter((_, i, a) => i % Math.ceil(a.length / 60) === 0);
+  const prices = () => {
+    if (g.month % 3) return;
+    const v = sample.map((b) => E.assetValue(P[b], g.econ, "standard") / P[b].bldgArea).sort((x, y) => x - y);
+    psf.push(v[v.length >> 1]); if (psf.length > 20) psf.shift();
+    fell = psf.at(-1) <= 0.9 * Math.max(...psf);
   };
 
   // ------------------------------------------------------------------ building
@@ -515,6 +536,28 @@ async function play(run) {
       if (!x.err && !x.refused) { note("firm", { name: q.name, sit: q.situation, how, ask: Math.round(q.ask), nav: Math.round(q.nav), gross: Math.round(q.gross), debt: Math.round(q.debt), noi: Math.round(q.noi), n: q.deeds.length, need: Math.round(t.need), nw0: Math.round(nw0), nw1: Math.round(E.netWorth(g, P)) }); return; }
     }
   };
+  /** Whole firms for less than they are worth: one offer a quarter, on the best of them after the parts it would have to replace. */
+  const judge = () => {
+    if (g.month % 3 || g.cash < 100_000) return;
+    const c = [];
+    for (const f of g.rivals) {
+      if (f.failedM !== undefined || !f.bbls.length) continue;
+      const q = E.takePrivateQuote(g, P, f.id);
+      if (!q?.available || q.apart === undefined || q.gross < 0.03 * E.netWorth(g, P) || !(q.noi > 0)) continue;
+      const bid = Math.round(q.situation === "distressed" ? 0.8 * q.gross - q.debt + q.cash : q.apart + 1000);
+      if (!(bid > 0) || bid > q.ask) continue;
+      c.push({ q, bid, gain: q.nav - bid - 0.026 * q.gross - Math.max(0, q.partsDue - 0.03 * q.gross) });
+    }
+    offers += c.length;
+    for (const { q, bid } of c.filter((x) => x.gain > 0).sort((a, z) => z.gain / z.q.gross - a.gain / a.q.gross).slice(0, 3)) {
+      const t = E.takePrivateTerms(g, P, q, bid, "cash");
+      if (!t || t.blocked || t.short > 0 || t.need > g.cash * 0.95) continue;
+      const nw0 = E.netWorth(g, P), x = act("offerTakePrivate", q.firmId, bid, "cash");
+      if (x.err) continue;
+      if (x.refused) { note("firmNo", { name: q.name, sit: q.situation, bid, nav: Math.round(q.nav) }); return; }
+      note("firm", { name: q.name, sit: q.situation, how: "cash", ask: bid, nav: Math.round(q.nav), gross: Math.round(q.gross), debt: Math.round(q.debt), noi: Math.round(q.noi), n: q.deeds.length, due: Math.round(q.partsDue), need: Math.round(t.need), nw0: Math.round(nw0), nw1: Math.round(E.netWorth(g, P)) }); return;
+    }
+  };
   let offers = 0;
   const seenAsk = new Set();
   const lend = () => {
@@ -562,9 +605,11 @@ async function play(run) {
       talks(); sales(); run1();
       if (cfg.fund) fund();
       if (cfg.build) build();
+      if (cfg.hold?.crash === "price") prices();
+      if (cfg.take === "judge") judge();
       if (cfg.hold) buyBuildings();
       if (cfg.lots) buyLots();
-      if (cfg.take) takeovers();
+      if (cfg.take && cfg.take !== "judge") takeovers();
       if (cfg.lend) lend();
     }
     // TRACE=1: every lease letter, lease and rent on the buildings held, for taking one run apart (TRACE_TO: stop there)

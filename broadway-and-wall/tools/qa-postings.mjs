@@ -52,8 +52,8 @@ export const POSTINGS=[
  ["corporate","s.rivals[into].cash = JsNum(s.rivals[into].cash.0 + fc);",[[R("into"),"cash","absorbed",R("from"),"fc"],[R("from"),"cash","absorbed",R("into"),"-fc"]]],
  ["corporate","if let Some(u) = s.rivals[from].uncalled { s.rivals[into].uncalled",[],"before",
   `{ let u=s.rivals[from].uncalled.map_or(0.0,|v|v.0); ${post([R("into"),"uncalled","absorbed",R("from"),"u"])} ${post([R("from"),"uncalled","absorbed",R("into"),"-u"])} }`],
- ["takeovers","s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 + (q.cash - q.ask - fees));",[
-   [R("ri"),"cash","takeover",R("ti"),"q.cash"],[R("ri"),"cash","takeoverPrice",LP,"-q.ask"],[R("ri"),"cash","closing",FEES,"-fees"]]],
+ ["takeovers","s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 + (q.cash - price - fees));",[
+   [R("ri"),"cash","takeover",R("ti"),"q.cash"],[R("ri"),"cash","takeoverPrice",LP,"-price"],[R("ri"),"cash","closing",FEES,"-fees"]]],
  ["takeovers","t.debt = JsNum(0.0); t.cash = JsNum(0.0);",[
    [at("t"),"cash","takeover",'&format!("rival:{rid}")',"-t.cash.0"],[at("t"),"uncalled","release",LP,"-t.uncalled.map_or(0.0,|v|v.0)"]]],
 

@@ -206,7 +206,7 @@ fn fresh_tp() -> GameStateTakePrivate { GameStateTakePrivate { offer: None, last
 fn situation_str(x: Situation) -> &'static str { match x { Situation::Distressed => "distressed", Situation::Strained => "strained", Situation::Healthy => "healthy" } }
 
 /// takeprivate.ts offerTakePrivate(s, parcels, firmId, price, financing): the money checked first; at or over the
-/// ask the board takes the ask; under it the board says no and will not take the call for a year (two if an insult).
+/// ask the board takes the ask; under it, it takes what beats its owners' other choices (`Quote::keep`); under that it says no and will not take the call for a year (two if an insult).
 fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, financing: &str) -> Outcome {
     let Some(q) = quote(s, p, firm_id) else { return Outcome::err("No such firm.") };
     if !q.available { return Outcome::err(q.why.clone().unwrap_or_default()); }
@@ -218,10 +218,10 @@ fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, finan
         (Err(_), t) if t.short > 0.0 => return Outcome::err(format!("Closing needs {} from cash and your line of credit. You can raise {}, {} short.", money(t.need), money(t.purse), money(t.short))),
         // (a price under the cash the firm holds leaves nothing to pay for its buildings, so there is no such closing:
         // the board says no to it like any other under its ask)
-        (Err(_), _) if struck < q.ask => None,
+        (Err(_), _) if struck < q.keep => None,
         (Err(e), _) => return Outcome::err(e),
     };
-    let Some(done) = done.filter(|_| struck >= q.ask) else {
+    let Some(done) = done.filter(|_| struck >= q.keep) else {
         // a clone of the state the offer was made on (TypeScript's cloneState: no monthReserve)
         s.monthReserve = None;
         let insult = struck < q.ask * NEVER_INSULTING_SHARE;
@@ -252,7 +252,7 @@ fn quote_json(s: &GameState, p: &P, firm_id: &str) -> Value {
     let mk = crate::month::land::market_of(&s.econ);
     let lp = crate::month::value::LandPx::new(&s.econ, mk.as_ref());
     let mut snap = TownSnap::new(s, p);
-    let mut noi = 0.0;
+    let (mut noi, mut due) = (0.0, 0.0);
     let deeds: Vec<Value> = q.deed_rows.iter().map(|(bbl, address, value, land)| {
         let rec = lots::resolve_rec(p, s, &mut snap, bbl).expect("a quoted deed resolves");
         let grade = crate::month::mark::asset_grade(s, r, &rec);
@@ -261,6 +261,8 @@ fn quote_json(s: &GameState, p: &P, firm_id: &str) -> Value {
         let occ = if *land { 0.0 } else { crate::month::appraise::held_occupancy(&rec, &s.econ, &vessel) };
         let dep = vessel.tenants.iter().fold(0.0, |a, t| a + t.deposit.map_or(0.0, |v| v.0));
         noi += dn;
+        // parts past their life, at what replacing them costs: the appraisal allows for them, the closing does not pay for them
+        if !*land { due += crate::month::devmonth::parts_past_due(s, &rec, &serde_json::from_value(serde_json::json!({ "bbl": bbl, "boughtM": s.month.0, "costBasis": 0, "loan": null, "condition": vessel.condition, "condIdx": vessel.cond_idx, "tenants": [], "cfHistory": [] })).expect("a building as it stands")).iter().fold(0.0, |a, x| a + x.1); }
         let cls = if *land { Value::from("land") } else { serde_json::to_value(rec.class).unwrap_or(Value::Null) };
         serde_json::json!({ "bbl": bbl, "address": address, "cls": cls, "sf": if *land { n(0.0) } else { n(rec.bldgArea.0) }, "land": land,
             "value": n(*value), "noi": n(dn), "occ": n(occ), "deposits": n(dep) })
@@ -268,16 +270,16 @@ fn quote_json(s: &GameState, p: &P, firm_id: &str) -> Value {
     let premium = if q.property_equity > 0.0 { (q.ask - q.cash) / q.property_equity } else { 1.0 };
     let pct = |x: f64| format!("{}%", crate::fmt::to_fixed(x * 100.0, 0));
     let ask_why = if q.keep > q.nav && q.property_equity > 0.0 {
-        format!("keeping the buildings is worth {} to the firm (its business plans, tax on a sale and selling costs), {} over equity at appraised value", money(q.reserve), pct(premium - 1.0))
+        format!("keeping the buildings, or selling them one by one, is worth {} to its owners, {} over equity at appraised value", money(q.reserve), pct(premium - 1.0))
     } else { match q.situation {
-        Situation::Distressed => "in arrears: it will take the best bid on each building, but no less for the company than its buildings' list prices".into(),
-        Situation::Strained => "near its debt limits: it must sell, priced at NAV (appraised values less debt, plus cash)".into(),
-        Situation::Healthy => "its plans for the buildings are worth no more than appraised value: priced at NAV".into(),
+        Situation::Distressed => "in arrears: it asks appraised values less debt, plus cash, and has little time to wait for them".into(),
+        Situation::Strained => "near its debt limits: it asks NAV (appraised values less debt, plus cash)".into(),
+        Situation::Healthy => "its plans for the buildings are worth no more than appraised value: it asks NAV".into(),
     } };
     let mut v = serde_json::json!({ "firmId": firm_id, "name": q.name, "capital": q.capital, "available": q.available, "situation": situation_str(q.situation),
         "situationWhy": q.situation_why, "deeds": deeds, "gross": n(q.gross), "bookMark": n(q.book_mark), "debt": n(q.debt), "cash": n(q.cash),
         "propertyEquity": n(q.property_equity), "nav": n(q.nav), "keep": n(q.keep), "premium": n(premium), "askWhy": [ask_why], "ask": n(q.ask),
-        "noi": n(noi), "deposits": n(q.deposits) });
+        "noi": n(noi), "deposits": n(q.deposits), "apart": n(q.apart), "partsDue": n(due) });
     if let Some(w) = &q.why { v["why"] = Value::from(w.clone()); }
     v
 }

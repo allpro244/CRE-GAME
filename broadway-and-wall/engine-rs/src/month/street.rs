@@ -266,6 +266,7 @@ pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls:
     // no record, and no lot but its own on a register
     let read: Vec<LotRead> = {
         let st: &GameState = s;
+        lots::cornices_ahead(st, parcels);
         let (lp, snap) = (value::LandPx::new(&st.econ, None), std::cell::RefCell::new(lots::TownSnap::new(st, parcels)));
         lanes::read(st, &lp, &|b: &str| lots::resolve_rec(parcels, st, &mut snap.borrow_mut(), b), bbls.len(), 64, |_, recs, i| read_lot(st, recs, &bbls[i]))
     };

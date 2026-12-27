@@ -3,7 +3,7 @@
 //! sale.rs distribute: capital and the preferred return first, side by side, then the split above it). A competitor's were
 //! paid out of the sale alone, so one that refinanced and then sold kept their money: a builder that doubled its own had its
 //! investors down for nothing back, and lost its name and its network for it.
-use crate::jsnum::{max, round};
+use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::JsNum;
 use super::tables as T;
@@ -31,7 +31,7 @@ pub fn of_sale(s: &GameState, r: &Rival, bbl: &str, px: f64, costs: f64, early: 
     let row = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == r.id).map_or(0.0, |x| x.balance.0);
     let left = px - row - costs;
     let left = left - super::orphans::frame_lien(s, &r.id, bbl) - early;
-    super::seller::jv_lp_take(Some(jv), left, s.month.0)
+    super::seller::jv_lp_take(Some(jv), left + jv.letting.map_or(0.0, |v| v.0), s.month.0)
 }
 /// The firm's part of the tax on a sale: a partnership's gain is taxed to its partners, each on its own share (26 USC 701 and
 /// 702), as on yours (sale.rs tax_share).
@@ -86,12 +86,18 @@ pub fn settle(s: &mut GameState, i: usize) {
         // (a deal already open when the game starts, or in an older save, shares out from this quarter on)
         let from = jv.paid.as_ref().map_or(max(opened.unwrap_or(0.0), month - 3.0), |p| p.m.0);
         let net = r.deedCf.as_ref().and_then(|d| d.get(&bbl)).map_or(0.0, |l| l.cf.chunks(2).filter(|w| w[0].0 > from && w[0].0 <= month).fold(0.0, |a, w| a + w[1].0));
+        // (what the construction lender advanced to let the building is owed on it, so it is the deal's: the letting bills come out
+        // of it first, and what is left once the building pays its way is shared out. Partners were called for those bills and then
+        // bore the loan as well, out of the sale)
+        let kept = jv.letting.map_or(0.0, |v| v.0);
+        let (net, kept) = if net > 0.0 { (net + kept, 0.0) } else { (min(0.0, net + kept), max(0.0, kept + net)) };
         let due = owed(&jv, month);
         let to_them = if net > 0.0 { share(&jv, net, due) } else { 0.0 };
         {
             let r = &mut s.rivals[i];
             let p = r.jvs.as_mut().unwrap().get_mut(&bbl).unwrap();
             let put = JsNum(p.lp.0 + p.gp.0);
+            p.letting = Some(JsNum(kept)).filter(|v| v.0 > 0.0);
             let a = p.paid.get_or_insert_with(|| RivalJvPaid { m: JsNum(month), owed: JsNum(0.0), put, cf: Vec::new() });
             a.m = JsNum(month); a.put = put; a.owed = JsNum(round(max(0.0, due - max(0.0, net))));
             if to_them > 0.0 { a.cf.extend([JsNum(month), JsNum(to_them)]); }

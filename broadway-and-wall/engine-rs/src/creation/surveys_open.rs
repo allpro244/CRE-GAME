@@ -5,7 +5,7 @@ use crate::fmath::{exp, log};
 use crate::jsnum::fixed;
 use crate::month::appr::BUILT_CLASSES as K;
 use crate::month::propmarket::{dot, grid_beta, w_median, z_land};
-use crate::month::surveys::{land_survey_prints, note_unlet, survey_class, Indication};
+use crate::month::surveys::{land_survey_prints, note_unlet, survey_class, Indication, SURVEY_A_QUARTER};
 use crate::month::tables::{self as T, get};
 use crate::month::tape::grid_add;
 use crate::state::types::{ApprIndex, GameState, GameStateLandTapeItem, ParcelRecord};
@@ -41,14 +41,18 @@ fn survey_at_ref(pts: &[Indication]) -> Option<(f64, [f64; 3], Vec<f64>)> {
     Some((level, [beta[0], beta[1], beta[2]], at.into_iter().map(exp).collect()))
 }
 
-/// propmarket.ts openingCapSurvey.
+/// propmarket.ts openingCapSurvey. It asks about as many buildings of each class as the brokers do over the years their record
+/// is kept for (all of them where the town has fewer). The town stood before the game opens, and its appraisers with it. Asked
+/// about 16, the fit had too little to go by and was drawn most of the way to nothing (T::RIDGE): what good condition takes off a
+/// cap rate opened at a third of what the year's bids went on to show, so new buildings opened too cheap and the land they
+/// would stand on at a half to a third of its price a few months later.
 pub fn opening_cap_survey(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     if !s.rivals.iter().any(|r| r.failedM.is_none()) { return; }
     let mut last: Vec<Option<Vec<Indication>>> = vec![None, None, None, None];
     if s.econ.capFit.is_none() { s.econ.capFit = Some(JsMap::new()); }
     for pass in 0..2 {
         for (i, k) in K.iter().enumerate() {
-            let pts = survey_class(s, p, k, 16.0);
+            let pts = survey_class(s, p, k, SURVEY_A_QUARTER * T::TAPE_MONTHS / 3.0);
             if pass == 1 { note_unlet(s, k, &pts); }
             let r = survey_at_ref(&pts);
             last[i] = Some(pts);

@@ -220,14 +220,14 @@ A tenth of an acre, price per sq ft and what a builder could pay (seed 777):
 
 **Why land opens cheap.** Before any sale the town asks its firms what they would pay for 16 buildings of each class. Sixteen are too few to tell what good condition takes off a cap rate, so that effect opens at about a third of what the first year's bids show. New buildings open too cheap, and so does the land they would stand on, and both climb as the evidence comes in.
 
-**Asking 72 buildings a class, as many as the brokers' record holds: tried, not in the game.** Lots' rise in the first year, Great City:
+**Asking 72 buildings a class, as many as the brokers' record holds: in the game since 2026-12-27.** Lots' rise in the first year, Great City:
 
 | Seed | 777 | 4242 | 99 | 11 | 222 | 3333 | 555 | 6060 | 8181 | 12007 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Asking 16 | 1.25 | 1.29 | 1.16 | 1.20 | 1.64 | 1.11 | 1.32 | 6.89 | 1.37 | 1.55 |
 | Asking 72 | 1.07 | 1.26 | 1.20 | 1.00 | 1.26 | 1.11 | 1.40 | 1.27 | 1.04 | 1.50 |
 
-Great City gets nothing worse for it. Small towns do: over 25 years late loans go from 0.81% to 1.01% of all loans (up in 8 of 10), and forced sales from 63 to 75 a town (up in 6 of 10; an earlier run of the same change had them up in all 10). Why a better opening read does that is not known. The next step is to find which loans run late: the ones dealt at the opening, or those made on the new values.
+Great City gets nothing worse for it. Small towns do: over 25 years late loans go from 0.81% to 1.01% of all loans (up in 8 of 10), and forced sales from 63 to 75 a town (up in 6 of 10; an earlier run of the same change had them up in all 10). Why a better opening read does that is not known.
 
 ## An appraisal against what buyers pay (2026-12-26)
 

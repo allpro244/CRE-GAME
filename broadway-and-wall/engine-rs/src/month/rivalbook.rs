@@ -5,7 +5,7 @@
 //! (firmRecord.ts closeRecordMonth: the time-weighted index on its NAV, the
 //! year's row in January, the cash-flow window trimmed).
 use crate::jsnum::{max, round};
-use crate::state::types::{CityLoan, DeedLedger, FirmRecord, GameState, LookBack, ParcelRecord, Rival};
+use crate::state::types::{CityLoan, DeedLedger, FirmRecord, GameState, ParcelRecord, Rival};
 use crate::state::{JsMap, JsNum};
 use super::firmbills;
 use super::tables as T;
@@ -133,33 +133,11 @@ fn quarter_end(m: f64) -> f64 { m - (((m % 3.0) + 3.0) % 3.0) + 2.0 }
 fn tag_op(l: &mut DeedLedger, month: f64, key: &str, amt: f64) {
     if amt == 0.0 || !amt.is_finite() { return; }
     let sign = if key == "noi" { 1.0 } else { -1.0 };
-    if key == "noi" { l.ni = Some(JsNum(l.ni.map_or(0.0, |v| v.0) + amt)); l.nn = Some(JsNum(l.nn.map_or(0.0, |v| v.0) + 1.0)); }
-    else if key == "capex" || key == "leasing" { l.ox = Some(JsNum(l.ox.map_or(0.0, |v| v.0) + amt)); }
+    if key == "capex" || key == "leasing" { l.ox = Some(JsNum(l.ox.map_or(0.0, |v| v.0) + amt)); }
     let m = quarter_end(month);
     let n = l.cf.len();
     if n >= 2 && l.cf[n - 2].0 == m { l.cf[n - 1] = JsNum(round((l.cf[n - 1].0 + sign * amt) * 100.0) / 100.0); }
     else { l.cf.push(JsNum(m)); l.cf.push(JsNum(round(sign * amt * 100.0) / 100.0)); }
-}
-/// dealReview.ts reviewDeed: the look-back once the ledger has collected a year.
-fn review_deed(r: &mut Rival, l: &mut DeedLedger, month: f64) {
-    let Some(uw) = l.uw else { return };
-    if l.nn.map_or(0.0, |v| v.0) < T::REVIEW_M { return; }
-    l.uw = None;
-    let got = l.ni.map_or(0.0, |v| v.0);
-    if !(got > 0.0) || !(uw.1 .0 > 0.0) { return; }
-    let ki = uw.2 .0;
-    if !(ki >= 0.0 && ki < 4.0 && ki.fract() == 0.0) { return; }
-    let k = super::appr::BUILT_CLASSES[ki as usize];
-    let e = crate::fmath::log(got / uw.1 .0);
-    if !e.is_finite() { return; }
-    let lb = r.lb.get_or_insert_with(|| LookBack { e: crate::state::JsMap::new() });
-    if lb.e.get(k).is_none() { lb.e.set(k, (JsNum(0.0), JsNum(0.0), JsNum(0.0), JsNum(month))); }
-    let t = lb.e.get_mut(k).unwrap();
-    let d = crate::fmath::pow(1.0 - T::BELIEF_ALPHA, max(0.0, month - t.3 .0) / 3.0);
-    t.0 = JsNum(d * t.0 .0 + e);
-    t.1 = JsNum(d * t.1 .0 + e * e);
-    t.2 = JsNum(d * t.2 .0 + 1.0);
-    t.3 = JsNum(month);
 }
 /// rivalLedger.ts tagRivalMonth. `by` is markRival's byBbl as (bbl, v, noi, cash), `svc` monthlyService's byRow, `loans`
 /// the city's loan book.
@@ -179,7 +157,7 @@ fn tag_rival_month(now: JsNum, loans: Option<&JsMap<CityLoan>>, r: &mut Rival, b
         let Some(&(_, v, noi, cash)) = mk_of(&b) else { continue };
         if map.get(&b).is_none() {
             let debt = loans.and_then(|l| l.get(&b)).filter(|x| x.obligorId == r.id).map_or(0.0, |x| x.balance.0);
-            let mut l = DeedLedger { cf: Vec::new(), from: None, pooled: None, plan: None, stamp: Some(JsNum(1.0)), ni: None, nn: None, ox: None, uw: None };
+            let mut l = DeedLedger { cf: Vec::new(), from: None, pooled: None, plan: None, stamp: Some(JsNum(1.0)), ox: None };
             let eq0 = round(max(0.0, v - debt));
             if eq0 > 0.0 { l.cf.push(now); l.cf.push(JsNum(-eq0)); }
             map.set(&b, l);
@@ -187,7 +165,6 @@ fn tag_rival_month(now: JsNum, loans: Option<&JsMap<CityLoan>>, r: &mut Rival, b
         let l = map.get_mut(&b).unwrap();
         let _ = noi;
         tag_op(l, month, "noi", cash / 12.0);
-        if l.uw.is_some() { review_deed(r, l, month); }
         if let Some(&x) = served.get(b.as_str()) { if x != 0.0 && !x.is_nan() { tag_op(l, month, "debtSvc", x); } }
         if book > 0.0 && v > 0.0 {
             let w = v / book;

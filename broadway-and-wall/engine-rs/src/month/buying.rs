@@ -38,14 +38,6 @@ pub fn adjoins_own_dirt(s: &GameState, recs: room::Recs, r: &Rival, bbl: &str) -
 /// rivalDebt.ts streetLoanCost: a row's points and cap on what was borrowed.
 pub fn street_loan_cost(row: &CityLoan, borrowed: f64) -> f64 { rivaldebt::product_cost(row.product.as_deref(), borrowed, 0.0) }
 
-/// dealReview.ts noteUnderwriting: the first year's income a buyer underwrote, for its look-back.
-pub fn note_underwriting(l: Option<&mut DeedLedger>, month: f64, k: &str, noi1: f64) {
-    let Some(l) = l else { return };
-    if !(noi1 > 0.0) { return; }
-    let Some(ki) = super::appr::BUILT_CLASSES.iter().position(|c| *c == k) else { return };
-    l.uw = Some((JsNum(month), JsNum(round(noi1)), JsNum(ki as f64)));
-}
-
 /// rivals.ts conveyedCondIdx: the condition a building is sold in (its offering, its owner's record, yours, the street's).
 pub fn conveyed_cond_idx(s: &GameState, rec: &ParcelRecord) -> f64 {
     let d = holding::disclosure_for(s, &rec.bbl);
@@ -161,7 +153,6 @@ pub fn rival_buys_on(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRec
     if candidates.is_empty() { return None; }
     let li_at = s.listings.iter().find(|l| l.bbl == bbl);
     let is_distress = li_at.is_some_and(|l| l.distress == Some(true));
-    let (li_cond, li_cond_idx) = (li_at.and_then(|l| l.cond).map(|c| c.as_str()), li_at.and_then(|l| l.condIdx).map(|v| v.0));
     let going_in_noi = known.map_or_else(|| room::in_place_noi(s, rec, &bbl, price), |k| k.0);
     let mut best = prefer;
     if prefer.is_none() {
@@ -187,11 +178,6 @@ pub fn rival_buys_on(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRec
     }
     let Some(bi) = best.take() else { return None };
     let built = !is_land(rec);
-    let uw_noi1 = if built {
-        let (cond, cond_idx) = (li_cond, li_cond_idx);
-        let lp = super::value::LandPx::new(&s.econ, town.m.as_deref());
-        firmplans::underwritten_noi1(s, &lp, &s.rivals[bi], rec, &bbl, price, cond, cond_idx)
-    } else { 0.0 };
     let q0 = if built { Some(conveyed_cond_idx(s, rec)) } else { None };
     {
         let month = s.month.0;
@@ -228,7 +214,6 @@ pub fn rival_buys_on(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRec
         let r = &mut s.rivals[bi];
         r.cash = JsNum(r.cash.0 - (fin.equity + closing));
         firmops::tag_rival_deed(month, r, "bought", fin.equity + closing, Some(&bbl));
-        if built { note_underwriting(r.deedCf.as_mut().and_then(|m| m.get_mut(&bbl)), month, rec.class.as_str(), uw_noi1); }
         super::cityjobs::note_deployed(r, fin.equity + closing);
     }
     if fin.debt > 0.0 {

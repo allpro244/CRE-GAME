@@ -2,7 +2,7 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "de2e91f37ed57002",
+  "fnv": "9f01e70378bc24a2",
   "month": 1,
   "cash": 2505701,
   "why": "#2091: a firm's sale is taxed on what that building cost, its letting budget waits for the opening, and it pays its construction lender's fee"
@@ -10,7 +10,7 @@
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "f409bbf51ce4ecf0",
+  "fnv": "8bfc9ce6875ecd12",
   "month": 13,
   "cash": 1856760.0229242186,
   "why": "#2091: a firm's sale is taxed on what that building cost, its letting budget waits for the opening, and it pays its construction lender's fee"
@@ -18,7 +18,7 @@
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "4e9d9e7a8d732754",
+  "fnv": "fff858b1e4baff07",
   "month": 61,
   "cash": 1978057.791790948,
   "why": "#2091: a firm's sale is taxed on what that building cost, its letting budget waits for the opening, and it pays its construction lender's fee"
@@ -26,7 +26,7 @@
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "a667ed8b0b027e33",
+  "fnv": "ace52b73fd481f59",
   "month": 121,
   "cash": 988516.0922673465,
   "why": "#2091: a firm's sale is taxed on what that building cost, its letting budget waits for the opening, and it pays its construction lender's fee"
@@ -34,7 +34,7 @@
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "099aec0b4dc88a1e",
+  "fnv": "b2bc6107d41c0c3b",
   "month": 240,
   "cash": 137928.31485997874,
   "why": "#2091: a firm's sale is taxed on what that building cost, its letting budget waits for the opening, and it pays its construction lender's fee"

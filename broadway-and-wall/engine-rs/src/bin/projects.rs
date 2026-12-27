@@ -26,7 +26,7 @@ mod run {
     #[derive(Clone, Default)]
     struct Proj {
         x: BTreeMap<&'static str, f64>, who: String, kind: String, bbl: String, use_: String, end: &'static str, route: &'static str,
-        ni0: f64, ox0: f64, jv: Option<RivalJvsEntry>, taxed: [f64; 2], tax_at: [f64; 2], own_basis: f64, loan: f64, why: String,
+        jv: Option<RivalJvsEntry>, taxed: [f64; 2], tax_at: [f64; 2], own_basis: f64, loan: f64, why: String,
     }
     impl Proj {
         fn add(&mut self, k: &'static str, a: f64) { *self.x.entry(k).or_insert(0.0) += a; }
@@ -125,7 +125,12 @@ mod run {
                 let town = Town::new(s, p);
                 for ((f, b), pr) in open.iter_mut() {
                     let Some(r) = s.rivals.iter().find(|r| r.id == *f) else { continue };
-                    if let Some(l) = r.deedCf.as_ref().and_then(|d| d.get(b)) { pr.set("ni", v(l.ni) - pr.ni0); pr.set("ox", v(l.ox) - pr.ox0); }
+                    if let Some(l) = r.deedCf.as_ref().and_then(|d| d.get(b)) { pr.set("ox", v(l.ox)); }
+                    // (what it collects this month, as month/rivalbook.rs `rival_money` marks it: no ledger keeps a deed's rent on its own)
+                    if r.bbls.contains(b) {
+                        let rent = town.read(s, |lp, recs, _| recs(b).map_or(0.0, |rec| { let a = mark::mark_asset(s, lp, r, &rec, false); a.cash.unwrap_or(a.noi) }));
+                        pr.add("ni", rent / 12.0);
+                    }
                     pr.jv = r.jvs.as_ref().and_then(|j| j.get(b)).cloned();
                     pr.loan = s.cityLoans.as_ref().and_then(|l| l.get(b)).filter(|x| x.obligorId == r.id).map_or(0.0, |x| x.balance.0);
                     if pr.has("openM") && r.bbls.contains(b) {
@@ -293,11 +298,11 @@ mod run {
                     pr.set("cost", d.costTotal.0 - v(d.leaseUpReserve) - (d.contingency.0 - d.contingencyUsed.0).max(0.0)); pr.set("interest", d.reserveUsed.0); pr.set("deliverM", d.deliverM.0); pr.set("debt", d.loanBalance.0);
                     return false;
                 }
-                let cf = |s: &GameState| s.deedCf.as_ref().and_then(|d| d.get(&b)).map(|l| (l.cf.iter().skip(1).step_by(2).map(|x| x.0).sum::<f64>(), v(l.ni), v(l.ox)));
+                let cf = |s: &GameState| s.deedCf.as_ref().and_then(|d| d.get(&b)).map(|l| (l.cf.iter().skip(1).step_by(2).map(|x| x.0).sum::<f64>(), v(l.ox)));
                 match s.holdings.get(&b).cloned() {
                     Some(h) => {
                         if !pr.has("openM") { pr.set("openM", v(h.deliveredM)); pr.end = "opened"; }
-                        if let Some((net, ni, ox)) = cf(s) { pr.set("cf", net); pr.set("ni", ni); pr.set("ox", ox); }
+                        if let Some((net, ox)) = cf(s) { pr.set("cf", net); pr.set("ox", ox); }
                         if let Nullable::Val(l) = &h.loan { pr.set("loan", l.balance.0); pr.add("interestOpen", l.balance.0 * l.ratePct.0 / 1200.0); }
                         let age = m - pr.get("openM");
                         if age == 0.0 || age == 12.0 {

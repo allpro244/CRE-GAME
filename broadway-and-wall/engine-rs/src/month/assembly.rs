@@ -13,7 +13,7 @@ use super::{firmops, mind};
 /// types.ts foldDeedLedger: a lot's ledger folded into its site's (flows by month, its purchase date where earlier).
 pub fn fold_deed_ledger(map: &mut JsMap<DeedLedger>, from: &str, into: &str, from_bought_m: f64) {
     let a = map.get(from).cloned();
-    if map.get(into).is_none() { map.set(into, DeedLedger { cf: Vec::new(), from: None, pooled: None, plan: None, stamp: None, ni: None, nn: None, ox: None, uw: None }); }
+    if map.get(into).is_none() { map.set(into, DeedLedger { cf: Vec::new(), from: None, pooled: None, plan: None, stamp: None, ox: None }); }
     let dst = map.get_mut(into).unwrap();
     let pool = match &a { None => true, Some(a) => a.pooled.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) || a.from.is_none() || a.from.unwrap().0 > from_bought_m };
     if pool { dst.pooled = Some(JsNum(1.0)); }

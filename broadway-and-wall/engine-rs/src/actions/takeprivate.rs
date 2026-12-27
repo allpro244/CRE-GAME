@@ -9,6 +9,7 @@ use crate::state::{JsMap, JsNum};
 use crate::month::lots::{self, TownSnap};
 use crate::month::streetmonth::DeskViews;
 use crate::month::takeprivate::{self as tp, Quote, Situation};
+use super::portfolio::NEVER_INSULTING_SHARE;
 use super::{arg, num, Outcome};
 
 type P = JsMap<ParcelRecord>;
@@ -16,8 +17,6 @@ fn money(x: f64) -> String { tp::money(x) }
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
     s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None });
 }
-/// acquire.ts NEVER_INSULTING_SHARE
-const NEVER_INSULTING_SHARE: f64 = 0.90;
 
 /// takeprivate.ts takePrivateQuote on the state as it stands (None: no such firm).
 fn quote(s: &GameState, p: &P, firm_id: &str) -> Option<Quote> {

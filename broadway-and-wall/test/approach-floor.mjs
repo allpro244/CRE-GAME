@@ -35,6 +35,9 @@ const groups = {
   "private lot": free.filter((x) => !x.firm && land(x)).slice(0, 40),
 };
 const caller = g.rivals.find((r) => r.failedM === undefined);
+// The month leaves each firm's cash set aside as it stood when that firm last looked (room.rs reserve_of), and an action of
+// yours drops it. The owner of a lot asks what the firms could pay, so both callers are answered on the one the player's gets.
+delete g.monthReserve; E.touched?.(g);
 const rich = (s) => ({ ...s, cash: 1e11 });
 
 for (const [name, lots] of Object.entries(groups)) {

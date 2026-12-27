@@ -59,7 +59,7 @@ for (const id of ["harbor", "savings", "pelican", "conduit", "cordage", "mezz", 
 {
   const sv = E.productById("savings");
   // (read where the lender's own figure is under its ceiling: over it, the ceiling hides part of the holdback)
-  const under = withApp(mid, 0.6);
+  const under = withApp(mid, 0.5);
   const office = E.statedLtv(under, sv, "office", "standard", true).ltv;
   ok(office < sv.maxLTV - 0.03 && near(E.statedLtv(under, sv, "office", "worn", true).ltv, office - 0.03) && near(E.statedLtv(under, sv, "office", "obsolete", true).ltv, office - 0.03),
     `a worn or obsolete building has three points held back for the repairs`);

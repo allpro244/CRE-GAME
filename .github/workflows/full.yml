@@ -207,7 +207,12 @@ jobs:
           - pnpm --dir broadway-and-wall run audit --only=3,4
           - pnpm --dir broadway-and-wall run audit --only=5,6
           - pnpm --dir broadway-and-wall run audit --only=7
-          - pnpm --dir broadway-and-wall run audit --only=8,11
+          - pnpm --dir broadway-and-wall run audit --only=8
+          # (the 37 knobs one at a time took 25 minutes each, three times the limit: a fourth of them to a machine)
+          - pnpm --dir broadway-and-wall run audit --only=11 --knobs=1/4
+          - pnpm --dir broadway-and-wall run audit --only=11 --knobs=2/4
+          - pnpm --dir broadway-and-wall run audit --only=11 --knobs=3/4
+          - pnpm --dir broadway-and-wall run audit --only=11 --knobs=4/4
           - pnpm --dir broadway-and-wall run audit --only=9
           - pnpm --dir broadway-and-wall run audit --only=12,13
           - BW_SEED=22 YEARS=30 pnpm qa:campaign

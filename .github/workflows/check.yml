@@ -83,6 +83,9 @@ jobs:
       - name: a loan test that takes cash and a contract running out are said in time (~1 s)
         working-directory: broadway-and-wall
         run: node test/money-warnings.mjs
+      - name: a competitor's page says what it has done to you, and its news is said once (~1 s)
+        working-directory: broadway-and-wall
+        run: node test/firm-story.mjs
       - name: what broke when the changes of 24 December met stays fixed on the screens (~1 s)
         working-directory: broadway-and-wall
         run: node test/new-breakages.mjs

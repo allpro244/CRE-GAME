@@ -8,6 +8,7 @@
     "node test/page-parts.mjs",
     "node test/page-back.mjs",
     "node test/money-warnings.mjs",
+    "node test/firm-story.mjs",
     "node test/new-breakages.mjs",
     "node test/rare-moments.mjs",
     "node test/load-over.mjs",

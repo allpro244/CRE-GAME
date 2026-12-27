@@ -1364,14 +1364,30 @@ Looked at beside daylight photographs of New York ([Midtown and downtown in haze
 - **Air**: the haze still starts 200 m past what one looks at, but builds within a few blocks of that, not two kilometres.
 - **Clouds**: a dry month has cumulus with blue between, more of them in some months than in others, and their shade lies on the town.
 
+### Water
+- **The sun on the sea** (`water.gdshader`): at Max and up a wide sheet of light lies under the sun, as from an aeroplane, single flashes close by. How wide is worked out from Cox and Munk's measure of wave slopes (1954). The lower looks keep their narrow glint. The sea pales toward the horizon as the sky does.
+- **Ponds** were white with foam: a pond lies inside the land of the shore map, so all of it counted as the wash at a wall.
+- **High, Medium and Low** have the same balance of sun and fill as Max now, with the numbers they already had: no light or pass was added.
+- **The Build desk's picture** takes the city's sun but has a fill of its own, and came out washed pale after the light above. It has its old brightness again.
+
+Tried and dropped: lanes of wind hundreds of metres wide (they cannot be seen at playing size), a haze that starts nearer than 200 m past the focus (`check-lighting.gd` holds that ground clear, rightly), SDFGI with the city's probe out of its way (the avenues stayed far too dark at three times its strength and a brighter sky).
+
+### Ground and greens
+- **Streets** are darker and more even than the footways, so the plan of the town reads from the air. Paving, yards and quays are toned down to what they are in photographs beside a sunlit wall.
+- **Empty lots** are gravel, old asphalt and weeds, not pale sheets. **Meadows** are grass, not mustard, and tree green is a little deeper.
+
 | Before | After |
 | --- | --- |
-| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_skyline_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_skyline_light.jpg) |
-| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_district_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_district_light.jpg) |
-| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/square_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/square_light.jpg) |
-| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/sky_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/sky_light.jpg) |
-
-January, and an overcast July: ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/january_light.jpg) ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/overcast_light.jpg)
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_skyline_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_skyline_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_district_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_district_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_park_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_park_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/opening_view_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/opening_view_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/skyline_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/skyline_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/district_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/district_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/square_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/square_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/waters_edge_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/waters_edge_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/sun_on_the_sea_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/sun_on_the_sea_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/sky_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/sky_after.jpg) |
 
 **Cost**, Max, 1280 by 720, `city-views.gd`, picture and shadow together. **Counts from a machine without a graphics card, not frame rates.** Below Max nothing is added: the same passes, another hour, sky and haze.
 
@@ -1381,19 +1397,27 @@ January, and an overcast July: ![](broadway-and-wall/prototypes/street-block/sho
 | District, 300 m | 2,312 | 2,286 | 10.31M | 10.15M | 1,610 MB | 1,212 MB |
 | Over the square, 150 m | 2,210 | 2,232 | 12.55M | 12.28M | 1,666 MB | 1,261 MB |
 
-The 400 MB are SDFGI's own textures and buffers, which are the same size at any resolution. Its three compute passes go, two lights without shadows come.
+The 400 MB went with SDFGI. Its passes go with it; two lights without shadows come.
 
-The Great City's pictures are taken without the probe, which does not fit this machine's memory with that town, and its "before" with SDFGI off, which comes to the same light. Exposure adapts by the frame: the tool speeds it up, or a view keeps the last one's.
+The Great City's pictures are taken without the probe, which does not fit this machine's memory with that town, and its "before" with SDFGI off, which comes to the same light.
 
-### Water
-- **The sun on the sea** (`water.gdshader`): at Max and up a wide sheet of light lies under the sun, as from an aeroplane, single flashes close by. How wide is worked out from Cox and Munk's measure of wave slopes (1954). The lower looks keep their narrow glint. The sea pales toward the horizon as the sky does.
-- **Ponds** were white with foam: a pond lies inside the land of the shore map, so all of it counted as the wash at a wall.
-- **High, Medium and Low** have the same balance of sun and fill as Max now, with the numbers they already had: no light or pass was added.
-- **The Build desk's picture** takes the city's sun but has a fill of its own, and came out washed pale after the light above. It has its old brightness again.
+**Exposure in the cloud's pictures.** Godot's meter moves by its speed times a frame's seconds. A software frame takes 3 to 5, so the step overshot and exposure jumped between its two limits, 17% apart, by an even or odd count of frames: pictures at Max taken here before may be off by that much. `city-views.gd` ties the speed to the frame, and a view now comes out alike whatever was shot before it.
 
-| Before | After |
-| --- | --- |
-| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/sun_on_the_sea_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/sun_on_the_sea_after.jpg) |
-| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/pond_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/pond_after.jpg) |
+**Checked**: `check-lighting.gd` and the Build desk's checks; High and Low looked at too. January, late gold, morning, overcast, rain and snow were looked at while the light was tuned, not again at the end.
 
-Tried and dropped: lanes of wind hundreds of metres wide (they cannot be seen at playing size; the after pictures here still have them), a haze that starts nearer than 200 m past the focus (`check-lighting.gd` holds that ground clear, rightly), SDFGI with the city's probe out of its way (blotched, and near black in the avenues however far it was turned up).
+**Left**, what still looks wrong first
+- The designed buildings' pale stone is close to white, so in shade it is still as bright as sunlit brick (facades: TODO.md).
+- The sea from the height of the whole town has little on it: no boats under way, no wakes.
+- From above, trees of one street are one size and colour.
+- Not measured: frame time on a graphics card. Not judged in motion: the glitter, the clouds' shade as it drifts.
+
+## Street fronts, window frames and roof metal on the older walls, 27 December 2026
+
+What #1779 offered and the whole designs did not already bring, carried over by hand. An older wall at the Build desk takes fitted shopfronts (canvas awnings, metal canopy, bronze, steel), an entrance (glass canopy, stone surround, steel, stoop, portico) or loading docks, with its metal, stone or canvas; window frames in five colors; and five metals on a pitched roof. Whole designs, landmarks and the six rooftops are as they were. The choice rides at the end of `BuildingDesign.kit` (`src/godot/streetSky.ts`), unpriced, and only what suits the use, height and ground floor is offered or drawn.
+
+- Two faults of the older roofs and bases went with it: gable and shed roofs had no end walls, so one saw through them, and columns or an arcade on a lot under 6 m wide left the building in the air.
+- 468 older designs were drawn on both sides: the meshes are the same to the last number, but for the gables and sheds, which are closed.
+- Six customized buildings in Rookwich (12345, natural, village; Compatibility, Medium, 1120 × 630): 2,884 draw calls close up on both sides, triangles 13,775,838 to 13,778,146; from the skyline 3,357 on both sides, 7,530,931 to 7,531,459.
+- The concrete under the trim takes three quarters of the light from any color it is given, so chosen stone is drawn in `ceramic` and metal in `pier_metal`.
+- Left out of #1779: its rooftops (the ones from #1871 stand), the new gambrel shape, crown footings, arcade arches and paver tones, which would have changed buildings already standing.
+- Repeat with `tools/check-street-sky.gd` and `tools/desk-validation.mjs`.

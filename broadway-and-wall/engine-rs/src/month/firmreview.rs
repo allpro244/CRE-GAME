@@ -479,8 +479,8 @@ fn firm_dev_review<'a>(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&
             note_opening(s, &rec.bbl, u.plan.basis_total, u.plan.ltc, Some(land));
             continue;
         }
-        let deal = super::investors::deal_partners(s, ri, u.plan.equity, super::claimjob::deal_pitch(&u.plan));
-        let eq = u.plan.equity * deal.g;
+        let deal = super::investors::deal_partners(s, ri, super::claimjob::cheque_of(s, &u.plan), super::claimjob::deal_pitch(&u.plan));
+        let eq = super::claimjob::cheque_of(s, &u.plan) * deal.g;
         if let Some(c) = &contest {
             let lim = c.contract.as_ref().map_or(f64::INFINITY, |x| x.limit.0);
             if !(worth > lim) {

@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "3d773756ecbc6b2b",
+  "fnv": "90088368f47d0213",
   "month": 1,
   "cash": 2505701,
-  "why": "#2111: empty space takes off an appraisal by how much of it there is, with no step at 75% let"
+  "why": "#2091: a firm's sale is taxed on what that building cost, its letting budget waits for the opening, and it pays its construction lender's fee"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "113c60aabaebae74",
+  "fnv": "b0a4bcde9eec0a99",
   "month": 13,
   "cash": 1856760.731694856,
-  "why": "#2101: a warehouse company's good and bad years last as an office company's do"
+  "why": "#2091: a firm's sale is taxed on what that building cost, its letting budget waits for the opening, and it pays its construction lender's fee"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b8f60e3f8c81898b",
+  "fnv": "65d48b7693f0bed1",
   "month": 61,
   "cash": 1978057.791790948,
-  "why": "#2101: a warehouse company's good and bad years last as an office company's do"
+  "why": "#2091: a firm's sale is taxed on what that building cost, its letting budget waits for the opening, and it pays its construction lender's fee"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "3669b12bd843b120",
+  "fnv": "0b1dd867d8c87c38",
   "month": 121,
   "cash": 988515.9897062395,
-  "why": "#2101: a warehouse company's good and bad years last as an office company's do"
+  "why": "#2091: a firm's sale is taxed on what that building cost, its letting budget waits for the opening, and it pays its construction lender's fee"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "d46f500fd8ee66f4",
+  "fnv": "d997d77434039bc8",
   "month": 240,
   "cash": 137922.84996077002,
-  "why": "#2101: a warehouse company's good and bad years last as an office company's do"
+  "why": "#2091: a firm's sale is taxed on what that building cost, its letting budget waits for the opening, and it pays its construction lender's fee"
  }
 }

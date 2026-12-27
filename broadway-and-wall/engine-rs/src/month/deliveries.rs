@@ -30,12 +30,18 @@ fn class_noun(k: &str) -> &str { match k { "multifamily" => "apartments", "land"
 /// team is resized, and the opening is logged (news when you have a stake nearby).
 pub fn job_delivered(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm_id: &str, cost: f64, memo: &mut super::firmend::StreetMemo) {
     let Some(ri) = s.rivals.iter().position(|r| r.id == firm_id) else { return };
+    // the works go on top of what the lot cost. Where the lot is in the job's own cost (claimjob.rs `site`) it is on the
+    // firm's books already, from the day it was bought, and it was counted twice
+    let site = s.cityJobs.iter().flatten().find(|j| j.bbl == bbl && j.firmId.as_deref() == Some(firm_id)).and_then(|j| j.site).map_or(0.0, |v| v.0);
+    let on_books = s.rivals[ri].bbls.iter().any(|b| b == bbl);
+    let played = super::room::played(s);
+    super::seller::add_cost(&mut s.rivals[ri], bbl, cost - if on_books && played { site } else { 0.0 }, played);
     {
         let town = super::maturities::Town::new(s, p);
         super::transfer::transfer_deed(s, &town, bbl, ri, 0.0, true, None, memo);
     }
-    s.rivals[ri].basis = Some(JsNum(round(s.rivals[ri].basis.map_or(0.0, |v| v.0) + cost)));
     let ji = s.cityJobs.as_ref().and_then(|js| js.iter().position(|j| j.bbl == bbl && j.firmId.as_deref() == Some(firm_id)));
+    if let Some(i) = ji { super::cityjobs::release_letting(s, ri, i); }
     let cdebt = ji.map_or(0.0, |i| round(s.cityJobs.as_ref().unwrap()[i].debt.map_or(0.0, |v| v.0)));
     if let (Some(i), true) = (ji, cdebt > 0.0) {
         s.cityJobs.as_mut().unwrap()[i].debt = Some(JsNum(0.0));

@@ -153,8 +153,9 @@ fn an_inherited_building_pays_from_the_day_it_is_yours() {
     }
 }
 
-/// A new building fills behind the space going up and the space tenants give back, in its appraisal as in the Build desk's
-/// reserve; a building that has stood for years behind what is empty today.
+/// A new building fills behind the space going up, in its appraisal as in the Build desk's reserve; a building that has stood for
+/// years behind what is empty today. Neither fills behind the room tenants hold and do not need: nobody can rent it
+/// (FINDINGS_OFFICES.md; it was thought to lengthen a new building's wait, and finished offices let five times as fast).
 #[cfg_attr(test, test)]
 fn a_new_building_waits_behind_what_is_going_up() {
     town();
@@ -164,16 +165,21 @@ fn a_new_building_waits_behind_what_is_going_up() {
         new.yearBuilt = engine_rs::state::JsNum(T::START_YEAR + (s.month.0 / 12.0).floor());
         let mut old = office;
         old.yearBuilt = engine_rs::state::JsNum(1960.0);
-        let mut waits = |going_up: f64| {
+        // (a town with room: in this one's tenth year every wait is the shortest there is)
+        s.econ.bands = None;
+        for v in [Some(&mut s.econ.cityVac), s.econ.streetVac.as_mut()].into_iter().flatten() { v.set("office", engine_rs::state::JsNum(0.2)); }
+        let stock = s.econ.stock.get("office").unwrap().0;
+        let mut waits = |going_up: f64, spare: f64| {
             s.econ.pipeline.set("office", engine_rs::state::JsNum(going_up));
+            s.econ.sublet.get_or_insert_with(engine_rs::state::JsMap::new).set("office", engine_rs::state::JsNum(spare * stock));
             [&new, &old].map(|r| value::own_to_let_months(r, &s.econ, "office", Some(0.9), &[], None))
         };
-        let ([new0, old0], [new1, old1]) = (waits(0.0), waits(1e6));
+        let ([new0, old0], [new1, old1]) = (waits(0.0, 0.0), waits(1e6, 0.0));
         println!("months to let: a new office {new0:.1}, and {new1:.1} with a million feet going up; an old one {old0:.1} and {old1:.1}");
         // (of a million feet going up, the share that will stand empty is in its way)
         assert!(new1 > new0 + 1.0, "a million feet of offices going up add nothing to a new one's wait");
-        assert!(new0 > old0 + 1.0, "the space tenants give back adds nothing to a new one's wait");
         assert_eq!(old0, old1);
+        assert_eq!(waits(0.0, 0.1), [new0, old0], "space nobody can rent keeps a building waiting");
     });
 }
 

@@ -240,7 +240,7 @@ pub fn prelease_step(s: &mut GameState, dv: &mut super::streetmonth::DeskViews, 
     let e = &s.econ;
     let stk = max(1.0, e.stock.get(use_).map_or(0.0, |v| v.0));
     let on_offer = e.cityVac.get(use_).map_or_else(|| T::get(T::OPENING_VAC, use_).unwrap(), |v| v.0) * stk
-        + max(0.0, e.sublet.as_ref().and_then(|m| m.get(use_)).map_or(0.0, |v| v.0)) + max(0.0, e.pipeline.get(use_).map_or(0.0, |v| v.0));
+        + super::econ::spare_offered(e, use_) + max(0.0, e.pipeline.get(use_).map_or(0.0, |v| v.0));
     let fair = super::econ::gross_lettings_mo(e, use_) / max(open, on_offer);
     let months = max(1.0, j.deliver_m - month);
     let lead = PRELEASE_LEAD.iter().find(|x| x.0 == use_).map_or(9.0, |x| x.1);

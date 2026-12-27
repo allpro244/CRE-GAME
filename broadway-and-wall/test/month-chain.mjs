@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { typedDir } from "./rs-engine.mjs";
 
 const bundle = await build({
-  stdin: { contents: 'export * from "@/state/simClient"; export {nativeHeld, nativeLaneTown, nativeRestoreCuts} from "@/state/nativeMonth"; export {sendState, nativeStateText, decodeNativeState, install, ifaceState} from "@/iface/runtime"; export {resolveRec, inPlace, netWorth, ownedHoldingValue} from "@/iface/gen/value";', resolveDir: process.cwd() },
+  stdin: { contents: 'export * from "@/state/simClient"; export {nativeHeld, nativeLaneTown, nativeRestoreCuts, asksOn} from "@/state/nativeMonth"; export {sendState, nativeStateText, decodeNativeState, install, ifaceState} from "@/iface/runtime"; export {resolveRec, inPlace, netWorth, ownedHoldingValue} from "@/iface/gen/value";', resolveDir: process.cwd() },
   alias: { "@": "./src" }, platform: "node", format: "esm", bundle: true, write: false,
   plugins: [{ name: "engine", setup(b) { b.onLoad({ filter: /godot.engineClient\.ts$/ }, () => ({ contents: "export const nativeEngine = globalThis.testEngine, engineLog = () => {};" })); } }],
 });
@@ -67,7 +67,7 @@ globalThis.testEngine = {
     return said;
   },
 };
-const { primeAhead, dropNativeGuess, monthOffThread, spanOffThread, nativeHeld, nativeLaneTown, nativeRestoreCuts, sendState, nativeStateText, decodeNativeState, install, ifaceState, resolveRec, inPlace, netWorth, ownedHoldingValue } =
+const { asksOn, primeAhead, dropNativeGuess, monthOffThread, spanOffThread, nativeHeld, nativeLaneTown, nativeRestoreCuts, sendState, nativeStateText, decodeNativeState, install, ifaceState, resolveRec, inPlace, netWorth, ownedHoldingValue } =
   await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
 
 // (a decision goes to the engine as what changed, or as the page's whole text, which writes 186.0 as 186)
@@ -172,6 +172,17 @@ assert.ok(most <= 13, "a turn's months and the one on screen wait at most");
   const lots = Object.keys(town);
   assert.deepEqual([await nativeRestoreCuts(game, town, lots, lane0), lots.at(-1), town[parent]], [[`${parent}-b`], `${parent}-b`, parcels[parent]]);
   console.log("A month that cuts a lot, and its save opened again: the page has both lots");
+}
+// what a list of listings is asked, the next month is asked of every listing: one that came, and one that moves up into view
+{
+  const town = (n, ask) => ({ listings: Array.from({ length: n }, (_, i) => ({ bbl: `b${i}`, ask: ask + i })) }), on = town(40, 100), then = town(42, 200);
+  const asked = new Set(), said = new Map([["gradeOf\u0001[\"b3\"]", "{}\u0001\"worn\"\u0001"], ["gradeOf\u0001[\"b41\"]", "{}\u0001\"good\"\u0001"]]);
+  for (let i = 0; i < 15; i++) for (const k of [`gradeOf\u0001["b${i}"]`, `read\u0001["b${i}",${100 + i}]`, `bridge\u0001["b${i}","standard"]`]) asked.add(k);
+  asked.add('one\u0001["b2"]');
+  const want = new Set(asksOn(asked, on, then, said)), has = (...ks) => { for (const k of ks) assert.ok(want.has(k), k); };
+  has('gradeOf\u0001["b30"]', 'gradeOf\u0001["b41"]', 'read\u0001["b2",202]', 'read\u0001["b41",241]', 'bridge\u0001["b2","standard"]', 'bridge\u0001["b3","worn"]', 'bridge\u0001["b41","good"]', 'one\u0001["b2"]');
+  assert.ok(!want.has('one\u0001["b30"]'), "a building looked at on its own is no list");
+  assert.ok(!want.has('read\u0001["b2",102]'), "last month's price is not asked");
 }
 clearTimeout(timer);
 dropNativeGuess();

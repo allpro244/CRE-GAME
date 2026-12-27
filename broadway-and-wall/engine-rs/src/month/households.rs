@@ -7,7 +7,7 @@
 //! `priceFlats`, `flatWaitAt`, `flatComps`, `heldFlatsDoor`).
 //!
 //! The register is a set of typed columns, one row a household. A column's
-//! store converts as JavaScript's typed array does (`TypedArray::set`: a
+//! store converts as JavaScript's typed array does (`Col::set`: a
 //! Float32Array rounds to f32, the integer arrays wrap), so every write here
 //! is the TypeScript's write.
 //!
@@ -25,7 +25,7 @@ use super::pows::pow;
 use crate::fmt::{number_to_string, to_fixed, to_locale_string};
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::whole;
-use crate::state::{JsMap, JsNum, TypedArray};
+use crate::state::{Col, Elem, JsMap, JsNum};
 use crate::state::types::{
     EconFlatSpace, FlatRoll, FlatRollCqItem, FlatRollLItem, GameState, HomeBuyer, HouseholdArrays as Cols, HouseholdFlows,
     HouseholdRegister as Reg, HouseholdRegisterMk, HouseholdRegisterMkPipeItem, HouseholdRegisterMkQueueItem,
@@ -221,33 +221,39 @@ fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 // ---------------------------------------------------------------- the columns
 macro_rules! cols {
     ($a:expr) => {
-        [&mut $a.rent, &mut $a.id, &mut $a.wt, &mut $a.age, &mut $a.adults, &mut $a.kids, &mut $a.ten, &mut $a.blk, &mut $a.leaseEnd,
+        [&mut $a.rent as &mut dyn Column, &mut $a.id, &mut $a.wt, &mut $a.age, &mut $a.adults, &mut $a.kids, &mut $a.ten, &mut $a.blk, &mut $a.leaseEnd,
          &mut $a.emp1, &mut $a.wage1, &mut $a.un1, &mut $a.emp2, &mut $a.wage2, &mut $a.un2, &mut $a.sav, &mut $a.debt, &mut $a.debtRate,
          &mut $a.mort, &mut $a.mortRate, &mut $a.mortPmt, &mut $a.hval, &mut $a.arrears, &mut $a.credit, &mut $a.clean, &mut $a.yperm,
          &mut $a.ind1, &mut $a.ind2, &mut $a.emp3, &mut $a.wage3, &mut $a.un3, &mut $a.ind3, &mut $a.taste, &mut $a.owed, &mut $a.kOld,
          &mut $a.kYoung, &mut $a.partner, &mut $a.oAge, &mut $a.bufM, &mut $a.disp, &mut $a.own, &mut $a.renew, &mut $a.tasteB, &mut $a.free]
     };
 }
-macro_rules! each {
-    ($t:expr, $v:ident => $e:expr) => {
-        match $t {
-            TypedArray::F64($v) => $e, TypedArray::F32($v) => $e, TypedArray::I32($v) => $e, TypedArray::U32($v) => $e,
-            TypedArray::I16($v) => $e, TypedArray::U16($v) => $e, TypedArray::I8($v) => $e, TypedArray::U8($v) => $e,
-            TypedArray::U8C($v) => $e, TypedArray::Raw(..) => panic!("households: a column of a kind the register does not hold"),
-        }
-    };
+/// What the month does to a whole column, whatever it holds.
+trait Column: Send {
+    fn copy_row(&mut self, dst: usize, src: usize);
+    fn zero_row(&mut self, i: usize);
+    /// its first `n` rows, and room up to `cap`
+    fn fit(&mut self, n: usize, cap: usize);
+    /// each run of rows (`from`, `to`) moved down to its place, and the rows from `left` to `n` emptied
+    fn close_up(&mut self, runs: &[(usize, usize, usize)], left: usize, n: usize);
+}
+impl<T: Elem> Column for Col<T> {
+    fn copy_row(&mut self, dst: usize, src: usize) { self.0[dst] = self.0[src]; }
+    fn zero_row(&mut self, i: usize) { self.0[i] = T::default(); }
+    fn fit(&mut self, n: usize, cap: usize) { self.0.truncate(n); self.0.resize(cap, T::default()); }
+    fn close_up(&mut self, runs: &[(usize, usize, usize)], left: usize, n: usize) {
+        for &(from, to, at) in runs { self.0.copy_within(from..to, at); }
+        self.0[left..n].fill(T::default());
+    }
 }
 /// Every column: `a[k][dst] = a[k][src]`.
-fn copy_row(a: &mut Cols, dst: usize, src: usize) { for c in cols!(a) { each!(c, v => { v[dst] = v[src]; }) } }
+fn copy_row(a: &mut Cols, dst: usize, src: usize) { for c in cols!(a) { c.copy_row(dst, src); } }
 /// Every column: `a[k][i] = 0`.
-fn zero_row(a: &mut Cols, i: usize) { for c in cols!(a) { each!(c, v => { v[i] = Default::default(); }) } }
+fn zero_row(a: &mut Cols, i: usize) { for c in cols!(a) { c.zero_row(i); } }
 
 fn n_of(r: &Reg) -> usize { r.n.0 as usize }
 /// The first `n` of column `c`, each times `by` its row.
-fn scale(c: &mut TypedArray, n: usize, by: impl Fn(usize) -> f64) {
-    if let TypedArray::F32(v) = c { for (i, x) in v.iter_mut().take(n).enumerate() { *x = (*x as f64 * by(i)) as f32; } }
-    else { for i in 0..n { let v = c.get(i) * by(i); c.set(i, v); } }
-}
+fn scale(c: &mut Col<f32>, n: usize, by: impl Fn(usize) -> f64) { for (i, x) in c.0.iter_mut().take(n).enumerate() { *x = (*x as f64 * by(i)) as f32; } }
 
 /// A `Uint8Array` the month marks rows in (`gone`, `out`): past its end it reads 0 and takes no write.
 struct Marks(Vec<u8>);
@@ -941,7 +947,7 @@ fn ensure_cap(r: &mut Reg, a: &mut Cols, need: usize) {
     let mut cap = cap0.max(64);
     while cap < need { cap *= 2; }
     let n = n_of(r);
-    for c in cols!(a) { each!(c, v => { v.truncate(n); v.resize(cap, Default::default()); }) }
+    for c in cols!(a) { c.fit(n, cap); }
     r.cap = JsNum(cap as f64);
 }
 /// The room a month of `n` households sets aside for the ones it adds.
@@ -1003,7 +1009,7 @@ fn fill_people(R: &mut Rand, a: &mut Cols, i: usize, age_p: &[f64], income: f64,
     let kids = if a.age.get(i) >= 20.0 && a.age.get(i) < 60.0 { pick(R, &KIDS) as f64 } else { 0.0 };
     a.kids.set(i, kids);
     draw_kid_ages(R, a, i);
-    fn job(R: &mut Rand, emp: &mut TypedArray, un: &mut TypedArray, i: usize, unemp: f64) {
+    fn job(R: &mut Rand, emp: &mut Col<i32>, un: &mut Col<u16>, i: usize, unemp: f64) {
         emp.set(i, if R.u() < unemp { EMP_UNEMP } else { EMP_OTHER });
         if emp.get(i) == EMP_UNEMP { un.set(i, 1.0 + (R.u() * 10.0).floor()); }
     }
@@ -1808,7 +1814,7 @@ fn unite(mo: &mut Mo, s: &mut GameState, r: &mut Reg, a: &mut Cols, i0: usize, l
         }
         if a.ten.get(i) == TEN_OWN && a.ten.get(j) == TEN_OWN { let v = 0.94 * max(0.0, a.hval.get(j) - a.mort.get(j)); a.sav.add(i, v); }
         else if a.ten.get(j) == TEN_OWN || (a.ten.get(i) == TEN_DOUBLED && a.ten.get(j) == TEN_MAINLAND) {
-            for c in [&mut a.ten, &mut a.rent, &mut a.blk, &mut a.leaseEnd, &mut a.renew, &mut a.free, &mut a.mort, &mut a.mortRate, &mut a.mortPmt, &mut a.hval] { let v = c.get(j); c.set(i, v); }
+            for c in [&mut a.ten as &mut dyn Column, &mut a.rent, &mut a.blk, &mut a.leaseEnd, &mut a.renew, &mut a.free, &mut a.mort, &mut a.mortRate, &mut a.mortPmt, &mut a.hval] { c.copy_row(i, j); }
         }
         let (e1, w1, u1, d1) = (a.emp1.get(j), a.wage1.get(j), a.un1.get(j), a.ind1.get(j));
         a.emp2.set(i, e1); a.wage2.set(i, w1); a.un2.set(i, u1); a.ind2.set(i, d1);
@@ -1871,11 +1877,11 @@ fn part(mo: &mut Mo, r: &mut Reg, a: &mut Cols, i: usize, pool: &[usize], gone: 
     a.bufM.set(j, bm);
     rent_or_double(mo, r, a, j);
 }
-fn find_work(R: &mut Rand, find: f64, emp: &mut TypedArray, wg: &mut TypedArray, un: &mut TypedArray, i: usize) {
+fn find_work(R: &mut Rand, find: f64, emp: &mut Col<i32>, wg: &mut Col<f32>, un: &mut Col<u16>, i: usize) {
     if R.u() < find { emp.set(i, EMP_OTHER); let v = wg.get(i) * exp(-0.03 + 0.08 * R.n()); wg.set(i, v); un.set(i, 0.0); }
     else if un.get(i) < 65535.0 { un.add(i, 1.0); }
 }
-fn retire(emp: &mut TypedArray, wg: &mut TypedArray, i: usize) {
+fn retire(emp: &mut Col<i32>, wg: &mut Col<f32>, i: usize) {
     if emp.get(i) != EMP_NONE && emp.get(i) != EMP_RETIRED { emp.set(i, EMP_RETIRED); let v = wg.get(i) * SS_REPLACE; wg.set(i, v); }
 }
 
@@ -1975,10 +1981,10 @@ fn draw_firm(R: &mut Rand, D: &Demand, ind: usize) -> f64 {
 }
 
 /// The three earner slots of a household: emp, ind, wage, un for slot `k`.
-fn emp_c(a: &mut Cols, k: usize) -> &mut TypedArray { match k { 0 => &mut a.emp1, 1 => &mut a.emp2, _ => &mut a.emp3 } }
-fn ind_c(a: &mut Cols, k: usize) -> &mut TypedArray { match k { 0 => &mut a.ind1, 1 => &mut a.ind2, _ => &mut a.ind3 } }
-fn wage_c(a: &mut Cols, k: usize) -> &mut TypedArray { match k { 0 => &mut a.wage1, 1 => &mut a.wage2, _ => &mut a.wage3 } }
-fn un_c(a: &mut Cols, k: usize) -> &mut TypedArray { match k { 0 => &mut a.un1, 1 => &mut a.un2, _ => &mut a.un3 } }
+fn emp_c(a: &mut Cols, k: usize) -> &mut Col<i32> { match k { 0 => &mut a.emp1, 1 => &mut a.emp2, _ => &mut a.emp3 } }
+fn ind_c(a: &mut Cols, k: usize) -> &mut Col<u8> { match k { 0 => &mut a.ind1, 1 => &mut a.ind2, _ => &mut a.ind3 } }
+fn wage_c(a: &mut Cols, k: usize) -> &mut Col<f32> { match k { 0 => &mut a.wage1, 1 => &mut a.wage2, _ => &mut a.wage3 } }
+fn un_c(a: &mut Cols, k: usize) -> &mut Col<u16> { match k { 0 => &mut a.un1, 1 => &mut a.un2, _ => &mut a.un3 } }
 fn emp_g(a: &Cols, k: usize, i: usize) -> f64 { match k { 0 => a.emp1.get(i), 1 => a.emp2.get(i), _ => a.emp3.get(i) } }
 fn ind_g(a: &Cols, k: usize, i: usize) -> f64 { match k { 0 => a.ind1.get(i), 1 => a.ind2.get(i), _ => a.ind3.get(i) } }
 fn wage_g(a: &Cols, k: usize, i: usize) -> f64 { match k { 0 => a.wage1.get(i), 1 => a.wage2.get(i), _ => a.wage3.get(i) } }
@@ -2830,10 +2836,7 @@ fn compact(r: &mut Reg, a: &mut Cols, gone: &Marks) {
         j += end - i; i = end;
     }
     // (each column is its own list: shared out)
-    lanes::over(&mut cols!(a), if n < 2000 { usize::MAX } else { 2 }, |c| each!(c, v => {
-        for &(i, end, j) in &runs { v.copy_within(i..end, j); }
-        for x in &mut v[j..n] { *x = Default::default(); }
-    }));
+    lanes::over(&mut cols!(a), if n < 2000 { usize::MAX } else { 2 }, |c| c.close_up(&runs, j, n));
     r.n = JsNum(j as f64);
 }
 /// A household's kind, which `consolidate` never mixes: its tenure, its people, its age to ten years, and for each
@@ -2904,7 +2907,7 @@ fn consolidate(R: &mut Rand, r: &mut Reg, a: &mut Cols) {
         if b.len() < 2 || !(w > 0.0) { continue; }
         let mut x = R.u() * w;
         let keep = rows[*b.iter().find(|&&k| { x -= wt[k]; x < 0.0 }).unwrap_or(&b[b.len() - 1])].2;
-        let rates: [(&TypedArray, &TypedArray); 2] = [(&a.debtRate, &a.debt), (&a.mortRate, &a.mort)];
+        let rates: [(&Col<f32>, &Col<f32>); 2] = [(&a.debtRate, &a.debt), (&a.mortRate, &a.mort)];
         let rates = rates.map(|(rate, on)| {
             let d: f64 = b.iter().map(|&k| wt[k] * on.get(rows[k].2)).sum();
             if d > 0.0 { b.iter().map(|&k| wt[k] * on.get(rows[k].2) * rate.get(rows[k].2)).sum::<f64>() / d } else { rate.get(keep) }
@@ -2937,10 +2940,8 @@ fn book_spend(r: &mut Reg, a: &Cols, i: usize, spend: f64, sh: [f64; 6]) {
     debug_assert!(cat.0.iter().map(|(key, _)| key.as_str()).eq(SPEND_CATS));
     for ((_, v), share) in cat.0.iter_mut().zip(sh) { v.0 += ws * share; }
 }
-/// What column `c` holds of `x` once it is stored there (`TypedArray::set`, then `get`).
-fn kept(c: &TypedArray, x: f64) -> f64 {
-    match c { TypedArray::F32(_) => x as f32 as f64, TypedArray::F64(_) => x, _ => { let mut one = c.clone(); one.set(0, x); one.get(0) } }
-}
+/// What column `c` holds of `x` once it is stored there.
+fn kept(c: &Col<f32>, x: f64) -> f64 { c.kept(x) }
 /// What a household's month comes to in money, before anything is drawn (tickHouseholdRegister's loop): its free weeks'
 /// rent (`off`), its housing, pay, transfers and what it takes home, its columns after it has paid, what it could not
 /// pay, what it spent and on what.
@@ -4159,7 +4160,8 @@ mod tests {
         let r = s.households.as_mut().unwrap();
         let (n, cap) = (n_of(r), r.cap.0 as usize);
         let a = r.a.as_mut().unwrap();
-        for c in cols!(a) { each!(c, v => { assert_eq!(v.len(), cap); v.truncate(n); }) }
+        assert_eq!(a.wt.len(), cap);
+        for c in cols!(a) { c.fit(n, n); }
         r.cap = JsNum(n as f64);
         (serde_json::to_string(&s).unwrap(), cap - n)
     }

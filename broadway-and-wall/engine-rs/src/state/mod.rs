@@ -415,7 +415,11 @@ impl<V> JsMap<V> {
         let (want, mut out) = (num(name), Vec::new());
         // sixteen numbers looked over at once: most hold none of this name's
         for (k, part) in tags.chunks(16).enumerate() {
-            if !part.iter().fold(false, |any, t| any | (*t == want) | (*t == 0)) { continue; }
+            if let Ok(part) = <&[u32; 16]>::try_from(part) {
+                let mut any = 0u32;
+                for t in part { any |= (*t == want) as u32 | (*t == 0) as u32; }
+                if any == 0 { continue; }
+            }
             for (j, t) in part.iter().enumerate() { let i = k * 16 + j; if (*t == want || *t == 0) && of(&self.0[i].1) == name { out.push(i); } }
         }
         debug_assert_eq!(walk(), out, "a name was written in place without rows_moved");
@@ -587,6 +591,63 @@ impl TypedArray {
     }
 }
 
+/// A typed array whose kind its owner knows (the household register's columns): read and written as `TypedArray` of that
+/// kind is, without asking which kind it is at every element. A month reads the register some thirty million times.
+#[derive(Clone, Debug, Default)]
+pub struct Col<T>(pub Vec<T>);
+/// What such a column holds: a number as JavaScript reads it, and as a store of that kind keeps one.
+pub trait Elem: Copy + Default + Send + Sync + 'static {
+    const NAME: &'static str;
+    fn num(self) -> f64;
+    fn of(x: f64) -> Self;
+    fn bytes(v: &[Self]) -> Vec<u8>;
+    fn column(a: TypedArray) -> Option<Vec<Self>>;
+}
+macro_rules! elem {
+    ($t:ty, $kind:ident, $name:literal, $x:ident => $of:expr) => {
+        impl Elem for $t {
+            const NAME: &'static str = $name;
+            #[inline(always)]
+            fn num(self) -> f64 { self as f64 }
+            #[inline(always)]
+            fn of($x: f64) -> Self { $of }
+            fn bytes(v: &[Self]) -> Vec<u8> { let mut out = Vec::with_capacity(std::mem::size_of_val(v)); for x in v { out.extend_from_slice(&x.to_le_bytes()); } out }
+            fn column(a: TypedArray) -> Option<Vec<Self>> { if let TypedArray::$kind(v) = a { Some(v) } else { None } }
+        }
+    };
+}
+elem!(f32, F32, "Float32Array", x => x as f32);
+elem!(i32, I32, "Int32Array", x => crate::jsnum::to_int32(x));
+elem!(u32, U32, "Uint32Array", x => crate::jsnum::to_uint32(x));
+elem!(u16, U16, "Uint16Array", x => crate::jsnum::to_int32(x) as u16);
+elem!(u8, U8, "Uint8Array", x => crate::jsnum::to_int32(x) as u8);
+impl<T: Elem> Col<T> {
+    pub fn len(&self) -> usize { self.0.len() }
+    pub fn is_empty(&self) -> bool { self.0.is_empty() }
+    /// `a[i]` (undefined past the end, read as NaN)
+    #[inline(always)]
+    pub fn get(&self, i: usize) -> f64 { match self.0.get(i) { Some(x) => x.num(), None => f64::NAN } }
+    /// `a[i] = x`; past the end, nothing.
+    #[inline(always)]
+    pub fn set(&mut self, i: usize, x: f64) { if let Some(at) = self.0.get_mut(i) { *at = T::of(x); } }
+    /// `a[i] += x`
+    #[inline(always)]
+    pub fn add(&mut self, i: usize, x: f64) { let v = self.get(i); self.set(i, v + x); }
+    /// What the column holds of `x` once it is stored there.
+    #[inline(always)]
+    pub fn kept(&self, x: f64) -> f64 { T::of(x).num() }
+}
+/// The same bytes, as `TypedArray`'s: a 0 is not a -0, and a NaN is itself.
+impl<T: Elem> PartialEq for Col<T> { fn eq(&self, o: &Self) -> bool { self.0.len() == o.0.len() && self.0.iter().zip(&o.0).all(|(x, y)| x.num().to_bits() == y.num().to_bits()) } }
+impl<T: Elem> Serialize for Col<T> { fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> { write_array(s, T::NAME, T::bytes(&self.0)) } }
+impl<'de, T: Elem> Deserialize<'de> for Col<T> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let a = TypedArray::deserialize(d)?;
+        let is = a.name().to_string();
+        T::column(a).map(Col).ok_or_else(|| serde::de::Error::custom(format!("a column of {} holding {is}", T::NAME)))
+    }
+}
+
 /// ToUint8Clamp (ECMA-262 7.1.12): NaN to 0, clamped to [0, 255], halves to even.
 fn clamp_u8(x: f64) -> u8 {
     if x.is_nan() || x <= 0.0 { return 0; }
@@ -627,16 +688,18 @@ pub fn b64_decode(s: &str) -> Result<Vec<u8>, String> {
 }
 
 impl Serialize for TypedArray {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let (mut m, b) = (s.serialize_map(None)?, self.to_bytes());
-        m.serialize_entry("__ta", self.name())?;
-        let used = if ROOM.get() { b.iter().rposition(|x| *x != 0).map_or(0, |i| i + 1) } else { b.len() };
-        // (an array nearly full goes as it is)
-        if b.len() - used < 64 { m.serialize_entry("b64", &b64_encode(&b))?; return m.end(); }
-        m.serialize_entry("b64", &b64_encode(&b[..used]))?;
-        m.serialize_entry("room", &b.len())?;
-        m.end()
-    }
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> { write_array(s, self.name(), self.to_bytes()) }
+}
+/// An array of constructor `name` with these bytes, as the state's JSON carries one.
+fn write_array<S: Serializer>(s: S, name: &str, b: Vec<u8>) -> Result<S::Ok, S::Error> {
+    let mut m = s.serialize_map(None)?;
+    m.serialize_entry("__ta", name)?;
+    let used = if ROOM.get() { b.iter().rposition(|x| *x != 0).map_or(0, |i| i + 1) } else { b.len() };
+    // (an array nearly full goes as it is)
+    if b.len() - used < 64 { m.serialize_entry("b64", &b64_encode(&b))?; return m.end(); }
+    m.serialize_entry("b64", &b64_encode(&b[..used]))?;
+    m.serialize_entry("room", &b.len())?;
+    m.end()
 }
 thread_local! {
     /// THE ROOM A COLUMN KEEPS FOR WHAT IS TO COME IS NOT WRITTEN OUT on its way to the page (`text_with_cuts`): the household
@@ -852,57 +915,72 @@ impl IntoIterator for Deeds { type Item = String; type IntoIter = std::vec::Into
 impl Serialize for Deeds { fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> { self.0.serialize(s) } }
 impl<'de> Deserialize<'de> for Deeds { fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> { Vec::<String>::deserialize(d).map(Deeds::from) } }
 
-/// The street's deeds by the firm that holds each: the lists' numbers it was built on, each deed's firm and place,
-/// and a table of them by the deed's hash (as KeyTable's: a hit is checked against the deed it names).
-/// `twice`: some deed is on two lists.
-struct Owners { of: Vec<u64>, at: Vec<(u32, u32)>, slots: Vec<u64>, twice: bool }
-thread_local! { static OWNERS: std::cell::RefCell<Owners> = const { std::cell::RefCell::new(Owners { of: Vec::new(), at: Vec::new(), slots: Vec::new(), twice: false }) }; }
-/// The most lists that may have changed since the index was built before it is built again: a sale changes two.
-const MOVED_LISTS: usize = 8;
+/// Deeds of some of the street's lists: each deed's firm and place on its list, and a table of them by the deed's hash (as
+/// KeyTable's: a hit is checked against the deed it names). A deed on two lists is the first firm's (`twice` says there is one).
+struct DeedTable { at: Vec<(u32, u32)>, slots: Vec<u64>, twice: bool }
+impl DeedTable {
+    const fn new() -> DeedTable { DeedTable { at: Vec::new(), slots: Vec::new(), twice: false } }
+    /// Made again of these firms' lists (in order).
+    fn fill(&mut self, rivals: &[types::Rival], firms: impl Iterator<Item = usize> + Clone) {
+        self.at.clear();
+        self.twice = false;
+        let n: usize = firms.clone().map(|i| rivals[i].bbls.0.len()).sum();
+        self.slots.clear();
+        self.slots.resize((n * 2 + 2).next_power_of_two(), 0);
+        for i in firms {
+            for (j, b) in rivals[i].bbls.0.iter().enumerate() {
+                let h = KeyTable::hash(b);
+                let k = match self.find(rivals, b, h, |_| true) { Ok(_) => { self.twice = true; continue } Err(k) => k };
+                self.slots[k] = KeyTable::slot(h, self.at.len());
+                self.at.push((i as u32, j as u32));
+            }
+        }
+    }
+    /// The firm whose list holds this deed, of those `stands` says yes to, or the free slot the search ended on.
+    fn find(&self, rivals: &[types::Rival], bbl: &str, h: u64, stands: impl Fn(usize) -> bool) -> Result<usize, usize> {
+        let mask = self.slots.len() - 1;
+        let mut k = h as usize & mask;
+        while self.slots[k] != 0 {
+            if self.slots[k] >> 32 == h >> 32 {
+                let (x, y) = self.at[KeyTable::at(self.slots[k])];
+                let x = x as usize;
+                if stands(x) && same(&rivals[x].bbls.0[y as usize], bbl) { return Ok(x); }
+            }
+            k = (k + 1) & mask;
+        }
+        Err(k)
+    }
+}
+/// The street's deeds by the firm that holds each: the lists' numbers `all` was built on, their numbers when last looked at,
+/// and the deeds of the lists that had changed by then (`moved`).
+struct Owners { of: Vec<u64>, now: Vec<u64>, all: DeedTable, moved: DeedTable }
+thread_local! { static OWNERS: std::cell::RefCell<Owners> = const { std::cell::RefCell::new(Owners { of: Vec::new(), now: Vec::new(), all: DeedTable::new(), moved: DeedTable::new() }) }; }
+/// The most lists that may have changed since `all` was built before it is built again: a sale changes two.
+const MOVED_LISTS: usize = 32;
 /// The first firm that holds this deed: `rivals.iter().position(|r| r.bbls.contains(bbl))`, which every deed asked of
-/// the street walked. The lists that are not the ones the index was built on are walked, a few at most (`MOVED_LISTS`): the
-/// index answers for the rest.
+/// the street walked. The lists that are not the ones the table was built on have a table of their own, made again when one
+/// of them changes.
 pub fn firm_of(rivals: &[types::Rival], bbl: &str) -> Option<usize> {
     let firm = OWNERS.with(|c| {
         let mut c = c.borrow_mut();
-        let Owners { of, at, slots, twice } = &mut *c;
-        let (mut moved, mut n_moved) = ([usize::MAX; MOVED_LISTS], 0);
-        // (most calls find every list as it was: one look at them all together says so)
-        if of.iter().zip(rivals).fold(0, |any, (n, r)| any | (n ^ r.bbls.1)) != 0 { for (i, (n, r)) in of.iter().zip(rivals).enumerate() { if *n != r.bbls.1 { if n_moved < MOVED_LISTS { moved[n_moved] = i; } n_moved += 1; } } }
-        if of.len() != rivals.len() || slots.is_empty() || n_moved > MOVED_LISTS || (n_moved > 0 && *twice) {
-            (n_moved, *twice) = (0, false);
-            of.clear(); of.extend(rivals.iter().map(|r| r.bbls.1));
-            at.clear();
-            let n: usize = rivals.iter().map(|r| r.bbls.0.len()).sum();
-            slots.clear(); slots.resize((n * 2 + 2).next_power_of_two(), 0);
-            let mask = slots.len() - 1;
-            for (i, r) in rivals.iter().enumerate() {
-                for (j, b) in r.bbls.0.iter().enumerate() {
-                    let h = KeyTable::hash(b);
-                    let mut k = h as usize & mask;
-                    let mut held = false;
-                    while slots[k] != 0 {
-                        let (x, y) = at[KeyTable::at(slots[k])];
-                        if slots[k] >> 32 == h >> 32 && rivals[x as usize].bbls.0[y as usize] == *b { held = true; *twice = true; break; }
-                        k = (k + 1) & mask;
-                    }
-                    if !held { slots[k] = KeyTable::slot(h, at.len()); at.push((i as u32, j as u32)); }
-                }
+        let Owners { of, now, all, moved } = &mut *c;
+        if now.len() != rivals.len() || all.slots.is_empty() || now.iter().zip(rivals).fold(0, |any, (n, r)| any | (n ^ r.bbls.1)) != 0 {
+            now.clear();
+            now.extend(rivals.iter().map(|r| r.bbls.1));
+            let changed = if of.len() == now.len() && !all.slots.is_empty() { of.iter().zip(&*now).filter(|(a, b)| a != b).count() } else { usize::MAX };
+            // (with a deed on two lists the first of them can't be told once either has changed)
+            if changed > MOVED_LISTS || (changed > 0 && all.twice) {
+                of.clone_from(now);
+                all.fill(rivals, 0..rivals.len());
             }
+            moved.fill(rivals, (0..rivals.len()).filter(|&i| of[i] != now[i]));
         }
-        // the first of the lists that changed to hold it, and the firm the index names if its list stands (no deed was on two
+        let h = KeyTable::hash(bbl);
+        // the first of the lists that changed to hold it, and the firm the table names if its list stands (no deed was on two
         // lists, so where it does not, none of the others that stand holds the deed)
-        let moved = &moved[..n_moved];
-        let new = moved.iter().copied().find(|&i| rivals[i].bbls.0.iter().any(|b| same(b, bbl)));
-        let (h, mask) = (KeyTable::hash(bbl), slots.len() - 1);
-        let mut k = h as usize & mask;
-        while slots[k] != 0 {
-            let (x, y) = at[KeyTable::at(slots[k])];
-            let x = x as usize;
-            if slots[k] >> 32 == h >> 32 && !moved.contains(&x) && same(&rivals[x].bbls.0[y as usize], bbl) { return Some(new.map_or(x, |n| n.min(x))); }
-            k = (k + 1) & mask;
-        }
-        new
+        let new = moved.find(rivals, bbl, h, |_| true).ok();
+        let old = all.find(rivals, bbl, h, |x| of[x] == now[x]).ok();
+        match (new, old) { (Some(a), Some(b)) => Some(a.min(b)), (a, b) => a.or(b) }
     });
     debug_assert_eq!(firm, rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)));
     firm

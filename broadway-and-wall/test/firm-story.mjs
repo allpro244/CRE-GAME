@@ -1,0 +1,37 @@
+// WHO A COMPETITOR IS AND WHAT IT HAS DONE TO YOU (src/shared/firmStory.ts), read off a state and nothing else.
+//
+//   node test/firm-story.mjs          # ~1 s
+import assert from "node:assert/strict";
+import { build } from "esbuild";
+const code = (await build({ entryPoints: ["src/shared/firmStory.ts"], bundle: true, write: false, format: "esm", platform: "node", alias: { "@": "./src" } })).outputFiles[0].text;
+const S = await import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
+
+const addr = (b) => ({ "1000010001": "1 Oak St", "1000010002": "3 Oak St", "1000020001": "9 Elm St" })[b] ?? b;
+const thorne = { id: "r1", name: "Thorne Capital", bbls: ["1000010002"], eqHist: [[1, 5e6], [2, 9e6]] }, vane = { id: "r2", name: "Vane", bbls: [], eqHist: [[1, 8e6], [2, 7e6]] };
+const g = {
+  month: 24, firm: { short: "Acme" }, rivals: [thorne, vane], yearMarks: [{ y: 0, nw: 6e6 }, { y: 1, nw: 6.5e6 }],
+  holdings: { 1000010001: { bbl: "1000010001", boughtM: 10 } }, exits: [{ bbl: "1000020001", boughtM: 2, soldM: 15 }],
+  beaten: [{ bbl: "1000020001", firmId: "r1", firm: "Thorne Capital", m: 5, yours: 1e6, theirs: 1.1e6 }, { bbl: "x", firmId: "r2", firm: "Vane", m: 6, yours: 1, theirs: 2 }],
+  propertyLog: {
+    1000020001: [{ m: 15, kind: "trade", party: "Thorne Capital", otherParty: "Acme", amount: 2e6 }],
+    1000010001: [{ m: 10, kind: "trade", party: "Acme", otherParty: "Thorne Capital", amount: 9e5 }],
+    1000010002: [{ m: 4, kind: "build-start", party: "Thorne Capital", use: "office", floors: 2 }, { m: 20, kind: "build-start", party: "Thorne Capital", use: "multifamily", floors: 1 }],
+  },
+  cityJobs: [{ bbl: "1000010002", firmId: "r1", startM: 24, floors: 12, use: "office" }, { bbl: "1000020001", firmId: "r2", startM: 24, floors: 3, use: "retail" }], street: { r2: { deals: 1 } },
+};
+const rows = S.withYou(g, thorne, addr);
+assert.deepEqual(rows.map((r) => [r.m, r.text, r.px]), [
+  [20, "Broke ground at 3 Oak St, same block as 1 Oak St: 1 floor of apartments", undefined],
+  [15, "Bought 9 Elm St from you", 2e6], [10, "Sold you 1 Oak St", 9e5], [5, "Outbid you on 9 Elm St", 1.1e6],
+], "newest first; a job from before you were on the block is not about you");
+assert.deepEqual(S.withYou(g, vane, addr).map((r) => r.text), ["Outbid you on x"], "another firm's deals are its own");
+assert.deepEqual(S.rankAt(g, "r1", 1), { rank: 3, of: 3 }); assert.deepEqual(S.rankAt(g, "r1", 2), { rank: 1, of: 3 });
+assert.equal(S.rankAt(g, "r1", 9), null, "no rank for a year not on record");
+
+const news = S.rivalNews(23, g, addr);
+assert.deepEqual(news.map((n) => n.text), ["Thorne Capital broke ground on the block of 1 Oak St", "Thorne Capital is now the largest firm"], "a job on a block you left is not news");
+assert.equal(news[0].sub, "3 Oak St, 12 floors of offices"); assert.equal(news[1].sub, "Vane was");
+assert.deepEqual(S.rivalNews(24, g, addr), [], "said once");
+const gone = { ...g, cityJobs: [], rivals: [thorne, { ...vane, failedM: 24, bbls: ["a", "b"] }] };
+assert.ok(S.rivalNews(23, gone, addr).some((n) => n.text === "Vane closed" && n.sub === "2 buildings to sell"), "a firm you dealt with is missed");
+console.log("firm-story: ok");

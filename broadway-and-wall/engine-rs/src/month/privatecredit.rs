@@ -95,6 +95,21 @@ fn rival_needs_private(s: &GameState, r: &Rival, as_is: f64) -> Option<(f64, Str
 }
 fn ask_cool_key(rival_id: &str) -> String { format!("ask:{rival_id}") }
 
+/// Nothing is left to lend on: the firm has gone, or the building is no longer its own.
+fn withdrawn(s: &GameState, a: &PrivateCreditAsk) -> bool {
+    s.rivals.iter().find(|r| r.id == a.rivalId).is_none_or(|r| r.failedM.is_some() || !r.bbls.contains(&a.bbl))
+}
+/// A request goes with the building: the month ends with none open on one its firm has sold, lost or handed back. It stayed
+/// on the page until it ran out, and lending on it was refused.
+pub fn withdraw_asks(s: &mut GameState) {
+    let gone: Vec<PrivateCreditAsk> = s.privateAsks.iter().flatten().filter(|a| withdrawn(s, a)).cloned().collect();
+    for a in gone {
+        s.privateAsks.as_mut().unwrap().retain(|x| x.id != a.id);
+        let why = if s.rivals.iter().any(|r| r.id == a.rivalId && r.failedM.is_none()) { "the building changed hands" } else { "the borrower has failed" };
+        news(s, NewsItemKind::Rumor, format!("Loan request withdrawn · {} · {} · {why}.", a.rivalName, a.address));
+    }
+}
+
 /// privateCredit.ts tickPrivateCredit
 pub fn tick_private_credit(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) {
     if s.privateAsks.is_none() { s.privateAsks = Some(Vec::new()); }

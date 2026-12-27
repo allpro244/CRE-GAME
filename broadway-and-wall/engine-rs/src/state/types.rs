@@ -276,6 +276,9 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub tenantMoves: Option<Vec<TenantMove>>,
     pub gameOver: Nullable<GameStateGameOver>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub yearMarks: Option<Vec<YearMark>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub nwMark: Option<NwMark>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub nwMonths: Option<Vec<NwRow>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub nwYears: Option<Vec<NwRow>>,
     pub insolventMs: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub underwaterMs: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub locOverMs: Option<JsNum>,
@@ -902,6 +905,10 @@ pub struct Econ {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub structTightPrev: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub districtHeat: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub landComps: Option<JsMap<EconLandCompsEntry>>,
+    /// What the town's land sales say of a lot (apprmonth.rs tick_land_comps), from the first month played: `landComps` before.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub landSales: Option<EconLandSales>,
+    /// How much of the step from what a building earns to its site cleared buyers pay (apprmonth.rs site_share); all of it before any sale.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub siteShare: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub landSeedW: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub landSeedM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub landForced: Option<EconLandForced>,
@@ -1236,6 +1243,19 @@ impl EconRumoredPhase {
 #[allow(non_snake_case)]
 pub struct EconLandCompsEntry {
     pub r: JsNum,
+    pub w: JsNum,
+    pub n: JsNum,
+}
+
+/// THE SALES, READ ACROSS THE TOWN: the logarithm of a lot's price a foot is `b` times what the lot is (land::market::SaleFit
+/// `lot_x`, then the logarithm of its income approach). `p` and `p0` say how much stands behind a reading of any one lot, with
+/// the sales and before them (the upper halves of two inverted 5 by 5 sums), `w` the sales' weight and `n` their number.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct EconLandSales {
+    pub b: Vec<JsNum>,
+    pub p: Vec<JsNum>,
+    pub p0: Vec<JsNum>,
     pub w: JsNum,
     pub n: JsNum,
 }
@@ -8640,6 +8660,9 @@ pub struct Comp2 {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub inc: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub mv: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub capAt: Option<JsNum>,
+    /// a building worth more cleared, the month it sold: what it was worth on its income, and what its site was, cleared
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub own: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub site: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -9011,6 +9034,37 @@ impl TenantMoveKind {
 pub struct GameStateGameOver {
     pub cause: String,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub complete: Option<bool>,
+}
+
+/// WHY NET WORTH MOVED (month/nwwhy.rs): the player's position on each deed as the last month closed, and the money that
+/// has moved on it since.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct NwMark {
+    /// the month it was struck; none on a save opened without one, until its next month
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub m: Option<JsNum>,
+    pub nw: JsNum,
+    /// by deed: nwwhy::Pos
+    pub deeds: JsMap<Vec<JsNum>>,
+    /// the portfolio facility owed, and what is lent, in escrow or due from a failed bank
+    pub firm: Vec<JsNum>,
+    /// money booked since, by deed ("" the firm's own), in nwwhy::FLOWS' order
+    pub flow: JsMap<Vec<JsNum>>,
+}
+
+/// A month, or a year, of net worth by cause (nwwhy::CAUSES' order): the firm's own line and each deed's, in whole dollars
+/// that add up to nw1 less nw0.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct NwRow {
+    /// from the close of this month
+    pub from: JsNum,
+    /// to the close of this one
+    pub to: JsNum,
+    pub nw0: JsNum,
+    pub nw1: JsNum,
+    pub firm: Vec<JsNum>,
+    pub deeds: JsMap<Vec<JsNum>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

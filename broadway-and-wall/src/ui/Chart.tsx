@@ -15,7 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * at 2.2x — axis figures bigger than the body text. Measuring the container
  * and drawing at 1:1 keeps type the size it was asked to be at any width.
  */
-function useWidth(fallback = 480): [(el: HTMLDivElement | null) => void, number] {
+export function useWidth(fallback = 480): [(el: HTMLDivElement | null) => void, number] {
   // A CALLBACK REF, so a chart that first renders its "not enough history"
   // early return — no element yet — still gets measured once its element
   // mounts. A plain ref with a mount-only effect never attached, and the

@@ -5,7 +5,7 @@
 use crate::fmath;
 use crate::fmt::to_precision;
 use crate::jsnum::{max, min, round};
-use crate::state::types::{Econ, EconLandCompsEntry, EconLandForced, GameState, Holding, HoldingApprBase, HoldingYrWhy, ParcelRecord};
+use crate::state::types::{Econ, EconLandCompsEntry, EconLandForced, EconLandSales, GameState, Holding, HoldingApprBase, HoldingYrWhy, ParcelRecord};
 use crate::state::{JsMap, JsNum};
 use super::appr::js_num;
 use super::{credit, holding, land, lots, mark, streetmonth, value};
@@ -240,10 +240,112 @@ fn land_price_index(s: &mut GameState, now: &JsMap<(JsNum, JsNum)>) {
     s.econ.landIdx = JsNum(s.econ.landIdx.0 * fmath::exp(sum / n) * inflation);
 }
 
-/// comps.ts tickLandComps: each quarter, each district's land comps read as
-/// price over the income approach's land value, a weighted median.
+/// How heavy the tails of a sale's miss are taken to be: Student's t on 4 degrees of freedom, the value Lange, Little and
+/// Taylor (1989, "Robust Statistical Modeling Using the t Distribution", JASA 84) give for data with a few wild points. A
+/// sale far off what the rest say then counts for little, and one near them for a whole sale.
+const TAIL_DF: f64 = 4.0;
+/// How much a sale that far off counts, against one that is not (TAIL_DF).
+fn trust_of(miss2: f64, spread: f64) -> f64 { if spread > 0.0 { (TAIL_DF + 1.0) / (TAIL_DF + miss2 / spread) } else { 1.0 } }
+const DIM: usize = crate::land::market::LOT_X + 1;
+type Sums = [[f64; DIM]; DIM];
+/// The weighted sums of a line fitted through logarithms: x with x, x with y, y with y, and the weight.
+#[derive(Clone)]
+struct Moments { xx: Sums, xy: [f64; DIM], yy: f64, w: f64 }
+impl Moments {
+    fn new() -> Moments { Moments { xx: [[0.0; DIM]; DIM], xy: [0.0; DIM], yy: 0.0, w: 0.0 } }
+    fn add(&mut self, x: &[f64; DIM], y: f64, w: f64) {
+        for i in 0..DIM { for j in 0..DIM { self.xx[i][j] += w * x[i] * x[j]; } self.xy[i] += w * x[i] * y; }
+        self.yy += w * y * y; self.w += w;
+    }
+    /// The same, to a total weight of `w`.
+    fn to(&self, w: f64) -> Moments {
+        let k = if self.w > 0.0 { w / self.w } else { 0.0 };
+        let mut m = self.clone();
+        for row in &mut m.xx { for v in row { *v *= k; } }
+        for v in &mut m.xy { *v *= k; }
+        m.yy *= k; m.w *= k;
+        m
+    }
+}
+/// A symmetric matrix inverted (Gauss and Jordan, the largest pivot first), with a millionth of its own size on the diagonal:
+/// where every lot is alike in something, nothing is learnt of that, and nothing is made of it.
+fn inverse(a: &Sums) -> Sums {
+    let mut m = *a;
+    let size = (0..DIM).fold(0.0, |s, i| s + a[i][i]) / DIM as f64;
+    for (i, row) in m.iter_mut().enumerate() { row[i] += 1e-6 * size + 1e-12; }
+    let mut inv = [[0.0; DIM]; DIM];
+    for (i, row) in inv.iter_mut().enumerate() { row[i] = 1.0; }
+    for c in 0..DIM {
+        let p = (c..DIM).fold(c, |b, r| if m[r][c].abs() > m[b][c].abs() { r } else { b });
+        m.swap(c, p); inv.swap(c, p);
+        let d = m[c][c];
+        for j in 0..DIM { m[c][j] /= d; inv[c][j] /= d; }
+        for r in 0..DIM { if r != c { let k = m[r][c]; for j in 0..DIM { m[r][j] -= k * m[c][j]; inv[r][j] -= k * inv[c][j]; } } }
+    }
+    inv
+}
+fn times(a: &Sums, x: &[f64; DIM]) -> [f64; DIM] { std::array::from_fn(|i| (0..DIM).fold(0.0, |s, j| s + a[i][j] * x[j])) }
+fn dot(a: &[f64; DIM], b: &[f64; DIM]) -> f64 { (0..DIM).fold(0.0, |s, i| s + a[i] * b[i]) }
+
+/// THE TOWN'S LAND SALES, READ AS AN APPRAISER READS THEM: every sale is evidence for every lot, once the differences between
+/// the two are allowed for. How much a better address, more feet that may be built, a bigger lot or a richer builder's sum
+/// adds is read off the sales themselves (a line through logarithms: the adjustments of the sales comparison approach,
+/// Uniform Standards of Professional Appraisal Practice 1-4(a); Colwell, Cannaday and Wu 1983, "The Analytical Foundations
+/// of Adjustment Grid Methods"). So where the builder's sum says little of what lots fetch it weighs little, and the price of
+/// the feet that may be built carries the reading.
+///
+/// It was each district's middle ratio of price to builder's sum, put on every lot in it. That sum is what little is left
+/// after the cost of building and moves several times over in a year: two lots sold when it was near nothing read their
+/// district at 115 times, on lots whose own sum had come back.
+///
+/// What it starts from is what the town's empty lots are carried at, worth as much as three sales (LAND_CREDIBILITY, what the
+/// builder's own sum counts for beside the sales); `held` adds the opening's bids, which those prices were made of. A sale's
+/// weight is its age's, and a sale far off the rest counts for less (TAIL_DF).
+fn read_sales(lots: &Moments, held: f64, sales: &[([f64; DIM], f64, f64)]) -> EconLandSales {
+    let (first, start) = (lots.to(LAND_CREDIBILITY), lots.to(LAND_CREDIBILITY + held));
+    let fit = |m: &Moments| { let p = inverse(&m.xx); (times(&p, &m.xy), p) };
+    let (mut b, mut p) = fit(&start);
+    let miss0 = max(0.0, start.yy - 2.0 * dot(&b, &start.xy) + dot(&b, &times(&start.xx, &b)));
+    let mut trust = vec![1.0; sales.len()];
+    for _ in 0..50 {
+        let mut m = start.clone();
+        for ((x, y, w), t) in sales.iter().zip(&trust) { m.add(x, *y, w * t); }
+        let was = b;
+        (b, p) = fit(&m);
+        if (0..DIM).all(|i| (b[i] - was[i]).abs() < 1e-9) { break; }
+        let misses: Vec<f64> = sales.iter().map(|(x, y, _)| { let r = y - dot(&b, x); r * r }).collect();
+        let (sum, n) = sales.iter().zip(&misses).zip(&trust).fold((miss0, start.w), |a, (((_, _, w), r), t)| (a.0 + w * t * r, a.1 + w));
+        let spread = sum / n;
+        for (t, r) in trust.iter_mut().zip(&misses) { *t = trust_of(*r, spread); }
+    }
+    let half = |a: &Sums| (0..DIM).flat_map(|i| (i..DIM).map(move |j| (i, j))).map(|(i, j)| JsNum(a[i][j])).collect();
+    EconLandSales { b: b.iter().map(|v| JsNum(*v)).collect(), p: half(&p), p0: half(&inverse(&first.xx)), w: JsNum(prec(sales.iter().fold(0.0, |a, x| a + x.2), 4)), n: JsNum(sales.len() as f64) }
+}
+
+/// HOW MUCH OF ITS SITE'S PRICE BUYERS PAY FOR A BUILDING THAT STANDS: of the step from what it earns to what its site would
+/// fetch cleared, the share they paid. All that was paid over all that the appraisals counted, each sale measured against its
+/// own site, over the town's willing sales of such buildings by their age: the weighted mean ratio assessors check their
+/// values by (IAAO, Standard on Ratio Studies). It starts from all of the step, worth as much as three sales, which is what
+/// an appraisal here always took, and goes half of the way to new evidence in a year, as a lot's own price does.
+fn site_share(s: &GameState) -> f64 {
+    let (mut paid, mut counted) = (LAND_CREDIBILITY, LAND_CREDIBILITY);
+    for c in s.comps.iter().flatten() {
+        let (Some(own), Some(site)) = (c.own, c.site) else { continue };
+        let age = s.month.0 - c.m.0;
+        if age < 0.0 || age > LAND_MAX_AGE_M || c.distress == Some(true) || !(site.0 > own.0) { continue; }
+        let w = fmath::pow(0.5, age / LAND_HALF_LIFE_M) / site.0;
+        paid += w * (c.price.0 - own.0);
+        counted += w * (site.0 - own.0);
+    }
+    let was = s.econ.siteShare.map_or(1.0, |v| v.0);
+    was + (paid / counted - was) * (1.0 - fmath::pow(0.5, 3.0 / LAND_HALF_LIFE_M))
+}
+
+/// Each quarter, and the first month played: what the town's land sales say (read_sales). The day the game opens is still read
+/// the old way (land_comps_by_district), because opening land prices are on hold.
 pub fn tick_land_comps(s: &mut GameState, p: &JsMap<ParcelRecord>) {
-    if s.month.0 % 3.0 != 0.0 { return; }
+    let opening = s.month.0 < 1.0;
+    if s.month.0 % 3.0 != 0.0 && (opening || s.econ.landSales.is_some()) { return; }
     // the map generator's own number for a lot weighs nothing in a town dealt without it (creation/econ.rs), and fades out of
     // an older save over five years, as it always did there
     if s.econ.landSeedM.is_some() || s.econ.landSeedW.is_none() {
@@ -252,6 +354,48 @@ pub fn tick_land_comps(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         s.econ.landSeedW = Some(JsNum(if seed_age > LAND_MAX_AGE_M { 0.0 } else { prec(LAND_CREDIBILITY * fmath::pow(0.5, seed_age / LAND_HALF_LIFE_M), 6) }));
     }
     s.econ.landForced = land_forced_read(s);
+    if opening { land_comps_by_district(s, p); return; }
+    s.econ.siteShare = Some(JsNum(prec(site_share(s), 6)));
+    let st: &GameState = s;
+    let Some(m) = land::market_kept(&st.econ) else { return };
+    let mut snap = lots::TownSnap::new(st, p);
+    let lp = value::LandPx::new(&st.econ, Some(&m));
+    let cpi = st.econ.cpi.map_or(1.0, |v| v.0);
+    let line = |r: &ParcelRecord, income: f64| {
+        let x = crate::land::market::SaleFit::lot_x(r.demandScore.0, max(r.farMaxComm.0, r.farMaxRes.0), r.lotArea.0)?;
+        (income > 0.0).then(|| [x[0], x[1], x[2], x[3], fmath::log(income)])
+    };
+    // the town's lots at what they are carried at: the empty ones, or every lot where none is
+    let read = |bare: bool| super::lanes::read(st, &lp, &|b: &str| lots::resolve_rec_shared(p, st, &snap, b).map(|r| (*r).clone()), p.len(), 16, |lp, rec, i| {
+        let r = rec(&p.0[i].0)?;
+        if bare && r.bldgArea.0 > 0.0 { return None; }
+        let (px, income) = (r.landKept.filter(|k| k.1 == r.lotArea && k.0.0 > 0.0)?.0.0, lp.income(&r)?);
+        Some((line(&r, income / cpi)?, fmath::log(px)))
+    });
+    let mut town = Moments::new();
+    for bare in [true, false] { if !(town.w > 0.0) { for (x, y) in read(bare).iter().flatten() { town.add(x, *y, 1.0); } } }
+    let held = st.landTape.iter().flatten().filter(|b| b.d.is_some() && b.r.is_some()).fold(0.0, |a, b| a + b.w.0 * fmath::pow(0.5, (st.month.0 - b.m.0) / LAND_HALF_LIFE_M));
+    let h = &st.econ.history;
+    // the price level in the month of a sale (the history's last line is this month's)
+    let level = |age: f64| h.len().checked_sub(1 + age as usize).and_then(|i| h[i].cpi).map_or(cpi, |v| v.0);
+    let mut sales = Vec::new();
+    for c in st.comps.iter().flatten() {
+        let age = st.month.0 - c.m.0;
+        if c.sf.0 != 0.0 || age < 0.0 || age > LAND_MAX_AGE_M || !(c.price.0 > 0.0) { continue; }
+        let w = super::comps::land_evidence_weight(c, &st.econ) * fmath::pow(0.5, age / LAND_HALF_LIFE_M);
+        let (Some(inc), true) = (c.inc.filter(|v| v.0 > 0.0), w > 0.0) else { continue };
+        let Some(r) = lots::resolve_rec(p, st, &mut snap, &c.bbl).filter(|r| r.lotArea.0 > 0.0) else { continue };
+        let Some(x) = line(&r, inc.0 / level(age)) else { continue };
+        sales.push((x, fmath::log(c.price.0 * super::comps::land_evidence_adj(c, &st.econ) / r.lotArea.0 / level(age)), w));
+    }
+    let read = read_sales(&town, held, &sales);
+    s.econ.landSales = Some(read);
+    s.econ.landComps = None;
+}
+
+/// comps.ts tickLandComps, for the day the game opens: each district's land comps read as
+/// price over the income approach's land value, a weighted median.
+fn land_comps_by_district(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let st: &GameState = s;
     let mut snap = lots::TownSnap::new(st, p);
     let (lf_w, lf_adj) = st.econ.landForced.as_ref().map_or((None, None), |f| (Some(f.w.0), Some(f.adj.0)));

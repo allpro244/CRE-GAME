@@ -666,8 +666,11 @@ pub fn land_read_whole(r: &Rec, cx: &Ctx) -> LandRead {
     let texture = r.land_psf * m.landIdx * level * envelope_realisation(r) * m.cpi.unwrap_or(1.0) * m.priceLevel.unwrap_or(1.0);
     let seed = texture * 0.30;
     let w_seed = m.landSeedW.unwrap_or(LAND_CREDIBILITY);
-    let sales = match r.comps { Some((cr, _)) if cr > 0.0 && income > 0.0 => cr * income, _ => 0.0 };
-    let w_sales = if sales > 0.0 { r.comps.unwrap().1 } else { 0.0 };
+    let (sales, w_sales) = match (r.sold, r.comps) {
+        (Some(f), _) if income > 0.0 => f.says(income, m.cpi.unwrap_or(1.0)),
+        (None, Some((cr, w))) if cr > 0.0 && income > 0.0 => (cr * income, w),
+        _ => (0.0, 0.0),
+    };
     let w_s = if seed > 0.0 { w_seed } else { 0.0 };
     let w_tot = w_sales + w_s + LAND_CREDIBILITY;
     // the price moves toward this month's evidence over a year (month/apprmonth.rs tick_land_kept)

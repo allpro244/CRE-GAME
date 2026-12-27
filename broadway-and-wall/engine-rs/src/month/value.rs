@@ -327,11 +327,32 @@ pub fn waited_years(yrs: f64, y: f64) -> f64 { if y > 1e-9 { (1.0 - pow(1.0 + y,
 
 /// The leased share a property counts as let at: NCREIF's NFI-ODCE inclusion test. Core money buys no less (firmplans.rs building_gate).
 pub const CORE_LEASED_MIN: f64 = 0.75;
-/// How much less than its let price, over the rent and commission it costs to fill, a building under that share brings: the
-/// money that buys let buildings is not in the room. What the street's own buyers answer when asked for both (surveys.rs).
-pub fn unlet_cut(e: &Econ, k: &str, let_share: f64) -> f64 {
-    if let_share >= CORE_LEASED_MIN { return 0.0; }
-    e.unletCut.as_ref().and_then(|m| m.get(k)).map_or(0.0, |v| v.0)
+/// What the buyers of a wholly empty building take off its let price over the rent and commission it costs to fill, by class:
+/// what they ask for doing it. The street's own answer when asked for the same building both ways (surveys.rs).
+fn empty_ask(e: &Econ, k: &str) -> f64 { e.unletCut.as_ref().and_then(|m| m.get(k)).map_or(0.0, |v| v.0) }
+/// How much less than its let price, over the rent and commission it costs to fill, a building brings with `empty(use)` feet of
+/// each use to let: what buyers ask for filling a wholly empty one, by the share of that work there is to do. The work is the
+/// rent lost while the feet stand empty and the commission to let them, so feet that take longer to let count for more. An
+/// appraiser takes off the cost of the lease-up and a profit on that cost. The whole of the ask came off any building under 75%
+/// let: one tenant leaving a building of four took off as much as the building emptying.
+/// (Before the game opens it is still taken so, off `let_share`: opening prices are on hold.)
+pub fn unlet_cut(rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>, y: f64, let_share: f64, empty: impl Fn(&str) -> f64) -> f64 {
+    let ask = empty_ask(e, class_str(rec));
+    if !played(e) { return if let_share >= CORE_LEASED_MIN { 0.0 } else { ask }; }
+    if ask == 0.0 { return 0.0; }
+    let uses = lots::uses_ref(rec);
+    let (mut left, mut all) = (0.0, 0.0);
+    for &u in &uses {
+        let whole = lots::use_rentable_sf(rec, u) * rent::use_occupancy(rec, e, u, true);
+        if !(whole > 0.0) { continue; }
+        let cost = if uses.len() == 1 { 1.0 } else {
+            let r = rent::appr_rent_psf_yr(rec, e, condition, u, cond_idx);
+            r * waited_years(own_to_let_months(rec, e, u, cond_idx, &[], None) / 12.0, y) + let_commission_psf(e, u, r)
+        };
+        left += cost * clamp(empty(u), 0.0, whole);
+        all += cost * whole;
+    }
+    if all > 0.0 { ask * left / all } else { 0.0 }
 }
 
 /// noi_yr as the building stands and stabilised, for a building, in one pass over its `uses`: a use's rent and its
@@ -437,7 +458,10 @@ pub fn income_value_as_is(rec: &ParcelRecord, e: &Econ, condition: &str, cond_id
         match lease_up_mark_at(rec, e, condition, since, occupancy(rec, e), cap, cond_idx) { None => income, Some(a) => income + w * max(0.0, a - income) }
     };
     // (a building earning what it would let has nothing to fill)
-    if nois.0 < nois.1 { full * (1.0 - unlet_cut(e, class_str(rec), occupancy(rec, e))) } else { full }
+    if nois.0 < nois.1 {
+        let empty = |u: &str| lots::use_rentable_sf(rec, u) * (rent::use_occupancy(rec, e, u, true) - rent::use_occupancy(rec, e, u, false));
+        full * (1.0 - unlet_cut(rec, e, condition, cond_idx, cap_y, occupancy(rec, e), empty))
+    } else { full }
 }
 
 /// assetValue: the street's value of a parcel. A building whose land was sold from under it is worth the whole less its

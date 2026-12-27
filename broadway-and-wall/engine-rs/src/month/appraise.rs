@@ -361,6 +361,7 @@ fn shared(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h: &HoldView, month: Option
     let working = month.is_some_and(|m| h.renovating_until.is_some_and(|r| m < r));
     let t_ab = month.and_then(|m| tax_abatement_terms(rec, e, h, m));
     let w = match (h.delivered_m, month) { (Some(d), Some(m)) => value::lease_up_weight(rec, m - d), _ => 0.0 };
+    let empty = holding::empty_by_use(rec, e, h);
     Shared {
         contract_noi: holding::holding_noi_yr(rec, e, h, if working { month.unwrap() } else { f64::INFINITY })
             + h.ground_rent_out.unwrap_or(0.0) - t_ab.map_or(0.0, |t| t.0),
@@ -369,7 +370,8 @@ fn shared(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h: &HoldView, month: Option
         new: w,
         clearing: month.map_or(0.0, |m| holding::vacant_possession_cost(rec, e, h, m)),
         whole,
-        unlet: value::unlet_cut(e, rec.class.as_str(), holding::physical_occ(rec, h)),
+        unlet: value::unlet_cut(rec, e, h.condition, h.cond_idx, value::cap_rate_for(rec, e, h.condition, h.cond_idx) / 100.0 + value::tax_rate(e) * value::tax_borne_share(rec), holding::physical_occ(rec, h),
+            |u| empty.iter().find(|x| x.0 == u).map_or(0.0, |x| x.1)),
         ground_pv: h.gro.map_or(0.0, |g| leasehold_ground_pv(g, e, lp.value(&bare_lot(rec)), month.unwrap_or(g.lastStepM.0), rec.bldgArea.0)),
         cap_idx: value::blend(rec, &e.capRate),
         loc_prem: dealview::loc_risk_premium(e, rec, rec.class.as_str()).0,

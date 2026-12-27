@@ -2999,11 +2999,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // the same refusal and the same card back
     if (r.err && BUYER_BROKE.test(r.err)) {
       toast(`${r.err} The offer is off.`, "err");
-      // (asked here, as this decision's own second question: `get().dropFailedBuyer` is a decision of its own, which waits for
-      // this one to end while this one waits for it. Nothing could be decided, nor a month played, until the game was reopened)
-      if (get().game !== game) return;
-      const next = await gameAfter(declineSaleOffer, [game, bbl]);
-      if (next) { set({ game: next }); void persist(next); }
+      // (never awaited: it is a decision of its own, which waits for this one to end. Waited for, each held the other, and nothing
+      // could be decided nor a month played until the game was opened again. test/one-decision.mjs)
+      if (get().game === game) void get().dropFailedBuyer(bbl);
       return;
     }
     if (r.err) { toast(r.err, "err"); return; }

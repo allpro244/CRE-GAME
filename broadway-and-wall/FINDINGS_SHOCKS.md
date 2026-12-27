@@ -213,7 +213,7 @@ Main with #2090, with and without the cure: twenty small towns and six Great Cit
 
 **What it costs:** sheds in small towns were 0.1 points too full against life and are now 0.3 too empty, and their tenants renew a little less often. Late in a long game small towns ran out of sheds (2.4% empty after year 20, `FINDINGS_REAL_FIGURES.md`), so it pushes the right way there.
 
-**Checked again** on main with #2094, #2096 and #2100: the same twenty towns, then twenty that neither version had played. Shed space empty +0.5 and +0.4 points, shed rents +0.8 and +1.1%, all other rents inside chance both times. In the first twenty, offices were 0.6 points fuller and 3.1% of office companies failed a year instead of 3.9% (luck 5 and 1%). In the fresh twenty both were gone: 9.0 to 9.1% empty, 3.6 to 3.7% failed. So that was chance.
+**Checked again** on main with #2094, #2096 and #2100: the same twenty towns, then twenty that neither version had played. Shed space empty +0.5 and +0.4 points, shed rents +0.8 and +1.1%, all other rents inside chance both times. In the first twenty, offices were 0.6 points fuller and 3.1% of office companies failed a year instead of 3.9% (luck 5 and 1%). In the fresh twenty both were gone: 9.0 to 9.1% empty, 3.6 to 3.7% failed. So that was chance. Great City: shed rents +2.3%, sheds empty 7.3 to 7.4%, all else inside chance.
 
 **What it does for a recession: nothing that can be told from chance.** Worst year, small towns, main and then with the cure: shed staff -5.4 and -5.3%, sheds empty +1.1 and +1.0 points, shed rents -1.5 and -1.2%. The same holds for rates up, a credit crunch, a big employer leaving and a slump, and in Great City. It went in because it is nearer to life in calm years.
 

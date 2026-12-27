@@ -44,16 +44,10 @@ const say = (s) => { md.push(s); };
 // control runs, cached: every experiment on a seed diffs against the same one
 // ---------------------------------------------------------------------------
 const controls = new Map();
-const HELD_M = 36;                         // how long experiment 11 holds a value away from its control
 function control(ms, groups) {
   if(groups) return run(CITY_SEED, ms, {sampleEvery:1,groups});
   const key = ms;
-  if (!controls.has(key)) {
-    // the control's own economy in the months experiment 11 holds a value away from it
-    const econ = new Map();
-    const watch = (g, m) => { if (m >= INJECT_AT && m < INJECT_AT + HELD_M) econ.set(m, JSON.stringify(g.econ)); };
-    controls.set(key, Object.assign(run(CITY_SEED, ms, { sampleEvery: 1, groups, watch }), { econ }));
-  }
+  if (!controls.has(key)) controls.set(key, run(CITY_SEED, ms, { sampleEvery: 1, groups }));
   return controls.get(key);
 }
 
@@ -643,10 +637,23 @@ const KNOBS = [
 if (wanted(11)) {
   const DEAD_SEEDS = MARKET_SEEDS.slice(0, 2);
   const results = [];
-  for (const [name, fn, derived] of KNOBS) {
+  const HELD_M = 36;
+  // Only the window is read, and only city figures, so only that much is played and no district is surveyed. A share of the
+  // knobs at a time (`--knobs=2/4`): all of them take longer than a night's machine has.
+  const months = Math.min(MONTHS, INJECT_AT + WINDOW), groups = () => new Map();
+  const [part, parts] = ((process.argv.find((a) => a.startsWith("--knobs=")) ?? "").slice(8) || "1/1").split("/").map(Number);
+  if (!(part >= 1 && part <= parts)) throw Error("--knobs=<part>/<parts>");
+  const knobs = KNOBS.filter((_, i) => i % parts === part - 1);
+  // each seed's control, with its economy in the months a value is held away from it
+  const twins = new Map(DEAD_SEEDS.map((ms) => {
+    const econ = new Map();
+    const watch = (g, m) => { if (m >= INJECT_AT && m < INJECT_AT + HELD_M) econ.set(m, JSON.stringify(g.econ)); };
+    return [ms, { econ, series: run(CITY_SEED, ms, { months, groups, watch }).series }];
+  }));
+  for (const [name, fn, derived] of knobs) {
     const ds = [];
     for (const ms of DEAD_SEEDS) {
-      const c = control(ms);
+      const c = twins.get(ms);
       // HELD FOR THREE YEARS, NOT POKED ONCE.
       //
       // Four fields came back "dead" in the first sweep and two of them —
@@ -668,13 +675,14 @@ if (wanted(11)) {
       // lot's record is nobody's to move back, so its change is made once.
       const field = name.startsWith("econ.") ? name.split(/[. ]/)[1] : null;
       const t = run(CITY_SEED, ms, {
-        sampleEvery: 1,
-        inject: (g, p, m, b) => {
-          if (!field) { if (m === INJECT_AT) fn(g, p, m, b); return; }
-          if (m < INJECT_AT || m >= INJECT_AT + HELD_M) return;
+        months, groups,
+        inject: (g, p, m, b) => {   // (false: nothing changed this month)
+          if (!field) return m === INJECT_AT && (fn(g, p, m, b), true);
+          if (m < INJECT_AT || m >= INJECT_AT + HELD_M) return false;
           const held = { econ: JSON.parse(c.econ.get(m)) };
           fn(held, p, m, b);
           g.econ[field] = held.econ[field];
+          return true;
         },
       });
       // "did ANYTHING downstream move" — the widest net we can cast
@@ -702,7 +710,7 @@ if (wanted(11)) {
   const dead = results.filter((r) => r.dead);
   const derivedN = results.filter((r) => r.derived).length;
   push(11, "DEAD KNOB AUDIT", dead.length === 0 ? "WIRED" : dead.length < 4 ? "WEAK" : "BROKEN",
-    [`${KNOBS.length} fields perturbed and held for 3 years · ${dead.length} moved nothing measurable · ${derivedN} are derived intra-tick and cannot be perturbed at all (their inputs are tested elsewhere)`,
+    [`${knobs.length} of ${KNOBS.length} fields perturbed and held for 3 years · ${dead.length} moved nothing measurable · ${derivedN} are derived intra-tick and cannot be perturbed at all (their inputs are tested elsewhere)`,
      ...results.map((r) => `${r.derived ? "deriv " : r.dead ? "DEAD  " : "live  "} ${r.name.padEnd(24)} peak downstream ${(r.mag * 100).toFixed(2)}% (via ${r.via})`)]);
   globalThis.__deadKnobs = results;
 }

@@ -189,7 +189,7 @@ putLot(orig);
   else {
     g = r.s; check(g, "purchase");
     const plan = E.planDevelopment(g, parcels, site, "retail", 1, 1, "gmp", undefined, { product: "neighborhood" });
-    const d = E.startDevelopment(g, parcels, site, "retail", 1, 1, "gmp", undefined, { product: "neighborhood" });
+    const d = E.startApproved(g, parcels, site, "retail", 1, 1, "gmp", undefined, { product: "neighborhood" });
     if (d.err) fail(`break ground on the centre: ${d.err}`);
     else {
       g = d.s; check(g, "groundbreak");

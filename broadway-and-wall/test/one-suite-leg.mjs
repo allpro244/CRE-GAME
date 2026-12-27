@@ -42,7 +42,7 @@ for (const b of lots) {
     condition: "standard", condIdx: 0.55, svcIdx: 0.55,
     service: 0, stance: 0, plan: 1, tenants: [], cfHistory: [],
   };
-  const d = E.startDevelopment(g, parcels, b, "multifamily", 4, 0.6, "gmp", undefined, { groundRetail: "on", takeout: "cap" });
+  const d = E.startApproved(g, parcels, b, "multifamily", 4, 0.6, "gmp", undefined, { groundRetail: "on", takeout: "cap" });
   if (d.err) { delete g.holdings[b]; continue; }
   g = d.s; built.push(b);
 }

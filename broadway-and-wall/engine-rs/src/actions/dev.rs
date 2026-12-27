@@ -19,6 +19,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
     Some(match name {
         "setOpsPolicy" => set_ops_policy(s, arg(args, 0), arg(args, 1)),
         "demolish" => demolish(s, &super::text(args, 0)),
+        "filePlans" => file_plans(s, &super::text(args, 0)),
         // dev.ts clearBuildToSuit: the offer and the signed terms dropped; TS hands back the state untouched with neither
         "clearBuildToSuit" => {
             let b = super::text(args, 0);
@@ -296,6 +297,24 @@ fn demolish_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> O
     crate::month::groundlease::restrike_appraisal(s, &mut dv, p, bbl);
     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text: format!("Demolished · {} · {}. The lot is now vacant land.", rec.address, money(cost)), bbl: None, why: None, lease: None });
     Outcome::ok()
+}
+
+/// The plans for a new building go to the city. They cost nothing until ground breaks, when the job pays its architect with
+/// everything else, and a building may stand and earn on the lot meanwhile, as on a competitor's (breakplans.rs).
+pub fn file_plans(s: &mut GameState, bbl: &str) -> Outcome {
+    let Some(h) = s.holdings.get(bbl) else { return Outcome::err("Buy the land first.") };
+    if s.developments.get(bbl).is_some() { return Outcome::err("Construction is already underway."); }
+    if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err("Landmarked: the existing building cannot be replaced."); }
+    if h.groundLeased == Some(true) || s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return Outcome::err("That lot is on a ground lease. Only its tenant can build there until the lease ends."); }
+    if h.groundRentOut.is_some() { return Outcome::err("You sold the land under this building. Buy the land back first."); }
+    if s.merged.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Outcome::err("That lot is part of a larger assembled site. Build on the whole site."); }
+    if let Some(m) = h.plansM { return Outcome::err(format!("Plans are already filed. The city answers in {}.", crate::month::econ::month_label(m.0))); }
+    let m = s.month.0 + crate::month::devplan::approvals_m();
+    s.holdings.get_mut(bbl).unwrap().plansM = Some(JsNum(m));
+    let when = crate::month::econ::month_label(m);
+    let addr = lots::with_parcels(|p| lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), bbl)).map_or_else(|| bbl.to_string(), |r| r.address);
+    news(s, format!("Plans filed · {addr}. The city answers in {when}. You can break ground then."));
+    Outcome::msg(format!("Plans filed. You can break ground in {when}."))
 }
 
 /// dev.ts PROGRAMS: (id, label, part index: 0 roof, 1 facade, 2 mech, 3 lobby).
@@ -790,18 +809,13 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     if s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err(format!("The landmarks commission votes in {} on designating this building a landmark. No demolition until then.", crate::month::econ::month_label(s.landmarkCalendar.as_ref().unwrap().get(bbl).unwrap().voteM.0))); }
     if s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return Outcome::err("That lot is on a ground lease. Only its tenant can build there until the lease ends."); }
     if s.merged.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Outcome::err("That lot is part of a larger assembled site. Build on the whole site."); }
-    // THE CITY'S APPROVALS TAKE AS LONG FOR YOU AS FOR ANY BUILDER (month/tables.rs PLAN_LEAD_M). The first time you ask, the
-    // plans go in; ground breaks once they are answered.
-    let lead_m = crate::month::tables::get(crate::month::tables::PLAN_LEAD_M, crate::month::devmonth::dominant_of(&crate::month::groundbreak::dev_mix(&use_))).unwrap();
-    match h0.filedM {
-        None => {
-            let m = s.month;
-            s.holdings.get_mut(bbl).unwrap().filedM = Some(m);
-            let when = crate::month::econ::month_label(m.0 + lead_m);
-            news(s, format!("Plans filed · {}. The city answers in {when}. You can break ground then.", rec.address));
-            return Outcome::msg(format!("Plans filed. You can break ground in {when}."));
-        }
-        Some(m) if s.month.0 < m.0 + lead_m => return Outcome::err(format!("The city has your plans. You can break ground in {}.", crate::month::econ::month_label(m.0 + lead_m))),
+    // THE CITY'S APPROVALS TAKE AS LONG FOR YOU AS FOR ANY BUILDER (devplan.rs approvals_m). The first time you ask, the plans
+    // go in; ground breaks once they are answered. (A raise left open in an older save already has its investors and its date:
+    // that job starts as it was promised.)
+    match h0.plansM {
+        _ if outside > 0.0 => {}
+        None => return file_plans(s, bbl),
+        Some(m) if s.month.0 < m.0 => return Outcome::err(format!("The city has your plans. You can break ground in {}.", crate::month::econ::month_label(m.0))),
         Some(_) => {}
     }
     // the anchor is the one on the book: the signed terms held against this site, when the caller's copy is them

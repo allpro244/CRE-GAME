@@ -28,6 +28,7 @@ const zoneUseBar = (..._a: unknown[]): string | null => null;
 import { landRead, resolveRec, specOfGrades } from "@/iface/gen/value";
 import { DEV_MARGIN, BUILD_TIERS } from "@/shared/value";
 import { CONSTRUCTION_LENDER } from "@/shared/types";
+import { APPROVAL_M } from "@/shared/dev";
 import { productOf, productsForUse, type ProductKey, type ProductType } from "@/shared/products";
 import { layoutProduct } from "@/iface/gen/products";
 import { heldByRaises } from "@/iface/gen/investors";
@@ -238,6 +239,11 @@ export type DeskScheme = ReturnType<typeof deskScheme> & {
   /** the scheme before the last change, up until the engine has sized the new one (holdScheme) */
   held?: boolean;
 };
+/** Where the plans for a lot stand: to be filed, with the city until `at`, or answered. */
+export function plansAt(game: GameState, bbl: string): { stage: "file" | "wait" | "ready"; at: number } {
+  const at = game.holdings[bbl]?.plansM;
+  return at === undefined ? { stage: "file", at: game.month + APPROVAL_M } : { stage: game.month < at ? "wait" : "ready", at };
+}
 /** What the desk says, and why Break ground waits, until the engine has priced the scheme. */
 export const PRICING = "Working out the price…";
 /**

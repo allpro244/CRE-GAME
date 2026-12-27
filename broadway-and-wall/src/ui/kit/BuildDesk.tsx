@@ -38,7 +38,8 @@ import { DesignPicker } from "./DesignPicker";
 import { readWhole, wholeOf, withShops } from "@/godot/masonDesign";
 import { usd, sf } from "@/ui/format";
 import { devUseLabel } from "@/ui/panels/shared";
-import { deskScheme, bestStarts, coverFor, offLabel, productName, verdictTone, QUALITY_NOTE, type DeskScheme } from "./scheme";
+import { deskScheme, bestStarts, coverFor, offLabel, plansAt, productName, verdictTone, QUALITY_NOTE, type DeskScheme } from "./scheme";
+import { monthLabel } from "@/shared/types";
 import "./desks.css";
 import { OwnerPays } from "@/ui/panels/FundSplit";
 import { WhyButton } from "@/ui/WhyChain";
@@ -478,7 +479,19 @@ export function breakGround(d: DeskScheme, bbl: string) {
   useStore.getState().develop(bbl, use, floors, cov, contract, ltc, custom, lender, spec);
 }
 
+/** The button before ground can break: files the plans, then says when the city answers. */
+export function FilePlans({ bbl, plans, className }: { bbl: string; plans: ReturnType<typeof plansAt>; className?: string }) {
+  return (
+    <button type="button" className={`btn btn-buy ${className ?? ""}`} disabled={plans.stage === "wait"} onClick={() => void useStore.getState().filePlans(bbl)}>
+      {plans.stage === "wait" ? `City answers ${monthLabel(plans.at)}` : "File plans"}
+    </button>
+  );
+}
+
 function CommitButton({ d, bbl }: { d: DeskScheme; bbl: string }) {
+  const game = useStore((s) => s.game);
+  const plans = game ? plansAt(game, bbl) : null;
+  if (plans && plans.stage !== "ready" && d.plan) return <FilePlans bbl={bbl} plans={plans} className="bd-commit" />;
   return (
     <button type="button" className="btn btn-buy bd-commit" disabled={!!d.why} title={d.why ?? undefined} onClick={() => breakGround(d, bbl)}>
       {d.why ? offLabel(d, usd) : `Break ground, ${usd(d.need.dayOne)} today`}

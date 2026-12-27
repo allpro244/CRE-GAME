@@ -28,6 +28,8 @@ import { OPS_SERVICE, OPS_PLAN, SVC_START } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
 import { flatsAskPsf, holdingNOIYr, ownedHoldingValue, condWear, capPlanBillMo, renovationCost, renovationFunding, condScore100, landValue, physicalOcc, useRentableSf, propertyTaxYr, grossTaxYr, rentableSf } from "@/iface/gen/value";
+import { APPROVAL_M } from "@/shared/dev";
+import { plansAt } from "@/ui/kit/scheme";
 import { ASK_MIN_PCT, askPctOfStance, askStanceOfPct, stanceOf, BUYOUT_PREMIUM, PART_LABEL } from "@/shared/value";
 import { taxAppealQuote } from "@/iface/gen/tax";
 import { currentAskPsfYr, currentPackage } from "@/iface/gen/absorption";
@@ -505,6 +507,9 @@ function EmptyLever({ f, game, parcels, onLoan }: P & { onLoan?: () => void }) {
   const noRaze = whyNoRaze(game, bbl, h, occNow);
   const dirt = landValue(rec, game.econ);
   const max = maxBuildable(rec);
+  // plans can be before the city while the building stands and earns
+  const plans = plansAt(game, bbl);
+  const barred = game.landmarks?.[bbl] !== undefined || !!h.groundLeased || !!h.groundRentOut || !!game.groundLeases?.[bbl];
   return (
     <>
       <div className="pf-kv">
@@ -515,6 +520,7 @@ function EmptyLever({ f, game, parcels, onLoan }: P & { onLoan?: () => void }) {
         {occupied && <div className="pf-kv-row" title={`Remaining rent on every lease plus ${((BUYOUT_PREMIUM - 1) * 100).toFixed(0)}%.`}><span className="pf-kv-k">Lease buyouts</span><span className="pf-kv-v">{usd(clearCost - deposits)}</span></div>}
         {deposits > 0 && <div className="pf-kv-row"><span className="pf-kv-k">Deposits returned</span><span className="pf-kv-v">{usd(deposits)}</span></div>}
         <div className="pf-kv-row"><span className="pf-kv-k">Demolition</span><span className="pf-kv-v">{usd(demo)}</span></div>
+        {!barred && <div className="pf-kv-row"><span className="pf-kv-k">City approval to rebuild</span><span className="pf-kv-v">{plans.stage === "ready" ? "Approved" : plans.stage === "wait" ? `Answer ${monthLabel(plans.at)}` : `${APPROVAL_M} mo from filing`}</span></div>}
         {occupied && <div className="pf-kv-row"><span className="pf-kv-k">Total to clear the site</span><span className={"pf-kv-v pf-strong" + (clearCost + demo > purse ? " pf-bad" : "")}>{usd(clearCost + demo)}</span></div>}
       </div>
       {clearCost > purse && occupied && <div className="pf-lever-text pf-bad">Buyouts {usd(clearCost)}, {has} {usd(purse)}.</div>}
@@ -560,6 +566,7 @@ function EmptyLever({ f, game, parcels, onLoan }: P & { onLoan?: () => void }) {
           )}
           <button type="button" className="btn btn-sm btn-sell" disabled={!!noRaze}
             onClick={() => setAsk("raze")}>Demolish, {usd(demo)}</button>
+          {plans.stage === "file" && !barred && <button type="button" className="btn btn-sm" onClick={() => void useStore.getState().filePlans(bbl)}>File plans</button>}
         </Acts>
       )}
       {occupied && bq && bq.rows.length > 0 && (

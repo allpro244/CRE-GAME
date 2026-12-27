@@ -216,7 +216,7 @@ function run(botName, seed) {
           const plan = E.planDevelopment(g, parcels, bbl, use, fl, 0.6, m % 2 ? "gmp" : "costplus");
           if (!plan || plan.commitment === 0 || plan.equityAtClose > g.cash * 0.5) continue;
           const r = E.startDevelopment(g, parcels, bbl, use, fl, 0.6, m % 2 ? "gmp" : "costplus");
-          if (!r.err) { started++; g = r.s; break; }
+          if (!r.err) { g = r.s; if (g.developments[bbl]) started++; break; }
         }
         break;
       }

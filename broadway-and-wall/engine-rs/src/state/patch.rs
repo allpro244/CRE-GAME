@@ -94,7 +94,7 @@ fields! { GameState;
     creditRec, creditBook, exchangeBuys, taxLossCarry, depositInterestYr, promoteIncomeYr, autoCaps, autoLeaseNew,
     noUnsolicited, noAutoCure, autoLeaseLog, brokersOff, brokerRel, beliefs, credK, booksMonthly, balanceHistory, pnl,
     prevGav, deedCf, propertyLog, builtRecords, comps, capTape, apprCheck, apprLag, landTape, compsTotal, compsVolume,
-    salesTape, salesTapeFrom, why, watch, alerts, nextAlertId, swanLog, bankFails, tenantMoves, yearMarks,
+    salesTape, salesTapeFrom, why, watch, alerts, nextAlertId, swanLog, bankFails, tenantMoves, yearMarks, nwMark, nwMonths, nwYears,
     underwaterMs, locOverMs,
     ;
     nullable:
@@ -108,7 +108,7 @@ fields! { GameState;
     parts:
     holdings, listings, lois, approaches, developments, talks, negs, rivals, cityLoans, streetLoans, withdrawn, landKept, siteKept,
     streetDeedHolder, streetDeedValue, holderPrem, holderLife, beliefs, deedCf, propertyLog, comps, capTape, landTape, salesTape,
-    firmLog, booksMonthly, news, why,
+    firmLog, booksMonthly, news, why, nwMonths, nwYears,
     ;
     fn inner<'de, A: MapAccess<'de>>(&mut self, key: &str, from: &mut A) -> Result<(), A::Error> {
         if key != INNER { return Err(A::Error::custom(format!("no patch of {key}"))); }

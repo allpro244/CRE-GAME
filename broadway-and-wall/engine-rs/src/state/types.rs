@@ -276,6 +276,9 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub tenantMoves: Option<Vec<TenantMove>>,
     pub gameOver: Nullable<GameStateGameOver>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub yearMarks: Option<Vec<YearMark>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub nwMark: Option<NwMark>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub nwMonths: Option<Vec<NwRow>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub nwYears: Option<Vec<NwRow>>,
     pub insolventMs: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub underwaterMs: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub locOverMs: Option<JsNum>,
@@ -9011,6 +9014,37 @@ impl TenantMoveKind {
 pub struct GameStateGameOver {
     pub cause: String,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub complete: Option<bool>,
+}
+
+/// WHY NET WORTH MOVED (month/nwwhy.rs): the player's position on each deed as the last month closed, and the money that
+/// has moved on it since.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct NwMark {
+    /// the month it was struck; none on a save opened without one, until its next month
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub m: Option<JsNum>,
+    pub nw: JsNum,
+    /// by deed: nwwhy::Pos
+    pub deeds: JsMap<Vec<JsNum>>,
+    /// the portfolio facility owed, and what is lent, in escrow or due from a failed bank
+    pub firm: Vec<JsNum>,
+    /// money booked since, by deed ("" the firm's own), in nwwhy::FLOWS' order
+    pub flow: JsMap<Vec<JsNum>>,
+}
+
+/// A month, or a year, of net worth by cause (nwwhy::CAUSES' order): the firm's own line and each deed's, in whole dollars
+/// that add up to nw1 less nw0.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct NwRow {
+    /// from the close of this month
+    pub from: JsNum,
+    /// to the close of this one
+    pub to: JsNum,
+    pub nw0: JsNum,
+    pub nw1: JsNum,
+    pub firm: Vec<JsNum>,
+    pub deeds: JsMap<Vec<JsNum>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

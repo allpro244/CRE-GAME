@@ -1,0 +1,77 @@
+/* Why net worth moved: causes, bars from a shared zero, and the buildings behind each. */
+.app .why-pick { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.app .why-year { display: inline-flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.app .why-right { margin-left: auto; }
+.app .why-tb { table-layout: fixed; }
+.app .why-tb th:nth-child(1) { width: 38%; }
+.app .why-tb th:nth-child(3) { width: 150px; }
+.app .why-tb tbody td, .app .why-tb tfoot td { vertical-align: middle; }
+.app .why-tb tfoot td.why-change { text-align: center; }
+.app .why-open {
+  appearance: none; background: none; border: 0; padding: 0 0 0 14px; margin: 0; position: relative;
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.app .why-open::before {
+  content: ""; position: absolute; left: 2px; top: 50%; width: 5px; height: 5px; margin-top: -3px;
+  border-right: 1.5px solid var(--text-3); border-bottom: 1.5px solid var(--text-3); transform: rotate(-45deg);
+}
+.app .why-open.on::before { transform: rotate(45deg); margin-top: -4px; }
+.app .why-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+.app .why-open:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius-xs); }
+.app .why-flat { padding-left: 14px; }
+.app .why-tb tr.why-part td { border-top: 0; color: var(--text-2); font-size: 12px; padding-top: 3px; padding-bottom: 3px; }
+.app .why-tb tr.why-part td:first-child { padding-left: 24px; white-space: normal; }
+.app .why-tb tr.why-part td.neg { color: var(--neg); }
+.app .why-sub { font-size: 11px; color: var(--text-3); }
+.why-bar { position: relative; display: block; height: 10px; }
+.why-bar::before { content: ""; position: absolute; left: 50%; top: -6px; bottom: -6px; width: 1px; background: var(--border-strong); }
+.why-bar i { position: absolute; top: 0; height: 100%; border-radius: 1px; }
+.why-bar i.up { background: var(--pos); }
+.why-bar i.dn { background: var(--neg); }
+.app .why-compact th:nth-child(1) { width: 53%; }
+.app .why-compact th:nth-child(3) { width: 100px; }
+.app .why-more { margin-top: 8px; }
+.app .why-by td, .app .why-by th { white-space: nowrap; }
+.app .why-by th { white-space: normal; vertical-align: bottom; }
+
+/* ---- the career ---- */
+.career-read { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; min-height: 20px; }
+.career-read b { color: var(--text); min-width: 64px; }
+.career-read i { display: inline-block; width: 14px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 2px solid var(--accent-bright); }
+.career-read i.k-med { border-top: 1.5px dashed var(--text-3); }
+.career-chart svg { display: block; }
+.career-chart text { font: 11px var(--font-ui); fill: var(--text-3); font-variant-numeric: tabular-nums; }
+.career-chart text.c-end { font-size: 12px; font-weight: 600; fill: var(--text); }
+.career-chart .c-grid { stroke: var(--border); stroke-width: 1; }
+.career-chart .c-zero { stroke: var(--border-strong); stroke-width: 1; }
+.career-chart .c-at { stroke: var(--text-3); stroke-width: 1; }
+.career-chart .c-you { fill: none; stroke: var(--accent-bright); stroke-width: 2; stroke-linejoin: round; }
+.career-chart .c-med { fill: none; stroke: var(--text-3); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.career-chart .c-dot { fill: var(--accent-bright); }
+.career-chart .c-ev { fill: var(--accent-bright); opacity: 0.75; }
+.app .career-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 0 32px; align-items: start; }
+.app .career-cols > * { min-width: 0; }
+.app .career-cols .why-tb th:nth-child(3) { width: 120px; }
+.app .career-years th:nth-child(1) { width: 56px !important; }
+.app .career-years th:nth-child(3) { width: 84px !important; }
+.app .career-years th:nth-child(4) { width: 84px; }
+.app .career-years th:nth-child(5) { width: 84px; }
+.app .career-deals th:nth-child(1) { width: 27%; }
+.app .career-deals th:nth-child(3) { width: 96px; }
+.app .career-deals th:nth-child(5) { width: 18%; }
+.app .career-deals td.n { white-space: nowrap; }
+.app .career-deals .why-sub.neg { color: var(--neg); }
+
+/* ---- the year's end ---- */
+.app .yr-card { width: min(760px, calc(100vw - 48px)); text-align: left; padding: 20px 24px; border: 1px solid var(--border-strong); background: var(--surface-1); cursor: default; max-height: calc(100vh - var(--topbar-h, 56px) - 72px); overflow-y: auto; }
+.app .yr-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+.app .yr-head > b { font-size: 20px; }
+.app .yr-head .yr-nav { margin-left: auto; display: inline-flex; gap: 4px; }
+.app .yr-sum { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 13px; color: var(--text-2); margin-bottom: 14px; }
+.app .yr-sum b { color: var(--text); }
+.app .yr-sum .neg { color: var(--neg); }
+.app .yr-cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px 28px; align-items: start; }
+.app .yr-cols .tb td { white-space: normal; }
+.app .yr-cols .tb td.n { white-space: nowrap; }
+.app .yr-cols .tb td.yr-when { width: 72px; white-space: nowrap; color: var(--text-2); }
+@media (max-width: 720px) { .app .yr-cols { grid-template-columns: minmax(0, 1fr); } }

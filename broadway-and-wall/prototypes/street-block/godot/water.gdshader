@@ -32,6 +32,7 @@ uniform float cloud_cover = 0.15;
 uniform vec3 sun_direction;
 uniform vec3 sun_tint : source_color = vec3(1.0,0.94,0.83);
 uniform bool cross_swell = false;
+uniform float sun_power = 1.6;    // the sun's light_energy (atmosphere.gd), none under a grey sky
 
 // Analytic gradient of a smooth noise cell. Each band costs four hashes
 // instead of evaluating the full height field three times per normal.
@@ -140,6 +141,7 @@ void fragment() {
 	float foam = max(surf,line*(0.15+0.42*smoothstep(0.28,0.74,broken)));
 	foam *= 1.0-smoothstep(2.0,10.0,length(footprint));
 	foam *= 1.0 - smoothstep(600.0, 2000.0, dist);
+	foam *= 1.0 - step(0.5, shallow);      // (a pond or a stream lies inside the shore field's land: all of it read as the wash at a wall)
 	ALBEDO = mix(base, foam_col, foam * 0.85);
 	float unresolved = smoothstep(0.45,12.0,length(footprint));
 	ROUGHNESS = mix(rough + 0.048*far_w + 0.062*unresolved + 0.046*gust,0.6,foam);
@@ -177,17 +179,38 @@ void fragment() {
 	r.y = abs(r.y) + 0.035 + 0.09*gust;
 	float bank = cloud_bank(cloud_plane(r, TIME));
 	float sky_light = smoothstep(0.48, 0.68, bank + cloud_cover * 0.11);
-	vec3 reflected = mix(sky_tint*0.67,horizon*0.78,sky_light);
-	reflected *= 0.88 + gust*0.24 + wave*detail*0.23;
+	// The reflected sky pales toward the horizon as the sky does; clouds are a hint in it, not patches of another sea.
+	vec3 dome = mix(sky_tint*0.78,horizon*0.92,exp(-5.0*r.y));
+	vec3 reflected = mix(dome,horizon*0.86,sky_light*0.32);
+	reflected *= 0.80 + gust*0.40 + wave*detail*0.23;
 	vec3 distant = sea_at_distance(ray,sun_direction);
 	reflected = mix(reflected,distant,smoothstep(0.72,1.0,grazing)*0.60);
 	// Leave the quayside probe visible under the screen-space reflection.
 	float local = local_reflections ? 1.0 - smoothstep(40.0, 380.0, dist) : 0.0;
 	float sky_weight = max(0.86 * sheen, smoothstep(700.0, 3200.0, dist));
 	RADIANCE = vec4(reflected, sky_weight * (1.0 - 0.78 * local) * (1.0 - frozen));
-	// Narrow path of light on the sunward facets, extinguished under cloud.
-	float glint = pow(clamp(dot(reflect(ray, n_world), sun_direction), 0.0, 1.0), 420.0);
-	EMISSION = sun_tint * 0.46 * glint * (1.0 - smoothstep(0.3, 0.8, cloud_cover)) * detail * (1.0 - foam) * (1.0 - frozen);
+	// The sun on the water: every facet turned the right way flashes, and from the air they run together into a sheet of light
+	// under the sun, wide in a breeze. The share of facets at each slope is Cox and Munk's (1954), measured from photographs
+	// of the sea: a mean square slope of 0.003 + 0.00512 x the wind in m/s.
+	// The lower looks (no cross_swell) keep a narrow glint of the sunward facets.
+	if (cross_swell) {
+		vec3 facet = normalize(sun_direction - ray);
+		float tilt = dot(facet.xz,facet.xz)/max(0.01,facet.y*facet.y);
+		float spread = 0.003 + 0.00512*(1.6 + 5.0*chop*wind_strength);
+		float facets = exp(-tilt/spread)/(PI*spread*pow(max(facet.y,0.1),4.0));
+		float mirror = 0.02 + 0.98*pow(1.0-clamp(dot(facet,sun_direction),0.0,1.0),5.0);
+		float sheet = mirror*facets/(4.0*max(0.12,-ray.y))*PI*0.32;
+		// Near by it is single flashes with dark water between; farther off than a flash is wide, their mean.
+		float single = 1.0-smoothstep(0.10,0.55,length(footprint));
+		float flash = single>0.0 ? vnoise(wpos.xz*2.9+TIME*vec2(0.8,-0.5))*vnoise(wpos.zx*4.3-TIME*vec2(0.6,0.7)) : 0.0;
+		float streak = 0.55+0.9*smoothstep(0.30,0.70,gust+wave*detail*0.8);
+		sheet *= mix(streak,smoothstep(0.34,0.62,flash)*5.0,single);
+		EMISSION = sun_tint*sun_power*min(sheet,1.6)*(1.0-0.6*step(0.5,shallow))*(1.0-smoothstep(0.45,0.8,cloud_cover));
+	} else {
+		float glint = pow(clamp(dot(reflect(ray, n_world), sun_direction), 0.0, 1.0), 420.0);
+		EMISSION = sun_tint * 0.46 * glint * (1.0 - smoothstep(0.3, 0.8, cloud_cover)) * detail;
+	}
+	EMISSION *= (1.0 - foam) * (1.0 - frozen);
 	// Hide the map camera's 9 km clip while keeping a defined waterline.
 	// Feather the transition through wind patches before the far clip.
 	float path = dist*(1.0+0.24*(gust-0.5));

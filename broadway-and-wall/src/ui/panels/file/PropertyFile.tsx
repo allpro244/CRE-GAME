@@ -615,6 +615,8 @@ export function Vital({ q, k, v, sub, bad, warn, children, onClick, door, on }: 
 }) {
   return (
     <div className={"pf-vital" + (onClick ? " pf-vital-btn" : "") + (on ? " on" : "")} onClick={onClick}
+      // a defined word in the middle of the tile (DSCR, on Debt) took the click and opened the glossary page; its hover is enough here
+      onClickCapture={onClick ? (e) => { if ((e.target as Element).closest(".gloss")) { e.stopPropagation(); onClick(); } } : undefined}
       role={onClick ? "button" : undefined} tabIndex={onClick ? 0 : undefined} aria-pressed={onClick ? !!on : undefined}
       onKeyDown={onClick ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } } : undefined}>
       <div className="pf-vital-q"><span>{q}</span>{door && <em className="pf-vital-door">{door}</em>}</div>

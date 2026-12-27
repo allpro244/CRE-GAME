@@ -144,7 +144,7 @@ export function closingLines(q: Quote, price: number, posted: number) {
 }
 
 /** "reposition ($0.4M of work), hold · 10.2% levered", the line stored with a buyer's bid, as sentences. The rate is the return it asks for, not a forecast. */
-export function buyerPlanWords(plan: string | undefined): string {
+export function buyerPlanWords(plan: string | undefined, land = false): string {
   if (!plan) return "";
   const [what, target] = plan.split(" · ");
   const words = what
@@ -155,7 +155,7 @@ export function buyerPlanWords(plan: string | undefined): string {
     .replace(/^let the empty space in (\S+) months and hold/, "to let the empty space in $1 months, then hold it")
     .replace(/^lease up and sell/, "to fill the empty space and sell")
     .replace(/^bank the land/, "to keep the land")
-    .replace(/^tear down and/, "to tear it down and")
+    .replace(/^tear down and/, land ? "to" : "to tear it down and")   // (a bare lot has nothing on it to tear down)
     .replace(/^convert to/, "to convert it to")
     .replace(/^move /, "to move ");
   const wants = target?.match(/^([\d.]+)% (levered|unlevered)$/);

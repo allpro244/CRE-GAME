@@ -137,3 +137,58 @@ Free months: a new office tenant gets 4.5 to 4.9 and one that stays 0.7 to 1.0, 
 | It runs out of money, or leaves town | It was | |
 
 Offices are still emptier in life, by 3 to 5 points. What is left is not known.
+
+# Fifteen years in a town and twelve in Great City, everything new at once
+
+27 December 2026. Two games on the real page (Chromium, native engine, no 3D map, not the Windows app) after more than 40 changes had merged in two days. Every decision was mine, taken from what the page said; a driver pressed the button I named. Many years went by on Next decision, so what happens between two stops was looked at less closely.
+
+| | Town (T) | Great City (G) |
+|---|---|---|
+| Town | Yarmarsh Bight, map 41 | New Falwold, map 42 |
+| Market seed | 6262 | 7373 |
+| Start | $2.5M, window 1280x720 | $10M and 2 buildings, window 1920x1080 |
+| Played | January 2000 to April 2015 | January 2000 to April 2012 |
+| Net worth | $5.4M, 12th of 32 | $23.2M, 51st of 115 |
+| Done | 7 purchases, 3 buildings put up (one after a demolition), 2 sales, a firm of 3 properties taken over, a private loan made, a refinancing | 5 purchases, a sale, a rival taken over and sold as a package, a fund raised and shut by its investors, 2 refinancings, a big office that failed its loan tests for years |
+
+I did not lose a building to a lender. The big office came close: a new tenant and a refinancing saved it.
+
+## The ten worst moments
+
+| # | Game, month | What happened | Now |
+|---|---|---|---|
+| 1 | G, 26 | **The game stopped for good.** I closed a signed sale, the buyer could not pay, and from then on Advance, Next decision and every other button did nothing. One decision waited for another that waited for it. Only opening the game again helped | Cured, #2110. `test/one-decision.mjs` runs in smoke |
+| 2 | G, 75 and 133 | **My net worth was mostly an appraisal nobody would pay.** 665 North Liberty St stood at $37.7M when brokers expected a best bid of $26.5M, and later $42.3M against $33.6M. That is $9M to $11M of the $18M to $27M I was told I was worth | Open, `TODO.md` |
+| 3 | T, 17; G, 2 | A standing order to sign renewals at 90% of market did not sign one the page put at 4% over market. The order held it to the asking rent, the page to the rent after free months and fit-out | Cured: one market for both |
+| 4 | G, 0 | Starting a new lobby turned a new facade from a loss of $111K to a gain of $212K, and added about $330K to every other job there. The building's page left the lobby out of today's value and counted it in tomorrow's | Cured |
+| 5 | G, 58 to 62 | I took over a rival and my standing order spent $878K on parts for its three small buildings in four months, while the big office was failing a loan test. The buildings sold for $1.75M | Not a fault. A limit "only where it pays" is in `TODO.md` |
+| 6 | G, 118 | The refinancing page opened on a loan $2.8M too small, with its button off. The lender that could do it was behind "Show 7 more" | Cured: it opens on the cheapest one your cash can close |
+| 7 | G, 73 | With the fund's deposit paid, the closing page opened on a loan over the fund's own limit, with Close off | Cured: it opens on the largest the fund may take |
+| 8 | T, 25 to 61 | The first shed I built stood empty for three years at $7.50/sf where the market paid $5.87. Its own page said so. Next decision never stopped for it | Not a fault. In `TODO.md` |
+| 9 | G, 24 | Auto-lease cut 5,931 sf into two shops of 2,000 and left 1,931 sf that is "too small to lease" | Open, `TODO.md` |
+| 10 | T, 13 | "No. We only just bought it. Call me in May 2002", beside "Held 25 yr" and "Ask again from Feb 2002" | Cured: one length of time held, one date |
+
+## Smaller, cured
+
+- The package offer that came back 49 times (Great City, June 2011, the career game): a buyer that cannot close when you accept takes its bid with it, and an unsolicited call nobody is left in ends. `engine-rs/tests/package_bids.rs`.
+- A package bid came as two cards, one after the other (G, 63).
+- A 1031 exchange's deadline counted from today, not from the closing two to four months later (G, 24).
+- "Free rent this year −$247K" for a lease with four free months, $82K (G, 24).
+- The middle of the Debt tile is the word DSCR, and pressing it opened the glossary (G, 75).
+- "Auto-lease referred this lease to you, it needs your approval" came up after I had signed it, and so did my own signature as an open item (G, 104; T, 17).
+- "Signing every open LOI costs $417K" with one LOI open, whose own row says it (G, 75).
+- The Record's history left out the firm I bought and the closing of my fund (G, 147).
+- Books gave tenant deposits as $696K at the top and $675K in the sheet below (G, 147). The first counted the fund's.
+- Under contract, the page still said "Bids due" and "Review bids" (G, 26 to 28).
+- Bidders on a bare lot planned "to tear it down" (T, 176).
+- Loan requests said "Answer before May" and "Answer by April" for one date (T, 2).
+- This month's autosave could not be loaded, though play had gone on since (G, 36).
+- Standing orders did not say that the renewal of a tenant with over half a building always comes to you. In a small town that is nearly every tenant (T, 2).
+
+## Fun and dull
+
+**Fun.** Replacing a $160K shed with shops worth $1.4M, because the Land page put it at the top of its list. Bidding for the big office at 21% a year on the cash. Buying a rival with its own $13M. The new tenant for 20,596 sf who arrived with $186K in the bank and $539K to find. The net worth card: every time I wondered why it moved, it said.
+
+**Dull.** Small renewals in the town: with one or two tenants a building, all of them came to me, order or no order. The same five loan and lease notices at every stop. Old small buildings in the town: held for 13 years, they made 2% to 4% a year, and only what I built paid.
+
+No month was slow: 16 months of Great City took 14 seconds.

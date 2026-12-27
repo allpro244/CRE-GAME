@@ -122,7 +122,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
     const dead = r.failedM !== undefined;
     const view = ownerById(game, parcels, r.id);
     return (
-      <div ref={cardRef} data-firm={r.id}>
+      <div ref={cardRef} data-firm={r.id} style={{ scrollMarginTop: 72 }}>
         <div className="btn-row" style={{ alignItems: "baseline", marginBottom: 8 }}>
           <button type="button" className="btn btn-sm" onClick={() => { setOpen(null); useStore.getState().openFirm(null); }}>All firms</button>
           <div className="page-section" style={{ margin: 0 }}>{r.name}</div>

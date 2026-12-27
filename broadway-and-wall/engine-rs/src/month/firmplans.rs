@@ -3,8 +3,8 @@
 //! set, as a cap-rate survey asks it — on the firm's own rate, leverage,
 //! horizon, growth and exit-cap view: `assetRateOf`, `ratesOf`, `streamOf`,
 //! `noiPath`, `gapYears`, `solve`, `compsCapRead`, `ownCapRead`,
-//! `exitCapOf`, `sellYears`, `inputsOf`, `label`; with dealReview.ts
-//! `lookbackAdj` and rivals.ts `streetSaleCost`.
+//! `exitCapOf`, `sellYears`, `inputsOf`, `label`; with
+//! rivals.ts `streetSaleCost`.
 //!
 //! The TypeScript memoises the comps read on the state and the month; here
 //! it is read afresh (it is pure).
@@ -59,25 +59,6 @@ pub fn transfer_tax_rate(s: &GameState) -> f64 { s.econ.gov.as_ref().map_or(T::T
 pub fn street_sale_cost(price: f64, s: &GameState) -> f64 { round(max(0.0, price) * (STREET_SALE_COST + transfer_tax_rate(s))) }
 /// What a long loan costs a firm at a leverage: the cheapest open lender's, on the ten-year's clock.
 pub fn street_perm_rate_pct(s: &GameState, ltv: f64) -> f64 { super::quote::going_rate_pct(s, ltv) }
-
-/// dealReview.ts lookbackAdj: what the firm's look-backs say its pro formas miss by in a class (1 = none).
-pub fn lookback_adj(r: &Rival, k: &str, month: f64) -> f64 {
-    let Some(all) = r.lb.as_ref().map(|l| &l.e) else { return 1.0 };
-    let Some(t) = all.get(k) else { return 1.0 };
-    let n = t.2 .0 * pow(1.0 - T::BELIEF_ALPHA, max(0.0, month - t.3 .0) / 3.0);
-    if !(n >= 2.0) { return 1.0; }
-    let mean = t.0 .0 / t.2 .0;
-    let (mut ss, mut nn, mut kk) = (0.0, 0.0, 0.0);
-    for (_, x) in all.0.iter() {
-        if !(x.2 .0 > 0.0) { continue; }
-        ss += max(0.0, x.1 .0 - x.0 .0 * x.0 .0 / x.2 .0);
-        nn += x.2 .0; kk += 1.0;
-    }
-    if !(nn - kk > 1.0) || !(mean != 0.0) { return 1.0; }
-    let v = ss / (nn - kk);
-    let c = mean * max(0.0, 1.0 - (v / n) / (mean * mean));
-    if c.is_finite() { exp(c) } else { 1.0 }
-}
 
 fn cond_grade(idx: f64) -> &'static str {
     for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } }
@@ -147,9 +128,8 @@ struct Over { stab_pre: Option<f64>, vac: Option<f64> }
 
 /// streamOf.
 #[allow(clippy::too_many_arguments)]
-fn stream_of<'a>(s: &GameState, rec: &ParcelRecord, v: &'a DealView, g_base: f64, b0: f64, let_y: f64, q: f64, works: f64, over: &Over, lease_rent: f64, inc: f64) -> Stream<'a> {
-    let stab0 = over.stab_pre.unwrap_or(v.stab_pre);
-    let stab_pre = stab0 * inc;
+fn stream_of<'a>(s: &GameState, rec: &ParcelRecord, v: &'a DealView, g_base: f64, b0: f64, let_y: f64, q: f64, works: f64, over: &Over, lease_rent: f64) -> Stream<'a> {
+    let stab_pre = over.stab_pre.unwrap_or(v.stab_pre);
     let g_f = v.roll.as_ref().map_or(0.0, |r| r.flat_gap);
     let vac_raw = match (v.vac_gap, v.to_let_y) {
         (Some(gap), Some(_)) => min(gap, max(0.0, v.stab_pre - v.noi_pre + g_f)),
@@ -163,12 +143,12 @@ fn stream_of<'a>(s: &GameState, rec: &ParcelRecord, v: &'a DealView, g_base: f64
     let per = 12.0 * T::REVAL_YEARS;
     let month = s.month.0;
     Stream {
-        noi_pre: v.noi_pre * inc, stab_pre,
-        vac: vac * inc, let_y,
+        noi_pre: v.noi_pre, stab_pre,
+        vac, let_y,
         leases: v.roll.as_ref().filter(|r| !r.leases.is_empty()).map(|r| r.leases.as_slice()),
-        flat_gap: g_f * inc, flat_k: v.roll.as_ref().map_or(T::GAP_CLOSE_YR, |r| r.flat_k),
+        flat_gap: g_f, flat_k: v.roll.as_ref().map_or(T::GAP_CLOSE_YR, |r| r.flat_k),
         lease_cap: v.lease_cap + v.cx, bills: v.tau, prem: v.prod / 100.0 + v.loc_prem / 100.0, tau: v.tau,
-        vs: stab0 / max(0.01, cap_now + v.tau), t_r: (((month + 1.0) / per).ceil() * per - month) / 12.0,
+        vs: stab_pre / max(0.01, cap_now + v.tau), t_r: (((month + 1.0) / per).ceil() * per - month) / 12.0,
         upfront: works + fill, abate: v.abate.unwrap_or(0.0),
         g_base, b0, own: 0.0,
         // the leases kept: holding the roll (TS `over` absent: every field None here) or repositioning around it (stab_pre given)
@@ -822,7 +802,6 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
     let b0 = growth_belief(s, r, &m, k, v.loc_g);
     let let_y = v.to_let_y.unwrap_or(0.0) * m.edge.leaseMonths.0;
-    let inc = lookback_adj(r, k, s.month.0);
     let n = sell_years(s, &m, o.held_m.unwrap_or(0.0), o.end_m.or_else(|| horizon_end(&m)), o.exit_px.is_some());
     let sells = n.is_some();
     let years = n.unwrap_or(KEEP_YEARS);
@@ -843,7 +822,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     if holds {
         // It keeps the building as it stands, at the rent it gets so, and spends nothing on the wear it bought: no holding
         // plan does that work. The one that does is the next (REPOSITION), which pays for it and earns the better rent.
-        let st = Stream { own, ..stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, 0.0, &Over::default(), m.edge.leaseRent.0, inc) };
+        let st = Stream { own, ..stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, 0.0, &Over::default(), m.edge.leaseRent.0) };
         let cap = exit_cap_of(s, seen.get_or_insert_with(|| exit_seen(s, r, v.k, years)), &m, rec, v, v.cond_idx, years);
         let p = solve(&st, &rr, years, &terminal(cap), o) - ground;
         let plan = if sells {
@@ -865,7 +844,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
                 _ => 0.0,
             };
             let over = Over { stab_pre: Some(stab_new), vac: Some(m.edge.leaseRent.0 * vac0 * stab_new / max(1.0, v.stab_pre)) };
-            let st = Stream { own, ..stream_of(s, rec, v, g_base, b0, let_y, q, round(works.cost), &over, 1.0, inc) };
+            let st = Stream { own, ..stream_of(s, rec, v, g_base, b0, let_y, q, round(works.cost), &over, 1.0) };
             let cap = exit_cap_of(s, seen.get_or_insert_with(|| exit_seen(s, r, v.k, years)), &m, rec, v, q, years);
             let p = solve(&st, &rr, years, &terminal(cap), o) - ground;
             (p, PlanInputs { works: Some(works), ..inputs_of(n, &st, if sells { Some(cap * 100.0) } else { None }) })
@@ -920,7 +899,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
         let vac_sf = super::lots::rentable_sf(rec) * max(0.0, value::stabilised_occupancy(rec, &s.econ) - v.occ);
         let (lo, hi) = T::TI_ASK.iter().find(|r| r.0 == k).or_else(|| T::TI_ASK.iter().find(|r| r.0 == "office")).map(|r| (r.1, r.2)).unwrap();
         let fit_out = vac_sf * ((lo + hi) / 2.0) * KEEP_YEARS * s.econ.costIdx.0;
-        let st = stream_of(s, rec, v, g_base, b0, 0.0, v.cond_idx, fit_out, &Over::default(), 1.0, 1.0);
+        let st = stream_of(s, rec, v, g_base, b0, 0.0, v.cond_idx, fit_out, &Over::default(), 1.0);
         let p = solve(&st, &rr, KEEP_YEARS, &Terminal::Keep, o) - ground;
         if p > 0.0 {
             let inputs = inputs_of(None, &st, None);
@@ -1003,19 +982,6 @@ pub fn street_reader(id: &str, name: Option<&str>) -> Rival {
     Rival { id: id.to_string(), name: name.unwrap_or(id).to_string(), ..one.clone() }
 }
 
-/// plans.ts underwrittenNoi1: the first year's income a buyer underwrites at the price it pays (0 for a lot,
-/// no price or no view of the deal), net of the tax the price assesses.
-pub fn underwritten_noi1(s: &GameState, lp: &value::LandPx, r: &Rival, rec: &ParcelRecord, bbl: &str, price: f64, cond: Option<&'static str>, cond_idx: Option<f64>) -> f64 {
-    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) || !(price > 0.0) { return 0.0; }
-    let Some(v) = dealview::deal_view(s, lp, rec, bbl, price, cond, cond_idx, false, false, false, false) else { return 0.0 };
-    let m = mind::mind_of(s, r);
-    let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
-    let b0 = growth_belief(s, r, &m, v.k, v.loc_g);
-    let let_y = v.to_let_y.unwrap_or(0.0) * m.edge.leaseMonths.0;
-    let st = stream_of(s, rec, &v, g_base, b0, let_y, v.cond_idx, 0.0, &Over::default(), m.edge.leaseRent.0, 1.0);
-    noi_path(&st, 1).0[1] - st.tau * (price + v.ground.pv) - v.ground.rent
-}
-
 /// plans.ts ownRead: what this party believes the market pays for a building, $ (0 with no view).
 pub fn own_read(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealView>) -> f64 {
     let Some(v) = v else { return 0.0 };
@@ -1031,7 +997,7 @@ pub(super) fn own_inputs<'a>(s: &GameState, r: &Rival, rec: &ParcelRecord, v: &'
     let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
     let b0 = growth_belief(s, r, &m, v.k, v.loc_g);
     let let_y = v.to_let_y.unwrap_or(0.0) * m.edge.leaseMonths.0;
-    let st = stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, works, &Over::default(), m.edge.leaseRent.0, lookback_adj(r, v.k, s.month.0));
+    let st = stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, works, &Over::default(), m.edge.leaseRent.0);
     let c = exit_cap_of(s, &exit_seen(s, r, v.k, 0.0), &m, rec, v, v.cond_idx, 0.0);
     let y = max(0.01, c + g_base + b0);
     OwnInputs { st, c, y, ground: v.ground.pv }

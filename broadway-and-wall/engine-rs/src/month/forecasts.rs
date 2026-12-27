@@ -1,4 +1,4 @@
-//! forecastRecord.ts `tickForecasts` and letRecord.ts `tickLetEdges`: each
+//! forecastRecord.ts `tickForecasts` and `tickLetEdges`: each
 //! quarter a firm's rent forecasts are scored against what happened, and
 //! its leasing record against its peers' (credibility.ts).
 use crate::fmath;
@@ -91,23 +91,40 @@ fn decay_to(rec: &mut LetRecord, m: f64) {
     let rm = nz(rec.m.0);
     if m <= rm { return; }
     let f = fmath::pow(ALPHA_KEEP(), (m - rm) / 3.0);
-    for t in [&mut rec.ms, &mut rec.rent, &mut rec.fl].into_iter().flatten() { t.0 = JsNum(t.0 .0 * f); t.1 = JsNum(t.1 .0 * f); t.2 = JsNum(t.2 .0 * f); }
+    for t in [&mut rec.time, &mut rec.rents, &mut rec.flats].into_iter().flatten() { for x in [&mut t.0, &mut t.1, &mut t.2, &mut t.3] { x.0 *= f; } }
     rec.m = JsNum(m);
 }
 
-fn sums_of(r: &Rival, what: usize) -> CredSums {
-    let t = r.letRec.as_ref().and_then(|l| match what { 0 => l.ms, 1 => l.rent, _ => l.fl });
-    match t { Some(t) => CredSums { n: t.0 .0, sx: t.1 .0, sxx: t.2 .0 }, None => CredSums { n: 0.0, sx: 0.0, sxx: 0.0 } }
+/// What a letting is measured on.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Let { Time, Rent, Flats }
+/// HOW A FIRM LEARNS FROM ITS MISSES. Each letting is set against what the firm goes by when it prices space to let, the
+/// market's: `x` is the months it took or the rent it signed over the market's (for flats, how fast they fill). It counts by
+/// the rent it was for, `money` a year, so a kiosk that stood dark says less than a floor of offices. What it learns bears on
+/// space it has yet to let (tick_let_edges, FirmMind.edge), never on a lease already signed.
+pub fn note_let(s: &mut GameState, ri: usize, what: Let, x: f64, money: f64) {
+    if !x.is_finite() || x < 0.0 || !(money > 0.0) || !money.is_finite() { return; }
+    let m = s.month.0;
+    let rec = s.rivals[ri].letRec.get_or_insert_with(|| LetRecord { m: JsNum(m), time: None, rents: None, flats: None });
+    decay_to(rec, m);
+    let none = (JsNum(0.0), JsNum(0.0), JsNum(0.0), JsNum(0.0));
+    let t = match what { Let::Time => &mut rec.time, Let::Rent => &mut rec.rents, Let::Flats => &mut rec.flats }.get_or_insert(none);
+    t.0 .0 += 1.0; t.1 .0 += money; t.2 .0 += money * x; t.3 .0 += money * x * x;
 }
-/// edges: each firm's credibility-weighted edge over its peers on one measure, and its count.
-fn edges(rs: &[&Rival], what: usize) -> Vec<Option<(f64, f64)>> {
+
+fn sums_of(r: &Rival, what: Let) -> CredSums {
+    let t = r.letRec.as_ref().and_then(|l| match what { Let::Time => l.time, Let::Rent => l.rents, Let::Flats => l.flats });
+    match t { Some(t) => CredSums { n: t.0 .0, w: t.1 .0, sx: t.2 .0, sxx: t.3 .0 }, None => CredSums { n: 0.0, w: 0.0, sx: 0.0, sxx: 0.0 } }
+}
+/// edges: each firm's credibility-weighted edge over its peers on one measure, and the rent it was read on.
+fn edges(rs: &[&Rival], what: Let) -> Vec<Option<(f64, f64)>> {
     let sums: Vec<CredSums> = rs.iter().map(|r| sums_of(r, what)).collect();
-    let (mut n, mut sx) = (0.0, 0.0);
-    for g in &sums { n += g.n; sx += g.sx; }
-    let all = if n > 0.0 { sx / n } else { f64::NAN };
+    let (mut w, mut sx) = (0.0, 0.0);
+    for g in &sums { w += g.w; sx += g.sx; }
+    let all = if w > 0.0 { sx / w } else { f64::NAN };
     if !(all > 0.0) { return vec![None; rs.len()]; }
     let c = credibility_from_sums(&sums);
-    sums.iter().enumerate().map(|(i, g)| if g.n > 0.0 { Some(((all + c.z[i] * (g.sx / g.n - all)) / all, g.n)) } else { None }).collect()
+    sums.iter().enumerate().map(|(i, g)| if g.w > 0.0 { Some(((all + c.z[i] * (g.sx / g.w - all)) / all, g.w)) } else { None }).collect()
 }
 fn r3(x: f64) -> f64 { round(x * 1000.0) / 1000.0 }
 
@@ -119,7 +136,7 @@ pub fn tick_let_edges(s: &mut GameState) {
     let idx: Vec<usize> = (0..s.rivals.len()).filter(|&i| alive(&s.rivals[i])).collect();
     let (ms, rent, fl) = {
         let rs: Vec<&Rival> = idx.iter().map(|&i| &s.rivals[i]).collect();
-        (edges(&rs, 0), edges(&rs, 1), edges(&rs, 2))
+        (edges(&rs, Let::Time), edges(&rs, Let::Rent), edges(&rs, Let::Flats))
     };
     for (j, &i) in idx.iter().enumerate() {
         let (a, b, c) = (ms[j], fl[j], rent[j]);

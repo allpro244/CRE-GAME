@@ -3,7 +3,6 @@
 //! `floorBand`, `rankBand`, `rankStreet`, `reputationNow` and `updateReputation`. The rivals' side of the
 //! record (`rivalEvidence` and its pieces) is room.rs's.
 
-use crate::fmath::log2;
 use crate::fmt::to_fixed;
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
@@ -28,8 +27,8 @@ const QUIET_M: f64 = 84.0;
 const FADE_M: f64 = 120.0;
 pub(super) const DROP_M: f64 = 360.0;
 const MISCONDUCT_FADE_M: f64 = 240.0;
-const UNREALISED_WEIGHT: f64 = 0.6;
-const UNREALISED_MIN_Y: f64 = 2.0;
+pub(super) const UNREALISED_WEIGHT: f64 = 0.6;
+pub(super) const UNREALISED_MIN_Y: f64 = 2.0;
 
 /// HOW LONG A LOSS FOLLOWS A SPONSOR: ten years. SEC Industry Guide 5, item 8, has a real estate sponsor set out what it
 /// did over the last ten years with its "adverse business developments" beside it, and staff ask why anything older is
@@ -172,7 +171,7 @@ fn player_evidence(s: &GameState) -> Vec<Ev> {
             kind: "own", label: format!("{}x unrealized, at appraisal", to_fixed(d.mult.0, 2)) });
     }
     {
-        let implied = |eq: f64| if eq > T::REF_EQUITY * level { min(10.0, (2.0 * log2(eq / (T::REF_EQUITY * level))).floor()) } else { 0.0 };
+        let implied = |eq: f64| super::room::implied_deals(eq, level);
         let nw = max(0.0, s.nwHistory.last().map_or(0.0, |v| v.0));
         let start = max(0.0, s.nwHistory.first().map_or(0.0, |v| v.0));
         let fill = if nw > start { max(0.0, implied(nw) - implied(start)) } else { 0.0 };

@@ -263,6 +263,11 @@ fn grid_adj(b: Option<&(crate::state::JsNum, crate::state::JsNum, crate::state::
 pub fn comps_cap_read(s: &GameState, id: &str, name: Option<&str>, k: &str) -> Option<(f64, f64, f64)> {
     super::room::comps_seen(s, id, BuiltClass::from_js(k)?, || comps_cap_fresh(s, id, name, k))
 }
+/// A FIRM KNOWS THE DISTRICTS IT WORKS IN: it hears of every sale where it runs a building, besides its broker's and its own
+/// (FIRM_CHARACTER_PLAN.md step 1). It heard of a third of them, its broker's, even next door to what it owns. You see them
+/// all. Buyers from outside paid more for Phoenix apartments (Lambson, McQueen and Slade, Real Estate Economics 32, 2004), and an
+/// owner knows its home market best (Ling, Naranjo and Scheick, Real Estate Economics 49, 2021). Nobody is given a premium
+/// here: a firm with fewer sales to go by leans harder on the survey.
 fn comps_cap_fresh(s: &GameState, id: &str, name: Option<&str>, k: &str) -> Option<(f64, f64, f64)> {
     let tape = s.capTape.as_deref().unwrap_or(&[]);
     let month = s.month.0;
@@ -275,11 +280,13 @@ fn comps_cap_fresh(s: &GameState, id: &str, name: Option<&str>, k: &str) -> Opti
     }
     let b = s.econ.capFit.as_ref().and_then(|f| f.get(k));
     let kind = BuiltClass::from_js(k)?;
+    let run = if super::room::played(s) { s.rivals.iter().find(|r| r.id == id).and_then(|r| r.run.as_ref()) } else { None };
+    let local = |bbl: &str| run.is_some_and(|run| super::lots::with_parcels(|p| p.get(bbl).is_some_and(|x| run.get(&x.district).is_some())));
     let (mut w_s, mut w2, mut sum, mut ss) = (0.0, 0.0, 0.0, 0.0);
     for p in tape.iter().rev() {
         if month - p.m.0 > COMP_WINDOW_M { break; }
         if p.k != kind || p.kind != CapPrintKind::T || !(p.c.0 > 0.0) { continue; }
-        if !beliefs::broker_is(s, &p.bbl, &shop) && !mine.iter().any(|(b, m)| *b == p.bbl && *m == p.m.0) { continue; }
+        if !beliefs::broker_is(s, &p.bbl, &shop) && !mine.iter().any(|(b, m)| *b == p.bbl && *m == p.m.0) && !local(&p.bbl) { continue; }
         let base = (p.c.0 - p.lp.map_or(0.0, |x| x.0)) * exp(-grid_adj(b, [p.x.0 .0, p.x.1 .0, p.x.2 .0]));
         if !(base > 0.0) { continue; }
         let w = p.w.0 * pow(0.5, (month - p.m.0) / T::SURVEY_LAG_M);

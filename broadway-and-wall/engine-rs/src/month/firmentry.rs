@@ -432,20 +432,20 @@ fn close_sponsor_fund(s: &mut GameState, i: usize, equity: f64, target: f64, ids
 fn close_sponsor_funds(s: &mut GameState, rs: &[usize], raising: &dyn Fn(&Rival) -> bool) -> Vec<usize> {
     if rs.is_empty() { return Vec::new(); }
     let order: Vec<&'static str> = investors::INVESTOR_TYPES.iter().map(|t| t.0).collect();
-    struct C { i: usize, target: f64, ids: Vec<&'static str>, prior: f64, ok: bool, got: Vec<(&'static str, f64)>, equity: f64 }
+    struct C { i: usize, target: f64, ids: Vec<&'static str>, prior: f64, ok: bool, got: Vec<(&'static str, f64)>, equity: f64, ff: f64 }
     let mut cs: Vec<C> = Vec::new();
     for &i in rs {
         let target = s.rivals[i].fundRaise.as_ref().unwrap().target.0;
         s.rivals[i].fundRaise = None;
         let ids = band_ids(super::room::rival_band(s, &s.rivals[i]));
         let r = &s.rivals[i];
-        cs.push(C { i, target, ids, prior: r.fundSize.map_or_else(|| max(0.0, eq_of(r)), |v| v.0), ok: raising(r), got: Vec::new(), equity: 0.0 });
+        cs.push(C { i, target, ids, prior: r.fundSize.map_or_else(|| max(0.0, eq_of(r)), |v| v.0), ok: raising(r), got: Vec::new(), equity: 0.0, ff: min(target, investors::firm_fund_network(s, r)) });
     }
     let left: Vec<(&'static str, f64)> = order.iter().map(|id| (*id, pool_left(s, id))).collect();
     let mut table: Vec<usize> = (0..cs.len()).filter(|&k| cs[k].ok).collect();
     while !table.is_empty() {
-        let fill = pro_rata_fill(&table.iter().map(|&k| cs[k].target).collect::<Vec<_>>(), &table.iter().map(|&k| cs[k].ids.clone()).collect::<Vec<_>>(), &left, &order);
-        for (n, &k) in table.iter().enumerate() { cs[k].got = fill[n].clone(); cs[k].equity = fill[n].iter().fold(0.0, |a, x| a + x.1); }
+        let fill = pro_rata_fill(&table.iter().map(|&k| cs[k].target - cs[k].ff).collect::<Vec<_>>(), &table.iter().map(|&k| cs[k].ids.clone()).collect::<Vec<_>>(), &left, &order);
+        for (n, &k) in table.iter().enumerate() { cs[k].got = fill[n].clone(); cs[k].equity = fill[n].iter().fold(cs[k].ff, |a, x| a + x.1); }
         let keep: Vec<usize> = table.iter().copied().filter(|&k| cs[k].equity > 0.0 && cs[k].equity >= 0.25 * cs[k].prior).collect();
         if keep.len() == table.len() { break; }
         for &k in &table { if !keep.contains(&k) { cs[k].got = Vec::new(); cs[k].equity = 0.0; } }
@@ -463,6 +463,7 @@ fn close_sponsor_funds(s: &mut GameState, rs: &[usize], raising: &dyn Fn(&Rival)
         for id in &c.ids { if let Some(&(_, g)) = c.got.iter().find(|x| x.0 == *id) { if g > 0.0 { investors::draw_rival_raise(s, g, &[id]); } } }
         let pool_cap = c.ids.iter().fold(0.0, |a, id| a + max(0.0, cap.get(id).map_or(0.0, |v| v.0)));
         close_sponsor_fund(s, c.i, c.equity, c.target, &c.ids, pool_cap);
+        investors::commit_network(&mut s.rivals[c.i], c.ff, c.equity);
     }
     rs.to_vec()
 }
@@ -547,8 +548,9 @@ pub fn maybe_successor_funds(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             if !late && r.uncalled.is_some() && r.fundDeployed.is_some() && r.fundSize.map_or(0.0, |v| v.0) > 0.0
                 && rival_period_open(s, r) && r.fundDeployed.unwrap().0 < (1.0 - T::SUCCESSOR_DRY_SHARE) * r.fundSize.unwrap().0 { continue; }
         }
-        if ids.is_empty() { continue; }
-        let band_avail = ids.iter().fold(0.0, |a, id| a + pool_left(s, id));
+        let ff = investors::firm_fund_network(s, &s.rivals[i]);
+        if ids.is_empty() && !(ff > 0.0) { continue; }
+        let band_avail = ids.iter().fold(ff, |a, id| a + pool_left(s, id));
         let prior = s.rivals[i].fundSize.map_or(eq, |v| v.0);
         if band_avail < 0.25 * prior { continue; }
         let want = round(prior * successor_multiple(s, i));

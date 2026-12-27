@@ -103,7 +103,7 @@ fn note_realised(month: f64, r: &mut Rival, jv: Option<&RivalJvsEntry>, price: f
             if truthy(ff) && jv.committed.is_some_and(|c| truthy(c.0)) {
                 let c = jv.committed.unwrap().0;
                 let cap = network_after_deal(firm_network_cap(r), ff / c, jv.lp.0, if lost { 0.0 } else { max(0.0, lp_out) });
-                r.ffNet = Some(RivalFfNet { cap: JsNum(cap) });
+                r.ffNet = Some(RivalFfNet { cap: JsNum(cap), fund: r.ffNet.as_ref().and_then(|n| n.fund) });
             }
             let yrs = max(1.0, month - o(jv.mw, jv.m.0)) / 12.0;
             let irr = if mult > 0.0 { crate::fmath::pow(mult, 1.0 / yrs) - 1.0 } else { -1.0 };
@@ -130,7 +130,8 @@ fn orphan_city_job(s: &mut GameState, ji: usize) {
     j.orphaned = Some(true);
     let (firm, bbl) = (j.firmId.clone(), j.bbl.clone());
     if let Some(id) = firm.filter(|f| !f.is_empty()) {
-        if let Some(r) = s.rivals.iter_mut().find(|x| x.id == id) {
+        let played = super::room::played(s);
+        if let Some(r) = s.rivals.iter_mut().find(|x| x.id == id).filter(|r| !super::dealcash::stands(played, r, &bbl)) {
             let jv = r.jvs.as_ref().and_then(|m| m.get(&bbl)).cloned();
             if let Some(jv) = &jv { note_realised(month, r, Some(jv), 0.0, 0.0, true); }
             if jv.is_some() { r.jvs.as_mut().unwrap().remove(&bbl); }

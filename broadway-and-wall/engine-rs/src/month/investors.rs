@@ -143,7 +143,24 @@ pub fn firm_network_cap(r: &Rival) -> f64 {
 pub fn firm_ff_left(r: &Rival) -> f64 {
     let mut used = 0.0;
     for (_, jv) in r.jvs.as_ref().map_or(&[][..], |j| &j.0[..]) { used += jv.src.as_ref().and_then(|x| x.get("ff")).map_or(0.0, |v| v.0); }
-    max(0.0, firm_network_cap(r) - used)
+    max(0.0, firm_network_cap(r) - used - in_funds(r))
+}
+/// What the network has in the firm's funds and has not had back: its part of what the firm has paid its investors since.
+fn in_funds(r: &Rival) -> f64 {
+    r.ffNet.as_ref().and_then(|n| n.fund).map_or(0.0, |(amt, part, then)| max(0.0, amt.0 - part.0 * max(0.0, r.distributed.map_or(0.0, |v| v.0) - then.0)))
+}
+/// THE PEOPLE WHO KNOW THE FOUNDERS PUT MONEY IN A FIRM'S NEXT FUND, as yours do in your first (fundraise.rs player_sources):
+/// they ask for no record, only that it is not a bad one. A competitor could ask only the investors its record opened, and a
+/// new firm's opens none, so every syndicator founded in play bought one building and never raised again.
+pub fn firm_fund_network(s: &GameState, r: &Rival) -> f64 {
+    if !room::played(s) || band_idx(room::rival_band(s, r)) < band_idx("Questioned") { return 0.0; }
+    firm_ff_left(r).floor()
+}
+/// `ff` of a raise of `equity` signed by the firm's network.
+pub fn commit_network(r: &mut Rival, ff: f64, equity: f64) {
+    if !(ff > 0.0) { return; }
+    let (cap, was) = (firm_network_cap(r), in_funds(r));
+    r.ffNet = Some(RivalFfNet { cap: JsNum(cap), fund: Some((JsNum(round(was + ff)), JsNum(round(1e4 * ff / max(1.0, equity)) / 1e4), JsNum(r.distributed.map_or(0.0, |v| v.0)))) });
 }
 
 /// propmarket.ts JvDeal: the sponsor's share, its own share before partners, the partners' equity, the pitch, the sources, short.
@@ -169,7 +186,7 @@ pub fn deal_partners(s: &mut GameState, i: usize, equity: f64, pitch: f64) -> Jv
 pub fn form_jv(s: &mut GameState, i: usize, bbl: &str, in_kind: f64, deal: &JvDeal) {
     let open = s.rivals[i].jvs.as_ref().and_then(|j| j.get(bbl)).cloned();
     if !(deal.lp > 0.0) || open.as_ref().is_some_and(|o| o.committed.is_none()) { return; }
-    if s.rivals[i].ffNet.is_none() { let c = firm_network_cap(&s.rivals[i]); s.rivals[i].ffNet = Some(RivalFfNet { cap: JsNum(c) }); }
+    if s.rivals[i].ffNet.is_none() { let c = firm_network_cap(&s.rivals[i]); s.rivals[i].ffNet = Some(RivalFfNet { cap: JsNum(c), fund: None }); }
     let src = commit_deal_partners(s, &deal.sources, deal.lp);
     let month = s.month;
     let r = &mut s.rivals[i];
@@ -186,5 +203,5 @@ pub fn form_jv(s: &mut GameState, i: usize, bbl: &str, in_kind: f64, deal: &JvDe
     }
     let mut sm = JsMap::new();
     for (k, v) in src { sm.set(k, JsNum(v)); }
-    jvs.set(bbl, RivalJvsEntry { lp: JsNum(0.0), gp: JsNum(max(0.0, round(in_kind))), m: month, mw: None, pitch: Some(JsNum(deal.pitch)), g: Some(JsNum(deal.g)), committed: Some(JsNum(deal.lp)), src: Some(sm) });
+    jvs.set(bbl, RivalJvsEntry { lp: JsNum(0.0), gp: JsNum(max(0.0, round(in_kind))), m: month, mw: None, pitch: Some(JsNum(deal.pitch)), g: Some(JsNum(deal.g)), committed: Some(JsNum(deal.lp)), src: Some(sm), paid: None });
 }

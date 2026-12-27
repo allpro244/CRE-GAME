@@ -6762,12 +6762,27 @@ pub struct RivalJvsEntry {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub g: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub committed: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub src: Option<JsMap<JsNum>>,
+    /// What the deal has paid its investors before its sale, and what it still owes (month/dealcash.rs). None: nothing yet.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub paid: Option<RivalJvPaid>,
+}
+
+/// A deal's account with its investors, as of its last settlement `m`: `owed` the capital and preferred return still due to
+/// both sides, `put` the capital it was struck on, `cf` what the investors were paid, by month.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct RivalJvPaid {
+    pub m: JsNum,
+    pub owed: JsNum,
+    pub put: JsNum,
+    pub cf: Vec<JsNum>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct RivalFfNet {
     pub cap: JsNum,
+    /// What of it is in the firm's funds: the money, the network's part of that raise, and what the firm had paid its investors by then.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fund: Option<(JsNum, JsNum, JsNum)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

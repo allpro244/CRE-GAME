@@ -142,6 +142,7 @@ pub mod maturities;
 pub mod payout;
 pub mod stress;
 pub mod deadfirm;
+pub mod dealcash;
 pub mod assetmgmt;
 pub mod streetread;
 pub mod claimjob;

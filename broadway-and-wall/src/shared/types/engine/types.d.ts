@@ -4249,6 +4249,8 @@ export interface Rival {
         g?: number;
         committed?: number;
         src?: Partial<Record<import("./investors").InvestorSource, number>>;
+        /** Its account with them before the sale (month/dealcash.rs): what is still owed both sides as of `m`, on capital `put`, and what they were paid, by month. */
+        paid?: { m: number; owed: number; put: number; cf: number[] };
     }>;
     /**
      * THE FIRM'S OWN NETWORK — the people who know its founders, what they
@@ -4257,6 +4259,8 @@ export interface Rival {
      */
     ffNet?: {
         cap: number;
+        /** What of it is in the firm's funds: the money, its part of that raise, and what the firm had paid out by then. */
+        fund?: [number, number, number];
     };
     /**
      * THE FIRM'S REALISED DEALS, the last thirty years of them (reputation.ts

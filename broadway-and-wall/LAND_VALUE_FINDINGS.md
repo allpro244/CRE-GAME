@@ -350,44 +350,53 @@ Tested first on main's own unforced sales, each one guessed from earlier sales o
 | Price a foot of what may be built, by district | 0.78 | 0.93 |
 | **The reading used now** | **0.63** | **0.65** |
 
-**Old buildings on rich sites.** They were appraised at their whole site, cleared. In Great City the same sheds sold again and again at about what they earn. An appraisal now takes what the building earns and the share of the step up to its site that buyers have paid lately (`site_share`): 0.5 to 1.0 on the six Great City maps after ten years, 0.8 to 1.1 in 20 small towns after 15. It is the weighted mean ratio assessors check values by (IAAO, Standard on Ratio Studies).
+**Old buildings on rich sites.** They were appraised at their whole site, cleared. In Great City the same sheds sold again and again at about what they earn. An appraisal now takes what the building earns and the share of the step up to its site that buyers have paid lately (`site_share`): 0.5 to 1.2 on the six Great City maps after ten years, 0.8 to 1.1 in 20 small towns after 15. It is the weighted mean ratio assessors check values by (IAAO, Standard on Ratio Studies).
 
-**A lot's own sale.** The day a lot sells, unless the owner was forced, its price goes half of the way to what it fetched, and the sale stays evidence for that lot while it ages (`own_sale`, `month/apprmonth.rs`). The game's own resales say so: over about 26,000 of them, 0.5 to 0.6 of the distance between a lot's price and its appraisal was still there when it sold again within two years, 0.3 in the third and fourth, next to none later, and none after a forced sale. Without it, a lot carried at $12.05M and sold for $1.64M stood at $8.1M in January.
+**Tried and taken out: a lot's own sale moving its price half way to what it fetched.** A cheap sale turned out to say nothing of the lot. Over some 28,000 resales within three years, lots first sold at a tenth to a fifth of their appraisal sold again at 1.1 to 1.7 times that same appraisal, whether the first owner was forced or not. They were bargains, and the appraisal was right.
 
 **Lenders.** On a lot of yours, or a competitor's lot whose loan falls due, a lender counts the appraisal or what somebody would pay, whichever is less: the second best offer in town, or the lot's own worth to a builder or as a car park (`lent_on`, `bidround.rs`). Banks lend at most 65% on raw land, not 70% and 75% (12 CFR 365, appendix A).
 
 **A loan request** goes when its building does (`withdraw_asks`, `privatecredit.rs`).
 
-`engine-rs/tests/land_sales_read.rs` holds all of it. Each test fails on main. There, two odd sales raise another lot's reading 41 times; here, 1.07.
+`engine-rs/tests/land_sales_read.rs` holds all four. Each fails on main. There, two odd sales raise another lot's reading 41 times; here, 1.07.
 
-**What it did**, nobody playing, three runs a map each side (as dealt, and with $1,000 and $2,000 more for one firm), on main with #2096. Main's own three runs mostly differ by a few per cent of each figure. Luck is how often chance alone would move the maps this much; six maps cannot show under 3%. One small fix came after these runs: a lot's own sale moves the town's land index too.
+**What it did**, nobody playing, three runs a map each side (as dealt, and with $1,000 and $2,000 more for one firm), on main with #2096. Main's own three runs mostly differ by a few per cent of each figure. Luck is how often chance alone would move the maps this much; six maps cannot show under 3%.
 
 | | Great City, 6 maps, 10 years: main | Now | Luck | 20 small towns, 15 years: main | Now | Luck |
 |---|---|---|---|---|---|---|
-| Land appraisals that move over 30% in a year | 24.9% | 15.1% | 3% | 19.4% | 16.9% | 1% |
-| ...that more than double or halve | 4.81% | 1.11% | 3% | 3.48% | 2.85% | 33% |
-| Biggest rise of one lot in a year | 14.8 times | 6.21 times | 6% | 4.88 times | 5.71 times | 30% |
-| Sales reading that doubles or halves in a year | 27.9% | 8.31% | 3% | 22.1% | 6.62% | 0% |
-| Sales reading over 3 times what the lot is carried at | 5.68% | 0.32% | 3% | 3.81% | 0.94% | 0% |
-| Lot appraisal against its price, average gap | 48.8% | 41.4% | 6% | 52.4% | 51.0% | 48% |
-| **Old building on a rich site**, appraisal over price | 1.41 | 1.34 | 28% | 1.17 | 1.13 | 41% |
-| ...appraised at over twice its price | 31.4% | 25.3% | 9% | 12.0% | 8.63% | 28% |
-| ...in a forced sale, over twice | 49.5% | 31.9% | 13% | 26.6% | 24.1% | 91% |
-| **Empty lots carried at, a foot** | $28.0 | $22.3 | 6% | $30.2 | $26.2 | 0% |
-| Lots sold, a foot | $24.5 | $19.5 | 6% | $38.0 | $32.0 | 3% |
-| Lots sold a year | 60.2 | 77.7 | 3% | 16.5 | 18.1 | 8% |
-| Loans on land, $M | 23.1 | 23.1 | 100% | 3.75 | 3.04 | 4% |
-| Of them late | 7.57% | 2.76% | 3% | 2.69% | 2.75% | 95% |
-| Buildings started a year | 37.5 | 42.6 | 13% | 7.71 | 8.00 | 10% |
-| Sale price of buildings, a foot | $266 | $266 | 81% | $264 | $258 | 33% |
-| Late loans, of all | 0.94% | 0.59% | 13% | 0.49% | 0.60% | 17% |
-| New firms a year | 7.43 | 7.58 | 28% | 3.61 | 3.64 | 70% |
-| Firms failed a year | 6.76 | 6.74 | 100% | 2.72 | 2.73 | 89% |
+| Land appraisals that move over 30% in a year | 24.9% | 14.9% | 3% | 19.4% | 14.9% | 0% |
+| ...that more than double or halve | 4.81% | 0.50% | 3% | 3.48% | 2.56% | 12% |
+| Biggest rise of one lot in a year | 14.8 times | 3.90 times | 3% | 4.88 times | 3.81 times | 2% |
+| Sales reading that doubles or halves in a year | 27.9% | 9.53% | 3% | 22.1% | 7.39% | 0% |
+| Sales reading over 3 times what the lot is carried at | 5.68% | 0.29% | 3% | 3.81% | 1.01% | 0% |
+| Lot appraisal against its price, average gap | 48.8% | 42.1% | 6% | 52.4% | 51.7% | 74% |
+| **Old building on a rich site**, appraisal over price | 1.41 | 1.21 | 6% | 1.17 | 1.13 | 42% |
+| ...appraised at over twice its price | 31.4% | 23.0% | 6% | 12.0% | 9.73% | 67% |
+| ...in a forced sale, over twice | 49.5% | 40.1% | 41% | 26.6% | 22.7% | 78% |
+| **Empty lots carried at, a foot** | $28.0 | $21.8 | 6% | $30.2 | $26.1 | 0% |
+| Lots sold, a foot | $24.5 | $20.3 | 3% | $38.0 | $33.5 | 6% |
+| Lots sold a year | 60.2 | 86.0 | 6% | 16.5 | 17.2 | 41% |
+| Loans on land, $M | 23.1 | 22.4 | 91% | 3.75 | 2.83 | 0% |
+| Of them late | 7.57% | 2.54% | 3% | 2.69% | 2.80% | 91% |
+| Buildings started a year | 37.5 | 40.7 | 53% | 7.71 | 7.90 | 41% |
+| Sale price of buildings, a foot | $266 | $265 | 72% | $264 | $261 | 43% |
+| Late loans, of all | 0.94% | 0.73% | 16% | 0.49% | 0.49% | 99% |
+| New firms a year | 7.43 | 7.49 | 100% | 3.61 | 3.59 | 88% |
+| Firms failed a year | 6.76 | 6.74 | 94% | 2.72 | 2.76 | 70% |
 
+**Playing it: the lots strategy** (`STRATS=lots`, $10M, six Great City maps, 12 years; both sides just before #2094). It buys the dearest empty lots it can and resells them.
+
+| | Main | Now |
+|---|---|---|
+| Lots held whose January appraisal more than doubled on the last | 29 of 2,333 | 5 of 3,018 |
+| The biggest such rise | 207 times | 3.3 times |
+| Januaries that raised net worth by half or more | 6 of 72 | 2 of 72 |
+| Net worth after 12 years, middle of the maps | $32.8M | $23.2M |
+
+Neither of the two that are left is an appraisal leaping. In one, lots bought far under their opening price in month 3 are counted at it (see below). In the other a seller asked $64,000 for a lot appraised at $18.8M.
 
 **What is still wrong**
-- In small towns the biggest rises of a single lot are no smaller (5.7 times against 4.9, luck 30%), and doublings hardly fewer. A lot sold at an odd price now moves with its own sale.
-- One old building in four on a rich Great City site still sells, unforced, for under half its appraisal (31% on main). Buyers pay 73% of the step up on a site worth $1M and 20% on one worth $10M, because few firms have that much. Reading the share by the size of the site was tried, and it guessed prices hardly better.
-- A lot sells 41% to 51% away from its appraisal on average, either way (49% and 52% on main).
-- Empty lots are carried at 13% to 20% less than on main, because the leaps mostly went up. Opening prices are the same to the byte on all 26 maps. In the first month played, before the own-sale rule, land in three small towns was worth 0% to 1.4% more than on main.
-- An opening price can still be far over what a lot fetches, and opening prices are on hold: seed 5150 sold a lot for $1.64M in month 3 that opened at about $12M.
+- 23% of old buildings on rich Great City sites still sell, unforced, for under half their appraisal (31% on main). Buyers pay 73% of the step up on a site worth $1M and 20% on one worth $10M, because few firms have that much. Reading the share by the size of the site was tried, and it guessed prices hardly better.
+- A lot sells 42% to 52% away from its appraisal on average, either way (49% and 52% on main).
+- Empty lots are carried at 14% to 22% less than on main, because the leaps mostly went up. Opening prices are the same to the byte on all 26 maps. In the first month played, land in three small towns was worth 0% to 1.4% more than on main.
+- **Buying cheap can still double your net worth in the first January.** Opening prices are on hold, and some lots open at many times what they are worth. On seed 5150 a lot that opened at $12M was asked at $1.2M in month 3, counted at $8.1M in January and sold for $1.2M in month 85. Starting all lots at the new reading in the first month would cure it, and would cut that town's empty land by two thirds in a month, so it was not done.

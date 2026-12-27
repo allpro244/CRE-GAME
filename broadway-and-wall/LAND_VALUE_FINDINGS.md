@@ -347,7 +347,7 @@ The question: falling under 75% let took a cut in the appraisal all at once, ove
 | t2 131 | 0 to 6,070 | 19% | -6% | 17% | Yes |
 | t7 119 | 0 to 4,707 | 13% | 11% | 6% | Yes |
 | t16 268 | 0 to 1,923 | 1% | 34% | -2% | Yes |
-| t11 300 | 2,698 to 7,238 | 2% | 22% | 43% | No, most of it already let or not missing |
+| t11 300 | 2,698 to 7,238 | 2% | 22% | 43% | No, part of it was let all along |
 | t16 52 | 2,226 to 10,133 | 2% | 44% | 6% | No |
 | t3 287 | 19,808 to 24,387 | 2% | 21% | 7% | No |
 | t20 285 | 46,171 to 47,593 | 0% | 7% | 15% | No: 15% of an office over 1,422 sq ft |
@@ -377,7 +377,44 @@ So the step is in the bids, and it is core funds leaving. They buy nothing under
 
 **The cure** (`value::unlet_cut`). A building gives up that share of the cut which is left to fill, by the rent lost and the commission: space that takes longer to let counts for more. Nothing at the usual vacancy, all of it empty, and no step. It goes from the first month played. Openings are the same to the byte on 26 maps. By the second month all buildings together are worth 0.11% more in 20 small towns and 0.04% more on 3 Great City maps; 1 building of 9,384 and 6 of 12,975 moved over 30%.
 
-RESULTS
+**Leaps, and the price against the appraisal a month before.** Main at `28c050b4e`, three runs a town on each side, all firms' cash moved by $1,000 and $2,000 for the second and third:
+
+| Moves of 30% or more in a month | 20 small towns, 25 years | 6 Great City maps, 10 years |
+|---|---|---|
+| All, three runs added up | 18,382 to 13,805 | 6,393 to 5,679 |
+| Main's three runs | 6,153, 6,484, 5,745 | 2,110, 2,318, 1,965 |
+| With the cure | 4,511, 4,727, 4,567 | 1,883, 1,891, 1,905 |
+| Of them, the cut | 7,140 to 3,317 | 1,288 to 840 |
+
+| Price over appraisal, middle sale, not forced | Small towns | Great City |
+|---|---|---|
+| Full | 1.00 to 1.00 | 1.00 to 1.00 |
+| 75% to 97% let | 0.99 to 1.00 | 0.99 to 1.00 |
+| Part empty, under 75% let | 1.02 to 0.97 | 0.99 to 0.97 |
+| Empty | 1.00 to 1.00 | 0.99 to 0.99 |
+
+**Everything else moves by no more than luck** (the same runs):
+
+| | Small towns | Luck | Great City | Luck |
+|---|---|---|---|---|
+| Sale price of buildings, a foot | $272 to $271 | 70% | $449 to $448 | 78% |
+| Buildings sold a year | 30.4 to 30.0 | 34% | 465 to 467 | 63% |
+| Forced, share of sales | 7.3% to 7.5% | 39% | 1.6% to 1.9% | 38% |
+| Forced listings a year | 3.7 to 3.8 | 31% | 15.2 to 17.3 | 9% |
+| Listings owners chose, a year | 29.3 to 29.1 | 62% | 477 to 476 | 88% |
+| Loans late | 0.17% to 0.19% | 42% | 0.49% to 0.51% | 81% |
+| New loans a year | 48.5 to 47.6 | 11% | 374 to 374 | 100% |
+| Buildings started a year | 6.4 to 6.4 | 55% | 43.4 to 42.2 | 31% |
+| Office rent, a foot | $52.8 to $52.4 | 21% | $80.3 to $80.2 | 66% |
+| Industrial yield | 7.91% to 7.85% | 1% | 6.60% to 6.55% | 53% |
+
+The industrial yield is the one low figure of some 90 looked at in small towns, and the run below has it going the other way.
+
+**Again on main with #2094 and #2098** (`390fd27`, one run a town): 5,926 to 4,780 leaps in small towns and 1,874 to 1,802 in Great City. Sale price a foot $271 to $279 (8% luck) and $451 to $456 (34%).
+
+**Still wrong**
+- A building part empty and under 75% let is appraised about 3% over what it sells for, where it was 2% under in small towns. Its buyers still lose core funds all at once at 75%. Letting a core fund hold a quarter of its money in such buildings, as the rule it comes from does, would close it. That changes who buys what, so it was not done here.
+- Most leaps that are left come with a lease: the wait for a tenant, and what a building's own lease says of its market rent.
 
 ## Land that leaps, and sheds nobody would pay for (2026-12-26)
 

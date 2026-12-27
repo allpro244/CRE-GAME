@@ -1130,6 +1130,8 @@ export interface Holding {
      * Cleared when the job starts. See DevelopSection / setDevDraft.
      */
     devDraft?: DevDraft;
+    /** The month the city answers the plans filed for this lot: ground can break from then on. */
+    plansM?: number;
     program?: {
         id: string;
         untilM: number;

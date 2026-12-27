@@ -48,7 +48,7 @@ for (const seed of [1, 2, 3, 7, 11, 19, 29, 41, 53, 59, 67, 71, 83, 97]) {
       },
     },
   };
-  const started = E.startDevelopment(g, parcels, lot, use, fl, 0.65, "gmp");
+  const started = E.startApproved(g, parcels, lot, use, fl, 0.65, "gmp");
   if (started.err) continue;
   g = started.s;
   const signed = [];

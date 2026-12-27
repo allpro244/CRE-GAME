@@ -131,7 +131,7 @@ for (const n of [3, 4, 5]) {
       const cr = E.resolveRec(parcels, g, c);
       if (cr.lotArea !== 0) fail(n, mode, "child keeps dirt", c, cr.lotArea);
       // building on a folded deed is refused with a reason, not silently allowed
-      const rc = E.startDevelopment(g, parcels, c, "multifamily", 3, 0.6);
+      const rc = E.startApproved(g, parcels, c, "multifamily", 3, 0.6);
       if (!rc.err) fail(n, mode, "child accepted a building", c);
     }
 
@@ -144,7 +144,7 @@ for (const n of [3, 4, 5]) {
     // gsf / site area, not gsf / one lot
     if (Math.abs(best.plan.far - best.plan.sf / sumArea) > 0.11) fail(n, mode, "far on the wrong area", best.plan.far, best.plan.sf / sumArea);
 
-    const st = E.startDevelopment(g, parcels, root, best.use, best.floors, 0.6);
+    const st = E.startApproved(g, parcels, root, best.use, best.floors, 0.6);
     if (st.err) { fail(n, mode, "groundbreak", st.err); continue; }
     g = st.s;
     const dev = g.developments[root];

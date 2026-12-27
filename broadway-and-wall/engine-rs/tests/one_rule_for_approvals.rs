@@ -49,6 +49,48 @@ fn you_wait_for_the_city() {
     panic!("no lot to build on");
 }
 
+/// Plans go in while the old building stands and earns, as a competitor's do, and the city's answer is said.
+#[cfg_attr(test, test)]
+fn plans_go_in_with_a_building_standing() {
+    town();
+    let b = look(|s| s.holdings.0.iter().map(|(b, _)| b.clone()).find(|b| s.developments.get(b).is_none() && engine_rs::month::lots::with_parcels(|p| p.get(b).is_some_and(|r| r.bldgArea.0 > 0.0)))).expect("a building of yours");
+    act("filePlans", json!([b])).unwrap();
+    let (at, now) = look(|s| (s.holdings.get(&b).unwrap().plansM.unwrap().0, s.month.0));
+    assert_eq!(at, now + 19.0);
+    assert!(act("filePlans", json!([b])).is_err(), "filed twice");
+    look(|s| s.holdings.get_mut(&b).unwrap().plansM = Some(JsNum(now + 1.0)));
+    play();
+    assert!(look(|s| s.news.iter().any(|n| n.text.starts_with("Plans approved"))), "nobody said the city had answered");
+}
+fn play() {
+    let run: Value = serde_json::from_str(&engine_rs::month_run_held(r#"{"prologue":true}"#, 0)).unwrap();
+    assert!(run["at"].is_null());
+}
+
+/// A tenant that signs for a building waits for the city's answer and a year more: it walked after a year, seven months
+/// before ground could break.
+#[cfg_attr(test, test)]
+fn a_signed_tenant_waits_for_the_city() {
+    town();
+    let bare: Vec<String> = look(|s| engine_rs::month::lots::with_parcels(|p| p.0.iter().filter(|(b, r)| !(r.bldgArea.0 > 0.0) && s.holdings.get(b).is_none()).map(|(b, _)| b.clone()).collect()));
+    let mut offered = 0;
+    for b in bare {
+        if act("executePurchase", json!([b, 100_000.0, "cash", true, 1])).is_err() { continue; }
+        for u in ["industrial", "retail", "office"] { if act("proposeBuildToSuit", json!([b, u, 1, 0.6, 15])).is_ok() { offered += 1; break; } }
+        if offered >= 12 { break; }
+    }
+    assert!(offered > 0, "no site to offer");
+    for _ in 0..90 {
+        look(|s| for (_, h) in s.holdings.0.iter_mut() { if let Some(o) = h.btsOffer.as_mut() { o.lookAcc = Some(JsNum(0.9999)); } });
+        play();
+        if let Some((signed, by)) = look(|s| s.btsProspects.as_ref().and_then(|m| m.0.first().map(|(_, x)| (x.signedM.0, x.startByM.unwrap().0)))) {
+            assert_eq!(by, signed + 31.0);
+            return;
+        }
+    }
+    panic!("no tenant signed");
+}
+
 /// A competitor's building on a lot it already owns had its plans before the city too.
 #[cfg_attr(test, test)]
 fn a_competitor_waits_on_its_own_lot() {

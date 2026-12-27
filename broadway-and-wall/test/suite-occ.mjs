@@ -91,7 +91,7 @@ const fail = (msg) => { console.error("FAIL", msg); failed++; };
         },
       },
     };
-    const started = E.startDevelopment(g, parcels, lot, "office", 6, 0.65, "gmp");
+    const started = E.startApproved(g, parcels, lot, "office", 6, 0.65, "gmp");
     if (started.err) fail(`startDevelopment: ${started.err}`);
     else {
       g = started.s;

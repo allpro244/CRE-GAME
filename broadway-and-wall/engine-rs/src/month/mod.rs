@@ -1012,7 +1012,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         "markMonth" => return lots::with_parcels(|p| ret(&monthclose::mark_month(s, p))),
         "stampPnlMonth" => lots::with_parcels(|p| monthclose::stamp_pnl_month(s, p)),
         "quietDeskAndCentury" => monthclose::quiet_desk_and_century(s),
-        "closeDeedsMonth" => monthclose::close_deeds_month(s),
+        "closeDeedsMonth" => { monthclose::close_deeds_month(s); privatecredit::withdraw_asks(s); }
         // the month's last step: the state is as the player will see it, so the credit page's quarter is struck here
         "recordDryPowder" => lots::with_parcels(|p| { monthclose::record_dry_powder(s, p); bestloan::record_quarter(s, p) }),
         // its net worth is the month's mark (markMonth); nothing between the two moves it

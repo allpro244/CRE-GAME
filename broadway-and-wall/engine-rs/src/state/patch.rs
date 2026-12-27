@@ -94,7 +94,7 @@ fields! { GameState;
     creditRec, creditBook, exchangeBuys, taxLossCarry, depositInterestYr, promoteIncomeYr, autoCaps, autoLeaseNew,
     noUnsolicited, noAutoCure, autoLeaseLog, brokersOff, brokerRel, beliefs, credK, booksMonthly, balanceHistory, pnl,
     prevGav, deedCf, propertyLog, builtRecords, comps, capTape, apprCheck, apprLag, landTape, compsTotal, compsVolume,
-    salesTape, salesTapeFrom, why, watch, alerts, nextAlertId, swanLog, bankFails, tenantMoves, yearMarks, nwMark, nwMonths, nwYears,
+    salesTape, salesTapeFrom, why, watch, alerts, nextAlertId, swanLog, bankFails, tenantMoves, yearMarks, nwMark, nwMonths, nwYears, standing, standingLog,
     underwaterMs, locOverMs,
     ;
     nullable:

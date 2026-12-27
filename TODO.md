@@ -535,3 +535,8 @@ Every test in `test/` runs on GitHub, the slow ones in the nightly (`test/suites
 - A roof becomes solid 0.1 to 1 s after the player comes within 18 m of it (a worker reads its shape); landing on one at full swing can be sooner.
 - Not judged on a real PC yet: the web view's cursor capture, a controller, how it feels, and the frame rate in the street
   at the highest graphics. The player's own code took 0.19 ms a frame here.
+
+## The career on the page (2026-12-27, FINDINGS_CAREER.md)
+- [x] Why net worth moved, the year's end, the Record as a career, standing orders for renewals, parts and cash.
+- [ ] A package offer that cannot close comes back each time it is accepted: Great City, month 137, five buildings at $18.86M, 49 times. Not traced.
+- [ ] The split of net worth on buildings shared with a fund, a partner or investors adds up but was not checked against another figure.

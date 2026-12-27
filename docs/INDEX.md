@@ -22,6 +22,7 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - Takeovers, waiting for a crash, funds, debt, bargaining and care: why each did not pay, what was cured and what is right (2026-12-27): `broadway-and-wall/FINDINGS_CHOICES.md`.
 - Which strategies pay over 20 years and why, does skill pay, exploits with steps (2026-12-26): `broadway-and-wall/FINDINGS_STRATEGIES.md`; its scripts are `tools/strategy-replays.mjs` and `tools/strategy-table.mjs`.
 - Why offices were never built, each use's sum part by part beside real figures, the two faults cured and what they do in a recession (2026-12-27): `broadway-and-wall/FINDINGS_OFFICES.md`; its scripts are `tools/use-sums.mjs`, `use-sums.rs` and `let-clock.rs`.
+- Why building pays you and not a competitor, a project's profit part by part, and what the cures do (2026-12-26, #2091): `broadway-and-wall/FINDINGS_BUILDERS.md`.
 - Do renovations pay, what each part of the sum comes to against real figures, and why appraisals hide the gain (2026-12-26): `broadway-and-wall/FINDINGS_RENOVATIONS.md`; its script is `tools/renovation-looks.mjs`.
 - Whether an owner sells when asked, private owners and competitors: what they said before, real figures, the rule now (`engine-rs/src/month/stance.rs`) and what it changed (2026-12-23): `broadway-and-wall/OWNER_SALES_FINDINGS.md`.
 - What it costs to build: how the cost is worked out, cost by height and over time against real indexes, contractors, exploits, ranked fixes and which are built (2026-12-22): `broadway-and-wall/CONSTRUCTION_COST_FINDINGS.md`.

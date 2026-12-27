@@ -82,7 +82,7 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
             outcome: Some(if reuse { format!("{rname} is converting it to {use_noun}") } else { format!("{rname} cleared it for {use_noun}") }) };
         super::firmops::record_property_event(s, bbl, ev);
     }
-    let deal = match deal { Some(d) => d, None => { let pitch = super::claimjob::deal_pitch(plan); super::investors::deal_partners(s, ri, plan.equity, pitch) } };
+    let deal = match deal { Some(d) => d, None => { let pitch = super::claimjob::deal_pitch(plan); super::investors::deal_partners(s, ri, super::claimjob::cheque_of(s, plan), pitch) } };
     // (the lot goes into the partnership as the firm's own: what it owes on it is the firm's to pay, not its partners')
     if plan.commitment > 0.0 { super::cityjobs::retire_lot_loan(s, ri, bbl, 0.0, "", false); }
     super::investors::form_jv(s, ri, bbl, plan.land_basis, &deal);
@@ -92,6 +92,7 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
         r.cash = JsNum(r.cash.0 - day_one);
         super::firmops::tag_rival_deed(month, r, "dev", day_one, Some(bbl));
     }
+    super::cityjobs::pay_points(s, ri, bbl, super::claimjob::points_of(s, plan));
     let mut job = serde_json::json!({
         "bbl": bbl, "use": use_, "sf": sf, "floors": floors, "startM": month, "deliverM": deliver_m, "mix": plan.mix,
         "firmId": rid, "cost": cost, "spent": day_one, "contingency": round(plan.contingency),
@@ -108,6 +109,7 @@ pub fn break_ground(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, bbl: 
     // (seed 12007 m155, TS_RETIRE_PLAN.md)
     job.mix = Some(plan.mix.clone());
     job.net = Some(JsNum(plan.net));
+    if super::room::played(s) { job.letting = Some(JsNum(round(plan.lease_up))); }
     job.shell = shell;
     s.cityJobs.as_mut().unwrap().push(job);
     let ji = s.cityJobs.as_ref().unwrap().len() - 1;

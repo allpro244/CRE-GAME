@@ -316,6 +316,13 @@ fn record_rival_split(s: &mut GameState, i: usize, added: &mut Vec<String>) {
     s.cutOrder.get_or_insert_with(Vec::new).push(format!("s:{}", ns(id)));
     materialize_splits(s, added);
     let pieces: Vec<String> = sp(s, i).pieces.iter().map(|p| p.bbl.clone()).collect();
+    if super::room::played(s) {
+        let areas: Vec<(String, f64)> = sp(s, i).pieces.iter().map(|p| (p.bbl.clone(), max(0.0, p.a.0))).collect();
+        let all = max(1.0, areas.iter().fold(0.0, |a, x| a + x.1));
+        let r = &mut s.rivals[ri];
+        let cost = super::seller::drop_cost(r, &parent, true);
+        for (b, a) in &areas { super::seller::add_cost(r, b, cost * a / all, true); }
+    }
     for b in &pieces { if *b != parent && !s.rivals[ri].bbls.contains(b) { s.rivals[ri].bbls.push(b.clone()); } }
     let (n, name, cost) = (pieces.len(), s.rivals[ri].name.clone(), sp(s, i).cost.0);
     planning_event(s, &parent, cost, format!("Split into {n} lots by {name}"));

@@ -293,7 +293,7 @@ fn rescue_one(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, mk: &cra
         r.cash = JsNum(r.cash.0 - price);
         super::firmops::tag_rival_deed(month, r, "bought", price, Some(&j.bbl));
         super::cityjobs::note_deployed(r, price);
-        r.basis = Some(JsNum(round(r.basis.map_or(0.0, |v| v.0) + price)));
+        super::seller::add_cost(r, &j.bbl, price, month > 0.0);
         let town = super::maturities::Town::new(s, p);
         super::transfer::transfer_deed(s, &town, &j.bbl, t, price, true, Some(&rec_j), memo);
     }

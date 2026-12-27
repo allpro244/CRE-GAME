@@ -99,7 +99,8 @@ fn a_competitor_waits_on_its_own_lot() {
     town();
     let mut began = 0;
     for _ in 0..48 {
-        let (jobs, plans): (HashSet<String>, HashSet<String>) = look(|s| (s.cityJobs.iter().flatten().map(|j| j.bbl.clone()).collect(), s.cityPlans.iter().flatten().map(|p| p.bbl.clone()).collect()));
+        let (jobs, plans): (HashSet<String>, HashSet<String>) = look(|s| (s.cityJobs.iter().flatten().map(|j| j.bbl.clone()).collect(),
+            s.cityPlans.iter().flatten().map(|p| p.bbl.clone()).chain(s.rivals.iter().flat_map(|r| r.approved.iter().flat_map(|a| &a.0).map(|(b, _)| b.clone()))).collect()));
         let run: Value = serde_json::from_str(&engine_rs::month_run_held(r#"{"prologue":true}"#, 0)).unwrap();
         assert!(run["at"].is_null());
         for (b, reuse) in look(|s| s.cityJobs.iter().flatten().map(|j| (j.bbl.clone(), j.shell.is_some())).collect::<Vec<_>>()) {
@@ -120,6 +121,7 @@ fn an_answer_stands_for_a_competitor_too() {
     let (mut kept, mut late) = (HashSet::new(), 0);
     for _ in 0..72 {
         let before: HashSet<(String, String)> = look(|s| s.rivals.iter().flat_map(|r| r.approved.iter().flat_map(|a| &a.0).map(|(b, _)| (r.id.clone(), b.clone()))).collect());
+        let jobs: HashSet<String> = look(|s| s.cityJobs.iter().flatten().map(|j| j.bbl.clone()).collect());
         play();
         look(|s| {
             for r in &s.rivals { for (b, _) in r.approved.iter().flat_map(|a| &a.0) {
@@ -127,7 +129,7 @@ fn an_answer_stands_for_a_competitor_too() {
                 assert!(!s.cityPlans.iter().flatten().any(|p| p.bbl == *b), "{b}: asked the city twice");
                 kept.insert(b.clone());
             } }
-            late += s.cityJobs.iter().flatten().filter(|j| j.startM.0 == s.month.0 - 1.0 && before.iter().any(|(f, b)| *b == j.bbl && Some(f) == j.firmId.as_ref())).count();
+            late += s.cityJobs.iter().flatten().filter(|j| !jobs.contains(&j.bbl) && before.iter().any(|(f, b)| *b == j.bbl && Some(f) == j.firmId.as_ref())).count();
         });
     }
     println!("{} lots kept their answer, {late} built on later", kept.len());

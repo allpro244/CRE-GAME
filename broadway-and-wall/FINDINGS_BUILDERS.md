@@ -8,8 +8,8 @@ Whole projects followed from the lot to the sale, or to a year after opening if 
 2. **No new firm rises.** 0.07 new firms a town are in the top five at year 50, from 0.05 (all luck).
 3. **Builders founded in play still shrink**: 1.8% a year on average, from 5.4%. The middle one still loses 6.1% a year, from 7.6%. Its office takes 7% of its worth a year, and in half its years it has neither a job nor a plan.
 4. **Builders dealt at the start still lose 1.9% a year**, from 4.5% (luck 5%). All other firms make 2.8%.
-5. **Approvals take 19 months on a site signed for, and none on a lot already owned**, yours or a competitor's. A second draft cures it, below.
-6. **You pay an investor's tax on buildings put up to sell**, and may swap it away. By law that is ordinary income (26 USC 1221(a)(1)) and can't be swapped (26 USC 1031(a)(2)). Also in the second draft.
+5. **Approvals take 19 months on a site signed for, and none on a lot already owned**, yours or a competitor's. Cured since, below.
+6. **You pay an investor's tax on buildings put up to sell**, and may swap it away. By law that is ordinary income (26 USC 1221(a)(1)) and can't be swapped (26 USC 1031(a)(2)). Cured since too.
 7. Smaller gaps, not cured:
    - The tax break on new buildings goes only to you. Competitors plan on it and never get it.
    - Competitors pay for no rate cap where you must buy one.
@@ -137,7 +137,7 @@ Main `8f372ee`, after five more changes (land, warehouses, part empty buildings,
 
 ## The second draft: approvals and tax the same for everybody
 
-On hold in #2093, branch `claude/builders-approvals`, on top of #2091. Your plans go to the city first and ground breaks 19 months later, a competitor waits the same on its own lots, and a building you sell within a year of opening is taxed as income and can't be swapped. Same 10 small towns, 20 years, three runs, you playing.
+In the game since 27 December 2026. Your plans go to the city first and ground breaks 19 months later, a competitor waits the same on its own lots, and a building you sell within a year of opening is taxed as income and can't be swapped. Same 10 small towns, 20 years, three runs, you playing.
 
 | | #2091 | Second draft | Luck |
 |---|---|---|---|
@@ -152,8 +152,43 @@ On hold in #2093, branch `claude/builders-approvals`, on top of #2091. Your plan
 | Buildings sold a year | 34.1 | 29.6 | 0% |
 
 - It makes building safer and rarer. A third fewer flats get started, the opposite of what was asked for.
-- Not done in it: the Build desk does not show the wait before you ask, and one older test (`small_fixes.rs`, a groundbreaking) breaks ground at once and must learn to wait.
+- **Added before it went in** (`engine-rs/tests/one_rule_for_approvals.rs`):
+  - The Build desk says "File plans", then when the city answers, then "Break ground". Plans can go in while the old building stands and earns, as a competitor's do.
+  - A competitor files for its own lot only if building pays with the 19 months still to come, as for a site it signs for. It judged the lot as if ground broke that day.
+  - **The city's answer stands while a competitor holds the lot, as yours does.** A job it could not pay for in the very month of the answer was thrown away, and it asked again and waited 19 months more: 151 of 425 plans on one Great City map in ten years. Curing it took starts there from 250 to 304 in ten years.
+  - A tenant that signs for your building waits for the city and a year more. It gave you 12 months, and the city takes 19.
+  - A raise left open in an older save starts its job as promised.
+- **Not cured:** one filing covers the lot whatever you then build, for you and for a competitor's later job. In life another use would go in again. A town opens with no plans filed for lots firms already own, so fewer buildings start in its first two or three years.
 - Nobody played a holder in these runs, only a builder, and Great City was one run of three maps.
+
+## With the other changes approved the same day
+
+#2087 (brokers name a price), #2056 (the opening survey), #2106 (partners are paid), #2091 and this, against main at `8f372ee`. Three runs a town each side with $1,000 more in every firm's account from run to run. "Itself" is the range of main's three runs.
+
+| | 20 small towns, 25 years: main | Itself | All five | Luck | 6 Great City maps, 10 years: main | Itself | All five | Luck |
+|---|---|---|---|---|---|---|---|---|
+| Sale price a foot | $267 | 266 to 269 | $283 | 0% | $445 | 439 to 449 | $486 | 9% |
+| Sale price, share of appraisal | 101% | 101 to 101 | 101% | 35% | 102% | 102 to 103 | 102% | 78% |
+| Land price a foot | $63.6 | 61.4 to 67.5 | $64.0 | 92% | $286 | 261 to 311 | $283 | 94% |
+| Rent, offices | $52.0 | 51.7 to 52.3 | $55.1 | 12% | $84.2 | 84.2 to 84.3 | $84.0 | 84% |
+| Rent, apartments | $42.9 | 42.9 to 43.0 | $43.7 | 2% | $49.5 | 49.3 to 49.7 | $50.5 | 6% |
+| Buildings for sale in a month | 16.9 | 16.6 to 17.4 | 14.2 | 0% | 361 | 359 to 362 | 270 | 3% |
+| Months with two or fewer from willing sellers (one run) | 5.3% | | 4.2% | | 0% | | 0% | |
+| Buildings sold a year | 5.8% | 5.8 to 5.9 | 5.4% | 0% | 10.4% | 10.3 to 10.5 | 8.7% | 6% |
+| Buildings started a year | 7.2 | 6.9 to 7.5 | 6.4 | 1% | 51.6 | 49.8 to 52.6 | 37.7 | 3% |
+| Apartments started, sq ft a year | 53,000 | 50,100 to 55,600 | 43,200 | 1% | 1.37M | 1.29M to 1.45M | 0.89M | 3% |
+| Offices | 3,700 | 3,100 to 4,300 | 4,100 | 67% | 172,000 | 168,000 to 177,000 | 231,000 | 22% |
+| Warehouses | 24,700 | 23,600 to 25,400 | 28,600 | 8% | 398,000 | 389,000 to 406,000 | 307,000 | 6% |
+| Shops | 12,200 | 11,700 to 13,100 | 12,500 | 79% | 99,900 | 96,700 to 106,000 | 65,200 | 3% |
+| Late loans | 0.34% | 0.32 to 0.36 | 0.35% | 93% | 0.31% | 0.30 to 0.32 | 0.27% | 50% |
+| Firms that fail a year | 2.74 | 2.68 to 2.77 | 2.71 | 62% | 9.2 | 9.0 to 9.4 | 9.7 | 3% |
+| New firms a year | 3.17 | 3.13 to 3.22 | 3.17 | 99% | 7.0 | 6.8 to 7.2 | 7.7 | 6% |
+| Largest firm's share of firms' space | 22.2% | 21.7 to 22.6 | 25.5% | 0% | 4.6% | 4.5 to 4.6 | 5.6% | 3% |
+| Firms' cash | $283M | 279 to 288 | $308M | 5% | $6.4B | 6.3 to 6.6 | $8.8B | 3% |
+
+You, 10 small towns, 20 years from $2.5M, one run each (`tools/strategy-replays.mjs`): buying and holding ends at $7.2M on average from $6.7M (luck 45%); building only at $7.5M from $6.9M (luck 69%), though the middle town falls from $6.6M to $5.3M.
+
+#2092 was approved the same day and left out: `FINDINGS_GREAT_CITY_SALES.md` on `claude/merge-where-the-money-goes` (#2123).
 
 ## How to repeat it
 

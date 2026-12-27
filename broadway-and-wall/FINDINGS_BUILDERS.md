@@ -4,7 +4,7 @@ Whole projects followed from the lot to the sale, or to a year after opening if 
 
 ## Still wrong, worst first
 
-1. **The cures can make your game harder.** A player who only builds ended 20 years at $10.5M, from $14.4M, when first measured (10 small towns, three runs each, luck 3%). Played again on a later main it was $12.1M, from $13.5M, which luck could explain (38%). None of your rules changed: competitors stop losing money, start 8% to 9% more projects, and take lots and buyers.
+1. **The cures can make your game harder.** A player who only builds ended 20 years at $10.5M, from $14.4M, when first measured (10 small towns, three runs each, luck 3%). Played again on two later mains it was $12.1M, from $13.5M, and $11.7M, from $12.7M, which luck could explain (38% and 43%). None of your rules changed: competitors stop losing money, start 8% to 9% more projects, and take lots and buyers.
 2. **No new firm rises.** 0.07 new firms a town are in the top five at year 50, from 0.05 (all luck).
 3. **Builders founded in play still shrink**: 1.8% a year on average, from 5.4%. The middle one still loses 6.1% a year, from 7.6%. Its office takes 7% of its worth a year, and in half its years it has neither a job nor a plan.
 4. **Builders dealt at the start still lose 1.9% a year**, from 4.5% (luck 5%). All other firms make 2.8%.
@@ -118,6 +118,22 @@ Main `9883389`, after #2085, #2090, #2096 and #2100. The other tables here are f
 | Firms that fail a year | 0.19 | 0.13 | 3% |
 
 The direction holds. Several gains are smaller or no longer clear of luck, and builders founded in play still shrink fast.
+
+## Played a third time, just before the merge
+
+Main `8f372ee`, after five more changes (land, warehouses, part empty buildings, takeovers, offices). Nobody playing, except in the first two rows, which are 10 small towns with you as a builder.
+
+| | Small towns, 20 years | Luck | Great City, 6 maps, 10 years | Luck |
+|---|---|---|---|---|
+| You at the end, building only | $12.7M to $11.7M | 43% | not played | |
+| A builder keeps, a project on its own lot | $101K to $191K | | not played | |
+| Starts a year, all | 7.1 to 7.7 | 2% | 51.3 to 54.4 | 6% |
+| Offices started a year, sq ft | 13,500 to 24,700 | 1% | 276,000 to 304,000 | 41% |
+| Late loans | 0.38% to 0.30% | 37% | 0.34% to 0.28% | 19% |
+| Building prices, $ a sq ft | 263 to 261 | 63% | 446 to 453 | 3% |
+| Rents, the largest move of the four uses | offices +2.0% | 11% | warehouses -0.8% | 9% |
+
+12 small towns and 6 maps, three runs each. **Land did not move, though its average says so.** Empty Great City lots are appraised 17% higher on average (6% luck), because different lots are left empty. The very same lots, empty after ten years on both sides, are 0.5% apart at the middle (91% luck, 6 maps, one run).
 
 ## The second draft: approvals and tax the same for everybody
 

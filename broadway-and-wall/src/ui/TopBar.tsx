@@ -18,7 +18,8 @@ import { isIronman } from "@/shared/setup";
 import OpenItems from "./docket/OpenItems";
 import { DESKS, tabCounts, tabLabel, deskOf, deskCount, deskLanding } from "./desks";
 import DeltaChip from "@/ui/vitals/DeltaChip";
-import Waterfall, { usablePrev } from "@/ui/vitals/Waterfall";
+import { usablePrev } from "@/ui/vitals/Waterfall";
+import { NetWorthCard } from "@/ui/why/NetWorthWhy";
 import ClockProgress, { useClockRunning } from "@/ui/ClockProgress";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
@@ -261,7 +262,8 @@ export default function TopBar() {
     // twelve months back off the tape. All of it lives in this one memo so an
     // advance still costs exactly one walk of each book.
     const nh = deferredGame.nwHistory ?? [];
-    const dNw = nh.length >= 2 ? nh[nh.length - 1] - nh[nh.length - 2] : null;
+    // (to now, as the card it opens has it: a deal made since the close counts)
+    const dNw = nh.length >= 2 ? nw - nh[nh.length - 2] : null;
     const nwSpark = nh.length >= 2 ? nh.slice(-24) : [];
     const prevOk = usablePrev(deferredGame, deferredPrev);
     const dCf = prevOk && parcels ? cf - firmCf(prevOk) : null;
@@ -499,7 +501,7 @@ export default function TopBar() {
                   <button type="button" className="nw-pop-close" aria-label="Close" onClick={() => setNwOpen(false)}>
                     ×
                   </button>
-                  <Waterfall compact />
+                  <NetWorthCard />
                 </div>
               )}
             </div>

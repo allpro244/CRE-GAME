@@ -4,7 +4,7 @@
 //! a firm that shops around and stays counts as staying), lease lengths, free months and what tenants pay. `Small` is a
 //! building whose whole space of the use is under the 2,000 feet a suite is cut to: how many, the share empty, the share that stays. Plays a town tools/month-bench.mjs wrote (`month-bench new` deals it), and
 //! writes one line of JSON a year; tools/town-figures.mjs plays many towns and puts two builds side by side.
-//!   town-figures <town dir> <years> <out.jsonl>
+//!   town-figures <town dir> <years> <out.jsonl> [<out>.lands]
 #[cfg(not(feature = "typed-state"))]
 fn main() { eprintln!("town-figures needs --features typed-state"); }
 
@@ -13,6 +13,59 @@ fn main() { eprintln!("town-figures needs --features typed-state"); }
 #[cfg(feature = "typed-state")]
 #[derive(Default)]
 struct Listed { listed: f64, term: f64, first: f64, last: f64, reserve: f64, read: f64, cls: &'static str, why: &'static str, forced: bool, firm: bool, bidders: f64, top: f64, offer: f64 }
+
+/// LAND, WITH NOBODY PLAYING, a line of JSON each (the fifth argument names the file): every lot sold, with its price a foot
+/// and what the desk said of it the month before; every building sold with its site; each quarter the districts' reading;
+/// every lot and every site in January, and the loans on land.
+#[cfg(feature = "typed-state")]
+fn land_lines(s: &engine_rs::state::types::GameState, out: &mut impl std::io::Write, before: &mut std::collections::HashMap<String, serde_json::Value>) {
+    use engine_rs::month::{appraise, land, lots, value};
+    use engine_rs::state::types::*;
+    use serde_json::json;
+    let Some(mk) = land::market_of(&s.econ) else { return };
+    let (cx, lp, m) = (engine_rs::land::Ctx::new(&mk), value::LandPx::new(&s.econ, Some(&mk)), s.month.0);
+    let cpi = s.econ.cpi.map_or(1.0, |x| x.0);
+    let reals = cpi * s.econ.priceLevel.map_or(1.0, |x| x.0);
+    let of = |rec: &ParcelRecord| {
+        let kr = land::rec_of(&appraise::bare_lot(rec), &s.econ)?;
+        let mut open = kr.clone(); open.kept = None;
+        let r = engine_rs::land::land_read_whole(&open, &cx);
+        let g = kr.ground.max(0.05).min(1.0);
+        Some(json!({ "d": rec.district, "lot": rec.lotArea.0, "score": rec.demandScore.0, "farC": kr.far_comm, "farR": kr.far_res, "ground": g, "kept": lp.psf(rec) / reals, "evidence": r.psf / reals,
+            "inc": r.income / reals, "builder": r.builder / reals, "holder": r.holder / reals, "sales": r.sales / reals, "w": r.sales_w }))
+    };
+    lots::with_parcels(|p| {
+        let mut snap = lots::TownSnap::new(s, p);
+        for c in s.comps.iter().flatten().filter(|c| c.m.0 == m) {
+            let Some(rec) = lots::resolve_rec(p, s, &mut snap, &c.bbl) else { continue };
+            let forced = c.forced == Some(true) || c.distress == Some(true);
+            if c.cls == "land" {
+                writeln!(out, "{}", json!({ "t": "lot", "m": m, "bbl": c.bbl, "psf": c.psf.0 / reals, "mark": c.mark.map(|v| v.0 / reals), "inc": c.inc.map(|v| v.0 / reals), "forced": forced, "off": c.offMarket == Some(true), "was": before.get(&c.bbl), "now": of(&rec), "buyer": c.buyer })).unwrap();
+            } else if rec.class != AssetClass::Land {
+                writeln!(out, "{}", json!({ "t": "bldg", "m": m, "bbl": c.bbl, "cls": c.cls, "px": c.price.0 / reals, "mv": c.mv.map(|v| v.0 / reals), "sf": c.sf.0, "forced": forced, "was": before.get(&c.bbl), "now": of(&rec), "site": lp.site(&rec) / reals })).unwrap();
+            }
+        }
+        if m % 3.0 == 0.0 { writeln!(out, "{}", json!({ "t": "desk", "m": m, "comps": s.econ.landComps, "share": s.econ.siteShare, "fit": s.econ.landSales.as_ref().map(|f| f.b.clone()) })).unwrap(); }
+        let year = m % 12.0 == 0.0;
+        if year {
+            let (mut n, mut bal, mut late) = (0.0, 0.0, 0.0);
+            for (_, l) in s.cityLoans.iter().flat_map(|x| &x.0) { if l.klass == "land" { n += 1.0; bal += l.balance.0; if l.arrearsMs.map_or(0.0, |v| v.0) >= 1.0 { late += l.balance.0; } } }
+            writeln!(out, "{}", json!({ "t": "loans", "m": m, "n": n, "bal": bal / reals, "late": late / reals })).unwrap();
+        }
+        before.clear();
+        for (b, _) in &p.0 {
+            if s.merged.as_ref().is_some_and(|m| m.get(b).is_some_and(|x| !x.is_empty())) { continue; }
+            let Some(rec) = lots::resolve_rec(p, s, &mut snap, b) else { continue };
+            let stands = rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0;
+            let listed = s.listings.iter().any(|l| l.bbl == *b);
+            if !(year && !stands || listed || year && stands && rec.bldgArea.0 < 0.5 * rec.lotArea.0) { continue; }
+            let Some(mut x) = of(&rec) else { continue };
+            if stands { let grade = engine_rs::month::flats::grade_of(s, &rec); x["ap"] = json!(appraise::conveyed_value(s, &lp, &rec, false, None) / reals); x["earns"] = json!(value::income_value_as_is(&rec, &s.econ, grade, None) / reals); x["site"] = json!(lp.site(&rec) / reals); x["sf"] = json!(rec.bldgArea.0); }
+            if year { let mut y = x.clone(); y["t"] = json!(if stands { "site" } else { "read" }); y["m"] = json!(m); y["bbl"] = json!(b); writeln!(out, "{y}").unwrap(); }
+            before.insert(b.clone(), x);
+        }
+    });
+}
 
 #[cfg(feature = "typed-state")]
 fn main() {
@@ -28,6 +81,8 @@ fn main() {
     assert!(!engine_rs::adjacency_load(&read(format!("{dir}/adjacency.json"))).starts_with("error"));
     assert_eq!(engine_rs::state_hold(&read(format!("{dir}/m000.json"))), "");
     let mut file = std::fs::File::create(out).unwrap();
+    let mut lands = a.get(3).filter(|f| f.ends_with(".lands")).map(|f| std::io::BufWriter::new(std::fs::File::create(f).unwrap()));
+    let mut lots_before = HashMap::new();
     let v = |x: Option<JsNum>| x.map_or(0.0, |x| x.0);
     let median = |mut x: Vec<f64>| { x.sort_by(f64::total_cmp); if x.is_empty() { f64::NAN } else { x[x.len() / 2] } };
     // how each lot a firm holds came to it: signed for as a site (landclose.rs), bought some other way, or held at the start
@@ -70,6 +125,9 @@ fn main() {
         let mut small: BTreeMap<&'static str, [f64; 2]> = BTreeMap::new();
         // (its feet of each use, read at the year's start)
         let mut whole: HashMap<(String, &'static str), f64> = HashMap::new();
+        // each building put up for sale by choice this year: its first ask over its appraisal, and once it is off the market
+        // the most a buyer in talks would pay over its last ask
+        let (mut ask_mark, mut top_ask): (Vec<f64>, Vec<f64>) = Default::default();
         // by use: feet let to new firms this year and the rent on them, before inflation
         let mut struck: BTreeMap<&'static str, [f64; 2]> = BTreeMap::new();
         with_held(|s| {
@@ -99,6 +157,7 @@ fn main() {
                 let m = s.month.0;
                 // (nobody plays: the run goes on)
                 s.gameOver = engine_rs::state::Nullable::Null;
+                if let Some(f) = &mut lands { land_lines(s, f, &mut lots_before); }
                 let price = v(s.econ.priceLevel).max(1e-9) * s.econ.cpi.map_or(1.0, |x| x.0);
                 let looking: HashSet<u64> = s.econ.seekers.iter().flatten().map(|k| k.fid.0 as u64).collect();
                 let failed: HashSet<u64> = s.econ.streetFailed.iter().flatten().filter(|x| x.why == Some(EconStreetFailedItemWhy::Dark)).filter_map(|x| Some(x.fid?.0 as u64)).collect();
@@ -176,6 +235,10 @@ fn main() {
                 }
                 for l in s.firmLog.iter().flatten().filter(|l| l.m.0 == m) {
                     let Some(b) = &l.bbl else { continue };
+                    if l.text.starts_with("Repositioning") {
+                        let r = s.rivals.iter().find(|r| r.id == l.firmId).and_then(|r| r.mind.as_ref());
+                        add(if r.is_some_and(|m| m.r#box.plans.contains(&PlanKind::Reposition)) { "worksOther" } else { "worksFunds" }, 1.0);
+                    }
                     if l.text.starts_with("Did not start") { add("notStarted", 1.0); }
                     if l.text.starts_with("Failed a loan test") { add("testFailed", 1.0); }
                     if l.text.ends_with("to pass its test") { add("testCured", 1.0); }
@@ -196,6 +259,7 @@ fn main() {
                     let sale = s.comps.iter().flatten().find(|c| c.m.0 == m && c.bbl == b);
                     if s.holdings.get(&b).is_some() { continue; }
                     if !o.forced {
+                        if o.top > 0.0 { top_ask.push(100.0 * o.top / o.last); }
                         add("listEnded", 1.0);
                         if let Some(c) = sale { add("listSold", 1.0); of_ask.push(100.0 * c.price.0 / o.first); waits.push(m - o.listed); }
                     }
@@ -206,6 +270,12 @@ fn main() {
                     let Some(rec) = lots::with_parcels(|p| lots::resolve_rec_only(p, s, &l.bbl)) else { continue };
                     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { continue; }
                     let forced = l.distress == Some(true) || l.receiverFor.is_some();
+                    *more.entry("onMarket".into()).or_default() += 1.0 / 12.0;
+                    if !forced && !open.contains_key(&l.bbl) {
+                        let mk = land::market_of(&s.econ).expect("a land market");
+                        let mark = engine_rs::month::tape::market_appraisal_as(s, &value::LandPx::new(&s.econ, Some(&mk)), &rec, &l.bbl, None);
+                        if mark > 0.0 { ask_mark.push(100.0 * l.ask.0 / mark); }
+                    }
                     if !open.contains_key(&l.bbl) { *more.entry(format!("listed.{}", if forced { "forced" } else { l.reason.map_or("none", |r| r.as_str()) })).or_default() += 1.0; }
                     let o = open.entry(l.bbl.clone()).or_insert_with(|| Listed { listed: l.listedM.0, first: l.ask.0, cls: rec.class.as_str(), forced, firm: l.sellerId.is_some(), why: l.reason.map_or("", |r| r.as_str()), ..Default::default() });
                     (o.last, o.reserve, o.read, o.term) = (l.ask.0, v(l.reserve), v(l.read), l.expiresM.0 - l.listedM.0);
@@ -253,6 +323,9 @@ fn main() {
             }
             for (k, x) in &more { set(&mut row, k, *x); }
             if let Some(n) = more.get("jumpOf") { for k in ["jump15", "jump50", "jumpLand"] { set(&mut row, k, 1000.0 * more.get(k).copied().unwrap_or(0.0) / n); } }
+            set(&mut row, "askLow", 100.0 * ask_mark.iter().filter(|x| **x < 70.0).count() as f64 / ask_mark.len() as f64);
+            set(&mut row, "askOfMark", median(std::mem::take(&mut ask_mark)));
+            set(&mut row, "topOfAsk", median(std::mem::take(&mut top_ask)));
             set(&mut row, "ofMark", median(std::mem::take(&mut over_mark)));
             set(&mut row, "people", v(s.econ.population));
             let had = |k: &str| sum.get(k).copied().unwrap_or(0.0);

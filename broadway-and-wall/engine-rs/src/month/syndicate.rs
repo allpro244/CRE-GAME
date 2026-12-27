@@ -89,8 +89,8 @@ pub fn settle_syndications_with(s: &mut GameState, p: &JsMap<ParcelRecord>, accr
             if !held && w.goneM.is_none() { w.goneM = Some(m); }
             settle_period(w, m.0, held)
         };
-        if cash > 0.0 { s.cash = JsNum(s.cash.0 + cash); log_books(s, "lpCalled", cash); }
-        else if cash < 0.0 { s.cash = JsNum(s.cash.0 + cash); log_books(s, "lpDistributed", -cash); }
+        if cash > 0.0 { s.cash = JsNum(s.cash.0 + cash); super::fund::log_books_settled(s, "lpCalled", cash, &bbl); }
+        else if cash < 0.0 { s.cash = JsNum(s.cash.0 + cash); super::fund::log_books_settled(s, "lpDistributed", -cash, &bbl); }
         if !held { close_syndication(s, p, &bbl, false); }
     }
 }

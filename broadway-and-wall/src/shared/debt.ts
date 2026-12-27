@@ -200,18 +200,18 @@ export const PRODUCTS: LoanProduct[] = [
     blurb: "Lends on vacant land, which few will. Half the price, and you sign for it.",
     floating: true, ioM: 36, amortYears: 30, termM: 36,
     debtYield: 0, points: 0.015, recourse: true, prepay: "open", prepayM: 0,
-    minDSCR: 0, maxLTV: 0.70,
+    minDSCR: 0, maxLTV: 0.65,   // the most a US bank lends on raw land (Interagency Guidelines for Real Estate Lending, 12 CFR 365, appendix A)
     // dirt's only covenant: no income to cover, so value is the test (see the land-loan note in tickLoan) [S~]
     ltvMaintenance: true,
   },
   {
-    // The community bank that grew on construction: further on dirt than the
+    // The community bank that grew on construction: cheaper on dirt than the
     // hometown bank, a shorter leash, and it wants to fund the building too.
     id: "tideLand", label: "Tidewater land & development loan · 2 years, you guarantee it", lender: "Tidewater Community Bank",
-    blurb: "Lends more on vacant land than anyone else in town, and cheaper than it should be. They want the construction loan next.",
+    blurb: "Lends on vacant land, and cheaper than it should. They want the construction loan next.",
     floating: true, ioM: 24, amortYears: 30, termM: 24,
     debtYield: 0, points: 0.012, recourse: true, prepay: "open", prepayM: 0,
-    minDSCR: 0, maxLTV: 0.75,
+    minDSCR: 0, maxLTV: 0.65,   // as above
     // dirt's only covenant: no income to cover, so value is the test (see the land-loan note in tickLoan) [S~]
     ltvMaintenance: true,
   },

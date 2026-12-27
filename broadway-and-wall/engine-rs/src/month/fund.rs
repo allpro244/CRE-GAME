@@ -35,7 +35,10 @@ pub(crate) fn live(s: &GameState) -> bool { fund(s).is_some_and(|f| f.settled !=
 fn add_opt(x: &mut Option<JsNum>, amt: f64) { *x = Some(JsNum(or(*x, 0.0) + amt)); }
 fn add(x: &mut JsNum, amt: f64) { *x = JsNum(nz(x.0) + amt); }
 /// logBooks for a line that names no deed: the year's books, the month's, and the income statement.
-pub fn log_books(s: &mut GameState, key: &str, amt: f64) { log_books_inner(s, key, amt, true) }
+pub fn log_books(s: &mut GameState, key: &str, amt: f64) {
+    super::nwwhy::flow(s, "", key, amt);
+    log_books_inner(s, key, amt, true)
+}
 /// A line of the live fund's own money that names no deed: in the books, and only the manager's share of it taxed as
 /// the manager's.
 pub(crate) fn log_books_fund(s: &mut GameState, key: &str, amt: f64) {
@@ -100,7 +103,7 @@ pub fn tag_deed(s: &mut GameState, key: &str, amt: f64, bbl: &str) {
     if sign == 0.0 || amt == 0.0 || !amt.is_finite() { return; }
     let month = s.month.0;
     let led = s.deedCf.get_or_insert_with(JsMap::new);
-    if led.get(bbl).is_none() { led.set(bbl, crate::state::types::DeedLedger { cf: Vec::new(), from: None, pooled: None, plan: None, stamp: None, ni: None, nn: None, ox: None, uw: None }); }
+    if led.get(bbl).is_none() { led.set(bbl, crate::state::types::DeedLedger { cf: Vec::new(), from: None, pooled: None, plan: None, stamp: None, ox: None }); }
     let l = led.get_mut(bbl).unwrap();
     if key == "bought" && amt > 0.0 && l.from.is_none() { l.from = Some(JsNum(month)); }
     let n = l.cf.len();
@@ -199,7 +202,14 @@ pub fn log_books_deed(s: &mut GameState, key: &str, amt: f64, bbl: &str, vehicle
         let gp = s.holdings.get(bbl).map_or(0.0, |h| super::monthclose::gp_tax_share(s, h));
         pnl_add(s, "taxAdj", amt * gp);
     }
+    // (a fund's own deed moves the fund's cash, and a co-owned one the fund's part of it)
+    if !(live(s) && if held { owned } else { vehicle_direct }) { super::nwwhy::flow(s, bbl, key, amt - if co > 0.0 { part } else { 0.0 }); }
     log_books_inner(s, key, amt, !skip_pnl);
+}
+/// A line of the firm's own books that settles one deed's account with its investors.
+pub(super) fn log_books_settled(s: &mut GameState, key: &str, amt: f64, bbl: &str) {
+    super::nwwhy::flow(s, bbl, key, amt);
+    log_books_inner(s, key, amt, true)
 }
 /// pnlAdd: a line on this year's income statement (opened on first write).
 pub fn pnl_add(s: &mut GameState, key: &str, amt: f64) {

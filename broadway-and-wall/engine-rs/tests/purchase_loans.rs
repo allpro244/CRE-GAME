@@ -99,8 +99,6 @@ fn a_firm_bids_on_a_small_lot_with_the_cash_it_will_pay() {
     with_held(|s| {
         // a firm with this in hand can pay 78,000 in cash; counting on a land desk's advance it would bid 127,000
         const HAND: f64 = 80_000.0;
-        let lots: Vec<ParcelRecord> = p.0.iter().filter(|(b, _)| !taken(s, b)).filter_map(|(b, _)| lots::resolve_rec_only(&p, s, b))
-            .filter(|r| r.class == AssetClass::Land && r.lotArea.0 > 0.0).take(30).collect();
         // a firm's money for a lot, past its reserve and the equity of the scheme it would build there and of its other sites
         let hand = |s: &GameState, i: usize, rec: &ParcelRecord| Town::new(s, &p).read(s, |lp, recs, lot_for| {
             let r = &s.rivals[i];
@@ -112,6 +110,9 @@ fn a_firm_bids_on_a_small_lot_with_the_cash_it_will_pay() {
             let li = bidround::RoundListing { bbl: rec.bbl.clone(), ask: 100_000.0, floor: Some(1.0), ..Default::default() };
             Town::new(s, &p).read(s, |lp, recs, lot_for| bidround::land_bid_round(s, lp, recs, rec, &li, lot_for(rec).as_ref(), None).0)
         };
+        // (the first 30 lots that draw a bid)
+        let lots: Vec<ParcelRecord> = p.0.iter().filter(|(b, _)| !taken(s, b)).filter_map(|(b, _)| lots::resolve_rec_only(&p, s, b))
+            .filter(|r| r.class == AssetClass::Land && r.lotArea.0 > 0.0 && !bids(s, r).is_empty()).take(30).collect();
         let (mut read, mut over) = (0, Vec::new());
         for rec in &lots {
             for i in bids(s, rec).iter().map(|b| b.r).take(3) {

@@ -138,6 +138,35 @@ impl Rents {
     }
 }
 
+/// WHAT THE TOWN'S SALES SAY OF ONE LOT (month/apprmonth.rs tick_land_comps): how the logarithm of its price a foot, and how
+/// much stands behind that reading, turn on the last thing known of it, the logarithm of its income approach (today's money
+/// less inflation, `x`). All but that is worked out already.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SaleFit { pub a: f64, pub b: f64, pub q: [f64; 3], pub q0: [f64; 3] }
+/// The numbers of a SaleFit, as they are laid out behind a lot's own (month/land.rs PRICE_STRIDE).
+pub const SALE_FIT: usize = std::mem::size_of::<SaleFit>() / std::mem::size_of::<f64>();
+/// What sales are told apart by, but for the income approach: the going rate, the address, the feet that may be built and the lot's size.
+pub type LotX = [f64; 4];
+pub const LOT_X: usize = std::mem::size_of::<LotX>() / std::mem::size_of::<f64>();
+impl SaleFit {
+    /// None for a lot nothing may be built on: no lot that sold is like it.
+    pub fn lot_x(demand: f64, far: f64, lot_area: f64) -> Option<LotX> {
+        (far > 0.0 && lot_area > 0.0).then(|| [1.0, demand / 100.0, crate::fmath::log(far), crate::fmath::log(lot_area / 5000.0)])
+    }
+    fn read(x: &[f64]) -> Option<SaleFit> {
+        let x: &[f64; SALE_FIT] = x.try_into().ok()?;
+        x[0].is_finite().then(|| SaleFit { a: x[0], b: x[1], q: [x[2], x[3], x[4]], q0: [x[5], x[6], x[7]] })
+    }
+    /// The price a foot the sales give a lot whose income approach is `income`, and how many sales' worth of evidence that is:
+    /// one over the reading's own spread, less what stood there before any sale. A lot like many that sold lately has much
+    /// behind it, one like none of them next to nothing.
+    pub fn says(&self, income: f64, cpi: f64) -> (f64, f64) {
+        let x = crate::fmath::log(income / cpi);
+        let at = |q: &[f64; 3]| 1.0 / (q[0] + 2.0 * q[1] * x + q[2] * x * x);
+        (crate::fmath::exp(self.a + self.b * x) * cpi, at(&self.q) - at(&self.q0))
+    }
+}
+
 /// One lot, as landRs.ts `landRecRs` lays it out (REC_STRIDE numbers).
 #[derive(Clone, Debug)]
 pub struct Rec {
@@ -170,6 +199,8 @@ pub struct Rec {
     pub trade_draw: [Option<f64>; 3],
     /// a landmark's own floor area to its lot, which it keeps
     pub frozen_far: Option<f64>,
+    /// what the town's sales say of a lot like this one, once its income approach is known
+    pub sold: Option<SaleFit>,
     /// what a foot of the lot has been priced at over the past year, today's dollars (GameState.landKept)
     pub kept: Option<f64>,
 }
@@ -178,10 +209,10 @@ pub const REC_STRIDE: usize = 24;
 pub const RESIDUAL_BITS: usize = 25;
 
 impl Rec {
-    /// Every number a residual reads of a lot, by its bits (NaN's for an absent one): all but `kept`, which only the
-    /// price made of the residual reads (land_read_whole). Taken apart by name, so a new field has to be placed here.
+    /// Every number a residual reads of a lot, by its bits (NaN's for an absent one): all but `kept` and `sold`, which
+    /// only the price made of the residual reads (land_read_whole). Taken apart by name, so a new field has to be placed here.
     pub fn residual_bits(&self) -> [u64; RESIDUAL_BITS] {
-        let Rec { parking_fill, lot_area, far_comm, far_res, lot_front, lot_depth, demand, retail_draw, land_psf, year_built, is_land, bldg_area, ground, product, known, comps, filed_own, trade_draw, frozen_far, kept: _ } = self;
+        let Rec { parking_fill, lot_area, far_comm, far_res, lot_front, lot_depth, demand, retail_draw, land_psf, year_built, is_land, bldg_area, ground, product, known, comps, filed_own, trade_draw, frozen_far, sold: _, kept: _ } = self;
         let n = |v: &Option<f64>| v.unwrap_or(f64::NAN);
         let (r, w) = comps.unwrap_or((f64::NAN, f64::NAN));
         [n(parking_fill), *lot_area, *far_comm, *far_res, *lot_front, *lot_depth, *demand, n(retail_draw), *land_psf, *year_built, *is_land as u8 as f64, *bldg_area, *ground,
@@ -201,6 +232,7 @@ impl Rec {
             filed_own: [x[17], x[18], x[19], x[20]],
             trade_draw: [opt(x[21]), opt(x[22]), opt(x[23])],
             frozen_far: x.get(REC_STRIDE + 1).copied().filter(|v| v.is_finite()),
+            sold: x.get(REC_STRIDE + 3..).and_then(SaleFit::read),
             kept: x.get(REC_STRIDE + 2).copied().filter(|v| v.is_finite()),
         }
     }

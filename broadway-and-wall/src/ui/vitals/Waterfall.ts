@@ -7,18 +7,13 @@
 // account (the same BooksMonth buckets the income statement reads) and the
 // marks (the same ownedHoldingValue every balance sheet and lender reads).
 // Nothing here is re-derived — one quantity, one function, everywhere.
-import { useDeferredValue } from "react";
-import { derive, nwOf } from "@/ui/derive";
-import { useStore } from "@/state/store";
+import { nwOf } from "@/ui/derive";
 import { monthLabel } from "@/shared/types";
 import type { BooksMonth, GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { ownedHoldingValue, resolveRec } from "@/iface/gen/value";
 import { depositsHeld } from "@/iface/gen/leasing";
 import { withReadStatus } from "@/iface/runtime";
-import { usd } from "@/ui/format";
-import "@/ui/cleanup-capital.css";
-import "./vitals.css";
 
 /** `prev` when the engine still answers on it (state/store.ts keepLastMonth), or null: an unanswered read is a zero. */
 function answeredPrev(prev: GameState | null, parcels: ParcelTable | null): GameState | null {
@@ -213,100 +208,4 @@ export function buildModel(game: GameState, prevRaw: GameState | null, parcels: 
     windowLabel, months, hasPrev, cashRows, cashNet, exits, entries, revals, valueNet, dNw, rest,
     empty: !cashRows.length && !exits.length && !entries.length && !revals.length,
   };
-}
-
-/** Explicit sign always — the colour repeats it, never replaces it. */
-const signed = (n: number) => (n < 0 ? usd(n) : "+" + usd(n));
-
-function Rows({ head, rows, total }: { head: string; rows: { key: string; label: string; amount: number }[]; total: number }) {
-  return (
-    <table className="tb">
-      <thead><tr><th colSpan={2}>{head}</th></tr></thead>
-      <tbody>{rows.map((r) => <tr key={r.key}><td>{r.label}</td><td className={"n" + (r.amount < 0 ? " neg" : "")}>{signed(r.amount)}</td></tr>)}</tbody>
-      <tfoot><tr><td>Total</td><td className={"n" + (total < 0 ? " neg" : "")}>{signed(total)}</td></tr></tfoot>
-    </table>
-  );
-}
-
-/**
- * The waterfall between the last decision point and now. Full form opens the
- * Books page; `compact` is the same card sized for the top-bar popover. Reads
- * GameState only — every number comes from the ledger or from the one
- * valuation function the rest of the game already trusts.
- */
-export default function Waterfall({ compact }: { compact?: boolean }) {
-  // Deferred like the top bar's own vitals: an advance with this card
-  // mounted repaints the clock first and re-walks the book a paint later,
-  // instead of putting two full appraisals on the keypress.
-  const gameLive = useStore((s) => s.game);
-  const prevLive = useStore((s) => s.prevForDigest);
-  const game = useDeferredValue(gameLive);
-  const prev = useDeferredValue(prevLive);
-  const parcels = useStore((s) => s.parcels);
-
-  // Two appraisals of the whole book. Keyed on the state references — an
-  // advance always replaces them — and paid only while this card is mounted,
-  // which is only while the popover is open or the Books page is up —
-  // Kept per state (ui/derive), so reopening the popover or the Books page in
-  // the same month reads the model back instead of appraising again.
-  const model = game ? derive(game, "waterfall", () => buildModel(game, prev, parcels), [prev, parcels]) : null;
-  if (!game || !model) return null;
-
-  // Compact keeps the loudest lines and folds the remainder into one honest
-  // aggregate, so the popover never grows a scrollbar after a long skip.
-  const topRevals = compact ? 3 : 6;
-  const capEvents = compact ? 2 : Number.POSITIVE_INFINITY;
-  const shownExits = model.exits.slice(0, capEvents);
-  const shownEntries = model.entries.slice(0, capEvents);
-  const shownRevals = model.revals.slice(0, topRevals);
-  const shownValue = [...shownExits, ...shownEntries, ...shownRevals];
-  const shownValueSum = shownValue.reduce((a, r) => a + r.amount, 0);
-  const valueRestN = (model.exits.length - shownExits.length)
-    + (model.entries.length - shownEntries.length)
-    + (model.revals.length - shownRevals.length);
-  const valueRest = model.valueNet - shownValueSum;
-
-  let cashShown = model.cashRows;
-  let cashRestAmt = 0, cashRestN = 0;
-  if (compact && model.cashRows.length > 7) {
-    const keep = new Set(
-      [...model.cashRows].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 6).map((r) => r.key),
-    );
-    cashShown = model.cashRows.filter((r) => keep.has(r.key));
-    const rest = model.cashRows.filter((r) => !keep.has(r.key));
-    cashRestAmt = rest.reduce((a, r) => a + r.amount, 0);
-    cashRestN = rest.length;
-  }
-  const cashRows = cashRestN > 0 ? [...cashShown, { key: "rest", label: `Other, ${cashRestN} lines`, amount: cashRestAmt }] : cashShown;
-  const valueRows = valueRestN > 0 ? [...shownValue, { key: "rest", label: `Other, ${valueRestN} propert${valueRestN === 1 ? "y" : "ies"}`, amount: valueRest }] : shownValue;
-
-  const body = model.empty && model.dNw === null ? <div className="dim">No activity yet</div> : (
-    <>
-      <div className={compact ? "wf-stack" : "cap-cols"}>
-        {cashRows.length ? <Rows head="Cash" rows={cashRows} total={model.cashNet} /> : <table className="tb"><thead><tr><th>Cash</th><th className="n">No change</th></tr></thead></table>}
-        {!model.hasPrev ? null
-          : valueRows.length ? <Rows head="Property value" rows={valueRows} total={model.valueNet} />
-            : <table className="tb"><thead><tr><th>Property value</th><th className="n">No change</th></tr></thead></table>}
-      </div>
-      <table className="tb">
-        <tbody>
-          {model.rest !== null && Math.abs(model.rest) >= 500 && (
-            <tr><td>{model.hasPrev ? "Loan principal and other balances" : "Property value, loan principal and other"}</td><td className={"n" + (model.rest < 0 ? " neg" : "")}>{signed(model.rest)}</td></tr>
-          )}
-          {model.dNw !== null && <tr className="on"><td>Net worth, change</td><td className={"n" + (model.dNw < 0 ? " neg" : "")}>{signed(model.dNw)}</td></tr>}
-        </tbody>
-      </table>
-    </>
-  );
-
-  const title = `Net worth change${compact ? "," : " ·"} ${model.windowLabel}`;
-  if (compact) {
-    return <div className="wf-compact"><div className="tb-h wf-title">{title}</div>{body}</div>;
-  }
-  return (
-    <section className="page-section">
-      <div className="page-section-head">{title}</div>
-      {body}
-    </section>
-  );
 }

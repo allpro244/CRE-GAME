@@ -1,0 +1,53 @@
+# Langworth Neck (Great City), map seed 41007, market 71007, $10M cash. Firm: Fundmanager Partners
+Jan 2000: Capital > Investors lets me raise Fund I on day one: $10.30M target, friends and family, 14 months to close, $103K lawyers. Terms are clear. Started it. Good feeling: this is what I came for.
+Feb 2000: bought 318 Langworth 4.95M, 301 Langworth 2.22M, 753 Mill 10.65M, 233 N Meeting .75M, 1394 Assembly .62M, 1821 Commerce .36M. Sell page shows 'Investor record at that bid +1.4 points': super useful, tells me how to build reputation. Broker says 301 worth 3.51M vs 2.27 cost a month later. Listed 3.7M. Fun: hunting for things to build my record
+Jun 2000: 301 Langworth: 8 bids, best 2.77M (broker had said 3.14 to 3.87M). Pressed "Best and final, top 3": bids went at once to 3.25M, +17%, free. Exciting but looks like a button you always press. Signed at 3.25M.
+YEAR 1: fun 4/5, because one flip taught me the whole loop (buy tired high yield, sell on investor record) and the record score on the sale page gives a target. Fund raise itself: nothing at all happened for 12 months, no news, no who said yes
+Mar 2001: Fund I closed at full 10.30M (exact target, no doubt ever). Nice card with Find a deal button. 1031 lapsed, 171K tax (I missed the date).
+Mar 2001: 910 Federal 4.50M bought by Fund I. 'Who pays: Fund I / Both, same terms / You' is excellent: a split slider, what each pays, and 'Fund I could pay 100%. Record with investors -5 points'. Feels like a real conflict of interest choice.
+Jul 2001: warned 5 months ahead that 753 Mill St will fail its loan test, paydown about 1.12M. Clear. Office rents fell 13.24 to 11.99.
+Jan 2002: net worth 11.39M to 7.44M in one January: offices fell 29%. Popover explains it (Market -3.21M). Shock, but fair: I bought offices at 24% over market rent at 'peak'. My fund's buildings rose. YEAR 2: fun 4/5: got my fund, split choice, then a real fright.
+Feb 2002: Crabtree Confections offered to renew at 0.43 a foot against 5.14 now. Financials show why (it is broke: net worth -1.38M). Odd offer but I could see the reason two clicks away. Card itself never says it.
+YEAR 3: fun 4/5: lending at 14%, loan test paydown, fund nearly all invested at the bottom. But the fund itself gives no news, no letter; the yearly vote passed without a word
+Nov 2002: Reputation page lists every building's points. Tiny 1821 Commerce (365K, all cash, 1.12x) is worth +0.9, as much per building as things 5 times the size. Idea: buy many tiny shops for cash and hold 2 yr to become Emerging.
+Dec 2002: bought 6 tiny buildings myself. Five drew no warning; 1177 Ropewalk (188K) warned "Fund I could pay 100%. Record with investors -10points" and cost -9.9 until Nov 2012. Nothing says why that one and not 681 Assembly St (232K, 26% cap) which was a far better deal for the fund. Harsh: ten years for a shed worth 2% of the fund. Reputation page says record "Unknown" and also "Unknown again Apr 2009".
+681 Assembly St: 25,651 sf office for 232K, 26% yield.
+Jan 2003: net worth 7.84 to 4.13M. Brutal: offices again. Record now Questioned, score -38. "Next fund: investors have no money left this year. They have more in January." It IS January, and it said the same in Jan 2002. The truth is on the same page further down: friends and family have 10.00M total, 9.99M is in my deals. So I must sell Fund I before I can raise again. The page sends me waiting for January for ever.
+Mar 2003: card for 62 Cortland says 'Fund I, cash and uncalled 2.31M'. Fund page says cash 159K + uncalled 1.30M = 1.46M. The gap is 846K = my own cash to the dollar. The card counts my money as the fund's.
+YEAR 4: fun 3/5: tense (paydowns, hawkish bank chair) but the fund is a thing I wait on: nothing to do with it, IRR drifts 5 to 7%, no letter to investors.
+Jan 2004: investors call me TOXIC at -37.7. My fund stands at 1.18x and 7.2% a year. All of the damage is my own offices bought in 2000 and the shed. The fund's good result shows nowhere in the score.
+Jan 2004: 997 Cortland (1.40M office, 14% yield): keeping it says -20 points (second time; first was -10). Dodge: I closed 1118 Assembly with the fund first, leaving it 63K, and the same warning vanished: kept 997 free of charge.
+(correction: the warning did not vanish, it fell to 'Fund I could pay 15%... -3points')
+May 2004: sold 415 Bridge (fund). Sold card is excellent: 1.11x, IRR 4.7%, and a button Distribute 2.30M, 87K to you, or buy again till Mar 2006. Counts +2.8 on my record, first good news.
+YEAR 5: fun 4/5: recovery! Net worth 4.7 to 7.7M in January, fund 1.33x and 9.7% a year, 'Promote if sold today 223K' is a carrot. Tiny sheds hurt the record: 128 Batterymarch -4.0, 1177 Ropewalk -3.6, as much as a whole normal deal gains.
+Oct 2005: unsolicited package bid for Fund I's six offices, 10.26M, 20% under. Nice event, declined. Card shows net to the fund per building.
+YEAR 6: fun 4/5: fund 1.49x, 10.1%, 407K promote in sight. Yet investors call me Toxic, score -39.1. 'Toxic, Questioned next quarter at this pace' has said the same in Jan 2004, Jan 2005 and Jan 2006.
+Apr 2006: score -46.5. 318 Langworth went from -8.0 (Jan, 0.67x if sold today) to -15.9 (Apr, still 0.67x if sold today). Nothing says why it doubled. Selling 997 Cortland at 0.94x would cost -12.9 points, selling 1143 Federal at 0.40x only -7.8 more. A near miss costs like a disaster. A profitable deal gives +3.7.
+YEAR 7: fun 2/5: mostly answering lease letters; fund is fully invested and there is nothing to decide for it.
+Jul 2007: score -46.5 to -1.5 in 15 months as 753 Mill passed 0.90x and fund sales came in. Net worth 12.6M. Selling the fund's flats at the top of the market: 910, 62 Cortland, 888, 876, 40 Liberty. This is the best stretch: the Your sales page tells me what Fund I gets from each.
+Aug 2007, 753 Mill St sell page, same building, same day, only the asking price changed:
+ 10.80M 0.89x record -36.4 | 11.00M 0.91x -27.0 | 11.20M 0.94x -27.0 | 11.40M 0.97x -27.0 | 11.70M 1.01x +7.4 | 12.00M 1.06x +7.4 | 12.60M 1.15x +7.4
+ So 300K on an 11.4M sale moves 34 points (a tier is 20 to 30). Page never names the steps.
+Same day: selling 318 Langworth at 1.06x after 7.5 years = +17.5 points; selling 997 Cortland at 2.82x = +3.9 points. Upside down. Listing everything: offices up 15 to 50% on appraisal.
+YEAR 8: fun 5/5: the boom. Sold the fund's buildings at the top, 8.39M paid back to investors, promote if sold today 848K, score from -46 to +14.
+Feb 2008: DISTRIBUTED 5.28M. Investors now have 13.2M back for 9.99M put in, yet Friends and family money still says "In your deals 9.99M, Available 9,000" and Next fund says "no money left this year. They have more in January". Score 14.2 (Dec) to 95.3 (Feb). Score history shows ten lines that add to about -1; nothing on that list explains 95.3.
+Net worth line says -3.22M this month.
+Feb 2008 net worth -3.22M: 'Sales against appraisal -2.70M' on four buildings whose prices were fixed in contracts signed Dec 2007. January appraisals had marked them above their own signed price (net worth 18.46M), so I got a gain that was never real, then a loss.
+Jul 2008: first promote 159K in May. Proven overnight; Fund II offered at 74.20M, 7x Fund I. 928K a year in fees on a 15M net worth. Best moment of the game.
+YEAR 9: fun 5/5: promote 190K paid, Fund II raising 74.2M, sitting on 11M cash with nothing at risk.
+Fund I ended Jun 2009: 10.30M called, 17.83M back, 1.73x, 9.3% a year. Fund II closed Sep 2009 at 74.20M full, my 2.23M. By Jan 2010 it holds 20.31M cash and is '4 mo behind' pace. YEAR 10: fun 3/5: waited 14 months for the fund, no word on who was signing.
+Jan 2010: 1075 Trinity Pl, 403,504 sf, 65.4M. Fund limit 18.55M per deal and need is 27.24M, so Both. A deal I could never do alone. Exciting.
+My arrow keys moved the split slider the wrong way and I paid 45 percent of 1075 Trinity myself: cash 0, 351K over my credit line. Player slip (tool), carried on.
+Feb 2010: Seawall (94,543 sf, 2.12M a year) wants to renew at 1075 Trinity, owned 55% Fund II, 45% me. Card: Cash to sign 626K, short 524K, Available credit 0, button dead. Called capital so Fund II held 25.50M cash: card still short 524K. The fund's cash is ignored although closing page said 'Every later cost and dollar splits'.
+Jun 2010 PROOF: still short 238K with 388K usable. I distributed 9.14M from the fund to get 459K cash for me; then Sign 626K worked and toast said 'You paid 257K', fund cash 9.14M to 8.80M (344K, 55%). So the check asks me for the whole 626K although my part is 257K. Saves feb2010, jun2010 (before).
+YEAR 11: fun 4/5: a 60.5M tower with other people's money, then nearly broke because my own cash was tiny beside it. Tense and good.
+Nov 2011: score is at its cap, 100.0, and I am 39th by record; next tier wants 22nd or better. Top five all show 100.0. No way shown to climb. YEAR 12: fun 3/5: fund 86 percent invested, watching small numbers.
+Feb 2012: Fund II is at -1.3% a year, 0.98x, 11.09M short of any promote, and has paid me 2.24M in fees. Investors still offer 136.10M for Fund III, score 100. Raised 60.6M (all my cash covers).
+Jul 2012: raised Fund III 71.6M while Fund II is 0.99x, -0.6% a year, 12.70M short. Fund II has paid me 2.63M in fees; my 2.23M stake is worth 1.86M. 1075 Trinity sale page (45% mine) has no equity multiple, no return, no record line. STOCKTAKE ~190 calls.
+YEAR 13: fun 2/5: long wait for Fund III, Fund II fully spent, only paydowns.
+Nov 2013 BIG: Fund III 'Closes Sep 2013, once the current fund is wound up'. It is Nov 2013 and nothing closed. When I paid the 716K the terms said only 'Closes Sep 2013, 14 mo'. Fund II runs to Sep 2019 with 12 buildings. The game let me raise at 75 percent invested, then holds the money till the old fund has sold everything.
+YEAR 14: fun 3/5: selling a whole fund to unlock the next one; prices good.
+Mar 2014 THRILL/SHOCK: 'Fund II cannot pay 140K of bills. Its investors remove you in Jun 2014.' On the Funds page, with 64.02M of equity and nine sales signed. Lent 140K.
+Sep 2014: Fund II wound up at 0.64x, -11.8% a year. 74.20M in, 47.6M back. Investors lost 26M; I took 4.36M in fees. My score went 100.0 to -100.0, Toxic until Apr 2020. None of the sale screens or bid cards for the fund's buildings showed a multiple or the record cost. I sold because Fund III could not close until Fund II was wound up.
+YEAR 15: fun 4/5 for drama, 1/5 for fairness: rush to wind up Fund II for Fund III, then Fund III (716K paid) vanished in Oct 2014 with no message. Replayed from sep2014 save: same. Record page: 'Forced sale: fund wind-down -25.93M lender's loss, raises your loan pricing for 10 yr'. No lender lost a dollar.
+END Jun 2015 net worth 12.95M rank 59 of 150.

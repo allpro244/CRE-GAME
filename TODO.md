@@ -2,6 +2,10 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## Played by 24 people (2026-12-27, `broadway-and-wall/FINDINGS_MANY_PLAYERS.md`)
+- [ ] Ten changes that would improve the game most, ranked, in its first table. Take one key at a time; nothing is fixed yet.
+- [ ] Not tested by anyone: joining lots, buying a loan in default, a fund run to its end, tenant buyouts, Ironman.
+
 ## Competitors with a character (2026-12-27, FIRM_CHARACTER_PLAN.md 0f)
 - [x] Competitors kept their partners' money: 40% of their deals paid partners back in small towns, 23% in Great City. They pay them by your rules now, 72% and 83% (`month/dealcash.rs`, `engine-rs/tests/partners_are_paid.rs`).
 - [ ] No firm founded in play is among the five largest at year 25, before this or after.

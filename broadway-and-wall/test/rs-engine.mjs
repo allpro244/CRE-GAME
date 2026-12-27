@@ -405,7 +405,7 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
   };
   E.advanceQuarter = E.advanceMonth;
   /** startDevelopment on a lot whose plans the city has already answered: for a test of the job, not of the wait for it. */
-  E.startApproved = (s, p, bbl, ...rest) => E.startDevelopment({ ...s, holdings: { ...s.holdings, [bbl]: { ...s.holdings[bbl], plansM: s.month } } }, p, bbl, ...rest);
+  E.startApproved = (s, p, bbl, ...rest) => out.startDevelopment({ ...s, holdings: { ...s.holdings, [bbl]: { ...s.holdings[bbl], plansM: s.month } } }, p, bbl, ...rest);
   E.adoptCuts = adoptCuts;
   /** the table Rust holds after a cut, into the harness's own (new lots added, changed records replaced) */
   function adoptCuts(parcels, bbls) {
@@ -418,7 +418,8 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
       sent?.set(b, JSON.stringify(parcels[b]));
     }
   }
-  return new Proxy(E, {
+  // (an action is made the first time `out` is asked for it: E alone has none)
+  const out = new Proxy(E, {
     get(t, k) {
       if (k in t || typeof k !== "string" || k === "then") return t[k];   // not a thenable: `await rsEngine()` resolves to it
       if (PURE[k]) return PURE[k];
@@ -433,6 +434,7 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
       return fn;
     },
   });
+  return out;
 }
 
 /**

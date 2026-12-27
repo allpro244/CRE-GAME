@@ -44,10 +44,16 @@ const say = (s) => { md.push(s); };
 // control runs, cached: every experiment on a seed diffs against the same one
 // ---------------------------------------------------------------------------
 const controls = new Map();
+const HELD_M = 36;                         // how long experiment 11 holds a value away from its control
 function control(ms, groups) {
   if(groups) return run(CITY_SEED, ms, {sampleEvery:1,groups});
   const key = ms;
-  if (!controls.has(key)) controls.set(key, run(CITY_SEED, ms, { sampleEvery: 1, groups }));
+  if (!controls.has(key)) {
+    // the control's own economy in the months experiment 11 holds a value away from it
+    const econ = new Map();
+    const watch = (g, m) => { if (m >= INJECT_AT && m < INJECT_AT + HELD_M) econ.set(m, JSON.stringify(g.econ)); };
+    controls.set(key, Object.assign(run(CITY_SEED, ms, { sampleEvery: 1, groups, watch }), { econ }));
+  }
   return controls.get(key);
 }
 
@@ -175,13 +181,15 @@ if (wanted(1)) {
 // 2. NEGATIVE DEMAND SHOCK — a chunk of employment leaves
 // ===========================================================================
 if (wanted(2)) {
-  // 12% of the city's jobs, gone and staying gone. employIdx is the engine's own
-  // employment level and everything downstream of jobs reads it.
+  // An eighth of the city's jobs, gone and staying gone: the nation buys a fifth less of everything the city sells outside,
+  // from this month on, and the jobs go as its firms cut (test/economy.mjs, "an export slump", loses a fifth of them on 30%).
+  // Until 2026-12-27 this wrote `employIdx`, which the month has worked out from the jobs themselves since the economy went
+  // firm by firm: nothing moved, in any run.
   const inject = (g, parcels, m) => {
-    if (m === INJECT_AT) g.econ.employIdx *= 0.88;
-    if (m > INJECT_AT) g.econ.employIdx = Math.min(g.econ.employIdx, g.econ.employIdx);
+    if (m === INJECT_AT) for (let i = 0; i < g.economy.lnNat.length; i++) g.economy.lnNat[i] += Math.log(0.8);
   };
   const rows = paired(inject);
+  const dJobs = medDiv(rows, (r) => r.jobs);
   const dVac = medDiv(rows, (r) => r.vac.office);
   const dRent = medDiv(rows, (r) => r.rent.office);
   const dEff = medDiv(rows, (r) => r.effRent.office);
@@ -190,6 +198,7 @@ if (wanted(2)) {
   const dLand = medDiv(rows, (r) => r.landIdx);
   const dDistress = medDiv(rows, (r) => r.distressListings);
   const lines = [
+    `jobs             ${fmtDiv(dJobs)}   (the shock itself: about an eighth)`,
     `office vacancy   ${fmtDiv(dVac)}`,
     `office rent      ${fmtDiv(dRent)}`,
     `effective rent   ${fmtDiv(dEff)}   (should move FIRST and further than asking)`,
@@ -199,6 +208,7 @@ if (wanted(2)) {
     `distress listings${fmtDiv(dDistress)}`,
     `effective led asking: ${Math.abs(dEff.peak) >= Math.abs(dRent.peak) ? "yes" : "NO — asking moved as much as effective, so concessions are not the shock absorber"}`,
   ];
+  cell("employment -12%", "jobs", dJobs, -1);
   cell("employment -12%", "office vacancy", dVac, +1);
   cell("employment -12%", "office rent", dRent, -1);
   cell("employment -12%", "office eff rent", dEff, -1);
@@ -377,8 +387,28 @@ if (wanted(5)) {
 // 6. POPULATION SHOCK, both directions
 // ===========================================================================
 if (wanted(6)) {
+  // People, not the count of them: `population` is counted off the household register every month, so writing it (as this did
+  // until 2026-12-27) was undone before anybody read it.
+  //   more: newcomers over a year, by the door the arrivals swan uses (tools/shocks/demand.mjs, `demand-arrivals-30`);
+  //   fewer: every household of the region's sample stands for fewer homes from that month, its earners and shoppers with it.
+  const COME_M = 12, RENTS_IN_TOWN = 0;   // (tables.rs TEN_RENT)
+  const come = (k) => (g, parcels, m) => {
+    if (m < INJECT_AT || m >= INJECT_AT + COME_M) return;
+    const x = Math.pow(k, 1 / COME_M) - 1, e = g.econ;
+    e.bsMigPull = (e.bsMigPull ?? 0) + x;
+    e.bsArrivals = { monthly: (e.bsArrivals?.monthly ?? 0) + x, island: e.bsArrivals?.island ?? 0.5 };
+  };
+  const go = (k) => (g, parcels, m) => {
+    if (m !== INJECT_AT) return;
+    const r = g.households, a = r.a ?? r;
+    let all = 0, region = 0;
+    for (let i = 0; i < r.n; i++) { all += a.wt[i]; if (a.ten[i] !== RENTS_IN_TOWN) region += a.wt[i]; }
+    const f = 1 - (1 - k) * all / region;
+    for (let i = 0; i < r.n; i++) if (a.ten[i] !== RENTS_IN_TOWN) a.wt[i] *= f;
+    r.wRegion *= f;
+  };
   for (const [name, k, sign] of [["population +18%", 1.18, +1], ["population -18%", 0.82, -1]]) {
-    const inject = (g, parcels, m) => { if (m === INJECT_AT) g.econ.population = Math.round(g.econ.population * k); };
+    const inject = k > 1 ? come(k) : go(k);
     const rows = paired(inject);
     const dPop = medDiv(rows, (r) => r.population);
     const dMfVac = medDiv(rows, (r) => r.vac.multifamily);
@@ -629,9 +659,23 @@ if (wanted(11)) {
       // matters — does this value influence anything downstream while it is
       // held? — and it is the right question for the EMAs too, whose one-shot
       // perturbation decays away before the slow parts of the economy notice.
+      //
+      // HELD MEANS HELD: each month the field is set to the change on the
+      // CONTROL's value that month. Until 2026-12-27 the change was made again
+      // on top of last month's, so a level that keeps what it is given (prices,
+      // wages, people) compounded: 30% on prices was 12,646 times by the third
+      // year, and the arrivals that followed used up the engine's memory. A
+      // lot's record is nobody's to move back, so its change is made once.
+      const field = name.startsWith("econ.") ? name.split(/[. ]/)[1] : null;
       const t = run(CITY_SEED, ms, {
         sampleEvery: 1,
-        inject: (g, p, m, b) => { if (m >= INJECT_AT && m < INJECT_AT + 36) fn(g, p, m, b); },
+        inject: (g, p, m, b) => {
+          if (!field) { if (m === INJECT_AT) fn(g, p, m, b); return; }
+          if (m < INJECT_AT || m >= INJECT_AT + HELD_M) return;
+          const held = { econ: JSON.parse(c.econ.get(m)) };
+          fn(held, p, m, b);
+          g.econ[field] = held.econ[field];
+        },
       });
       // "did ANYTHING downstream move" — the widest net we can cast
       const probes = ["office rent", "office vacancy", "office starts", "land index",

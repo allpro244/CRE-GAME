@@ -172,9 +172,15 @@ console.log("\ncompetitors");
   ok("...and no job past a deal or 40%", job <= 5_000_000, M(job));
   r.mind = { ...r.mind, ltvTarget: 0.8, ltvMax: 0.85 };
   ok("...and borrows at most 70%", E.dealLtvCap(g, r) === 0.7, String(E.dealLtvCap(g, r)));
-  for (let m = 0; m < 72 && closed < 2; m++) {
-    g = E.advanceMonth(g, parcels, bbls, adjacency);
-    for (const x of g.rivals) if (x.fundM === g.month && E.capitalRow(x.mind.capital)?.life) { closed++; if (x.fundTerms === 1) bound++; }
+  // (a town opens with one or two such funds, and the next closing came between months 15 and 38 on four towns, 2026-12-27:
+  // one town's six years can hold none)
+  for (const seed of [null, 12007, 22, 4242]) {
+    if (closed >= 2) break;
+    if (seed) g = E.firstListings(E.newGame(seed, parcels, 50_000_000), parcels, bbls);
+    for (let m = 0; m < 72 && closed < 2; m++) {
+      g = E.advanceMonth(g, parcels, bbls, adjacency);
+      for (const x of g.rivals) if (x.fundM === g.month && E.capitalRow(x.mind.capital)?.life) { closed++; if (x.fundTerms === 1) bound++; }
+    }
   }
   ok("every fund they close from now on has them", closed > 0 && bound === closed, `${bound} of ${closed}`);
 }

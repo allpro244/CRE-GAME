@@ -96,6 +96,8 @@ const HORIZON := [
 	Color(0.86, 0.78, 0.72), Color(0.82, 0.8, 0.8), Color(0.86, 0.8, 0.76), Color(0.72, 0.8, 0.9), Color(0.66, 0.78, 0.92)]
 const GLOW := [
 	Color(1.0, 0.5, 0.2), Color(1.0, 0.62, 0.3), Color(1.0, 0.75, 0.5), Color(0.9, 0.85, 0.75), Color(0.8, 0.82, 0.85)]
+const SUN_CLEAR := 2.3             # the sun's light on a clear day; 1.6 under cloud and at the day's ends
+const SUN_CLEAR_TOP := 3.0         # ... where the shade has lights of its own (_shade)
 const SUNCOL := [
 	Color(1.0, 0.48, 0.2), Color(1.0, 0.55, 0.26), Color(1.0, 0.66, 0.4), Color(1.0, 0.92, 0.82), Color(1.0, 0.95, 0.89)]
 
@@ -454,8 +456,8 @@ func _update() -> void:
 	# peak 1.6: with AgX and exposure 1 a lit brick wall sits mid-curve and keeps its colour
 	# golden-hour light stays strong against the cooling shade (it is the contrast that reads golden)
 	# On a clear day the sun gives some five times the light of the open sky. At 1.6 beside the fill below it gave under three,
-	# and a pale wall in shade came out as bright as one in the sun. The highest look alone: its shade has lights of its own.
-	sun.light_energy = lerpf(lerpf(1.6, 3.0, smoothstep(6.0, 15.0, el)) if indirect else 1.6, 1.6, dull) * (1.0 + 0.3 * (1.0 - smoothstep(10.0, 16.0, el))) * (1.0 - dull * 0.82)
+	# and a pale wall in shade came out as bright as one in the sun. (The lower looks have less of it: their shade is one flat fill.)
+	sun.light_energy = lerpf(lerpf(1.6, SUN_CLEAR_TOP if indirect else SUN_CLEAR, smoothstep(6.0, 15.0, el)), 1.6, dull) * (1.0 + 0.3 * (1.0 - smoothstep(10.0, 16.0, el))) * (1.0 - dull * 0.82)
 	# Compensate only the energy lost to the warmer tint in linear light.
 	# Keep the camera meter and AgX curve independent of sun colour.
 	if daylight > 0.0:
@@ -504,10 +506,10 @@ func _update() -> void:
 	env.ssil_intensity = 0.62 + 0.18 * dull
 	var share := (1.0 + dull * 0.24 + winter * 0.1) * (1.0 + 0.2 * low_sun - 0.28 * late_light) * (1.0 - 0.17 * raking_sun)
 	# The hemispheric mean of the positive cosine is one half.
-	env.ambient_light_energy = (lerpf(0.52, 1.2, dull) if indirect else 1.85) * share + 0.5*scattered
+	env.ambient_light_energy = (lerpf(0.52, 1.2, dull) if indirect else lerpf(1.45, 1.85, dull)) * share + 0.5*scattered
 	_shade(indirect, sd, sunlight, fill, dull)
 	# the same without SDFGI, for a picture that is drawn in one frame (desk_preview.gd)
-	env.set_meta("fill", [fill.lerp(bounce, bounce_share), 1.85 * share + 0.5*scattered])
+	env.set_meta("fill", [fill.lerp(bounce, bounce_share), lerpf(1.15 if indirect else 1.45, 1.85, dull) * share + 0.5*scattered])
 	if probe:
 		probe.ambient_color = env.ambient_light_color
 		probe.ambient_color_energy = env.ambient_light_energy
@@ -547,8 +549,10 @@ func _update() -> void:
 	_view_fog()
 
 	# Keep daylight neutral so the sun, rather than the grade, warms lit faces.
-	env.tonemap_exposure = (1.0 + 0.25 * low_sun - 0.13 * late_light) * (1.0 + dull * 0.32) * (lerpf(1.38 - 0.38 * low_sun, 1.0, dull) if indirect else 1.0)
+	env.tonemap_exposure = (1.0 + 0.25 * low_sun - 0.13 * late_light) * (1.0 + dull * 0.32) * lerpf(1.0 + (0.38 if indirect else 0.3) * (1.0 - low_sun), 1.0, dull)
 	if weather == "rain": env.tonemap_exposure *= 1.8      # (a wet noon is grey; it read as nightfall)
+	# (that picture shows one building, not a town of dark streets: its sunlit front is as bright as it was under a sun of 1.6)
+	env.set_meta("studio_exposure", env.tonemap_exposure * lerpf(0.57 if indirect else 0.68, 1.0, maxf(dull, low_sun)))
 	var golden := 1.0 - smoothstep(10.0, 22.0, el)
 	_sat = 0.99 + golden * 0.02 - dull * 0.06 - (0.1 if weather in ["rain", "snow"] else 0.0) - winter * 0.02
 	env.adjustment_saturation = _sat

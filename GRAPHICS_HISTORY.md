@@ -1384,3 +1384,16 @@ January, and an overcast July: ![](broadway-and-wall/prototypes/street-block/sho
 The 400 MB are SDFGI's own textures and buffers, which are the same size at any resolution. Its three compute passes go, two lights without shadows come.
 
 The Great City's pictures are taken without the probe, which does not fit this machine's memory with that town, and its "before" with SDFGI off, which comes to the same light. Exposure adapts by the frame: the tool speeds it up, or a view keeps the last one's.
+
+### Water
+- **The sun on the sea** (`water.gdshader`): at Max and up a wide sheet of light lies under the sun, as from an aeroplane, single flashes close by. How wide is worked out from Cox and Munk's measure of wave slopes (1954). The lower looks keep their narrow glint. The sea pales toward the horizon as the sky does.
+- **Ponds** were white with foam: a pond lies inside the land of the shore map, so all of it counted as the wash at a wall.
+- **High, Medium and Low** have the same balance of sun and fill as Max now, with the numbers they already had: no light or pass was added.
+- **The Build desk's picture** takes the city's sun but has a fill of its own, and came out washed pale after the light above. It has its old brightness again.
+
+| Before | After |
+| --- | --- |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/sun_on_the_sea_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/sun_on_the_sea_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/pond_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/pond_after.jpg) |
+
+Tried and dropped: lanes of wind hundreds of metres wide (they cannot be seen at playing size; the after pictures here still have them), a haze that starts nearer than 200 m past the focus (`check-lighting.gd` holds that ground clear, rightly), SDFGI with the city's probe out of its way (blotched, and near black in the avenues however far it was turned up).

@@ -18,9 +18,9 @@ import { compFlows } from "@/iface/gen/comps";
 import { usd, pct } from "@/ui/format";
 import { Gloss } from "@/ui/Glossary";
 import { syndicateView } from "@/iface/gen/syndicate";
-import { NWChart } from "@/ui/panels/shared";
 import { CompsSheet } from "@/ui/panels/CompsSheet";
-import Waterfall, { buildModel } from "@/ui/vitals/Waterfall";
+import { buildModel } from "@/ui/vitals/Waterfall";
+import NetWorthWhy from "@/ui/why/NetWorthWhy";
 import { classWord, Facts, times } from "@/ui/panels/BankProfile";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -84,12 +84,11 @@ export function BooksPage() {
   const goProperty = (bbl: string) => { select(bbl); focus(bbl); setPage("property"); };
   return (
     <div>
-      {/* The page opens with the month attributed — where the move came from,
+      {/* The page opens with the change attributed: where the move came from,
           before the totals that only say how big it was. */}
-      <Waterfall />
+      <NetWorthWhy />
       <div className="cap-cols">
         <Facts rows={[
-          ["Net worth", usd(nw), nw < 0 ? "neg" : ""],
           ["Cash", usd(game.cash), game.cash < 0 ? "neg" : ""],
           depositsHeld(game) > 0 && ["Tenant deposits held, owed back", usd(depositsHeld(game))],
         ]} />
@@ -100,7 +99,6 @@ export function BooksPage() {
           (game.taxLossCarry ?? 0) > 0 && [`Tax loss carryforward, max ${(NOL_SHELTER_CAP * 100).toFixed(0)}% of a year's income`, usd(game.taxLossCarry ?? 0)],
         ]} />
       </div>
-      <NWChart data={game.nwHistory} />
 
       <div className="btn-row" style={{ marginBottom: 12 }}>
         <button className={"btn" + (tab === "balance" ? " btn-on" : "")} onClick={() => setTab("balance")}>

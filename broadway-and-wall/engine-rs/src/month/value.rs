@@ -60,6 +60,11 @@ impl<'a> LandPx<'a> {
         let r = crate::land::land_read_whole(&crate::land::market::Rec::read(&b), cx);
         (r.psf, max(0.0, r.builder))
     }
+    /// The lot's income approach a foot (LandRead.income).
+    pub(super) fn income(&self, rec: &ParcelRecord) -> Option<f64> {
+        let (cx, b) = (self.cx.as_ref()?, land::rec_buf(rec, self.e)?);
+        Some(crate::land::land_read_whole(&crate::land::market::Rec::read(&b), cx).income)
+    }
     /// What a builder would pay for the site under a building, cleared: as it has been kept over the past year
     /// (apprmonth.rs tick_land_kept), or at today's rents and costs for a lot nothing is kept of yet.
     pub fn site(&self, rec: &ParcelRecord) -> f64 {
@@ -223,11 +228,20 @@ pub fn wreck_cost(bldg_area: f64, cost_idx: f64) -> f64 {
 /// is read off lots that sold and is slower to move: on downtown lots zoned for towers it stood at 3 to 6 times what any
 /// builder could pay, so an empty 11,000 foot shed was appraised at $20M with no firm in town over $1M, and taxed on it.
 pub fn land_appraisal_floor(lp: &LandPx, rec: &ParcelRecord, e: &Econ, w: f64, clearing: f64) -> f64 { land_floor_over(lp, rec, e, w, clearing, f64::NEG_INFINITY) }
+/// WHAT A BUILDING IS WORTH WHOSE SITE, CLEARED, WOULD BE WORTH MORE: what it is worth standing, and as much of the step up to
+/// the site as buyers pay (`Econ.siteShare`, read off the town's own sales by apprmonth.rs site_share). Only so many
+/// buildings are pulled down in a year, so most old ones are bought by somebody who will keep them, at what they earn.
+/// Appraised at the whole of its site, one shed was sold again and again at a fifth of its appraisal.
+pub fn with_site(e: &Econ, standing: f64, site: f64) -> f64 {
+    let own = max(0.0, standing);
+    if !(site > own) { return max(standing, site); }
+    match e.siteShare { Some(k) => max(own, own + k.0 * (site - own)), None => site }
+}
 /// What an owner reads a standing building at, where it reads it at `standing` as it is: that, or its site where a builder
 /// would pay more, as the appraisal has it (land_floor_over). Read at the lot's own price it held out for money no builder
 /// had. `clearing`: what emptying it costs.
 pub fn read_with_site(lp: &LandPx, rec: &ParcelRecord, e: &Econ, clearing: f64, standing: f64) -> f64 {
-    max(standing, land_floor_over(lp, rec, e, 0.0, clearing, standing))
+    with_site(e, standing, land_floor_over(lp, rec, e, 0.0, clearing, standing))
 }
 /// The same floor for a building worth `worth` standing. Where the lot's own price, cleared, does not come to that, nor
 /// does the builder's, which is never more: his is then not worked out (a fifth of a month's work, 2026-12-25), and what
@@ -456,7 +470,7 @@ pub fn freehold_value(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str
     if is_land(rec) || !truthy(rec.bldgArea.0) { return land; }
     let since = since_m(rec, e);
     let standing = income_value_as_is(rec, e, condition, cond_idx);
-    max(standing, land_floor_over(lp, rec, e, lease_up_weight(rec, since), 0.0, standing))
+    with_site(e, standing, land_floor_over(lp, rec, e, lease_up_weight(rec, since), 0.0, standing))
 }
 
 // ---------------------------------------------------------------- what a signed lease is worth over the market's rent

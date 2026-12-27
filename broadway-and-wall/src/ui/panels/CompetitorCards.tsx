@@ -1,11 +1,15 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { derive } from "@/ui/derive";
 import { useNativeReads } from "@/state/nativeReads";
 import { useStore } from "@/state/store";
 import type { Rival } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
-import { headliners } from "@/iface/gen/storyline";
+import { headliners, labelOf } from "@/iface/gen/storyline";
+import { resolveRec } from "@/iface/gen/value";
+import { mostly, rankAt, withYou, type StoryRow } from "@/shared/firmStory";
+import { placeName } from "@/ui/placeName";
+import Fold from "@/ui/Fold";
 import type { Arc } from "@/shared/types/engine/storyline";
 import { ARC_LABEL } from "@/shared/storyline";
 import { LineChart } from "@/ui/Chart";
@@ -160,22 +164,27 @@ export function FirmMiniMap({ r, width = 300, height = 210 }: { r: Rival; width?
   );
 }
 
+/** Renovation work and loan paydowns: most of what a firm logs, and none of it news to you. */
+const ROUTINE = /^(Repositioning|Finished repositioning|Paid |Did not start)/;
 /** What it has done lately, newest first. */
 export function FirmMoves({ r, n = 10 }: { r: Rival; n?: number }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
+  const moves = movesOf(game, r.id, 200).filter((x) => x.kind !== "year" && !ROUTINE.test(x.text)).slice(0, n);
+  return <StoryTable title="Recent activity" rows={moves.map((x) => ({ m: x.m, text: plain(x.text), bbl: x.bbl, px: x.px }))} />;
+}
+function StoryTable({ title, rows }: { title: string; rows: StoryRow[] }) {
   const parcels = useStore((s) => s.parcels);
   const focus = useStore((s) => s.focus);
-  const moves = movesOf(game, r.id, n);
   return (
-    <table className="tb">
-      <thead><tr><th>Recent activity</th><th /><th className="n">Price</th></tr></thead>
+    <table className="tb tb-text">
+      <thead><tr><th>{title}</th><th /><th className="n">Price</th></tr></thead>
       <tbody>
-        {!moves.length && <tr><td colSpan={3}>None</td></tr>}
-        {moves.map((x, i) => (
+        {!rows.length && <tr><td colSpan={3}>None</td></tr>}
+        {rows.map((x, i) => (
           <tr key={i}>
             <td style={{ whiteSpace: "nowrap" }}>{monthLabel(x.m)}</td>
-            <td>{x.bbl && parcels?.[x.bbl] ? <button type="button" className="tb-link" onClick={() => focus(x.bbl!, true)}>{plain(x.text)}</button> : plain(x.text)}</td>
+            <td>{x.bbl && parcels?.[x.bbl] ? <button type="button" className="tb-link" onClick={() => focus(x.bbl!, true)}>{x.text}</button> : x.text}</td>
             <td className="n">{x.px ? usd(x.px) : ""}</td>
           </tr>
         ))}
@@ -184,9 +193,51 @@ export function FirmMoves({ r, n = 10 }: { r: Rival; n?: number }) {
   );
 }
 
+/** Who the firm is and what it is after now, off its deeds, its money and its jobs. */
+function FirmNow({ r }: { r: Rival }) {
+  useNativeReads();
+  const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels);
+  if (!parcels) return null;
+  const live = r.failedM === undefined;
+  const built = r.bbls.filter((b) => standsAs(game, parcels, b) !== "Land"), use = mostly(built.map((b) => standsAs(game, parcels, b)));
+  const at = mostly(r.bbls.map((b) => parcels[b]?.district).filter(Boolean) as string[]);
+  const y = Math.floor(game.month / 12), now = rankAt(game, r.id, y), was = rankAt(game, r.id, y - 5);
+  const lots = r.bbls.length - built.length;
+  const owns = [built.length ? `${plural(built.length, "building")}${use && use.share >= 0.5 ? `, ${use.share === 1 ? "all" : pct0(use.share)} ${use.it.toLowerCase()}` : ""}` : "", lots ? plural(lots, "lot") : "",
+    at && r.bbls.length > 1 ? `${at.share === 1 ? "all" : pct0(at.share)} in ${districtName(parcels, at.it)}` : ""].filter(Boolean).join(", ");
+  const lead = mindOf(game, r).people[0];
+  const from = [(r.bornM ?? 0) > 0 ? monthLabel(r.bornM) : `Before ${START_YEAR}`, lead?.name ?? "", r.spawnedFrom ? `team from ${r.spawnedFrom.firmName}` : ""].filter(Boolean).join(", ");
+  const after: string[] = [];
+  if (live) {
+    const jobs = (game.cityJobs ?? []).filter((j) => j.firmId === r.id && !j.orphaned).length, sites = (game.cityPlans ?? []).filter((p) => p.firmId === r.id).length;
+    const sale = game.listings.filter((l) => l.sellerId === r.id), pos = positionOf(game, parcels, r);
+    const buys = movesOf(game, r.id, 200).filter((x) => x.kind === "buy" && x.m > game.month - 12 && x.bbl && parcels[x.bbl]);
+    const what = mostly(buys.map((x) => standsAs(game, parcels, x.bbl!)));
+    if ((r.stressMs ?? 0) > 0) after.push(`In default, ${r.stressMs} mo`);
+    if (r.runOffM !== undefined || (r.homeBy !== undefined && r.homeBy <= game.month)) after.push("Selling everything");
+    if (r.fundRaise) after.push(`Raising ${usd(r.fundRaise.target)}, since ${monthLabel(r.fundRaise.m)}`);
+    if (jobs || sites) after.push([jobs ? `${plural(jobs, "building")} under construction` : "", sites ? `${plural(sites, "site")} planned` : ""].filter(Boolean).join(", "));
+    if (sale.length) after.push(`${sale.length} for sale, ${usd(sale.reduce((a, l) => a + l.ask, 0))} asking`);
+    if (buys.length) after.push(`Bought ${buys.length} in 12 mo${what && what.share > 0.5 && buys.length > 1 ? `, mostly ${what.it.toLowerCase()}` : ""}`);
+    if (pos.deployable > 0) after.push(`${usd(pos.deployable)} to invest`);
+  }
+  return (
+    <table className="tb tb-text">
+      <tbody>
+        <tr><td>Type</td><td>{labelOf(game, r)}</td></tr>
+        {live && now && <tr><td>Rank by net worth</td><td>{now.rank} of {now.of}{was && was.rank !== now.rank ? `, ${was.rank} in ${START_YEAR + y - 5}` : ""}</td></tr>}
+        {live && owns && <tr><td>Owns</td><td>{owns}</td></tr>}
+        <tr><td>Founded</td><td>{from}</td></tr>
+        {live && <tr><td>Now</td><td>{after.length ? after.map((x) => <div key={x}>{x}</div>) : "None"}</td></tr>}
+      </tbody>
+    </table>
+  );
+}
+
 const swatch = (c: string) => <span style={{ display: "inline-block", width: 8, height: 8, marginRight: 4, background: c }} />;
 
-/** A firm in one glance: its map, its record, then what it is (its mind) and what it did. */
+/** A firm in one glance: who it is, what it is after, what has passed between you, and what it did; its accounts are folded under. */
 export function FirmPage({ r }: { r: Rival }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
@@ -197,36 +248,34 @@ export function FirmPage({ r }: { r: Rival }) {
     const k = parcels ? standsAs(game, parcels, b) : "Land";
     counts[k] = (counts[k] ?? 0) + 1;
   }
-  const tie = game.street?.[r.id];
+  const [all, setAll] = useState(false);
+  const past = parcels ? withYou(game, r, (b) => placeName(resolveRec(parcels, game, b)?.address, b)) : [];
   return (
-    <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start", marginBottom: 12 }}>
-      <div style={{ width: 300 }}>
-        <FirmMiniMap r={r} />
-        <table className="tb">
-          <tbody>
-            {Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, v]) => (
-              <tr key={k}><td>{swatch(CLASS_COLOR[k] ?? "#555")}{k}</td><td className="n">{v}</td></tr>
-            ))}
-            <tr><td>{swatch("#c9a227")}Yours</td><td className="n">{Object.keys(game.holdings).length}</td></tr>
-          </tbody>
-        </table>
-        <button type="button" className="btn" style={{ marginTop: 8 }} onClick={() => showFirmOnMap(r.id)}>Show on map</button>
-      </div>
-      <div className="tb-group" style={{ flex: 1, minWidth: 260 }}>
-        <FirmMindCard r={r} />
-        {tie && (
+    <>
+      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-start", marginBottom: 12 }}>
+        <div style={{ width: 300 }}>
+          <FirmMiniMap r={r} />
           <table className="tb">
-            <thead><tr><th colSpan={2}>With you</th></tr></thead>
             <tbody>
-              <tr><td>Deals</td><td className="n">{tie.deals}</td></tr>
-              {tie.beats ? <tr><td>Times it outbid you</td><td className="n">{tie.beats}</td></tr> : null}
-              {tie.insults ? <tr><td>Low offers you made</td><td className="n">{tie.insults}</td></tr> : null}
+              {Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([k, v]) => (
+                <tr key={k}><td>{swatch(CLASS_COLOR[k] ?? "#555")}{k}</td><td className="n">{v}</td></tr>
+              ))}
+              <tr><td>{swatch("#c9a227")}Yours</td><td className="n">{Object.keys(game.holdings).length}</td></tr>
             </tbody>
           </table>
-        )}
-        <FirmMoves r={r} />
+          <button type="button" className="btn" style={{ marginTop: 8 }} onClick={() => showFirmOnMap(r.id)}>Show on map</button>
+        </div>
+        <div className="tb-group" style={{ flex: 1, minWidth: 260 }}>
+          <FirmNow r={r} />
+          <StoryTable title="With you" rows={all ? past : past.slice(0, 6)} />
+          {past.length > 6 && <button type="button" className="btn btn-sm" style={{ alignSelf: "flex-start", justifySelf: "start" }} onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${past.length}`}</button>}
+          <FirmMoves r={r} n={8} />
+        </div>
       </div>
-    </div>
+      <Fold id="firm:mandate" title="Mandate and finances">
+        <div className="tb-group"><FirmMindCard r={r} /></div>
+      </Fold>
+    </>
   );
 }
 
@@ -327,7 +376,6 @@ export function FirmMindCard({ r }: { r: Rival }) {
           {say("Advantage", lines.edge)}
           {live && say("Outlook", lines.outlook)}
           {latest && say("Latest purchase", `${latest.address}: ${latest.plan}`)}
-          <tr><td>Founded</td><td>{(r.bornM ?? 0) > 0 ? monthLabel(r.bornM) : `Before ${START_YEAR}`}</td></tr>
           {r.home && parcels && say("Home district", districtName(parcels, r.home))}
           {most && parcels && say("Largest district", `${districtName(parcels, most[0])}, ${sf(Math.round(most[1][0]))}`)}
         </tbody>

@@ -255,6 +255,7 @@ pub fn new_game(seed: f64, cash0: f64, setup: Option<&Value>, where_: Option<&Va
         ("inheritPortfolio", vec![Value::Bool(inherit)]), ("openingNews", vec![Value::from(cash), wp]),
     ];
     for (name, args) in steps { step(name, &mut s, &args)?; }
+    if with_parcels { crate::month::lots::with_parcels(|p| crate::month::nwwhy::start(&mut s, p)); }
     Ok(s)
 }
 /// sim.ts firstListings, whole, on the state newGame made and the town's table (state::PARCELS): each of its steps

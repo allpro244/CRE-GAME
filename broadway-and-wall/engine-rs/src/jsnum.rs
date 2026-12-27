@@ -51,8 +51,19 @@ pub fn min(a: f64, b: f64) -> f64 {
 /// Math.round: halves go up (toward +Infinity), -0 and NaN kept.
 #[inline]
 pub fn round(x: f64) -> f64 {
-    let r = x.ceil();
+    let r = ceil(x);
     if r - 0.5 > x { r - 1.0 } else { r }
+}
+/// `x.ceil()`: on a processor without a rounding instruction (the plain build's) it is a call, and a month rounds millions
+/// of times. A cast there and back drops the fraction; what it can't hold, or would lose the sign of (-1 to -0), is left to the call.
+#[inline]
+pub fn ceil(x: f64) -> f64 {
+    #[cfg(all(target_arch = "x86_64", not(target_feature = "sse4.1")))]
+    if (x > 0.0 && x < 2251799813685248.0) || (x <= -1.0 && x > -2251799813685248.0) {
+        let whole = x as i64 as f64;
+        return if whole < x { whole + 1.0 } else { whole };
+    }
+    x.ceil()
 }
 /// `+x.toFixed(d)`.
 pub fn fixed(x: f64, d: u32) -> f64 {
@@ -84,6 +95,17 @@ pub fn fixed(x: f64, d: u32) -> f64 {
 #[cfg(test)]
 mod js_tests {
     use super::*;
+    #[test]
+    fn ceil_is_ceil() {
+        let mut seed = 5u64;
+        let mut u = || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; seed };
+        for i in 0..400_000u64 {
+            let near = (u() >> (12 + u() % 52)) as f64;
+            let x = match i % 3 { 0 => f64::from_bits(u()), 1 => u() as f64 / 1e15, _ => f64::from_bits((near.to_bits() + u() % 5).saturating_sub(2)) };
+            for x in [x, -x] { assert_eq!(ceil(x).to_bits(), x.ceil().to_bits(), "{x:e}"); }
+        }
+        for x in [0.0, -0.0, 0.5, -0.5, 1.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 5e-324, -5e-324, 2251799813685247.5, 2251799813685248.0, -2251799813685247.5] { assert_eq!(ceil(x).to_bits(), x.ceil().to_bits(), "{x}"); }
+    }
     #[test]
     fn round_like_js() {
         assert_eq!(round(0.49999999999999994), 0.0);

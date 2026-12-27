@@ -2,7 +2,7 @@
 
 26 December 2026. Main at `b217c7b` (#2079) against the branch `claude/great-city-sales`. Nobody playing.
 
-**On hold, not in the game yet.** The cure moves sale prices, and those are on hold by the owner.
+**In the game since 27 December 2026.** One thing was added since: when a whole firm is bought, its owners are paid out and nothing goes back into buildings, so its board weighs its buildings at what those owners ask, as before.
 
 **Short answer**
 

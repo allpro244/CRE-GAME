@@ -346,7 +346,7 @@ pub fn tick_maturities(s: &mut GameState, town: &Town, i: usize, aum: f64, noi_y
         let due = x.balance.0;
         if due <= 0.0 { continue; }
         let grade = mark::asset_grade(s, &s.rivals[i], &rec);
-        let refi = street_refi(s, &s.rivals[i], &x, grade, v, noi);
+        let refi = street_refi(s, &s.rivals[i], &x, grade, town.read(s, |lp, recs, _| bidround::lent_on(s, lp, recs, &rec, v)), noi);
         let gap = due - refi.principal;
         // an owner that owes little keeps ordinary loans: one its book has no place for is repaid when it falls due, out of
         // what it has over its bills and its signed deals

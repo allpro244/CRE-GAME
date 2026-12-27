@@ -65,6 +65,7 @@ pub fn firm_sells(s: &mut GameState, town: &Town, i: usize, bbl: &str, price: f6
     let id = s.rivals[i].id.clone();
     let row_debt = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == id).map_or(0.0, |x| max(0.0, x.balance.0));
     s.rivals[i].bbls.retain(|b| b != bbl);
+    super::privatecredit::withdraw_asks(s);
     let jv = take_jv(&mut s.rivals[i], bbl);
     forget(s, i, bbl);
     let costs = super::firmplans::street_sale_cost(price, s);

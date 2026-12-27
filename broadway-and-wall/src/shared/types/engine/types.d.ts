@@ -2510,6 +2510,16 @@ export interface Econ {
         w: number;
         n: number;
     }>;
+    /** The town's land sales from the first month played, read across lots by location, allowed floor area, size and income approach (month/apprmonth.rs tick_land_comps). `landComps` is only the opening's. */
+    landSales?: {
+        b: number[];
+        p: number[];
+        p0: number[];
+        w: number;
+        n: number;
+    };
+    /** How much of the step from what a building earns to its site cleared buyers pay, off the sales (month/apprmonth.rs site_share). */
+    siteShare?: number;
     /** The remaining weight, in prints, of the map generator's own number for a lot (nothing in a new game; an older save's ages like a print), and the month it was dated. */
     landSeedW?: number;
     landSeedM?: number;
@@ -6093,6 +6103,10 @@ export interface GameState {
     } | null;
     /** Each December close: net worth and your place on the street. See standing.ts. */
     yearMarks?: import("./standing").YearMark[];
+    /** Why net worth moved (engine-rs/src/month/nwwhy.rs): read through nwMove. */
+    nwMark?: { m?: number };
+    nwMonths?: unknown[];
+    nwYears?: unknown[];
     insolventMs: number;
     /** Months with cash below zero this run — never reset by a seizure. */
     underwaterMs?: number;

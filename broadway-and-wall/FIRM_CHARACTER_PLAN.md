@@ -153,7 +153,7 @@ One run a town, so read the smaller moves as noise (`docs/agents/checks.md`). La
 - 8 in 10 still close in ten years, against about 6 in life.
 - No new firm rises to the top five: not one of 20 towns at year 50 on the last measure.
 
-### 0f. A competitor pays the investors in its deals as you pay yours (2026-12, built, not merged: #2106)
+### 0f. A competitor pays the investors in its deals as you pay yours (2026-12, in the game)
 `month/dealcash.rs`, `month/room.rs` (`still_held`), `month/investors.rs` (`firm_fund_network`), `month/firmplans.rs` (`comps_cap_fresh`); tests in `engine-rs/tests/partners_are_paid.rs`.
 
 **The look first** (main at #2103, nobody playing, 25 years, one run a map; `firm-years`, `tools/firm-lives.mjs`)
@@ -217,7 +217,6 @@ Six maps cannot show luck under 3%.
 - The largest firm ends a little larger.
 - A competitor's partners take an 8% preferred return and it keeps 20% above that, whatever its record. Yours ask 12% of a firm with no record, and you keep nothing until 15% (`BAND_HURDLES`, `BAND_PROMOTES`). That is still in its favor.
 - Your deals pay you a development and a management fee once you have a record; a competitor's pay it none.
-- What the player's strategies earn with it was not measured, and `conserve` was not run: both wait for the owner's word on the price of land. `money-audit` passes over 240 months.
 - Giving a pension account or a pooled fund a circle of its own to raise from was tried: the largest firm's share went to 26.2%. Don't.
 
 ### Not simple, so not done here (measured in COMPETITOR_AUDIT.md)

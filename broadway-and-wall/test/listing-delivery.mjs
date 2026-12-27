@@ -36,7 +36,12 @@ assert.deepEqual(li.roll, []);
 assert.equal(li.listedM, -3);
 const value = E.qaRead("conveyed", bbl, true);
 assert.ok(value * 0.70 > 40500, "fixture must demand a price correction");
-assert.equal(li.ask, Math.round(value * 0.70 / 1000) * 1000);
+// (an owner that must sell asks the best a buyer in town would bid, called again every month, and no more than the appraisal:
+// #2053, listings.rs come_down. It used to ask 70% of the appraisal, which this went on expecting.)
+const heard = E.qaRead("selling.forcedAsk", bbl, value);
+assert.ok(heard > 0 && heard <= value, `the best bid, ${heard}, on ${value}`);
+assert.equal(li.ask, Math.round(heard / 1000) * 1000);
+assert.ok(li.ask >= li.reserve);
 assert.deepEqual(reprice().listings.find(l => l.bbl === bbl), li);
 console.log("PASS delivered listing repriced once", li.ask, li.cond, value);
 

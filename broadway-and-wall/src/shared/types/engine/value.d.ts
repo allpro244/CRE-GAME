@@ -2994,7 +2994,7 @@ export interface HoldingValueParts {
     signed: number;
     /** stabilised plus term and reversion */
     blended: number;
-    /** after the first lease-up's as-is mark, and after what a building under 75% let brings less (econ.unletCut) */
+    /** after the first lease-up's as-is mark, and after what buyers ask for filling its empty space (econ.unletCut) */
     firstUp: number;
     marked: number;
     /** free rent still owed, the land floor, the abatement's PV, the ground rent's PV (a leasehold) */

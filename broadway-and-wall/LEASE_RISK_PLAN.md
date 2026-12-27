@@ -141,7 +141,9 @@ Read back against everything the owner asked, PRs 1-3 leave these open:
   (source: https://user.ncreif.org/data-products/funds/). A core fund in
   life can hold some lease-up inside its 25% allowance; the gate could read
   the firm's own book share instead of refusing every deal. Revisit if core
-  money looks too absent from value-add trades.
+  money looks too absent from value-add trades. (2026-12-27: it is what makes
+  prices step down at 75% let. The second best bid falls 9 to 12 points there,
+  and none of it is there among the firms that are not core funds.)
 - **Different buyers, different views (kept, to be shown):** after the
   fixes, re-run empty-flip at year 20 and list who bought: the empty
   buildings should go to value-add/opportunity money, occupiers and firms
@@ -177,6 +179,7 @@ value at the let building's cap, so an unlet shop stayed booked, lent on and cou
 firm would bid. Two parts, both off things the game already has:
 
 - **What unlet buyers take off** (`value::unlet_cut`): the quarterly brokers' survey asks the same firms for the same
-  buildings let and empty (`surveys.rs`). Under 75% let (`CORE_LEASED_MIN`) the appraiser takes that off. Typically 8% to 19%.
+  buildings let and empty (`surveys.rs`). A building part empty gives up that share of it, by the rent lost and the
+  commission left to pay. (The whole of it came off anything under 75% let until 2026-12-27: LAND_VALUE_FINDINGS.md.)
 - **One wait** (`value::own_wait`): the months space has stood empty count in the wait the appraiser, the bidders and the
   leasing desk expect. Test: `test/unlet-value.mjs`.

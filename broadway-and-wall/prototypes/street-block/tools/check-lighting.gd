@@ -164,7 +164,9 @@ func run() -> void:
 			expect(scene.atmo.photo_pass==null or not scene.atmo.photo_pass.visible,q+" skip screen copy")
 		var native_aa: bool = forward and q in ["high", "max"]
 		expect(is_equal_approx(root.texture_mipmap_bias, 0.5 if native_aa else 0.0), q + " mip bias")
-		expect(scene.env.sdfgi_enabled == top and scene.env.ssil_enabled == top, q + " GI")
+		expect(scene.atmo.shade_lit == top and scene.env.ssil_enabled == top and not scene.env.sdfgi_enabled, q + " GI")
+		var shade_lights: bool = scene.atmo.sky_light != null and scene.atmo.sky_light.visible
+		expect(shade_lights == (top and forward), q + " light in the shade")
 		expect(scene.env.volumetric_fog_enabled == top, q + " fog")
 		expect(scene.atmo.sky_mat.get_shader_parameter("cloud_steps") == (10 if q=="ultra" else 6), q+" cloud integration")
 		expect(scene.env.volumetric_fog_length == (420.0 if q=="ultra" else 260.0),q+" shaft reach")
@@ -228,7 +230,7 @@ func run() -> void:
 	else:
 		expect(root.screen_space_aa == Viewport.SCREEN_SPACE_AA_FXAA and not root.use_taa, "FXAA only")
 	expect(not scene.sun.shadow_enabled and scene.cam.attributes == null, "custom shadows and exposure")
-	expect(not scene.env.sdfgi_enabled and not scene.env.ssil_enabled, "custom GI")
+	expect(not scene.atmo.shade_lit and not scene.env.ssil_enabled, "custom GI")
 	expect(walls.get_shader_parameter("canyon_strength")==0.0,"custom AO off")
 	expect(walls.get_shader_parameter("indirect_fill")==1.0,"custom GI off")
 	expect(not scene.env.ssr_enabled and not scene.env.ssao_enabled, "custom screen effects")
@@ -237,7 +239,7 @@ func run() -> void:
 	expect(root.screen_space_aa == Viewport.SCREEN_SPACE_AA_DISABLED and root.msaa_3d == Viewport.MSAA_DISABLED
 		and not root.use_taa and root.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR, "AA off")
 	scene._on_ipc('{"t":"graphics","q":"ultra"}')
-	expect(is_equal_approx(root.scaling_3d_scale, 2.0) and scene.sun.shadow_enabled and scene.env.sdfgi_enabled
+	expect(is_equal_approx(root.scaling_3d_scale, 2.0) and scene.sun.shadow_enabled and scene.atmo.shade_lit
 		and scene.env.ssr_enabled and scene.env.glow_enabled and scene.env.volumetric_fog_enabled, "reset overrides")
 	# Office and apartment windows share the daylight signal. Lights
 	# become legible as the sun falls toward the 4-degree evening limit.

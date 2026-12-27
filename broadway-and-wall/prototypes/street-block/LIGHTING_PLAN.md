@@ -6,7 +6,7 @@
 
 | Feature | Implementation in this branch | Next visual check |
 | --- | --- | --- |
-| Global illumination | Max and above use existing SDFGI and SSIL with weather-dependent energy and reduced ambient fill. | Check for light leaks under cornices and double darkening on narrow streets. |
+| Global illumination | Max and above light the shade with two lights without shadows (`atmosphere.gd _shade`: thrown back by sunlit fronts, and the open sky) and SSIL. SDFGI is off since 27 December 2026: the harbour probe laid its own ambient light over it. | Look for lit undersides deep inside arcades. |
 | Reflections | Medium and above use existing SSR and probes. Software renderers skip probes to avoid a black harbor. Use `--no-reflection-probes` to isolate probe artifacts on hardware. Water preserves nearby probe detail and blends into a shared distant cloud field. | Pan until reflected buildings leave the screen. Watch for abrupt changes. Hardware rays remain pending. |
 | Soft shadows | Max and above vary the existing PCSS sun angle with cloud cover and tighten contact occlusion. | Verify bench legs and roof equipment stay grounded without black outlines. |
 | Cloud volume | Max and above integrate six samples through a finite cloud layer, sampling density toward the sun for self-shadow. The lower-cost sky remains in cubemaps and lower presets. | Check low-sun silhouettes, thin edges, motion and overhead cost at 1440p and 4K. |

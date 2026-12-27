@@ -359,7 +359,7 @@ void fragment() {
 		float growth = drift+0.21*(grit-0.5)+0.045*(chip-0.5);
 		float fringe = 1.0-smoothstep(0.0,0.85+5.8*growth*growth,edge);
 		float w = smoothstep(0.32,0.74,growth+0.29*fringe+(mode<0.5 ? 0.09 : -0.07));
-		col = mix(col,vec3(0.27,0.215,0.15),0.24+drift*0.38);
+		col = mix(col,vec3(0.125,0.104,0.076),0.30+drift*0.42);
 		if (mode>1.5) {
 			// A continuous weathered surface with meandering fractures.
 			// The smaller branches die out a short distance from the main split.
@@ -368,7 +368,7 @@ void fragment() {
 			float px = max(0.004,pixel_share*fwidth(split));
 			float crack = (1.0-smoothstep(0.001,0.005+px,abs(split)))*min(1.0,0.009/px);
 			float fine = (1.0-smoothstep(0.0,0.012+(pixel_share*fwidth(hair)),abs(hair)))*(1.0-smoothstep(0.02,0.12,abs(split)));
-			vec3 pavement = mode<2.5 ? vec3(0.155,0.155,0.15) : vec3(0.325,0.30,0.255);
+			vec3 pavement = mode<2.5 ? vec3(0.085,0.085,0.083) : vec3(0.135,0.126,0.11);
 			pavement *= 0.64+0.38*drift+0.16*grit+0.18*chip+0.13*(moss-0.5);
 			pavement *= 1.0-0.49*crack-0.22*fine;
 			float breakup = smoothstep(0.58,0.86,growth+0.41*fringe+0.12*crack);
@@ -376,7 +376,7 @@ void fragment() {
 			w = smoothstep(0.52,0.91,growth+0.45*fringe)*0.94+0.22*crack*smoothstep(0.5,0.7,growth);
 		}
 		float sz = city_season;
-		vec3 weed = mix(vec3(0.115, 0.19, 0.065), vec3(0.245, 0.237, 0.115), smoothstep(0.25, 0.5, sz));
+		vec3 weed = mix(vec3(0.065, 0.108, 0.04), vec3(0.120, 0.128, 0.06), smoothstep(0.25, 0.5, sz));
 		weed = mix(weed, vec3(0.4, 0.35, 0.22), smoothstep(0.6, 0.95, sz));
 		// tufts and blades inside a clump: never one flat colour
 		float blade = hash(floor(wp.xz * vec2(41.0, 17.0)));

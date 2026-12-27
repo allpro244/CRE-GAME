@@ -190,7 +190,7 @@ export function NotesPage() {
             <table className="tb">
               <thead><tr>
                 <th>Building</th><th>Borrower</th><th className="n">Loan</th><th className="n">Rate</th><th className="n"><Gloss term="loan points">Points</Gloss></th><th className="n">Term</th>
-                <th className="n"><Gloss term="LTV" /></th><th className="n">Appraised</th><th className="n">Fee</th><th className="n">Interest/mo</th><th>Answer before</th><th></th>
+                <th className="n"><Gloss term="LTV" /></th><th className="n">Appraised</th><th className="n">Fee</th><th className="n">Interest/mo</th><th>Answer by</th><th></th>
               </tr></thead>
               <tbody>
                 {asks.map((a) => {
@@ -208,7 +208,7 @@ export function NotesPage() {
                         <td className="n">{worth > 0 ? usd(worth) : ""}</td>
                         <td className="n">{usd(a.face * a.points)}</td>
                         <td className="n">{usd((a.face * a.ratePct) / 1200)}</td>
-                        <td>{monthLabel(a.expiresM)}</td>
+                        <td>{monthLabel(a.expiresM - 1)}</td>
                         <td><div className="btn-row">
                           <button className="btn btn-sm btn-buy" disabled={!!block} onClick={() => fundPrivateAsk(a.id)}>Lend {usd(a.face)}</button>
                           <button className="btn btn-sm" onClick={() => declinePrivateAsk(a.id)}>Decline</button>
@@ -295,7 +295,7 @@ export function NotesPage() {
         <table className="tb">
           <thead><tr>
             <th>Building</th><th>Status</th><th className="n">Owed</th><th className="n">Price</th><th className="n">Of face</th><th className="n">Rate</th><th className="n">Interest/mo</th><th className="n">Matures</th>
-            <th className="n"><Gloss term="LTV" /></th><th className="n">Appraised</th><th className="n">As-is value</th><th className="n">Repayment odds</th><th>Answer before</th><th></th>
+            <th className="n"><Gloss term="LTV" /></th><th className="n">Appraised</th><th className="n">As-is value</th><th className="n">Repayment odds</th><th>Answer by</th><th></th>
           </tr></thead>
           <tbody>
             {offers.map((o) => {
@@ -327,7 +327,7 @@ export function NotesPage() {
                     <td className="n">{usd(worth)}</td>
                     <td className="n">{rec && asIs < worth ? usd(asIs) : ""}</td>
                     <td className={"n" + (o.cure < 0.15 ? " neg" : "")}>{(100 * o.cure).toFixed(0)}%</td>
-                    <td>{monthLabel(o.expiresM)}</td>
+                    <td>{monthLabel(o.expiresM - 1)}</td>
                     <td><div className="btn-row"><button className="btn btn-sm btn-buy" disabled={!!block} onClick={() => takeNote(o.id)}>Buy {usd(px)}</button></div></td>
                   </tr>
                   <tr className="cap-sub"><td colSpan={14}>

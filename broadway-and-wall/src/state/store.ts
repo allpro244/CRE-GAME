@@ -2625,7 +2625,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const { game, parcels } = get();
     if (!game || !parcels) return;
     const r = await runNow(acceptPortfolioBid, [game, parcels, who]);
-    if (r.err) { toast(r.err, "err"); return; }
+    // a buyer that cannot close takes its bid with it: the state changed though nothing sold
+    if (r.err) { toast(r.err, "err"); if (r.s && r.s !== game) { set({ game: r.s }); void persist(r.s); } return; }
     set({ game: r.s });
     toast(`Package sold.${moneyMoved(game, r.s)}`);
     void persist(r.s);
@@ -2998,7 +2999,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // the same refusal and the same card back
     if (r.err && BUYER_BROKE.test(r.err)) {
       toast(`${r.err} The offer is off.`, "err");
-      if (get().game === game) await get().dropFailedBuyer(bbl);
+      // (never awaited: it is a decision of its own, which waits for this one to end. Waited for, each held the other, and nothing
+      // could be decided nor a month played until the game was opened again. test/one-decision.mjs)
+      if (get().game === game) void get().dropFailedBuyer(bbl);
       return;
     }
     if (r.err) { toast(r.err, "err"); return; }

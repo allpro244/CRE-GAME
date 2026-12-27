@@ -37,7 +37,8 @@ import { buyOutPartner } from "@/iface/gen/jv";
 import { drawLoc, locLimit, locRate, repayLoc } from "@/iface/gen/credit";
 import { openFacility, refinanceFacility, repayFacility, releaseFromFacility } from "@/iface/gen/facility";
 import { raiseFund, callFundCapital, distributeFund, lendToFund, stopFundJob, buyFromFund } from "@/iface/gen/fund";
-import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setOpsPolicy, demolish } from "@/iface/gen/dev";
+import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setStanding, setOpsPolicy, demolish } from "@/iface/gen/dev";
+import type { StandingOrders } from "@/shared/types/engine/dev";
 import { netWorth, resolveRec, ownedHoldingValue } from "@/iface/gen/value";
 import { lastReadings, nwOf } from "@/ui/derive";
 import { usd as usdShort, usdExact as usdFull, usdSigned, pctSigned } from "@/ui/format";
@@ -108,7 +109,7 @@ export interface DesignPreview {
 /** The desks on a property's full page. Mirrors ui/panels/shared PropTab. */
 export type PropertyTab = "summary" | "leasing" | "money" | "ops" | "deal" | "build" | "history" | "ask" | "works";
 
-export type Page = "none" | "portfolio" | "deals" | "market" | "buildings" | "players" | "economy" | "books" | "news" | "leasing" | "debt" | "investors" | "property" | "saves" | "notes" | "settings" | "primer" | "firm" | "rankings" | "banks" | "industries" | "land" | "brokers";
+export type Page = "none" | "portfolio" | "deals" | "market" | "buildings" | "players" | "economy" | "books" | "news" | "leasing" | "debt" | "investors" | "property" | "saves" | "notes" | "settings" | "primer" | "firm" | "rankings" | "banks" | "industries" | "land" | "brokers" | "orders";
 
 /**
  * WHERE THE APP IS, and the reason this type exists at all.
@@ -495,6 +496,8 @@ interface AppState {
   stance: (bbl: string, v: number, use?: BuiltClass) => void;
   flatsPricing: (bbl: string, mode: "office" | "set") => void;
   flatsTerms: (bbl: string, t: { freeW?: number | null; renew?: "turn" | "ask" }) => void;
+  /** The standing orders, whole: a field left out is off. */
+  standing: (o: StandingOrders) => void;
   ops: (bbl: string, v: { service?: -1 | 0 | 1; plan?: 0 | 1; autoReplace?: boolean }) => void;
   opsPolicy: (v: { service: -1 | 0 | 1; plan: 0 | 1; stance?: number }) => void;
   brokerAll: (on: boolean) => void;
@@ -2451,6 +2454,15 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const { game } = get();
     if (!game) return;
     const next = await gameAfter(setOps, [game, bbl, v]);
+    if (!next) return;
+    set({ game: next });
+    void persist(next);
+  },
+
+  standing: async (o) => {
+    const { game } = get();
+    if (!game) return;
+    const next = await gameAfter(setStanding, [game, o]);
     if (!next) return;
     set({ game: next });
     void persist(next);

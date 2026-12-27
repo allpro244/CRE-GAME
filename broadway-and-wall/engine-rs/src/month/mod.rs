@@ -92,6 +92,7 @@ pub mod playerloans;
 pub mod playerquote;
 pub mod networth;
 pub mod nwwhy;
+pub mod standingorders;
 pub mod balloon;
 pub mod playerworkout;
 pub mod facility;

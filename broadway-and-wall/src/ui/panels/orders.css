@@ -1,0 +1,11 @@
+/* Standing orders: one row an order, its limits beside its switch. */
+.app .orders { table-layout: fixed; }
+.app .orders th:nth-child(1) { width: 31%; }
+.app .orders th:nth-child(2) { width: 64px; }
+.app .orders th:nth-child(4) { width: 22%; }
+.app .orders td { vertical-align: middle; white-space: normal; padding-top: 10px; padding-bottom: 10px; }
+.app .orders .why-sub { font-size: 11px; color: var(--text-3); margin-top: 2px; }
+.app .order-on { min-width: 44px; justify-content: center; }
+.app .order-lims { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.app .order-lims label { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 12px; }
+.app .order-at { cursor: default; min-width: 92px; justify-content: center; font-variant-numeric: tabular-nums; }

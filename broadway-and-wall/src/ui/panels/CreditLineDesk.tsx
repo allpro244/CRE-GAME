@@ -52,10 +52,10 @@ export function CreditLine() {
   const room = Math.max(avail, canRepay);
   const over = balance > 0 ? balance - limit : 0;
   // At month end the engine pays the line down with the cash above one month of loan payments (month/loc.rs
-  // sweep_loc_idle_cash), and says nothing. Only a warning hangs on this sum, no figure.
+  // sweep_loc_idle_cash), or above what a standing order keeps, and says nothing. Only a warning hangs on this sum, no figure.
   const month1 = Object.values(game.holdings).reduce((a, h) => a + (h.loan?.monthlyPmt ?? 0) + (h.mezz?.monthlyPmt ?? 0), 0)
     + (((game.facility?.balance ?? 0) * (game.facility?.ratePct ?? 0)) + (balance + Math.min(amt, avail)) * rate) / 1200;
-  const swept = game.cash + Math.min(amt, avail) > month1;
+  const swept = game.cash + Math.min(amt, avail) > Math.max(month1, game.standing?.keep ?? 0);
   return (
     <div className="page-section">
       <div className="page-section-head">Line of credit</div>

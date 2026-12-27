@@ -29,6 +29,7 @@ export const setFlatsTerms: typeof T.setFlatsTerms = via("setFlatsTerms", {"ret"
 export const setOps: typeof T.setOps = via("setOps", {"ret":"state","args":["state","bbl","json"]});
 export const setOpsPolicy: typeof T.setOpsPolicy = via("setOpsPolicy", {"ret":"state","args":["state","json","json"]});
 export const setStance: typeof T.setStance = via("setStance", {"ret":"state","args":["state","bbl","json","json"]});
+export const setStanding: typeof T.setStanding = via("setStanding", {"ret":"state","args":["state","json"]});
 export const siteDebtAtGroundbreak: typeof T.siteDebtAtGroundbreak = via("siteDebtAtGroundbreak", {"ret":"read","args":["state","bbl"],"none":{"due":0,"balance":0,"penalty":0}});
 export const startAdaptiveReuse: typeof T.startAdaptiveReuse = via("startAdaptiveReuse", {"ret":"act","args":["state","parcels","bbl","json","json"]});
 export const startDevelopment: typeof T.startDevelopment = via("startDevelopment", {"ret":"act","args":["state","parcels","bbl","json","json","json","json","json","json","json","json"]});

@@ -81,7 +81,7 @@ export function recordRun(g: GameState) {
 export default function RunRecorder() {
   useEffect(() => useStore.subscribe((s, p) => {
     if (!s.game) return;
-    const yearClosed = s.yearReviewY !== null && s.yearReviewY !== p.yearReviewY;
+    const yearClosed = !s.yearReviewOpen && s.yearReviewY !== null && s.yearReviewY !== p.yearReviewY;
     const ended = !!s.game.gameOver && !p.game?.gameOver;
     const decided = (g: GameState | null) => g?.goal?.doneM ?? g?.goal?.failedM;
     const goalDecided = s.game.seed === p.game?.seed && decided(s.game) !== undefined && decided(p.game) === undefined;

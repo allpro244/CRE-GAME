@@ -5,7 +5,6 @@ import { OwnerShape, ownerOf, type OwnerKind } from "@/ui/kit/Owner";
 import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { useStore } from "@/state/store";
 import type { Page } from "@/state/store";
-import FirmStanding from "@/ui/FirmStanding";
 import Palette from "@/ui/Palette";
 import FirmTimeline from "@/ui/FirmTimeline";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
@@ -261,7 +260,7 @@ const PAGE_VIEW: Partial<Record<Page, ReactElement>> = {
   investors: <InvestorsPage />,
   banks: <BanksPage />,
   property: <PropertyFileSwitch />,
-  firm: <><FirmStanding /><FirmTimeline /></>,
+  firm: <FirmTimeline />,
   settings: <SettingsPage />,
   primer: <PrimerPage />,
 };

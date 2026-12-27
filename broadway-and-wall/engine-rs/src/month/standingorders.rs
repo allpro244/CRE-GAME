@@ -5,10 +5,6 @@ use crate::jsnum::max;
 use crate::state::types::*;
 use crate::state::JsNum;
 
-/// The months of doings kept, and the most of them.
-const KEPT_M: f64 = 24.0;
-const KEPT: usize = 400;
-
 /// Sign a renewal by itself: the least share of market it may be at, the size it must be under, and whether one under that
 /// share is countered.
 pub(super) fn renewals(s: &GameState) -> Option<(f64, f64, bool)> {
@@ -23,13 +19,12 @@ pub(super) fn replaces(s: &GameState, cost: f64) -> bool {
 pub(super) fn cash_kept(s: &GameState, service: f64) -> f64 { max(service, s.standing.as_ref().and_then(|o| o.keep).map_or(0.0, |v| v.0)) }
 
 pub(super) fn did(s: &mut GameState, k: &str, bbl: Option<&str>, name: Option<&str>, v: f64) {
-    let m = s.month;
+    let (m, kept) = (s.month, super::nwwhy::books_from(s));
     let log = s.standingLog.get_or_insert_with(Vec::new);
     // a month's sweeps are one line
     if k == "sweep" { if let Some(x) = log.iter_mut().find(|x| x.k == k && x.m.0 == m.0) { x.v = JsNum(x.v.0 + v); return; } }
     log.push(StandingDid { m, k: k.into(), bbl: bbl.map(str::to_string), name: name.map(str::to_string), v: JsNum(v) });
-    log.retain(|x| m.0 - x.m.0 < KEPT_M);
-    if log.len() > KEPT { let n = log.len() - KEPT; log.drain(0..n); }
+    log.retain(|x| x.m.0 >= kept);
 }
 /// A sweep, where the player's order is what sized it.
 pub(super) fn swept(s: &mut GameState, paid: f64) { if paid > 0.0 && s.standing.as_ref().is_some_and(|o| o.keep.is_some()) { did(s, "sweep", None, None, paid); } }

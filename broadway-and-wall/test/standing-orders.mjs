@@ -31,7 +31,7 @@ function unbooked(a, z) {
 function play(orders, draw = 0) {
   let g = orders ? E.setStanding(start, orders) : start, off = 0;
   if (draw) { const d = E.drawLoc(g, P, draw); if (d.err) throw Error(d.err); g = d.s ?? d; }
-  const asked = new Map(), did = [], walked = [], kinds = new Set();   // (the log keeps 24 months: read as it is written)
+  const asked = new Map(), did = [], walked = [], kinds = new Set();   // (the log goes back as far as the month's books: read as it is written)
   for (let m = 0; m < 60; m++) {
     const was = g;
     g = E.advanceMonth(g, P, B, A);

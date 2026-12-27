@@ -851,7 +851,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     let (seen_now, seen_then) = (std::cell::OnceCell::new(), std::cell::OnceCell::new());
     let going = |q: f64, stab: f64| {
         if !o.reinvests || !(stab > 0.0) { return asks; }
-        let st = Stream { stab_pre: stab * inc, ..stream_of(s, rec, v, g_base, b0, 0.0, q, 0.0, &Over::default(), 1.0, inc) };
+        let st = Stream { stab_pre: stab, ..stream_of(s, rec, v, g_base, b0, 0.0, q, 0.0, &Over::default(), 1.0) };
         let now = exit_cap_of(s, seen_now.get_or_init(|| exit_seen(s, r, v.k, 0.0)), &m, rec, v, q, 0.0);
         // (a firm that keeps its building sells at no yield)
         let then = if sells { exit_cap_of(s, seen_then.get_or_init(|| exit_seen(s, r, v.k, years)), &m, rec, v, q, years) } else { now };

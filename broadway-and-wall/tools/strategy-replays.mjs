@@ -60,9 +60,11 @@ export const STRATS = {
   takeover: { take: "keep", hold: { ltv: 0, never: true, repair: true } }, takeStrip: { take: "strip", hold: { ltv: 0, never: true } },
   // THE SAME CHOICES PLAYED WITH JUDGEMENT. A loan only where its rate is under what the building earns, a year of payments in cash.
   lever: { hold: { ltv: 0.5, pos: true, reserve: true } },
+  // the same bids, and nothing but whole firms: the takeover plan played with judgement
+  judgeOnly: { take: "judge", hold: { ltv: 0, never: true } },
   // the plain owner who bargains for every building
   bargain0: { hold: { ltv: 0 }, bargain: true },
-  // cash until buildings cost 10% less than their best of the last five years, then buying as the plain owner does, and keeping
+  // cash until rents over cap rates are 10% under their best of five years, then buying as the plain owner does, and keeping
   crashIn: { hold: { ltv: 0, crash: "price" } },
   // a fund beside a firm that puts all its own money to work
   fundPlain: { hold: { ltv: 0 }, fund: true },
@@ -402,15 +404,17 @@ async function play(run) {
     }
   };
 
-  // what the same buildings are worth a foot, as the Markets page has it: read each quarter against its best of five years
+  // rent over cap rate against its five-year high, as the Markets page has it (Today.tsx offHigh), the middle of the four uses
   let fell = false;
-  const psf = [], sample = B.filter((b) => built(P[b]) && P[b].bldgArea > 1500).filter((_, i, a) => i % Math.ceil(a.length / 60) === 0);
   const prices = () => {
-    if (g.month % 3) return;
-    const v = sample.map((b) => E.assetValue(P[b], g.econ, "standard") / P[b].bldgArea).sort((x, y) => x - y);
-    psf.push(v[v.length >> 1]); if (psf.length > 20) psf.shift();
-    fell = psf.at(-1) <= 0.9 * Math.max(...psf);
+    const e = g.econ, off = ["office", "retail", "multifamily", "industrial"].map((k) => {
+      const h = (e.history ?? []).slice(-60).map((x) => (x.effRent?.[k] ?? x.rent?.[k] ?? NaN) / (x.cap?.[k] ?? NaN)).filter((v) => v > 0);
+      return h.length < 13 ? 0 : Math.min(0, (e.effRentIdx?.[k] ?? e.rentIdx[k]) / e.capRate[k] / Math.max(...h) - 1);
+    }).sort((x, y) => x - y);
+    fell = (off[1] + off[2]) / 2 <= -0.1;
+    if (fell !== was) { was = fell; note("prices", { fell, off: off.map((x) => +x.toFixed(2)) }); }
   };
+  let was = false;
 
   // ------------------------------------------------------------------ building
   /** The best scheme the Build desk shows for a lot: the one it opens on and shorter ones, any use, that clears the desk's "worth building" line. */
@@ -543,10 +547,11 @@ async function play(run) {
     for (const f of g.rivals) {
       if (f.failedM !== undefined || !f.bbls.length) continue;
       const q = E.takePrivateQuote(g, P, f.id);
-      if (!q?.available || q.apart === undefined || q.gross < 0.03 * E.netWorth(g, P) || !(q.noi > 0)) continue;
-      const bid = Math.round(q.situation === "distressed" ? 0.8 * q.gross - q.debt + q.cash : q.apart + 1000);
-      if (!(bid > 0) || bid > q.ask) continue;
-      c.push({ q, bid, gain: q.nav - bid - 0.026 * q.gross - Math.max(0, q.partsDue - 0.03 * q.gross) });
+      if (!q?.available || q.gross < 0.03 * E.netWorth(g, P) || !(q.noi > 0)) continue;
+      // (a build from before boards took less than net worth has no `apart`: there the ask is the only price)
+      const bid = Math.round(q.apart === undefined ? q.ask : q.situation === "distressed" ? 0.8 * q.gross - q.debt + q.cash : q.apart + 1000);
+      if (!(bid > 0) || bid > q.ask || bid - q.cash + q.debt + 0.026 * q.gross > g.cash * 0.95) continue;
+      c.push({ q, bid, gain: q.apart === undefined ? (q.ask <= 1.02 * q.nav ? q.noi : 0) : q.nav - bid - 0.026 * q.gross - Math.max(0, q.partsDue - 0.03 * q.gross) });
     }
     offers += c.length;
     for (const { q, bid } of c.filter((x) => x.gain > 0).sort((a, z) => z.gain / z.q.gross - a.gain / a.q.gross).slice(0, 3)) {

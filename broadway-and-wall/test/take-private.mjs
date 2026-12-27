@@ -2,9 +2,8 @@
 //
 // What must be true of an entity deal, each checked on a live city:
 //
-//   PRICE     the board's ask is max(NAV, Σ sellerTerms reserve − debt + cash),
-//             the reserves on the terms its situation sells on, and the deeds
-//             are marked with the same `conveyedValue` the tape's asks use —
+//   PRICE     the board's ask is max(NAV, what its owners have without a
+//             sale), which is also the least it takes, and the deeds are marked with the same `conveyedValue` the tape's asks use —
 //             one number for one quantity. The implied premium over property
 //             equity is reported against Goodwin's 13.3% median, not targeted.
 //   COSTS     the closing charges 2% of the real estate and transfer tax on the
@@ -14,7 +13,7 @@
 //   LEDGER    Dcash == books + Dloc + Ddeposits across the close and for a year
 //             after it; every acquired deed has its own equity ledger.
 //   REFUSALS  a lowball is refused and cools the board; an insult is
-//             remembered; an offer under the ask is refused; an unaffordable
+//             remembered; an unaffordable
 //             offer changes nothing; firms that do not sell (owner-users, a
 //             book under water, a crane on site) say why.
 //   RNG       quoting draws nothing from the world's stream.
@@ -85,18 +84,10 @@ const q = pool.find((x) => x.ask >= 10_000), others = pool.filter((x) => x !== q
   }
   check(gross === q.gross, `deeds marked as they convey: ${M(q.gross)} (conveyedValue sums to ${M(gross)})`);
   check(q.debt === Math.round(r.debt) && q.cash === Math.round(r.cash), `debt ${M(q.debt)} and cash ${M(q.cash)} read off the firm`);
-  const SW = { distressed: "duress", strained: "forced", healthy: "voluntary" }[q.situation];
-  let reserve = 0;
-  for (const b of r.bbls) {
-    const rec = E.resolveRec(parcels, base, b);
-    const v = E.conveyedValue(base, rec, b, false, E.assetGrade(r, rec));
-    reserve += E.sellerTerms(base, parcels, r, rec, b, Math.max(1, Math.round(v)), SW, E.assetGrade(r, rec)).reserve;
-  }
   const nav = q.gross - q.debt + q.cash;
-  const want = Math.round(Math.max(nav, reserve - q.debt + q.cash) / 1000) * 1000;
-  check(q.keep === reserve - q.debt + q.cash && q.nav === nav, `keep ${M(q.keep)} = Σ ${SW} reserves − debt + cash; NAV ${M(nav)}`);
-  check(q.ask === want, `ask ${M(q.ask)} = max(NAV, keep) (${M(want)}) — ${q.situation}, ${q.capital}`);
-  check(q.ask >= nav - 500, "never under NAV");
+  const want = Math.round(Math.max(nav, q.keep) / 1000) * 1000;
+  check(q.nav === nav && q.ask === want, `ask ${M(q.ask)} = max(NAV ${M(nav)}, what its owners have without a sale ${M(q.keep)}): ${q.situation}, ${q.capital}`);
+  check(q.apart < nav && nav - q.apart < 0.06 * q.gross, `sold one by one its owners would keep ${M(q.apart)}`);
   // THE MEASURE (reported, not targeted): the premium each quotable board's
   // ask implies over its property equity, against Goodwin's REIT M&A review
   // (2012-2017 median 13.3%, mean 16.4%).
@@ -215,10 +206,9 @@ let owned = null;   // the player after the close — a buyer with a record, for
   const again = E.takePrivateQuote(r.s, parcels, q.firmId);
   check(!again.available && /turned you down/.test(again.why), `the board will not take the call again (${again.why})`);
 
-  // just under the ask: the ask is the board's floor, so it is refused, but
-  // not as an insult (within NEVER_INSULTING_SHARE of the ask)
-  const near = E.offerTakePrivate(g, parcels, q.firmId, q.ask - 1000, "cash");
-  check(!near.err && near.refused && (near.s.street?.[q.firmId]?.insults ?? 0) === before, `an offer a hair under the ask is refused, and not remembered as an insult`);
+  // under the ask the board weighs it against what its owners have without a sale (engine-rs/tests/what_a_board_takes.rs)
+  const near = E.offerTakePrivate(g, parcels, q.firmId, q.ask - 1000, "cash"), takes = q.ask - 1000 >= q.keep;
+  check(!near.err && !!near.refused === !takes && (near.s.street?.[q.firmId]?.insults ?? 0) === before, `an offer a hair under the ask is ${takes ? "taken" : "refused"}, and is no insult`);
 
   // unaffordable: a clear reason, state untouched
   const poor = structuredClone(base);
@@ -261,8 +251,8 @@ let owned = null;   // the player after the close — a buyer with a record, for
       check(xs.available && xs.ask >= xs.nav - 500, `a ${xs.situation} family office is for sale at ${M(xs.ask)} (NAV ${M(xs.nav)}, keep ${M(xs.keep)})`);
       fs.stressMs = 2;
       const xd = E.takePrivateQuote(st, parcels, fam.id);
-      check(xd.available && xd.situation === "distressed" && xd.ask === Math.round(Math.max(xd.nav, xd.keep) / 1000) * 1000 && xd.keep <= xd.cash,
-        `in arrears it sells on duress terms: keep ${M(xd.keep)} (reserves 0), ask ${M(xd.ask)} at NAV`);
+      check(xd.available && xd.situation === "distressed" && xd.ask === Math.round(Math.max(xd.nav, xd.keep) / 1000) * 1000 && xd.keep <= xs.keep,
+        `in arrears it asks ${M(xd.ask)} and takes ${M(xd.keep)}, from ${M(xs.keep)}`);
     }
   }
 }

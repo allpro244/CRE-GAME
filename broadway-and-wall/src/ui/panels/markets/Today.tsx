@@ -77,6 +77,14 @@ export const plain = (t: string) => t.replace(/\s+—\s+/g, ": ");
 /** A year ago on the record, or undefined before the town is a year old. */
 const yearAgo = (h: EconHistoryPoint[]) => (h.length > 12 ? h[h.length - 13] : undefined);
 
+/** What a building's rent is worth at the market's cap rate, now against its best month of the last five years: 0 at the high.
+ *  Prices fall on their own clock, not the job market's, which the phase in the top bar is read from. Undefined for a year. */
+export function offHigh(e: GameState["econ"], k: BuiltClass): number | undefined {
+  const h = (e.history ?? []).slice(-60).map((x) => (x.effRent?.[k] ?? x.rent?.[k] ?? NaN) / (x.cap?.[k] ?? NaN)).filter((v) => v > 0);
+  const now = (e.effRentIdx?.[k] ?? e.rentIdx[k]) / e.capRate[k];
+  return h.length < 13 ? undefined : Math.min(0, now / Math.max(...h) - 1);
+}
+
 /** The reference shell's rentable share of its gross floor (dev.ts classBuildCostPsfRentable's own ratio).
  *  Asked when the page draws: at import the engine is not there yet and answers 0. */
 const rentableShare = () => rentableFromSpec(45_000, 3) / 45_000;
@@ -232,6 +240,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
             <th className="n">Real rent, 1 yr</th>
             <th className="n" colSpan={2}><Gloss term="cap rate">Cap rate</Gloss></th>
             <th className="n">Cap rate, 1 yr</th>
+            <th className="n">Rent over cap rate, vs 5-yr high</th>
             <th className="n">Land</th>
             <th className="n">Construction cost</th>
             <th className="n"><Gloss term="development spread">Development spread</Gloss></th>
@@ -245,6 +254,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
             const rent = e.rentIdx[k], ry = realRentYoy(e, k);
             const cap = e.capRate[k];
             const capAgo = ago?.cap?.[k];
+            const off = offHigh(e, k);
             const l = land?.[k];
             const sp = spreadOf(e, k, l?.psf ?? null);
             const y = yours[k];
@@ -265,6 +275,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
                   <RangeBar series={hist.map((h) => h.cap?.[k] ?? NaN)} now={cap} q={q} fmt={pct2} />
                 </td>
                 <td className="n">{capAgo !== undefined ? bps(cap - capAgo) : ""}</td>
+                <td className="n">{off !== undefined ? pctCh(off) : ""}</td>
                 <td className={"n" + old} title={lateTitle}>{l ? `$${l.psf.toFixed(0)}` : land ? "None" : ""}</td>
                 <td className="n">${sp.build.toFixed(0)}</td>
                 <td className={"n" + (sp.spread !== null && Number(sp.spread.toFixed(1)) > 0 ? " pos" : "") + old} title={lateTitle}>

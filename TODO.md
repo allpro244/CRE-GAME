@@ -232,6 +232,10 @@ Each has the command that shows it in the file. Run it again before fixing: #202
 - [ ] A month landing: 15 to 17 ms of script at worst in the cloud, most of it one older building built in one go (`world.gd _cell_volume`, up to 13 ms). It has to be cut into smaller pieces to get shorter.
 - [ ] A skyline still has 10,000 draw calls: older walls, ground and far blocks, by material. Fewer needs shared materials.
 
+## The city by day (27 December 2026, GRAPHICS_HISTORY.md, last entry)
+- [ ] Not seen on a real card yet: Max and up without the bounced light (SDFGI). The next `Benchmark.cmd` should read more frames and some 350 MB less video memory at Ultra, and name `sdfgi` and `lightcopies` as absent.
+- [ ] Facades, for whoever works there: the pale stone and concrete of the designed buildings is close to white (about 0.8), so in shade it still reads brighter than sunlit brick. Real limestone is nearer 0.5.
+
 ## Memory follow-ups (2026-12-22, CPU_USE_REPORT.md section 16)
 - [ ] Next PC benchmark: menu near 1.9 GB (2.9 before). Ultra will read more than the 10.4 GB of 22 December: the designed buildings came after that build and take 1.1 GB on the card there, 0.6 at High (cloud). Of the 600 MB without an explanation about 270 are half-empty blocks of the driver's; 330 are still not found.
 - [ ] Designed buildings' memory at Ultra: a block keeps its finest level 260 m past its reach (`mason.gd KEEP`). Less would free memory and rebuild blocks more often. Needs a PC to weigh.

@@ -6,12 +6,17 @@
  * hold it.
  */
 import { nativeReadsVersion } from "@/iface/runtime";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { BuiltRecord, GameState } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { builderRecord, saidDid, saidLines } from "./said";
 import { useStore } from "@/state/store";
+import { ownedHoldingValue, resolveRec } from "@/iface/gen/value";
+import { ownerOf } from "@/iface/gen/rivals";
+import { holderOf } from "@/iface/gen/owners";
+import { FirmLink } from "@/ui/FirmLink";
+import { usd } from "@/ui/format";
 import { useNativeReads } from "@/state/nativeReads";
 
 /** The pairs' names on screen, where the trade's word differs from said.ts's key. */
@@ -39,6 +44,16 @@ export function SaidDidStrip({ game, parcels, r }: { game: GameState; parcels: P
 
 const pct = (x: number) => `${Math.abs(Math.round(x * 100))}%`;
 
+const FIRST_BUILT = 8;
+/** What became of it: yours and what it is worth, whose it is now, or gone. */
+function Today({ game, parcels, r, owned }: { game: GameState; parcels: ParcelTable; r: BuiltRecord; owned: boolean }) {
+  const rec = resolveRec(parcels, game, r.bbl), h = game.holdings[r.bbl];
+  if (!rec || !(rec.bldgArea > 0)) return <td className="br-dim">Gone</td>;
+  if (owned && h) return <td><b>{usd(ownedHoldingValue(game, parcels, h))}</b><small>Yours</small></td>;
+  const firm = ownerOf(game, r.bbl), who = firm ? null : holderOf(game, parcels, r.bbl);
+  return <td>Standing<small>{firm ? <FirmLink name={firm.name} id={firm.id} /> : who?.name}</small></td>;
+}
+
 /**
  * YOUR RECORD AS A BUILDER (5.3), for the firm's Record page: every building
  * you built, what you said against what it did, and the sums once there are
@@ -47,7 +62,9 @@ const pct = (x: number) => `${Math.abs(Math.round(x * 100))}%`;
 export function BuilderRecordSection({ game, parcels }: { game: GameState; parcels: ParcelTable }) {
   useNativeReads();
   const rec = useMemo(() => builderRecord(game, parcels, monthLabel), [nativeReadsVersion(), game, parcels]);
+  const [all, setAll] = useState(false);
   if (rec.rows.length === 0) return null;
+  const shown = all ? rec.rows : rec.rows.slice(0, FIRST_BUILT);
   const s = rec.sum;
   const heads = ["Cost", "Time to build", "Rent", "95% let", "Worth"];
   const cell = (lines: { k: string; said: string; did: string; note?: string; tone?: "bad" | "good" }[], head: string) => {
@@ -78,18 +95,20 @@ export function BuilderRecordSection({ game, parcels }: { game: GameState; parce
       )}
       <div className="table-wrap">
         <table className="tbl br-tbl">
-          <thead><tr><th>Building</th><th>Opened</th>{heads.map((h) => <th key={h}>{NAME[h] ?? h}<small>plan, actual</small></th>)}</tr></thead>
+          <thead><tr><th>Building</th><th>Opened</th>{heads.map((h) => <th key={h}>{NAME[h] ?? h}<small>plan, actual</small></th>)}<th>Today</th></tr></thead>
           <tbody>
-            {rec.rows.map(({ x, address, lines }) => (
+            {shown.map(({ x, address, lines }) => (
               <tr key={x.r.bbl + ":" + x.r.openedM} className="br-row" onClick={() => { if (x.owned) useStore.getState().openProperty(x.r.bbl, "summary"); }}>
-                <td><b>{address}</b><small>{x.r.floors} floor{x.r.floors === 1 ? "" : "s"}, {Math.round(x.r.sf).toLocaleString()} sf{x.owned ? "" : ", no longer owned"}</small></td>
+                <td><b>{address}</b><small>{x.r.floors} floor{x.r.floors === 1 ? "" : "s"}, {Math.round(x.r.sf).toLocaleString()} sf</small></td>
                 <td>{monthLabel(x.r.openedM)}</td>
                 {heads.map((h) => cell(lines, h))}
+                <Today game={game} parcels={parcels} r={x.r} owned={x.owned} />
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {shown.length < rec.rows.length && <button type="button" className="linkish cap-gap" onClick={() => setAll(true)}>Show {rec.rows.length - shown.length} earlier</button>}
     </div>
   );
 }

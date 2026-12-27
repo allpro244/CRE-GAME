@@ -329,6 +329,56 @@ The count hardly moves (7,343 and 3,265): both faults are rare and large.
 - A lease renewed: the cost of emptying the building goes up the same day, and rent above the market lasts for years more.
 - Great City's land in its first months is still settling. Most of its leaps in the site are then.
 
+## Empty space, by how much of it there is (2026-12-27)
+
+The question: falling under 75% let took a cut in the appraisal all at once, over the rent lost and the commission already counted. It was the largest single cause of leaps in small towns.
+
+**What the cut is.** Each quarter brokers ask the same firms for the same buildings let and wholly empty (`surveys.rs`). The difference, past the rent lost and the commission, is what buyers ask for filling an empty one: mostly 3% to 14%. The appraisal took all of it off any building under 75% let.
+
+**Twenty leaps, drawn at random** from the 5,640 in 20 small towns where the cut came or went. Each part is a share of the building's value let:
+
+| Town, month | Let before and after, sq ft | Rent lost, commission | Its market rent | The cut | Right? |
+|---|---|---|---|---|---|
+| t6 11 | 0 to 10,565 | 12% | 0% | 15% | Yes, wholly empty |
+| t10 260 | 2,460 to 0 | 9% | 12% | 12% | Yes |
+| t11 196 | 3,291 to 0 | 22% | 5% | 4% | Yes |
+| t20 198 | 6,909 to 0 | 28% | 7% | 6% | Yes |
+| t2 70 | 0 to 3,127 | 11% | 1% | 9% | Yes |
+| t2 131 | 0 to 6,070 | 19% | -6% | 17% | Yes |
+| t7 119 | 0 to 4,707 | 13% | 11% | 6% | Yes |
+| t16 268 | 0 to 1,923 | 1% | 34% | -2% | Yes |
+| t11 300 | 2,698 to 7,238 | 2% | 22% | 43% | No, most of it already let or not missing |
+| t16 52 | 2,226 to 10,133 | 2% | 44% | 6% | No |
+| t3 287 | 19,808 to 24,387 | 2% | 21% | 7% | No |
+| t20 285 | 46,171 to 47,593 | 0% | 7% | 15% | No: 15% of an office over 1,422 sq ft |
+| t8 194 | 3,345 to 7,604 | 3% | 0% | 23% | No |
+| t14 110 | 9,881 to 14,741 | 3% | 20% | 10% | No |
+| t11 107 | 19,267 to 10,630 | 3% | 31% | 15% | No |
+| t3 154 | 4,731 to 7,823 | 5% | 10% | 11% | No |
+| t10 41 | 3,367 to 6,454 | 5% | -4% | 20% | No |
+| t20 53 | 1,795 to 3,591 | 4% | 14% | 10% | No |
+| t1 39 | 8,344 to 11,457 | 1% | 85% | 1% | No |
+| t20 169 | 11,378 to 6,636 | 3% | 19% | 30% | No |
+
+8 of the 20 are wholly empty on one side, and there the cut is right. In 12, and in 2,427 of the 5,640 (43%), part of the building was let all along and it was charged for filling space that was already full.
+
+**Is the cut on a wholly empty building right?** Yes, in this town. Empty buildings sell for 1.00 of an appraisal that has it. So a one tenant building does fall about 20% the month it empties: 13 points for the wait, the fit out and the commission, and 7 for whoever takes that on.
+
+**What each firm would pay** for the same 1,085 buildings (two small towns and a Great City map), over what it would pay for them let. The second best bid:
+
+| Let, of what it lets in a usual year | Every firm | Without core funds |
+|---|---|---|
+| 80% | 0.98 | 0.99 |
+| 76% | 0.90 | 0.99 |
+| 50% | 0.89 | 0.98 |
+| Empty | 0.87 | 0.95 |
+
+So the step is in the bids, and it is core funds leaving. They buy nothing under 75% let (`building_gate`, `firmplans.rs`). The rule it comes from is about a whole fund: 75% of its gross assets in properties at least 75% let (https://user.ncreif.org/data-products/funds/).
+
+**The cure** (`value::unlet_cut`). A building gives up that share of the cut which is left to fill, by the rent lost and the commission: space that takes longer to let counts for more. Nothing at the usual vacancy, all of it empty, and no step. It goes from the first month played. Openings are the same to the byte on 26 maps. By the second month all buildings together are worth 0.11% more in 20 small towns and 0.04% more on 3 Great City maps; 1 building of 9,384 and 6 of 12,975 moved over 30%.
+
+RESULTS
+
 ## Land that leaps, and sheds nobody would pay for (2026-12-26)
 
 Seed 12007, Great City: a lot bought for $1.50M was appraised at $85.89M 17 months later, a bank lent $19.4M on it, and it sold for $8.69M.

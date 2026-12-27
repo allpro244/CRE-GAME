@@ -32,7 +32,7 @@ for (const seed of [12007, 41]) {
       if (b.err || !b.s.holdings[l.bbl]) continue;
       for (const use of ["office", "retail", "industrial"]) {
         const fl = Math.max(1, Math.round(E.maxFloorsFor(rec, 0.6, use) * 0.8));
-        const d = E.startDevelopment(b.s, parcels, l.bbl, use, fl, 0.6, "gmp");
+        const d = E.startApproved(b.s, parcels, l.bbl, use, fl, 0.6, "gmp");
         if (!d.err && d.s.developments[l.bbl]?.sf > 8000) { g = d.s; bbl = l.bbl; break; }
       }
       if (bbl) break;

@@ -806,6 +806,8 @@ export declare function takeoverDevelopment(s: GameState, parcels: ParcelTable, 
 export declare function demolitionCost(rec: {
     bldgArea: number;
 }, s: GameState): number;
+/** The plans for a new building go to the city, with or without a building on the lot. */
+export declare function filePlans(s: GameState, parcels: ParcelTable, bbl: string): { s: GameState; err?: string; msg?: string };
 export declare function demolish(...a: Parameters<typeof demolishUncapped>): ReturnType<typeof demolishUncapped>;
 declare function demolishUncapped(s: GameState, parcels: ParcelTable, bbl: string): {
     s: GameState;

@@ -168,7 +168,7 @@ export function makeConserveBot(E, { seed, START }) {
       const pick = scheme(dirt);
       if (!pick) continue;
       const d = E.startDevelopment(g, parcels, dirt, pick.use, pick.fl, 0.6, "gmp", undefined);
-      if (!d.err) { g = d.s; bot.built = true; break; }
+      if (!d.err) { g = d.s; if (g.developments[dirt]) { bot.built = true; break; } }
     }
   }
 

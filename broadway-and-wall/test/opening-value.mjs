@@ -41,7 +41,7 @@ for (const [run, city] of [[12007, 7], [4242, 11]]) {
       const whenLet = plan.stabNoi / (plan.exitYield / 100);
       if (!(v?.value > 0) || !(v.value < whenLet)) dear++;
       shares.push(v.value / whenLet);
-      const st = E.startDevelopment(b.s, P, ...args);
+      const st = E.startApproved(b.s, P, ...args);
       if (st.err) continue;
       g = st.s;
       g.holdings[l.bbl].autoLease = false;   // opens empty: nothing signed while it is built

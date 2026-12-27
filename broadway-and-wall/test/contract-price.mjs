@@ -86,7 +86,7 @@ for (const x of lotsNow(g)) {
     }
     prev = p;
     // the largest job the purse carries and a town builder wins is the one to break ground on
-    if (p.bid && p.bid.gc !== E.OUT_OF_TOWN && !E.startDevelopment(s, parcels, x.l.bbl, use, fl, 0.6, "gmp").err) start = { bbl: x.l.bbl, use, fl, s, plan: p };
+    if (p.bid && p.bid.gc !== E.OUT_OF_TOWN && !E.startApproved(s, parcels, x.l.bbl, use, fl, 0.6, "gmp").err) start = { bbl: x.l.bbl, use, fl, s, plan: p };
   }
   if (start && plans >= 20 && monoOf > 10) break;
 }
@@ -111,7 +111,7 @@ if (start) {
 check(!!start, "a job the purse carries broke ground");
 if (start) {
   const { s, bbl, use, fl, plan } = start;
-  const st = E.startDevelopment(s, parcels, bbl, use, fl, 0.6, "gmp");
+  const st = E.startApproved(s, parcels, bbl, use, fl, 0.6, "gmp");
   const d = st.s.developments[bbl];
   const name = st.s.econ.gcs.firms.find((f) => f.id === d.gc)?.name;
   check(d.gc === plan.bid.gc && d.gcBid === plan.bid.markup, `the job holds the plan's contractor at the plan's markup (${name}, ${P(d.gcBid ?? NaN)} over direct cost)`);
@@ -242,7 +242,7 @@ if (start) {
   // a job it holds keeps it, and takes none of the town's crews
   if (start) {
     const { s, bbl, use, fl } = start;
-    const st = E.startDevelopment(s, parcels, bbl, use, fl, 0.6, "gmp");
+    const st = E.startApproved(s, parcels, bbl, use, fl, 0.6, "gmp");
     const w0 = structuredClone(st.s);
     w0.developments[bbl].gc = OUT; w0.developments[bbl].gcBid = huge.markup;
     let w = w0;
@@ -255,7 +255,7 @@ if (start) {
   // the player's own job books the town's crews like anyone's
   if (start) {
     const { s, bbl, use, fl } = start;
-    const st = E.startDevelopment(s, parcels, bbl, use, fl, 0.6, "gmp");
+    const st = E.startApproved(s, parcels, bbl, use, fl, 0.6, "gmp");
     const d = st.s.developments[bbl];
     if (d && d.gc !== OUT) {
       const a = structuredClone(st.s), b = structuredClone(st.s);

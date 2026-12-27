@@ -185,14 +185,14 @@ check(anchored.ltcMax >= specNow.ltcMax, `signed lease supports at least as much
   delete sold.holdings[bbl];
   E.tickBuildToSuit(sold, parcels);
   check(!sold.btsProspects?.[bbl], "terms do not outlive the site they were signed on");
-  const forged = E.startDevelopment(structuredClone(g), parcels, bbl, use, floors, 0.62, "gmp",
+  const forged = E.startApproved(structuredClone(g), parcels, bbl, use, floors, 0.62, "gmp",
     undefined, { bts: { ...bts, name: "Nobody Signed Ltd" } });
   check(!forged.err && !forged.s.developments[bbl]?.bts, "a commitment that is not on the book builds spec");
 }
 
 // ---- break ground -----------------------------------------------------------
 const devBefore = prev.books.dev;
-const started = E.startDevelopment(g, parcels, bbl, use, floors, 0.62, "gmp",
+const started = E.startApproved(g, parcels, bbl, use, floors, 0.62, "gmp",
   anchored.ltcMax, { bts });
 if (started.err) die(`BTS project breaks ground: ${started.err}`);
 g = started.s;

@@ -33,7 +33,7 @@
 #             no SSAO/SSIL/SSR/SDFGI, no probe
 #   1 medium  + SSAO, SSR (32 steps), 4 splits to 1000 m,
 #             one reflection probe (city in the glass, updated when time/place move)
-#   2 high    + SSR (glass and water reflect the city), SSIL, SDFGI, soft (PCSS) sun
+#   2 high    + SSR (glass and water reflect the city), SSIL, light modelled in the shade, soft (PCSS) sun
 #             shadows, volumetric clouds, light shafts and bounded auto-exposure
 #
 # Shared with other shaders: global uniforms city_season (0 spring green, 0.25 summer,
@@ -55,7 +55,7 @@ var tier := 2
 var software_renderer := false
 var probes_enabled := true
 
-var hours := 15.5
+var hours := 16.5                 # late enough for the sun to rake the blocks: long shadows, pale gold light
 var month := 5
 var weather := "fair"
 var game_sky: Dictionary = {}     # set_sky(): continuous weather from the game, overrides the preset
@@ -117,7 +117,8 @@ func setup(p_sun: DirectionalLight3D, p_env: Environment) -> void:
 	# Keep the procedural sky and SSR there. Hardware retains both probes.
 	var adapter := RenderingServer.get_video_adapter_name().to_lower()
 	software_renderer = adapter.contains("llvmpipe") or adapter.contains("lavapipe") or adapter.contains("swiftshader")
-	probes_enabled = not software_renderer and not OS.get_cmdline_user_args().has("--no-reflection-probes")
+	# (--reflection-probes: have them there too, for pictures. They carry the shade's light as well: atmosphere.gd _update)
+	probes_enabled = (not software_renderer or OS.get_cmdline_user_args().has("--reflection-probes")) and not OS.get_cmdline_user_args().has("--no-reflection-probes")
 	sun = p_sun
 	env = p_env
 	# the shared globals, guarded by metas that streets.gd and life.gd use too ("city_globals":
@@ -166,15 +167,6 @@ func setup(p_sun: DirectionalLight3D, p_env: Environment) -> void:
 	env.ssr_fade_in = 0.1
 	env.ssr_fade_out = 2.0
 	env.ssr_depth_tolerance = 0.5
-	env.sdfgi_use_occlusion = true
-	# 5 cascades (was 6): the sixth only lit the far distance the haze covers. Probe rays 32 (Godot's default
-	# 64) and the light re-gathered every 16 frames: the city's light changes with the hour, not per frame.
-	# The PC benchmark measured SDFGI at ~7 ms a frame at ultra (2026-12-17: 28.9 -> 36.8 fps with it off).
-	env.sdfgi_cascades = 5
-	RenderingServer.environment_set_sdfgi_ray_count(RenderingServer.ENV_SDFGI_RAY_COUNT_32)
-	RenderingServer.environment_set_sdfgi_frames_to_update_light(RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_16_FRAMES)
-	env.sdfgi_min_cell_size = 0.4
-	env.sdfgi_energy = 0.8
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.2
 	sun.shadow_normal_bias = 1.4
@@ -299,7 +291,8 @@ func set_tier(t: int, disabled: Array = []) -> void:
 	# SSR from tier 1 (cheaper: fewer steps) so the harbour reflects quays, boats and buildings
 	env.ssr_enabled = t >= 1 and "ssr" not in disabled
 	env.ssr_max_steps = 32 if t == 1 else 64
-	env.sdfgi_enabled = t == 2 and "gi" not in disabled
+	env.sdfgi_enabled = false     # (the city's probe hid it wherever it reached: see _shade)
+	shade_lit = t == 2 and "gi" not in disabled
 	# light shafts (sun through volumetric haze) on high only: they cost a froxel pass
 	env.volumetric_fog_enabled = t == 2 and "fog" not in disabled
 	env.volumetric_fog_length = 260.0
@@ -368,6 +361,10 @@ func _update() -> void:
 			_cover = maxf(_cover, 0.88)
 		dull = smoothstep(0.55, 0.95, _cover)
 		_haze = 0.6 + oc * 1.5 + pr * (5.0 if weather == "snow" else 3.0)
+		# A dry month's sky has its clouds: a few in one month, a field of them in the next. The page sends no cloud for it at all,
+		# so the town never had a cloud over it or a cloud's shade on it.
+		if weather == "clear":
+			_cover = maxf(_cover, 0.27 + 0.10 * fposmod(month * 0.618, 1.0))
 		_wet = (0.5 + pr * 0.5) if weather == "rain" else 0.0
 		_snow = clampf(float(game_sky.get("snow", 0.0)), 0.0, 1.0)
 	if is_instance_valid(world) and world.has_method("set_finish_quality"):
@@ -392,7 +389,7 @@ func _update() -> void:
 	hor = hor.lerp(grey, dull * 0.75)
 	# Compatibility can retain the preset flag without rendering SDFGI.
 	var forward_plus := RenderingServer.get_current_rendering_method()=="forward_plus"
-	var indirect := tier==2 and env.sdfgi_enabled and forward_plus
+	var indirect := shade_lit and forward_plus
 	var drift := Vector2(-CLOUD_WIND.x,CLOUD_WIND.y)/1500.0
 	if is_instance_valid(world) and world.get("wall_mat") is ShaderMaterial:
 		var detailed := tier >= 1 and str(world.get("finish_quality")) not in ["low", "medium"]
@@ -456,7 +453,9 @@ func _update() -> void:
 	sun.light_color = beam.lerp(Color(1.0, 0.81, 0.55), late_light * 0.64)
 	# peak 1.6: with AgX and exposure 1 a lit brick wall sits mid-curve and keeps its colour
 	# golden-hour light stays strong against the cooling shade (it is the contrast that reads golden)
-	sun.light_energy = 1.6 * (1.0 + 0.3 * (1.0 - smoothstep(10.0, 16.0, el))) * (1.0 - dull * 0.82)
+	# On a clear day the sun gives some five times the light of the open sky. At 1.6 beside the fill below it gave under three,
+	# and a pale wall in shade came out as bright as one in the sun. The highest look alone: its shade has lights of its own.
+	sun.light_energy = lerpf(lerpf(1.6, 3.0, smoothstep(6.0, 15.0, el)) if indirect else 1.6, 1.6, dull) * (1.0 + 0.3 * (1.0 - smoothstep(10.0, 16.0, el))) * (1.0 - dull * 0.82)
 	# Compensate only the energy lost to the warmer tint in linear light.
 	# Keep the camera meter and AgX curve independent of sun colour.
 	if daylight > 0.0:
@@ -502,12 +501,11 @@ func _update() -> void:
 	env.ambient_light_sky_contribution = 0.25 - 0.15 * low_sun
 	# measured: shade at street level must land ~35-45% of sunlit on screen (it was 20%)
 	# a little more fill at low sun: warm light off the sunlit street and facades lifts the shade
-	# SDFGI supplies some of the bounce otherwise approximated by sky fill.
-	env.sdfgi_energy = lerpf(0.82, 0.65, dull)
 	env.ssil_intensity = 0.62 + 0.18 * dull
 	var share := (1.0 + dull * 0.24 + winter * 0.1) * (1.0 + 0.2 * low_sun - 0.28 * late_light) * (1.0 - 0.17 * raking_sun)
 	# The hemispheric mean of the positive cosine is one half.
-	env.ambient_light_energy = (1.66 if indirect else 1.85) * share + 0.5*scattered
+	env.ambient_light_energy = (lerpf(0.52, 1.2, dull) if indirect else 1.85) * share + 0.5*scattered
+	_shade(indirect, sd, sunlight, fill, dull)
 	# the same without SDFGI, for a picture that is drawn in one frame (desk_preview.gd)
 	env.set_meta("fill", [fill.lerp(bounce, bounce_share), 1.85 * share + 0.5*scattered])
 	if probe:
@@ -528,10 +526,10 @@ func _update() -> void:
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_depth_begin = 240.0 / _haze
 	# At grazing light, separate the far blocks without moving the clear foreground boundary.
-	env.fog_depth_end = lerpf(4350.0, 2750.0, raking_sun) / _haze
-	env.fog_depth_curve = 0.75 if weather == "fog" else lerpf(1.04,1.12,raking_sun)
-	env.fog_density = clampf(0.7 * sqrt(_haze), 0.0, 1.0)
-	env.fog_aerial_perspective = 0.32 + 0.16*dull
+	env.fog_depth_end = minf(lerpf(4350.0, 2750.0, raking_sun) / _haze, 3400.0)
+	env.fog_depth_curve = 0.75 if weather == "fog" else lerpf(lerpf(0.36, 0.55, raking_sun), 1.04, dull)   # (Godot raises a smoothstep to this: 0.36 tells within a few blocks and then climbs slowly)
+	env.fog_density = clampf(1.15 * sqrt(sqrt(_haze)) * (1.0 - 0.35 * raking_sun), 0.0, 1.0)
+	env.fog_aerial_perspective = 0.32 - 0.22*dull      # (a grey sky lights its haze evenly: its warm side turned the far blocks pink)
 	if weather in ["rain", "snow"]:
 		# Flakes and rain already show precipitation up close. Spread the
 		# distance haze over the skyline instead of whitening nearby blocks.
@@ -541,14 +539,15 @@ func _update() -> void:
 		env.fog_depth_curve = 1.2
 		env.fog_density = lerpf(0.52,0.68,falling)
 		env.fog_aerial_perspective = 0.2
-	env.fog_sun_scatter = 0.10 * late_light + 0.38 * (1.0 - smoothstep(5.0, 35.0, el)) * (1.0 - dull)
+	# (the haze lit from behind by a low sun. It goes with the sun's own strength, which is greatest then: a little is enough.)
+	env.fog_sun_scatter = 0.30 * (1.0 - smoothstep(5.0, 35.0, el)) * lerpf(0.2, 1.0, smoothstep(5.0, 15.0, el)) * (1.0 - dull)
 	env.fog_height = 25.0
 	env.fog_height_density = 0.0012 * _haze if weather == "fog" else 0.0
 	_fog_street = [env.fog_depth_begin, env.fog_depth_end, env.fog_density, env.fog_height_density]
 	_view_fog()
 
 	# Keep daylight neutral so the sun, rather than the grade, warms lit faces.
-	env.tonemap_exposure = (1.0 + 0.25 * low_sun - 0.13 * late_light) * (1.0 + dull * 0.32)
+	env.tonemap_exposure = (1.0 + 0.25 * low_sun - 0.13 * late_light) * (1.0 + dull * 0.32) * (lerpf(1.38 - 0.38 * low_sun, 1.0, dull) if indirect else 1.0)
 	if weather == "rain": env.tonemap_exposure *= 1.8      # (a wet noon is grey; it read as nightfall)
 	var golden := 1.0 - smoothstep(10.0, 22.0, el)
 	_sat = 0.99 + golden * 0.02 - dull * 0.06 - (0.1 if weather in ["rain", "snow"] else 0.0) - winter * 0.02
@@ -595,7 +594,8 @@ func _update() -> void:
 	env.volumetric_fog_albedo = Color(1.0, 0.94, 0.86).lerp(Color(0.81, 0.89, 1.0), maxf(dull, winter * 0.6))
 	env.volumetric_fog_ambient_inject = 0.12 + 0.18 * dull
 	env.volumetric_fog_gi_inject = 0.35
-	sun.light_volumetric_fog_energy = (1.0 + 1.5 * low_sun) * (1.0 - 0.7 * dull)
+	# (what a shaft gains from a low sun is in the density above and in the sun's own strength: a third time whites out the town)
+	sun.light_volumetric_fog_energy = (1.0 - 0.6 * low_sun) * (1.0 - 0.95 * dull)
 	_dev_off()
 	_dev_tonemap()
 	_cloud_shadow_look(dull)
@@ -611,6 +611,7 @@ func _update() -> void:
 		m.set_shader_parameter("sea_glare",sea_glare)
 		m.set_shader_parameter("cross_swell",tier==2)
 		m.set_shader_parameter("sun_tint",beam)
+		m.set_shader_parameter("sun_power",sun.light_energy*(1.0-dull))
 		m.set_shader_parameter("cloud_cover", _cover)
 		m.set_shader_parameter("wind",drift)
 		m.set_shader_parameter("local_reflections", env.ssr_enabled)
@@ -640,6 +641,38 @@ func _shot_run() -> bool:
 			if a.begins_with("--shot"):
 				_is_shot = 1
 	return _is_shot == 1
+
+
+# THE LIGHT IN THE SHADE. One flat fill gives a wall in shade a single tone from kerb to cornice whichever way it faces, and
+# shade is half of a city seen from above. Two lights without shadows model it: what the sunlit fronts and paving across the
+# street throw back, warm, from below and opposite the sun; and the open sky, cool, from overhead, which also gives an
+# overcast day its form. They took the place of SDFGI on 27 December 2026: the harbour's reflection probe covers the whole
+# town and lays its own even ambient light over whatever SDFGI worked out, so that cost 7 ms a frame and nobody saw it.
+var shade_lit := false
+var bounce_light: DirectionalLight3D
+var sky_light: DirectionalLight3D
+func _shade(on: bool, sd: Vector3, sunlight: Color, fill: Color, dull: float) -> void:
+	if on and bounce_light == null:
+		bounce_light = DirectionalLight3D.new()
+		sky_light = DirectionalLight3D.new()
+		for l in [bounce_light, sky_light]:
+			l.shadow_enabled = false
+			l.light_specular = 0.0
+			l.light_volumetric_fog_energy = 0.0
+			l.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+			add_child(l)
+		sky_light.look_at_from_position(Vector3.ZERO, Vector3(0.0, -1.0, 0.0), Vector3.FORWARD)
+	if bounce_light == null: return
+	bounce_light.visible = on and dull < 0.95
+	sky_light.visible = on
+	if not on: return
+	# (it travels back toward the sun, rising a little: off the street and the lower floors)
+	var back := Vector3(sd.x, 0.0, sd.z).normalized()
+	bounce_light.look_at_from_position(Vector3.ZERO, back + Vector3(0.0, 0.35, 0.0), Vector3.UP)
+	bounce_light.light_color = sunlight * Color(1.0, 0.93, 0.84)
+	bounce_light.light_energy = 0.07 * sun.light_energy * (1.0 - dull)
+	sky_light.light_color = fill
+	sky_light.light_energy = lerpf(0.45, 0.55, dull)
 
 
 # For the cost table: --frame-ms prints the mean frame time over 60 frames after 30 to warm up
@@ -987,7 +1020,7 @@ func _cloud_shadow_look(dull: float) -> void:
 	g.set_offset(1, edge + 0.14)
 	g.set_color(1, Color(1, 1, 1, 1))
 	# under a cloud the sun is gone and only the sky lights the ground: about half as bright
-	clouds.albedo_mix = 0.41 * smoothstep(0.12, 0.37, cov) * (1.0 - dull)
+	clouds.albedo_mix = 0.52 * smoothstep(0.12, 0.30, cov) * (1.0 - dull)
 	clouds.visible = clouds.albedo_mix > 0.01
 
 
@@ -1270,5 +1303,9 @@ func _view_fog() -> void:
 		# kilometres of gradual falloff beyond the clear part of the map.
 		env.fog_depth_begin = maxf(start,220.0) + view_dist
 		env.fog_depth_end = maxf(maxf(end,2400.0)+view_dist,view_dist*4.0)
-	env.fog_density = lerpf(_fog_street[2], _fog_street[2] * 0.65, k)
+		if weather not in ["rain", "snow"]:
+			# Dry air tells within a few blocks of that, so those behind stand back from those in front.
+			env.fog_depth_begin = maxf(minf(start,240.0),220.0) + view_dist
+			env.fog_depth_end = env.fog_depth_begin + 2050.0 + view_dist*1.55
+	env.fog_density = lerpf(_fog_street[2], _fog_street[2] * 0.85, k)
 	env.fog_height_density = lerpf(_fog_street[3], 0.0, k)

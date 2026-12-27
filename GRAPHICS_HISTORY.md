@@ -1343,3 +1343,44 @@ Colours were judged in Forward+: the OpenGL renderer hid that the lawn, the rock
 - Rain is still sombre from the air; its sky and light were left alone.
 - Where the promenade bends, its railing's sections overlap or leave gaps, as the generator places them.
 - `check-grounds.gd` stops with a script error (`mode`) and hangs, on `main` too.
+
+## The city by day · 27 December 2026
+
+The picture as one thing: light, air, sky, water and ground, from the camera the game is played with. Rookwich (seed 12345, the small town) and Sedgwick Reach (seed 20261216, the Great City, Metropolis), Max, clear June, six views each (`tools/city-views.gd`): the skyline, a district, a street, the water's edge, a park, one's own building. By day only. Drawing only: no facade, window, rooftop, kit or design was touched, nor the engine.
+
+Looked at beside daylight photographs of New York ([Midtown and downtown in haze](https://www.pexels.com/photo/aerial-view-of-new-york-city-skyline-on-a-sunny-day-34714158/), [towards the harbour](https://www.pexels.com/photo/aerial-photography-of-city-during-daytime-529621/), [the island from the bay](https://www.pexels.com/photo/aerial-footage-of-a-bay-and-cityscape-with-skyscrapers-11317194/), [the East River](https://www.pexels.com/photo/new-york-skyline-view-from-above-12171678/), [the Hudson piers](https://www.pexels.com/photo/stunning-aerial-view-of-manhattan-skyline-34642898/), [Brooklyn's roofs](https://www.pexels.com/photo/stunning-aerial-view-of-brooklyn-skyline-31955376/), [the park and its trees](https://www.pexels.com/photo/skyscrapers-over-trees-at-central-park-16535944/)).
+
+**The five differences that cost most, worst first**
+1. Flat light: a pale wall in shade was as bright as one in the sun, and the shade was one blue tone whichever way it faced.
+2. No air: the last block of the town was as sharp and dark as the first.
+3. A dead sea (one navy sheet) under a blank or smeared sky, and no cloud's shade on the town in any dry month.
+4. Roads, yards, footways and empty lots all the same grey brown.
+5. Mustard meadows and candy green trees; the park's pond white with surf.
+
+**The cloud's pictures were not the release's.** On software Vulkan the city's reflection probe is left out, because it can turn the harbour black there. On a real card that probe covers the whole town, and its even ambient light replaces what the bounced light (SDFGI) works out. So Max, Extreme and Ultra paid for SDFGI (7 ms a frame at Ultra, 17 December) and, with the probe on in software, showed none of it at street or roof height, while cloud pictures at Max showed near black shade. Not yet confirmed on a card. `--reflection-probes` has the probe in software too. **Judge light at Max with it, or with SDFGI off.**
+
+### Light and air
+- **The shade has light of its own** (`atmosphere.gd _shade`): two lights without shadows, warm from the sunlit fronts across the street and cool from the open sky. SDFGI is off in every look. The sun is half as strong again against the fill, and the default hour is 16:30, not 15:30, for longer shadows.
+- **Air**: the haze still starts 200 m past what one looks at, but builds within a few blocks of that, not two kilometres.
+- **Clouds**: a dry month has cumulus with blue between, more of them in some months than in others, and their shade lies on the town.
+
+| Before | After |
+| --- | --- |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_skyline_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_skyline_light.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_district_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_district_light.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/square_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/square_light.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/sky_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/sky_light.jpg) |
+
+January, and an overcast July: ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/january_light.jpg) ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/overcast_light.jpg)
+
+**Cost**, Max, 1280 by 720, `city-views.gd`, picture and shadow together. **Counts from a machine without a graphics card, not frame rates.** Below Max nothing is added: the same passes, another hour, sky and haze.
+
+| Rookwich | Draw calls before | Now | Triangles before | Now | Video memory before | Now |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Skyline, 900 m | 3,597 | 3,594 | 6.78M | 6.78M | 1,418 MB | 1,006 MB |
+| District, 300 m | 2,312 | 2,286 | 10.31M | 10.15M | 1,610 MB | 1,212 MB |
+| Over the square, 150 m | 2,210 | 2,232 | 12.55M | 12.28M | 1,666 MB | 1,261 MB |
+
+The 400 MB are SDFGI's own textures and buffers, which are the same size at any resolution. Its three compute passes go, two lights without shadows come.
+
+The Great City's pictures are taken without the probe, which does not fit this machine's memory with that town, and its "before" with SDFGI off, which comes to the same light. Exposure adapts by the frame: the tool speeds it up, or a view keeps the last one's.

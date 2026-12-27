@@ -589,9 +589,10 @@ func _every_leaf(on: bool) -> void:
 # a switch for something this build does not have: skipped at once, and named in the results
 func _absent(name: String) -> bool:
 	match name:
+		"sdfgi", "gihalf", "lightcopies": return not s.env or not s.env.sdfgi_enabled      # (off in every look since 27 December 2026)
 		"fsr2detail": return not s.has_method("_pixel_share")
 		"thinshadows": return not s.world or not ("thin_cut" in s.world)
-		"farcut", "farprops", "carshade", "blockshade", "trimshade", "lampgroups", "lightcopies", "twolists": return not s.world or not s.world.streets or not s.life or not s.life.flow
+		"farcut", "farprops", "carshade", "blockshade", "trimshade", "lampgroups", "twolists": return not s.world or not s.world.streets or not s.life or not s.life.flow
 		"leaves":
 			if not s.world or not s.world.streets: return true
 			for n in LEAF_MATS:

@@ -153,27 +153,30 @@ void sky() {
 	float occlusion = 0.0;
 	if (h > 0.0 && cover > 0.01) {
 		int oct = AT_CUBEMAP_PASS ? 3 : 5;
-		vec2 uv = cloud_plane(d, TIME);
+		// Fair weather has cumulus: many small heaps with blue between them, crisp on the sunny side. Banks a third as many and
+		// three times as wide belong to a closing sky.
+		float heaps = 1.0-smoothstep(0.36,0.60,cover);
+		vec2 uv = cloud_plane(d, TIME)*mix(1.0,1.9,heaps);
 		vec2 w = vec2(fbm(uv * 0.6 + 3.1, 3), fbm(uv * 0.6 - 1.7, 3)) - 0.5;
 		float bank = cloud_bank(uv);
 		vec2 billow = uv * 1.15 + w * 1.2;
 		float n = fbm(billow, oct);
 		float fine = AT_CUBEMAP_PASS ? 0.5 : fbm(uv * 6.0 + w * 2.0, 3);
-		float dens = mix(n, bank, 0.38) + (fine - 0.5) * 0.13 - mix(0.535, 0.27, cover);
+		float dens = mix(n, bank, 0.38) + (fine - 0.5) * 0.13 - mix(0.535, 0.27, cover) - 0.060*heaps;
 		// Open patches between cloud banks. Widen the optical transition
 		// at shallow angles so distant clouds resolve into a receding layer.
 		dens -= 0.016 * clear_air;
 		// A fair-weather sky has a few distinct, sunlit banks. Keep
 		// distant wisps translucent and avoid dark, hard gaps overhead.
 		float fair = 1.0-smoothstep(0.34,0.69,cover);
-		float c = smoothstep(-0.046, 0.098+0.052*fair, dens-0.036*fair);
+		float c = smoothstep(-0.046+0.03*heaps, 0.098+0.052*fair-0.085*heaps, dens-0.036*fair);
 		float thick = smoothstep(0.015, 0.17, dens);
 		// Look toward the light for self-shadowing. Leave a cool underside
 		// under dense patches even when the sun is high.
 		float toward_sun = fbm(billow + sd.xz * 0.28, oct);
 		float lit = clamp(0.73 - thick * 0.55 + (n - toward_sun) * 2.2, 0.0, 1.0);
 		if (volume_enabled && !AT_CUBEMAP_PASS && h > 0.014) {
-			vec2 volume = cloud_volume(uv + w * 0.9, d, sd, mix(0.49, 0.21, cover));
+			vec2 volume = cloud_volume(uv + w * 0.9, d, sd, mix(0.49, 0.21, cover)+0.075*heaps);
 			c = mix(c, volume.x, 0.72);
 			lit = mix(lit, volume.y, smoothstep(0.04, 0.55, volume.x) * 0.67);
 			thick = mix(thick, volume.x, 0.65);

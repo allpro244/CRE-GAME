@@ -1277,3 +1277,27 @@ next change merged in, five games again on 1, 2 and 4 lanes; months at years 1 a
 Counted and not built: 46% of the heights tried are for a use that does not win the lot. Proving a use can't win without trying it
 takes a sum nearly as long as the try, because rent, letting time and the loan all move with height.
 
+## 41. A click with Market open no longer waits for one question (2026-12-27)
+
+The next month is asked what the open page asked of this one before its click (section 35). Market draws only the rows in view,
+so every month a few rows come into view that were not asked about: new listings, and old ones that move up. One such row was
+enough: the first read that looks at the street's rent rolls makes the page's engine take in all of them, 75 to 170 ms for a
+single answer. Reads that name a building's condition were never asked ahead for a listing that came.
+
+Now (`src/state/nativeMonth.ts` `asksOn`) what a list of listings is asked is asked of every listing of the next month. A
+building's condition is an answer itself, so the reads that name one go in a second message, with the condition it will have.
+
+Great City x Metropolis, year 21, 600 to 890 for sale; the real page on the real engine, 4-core cloud host, eight clicks from the same
+save with Market open, the builds in turn. From the click to the page drawn with the new month, the middle click, ms:
+
+| | Before | After |
+|---|---|---|
+| First pair | 378 | 197 |
+| Second pair | 287 | 235 |
+| The longest the page is held in one piece, middle click, both pairs | 219 | 132 |
+
+The cost: with Market open the third engine thread answers about 6,700 reads a month between clicks, not 3,000, and takes about
+0.7 s for them, not 0.55. The map, Deals and Portfolio drew a month in 90 to 290 ms (the first with Deals just opened up to 650), most
+of it the page drawing itself. Left as it was: about 0.1 s after the month is drawn, when the shop signs are read from every rent roll.
+
+`test/month-chain.mjs` holds what is asked for a listing that came, one that moved up, a price that moved and a condition that changed.

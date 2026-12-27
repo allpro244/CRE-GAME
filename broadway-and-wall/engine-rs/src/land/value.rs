@@ -881,19 +881,20 @@ pub(super) fn land_carry_rate(m: &Market) -> f64 {
     LAND_ADVANCE * land + (1.0 - LAND_ADVANCE) * idx + idle_land_carry_rate(m)
 }
 pub fn land_carry_factor(months: f64, m: &Market) -> f64 { land_carry_over(months, land_carry_rate(m)) }
-/// (each whole number of months of the first twenty years has a place of its own: a lot's heights ask the same few)
+/// (each whole number of months of the first twenty years has a place of its own: a lot's heights ask the same few. Which
+/// are kept moves no answer: any other is worked out as asked)
 pub fn land_carry_over(months: f64, rate: f64) -> f64 {
-    const KEPT: usize = 240;
-    thread_local! { static CARRY: [std::cell::Cell<(u64, f64)>; KEPT] = const { [const { std::cell::Cell::new((u64::MAX, 0.0)) }; KEPT] }; }
+    thread_local! { static CARRY: [std::cell::Cell<(u64, f64)>; 20 * 12] = const { [const { std::cell::Cell::new((u64::MAX, 0.0)) }; 20 * 12] }; }
     let at = months as usize;
     let fresh = || pow(1.0 + rate, max(0.0, months) / 12.0) - 1.0;
-    if at >= KEPT || at as f64 != months { return fresh(); }
+    if at as f64 != months { return fresh(); }
     CARRY.with(|c| {
+        let Some(place) = c.get(at) else { return fresh() };
         // (a rate of these bits is no number, and is never kept)
-        let (was, v) = c[at].get();
+        let (was, v) = place.get();
         if was == rate.to_bits() && !rate.is_nan() { return v; }
         let v = fresh();
-        c[at].set((rate.to_bits(), v));
+        place.set((rate.to_bits(), v));
         v
     })
 }

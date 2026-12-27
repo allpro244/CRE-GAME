@@ -1193,7 +1193,9 @@ fn program_effect(s: &GameState, rec: &ParcelRecord, h: &Holding, id: &str, part
     let lp = crate::month::value::LandPx::new(&s.econ, mk.as_deref());
     let cap = crate::month::appraise::holding_value_parts(&lp, rec, &s.econ, &holding::HoldView::of(h), Some(month)).cap;
     let months = T::PROGRAMS.iter().find(|x| x.0 == id).unwrap().2;
-    let sum = crate::month::renovation::job(s, &lp, rec, &holding::HoldView::of(h), &rec1, after, part == 2, months, price);
+    // (a building bought this month has no parts on its record yet: without them the job under way was read as not begun in the
+    // building as it stands and as done in the one after, so its gain was added to every other job's)
+    let sum = crate::month::renovation::job(s, &lp, rec, &holding::HoldView { parts: Some(ps), ..holding::HoldView::of(h) }, &rec1, after, part == 2, months, price);
     let rate = cap + crate::month::dealview::underwritten_growth_pct(&s.econ) / 100.0;
     let due_pv = if state == "running" { 0.0 } else if due <= month { price }
         else { price * crate::fmath::pow((1.0 + inflation) / (1.0 + rate), (due - month) / 12.0) };

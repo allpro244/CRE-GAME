@@ -30,6 +30,7 @@ pub fn note_deal(r: &mut Rival, bbl: &str, month: f64) {
 /// rivals.ts gainsTax: the tax charged at the closing, the deed's basis share retired.
 fn gains_tax(s: &mut GameState, town: &Town, i: usize, bbl: &str, rec: Option<&ParcelRecord>, price: f64) -> f64 {
     let tax = town.read(s, |lp, _, _| seller::gains_tax_on(s, lp, &s.rivals[i], bbl, rec, price));
+    let tax = round(tax * super::dealcash::tax_part(s, &s.rivals[i], bbl));
     let played = room::played(s);
     let r = &mut s.rivals[i];
     seller::drop_cost(r, bbl, played);
@@ -64,17 +65,19 @@ pub fn firm_sells(s: &mut GameState, town: &Town, i: usize, bbl: &str, price: f6
     let bought_m = s.rivals[i].heldSince.as_ref().and_then(|h| h.get(bbl)).map(|v| v.0);
     let id = s.rivals[i].id.clone();
     let row_debt = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == id).map_or(0.0, |x| max(0.0, x.balance.0));
+    let played = room::played(s);
+    let costs = super::firmplans::street_sale_cost(price, s);
+    let early = rivaldebt::exit_penalty(s, &s.rivals[i], bbl);
+    let theirs = if played { super::dealcash::of_sale(s, &s.rivals[i], bbl, price, costs, early) } else { 0.0 };
     s.rivals[i].bbls.retain(|b| b != bbl);
     super::privatecredit::withdraw_asks(s);
     let jv = take_jv(&mut s.rivals[i], bbl);
     forget(s, i, bbl);
-    let costs = super::firmplans::street_sale_cost(price, s);
-    let early = rivaldebt::exit_penalty(s, &s.rivals[i], bbl);
-    let relief = rivaldebt::settle_sale(s, i, bbl, price, tax + costs + early);
+    let relief = rivaldebt::settle_sale(s, i, bbl, price, tax + costs + early + theirs);
     // (paid out of the sale as far as it goes, as a private owner's is)
     let penalty = min(early, max(0.0, price - relief - tax - costs));
     let net = price - relief - tax - costs - penalty;
-    let partners_out = seller::jv_lp_take(jv.as_ref(), net, s.month.0);
+    let partners_out = if played { theirs } else { seller::jv_lp_take(jv.as_ref(), net, s.month.0) };
     s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + (net - partners_out));
     if outside { s.registerBuys.get_or_insert_with(JsMap::new).set(bbl, GameStateRegisterBuysEntry { px: JsNum(max(0.0, round(price))), from: format!("rival:{id}") }); }
     // (a flow of nothing is not noted: most sales have no deal investors to pay)
@@ -107,8 +110,9 @@ pub fn transfer_deed(s: &mut GameState, town: &Town, bbl: &str, to: usize, price
             if s.rivals[k].costOf.as_ref().is_some_and(|m| m.get(bbl).is_some()) { let c = seller::drop_cost(&mut s.rivals[k], bbl, true); seller::add_cost(&mut s.rivals[to], bbl, c, true); }
         }
         s.rivals[k].bbls.retain(|b| b != bbl);
-        take_jv(&mut s.rivals[k], bbl);
+        let jv = take_jv(&mut s.rivals[k], bbl);
         forget(s, k, bbl);
+        if !deal { super::dealcash::carry(s, to, bbl, jv); }
         rivaldebt::settle_sale(s, k, bbl, 0.0, 0.0);
     }
     let month = s.month.0;

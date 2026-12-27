@@ -2,6 +2,12 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
+## Competitors with a character (2026-12-27, FIRM_CHARACTER_PLAN.md 0f)
+- [x] Competitors kept their partners' money: 40% of their deals paid partners back in small towns, 23% in Great City. They pay them by your rules now, 72% and 83% (`month/dealcash.rs`, `engine-rs/tests/partners_are_paid.rs`).
+- [ ] No firm founded in play is among the five largest at year 25, before this or after.
+- [ ] A competitor's partners ask less of it than yours ask of you with the same record (`FUND_PREF`, `FUND_PROMOTE` against `BAND_HURDLES`, `BAND_PROMOTES`), and pay it no fees where yours do.
+- [ ] A firm's leasing record is one figure for all it lets. By use and district it would say what the firm is good at.
+
 ## Choices that never paid (2026-12-27, `broadway-and-wall/FINDINGS_CHOICES.md`)
 - [x] Taking over firms: a board took nothing under net asset value, in default too. It takes what beats its owners' other choices now, and a competitor pays the transfer tax you pay (`month/takeprivate.rs` `without_you`, `engine-rs/tests/what_a_board_takes.rs`). Its page shows overdue parts and what selling one by one would leave.
 - [x] Waiting for a crash, a fund, bargaining and care: the scripts played them badly. Played well they match or beat plain holding (`tools/strategy-replays.mjs` crashIn, fundPlain, bargain0, care0). Markets shows rent over cap rate against its five-year high; the fund raise shows the office cost it adds.

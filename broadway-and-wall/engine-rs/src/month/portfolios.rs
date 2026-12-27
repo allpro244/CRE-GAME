@@ -268,7 +268,10 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
                 }
                 if lots::resolve_rec_only(p, s, b).is_none() { continue; }
                 if let Some(pv) = owner_ix(s, b) {
+                    let early = super::rivaldebt::exit_penalty(s, &s.rivals[pv], b);
+                    let theirs = if room::played(s) && s.rivals[pv].failedM.is_none() { let px = share_of(b); super::dealcash::of_sale(s, &s.rivals[pv], b, px, super::firmplans::street_sale_cost(px, s), early) } else { 0.0 };
                     let mut r = s.rivals[pv].clone();
+                    if let Some(jv) = r.jvs.as_ref().and_then(|j| j.get(b)).filter(|_| room::played(s)).cloned() { firmops::note_realised(month, &mut r, Some(&jv), share_of(b), theirs, false, None); }
                     if month > 0.0 { super::seller::drop_cost(&mut r, b, true); }
                     r.bbls.retain(|x| x != b);
                     firmops::forget_deed(Some(s), &mut r, b);
@@ -276,10 +279,10 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
                     if s.rivals[pv].failedM.is_none() {
                         let share = share_of(b);
                         let cost = super::firmplans::street_sale_cost(share, s);
-                        let early = super::rivaldebt::exit_penalty(s, &s.rivals[pv], b);
-                        let relief = super::rivaldebt::settle_sale(s, pv, b, share, cost + early);
+                        let relief = super::rivaldebt::settle_sale(s, pv, b, share, cost + early + theirs);
                         let penalty = crate::jsnum::min(early, crate::jsnum::max(0.0, share - relief - cost));
-                        s.rivals[pv].cash = JsNum(s.rivals[pv].cash.0 + (share - relief - cost - penalty));
+                        s.rivals[pv].cash = JsNum(s.rivals[pv].cash.0 + (share - relief - cost - penalty - theirs));
+                        if theirs > 0.0 { super::workout::note_flow_at(s, pv, -theirs, false); }
                     }
                 }
                 if let Some(bk) = pf.reoBooks.as_ref().and_then(|m| m.get(b)).cloned() {

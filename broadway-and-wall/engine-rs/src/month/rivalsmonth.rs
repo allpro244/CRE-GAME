@@ -181,6 +181,7 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
         { let town = land.town(s); super::rivaltests::month(s, town, i, &mo, land_v); }
         { let town = land.town(s); maturities::tick_maturities(s, town, i, mo.aum, mo.noi, land_v); }
         rivalbook::prune_extensions(&mut s.rivals[i]);
+        super::dealcash::settle(s, i);
         super::clients::review(s, i, mo.aum);
         let lev = { let town = land.town(s); payout::rival_payout_month(s, town, i, mo.aum) };
         let m = mind::mind_of(s, &s.rivals[i]);

@@ -95,19 +95,18 @@ pub fn jv_lp_take(jv: Option<&RivalJvsEntry>, net: f64, month: f64) -> f64 {
     if !(net > 0.0) { return 0.0; }
     let paid_in = jv.lp.0 + jv.gp.0;
     if !(paid_in > 0.0) { return 0.0; }
-    let lp_frac = jv.lp.0 / paid_in;
-    let pref = paid_in * crate::fmath::pow(1.0 + T::FUND_PREF, max(0.0, month - jv.m.0) / 12.0);
-    if net <= pref { return round(net * lp_frac); }
-    round(pref * lp_frac + (net - pref) * lp_frac * (1.0 - T::FUND_PROMOTE))
+    super::dealcash::share(jv, net, super::dealcash::owed(jv, month))
 }
 
 /// rivals.ts disposalNet: what a sale at `px` puts in the firm's account.
 pub fn disposal_net(s: &GameState, lp: &value::LandPx, r: &Rival, bbl: &str, rec: Option<&ParcelRecord>, px: f64) -> f64 {
-    let tax = gains_tax_on(s, lp, r, bbl, rec, px);
+    let tax = round(gains_tax_on(s, lp, r, bbl, rec, px) * super::dealcash::tax_part(s, r, bbl));
     let costs = firmplans::street_sale_cost(px, s);
     let early = super::rivaldebt::exit_penalty(s, r, bbl);
-    let left = px - super::rivaldebt::sale_relief(s, r, bbl, px, tax + costs + early) - tax - costs;
+    let theirs = if super::room::played(s) { super::dealcash::of_sale(s, r, bbl, px, costs, early) } else { 0.0 };
+    let left = px - super::rivaldebt::sale_relief(s, r, bbl, px, tax + costs + early + theirs) - tax - costs;
     let gross = left - min(early, max(0.0, left));
+    if super::room::played(s) { return gross - theirs; }
     gross - jv_lp_take(r.jvs.as_ref().and_then(|j| j.get(bbl)), gross, s.month.0)
 }
 

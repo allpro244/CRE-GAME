@@ -386,7 +386,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                         numbers): the plan it priced the bid on, and what that is built
                         on, never the walk-away. A bid from before bids carried their
                         plan reads the firm's best plan today. */}
-                    <td className="dim">{buyerPlanWords(b.plan || planOf(b.firmId))}</td>
+                    <td className="dim">{buyerPlanWords(b.plan || planOf(b.firmId), resolveRec(parcels, game, bbl)?.class === "land")}</td>
                     <td className="dim">{b.dropped ? lostBidWords(b.note) : b.note}</td>
                     <td>
                       {!b.dropped && (

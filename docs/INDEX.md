@@ -49,7 +49,7 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - What broke when the 21 changes of 24 December were played together (17 faults, steps, which PR fixed each, and how close loan test warnings now are, 2026-12-25): `broadway-and-wall/FINDINGS_NEW_BREAKAGES.md`.
 - Every page, tab, card and dialog pictured at two sizes, the ten worst faults mended and what was not seen (2026-12-26): `broadway-and-wall/FINDINGS_SCREENS.md`.
 - The ten moments that lost a new player in two games of ten years, worst first, and what changed (2026-12-26): `broadway-and-wall/FINDINGS_NEWCOMER.md`.
-- Two games of over 20 years played on the real page, a small town and a Great City: engine faults with seed and month (open), page faults (fixed), what was fun and what was a chore (2026-12-25): `broadway-and-wall/FINDINGS_TWENTY_YEARS.md`.
+- Two games of over 20 years played on the real page, a small town and a Great City: engine faults with seed and month (open), page faults (fixed), what was fun and what was a chore (2026-12-25); fifteen and twelve years more after 40 changes met, with the ten worst moments (2026-12-27): `broadway-and-wall/FINDINGS_TWENTY_YEARS.md`.
 - Figures that disagree between screens (24, with the right one, the cause and which PR fixed it, 2026-12-24): `broadway-and-wall/FINDINGS_NUMBER_MISMATCHES.md`.
 - What is wrong on each screen, checked, with the fix (screen, problem, severity, fix; 375 rows, 2026-12-22): `ui-revamp/SCREEN_FINDINGS.md`.
 - UI work (Market search, docket inbox, lease offers, red means act, Portfolio trends, property file): `ui-revamp/UI_IMPROVEMENTS_PLAN.md` — the bar is beautiful, creative, intuitive and practical (owner, 2026-12-07).

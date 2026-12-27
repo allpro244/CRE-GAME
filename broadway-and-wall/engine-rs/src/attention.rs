@@ -641,7 +641,8 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             out.push(item("ti-book-fund".into(), format!("Signing every open LOI on fund buildings costs {}, more than the fund can spend above its reserve", money(vehicle))));
         }
         let parked_cash = match (p, snap.as_mut(), dv.as_mut()) { (Some(p), Some(sn), Some(dv)) => min(parked_on_line(s), crate::month::credit::loc_available(s, dv, p, sn)), _ => 0.0 };
-        if committed > 0.0 && s.cash.0 + parked_cash - committed < operating_reserve(s) {
+        // (one letter alone says its own cost, two rows up)
+        if committed > 0.0 && s.lois.len() > 1 && s.cash.0 + parked_cash - committed < operating_reserve(s) {
             // the whole bill (commissions too), as each letter shows it
             let bill = s.lois.iter().map(|l| crate::month::signing::signing_bill(s, l)).filter(|b| !b.fund).fold(0.0, |a, b| a + max(0.0, b.now + b.later));
             out.push(Item { soft: Some(true), ..item("ti-book".into(), format!("Signing every open LOI costs {}, cash {}", money(bill), money(max(0.0, s.cash.0 + parked_cash)))) });

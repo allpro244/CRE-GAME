@@ -281,6 +281,8 @@ function cardStays(g: NonNullable<ReturnType<typeof useStore.getState>["game"]>,
  *  The engine's alert names the building only by its address, at the end of the title (sales.rs). */
 function bidsHaveCard(g: GameState, a: AlertRow): boolean {
   const { popupsOff, parcels } = useStore.getState();
+  // a package's bid too: its card came up twice, once to say so and once to answer
+  if (a.kind === "portfolio" && a.tone === "good" && !popupsOff && g.portfolioSale?.bids?.length) return !g.portfolioSale.unsolicited || opportunitiesStop(g);
   if (a.kind !== "sale" || a.tone !== "good" || popupsOff || !parcels) return false;
   return Object.values(g.holdings).some((h) => h.sale?.bids?.some((b) => !b.dropped) && a.title.endsWith(` at ${resolveRec(parcels, g, h.bbl)?.address}`));
 }

@@ -174,7 +174,10 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             let sale = crate::month::holdertax::last_sale(s, bbl);
             let y = crate::month::holdertax::year_of_month(s.month.0);
             let or0 = |x: f64| if x == 0.0 || x.is_nan() { 0.0 } else { x };
-            let in_service = match sale { Some((_, m)) => crate::month::holdertax::year_of_month(m), None => crate::jsnum::min(y, crate::jsnum::max(or0(h.since.0), or0(rec.yearBuilt.0))) };
+            let bought = |m: f64| crate::month::holdertax::year_of_month(m);
+            // (a lot nobody has sold is as old in its owner's hands as the owner itself says: stance.rs private. The page said
+            // "Held 25 yr" beside "We only just bought it")
+            let in_service = match sale { Some((_, m)) => bought(m), None if rec.class == crate::state::types::AssetClass::Land => bought(crate::month::holderlife::holder_basis_month(s, &h, bbl)), None => crate::jsnum::min(y, crate::jsnum::max(or0(h.since.0), or0(rec.yearBuilt.0))) };
             let mut card = serde_json::Map::new();
             card.insert("name".into(), json!(h.name)); card.insert("kind".into(), json!(h.kind.as_str()));
             card.insert("status".into(), json!(crate::month::holderlife::tax_status_of(&h))); card.insert("since".into(), json!(h.since.0));

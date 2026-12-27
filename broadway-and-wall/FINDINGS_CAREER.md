@@ -46,7 +46,7 @@ Many tenants open lower than 90%, so many letters still come. One town and one s
 
 ## Still wrong
 
-- A package offer that cannot close comes back for ever: Great City, second game, June 2011, five buildings at $18.86M from Meridian Yield Group. Accept, Close sale, and the same card again, 49 times. Not traced; the offers were outside this work.
+- Cured since: a package offer that cannot close came back for ever (Great City, second game, June 2011, five buildings at $18.86M from Meridian Yield Group, 49 times). The buyer takes its bid with it now.
 - Buildings shared with a fund, a partner or investors: the split adds up, but the part put down to partners or the fund was not checked against another figure. No game here had a shared building.
 - The deals leave out sales with no full record of their own (fund buildings, buildings pooled in one loan), and say how many.
 - The engine keeps the last 200 sales. A longer career loses its earliest deals.

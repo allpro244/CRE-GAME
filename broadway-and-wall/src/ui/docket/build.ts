@@ -540,6 +540,9 @@ export function buildDocket(
     if (!mine) return;
     // (you pressed Close yourself: the deed and its loan are no news to you, and each stood here as an open item)
     if (n.kind === "deal" && game.holdings[subject].boughtM === month) return;
+    // (nor is a lease you have just signed, or the letter auto-lease passed to you once it is answered: "needs your approval" came up
+    // after the signature)
+    if (n.text.startsWith("Signed: ") || (/ referred .+ to you: /.test(n.text) && !game.lois.some((l) => l.bbl === subject))) return;
     items.push({
       key,
       cat: n.kind === "deal" ? "deals" : mine ? "assets" : "world",

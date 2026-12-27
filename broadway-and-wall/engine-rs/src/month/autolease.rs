@@ -207,8 +207,10 @@ fn auto_over_cap(c: &AutoCaps, l: &LOI, mkt_face: Option<f64>) -> Option<String>
 }
 /// autoCounterRent
 pub(super) fn auto_counter_rent(l: &LOI, market: f64, ti: f64, free: f64, target: f64) -> f64 {
-    let at = |r: f64| { let mut v = l.clone(); v.rentPsf = JsNum(r); v.tiPsf = JsNum(ti); v.freeM = JsNum(free); loi_mandate_score(&v, market) };
-    let r0 = l.rentPsf.0;
+    rent_that_reads(l.rentPsf.0, target, |r| { let mut v = l.clone(); v.rentPsf = JsNum(r); v.tiPsf = JsNum(ti); v.freeM = JsNum(free); loi_mandate_score(&v, market) })
+}
+/// The least rent from `r0` up, to the cent, that `at` reads at `target`; not a number where no rent does.
+fn rent_that_reads(r0: f64, target: f64, at: impl Fn(f64) -> f64) -> f64 {
     let s0 = at(r0);
     if s0 >= target { return r0; }
     let slope = at(r0 + 1.0) - s0;
@@ -446,10 +448,14 @@ fn renew_desk<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p JsMap<Parcel
         if !s.holdings.get(&bbl).is_some_and(|h| h.autoLease != Some(true) && h.groundLeased != Some(true)) { continue; }
         let Some(rec) = lots::resolve_rec(p, s, snap, &bbl) else { continue };
         if is_major_lease(&rec, &l) { continue; }
-        let market = loi_market(s, &rec, &bbl, &l);
-        if loi_mandate_score(&l, market) + 1e-9 < at {
+        // (the market the page holds the letter to, after free months and fit-out: letterRead, LoiNegotiate.tsx. Against the asking
+        // rent, which is before both, a tenant shown at 4% over market missed an order to sign at 90%)
+        let u = use_of(&rec, &l);
+        let market = { let h = s.holdings.get(&bbl).unwrap(); max(1.0, rent::use_rent_psf_yr(&rec, &s.econ, h.condition.as_str(), &u, h.condIdx.map(|v| v.0))) };
+        let share = |l: &LOI, rent: f64| ld::owner_effective_psf(l, rent, l.tiPsf.0, None, None) / market;
+        if share(&l, l.rentPsf.0) + 1e-9 < at {
             if !counter { continue; }
-            let rent = auto_counter_rent(&l, market, l.tiPsf.0, l.freeM.0, 1.0);
+            let rent = rent_that_reads(l.rentPsf.0, 1.0, |r| share(&l, r));
             if !rent.is_finite() { continue; }
             let (h, bump, ti, free) = (s.holdings.get(&bbl).unwrap().clone(), bump_of(l.bumpPct), l.tiPsf.0, l.freeM.0);
             if tenant_counter_outcome(s, &rec, &h, &mut l, rent, ti, free, bump, f64::INFINITY) == "walked" {
@@ -461,7 +467,7 @@ fn renew_desk<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p JsMap<Parcel
             }
             // their answer is on the letter, signed or not
             if let Some(o) = s.lois.iter_mut().find(|o| o.id.0 == id) { *o = l.clone(); }
-            if loi_mandate_score(&l, market) + 1e-9 < at { continue; }
+            if share(&l, l.rentPsf.0) + 1e-9 < at { continue; }
         }
         let rule = auto_accept(s, &rec, &bbl, &l);
         // (the signing is the auto-lease team's own, so its line in that team's log comes off: the order keeps its own)

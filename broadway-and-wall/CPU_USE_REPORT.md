@@ -1233,3 +1233,47 @@ writes the books, the lenders' room and the sales that the next one reads, so th
 hires, whose draws follow one another, and the firms' turn. In the firms' turn most of the wait is batches of one or two
 buildings, which more cores can't shorten: the time there is in the longest item. Only less work helps, or reading for many firms
 at once, which would need proof that no firm's turn moves what the next one reads.
+
+## 40. A seventh less work in every month (2026-12-27)
+
+Great City x Metropolis (map seed 20261216, economy seed 777) and a small provincial town, one core, machine instructions
+(callgrind) in one month, in millions. Each is the second month played after a load: the first also reads the town for the first
+time (some 500 million in a Great City), which a game played on does once.
+
+| | before | after | |
+|---|---|---|---|
+| small town, year 1 | 731 | 624 | 14.7% less |
+| small town, year 20 | 823 | 673 | 18.3% less |
+| Great City, year 1 | 6,716 | 5,746 | 14.4% less |
+| Great City, year 20 | 7,722 | 6,565 | 15.0% less |
+
+What changed, with every month the same to the byte:
+
+- **A lot's land price** (`land/mod.rs`, `land/lot.rs`). Some forty heights are tried on a lot. The compiler now builds the plain
+  scheme's pro forma without the products, the desk's asks and the build-to-suit it can't have, and gives back the five numbers a
+  height is judged by. What a use rents by (`Leg`), its cost for a floor of this size, the carry over a number of months
+  and the logs between the tender board's sizes are read once.
+- **A renter's look at the street** (`households.rs` `FlatCols`, `Look`). Each renter whose answer is due values every flat to let,
+  some 1,600 of them. The flats' terms stand in columns and are valued several at a time, in place: one it can't have is
+  marked, not taken out.
+- **The register's columns know their kind** (`state/mod.rs` `Col`). Each of some thirty million reads a month first asked which
+  of nine kinds of array it was reading.
+- **What a building earns, whatever its condition** (`value.rs` `Income`). An appraisal prices a building as it stands and with
+  each set of jobs done: its uses, occupancy and costs are read once for all of them.
+- **Powers side by side** (`fmath.rs` `exp_col`): the four tails of a loan's loss, a score's ten bands and a building's return over
+  its years are columns now. Left to the compiler, a column of ten went one number at a time, so four at once is written out.
+- **Whose deed is it** (`firm_of`): lists that changed since the index was made have an index of their own. They were
+  walked at every question, 19,000 a month.
+- **Each block's skyline** is worked out from every block's tallest building found once, not once for each block near it.
+- **Names of up to 16 letters are compared without a call**, and rounding is no call on a processor without that instruction.
+
+Why no answer can be another: every shortcut that keeps or reorders something is worked out the long way beside it under debug
+checks and compared to the bit, and `exp_col_is_exp`, `ceil_is_ceil`, `same_is_equal` and `tails_side_by_side_are_the_tails` hold
+the new sums to the old on random numbers.
+
+**Checked**: 20 small towns for 25 years, another for 20 and three Great Cities for 20, every month the same bytes as main's; main's
+next change merged in, five games again on 1, 2 and 4 lanes; months at years 1 and 20 with every debug check on; the money check.
+
+Counted and not built: 46% of the heights tried are for a use that does not win the lot. Proving a use can't win without trying it
+takes a sum nearly as long as the try, because rent, letting time and the loan all move with height.
+

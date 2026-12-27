@@ -472,7 +472,7 @@ function IncomeSection({ game, m }: { game: GameState; m: MemoRead }) {
       ...(os.groundRent > 0 ? [{ k: "Ground rent", v: -os.groundRent }] : []),
       { k: "NOI", v: os.noi, strong: true, rule: true },
     ];
-    if (cash.freeRent > 0) lines.push({ k: "Free rent, this year", v: -cash.freeRent }, { k: "Cash NOI", v: cash.noi });
+    if (cash.freeRent > 0) lines.push({ k: "Free rent, per year until it ends", v: -cash.freeRent }, { k: "Cash NOI", v: cash.noi });
     ratio = os.egi > 0 ? (os.opex + os.tax + os.mgmt + os.reserve) / os.egi : 0;
     leakage = os.leakage;
   } else {

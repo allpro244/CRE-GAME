@@ -488,7 +488,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 let GameState { econ, holdings, .. } = &mut *s;
                 let t = &mut holdings.get_mut(&bbl).unwrap().tenants[i];
                 let due = tenant::rent_bill(t, q);
-                tenant::tick_tenant_fin(econ, t, due, credit_open, row);
+                tenant::tick_tenant_fin(econ, t, due, credit_open, row, false);
                 tenant::tenant_insolvent(t.fin.as_ref().unwrap())
             };
             // (its books run from the day it signs, as a street firm's do; none is let go in its first six months here)
@@ -640,7 +640,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             let mut t = hr!().tenants[i].clone();
             // TS reads the industries fresh at each call (no month view is set on this state)
             let ind_of = streetmonth::industry_map(s);
-            streetmonth::staff_month(s, &mut t, &u, if u == "retail" { catch } else { None }, &ind_of);
+            streetmonth::staff_month(s, &mut t, &u, if u == "retail" { catch } else { None }, &ind_of, false);
             hm!().tenants[i] = t;
         }
 

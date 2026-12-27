@@ -62,6 +62,7 @@ Graphics may scale freely: they are pictures, not the game.
 | The economy changes of December 25 won back: a broker's question stops at the first buyer, buyers' money read once for a firm's sales | done, #2050 and the change after it: a quarter less work than before them, level with December 24 on one core, 3% to 5% over it on eight (report section 38) |
 | Lot, borrower and lender names packed into numbers; the city's loans indexed by borrower in a second map; a talk's sides as an enum; only a month's text differences sent to the page; one codegen unit with fat LTO; the lender that could lend the most asked first | tried and left out: nothing beyond the noise, or more work than saved (report sections 28, 30 and 31) |
 | A late game's wait on one core: settling the tape copied its own list for each seller, private credit appraised the town alone | done, #2059: a month at year 30 is 9% shorter on one core, 14% on four and 7% on eight; a new town is where it was (report section 39) |
+| A lot's heights judged on five numbers, renters' looks and loan tails several numbers at a time, the register's columns typed, a building's income read once for all its conditions | done: 14% to 18% less work a month (report section 40) |
 | What one core still plays alone is spread thin (report section 39 has the list): the household register, the month's closings one after another, the firms' turn | open |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |

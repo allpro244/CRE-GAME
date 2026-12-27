@@ -227,6 +227,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let list: Vec<crate::month::summary::Milestone> = serde_json::from_value(arg(args, 1).clone()).unwrap_or_default();
             ans(crate::month::summary::year_review(s, num(args, 0), &list, num(args, 2)).map_or(Value::Null, |r| json(&r)))
         }
+        // (s, parcels, from, to): why net worth moved between the close of one month and of another
+        "nwMove" => ans(lots::with_parcels(|p| crate::month::nwwhy::read(s, p, num(args, 0), num(args, 1)))),
         // (a, b): the earlier state is the argument, the later one the state
         "periodRecap" => {
             let a = arg(args, 0);

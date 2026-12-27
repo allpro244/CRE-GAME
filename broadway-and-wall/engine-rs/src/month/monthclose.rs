@@ -220,7 +220,17 @@ pub fn year_end_tax(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 }
 
 /// value.ts portfolioMark: (net worth, gross asset value) in one walk of the book.
-pub fn portfolio_mark(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (f64, f64) {
+pub fn portfolio_mark(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (f64, f64) { portfolio_mark_seen(s, p, &mut |_| ()) }
+/// A term of the mark, as it goes in (month/nwwhy.rs reads them).
+pub(crate) enum Term<'a> {
+    /// a deed: its value, its loans, and the part of the equity that is the player's
+    Deed(&'a Holding, f64, f64, f64),
+    /// a job: the money sunk in it past its loan, and the player's part
+    Job(&'a str, f64, f64),
+    /// lent out, in escrow, or due from a failed bank
+    Lent(f64),
+}
+pub(crate) fn portfolio_mark_seen(s: &mut GameState, p: &JsMap<ParcelRecord>, seen: &mut dyn FnMut(Term)) -> (f64, f64) {
     let mut snap = lots::TownSnap::new(s, p);
     let mut dv = streetmonth::DeskViews::new(p);
     let m = s.month.0;
@@ -252,14 +262,17 @@ pub fn portfolio_mark(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (f64, f64) 
         let eq = v - h.loan.val().map_or(0.0, |l| l.balance.0) - h.mezz.as_ref().and_then(|x| x.val()).map_or(0.0, |l| l.balance.0);
         if credit::fund_purse(s, Some(h)) { fund_nav += eq; continue; }
         let co = super::fund::co_share_on(s, h);
-        if co > 0.0 { fund_nav += eq * co; nw += eq * (1.0 - co); continue; }
+        if co > 0.0 { fund_nav += eq * co; nw += eq * (1.0 - co); seen(Term::Deed(h, v, v - eq, eq * (1.0 - co))); continue; }
         if let Some(deal) = s.syndications.as_ref().and_then(|x| x.get(&h.bbl)) {
             let mut t = deal.clone();
             let eq_all = eq + cip_equity(s, &h.bbl);
-            nw += sponsor_position(&mut t, eq_all, m, true);
+            let yours = sponsor_position(&mut t, eq_all, m, true);
+            nw += yours;
+            seen(Term::Deed(h, v, v - eq, yours));
             continue;
         }
         nw += eq * (1.0 - partner(s, h));
+        seen(Term::Deed(h, v, v - eq, eq * (1.0 - partner(s, h))));
     }
     for (_, d) in &s.developments.0 {
         let h = s.holdings.get(&d.bbl);
@@ -271,26 +284,33 @@ pub fn portfolio_mark(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (f64, f64) 
     for (_, deal) in s.syndications.as_ref().map_or(&[][..], |x| &x.0[..]) {
         if s.holdings.get(&deal.bbl).is_none() { let mut t = deal.clone(); nw += sponsor_position(&mut t, 0.0, m, false); }
     }
-    nw += s.trustNote.as_ref().and_then(|t| t.val()).map_or(0.0, |t| t.balance.0);
-    for r in s.receivership.as_deref().unwrap_or(&[]) { if r.seizedM.is_some() { nw += r.amount.0; } }
+    let trust_note = s.trustNote.as_ref().and_then(|t| t.val()).map_or(0.0, |t| t.balance.0);
+    nw += trust_note;
+    seen(Term::Lent(trust_note));
+    for r in s.receivership.as_deref().unwrap_or(&[]) { if r.seizedM.is_some() { nw += r.amount.0; seen(Term::Lent(r.amount.0)); } }
     nw += own_escrow;
+    seen(Term::Lent(own_escrow));
     for (_, d) in &s.developments.0 {
         let sunk = d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0;
         let h = s.holdings.get(&d.bbl);
         if !(live_fund.is_some() && credit::fund_purse(s, h)) && !s.syndications.as_ref().is_some_and(|x| x.get(&d.bbl).is_some()) {
-            nw += (1.0 - h.map_or(0.0, |h| super::fund::co_share_on(s, h))) * max(0.0, sunk - d.loanBalance.0);
-        }
+            let yours = (1.0 - h.map_or(0.0, |h| super::fund::co_share_on(s, h))) * max(0.0, sunk - d.loanBalance.0);
+            nw += yours;
+            seen(Term::Job(&d.bbl, max(0.0, sunk - d.loanBalance.0), yours));
+        } else if !(live_fund.is_some() && credit::fund_purse(s, h)) { seen(Term::Job(&d.bbl, max(0.0, sunk - d.loanBalance.0), 0.0)); }
         gav += d.costTotal.0;
     }
     let notes = s.notes.clone().unwrap_or_default();
     if !notes.is_empty() {
         let town = Town::new(s, p);
         for n in &notes {
-            if n.perf == NotePerf::Performing { nw += n.basis.0; continue; }
+            if n.perf == NotePerf::Performing { nw += n.basis.0; seen(Term::Lent(n.basis.0)); continue; }
             let Some(rec) = town.rec(s, &n.bbl) else { continue };
             let occ = s.rivals.iter().find(|x| x.id == n.obligorId).and_then(|r| r.occ).map_or(0.5, |v| v.0);
             let c = town.read(s, |lp, _, _| super::networth::collateral_as_is_at(lp, &rec, &s.econ, occ));
-            nw += crate::jsnum::min(n.basis.0, round(c));
+            let worth = crate::jsnum::min(n.basis.0, round(c));
+            nw += worth;
+            seen(Term::Lent(worth));
         }
     }
     nw -= s.loc.balance.0;
@@ -311,7 +331,7 @@ fn sponsor_position(t: &mut Syndication, equity: f64, month: f64, held: bool) ->
 /// The month's mark (sim.ts markMonth): GAV for next month's overhead, the net worth on the record.
 pub fn mark_month(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
     super::apprmonth::stamp_bases(s, p);
-    let (nw, gav) = portfolio_mark(s, p);
+    let (nw, gav) = super::nwwhy::close_month(s, p);
     s.prevGav = Some(JsNum(round(gav)));
     s.nwHistory.push(JsNum(round(nw)));
     nw

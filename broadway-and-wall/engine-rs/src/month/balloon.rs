@@ -132,7 +132,12 @@ pub(crate) fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis
 }
 pub fn debt_collateral(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, h: &Holding, rec: &ParcelRecord) -> Collateral {
     let dirt = vacant_dirt(s, h, rec);
-    let value = cr::live_holding_value(s, dv, rec, h);
+    let mut value = cr::live_holding_value(s, dv, rec, h);
+    if dirt {
+        let st: &GameState = s;
+        let (mk, sn) = (super::land::market_kept(&st.econ), std::cell::RefCell::new(lots::TownSnap::new(st, p)));
+        value = super::bidround::lent_on(st, &super::value::LandPx::new(&st.econ, mk.as_deref()), &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), rec, value);
+    }
     let month = s.month.0;
     let fresh = h.deliveredM.is_none_or(|d| d.0 < h.boughtM.0);
     let cost_cap = if fresh && month - h.boughtM.0 < REFI_SEASON_M && cr::cost_paid(h) > 0.0 { Some(cr::cost_paid(h)) } else { None };

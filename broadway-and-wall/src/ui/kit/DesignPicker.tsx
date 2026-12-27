@@ -26,7 +26,8 @@ import { useStore, type DesignPreview } from "@/state/store";
 import { CUSTOM_FORM } from "@/citygen/forms.mjs";
 import type { BuildingDesign } from "@/shared/engineTypes";
 import { useCardPictures, type CardPicture } from "./cardPictures";
-import { BASES, RoofAndCrown, STREETS, WallDetails } from "./LookPicker";
+import { readSky, writeSky, frontages } from "@/godot/streetSky";
+import { BASES, RoofAndCrown, STREETS, StreetDetails, WallDetails } from "./LookPicker";
 import "./desks.css";
 
 type Step = "design" | "shape" | "street" | "wall" | "top";
@@ -138,7 +139,8 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
     return rest;
   };
   const roofed = (d: BuildingDesign) => (rooftop ? writeWhole(d, { key: "", shape: 1, ground: 1, finish: 1, roof: rooftop }) : d);
-  const inWall = (facade?: string) => roofed(facade ? { ...bare(), facade } : bare());
+  // (one older wall for another keeps the street front and the colours)
+  const inWall = (facade?: string) => roofed(facade ? writeSky({ ...bare(), facade }, readSky(design.kit)) : bare());
   const inWhole = (w: WholeDesign): BuildingDesign => {
     const was = w.key === chosen?.key ? written! : picksKept.get(bbl + w.key);
     return writeWhole(design, was ? { ...was, roof: rooftop } : { key: w.key, shape: 1, ground: w.streets[shops ? 1 : 0], finish: 1, roof: rooftop });
@@ -252,7 +254,8 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
       const { base: _b, ...rest } = design;
       cards.push({ id: "b", name: STREETS, sub: shops ? "Shopfronts along the street" : "Same as its neighbors", design: rest, on: !design.base });
       for (const b of BASES) cards.push({ id: "b:" + b.key, name: b.name, sub: b.blurb, design: { ...design, base: b.key }, on: design.base === b.key,
-        why: floors < b.minFloors ? `From ${b.minFloors} floors` : shops && !b.shops ? "Shops keep their shopfronts" : undefined });
+        why: floors < b.minFloors ? `From ${b.minFloors} floors` : shops && !b.shops ? "Shops keep their shopfronts"
+          : (b.key === "columns" || b.key === "arcade") && design.base !== b.key && fits?.includes("base:narrow") ? "Needs a building 33 ft wide" : undefined });
     }
   } else if (step === "wall") {
     part = "wall";
@@ -443,6 +446,11 @@ export function DesignPicker({ scheme, design, projectUse, onDesign, onPeek, hol
         <details className="dp-more" open={own} onToggle={(e) => setOwn(e.currentTarget.open)}>
           <summary>Custom setbacks <b className="pf-tag pf-tag-priced">changes area, cost</b></summary>
           {own && shapeOf}
+        </details>
+      )}
+      {now === "street" && !w && !landmark && !product && !waiting && frontages(design, cls, shops, floors).length > 0 && (
+        <details className="dp-more"><summary>Street details</summary>
+          <StreetDetails design={design} floors={floors} onDesign={onDesign} cls={cls} shops={shops} />
         </details>
       )}
       {now === "wall" && !w && !landmark && !product && (

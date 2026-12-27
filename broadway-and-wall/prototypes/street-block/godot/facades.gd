@@ -454,3 +454,143 @@ static func build_material() -> Dictionary:
 	if ResourceLoader.exists("res://kit/ghost_words.png"):
 		m.set_shader_parameter("ghost_atlas", load("res://kit/ghost_words.png"))
 	return {"mat": m, "id": ids, "info": info}
+
+
+# THE STREET FRONT THE PLAYER FITTED to an older wall (src/godot/streetSky.ts): shop canopies, an entrance or dock
+# surrounds, with its metal, stone and canvas. All of it goes into the building's own mesh, in metres. The names and
+# colours are the page's; an unknown one is the default.
+const METALS := {"bronze":"78553c","black":"292c30","brass":"b29457","aluminum":"a6afb2","graphite":"4b5054"}
+const STONES := {"limestone":"d5c7ac","sandstone":"bf9770","granite":"656564","travertine":"e5d6c1","brick":"874e3c"}
+const CANVAS := {"forest":"2b5547","navy":"253e58","wine":"813b46","cream":"e1cda4","ochre":"bb873d","black":"303337"}
+const ROOF_METAL := {"zinc":"828e95","slate":"444e5b","copper":"578c80","bronze":"79614b","charcoal":"35393b"}
+const FRAMES := {"black":"2c3034","bronze":"745337","aluminum":"9da4a6","champagne":"c0aa82","white":"dcd8ce"}
+const FRAME_CODE := {"black":1,"bronze":2,"aluminum":3,"champagne":4,"white":5}   # walls.gdshader reads these
+const SHOPS_FITTED := ["canvas","metal","bronze","steel"]
+const ENTRANCES := ["glass","stone","steel","stoop","portico"]
+
+static func metal(style: Dictionary) -> Color:
+	var fallback := "bronze" if style.get("frontage","") in ["bronze","stone","portico"] else "graphite"
+	return lin(METALS.get(style.get("metalFinish",""),METALS[fallback]))
+
+
+# a box standing on `at`: `size` along the wall, up, and out from it
+static func piece(mb, mat, at: Vector3, right: Vector3, size: Vector3, color: Color) -> void:
+	var x := right*size.x*0.5
+	var z := right.cross(Vector3.UP)*size.z*0.5
+	var h := Vector3.UP*size.y
+	var flat := [Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO]
+	var corners := [at-x-z,at+x-z,at+x+z,at-x+z]
+	for i in 4:
+		var a: Vector3 = corners[i]
+		var b: Vector3 = corners[(i+1)%4]
+		var out := Vector3.UP.cross(b-a).normalized()
+		if out.dot((a+b)*0.5-at)<0.0: out=-out
+		mb.quad(mat,a,b,b+h,a+h,out,flat,Vector2.ZERO,color)
+	mb.quad(mat,corners[0]+h,corners[1]+h,corners[2]+h,corners[3]+h,Vector3.UP,flat,Vector2.ZERO,color)
+	mb.quad(mat,corners[0],corners[1],corners[2],corners[3],Vector3.DOWN,flat,Vector2.ZERO,color)
+
+
+# The entrance: its surround only. The wall shader keeps the door and the glass, so there is never a second door.
+static func entry(world, mb, at: Vector3, t: Vector2, clearance: float, height: float, lobby: bool) -> void:
+	var style: Dictionary = mb.desk_style
+	var kind: String = style.frontage
+	var steel = world.pier_metal
+	var frame := metal(style)
+	var stone := lin(STONES.get(style.get("baseStone",""),STONES.limestone))
+	var x := Vector3(t.x,0,-t.y)
+	var n := x.cross(Vector3.UP)
+	var up := Vector3.UP
+	# (a house door takes a narrow one, clear of the windows beside it)
+	var w := minf(clearance-0.14,1.95 if not lobby or kind in ["stone","stoop"] else (3.8 if kind=="portico" else 3.25))
+	if w<1.05: return
+	var head := minf(height-0.36,3.05 if kind in ["stone","stoop"] else 3.38)
+	var masonry := kind in ["stone","stoop","portico"]
+	var face := stone if masonry else frame
+	var mat = world.ceramic if masonry else steel   # (their paints as they are: the concrete darkens what it is given)
+	if lobby and kind in ["glass","portico","steel"]:
+		world._finish("LobbyPair",at,t,minf(1.0,w/3.15))
+	for side in [-1,1]:
+		var jamb: Vector3 = at+x*side*(w-0.20)
+		piece(mb,mat,jamb+n*0.14,x,Vector3(0.38 if masonry else 0.16,head,0.44),face)
+		piece(mb,steel,jamb+n*0.36,x,Vector3(0.09,head,0.06),frame)
+		if masonry:
+			piece(mb,mat,jamb+n*0.17,x,Vector3(0.46,0.54,0.54),stone*0.76)
+			piece(mb,mat,jamb+n*0.17+up*(head-0.22),x,Vector3(0.50,0.22,0.6),stone)
+		if kind=="portico":
+			piece(mb,mat,jamb+n*1.64,x,Vector3(0.37,head,0.37),stone)
+			piece(mb,steel,jamb+n*1.64,x,Vector3(0.52,0.44,0.52),frame)
+		if kind=="stoop":
+			for z in [0.48,1.5]:
+				piece(mb,steel,jamb+n*z,x,Vector3(0.07,1.14,0.07),frame)
+			piece(mb,steel,jamb+n+up*1.14,x,Vector3(0.09,0.08,1.18),frame)
+	if kind=="stoop":
+		for i in 3:
+			var reach := 1.67-0.34*i
+			piece(mb,mat,at+n*reach*0.5+up*(i*0.14),x,Vector3(w*2-0.24,0.14,reach),stone*(0.8+0.09*i))
+	var depth := 1.98 if kind=="portico" else (0.74 if masonry else 1.75)
+	var cap := at+up*head+n*(depth*0.5)
+	piece(mb,mat,cap,x,Vector3(2*w+0.2,0.18,depth),face)
+	piece(mb,steel,cap+up*0.18,x,Vector3(2*w+0.30,0.08,depth+0.1),frame)
+	if kind=="glass":
+		piece(mb,steel,cap+up*0.27,x,Vector3(2*w-0.06,0.05,depth-0.12),lin("83a7ad"))
+		for rail in [-0.84,-0.42,0.0,0.42,0.84]:
+			piece(mb,steel,cap+up*0.27+x*w*rail,x,Vector3(0.055,0.07,depth),frame)
+	_guard(world,at-x*w,at+x*w,n,depth,head)
+
+
+# Loading docks: one long canopy, or a steel jamb round each door.
+static func dock_finish(mb, mat, p: Vector2, e: Vector2, height: float) -> void:
+	var x := Vector3(e.x,0,-e.y).normalized()
+	var n := x.cross(Vector3.UP)
+	var at := Vector3(p.x,0,-p.y)
+	var length := e.length()
+	var head := minf(4.5,height-0.36)
+	var frame := metal(mb.desk_style)
+	var count := maxi(1,floori(length/4.6))
+	if count<3: return
+	var step := length/count
+	if mb.desk_style.frontage=="metal":
+		var mid := at+x*length*0.5+Vector3.UP*head
+		piece(mb,mat,mid+n*0.93,x,Vector3(length-step,0.21,1.86),frame)
+		piece(mb,mat,mid+n*1.85,x,Vector3(length-step,0.34,0.09),frame*0.78)
+		return
+	for j in range(1,count-1):
+		if j%3==0: continue
+		var center := at+x*(j+0.5)*step
+		for side in [-1,1]:
+			piece(mb,mat,center+x*side*1.91+n*0.18,x,Vector3(0.19,head,0.38),frame)
+		piece(mb,mat,center+Vector3.UP*head+n*0.18,x,Vector3(4,0.22,0.38),frame)
+
+
+# A flat canopy over each shop. `yi` is the underside of the sign band.
+static func shop_canopies(world, mb, p: Vector2, t: Vector2, n: Vector2, nb: int, b: float, yi: float, front: String, color: Color) -> void:
+	var width := b-0.24
+	var depth := 1.68 if front=="metal" else (0.8 if front=="bronze" else 1.12)
+	var axis := Vector3(t.x,0,-t.y)
+	var out := Vector3(n.x,0,-n.y)
+	for j in nb:
+		var mid := p+t*((j+0.5)*b)
+		var at: Vector3 = world.g3(mid.x,mid.y,yi)
+		piece(mb,world.pier_metal,at+out*depth*0.5,axis,Vector3(width,0.12,depth),color)
+		piece(mb,world.pier_metal,at+out*depth-Vector3.UP*0.1,axis,Vector3(width,0.23,0.08),color*1.16)
+		if front=="steel":
+			for side in [-1,1]:
+				bar(world,mb,p,t,(j+0.5)*b+side*width*0.23,0.085,0.0,yi,0.19,color)
+			bar(world,mb,p,t,(j+0.5)*b,width,0.74*yi,0.74*yi+0.095,0.22,color)
+		elif front=="bronze":
+			bar(world,mb,p,t,(j+0.5)*b,width,0.14,0.46,0.14,color*0.85)
+		_guard(world,at-axis*width*0.5,at+axis*width*0.5,out,depth,yi-0.1)
+
+
+# one bar of the front, as world.gd _relief sets them
+static func bar(world, mb, p: Vector2, t: Vector2, x: float, width: float, low: float, high: float, depth: float, color: Color) -> void:
+	var at := p+t*x+Vector2(t.y,-t.x)*depth*0.5
+	piece(mb,world.pier_metal,Vector3(at.x,low,-at.y),Vector3(t.x,0,-t.y),Vector3(width,high-low,depth),color)
+
+
+# the camera stays out from under it (world.gd eye_outside)
+static func _guard(world, a: Vector3, b: Vector3, out: Vector3, depth: float, y: float) -> void:
+	var p := Vector2(a.x,-a.z)
+	var q := Vector2(b.x,-b.z)
+	var o := Vector2(out.x,-out.z)*depth
+	world.eye_boxes.append([PackedVector2Array([p,q,q+o,p+o]),y-0.1,y+0.4])

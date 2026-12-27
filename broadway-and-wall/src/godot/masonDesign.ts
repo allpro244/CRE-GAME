@@ -3,10 +3,12 @@
 // never prices (engine-rs dev.rs, devmonth.rs), with a wall style of facades.gd beside it for whatever cannot draw one:
 //   mason1:<design>:<shape>:<street>:<finish>:<rooftop>
 // <design> is "-" for the older walls with a rooftop of their own. <rooftop> is one of ROOFS and the number of its plan
-// ("pool", "pool3"), "none" for a bare roof, or "" for what a building like it has. Anything else in `kit` is no design.
+// ("pool", "pool3"), "none" for a bare roof, or "" for what a building like it has. On the older walls their street front and
+// colours follow (streetSky.ts). Anything else in `kit` is no design.
 import type { BuildingDesign } from "@/shared/engineTypes";
 import { CUSTOM_FORM } from "@/citygen/forms.mjs";
 import { RETIRED } from "./facades.gen";
+import { skyPart } from "./streetSky";
 
 export type Pick3 = 1 | 2 | 3;
 /** A design's materials: up to six (mason/mats/<design>.txt has a block for each). */
@@ -331,7 +333,7 @@ const WORD = /^mason1:([a-z][a-z_]*|-):([1-3]):([1-3]):([1-6]):([a-z]*[0-9]?)$/;
 
 /** The design in a building's `kit`, or null. An unknown design or rooftop (a later game's) is none. */
 export function readWhole(d: BuildingDesign | undefined): Whole | null {
-  const m = typeof d?.kit === "string" ? WORD.exec(d.kit) : null;
+  const m = typeof d?.kit === "string" ? WORD.exec(d.kit.slice(0, d.kit.length - skyPart(d.kit).length)) : null;
   if (!m) return null;
   const key = m[1] === "-" ? "" : GONE[m[1]] ?? m[1];
   const roof = m[5] === "none" || ROOFS.some((r) => r.key === roofKind(m[5])) ? m[5] : "";
@@ -357,20 +359,21 @@ export function writeWhole(d: BuildingDesign, w: Whole): BuildingDesign {
     if (!w.roof) return withoutWhole(d);
     // a rooftop takes the place of the older roofs and tops
     const { roof: _r, crown: _c, ...rest } = d;
-    return { ...rest, kit };
+    return { ...rest, kit: kit + skyPart(d.kit) };
   }
   const out: BuildingDesign = { facade: STAND_INS[w.key], kit };
   if (!d.form || !drawsForm(w.key, d.form)) return out;
   const { form, stack, formRetained, formSkin } = d;
   return { ...out, form, ...(stack && { stack }), ...(formRetained !== undefined && { formRetained }), ...(formSkin !== undefined && { formSkin }) };
 }
-/** `d` without its whole design or rooftop. */
+/** `d` without its whole design or rooftop. An older wall keeps its street front and colours. */
 export function withoutWhole(d: BuildingDesign): BuildingDesign {
   const w = readWhole(d);
   if (!w) return d;
   const { kit: _k, ...rest } = d;
   if (w.key) delete rest.facade;
-  return rest;
+  const kit = w.key ? "" : skyPart(d.kit);
+  return kit ? { ...rest, kit } : rest;
 }
 /** What a rooftop needs, on a roof of these sides (metres). */
 export const roofFits = (key: string, w: number, d: number) => {

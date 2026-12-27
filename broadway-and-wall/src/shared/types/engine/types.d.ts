@@ -4261,6 +4261,8 @@ export interface Rival {
         g?: number;
         committed?: number;
         src?: Partial<Record<import("./investors").InvestorSource, number>>;
+        /** What the construction lender advanced to let the building, not yet spent on it. */
+        letting?: number;
         /** Its account with them before the sale (month/dealcash.rs): what is still owed both sides as of `m`, on capital `put`, and what they were paid, by month. */
         paid?: { m: number; owed: number; put: number; cf: number[] };
     }>;

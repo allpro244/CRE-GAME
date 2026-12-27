@@ -149,7 +149,7 @@ One run a town, so read the smaller moves as noise (`docs/agents/checks.md`). La
 **Real life.** 65% of US workplaces opened in 2013 were gone in ten years (BLS); about 58% of real estate ones, from sites quoting BLS table 7, which could not be opened. A sponsor puts in 10% to 20% of the equity (Enterprise Community, 2021), 15% to 20% or more on a first deal (a trade glossary). A developer's fee is 3% to 5% of cost (a trade article, no survey). Nearly 80% of home builders and trade contractors are self-employed (NAHB, 2025).
 
 **Still wrong**
-- Builders that last don't grow. Why building pays them so little: `FINDINGS_BUILDERS.md`; the cures are on hold in #2091.
+- Builders that last don't grow. Why building pays them so little: `FINDINGS_BUILDERS.md`; the cures are #2091, and builders founded in play still shrink.
 - 8 in 10 still close in ten years, against about 6 in life.
 - No new firm rises to the top five: not one of 20 towns at year 50 on the last measure.
 

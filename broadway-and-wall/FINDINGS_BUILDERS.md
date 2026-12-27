@@ -1,6 +1,6 @@
 # Why building pays you and not a competitor (26 December 2026)
 
-Whole projects followed from the lot to the sale, or to a year after opening if kept. Main is `b217c7b`; the cures are #2091, on hold. How to repeat it is at the end. "Luck" is how often chance alone would give a change that large.
+Whole projects followed from the lot to the sale, or to a year after opening if kept. Main is `b217c7b`; the cures are #2091. How to repeat it is at the end. "Luck" is how often chance alone would give a change that large.
 
 ## Still wrong, worst first
 
@@ -121,7 +121,7 @@ The direction holds. Several gains are smaller or no longer clear of luck, and b
 
 ## The second draft: approvals and tax the same for everybody
 
-On top of #2091, on hold on the branch `claude/builders-approvals`. Your plans go to the city first and ground breaks 19 months later, a competitor waits the same on its own lots, and a building you sell within a year of opening is taxed as income and can't be swapped. Same 10 small towns, 20 years, three runs, you playing.
+On hold in #2093, branch `claude/builders-approvals`, on top of #2091. Your plans go to the city first and ground breaks 19 months later, a competitor waits the same on its own lots, and a building you sell within a year of opening is taxed as income and can't be swapped. Same 10 small towns, 20 years, three runs, you playing.
 
 | | #2091 | Second draft | Luck |
 |---|---|---|---|

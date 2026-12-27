@@ -8,6 +8,7 @@ import type { Page } from "@/state/store";
 import Palette from "@/ui/Palette";
 import FirmTimeline from "@/ui/FirmTimeline";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
+import { OrdersPage } from "./panels/OrdersPage";
 import { PortfolioPage } from "@/ui/panels/PortfolioPage";
 import { DealsPage } from "@/ui/panels/DealsPage";
 import { MarketPage, BuildingDatabase } from "@/ui/panels/MarketPage";
@@ -243,6 +244,7 @@ export default function GamePanels() {
  */
 const PAGE_VIEW: Partial<Record<Page, ReactElement>> = {
   portfolio: <PortfolioPage />,
+  orders: <OrdersPage />,
   deals: <DealsPage />,
   market: <MarketPage />,
   players: <PlayersPage />,

@@ -15,15 +15,16 @@ use super::monthclose::{self, Term};
 
 /// The causes, in a row's order. The first `ON_DEEDS` are a building's; the firm's own line has them all.
 pub const CAUSES: [&str; 11] = ["rent", "leasing", "values", "loans", "building", "deals", "partners", "taxes", "overhead", "lending", "fund"];
-const ON_DEEDS: usize = 7;
+const ON_DEEDS: usize = PARTNERS + 1;
 const RENT: usize = 0; const LEASING: usize = 1; const VALUES: usize = 2; const LOANS: usize = 3; const BUILDING: usize = 4; const DEALS: usize = 5;
 const PARTNERS: usize = 6; const TAXES: usize = 7; const OVERHEAD: usize = 8; const LENDING: usize = 9; const FUND: usize = 10;
 /// What January's appraisal says of a building's change of value (Holding.yrWhy), after a deed's causes in its line: a part
 /// of `values`, not added again.
 pub const OF_VALUES: [&str; 4] = ["market", "leases", "condition", "paid"];
 const DEED_N: usize = ON_DEEDS + OF_VALUES.len();
-/// The months kept, as many as the month's books (fund.rs log_books_inner); every year is kept.
-const MONTHS: usize = 48;
+/// The first month the month's books still hold (fund.rs log_books_inner keeps so many): the months here, and what the
+/// standing orders did, go back as far and no further. Every year is kept.
+pub(super) fn books_from(s: &GameState) -> f64 { s.booksMonthly.as_ref().and_then(|b| b.first()).map_or(f64::NEG_INFINITY, |b| b.m.0) }
 
 /// What a deed is to the player at a mark: its value, its loans, the money sunk in a job on it past the job's loan, the
 /// leasing commissions owed on it, the player's part of all that, and the month it was bought (none: not held).
@@ -212,9 +213,10 @@ pub(super) fn close_month(s: &mut GameState, p: &JsMap<ParcelRecord>) -> (f64, f
         let yr = |m: f64| (m / 12.0).floor();
         let years = s.nwYears.get_or_insert_with(Vec::new);
         match years.last_mut().filter(|y| yr(y.to.0) == yr(r.to.0)) { Some(y) => gather(y, &r), None => years.push(r.clone()) }
+        let kept = books_from(s);
         let months = s.nwMonths.get_or_insert_with(Vec::new);
         months.push(r);
-        if months.len() > MONTHS { months.remove(0); }
+        months.retain(|x| x.to.0 >= kept);
     }
     write_mark(s, &now);
     (now.nw, now.gav)

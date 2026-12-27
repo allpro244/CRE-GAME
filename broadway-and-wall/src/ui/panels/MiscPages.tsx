@@ -349,7 +349,7 @@ function YearlySaves() {
                     <span>Unsaved play after {monthLabel(m.month)} is lost.</span>
                     <button className="btn btn-sm btn-sell" onClick={() => { setAsk(null); void useStore.getState().loadFrom(m.slot); }}>Load {monthLabel(m.month)}</button>
                     <button className="btn btn-sm" onClick={() => setAsk(null)}>Cancel</button>
-                  </span> : <button className="btn btn-sm" disabled={m.month >= month} title={m.month >= month ? "You are at this month" : undefined} onClick={() => setAsk(m.slot)}>Load</button>}
+                  </span> : <button className="btn btn-sm" onClick={() => setAsk(m.slot)}>Load</button>}
                 </td>
               </tr>
             ))}

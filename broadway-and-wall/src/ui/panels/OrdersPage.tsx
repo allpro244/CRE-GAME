@@ -9,6 +9,7 @@ import { autoLeaseYear } from "@/iface/gen/leasing";
 import { resolveRec } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
 import { placeName } from "@/ui/placeName";
+import { MAJOR_LEASES } from "@/ui/advisor";
 import { SfLimitStepper } from "./AutoCapStepper";
 import "./orders.css";
 
@@ -56,7 +57,7 @@ export function OrdersPage() {
           <thead><tr><th>Each month</th><th /><th>Limits</th><th>Last 12 months</th></tr></thead>
           <tbody>
             <tr>
-              <td><b>Sign renewals</b><div className="why-sub">Others come to you</div></td>
+              <td><b>Sign renewals</b><div className="why-sub">Others come to you. So do {MAJOR_LEASES.toLowerCase()}</div></td>
               <td>{flip(renew, "Sign renewals", () => set({ renewAt: renew ? undefined : 0.9, renewMaxSf: undefined, renewCounter: undefined }))}</td>
               <td>{renew && <span className="order-lims">
                 <label>At or above, net effective <Steps name="Share of market rent" value={o.renewAt} menu={RENEW_AT} show={(v) => `${Math.round(v * 100)}% of market`} set={(v) => v && set({ renewAt: v })} /></label>

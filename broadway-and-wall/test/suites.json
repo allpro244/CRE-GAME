@@ -257,6 +257,7 @@
     "node test/jv-pool.mjs",
     "node test/lease-shape.mjs",
     "node test/mezz-cure.mjs",
+    "node test/one-decision.mjs",
     "node test/one-suite-leg.mjs",
     "node test/quiet-clock.mjs",
     "node test/refi-strong.mjs",

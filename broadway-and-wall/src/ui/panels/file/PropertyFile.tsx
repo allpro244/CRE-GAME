@@ -1167,7 +1167,7 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
       <div className="pf-dim" role="status">Income statement unavailable</div>
     </div>
   );
-  const { os, cash, inGut } = income;
+  const { os, inGut } = income;
   const rec_ = os.recoveredOpex + os.recoveredTax;
   const scale = Math.max(1, os.egi);
   type L = { k: string; v: number; from: number; to: number; cls: string; strong?: boolean };
@@ -1216,7 +1216,6 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
         {([
           { k: "Total expenses", note: os.egi > 0 ? pc0(costs / os.egi) + " of revenue" : "no revenue", v: -costs },
           { k: "Unrecovered", note: pc0(os.leakage) + " of OpEx and taxes", v: unrecovered >= 1.5 ? -unrecovered : 0, warn: os.leakage > 0.45 },
-          cash.freeRent > 0 && { k: "Free rent this year", note: `cash NOI ${usd(cash.noi)}`, v: -cash.freeRent },
           f.abatement > 0 && { k: "Free rent owed", note: "total, credited to a buyer", v: -f.abatement },
         ] as ({ k: string; note?: string; v: number; warn?: boolean } | false)[]).filter((r): r is { k: string; note?: string; v: number; warn?: boolean } => !!r).map((r) => (
           <div key={r.k} className="pf-fall-row">

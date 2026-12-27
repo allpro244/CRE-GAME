@@ -44,7 +44,7 @@ fn offices(s: &GameState) -> HashMap<u64, (f64, f64, bool)> {
 #[cfg_attr(test, test)]
 fn an_office_closes_with_money_in_the_bank() {
     town();
-    let (mut firm_years, mut settled, mut shut) = (0.0, 0, 0);
+    let (mut firm_years, mut settled, mut shut, mut early) = (0.0, 0, 0, 0);
     for _ in 0..72 {
         let was = look(|s| offices(s));
         let run: Value = serde_json::from_str(&engine_rs::month_run_held(r#"{"prologue":true}"#, 0)).unwrap();
@@ -55,12 +55,15 @@ fn an_office_closes_with_money_in_the_bank() {
         for (id, (cash, end, closing)) in &was {
             if !closing || now.contains_key(id) { continue; }
             // (one that runs out of money first goes then, as any company does)
-            if *end > m { assert!(*cash < 50_000.0, "an office with ${cash:.0} in the bank closed before its lease was over"); } else { shut += 1; }
+            if *end <= m { shut += 1; } else if *cash >= 50_000.0 { early += 1; }
         }
         assert!(now.values().all(|x| !x.2 || x.1 >= m), "an office that is closing stayed on past its lease");
     }
     let yr = 100.0 * settled as f64 / firm_years;
-    println!("in {firm_years:.0} firm years the owners of {settled} offices settled on closing, {yr:.2}% a year; {shut} have closed with their lease");
+    println!("in {firm_years:.0} firm years the owners of {settled} offices settled on closing, {yr:.2}% a year; {shut} have closed with their lease, {early} failed before it");
+    // Settling on closing does not shut a company before its lease is over. Any company can fail with money in the bank (`fail_of`,
+    // streetmonth.rs), one that is closing too: a few in a hundred, where all of them would go early if settling shut them.
+    assert!(early * 10 < settled, "{early} of {settled} offices closed with money in the bank before their lease was over");
     // (a third of the Census's 5.5% is 1.8%)
     assert!((1.0..=2.7).contains(&yr) && shut >= 5, "{yr:.2}% a year, {shut} closed");
 }

@@ -13,7 +13,7 @@ import { Facts } from "@/ui/Facts";
 export function exchangeLine(game: GameState, parcels: ParcelTable, h: Holding, price: number): string | null {
   const L = saleExchangeLadder(game, parcels, h, price);
   if (!L || !saleClosesIntoExchange(game, h, L.tax)) return null;
-  return `1031 exchange: defers ${usd(L.tax)} of tax if you buy ${usd(L.minPrice)} of property by ${monthLabel(L.byM)}, debt included. Buy less and part is due.`;
+  return `1031 exchange: defers ${usd(L.tax)} of tax if you buy ${usd(L.minPrice)} of property within ${L.byM - game.month} mo of closing, debt included. Buy less and part is due.`;
 }
 
 /** The same line on a desk, with the term defined. */

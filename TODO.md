@@ -238,6 +238,10 @@ Each has the command that shows it in the file. Run it again before fixing: #202
 - [ ] A month landing: 15 to 17 ms of script at worst in the cloud, most of it one older building built in one go (`world.gd _cell_volume`, up to 13 ms). It has to be cut into smaller pieces to get shorter.
 - [ ] A skyline still has 10,000 draw calls: older walls, ground and far blocks, by material. Fewer needs shared materials.
 
+## The city by day (27 December 2026, GRAPHICS_HISTORY.md, last entry)
+- [ ] Not seen on a real card yet: Max and up without the bounced light (SDFGI). The next `Benchmark.cmd` should read more frames and some 350 MB less video memory at Ultra, and name `sdfgi` and `lightcopies` as absent.
+- [ ] Facades, for whoever works there: the pale stone and concrete of the designed buildings is close to white (about 0.8), so in shade it still reads brighter than sunlit brick. Real limestone is nearer 0.5.
+
 ## Memory follow-ups (2026-12-22, CPU_USE_REPORT.md section 16)
 - [ ] Next PC benchmark: menu near 1.9 GB (2.9 before). Ultra will read more than the 10.4 GB of 22 December: the designed buildings came after that build and take 1.1 GB on the card there, 0.6 at High (cloud). Of the 600 MB without an explanation about 270 are half-empty blocks of the driver's; 330 are still not found.
 - [ ] Designed buildings' memory at Ultra: a block keeps its finest level 260 m past its reach (`mason.gd KEEP`). Less would free memory and rebuild blocks more often. Needs a PC to weigh.
@@ -548,5 +552,15 @@ Every test in `test/` runs on GitHub, the slow ones in the nightly (`test/suites
 
 ## The career on the page (2026-12-27, FINDINGS_CAREER.md)
 - [x] Why net worth moved, the year's end, the Record as a career, standing orders for renewals, parts and cash.
-- [ ] A package offer that cannot close comes back each time it is accepted: Great City, month 137, five buildings at $18.86M, 49 times. Not traced.
+- [x] A package offer that cannot close came back each time it was accepted (Great City, month 137, 49 times). Its bid goes with the refusal now (`bid_gone`, `actions/portfolio.rs`; `engine-rs/tests/package_bids.rs`).
 - [ ] The split of net worth on buildings shared with a fund, a partner or investors adds up but was not checked against another figure.
+
+## Fifteen years in a town and twelve in Great City (2026-12-27, FINDINGS_TWENTY_YEARS.md, last part)
+T is town map 41, market 6262, $2.5M. G is Great City map 42, market 7373, $10M and 2 buildings. Each moves saved games, so none is cured there.
+- [ ] A large office with rents far over market is appraised well over what anybody would pay: G, 665 North Liberty St, $37.7M against a best bid of $26.5M (months 72 and 75) and $42.3M against $33.6M (133). Read in month 147 ($39.1M, best bid $31.9M): the appraisal takes the building as done up for $5.0M and then values its income at a 5.84% yield, where the town's offices stand at 7.48%. That yield alone adds $9.5M (`cap_rate_for`, `value.rs`, on the improved condition, from `value_as`, `appraise.rs`). Bidders do not pay for it. When it was bought the two yields were 0.3 points apart.
+- [ ] The broker's estimate of the best bid can be far under the bids that come: T, 473 Packet St, month 41, $716,000 (range $642,000 to $790,000), and the first bid a month later was $1,223,000 with a limit of $1,364,000. Four firms in the town had the money. Not traced past `bidround.rs`.
+- [ ] Auto-lease cuts a space so that what is left cannot be let: G, 662 Bay Ave, month 24, 5,931 sf let as 2,000 and 2,000, and 1,931 sf is under the least a shop takes. The letter knows it (`strandedSf` on the page); `auto_lease_desk_in` (`autolease.rs`) never asks.
+- [ ] A buyer that signs and cannot pay at closing keeps "Good record of closing" and "0 withdrawn": G, 540 North School St, Sutcliffe Mutual Life, months 25 to 27. `note_taken` (`sales.rs`) is not called when `accept_sale_offer` refuses, only at the first yes.
+- [ ] An offer over the asking price is answered at the asking price, with other firms bidding: G, month 1, $33.3M offered and $32.49M taken; T, month 1, $885,000 and $847,000. A second building the same day closed at my own $430,000 over its $416,000 ask. Belongs with the offer system, which waits for the owner.
+- [ ] The notice of a signed lease rounds the rent to a dollar: "$6/sf" for $5.59 (T, month 17, `signing.rs`, the line that starts "Signed:"). It is stored in saves, so mending it re-records results.
+- [ ] Not faults, for a decision: a standing order for parts replaces them whether or not they pay ($878,000 on three small buildings, G, months 59 to 62); Next decision never stops for a building that has stood empty for years at an asking rent nobody pays (T, months 25 to 61).

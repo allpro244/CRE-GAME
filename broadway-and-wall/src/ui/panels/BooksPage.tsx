@@ -90,7 +90,6 @@ export function BooksPage() {
       <div className="cap-cols">
         <Facts rows={[
           ["Cash", usd(game.cash), game.cash < 0 ? "neg" : ""],
-          depositsHeld(game) > 0 && ["Tenant deposits held, owed back", usd(depositsHeld(game))],
         ]} />
         <Facts rows={[
           ["Properties sold", String(game.exits.length)],

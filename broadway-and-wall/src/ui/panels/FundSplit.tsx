@@ -58,14 +58,26 @@ export function fundRefusal(game: GameState, parcels: ParcelTable, bbl: string, 
   if (!(split > 0)) return null;
   const { room } = splitCheques(game, equity, split, 0, bbl), part = equity * split;
   if (room !== undefined && room !== null && part > room + 1) return `${fundName(game)} may put ${usd(room)} into this deal, not ${usd(part)}. Borrow more, or pay part yourself.`;
+  const l = principal > 0 ? fundLoans(game, parcels, price, split) : null;
+  if (!l) return null;
+  const owed = l.owed + principal * split;
+  return owed > l.most * l.worth + 1 ? `${fundName(game)}'s loans would be ${Math.round((100 * owed) / Math.max(1, l.worth))}% of its buildings' value, limit ${Math.round(l.most * 100)}%. Borrow less.` : null;
+}
+/** The fund's loans and its buildings' value with this one in, and the most the first may be of the second. */
+function fundLoans(game: GameState, parcels: ParcelTable, price: number, split: number) {
   const most = fundState(game)?.limits?.find(([k]) => k === "loans")?.[2];
-  if (!most || !(principal > 0)) return null;
-  let owed = principal * split, worth = price * split;
+  if (!most) return null;
+  let owed = 0, worth = price * split;
   for (const h of Object.values(game.holdings)) {
     const k = game.developments?.[h.bbl] ? 0 : fundPart(game, h);
     if (k > 0) { owed += k * ((h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0)); worth += k * ownedHoldingValue(game, parcels, h); }
   }
-  return owed > most * worth + 1 ? `${fundName(game)}'s loans would be ${Math.round((100 * owed) / Math.max(1, worth))}% of its buildings' value, limit ${Math.round(most * 100)}%. Borrow less.` : null;
+  return { most, owed, worth };
+}
+/** The largest loan the fund's limit leaves for this deal; no limit on one that is all yours. */
+export function fundLoanRoom(game: GameState, parcels: ParcelTable, bbl: string, price: number): number {
+  const split = splitOffered(game) ? fundSplitOf(game, parcels, bbl, price) : 0, l = split > 0 ? fundLoans(game, parcels, price, split) : null;
+  return l ? Math.max(0, l.most * l.worth - l.owed) / split : Infinity;
 }
 
 /** The choice on a purchase. `posted` is the deposit already paid, `fundPosted` the fund's part of it. */

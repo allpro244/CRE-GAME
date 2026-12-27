@@ -250,7 +250,7 @@ impl KeyTable {
             if s == 0 { return (if moved { Hit::Moved } else { Hit::Absent }, j); }
             if s >> 32 == h >> 32 {
                 let i = Self::at(s);
-                if i < v.len() && v[i].0 == k { return (Hit::At(i), j); }
+                if i < v.len() && same(&v[i].0, k) { return (Hit::At(i), j); }
                 moved = true;
             }
             j = (j + 1) & mask;
@@ -318,10 +318,20 @@ pub fn array_index(k: &str) -> Option<u32> {
     if v < 4_294_967_295 { Some(v as u32) } else { None }
 }
 
-/// a == b, for names that mostly differ in length or in their last letter (uses, classes, lots, firms): those are told apart
-/// without a call.
+/// a == b, for names (uses, classes, lots, firms): most differ in length, and are told apart without a call.
+#[inline(always)]
+pub(crate) fn same(a: &str, b: &str) -> bool { a.len() == b.len() && same_letters(a.as_bytes(), b.as_bytes()) }
+/// Of one length. Most names are 4 to 16 letters long: two looks at 8 letters, or at 4, take in all of such a name.
 #[inline]
-pub(crate) fn same(a: &str, b: &str) -> bool { a.len() == b.len() && a.as_bytes().last() == b.as_bytes().last() && a == b }
+fn same_letters(a: &[u8], b: &[u8]) -> bool {
+    let n = a.len();
+    if n != b.len() || n > 16 { return a == b; }
+    let eight = |x: &[u8], at: usize| u64::from_le_bytes(x[at..at + 8].try_into().unwrap());
+    let four = |x: &[u8], at: usize| u32::from_le_bytes(x[at..at + 4].try_into().unwrap());
+    if n >= 8 { return eight(a, n - 8) == eight(b, n - 8) && eight(a, 0) == eight(b, 0); }
+    if n >= 4 { return four(a, n - 4) == four(b, n - 4) && four(a, 0) == four(b, 0); }
+    a.iter().zip(b).all(|(x, y)| x == y)
+}
 
 impl<V> JsMap<V> {
     pub fn new() -> Self { JsMap(Vec::new(), KeyIndex::default()) }
@@ -335,7 +345,11 @@ impl<V> JsMap<V> {
     fn place(&self, k: &str) -> (Option<usize>, Option<usize>) {
         let n = self.0.len();
         let walk = || self.0.iter().position(|(x, _)| same(x, k));
-        if n < INDEX_MIN { return (walk(), None); }
+        if n < INDEX_MIN {
+            let mut i = 0;
+            while i < n { if same(&self.0[i].0, k) { return (Some(i), None); } i += 1; }
+            return (None, None);
+        }
         let ix = self.1 .0.get_or_init(|| KeyTable::build(&self.0));
         // the entries changed under the index: walk them
         if ix.n != n { return (walk(), None); }
@@ -853,7 +867,8 @@ pub fn firm_of(rivals: &[types::Rival], bbl: &str) -> Option<usize> {
         let mut c = c.borrow_mut();
         let Owners { of, at, slots, twice } = &mut *c;
         let (mut moved, mut n_moved) = ([usize::MAX; MOVED_LISTS], 0);
-        for (i, (n, r)) in of.iter().zip(rivals).enumerate() { if *n != r.bbls.1 { if n_moved < MOVED_LISTS { moved[n_moved] = i; } n_moved += 1; } }
+        // (most calls find every list as it was: one look at them all together says so)
+        if of.iter().zip(rivals).fold(0, |any, (n, r)| any | (n ^ r.bbls.1)) != 0 { for (i, (n, r)) in of.iter().zip(rivals).enumerate() { if *n != r.bbls.1 { if n_moved < MOVED_LISTS { moved[n_moved] = i; } n_moved += 1; } } }
         if of.len() != rivals.len() || slots.is_empty() || n_moved > MOVED_LISTS || (n_moved > 0 && *twice) {
             (n_moved, *twice) = (0, false);
             of.clear(); of.extend(rivals.iter().map(|r| r.bbls.1));
@@ -884,7 +899,7 @@ pub fn firm_of(rivals: &[types::Rival], bbl: &str) -> Option<usize> {
         while slots[k] != 0 {
             let (x, y) = at[KeyTable::at(slots[k])];
             let x = x as usize;
-            if slots[k] >> 32 == h >> 32 && !moved.contains(&x) && rivals[x].bbls.0[y as usize] == bbl { return Some(new.map_or(x, |n| n.min(x))); }
+            if slots[k] >> 32 == h >> 32 && !moved.contains(&x) && same(&rivals[x].bbls.0[y as usize], bbl) { return Some(new.map_or(x, |n| n.min(x))); }
             k = (k + 1) & mask;
         }
         new
@@ -901,6 +916,11 @@ mod key_index_tests {
         if let Some(e) = m.iter_mut().find(|e| e.0 == k) { e.1 = v; return; }
         let at = match array_index(k) { None => m.len(), Some(i) => m.iter().position(|(x, _)| array_index(x).is_none_or(|j| j > i)).unwrap_or(m.len()) };
         m.insert(at, (k.to_string(), v));
+    }
+    #[test]
+    fn same_is_equal() {
+        let names = ["", "a", "b", "ab", "abc", "abd", "land", "lane", "office", "retail", "multifamily", "industrial", "industriel", "1000000001", "1000000002", "sixteen letters!", "sixteen letterz!", "seventeen letters", "seventeen letterz", "Xeventeen letters"];
+        for a in names { for b in names { assert_eq!(same(a, &b.to_string()), a == b, "{a} {b}"); } }
     }
     #[test]
     fn the_index_is_the_walk() {

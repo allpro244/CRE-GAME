@@ -125,18 +125,49 @@ pub fn noi_yr(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, c
 pub fn noi_and_fee(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, cond_idx: Option<f64>) -> (f64, f64) {
     // a lot (land, or no building): what it earns as a car park less its carry (value.ts noiYr -> lotStatementYr)
     if is_land(rec) || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return (lot_statement_noi(rec, e), 0.0); }
-    let (mut rent_, mut recovered, mut opex) = (0.0, 0.0, 0.0);
-    for u in lots::uses_ref(rec) {
-        let sf = lots::use_rentable_sf(rec, u);
-        if sf <= 0.0 { continue; }
-        let occ = rent::use_occupancy(rec, e, u, stabilised);
-        let op = sf * opex_psf(u, e) * loc_opex_mult(rec, e, u);
-        rent_ += sf * rent::appr_rent_psf_yr(rec, e, condition, u, cond_idx) * occ;
-        opex += op;
-        recovered += op * occ * tab(T::RECOVERY_RATE, u);
+    Income::of(rec, e, stabilised).at(rec, e, condition, cond_idx)
+}
+/// WHAT A BUILDING EARNS, WHATEVER ITS CONDITION: all that `noi_and_fee` reads but the condition, read once. An appraisal and
+/// a buyer price the same building as it stands and with each set of jobs on it done, and between those only the condition moves.
+#[derive(Clone, Debug)]
+pub(super) struct Income { uses: Vec<UseIncome>, opex: f64, recovered: f64, lot: Option<f64> }
+/// One use of it: its feet, the share let, its rent before the condition (`placed`: the index, floor and place; `swing`: the
+/// place's own bands), the quality's and the building's own read of the rent.
+#[derive(Clone, Debug)]
+struct UseIncome { u: std::borrow::Cow<'static, str>, sf: f64, occ: f64, placed: f64, swing: f64, spec: f64, own: f64 }
+impl Income {
+    pub(super) fn of(rec: &ParcelRecord, e: &Econ, stabilised: bool) -> Income {
+        if is_land(rec) || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return Income { uses: Vec::new(), opex: 0.0, recovered: 0.0, lot: Some(lot_statement_noi(rec, e)) }; }
+        let mut out = Income { uses: Vec::with_capacity(4), opex: 0.0, recovered: 0.0, lot: None };
+        for u in lots::uses_ref(rec) {
+            let sf = lots::use_rentable_sf(rec, u);
+            if sf <= 0.0 { continue; }
+            let occ = rent::use_occupancy(rec, e, u, stabilised);
+            let op = sf * opex_psf(u, e) * loc_opex_mult(rec, e, u);
+            out.opex += op;
+            out.recovered += op * occ * tab(T::RECOVERY_RATE, u);
+            out.uses.push(UseIncome {
+                sf, occ, placed: rent::placed_rent(rec, e, u), swing: rent::loc_swing_of(e, u, rent::loc_score_of(rec, u)),
+                spec: rent::spec_rent_mult(rec.buildSpec, u), own: rent::subject_rent_mult(e, rec, u, e.m.map(|v| v.0)),
+                u: super::appr::BUILT_CLASSES.iter().find(|c| **c == u).map_or_else(|| u.to_string().into(), |c| (*c).into()),
+            });
+        }
+        out
     }
-    let egi = rent_ + recovered;
-    (egi - opex - egi * T::MGMT_FEE, egi * T::MGMT_FEE)
+    /// `noi_and_fee` in this condition: rent::appr_rent_psf_yr's own product for each use, in its order.
+    pub(super) fn at(&self, rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> (f64, f64) {
+        if let Some(lot) = self.lot { return (lot, 0.0); }
+        let (points, cm) = (rent::building_points(rec, e, cond_idx), rent::condition_mult(condition, cond_idx));
+        let mut rent_ = 0.0;
+        for x in &self.uses {
+            let swing = x.swing * rent::score_rent_mult(e, &x.u, rent::score_of(rec, &x.u, points));
+            let psf = x.placed * swing * cm * x.spec * x.own;
+            debug_assert_eq!(psf.to_bits(), rent::appr_rent_psf_yr(rec, e, condition, &x.u, cond_idx).to_bits());
+            rent_ += x.sf * psf * x.occ;
+        }
+        let egi = rent_ + self.recovered;
+        (egi - self.opex - egi * T::MGMT_FEE, egi * T::MGMT_FEE)
+    }
 }
 
 /// value.ts noiLines (no `occOf`: each use's occupancy read, the appraiser's rent): the income stack, line by line.
@@ -482,20 +513,40 @@ pub fn ordinary_roll_rent(rec: &ParcelRecord, e: &Econ, condition: &str, cond_id
 pub fn contract_premium_value(e: &Econ, k: &str, leases: &[(f64, f64)], ord_rent: f64, r: f64) -> f64 {
     contract_premium_at(k, contract_risk_price(e, k), leases, ord_rent, r)
 }
+/// A dollar a year for `t` years at the rate `y`, `up` holding the powers of 1 + y.
+#[inline]
+fn annuity_at(y: f64, up: &crate::fmath::Powers, t: f64) -> f64 { if t > 0.0 { if y > 1e-9 { (1.0 - up.at(-t)) / y } else { t } } else { 0.0 } }
+/// The twelve ages of an ordinary roll of leases of `term` years, at the one rate less at the other, summed. A firm asks it of
+/// every building of a class it prices, at the same two rates: remembered by the three numbers' bits.
+fn ordinary_roll(lo: f64, at_lo: &crate::fmath::Powers, r: f64, at_r: &crate::fmath::Powers, term: f64) -> f64 {
+    const N: usize = 1024;
+    type Place = ([u64; 3], f64);
+    thread_local! { static KEPT: std::cell::RefCell<Vec<Place>> = const { std::cell::RefCell::new(Vec::new()) }; }
+    let fresh = || { let mut avg = 0.0; for i in 0..12 { let t = ((i as f64 + 0.5) / 12.0) * term; avg += annuity_at(lo, at_lo, t) - annuity_at(r, at_r, t); } avg };
+    if lo.is_nan() || r.is_nan() || term.is_nan() { return fresh(); }
+    // inverted, so an empty place is NaNs'
+    let key = [!lo.to_bits(), !r.to_bits(), !term.to_bits()];
+    KEPT.with(|t| {
+        let mut t = t.borrow_mut();
+        if t.is_empty() { t.resize(N, ([0; 3], 0.0)); }
+        let h = (key[0] ^ key[1].rotate_left(21) ^ key[2].rotate_left(43)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let e = &mut t[(h >> 54) as usize];
+        if e.0 != key { *e = (key, fresh()); }
+        e.1
+    })
+}
 /// value.ts contractPremiumAt: what the leases in place are worth over an ordinary roll at `r`, the market's risk priced at `p`.
 pub fn contract_premium_at(k: &str, p: f64, leases: &[(f64, f64)], ord_rent: f64, r: f64) -> f64 {
     if !(p > 0.0) || k == "multifamily" { return 0.0; }
     let lo = max(0.005, r - p);
     // (every lease is read at the same two rates)
-    let ann = |y: f64, up: &crate::fmath::Powers, t: f64| if t > 0.0 { if y > 1e-9 { (1.0 - up.at(-t)) / y } else { t } } else { 0.0 };
+    let ann = annuity_at;
     let (at_lo, at_r) = (crate::fmath::Powers::of(1.0 + lo), crate::fmath::Powers::of(1.0 + r));
     let mut dv = 0.0;
     for &(w, yrs) in leases { dv += w * (ann(lo, &at_lo, yrs) - ann(r, &at_r, yrs)); }
     if ord_rent > 0.0 {
         let term = tab(T::LEASE_TERM_M, k) / 12.0;
-        let mut avg = 0.0;
-        for i in 0..12 { let t = ((i as f64 + 0.5) / 12.0) * term; avg += ann(lo, &at_lo, t) - ann(r, &at_r, t); }
-        dv -= ord_rent * avg / 12.0;
+        dv -= ord_rent * ordinary_roll(lo, &at_lo, r, &at_r, term) / 12.0;
     }
     dv
 }

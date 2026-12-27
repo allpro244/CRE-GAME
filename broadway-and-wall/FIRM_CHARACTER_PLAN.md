@@ -156,6 +156,8 @@ One run a town, so read the smaller moves as noise (`docs/agents/checks.md`). La
 ### 0f. A competitor pays the investors in its deals as you pay yours (2026-12, in the game)
 `month/dealcash.rs`, `month/room.rs` (`still_held`), `month/investors.rs` (`firm_fund_network`), `month/firmplans.rs` (`comps_cap_fresh`); tests in `engine-rs/tests/partners_are_paid.rs`.
 
+**A letting loan belongs to its deal** (2026-12, after #2091 and #2124 met). The part of a building loan the bank holds back for tenants and brokers was paid to the firm, while the deal's account carried only the bills. A sale then paid the partners too little by that much. The deal now keeps the loan until its letting bills use it up (`jv.letting`, `release_letting`, `of_sale`, `settle`); what is left at a sale is shared like the rest.
+
 **The look first** (main at #2103, nobody playing, 25 years, one run a map; `firm-years`, `tools/firm-lives.mjs`)
 
 | | 5 small towns | 2 Great City maps |

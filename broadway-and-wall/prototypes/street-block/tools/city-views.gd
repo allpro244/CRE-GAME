@@ -36,10 +36,12 @@ func shoot(views: String) -> void:
 		s.world.streets.settle()
 		await wait(40)
 		RenderingServer.render_loop_enabled = true
-		# (the eye adapts by the frame, and these are few: at the game's speed a view still had the last one's exposure)
-		if s.cam.attributes: s.cam.attributes.auto_exposure_speed = 8.0
 		var t := Time.get_ticks_msec()
-		await wait(int(arg.get("settle", 40)))
+		for i in int(arg.get("settle", 40)):
+			# The eye's step is its speed times the frame's own seconds. At the game's speed a frame of 4 s here overshoots, and the
+			# exposure jumps from one of its limits to the other each frame. Half the way a frame settles it.
+			if s.cam.attributes: s.cam.attributes.auto_exposure_speed = 0.5 / maxf(root.get_process_delta_time(), 0.001)
+			await process_frame
 		await RenderingServer.frame_post_draw
 		s.get_viewport().get_texture().get_image().save_png("%s/%s.png" % [arg.out, name])
 		print("VIEW %s: %d calls, %.2fM triangles, video %d MB (textures %d); eye %s; %d s" % [name,

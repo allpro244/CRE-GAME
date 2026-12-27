@@ -4426,6 +4426,8 @@ export interface Rival {
     taxYr?: [number, number];
     /** What each deed cost it, for the tax on a sale (month/seller.rs deed_cost). */
     costOf?: Record<string, number>;
+    /** The lots whose plans the city has answered, and the month it did. */
+    approved?: Record<string, number>;
     /** The clients of a pension or core account (month/clients.rs): the rest of their money, and what they have asked back. */
     clients?: { eq: number; other: number; paidIn: number; due: number; back: number };
     distributed?: number;

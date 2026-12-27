@@ -16,7 +16,7 @@ Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/A
 - [x] A full renovation left a building as old as it found it. It now replaces everything but the bones, takes that share off the building's age, and costs and takes that share of building it (`engine-rs/tests/full_renovation.rs`).
 - [x] The page says before the start what a job costs, what rent it brings and what is left, for each part and for a full renovation, and that is what the building is then worth.
 - [ ] An appraisal, and every buyer, counts works that pay as done with only the bill taken off, so the seller of a tired building gets all the gain and whoever does the work none. An appraiser takes a profit for the person doing it off as well, as the game does for a conversion (`DEV_MARGIN`). Curing it (`dealview::works_on`, `appraise::value_as`, the REPOSITION plan in `firmplans.rs`) moves opening prices, so it waits for the owner: with 17% taken off, opening asks for buildings fall about 1.2% (0.8% to 1.7% over seven maps) and firms' books about 1%.
-- [ ] `test/listing-delivery.mjs` is red on main since #2090 or before: the listing is repriced at $509,000 where the test works out $364,000. Not traced.
+- [x] `test/listing-delivery.mjs` was red: the test was wrong. Since #2053 an owner that must sell asks the best a buyer would bid, and it went on expecting 70% of the appraisal. It checks the bid now.
 - [ ] Competitors never weigh a full renovation, only parts. It was the best plan on 1 of 220 buildings looked at in Great City and on none of 361 in small towns.
 - [ ] One job at a time on a building: four parts take 18 months where an owner would do them together in six, and space held empty for them loses a year's rent. Competitors' jobs run one after another too.
 - [ ] An empty building under renovation pays $1.20 a foot a year for taxes, insurance and everything else, whatever it is worth (`holding_noi_yr`). No source.
@@ -27,7 +27,7 @@ Engine faults seen from the pages, all cured since (tests: `engine-rs/tests/noth
 - [x] An office whose address went from 69 to 70 went from a 3.5% yield to a 9.3% one in a month: the location premium was one number for each ten points of score.
 - [ ] The premium itself is large in a small town: 3 points either way where one band of offices has seen more change than the next. Part of that is buildings moving between the bands, which is no risk to anybody (`tick_loc_beliefs`, `capread.rs`).
 - [x] An empty building was appraised as if it would stay empty: the months it had stood dark were added to the wait, and leases say they mean nothing.
-- [ ] A one tenant building that loses its tenant falls 20% (the middle one of 850), and 13% by an appraiser's rule: rent till it is let again, fit out and commission. The 7 points between are the cut for being under 75% let (`unlet_cut`).
+- [x] A one tenant building that loses its tenant falls 20%, and 13% by the rent lost, fit out and commission. The other 7 points are what buyers ask for filling it, and they are right: empty buildings sell for what they are appraised at (LAND_VALUE_FINDINGS.md, "Empty space").
 - [x] No IRR for a building held 13 years or more: `deed_irr` (`firmend.rs`) starts its search at -99% a month, and over about 153 months that is past what a number can hold. The page works it out itself now. A long hold still sells with no IRR on its record, so "Sale at 20% IRR" cannot be earned on one. Mending it changes results.
 - [x] It now takes the least a lender writes, and the rest is cash. An automatic renewal borrowed only what is owed, so a small balance is under most lenders' minimum: 156 Kiln St owes $1.46M, two lenders would write $2.1M and $3.3M, and the renewal takes $868K and $602K of your cash (hamlet, month 300).
 - [x] A half-built lot for sale was appraised as bare land: $391K for one 94% complete and asking $1.12M (Great City, map 12, market 5150, month 60, 43 North Post Office Sq). It is appraised at what the town's builders would pay for it, as a receiver asks.
@@ -75,7 +75,8 @@ Engine faults seen from the pages, all cured since (tests: `engine-rs/tests/noth
 - [x] Office tenants renewed 28% to 31% over new leases, now 13% to 15%. Office companies grow and shrink as in the Census, and one can close at its lease's end with money in the bank. Figures in FINDINGS_TWENTY_YEARS.md, 6.
 - [ ] Offices stand 8% to 10% empty against 12.6% in life, and it is not known what is left. Shops' and sheds' good and bad years still fade as fast as offices' did (`Z_RHO`, `tables.rs`).
 - [ ] Sheds renew 17% to 20% over new leases. The repair tried for offices took a fifth off shed rents.
-- [ ] A building under 75% let is appraised a step lower (`unlet_cut`, `value.rs`), so one flat moving out of a 15 flat building can take a fifth off it for a month.
+- [x] A building under 75% let was appraised a step lower, so one flat moving out of a 15 flat building could take a fifth off it for a month. It is marked down by how much of it there is to fill (`unlet_cut`, `value.rs`).
+- [ ] Core funds buy nothing under 75% let (`building_gate`, `firmplans.rs`). The rule it comes from is about a whole fund, which may hold a quarter of its money in such buildings. So bids on a building fall 9 to 12 points as it passes 75%, and buildings part empty sell for 3% less than their appraisal.
 - [x] `test/sale-page-after.mjs` and `test/auto-lease.mjs` were red on `main`. The Sell page took tenants' deposits off your return; the lease test offered spaces too small to let.
 - [x] `tools/check-lanes.py` could not see a deferred call that reads a list a thread writes. It holds every one against the threads now, and `test/lanes-share.mjs` puts the crash back into a copy to see it named.
 - [ ] The crash fix has not been seen in the Windows app.
@@ -153,7 +154,10 @@ Engine needs, found from the screens:
 ## How the town reacts to big events (2026-12-25, FINDINGS_SHOCKS.md, measured on `b2f7e2c`)
 Each has the command that shows it in the file. Run it again before fixing: #2020 and #2024 landed since.
 - [x] 1. A recession takes 4 to 12% off prices in its second year and 10% off sales in its first (#2041). Buyers read bonds and jobs.
-- [ ] 1b. Late loans and bankruptcies do not answer a recession: rents fall 4% at most while the policy rate falls 3.7 points, so owners hardly earn less. It has to come from tenants who shrink and fail. Sales now fall 14% and new loans 5 to 6% (#2088).
+- [x] 1b. Late loans and bankruptcies do not answer a recession. Followed link by link (`node broadway-and-wall/tools/bad-years.mjs`): a recession reaches tenants' sales and staff, and is lost before their floor, in offices. After that it is near life: late loans went from 1.5 to 1.8% in 2001. Sheds' good and bad years now last as offices' do. See "Tenants in bad years" in `FINDINGS_SHOCKS.md`.
+- [ ] 1c. A recession hardly empties offices. New companies too large for any empty block wait up to 15 months, others are founded for the same work after 6, and the queue takes what a bad year frees; and nobody can rent the space tenants do not need. Both cures are built and measured (trial commit on `claude/tenants-in-recessions`) and put calm office rents 5 to 7% lower, so they wait for the opening's empty space and rents, which are the owner's hold.
+- [ ] 1d. Shops cut 4.8% of their jobs a year where they stay open, 8.7% in life. Letting their good and bad years last brings 7.0% and has them leave more often at a lease's end, which is further from life. Find what keeps a shop where it is.
+- [ ] 1e. Shop sales end 5 to 7% lower in years 4 and 5 of a recession, when jobs are back. Not traced.
 - [x] 2. Forced sales rise in a credit crunch: 14 and 19 a year in its third and fourth, 9 and 8 in the town left alone (#2053). Lenders come down to what a buyer will pay.
 - [ ] 2b. Foreclosed bare lots still pile up while rates are high. They ask $1,000 to $20,000 already, and nobody in a town buys land to hold: no house builders, no buyers from outside. Two cures that did not move it are in FINDINGS_SHOCKS.md.
 - [x] 3. Sales fall 29 to 38% when rates jump 3 points (#2041).
@@ -535,3 +539,8 @@ Every test in `test/` runs on GitHub, the slow ones in the nightly (`test/suites
 - A roof becomes solid 0.1 to 1 s after the player comes within 18 m of it (a worker reads its shape); landing on one at full swing can be sooner.
 - Not judged on a real PC yet: the web view's cursor capture, a controller, how it feels, and the frame rate in the street
   at the highest graphics. The player's own code took 0.19 ms a frame here.
+
+## The career on the page (2026-12-27, FINDINGS_CAREER.md)
+- [x] Why net worth moved, the year's end, the Record as a career, standing orders for renewals, parts and cash.
+- [ ] A package offer that cannot close comes back each time it is accepted: Great City, month 137, five buildings at $18.86M, 49 times. Not traced.
+- [ ] The split of net worth on buildings shared with a fund, a partner or investors adds up but was not checked against another figure.

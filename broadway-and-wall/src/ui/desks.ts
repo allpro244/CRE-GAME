@@ -36,6 +36,7 @@ export const DESKS: readonly Desk[] = [
     id: "portfolio", label: "Portfolio", key: "1",
     tabs: [
       { page: "portfolio", label: "Portfolio", find: "my buildings owned income value debt" },
+      { page: "orders", label: "Standing orders", find: "automatic renewals parts repairs sweep cash" },
     ],
   },
   {

@@ -433,6 +433,45 @@ pub fn answer_ask(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>
     Ok(())
 }
 
+/// THE STANDING ORDER ON RENEWALS (standingorders.rs): in a building with no auto-lease, a tenant that offers to stay at the
+/// player's share of the market or better is signed. One under it, over the size limit, major, already in talks or that the
+/// cash and the line cannot pay for is the player's to answer, as it was. It declines nobody. Where the player says so, one
+/// under it is countered once at the market's own net effective rent, as a counter at market from the letter is.
+fn renew_desk<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p JsMap<ParcelRecord>, snap: &mut TownSnap) {
+    let Some((at, max_sf, counter)) = super::standingorders::renewals(s) else { return };
+    let ids: Vec<f64> = s.lois.iter().filter(|l| l.kind == LOIKind::Renewal && l.countered != Some(true) && l.stage != Some(LOIStage::Countered) && l.referred != Some(true) && l.sf.0 < max_sf).map(|l| l.id.0).collect();
+    for id in ids {
+        let Some(mut l) = s.lois.iter().find(|l| l.id.0 == id).cloned() else { continue };
+        let bbl = l.bbl.clone();
+        if !s.holdings.get(&bbl).is_some_and(|h| h.autoLease != Some(true) && h.groundLeased != Some(true)) { continue; }
+        let Some(rec) = lots::resolve_rec(p, s, snap, &bbl) else { continue };
+        if is_major_lease(&rec, &l) { continue; }
+        let market = loi_market(s, &rec, &bbl, &l);
+        if loi_mandate_score(&l, market) + 1e-9 < at {
+            if !counter { continue; }
+            let rent = auto_counter_rent(&l, market, l.tiPsf.0, l.freeM.0, 1.0);
+            if !rent.is_finite() { continue; }
+            let (h, bump, ti, free) = (s.holdings.get(&bbl).unwrap().clone(), bump_of(l.bumpPct), l.tiPsf.0, l.freeM.0);
+            if tenant_counter_outcome(s, &rec, &h, &mut l, rent, ti, free, bump, f64::INFINITY) == "walked" {
+                remove_loi(s, id);
+                signing::no_renewal(s, &l, "your counter was over what they would pay");
+                super::standingorders::did(s, "walked", Some(&bbl), Some(&l.name), round(l.rentPsf.0 * l.sf.0));
+                news(s, NewsItemKind::Info, format!("Standing order countered {} at {} at market, ${}/sf. They walked.", l.name, rec.address, to_fixed(rent, 2)));
+                continue;
+            }
+            // their answer is on the letter, signed or not
+            if let Some(o) = s.lois.iter_mut().find(|o| o.id.0 == id) { *o = l.clone(); }
+            if loi_mandate_score(&l, market) + 1e-9 < at { continue; }
+        }
+        let rule = auto_accept(s, &rec, &bbl, &l);
+        // (the signing is the auto-lease team's own, so its line in that team's log comes off: the order keeps its own)
+        let logged = s.autoLeaseLog.clone();
+        if auto_sign(s, dv, p, snap, &rec, &mut l, &rule).is_err() { continue; }
+        s.autoLeaseLog = logged;
+        if let Some(n) = s.news.first_mut() { n.text = n.text.replacen(AUTO_WHO, "Standing order", 1); }
+        super::standingorders::did(s, "renew", Some(&bbl), Some(&l.name), round(l.rentPsf.0 * l.sf.0));
+    }
+}
 /// leasing.ts autoLeaseDesk
 pub fn auto_lease_desk(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) {
     // the month's views, as TS keeps them on the state for the whole desk
@@ -529,6 +568,7 @@ pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p 
         }
         match real { Some(Some(h)) => s.holdings.set(&bbl, h), Some(None) => { s.holdings.remove(&bbl); } None => {} }
     }
+    renew_desk(s, dv, p, snap);
     let asks: Vec<TenantAsk> = s.asks.clone().unwrap_or_default();
     for a in asks {
         if !auto(s, &a.bbl) { continue; }

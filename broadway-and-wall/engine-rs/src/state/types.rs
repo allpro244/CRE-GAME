@@ -10,7 +10,7 @@
 #![allow(clippy::all, dead_code, non_camel_case_types)]
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use super::{JsMap, JsNum, Nullable, TypedArray};
+use super::{Col, JsMap, JsNum, Nullable, TypedArray};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BuiltClassOrLand {
@@ -277,6 +277,8 @@ pub struct GameState {
     pub gameOver: Nullable<GameStateGameOver>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub yearMarks: Option<Vec<YearMark>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub nwMark: Option<NwMark>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub standing: Option<StandingOrders>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub standingLog: Option<Vec<StandingDid>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub nwMonths: Option<Vec<NwRow>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub nwYears: Option<Vec<NwRow>>,
     pub insolventMs: JsNum,
@@ -593,53 +595,54 @@ pub struct HouseholdRegisterYr {
     pub noted: JsMap<JsNum>,
 }
 
+/// (each column's kind is households.ts FIELDS': creation/load.rs HH_FIELDS)
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct HouseholdArrays {
-    pub rent: TypedArray,
-    pub id: TypedArray,
-    pub wt: TypedArray,
-    pub age: TypedArray,
-    pub adults: TypedArray,
-    pub kids: TypedArray,
-    pub ten: TypedArray,
-    pub blk: TypedArray,
-    pub leaseEnd: TypedArray,
-    pub emp1: TypedArray,
-    pub wage1: TypedArray,
-    pub un1: TypedArray,
-    pub emp2: TypedArray,
-    pub wage2: TypedArray,
-    pub un2: TypedArray,
-    pub sav: TypedArray,
-    pub debt: TypedArray,
-    pub debtRate: TypedArray,
-    pub mort: TypedArray,
-    pub mortRate: TypedArray,
-    pub mortPmt: TypedArray,
-    pub hval: TypedArray,
-    pub arrears: TypedArray,
-    pub credit: TypedArray,
-    pub clean: TypedArray,
-    pub yperm: TypedArray,
-    pub ind1: TypedArray,
-    pub ind2: TypedArray,
-    pub emp3: TypedArray,
-    pub wage3: TypedArray,
-    pub un3: TypedArray,
-    pub ind3: TypedArray,
-    pub taste: TypedArray,
-    pub owed: TypedArray,
-    pub kOld: TypedArray,
-    pub kYoung: TypedArray,
-    pub partner: TypedArray,
-    pub oAge: TypedArray,
-    pub bufM: TypedArray,
-    pub disp: TypedArray,
-    pub own: TypedArray,
-    pub renew: TypedArray,
-    pub tasteB: TypedArray,
-    pub free: TypedArray,
+    pub rent: Col<f32>,
+    pub id: Col<u32>,
+    pub wt: Col<f32>,
+    pub age: Col<u8>,
+    pub adults: Col<u8>,
+    pub kids: Col<u8>,
+    pub ten: Col<u8>,
+    pub blk: Col<i32>,
+    pub leaseEnd: Col<i32>,
+    pub emp1: Col<i32>,
+    pub wage1: Col<f32>,
+    pub un1: Col<u16>,
+    pub emp2: Col<i32>,
+    pub wage2: Col<f32>,
+    pub un2: Col<u16>,
+    pub sav: Col<f32>,
+    pub debt: Col<f32>,
+    pub debtRate: Col<f32>,
+    pub mort: Col<f32>,
+    pub mortRate: Col<f32>,
+    pub mortPmt: Col<f32>,
+    pub hval: Col<f32>,
+    pub arrears: Col<u8>,
+    pub credit: Col<u8>,
+    pub clean: Col<u8>,
+    pub yperm: Col<f32>,
+    pub ind1: Col<u8>,
+    pub ind2: Col<u8>,
+    pub emp3: Col<i32>,
+    pub wage3: Col<f32>,
+    pub un3: Col<u16>,
+    pub ind3: Col<u8>,
+    pub taste: Col<f32>,
+    pub owed: Col<f32>,
+    pub kOld: Col<u8>,
+    pub kYoung: Col<u8>,
+    pub partner: Col<u8>,
+    pub oAge: Col<u8>,
+    pub bufM: Col<f32>,
+    pub disp: Col<u8>,
+    pub own: Col<f32>,
+    pub renew: Col<f32>,
+    pub tasteB: Col<f32>,
+    pub free: Col<f32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -9034,6 +9037,36 @@ impl TenantMoveKind {
 pub struct GameStateGameOver {
     pub cause: String,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub complete: Option<bool>,
+}
+
+/// THE STANDING ORDERS (month/standingorders.rs): what the firm does by itself each month, and how far it may go. None is on
+/// until the player turns it on.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct StandingOrders {
+    /// sign a renewal at this share of the market's net effective rent or better
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub renewAt: Option<JsNum>,
+    /// ... under this many square feet
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub renewMaxSf: Option<JsNum>,
+    /// ... and counter one under that share once, at the market's own rent: the tenant can walk
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub renewCounter: Option<bool>,
+    /// replace a part when it is due
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub parts: Option<bool>,
+    /// ... where it costs this much or less
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub partsMax: Option<JsNum>,
+    /// the cash the line of credit's sweep leaves
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub keep: Option<JsNum>,
+}
+
+/// One thing an order did: `k` renew (a year's rent), walked (the rent of a tenant its counter lost), parts (its cost) or sweep (paid on the line in a month).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct StandingDid {
+    pub m: JsNum,
+    pub k: String,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub bbl: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub name: Option<String>,
+    pub v: JsNum,
 }
 
 /// WHY NET WORTH MOVED (month/nwwhy.rs): the player's position on each deed as the last month closed, and the money that

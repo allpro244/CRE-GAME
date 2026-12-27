@@ -20,6 +20,8 @@ fn offered(v:&Value)->bidround::RoundListing {
 pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,String>> {
     Some(Ok(match name {
         "hasPlanAt"=>with_firm(s,&a[0],|s,i|on_town(s,key,|t,_,_,_,rec|json!(closing::has_plan_at(s,t,&s.rivals[i],rec,num(&a[1]))))),
+        // what the broker of an owner that must sell tells it to ask, on a deed appraised at a[0]
+        "forcedAsk"=>on_town(s,key,|_,lp,recs,lot_for,rec|json!(bidround::forced_sale_ask(s,lp,recs,rec,key,num(&a[0]),lot_for(rec).as_ref()))),
         // the room's bids on a listing as it is offered, best first, each firm by its place in s.rivals
         "bidRound"|"landBidRound"=>on_town(s,key,|_,lp,recs,lot_for,rec|{
             let (li,lot)=(offered(&a[0]),lot_for(rec));

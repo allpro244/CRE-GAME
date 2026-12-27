@@ -360,12 +360,13 @@ pub fn monthly_debt_service(s: &GameState) -> f64 {
 /// credit.ts sweepLocIdleCash: cash over a month's debt service pays the line down.
 pub fn sweep_loc_idle_cash(s: &mut GameState, announce: bool) -> f64 {
     if s.loc.balance.0 <= 0.0 { return 0.0; }
-    let keep = monthly_debt_service(s);
+    let keep = super::standingorders::cash_kept(s, monthly_debt_service(s));
     if s.cash.0 <= keep { return 0.0; }
     let sweep = min(s.loc.balance.0, (s.cash.0 - keep).floor());
     if sweep <= 0.0 { return 0.0; }
     s.loc.balance.0 -= sweep;
     s.cash.0 -= sweep;
+    super::standingorders::swept(s, sweep);
     super::credit::park_cash(s, sweep);
     super::credit::loc_memo_clear();
     if announce && sweep >= 25_000.0 {

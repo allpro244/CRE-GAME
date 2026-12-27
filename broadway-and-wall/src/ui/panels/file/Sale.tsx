@@ -780,7 +780,7 @@ function ExchangeLadder({ game, parcels, h, price }: { game: GameState; parcels:
   if (!L) return null;
   return (
     <table className="tb">
-      <thead><tr><th>Buy by {monthLabel(L.byM)}</th><th className="n">Tax due</th><th className="n">Deferred</th></tr></thead>
+      <thead><tr><th>Buy within {L.byM - game.month} mo of closing</th><th className="n">Tax due</th><th className="n">Deferred</th></tr></thead>
       <tbody>
         {L.rows.map((r) => (
           <tr key={r.buy}>

@@ -24,6 +24,7 @@ import { useSf } from "@/iface/gen/mix";
 import { portfolioIndustries } from "@/iface/gen/comps";
 import { INDUSTRY_LABEL } from "@/shared/market";
 import { EXCLUSIVE_FEE, TENANT_REP_FEE } from "@/shared/leasing";
+import { MAJOR_LEASES } from "@/ui/advisor";
 import { letterRead, signingWords } from "@/ui/panels/LoiNegotiate";
 import { usd, sf } from "@/ui/format";
 import { HousePolicy } from "@/ui/panels/HousePolicyDesk";
@@ -454,7 +455,7 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
           </Opt>
           <Opt label="Size limit">
             <SfLimitStepper value={caps.maxSf} set={(maxSf) => setCaps({ ...caps, maxSf })} />
-            <span className="ops-choice-read">Leases of 10,000 sf or more and 25% of the building come to you</span>
+            <span className="ops-choice-read">{MAJOR_LEASES} come to you</span>
           </Opt>
           <Opt label="New buildings">
             <button type="button" className={"btn btn-sm" + (newOn ? " btn-on" : "")} aria-pressed={newOn}

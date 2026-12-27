@@ -256,6 +256,19 @@ pub fn new_net_share(plate_sf: f64, floors: f64, flats: f64) -> f64 {
     let p = max(400.0, plate_sf);
     clamp(1.0 - 0.07 - CORE_STAIRS_SF / p - max(CORE_LIFT_SF / p, tall_share(fl)), 0.0, 0.92)
 }
+/// AN OFFICE'S RENT IS QUOTED ON ITS RENTABLE FEET: the floor its tenants work on and their share of the lobbies, corridors and
+/// washrooms. `new_net_share` leaves all of those out (Davis Langdon measures British net area), so a 40 floor tower let 72% of
+/// itself where 750 Third Avenue lets 780,000 to 818,000 feet of 761,384 (NYC Comptroller, Office-to-Residential Conversions in
+/// NYC, July 2025). Landlords add 15 to 25% of the working floor in most of the US, 37% in New York (usable over 0.73, same note);
+/// this is the least of them. The outside walls stay out (0.92). Flats are let by their own floor alone: 70 to 75% of gross, same note.
+pub const OFFICE_LOAD: f64 = 0.15;
+/// `new_net_share` with the common floor an office's tenants pay for. (Before the game opens, the old way: opening land prices are on hold.)
+pub fn new_rentable_share(plate_sf: f64, floors: f64, mix: &Mix, played: bool) -> f64 {
+    let net = new_net_share(plate_sf, floors, flats_share(mix));
+    let t: f64 = mix.iter().map(|x| x.1).sum();
+    let office = if played && t > 0.0 { mix.get(OFFICE).unwrap_or(0.0) / t } else { 0.0 };
+    if office > 0.0 { max(net, min(0.92, net * (1.0 + OFFICE_LOAD * office))) } else { net }
+}
 pub fn flats_share(mix: &Mix) -> f64 { let t: f64 = mix.iter().map(|x| x.1).sum(); if t > 0.0 { mix.get(MULTIFAMILY).unwrap_or(0.0) / t } else { 0.0 } }
 
 /// `rec.bldgArea || 0`, `rec.floors || 1`: 0 and NaN are falsy.
@@ -806,7 +819,11 @@ pub struct Letting { space: f64, sublet: f64, a_month: f64, floor: f64 }
 impl Letting {
     pub fn of(m: &Market, u: usize) -> Letting {
         let stk = max(1.0, at(&m.stock, u).unwrap_or(CITY_STOCK[u]));
-        Letting { space: stk + max(0.0, at(&m.pipeline, u).unwrap_or(0.0)), sublet: max(0.0, at(&m.sublet, u).unwrap_or(0.0)), a_month: gross_lettings_mo(m, u), floor: relet_months(u) }
+        // SPACE NOBODY CAN RENT COMPETES WITH NOTHING. The room tenants hold and do not need ("sublet") was counted as space a new
+        // building lets against, and no firm here can take any of it: offices planned on 32 months to let and were 81% let in 12
+        // (FINDINGS_OFFICES.md). (The time before the game opens is lived the old way: opening land prices are on hold.)
+        let sublet = if m.tierCtx.as_ref().is_some_and(|t| t.month >= 1.0) { 0.0 } else { max(0.0, at(&m.sublet, u).unwrap_or(0.0)) };
+        Letting { space: stk + max(0.0, at(&m.pipeline, u).unwrap_or(0.0)), sublet, a_month: gross_lettings_mo(m, u), floor: relet_months(u) }
     }
     /// leaseUpMonthsOf (market.ts)
     pub fn lease_up_months(&self, own_sf: f64, pre_let: f64, vac: f64) -> f64 {

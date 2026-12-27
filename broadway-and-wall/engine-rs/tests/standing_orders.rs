@@ -4,7 +4,7 @@
 //!   CARGO_PROFILE_TYPED_PANIC=unwind cargo test --profile typed --features typed-state --test standing_orders
 #![cfg(feature = "typed-state")]
 
-use engine_rs::state::types::GameState;
+use engine_rs::state::types::{GameState, LOIKind};
 use engine_rs::state::JsNum;
 use serde_json::json;
 use std::io::Read;
@@ -68,4 +68,45 @@ fn an_order_taken_off_leaves_nothing() {
     with(|s| assert!(s.standing.is_some()));
     order(json!({}));
     with(|s| assert!(s.standing.is_none()));
+}
+
+/// The share in the order is the one on the letter: rent after free months and fit-out over the market after both. It was held to the
+/// asking rent, so a tenant shown at 4% over market came to a player who had said to sign at 90% (Great City, seed 42, March 2000).
+#[test]
+fn a_renewal_the_page_puts_over_the_order_is_signed() {
+    use engine_rs::month::{autolease, leasedesk, lots, rent};
+    let (mut over, mut under) = (0, 0);
+    for state in ["conserve-550991-m060.state.json.gz", "conserve-550991-m120.state.json.gz"] {
+        hold(state);
+        with(|s| s.cash = JsNum(3e8));
+        // the shops, offices and sheds for sale, for their tenants
+        let list: Vec<(String, f64)> = with(|s| s.listings.iter().map(|l| (l.bbl.clone(), l.ask.0)).collect());
+        for (b, px) in list { let _ = engine_rs::actions::act_held("executePurchase", &json!([b, px, "cash", true, 1]).to_string()); }
+        with(by_hand);
+        for _ in 0..24 {
+            order(json!({}));
+            month();
+            order(json!({ "renewAt": 0.9 }));
+            let left = |s: &mut GameState| s.lois.iter().filter(|l| l.kind == LOIKind::Renewal && l.countered != Some(true)).cloned().collect::<Vec<_>>();
+            let shares: Vec<(f64, f64)> = with(|s| {
+                let all = left(s);
+                lots::with_parcels(|p| all.iter().filter_map(|l| {
+                    let rec = lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), &l.bbl)?;
+                    if autolease::is_major_lease(&rec, l) { return None; }
+                    let h = s.holdings.get(&l.bbl)?;
+                    let u = l.r#use.map_or_else(|| rec.class.as_str().to_string(), |u| u.as_str().to_string());
+                    let market = rent::use_rent_psf_yr(&rec, &s.econ, h.condition.as_str(), &u, h.condIdx.map(|v| v.0));
+                    Some((l.id.0, leasedesk::owner_effective_psf(l, l.rentPsf.0, l.tiPsf.0, None, None) / market))
+                }).collect())
+            });
+            let after: Vec<f64> = with(|s| { lots::with_parcels(|p| autolease::auto_lease_desk(s, p, &mut lots::TownSnap::new(s, p))); left(s).iter().map(|l| l.id.0).collect() });
+            for (id, share) in shares {
+                let signed = !after.contains(&id);
+                assert_eq!(signed, share >= 0.9, "{state}: a renewal at {:.0}% of market, order at 90%", share * 100.0);
+                if signed { over += 1 } else { under += 1 }
+            }
+        }
+    }
+    println!("{over} signed, {under} left");
+    assert!(over >= 3, "{over} signed, {under} left");
 }

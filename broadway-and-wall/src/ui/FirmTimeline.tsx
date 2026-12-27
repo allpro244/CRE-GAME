@@ -11,6 +11,7 @@
 // entries — and where that truncation can bite, the page says so instead of
 // papering over it.
 import { costPaid } from "@/shared/value";
+import { fundName } from "@/ui/kit/Owner";
 import { useMemo, useState } from "react";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
@@ -184,6 +185,13 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
       });
     }
   }
+
+  // A whole firm bought is one deal of its own, with no line in any building's log; nor had the fund's raising one.
+  for (const d of game.takePrivate?.done ?? []) push({
+    key: `firm:${d.firmId}:${d.m}`, m: d.m, text: `Bought ${d.name}, ${d.deeds} building${d.deeds === 1 ? "" : "s"}`,
+    amount: usd(d.equityPrice), detail: `Its cash ${usd(d.cashAcquired)}, loans repaid ${usd(d.debtRetired)}.`, tone: "plain", cat: "bought",
+  });
+  if (game.fund) push({ key: `fund:${game.fund.raisedM}`, m: game.fund.raisedM, text: `${fundName(game)} closed`, amount: usd(game.fund.size), tone: "plain", cat: "milestone" });
 
   // What the lending desks hold against the name. A "forced" mark lands in
   // the same month as its forced exit, so it dedupes against that row.

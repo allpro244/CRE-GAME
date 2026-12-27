@@ -599,7 +599,10 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   }
   if (h.sale) {
     const bids = h.sale.bids?.filter((b) => !b.dropped).length ?? 0;
-    out.push({ key: "sale", tone: h.sale.offer || bids ? "urgent" : "watch", verb: "For sale", line: `Asking ${usd(h.sale.ask)}, ${h.sale.offer ? `offer ${usd(h.sale.offer.price)}` : bids ? `${bids} bid${bids === 1 ? "" : "s"}` : "no bids"}`, act: { kind: "bench", mode: "sale", label: h.sale.offer || bids ? "Review bids" : "Open sale" } });
+    // (a signed sale stood here as "asking, offer, Review bids")
+    const signed = h.sale.offer?.contract ? h.sale.offer : null;
+    if (signed) out.push({ key: "sale", tone: "watch", verb: "Under contract", line: `${usd(signed.price)}, closes ${monthLabel(signed.expiresM)}`, act: { kind: "bench", mode: "sale", label: "Open sale" } });
+    else out.push({ key: "sale", tone: h.sale.offer || bids ? "urgent" : "watch", verb: "For sale", line: `Asking ${usd(h.sale.ask)}, ${h.sale.offer ? `offer ${usd(h.sale.offer.price)}` : bids ? `${bids} bid${bids === 1 ? "" : "s"}` : "no bids"}`, act: { kind: "bench", mode: "sale", label: h.sale.offer || bids ? "Review bids" : "Open sale" } });
   }
   // letters on the desk for this building
   for (const l of game.lois.filter((x) => x.bbl === bbl).slice(0, 3)) {

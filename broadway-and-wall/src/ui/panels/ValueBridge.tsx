@@ -57,7 +57,7 @@ export function bridgeLine(key: BridgeKey, br: Bridge, rentVs?: number | null, m
     }
     case "vacancy": return "Lease-up of vacant space";
     case "firstLeaseUp": return "Initial lease-up";
-    case "unlet": return "Discount under 75% leased";
+    case "unlet": return "Lease-up profit";
     case "freeRent": return "Free rent outstanding";
     case "landFloor": return "Site premium";
     case "taxAbatement": return "Tax abatement remaining";

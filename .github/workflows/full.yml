@@ -202,7 +202,14 @@ jobs:
           - pnpm --dir broadway-and-wall econ:report
           - pnpm --dir broadway-and-wall city:report
           # `run`: a bare `pnpm audit` is pnpm's own package-vulnerability report, not tools/econaudit.mjs
-          - pnpm --dir broadway-and-wall run audit
+          # (in parts, like the stress battery: it stopped at its first experiment until #2097, and whole it runs past the limit)
+          - pnpm --dir broadway-and-wall run audit --only=1,2
+          - pnpm --dir broadway-and-wall run audit --only=3,4
+          - pnpm --dir broadway-and-wall run audit --only=5,6
+          - pnpm --dir broadway-and-wall run audit --only=7
+          - pnpm --dir broadway-and-wall run audit --only=8,11
+          - pnpm --dir broadway-and-wall run audit --only=9
+          - pnpm --dir broadway-and-wall run audit --only=12,13
           - BW_SEED=22 YEARS=30 pnpm qa:campaign
           - BW_SEED=12007 YEARS=30 pnpm qa:campaign
           - BW_SEED=4242 YEARS=30 pnpm qa:campaign

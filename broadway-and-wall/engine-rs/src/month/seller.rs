@@ -121,7 +121,13 @@ pub fn seller_read(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, v: &de
 pub enum SaleWhy { Duress, Forced, Voluntary }
 /// sellerTerms' answer.
 #[derive(Clone, Copy, Debug)]
-pub struct Terms { pub reserve: f64, pub ask: f64, pub in_use: f64, pub read: f64 }
+pub struct Terms { pub reserve: f64, pub ask: f64, pub in_use: f64, pub read: f64,
+    /// a willing seller's keep before the costs of a sale (None where it must sell): what holding on is worth to it
+    pub stay: Option<Stay> }
+/// What a building is worth to an owner that keeps it, its later sale tax taken off; the tax a sale today would owe; the
+/// years its plan keeps it (None: for good) and the rate that plan is struck at.
+#[derive(Clone, Copy, Debug)]
+pub struct Stay { pub worth: f64, pub tax: f64, pub years: Option<f64>, pub rate: f64 }
 
 /// propmarket.ts sellerTerms (no `keeping`): a named seller's terms, from its own situation.
 #[allow(clippy::too_many_arguments)]
@@ -167,8 +173,8 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
     let clear = min(payoff / max(0.5, 1.0 - sell_cost), short_sale_floor(s, r, rec, bbl, court, view.as_ref().map(|v| v.income_pre())).unwrap_or(f64::INFINITY));
     let rnd = |x: f64| round(max(0.0, x) / 1000.0) * 1000.0;
     match why {
-        SaleWhy::Duress => return Terms { reserve: 0.0, ask: rnd(max(read, clear)), in_use, read },
-        SaleWhy::Forced => return Terms { reserve: rnd(clear), ask: rnd(max(clear, read)), in_use, read },
+        SaleWhy::Duress => return Terms { reserve: 0.0, ask: rnd(max(read, clear)), in_use, read, stay: None },
+        SaleWhy::Forced => return Terms { reserve: rnd(clear), ask: rnd(max(clear, read)), in_use, read, stay: None },
         SaleWhy::Voluntary => {}
     }
     // (a firm that need not sell goes by last year's market, for what it keeps and for what it asks)
@@ -190,9 +196,10 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
     let tax = gains_tax_on(s, lp, r, bbl, Some(rec), in_use);
     let rate = max(0.0, kept.1);
     let later = tax * match kept.0 { Some(y) => crate::fmath::pow(1.0 + rate, -max(0.0, y)), None => { let l = super::holderlife::lambda_sale(); l / (l + rate) } };
-    let keep = max(0.0, in_use - carry_cost - later) + tax + firmplans::street_sale_cost(in_use, s) + super::rivaldebt::exit_penalty(s, r, bbl) + redeploy_cost(s, r, in_use);
+    let worth = max(0.0, in_use - carry_cost - later);
+    let keep = worth + tax + firmplans::street_sale_cost(in_use, s) + super::rivaldebt::exit_penalty(s, r, bbl) + redeploy_cost(s, r, in_use);
     let reserve = rnd(max(clear, keep));
-    Terms { reserve, ask: rnd(max(reserve, keep)), in_use, read }
+    Terms { reserve, ask: rnd(max(reserve, keep)), in_use, read, stay: Some(Stay { worth, tax, years: kept.0, rate }) }
 }
 
 /// rivals.ts voluntaryTerms: a willing seller's reserve, and its ask at its own read (never under the reserve).

@@ -96,9 +96,10 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
               <tr><td>Debt, repaid at closing</td><td className="n">{usd(q.debt)}</td></tr>
               <tr><td>Cash, transfers to you</td><td className={"n" + (q.cash < 0 ? " neg" : "")}>{usd(q.cash)}</td></tr>
               <tr className="on"><td>Net worth at today's appraisals</td><td className={"n" + (q.nav <= 0 ? " neg" : "")}>{usd(q.nav)}</td></tr>
-              {q.keep > q.nav && <tr><td>Hold value to the firm</td><td className="n">{usd(q.keep)}</td></tr>}
-              <tr className="on"><td>Asking price{q.keep > q.nav ? ", at hold value" : ", at net worth"}</td><td className="n">{usd(q.ask)}</td></tr>
+              <tr className="on"><td>Asking price{q.ask > q.nav + 1000 ? ", above net worth" : ", at net worth"}</td><td className="n">{usd(q.ask)}</td></tr>
               <tr><td>Premium over value less debt</td><td className="n">{overWord(q.premium)}</td></tr>
+              <tr><td>Net to its owners, sold individually</td><td className="n">{usd(q.apart)}</td></tr>
+              {q.partsDue > 0 && <tr><td>Parts past due</td><td className="n neg">{usd(q.partsDue)}</td></tr>}
             </tbody>
           </table>
           {Math.abs(q.bookMark - q.gross) > q.gross * 0.01 && <div className="tb-note">Appraised building by building. The balance sheet uses averages, so the two differ.</div>}
@@ -141,7 +142,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
                     {wants && !t ? "Calculating" : "Calculate terms"}
                   </button>
                 </div>
-                <div className="tb-more">{usd(q.ask)} or more is accepted. Below it, no talks for 1 yr. Below {usd(q.ask * 0.9)}, 2 yr.</div>
+                <div className="tb-more">{usd(q.ask)} is accepted. A lower offer may be refused: no talks for 1 yr, 2 yr below {usd(q.ask * 0.9)}.</div>
               </div>
               {t && <TermsSheet game={game} t={t} asksLoans={financing === "debt"} />}
               {t && (game.exchanges ?? []).length > 0 && <div className="tb-note">Buying a firm does not count toward your 1031 exchange. Buildings bought one by one do.</div>}
@@ -155,11 +156,11 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
                       ? <><span>Loans leave you short. All cash and credit needs {usd(inCash.need)}.</span>
                         <button type="button" className="btn" onClick={() => { setFinancing("cash"); setAsked(keyOf("cash")); }}>Use all cash</button></>
                       : <span className="neg">Short {usd(t.short)}</span>
-                    : price < q.ask ? <span className="neg">Below asking, will be refused</span> : null}
+                    : price < q.ask ? <span className="neg">Below asking, may be refused</span> : null}
                 </div>
               )}
               {t && confirming && t.short <= 0 && !t.blocked && (
-                <BuyFirmConfirm name={q.name} price={price} buildings={q.deeds.length} t={t} refused={price < q.ask}
+                <BuyFirmConfirm name={q.name} price={price} buildings={q.deeds.length} t={t} under={price < q.ask}
                   onCancel={() => setConfirming(false)}
                   onConfirm={() => { setConfirming(false); setBusy(true); void Promise.resolve(takePrivate(firmId, price, financing)).finally(() => setBusy(false)); }} />
               )}
@@ -172,15 +173,15 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
 }
 
 /** The last look before a whole firm is bought: what it takes and what it leaves you. */
-function BuyFirmConfirm({ name, price, buildings, t, refused, onConfirm, onCancel }: {
-  name: string; price: number; buildings: number; t: TakePrivateTerms; refused: boolean; onConfirm: () => void; onCancel: () => void;
+function BuyFirmConfirm({ name, price, buildings, t, under, onConfirm, onCancel }: {
+  name: string; price: number; buildings: number; t: TakePrivateTerms; under: boolean; onConfirm: () => void; onCancel: () => void;
 }) {
   return (
     <div className="modal-backdrop modal-layer-decision">
       <div className="modal" role="dialog" aria-modal="true">
-        <div className="modal-title">{refused ? "Offer" : "Buy firm for"} {usd(price)}</div>
+        <div className="modal-title">{under ? "Offer" : "Buy firm for"} {usd(price)}</div>
         <div className="modal-sub">
-          {name}, {buildings} propert{buildings === 1 ? "y" : "ies"}. {refused ? "Below asking. The firm will refuse and end talks for at least 1 yr." : "This cannot be undone."}
+          {name}, {buildings} propert{buildings === 1 ? "y" : "ies"}. {under ? "Below asking. Accepted, it cannot be undone. Refused, no talks for at least 1 yr." : "This cannot be undone."}
         </div>
         <Facts rows={[
           ["Cash and credit needed", usd(t.need)],
@@ -188,7 +189,7 @@ function BuyFirmConfirm({ name, price, buildings, t, refused, onConfirm, onCance
           t.loans > 0 && ["New mortgages", usd(t.loans)],
         ]} />
         <div className="modal-actions">
-          <button className="btn btn-buy" onClick={onConfirm}>{refused ? "Send offer" : "Buy firm"}</button>
+          <button className="btn btn-buy" onClick={onConfirm}>{under ? "Send offer" : "Buy firm"}</button>
           <button className="btn" onClick={onCancel}>Cancel</button>
         </div>
       </div>

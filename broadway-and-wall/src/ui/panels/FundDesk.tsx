@@ -4,6 +4,7 @@ import type { ParcelTable } from "@/data/types";
 import type { PlayerFund } from "@/shared/types/engine/fund";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
+import { gaAddedYr } from "@/iface/gen/sim";
 import { fundRaiseQuote, fundCanBuy, successorBar, gpInterestInFund, waterfall, fundReserve, fundDeployment, lpWouldEndPeriod, fundAdvanceCap, fundState } from "@/iface/gen/fund";
 import { FUND_PREF, FUND_PROMOTE, FUND_MGMT_FEE, FUND_LP_REVIEW_M, FUND_BORROW_CAP } from "@/shared/fund";
 import { fundShareOf } from "@/iface/gen/vehicles";
@@ -91,6 +92,7 @@ function RaiseTerms({ game }: { game: GameState }) {
         ["Lawyers", `${usd(q.legal)} today`],
         ["Your cash, incl. drawn on the line", usd(game.cash), game.cash < q.own + q.legal],
         ["Management fee to you", `${(FUND_MGMT_FEE * 100).toFixed(2)}%/yr, ${usd(q.size * FUND_MGMT_FEE)}/yr at target`],
+        [<Gloss key="g" term="G&A">G&A it adds to yours</Gloss>, `${usd(gaAddedYr(q.size))}/yr once invested`],
         [<Gloss term="preferred return">Pref to investors</Gloss>, `${pc(FUND_PREF)}/yr`],
         [<Gloss term="promote">Promote to you</Gloss>, `${pc(FUND_PROMOTE)} of profit after pref`],
         [<Gloss key="c" term="clawback">Clawback</Gloss>, "At the end, up to all promote"],

@@ -18,6 +18,7 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - The economy against real published figures, with sources, and which gaps are fixed (2026-12-24): `broadway-and-wall/FINDINGS_REAL_FIGURES.md`.
 - Why small towns stop trading, seven trials, and which fix is in (2026-12-24): `broadway-and-wall/FINDINGS_TOWN_MARKET.md`.
 - How the town reacts to one big event at a time (rates, recession, crunch, employer, new buildings, costs, tax, foreign money, growth) against real life, 15 faults with the command that shows each (2026-12-25): `broadway-and-wall/FINDINGS_SHOCKS.md`.
+- Takeovers, waiting for a crash, funds, debt, bargaining and care: why each did not pay, what was cured and what is right (2026-12-27): `broadway-and-wall/FINDINGS_CHOICES.md`.
 - Which strategies pay over 20 years and why, does skill pay, exploits with steps (2026-12-26): `broadway-and-wall/FINDINGS_STRATEGIES.md`; its scripts are `tools/strategy-replays.mjs` and `tools/strategy-table.mjs`.
 - Do renovations pay, what each part of the sum comes to against real figures, and why appraisals hide the gain (2026-12-26): `broadway-and-wall/FINDINGS_RENOVATIONS.md`; its script is `tools/renovation-looks.mjs`.
 - Whether an owner sells when asked, private owners and competitors: what they said before, real figures, the rule now (`engine-rs/src/month/stance.rs`) and what it changed (2026-12-23): `broadway-and-wall/OWNER_SALES_FINDINGS.md`.

@@ -103,7 +103,7 @@ pub fn tag_deed(s: &mut GameState, key: &str, amt: f64, bbl: &str) {
     if sign == 0.0 || amt == 0.0 || !amt.is_finite() { return; }
     let month = s.month.0;
     let led = s.deedCf.get_or_insert_with(JsMap::new);
-    if led.get(bbl).is_none() { led.set(bbl, crate::state::types::DeedLedger { cf: Vec::new(), from: None, pooled: None, plan: None, stamp: None, ni: None, nn: None, ox: None, uw: None }); }
+    if led.get(bbl).is_none() { led.set(bbl, crate::state::types::DeedLedger { cf: Vec::new(), from: None, pooled: None, plan: None, stamp: None, ox: None }); }
     let l = led.get_mut(bbl).unwrap();
     if key == "bought" && amt > 0.0 && l.from.is_none() { l.from = Some(JsNum(month)); }
     let n = l.cf.len();

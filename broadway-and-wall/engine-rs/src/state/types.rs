@@ -5940,6 +5940,8 @@ pub struct GameStateCityJobsItem {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub site: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub equityLeft: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub contingency: Option<JsNum>,
+    /// the part of `cost` set aside to let the building: not work, so not spent on the works (month/cityjobs.rs job_cost_now)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub letting: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub debt: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub commitment: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub slipCash: Option<JsNum>,
@@ -6328,6 +6330,9 @@ pub struct Rival {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub run: Option<JsMap<(JsNum, JsNum)>>,
     /// This year's taxable income so far, and the estimated tax paid on it (month/firmend.rs tax_installment).
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub taxYr: Option<(JsNum, JsNum)>,
+    /// What each deed cost the firm, for the tax on its sale (month/seller.rs deed_cost). A deed not here was bought before
+    /// costs were kept by deed, and has its part of what is left of `basis`.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub costOf: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub distributed: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub failedM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub endReason: Option<RivalEndReason>,

@@ -29,10 +29,10 @@ pub fn note_deal(r: &mut Rival, bbl: &str, month: f64) {
 
 /// rivals.ts gainsTax: the tax charged at the closing, the deed's basis share retired.
 fn gains_tax(s: &mut GameState, town: &Town, i: usize, bbl: &str, rec: Option<&ParcelRecord>, price: f64) -> f64 {
-    let share = seller::basis_share(&s.rivals[i]);
     let tax = town.read(s, |lp, _, _| seller::gains_tax_on(s, lp, &s.rivals[i], bbl, rec, price));
+    let played = room::played(s);
     let r = &mut s.rivals[i];
-    r.basis = Some(JsNum(max(0.0, round(r.basis.map_or(0.0, |v| v.0) - share))));
+    seller::drop_cost(r, bbl, played);
     r.taxPaid = Some(JsNum(r.taxPaid.map_or(0.0, |v| v.0) + tax));
     tax
 }
@@ -104,6 +104,7 @@ pub fn transfer_deed(s: &mut GameState, town: &Town, bbl: &str, to: usize, price
         if price > 0.0 { firm_sells(s, town, k, bbl, price, false, rec, memo); continue; }
         if !deal {
             if let Some(l) = firmops::take_rival_ledger(&mut s.rivals[k], bbl) { s.rivals[to].deedCf.get_or_insert_with(JsMap::new).set(bbl, l); }
+            if s.rivals[k].costOf.as_ref().is_some_and(|m| m.get(bbl).is_some()) { let c = seller::drop_cost(&mut s.rivals[k], bbl, true); seller::add_cost(&mut s.rivals[to], bbl, c, true); }
         }
         s.rivals[k].bbls.retain(|b| b != bbl);
         take_jv(&mut s.rivals[k], bbl);

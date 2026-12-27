@@ -263,10 +263,9 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
         let text = if surplus != 0.0 { format!("Lost {} to foreclosure ({})", rec.address, desk) } else { format!("Handed {} back to {}", rec.address, desk) };
         let mut r = s.rivals[i].clone();
         super::firmend::milestone(s, &mut r, text);
+        seller::drop_cost(&mut r, &bbl, super::room::played(s));
         r.bbls.retain(|b| b != &bbl);
         firmops::forget_deed(Some(s), &mut r, &bbl);
-        let basis = r.basis.map_or(0.0, |v| v.0);
-        r.basis = Some(JsNum(max(0.0, round(basis - basis / max(1.0, r.bbls.len() as f64 + 1.0)))));
         s.rivals[i] = r;
     }
     s.listings.retain(|l| l.bbl != bbl);

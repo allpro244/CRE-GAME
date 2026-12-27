@@ -258,6 +258,7 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
                 if pf.player == Some(true) && s.holdings.get(b).is_none() {
                     if lots::resolve_rec_only(p, s, b).is_some() {
                         let wr = &mut s.rivals[w];
+                        if month > 0.0 { super::seller::add_cost(wr, b, share_of(b), true); }
                         if !wr.bbls.contains(b) { wr.bbls.push(b.clone()); }
                         wr.heldSince.get_or_insert_with(JsMap::new).set(b, JsNum(month));
                         super::transfer::note_deal(wr, b, month);
@@ -268,6 +269,7 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
                 if lots::resolve_rec_only(p, s, b).is_none() { continue; }
                 if let Some(pv) = owner_ix(s, b) {
                     let mut r = s.rivals[pv].clone();
+                    if month > 0.0 { super::seller::drop_cost(&mut r, b, true); }
                     r.bbls.retain(|x| x != b);
                     firmops::forget_deed(Some(s), &mut r, b);
                     s.rivals[pv] = r;
@@ -288,6 +290,7 @@ pub fn tick_portfolios(s: &mut GameState, p: &P) {
                 }
                 super::orphans::release_frame(s, b, share_of(b));
                 let wr = &mut s.rivals[w];
+                if month > 0.0 { super::seller::add_cost(wr, b, share_of(b), true); }
                 if !wr.bbls.contains(b) { wr.bbls.push(b.clone()); }
                 wr.heldSince.get_or_insert_with(JsMap::new).set(b, JsNum(month));
                 super::transfer::note_deal(wr, b, month);

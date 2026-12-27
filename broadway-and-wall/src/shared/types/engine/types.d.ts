@@ -4418,6 +4418,8 @@ export interface Rival {
     run?: Record<string, [number, number]>;
     /** This year's taxable income so far, and the estimated tax paid on it. */
     taxYr?: [number, number];
+    /** What each deed cost it, for the tax on a sale (month/seller.rs deed_cost). */
+    costOf?: Record<string, number>;
     /** The clients of a pension or core account (month/clients.rs): the rest of their money, and what they have asked back. */
     clients?: { eq: number; other: number; paidIn: number; due: number; back: number };
     distributed?: number;
@@ -5339,6 +5341,8 @@ export interface GameState {
         equityLeft?: number;
         /** The budget's contingency an overrun has not yet called on (contractors.ts awardFirm, as the player's awardPlayer). */
         contingency?: number;
+        /** The part of the cost kept to let the building once it opens (month/cityjobs.rs job_cost_now). */
+        letting?: number;
         debt?: number;
         commitment?: number;
         /** The firm's cash the last month it could not meet a draw or the interest: the lender lets the job slip only while the sponsor is catching up (rivals.ts `cureOrStop`). Cleared when a draw is met. */

@@ -58,8 +58,38 @@ pub fn site_risk(s: &mut GameState, progress: f64, gmp: bool, ch: &str) -> Optio
 /// What a job costs its owner as it stands: the budget, less the contingency nothing has called on. A developer's
 /// contingency is spent only on what goes wrong, and what is left at the end was never drawn (a player's comes back at
 /// delivery, devmonth.rs). Competitors spent theirs on every job, about 5% more for the same building
-/// (CONSTRUCTION_COST_FINDINGS.md).
-pub fn job_cost_now(j: &GameStateCityJobsItem) -> f64 { max(o(j.spent, 0.0), o(j.cost, 0.0) - max(0.0, o(j.contingency, 0.0))) }
+/// (CONSTRUCTION_COST_FINDINGS.md). Nor is the money set aside to let the building work: it pays the brokers and the empty
+/// months once the building is open, as yours does (devmonth.rs `build_spend`, `leaseUpReserve`). Competitors' went into the
+/// works, bought nothing, and the same bills were paid again after the opening (FINDINGS_BUILDERS.md).
+pub fn job_cost_now(j: &GameStateCityJobsItem) -> f64 { max(o(j.spent, 0.0), o(j.cost, 0.0) - max(0.0, o(j.contingency, 0.0)) - max(0.0, o(j.letting, 0.0))) }
+/// THE LETTING BUDGET ON OPENING DAY: what the construction loan has left to lend of it, paid to the firm and owed on the
+/// building, as a fund's is (devmonth.rs `deliver`). The rest was the firm's own equity and is in its account still.
+pub(super) fn release_letting(s: &mut GameState, ri: usize, ji: usize) {
+    let j = &mut s.cityJobs.as_mut().unwrap()[ji];
+    let set_aside = max(0.0, o(j.letting, 0.0));
+    if !(set_aside > 0.0) { return; }
+    let debt = o(j.debt, 0.0);
+    let advance = if j.repudiatedM.is_some() { 0.0 } else { round(min(set_aside, max(0.0, max(debt, o(j.commitment, 0.0)) - debt))) };
+    j.letting = None;
+    if !(advance > 0.0) { return; }
+    j.debt = Some(JsNum(debt + advance));
+    let r = &mut s.rivals[ri];
+    r.cash = JsNum(r.cash.0 + advance);
+    super::rivaldebt::sync_debt(s, ri);
+}
+/// THE CONSTRUCTION LENDER'S FEE, paid as the loan closes, as yours is (actions/dev.rs `day_one`). A competitor's plan counted
+/// it and nobody paid it. The deal's partners pay their part.
+pub(super) fn pay_points(s: &mut GameState, ri: usize, bbl: &str, points: f64) {
+    let points = round(points);
+    if !(points > 0.0) || !super::room::played(s) { return; }
+    let partners_in = jv_fund(s, ri, bbl, points);
+    if s.rivals[ri].cash.0 < points { draw_for(s, ri, points); }
+    let month = s.month.0;
+    let r = &mut s.rivals[ri];
+    r.cash = JsNum(r.cash.0 - points);
+    note_deployed(r, points - partners_in);
+    tag_dev(month, r, points, bbl);
+}
 /// rivals.ts monthJobSpend: the gap to the S-curve's target this month.
 fn month_job_spend(j: &GameStateCityJobsItem, month: f64) -> f64 {
     let span = max(1.0, j.deliverM.0 - j.startM.0);

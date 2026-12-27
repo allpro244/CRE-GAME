@@ -339,11 +339,14 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
         let items: Vec<(&str, f64, f64, Option<&str>, Option<&str>)> = marks.iter().map(|x| (x.0.as_str(), x.1, x.2, x.3, x.4)).collect();
         crate::month::package::finance_package(s, wi, fin_debt, &items);
         let w = &mut s.rivals[wi];
-        w.basis = Some(JsNum(round(w.basis.map_or(0.0, |v| v.0) + fin_equity + closing)));
         w.aum = Some(JsNum(round(w.aum.map_or(0.0, |v| v.0) + price)));
         let month = s.month.0;
+        let all: f64 = marks.iter().map(|x| x.1).sum();
         for b in &live {
             let w = &mut s.rivals[wi];
+            // (each deed's part of the price, by what each is worth)
+            let part = marks.iter().find(|x| x.0 == *b).map_or(0.0, |x| x.1) / crate::jsnum::max(1.0, all);
+            crate::month::seller::add_cost(w, b, (price + closing) * part, true);
             if !w.bbls.contains(b) { w.bbls.push(b.clone()); }
             w.heldSince.get_or_insert_with(JsMap::new).set(b, JsNum(month));
             crate::month::transfer::note_deal(w, b, month);

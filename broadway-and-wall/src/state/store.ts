@@ -246,7 +246,7 @@ interface AppState {
   yearReviewY: number | null;
   /** The year card is drawn only when asked for — a December no longer stops the clock. */
   yearReviewOpen: boolean;
-  openYearReview: () => void;
+  openYearReview: (y?: number) => void;
   dismissYearReview: () => void;
   /** Milestones reached in the last advance, for the banner (UI only). */
   milestoneFlash: string[] | null;
@@ -1660,7 +1660,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   dismissDeliveryCeremony: () => set((st) => ({ deliveryCeremony: st.deliveriesWaiting[0] ?? null, deliveriesWaiting: st.deliveriesWaiting.slice(1) })),
   yearReviewY: null,
   yearReviewOpen: false,
-  openYearReview: () => set((st) => (st.yearReviewY !== null ? { yearReviewOpen: true } : {})),
+  openYearReview: (y) => set((st) => (y !== undefined ? { yearReviewY: y, yearReviewOpen: true } : st.yearReviewY !== null ? { yearReviewOpen: true } : {})),
   dismissYearReview: () => set({ yearReviewY: null, yearReviewOpen: false }),
   milestoneFlash: null,
   goalCard: null,

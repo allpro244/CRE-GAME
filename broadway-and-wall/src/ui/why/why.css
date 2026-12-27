@@ -28,7 +28,8 @@
 .why-bar i { position: absolute; top: 0; height: 100%; border-radius: 1px; }
 .why-bar i.up { background: var(--pos); }
 .why-bar i.dn { background: var(--neg); }
-.app .why-compact th:nth-child(1) { width: 53%; }
+.app .why-compact th:nth-child(1) { width: 47%; }
+.app .why-compact tfoot td.why-change { text-align: right; padding-right: 10px; }
 .app .why-compact th:nth-child(3) { width: 100px; }
 .app .why-more { margin-top: 8px; }
 .app .why-by td, .app .why-by th { white-space: nowrap; }
@@ -73,5 +74,6 @@
 .app .yr-cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px 28px; align-items: start; }
 .app .yr-cols .tb td { white-space: normal; }
 .app .yr-cols .tb td.n { white-space: nowrap; }
+.app .yr-cols > div .tb td { vertical-align: top; }
 .app .yr-cols .tb td.yr-when { width: 72px; white-space: nowrap; color: var(--text-2); }
 @media (max-width: 720px) { .app .yr-cols { grid-template-columns: minmax(0, 1fr); } }

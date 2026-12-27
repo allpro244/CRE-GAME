@@ -185,7 +185,7 @@ pub(super) fn jv_fund(s: &mut GameState, ri: usize, bbl: &str, cheque: f64) -> f
     let mut r = s.rivals[ri].clone();
     // poolRivalLedger
     let dc = r.deedCf.get_or_insert_with(crate::state::JsMap::new);
-    if dc.get(bbl).is_none() { dc.set(bbl, DeedLedger { cf: vec![], from: None, pooled: None, plan: None, stamp: None, ni: None, nn: None, ox: None, uw: None }); }
+    if dc.get(bbl).is_none() { dc.set(bbl, DeedLedger { cf: vec![], from: None, pooled: None, plan: None, stamp: None, ox: None }); }
     dc.get_mut(bbl).unwrap().pooled = Some(JsNum(1.0));
     let jv = r.jvs.as_mut().unwrap().get_mut(bbl).unwrap();
     jv.mw = Some(JsNum(if jv.lp.0 + lp > 0.0 { (o(jv.mw, jv.m.0) * jv.lp.0 + month * lp) / (jv.lp.0 + lp) } else { month }));
@@ -205,7 +205,7 @@ pub fn note_deployed(r: &mut Rival, amt: f64) {
 fn tag_dev(month: f64, r: &mut Rival, amt: f64, bbl: &str) {
     if bbl.is_empty() || !truthy(amt) || !amt.is_finite() { return; }
     let dc = r.deedCf.get_or_insert_with(crate::state::JsMap::new);
-    if dc.get(bbl).is_none() { dc.set(bbl, DeedLedger { cf: vec![], from: None, pooled: None, plan: None, stamp: None, ni: None, nn: None, ox: None, uw: None }); }
+    if dc.get(bbl).is_none() { dc.set(bbl, DeedLedger { cf: vec![], from: None, pooled: None, plan: None, stamp: None, ox: None }); }
     let l = dc.get_mut(bbl).unwrap();
     let n = l.cf.len();
     if n >= 2 && l.cf[n - 2].0 == month { l.cf[n - 1] = JsNum(round((l.cf[n - 1].0 + -amt) * 100.0) / 100.0); }

@@ -6264,7 +6264,6 @@ pub struct Rival {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub ffNet: Option<RivalFfNet>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub realised: Option<Vec<RivalRealisedItem>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub deedCf: Option<JsMap<DeedLedger>>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lb: Option<LookBack>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub heritage: Option<Vec<RivalHeritageItem>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub builderProf: Option<BuilderProf>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub founder: Option<String>,
@@ -6677,13 +6676,19 @@ impl FirmRecordFundIdsItem {
     }
 }
 
+/// One measure of a firm's lettings: how many, the rent they were for ($ a year), and that rent times each one's outcome over
+/// the market's, and times its square.
+pub type LetSums = (JsNum, JsNum, JsNum, JsNum);
+
+/// How a firm's own lettings came out against what it goes by when it prices space to let (month/forecasts.rs): the months
+/// they took, the rent they signed at, and how fast its flats fill.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct LetRecord {
     pub m: JsNum,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub ms: Option<(JsNum, JsNum, JsNum)>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub rent: Option<(JsNum, JsNum, JsNum)>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fl: Option<(JsNum, JsNum, JsNum)>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub time: Option<LetSums>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub rents: Option<LetSums>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub flats: Option<LetSums>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -6796,22 +6801,13 @@ pub struct DeedLedger {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub pooled: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub plan: Option<DeedLedgerPlan>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub stamp: Option<JsNum>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub ni: Option<JsNum>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub nn: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub ox: Option<JsNum>,
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub uw: Option<(JsNum, JsNum, JsNum)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]
 pub struct DeedLedgerPlan {
     pub irr: JsNum,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[allow(non_snake_case)]
-pub struct LookBack {
-    pub e: JsMap<(JsNum, JsNum, JsNum, JsNum)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

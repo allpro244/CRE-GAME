@@ -176,7 +176,9 @@ fn a_scheme_on_file_keeps_its_money() {
 fn a_founder_signs_for_its_site() {
     town();
     let (mut founded, mut signed, mut passed, mut left) = (0, 0, 0, Vec::new());
-    for _ in 0..48 {
+    // four years, and on until three firms have been founded: some years bring none
+    for month in 0..144 {
+        if month >= 48 && founded >= 3 { break; }
         play();
         read(|s| for r in s.rivals.iter().filter(|r| r.bornM.0 == s.month.0 - 1.0) {
             let Some(site) = r.foundingSite.as_deref() else { continue };

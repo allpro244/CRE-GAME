@@ -112,6 +112,28 @@ fn a_competitor_waits_on_its_own_lot() {
     assert!(began > 0, "nothing began in four years");
 }
 
+/// The city's answer stands while a competitor holds the lot, as it does for you: a job it could not pay for the month the
+/// answer came starts later without asking again. It used to file afresh and wait 19 months more.
+#[cfg_attr(test, test)]
+fn an_answer_stands_for_a_competitor_too() {
+    town();
+    let (mut kept, mut late) = (HashSet::new(), 0);
+    for _ in 0..72 {
+        let before: HashSet<(String, String)> = look(|s| s.rivals.iter().flat_map(|r| r.approved.iter().flat_map(|a| &a.0).map(|(b, _)| (r.id.clone(), b.clone()))).collect());
+        play();
+        look(|s| {
+            for r in &s.rivals { for (b, _) in r.approved.iter().flat_map(|a| &a.0) {
+                assert!(r.bbls.contains(b), "{b}: {} has the city's answer for a lot it no longer owns", r.name);
+                assert!(!s.cityPlans.iter().flatten().any(|p| p.bbl == *b), "{b}: asked the city twice");
+                kept.insert(b.clone());
+            } }
+            late += s.cityJobs.iter().flatten().filter(|j| j.startM.0 == s.month.0 - 1.0 && before.iter().any(|(f, b)| *b == j.bbl && Some(f) == j.firmId.as_ref())).count();
+        });
+    }
+    println!("{} lots kept their answer, {late} built on later", kept.len());
+    assert!(late > 0, "{} lots kept their answer and none was built on", kept.len());
+}
+
 /// Sold within a year of its opening, the profit is income, and there is no swap. Kept longer, it is an investment.
 #[cfg_attr(test, test)]
 fn a_building_put_up_to_be_sold_is_taxed_as_income() {

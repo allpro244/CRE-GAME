@@ -137,7 +137,7 @@ pub fn forget_deed(s: Option<&mut GameState>, r: &mut Rival, bbl: &str) {
     }
     macro_rules! del { ($($f:ident),*) => { $( if let Some(x) = r.$f.as_mut() { x.remove(bbl); } )* } }
     if r.costOf.as_ref().is_some_and(|m| m.get(bbl).is_some()) { super::seller::drop_cost(r, bbl, true); }
-    del!(jvs, heldSince, extendedTo, deliveredM, deedFundM, deedCf, lastReviewM, siteScheme, cond, works);
+    del!(jvs, heldSince, extendedTo, deliveredM, deedFundM, deedCf, lastReviewM, siteScheme, cond, works, approved);
 }
 /// rivals.ts setExtended / clearExtended.
 pub fn set_extended(r: &mut Rival, bbl: &str, m: f64) { r.extendedTo.get_or_insert_with(JsMap::new).set(bbl, JsNum(m)); }

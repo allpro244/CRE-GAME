@@ -305,7 +305,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
             back(s, &x.bbl, &was); continue;
         }
         // (a building on a site the firm already has waits for the city as one on a site it signs for; a conversion keeps its shell)
-        if super::room::played(s) && !x.reuse {
+        if super::room::played(s) && !x.reuse && s.rivals[ri].approved.as_ref().is_none_or(|a| a.get(&x.bbl).is_none()) {
             let lead = super::devmonth::dominant_of(&super::groundbreak::dev_mix(x.use_));
             let price = JsNum(round(plan.land_basis));
             let pl = GameStateCityPlansItem {
@@ -321,6 +321,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
             continue;
         }
         (means, broke) = (Default::default(), true);
+        if let Some(a) = s.rivals[ri].approved.as_mut() { a.remove(&x.bbl); }
         super::rivaldebt::draw_line(s, ri, draw);
         super::groundbreak::break_ground(s, p, ri, &x.bbl, &x.rec, x.use_, &x.plan, x.redev, x.reuse, Some(deal));
     }

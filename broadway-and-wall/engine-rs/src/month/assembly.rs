@@ -114,6 +114,8 @@ pub fn tick_rival_assembly(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let month = s.month.0;
             {
                 let r = &mut s.rivals[i];
+                // (the city was asked about the lot alone; the whole site is another building)
+                if let Some(a) = r.approved.as_mut() { a.remove(&parent); }
                 r.cash = JsNum(r.cash.0 - cost);
                 firmops::tag_rival_deed(month, r, "dev", cost, Some(&parent));
             }

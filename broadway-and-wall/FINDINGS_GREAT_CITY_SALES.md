@@ -2,7 +2,20 @@
 
 26 December 2026. Main at `b217c7b` (#2079) against the branch `claude/great-city-sales`. Nobody playing.
 
-**In the game since 27 December 2026.** One thing was added since: when a whole firm is bought, its owners are paid out and nothing goes back into buildings, so its board weighs its buildings at what those owners ask, as before.
+**Not in the game: it empties small towns' shelves (27 December 2026).** The owner approved it, and it was put with #2056, #2087, #2091, #2093 and #2106 and played on 20 small towns for 25 years and six Great City maps for 10 (28 of the 78 games, one run a town):
+
+| | Main | With all six |
+|---|---|---|
+| Small towns, buildings for sale in a month | 17 | 7 |
+| Buildings willing sellers offer, the middle month | 13 | 5 |
+| Months with two or fewer of them | 5% | 27% |
+| Months with none | 0.7% | 6.3% |
+| Towns with a year that averaged one building for sale, or none | 1 of 20 | 8 of 20 |
+| Great City, buildings for sale in a month | 362 | 122 |
+
+**Why.** Owners sell at close to the real rate with it (3.6% a year), but a building here sells in under three months where it takes 5.6 to 8.6 in life, so little stands on the shelf at any time. More sales than real had been covering for that. **Next:** make a sale take as long as it does, from the marketing to the closing, then merge this. Nothing in the rule itself is wrong that we know of.
+
+One thing was added to it for main as it is now: when a whole firm is bought, its owners are paid out and nothing goes back into buildings, so its board weighs its buildings at what those owners ask, as before.
 
 **Short answer**
 

@@ -230,10 +230,11 @@ function record(g, parcels, dmap, prev) {
  *
  * `inject` is called AFTER each engine step with (state, parcels, month). It
  * must not draw from state.rng — see the note at the top of this file.
+ * `watch` is called at the same moment and only looks.
  * `sampleEvery` thins the district sampling, which is the expensive part;
  * the citywide series is always monthly.
  */
-export function run(citySeed, marketSeed, { inject = null, sampleEvery = 1, groups = null } = {}) {
+export function run(citySeed, marketSeed, { inject = null, watch = null, sampleEvery = 1, groups = null, months = MONTHS } = {}) {
   const source = city(citySeed);
   const base = {...source,bbls:[...source.bbls]};
   const parcels = clone(base.parcels);
@@ -241,17 +242,17 @@ export function run(citySeed, marketSeed, { inject = null, sampleEvery = 1, grou
   const dmap = groups ? groups(parcels, base) : districtsOf(parcels, base.bbls);
   const series = [];
   let prev = null;
-  for (let m = 0; m < MONTHS; m++) {
+  for (let m = 0; m < months; m++) {
     g = E.advanceQuarter(g, parcels, base.bbls, base.adjacency);
     if (g.month !== m + 1) throw Error(`frozen market ${marketSeed} city ${citySeed} at ${g.month}`);
-    if (inject) {
-      inject(g, parcels, m, base);
+    if (watch) watch(g, m);   // reads only
+    if (inject && inject(g, parcels, m, base) !== false) {
       // The experiments can change demand scores or add a whole building.
       // Reload that table as well as the state before observing a response.
       E.reloadTown(parcels,base.adjacency);
       E.checkpoint(g);
     }
-    if (m % sampleEvery === 0 || m === MONTHS - 1) {
+    if (m % sampleEvery === 0 || m === months - 1) {
       const row = record(g, parcels, dmap, prev);
       series.push(row); prev = row;
     }

@@ -90,7 +90,9 @@ ok(E.exclusiveFeeRate(hb, ren) === undefined && E.loiSigningCost(ren, E.exclusiv
 
 // 5. a tour at a brokered building writes its letter halfway to the settled rent, and says what the firm would have opened at
 {
-  const seek = r1.s.econ.seekers.find((k) => k.use === "office" && k.from !== bbl && E.holdBack(r1.s, k.fid, "office").share > 0);
+  // the firm that holds back most: a letter's rent is written to ten cents, and a few cents of bargaining rounds away
+  const back = (k) => E.holdBack(r1.s, k.fid, "office").share;
+  const seek = r1.s.econ.seekers.filter((k) => k.use === "office" && k.from !== bbl && back(k) > 0).sort((a, b) => back(b) - back(a))[0];
   const letterOf = (from, broker) => {
     const s = structuredClone(from);
     s.holdings[bbl].broker = broker || undefined;

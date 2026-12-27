@@ -125,9 +125,10 @@ console.log("\nOWNERSHIP — EVERY DEED HAS A LEGIBLE OWNER\n");
   // aggregates compare the mixes, not the owners (seed 77003: firms 39.1% vs
   // private 41.7% in aggregate; on private_operator money 48.8% vs 44.9%).
   // The owners are compared where they run the same money.
-  // Four towns together: in one town the two swap places by a few points on the seed alone.
+  // Twelve towns together: in one town the two swap places by a few points on the seed alone (from 7 over to 4 under on these,
+  // 2026-12-27: 36.0% against 34.8%, the middle gap 1.7 points give or take 1.1), and four could come out level.
   let oa = 0, od = 0, pa = 0, pd = 0;
-  for (const seed of [77_003, 11, 12_007, 4_242]) {
+  for (const seed of [77_003, 11, 12_007, 4_242, 22, 73_303, 550_991, 7_919, 31_337, 1_111, 2_222, 777]) {
     const s = seed === 77_003 ? g : opening(seed, parcels);
     const all = E.allOwners(s, parcels), reg = new Map(E.register(s, parcels).map((h) => [h.id, h]));
     E.reading(s, () => { for (const o of all) {

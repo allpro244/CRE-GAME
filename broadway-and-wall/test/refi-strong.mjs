@@ -72,14 +72,15 @@ const pc = (x) => `${(x * 100).toFixed(0)}%`;
   // deleted") retired: there is no 58% left to multiply. And it priced a $4M
   // building, on which First Harbor's single-name limit binds ($1.77M of room
   // on seed 550991, concentrationRoom), so the leg measured the bank's
-  // exposure cap rather than the window. A $1.5M building at the same 7.5%
-  // yield sits under that limit and measures what the check is about.
-  const price2 = 1_500_000, noi2 = 112_500;
+  // exposure cap rather than the window. A $1.5M building sits under that limit and measures what the check is about.
+  // (at 12% on its price the income carries more than the sheet does: at 7.5% coverage sized the loan, and the leg came back
+  // cut to that loan by the second pass at its rate)
+  const price2 = 1_500_000, noi2 = 180_000;
   const q = E.quote(shut, h, price2, noi2, "office", false, undefined, "standard");
   const sheetShut = E.statedLtv(shut, h, "office", "standard", false, 0, { yieldPct: 100 * noi2 / price2 }, 1).ltv;
   const concShut = E.concentrationRoom(shut, h, "office");
   const oneCut = sheetShut * (1 - E.sponsorStanding(shut).advanceCut) * concShut.mult;
-  ok(q.byLtv < concShut.capRoom && near(q.byLtv / price2, oneCut, 0.005),
+  ok(q.byLtv < concShut.capRoom && q.byDscr > q.byLtv && q.principal === q.byLtv && near(q.byLtv / price2, oneCut, 0.005),
     `shut window: the hometown bank's advance leg is its solved sheet ${pc(sheetShut)} x standing x book = ${pc(oneCut)}; quoted ${pc(q.byLtv / price2)} — the window is one cut, nothing taken again for it`);
   const mid = structuredClone(g); mid.econ.creditIdx = 0.9; mid.bankApp = 0.9;
   const qm = E.quote(mid, h, 4_000_000, 300_000, "office", false, undefined, "standard");

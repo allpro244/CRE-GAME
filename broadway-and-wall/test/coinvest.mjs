@@ -184,8 +184,15 @@ ok(!!E.consentFor(g, g.holdings[bbl], "pledge") && !E.consentFor(g, g.holdings[b
   ok(!l.err, `listed (${l.err ?? "ok"})`);
   const t = l.s;
   const rec = E.resolveRec(parcels, t, bbl);
-  const price = Math.round(E.ownedHoldingValue(t, parcels, t.holdings[bbl]));
-  const firm = E.livingRivals(t).find((r) => !r.stressMs && E.rivalCanClose(t, parcels, { ...r, cash: r.cash + 1e9 }, rec, price));
+  // at its appraisal, or the nearest under it that some firm in town would pay (none has a plan for every building at what
+  // it is appraised at): the split of the proceeds is the question here, at whatever price
+  const worth = E.ownedHoldingValue(t, parcels, t.holdings[bbl]);
+  let price, firm;
+  for (const at of [1, 0.95, 0.9, 0.85, 0.8, 0.7, 0.6]) {
+    price = Math.round(worth * at);
+    firm = E.livingRivals(t).find((r) => !r.stressMs && E.rivalCanClose(t, parcels, { ...r, cash: r.cash + 1e9 }, rec, price));
+    if (firm) break;
+  }
   if (firm) firm.cash += 1e9;
   t.holdings[bbl].sale.offer = { price, expiresM: t.month + 2, from: firm?.name ?? "X", firmId: firm?.id };
   const px = E.saleProceedsToSeller(t, parcels, t.holdings[bbl], price);

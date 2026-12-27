@@ -11,13 +11,16 @@ const { parcels: P, adjacency: A, bbls: B } = loadCity(0, E.normalizeParcels);
 let bad = 0;
 const ok = (c, what) => { console.log(`${c ? "PASS" : "FAIL"}  ${what}`); if (!c) bad++; };
 
+// Buildings of several tenants: a renewal of one that has more than half of its building is never signed by the order (the
+// owner's to say, autolease.rs is_major_lease), and a town's one-tenant sheds bring no others.
+const shared = (h) => h.tenants.length >= 3 && h.tenants.filter((t) => t.sf < h.tenants.reduce((n, x) => n + x.sf, 0) / 3).length >= 2;
 let start = E.firstListings(E.newGame(12007, P, 60e6), P, B);
 for (let m = 0; m < 8; m++) {
   for (const li of [...start.listings]) {
     const rec = E.resolveRec(P, start, li.bbl);
-    if (Object.keys(start.holdings).length >= 10 || !rec || !["office", "retail", "industrial"].includes(rec.class) || li.ask > 8e6) continue;
+    if (Object.keys(start.holdings).length >= 10 || !rec || !["office", "retail", "industrial"].includes(rec.class) || li.ask > 14e6) continue;
     const r = E.executePurchase(start, P, li.bbl, li.ask, "cash", false, 1);
-    if (!r.err && r.s.holdings[li.bbl]?.tenants.length) start = r.s;
+    if (!r.err && r.s.holdings[li.bbl] && shared(r.s.holdings[li.bbl])) start = r.s;
   }
   start = E.advanceMonth(start, P, B, A);
 }

@@ -51,7 +51,7 @@ for (const [seed, density, plan] of [[1703, "village", 22], [41, "provincial", 2
     // Which deeds are for sale at the opening is the town's business and moves with every change to it, so take the ones
     // the guarantor limit binds and the buyer can pay for. Two at least, or the case is not tested.
     let bound = 0;
-    for (const capital of [300000, 350000, 450000]) {
+    for (const capital of [250000, 300000, 350000, 400000, 450000, 550000, 700000]) {
      const opening = E.firstListings(E.newGame(seed, P, capital, undefined, appWhere(city)), P, bbls);
      for (const { bbl, ask } of opening.listings) {
       if (P[bbl]?.class === "land") continue;

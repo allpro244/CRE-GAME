@@ -54,18 +54,27 @@ const handOver = (b) => {
 let bbl, use, floors, read0;
 const lots = bbls.filter((b) => parcels[b]?.class === "land" && parcels[b]?.lotArea > 4_000 && !parcels[b].bldgArea)
   .sort((a, b) => (parcels[b].demandScore ?? 0) - (parcels[a].demandScore ?? 0));
-search: for (const b of lots.slice(0, 120)) {
+// Of the programmes that pencil, the one most tenants come for (devplan.rs tick_build_to_suit: more on a busy corner,
+// fewer the bigger the building). The first that pencilled was a small shed until offices did (#2117), and then an
+// eight-story office that sees one tenant in ten years.
+let best = 0;
+for (const b of lots.slice(0, 120)) {
   for (const u of ["office", "retail", "industrial"]) {
     if (E.zoneUseBar(parcels[b], u, g.econ)) continue;
     handOver(b);
     for (const fl of u === "retail" ? [2, 1] : [8, 6, 4, 2]) {
       if (fl > E.maxFloorsFor(parcels[b], 0.62, u)) continue;
       const rd = E.btsRentRead(g, parcels, b, u, fl, 0.62);
-      if (rd && rd.need <= rd.market) { bbl = b; use = u; floors = fl; read0 = rd; break search; }
+      if (!rd || rd.need > rd.market) continue;
+      const come = (0.004 + 0.045 * (parcels[b].demandScore ?? 0) / 100) / Math.max(0.55, Math.min(2.4, rd.sf / 90_000));
+      // (between two that draw alike, the one with more room under the market's rent: it still pencils when costs move)
+      const score = come * (1 - rd.need / rd.market);
+      if (score > best) { best = score; bbl = b; use = u; floors = fl; read0 = rd; }
     }
     delete g.holdings[b];
   }
 }
+if (bbl) handOver(bbl);
 if (!bbl) throw new Error("No lot in the test city where a build-to-suit can close.");
 console.log(`       site ${bbl}: ${floors} fl of ${use}, needs $${read0.need}/sf against $${read0.market.toFixed(2)} market`);
 
@@ -154,7 +163,9 @@ check(bts.credit >= 1 && bts.termM >= 180, "bankable tenant signs long paper bef
 check(bts.rentPsf > 0, "commitment carries fixed rent");
 check(bts.use === use && bts.floors === floors, "the anchor signs for the programme that was listed");
 const START_WINDOW_M = 12;
-check(bts.startByM === bts.signedM + START_WINDOW_M, `the lease carries an outside date for groundbreak (${START_WINDOW_M} months)`);
+// a year past the day ground may break: the city's answer on the plans, 19 months from today where none are filed (#2124)
+const APPROVALS_M = 19, answer = g.holdings[bbl].plansM ?? bts.signedM + APPROVALS_M;
+check(bts.startByM === Math.max(bts.signedM, answer) + START_WINDOW_M, `the lease carries an outside date for groundbreak (${START_WINDOW_M} months after the city's answer)`);
 
 const anchored = E.planDevelopment(g, parcels, bbl, use, floors, 0.62, "gmp",
   undefined, { bts });

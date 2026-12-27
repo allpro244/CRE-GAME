@@ -333,10 +333,14 @@ impl Sheet {
     pub(super) fn of(s: &GameState, p: &Product, klass: Option<&str>, attach: f64) -> Arc<Self> {
         // a NaN no sum gives: the desk's price has no such class
         const NONE: u64 = 0x7ff8_dead_0000_0001;
-        type Key = [u64; 17];
+        type Key = [u64; 18];
         thread_local! { static KEPT: std::cell::RefCell<Vec<Vec<(Key, Arc<Sheet>)>>> = const { std::cell::RefCell::new(Vec::new()) }; }
         static MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let cls = loss_class_of(p);
+        // (The day the game opens, land is still lent on at what the sheets said before they kept to the supervisors' limit:
+        // opening prices are on hold.)
+        let listed = *p == product_at(p.at);
+        let p = &match p.id { "land" if s.month.0 < 1.0 => Product { max_ltv: 0.70, ..*p }, "tideLand" if s.month.0 < 1.0 => Product { max_ltv: 0.75, ..*p }, _ => *p };
         let px = desk_px_of(s, p.lender);
         let (appetite, infl, index) = (lender_appetite(s, p.lender), infl_of(s), s.econ.indexRate.0);
         let v = risk_view(s, if cls == "land" { Some("land") } else { klass }, infl);
@@ -347,13 +351,12 @@ impl Sheet {
         let raw = |m: &crate::state::JsMap<crate::state::JsNum>, k: &str| m.get(k).map_or(NONE, |v| v.0.to_bits());
         let n = f64::to_bits;
         let key: Key = [open as u64, n(attach), n(px.fund.0), n(px.opex.0), raw(&px.el, cls), raw(&px.el, "income"), raw(&px.cap, cls), n(appetite),
-            n(infl), n(v.sigma), n(v.mu), n(index), n(cap), n(benchmark), n(standards), n(minimum), n(cut)];
+            n(infl), n(v.sigma), n(v.mu), n(index), n(cap), n(benchmark), n(standards), n(minimum), n(cut), n(p.max_ltv)];
         KEPT.with(|c| {
             let mut c = c.borrow_mut();
             if c.is_empty() { c.resize_with(T::PRODUCT_ROWS.len(), Vec::new); }
             let kept = &mut c[p.at];
             // (the table's own rows only: a caller may alter its copy of a product)
-            let listed = *p == product_at(p.at);
             if let Some((_, d)) = kept.iter().rev().find(|(k, _)| listed && *k == key) { return d.clone(); }
             let own = px.el.get(cls).map(|v| v.0).unwrap_or(prior_el(cls));
             let x = max(0.25, own / prior_el(cls));

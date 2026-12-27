@@ -53,6 +53,9 @@ export interface Comp {
      */
     mv?: number;
     capAt?: number;
+    /** A building worth more cleared, the month it sold: what it was worth on its income, and what its site was, cleared. */
+    own?: number;
+    site?: number;
 }
 export declare const MAX_COMPS = 240;
 /** The sales tape's window: this year's twelve months and last year's, for a year-on-year read. [D: two years is what a Y/Y change needs] */

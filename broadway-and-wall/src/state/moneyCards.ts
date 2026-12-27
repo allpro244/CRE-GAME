@@ -15,6 +15,7 @@ import { swapTaxLeft } from "@/shared/tax";
 import { contractLastM, loanTests, moneyStops, worthSaying, BIG_PAYDOWN, POOL, type LoanTest } from "@/state/moneyAhead";
 import { addLines, monthLines, saidLines } from "@/state/monthNews";
 import { settleReads } from "@/state/nativeReads";
+import { rivalNews } from "@/shared/firmStory";
 import { useStore } from "@/state/store";
 import { placeName } from "@/ui/placeName";
 import { usd, usdSigned } from "@/ui/format";
@@ -198,7 +199,10 @@ function look(): void {
     show(events);
     addLines([...events.flatMap((c) => (c.kind === "swap" ? [`${usd(c.tax)} capital gains tax paid, 1031 exchange${c.what ? ` for ${c.what}` : ""} closed`]
       : c.kind === "fund" ? [c.wound ? "Your fund has ended" : "Investors ended your fund's buying"] : [])), ...moneyMoves(was, g), ...lapsed.map((n) => n.title)]);
-    if (lapsed.length) useStore.setState((st) => ({ monthNotes: [...st.monthNotes, ...lapsed] }));
+    const rivals = rivalNews(was.month, g, address);
+    addLines(rivals.map((n) => n.text));
+    const notes: MonthNote[] = [...lapsed, ...rivals.map((n) => ({ key: n.key, m: g.month, title: n.text, sub: n.sub, bbl: n.bbl }))];
+    if (notes.length) useStore.setState((st) => ({ monthNotes: [...st.monthNotes, ...notes] }));
     if (was.band && facts.band && was.band !== facts.band) {
       const m = g.month, title = `Investor record: ${was.band} to ${facts.band}`;
       const why = recordMoves(g.reputation?.moved ?? [], BANDS.indexOf(facts.band) > BANDS.indexOf(was.band), address);

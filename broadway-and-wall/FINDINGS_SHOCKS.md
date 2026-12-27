@@ -186,6 +186,7 @@ Ten small towns, 15 years, main and each trial twice. The code is commit `d6cd54
 
 **Still wrong:**
 
+- **A recession reaches landlords no harder than it did.** None of the cures that could change that passed in calm towns.
 - **A recession still hardly empties offices,** for the two reasons above. Letting spare space on and ending the double count are ready and are right in themselves. They wait for the opening.
 - **The nation's recession is short.** Unemployment is back in year 3 and 2 points under in year 4. In life it was still 3 points up five years after 2007. A longer one (rates up) empties twice as much.
 - **Shop sales end 5 to 7% lower in years 4 and 5 of a recession** when jobs are back. Not traced.
@@ -193,7 +194,26 @@ Ten small towns, 15 years, main and each trial twice. The code is commit `d6cd54
 
 **Run it yourself:** `node tools/bad-years.mjs` (its head says how); `test/bad-years.rs` reads every link each month.
 
-RESULTS
+### The one cure that went in, over every town
+
+Main with #2090, with and without the cure: twenty small towns and six Great City maps, three runs each. "Chance" is main against itself, $1,000 apart. All 26 maps open byte for byte as they did.
+
+| Calm towns, 15 years | Small towns | Chance | Great City | Chance | In life |
+|---|---|---|---|---|---|
+| **Sheds empty** | 5.8 to **6.2%** | 0.2 | 7.3 to 7.7% | 0.1 | 5.9% |
+| **Shed asking rents** | +0.9% | 0.7% | **+1.7%** | 0.3% | |
+| Jobs cut a year by shed companies of 20 to 99 people that stay | 6.2 to 9.0% | 0.1 | 5.6 to 8.3% | 0.0 | 8.2% (14) |
+| Jobs they add | 4.5 to 6.6% | 0.1 | 4.9 to 7.4% | 0.0 | |
+| Shed space whose tenant leaves town or closes, a year | 5.7 to 6.8% | 0.2 | 7.1 to 8.1% | 0.1 | |
+| Shed tenants that stay at a lease's end | 59 to 58% | 0.6 | 48 to 46% | 0.4 | 63 to 70% |
+| Shed companies that fail a year | 2.8 to 2.8% | 0.1 | 2.4 to 2.4% | 0.0 | |
+| Asking rents of offices, shops, flats | +0.9, 0.0, +0.2% | 0.8, 1.0, 0.4% | +0.5, -0.4, +0.4% | 0.3, 0.4, 0.4% | |
+| Loans late | 0.37 to 0.43% | 0.03, luck 35% | 0.33 to 0.31% | 0.02 | |
+| Forced sales a year, a town | 3.1 to 3.4 | 0.2, luck 24% | 5.5 to 4.7 | 0.3, luck 34% | |
+
+**What it costs:** sheds in small towns were 0.1 points too full against life and are now 0.3 too empty, and their tenants renew a little less often. Late in a long game small towns ran out of sheds (2.4% empty after year 20, `FINDINGS_REAL_FIGURES.md`), so it pushes the right way there.
+
+**What it does for a recession: nothing that can be told from chance.** Worst year, small towns, main and then with the cure: shed staff -5.4 and -5.3%, sheds empty +1.1 and +1.0 points, shed rents -1.5 and -1.2%. The same holds for rates up, a credit crunch, a big employer leaving and a slump, and in Great City. It went in because it is nearer to life in calm years.
 
 **Sources read:** 13. [Fed, late commercial property loans](https://fred.stlouisfed.org/series/DRCRELEXFACBS). 14. [Census, Business Dynamics Statistics 2023](https://www2.census.gov/programs-surveys/bds/tables/time-series/2023/bds2023_sec.csv), sectors 51 to 55, 44 to 45 with 72, and 31 to 33 with 42 and 48 to 49; jobs are the sum of three years' net change; by size, [here](https://www2.census.gov/programs-surveys/bds/tables/time-series/2023/bds2023_sec_iez.csv). 15. [Reis on strip malls](https://calculatedriskblog.com/2010/01/reis-strip-mall-vacancy-rate-hits-106.html) [S]. 16. [Colliers](https://www.supplychainbrain.com/articles/10083-us-industrial-markets-reflect-much-anticipated-recovery) and [ProLogis](https://ttnews.com/articles/prologis-warehouse-report-shows-declines-activity) on sheds [S]. 17. [Reis on flats](https://www.calculatedriskblog.com/2010/01/apartment-vacancy-rate-highest-on.html) [S]. 18. [CBRE on free rent](https://www.globest.com/2021/04/14/office-landlords-now-offering-more-than-a-year-of-free-rent) [S]. 19. Houston: [Chronicle](https://pressreader.com/usa/houston-chronicle/20160831/281517930552913), [Urban Land](https://urbanland.uli.org/economy-markets-trends/falling-oil-prices-temper-houstons-economic-surge) [S]. 20. [FDIC, first quarter 2010](https://www.fdic.gov/analysis/quarterly-banking-profile/qbp/2010mar/qbp.pdf) and [2007](https://www.fdic.gov/analysis/quarterly-banking-profile/qbp/2007mar/qbp.pdf). 21. [Colliers on sublets](https://knowledge-leader.colliers.com/?p=12152), [CBRE](https://www.wealthmanagement.com/office/good-news-office-landlords-sublet-flood-wane) [S]. No figures were found for shops, sheds and flats in Houston's bust, or for shops and flats in 2020.
 

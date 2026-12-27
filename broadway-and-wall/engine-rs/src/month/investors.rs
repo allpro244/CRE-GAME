@@ -153,7 +153,8 @@ fn in_funds(r: &Rival) -> f64 {
 /// they ask for no record, only that it is not a bad one. A competitor could ask only the investors its record opened, and a
 /// new firm's opens none, so every syndicator founded in play bought one building and never raised again.
 pub fn firm_fund_network(s: &GameState, r: &Rival) -> f64 {
-    if !room::played(s) || band_idx(room::rival_band(s, r)) < band_idx("Questioned") { return 0.0; }
+    // (a pension account or a pooled fund has clients and institutions behind it, not a circle of its own)
+    if !room::played(s) || !room::raises_by_deal(r) || band_idx(room::rival_band(s, r)) < band_idx("Questioned") { return 0.0; }
     firm_ff_left(r).floor()
 }
 /// `ff` of a raise of `equity` signed by the firm's network.

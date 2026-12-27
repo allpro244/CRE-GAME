@@ -77,13 +77,16 @@ fn a_refinancing_is_shared() {
     });
 }
 
-/// A new firm may ask the people who know it for its next fund, as you may; one with a bad name may not.
+/// A new firm that raises deal by deal may ask the people who know it for its next fund, as you may; one with a bad name may
+/// not, nor a pension account or a pooled fund, whose money is its clients'.
 #[cfg_attr(test, test)]
 fn a_firm_with_no_record_has_its_own_circle() {
     on_town(|s| {
         let (i, _) = deal(s);
         let id = s.rivals[i].id.clone();
         s.rivals[i].jvs = None;
+        let kind = |s: &mut GameState, k: &str| { let r = &mut s.rivals[i]; r.mind.as_mut().unwrap().capital = CapitalSource::from_js(k).unwrap(); };
+        kind(s, "syndicator");
         s.rivals[i].ffNet = Some(RivalFfNet { cap: JsNum(900_000.0), fund: None });
         let name = |s: &mut GameState, b: &str| s.reputation.as_mut().unwrap().street.as_mut().unwrap().set(&id, Band::from_js(b).unwrap());
         name(s, "Unknown");
@@ -92,6 +95,9 @@ fn a_firm_with_no_record_has_its_own_circle() {
         assert_eq!(investors::firm_fund_network(s, &s.rivals[i]), 300_000.0, "what is in the fund is not there twice");
         s.rivals[i].distributed = Some(JsNum(s.rivals[i].distributed.map_or(0.0, |v| v.0) + 400_000.0));
         assert_eq!(investors::firm_fund_network(s, &s.rivals[i]), 500_000.0, "and half of what the firm pays out comes back to it");
+        kind(s, "cross_border");
+        assert_eq!(investors::firm_fund_network(s, &s.rivals[i]), 0.0);
+        kind(s, "syndicator");
         name(s, "Toxic");
         assert_eq!(investors::firm_fund_network(s, &s.rivals[i]), 0.0);
     });

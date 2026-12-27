@@ -171,7 +171,7 @@ pub fn rival_band(s: &GameState, r: &Rival) -> &'static str {
 }
 
 /// rivals.ts raisesByDeal: the firm's kind of money raises deal by deal.
-fn raises_by_deal(r: &Rival) -> bool {
+pub(super) fn raises_by_deal(r: &Rival) -> bool {
     let pool = match &r.mind { Some(m) => T::get(T::CAPITAL_POOL, m.capital.as_str()), None => T::get(T::CAPITAL_POOL, &mind::source_of(r)) };
     pool == Some("deal")
 }

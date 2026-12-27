@@ -62,3 +62,4 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - Developer-only play (MDGA — Make Development Great Again): `broadway-and-wall/MDGA_PLAN.md`;
   instruments in `broadway-and-wall/tools/mdga/`.
 - Why net worth moved, by cause and by building, for any month, year or the career (the record, its causes, how it adds up): the head of `broadway-and-wall/engine-rs/src/month/nwwhy.rs`; `test/why-worth.mjs` holds it; the screens are in `src/ui/why/`.
+- What a player could not find out in 15 years, which chores come back, what the career pages and standing orders do about it and what is still wrong (2026-12-27): `broadway-and-wall/FINDINGS_CAREER.md`. The standing orders (renewals, parts, cash kept from the sweep): the head of `broadway-and-wall/engine-rs/src/month/standingorders.rs`; `test/standing-orders.mjs` holds them.

@@ -277,6 +277,8 @@ pub struct GameState {
     pub gameOver: Nullable<GameStateGameOver>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub yearMarks: Option<Vec<YearMark>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub nwMark: Option<NwMark>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub standing: Option<StandingOrders>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub standingLog: Option<Vec<StandingDid>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub nwMonths: Option<Vec<NwRow>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub nwYears: Option<Vec<NwRow>>,
     pub insolventMs: JsNum,
@@ -9034,6 +9036,36 @@ impl TenantMoveKind {
 pub struct GameStateGameOver {
     pub cause: String,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub complete: Option<bool>,
+}
+
+/// THE STANDING ORDERS (month/standingorders.rs): what the firm does by itself each month, and how far it may go. None is on
+/// until the player turns it on.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct StandingOrders {
+    /// sign a renewal at this share of the market's net effective rent or better
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub renewAt: Option<JsNum>,
+    /// ... under this many square feet
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub renewMaxSf: Option<JsNum>,
+    /// ... and counter one under that share once, at the market's own rent: the tenant can walk
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub renewCounter: Option<bool>,
+    /// replace a part when it is due
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub parts: Option<bool>,
+    /// ... where it costs this much or less
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub partsMax: Option<JsNum>,
+    /// the cash the line of credit's sweep leaves
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub keep: Option<JsNum>,
+}
+
+/// One thing an order did: `k` renew (a year's rent), walked (the rent of a tenant its counter lost), parts (its cost) or sweep (paid on the line in a month).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct StandingDid {
+    pub m: JsNum,
+    pub k: String,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub bbl: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub name: Option<String>,
+    pub v: JsNum,
 }
 
 /// WHY NET WORTH MOVED (month/nwwhy.rs): the player's position on each deed as the last month closed, and the money that

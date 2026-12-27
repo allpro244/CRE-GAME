@@ -70,6 +70,9 @@ fn main() {
         let mut small: BTreeMap<&'static str, [f64; 2]> = BTreeMap::new();
         // (its feet of each use, read at the year's start)
         let mut whole: HashMap<(String, &'static str), f64> = HashMap::new();
+        // each building put up for sale by choice this year: its first ask over its appraisal, and once it is off the market
+        // the most a buyer in talks would pay over its last ask
+        let (mut ask_mark, mut top_ask): (Vec<f64>, Vec<f64>) = Default::default();
         // by use: feet let to new firms this year and the rent on them, before inflation
         let mut struck: BTreeMap<&'static str, [f64; 2]> = BTreeMap::new();
         with_held(|s| {
@@ -176,6 +179,10 @@ fn main() {
                 }
                 for l in s.firmLog.iter().flatten().filter(|l| l.m.0 == m) {
                     let Some(b) = &l.bbl else { continue };
+                    if l.text.starts_with("Repositioning") {
+                        let r = s.rivals.iter().find(|r| r.id == l.firmId).and_then(|r| r.mind.as_ref());
+                        add(if r.is_some_and(|m| m.r#box.plans.contains(&PlanKind::Reposition)) { "worksOther" } else { "worksFunds" }, 1.0);
+                    }
                     if l.text.starts_with("Did not start") { add("notStarted", 1.0); }
                     if l.text.starts_with("Failed a loan test") { add("testFailed", 1.0); }
                     if l.text.ends_with("to pass its test") { add("testCured", 1.0); }
@@ -196,6 +203,7 @@ fn main() {
                     let sale = s.comps.iter().flatten().find(|c| c.m.0 == m && c.bbl == b);
                     if s.holdings.get(&b).is_some() { continue; }
                     if !o.forced {
+                        if o.top > 0.0 { top_ask.push(100.0 * o.top / o.last); }
                         add("listEnded", 1.0);
                         if let Some(c) = sale { add("listSold", 1.0); of_ask.push(100.0 * c.price.0 / o.first); waits.push(m - o.listed); }
                     }
@@ -206,6 +214,12 @@ fn main() {
                     let Some(rec) = lots::with_parcels(|p| lots::resolve_rec_only(p, s, &l.bbl)) else { continue };
                     if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { continue; }
                     let forced = l.distress == Some(true) || l.receiverFor.is_some();
+                    *more.entry("onMarket".into()).or_default() += 1.0 / 12.0;
+                    if !forced && !open.contains_key(&l.bbl) {
+                        let mk = land::market_of(&s.econ).expect("a land market");
+                        let mark = engine_rs::month::tape::market_appraisal_as(s, &value::LandPx::new(&s.econ, Some(&mk)), &rec, &l.bbl, None);
+                        if mark > 0.0 { ask_mark.push(100.0 * l.ask.0 / mark); }
+                    }
                     if !open.contains_key(&l.bbl) { *more.entry(format!("listed.{}", if forced { "forced" } else { l.reason.map_or("none", |r| r.as_str()) })).or_default() += 1.0; }
                     let o = open.entry(l.bbl.clone()).or_insert_with(|| Listed { listed: l.listedM.0, first: l.ask.0, cls: rec.class.as_str(), forced, firm: l.sellerId.is_some(), why: l.reason.map_or("", |r| r.as_str()), ..Default::default() });
                     (o.last, o.reserve, o.read, o.term) = (l.ask.0, v(l.reserve), v(l.read), l.expiresM.0 - l.listedM.0);
@@ -253,6 +267,9 @@ fn main() {
             }
             for (k, x) in &more { set(&mut row, k, *x); }
             if let Some(n) = more.get("jumpOf") { for k in ["jump15", "jump50", "jumpLand"] { set(&mut row, k, 1000.0 * more.get(k).copied().unwrap_or(0.0) / n); } }
+            set(&mut row, "askLow", 100.0 * ask_mark.iter().filter(|x| **x < 70.0).count() as f64 / ask_mark.len() as f64);
+            set(&mut row, "askOfMark", median(std::mem::take(&mut ask_mark)));
+            set(&mut row, "topOfAsk", median(std::mem::take(&mut top_ask)));
             set(&mut row, "ofMark", median(std::mem::take(&mut over_mark)));
             set(&mut row, "people", v(s.econ.population));
             let had = |k: &str| sum.get(k).copied().unwrap_or(0.0);

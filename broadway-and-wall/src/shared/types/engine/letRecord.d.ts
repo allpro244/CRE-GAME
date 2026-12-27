@@ -1,15 +1,10 @@
-import type { GameState, Rival } from "./types";
-type Sums = [number, number, number];
-/** A firm's leasing record: the month last decayed to, and per measure [n, Σx, Σx²]. */
+/** One measure: how many lettings, the rent they were for ($ a year), and that rent times each outcome over the market's and times its square. */
+type Sums = [number, number, number, number];
+/** How a firm's own lettings came out against the market it prices empty space by: months taken, rent signed, how fast its flats fill (month/forecasts.rs). */
 export interface LetRecord {
     m: number;
-    ms?: Sums;
-    rent?: Sums;
-    fl?: Sums;
+    time?: Sums;
+    rents?: Sums;
+    flats?: Sums;
 }
-type Measure = "ms" | "rent" | "fl";
-/** One letting's measure, on the firm's record. */
-export declare function noteLet(s: GameState, r: Rival, what: Measure, x: number): void;
-/** ONCE A QUARTER: every living firm's leasing edge, from its record against everyone's. */
-export declare function tickLetEdges(s: GameState): void;
 export {};

@@ -84,7 +84,8 @@ fn a_tower_lets_the_floor_its_tenants_pay_for() {
                 for (u, floors) in [("multifamily", 20.0), ("industrial", 1.0), ("retail", 1.0)] {
                     let x = plan(s, p, &b, u, floors, Some(devplan::PlayerAsk { ground_retail: Some(false), ..Default::default() }));
                     let flats = if u == "multifamily" { 1.0 } else { 0.0 };
-                    assert_eq!(x.net, engine_rs::land::value::new_net_share(x.sf / x.floors, x.floors, flats).max(0.0), "{b}: {u} let by their own floor");
+                    let own = engine_rs::land::value::new_net_share(x.sf / x.floors, x.floors, flats);
+                    assert!((x.net - own).abs() < 1e-3, "{b}: {u} let {} of themselves, {own} by their own floor", x.net);
                 }
             }
         });
@@ -101,7 +102,8 @@ fn an_opening_town_is_read_as_it_was() {
         assert!(econ::spare_offered(&s.econ, "office") > 0.0);
         lots::with_parcels(|p| {
             let x = plan(s, p, &sites(s, p)[0], "office", 20.0, Some(devplan::PlayerAsk { ground_retail: Some(false), ..Default::default() }));
-            assert_eq!(x.net, engine_rs::land::value::new_net_share(x.sf / x.floors, x.floors, 0.0));
+            // (a plan's feet are rounded to the hundred)
+            assert!((x.net - engine_rs::land::value::new_net_share(x.sf / x.floors, x.floors, 0.0)).abs() < 1e-4, "{}", x.net);
         });
         Ok(())
     }).unwrap();

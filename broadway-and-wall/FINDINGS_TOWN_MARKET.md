@@ -34,7 +34,7 @@ December 2026. A study with trials, on the branch `claude/find-town-market`.
 | Towns under 1% | 0 | 0 | 0 | 0 | 1 | 5 |
 | Great City, 3 maps | 7.4 to 9.2 | 8.5 to 9.6 | 8.5 to 9.7 | 5.5 to 8.1 | 3.8 to 8.9 | 3.8 to 8.2 |
 
-**Real cities:** 5.5% a year on average, from about 2% to 9%. Pittsburgh is among the lowest at 2.4% [1]. So the average old town is about as slow as the slowest real city. A third of them are far below any.
+**Real cities:** 5.5% a year on average, from about 2% to 9%. That is of floor space, in larger properties; by number of buildings, large cities sell 2 to 4.5% (FINDINGS_GREAT_CITY_SALES.md). Pittsburgh is among the lowest at 2.4% [1]. So the average old town is about as slow as the slowest real city. A third of them are far below any.
 
 | Per year unless marked | Town 1-10 | 21-30 | 41-50 | 51-60 | Great City 1-10 | 51-60 |
 |---|---|---|---|---|---|---|

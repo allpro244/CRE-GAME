@@ -199,3 +199,46 @@ fn a_half_built_lot_is_appraised_with_what_stands_on_it() {
         assert!(built > lot * 1.05, "{}: ${lot:.0} bare, ${built:.0} with {floors} floors of {use_} 94% done", rec.bbl);
     });
 }
+
+/// Buyers ask a price for filling an empty building, and only for the part there is to fill. All of it came off a building the
+/// month it fell under 75% let, whatever was still let: a 70,000 foot office lost 15% over a tenant of 1,400 feet.
+#[test]
+fn a_building_part_empty_is_marked_down_for_that_part() {
+    town(|s| {
+        // (the saved town is older than the survey of what buyers ask: a tenth, about what they do)
+        let asked = s.econ.unletCut.get_or_insert_with(JsMap::new);
+        for k in ["office", "retail", "industrial", "multifamily"] { asked.set(k, JsNum(0.1)); }
+        let s = &*s;
+        let m = s.month.0;
+        let mk = land::market_of(&s.econ);
+        let lp = value::LandPx::new(&s.econ, mk.as_ref());
+        let (mut read, mut mixed) = (0, 0);
+        for rec in standing(s) {
+            let uses = lots::uses_ref(&rec);
+            let one: Vec<_> = uses.iter().filter(|u| **u != "multifamily").map(|u| {
+                let sf = lots::use_rentable_sf(&rec, u) * value_occ(s, &rec, u);
+                (*u, sf)
+            }).collect();
+            // the share it takes off what it would be worth but for that, with `share` of what each use lets in a usual year let
+            let off = |share: f64| {
+                let roll: Vec<engine_rs::state::types::Tenant> = one.iter().filter(|_| share > 0.0).map(|(u, sf)| serde_json::from_value(json!({
+                    "name": "", "sector": "finance", "credit": 0, "use": u, "sf": sf * share, "rentPsf": 20, "net": false, "startM": m - 12.0, "endM": m + 48.0 })).unwrap()).collect();
+                let mut h = appraise::conveyed_vessel(s, &rec, false, Some("good"));
+                (h.tenants, h.cond_idx, h.assessed) = (&roll, Some(0.9), Some(1e6));
+                h.occ = h.occ.map(|_| value_occ(s, &rec, "multifamily") * share);
+                let p = appraise::holding_value_parts(&lp, &rec, &s.econ, &h, Some(m));
+                1.0 - (p.marked + p.works + p.catchUp) / p.firstUp
+            };
+            let empty = off(0.0);
+            if !(empty > 0.001) || !empty.is_finite() { continue; }
+            // let as in a usual year: nothing off. A quarter, a half, three quarters of it: that part of what an empty one gives up
+            for share in [1.0, 0.8, 0.75, 0.7, 0.5, 0.25] {
+                let (is, want) = (off(share), empty * (1.0 - share));
+                assert!((is - want).abs() < 1e-6, "{}: {:.1}% off with {:.0}% of it let, and {:.1}% empty", rec.bbl, 100.0 * is, 100.0 * share, 100.0 * empty);
+            }
+            read += 1; mixed += (uses.len() > 1) as usize;
+        }
+        assert!(read > 50 && mixed > 3, "{read} buildings, {mixed} of them of two uses");
+    });
+}
+fn value_occ(s: &GameState, rec: &ParcelRecord, u: &str) -> f64 { engine_rs::month::rent::use_occupancy(rec, &s.econ, u, true) }

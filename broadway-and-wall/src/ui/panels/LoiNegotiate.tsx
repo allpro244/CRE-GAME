@@ -7,8 +7,8 @@ import Slider from "@/ui/Slider";
 import type { GameState, LOI } from "@/shared/engineTypes";
 import { CREDIT_LABEL, monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
-import { resolveRec } from "@/iface/gen/value";
-import { marketRentFor } from "@/iface/gen/leasing";
+import { resolveRec, useRentableSf } from "@/iface/gen/value";
+import { marketRentFor, minLettableSf, useVacantSf } from "@/iface/gen/leasing";
 import type { RentBasis } from "@/shared/types/engine/leasing";
 import { dominantUse } from "@/iface/gen/mix";
 import { useStore } from "@/state/store";
@@ -20,7 +20,7 @@ import { usd, sf, pctSigned } from "@/ui/format";
 import { Row } from "@/ui/panels/shared";
 import { Gloss } from "@/ui/Glossary";
 import { CREDIT_WORDS } from "@/ui/advisor";
-import { useNativeReads } from "@/state/nativeReads";
+import { readThen, useNativeReads } from "@/state/nativeReads";
 
 export function loiMarketPsf(
   game: GameState, parcels: ParcelTable, loi: LOI, basis: RentBasis = "face",
@@ -195,6 +195,24 @@ const marksApart = (marks: Mark[], min: number, max: number): Mark[] => marks.fi
   || Math.abs(m.at - marks[0].at) / Math.max(1e-9, max - min) * 100 > (m.label.length + marks[0].label.length) + 4);
 
 /**
+ * THE COUNTER MOST LETTERS GET, IN ONE PRESS: their own terms at the rent that makes the letter worth the market, the
+ * figure its net effective is read against. Null when it is worth that already, cannot be countered, or cannot be paid
+ * for from cash (a counter the tenant takes is signed at once, and the sliders say what it borrows).
+ */
+export function marketCounter(game: GameState, parcels: ParcelTable, loi: LOI): Counter | null {
+  if (loi.countered || loi.stage === "countered") return null;
+  const r = letterRead(game, parcels, loi), bumpPct = bumpOf(loi);
+  if (!(r.market > 0) || r.vsMkt > -0.005) return null;
+  // what a dollar of rent adds to the net effective is the same at any rent
+  const worth = (rent: number) => ownerEffectivePsf(loi, rent, loi.tiPsf, loi.freeM, bumpPct);
+  const at0 = worth(0), slope = worth(1) - at0;
+  if (!(slope > 1e-9)) return null;
+  const rentPsf = Math.ceil(((r.market - at0) / slope) * 100) / 100;
+  const asked: LOI = { ...loi, rentPsf }, funds = signingFunds(game, parcels, asked);
+  return rentPsf > loi.rentPsf && funds.ok && !(funds.short > 0) ? { rentPsf, tiPsf: loi.tiPsf, freeM: loi.freeM, bumpPct, termM: loi.termM } : null;
+}
+
+/**
  * Sliders and what they come to. Parent owns Sign / Decline / Decide later;
  * this owns the counter draft and Send counter / Best & final / Back. Until a
  * dial moves the draft is their own letter, so the button is Sign, not a dead
@@ -222,7 +240,7 @@ export function LoiCounterDraft({
   const [cRent, setCRent] = useState(+(initial?.rentPsf ?? loi.rentPsf).toFixed(2));
   const [cTi, setCTi] = useState(initial?.tiPsf ?? loi.tiPsf);
   const [cFree, setCFree] = useState(initial?.freeM ?? loi.freeM);
-  const [cBump, setCBump] = useState(initial?.bumpPct ?? bumpOf(loi));
+  const [cBump, setCBump] = useState(initial?.bumpPct ?? loi.bumpPct ?? DEFAULT_BUMP_PCT);
   const [cTerm, setCTerm] = useState(initial?.termM ?? loi.termM);
   const openTerm = loi.openTermM ?? loi.termM;
   // EVERYTHING ON THIS CARD IS STRUCK OVER THE TERM ON THE DIAL, not the term
@@ -350,14 +368,13 @@ export function LoiCounterDraft({
             type="button"
             className="btn"
             onClick={() => {
-              const theirNe = openingNe(loi);
-              let lo = 0.3 * cRent, hi = 2 * Math.max(cRent, market);
-              for (let i = 0; i < 40; i++) {
-                const mid = (lo + hi) / 2;
-                if (netEffectivePsf(view, mid, 0, cFreeC, cBump) < theirNe) lo = mid; else hi = mid;
-              }
-              setCTi(0);
-              setCRent(Math.floor(((lo + hi) / 2) * 4) / 4);
+              // net effective rent moves in a straight line with the rent, so two readings of it give the rent that matches
+              const lo = 0.3 * cRent, hi = 2 * Math.max(cRent, market);
+              readThen(() => ({ ne: openingNe(loi), a: netEffectivePsf(view, lo, 0, cFreeC, cBump), b: netEffectivePsf(view, hi, 0, cFreeC, cBump) }), ({ ne, a, b }) => {
+                const rent = b > a ? lo + ((ne - a) / (b - a)) * (hi - lo) : cRent;
+                setCTi(0);
+                setCRent(Math.floor(Math.min(hi, Math.max(lo, rent)) * 4) / 4);
+              });
             }}
           >
             No TI, lower rent
@@ -412,6 +429,15 @@ export function LoiCounterDraft({
 }
 
 /** Summary grid for the letter — opening terms, or the final conversation. */
+/** Signing a letter can leave less space than the building's smallest suite, which nobody can ever lease. */
+export function strandedSf(game: GameState, parcels: ParcelTable, loi: LOI): { left: number; rentable: number } {
+  const h = game.holdings[loi.bbl], rec = resolveRec(parcels, game, loi.bbl);
+  if (!h || !rec || loi.kind === "renewal" || loi.kind === "prelease") return { left: 0, rentable: 1 };
+  const use = loi.use ?? dominantUse(rec);
+  const left = useVacantSf(rec, h, use) - loi.sf;
+  return { left: left >= 100 && left < minLettableSf(rec, use) ? Math.round(left) : 0, rentable: Math.max(1, useRentableSf(rec, use)) };
+}
+
 export function LoiTermsGrid({
   loi, game, market, feeRate,
 }: {
@@ -427,10 +453,14 @@ export function LoiTermsGrid({
   const annual = loi.rentPsf * loi.sf;
   const r = letterRead(game, parcels, loi);
   const funds = signingFunds(game, parcels, loi);
+  const { left, rentable } = strandedSf(game, parcels, loi);
   const prevRent = loi.kind === "renewal" && loi.tenantIdx !== undefined
     ? h?.tenants[loi.tenantIdx]?.rentPsf : undefined;
   const offer = loi.openRentPsf ?? loi.rentPsf;
   const isFinal = loi.stage === "countered";
+  // what the rent paid today is set against: their last word once they have given it, not the letter they opened with
+  const said = isFinal ? loi.counterRentPsf ?? loi.rentPsf : offer;
+  const rivals = loi.blockId === undefined ? [] : game.lois.filter((l) => l.id !== loi.id && l.bbl === loi.bbl && l.blockId === loi.blockId);
   const bump = bumpOf(loi);
   const recov = loi.recovery ?? (loi.net ? "nnn" : "gross");
   // what their first letter was worth on the same scale, once either side has moved
@@ -454,9 +484,9 @@ export function LoiTermsGrid({
       {prevRent !== undefined && (
         <Row
           k="Current rent"
-          v={`$${prevRent.toFixed(2)}/sf, offer $${offer.toFixed(2)} (${pctSigned(offer / prevRent - 1, 0)})`}
+          v={`$${prevRent.toFixed(2)}/sf, ${isFinal ? "final offer" : "offer"} $${said.toFixed(2)} (${pctSigned(said / prevRent - 1, 0)})`}
           strong
-          bad={offer < prevRent}
+          bad={said < prevRent}
         />
       )}
       {isFinal && loi.askedRentPsf !== undefined && (
@@ -493,7 +523,7 @@ export function LoiTermsGrid({
       {!isFinal && <Row k="Rent" v={`$${loi.rentPsf.toFixed(2)}/sf`} strong />}
       <Row
         k={<Gloss term="net effective">Net effective</Gloss>}
-        v={`$${r.ne.toFixed(2)}/sf, ${vsMarketWords(r.vsMkt)} ($${r.market.toFixed(2)})`}
+        v={`$${r.ne.toFixed(2)}/sf, ${vsMarketWords(r.vsMkt)} net effective ($${r.market.toFixed(2)})`}
         strong
         bad={r.vsMkt < -0.1}
       />
@@ -501,6 +531,7 @@ export function LoiTermsGrid({
       {loi.tourRead?.bid != null && loi.tourRead.firstBid != null && loi.tourRead.bid > loi.tourRead.firstBid && (
         <Row k="Gained by broker" v={`+$${((loi.tourRead.bid - loi.tourRead.firstBid) * loi.tourRead.post).toFixed(2)}/sf net effective, included`} />
       )}
+      {left > 0 && <Row k="Leaves unleasable" v={`${sf(left)}, ${Math.round((left / rentable) * 100)}% of the space`} title="Under the building's smallest suite, so no tenant can take it." bad />}
       {/* THE CHEQUE, AND WHAT IT IS MADE OF: the lines under it add up to it. */}
       <Row
         k={loi.kind === "prelease" ? "Cost" : "Cash to sign"}
@@ -515,6 +546,8 @@ export function LoiTermsGrid({
           v={usd(n) + (k === "Commission" && feeRate ? `, ${Math.round(feeRate * 100)}% of rent` : "")} />
       ))}
       {r.bill.later > 0 && <Row k="Commission later" v={`${usd(r.bill.later)}, owed`} title={BILL_HELP.Commission} />}
+      {/* TWO LETTERS, ONE SPACE: only one can sign, and a counter to one brings the other's answer forward. */}
+      {rivals.length > 0 && <Row k="Same space wanted by" v={rivals.map((l) => `${l.name}${l.awaitM !== undefined ? ", has your counter" : ""}`).join("; ")} strong />}
       {/* "Answer by Jan 2008" in January read like a date, not a deadline. */}
       <Row k="Answer by" v={monthLabel(loi.expiresM - 1) + (loi.expiresM - 1 <= game.month ? ", this month" : loi.expiresM - 2 === game.month ? ", next month" : "")} bad={loi.expiresM - 1 <= game.month} />
       {recov === "gross" && <Row k="OpEx" v="Full gross, landlord pays all" bad />}

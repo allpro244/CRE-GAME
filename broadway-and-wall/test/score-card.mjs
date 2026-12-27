@@ -53,7 +53,10 @@ const effects = (jobs, state) => {
   return E.reading(book, () => offices.map((o) => jobs.map((p) => E.programEffect(book, o.rec, holdings[o.bbl], p))));
 };
 const wornAt = (o) => Math.min(0.45, o.fresh - 0.25);
-const worn = effects(PROGRAMS, (o) => ({ condIdx: wornAt(o) })), top = effects(PROGRAMS, (o) => ({ condIdx: o.fresh }));
+// (all four parts at that condition: since #2006 a building known only by its average reads each part at its own wear, and a
+// facade, rated for 35 years against a lobby's 15, still has nine years left where the average is 0.45)
+const allAt = (x) => ({ condIdx: x, parts: { roof: x, facade: x, mech: x, lobby: x } });
+const worn = effects(PROGRAMS, (o) => allAt(wornAt(o))), top = effects(PROGRAMS, (o) => ({ condIdx: o.fresh }));
 const replaced = PROGRAMS.map((p) => effects([p], (o) => {
   const parts = { roof: 0.45, facade: 0.45, mech: 0.45, lobby: 0.45, [p.part]: o.fresh };
   return { parts, condIdx: E.partsMean(parts) };
@@ -112,11 +115,15 @@ check(w > 0, "no office to test the works on");
 // paid through the books.
 {
   let buy = null;
-  for (const li of g.listings ?? []) {
-    const rec = E.resolveRec(parcels, g, li.bbl);
-    if (!rec || rec.class !== "office" || !rec.bldgArea || li.ask > g.cash * 0.5) continue;
-    const r = E.executePurchase(g, parcels, li.bbl, li.ask, "cash", false, 1);
-    if (!r.err) { buy = li.bbl; g = r.s; break; }
+  // (no office may be for sale in a given month)
+  for (let m = 0; m < 24 && !buy; m++) {
+    if (m) g = E.advanceMonth(g, parcels, bbls, adjacency);
+    for (const li of g.listings ?? []) {
+      const rec = E.resolveRec(parcels, g, li.bbl);
+      if (!rec || rec.class !== "office" || !rec.bldgArea || li.ask > g.cash * 0.5) continue;
+      const r = E.executePurchase(g, parcels, li.bbl, li.ask, "cash", false, 1);
+      if (!r.err) { buy = li.bbl; g = r.s; break; }
+    }
   }
   check(!!buy, "bought nothing to test replace-when-due on");
   if (buy) {

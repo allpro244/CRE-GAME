@@ -8,12 +8,13 @@ class Paint:
 	var quads := 0
 	var yellow := []
 	var ages := []
-	func quad(m,a,b,c,d,_n,_uv,uv2):
+	func tri(_m,_a,_b,_c,_n,_ua=null,_ub=null,_uc=null): pass
+	func quad(m,a,b,c,d,_n,_uv=null,uv2=Vector2.ZERO):
 		quads += 1
 		if m == "yellow":
 			assert(uv2 == Vector2.ZERO)
 			yellow.append([Vector2(a.x+d.x,-a.z-d.z)*0.5,Vector2(b.x+c.x,-b.z-c.z)*0.5])
-		else:
+		elif m == "white":
 			assert(uv2.x > 0.0 and uv2.x < 1.0)
 			ages.append(uv2.x)
 
@@ -30,6 +31,13 @@ func _check_paint(s,paint) -> void:
 			assert(nearest[0].distance_to(nearest[1]) >= 1.56, str("Yellow overlaps zebra at ",cr[0]))
 
 
+func _plan(s) -> void:
+	if s.plan != null: s.plan.net.free()
+	s.medians.clear()
+	s.plan = Streets.StreetPlan.new(s)
+	s.plan.plan()
+
+
 func _initialize() -> void:
 	# A 22 m street has 4.4 m footways. Two travelling lanes on
 	# either side cannot fit once the parking/bus lane is deducted.
@@ -43,7 +51,7 @@ func _initialize() -> void:
 	s.W = World.new()
 	var paint := Paint.new()
 	var seen := {}
-	var m := {"white": "white", "yellow": "yellow"}
+	var m := {"white": "white", "yellow": "yellow", "avenue": "avenue", "kerb": "kerb", "granite": "granite", "grass": "grass", "plazapave": "plazapave"}
 	var a := Vector2(-35,11)
 	var v := Vector2(-11,11)
 	var b := Vector2(-11,35)
@@ -75,6 +83,7 @@ func _initialize() -> void:
 	s.crossings.clear()
 	s.P.lines = {"zebra":[[[-6,14],[-0.25,14]]],"centerline1":[[[0,6.6],[0,35]]]}
 	s.P.linew = {"centerline1":[22]}
+	_plan(s)
 	s._markings(paint,m)
 	assert(s.crossings.size()==1 and paint.yellow.size() >= 4)
 	_check_paint(s,paint)
@@ -85,9 +94,11 @@ func _initialize() -> void:
 		s._index_sidewalks()
 		s._clean_faces()
 		paint = Paint.new()
+		_plan(s)
 		s._markings(paint,m)
 		_check_paint(s,paint)
 		print(s.P.source.name," crossings ",s.crossings.size()," yellow quads ",paint.yellow.size())
+	s.plan.net.free()
 	s.W.free()
 	s.free()
 	print("PASS kerb allowance, opposing sidewalks, complete and deduplicated crosswalk, clear centre paint")

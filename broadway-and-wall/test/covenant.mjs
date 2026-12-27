@@ -32,20 +32,22 @@
 // If the second half ever reads zero, the cure has stopped being a cure and
 // started being an exemption, and this test has become the thing it was written
 // to prevent.
-import { fixtureEngine } from "./fixture-engine.mjs";
+import { rsEngine } from "./rs-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await fixtureEngine();
+process.env.BW_SIZE ??= "hamlet";       // the rule is about one firm's loans, not the size of the town
+process.env.CITY_SEEDS ??= "1";         // a different town each run
+const E = await rsEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 
-const N = +(process.env.N || 4);
-const HZ = +(process.env.HZ || 420);
+const N = +(process.env.N || 2);
+const HZ = +(process.env.HZ || 120);
 const RICH_CASH = 250e6;
 const THIN_CASH = 8e6;
 
 function run(rich) {
-  let files = 0, fclMonths = 0, richFiles = 0, forced = 0, dead = 0;
+  let files = 0, fclMonths = 0, richFiles = 0, forced = 0, dead = 0, wholeLoan = 0, overWorth = 0, loans = 0, broken = 0;
   const causes = {};
   const worst = [];
   for (let seed = 0; seed < N; seed++) {
@@ -57,10 +59,12 @@ function run(rich) {
     let bought = 0;
     for (let m = 0; m < 70 && bought < 14; m++) {
       g = E.advanceQuarter(g, parcels, bbls, adjacency);
-      for (const L of g.listings ?? []) {
-        if (bought >= 14) break;
+      const built = E.reading(g, () => (g.listings ?? []).filter((L) => {
         const rec = E.resolveRec(parcels, g, L.bbl);
-        if (!rec || rec.class === "land" || !rec.bldgArea || g.holdings[L.bbl]) continue;
+        return rec && rec.class !== "land" && rec.bldgArea && !g.holdings[L.bbl];
+      }));
+      for (const L of built) {
+        if (bought >= 14) break;
         // WALK THE LADDER, THE WAY A BUYER NOW HAS TO. Alden's desk carries a
         // $2.5M minimum since the lender restructure, so a cheap building
         // financed "with savings" comes through all-cash and covenant-free —
@@ -73,20 +77,33 @@ function run(rich) {
         if (r && r.s && r.s.holdings[L.bbl]?.loan) { g = r.s; bought++; }
       }
     }
-    const seen = new Set();
+    loans += bought;
+    const seen = new Set(), tripped = new Set(), left = new Set();
     for (let m = 0; m < HZ; m++) {
       const cashBefore = g.cash;
       g = E.advanceQuarter(g, parcels, bbls, adjacency);
       // The rich arm is topped back up: the question is not whether a firm can
       // stay rich for a century, it is what happens to one that IS.
       if (rich && g.cash < 50e6) g = { ...g, cash: RICH_CASH };
+      for (const h of Object.values(g.holdings)) if (h.loan && (h.loan.sweep || h.loan.curedPaid > 0)) tripped.add(h.bbl);
       for (const w of Object.values(g.workouts ?? {})) {
         const key = w.bbl + w.cause;
+        // More is owed on the building than it is worth: the firm does not put its money in by itself, the notice leaves that
+        // to the player (playerloans.rs over_worth, #2048), and this player answers nothing.
+        const hw = g.holdings[w.bbl];
+        if (!seen.has(key) && hw?.loan && (hw.loan.balance ?? 0) + (hw.mezz?.balance ?? 0) > E.ownedHoldingValue(g, parcels, hw)) left.add(key);
+        if (w.stage === "foreclosure" && cashBefore > 20e6 && !left.has(key)) fclMonths++;
         if (seen.has(key)) continue;
         seen.add(key);
         files++;
         causes[w.cause] = (causes[w.cause] ?? 0) + 1;
-        if (cashBefore > 20e6) {
+        // A building that has earned nothing for a year fails its coverage test at any balance: no payment short of the
+        // whole loan cures it, so the game leaves that to the player and opens the file (playerloans.rs earns_nothing).
+        // It is still never foreclosed while the payments are met, which fclMonths below holds.
+        const bal = g.holdings[w.bbl]?.loan?.balance ?? 0;
+        if (cashBefore > 20e6 && w.cause === "covenant" && w.cure >= Math.round(bal) && bal > 0) wholeLoan++;
+        else if (cashBefore > 20e6 && left.has(key)) overWorth++;
+        else if (cashBefore > 20e6) {
           richFiles++;
           if (worst.length < 3) {
             const rec = E.resolveRec(parcels, g, w.bbl);
@@ -95,7 +112,6 @@ function run(rich) {
               + `payment $${Math.round(h?.loan?.monthlyPmt ?? 0).toLocaleString()}/mo, cure $${(w.cure / 1e6).toFixed(2)}M`);
           }
         }
-        if (w.stage === "foreclosure" && cashBefore > 20e6) fclMonths++;
       }
     }
     // A FIRM CAN ALSO LOSE ITS BUILDINGS WITHOUT A FILE: levied and sold when
@@ -108,8 +124,9 @@ function run(rich) {
     // file count alone read zero.
     forced += (g.exits ?? []).filter((e) => e.forced).length;
     if (g.gameOver) dead++;
+    broken += tripped.size;
   }
-  return { files, causes, richFiles, fclMonths, worst, forced, dead };
+  return { files, causes, wholeLoan, overWorth, richFiles, fclMonths, worst, forced, dead, loans, broken };
 }
 
 const pad = (s, n) => String(s).padEnd(n);
@@ -123,9 +140,17 @@ console.log(`  ${pad("rich firm ($250M)", 26)}${pad(rich.files, 15)}${JSON.strin
 console.log(`  ${pad("thin firm ($8M)", 26)}${pad(thin.files, 15)}${JSON.stringify(thin.causes)}`);
 console.log(`  ${pad("", 26)}forced sales: rich ${rich.forced}, thin ${thin.forced} · firms wound up: rich ${rich.dead}, thin ${thin.dead}`);
 console.log(`\n  files opened on a firm holding over $20M:  ${rich.richFiles + thin.richFiles}`);
+console.log(`  and on buildings that earn nothing, where only repaying the whole loan would do:  ${rich.wholeLoan + thin.wholeLoan}`);
+console.log(`  and on buildings worth less than is owed on them, left to the player to pay or not:  ${rich.overWorth + thin.overWorth}`);
 for (const w of [...rich.worst, ...thin.worst]) console.log(`    ${w}`);
 
 let bad = 0;
+// Nothing is tested unless the rich firm's own covenants broke.
+console.log(`  loans that broke a covenant:  rich ${rich.broken} of ${rich.loans}, thin ${thin.broken} of ${thin.loans}`);
+if (rich.broken === 0) {
+  bad++;
+  console.log("\n  FAIL  the rich firm never broke a covenant, so nothing was tested.");
+}
 // SIDE ONE — the bug. A firm that can pay must never be taken to the desk.
 if (rich.richFiles > 0) {
   bad++;

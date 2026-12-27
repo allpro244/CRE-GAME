@@ -13,6 +13,18 @@ export function observe(E,id,fn) {
   const writes=JSON.parse(E.rs.journal_writes()).map(([a,f,d,site,at])=>({id:`${a}|${WRITTEN[f]??f}`,d,site,seq:at-0.5}));
   return {value,legs,writes};
 }
+/** The engine's actions, each leaving nothing in the journal when it is refused (journal.rs journal_undo). */
+export function refusalsLeaveNothing(E,names) {
+  for(const name of names) {
+    const act=E[name];
+    if(typeof act!=="function") throw Error("no action "+name);
+    E[name]=(...args)=>{
+      const at=E.rs.journal_mark(), r=act.apply(E,args);
+      if(r?.err) E.rs.journal_undo(at[0],at[1]);
+      return r;
+    };
+  }
+}
 export function distributionChecks(legs) {
   const byOperation=new Map();
   for(const l of legs){

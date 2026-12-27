@@ -29,6 +29,7 @@ fn recap_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<Par
     let seasoned = match h.deliveredM { Some(d) => m - d.0 >= RECAP_SEASON_M, None => m - w.formedM.0 >= 2.0 * RECAP_SEASON_M };
     if !seasoned { return Err("Too early. Investors sell from 1 yr after delivery, or 2 yr after they invested if nothing was built.".into()); }
     if h.sale.is_some() { return Err("Listed for sale. Withdraw the listing first.".into()); }
+    if let Some(why) = super::portfolio::package_bar(s, bbl) { return Err(why); }
     let appraisal = round(credit::owned_holding_value(s, dv, p, snap, &h));
     let equity = max(0.0, appraisal - h.loan.val().map_or(0.0, |l| l.balance.0) - h.mezz.as_ref().and_then(|x| x.val()).map_or(0.0, |x| x.balance.0));
     let mut t = w.clone();
@@ -83,6 +84,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         let h = s.holdings.get_mut(&bbl).unwrap();
         credit::hold_mark(month.0, h);
         h.costBasis = JsNum(round(h.costBasis.0 * (1.0 - cap_share) + q.price));
+        h.swapGain = h.swapGain.map(|g| JsNum(round(g.0 * (1.0 - cap_share))));
         s.recaps.get_or_insert_with(Vec::new).push(GameStateRecapsItem { bbl: bbl.clone(), m: month, value: JsNum(q.appraisal) });
         syndicate::close_syndication(s, p, &bbl, true);
         Outcome { msg: Some(format!("Investors bought out for {}{}. You own 100%.", money(q.price),

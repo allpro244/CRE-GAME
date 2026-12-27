@@ -41,13 +41,13 @@ export function purchaseOffers(read: (id: string, lev: number) => Quote) {
   return { quoteOf, select };
 }
 
-// buyQuote already nets transferred tenant deposits. The earnest deposit is
-// credited to the sponsor before the fund and sponsor meet their own shares.
-export function purchaseFunding(quote: Quote, posted: number, split: number, ownPurse: number, fundPurse: number, cash = 0) {
+// buyQuote already nets transferred tenant deposits. The earnest deposit is credited to whoever paid it:
+// `fundPosted` of `posted` came from the fund, the rest from you.
+export function purchaseFunding(quote: Quote, posted: number, split: number, ownPurse: number, fundPurse: number, cash = 0, fundPosted = 0) {
   const { principal, equity } = quote;
   const fundPart = split >= 1 ? equity : Math.round(equity * split);
-  const sponsorDue = Math.max(0, equity - fundPart - posted);
-  const fundShort = fundPart > 0 ? Math.max(0, fundPart - fundPurse) : 0;
+  const sponsorDue = Math.max(0, equity - fundPart - (posted - fundPosted));
+  const fundShort = fundPart > 0 ? Math.max(0, fundPart - fundPosted - fundPurse) : 0;
   // cash under zero has to be raised first, before a dollar of it can close anything
   const ownShort = sponsorDue > ownPurse ? sponsorDue - ownPurse + Math.max(0, -cash) : 0;
   const short = fundShort + ownShort;
@@ -62,9 +62,8 @@ export const fixed = (x: number, digits: number): string => x.toFixed(digits).re
 /** The dollars that leave your hands the day a price is agreed. */
 export const depositAt = (price: number) => Math.round(price * DEPOSIT_PCT);
 
-/** Why a price cannot be agreed today: the deposit is paid from cash and the line of credit on the spot. */
-export function depositShortLine(price: number, purse: number, cash = 0): string | null {
-  const due = depositAt(price);
+/** Why a price cannot be agreed today: your part of the deposit is paid from cash and the line of credit on the spot. */
+export function depositShortLine(price: number, purse: number, cash = 0, due = depositAt(price)): string | null {
   return due > purse ? `Deposit on ${usd(price)}: ${usd(due)}. ${cash < 0 ? `Cash is overdrawn ${usd(-cash)}` : `Available: ${usd(Math.max(0, purse))}`}.` : null;
 }
 
@@ -81,6 +80,9 @@ export function loanWords(p: Terms): string {
   return `${yearsOf(p.termM)} yr ${p.floating ? "floating" : "fixed"}, ${pay}`;
 }
 
+/** "5 yr floating": the difference between two loans from one lender, for the lender list. */
+export const loanTerm = (p: Pick<Terms, "termM" | "floating">): string => `${yearsOf(p.termM)} yr ${p.floating ? "floating" : "fixed"}`;
+
 /** The terms that can cost you the building: who is liable, and any test that runs for the life of the loan. */
 export function loanFacts(p: Product): string {
   return [
@@ -89,29 +91,33 @@ export function loanFacts(p: Product): string {
   ].filter(Boolean).join(" ");
 }
 
-/** Why this lender will not lend, in a few words for its row. Null when it will. */
-export function refusalReason(p: Product, q: Quote, rec: Pick<ParcelRecord, "class"> | null | undefined, noi: number): string | null {
+/** The engine's reason for writing nothing (buy.rs buy_quote), in a few words. */
+const REFUSED: Record<string, string> = {
+  closed: "Not lending now", condition: "Poor condition", minloan: "Below minimum loan", classes: "Apartments only",
+  capital: "Short of capital", borrower: "At its limit for you", guarantor: "Net worth too low",
+};
+
+/** Why this lender will not lend, for its row. Null when it will. */
+export function refusalReason(q: Quote, rec: Pick<ParcelRecord, "class"> | null | undefined): string | null {
   if (q.principal > 0) return null;
-  if (q.bind === "closed") return "Not lending now";
-  if (q.bind === "condition") return "Poor condition";
-  if (q.bind === "minloan") return "Below minimum loan";
-  // The engine answers "income" for these two as well: a lender for apartments
-  // only, and a loan under that lender's own minimum.
-  if (p.classes && rec && !p.classes.includes(rec.class)) return "Apartments only";
-  if (p.minLoan && noi > 0) return "Below minimum loan";
-  return rec?.class === "land" ? "No loan on this lot" : "NOI too low";
+  return REFUSED[q.bind as string] ?? (rec?.class === "land" ? "No loan on this lot" : "NOI too low");
 }
 
 /** The line under the lenders when the picked one writes nothing. */
-export function noLoanLine(p: Product | undefined, q: Quote, rec: Pick<ParcelRecord, "class"> | null | undefined, noi: number): string | null {
+export function noLoanLine(p: Product | undefined, q: Quote, rec: Pick<ParcelRecord, "class"> | null | undefined): string | null {
   if (!p) return null;
-  const why = refusalReason(p, q, rec, noi);
+  const why = refusalReason(q, rec);
   return why ? `${p.lender}: ${why}.` : null;
 }
 
-/** Why the largest loan this lender offers is not larger. Null when there is no loan. */
+/** Why the largest loan this lender offers is not larger. Null when there is no loan. The lender sizes the loan first, then lends less on these leases. */
 export function loanLimitLine(p: Product | undefined, q: Quote, price: number): string | null {
   if (!(q.principal > 0)) return null;
+  const kept = q.haircut ?? 1;
+  if (kept >= 0.995) return limitLine(p, q, price);
+  return `${limitLine(p, { ...q, principal: q.principal / kept } as Quote, price)} Then ${Math.round((1 - kept) * 100)}% less${q.leasesWhy ? ` because ${q.leasesWhy}` : " for the leases in place"}.`;
+}
+function limitLine(p: Product | undefined, q: Quote, price: number): string {
   const got = `${Math.round((100 * q.principal) / Math.max(1, price))}%`;
   const usual = `${Math.round(q.ltvCap * 100)}%`;
   const tested = p?.floating ? " Tested at a stressed rate." : "";
@@ -119,7 +125,7 @@ export function loanLimitLine(p: Product | undefined, q: Quote, price: number): 
     case "guarantor": return `Max loan ${usd(q.principal)}, limited by firm net worth.`;
     case "appraisal": return `Sized on a ${usd(q.appraised ?? 0)} appraisal. The ${usd(q.overpay ?? 0)} above it is all equity.`;
     case "ltv": return `Max LTV ${usual}.`;
-    case "stab": return Math.abs(q.principal - STAB_LTV * q.stabValue) < 1
+    case "stab": return Math.abs(q.principal - STAB_LTV * q.stabValue) < 2
       ? `Max loan ${Math.round(STAB_LTV * 100)}% of ${usd(q.stabValue)} stabilized value.`
       : `Max LTV ${got}, sized on ${usd(q.stabValue)} stabilized value.`;
     case "dscr": return q.modelBound
@@ -138,7 +144,7 @@ export function closingLines(q: Quote, price: number, posted: number) {
 }
 
 /** "reposition ($0.4M of work), hold · 10.2% levered", the line stored with a buyer's bid, as sentences. The rate is the return it asks for, not a forecast. */
-export function buyerPlanWords(plan: string | undefined): string {
+export function buyerPlanWords(plan: string | undefined, land = false): string {
   if (!plan) return "";
   const [what, target] = plan.split(" · ");
   const words = what
@@ -149,7 +155,7 @@ export function buyerPlanWords(plan: string | undefined): string {
     .replace(/^let the empty space in (\S+) months and hold/, "to let the empty space in $1 months, then hold it")
     .replace(/^lease up and sell/, "to fill the empty space and sell")
     .replace(/^bank the land/, "to keep the land")
-    .replace(/^tear down and/, "to tear it down and")
+    .replace(/^tear down and/, land ? "to" : "to tear it down and")   // (a bare lot has nothing on it to tear down)
     .replace(/^convert to/, "to convert it to")
     .replace(/^move /, "to move ");
   const wants = target?.match(/^([\d.]+)% (levered|unlevered)$/);

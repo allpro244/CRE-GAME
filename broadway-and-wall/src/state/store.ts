@@ -11,7 +11,8 @@ import { fitsTown, openingState, rebuildTown } from "@/state/townIdentity";
 import { dropNativeMonth, nativeLaneTown, nativeRestoreCuts } from "@/state/nativeMonth";
 import { nativeEngine } from "@/godot/engineClient";
 import { MILESTONES } from "@/shared/sim";
-import { deliveriesThisMonth, cityDeliveriesThisMonth } from "@/iface/gen/cycleDigest";
+import { marketTurn, monthLines, newDeliveries, newExits, saidLines } from "@/state/monthNews";
+import { cityDeliveriesThisMonth } from "@/iface/gen/cycleDigest";
 import { deliveryWorthCeremony } from "@/iface/gen/deliveryNotice";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
@@ -30,16 +31,17 @@ import { listPortfolio, repricePortfolio, counterPortfolio, acceptPortfolioBid, 
 import { buyPortfolio, offerStreetBook, acceptStreetBook } from "@/iface/gen/portfoliosale";
 import { offerTakePrivate } from "@/iface/gen/takeprivate";
 import { contestLandmark } from "@/iface/gen/zoning";
-import { refinance, buyRateCap, payOffLoan, paydownLoan, placeMezz } from "@/iface/gen/debt";
+import { refinance, buyRateCap, payOffLoan, payOffMezz, paydownLoan, placeMezz } from "@/iface/gen/debt";
 import { sellLandLeaseBack, buyLandBack } from "@/iface/gen/leasehold";
-import { buyOutPartner, fundTakesSiteShare } from "@/iface/gen/jv";
+import { buyOutPartner } from "@/iface/gen/jv";
 import { drawLoc, locLimit, locRate, repayLoc } from "@/iface/gen/credit";
 import { openFacility, refinanceFacility, repayFacility, releaseFromFacility } from "@/iface/gen/facility";
-import { raiseFund, callFundCapital, distributeFund, fundSplitOf } from "@/iface/gen/fund";
-import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setOpsPolicy, demolish } from "@/iface/gen/dev";
+import { raiseFund, callFundCapital, distributeFund, lendToFund, stopFundJob, buyFromFund } from "@/iface/gen/fund";
+import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setStanding, setOpsPolicy, demolish, filePlans } from "@/iface/gen/dev";
+import type { StandingOrders } from "@/shared/types/engine/dev";
 import { netWorth, resolveRec, ownedHoldingValue } from "@/iface/gen/value";
 import { lastReadings, nwOf } from "@/ui/derive";
-import { usd as usdShort, usdSigned, pctSigned } from "@/ui/format";
+import { usd as usdShort, usdExact as usdFull, usdSigned, pctSigned } from "@/ui/format";
 import { placeName } from "@/ui/placeName";
 import { periodRecap, firmTier, yearReview } from "@/iface/gen/standing";
 import { newGoal, goalVerdict } from "@/iface/gen/goals";
@@ -47,20 +49,25 @@ import type { GoalId } from "@/shared/types/engine/goals";
 import type { GameSetup } from "@/shared/engineTypes";
 import { isIronman } from "@/shared/setup";
 import { prepareResume } from "@/state/nativeLoad";
-import { loadGame, saveGame, listSaves, deleteSave, type SaveMeta } from "@/state/saves";
-import { REGION_SAVE_REFUSAL } from "@/shared/save";
+import { loadSave, saveGame, listSaves, deleteSave, keepTownBeside, hasCuts, peekSave, saveRecord, type SaveMeta, type SaveTown } from "@/state/saves";
+import { keepOf, keepTown, lotsChanged, sameLots, townOf, type TownKeep } from "@/state/townKeep";
+import { REGION_SAVE_REFUSAL, versionRefusal } from "@/shared/save";
 import { autosaveEvery } from "@/state/autosave";
 import { currentCity, currentSeed, setSeed, rerollCity, setCity, currentSize, setSize, currentDev, setDev, currentCash0, setCash0 } from "@/state/city";
 import { cityList, cityName, CITY_PLAN, type GeneratedCity } from "@/citygen/index.mjs";
 import { siteGeometry, applySplitFeatures } from "@/shared/lotsplitGeom";
-import { cutTownOffThread } from "@/state/townClient";
+import { cutTownAhead, cutTownOffThread, townAhead } from "@/state/townClient";
 import { cityUp, offerCity, riseNow, setRise } from "@/state/cityRise";
 import { nativeNewGame, nativeNewGameOn, setupRead } from "@/state/nativeNewGame";
 import type { TownRequest } from "@/state/townWorker";
 import { dropNativeGuess, monthOffThread, primeAhead, spanOffThread } from "@/state/simClient";
-import { benchRunSeed } from "@/godot/bench";
-import { actionWaiting, runAction as dispatchAction, sayUnanswered } from "@/state/nativeActions";
-import { holdReadsForMonth, pendingNativeReads } from "@/state/nativeReads";
+import { BENCH, benchRunSeed } from "@/godot/bench";
+import { actionWaiting, runAction as dispatchAction, runEach, sayUnanswered, type Each } from "@/state/nativeActions";
+import { holdReadsForMonth, pendingNativeReads, settleReads } from "@/state/nativeReads";
+import { withReadStatus } from "@/iface/runtime";
+import { POOL } from "@/state/moneyAhead";
+import type { MoneyCard, MonthNote } from "@/state/moneyCards";
+import type { AttentionItem } from "@/shared/types/engine/sim";
 
 export type DesignCamOp = "left" | "right" | "up" | "down" | "in" | "out" | "reset";
 export type Lens = "none" | "land" | "demand" | "owners" | "sites" | "demandSites" | "leases" | "vacancy" | "pencils" | "listings";
@@ -100,9 +107,9 @@ export interface DesignPreview {
   stands?: boolean;
 }
 /** The desks on a property's full page. Mirrors ui/panels/shared PropTab. */
-export type PropertyTab = "summary" | "leasing" | "money" | "ops" | "deal" | "build" | "history" | "ask";
+export type PropertyTab = "summary" | "leasing" | "money" | "ops" | "deal" | "build" | "history" | "ask" | "works";
 
-export type Page = "none" | "portfolio" | "deals" | "market" | "buildings" | "players" | "economy" | "books" | "news" | "leasing" | "debt" | "investors" | "property" | "saves" | "notes" | "settings" | "primer" | "firm" | "rankings" | "banks" | "industries" | "land" | "brokers";
+export type Page = "none" | "portfolio" | "deals" | "market" | "buildings" | "players" | "economy" | "books" | "news" | "leasing" | "debt" | "investors" | "property" | "saves" | "notes" | "settings" | "primer" | "firm" | "rankings" | "banks" | "industries" | "land" | "brokers" | "orders";
 
 /**
  * WHERE THE APP IS, and the reason this type exists at all.
@@ -129,12 +136,16 @@ export interface Resume {
   month: number;
   cash: number;
   savedAt: number;
+  /** What else its town is cut from, where the save's record says (state/saves.ts SaveTown). */
+  town?: SaveTown;
   /** The run plays under ironman save rules (engine/setup.ts). */
   ironman?: boolean;
   /** The game has ended: nothing to go on with, only its result to read. */
   over?: boolean;
   /** The game itself, as the engine held it when the page died (state/pageBack.ts): the slot is not read. */
   state?: GameState;
+  /** The player was told that its city came out another way, and opens it so. */
+  anyway?: boolean;
 }
 
 interface AppState {
@@ -177,7 +188,7 @@ interface AppState {
   /** Step back to the previous room and deed. No-op with nowhere to go. */
   goBack: () => void;
   /** `attnKey`: an attentionItems key — clicking the toast opens it via openAttention. */
-  toast: { text: string; kind: "ok" | "err" | "critical"; at: number; attnKey?: string; yearReview?: boolean } | null;
+  toast: { text: string; kind: "ok" | "err" | "critical"; at: number; attnKey?: string; yearReview?: boolean; /** The lines still up are of a game just left: this one stands alone. */ alone?: boolean } | null;
   /** Command palette (Cmd/Ctrl-K). View flag only — never part of the save. */
   paletteOpen: boolean;
   setPaletteOpen: (v: boolean) => void;
@@ -204,6 +215,8 @@ interface AppState {
   phase: Phase;
   /** The campaign the start screen can go back to, or null if there is none. */
   resume: Resume | null;
+  /** A save whose city did not come out as it was: the start screen asks before it opens. The counts, where the save kept its lots. */
+  townOdd: { run: Resume; changed?: number; of?: number; yours?: number } | null;
   /** The town being generated right now, so the screen can say what it is doing. */
   building: string | null;
   /** Select it; from anywhere but the map itself the camera goes there too (owner). */
@@ -211,29 +224,39 @@ interface AppState {
   hover: (bbl: string | null) => void;
   /** Select it AND take the camera there. */
   focus: (bbl: string, closePanel?: boolean) => void;
+  /** The next building of a list in the place of this one: Back still goes to the list. */
+  stepTo: (bbl: string) => void;
   /** Route an attentionItems key to the right desk / parcel. */
   openAttention: (key: string) => void;
   /** Prior game snapshot for cycle digest deltas (UI only, not saved). */
   prevForDigest: GameState | null;
+  /** What happened to the player's money, waiting to be read (state/moneyCards.ts), and the month's own lines for Open items. */
+  moneyCards: MoneyCard[];
+  monthNotes: MonthNote[];
+  dismissMoneyCard: (key: string) => void;
   /** Non-blocking delivery ceremony payload. */
   deliveryCeremony: {
     bbl: string; address: string; use: string; sf: number; value?: number; rival?: boolean;
     /** Your own delivery: the all-in basis the holding now carries, and the lease-up read. */
     basis?: number; monthsToLet?: number | null; letPct?: number;
   } | null;
+  /** More of your own buildings that opened, behind that one. */
+  deliveriesWaiting: NonNullable<AppState["deliveryCeremony"]>[];
   dismissDeliveryCeremony: () => void;
   /** The year whose review card is up, if any (UI only). See standing.ts. */
   yearReviewY: number | null;
   /** The year card is drawn only when asked for — a December no longer stops the clock. */
   yearReviewOpen: boolean;
-  openYearReview: () => void;
+  openYearReview: (y?: number) => void;
   dismissYearReview: () => void;
   /** Milestones reached in the last advance, for the banner (UI only). */
   milestoneFlash: string[] | null;
   /** The run's goal was just met or missed (UI only). */
   goalCard: "done" | "failed" | null;
-  /** A sale just closed — the index into game.exits, and the cash it put in the account (UI only). */
-  exitCard: { i: number; cash?: number } | null;
+  /** Sales closed and not yet read, oldest first: the index into game.exits, and the cash it put in the account (UI only). */
+  exitCards: { i: number; cash?: number; fund?: boolean }[];
+  /** Your fund just closed its raise (UI only). */
+  fundCard: boolean;
   dismissExitCard: () => void;
   setLens: (l: Lens) => void;
   /**
@@ -273,7 +296,7 @@ interface AppState {
   /** Standing acquisition criteria: what a broker's first look must match to stop the clock. */
   setBuyBox: (b: import("@/shared/types/engine/buybox").BuyBox | undefined, was?: import("@/shared/types/engine/buybox").BuyBox) => void;
   /** Take on a new goal mid-run; a decided one moves to the record. */
-  setGoal: (id: GoalId) => void;
+  setGoal: (id: GoalId) => Promise<void>;
   /** Star / unstar a building to follow: the docket says when it lists. */
   toggleWatch: (bbl: string) => void;
   advanceYear: () => void;
@@ -346,6 +369,9 @@ interface AppState {
    */
   fpsOn: boolean;
   setFpsOn: (v: boolean) => void;
+  /** The Saves page offers testing money (Settings, off unless switched on). */
+  testMoney: boolean;
+  setTestMoney: (v: boolean) => void;
   /**
    * PREFER SMOOTHER FRAMES ON WEAK GPUS.
    * Off by default: a capable machine keeps native pixel density and 4× MSAA,
@@ -427,6 +453,7 @@ interface AppState {
   placeMezz: (bbl: string) => void;
   /** Retire a mortgage with cash (and the line if needed) — balance + prepay penalty. */
   payOffLoan: (bbl: string) => void;
+  payOffMezz: (bbl: string) => void;
   paydownLoan: (bbl: string, amount: number) => void;
   sellLandLeaseBack: (bbl: string) => void;
   buyOutPartner: (bbl: string) => void;
@@ -465,16 +492,23 @@ interface AppState {
   acceptCounter: (bbl: string) => void;
   walkAway: (bbl: string) => void;
   raze: (bbl: string) => void;
+  /** The plans for a new building go to the city. */
+  filePlans: (bbl: string) => Promise<void>;
   program: (bbl: string, id: string, grade?: number) => void;
   stance: (bbl: string, v: number, use?: BuiltClass) => void;
   flatsPricing: (bbl: string, mode: "office" | "set") => void;
   flatsTerms: (bbl: string, t: { freeW?: number | null; renew?: "turn" | "ask" }) => void;
+  /** The standing orders, whole: a field left out is off. */
+  standing: (o: StandingOrders) => void;
   ops: (bbl: string, v: { service?: -1 | 0 | 1; plan?: 0 | 1; autoReplace?: boolean }) => void;
   opsPolicy: (v: { service: -1 | 0 | 1; plan: 0 | 1; stance?: number }) => void;
   brokerAll: (on: boolean) => void;
   /** A setting kept in the campaign itself (the clock's stop rule, brokers' calls). */
   changeGame: (patch: Partial<GameState>) => void;
   listSale: (bbl: string, ask: number, mode?: "quiet" | "marketed", instructions?: SaleInstructions) => void;
+  /** Many at once: each marketed at the price given with it, or, with none, taken off the market. */
+  listEach: (rows: { bbl: string; ask: number }[]) => Promise<void>;
+  delistEach: (bbls: string[]) => Promise<void>;
   /** Standing instructions to the listing broker; null withdraws them. */
   setSaleInstructions: (bbl: string, instructions: SaleInstructions | null) => void;
   runBestAndFinal: (bbl: string) => void;
@@ -543,6 +577,8 @@ interface AppState {
   delistSale: (bbl: string) => void;
   acceptOffer: (bbl: string) => void;
   declineOffer: (bbl: string) => void;
+  /** The firm buying it has failed: the dead offer goes and the listing stands. */
+  dropFailedBuyer: (bbl: string) => void;
   counterSale: (bbl: string, price: number) => void;
   /** `who`: the bidder the screen showed there, noted at the click. */
   counterBid: (bbl: string, index: number, price: number, who?: string) => void;
@@ -561,12 +597,16 @@ interface AppState {
   /** Buy one deed back out of the pool at the release price. */
   releaseFacility: (bbl: string) => void;
   /** Close a player fund vintage (earned — never a menu size). */
-  raiseFund: () => void;
+  /** `size`: the target, up to what investors would back; none: all of it. */
+  raiseFund: (size?: number) => void;
   callFundCapital: (amount: number) => void;
   distributeFund: (amount: number) => void;
-  /** When true, purchases draw equity from the live fund in its invest period. */
-  /** The fund's share of the next purchase's equity, 0-1 (fund.ts fundSplitOf). */
-  setFundSplit: (split: number) => void;
+  /** Whether you lend the fund what it is short; yes pays the bills it has not. */
+  lendToFund: (on: boolean) => void;
+  stopFundJob: (bbl: string) => void;
+  buyFromFund: (bbl: string) => void;
+  /** Who pays on this deal: the fund's share of its equity, 0-1 (fund.ts fundSplitOf). */
+  setFundPick: (bbl: string, split: number) => void;
   drawCredit: (amt: number) => void;
   repayCredit: (amt: number) => void;
   /** Cut a brand new town on this island at this size and build-out, and play it. */
@@ -598,23 +638,35 @@ const tierFlashed = new Map<number, number>();
  * Do cards open by themselves? With Offer cards off the goal, the sale and the finished building do not come up on
  * their own. The cards do not look at the switch, so one the player clicks for always opens.
  */
+/** The live fund owned some of this building: its sale card shows what a payout would pay. */
+const sharedWithFund = (g: GameState, bbl: string): boolean => !!g.fund && !g.fund.settled && (!!g.holdings[bbl]?.fundOwned || (g.holdings[bbl]?.fundShare ?? 0) > 0);
+/** The engine's refusal of a sale whose buyer has not the money (sales.rs accept_sale_offer). */
+const BUYER_BROKE = /can no longer pay|cannot buy it at/;
 const cardsOpen = () => !useStore.getState().popupsOff;
 /** The goal chosen on the start screen, applied when the town is built. */
 export const pendingGoal: { id: GoalId | null } = { id: null };
-function queueYearReview(prev: GameState, next: GameState, set: (partial: Partial<AppState>) => void) {
-  const before = prev.yearMarks?.at(-1)?.y ?? -1;
+/**
+ * What was already said, and what the month being left had on it. The engine holds one state, and the month after may
+ * land before its answers do, so this is kept here rather than asked of the month before.
+ */
+const said: { seed?: number; year: number; tier: number; keys: Set<string> | null } = { year: -1, tier: -1, keys: null };
+/** The cards and lines a month brought, each run once its answers are in (tellMonth). */
+type Told = (() => void)[];
+function yearTold(prev: GameState, next: GameState, set: (partial: Partial<AppState>) => void): Told {
+  const out: Told = [];
+  const before = said.year;
   const last = next.yearMarks?.at(-1);
   // THE YEAR CLOSES WITHOUT STOPPING THE CLOCK. The review used to open as a
   // card over the map, and a card holds Play until it is dismissed — every
   // December. It is a line in the toast lane now; a click opens the card.
   if (last && last.y >= 0 && last.y > before) {
-    set({ yearReviewY: last.y, yearReviewOpen: false });
+    out.push(() => { said.year = last.y; set({ yearReviewY: last.y, yearReviewOpen: false }); });
     const r = yearReview(next, last.y, MILESTONES, START_YEAR);
     // after this tick, so the advance's own month-close toast does not land
     // on the same render and swallow it
-    if (r) setTimeout(() => useStore.setState({
+    if (r) out.push(() => setTimeout(() => useStore.setState({
       toast: { text: `${r.year} annual review. Net worth ${usdShort(r.nw1)}, ${pctSigned(r.nwPct / 100)}.`, kind: "ok", at: Date.now(), yearReview: true },
-    }), 60);
+    }), 60));
   }
   // A milestone is a moment, not a line on the tape.
   const got = MILESTONES.filter((m) => next.milestones?.[m.id] !== undefined && prev.milestones?.[m.id] === undefined).map((m) => m.label);
@@ -622,16 +674,18 @@ function queueYearReview(prev: GameState, next: GameState, set: (partial: Partia
   // The tier reads reputation and lender relationships, which wander, so it
   // only flashes a tier the firm has never stood at on any year mark before —
   // a wobble back up to where it already was is not news.
-  const t0 = firmTier(prev), t1 = firmTier(next);
+  const t0 = said.tier, t1 = firmTier(next);
   const bestMarked = Math.max(-1, ...(prev.yearMarks ?? []).map((m) => m.tier ?? -1));
   // ...and never twice in a session for the same run: a tier wobbling across
   // a line inside one year flashed on every crossing.
   const flashed = tierFlashed.get(next.seed) ?? -1;
-  if (t1.tier > t0.tier && t1.tier > bestMarked && t1.tier > flashed) {
-    got.push(`Reputation: ${t1.label}`);
-    tierFlashed.set(next.seed, t1.tier);
-  }
-  if (got.length) set({ milestoneFlash: got });
+  const up = t0 >= 0 && t1.tier > t0 && t1.tier > bestMarked && t1.tier > flashed;
+  if (up) got.push(`Reputation: ${t1.label}`);
+  out.push(() => {
+    said.tier = t1.tier;
+    if (up) tierFlashed.set(next.seed, t1.tier);
+    if (got.length) set({ milestoneFlash: got });
+  });
   // THE RUN'S GOAL: met, or out of time. Stamped on the state that is about
   // to be persisted, so it is decided once.
   const verdict = goalVerdict(next, useStore.getState().parcels);
@@ -639,23 +693,26 @@ function queueYearReview(prev: GameState, next: GameState, set: (partial: Partia
     // The native month's cached text and held state still represent the
     // pre-verdict snapshot. Give the edited goal its own snapshot too.
     const goal = verdict === "done" ? { ...next.goal, doneM: next.month } : { ...next.goal, failedM: next.month };
-    next = { ...next, goal };
-    set({ game: next, ...(cardsOpen() ? { goalCard: verdict } : {}) });
+    const met = { ...next, goal };
+    out.push(() => { set({ game: met, ...(cardsOpen() ? { goalCard: verdict } : {}) }); void persist(met); });
   }
-  // A sale that closed inside an advance (an accepted bid settling, an
-  // exchange completing) gets the same card as one closed by hand.
-  const e0 = prev.exits?.length ?? 0, e1 = next.exits?.length ?? 0;
-  if (e1 > e0 && !next.exits[e1 - 1].forced && cardsOpen()) set({ exitCard: { i: e1 - 1 } });
-  return next;
+  return out;
 }
 
-function queueDeliveryCeremony(
-  prev: GameState,
-  next: GameState,
-  parcels: ParcelTable | null,
-  set: (partial: Partial<AppState>) => void,
-) {
-  const player = deliveriesThisMonth(prev, next);
+/**
+ * THE CARDS THAT WAIT FOR NOTHING. A sale that closed inside the month gets the same card as one closed by hand, and a
+ * fund that closed its raise gets its own. Both are read off the two states alone, so they go up as the month lands: held
+ * back for the engine's answers like the rest, they were lost when T was pressed again first.
+ */
+function landed(prev: GameState, next: GameState): void {
+  if (next.spectator || !cardsOpen()) return;
+  const cards = newExits(prev, next).map((i) => ({ i, fund: sharedWithFund(prev, next.exits[i].bbl) }));
+  const fund = !!next.fund && !next.fund.settled && next.fund.raisedM !== prev.fund?.raisedM && next.fund.raisedM > prev.month;
+  if (cards.length || fund) useStore.setState((st) => ({ exitCards: [...st.exitCards, ...cards], ...(fund ? { fundCard: true } : {}) }));
+}
+
+function deliveryTold(prev: GameState, next: GameState, parcels: ParcelTable | null): Told {
+  const player = newDeliveries(prev, next);
   const rival = cityDeliveriesThisMonth(prev, next);
   // THE CARD IS FOR THE SKYLINE: yours or the street's, only one of the five
   // largest buildings on the map takes the screen (deliveryNotice.ts, a
@@ -663,20 +720,27 @@ function queueDeliveryCeremony(
   // in the toast lane — with the one fact the card would have led with, what
   // it is worth against what it cost, rather than a bare address.
   const candidates = [...player, ...rival].filter((b) => parcels && deliveryWorthCeremony(next, parcels, b));
-  const bbl = candidates[0];
-  if (!bbl) {
-    const own = player[0];
-    const oh = own ? next.holdings[own] : undefined;
-    if (own && oh && parcels) {
-      const v = ownedHoldingValue(next, parcels, oh);
-      const addr = resolveRec(parcels, next, own)?.address ?? own;
-      sayAfter(`${addr} complete. Appraised ${usdShort(v)}, cost ${usdShort(oh.costBasis)}.`);
-    }
-    return;
-  }
+  const mine = candidates.filter((b) => player.includes(b));
+  // each of yours has a card, one behind the other; of the street's, only the first, and only with none of yours
+  const cards = (mine.length ? mine : candidates.slice(0, 1)).map((b) => ceremonyOf(next, parcels, b, player.includes(b)));
+  const small = player.filter((b) => !mine.includes(b)).flatMap((own) => {
+    const oh = next.holdings[own];
+    if (!oh || !parcels) return [];
+    return [`${resolveRec(parcels, next, own)?.address ?? own} complete. Appraised ${usdShort(ownedHoldingValue(next, parcels, oh))}, cost ${usdShort(oh.costBasis)}.`];
+  });
+  const out: Told = [];
+  if (cards.length && cardsOpen()) out.push(() => useStore.setState((st) => {
+    const all = [...(st.deliveryCeremony ? [st.deliveryCeremony, ...st.deliveriesWaiting] : []), ...cards];
+    return { deliveryCeremony: all[0], deliveriesWaiting: all.slice(1) };
+  }));
+  const words = [...small, ...mine.map((b) => `${next.holdings[b] && parcels ? resolveRec(parcels, next, b)?.address ?? "Your building" : "Your building"} complete.`)];
+  if (words.length) out.push(() => sayAfter(words.join(" ")));
+  return out;
+}
+/** What the card for a finished building says. */
+function ceremonyOf(next: GameState, parcels: ParcelTable | null, bbl: string, mine: boolean): NonNullable<AppState["deliveryCeremony"]> {
   const rec = parcels ? resolveRec(parcels, next, bbl) : null;
   const built = next.built?.[bbl];
-  const mine = player.includes(bbl);
   const h = next.holdings[bbl];
   // The same marks every other desk reads: ownedHoldingValue is the
   // Portfolio's value, costBasis is the all-in the holding now carries (land
@@ -689,19 +753,45 @@ function queueDeliveryCeremony(
     const let_ = h.tenants.reduce((a, t) => a + t.sf, 0);
     letPct = rec.bldgArea > 0 ? Math.min(1, let_ / rec.bldgArea) : undefined;
   }
-  if (cardsOpen()) set({
-    deliveryCeremony: {
-      bbl,
-      address: rec?.address ?? bbl,
-      use: built?.class ?? rec?.class ?? "building",
-      sf: built?.bldgArea ?? rec?.bldgArea ?? 0,
-      rival: !mine,
-      value, basis, monthsToLet, letPct,
-    },
-  });
-  if (player.includes(bbl)) {
-    sayAfter(`${rec?.address ?? "Your building"} complete.`);
-  }
+  return {
+    bbl,
+    address: rec?.address ?? bbl,
+    use: built?.class ?? rec?.class ?? "building",
+    sf: built?.bldgArea ?? rec?.bldgArea ?? 0,
+    rival: !mine,
+    value, basis, monthsToLet, letPct,
+  };
+}
+
+/**
+ * WHAT THE MONTH BROUGHT, SAID ONCE ITS ANSWERS ARE IN. The engine answers a moment after it is asked, and all of this
+ * was read in the same breath as the month landed: the month's own message, the year's review, a goal met and what a
+ * year did were made from empty answers, and never appeared. `line` makes the toast from what is new on the list.
+ * A decision made before the answers land is read with them.
+ *
+ * A FURTHER MONTH TAKES OVER, AND SAYS WHAT IS STILL UNSAID: `unsaid` is the state the last month said was compared up to,
+ * and the next one that gets to speak compares with that, not with the month just left (a building that opened, a
+ * milestone and a fund's end went missing between two quick presses of T).
+ */
+let unsaid: GameState | null = null;
+/** Whether a month on screen has landed and not been spoken of yet. */
+const stillUnsaid = (g: GameState): boolean => !!unsaid && unsaid.seed === g.seed && unsaid.month < g.month;
+async function tellMonth(prev: GameState, next: GameState, line: (g: GameState, attn?: AttentionItem) => (() => void) | null): Promise<void> {
+  const parcels = useStore.getState().parcels;
+  if (next.spectator || !parcels) return;
+  const set = (partial: Partial<AppState>) => useStore.setState(partial);
+  const from = stillUnsaid(prev) ? unsaid! : prev;
+  unsaid = from;
+  const live = () => { const st = useStore.getState(); return st.game?.month === next.month && st.game.seed === next.seed && st.prevForDigest === prev; };
+  const told = await settleReads(() => {
+    const g = useStore.getState().game!, now = attentionItems(g, parcels), keys = said.keys;
+    // (a contract has its card; a worn part is said only where the month brought nothing else)
+    const fresh = keys ? now.filter((a) => !keys.has(a.key) && !a.key.startsWith("contract:")) : [];
+    const attn = fresh.find((a) => !a.key.startsWith("parts-due:")) ?? fresh[0];
+    const first = line(g, attn);
+    return [() => { said.keys = new Set(now.map((a) => a.key)); unsaid = null; }, ...deliveryTold(from, g, parcels), ...yearTold(from, g, set), ...(first ? [first] : [])];
+  }, live);
+  told?.forEach((f) => f());
 }
 
 /**
@@ -740,7 +830,11 @@ function keepLastMonth(game: GameState, parcels: ParcelTable, attention: boolean
   if (game.spectator) return;
   nwOf(game, parcels); locLimit(game, parcels); depositsHeld(game); firmTier(game);
   for (const h of Object.values(game.holdings)) ownedHoldingValue(game, parcels, h);
-  if (attention) attentionItems(game, parcels);
+  if (said.seed !== game.seed) Object.assign(said, { seed: game.seed, year: game.yearMarks?.at(-1)?.y ?? -1, tier: -1, keys: null });
+  const tier = withReadStatus(() => firmTier(game).tier), items = withReadStatus(() => (attention ? attentionItems(game, parcels) : []));
+  if (stillUnsaid(game)) return;   // what this month brought is still to be said: it is not yet old news
+  if (!tier.pending) said.tier = tier.value;
+  if (attention && !items.pending) said.keys = new Set(items.value.map((a) => a.key));
 }
 
 let monthInFlight: Promise<void> | null = null;
@@ -780,30 +874,22 @@ async function advanceOne(opts?: { quiet?: boolean }): Promise<void> {
   const set = (partial: Partial<AppState>) => useStore.setState(partial);
   const cash0 = game.cash;
   // A spectator's principal can die; nobody is at the desk, the match goes on.
-  let next = game.spectator && ticked.gameOver ? { ...ticked, gameOver: null } : ticked;
+  const next = game.spectator && ticked.gameOver ? { ...ticked, gameOver: null } : ticked;
   set({ game: next, prevForDigest: game });
-  // A spectator is not at the desk: no cards about the player's own firm.
-  if (!next.spectator) queueDeliveryCeremony(game, next, parcels, set);
-  if (!next.spectator) next = queueYearReview(game, next, set);
-  // Month-close feedback: the single-month Advance used to be silent, so
-  // Yr/Skip felt like the only clock that answered. Stamp the new month,
-  // cash movement, and the first thing waiting — short enough to read once.
-  const dCash = next.cash - cash0;
-  // Only what is NEW this month. The first standing item used to ride every
-  // month's toast — a covenant sweep announced three months running, a note
-  // sale four — while the docket already holds it. The clock's own stop
-  // rule keys on new items the same way.
-  // (Continuous play is quiet and skips the toast, so it skips the walk too.)
-  const before = opts?.quiet ? null : new Set(attentionItems(game, parcels).map((a) => a.key));
-  const attn = before ? attentionItems(next, parcels).find((a) => !before.has(a.key)) : undefined;
-  // A QUIET MONTH ANSWERS IN THE HUD, NOT THE TOAST LANE. Measured over an
-  // eight-year run, most month-close toasts read only "Feb 2000": a
-  // notification whose whole content is the date the top bar already shows.
-  // The date tile flashes on every turn now (TopBar), so the toast is kept
-  // for months that carry news — cash that moved, or something waiting.
-  const cashBit = monthCashBit(dCash);
-  if (!opts?.quiet && (cashBit || attn)) toast(`${monthLabel(next.month)}${cashBit.replace(" · ", ", cash ")}${attn ? `. ${attn.label}` : ""}`, "ok", attn?.key);
+  landed(game, next);
   void persist(next);
+  // Month-close feedback: the date, the cash that moved, and the first thing that is NEW this month: a standing item
+  // used to ride every month's line while the docket already holds it. A quiet month answers in the date tile (TopBar)
+  // instead. Continuous play has no line.
+  const dCash = next.cash - cash0;
+  void tellMonth(game, next, (g, attn) => {
+    const cashBit = monthCashBit(dCash).replace(" · ", ", cash "), own = [...monthLines()], turn = marketTurn(game, g);
+    if (opts?.quiet || !(cashBit || attn || own.length || turn.length)) return own.length ? () => saidLines(own) : null;
+    // (what cannot wait is said beside the month's own lines, and first: a line on a letter hid a building being lost)
+    const now = attn && (!own.length || attn.critical) ? attn : undefined;
+    const text = [`${monthLabel(g.month)}${cashBit}`, ...(now?.critical ? [now.label] : []), ...own, ...turn, ...(now && !now.critical ? [now.label] : [])].join(". ");
+    return () => { toast(text, "ok", now?.key); saidLines(own); };
+  });
 }
 
 function toast(text: string, kind: "ok" | "err" | "critical" = "ok", attnKey?: string) {
@@ -818,9 +904,13 @@ const sayAfter = (text: string) => { setTimeout(() => toast(text), 30); };
 const addressOf = (bbl: string) => placeName(useStore.getState().parcels?.[bbl]?.address, bbl);
 /** Your cash across an order. The engine pays the line of credit down out of idle cash in the same step: added back. */
 const cashMoved = (a: GameState, b: GameState) => b.cash - a.cash + ((a.loc?.balance ?? 0) - (b.loc?.balance ?? 0));
-/** The same for the purse that pays for this building: the fund's, when the fund owns it. */
-const moved = (a: GameState, b: GameState, bbl?: string) =>
-  (bbl && a.holdings[bbl]?.fundOwned ? (b.fund?.cash ?? 0) - (a.fund?.cash ?? 0) : cashMoved(a, b));
+/** The same for the purse that pays for this building: the fund's, when the fund owns it. A call that tops the purse up,
+ *  your loan to it and a payout in the same step are how it paid, not what: taken back out. */
+const moved = (a: GameState, b: GameState, bbl?: string) => {
+  if (!bbl || !a.holdings[bbl]?.fundOwned) return cashMoved(a, b);
+  const d = (f: (x: NonNullable<GameState["fund"]>) => number | undefined) => ((b.fund && f(b.fund)) ?? 0) - ((a.fund && f(a.fund)) ?? 0);
+  return d((f) => f.cash) - d((f) => f.flows?.call) - d((f) => f.flows?.dist) - d((f) => f.gpAdvance);
+};
 /** " You received $1.2M." or " You paid $1.2M.", or the fund did. */
 function moneyMoved(a: GameState, b: GameState, bbl?: string): string {
   const x = moved(a, b, bbl);
@@ -833,7 +923,7 @@ function ownerShut(s: GameState, bbl: string): string | null {
 }
 /** A price agreed: what it took from you and by when the rest is due. */
 const agreedLine = (d: import("@/shared/types/engine/types").Talks) =>
-  `Agreed at ${usdShort(d.agreedPrice ?? d.theirPrice)}.${d.deposit ? ` ${usdShort(d.deposit)} deposit paid.` : ""} Choose financing and close${d.closeByM ? ` by ${monthLabel(d.closeByM - 1)}` : ""}.`;
+  `Agreed at ${usdShort(d.agreedPrice ?? d.theirPrice)}.${d.deposit ? ` ${usdShort(d.deposit)} deposit paid${!d.fundDeposit ? "" : d.fundDeposit >= d.deposit ? " by the fund" : `, ${usdShort(d.fundDeposit)} of it by the fund`}.` : ""} Choose financing and close${d.closeByM ? ` by ${monthLabel(d.closeByM - 1)}` : ""}.`;
 /** Shortlisted properties whose owner you could write to today: not yours, not for sale, no answer on file. */
 export const lettersTo = (s: GameState) => (s.watch ?? []).filter((b) => !s.holdings[b] && !s.approaches[b] && !s.talks?.[b] && !s.listings.some((l) => l.bbl === b));
 /** What an owner you rang said to your price. */
@@ -861,7 +951,7 @@ function stopLine(r: { s: GameState; months: number; reason: string | null; key?
   const after = `Stopped after ${r.months} mo: `;
   if (!r.critical) return `${after}${(r.reason ?? "").replace(/\.$/, "")}.`;
   const bbl = r.key ? routeAttention(r.key, r.s).bbl : undefined;
-  return after + (bbl && useStore.getState().parcels?.[bbl] ? `action needed at ${addressOf(bbl)}.` : "see At risk.");
+  return after + (bbl && useStore.getState().parcels?.[bbl] ? `${(r.reason ?? `action needed at ${addressOf(bbl)}`).split(". ")[0].replace(/\.$/, "")}.` : "see At risk.");
 }
 /** What a multi-month run did, as a tail for its toast. Empty when nothing did. */
 function recapBit(a: GameState, b: GameState): string {
@@ -877,9 +967,9 @@ function recapBit(a: GameState, b: GameState): string {
 }
 
 /** A game kept under a name, and said so; or why it was not. */
-async function writeNamed(slot: string, game: GameState): Promise<boolean> {
+async function writeNamed(slot: string, game: GameState, town?: TownKeep): Promise<boolean> {
   try {
-    await saveGame(slot, game);
+    await saveGame(slot, game, false, town);
   } catch (e) {
     toast(`Not saved: ${saveErrText(e)}.`, "err");
     return false;
@@ -947,8 +1037,10 @@ async function cutsHere(s: GameState, parcels: ParcelTable, bbls: string[] = [])
   try { return await nativeRestoreCuts(s, parcels, bbls, (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read)); }
   catch (e) { console.warn("The native engine could not cut the save's lots:", String((e as Error)?.message ?? e)); return []; }
 }
-async function buildTown(island: string, seed: number, size: string, dev: string, plan?: number, deal?: TownRequest["deal"], parks?: string, streets?: string) {
-  const req = { island, seed, size, dev, plan, parks: parks === "medium" ? undefined : parks, streets: streets === "natural" ? streets : undefined };
+const townAsked = (island: string, seed: number, size: string, dev: string, plan?: number, parks?: string, streets?: string, maths?: Uint8Array): TownRequest =>
+  ({ island, seed, size, dev, plan, parks: parks === "medium" ? undefined : parks, streets: streets === "natural" ? streets : undefined, maths });
+async function buildTown(island: string, seed: number, size: string, dev: string, plan?: number, deal?: TownRequest["deal"], parks?: string, streets?: string, maths?: Uint8Array) {
+  const req = townAsked(island, seed, size, dev, plan, parks, streets, maths);
   // the town in the worker (normalised there, in place: the table is built.parcels); the opening market is dealt by
   // the desktop's native engine (state/nativeNewGame.ts), the only engine there is
   const { built } = await cutTownOffThread(req);
@@ -957,7 +1049,7 @@ async function buildTown(island: string, seed: number, size: string, dev: string
   if (!deal) return { built, parcels, game: undefined };
   if (!nativeNewGameOn()) throw new Error("no engine: a new game is dealt by the desktop app's native engine");
   // the engine deals the opening while Godot puts the town up: neither needs the other until both are done
-  const dealing = nativeNewGame(parcels, deal.runSeed, deal.money, deal.setup, { citySize: size, cityLots: Object.keys(parcels).length });
+  const dealing = nativeNewGame(parcels, built.adjacency as Adjacency, deal.runSeed, deal.money, deal.setup, { citySize: size, cityLots: Object.keys(parcels).length });
   offerCity(built);
   const game = await dealing;
   if (!game) throw new Error("the native engine could not deal the game");
@@ -966,6 +1058,7 @@ async function buildTown(island: string, seed: number, size: string, dev: string
 /** The game goes on the page behind the start screen, so whoever draws the town hears of its empty shops and its sites
  *  before it stands; then play begins, on a town that is up. */
 async function enterTown(game: GameState, built: GeneratedCity): Promise<void> {
+  keepTown(game, keepOf(built));   // (every save of it from here on says what its lots are)
   if (riseNow().dealt !== undefined) setRise({ dealt: 1 });
   const parcels = built.parcels as ParcelTable;
   // one change, not two: a save's split lots are drawn into the city before anyone is sent it
@@ -1282,9 +1375,12 @@ const OPENING_MSG = "A save is opening. Try again once it loads.";
 // Stopped before the engine is asked: a month it is playing would be lost with
 // the decision, and a second decision would be made on a state about to go.
 // (A decision's own second question, asked after a wait, is not a new click.)
-const runAction: typeof dispatchAction = (fn, args, parcels, adjacency) => {
+function askEngine(): void {
   if (opening || useStore.getState().advancing || ticks > 0 || (actionDepth > 0 && deciding.size > 0)) stop();
   decisions++;
+}
+const runAction: typeof dispatchAction = (fn, args, parcels, adjacency) => {
+  askEngine();
   return dispatchAction(fn, args, parcels, adjacency);
 };
 
@@ -1362,8 +1458,18 @@ function holdWhileTicking(config: StateCreator<AppState>): StateCreator<AppState
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function runNow<R>(fn: (...a: any[]) => R, args: unknown[]): Promise<R> {
   const { game, parcels, adjacency } = useStore.getState();
-  const r0 = runAction(fn, args, parcels as never, adjacency as never);
-  const r = r0 instanceof Promise ? await r0 : r0;
+  return answerOn(game, runAction(fn, args, parcels as never, adjacency as never));
+}
+/** One order for many buildings (`rest`: each one's arguments after the game), sent to the engine and answered as one. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function runForEach(fn: (...a: any[]) => unknown, rest: unknown[][]): Promise<Each> {
+  const { game, parcels, adjacency } = useStore.getState();
+  if (!rest.length) return { s: game!, said: [] };
+  askEngine();
+  return answerOn(game, runEach(fn, game!, rest, parcels as never, adjacency as never));
+}
+async function answerOn<R>(game: GameState | null, asked: R | Promise<R | null>): Promise<R> {
+  const r = asked instanceof Promise ? await asked : asked;
   // (null: no answer, and the player has been told: nativeActions.ts)
   if (r === null || useStore.getState().game !== game) throw GONE;
   return r;
@@ -1378,6 +1484,12 @@ async function gameAfter(fn: (...a: any[]) => GameState, args: unknown[]): Promi
   return null;
 }
 
+/** What a game has told and shown and the save does not hold: none of it is true of another game opened over it. */
+const NOTHING_SAID = {
+  navBack: [], pageJump: null, propertyTab: null, fileFrom: null, loiFocusId: null, autoplay: 0,
+  exitCards: [], fundCard: false, deliveryCeremony: null, deliveriesWaiting: [], moneyCards: [], monthNotes: [],
+  milestoneFlash: null, goalCard: null, yearReviewY: null, yearReviewOpen: false,
+} satisfies Partial<AppState>;
 let mapOnlyBeforePhoto = false;
 export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   parcels: null,
@@ -1404,7 +1516,11 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   advancing: false,
   ticking: false,
   prevForDigest: null,
+  moneyCards: [],
+  monthNotes: [],
+  dismissMoneyCard: (key) => set((st) => ({ moneyCards: st.moneyCards.filter((c) => c.key !== key) })),
   deliveryCeremony: null,
+  deliveriesWaiting: [],
   loiFocusId: null,
   // popups2: a fresh key, so a pop-up switch turned off in an older build starts on again (owner: on by default)
   popupsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:popups2") === "off",
@@ -1415,6 +1531,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   diorama: (() => { try { return localStorage.getItem("bw:look") !== "classic"; } catch { return true; } })(),
   alertsOff: typeof localStorage !== "undefined" && localStorage.getItem("bw:alerts") === "off",
   mutedAlerts: (() => { try { const v = JSON.parse(localStorage.getItem("bw:alerts-muted") ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string" && x !== "swan" && x !== "fed") : []; } catch { return []; } })(),
+  testMoney: typeof localStorage !== "undefined" && localStorage.getItem("bw:test-money") === "on",
   fpsOn: typeof localStorage !== "undefined" && localStorage.getItem("bw:fps") === "on",
   // THE GRAPHICS DIAL. An old "prefer smoother frames" on reads as Medium.
   graphics: (() => {
@@ -1461,6 +1578,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   loadError: null,
   phase: "boot",
   resume: null,
+  townOdd: null,
   building: null,
   slots: [],
   autoSave: null,
@@ -1501,9 +1619,24 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     ...(pushNav(st, closePanel ? "none" : st.page, bbl) ?? {}),
     };
   }),
-  openAttention: (key) => {
+  stepTo: (bbl) => startTransition(() => set((st) => ({ selectedBBL: bbl, flyTo: { bbl, n: (st.flyTo?.n ?? 0) + 1 } }))),
+  openAttention: async (key) => {
+    // a loan about to fail a test opens at its loan, and a contract in its last month at its closing
+    const [kind0, bbl0] = key.split(":");
+    if (bbl0 === POOL && kind0.startsWith("loan-")) { get().setPage("debt", "Portfolio facility"); return; }
+    if (kind0 === "loan-test" || kind0 === "loan-last" || kind0 === "loan-paid") { get().openProperty(bbl0, "money"); return; }
+    if (kind0 === "contract-last") { get().openProperty(bbl0, "summary"); return; }
+    // (a broker's first look is one building: open it, not the list it will join)
+    if (kind0 === "early-look") { get().openProperty(bbl0, "summary"); return; }
+    if (kind0 === "parts-due") { get().openProperty(bbl0, "works"); return; }
+    // (a signed contract opens where it is closed)
+    if (kind0 === "contract") { get().openProperty(bbl0, "summary"); return; }
+    if (kind0 === "appraisals") { get().setPage("books"); return; }
+    if (kind0 === "record") { get().setPage("investors"); return; }
+    const on = get().game;
+    const route = await settleReads(() => routeAttention(key, on), () => get().game === on);
+    if (!route) return;
     const st0 = get();
-    const route = routeAttention(key, st0.game);
     if (route.view && route.page) openViewOn(route.page, route.view);
     // One entry for the whole jump, recorded before anything moves: a notice
     // that changes both the deed and the room is still one move away from where
@@ -1529,15 +1662,16 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
       startTransition(() => set({ page: route.page!, pageJump, mapOnly: false }));
     }
   },
-  dismissDeliveryCeremony: () => set({ deliveryCeremony: null }),
+  dismissDeliveryCeremony: () => set((st) => ({ deliveryCeremony: st.deliveriesWaiting[0] ?? null, deliveriesWaiting: st.deliveriesWaiting.slice(1) })),
   yearReviewY: null,
   yearReviewOpen: false,
-  openYearReview: () => set((st) => (st.yearReviewY !== null ? { yearReviewOpen: true } : {})),
+  openYearReview: (y) => set((st) => (y !== undefined ? { yearReviewY: y, yearReviewOpen: true } : st.yearReviewY !== null ? { yearReviewOpen: true } : {})),
   dismissYearReview: () => set({ yearReviewY: null, yearReviewOpen: false }),
   milestoneFlash: null,
   goalCard: null,
-  exitCard: null,
-  dismissExitCard: () => set({ exitCard: null }),
+  exitCards: [],
+  fundCard: false,
+  dismissExitCard: () => set((st) => ({ exitCards: st.exitCards.slice(1) })),
   setLens: (lens) => set({ lens }),
   setPage: (page, jump) => {
     // Heavy pages (Books, Debt, Market) mount big trees — yield so the nav
@@ -1593,11 +1727,14 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   autoplay: 0,
   setAutoplay: (autoplay) => set({ autoplay }),
   autosave: { month: null, err: null },
-  setGoal: (id) => {
+  setGoal: async (id) => {
     const { game } = get();
     if (!game) return;
     if (game.setup?.sandbox) { toast("Sandbox games have no goals.", "err"); return; }
-    const next = { ...game, goal: newGoal(id, game.month, game) };
+    // (asked and used in one breath it was the empty answer: another goal, due in month 0, and failed at once)
+    const goal = await settleReads(() => newGoal(id, game.month, game), () => get().game === game);
+    if (!goal) return;
+    const next = { ...game, goal };
     const old = game.goal;
     if (old && (old.doneM !== undefined || old.failedM !== undefined)) next.pastGoals = [...(game.pastGoals ?? []), old];
     set({ game: next, goalCard: null });
@@ -1699,11 +1836,13 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
           return;
         }
         set({ game: r.s, prevForDigest: game });
-        // A spectator is not at the desk: no cards about the player's own firm.
-        if (!r.s.spectator) queueDeliveryCeremony(game, r.s, parcels, set);
-        const reviewed = r.s.spectator ? r.s : queueYearReview(game, r.s, set);
-        toast(`${r.reason ? stopLine(r) : "Advanced 1 yr."}${recapBit(game, reviewed)}`, r.critical ? "critical" : "ok", r.reason ? r.key : undefined);
-        void persist(reviewed);
+        landed(game, r.s);
+        void persist(r.s);
+        if (r.s.spectator) toast("Advanced to " + monthLabel(r.s.month) + ".");
+        void tellMonth(game, r.s, (g) => {
+          const own = [...monthLines()], text = `${r.reason ? stopLine(r) : "Advanced 1 yr."}${recapBit(game, g)}${marketTurn(game, g).map((x) => ` ${x}.`).join("")}${own.length ? ` ${own.join(". ")}.` : ""}`;
+          return () => { toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined); saidLines(own); };
+        });
       } finally {
         set({ advancing: false });
       }
@@ -1740,11 +1879,13 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
           return;
         }
         set({ game: r.s, prevForDigest: game });
-        // A spectator is not at the desk: no cards about the player's own firm.
-        if (!r.s.spectator) queueDeliveryCeremony(game, r.s, parcels, set);
-        const reviewed = r.s.spectator ? r.s : queueYearReview(game, r.s, set);
-        toast(`${r.reason ? stopLine(r) : "Advanced 3 yr."}${recapBit(game, reviewed)}`, r.critical ? "critical" : "ok", r.reason ? r.key : undefined);
-        void persist(reviewed);
+        landed(game, r.s);
+        void persist(r.s);
+        if (r.s.spectator) toast("Advanced to " + monthLabel(r.s.month) + ".");
+        void tellMonth(game, r.s, (g) => {
+          const own = [...monthLines()], text = `${r.reason ? stopLine(r) : "Advanced 3 yr."}${recapBit(game, g)}${own.length ? ` ${own.join(". ")}.` : ""}`;
+          return () => { toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined); saidLines(own); };
+        });
       } finally {
         set({ advancing: false });
       }
@@ -1892,6 +2033,11 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const next = on ? [...new Set([...get().mutedAlerts, kind])] : get().mutedAlerts.filter((k) => k !== kind);
     try { localStorage.setItem("bw:alerts-muted", JSON.stringify(next)); } catch { /* private mode */ }
     set({ mutedAlerts: next });
+  },
+
+  setTestMoney: (v) => {
+    try { localStorage.setItem("bw:test-money", v ? "on" : "off"); } catch { /* private mode */ }
+    set({ testMoney: v });
   },
 
   setFpsOn: (v) => {
@@ -2088,6 +2234,16 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
+  payOffMezz: async (bbl) => {
+    const { game, parcels } = get();
+    if (!game || !parcels) return;
+    const r = await runNow(payOffMezz, [game, parcels, bbl]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(`Mezzanine loan on ${addressOf(bbl)} repaid for ${usdShort(Math.abs(moved(game, r.s, bbl)))}.`);
+    void persist(r.s);
+  },
+
   recapBuyout: async (bbl) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
@@ -2118,19 +2274,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   develop: async (bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec = 0.5) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    // THE SPLIT ON A JOB (coinvest): on a lot the sponsor owns alone, a fund
-    // share set on the desk is the vehicle buying into the site at the mark
-    // first (jv.ts fundTakesSiteShare); the job then settles by share. Both
-    // steps or neither.
-    let base = game;
-    const split = fundSplitOf(game);
-    const h0 = game.holdings[bbl];
-    if (split > 0 && h0 && !h0.fundOwned && !h0.fundShare && !h0.jv && !game.syndications?.[bbl] && !(custom?.syndicate?.outside)) {
-      const t = await runNow(fundTakesSiteShare, [game, parcels, bbl, split]);
-      if (t.err) { toast(t.err, "err"); return; }
-      base = t.s;
-    }
-    const r = await runNow(startDevelopment, [base, parcels, bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec]);
+    const r = await runNow(startDevelopment, [game, parcels, bbl, use, floors, coverage, contract, ltcWanted, custom, lender, spec]);
     if (r.err) { toast(r.err, "err"); return; }
     const h = r.s.holdings[bbl];
     if (h?.devDraft) {
@@ -2228,7 +2372,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (deal?.agreed) toast(agreedLine(deal));
     else if (!deal) toast(`The seller of ${addressOf(bbl)} ended talks.`, "err");
     // (the one answer without a price in it: a last month's refusal)
-    else if (r.msg) toast(/\d/.test(r.msg) ? r.msg : `The seller declined ${usdShort(price)} and wants ${usdShort(deal.theirPrice)}.`);
+    else if (r.msg) toast(!/\d/.test(r.msg) && deal.theirPrice <= price ? `The seller will take ${usdFull(deal.theirPrice)}. Accept to sign.` : !/\d/.test(r.msg) ? `The seller declined ${usdFull(price)} and wants ${usdFull(deal.theirPrice)}.` : deal.final ? `The seller's best and final: ${usdFull(deal.theirPrice)}.` : `The seller countered at ${usdFull(deal.theirPrice)}.`);
   },
 
   closeDeal: async (bbl, product, lev) => {
@@ -2268,6 +2412,16 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(`${addressOf(bbl)} demolished.${moneyMoved(game, r.s, bbl)}`);
+    void persist(r.s);
+  },
+
+  filePlans: async (bbl) => {
+    const { game, parcels } = get();
+    if (!game || !parcels) return;
+    const r = await runNow(filePlans, [game, parcels, bbl]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(`${addressOf(bbl)}: ${r.msg ?? "plans filed."}`);
     void persist(r.s);
   },
 
@@ -2317,6 +2471,15 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
+  standing: async (o) => {
+    const { game } = get();
+    if (!game) return;
+    const next = await gameAfter(setStanding, [game, o]);
+    if (!next) return;
+    set({ game: next });
+    void persist(next);
+  },
+
   brokerAll: async (on) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
@@ -2351,6 +2514,27 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
+  listEach: async (rows) => {
+    const { game, parcels } = get();
+    if (!game || !parcels) return;
+    const { s: next, said } = await runForEach(listForSale, rows.map(({ bbl, ask }) => [parcels, bbl, ask, "marketed"]));
+    const no = said.findIndex((r) => r.err), done = said.filter((r) => !r.err).length;
+    const why = no < 0 ? "" : `${addressOf(rows[no].bbl)}: ${said[no].err}`;
+    if (done) set({ game: next });
+    const left = rows.length - done;
+    toast(`${done} building${done === 1 ? "" : "s"} listed at appraised value.${left ? ` ${left} not listed. ${why}` : ""}`, done ? "ok" : "err");
+    if (done) void persist(next);
+  },
+  delistEach: async (bbls) => {
+    const { game } = get();
+    if (!game) return;
+    const { s: next } = await runForEach(delist, bbls.map((bbl) => [bbl]));
+    if (next === game) return;
+    set({ game: next });
+    toast(`${bbls.length} building${bbls.length === 1 ? "" : "s"} taken off the market.`);
+    void persist(next);
+  },
+
   setSaleInstructions: async (bbl, instructions) => {
     const { game } = get();
     if (!game) return;
@@ -2382,7 +2566,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const o = r.s.holdings[bbl]?.sale?.offer;
     if (o?.contract) toast(`Contract signed with ${o.from} at ${usdShort(o.price)}. Closes ${monthLabel(o.expiresM)}.`);
     else if (o?.retrade) toast(`${o.from} cut its bid to ${usdShort(o.price)}: ${o.retrade}.`, "err");
-    else toast(`${name ?? "The buyer"} withdrew. ${bidsLeft(r.s, bbl)}`, "err");
+    else toast(`${r.msg ?? `${name ?? "The buyer"} withdrew.`} ${bidsLeft(r.s, bbl)}`, "err");
     void persist(r.s);
     return !!o?.contract;
   },
@@ -2453,7 +2637,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const { game, parcels } = get();
     if (!game || !parcels) return;
     const r = await runNow(acceptPortfolioBid, [game, parcels, who]);
-    if (r.err) { toast(r.err, "err"); return; }
+    // a buyer that cannot close takes its bid with it: the state changed though nothing sold
+    if (r.err) { toast(r.err, "err"); if (r.s && r.s !== game) { set({ game: r.s }); void persist(r.s); } return; }
     set({ game: r.s });
     toast(`Package sold.${moneyMoved(game, r.s)}`);
     void persist(r.s);
@@ -2645,12 +2830,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   autoLease: async (bbl, on) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
-    let next = game;
-    for (const b of Array.isArray(bbl) ? bbl : [bbl]) {
-      const r = await gameAfter(setAutoLease, [next, parcels, b, on]);
-      if (!r) return;
-      next = r;
-    }
+    const { s: next } = await runForEach(setAutoLease, (Array.isArray(bbl) ? bbl : [bbl]).map((b) => [parcels, b, on]));
     if (next === game) return;
     set({ game: next });
     // Switching it on answers the letters already waiting there, and signing them costs money: say so.
@@ -2827,6 +3007,15 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const { game, parcels } = get();
     if (!game || !parcels) return;
     const r = await runNow(acceptSaleOffer, [game, parcels, bbl]);
+    // A BUYER THAT CANNOT PAY HAS NO OFFER (sales.rs accept_sale_offer): it stayed up with Accept on it, and each press brought
+    // the same refusal and the same card back
+    if (r.err && BUYER_BROKE.test(r.err)) {
+      toast(`${r.err} The offer is off.`, "err");
+      // (never awaited: it is a decision of its own, which waits for this one to end. Waited for, each held the other, and nothing
+      // could be decided nor a month played until the game was opened again. test/one-decision.mjs)
+      if (get().game === game) void get().dropFailedBuyer(bbl);
+      return;
+    }
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     const n = r.s.exits?.length ?? 0;
@@ -2838,7 +3027,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const paydown = (game.loc?.balance ?? 0) - (r.s.loc?.balance ?? 0);
     const sold = n > (game.exits?.length ?? 0) ? r.s.exits[n - 1] : null;
     const cash = r.s.cash - game.cash + paydown;
-    if (sold && cardsOpen()) set({ exitCard: { i: n - 1, cash: fundDeed ? undefined : cash } });
+    if (sold && cardsOpen()) set((st) => ({ exitCards: [...st.exitCards, { i: n - 1, cash: fundDeed ? undefined : cash, fund: sharedWithFund(game, bbl) }] }));
     const opened = (r.s.exchanges?.length ?? 0) > (game.exchanges?.length ?? 0);
     toast(`${sold ? `Sold for ${usdShort(sold.price)}.` : "Sold."}${fundDeed ? " Proceeds went to the fund." : cash < 0 ? ` You paid ${usdShort(-cash)} to clear its loan and costs.` : ` ${usdShort(cash)} added to cash.`}${
       opened ? " 1031 exchange open. Deadline on Portfolio." : ""}`);
@@ -2885,6 +3074,17 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (!next) return;
     set({ game: next });
     toast(`Offer for ${addressOf(bbl)} declined.${next.holdings[bbl]?.sale ? " Still listed." : ""}`);
+    void persist(next);
+  },
+
+  dropFailedBuyer: async (bbl) => {
+    const { game } = get();
+    if (!game) return;
+    const next = await gameAfter(declineSaleOffer, [game, bbl]);
+    if (!next) return;
+    set({ game: next });
+    const sale = next.holdings[bbl]?.sale;
+    if (sale && !sale.unsolicited) toast(`${addressOf(bbl)} is back on the market at ${usdShort(sale.ask)}.`);
     void persist(next);
   },
 
@@ -2960,10 +3160,10 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(r.s);
   },
 
-  raiseFund: async () => {
+  raiseFund: async (size) => {
     const { game } = get();
     if (!game) return;
-    const r = await runNow(raiseFund, [game]);
+    const r = await runNow(raiseFund, [game, size]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     toast(`Raising a ${usdShort(r.s.fundRaise?.target ?? 0)} fund.${moneyMoved(game, r.s)}`);
@@ -2986,17 +3186,46 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(distributeFund, [game, amount]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    const out = (r.s.fund?.distributed ?? 0) - (game.fund?.distributed ?? 0), yours = cashMoved(game, r.s);
+    // (what left the fund: its record of payouts leaves your promote out)
+    const out = (game.fund?.cash ?? 0) - (r.s.fund?.cash ?? 0), yours = cashMoved(game, r.s);
     toast(`Distributed ${usdShort(out)}: ${usdShort(yours)} to you, ${usdShort(Math.max(0, out - yours))} to investors.`);
     void persist(r.s);
   },
 
-  setFundSplit: (split) => {
+  lendToFund: async (on) => {
+    const { game } = get();
+    if (!game) return;
+    const r = await runNow(lendToFund, [game, on]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    const lent = -cashMoved(game, r.s);
+    if (lent >= 1) toast(`Lent the fund ${usdShort(lent)}.`);
+    void persist(r.s);
+  },
+  stopFundJob: async (bbl) => {
+    const { game } = get();
+    if (!game) return;
+    const r = await runNow(stopFundJob, [game, bbl]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(r.s.news[0]?.text ?? "Job stopped.");
+    void persist(r.s);
+  },
+  buyFromFund: async (bbl) => {
+    const { game } = get();
+    if (!game) return;
+    const r = await runNow(buyFromFund, [game, bbl]);
+    if (r.err) { toast(r.err, "err"); return; }
+    set({ game: r.s });
+    toast(r.s.news[0]?.text ?? "Bought from the fund.");
+    void persist(r.s);
+  },
+
+  setFundPick: (bbl, split) => {
     const { game } = get();
     if (!game) return;
     const v = Math.max(0, Math.min(1, Math.round(split * 100) / 100));
-    const next = { ...game, fundSplit: v };
-    delete next.fundPay;
+    const next = { ...game, fundPicks: { ...game.fundPicks, [bbl]: v } };
     set({ game: next });
     void persist(next);
   },
@@ -3009,7 +3238,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(drawLoc, [game, parcels, amt]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    const rate = locRate(r.s);
+    const rate = await settleReads(() => locRate(r.s), () => get().game === r.s);
     toast(`Drew ${usdShort((r.s.loc?.balance ?? 0) - (game.loc?.balance ?? 0))}${rate ? ` at ${rate.toFixed(2)}%` : ""}. Excess cash repays it at month end.`);
     void persist(r.s);
   },
@@ -3025,8 +3254,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   },
 
   keepAutoAs: async (slot) => {
-    const g = await loadGame(AUTO_SLOT);
-    return !!g && await writeNamed(slot, g);
+    const g = await loadSave(AUTO_SLOT);
+    return !!g && await writeNamed(slot, g.state, g.town);
   },
 
   refreshSlots: async () => {
@@ -3050,8 +3279,6 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
 
   loadFrom: async (slot) => {
     if (isIronman(get().game)) { toast(IRONMAN_MSG, "err"); return; }
-    const hasCuts = (g: GameState | null | undefined) => !!g && (!!g.cutOrder?.length
-      || (g.splits ?? []).some((sp) => sp.done));
     // a month or a decision already out lands first, in the campaign it was made in
     await settled();
     if (simBusy()) { toast(HOLD_MSG, "err"); return; }
@@ -3059,39 +3286,37 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     opening = true;
     try {
       const { parcels } = get();
-      const raw = await loadGame(slot);
-      if (!raw || !parcels) { toast("That save could not be opened.", "err"); return; }
-      const prepared = await prepareResume(raw);
-      if (!prepared.ok) {
-        toast(prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : `That save cannot be opened: ${prepared.reason}.`, "err");
-        return;
-      }
-      const saved = prepared.state;
-
       // A SAVE CARRIES ITS OWN TOWN.
       //
       // Rebuild the town it was played in when the seed (or island) does not
-      // match what is live — same reload choreography as Continue.
-      const savedSeed = saved.citySeed;
-      const savedIsland = saved.cityIsland ?? currentCity();
-      const here = get().game?.citySeed ?? currentSeed();
-      const hereIsland = get().game?.cityIsland ?? currentCity();
-      if (
-        (savedSeed !== undefined && savedSeed !== here)
-        || savedIsland !== hereIsland
-        || saved.citySize !== get().game?.citySize
-        || saved.cityDev !== get().game?.cityDev
+      // match what is live, by the same reload as Continue. Its record
+      // says which town that is: the save is read once, by whichever opens it.
+      const peek = await peekSave(slot), of = (await saveRecord(slot))?.town, game = get().game;
+      if (!peek || !parcels) { toast("That save could not be opened.", "err"); return; }
+      if (of?.island === "region") { toast(REGION_SAVE_REFUSAL, "err"); return; }
+      const old = of && versionRefusal(of.v);
+      if (old) { toast(`That save cannot be opened: ${old}.`, "err"); return; }
+      const hereSeed = game?.citySeed ?? currentSeed(), hereIsland = game?.cityIsland ?? currentCity();
+      if (of && (
+        of.seed !== hereSeed >>> 0
+        || (of.island ?? currentCity()) !== hereIsland
+        || of.size !== game?.citySize
+        || of.dev !== game?.cityDev
         // A missing plan needs independent recovery, even on the same seed.
-        || saved.cityPlan === undefined || saved.cityPlan !== get().game?.cityPlan
+        || of.plan === undefined || of.plan !== game?.cityPlan
         // and so is the same seed with more or fewer parks
-        || (saved.cityParks ?? "medium") !== (get().game?.cityParks ?? "medium")
+        || (of.parks ?? "medium") !== (game?.cityParks ?? "medium")
         // and the same seed under the other street generator
-        || (saved.cityStreets ?? "classic") !== (get().game?.cityStreets ?? "classic")
+        || (of.streets ?? "classic") !== (game?.cityStreets ?? "classic")
         // and the live table holds this game's cut lots (splits):
         // loaded over it, a save from earlier in the run would walk lots its splits have not
         // cut yet, and in another order. A rebuilt town has exactly the save's.
-        || hasCuts(saved) || hasCuts(get().game)
-      ) {
+        || of.cuts || hasCuts(game)
+        // and the town on screen is not lot for lot the one the save kept
+        || (game && !sameLots(peek.town, townOf(game)))
+      )) {
+        // (a new page would start the benchmark over, on top of its results)
+        if (BENCH) { toast("That save needs its city built again.", "err"); return; }
         toast(`Loading ${slotName(slot)}. Rebuilding its city first.`);
         try {
           sessionStorage.setItem(RESUME_FLAG, "1");
@@ -3100,13 +3325,25 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         location.reload();
         return;
       }
+      const raw = (await loadSave(slot))?.state;
+      if (!raw) { toast("That save could not be opened.", "err"); return; }
+      const prepared = await prepareResume(raw);
+      if (!prepared.ok) {
+        toast(prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : `That save cannot be opened: ${prepared.reason}.`, "err");
+        return;
+      }
+      const saved = prepared.state;
       if (!fitsTown(saved, parcels)) { toast("That save is from another city and cannot be loaded here.", "err"); return; }
       // The digest snapshot belongs to the campaign that was live before the
       // load — a waterfall diffed across two campaigns would be fiction. The
       // docket snoozes go with it: they are absolute months, and a snooze set
       // at month 100 would sit on a loaded month-50 save for four game years.
       lastReadings.clear();
-      set({ game: saved, selectedBBL: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [] });
+      set({ game: saved, selectedBBL: null, page: "none", prevForDigest: null, docketSnooze: {}, cardSeen: [], ...NOTHING_SAID });
+      unsaid = null;
+      saidLines(monthLines());
+      tierFlashed.clear();
+      said.seed = undefined;   // (an earlier month of the same game: its years are told again)
       // THE BRANCH NOT TAKEN. Rewind points later than the month just loaded
       // belong to a run that no longer exists; the next game-over card must not
       // offer them. The years from here on are re-stamped as this branch plays.
@@ -3118,7 +3355,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
           if (m.slot.startsWith(pre) && m.month > saved.month) await deleteSave(m.slot);
         }
       })().catch(() => {});
-      toast(`Loaded ${slotName(slot)}, ${monthLabel(saved.month)}.`);
+      set({ toast: { text: `Loaded ${slotName(slot)}, ${monthLabel(saved.month)}.`, kind: "ok", at: Date.now(), alone: true } });
     } finally { opening = false; }
   },
 
@@ -3249,28 +3486,40 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = requested ?? get().resume;
     if (!r) return;
     setRise(null);
-    set({ phase: "generating", building: islandName(r.island, r.seed), loadError: null });
+    set({ phase: "generating", building: islandName(r.island, r.seed), loadError: null, townOdd: null });
+    cutFor(r);   // (cut by now, where the menu offered this game)
+    const run = ++runs;
     await painted();
     try {
-      const raw = r.state ?? await loadGame(r.slot);
+      // (a game handed over by the engine has its town in its last save)
+      const read = await loadSave(r.slot), raw = r.state ?? read?.state;
+      const keep = !r.state || read?.state.seed === r.state.seed ? read?.town : undefined;
+      // Godot puts the town up while the engine opens the save: the town is known, unless the game has cut its lots or it
+      // came out another way
+      if (raw && !hasCuts(raw)) void townAhead()?.then(({ built }) => {
+        if (run === runs && get().phase === "generating" && built?.lotPrints && keep && !lotsChanged(keep.lots, built.lotPrints, Object.keys(built.parcels))) offerCity(built);
+      });
       const prepared = r.state ? { ok: true as const, state: r.state } : raw ? await prepareResume(raw) : null;
       if (!prepared?.ok) {
         set({ phase: "menu", building: null });
-        toast(prepared && !prepared.ok && prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : "That save is from an older version of the game and cannot be opened.", "err");
+        toast(!prepared || prepared.ok ? "That save could not be opened." : prepared.reason === REGION_SAVE_REFUSAL ? prepared.reason : `That save cannot be opened: ${prepared.reason}.`, "err");
         return;
       }
       const rebuilt = await rebuildTown(prepared.state,
-        (plan, parks, streets) => buildTown(r.island, r.seed, r.size, r.dev, plan, undefined, parks, streets),
+        async (plan, parks, streets, maths) => {
+          const town = await buildTown(r.island, r.seed, r.size, r.dev, plan, undefined, parks, streets, maths);
+          return { ...town, prints: town.built.lotPrints };
+        },
         async table => {
           await nativeLaneTown(table, null, 0, (c, a, b, n) => nativeEngine.call(c, a, b, n));
           return setupRead<GameState["econ"]["baseStock"]>("stockFromParcels", []);
-        });
+        }, keep);
       if (!rebuilt) {
         set({ phase: "menu", building: null });
         toast("The streets in that save could not be rebuilt. Try an earlier save of the same game.", "err");
         return;
       }
-      const { game: saved, town: { built, parcels } } = rebuilt;
+      const { game: saved, town: { built, parcels }, odd } = rebuilt;
       // THE CUT LOTS FIRST (engine/sim.ts restoreCuts): a save holds split lots that the
       // generator does not cut, and its listings and deeds name them. Asked before they were
       // put back, the gate below would refuse a campaign with a split lot on the tape.
@@ -3286,12 +3535,20 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         toast("The city in that save no longer matches this version, so the game cannot be continued.", "err");
         return;
       }
+      // The deeds are there, but the city is not the one the save was played in: said before play, never after.
+      if (odd && !r.anyway) {
+        set({ phase: "menu", building: null, townOdd: { run: r, changed: odd.changed?.length, of: odd.of,
+          yours: odd.changed?.filter((b) => saved.holdings[b]).length } });
+        return;
+      }
       setCity(r.island);
       setSeed(r.seed, r.island);
       setSize(r.size, r.island);
       setDev(r.dev, r.island);
       await enterTown(saved, built);
       if (r.state) persist(saved);
+      const town = keepOf(built);
+      if (!keep && !odd && town) void keepTownBeside(saved, town).catch(() => {});
     } catch (e) {
       set({ phase: "menu", building: null });
       get().setLoadError(`The city could not be drawn (${(e as Error).message}). This is a fault in the game: please report it.`);
@@ -3335,10 +3592,18 @@ export async function fetchGzJson(url: string) {
  * from the newest autosave or named snapshot.
  */
 async function resumeFromSlot(slot: string): Promise<Resume | null> {
-  const raw = await loadGame(slot);
-  // a peek at its town only (the save as stored): the load itself resumes it (prepareResume)
-  return raw && resumeOf(raw, slot);
+  // its town and month as the saves list has them, with the save unread: the load itself reads it, once
+  const m = await saveRecord(slot), t = m?.town;
+  return m && t ? {
+    slot, island: t.island ?? currentCity(), seed: t.seed, size: t.size ?? currentSize(), dev: t.dev ?? currentDev(),
+    month: m.month, cash: m.cash, savedAt: m.savedAt, town: t,
+    ...(m.ironman ? { ironman: true } : {}), ...(m.over ? { over: true } : {}),
+  } : null;
 }
+/** The games gone on with so far: what one of them started is not for the next. */
+let runs = 0;
+/** The town of a save the player may go on with is cut while they read the menu (townClient.ts). */
+const cutFor = (r: Resume | null) => cutTownAhead(r?.town ? townAsked(r.island, r.seed, r.size, r.dev, r.town.plan ?? 1, r.town.parks, r.town.streets) : null);
 /** What Continue asks for, to go on with `g`. */
 export function resumeOf(g: GameState, slot: string): Resume | null {
   if (typeof g !== "object" || g.citySeed === undefined) return null;
@@ -3372,11 +3637,10 @@ export async function bootMenu() {
     for (const m of latest) {
       const r = await resumeFromSlot(m.slot);
       if (!r) continue;
-      resume = { ...r, savedAt: m.savedAt };
+      resume = r;
       break;
     }
   } catch { /* no save store: there is nothing to continue, and that is fine */ }
-  useStore.setState({ resume, phase: "menu" });
 
   // LOADING A NAMED SAVE FROM ANOTHER TOWN COMES BACK THROUGH HERE.
   // `loadFrom` stashes the slot and reloads so the town can rebuild cleanly.
@@ -3388,6 +3652,9 @@ export async function bootMenu() {
     if (asked) sessionStorage.removeItem(RESUME_FLAG);
     if (askedSlot) sessionStorage.removeItem(RESUME_SLOT);
   } catch { /* private mode: the menu is the honest place to land */ }
+  // (with a save already asked for, nothing is cut for another)
+  if (!asked) cutFor(resume);
+  useStore.setState({ resume, phase: "menu" });
   if (asked && askedSlot) {
     const r = await resumeFromSlot(askedSlot);
     if (r) {

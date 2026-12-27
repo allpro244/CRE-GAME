@@ -32,35 +32,3 @@ export declare function buyOutPartner(s: GameState, parcels: ParcelTable, bbl: s
     err?: string;
     msg?: string;
 };
-/**
- * THE FUND TAKES A SHARE OF A SITE THE SPONSOR OWNS, before a job breaks
- * ground on it (coinvest, 2026-12). A development is a new investment, and a
- * fund in its investment period is offered its share of it (fund.ts
- * fundEntitlement); on a lot the sponsor already owns that means the vehicle
- * buys into the site first. A GP selling its own asset to its fund is an
- * affiliate transaction, and the LPA's answer is a price set by appraisal,
- * not by the GP [S: ILPA Principles 3.0 (2019), affiliate transactions
- * reviewed by the LPAC at fair value]: the fund pays `share` of the site's
- * equity at the mark (ownedHoldingValue less the debt on it) — it buys pari
- * passu with the sponsor's own share. The sponsor is taxed on the share it
- * sold, and the deed becomes co-owned (`fundShare`), or
- * the fund's outright at 100%. Then every cheque of the job — the day-one
- * equity, each draw, an overrun call — settles by share through the deed
- * ledger (types.ts settleVehicleDeedFlow), and the delivered building is
- * co-owned at the same share.
- */
-export interface SiteShareQuote {
-    ok: boolean;
-    why?: string;
-    share: number;
-    equity: number;
-    price: number;
-    tax: number;
-    call: number;
-}
-export declare function siteShareQuote(s: GameState, parcels: ParcelTable, bbl: string, share: number): SiteShareQuote;
-export declare function fundTakesSiteShare(s: GameState, parcels: ParcelTable, bbl: string, share: number): {
-    s: GameState;
-    err?: string;
-    msg?: string;
-};

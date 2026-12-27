@@ -57,7 +57,8 @@ pub fn assemblage_gain(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut To
 /// yours and whose assemblage gain is largest (ties by id): (its index, the lots it owns there, the gain).
 pub fn holdout_assembler(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &ParcelRecord, bbl: &str, skip: &[String]) -> Option<(usize, f64, f64)> {
     let nbrs = neighbours(bbl);
-    if nbrs.is_empty() { return None; }
+    // (a building without its land completes nobody's site)
+    if nbrs.is_empty() || super::appraise::land_lease_of(s, bbl).is_some() { return None; }
     let mut best: Option<(usize, f64, f64)> = None;
     for ri in 0..s.rivals.len() {
         let r = &s.rivals[ri];
@@ -97,6 +98,31 @@ pub fn opening_on_listing(ask: f64, walk: f64, rho_f: f64) -> f64 {
     crate::jsnum::min(ask, super::negotiation::posted_opening(walk, crate::jsnum::min(ask, rho_f), super::tables::VALUATION_SD))
 }
 
+/// What a buyer spends to put an offer in writing: a lawyer's flat fee for a letter of intent, $680 on average [S~]
+/// (ContractsCounsel, https://www.contractscounsel.com/b/letter-of-intent-cost, seen quoted in a search, not on the page;
+/// its other pages say $550 to $980).
+const OFFER_COST: f64 = 680.0;
+/// What a seller who has to sell takes, under what the building would fetch: 27% less, the average for homes sold after a
+/// foreclosure in Massachusetts, 1987 to 2009 (Campbell, Giglio and Pathak, "Forced Sales and House Prices", American
+/// Economic Review, 2011).
+const FORCED_OFF: f64 = 0.27;
+/// The share of the town's recorded building sales whose seller had to sell.
+fn forced_share(s: &GameState) -> f64 {
+    let (mut n, mut f) = (0.0, 0.0);
+    for c in s.comps.iter().flatten().filter(|c| c.cls != "land") { n += 1.0; if c.distress == Some(true) || c.forced == Some(true) { f += 1.0; } }
+    if n > 0.0 { f / n } else { 0.0 }
+}
+/// Whether an offer is worth writing: what the firm would gain at that price, by the chance the seller takes it, against
+/// what the letter costs. The seller's lowest price is the firm's own read of it (`rhat`, give or take `sigma`), or that
+/// less FORCED_OFF where the seller has to sell, as often as sellers in this town do (`forced`). So low offers are made, and
+/// hopeless ones are not: a firm with $51,000 to spend bid $36,000 for a building asking $2.35M, and stood as the best offer.
+fn worth_writing(forced: f64, walk: f64, px: f64, ask: f64, rhat: f64, sigma: f64) -> bool {
+    if px >= ask { return true; }
+    if !(px > 0.0) { return false; }
+    let taken = |r: f64| if sigma > 0.0 { super::mind::norm_cdf((crate::fmath::log(px) - crate::fmath::log(r)) / sigma) } else if px >= r { 1.0 } else { 0.0 };
+    ((1.0 - forced) * taken(rhat) + forced * taken(rhat * (1.0 - FORCED_OFF))) * (walk - px) >= OFFER_COST
+}
+
 /// actions.ts quietOffer: each firm in the room answers your ask on its own line; the best answer from a firm
 /// whose number you have not let go is the offer, pushed to the cover's number when both take the ask.
 pub fn quiet_offer(s: &GameState, lp: &LandPx, classes: &[&str], rec: &ParcelRecord, sale: &HoldingSale, room: &[StreetBid]) -> Option<QuietOffer> {
@@ -108,6 +134,7 @@ pub fn quiet_offer(s: &GameState, lp: &LandPx, classes: &[&str], rec: &ParcelRec
     let rivals = crate::jsnum::max(0.0, ids.len() as f64 - 1.0);
     let (cr_c, cr_z) = super::firmdeals::concession_read(s, "player");
     let sigma = super::tables::VALUATION_SD * crate::jsnum::max(0.0, 1.0 - cr_z).sqrt();
+    let forced = forced_share(s);
     struct Ans { b: StreetBid, b0: f64, t0: f64, px: f64, takes: bool }
     let mut answers: Vec<Ans> = Vec::new();
     for b in room {
@@ -119,7 +146,7 @@ pub fn quiet_offer(s: &GameState, lp: &LandPx, classes: &[&str], rec: &ParcelRec
             rivals: if rivals > 0.0 { Some(rivals) } else { None }, seller: Some((rhat, sigma)), alt: None, fin: false, line: None };
         let (kind, price, _, _) = N::buyer_answer(&bk, t, ask, false);
         let px = match kind { "accept" => ask, "counter" => price, _ => 0.0 };
-        if px > 0.0 { answers.push(Ans { b: b.clone(), b0: bk.b0, t0, px, takes: kind == "accept" }); }
+        if worth_writing(forced, b.walk, px, ask, rhat, sigma) { answers.push(Ans { b: b.clone(), b0: bk.b0, t0, px, takes: kind == "accept" }); }
     }
     let id_of = |a: &Ans| s.rivals[a.b.ri].id.clone();
     super::firmops::js_sort_by(&mut answers, |x, y| {
@@ -159,6 +186,15 @@ fn sale_alert(s: &mut GameState, title: String, body: String, detail: String) {
     if alerts.len() > 8 { let k = alerts.len() - 8; alerts.drain(..k); }
 }
 
+/// Whether a firm could close with you at this price, asked as your yes will ask it: on what the firm keeps back today, not
+/// the figure it noted when its month opened (room::reserve_of), before its bills and its other business were done.
+fn can_pay_you(s: &mut GameState, p: &JsMap<ParcelRecord>, ri: usize, rec: &ParcelRecord, price: f64) -> bool {
+    let noted = s.monthReserve.take();
+    let can = super::closing::sale_block(s, p, ri, rec, price, false).is_none();
+    s.monthReserve = noted;
+    can
+}
+
 /// actions.ts roomForYourSale: the street's round on your listed deed (the building round, or the land round),
 /// each firm that could close at its bid, its walk-away the lower of its number and its purse. None for a leased fee.
 pub fn room_for_your_sale(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, campaign: bool) -> Option<Vec<StreetBid>> {
@@ -182,7 +218,7 @@ pub fn room_for_your_sale(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &Parc
     for (r, l) in s.rivals.iter_mut().zip(looks) { r.looks = l; }
     let mut out = Vec::new();
     for b in bids {
-        if !super::closing::rival_can_close(s, p, b.r, rec, b.bid, false) { continue; }
+        if !can_pay_you(s, p, b.r, rec, b.bid) { continue; }
         let afford = b.afford;
         out.push(StreetBid { ri: b.r, bid: b.bid, walk: crate::jsnum::max(b.bid, crate::jsnum::round(crate::jsnum::min(b.max, afford) / 1000.0) * 1000.0), w: b.uw.w, afford,
             plan: if b.plan.is_empty() { None } else { Some(b.plan) } });
@@ -190,40 +226,144 @@ pub fn room_for_your_sale(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &Parc
     Some(out)
 }
 
-/// actions.ts walkAwayToday (walkAwayAsOutsider inside value.ts asOutsider): a firm's number and cheque for your
-/// deed today, re-run, and whether it could close at `price`. (walk, can close, purse binds); None when there is no
-/// firm to ask or nothing to price.
-pub fn walk_away_today(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm_id: Option<&str>, price: f64) -> Option<(f64, bool, bool)> {
+/// A firm's view of your deed today, run through `f` with its plan's number and the cheque it can write: None when there
+/// is no firm to ask or nothing to price. The deal is read at your asking price, or `at` a price of its own.
+fn with_buyer_view<T>(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, ri: usize, price: f64, at: Option<f64>, f: impl FnOnce(&super::dealview::DealView, &dyn Fn(&super::dealview::DealView) -> (f64, f64)) -> T) -> Option<T> {
     super::dealview::as_outsider(|| {
         let h = s.holdings.get(bbl)?.clone();
-        if firm_id.is_none() || h.groundLeased == Some(true) { return None; }
         let rec = { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl)? };
-        let Some(ri) = s.rivals.iter().position(|x| Some(x.id.as_str()) == firm_id) else { return Some((0.0, false, false)) };
-        if s.rivals[ri].failedM.is_some() { return Some((0.0, false, false)); }
-        let can_close = super::closing::rival_can_close(s, p, ri, &rec, price, false);
-        let reference = h.sale.as_ref().map_or(price, |x| x.ask.0);
-        let town = Town::new(s, p);
-        if !is_built(&rec) {
-            let r = &s.rivals[ri];
-            return Some(town.read(s, |lp, recs, lot_for| {
-                let lot = lot_for(&rec);
-                let lim = super::firmdeals::limit_today(s, lp, recs, r, &rec, None, lot.as_ref());
-                let walk = super::firmdeals::walk_today(s, lp, recs, r, &rec, bbl, lim, reference, false);
-                (walk, can_close, walk < super::firmdeals::firm_w(lim.0, None))
-            }));
-        }
+        if !is_built(&rec) { return None; }
+        let reference = at.unwrap_or_else(|| h.sale.as_ref().map_or(price, |x| x.ask.0));
         let (cond, cidx) = match h.sale.as_ref() { Some(_) => (Some(h.condition.as_str()), h.condIdx.map(|v| v.0)), None => (None, None) };
+        let town = Town::new(s, p);
         let r = &s.rivals[ri];
         town.read(s, |lp, recs, lot_for| {
             let view = super::dealview::deal_view(s, lp, &rec, bbl, reference, cond, cidx, false, false, false, false)?;
             let lot = lot_for(&rec);
-            let lim = super::firmplans::firm_limit(s, lp, recs, r, &rec, Some(&view), &super::firmplans::PlanOpts::default(), lot.as_ref());
-            let mx = lim.as_ref().map_or(0.0, |l| l.max);
-            let keep = super::room::build_equity_of(s, r, lim.as_ref().and_then(|l| l.plan.inputs.build).unwrap_or(0.0));
-            let afford = super::bidround::affordable(s, lp, recs, r, &view, bbl, super::room::deal_ltv_cap(s, r), keep);
-            Some((crate::jsnum::round(crate::jsnum::max(0.0, crate::jsnum::min(mx, afford)) / 1000.0) * 1000.0, can_close, afford < mx))
+            let limits = |v: &super::dealview::DealView| {
+                let lim = super::firmplans::firm_limit(s, lp, recs, r, &rec, Some(v), &super::firmplans::PlanOpts::default(), lot.as_ref());
+                let keep = super::room::build_keep(s, lp, recs, r, lim.as_ref().and_then(|l| l.plan.inputs.build).unwrap_or(0.0), bbl);
+                let mx = lim.as_ref().map_or(0.0, |l| l.max);
+                (mx, super::bidround::affordable(s, lp, recs, r, v, bbl, mx, keep))
+            };
+            Some(f(&view, &limits))
         })
     })
+}
+fn walk_of((mx, afford): (f64, f64)) -> f64 { crate::jsnum::round(crate::jsnum::max(0.0, crate::jsnum::min(mx, afford)) / 1000.0) * 1000.0 }
+
+/// actions.ts walkAwayToday (walkAwayAsOutsider inside value.ts asOutsider): a firm's number and cheque for your
+/// deed today, re-run, and whether it could close at `price`. (walk, can close, purse binds); None when there is no
+/// firm to ask or nothing to price.
+pub fn walk_away_today(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm_id: Option<&str>, price: f64) -> Option<(f64, bool, bool)> {
+    let h = s.holdings.get(bbl)?;
+    if firm_id.is_none() || h.groundLeased == Some(true) { return None; }
+    let reference = h.sale.as_ref().map_or(price, |x| x.ask.0);
+    let (rec, can_close, ri) = match super::dealview::as_outsider(|| {
+        let rec = { let mut snap = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut snap, bbl)? };
+        let Some(ri) = s.rivals.iter().position(|x| Some(x.id.as_str()) == firm_id) else { return Some(None) };
+        if s.rivals[ri].failedM.is_some() { return Some(None); }
+        let can = can_pay_you(s, p, ri, &rec, price);
+        Some(Some((rec, can, ri)))
+    })? { Some(x) => x, None => return Some((0.0, false, false)) };
+    if !is_built(&rec) {
+        return super::dealview::as_outsider(|| {
+            let town = Town::new(s, p);
+            let r = &s.rivals[ri];
+            Some(town.read(s, |lp, recs, lot_for| {
+                let lot = lot_for(&rec);
+                let lim = super::firmdeals::limit_today(s, lp, recs, r, &rec, None, lot.as_ref());
+                let walk = super::firmdeals::walk_today(s, lp, recs, r, &rec, bbl, lim, reference, false);
+                (walk, can_close, walk < super::firmdeals::firm_w(lim.0, None))
+            }))
+        });
+    }
+    with_buyer_view(s, p, bbl, ri, price, None, |v, limits| { let l = limits(v); (walk_of(l), can_close, l.1 < l.0) })
+}
+/// What a building is to a buyer as it names its price: kept on the bid, so a cut can say what has changed since.
+pub fn bid_read(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm_id: Option<&str>, price: f64) -> Option<BidRead> {
+    let ri = s.rivals.iter().position(|x| Some(x.id.as_str()) == firm_id)?;
+    let m = s.month;
+    with_buyer_view(s, p, bbl, ri, price, None, |v, _| BidRead { m, noi: JsNum(crate::jsnum::round(v.income_pre())), stab: JsNum(crate::jsnum::round(v.stab_pre)),
+        repairs: JsNum(crate::jsnum::round(v.catch_up)), rate: JsNum(v.rd), debtA: JsNum(v.debt_a), debtCap: JsNum(v.debt_cap) })
+}
+/// WHY A BUYER COMES BACK WITH LESS, IN THE FACTS THAT MOVED ITS PRICE. Each thing it read when it bid is put back in
+/// turn and its price worked out again: the one that gives back most of the cut is the reason, with both figures. With
+/// none that does, it is the buyer's own forecast or the return it asks. (Of the repricings brokers report, inspection
+/// findings and dearer loans are the usual ones; buyers ask 5% to 10% off and sellers give 3% to 5%: Cushman &
+/// Wakefield, "Market Matters", October 2026, by way of CRE Daily.)
+pub fn cut_why(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm_id: Option<&str>, was: Option<&BidRead>, price: f64) -> String {
+    let own = "its own forecast of rents and prices moved, nothing in the building";
+    let (Some(ri), Some(w)) = (s.rivals.iter().position(|x| Some(x.id.as_str()) == firm_id), was) else { return own.into() };
+    let k = |x: f64| if x < 0.0 { format!("\u{2212}{}", super::talks::fmt_m(-x)) } else { super::talks::fmt_m(x) };
+    let said = with_buyer_view(s, p, bbl, ri, price, None, |v, limits| {
+        let now = walk_of(limits(v));
+        let mut why: (f64, Option<String>) = (0.0, None);
+        let mut tried = |to: super::dealview::DealView, a: String, b: String, what: &str| {
+            let up = walk_of(limits(&to)) - now;
+            // (two figures that read alike say nothing)
+            if up > why.0 && a != b { why = (up, Some(format!("{what} {a}, was {b} when it bid"))); }
+        };
+        if v.income_pre() < w.noi.0 {
+            tried(super::dealview::DealView { noi_pre: w.noi.0 + v.ground.rent, ..v.clone() }, k(v.income_pre()), k(w.noi.0), "net income before tax is");
+        }
+        if v.stab_pre < w.stab.0 && v.stab_pre > 0.0 {
+            let up = w.stab.0 / v.stab_pre;
+            tried(super::dealview::DealView { stab_pre: w.stab.0, vac_gap: v.vac_gap.map(|g| g * up), ..v.clone() }, k(v.stab_pre), k(w.stab.0), "net income before tax at market rents is");
+        }
+        if v.catch_up > w.repairs.0 {
+            tried(super::dealview::DealView { catch_up: w.repairs.0, ..v.clone() }, k(v.catch_up), k(w.repairs.0), "repairs due are");
+        }
+        if v.debt_cap < w.debtCap.0 || v.debt_a < w.debtA.0 {
+            let lent = |cap: f64, a: f64| k(crate::jsnum::min(cap, a * price));
+            tried(super::dealview::DealView { debt_cap: crate::jsnum::max(v.debt_cap, w.debtCap.0), debt_a: crate::jsnum::max(v.debt_a, w.debtA.0), ..v.clone() },
+                lent(v.debt_cap, v.debt_a), lent(w.debtCap.0, w.debtA.0), "lenders will lend");
+        }
+        if v.rd > w.rate.0 {
+            let by = v.rd - w.rate.0;
+            let pc = |x: f64| format!("{}%", crate::fmt::to_fixed(x, 2));
+            tried(super::dealview::DealView { rd: w.rate.0, rd_curve: v.rd_curve.as_ref().map(|c| c.iter().map(|x| (x.0, x.1 - by)).collect()), ..v.clone() },
+                pc(v.rd), pc(w.rate.0), "a loan on it costs");
+        }
+        let (up, words) = why;
+        words.filter(|_| up * 2.0 >= price - now)
+    });
+    said.flatten().unwrap_or_else(|| own.into())
+}
+/// What a buyer whose bid you took does next, on its number today: signs, comes back with less, or walks.
+pub enum Answered { Signs, Cuts(f64), Walks { money: bool } }
+/// It signs where its number still covers its bid (to the $1,000 it rounds to), comes back with its number where that has
+/// come down, and walks only where it cannot pay or cannot close at all.
+pub fn answer_to_yes(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm_id: Option<&str>, price: f64) -> Answered {
+    let Some((walk, can, purse)) = walk_away_today(s, p, bbl, firm_id, price) else { return Answered::Signs };
+    if !(walk > 0.0) { return Answered::Walks { money: purse }; }
+    if can { return if walk < price { Answered::Cuts(walk) } else { Answered::Signs }; }
+    if purse || !stopped_by_price(s, p, bbl, firm_id, price) { return Answered::Walks { money: purse }; }
+    if walk >= price { return Answered::Signs; }
+    // Its number was read at your asking price, and it signs on the deal at the price it pays, where the lenders' terms and
+    // the property tax are others: down to the price that is worth paying at that price.
+    let Some(ri) = s.rivals.iter().position(|x| Some(x.id.as_str()) == firm_id) else { return Answered::Walks { money: false } };
+    let mut at = walk;
+    for _ in 0..8 {
+        if walk_away_today(s, p, bbl, firm_id, at).is_some_and(|x| x.1) { return Answered::Cuts(at); }
+        let most = with_buyer_view(s, p, bbl, ri, at, Some(at), |v, limits| limits(v).0).unwrap_or(0.0);
+        at = (crate::jsnum::min(most, at - 1000.0) / 1000.0).floor() * 1000.0;
+        if !(at > 0.0) { break; }
+    }
+    Answered::Walks { money: false }
+}
+fn stopped_by_price(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm_id: Option<&str>, price: f64) -> bool {
+    use super::closing::{close_block, Block};
+    let (Some(ri), Some(rec)) = (s.rivals.iter().position(|r| Some(r.id.as_str()) == firm_id), rec_of(s, p, bbl)) else { return false };
+    matches!(super::dealview::as_outsider(|| close_block(s, p, ri, &rec, price, false)), Some(Block::Price))
+}
+/// A bid you took: how the buyer answered, kept by firm.
+pub fn note_taken(s: &mut GameState, firm_id: Option<&str>, cut: bool, gone: bool) {
+    let Some(id) = firm_id else { return };
+    let all = s.bidRecord.get_or_insert_with(JsMap::new);
+    let was = all.get(id).cloned().unwrap_or(GameStateBidRecordEntry { taken: JsNum(0.0), cut: JsNum(0.0), gone: JsNum(0.0) });
+    let one = |b: bool| if b { 1.0 } else { 0.0 };
+    all.set(id, GameStateBidRecordEntry { taken: JsNum(was.taken.0 + 1.0), cut: JsNum(was.cut.0 + one(cut)), gone: JsNum(was.gone.0 + one(gone)) });
 }
 
 /// actions.ts unsolicitedBidder: who rings about your deed, and why (an assembler's premium is still drawn).
@@ -232,7 +372,7 @@ pub fn unsolicited_bidder(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut
     let firms = super::closing::rivals_who_can_close(s, p, rec, value);
     let nbrs = neighbours(&rec.bbl);
     let around = |s: &GameState, ri: usize| s.rivals[ri].bbls.iter().filter(|b| nbrs.contains(b)).count();
-    let neighbour = if nbrs.is_empty() { None } else { firms.iter().copied().find(|&ri| around(s, ri) >= 2) };
+    let neighbour = if nbrs.is_empty() || super::appraise::land_lease_of(s, bbl).is_some() { None } else { firms.iter().copied().find(|&ri| around(s, ri) >= 2) };
     if let Some(ri) = neighbour {
         if rec.class == AssetClass::Land {
             let n = around(s, ri);
@@ -308,15 +448,17 @@ pub fn run_call_for_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mu
         let floor = sale.instructions.as_ref().and_then(|i| i.declineBelow).map_or(0.0, |v| v.0);
         let mk = super::land::market_of(&s.econ);
         let lp = LandPx::new(&s.econ, mk.as_ref());
+        let forced = forced_share(s);
         for b in room.iter().take(6) {
-            let opening = opening_on_listing(sale.ask.0, b.walk, own_read_on_listing(s, &lp, &rec, sale.ask.0, &s.rivals[b.ri]));
+            let read = own_read_on_listing(s, &lp, &rec, sale.ask.0, &s.rivals[b.ri]);
+            let opening = opening_on_listing(sale.ask.0, b.walk, read);
             let price = crate::jsnum::min(b.bid, if b.walk >= floor && opening < floor { floor } else { opening });
-            if !(price > 0.0) { continue; }
+            if !worth_writing(forced, b.walk, price, sale.ask.0, crate::jsnum::min(sale.ask.0, read), T::VALUATION_SD) { continue; }
             let credibility = crate::jsnum::max(0.2, crate::jsnum::min(0.97, 1.0 - b.w * (price / crate::jsnum::max(1.0, b.afford))));
             let r = &s.rivals[b.ri];
             bids.push(Bid { name: r.name.clone(), firmId: Some(r.id.clone()), price: crate::state::JsNum(price), credibility: crate::state::JsNum(credibility),
                 note: bid_note(credibility, b.w <= 0.01), dropped: None, plan: b.plan.clone(), max: Some(crate::state::JsNum(b.walk)), countered: None,
-                atM: Some(s.month), open: Some(crate::state::JsNum(price)), counterM: None });
+                atM: Some(s.month), open: Some(crate::state::JsNum(price)), counterM: None, expiresM: Some(good_until(s.month.0)), read: None });
         }
         n = 0.0;
     }
@@ -337,8 +479,9 @@ pub fn run_call_for_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mu
         let r = &s.rivals[ri];
         let note = if credibility > 0.75 { "Cash to close, no financing condition.".to_string() } else { bid_note(credibility, false) };
         bids.push(Bid { name: r.name.clone(), firmId: Some(r.id.clone()), price: crate::state::JsNum(price), credibility: crate::state::JsNum(credibility), note,
-            max: Some(crate::state::JsNum(crate::jsnum::round(own / 1000.0) * 1000.0)), ..bid_defaults() });
+            max: Some(crate::state::JsNum(crate::jsnum::round(own / 1000.0) * 1000.0)), atM: Some(s.month), expiresM: Some(good_until(s.month.0)), ..bid_defaults() });
     }
+    for b in bids.iter_mut() { b.read = bid_read(s, p, bbl, b.firmId.as_deref(), b.price.0); }
     super::firmops::js_sort_by(&mut bids, |a, b| b.price.0 - a.price.0);
     let addr = rec.address.clone();
     if early.is_some() {
@@ -365,23 +508,186 @@ pub fn run_call_for_offers(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mu
         sale.callM = None;
         all
     };
+    note_offered(s, bbl, merged.first().map_or(0.0, |b| b.price.0));
     if merged.is_empty() {
         news(s, "warn", format!("No bids · {addr}. Offer date passed without a bid."));
         return;
     }
     let top = merged[0].price.0;
     let title = format!("{} bid{} in at {addr}", merged.len(), if merged.len() == 1 { "" } else { "s" });
-    let body = format!("Best bid {} from {}{}. {} Answer under Deals before the bids expire.", money(top), merged[0].name,
+    let body = format!("Best bid {} from {}{}. {} Good to {}.", money(top), merged[0].name,
         if merged.len() > 1 { format!(", then {}", money(merged[1].price.0)) } else { String::new() },
-        if top >= sale.ask.0 { "At or above your asking price.".to_string() } else { format!("{}% below your asking price.", crate::fmt::number_to_string(crate::jsnum::round((1.0 - top / crate::jsnum::max(1.0, sale.ask.0)) * 100.0))) });
+        if top >= sale.ask.0 { "At or above your asking price.".to_string() } else { format!("{}% below your asking price.", crate::fmt::number_to_string(crate::jsnum::round((1.0 - top / crate::jsnum::max(1.0, sale.ask.0)) * 100.0))) },
+        super::econ::month_label(merged[0].expiresM.map_or(s.month.0, |v| v.0)));
     sale_alert(s, title, body, money(top));
+}
+/// A fund building has been through a broker's call for offers, and the best anyone bid: what its manager must show
+/// before he may buy it (actions/fund.rs buy_from_fund).
+fn note_offered(s: &mut GameState, bbl: &str, best: f64) {
+    if !super::fund::live(s) { return; }
+    let m = s.month;
+    if let Some(h) = s.holdings.get_mut(bbl).filter(|h| h.fundOwned == Some(true)) { h.offered = Some(HoldingOffered { m, best: JsNum(best) }); }
+}
+/// The most anyone offers for the deed now.
+pub(crate) fn best_now(h: &Holding) -> f64 {
+    let Some(x) = h.sale.as_ref() else { return 0.0 };
+    x.bids.iter().flatten().filter(|b| b.dropped != Some(true)).map(|b| b.price.0).chain(x.offer.iter().map(|o| o.price.0)).fold(0.0, max)
 }
 fn bid_defaults() -> Bid {
     Bid { name: String::new(), firmId: None, price: crate::state::JsNum(0.0), credibility: crate::state::JsNum(0.0), note: String::new(), dropped: None, plan: None, max: None,
-        countered: None, atM: None, open: None, counterM: None }
+        countered: None, atM: None, open: None, counterM: None, expiresM: None, read: None }
+}
+
+/// The last month a number put on your deed stands: two months on, the life every offer here has always had ("Good for
+/// two months"). No published figure for an offer's life was found (searched 2026-12); letters of intent set their own
+/// date, inside the 30 to 60 days a buyer takes for its diligence.
+pub fn good_until(m: f64) -> JsNum { JsNum(m + 2.0) }
+
+/// A bid stands to its date. After it the bidder prices the building again on today's rents, loans and its own purse:
+/// it renews, comes down to what the building is worth to it now, or withdraws, and it withdraws too once it has
+/// stopped chasing the deal (firmdeals.rs chase_ends). With no bid left the deed stays listed off market, as when a
+/// call for offers draws none.
+fn renew_bids(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) {
+    let m = s.month.0;
+    let Some(sale) = s.holdings.get(bbl).and_then(|h| h.sale.clone()) else { return };
+    let Some(mut bids) = sale.bids.filter(|b| !b.is_empty()) else { return };
+    let addr = |s: &GameState| rec_of(s, p, bbl).map_or(bbl.to_string(), |r| r.address);
+    let mut said: Vec<String> = Vec::new();
+    let mut changed = false;
+    for b in bids.iter_mut() {
+        // (a bid from a save made before bids had a date: its two months run from the listing's bid date)
+        let ends = b.expiresM.map_or_else(|| good_until(b.atM.unwrap_or(sale.listedM).0).0, |v| v.0);
+        if b.dropped == Some(true) || m <= ends { continue; }
+        changed = true;
+        let opened = b.atM.unwrap_or(sale.listedM).0;
+        let chasing = b.firmId.as_deref().and_then(|id| s.rivals.iter().find(|r| r.id == id)).is_none_or(|r| m <= super::firmdeals::chase_ends(s, r, opened));
+        let today = match walk_away_today(s, p, bbl, b.firmId.as_deref(), b.price.0) {
+            Some((walk, can, purse)) => Some((walk, can || !purse && walk < b.price.0)),
+            // ground under somebody else's building has no round: its buyers read the mark, as when they bid
+            None => {
+                let v = ohv(s, p, bbl);
+                let ri = b.firmId.as_deref().and_then(|id| s.rivals.iter().position(|r| r.id == id));
+                let rec = rec_of(s, p, bbl);
+                ri.zip(rec).map(|(ri, rec)| {
+                    let walk = crate::jsnum::round(v / (1.0 + T::BUY_CLOSING) / 1000.0) * 1000.0;
+                    (walk, can_pay_you(s, p, ri, &rec, b.price.0) || walk < b.price.0)
+                })
+            }
+        };
+        match today {
+            Some((walk, can)) if chasing && walk > 0.0 && can => {
+                if walk < b.price.0 {
+                    let why = cut_why(s, p, bbl, b.firmId.as_deref(), b.read.as_ref(), b.price.0);
+                    said.push(format!("{} cut its bid to {} from {}: {why}", b.name, money(walk), money(b.price.0)));
+                    b.note = format!("Cut from {} at renewal: {why}.", money(b.price.0));
+                    b.price = JsNum(walk);
+                    b.countered = None;
+                }
+                b.max = Some(JsNum(walk));
+                b.expiresM = Some(good_until(m));
+                b.read = bid_read(s, p, bbl, b.firmId.as_deref(), b.price.0);
+            }
+            _ => {
+                b.dropped = Some(true);
+                b.note = if chasing { "Withdrew at expiry. Price or financing no longer works.".into() } else { "Withdrew at expiry. Bought elsewhere or stopped looking.".into() };
+                said.push(format!("{} withdrew", b.name));
+            }
+        }
+    }
+    if changed { rank_bids(&mut bids); }
+    let live = bids.iter().filter(|b| b.dropped != Some(true)).count();
+    let sm = sale_mut(s, bbl);
+    // (a firm that has left keeps the clock it came in on, so it is not back next month as a new buyer)
+    for b in bids.iter().filter(|b| b.dropped == Some(true)) {
+        if let (Some(id), Some(at)) = (b.firmId.as_ref(), b.atM) { sm.firmT0.get_or_insert_with(JsMap::new).set(id, at); }
+    }
+    let due = sm.callM;
+    if live == 0 { sm.bids = None; sm.round = None; if due.is_none() { sm.mode = Some(HoldingSaleMode::Quiet); } } else if changed { sm.bids = Some(bids); }
+    if let (0, Some(due)) = (live, due) {
+        let a = addr(s);
+        news(s, "warn", format!("Early bids gone · {a}. {}. Offers due {}.", said.join(", "), super::econ::month_label(due.0)));
+    } else if live == 0 {
+        let a = addr(s);
+        news(s, "warn", format!("No bids left · {a}.{} Still listed, off market.", if said.is_empty() { String::new() } else { format!(" {}.", said.join(", ")) }));
+    } else if !said.is_empty() {
+        let a = addr(s);
+        news(s, "warn", format!("Bids expired · {a}. {}. {live} standing.", said.join(", ")));
+    }
+}
+
+/// THE MONTH IS OVER, AND EACH BUYER LOOKS AT WHAT IT HAS LEFT. An offer is a letter and binds nobody. A buyer that has
+/// spent the money on another building, has no staff for one more or is in trouble itself takes it back then, and does
+/// not wait to be told yes. One to whom the building is worth a little less than last month says so and comes down to its
+/// number, as a bidder does (answer_to_yes). So an offer you can still see is one you can take: 91 of 327 that stood
+/// used to fail when they were taken. A signed contract is held to its day.
+pub fn withdraw_offers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+    let keys: Vec<String> = s.holdings.0.iter().filter(|(_, h)| h.sale.as_ref().is_some_and(|x| x.offer.is_some() || x.bids.is_some())).map(|(b, _)| b.to_string()).collect();
+    for bbl in &keys {
+        let Some(rec) = rec_of(s, p, bbl) else { continue };
+        let sale = s.holdings.get(bbl).unwrap().sale.clone().unwrap();
+        if let Some(o) = sale.offer.as_ref().filter(|o| o.contract != Some(true) && o.pkg != Some(true)) {
+            let who = o.from.as_deref().unwrap_or("The buyer");
+            let Some(mut why) = stops_buyer(s, p, &rec, o.firmId.as_deref(), o.from.as_deref(), o.price.0, false) else { continue };
+            if why == super::closing::Block::Price {
+                // (the price is asked about before the lender's fee, so at the number it would sign for the money is asked about again)
+                let answer = answer_to_yes(s, p, bbl, o.firmId.as_deref(), o.price.0);
+                let signs_at = match answer { Answered::Signs => Some(o.price.0), Answered::Cuts(walk) => Some(walk), Answered::Walks { .. } => None };
+                let short = signs_at.and_then(|px| stops_buyer(s, p, &rec, o.firmId.as_deref(), o.from.as_deref(), px, true));
+                if let Some(w) = short { why = w; } else { match answer {
+                    Answered::Signs => continue,
+                    Answered::Cuts(walk) => {
+                        sale_mut(s, bbl).offer.as_mut().unwrap().price = JsNum(walk);
+                        news(s, "warn", format!("Offer cut · {} · {who} now offers {}, down from {}: that is what it is worth to it today.", rec.address, money(walk), money(o.price.0)));
+                        continue;
+                    }
+                    Answered::Walks { .. } => {}
+                } }
+            }
+            let unsol = sale.unsolicited == Some(true);
+            if unsol { s.holdings.get_mut(bbl).unwrap().sale = None; } else { sale_mut(s, bbl).offer = None; }
+            news(s, "warn", format!("Offer withdrawn · {} · {who}: {}.{}", rec.address, why.words(), if unsol { "" } else { " Still listed." }));
+            continue;
+        }
+        let Some(mut bids) = sale.bids.filter(|b| b.iter().any(|x| x.dropped != Some(true))) else { continue };
+        let mut said: Vec<String> = Vec::new();
+        for b in bids.iter_mut().filter(|b| b.dropped != Some(true)) {
+            // (one whose price alone has moved comes back with less when you take it, as before: answer_to_yes)
+            let Some(why) = stops_buyer(s, p, &rec, b.firmId.as_deref(), Some(b.name.as_str()), b.price.0, false).filter(|w| *w != super::closing::Block::Price) else { continue };
+            b.dropped = Some(true);
+            b.note = format!("Withdrew: {}.", why.words());
+            said.push(format!("{} withdrew: {}", b.name, why.words()));
+        }
+        if said.is_empty() { continue; }
+        rank_bids(&mut bids);
+        let live = bids.iter().filter(|b| b.dropped != Some(true)).count();
+        sale_mut(s, bbl).bids = Some(bids);
+        news(s, "warn", format!("Bids · {}. {}. {live} standing.", rec.address, said.join(". ")));
+        if live == 0 { no_bids_left(s, bbl); }
+    }
+}
+/// What stops the buyer behind an offer closing on it today; of its money and standing alone where the price is agreed (`bound`).
+fn stops_buyer(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, firm: Option<&str>, from: Option<&str>, price: f64, bound: bool) -> Option<super::closing::Block> {
+    let Some(ri) = street_buyer_of(s, firm, from) else { return Some(super::closing::Block::Closed) };
+    let noted = s.monthReserve.take();
+    let stop = super::dealview::as_outsider(|| super::closing::sale_block(s, p, ri, rec, price, bound));
+    s.monthReserve = noted;
+    stop
+}
+/// The last bidder has gone: the listing is as it was before them.
+fn no_bids_left(s: &mut GameState, bbl: &str) {
+    let sm = sale_mut(s, bbl);
+    sm.bids = None; sm.round = None;
+    if sm.callM.is_none() { sm.mode = Some(HoldingSaleMode::Quiet); }
 }
 
 // ---------------------------------------------------------------- the closing
+
+/// The signed contract a building is being sold on, in words: who is buying it, at what, and when it closes. None: it is
+/// free to be offered.
+pub fn under_contract(s: &GameState, bbl: &str) -> Option<String> {
+    let o = s.holdings.get(bbl)?.sale.as_ref()?.offer.as_ref().filter(|o| o.contract == Some(true))?;
+    Some(format!("Under contract to {} at {}, closing {}.", o.from.as_deref().unwrap_or("a buyer"), money(o.price.0), super::econ::month_label(o.expiresM.0)))
+}
 
 /// actions.ts streetBuyerOf: the street firm behind an offer, by id, or by name on an older save; a living one.
 fn street_buyer_of(s: &GameState, firm_id: Option<&str>, from: Option<&str>) -> Option<usize> {
@@ -412,10 +718,15 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
         if super::room::deal_room(s, &s.rivals[bi], Some(bbl), None) <= 0.0 {
             return Err(format!("{} is at its deal limit and cannot close this one now.", s.rivals[bi].name));
         }
-        if !super::closing::rival_can_close(s, p, bi, &rec, price, offer.contract == Some(true)) {
-            return Err(format!("{} can no longer pay {}.", s.rivals[bi].name, money(price)));
+        // (whether it still wants the building at its price is the bidders' question, answer_to_yes; the rest is what it has)
+        let bound = offer.contract == Some(true) || matches!(answer_to_yes(s, p, bbl, offer.firmId.as_deref(), price), Answered::Signs);
+        if let Some(why) = super::closing::sale_block(s, p, bi, &rec, price, bound) {
+            return Err(format!("{} cannot buy it at {}: {}.", s.rivals[bi].name, money(price), why.words()));
         }
     }
+    // The loan the buyer was found good for, on the building as you let it, is the one it closes with. It was sized again once
+    // the deed had left your books and its leases with it, came out smaller, and a buyer that could pay "could not close".
+    let loan = buyer.map(|_| super::closing::AcqLoan::new(s, p, &rec, price));
     let before = s.clone();
     let mut snap = lots::TownSnap::new(s, p);
     let mut dv = super::streetmonth::DeskViews::new(p);
@@ -460,7 +771,7 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     }
     {
         let mut ex = Exit { bbl: bbl.into(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: crate::state::JsNum(price), basis: h.costBasis,
-            gain: crate::state::JsNum(gain), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None };
+            gain: crate::state::JsNum(gain), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };
         let mut snap = lots::TownSnap::new(s, p);
         let mut dv = super::streetmonth::DeskViews::new(p);
         super::deedexit::settle_deed_payables_at_exit(s, &mut dv, p, &mut snap, bbl);
@@ -487,7 +798,7 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
         let named = s.rivals.iter().position(|r| r.id == id);
         let short = super::privatecredit::firm_short(s);
         let mut memo = super::firmend::StreetMemo::new();
-        took = match named { Some(ni) => super::buying::rival_buys(s, p, &rec, price, Some(ni), Some(&short), false, Some("player"), true, &mut memo), None => None };
+        took = match named { Some(ni) => super::buying::rival_buys_on(s, p, &rec, price, Some(ni), Some(&short), false, Some("player"), true, &mut memo, loan), None => None };
         if took.is_none() {
             let name = before.rivals[bi].name.clone();
             *s = before;
@@ -503,13 +814,14 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     s.lois.retain(|l| l.bbl != bbl);
     let tail = format!("{}{}{}",
         if kick > 0.0 { format!(". Lender's share of the profit: {}", money(kick)) } else { String::new() },
-        if break_fee > 0.0 { format!(", prepayment penalty {}", money(break_fee)) } else { String::new() },
+        if break_fee > 0.0 { format!(", {} {}", super::facility::charge_words(break_fee, super::facility::file_due_on(&h)), money(break_fee)) } else { String::new() },
         if exchange {
             format!(". 1031 open: buy {} of property by {} and the {} of tax is deferred. Any part you do not replace is taxed then.",
                 money(super::sale::exchange_min_price(&before, &h, price)), super::econ::month_label(s.month.0 + T::EXCHANGE_WINDOW_M), money(tax))
         } else if tax > 0.0 { format!(" ({} capital-gains tax withheld).", money(tax)) } else { ".".into() });
     news(s, "deal", format!("Closed: {} at {}{}, {} of {} against your depreciated basis{tail}", rec.address, money(price),
         offer.from.as_ref().map_or(String::new(), |f| format!(" to {f}")), if gain >= 0.0 { "a gain" } else { "a loss" }, money(gain.abs())));
+    if let Err(e) = super::credit::settle_short(s, p, before.cash.0) { *s = before; return Err(e); }
     super::sale::sweep_loc_idle_cash(s, true);
     Ok(())
 }
@@ -533,6 +845,11 @@ fn vehicle_short_at_close(before: &GameState, after: &GameState) -> bool {
 pub fn apply_sale_instructions(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let keys: Vec<String> = s.holdings.keys().map(String::from).collect();
     for bbl in &keys {
+        if s.holdings.get(bbl).is_some_and(|h| h.offered.is_some()) {
+            let h = s.holdings.get_mut(bbl).unwrap();
+            let now = best_now(h);
+            if let Some(o) = h.offered.as_mut() { o.best = JsNum(max(o.best.0, now)); }
+        }
         let Some(h) = s.holdings.get(bbl) else { continue };
         let Some(sale) = h.sale.as_ref() else { continue };
         let offer = sale.offer.clone();
@@ -603,7 +920,7 @@ fn pct(x: f64) -> String { crate::fmt::number_to_string(crate::jsnum::round(x * 
 /// The quiet listing's offer from a QuietOffer (tickSales' three `sale.offer = {...}` from quietOffer).
 fn offer_of(s: &GameState, q: &QuietOffer) -> HoldingSaleOffer {
     let r = &s.rivals[q.top.ri];
-    HoldingSaleOffer { price: JsNum(q.price), expiresM: JsNum(s.month.0 + 2.0), countered: None, from: Some(r.name.clone()), firmId: Some(r.id.clone()), retrade: None,
+    HoldingSaleOffer { price: JsNum(q.price), expiresM: good_until(s.month.0), countered: None, from: Some(r.name.clone()), firmId: Some(r.id.clone()), retrade: None,
         held: None, contract: None, pkg: None, max: Some(JsNum(q.top.walk)), cover: q.cover.as_ref().map(|c| HoldingSaleOfferCover { from: s.rivals[c.ri].name.clone(), price: JsNum(c.bid) }),
         atM: Some(JsNum(q.t0)), open: Some(JsNum(q.open)), counterM: None, rivals: if q.rivals != 0.0 && !q.rivals.is_nan() { Some(JsNum(q.rivals)) } else { None }, r#final: None, asm: None }
 }
@@ -615,12 +932,21 @@ fn new_sale(ask: f64, m: f64) -> HoldingSale {
     HoldingSale { ask: JsNum(ask), listedM: JsNum(m), unsolicited: Some(true), arriveAcc: None, mode: None, callM: None, bids: None, round: None, offer: None, firmT0: None,
         passed: None, instructions: None }
 }
-fn quiet_offer_now(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, room: &[StreetBid]) -> Option<QuietOffer> {
-    let mut snap = TownSnap::new(s, p);
-    let classes = super::firmdeals::tape_classes(s, p, &mut snap);
-    let m = super::land::market_of(&s.econ);
-    let lp = LandPx::new(&s.econ, m.as_ref());
-    quiet_offer(s, &lp, &classes, rec, s.holdings.get(bbl)?.sale.as_ref()?, room)
+/// The room's answer to your ask: the best offer whose firm could close on it (the number it answers with can be over
+/// the bid it came in on, and past what its money or its loan covers).
+fn quiet_offer_now(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, room: &[StreetBid]) -> Option<QuietOffer> {
+    let mut room = room.to_vec();
+    loop {
+        let q = {
+            let mut snap = TownSnap::new(s, p);
+            let classes = super::firmdeals::tape_classes(s, p, &mut snap);
+            let m = super::land::market_of(&s.econ);
+            let lp = LandPx::new(&s.econ, m.as_ref());
+            quiet_offer(s, &lp, &classes, rec, s.holdings.get(bbl)?.sale.as_ref()?, &room)?
+        };
+        if can_pay_you(s, p, q.top.ri, rec, q.price) { return Some(q); }
+        room.retain(|b| b.ri != q.top.ri);
+    }
 }
 
 /// actions.ts tickSales: the month on your deeds. The phone rings (the holdout, then an unsolicited caller), a
@@ -645,7 +971,7 @@ pub fn tick_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                 } else { 0.0 };
                 let prem = if v > 0.0 { px / v } else { 1.0 };
                 if let Some((ri, n, _)) = asm {
-                    if px > 0.0 && super::closing::rival_can_close(s, p, ri, rec0, px, false) {
+                    if px > 0.0 && can_pay_you(s, p, ri, rec0, px) {
                         let (id, name) = (s.rivals[ri].id.clone(), s.rivals[ri].name.clone());
                         let m = s.month.0;
                         let h = s.holdings.get_mut(bbl).unwrap();
@@ -685,11 +1011,11 @@ pub fn tick_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                     }
                     if s.noUnsolicited == Some(true) { continue; }
                     let Some(b) = bidder else { continue };
-                    if !(px > 0.0) || !super::closing::rival_can_close(s, p, b.ri, rec0, px, false) { continue; }
+                    if !(px > 0.0) || !can_pay_you(s, p, b.ri, rec0, px) { continue; }
                     let (id, name) = (s.rivals[b.ri].id.clone(), s.rivals[b.ri].name.clone());
                     let m = s.month.0;
                     let mut sale = new_sale(px, m);
-                    let mut o = bare_offer(px, m + 2.0, &name, &id);
+                    let mut o = bare_offer(px, good_until(m).0, &name, &id);
                     o.atM = Some(JsNum(m)); o.open = Some(JsNum(px));
                     sale.offer = Some(o);
                     s.holdings.get_mut(bbl).unwrap().sale = Some(sale);
@@ -701,8 +1027,10 @@ pub fn tick_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         }
         let Some(sale) = s.holdings.get(bbl).and_then(|h| h.sale.clone()) else { continue };
         let m = s.month.0;
-        if let Some(call_m) = sale.callM.filter(|c| m < c.0) {
-            let _ = call_m;
+        // Under contract nobody else is asked for a bid. The call for offers was still run in the month it had been due, and
+        // its bids took the signed sale's place. The date stays: a sale that falls through is back before the other buyers.
+        let signed = sale.offer.as_ref().is_some_and(|o| o.contract == Some(true));
+        if sale.callM.is_some_and(|c| !signed && m < c.0) {
             let rec = rec_of(s, p, bbl);
             let room = match rec.as_ref() { Some(r) => room_for_your_sale(s, p, r, bbl, true), None => None };
             let pre = room.as_ref().and_then(|rm| rm.iter().find(|b| b.walk >= sale.ask.0).cloned());
@@ -719,7 +1047,7 @@ pub fn tick_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                 if !ready.is_empty() { let mut snap = TownSnap::new(s, p); run_call_for_offers(s, p, &mut snap, bbl, Some(&ready)); }
             }
         }
-        if s.holdings.get(bbl).and_then(|h| h.sale.as_ref()).and_then(|x| x.callM).is_some_and(|c| s.month.0 >= c.0) {
+        if !signed && s.holdings.get(bbl).and_then(|h| h.sale.as_ref()).and_then(|x| x.callM).is_some_and(|c| s.month.0 >= c.0) {
             let mut snap = TownSnap::new(s, p);
             run_call_for_offers(s, p, &mut snap, bbl, None);
         }
@@ -727,15 +1055,10 @@ pub fn tick_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             let sale = sale_mut(s, bbl);
             if sale.bids.as_ref().is_some_and(|b| b.is_empty()) { sale.bids = None; sale.mode = Some(HoldingSaleMode::Quiet); }
         }
+        renew_bids(s, p, bbl);
         let sale = s.holdings.get(bbl).unwrap().sale.clone().unwrap();
-        if sale.bids.as_ref().is_some_and(|b| !b.is_empty()) {
-            if s.month.0 - sale.listedM.0 > 14.0 {
-                let a = rec_of(s, p, bbl).map_or(bbl.clone(), |r| r.address);
-                s.holdings.get_mut(bbl).unwrap().sale = None;
-                news(s, "warn", format!("Bids expired · {a}. No answer in time."));
-            }
-            continue;
-        }
+        // (bids made before the offer date leave the call to run)
+        if sale.bids.as_ref().is_some_and(|b| !b.is_empty()) { continue; }
         if let Some(o) = sale.offer.as_ref().filter(|o| s.month.0 > o.expiresM.0) {
             let a = rec_of(s, p, bbl).map_or(bbl.clone(), |r| r.address);
             let px = o.price;
@@ -813,7 +1136,7 @@ pub fn tick_sales(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             if !able.is_empty() {
                 let ri = able[(rng(s) * able.len() as f64).floor() as usize];
                 let (id, name) = (s.rivals[ri].id.clone(), s.rivals[ri].name.clone());
-                sale_mut(s, bbl).offer = Some(bare_offer(bid, s.month.0 + 2.0, &name, &id));
+                sale_mut(s, bbl).offer = Some(bare_offer(bid, good_until(s.month.0).0, &name, &id));
                 news(s, "deal", format!("Offer in from {name}: {} for {} (ask {}). Good for two months.", money(bid), rec.address, money(sale.ask.0)));
             }
         }
@@ -862,7 +1185,22 @@ pub fn firm_answer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm_i
     if kind == "counter" && cur > 0.0 && cur + N::PRICE_TICK > w { return Some(FirmMove { kind: "counter", price: cur, fin: true, why: "" }); }
     let step = if kind == "counter" && !fin && cur > 0.0 && price <= cur && cur + N::PRICE_TICK <= min(w, a) { cur + N::PRICE_TICK } else { 0.0 };
     let px = if kind == "accept" { a } else { max(open, max(price, step)) };
-    let can = |s: &mut GameState, q: f64| if q == a { can_close } else { super::closing::rival_can_close(s, p, ri, &rec, q, false) };
+    let can = |s: &mut GameState, q: f64| if q == a { can_close } else { can_pay_you(s, p, ri, &rec, q) };
     if can(s, px) { return Some(if kind == "accept" { FirmMove { kind, price, fin, why } } else { FirmMove { kind: "counter", price: px, fin, why: "" } }); }
     if px != open && can(s, open) { Some(FirmMove { kind: "counter", price: open, fin: false, why: "" }) } else { None }
+}
+
+#[cfg(test)]
+mod offer_tests {
+    use super::worth_writing;
+    /// A building asking $2.35M that buyers read at $2.2M, in a town where one seller in five has to sell.
+    #[test]
+    fn a_hopeless_offer_is_not_written_and_a_low_one_is() {
+        let offer = |walk: f64, px: f64| worth_writing(0.2, walk, px, 2_350_000.0, 2_200_000.0, 0.06);
+        assert!(!offer(51_000.0, 36_000.0), "an offer of 2% of the price");
+        assert!(!offer(1_000_000.0, 900_000.0), "an offer of 40% of what it would fetch");
+        assert!(offer(1_800_000.0, 1_600_000.0), "a low offer, on the chance the seller has to sell");
+        assert!(offer(2_300_000.0, 2_150_000.0), "a fair one");
+        assert!(worth_writing(0.0, 60_000.0, 60_000.0, 60_000.0, 90_000.0, 0.06), "the asking price itself");
+    }
 }

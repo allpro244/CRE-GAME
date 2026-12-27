@@ -4,8 +4,8 @@
 //! renters in proportion to its pull; or, once the household register runs,
 //! only posts its pull and ask for the households to choose. With its
 //! helpers: market.ts `recordDeal` and `priceLevel12`, absorption.ts
-//! `staleDiscount`, citygov.ts `renewalAsk`, rivals.ts `gradeOf`, letRecord.ts
-//! `noteLet`, and the bands the flats are read in (`measureFlatBands`).
+//! `staleDiscount`, citygov.ts `renewalAsk`, rivals.ts `gradeOf`,
+//! and the bands the flats are read in (`measureFlatBands`).
 //!
 //! streetRolls.ts's `growing` (the opening's fill) is streetmonth.rs's
 //! `opening()`: set only while the opening street is grown (creation/
@@ -14,9 +14,10 @@
 use crate::fmath;
 use crate::fmt::{number_to_string, to_fixed};
 use crate::jsnum::{fixed, max, min, round, to_uint32};
-use crate::state::types::{EconDealsEntryItem, EconFlatBands, EconRentPathEntry, FlatRollLItem, GameState, LetRecord, ParcelRecord, WhyEventA};
+use crate::state::types::{EconDealsEntryItem, EconFlatBands, EconRentPathEntry, FlatRollLItem, GameState, ParcelRecord, WhyEventA};
 use crate::state::{JsMap, JsNum};
 use super::econ::turnover_yr;
+use super::forecasts::{note_let, Let};
 use super::{heldviews, land, lanes, lots, value};
 use super::nation::draw;
 use super::rent;
@@ -65,6 +66,10 @@ pub fn price_level12(s: &GameState) -> f64 {
     }
     or(e.inflExp, 0.02)
 }
+/// What the going rent of flats moves by in a month to keep up with prices (`read_flats`), in logs. Nothing in the two years
+/// a town lives before its game opens: prices and pay stand still through them (creation/first.rs), so rents have none to keep
+/// up with.
+pub(super) fn price_drift(s: &GameState) -> f64 { if s.month.0 < 0.0 { 0.0 } else { fmath::log(max(0.01, 1.0 + price_level12(s) / 12.0)) } }
 /// citygov.ts stabilisedCap / renewalAsk: a stabilised block's renewal, held to the cap.
 fn stabilised_cap(s: &GameState, year_built: f64) -> Option<f64> {
     let rc = match &s.econ.gov.as_ref()?.policy.rentCap { crate::state::Nullable::Val(r) => r, _ => return None };
@@ -103,28 +108,13 @@ pub fn record_deal(s: &mut GameState, m: f64, rel: f64, sf: f64, renewal: bool) 
     }
     while !list.is_empty() && list[0].m.0 < m - 6.0 { list.remove(0); }
 }
-/// letRecord.ts noteLet (the flats' measure): one letting outcome on a firm's record.
-fn note_let_fl(s: &mut GameState, ri: usize, x: f64) {
-    if !x.is_finite() || x < 0.0 { return; }
-    let month = s.month.0;
-    let rec = s.rivals[ri].letRec.get_or_insert_with(|| LetRecord { m: JsNum(month), ms: None, rent: None, fl: None });
-    let rm = nz(rec.m.0);
-    if month > rm {
-        let f = super::pows::pow(1.0 - T::BELIEF_ALPHA, (month - rm) / 3.0);
-        for t in [&mut rec.ms, &mut rec.rent, &mut rec.fl].into_iter().flatten() { t.0 = JsNum(t.0 .0 * f); t.1 = JsNum(t.1 .0 * f); t.2 = JsNum(t.2 .0 * f); }
-        rec.m = JsNum(month);
-    }
-    let t = rec.fl.get_or_insert((JsNum(0.0), JsNum(0.0), JsNum(0.0)));
-    t.0 = JsNum(t.0 .0 + 1.0); t.1 = JsNum(t.1 .0 + x); t.2 = JsNum(t.2 .0 + x * x);
-}
-
 fn cond_grade(idx: f64) -> &'static str {
     for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } }
     "obsolete"
 }
 /// rivals.ts ownerOf: the first firm whose book holds the deed.
 fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
-/// rivals.ts gradeOf: a live firm's grade of its building (its work, else the age's grade notched by its care), else the street's.
+/// The grade of a building's one condition (holding::deed_idx): a live firm's by its own record and care, else the street's.
 pub fn grade_of(s: &GameState, rec: &ParcelRecord) -> &'static str { grade_with(s, rec, owner_of(s, &rec.bbl)) }
 /// Each deed the firms list, with the first firm listing it (owner_of) and the last. Read by key only.
 pub(super) fn listed_by(rivals: &[crate::state::types::Rival]) -> crate::fxhash::FxMap<&str, (usize, usize)> {
@@ -138,13 +128,7 @@ pub(super) fn grade_with(s: &GameState, rec: &ParcelRecord, owner: Option<usize>
     if let Some(ri) = owner {
         let r = &s.rivals[ri];
         if r.failedM.is_none() {
-            if let Some(own) = r.cond.as_ref().and_then(|c| c.get(&rec.bbl)) { return own.grade.as_str(); }
-            let base = cond_grade(rent::unrecorded_cond_idx(rec, rec.siteAt.as_ref().map_or(0.0, |a| nz(a.m.0))));
-            let c = or(r.condIdx, 0.8);
-            let notch = if c > 0.88 { 1 } else if c > 0.70 { 0 } else { -1 };
-            const GRADES: [&str; 3] = ["worn", "standard", "good"];
-            let at = GRADES.iter().position(|g| *g == base).map_or(-1, |i| i as i32);
-            return GRADES[(at + notch).clamp(0, 2) as usize];
+            return super::mark::asset_grade(s, r, rec);
         }
     }
     cond_grade(street_cond_idx_at(s, rec))
@@ -168,7 +152,11 @@ fn read_flats(s: &mut GameState, fs: &mut [F], esc: f64) {
     let before = s.econ.rentIdx.get("multifamily").map_or(f64::NAN, |v| v.0);
     if !(w > 0.0) || !(before > 0.0) { return; }
     let mu = x / w;
-    let g = fmath::exp(mu);
+    // THE GOING RENT KEEPS UP WITH PRICES (`price_drift`, a month of last year's inflation), and what flats waited for a tenant moves
+    // it from there. The landlords' step on the clock is what they learned, and holds a rent they are content with in
+    // dollars of the day: with none for the year's inflation, one point of it a month was more than the largest step.
+    let drift = price_drift(s);
+    let g = fmath::exp(mu + drift);
     s.econ.rentIdx.set("multifamily", JsNum(fixed(before * g, 4)));
     for f in fs.iter_mut() {
         let r = roll(s, f.at);
@@ -393,16 +381,17 @@ fn street_flats(s: &mut GameState, parcels: &JsMap<ParcelRecord>, housed: Option
     }
     if !growing {
         let (mut in_c, mut vac_c) = (0.0, 0.0);
-        let mut by_firm: Vec<(usize, f64, f64)> = Vec::new();
+        // (its owner, the feet it let, the feet it had empty and what they would let for a year)
+        let mut by_firm: Vec<(usize, f64, f64, f64)> = Vec::new();
         for f in &fs {
             let vac0 = max(0.0, f.cap - (roll(s, f.at).occ.0 - f.intake));
             if !(vac0 > f.unit) { continue; }
             in_c += f.intake; vac_c += vac0;
             let Some(o) = f.owner else { continue };
-            match by_firm.iter_mut().find(|t| t.0 == o) { Some(t) => { t.1 += f.intake; t.2 += vac0; } None => by_firm.push((o, f.intake, vac0)) }
+            match by_firm.iter_mut().find(|t| t.0 == o) { Some(t) => { t.1 += f.intake; t.2 += vac0; t.3 += vac0 * f.mkt; } None => by_firm.push((o, f.intake, vac0, vac0 * f.mkt)) }
         }
         let rate = if vac_c > 0.0 { in_c / vac_c } else { 0.0 };
-        if rate > 0.0 { for (o, i, v) in by_firm { note_let_fl(s, o, i / v / rate); } }
+        if rate > 0.0 { for (o, i, v, rent) in by_firm { note_let(s, o, Let::Flats, i / v / rate, rate * rent); } }
     }
     for f in &fs {
         let r = roll(s, f.at);

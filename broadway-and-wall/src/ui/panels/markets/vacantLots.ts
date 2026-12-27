@@ -7,7 +7,7 @@
 import type { BuiltClass, GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { landRead, resolveRec } from "@/iface/gen/value";
-import { sitesThatPencil, isOpenSite } from "@/iface/gen/buybox";
+import { landPencils, sitesThatPencil, isOpenSite } from "@/iface/gen/buybox";
 import { lateTitle, useReadInTurns } from "@/ui/readInTurns";
 
 const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
@@ -42,7 +42,7 @@ function* read(game: GameState, parcels: ParcelTable, bbls: readonly string[]): 
     vacant++;
     for (const u of fits) if (by[u.use]) by[u.use].lots++;
     const ask = asks.get(b), best = lot.scheme ? by[lot.scheme.use] : undefined;
-    if (best && ask !== undefined && ask > 0 && lot.builder * rec.lotArea >= ask) best.listed++;
+    if (best && ask !== undefined && ask > 0 && landPencils(rec, game.econ, ask).pencils) best.listed++;
   }
   yield;
   for (const x of sitesThatPencil(game, parcels, 999)) if (by[x.use]) by[x.use].off++;

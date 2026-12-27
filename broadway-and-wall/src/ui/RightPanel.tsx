@@ -1,13 +1,14 @@
 // The game's chrome: a glance card on the map, and firm desks as big rooms.
 // Detail pages are parchment sheets sized for underwriting — not a narrow
 // right-hand column that crams a rent roll into six hundred pixels.
+import { OwnerShape, ownerOf, type OwnerKind } from "@/ui/kit/Owner";
 import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { useStore } from "@/state/store";
 import type { Page } from "@/state/store";
-import FirmStanding from "@/ui/FirmStanding";
 import Palette from "@/ui/Palette";
 import FirmTimeline from "@/ui/FirmTimeline";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
+import { OrdersPage } from "./panels/OrdersPage";
 import { PortfolioPage } from "@/ui/panels/PortfolioPage";
 import { DealsPage } from "@/ui/panels/DealsPage";
 import { MarketPage, BuildingDatabase } from "@/ui/panels/MarketPage";
@@ -25,6 +26,7 @@ import { InvestorsPage } from "@/ui/panels/InvestorsPage";
 import { BanksPage } from "@/ui/panels/BankProfile";
 import { PropertyFileSwitch } from "@/ui/panels/file/PropertyFileSwitch";
 import { BizSheet } from "@/ui/BizSheet";
+import MoneyCards from "@/ui/panels/MoneyCards";
 import {
   DecisionModal, AlertModal, DefaultNoticeModal, GameOverPage,
 } from "@/ui/panels/modals";
@@ -48,6 +50,9 @@ export default function GamePanels() {
   // "Property" — the one word that is true of every page it can show — with
   // the address below seven stat tiles.
   const propAddr = useStore((s) => (s.page === "property" && s.selectedBBL ? s.parcels?.[s.selectedBBL]?.address ?? null : null));
+  // (as one string: a selector that made a new object would redraw this shell on every write)
+  const ownerLine = useStore((s) => { const o = s.page === "property" && s.selectedBBL && s.game ? ownerOf(s.game, s.game.holdings[s.selectedBBL]) : undefined; return o ? `${o.kind}|${o.label}|${o.title}` : ""; });
+  const [ownKind, ownLabel, ownTitle] = ownerLine.split("|") as [OwnerKind, string, string];
   const pageRef = useRef<HTMLDivElement>(null);
   useHintFolds(pageRef, page);
   usePageScroll(pageRef, page);
@@ -127,7 +132,7 @@ export default function GamePanels() {
       }
       if (st.advancing) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;      // (Ctrl+Y is redo at the Build desk, not a year)
-      const wantsTime = e.code === "KeyY" || e.code === "KeyN";
+      const wantsTime = e.code === "KeyT" || e.code === "KeyY" || e.code === "KeyN";
       if (wantsTime && onScreen(".modal-backdrop")) {
         e.preventDefault();
         useStore.setState({
@@ -135,7 +140,8 @@ export default function GamePanels() {
         });
         return;
       }
-      if (e.code === "KeyY") st.advanceYear();
+      if (e.code === "KeyT") { if (!e.repeat) void st.advance(); }
+      else if (e.code === "KeyY") st.advanceYear();
       else if (e.code === "KeyN") st.advanceUntil();
     };
     window.addEventListener("keydown", onKey);
@@ -184,6 +190,7 @@ export default function GamePanels() {
           >
             <div className="page-head">
               <div className="page-heading">
+                {ownerLine && <div className="page-kicker"><span title={ownTitle}><OwnerShape kind={ownKind} /> {ownLabel}</span></div>}
                 <div className="page-title">{title}</div>
               </div>
               {/* a desk that takes the whole page puts its own bar here (file/PropertyFile.tsx, the Build desk) */}
@@ -218,7 +225,10 @@ export default function GamePanels() {
       {/* a business's books, over whatever page named it (BizLink) */}
       <BizSheet />
       <DefaultNoticeModal />
+      <MoneyCards />
       <AlertModal />
+      {/* (a loan about to fail comes after the tenant that failed it) */}
+      <MoneyCards tests />
       <DecisionModal />
       {/* yield to every page: this used to paint over them at the same
           z-index, so the rail lit up and nothing opened */}
@@ -234,6 +244,7 @@ export default function GamePanels() {
  */
 const PAGE_VIEW: Partial<Record<Page, ReactElement>> = {
   portfolio: <PortfolioPage />,
+  orders: <OrdersPage />,
   deals: <DealsPage />,
   market: <MarketPage />,
   players: <PlayersPage />,
@@ -251,7 +262,7 @@ const PAGE_VIEW: Partial<Record<Page, ReactElement>> = {
   investors: <InvestorsPage />,
   banks: <BanksPage />,
   property: <PropertyFileSwitch />,
-  firm: <><FirmStanding /><FirmTimeline /></>,
+  firm: <FirmTimeline />,
   settings: <SettingsPage />,
   primer: <PrimerPage />,
 };

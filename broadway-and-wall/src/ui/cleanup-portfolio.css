@@ -75,3 +75,7 @@
   .pkg-row { grid-template-columns: minmax(0, 1fr) 60px 94px 80px 66px; column-gap: 8px; }
   .pkg-row > .pkg-wide { display: none; }
 }
+/* what can be done with the buildings picked, on one line with how many and what they are worth */
+.book-group { align-items: center; margin-top: 8px; }
+.book-group b { font-size: 13px; }
+.book-filter .input { width: 230px; }

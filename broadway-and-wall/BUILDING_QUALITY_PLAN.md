@@ -322,7 +322,7 @@ buyers' deductions, tenants renewing) is the world answering.
 - *Firms:* `opsPolicy` and firms' capital plans (rivals.ts
   `tickAssetManagement`, plans.ts) move to the same two settings.
 - *UI:* OpsChoices.tsx and the capital plan row.
-- *Check:* `pnpm conserve`; `tools/firm-variety.mjs`; mechanism count falls.
+- *Check:* `pnpm conserve`; `tools/firm-figures.mjs`; mechanism count falls.
 
 **PR 7. Leaks.**
 - *What:* a roof past its life multiplies the other three parts' wear (one
@@ -400,7 +400,7 @@ buyers' deductions, tenants renewing) is the world answering.
   or down. Buyers' deductions, lenders' reads and firms' plans read the
   part grades. Firms building pick presets (their character may later pick
   mixes; FIRM_CHARACTER_PLAN.md).
-- *Check:* `pnpm conserve`; `tools/firm-variety.mjs`.
+- *Check:* `pnpm conserve`; `tools/firm-figures.mjs`.
 
 **Not in phase 5 until there is a source:** grade premium by location.
 
@@ -409,7 +409,7 @@ buyers' deductions, tenants renewing) is the world answering.
 - `pnpm conserve` on 4, 5, 6 and 8.
 - `pnpm mechanism --check`: the [K] capital-plan multipliers go away, so the
   count should fall; lives and costs sourced.
-- `tools/firm-variety.mjs`: firms keep buildings differently for their own
+- `tools/firm-figures.mjs`: firms keep buildings differently for their own
   reasons (a flipper defers, a long holder maintains).
 - Playtest question: from the card alone, can you say why a building lets
   slowly and what to do about it?

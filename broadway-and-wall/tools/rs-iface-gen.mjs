@@ -53,7 +53,6 @@ const HAND = {
   "lenders:depositApy": { args: ["part:nat.policy", "json"] },
   "lenders:lenderHealth": { args: ["json", "part:creditIdx,nat.creditNat"] },
   "debt:payOffDue": { args: ["json", "json", "part:indexRate,shortIndex"] },
-  "debt:prepayPenalty": { args: ["json", "json", "part:indexRate,shortIndex"] },
   "dev:classBuildCostPsf": { args: ["part:costIdx", "json"] },
   "dev:takeoutRead": { args: ["part:indexRate", "json", "json"] },
   "value:grossTaxYr": { args: ["rec", "holding", "part:taxMult,m"] },
@@ -84,7 +83,6 @@ const HAND = {
   // by to read one; actions/stories.rs earlier_part)
   "standing:periodRecap": { args: ["part:month,cash,nwHistory,delivered", "state"] },
   "storyline:beatsBetween": { args: ["part:rivals,cityJobs", "state"] },
-  "cycleDigest:deliveriesThisMonth": { args: ["part:developments", "state"] },
   "cycleDigest:cityDeliveriesThisMonth": { args: ["part:cityJobs", "state"] },
   "cycleDigest:cycleDigest": { args: ["state", "part:econ.capRate,econ.cityVac,econ.indexRate"] },
   // newGoal's arm takes whether a state was given
@@ -127,7 +125,6 @@ const HAND = {
   "space:blockKey": { args: ["json"] },
   // its parameter is `{ recovery?, net? }`, not Tenant; Rust's arm takes the tenant as its deed's bbl and its index
   // on the roll (queries.rs), which the switch finds by identity in the held state
-  "value:recoveryOf": { args: ["tenant"] },
   // ownPaper (the roll its owner discloses): Rust's arm does not take it (queries.rs: [bbl, price]), so a call that
   // passes one answers in TypeScript
   "value:inPlace": { args: ["rec", "state", "bbl", "json", "unsent"] },

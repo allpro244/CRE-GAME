@@ -1,0 +1,57 @@
+//! What an office move costs a firm over staying (month/tenantmkt.rs move_cost_psf_yr): its removal, and the years of its old fit-out it throws
+//! away. So a firm with a worn office moves for less than one that has just fitted out, and some do go to a better building in town.
+#![cfg(feature = "typed-state")]
+
+use engine_rs::month::{tenantmkt, with_held};
+use engine_rs::state::JsNum;
+use std::collections::{HashMap, HashSet};
+use std::io::Read;
+
+fn inflate(data: &[u8]) -> String {
+    let mut s = String::new();
+    flate2::read::GzDecoder::new(data).read_to_string(&mut s).unwrap();
+    s
+}
+
+#[cfg_attr(test, test)]
+fn office_tenants_move_across_town() {
+    assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
+    assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
+    assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m060.state.json.gz"))), "");
+    let offices = |s: &engine_rs::state::types::GameState| -> HashMap<u64, (String, f64, f64)> {
+        s.econ.streetRolls.as_ref().unwrap().0.iter().flat_map(|(b, r)| r.t.iter().filter(|t| t.r#use.is_none_or(|u| u.as_str() == "office"))
+            .filter_map(move |t| Some((t.fid?.0 as u64, (b.to_string(), t.sf.0, t.endM.0))))).collect()
+    };
+    with_held(|s| {
+        let m = s.econ.m.unwrap().0;
+        let t = s.econ.streetRolls.as_ref().unwrap().0.iter().flat_map(|(_, r)| r.t.iter()).find(|t| t.fin.is_some() && t.r#use.is_some_and(|u| u.as_str() == "office")).unwrap().clone();
+        let cost = |k: &str, yrs: f64| { let mut t = t.clone(); t.fitM = Some(JsNum(m - 12.0 * yrs)); tenantmkt::move_cost_psf_yr(&s.econ, k, 60.0, Some(&t)) };
+        assert!(cost("office", 9.0) < 0.6 * cost("office", 1.0), "a worn office costs {:.2} to leave and a new one {:.2}", cost("office", 9.0), cost("office", 1.0));
+        // a shop's fit-out and the customers it leaves are not told apart: its bill stands
+        assert_eq!(cost("retail", 9.0), cost("retail", 1.0));
+        Ok(())
+    }).unwrap();
+    // five years of the town: of the office space whose lease ends, what goes to another building here
+    let (mut ended, mut moved) = (0.0, 0.0);
+    let mut out: HashMap<u64, (String, f64)> = HashMap::new();
+    for _ in 0..60 {
+        let was = with_held(|s| Ok(offices(s))).unwrap();
+        let run = engine_rs::month_run_held(r#"{"prologue":true}"#, 0);
+        assert!(!run.starts_with("error"), "{}", &run[..run.len().min(300)]);
+        with_held(|s| {
+            let (m, now) = (s.month.0, offices(s));
+            let mut seen = HashSet::new();
+            for (f, (b, sf, end)) in &was { if *end <= m && !out.contains_key(f) { ended += sf; out.insert(*f, (b.clone(), *sf)); } }
+            for (f, (b, sf)) in &out { if now.get(f).is_some_and(|n| n.0 != *b) { moved += sf; seen.insert(*f); } }
+            // (it has moved, or it has renewed: its next lease end is another one)
+            out.retain(|f, (b, _)| !seen.contains(f) && now.get(f).is_some_and(|n| n.0 == *b && n.2 <= m + 6.0));
+            Ok(())
+        }).unwrap();
+    }
+    println!("{ended:.0} sf of office leases ended, {moved:.0} sf moved across town ({:.1}%)", 100.0 * moved / ended);
+    // (9.1% here; 2.4% when the whole bill fell on the first lease and staying was free)
+    assert!(moved > 0.05 * ended, "{:.1}% of the office space whose lease ended moved across town", 100.0 * moved / ended);
+}
+
+#[cfg(not(test))]
+fn main() { office_tenants_move_across_town(); }

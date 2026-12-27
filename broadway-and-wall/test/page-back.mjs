@@ -66,8 +66,7 @@ is(await dies(() => { w.held = null; w.write("state_take", "s1"); }, game(52)), 
 is(await dies(async () => { w.held = null; w.write("state_take", "s1")(true); await tick(); }, game(52)), "auto", 38, save);
 // ...which is newer than a save written a moment before it
 is(await dies(() => { w.write("iface_call", "buyListing"); }, game(40), [{ slot: "auto", seed: 7, month: 40, savedAt: Date.now() + 9e5 }]), "engine", 40, lost);
-// half of a decision made in two steps is never opened, nor is what an error left, nor a state let go
-is(await dies(() => { w.write("iface_call", "fundTakesSiteShare"); }), "auto", 38, save);
+// what an error left is never opened, nor a state let go
 is(await dies(async () => { w.held = null; w.write("month_run_held", "{}")(true); await tick(); }), "auto", 38, save);
 is(await dies(() => { w.write("state_release", ""); }), "auto", 38, save);
 is(await dies(() => {}, "not a state"), "auto", 38, save);
@@ -76,8 +75,6 @@ const patch = (answer) => async () => { w.held = null; edit(); const done = w.wr
 is(await dies(patch(), game(40, { goal: 1 })), "engine", 40, lost);
 is(await dies(patch(), "error: no state held"), "auto", 38, save);
 is(await dies(patch(true)), "auto", 38, save);
-// the second step done, it is a whole decision again
-is(await dies(async () => { w.held = null; w.write("iface_call", "fundTakesSiteShare")(false); await tick(); w.write("iface_call", "startDevelopment"); }), "engine", 40, lost);
 // the page's own change had not reached the engine: the save if it has it, else the engine
 is(await dies(edit, game(40), [{ slot: "auto", seed: 7, month: 40, savedAt: Date.now() + 9e5 }]), "auto", 40, save);
 is(await dies(edit, game(40), [{ slot: "auto", seed: 7, month: 40, savedAt: 1 }]), "engine", 40, lost);
@@ -91,9 +88,8 @@ assert.equal((await dies(() => { w.write("state_release", ""); }, undefined, [])
 await page("?back=1");
 assert.deepEqual([w.s.phase, w.s.toast, w.mark], ["menu", undefined, '{"t":"game"}']);
 
-// pageBack.ts knows every decision the store makes in two steps by its first one
-const known = readFileSync("src/state/pageBack.ts", "utf8").match(/FIRST_OF_TWO = new Set\(\[(.*?)\]\)/)[1];
-const steps = readFileSync("src/state/store.ts", "utf8").split(/\n  (?=\w+: async)/).map((b) => [...b.matchAll(/\b(?:runNow|gameAfter)\((\w+)/g)].map((m) => m[1]).filter((f) => f !== "fn")).filter((c) => c.length > 1);
-assert.ok(steps.length);
-for (const c of steps) for (const first of c.slice(0, -1)) assert.ok(known.includes(`"${first}"`), `${first} is the first step of a decision made in more than one: add it to FIRST_OF_TWO (src/state/pageBack.ts)`);
+// every decision the store makes is one step: half of one would come back as a whole game (state/pageBack.ts)
+const steps = readFileSync("src/state/store.ts", "utf8").split(/\n  (?=\w+: async)/).map((b) => [...b.matchAll(/\b(?:runNow|gameAfter)\((\w+)/g)].map((m) => m[1]).filter((f) => f !== "fn"));
+assert.ok(steps.some((c) => c.length === 1));
+for (const c of steps) assert.ok(c.length < 2, `${c.join(", then ")}: make it one engine action, or a dead page can bring back half of it`);
 console.log("page-back: a dead page's game comes back whole, or from its save, and says which");

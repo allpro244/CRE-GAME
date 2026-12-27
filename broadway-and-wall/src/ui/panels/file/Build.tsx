@@ -26,12 +26,15 @@
  * same reading the old desk, the map card and the footer use. Every write is
  * the store's own setDevDraft; the button is the store's develop.
  */
+import { useClosingCheck } from "@/ui/closingCheck";
+import { RebuildStudy } from "@/ui/panels/RebuildDesk";
 import { fitPlate, isDeck } from "@/godot/designFit";
 import { previewFits } from "@/map/deskShapes";
 import { mainUse } from "@/godot/dynItems";
 import { lotsNow } from "@/ui/deskMeasure";
 import { nativeReadsVersion, readsUnanswered, withReadStatus } from "@/iface/runtime";
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { useStore, type DesignPreview } from "@/state/store";
 import type { BuildingDesign, BuiltClass, DevDraft, Development, DevSetback, DevUse, GameState } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
@@ -45,11 +48,12 @@ import { CLASS_COLOR } from "@/data/types";
 import { bestFloors, maxFloorsFor, maxCoverageFor, zoningEnvelope } from "@/iface/gen/proforma";
 import { MIN_COVERAGE, maxRetailShare } from "@/shared/proforma";
 import { OUT_OF_TOWN } from "@/shared/contractors";
-import { demolitionCost, takeoutHedgeCost, takeoutHedgeRequired, takeoutRead, btsTermY, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse } from "@/iface/gen/dev";
+import { demolitionCost, takeoutHedgeCost, takeoutHedgeRequired, takeoutRead, btsTermY, adaptiveReuseEligibility, planAdaptiveReuse, reuseZoneBar, devFundingNeed, groundbreakPurse, openingValue } from "@/iface/gen/dev";
 import type { DevPlan } from "@/shared/types/engine/dev";
-import { BTS_TERM_MIN_Y, BTS_TERM_MAX_Y } from "@/shared/dev";
+import { BTS_TERM_MIN_Y, BTS_TERM_MAX_Y, MINI_PERM_SPREAD, APPROVAL_M } from "@/shared/dev";
 import { buildTier, resolveRec, gradesAt, physicalOcc } from "@/iface/gen/value";
-import { spendable } from "@/iface/gen/credit";
+import { jobStaffYr } from "@/iface/gen/sim";
+import { locRate, spendable } from "@/iface/gen/credit";
 import type { GradeKey } from "@/shared/types/engine/value";
 import { BUILD_TIERS, GRADE_KEYS, GRADE_SHARE, PART_LABEL } from "@/shared/value";
 import { gradesCostMult, specCostMult } from "@/iface/gen/proforma";
@@ -66,15 +70,17 @@ import { canMeasure, measureStack, settleStack, withStack, sameStack, deepest, r
   type StackSite, type StackMeasure, type LotForm } from "@/ui/kit/StackEditor";
 import { AssembleHint } from "./Site";
 import { CX, G, H, HALF, Neighbours, VW, VX, useBeside, useSpan } from "./StreetLine";
-import { deskScheme, holdScheme, PRICING, coverFor, offLabel, QUALITY_NOTE, shortBy, type DeskScheme } from "@/ui/kit/scheme";
-import { breakGround, BuildSplit } from "@/ui/kit/BuildDesk";
+import { deskScheme, holdScheme, PRICING, coverFor, offLabel, plansAt, QUALITY_NOTE, shortBy, type DeskScheme } from "@/ui/kit/scheme";
+import { breakGround, BuildSplit, FilePlans } from "@/ui/kit/BuildDesk";
 import { devUseLabel } from "@/ui/panels/shared";
+import { Facts } from "@/ui/Facts";
 import { usd, sf } from "@/ui/format";
 import { Gloss } from "@/ui/Glossary";
 import type { LeverKey } from "./read";
 import { SitePlan } from "./SitePlan";
+import { marketLeaseUp, StageTable, tenantCost } from "./Stages";
 import { Effect, Lever, Acts, Choice, LettersLever, BrokerLever, lettersAuto, type P } from "./Bench";
-import { useNativeReads } from "@/state/nativeReads";
+import { readThen, useNativeReads } from "@/state/nativeReads";
 import { firmOrigin } from "@/ui/econView";
 
 const pct2 = (x: number) => `${x.toFixed(2)}%`;
@@ -90,6 +96,18 @@ function afterTax(p: DevPlan, y: ReturnType<typeof yourProForma>, hedge = 0) {
   const tax = y.value * p.taxLoadPct / 100, noi = y.noi - tax, spent = p.basisTotal + hedge + y.forgone;
   return { tax, noi, yoc: spent > 0 ? (noi / spent) * 100 : 0, profit: y.profit - hedge };
 }
+/**
+ * SOLD EMPTY, THE DAY IT OPENS: the engine's appraisal of the finished building (dev.rs opening_value) less what it takes
+ * to get there. The lease-up reserve is in the total cost and is spent only on tenants, so it is not part of that.
+ */
+type Opening = ReturnType<typeof openingValue>;
+function atOpening(p: DevPlan, o: Opening, hedge = 0) {
+  if (!o) return null;
+  const cost = p.basisTotal + hedge - p.leaseUp;
+  return { value: o.value, cost, profit: o.value - cost, onCost: cost > 0 ? ((o.value - cost) / cost) * 100 : 0, sell: o.value * o.sellPct / 100, leased: o.leased };
+}
+/** How much of it is leased the day it opens, in words. */
+const openedAs = (o: { leased: number }) => (o.leased > 0.005 ? `${Math.round(o.leased * 100)}% leased` : "empty");
 type Draft = Partial<DevDraft>;
 
 // ---------------------------------------------------------------- the scheme, shared by the stage and the card
@@ -951,7 +969,7 @@ function YourStudy({ d, st, game, parcels, bbl }: { d: DeskScheme; st: Studio; g
   const p = d.plan;
   if (!p) return <div className="pf-fx-note">{d.none}</div>;
   const g: YourStudy = d.draft.study ?? {};
-  return <div className="pf-yours"><StudyForm p={p} g={g} put={(patch) => st.set({ study: { ...g, ...patch } })} game={game} parcels={parcels} bbl={bbl} strip /></div>;
+  return <div className="pf-yours"><StudyForm p={p} g={g} put={(patch) => st.set({ study: { ...g, ...patch } })} game={game} parcels={parcels} bbl={bbl} strip opening={d.opening} /></div>;
 }
 
 /** The uses a scheme lets space in, off the plan on screen (no wait for the engine, which reads them the same way). */
@@ -968,9 +986,9 @@ function stillToFill(p: DevPlan, g: YourStudy | undefined): string[] {
  * signed nearby), the months to let and the exit cap; and, once every figure
  * is in, the returns on them. Shared by a new building and a conversion.
  */
-function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: YourStudy; put: (patch: YourStudy) => void; game: GameState; parcels: ParcelTable; bbl: string;
+function StudyForm({ p, g, put, game, parcels, bbl, strip, opening }: { p: DevPlan; g: YourStudy; put: (patch: YourStudy) => void; game: GameState; parcels: ParcelTable; bbl: string;
   /** the yield and the profit stand on the studio's pinned strip: the form shows the two figures the strip does not */
-  strip?: boolean }) {
+  strip?: boolean; opening: Opening }) {
   useNativeReads();
   const uses = letsTo(p);
   // the use with the most floor area: its leases are the sheet that opens with the form
@@ -980,7 +998,7 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: Yo
   // THE STREET'S WAIT AND CAP (playtest I3): three of the lease-up clock's
   // e-folding months is about 95% let, the form's own reading of "months to let"
   const street = {
-    leaseUpM: p.leaseUpTauM !== undefined ? Math.max(0, Math.round(p.leaseUpTauM * 3)) : undefined,
+    leaseUpM: marketLeaseUp(p),
     cap: p.marketCap > 0 ? Math.round(p.marketCap * 100) / 100 : undefined,
   };
   const leased = (u: BuiltClass) => { const r = withReadStatus(() => vacOf(g, u)); return r.placeholder ? undefined : 100 - r.value; };
@@ -1028,7 +1046,7 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip }: { p: DevPlan; g: Yo
           {!strip && <div><span><Gloss term="yield on cost">Yield on cost</Gloss></span><b>{pct2(net!.yoc)}</b></div>}
           {strip && y.forgone >= 500 && <div><span title="Counted as a cost">Lease-up rent loss</span><b>{usd(y.forgone)}</b></div>}
           <div><span>Stabilized value</span><b>{usd(y.value)}</b></div>
-          {!strip && <div><span>Profit</span><b className={y.profit < 0 ? "pf-bad" : ""}>{signed(y.profit)}</b></div>}
+          {opening && <div><span title="Sold the day it opens, appraised at today's market">Value, {openedAs(opening)}</span><b>{usd(opening.value)}</b></div>}
         </div>
       ) : null}
       <BankView p={p} />
@@ -1193,7 +1211,7 @@ function perFoot(v: number, feet: number): string {
  * pays on (each use's own, where the scheme mixes them); the value and the
  * profit on the gross feet.
  */
-function YourProFormaTable({ d }: { d: DeskScheme }) {
+function YourProFormaTable({ d, game }: { d: DeskScheme; game: GameState }) {
   useNativeReads();
   const p = d.plan!;
   const y = yourProForma(p, d.draft.study), net = afterTax(p, y, d.hedge);
@@ -1209,8 +1227,17 @@ function YourProFormaTable({ d }: { d: DeskScheme }) {
   const head = (per: string) => <tr className="pf-colh"><td /><td>Total</td><td>{per}</td></tr>;
   const debt = p.commitment > 0 ? p.commitment * p.ratePct / 100 : 0;
   const G = { per: gross }, R = { per: rentable };
+  // the two ways out, side by side: sold the day it opens, and sold once it is leased on your study
+  const o = atOpening(p, d.opening, d.hedge), full = p.basisTotal + d.hedge;
+  const out = (k: string, a: ReactNode, b: ReactNode, x: { sub?: string; total?: boolean; bad?: [boolean, boolean] } = {}) => (
+    <tr className={x.total ? "pf-total" : undefined}><td>{k}{x.sub && <span className="pf-sub"> {x.sub}</span>}</td>
+      <td className={"mono" + (x.bad?.[0] ? " pf-bad" : "")}>{a}</td><td className={"mono" + (x.bad?.[1] ? " pf-bad" : "")}>{b}</td></tr>
+  );
+  const paren = (v: number) => `(${usd(Math.abs(v))})`, plus = (v: number) => (v < 0 ? paren(v) : usd(v)), pct1 = (v: number) => `${v < 0 ? "−" : ""}${Math.abs(v).toFixed(0)}%`;
+  const spent = full + (y?.forgone ?? 0), sellAt = d.opening ? d.opening.sellPct / 100 : 0;
   return (
     <div className="bd-proforma">
+      <StageTable p={p} hedge={d.hedge} leaseUpM={d.draft.study?.leaseUpM} from={game.month} />
       <div className="pf-head">Costs, <span className="pf-sub">{sf(Math.round(gross))} gross</span></div>
       <table className="pf-table"><tbody>
         {head("$/sf")}
@@ -1219,6 +1246,7 @@ function YourProFormaTable({ d }: { d: DeskScheme }) {
         {p.demo > 0 && row("Demolition", p.demo, G)}
         {row("Contingency", p.contingency, G)}
         {row("Lease-up reserve", p.leaseUp, G)}
+        {tenantCost(p) > 500 && row("TI, LC, free rent", tenantCost(p), G)}
         {row("Interest reserve", p.interestReserve, { ...G, sub: p.commitment > 0 ? `${usd(p.commitment)} at ${pct2(p.ratePct)}` : "no loan" })}
         {p.pointsCost > 0 && row("Lender's fee", p.pointsCost, G)}
         {d.hedge > 0 && row(d.takeout === "fixed" ? "Rate lock" : "Rate cap", d.hedge, { ...G, sub: "paid today" })}
@@ -1247,12 +1275,17 @@ function YourProFormaTable({ d }: { d: DeskScheme }) {
         {row("Cash flow", net ? net.noi - debt : null, { ...R, total: true, neg: !!net && net.noi < debt })}
       </tbody></table>
       <div className="pf-head">Returns, <span className="pf-sub">{sf(Math.round(gross))} gross</span></div>
-      <table className="pf-table pf-returns"><tbody>
-        {head("$/sf")}
-        {row("Lease-up rent loss", y ? y.forgone : null, { ...G, sub: "beyond the reserve" })}
-        <tr><td><Gloss term="yield on cost">Yield on cost</Gloss><span className="pf-sub"> incl. lease-up loss</span></td><td className="mono">{net ? pct2(net.yoc) : ""}</td><td /></tr>
-        {row("Stabilized value", y ? y.value : null, { ...G, sub: y ? `at your ${pct2(cap)} cap rate${Math.abs(paid - cap) >= 0.005 ? `, ${pct2(paid)} after repairs at this quality` : ""}` : undefined })}
-        {row("Profit", net ? net.profit : null, { ...G, total: true, neg: !!net && net.profit < 0 })}
+      <table className="pf-table pf-returns pf-ways"><tbody>
+        <tr className="pf-colh"><td /><td>Sold {o ? openedAs(o) : "empty"}, at opening</td><td>Sold leased</td></tr>
+        {out("Value", o ? usd(o.value) : "", y ? usd(y.value) : "", { sub: y ? `appraised, or at your ${pct2(cap)} cap rate${Math.abs(paid - cap) >= 0.005 ? ` (${pct2(paid)} after repairs at this quality)` : ""}` : "appraised" })}
+        {out("Value per gross sf", o ? perFoot(o.value, gross) : "", y ? perFoot(y.value, gross) : "")}
+        {out("Total cost", paren(full), y ? paren(full) : "")}
+        {p.leaseUp >= 500 && out("Lease-up reserve not spent", o ? usd(p.leaseUp) : "", "")}
+        {out("Lease-up rent loss", "", y ? paren(y.forgone) : "", { sub: "beyond the reserve" })}
+        {out("Profit", o ? plus(o.profit) : "", net ? plus(net.profit) : "", { total: true, bad: [(o?.profit ?? 0) < 0, (net?.profit ?? 0) < 0] })}
+        {out("Profit on cost", o ? pct1(o.onCost) : "", net && spent > 0 ? pct1((net.profit / spent) * 100) : "")}
+        {out("Selling costs", o ? paren(o.sell) : "", y && sellAt > 0 ? paren(y.value * sellAt) : "", { sub: "not in profit" })}
+        <tr><td><Gloss term="yield on cost">Yield on cost</Gloss><span className="pf-sub"> incl. lease-up loss</span></td><td /><td className="mono">{net ? pct2(net.yoc) : ""}</td></tr>
       </tbody></table>
     </div>
   );
@@ -1278,7 +1311,7 @@ function MoneySheet({ d, onStudy, onAll }: { d: DeskScheme; onStudy?: () => void
   const fact = (k: string, v: string) => <div key={k} className={"pf-sheet-r" + (v ? "" : " blank")}><span>{k}</span><b>{v}</b></div>;
   const head = (k: string, per?: string) => <div className="pf-sheet-h"><span>{k}</span>{per && <em>{per}</em>}</div>;
   const area = (v: number, to = 10) => sf(Math.round(v / to) * to);
-  const tenant = p.costTotal - p.hardCost - p.softCost - p.demo - p.contingency - p.leaseUp;
+  const tenant = tenantCost(p);
   const costs = [
     line("Construction", p.hardCost, cost, p.sf),
     line("Soft costs", p.softCost, cost, p.sf),
@@ -1289,14 +1322,14 @@ function MoneySheet({ d, onStudy, onAll }: { d: DeskScheme; onStudy?: () => void
     p.interestReserve > 0 && line("Interest reserve", p.interestReserve, cost, p.sf),
     p.pointsCost > 0 && line("Lender's fee", p.pointsCost, cost, p.sf),
     d.hedge > 0 && line(d.takeout === "fixed" ? "Rate lock" : "Rate cap", d.hedge, cost, p.sf),
-    line("Land", land, cost, p.sf),
+    line(p.landCarry > 500 ? "Land, incl. carry" : "Land", land, cost, p.sf),
     line("Total cost", cost, 0, p.sf, { total: true }),
   ].filter(Boolean);
-  // (what is kept back comes on top of the cost, and so does a land loan paid off at the start: with them it is the strip's "Your cash")
+  // (what is kept back comes on top of the cost, and so does a land loan paid off at the start: with them it is the strip's "Equity")
   const repaid = d.need.whole > 0 ? d.need.whole - d.need.margin - cash : 0;
   const pays = [
     p.commitment > 0 && line("Loan", p.commitment, cost, 0),
-    line("Your cash", cash, cost, 0),
+    line("Equity", cash, cost, 0),
     line("Land", land, cost, 0),
     d.need.margin > 0 && fact("Overrun reserve", `+ ${usd(d.need.margin)}`),
     repaid > 500 && fact("Land loan payoff", `+ ${usd(repaid)}`),
@@ -1346,13 +1379,13 @@ function MoneySheet({ d, onStudy, onAll }: { d: DeskScheme; onStudy?: () => void
 // ---------------------------------------------------------------- the strip: the result, always on screen
 
 /** What a scheme comes to, for the strip and its receipts. */
-interface Figures { area: number; cost: number; yoc: number | null; profit: number | null; cheque: number; short: number; what: Record<string, string> }
+interface Figures { area: number; cost: number; yoc: number | null; profit: number | null; empty: number | null; cheque: number; short: number; what: Record<string, string> }
 function figuresOf(d: DeskScheme): Figures | null {
   const p = d.plan;
   if (!p) return null;
   const net = afterTax(p, yourProForma(p, d.draft.study), d.hedge);
   return {
-    area: p.sf, cost: p.basisTotal + d.hedge, yoc: net ? net.yoc : null, profit: net ? net.profit : null, cheque: d.need.whole, short: d.short,
+    area: p.sf, cost: p.basisTotal + d.hedge, yoc: net ? net.yoc : null, profit: net ? net.profit : null, empty: atOpening(p, d.opening, d.hedge)?.profit ?? null, cheque: d.need.whole, short: d.short,
     // what the player chose, one string a choice: a receipt names the one that changed
     what: {
       use: d.product ? d.product.short : devUseLabel(d.use),
@@ -1407,9 +1440,10 @@ function receiptOf(was: Figures | null, now: Figures | null): { head: string; ro
   if (was.yoc !== null && now.yoc !== null && Math.abs(now.yoc - was.yoc) >= 0.005) rows.push({ k: "yield", v: `${pct2(was.yoc)} to ${pct2(now.yoc)}`, tone: now.yoc > was.yoc ? "good" : "bad" });
   // the study's last figure going in: the returns appear, they do not change
   else if (was.yoc === null && now.yoc !== null) rows.push({ k: "yield", v: pct2(now.yoc) });
-  if (was.profit !== null && now.profit !== null) money("profit", was.profit, now.profit, (up) => (up ? "good" : "bad"));
-  else if (was.profit === null && now.profit !== null) rows.push({ k: "profit", v: signed(now.profit), tone: now.profit < 0 ? "bad" : "good" });
-  money("your cash", was.cheque, now.cheque);
+  if (was.profit !== null && now.profit !== null) money("profit, leased", was.profit, now.profit, (up) => (up ? "good" : "bad"));
+  else if (was.profit === null && now.profit !== null) rows.push({ k: "profit, leased", v: signed(now.profit), tone: now.profit < 0 ? "bad" : "good" });
+  if (was.empty !== null && now.empty !== null) money("profit, empty", was.empty, now.empty, (up) => (up ? "good" : "bad"));
+  money("equity", was.cheque, now.cheque);
   // a study half written moves nothing yet: no receipt for it
   if (!rows.length && ks.every((k) => k === "study")) return null;
   return { head, rows };
@@ -1464,31 +1498,72 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
   const now = useMemo(() => figuresOf(d), [nativeReadsVersion(), d]);
   const rcpt = useReceipt(d.waiting ? null : now, st.trying);
   const fig = stripFig;
+  const parcels = useStore((s) => s.parcels);
+  const plans = game ? plansAt(game, bbl) : null;
+  const ready = plans?.stage === "ready";
+  const { err: no } = useClosingCheck(game, parcels, "startDevelopment", p && ready && !d.why && !d.waiting && !st.trying ? [bbl, ...d.commitArgs] : null);
   const ask = p && stillToFill(p, d.draft.study).length === 0 ? "Pricing" : <button type="button" className="pf-link" style={{ margin: 0 }} onClick={onStudy}>Enter study</button>;
   const [taken, take] = useTaken(game);
+  const [sure, setSure] = useState(false);
+  const missing = p ? stillToFill(p, d.draft.study) : [];
+  const go = () => { setSure(false); take(); breakGround(d, bbl); };
   return (
     <div className="pf-strip" data-trying={st.trying || undefined} data-waiting={d.waiting || undefined}>
       {p ? (
         <div className="pf-strip-figs">
           {fig("Total cost", usd(p.basisTotal + d.hedge), `${p.months} mo build`)}
           {fig("Yield on cost", now?.yoc != null ? pct2(now.yoc) : "", now?.yoc != null ? "your study" : ask)}
-          {fig("Profit", now?.profit != null ? signed(now.profit) : "", now?.profit != null ? "your study" : ask, (now?.profit ?? 0) < 0)}
-          {fig("Equity", d.waiting && !(d.need.whole > 0) ? "…" : usd(d.need.whole), d.waiting && !(d.need.whole > 0) ? "" : d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${compact(d.have - d.need.whole)} available`, !!d.purse.closed || d.short > 0, spareNote(d.purse.fund))}
+          {fig(`Profit, ${d.opening ? openedAs(d.opening) : "empty"}`, now?.empty != null ? signed(now.empty) : "", "at opening", (now?.empty ?? 0) < 0, "Sold the day it opens, appraised at today's market. Before selling costs.")}
+          {fig("Profit, leased", now?.profit != null ? signed(now.profit) : "", now?.profit != null ? "your study" : ask, (now?.profit ?? 0) < 0, "Before selling costs.")}
+          {fig("Equity", d.waiting && !(d.need.whole > 0) ? "…" : usd(d.need.whole), d.waiting && !(d.need.whole > 0) ? "" : d.purse.closed ? d.purse.closed : d.short > 0 ? `short ${usd(d.short)}` : `${compact(d.have - d.need.whole)} left${!d.purse.fund && game && d.have > game.cash ? ", incl. credit" : ""}`, !!d.purse.closed || d.short > 0, spareNote(d.purse.fund))}
         </div>
       ) : <div className="pf-fx-note">{d.none}</div>}
       <ReceiptLine rcpt={rcpt} trying={st.trying} />
-      <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || st.trying || taken} title={d.why ?? undefined} onClick={() => { take(); breakGround(d, bbl); }}>
+      {p && plans && !ready ? <FilePlans bbl={bbl} plans={plans} className="pf-ground" /> : <button type="button" className="btn btn-buy pf-ground" disabled={!!d.why || !!no || st.trying || taken} title={d.why ?? no ?? undefined} onClick={() => (missing.length ? setSure(true) : go())}>
         {d.why && !(d.waiting && p) ? offLabel(d, usd) : taken ? "Breaking ground" : `Break ground, ${usd(d.need.dayOne)} today`}
-      </button>
-      {p && <CashLater p={p} margin={d.need.margin} />}
+      </button>}
+      {p && plans?.stage === "file" && <div className="pf-fx-note">City approval {APPROVAL_M} mo, answer {monthLabel(plans.at)}. No cash due until ground breaks, then {usd(d.need.dayOne)}.</div>}
+      {no && <div className="pf-fx-note pf-bad">{no}</div>}
+      {p && game && ready && !d.why && <CashNow game={game} dayOne={d.need.dayOne} fund={d.purse.fund} />}
+      {p && <CashLater p={p} margin={d.need.margin} staff={d.purse.fund || !game ? 0 : jobStaffYr(game)} />}
+      {sure && p && !d.why && <ProfitUnknown missing={missing} today={d.need.dayOne} cost={p.basisTotal + d.hedge} empty={now?.empty ?? null} verb="Break ground" onGo={go} onStudy={() => { setSure(false); onStudy(); }} onClose={() => setSure(false)} />}
     </div>
   );
 }
 
+/** Work about to start with no market study entered: what is spent, what is not known, and the study one click away. */
+function ProfitUnknown({ missing, today, cost, empty, verb, onGo, onStudy, onClose }: { missing: string[]; today: number; cost: number; empty: number | null; verb: string; onGo: () => void; onStudy: () => void; onClose: () => void }) {
+  return createPortal(
+    <div className="modal-backdrop modal-layer-decision">
+      <div className="modal" role="dialog" aria-modal="true" aria-label={`${verb} without a market study`}>
+        <div className="modal-title">{verb} without a market study</div>
+        <div className="modal-sub">Not entered: {missing.join(", ")}.</div>
+        <Facts rows={[
+          ["Cash today", usd(today)],
+          ["Total cost", usd(cost)],
+          empty !== null && ["Profit, sold empty at opening", signed(empty), empty < 0 ? "neg" : ""],
+          ["Profit, sold once leased", "Unknown", "neg"],
+        ]} />
+        <div className="modal-actions">
+          <button type="button" className="btn btn-buy" onClick={onStudy}>Enter market study</button>
+          <button type="button" className="btn" onClick={onGo}>{verb}, {usd(today)}</button>
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+        </div>
+      </div>
+    </div>, document.body);
+}
+
 /** What the button does not take today: the equity still to come as the work goes on, and the cushion you must be able to fund. */
-function CashLater({ p, margin }: { p: DevPlan; margin: number }) {
+/** What the button takes past your cash comes off the credit line: "$80K left after" counted the line, and the cash went to $1. */
+function CashNow({ game, dayOne, fund }: { game: GameState; dayOne: number; fund?: unknown }) {
+  useNativeReads();
+  const cash = Math.max(0, game.cash);
+  if (fund || dayOne <= cash) return null;
+  return <div className="pf-fx-note pf-bad">Takes all {usd(cash)} of your cash and {usd(dayOne - cash)} from your credit line at {locRate(game).toFixed(2)}%.</div>;
+}
+function CashLater({ p, margin, staff }: { p: DevPlan; margin: number; staff: number }) {
   const later = p.equity - p.equityAtClose;
-  return <div className="pf-fx-note">{later >= 500 ? `${usd(later)} during construction, ` : ""}{usd(margin)} contingency.</div>;
+  return <div className="pf-fx-note">{later >= 500 ? `${usd(later)} during construction, ` : ""}{usd(margin)} overrun reserve.{staff > 0 && ` Adds ${usd(staff)}/yr of staff until it opens.`}</div>;
 }
 /** A click that has been taken and not yet answered: true until the game changes, or six seconds pass (it was refused). */
 function useTaken(game: GameState | null): [boolean, () => void] {
@@ -1514,7 +1589,7 @@ function Cheque({ d }: { d: DeskScheme }) {
         <span>Equity needed <b className="pf-mono">{usd(need)}</b></span>
         {d.purse.closed ? <span className="pf-bad">{d.purse.closed}</span>
           : d.short > 0 ? <span className="pf-bad">short {usd(d.short)}</span>
-          : <span className="pf-good">{usd(have - need)} available</span>}
+          : <span className="pf-good">{usd(have - need)} left after</span>}
       </div>
       <div className="pf-cheque-bar">
         <i className="pf-cheque-have" style={{ width: w(have) }} />
@@ -1615,7 +1690,7 @@ function QualityLever({ st }: { st: Studio }) {
       })}
       <Choice on={custom} now={false} label="Custom"
         blurb={custom ? `About ${tier.label} overall${d.plan ? `, cost ${usd(d.plan.basisTotal + d.hedge)}` : ""}.` : "Set each component."}
-        onPick={() => { if (!custom) st.set({ grades: gradesAt(d.spec) }); }} />
+        onPick={() => { if (!custom) readThen(() => gradesAt(d.spec), (grades) => st.set({ grades })); }} />
       {custom && d.grades && <GradePickers st={st} grades={d.grades} />}
     </div>
   );
@@ -1794,7 +1869,7 @@ function PartnersLever({ st, bbl, game }: { st: Studio; bbl: string; game: GameS
               {offer && <button type="button" className="btn btn-sm" onClick={() => s.clearBts(bbl)}>Withdraw listing</button>}
             </Acts>
             {offer?.lastWalk && <div className="pf-fx-note">{offer.lastWalk.name} passed in {monthLabel(offer.lastWalk.m)}: {Number.isFinite(offer.lastWalk.needPsf) && offer.lastWalk.needPsf !== null ? `required $${offer.lastWalk.needPsf.toFixed(2)}/sf, tenant max` : "required rent exceeds the market, tenant max"} ${offer.lastWalk.ceilingPsf.toFixed(2)}.</div>}
-            <div className="pf-fx-note">{offer ? `Listed ${monthLabel(offer.sinceM)}.` : "No fee."} Rent near market{street > 0 ? `, $${street.toFixed(2)}/sf` : ""}. Break ground within 12 mo of signing.</div>
+            <div className="pf-fx-note">{offer ? `Listed ${monthLabel(offer.sinceM)}.` : "No fee."} Rent near market{street > 0 ? `, $${street.toFixed(2)}/sf` : ""}. Break ground within 12 mo of signing, or of city approval if later.</div>
           </>
         )}
       <div className="pf-lever-text pf-dim">
@@ -1859,11 +1934,12 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
   const j = jobRead(game, parcels, dev);
   const d = j.d;
   const tk = d.takeout;
+  // the record leaves out the cap or lock bought that day, which the Build page's profit was after
+  const saidProfit = (d.said?.yours?.profit ?? 0) - (tk ? takeoutHedgeCost({ commitment: d.commitment, months: d.said?.months ?? d.baseMonths }, tk.kind) : 0);
   return (
     <div className="pf-bench pf-job">
       <div className="pf-job-top">
         <b>{d.floors} floor{d.floors === 1 ? "" : "s"}, {devUseLabel(d.use).toLowerCase()}, {sf(d.sf)}</b>
-        <span>{Math.round(j.done * 100)}% of schedule elapsed</span>
       </div>
       <div className="pf-job-g">
         <div className="pf-job-h">Money</div>
@@ -1886,6 +1962,8 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
       </div>
       <div className="pf-job-g">
         <div className="pf-job-h">Time</div>
+        <JobRow k="Construction" v={`${Math.max(0, game.month - j.startM)} of ${j.deliverM - j.startM} mo`} part={[Math.max(0, game.month - j.startM), j.deliverM - j.startM]}
+          sub={`${Math.max(0, j.deliverM - game.month)} mo left`} />
         <JobRow k="Started" v={monthLabel(j.startM)} />
         <JobRow k="Opens" v={monthLabel(j.deliverM)} bad={j.slipM > 0}
           sub={j.slipM > 0 ? `was ${monthLabel(j.promisedM)}, ${months(j.slipM)} late` : "on time"} />
@@ -1908,10 +1986,10 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
           {BUILT_CLASSES.filter((u) => d.said!.study!.rent?.[u]! > 0).map((u) => (
             <JobRow key={u} k={`Rent, ${devUseLabel(u).toLowerCase()}`} v={`$${d.said!.study!.rent![u]!.toFixed(2)}/sf`} />
           ))}
-          {d.said.study.leaseUpM !== undefined && <JobRow k="Lease-up to 95%" v={months(d.said.study.leaseUpM)} />}
+          {d.said.study.leaseUpM !== undefined && <JobRow k="Lease-up to 95%" v={months(d.said.study.leaseUpM)} sub={`by ${monthLabel(j.deliverM + d.said.study.leaseUpM)}`} />}
           {d.said.study.cap !== undefined && <JobRow k="Exit cap rate" v={`${d.said.study.cap.toFixed(2)}%`} />}
           {d.said.yours && <JobRow k="Stabilized value" v={usd(d.said.yours.value)} />}
-          {d.said.yours && <JobRow k="Profit" v={signed(d.said.yours.profit)} bad={d.said.yours.profit < 0} />}
+          {d.said.yours && <JobRow k="Profit" v={signed(saidProfit)} bad={saidProfit < 0} />}
         </div>
       )}
       <div className="pf-job-g">
@@ -1921,8 +1999,8 @@ function JobBench({ f, game, parcels, dev, lever, toggle }: P & { dev: Developme
           sub={d.contract === "gmp" ? "Contractor pays price increases and most changes. You pay subcontractor failures."
             : `You pay changes and price increases${d.pricesMoved ? `, ${signed(d.pricesMoved)} to date` : ""}.`} />
         {j.loan && <JobRow k="Lender" v={j.loan.lender ?? "construction lender"} bad={j.stalled} sub={j.stalled ? `failed in ${monthLabel(d.repudiatedM!)}` : undefined} />}
-        {j.loan && <JobRow k="Takeout rate" v={!tk ? "floating" : tk.kind === "fixed" ? `locked at ${tk.ratePct.toFixed(2)}%` : `capped at ${tk.strike.toFixed(2)}%`}
-          sub={!tk ? "Floats with the market." : tk.kind === "fixed" ? undefined : `Index capped to ${monthLabel(tk.expiresM)}.`} />}
+        {j.loan && <JobRow k="Takeout rate" v={!tk ? "floating" : tk.kind === "fixed" ? `locked at ${tk.ratePct.toFixed(2)}%` : `max ${(tk.strike + MINI_PERM_SPREAD).toFixed(2)}%`}
+          sub={!tk ? "Floats with the market." : tk.kind === "fixed" ? undefined : `Rate cap to ${monthLabel(tk.expiresM)}.`} />}
       </div>
       <div className="pf-job-g">
         <div className="pf-job-h">Space</div>
@@ -1961,6 +2039,14 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite, 
     const at = l.getBoundingClientRect(), of = b.getBoundingClientRect();
     if (at.top < of.top || at.bottom > of.bottom) b.scrollBy({ top: Math.min(at.top - of.top - 4, Math.max(at.bottom - of.bottom + 8, at.top < of.top ? -1e6 : 0)), behavior: "smooth" });
   }, [lever]);
+  // THE MARKET STUDY IS OPEN FROM THE START while it has anything to enter: once a lot, and not over a lever already open
+  const asked = useRef<string | null>(null);
+  const drawn = !dev && !!st && !st.fresh ? st.d : null;
+  useEffect(() => {
+    if (!drawn?.plan || drawn.waiting || asked.current === bbl) return;
+    asked.current = bbl;
+    if (lever === null && stillToFill(drawn.plan, drawn.draft.study).length) setLever("study");
+  }, [bbl, drawn, lever, setLever]);
   if (dev) return <JobBench f={f} game={game} parcels={parcels} dev={dev} lever={lever} toggle={toggle} />;
   // (without the file's own opener, its tabs: Leasing, Money and Deal are the same three benches)
   const to: ToBench = onBench ?? ((mode) => useStore.getState().openProperty(bbl, mode === "full" ? "leasing" : mode === "debt" ? "money" : "deal"));
@@ -1992,7 +2078,7 @@ export function BuildBench({ f, game, parcels, lever, setLever, onDesk, onSite, 
         {L("study", "Market study", !plan ? "" : missing.length ? `${missing.length} to enter` : "Complete", <YourStudy d={d} st={st} game={game} parcels={parcels} bbl={bbl} />, missing.length ? "warn" : undefined)}
         {L("loan", "Contract and loan", plan ? (plan.commitment > 0 ? `${Math.round(plan.ltc * 100)}% LTC at ${pct2(plan.ratePct)}` : "No loan") : "", <><Cheque d={d} /><LoanLever st={st} index={game.econ.gcs?.idx} /></>)}
         {L("partners", "Tenant and partners", d.prospect ? d.prospect.name : game.raises?.[bbl] ? "Raising equity" : game.holdings[bbl]?.btsOffer ? "Marketed to tenants" : d.use === "multifamily" ? "Leases at opening" : d.use === "mixed" || d.product ? "You" : "None", <><PartnersLever st={st} bbl={bbl} game={game} />{plan && <BuildSplit bbl={bbl} equity={plan.equity} />}</>)}
-        {plan && L("proforma", "Pro forma", (() => { const y = afterTax(plan, yourProForma(plan, d.draft.study)); return y ? `NOI ${usd(y.noi)}` : missing.length ? "Costs only" : "Pricing"; })(), <div className="pf-proforma"><YourProFormaTable d={d} /></div>)}
+        {plan && L("proforma", "Pro forma", (() => { const y = afterTax(plan, yourProForma(plan, d.draft.study)); return y ? `NOI ${usd(y.noi)}` : missing.length ? "Costs only" : "Pricing"; })(), <div className="pf-proforma"><YourProFormaTable d={d} game={game} /></div>)}
         {plan && lever !== "proforma" && <MoneySheet d={d} onStudy={lever === "study" ? undefined : () => setLever("study")} onAll={() => setLever("proforma")} />}
       </div>
       <ResultStrip key={bbl} st={st} bbl={bbl} onStudy={() => setLever("study")} />
@@ -2034,22 +2120,28 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
   const pick = (t: "multifamily" | "mixed") => { setTarget(t); useStore.getState().setDevDraft(bbl, { reuseTarget: t }); };
   const study: YourStudy = game.holdings[bbl]?.devDraft?.study ?? {};
   const net = plan ? afterTax(plan, yourProForma(plan, study)) : null;
+  const opening = plan ? openingValue(game, parcels, bbl, plan, true) : null;
   const [taken, take] = useTaken(game);
   const now: Figures | null = plan ? {
-    area: plan.sf, cost: plan.basisTotal, yoc: net ? net.yoc : null, profit: net ? net.profit : null, cheque: need, short,
+    area: plan.sf, cost: plan.basisTotal, yoc: net ? net.yoc : null, profit: net ? net.profit : null, empty: atOpening(plan, opening)?.profit ?? null, cheque: need, short,
     what: { use: target === "mixed" ? "Mixed use" : "Apartments", study: JSON.stringify(study) },
   } : null;
   const rcpt = useReceipt(now, false);
   const studyAt = useRef<HTMLDivElement>(null);
-  const ask = <button type="button" className="pf-link" style={{ margin: 0 }} onClick={() => studyAt.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })}>Enter study</button>;
+  const toStudy = () => studyAt.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  const ask = <button type="button" className="pf-link" style={{ margin: 0 }} onClick={toStudy}>Enter study</button>;
+  const [sure, setSure] = useState(false);
+  const { err: no } = useClosingCheck(game, parcels, "startAdaptiveReuse", plan && short <= 0 && !purse.closed ? [bbl, target, mixed] : null);
+  const missing = plan ? stillToFill(plan, study) : [];
+  const go = () => { setSure(false); take(); useStore.getState().convertUse(bbl, target, mixed); };
   return (
     <div className="pf-build-shell">
       <div className="pf-bench pf-build">
         <div className="pf-h pf-bench-sub">Conversion</div>
-        <div className="pf-choices pf-two">
+        {(el.ok || !whys.some((w) => w.key === "never")) && <div className="pf-choices pf-two">
           <Choice on={target === "multifamily"} now={false} label="Apartments" blurb="Keep the shell, new apartment interiors" onPick={() => pick("multifamily")} />
           <Choice on={target === "mixed"} now={false} label="Mixed use" blurb="70% apartments, 20% office, 10% retail" onPick={() => pick("mixed")} />
-        </div>
+        </div>}
         {!el.ok ? whys.map((w) => (
           <Fragment key={w.key}>
             <div className="pf-lever-text pf-bad">{w.text}</div>
@@ -2069,12 +2161,13 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
                 { k: "Construction", a: "", b: `${plan.months} mo` },
               ]} note="No income during construction." />
               <div className="pf-bv pf-yours" ref={studyAt}>
-                <StudyForm p={plan} g={study} put={(patch) => useStore.getState().setDevDraft(bbl, { study: { ...study, ...patch } })} game={game} parcels={parcels} bbl={bbl} />
+                <StudyForm p={plan} g={study} put={(patch) => useStore.getState().setDevDraft(bbl, { study: { ...study, ...patch } })} game={game} parcels={parcels} bbl={bbl} opening={opening} />
               </div>
             </>
           ) : <div className="pf-lever-text pf-dim">This conversion is not allowed.</div>}
         {game.landmarks?.[bbl] === undefined && <>
-          <div className="pf-fx-note">{empty ? `New construction requires demolition, ${usd(demolitionCost(rec, game))}.` : "New construction requires vacating and demolishing the building."}</div>
+          <RebuildStudy bbl={bbl} game={game} parcels={parcels} />
+          <div className="pf-fx-note">{empty ? `New construction requires demolition, ${usd(demolitionCost(rec, game))}.` : "New construction requires vacating and demolishing the building."} City approval {APPROVAL_M} mo.</div>
           {!whys.some((w) => w.key === "let") && <Acts><button type="button" className="btn btn-sm" onClick={() => onBench("full", "empty")}>{empty ? "Demolish" : "Vacate building"}</button></Acts>}
         </>}
       </div>
@@ -2083,16 +2176,20 @@ function ConvertBench({ f, game, parcels, onBench }: P & { onBench: ToBench }) {
           <div className="pf-strip-figs">
             {stripFig("Total cost", usd(plan.basisTotal), `${plan.months} mo build`)}
             {stripFig("Yield on cost", now.yoc != null ? pct2(now.yoc) : "", now.yoc != null ? "your study" : ask)}
-            {stripFig("Profit", now.profit != null ? signed(now.profit) : "", now.profit != null ? "your study" : ask, (now.profit ?? 0) < 0)}
-            {stripFig("Equity", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${compact(have - need)} available`, !!purse.closed || short > 0, spareNote(purse.fund))}
+            {stripFig(`Profit, ${opening ? openedAs(opening) : "empty"}`, now.empty != null ? signed(now.empty) : "", "at opening", (now.empty ?? 0) < 0, "Sold the day it opens, appraised at today's market. Before selling costs.")}
+            {stripFig("Profit, leased", now.profit != null ? signed(now.profit) : "", now.profit != null ? "your study" : ask, (now.profit ?? 0) < 0, "Before selling costs.")}
+            {stripFig("Equity", usd(need), purse.closed ? purse.closed : short > 0 ? `short ${usd(short)}` : `${compact(have - need)} left${!purse.fund && have > game.cash ? ", incl. credit" : ""}`, !!purse.closed || short > 0, spareNote(purse.fund))}
           </div>
           <ReceiptLine rcpt={rcpt} />
-          <button type="button" className="btn btn-buy pf-ground" disabled={short > 0 || !!purse.closed || taken}
+          <button type="button" className="btn btn-buy pf-ground" disabled={short > 0 || !!purse.closed || !!no || taken}
             title={short > 0 ? `Incl. points and ${usd(cash.margin)} (6%) contingency.` : undefined}
-            onClick={() => { take(); useStore.getState().convertUse(bbl, target, mixed); }}>
+            onClick={() => (missing.length ? setSure(true) : go())}>
             {short > 0 ? `Short ${usd(short)}` : taken ? "Starting" : `Convert, ${usd(cash.dayOne)} today`}
           </button>
-          <CashLater p={plan} margin={cash.margin} />
+          {no && <div className="pf-fx-note pf-bad">{no}</div>}
+          <CashLater p={plan} margin={cash.margin} staff={purse.fund ? 0 : jobStaffYr(game)} />
+          {short <= 0 && !purse.closed && <CashNow game={game} dayOne={cash.dayOne} fund={purse.fund} />}
+          {sure && <ProfitUnknown missing={missing} today={cash.dayOne} cost={plan.basisTotal} empty={now.empty} verb="Convert" onGo={go} onStudy={() => { setSure(false); toStudy(); }} onClose={() => setSure(false)} />}
         </div>
       )}
     </div>

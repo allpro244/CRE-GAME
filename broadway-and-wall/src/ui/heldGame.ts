@@ -46,7 +46,7 @@ export function holdingDeskSig(g: GameState | null | undefined, bbl: string): st
     g.loc?.balance ?? 0,
     g.facility?.balance ?? 0,
     // who pays, the fund or you, and what the fund can still put in
-    g.fundSplit, g.fund?.cash, g.fund?.uncalled,
+    g.fundPicks?.[bbl], g.fund?.cash, g.fund?.uncalled,
     // Assemble / neighbour gates — another deed in the book can unlock the desk
     // without touching this holding's own fields.
     Object.keys(g.holdings).length,
@@ -56,6 +56,7 @@ export function holdingDeskSig(g: GameState | null | undefined, bbl: string): st
     h?.condIdx,
     h?.boughtM,
     h?.costBasis,
+    h?.swapGain,
     h?.assessed,
     h?.taxAppeal ? `${h.taxAppeal.filedM}:${h.taxAppeal.decideM}:${h.taxAppeal.target}:${h.taxAppeal.odds}` : "",
     h?.lastTaxAppealM ?? "",

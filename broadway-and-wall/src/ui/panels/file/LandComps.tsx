@@ -25,7 +25,7 @@ export function LandComps({ game, parcels, bbl }: { game: GameState; parcels: Pa
           <tr key={c.bbl}>
             <td>{c.address}{c.forced ? ", distressed" : c.offMarket ? ", off market" : ""}</td>
             <td className="n">{usd(c.price)}</td>
-            <td className="n">${c.psf.toFixed(c.psf < 100 ? 2 : 0)}</td>
+            <td className="n">${c.psf < 100 ? c.psf.toFixed(2) : Math.round(c.psf).toLocaleString("en-US")}</td>
             <td className="n">{Math.round(c.lotSf).toLocaleString("en-US")}</td>
             <td className="n">{monthLabel(c.soldM)}</td>
             <td className="n">{c.demand}/100</td>

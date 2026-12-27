@@ -71,8 +71,8 @@ fn suggest(s: &GameState, p: &P) -> Value {
         if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) || h.groundLeased == Some(true) { continue; }
         let c = rec.class.as_str();
         if !uses.contains(&c) { uses.push(c); }
-        max_basis = max(max_basis, h.costBasis.0);
-        if h.costBasis.0 > 0.0 { yields.push((credit::owned_holding_noi_yr_from_rec(s, &rec, h) / h.costBasis.0) * 100.0); }
+        max_basis = max(max_basis, credit::cost_paid(h));
+        if credit::cost_paid(h) > 0.0 { yields.push((credit::owned_holding_noi_yr_from_rec(s, &rec, h) / credit::cost_paid(h)) * 100.0); }
     }
     if yields.len() < 2 || !(max_basis > 0.0) { return Value::Null; }
     firmops::js_sort_by(&mut yields, |a, b| a - b);

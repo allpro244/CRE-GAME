@@ -17,6 +17,8 @@ var beds := []
 var court: float
 var flavour: String
 var fountain: Vector2 = Vector2.INF
+var play := []                   # [middle, along]: the playground, PLAY_HALF to each side
+const PLAY_HALF := Vector2(8.7, 2.9)
 var rng := RandomNumberGenerator.new()
 
 func contains(q: Vector2) -> bool:
@@ -150,11 +152,76 @@ func plan(world, poly: Dictionary, water: Array) -> bool:
 				if clear(site, 9.0) and Geometry2D.is_point_in_polygon(site,loop) and distance(site,loop) > 7.0:
 					fountain = site
 					break
+	if flavour in ["park", "battery"]: _playground()
 	_borders()
 	_groves()
 	if fountain.is_finite() and fountain != centre:
 		_fountain_beds()
+	if flavour == "cemetery": _graves()
 	return true
+
+
+# A PLAYGROUND, in a green with a lawn long enough for one between its walks: as far from every walk, wall and tree court as it
+# can stand. A climbing tower, swings and two rocking horses in line, on a soft surface with a kerb round it.
+func _playground() -> void:
+	var best := 0.35
+	for along: Vector2 in [axis, axis.orthogonal()]:
+		var out := along.orthogonal()
+		for i in range(-30, 31):
+			for j in range(-7, 8):
+				var c := centre + along * i * 4.0 + out * j * 2.0
+				if not contains(c) or not Geometry2D.is_point_in_polygon(c, loop): continue
+				var room := INF
+				for k in 14:
+					var t := k * TAU / 14.0
+					var q := c + along * clampf(cos(t) * 1.6, -1, 1) * PLAY_HALF.x + out * clampf(sin(t) * 1.6, -1, 1) * PLAY_HALF.y
+					if not Geometry2D.is_point_in_polygon(q, loop) or not clear(q, 2.0):
+						room = -1.0
+						break
+					room = minf(room, minf(distance(q, loop) - 2.0, q.distance_to(centre) - court - 0.6))
+					if fountain.is_finite(): room = minf(room, q.distance_to(fountain) - 9.6)
+					for line in walks: room = minf(room, distance(q, line, false) - 2.6)
+					if room <= best: break
+				if room > best:
+					best = room
+					play = [c, along]
+	if play.is_empty(): return
+	var c: Vector2 = play[0]
+	var t: Vector2 = play[1]
+	var out := t.orthogonal()
+	props.append(["climber", c - t * 3.6, t.angle(), 1.0])
+	props.append(["swings", c + t * 5.0, t.angle(), 1.0])
+	props.append(["springer", c - t * 7.2 + out * 1.9, t.angle() + 0.6, 1.0])
+	props.append(["springer", c + t * 1.5 + out * 1.9, t.angle() - 0.5, 1.0])
+	for side in [-1, 1]: props.append(["bench", c + t * side * 2.6 - out * 2.35, t.angle() + PI, 1.0])
+
+
+func in_play(p: Vector2, margin: float) -> bool:
+	if play.is_empty(): return false
+	var d: Vector2 = p - play[0]
+	return absf(d.dot(play[1])) < PLAY_HALF.x + margin and absf(d.dot(play[1].orthogonal())) < PLAY_HALF.y + margin
+
+
+# rows of stones between the walks, their faces to the sunrise, with gaps where none is left standing
+func _graves() -> void:
+	var trees := []
+	for item in props:
+		if item[0] in ["tree_plane", "tree_locust", "park_fir", "bench", "park_border", "park_lantern"]: trees.append(item[1])
+	var out := axis.orthogonal()
+	var reach := bounds.size.length() * 0.5
+	for i in range(-int(reach / 2.9), int(reach / 2.9) + 1):
+		for j in range(-int(reach / 1.75), int(reach / 1.75) + 1):
+			var h := _chance(i, j, 1)
+			if h < 0.2: continue
+			var q := centre + axis * (i * 2.9 + (_chance(i, j, 2) - 0.5) * 0.3) + out * (j * 1.75 + (_chance(i, j, 3) - 0.5) * 0.25)
+			if not clear(q, 1.7) or distance(q, loop) < 2.7 or not _off_walks(q, 3.3) or q.distance_to(centre) < court + 1.2: continue
+			if trees.any(func(p): return q.distance_to(p) < 1.7): continue
+			var kind := "headstone_d" if h > 0.96 else ("headstone_c" if h > 0.86 else ("headstone_a" if h > 0.53 else "headstone_b"))
+			props.append([kind, q, axis.angle() + (PI * 0.5 if kind == "headstone_d" else 0.0) + (_chance(i, j, 4) - 0.5) * 0.12, 0.82 + 0.3 * _chance(i, j, 5)])
+
+
+func _chance(i: int, j: int, k: int) -> float:       # (never rng's own numbers: the trees would all move)
+	return fposmod(sin(i * 127.1 + j * 311.7 + k * 74.7 + centre.x) * 43758.5453, 1.0)
 
 # A lake takes the place of a civic court. Join the four gates to an independent
 # shore walk. Retain the original paths if either circuit would pinch the bank.
@@ -317,7 +384,7 @@ func _groves() -> void:
 						bank = PackedVector2Array()
 						continue
 					bank.append(bush)
-					props.append(["park_border",bush,tangent.angle(),1.0])
+					props.append(["park_border",bush,n.angle()-PI/2,1.0])
 				if bank.size() > 1: beds.append(bank)
 			var seat := p - n * 2.4
 			if clear(seat,1.7) and _off_walks(seat,3.4) and seat.distance_to(centre)>court+2 and seat.distance_to(fountain)>7:
@@ -367,7 +434,7 @@ func _shade_groves(occupied: Array[Vector2], seats: Array[Vector2]) -> void:
 			for offset in [Vector2.ZERO,Vector2(-6.3,2.6),Vector2(4.2,5.6)]:
 				var p: Vector2 = anchor+tangent*(offset.x+rng.randf_range(-1.3,1.3))+n*(offset.y+rng.randf_range(-1.5,1.5))
 				if not Geometry2D.is_point_in_polygon(p,loop) or distance(p,loop)<4.5: continue
-				if not _off_walks(p,5.3) or p.distance_to(centre)<court+5.5: continue
+				if not _off_walks(p,5.3) or p.distance_to(centre)<court+5.5 or in_play(p,2.4): continue
 				var busy := false
 				for q in occupied:
 					if q.distance_to(p)<5.7: busy = true
@@ -387,7 +454,7 @@ func _fountain_beds() -> void:
 		for i in range(-7,8):
 			var dir := axis.rotated(side * PI/2 + i/8.5)
 			var p := fountain + dir * 8.4
-			if clear(p,1.4) and distance(p,loop)>3.0 and _off_walks(p,3.2):
+			if clear(p,1.4) and distance(p,loop)>3.0 and _off_walks(p,3.2) and not in_play(p,0.6):
 				arc.append(p)
 				props.append(["park_border",p,dir.angle()-PI/2,1.0])
 			else:
@@ -424,6 +491,36 @@ func _ribbon(s, mb, mat, line: PackedVector2Array, width: float, z: float, close
 		mb.quad(mat,s.g3(a.x,a.y,z),s.g3(b.x,b.y,z),s.g3(c.x,c.y,z),s.g3(d.x,d.y,z),
 			Vector3.UP,[side,-side,-side,side],Vector2(side.x,0.0))
 
+# grass leaning over a walk's edge: [where, along], every 1.25 m of both sides (streets.gd _parks)
+func grass_edges() -> Array:
+	var out := []
+	var lines := [[loop, 1.88, true]]
+	if not shore.is_empty(): lines.append([shore, 1.78, true])
+	for i in walks.size(): lines.append([walks[i], 2.28 if i % 2 == 0 else 1.58, false])
+	for l in lines:
+		var line: PackedVector2Array = l[0]
+		var run := 0.0
+		for i in range(0 if l[2] else 1, line.size()):
+			var a := line[i - 1]
+			var b := line[i]
+			var length := a.distance_to(b)
+			if length < 0.01: continue
+			var t := a.direction_to(b)
+			while run < length:
+				for side: float in [-1.0, 1.0]:
+					var q := a + t * run + t.orthogonal() * side * float(l[1])
+					# (not on another walk, a court or an apron, nor over the park's kerb)
+					if not contains(q) or distance(q, ring) < 0.5 or q.distance_to(centre) < court + 0.3: continue
+					if l[2] and not _off_walks(q, 2.4): continue
+					if not l[2] and (distance(q, loop) < 1.95 or not shore.is_empty() and distance(q, shore) < 1.85): continue
+					if fountain.is_finite() and q.distance_to(fountain) < 7.6: continue
+					if terraces.any(func(r): return Geometry2D.is_point_in_polygon(q, r)): continue
+					out.append([q, t])
+				run += 1.25
+			run -= length
+	return out
+
+
 func _roundel(s,mb,m,p: Vector2,r: float,z: float) -> void:
 	var points := PackedVector2Array()
 	for i in 48:
@@ -449,7 +546,28 @@ func draw(s, mb, m: Dictionary, z: float) -> void:
 		_ribbon(s,mb,m.path,shore,3.0,z+.04,true,m.granite)
 	if court > 0:
 		_roundel(s,mb,m,centre,court,z+.06)
+		# (bands of granite in its paving, a wide court two)
+		for r: float in [court - 2.1, court * 0.52]:
+			if r < 5.6 and fountain == centre or r < 3.0: continue
+			var band := PackedVector2Array()
+			for i in 48: band.append(centre + Vector2.from_angle(TAU * i / 48) * r)
+			_ribbon(s, mb, m.granite, band, .3, z + .064, true)
 	if fountain.is_finite() and fountain != centre:
 		_roundel(s,mb,m,fountain,7.2,z+.06)
+	if not play.is_empty():
+		var t: Vector2 = play[1] * PLAY_HALF.x
+		var o: Vector2 = play[1].orthogonal() * PLAY_HALF.y
+		var c: Vector2 = play[0]
+		s._quad_up(mb, m.playsoft, c - t - o, c + t - o, c + t + o, c - t + o, z + .05)
+		_ribbon(s, mb, m.granite, PackedVector2Array([c - t - o, c + t - o, c + t + o, c - t + o]), .24, z + .058, true)
+	# bare earth and mulch round every trunk, where no mower goes
+	for item in props:
+		if not item[0] in ["tree_plane", "tree_locust", "park_fir"]: continue
+		var p: Vector2 = item[1]
+		var r: float = 0.55 + 0.42 * item[3]
+		for i in 9:
+			var a := p + Vector2.from_angle(TAU * i / 9.0) * r * (0.9 + 0.16 * sin(i * 2.7 + p.x))
+			var b := p + Vector2.from_angle(TAU * (i + 1) / 9.0) * r * (0.9 + 0.16 * sin((i + 1) % 9 * 2.7 + p.x))
+			mb.tri(m.soil, s.g3(p.x, p.y, z + .034), s.g3(a.x, a.y, z + .034), s.g3(b.x, b.y, z + .034), Vector3.UP)
 	for bed in beds:
 		_ribbon(s,mb,m.soil,bed,1.76,z+.075)

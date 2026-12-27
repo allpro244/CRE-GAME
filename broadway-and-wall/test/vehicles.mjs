@@ -13,7 +13,7 @@ import { checkInvariants } from "./state-checks.mjs";
 //
 // This harness walks a sponsor with a live fund through the paths that move a
 // vehicle's money — buying cash and levered, leasing, capex, refinancing,
-// selling, distributing, the wind-down and the buy-in — and checks both every
+// selling, distributing and the wind-down — and checks both every
 // month. It also asserts its own COVERAGE: every kind of vehicle flow must
 // have moved, or the run proved nothing (CLAUDE.md, "an identity is only worth
 // the question it was asked").
@@ -30,12 +30,8 @@ const SEEDS = (process.env.SEEDS ?? "9201,9202,9203").split(",").map(Number);
 const HZ = Number(process.env.HZ ?? 150);
 if (![HZ,...SEEDS].every(x=>Number.isSafeInteger(x)&&x>0) || new Set(SEEDS).size!==SEEDS.length) throw Error("invalid horizon or repeated seed");
 const M = (n) => `$${(n / 1e6).toFixed(3)}M`;
-const KINDS = ["call", "dist", "deed", "purchase", "sale", "deposit", "buyIn"];
-// Seeds each kind must move on. The buy-in is the one path a single seed's
-// luck can carry (a deed underwater at the wind-down goes in kind instead), so
-// it must show on two seeds where two are run, not hinge on one.
-const NEED = { buyIn: 2 };
-const need = (k) => Math.min(NEED[k] ?? 1, SEEDS.length);
+const KINDS = ["call", "dist", "deed", "purchase", "sale", "deposit"];
+const need = () => 1;   // seeds each kind must move on
 
 let fails = 0;
 const coverage = Object.fromEntries(KINDS.map((k) => [k, 0]));
@@ -109,16 +105,8 @@ for (const seed of SEEDS) {
     }
     // SELL a fund deed after the investment period: proceeds belong to the vehicle.
     if (g.month > g.fund.investEndM && g.month % 6 === 0) {
-      // ...all but one: the last is left for the wind-down to buy in at NAV.
-      // Count only deeds NOT on the market: counting listed ones let two
-      // listings overlap and both sell, so the "last" deed was sold too and the
-      // buy-in never ran (2026-11-28: once the LPs' review, 73ac0b20, ended the
-      // fixture's period at m24 rather than m36, all six deeds sold on every
-      // seed and `buyIn` read 0/3). One deed is never listed. The levered
-      // deeds go to market first, so the one kept is unlevered where the
-      // vehicle has one: a deed underwater at the wind-down is never bought
-      // in (it goes in kind), and on seed 9202 the deed left was a levered one
-      // under its loan, so the buy-in never ran there.
+      // ...all but one: the last is left for the wind-down, which hands it to the investors' trust. Count only deeds
+      // NOT on the market: counting listed ones let two listings overlap and both sell. The levered go first.
       const left = fundDeeds.filter((x) => g.holdings[x]?.fundOwned);
       const unlisted = left.filter((x) => !g.holdings[x].sale)
         .sort((a, c) => (g.holdings[c].loan ? 1 : 0) - (g.holdings[a].loan ? 1 : 0));

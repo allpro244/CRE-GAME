@@ -16,6 +16,7 @@
 // is set to make a picture come out.
 import PLAN from "./data/manhattan-island.mjs";
 import { STOCK, BINS_SF, SHOP_SF, RHO } from "./data/manhattan-stock.mjs";
+import * as TM from "./maths.mjs";
 
 export const ISLAND = "manhattan-island";
 export const ISLAND_NAME = "Manhattan";
@@ -28,7 +29,7 @@ const ring = (flat) => {
 };
 // the drawing's own frame (pipeline draw.py): metres east of Fifth and north of 59th, 29 degrees off north
 const TH = (29 * Math.PI) / 180;
-const uv = (u, v) => [u * Math.cos(TH) + v * Math.sin(TH), -u * Math.sin(TH) + v * Math.cos(TH)];
+const uv = (u, v) => [u * TM.cos(TH) + v * TM.sin(TH), -u * TM.sin(TH) + v * TM.cos(TH)];
 
 /**
  * The value centres, at their places on the drawing. Weights and the order of
@@ -55,45 +56,42 @@ const CORES = [
 // 18,323,002 (Census 2000 PHC-T-29, 2003 metro definition).
 const REGION = { metro: "5M", people: 1537195, regionPeople: 18323002 };
 
-let cached = null;
-/** The island's config. Everything here is the drawing, so it is built once; the seed is the generator's. */
+/** The island's config. Everything here is the drawing; the seed is the generator's. Built for each town and not kept:
+ *  an old town's save counts the maths calls (maths.mjs), and a second town on one page would have made fewer. */
 export function manhattanIslandConfig(seed = 1) {
-  if (!cached) {
-    const blocks = PLAN.blocks.map((b) => ({ cell: ring(b.c), outline: b.o ? ring(b.o) : null, district: b.d, oneRow: b.h === 1 }));
-    const parks = PLAN.parks.map((p) => {
-      const r = ring(p.o);
-      const xs = r.map((q) => q[0]), ys = r.map((q) => q[1]);
-      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-      return {
-        name: p.n, ring: r, real: true, flavour: p.k === "battery" ? "battery" : "park", deg: -29,
-        cx: Math.round((x0 + x1) / 2), cy: Math.round((y0 + y1) / 2), w: Math.round(x1 - x0), h: Math.round(y1 - y0),
-      };
-    });
-    const streets = PLAN.streets.map((s) => ({ name: s.n, w: s.w, arterial: s.a === 1, pts: ring(s.p) }));
-    const districts = {}, districtNames = {}, pools = { default: ["Broadway"] };
-    for (const [k, [name, flavor]] of Object.entries(PLAN.districts)) {
-      // lotWay "row": built to the street line, wall to wall, as the island is
-      districts[k] = { flavor, kind: "lattice", bearingDeg: -29, numbered: false, fullBlockP: 0, streetW: 18.3, aveW: 30.5, lotWay: "row" };
-      districtNames[k] = name;
-    }
-    const cores = CORES.map(([u, v, w, r, role]) => ({ xy: uv(u, v).map(Math.round), w, r, role }));
-    cached = {
-      name: ISLAND_NAME, district: "manhattan", abbr: "MN", center: CENTER,
-      coast: ring(PLAN.coast), coastAmp: 0, smooth: 0, esplanade: PLAN.esplanade, lighthouse: false,
-      plat: { blocks, parkCells: PLAN.parkCells.map(ring) },
-      handmade: { stock: STOCK, bins: BINS_SF, shopSf: SHOP_SF, rho: RHO, streets, region: REGION },
-      frontagePlat: true, cores, partition: Object.keys(districts)[0], districts, districtNames, parks,
-      diagonals: [], corridors: streets.filter((s) => s.arterial).map((s) => ({ name: s.name, w: s.w, line: s.pts })),
-      streams: PLAN.ponds.map((p) => ({ name: p.n, kind: "pond", ring: uvRing(p.o) })), bridges: [], breakwaters: [],
-      stations: PLAN.stations.map((s) => ({ xy: s.p.map((c) => Math.round(c * PLAN.unit)), name: s.n, lines: s.l, weight: s.w })),
-      labels: [
-        ...cores.map((c) => ({ xy: c.xy, name: c.role, labelKind: "district" })),
-        ...parks.filter((p) => p.w * p.h > 20000).map((p) => ({ xy: [p.cx, p.cy], name: p.name, labelKind: "park" })),
-      ],
-      avenues: ["Broadway"], streets: pools,
-      plan: { landmark: "none", harbour: uv(200, -4560), seams: 0 },
+  const blocks = PLAN.blocks.map((b) => ({ cell: ring(b.c), outline: b.o ? ring(b.o) : null, district: b.d, oneRow: b.h === 1 }));
+  const parks = PLAN.parks.map((p) => {
+    const r = ring(p.o);
+    const xs = r.map((q) => q[0]), ys = r.map((q) => q[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    return {
+      name: p.n, ring: r, real: true, flavour: p.k === "battery" ? "battery" : "park", deg: -29,
+      cx: Math.round((x0 + x1) / 2), cy: Math.round((y0 + y1) / 2), w: Math.round(x1 - x0), h: Math.round(y1 - y0),
     };
+  });
+  const streets = PLAN.streets.map((s) => ({ name: s.n, w: s.w, arterial: s.a === 1, pts: ring(s.p) }));
+  const districts = {}, districtNames = {}, pools = { default: ["Broadway"] };
+  for (const [k, [name, flavor]] of Object.entries(PLAN.districts)) {
+    // lotWay "row": built to the street line, wall to wall, as the island is
+    districts[k] = { flavor, kind: "lattice", bearingDeg: -29, numbered: false, fullBlockP: 0, streetW: 18.3, aveW: 30.5, lotWay: "row" };
+    districtNames[k] = name;
   }
-  return { ...cached, seed: seed >>> 0 };
+  const cores = CORES.map(([u, v, w, r, role]) => ({ xy: uv(u, v).map(Math.round), w, r, role }));
+  return {
+    seed: seed >>> 0, name: ISLAND_NAME, district: "manhattan", abbr: "MN", center: CENTER,
+    coast: ring(PLAN.coast), coastAmp: 0, smooth: 0, esplanade: PLAN.esplanade, lighthouse: false,
+    plat: { blocks, parkCells: PLAN.parkCells.map(ring) },
+    handmade: { stock: STOCK, bins: BINS_SF, shopSf: SHOP_SF, rho: RHO, streets, region: REGION },
+    frontagePlat: true, cores, partition: Object.keys(districts)[0], districts, districtNames, parks,
+    diagonals: [], corridors: streets.filter((s) => s.arterial).map((s) => ({ name: s.name, w: s.w, line: s.pts })),
+    streams: PLAN.ponds.map((p) => ({ name: p.n, kind: "pond", ring: uvRing(p.o) })), bridges: [], breakwaters: [],
+    stations: PLAN.stations.map((s) => ({ xy: s.p.map((c) => Math.round(c * PLAN.unit)), name: s.n, lines: s.l, weight: s.w })),
+    labels: [
+      ...cores.map((c) => ({ xy: c.xy, name: c.role, labelKind: "district" })),
+      ...parks.filter((p) => p.w * p.h > 20000).map((p) => ({ xy: [p.cx, p.cy], name: p.name, labelKind: "park" })),
+    ],
+    avenues: ["Broadway"], streets: pools,
+    plan: { landmark: "none", harbour: uv(200, -4560), seams: 0 },
+  };
 }
 const uvRing = ring;

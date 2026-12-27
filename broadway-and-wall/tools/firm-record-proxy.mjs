@@ -201,7 +201,10 @@ export function spreadAt(proxy, endM, seed = 1) {
     for (const m0 of years) { const t = twr(f, m0, m0 + 12); if (t.n < 12) break; row.push(t.link - 1); }
     if (row.length === W) R.push(row);
   }
-  if (R.length < 4) return { W, n: R.length };
+  // the firms open when the window began that did not live through it: the spread below cannot see them
+  const gone = [];
+  for (const f of proxy.firms.values()) if (f.bornM <= years[0] && f.endM !== null && f.endM > years[0] && f.endM <= endM) { const t = twr(f, years[0], f.endM); if (t.n >= 12) gone.push(t.ann); }
+  if (R.length < 4) return { W, n: R.length, gone: gone.length, goneAnn: quant(gone, 0.5) };
   const annOf = (rows) => rows.map((row) => Math.pow(row.reduce((a, r) => a * (1 + r), 1), 1 / W) - 1);
   const obs = annOf(R);
   const rnd = mulberry32(seed);
@@ -214,11 +217,19 @@ export function spreadAt(proxy, endM, seed = 1) {
     const a = annOf(S);
     sds.push(sd(a)); iqrs.push(iqr(a));
   }
-  return { W, n: R.length, sd: sd(obs), iqr: iqr(obs), sd95: quant(sds, 0.95), iqr95: quant(iqrs, 0.95) };
+  return { W, n: R.length, gone: gone.length, goneAnn: quant(gone, 0.5), med: quant(obs, 0.5), sd: sd(obs), iqr: iqr(obs), sd95: quant(sds, 0.95), iqr95: quant(iqrs, 0.95) };
 }
 
 /** Years in a persistence block: a closed-end fund's investment period plus its hold, about five years [S~: CAPITAL rows, value-add 3-5 year holds, a 2-3 year investment period]; the fund record (9.01) replaces blocks with funds. */
 const BLOCK_M = 60;
+
+/**
+ * MONEY THAT COMES WITHOUT BEING RAISED. A pension's account, an open-ended core fund, a REIT and a family are paid their
+ * share of the year's savings every January whatever they returned (firmentry.rs `own_pools`), and a builder raises
+ * nothing after its start (`raising`). Ranked with the firms that go to investors on their record, the accounts fill the
+ * third quarter and raise every year, and the table read as if the best firms raised less than the ones below them.
+ */
+const PAID_ANYWAY = new Set(["pension_sma", "core_open_end", "reit_listed", "reit_nontraded", "family_office", "merchant_builder", "developer_owner"]);
 
 /**
  * Everything but the spread, over a whole run. Persistence pairs carry the
@@ -256,7 +267,8 @@ export function selectionAt(proxy, town = "") {
   }
   // 4-5. Each January from year 2: the trailing return (up to five years, at least two), by quartile;
   //      a raise, and an exit, in the next twelve months
-  const quart = [0, 1, 2, 3].map(() => ({ n: 0, raised: 0, ended: 0 }));
+  //      The raise is asked among the firms that raise on their record, ranked against each other.
+  const quart = [0, 1, 2, 3].map(() => ({ n: 0, raised: 0, ended: 0, nR: 0 }));
   for (let y = 2; 12 * y + 12 <= end; y++) {
     const at = 12 * y;
     const xs = [];
@@ -266,12 +278,13 @@ export function selectionAt(proxy, town = "") {
       if (t.n < 24 || !Number.isFinite(t.ann)) continue;
       xs.push({ f, r: t.ann });
     }
-    if (xs.length < 4) continue;
-    const rk = ranks(xs.map((x) => x.r));
-    xs.forEach((x, i) => {
-      const q = quart[Math.min(3, Math.floor(4 * rk[i] / xs.length))];
-      q.n++;
+    const byQuarter = (v, each) => { if (v.length < 4) return; const rk = ranks(v.map((x) => x.r)); v.forEach((x, i) => each(x, quart[Math.min(3, Math.floor(4 * rk[i] / v.length))])); };
+    byQuarter(xs.filter((x) => !PAID_ANYWAY.has(x.f.kind)), (x, q) => {
+      q.nR++;
       if (x.f.rows.some((row) => row.m > at && row.m <= at + 12 && row.raise > 0)) q.raised++;
+    });
+    byQuarter(xs, (x, q) => {
+      q.n++;
       if (x.f.why === "failed" && x.f.endM > at && x.f.endM <= at + 12) q.ended++;
     });
   }
@@ -303,11 +316,11 @@ export function selectionReport(spreads, sels, flat) {
     "### 0. Today's measure against the flow-adjusted one (the race chart's growth a year, which fiveYearReturn reads, over each firm's chart)", "",
     ...gapSummary(sels.flatMap((s) => s.gap)).map((l) => `- ${l}`), "",
     "### 1. Spread of the W-year return across firms against a shuffled-label placebo (95th percentile of 200 shuffles)", "",
-    "| town · month | W years | firms | SD | placebo SD p95 | IQR | placebo IQR p95 | spread above placebo |", "|---|---|---|---|---|---|---|---|");
+    "| town · month | W years | firms | SD | placebo SD p95 | IQR | placebo IQR p95 | spread above placebo | median | firms that closed in those years | their median to the end |", "|---|---|---|---|---|---|---|---|---|---|---|");
   for (const s of spreads) {
-    if (!s.r || !Number.isFinite(s.r.sd)) { L.push(`| ${s.town} · ${s.m} | ${s.r?.W ?? "—"} | ${s.r?.n ?? 0} | — | — | — | — | too few firms |`); continue; }
+    if (!s.r || !Number.isFinite(s.r.sd)) { L.push(`| ${s.town} · ${s.m} | ${s.r?.W ?? "—"} | ${s.r?.n ?? 0} | — | — | — | — | too few firms | — | ${s.r?.gone ?? 0} | — |`); continue; }
     const r = s.r;
-    L.push(`| ${s.town} · ${s.m} | ${r.W} | ${r.n} | ${pc(r.sd)} | ${pc(r.sd95)} | ${pc(r.iqr)} | ${pc(r.iqr95)} | ${r.sd > r.sd95 && r.iqr > r.iqr95 ? "yes" : r.sd > r.sd95 || r.iqr > r.iqr95 ? "one of two" : "no"} |`);
+    L.push(`| ${s.town} · ${s.m} | ${r.W} | ${r.n} | ${pc(r.sd)} | ${pc(r.sd95)} | ${pc(r.iqr)} | ${pc(r.iqr95)} | ${r.sd > r.sd95 && r.iqr > r.iqr95 ? "yes" : r.sd > r.sd95 || r.iqr > r.iqr95 ? "one of two" : "no"} | ${pc(r.med)} | ${r.gone} | ${pc(r.goneAnn)} |`);
   }
   const pairs = sels.flatMap((s) => s.pairs);
   const p = ols(pairs.map((q) => q.x), pairs.map((q) => q.y));
@@ -315,11 +328,11 @@ export function selectionReport(spreads, sels, flat) {
     `${p.n} firm pairs: slope ${f2(p.b)}, SE ${f2(p.se)}${Number.isFinite(p.b) ? `, ${p.b > 2 * p.se ? "above zero at 2 SE" : "not above zero at 2 SE"}` : ""}.`);
   L.push("", "### 3. Capital-weighted against equal-weighted street return, a year", "", "| town | years | capital-weighted | equal-weighted | capital-weighted above |", "|---|---|---|---|---|");
   for (const s of sels) L.push(`| ${s.town} | ${s.yrs} | ${pc(s.cw)} | ${pc(s.ew)} | ${Number.isFinite(s.cw - s.ew) ? (s.cw > s.ew ? "yes" : "no") : "—"} |`);
-  const Q = [0, 1, 2, 3].map((i) => sels.reduce((o, s) => ({ n: o.n + s.quart[i].n, raised: o.raised + s.quart[i].raised, ended: o.ended + s.quart[i].ended }), { n: 0, raised: 0, ended: 0 }));
+  const Q = [0, 1, 2, 3].map((i) => sels.reduce((o, s) => ({ n: o.n + s.quart[i].n, nR: o.nR + s.quart[i].nR, raised: o.raised + s.quart[i].raised, ended: o.ended + s.quart[i].ended }), { n: 0, nR: 0, raised: 0, ended: 0 }));
   L.push("", "### 4-5. By trailing return quartile each January (up to 5 years, at least 2): a raise, and an end, within 12 months", "",
-    "| quartile | firm-years | P(raise) | P(failure or wind-up) |", "|---|---|---|---|");
-  Q.forEach((q, i) => L.push(`| ${["bottom", "second", "third", "top"][i]} | ${q.n} | ${q.n ? pc(q.raised / q.n) : "—"} | ${q.n ? pc(q.ended / q.n) : "—"} |`));
-  const pr = Q.map((q) => q.n ? q.raised / q.n : NaN), hz = Q.map((q) => q.n ? q.ended / q.n : NaN);
+    "| quartile | firm-years | P(failure or wind-up) | of them, firms that raise on their record | P(raise) |", "|---|---|---|---|---|");
+  Q.forEach((q, i) => L.push(`| ${["bottom", "second", "third", "top"][i]} | ${q.n} | ${q.n ? pc(q.ended / q.n) : "—"} | ${q.nR} | ${q.nR ? pc(q.raised / q.nR) : "—"} |`));
+  const pr = Q.map((q) => q.nR ? q.raised / q.nR : NaN), hz = Q.map((q) => q.n ? q.ended / q.n : NaN);
   L.push("", `P(raise) monotone: ${pr.every((x, i) => i === 0 || x >= pr[i - 1]) ? "yes" : "no"}; top above bottom: ${pr[3] > pr[0] ? "yes" : "no"}. Hazard bottom / top: ${Number.isFinite(hz[0] / hz[3]) ? f2(hz[0] / hz[3]) : hz[0] > 0 ? "∞ (top: none)" : "—"}.`);
   const C = {};
   for (const s of sels) for (const [d, c] of Object.entries(s.cohorts)) { const o = (C[d] ??= { alive: [], gone: [] }); o.alive.push(...c.alive); o.gone.push(...c.gone); }
@@ -346,14 +359,14 @@ export function selectionVerdict(spreads, sels) {
   const spread = [...last.values()].map((s) => ({ town: s.town, m: s.m, sd: s.r.sd, sd95: s.r.sd95, iqr: s.r.iqr, iqr95: s.r.iqr95 }));
   const pairs = sels.flatMap((s) => s.pairs);
   const p = ols(pairs.map((q) => q.x), pairs.map((q) => q.y));
-  const Q = [0, 1, 2, 3].map((i) => sels.reduce((o, s) => ({ n: o.n + s.quart[i].n, raised: o.raised + s.quart[i].raised, ended: o.ended + s.quart[i].ended }), { n: 0, raised: 0, ended: 0 }));
+  const Q = [0, 1, 2, 3].map((i) => sels.reduce((o, s) => ({ n: o.n + s.quart[i].n, nR: o.nR + s.quart[i].nR, raised: o.raised + s.quart[i].raised, ended: o.ended + s.quart[i].ended }), { n: 0, nR: 0, raised: 0, ended: 0 }));
   const C = {};
   for (const s of sels) for (const [d, c] of Object.entries(s.cohorts)) { const o = (C[d] ??= { alive: [], gone: [] }); o.alive.push(...c.alive); o.gone.push(...c.gone); }
   return {
     spread,
     persistence: { n: p.n, b: p.b, se: p.se },
     weights: sels.map((s) => ({ town: s.town, cw: s.cw, ew: s.ew })),
-    quartiles: Q.map((q) => ({ n: q.n, raise: q.n ? q.raised / q.n : null, end: q.n ? q.ended / q.n : null })),
+    quartiles: Q.map((q) => ({ n: q.n, raise: q.nR ? q.raised / q.nR : null, end: q.n ? q.ended / q.n : null })),
     cohorts: Object.entries(C).map(([d, c]) => ({ d: +d, alive: quant(c.alive, 0.5), gone: quant(c.gone, 0.5), nA: c.alive.length, nG: c.gone.length })),
     oos: sels.map((s) => ({ town: s.town, n: s.oos.n, rho: s.oos.rho })),
   };

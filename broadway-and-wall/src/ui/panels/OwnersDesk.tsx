@@ -7,7 +7,7 @@ const WHY = { estate: "Estate", buyout: "Partner buyout", maturity: "Loan mature
 import { resolveRec } from "@/iface/gen/value";
 import { allOwners } from "@/iface/gen/ownership";
 import type { OwnerView } from "@/shared/engineTypes";
-import { usd, sf } from "@/ui/format";
+import { capFirst, usd, sf } from "@/ui/format";
 import { useLabel } from "@/ui/panels/shared";
 import { Gloss } from "@/ui/Glossary";
 import { capitalLabel } from "@/iface/gen/firmMind";
@@ -85,7 +85,7 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
           <thead><tr><th>Likely sellers</th><th>Reason</th><th className="n">Buildings</th></tr></thead>
           <tbody>
             {likely.slice(0, 5).map((x) => (
-              <tr key={x.h.id}><td>{x.h.name}</td><td>{x.why.map((w) => WHY[w]).join(", ")}</td><td className="n">{x.n}</td></tr>
+              <tr key={x.h.id}><td>{capFirst(x.h.name)}</td><td>{x.why.map((w) => WHY[w]).join(", ")}</td><td className="n">{x.n}</td></tr>
             ))}
             {likely.length > 5 && <tr><td colSpan={3}>{likely.length - 5} more</td></tr>}
           </tbody>
@@ -111,7 +111,7 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
             return (
               <Fragment key={o.id}>
                 <tr className={isOpen ? "on" : undefined}>
-                  <td><button type="button" className="tb-link" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : o.id)}>{o.name}</button></td>
+                  <td><button type="button" className="tb-link" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : o.id)}>{capFirst(o.name)}</button></td>
                   <td>{o.failedM !== undefined ? "Failed" : o.operator ? (o.capital ? capitalLabel(o.capital) : "Firm") : `Private, ${o.kind}`}</td>
                   <td className="n">{o.book.length}</td>
                   <td className="n">{area > 0 ? sf(area) : ""}</td>
@@ -196,11 +196,11 @@ export function OwnerStatement({ o, onFocus, extra, extraLate }: {
             <thead><tr><th>Annual cash flow, run rate</th><th /></tr></thead>
             <tbody>
               <tr><td><Gloss term="NOI">NOI</Gloss></td><td className="n">{usd(i.noi)}</td></tr>
-              <tr><td><Gloss term="TI">TI</Gloss> and <Gloss term="LC">LC</Gloss></td><td className="n">{"−⁠" + usd(i.leasing)}</td></tr>
-              <tr><td>Capex</td><td className="n">{"−⁠" + usd(i.capex)}</td></tr>
-              <tr><td><Gloss term="G&A">G&amp;A</Gloss></td><td className="n">{"−⁠" + usd(i.ga)}</td></tr>
-              <tr><td>Interest</td><td className="n">{"−⁠" + usd(i.interest)}</td></tr>
-              <tr><td>Principal</td><td className="n">{"−⁠" + usd(i.amort)}</td></tr>
+              <tr><td><Gloss term="TI">TI</Gloss> and <Gloss term="LC">LC</Gloss></td><td className="n">{usd(-i.leasing)}</td></tr>
+              <tr><td>Capex</td><td className="n">{usd(-i.capex)}</td></tr>
+              <tr><td><Gloss term="G&A">G&amp;A</Gloss></td><td className="n">{usd(-i.ga)}</td></tr>
+              <tr><td>Interest</td><td className="n">{usd(-i.interest)}</td></tr>
+              <tr><td>Principal</td><td className="n">{usd(-i.amort)}</td></tr>
               <tr className="on"><td>Cash flow after debt service</td><td className={"n" + (i.net < 0 ? " neg" : "")}>{usd(i.net)}</td></tr>
             </tbody>
           </table>

@@ -37,8 +37,7 @@ pub fn tag_ledger(l: &mut DeedLedger, month: f64, key: &str, amt: f64) {
     let sign = deed_sign(key);
     if sign == 0.0 || amt == 0.0 || amt.is_nan() || !amt.is_finite() { return; }
     if key == "bought" && amt > 0.0 && l.from.is_none() && !l.stamp.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { l.from = Some(JsNum(month)); }
-    if key == "noi" { l.ni = Some(JsNum(l.ni.map_or(0.0, |v| v.0) + amt)); l.nn = Some(JsNum(l.nn.map_or(0.0, |v| v.0) + 1.0)); }
-    else if key == "capex" || key == "leasing" { l.ox = Some(JsNum(l.ox.map_or(0.0, |v| v.0) + amt)); }
+    if key == "capex" || key == "leasing" { l.ox = Some(JsNum(l.ox.map_or(0.0, |v| v.0) + amt)); }
     let m = if quarterly(key) { quarter_end(month) } else { month };
     let n = l.cf.len();
     if n >= 2 && l.cf[n - 2].0 == m { l.cf[n - 1] = JsNum(round((l.cf[n - 1].0 + sign * amt) * 100.0) / 100.0); }
@@ -49,7 +48,7 @@ pub fn tag_rival_deed(month: f64, r: &mut Rival, key: &str, amt: f64, bbl: Optio
     let Some(bbl) = bbl else { return };
     if bbl.is_empty() || amt == 0.0 || !amt.is_finite() { return; }
     let map = r.deedCf.get_or_insert_with(JsMap::new);
-    if map.get(bbl).is_none() { map.set(bbl, DeedLedger { cf: Vec::new(), from: None, pooled: None, plan: None, stamp: None, ni: None, nn: None, ox: None, uw: None }); }
+    if map.get(bbl).is_none() { map.set(bbl, DeedLedger { cf: Vec::new(), from: None, pooled: None, plan: None, stamp: None, ox: None }); }
     tag_ledger(map.get_mut(bbl).unwrap(), month, key, amt);
 }
 /// rivalLedger.ts takeRivalLedger.
@@ -91,16 +90,18 @@ pub fn note_realised(month: f64, r: &mut Rival, jv: Option<&RivalJvsEntry>, pric
     let n0 = r.realised.as_ref().map_or(0, |v| v.len());
     let row = match jv {
         Some(jv) if jv.lp.0 > 0.0 => {
-            let mult = if lost { 0.0 } else { max(0.0, lp_out) / jv.lp.0 };
+            // (what they had of its rent and its refinancing is theirs, whatever the end brings: dealcash.rs)
+            let last = if lost { 0.0 } else { max(0.0, lp_out) };
+            let back = super::dealcash::paid(jv) + last;
+            let mult = back / jv.lp.0;
             if let (Some(src), Some(c)) = (&jv.src, jv.committed) {
                 if let Some(ff) = src.get("ff").map(|v| v.0).filter(|v| *v != 0.0 && !v.is_nan()) {
                     if c.0 != 0.0 && !c.0.is_nan() {
-                        r.ffNet = Some(RivalFfNet { cap: JsNum(network_after_deal(firm_network_cap(r), ff / c.0, jv.lp.0, if lost { 0.0 } else { max(0.0, lp_out) })) });
+                        r.ffNet = Some(RivalFfNet { fund: r.ffNet.as_ref().and_then(|n| n.fund), cap: JsNum(network_after_deal(firm_network_cap(r), ff / c.0, jv.lp.0, back)) });
                     }
                 }
             }
-            let yrs = max(1.0, month - jv.mw.unwrap_or(jv.m).0) / 12.0;
-            let irr = if mult > 0.0 { crate::fmath::pow(mult, 1.0 / yrs) - 1.0 } else { -1.0 };
+            let irr = super::dealcash::irr(jv, last, month);
             Some(RivalRealisedItem { m: JsNum(month), eq: JsNum(round(jv.lp.0 + jv.gp.0)), mult: Some(JsNum(round(mult * 100.0) / 100.0)), lp: Some(true),
                 forced: None, irr: Some(JsNum(round(irr * 1000.0) / 1000.0)), pitch: jv.pitch.map(|p| JsNum(round(p.0 * 1000.0) / 1000.0)), deedCf: None })
         }
@@ -135,7 +136,8 @@ pub fn forget_deed(s: Option<&mut GameState>, r: &mut Rival, bbl: &str) {
         s.deedCond.get_or_insert_with(JsMap::new).set(bbl, GameStateDeedCondEntry { q: JsNum(q), m });
     }
     macro_rules! del { ($($f:ident),*) => { $( if let Some(x) = r.$f.as_mut() { x.remove(bbl); } )* } }
-    del!(jvs, heldSince, extendedTo, deliveredM, deedFundM, deedCf, lastReviewM, siteScheme, cond, works);
+    if r.costOf.as_ref().is_some_and(|m| m.get(bbl).is_some()) { super::seller::drop_cost(r, bbl, true); }
+    del!(jvs, heldSince, extendedTo, deliveredM, deedFundM, deedCf, lastReviewM, siteScheme, cond, works, approved);
 }
 /// rivals.ts setExtended / clearExtended.
 pub fn set_extended(r: &mut Rival, bbl: &str, m: f64) { r.extendedTo.get_or_insert_with(JsMap::new).set(bbl, JsNum(m)); }
@@ -165,8 +167,9 @@ pub fn orphan_city_job(s: &mut GameState, ji: usize) {
     let (bbl, firm) = { let j = &mut s.cityJobs.as_mut().unwrap()[ji]; j.orphaned = Some(true); (j.bbl.clone(), j.firmId.clone()) };
     if let Some(fid) = firm.filter(|f| !f.is_empty()) {
         if let Some(i) = s.rivals.iter().position(|x| x.id == fid) {
-            let month = s.month.0;
+            let (month, stands) = (s.month.0, super::dealcash::stands(super::room::played(s), &s.rivals[i], &bbl));
             let r = &mut s.rivals[i];
+            if stands { if !bbl.is_empty() { super::cityjobs::stall_supply_project(s, &bbl); } return; }
             if let Some(jv) = r.jvs.as_ref().and_then(|j| j.get(&bbl)).cloned() { note_realised(month, r, Some(&jv), 0.0, 0.0, true, None); }
             if let Some(j) = r.jvs.as_mut() { j.remove(&bbl); }
         }

@@ -59,7 +59,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             let rec=rec_of(p,&g,key);
             let h=at!(a,0,Holding);
             let c=balloon::debt_collateral(&mut g,&mut dv,p,&mut snap,&h,&rec);
-            let (mult,why)=balloon::collateral_haircut_why(&h,g.month.0,&g.econ,&rec);
+            let (mult,why)=balloon::collateral_haircut_why(&h.tenants,g.month.0,&g.econ,&rec);
             assert!(mult==c.hair);
             json!({"value":c.value,"noi":c.noi,"vacantDirt":c.vacant_dirt,"quoteClass":c.quote_class,"hair":{"mult":mult,"why":why},
                 "stab":c.stab.map(|v|json!({"noiYr":v.noi_yr,"value":v.value})),"costCap":c.cost_cap})
@@ -68,7 +68,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "haircut"=>{
             let mut h=at!(a,0,Holding);
             h.tenants=at!(a,1,Vec<Tenant>);
-            let (mult,why)=balloon::collateral_haircut_why(&h,num(a,2),&at!(a,3,Econ),&at!(a,4,ParcelRecord));
+            let (mult,why)=balloon::collateral_haircut_why(&h.tenants,num(a,2),&at!(a,3,Econ),&at!(a,4,ParcelRecord));
             json!({"mult":mult,"why":why})
         }
         "expectedPolicyAvg"=>json!(nation::expected_policy_avg(&at!(a,0,EconNat),num(a,1),a[2]==true,num(a,3))),
@@ -77,7 +77,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
             let mut g=s.clone();
             let mut dv=streetmonth::DeskViews::new(p);
             let mut snap=lots::TownSnap::new(&g,p);
-            json!(playerworkout::coupon_fundable(&mut g,&mut dv,p,&mut snap,num(a,0)))
+            json!(playerworkout::coupon_fundable(&mut g,&mut dv,p,&mut snap,key,num(a,0)))
         }),
         "conveyedGrade"=>json!(buy::conveyed_grade(s,&rec_at(s,key),key)),
         "rawMarketAppraisal"=>on_land(&s.econ,|lp|json!(tape::raw_market_appraisal_as(s,lp,&rec_at(s,key),key,grade(&a[0])))),
@@ -88,7 +88,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         "leaseUpWeight"=>json!(value::lease_up_weight(&at!(a,0),num(a,1))),
         "landAppraisalFloor"=>{ let e=at!(a,1,Econ); on_land(&e,|lp|json!(value::land_appraisal_floor(lp,&at!(a,0),&e,num(a,2),num(a,3)))) }
         // (rec, econ, condition, months since it opened, share let, cap)
-        "leaseUpMarkAt"=>{ let e=at!(a,1,Econ); on_land(&e,|lp|json!([value::lease_up_mark_at(lp,&at!(a,0),&e,grade(&a[2]).expect("a grade"),num(a,3),num(a,4),num(a,5),None)])) }
+        "leaseUpMarkAt"=>{ let e=at!(a,1,Econ); json!([value::lease_up_mark_at(&at!(a,0),&e,grade(&a[2]).expect("a grade"),num(a,3),num(a,4),num(a,5),None)]) }
         // what a refinance pays the pool to let this deed go, or null when it is not pledged
         "refiRelease"=>lots::with_parcels(|p|{
             let mut g=s.clone();

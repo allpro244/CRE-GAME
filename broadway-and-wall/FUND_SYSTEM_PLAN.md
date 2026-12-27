@@ -1,6 +1,6 @@
 # Investor funds: findings and design
 
-For the owner to approve. No game code has changed. Checked 2026-12-23 on `main` at 63a3944.
+The owner approved all ten picks on 2026-12-23. Steps 1 to 5 are built; 6 to 9 are not. The findings were checked 2026-12-23 on `main` at 63a3944, before any of it was built.
 
 **SAW** = seen in the running game or measured in the engine. **CODE** = read in the engine, not played. **SOURCE** = a published document, linked in part 9. **THINK** = my judgment. **NEW** = does not exist in the game today.
 
@@ -273,7 +273,45 @@ Each step ships alone. Money steps run `conserve` first.
 
 Month speed: with three or four games running at once, a month took 0.66 to 0.73 s doing nothing, 0.73 to 0.84 s with a small fund, and 0.77 to 1.30 s with my own buildings. The fund is not what costs time; owning more is. Two funds and competitors' limits must be measured again, with every month's result the same on any number of cores.
 
-## 11. Decisions I need
+Built so far, where it differs from the plan:
+
+- Building on a lot no longer counts as keeping a deal from investors. Buying the lot does.
+- The choice shows while you bid too, since the deposit is paid the day a price is agreed.
+- A payout does not cover your tax first yet (part 12, question 2).
+- **Lend** covers the bills due now and stays on until you turn it off on the Funds page.
+- When you choose to spend more than the fund has, that choice lends it the rest. Only the month asks first.
+- Buying from the fund carries its loans and leases with the building. You pay the closing costs, and tax on your share of the gain.
+- A fund that closes owing bills counts as a default on your record.
+
+### Now: make it better
+
+In two changes. Both are approved in part 11. `test/fund-rules.mjs` checks each rule of A.
+
+**A. Your fund**
+
+| What | Before | After |
+|---|---|---|
+| End of a fund | You had to buy what was left | Sell it, or buy a whole building at appraisal once a broker has offered it and nobody bid more. Whatever is left when the extension ends goes to the investors |
+| Building you own together | Your cash bought the fund's part at the end | Only sold whole. If nobody buys, the investors' trust becomes your partner |
+| Fund out of money | Your cash was lent without asking | It asks: lend, sell, or stop a job. Unanswered, its bills go unpaid, and at 90 days the investors remove you |
+| Promote | Kept while investors lost | Given back at the end, up to what investors are short in capital and pref. It lowers your tax that year |
+| Limits | None | One deal 25% of the fund, development 40%, land 10%, loans 70% of its buildings |
+| Kept deals | 10 points each | Second within two years 20, third and later 30. Free if a limit stops the fund, or the deal is under 1% of it |
+| Reserve | $250K or six months of loan payments | 5% of the fund, at most $250K |
+
+Funds already raised keep their old terms for limits, promote and kept deals. The end and the lending question apply to every live fund.
+
+**B. Competitors**
+
+- The same limits on every fund they raise from now on: one deal 25%, development 40%, vacant land 10% (not for a fund raised to buy land), loans 70%.
+- On two generated towns over ten years they bought about as much as before, and a month took as long.
+- Promote and kept deals have no match: a competitor is one pot of money, with no manager paid beside it.
+
+**Later:** two funds at once (step 7), fund types (step 9).
+
+**Checks:** each rule has a test, every dollar balances, and one fund is played from raise to wind-down.
+
+## 11. Decisions, all approved
 
 | # | Decision | My pick |
 |---|---|---|

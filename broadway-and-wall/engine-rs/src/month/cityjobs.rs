@@ -58,8 +58,38 @@ pub fn site_risk(s: &mut GameState, progress: f64, gmp: bool, ch: &str) -> Optio
 /// What a job costs its owner as it stands: the budget, less the contingency nothing has called on. A developer's
 /// contingency is spent only on what goes wrong, and what is left at the end was never drawn (a player's comes back at
 /// delivery, devmonth.rs). Competitors spent theirs on every job, about 5% more for the same building
-/// (CONSTRUCTION_COST_FINDINGS.md).
-pub fn job_cost_now(j: &GameStateCityJobsItem) -> f64 { max(o(j.spent, 0.0), o(j.cost, 0.0) - max(0.0, o(j.contingency, 0.0))) }
+/// (CONSTRUCTION_COST_FINDINGS.md). Nor is the money set aside to let the building work: it pays the brokers and the empty
+/// months once the building is open, as yours does (devmonth.rs `build_spend`, `leaseUpReserve`). Competitors' went into the
+/// works, bought nothing, and the same bills were paid again after the opening (FINDINGS_BUILDERS.md).
+pub fn job_cost_now(j: &GameStateCityJobsItem) -> f64 { max(o(j.spent, 0.0), o(j.cost, 0.0) - max(0.0, o(j.contingency, 0.0)) - max(0.0, o(j.letting, 0.0))) }
+/// THE LETTING BUDGET ON OPENING DAY: what the construction loan has left to lend of it, paid to the firm and owed on the
+/// building, as a fund's is (devmonth.rs `deliver`). The rest was the firm's own equity and is in its account still.
+pub(super) fn release_letting(s: &mut GameState, ri: usize, ji: usize) {
+    let j = &mut s.cityJobs.as_mut().unwrap()[ji];
+    let set_aside = max(0.0, o(j.letting, 0.0));
+    if !(set_aside > 0.0) { return; }
+    let debt = o(j.debt, 0.0);
+    let advance = if j.repudiatedM.is_some() { 0.0 } else { round(min(set_aside, max(0.0, max(debt, o(j.commitment, 0.0)) - debt))) };
+    j.letting = None;
+    if !(advance > 0.0) { return; }
+    j.debt = Some(JsNum(debt + advance));
+    let r = &mut s.rivals[ri];
+    r.cash = JsNum(r.cash.0 + advance);
+    super::rivaldebt::sync_debt(s, ri);
+}
+/// THE CONSTRUCTION LENDER'S FEE, paid as the loan closes, as yours is (actions/dev.rs `day_one`). A competitor's plan counted
+/// it and nobody paid it. The deal's partners pay their part.
+pub(super) fn pay_points(s: &mut GameState, ri: usize, bbl: &str, points: f64) {
+    let points = round(points);
+    if !(points > 0.0) || !super::room::played(s) { return; }
+    let partners_in = jv_fund(s, ri, bbl, points);
+    if s.rivals[ri].cash.0 < points { draw_for(s, ri, points); }
+    let month = s.month.0;
+    let r = &mut s.rivals[ri];
+    r.cash = JsNum(r.cash.0 - points);
+    note_deployed(r, points - partners_in);
+    tag_dev(month, r, points, bbl);
+}
 /// rivals.ts monthJobSpend: the gap to the S-curve's target this month.
 fn month_job_spend(j: &GameStateCityJobsItem, month: f64) -> f64 {
     let span = max(1.0, j.deliverM.0 - j.startM.0);
@@ -103,7 +133,7 @@ fn note_realised(month: f64, r: &mut Rival, jv: Option<&RivalJvsEntry>, price: f
             if truthy(ff) && jv.committed.is_some_and(|c| truthy(c.0)) {
                 let c = jv.committed.unwrap().0;
                 let cap = network_after_deal(firm_network_cap(r), ff / c, jv.lp.0, if lost { 0.0 } else { max(0.0, lp_out) });
-                r.ffNet = Some(RivalFfNet { cap: JsNum(cap) });
+                r.ffNet = Some(RivalFfNet { cap: JsNum(cap), fund: r.ffNet.as_ref().and_then(|n| n.fund) });
             }
             let yrs = max(1.0, month - o(jv.mw, jv.m.0)) / 12.0;
             let irr = if mult > 0.0 { crate::fmath::pow(mult, 1.0 / yrs) - 1.0 } else { -1.0 };
@@ -130,7 +160,8 @@ fn orphan_city_job(s: &mut GameState, ji: usize) {
     j.orphaned = Some(true);
     let (firm, bbl) = (j.firmId.clone(), j.bbl.clone());
     if let Some(id) = firm.filter(|f| !f.is_empty()) {
-        if let Some(r) = s.rivals.iter_mut().find(|x| x.id == id) {
+        let played = super::room::played(s);
+        if let Some(r) = s.rivals.iter_mut().find(|x| x.id == id).filter(|r| !super::dealcash::stands(played, r, &bbl)) {
             let jv = r.jvs.as_ref().and_then(|m| m.get(&bbl)).cloned();
             if let Some(jv) = &jv { note_realised(month, r, Some(jv), 0.0, 0.0, true); }
             if jv.is_some() { r.jvs.as_mut().unwrap().remove(&bbl); }
@@ -185,7 +216,7 @@ pub(super) fn jv_fund(s: &mut GameState, ri: usize, bbl: &str, cheque: f64) -> f
     let mut r = s.rivals[ri].clone();
     // poolRivalLedger
     let dc = r.deedCf.get_or_insert_with(crate::state::JsMap::new);
-    if dc.get(bbl).is_none() { dc.set(bbl, DeedLedger { cf: vec![], from: None, pooled: None, plan: None, stamp: None, ni: None, nn: None, ox: None, uw: None }); }
+    if dc.get(bbl).is_none() { dc.set(bbl, DeedLedger { cf: vec![], from: None, pooled: None, plan: None, stamp: None, ox: None }); }
     dc.get_mut(bbl).unwrap().pooled = Some(JsNum(1.0));
     let jv = r.jvs.as_mut().unwrap().get_mut(bbl).unwrap();
     jv.mw = Some(JsNum(if jv.lp.0 + lp > 0.0 { (o(jv.mw, jv.m.0) * jv.lp.0 + month * lp) / (jv.lp.0 + lp) } else { month }));
@@ -205,13 +236,43 @@ pub fn note_deployed(r: &mut Rival, amt: f64) {
 fn tag_dev(month: f64, r: &mut Rival, amt: f64, bbl: &str) {
     if bbl.is_empty() || !truthy(amt) || !amt.is_finite() { return; }
     let dc = r.deedCf.get_or_insert_with(crate::state::JsMap::new);
-    if dc.get(bbl).is_none() { dc.set(bbl, DeedLedger { cf: vec![], from: None, pooled: None, plan: None, stamp: None, ni: None, nn: None, ox: None, uw: None }); }
+    if dc.get(bbl).is_none() { dc.set(bbl, DeedLedger { cf: vec![], from: None, pooled: None, plan: None, stamp: None, ox: None }); }
     let l = dc.get_mut(bbl).unwrap();
     let n = l.cf.len();
     if n >= 2 && l.cf[n - 2].0 == month { l.cf[n - 1] = JsNum(round((l.cf[n - 1].0 + -amt) * 100.0) / 100.0); }
     else { l.cf.push(JsNum(month)); l.cf.push(JsNum(round(-amt * 100.0) / 100.0)); }
 }
 
+/// What a firm owes on a lot it means to build on, and the charge for paying it early.
+pub(super) fn lot_owed(s: &GameState, ri: usize, bbl: &str) -> (f64, f64) {
+    let r = &s.rivals[ri];
+    let owed = s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == r.id).map_or(0.0, |x| x.balance.0);
+    (owed, if owed > 0.0 { super::rivaldebt::exit_penalty(s, r, bbl) } else { 0.0 })
+}
+/// THE LOT'S OWN MORTGAGE IS PAID OFF WHEN A CONSTRUCTION LOAN ON IT CLOSES, for a firm as for you (actions/dev.rs
+/// `site_debt`): its lender takes a first mortgage, and bank limits count
+/// every older loan on the lot against what may be lent (12 CFR 34, subpart D, appendix A; OCC Advisory Letter 2003-7:
+/// "deduct any existing senior liens"). Fannie Mae's single-close guide has the new loan "pay off existing liens on the lot".
+///
+/// `first_draw` of it comes out of the new loan, the rest and the early charge out of the firm's purse; `partners` pay
+/// their part of the rest where it is part of the deal they signed.
+pub(super) fn retire_lot_loan(s: &mut GameState, ri: usize, bbl: &str, first_draw: f64, lender: &str, partners: bool) {
+    let (owed, early) = lot_owed(s, ri, bbl);
+    if !(owed > 0.0) { return; }
+    let own = owed - first_draw;
+    s.cityLoans.as_mut().unwrap().remove(bbl);
+    if own + early > 0.0 {
+        let partners_in = if partners { jv_fund(s, ri, bbl, own) } else { 0.0 };
+        if s.rivals[ri].cash.0 < own + early { draw_for(s, ri, own + early); }
+        let month = s.month.0;
+        let r = &mut s.rivals[ri];
+        r.cash = JsNum(r.cash.0 - (own + early));
+        note_deployed(r, own + early - partners_in);
+        tag_dev(month, r, own + early, bbl);
+    }
+    let _ = lender; // (whose first draw it is: the money audit writes it down, tools/qa-postings.mjs)
+    super::rivaldebt::sync_debt(s, ri);
+}
 /// rivals.ts lineDrawFor: what the firm's line can add toward `need` (its marks as last struck, else struck now).
 pub(super) fn line_draw_for(s: &GameState, ri: usize, need: f64) -> f64 {
     let r = &s.rivals[ri];

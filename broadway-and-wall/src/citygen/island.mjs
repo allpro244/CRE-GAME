@@ -56,6 +56,7 @@
 import { mulberry32, ringArea, centroid, bboxOfRing, convexHull } from "./geom.mjs";
 import { chaikin, crinkle, inRing, rect, offsetInward } from "./citygen.mjs";
 import { cut } from "./cities.mjs";
+import * as TM from "./maths.mjs";
 
 const TAU = Math.PI * 2;
 const R2D = 180 / Math.PI;
@@ -101,7 +102,7 @@ function dice(rand) {
   };
 }
 
-const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const dist = (a, b) => TM.hypot(a[0] - b[0], a[1] - b[1]);
 
 /**
  * Drop duplicate vertices after rounding. A 20-gon mill pond rounded to
@@ -124,7 +125,7 @@ function snapRing(ring) {
 function vsub(a, b) { return [a[0] - b[0], a[1] - b[1]]; }
 function vadd(a, b) { return [a[0] + b[0], a[1] + b[1]]; }
 function vscale(a, s) { return [a[0] * s, a[1] * s]; }
-function vlen(a) { return Math.hypot(a[0], a[1]); }
+function vlen(a) { return TM.hypot(a[0], a[1]); }
 function vnorm(a) { const L = vlen(a) || 1; return [a[0] / L, a[1] / L]; }
 function vperp(a) { return [-a[1], a[0]]; }
 
@@ -133,7 +134,7 @@ function discRing(cx, cy, r, n = 20) {
   const ring = [];
   for (let k = 0; k < n; k++) {
     const t = (k / n) * Math.PI * 2;
-    ring.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]);
+    ring.push([cx + r * TM.cos(t), cy + r * TM.sin(t)]);
   }
   const hull = convexHull(ring);
   return hull.length >= 8 ? hull : ring;
@@ -143,7 +144,7 @@ function ellipseRing(cx, cy, rx, ry, n = 64) {
   const ring = [];
   for (let k = 0; k < n; k++) {
     const t = (k / n) * Math.PI * 2;
-    ring.push([cx + rx * Math.cos(t), cy + ry * Math.sin(t)]);
+    ring.push([cx + rx * TM.cos(t), cy + ry * TM.sin(t)]);
   }
   const hull = convexHull(ring);
   return hull.length >= 16 ? hull : ring;
@@ -234,8 +235,8 @@ function strokeRibbon(path, width) {
       right.push(vadd(p, vscale(n, -hw)));
       continue;
     }
-    let a0 = Math.atan2(nIn[1], nIn[0]);
-    let a1 = Math.atan2(nOut[1], nOut[0]);
+    let a0 = TM.atan2(nIn[1], nIn[0]);
+    let a1 = TM.atan2(nOut[1], nOut[0]);
     let dAng = a1 - a0;
     while (dAng > Math.PI) dAng -= TAU;
     while (dAng < -Math.PI) dAng += TAU;
@@ -249,17 +250,17 @@ function strokeRibbon(path, width) {
     // trace's maxTurn cannot produce anyway.
     const steps = Math.max(1, Math.round(Math.abs(dAng) / (Math.PI / 12)));
     const nb = vnorm(vadd(nIn, nOut));
-    const miter = Math.min(hw / Math.max(0.5, Math.cos(dAng / 2)), hw * 2);
+    const miter = Math.min(hw / Math.max(0.5, TM.cos(dAng / 2)), hw * 2);
     if (dAng >= 0) {
       left.push(vadd(p, vscale(nb, miter)));
       for (let s = 0; s <= steps; s++) {
         const a = a0 + dAng * (s / steps);
-        right.push(vadd(p, vscale([Math.cos(a), Math.sin(a)], -hw)));
+        right.push(vadd(p, vscale([TM.cos(a), TM.sin(a)], -hw)));
       }
     } else {
       for (let s = 0; s <= steps; s++) {
         const a = a0 + dAng * (s / steps);
-        left.push(vadd(p, vscale([Math.cos(a), Math.sin(a)], hw)));
+        left.push(vadd(p, vscale([TM.cos(a), TM.sin(a)], hw)));
       }
       right.push(vadd(p, vscale(nb, -miter)));
     }
@@ -271,7 +272,7 @@ function strokeRibbon(path, width) {
       const a = fromRight
         ? -Math.PI / 2 + (Math.PI * s) / 8
         : Math.PI / 2 + (Math.PI * s) / 8;
-      const x = Math.cos(a) * hw, y = Math.sin(a) * hw;
+      const x = TM.cos(a) * hw, y = TM.sin(a) * hw;
       out.push([
         center[0] + tangent[0] * x + nrm[0] * y,
         center[1] + tangent[1] * x + nrm[1] * y,
@@ -322,7 +323,7 @@ function bufferAsCapsules(path, width) {
     const L = dist(a, b);
     if (L < 4) return;
     const cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2;
-    const deg = (Math.atan2(b[1] - a[1], b[0] - a[0]) * R2D + 360) % 360;
+    const deg = (TM.atan2(b[1] - a[1], b[0] - a[0]) * R2D + 360) % 360;
     const snapped = snapRing(rect(cx, cy, L + width * 0.55, width + 2 * dev, deg));
     if (snapped) {
       const hull = convexHull(snapped);
@@ -368,7 +369,7 @@ function distToRing(p, ring) {
     const L2 = ex * ex + ey * ey;
     let t = L2 > 1e-12 ? ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / L2 : 0;
     t = t < 0 ? 0 : t > 1 ? 1 : t;
-    const d = Math.hypot(p[0] - (a[0] + ex * t), p[1] - (a[1] + ey * t));
+    const d = TM.hypot(p[0] - (a[0] + ex * t), p[1] - (a[1] + ey * t));
     if (d < best) best = d;
   }
   return best;
@@ -413,10 +414,10 @@ function valueRing(rand, n, kink) {
  */
 function lobe(th, th0, wNeg, wPos = wNeg) {
   let d = th - th0;
-  d = Math.atan2(Math.sin(d), Math.cos(d));  // wrap into (-pi, pi]
+  d = TM.atan2(TM.sin(d), TM.cos(d));  // wrap into (-pi, pi]
   const w = d < 0 ? wNeg : wPos;
   if (Math.abs(d) >= w) return 0;
-  return 0.5 * (1 + Math.cos((Math.PI * d) / w));
+  return 0.5 * (1 + TM.cos((Math.PI * d) / w));
 }
 
 /**
@@ -549,14 +550,14 @@ function flattenSteep(rs) {
     let worst = 0;
     for (let i = 0; i < n; i++) {
       const a = rs[(i - 1 + n) % n], b = rs[(i + 1) % n];
-      worst = Math.max(worst, Math.abs(Math.log(b / a)) / (2 * dth));
+      worst = Math.max(worst, Math.abs(TM.log(b / a)) / (2 * dth));
     }
     if (worst <= COAST_SLOPE_MAX) break;
     fired++;
     const out = rs.slice();
     for (let i = 0; i < n; i++) {
-      out[i] = Math.exp(
-        0.25 * Math.log(rs[(i - 1 + n) % n]) + 0.5 * Math.log(rs[i]) + 0.25 * Math.log(rs[(i + 1) % n]),
+      out[i] = TM.exp(
+        0.25 * TM.log(rs[(i - 1 + n) % n]) + 0.5 * TM.log(rs[i]) + 0.25 * TM.log(rs[(i + 1) % n]),
       );
     }
     for (let i = 0; i < n; i++) rs[i] = out[i];
@@ -693,7 +694,7 @@ function coastline(seed, D, areaTarget, coastAmp, esplanade, spacing0, prog = "c
   // The authored two run 1.72:1 (New Alden, east-west) and 1:1.75 (Kestrel
   // Point, a north-south peninsula); this covers that ground.
   const el = D.f(0.72, 1.40), psi = D.f(0, TAU);
-  const co = Math.cos(psi), si = Math.sin(psi);
+  const co = TM.cos(psi), si = TM.sin(psi);
   const xform = ([x, y]) => {
     const sx = x * el, sy = y / el;
     return [sx * co - sy * si, sx * si + sy * co];
@@ -713,7 +714,7 @@ function coastline(seed, D, areaTarget, coastAmp, esplanade, spacing0, prog = "c
       const x = (((t / TAU) % 1) + 1) % 1 * N;
       const i = Math.floor(x), f = x - i;
       const rr = rs[i % N] * (1 - f) + rs[(i + 1) % N] * f;
-      return xform([rr * Math.cos(t), rr * Math.sin(t)]);
+      return xform([rr * TM.cos(t), rr * TM.sin(t)]);
     };
     const fine = [];
     for (let i = 0; i < N; i++) fine.push(at0((i * TAU) / N));
@@ -821,7 +822,7 @@ const IND_DISTRICT = ["The Yards", "Millside", "The Ropewalk", "Foundry Flats", 
 const RESI_DISTRICT = ["The Brownstones", "The Terraces", "The Crescents", "Uptown", "The Rows"];
 
 const COMPASS = ["East", "Northeast", "North", "Northwest", "West", "Southwest", "South", "Southeast"];
-const octant = (dx, dy) => COMPASS[(((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8)];
+const octant = (dx, dy) => COMPASS[(((Math.round(TM.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8)];
 
 /** The two islands that already exist. A generated one is never allowed to be either. */
 const TAKEN = new Set(["new alden", "kestrel point"]);
@@ -974,11 +975,11 @@ export function islandConfig(seed, opts = {}) {
     const dx = l.p[0] - mid[0], dy = l.p[1] - mid[1];
     sxx += dx * dx; sxy += dx * dy; syy += dy * dy;
   }
-  let phi = 0.5 * Math.atan2(2 * sxy, sxx - syy);
-  let u = [Math.cos(phi), Math.sin(phi)];
+  let phi = 0.5 * TM.atan2(2 * sxy, sxx - syy);
+  let u = [TM.cos(phi), TM.sin(phi)];
   // Point it AWAY from the harbour: the spine runs from the water into the town.
   if ((harbourHead[0] - mid[0]) * u[0] + (harbourHead[1] - mid[1]) * u[1] > 0) {
-    phi += Math.PI; u = [Math.cos(phi), Math.sin(phi)];
+    phi += Math.PI; u = [TM.cos(phi), TM.sin(phi)];
   }
   const v = [-u[1], u[0]];
   const along = (p) => (p[0] - mid[0]) * u[0] + (p[1] - mid[1]) * u[1];
@@ -1526,13 +1527,13 @@ export function islandConfig(seed, opts = {}) {
         let sx = 0, sy = 0, n = 0;
         for (let t = 0; t < 720; t++) {
           const a = (t / 720) * TAU;
-          const p = [hub[0] + Math.cos(a) * 20, hub[1] + Math.sin(a) * 20];
+          const p = [hub[0] + TM.cos(a) * 20, hub[1] + TM.sin(a) * 20];
           if (!inLeaf(hp, p)) continue;
-          sx += Math.cos(a); sy += Math.sin(a); n++;
+          sx += TM.cos(a); sy += TM.sin(a); n++;
         }
         const id = nSlot++;
         if (!n) return "dead" + id;                 // an empty sign combination
-        const L = Math.hypot(sx, sy) || 1;
+        const L = TM.hypot(sx, sy) || 1;
         const b = [sx / L, sy / L];
         // The radius is a quantile of THIS wedge's dry ground, so a wedge over
         // a bay gets a tight inner ring and one over the tail of the island
@@ -1544,7 +1545,7 @@ export function islandConfig(seed, opts = {}) {
         const at = [hub[0] + b[0] * R, hub[1] + b[1] * R];
         // A line through `at` perpendicular to the bisector. cut() takes a
         // COMPASS bearing and a direction (dx, dy) has bearing atan2(dx, dy).
-        const cR = cut(at[0], at[1], Math.atan2(-b[1], b[0]) * R2D);
+        const cR = cut(at[0], at[1], TM.atan2(-b[1], b[0]) * R2D);
         return branch(cR, hub, "in" + id, "out" + id);
       }
       const c = cut(hub[0], hub[1], wedgeDegs[k]);
@@ -2028,7 +2029,7 @@ export function islandConfig(seed, opts = {}) {
         // which cannot be fixed from this file. Every number in this paragraph
         // is from test runs on the 24-island sample, none of it from arithmetic.
         w: Math.round(bestB - bestA), h: Math.round(Dsm.f(4, 9)),
-        deg: +((Math.atan2(dir[1], dir[0]) * R2D + 360) % 360).toFixed(1),
+        deg: +((TM.atan2(dir[1], dir[0]) * R2D + 360) % 360).toFixed(1),
       });
     };
     (function walk(node, hp) {
@@ -2139,7 +2140,7 @@ export function islandConfig(seed, opts = {}) {
   // things that go on top of it — the squares, the railway — can be put where
   // the value is. `rawHeat` is the same sum without generateCity's clamp at 1;
   // see the station-weight note below for why the clamp is wrong for ranking.
-  const rawHeat = (p) => cores.reduce((h, c) => h + c.w * Math.exp(-(dist(p, c.xy) ** 2) / (2 * c.r * c.r)), 0);
+  const rawHeat = (p) => cores.reduce((h, c) => h + c.w * TM.exp(-(TM.pow(dist(p, c.xy), 2)) / (2 * c.r * c.r)), 0);
   const coreHeat = (p) => Math.min(1, rawHeat(p));
 
   // --- 6. parks --------------------------------------------------------------
@@ -2166,7 +2167,7 @@ export function islandConfig(seed, opts = {}) {
   // break that guarantee, so the shapes below are all convex and an L is
   // deliberately not among them.
   const parkShape = (kind, cx, cy, w, h, deg, k) => {
-    const t = (deg * Math.PI) / 180, ct = Math.cos(t), st = Math.sin(t);
+    const t = (deg * Math.PI) / 180, ct = TM.cos(t), st = TM.sin(t);
     const put = (pts) => pts.map(([x, y]) => [x * ct - y * st + cx, x * st + y * ct + cy]);
     if (kind === "wedge") {
       // THE LEFTOVER BETWEEN TWO GRIDS. Where a district at one bearing meets
@@ -2202,7 +2203,7 @@ export function islandConfig(seed, opts = {}) {
       const n = 28 + Math.floor(k * 8);
       return put(Array.from({ length: n }, (_, i) => {
         const a = (i / n) * Math.PI * 2;
-        return [rx * Math.cos(a), ry * Math.sin(a)];
+        return [rx * TM.cos(a), ry * TM.sin(a)];
       }));
     }
     return rect(cx, cy, w, h, deg);
@@ -2219,7 +2220,7 @@ export function islandConfig(seed, opts = {}) {
       let u = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2;
       u = Math.max(0, Math.min(1, u));
       const d = dist(p, [a[0] + u * dx, a[1] + u * dy]);
-      if (d < best) { best = d; ang = (Math.atan2(dy, dx) * 180) / Math.PI; }
+      if (d < best) { best = d; ang = (TM.atan2(dy, dx) * 180) / Math.PI; }
     }
     return ang;
   };
@@ -2493,7 +2494,7 @@ export function islandConfig(seed, opts = {}) {
     const side = Dp.rand() < 0.5 ? 1 : -1;
     const wide = Dp.f(34, 58);
     const off = sm.h / 2 + wide / 2 + 16;
-    const aim = [sm.cx - Math.sin(t) * off * side, sm.cy + Math.cos(t) * off * side];
+    const aim = [sm.cx - TM.sin(t) * off * side, sm.cy + TM.cos(t) * off * side];
     placePark(aim, Dp.f(150, 320), wide, `${nm.words[4]} Walk`, {
       shape: "square", seamPad: 2, bearing: () => +sm.deg.toFixed(1),
     });
@@ -2530,21 +2531,15 @@ export function islandConfig(seed, opts = {}) {
     if (parks.length) {
       const areaOf = (p) => p.w * p.h;
       const biggest = parks.reduce((a, p) => (areaOf(p) > areaOf(a) ? p : a));
-      const byHeat = [...parks]
-        .filter((p) => p !== biggest)
-        .sort((a, b) => coreHeat([b.cx, b.cy]) - coreHeat([a.cx, a.cy]));
+      const byHeat = TM.sortBy(parks.filter((p) => p !== biggest), (p) => -coreHeat([p.cx, p.cy]));
       const market = byHeat[0];
       const meeting = byHeat[1];
       if (market) market.flavour = "market";
       const namedShore = parks.find((p) => /Esplanade|Walk/.test(p.name) && p !== market);
       const battery = namedShore
-        ?? [...parks]
-          .filter((p) => p !== market && p !== biggest)
-          .sort((a, b) => dist([a.cx, a.cy], harbourHead) - dist([b.cx, b.cy], harbourHead))[0];
+        ?? TM.sortBy(parks.filter((p) => p !== market && p !== biggest), (p) => dist([p.cx, p.cy], harbourHead))[0];
       if (battery && battery !== meeting) battery.flavour = "battery";
-      const quiet = [...parks]
-        .filter((p) => !p.flavour && p !== biggest && p !== meeting)
-        .sort((a, b) => dist([b.cx, b.cy], cores[0].xy) - dist([a.cx, a.cy], cores[0].xy))[0];
+      const quiet = TM.sortBy(parks.filter((p) => !p.flavour && p !== biggest && p !== meeting), (p) => -dist([p.cx, p.cy], cores[0].xy))[0];
       if (quiet && Dfl.chance(0.78)) {
         quiet.flavour = "cemetery";
         quiet.name = `${nm.words[2]} ${Dfl.pick(["Cemetery", "Churchyard", "Burying Ground"])}`;
@@ -2606,7 +2601,7 @@ export function islandConfig(seed, opts = {}) {
     const seed0 = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
     const ang = (coreBearing + Db.f(26, 62) * Db.sign()) * Math.PI / 180;
     // bearingDeg is a compass bearing; the map angle of the same line is 90 - it.
-    const dir = [Math.cos(Math.PI / 2 - ang), Math.sin(Math.PI / 2 - ang)];
+    const dir = [TM.cos(Math.PI / 2 - ang), TM.sin(Math.PI / 2 - ang)];
     const reach = (sgn) => {
       let t = 0;
       for (; t < 900; t += 10) {
@@ -2621,7 +2616,7 @@ export function islandConfig(seed, opts = {}) {
       cx: Math.round(seed0[0] + dir[0] * (rp - rn) / 2),
       cy: Math.round(seed0[1] + dir[1] * (rp - rn) / 2),
       w: Math.round(rp + rn), h: Math.round(boulevardW()),
-      deg: +((Math.atan2(dir[1], dir[0]) * R2D + 360) % 360).toFixed(1),
+      deg: +((TM.atan2(dir[1], dir[0]) * R2D + 360) % 360).toFixed(1),
     };
     // Two boulevards a hundred metres apart at the same angle is one boulevard
     // drawn twice; a crossing is what makes the pair read as a plan.
@@ -2671,7 +2666,7 @@ export function islandConfig(seed, opts = {}) {
 
   const inlandStart = (mouth, minEdge) => {
     const dir = [mid[0] - mouth[0], mid[1] - mouth[1]];
-    const L = Math.hypot(dir[0], dir[1]) || 1;
+    const L = TM.hypot(dir[0], dir[1]) || 1;
     const u = [dir[0] / L, dir[1] / L];
     for (let t = 0; t < 480; t += 8) {
       const p = [mouth[0] + u[0] * t, mouth[1] + u[1] * t];
@@ -2683,7 +2678,7 @@ export function islandConfig(seed, opts = {}) {
   const traceWater = (start, u0, mouth, minEdge, step, maxLen, wiggle, bendAt) => {
     const path = [start];
     let p = start;
-    let ang = Math.atan2(u0[1], u0[0]);
+    let ang = TM.atan2(u0[1], u0[0]);
     let travelled = 0;
     // A U-turn tighter than the creek is wide is what painted a triangular
     // loop through the park. Cap the heading change and refuse a step that
@@ -2710,8 +2705,8 @@ export function islandConfig(seed, opts = {}) {
     while (travelled < maxLen && path.length < 48) {
       ang += bendAt(travelled);
       const tryAng = ang + Dwat.f(-wiggle, wiggle);
-      const towardMid = Math.atan2(mid[1] - p[1], mid[0] - p[0]);
-      const wrap = (a) => Math.atan2(Math.sin(a - ang), Math.cos(a - ang));
+      const towardMid = TM.atan2(mid[1] - p[1], mid[0] - p[0]);
+      const wrap = (a) => TM.atan2(TM.sin(a - ang), TM.cos(a - ang));
       // The drawn heading is the plan; straight-ahead and toward-the-middle
       // are recoveries for a step that would ground. Sorting these by
       // smallest turn handed every step to straight-ahead (turn 0) and threw
@@ -2721,7 +2716,7 @@ export function islandConfig(seed, opts = {}) {
         .filter((a) => Math.abs(wrap(a)) <= maxTurn);
       let next = null, nextAng = ang;
       for (const a of candidates) {
-        const q = [p[0] + Math.cos(a) * step, p[1] + Math.sin(a) * step];
+        const q = [p[0] + TM.cos(a) * step, p[1] + TM.sin(a) * step];
         if (!inRing(q, inner) || distToRing(q, inner) <= minEdge) continue;
         if (farBank && dist(q, mouth) > halfSpan
           && distToRing(q, inner) <= minEdge + farBank) continue;
@@ -2760,8 +2755,8 @@ export function islandConfig(seed, opts = {}) {
     const inReservation = (px, py) => diagonals.findIndex((d) => {
       const t = (d.deg * Math.PI) / 180;
       const dx = px - d.cx, dy = py - d.cy;
-      const u = dx * Math.cos(t) + dy * Math.sin(t);
-      const v = -dx * Math.sin(t) + dy * Math.cos(t);
+      const u = dx * TM.cos(t) + dy * TM.sin(t);
+      const v = -dx * TM.sin(t) + dy * TM.cos(t);
       return Math.abs(u) <= d.w / 2 + 4 && Math.abs(v) <= d.h / 2 + 9;
     });
     let crossDiag = -1, crossFrom = null, crossTo = null;
@@ -2782,7 +2777,7 @@ export function islandConfig(seed, opts = {}) {
     const sideOf = (k, p) => {
       const d = diagonals[k];
       const t = (d.deg * Math.PI) / 180;
-      return -(p[0] - d.cx) * Math.sin(t) + (p[1] - d.cy) * Math.cos(t);
+      return -(p[0] - d.cx) * TM.sin(t) + (p[1] - d.cy) * TM.cos(t);
     };
     const flushCrossing = () => {
       if (crossDiag < 0) return;
@@ -2805,7 +2800,7 @@ export function islandConfig(seed, opts = {}) {
       // up to a 45-degree skew (1/sin 45 = 1.41 of the road width) and a kerb either side
       const square = !plan11 || span <= (diagonals[crossDiag].h ?? 11) * 1.45 + 6;
       if (crossed && square && inRing([mx, my], inner)) {
-        const cdeg = (Math.atan2(crossTo[1] - crossFrom[1], crossTo[0] - crossFrom[0]) * R2D + 360) % 360;
+        const cdeg = (TM.atan2(crossTo[1] - crossFrom[1], crossTo[0] - crossFrom[0]) * R2D + 360) % 360;
         localBridges.push({
           cx: Math.round(mx), cy: Math.round(my),
           w: Math.round(Math.max(14, Math.min(64, span + 8))),
@@ -2821,7 +2816,7 @@ export function islandConfig(seed, opts = {}) {
       const L = dist(a, b);
       if (L < 8) continue;
       const cx = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2;
-      const deg = (Math.atan2(b[1] - a[1], b[0] - a[0]) * R2D + 360) % 360;
+      const deg = (TM.atan2(b[1] - a[1], b[0] - a[0]) * R2D + 360) % 360;
       acc += L;
       const inland = inRing([cx, cy], inner);
       if (inland && paved(cx, cy)) {
@@ -2886,11 +2881,11 @@ export function islandConfig(seed, opts = {}) {
         const clearOf = (rr) => diagonals.every((d) => {
           const t = (d.deg * Math.PI) / 180;
           const dx = end[0] - d.cx, dy = end[1] - d.cy;
-          const u = dx * Math.cos(t) + dy * Math.sin(t);
-          const v = -dx * Math.sin(t) + dy * Math.cos(t);
+          const u = dx * TM.cos(t) + dy * TM.sin(t);
+          const v = -dx * TM.sin(t) + dy * TM.cos(t);
           const du = Math.max(0, Math.abs(u) - d.w / 2);
           const dv = Math.max(0, Math.abs(v) - d.h / 2);
-          return Math.hypot(du, dv) > rr + 8;
+          return TM.hypot(du, dv) > rr + 8;
         });
         while (r >= width * 1.1 && !clearOf(r)) r -= 4;
         const pond = r >= width * 1.1 && clearOf(r) ? ellipseRing(end[0], end[1], r, r, 64) : null;
@@ -2939,8 +2934,8 @@ export function islandConfig(seed, opts = {}) {
       const amp = Dwat.f(0.35, 0.6);
       const wave = Dwat.f(300, 480);
       const phase = Dwat.f(0, TAU);
-      bendAt = (t) => amp * (Math.sin((TAU * (t + step)) / wave + phase)
-        - Math.sin((TAU * t) / wave + phase));
+      bendAt = (t) => amp * (TM.sin((TAU * (t + step)) / wave + phase)
+        - TM.sin((TAU * t) / wave + phase));
     }
     const traced = traceWater(start.p, start.u, mouth, minEdge, step, maxLen, wiggle, bendAt);
     if (traced.length < 4) return false;
@@ -2992,15 +2987,13 @@ export function islandConfig(seed, opts = {}) {
     const Dsl = dice(stream(s, 0x5115));
     const nSlip = coastProg.key === "river" ? Dsl.i(0, 2) : Dsl.i(2, 4);
     const used = [];
-    const quay = land
-      .filter((l) => distToRing(l.p, COAST) < 32 && dist(l.p, harbourHead) < 380)
-      .sort((a, b) => dist(a.p, harbourHead) - dist(b.p, harbourHead));
+    const quay = TM.sortBy(land.filter((l) => distToRing(l.p, COAST) < 32 && dist(l.p, harbourHead) < 380), (l) => dist(l.p, harbourHead));
     for (const l of quay) {
       if (used.length >= nSlip) break;
       if (used.some((q) => dist(q, l.p) < 70)) continue;
       const inland = [mid[0] - l.p[0], mid[1] - l.p[1]];
-      const L = Math.hypot(inland[0], inland[1]) || 1;
-      const deg = (Math.atan2(inland[1], inland[0]) * R2D + 360) % 360;
+      const L = TM.hypot(inland[0], inland[1]) || 1;
+      const deg = (TM.atan2(inland[1], inland[0]) * R2D + 360) % 360;
       const cx = l.p[0] + (inland[0] / L) * 16;
       const cy = l.p[1] + (inland[1] / L) * 16;
       if (!inRing([cx, cy], inner)) continue;
@@ -3013,13 +3006,11 @@ export function islandConfig(seed, opts = {}) {
     }
     // Ferry notch in the cove — a working landing that is not the harbour.
     if (Dsl.chance(0.72)) {
-      const coveLand = land
-        .filter((l) => distToRing(l.p, COAST) < 32 && dist(l.p, coveHead) < 220)
-        .sort((a, b) => dist(a.p, coveHead) - dist(b.p, coveHead))[0];
+      const coveLand = TM.sortBy(land.filter((l) => distToRing(l.p, COAST) < 32 && dist(l.p, coveHead) < 220), (l) => dist(l.p, coveHead))[0];
       if (coveLand) {
         const inland = [mid[0] - coveLand.p[0], mid[1] - coveLand.p[1]];
-        const L = Math.hypot(inland[0], inland[1]) || 1;
-        const deg = (Math.atan2(inland[1], inland[0]) * R2D + 360) % 360;
+        const L = TM.hypot(inland[0], inland[1]) || 1;
+        const deg = (TM.atan2(inland[1], inland[0]) * R2D + 360) % 360;
         const cx = coveLand.p[0] + (inland[0] / L) * 14;
         const cy = coveLand.p[1] + (inland[1] / L) * 14;
         if (inRing([cx, cy], inner)) {
@@ -3048,7 +3039,7 @@ export function islandConfig(seed, opts = {}) {
       if (d < bd) { bd = d; best = i; }
     }
     const a = COAST[(best - 1 + COAST.length) % COAST.length], b = COAST[(best + 1) % COAST.length];
-    const ex = b[0] - a[0], ey = b[1] - a[1], L = Math.hypot(ex, ey) || 1;
+    const ex = b[0] - a[0], ey = b[1] - a[1], L = TM.hypot(ex, ey) || 1;
     let n = [ey / L, -ex / L];
     const c = centroid(COAST);
     if ((COAST[best][0] - c[0]) * n[0] + (COAST[best][1] - c[1]) * n[1] < 0) n = [-n[0], -n[1]];
@@ -3101,7 +3092,7 @@ export function islandConfig(seed, opts = {}) {
   // Ships lie in the roads outside the harbour mouth and off the estuary.
   const ships = [];
   const offshore = (p, d, deg) => {
-    const L = Math.hypot(p[0], p[1]) || 1;
+    const L = TM.hypot(p[0], p[1]) || 1;
     const q = [p[0] + (p[0] / L) * d, p[1] + (p[1] / L) * d];
     if (!inRing(q, COAST)) ships.push([Math.round(q[0]), Math.round(q[1]), Math.round(deg)]);
   };
@@ -3114,7 +3105,7 @@ export function islandConfig(seed, opts = {}) {
   const breakwaters = [];
   {
     const chord = dist(harbourMouth.a, harbourMouth.b);
-    const bdeg = Math.atan2(harbourMouth.b[1] - harbourMouth.a[1], harbourMouth.b[0] - harbourMouth.a[0]) * R2D;
+    const bdeg = TM.atan2(harbourMouth.b[1] - harbourMouth.a[1], harbourMouth.b[0] - harbourMouth.a[0]) * R2D;
     const t = Dw.f(0.16, 0.30);
     const cx = harbourMouth.a[0] + (harbourMouth.b[0] - harbourMouth.a[0]) * t;
     const cy = harbourMouth.a[1] + (harbourMouth.b[1] - harbourMouth.a[1]) * t;
@@ -3284,7 +3275,7 @@ export function islandConfig(seed, opts = {}) {
   const waterAt = (th, want, name) => {
     for (let d = want; d < want + 420; d += 30) {
       const p = C.at(th);
-      const L = Math.hypot(p[0], p[1]) || 1;
+      const L = TM.hypot(p[0], p[1]) || 1;
       const q = [p[0] + (p[0] / L) * d, p[1] + (p[1] / L) * d];
       if (!inRing(q, COAST)) {
         labels.push({ name, labelKind: "water", xy: [Math.round(q[0]), Math.round(q[1])] });

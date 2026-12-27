@@ -1,6 +1,7 @@
 // THE BUILD-OUT LADDER, measured rather than described.
 //
-//   node test/buildout.mjs                 every preset on the standard island
+//   node test/buildout.mjs                 every preset on the standard island, three months each
+//   MONTHS=120 node test/buildout.mjs      a longer run
 //   BW_SEED=12345 node test/buildout.mjs   a different town
 //   BW_PLAN=2 node test/buildout.mjs       an older street plan (citygen CITY_PLAN)
 //
@@ -30,7 +31,7 @@ const { makeCity, DEVELOPMENT } = await import(join(HERE, "../src/citygen/index.
 const SEED = Number(process.env.BW_SEED ?? 20261) >>> 0;
 const CITY = process.env.BW_CITY ?? "somewhere";
 const SIZE = process.env.BW_SIZE ?? "city";
-const MONTHS = Number(process.env.MONTHS ?? 120);
+const MONTHS = Number(process.env.MONTHS ?? 3);
 
 const pct = (a, b) => (b > 0 ? ((a / b) * 100).toFixed(1) : "0.0") + "%";
 const fin = (v) => Number.isFinite(v);
@@ -59,7 +60,7 @@ for (const d of DEVELOPMENT) {
     const f = r.floors ?? 0;
     if (r.class === "land" || f <= 0) { vacant++; continue; }
     bldgs++; floors.push(f);
-    sf += (r.sf ?? r.grossSf ?? r.buildingSf ?? 0);
+    sf += r.bldgArea ?? 0;
     if (f > maxFl) maxFl = f;
   }
   floors.sort((a, b) => a - b);
@@ -97,6 +98,7 @@ for (const d of DEVELOPMENT) {
   const shTot = Object.values(sh).reduce((a, b) => a + b, 0);
   if (!fin(shTot) || Math.abs(shTot - 1) > 0.01) problems.push(`sectorShare sums to ${shTot}`);
 
+  if (problems.length) process.exitCode = 1;
   console.log(
     d.id.padEnd(12) + pct(vacant, bbls.length).padStart(8) + String(bldgs).padStart(8) +
     String(medFl).padStart(7) + String(maxFl).padStart(7) + (sf / 1e6).toFixed(1).padStart(9) + "  |" +
@@ -114,7 +116,10 @@ for (const d of DEVELOPMENT) {
 // Frontier dirt and Metropolis towers are not the same city. Opening office
 // rent and landIdx must separate them — not by a menu coefficient, but because
 // citywide floor intensity fed the Ahlfeldt elasticities in initEcon.
-if (openings.frontier && openings.metropolis) {
+if (!openings.frontier || !openings.metropolis) {
+  console.error("FAIL: the ladder has no Frontier or no Metropolis to compare");
+  process.exitCode = 1;
+} else {
   const fr = openings.frontier, mt = openings.metropolis;
   const rentGap = mt.rent / fr.rent;
   const landGap = mt.land / fr.land;

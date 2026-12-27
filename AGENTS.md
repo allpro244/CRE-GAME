@@ -32,7 +32,7 @@ Either spelling works (`snake_case`, `camelCase`), and the list of uses is compl
 ## Owner's standing rules, for every task
 
 - **Work from the latest `origin/main`.** Merge it in before you measure anything or open a PR. Land small PRs.
-- **Agents merge their own PRs, only their own, once `smoke` is green.** Checks first, then merge, then stop. An engine or money change also needs one `pnpm conserve` on the code you merge.
+- **Agents merge their own PRs, only their own, once `smoke` is green.** Checks first, then merge, then stop. A PR that touches Rust also gets `engine-tests`, the engine's whole test suite (smoke runs only a small part of it): see both its parts green before you merge. An engine or money change also needs one `pnpm conserve` on the code you merge.
 - **Don't make the owner wait.** Never leave a job past about twice its expected time; say so when you pass it, with what is left. Never hand the owner something you could do yourself.
 - **Check the machine first.** "On my PC", "my graphics card", Windows: a cloud container can't do it. Say so in the first reply.
 - **Same game on every PC.** A month is byte-identical on any core count. Graphics scale, the simulation never does.

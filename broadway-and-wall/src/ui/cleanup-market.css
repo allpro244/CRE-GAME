@@ -46,7 +46,10 @@
 /* two-line heads: the width they gave up goes to the address and its tags */
 .app .tbl.mkt-tape thead th { white-space: normal; line-height: 1.25; vertical-align: bottom; letter-spacing: 0.03em; }
 /* a lot has no income, cap rate, occupancy, rent or leases */
-.mkt-lots :is(th, tr:not(.mkt-pad, .mkt-group) td):is(:nth-child(7), :nth-child(8), :nth-child(9), :nth-child(10), :nth-child(11)) { display: none; }
+.mkt-lots :is(th, tr:not(.mkt-pad, .mkt-group, .mkt-lot) td):is(:nth-child(7), :nth-child(8), :nth-child(9), :nth-child(10), :nth-child(11)) { display: none; }
+/* a lot's tag: in the income columns, and beside the name where a list of lots has none */
+.mkt-lots .mkt-lot-cell, .mkt-tape:not(.mkt-lots) .mkt-lot-tag { display: none; }
+.mkt-lot-cell { text-align: right; }
 .mkt-legend { font-size: 12px; white-space: nowrap; }
 .mkt-under { font-family: var(--font-ui); font-size: 12px; letter-spacing: 0; }
 .mkt-note { color: var(--warn, #b7791f); font-weight: 700; margin-left: 1px; cursor: help; }
@@ -60,6 +63,8 @@
    below its text) and ends in an ellipsis, the address whole on hover: at
    1440 px it was 300 px wide and pushed Score 55 px past the box. */
 .app .tbl.mkt-tape td:first-child { width: 100%; min-width: 180px; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* (at 1920 too: the width goes to the address, whose tag was cut away whole) */
+.app .tbl.mkt-tape th:not(:last-child), .app .tbl.mkt-tape td:not(:last-child) { padding-right: 8px; }
 .app .tbl.mkt-tape td.mkt-none { max-width: none; white-space: normal; }
 .mkt-none { text-align: center; padding: 18px 0 !important; cursor: default; }
 .app .page .tbl.mkt-tape, .app .tbl.mkt-tape { overflow: visible; }
@@ -68,6 +73,7 @@
 .mkt-head { display: flex; gap: 12px; align-items: stretch; margin: 4px 0 10px; }
 .mkt-head .mkt-filters { flex: 1 1 auto; margin: 0; }
 .mkt-map { flex: 0 0 auto; border: 1px solid rgba(146,110,40,0.25); border-radius: 8px; cursor: crosshair; background: var(--surface-2, transparent); }
+.app .mkt-tape td:first-child .chip { padding: 0 4px; letter-spacing: 0; margin-left: 5px; }
 .mkt-star { font: inherit; font-size: 14px; line-height: 1; padding: 0 6px 0 0; border: 0; background: none; color: var(--ink-dim); cursor: pointer; vertical-align: middle; }
 .mkt-star:hover { color: var(--gold); }
 .mkt-star.on { color: var(--gold); }
@@ -90,5 +96,10 @@
 @media (max-width: 1366px) {
   .app .tbl.mkt-tape { font-size: 12px; }
   .app .tbl.mkt-tape td:first-child { min-width: 140px; }
-  .app .tbl.mkt-tape th:not(:last-child), .app .tbl.mkt-tape td:not(:last-child) { padding-right: 8px; }
+}
+
+/* A window of 1366 or less: the widest tables ran off the page's right edge, with their last column cut and no way to reach it. */
+@media (max-width: 1366px) {
+  .app .tbl.mkt-all th, .app .tbl.mkt-all td, .app .tbl.mkt-all td.num { padding-inline: 5px; font-size: 12px; }
+  .app .nx-dt-table th, .app .nx-dt-table td { padding-inline: 5px; font-size: 12px; }
 }

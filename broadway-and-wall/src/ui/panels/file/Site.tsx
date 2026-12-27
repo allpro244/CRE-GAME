@@ -23,6 +23,7 @@
  * Every figure is the engine's own: landRead, landmarkHardship, groundLeaseQuote, leasedFeeValue, mergeCost,
  * assemblyPayoff, blockReport, ownerOf / holderOf.
  */
+import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from "react";
 import { useStore } from "@/state/store";
 import type { GameState, GroundReview } from "@/shared/types/engine/types";
@@ -481,7 +482,7 @@ function AssembleLever({ f, game, parcels, open, onToggle }: { f: FileRead; game
     const pe0 = plateEfficiency(rec.lotArea * 0.62), pe1 = plateEfficiency(after.lotArea * 0.62);
     if (pe1 / pe0 > 1.005) rows.push({ k: "Rentable area per floor", a: "", b: `+${((pe1 / pe0 - 1) * 100).toFixed(1)}%`, tone: "good" });
     rows.push({ k: "Survey and legal", a: "", b: usd(cost) });
-    if (payoff.due > 0) rows.push({ k: "Loan payoff", a: "", b: `${usd(payoff.due)}${payoff.penalty > 0 ? `, incl. ${usd(payoff.penalty)} prepayment penalty` : ""}` });
+    if (payoff.due > 0) rows.push({ k: "Loan payoff", a: "", b: `${usd(payoff.due)}${payoff.penalty > 0 ? `, incl. ${usd(payoff.penalty)} ${chargeWords(payoff.penalty, payoff.deeds.reduce((n, d) => n + (game.holdings[d] ? fileDueOn(game.holdings[d]) : 0), 0))}` : ""}` });
   }
   return (
     <Lever label="Assemble" open={open} onToggle={onToggle}

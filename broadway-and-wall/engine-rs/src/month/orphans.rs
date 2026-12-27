@@ -46,11 +46,15 @@ pub fn frame_bid(s: &GameState, r: &Rival, j: &GameStateCityJobsItem, rec: &Parc
 fn to_finish(j: &GameStateCityJobsItem) -> f64 { max(0.0, super::cityjobs::job_cost_now(j) - j.spent.map_or(0.0, |v| v.0)) }
 /// The equity a restart needs, ahead of the construction loan that pays for the rest (the job's `equityLeft` on the day).
 pub fn restart_equity(j: &GameStateCityJobsItem) -> f64 { round(to_finish(j) * 0.45) }
+/// What the firm still owes on the lot, early charge and all: paid off as the restart's construction loan closes, as at any
+/// start (cityjobs.rs `retire_lot_loan`).
+fn lot_payoff(s: &GameState, i: usize, bbl: &str) -> f64 { let (owed, early) = super::cityjobs::lot_owed(s, i, bbl); owed + early }
 /// The firm has the money to take the stalled job on: the price and the restart's equity, out of what it can deploy
 /// (the test its own starts and purchases take, position.rs). A firm running off its book starts nothing.
-fn can_restart(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, r: &Rival, j: &GameStateCityJobsItem, price: f64) -> bool {
+fn can_restart(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, i: usize, j: &GameStateCityJobsItem, price: f64) -> bool {
+    let r = &s.rivals[i];
     if r.runOffM.is_some() { return false; }
-    let need = price + restart_equity(j);
+    let need = price + restart_equity(j) + lot_payoff(s, i, &j.bbl);
     let town = super::maturities::Town::new(s, p);
     super::position::deployable(s, &town, r) >= need
 }
@@ -112,6 +116,15 @@ pub fn frame_pays(s: &GameState, rec: &ParcelRecord) -> bool {
     let (Some(mk), Some(j)) = (super::land::market_of(&s.econ), stalled_on(s, &rec.bbl)) else { return false };
     room_bids(s, j, rec, &mk).first().is_some_and(|b| *b > super::value::LandPx::new(&s.econ, Some(&mk)).value(rec))
 }
+/// What a lot with nobody's half-built building on it is worth: what the town's builders would pay for the job (the second of
+/// them, whom the best has to beat; the best where only one would bid), or the bare lot where that is more. It is what a
+/// receiver asks for one. It was appraised as the lot alone: $391K for one 94% complete and asking $1.12M.
+pub fn with_frame(s: &GameState, lp: &super::value::LandPx, rec: &ParcelRecord, lot: f64) -> f64 {
+    if rec.class != AssetClass::Land { return lot; }
+    let (Some(mk), Some(j)) = (lp.market(), stalled_on(s, &rec.bbl)) else { return lot };
+    let bids = room_bids(s, j, rec, mk);
+    max(lot, round(bids.get(1).or(bids.first()).copied().unwrap_or(0.0) / 1000.0) * 1000.0)
+}
 fn half_built_of(j: &GameStateCityJobsItem) -> ListingHalfBuilt {
     let mut hb = serde_json::json!({ "use": j.r#use, "sf": j.sf.0, "floors": j.floors.0,
         "progress": min(0.95, j.spent.map_or(0.0, |v| v.0) / max(1.0, super::cityjobs::job_cost_now(j))), "costToComplete": to_finish(j) });
@@ -148,13 +161,16 @@ pub fn orphan_to_tape(s: &mut GameState) {
             let mut snap = super::lots::TownSnap::new(s, p);
             let Some(rec) = super::lots::resolve_rec(p, s, &mut snap, &j.bbl) else { continue };
             if s.holdings.get(&j.bbl).is_some() || s.listings.iter().any(|l| l.bbl == j.bbl) { continue; }
+            // (a closed firm's land is its receiver's to sell, frame and all: deadfirm.rs dead_firm_month, tag_frames. Listed here it
+            // had no receiver to renew it: after six months it stood a month with nobody selling it)
+            if s.rivals.iter().any(|r| r.failedM.is_some() && r.bbls.iter().any(|b| *b == j.bbl)) { continue; }
             let bids = room_bids(s, &j, &rec, &mk);
             let dirt = super::value::LandPx::new(&s.econ, Some(&mk)).value(&rec);
             // bought with its land by a firm that owes nothing on it: the owner's to finish or clear (rescue_one), and
             // to sell where some builder would pay more than the bare site for a job it has not the money to finish
             let owner = new_owner(s, &j);
             if let Some(o) = owner {
-                if !bids.first().is_some_and(|b| *b > dirt) || can_restart(s, p, &s.rivals[o], &j, 0.0) { continue; }
+                if !bids.first().is_some_and(|b| *b > dirt) || can_restart(s, p, o, &j, 0.0) { continue; }
             }
             let hb = half_built_of(&j);
             let progress = hb.progress.0;
@@ -255,7 +271,7 @@ fn rescue_one(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, mk: &cra
         if owner.is_some_and(|o| o != i) { continue; }
         if !own && super::room::deal_room(s, r, Some(&j.bbl), None) <= 0.0 { continue; }
         let bid = frame_bid(s, r, &j, &rec_j, mk);
-        if !(bid > top) || !can_restart(s, p, r, &j, if own { 0.0 } else { bid }) { continue; }
+        if !(bid > top) || !can_restart(s, p, i, &j, if own { 0.0 } else { bid }) { continue; }
         taker = Some(i); top = bid;
     }
     let Some(t) = taker else { return };
@@ -264,8 +280,9 @@ fn rescue_one(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, mk: &cra
     let price = if owns { 0.0 } else { round((if ask > 0.0 && top >= ask { ask } else { top }) / 1000.0) * 1000.0 };
     if !owns && !(price > 0.0) { return; }
     // the price and the equity are on the table before the lender funds the rest: its partners' money, then its line
-    { let town = super::maturities::Town::new(s, p); super::paper::fund_cheque(s, &town, t, price + restart_equity(&j)); }
-    if s.rivals[t].cash.0 < price + restart_equity(&j) { return; }
+    let due = price + restart_equity(&j) + lot_payoff(s, t, &j.bbl);
+    { let town = super::maturities::Town::new(s, p); super::paper::fund_cheque(s, &town, t, due); }
+    if s.rivals[t].cash.0 < due { return; }
     if !owns {
         // sellerKey: a firm, the player, a receiver; a private owner is settled with (ownerSells)
         let held = crate::state::firm_of(&s.rivals, &j.bbl).is_some();
@@ -276,10 +293,11 @@ fn rescue_one(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, mk: &cra
         r.cash = JsNum(r.cash.0 - price);
         super::firmops::tag_rival_deed(month, r, "bought", price, Some(&j.bbl));
         super::cityjobs::note_deployed(r, price);
-        r.basis = Some(JsNum(round(r.basis.map_or(0.0, |v| v.0) + price)));
+        super::seller::add_cost(r, &j.bbl, price, month > 0.0);
         let town = super::maturities::Town::new(s, p);
         super::transfer::transfer_deed(s, &town, &j.bbl, t, price, true, Some(&rec_j), memo);
     }
+    super::cityjobs::retire_lot_loan(s, t, &j.bbl, 0.0, "", false);
     let was = j.firmId.as_deref().and_then(|id| s.rivals.iter().position(|x| x.id == id));
     let taker_id = s.rivals[t].id.clone();
     {

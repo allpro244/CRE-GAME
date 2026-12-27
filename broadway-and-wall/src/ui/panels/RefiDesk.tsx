@@ -1,5 +1,9 @@
 // Permanent debt desk for a single deed — refinance / mezz / payoff.
 // Extracted from ParcelDesk; also embedded from Portfolio and Debt pages.
+import { useClosingCheck } from "@/ui/closingCheck";
+import { chargeWords, fileDueOn } from "@/ui/loanCharges";
+import { lentOn, minDscrToday } from "@/ui/panels/loanBasis";
+import { purseWords } from "@/ui/kit/Owner";
 import { consentFor } from "@/iface/gen/vehicles";
 import { useState, type ReactNode } from "react";
 import Slider from "@/ui/Slider";
@@ -8,7 +12,7 @@ import { useHeldGame } from "@/ui/heldGame";
 import type { GameState, Holding, PrivateBorrowQuote } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import { resolveRec, isVacantLandLoanCollateral } from "@/iface/gen/value";
-import { refiQuotes, prepayPenalty, mezzQuote, rateCapCost, capStrikeFor } from "@/iface/gen/debt";
+import { refiQuotes, payOffDue, mezzQuote, rateCapCost, capStrikeFor } from "@/iface/gen/debt";
 import { fundableNow } from "@/iface/gen/credit";
 import { capPremiumOn, coverageKept, PRODUCTS } from "@/shared/debt";
 import type { RefiQuote } from "@/shared/types/engine/debt";
@@ -20,11 +24,11 @@ import { loanWhy, loanLead } from "@/ui/whyLinks";
 import { useNativeReads } from "@/state/nativeReads";
 import { Gloss } from "@/ui/Glossary";
 
-/** Both liens' prepayment penalties at today's rates — what `refinance` adds to the fee. */
+/** What both liens charge to be repaid today, an open default file's charges included: what `refinance` adds to the fee. */
 function breakCost(game: GameState, h: Holding | undefined): number {
   if (!h) return 0;
-  return (h.loan ? prepayPenalty(h.loan, game.month, game.econ) : 0)
-    + (h.mezz && h.mezz.balance > 0 ? prepayPenalty(h.mezz, game.month, game.econ) : 0);
+  return (h.loan ? payOffDue(h.loan, game.month, game.econ).penalty : 0)
+    + (h.mezz && h.mezz.balance > 0 ? payOffDue(h.mezz, game.month, game.econ).penalty : 0);
 }
 
 /** A lender's label in trade shorthand: "Lender · 5 yr, 25 yr amort". */
@@ -76,10 +80,11 @@ export function PrivateOffer({ q, owed, where }: { q: PrivateBorrowQuote; owed: 
   const { acceptPrivateBorrowQuote, declinePrivateBorrowQuote } = useStore.getState();
   const fee = Math.round(q.principal * q.points);
   const net = q.principal - owed - fee;
-  const purse = net < 0 ? Math.max(0, fundableNow(game, parcels)) : 0;
+  const purse = net < 0 ? Math.max(0, fundableNow(game, parcels, { bbl: q.bbl })) : 0;
   // the two refusals the engine gives an offer still open: a pledged building, and too little to pay in
+  const check = useClosingCheck(game, parcels, "acceptPrivateBorrowQuote", [q.id]);
   const no = game.facility?.bbls.includes(q.bbl) ? "Pledged to the portfolio facility. Release it first."
-    : net < 0 && purse < -net ? `Need ${usd(-net)}. Cash and credit ${usd(purse)}.` : null;
+    : net < 0 && purse < -net ? `Need ${usd(-net)}. ${purseWords(game, q.bbl)} ${usd(purse)}.` : check.err;
   return (
     <div className="hint refi-offer">
       <table className="tb">
@@ -111,6 +116,8 @@ export function RefiSection({ bbl }: { bbl: string }) {
   const holding = game.holdings[bbl];
   const privateQuotes = (game.privateBorrowQuotes ?? []).filter((q) => q.bbl === bbl);
   const mq = mezzQuote(game, parcels, bbl);
+  const mezzCheck = useClosingCheck(game, parcels, "placeMezz", mq.available ? [bbl] : null);
+  const mezzNo = holding ? consentFor(game, holding, "debt") ?? mezzCheck.err : null;
   // A leased fee with a ground rent is income paper, not vacant dirt — open
   // on an income desk even when the resolved class is still "land".
   const refiRec = resolveRec(parcels, game, bbl);
@@ -121,6 +128,9 @@ export function RefiSection({ bbl }: { bbl: string }) {
   const { quotes, value, payoff } = refiQuotes(game, parcels, bbl);
   const fundableQuotes = quotes.filter((x) => x.available && x.maxProceeds > 0);
   const deskQuotes = showAllQuotes ? quotes : fundableQuotes;
+  // (which lender is read: the reasons are below, where the card is drawn)
+  const most = fundableQuotes.find((x) => x.id === product) ?? fundableQuotes[0] ?? quotes.find((x) => x.id === product) ?? quotes[0];
+  const check = useClosingCheck(game, parcels, "refinance", most?.available ? [bbl, most.id, lev] : null);
   const cur = game.holdings[bbl]?.loan;
   // Breaking the stack costs both liens' penalties — `refinance` charges both.
   const existing = breakCost(game, holding);
@@ -160,17 +170,15 @@ export function RefiSection({ bbl }: { bbl: string }) {
   // The opening desk ("savings") is a default, not a choice — when it writes
   // $0 the desk opened on a lender who will not lend, with the one who would
   // a click away. A desk you can only pick if it writes is picked the same way.
-  const q = fundableQuotes.find((x) => x.id === product)
-    ?? fundableQuotes[0]
-    ?? quotes.find((x) => x.id === product)
-    ?? quotes[0];
+  // (the rate at this amount: the other lenders beat it by more on a smaller loan)
+  const q = { ...most, ratePct: check.ratePct ?? most.ratePct, allInPct: check.allInPct ?? most.allInPct };
   const picked = q.id;
   const proceeds = Math.round(q.maxProceeds * lev);
   const capPremium = q.floating ? capPremiumOn(proceeds) : 0;
-  const fee = Math.round(Math.max(proceeds, payoff) * 0.01) + Math.round(proceeds * q.points) + existing + capPremium;
+  const fee = Math.round(proceeds * 0.01) + Math.round(proceeds * q.points) + existing + capPremium;
   const toYou = proceeds - payoff - fee;
   // what the click must find when the new loan does not cover the old one
-  const canPay = Math.max(0, fundableNow(game, parcels));
+  const canPay = Math.max(0, fundableNow(game, parcels, { bbl }));
   const shortBy = proceeds >= 100_000 ? Math.max(0, -toYou - canPay) : 0;
   // real annuity, not "coupon times 1.28" — the old shortcut overstated a
   // 30-yr amort by a full point of proceeds at today's rates
@@ -206,7 +214,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
         </div>
       )}
       <div className="hint">
-        New appraisal {usd(value)}. Payoff {usd(payoff)}{mezzBal > 0 ? `, incl. ${usd(mezzBal)} mezzanine` : ""}{existing > 0 ? `, plus ${usd(existing)} prepayment penalty` : ""}.
+        New appraisal {usd(value)}. Payoff {usd(payoff)}{mezzBal > 0 ? `, incl. ${usd(mezzBal)} mezzanine` : ""}{existing > 0 ? `, plus ${usd(existing)} ${chargeWords(existing, fileDueOn(holding))}` : ""}.
       </div>
       </div>
       <div className="refi-pick">
@@ -224,9 +232,9 @@ export function RefiSection({ bbl }: { bbl: string }) {
             </tbody>
           </table>
           <div className="btn-row" style={{ marginTop: 6 }}>
-            <button className="btn" disabled={!!consentFor(game, holding, "debt")}
+            <button className="btn" disabled={!!mezzNo}
               onClick={() => placeMezz(bbl)}>Borrow {usd(mq.principal)}</button>
-            {consentFor(game, holding, "debt") && <span className="hint neg">{consentFor(game, holding, "debt")}</span>}
+            {mezzNo && <span className="hint neg">{mezzNo}</span>}
           </div>
         </div>
       )}
@@ -241,7 +249,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
               .map((x) => {
                 const px = Math.round(x.maxProceeds);
                 const cap = x.floating ? capPremiumOn(px) : 0;
-                const f = Math.round(Math.max(px, payoff) * 0.01) + Math.round(px * x.points) + existing + cap;
+                const f = Math.round(px * 0.01) + Math.round(px * x.points) + existing + cap;
                 return { x, px, net: px - payoff - f };
               })
               .sort((a, b) => b.net - a.net)
@@ -281,7 +289,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
                   <td className="num">{x.available ? pct(x.ratePct) : ""}</td>
                   <td className="num">{x.available && px > 0 ? pct(x.allInPct) : ""}</td>
                   {/* the advance sized today, not the term sheet's */}
-                  <td className="num">{px > 0 ? `${(x.advanceToday * 100).toFixed(0)}%` : ""}</td>
+                  <td className="num">{px > 0 ? `${((100 * px) / Math.max(1, lentOn(game, game.holdings[bbl], x, value))).toFixed(0)}%` : ""}</td>
                   <td className="num">{px > 0 ? usd(px) : ""}</td>
                   <td className="num" style={{ color: net > 0 ? undefined : "#a8402e" }}>
                     {px > 0 ? usd(net) : ""}
@@ -295,11 +303,11 @@ export function RefiSection({ bbl }: { bbl: string }) {
           why={<WhyButton id={loanWhy(game, q.lender)} lead={loanLead(game, q.lender, q.ratePct)} />} />
         <Row k="Underwritten NOI" v={q.noiUw !== 0 ? `${usd(Math.round(q.noiUw))}/yr` : "None"} bad={q.noiUw < 0} />
         {amortises && q.ioM > 0 && <Row k={`Debt service, ${yearsWord(q.ioM)} IO`} v={`${usd(Math.round(annualDsIo))}/yr`} />}
-        <Row k="DSCR at closing" v={`min ${q.minDSCR.toFixed(2)}x`} />
+        <Row k="DSCR at closing" v={`min ${minDscrToday(game, q, game.holdings[bbl]).toFixed(2)}x`} />
         <Row k="DSCR covenant" v={dscrTest(q, annualDs > 0 && q.noiUw > 0 ? q.noiUw / annualDs : null)} />
         <Row k="LTV covenant" v={q.ltvMaintenance === false ? "None" : `max ${Math.round(q.maxLTV * 100)}%, a breach sweeps cash`} />
         <Row k="Matures" v={monthLabel(game.month + q.termM)} />
-        <Row k="Fees" v={`${usd(fee)}: ${(q.points * 100).toFixed(1)} points, 1% closing${capPremium > 0 ? `, ${usd(capPremium)} rate cap` : ""}${existing > 0 ? `, ${usd(existing)} prepayment penalty` : ""}`} />
+        <Row k="Fees" v={`${usd(fee)}: ${(q.points * 100).toFixed(1)} points, 1% closing${capPremium > 0 ? `, ${usd(capPremium)} rate cap` : ""}${existing > 0 ? `, ${usd(existing)} ${chargeWords(existing, fileDueOn(holding))}` : ""}`} />
         <Row k="Prepayment" v={prepayWords(q)} bad={q.prepay === "yieldmaint"} />
         <Row k="Recourse" v={q.recourse ? "Full, firm owes any shortfall" : "None"} bad={q.recourse} />
         {q.kicker !== undefined && <Row k="Lender profit share" v={`${(q.kicker * 100).toFixed(0)}%`} bad />}
@@ -325,6 +333,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
         const noi = q.noiUw;
         const cfNow = noi - curDs;
         const cfAfter = noi - annualDs;
+        const lentV = Math.max(1, lentOn(game, game.holdings[bbl], q, value));
         const ltvNow = value > 0 ? curBal / value : 0;
         const dscrNow = curDs > 0 ? noi / curDs : null;
         const dscrAfter = annualDs > 0 ? noi / annualDs : null;
@@ -345,8 +354,8 @@ export function RefiSection({ bbl }: { bbl: string }) {
               <tbody>
                 {cell(mezzBal > 0 ? "Total debt" : "Loan", usd(curBal), usd(proceeds))}
                 {cell("LTV", `${(ltvNow * 100).toFixed(0)}%`,
-                  `${((proceeds / Math.max(1, value)) * 100).toFixed(0)}%`,
-                  q.ltvMaintenance !== false && proceeds / Math.max(1, value) > q.maxLTV)}
+                  `${((proceeds / lentV) * 100).toFixed(0)}%`,
+                  q.ltvMaintenance !== false && proceeds / lentV > q.maxLTV)}
                 {cell("DSCR", x2(dscrNow), x2(dscrAfter), dscrAfter !== null && dscrAfter < coverageKept(q, dscrAfter))}
                 {cell("Debt yield", curBal > 0 ? `${((noi / curBal) * 100).toFixed(1)}%` : "None",
                   dyAfter !== null ? `${(dyAfter * 100).toFixed(1)}%` : "None",
@@ -363,12 +372,13 @@ export function RefiSection({ bbl }: { bbl: string }) {
       <div className="btn-row">
         <button
           className="btn btn-buy"
-          disabled={proceeds < 100_000 || !q.available || shortBy > 0}
+          disabled={proceeds < 100_000 || !q.available || shortBy > 0 || !!check.err}
           onClick={() => refi(bbl, picked, lev)}
         >
           Refinance, {net$(toYou)}
         </button>
         {shortBy > 0 && <span className="hint neg">Need {usd(-toYou)}. Cash and credit {usd(canPay)}.</span>}
+        {shortBy <= 0 && proceeds >= 100_000 && check.err && <span className="hint neg">{check.err}</span>}
       </div>
       </div>
     </div>
@@ -407,7 +417,7 @@ export function RefiGlance({ bbl }: { bbl: string }) {
   const net = (x: (typeof live)[number]) => {
     const px = Math.round(x.maxProceeds);
     const cap = x.floating ? capPremiumOn(px) : 0;
-    const f = Math.round(Math.max(px, payoff) * 0.01) + Math.round(px * x.points) + cap + breakCost(game, holding);
+    const f = Math.round(px * 0.01) + Math.round(px * x.points) + cap + breakCost(game, holding);
     return px - payoff - f;
   };
   const clears = live.filter((x) => net(x) >= 0).sort((a, b) => a.allInPct - b.allInPct);

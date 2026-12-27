@@ -70,7 +70,7 @@ fn list_wind_down_package(s: &mut GameState, p: &P, m: &Option<std::sync::Arc<Ma
     s.nextPortfolioId = Some(JsNum(next));
     let name = s.rivals[i].name.clone();
     let n = crate::fmt::number_to_string(take.len() as f64);
-    let reason = if called { format!("{name}'s investors have called their money home, and it is selling {n} buildings as one package.") }
+    let reason = if called { format!("{} investors have called their money home, and it is selling {n} buildings as one package.", super::takeprivate::poss(&name)) }
         else { format!("{name} is winding the fund down and selling {n} buildings as one package.") };
     let mut pf: PortfolioListing = serde_json::from_value(serde_json::json!({
         "id": format!("pf{}", crate::fmt::number_to_string(next)), "bbls": take, "ask": 0, "gross": 0, "listedM": 0, "expiresM": 0, "cuts": 0,
@@ -111,7 +111,11 @@ pub(super) fn wind_down_on(s: &mut GameState, p: &P, i: usize, m: Option<std::sy
         let end_m = min(ex.map_or(f64::INFINITY, |e| e.0), deed_end.unwrap_or(f64::INFINITY));
         if !(month >= end_m) || s.holdings.get(&bbl).is_some() { continue; }
         if s.portfolios.as_deref().unwrap_or(&[]).iter().any(|pf| pf.bbls.contains(&bbl)) { wound.push(bbl); continue; }
+        // (a lot it has signed away to a builder is sold already: on the market again only if the builder walks)
+        if super::firmreview::under_contract(s, &bbl).is_some() { wound.push(bbl); continue; }
         if s.developments.get(&bbl).is_some() || s.cityJobs.as_deref().unwrap_or(&[]).iter().any(|j| j.bbl == bbl) { continue; }
+        // a builder has signed for it: it is sold already, and off the market until that closes or falls through
+        if super::firmreview::under_contract(s, &bbl).is_some() && !s.listings.iter().any(|l| l.bbl == bbl) { wound.push(bbl); continue; }
         let town = town.get_or_insert_with(|| Town::with_market(s, p, m.clone()));
         let Some(rec) = town.rec(s, &bbl) else { continue };
         let li = s.listings.iter().find(|l| l.bbl == bbl);
@@ -119,7 +123,7 @@ pub(super) fn wind_down_on(s: &mut GameState, p: &P, i: usize, m: Option<std::sy
         let has_li = li.is_some();
         if !wound.contains(&bbl) { wound.push(bbl.clone()); }
         let r = &s.rivals[i];
-        let grade = mark::asset_grade(r, &rec);
+        let grade = mark::asset_grade(s, r, &rec);
         let hard_m = min(ex.map_or(f64::INFINITY, |e| e.1), deed_end.map_or(f64::INFINITY, |d| d + T::FUND_EXTENSION_M));
         let v = town.read(s, |lp, _, _| appraise::conveyed_value(s, lp, &rec, false, Some(grade)));
         if has_li { listed.push(Due { bbl, rec, hard_m, v, grade, keep: None, cost: 0.0, li: true }); continue; }

@@ -35,6 +35,15 @@ pub(super) fn firm_entry_pitch(s: &GameState) -> EntryPitch {
     EntryPitch { leverage, product, thin, pitch, traded, firms, slots, distress }
 }
 
+/// The month a raise on the road is shelved if no building sells or starts before then: a year after the last one did
+/// (`firm_entry_pitch` counts a year's trades, and with none a fund would have nothing to buy). Dear loans alone never
+/// shelve one: they leave it the investors who buy in distress.
+pub(crate) fn shelved_m(s: &GameState) -> f64 {
+    let sold = s.lastTradeM.iter().flat_map(|t| t.0.iter()).map(|(_, m)| m.0);
+    let started = s.cityJobs.iter().flatten().map(|j| j.startM.0);
+    sold.chain(started).fold(f64::NEG_INFINITY, max) + 12.0
+}
+
 /// syndicate.ts ffAvailable: what the friends-and-family network has not committed to live deals or a live fund.
 pub fn ff_available(s: &GameState) -> f64 {
     let cap = s.ffNetwork.as_ref().map_or_else(|| max(0.0, round(s.nwHistory.first().map_or(0.0, |v| v.0))), |n| n.cap.0);
@@ -51,9 +60,11 @@ pub fn ff_available(s: &GameState) -> f64 {
 pub fn player_band(s: &GameState) -> &'static str { s.reputation.as_ref().map_or("Unknown", |r| r.band.as_str()) }
 
 /// fund.ts FUND_GP_COINVEST, FUND_LIFE_M; rivals.ts RAISE_M.
-const FUND_GP_COINVEST: f64 = 0.03;
-const FUND_LIFE_M: f64 = 120.0;
-const RAISE_M: f64 = 14.0;
+pub(crate) const FUND_GP_COINVEST: f64 = 0.03;
+pub(crate) const FUND_LIFE_M: f64 = 120.0;
+/// The part of the investors' money called the day the fund closes.
+pub(crate) const FIRST_CALL: f64 = 0.25;
+pub(crate) const RAISE_M: f64 = 14.0;
 
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
     s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None });
@@ -70,10 +81,12 @@ pub(crate) fn player_sources(s: &mut GameState) -> Vec<(&'static str, f64)> {
     let reach = scale_mult(s);
     super::investors::open_sources(s, band, ff, reach)
 }
+/// A fund's target goes by this step, here and at the desk (actions/fund.rs).
+pub(crate) fn fund_step() -> f64 { 100_000.0 }
 /// fund.ts fundSizeNow(...).size: what the open sources would commit today, the co-invest on top, to $100K.
 pub(crate) fn fund_size_now(s: &mut GameState) -> f64 {
     let open = player_sources(s).iter().fold(0.0, |a, x| a + x.1);
-    (open / (1.0 - FUND_GP_COINVEST) / 100_000.0).floor() * 100_000.0
+    (open / (1.0 - FUND_GP_COINVEST) / fund_step()).floor() * fund_step()
 }
 
 /// fund.ts tickFundRaise: a raise on the road is shelved with the window, or closes RAISE_M months on.
@@ -82,7 +95,7 @@ pub fn tick_fund_raise(s: &mut GameState) {
     let street = firm_entry_pitch(s);
     if !(street.product > 0.0 && street.pitch > 0.0) {
         s.fundRaise = None;
-        news(s, NewsItemKind::Warn, "You have shelved your fund raise: investors are not backing property funds right now.".into());
+        news(s, NewsItemKind::Warn, "Your fund raise is shelved. No building has sold or started here in a year, so investors see nothing to buy. The legal fee is not refunded.".into());
         return;
     }
     if s.month.0 - r.m.0 < RAISE_M { return; }
@@ -107,7 +120,7 @@ fn close_fund_raise(s: &mut GameState) {
         return;
     }
     let lp_commit = size - gp_commit;
-    let lp_called0 = round(lp_commit * (1.0 - 0.75));
+    let lp_called0 = round(lp_commit * FIRST_CALL);
     let gp_called0 = gp_commit;
     s.cash = JsNum(s.cash.0 - gp_called0);
     super::fund::log_books(s, "lpCalled", lp_called0);
@@ -115,11 +128,11 @@ fn close_fund_raise(s: &mut GameState) {
     let was_settled = s.fund.as_ref().and_then(|f| f.val()).is_some_and(|f| f.settled == Some(true));
     let m = s.month.0;
     let f: PlayerFund = serde_json::from_value(serde_json::json!({
-        "mgmtFee": super::tables::FUND_MGMT_FEE, "raisedM": m, "size": size, "uncalled": lp_commit - lp_called0, "cash": fund_cash,
+        "terms": 1, "mgmtFee": super::tables::FUND_MGMT_FEE, "raisedM": m, "size": size, "uncalled": lp_commit - lp_called0, "cash": fund_cash,
         "flows": { "call": fund_cash }, "deedTagged": 0, "deedSettled": 0, "deedInvested": 0, "called": lp_called0 + gp_called0,
         "gpCapReturned": 0, "gpPrefAccrued": 0, "lpDistributed": 0,
         "distributed": 0, "promotePaid": 0, "prefAccrued": 0, "investEndM": m + super::tables::FUND_INVEST_M, "lifeEndM": m + FUND_LIFE_M,
-        "pref": super::tables::FUND_PREF, "promote": super::tables::FUND_PROMOTE, "gpCommit": gp_commit,
+        "pref": super::tables::FUND_PREF, "promote": super::tables::FUND_PROMOTE, "gpCommit": gp_commit, "moves": [{ "m": m, "amt": fund_cash, "you": gp_called0 }],
     })).unwrap();
     s.fund = Some(crate::state::Nullable::Val(f));
     s.fundsRaised = Some(JsNum(s.fundsRaised.map_or(if was_settled { 1.0 } else { 0.0 }, |v| v.0) + 1.0));
@@ -143,11 +156,12 @@ fn close_fund_raise(s: &mut GameState) {
         }
         if let Some(crate::state::Nullable::Val(f)) = s.fund.as_mut() { f.ffCommit = Some(JsNum(ff)); }
     }
-    s.fundSplit = Some(JsNum(1.0));
+    s.fundSplit = None;
+    s.fundPicks = None;
     s.fundPay = None;
     let short = if size < target { format!(", short of its {} target", money(target)) } else { String::new() };
-    let text = format!("You have closed a ${}M fund in {}{short}. It has ${}M in cash now and can call ${}M more from its investors. You earn {}% of the profit (the promote) after they get {}% a year (the pref).",
-        to_fixed(size / 1e6, 0), super::econ::month_label(m), to_fixed(fund_cash / 1e6, 1), to_fixed((lp_commit - lp_called0) / 1e6, 1),
+    let text = format!("You have closed a {} fund in {}{short}. It has {} in cash now and can call {} more from its investors. You earn {}% of the profit (the promote) after they get {}% a year (the pref).",
+        money(size), super::econ::month_label(m), money(fund_cash), money(lp_commit - lp_called0),
         to_fixed(super::tables::FUND_PROMOTE * 100.0, 0), to_fixed(super::tables::FUND_PREF * 100.0, 0));
     news(s, NewsItemKind::Event, text);
 }

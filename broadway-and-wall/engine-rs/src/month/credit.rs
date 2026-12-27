@@ -24,7 +24,7 @@ use super::{fund, land, mark, pricing};
 
 pub const LOC_LTV: f64 = 0.60;
 pub const LOC_SPREAD: f64 = 4.0;
-const COVENANT_TRAIL_M: usize = 12;
+use super::holdingsmonth::COVENANT_TRAIL_M;
 
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 fn built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 }
@@ -161,7 +161,7 @@ pub fn owned_value_parts(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelReco
             return only(leased_fee_value(gl, &lp, &appraise::bare_lot(rec), &st.econ, month, imp));
         }
         if let Some(dev) = st.developments.get(&h.bbl) {
-            if dirt(rec) && h.costBasis.0 > 0.0 { return only(dev.landMark.unwrap_or(h.costBasis).0); }
+            if dirt(rec) && cost_paid(h) > 0.0 { return only(dev.landMark.map_or(cost_paid(h), |v| v.0)); }
         }
         let parts = appraise::holding_value_parts(&lp, rec, &st.econ, &HoldView::of(h), Some(month));
         let v0 = parts.value;
@@ -190,19 +190,22 @@ pub fn live_holding_value(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRec
     let v = owned_value(s, dv, rec, h);
     v * if h.groundLeased == Some(true) { 1.0 } else { mark::market_adj(s, rec) }
 }
+/// What was paid for a deed: its cost for tax, and the gain a 1031 exchange took off that cost. The tax law carries the
+/// old building's basis over (26 USC 1031(d)); the price paid, and what a lender or an appraiser reads, does not change.
+pub fn cost_paid(h: &Holding) -> f64 { h.costBasis.0 + h.swapGain.map_or(0.0, |v| v.0) }
 /// A deed not yet appraised is carried at what it cost. Before a change of ownership cuts or raises the cost basis,
 /// this keeps the whole building's mark where it stood: a partner coming in or out does not reprice the building.
 /// The next January's appraisal takes over (apprmonth.rs annual_appraisals).
 pub fn hold_mark(month: f64, h: &mut Holding) {
-    if h.yrApprY.is_some() || !(h.costBasis.0 > 0.0) { return; }
+    if h.yrApprY.is_some() || !(cost_paid(h) > 0.0) { return; }
     h.yrApprY = Some(JsNum((month / 12.0).floor()));
-    h.yrApprV = Some(h.costBasis);
+    h.yrApprV = Some(JsNum(cost_paid(h)));
 }
 /// value.ts ownedHoldingValueFromRec: the year's appraisal, what it cost until its first January, else the live mark
 pub fn owned_holding_value_from_rec(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {
     let y = (s.month.0 / 12.0).floor();
     if h.yrApprY.is_some_and(|v| v.0 == y) { if let Some(v) = h.yrApprV { return v.0; } }
-    if h.yrApprY.is_none() && h.costBasis.0 > 0.0 { return h.costBasis.0; }
+    if h.yrApprY.is_none() && cost_paid(h) > 0.0 { return cost_paid(h); }
     live_holding_value(s, dv, rec, h)
 }
 /// value.ts ownedHoldingValue
@@ -220,25 +223,28 @@ pub fn line_base(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
     let hs: Vec<Holding> = s.holdings.0.iter().map(|(_, h)| h.clone()).collect();
     for h in &hs {
         if fund_purse(s, Some(h)) { continue; }
-        for t in &h.tenants { deposits += t.deposit.map_or(0.0, |v| v.0); }
-        let v = owned_holding_value(s, dv, p, snap, h);
+        // (your part of a building the fund owns with you: its part is its investors', and no security for your line)
+        let mine = 1.0 - fund::co_share_on(s, h);
+        for t in &h.tenants { deposits += mine * t.deposit.map_or(0.0, |v| v.0); }
+        let v = mine * owned_holding_value(s, dv, p, snap, h);
         let fresh = h.boughtM.0 > review_m || h.deliveredM.map_or(-1.0, |v| v.0) > review_m;
-        let r = s.loc.reviewVals.as_ref().and_then(|m| m.get(&h.bbl)).map(|v| v.0);
+        let r = s.loc.reviewVals.as_ref().and_then(|m| m.get(&h.bbl)).map(|v| mine * v.0);
         gav += match r { Some(r) if !fresh => r, _ => v };
         let loan = h.loan.val();
         let mezz = h.mezz.as_ref().and_then(|m| m.val());
-        let owed = loan.map_or(0.0, |l| l.balance.0) + mezz.map_or(0.0, |l| l.balance.0);
+        let owed = mine * (loan.map_or(0.0, |l| l.balance.0) + mezz.map_or(0.0, |l| l.balance.0));
         debt += owed;
         let rec = lots::resolve_rec(p, s, snap, &h.bbl);
         if rec.as_ref().is_some_and(dirt) && h.groundLeased != Some(true) { land += v; continue; }
         let ds = loan.map_or(0.0, |l| l.monthlyPmt.0) * 12.0 + mezz.map_or(0.0, |l| l.monthlyPmt.0) * 12.0;
-        free += match &rec { Some(rec) => covenant_noi_yr(s, rec, h), None => 0.0 } - ds;
+        free += mine * (match &rec { Some(rec) => covenant_noi_yr(s, rec, h), None => 0.0 } - ds);
         if !s.facility.as_ref().is_some_and(|f| f.bbls.iter().any(|b| *b == h.bbl)) { equity += max(0.0, v - owed); }
     }
     for (_, d) in s.developments.0.iter() {
         if fund_purse(s, s.holdings.get(&d.bbl)) { continue; }
-        gav += max(0.0, d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0);
-        debt += d.loanBalance.0;
+        let mine = 1.0 - s.holdings.get(&d.bbl).map_or(0.0, |h| fund::co_share_on(s, h));
+        gav += mine * max(0.0, d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0);
+        debt += mine * d.loanBalance.0;
     }
     debt += s.facility.as_ref().map_or(0.0, |f| f.balance.0);
     gav += max(0.0, s.cash.0 - s.loc.balance.0 - deposits);
@@ -320,10 +326,51 @@ pub fn spendable(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
 pub fn fundable_now(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, allow_loc: bool) -> f64 {
     spendable(s, dv, p, snap, allow_loc).2
 }
+/// The live fund's share of what a deed costs, and what the fund can put in: its cash and its investors' promises.
+/// None on a deed the fund has no part of. Those costs are the owner's: his cash, then his line.
+pub fn fund_side(s: &GameState, bbl: &str) -> Option<(f64, f64)> {
+    let h = s.holdings.get(bbl)?;
+    let share = if fund_purse(s, Some(h)) { 1.0 } else { fund::co_share_on(s, h) };
+    if !(share > 0.0) { return None; }
+    let f = s.fund.as_ref()?.val()?;
+    Some((share, max(0.0, f.cash.0.floor()) + max(0.0, f.uncalled.0.floor())))
+}
+/// WHAT CAN BE PAID ON A DEED, from the pot that pays for it: `fundable_now` on the owner's own, the fund's money first
+/// on the fund's. Past what the fund has, the owner lends it the rest (`vehicle_reimburse`, up to `FUND_BORROW_CAP`).
+pub fn fundable_on(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, allow_loc: bool, bbl: &str) -> f64 {
+    let own = fundable_now(s, dv, p, snap, allow_loc);
+    let Some((share, purse)) = fund_side(s, bbl) else { return own };
+    if share < 1.0 && own / (1.0 - share) * share <= purse { (own / (1.0 - share)).floor() }
+    else if fund::lends(s) { own + purse } else { (purse / share).floor() }
+}
+/// `fund_cash_need` for a cost of one deed. The fund's part leaves the owner's account for the moment between here and
+/// the deed's own line in the books, which every caller writes next and which brings it back out of the fund.
+#[allow(clippy::too_many_arguments)]
+pub fn pay_on(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, amount: f64, allow_loc: bool, bbl: &str) -> f64 {
+    let Some((share, purse)) = fund_side(s, bbl) else { return fund_cash_need(s, dv, p, snap, amount, allow_loc) };
+    let mut need = max(0.0, amount.ceil());
+    if !fund::lends(s) { need = min(need, (purse / share).floor()); }
+    if !(need > 0.0) { return 0.0; }
+    let part = min(purse, round(need * share));
+    let own = fund_cash_need(s, dv, p, snap, need - part, allow_loc);
+    s.cash = JsNum(s.cash.0 - part);
+    loc_memo_clear();
+    part + own
+}
+/// The pot in words, for a refusal: "$1.2M in cash, $300K on the line of credit", or the fund's.
+pub fn pot_words(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> String {
+    let m = super::demand::money;
+    let (cash, line, _) = spendable(s, dv, p, snap, true);
+    match fund_side(s, bbl) {
+        None => format!("{} cash, {} available credit", m(cash), m(line)),
+        Some((share, purse)) if share >= 1.0 => format!("the fund has {}, and you have {}", m(purse), m(cash + line)),
+        Some((share, purse)) => format!("the fund pays {}% and has {}, you pay the rest and have {}", crate::fmt::number_to_string(round(share * 100.0)), m(purse), m(cash + line)),
+    }
+}
 /// credit.ts fundAndBook: spend it (cash, then the line) and book it, to the deed when one is named
 #[allow(clippy::too_many_arguments)]
 pub fn fund_and_book(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, amount: f64, cat: &str, allow_loc: bool, bbl: Option<&str>) -> f64 {
-    let paid = fund_cash_need(s, dv, p, snap, amount, allow_loc);
+    let paid = match bbl { Some(b) => pay_on(s, dv, p, snap, amount, allow_loc, b), None => fund_cash_need(s, dv, p, snap, amount, allow_loc) };
     if paid > 0.0 {
         match bbl.filter(|b| !b.is_empty()) { Some(b) => fund::log_books_deed(s, cat, paid, b, false), None => fund::log_books(s, cat, paid) }
     }
@@ -355,6 +402,19 @@ pub fn cover_cash_shortfall(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Par
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text, bbl: None, why: None, lease: None });
     }
     d
+}
+
+/// WHAT A MOVE COST THAT CASH DID NOT COVER, ON THE LINE: for a move just made, on an account that held `was` before it.
+/// Err, in words, where the line does not reach either: the caller puts the state back.
+pub fn settle_short(s: &mut GameState, p: &JsMap<ParcelRecord>, was: f64) -> Result<(), String> {
+    if !(s.cash.0 < 0.0) || s.cash.0 >= was { return Ok(()); }
+    loc_memo_clear();
+    let mut snap = TownSnap::new(s, p);
+    let mut dv = DeskViews::new(p);
+    cover_cash_shortfall(s, &mut dv, p, &mut snap);
+    loc_memo_clear();
+    if s.cash.0 < 0.0 { return Err(format!("This would leave you {} short, after all your cash and available credit.", super::demand::money(-s.cash.0))); }
+    Ok(())
 }
 
 /// sponsor.ts sponsorStanding(...).label

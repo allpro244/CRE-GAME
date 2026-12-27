@@ -23,12 +23,12 @@ impl AcqLoan {
         let appraised = super::planning::market_appraisal(s, p, rec, &rec.bbl, Some(grade));
         let uw = if appraised > 0.0 { min(price, appraised) } else { price };
         let noi = room::in_place_noi(s, rec, &rec.bbl, uw);
-        let stab = dealview::stab_view_for(rec, &s.econ, grade, uw, None);
+        let stab = dealview::stab_view_for(rec, &s.econ, grade, uw, None, super::appraise::ground_on(s, rec));
         AcqLoan { uw, noi, stab, klass: rec.class, grade }
     }
     pub fn of(&self, s: &GameState, r: &Rival) -> f64 {
         let ask = rivaldebt::Ask { klass: Some(self.klass.as_str()), stab: self.stab, condition: Some(self.grade), standing: true, ..Default::default() };
-        room::purchase_loan(rivaldebt::most_lent(s, &r.id, self.uw, self.noi, min(1.0, room::deal_ltv_cap(s, r)), ask, None).0)
+        room::purchase_loan(rivaldebt::most_lent(s, &r.id, self.uw, self.noi, min(1.0, room::borrows(s, r).on_new(self.uw)), ask, None).0)
     }
 }
 
@@ -65,10 +65,15 @@ pub(super) fn closing_finance_on(s: &GameState, lp: &super::value::LandPx, recs:
 /// rivals.ts closingFee: the acquisition loan's cost at the table (rivalDebt.ts originationCost).
 pub fn closing_fee(s: &mut GameState, i: usize, rec: &ParcelRecord, price: f64, debt: f64) -> f64 {
     if !(debt > 0.0) { return 0.0; }
-    let cond = holding::initial_condition(rec);
     let noi = room::in_place_noi(s, rec, &rec.bbl, price);
-    let stab = dealview::stab_view_for(rec, &s.econ, cond, price, None);
-    let klass = rec.class.as_str();
+    let stab = dealview::stab_view_for(rec, &s.econ, holding::initial_condition(rec), price, None, super::appraise::ground_on(s, rec));
+    closing_fee_on(s, i, rec, price, debt, noi, stab)
+}
+/// closing_fee on the income its lender has read already. A building of yours is read before it leaves your books: read again after, its
+/// leases gone, the loan was the same and its fee four times as much.
+pub(super) fn closing_fee_on(s: &mut GameState, i: usize, rec: &ParcelRecord, price: f64, debt: f64, noi: f64, stab: Option<f64>) -> f64 {
+    if !(debt > 0.0) { return 0.0; }
+    let (cond, klass) = (holding::initial_condition(rec), rec.class.as_str());
     rivaldebt::origination_cost(s, i, &rec.bbl, debt, price, noi, rivaldebt::Ask { klass: Some(klass), stab, condition: Some(cond), ..Default::default() })
 }
 
@@ -76,9 +81,14 @@ pub fn closing_fee(s: &mut GameState, i: usize, rec: &ParcelRecord, price: f64, 
 pub fn has_plan_at(s: &GameState, town: &Town, r: &Rival, rec: &ParcelRecord, price: f64) -> bool {
     let land = is_land(rec);
     let li = s.listings.iter().find(|l| l.bbl == rec.bbl);
+    // (a building you sell is in the condition it is in, which is what its bid was made on: sales.rs with_buyer_view)
+    let (cond, cond_idx) = match s.holdings.get(&rec.bbl).filter(|h| h.sale.is_some()) {
+        Some(h) => (Some(h.condition.as_str()), h.condIdx.map(|v| v.0)),
+        None => (li.and_then(|l| l.cond).map(|c| c.as_str()), li.and_then(|l| l.condIdx).map(|v| v.0)),
+    };
     town.read(s, |lp, recs, lot_for| {
         let view = if land { None } else {
-            dealview::deal_view(s, lp, rec, &rec.bbl, max(1.0, price), li.and_then(|l| l.cond).map(|c| c.as_str()), li.and_then(|l| l.condIdx).map(|v| v.0), false, false, false, false)
+            dealview::deal_view(s, lp, rec, &rec.bbl, max(1.0, price), cond, cond_idx, false, false, false, false)
         };
         if !land && view.is_none() { return false; }
         let lot = lot_for(rec);
@@ -87,23 +97,59 @@ pub fn has_plan_at(s: &GameState, town: &Town, r: &Rival, rec: &ParcelRecord, pr
     })
 }
 
-/// rivals.ts rivalCanClose: alive and not in trouble, not the seller, a place in its team, the cheque in its
-/// account or on its line, and (unless `bound` by a signed contract) a plan worth the price.
+/// Why a firm cannot close, the first thing that stops it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Block { Closed, WindingDown, Arrears, Owner, Full, Money, Price }
+impl Block {
+    /// The reason in the player's words, after "withdrew: ".
+    pub fn words(self) -> &'static str {
+        match self {
+            Block::Closed => "it has gone out of business",
+            Block::WindingDown => "it is winding down",
+            Block::Arrears => "it is behind on its own debts",
+            Block::Owner => "it already owns the building",
+            Block::Full => "it has as many deals as its staff can handle",
+            Block::Money => "it cannot raise the money",
+            Block::Price => "it no longer thinks the building is worth its bid",
+        }
+    }
+}
+/// rivals.ts rivalCanClose: nothing stops it (`close_block`).
 pub fn rival_can_close(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, rec: &ParcelRecord, price: f64, bound: bool) -> bool {
+    close_block(s, p, i, rec, price, bound).is_none()
+}
+/// What stops a firm closing at `price`: it must be alive and not in trouble, not the seller, a place in its team, the cheque in its
+/// account or on its line, and (unless `bound` by a signed contract) a plan worth the price.
+pub fn close_block(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, rec: &ParcelRecord, price: f64, bound: bool) -> Option<Block> {
     {
         let r = &s.rivals[i];
-        if r.failedM.is_some() || r.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { return false; }
+        if r.failedM.is_some() { return Some(Block::Closed); }
+        if r.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { return Some(Block::Arrears); }
     }
-    if owner_of(s, &rec.bbl) == Some(i) { return false; }
-    if room::deal_room(s, &s.rivals[i], Some(&rec.bbl), None) <= 0.0 { return false; }
+    if owner_of(s, &rec.bbl) == Some(i) { return Some(Block::Owner); }
+    if room::deal_room(s, &s.rivals[i], Some(&rec.bbl), None) <= 0.0 { return Some(if s.rivals[i].runOffM.is_some() { Block::WindingDown } else { Block::Full }); }
     let held = { let town = Town::new(s, p); town.read(s, |_, recs, _| room::contracted_equity(s, recs, &s.rivals[i], Some(&rec.bbl))) };
     let debt = AcqLoan::new(s, p, rec, price).of(s, &s.rivals[i]);
     let fee = if held > 0.0 { closing_fee(s, i, rec, price, debt) } else { 0.0 };
     let town = Town::new(s, p);
     let r = &s.rivals[i];
     let fin = closing_finance(s, &town, r, price, debt, held, fee);
-    if r.cash.0 - held + fin.call + fin.draw < fin.need { return false; }
-    bound || has_plan_at(s, &town, r, rec, price)
+    if r.cash.0 - held + fin.call + fin.draw < fin.need { return Some(Block::Money); }
+    if bound || has_plan_at(s, &town, r, rec, price) { None } else { Some(Block::Price) }
+}
+
+/// close_block for a building of yours, with the lender's fee in the cheque as the sale itself has it (buying.rs rival_buys).
+/// close_block leaves the fee out where the firm holds nothing for another closing, which spares a town of firms the asking,
+/// so a buyer with just enough was let through here and then could not close.
+pub fn sale_block(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, rec: &ParcelRecord, price: f64, bound: bool) -> Option<Block> {
+    if let Some(b) = close_block(s, p, i, rec, price, bound) { return Some(b); }
+    let loan = AcqLoan::new(s, p, rec, price);
+    let debt = loan.of(s, &s.rivals[i]);
+    let fee = closing_fee_on(s, i, rec, price, debt, loan.noi, loan.stab);
+    let town = Town::new(s, p);
+    let held = town.read(s, |_, recs, _| room::contracted_equity(s, recs, &s.rivals[i], Some(&rec.bbl)));
+    let fin = closing_finance(s, &town, &s.rivals[i], price, debt, held, fee);
+    (s.rivals[i].cash.0 - held + fin.call + fin.draw < fin.need).then_some(Block::Money)
 }
 
 /// rivals.ts rivalsWhoCanClose: every living firm that could close on the deed at the price.

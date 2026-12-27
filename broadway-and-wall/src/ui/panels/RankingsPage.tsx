@@ -63,7 +63,7 @@ export function RankingsPage() {
   return (
     <div>
       <div className="tb-note" style={{ margin: "0 0 8px" }}>
-        {table.year}. Pay and rent in 2000 dollars. {town} includes the mainland.{past ? ` * Projected: records end in ${table.recordEnds}.` : ""}
+        {table.year}. Pay and rent in real US dollars of 2000, not this game's prices. {town} includes the mainland.{past ? ` * Projected: records end in ${table.recordEnds}.` : ""}
       </div>
       <div className="tb-scroll"><table className="tb">
         <thead>

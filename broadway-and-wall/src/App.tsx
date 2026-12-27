@@ -4,6 +4,7 @@ import RightPanel from "@/ui/RightPanel";
 import StartMenu from "@/ui/StartMenu";
 import MapRail from "@/ui/MapRail";
 import MapControls from "@/ui/MapControls";
+import { FundClosedCard } from "@/ui/panels/FundDesk";
 import YearReview, { MilestoneFlash, ExitCard, GoalCard } from "@/ui/YearReview";
 import Shortcuts from "@/ui/Shortcuts";
 import AutoPlay from "@/ui/AutoPlay";
@@ -55,7 +56,8 @@ export default function App() {
     const over = !!s.game?.gameOver;
     return s.yearReviewY !== null && s.yearReviewOpen && !over ? "year"
       : s.goalCard && s.game?.goal ? "goal"
-      : s.exitCard && !over ? "exit"
+      : s.exitCards.length && !over ? "exit"
+      : s.fundCard && !over ? "fund"
       : s.deliveryCeremony ? "delivery"
       : null;
   });
@@ -64,7 +66,7 @@ export default function App() {
   const momentsWaiting = useStore((s) => {
     const over = !!s.game?.gameOver;
     const n = [s.yearReviewY !== null && s.yearReviewOpen && !over, !!(s.goalCard && s.game?.goal),
-      !!(s.exitCard && !over), !!s.deliveryCeremony].filter(Boolean).length;
+      !!(s.fundCard && !over), !!s.deliveryCeremony].filter(Boolean).length + (over ? 0 : s.exitCards.length) + s.deliveriesWaiting.length;
     return Math.max(0, n - 1);
   });
   useEffect(() => {
@@ -99,6 +101,7 @@ export default function App() {
       {playing && !photoFrame && card === "year" && <ReadsBoundary><YearReview /></ReadsBoundary>}
       {playing && !photoFrame && <MilestoneFlash />}
       {playing && !photoFrame && card === "exit" && <ReadsBoundary><ExitCard /></ReadsBoundary>}
+      {playing && !photoFrame && card === "fund" && <ReadsBoundary><FundClosedCard /></ReadsBoundary>}
       {playing && !photoFrame && card === "goal" && <ReadsBoundary><GoalCard /></ReadsBoundary>}
       {playing && <Shortcuts />}
       {playing && <AutoPlay />}
@@ -149,7 +152,7 @@ function PhotoFrameHint({ orbit }: { orbit: number }) {
  * the same tick. The store still sets a single `toast`; this keeps the last
  * three on screen, newest at the bottom, each for as long as it takes to read.
  */
-type ToastItem = { text: string; kind: "ok" | "err" | "critical"; at: number; attnKey?: string; yearReview?: boolean; id: number };
+type ToastItem = { text: string; kind: "ok" | "err" | "critical"; at: number; attnKey?: string; yearReview?: boolean; alone?: boolean; id: number };
 let toastSeq = 0;
 function Toast() {
   const toast = useStore((s) => s.toast);
@@ -160,7 +163,7 @@ function Toast() {
     // A line about the same thing replaces the older one: a balloon toasted
     // in June ("7 months") and again in July ("6 months") used to sit stacked,
     // the same sentence twice with one number changed.
-    setItems((xs) => [...xs.filter((x) => x.text !== toast.text && !(toast.attnKey && x.attnKey === toast.attnKey)), { ...toast, id }].slice(-3));
+    setItems((xs) => [...xs.filter((x) => !toast.alone && x.text !== toast.text && !(toast.attnKey && x.attnKey === toast.attnKey)), { ...toast, id }].slice(-3));
     // ~3s for a short line, longer for a long one; errors linger, and a stop
     // for something being taken from you lingers longest.
     const ms = Math.min(9000, 2600 + toast.text.length * 35)

@@ -1,19 +1,25 @@
+import { fundPart } from "@/ui/kit/Owner";
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore, type Page } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { currentCity } from "@/state/city";
 import { locAvailable, locLimit, locRate } from "@/iface/gen/credit";
 import { availability } from "@/iface/gen/space";
-import { derive, nwOf, standingOf } from "@/ui/derive";
+import { nwOf, standingOf } from "@/ui/derive";
 import type { Standing } from "@/shared/types/engine/standing";
 import { openViewOn } from "@/ui/panels/shared";
-import { firmBookStress, firmOverheadMonthly, portfolioMonthlyCF } from "@/iface/gen/sim";
+import { firmBookStress, firmOverheadMonthly } from "@/iface/gen/sim";
+import { firmCfMonthly, freeRentNow } from "@/ui/kit/derive";
 import { portfolioOccupancy } from "@/iface/gen/leasing";
 import { usd, pct } from "./format";
 import { nextDue } from "./nextDue";
+import { freeName } from "./LeaveGame";
+import { isIronman } from "@/shared/setup";
+import OpenItems from "./docket/OpenItems";
 import { DESKS, tabCounts, tabLabel, deskOf, deskCount, deskLanding } from "./desks";
 import DeltaChip from "@/ui/vitals/DeltaChip";
-import Waterfall, { usablePrev } from "@/ui/vitals/Waterfall";
+import { usablePrev } from "@/ui/vitals/Waterfall";
+import { NetWorthCard } from "@/ui/why/NetWorthWhy";
 import ClockProgress, { useClockRunning } from "@/ui/ClockProgress";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
@@ -118,12 +124,22 @@ function fitVitals(box: HTMLElement | null): void {
   // Last resort, below ~1050px: Book. It is a warning the Cash and Next due
   // tiles are already giving in their own numbers.
   if (row.scrollWidth > box.clientWidth) tiles.filter((t) => t.dataset.drop === "4").forEach((t) => t.classList.add("tstat-shed"));
+  fitted.set(row, row.innerHTML);
+}
+/** The bar as it was last fitted. Measuring lays the whole page out, 30 to 80 ms beside a long table, and the bar draws
+ *  several times a month with nothing new on it: it is measured again only when what it shows has changed. */
+const fitted = new WeakMap<Element, string>();
+function fitChanged(box: HTMLElement | null): void {
+  const row = box?.querySelector(".topbar-vital");
+  if (row && fitted.get(row) !== row.innerHTML) fitVitals(box);
 }
 /** Outside TopBar for the same reason as publishSize. */
 function refitVitals(box: HTMLElement | null): (() => void) | undefined {
   if (!box) return;
   const ro = new ResizeObserver(() => fitVitals(box));
   ro.observe(box);
+  // (a typeface that arrives late, or larger text in the settings, widens the readouts with not a word of them changed)
+  for (const tile of box.querySelectorAll(".topbar-vital > *")) ro.observe(tile);
   return () => ro.disconnect();
 }
 
@@ -173,6 +189,7 @@ export default function TopBar() {
   const advancing = useStore((s) => s.advancing);
   const page = useStore((s) => s.page);
   const fileFrom = useStore((s) => s.fileFrom);
+  const yours = useStore((s) => !!(s.selectedBBL && s.game?.holdings[s.selectedBBL]));
   const clockOut = useClockRunning();
   const setPage = useStore((s) => s.setPage);
   // Portfolio walks (net worth, CF, line) only when `game` changes — not on
@@ -184,7 +201,7 @@ export default function TopBar() {
         nw: 0, cf: 0, occ: null as number | null, vacDpp: null as number | null,
         line: 0, counts: {} as ReturnType<typeof tabCounts>,
         dNw: null as number | null, nwSpark: [] as number[],
-        dCf: null as number | null, dCfSince: null as number | null,
+        dCf: null as number | null, dCfSince: null as number | null, free: null as ReturnType<typeof freeRentNow> | null,
         dRateBp: null as number | null,
         standing: null as Standing | null,
         dRank: 0,
@@ -199,8 +216,8 @@ export default function TopBar() {
     // account every month without ever appearing here, so an $81K readout sat
     // over a firm clearing ~$30K. Same function the tick charges.
     // Once per state: next month's ΔCF reads this month's back from the cache.
-    const firmCf = (g: typeof deferredGame) =>
-      derive(g, "topbar.firmCf", () => portfolioMonthlyCF(g, parcels!) - firmOverheadMonthly(g, parcels!), [parcels]);
+    const firmCf = (g: typeof deferredGame) => firmCfMonthly(g, parcels!);
+    const free = parcels ? freeRentNow(deferredGame, parcels) : null;
     const cf = parcels ? firmCf(deferredGame) : 0;
     const line = parcels ? locLimit(deferredGame, parcels) : 0;
     // WHAT MOVED THE LINE, AND WHEN IT IS SHORT (playtest M4). The limit on
@@ -214,7 +231,8 @@ export default function TopBar() {
     const lineLeft = parcels ? locAvailable(deferredGame, parcels) : 0;
     const overhead = parcels ? firmOverheadMonthly(deferredGame, parcels) : 0;
     let monthOut = overhead + (deferredGame.facility?.monthlyPmt ?? 0);
-    for (const h of Object.values(deferredGame.holdings)) monthOut += (h.loan?.monthlyPmt ?? 0) + (h.mezz && h.mezz.balance > 0 ? h.mezz.monthlyPmt : 0);
+    // what the fund pays on its buildings is no bill of yours
+    for (const h of Object.values(deferredGame.holdings)) monthOut += (1 - fundPart(deferredGame, h)) * ((h.loan?.monthlyPmt ?? 0) + (h.mezz && h.mezz.balance > 0 ? h.mezz.monthlyPmt : 0));
     // Office availability vs twelve months ago — the tell that predicts real
     // rent falls (~93% in century windows). Direct cityVac sits on its
     // frictional floor for years in a shortage and would print 0.0 forever.
@@ -244,7 +262,8 @@ export default function TopBar() {
     // twelve months back off the tape. All of it lives in this one memo so an
     // advance still costs exactly one walk of each book.
     const nh = deferredGame.nwHistory ?? [];
-    const dNw = nh.length >= 2 ? nh[nh.length - 1] - nh[nh.length - 2] : null;
+    // (to now, as the card it opens has it: a deal made since the close counts)
+    const dNw = nh.length >= 2 ? nw - nh[nh.length - 2] : null;
     const nwSpark = nh.length >= 2 ? nh.slice(-24) : [];
     const prevOk = usablePrev(deferredGame, deferredPrev);
     const dCf = prevOk && parcels ? cf - firmCf(prevOk) : null;
@@ -264,17 +283,17 @@ export default function TopBar() {
     // pre-advance snapshot the other deltas already read. That snapshot was
     // the state on screen last month, so its rank is kept, not re-ranked.
     const standPrev = standing && prevOk && parcels ? standingOf(prevOk, parcels) : null;
-    const dRank = standing && standPrev ? standPrev.rank - standing.rank : 0;
+    const dRank = standing && standPrev && standPrev.of > 0 ? standPrev.rank - standing.rank : 0;
     const due = nextDue(deferredGame, parcels);
     return {
       standing, dRank, due,
       nw, cf, occ, vacDpp, line, lineLeft, counts, linePrev, monthOut, overhead,
       noDeeds: Object.keys(deferredGame.holdings ?? {}).length === 0 && Object.keys(deferredGame.developments ?? {}).length === 0,
-      dNw, nwSpark, dCf, dCfSince, dRateBp,
+      dNw, nwSpark, dCf, dCfSince, free, dRateBp,
     };
   }, [nativeReadsVersion(), deferredGame, deferredPrev]);
   const {
-    nw, cf, occ, vacDpp, line, lineLeft, counts, monthOut, noDeeds, dNw, dCf, dCfSince, dRateBp, standing, dRank, due,
+    nw, cf, occ, vacDpp, line, lineLeft, counts, monthOut, overhead, noDeeds, dNw, dCf, dCfSince, free, dRateBp, standing, dRank, due,
   } = vitals;
 
   // WHICH TOWN IS NOT ASKED HERE ANY MORE. The island, the size and the
@@ -332,7 +351,7 @@ export default function TopBar() {
      the row is wider than its box, the lowest-ranked readouts go first
      (data-drop 1, then 2, then 3) until it fits. Cheap — a handful of tiles. */
   const gameBoxRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => fitVitals(gameBoxRef.current));
+  useLayoutEffect(() => fitChanged(gameBoxRef.current));
   useEffect(() => refitVitals(gameBoxRef.current), [!!game]);
 
   // THE NET-WORTH POPOVER. Plain local state, same dismissal contract as the
@@ -429,7 +448,7 @@ export default function TopBar() {
                 // drop 4, with Firm: the last tile to go, and only where the bar cannot
                 // hold date, cash and net worth otherwise (a phone: at 390 px it pushed
                 // Net worth off the screen). The Capital desk has it a tap away.
-                <Stat label="Available credit" value={over > 0 ? `Over ${usd(over)}` : usd(left)} n={left} bad={tight} w={72} keep drop={4}
+                <Stat label="Available credit" value={over > 0 ? `${usd(over)} over limit` : usd(left)} n={left} bad={tight} w={72} keep drop={drawn > 0 ? undefined : 4}
                   delta={drawn > 0 ? <span className={"tstat-of tstat-used" + (tight ? " neg" : "")}>{usd(drawn)} drawn, {rate.toFixed(2)}%</span> : null}
                   onClick={() => setPage("debt", "Line of credit")} />
               );
@@ -482,7 +501,7 @@ export default function TopBar() {
                   <button type="button" className="nw-pop-close" aria-label="Close" onClick={() => setNwOpen(false)}>
                     ×
                   </button>
-                  <Waterfall compact />
+                  <NetWorthCard />
                 </div>
               )}
             </div>
@@ -496,7 +515,7 @@ export default function TopBar() {
                 label="Rank"
                 value={`${standing.rank} of ${standing.of}`}
                 delta={dRank !== 0 ? <span className={"tstat-rank " + (dRank > 0 ? "up" : "down")}>{dRank > 0 ? `+${dRank}` : `−${-dRank}`}</span> : null}
-                drop={3}
+                drop={1}
                 w={72}
                 bad={dRank < 0}
                 title="Rank by net worth among property firms."
@@ -512,8 +531,9 @@ export default function TopBar() {
                 value={`${usd(cf * 12)}/yr`}
                 bad={cf < 0 && (!noDeeds || (game.loc?.balance ?? 0) > 0)}
                 keep
+                drop={(game.loc?.balance ?? 0) > 0 ? 4 : undefined}   // (a line in use pays the bills: what is left on it outlasts this)
                 w={72}
-                delta={dCf !== null ? (
+                delta={free && free.left >= 1000 ? <span className="tstat-of">less {usd(free.left)} free rent</span> : dCf !== null ? (
                   <DeltaChip
                     value={dCf * 12}
                     fmt={usd}
@@ -521,7 +541,7 @@ export default function TopBar() {
                     title={`Change vs ${dCfSince !== null ? monthLabel(dCfSince) : "last month"}`}
                   />
                 ) : null}
-                title="Cash flow. NOI less debt service and G&A, this month x 12. Before TI, LC, capex and tax."
+                title={`Cash flow. NOI less debt service and G&A (${usd(overhead * 12)}/yr), this month x 12. Before TI, LC, upkeep, capex and tax.${free && free.left >= 1000 ? ` Free rent of ${usd(free.left)} comes off it to ${monthLabel(free.until)}.` : ""}`}
               />
             </span>
             {/* THE NEXT CLOCK — see ui/nextDue.ts. Never shed: in a game of
@@ -542,6 +562,7 @@ export default function TopBar() {
                 }}
               />
             )}
+            <OpenItems />
             {/* Occupancy once there is a building to occupy; "—" was the first
                 thing a new player read. */}
             {occ !== null && (
@@ -570,7 +591,7 @@ export default function TopBar() {
                 // short index (SOFR) instead; it and the Fed are on hover.
                 value={`10-yr ${pct(game.econ.indexRate)}, ${game.econ.phase}`}
                 bad={vacDpp !== null && vacDpp >= 2}
-                drop={1}
+                drop={3}   // (Rank goes first: the market left the bar just when a loan came due, first time player 23)
                 w={150}
                 onClick={() => setPage("economy")}
                 delta={dRateBp !== null ? (
@@ -601,7 +622,7 @@ export default function TopBar() {
           )}
           <PlayButton />
           <ClockProgress />
-          <button className={"advance-btn advance-main" + (advancing ? " advance-pulse" : "")} onClick={() => advance()} disabled={!!game.gameOver || advancing} title={game.gameOver ? OVER_TIP : undefined}>
+          <button className={"advance-btn advance-main" + (advancing ? " advance-pulse" : "")} onClick={() => advance()} disabled={!!game.gameOver || advancing} title={game.gameOver ? OVER_TIP : "One month (T)"}>
             {/* while the worker closes the month the button says so (playtest F2; the bar under it is ClockProgress) */}
             {advancing || clockOut ? "Working" : <>Advance <span className="advance-unit">1 mo</span></>}
           </button>
@@ -674,7 +695,7 @@ export default function TopBar() {
               badge is the desk's total and the tab inside says which room. */}
           {DESKS.map((d) => {
             // a property file lights the desk it was opened from (a buy file from Market lights Market)
-            const on = (page === "property" && fileFrom ? deskOf(fileFrom) ?? deskOf(page) : deskOf(page))?.id === d.id;
+            const on = (page === "property" ? (fileFrom && deskOf(fileFrom)) || deskOf(yours ? "portfolio" : "market") : deskOf(page))?.id === d.id;
             const n = deskCount(d, counts);
             const warn = d.id === "capital" ? counts.debtWarn : null;
             const owed = n;
@@ -751,7 +772,12 @@ export default function TopBar() {
                 <strong id="end-game-t">End this game?</strong>
                 <p>Unsaved progress is lost. Named saves stay.</p>
                 <div className="btn-row">
-                  <button type="button" className="btn btn-sm" onClick={() => { setAskEnd("no"); setPage("saves"); }}>Save first</button>
+                  {/* it saves here, and the question stays: it used to open the Saves page, and the game was ended unsaved */}
+                  {!isIronman(game) && <button type="button" className="btn btn-sm" onClick={async () => {
+                    const st = useStore.getState();
+                    await st.refreshSlots();
+                    await st.saveTo(freeName(useStore.getState().slots, useStore.getState().game!.month));
+                  }}>Save first</button>}
                   <button type="button" className="btn btn-sm btn-danger" disabled={askEnd === "wait"}
                     onClick={() => { setAskEnd("no"); useStore.getState().newRun(); }}>End game</button>
                   <button type="button" className="btn btn-sm" onClick={() => setAskEnd("no")}>Cancel</button>

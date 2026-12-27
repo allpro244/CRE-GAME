@@ -222,6 +222,8 @@ fn record_split(s: &mut GameState, i: usize, added: &mut Vec<String>) -> Result<
         if v_sum == 0.0 || v_sum.is_nan() { v_sum = 1.0; }
         // COST AND ASSESSMENT BY RELATIVE VALUE (ASC 970-360-30-1)
         let h = s.holdings.get(&parent).unwrap();
+        let swap0 = h.swapGain.map(|g| g.0);
+        let mut swap_left = swap0;
         let (basis0, assessed0) = (h.costBasis.0, h.assessed.map_or(0.0, |v| v.0));
         let (mut b_left, mut a_left) = (basis0, assessed0);
         let keep_i = piece_bbls.iter().position(|b| *b == parent).unwrap();
@@ -230,10 +232,11 @@ fn record_split(s: &mut GameState, i: usize, added: &mut Vec<String>) -> Result<
             let sh = vals[k] / v_sum;
             let hb = s.holdings.get_mut(&r.bbl).unwrap();
             hb.costBasis = JsNum(round(basis0 * sh)); b_left -= hb.costBasis.0;
+            if let Some(g) = swap0 { let part = round(g * sh); hb.swapGain = Some(JsNum(part)); swap_left = swap_left.map(|x| x - part); }
             hb.assessed = Some(JsNum(round(assessed0 * sh))); a_left -= hb.assessed.unwrap().0;
         }
         let h = s.holdings.get_mut(&parent).unwrap();
-        h.costBasis = JsNum(b_left); h.assessed = Some(JsNum(a_left));
+        h.costBasis = JsNum(b_left); h.swapGain = swap_left.map(JsNum); h.assessed = Some(JsNum(a_left));
         let loan = h.loan.val().cloned();
         if let Some(l) = loan.filter(|l| l.balance.0 > 0.0) {
             let allocate = match debt_mode { Some(m) => m == SplitRecordDebtMode::Allocate, None => super::quote::product_by_id(&l.product).is_some_and(|p| !super::quote::on_income(&p)) };
@@ -313,6 +316,13 @@ fn record_rival_split(s: &mut GameState, i: usize, added: &mut Vec<String>) {
     s.cutOrder.get_or_insert_with(Vec::new).push(format!("s:{}", ns(id)));
     materialize_splits(s, added);
     let pieces: Vec<String> = sp(s, i).pieces.iter().map(|p| p.bbl.clone()).collect();
+    if super::room::played(s) {
+        let areas: Vec<(String, f64)> = sp(s, i).pieces.iter().map(|p| (p.bbl.clone(), max(0.0, p.a.0))).collect();
+        let all = max(1.0, areas.iter().fold(0.0, |a, x| a + x.1));
+        let r = &mut s.rivals[ri];
+        let cost = super::seller::drop_cost(r, &parent, true);
+        for (b, a) in &areas { super::seller::add_cost(r, b, cost * a / all, true); }
+    }
     for b in &pieces { if *b != parent && !s.rivals[ri].bbls.contains(b) { s.rivals[ri].bbls.push(b.clone()); } }
     let (n, name, cost) = (pieces.len(), s.rivals[ri].name.clone(), sp(s, i).cost.0);
     planning_event(s, &parent, cost, format!("Split into {n} lots by {name}"));

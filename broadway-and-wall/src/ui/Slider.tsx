@@ -1,6 +1,7 @@
 // A labelled range control. Groundwork ran on these: you set the dial and the
 // consequence updates under your hand, instead of picking from three canned
 // buttons. Every continuous decision in the game should be one of these.
+import { openForTyping } from "@/ui/selectAll";
 import { useId, useState } from "react";
 import { formatUsdExact, parsePriceInput } from "@/ui/priceBounds";
 
@@ -59,10 +60,7 @@ export default function Slider({
             aria-labelledby={labelId}
             onFocus={(e) => {
               if (editable !== "price") return;
-              setDraft(formatUsdExact(value));
-              // select it, so typing replaces the old price
-              const el = e.target;
-              requestAnimationFrame(() => el.select());
+              openForTyping(e.target, setDraft, formatUsdExact(value));
             }}
             onChange={(e) => {
               if (editable === "price") {

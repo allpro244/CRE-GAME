@@ -81,6 +81,7 @@ const bookFlow = (g) => (g.books ?? []).reduce((a, y) => a + IN.reduce((b, k) =>
   g = d.s;
   ok("promote after pref: GP received the 20% promote plus its co-invest share", w.promote === 200_000 && g.cash === cash0 + w.promote + w.toGpCoinvest, `cash +${g.cash - cash0} vs ${w.promote + w.toGpCoinvest}`);
   ok("promote after pref: 80% to the capital accounts", g.fund.distributed === 5_800_000);
+  ok("the payout is one line on the fund's record, your part of it said", g.fund.moves?.length === 1 && g.fund.moves[0].amt === -1_000_000 && g.fund.moves[0].you <= -200_000, JSON.stringify(g.fund.moves));
   ok("promote after pref: Δliq = −LP share", Math.abs((liq0 - E.totalLiquidity(g)) - w.toLp) < 1, `${liq0 - E.totalLiquidity(g)} vs ${w.toLp}`);
 }
 
@@ -134,11 +135,17 @@ const bookFlow = (g) => (g.books ?? []).reduce((a, y) => a + IN.reduce((b, k) =>
   // The co-invest is the one unbooked move out of GP cash that month (a
   // transfer into the vehicle); every other movement of an idle sponsor's
   // cash is on its books.
-  const booked = bookFlow(g) - flow0;
+  // (the bank's interest on the new fund's cash is on the books too, and the fund's)
+  const booked = bookFlow(g) - flow0 - (g.fund.flows?.interest ?? 0);
   ok("GP co-invest left GP cash", g.fund.gpCommit > 0 && Math.abs((g.cash - cash0) - (booked - g.fund.gpCommit)) < 2, `Δcash ${g.cash - cash0}, booked ${booked}, co-invest ${g.fund.gpCommit}`);
   ok("uncalled positive", g.fund.uncalled > 0);
   ok("lpCalled on books", (g.books?.reduce((a, y) => a + (y.lpCalled ?? 0), 0) ?? 0) > 0);
-  ok("the fund split defaults to 100% after a raise", g.fundSplit === 1 && E.fundSplitOf(g) === 1);
+  {
+    const all = g.listings.map((l) => [l, E.buyQuote(g, parcels, l.bbl, l.ask, "cash").equity]), have = g.fund.cash + g.fund.uncalled;
+    const yes = all.find(([, q]) => q <= have), no = { ...structuredClone(g), fund: { ...g.fund, cash: 1000, uncalled: 0 } };
+    ok("a new deal is the fund's when it can pay for all of it", g.fundSplit === undefined && !!yes && E.fundSplitOf(g, parcels, yes[0].bbl, yes[0].ask) === 1);
+    ok("and yours when it cannot", E.fundSplitOf(no, parcels, yes[0].bbl, yes[0].ask) === 0);
+  }
   const open1 = ["local", "family", "endowment"].reduce((a, id) => a + E.poolLeft(g, id), 0);
   ok("the raise drew the LPs' money out of the pool", open1 <= openPre - (g.fund.size - g.fund.gpCommit - (g.fund.ffCommit ?? 0)) + 100, `${openPre} → ${open1}`);
   ok("the friends-and-family commitment ties up the network", (g.fund.ffCommit ?? 0) > 0 && E.ffAvailable(g) < E.ffNetwork(g).cap, `ff ${g.fund.ffCommit}`);
@@ -183,6 +190,15 @@ const bookFlow = (g) => (g.books ?? []).reduce((a, y) => a + IN.reduce((b, k) =>
   const q = E.fundRaiseQuote(g);
   const ff = E.ffAvailable(g);
   ok("an Unknown sponsor's fund is its friends and family", Math.abs(q.size - ff / (1 - E.FUND_GP_COINVEST)) <= 100_000, `${q.size} vs network ${ff}: ${q.reason}`);
+  // THE SIZE IS YOURS, up to what they would back: your part and the lawyers follow it, and the largest your cash covers is said.
+  ok("what backs it adds up to the most", Math.abs(q.backs.reduce((n, x) => n + x[1], 0) / (1 - E.FUND_GP_COINVEST) - q.most) <= 100_000 && q.size === q.most, JSON.stringify(q.backs));
+  const half = Math.round(q.most / 2 / 100_000) * 100_000, h = E.fundRaiseQuote(g, half);
+  ok("a smaller fund is quoted at its own size", h.size === half && h.own === Math.round(half * E.FUND_GP_COINVEST) && h.most === q.most, `${h.size} of ${h.most}`);
+  ok("none larger than they would back", E.fundRaiseQuote(g, q.most * 9).size === q.most);
+  const tight = { ...g, cash: q.own }, t1 = E.fundRaiseQuote(tight), t2 = E.fundRaiseQuote(tight, t1.covers);
+  ok("short of cash for the most, not for what cash covers", !t1.ok && t1.covers > 0 && t1.covers < t1.most && t2.ok && t2.own + t2.legal <= tight.cash && !E.fundRaiseQuote(tight, t1.covers + 100_000).ok, `${t1.covers} of ${t1.most}: ${t1.reason}`);
+  const rr = E.raiseFund(g, half);
+  ok("the raise goes out at the size picked", !rr.err && rr.s.fundRaise.target === half, rr.err);
   // A Toxic one raises nothing.
   g.reputation = { band: "Toxic", score: -20, rank: 30, of: 30, m: 0 };
   const t = E.fundRaiseQuote(g);
@@ -259,15 +275,17 @@ const bookFlow = (g) => (g.books ?? []).reduce((a, y) => a + IN.reduce((b, k) =>
   const lp1 = (g.books ?? []).reduce((a, e) => a + (e.lpCalled ?? 0), 0);
   ok("a deal bigger than vehicle cash calls the shortfall", !!bought && called > 0 && g.fund.uncalled === 15_000_000 - called && g.fund.cash >= 0, `called ${called}, cash ${g.fund.cash}`);
   ok("the call is on the ledger as LP equity in", Math.abs((lp1 - lp0) - called) < 1);
+  ok("the call is a line on the fund's record, for the building that needed it", (g.fund.moves ?? []).filter((x) => x.amt > 0).reduce((a, x) => a + x.amt, 0) === called && g.fund.moves.some((x) => x.bbl), JSON.stringify(g.fund.moves));
 }
 
 // THE VEHICLE NEVER OVERDRAWS (F19). A deposit handed back from a vehicle
 // with no cash took fund.cash below zero for years, an interest-free loan
-// nobody made. Now: its cash, a call on what is uncalled, then a GP advance.
+// nobody made. Now: its cash, a call on what is uncalled, then, where you said you lend, a GP advance
+// (where you did not, its unpaid bills: test/fund-rules.mjs).
 {
   let g = E.newGame(4247, parcels);
   g.fund = {
-    raisedM: 0, size: 10_000_000, uncalled: 0, cash: 0,
+    lend: true, raisedM: 0, size: 10_000_000, uncalled: 0, cash: 0,
     called: 5_000_000, distributed: 0, promotePaid: 0, prefAccrued: 0,
     investEndM: 60, lifeEndM: 120, pref: 0.08, promote: 0.20, gpCommit: 300_000, flows: {},
   };
@@ -294,7 +312,7 @@ const bookFlow = (g) => (g.books ?? []).reduce((a, y) => a + IN.reduce((b, k) =>
 {
   let g = E.newGame(4248, parcels);
   g.fund = {
-    raisedM: 0, size: 10_000_000, uncalled: 0, cash: 0,
+    lend: true, raisedM: 0, size: 10_000_000, uncalled: 0, cash: 0,
     called: 5_000_000, distributed: 0, promotePaid: 0, prefAccrued: 0,
     investEndM: 60, lifeEndM: 120, pref: 0.08, promote: 0.20, gpCommit: 300_000, flows: {},
     gpAdvance: 1_000_000,

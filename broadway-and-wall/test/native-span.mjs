@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { typedDir } from "./rs-engine.mjs";
 
 const bundle = buildSync({
-  stdin: { contents: 'export * from "./src/state/nativeMonth"; export {landed, reviver, nativeStateText, replacer, decodeNativeState, sendState, dropStateText} from "./src/iface/runtime";', resolveDir: process.cwd() },
+  stdin: { contents: 'export * from "@/state/nativeMonth"; export {landed, reviver, nativeStateText, replacer, decodeNativeState, sendState, dropStateText} from "@/iface/runtime";', resolveDir: process.cwd() },
   alias: { "@": "./src" }, platform: "node", format: "esm", bundle: true, write: false,
 });
 const opened = Date.now();
@@ -18,7 +18,7 @@ const { nativeSpan, MonthsAhead, sameMonthAhead, finishNativeMonth, nativeHeld, 
   await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
 
 async function scenario({ cap = 3, over = false, seen, split = false, interrupt, fail, fresh } = {}) {
-  const game = { month: 0 }, parcels = { parent: { area: 2 } }, ids = ["parent"];
+  const game = { month: 0, holdings: {} }, parcels = { parent: { area: 2 } }, ids = ["parent"];
   let tick = 0, stops = 0, exports = 0, adoptions = 0, dumps = 0, rule;
   const call = async (name, a, b) => {
     if (name === "parcels_load" || name === "adjacency_load" || name === "state_hold") return "";
@@ -41,7 +41,7 @@ async function scenario({ cap = 3, over = false, seen, split = false, interrupt,
     }
     if (name === "state_held") {
       exports++;
-      return JSON.stringify({ month: tick, gameOver: over && tick >= 2,
+      return JSON.stringify({ month: tick, holdings: {}, gameOver: over && tick >= 2,
         ...(split && tick >= 2 ? { cutOrder: ["s:1"], splits: [{ done: true, parent: "parent" }] } : {}) });
     }
     if (name === "creation_json") {
@@ -86,7 +86,7 @@ console.log("Span stops, exports, cuts, invalidation and error recovery passed")
 for (const cancelAt of ["parcels_load", "adjacency_load", "state_hold", "month_run_held", null]) {
   forgetLaneTown(1);
   const calls = [];
-  const line = new MonthsAhead({ month: 0 }, {}, null, [], async name => {
+  const line = new MonthsAhead({ month: 0, holdings: {} }, {}, null, [], async name => {
     if (name === "month_drop") return "";
     calls.push(name);
     if (name === cancelAt) line.drop();
@@ -115,7 +115,7 @@ for (const how of ["passed", "moved on"]) {
     if (name === "state_held") { assert.equal(slot, b); return '{"month":1}'; }
     return name === "month_run_held" ? '{"at":null,"cut":false,"over":true}' : name === "iface_call" ? "\x01null" : "";
   };
-  const now = decodeNativeState('{"month":0}'), parcels = {};
+  const now = decodeNativeState('{"month":0,"holdings":{}}'), parcels = {};
   nativeHeld.set(now);
   line = new MonthsAhead(now, parcels, null, [], lane(1), lane(0), lane(2));
   const { text, key } = await line.first();
@@ -140,7 +140,7 @@ nativeHeld.set(null);
 for (const came of ["before", "meanwhile"]) for (const changed of [true, false]) {
   if (came === "meanwhile" && !changed) continue;   // (lane 0 was left without it: the text is all there is)
   forgetLaneTown(0); forgetLaneTown(1);
-  const sent = [[], []], now = decodeNativeState('{"month":0}');
+  const sent = [[], []], now = decodeNativeState('{"month":0,"holdings":{}}');
   let answered, answer = null;
   const decide = () => { nativeHeld.set(null); answer = new Promise(r => { answered = r; }); };   // (as iface/runtime.ts nativeAnswer does)
   const lane = no => async name => {

@@ -255,6 +255,7 @@ pub fn new_game(seed: f64, cash0: f64, setup: Option<&Value>, where_: Option<&Va
         ("inheritPortfolio", vec![Value::Bool(inherit)]), ("openingNews", vec![Value::from(cash), wp]),
     ];
     for (name, args) in steps { step(name, &mut s, &args)?; }
+    if with_parcels { crate::month::lots::with_parcels(|p| crate::month::nwwhy::start(&mut s, p)); }
     Ok(s)
 }
 /// sim.ts firstListings, whole, on the state newGame made and the town's table (state::PARCELS): each of its steps
@@ -470,6 +471,13 @@ pub fn creation_json(name: &str, args: &str, text: &str) -> Result<String, Strin
     if text == "null" {
         let Some(r) = piece(name, &args) else { return Err(format!("no creation piece {name} in Rust")) };
         return Ok(format!("null\u{1}{}", r?));
+    }
+    // on the state this lane holds, which stays held: a save's lots cut again (restoreCuts), with no state sent for it
+    if text == "held" {
+        let ret = crate::month::with_held(|s| step(name, s, &args));
+        crate::actions::drop_copy();
+        crate::month::heldviews::new_hold();
+        return Ok(format!("null\u{1}{}", ret?.map_or("null".to_string(), |v| v.to_string())));
     }
     let mut s: GameState = serde_json::from_str(text).map_err(|e| format!("typed: {e}"))?;
     let ret = step(name, &mut s, &args)?;

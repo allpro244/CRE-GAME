@@ -11,7 +11,7 @@ use crate::state::types::{AssetClass, Econ, GameState, Holding, ParcelRecord, Te
 use super::{lots, rent, stamps, value};
 use super::tables as T;
 
-fn tab(t: &[(&str, f64)], k: &str) -> f64 { t.iter().find(|r| r.0 == k).map_or(f64::NAN, |r| r.1) }
+fn tab(t: &[(&str, f64)], k: &str) -> f64 { t.iter().find(|r| crate::state::same(r.0, k)).map_or(f64::NAN, |r| r.1) }
 pub(crate) fn cond_grade(idx: f64) -> &'static str {
     for &(g, lo) in T::COND_BANDS { if idx >= lo { return g; } }
     "obsolete"
@@ -46,6 +46,8 @@ pub struct HoldView<'a> {
     pub res_free: Option<(f64, f64)>,
     /// its four parts (Holding.parts): roof, facade, mech, lobby
     pub parts: Option<[f64; 4]>,
+    /// the month each use's empty space went empty (Holding.askVac, StreetRoll.vac)
+    pub vac: Option<&'a crate::state::JsMap<crate::state::JsNum>>,
 }
 
 impl<'a> HoldView<'a> {
@@ -60,6 +62,7 @@ impl<'a> HoldView<'a> {
             ground_leased: h.groundLeased == Some(true),
             delivered_m: h.deliveredM.map(|v| v.0), program: h.program.as_ref().map(|p| p.id.as_str()), gro: h.groundRentOut.as_ref(),
             parts: h.parts.as_ref().map(|p| [p.roof.0, p.facade.0, p.mech.0, p.lobby.0]),
+            vac: h.askVac.as_ref(),
             res_free: h.flats.as_ref().and_then(|f| f.frM.map(|m| (m.0, f.fr.map_or(0.0, |v| v.0)))),
         }
     }
@@ -84,9 +87,17 @@ pub(super) fn disclosure_on<'a>(s: &'a GameState, li: Option<&'a crate::state::t
     None
 }
 
-/// value.ts condIdxForGrade
+/// A building's condition, whoever holds it: a live firm's by its own record and care (mark::deed_cond_idx), else the
+/// street's record.
+pub fn deed_idx(s: &GameState, rec: &ParcelRecord) -> f64 {
+    match crate::state::firm_of(&s.rivals, &rec.bbl).map(|i| &s.rivals[i]) {
+        Some(r) if r.failedM.is_none() => super::mark::deed_cond_idx(s, r, rec),
+        _ => stamps::street_cond_idx_at(s, rec),
+    }
+}
+/// A building's condition where its grade is given: its own where that is its grade, else its age's at the grade.
 pub fn cond_idx_for_grade(s: &GameState, rec: &ParcelRecord, grade: Option<&str>) -> f64 {
-    let at = stamps::street_cond_idx_at(s, rec);
+    let at = deed_idx(s, rec);
     match grade { None => at, Some(g) if g == cond_grade(at) => at, Some(g) => rent::initial_cond_idx(rec, s.month.0, Some(g)) }
 }
 /// value.ts initialCondition
@@ -97,15 +108,21 @@ pub fn initial_condition(rec: &ParcelRecord) -> &'static str {
 /// asIfOwned: the disclosed building, shaped like one the buyer already owns.
 pub fn as_if_owned<'a>(s: &'a GameState, bbl: &str, price: f64, d: &Disclosure<'a>, rec: &ParcelRecord) -> HoldView<'a> {
     const NONE: &[Tenant] = &[];
+    let gro = super::appraise::land_lease_of(s, bbl);
+    // (assessed on the land and the building together, as value::freehold_value has it)
+    let assessed = if gro.is_some() { price + super::appraise::ground_on(s, rec).pv } else { price };
     HoldView {
         tenants: d.roll.unwrap_or(NONE), condition: d.cond.unwrap_or_else(|| initial_condition(rec)),
         cond_idx: Some(d.cond_idx.unwrap_or_else(|| cond_idx_for_grade(s, rec, d.cond))), occ: d.occ, res_rent_psf: d.res_rent_psf,
         service: Some(s.opsPolicy.as_ref().map_or(0.0, |o| o.service.0)), stance: Some(s.opsPolicy.as_ref().and_then(|o| o.stance).map_or(0.0, |v| v.0)),
-        stance_by: None, landmarked: s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()), assessed: Some(price), cost_basis: price,
-        tax_abate: None, systems_done: false, ground_rent_out: None, renovating_until: None, ground_leased: false,
-        delivered_m: None, program: None, gro: None, parts: None, res_free: None,
+        stance_by: None, landmarked: s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()), assessed: Some(assessed), cost_basis: price,
+        tax_abate: None, systems_done: false, ground_rent_out: gro.map(|g| g.rentYr.0), renovating_until: None, ground_leased: false,
+        delivered_m: None, program: None, gro, parts: None, res_free: None,
+        vac: match s.holdings.get(bbl) { Some(h) => h.askVac.as_ref(), None => street_vac(&s.econ, bbl) },
     }
 }
+/// When a street building's empty space went empty, by use.
+pub fn street_vac<'a>(e: &'a Econ, bbl: &str) -> Option<&'a crate::state::JsMap<crate::state::JsNum>> { e.streetRolls.as_ref()?.get(bbl)?.vac.as_ref() }
 
 /// faceGrossUp: the asking rent over the effective, by use.
 pub fn face_gross_up(e: &Econ, use_: &str) -> f64 {
@@ -139,6 +156,14 @@ pub fn flats_mark_psf(rec: &ParcelRecord, e: &Econ, h: &HoldView) -> f64 { manag
 pub fn flats_ask_psf(rec: &ParcelRecord, e: &Econ, h: &Holding) -> f64 {
     let px = if h.flatsPricing == Some(crate::state::types::HoldingFlatsPricing::Office) { h.flats.as_ref().and_then(|f| f.px).map(|v| v.0) } else { None };
     flats_mark_psf(rec, e, &HoldView::of(h)) * match px { Some(p) if p.is_finite() => crate::fmath::exp(p), _ => 1.0 }
+}
+/// What the tenants in a street building's flats really pay, $/sf a year: their leases, as the town keeps them
+/// (Econ.flatRolls), the reading an owner's own building has (households.rs, `resRentPsf`). None where the town keeps no
+/// leases of the building, or nobody is home.
+pub fn street_flats_psf(e: &Econ, bbl: &str) -> Option<f64> {
+    let l = e.flatRolls.as_ref()?.get(bbl)?.l.as_ref()?;
+    let (sf, rent) = l.iter().fold((0.0, 0.0), |a, x| (a.0 + x.sf.0, a.1 + x.sf.0 * x.rent.0));
+    if sf > 0.0 { Some(crate::jsnum::fixed(rent / sf, 4)) } else { None }
 }
 /// flatsRollPsf
 pub fn flats_roll_psf(rec: &ParcelRecord, e: &Econ, h: &HoldView) -> f64 { h.res_rent_psf.unwrap_or_else(|| flats_mark_psf(rec, e, h)) }
@@ -280,6 +305,23 @@ pub fn vacant_possession_cost(rec: &ParcelRecord, e: &Econ, h: &HoldView, month:
     c
 }
 /// leaseUpGapNoiYr: what letting `gap_sf` adds to the statement.
+/// The feet of each use a building has empty that it would let: (use, feet).
+pub fn empty_by_use<'r>(rec: &'r ParcelRecord, e: &Econ, h: &HoldView) -> Vec<(&'r str, f64)> {
+    lots::uses_ref(rec).into_iter().filter_map(|u| {
+        let sf = lots::use_rentable_sf(rec, u);
+        let on = if u == "multifamily" { sf * h.occ.unwrap_or(0.0) } else { h.tenants.iter().filter(|t| t.r#use.map_or(rec.class.as_str(), |x| x.as_str()) == u).fold(0.0, |a, t| a + t.sf.0) };
+        let gap = sf * rent::use_occupancy(rec, e, u, true) - on;
+        (gap > 0.0).then_some((u, gap))
+    }).collect()
+}
+/// What letting `gap_sf` of one use adds a year: lease_up_gap_noi_yr on that use's own rent and terms.
+pub fn use_gap_noi_yr(rec: &ParcelRecord, e: &Econ, h: &HoldView, u: &str, gap_sf: f64) -> f64 {
+    let rent_ = rent::appr_rent_psf_yr(rec, e, h.condition, u, h.cond_idx);
+    if u == "multifamily" { return gap_sf * rent_ * (1.0 - T::MGMT_FEE - T::APT_RESERVE); }
+    let opex = managed_opex_psf(u, e, plant_save(rec, h), recoverable_service(h.service)) * value::loc_opex_mult(rec, e, u);
+    let tax = gross_tax_yr(rec, h, e) / max(1.0, lots::rentable_sf(rec));
+    gap_sf * (rent_ + tab(T::RECOVERY_RATE, u) * (opex + tax)) * (1.0 - T::MGMT_FEE)
+}
 pub fn lease_up_gap_noi_yr(rec: &ParcelRecord, e: &Econ, h: &HoldView, gap_sf: f64) -> f64 {
     if !(gap_sf > 0.0) { return 0.0; }
     let cls = rec.class.as_str();

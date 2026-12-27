@@ -276,13 +276,15 @@ pub fn review_tape(s: &mut GameState, p: &P) {
             let x = &asks[now[j]];
             firm_on_listing(st, &rooms.all[x.rm], x.b, x.rho_f, x.h, others[x.rm], prior)
         });
+        let mut old = Vec::with_capacity(moves.len());
         for (had, n, in_place_of) in moves.into_iter().flatten() {
             let Some(at) = had else { let id = n.id.clone(); s.negs.get_or_insert_with(JsMap::new).set(&id, n); continue };
             let talk = &mut s.negs.as_mut().unwrap().0[at];
             debug_assert_eq!(talk.0, n.id);
-            talk.1 = n;
+            old.push(std::mem::replace(&mut talk.1, n));
             if in_place_of { replaced.insert(at); }
         }
+        super::lanes::let_go(old);
     }
     // A talk past its chase ends on the firm's walk-away price, read once more. What that takes of the deed alone (the deal
     // at the street's appraisal, a desk's advance at the ask) is the same whoever asks, and the walk below writes only the
@@ -351,6 +353,7 @@ pub fn review_tape(s: &mut GameState, p: &P) {
 
     // ---- B to the end
     answer_tape(s, p, &rooms, drop, half_built);
+    super::lanes::let_go(rooms.all);
 }
 
 /// firmDeals.ts limitToday then walkToday for firm `fi` on a deed (its view at the market's appraisal).
@@ -410,10 +413,10 @@ fn tape_pursuits(s: &GameState, rooms: &Rooms, asks: &[Ask], open: &[usize]) -> 
         let b = &rm.bids[x.b];
         let n = neg(s, &firm_neg_id(&li.bbl, firm_of(s, b)));
         let ours = n.filter(|n| n.via == NegotiationVia::Listing && n.t0.0 >= li.listedM.0);
-        if ours.is_some_and(|n| n.state == NegotiationState::Walked && n.why == Some(NegotiationWhy::PastLimit)) { return None; }
         let line = ours.filter(|n| n.state == NegotiationState::Open || n.state == NegotiationState::Walked);
         let w = super::firmdeals::firm_w(b.max, Some(b.afford));
         let a = min(line.and_then(|l| standing(l, by_seller()).map(|o| o.price.0)).unwrap_or(f64::INFINITY), li.ask.0);
+        if ours.is_some_and(|n| still_too_dear(n, a, w)) { return None; }
         let score = if a > 0.0 { (w - a) / a } else { f64::NEG_INFINITY };
         Some((firm_at[b.r], (k, score, if a.is_finite() { w - a } else { 0.0 })))
     });
@@ -451,6 +454,10 @@ fn tape_pursuits(s: &GameState, rooms: &Rooms, asks: &[Ask], open: &[usize]) -> 
     (kept, dropped, forgone, order)
 }
 
+/// A firm that walked because the price was past its limit is back when the price `a` comes down to what it would pay, `w`:
+/// the broker rings everyone who looked when an owner cuts its price.
+fn still_too_dear(n: &Negotiation, a: f64, w: f64) -> bool { n.state == NegotiationState::Walked && n.why == Some(NegotiationWhy::PastLimit) && a > w }
+
 /// firmDeals.ts firmOnListing: one firm in the room of one listing, its move this month: the place in s.negs of the talk
 /// it has on the deed (None: it has none), the talk as the move leaves it, and whether that is a new one in the place of
 /// another (None: no move).
@@ -465,7 +472,7 @@ fn firm_on_listing(s: &GameState, rm: &Room, bk: usize, rho_f: f64, h: f64, riva
     let had = at.map(|at| talk_at(s, at));
     // the talk it has here, on this listing
     let ours = had.filter(|n| n.via == NegotiationVia::Listing && n.t0.0 >= li.listedM.0);
-    if ours.is_some_and(|n| n.state == Walked && n.why == Some(NegotiationWhy::PastLimit)) { return None; }
+    if ours.is_some_and(|n| still_too_dear(n, min(standing(n, by_seller()).map_or(f64::INFINITY, |o| o.price.0), ask.0), super::firmdeals::firm_w(b.max, Some(b.afford)))) { return None; }
     let on = ours.filter(|n| n.state == Open || n.state == Walked);
     let mut n = match on {
         Some(n) => { let mut n = n.clone(); if n.state == Walked { n.state = Open; n.why = None; } n }
@@ -477,7 +484,7 @@ fn firm_on_listing(s: &GameState, rm: &Room, bk: usize, rho_f: f64, h: f64, riva
             openedM: JsNum(t), t0: JsNum(t), T: JsNum(rm.t_end),
             clock: match li.clock { Some(c) => NegotiationClock::from_js(c.as_str()).unwrap(), None => NegotiationClock::Listing },
             A0: ask, offers: Vec::new(), state: Open, why: None, psa: None,
-            r#priv: Some(NegotiationPriv { F: JsNum(rm.f), L: JsNum(rm.f), G: JsNum(rm.f), W: None, Tb: None, rho: None, b0: Some(JsNum(b.bid)) }), exit: None,
+            r#priv: Some(NegotiationPriv { F: JsNum(rm.f), L: JsNum(rm.f), G: JsNum(rm.f), W: None, Tb: None, rho: None, b0: Some(JsNum(b.bid)) }), exit: None, calledM: None,
         },
     };
     let in_place_of = had.is_some() && on.is_none();
@@ -531,10 +538,11 @@ fn call_for_best(s: &GameState, rm: &Room) -> Vec<(String, usize, f64)> {
 }
 
 /// firmDeals.ts TapeAnswer: the seller's moves, whether its listing is over, and the talks (bid id = talk id).
-struct Answer { moves: Vec<N::Move>, expired: bool, talks: Vec<String> }
+/// `calls`: it has a firm's offer it would take, and asks you for your best before it does.
+struct Answer { moves: Vec<N::Move>, expired: bool, talks: Vec<String>, calls: bool }
 
 /// What the answers read and write as the deals settle.
-struct Ctx<'a> { s: &'a mut GameState, p: &'a P, rooms: &'a Rooms<'a>, talks: DeedTalks, out: HashSet<String>, answers: HashMap<String, Answer>, signed: HashSet<String>, caps: HashMap<String, (f64, f64)> }
+struct Ctx<'a> { s: &'a mut GameState, p: &'a P, rooms: &'a Rooms<'a>, talks: DeedTalks, answers: HashMap<String, Answer>, signed: HashSet<String>, caps: HashMap<String, (f64, f64)> }
 
 /// The firms' talks on each deed in a room, by the deed's place in `rooms.by`: their places in s.negs, in its order. They
 /// hold while the tape is answered: a talk moves on or ends there, and none is added or let go until the tape is pruned.
@@ -563,15 +571,15 @@ fn your_offer(s: &GameState, bbl: &str) -> Option<f64> {
 }
 
 /// firmDeals.ts sellerReview: every standing offer on the listing weighed at once.
-fn seller_review(c: &mut Ctx, ri: usize, talks: Vec<String>) -> Answer {
+fn seller_review(c: &mut Ctx, ri: usize, talks: Vec<String>, out: &HashSet<String>) -> Answer {
     let rm = &c.rooms.all[ri];
     // your offer stands where you have its deposit
-    let yours = your_offer(c.s, &rm.bbl).filter(|_| !c.out.contains(&format!("player|{}", rm.bbl))).filter(|px| {
+    let yours = your_offer(c.s, &rm.bbl).filter(|_| !out.contains(&format!("player|{}", rm.bbl))).filter(|px| {
         let mut sn = TownSnap::new(c.s, c.p);
         let mut dv = super::streetmonth::DeskViews::new(c.p);
         super::credit::spendable(c.s, &mut dv, c.p, &mut sn, true).2 >= round(px * T::PSA_DEPOSIT_PCT)
     });
-    let (a, floors) = weigh(c.s, rm, &c.out, talks, yours);
+    let (a, floors) = weigh(c.s, rm, out, talks, yours);
     tell_floors(c.s, rm, &a, &floors);
     a
 }
@@ -598,14 +606,20 @@ fn weigh(s: &GameState, rm: &Room, out: &HashSet<String>, talks: Vec<String>, yo
         N::StandingBid { id: x.0.clone(), price: x.1, p_fail: Some(x.2), deposit: Some(round(x.1 * T::PSA_DEPOSIT_PCT)),
             counter: Some(min(said.unwrap_or(f64::INFINITY), N::tick_up(max(ask, li_w)))), line: Some((max(n.A0.0, li_w), n.t0.0)), ..Default::default() }
     }).collect();
-    let (moves, expired) = N::seller_answer(&N::SellerBook { a0: ask, t0: li.listedM.0, t_end: rm.t_end, f: rm.f, rho: seller_rho(li) }, t, &bids);
-    (Answer { moves, expired, talks: raw.into_iter().map(|x| x.0).collect() }, ls)
+    let (mut moves, expired) = N::seller_answer(&N::SellerBook { a0: ask, t0: li.listedM.0, t_end: rm.t_end, f: rm.f, rho: TT::comes_down_to(li, rm.building), wait: TT::holds_out_for(li, rm.building, t) }, t, &bids);
+    // THE LAST WORD BEFORE IT SELLS FOR LESS THAN IT ASKED YOU. A broker with more than one buyer tells each of them there
+    // is another and asks for its best (the National Association of Realtors' "A Buyers' and Sellers' Guide to Multiple Offer
+    // Negotiations"; its Code of Ethics, Standard of Practice 1-15, on saying that other offers exist). Firms had it
+    // (call_for_best); you did not: the seller named you a price and took less from somebody else as the month turned. It
+    // asks once, never in its last month, and not where a firm pays what it asked of you.
+    let calls = yours.is_some() && t < rm.t_end && neg(s, &player_neg_id(bbl)).is_some_and(|y| y.calledM.is_none() && standing(y, by_seller())
+        .is_some_and(|said| moves.iter().any(|m| m.kind == "accept" && m.id != y.id && m.price < said.price.0)));
+    if calls { moves.retain(|m| m.kind != "accept"); }
+    (Answer { moves, expired, talks: raw.into_iter().map(|x| x.0).collect(), calls }, ls)
 }
-/// The seller's own read of its deed.
-fn seller_rho(li: &Listing) -> f64 { li.read.map_or(li.ask.0, |v| v.0) }
 /// seller_review's write: the seller's floor, walk-away price and target, on each firm's talk.
 fn tell_floors(s: &mut GameState, rm: &Room, a: &Answer, floors: &[f64]) {
-    let rho = seller_rho(&s.listings[rm.li]);
+    let rho = TT::comes_down_to(&s.listings[rm.li], rm.building);
     for (id, l) in a.talks.iter().zip(floors) {
         let n = neg_mut(s, id).unwrap();
         if party_k(&n.buyer) != "firm" { continue; }
@@ -614,15 +628,41 @@ fn tell_floors(s: &mut GameState, rm: &Room, a: &Answer, floors: &[f64]) {
 }
 
 /// answerTape's acceptOf: the firm's accept on a deed, answered afresh (none for no accept, or the player's).
-fn accept_of(c: &mut Ctx, bbl: &str) -> Option<Accept> {
+fn accept_of(c: &mut Ctx, bbl: &str, out: &HashSet<String>) -> Option<Accept> {
     let ri = c.rooms.get(bbl)?;
     let talks = c.talks.standing(c.s, c.rooms.at[bbl]);
     debug_assert_eq!(talks, TT::firm_talks_on(c.s, bbl));
-    let a = seller_review(c, ri, talks);
+    let a = seller_review(c, ri, talks, out);
     let t = taken(c.s, ri, &a);
     c.answers.insert(bbl.to_string(), a);
     let (t, mk) = (t?, super::land::market_kept(&c.s.econ));
     Some(accept_at(c.s, &LandPx::new(&c.s.econ, mk.as_deref()), &c.rooms.all[ri], &t))
+}
+/// accept_of for each of these deeds, in their order. A deed's answer reads and writes its own talks alone (their targets),
+/// so the answers are weighed shared out and told in order; one with an offer of yours on it is answered at its turn.
+fn accepts_of(c: &mut Ctx, keys: &[String], out: &HashSet<String>) -> Vec<Accept> {
+    let weighed = {
+        let (st, talks, rooms): (&GameState, _, _) = (c.s, &c.talks, c.rooms);
+        let mk = super::land::market_kept(&st.econ);
+        let sn = std::cell::RefCell::new(TownSnap::new(st, c.p));
+        super::lanes::read(st, &LandPx::new(&st.econ, mk.as_deref()), &|b: &str| lots::resolve_rec(c.p, st, &mut sn.borrow_mut(), b), keys.len(), 4, |lp, _, k| {
+            if your_offer(st, &keys[k]).is_some() { return None; }
+            let at = *rooms.at.get(&keys[k])?;
+            let ri = rooms.by[at].1;
+            let (a, floors) = weigh(st, &rooms.all[ri], out, talks.standing(st, at), None);
+            let accept = taken(st, ri, &a).map(|t| accept_at(st, lp, &rooms.all[ri], &t));
+            Some((ri, a, floors, accept))
+        })
+    };
+    let mut accepts = Vec::new();
+    for (key, w) in keys.iter().zip(weighed) {
+        if c.signed.contains(key) { continue; }
+        let Some((ri, a, floors, accept)) = w else { accepts.extend(accept_of(c, key, out)); continue };
+        tell_floors(c.s, &c.rooms.all[ri], &a, &floors);
+        c.answers.insert(key.clone(), a);
+        accepts.extend(accept);
+    }
+    accepts
 }
 /// A firm's offer the seller takes: the room, the firm, the price, its surplus.
 struct Taken { ri: usize, fi: usize, price: f64, surplus: f64 }
@@ -755,13 +795,15 @@ fn answer_tape(s: &mut GameState, p: &P, rooms: &Rooms, mut drop: HashSet<String
     let mut keys: Vec<String> = rooms.by.iter().map(|x| x.0.clone()).collect();
     keys.sort();
     let talks = DeedTalks::of(s, rooms);
-    let mut c = Ctx { s, p, rooms, talks, out: HashSet::new(), answers: HashMap::new(), signed: HashSet::new(), caps: HashMap::new() };
+    // (the firm|deed pairs that are out of their rooms: a purchase that did not close, or one more than the firm can carry)
+    let mut out: HashSet<String> = HashSet::new();
+    let mut c = Ctx { s, p, rooms, talks, answers: HashMap::new(), signed: HashSet::new(), caps: HashMap::new() };
     let mut pending: Vec<Accept> = {
         // This pass writes private negotiation targets only, each deed's on its own talks: the answers are weighed shared
         // out and told in the deeds' order. (An offer of yours asks for its deposit, which can write: on the spot.)
         // After it, every retry reads the live book because contracts can close or fall out.
         let weighed = {
-            let (st, talks, out): (&GameState, _, _) = (c.s, &c.talks, &c.out);
+            let (st, talks, out): (&GameState, _, _) = (c.s, &c.talks, &out);
             super::lanes::each(keys.len(), 8, |k| {
                 let at = rooms.at[&keys[k]];
                 your_offer(st, &keys[k]).is_none().then(|| weigh(st, &rooms.all[rooms.by[at].1], out, talks.standing(st, at), None))
@@ -773,7 +815,7 @@ fn answer_tape(s: &mut GameState, p: &P, rooms: &Rooms, mut drop: HashSet<String
             let ri = rooms.by[at].1;
             let a = match w {
                 Some((a, floors)) => { tell_floors(c.s, &rooms.all[ri], &a, &floors); a }
-                None => { let talks = c.talks.standing(c.s, at); seller_review(&mut c, ri, talks) }
+                None => { let talks = c.talks.standing(c.s, at); seller_review(&mut c, ri, talks, &out) }
             };
             hits.extend(taken(c.s, ri, &a));
             c.answers.insert(bbl.clone(), a);
@@ -790,9 +832,9 @@ fn answer_tape(s: &mut GameState, p: &P, rooms: &Rooms, mut drop: HashSet<String
         let px = c.answers.get(bbl).and_then(|a| a.moves.iter().find(|m| m.kind == "accept")).filter(|m| neg(c.s, &m.id).is_some_and(|n| party_k(&n.buyer) == "player")).map(|m| m.price);
         let Some(px) = px else { continue };
         if sign_player(c.s, p, &rooms.all[rooms.get(bbl).unwrap()], px) { c.signed.insert(bbl.clone()); continue; }
-        c.out.insert(format!("player|{bbl}"));
+        out.insert(format!("player|{bbl}"));
         pending.retain(|a| a.key != *bbl);
-        if let Some(again) = accept_of(&mut c, bbl) { pending.push(again); }
+        if let Some(again) = accept_of(&mut c, bbl, &out) { pending.push(again); }
     }
 
     // ---- C and D: settle the firms' accepts, then close them in deed order
@@ -804,25 +846,19 @@ fn answer_tape(s: &mut GameState, p: &P, rooms: &Rooms, mut drop: HashSet<String
         let acc: Vec<Accept> = pending.drain(..).filter(|a| !c.signed.contains(&a.key)).collect();
         c.caps = super::offtape::caps_of(c.s, c.p, &acc).into_iter().collect();
         let cell = std::cell::RefCell::new(&mut c);
-        let mut local_out: HashSet<String> = HashSet::new();
         let (kept, dropped) = TT::settle(acc, &mut |id: &str| {
             let mut c = cell.borrow_mut();
             if let Some(v) = c.caps.get(id) { return *v; }
             let v = Town::new(c.s, c.p).read(c.s, |lp, recs, _| super::offtape::cap_of(c.s, lp, recs, id));
             c.caps.insert(id.to_string(), v);
             v
-        }, &mut local_out, &mut |key: &str, o: &HashSet<String>| {
-            let mut c = cell.borrow_mut();
-            for x in o { c.out.insert(x.clone()); }
-            if c.signed.contains(key) { return None; }
-            accept_of(&mut c, key)
-        });
+        }, &mut out, &mut |keys: &[String], out: &HashSet<String>| accepts_of(&mut cell.borrow_mut(), keys, out));
         walked.extend(dropped);
         for a in kept {
             let at = rooms.at[&a.key];
             if close_on_tape(c.s, p, &rooms.all[rooms.by[at].1], &a, &c.talks.0[at]) { sold.insert(a.key.clone(), a.price); continue; }
-            c.out.insert(format!("{}|{}", a.firm_id, a.key));
-            if let Some(again) = accept_of(&mut c, &a.key) { pending.push(again); }
+            out.insert(format!("{}|{}", a.firm_id, a.key));
+            if let Some(again) = accept_of(&mut c, &a.key, &out) { pending.push(again); }
         }
     }
     let Ctx { s, answers, signed, .. } = c;
@@ -863,9 +899,14 @@ fn answer_tape(s: &mut GameState, p: &P, rooms: &Rooms, mut drop: HashSet<String
             };
             let text = format!("{} came back at {}{}.", super::talks::cap(&name), TT::money(m.price), if m.fin { ", final" } else { "" })
                 + &if top_n > 0 { format!(" {top_n} firm{} in talks with offers standing.", if top_n == 1 { "" } else { "s" }) } else { String::new() };
+            let text = if a.calls { format!("{} has another offer and asks for your best this month.", super::talks::cap(&name)) } else { text };
+            if a.calls { neg_mut(s, &m.id).unwrap().calledM = Some(JsNum(t)); }
             let n = neg(s, &m.id).unwrap().clone();
             super::talks::mirror_talk(s, &n, kind, &name, Some(&text));
+            if a.calls { TT::news(s, "warn", format!("Best offers · {} · {} has another offer and asks for your best. It sells to the best one at the end of {}.", rm.rec.address, super::talks::cap(&name), super::econ::month_label(t))); }
         }
+        // (an offer it holds in its hand is no failed round)
+        if a.calls { continue; }
         if t - s.listings[rm.li].listedM.0 < T::PREMARKET_M { continue; }
         // (the moves above write a talk's seller side, never a firm's standing offer: the rounds stand as they were read)
         let read = failed.take();
@@ -881,7 +922,8 @@ fn answer_tape(s: &mut GameState, p: &P, rooms: &Rooms, mut drop: HashSet<String
         if sold.contains_key(bbl) || signed.contains(bbl) || met.contains(bbl) || s.talks.as_ref().is_some_and(|x| x.get(bbl).is_some()) { continue; }
         let li = &s.listings[rooms.all[*ri].li];
         if t - li.listedM.0 < T::PREMARKET_M { continue; }
-        if TT::voluntary_at_reserve(li) {
+        // (a building's owner on its plan asks to the end of its term: its lowest price may still be met)
+        if TT::voluntary_at_reserve(li) && !TT::sells_on_plan(li, rooms.all[*ri].building) {
             let ask = li.ask;
             drop.insert(bbl.clone());
             s.withdrawn.get_or_insert_with(JsMap::new).set(bbl, GameStateWithdrawnEntry { m: JsNum(t), ask });

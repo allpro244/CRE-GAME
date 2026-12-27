@@ -1,3 +1,4 @@
+import * as TM from "./maths.mjs";
 // Shared planar geometry helpers for the data pipeline.
 // All polygon work happens in a local meter projection (equirectangular
 // around the district centroid) — accurate to well under a meter at CD1 scale.
@@ -13,7 +14,7 @@ export function mulberry32(a) {
 
 const R = 6378137;
 export function makeProjection(lon0, lat0) {
-  const kx = (Math.PI / 180) * R * Math.cos((lat0 * Math.PI) / 180);
+  const kx = (Math.PI / 180) * R * TM.cos((lat0 * Math.PI) / 180);
   const ky = (Math.PI / 180) * R;
   return {
     toXY: ([lon, lat]) => [(lon - lon0) * kx, (lat - lat0) * ky],
@@ -92,7 +93,7 @@ export function insetRing(ring, m) {
   const c = centroid(ring);
   const out = ring.map(([x, y]) => {
     const vx = x - c[0], vy = y - c[1];
-    const len = Math.hypot(vx, vy) || 1;
+    const len = TM.hypot(vx, vy) || 1;
     const k = Math.max(0, 1 - m / len);
     return [c[0] + vx * k, c[1] + vy * k];
   });
@@ -108,10 +109,10 @@ function segSegDist(p1, p2, q1, q2) {
 function ptSegDist([px, py], [ax, ay], [bx, by]) {
   const dx = bx - ax, dy = by - ay;
   const l2 = dx * dx + dy * dy;
-  if (l2 === 0) return Math.hypot(px - ax, py - ay);
+  if (l2 === 0) return TM.hypot(px - ax, py - ay);
   let t = ((px - ax) * dx + (py - ay) * dy) / l2;
   t = Math.max(0, Math.min(1, t));
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+  return TM.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
 // Length of the shared frontage between two rings within `tol` meters —
@@ -120,7 +121,7 @@ export function sharedBoundaryLength(ringA, ringB, tol) {
   let shared = 0;
   for (let i = 0; i < ringA.length; i++) {
     const a1 = ringA[i], a2 = ringA[(i + 1) % ringA.length];
-    const segLen = Math.hypot(a2[0] - a1[0], a2[1] - a1[1]);
+    const segLen = TM.hypot(a2[0] - a1[0], a2[1] - a1[1]);
     if (segLen < 1e-6) continue;
     // sample the segment; a sample point counts if within tol of B's boundary
     const steps = Math.max(2, Math.ceil(segLen / 2));
@@ -194,15 +195,15 @@ export function cleanRing(ring, tol = 0.02) {
   const out = [];
   for (const p of ring) {
     const last = out[out.length - 1];
-    if (!last || Math.hypot(p[0] - last[0], p[1] - last[1]) > tol) out.push(p);
+    if (!last || TM.hypot(p[0] - last[0], p[1] - last[1]) > tol) out.push(p);
   }
-  while (out.length > 1 && Math.hypot(out[0][0] - out[out.length - 1][0], out[0][1] - out[out.length - 1][1]) <= tol) out.pop();
+  while (out.length > 1 && TM.hypot(out[0][0] - out[out.length - 1][0], out[0][1] - out[out.length - 1][1]) <= tol) out.pop();
   if (out.length < 3) return null;
   const keep = [];
   for (let i = 0; i < out.length; i++) {
     const a = out[(i - 1 + out.length) % out.length], b = out[i], c = out[(i + 1) % out.length];
     const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
-    const scale = Math.hypot(b[0] - a[0], b[1] - a[1]) * Math.hypot(c[0] - b[0], c[1] - b[1]) || 1;
+    const scale = TM.hypot(b[0] - a[0], b[1] - a[1]) * TM.hypot(c[0] - b[0], c[1] - b[1]) || 1;
     if (Math.abs(cross) / scale > 1e-4) keep.push(b);
   }
   return keep.length >= 3 ? keep : null;
@@ -220,12 +221,12 @@ export function insetConvex(ring, dOf, maxMiter = 2.2) {
   for (let i = 0; i < n; i++) {
     const a = ring[i], b = ring[(i + 1) % n];
     const ex = b[0] - a[0], ey = b[1] - a[1];
-    const len = Math.hypot(ex, ey);
+    const len = TM.hypot(ex, ey);
     if (len < 1e-9) return null;
     // interior normal: left of the edge for CCW rings, right for CW
     const nx = ccw ? -ey / len : ey / len;
     const ny = ccw ? ex / len : -ex / len;
-    const d = typeof dOf === "function" ? dOf(Math.atan2(ey, ex), i) : dOf;
+    const d = typeof dOf === "function" ? dOf(TM.atan2(ey, ex), i) : dOf;
     lines.push({ nx, ny, c: a[0] * nx + a[1] * ny + d, d });
   }
   // closest point on an offset line to p
@@ -246,7 +247,7 @@ export function insetConvex(ring, dOf, maxMiter = 2.2) {
     // A sharp corner throws its miter point far into the polygon — on an
     // acute lot that swallows the whole parcel. Past the limit, bevel the
     // corner instead: two points, one per offset line. Still convex.
-    const reach = Math.hypot(m[0] - v[0], m[1] - v[1]);
+    const reach = TM.hypot(m[0] - v[0], m[1] - v[1]);
     const limit = maxMiter * Math.max(L1.d, L2.d);
     if (reach > limit) { out.push(foot(L1, v), foot(L2, v)); }
     else out.push(m);
@@ -261,7 +262,7 @@ export function insetConvex(ring, dOf, maxMiter = 2.2) {
 // convex and partition the parent exactly — this is the one cut the whole
 // city is built from.
 export function splitConvex(ring, p, angle) {
-  const [a, b] = splitRing(ring, p, Math.cos(angle), Math.sin(angle));
+  const [a, b] = splitRing(ring, p, TM.cos(angle), TM.sin(angle));
   const ca = a && cleanRing(a), cb = b && cleanRing(b);
   return [ca, cb];
 }
@@ -271,15 +272,15 @@ export function longestEdgeAngle(ring) {
   let best = 0, bestLen = -1;
   for (let i = 0; i < ring.length; i++) {
     const a = ring[i], b = ring[(i + 1) % ring.length];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (len > bestLen) { bestLen = len; best = Math.atan2(b[1] - a[1], b[0] - a[0]); }
+    const len = TM.hypot(b[0] - a[0], b[1] - a[1]);
+    if (len > bestLen) { bestLen = len; best = TM.atan2(b[1] - a[1], b[0] - a[0]); }
   }
   return best;
 }
 
 // Extent of a ring along a direction, and the midpoint of that extent.
 export function extentAlong(ring, angle) {
-  const dx = Math.cos(angle), dy = Math.sin(angle);
+  const dx = TM.cos(angle), dy = TM.sin(angle);
   let lo = Infinity, hi = -Infinity;
   for (const [x, y] of ring) {
     const t = x * dx + y * dy;
@@ -293,7 +294,7 @@ export function extentAlong(ring, angle) {
 export function pointAt(ring, angle, t) {
   const { lo, hi } = extentAlong(ring, angle);
   const c = centroid(ring);
-  const dx = Math.cos(angle), dy = Math.sin(angle);
+  const dx = TM.cos(angle), dy = TM.sin(angle);
   const target = lo + (hi - lo) * t;
   const cur = c[0] * dx + c[1] * dy;
   return [c[0] + dx * (target - cur), c[1] + dy * (target - cur)];
@@ -312,10 +313,10 @@ export function insetRingPerp(ring, d) {
     const prev = ring[(i - 1 + n) % n], cur = ring[i], next = ring[(i + 1) % n];
     const d1x = cur[0] - prev[0], d1y = cur[1] - prev[1];
     const d2x = next[0] - cur[0], d2y = next[1] - cur[1];
-    const l1 = Math.hypot(d1x, d1y) || 1, l2 = Math.hypot(d2x, d2y) || 1;
+    const l1 = TM.hypot(d1x, d1y) || 1, l2 = TM.hypot(d2x, d2y) || 1;
     // averaged edge normals, oriented toward the interior
     let nx = (-d1y / l1 - d2y / l2), ny = (d1x / l1 + d2x / l2);
-    const nl = Math.hypot(nx, ny) || 1;
+    const nl = TM.hypot(nx, ny) || 1;
     nx /= nl; ny /= nl;
     if ((c[0] - cur[0]) * nx + (c[1] - cur[1]) * ny < 0) { nx = -nx; ny = -ny; }
     out.push([cur[0] + nx * d, cur[1] + ny * d]);

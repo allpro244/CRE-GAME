@@ -22,6 +22,7 @@ screen: panels, letters, news, errors, engine text, menus and labels in the city
 | Thing | Write |
 |---|---|
 | Money | `$12.4M`, `$840K`, `$52.10/sf` |
+| Offers, bids and counters | `$1,176,400`, in full: two that round alike can be thousands apart |
 | Percent, multiple | `6.25%`, `92% leased`, `1.18x` |
 | Rate change | `+25 bps` |
 | Date, length | `Mar 2031`, `7 yr`, `18 mo` |

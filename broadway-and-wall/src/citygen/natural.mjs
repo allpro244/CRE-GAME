@@ -31,6 +31,7 @@
 // here touches the engine's rng().
 
 import { mulberry32 } from "./geom.mjs";
+import * as TM from "./maths.mjs";
 
 const TAU = Math.PI * 2;
 
@@ -71,7 +72,7 @@ function ringAreaSigned(r) {
  */
 export function landingPoint(coast, harbour, core, inland = 120) {
   if (!harbour) return core;
-  const dx = core[0] - harbour[0], dy = core[1] - harbour[1], L = Math.hypot(dx, dy) || 1;
+  const dx = core[0] - harbour[0], dy = core[1] - harbour[1], L = TM.hypot(dx, dy) || 1;
   const segDist = (p) => {
     let best = Infinity;
     for (let i = 0; i < coast.length; i++) {
@@ -79,7 +80,7 @@ export function landingPoint(coast, harbour, core, inland = 120) {
       const ex = b[0] - a[0], ey = b[1] - a[1], L2 = ex * ex + ey * ey || 1;
       let t = ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / L2;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
-      best = Math.min(best, Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t));
+      best = Math.min(best, TM.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t));
     }
     return best;
   };
@@ -98,8 +99,8 @@ export function coastBearingAt(coast, p) {
     const ex = b[0] - a[0], ey = b[1] - a[1], L2 = ex * ex + ey * ey || 1;
     let t = ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / L2;
     t = t < 0 ? 0 : t > 1 ? 1 : t;
-    const d = Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t);
-    if (d < best) { best = d; ang = Math.atan2(ey, ex); }
+    const d = TM.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t);
+    if (d < best) { best = d; ang = TM.atan2(ey, ex); }
   }
   return (ang * 180) / Math.PI;
 }
@@ -173,8 +174,8 @@ export function buildField(spec) {
             const L2 = ex * ex + ey * ey || 1;
             let t = ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / L2;
             t = t < 0 ? 0 : t > 1 ? 1 : t;
-            const d = Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t);
-            if (d < best) { best = d; ang = Math.atan2(ey, ex); }
+            const d = TM.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t);
+            if (d < best) { best = d; ang = TM.atan2(ey, ex); }
           }
         }
       }
@@ -208,11 +209,11 @@ export function buildField(spec) {
   const rnd = spec.rand;
   const waves = Array.from({ length: 3 }, () => {
     const a = rnd() * TAU, L = 260 + rnd() * 300;
-    return { kx: (Math.cos(a) * TAU) / L, ky: (Math.sin(a) * TAU) / L, ph: rnd() * TAU };
+    return { kx: (TM.cos(a) * TAU) / L, ky: (TM.sin(a) * TAU) / L, ph: rnd() * TAU };
   });
-  const wander = (p) => (Math.sin(p[0] * waves[0].kx + p[1] * waves[0].ky + waves[0].ph)
-    + 0.7 * Math.sin(p[0] * waves[1].kx + p[1] * waves[1].ky + waves[1].ph)
-    + 0.5 * Math.sin(p[0] * waves[2].kx + p[1] * waves[2].ky + waves[2].ph)) / 2.2;
+  const wander = (p) => (TM.sin(p[0] * waves[0].kx + p[1] * waves[0].ky + waves[0].ph)
+    + 0.7 * TM.sin(p[0] * waves[1].kx + p[1] * waves[1].ky + waves[1].ph)
+    + 0.5 * TM.sin(p[0] * waves[2].kx + p[1] * waves[2].ky + waves[2].ph)) / 2.2;
 
   // A district's grid direction (the short-spaced family, i.e. the STREETS
   // the long block faces front) from its compass bearing of the avenues:
@@ -229,7 +230,7 @@ export function buildField(spec) {
   const parks = spec.parks ?? [];
   const blvd = (spec.boulevards ?? []).map((b) => {
     const t = (b.deg * Math.PI) / 180;
-    return { ...b, ux: Math.cos(t), uy: Math.sin(t), ang: t };
+    return { ...b, ux: TM.cos(t), uy: TM.sin(t), ang: t };
   });
   const creeks = spec.creeks ?? [];
   const creekSegs = [];
@@ -237,17 +238,17 @@ export function buildField(spec) {
 
   const natural = (p, k) => {
     let cx = 0, cy = 0;
-    const add = (w, a) => { cx += w * Math.cos(2 * a); cy += w * Math.sin(2 * a); };
+    const add = (w, a) => { cx += w * TM.cos(2 * a); cy += w * TM.sin(2 * a); };
     // the shore. WEIGHT 1.6 within ~100 m, falling off by 260 m — set by eye:
     // the first block or two follow the water, as on every harbour front.
     const [ds, as] = shoreAt(p);
-    add(1.6 * Math.exp(-((ds / 150) ** 2)), as);
+    add(1.6 * TM.exp(-(TM.pow(ds / 150, 2))), as);
     // the old centre: rings and spokes round the founding point.
-    const dF = Math.hypot(p[0] - F[0], p[1] - F[1]);
-    const old = Math.exp(-((dF / oldR) ** 2));
+    const dF = TM.hypot(p[0] - F[0], p[1] - F[1]);
+    const old = TM.exp(-(TM.pow(dF / oldR, 2)));
     // Faded out over the last ~80 m to the centre: the spokes of a pure radial
     // field all meet in one point, which is a knot of slivers, not a square.
-    if (dF > 1) add(0.8 * old * (1 - Math.exp(-((dF / 80) ** 2))), Math.atan2(p[1] - F[1], p[0] - F[0]) + Math.PI / 2);
+    if (dF > 1) add(0.8 * old * (1 - TM.exp(-(TM.pow(dF / 80, 2)))), TM.atan2(p[1] - F[1], p[0] - F[0]) + Math.PI / 2);
     // squares: the streets frame them. A round green pulls a ring.
     for (const pk of parks) {
       const d = pk.dist(p);
@@ -257,7 +258,7 @@ export function buildField(spec) {
       if (pk.round) continue;
       // two blocks' reach (set by eye: the streets round Washington Square and
       // Rittenhouse run square to the square for a block or two, then bend)
-      const w = 3.0 * Math.exp(-((Math.max(0, d) / 170) ** 2));
+      const w = 3.0 * TM.exp(-(TM.pow(Math.max(0, d) / 170, 2)));
       if (w < 0.01) continue;
       add(w, pk.ang);
     }
@@ -268,7 +269,7 @@ export function buildField(spec) {
       const over = Math.max(0, Math.abs(u) - b.w / 2);
       // a block and a half either side (set by eye): the fabric is laid square
       // to the boulevard, so the blocks it cuts are clean trapezoids
-      const w = 3.0 * Math.exp(-(((Math.abs(v) + over) / 170) ** 2));
+      const w = 3.0 * TM.exp(-(TM.pow((Math.abs(v) + over) / 170, 2)));
       if (w > 0.01) add(w, b.ang);
     }
     // creeks, like a small shore
@@ -279,10 +280,10 @@ export function buildField(spec) {
         const L2 = ex * ex + ey * ey || 1;
         let t = ((p[0] - a[0]) * ex + (p[1] - a[1]) * ey) / L2;
         t = t < 0 ? 0 : t > 1 ? 1 : t;
-        const d = Math.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t);
-        if (d < best) { best = d; ang = Math.atan2(ey, ex); }
+        const d = TM.hypot(p[0] - a[0] - ex * t, p[1] - a[1] - ey * t);
+        if (d < best) { best = d; ang = TM.atan2(ey, ex); }
       }
-      add(1.2 * Math.exp(-((best / 90) ** 2)), ang);
+      add(1.2 * TM.exp(-(TM.pow(best / 90, 2))), ang);
     }
     return [cx, cy, old];
   };
@@ -299,8 +300,8 @@ export function buildField(spec) {
       if (!sum[l][2]) continue;
       const c = [sum[l][0] / sum[l][2], sum[l][1] / sum[l][2]];
       const [nx, ny] = natural(c, -1);
-      if (Math.hypot(nx, ny) < 0.05) continue;
-      const ref = Math.atan2(ny, nx) / 2;
+      if (TM.hypot(nx, ny) < 0.05) continue;
+      const ref = TM.atan2(ny, nx) / 2;
       let diff = ((dAng[l] - ref) % Math.PI + Math.PI) % Math.PI;
       if (diff > Math.PI / 2) diff -= Math.PI;
       if (Math.abs(diff) > Math.PI / 4) {
@@ -324,16 +325,16 @@ export function buildField(spec) {
         // and downtown, surveyed for sale by the lot, hardest of all
         const firm = spec.districts[l].old ? 0.45 : spec.districts[l].core ? 1.8 : spec.districts[l].regular ? 1.25 : 0.9;
         const w = w0 * firm;
-        cx += w * Math.cos(2 * dAng[l]); cy += w * Math.sin(2 * dAng[l]);
+        cx += w * TM.cos(2 * dAng[l]); cy += w * TM.sin(2 * dAng[l]);
         ws += w0;
       }
       // THE WANDER is largest in the old town: +-0.38 rad (22 deg) there and
       // +-0.07 (4 deg) in the surveyed ground, set by eye — Boston's North End
       // against the Back Bay.
       const rot = wander(p) * (0.07 + 0.31 * old);
-      const t = Math.atan2(cy, cx) / 2 + rot;
-      const mag = Math.hypot(cx, cy);
-      tx[k] = Math.cos(2 * t) * mag; ty[k] = Math.sin(2 * t) * mag;
+      const t = TM.atan2(cy, cx) / 2 + rot;
+      const mag = TM.hypot(cx, cy);
+      tx[k] = TM.cos(2 * t) * mag; ty[k] = TM.sin(2 * t) * mag;
       oldness[k] = old;
       // THE SPACING FOLLOWS THE STREET, NOT THE FAMILY. Each survey says how
       // far apart its streets run (the short pitch, block depth) and its
@@ -347,7 +348,7 @@ export function buildField(spec) {
         for (let l = 0; l < nd; l++) {
           const w0 = dW[l][k];
           if (w0 < 1e-3) continue;
-          const c2 = Math.cos(t - gridAng[l]) ** 2;
+          const c2 = TM.pow(TM.cos(t - gridAng[l]), 2);
           const sh = spec.districts[l].shortPitch, lo = spec.districts[l].longPitch;
           a += w0 / (c2 / sh + (1 - c2) / lo);
           b += w0 / ((1 - c2) / sh + c2 / lo);
@@ -372,7 +373,7 @@ export function buildField(spec) {
   return {
     W, H, bbox: spec.bbox,
     /** the street direction (the short-spaced family) and the field's strength */
-    dir(p) { const cx = at(tx, p), cy = at(ty, p); return [Math.atan2(cy, cx) / 2, Math.hypot(cx, cy)]; },
+    dir(p) { const cx = at(tx, p), cy = at(ty, p); return [TM.atan2(cy, cx) / 2, TM.hypot(cx, cy)]; },
     /** spacing of the family along `dir` and of the one across it */
     sep(p, fam) { return (fam === 0 ? at(sA, p) : at(sB, p)); },
     oldness(p) { return at(oldness, p); },
@@ -452,7 +453,7 @@ export function traceStreets(field, { blocked, seeds, rand, majorK = 4.2 }) {
     const [t, mag] = field.dir(p);
     if (mag < 0.02) return null;                      // a degenerate point: the street stops
     const a = fam === 0 ? t : t + Math.PI / 2;
-    let v = [Math.cos(a), Math.sin(a)];
+    let v = [TM.cos(a), TM.sin(a)];
     if (prev && v[0] * prev[0] + v[1] * prev[1] < 0) v = [-v[0], -v[1]];
     return v;
   };
@@ -479,7 +480,7 @@ export function traceStreets(field, { blocked, seeds, rand, majorK = 4.2 }) {
       const dtest = sepAt(q, fam, major) * STOP_K;
       if (near(fam, q, dtest, id, pts.length)) { pts.push(q); break; }
       // loops back on itself
-      if (pts.length > 60 && pts.slice(0, -40).some((r) => Math.hypot(r[0] - q[0], r[1] - q[1]) < dtest)) break;
+      if (pts.length > 60 && pts.slice(0, -40).some((r) => TM.hypot(r[0] - q[0], r[1] - q[1]) < dtest)) break;
       pts.push(q);
       prev = v2;
       p = q;
@@ -504,7 +505,7 @@ export function traceStreets(field, { blocked, seeds, rand, majorK = 4.2 }) {
     const back = integrate(seed, fam, major, -1, id);
     const pts = [...back.reverse(), seed, ...fwd];
     let L = 0;
-    for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    for (let i = 1; i < pts.length; i++) L += TM.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
     if (L < field.sep(seed, 1 - fam) * 0.55) { why.stub++; return null; }           // a stub shorter than a block is no street
     why.ok++;
     lines.push({ pts, fam, major });
@@ -513,7 +514,7 @@ export function traceStreets(field, { blocked, seeds, rand, majorK = 4.2 }) {
     let acc = 0, accO = 0;
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i];
-      const sl = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const sl = TM.hypot(b[0] - a[0], b[1] - a[1]);
       acc += sl; accO += sl;
       const ex = (b[0] - a[0]) / (sl || 1), ey = (b[1] - a[1]) / (sl || 1);
       const ds = sepAt(b, fam, major);
@@ -566,7 +567,7 @@ export function simplify(pts, tol) {
     const [i0, i1] = stack.pop();
     const a = pts[i0], b = pts[i1];
     const ex = b[0] - a[0], ey = b[1] - a[1];
-    const L = Math.hypot(ex, ey) || 1;
+    const L = TM.hypot(ex, ey) || 1;
     let best = -1, bi = -1;
     for (let i = i0 + 1; i < i1; i++) {
       const d = Math.abs((pts[i][0] - a[0]) * ey - (pts[i][1] - a[1]) * ex) / L;
@@ -634,7 +635,7 @@ export function polygonize(lines, { snap = 0.6, extend = 0, small = null } = {})
         const P = L.pts;
         const e = end ? P[P.length - 1] : P[0];
         const f = end ? P[P.length - 2] : P[1];
-        const dx = e[0] - f[0], dy = e[1] - f[1], dl = Math.hypot(dx, dy) || 1;
+        const dx = e[0] - f[0], dy = e[1] - f[1], dl = TM.hypot(dx, dy) || 1;
         const reach = extend(e);
         const far = [e[0] + (dx / dl) * reach, e[1] + (dy / dl) * reach];
         let bestT = Infinity;
@@ -697,7 +698,7 @@ export function polygonize(lines, { snap = 0.6, extend = 0, small = null } = {})
     for (let gx = cx - 1; gx <= cx + 1; gx++) {
       for (let gy = cy - 1; gy <= cy + 1; gy++) {
         for (const v of vgrid.get(gx * 1000003 + gy) ?? []) {
-          if (Math.hypot(V[v][0] - p[0], V[v][1] - p[1]) <= snap) return v;
+          if (TM.hypot(V[v][0] - p[0], V[v][1] - p[1]) <= snap) return v;
         }
       }
     }
@@ -739,8 +740,7 @@ export function polygonize(lines, { snap = 0.6, extend = 0, small = null } = {})
   }
   // 5. faces: at each vertex sort the neighbours by angle; walking u->v, the
   // next edge is the one just clockwise of v->u (the face on the left).
-  const order = adj.map((s, v) => [...s].sort((a, b) =>
-    Math.atan2(V[a][1] - V[v][1], V[a][0] - V[v][0]) - Math.atan2(V[b][1] - V[v][1], V[b][0] - V[v][0])));
+  const order = adj.map((s, v) => TM.sortBy([...s], (a) => TM.atan2(V[a][1] - V[v][1], V[a][0] - V[v][0])));
   const used = new Set();
   const faces = [];
   for (let u = 0; u < V.length; u++) {
@@ -774,7 +774,7 @@ export function polygonize(lines, { snap = 0.6, extend = 0, small = null } = {})
     const isSmall = (f) => {
       const R = f.map((i) => V[i]);
       let per = 0;
-      for (let i = 0; i < R.length; i++) per += Math.hypot(R[(i + 1) % R.length][0] - R[i][0], R[(i + 1) % R.length][1] - R[i][1]);
+      for (let i = 0; i < R.length; i++) per += TM.hypot(R[(i + 1) % R.length][0] - R[i][0], R[(i + 1) % R.length][1] - R[i][1]);
       return small(R, areaOf(f), per);
     };
     for (let pass = 0; pass < 6; pass++) {
@@ -791,7 +791,7 @@ export function polygonize(lines, { snap = 0.6, extend = 0, small = null } = {})
           if (c !== "street" && c !== "arterial") continue;   // never across the shore or a square's frontage
           const g = owner.get(`${b}>${a}`);
           if (g === undefined || g === fi || !live[g]) continue;
-          shared.set(g, (shared.get(g) ?? 0) + Math.hypot(V[b][0] - V[a][0], V[b][1] - V[a][1]) * (c === "arterial" ? 0.3 : 1));
+          shared.set(g, (shared.get(g) ?? 0) + TM.hypot(V[b][0] - V[a][0], V[b][1] - V[a][1]) * (c === "arterial" ? 0.3 : 1));
         }
         const best = [...shared.entries()].sort((x, y) => y[1] - x[1]);
         for (const [gi] of best) {
@@ -876,7 +876,7 @@ export function convexCells(ring, cls, { flat = 2.2, minArea = 60 } = {}) {
   const height = (i, Rr) => {
     const n = Rr.length;
     const a = Rr[(i - 1 + n) % n].p, b = Rr[i].p, c = Rr[(i + 1) % n].p;
-    const ex = c[0] - a[0], ey = c[1] - a[1], L = Math.hypot(ex, ey) || 1;
+    const ex = c[0] - a[0], ey = c[1] - a[1], L = TM.hypot(ex, ey) || 1;
     return Math.abs((b[0] - a[0]) * ey - (b[1] - a[1]) * ex) / L;
   };
   // also drop collinear-ish vertices (the 5 m streamline steps)
@@ -894,7 +894,7 @@ export function convexCells(ring, cls, { flat = 2.2, minArea = 60 } = {}) {
     const n = R.length;
     // the merged edge keeps the class of the longer of the two
     const a = R[(best - 1 + n) % n], b = R[best], c = R[(best + 1) % n];
-    const la = Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1]), lb = Math.hypot(c.p[0] - b.p[0], c.p[1] - b.p[1]);
+    const la = TM.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1]), lb = TM.hypot(c.p[0] - b.p[0], c.p[1] - b.p[1]);
     if (lb > la) a.c = b.c;
     R.splice(best, 1);
   }
@@ -911,7 +911,7 @@ export function convexCells(ring, cls, { flat = 2.2, minArea = 60 } = {}) {
       const a = Rr[(i - 1 + n) % n].p, b = Rr[i].p, c = Rr[(i + 1) % n].p;
       const x = cross(a, b, c);
       if (loc ? x < -1e-7 : x > 1e-7) {
-        const ang = Math.abs(Math.atan2(Math.abs(x), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])));
+        const ang = Math.abs(TM.atan2(Math.abs(x), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])));
         if (ang > wa) { wa = ang; worst = i; }
       }
     }
@@ -947,4 +947,4 @@ export function convexCells(ring, cls, { flat = 2.2, minArea = 60 } = {}) {
   return out.map((Rr) => ({ ring: Rr.map((x) => x.p), cls: Rr.map((x) => x.c) }));
 }
 
-function norm(v) { const l = Math.hypot(v[0], v[1]); return [v[0] / l, v[1] / l]; }
+function norm(v) { const l = TM.hypot(v[0], v[1]); return [v[0] / l, v[1] / l]; }

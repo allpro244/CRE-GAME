@@ -69,11 +69,11 @@ pub(super) fn street_view(s: &GameState, lp: &LandPx, rec: &ParcelRecord, outsid
 /// `default_view` of the deed (plans.ts planValues builds it when handed none).
 #[allow(clippy::too_many_arguments)]
 pub fn limit_today(s: &GameState, lp: &LandPx, recs: Recs, r: &Rival, rec: &ParcelRecord, view: Option<&super::dealview::DealView>, lot: Option<&super::firmplans::Lot>) -> (f64, f64) {
-    if !(rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0)) && view.is_none() { return (0.0, super::room::build_equity_of(s, r, 0.0)); }
+    if !(rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0)) && view.is_none() { return (0.0, 0.0); }
     let lim = super::firmplans::firm_limit(s, lp, recs, r, rec, view, &super::firmplans::PlanOpts { owner: false, held_m: None, end_m: None, exit_px: None, income: false }, lot);
     let max_ = lim.as_ref().map_or(0.0, |l| l.max);
     let build = lim.as_ref().and_then(|l| l.plan.inputs.build).unwrap_or(0.0);
-    (max_, super::room::build_equity_of(s, r, build))
+    (max_, super::room::build_keep(s, lp, recs, r, build, &rec.bbl))
 }
 
 /// firmDeals.ts walkToday: W today, its limit and what it can fund at it, keeping its scheme's equity.
@@ -100,7 +100,7 @@ pub(super) fn walk_on_cheque(s: &GameState, lp: &LandPx, recs: Recs, r: &Rival, 
         Some((debt_a, debt_cap)) => {
             // propmarket.ts affordable, on the cheque's view
             let avail = super::room::equity_room(s, lp, recs, r, Some(bbl)) - lim.1;
-            if !(avail > 0.0) { 0.0 } else { super::room::price_on(avail, min(debt_a, super::room::deal_ltv_cap(s, r)), debt_cap) }
+            if !(avail > 0.0) { 0.0 } else { super::room::borrows(s, r).reach(avail, debt_a, debt_cap, lim.0) }
         }
     };
     firm_w(lim.0, Some(afford))

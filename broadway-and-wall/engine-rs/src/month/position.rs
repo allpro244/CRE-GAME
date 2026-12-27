@@ -64,15 +64,18 @@ pub(super) fn deployable(s: &GameState, town: &Town, r: &Rival) -> f64 {
 }
 /// What a firm can put to work, kept from one question to the next while its money and its books stand still.
 #[derive(Default)]
-pub(super) struct Means { purse: Option<room::Purse>, read: Option<f64> }
+pub(super) struct Means { purse: Option<room::Purse>, read: Option<f64>, struck: firmbills::Struck }
 impl Means {
+    /// The firm's money moved, or what it owes, and no building did: its balloons are read again on the appraisals struck.
+    pub fn money_moved(&mut self) { (self.purse, self.read) = (None, None); }
     /// `spend > deployable(..)` on the town `town` makes, its balloons' gaps read only where the answer turns on them.
     pub fn short_of<'p>(&mut self, s: &GameState, town: impl Fn() -> Town<'p>, r: &Rival, spend: f64) -> bool {
         let rows = || firmbills::rows_of(s, &r.id);
         let purse = self.purse.get_or_insert_with(|| town().read(s, |_, recs, _| room::Purse::of(s, recs, r, &rows())));
         let (least, most) = (purse.least(), purse.most());
         let short = if (spend > least) == (spend > most) { spend > most } else {
-            spend > *self.read.get_or_insert_with(|| purse.after(town().read(s, |lp, recs, _| firmbills::total(&firmbills::gaps_shared(s, lp, recs, r, &rows())))))
+            let struck = &mut self.struck;
+            spend > *self.read.get_or_insert_with(|| purse.after(town().read(s, |lp, recs, _| firmbills::total(&firmbills::gaps_struck(s, lp, recs, r, &rows(), struck)))))
         };
         debug_assert_eq!(short, spend > deployable(s, &town(), r));
         short

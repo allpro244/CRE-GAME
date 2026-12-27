@@ -50,6 +50,7 @@
 // and every player of a generated island would otherwise download it. Call
 // `loadManhattanPlat()` (index.mjs `preloadCity`) before `makeCity`.
 import { makeProjection, ringArea } from "./geom.mjs";
+import * as TM from "./maths.mjs";
 
 /** Midtown, so the metre frame's origin is somewhere a player will spend time.
  *  pipeline/manhattan/bake.py projects into this same frame. */
@@ -105,7 +106,7 @@ const BEAR_GRID = 29;      // the Commissioners' survey
 // The grid frame, used to write the district cuts through real places.
 const TH = (BEAR_GRID * Math.PI) / 180;
 /** Northward along the avenues. Uptown is positive. */
-const UP = [Math.sin(TH), Math.cos(TH)];
+const UP = [TM.sin(TH), TM.cos(TH)];
 
 /**
  * A cut, with its sides resolved BY PROBE rather than by convention.
@@ -129,7 +130,7 @@ const CUT_AVENUE = 90 - BEAR_GRID;      // a line along the avenues: an east/wes
 function halfPlane(px, py, deg) {
   const t = (deg * Math.PI) / 180;
   // The normal is perpendicular to the line direction [cos t, sin t].
-  const nx = -Math.sin(t), ny = Math.cos(t);
+  const nx = -TM.sin(t), ny = TM.cos(t);
   return [nx, ny, px * nx + py * ny];
 }
 

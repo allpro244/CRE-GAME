@@ -23,8 +23,9 @@ import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
-import { initialCondIdx, resolveRec, marketAppraisal, marketValueBridge, inPlace, noiLines, remainingAbatement, marketRentPsfYr, useRentPsfYr, flatsRollPsf, flatsMarkPsf, rentableSf, rentableRatio, plateOf, useRentableSf, scoreParts, buildingScore, assetValue, landValue, propertyTaxYr, recoveryOf } from "@/iface/gen/value";
-import { DEV_MARGIN } from "@/shared/value";
+import { initialCondIdx, resolveRec, marketAppraisal, marketValueBridge, inPlace, noiLines, remainingAbatement, marketRentPsfYr, useRentPsfYr, flatsRollPsf, flatsMarkPsf, rentableSf, rentableRatio, plateOf, useRentableSf, scoreParts, buildingScore, assetValue, landValue, propertyTaxYr } from "@/iface/gen/value";
+import { recoveryOf } from "@/shared/value";
+import { DEV_MARGIN, costPaid } from "@/shared/value";
 import { maxBuildable, replacementCost } from "@/iface/gen/dev";
 import { ownReadOf, streetReader } from "@/iface/gen/plans";
 import { streetBestBid } from "@/iface/gen/propmarket";
@@ -471,7 +472,7 @@ function IncomeSection({ game, m }: { game: GameState; m: MemoRead }) {
       ...(os.groundRent > 0 ? [{ k: "Ground rent", v: -os.groundRent }] : []),
       { k: "NOI", v: os.noi, strong: true, rule: true },
     ];
-    if (cash.freeRent > 0) lines.push({ k: "Free rent, this year", v: -cash.freeRent }, { k: "Cash NOI", v: cash.noi });
+    if (cash.freeRent > 0) lines.push({ k: "Free rent, per year until it ends", v: -cash.freeRent }, { k: "Cash NOI", v: cash.noi });
     ratio = os.egi > 0 ? (os.opex + os.tax + os.mgmt + os.reserve) / os.egi : 0;
     leakage = os.leakage;
   } else {
@@ -540,6 +541,7 @@ function DebtSection({ game, parcels, m }: { game: GameState; parcels: ParcelTab
         syn
           ? ["Your equity", `${usd(syn.yours)} of ${usd(syn.equity)}`]
           : [h.jv ? `Your ${Math.round((1 - jvShare) * 100)}% equity` : "Equity", usd(equity), { strong: true }],
+        (h.swapGain ?? 0) > 0 && ["Paid, incl. closing costs", usd(costPaid(h))],
         ["Cost basis", usd(h.costBasis)],
         (h.deprTaken ?? 0) > 0 && ["Depreciation taken", usd(-(h.deprTaken ?? 0))],
         ret && [<Gloss key="em" term="equity multiple">Equity multiple</Gloss>, `${ret.multiple.toFixed(2)}x over ${ret.years.toFixed(1)} yr`, { bad: ret.multiple < 1 }],
@@ -575,7 +577,7 @@ function ValuationSection({ game, parcels, m }: { game: GameState; parcels: Parc
           : ["Last sale", "None on record"],
         h && ["Assessed value", usd(h.assessed ?? h.costBasis)],
       ]} />
-      <ValueBridgeFold br={marketValueBridge(game, rec, bbl, m.cond, parcels)} summary={band(bbl, m.value)} rentVs={m.roll ? leaseRentVsMarket(game.econ, rec, m.roll) : null} />
+      <ValueBridgeFold mixed={isMixedUse(rec)} br={marketValueBridge(game, rec, bbl, m.cond, parcels)} summary={band(bbl, m.value)} rentVs={m.roll ? leaseRentVsMarket(game.econ, rec, m.roll) : null} />
     </Section>
   );
 }

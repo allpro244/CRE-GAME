@@ -83,3 +83,20 @@ pub fn sync_parts(h: &mut Holding, ceil: f64, rec: &ParcelRecord) -> Parts {
     h.parts = Some(to(p));
     p
 }
+/// The four parts as they stand in `month`: the building's own once a month has worked them out, and until then what that
+/// month will make of its condition (sync_parts). Read as one average until then, a roof and a facade fell due together
+/// the month a building was bought, and only one of them a month later.
+pub fn parts_now(rec: &ParcelRecord, h: &Holding, month: f64) -> Parts {
+    if let Some(p) = &h.parts { return of(p); }
+    let mut x = h.clone();
+    if x.condIdx.is_none() { x.condIdx = Some(JsNum(super::rent::initial_cond_idx(rec, h.boughtM.0, Some(h.condition.as_str())))); }
+    sync_parts(&mut x, super::rent::cond_ceiling(rec, month), rec)
+}
+/// value.ts partDueM: the month a part falls due (now plus what is left of its life).
+pub fn part_due_m(rec: &ParcelRecord, i: usize, idx: f64, month: f64) -> f64 {
+    let open = part_new(rec, month, i);
+    let span = open - T::PART_END;
+    let life = part_life_m(i, part_spec(rec, i));
+    let eff = if span > 0.0 { max(0.0, life * (open - idx) / span) } else { 0.0 };
+    round(month + life - eff)
+}

@@ -4,6 +4,7 @@
  *
  * Expiring: the leases across your buildings, soonest first.
  */
+import { purseWords } from "./Owner";
 import { useMemo } from "react";
 import { dominantUse } from "@/iface/gen/mix";
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -46,8 +47,8 @@ export function LeasingExpiring() {
   // extend"). The button was there with no terms beside it and answered an
   // error for most tenants. Each row now carries the offer the tenant would
   // sign today (its rent, the years it adds, the commission) or why there is none.
-  const have = fundableNow(game, parcels);
-  const tooDear = (r: RollRow) => (ext.get(r.key)?.cost ?? 0) > have;
+  const haveOn = (bbl: string) => fundableNow(game, parcels, { bbl: bbl });
+  const tooDear = (r: RollRow) => (ext.get(r.key)?.cost ?? 0) > haveOn(r.bbl);
   const noExt = (r: RollRow) => r.endM - game.month <= 9
     ? "Too close to the end of the lease to extend early. The tenant will write to you about renewing."
     : "This tenant would not sign an early extension today";
@@ -79,7 +80,7 @@ export function LeasingExpiring() {
       <DataTable id="leasing-roll" cols={cols} rows={rows} rowKey={(r) => r.key} initialSort={{ col: "end", dir: 1 }} empty="No lease ends in the next three years"
         onRow={(r) => sel(r.bbl)}
         actions={(r) => <button type="button" className="btn" disabled={!ext.get(r.key) || tooDear(r)}
-          title={tooDear(r) ? `The commission is ${fmtFig(ext.get(r.key)!.cost, "usd")}. Your cash and line of credit come to ${fmtFig(Math.max(0, have), "usd")}.`
+          title={tooDear(r) ? `The commission is ${fmtFig(ext.get(r.key)!.cost, "usd")}. ${purseWords(game, r.bbl)}: ${fmtFig(Math.max(0, haveOn(r.bbl)), "usd")}.`
             : ext.get(r.key) ? `Signs today on the terms in this row, and costs ${fmtFig(ext.get(r.key)!.cost, "usd")} (blend and extend)` : noExt(r)}
           onClick={(e) => { e.stopPropagation(); useStore.getState().extendLease(r.bbl, r.idx); }}>Extend early</button>} />
     </div>

@@ -10,6 +10,7 @@
 
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
+use crate::state::{JsMap, JsNum};
 use super::firmplans::{self, Lot, PlanOpts};
 use super::room::Recs;
 use super::tables as T;
@@ -24,10 +25,39 @@ fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&
 /// rivals.ts exiting.
 fn exiting(r: &Rival) -> bool { r.homeBy.is_some() || r.sellByM.is_some() }
 
-/// rivals.ts basisShare: the deed's share of the firm's aggregate book.
-pub fn basis_share(r: &Rival) -> f64 {
+/// WHAT A DEED COST THE FIRM: the price and the works on that deed, as yours is (Holding.costBasis). A sale was taxed on the
+/// firm's average cost a deed, so a builder with two bare lots and a new building was taxed as if the building had cost
+/// a third of the three: builders paid $16 to $24 of tax for each $100 a project cost, on $20 to $43 of profit (FINDINGS_BUILDERS.md).
+/// Basis is the cost of that property: 26 USC 1012. A deed from before costs were kept by deed has its part of what is
+/// left, by what each is worth, as the price of several bought together is split (IRS Publication 551).
+/// (Until the game opens, `played`, it is the average: a town opens as it did.)
+pub fn deed_cost(r: &Rival, bbl: &str, played: bool) -> f64 {
+    if !played { let basis = r.basis.map_or(0.0, |v| v.0); return min(basis, basis / max(1.0, r.bbls.len() as f64)); }
+    let known = r.costOf.as_ref();
+    if let Some(c) = known.and_then(|m| m.get(bbl)) { return c.0; }
     let basis = r.basis.map_or(0.0, |v| v.0);
-    min(basis, basis / max(1.0, r.bbls.len() as f64))
+    let rest = max(0.0, basis - known.map_or(0.0, |m| m.0.iter().fold(0.0, |a, (_, v)| a + v.0)));
+    let others: Vec<&String> = r.bbls.iter().filter(|b| known.is_none_or(|m| m.get(b).is_none())).collect();
+    let mark = |b: &str| r.marks.as_ref().and_then(|m| m.get(b)).map_or(0.0, |x| max(0.0, x.v.0));
+    let all = others.iter().fold(0.0, |a, b| a + mark(b));
+    let own = mark(bbl);
+    if own > 0.0 && all > 0.0 && others.iter().all(|b| mark(b) > 0.0) { return min(rest, rest * own / all); }
+    min(rest, rest / max(1.0, others.len() as f64))
+}
+/// `cost` more put into a deed: on the firm's books and, once the game is open, on the deed.
+pub fn add_cost(r: &mut Rival, bbl: &str, cost: f64, played: bool) {
+    let was = if played { deed_cost_kept(r, bbl) } else { None };
+    r.basis = Some(JsNum(round(r.basis.map_or(0.0, |v| v.0) + cost)));
+    if played { r.costOf.get_or_insert_with(JsMap::new).set(bbl, JsNum(round(was.unwrap_or(0.0) + cost))); }
+}
+/// What the books already have in a deed the firm holds (None: it does not hold it).
+fn deed_cost_kept(r: &Rival, bbl: &str) -> Option<f64> { r.bbls.iter().any(|b| b == bbl).then(|| deed_cost(r, bbl, true)) }
+/// A deed gone: its cost comes off the books. Returns what that was.
+pub fn drop_cost(r: &mut Rival, bbl: &str, played: bool) -> f64 {
+    let cost = deed_cost(r, bbl, played);
+    if let Some(m) = r.costOf.as_mut() { m.remove(bbl); }
+    r.basis = Some(JsNum(max(0.0, round(r.basis.map_or(0.0, |v| v.0) - cost))));
+    cost
 }
 
 /// holderFloor.ts firmTaxStatus.
@@ -44,7 +74,7 @@ pub fn gains_tax_on(s: &GameState, lp: &value::LandPx, r: &Rival, bbl: &str, rec
     let dealer = matches!(cap, Some(CapitalSource::ReitListed) | Some(CapitalSource::ReitNontraded))
         && s.month.0 - r.heldSince.as_ref().and_then(|h| h.get(bbl)).map_or_else(born, |v| v.0) < T::REIT_SAFE_HARBOUR_M;
     if !dealer && !(rates.a1 > 0.0) && !(rates.a2 > 0.0) { return 0.0; }
-    let cost = basis_share(r);
+    let cost = deed_cost(r, bbl, super::room::played(s));
     let c = firmplans::street_sale_cost(1_000_000.0, s) / 1_000_000.0;
     let x = max(0.0, price) * (1.0 - c);
     let mut d = 0.0;
@@ -65,19 +95,18 @@ pub fn jv_lp_take(jv: Option<&RivalJvsEntry>, net: f64, month: f64) -> f64 {
     if !(net > 0.0) { return 0.0; }
     let paid_in = jv.lp.0 + jv.gp.0;
     if !(paid_in > 0.0) { return 0.0; }
-    let lp_frac = jv.lp.0 / paid_in;
-    let pref = paid_in * crate::fmath::pow(1.0 + T::FUND_PREF, max(0.0, month - jv.m.0) / 12.0);
-    if net <= pref { return round(net * lp_frac); }
-    round(pref * lp_frac + (net - pref) * lp_frac * (1.0 - T::FUND_PROMOTE))
+    super::dealcash::share(jv, net, super::dealcash::owed(jv, month))
 }
 
 /// rivals.ts disposalNet: what a sale at `px` puts in the firm's account.
 pub fn disposal_net(s: &GameState, lp: &value::LandPx, r: &Rival, bbl: &str, rec: Option<&ParcelRecord>, px: f64) -> f64 {
-    let tax = gains_tax_on(s, lp, r, bbl, rec, px);
+    let tax = round(gains_tax_on(s, lp, r, bbl, rec, px) * super::dealcash::tax_part(s, r, bbl));
     let costs = firmplans::street_sale_cost(px, s);
     let early = super::rivaldebt::exit_penalty(s, r, bbl);
-    let left = px - super::rivaldebt::sale_relief(s, r, bbl, px, tax + costs + early) - tax - costs;
+    let theirs = if super::room::played(s) { super::dealcash::of_sale(s, r, bbl, px, costs, early) } else { 0.0 };
+    let left = px - super::rivaldebt::sale_relief(s, r, bbl, px, tax + costs + early + theirs) - tax - costs;
     let gross = left - min(early, max(0.0, left));
+    if super::room::played(s) { return gross - theirs; }
     gross - jv_lp_take(r.jvs.as_ref().and_then(|j| j.get(bbl)), gross, s.month.0)
 }
 
@@ -111,12 +140,23 @@ pub fn deed_held_m(s: &GameState, r: &Rival, bbl: &str) -> f64 {
     max(0.0, s.month.0 - r.heldSince.as_ref().and_then(|h| h.get(bbl)).map_or(r.bornM.0, |v| v.0))
 }
 
+/// What an owner believes the market pays for its building, `own` as it stands (value::read_with_site); under a building on
+/// leased land there is no site of its own to sell.
+pub fn seller_read(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, v: &dealview::DealView, own: f64) -> f64 {
+    if v.ground.pv > 0.0 { max(0.0, own) } else { value::read_with_site(lp, rec, &s.econ, v.clearing, own) }
+}
 /// propmarket.ts SaleWhy.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SaleWhy { Duress, Forced, Voluntary }
 /// sellerTerms' answer.
 #[derive(Clone, Copy, Debug)]
-pub struct Terms { pub reserve: f64, pub ask: f64, pub in_use: f64, pub read: f64 }
+pub struct Terms { pub reserve: f64, pub ask: f64, pub in_use: f64, pub read: f64,
+    /// a willing seller's keep before the costs of a sale (None where it must sell): what holding on is worth to it
+    pub stay: Option<Stay> }
+/// What a building is worth to an owner that keeps it, its later sale tax taken off; the tax a sale today would owe; the
+/// years its plan keeps it (None: for good) and the rate that plan is struck at.
+#[derive(Clone, Copy, Debug)]
+pub struct Stay { pub worth: f64, pub tax: f64, pub years: Option<f64>, pub rate: f64 }
 
 /// propmarket.ts sellerTerms (no `keeping`): a named seller's terms, from its own situation.
 #[allow(clippy::too_many_arguments)]
@@ -134,48 +174,67 @@ pub fn seller_terms_keeping(s: &GameState, lp: &value::LandPx, recs: Recs, r: &R
     let vessel = if listed || !built(rec) { None } else { Some(appraise::conveyed_vessel(s, rec, false, grade)) };
     let own = || vessel.as_ref().and_then(|v| appraise::owner_disclosure(rec, v, q_own));
     let view0 = dealview::deal_view_own(s, lp, rec, bbl, max(1.0, mark_v), grade, q_own, false, false, own(), true, false);
-    let read = match &view0 { Some(v0) => max(lp.value(rec), firmplans::own_read(s, r, rec, Some(v0))), None => mark_v };
+    let read = match &view0 { Some(v0) => seller_read(s, lp, rec, v0, firmplans::own_read(s, r, rec, Some(v0))), None => mark_v };
     let view = match &view0 {
         None => None,
         Some(_) if read > 0.0 => dealview::deal_view_own(s, lp, rec, bbl, read, grade, q_own, false, false, own(), false, false),
         Some(_) => dealview::deal_view_own(s, lp, rec, bbl, max(1.0, mark_v), grade, q_own, false, false, own(), false, false),
     };
+    // (the years its plan keeps the building, None for one it never means to sell, and the rate its plan is struck at)
+    let mut kept: (Option<f64>, f64) = (None, 0.0);
     let in_use = match &view {
         Some(v) => {
             let mut o = PlanOpts { owner: true, held_m: Some(deed_held_m(s, r, bbl)), end_m: team::deed_end_m(s, r, bbl), ..Default::default() };
             if let Some((end_m, exit_px)) = keeping { o.income = true; o.end_m = Some(end_m); o.exit_px = exit_px; }
-            firmplans::limit_of(s, lp, recs, r, rec, Some(v), &o, lot).map_or(mark_v, |l| l.max)
+            firmplans::limit_of(s, lp, recs, r, rec, Some(v), &o, lot).map_or(mark_v, |l| { kept = (l.plan.inputs.years, l.uw.r); l.max })
         }
         None => mark_v,
     };
     let row = row_of(s, r, bbl);
     let payoff = row.map_or(0.0, |x| x.balance.0);
     let sell_cost = firmplans::street_sale_cost(1_000_000.0, s) / 1_000_000.0;
-    let clear = min(payoff / max(0.5, 1.0 - sell_cost), short_sale_floor(s, r, rec, bbl, mark_v, view.as_ref().map(|v| v.noi_pre)).unwrap_or(f64::INFINITY));
+    // (what its lender would settle for is what a court would net it: from the best buyer in town, where the firm must sell,
+    // and not from the appraisal, which nobody has offered: listings.rs come_down)
+    let court = if why == SaleWhy::Forced && payoff > 0.0 {
+        let heard = bidround::forced_sale_ask(s, lp, recs, rec, bbl, mark_v, lot);
+        if heard > 0.0 { heard } else { mark_v }
+    } else { mark_v };
+    let clear = min(payoff / max(0.5, 1.0 - sell_cost), short_sale_floor(s, r, rec, bbl, court, view.as_ref().map(|v| v.income_pre())).unwrap_or(f64::INFINITY));
     let rnd = |x: f64| round(max(0.0, x) / 1000.0) * 1000.0;
     match why {
-        SaleWhy::Duress => return Terms { reserve: 0.0, ask: rnd(max(read, clear)), in_use, read },
-        SaleWhy::Forced => return Terms { reserve: rnd(clear), ask: rnd(max(clear, read)), in_use, read },
+        SaleWhy::Duress => return Terms { reserve: 0.0, ask: rnd(max(read, clear)), in_use, read, stay: None },
+        SaleWhy::Forced => return Terms { reserve: rnd(clear), ask: rnd(max(clear, read)), in_use, read, stay: None },
         SaleWhy::Voluntary => {}
     }
+    // (a firm that need not sell goes by last year's market, for what it keeps and for what it asks)
+    let late = if built(rec) { dealview::owners_late(&s.econ, rec.class.as_str()) } else { 1.0 };
+    let (in_use, read) = (in_use * late, read * late);
     let mut carry_cost = 0.0;
     if let (Some(row), Some(v)) = (row, &view) {
         if row.balance.0 > 0.0 {
             let rate = max(0.0, row.ratePct.0) / 100.0;
-            let bleed = row.balance.0 * rate - v.noi_pre;
+            let bleed = row.balance.0 * rate - v.income_pre();
             let yrs = max(0.0, (row.maturityM.0 - s.month.0) / 12.0);
             if bleed > 0.0 && yrs > 0.0 { carry_cost = if rate > 0.0 { bleed * (1.0 - crate::fmath::pow(1.0 + rate, -yrs)) / rate } else { bleed * yrs }; }
         }
     }
-    let keep = max(0.0, in_use - carry_cost) + gains_tax_on(s, lp, r, bbl, Some(rec), in_use) + firmplans::street_sale_cost(in_use, s) + super::rivaldebt::exit_penalty(s, r, bbl) + redeploy_cost(s, r, in_use);
+    // Keeping the building puts its sale tax off, it does not end it. The later sale owes it too: at the plan's own exit,
+    // or for a firm with no exit at the register's own rate of sale (holderfloor.rs holder_floor's t_def). What it expects
+    // to pay then, at its own rate, comes off the keep, as it does for a private owner. Putting off the tax is worth 10% to
+    // 62% of it, by how long the next building is held (Ling and Petrova, https://benny.aeaweb.org/conference/2017/preliminary/paper/Y6B2YAHi).
+    let tax = gains_tax_on(s, lp, r, bbl, Some(rec), in_use);
+    let rate = max(0.0, kept.1);
+    let later = tax * match kept.0 { Some(y) => crate::fmath::pow(1.0 + rate, -max(0.0, y)), None => { let l = super::holderlife::lambda_sale(); l / (l + rate) } };
+    let worth = max(0.0, in_use - carry_cost - later);
+    let keep = worth + tax + firmplans::street_sale_cost(in_use, s) + super::rivaldebt::exit_penalty(s, r, bbl) + redeploy_cost(s, r, in_use);
     let reserve = rnd(max(clear, keep));
-    Terms { reserve, ask: rnd(max(reserve, keep)), in_use, read }
+    Terms { reserve, ask: rnd(max(reserve, keep)), in_use, read, stay: Some(Stay { worth, tax, years: kept.0, rate }) }
 }
 
 /// rivals.ts voluntaryTerms: a willing seller's reserve, and its ask at its own read (never under the reserve).
 #[allow(clippy::too_many_arguments)]
 pub fn voluntary_terms(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, rec: &ParcelRecord, bbl: &str, bov: f64, lot: Option<&Lot>) -> (f64, f64) {
-    voluntary_of(&seller_terms(s, lp, recs, r, rec, bbl, bov, SaleWhy::Voluntary, Some(mark::asset_grade(r, rec)), lot), bov)
+    voluntary_of(&seller_terms(s, lp, recs, r, rec, bbl, bov, SaleWhy::Voluntary, Some(mark::asset_grade(s, r, rec)), lot), bov)
 }
 /// voluntary_terms off the terms already struck at the firm's own grade.
 pub fn voluntary_of(t: &Terms, bov: f64) -> (f64, f64) {
@@ -185,7 +244,7 @@ pub fn voluntary_of(t: &Terms, bov: f64) -> (f64, f64) {
 /// rivals.ts rivalAsk: what a firm quotes you for one of its deeds, and its note.
 pub fn rival_ask<'m>(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, bbl: &str, lot_for: &dyn Fn(&ParcelRecord) -> Option<Lot<'m>>) -> (f64, String) {
     let Some(rec) = recs(bbl) else { return (0.0, format!("{}: no deed to quote.", r.name)) };
-    let g = mark::asset_grade(r, &rec);
+    let g = mark::asset_grade(s, r, &rec);
     let v = appraise::conveyed_value(s, lp, &rec, false, Some(g));
     let lot = lot_for(&rec);
     if r.stressMs.is_some_and(|x| truthy(x.0) && x.0 > 4.0) {
@@ -221,7 +280,7 @@ pub struct DuressOffer { pub v: f64, pub heard: f64, pub desperate: f64, pub qui
 #[allow(clippy::too_many_arguments)]
 pub fn duress_offer<'m>(s: &GameState, lp: &value::LandPx, recs: Recs, r: &Rival, bbl: &str, rec: &ParcelRecord, opinion: bool, lot_for: &dyn Fn(&ParcelRecord) -> Option<Lot<'m>>) -> DuressOffer {
     let sell_rec = recs(bbl).unwrap_or_else(|| rec.clone());
-    let v = appraise::conveyed_deed(s, lp, &sell_rec, true, Some(mark::asset_grade(r, &sell_rec))).0;
+    let v = appraise::conveyed_deed(s, lp, &sell_rec, true, Some(mark::asset_grade(s, r, &sell_rec))).0;
     let credible = !s.holdings.0.is_empty() || s.street.as_ref().and_then(|m| m.get(&r.id)).is_some_and(|t| truthy(t.deals.0));
     let heard = if opinion { v } else { let lot = lot_for(&sell_rec); bidround::forced_sale_price(s, lp, recs, &sell_rec, bbl, v, lot.as_ref()) };
     let aum = r.aum.map_or(0.0, |x| x.0);

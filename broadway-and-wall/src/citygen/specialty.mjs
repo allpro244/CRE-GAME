@@ -26,15 +26,16 @@
 // industries (shops, restaurants, schools, doctors, the trades) keep the
 // national mix — they follow the town's people.
 import { FLOOR_PER_RESIDENT } from "./floorDemand.mjs";
+import * as TM from "./maths.mjs";
 
 const SPREAD = [[30_000, 1.25], [110_000, 1.10], [450_000, 0.89], [2_000_000, 0.72]];
 /** The CBP spread for a region of `jobs` employment, interpolated on log size. */
 export function specSpread(jobs) {
-  const x = Math.log(Math.max(1, jobs));
-  if (x <= Math.log(SPREAD[0][0])) return SPREAD[0][1];
+  const x = TM.log(Math.max(1, jobs));
+  if (x <= TM.log(SPREAD[0][0])) return SPREAD[0][1];
   for (let i = 1; i < SPREAD.length; i++) {
     const [j0, s0] = SPREAD[i - 1], [j1, s1] = SPREAD[i];
-    if (x <= Math.log(j1)) return s0 + (s1 - s0) * (x - Math.log(j0)) / (Math.log(j1) - Math.log(j0));
+    if (x <= TM.log(j1)) return s0 + (s1 - s0) * (x - TM.log(j0)) / (TM.log(j1) - TM.log(j0));
   }
   return SPREAD[SPREAD.length - 1][1];
 }
@@ -46,7 +47,7 @@ const hash = (str) => {
   return ((x >>> 0) + 0.5) / 4294967297;
 };
 /** A standard normal from two hashes (Box-Muller). */
-const normal = (key) => Math.sqrt(-2 * Math.log(hash(key + "|a"))) * Math.cos(2 * Math.PI * hash(key + "|b"));
+const normal = (key) => Math.sqrt(-2 * TM.log(hash(key + "|a"))) * TM.cos(2 * Math.PI * hash(key + "|b"));
 
 /**
  * The town's location quotient for each industry id (1 for every industry
@@ -59,7 +60,7 @@ export function townLQ(seed, sd) {
   let nat = 0, town = 0;
   for (const r of FLOOR_PER_RESIDENT) {
     if (!r.traded) continue;
-    const lq = Math.exp(sd * normal(`lq:${seed >>> 0}:${r.id}`) - (sd * sd) / 2);
+    const lq = TM.exp(sd * normal(`lq:${seed >>> 0}:${r.id}`) - (sd * sd) / 2);
     out[r.id] = lq;
     nat += r.jobs; town += r.jobs * lq;
   }

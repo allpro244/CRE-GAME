@@ -129,10 +129,68 @@ pub fn exp(mut x: f64) -> f64 {
 pub fn exp_col(v: &mut [f64]) {
     #[cfg(debug_assertions)]
     let want: Vec<u64> = v.iter().map(|x| exp(*x).to_bits()).collect();
-    if v.iter().fold(true, |ok, x| ok & (*x <= 0.0) & (*x >= -700.0)) { for x in v.iter_mut() { *x = exp_down(*x); } }
-    else { for x in v.iter_mut() { *x = exp(*x); } }
+    // four at a time on a processor that can: the same additions and multiplications in the same order, none joined, so
+    // the same bits on every PC
+    #[cfg(target_arch = "x86_64")]
+    let done = if std::arch::is_x86_feature_detected!("avx2") { unsafe { exps_wide(v) } } else { exps(v) };
+    #[cfg(not(target_arch = "x86_64"))]
+    let done = exps(v);
+    if !done { for x in v.iter_mut() { *x = exp(*x); } }
     #[cfg(debug_assertions)]
     for (x, w) in v.iter().zip(want) { assert_eq!(x.to_bits(), w, "exp_col"); }
+}
+#[inline(always)]
+fn exps(v: &mut [f64]) -> bool {
+    let ok = v.iter().fold(true, |ok, x| ok & (*x <= 0.0) & (*x >= -700.0));
+    if ok { for x in v.iter_mut() { *x = exp_down(*x); } }
+    ok
+}
+/// `exps` written out for four at a time: left to the compiler, a column of ten or the end of a longer one went one by one.
+/// SAFETY: only on a processor with AVX2. (It has no fused multiply-add: that would round once where the others round twice.)
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn exps_wide(v: &mut [f64]) -> bool {
+    use std::arch::x86_64::*;
+    let all = _mm256_set1_pd;
+    let past = |x: __m256d| _mm256_or_pd(_mm256_cmp_pd::<_CMP_NLE_UQ>(x, _mm256_setzero_pd()), _mm256_cmp_pd::<_CMP_NGE_UQ>(x, all(-700.0)));
+    // `exp_down`, line for line (a choice between two values is a blend on the same comparison)
+    let four = |x: __m256d| {
+        let (one, two, shift) = (all(1.0), all(2.0), all(6755399441055744.0));
+        let ax = _mm256_xor_pd(x, all(-0.0));
+        let q = _mm256_sub_pd(_mm256_mul_pd(all(INVLN2), x), all(0.5));
+        let near = _mm256_sub_pd(_mm256_add_pd(q, shift), shift);
+        let up = _mm256_add_pd(near, one);
+        let far = _mm256_blendv_pd(near, up, _mm256_cmp_pd::<_CMP_LT_OQ>(near, q));
+        let k = _mm256_blendv_pd(far, all(-1.0), _mm256_cmp_pd::<_CMP_LT_OQ>(ax, all(words(0x3FF0A2B2, 0))));
+        let k = _mm256_blendv_pd(k, _mm256_setzero_pd(), _mm256_cmp_pd::<_CMP_LT_OQ>(ax, all(words(0x3fd62e43, 0))));
+        let (hi_, lo_) = (_mm256_sub_pd(x, _mm256_mul_pd(k, all(LN2_HI))), _mm256_mul_pd(k, all(LN2_LO)));
+        let r = _mm256_sub_pd(hi_, lo_);
+        let t = _mm256_mul_pd(r, r);
+        let mut c = _mm256_add_pd(all(P4), _mm256_mul_pd(t, all(P5)));
+        for p in [P3, P2, P1] { c = _mm256_add_pd(all(p), _mm256_mul_pd(t, c)); }
+        let c = _mm256_sub_pd(r, _mm256_mul_pd(t, c));
+        let y = _mm256_sub_pd(_mm256_sub_pd(lo_, _mm256_div_pd(_mm256_mul_pd(r, c), _mm256_sub_pd(two, c))), hi_);
+        let power = _mm256_slli_epi64::<52>(_mm256_castpd_si256(_mm256_add_pd(k, all(4503599627370496.0 + 1023.0))));
+        let y = _mm256_mul_pd(_mm256_sub_pd(one, y), _mm256_castsi256_pd(power));
+        _mm256_blendv_pd(y, _mm256_add_pd(one, x), _mm256_cmp_pd::<_CMP_LT_OQ>(ax, all(words(0x3e300000, 0))))
+    };
+    let (n, at) = (v.len() / 4 * 4, v.as_mut_ptr());
+    let mut last = [0.0; 4];
+    last[..v.len() - n].copy_from_slice(&v[n..]);
+    let mut end = _mm256_loadu_pd(last.as_ptr());
+    let mut bad = past(end);
+    let mut i = 0;
+    while i < n { bad = _mm256_or_pd(bad, past(_mm256_loadu_pd(at.add(i)))); i += 4; }
+    if _mm256_movemask_pd(bad) != 0 { return false; }
+    i = 0;
+    while i < n { _mm256_storeu_pd(at.add(i), four(_mm256_loadu_pd(at.add(i)))); i += 4; }
+    if n < v.len() {
+        end = four(end);
+        _mm256_storeu_pd(last.as_mut_ptr(), end);
+        let rest = v.len() - n;
+        v[n..].copy_from_slice(&last[..rest]);
+    }
+    true
 }
 /// `exp` for -700 <= x <= 0: its own steps in its own order, each of its branches a choice between two values. Its
 /// tests of the high word are tests of |x| against the word's first double; its branch without a k is the other one at
@@ -510,23 +568,6 @@ pub fn pow(x: f64, y: f64) -> f64 {
 }
 
 fn fdlibm_pow(x: f64, y: f64) -> f64 {
-    const BP: [f64; 2] = [1.0, 1.5];
-    const DP_H: [f64; 2] = [0.0, 5.84962487220764160156e-01];
-    const DP_L: [f64; 2] = [0.0, 1.35003920212974897128e-08];
-    const TWO53: f64 = 9007199254740992.0;
-    const L1: f64 = 5.99999999999994648725e-01;
-    const L2: f64 = 4.28571428578550184252e-01;
-    const L3: f64 = 3.33333329818377432918e-01;
-    const L4: f64 = 2.72728123808534006489e-01;
-    const L5: f64 = 2.30660745775561754067e-01;
-    const L6: f64 = 2.06975017800338417784e-01;
-    const LG2: f64 = 6.93147180559945286227e-01;
-    const LG2_H: f64 = 6.93147182464599609375e-01;
-    const LG2_L: f64 = -1.90465429995776804525e-09;
-    const OVT: f64 = 8.0085662595372944372e-17;
-    const CP: f64 = 9.61796693925975554329e-01;
-    const CP_H: f64 = 9.61796700954437255859e-01;
-    const CP_L: f64 = -7.02846165095275826516e-09;
     const IVLN2: f64 = 1.44269504088896338700e+00;
     const IVLN2_H: f64 = 1.44269502162933349609e+00;
     const IVLN2_L: f64 = 1.92596299112661746887e-08;
@@ -535,7 +576,7 @@ fn fdlibm_pow(x: f64, y: f64) -> f64 {
     let lx = lo(x);
     let hy = hi(y);
     let ly = lo(y);
-    let mut ix = hx & 0x7fffffff;
+    let ix = hx & 0x7fffffff;
     let iy = hy & 0x7fffffff;
 
     if (iy as u32 | ly) == 0 { return 1.0; }
@@ -573,7 +614,7 @@ fn fdlibm_pow(x: f64, y: f64) -> f64 {
         if hy == 0x40000000 { return x * x; }
         if hy == 0x3fe00000 && hx >= 0 { return x.sqrt(); }
     }
-    let mut ax = x.abs();
+    let ax = x.abs();
     if lx == 0 && (ix == 0x7ff00000 || ix == 0 || ix == 0x3ff00000) {
         let mut z = ax;
         if hy < 0 { z = 1.0 / z; }
@@ -586,7 +627,7 @@ fn fdlibm_pow(x: f64, y: f64) -> f64 {
         }
         return z;
     }
-    let mut n: i32 = (hx >> 31) + 1;
+    let n: i32 = (hx >> 31) + 1;
     if (n | yisint) == 0 { return f64::NAN; }
     let mut s = 1.0;
     if (n | (yisint - 1)) == 0 { s = -1.0; }
@@ -607,55 +648,79 @@ fn fdlibm_pow(x: f64, y: f64) -> f64 {
         tt1 = with_lo(tt1, 0);
         t1 = tt1;
         t2 = v - (tt1 - u);
-    } else {
-        n = 0;
-        if ix < 0x00100000 {
-            ax *= TWO53;
-            n -= 53;
-            ix = hi(ax);
-        }
-        n += (ix >> 20) - 0x3ff;
-        let j = ix & 0x000fffff;
-        ix = j | 0x3ff00000;
-        let k: usize;
-        if j <= 0x3988E {
-            k = 0;
-        } else if j < 0xBB67A {
-            k = 1;
-        } else {
-            k = 0;
-            n += 1;
-            ix -= 0x00100000;
-        }
-        ax = with_hi(ax, ix as u32);
-        let u = ax - BP[k];
-        let v = 1.0 / (ax + BP[k]);
-        let ss = u * v;
-        let s_h = with_lo(ss, 0);
-        let mut t_h = words((((ix >> 1) | 0x20000000) + 0x00080000 + ((k as i32) << 18)) as u32, 0);
-        let mut t_l = ax - (t_h - BP[k]);
-        let s_l = v * ((u - s_h * t_h) - s_h * t_l);
-        let mut s2 = ss * ss;
-        let mut r = s2 * s2 * (L1 + s2 * (L2 + s2 * (L3 + s2 * (L4 + s2 * (L5 + s2 * L6)))));
-        r += s_l * (s_h + ss);
-        s2 = s_h * s_h;
-        t_h = 3.0 + s2 + r;
-        t_h = with_lo(t_h, 0);
-        t_l = r - ((t_h - 3.0) - s2);
-        let u = s_h * t_h;
-        let v = s_l * t_h + t_l * ss;
-        let mut p_h = u + v;
-        p_h = with_lo(p_h, 0);
-        let p_l = v - (p_h - u);
-        let z_h = CP_H * p_h;
-        let z_l = CP_L * p_h + p_l * CP + DP_L[k];
-        let t = n as f64;
-        let mut tt1 = ((z_h + z_l) + DP_H[k]) + t;
-        tt1 = with_lo(tt1, 0);
-        t1 = tt1;
-        t2 = z_l - (((tt1 - t) - DP_H[k]) - z_h);
+    } else { (t1, t2) = log2_of(ax, ix); }
+    raised(s, y, t1, t2)
+}
+/// fdlibm's log2 of a positive number (`ix` its high word) in two parts, as its `pow` takes it for any |y| up to 2^31.
+#[inline]
+fn log2_of(mut ax: f64, mut ix: i32) -> (f64, f64) {
+    const BP: [f64; 2] = [1.0, 1.5];
+    const DP_H: [f64; 2] = [0.0, 5.84962487220764160156e-01];
+    const DP_L: [f64; 2] = [0.0, 1.35003920212974897128e-08];
+    const TWO53: f64 = 9007199254740992.0;
+    const L1: f64 = 5.99999999999994648725e-01;
+    const L2: f64 = 4.28571428578550184252e-01;
+    const L3: f64 = 3.33333329818377432918e-01;
+    const L4: f64 = 2.72728123808534006489e-01;
+    const L5: f64 = 2.30660745775561754067e-01;
+    const L6: f64 = 2.06975017800338417784e-01;
+    const CP: f64 = 9.61796693925975554329e-01;
+    const CP_H: f64 = 9.61796700954437255859e-01;
+    const CP_L: f64 = -7.02846165095275826516e-09;
+    let mut n: i32 = 0;
+    if ix < 0x00100000 {
+        ax *= TWO53;
+        n -= 53;
+        ix = hi(ax);
     }
-
+    n += (ix >> 20) - 0x3ff;
+    let j = ix & 0x000fffff;
+    ix = j | 0x3ff00000;
+    let k: usize;
+    if j <= 0x3988E {
+        k = 0;
+    } else if j < 0xBB67A {
+        k = 1;
+    } else {
+        k = 0;
+        n += 1;
+        ix -= 0x00100000;
+    }
+    ax = with_hi(ax, ix as u32);
+    let u = ax - BP[k];
+    let v = 1.0 / (ax + BP[k]);
+    let ss = u * v;
+    let s_h = with_lo(ss, 0);
+    let mut t_h = words((((ix >> 1) | 0x20000000) + 0x00080000 + ((k as i32) << 18)) as u32, 0);
+    let mut t_l = ax - (t_h - BP[k]);
+    let s_l = v * ((u - s_h * t_h) - s_h * t_l);
+    let mut s2 = ss * ss;
+    let mut r = s2 * s2 * (L1 + s2 * (L2 + s2 * (L3 + s2 * (L4 + s2 * (L5 + s2 * L6)))));
+    r += s_l * (s_h + ss);
+    s2 = s_h * s_h;
+    t_h = 3.0 + s2 + r;
+    t_h = with_lo(t_h, 0);
+    t_l = r - ((t_h - 3.0) - s2);
+    let u = s_h * t_h;
+    let v = s_l * t_h + t_l * ss;
+    let mut p_h = u + v;
+    p_h = with_lo(p_h, 0);
+    let p_l = v - (p_h - u);
+    let z_h = CP_H * p_h;
+    let z_l = CP_L * p_h + p_l * CP + DP_L[k];
+    let t = n as f64;
+    let mut tt1 = ((z_h + z_l) + DP_H[k]) + t;
+    tt1 = with_lo(tt1, 0);
+    (tt1, z_l - (((tt1 - t) - DP_H[k]) - z_h))
+}
+/// The rest of fdlibm's `pow`: s times 2 to y times the two parts of a log2.
+#[inline]
+fn raised(s: f64, y: f64, t1: f64, t2: f64) -> f64 {
+    const LG2: f64 = 6.93147180559945286227e-01;
+    const LG2_H: f64 = 6.93147182464599609375e-01;
+    const LG2_L: f64 = -1.90465429995776804525e-09;
+    const OVT: f64 = 8.0085662595372944372e-17;
+    let mut n;
     let y1 = with_lo(y, 0);
     let p_l = (y - y1) * t1 + y * t2;
     let mut p_h = y1 * t1;
@@ -699,6 +764,41 @@ fn fdlibm_pow(x: f64, y: f64) -> f64 {
         z = with_hi(z, tmp.wrapping_add(((n as u32) << 20) as i32) as u32);
     }
     s * z
+}
+
+/// One number raised to many powers: `at(y)` is `pow(x, y)` to the bit, with x's logarithm, over half of the sum, taken once.
+#[derive(Clone, Copy)]
+pub struct Powers { x: f64, log: Option<(f64, f64)> }
+impl Powers {
+    pub fn of(x: f64) -> Powers {
+        // (nought, one, the negatives and what is no number have branches of their own in `pow`)
+        let log = if x > 0.0 && x < f64::INFINITY && x != 1.0 { Some(log2_of(x, hi(x))) } else { None };
+        Powers { x, log }
+    }
+    #[inline]
+    pub fn at(&self, y: f64) -> f64 {
+        let v = match self.log {
+            // (so have these exponents, and those past 2^31)
+            Some((t1, t2)) if y != 0.0 && y.abs() != 1.0 && y != 2.0 && y != 0.5 && y.abs() < 2147483648.0 => raised(1.0, y, t1, t2),
+            _ => pow(self.x, y),
+        };
+        debug_assert_eq!(v.to_bits(), pow(self.x, y).to_bits());
+        v
+    }
+}
+#[test]
+fn powers_are_pow() {
+    let mut r = 1u64;
+    let mut next = || { r ^= r << 13; r ^= r >> 7; r ^= r << 17; r };
+    for i in 0..200_000 {
+        let x = match i % 4 { 0 => f64::from_bits(next()), 1 => 1.0 + (next() % 4000) as f64 / 1e4, 2 => (next() % 1_000_000) as f64 / 7e5, _ => [0.0, -0.0, 1.0, -1.0, 2.0, 5e-324, f64::MAX, f64::INFINITY, f64::NAN][next() as usize % 9] };
+        let p = Powers::of(x);
+        for k in 0..5 {
+            let y = match k { 0 => f64::from_bits(next()), 1 => -((next() % 60) as f64), 2 => (next() % 3000) as f64 / 97.0 - 9.0, 3 => [0.5, -0.5, 1.0, -1.0, 2.0, -2.0, 0.0, 2147483648.0, 2147483647.5, f64::INFINITY][next() as usize % 10], _ => (next() % 40) as f64 + 0.5 };
+            let (a, b) = (p.at(y), pow(x, y));
+            assert!(a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan()), "{x} ^ {y}: {a} {b}");
+        }
+    }
 }
 
 // ---------------------------------------------------------------- hypot
@@ -1147,6 +1247,27 @@ pub fn sin(x: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A column's `exp` is each number's, whatever its length, on numbers of every size the column takes and beside its steps.
+    #[test]
+    fn exp_col_is_exp() {
+        let mut seed = 9u64;
+        let mut u = || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; seed };
+        let steps = [0.0f64, 700.0, words(0x3FF0A2B2, 0), words(0x3fd62e43, 0), words(0x3e300000, 0), 5e-324, 0.6931471805599453];
+        for i in 0..60_000usize {
+            let col: Vec<f64> = (0..i % 23).map(|_| {
+                let r = u();
+                -match r % 4 {
+                    0 => (u() as f64 / u64::MAX as f64) * 700.0,
+                    1 => (u() as f64 / u64::MAX as f64) * 2.0,
+                    2 => f64::from_bits(((u() >> 2) % 0x4085_e000_0000_0000).max(1)),
+                    _ => f64::from_bits((steps[(r >> 8) as usize % steps.len()].to_bits() + (r >> 16) % 3).saturating_sub(1)).min(if r & 0x80 == 0 { 700.0 } else { 701.0 }),
+                }
+            }).collect();
+            let mut out = col.clone();
+            exp_col(&mut out);
+            for (x, y) in col.iter().zip(&out) { assert_eq!(y.to_bits(), exp(*x).to_bits(), "{x:e}"); }
+        }
+    }
     #[test]
     fn special_values() {
         assert_eq!(exp(1.0), std::f64::consts::E);

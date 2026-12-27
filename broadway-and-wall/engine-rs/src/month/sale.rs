@@ -141,6 +141,8 @@ pub fn sale_fee_rate(h: &Holding, s: &GameState) -> f64 {
     if h.sale.as_ref().and_then(|x| x.mode).is_some_and(|m| m.as_str() == "marketed") { return 0.025; }
     quiet_fee_rate(s)
 }
+/// A building its owner put up and sells within a year of its opening.
+fn built_to_sell(h: &Holding, s: &GameState) -> bool { h.deliveredM.is_some_and(|d| s.month.0 - d.0 < 12.0) }
 /// actions.ts saleTaxQuote: (net, gain, tax, recapture, appreciation).
 pub fn sale_tax_quote(h: &Holding, price: f64, s: &GameState) -> (f64, f64, f64, f64, f64) {
     let net = round(price * (1.0 - sale_fee_rate(h, s) - super::firmplans::transfer_tax_rate(s) - T::SALE_FRICTION));
@@ -151,7 +153,10 @@ pub fn sale_tax_quote(h: &Holding, price: f64, s: &GameState) -> (f64, f64, f64,
     let gain = net - (basis - depr);
     let recapture = max(0.0, min(depr, gain));
     let appreciation = max(0.0, gain - recapture);
-    let tax = round(recapture * T::RECAPTURE_RATE + appreciation * T::CAP_GAINS_RATE);
+    // a building put up to be sold is a builder's stock: its profit is income, not a gain on an investment (26 USC 1221(a)(1)). One
+    // kept a year after it opens is an investment (1222)
+    let rate = if built_to_sell(h, s) { T::INCOME_TAX_RATE } else { T::CAP_GAINS_RATE };
+    let tax = round(recapture * T::RECAPTURE_RATE + appreciation * rate);
     (net, gain, tax, recapture, appreciation)
 }
 /// actions.ts saleGains: (the owner's gain, the building's).
@@ -170,7 +175,7 @@ pub fn sponsors_sale_tax(s: &GameState, h: &Holding, price: f64) -> f64 {
     tax
 }
 /// actions.ts saleClosesIntoExchange.
-pub fn sale_closes_into_exchange(s: &GameState, h: &Holding, tax: f64) -> bool { tax > 0.0 && !exchange_needs_consent(s, h) }
+pub fn sale_closes_into_exchange(s: &GameState, h: &Holding, tax: f64) -> bool { tax > 0.0 && !built_to_sell(h, s) && !exchange_needs_consent(s, h) }   // (nor may stock be exchanged: 1031(a)(2))
 
 /// types.ts nextJulyAfter.
 pub fn next_july_after(m: f64, min_gap: f64) -> f64 {
@@ -188,7 +193,8 @@ pub fn short_sale_relief(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parcel
     let auction_net = sale_tax_quote(h, as_is, s).0;
     let months = max(1.0, next_july_after(s.month.0, 1.0) - s.month.0);
     let recovery = auction_net - bal * T::FILE_COST - bal * (rate / 100.0) * months / 12.0;
-    if bal - short_by >= recovery { short_by } else { 0.0 }
+    // (what it is short by has the default's charges in it: what reaches the lender is the balance and those, less that)
+    if bal + super::facility::file_due(l) - short_by >= recovery { short_by } else { 0.0 }
 }
 
 /// actions.ts saleProceedsToSeller.
@@ -221,11 +227,17 @@ pub fn sale_proceeds_to_seller(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<
     let tax = sponsors_sale_tax(s, h, price);
     let kicker = h.loan.val().and_then(|l| l.kicker).map_or(0.0, |v| v.0);
     let kick = if kicker != 0.0 && !kicker.is_nan() && prop_gain > 0.0 { round(prop_gain * kicker) } else { 0.0 };
-    let (stack_bal, break_fee) = super::facility::stack_payoff(h, s.month.0, &s.econ);
+    let (stack_bal, mut break_fee) = super::facility::stack_payoff(h, s.month.0, &s.econ);
     let release = super::refi::release_cost(s, dv, p, snap, &h.bbl);
     let mut loan_payoff = stack_bal;
     let mut to_owners = net - loan_payoff - kick - break_fee - release;
-    let forgiven = if to_owners < 0.0 { short_sale_relief(s, dv, p, snap, h, -to_owners) } else { 0.0 };
+    let mut forgiven = if to_owners < 0.0 { short_sale_relief(s, dv, p, snap, h, -to_owners) } else { 0.0 };
+    // a lender that lets a building go for less than it is owed gives up the default's own charges first, which it had not
+    // booked: only the rest is its loss
+    let waived = min(forgiven, super::facility::file_due_on(h));
+    break_fee -= waived;
+    forgiven -= waived;
+    if waived > 0.0 && forgiven <= 0.0 { to_owners = 0.0; }
     if forgiven > 0.0 { loan_payoff -= forgiven; to_owners = 0.0; }
     let (to_sponsor, to_vehicle, _) = super::playerexit::route_proceeds(s, Some(h), to_owners);
     let to_seller = to_sponsor + to_vehicle;
@@ -288,7 +300,14 @@ pub fn apply_exchange_replacement(s: &mut GameState, deeds: &[(String, f64)], wh
         let mut left = d;
         for (i, (bbl, price)) in deeds.iter().enumerate() {
             let share = if i == deeds.len() - 1 { left } else { round(d * max(0.0, *price) / q_all) };
-            if let Some(h) = s.holdings.get_mut(bbl) { h.costBasis = JsNum(max(0.0, h.costBasis.0 - share)); }
+            if let Some(h) = s.holdings.get_mut(bbl) {
+                // a cost for tax only: what was paid stays on the deed (credit.rs cost_paid)
+                let rolled = min(share, h.costBasis.0);
+                if rolled > 0.0 {
+                    h.costBasis = JsNum(h.costBasis.0 - rolled);
+                    h.swapGain = Some(JsNum(h.swapGain.map_or(0.0, |v| v.0) + rolled));
+                }
+            }
             left -= share;
         }
         ex.replaced = Some(JsNum(q0 + qi));
@@ -346,12 +365,13 @@ pub fn monthly_debt_service(s: &GameState) -> f64 {
 /// credit.ts sweepLocIdleCash: cash over a month's debt service pays the line down.
 pub fn sweep_loc_idle_cash(s: &mut GameState, announce: bool) -> f64 {
     if s.loc.balance.0 <= 0.0 { return 0.0; }
-    let keep = monthly_debt_service(s);
+    let keep = super::standingorders::cash_kept(s, monthly_debt_service(s));
     if s.cash.0 <= keep { return 0.0; }
     let sweep = min(s.loc.balance.0, (s.cash.0 - keep).floor());
     if sweep <= 0.0 { return 0.0; }
     s.loc.balance.0 -= sweep;
     s.cash.0 -= sweep;
+    super::standingorders::swept(s, sweep);
     super::credit::park_cash(s, sweep);
     super::credit::loc_memo_clear();
     if announce && sweep >= 25_000.0 {

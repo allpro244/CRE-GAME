@@ -292,8 +292,10 @@ export interface LoanDue {
     bbl: string; address: string; lender: string; balance: number; ratePct: number; floating: boolean; dueM: number; workout: boolean;
     /** the new rate is over the limit you set for renewing by itself, so it waits for you: the rise and the limit, in hundredths of a point */
     overLimit?: { jumpBp: number; limitBp: number };
-    /** null: nobody would lend on it today. `short`: what your cash and credit line must find where the new loan is under what is owed; `feePaid`: whether they can */
-    renew?: { lender: string; ratePct: number; floating: boolean; termM: number; most: number; fee: number; covers: boolean; feePaid: boolean; short: number } | null;
+    /** more is owed on the building than it is worth, so no payment is made for you when it falls due */
+    overWorth?: { owed: number; worth: number };
+    /** null: nobody would lend on it today. `short`: what your cash and credit line must find where the new loan is under what is owed; `feePaid`: whether they can; `cashOut`: what the least this lender lends is over what is owed */
+    renew?: { lender: string; ratePct: number; floating: boolean; termM: number; most: number; fee: number; covers: boolean; feePaid: boolean; short: number; cashOut?: number } | null;
     /** a mezzanine loan is never renewed: whether your cash and credit line could repay it today */
     mezzPaid?: boolean;
 }
@@ -549,6 +551,15 @@ export declare function payOffDue(loan: Loan, month: number, econ: Pick<Econ, "i
     penalty: number;
     due: number;
 };
+/** What paying `amount` off this building's loan takes today, as `paydownLoan` charges it: `balance` is what comes off the
+ *  debt, `penalty` all that is charged on top, `file` the part of it an open default file asks. An amount of the whole
+ *  loan or more is `payOffLoan`: the mezzanine loan is paid off with it. */
+export declare function paydownDue(s: GameState, bbl: string, amount: number): {
+    balance: number;
+    penalty: number;
+    file: number;
+    due: number;
+};
 /**
  * RETIRE A MORTGAGE WITH CASH (and the line, if needed).
  *
@@ -560,6 +571,13 @@ export declare function payOffDue(loan: Loan, month: number, econ: Pick<Econ, "i
  */
 export declare function payOffLoan(...a: Parameters<typeof payOffLoanUncapped>): ReturnType<typeof payOffLoanUncapped>;
 declare function payOffLoanUncapped(s: GameState, parcels: ParcelTable, bbl: string): {
+    s: GameState;
+    err?: string;
+    msg?: string;
+};
+/** The mezzanine loan retired by itself: its balance, what its note charges for leaving early and what a default file on
+ *  it asks (`payOffDue` of `h.mezz`), from cash and the line. The first loan is unchanged. */
+export declare function payOffMezz(s: GameState, parcels: ParcelTable, bbl: string): {
     s: GameState;
     err?: string;
     msg?: string;
@@ -796,6 +814,17 @@ export declare function covenantTestMonth(m: number): boolean;
 export declare function covenantNoiYr(s: GameState, rec: ParcelRecord, h: Holding): number;
 export declare function dscr(rec: ParcelRecord, s: GameState, h: Holding): number | null;
 export declare function lenderValue(s: GameState, rec: ParcelRecord, h: Holding, parcels: ParcelTable): number;
+/** What the lender's next yearly appraisal would come to at today's value (playerloans.rs next_lender_value). */
+export declare function nextLenderValue(s: GameState, rec: ParcelRecord, h: Holding, parcels: ParcelTable): number;
+/**
+ * The loan's tests in the year ahead, each on its own month's figures (month/loantest.rs): `firstM`, the first test it
+ * meets, passed or not; `fails`, the first it would fail, with what is paid to pass it (`need` 0: no paydown would).
+ */
+export interface LoanTestAhead {
+    firstM: number | null;
+    fails: { kind: "DSCR" | "LTV"; testM: number; need: number; at: number; limit: number } | null;
+}
+export declare function loanTestAhead(rec: ParcelRecord, s: GameState, h: Holding, parcels: ParcelTable): LoanTestAhead | null;
 export declare function ltv(rec: ParcelRecord, s: GameState, h: Holding, parcels: ParcelTable): number | null;
 /**
  * Principal a sponsor must inject to put covenants back onside — the named

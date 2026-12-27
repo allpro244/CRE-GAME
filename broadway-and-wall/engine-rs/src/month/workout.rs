@@ -56,6 +56,17 @@ pub fn ext_due(s: &GameState, lender: &str, balance: f64) -> (f64, f64, f64) {
     let [fee, bump, down] = ext_terms_of(s, lender);
     (round(balance * fee), bump, round(balance * down))
 }
+/// WHETHER AN OWNER CAN COUNT ON MORE TIME from the lender it has, should no one lend it enough when its loan comes due: the test its
+/// lender puts it to on the day (a building that covers its interest, the paydown in hand, no more than EXTENSIONS_MAX before). It is what an owner
+/// falls back on, and in 2009 it is what most did: "prudent loan workouts are often in the best interest of both financial
+/// institutions and borrowers" (the bank regulators, 30 October 2009), and banks still extend such loans
+/// rather than book the loss (New York Fed Staff Report 1130). Owners here got it on the day and never saw it coming: a year ahead,
+/// when no new lender would lend enough, they sold.
+/// https://www.federalreserve.gov/newsevents/pressreleases/bcreg20091030a.htm https://www.newyorkfed.org/medialibrary/media/research/staff_reports/sr1130.pdf
+#[allow(clippy::too_many_arguments)]
+pub fn counts_on_time(s: &GameState, lender: &str, rel: f64, noi: f64, balance: f64, rate_pct: f64, extensions: Option<JsNum>, money: f64) -> bool {
+    may_extend(extensions) && money >= ext_due(s, lender, balance).2 && desk_will_extend(s, lender, rel, Some((noi, balance * rate_pct / 100.0)))
+}
 /// A loan's rate up by `bump`, a floating one's over its index.
 pub fn dearer(rate: &mut JsNum, spread: &mut Option<JsNum>, bump: f64) {
     rate.0 = crate::jsnum::fixed(rate.0 + bump, 2);
@@ -133,12 +144,22 @@ pub fn note_flow(s: &GameState, r: &mut Rival, v: f64, in_kind: bool) {
         let nav = if in_kind { rivalbook::nav_of(r) } else { rivalbook::raw_eq(r) - v };
         rivalbook::open_record(s, r, nav, false);
     }
-    let rec = r.record.as_mut().unwrap();
+    flow_on(r.record.as_mut().unwrap(), s.month, v, in_kind);
+}
+/// note_flow on the firm in its place, copied out only where its record has still to be opened.
+pub fn note_flow_at(s: &mut GameState, i: usize, v: f64, in_kind: bool) {
+    if v == 0.0 { return; }
+    if let Some(rec) = s.rivals[i].record.as_mut() { return flow_on(rec, s.month, v, in_kind); }
+    let mut r = s.rivals[i].clone();
+    note_flow(s, &mut r, v, in_kind);
+    s.rivals[i] = r;
+}
+fn flow_on(rec: &mut FirmRecord, month: JsNum, v: f64, in_kind: bool) {
     if rec.end.is_none() { if v > 0.0 { rec.fIn = JsNum(rec.fIn.0 + v); } else { rec.fOut = JsNum(rec.fOut.0 - v); } }
     let np = rec.np.map_or((rec.cf.len() / 2) as f64, |x| x.0) + 1.0;
     rec.np = Some(JsNum(np));
-    rec.cf.push(s.month); rec.cf.push(JsNum(-v));
-    if in_kind { let ik = rec.ik.get_or_insert_with(Vec::new); ik.push(s.month); ik.push(JsNum(-v)); }
+    rec.cf.push(month); rec.cf.push(JsNum(-v));
+    if in_kind { let ik = rec.ik.get_or_insert_with(Vec::new); ik.push(month); ik.push(JsNum(-v)); }
 }
 
 /// rivals.ts callCapital: ring the investors; returns what arrived.
@@ -147,9 +168,7 @@ pub fn call_capital(s: &mut GameState, i: usize, want: f64) -> f64 {
     let got = min(round(want), recallable(s, &s.rivals[i]));
     if got < 100_000.0 { return 0.0; }
     s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + got);
-    let mut r = s.rivals[i].clone();
-    note_flow(s, &mut r, got, false);
-    s.rivals[i] = r;
+    note_flow_at(s, i, got, false);
     let r = &s.rivals[i];
     let unc = r.uncalled.map_or(0.0, |v| v.0);
     let from_uncalled = min(got, unc);
@@ -183,7 +202,7 @@ pub(super) fn line_room_with_rows(s: &GameState, r: &Rival, aum: f64, noi_yr: f6
     let own;
     let rows = match rows { Some(_) => rows, None => { own = firmbills::rows_of(s, &r.id); Some(&own[..]) } };
     let bank_room = match firmbills::line_bank(s, r, rows) { Some(b) => max(0.0, rivaldebt::desk_room_with_rows(s, b, &r.id, false, rows)), None => 0.0 };
-    min(min(covenant, market) - r.debt.0, bank_room)
+    min(min(min(covenant, market) - r.debt.0, bank_room), super::fundlimits::firm_line_room(r))
 }
 
 /// forecastRecord.ts forecastLambda.
@@ -199,7 +218,7 @@ pub fn forecast_lambda(r: &Rival, k: &str) -> f64 {
 /// plans.ts growthBelief.
 pub fn growth_belief(s: &GameState, r: &Rival, m: &FirmMind, k: &str, loc_g: f64) -> f64 {
     let e = &s.econ;
-    let cls = e.growthExp.as_ref().and_then(|g| g.get(k)).map_or(0.0, |v| v.0);
+    let cls = dealview::class_growth(e, k);
     let mut b = cls + loc_g;
     if m.outlook.extrapolation.0 != 0.0 {
         let (g, dev) = super::beliefs::belief_of(s, Some(&r.id), k);
@@ -207,9 +226,7 @@ pub fn growth_belief(s: &GameState, r: &Rival, m: &FirmMind, k: &str, loc_g: f64
     }
     b += m.outlook.optimism.0 * T::FORECAST_SD_G;
     b = max(-0.06, min(0.06, b));
-    if let Some(h) = e.siteHurdle.as_ref().and_then(|x| x.get(k)) {
-        if b > 0.0 && h.0 > 0.0 { b = min(b, T::GROWTH_DECAY * max(0.0, -crate::fmath::log(h.0))); }
-    }
+    if let Some(room) = dealview::room_to_build(e, k) { b = min(b, T::GROWTH_DECAY * room); }
     b
 }
 

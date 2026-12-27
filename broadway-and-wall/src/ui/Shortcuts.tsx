@@ -9,6 +9,7 @@ import { DESKS } from "@/ui/desks";
 
 const TIME: readonly [string, string][] = [
   ["Space or G", "Play / pause"],
+  ["T", "Advance 1 mo"],
   ["Y", "Advance up to 1 yr"],
   ["N", "Next decision, up to 3 yr"],
 ];

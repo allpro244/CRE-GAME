@@ -31,7 +31,7 @@ assert.throws(()=>distributionChecks([...legs,receipt]),/GP distribution mismatc
 assert.throws(()=>distributionChecks(legs.filter(l=>l!==receipt)),/GP distribution mismatch/);
 console.log({lp,gp,promote:g.fund.promotePaid},"duplicate and missing GP receipts rejected");
 // The same production payment draws commitments, then the sponsor advance.
-g.fund.uncalled=50_000; g.fund.called-=50_000; g.fund.capReturned=g.fund.called;
+g.fund.lend=true; g.fund.uncalled=50_000; g.fund.called-=50_000; g.fund.capReturned=g.fund.called;
 const old=g.cash;
 const call=observe(E,"fixture/2",()=>E.vehiclePay(g,60_000,"deposit"));
 equal(call.value,10_000,"advance");

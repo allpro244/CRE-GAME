@@ -34,22 +34,23 @@ pub fn least_loan(s: &GameState, p: &Product) -> f64 { max(MIN_NEW_LOAN, qt::loa
 fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 
 /// value.ts concentration: the largest tenant's share of the roll
-fn concentration(h: &Holding) -> f64 {
+fn concentration(tenants: &[Tenant]) -> f64 {
     let (mut top, mut total) = (0.0, 0.0);
-    for t in &h.tenants { let a = t.rentPsf.0 * t.sf.0; total += a; if a > top { top = a; } }
+    for t in tenants { let a = t.rentPsf.0 * t.sf.0; total += a; if a > top { top = a; } }
     if total > 0.0 { top / total } else { 0.0 }
 }
 /// leasing.ts walt
-pub(crate) fn walt(h: &Holding, q: f64) -> f64 {
-    let tot = h.tenants.iter().fold(0.0, |a, t| a + t.sf.0);
+pub(crate) fn walt(h: &Holding, q: f64) -> f64 { walt_of(&h.tenants, q) }
+fn walt_of(tenants: &[Tenant], q: f64) -> f64 {
+    let tot = tenants.iter().fold(0.0, |a, t| a + t.sf.0);
     if tot == 0.0 || tot.is_nan() { return 0.0; }
-    h.tenants.iter().fold(0.0, |a, t| a + ((t.endM.0 - q) / 12.0) * t.sf.0) / tot
+    tenants.iter().fold(0.0, |a, t| a + ((t.endM.0 - q) / 12.0) * t.sf.0) / tot
 }
 /// value.ts industryConcentration: (the top trade's share, the stressed share, the top trade)
-fn industry_concentration(h: &Holding, e: &Econ) -> (f64, f64, Option<String>) {
+fn industry_concentration(tenants: &[Tenant], e: &Econ) -> (f64, f64, Option<String>) {
     let mut total = 0.0;
     let mut by: Vec<(&str, f64)> = Vec::new();
-    for t in &h.tenants {
+    for t in tenants {
         let a = t.rentPsf.0 * t.sf.0;
         total += a;
         let k = t.sector.as_str();
@@ -64,16 +65,16 @@ fn industry_concentration(h: &Holding, e: &Econ) -> (f64, f64, Option<String>) {
     (top_v / total, stressed / total, top)
 }
 /// debt.ts collateralHaircut(...).mult
-pub fn collateral_haircut(h: &Holding, month: f64, e: &Econ, rec: &ParcelRecord) -> f64 { collateral_haircut_why(h, month, e, rec).0 }
-/// debt.ts collateralHaircut: (mult, why)
-pub fn collateral_haircut_why(h: &Holding, month: f64, e: &Econ, rec: &ParcelRecord) -> (f64, Option<String>) {
-    if h.tenants.is_empty() { return (1.0, None); }
+pub fn collateral_haircut(h: &Holding, month: f64, e: &Econ, rec: &ParcelRecord) -> f64 { collateral_haircut_why(&h.tenants, month, e, rec).0 }
+/// debt.ts collateralHaircut: (mult, why), on the rent roll of a building held or being bought
+pub fn collateral_haircut_why(tenants: &[Tenant], month: f64, e: &Econ, rec: &ParcelRecord) -> (f64, Option<String>) {
+    if tenants.is_empty() { return (1.0, None); }
     let comm_sf = if rec.bldgArea.0 > 0.0 { max(0.0, min(1.0, lots::commercial_share(rec))) } else { 1.0 };
     if comm_sf <= 0.02 { return (1.0, None); }
-    let conc = concentration(h);
-    let w = walt(h, month);
+    let conc = concentration(tenants);
+    let w = walt_of(tenants, month);
     let (mut sf_tot, mut w_credit, mut roll_sf) = (0.0, 0.0, 0.0);
-    for t in &h.tenants {
+    for t in tenants {
         sf_tot += t.sf.0;
         w_credit += t.credit.0 * t.sf.0;
         if t.endM.0 - month <= 24.0 { roll_sf += t.sf.0; }
@@ -82,18 +83,20 @@ pub fn collateral_haircut_why(h: &Holding, month: f64, e: &Econ, rec: &ParcelRec
     let roll_share = if truthy(sf_tot) { roll_sf / sf_tot } else { 0.0 };
     let conc_hit = max(0.0, conc - 0.35) / 0.65 * if credit >= 1.6 && w >= 8.0 { 0.0 } else if credit >= 1.6 || w >= 5.0 { 0.05 } else { 0.10 };
     let roll_hit = max(0.0, roll_share - 0.5) / 0.5 * 0.10;
-    let (share, stressed, sector) = industry_concentration(h, e);
-    let ind_hit = (if h.tenants.len() >= 4 { max(0.0, share - 0.5) / 0.5 * 0.06 } else { 0.0 }) + stressed * 0.15;
+    let (share, stressed, sector) = industry_concentration(tenants, e);
+    let ind_hit = (if tenants.len() >= 4 { max(0.0, share - 0.5) / 0.5 * 0.06 } else { 0.0 }) + stressed * 0.15;
     let mult = max(0.75, 1.0 - comm_sf * (conc_hit + roll_hit + ind_hit));
     let pc = |x: f64| crate::fmt::to_fixed(x * 100.0, 0);
+    // the shares are of the commercial tenants alone, and `conc` is of their rent: a building with apartments says so
+    let (rent, space) = if comm_sf < 1.0 { ("commercial rent", "leased commercial space") } else { ("rent", "leased space") };
     let why = if mult >= 0.995 { None }
         else if let (true, Some(sec)) = (ind_hit > 0.05, sector.as_deref()) {
             let label = T::INDUSTRY_LABEL.iter().find(|x| x.0 == sec).map_or("", |x| x.1).to_lowercase();
-            Some(format!("{}% of the rent comes from {label} tenants{}", pc(share), if stressed > 0.25 { ", and that industry is shrinking" } else { "" }))
+            Some(format!("{}% of the {rent} comes from {label} tenants{}", pc(share), if stressed > 0.25 { ", and that industry is shrinking" } else { "" }))
         }
-        else if conc_hit > 0.03 && roll_hit > 0.03 { Some(format!("one tenant has {}% of the leased space and {}% of the leased space expires within 2 years", pc(conc), pc(roll_share))) }
-        else if conc_hit > 0.03 { Some(format!("one tenant has {}% of the leased space", pc(conc))) }
-        else if roll_hit > 0.03 { Some(format!("{}% of the leased space expires within 2 years", pc(roll_share))) }
+        else if conc_hit > 0.03 && roll_hit > 0.03 { Some(format!("one tenant pays {}% of the {rent} and {}% of the {space} expires within 2 years", pc(conc), pc(roll_share))) }
+        else if conc_hit > 0.03 { Some(format!("one tenant pays {}% of the {rent}", pc(conc))) }
+        else if roll_hit > 0.03 { Some(format!("{}% of the {space} expires within 2 years", pc(roll_share))) }
         else { None };
     (mult, why)
 }
@@ -116,20 +119,28 @@ fn season_plan(plan: StabView, age_m: f64) -> Option<StabView> {
     if w > 0.0 { Some(StabView { noi_yr: plan.noi_yr, value: plan.value * w }) } else { None }
 }
 /// debt.ts stabViewFor: the plan's stabilised income (proFormaNOIYr) and its value at the building's cap.
-pub(crate) fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, cond_idx: Option<f64>) -> Option<StabView> {
+/// On leased land it is the owner's own part of both: the ground rent is paid first (`ground`, appraise::ground_on).
+pub(crate) fn stab_view_for(rec: &ParcelRecord, e: &Econ, condition: &str, basis: f64, cond_idx: Option<f64>, ground: super::appraise::Ground) -> Option<StabView> {
     let built = rec.class != AssetClass::Land && rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan();
-    let tax = if built { basis * super::value::tax_rate(e) * super::value::tax_borne_share(rec) } else { 0.0 };
+    let tax = if built { (basis + ground.pv) * super::value::tax_rate(e) * super::value::tax_borne_share(rec) } else { 0.0 };
     let stab_noi = super::value::noi_yr(rec, e, condition, true, None) - tax;
     let stab_cap = super::value::cap_rate_for(rec, e, condition, cond_idx);
     if !(stab_cap > 0.0 && stab_noi > 0.0) { return None; }
-    Some(StabView { noi_yr: stab_noi, value: (stab_noi / stab_cap) * 100.0 })
+    let (noi_yr, value) = (stab_noi - ground.rent, (stab_noi / stab_cap) * 100.0 - ground.pv);
+    if !(noi_yr > 0.0 && value > 0.0) { return None; }
+    Some(StabView { noi_yr, value })
 }
 pub fn debt_collateral(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, h: &Holding, rec: &ParcelRecord) -> Collateral {
     let dirt = vacant_dirt(s, h, rec);
-    let value = cr::live_holding_value(s, dv, rec, h);
+    let mut value = cr::live_holding_value(s, dv, rec, h);
+    if dirt {
+        let st: &GameState = s;
+        let (mk, sn) = (super::land::market_kept(&st.econ), std::cell::RefCell::new(lots::TownSnap::new(st, p)));
+        value = super::bidround::lent_on(st, &super::value::LandPx::new(&st.econ, mk.as_deref()), &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), rec, value);
+    }
     let month = s.month.0;
     let fresh = h.deliveredM.is_none_or(|d| d.0 < h.boughtM.0);
-    let cost_cap = if fresh && month - h.boughtM.0 < REFI_SEASON_M && h.costBasis.0 > 0.0 { Some(h.costBasis.0) } else { None };
+    let cost_cap = if fresh && month - h.boughtM.0 < REFI_SEASON_M && cr::cost_paid(h) > 0.0 { Some(cr::cost_paid(h)) } else { None };
     let noi = match lots::resolve_rec(p, s, snap, &h.bbl) {
         None => 0.0,
         Some(r) if h.groundLeased == Some(true) => cr::owned_holding_noi_yr_from_rec(s, &r, h),
@@ -138,7 +149,7 @@ pub fn debt_collateral(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
     let quote_class = if dirt { "land".to_string() } else if rec.class == AssetClass::Land { "office".to_string() } else { rec.class.as_str().to_string() };
     let hair = collateral_haircut(h, month, &s.econ, rec);
     let plan = if !dirt && h.groundLeased != Some(true) && rec.bldgArea.0 > 0.0 {
-        stab_view_for(rec, &s.econ, h.condition.as_str(), value, h.condIdx.map(|v| v.0))
+        stab_view_for(rec, &s.econ, h.condition.as_str(), value, h.condIdx.map(|v| v.0), super::appraise::ground_on(s, rec))
     } else { None };
     let stab = plan.and_then(|v| season_plan(v, month - plan_start_m(h)));
     Collateral { value, noi, vacant_dirt: dirt, quote_class, hair, stab, cost_cap }
@@ -177,8 +188,10 @@ pub fn offer_words(old: &Loan, lad: &Ladder, jump: f64) -> String {
 }
 
 /// debt.ts balloonLadder: the desk that renews, what it writes (nothing under the smallest loan written), at the rate
-/// the player would sign, and what that loan costs: nothing where there is none
-pub struct Ladder { pub fee: f64, pub product: Product, pub principal: f64, pub rate_pct: f64, pub guarantor: f64, pub coll: Collateral }
+/// the player would sign, and what that loan costs: nothing where there is none. `write`: the loan it would write for what is
+/// owed: that, or the least it writes at all where that is more and nobody writes so small a one. The rest is the owner's in
+/// cash. It read as no loan, so $1.46M owed with $2.1M and $3.3M on offer took $868K of the owner's cash to renew.
+pub struct Ladder { pub write: f64, pub fee: f64, pub product: Product, pub principal: f64, pub rate_pct: f64, pub guarantor: f64, pub coll: Collateral }
 pub fn balloon_ladder(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, h: &Holding, rec: &ParcelRecord, balance: f64) -> Ladder {
     let coll = debt_collateral(s, dv, p, snap, h, rec);
     let guarantor = networth::net_worth(s, dv, p, snap);
@@ -195,21 +208,23 @@ pub fn balloon_ladder(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRec
         let q = pq::quote_over(s, pr, collateral_for(pr, &coll), coll.noi, klass, coll.stab, Some(cond), Some(guarantor), Some(coll.value), old);
         let (pp, r) = (q.principal, q.rate_pct);
         (*pr, round(pp * coll.hair), r, qt::spread_of(s, pr.id, r) + qt::over_of(s, pr, r, T::HOLD_YR))
-    }).filter(|x| min(x.1, balance) >= least_loan(s, &x.0)).collect();
+    }).filter(|x| x.1 >= least_loan(s, &x.0)).collect();
     let mut pick: Option<(Product, f64, f64, f64)> = None;
-    for x in sized.iter().filter(|x| x.1 >= balance) { if pick.as_ref().is_none_or(|a| x.3 < a.3) { pick = Some(*x); } }
-    if pick.is_none() { for x in &sized { if pick.as_ref().is_none_or(|a| x.1 > a.1) { pick = Some(*x); } } }
+    for x in sized.iter().filter(|x| x.1 >= balance && balance >= least_loan(s, &x.0)) { if pick.as_ref().is_none_or(|a| x.3 < a.3) { pick = Some(*x); } }
+    // (a fund's loans have a limit of their own, so its buildings borrow no more than they owe)
+    if pick.is_none() && super::credit::fund_side(s, &h.bbl).is_none() { for x in sized.iter().filter(|x| x.1 >= balance) { if pick.as_ref().is_none_or(|a| x.3 < a.3) { pick = Some(*x); } } }
+    if pick.is_none() { for x in sized.iter().filter(|x| x.1 < balance) { if pick.as_ref().is_none_or(|a| x.1 > a.1) { pick = Some(*x); } } }
     let Some((product, principal, sheet_pct, _)) = pick else {
         let pr = qt::products().next().unwrap();
         let rate_pct = pq::quote(s, &pr, coll.value, coll.noi, klass, coll.stab, Some(cond), None, None).rate_pct;
-        return Ladder { fee: 0.0, product: pr, principal: 0.0, rate_pct, guarantor, coll };
+        return Ladder { write: 0.0, fee: 0.0, product: pr, principal: 0.0, rate_pct, guarantor, coll };
     };
     let rate_pct = terms(s, &product, coll.value, coll.noi, coll.hair, Some(cond), klass, coll.stab, Some(guarantor), spec, None, old).map_or(sheet_pct, |t| t.1);
     let points = T::get(T::PRODUCT_POINTS, product.id).unwrap_or(0.0);
     // as the refinance card costs a loan (refi.rs refi_cost): the points and the cap on what is written
-    let fee = if principal >= balance { round(balance * (REFI_FEE + points)) + if product.floating { rivaldebt::cap_premium_on(balance) } else { 0.0 } }
-        else { round(balance * REFI_FEE) + round(principal * points) + if product.floating { rivaldebt::cap_premium_on(principal) } else { 0.0 } };
-    Ladder { fee, product, principal, rate_pct, guarantor, coll }
+    let write = min(principal, max(balance, least_loan(s, &product)));
+    let fee = round(write * (REFI_FEE + points)) + if product.floating { rivaldebt::cap_premium_on(write) } else { 0.0 };
+    Ladder { write, fee, product, principal, rate_pct, guarantor, coll }
 }
 
 /// amortize.ts scheduledPayment
@@ -255,6 +270,12 @@ pub fn coverage_kept(s: &GameState, product: &Product, condition: Option<&str>, 
 #[allow(clippy::too_many_arguments)]
 pub fn originate(s: &mut GameState, product: &Product, price: f64, noi_yr: f64, lev: f64, condition: Option<&str>, klass: Option<&str>, stab: Option<StabView>, guarantor: Option<f64>, spec: Option<f64>, appraisal: Option<f64>, old: Option<(&str, f64)>) -> Option<Loan> {
     let (principal, rate, offers) = terms(s, product, price, noi_yr, lev, condition, klass, stab, guarantor, spec, appraisal, old)?;
+    Some(write_note(s, product, price, noi_yr, condition, klass, principal, rate, &offers))
+}
+/// The note itself, on terms already quoted: nothing is weighed again, so what was quoted is what is signed. `offers`: the
+/// other lenders' quotes the rate was held to.
+#[allow(clippy::too_many_arguments)]
+pub fn write_note(s: &mut GameState, product: &Product, price: f64, noi_yr: f64, condition: Option<&str>, klass: Option<&str>, principal: f64, rate: f64, offers: &[Contest]) -> Loan {
     let pmt = scheduled_payment(principal, rate, product.io_m > 0.0, product.amort_years);
     let month = s.month.0;
     let short = short_index_of(&s.econ);
@@ -272,13 +293,13 @@ pub fn originate(s: &mut GameState, product: &Product, price: f64, noi_yr: f64, 
         ioUntilM: JsNum(month + product.io_m), amortYears: JsNum(product.amort_years), maturityM: JsNum(month + product.term_m), monthlyPmt: JsNum(pmt),
         capPremium: cap_strike.map(|_| JsNum(rivaldebt::cap_premium_on(principal))),
         minDSCR: JsNum(keeps), maxLTV: JsNum(product.max_ltv),
-        sweep: false, cleanQs: JsNum(0.0), dscrFail: None, testM: test_m, breachMs: None, curedPaid: None, arrearsMs: None, originM: JsNum(month),
+        sweep: false, cleanQs: JsNum(0.0), dscrFail: None, testM: test_m, breachMs: None, curedPaid: None, arrearsMs: None, pastDue: None, fileDue: None, originM: JsNum(month),
         trap: if playerloans::is_trap(s, product) { Some(true) } else { None }, holidayUntilM: None, leaseUpRoom: None, holder: None, holderFirmId: None,
         cap: cap_strike.map(|k| LoanCap { strike: JsNum(k), expiresM: JsNum(month + min(product.term_m, CAP_TERM_M)) }),
     };
-    qt::note_competition(s, &Contest { lender: product.lender, product: product.id, rate_pct: rate, principal, room: None, over: qt::over_of(s, &product, rate, T::HOLD_YR) }, &offers, principal, price, klass);
+    qt::note_competition(s, &Contest { lender: product.lender, product: product.id, rate_pct: rate, principal, room: None, over: qt::over_of(s, product, rate, T::HOLD_YR) }, offers, principal, price, klass);
     playerloans::bump_lender_rel(s, product.lender, 2.0);
     let r = rivaldebt::note_loan_closed(s, s.creditRec.clone(), product.term_m);
     s.creditRec = Some(r);
-    Some(loan)
+    loan
 }

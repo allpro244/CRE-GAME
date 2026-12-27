@@ -48,8 +48,8 @@ fn the_opening_follows_the_towns_work() {
     assert!(!st.starts_with("error"), "{}", &st[..st.len().min(300)]);
     assert_eq!(engine_rs::state_hold(st.split_once('\u{1}').unwrap().0), "");
     with_held(|s| {
-        // (the most of the floor found in the wrong trades over 30 towns, seeds 4242 to 4271: 5.1%, 1.8% and 7.8%)
-        for (k, most) in COMM.into_iter().zip([0.055, 0.02, 0.08]) {
+        // (the most of the floor found in the wrong trades over 30 towns, seeds 4242 to 4271: 6.4%, 2.3% and 7.2%; the average is 2.6%, 1.1% and 4.7%)
+        for (k, most) in COMM.into_iter().zip([0.07, 0.025, 0.08]) {
             let (h, n) = (held(s, k), need(&s.econ, k));
             let mut wrong = 0.0;
             let (ht, nt, count) = (sum(&h), sum(&n), firms(s).iter().filter(|t| of(t, k)).count());

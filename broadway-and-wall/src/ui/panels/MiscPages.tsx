@@ -1,3 +1,4 @@
+import { START_LINES } from "@/ui/PrimerOffer";
 import { GODOT } from "@/godot/bridge";
 import { exportSaveText, importSaveText, listSaves, type SaveMeta } from "@/state/saves";
 import { useEffect, useState } from "react";
@@ -21,6 +22,7 @@ import { useNativeReads } from "@/state/nativeReads";
 
 /** What the player needs and no screen shows. Each line is a rule of the engine: check it there before changing it. */
 const RULES: readonly [string, readonly [string, string][]][] = [
+  ["First buildings", START_LINES],
   ["Cash", [
     ["Cash below zero", "From month 6, creditors take one building at a time, most valuable first. 24 months in a row, or debts with nothing left to take, ends the game."],
     ["End date", "None. Only insolvency ends the game."],
@@ -154,6 +156,8 @@ export function SettingsPage() {
   const setAlertsOff = useStore((s) => s.setAlertsOff);
   const fpsOn = useStore((s) => s.fpsOn);
   const setFpsOn = useStore((s) => s.setFpsOn);
+  const testMoney = useStore((s) => s.testMoney);
+  const setTestMoney = useStore((s) => s.setTestMoney);
   const diorama = useStore((s) => s.diorama);
   const setDiorama = useStore((s) => s.setDiorama);
   const flip = useStore((s) => s.changeGame);
@@ -202,12 +206,12 @@ export function SettingsPage() {
         on={!alertsOff}
         set={(v) => setAlertsOff(!v)}
         label="Alert cards"
-        detail="Off: bids on your listings and packages, and ground tenant defaults, show on Deals and in the news. Economic shocks and a new Fed chair always stop the game."
+        detail="Off: bids on your listings and packages, and ground tenant defaults, show on Deals and in the news. Economic shocks and a new central bank chair always stop the game."
       />
       {mutedAlerts.length > 0 && (
         <div className="dim" style={{ margin: "4px 0 10px" }}>
           Alerts turned off: {mutedAlerts.map((k, i) => (
-            <span key={k}>{i > 0 ? ", " : ""}{({ bank: "bank failures", portfolio: "package bids", ground: "ground tenant defaults", sale: "bids on your listings", fed: "Fed news", delivered: "finished buildings" } as Record<string, string>)[k] ?? k}{" "}
+            <span key={k}>{i > 0 ? ", " : ""}{({ bank: "bank failures", portfolio: "package bids", ground: "ground tenant defaults", sale: "bids on your listings", fed: "central bank news", delivered: "finished buildings" } as Record<string, string>)[k] ?? k}{" "}
               <button type="button" className="linkish" onClick={() => muteAlertKind(k, false)}>Turn on</button></span>
           ))}
         </div>
@@ -229,6 +233,12 @@ export function SettingsPage() {
         on={fpsOn}
         set={setFpsOn}
         label="Frame rate"
+      />
+      <Toggle
+        on={testMoney}
+        set={setTestMoney}
+        label="Testing money"
+        detail="Adds $100M on the Saves page."
       />
       {!GODOT && (<>
       <div className="page-section" style={{ marginTop: 10 }}>Look</div>
@@ -260,19 +270,20 @@ export function SettingsPage() {
 export function SavesPage() {
   useNativeReads();
   const devGrant = useStore((s) => s.devGrant);
+  const testMoney = useStore((s) => s.testMoney);
   const game = useStore((s) => s.game);
   if (isIronman(game)) return <IronmanSaves />;
   return (
     <div>
       <SaveSlots />
-      <div className="page-section" style={{ marginTop: 22 }}>
+      {testMoney && <div className="page-section" style={{ marginTop: 22 }}>
         <div className="page-section-head">Testing</div>
         <div className="btn-row" style={{ marginTop: 8 }}>
           {/* a test lever, not the page's primary action */}
           <button className="btn btn-sm" onClick={devGrant}>Add $100M</button>
           {game && <span className="dim" style={{ margin: "auto 0" }}>Cash {usd(game.cash)}</span>}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -336,9 +347,9 @@ function YearlySaves() {
                 <td className="n">
                   {ask === m.slot ? <span className="save-acts">
                     <span>Unsaved play after {monthLabel(m.month)} is lost.</span>
-                    <button className="btn btn-sm btn-sell" onClick={() => { setAsk(null); void useStore.getState().loadFrom(m.slot); }}>Go back</button>
+                    <button className="btn btn-sm btn-sell" onClick={() => { setAsk(null); void useStore.getState().loadFrom(m.slot); }}>Load {monthLabel(m.month)}</button>
                     <button className="btn btn-sm" onClick={() => setAsk(null)}>Cancel</button>
-                  </span> : <button className="btn btn-sm" disabled={m.month >= month} title={m.month >= month ? "You are at this month" : undefined} onClick={() => setAsk(m.slot)}>Load</button>}
+                  </span> : <button className="btn btn-sm" onClick={() => setAsk(m.slot)}>Load</button>}
                 </td>
               </tr>
             ))}

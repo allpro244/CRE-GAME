@@ -200,18 +200,18 @@ export const PRODUCTS: LoanProduct[] = [
     blurb: "Lends on vacant land, which few will. Half the price, and you sign for it.",
     floating: true, ioM: 36, amortYears: 30, termM: 36,
     debtYield: 0, points: 0.015, recourse: true, prepay: "open", prepayM: 0,
-    minDSCR: 0, maxLTV: 0.70,
+    minDSCR: 0, maxLTV: 0.65,   // the most a US bank lends on raw land (Interagency Guidelines for Real Estate Lending, 12 CFR 365, appendix A)
     // dirt's only covenant: no income to cover, so value is the test (see the land-loan note in tickLoan) [S~]
     ltvMaintenance: true,
   },
   {
-    // The community bank that grew on construction: further on dirt than the
+    // The community bank that grew on construction: cheaper on dirt than the
     // hometown bank, a shorter leash, and it wants to fund the building too.
     id: "tideLand", label: "Tidewater land & development loan · 2 years, you guarantee it", lender: "Tidewater Community Bank",
-    blurb: "Lends more on vacant land than anyone else in town, and cheaper than it should be. They want the construction loan next.",
+    blurb: "Lends on vacant land, and cheaper than it should. They want the construction loan next.",
     floating: true, ioM: 24, amortYears: 30, termM: 24,
     debtYield: 0, points: 0.012, recourse: true, prepay: "open", prepayM: 0,
-    minDSCR: 0, maxLTV: 0.75,
+    minDSCR: 0, maxLTV: 0.65,   // as above
     // dirt's only covenant: no income to cover, so value is the test (see the land-loan note in tickLoan) [S~]
     ltvMaintenance: true,
   },
@@ -273,9 +273,11 @@ export function coverageTestWords(q: { id: string; keepsDSCR: number; testM?: nu
 }
 
 /** The next month a loan's coverage is tested, this one included, matching playerloans::tested_in (January = 0): each
- * quarter end, or each December on a bank's loan that passed its last test.
+ * quarter end, or each December on a bank's loan that passed its last test, and none before the loan's test-free
+ * months are over (its first year, or longer on a construction takeout).
  * Rendering cannot loop on a native read. A cache miss returns false until the page yields. */
-export function nextCovenantTestMonth(month: number, l?: { testM?: number; sweep: boolean; dscrFail?: boolean }): number {
+export function nextCovenantTestMonth(month: number, l?: { testM?: number; sweep: boolean; dscrFail?: boolean; originM: number; holidayUntilM?: number }): number {
   const every = l?.testM && !l.sweep && !l.dscrFail ? l.testM : 3;
-  return month + every - 1 - month % every;
+  const from = l ? Math.max(month, Math.ceil(l.holidayUntilM ?? l.originM + 12)) : month;
+  return from + every - 1 - from % every;
 }

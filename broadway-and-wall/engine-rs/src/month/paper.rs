@@ -281,7 +281,7 @@ pub fn bring_paper_to_market(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let clean = {
             let mk = super::land::market_of(&s.econ);
             let lp = super::value::LandPx::new(&s.econ, mk.as_ref());
-            super::value::asset_value(&lp, &rec, &s.econ, mark::asset_grade(&r, &rec), None)
+            super::value::asset_value(&lp, &rec, &s.econ, mark::asset_grade(s, &r, &rec), None)
         };
         if clean < 500_000.0 { continue; }
         let face = row.balance.0;

@@ -15,7 +15,7 @@ fn arg_str(a: &[Value], i: usize) -> &str { a.get(i).and_then(Value::as_str).unw
 fn arg_num(a: &[Value], i: usize) -> f64 { a.get(i).and_then(Value::as_f64).unwrap_or(f64::NAN) }
 
 /// A read with the town's views: the parcel table, the desks' views and the lots resolved.
-fn with_town<R>(s: &mut GameState, f: impl FnOnce(&mut GameState, &mut DeskViews, &crate::state::JsMap<crate::state::types::ParcelRecord>, &mut lots::TownSnap) -> R) -> R {
+pub(super) fn with_town<R>(s: &mut GameState, f: impl FnOnce(&mut GameState, &mut DeskViews, &crate::state::JsMap<crate::state::types::ParcelRecord>, &mut lots::TownSnap) -> R) -> R {
     lots::with_parcels(|p| {
         let mut dv = DeskViews::new(p);
         let mut snap = lots::TownSnap::new(s, p);
@@ -27,7 +27,11 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
     Some(match name {
         // fundableNow(s, parcels, { allowLoc }) — the line counts unless told not to
         "fundableNow" => { let allow = a.first().and_then(|o| o.get("allowLoc")).and_then(Value::as_bool).unwrap_or(true);
-            json!(with_town(s, |s, dv, p, snap| credit::fundable_now(s, dv, p, snap, allow))) }
+            // `bbl`: what can be paid on that deed, from the pot that pays for it
+            match a.first().and_then(|o| o.get("bbl")).and_then(Value::as_str) {
+                Some(b) => json!(with_town(s, |s, dv, p, snap| credit::fundable_on(s, dv, p, snap, allow, b))),
+                None => json!(with_town(s, |s, dv, p, snap| credit::fundable_now(s, dv, p, snap, allow))),
+            } }
         "lineCovenant" => {
             let z = with_town(s, |s, dv, p, snap| credit::line_sizing(s, dv, p, snap));
             let total = z.debt + s.loc.balance.0;

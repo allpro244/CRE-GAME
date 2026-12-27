@@ -80,14 +80,15 @@ fn room_within(name_limit: f64, l: &Lender, on_desk: f64, exposure: f64, opening
 // lender's posted book and just this name's exposure, in original row order:
 // this name's own rows, line and jobs are all it needs.
 fn desk_sums<'a>(s: &'a GameState, obligor: &str, live_only: bool, opening: bool) -> Vec<(&'a str, f64, f64)> {
+    use crate::state::same;
     let mut acc: Vec<(&str, f64, f64)> = Vec::new();
     for l in s.lenders.as_deref().unwrap_or(&[]) {
         if live_only && l.failedM.is_some() { continue; }
-        if !acc.iter().any(|a| a.0 == l.name) { acc.push((&l.name, 0.0, 0.0)); }
+        if !acc.iter().any(|a| same(a.0, &l.name)) { acc.push((&l.name, 0.0, 0.0)); }
     }
     let mut loan = |x: &CityLoan| {
         if x.heldBy.is_some() { return; }
-        let Some(a) = acc.iter_mut().find(|a| a.0 == x.lender) else { return };
+        let Some(a) = acc.iter_mut().find(|a| same(a.0, &x.lender)) else { return };
         let v = x.balance.0 * x.share.map_or(1.0, |v| v.0);
         a.1 += v;
         if x.obligorId == obligor { a.2 += v; }
@@ -97,7 +98,7 @@ fn desk_sums<'a>(s: &'a GameState, obligor: &str, live_only: bool, opening: bool
         let lb = r.lineBal.map_or(0.0, |v| v.0);
         if !(lb > 0.0) { return; }
         let Some(bank) = r.lineBank.as_deref() else { return };
-        let Some(a) = acc.iter_mut().find(|a| a.0 == bank) else { return };
+        let Some(a) = acc.iter_mut().find(|a| same(a.0, bank)) else { return };
         a.1 += lb;
         if r.id == obligor { a.2 += lb; }
     };
@@ -106,7 +107,7 @@ fn desk_sums<'a>(s: &'a GameState, obligor: &str, live_only: bool, opening: bool
         let d = j.debt.map_or(0.0, |v| v.0);
         if !(d != 0.0 && !d.is_nan()) { continue; }
         let Some(lender) = j.lender.as_deref().filter(|x| !x.is_empty()) else { continue };
-        if let Some(a) = acc.iter_mut().find(|a| a.0 == lender) { a.2 += d; }
+        if let Some(a) = acc.iter_mut().find(|a| same(a.0, lender)) { a.2 += d; }
     }
     acc
 }
@@ -177,7 +178,8 @@ fn paid_back(l: &Lender, old: Option<&CityLoan>) -> f64 {
 pub fn most_lent(s: &GameState, obligor: &str, value: f64, noi_yr: f64, max_ltv: f64, o: Ask, old: Option<&CityLoan>) -> (f64, &'static str) {
     let _still = super::lendtape::still(s);
     let ls = s.lenders.as_deref().unwrap_or(&[]);
-    let rooms: Vec<f64> = desk_rooms(s, obligor, o.opening).into_iter().zip(ls).map(|(r, l)| r + paid_back(l, old)).collect();
+    let rooms = if at_opening(s, o.opening) { desk_rooms(s, obligor, true).into() } else { room::desks_seen(s, obligor, || desk_rooms(s, obligor, false)) };
+    let rooms: Vec<f64> = rooms.iter().zip(ls).map(|(r, l)| r + paid_back(l, old)).collect();
     let (most, why, _) = most_lent_in(s, &rooms, value, noi_yr, max_ltv, o);
     (most, why)
 }
@@ -203,7 +205,7 @@ pub(super) fn most_lent_in(s: &GameState, rooms: &[f64], value: f64, noi_yr: f64
         let stab = if p.bridge { o.stab } else { None };
         // a lender that can't beat the best so far, whatever the rest of its tests say, isn't sized (its loan is a whole
         // number of dollars: a dollar over covers the rounding)
-        if best > 0.0 && stab.is_none() && quote::on_income(&p) && !(min(ask, min(d.at_most(value, noi_yr, o.klass) + 1.0, rooms[k])) > best) {
+        if best > 0.0 && stab.is_none() && quote::on_income(&p) && !(min(ask, min(d.at_most_covered(value, noi_yr, o.klass) + 1.0, rooms[k])) > best) {
             debug_assert!(!(min(ask, min(quote::quote_on(&d, value, max(0.0, noi_yr), o.klass, stab, o.condition).0, rooms[k])) > best));
             continue;
         }
@@ -385,15 +387,23 @@ pub fn originate_row(s: &mut GameState, i: usize, bbl: &str, amount: f64, value:
     max(0.0, write_row(s, i, bbl, prior + amount, prior, value, noi_yr, o, backdate) - prior)
 }
 /// A firm's finished job's loan paid off by a new mortgage for all of it; where no lender writes that, its construction
-/// lender's own loan runs on, on the terms yours does (devmonth.rs).
+/// lender's own loan runs on, on the terms yours does (devmonth.rs). A deed carries one mortgage, so what the firm still
+/// owed on the lot is in it, as it is in yours: written over, that loan was gone and nobody had repaid it.
 pub fn takeout_row(s: &mut GameState, i: usize, bbl: &str, debt: f64, holder: &str, value: f64, noi_yr: f64, o: Ask) {
-    if write_row(s, i, bbl, debt, debt, value, noi_yr, o, false) > 0.0 { return; }
+    let debt = debt + s.cityLoans.as_ref().and_then(|l| l.get(bbl)).filter(|x| x.obligorId == s.rivals[i].id).map_or(0.0, |x| x.balance.0);
+    if write_row(s, i, bbl, debt, debt, value, noi_yr, o, false) > 0.0 {
+        // (the building is still to be let: its tests wait as long as those of your loan on a new building)
+        let until = super::devmonth::mini_perm_tests(s.month.0).2;
+        if let Some(t) = s.cityLoans.as_mut().and_then(|l| l.get_mut(bbl)).and_then(|x| x.test.as_mut()) { t.holidayUntilM = Some(JsNum(until)); }
+        return;
+    }
     let (m, id) = (s.month.0, s.rivals[i].id.clone());
     let row = CityLoan {
         modM: None, dflt: None, bbl: bbl.to_string(), lender: holder.to_string(), obligorId: id, balance: JsNum(debt),
         ratePct: JsNum(fixed(s.econ.indexRate.0 + super::devmonth::MINI_PERM_SPREAD, 2)), originM: JsNum(m), maturityM: JsNum(m + super::devmonth::MINI_PERM_TERM_M),
         origValue: JsNum(round(max(value, 1.0))), klass: o.klass.unwrap_or("land").to_string(), status: CityLoanStatus::Current, product: None, arrearsMs: None, heldBy: None,
         spread: None, cap: None, whyId: None, covTrip: None, cleanQs: None, share: None, extensions: None,
+        test: Some(super::rivaltests::on_a_construction_loan(m, debt, value)),
     };
     s.cityLoans.as_mut().unwrap().set(bbl, row);
     sync_debt(s, i);
@@ -417,6 +427,7 @@ fn write_row(s: &mut GameState, i: usize, bbl: &str, total: f64, least: f64, val
         origValue: JsNum(round(max(value, 1.0))), klass: o.klass.map(|k| k.to_string()).or(old.as_ref().map(|x| x.klass.clone())).unwrap_or_else(|| "land".into()),
         status: CityLoanStatus::Current, product: Some(d.product.clone()), arrearsMs: None, heldBy: None, spread: None, cap: None, whyId: None,
         covTrip: None, cleanQs: None, share: None, extensions: None,
+        test: super::rivaltests::at_close(s, &d.product, o.condition, total, d.rate_pct, value, noi_yr),
     };
     if !o.opening {
         // (picking a desk moves no book: its room is what it was)
@@ -673,7 +684,7 @@ pub fn mark_payments(s: &mut GameState, i: usize, shortfall: f64, by_row: &[(Str
         }
         let was = x.arrearsMs.map_or(0.0, |v| v.0);
         let arrears = if is_missed { was + 1.0 } else { 0.0 };
-        let watch = extended(&x.bbl) || (x.klass != "land" && !bridge_desk(&x.lender) && cover(&x.bbl) < 1.0);
+        let watch = extended(&x.bbl) || (x.klass != "land" && !bridge_desk(&x.lender) && cover(&x.bbl) < 1.0) || x.test.as_ref().is_some_and(|t| t.sweep == Some(true));
         let mut dflt = x.dflt;
         if arrears >= T::DEFAULT_DPD_M {
             let rec = s.rivals[i].creditRec.take();
@@ -700,7 +711,8 @@ fn file_events(s: &mut GameState, i: usize, k: &str, was: f64, watch: bool) {
     let a = x.arrearsMs.map_or(0.0, |v| v.0);
     let mut bumps: Vec<f64> = Vec::new();
     if a == 3.0 && was < 3.0 { bumps.push(-6.0); } else if a == 0.0 && was >= 3.0 { bumps.push(4.0); }
-    if month % 3.0 == 2.0 {
+    // (a loan with tests of its own is marked down when it fails one: rivaltests.rs)
+    if month % 3.0 == 2.0 && x.test.is_none() {
         if watch {
             if x.covTrip != Some(true) { bumps.push(-3.0); x.covTrip = Some(true); }
             x.cleanQs = Some(JsNum(0.0));
@@ -711,6 +723,6 @@ fn file_events(s: &mut GameState, i: usize, k: &str, was: f64, watch: bool) {
             if c >= 2.0 { x.covTrip = None; x.cleanQs = None; }
         }
     }
-    if x.covTrip != Some(true) && month % 12.0 == 0.0 { bumps.push(0.6); }
+    if x.covTrip != Some(true) && x.test.as_ref().is_none_or(|t| t.sweep != Some(true)) && month % 12.0 == 0.0 { bumps.push(0.6); }
     for b in bumps { bump_rival_rel(&mut s.rivals[i], &lender, b); }
 }

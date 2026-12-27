@@ -62,8 +62,16 @@ pub(super) fn convey_foreclosed(s: &mut GameState, p: &JsMap<ParcelRecord>, rec:
             if let Some(k) = s.listings.iter().rposition(|l| l.bbl == rec.bbl && l.listedM.0 == m && l.distress == Some(true) && l.ask.0 == px) { s.listings.remove(k); }
             return Some(s.rivals[i].name.clone());
         }
-        comps::record_comp(s, rec, px, creditors, seller, true, cond, false, None);
-        return None;
+        // NOBODY CLOSED. Where a lender is owed, its own bid stands and it takes the deed. The deed was left for sale with no
+        // lender named on it, so its sale paid nobody, the loan's loss was never made good and a sale nobody made went on the record.
+        s.listings.retain(|l| l.bbl != rec.bbl);
+        if reo.is_none() {
+            comps::record_comp(s, rec, px, creditors, seller, true, cond, false, None);
+            let mut li = listing(px);
+            li.reserve = Some(JsNum(0.0));
+            s.listings.push(li);
+            return None;
+        }
     }
     let ask = super::streetloans::reo_ask(mark);
     let mut li = listing(ask);
@@ -94,7 +102,7 @@ fn seizable(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap
     for h in hs {
         if s.developments.get(&h.bbl).is_some() { continue; }
         if !filed_too && s.workouts.as_ref().is_some_and(|w| w.get(&h.bbl).is_some()) { continue; }
-        if let Some(l) = h.loan.val() { if credit::fundable_now(s, dv, p, snap, true) >= l.monthlyPmt.0 { continue; } }
+        if let Some(l) = h.loan.val() { if credit::fundable_on(s, dv, p, snap, true, &h.bbl) >= l.monthlyPmt.0 { continue; } }
         out.push(h.bbl.clone());
     }
     out
@@ -132,7 +140,9 @@ pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let mut jobs: Vec<Development> = s.developments.0.iter().filter(|(_, d)| s.holdings.get(&d.bbl).is_some()).map(|(_, d)| d.clone()).collect();
         super::firmops::js_sort_by(&mut jobs, |a, b| (b.equitySpent.0 + b.drawn.0) - (a.equitySpent.0 + a.drawn.0));
         let d = jobs.remove(0);
+        let cash0 = s.cash.0;
         let r = super::winddown::receiver_takes_job(s, &mut dv, p, &mut snap, &d.bbl);
+        super::playerexit::note_taken(s, &d.bbl, "creditors", cash0);
         super::playerexit::mark_sponsor(s, SponsorEventKind::Seized, &r.address, r.shortfall);
         credit::cover_cash_shortfall(s, &mut dv, p, &mut snap);
         let text = format!("Receiver took your project at {}: {}% built, valued at {}. {}{}", r.address,
@@ -151,6 +161,7 @@ pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 fn seize_one(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, snap: &mut TownSnap, owned: &[String]) {
     let mine: Vec<String> = owned.iter().filter(|b| !s.syndications.as_ref().is_some_and(|x| x.get(b).is_some())).cloned().collect();
     let pool = if mine.is_empty() { owned.to_vec() } else { mine };
+    let cash0 = s.cash.0;
     let (mut pick, mut pick_v) = (pool[0].clone(), f64::NEG_INFINITY);
     for b in &pool {
         let h = s.holdings.get(b).unwrap().clone();
@@ -217,7 +228,7 @@ fn seize_one(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, sna
     }
     {
         let mut ex = Exit { bbl: pick.clone(), address: rec.address.clone(), boughtM: ph.boughtM, soldM: s.month, price: JsNum(gross), basis: ph.costBasis,
-            gain: JsNum(gross - ph.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None };
+            gain: JsNum(gross - ph.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };
         deedexit::settle_deed_payables_at_exit(s, dv, p, snap, &pick);
         deedexit::close_deed_ledger(s, &mut ex);
         s.exits.push(ex);
@@ -241,17 +252,19 @@ fn seize_one(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, sna
         }
         None => comps::record_comp(s, &rec, gross, "the deal's investors", &firm, true, Some(cond), false, None),
     }
-    super::playerexit::mark_sponsor(s, if you_pay > 0.0 { SponsorEventKind::Deficiency } else { SponsorEventKind::Seized }, &rec.address, if you_pay > 0.0 { you_pay } else { shortfall });
+    super::playerexit::mark_sponsor(s, if you_pay >= 1.0 { SponsorEventKind::Deficiency } else { SponsorEventKind::Seized }, &rec.address, if you_pay >= 1.0 { you_pay } else { shortfall });
     s.lois.retain(|l| l.bbl != pick);
+    super::playerexit::note_taken(s, &pick, "creditors", cash0);
     credit::cover_cash_shortfall(s, dv, p, snap);
     let under = to_fixed(100.0 * (1.0 - gross / max(1.0, pick_v)), 0);
     let mortgagee_named = mortgagee.as_ref().filter(|m| !m.is_empty());
     let head = if gp_out {
         format!("Your creditors took your interest in {}. Investors removed you as manager and took the building at {} (appraisal less transfer costs, investors paid first). ", rec.address, money(gross))
-    } else if fsale.is_some_and(|f| !f.1) {
-        format!("The creditors took {} by credit bid at {}{}: {}. No higher bids. ", rec.address, money(gross),
+    } else if fsale.is_some_and(|f| !f.1 || fire_buyer.is_none() && lien > 0.0 && mortgagee_named.is_some()) {
+        format!("The creditors took {} by credit bid at {}{}: {}. {} ", rec.address, money(gross),
             match mortgagee_named { Some(m) if lien > 0.0 => format!(" ({m} holds title)"), _ => String::new() },
-            if claim < pick_v { format!("the debt owed, {under}% under appraisal") } else { format!("appraised value, against {} owed", money(claim)) })
+            if claim < pick_v { format!("the debt owed, {under}% under appraisal") } else { format!("appraised value, against {} owed", money(claim)) },
+            if fsale.is_some_and(|f| f.1) { "The high bidder did not close." } else { "No higher bids." })
     } else {
         format!("The creditors took {} and {} at {}, {}. ", rec.address,
             match &fire_buyer { Some(b) => format!("sold it to {b}"), None => "listed it for sale".into() }, money(gross),

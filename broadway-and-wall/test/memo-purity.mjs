@@ -75,7 +75,8 @@ async function run(SEED) {
   // carries one then joins the book.
   const nearRoll = (st, b) => {
     const h = st.holdings[b], rec = A.resolveRec(parcels, st, b);
-    return !!h && !!rec && (h.tenants ?? []).some((t) => !t.defaulted && (t.use ?? rec.class) !== "multifamily" && t.endM > st.month && t.endM - st.month <= 12);
+    return !!h && !!rec && (h.tenants ?? []).some((t) => !t.defaulted && (t.use ?? rec.class) !== "multifamily" && t.endM > st.month && t.endM - st.month <= 12)
+      && !!A.valueBridge(st, rec, h, parcels)?.steps.some((x) => x.key === "rollover" && x.v < 0);
   };
   if (!Object.keys(g.holdings).some((b) => nearRoll(g, b))) {
     for (const { l } of built) {

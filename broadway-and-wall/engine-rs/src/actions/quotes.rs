@@ -25,7 +25,7 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
     let Some(h) = s.holdings.get(bbl).cloned() else { return empty() };
     let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { return empty() };
     let coll = balloon::debt_collateral(s, dv, p, snap, &h, &rec);
-    let (hair, hair_why) = balloon::collateral_haircut_why(&h, s.month.0, &s.econ, &rec);
+    let (hair, hair_why) = balloon::collateral_haircut_why(&h.tenants, s.month.0, &s.econ, &rec);
     let (value, noi, dirt) = (coll.value, coll.noi, coll.vacant_dirt);
     let release = refi::release(s, dv, p, snap, bbl);
     let nw = networth::net_worth(s, dv, p, snap);
@@ -57,8 +57,8 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
             let on_advance = !hold_capped && !stab_c && !raw.dy_constrained && !raw.dscr_constrained && !guar;
             if guar { if let Some(w) = raw.guarantor_why.as_ref().filter(|w| !w.is_empty()) { parts.push(w.clone()); } }
             if model_c && !guar && !hold_capped {
-                parts.push(format!("{}'s risk model sizes to {}% LTV on this income, under its {}% limit and {}x DSCR test",
-                    pr.lender, crate::fmt::number_to_string(round((if value > 0.0 { principal / value } else { 0.0 }) * 100.0)),
+                parts.push(format!("{} risk model sizes to {}% LTV on this income, under its {}% limit and {}x DSCR test",
+                    crate::month::takeprivate::poss(&pr.lender), crate::fmt::number_to_string(round((if value > 0.0 { principal / value } else { 0.0 }) * 100.0)),
                     crate::fmt::number_to_string(round((pr.max_ltv - 0.03) * 100.0)), fx(pr.min_dscr, 2)));
             }
             if on_advance { if let Some(w) = raw.advance_why.as_ref().filter(|w| !w.is_empty()) { parts.push(w.clone()); } }
@@ -85,9 +85,10 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         else if !cond_ok { Some(if pq::build_tier(spec.unwrap_or(0.5)) == "value" { "Does not lend on value-grade construction, whatever its age." } else { "Declined on condition. Renovate first." }.into()) }
         else if let Some(w) = noop.clone() { Some(w) }
         else if let (true, Some(c)) = (principal == 0.0 && raw.room_capped, raw.conc_why.as_ref().filter(|c| !c.is_empty())) { Some(format!("{c}.")) }
+        else if principal == 0.0 && raw.none_why == Some("income") && !dirt { Some("NOI does not support a loan.".into()) }
         else if pr.min_loan != 0.0 && principal == 0.0 && !dirt {
             let lm = qt::loan_min(s, &pr);
-            Some(format!("Loan sizes below {}'s ${}M minimum.", pr.lender, fx(lm / 1e6, if lm >= 1e6 { 1 } else { 2 })))
+            Some(format!("Loan sizes below {} ${}M minimum.", crate::month::takeprivate::poss(&pr.lender), fx(lm / 1e6, if lm >= 1e6 { 1 } else { 2 })))
         } else if hold_capped {
             Some(format!("{} lends up to ${}M on one building.",
                 pr.lender, fx(pq::hold_max_of(s, &pr).unwrap_or(0.0) / 1e6, 0)))
@@ -229,6 +230,18 @@ pub fn facility_status(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &J
     format!("DSCR {}x, LTV {}%", fx(dscr.unwrap_or(0.0), 2), fx(ltv.unwrap_or(0.0) * 100.0, 0))
 }
 
+/// Why a deed cannot go in the pool today, or None. A building being rebuilt is its construction lender's until it opens.
+pub fn pledge_bar(s: &GameState, rec: &ParcelRecord, h: &Holding) -> Option<String> {
+    if let Some(why) = super::consent_for(s, Some(h), super::Consent::Pledge) { return Some(why); }
+    if s.developments.get(&h.bbl).is_some() { return Some("Under construction. It can be pledged once it opens.".into()); }
+    let gl_income = h.groundLeased == Some(true) && s.groundLeases.as_ref().and_then(|g| g.get(&h.bbl)).map_or(0.0, |g| g.rentYr.0) > 0.0;
+    if !gl_income && (rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan())) { return Some("Vacant land. A portfolio loan needs income.".into()); }
+    if s.workouts.as_ref().is_some_and(|w| w.get(&h.bbl).is_some()) { return Some("Its loan is in workout. Settle that first.".into()); }
+    if h.sale.is_some() { return Some("Listed for sale. Withdraw the listing first.".into()); }
+    if h.groundRentOut.is_some() { return Some("You sold the land under it. Buy the land back first.".into()); }
+    None
+}
+
 /// facility.ts pledgeable: the deeds a pool can take today (owned, standing, no file, not for sale, nobody's
 /// consent, the land yours), the most valuable first.
 pub fn pledgeable(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) -> Value {
@@ -236,11 +249,7 @@ pub fn pledgeable(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<
     let mut out: Vec<(f64, Value)> = Vec::new();
     for h in hs {
         let Some(rec) = lots::resolve_rec(p, s, snap, &h.bbl) else { continue };
-        let gl_income = h.groundLeased == Some(true) && s.groundLeases.as_ref().and_then(|g| g.get(&h.bbl)).map_or(0.0, |g| g.rentYr.0) > 0.0;
-        if !gl_income && (rec.class == AssetClass::Land || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan())) { continue; }
-        if s.workouts.as_ref().is_some_and(|w| w.get(&h.bbl).is_some()) { continue; }
-        if h.sale.is_some() { continue; }
-        if super::consent_for(s, Some(&h), super::Consent::Pledge).is_some() || h.groundRentOut.is_some() { continue; }
+        if pledge_bar(s, &rec, &h).is_some() { continue; }
         let value = credit::owned_holding_value(s, dv, p, snap, &h);
         let loan = h.loan.val().map_or(0.0, |l| l.balance.0);
         out.push((value, json!({ "bbl": h.bbl, "rec": rec, "h": h, "value": n(value), "loan": n(loan) })));

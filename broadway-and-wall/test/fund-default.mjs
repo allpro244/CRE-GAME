@@ -47,7 +47,7 @@ const pos = (g) => g.cash + (g.fund?.cash ?? 0) - (g.loc?.balance ?? 0) - deposi
 
 const SIZE = 10_000_000;
 const freshFund = (over = {}) => ({
-  raisedM: 0, size: SIZE, uncalled: 0, cash: SIZE,
+  lend: true, raisedM: 0, size: SIZE, uncalled: 0, cash: SIZE,
   called: SIZE, distributed: 0, promotePaid: 0, prefAccrued: 0,
   investEndM: 60, lifeEndM: 120, pref: 0.08, promote: 0.20, gpCommit: Math.round(SIZE * 0.03),
   ...over,
@@ -85,7 +85,9 @@ const navOf = (g) => {
   let nav = 0;
   for (const h of Object.values(g.holdings)) {
     if (!h.fundOwned) continue;
-    nav += Math.max(0, Math.round(E.ownedHoldingValue(g, parcels, h) - (h.loan?.balance ?? 0) - (h.mezz?.balance ?? 0)));
+    // (what a sale would leave after its costs: the trust still has to sell it)
+    E.touched(g);
+    nav += Math.max(0, Math.round(E.saleTaxQuote(h, E.ownedHoldingValue(g, parcels, h), g).net - (h.loan?.balance ?? 0) - (h.mezz?.balance ?? 0)));
   }
   return nav;
 };
@@ -183,7 +185,7 @@ const CAP = E.fundAdvanceCap(g0.fund);
   E.tickFund(n);
   ok("setup: the job's surplus covers the advance", n.fund.defaultM === n.month && surplus >= n.fund.gpAdvance,
     `surplus ${M(surplus)} vs advance ${M(n.fund.gpAdvance)}`);
-  const owed = Math.round(n.fund.gpAdvance), cash0 = n.cash, deed0 = n.fund.flows?.deed ?? 0;
+  const owed = Math.round(n.fund.gpAdvance), cash0 = n.cash, sold0 = n.fund.flows?.proceeds ?? 0;
   E.windDownFund(n, parcels);
   ok("a defaulted fund does not wait for its job to deliver: it settles this month", n.fund.settled === true);
   ok("the receiver took the job: no development is left on a fund deed", !n.developments[b] && !n.holdings[b]
@@ -192,8 +194,8 @@ const CAP = E.fundAdvanceCap(g0.fund);
   const news = n.news.find((x) => /defaulted fund is wound up/.test(x.text))?.text ?? "";
   ok("the surplus repaid the GP advance first, in cash: nothing written off", n.cash - cash0 >= owed - 1 && !/written off/.test(news),
     `sponsor Δcash ${M(n.cash - cash0)} vs advance ${M(owed)} · "${news.slice(0, 120)}"`);
-  ok("...and the rest of it went into the vehicle", (n.fund.flows?.deed ?? 0) - deed0 >= surplus - owed - 1,
-    `${M((n.fund.flows?.deed ?? 0) - deed0)} into the purse`);
+  ok("...and the rest of it went into the vehicle", (n.fund.flows?.proceeds ?? 0) - sold0 >= surplus - owed - 1,
+    `${M((n.fund.flows?.proceeds ?? 0) - sold0)} into the purse`);
 }
 
 // ---- 5. A DISCRETIONARY ACTION CANNOT CROSS THE CAP ------------------------

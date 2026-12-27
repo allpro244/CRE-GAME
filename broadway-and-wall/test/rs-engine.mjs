@@ -51,6 +51,8 @@ export function wrapperSpecs() {
  * TypeScript function's signature, in the switch's terms (the Rust arm's file in the comment).
  */
 const EXTRA = {
+  // actions/standing.rs; the year's review printed it until the year's end card (test/standing.mjs, tools/late/rich.mjs)
+  positiveLeverage: { ret: "read", args: ["state", "parcels"] },
   occupancy: { ret: "read", args: ["rec", "econ"] },
   useOccupancy: { ret: "read", args: ["rec","econ","json","json"] },
   // actions/purchase.rs run: executePurchase(s, parcels, bbl, price, product, offMarket, lev?, opts?)
@@ -67,9 +69,15 @@ const EXTRA = {
   firstListings: { ret: "state", args: ["state", "parcels", "json"] },
   assignTenantFloors: { ret: "read", args: ["rec", "json"], undef: true },
   isIronman: { ret: "read", args: ["state"] },
-  siteShareQuote: { ret: "read", args: ["state", "parcels", "bbl", "json"] },
+  competitorOpeningTable: { ret: "read", args: ["json", "json", "json"] },   // actions/opening.rs, asked by the new game page
+  prepayPenalty: { ret: "read", args: ["json", "json", "part:indexRate,shortIndex"] },   // (paydownDue is what the page asks)
+  termsLine: { ret: "read", args: ["json"] },   // actions/standing.rs (the page words the terms itself)
   recastPayment: { ret: "read", args: ["json", "json"] },
   siteGeometry: { ret: "read", args: ["json", "json", "json", "bbl"] },
+  // actions/queries.rs, leasereads.rs, study.rs: no wrapper left since the page stopped asking
+  loiSigningCost: { ret: "read", args: ["json", "json"] },
+  exclusiveGainM: { ret: "read", args: ["json", "json"] },
+  studyMissing: { ret: "read", args: ["json", "json"] },
   // actions/portfolio.rs run: listStreetPortfolio(s, parcels, bbls, askOverride?)
   listStreetPortfolio: { ret: "act", args: ["state", "parcels", "json", "json"] },
 };
@@ -396,6 +404,8 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
     heldText: () => rs.state_held(),
   };
   E.advanceQuarter = E.advanceMonth;
+  /** startDevelopment on a lot whose plans the city has already answered: for a test of the job, not of the wait for it. */
+  E.startApproved = (s, p, bbl, ...rest) => out.startDevelopment({ ...s, holdings: { ...s.holdings, [bbl]: { ...s.holdings[bbl], plansM: s.month } } }, p, bbl, ...rest);
   E.adoptCuts = adoptCuts;
   /** the table Rust holds after a cut, into the harness's own (new lots added, changed records replaced) */
   function adoptCuts(parcels, bbls) {
@@ -408,7 +418,8 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
       sent?.set(b, JSON.stringify(parcels[b]));
     }
   }
-  return new Proxy(E, {
+  // (an action is made the first time `out` is asked for it: E alone has none)
+  const out = new Proxy(E, {
     get(t, k) {
       if (k in t || typeof k !== "string" || k === "then") return t[k];   // not a thenable: `await rsEngine()` resolves to it
       if (PURE[k]) return PURE[k];
@@ -423,6 +434,7 @@ export async function rsEngine(dir = typedDir(), { copy = false, rehold = false 
       return fn;
     },
   });
+  return out;
 }
 
 /**

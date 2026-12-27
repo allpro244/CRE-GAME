@@ -103,11 +103,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "renovationFunding" => or_null(with_rec(s, &b, |rec| {
             let Some(h) = s.holdings.get(&b) else { return Value::Null };
             let (work, buyout, refunds) = super::renovation::funding(rec, s, h);
-            serde_json::json!({"work":work, "buyout":buyout, "refunds":refunds, "total":work+buyout+refunds})
+            let mk = crate::month::land::market_kept(&s.econ);
+            let sum = crate::month::renovation::full(s, &crate::month::value::LandPx::new(&s.econ, mk.as_deref()), rec, &crate::month::holding::HoldView::of(h));
+            serde_json::json!({"work":work, "buyout":buyout, "refunds":refunds, "total":work+buyout+refunds, "months": n(sum.months), "rentNow": n(sum.rent_now), "rent": n(sum.rent), "now": n(sum.now), "left": n(sum.left)})
         })),
-        "renovationCost" => or_null(with_rec(s, &b, |rec| n(if rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) { 0.0 } else {
-            round(rec.bldgArea.0 * T::get(T::RENO_COST_PSF, rec.class.as_str()).unwrap_or(f64::NAN) * s.econ.costIdx.0)
-        }))),
+        "renovationCost" => or_null(with_rec(s, &b, |rec| n(crate::month::renovation::cost(rec, &s.econ)))),
         "plateEfficiency" => {
             let ref_loss = lots::core_loss(T::REF_PLATE_SF, None);
             ans(n(max(0.78, min(1.0, (1.0 - lots::core_loss(num(args, 0), None)) / (1.0 - ref_loss)))))
@@ -197,6 +197,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // (s, parcels)
         "netWorth" => ans(n(lots::with_parcels(|p| crate::month::monthclose::portfolio_mark(s, p).0))),
         "portfolioMark" => ans(lots::with_parcels(|p| { let (nw, gav) = crate::month::monthclose::portfolio_mark(s, p); json!({ "nw": n(nw), "gav": n(gav) }) })),
+        "nextAppraisals" => ans(lots::with_parcels(|p| crate::month::apprmonth::next_appraisals(s, p))),
         // (s, parcels, h)
         "ownedHoldingValue" => {
             let h = s.holdings.get(&b).cloned();
@@ -285,7 +286,7 @@ fn market_value_bridge(s: &mut GameState, rec: &ParcelRecord, bbl: &str, grade: 
     let lp = value::LandPx::new(&s.econ, mk.as_ref());
     let mut vessel = holding::as_if_owned(s, bbl, 0.0, &d, rec);
     vessel.cost_basis = 0.0;
-    vessel.assessed = Some(value::asset_value(&lp, rec, &s.econ, cond, Some(idx)));
+    vessel.assessed = Some(value::freehold_value(&lp, rec, &s.econ, cond, Some(idx)));
     let p = appraise::holding_value_parts(&lp, rec, &s.econ, &vessel, Some(s.month.0));
     build_bridge(rec, &s.econ, &vessel, s.month.0, bbl, &p, 0.0, 0.0, p.value, crate::month::mark::market_adj(s, rec))
 }
@@ -300,19 +301,20 @@ fn build_bridge(rec: &ParcelRecord, e: &Econ, h: &crate::month::holding::HoldVie
         raw.push(("anchor", p.noi / p.capIdx));
         raw.push(("buildingCap", p.noi / p.cap - p.noi / p.capIdx));
         raw.push(("flatsRoll", p.gapF * p.Df - p.gapF / p.cap));
-        raw.push(("leaseRoll", p.gapC * p.Dc - p.gapC / p.cap));
-        raw.push(("vacancy", p.vacN / p.cap - p.vacN * p.Dm));
+        raw.push(("leaseRoll", p.gapC * p.Dc - p.gapC / p.cap + p.signed));
+        raw.push(("vacancy", p.vacN / p.cap - p.vacCost));
     } else {
         raw.push(("stabilised", p.stab));
         raw.push(("flatsRoll", p.gapF * p.Df));
-        raw.push(("leaseRoll", p.gapC * p.Dc));
-        raw.push(("vacancy", -p.vacN * p.Dm));
+        raw.push(("leaseRoll", p.gapC * p.Dc + p.signed));
+        raw.push(("vacancy", -p.vacCost));
     }
     let net = p.marked - p.abate - p.catchUp;
     let operating = max(net, p.runOff);
     let freehold = max(p.floor, operating) + p.tAbPv;
     raw.push(("firstLeaseUp", p.firstUp - p.blended));
-    raw.push(("vacancyFloor", p.marked - p.firstUp));
+    raw.push(("unlet", p.marked + p.works - p.firstUp));
+    raw.push(("works", -p.works));
     raw.push(("freeRent", -p.abate));
     raw.push(("catchUp", -p.catchUp));
     // Show the winning alternative only. A negative residual is not land value.
@@ -354,7 +356,7 @@ fn build_bridge(rec: &ParcelRecord, e: &Econ, h: &crate::month::holding::HoldVie
         "info": json!({
             "cls": rec.class.as_str(), "occ": n(holding::physical_occ(rec, h)), "stabOcc": n(value::stabilised_occupancy(rec, e)),
             "leases": n(h.tenants.iter().filter(|t| t.defaulted != Some(true)).count() as f64),
-            "walt": n(walt), "stabNoi": n(p.cap * p.stab), "flatsVsMkt": vs_mkt, "flatsMonths": months,
+            "walt": n(walt), "stabNoi": n(p.cap * p.stab), "flatsVsMkt": vs_mkt, "flatsMonths": months, "repairs": n(p.repairs),
         }),
     }))
 }

@@ -19,6 +19,12 @@ for (let m = 0; m < 1200; ++m) {
   const test = api.nextCovenantTestMonth(m);
   assert(test >= m && test <= m + 2 && [2, 5, 8, 11].includes(test % 12));
 }
+// No test before the loan's test-free months are over: the first year, or longer on a construction takeout.
+const note = { sweep: false, originM: 19 };
+assert.equal(api.nextCovenantTestMonth(23, { ...note, holidayUntilM: 56 }), 56);
+assert.equal(api.nextCovenantTestMonth(23, note), 32);
+assert.equal(api.nextCovenantTestMonth(23, { ...note, testM: 12, holidayUntilM: 57 }), 59);
+assert.equal(api.nextCovenantTestMonth(60, { ...note, holidayUntilM: 56 }), 62);
 const town = { A: { bbl: "A" }, B: { bbl: "B" } };
 const game = { month: 0 };
 const lane = { town: async () => {}, held: () => game };

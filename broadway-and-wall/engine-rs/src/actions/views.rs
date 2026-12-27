@@ -72,11 +72,22 @@ fn fund_views(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
     Some(match name {
         // splitCheques(s, equity, split, sponsorCanRaise)
         "splitCheques" => {
-            let c = crate::month::buy::split_cheques(s, arg_num(a, 0), arg_num(a, 1), arg_num(a, 2));
+            use crate::month::fundlimits as L;
+            let (equity, split) = (arg_num(a, 0), arg_num(a, 1));
+            let mut c = crate::month::buy::split_cheques(s, equity, split, arg_num(a, 2));
+            // the deal by its lot: what the fund's limits leave it, and the points keeping the deal would cost
+            let rec = a.get(3).and_then(Value::as_str).and_then(|b| crate::month::lots::with_parcels(|p| { let mut snap = crate::month::lots::TownSnap::new(s, p); crate::month::lots::resolve_rec(p, s, &mut snap, b) }));
+            let (limit, room) = rec.map_or((None, f64::INFINITY), |r| crate::month::lots::with_parcels(|p| (L::buy_refusal(s, p, &r, equity), L::buy_room(s, p, &r))));
+            if limit.is_some() { c.entitled = 0.0; }
+            let small = L::bound(s).is_some_and(|f| equity < L::SMALL * f.size.0);
+            let times = if L::bound(s).is_some() { L::repeat_cost(s) } else { 1.0 };
+            let kept = if small { 0.0 } else { round(10.0 * times * max(0.0, c.entitled - split)) };
             json!({ "fundPart": c.fund_part, "fromFundCash": c.from_fund_cash, "fundCall": c.fund_call, "sponsorPart": c.sponsor_part,
-                "fundShort": c.fund_short, "sponsorShort": c.sponsor_short, "entitled": c.entitled })
+                "fundShort": c.fund_short, "sponsorShort": c.sponsor_short, "entitled": c.entitled, "limit": limit, "room": room.is_finite().then_some(room), "kept": kept })
         }
         "fundReserve" => json!(fund::fund_reserve(s)),
+        // what the fund's fee pays you this month
+        "fundFeeMonthly" => json!(fund::fee_monthly(s)),
         "fundCanBuy" => json!(the_fund(s).is_some_and(|f| f.settled != Some(true) && m <= f.investEndM.0 && f.cash.0 + f.uncalled.0 > 0.0)),
         // successorBar(f, month): the fund itself (`s.fund`), at the month asked (the state's when none is sent)
         "successorBar" => match the_fund(s) {
@@ -136,6 +147,16 @@ fn tax(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         },
         // exchangeTaxAtRisk(ex), the exchange by its place in s.exchanges
         "exchangeTaxAtRisk" => { let i = arg_num(a, 0); match at(Some(&s.exchanges), i) { Some(ex) => json!(exchange_tax_at_risk(ex)), None => Value::Null } }
+        // loanTestAhead(rec, s, h, parcels): the loan's next test and the first it would fail within a year (month/loantest.rs)
+        "loanTestAhead" => {
+            let Some(b) = a.first().and_then(Value::as_str) else { return Some(Value::Null) };
+            let Some(h) = s.holdings.get(b).cloned() else { return Some(Value::Null) };
+            super::credit::with_town(s, |s, dv, p, snap| {
+                let Some(rec) = crate::month::lots::resolve_rec(p, s, snap, b) else { return Value::Null };
+                let t = crate::month::loantest::ahead(s, dv, &rec, &h, 12.0);
+                json!({ "firstM": t.first_m, "fails": t.fails.map(|f| json!({ "kind": if f.dscr { "DSCR" } else { "LTV" }, "testM": f.test_m, "need": f.need, "at": f.at, "limit": f.limit })) })
+            })
+        }
         "exchangesTaxAtRisk" => json!(s.exchanges.iter().fold(0.0, |acc, ex| acc + exchange_tax_at_risk(ex))),
         "exchangesStillToBuy" => json!(s.exchanges.iter().fold(0.0, |acc, ex| acc + max(0.0, ex.minPrice.0 - ex.replaced.map_or(0.0, |v| v.0)))),
         // types.ts sweepApy(econ): the bill yield less the money fund's fee, floored at zero; 1% before the nation exists

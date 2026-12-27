@@ -486,20 +486,6 @@ export declare function planAdaptiveReuse(s: GameState, parcels: ParcelTable, bb
 /** planDevelopment's `lender` for a scheme priced on the market's construction terms (proforma.ts marketConstructionQuote) — a firm's, not the player's. */
 export declare const MARKET_QUOTE = "@market";
 export declare function planReuseAt(s: GameState, parcels: ParcelTable, bbl: string, opportunity: number, target?: "multifamily" | "mixed", customMix?: UseMix, lender?: string): DevPlan | null;
-/**
- * THE PURSE THE BUILD DESK QUOTES (coinvest). On a lot the sponsor owns alone
- * with a fund share set on the desk, the fund buys its share of the site
- * first (jv.ts fundTakesSiteShare, run by the desk's commit) and the job then
- * settles by share, so the job the pair can fund is the smaller of what each
- * share allows — not the sponsor's purse alone, which held the commit shut on
- * a job the fund was to carry most of. Read by the desk only: the engine's
- * own groundbreak reads `groundbreakPurse` after the site share has moved.
- */
-export declare function groundbreakPurseForDesk(s: GameState, parcels: ParcelTable, bbl: string): {
-    total: number;
-    fund: boolean;
-    closed: string | null;
-};
 export declare function startAdaptiveReuse(...a: Parameters<typeof startAdaptiveReuseUncapped>): ReturnType<typeof startAdaptiveReuseUncapped>;
 declare function startAdaptiveReuseUncapped(s: GameState, parcels: ParcelTable, bbl: string, target?: "multifamily" | "mixed", customMix?: UseMix): {
     s: GameState;
@@ -820,6 +806,8 @@ export declare function takeoverDevelopment(s: GameState, parcels: ParcelTable, 
 export declare function demolitionCost(rec: {
     bldgArea: number;
 }, s: GameState): number;
+/** The plans for a new building go to the city, with or without a building on the lot. */
+export declare function filePlans(s: GameState, parcels: ParcelTable, bbl: string): { s: GameState; err?: string; msg?: string };
 export declare function demolish(...a: Parameters<typeof demolishUncapped>): ReturnType<typeof demolishUncapped>;
 declare function demolishUncapped(s: GameState, parcels: ParcelTable, bbl: string): {
     s: GameState;
@@ -934,6 +922,10 @@ export interface ProgramEffect {
     rentPct: number;
     /** operating cost (before tax and fee) after over before, minus 1 (mechanicals only; 0 otherwise) */
     opexPct: number;
+    /** the market's rent a year at an ordinary occupancy, today and once done */
+    rentNow: number; rent: number;
+    /** what is left when the bill is paid, against leaving the building as it stands (engine-rs month/renovation.rs) */
+    left: number;
 }
 export declare function programEffect(s: GameState, rec: ParcelRecord, h: Holding, p: CapProgram, grade?: number): ProgramEffect;
 export declare function startProgram(...a: Parameters<typeof startProgramUncapped>): ReturnType<typeof startProgramUncapped>;
@@ -982,6 +974,23 @@ export declare function setOps(s: GameState, bbl: string, ops: {
     plan?: 0 | 1;
     autoReplace?: boolean;
 }): GameState;
+/** The standing orders (engine-rs/src/month/standingorders.rs), set whole: a field left out is off. */
+export interface StandingOrders {
+    /** Sign a renewal at this share of the market's net effective rent or better... */
+    renewAt?: number;
+    /** ...under this many square feet. */
+    renewMaxSf?: number;
+    /** Counter one under that share once, at market. The tenant can walk. */
+    renewCounter?: boolean;
+    /** Replace a part when it is due... */
+    parts?: boolean;
+    /** ...where it costs this much or less. */
+    partsMax?: number;
+    /** The cash the line of credit's sweep leaves. */
+    keep?: number;
+}
+export interface StandingDid { m: number; k: "renew" | "walked" | "parts" | "sweep"; bbl?: string; name?: string; v: number }
+export declare function setStanding(s: GameState, orders: StandingOrders): GameState;
 /**
  * THE HOUSE POLICY, and it applies to the book you already own.
  *
@@ -1249,6 +1258,12 @@ export declare function assembledLandBasis(s: GameState, parcels: ParcelTable, b
  * income it forgoes while it lets. A firm ranks one site's tiers on it.
  */
 export declare function tierProfit(p: DevPlan): number;
+/**
+ * SOLD THE DAY IT OPENS: the finished scheme, empty but for a tenant signed before the start, at the appraisal the engine
+ * gives a building you own (dev.rs opening_value), on today's market. `leased` its share let that day (0 to 1), `sellPct`
+ * what selling takes of a price, %. `reuse`: a conversion.
+ */
+export declare function openingValue(s: GameState, parcels: ParcelTable, bbl: string, plan: DevPlan, reuse?: boolean): { value: number; leased: number; sellPct: number } | null;
 /**
  * ...AT WHAT A BUYER PAYS FOR ITS PLANT (2026-12-04). The exit yield is the
  * cap index's, read off trades of the market spec; a buyer of this building

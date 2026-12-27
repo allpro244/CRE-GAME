@@ -305,8 +305,15 @@ void fragment() {
 			float grain = field(drift*4.2+vec2(n2,n3)*0.47);
 			float blades = 1.0-smoothstep(0.12,0.42,px);
 			turf *= 0.93 + 0.14*n3 + 0.24*(grain-0.5)*blades;
-			col = mix(col, turf, 0.23 + far_lawn * 0.77);
-			col *= vec3(0.90,0.985,1.07);
+			turf *= vec3(0.50,0.53,0.33);      // (the sun and the tone curve bleach a lighter one to mint)
+			// Close to, the photograph's blades in the lawn's own colours, standing in tufts a hand wide.
+			float standing = 1.0-smoothstep(0.035,0.15,px);
+			float hand = field(drift*7.3+vec2(n3,n2)*1.7);
+			float finger = field(drift*21.0+3.1);
+			turf *= 1.0 + standing*(0.7*(hand-0.5) + 0.6*(finger-0.5)*(1.0-smoothstep(0.012,0.055,px)));
+			turf *= mix(1.0,clamp(dot(col,vec3(0.299,0.587,0.114))/0.115,0.6,1.5),standing*0.7);
+			col = mix(col, turf, 0.82 + far_lawn * 0.18);
+			col = mix(vec3(dot(col,vec3(0.299,0.587,0.114))),col,0.84);
 		}
 		vec3 spring = col * vec3(1.0, 1.1, 0.8);
 		vec3 late = mix(col, col * vec3(1.15, 1.06, 0.68), 0.2 + 0.35 * smoothstep(0.4, 0.7, n2));
@@ -352,7 +359,7 @@ void fragment() {
 		float growth = drift+0.21*(grit-0.5)+0.045*(chip-0.5);
 		float fringe = 1.0-smoothstep(0.0,0.85+5.8*growth*growth,edge);
 		float w = smoothstep(0.32,0.74,growth+0.29*fringe+(mode<0.5 ? 0.09 : -0.07));
-		col = mix(col,vec3(0.27,0.215,0.15),0.24+drift*0.38);
+		col = mix(col,vec3(0.125,0.104,0.076),0.30+drift*0.42);
 		if (mode>1.5) {
 			// A continuous weathered surface with meandering fractures.
 			// The smaller branches die out a short distance from the main split.
@@ -361,7 +368,7 @@ void fragment() {
 			float px = max(0.004,pixel_share*fwidth(split));
 			float crack = (1.0-smoothstep(0.001,0.005+px,abs(split)))*min(1.0,0.009/px);
 			float fine = (1.0-smoothstep(0.0,0.012+(pixel_share*fwidth(hair)),abs(hair)))*(1.0-smoothstep(0.02,0.12,abs(split)));
-			vec3 pavement = mode<2.5 ? vec3(0.155,0.155,0.15) : vec3(0.325,0.30,0.255);
+			vec3 pavement = mode<2.5 ? vec3(0.085,0.085,0.083) : vec3(0.135,0.126,0.11);
 			pavement *= 0.64+0.38*drift+0.16*grit+0.18*chip+0.13*(moss-0.5);
 			pavement *= 1.0-0.49*crack-0.22*fine;
 			float breakup = smoothstep(0.58,0.86,growth+0.41*fringe+0.12*crack);
@@ -369,7 +376,7 @@ void fragment() {
 			w = smoothstep(0.52,0.91,growth+0.45*fringe)*0.94+0.22*crack*smoothstep(0.5,0.7,growth);
 		}
 		float sz = city_season;
-		vec3 weed = mix(vec3(0.115, 0.19, 0.065), vec3(0.245, 0.237, 0.115), smoothstep(0.25, 0.5, sz));
+		vec3 weed = mix(vec3(0.065, 0.108, 0.04), vec3(0.120, 0.128, 0.06), smoothstep(0.25, 0.5, sz));
 		weed = mix(weed, vec3(0.4, 0.35, 0.22), smoothstep(0.6, 0.95, sz));
 		// tufts and blades inside a clump: never one flat colour
 		float blade = hash(floor(wp.xz * vec2(41.0, 17.0)));
@@ -395,7 +402,7 @@ void fragment() {
 			puddle = max(puddle, smoothstep(0.35, 0.75, UV.y) * smoothstep(0.35, 0.5, low));
 		}
 		// [city-light] standing water: a dark, flat mirror (no grain of the asphalt under it)
-		col = mix(col, col * 0.2, puddle);
+		col = mix(col, col * 0.56, puddle);   // (an inch of water: the paving shows through it, darker)
 		rough = mix(rough, 0.065, puddle);
 		NORMAL_MAP = mix(NORMAL_MAP, vec3(0.5, 0.5, 1.0), puddle * 0.9);
 		// rain rings on the puddles (and in the gutters' film of water)

@@ -17,8 +17,8 @@ is good at, and whose money it runs), not different formulas, styles or feuds.
   - neither side reads anything the other cannot see.
 
 **How each step is measured.** A report, not a target to tune toward.
-- `node tools/firm-variety.mjs`: the kind's share of the spread and the same-kind correlations should fall.
-- `node tools/firm-iq.mjs`: bidding discipline, valuation error and returns must not get worse.
+- `node tools/firm-figures.mjs`, fed by the engine's `firm-years` program: how alike firms think, how ranks move, what became of new firms, and what a firm's returns go with. It replaces `firm-variety.mjs` and `firm-iq.mjs`, which went with the old engine.
+- `node tools/town-figures.mjs --against`: sales, prices, rents, forced sales and failures in the same towns before and after.
 - `pnpm conserve` after anything that moves money.
 
 ## The steps, in order
@@ -28,7 +28,7 @@ is good at, and whose money it runs), not different formulas, styles or feuds.
   `value.ts asOutsider` / `hiddenFromStreet`, used by the unsolicited caller (`actions.ts walkAwayToday`, `unsolicitedBidder`).
   - Before, one firm's number for one deed moved $456K between the deed let and the deed empty and worn, with nothing disclosed.
   - `test/rival-parity.mjs` checks the number does not move before disclosure and does after.
-- `tools/firm-variety.mjs` is committed as the yardstick. Its baseline is in "Baseline" below.
+- `tools/firm-variety.mjs` was the yardstick then. Its baseline is in "Baseline" below; `tools/firm-figures.mjs` replaces it.
 - The portfolio approach (portfolio.ts, the unsolicited call) now picks deeds by the let share the street sees and prices them deed by deed on the caller's own underwriting (`packageBids` under `asOutsider`). It used the player's true occupancy and the player's own appraisal times a drawn 1.00–1.09 (one draw removed: 143 → 142).
 
 ### 0b. A firm's pull on tenants is not its own record (done, 2026-12-11)
@@ -42,6 +42,183 @@ is good at, and whose money it runs), not different formulas, styles or feuds.
 - Measured: creditIdx never fell under 0.8 in 20 years on 4 seeds (lowest 0.843, seed 4242), and the runs were identical before and after. The rule could only ever fire in a deeper crunch than these seeds produced.
 - `test/rival-parity.mjs`: with credit shut, a firm's loan on a deal where its own covenant binds is the desks' quote ($267,200 both; $219,104 on the old code).
 
+### 0d. A new firm opens with what its first building takes (2026-12)
+`month/syndicators.rs`, `month/firmentry.rs`, `month/founders.rs`; tests in `engine-rs/tests/firms_that_differ.rs`.
+
+**What was wrong.**
+- A small town founded about 127 builders in 50 years. They opened with about $0.5M, 95% were gone in ten years and 26% never owned a building. They raised a year of office costs for a job that takes three.
+- A city syndicator with no record opened with $30M to $68M of promised money, 43% never bought anything, and the firm was wound up after 11 months.
+
+**What a new firm does now.**
+- **A syndicator with no record raises for one building.** It finds the building for sale that looks cheapest against its own limit, and raises the price and closing costs less the loan, the work it plans, and one year of its office. If nothing for sale works, there is no firm yet.
+  Source: SEC Form D filings studied by SLCG, 34,455 real estate offerings: the median offering is at most $3M, from 18 investors.
+- **A builder raises enough to live until its first building opens:** the site and its share of the building, plus its office and one development manager through planning and construction.
+  Source for how long firms last: BLS, 34.7% of establishments opened in 2013 were still open in 2023.
+- A fund started by people leaving a firm, and a fund that buys in a crash, start as they did.
+
+**Measured** (the build after #2062, each town with and without it, 25 years; "luck" is how often chance alone would give a change this large):
+
+| A year | 20 small towns | The same maps, other luck | 3 Great City maps |
+|---|---|---|---|
+| Firms that fail | 4.5 to 3.2 (0%) | 4.4 to 3.3 (0%) | 10.2 to 8.9 (25%) |
+| Firms founded | 4.8 to 3.5 (0%) | 4.6 to 3.5 (0%) | 8.8 to 7.4 (25%) |
+| Buildings sold | 37.2 to 38.5 (10%) | 36.8 to 38.3 (5%) | 506 to 483 (50%) |
+| Forced sales | 7.4 to 7.5 (74%) | 7.4 to 7.5 (81%) | 16.7 to 15.7 (100%) |
+| Late loans | 0.44 to 0.42 (84%) | 0.41 to 0.39 (58%) | 0.72 to 0.53 (25%) |
+| Price a foot | $260 to $262 (72%) | $250 to $255 (34%) | $461 to $453 (75%) |
+| Largest firm's share, % | 22.9 to 21.7 (28%) | 22.3 to 20.3 (1%) | 8.1 to 9.2 (75%) |
+
+| New firms | 10 small towns, 50 years | 3 Great City maps, 25 years |
+|---|---|---|
+| Builders founded, a town | 124 to 72 | 104 to 92 |
+| What a builder opens with, $M of 2000 | 0.56 to 1.05 | 1.1 to 2.5 |
+| Builders that never own a building, % | 25 to 13 | 19 to 11 |
+| Builders gone in ten years, % | 95 to 88 | 75 to 70 |
+| What a new fund firm opens with, $M | 1.8 to 0.8 | 41 to 3.1 |
+| Fund firms that never own a building, % | 44 to 37 | 38 to 32 |
+
+A new firm is no more likely to end up large, and firms of one kind still think alike (their prices correlate 0.984 before, 0.988 after). Rents, building and vacancy hardly move. With three maps 25% is the lowest "luck" can read, so the city column alone proves little.
+
+**Still wrong.**
+- No firm founded in play reaches the top five by year 25 or year 50.
+- A small builder paid a whole development manager with no job under way. Fixed in 0e.
+- The money behind a fund started by people leaving a firm is held to the lower quarter of what the street's firms have. No source for that.
+
+### 0e. A new builder starts with a site it will build on, and staff when it builds (2026-12)
+`month/founders.rs`, `month/firmreview.rs` (`would_sign`), `month/firmbills.rs` (`managers`), `month/room.rs` (`build_keep`); tests in `engine-rs/tests/firms_that_differ.rs`.
+
+**Why new builders closed** (185 founders followed in three small towns over 25 years, on the build after #2069)
+- 107 of them never put forward a scheme for the site they were founded for. The founding test was shorter than the one a builder puts to every site, and nobody's in particular. 106 never started a building.
+- Each paid a development manager from the first day, about $94,000 a year in 2000 money, with nothing under way. Yours are paid for jobs under way.
+- A purchase with no plan to build kept nothing back for a scheme already on file. Of 45 starts that still paid, 24 could not be funded.
+
+**The rules now**
+- A founder sets up only for a site the firm it is opening would sign for, on that firm's own test.
+- A firm pays one development manager for every three jobs under way: one rule for you and for them. It counts a year of the next one's pay before it starts a job or signs for a site, as your Build page tells you (`hire_yr`).
+- Money a scheme on file still needs is kept from every other purchase.
+- The last two start when the game does: a town opens byte for byte as it did (43 maps). Opening land prices are on hold.
+
+**Outside money was not the cause.** Firms already sign partners for each job. Tried alone (8 small towns, 20 years; 90% of new builders gone in ten years without them):
+| Tried | Gone in ten years | What else |
+|---|---|---|
+| A developer's fee of 4% of cost, paid out of the job | 90% | no more jobs |
+| Partners put in 80% of the equity for a firm with no record, not 50% | 91% | thinner firms, fewer jobs |
+| A lot it already owns counts as its equity with the lender | 87% | within luck |
+
+Don't try these again for this. The third is still a fault of its own: a scheme on file borrows against building and land (`claimjob.rs`), a lot already owned against the building alone (`ownsites.rs`), and so does yours. The law counts a borrower's land at its appraised value (12 USC 1831bb).
+
+**Measured** (on the build after #2083, each town with and without it; "luck" as in 0d)
+
+| 20 small towns, 50 years | Before | After | Luck |
+|---|---|---|---|
+| New builders gone in ten years, % | 92 | 82 | 0% |
+| New builders that ever start a building, % | 43 | 59 | 0% |
+| New builders founded, a town | 72 | 47 | 0% |
+| Of those, last ten years, a town | 5.9 | 8.6 | 0.4% |
+| New builders that end in unpaid debts, a town | 10.7 | 3.8 | 0% |
+| Growth a year, all new builders, % | -11.6 | -3.8 | 0% |
+| Growth a year, those that last ten years, % | -1.2 | -1.9 | 51% |
+| Towns with a new firm in the top five at year 50 | 1 | 0 | 100% |
+
+An earlier run, on other maps and the build after #2067 and without the pay counted ahead, gave 88 to 75% gone in ten years, 45 to 68% that start a building, and a new firm in the top five of 2 towns in 20.
+
+| A year | 40 small town runs, 25 years | 3 Great City maps, 15 years |
+|---|---|---|
+| Firms that fail | 3.3 to 2.8 (0%) | 13.7 to 11.4 (25%) |
+| Firms founded | 3.6 to 3.2 (0%) | 11.3 to 8.2 (25%) |
+| Buildings started | 6.9 to 7.0 (58%) | 37.2 to 35.7 (50%) |
+| Flats standing, average | +0.2% (74%) | +0.4% (25%) |
+| Flats' rent | level (47%) | level (25%) |
+| Price a foot | $272 to $266 (6%) | $371 to $377 (75%) |
+| Land price a foot | $63 to $73 (2%) | $159 to $116 (50%) |
+| Forced sales | 3.2 to 3.4 (27%) | 7.7 to 6.0 (50%) |
+| Buildings sold | 32.8 to 34.1 (3%) | 410 to 397 (75%) |
+| Largest firm's share, % | 23.6 to 22.4 (3%) | 8.3 to 8.4 (100%) |
+
+One run a town, so read the smaller moves as noise (`docs/agents/checks.md`). Land rose in 19 of the 40, so a few towns make that average.
+
+**Late loans do not rise.** One run a town read 0.30 to 0.39% of balances, "up in 25 of 40, luck 6%". Main against itself, with $1,000 moved in one firm's account, gave 0.30, 0.32 and 0.38%. With three runs a town on each side (120 a side): 0.33 to 0.32% (68%), forced listings 8.9 to 8.7 a year (44%), starts 6.7 and 6.7 (97%). None of the three rules stood out taken alone.
+
+**Why founded firms grow slower than dealt ones** (before the change, on the build after #2067, 20 small towns, middle firm-year)
+- Most are builders, and builders earn little here: 1.6% a year for those dealt at the start, against 5.0% for other firms and 6.7% for syndicators.
+- They are small. A new builder's office and staff took 13.9% of its worth a year (7.0% now), against 0.3% to 0.4% for dealt firms that don't build. Dealt builders under $5M shrink too: -4.5% a year.
+- 39% of a new builder's worth is bare land, which earns nothing, and it has nothing planned or under way in 61% of its years (52% now).
+- It is not money borrowed: they owe less of what they own (35%) than dealt builders (43%).
+- New syndicators that last earn 5.7% a year, near the 6.7% of dealt ones.
+
+**Real life.** 65% of US workplaces opened in 2013 were gone in ten years (BLS); about 58% of real estate ones, from sites quoting BLS table 7, which could not be opened. A sponsor puts in 10% to 20% of the equity (Enterprise Community, 2021), 15% to 20% or more on a first deal (a trade glossary). A developer's fee is 3% to 5% of cost (a trade article, no survey). Nearly 80% of home builders and trade contractors are self-employed (NAHB, 2025).
+
+**Still wrong**
+- Builders that last don't grow. Why building pays them so little: `FINDINGS_BUILDERS.md`; the cures are #2091, and builders founded in play still shrink.
+- 8 in 10 still close in ten years, against about 6 in life.
+- No new firm rises to the top five: not one of 20 towns at year 50 on the last measure.
+
+### 0f. A competitor pays the investors in its deals as you pay yours (2026-12, in the game)
+`month/dealcash.rs`, `month/room.rs` (`still_held`), `month/investors.rs` (`firm_fund_network`), `month/firmplans.rs` (`comps_cap_fresh`); tests in `engine-rs/tests/partners_are_paid.rs`.
+
+**The look first** (main at #2103, nobody playing, 25 years, one run a map; `firm-years`, `tools/firm-lives.mjs`)
+
+| | 5 small towns | 2 Great City maps |
+|---|---|---|
+| A firm's purchases a year, and sales | 1.6, 1.1 | 4.6, 3.9 |
+| Its purchases in its main district, and of its main use | 60%, 84% | 62%, 70% |
+| Of year 1's five largest, still there in year 10, and year 25 | 3.8, 3.2 | 3.0, 2.5 |
+| Firms founded in play among the five largest, years 5 to 25 | 0 | 0 |
+| Best place of a firm founded in play, year 25 | 11th | 27th |
+| Firms under $3M gone in ten years, and over $30M | 87%, 9% | 94%, 34% |
+
+- Who leads: the REITs, pension accounts, foreign investors and private operators dealt at the start, in every decade.
+- What a player sees of a firm: most lines in its log were renovations and loan paydowns. Its page leaves those out now.
+
+**Why small firms never rise**
+1. The leaders start at $45M to $200M, a new firm at about $1M, and the town's own investors are too few to close that in 25 years.
+2. Sound builders lost their name. A competitor paid its own credit line out of a sale before its partners, kept their share of rent and refinancings, and struck them off when work stopped. Its partners got their money back in 40% of deals and nothing in 26%.
+3. Its record counted sales alone. Yours counts what you hold and how far you have grown.
+4. A new syndicator could not ask the people who know it for its next building, as you can. 1 of 31 ever raised again.
+
+**Measured** on main at #2094, 20 small towns, 25 years, three runs each side, every firm's cash moved by $1,000 to $3,000 between runs. "Itself" is the range of main's three runs.
+
+| | Main | Itself | With it | Luck |
+|---|---|---|---|---|
+| Partners who get their money back, % of deals | 39.8 | 38.7 to 41.1 | 72.4 | 0% |
+| Firms of $3M to $10M gone in ten years, % | 67.9 | 63.3 to 70.4 | 53.9 | 2% |
+| Firms of $10M to $30M gone in ten years, % | 43.1 | 39.8 to 48.3 | 36.5 | 2% |
+| Return a year, $3M to $10M, % | 5.4 | 4.1 to 7.4 | 7.4 | 25% |
+| Return a year, over $30M, % | 6.0 | 6.0 to 6.1 | 6.2 | 12% |
+| Founded in play among the ten largest, year 25 | 1.20 | 1.10 to 1.25 | 1.08 | 57% |
+| Founded in play among the five largest, year 25 | 0 | 0 | 0 | |
+| **Largest founded firm at its best, $M** | 62 | 61 to 65 | 47 | 2% |
+| **Largest firm's share of firms' space, %** | 22.1 | 21.8 to 22.3 | 24.4 | 1% |
+| **Land price a foot** | $74 | 68 to 86 | $64 | 15% |
+| Building price a foot | $270 | 268 to 274 | $275 | 16% |
+| Rents, four uses | | | +0.5% to +1.3% | 2% to 22% |
+| Buildings started a year | 6.9 | 6.8 to 7.0 | 6.8 | 39% |
+| Buildings sold a year | 32.2 | 31.7 to 32.5 | 32.9 | 13% |
+| Late loans, % | 0.28 | 0.27 to 0.29 | 0.36 | 15% |
+| Firms that fail a year | 2.62 | 2.57 to 2.68 | 2.63 | 96% |
+
+| Great City, 6 maps, 10 years, three runs each side | Main | Itself | With it | Luck |
+|---|---|---|---|---|
+| Partners who get their money back, % of deals (one run) | 22.9 | | 83.1 | 3% |
+| Founded in play among the ten largest, year 10 (one run) | 0 | | 0 | |
+| Largest firm's share of firms' space, % | 5.5 | 5.4 to 5.5 | 5.7 | 41% |
+| Land price a foot | $141 | 130 to 157 | $140 | 94% |
+| Building price a foot | $392 | 387 to 395 | $401 | 6% |
+| Rents, four uses | | | -0.3% to +1.0% | 3% to 69% |
+| Buildings started a year | 40.8 | 40.4 to 41.2 | 38.8 | 19% |
+| Buildings sold a year | 444 | 441 to 447 | 440 | 69% |
+| Late loans, % | 0.44 | 0.42 to 0.46 | 0.39 | 59% |
+| Firms that fail a year | 9.7 | 9.5 to 10.0 | 10.1 | 6% |
+
+Six maps cannot show luck under 3%.
+
+**Still wrong**
+- No small firm rises to the top. New builders were living partly on their partners' money: paid properly, they are worth less (on the first build: $31M a town in year 20, from $49M), and new syndicators, who can raise again, more ($19M, from $10M).
+- The largest firm ends a little larger.
+- A competitor's partners take an 8% preferred return and it keeps 20% above that, whatever its record. Yours ask 12% of a firm with no record, and you keep nothing until 15% (`BAND_HURDLES`, `BAND_PROMOTES`). That is still in its favor.
+- Your deals pay you a development and a management fee once you have a record; a competitor's pay it none.
+- Giving a pension account or a pooled fund a circle of its own to raise from was tried: the largest firm's share went to 26.2%. Don't.
+
 ### Not simple, so not done here (measured in COMPETITOR_AUDIT.md)
 - **97% of firm refinancings land in the balloon month.** The cause is stated at rivals.ts tickMaturities: firm loans carry no prepayment terms, so an early refinance would be free. The fix is putting the product's prepayment terms on firm loans, as the player's loans already have (the lenders' step, BANKING.md).
 - **The distress cadence** (rivals.ts: a cushion of 0.4% of AUM, a sale every second month in arrears, a deed in lieu every third). Replacing it needs a cash forecast of the firm's own next months.
@@ -51,9 +228,43 @@ is good at, and whose money it runs), not different formulas, styles or feuds.
 - Firms value buildings with it. The player's market pages show the player's own version, built on the same sources.
 - **Owner's call before it lands:** this means the player stops seeing the city's actual current record (MarketPage.tsx:795 and CompsSheet.tsx:106 chart `econ.history`).
 
-### 2. Running costs fall with scale in a district, for both sides
-- One operating-cost rule in the shared income statement: management cost per foot falls with the feet an owner runs in that district.
-- It must be sourced: an [S] management-fee or staffing schedule.
+### 2. Running costs fall with scale in a district, for both sides (done, 2026-12)
+`engine-rs/src/month/manage.rs`; tests in `engine-rs/tests/firms_that_differ.rs`.
+
+**The rule.**
+- Every building still pays the market's 4% management fee. Appraisers, lenders and other buyers read that.
+- An owner with many feet in one district runs them for less and keeps the difference: its G&A is lower by it. One rule for a competitor and for the player.
+- A firm pays more for a building near its own, by what that building would save it. The Buy page shows the player the same saving.
+
+**How much.** Nothing up to 93,000 feet in a district, 11% of the fee at 233,000 and 20% from 652,000.
+Source: J. Goodman, Harvard JCHS W04-7 (2004), about 2,000 US apartment properties: management and administrative costs a flat by size, weighted by the National Apartment Association's survey.
+- Judgement: the study is of flats on one site. Here a district's buildings share an office the same way, and shops, offices and sheds follow flats.
+- Left out: the study's saving on staff who work in the building, because that is one building's staff.
+
+**Measured** (on the build after #2062, with step 0d in both; 25 years):
+
+| A year | 20 small towns | The same maps, other luck | 3 Great City maps |
+|---|---|---|---|
+| Buildings sold | 38.5 to 39.5 (27%) | 38.3 to 39.0 (29%) | 483 to 484 (100%) |
+| Forced sales | 7.5 to 8.0 (22%) | 7.5 to 7.7 (51%) | 15.7 to 15.9 (100%) |
+| Firms that fail | 3.2 to 3.3 (12%) | 3.3 to 3.4 (35%) | 8.9 to 9.3 (25%) |
+| Late loans | 0.42 to 0.43 (98%) | 0.39 to 0.44 (49%) | 0.53 to 0.53 (100%) |
+| Price a foot | $262 to $253 (15%) | $255 to $251 (40%) | $453 to $453 (100%) |
+| Largest firm's share, % | 21.7 to 21.0 (34%) | 20.3 to 22.4 (1%) | 9.2 to 8.4 (50%) |
+
+**Who gains** (20 small towns, 50 years, with and without it):
+
+| | Without | With | Luck |
+|---|---|---|---|
+| Largest firm's share of net worth at year 50, % | 33.4 | 32.9 | 78% |
+| Top five's share at year 50, % | 83.1 | 82.6 | 77% |
+| Share held by firms founded in play at year 50, % | 2.3 | 1.5 | 10% |
+| New firms gone in ten years, % | 88.1 | 89.1 | 21% |
+| Largest firm's share over years 1 to 25, % (40 runs) | 21.0 | 21.7 | 5% |
+
+- The saving itself goes only to owners past 93,000 feet in a district, so a small firm gets none of it. The largest do not run away over 50 years, and new firms do no better: they lean a little worse, within luck.
+- Nothing moves clearly one way in both sets of small towns. Forced sales and failures lean up by less than half a sale and a sixth of a firm a year.
+- Firms of one kind differ a little more: the kind of money explains 96.0% of the spread, from 98.0% (10 small towns), and 94.1% from 95.0% (3 cities). It is a small step: 4% of rent times a fifth is under 1% of rent.
 
 ### 3. Concentration is priced by the lenders
 - Lenders size and price a loan by how concentrated the borrower's book is in that district and class. This extends the existing single-borrower limit (`singleNameCap`, `nameLimit`).
@@ -65,6 +276,7 @@ is good at, and whose money it runs), not different formulas, styles or feuds.
 ### 5. People are staff, from one hiring pool
 - Firm principals and the player's hires come from the same pool, with the same edge from their background (class or district).
 - Succession at a firm means its people leaving. Both sides can hire them.
+- **Left out for now (2026-12).** A firm's traits at its founding barely go with what it earns: across 20 small towns and 3 cities, returns inside a kind spread 4 to 5 points a year, and their rank correlation is at most 0.13 with building cost, 0.12 with optimism and about 0 with letting. A shared pool would have to say how much a person's background is worth, and no source was found for that size. Without one it would be a made-up number.
 
 ### 6. One investor model
 - Firm funds (rivals.ts fund fields) and the player's fund (fund.ts) use the same rules:
@@ -76,7 +288,7 @@ is good at, and whose money it runs), not different formulas, styles or feuds.
 - A firm card shows deeds, recorded mortgages and their maturities, a fund's announced term, and the realised track record.
 - Firms read exactly those facts about the player and nothing more.
 
-## Baseline (tools/firm-variety.mjs at step 0)
+## Baseline (the old engine's firm-variety.mjs at step 0)
 
 Seeds 12007, 4242, 73303, 550991 at months 36, 120 and 240, up to 120 buildings a sample. For every living firm whose box admits the building, its own number (`firmLimit`) at the appraisal.
 
@@ -86,3 +298,18 @@ Seeds 12007, 4242, 73303, 550991 at months 36, 120 and 240, up to 120 buildings 
 - Three samples (4242 and 12007 at month 240, 73303 at month 36) show same-kind sd near 0.21; the rest sit at 0.007–0.037. The source of those three is not yet traced; the firm's edge (`letRecord`) is the first suspect.
 
 Every later step reports these numbers again. The target is that the same-kind correlation falls and the same-plan share falls, while bidding discipline (buys above the firm's own number, 0.1% today) and valuation error (sd 0.248 against the appraisal's 0.250) hold.
+
+## Baseline on the Rust engine (`firm-figures.mjs`, December 2026, before step 0d)
+
+| | Small towns | Great City |
+|---|---|---|
+| Spread between firms explained by the kind of money | 98.1% | 93.8% |
+| Same kind: correlation of what they would pay | 0.991 | 0.993 |
+| Same kind: same plan for the building | 96.5% | 98.3% |
+| Years with a new largest firm | 11.4% | about 4% |
+| Firms founded in play in the top five at year 25 | 0 | 0 |
+
+**The real world, for comparison.**
+- NMHC's 50 largest US apartment owners: 40 of the 2020 list were still on it in 2025, and 7 of its top 10.
+- AIMCO was first in 2000, 30th in 2020 and off the list by 2025. Greystar was 8th in 2020 and first in 2024.
+- These are national owners. No list of the largest owners in one small city over time was found.

@@ -46,7 +46,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // (r, rec): the firm's id, the record's bbl
         "assetGrade" => {
             let b = text(args, 1);
-            ans(firm(s, &a).and_then(|r| with_rec(s, &b, |rec| Value::String(mark::asset_grade(r, rec).into()))).unwrap_or(Value::Null))
+            ans(firm(s, &a).and_then(|r| with_rec(s, &b, |rec| Value::String(mark::asset_grade(s, r, rec).into()))).unwrap_or(Value::Null))
         }
         "markRival" => ans(firm(s, &a).map_or(Value::Null, |r| mark_rival_json(s, r))),
         "livingRivals" => ans(Value::Array(s.rivals.iter().filter(|r| r.failedM.is_none()).map(json_of).collect())),
@@ -82,7 +82,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // (m, indexRate): the firm's id for its mind, the rate or undefined
         "mandateLine" => {
             let rate = arg(args, 1).as_f64();
-            ans(firm(s, &a).map_or(Value::Null, |r| Value::String(mandate_line(&mind::mind_of(s, r), rate))))
+            ans(firm(s, &a).map_or(Value::Null, |r| Value::String(mandate_line(&mind::mind_of(s, r), rate.map(|x| x + crate::month::dealview::risk_ask(&s.econ))))))
         }
         // ---- firmCapital.ts
         "firmCapital" => ans(firm_capital(s)),
@@ -182,7 +182,7 @@ fn card_lines(s: &GameState, r: &Rival) -> Value {
     let x = o.extrapolation.0;
     let trend = if x > 1.0 / 3.0 { "follows the trend it has seen" } else if x < -1.0 / 3.0 { "leans against the trend, expecting it to revert" } else { "carries little of the recent trend forward" };
     let mut out = json!({
-        "mandate": mandate_line(&m, Some(s.econ.indexRate.0)),
+        "mandate": mandate_line(&m, Some(s.econ.indexRate.0 + crate::month::dealview::risk_ask(&s.econ))),
         "edge": edge,
         "plans": plans,
         "box": format!("{land} · {worn} · {build}"),

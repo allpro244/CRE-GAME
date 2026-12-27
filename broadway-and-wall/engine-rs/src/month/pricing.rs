@@ -164,8 +164,12 @@ fn capital_per_dollar(l: &Desk, capital_ratio: f64) -> f64 {
     if l.name == "Keystone Agency Finance" { return 0.04; }
     match l.kind { "life" | "conduit" => 0.05, _ => capital_ratio }
 }
+/// A new corporate bond's spread in a usual month, in points [D: what corp_spread_new gives at SPREAD_U_MEAN with no shock].
+pub const CORP_SPREAD_USUAL: f64 = 1.5;
+/// A company bond's spread at this national unemployment, with no shock to bonds.
+pub fn corp_spread_at(u: f64) -> f64 { CORP_SPREAD_USUAL + 100.0 * T::SPREAD_U * (u - T::SPREAD_U_MEAN) }
 /// corpSpreadNew (market.ts): a new corporate bond's spread, in points.
-fn corp_spread_new(e: &Econ) -> f64 {
+pub fn corp_spread_new(e: &Econ) -> f64 {
     let u = e.nat.as_ref().map_or(T::SPREAD_U_MEAN, |n| if n.unemp.0.is_nan() { T::SPREAD_U_MEAN } else { n.unemp.0 });
     100.0 * (0.015 + e.natSw.as_ref().map_or(0.0, |w| nz(w.sp.0)) + T::SPREAD_U * (u - T::SPREAD_U_MEAN))
 }
@@ -225,8 +229,8 @@ fn desk_pricing_of(s: &GameState, l: &Desk) -> DeskPx {
             let corp = corp_spread_new(e);
             // what each borrows at today, and in a normal month
             let (rf, usual) = match l.kind {
-                "life" => (corp, 1.5), "fund" => (fund_line_spread(e), T::FUND_LINE_SPREAD),
-                "conduit" => (bond_buyers_spread(corp), bond_buyers_spread(1.5)), _ => (T::WHOLESALE_SPREAD, T::WHOLESALE_SPREAD) };
+                "life" => (corp, CORP_SPREAD_USUAL), "fund" => (fund_line_spread(e), T::FUND_LINE_SPREAD),
+                "conduit" => (bond_buyers_spread(corp), bond_buyers_spread(CORP_SPREAD_USUAL)), _ => (T::WHOLESALE_SPREAD, T::WHOLESALE_SPREAD) };
             let credit = match e.nat.as_ref().and_then(|n| n.creditNat) { Some(c) if !c.0.is_nan() => c.0, _ => or(Some(e.creditIdx), 1.0) };
             let shut = l.kind == "conduit" && credit < 0.6;
             // (a fund's loans and its lines both float: a jump in the ten-year costs it nothing)

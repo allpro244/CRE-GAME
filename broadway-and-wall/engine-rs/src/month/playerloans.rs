@@ -20,7 +20,6 @@ use super::econ::month_label;
 
 const COVENANT_TEST_EVERY_M: f64 = 3.0;
 const APPRAISAL_ALPHA: f64 = 0.4;
-const DEFAULT_DPD_M: f64 = 3.0;
 /// workout.ts NOTICE_M: the cure period
 const NOTICE_M: f64 = 6.0;
 const CORDAGE: &str = "Cordage Debt Partners";
@@ -33,7 +32,7 @@ fn ns(x: f64) -> String { crate::fmt::number_to_string(x) }
 fn or(x: Option<JsNum>, d: f64) -> f64 { x.map_or(d, |v| v.0) }
 
 /// debt.ts productById over PRODUCTS and INTERNAL_PRODUCTS: (lender, ltvMaintenance)
-fn product_row(id: &str) -> (&'static str, bool) {
+pub(super) fn product_row(id: &str) -> (&'static str, bool) {
     let r = T::LOAN_PRODUCT_ROWS.iter().find(|r| r.0 == id).unwrap_or(&T::LOAN_PRODUCT_ROWS[0]);
     (r.1, r.2)
 }
@@ -79,8 +78,12 @@ pub fn is_trap(s: &GameState, product: &super::quote::Product) -> bool {
 /// The coverage at which a sweep in force ends: the test, and a bond loan's a little over it.
 pub fn sweep_ends_at(l: &Loan) -> f64 { l.minDSCR.0 + if cash_trap(l) { TRAP_OPENS_OVER } else { 0.0 } }
 /// Whether this loan's coverage is tested in month `m`. One that failed is read every quarter until it passes.
-fn tested_in(l: &Loan, m: f64) -> bool {
-    covenant_test_month(m) && (l.sweep || l.dscrFail == Some(true) || l.testM.is_none_or(|e| m % e.0 == e.0 - 1.0))
+pub(super) fn tested_in(l: &Loan, m: f64) -> bool { read_in(l.sweep || l.dscrFail == Some(true), l.testM, m) }
+/// Two years in breach: the lender opens a default file.
+pub(super) fn breach_opens_file(months: f64) -> bool { months >= 24.0 }
+/// tested_in on the terms alone, for a firm's loan too: `failed` where it is failing, `every` the months between tests.
+pub(super) fn read_in(failed: bool, every: Option<JsNum>, m: f64) -> bool {
+    covenant_test_month(m) && (failed || every.is_none_or(|e| m % e.0 == e.0 - 1.0))
 }
 
 /// debt.ts bumpLenderRel
@@ -113,7 +116,55 @@ pub fn open_workout(s: &mut GameState, bbl: &str, cause: WorkoutCause, cure: f64
         servicing: None, servicedMs: None, missedMs: JsNum(0.0), saleM: None, accrued: None,
     };
     s.workouts.get_or_insert_with(JsMap::new).set(bbl, w);
+    sync_file_due(s, bbl);
     bump_lender_rel(s, &lender, -6.0);
+}
+/// A payment that was not made. What was due stays owed: it goes on the balance, as a private owner's and the
+/// facility's unpaid interest does, and on what the borrower is behind, which is what the default file asks for.
+fn miss_payment(l: &mut Loan, due: f64) {
+    l.balance = JsNum(l.balance.0 + due);
+    l.pastDue = Some(JsNum(or(l.pastDue, 0.0) + due));
+}
+/// Money paid on the missed payments comes off both.
+pub(crate) fn pay_past_due(l: &mut Loan, paid: f64) {
+    let cut = min(paid, or(l.pastDue, 0.0));
+    if !(cut > 0.0) { return; }
+    l.balance = JsNum(max(0.0, l.balance.0 - cut));
+    let left = or(l.pastDue, 0.0) - cut;
+    l.pastDue = if left > 0.0 { Some(JsNum(left)) } else { None };
+}
+/// The missed payments of a loan with no default file yet, paid as soon as the money for them is there on top of `also`
+/// (the rest of the month's payment). Until then the borrower stays as many months behind as he was: a payment that
+/// arrives pays the oldest one owed. True once he owes none.
+#[allow(clippy::too_many_arguments)]
+fn catch_up(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str, addr: &str, junior: bool, also: f64) -> bool {
+    let l = if junior { mezz_mut(s, bbl).clone() } else { loan_of(s, bbl) };
+    let behind = or(l.pastDue, 0.0);
+    if !(behind > 0.0) { return true; }
+    if has_file(s, bbl) { return true; }
+    if cr::fundable_on(s, dv, p, snap, true, bbl) < behind + also { return false; }
+    let paid = cr::pay_on(s, dv, p, snap, behind, true, bbl);
+    fund::log_books_deed(s, "debtSvc", paid, bbl, false);
+    pay_past_due(if junior { mezz_mut(s, bbl) } else { loan_mut(s, bbl) }, paid);
+    let to = if junior { l.holder.clone().unwrap_or_else(|| CORDAGE.to_string()) } else { loan_lender(&l) };
+    news(s, NewsItemKind::Info, format!("Missed payments made up · {addr}: {} to {to}. The {}loan is current.", money(paid), if junior { "mezzanine " } else { "" }));
+    true
+}
+/// What the open default file asks on top of the balance, written on the loan it is about, so that every way of paying
+/// the loan off (by hand, a new loan, a sale) costs what curing the default does.
+pub fn sync_file_due(s: &mut GameState, bbl: &str) {
+    let file = s.workouts.as_ref().and_then(|w| w.get(bbl)).map(|w| (w.junior == Some(true), w.cause, w.accrued));
+    let Some(h) = s.holdings.get_mut(bbl) else { return };
+    let put = |l: Option<&mut Loan>, junior: bool| {
+        let Some(l) = l else { return };
+        let due = match file {
+            Some((j, cause, accrued)) if j == junior => if cause == WorkoutCause::Balloon { balloon_cure(l.balance.0, accrued) - round(l.balance.0) } else { or(accrued, 0.0) },
+            _ => 0.0,
+        };
+        l.fileDue = if due > 0.0 { Some(JsNum(due)) } else { None };
+    };
+    put(h.loan.val_mut(), false);
+    put(h.mezz.as_mut().and_then(|m| m.val_mut()), true);
 }
 /// workout.ts balloonCure
 pub fn balloon_cure(balance: f64, accrued: Option<JsNum>) -> f64 { round(balance * 1.01 + or(accrued, 0.0)) }
@@ -144,6 +195,13 @@ pub fn ltv(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holdin
     let v = lender_value(s, dv, rec, h);
     if v > 0.0 { Some(bal / v) } else { None }
 }
+/// The yearly appraisal's step from the last one (`last`) towards today's value (`mark`); the first is today's value.
+pub(super) fn stepped(last: Option<f64>, mark: f64) -> f64 { match last { None => mark, Some(a) => APPRAISAL_ALPHA * mark + (1.0 - APPRAISAL_ALPHA) * a } }
+/// What the lender's next yearly appraisal would come to at today's value (read only: the loan to value warning).
+pub fn next_lender_value(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {
+    let last = lender_value(s, dv, rec, h);
+    round(stepped(Some(last), cr::owned_holding_value_from_rec(s, dv, rec, h)))
+}
 /// debt.ts reappraise: at every closing, then once a year, smoothed
 fn reappraise(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, bbl: &str) {
     let h = holding(s, bbl);
@@ -158,7 +216,7 @@ fn reappraise(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, bbl: &s
     }
     if h.apprM.is_some_and(|m| s.month.0 - m.0 < 12.0) { return; }
     let mark = cr::owned_holding_value_from_rec(s, dv, rec, &h);
-    let v = match h.apprV { None => mark, Some(a) => APPRAISAL_ALPHA * mark + (1.0 - APPRAISAL_ALPHA) * a.0 };
+    let v = stepped(h.apprV.map(|a| a.0), mark);
     let m = s.month;
     let hm = s.holdings.get_mut(bbl).unwrap();
     hm.apprV = Some(JsNum(round(v)));
@@ -198,9 +256,22 @@ pub fn equity_cure_need(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecor
     cure_need(loan.balance.0, &|b| signing::tested_payment_on(loan, b, month), noi, value)
 }
 
+/// What a covenant default asks for: the paydown that passes the tests the loan fails today, and no more. A building that
+/// earns nothing passes its coverage test on no loan at all, so there it is the balance. What was missed is in it.
+pub fn covenant_cure(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {
+    let Some(l) = h.loan.val() else { return 0.0 };
+    let (bal, behind) = (round(l.balance.0), or(l.pastDue, 0.0));
+    if earns_nothing(s, rec, h) { return bal; }
+    max(equity_cure_need(s, dv, rec, h, true), behind)
+}
+/// The loan is tested on coverage, and the building's year of income is nothing or less.
+pub fn earns_nothing(s: &GameState, rec: &ParcelRecord, h: &Holding) -> bool {
+    h.loan.val().is_some_and(|l| l.minDSCR.0 > 0.0) && dscr(s, rec, h).is_some_and(|d| d <= 0.0)
+}
+
 // The balance is carried from the preceding month. In particular the last
 // IO instalment is due on ioUntilM, even when it is the balloon month.
-fn scheduled_principal(loan: &mut Loan, due: f64) -> f64 {
+pub(super) fn scheduled_principal(loan: &mut Loan, due: f64) -> f64 {
     signing::recast_payment(loan, due - 1.0);
     if due <= loan.ioUntilM.0 { return 0.0; }
     let interest = (loan.balance.0 * loan.ratePct.0) / 100.0 / 12.0;
@@ -227,6 +298,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
             let l = loan_of(s, bbl);
             let w = s.workouts.as_mut().unwrap().get_mut(bbl).unwrap();
             w.accrued = Some(JsNum(round(or(w.accrued, 0.0) + (l.balance.0 * (l.ratePct.0 + 2.0)) / 100.0 / 12.0)));
+            sync_file_due(s, bbl);
             return 0.0;
         }
     }
@@ -270,12 +342,14 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
     // The firm cures by itself only where the player has not asked to be asked, and only where the cash passes the
     // test: money that leaves the loan in breach buys nothing, and the sweep starts either way.
     let mut cash_short = None;
-    if ((d_test && d_fail) || l_fail) && !uncurable && s.noAutoCure != Some(true) {
+    let failed = ((d_test && d_fail) || l_fail) && !uncurable && s.noAutoCure != Some(true);
+    let over = if failed { over_worth(s, dv, rec, &h) } else { None };
+    if failed && over.is_none() {
         let need = equity_cure_need(s, dv, rec, &h, d_fail);
-        let have = cr::fundable_now(s, dv, p, snap, false);
+        let have = cr::fundable_on(s, dv, p, snap, false, bbl);
         if need > 0.0 && have < need { cash_short = Some((need, have)); }
         else if need > 0.0 {
-            let pay = cr::fund_cash_need(s, dv, p, snap, need, false);
+            let pay = cr::pay_on(s, dv, p, snap, need, false, bbl);
             {
                 let lm = loan_mut(s, bbl);
                 lm.balance = JsNum(max(0.0, lm.balance.0 - pay));
@@ -307,7 +381,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
                 (true, Some(d)) => format!("T-12 DSCR {}x", fx(d, 2)),
                 _ => format!("LTV {}%", fx(100.0 * lv.unwrap_or(0.0), 0)),
             };
-            let unpaid = cash_short.map_or(String::new(), |(need, have)| format!("The cure is {} and you have {} in cash, so nothing was paid. ", money(need), money(have)));
+            let unpaid = if let Some(o) = over { format!("{} ", over_worth_words(o)) } else { cash_short.map_or(String::new(), |(need, have)| format!("The cure is {} and you have {} in cash, so nothing was paid. ", money(need), money(have))) };
             news(s, NewsItemKind::Warn, format!("Covenant breach at {addr} ({what}). {unpaid}Cash sweep on."));
             bump_lender_rel(s, &lender, -3.0);
         }
@@ -318,10 +392,9 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
             lm.breachMs = Some(JsNum(or(lm.breachMs, 0.0) + 1.0));
             lm.breachMs.unwrap().0
         };
-        if breach_ms >= 24.0 && !cash_trap(&l) && !has_file(s, bbl) {
+        if breach_opens_file(breach_ms) && !cash_trap(&l) && !has_file(s, bbl) {
             let h3 = holding(s, bbl);
-            let bal = loan_of(s, bbl).balance.0;
-            let cure = max(equity_cure_need(s, dv, rec, &h3, true), round(bal * 0.03));
+            let cure = covenant_cure(s, dv, rec, &h3);
             open_workout(s, bbl, WorkoutCause::Covenant, cure, false);
             news(s, NewsItemKind::Warn, format!("Workout · {addr}: in covenant breach for 2 years. Pay down the {lender} loan by {}, ask for an extension or give a deed in lieu. No foreclosure while payments are current.", money(cure)));
         }
@@ -354,26 +427,33 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
     let pmt = loan_of(s, bbl).monthlyPmt.0;
     let gap = max(0.0, (pmt - asset_cf).ceil());
     let room = signing::lease_up_room(s.holdings.get(bbl));
-    let short = gap > 0.0 && gap > room && s.cash.0 < 0.0 && cr::fundable_now(s, dv, p, snap, true) < gap - room;
+    let short = gap > 0.0 && gap > room && s.cash.0 < 0.0 && cr::fundable_on(s, dv, p, snap, true, bbl) < gap - room;
+    // a payment that is missed is not taken: it is owed (it used to leave the account anyway, and be asked for again)
+    let before = loan_of(s, bbl).balance.0;
+    let current = if short { miss_payment(loan_mut(s, bbl), l.monthlyPmt.0); cash_out = 0.0; false }
+        else { catch_up(s, dv, p, snap, bbl, &addr, false, max(0.0, gap - room)) };
+    // the next payment is on the balance as it now stands
+    if loan_of(s, bbl).balance.0 != before { signing::recast_payment(loan_mut(s, bbl), q); }
     let arrears = {
         let lm = loan_mut(s, bbl);
-        lm.arrearsMs = Some(JsNum(if short { or(lm.arrearsMs, 0.0) + 1.0 } else { 0.0 }));
+        lm.arrearsMs = Some(JsNum(if short { or(lm.arrearsMs, 0.0) + 1.0 } else if current { 0.0 } else { or(lm.arrearsMs, 0.0) }));
         lm.arrearsMs.unwrap().0
     };
     if short && arrears < 3.0 {
         news(s, NewsItemKind::Warn, format!("Missed payment · {addr}: ${}K short on debt service, no cash to cover it. Month {}. At 3 months {lender} opens a default file, then notice and auction.",
             ns(round(gap / 1000.0)), ns(arrears)));
     }
-    if arrears >= DEFAULT_DPD_M {
+    if arrears >= T::DEFAULT_DPD_M {
         let mut fl = loan_of(s, bbl).dflt;
         let r = rivaldebt::note_loan_default(s, s.creditRec.clone(), &mut fl);
         s.creditRec = r;
         loan_mut(s, bbl).dflt = fl;
     }
     if arrears >= 3.0 && !has_file(s, bbl) {
-        open_workout(s, bbl, WorkoutCause::Arrears, round(pmt * arrears), false);
+        let owed = or(loan_of(s, bbl).pastDue, 0.0);
+        open_workout(s, bbl, WorkoutCause::Arrears, owed, false);
         news(s, NewsItemKind::Warn, format!("3 months of missed payments at {addr}. {lender} opened a default file. Pay the ${}K in arrears or it will foreclose.",
-            ns(round(pmt * arrears / 1000.0))));
+            ns(round(owed / 1000.0))));
     }
     {
         let lm = loan_mut(s, bbl);
@@ -391,6 +471,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
             let (holder, by) = (loan_lender(&old), month_label(q + NOTICE_M));
             news(s, NewsItemKind::Warn, match left {
                 Left::OverLimit { offer, limit, .. } => format!("Loan due · {addr}: the best quote is {offer}. Over your limit of {}, not renewed. {holder} has put the loan in workout. By {by}: refinance, repay, ask for an extension, sell or give a deed in lieu.", fx(limit / 100.0, 2)),
+                Left::OverWorth { owed, worth } => format!("Loan due · {addr}: {} {holder} has put the loan in workout. By {by}: repay, ask for an extension, sell or give a deed in lieu.", over_worth_words((owed, worth))),
                 Left::Short { lend, fee, short, have } => format!("Loan due · {addr}: {} You have {} in cash and available credit. {holder} has put the loan in workout. By {by}: pay {}, ask for an extension, sell or give a deed in lieu.",
                     if lend > 0.0 { format!("refinancing proceeds {} against {} owed plus a {} fee, {} short.", money(lend), money(old.balance.0), money(fee), money(short)) }
                     else { format!("{} owed and no lender is quoting.", money(old.balance.0)) },
@@ -406,14 +487,27 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
 pub enum Left {
     /// a lender would renew it, at a rate over the limit the player set (basis points)
     OverLimit { offer: String, jump: f64, limit: f64 },
+    /// more is owed on the building than it is worth: whether to put cash in is the player's to say
+    OverWorth { owed: f64, worth: f64 },
     /// the best new loan and the player's cash do not repay it
     Short { lend: f64, fee: f64, short: f64, have: f64 },
 }
+/// (what is owed on a building, its worth today) where the first is more: both loans, and what an open default file asks.
+/// A payment that keeps such a building costs more than it leaves the player holding, so the firm never makes it by itself;
+/// it is left to him, with the lender's notice. His own payment always goes through. On a loan he guaranteed the shortfall
+/// may still be his to pay, which the notice says beside the figures.
+pub fn over_worth(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> Option<(f64, f64)> {
+    let owed = h.loan.val().map_or(0.0, |l| l.balance.0) + h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0) + super::facility::file_due_on(h);
+    let worth = cr::owned_holding_value_from_rec(s, dv, rec, h);
+    (owed > worth).then_some((owed, worth))
+}
+/// The same in words.
+pub fn over_worth_words((owed, worth): (f64, f64)) -> String { format!("{} is owed on a building worth about {}, so nothing is paid unless you pay it.", money(owed), money(worth)) }
 /// A loan that has come due, settled as a borrower settles one: a new loan for all of it where a lender will write
 /// one; else the most a lender will write, and the difference in cash and on the line; else, where no new loan is
 /// worth its own fee, the balance itself from cash and the line, with no fee, because nothing new was written.
 /// `None` once it is settled. It is left to the player where the money is not there, or where the new rate is over
-/// the limit he set for renewing on its own. `extra`: what an open default file adds to the balance (balloon_cure).
+/// the limit he set for renewing on its own, or where the building is worth less than is owed on it. `extra`: what an open default file adds to the balance (balloon_cure).
 /// A mezzanine loan stays where it is, due on its own date.
 #[allow(clippy::too_many_arguments)]
 pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &ParcelRecord, bbl: &str, extra: f64) -> Option<Left> {
@@ -426,19 +520,30 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
     if let Some((jump, limit)) = balloon::over_roll_limit(s, &old, &lad) {
         return Some(Left::OverLimit { offer: balloon::offer_words(&old, &lad, jump), jump, limit });
     }
-    let have = cr::fundable_now(s, dv, p, snap, true);
+    let have = cr::fundable_on(s, dv, p, snap, true, bbl);
     let costs = lad.fee + extra;
     let extra_words = if extra > 0.0 { format!(", plus {} of default charges", money(extra)) } else { String::new() };
     let covers = lad.principal >= bal;
+    if !covers {
+        if let Some((owed, worth)) = over_worth(s, dv, rec, &h) { return Some(Left::OverWorth { owed, worth }); }
+    }
     // (what the new loan is written at, what the player pays today)
-    let plan = if covers && (have >= costs || lad.principal >= bal + costs) { Some((bal, costs)) }
+    let out = max(0.0, lad.write - bal);
+    let plan = if covers && (have + out >= costs || lad.principal >= bal + costs) { Some((lad.write, costs)) }
         else if !covers && lad.principal > costs && have >= bal + costs - lad.principal { Some((lad.principal, bal + costs - lad.principal)) }
         else { None };
     if let Some((write, due)) = plan {
         let (cond, klass) = (h.condition.as_str(), lad.coll.quote_class.clone());
         let (c, owed) = (&lad.coll, owed_on(&h));
         if let Some(mut fresh) = balloon::originate(s, &lad.product, c.value, c.noi, c.hair, Some(cond), Some(&klass), c.stab, Some(lad.guarantor), rec.buildSpec.map(|v| v.0), None, owed.as_ref().map(|o| (o.0.as_str(), o.1))) {
-            let paid = cr::fund_cash_need(s, dv, p, snap, due, true);
+            if out > 0.0 {
+                s.cash = JsNum(s.cash.0 + out);
+                log_principal(s, out, bbl);
+                let part = round(out * super::sale::partner_share(s, &h));
+                if part > 0.0 { s.cash = JsNum(s.cash.0 - part); fund::log_books_deed(s, "lpDistributed", part, bbl, false); }
+                cr::loc_memo_clear();
+            }
+            let paid = cr::pay_on(s, dv, p, snap, due, true, bbl);
             let costs_paid = min(costs, paid);
             if costs_paid > 0.0 { fund::log_books_deed(s, "debtSvc", costs_paid, bbl, false); }
             log_principal(s, -(paid - costs_paid), bbl);
@@ -454,8 +559,9 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
             let (rate, pmt) = (fresh.ratePct.0, fresh.monthlyPmt.0);
             s.holdings.get_mut(bbl).unwrap().loan = Nullable::Val(fresh);
             news(s, if covers { NewsItemKind::Deal } else { NewsItemKind::Warn }, if covers {
-                format!("Loan renewed · {addr} · {} · {} at {}%, {} yr, ${}/mo, {} fee{extra_words}. No cash out.",
-                    lad.product.lender, money(write), fx(rate, 2), ns(round(lad.product.term_m / 12.0)), crate::fmt::to_locale_string(pmt), money(lad.fee))
+                format!("Loan renewed · {addr} · {} · {} at {}%, {} yr, ${}/mo, {} fee{extra_words}. {}.",
+                    lad.product.lender, money(write), fx(rate, 2), ns(round(lad.product.term_m / 12.0)), crate::fmt::to_locale_string(pmt), money(lad.fee),
+                    if out > 0.0 { format!("It writes no smaller loan, so {} over the {} owed is cash to you", money(out), money(bal)) } else { "No cash out".to_string() })
             } else {
                 format!("Loan due at {addr}: {} refinanced {} of the {} owed at {}%. You paid the remaining {} and a {} fee{extra_words}.",
                     lad.product.lender, money(write), money(bal), fx(rate, 2), money(bal - write), money(lad.fee))
@@ -464,7 +570,7 @@ pub fn settle_maturity(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         }
     }
     if have >= bal + extra {
-        let paid = cr::fund_cash_need(s, dv, p, snap, bal + extra, true);
+        let paid = cr::pay_on(s, dv, p, snap, bal + extra, true, bbl);
         let costs_paid = min(extra, paid);
         if costs_paid > 0.0 { fund::log_books_deed(s, "debtSvc", costs_paid, bbl, false); }
         log_principal(s, -(paid - costs_paid), bbl);
@@ -489,6 +595,7 @@ pub fn service_mezz(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     if let Some(w) = s.workouts.as_mut().and_then(|w| w.get_mut(bbl)) {
         if w.junior == Some(true) && w.stage == WorkoutStage::Foreclosure {
             w.accrued = Some(JsNum(round(or(w.accrued, 0.0) + (m.balance.0 * (m.ratePct.0 + 2.0)) / 100.0 / 12.0)));
+            sync_file_due(s, bbl);
             return 0.0;
         }
     }
@@ -501,36 +608,42 @@ pub fn service_mezz(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     };
     let holder = m.holder.clone().unwrap_or_else(|| CORDAGE.to_string());
     let mut coupon = 0.0;
-    if cr::fundable_now(s, dv, p, snap, true) >= pmt {
+    if cr::fundable_on(s, dv, p, snap, true, bbl) >= pmt {
         coupon = pmt;
-        mezz_mut(s, bbl).arrearsMs = Some(JsNum(0.0));
+        if catch_up(s, dv, p, snap, bbl, &addr, true, pmt) { mezz_mut(s, bbl).arrearsMs = Some(JsNum(0.0)); }
     } else {
         let arrears = {
             let mm = mezz_mut(s, bbl);
+            miss_payment(mm, pmt);
             mm.arrearsMs = Some(JsNum(or(mm.arrearsMs, 0.0) + 1.0));
             mm.arrearsMs.unwrap().0
         };
-        if arrears >= DEFAULT_DPD_M {
+        if arrears >= T::DEFAULT_DPD_M {
             let mut fl = mezz_mut(s, bbl).dflt;
             let r = rivaldebt::note_loan_default(s, s.creditRec.clone(), &mut fl);
             s.creditRec = r;
             mezz_mut(s, bbl).dflt = fl;
         }
         if arrears >= 3.0 && !has_file(s, bbl) {
-            open_workout(s, bbl, WorkoutCause::Arrears, pmt * arrears, true);
+            let owed = or(mezz_mut(s, bbl).pastDue, 0.0);
+            open_workout(s, bbl, WorkoutCause::Arrears, owed, true);
             news(s, NewsItemKind::Warn, format!("The mezzanine loan at {addr} has missed 3 payments. {holder} opened a default file. First mortgage not affected."));
         }
     }
     if s.month.0 >= m.maturityM.0 && !has_file(s, bbl) {
-        let bal = m.balance.0;
-        if cr::fundable_now(s, dv, p, snap, true) >= bal {
-            let paid = cr::fund_cash_need(s, dv, p, snap, bal, true);
+        let bal = mezz_mut(s, bbl).balance.0;
+        let h = holding(s, bbl);
+        let over = over_worth(s, dv, rec, &h);
+        if over.is_none() && cr::fundable_on(s, dv, p, snap, true, bbl) >= bal {
+            let paid = cr::pay_on(s, dv, p, snap, bal, true, bbl);
             log_principal(s, -paid, bbl);
             s.holdings.get_mut(bbl).unwrap().mezz = Some(Nullable::Null);
             news(s, NewsItemKind::Deal, format!("Mezzanine loan at {addr} repaid: {} to {holder}.", money(bal)));
         } else {
             open_workout(s, bbl, WorkoutCause::Balloon, balloon_cure(bal, None), true);
-            news(s, NewsItemKind::Warn, format!("The mezzanine loan at {addr} matured and you cannot repay the {}. {holder} has put it in workout. First mortgage not affected.", money(bal)));
+            news(s, NewsItemKind::Warn, if let Some(o) = over {
+                format!("The mezzanine loan at {addr} matured. {} {holder} has put it in workout. First mortgage not affected.", over_worth_words(o))
+            } else { format!("The mezzanine loan at {addr} matured and you cannot repay the {}. {holder} has put it in workout. First mortgage not affected.", money(bal)) });
         }
     }
     coupon

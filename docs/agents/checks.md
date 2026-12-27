@@ -48,6 +48,9 @@ fails naming the line.
 
 ## A test that cannot fail is a fake
 
+- **Know your noise before you believe a before and after.** Add $1,000 to every firm's cash in the dealt town (`rivals[].cash` in `m000.json`) and run main against itself, three runs a town on each side.
+  Not to one firm's: on four of six Great City maps that changed no decision in ten years, so the three runs were the same and the noise read far too small. Check that the runs differ (#2094).
+  One run a town is not enough, over 40 towns: main alone gave late loans of 0.30, 0.32 and 0.38%, and a change with no effect read as "up in 25 of 40, luck 6%" (#2079).
 - An identity is only worth the question asked: `A == B` holds trivially at zero. `conserve` once reconciled a bot that owned nothing, because its buy threshold was sized to an old bankroll. So bot thresholds are fractions of opening cash, and the run asserts every ledger category moved (coverage) before passing.
 - Check a metric can move before trusting it moved (tests once measured a capped `g.comps.length`).
 - **Frozen world:** `advanceQuarter` returns state unchanged once `gameOver` is set. Probes past year ~30 without a player must resurrect: `if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };`

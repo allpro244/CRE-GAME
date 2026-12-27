@@ -135,6 +135,8 @@ fn run(j: &Job) -> String {
         "parcels_load" => engine_rs::parcels_load(&j.a),
         "adjacency_load" => engine_rs::adjacency_load(&j.a),
         "state_hold" => engine_rs::state_hold(&j.a),
+        "state_open" => engine_rs::state_open(&j.a),
+        "state_deal" => engine_rs::state_deal(&j.a),
         "state_held" if !j.b.is_empty() => engine_rs::month::passed_with_cuts(&j.b).unwrap_or_else(|e| format!("error: {e}")),   // (one that waits: month/mod.rs PASSED)
         "state_held" if j.a == "cuts" => engine_rs::month::held_with_cuts().unwrap_or_else(|e| format!("error: {e}")),
         "state_held" => engine_rs::state_held(),
@@ -147,6 +149,8 @@ fn run(j: &Job) -> String {
         "state_take" => { engine_rs::actions::drop_copy(); engine_rs::month::take_passed(&j.a).err().map(|e| format!("error: {e}")).unwrap_or_default() }
         "iface_call" => engine_rs::iface_call(&j.a, &j.b, j.read),
         "iface_act" => engine_rs::iface_act(&j.a, &j.b),
+        "iface_acts" => engine_rs::iface_acts(&j.a, &j.b),
+        "iface_many" => engine_rs::iface_many(&j.a, &j.b),
         "month_run_held" => engine_rs::month_run_held(&j.a, j.n),
         "month_run" => engine_rs::month_run(&j.a, &j.b, j.n),
         "month_drop" => String::new(),   // (submit_raw has done it)

@@ -102,6 +102,32 @@ console.log("\nC. a record moving the band, and the band setting the terms");
   ok(E.bandIdx(g.reputation.band) < E.bandIdx(terms.band), `a loss takes the band down at once (${terms.band} → ${g.reputation.band})`);
 }
 
+// ── C2 ──────────────────────────────────────────────────────────────────────
+console.log("\nC2. one bad sale of your own does not end a career, a run of them does");
+{
+  const base = { ...g, exits: [], sponsor: { ...g.sponsor, events: [] }, month: 120 };
+  delete base.reputation;
+  const sale = (k, mult, equity, over = {}) => Array.from({ length: k }, (_, i) => ({ bbl: `c${mult}${i}`, address: `${mult}x ${i}`, boughtM: 80, soldM: 119 - i, price: 1, basis: 1, gain: 0, equityIn: equity, equityOut: equity * mult, irr: null, ...over }));
+  const read = (exits, more = {}) => { const s = { ...base, ...more, exits }; delete s.reputation; E.touched?.(s); return E.reputationNow(s); };
+  const floor = (r) => (r.score < -40 ? "Toxic" : r.score < -10 ? "Questioned" : "Unknown or better");
+  const show = (n, r) => { console.log(`  ${n}: ${r.score} ${floor(r)} · ${r.evidence.map((e) => e.now).join(" ")}`); return r; };
+  const one = show("one 0.66x sale, $250K in", read(sale(1, 0.66, 250e3))), big = show("one 0.66x sale, $2M in", read(sale(1, 0.66, 2e6)));
+  ok(one.score < 0 && one.score > -10 && big.score < one.score && big.score > -10, "one bad sale costs points and leaves the name Unknown, a larger one more");
+  const good = show("the same among six good ones", read([...sale(1, 0.66, 2e6), ...sale(6, 1.7, 2e6)]));
+  ok(good.score > 0, "among good ones it is outweighed");
+  const small = show("four 0.66x sales, $250K in each", read(sale(4, 0.66, 250e3)));
+  ok(floor(small) === "Questioned", "four small ones: Questioned");
+  const run = show("four 0.66x sales, $2M in each", read(sale(4, 0.66, 2e6)));
+  ok(run.score < -40, "four in a row are a pattern: Toxic");
+  ok(read([...sale(3, 0.66, 2e6), ...sale(1, 1.7, 2e6)]).score > read(sale(3, 0.66, 2e6)).score, "a good deal never makes a record worse");
+  const lost = show("one building lost to its lender", read([], { sponsor: { ...base.sponsor, events: [{ m: 119, kind: "seized", address: "x" }] } }));
+  ok(floor(lost) === "Questioned", "a building lost to its lender lands in full: Questioned");
+  for (const r of [one, big, good, run, lost]) ok(near(r.evidence.reduce((n, e) => n + e.now, 0), r.score, 0.05 * r.evidence.length + 0.06), `the points add up to the score (${r.score})`);
+  ok(one.evidence[0].offM === 119 + 120 && read(sale(1, 0.66, 250e3, { soldM: 0 })).evidence[0].now === 0, "and are off the record ten years on");
+  ok(run.mend.fades.m > 120 && run.mend.fades.band === "Questioned" && run.mend.deal.by > 0, `what mends it: ${JSON.stringify(run.mend)}`);
+  ok(one.mend === null, "nothing to mend at Unknown");
+}
+
 // ── D ───────────────────────────────────────────────────────────────────────
 console.log("\nD. rivals on the same formula as the player");
 {

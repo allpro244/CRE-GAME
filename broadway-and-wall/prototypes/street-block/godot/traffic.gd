@@ -30,6 +30,8 @@ var e_lanes := PackedInt32Array()   # lanes each way: 1 or 2
 var e_v := PackedFloat32Array()     # speed limit, m/s
 var cells: Dictionary = {}          # Vector2i -> [edge ids]
 var e_road := PackedFloat32Array()  # per edge and direction (2e + fwd): centre line to the kerb on its right, or -1
+var stops := {}                     # per edge and direction (2e + fwd) with room for a bus stop at its kerb: [metres along, its middle, the way to the kerb, "shelter" or "busstop"]
+var e_med := PackedFloat32Array()    # per edge and direction: metres from the centre line to the near side of the median drawn down it, -INF for none
 var e_kind: Array = []              # per edge and direction: "bus", "bike" or "" (streets.gd _lane_kind)
 
 
@@ -243,7 +245,20 @@ func _one_junction() -> void:
 	print("TRAFFIC %d pairs of junctions a few metres apart made one" % gone.size())
 
 
+var networked := false
+
 func build(P: Dictionary) -> void:
+	network(P)
+	_kerbs(P)
+	_read_parked()
+
+
+# The streets and junctions alone, from the centre lines. streets.gd asks for them first, while it lays the ground: nothing
+# is built in the way of what will drive (street_plan.gd). Done once.
+func network(P: Dictionary) -> void:
+	if networked:
+		return
+	networked = true
 	var idx := {}
 	var lines: Array = []
 	for k in ["centerline0", "centerline1", "centerline2"]:
@@ -293,8 +308,77 @@ func build(P: Dictionary) -> void:
 	_split_tees()
 	_split_crossings()
 	_one_junction()
-	_kerbs(P)
-	_read_parked()
+
+
+# Where a bus could stop: just past a junction, clear of the queue at the next light, where a gap in the parked cars lets
+# people through to it. A shelter where the footway has the room, clear of doors; a pole with a sign where it has not.
+# On the thread that lays out the cars, who are the first to ask (flow.gd): `st`, the streets, which only read here once
+# what they work out when first asked is there (`bus_places_soon`).
+func bus_places_soon(st) -> bool:
+	if st == null or not st.has_method("footway_obstacles"): return false
+	st.footway_obstacles()
+	st.near_door(Vector2.ZERO)
+	st.in_shed(Vector2.ZERO)
+	return true
+
+
+func bus_places(st) -> void:
+	var t0 := Time.get_ticks_msec()
+	var things := {}                     # 8 m cell -> [[middle, radius]]
+	for o in st.footway_obstacles():
+		_by_cell(things, o[0], [o[0], o[1]])
+	for q in _parked:
+		_by_cell(things, q[0], [q[0], -1.0])
+	for e in e_a.size():
+		if e_len[e] < 55.0:
+			continue
+		for f in 2:
+			var k := e * 2 + f
+			if e_road[k] <= 0.0:
+				continue
+			var from := _sb(e, f == 0) + 9.0
+			var to := minf(e_len[e] - _sb(e, f == 1) - 16.0, from + 80.0)
+			var p: Array = _lane_pt(e, f, 0, 0.0, 0.0)
+			var d: Vector2 = p[1]
+			var out := Vector2(d.y, -d.x)
+			var kerb: Vector2 = (node_pos[e_a[e]] if f == 1 else node_pos[e_b[e]]) + out * e_road[k]
+			for kind in ["shelter", "busstop"]:
+				var half := Vector2(2.2, 0.9) if kind == "shelter" else Vector2(0.5, 0.3)      # along the kerb, and across
+				var deep := 1.6 if kind == "shelter" else 0.7
+				var s := from
+				while s < to and not stops.has(k):
+					var at := kerb + d * s + out * deep
+					s += 2.0
+					if _taken(things, at, d, out, half):
+						continue
+					if st.on_footway(kerb + d * s - out * 1.0) or not st.on_footway(at + d * half.x + out * 0.8) or not st.on_footway(at - d * half.x + out * 0.8):
+						continue
+					if kind == "shelter" and (not st.on_footway(at + out * 1.6) or st.near_door(at, 3.0) or st.in_shed(at, 2.5)):
+						continue
+					stops[k] = [s + 0.5, at, -out, kind]      # (the bus's middle two metres on: its door is by the stop)
+	print("TRAFFIC %d kerbs with room for a bus stop, found in %d ms" % [stops.size(), Time.get_ticks_msec() - t0])
+
+
+# is something in the way of a stop at `at`? (things: [middle, radius], a car parked at the kerb: radius -1)
+static func _taken(things: Dictionary, at: Vector2, d: Vector2, out: Vector2, half: Vector2) -> bool:
+	var c := Vector2i(floori(at.x / 8.0), floori(at.y / 8.0))
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			for o: Array in things.get(c + Vector2i(dx, dy), []):
+				var v: Vector2 = o[0] - at
+				if o[1] < 0.0:
+					if absf(v.dot(d)) < 2.9 and absf(v.dot(out)) < 5.0:
+						return true              # (its two metres and a half, and a step to get by)
+				elif absf(v.dot(d)) < half.x + o[1] and absf(v.dot(out)) < half.y + o[1]:
+					return true
+	return false
+
+
+static func _by_cell(cells_of: Dictionary, p: Vector2, it) -> void:
+	var c := Vector2i(floori(p.x / 8.0), floori(p.y / 8.0))
+	if not cells_of.has(c):
+		cells_of[c] = []
+	cells_of[c].append(it)
 
 
 func _node(idx: Dictionary, p: Vector2) -> int:
@@ -379,6 +463,11 @@ func _lane_off(e: int, fwd: int, lane: int, extra: float) -> float:
 		# two-way, each way gets its half; one-way, the lane runs down the middle of it
 		var r := e_clear[k]; var ro := e_clear[ko]
 		var mid := (r - ro) * 0.5
+		var med: float = e_med[k] if k < e_med.size() else -INF
+		if med > -INF:
+			mid = med       # (each way has its own side of the median)
+			if e_one[e] >= 0:
+				return (r + mid) * 0.5
 		if e_one[e] >= 0:
 			return mid
 		var nl0 := e_lanes[e]
@@ -405,11 +494,15 @@ func _lane_off(e: int, fwd: int, lane: int, extra: float) -> float:
 
 # the kerbs: for every edge and direction, the distance from the centre line to the kerb on the
 # right and what runs along it there (streets.gd's block faces: half-street, footway, _lane_kind)
+# (a boulevard's is 10 m off. Farther is the far side of a square: cars kept 17 m off their street there, where the plazas are now)
+const KERB_M := 11.5
 func _kerbs(P: Dictionary) -> void:
 	e_road.resize(e_a.size() * 2)
 	e_road.fill(-1.0)
 	e_kind.resize(e_a.size() * 2)
 	e_kind.fill("")
+	e_med.resize(e_a.size() * 2)
+	e_med.fill(-INF)
 	var w = get_parent().get_parent() if get_parent() else null
 	var st = w.streets if w != null and "streets" in w else null
 	if st == null or not st.has_method("_lane_kind"):
@@ -459,13 +552,24 @@ func _kerbs(P: Dictionary) -> void:
 							continue               # a kerb facing the other way (the far side)
 						var dd := _seg_dist(m, it[0], it[1])
 						var side: float = (it[0] - m).dot(right)
-						if side > 0.5 and dd < best and dd < 25.0:
+						if side > 0.5 and dd < best and dd < KERB_M:
 							best = dd; bk = it[3]
+			# (a plaza between here and the kerb: the road ends where it begins)
+			# (looked at all along it: one can reach in at an end only, and cars drove over its corner there. It is the road's edge
+			# where no kerb was found, too)
+			for u: float in [0.1, 0.3, 0.5, 0.7, 0.9]:
+				var gap := 3.0
+				while gap < (best if best < INF else 8.0):
+					if st.plan.in_plaza(pa.lerp(pb, u) + right * gap):
+						best = gap
+						bk = ""
+					gap += 0.5
 			if best < INF:
 				e_road[e * 2 + fwd] = best
+				e_med[e * 2 + fwd] = st.median_side(pa, pb, right)
 				e_kind[e * 2 + fwd] = bk
 				var reserved := 3.75 if bk == "bus" else (2.12 if bk == "bike" else (2.45 if best >= 4.2 else 0.3))
-				nl = mini(nl, clampi(int(floor((best - reserved) / 2.8)), 1, 2))
+				nl = mini(nl, clampi(int(floor((best - reserved - maxf(0.0, e_med[e * 2 + fwd])) / 2.8)), 1, 2))
 		e_lanes[e] = mini(e_lanes[e], nl)
 	var found := 0
 	for v in e_road:
@@ -524,6 +628,12 @@ func _read_parked() -> void:
 					var x: Transform3D = it[0]
 					var fwd := x.basis * Vector3(0, 0, -1)
 					_parked.append([Vector2(x.origin.x, -x.origin.z), Vector2(fwd.x, -fwd.z).normalized(), bb.size.z * 0.5, bb.size.x * 0.5 - 0.1, "parked", null, 0, false])
+			# (and those that park here once the town gets this far: edge_roads.gd)
+			for it in w.streets.edge.cars():
+				if it[0] == kind:
+					var fwd: Vector3 = it[1].basis * Vector3(0, 0, -1)
+					_parked.append([Vector2(it[1].origin.x, -it[1].origin.z), Vector2(fwd.x, -fwd.z).normalized(), bb.size.z * 0.5, bb.size.x * 0.5 - 0.1, "parked", null, 0, false])
+
 
 	e_park.resize(e_a.size() * 2)
 	e_park.fill(INF)
@@ -764,6 +874,10 @@ func _settle_ways() -> void:
 	for e in e_a.size():
 		var r := _root(uf, e)
 		if not cr.has(r) or not cl.has(r):
+			continue
+		if e_med[e * 2] > -INF and e_med[e * 2 + 1] > -INF:
+			# (beside a median a lane has the room there is there: it cannot give way to the other side)
+			e_lanes[e] = mini(e_lanes[e], clampi(int(floor(minf(e_clear[e * 2] - e_med[e * 2], e_clear[e * 2 + 1] - e_med[e * 2 + 1]) / 2.4)), 1, 2))
 			continue
 		e_clear[rk[e * 2]] = cr[r]
 		e_clear[rk[e * 2 + 1]] = cl[r]

@@ -75,6 +75,15 @@ pub fn wrote(a:String, f:&str, d:f64, site:&str) {
         if d!=0.0 { WRITES.with(|w| w.borrow_mut().push((a,f.into(),d,site.into(),rows.len()))); }
     });
 }
+/// Where the journal stands, and back to it: an action worked out in full on a copy and then refused (actions/mod.rs
+/// advance_cap_refusal) moved nothing, so what it posted on the way is taken off again.
+#[wasm_bindgen]
+pub fn journal_mark() -> Vec<u32> { ROWS.with(|r| vec![r.borrow().as_ref().map_or(0, |x| x.len()) as u32, WRITES.with(|w| w.borrow().len()) as u32]) }
+#[wasm_bindgen]
+pub fn journal_undo(rows: u32, writes: u32) {
+    ROWS.with(|r| if let Some(x)=r.borrow_mut().as_mut() { x.truncate(rows as usize); });
+    WRITES.with(|w| w.borrow_mut().truncate(writes as usize));
+}
 #[wasm_bindgen]
 pub fn journal_writes() -> String { WRITES.with(|w| serde_json::to_string(&w.take()).unwrap()) }
 
@@ -92,6 +101,6 @@ thread_local! {static LENDING: std::cell::Cell<f64> = const { std::cell::Cell::n
 pub fn lending_share(share:f64) {
     LENDING.with(|l| l.set(share));
     // a residual land price holds a construction loan's size and is kept by its market, which the switch does not change
-    for part in &crate::month::value::LAND_READ { part.lock().unwrap().clear(); }
+    for part in &crate::land::FOUND { part.lock().unwrap().clear(); }
 }
 pub fn lending()->f64 { LENDING.with(|l| l.get()) }

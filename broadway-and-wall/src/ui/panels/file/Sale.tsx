@@ -19,16 +19,25 @@
  * contractNoiYr on asIfOwned at the price, capRateFor,
  * leaseholdQuote...). Every button is the store's own action.
  */
+import { chargeLabel, fileDueOn } from "@/ui/loanCharges";
+import { buyerFailed, cashWords, closing, closingWords } from "@/ui/saleClose";
+import { appraisal } from "@/ui/panels/shared";
+import { openForTyping } from "@/ui/selectAll";
+import { SalePayout } from "@/ui/panels/FundPayout";
+import { fundLive, fundName, fundPart } from "@/ui/kit/Owner";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent } from "react";
 import { useStore } from "@/state/store";
 import type { GameState, Holding, SaleInstructions } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
-import { appraise, asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, marketAppraisal, physicalOcc } from "@/iface/gen/value";
-import { GROUND_FMV_RESET_M } from "@/shared/value";
+import { asIfOwned, capRateFor, contractNoiYr, isLeasedFee, ownedContractNoiYr, marketAppraisal, physicalOcc } from "@/iface/gen/value";
+import { GROUND_FMV_RESET_M, costPaid } from "@/shared/value";
 import { counterFrom, quietFeeRate, saleClosesIntoExchange, saleExchangeLadder, saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
 import { bestPlan } from "@/iface/gen/plans";
+import { bestBidRange, streetBestBid } from "@/iface/gen/propmarket";
+import { recordAfterSale } from "@/iface/gen/reputation";
+import { soldAt } from "@/ui/soldAt";
 import { holdVsSell } from "@/iface/gen/holdSell";
 import { unitStatus } from "@/iface/gen/leasing";
 import { fundableNow } from "@/iface/gen/credit";
@@ -39,25 +48,33 @@ import { leaseholdQuote, landBuybackCost } from "@/iface/gen/leasehold";
 import { LEASEHOLD_STEP } from "@/shared/leasehold";
 import { counterPriceBounds, nicePriceStep } from "@/ui/priceBounds";
 import { FirmLink } from "@/ui/FirmLink";
-import { ExchangeNote, SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
+import { ExchangeNote, SaleAcceptConfirm, buyerRecord, exchangeLine, pricedBefore } from "@/ui/panels/SaleConfirm";
 import { buyerPlanWords, lostBidWords } from "@/ui/panels/purchaseTerms";
-import { usd } from "@/ui/format";
+import { capFirst, endStop, usd, usdExact } from "@/ui/format";
+import { lenderValue, refiQuotes } from "@/iface/gen/debt";
 import type { LeverKey } from "./read";
 import { Lever, Acts, Choice, Short, type P } from "./Bench";
 import { Kv, type KvRow } from "./Debt";
 import { Gloss } from "@/ui/Glossary";
 import { OnStage } from "./Stage";
 import { LineChart } from "@/ui/Chart";
-import { useNativeReads } from "@/state/nativeReads";
+import { readThen, useNativeReads } from "@/state/nativeReads";
 
 const pc = (x: number) => `${Math.round(x * 100)}%`;
 const signedPct = (x: number, d = 1) => (Math.abs(x) < 0.0005 ? "0%" : `${x > 0 ? "+" : "−"}${Math.abs(x * 100).toFixed(d)}%`);
-const vsAp = (v: number, mid: number) => (mid > 0 ? `${signedPct(Math.round((v / mid - 1) * 100) / 100, 0)} vs appraisal` : "appraised at $0");
-/** What a sale nets you, or what it asks you to pay in. */
-const cashWords = (net: number) => (net < 0 ? `you owe ${usd(-net)}` : `net ${usd(net)}`);
+const vsAp = (v: number, mid: number, word: Basis = "Appraisal") => (mid > 0 ? `${signedPct(Math.round((v / mid - 1) * 100) / 100, 0)} vs ${word.toLowerCase()}` : "appraised at $0");
+/** What the file's value is: January's appraisal, or what the building cost until its first January (value.ts ownedHoldingValueFromRec). */
+type Basis = "Appraisal" | "Cost";
+const basisOf = (h: Holding): Basis => (h.yrApprY === undefined && costPaid(h) > 0 ? "Cost" : "Appraisal");
+/** The appraisal's range, or the cost, which has none. */
+const bandOf = (bbl: string, value: number, word: Basis) => (word === "Cost" ? { lo: value, mid: value, hi: value } : appraisal(bbl, value));
+/** While the file carries the cost, the lender's appraisal, as the Debt panel has it. */
+function lenderRow(game: GameState, parcels: ParcelTable, f: P["f"], word: Basis): KvRow[] {
+  const v = word !== "Cost" ? 0 : f.h.loan ? lenderValue(game, f.rec, f.h, parcels) : refiQuotes(game, parcels, f.bbl).value;
+  return v > 0 ? [["Lender's appraisal", usd(v)]] : [];
+}
 /** Months after a broker campaign is pulled before another can start (actions/sell.rs list_for_sale). */
 const CAMPAIGN_REST_M = 3;
-const capFirst = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 const signed = (v: number) => `${v < 0 ? "−" : ""}${usd(Math.abs(v))}`;
 
 // ---------------------------------------------------------------- what the price buys
@@ -77,15 +94,25 @@ function capAt(game: GameState, parcels: ParcelTable, f: P["f"], price: number):
   return { cap: (noi / price) * 100, noi, mkt: capRateFor(rec, game.econ, h.condition, h.condIdx) };
 }
 
+
+/** What selling for this multiple does to the investor record, where it is a sale it reads. */
+function recordRow(game: GameState, h: Holding, at: { put: number; mult: number } | null): KvRow[] {
+  const r = at && recordAfterSale(game, h.bbl, Math.round(at.put), Math.round(at.put * at.mult));
+  if (!r || r.after === r.score) return [];
+  const by = r.after - r.score, band = game.reputation?.band ?? "Unknown";
+  return [["Investor record", `${by > 0 ? "+" : "−"}${Math.abs(by).toFixed(1)} points${r.band === band ? `, stays ${band}` : `, falls to ${r.band}`}`, by < 0 ? "pf-bad" : ""]];
+}
+
 /** The holding as if listed this way, so the fee is the one that process charges. */
 const asMode = (h: Holding, mode: "marketed" | "quiet"): Holding => ({ ...h, sale: { ...(h.sale ?? { ask: 0, listedM: 0 }), mode } });
 
-/** The lowest price that leaves you nothing to pay in at the closing (sellerCashAtClose is rising in price). */
+/** The lowest price that leaves its owners nothing to pay in at the closing (the cash at closing is rising in price). */
 function chequeLine(game: GameState, parcels: ParcelTable, h: Holding, hi: number): number {
-  if (sellerCashAtClose(game, parcels, h, 0) >= 0) return 0;
-  if (sellerCashAtClose(game, parcels, h, hi) < 0) return hi;
+  const all = (px: number) => { const c = closing(game, parcels, h, px); return c.share >= 1 ? c.fund : c.you + c.fund; };
+  if (all(0) >= 0) return 0;
+  if (all(hi) < 0) return hi;
   let a = 0, b = hi;
-  for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (sellerCashAtClose(game, parcels, h, m) < 0) a = m; else b = m; }
+  for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (all(m) < 0) a = m; else b = m; }
   return Math.round(b);
 }
 
@@ -121,7 +148,7 @@ function PriceInput({ value, onChange, min, max, step, label }: { value: number;
     <div className="pf-pin-in">
       <button type="button" className="btn btn-sm" aria-label={`${label}: lower`} disabled={value <= min} onClick={() => { setMoved(null); onChange(clamp(value - step)); }}>−</button>
       <input type="text" inputMode="decimal" aria-label={label} value={text ?? `$${value.toLocaleString("en-US")}`}
-        onFocus={(e) => { setMoved(null); setText(String(value)); requestAnimationFrame(() => e.target.select()); }}
+        onFocus={(e) => { setMoved(null); openForTyping(e.target, setText, String(value)); }}
         onChange={(e) => setText(e.target.value)} onBlur={commit}
         onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") setText(null); }} />
       <button type="button" className="btn btn-sm" aria-label={`${label}: higher`} disabled={value >= max} onClick={() => { setMoved(null); onChange(clamp(value + step)); }}>+</button>
@@ -136,7 +163,8 @@ function PriceInput({ value, onChange, min, max, step, label }: { value: number;
  * it. Handles drag (or take the arrow keys); a click on the line moves the
  * first handle there. Pins are bids and offers, where they landed.
  */
-function PriceLine({ min, max, step, band, cheque, handles, pins, marks }: {
+function PriceLine({ min, max, step, band, word, cheque, handles, pins, marks }: {
+  word: Basis;
   min: number; max: number; step: number; band: { lo: number; mid: number; hi: number }; cheque: number;
   handles: Handle[]; pins: Pin[]; marks?: { at: number; k: string }[];
 }) {
@@ -194,10 +222,10 @@ function PriceLine({ min, max, step, band, cheque, handles, pins, marks }: {
       </div>
       <div className="pf-pl-axis">
         <span>{usd(min)}</span>
-        <span style={{ left: pos(band.mid) }} className="pf-pl-axis-mid">Appraisal {usd(band.mid)}</span>
+        <span style={{ left: pos(band.mid) }} className="pf-pl-axis-mid">{word} {usd(band.mid)}</span>
         <span>{usd(max)}</span>
       </div>
-      <div className="pf-dim pf-lever-text">Appraisal range {usd(band.lo)} to {usd(band.hi)}.{cheque > min ? ` Below ${usd(cheque)} you owe cash at closing.` : ""}</div>
+      <div className="pf-dim pf-lever-text">{word === "Cost" ? "" : `Appraisal range ${usd(band.lo)} to ${usd(band.hi)}.`}{cheque > min ? ` Below ${usd(cheque)} you owe cash at closing.` : ""}</div>
       {marks && marks.length > 0 && first && (
         <div className="pf-amt-marks">
           {marks.map((m) => (
@@ -212,7 +240,7 @@ function PriceLine({ min, max, step, band, cheque, handles, pins, marks }: {
 // ---------------------------------------------------------------- what reaches you, at every price
 
 /**
- * CASH TO YOU AT EACH PRICE, on the stage: sellerCashAtClose swept across the
+ * CASH AT CLOSING AT EACH PRICE, on the stage, yours and the fund's: swept across the
  * price line's own range, so the line above and the curve below read the same
  * prices left to right. Below zero the closing asks you for a cheque.
  */
@@ -220,16 +248,21 @@ function NetCurve({ game, parcels, h, lo, hi, at, atLabel }: { game: GameState; 
   useNativeReads();
   const N = 41;
   const prices = useMemo(() => Array.from({ length: N }, (_, i) => lo + ((hi - lo) * i) / (N - 1)), [nativeReadsVersion(), lo, hi]);
-  const nets = useMemo(() => prices.map((px) => sellerCashAtClose(game, parcels, h, px)), [nativeReadsVersion(), game, parcels, h, prices]);
-  const here = sellerCashAtClose(game, parcels, h, at);
+  const all = useMemo(() => prices.map((px) => closing(game, parcels, h, px)), [nativeReadsVersion(), game, parcels, h, prices]);
+  const here = closing(game, parcels, h, at), fund = here.share > 0;
+  // a fund's own building leaves you only your tax: its line is the fund's
+  const series = [
+    ...(fund ? [{ label: `${here.name} gets`, color: "var(--teal)", pts: all.map((c) => c.fund) }] : []),
+    ...(here.share < 1 ? [{ label: "Cash to you", color: fund ? "var(--ink)" : "var(--teal)", pts: all.map((c) => c.you) }] : []),
+  ];
   return (
     <div className="pf-net">
       <div className="pf-net-h">
-        <span>Net to you by price</span>
-        <span>{atLabel} {usd(at)}, <b className={here < 0 ? "pf-bad" : ""}>{cashWords(here)}</b></span>
+        <span>{fund ? "Net by price" : "Net to you by price"}</span>
+        <span>{atLabel} {usd(at)}, <b className={here.you < 0 && here.share < 1 ? "pf-bad" : ""}>{closingWords(here, cashWords)}</b></span>
       </div>
-      <LineChart height={170} split={hi > lo ? ((at - lo) / (hi - lo)) * (N - 1) : undefined} series={[{ label: "Net to you", color: "var(--teal)", pts: nets }]}
-        bands={nets.some((v) => v < 0) ? [{ at: 0, label: "You owe below $0" }] : []}
+      <LineChart height={170} split={hi > lo ? ((at - lo) / (hi - lo)) * (N - 1) : undefined} series={series}
+        bands={series.some((x) => x.pts.some((v) => v < 0)) ? [{ at: 0, label: fund ? "Owed below $0" : "You owe below $0" }] : []}
         yFmt={(v) => usd(v)} xLabels={[usd(lo), usd(hi)]} xAt={(i) => `at ${usd(prices[i])}`} />
     </div>
   );
@@ -247,35 +280,44 @@ function Proceeds({ game, parcels, f, h, price }: { game: GameState; parcels: Pa
   const yours = sellerCashAtClose(game, parcels, h, price);
   const exchange = saleClosesIntoExchange(game, h, p.tax);
   const v = useMemo(() => { try { return holdVsSell(game, parcels, f.rec, h, price); } catch { return null; } }, [nativeReadsVersion(), game, parcels, f.rec, h, price]);
-  const hold = v && v.keep > 0 && price > 0 ? v : null;
+  // (with a fund in it the hold column would set the whole building against your slice)
+  const hold = v && v.keep > 0 && price > 0 && !(fundPart(game, h) > 0) ? v : null;
   const costs = price - p.net;
   const lender = p.loanPayoff + p.kick + p.breakFee + p.release;
+  const c = closing(game, parcels, h, price), fund = c.share > 0;
   const others = Math.max(0, price - costs - lender - p.deposits - p.bills - (exchange ? 0 : p.tax) - Math.max(0, yours));
   const rows = ([
-    ["Price, hold value", price, hold?.keep ?? 0],
+    [hold ? "Price, hold value" : "Price", price, hold?.keep ?? 0],
     ["Selling costs", -costs, 0],
     ["Loan payoff", -p.loanPayoff, -(hold?.debt ?? 0)],
-    ["Prepayment penalty", -p.breakFee, 0],
+    [chargeLabel(p.breakFee, fileDueOn(h)), -p.breakFee, 0],
     ["Lender profit share", -p.kick, 0],
     ["Facility release premium", -p.release, 0],
     ["Tenant deposits", -p.deposits, -p.deposits],
     ["Unpaid leasing bills", -p.bills, -p.bills],
     [`Tax on ${usd(p.gain)} gain`, exchange ? 0 : -p.tax, 0],
-    ["Partners' share", -others, 0],
+    ["Partners' share", fund ? 0 : -others, 0],
   ] as [string, number, number][]).filter(([, a, b]) => Math.abs(a) >= 1 || (hold && Math.abs(b) >= 1));
   const cell = (x: number) => (Math.abs(x) >= 1 ? signed(x) : "");
+  // WHAT COMES BACK OF WHAT WENT IN (first time player 14: "+3%" on the building, 0.66 of the money put in returned)
+  const back = useMemo(() => soldAt(game, parcels, h, price), [nativeReadsVersion(), game, parcels, h, price]);
   return (
     <>
       <table className="tb">
         <thead><tr><th>Proceeds</th><th className="n">Sell at {usd(price)}</th>{hold && <th className="n">Hold</th>}</tr></thead>
         <tbody>{rows.map(([k, a, b]) => <tr key={k}><td>{k}</td><td className="n">{cell(a)}</td>{hold && <td className="n">{cell(b)}</td>}</tr>)}</tbody>
         <tfoot>
-          <tr><td>{yours < 0 ? "You owe at closing" : "Net to you"}</td><td className={"n" + (yours < 0 ? " pf-bad" : "")}>{usd(Math.abs(yours))}</td>{hold && <td className="n">{signed(hold.keepEquity)}</td>}</tr>
+          <tr><td>{yours < 0 ? (c.share >= 1 ? "Your tax" : "You owe at closing") : "Net to you"}</td><td className={"n" + (yours < 0 ? " pf-bad" : "")}>{usd(Math.abs(yours))}</td>{hold && <td className="n">{signed(hold.keepEquity)}</td>}</tr>
+          {fund && <tr><td>{c.name}, {pc(c.share)}</td><td className={"n" + (c.fund < 0 ? " pf-bad" : "")}>{usd(c.fund)}</td></tr>}
+          {back && <tr><td>Equity invested</td><td className="n">{usd(back.put)}</td>{hold && <td />}</tr>}
+          {back && <tr><td><Gloss term="equity multiple">Equity multiple</Gloss>, before tax</td><td className={"n" + (back.mult < 1 ? " pf-bad" : "")}>{back.mult.toFixed(2)}x</td>{hold && <td />}</tr>}
+          {recordRow(game, h, back).map(([k, v, tone]) => <tr key="record"><td>{k}</td><td className={`n ${tone ?? ""}`}>{v}</td>{hold && <td />}</tr>)}
           {hold && !hold.shared && <tr><td>Hold less sell</td><td /><td className="n">{signed(hold.edge)}</td></tr>}
         </tfoot>
       </table>
       {p.forgiven > 0 && <div className="pf-fx-note">Lender writes off {usd(p.forgiven)}.</div>}
       {hold?.shared && <div className="pf-fx-note">Sell is your share. Hold is the whole building.</div>}
+      <SalePayout game={game} parcels={parcels} h={h} price={price} />
       <ExchangeNote className="pf-fx-note" line={exchangeLine(game, parcels, h, price)} />
       {exchange && <ExchangeLadder game={game} parcels={parcels} h={h} price={price} />}
     </>
@@ -313,7 +355,7 @@ function useInstructions(start: SaleInstructions | undefined, ask: number, mid: 
 function PriceStep({ f, game, parcels, value }: P & { value: number }) {
   useNativeReads();
   const { h, bbl } = f;
-  const ap = appraise(bbl, value);
+  const word = basisOf(h), ap = bandOf(bbl, value, word);
   const mid = ap.mid;
   const cap0 = capAt(game, parcels, f, mid);
   // the line reaches what the income is worth at this building's market cap, not just 1.4x a deliberately low appraisal
@@ -322,7 +364,9 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
   const hi = Math.round(Math.max(mid * 2, incomeVal * 1.3));
   const lo = Math.round(mid * 0.6);
   const step = nicePriceStep(mid);
-  const [ask, setAsk] = useState(Math.round(mid / step) * step);
+  // (the appraisal until you name a price: kept from the first draw, before the engine had answered, it was $0)
+  const [named, setAsk] = useState<number | null>(null);
+  const ask = named ?? Math.round(mid / step) * step;
   const [picked, setMode] = useState<"marketed" | "quiet">("marketed");
   // a campaign you pulled keeps the brokers away for three months; the quiet way stays open
   const campaignFrom = h.lastCampaignM !== undefined ? h.lastCampaignM + CAMPAIGN_REST_M : 0;
@@ -331,16 +375,21 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
   const I = useInstructions(undefined, ask, mid);
   const cheque = useMemo(() => chequeLine(game, parcels, asMode(h, mode), hi), [nativeReadsVersion(), game, parcels, h, mode, hi]);
   const c = capAt(game, parcels, f, ask);
+  // THE BROKER'S ESTIMATE: what the best buyer in town would bid asked the appraisal. Over 100 sales on five seeds the best
+  // bid came in 2% (shops) to 20% (offices) under it; half of these reads were within 9% of it.
+  const best = useMemo(() => (mid > 0 && f.built && !isLeasedFee(h) ? streetBestBid(game, parcels, f.rec, { bbl, ask: mid, cond: h.condition, condIdx: h.condIdx }) : null), [nativeReadsVersion(), game, parcels, f.rec, f.built, bbl, mid, h.condition, h.condIdx]);
+  const range = best ? bestBidRange(best) : null;
+  const atBest = useMemo(() => (best ? soldAt(game, parcels, asMode(h, mode), best) : null), [nativeReadsVersion(), game, parcels, h, mode, best]);
   const qf = quietFeeRate(game);
   const fee = (m: "marketed" | "quiet") => Math.round(ask * (m === "marketed" ? 0.025 : qf));
   const hm = asMode(h, mode);
   return (
     <>
       <OnStage title="Price">
-        <PriceLine min={lo} max={hi} step={step} band={ap} cheque={cheque} pins={[]}
+        <PriceLine min={lo} max={hi} step={step} band={ap} word={word} cheque={cheque} pins={[]}
           handles={[{ id: "ask", v: ask, set: setAsk, label: `Ask ${usd(ask)}`, kind: "ask" }, ...I.handles]}
           marks={[
-            { at: mid * 0.92, k: "−8%" }, { at: mid, k: "Appraisal" }, { at: mid * 1.15, k: "+15%" },
+            { at: mid * 0.92, k: "−8%" }, { at: mid, k: word }, { at: mid * 1.15, k: "+15%" },
             ...(incomeVal > mid * 1.2 ? [{ at: incomeVal, k: "Market cap" }] : []),
           ]} />
         <NetCurve game={game} parcels={parcels} h={hm} lo={lo} hi={hi} at={ask} atLabel="At" />
@@ -348,7 +397,11 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
       <div className="pf-sub-h">Asking price</div>
       <PriceInput label="Asking price" value={ask} onChange={setAsk} min={lo} max={hi} step={step} />
       <Kv rows={[
-        ["vs appraisal", mid > 0 ? signedPct(Math.round((ask / mid - 1) * 100) / 100, 0) : "Appraised at $0"],
+        [`vs ${word.toLowerCase()}`, mid > 0 ? signedPct(Math.round((ask / mid - 1) * 100) / 100, 0) : "Appraised at $0"],
+        ...lenderRow(game, parcels, f, word),
+        ...(best !== null ? [["Best bid, broker's estimate", best > 0 ? `${usd(best)}, ${vsAp(best, mid, word)}` : "No buyers now", best < mid * 0.95 ? "pf-warn" : ""] as KvRow] : []),
+        ...(range && range.hi > range.lo ? [["Usual range of best bids", `${usd(range.lo)} to ${usd(range.hi)}`] as KvRow] : []),
+        ...(atBest ? [["Equity multiple at that bid", `${atBest.mult.toFixed(2)}x`, atBest.mult < 1 ? "pf-bad" : ""] as KvRow, ...recordRow(game, h, atBest).map(([, v, tone]): KvRow => ["Investor record at that bid", v, tone])] : []),
         ...(c ? [
           [<Gloss term="going-in cap">Going-in cap</Gloss>, `${c.noi > 0 ? `${c.cap.toFixed(2)}%` : "None"}${c.mkt !== null ? `, market ${c.mkt.toFixed(2)}%` : ""}`],
           [isLeasedFee(h) ? "Ground rent" : "NOI, taxes reset at sale", signed(c.noi), c.noi < 0 ? "pf-bad" : ""],
@@ -356,7 +409,7 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
       ]} />
       <div className="pf-choices pf-two">
         <Choice on={mode === "marketed"} now={false} label="Marketed" right={`${usd(fee("marketed"))} fee`}
-          blurb={resting ? `Available ${monthLabel(campaignFrom)}. Last campaign ended ${monthLabel(h.lastCampaignM!)}.` : "Bids in 2 mo. Closes 2 mo after you accept."} onPick={() => { if (!resting) setMode("marketed"); }} />
+          blurb={resting ? `Available ${monthLabel(campaignFrom)}. Last campaign ended ${monthLabel(h.lastCampaignM!)}.` : "Bids within 2 mo. Closes 2 mo after you accept."} onPick={() => { if (!resting) setMode("marketed"); }} />
         <Choice on={mode === "quiet"} now={false} label="Off market" right={qf <= 0.0001 ? "No fee" : `${usd(fee("quiet"))} fee`}
           blurb="One buyer at a time." onPick={() => setMode("quiet")} />
       </div>
@@ -379,7 +432,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
   const { h, bbl } = f;
   const sale = h.sale!;
   const st = useStore.getState();
-  const ap = appraise(bbl, value);
+  const word = basisOf(h), ap = bandOf(bbl, value, word);
   const mid = ap.mid;
   const step = nicePriceStep(mid);
   // the ask is changed only in its own box (AskBox), never from the line
@@ -392,6 +445,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
   const contract = !!offer?.contract && !offer.held;
   const [sel, setSel] = useState<number | null>(null);
   const [counterPx, setCounterPx] = useState<number | null>(null);
+  const openCounter = (their: number) => (counterPx === null ? readThen(() => counterFrom(sale.ask, their), setCounterPx) : setCounterPx(null));
   const [confirm, setConfirm] = useState<null | { bid?: number }>(null);
   const top = Math.max(sale.ask, ...bids.map((b) => b.price), offer?.price ?? 0);
   const hi = Math.round(Math.max(mid * 2, top * 1.12));
@@ -410,7 +464,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
     ...bids.map((b, i) => ({ id: `b${i}`, v: b.price, label: b.name, kind: (b.dropped ? "dropped" : "bid") as Pin["kind"], on: sel === i && counterPx === null, onPick: () => { setSel(sel === i ? null : i); setCounterPx(null); } })),
     ...(offer ? [{ id: "offer", v: offer.price, label: offer.from ?? "Offer", kind: "offer" as const, on: sel === null && counterPx === null }] : []),
   ];
-  const closeNet = (px: number) => sellerCashAtClose(game, parcels, h, px);
+  const closeNet = (px: number) => closing(game, parcels, h, px);
   const c = offer ? capAt(game, parcels, f, offer.price) : null;
   const u = offer && f.built ? unitStatus(f.rec, h, game.month) : null;
   const occ = offer && f.built ? physicalOcc(f.rec, h) : null;
@@ -423,7 +477,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
   // only the broker's instructions drag on the line once listed: no ask handle, so a click on the line moves nothing
   const handles: Handle[] = sale.unsolicited ? [] : I.handles;
   const counterBox = (to: string, their: number) => counterPx !== null && canCounter && (
-    <CounterBox to={to} their={their} ask={sale.ask} mid={mid} value={counterPx} bounds={cb(their)} net={cashWords(closeNet(counterPx))}
+    <CounterBox to={to} their={their} ask={sale.ask} mid={mid} midName={word.toLowerCase()} value={counterPx} bounds={cb(their)} net={closingWords(closeNet(counterPx), cashWords)}
       onChange={setCounterPx} onCancel={() => setCounterPx(null)}
       onSend={() => { if (sel !== null) st.counterBid(bbl, sel, counterPx); else st.counterSale(bbl, counterPx); setCounterPx(null); }} />
   );
@@ -432,7 +486,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
       {confirm && (() => {
         const px = confirm.bid !== undefined ? bids[confirm.bid].price : offer!.price;
         return (
-          <SaleAcceptConfirm address={parcels[bbl]?.address ?? bbl} price={px} net={closeNet(px)} exchangeNote={exchangeLine(game, parcels, h, px)}
+          <SaleAcceptConfirm address={parcels[bbl]?.address ?? bbl} price={px} close={closeNet(px)} pricedM={confirm.bid !== undefined ? pricedBefore(game, bids[confirm.bid]) : undefined} record={buyerRecord(game, confirm.bid !== undefined ? bids[confirm.bid].firmId : offer!.firmId)} exchangeNote={exchangeLine(game, parcels, h, px)}
             contract={confirm.bid !== undefined} onCancel={() => setConfirm(null)}
             onConfirm={() => {
               if (confirm.bid !== undefined) st.takeBid(bbl, confirm.bid, bids[confirm.bid]?.name);
@@ -442,33 +496,34 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
         );
       })()}
       <OnStage title="Price">
-        <PriceLine min={lo} max={hi} step={step} band={ap} cheque={cheque} pins={pins} handles={handles} />
+        <PriceLine min={lo} max={hi} step={step} band={ap} word={word} cheque={cheque} pins={pins} handles={handles} />
         <NetCurve game={game} parcels={parcels} h={h} lo={lo} hi={hi} at={focus}
           atLabel={counterPx !== null ? "Counter" : sel !== null && bids[sel] ? `${bids[sel].name}` : offer ? "Offer" : "Ask"} />
       </OnStage>
       <Kv rows={[
-        ["Asking price", <><b>{usd(sale.ask)}</b>, {vsAp(sale.ask, mid)}</>],
+        ["Asking price", <><b>{usd(sale.ask)}</b>, {vsAp(sale.ask, mid, word)}</>],
+        ...lenderRow(game, parcels, f, word),
         ["Listed", `${sale.unsolicited ? "Unsolicited offer" : sale.mode === "marketed" ? "Marketed" : "Off market"}, ${monthLabel(sale.listedM)}`],
-        ...(sale.callM !== undefined && !live.length ? [["Bids due", monthLabel(sale.callM)] as KvRow] : []),
+        ...(sale.callM !== undefined && !live.length && !sale.offer?.contract ? [["Bids due", monthLabel(sale.callM)] as KvRow] : []),
       ]} />
 
       {/* THE BIDS: everybody who turned up, at once. Pick one to study it on the line and in the bar. */}
       {bids.length > 0 && (
         <div className="pf-bids">
-          {mid > 0 && <div className="pf-dim pf-lever-text">Bids vs appraisal</div>}
+          {mid > 0 && <div className="pf-dim pf-lever-text">Bids vs {word.toLowerCase()}</div>}
           {bids.map((b, i) => (
             <div key={b.name + i} className={"pf-bid" + (b.dropped ? " pf-dim" : "") + (sel === i ? " on" : "")}>
               <button type="button" className="pf-bid-main" onClick={() => { setSel(sel === i ? null : i); setCounterPx(null); }}>
                 <b>{b.name}</b>
-                <span className="pf-mono">{usd(b.price)}</span>
+                <span className="pf-mono">{usdExact(b.price)}</span>
                 <em>{mid > 0 ? `${b.price >= mid ? "+" : "−"}${Math.abs(Math.round((b.price / mid - 1) * 100))}%` : ""}</em>
-                <span className="pf-bid-note">{b.dropped ? lostBidWords(b.note) : [buyerPlanWords(b.plan || planOf(b.firmId)), b.note].filter(Boolean).join(" ")}</span>
+                <span className="pf-bid-note">{b.dropped ? lostBidWords(b.note) : [buyerPlanWords(b.plan || planOf(b.firmId), f.rec.class === "land"), b.note, buyerRecord(game, b.firmId), b.expiresM !== undefined ? `Good to ${monthLabel(b.expiresM)}.` : ""].filter(Boolean).join(" ")}</span>
               </button>
               {sel === i && !b.dropped && (
                 <div className="pf-bid-acts">
                   <FirmLink name={b.name} id={b.firmId} />
-                  <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({ bid: i })}>Accept {usd(b.price)}, {cashWords(closeNet(b.price))}</button>
-                  {canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => setCounterPx(counterPx === null ? counterFrom(sale.ask, b.price) : null)}>{counterPx === null ? "Counter…" : "Close counter"}</button>}
+                  <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({ bid: i })}>Accept {usdExact(b.price)}, {closingWords(closeNet(b.price), cashWords)}</button>
+                  {canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => openCounter(b.price)}>{counterPx === null ? "Counter…" : "Close counter"}</button>}
                 </div>
               )}
               {sel === i && !b.dropped && counterBox(b.name, b.price)}
@@ -486,12 +541,12 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
       {offer && sel === null && (
         <div className={"pf-offer" + (offer.retrade ? " pf-offer-retrade" : "")}>
           <div className="pf-offer-h">
-            <span>{offer.retrade ? "Retrade" : contract ? "Under contract" : "Offer"}{offer.from ? <>, <FirmLink name={offer.from} id={offer.firmId} /></> : null}</span>
-            <b>{usd(offer.price)}</b>
+            <span>{buyerFailed(game, offer) ? "Buyer failed, sale is off" : offer.retrade ? "Retrade" : contract ? "Under contract" : "Offer"}{offer.from ? <>, <FirmLink name={offer.from} id={offer.firmId} /></> : null}</span>
+            <b>{usdExact(offer.price)}</b>
           </div>
           <div className="pf-fx-note">
-            {offer.retrade ? `${offer.retrade[0].toUpperCase()}${offer.retrade.slice(1)}. ` : ""}{contract ? `Closes ${monthLabel(offer.expiresM)}.` : `Respond by ${monthLabel(offer.expiresM)}.`}
-            {offer.cover ? ` Next best bid ${usd(offer.cover.price)}, ${offer.cover.from}.` : ""}
+            {offer.retrade ? `${offer.retrade[0].toUpperCase()}${offer.retrade.slice(1)}. ${buyerRecord(game, offer.firmId)} ` : ""}{buyerFailed(game, offer) ? "" : contract ? `Closes ${monthLabel(offer.expiresM)}.` : `Respond by ${monthLabel(offer.expiresM)}.`}
+            {offer.cover ? ` Next best bid ${usd(offer.cover.price)}, ${endStop(offer.cover.from)}` : ""}
           </div>
           <Kv rows={[
             ...(c ? [[<Gloss term="going-in cap">Going-in cap</Gloss>, `${c.noi > 0 ? `${c.cap.toFixed(2)}%` : "None"}${c.mkt !== null ? `, market ${c.mkt.toFixed(2)}%` : ""}`, offer.price < mid * 0.95 ? "pf-bad" : ""] as KvRow] : []),
@@ -501,14 +556,17 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
         </div>
       )}
 
-      {offer && sel === null && (
+      {offer && sel === null && buyerFailed(game, offer) && (
+        <Acts><button type="button" className="btn btn-sm btn-buy" onClick={() => st.dropFailedBuyer(bbl)}>{sale.unsolicited ? "Clear" : "Relist"}</button></Acts>
+      )}
+      {offer && sel === null && !buyerFailed(game, offer) && (
         <Acts>
-          <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({})}>{contract ? "Close now" : `Accept ${usd(offer.price)}`}, {cashWords(closeNet(offer.price))}</button>
+          <button type="button" className="btn btn-sm btn-buy" onClick={() => setConfirm({})}>{contract ? "Close now" : `Accept ${usdExact(offer.price)}`}, {closingWords(closeNet(offer.price), cashWords)}</button>
           {!contract && <button type="button" className="btn btn-sm" onClick={() => st.declineOffer(bbl)}>Decline</button>}
-          {canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => setCounterPx(counterPx === null ? counterFrom(sale.ask, offer.price) : null)}>{counterPx === null ? "Counter…" : "Close counter"}</button>}
+          {canCounter && <button type="button" className={"btn btn-sm" + (counterPx !== null ? " on" : "")} onClick={() => openCounter(offer.price)}>{counterPx === null ? "Counter…" : "Close counter"}</button>}
         </Acts>
       )}
-      {offer && sel === null && counterBox(offer.from ?? "the buyer", offer.price)}
+      {offer && sel === null && !buyerFailed(game, offer) && counterBox(offer.from ?? "the buyer", offer.price)}
 
       <Proceeds game={game} parcels={parcels} f={f} h={h} price={focus} />
 
@@ -517,10 +575,10 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
           {!sale.unsolicited && I.toggles}
           {askOpen && (
             <div className="pf-askbox">
-              <div className="pf-askbox-h"><b>New ask</b><span className="pf-dim">{vsAp(ask, mid)}</span></div>
+              <div className="pf-askbox-h"><b>New ask</b><span className="pf-dim">{vsAp(ask, mid, word)}</span></div>
               <PriceInput label="New asking price" value={ask} onChange={setAsk} min={Math.round(mid * 0.5)} max={Math.round(mid * 2)} step={step} />
               <div className="pf-amt-marks">
-                {[{ k: "Appraisal", v: mid }, { k: "−5%", v: sale.ask * 0.95 }, { k: "−10%", v: sale.ask * 0.9 }, { k: "+5%", v: sale.ask * 1.05 }].map((m) => (
+                {[{ k: word, v: mid }, { k: "−5%", v: sale.ask * 0.95 }, { k: "−10%", v: sale.ask * 0.9 }, { k: "+5%", v: sale.ask * 1.05 }].map((m) => (
                   <button key={m.k} type="button" className={"pf-amt-mark" + (Math.abs(ask - Math.round(m.v / step) * step) < step / 2 ? " on" : "")} onClick={() => setAsk(Math.round(m.v / step) * step)}>{m.k}</button>
                 ))}
               </div>
@@ -572,7 +630,7 @@ export function CounterBox({ to, their, ask, mid, midName = "appraisal", value, 
   ];
   return (
     <div className="pf-counterbox">
-      <div className="pf-askbox-h"><b>Counter to {to}</b><span className="pf-dim">bid {usd(their)}{ask !== undefined && `, ask ${usd(ask)}`}</span></div>
+      <div className="pf-askbox-h"><b>Counter to {to}</b><span className="pf-dim">bid {usdExact(their)}{ask !== undefined && `, ask ${usdExact(ask)}`}</span></div>
       <PriceInput label="Counter price" value={value} onChange={onChange} min={bounds.min} max={bounds.typedMax} step={step} />
       <div className="pf-amt-marks">
         {picks.map((m) => (
@@ -581,7 +639,7 @@ export function CounterBox({ to, their, ask, mid, midName = "appraisal", value, 
       </div>
       <div className="pf-fx-note">{`${signedPct(value / their - 1)} vs bid${ask === undefined ? "" : `, ${signedPct(value / ask - 1)} vs ask`}. ${capFirst(net)} at closing. ${rule}`}</div>
       <Acts>
-        <button type="button" className="btn btn-sm btn-buy" onClick={onSend}>Send counter, {usd(value)}</button>
+        <button type="button" className="btn btn-sm btn-buy" onClick={onSend}>Send counter, {usdExact(value)}</button>
         <button type="button" className="btn btn-sm" onClick={onCancel}>Cancel</button>
       </Acts>
     </div>
@@ -622,7 +680,7 @@ function PartnerLever({ f, game, parcels }: P) {
   }
   if (h.fundShare && game.fund && !game.fund.settled) {
     const fp = Math.round(h.fundShare * 100);
-    return <div className="pf-lever-text">Fund owns {fp}%: cash flow, costs and sale proceeds pro rata. No land sale or separate pledge. At fund end you buy its share at appraised value.</div>;
+    return <div className="pf-lever-text">Fund owns {fp}%: cash flow, costs and sale proceeds pro rata. No land sale or separate pledge. Unsold when the fund ends, its share goes to its investors.</div>;
   }
   if (h.jv) {
     const cost = buyoutCost(game, parcels, h);
@@ -655,8 +713,8 @@ function LandLever({ f, game, parcels }: P) {
           ["Lease ends", monthLabel(g.endM)],
           ["Land sold for", usd(g.price)],
         ]} />
-        <Short need={cost} have={fundableNow(game, parcels)} />
-        <Acts><button type="button" className="btn btn-sm btn-buy" disabled={fundableNow(game, parcels) < cost} onClick={() => useStore.getState().buyLandBack(bbl)}>Buy back land, {usd(cost)}</button></Acts>
+        <Short need={cost} have={fundableNow(game, parcels, { bbl })} />
+        <Acts><button type="button" className="btn btn-sm btn-buy" disabled={fundableNow(game, parcels, { bbl }) < cost} onClick={() => useStore.getState().buyLandBack(bbl)}>Buy back land, {usd(cost)}</button></Acts>
       </>
     );
   }
@@ -694,7 +752,7 @@ export function SaleBench({ f, game, parcels, lever, setLever }: P & { lever: Le
   const toggle = (k: LeverKey) => setLever(lever === k ? null : k);
   const rows: ReactNode[] = [];
   const syn = !!game.syndications?.[bbl];
-  const v = syn ? "LPs" : h.fundShare && game.fund && !game.fund.settled ? `Fund ${pc(h.fundShare)}` : h.jv ? `${h.jv.partner} ${pc(h.jv.share)}` : "";
+  const v = syn ? "LPs" : h.fundShare && fundLive(game) ? `${fundName(game)} ${pc(h.fundShare)}` : h.jv ? `${h.jv.partner} ${pc(h.jv.share)}` : "";
   if (v) {
     rows.push(<Lever key="owners" label="Partners" value={v} open={lever === "owners"} onToggle={() => toggle("owners")}><PartnerLever {...p} /></Lever>);
   }
@@ -722,7 +780,7 @@ function ExchangeLadder({ game, parcels, h, price }: { game: GameState; parcels:
   if (!L) return null;
   return (
     <table className="tb">
-      <thead><tr><th>Buy by {monthLabel(L.byM)}</th><th className="n">Tax due</th><th className="n">Deferred</th></tr></thead>
+      <thead><tr><th>Buy within {L.byM - game.month} mo of closing</th><th className="n">Tax due</th><th className="n">Deferred</th></tr></thead>
       <tbody>
         {L.rows.map((r) => (
           <tr key={r.buy}>

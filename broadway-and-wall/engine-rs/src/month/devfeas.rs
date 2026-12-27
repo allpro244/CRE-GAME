@@ -28,7 +28,7 @@ pub(super) fn redevelopment_basis(s: &GameState, rec: &ParcelRecord, mk: &crate:
     let e = &s.econ;
     let lp = super::value::LandPx::new(e, Some(mk));
     let grade = super::flats::grade_of(s, rec);
-    let as_building = super::value::income_value_as_is(&lp, rec, e, grade, None);
+    let as_building = super::value::income_value_as_is(rec, e, grade, None);
     let (psf, winner) = lp.read(rec).unwrap_or_else(|| panic!("devfeas: a lot the land kernel will not take"));
     if winner != 0 { return max(as_building, psf * rec.lotArea.0); }
     let cleared = psf * rec.lotArea.0 - if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 { super::value::wreck_cost(rec.bldgArea.0, e.costIdx.0) } else { 0.0 };
@@ -135,6 +135,14 @@ pub fn refresh_development_feasibility(s: &mut GameState) {
             if hs.len() >= 4 { sh.set(use_, JsNum(fixed(hs[(((hs.len() - 1) as f64) * (36.0 / 37.0)).floor() as usize], 4))); } else { sh.remove(use_); }
         }
         s.econ.sitePencil = Some(pencil);
+        // (what its best site has usually paid, over the last ten years: what buyers hold today's against)
+        let mut usual = s.econ.siteUsual.take().unwrap_or_default();
+        for k in BUILT_CLASSES {
+            let Some(now) = sh.get(k).map(|h| h.0).filter(|h| *h > 0.0).map(crate::fmath::log) else { continue };
+            let was = usual.get(k).map_or(now, |v| v.0);
+            usual.set(k, JsNum(was + (now - was) * 12.0 / super::tables::CREDIT_MEMORY_M));
+        }
+        s.econ.siteUsual = Some(usual);
         s.econ.siteHurdle = Some(sh);
     });
 }
@@ -157,8 +165,8 @@ pub fn refresh_parking(s: &mut GameState) {
             let b = super::lots::Building::standing(st, r);
             if b.class != AssetClass::Land && !(b.area <= 0.0) { return (Some(b.use_rentable_sf("office")), None); }
             if super::mark::site_at_work(st, id) || st.groundLeases.as_ref().is_some_and(|g| g.get(id).is_some()) { return (None, None); }
-            let (area, front) = super::lots::ground_now(parcels, st, id, r);
-            (None, Some(crate::land::value::parking_stalls(area, front.map_or(0.0, |v| v.0), r.lotDepth.map_or(0.0, |v| v.0))))
+            let (area, front, depth) = super::lots::ground_now(parcels, st, id, r);
+            (None, Some(crate::land::value::parking_stalls(area, front.map_or(0.0, |v| v.0), depth.map_or(0.0, |v| v.0))))
         });
         let mut districts = std::collections::BTreeMap::<&str, (f64, f64)>::new();
         for ((_, r), (office, stalls)) in parcels.0.iter().zip(lots) {
@@ -233,7 +241,7 @@ pub fn refresh_land_queue(s: &mut GameState) {
                 if rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
                     let idx = super::stamps::street_cond_idx_at(st, &rec);
                     let grade = cond_grade(idx);
-                    let as_is = super::value::income_value_as_is(&super::value::LandPx::new(&st.econ, Some(&mk_bare)), &rec, &st.econ, grade, Some(idx));
+                    let as_is = super::value::income_value_as_is(&rec, &st.econ, grade, Some(idx));
                     if sch.psf * rec.lotArea.0 <= as_is { return None; }
                     if rec.class.as_str() == use_ { sf -= rec.bldgArea.0; }
                 }

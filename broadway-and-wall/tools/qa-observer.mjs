@@ -120,10 +120,13 @@ export function prepareQA(app,root,write=true){
  edit("lenders","l.capital = JsNum(l.capital.0 + want);",'crate::journal::post(&format!("bank:{}",l.name),"capital","call","x:parent",want,"");');
  edit("fund","f.cash = JsNum(f.cash.0 + amt);",`
    // the sponsor's side is the player's cash, which conserve reconciles together with the fund's
-   if kind!="dist" {crate::journal::post("fund","cash",kind,match kind {"call"|"buyIn"=>"x:subscribers","purchase"|"sale"|"build"=>"x:market","deposit"=>"x:tenants",_=>"x:sponsor"},amt,"");}`);
+   if kind!="dist" {crate::journal::post("fund","cash",kind,match kind {"call"|"buyIn"=>"x:subscribers","purchase"|"sale"|"build"=>"x:market","deposit"=>"x:tenants","interest"=>"x:bank","unpaid"=>"x:creditors","escrow"=>"x:escrow",_=>"x:sponsor"},amt,"");}`);
  edit("fund",'move_fund_cash(f, -want, "dist");',`
    crate::journal::post("fund","cash","dist","player",-w.to_gp-w.promote,"");
    crate::journal::post("fund","cash","dist","x:LP",-w.to_lp,"");`);
+ // the cents a closing fund's whole-dollar payouts leave, or are short of: its investors' (settle_fund)
+ edit("fund",'move_fund_cash(fm(s), -cents, "dist");','crate::journal::post("fund","cash","dist","x:LP",-cents,"");');
+ edit("fund","s.cash = JsNum(s.cash.0 - give);",'crate::journal::post("player","cash","dist","x:LP",-give,"");');
  edit("fund","s.cash = JsNum(s.cash.0 + (w.promote + w.to_gp));",'crate::journal::post("player","cash","dist","fund",w.promote+w.to_gp,"");');
  edit("citygov","g.cash.0 += face;",'crate::journal::post("city","cash","borrow","x:bondholders",face,"");');
  edit("citygov","g.cash.0 -= face;",'crate::journal::post("city","cash","maturity","x:bondholders",-face,"");');
@@ -189,7 +192,7 @@ export function prepareQA(app,root,write=true){
    crate::journal::post(&rk(r),"cash","closing","x:fees",-closing,&bbl);`);
  edit("buying","r.cash = JsNum(r.cash.0 - cost);",`
    crate::journal::post(&rk(r),"cash","loanFee",&format!("bank:{}",row.lender),-cost,&bbl);`);
- edit("buying","r.basis = Some(JsNum(round(r.basis.map_or(0.0, |v| v.0) + price + closing)));","crate::journal::end_close();");
+ edit("buying","super::seller::add_cost(r, &bbl, price + closing, played);","crate::journal::end_close();");
  edit("transfer","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + (net - partners_out));",`
    for (cat,cp,d) in [("sale","x:unverifiedBuyer",price),("closing","x:fees",-costs),
       ("tax","x:tax",-tax),("notePayoff","x:credit",-relief),("prepay","x:credit",-penalty),("jvShare","x:partners",-partners_out)] {

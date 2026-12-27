@@ -12,6 +12,7 @@ use crate::month::maturities::Town;
 use crate::state::types::GameState;
 
 fn arg_str(a: &[Value], i: usize) -> &str { a.get(i).and_then(Value::as_str).unwrap_or("") }
+fn arg_num(a: &[Value], i: usize) -> f64 { a.get(i).and_then(Value::as_f64).unwrap_or(f64::NAN) }
 fn nums(v: Option<&Value>) -> Vec<f64> { v.and_then(Value::as_array).map_or_else(Vec::new, |x| x.iter().map(|n| n.as_f64().unwrap_or(f64::NAN)).collect()) }
 
 /// reputation.ts scaleMult: the player's reach by its place on the street by equity.
@@ -100,12 +101,14 @@ pub fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
                 "perOwn": if per > 0.0 { fixed(per * scale_mult(s), 2) } else { 0.0 },
                 "hurdles": T::get(T::BAND_HURDLES, band).unwrap(), "promotes": T::get(T::BAND_PROMOTES, band).unwrap(),
                 "devFee": T::get(T::BAND_DEV_FEE, band).unwrap(), "amFee": T::get(T::BAND_AM_FEE, band).unwrap(),
-                "investor": T::get(T::BAND_INVESTOR, band).unwrap(), "guarantee": T::get(T::BAND_GUARANTEE, band).unwrap(), "band": band,
+                "investor": T::get(T::BAND_INVESTOR, band).unwrap(), "guarantee": T::get(T::BAND_GUARANTEE, band).unwrap(), "band": band, "reach": scale_mult(s),
             })
         }
         "rankStreet" => reputation::rank_street_view(s),
         "nextBandNeeds" => reputation::next_band_needs(s),
         "reputationNow" => reputation::reputation_now(s),
+        // recordAfterSale(s, bbl, equityIn, equityOut)
+        "recordAfterSale" => reputation::record_after_sale(s, &arg_str(a, 0).to_string(), arg_num(a, 1), arg_num(a, 2)),
         // rivalEquity(markRival(s, parcels, r), r), the rival by id
         "rivalEquity" => {
             let id = arg_str(a, 0);

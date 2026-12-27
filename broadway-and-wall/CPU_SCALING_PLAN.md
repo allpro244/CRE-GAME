@@ -54,8 +54,17 @@ Graphics may scale freely: they are pictures, not the game.
 | A firm's loans found without walking the city's book | done, 4% on four cores (report section 30) |
 | A long game's late months: a firm handing one building back asks from the weakest up, not all of them | done, 12% at year 40 (report section 31) |
 | A July with firms looking for one to buy: every board's quote worked out once, on all cores | done, one such month from about 6 s to 1.3 (report section 32) |
+| Loan quotes tested once at the limit that decides them; a lot's land price and best scheme worked out once a month; rounding without the long sum | done, 13% to 14% less work a month at year 5 of the largest town (report section 33) |
+| The page's share of a click: a decision brings back the records it changed, one order for many buildings is one message | done, #2017: a purchase 30 KB back, not 5.3 MB (report section 34) |
+| The next month read by the page, and asked what the open page asks, before its click | done: a month click in the largest town about a third of what it was (report section 35) |
+| Opening a save and starting a town: nothing sent, read, cut or built twice, the town cut while the menu shows | done: a 30-year Great City opens in little more than half the time (report section 36) |
+| Godot builds the town on three threads, split by kind: streets, buildings, and the scene on the main one | done: about a third less time, the same city on 1, 2 and 4 cores (report section 37) |
+| The economy changes of December 25 won back: a broker's question stops at the first buyer, buyers' money read once for a firm's sales | done, #2050 and the change after it: a quarter less work than before them, level with December 24 on one core, 3% to 5% over it on eight (report section 38) |
 | Lot, borrower and lender names packed into numbers; the city's loans indexed by borrower in a second map; a talk's sides as an enum; only a month's text differences sent to the page; one codegen unit with fat LTO; the lender that could lend the most asked first | tried and left out: nothing beyond the noise, or more work than saved (report sections 28, 30 and 31) |
-| What one core still plays alone is spread thin, no function over 4% of it but the household register's own 9% | open |
+| A late game's wait on one core: settling the tape copied its own list for each seller, private credit appraised the town alone | done, #2059: a month at year 30 is 9% shorter on one core, 14% on four and 7% on eight; a new town is where it was (report section 39) |
+| A lot's heights judged on five numbers, renters' looks and loan tails several numbers at a time, the register's columns typed, a building's income read once for all its conditions | done: 14% to 18% less work a month (report section 40) |
+| What Market asks of the rows in view, asked of every listing of the next month before its click | done: a click with Market open draws in about 0.2 s, not 0.3 to 0.4, at year 21 of a Great City (report section 41) |
+| What one core still plays alone is spread thin (report section 39 has the list): the household register, the month's closings one after another, the firms' turn | open |
 | `bench.ps1 -Cores 4` | next |
 | Graphics quality picked by measurement | later |
 | Firms decide at the same time (`ENGINE_SPEED_OPTIONS.md` option 2; ~1.5x on many cores) | no (owner, 2026-12-22): it changes how games play out |

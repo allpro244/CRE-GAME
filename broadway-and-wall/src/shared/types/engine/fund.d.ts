@@ -115,6 +115,11 @@ export interface PlayerFund {
     gpCommit: number;
     /** The friends-and-family share of LP commitments: tied up in the vehicle until it settles (syndicate.ts ffAvailable). */
     ffCommit?: number;
+    /**
+     * Every call and payout, by month: `amt` above zero was called, below zero paid out; `you` is your part of it, the
+     * promote included; `bbl` the building it was called for. A save from before it was kept starts it at its next move.
+     */
+    moves?: { m: number; amt: number; you?: number; bbl?: string }[];
     /** Life settled — remaining cash distributed, outcome recorded. */
     settled?: boolean;
     /** True when LPs did not get their capital back. Blocks the next raise. */
@@ -148,6 +153,14 @@ export interface PlayerFund {
      * vehiclePay in types.ts.
      */
     gpAdvance?: number;
+    /** Raised under the limits, the promote's give back and the rising cost of kept deals. Unset on older funds, which keep their terms. */
+    terms?: number;
+    /** You lend the fund what it is short each month. Unset or false, its bills go unpaid. */
+    lend?: boolean;
+    /** The month its unpaid bills began; at 90 days its investors remove you. */
+    shortM?: number;
+    /** Promote you gave back at its end, to investors short of their money and preferred return. */
+    gaveBack?: number;
     /** The part of `gpAdvance` that is interest accrued and not yet paid — repaid first (types.ts repayAdvance). */
     advInterest?: number;
     /** Interest ever accrued on GP advances, paid or not — the vehicle's cost of the sponsor's money. */
@@ -171,7 +184,7 @@ export interface PlayerFund {
      * than its own purchase and build flows: a job's construction draws after
      * the day-one cheque, and any purchase consideration settled through the
      * sponsor's account (types.ts settleVehicleDeedFlow). Those reach `flows`
-     * only as "deed", mixed with rents and repairs, so `fundDeployment` reads
+     * as "works" and "acquired" only for what its own cash paid, so `fundDeployment` reads
      * them here. Zero at the raise; unset only on a save from before it was kept.
      */
     deedInvested?: number;
@@ -237,19 +250,18 @@ export declare const FUND_EXTENSION_M = 24;
 /** Live vehicle still inside its life (not yet settled). */
 export declare function fundIsLive(s: GameState): boolean;
 /**
- * THE FUND'S SHARE OF THE NEXT PURCHASE (coinvest, 2026-12): the split the
- * player set on the buy screen, 0-1, offered only while the vehicle is live
- * and in its investment period — the test the purchase itself applies. A save
- * from before the split reads the retired `fundPay` flag as 100% or 0%.
+ * THE FUND'S SHARE OF THIS PURCHASE, 0-1: your pick on the deal, or the default,
+ * the fund when its cash and uncalled money cover the equity under the largest
+ * loan in town, and you when they do not. 0 when no fund is buying.
  */
-export declare function fundSplitOf(s: GameState): number;
+export declare function fundSplitOf(s: GameState, parcels: ParcelTable, bbl: string, price: number): number;
 /**
  * THE CHEQUES A SPLIT PURCHASE WRITES. `equity` is the closing equity; the
  * fund's part comes from its cash and then a call on uncalled commitments,
  * the sponsor's from its cash and line (credit.ts fundableNow — the caller
  * passes it). Each source is refused only when it cannot fund its own part.
  */
-export declare function splitCheques(s: GameState, equity: number, split: number, sponsorCanRaise: number): {
+export declare function splitCheques(s: GameState, equity: number, split: number, sponsorCanRaise: number, bbl?: string): {
     fundPart: number;
     fromFundCash: number;
     fundCall: number;
@@ -257,6 +269,11 @@ export declare function splitCheques(s: GameState, equity: number, split: number
     fundShort: boolean;
     sponsorShort: boolean;
     entitled: number;
+    /** Why the fund's limits keep it from paying for all of it, and the most it may pay. */
+    limit?: string | null;
+    room?: number | null;
+    /** Points off your record with investors for this split. */
+    kept: number;
 };
 /**
  * THE FUND'S FIRST CALL ON A DEAL — the share of a purchase's equity an LP
@@ -284,6 +301,20 @@ export declare function fundEntitlement(s: GameState, equity: number): number;
  * Returns whether a conflict was recorded.
  */
 export declare function recordAllocation(s: GameState, bbl: string, address: string, equity: number, fundShare: number, entitled: number): boolean;
+/** The Funds page's numbers: each limit (what, used, most), the promote you would give back today, the bills it has not paid, and in its last two years what buying each building takes. */
+export interface FundState {
+    limits?: ["deal" | "jobs" | "land" | "loans", number, number][] | null;
+    giveBack: number;
+    unpaid: number;
+    end: { bbl: string; price: number; debt: number; equity: number; cost: number; tax: number; why?: string | null }[];
+}
+export declare function fundState(s: GameState): FundState | null;
+/** Whether you lend the fund what it is short, from now on. Yes also pays the bills it has not. */
+export declare function lendToFund(s: GameState, on: boolean): { s: GameState; err?: string };
+/** A fund job sold as it stands. */
+export declare function stopFundJob(s: GameState, bbl: string): { s: GameState; err?: string };
+/** You buy a fund building at its appraisal, once a broker has offered it and nobody bid more. */
+export declare function buyFromFund(s: GameState, bbl: string): { s: GameState; err?: string };
 /** Purchases may draw vehicle cash during the investment period. */
 export declare function fundCanBuy(s: GameState): boolean;
 /**
@@ -303,10 +334,27 @@ export declare function successorBar(f: PlayerFund, month: number): string | nul
  * phase, and a minimum track record of realised exits. A yes sends the fund
  * ON THE ROAD (raiseFund); it closes RAISE_M months later (tickFundRaise).
  */
-export declare function fundRaiseQuote(s: GameState): {
+export declare function fundRaiseQuote(s: GameState, want?: number): {
     ok: boolean;
+    /** The target quoted: `want`, held between `least` and `most`; without one, `most`. */
     size: number;
     reason: string;
+    /** The terms it would close on: your own money in, the lawyers paid today, who would back it, months to raise, to buy and to run, and the part called at closing. */
+    own: number;
+    legal: number;
+    who: string[];
+    /** What each kind of investor would commit today; with your own part on top they come to `most`. */
+    backs: [string, number][];
+    /** The largest fund investors would back, the smallest that can close, and the largest your cash covers today. */
+    most: number;
+    least: number;
+    covers: number;
+    /** Your reputation, which decides who backs you. */
+    band: string;
+    raiseM: number;
+    buyM: number;
+    lifeM: number;
+    firstCall: number;
 };
 /**
  * PUT A FUND ON THE ROAD — one rulebook with a competitor's successor fund
@@ -319,7 +367,7 @@ export declare function fundRaiseQuote(s: GameState): {
  * quoted that day, while every competitor's sponsor spent RAISE_M months on
  * the road and closed at what the pools held then.
  */
-export declare function raiseFund(s: GameState): {
+export declare function raiseFund(s: GameState, want?: number): {
     s: GameState;
     err?: string;
 };
@@ -417,6 +465,8 @@ export declare const FUND_RESERVE_FLOOR = 250000;
  * once the vehicle owns nothing.
  */
 export declare function fundReserve(s: GameState): number;
+/** What the fund's management fee pays you this month. 0 with no live fund. */
+export declare function fundFeeMonthly(s: GameState): number;
 /**
  * SCHEDULED DISTRIBUTIONS. A closed-end LPA recycles proceeds only during the
  * investment period; after it, the GP distributes sale proceeds and excess

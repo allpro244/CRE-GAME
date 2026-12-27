@@ -62,10 +62,14 @@ fn pay_holder(s: &mut GameState, id: &str, amt: f64) {
 
 /// acquire.ts forfeitDeposit: the deposit is the seller's liquidated damages (a dead-deal cost on the player's books).
 pub(crate) fn forfeit_deposit(s: &mut GameState, t: &Talks) {
+    super::buy::drop_pick(s, &t.bbl);
     let dep = t.deposit.map_or(0.0, |v| v.0);
     if !(dep > 0.0) { return; }
     fund::log_books(s, "bought", -dep);
-    fund::log_books(s, "ga", dep);
+    // (the fund's part is the fund's loss, not yours)
+    let part = t.fundDeposit.map_or(0.0, |v| v.0);
+    if part > 0.0 { fund::log_books_fund(s, "ga", part); }
+    if dep > part { fund::log_books(s, "ga", dep - part); }
     note_psa(s, "player", true);
     let holder = |s: &GameState| s.streetDeedHolder.as_ref().and_then(|h| h.get(&t.bbl)).cloned();
     if t.offMarket == Some(true) {
@@ -91,7 +95,7 @@ pub fn mirror_talk(s: &mut GameState, n: &Negotiation, kind: SellerKind, name: &
         round: JsNum(round_n), maxRounds: JsNum(round_n + max(0.0, n.T.0 - s.month.0)), openedM: n.openedM,
         r#final: if theirs.is_some_and(|o| o.r#final == Some(true)) { Some(true) } else { None }, stalls: None,
         note: note.map(|x| x.to_string()).or(prev_note).unwrap_or_default(),
-        agreed: None, agreedPrice: None, closeByM: None, deposit: None, offMarket: None,
+        agreed: None, agreedPrice: None, closeByM: None, deposit: None, fundDeposit: None, offMarket: None, loans: None,
     };
     s.talks.get_or_insert_with(JsMap::new).set(&n.bbl.clone(), t);
 }
@@ -131,7 +135,7 @@ pub(crate) fn ensure_negs(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut
             openedM: JsNum(opened), t0: JsNum(opened), T: JsNum(max(month, li.expiresM.0 - 1.0)),
             clock: match li.clock { Some(c) => NegotiationClock::from_js(c.as_str()).unwrap(), None => NegotiationClock::Listing },
             A0: JsNum(max(li.ask.0, t.theirPrice.0)), offers, state: NegotiationState::Open, why: None, psa: None,
-            r#priv: Some(NegotiationPriv { F: JsNum(0.0), L: JsNum(0.0), G: JsNum(0.0), W: None, Tb: None, rho: Some(JsNum(rho)), b0: None }), exit: None,
+            r#priv: Some(NegotiationPriv { F: JsNum(0.0), L: JsNum(0.0), G: JsNum(0.0), W: None, Tb: None, rho: Some(JsNum(rho)), b0: None }), exit: None, calledM: None,
         };
         s.negs.get_or_insert_with(JsMap::new).set(&id, n);
     }
@@ -166,7 +170,7 @@ fn tick_one(s: &mut GameState, p: &JsMap<ParcelRecord>, t: &Talks) {
     if month > n.T.0 {
         n.state = NegotiationState::Expired;
         drop_talk(s, &t.bbl);
-        warn(s, "info", format!("Negotiation over · {} · {}'s listing expired with no deal.", addr(p, &t.bbl), cap(&t.sellerName)));
+        warn(s, "info", format!("Negotiation over · {} · {} listing expired with no deal.", addr(p, &t.bbl), super::takeprivate::poss(&cap(&t.sellerName))));
         return;
     }
     let n = n.clone();

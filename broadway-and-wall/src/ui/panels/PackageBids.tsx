@@ -7,14 +7,16 @@
  */
 import { useState, type ReactNode } from "react";
 import { useStore } from "@/state/store";
-import { useNativeReads } from "@/state/nativeReads";
+import { useCardWait, useNativeReads } from "@/state/nativeReads";
 import { monthLabel } from "@/shared/types";
 import type { GameState, PortfolioQuote, PortfolioSettlement } from "@/shared/engineTypes";
 import { portfolioSettlement } from "@/iface/gen/portfolio";
 import { counterPriceBounds } from "@/ui/priceBounds";
 import { overUnder } from "@/ui/advisor";
+import { fundName } from "@/ui/kit/Owner";
 import { FirmLink } from "@/ui/FirmLink";
 import { usd } from "@/ui/format";
+import { SaleAcceptConfirm } from "@/ui/panels/SaleConfirm";
 import { CounterBox } from "@/ui/panels/file/Sale";
 
 type Sale = NonNullable<GameState["portfolioSale"]>;
@@ -36,6 +38,9 @@ export function PackageBids({ live, q, trailing, onDone, children }: {
   const parcels = useStore((s) => s.parcels)!;
   const { counterPortfolioBid, acceptPortfolio } = useStore.getState();
   const [who, setWho] = useState<string | null>(null);
+  // several buildings go for good: asked once more, as one building's sale is
+  const [taking, setTaking] = useState<string | null>(null);
+  const waits = useCardWait();
   // the counter being written, and to whom: if that buyer goes, so does the counter
   const [counter, setCounter] = useState<{ to: string; px: number } | null>(null);
   const bids = live.bids ?? [];
@@ -53,8 +58,18 @@ export function PackageBids({ live, q, trailing, onDone, children }: {
   const book = settle(price);
   const write = (px: number) => { setWho(picked.name); setCounter({ to: picked.name, px }); };
   const start = () => write(Math.max(bounds.min, Math.round((picked.price * 1.05) / bounds.step) * bounds.step));
+  const taken = bids.find((b) => b.name === taking);
   return (
     <>
+      {taken && (() => {
+        const s = settle(taken.price);
+        return (
+          <SaleAcceptConfirm address={`To ${taken.name}`} buildings={live.bbls.length} price={taken.price} waiting={waits(`${taken.name}=${taken.price}`)}
+            close={s.toFund ? { you: -s.tax, fund: s.netToYou, share: 1, name: fundName(game) } : { you: s.netToYou, fund: 0, share: 0, name: "" }}
+            against={overUnder(taken.price, q.sumOfParts)}
+            onCancel={() => setTaking(null)} onConfirm={() => { setTaking(null); acceptPortfolio(taken.name); onDone?.(); }} />
+        );
+      })()}
       <div className={"pf pkg-bids" + (inbound ? " pkg-in" : "")}>
         <div className="pkg-row pkg-cols">
           <span>Buyer</span><span>Bid</span>
@@ -77,7 +92,7 @@ export function PackageBids({ live, q, trailing, onDone, children }: {
               </button>
               {on && (
                 <div className="pf-bid-acts">
-                  <button type="button" className="btn btn-sm btn-buy" onClick={() => { acceptPortfolio(b.name); onDone?.(); }}>
+                  <button type="button" className="btn btn-sm btn-buy" onClick={() => setTaking(b.name)}>
                     Accept {usd(b.price)}
                   </button>
                   {!b.countered && (

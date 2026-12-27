@@ -23,6 +23,7 @@ import {
   polygonArea, centroid, insetRingPerp,
   clipRingHalfPlane, longestEdgeAngle, extentAlong, isConvex,
 } from "./geom.mjs";
+import * as TM from "./maths.mjs";
 
 /** The plan families. Any era can reach these — the lot decides, not the date. */
 export const PLAN = new Set([
@@ -140,8 +141,8 @@ const plateFrame = (r) => {
   const th = longestEdgeAngle(r);
   const eu = extentAlong(r, th), ev = extentAlong(r, th + Math.PI / 2);
   return {
-    ux: Math.cos(th), uy: Math.sin(th),
-    vx: -Math.sin(th), vy: Math.cos(th),
+    ux: TM.cos(th), uy: TM.sin(th),
+    vx: -TM.sin(th), vy: TM.cos(th),
     u0: eu.lo, u1: eu.hi, du: eu.span,
     v0: ev.lo, v1: ev.hi, dv: ev.span,
   };
@@ -198,9 +199,9 @@ const narrowestSpan = (r) => {
   for (let i = 0; i < r.length; i++) {
     const a = r[i], b = r[(i + 1) % r.length];
     const dx = b[0] - a[0], dy = b[1] - a[1];
-    const L = Math.hypot(dx, dy);
+    const L = TM.hypot(dx, dy);
     if (L < 0.01) continue;
-    const e = extentAlong(r, Math.atan2(dy, dx) + Math.PI / 2);
+    const e = extentAlong(r, TM.atan2(dy, dx) + Math.PI / 2);
     if (e.span < m) m = e.span;
   }
   return Number.isFinite(m) ? m : 0;
@@ -240,8 +241,8 @@ const chamferRing = (r, cut) => {
   const n = r.length, out = [];
   for (let i = 0; i < n; i++) {
     const p = r[i], a = r[(i - 1 + n) % n], b = r[(i + 1) % n];
-    const la = Math.hypot(p[0] - a[0], p[1] - a[1]) || 1;
-    const lb = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1;
+    const la = TM.hypot(p[0] - a[0], p[1] - a[1]) || 1;
+    const lb = TM.hypot(b[0] - p[0], b[1] - p[1]) || 1;
     const ka = Math.min(cut, la * 0.45) / la, kb = Math.min(cut, lb * 0.45) / lb;
     out.push([p[0] + (a[0] - p[0]) * ka, p[1] + (a[1] - p[1]) * ka]);
     out.push([p[0] + (b[0] - p[0]) * kb, p[1] + (b[1] - p[1]) * kb]);
@@ -252,7 +253,7 @@ const chamferRing = (r, cut) => {
 /** Turn a ring about a point — the twist, and the spiral's step. */
 const spin = (r, cx, cy, a) => {
   if (!r) return null;
-  const c = Math.cos(a), s = Math.sin(a);
+  const c = TM.cos(a), s = TM.sin(a);
   return r.map(([x, y]) => {
     const dx = x - cx, dy = y - cy;
     return [cx + dx * c - dy * s, cy + dx * s + dy * c];
@@ -540,7 +541,7 @@ export function massingStack({ ring, lotRing = null, hM, year, klass, u, familie
         let z = 0, ok = 0;
         for (let k = 0; k < n; k++) {
           const t = (k + 1) / n;
-          const plate = shrink(ringXY, side, (1 - t * 0.16) ** 2);
+          const plate = shrink(ringXY, side, TM.pow(1 - t * 0.16, 2));
           if (!plate) break;
           if (push(spin(plate, cen[0], cen[1], total * (k / n)), z, hM * t)) ok++;
           z = hM * t;
@@ -656,7 +657,7 @@ export function massingStack({ ring, lotRing = null, hM, year, klass, u, familie
         let z = 0;
         for (let k = 0; k < n; k++) {
           const t = k / (n - 1);
-          const f = 1 - (1 - pinch) * Math.sin(Math.PI * t);
+          const f = 1 - (1 - pinch) * TM.sin(Math.PI * t);
           const plate = f > 0.985 ? ringXY : shrink(ringXY, side, f);
           const top = hM * ((k + 1) / n);
           if (!push(plate, z, top)) return null;

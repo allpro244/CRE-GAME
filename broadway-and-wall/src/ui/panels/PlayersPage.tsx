@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useStore } from "@/state/store";
 import { TheStreet } from "@/ui/panels/StreetDesk";
+import { FirmsForSale } from "@/ui/panels/TakePrivateDesk";
 import { Owners } from "@/ui/panels/OwnersDesk";
 import { ViewSwitch, useDeskView } from "@/ui/panels/shared";
 import { useNativeReads } from "@/state/nativeReads";
 
-type PlayersView = "street" | "private" | "owners";
-const VIEWS: readonly PlayersView[] = ["street", "private", "owners"];
+type PlayersView = "street" | "sale" | "private" | "owners";
+const VIEWS: readonly PlayersView[] = ["street", "sale", "private", "owners"];
 
 /**
  * WHO ELSE IS IN THIS CITY.
@@ -32,6 +33,9 @@ export function PlayersPage() {
   const setPage = useStore((s) => s.setPage);
   const [view, setView, linked] = useDeskView<PlayersView>("players", "street", VIEWS);
   const [q, setQ] = useState("");
+  // a firm's name clicked anywhere opens its page, whichever list was up
+  const firmFocus = useStore((s) => s.firmFocus);
+  useEffect(() => { if (firmFocus) setView("street"); }, [firmFocus]);   // eslint-disable-line react-hooks/exhaustive-deps
   const live = (game.rivals ?? []).filter((r) => r.failedM === undefined).length;
   return (
     <div>
@@ -42,13 +46,14 @@ export function PlayersPage() {
           set={setView}
           views={[
             { id: "street", label: "Competitors", n: live },
+            { id: "sale", label: "Firms for sale" },
             { id: "private", label: "Private owners" },
             { id: "owners", label: "All owners" },
           ]}
         />
         <input
           className="input players-search"
-          placeholder={view === "street" ? "Firm name" : "Owner name"}
+          placeholder={view === "street" || view === "sale" ? "Firm name" : "Owner name"}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
@@ -58,6 +63,7 @@ export function PlayersPage() {
         </button>
       </div>
       {view === "street" && <TheStreet q={q} scrollToYou={linked} />}
+      {view === "sale" && <FirmsForSale q={q} onOpen={(id) => { setQ(""); useStore.getState().openFirm(id); }} />}
       {view === "private" && <Owners only="private" q={q} />}
       {view === "owners" && <Owners only="all" q={q} />}
     </div>

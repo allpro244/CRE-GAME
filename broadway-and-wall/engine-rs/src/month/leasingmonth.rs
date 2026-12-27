@@ -57,7 +57,7 @@ fn build_rent_roll(s: &mut GameState, rec: &ParcelRecord, vessel: &Holding, dist
         out.occ = Some(occ);
         let mut v = vessel.clone();
         v.occ = Some(JsNum(occ));
-        out.res_rent_psf = Some(holding::flats_mark_psf(rec, &s.econ, &HoldView::of(&v)));
+        out.res_rent_psf = holding::street_flats_psf(&s.econ, &rec.bbl).or_else(|| Some(holding::flats_mark_psf(rec, &s.econ, &HoldView::of(&v))));
     }
     if !lots::is_commercial(rec) { return out; }
     if let Some(t) = current_roll(s, rec) { out.tenants = t; }
@@ -83,7 +83,7 @@ pub fn stamp_approach(s: &mut GameState, rec: &ParcelRecord, bbl: &str) {
     let ask = a.ask.map_or(0.0, |v| v.0);
     let idx = stamps::street_cond_idx_at(s, rec);
     let cond = cond_grade(idx);
-    let assessed = { let mk = super::land::market_of(&s.econ); let lp = value::LandPx::new(&s.econ, mk.as_ref()); value::asset_value(&lp, rec, &s.econ, cond, None) };
+    let assessed = { let mk = super::land::market_of(&s.econ); let lp = value::LandPx::new(&s.econ, mk.as_ref()); value::freehold_value(&lp, rec, &s.econ, cond, None) };
     let vessel: Holding = serde_json::from_value(serde_json::json!({
         "bbl": rec.bbl, "boughtM": s.month.0, "costBasis": ask, "assessed": assessed, "loan": null,
         "condition": cond, "condIdx": idx, "tenants": [], "cfHistory": [],
@@ -119,7 +119,7 @@ pub(super) const SVC_AIM: [f64; 3] = [0.22, 0.55, 0.90];
 /// types.ts OPS_PLAN mult: Defer, Maintain.
 const PLAN_MULT: [f64; 2] = [0.0, 1.0];
 
-fn tab(t: &[(&str, f64)], k: &str) -> f64 { t.iter().find(|r| r.0 == k).map_or(f64::NAN, |r| r.1) }
+fn tab(t: &[(&str, f64)], k: &str) -> f64 { t.iter().find(|r| crate::state::same(r.0, k)).map_or(f64::NAN, |r| r.1) }
 fn truthy(x: Option<JsNum>) -> bool { x.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) }
 fn on(x: Option<bool>) -> bool { x == Some(true) }
 fn news(s: &mut GameState, kind: NewsItemKind, text: String, bbl: Option<&str>, why: Option<f64>) {
@@ -167,7 +167,7 @@ fn catch_share_of(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Option<f
 /// streetRolls.ts playerTenantLeft: a firm whose lease is over moves into the space it signed for elsewhere (true), or is
 /// out looking, as it has been since it gave notice
 fn player_tenant_left(s: &mut GameState, p: &JsMap<ParcelRecord>, t: &mut Tenant, bbl: &str, why_id: Option<f64>) -> bool {
-    if on(t.defaulted) { return false; }
+    if on(t.defaulted) || streetmonth::is_closing(t) { return false; }
     if streetmonth::move_in(s, p, t) { return true; }
     street::to_seekers_from(s, t, "move", Some(bbl));
     if let Some(sk) = s.econ.seekers.as_mut().and_then(|v| v.last_mut()).filter(|sk| Some(sk.fid) == t.fid) {
@@ -198,6 +198,37 @@ fn age_marketed_space(rec: &ParcelRecord, h: &mut Holding, m: f64) {
         w.sf = JsNum(round(a));
         ms.set(k, w);
     }
+}
+
+/// The share of an owner's rent at which one tenant is said on its own: 10%, where a public company must name a customer
+/// [S] (FASB ASC 280-10-50-42, major customers; SFAS 131, 1997).
+const MAJOR_TENANT: f64 = 0.10;
+/// A year of all the rent the player collects: the commercial leases, and the apartments let at what their tenants pay.
+fn rent_collected(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) -> f64 {
+    let mut sum = 0.0;
+    for (bbl, h) in &s.holdings.0 {
+        for t in &h.tenants { sum += t.rentPsf.0 * t.sf.0; }
+        let (Some(occ), Some(psf)) = (h.occ, h.resRentPsf) else { continue };
+        if let Some(rec) = lots::resolve_rec(p, s, snap, bbl) { sum += occ.0 * psf.0 * lots::use_rentable_sf(&rec, "multifamily"); }
+    }
+    sum
+}
+/// A bankrupt tenant too small to stop for.
+struct SmallFailure { name: String, address: String, rent_yr: f64, kept: f64, text: String, why: f64 }
+/// The month's small bankruptcies: one in its own words, several in one line, the largest named.
+fn tell_small(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, mut small: Vec<SmallFailure>) {
+    if small.len() < 2 {
+        if let Some(x) = small.pop() { news(s, NewsItemKind::Warn, x.text, None, Some(x.why)); }
+        return;
+    }
+    let lost = small.iter().fold(0.0, |a, x| a + x.rent_yr);
+    let kept = small.iter().fold(0.0, |a, x| a + x.kept);
+    let share = lost / max(1.0, lost + rent_collected(s, p, snap)) * 100.0;
+    small.sort_by(|a, b| b.rent_yr.total_cmp(&a.rent_yr));
+    let named: Vec<String> = small.iter().take(3).map(|x| format!("{} at {}", x.name, x.address)).collect();
+    let more = if small.len() > 3 { format!(" and {} more", small.len() - 3) } else { String::new() };
+    news(s, NewsItemKind::Warn, format!("{} smaller tenants went bankrupt and left: {}{more}. ${}K a year of rent gone, {}% of your rent roll. Deposits kept: ${}K.",
+        small.len(), named.join(", "), number_to_string(round(lost / 1000.0)), to_fixed(share, 1), to_fixed(kept / 1000.0, 0)), None, None);
 }
 
 /// Why a tenant goes that signed, before the player bought its building, for one still going up.
@@ -247,6 +278,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
     signing::withdraw_dead_letters(s, p, snap, q, None);
 
     let mut ask_issued = false;
+    let mut small: Vec<SmallFailure> = Vec::new();
     let bbls: Vec<String> = s.holdings.keys().map(String::from).collect();
     for bbl in bbls {
         if s.holdings.get(&bbl).is_none() { continue; }
@@ -297,6 +329,8 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             hm!().resRentPsf = Some(JsNum(r));
         }
         let renovating = hr!().renovatingUntilM.is_some_and(|r| q < r.0);
+        // (a conversion's space is off the market until it opens; what lets before then is a pre-lease, devlease.rs)
+        let closed = renovating || s.developments.get(&bbl).is_some();
 
         // CONDITION, SERVICE AND THE CAPITAL PLAN
         if !renovating && rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 {
@@ -321,7 +355,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             }
             let plan = min(1.0, hr!().plan.map_or(1.0, |v| v.0)) as usize;
             let want = ld::cap_plan_bill_mo(value::replacement_cost(&rec, &s.econ), wear, PLAN_MULT[plan]);
-            if want > 0.0 && (s.cash.0 >= want || credit::fundable_now(s, &mut dv, p, snap, true) >= want) {
+            if want > 0.0 && (s.cash.0 >= want || credit::fundable_on(s, &mut dv, p, snap, true, &bbl) >= want) {
                 let paid = credit::fund_and_book(s, &mut dv, p, snap, want, "capex", true, Some(&bbl));
                 signing::partner_funds(s, &bbl, paid);
                 for i in 0..4 { pts[i] += super::parts::part_upkeep_back(&rec, i, wear, q, leaking); }
@@ -421,7 +455,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 if yrs_in >= 8.0 || n.sf.0 >= 8000.0 {
                     let to = n.next.as_ref().filter(|_| moved).and_then(|x| lots::resolve_rec(p, s, snap, &x.bbl));
                     gone = format!(" {}{} {}.", n.name, if yrs_in >= 8.0 { format!(" ({} years)", number_to_string(yrs_in)) } else { String::new() },
-                        to.map_or("moved out; seeking space elsewhere".to_string(), |r| format!("moved to {}", r.address)));
+                        to.map_or(if streetmonth::is_closing(n) { "closed" } else { "moved out; seeking space elsewhere" }.to_string(), |r| format!("moved to {}", r.address)));
                 }
             }
             let left_ids: Vec<Option<f64>> = left_why.iter().map(|x| Some(x.1)).collect();
@@ -454,14 +488,16 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 let GameState { econ, holdings, .. } = &mut *s;
                 let t = &mut holdings.get_mut(&bbl).unwrap().tenants[i];
                 let due = tenant::rent_bill(t, q);
-                tenant::tick_tenant_fin(econ, t, due, credit_open, row);
+                tenant::tick_tenant_fin(econ, t, due, credit_open, row, false);
                 tenant::tenant_insolvent(t.fin.as_ref().unwrap())
             };
             // (its books run from the day it signs, as a street firm's do; none is let go in its first six months here)
             if q - hr!().tenants[i].startM.0 < 6.0 { continue; }
             if !insolvent {
-                let c = number_to_string(hr!().tenants[i].credit.0);
-                if draws::rng(s) >= tab(T::BACKGROUND_FAIL, &c) { continue; }
+                let fails = tab(T::BACKGROUND_FAIL, &number_to_string(hr!().tenants[i].credit.0));
+                let u; let fell = { u = draws::rng(s); u < fails };
+                if streetmonth::owners_settle_on_closing(&hr!().tenants[i], u, fails) { hm!().tenants[i].nonRenewWhy = Some(streetmonth::CLOSING.into()); }
+                if !fell { continue; }
             }
             let t = hr!().tenants[i].clone();
             let kept = round(t.deposit.map_or(0.0, |d| d.0));
@@ -495,21 +531,22 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             let yrs_in = ((q - t.startM.0) / 12.0).floor();
             let tenure = if yrs_in >= 8.0 { format!(", {} years in the building,", number_to_string(yrs_in)) } else { String::new() };
             let left_txt = if left_m / 12.0 > 1.0 { format!("{} years", to_fixed(left_m / 12.0, 1)) } else { format!("{} month{}", number_to_string(left_m), if left_m == 1.0 { "" } else { "s" }) };
-            let dark_text = format!("{}{} filed for bankruptcy and went dark at {}. {}k sf vacant, {} left on the lease. Deposit kept: ${}K.",
-                t.name, tenure, rec.address, to_fixed(t.sf.0 / 1000.0, 1), left_txt, to_fixed(kept / 1000.0, 0));
+            // (the alert's own title names the tenant and the building)
+            let empties = format!("{}k sf vacant, {} left on the lease. Deposit kept: ${}K.", to_fixed(t.sf.0 / 1000.0, 1), left_txt, to_fixed(kept / 1000.0, 0));
+            let dark_text = format!("{}{} filed for bankruptcy and went dark at {}. {empties}", t.name, tenure, rec.address);
             let rent_yr = t.rentPsf.0 * t.sf.0;
             let e = ev("tenant.dark", WhyEventA::Tenant, Some(&t.name), &rec.bbl, &[("sf", t.sf.0), ("rentYr", round(rent_yr)), ("monthsLeft", left_m)],
                 format!("{} went dark · {}k sf · rent roll −${}k/yr", t.name, to_fixed(t.sf.0 / 1000.0, 1), number_to_string(round(rent_yr / 1000.0))));
             let dark_why = why::why(s, e, &[Some(why_books)]);
-            let mut book_rent = rent_yr;
-            for k in s.holdings.keys() { for x in &s.holdings.get(k).unwrap().tenants { book_rent += x.rentPsf.0 * x.sf.0; } }
-            let major = t.sf.0 >= 0.2 * rsf || rent_yr >= 0.1 * book_rent;
-            if major {
+            // A TENANT THAT MATTERS TO YOU (late game 4): by its share of all the rent you collect, whatever it was of its
+            // building. A $539M firm was stopped for $84K a year, 75 times in two years.
+            let book_rent = rent_yr + rent_collected(s, p, snap);
+            if rent_yr >= MAJOR_TENANT * book_rent {
                 let detail = format!("${}K a year of rent gone · {}% of the building · {}% of your rent roll.", number_to_string(round(rent_yr / 1000.0)),
                     number_to_string(round((t.sf.0 / rsf) * 100.0)), number_to_string(round((rent_yr / max(1.0, book_rent)) * 100.0)));
-                raise_alert(s, &rec.bbl, dark_why, format!("{} went dark at {}", t.name, rec.address), dark_text, detail);
+                raise_alert(s, &rec.bbl, dark_why, format!("{} went dark at {}", t.name, rec.address), format!("It filed for bankruptcy{}. {empties}", if yrs_in >= 8.0 { format!(" after {} years in the building", number_to_string(yrs_in)) } else { String::new() }), detail);
             } else {
-                news(s, NewsItemKind::Warn, dark_text, None, Some(dark_why));
+                small.push(SmallFailure { name: t.name.clone(), address: rec.address.clone(), rent_yr, kept, text: dark_text, why: dark_why });
             }
         }
 
@@ -540,7 +577,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 let yrs_in = ((q - t.startM.0) / 12.0).floor();
                 let who = if yrs_in >= 8.0 { format!(", your tenant of {} years at {},", number_to_string(yrs_in), rec.address) } else { format!(" at {}", rec.address) };
                 let text = format!("{}{} wants to hand back {}k sf (downsizing). Take the space back or hold them to the lease. Respond by {}.",
-                    t.name, who, to_fixed(freed / 1000.0, 1), month_label(q + 3.0));
+                    t.name, who, to_fixed(freed / 1000.0, 1), month_label(q + 2.0));
                 news(s, NewsItemKind::Warn, text, Some(&bbl), None);
                 break;
             }
@@ -579,7 +616,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 let who = if yrs_in >= 8.0 { format!(", your tenant of {} years at {},", number_to_string(yrs_in), rec.address) } else { format!(" at {}", rec.address) };
                 let why_txt = if stress > 0.3 { format!("{} downturn", T::INDUSTRY_LABEL.iter().find(|r| r.0 == t.sector.as_str()).map_or("undefined", |r| r.1).to_lowercase()) } else { "its business is losing money".into() };
                 let text = format!("{}{} requests rent relief ({}). Paying ${}/sf vs ${} market. Offers ${}/sf for {} more years of term. Respond by {}.",
-                    t.name, who, why_txt, to_fixed(t.rentPsf.0, 2), to_fixed(market, 2), to_fixed(ask_psf, 2), number_to_string(round(add_m / 12.0)), month_label(q + 3.0));
+                    t.name, who, why_txt, to_fixed(t.rentPsf.0, 2), to_fixed(market, 2), to_fixed(ask_psf, 2), number_to_string(round(add_m / 12.0)), month_label(q + 2.0));
                 news(s, NewsItemKind::Warn, text, None, None);
                 break;
             }
@@ -603,13 +640,13 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             let mut t = hr!().tenants[i].clone();
             // TS reads the industries fresh at each call (no month view is set on this state)
             let ind_of = streetmonth::industry_map(s);
-            streetmonth::staff_month(s, &mut t, &u, if u == "retail" { catch } else { None }, &ind_of);
+            streetmonth::staff_month(s, &mut t, &u, if u == "retail" { catch } else { None }, &ind_of, false);
             hm!().tenants[i] = t;
         }
 
         // A TENANT THAT HAS GROWN ASKS FOR THE SPACE NEXT DOOR
         let mut i = 0;
-        while i < hr!().tenants.len() && !on(hr!().leasingHold) && !renovating {
+        while i < hr!().tenants.len() && !on(hr!().leasingHold) && !closed {
             let t = hr!().tenants[i].clone();
             let ix = i;
             i += 1;
@@ -638,11 +675,11 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 news(s, NewsItemKind::Deal, text, Some(&bbl), None);
                 continue;
             }
-            let leg_all = lots::use_rentable_sf(&rec, &u);
-            let room = max(0.0, free - (1.0 - ld::supportable_occ(&s.econ, &rec, Some(&u))) * leg_all);
-            if room < street::min_lettable_sf(&rec, &u) { continue; }
-            let want_sf = ld::fit_want_sf(&rec, min(min(free, room), need - t.sf.0), free, Some(&u));
-            if want_sf == 0.0 || want_sf.is_nan() || want_sf > room + lots::typical_suite_sf(&rec, &u) * 0.15 { continue; }
+            // all the empty floor is there to take, as it is for a street firm (streetmonth.rs firm_month). An address once had to keep up to 30%
+            // empty, in the player's buildings alone.
+            if free < street::min_lettable_sf(&rec, &u) { continue; }
+            let want_sf = ld::fit_want_sf(&rec, min(free, need - t.sf.0), free, Some(&u));
+            if want_sf == 0.0 || want_sf.is_nan() || want_sf > free + lots::typical_suite_sf(&rec, &u) * 0.15 { continue; }
             hm!().tenants[ix].askedM = Some(JsNum(q));
             let x_term = max(24.0, t.endM.0 - q);
             let hc = hr!().clone();
@@ -697,7 +734,10 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 continue;
             }
             if s.lois.iter().any(|l| l.bbl == bbl && l.tenantIdx.map(|v| v.0) == Some(ix as f64)) { continue; }
-            if let Some(lf) = t.leavingFor.as_deref().filter(|x| !x.is_empty()) {
+            // (an office whose owners have settled on closing it gives its notice now, and looks nowhere else)
+            let closing = streetmonth::is_closing(&t).then_some(streetmonth::CLOSING);
+            if closing.is_some() { hm!().tenants[ix].leavingFor = closing.map(String::from); }
+            if let Some(lf) = closing.or(t.leavingFor.as_deref().filter(|x| !x.is_empty())) {
                 let lf = lf.to_string();
                 { let tt = &mut hm!().tenants[ix]; tt.nonRenewM = Some(JsNum(q)); tt.nonRenewWhy = Some(lf.clone()); }
                 let text = format!("Non-renewal · {} · {}: {}. {}k sf available {}.", t.name, rec.address, lf, to_fixed(t.sf.0 / 1000.0, 1), month_label(t.endM.0));
@@ -743,7 +783,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
         // DARK MONTHS, AND THE TOURS THAT BECOME LETTERS
         let vac = lr::vacant_sf(&rec, hr!()) - lr::not_ready_sf(hr!(), q, None);
         let min_dom = street::min_lettable_sf(&rec, &lr::dominant_use(&rec));
-        if vac >= min_dom && !on(hr!().leasingHold) && !renovating {
+        if vac >= min_dom && !on(hr!().leasingHold) && !closed {
             let h = hm!(); h.darkMs = Some(JsNum(h.darkMs.map_or(0.0, |v| v.0) + 1.0));
         } else if truthy(hr!().darkMs) {
             hm!().darkMs = Some(JsNum(0.0));
@@ -757,7 +797,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             seen.len()
         };
         let loi_cap = if vac > rec.bldgArea.0 * 0.5 { 3 } else { 2 };
-        if !renovating && !on(hr!().leasingHold) && vac >= min_dom && open_tours(s) < loi_cap {
+        if !closed && !on(hr!().leasingHold) && vac >= min_dom && open_tours(s) < loi_cap {
             let mut picks: Vec<EconPlayerToursItem> = s.econ.playerTours.as_ref().map_or_else(Vec::new, |v| v.iter().filter(|x| x.bbl == bbl).cloned().collect());
             if !picks.is_empty() { if let Some(v) = s.econ.playerTours.as_mut() { v.retain(|x| x.bbl != bbl); } }
             for pi in 0..picks.len() {
@@ -874,6 +914,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
         }
     }
 
+    tell_small(s, p, snap, small);
     autolease::auto_lease_desk_in(s, &mut dv, p, snap);
 }
 
@@ -885,7 +926,7 @@ pub fn settle_leasing_payables(s: &mut GameState, p: &JsMap<ParcelRecord>, snap:
     let mut dv = DeskViews::new(p);
     let mut keep: Vec<GameStateLeasingPayablesItem> = Vec::new();
     for pay in list {
-        if !keep.is_empty() || credit::fundable_now(s, &mut dv, p, snap, true) < pay.amount.0 { keep.push(pay); continue; }
+        if !keep.is_empty() || (if on(pay.accrued) { credit::fundable_now(s, &mut dv, p, snap, true) } else { credit::fundable_on(s, &mut dv, p, snap, true, &pay.bbl) }) < pay.amount.0 { keep.push(pay); continue; }
         if on(pay.accrued) { credit::fund_and_book(s, &mut dv, p, snap, pay.amount.0, "leasing", true, None); continue; }
         credit::fund_and_book(s, &mut dv, p, snap, pay.amount.0, "leasing", true, Some(&pay.bbl));
         if s.holdings.get(&pay.bbl).is_some() { signing::partner_funds(s, &pay.bbl, pay.amount.0); }
@@ -936,12 +977,16 @@ pub fn tick_tax_appeals(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut l
 }
 
 /// leasehold.ts tickLeaseholds: the ground rent a leasehold pays steps each year and resets to market
-/// at each review (never down)
+/// at each review (never down): on your buildings, and on the ones sold on with their land already gone
 pub fn tick_leaseholds(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) {
-    let bbls: Vec<String> = s.holdings.keys().map(String::from).collect();
+    let bbls: Vec<String> = s.holdings.keys().chain(s.econ.landLeases.iter().flat_map(|l| l.keys())).map(String::from).collect();
+    let put = |s: &mut GameState, bbl: &str, g: HoldingGroundRentOut| match s.holdings.get_mut(bbl) {
+        Some(h) => h.groundRentOut = Some(g),
+        None => if let Some(l) = s.econ.landLeases.as_mut() { l.set(bbl, g); },
+    };
     let m = s.month.0;
     for bbl in bbls {
-        let Some(mut g) = s.holdings.get(&bbl).and_then(|h| h.groundRentOut.clone()) else { continue };
+        let Some(mut g) = super::appraise::land_lease_of(s, &bbl).cloned() else { continue };
         if m - g.lastStepM.0 >= 12.0 {
             g.rentYr = JsNum(round(g.rentYr.0 * (1.0 + g.stepPct.0)));
             g.lastStepM = JsNum(g.lastStepM.0 + 12.0);
@@ -949,7 +994,7 @@ pub fn tick_leaseholds(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lo
         let every = g.resetEveryM.map_or(T::GROUND_FMV_RESET_M, |v| v.0);
         let reset = !(m - g.lastResetM.unwrap_or(g.startM).0 < every || m >= g.endM.0);
         let bare = if reset && p.get(&bbl).is_some() { lots::resolve_rec(p, s, snap, &bbl).map(|r| super::appraise::bare_lot(&r)) } else { None };
-        let Some(bare) = bare else { s.holdings.get_mut(&bbl).unwrap().groundRentOut = Some(g); continue };
+        let Some(bare) = bare else { put(s, &bbl, g); continue };
         let yrs_left = (g.endM.0 - m) / 12.0;
         let land = { let mk = super::land::market_of(&s.econ); value::LandPx::new(&s.econ, mk.as_ref()).value(&bare) };
         let market = round(land * super::appraise::ground_rent_rate(&s.econ, g.stepPct.0, 1.0, min(every / 12.0, yrs_left)));
@@ -958,7 +1003,8 @@ pub fn tick_leaseholds(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lo
         g.lastResetM = Some(JsNum(m));
         g.lastStepM = JsNum(m);
         let (holder, now) = (g.holder.clone(), g.rentYr.0);
-        s.holdings.get_mut(&bbl).unwrap().groundRentOut = Some(g);
+        put(s, &bbl, g);
+        if s.holdings.get(&bbl).is_none() { continue; }
         let addr = lots::resolve_rec(p, s, snap, &bbl).map_or_else(|| bbl.clone(), |r| r.address.clone());
         let (kind, text) = if now > old {
             (NewsItemKind::Warn, format!("Ground rent under {} reset to market by {}: ${} to ${} a year ({}-year review).", addr, holder, to_locale_string(old), to_locale_string(now), number_to_string(every / 12.0)))

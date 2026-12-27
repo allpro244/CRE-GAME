@@ -79,7 +79,7 @@ for (let i = 0; i < MONTHS; i++) {
   if (i === Math.floor(MONTHS / 3)) {
     for (const r of E.livingRivals(g).filter((x) => x.mind && closedEnd(g, x) && x.bbls.length).slice(0, 4)) {
       const before = Object.fromEntries(r.bbls.map((b) => [b, E.deedVintageM(g, r, b)]));
-      const was = r.mind.horizon;
+      const was = { ...r.mind.horizon };   // (the step edits the firm in place)
       E.startFundClock(g, r);
       closes++;
       for (const [b, v] of Object.entries(before)) check(E.deedVintageM(g, r, b) === v, `${r.name} ${b}: kept its old fund's vintage ${v} (${E.deedVintageM(g, r, b)}) through the successor's close`);

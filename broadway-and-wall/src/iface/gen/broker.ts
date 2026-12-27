@@ -4,5 +4,6 @@ export type * from "@/shared/types/engine/broker";
 import type * as T from "@/shared/types/engine/broker";
 import { via } from "../runtime";
 
+export const brokerLooks: typeof T.brokerLooks = via("brokerLooks", {"ret":"read","args":["state","json"],"none":[]});
 export const brokerScore: typeof T.brokerScore = via("brokerScore", {"ret":"read","args":["state","json"],"none":0});
 export const houseBrokerName: typeof T.houseBrokerName = via("houseBrokerName", {"ret":"read","args":["state","json"],"none":""});

@@ -22,8 +22,9 @@ export function jobMarks(j: JobRead): Mark[] {
   const out: Mark[] = [{ m: j.startM, label: "Ground broke", tone: "work" }];
   if (j.slipM > 0) out.push({ m: j.promisedM, label: "First promised", tone: "late" });
   out.push({ m: j.deliverM, label: "Delivers", tone: "work" });
+  if (j.leasedM !== null) out.push({ m: j.leasedM, label: "95% leased, your study", tone: "work" });
   if (j.loan && j.dueM !== null) out.push({ m: j.dueM, label: "Loan due", tone: "debt" });
-  return out;
+  return out.sort((a, b) => a.m - b.m);
 }
 
 export function JobCalendar({ j, month, narrow }: { j: JobRead; month: number; /** in a column of the job page: the labels take more of the line */ narrow?: boolean }) {
@@ -66,7 +67,7 @@ export function JobCalendar({ j, month, narrow }: { j: JobRead; month: number; /
         <div className="pf-cal-lane pf-axis pf-jobcal-axis">
           <div className="pf-jobcal-done" style={{ width: pct(month) }} />
           {years.map(({ y, m }, i) => (
-            <div key={y} className="pf-tick" style={{ left: pct(m) }}>{i % every === 0 && <span>{y}</span>}</div>
+            <div key={y} className="pf-tick" style={{ left: pct(m) }}>{i % every === 0 && at(m) < 0.95 && <span>{y}</span>}</div>
           ))}
           <div className="pf-jobcal-now" style={{ left: pct(month) }} />
         </div>

@@ -23,6 +23,23 @@ fn read(name: &str, args: Value) -> Value {
     serde_json::from_str(out.split_once('\u{1}').unwrap().1).unwrap()
 }
 
+/// A building's page asks who may take its empty space, and their shopping marks a trade it has not met yet. The mark is a
+/// month's to make: made by a screen, it stayed in the game the page's engine held.
+#[cfg_attr(test, test)]
+fn looking_at_a_building_changes_nothing() {
+    let mut game = hold();
+    game["econ"]["revAnchor"].as_object_mut().unwrap().remove("prod");
+    for (_, h) in game["holdings"].as_object_mut().unwrap() { h["tenants"] = json!([]); }   // (space to let is what is asked about)
+    assert_eq!(engine_rs::state_hold(&game.to_string()), "");
+    let was = engine_rs::state_held();
+    let mut told = 0;
+    for (b, _) in game["holdings"].as_object().unwrap() {
+        for u in ["office", "retail", "industrial"] { if !read("leaseOutlook", json!([b, u])).is_null() { told += 1; } }
+    }
+    assert!(told > 0, "no space to let has an outlook");
+    assert!(engine_rs::state_held() == was, "the game changed as it was looked at");
+}
+
 #[cfg_attr(test, test)]
 fn screens_print_what_the_buttons_do() {
     let before = hold();

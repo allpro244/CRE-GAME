@@ -33,3 +33,11 @@ export const INCOME_TAX_RATE = 0.25;
  * a decade of paper losses still writes a cheque in a good year.
  */
 export const NOL_SHELTER_CAP = 0.80;
+
+/**
+ * What a 1031 exchange owes if its window closes today: the deferred tax on the part of the gain not carried into a
+ * replacement (engine-rs month/sale.rs exchange_tax_at_risk; test/money-warnings.mjs holds the two to one figure). For a
+ * window that has already closed: the engine no longer holds it to be asked.
+ */
+export const swapTaxLeft = (ex: { deferredTax: number; rolledGain: number; rolled?: number }): number =>
+  ex.rolledGain > 0 ? Math.round((ex.deferredTax * Math.max(0, ex.rolledGain - (ex.rolled ?? 0))) / ex.rolledGain) : 0;

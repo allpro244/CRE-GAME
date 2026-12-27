@@ -1,8 +1,8 @@
 // DEMISE AND MERGE — Phase 2 of LEASING_OVERHAUL_PLAN.md.
 //
-//   pnpm engine && pnpm demise
+//   node test/demise.mjs
 //
-// (a) A tower leases up in 20–40 deals over 2.5–4 years, not whale-only.
+// (a) A tower leases up in 20 to 40 deals over 2.5 to 4 years, not whale-only.
 // (b) Demise + merge conserve area and money.
 // (c) Remnant share of vacant sf is a minority.
 import { fixtureEngine } from "./fixture-engine.mjs";
@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { leaseAtMarket } from "./leasepolicy.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+process.env.BW_SIZE ??= "metro";   // a 200,000 sf tower is a deal among many only in a large town
 const E = await fixtureEngine();
 const { loadCity } = await import(join(HERE, "city.mjs"));
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
@@ -30,7 +31,7 @@ function giftTower(seed) {
   const lot = bbls
     .filter((b) => {
       const p = P[b];
-      return p && p.class === "office" && (p.floors ?? 0) >= 8 && (p.bldgArea ?? 0) >= 40_000;
+      return p && !E.ownerOf(g, b) && !g.listings.some((l) => l.bbl === b) && p.class === "office" && (p.floors ?? 0) >= 8 && (p.bldgArea ?? 0) >= 40_000;
     })
     .sort((a, b) => (P[b].demandScore ?? 0) - (P[a].demandScore ?? 0))[0];
   if (!lot) return null;
@@ -96,12 +97,13 @@ function giftTower(seed) {
   for (const bbl of bbls) {
     if (gifted >= 12) break;
     const rec = E.resolveRec(P, g, bbl);
-    if (!rec || !E.isCommercial(rec) || g.holdings[bbl]) continue;
+    // (never one a firm holds or one for sale: a deed has one owner, and the engine stops on a building sold by another that is yours)
+    if (!rec || !E.isCommercial(rec) || g.holdings[bbl] || E.ownerOf(g, bbl) || g.listings.some((l) => l.bbl === bbl)) continue;
     const h = {
-      bbl, boughtM: 0, costBasis: 1, loan: null, condition: "fair",
+      bbl, boughtM: 0, costBasis: 1, loan: null, condition: "standard",
       condIdx: 0.7, tenants: [], cfHistory: [],
     };
-    E.genRentRoll(g, rec, h, false, false);
+    E.genRentRoll(g, rec, h);
     g.holdings[bbl] = h;
     gifted++;
   }
@@ -124,14 +126,15 @@ function giftTower(seed) {
   ok("10y identity holds", broken === 0, `${checked} buildings, ${broken} broken`);
   const remShare = vacantSf > 0 ? remnantSf / vacantSf : 0;
   ok("remnant is a minority of vacant sf", remShare < 0.45,
-    `${(remShare * 100).toFixed(1)}% of vacant sf is remnant`);
+    `${(remShare * 100).toFixed(1)}% of ${Math.round(vacantSf).toLocaleString()} vacant sf is remnant`);
   ok("cash still a number", Number.isFinite(g.cash));
 }
 
 {
+  const donor = parcels[bbls.find((b) => parcels[b].bldgArea > 0)];
   const match = E.matchBlock(
-    { class: "office", bldgArea: 120_000, floors: 10, mix: { office: 1 } },
-    { tenants: [], occ: 0 },
+    { ...donor, class: "office", bldgArea: 120_000, floors: 10, mix: { office: 1 } },
+    { bbl: donor.bbl, boughtM: 0, costBasis: 1, loan: null, condition: "good", cfHistory: [], tenants: [], occ: 0 },
     "office",
     5_000,
   );

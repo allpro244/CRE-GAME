@@ -359,7 +359,7 @@ export function EconomyPage() {
   const hist = e.history ?? [];
   // ONE ROW OF SUB-TABS (MARKETS_PLAN M5): Today, the four markets, Land,
   // Money, Town. They replace the old views switch and the nine cards.
-  const [sel, setSel] = useDeskView<Stance>("economy", "today", STANCES);
+  const [sel, setSel, linked] = useDeskView<Stance>("economy", "today", STANCES);
   const isClass = (CLASSES_ALL as readonly string[]).includes(sel);
   // Every per-class computation below still wants a concrete class, and the
   // cheapest way to keep the non-class stances from breaking marketBalance(e,
@@ -490,7 +490,8 @@ export function EconomyPage() {
           <summary>Civic works</summary>
           <TownWorks />
         </details>
-        <details className="mq-fold">
+        {/* (a link to this tab is the new chair's card: it says to look here) */}
+        <details className="mq-fold" open={linked > 0 || undefined}>
           <summary>Central bank and City Hall</summary>
           <CentralBankBox />
           <CityHallBox record={false} />

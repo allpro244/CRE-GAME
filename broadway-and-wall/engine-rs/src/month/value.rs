@@ -28,18 +28,12 @@ pub struct LandPx<'a> {
     // the price already struck. A step asks the same lot many times (every appraisal floor, every mark).
     memo: std::cell::RefCell<crate::fxhash::FxMap<[u64; land::PRICE_STRIDE], (f64, u8)>>,
 }
-/// The land prices struck on the last few markets market_of made, by market (Market.gen, one number for each in the whole
-/// process) and the lot's numbers: every thread that prices a lot on the same market shares them. In parts, so two
-/// lanes seldom wait for each other.
-#[allow(clippy::type_complexity)]
-static LAND_READ: [std::sync::Mutex<Vec<(u64, crate::fxhash::FxMap<[u64; land::PRICE_STRIDE], (f64, u8)>)>>; 16] = [const { std::sync::Mutex::new(Vec::new()) }; 16];
-/// The markets kept: a step can read the land on more than one econ (a bare one, a scheme's), and a month played ahead
-/// runs beside the next.
-const MARKETS_KEPT: usize = 8;
 impl<'a> LandPx<'a> {
     pub fn new(e: &'a Econ, m: Option<&'a crate::land::market::Market>) -> LandPx<'a> {
         LandPx { e, cx: m.map(Ctx::new), memo: Default::default() }
     }
+    /// The land market it prices on.
+    pub(super) fn market(&self) -> Option<&'a crate::land::market::Market> { self.cx.as_ref().map(|c| c.m) }
     /// landPsfNow; NaN where the market or the lot cannot be priced here.
     /// A lot whose price is kept (apprmonth.rs tick_land_kept) is worth that, whatever the evidence says today
     /// (land_read_whole `psf`), so nothing else is worked out: only its winner asks for the rest (`read`).
@@ -52,28 +46,37 @@ impl<'a> LandPx<'a> {
     pub(super) fn read(&self, rec: &ParcelRecord) -> Option<(f64, u8)> {
         let cx = self.cx.as_ref()?;
         let b = land::rec_buf(rec, self.e)?;
+        // a market market_of made (gen > 0) keeps what each lot's residual came to (land/mod.rs Found), for every reader of it
+        if cx.m.gen > 0 { return Some(land_read(&crate::land::market::Rec::read(&b), cx)); }
         let key = b.map(f64::to_bits);
-        // a market market_of made (gen > 0) keeps its prices for every LandPx made on it: the same market, the same
-        // lot numbers, the same price (the memo's rule above), whichever LandPx asks
-        let gen = cx.m.gen;
-        if gen == 0 {
-            if let Some(&p) = self.memo.borrow().get(&key) { return Some(p); }
-            let p = land_read(&crate::land::market::Rec::read(&b), cx);
-            self.memo.borrow_mut().insert(key, p);
-            return Some(p);
-        }
-        let part = &LAND_READ[key.iter().fold(gen, |h, x| (h.rotate_left(5) ^ x).wrapping_mul(0x517c_c1b7_2722_0a95)) as usize >> (usize::BITS - 4)];
-        if let Some(p) = part.lock().unwrap().iter().find(|(g, _)| *g == gen).and_then(|(_, m)| m.get(&key).copied()) { return Some(p); }
+        if let Some(&p) = self.memo.borrow().get(&key) { return Some(p); }
         let p = land_read(&crate::land::market::Rec::read(&b), cx);
-        let mut c = part.lock().unwrap();
-        match c.iter().position(|(g, _)| *g == gen) {
-            Some(i) => { c[i].1.insert(key, p); }
-            None => {
-                if c.len() >= MARKETS_KEPT { c.remove(0); }
-                c.push((gen, [(key, p)].into_iter().collect()));
-            }
-        }
+        self.memo.borrow_mut().insert(key, p);
         Some(p)
+    }
+    /// landPsfNow, and what a builder could pay a foot, off one read.
+    pub(super) fn psf_and_builder(&self, rec: &ParcelRecord) -> (f64, f64) {
+        let Some((cx, b)) = self.cx.as_ref().and_then(|cx| Some((cx, land::rec_buf(rec, self.e)?))) else { return (f64::NAN, 0.0) };
+        let r = crate::land::land_read_whole(&crate::land::market::Rec::read(&b), cx);
+        (r.psf, max(0.0, r.builder))
+    }
+    /// The lot's income approach a foot (LandRead.income).
+    pub(super) fn income(&self, rec: &ParcelRecord) -> Option<f64> {
+        let (cx, b) = (self.cx.as_ref()?, land::rec_buf(rec, self.e)?);
+        Some(crate::land::land_read_whole(&crate::land::market::Rec::read(&b), cx).income)
+    }
+    /// What a builder would pay for the site under a building, cleared: as it has been kept over the past year
+    /// (apprmonth.rs tick_land_kept), or at today's rents and costs for a lot nothing is kept of yet.
+    pub fn site(&self, rec: &ParcelRecord) -> f64 {
+        match rec.siteKept.filter(|k| k.1 == rec.lotArea) {
+            Some(k) => rec.lotArea.0 * k.0.0 * self.e.cpi.map_or(1.0, |v| v.0),
+            None => self.builder(&super::appraise::bare_lot(rec)),
+        }
+    }
+    /// What a builder could pay for the lot at today's rents and costs, after its profit (LandRead.builder); 0 where none could.
+    pub fn builder(&self, rec: &ParcelRecord) -> f64 {
+        let Some((cx, b)) = self.cx.as_ref().and_then(|cx| Some((cx, land::rec_buf(rec, self.e)?))) else { return 0.0 };
+        rec.lotArea.0 * max(0.0, crate::land::land_read_whole(&crate::land::market::Rec::read(&b), cx).builder)
     }
     /// The economy and the market it prices on: a lane makes its own reader of them (month::lanes).
     pub(super) fn on(&self) -> (&'a Econ, Option<&'a crate::land::market::Market>) { (self.e, self.cx.as_ref().map(|c| c.m)) }
@@ -122,21 +125,54 @@ pub fn pro_forma_noi_yr(rec: &ParcelRecord, e: &Econ, condition: &str, price: f6
     noi_yr(rec, e, condition, true, None) - price * tax_rate(e) * tax_borne_share(rec)
 }
 /// noiYr for a building (a lot's statement is not ported: callers ask only of buildings).
-pub fn noi_yr(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, cond_idx: Option<f64>) -> f64 {
+pub fn noi_yr(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, cond_idx: Option<f64>) -> f64 { noi_and_fee(rec, e, condition, stabilised, cond_idx).0 }
+/// noi_yr, and the management fee in it.
+pub fn noi_and_fee(rec: &ParcelRecord, e: &Econ, condition: &str, stabilised: bool, cond_idx: Option<f64>) -> (f64, f64) {
     // a lot (land, or no building): what it earns as a car park less its carry (value.ts noiYr -> lotStatementYr)
-    if is_land(rec) || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return lot_statement_noi(rec, e); }
-    let (mut rent_, mut recovered, mut opex) = (0.0, 0.0, 0.0);
-    for u in lots::uses_ref(rec) {
-        let sf = lots::use_rentable_sf(rec, u);
-        if sf <= 0.0 { continue; }
-        let occ = rent::use_occupancy(rec, e, u, stabilised);
-        let op = sf * opex_psf(u, e) * loc_opex_mult(rec, e, u);
-        rent_ += sf * rent::appr_rent_psf_yr(rec, e, condition, u, cond_idx) * occ;
-        opex += op;
-        recovered += op * occ * tab(T::RECOVERY_RATE, u);
+    if is_land(rec) || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return (lot_statement_noi(rec, e), 0.0); }
+    Income::of(rec, e, stabilised).at(rec, e, condition, cond_idx)
+}
+/// WHAT A BUILDING EARNS, WHATEVER ITS CONDITION: all that `noi_and_fee` reads but the condition, read once. An appraisal and
+/// a buyer price the same building as it stands and with each set of jobs on it done, and between those only the condition moves.
+#[derive(Clone, Debug)]
+pub(super) struct Income { uses: Vec<UseIncome>, opex: f64, recovered: f64, lot: Option<f64> }
+/// One use of it: its feet, the share let, its rent before the condition (`placed`: the index, floor and place; `swing`: the
+/// place's own bands), the quality's and the building's own read of the rent.
+#[derive(Clone, Debug)]
+struct UseIncome { u: std::borrow::Cow<'static, str>, sf: f64, occ: f64, placed: f64, swing: f64, spec: f64, own: f64 }
+impl Income {
+    pub(super) fn of(rec: &ParcelRecord, e: &Econ, stabilised: bool) -> Income {
+        if is_land(rec) || !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return Income { uses: Vec::new(), opex: 0.0, recovered: 0.0, lot: Some(lot_statement_noi(rec, e)) }; }
+        let mut out = Income { uses: Vec::with_capacity(4), opex: 0.0, recovered: 0.0, lot: None };
+        for u in lots::uses_ref(rec) {
+            let sf = lots::use_rentable_sf(rec, u);
+            if sf <= 0.0 { continue; }
+            let occ = rent::use_occupancy(rec, e, u, stabilised);
+            let op = sf * opex_psf(u, e) * loc_opex_mult(rec, e, u);
+            out.opex += op;
+            out.recovered += op * occ * tab(T::RECOVERY_RATE, u);
+            out.uses.push(UseIncome {
+                sf, occ, placed: rent::placed_rent(rec, e, u), swing: rent::loc_swing_of(e, u, rent::loc_score_of(rec, u)),
+                spec: rent::spec_rent_mult(rec.buildSpec, u), own: rent::subject_rent_mult(e, rec, u, e.m.map(|v| v.0)),
+                u: super::appr::BUILT_CLASSES.iter().find(|c| **c == u).map_or_else(|| u.to_string().into(), |c| (*c).into()),
+            });
+        }
+        out
     }
-    let egi = rent_ + recovered;
-    egi - opex - egi * T::MGMT_FEE
+    /// `noi_and_fee` in this condition: rent::appr_rent_psf_yr's own product for each use, in its order.
+    pub(super) fn at(&self, rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> (f64, f64) {
+        if let Some(lot) = self.lot { return (lot, 0.0); }
+        let (points, cm) = (rent::building_points(rec, e, cond_idx), rent::condition_mult(condition, cond_idx));
+        let mut rent_ = 0.0;
+        for x in &self.uses {
+            let swing = x.swing * rent::score_rent_mult(e, &x.u, rent::score_of(rec, &x.u, points));
+            let psf = x.placed * swing * cm * x.spec * x.own;
+            debug_assert_eq!(psf.to_bits(), rent::appr_rent_psf_yr(rec, e, condition, &x.u, cond_idx).to_bits());
+            rent_ += x.sf * psf * x.occ;
+        }
+        let egi = rent_ + self.recovered;
+        (egi - self.opex - egi * T::MGMT_FEE, egi * T::MGMT_FEE)
+    }
 }
 
 /// value.ts noiLines (no `occOf`: each use's occupancy read, the appraiser's rent): the income stack, line by line.
@@ -216,11 +252,39 @@ pub fn wreck_cost(bldg_area: f64, cost_idx: f64) -> f64 {
     if bldg_area > 0.0 { round(max(60_000.0, bldg_area * 14.0 * cost_idx)) } else { 0.0 }
 }
 /// landAppraisalFloor(rec, econ, weight, clearing)
-pub fn land_appraisal_floor(lp: &LandPx, rec: &ParcelRecord, e: &Econ, w: f64, clearing: f64) -> f64 {
-    let land = lp.value(rec);
+///
+/// UNDER A STANDING BUILDING THE LAND IS WORTH WHAT A BUILDER COULD PAY FOR IT CLEARED (2026-12-25). Only somebody who
+/// means to pull the building down pays for its site, and that is a builder: his price is the finished building less its
+/// cost and his profit, the figure a broker gives the owner of an empty lot (bidround::lot_opinion). The lot's own price
+/// is read off lots that sold and is slower to move: on downtown lots zoned for towers it stood at 3 to 6 times what any
+/// builder could pay, so an empty 11,000 foot shed was appraised at $20M with no firm in town over $1M, and taxed on it.
+pub fn land_appraisal_floor(lp: &LandPx, rec: &ParcelRecord, e: &Econ, w: f64, clearing: f64) -> f64 { land_floor_over(lp, rec, e, w, clearing, f64::NEG_INFINITY) }
+/// WHAT A BUILDING IS WORTH WHOSE SITE, CLEARED, WOULD BE WORTH MORE: what it is worth standing, and as much of the step up to
+/// the site as buyers pay (`Econ.siteShare`, read off the town's own sales by apprmonth.rs site_share). Only so many
+/// buildings are pulled down in a year, so most old ones are bought by somebody who will keep them, at what they earn.
+/// Appraised at the whole of its site, one shed was sold again and again at a fifth of its appraisal.
+pub fn with_site(e: &Econ, standing: f64, site: f64) -> f64 {
+    let own = max(0.0, standing);
+    if !(site > own) { return max(standing, site); }
+    match e.siteShare { Some(k) => max(own, own + k.0 * (site - own)), None => site }
+}
+/// What an owner reads a standing building at, where it reads it at `standing` as it is: that, or its site where a builder
+/// would pay more, as the appraisal has it (land_floor_over). Read at the lot's own price it held out for money no builder
+/// had. `clearing`: what emptying it costs.
+pub fn read_with_site(lp: &LandPx, rec: &ParcelRecord, e: &Econ, clearing: f64, standing: f64) -> f64 {
+    with_site(e, standing, land_floor_over(lp, rec, e, 0.0, clearing, standing))
+}
+/// The same floor for a building worth `worth` standing. Where the lot's own price, cleared, does not come to that, nor
+/// does the builder's, which is never more: his is then not worked out (a fifth of a month's work, 2026-12-25), and what
+/// comes back is at most `worth`.
+pub fn land_floor_over(lp: &LandPx, rec: &ParcelRecord, e: &Econ, w: f64, clearing: f64, worth: f64) -> f64 {
     let w = clamp(w, 0.0, 1.0);
-    let to_clear = if !is_land(rec) && rec.bldgArea.0 > 0.0 { wreck_cost(rec.bldgArea.0, e.costIdx.0) + clearing } else { 0.0 };
-    max(0.0, land - (1.0 - w) * to_clear)
+    let stands = !is_land(rec) && rec.bldgArea.0 > 0.0;
+    let to_clear = if stands { wreck_cost(rec.bldgArea.0, e.costIdx.0) + clearing } else { 0.0 };
+    let land = lp.value(rec);
+    let floor = max(0.0, land - (1.0 - w) * to_clear);
+    if !stands || !(floor > max(0.0, worth)) { return floor; }
+    max(0.0, min(land, lp.site(rec)) - (1.0 - w) * to_clear)
 }
 
 /// leasing.ts EXCLUSIVE_FEE: a leasing exclusive's share of the aggregate face rent.
@@ -239,12 +303,15 @@ pub fn let_gap_commission(rec: &ParcelRecord, e: &Econ, condition: &str, cond_id
 }
 
 /// leaseUpMarkAt with no `filled` and no `forgoneIn` (the unowned record's)
-pub fn lease_up_mark_at(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, since: f64, let_share: f64, cap_no_roll: f64, cond_idx: Option<f64>) -> Option<f64> {
-    lease_up_mark_at_full(lp, rec, e, condition, since, let_share, cap_no_roll, None, cond_idx, None)
+pub fn lease_up_mark_at(rec: &ParcelRecord, e: &Econ, condition: &str, since: f64, let_share: f64, cap_no_roll: f64, cond_idx: Option<f64>) -> Option<f64> {
+    lease_up_mark_at_full(rec, e, condition, since, let_share, cap_no_roll, None, cond_idx, None, None)
 }
+/// The building filling up, and never its site: what the site would fetch cleared is the appraisal's own floor (land_floor_over),
+/// with the building gone and the builder's price. This mark stood at the lot's own price at least, with nothing taken off for
+/// clearing it, so a new building was worth $1.7M full and $5.1M with one flat empty.
 /// leaseUpMarkAt, whole: `filled` the building's mark with the gap let, `forgone_in` the income given up while it lets.
 #[allow(clippy::too_many_arguments)]
-pub fn lease_up_mark_at_full(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, since: f64, let_share: f64, cap_no_roll: f64, filled: Option<f64>, cond_idx: Option<f64>, forgone_in: Option<f64>) -> Option<f64> {
+pub fn lease_up_mark_at_full(rec: &ParcelRecord, e: &Econ, condition: &str, since: f64, let_share: f64, cap_no_roll: f64, filled: Option<f64>, cond_idx: Option<f64>, forgone_in: Option<f64>, fill_in: Option<f64>) -> Option<f64> {
     if !truthy(rec.bldgArea.0) || since < 0.0 || !(lease_up_weight(rec, since) > 0.0) { return None; }
     let apt = class_str(rec) == "multifamily";
     let stab_occ = stabilised_occupancy(rec, e);
@@ -260,9 +327,77 @@ pub fn lease_up_mark_at_full(lp: &LandPx, rec: &ParcelRecord, e: &Econ, conditio
     if !(stab > 0.0) { return None; }
     let vacant_sf = gap * lots::rentable_sf(rec);
     // the commission to let it, and no second fit-out (value.ts letGapCommission)
-    let fill = let_gap_commission(rec, e, condition, cond_idx, vacant_sf);
+    let fill = fill_in.unwrap_or_else(|| let_gap_commission(rec, e, condition, cond_idx, vacant_sf));
     let forgone = forgone_in.unwrap_or_else(|| stab * (cap_no_roll + tax_load) * gap_frac * left * 0.5);
-    Some(max(lp.value(rec), filled.unwrap_or(stab) - fill - forgone))
+    let mark = filled.unwrap_or(stab) - fill - forgone;
+    // (The time before the game opens is still lived the old way: opening rents and land prices are on hold.)
+    if !played(e) { let m = super::land::market_kept(e); return Some(max(LandPx::new(e, m.as_deref()).value(rec), mark)); }
+    Some(mark)
+}
+
+/// The months the auto-lease desk gives an empty space of the player's at the ask it is letting at: the market's clock, which
+/// counts as one letting seen in that time, the months dark and the lettings since (autolease.rs auto_wait_months).
+pub fn own_wait(market: f64, dark: f64, seen: f64) -> f64 { (market + dark) / (1.0 + seen) }
+/// The market's wait for empty space in this building. A tenant for a standing building's floor chooses among what stands empty.
+/// A new building fills from nothing, over the years in which the space going up opens and the space tenants give back is let
+/// on, so while it is new those count too, as they do in the Build desk's reserve (`Letting::lease_up_months`). They did
+/// not: the desk had an empty new office let in 25 months and its appraisal in 14, so it opened worth 29% more than the desk had it.
+fn market_wait(rec: &ParcelRecord, e: &Econ, use_: &str, cond_idx: Option<f64>) -> f64 {
+    let vac = rent::score_vac_of(e, use_, rent::overall_score(rec, e, Some(use_), cond_idx));
+    let stands = mkt::lease_up_months_of(e, use_, 0.0, 0.0, vac, false);
+    let new = lease_up_weight(rec, since_m(rec, e));
+    if new > 0.0 { stands + new * max(0.0, mkt::lease_up_months_of(e, use_, 0.0, 0.0, vac, true) - stands) } else { stands }
+}
+/// Whether the game has opened. (A town being dealt has no month yet.)
+pub fn played(e: &Econ) -> bool { e.m.is_some_and(|m| m.0 >= 1.0) }
+/// The months empty space of one use of a building waits for a tenant: the town's own clock, however long it has stood dark. The
+/// months dark were added on, on the guess that space no one had taken was space no one wanted, and leases say otherwise: over 4
+/// towns' 15 years a shop dark for two years or more let in 9 months and one dark for under a month in 9, where the guess came to
+/// 50 and 10 (LAND_VALUE_FINDINGS.md). (The time before the game opens is still lived the old way, on `since`, the month it went
+/// empty, and `tenants`, its roll: opening land prices would move.)
+pub fn own_to_let_months(rec: &ParcelRecord, e: &Econ, use_: &str, cond_idx: Option<f64>, tenants: &[crate::state::types::Tenant], since: Option<f64>) -> f64 {
+    let market = market_wait(rec, e, use_, cond_idx);
+    if played(e) { return market; }
+    let (Some(at), Some(m)) = (since, e.m) else { return market };
+    let dark = m.0 - at;
+    if !(dark > 0.0) { return market; }
+    let window = min(12.0, dark);
+    let on = || tenants.iter().filter(|t| t.r#use.map_or(class_str(rec), |u| u.as_str()) == use_);
+    let empty = max(1.0, lots::use_rentable_sf(rec, use_) - on().fold(0.0, |a, t| a + t.sf.0));
+    let taken = on().filter(|t| m.0 - t.startM.0 < window).fold(0.0, |a, t| a + min(empty, t.sf.0));
+    own_wait(market, dark, taken / empty * dark / window)
+}
+/// The years of rent `yrs` of waiting gives up, in today's money at yield `y`.
+pub fn waited_years(yrs: f64, y: f64) -> f64 { if y > 1e-9 { (1.0 - pow(1.0 + y, -yrs)) / y } else { yrs } }
+
+/// The leased share a property counts as let at: NCREIF's NFI-ODCE inclusion test. Core money buys no less (firmplans.rs building_gate).
+pub const CORE_LEASED_MIN: f64 = 0.75;
+/// What the buyers of a wholly empty building take off its let price over the rent and commission it costs to fill, by class:
+/// what they ask for doing it. The street's own answer when asked for the same building both ways (surveys.rs).
+fn empty_ask(e: &Econ, k: &str) -> f64 { e.unletCut.as_ref().and_then(|m| m.get(k)).map_or(0.0, |v| v.0) }
+/// How much less than its let price, over the rent and commission it costs to fill, a building brings with `empty(use)` feet of
+/// each use to let: what buyers ask for filling a wholly empty one, by the share of that work there is to do. The work is the
+/// rent lost while the feet stand empty and the commission to let them, so feet that take longer to let count for more. An
+/// appraiser takes off the cost of the lease-up and a profit on that cost. The whole of the ask came off any building under 75%
+/// let: one tenant leaving a building of four took off as much as the building emptying.
+/// (Before the game opens it is still taken so, off `let_share`: opening prices are on hold.)
+pub fn unlet_cut(rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>, y: f64, let_share: f64, empty: impl Fn(&str) -> f64) -> f64 {
+    let ask = empty_ask(e, class_str(rec));
+    if !played(e) { return if let_share >= CORE_LEASED_MIN { 0.0 } else { ask }; }
+    if ask == 0.0 { return 0.0; }
+    let uses = lots::uses_ref(rec);
+    let (mut left, mut all) = (0.0, 0.0);
+    for &u in &uses {
+        let whole = lots::use_rentable_sf(rec, u) * rent::use_occupancy(rec, e, u, true);
+        if !(whole > 0.0) { continue; }
+        let cost = if uses.len() == 1 { 1.0 } else {
+            let r = rent::appr_rent_psf_yr(rec, e, condition, u, cond_idx);
+            r * waited_years(own_to_let_months(rec, e, u, cond_idx, &[], None) / 12.0, y) + let_commission_psf(e, u, r)
+        };
+        left += cost * clamp(empty(u), 0.0, whole);
+        all += cost * whole;
+    }
+    if all > 0.0 { ask * left / all } else { 0.0 }
 }
 
 /// noi_yr as the building stands and stabilised, for a building, in one pass over its `uses`: a use's rent and its
@@ -297,17 +432,29 @@ fn stabilised_income(rec: &ParcelRecord, e: &Econ, (noi_now, noi_nat): (f64, f64
         let yrs = tab(T::LEASE_TERM_M, use_) / 24.0;
         return noi_nat / cap_y - gap * (1.0 - exp(-rc * yrs)) / rc;
     }
-    noi_nat / cap_y - lease_up_loss_pv(rec, e, use_, gap, cond_idx)
+    noi_nat / cap_y - lease_up_loss_pv(rec, e, use_, gap, cap_y, cond_idx)
 }
 /// leaseUpLossPv
-pub fn lease_up_loss_pv(rec: &ParcelRecord, e: &Econ, use_: &str, gap: f64, cond_idx: Option<f64>) -> f64 {
+pub fn lease_up_loss_pv(rec: &ParcelRecord, e: &Econ, use_: &str, gap: f64, cap_y: f64, cond_idx: Option<f64>) -> f64 {
     if !(gap > 0.0) { return 0.0; }
-    let to_let_m = mkt::lease_up_months_of(e, use_, 0.0, 0.0, rent::score_vac_of(e, use_, rent::overall_score(rec, e, Some(use_), cond_idx)), false);
-    gap * to_let_m / 12.0
+    let roll = e.streetRolls.as_ref().and_then(|m| m.get(&rec.bbl));
+    let years = |u: &str| {
+        let since = roll.and_then(|r| r.vac.as_ref()?.get(u)).map(|v| v.0);
+        waited_years(own_to_let_months(rec, e, u, cond_idx, roll.map_or(&[], |r| &r.t), since) / 12.0, cap_y)
+    };
+    if !played(e) { return gap * years(use_); }
+    // (each use on its own clock, by the feet of it to let)
+    let (mut sf, mut lost) = (0.0, 0.0);
+    for u in lots::uses_ref(rec) {
+        let now = rent::street_let_share(rec, e, u).unwrap_or_else(|| rent::use_occupancy(rec, e, u, false));
+        let empty = lots::use_rentable_sf(rec, u) * max(0.0, rent::use_occupancy(rec, e, u, true) - now);
+        if empty > 0.0 { sf += empty; lost += empty * years(u); }
+    }
+    gap * if sf > 0.0 { lost / sf } else { years(use_) }
 }
 
 /// incomeValueAsIs
-pub fn income_value_as_is(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {
+pub fn income_value_as_is(rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {
     if is_land(rec) || !truthy(rec.bldgArea.0) { return 0.0; }
     let cap = cap_rate_for(rec, e, condition, cond_idx) / 100.0;
     let cap_y = cap + tax_rate(e) * tax_borne_share(rec);
@@ -352,16 +499,33 @@ pub fn income_value_as_is(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: 
     let since = since_m(rec, e);
     // (lease_up_mark_at's own first test, so a building past its lease-up, nearly all of them, reads no occupancy for it)
     let w = lease_up_weight(rec, since);
-    if since < 0.0 || !(w > 0.0) { return income; }
-    match lease_up_mark_at(lp, rec, e, condition, since, occupancy(rec, e), cap, cond_idx) { None => income, Some(a) => income + w * max(0.0, a - income) }
+    let full = if since < 0.0 || !(w > 0.0) { income } else {
+        match lease_up_mark_at(rec, e, condition, since, occupancy(rec, e), cap, cond_idx) { None => income, Some(a) => income + w * max(0.0, a - income) }
+    };
+    // (a building earning what it would let has nothing to fill)
+    if nois.0 < nois.1 {
+        let empty = |u: &str| lots::use_rentable_sf(rec, u) * (rent::use_occupancy(rec, e, u, true) - rent::use_occupancy(rec, e, u, false));
+        full * (1.0 - unlet_cut(rec, e, condition, cond_idx, cap_y, occupancy(rec, e), empty))
+    } else { full }
 }
 
-/// assetValue: the street's value of a parcel
+/// assetValue: the street's value of a parcel. A building whose land was sold from under it is worth the whole less its
+/// ground lease (Econ.landLeases).
 pub fn asset_value(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {
+    let whole = freehold_value(lp, rec, e, condition, cond_idx);
+    match e.landLeases.as_ref().and_then(|m| m.get(&rec.bbl)) {
+        Some(g) => max(0.0, whole - super::appraise::ground_of_lease(e, lp, rec, g, e.m.map_or(0.0, |v| v.0)).pv),
+        None => whole,
+    }
+}
+/// The land and the building together, whoever owns the land: what the city assesses. The owner of a building on
+/// leased land pays the tax on both, as a net ground lease has it.
+pub fn freehold_value(lp: &LandPx, rec: &ParcelRecord, e: &Econ, condition: &str, cond_idx: Option<f64>) -> f64 {
     let land = lp.value(rec);
     if is_land(rec) || !truthy(rec.bldgArea.0) { return land; }
     let since = since_m(rec, e);
-    max(income_value_as_is(lp, rec, e, condition, cond_idx), land_appraisal_floor(lp, rec, e, lease_up_weight(rec, since), 0.0))
+    let standing = income_value_as_is(rec, e, condition, cond_idx);
+    with_site(e, standing, land_floor_over(lp, rec, e, lease_up_weight(rec, since), 0.0, standing))
 }
 
 // ---------------------------------------------------------------- what a signed lease is worth over the market's rent
@@ -387,18 +551,40 @@ pub fn ordinary_roll_rent(rec: &ParcelRecord, e: &Econ, condition: &str, cond_id
 pub fn contract_premium_value(e: &Econ, k: &str, leases: &[(f64, f64)], ord_rent: f64, r: f64) -> f64 {
     contract_premium_at(k, contract_risk_price(e, k), leases, ord_rent, r)
 }
+/// A dollar a year for `t` years at the rate `y`, `up` holding the powers of 1 + y.
+#[inline]
+fn annuity_at(y: f64, up: &crate::fmath::Powers, t: f64) -> f64 { if t > 0.0 { if y > 1e-9 { (1.0 - up.at(-t)) / y } else { t } } else { 0.0 } }
+/// The twelve ages of an ordinary roll of leases of `term` years, at the one rate less at the other, summed. A firm asks it of
+/// every building of a class it prices, at the same two rates: remembered by the three numbers' bits.
+fn ordinary_roll(lo: f64, at_lo: &crate::fmath::Powers, r: f64, at_r: &crate::fmath::Powers, term: f64) -> f64 {
+    const N: usize = 1024;
+    type Place = ([u64; 3], f64);
+    thread_local! { static KEPT: std::cell::RefCell<Vec<Place>> = const { std::cell::RefCell::new(Vec::new()) }; }
+    let fresh = || { let mut avg = 0.0; for i in 0..12 { let t = ((i as f64 + 0.5) / 12.0) * term; avg += annuity_at(lo, at_lo, t) - annuity_at(r, at_r, t); } avg };
+    if lo.is_nan() || r.is_nan() || term.is_nan() { return fresh(); }
+    // inverted, so an empty place is NaNs'
+    let key = [!lo.to_bits(), !r.to_bits(), !term.to_bits()];
+    KEPT.with(|t| {
+        let mut t = t.borrow_mut();
+        if t.is_empty() { t.resize(N, ([0; 3], 0.0)); }
+        let h = (key[0] ^ key[1].rotate_left(21) ^ key[2].rotate_left(43)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let e = &mut t[(h >> 54) as usize];
+        if e.0 != key { *e = (key, fresh()); }
+        e.1
+    })
+}
 /// value.ts contractPremiumAt: what the leases in place are worth over an ordinary roll at `r`, the market's risk priced at `p`.
 pub fn contract_premium_at(k: &str, p: f64, leases: &[(f64, f64)], ord_rent: f64, r: f64) -> f64 {
     if !(p > 0.0) || k == "multifamily" { return 0.0; }
     let lo = max(0.005, r - p);
-    let ann = |y: f64, t: f64| if t > 0.0 { if y > 1e-9 { (1.0 - pow(1.0 + y, -t)) / y } else { t } } else { 0.0 };
+    // (every lease is read at the same two rates)
+    let ann = annuity_at;
+    let (at_lo, at_r) = (crate::fmath::Powers::of(1.0 + lo), crate::fmath::Powers::of(1.0 + r));
     let mut dv = 0.0;
-    for &(w, yrs) in leases { dv += w * (ann(lo, yrs) - ann(r, yrs)); }
+    for &(w, yrs) in leases { dv += w * (ann(lo, &at_lo, yrs) - ann(r, &at_r, yrs)); }
     if ord_rent > 0.0 {
         let term = tab(T::LEASE_TERM_M, k) / 12.0;
-        let mut avg = 0.0;
-        for i in 0..12 { let t = ((i as f64 + 0.5) / 12.0) * term; avg += ann(lo, t) - ann(r, t); }
-        dv -= ord_rent * avg / 12.0;
+        dv -= ord_rent * ordinary_roll(lo, &at_lo, r, &at_r, term) / 12.0;
     }
     dv
 }

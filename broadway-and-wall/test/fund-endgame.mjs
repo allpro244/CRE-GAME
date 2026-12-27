@@ -34,7 +34,7 @@ const M = (n) => `$${(n / 1e6).toFixed(3)}M`;
 const clone = (g) => structuredClone(g);
 
 const freshFund = (over = {}) => ({
-  raisedM: 0, size: 60_000_000, uncalled: 0, cash: 60_000_000,
+  lend: true, raisedM: 0, size: 60_000_000, uncalled: 0, cash: 60_000_000,
   called: 60_000_000, distributed: 0, promotePaid: 0, prefAccrued: 0,
   investEndM: 60, lifeEndM: 120, pref: 0.08, promote: 0.20, gpCommit: 1_800_000,
   ...over,
@@ -69,7 +69,7 @@ function setup(seed, nFund) {
   ok("setup: four fund deeds", fund.length === 4, `${fund.length}`);
   const g = clone(g0);
   let eq = 0;
-  for (const b of fund) { const h = g.holdings[b]; eq += E.ownedHoldingValue(g, parcels, h) - (h.loan?.balance ?? 0); }
+  for (const b of fund) { const h = g.holdings[b]; eq += E.saleTaxQuote(h, E.ownedHoldingValue(g, parcels, h), g).net - (h.loan?.balance ?? 0); }
   // The end of the extension, with the vehicle out of cash and commitments,
   // a GP advance outstanding worth 60% of the deeds' equity, and a sponsor
   // with nothing to buy them in with.

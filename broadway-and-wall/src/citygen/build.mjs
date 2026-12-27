@@ -19,6 +19,7 @@ import {
   makeProjection, polygonArea, centroid, bboxOfRing, sharedBoundaryLength,
 } from "./geom.mjs";
 import { massingStack } from "./massing.mjs";
+import * as TM from "./maths.mjs";
 
 /**
  * @param {{rawParcels:object, rawBuildings:object, rawStations:object,
@@ -209,9 +210,9 @@ export function buildCityData(src) {
   // and the belt only register when they carry ridership of their own.
   const rankedSt = [...stationPts].sort((a, b) => b.w - a.w);
   const topSt = rankedSt[0];
-  const farStops = rankedSt.filter((s) => topSt && Math.hypot(s.xy[0] - topSt.xy[0], s.xy[1] - topSt.xy[1]) > 450);
+  const farStops = rankedSt.filter((s) => topSt && TM.hypot(s.xy[0] - topSt.xy[0], s.xy[1] - topSt.xy[1]) > 450);
   const secondSt = farStops[0] ?? null;
-  const thirdSt = farStops.find((s) => secondSt && Math.hypot(s.xy[0] - secondSt.xy[0], s.xy[1] - secondSt.xy[1]) > 400)
+  const thirdSt = farStops.find((s) => secondSt && TM.hypot(s.xy[0] - secondSt.xy[0], s.xy[1] - secondSt.xy[1]) > 400)
     ?? farStops[1] ?? null;
 
   const jobKind = (p) => {
@@ -246,7 +247,7 @@ export function buildCityData(src) {
   }
 
   // gaussian kernels with a 3σ cutoff via a bucket index — island-scale safe
-  const gauss = (d, r) => Math.exp(-(d * d) / (2 * r * r));
+  const gauss = (d, r) => TM.exp(-(d * d) / (2 * r * r));
   function bucketIndex(pts, cell) {
     const m = new Map();
     for (const p of pts) {
@@ -261,7 +262,7 @@ export function buildCityData(src) {
       for (let dx = -r; dx <= r; dx++)
         for (let dy = -r; dy <= r; dy++)
           for (const p of m.get((gx + dx) + ":" + (gy + dy)) ?? []) {
-            const d = Math.hypot(c[0] - p.xy[0], c[1] - p.xy[1]);
+            const d = TM.hypot(c[0] - p.xy[0], c[1] - p.xy[1]);
             if (d <= radius) acc += fn(p, d);
           }
       return acc;
@@ -334,10 +335,10 @@ export function buildCityData(src) {
     shop: nearJobs(l.c, 480, (j, d) => j.retail * gauss(d, 160)),
     // Frontage, not proximity: the blocks that FACE the green, one street back.
     amen: nearParks(l.c, 280, (pk, d) => gauss(d, pk.r)),
-    shore: (l.p?.shoreamen ?? 1) ? Math.exp(-(num(l.p?.shorem) ?? 9999) / 300) : 0,
-    corridor: Math.exp(-(num(l.p?.corridorm) ?? 9999) / 90),
-    second: (secondSt ? secondSt.w * gauss(Math.hypot(l.c[0] - secondSt.xy[0], l.c[1] - secondSt.xy[1]), 280) : 0)
-      + (thirdSt ? thirdSt.w * gauss(Math.hypot(l.c[0] - thirdSt.xy[0], l.c[1] - thirdSt.xy[1]), 260) : 0),
+    shore: (l.p?.shoreamen ?? 1) ? TM.exp(-(num(l.p?.shorem) ?? 9999) / 300) : 0,
+    corridor: TM.exp(-(num(l.p?.corridorm) ?? 9999) / 90),
+    second: (secondSt ? secondSt.w * gauss(TM.hypot(l.c[0] - secondSt.xy[0], l.c[1] - secondSt.xy[1]), 280) : 0)
+      + (thirdSt ? thirdSt.w * gauss(TM.hypot(l.c[0] - thirdSt.xy[0], l.c[1] - thirdSt.xy[1]), 260) : 0),
   }));
   const p95 = (arr) => { const s = [...arr].sort((a, b) => a - b); return s[Math.floor(s.length * 0.95)] || 1; };
   const t95 = p95(raws.map((r) => r.transit));
@@ -517,7 +518,7 @@ export function buildCityData(src) {
     // that keeps the demand distribution's shape does not fill it.
     const locPremium = (cornerK * shoreK * corridorK) / premMean;
     const rawDemand = Math.min(1, blend * cachet * locPremium);
-    const demandScore = Math.max(4, Math.min(100, Math.round(100 * Math.pow(rawDemand, DEMAND_GAMMA))));
+    const demandScore = Math.max(4, Math.min(100, Math.round(100 * TM.pow(rawDemand, DEMAND_GAMMA))));
     const assessedPsf = assessLand / lotArea;
     const landPsf = Math.max(30, Math.round((assessedPsf / 0.45) * (0.6 + 0.9 * (demandScore / 100))));
 

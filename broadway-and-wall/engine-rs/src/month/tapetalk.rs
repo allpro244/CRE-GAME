@@ -24,9 +24,14 @@ pub(super) fn news(s: &mut GameState, kind: &str, text: String) {
 // ---------------------------------------------------------------- a talk's parties and offers
 
 /// A party's kind (`k`).
-pub fn party_k(v: &Value) -> &str { v.get("k").and_then(|x| x.as_str()).unwrap_or("") }
+pub fn party_k(v: &Value) -> &str {
+    // (its last field, by name: asked of every talk in town many times a month)
+    match v.as_object().and_then(|m| m.iter().next_back()) { Some((k, x)) if k == "k" => x.as_str(), _ => v.get("k").and_then(|x| x.as_str()) }.unwrap_or("")
+}
 /// A party's id, where it has one.
-pub fn party_id(v: &Value) -> Option<&str> { v.get("id").and_then(|x| x.as_str()) }
+pub fn party_id(v: &Value) -> Option<&str> {
+    match v.as_object().and_then(|m| m.iter().next()) { Some((k, x)) if k == "id" => x.as_str(), _ => v.get("id").and_then(|x| x.as_str()) }
+}
 /// negotiation.ts partyKey of a party.
 pub fn party_key_of(v: &Value) -> String { N::party_key(party_k(v), party_id(v)) }
 /// firmDeals.ts firmParty.
@@ -102,10 +107,36 @@ pub fn voluntary_at_reserve(li: &Listing) -> bool {
     if li.sellerId.is_none() || li.reason.map(|r| r.as_str()) != Some("voluntary") { return false; }
     li.ask.0 <= max(res, round(res / 1000.0) * 1000.0)
 }
+/// Whether an owner nobody is forcing sells this building on a plan of its own (negotiation.rs ask_plan): it has a lowest
+/// price, and no lender, court or fund's end sets the date.
+pub fn sells_on_plan(li: &Listing, building: bool) -> bool {
+    use ListingReason::*;
+    building && li.distress != Some(true) && li.receiverFor.is_none() && li.halfBuilt.is_none() && listing_reserve(li) > 0.0
+        && (matches!(li.reason, Some(Voluntary | Review | Rebalance | Retire | Divorce | Trust | Estate | NonCore | Buyout))
+            // (a private owner selling ahead of its balloon, while there is time for a sale: listings.rs list_reviews_at)
+            || li.reason == Some(Maturity) && li.sellerId.is_none())
+}
+/// A new listing's ask on its owner's plan, as far down it as the listing is old. `read`: what the owner believes the
+/// market pays. `from`: the number it opens from, over its read where it paid more (anchored_ask).
+pub fn ask_on_plan(li: &mut Listing, month: f64, read: f64, from: f64) {
+    let f = listing_reserve(li);
+    let (first, last) = (N::ask_plan(f, max(read, from)).0, N::ask_plan(f, read).1);
+    li.read = Some(JsNum(round(read)));
+    li.ask = JsNum(N::ask_at(max(first, last), last, li.listedM.0, max(li.listedM.0, li.expiresM.0 - 1.0), month));
+}
+/// What holding out is worth to a seller on its plan, in `month`; None for a seller without one.
+pub fn holds_out_for(li: &Listing, building: bool, month: f64) -> Option<f64> {
+    sells_on_plan(li, building).then(|| N::holding_out(listing_reserve(li), li.read.map_or(li.ask.0, |v| v.0), li.expiresM.0 - 1.0 - month))
+}
+/// The price the seller comes down to by its last month: the end of its plan, or its own read where it has none.
+pub fn comes_down_to(li: &Listing, building: bool) -> f64 {
+    let read = li.read.map_or(li.ask.0, |v| v.0);
+    if sells_on_plan(li, building) { N::ask_plan(listing_reserve(li), read).1 } else { read }
+}
 /// propmarket.ts equityNeed on a view already struck (answerTape's acceptOf reads the room's view, struck at the
 /// ask, where it has one; the firms' `equity_need` strikes chequeView at the price where it has none).
 pub fn equity_need_on(s: &GameState, debt_a: f64, debt_cap: f64, r: &Rival, price: f64) -> f64 {
-    super::room::equity_on(price, min(debt_a, super::room::deal_ltv_cap(s, r)), debt_cap)
+    super::room::equity_on(price, min(debt_a, super::room::borrows(s, r).on_new(price)), debt_cap)
 }
 
 /// rivals.ts tie: the street's record with a firm, touched this month.
@@ -193,11 +224,22 @@ pub fn strike_deal_opts(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
     let mut snap = TownSnap::new(s, p);
     let mut dv = super::streetmonth::DeskViews::new(p);
     let (cash, line, total) = super::credit::spendable(s, &mut dv, p, &mut snap, true);
-    if total < dep {
+    // THE BUYER PAYS THE DEPOSIT: the fund its share of a deal it is set to buy, where it has the money, and you the rest.
+    let split = super::buy::fund_split_of(s, p, bbl, px);
+    let fund_part = match s.fund.as_ref().and_then(|f| f.val()) {
+        Some(f) if split > 0.0 && max(0.0, f.cash.0) + max(0.0, f.uncalled.0) >= round(dep * split) => round(dep * split),
+        _ => 0.0,
+    };
+    let own = dep - fund_part;
+    if total < own {
         let fm = super::talks::fmt_m;
-        return Err(format!("The deposit on {} is {}. You can spend {} ({} in cash, {} on the line of credit).", fm(px), fm(dep), fm(total), fm(cash), fm(line)));
+        return Err(format!("The deposit on {} is {}. You can spend {} ({} in cash, {} on the line of credit).", fm(px), fm(own), fm(total), fm(cash), fm(line)));
     }
-    super::credit::fund_and_book(s, &mut dv, p, &mut snap, dep, "bought", true, None);
+    if own > 0.0 { super::credit::fund_and_book(s, &mut dv, p, &mut snap, own, "bought", true, None); }
+    if fund_part > 0.0 {
+        super::signing::vehicle_pay(s, fund_part, "escrow");
+        super::fund::log_books_fund(s, "bought", fund_part);
+    }
     let prev = s.talks.as_ref().and_then(|t| t.get(bbl)).cloned();
     let a0 = neg(s, &player_neg_id(bbl)).map_or(f64::NAN, |n| n.A0.0);
     let truthy = |x: f64| x != 0.0 && !x.is_nan();
@@ -214,11 +256,13 @@ pub fn strike_deal_opts(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
         bbl: bbl.to_string(), sellerKind: kind, sellerName: name.to_string(), yourPrice: JsNum(px), theirPrice: JsNum(px),
         round: prev.as_ref().map_or(JsNum(1.0), |t| t.round), maxRounds: prev.as_ref().map_or(JsNum(1.0), |t| t.maxRounds),
         openedM: prev.as_ref().map_or(s.month, |t| t.openedM), r#final: None, stalls: None,
-        note: format!("Agreed at {} with {name}{} Your {} deposit is paid and non-refundable. Arrange any loan and close by {due}, or the seller keeps the deposit.",
+        note: format!("Agreed at {} with {name}{} The {} deposit is paid and non-refundable. Arrange any loan and close by {due}, or the seller keeps the deposit.",
             fm(px), if name.ends_with('.') { "" } else { "." }, fm(dep)),
-        agreed: Some(true), agreedPrice: Some(JsNum(px)), closeByM: Some(JsNum(month + T::CLOSE_WINDOW_M)), deposit: Some(JsNum(dep)), offMarket: if off_market { Some(true) } else { None },
+        agreed: Some(true), agreedPrice: Some(JsNum(px)), closeByM: Some(JsNum(month + T::CLOSE_WINDOW_M)), deposit: Some(JsNum(dep)), fundDeposit: (fund_part > 0.0).then_some(JsNum(fund_part)), offMarket: if off_market { Some(true) } else { None },
+        loans: Some(super::buy::loans_when_agreed(s, p, bbl, px)),
     };
     s.talks.get_or_insert_with(JsMap::new).set(bbl, t);
+    super::buy::pick_split(s, bbl, split);
     news(s, "deal", format!("Under contract at {address}: {} agreed with {name}, {} deposit paid. Balance due by {due}.", fm(px), fm(dep)));
     Ok(())
 }

@@ -24,9 +24,9 @@
 //   node tools/town-mix.mjs --drift           the drift alarm at years 10, 30 and 50, the design's years (slow: a 50-year run per size and seed)
 //   node tools/town-mix.mjs --drift=1,5       ... at the years given
 //   node tools/town-mix.mjs --write=src/data/openingFirms.json   the per-size opening test/town-mix.mjs reads
-//                                             (the engine's copy is OPENING_*_ROWS in engine-rs/src/month/tables.rs)
+//                                             (add --rows to write the engine's copy too: OPENING_*_ROWS in engine-rs/src/month/tables.rs)
 //   CITY_SEEDS=1 SEEDS=1,2,3,4,5 ...          a different town for each seed
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { measureEngine } from "../test/measure-engine.mjs";
 import { loadCity } from "../test/city.mjs";
 import { FIELDS } from "../src/shared/setup.ts";
@@ -239,8 +239,21 @@ for (const size of SIZES) for (const [si, seed] of SEEDS.entries()) {
     }
   }
 }
+/** The engine's copy of the same table, which the setup screen reads: the three OPENING_*_ROWS lines of tables.rs. */
+function writeRows(all) {
+  const file = "engine-rs/src/month/tables.rs", q = JSON.stringify, f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
+  let src = readFileSync(file, "utf8");
+  const label = Object.fromEntries([...src.matchAll(/\("\w+", "\w+", "(\w+)", "([^"]+)", [\d.]+, [\d.]+\)/g)].map((m) => [m[1], m[2]]));
+  const each = (fn) => Object.entries(all).flatMap(([size, t]) => Object.entries(t.fields).flatMap(([field, x]) => fn(`${q(size)}, ${q(field)}`, x)));
+  const put = (name, rows) => { const re = new RegExp(`(pub const ${name}: [^=]+= )&\\[.*\\];`); if (!re.test(src)) throw new Error(`no ${name} in ${file}`); src = src.replace(re, (_, head) => `${head}&[${rows.join(", ")}];`); };
+  put("OPENING_ROWS", each((at, x) => [`(${at}, ${f(x.firms)}, ${f(x.firmPctOfStock)})`]));
+  put("OPENING_EQ_ROWS", each((at, x) => Object.values(x.kinds).flatMap((k) => Array(k.seats).fill(Math.round(k.equityM * 1e6))).sort((a, b) => a - b).map((v) => `(${at}, ${f(v)})`)));
+  put("OPENING_MIX_ROWS", each((at, x) => Object.entries(x.kinds).map(([k, v]) => { if (!label[k]) throw new Error(`no label for ${k}`); return `(${at}, ${q(k)}, ${q(label[k])}, ${f(v.seats)}, ${f(v.pct)})`; })));
+  writeFileSync(file, src); console.log(`wrote the OPENING_*_ROWS in ${file}`);
+}
 if (WRITE) {
   const out = { _: "Written by node tools/town-mix.mjs --write=src/data/openingFirms.json (step 2b PR5): the opening each map size deals; the engine's copy, which the setup page reads, is OPENING_*_ROWS in engine-rs/src/month/tables.rs. Seed " + SEEDS[0] + ". Do not edit by hand.", ...table };
   writeFileSync(WRITE, JSON.stringify(out, null, 1) + "\n"); console.log(`\nwrote ${WRITE}`);
+  if (process.argv.includes("--rows")) writeRows(table);
 }
 if (mismatches) { console.log(`\n${mismatches} MISMATCH(ES) between composition.rs and the arithmetic here`); process.exitCode = 1; }

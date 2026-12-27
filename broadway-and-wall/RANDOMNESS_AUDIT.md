@@ -64,6 +64,17 @@ only its draws) were not read line by line.
   space with its broker's shortlist, as the street's firms do
   (`renewal_for_player`), and service is priced into what the space is worth
   to it at what it costs to give (`service_worth_psf`).
+- **What a tenant weighs** (2026-12-25). An office move costs its removal and the
+  years of the old fit-out it throws away, not its whole bill on the first lease
+  (#2032). A growing tenant of the player's may take all the empty floor beside it;
+  `supportable_occ` had kept up to 30% of an address empty there, in the player's
+  buildings alone (#2035).
+- **Companies under 2,000 feet** (2026-12-25, #2018). The floor every new company
+  was founded at is gone where a small place stands empty: their sizes are the
+  Census's own from there up.
+- **Not fixed, unsourced:** `RENT_Q`, how far a month's rent is taken to drift,
+  which sets how much the rent index moves; `RAISE`, the 6% a landlord adds to its
+  ask at each letting at its price (`tenantmkt.rs`).
 
 ## Fixed: owners and bidders price from one valuation dispersion (queue items 5 and 10, in part)
 

@@ -146,7 +146,7 @@ fn year_label(rec: &ParcelRecord) -> String { if super::market::truthy(rec.yearB
 /// The screen both valves share: a building nobody holds, plans or protects.
 fn clearable(s: &GameState, bbl: &str) -> bool {
     if s.holdings.get(bbl).is_some() || s.developments.get(bbl).is_some() { return false; }
-    if s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return false; }
+    if s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) || super::appraise::land_lease_of(s, bbl).is_some() { return false; }
     if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) || s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return false; }
     if s.cityJobs.iter().flatten().any(|j| j.bbl == bbl) { return false; }
     if owned_by_firm(s, bbl) || s.civicLand.as_ref().is_some_and(|c| c.get(bbl).is_some()) { return false; }
@@ -173,7 +173,7 @@ fn clear_lot(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, rec: &Par
 
 /// dev.ts worthMoreCleared.
 fn worth_more_cleared(s: &GameState, lp: &super::value::LandPx, rec: &ParcelRecord, cond: &str) -> bool {
-    super::value::income_value_as_is(lp, rec, &s.econ, cond, None) < lp.value(rec) - super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0)
+    super::value::income_value_as_is(rec, &s.econ, cond, None) < lp.value(rec) - super::value::wreck_cost(rec.bldgArea.0, s.econ.costIdx.0)
 }
 
 /// The worst empty-ish anonymous building of a class, on its own stream (dev.ts's two valves).
@@ -320,13 +320,17 @@ pub fn dev_scheme(s: &GameState, r: &Rival, rec: &ParcelRecord, mk: &crate::land
     let (mut best, mut floors, mut product) = best_on(s, r, &m, ra, rec, sc.as_ref())?;
     let mut cur = rec.clone();
     let mut kids: Vec<(String, f64, f64)> = Vec::new();
-    if let Some(Map { p, adj: Some(adj) }) = map {
+    // A site is put together from lots somebody on the register can sign for: one its lender has taken back has no owner
+    // there, and is sold on the open market.
+    let signs = |b: &str| s.streetDeedHolder.as_ref().is_none_or(|h| h.get(b).is_some());
+    if let Some(Map { p, adj: Some(adj) }) = map.filter(|_| signs(&rec.bbl)) {
         let mut ns: Vec<String> = adj.get(&rec.bbl).cloned().unwrap_or_default();
         ns.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
         let mut snap = super::lots::TownSnap::new(s, p);
         for n in &ns {
             if *n == rec.bbl || s.holdings.get(n).is_some() || s.merged.as_ref().is_some_and(|x| x.get(n).is_some()) || owned_by_firm(s, n) || s.developments.get(n).is_some() { continue; }
             if s.cityJobs.iter().flatten().any(|j| j.bbl == *n) || s.cityPlans.iter().flatten().any(|pl| pl.bbl == *n || pl.assemble.as_ref().is_some_and(|a| a.iter().any(|x| x == n))) { continue; }
+            if !signs(n) { continue; }
             let Some(kr) = super::lots::resolve_rec(p, s, &mut snap, n) else { continue };
             if kr.class != AssetClass::Land || !(kr.lotArea.0 > 0.0) { continue; }
             let price = super::devfeas::redevelopment_basis(s, &kr, mk);
@@ -423,7 +427,7 @@ pub fn tick_city_growth(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>
     retire_off_map_surplus(s, p, &keys);
     super::deliveries::tick_deliveries(s, p);
     super::founders::public_openings(s, p);
-    super::founders::tick_builders(s, p);
+    super::founders::tick_builders(s, p, adj);
     tick_dev_teams(s, p);
     super::breakplans::break_committed_plans(s, p, adj);
     super::firmreview::firm_dev_reviews(s, p, &keys, adj);

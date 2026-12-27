@@ -63,7 +63,7 @@ fn quick_search_against_every_floor(save: &str) {
             let Some(r0) = mland::rec_of(rec, &s.econ) else { continue };
             for rents in [1.0, 2.0, 3.0] {
                 let r = r0.clone();
-                let cx = Ctx { m: &mk, own: Rents::of(&mk), uw: v::underwriting_rents(&mk, rents) };
+                let cx = Ctx { m: &mk, own: Rents::of(&mk), uw: v::underwriting_rents(&mk, rents), plain: false };
                 let lot = r.lot_area;
                 let worth = |s: &land::Scheme| land::pro_forma(&r, &cx, s).filter(|p| p.exit_yield_pct > 0.0).map(|p| (p.stab_noi / (p.exit_yield_pct / 100.0) / (1.0 + v::DEV_MARGIN) - p.non_land_basis - p.lease_up_forgone) / (1.0 + p.land_carry_rate));
                 // the schemes the search tried, by use

@@ -18,6 +18,23 @@ static func add(what: String, t0: int) -> void:
 	frame[what] = int(frame.get(what, 0)) + Time.get_ticks_usec() - t0
 
 
+# Has a month just landed in this frame? The page's messages then take most of it, and what is spread over frames anyway (the
+# changed blocks, the signs) starts with the next. `who` waits one frame at most, then works whatever comes.
+static var waited := {}
+static func landing(who: String) -> bool:
+	var us := 0
+	for k: String in frame:
+		if k.begins_with("page "): us += frame[k]
+	waited[who] = us > 3000 and not waited.get(who, false)
+	return waited[who]
+
+
+# While a month's blocks are being rebuilt (4 ms a frame of it), the smaller jobs that follow a month take turns, `mine` 0 or 1, not all of
+# them in every frame. Each is done a few frames later.
+static func turn(mine: int, blocks_due: bool) -> bool:
+	return not blocks_due or Engine.get_process_frames() % 2 == mine
+
+
 # once a frame, before anything has its turn (SceneTree.process_frame): the frame that just ended
 static func close() -> void:
 	var sum := 0

@@ -50,7 +50,7 @@ fn site_key(read: &LandRead) -> String {
 struct Item { bbl: String, rec: ParcelRecord, land: bool, last: f64, ev: bool, key: Option<String>, fresh: Option<f64>, read: Option<LandRead> }
 /// What the firm reads of a deed before it asks anyone: a building's numbers, the lot's schemes, what each plan is worth
 /// to it and what a lot is worth to it held.
-struct Worth<'m> { view: Option<super::dealview::DealView>, lot: Option<super::firmplans::Lot<'m>>, pv: Vec<super::firmplans::PlanValue>, wait: f64 }
+struct Worth<'m> { lot: Option<super::firmplans::Lot<'m>>, pv: Vec<super::firmplans::PlanValue>, wait: f64 }
 /// Each deed's worth to the firm, shared out: a read of the state as it stands and of the deed's own record.
 fn worths<'m>(s: &GameState, p: &JsMap<ParcelRecord>, ri: usize, mk: &'m crate::land::market::Market, items: &[Item]) -> Vec<Worth<'m>> {
     let snap = std::cell::RefCell::new(super::lots::TownSnap::new(s, p));
@@ -59,7 +59,7 @@ fn worths<'m>(s: &GameState, p: &JsMap<ParcelRecord>, ri: usize, mk: &'m crate::
     super::lanes::read(s, &super::value::LandPx::new(&s.econ, Some(mk)), &recs, items.len(), 1, |lp, _, k| {
         let Item { bbl, rec, land, read, .. } = &items[k];
         let own = super::firmplans::PlanOpts { owner: true, held_m: Some(super::seller::deed_held_m(s, r, bbl)), end_m: super::team::deed_end_m(s, r, bbl), ..Default::default() };
-        let grade = if *land { None } else { Some(super::mark::asset_grade(r, rec)) };
+        let grade = if *land { None } else { Some(super::mark::asset_grade(s, r, rec)) };
         let view = if *land { None } else {
             // (planning::market_appraisal: no deed of yours is in the queue)
             let p_ref = super::planning::street_appraisal(s, lp, rec, bbl, grade);
@@ -77,7 +77,7 @@ fn worths<'m>(s: &GameState, p: &JsMap<ParcelRecord>, ri: usize, mk: &'m crate::
             }
             _ => 0.0,
         };
-        Worth { view, lot, pv, wait }
+        Worth { lot, pv, wait }
     })
 }
 
@@ -123,7 +123,8 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         let Some(rec) = rec else { continue };
         if !(rec.lotArea.0 > 0.0) { continue; }
         let land = rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0);
-        let landmarked = s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) || s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some());
+        // (nor may the owner of a building alone clear it: the land's owner has the lot)
+        let landmarked = super::appraise::land_lease_of(s, bbl).is_some() || s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) || s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some());
         if !land && (s.cityGroundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) || !(repos || (clears && !landmarked))) { continue; }
         open.push((bbl, rec, land));
     }
@@ -161,7 +162,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
     let mut read = Vec::new().into_iter();
     for (k, it) in queue.iter().enumerate() {
         if read.len() == 0 { read = worths(s, p, ri, &mk, &queue[k..]).into_iter(); }
-        let Worth { view, lot, pv, wait } = read.next().unwrap();
+        let Worth { lot, pv, wait } = read.next().unwrap();
         let (bbl, rec) = (&it.bbl, &it.rec);
         was.push((bbl.clone(), s.rivals[ri].lastReviewM.as_ref().and_then(|x| x.get(bbl)).map(|v| v.0)));
         s.rivals[ri].lastReviewM.get_or_insert_with(JsMap::new).set(bbl, JsNum(it.fresh.unwrap_or(month)));
@@ -210,16 +211,17 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         }
         let Some(best) = pv.first() else { continue };
         if !matches!(best.plan, "redevelop" | "convert" | "reposition") { continue; }
-        let landmarked = s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) || s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some());
+        // (nor may the owner of a building alone clear it: the land's owner has the lot)
+        let landmarked = super::appraise::land_lease_of(s, bbl).is_some() || s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) || s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some());
         if best.plan != "reposition" && (!clears || landmarked) { continue; }
         let k = pv.get(1).map_or(0.0, |x| x.value);
-        let mark = super::mark::mark_value(s, &lp, r, rec, false);
+        // (today's appraisal: the books' own can be a year old, and a site it cannot build on was put up for sale at that)
+        let mark = super::mark::mark_value(s, &lp, r, rec, true);
         let sv = net(s, mark);
         if best.value < max(k, sv) { continue; }
         if best.plan == "reposition" {
-            let Some(v) = &view else { continue };
-            let (q, spend, months) = super::firmplans::reposition_work(s, rec, v.cond_idx, v.catch_up);
-            if !(spend > 0.0) { continue; }
+            let Some(w) = best.inputs.works else { continue };
+            let (q, spend, months) = (w.cond_idx, round(w.cost), w.months);
             reposq.push(Repos { bbl: bbl.clone(), rec: rec.clone(), q, spend, months, rank: (best.value - max(k, sv)) / max(1.0, spend) });
             continue;
         }
@@ -248,13 +250,15 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         if means.short_of(s, || town(s, false), &s.rivals[ri], x.spend) { back(s, &x.bbl, &was); continue; }
         let draw = super::cityjobs::line_draw_for(s, ri, x.spend);
         if s.rivals[ri].cash.0 + draw < x.spend { back(s, &x.bbl, &was); continue; }
-        means = Default::default();
+        means.money_moved();
         super::rivaldebt::draw_line(s, ri, draw);
         let cost = round(x.spend);
         let r = &mut s.rivals[ri];
         r.cash = JsNum(r.cash.0 - cost);
         r.capexYr = Some(JsNum(r.capexYr.map_or(0.0, |v| v.0) + cost));
         super::firmops::tag_rival_deed(month, r, "capex", cost, Some(&x.bbl));
+        // (what a rebuilding costs is part of what the building cost, as a renovation of yours is)
+        if month > 0.0 { super::seller::add_cost(r, &x.bbl, cost, true); }
         r.works.get_or_insert_with(JsMap::new).set(&x.bbl, RivalWorksEntry { q: JsNum(x.q), doneM: JsNum(month + max(1.0, x.months)), cost: JsNum(cost) });
         let id = r.id.clone();
         super::firmops::log_firm(s, &id, FirmMove::Build, format!("Repositioning {}: {} of work, done {}", x.rec.address, super::demand::money(cost), super::econ::month_label(month + max(1.0, x.months))), Some(&x.bbl), Some(cost));
@@ -266,11 +270,14 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
         note_pencil(s, ri, &x.bbl);
         if super::room::dev_room(s, &s.rivals[ri], month, None) <= 0.0 { back(s, &x.bbl, &was); continue; }
         let plan = &x.plan;
+        let (cheque, fee) = (super::claimjob::cheque_of(s, plan), super::claimjob::points_of(s, plan));
         if plan.commitment > 0.0 && !super::rivaldebt::desk_with_room(s, &s.rivals[ri].id, plan.commitment, false) { back(s, &x.bbl, &was); continue; }
         let pitch = super::claimjob::deal_pitch(plan);
-        let deal = super::investors::deal_partners(s, ri, plan.equity, pitch);
+        let deal = super::investors::deal_partners(s, ri, cheque, pitch);
         let share = deal.g;
-        if means.short_of(s, || town(s, broke), &s.rivals[ri], plan.equity * share) {
+        // the mortgage on what stands there is paid off when the construction loan closes (cityjobs.rs `retire_lot_loan`)
+        let payoff = if plan.commitment > 0.0 { let (owed, early) = super::cityjobs::lot_owed(s, ri, &x.bbl); owed + early } else { 0.0 };
+        if cheque * share > super::fundlimits::firm_job_room(s, &s.rivals[ri]) || means.short_of(s, || town(s, broke), &s.rivals[ri], cheque * share + payoff + super::firmbills::hire_yr(s, &s.rivals[ri])) {
             if sells && x.net > x.alt && x.ask > 0.0 && !listed.contains(&x.bbl) {
                 let r = &s.rivals[ri];
                 let lp = super::value::LandPx::new(&s.econ, Some(&mk));
@@ -278,7 +285,7 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
                 let reserve = round((keep + super::seller::gains_tax_on(s, &lp, r, &x.bbl, Some(&x.rec), keep) + super::firmplans::street_sale_cost(keep, s)) / 1000.0) * 1000.0;
                 let ask = round(max(x.ask, reserve) / 1000.0) * 1000.0;
                 let mut n = JsMap::new();
-                n.set("ask", JsNum(ask)); n.set("reserve", JsNum(reserve)); n.set("keep", JsNum(round(keep))); n.set("need", JsNum(round(plan.equity * share))); n.set("top", JsNum(round(x.ask)));
+                n.set("ask", JsNum(ask)); n.set("reserve", JsNum(reserve)); n.set("keep", JsNum(round(keep))); n.set("need", JsNum(round(cheque * share + payoff))); n.set("top", JsNum(round(x.ask)));
                 let t = format!("{} lists {}: it cannot pay for the building it planned there, and a buyer would pay more than the {} the site is worth to it as it stands", r.name, x.rec.address, super::demand::money(keep));
                 list_site(s, ri, &x.bbl, ask, reserve, n, t);
                 listed.push(x.bbl.clone());
@@ -287,16 +294,33 @@ pub(super) fn review_own_sites_on(s: &mut GameState, p: &JsMap<ParcelRecord>, ri
             }
             back(s, &x.bbl, &was); continue;
         }
-        let need = round(plan.equity * 0.40 * share);
+        let need = round((plan.equity * 0.40 + fee) * share + payoff);
         let draw = super::cityjobs::line_draw_for(s, ri, need);
         if s.rivals[ri].cash.0 + draw < need {
             if deal.short {
-                let n0 = round(plan.equity * 0.40 * deal.g0);
+                let n0 = round((plan.equity * 0.40 + fee) * deal.g0 + payoff);
                 if s.rivals[ri].cash.0 + super::cityjobs::line_draw_for(s, ri, n0) >= n0 { pool_held(s); }
             }
             back(s, &x.bbl, &was); continue;
         }
+        // (a building on a site the firm already has waits for the city as one on a site it signs for; a conversion keeps its shell)
+        if super::room::played(s) && !x.reuse && s.rivals[ri].approved.as_ref().is_none_or(|a| a.get(&x.bbl).is_none()) {
+            let lead = super::devmonth::dominant_of(&super::groundbreak::dev_mix(x.use_));
+            let price = JsNum(round(plan.land_basis));
+            let pl = GameStateCityPlansItem {
+                bbl: x.bbl.clone(), r#use: x.use_.into(), floors: JsNum(plan.floors), plate: JsNum(plan.coverage), spec: JsNum(0.5), ltc: JsNum(plan.ltc),
+                decidedM: JsNum(month), breakM: JsNum(month + T::get(T::PLAN_LEAD_M, lead).unwrap()), lead: TenantUse::from_js(lead), sf: Some(JsNum(round(plan.sf))), builderId: None,
+                firmId: Some(s.rivals[ri].id.clone()), assemble: None, redev: if x.redev { Some(true) } else { None },
+                contract: Some(GameStateCityPlansItemContract { price, deposit: price, holder: None, limit: price, lots: None }),
+            };
+            // (the test of a site it signs for, and of the day it breaks ground: worth building on with the city's answer still to come)
+            if !super::breakplans::site_read(s, p, &mk, &pl, ri, None, Some(price.0)).is_some_and(|r| r.builds()) { continue; }
+            s.cityPlans.get_or_insert_with(Vec::new).push(pl);
+            means = Default::default();
+            continue;
+        }
         (means, broke) = (Default::default(), true);
+        if let Some(a) = s.rivals[ri].approved.as_mut() { a.remove(&x.bbl); }
         super::rivaldebt::draw_line(s, ri, draw);
         super::groundbreak::break_ground(s, p, ri, &x.bbl, &x.rec, x.use_, &x.plan, x.redev, x.reuse, Some(deal));
     }

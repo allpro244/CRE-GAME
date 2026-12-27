@@ -271,6 +271,7 @@ pub fn take_deed(s: &mut GameState, dv: &mut super::streetmonth::DeskViews, p: &
         if d != 0.0 && !d.is_nan() { s.cash = JsNum(s.cash.0 + d); }
     }
     if let Some(o) = h.occ { h.occ = Some(JsNum(min(o.0, occ))); }
+    h.groundRentOut = super::deedexit::take_land_lease(s, &n.bbl);
     s.holdings.set(&n.bbl, h);
     if let Some(i) = ri {
         let mut r = s.rivals[i].clone();
@@ -355,10 +356,10 @@ pub fn take_rival_notes(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                 let tr = &mut s.rivals[t];
                 tr.cash = JsNum(tr.cash.0 - price);
                 super::cityjobs::note_deployed(tr, price);
+                super::seller::add_cost(tr, &rn.bbl, price, month.0 > 0.0);
                 tr.bbls.push(rn.bbl.clone());
                 tr.heldSince.get_or_insert_with(JsMap::new).set(&rn.bbl, month);
                 super::transfer::note_deal(tr, &rn.bbl, month.0);
-                tr.basis = Some(JsNum(round(tr.basis.map_or(0.0, |v| v.0) + price)));
             }
             s.rivals[to].cash = JsNum(s.rivals[to].cash.0 + face);   // the note is repaid in full
             let surplus = max(0.0, price - face);
@@ -379,10 +380,10 @@ pub fn take_rival_notes(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         rivaldebt::drop_deed(s, from, &rn.bbl);
         {
             let tr = &mut s.rivals[to];
+            super::seller::add_cost(tr, &rn.bbl, face * 0.7, month.0 > 0.0);
             tr.bbls.push(rn.bbl.clone());
             tr.heldSince.get_or_insert_with(JsMap::new).set(&rn.bbl, month);
             super::transfer::note_deal(tr, &rn.bbl, month.0);
-            tr.basis = Some(JsNum(round(tr.basis.map_or(0.0, |v| v.0) + face * 0.7)));
         }
         s.lastTradeM.get_or_insert_with(JsMap::new).set(&rn.bbl, month);
         let (toname, fname) = (s.rivals[to].name.clone(), s.rivals[from].name.clone());

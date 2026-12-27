@@ -99,19 +99,20 @@ fn a_firm_bids_on_a_small_lot_with_the_cash_it_will_pay() {
     with_held(|s| {
         // a firm with this in hand can pay 78,000 in cash; counting on a land desk's advance it would bid 127,000
         const HAND: f64 = 80_000.0;
-        let lots: Vec<ParcelRecord> = p.0.iter().filter(|(b, _)| !taken(s, b)).filter_map(|(b, _)| lots::resolve_rec_only(&p, s, b))
-            .filter(|r| r.class == AssetClass::Land && r.lotArea.0 > 0.0).take(30).collect();
-        // a firm's money for a lot, past its reserve and the equity of the scheme it would build there
+        // a firm's money for a lot, past its reserve and the equity of the scheme it would build there and of its other sites
         let hand = |s: &GameState, i: usize, rec: &ParcelRecord| Town::new(s, &p).read(s, |lp, recs, lot_for| {
             let r = &s.rivals[i];
             let plan = firmplans::firm_limit(s, lp, recs, r, rec, None, &firmplans::PlanOpts::default(), lot_for(rec).as_ref());
-            r.cash.0 - room::contracted_equity(s, recs, r, Some(&rec.bbl)) + room::room_of(s, r).max(0.0) - room::reserve_of(s, lp, recs, r)
-                - room::build_equity_of(s, r, plan.and_then(|l| l.plan.inputs.build).unwrap_or(0.0))
+            room::equity_room(s, lp, recs, r, Some(&rec.bbl))
+                - room::build_keep(s, lp, recs, r, plan.and_then(|l| l.plan.inputs.build).unwrap_or(0.0), &rec.bbl)
         });
         let bids = |s: &GameState, rec: &ParcelRecord| {
             let li = bidround::RoundListing { bbl: rec.bbl.clone(), ask: 100_000.0, floor: Some(1.0), ..Default::default() };
             Town::new(s, &p).read(s, |lp, recs, lot_for| bidround::land_bid_round(s, lp, recs, rec, &li, lot_for(rec).as_ref(), None).0)
         };
+        // (the first 30 lots that draw a bid)
+        let lots: Vec<ParcelRecord> = p.0.iter().filter(|(b, _)| !taken(s, b)).filter_map(|(b, _)| lots::resolve_rec_only(&p, s, b))
+            .filter(|r| r.class == AssetClass::Land && r.lotArea.0 > 0.0 && !bids(s, r).is_empty()).take(30).collect();
         let (mut read, mut over) = (0, Vec::new());
         for rec in &lots {
             for i in bids(s, rec).iter().map(|b| b.r).take(3) {
@@ -132,9 +133,69 @@ fn a_firm_bids_on_a_small_lot_with_the_cash_it_will_pay() {
     .unwrap();
 }
 
+/// What its investors have promised a firm buys it a lot as it buys it a building: a bid on a lot left it out until
+/// 2026-12-26, where its own last price for the same lot counted it (firmdeals.rs walk_on_cheque).
+#[cfg_attr(test, test)]
+fn a_firm_bids_on_a_lot_with_the_money_it_can_call() {
+    let p = town();
+    with_held(|s| {
+        let lots: Vec<ParcelRecord> = p.0.iter().filter(|(b, _)| !taken(s, b)).filter_map(|(b, _)| lots::resolve_rec_only(&p, s, b))
+            .filter(|r| r.class == AssetClass::Land && r.lotArea.0 > 0.0).take(30).collect();
+        let afford = |s: &GameState, rec: &ParcelRecord, i: usize| {
+            let li = bidround::RoundListing { bbl: rec.bbl.clone(), ask: 100_000.0, floor: Some(1.0), ..Default::default() };
+            Town::new(s, &p).read(s, |lp, recs, lot_for| bidround::land_bid_round(s, lp, recs, rec, &li, lot_for(rec).as_ref(), None).0).into_iter().find(|b| b.r == i).map(|b| b.afford)
+        };
+        let (mut read, mut left_out) = (0, Vec::new());
+        for rec in &lots {
+            for i in 0..s.rivals.len() {
+                let mut called = s.clone();
+                called.rivals[i].uncalled = Some(JsNum(called.rivals[i].uncalled.map_or(0.0, |v| v.0) + 20e6));
+                if engine_rs::month::fundlimits::firm_size(&called.rivals[i]).is_some() || !(room::deal_callable(&called, &called.rivals[i]) > room::deal_callable(s, &s.rivals[i])) { continue; }
+                let (Some(was), Some(now)) = (afford(s, rec, i), afford(&called, rec, i)) else { continue };
+                read += 1;
+                if !(now > was + 10e6) { left_out.push(format!("{} could pay {was:.0} for {} and {now:.0} with $20M more to call", s.rivals[i].name, rec.bbl)); }
+            }
+            if read >= 10 { break; }
+        }
+        assert!(read >= 3, "only {read} firms bid on a lot with money to call");
+        assert!(left_out.is_empty(), "{left_out:#?}");
+        Ok(())
+    })
+    .unwrap();
+}
+
 #[cfg(not(test))]
 fn main() {
     a_firm_closes_without_a_loan_too_small_to_write();
     a_firm_holds_the_whole_price_of_a_bid_it_will_pay_in_cash();
     a_firm_bids_on_a_small_lot_with_the_cash_it_will_pay();
+    a_firm_bids_on_a_lot_with_the_money_it_can_call();
+}
+
+/// A lender that writes nothing names its own reason: the money it has left, not the building's income.
+#[cfg_attr(test, test)]
+fn a_lender_out_of_capital_says_so() {
+    use engine_rs::month::{buy, playerquote as pq, quote as qt};
+    let p = town();
+    with_held(|s| {
+        // your net worth out of the way: it is its own reason
+        s.cash = JsNum(1e9);
+        let deed = |s: &mut GameState, id: &str| {
+            let pr = qt::product_by_id(id).unwrap();
+            p.0.iter().filter(|(b, _)| !taken(s, b)).filter_map(|(b, _)| lots::resolve_rec_only(&p, s, b)).filter(|r| r.class == AssetClass::Office && r.bldgArea.0 > 0.0)
+                .take(200).collect::<Vec<_>>().into_iter().find_map(|r| {
+                    let v = s.streetDeedValue.as_ref()?.get(&r.bbl)?.0;
+                    (v >= 1e6 && buy::buy_quote(s, &p, &r.bbl, v, pr.id, 1.0).principal > 0.0).then_some((r, v))
+                })
+        };
+        let id = ["harbor", "alden"].into_iter().find(|id| qt::product_by_id(id).is_some_and(|x| pq::product_open(s, &x))).expect("an open bank");
+        let (rec, price) = deed(s, id).expect("a building this bank lends on");
+        let lender = qt::product_by_id(id).unwrap().lender;
+        let mut say = |change: &dyn Fn(&mut GameState), price: f64| { let mut x = s.clone(); change(&mut x); let q = buy::buy_quote(&mut x, &p, &rec.bbl, price, id, 1.0); (q.principal, q.bind) };
+        assert_eq!(say(&|x| for l in x.lenders.as_mut().unwrap() { if l.name == lender { l.capital = JsNum(0.0); } }, price), (0.0, "capital"));
+        assert_eq!(say(&|_| {}, 20_000.0), (0.0, "minloan"), "a price too small for the least it lends");
+        assert_eq!(say(&|x| x.cash = JsNum(-1e10), price), (0.0, "guarantor"), "a firm worth nothing signs no guarantee");
+        Ok(())
+    })
+    .unwrap();
 }

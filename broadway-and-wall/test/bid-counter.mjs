@@ -72,26 +72,29 @@ function closeOut(g, bbl) {
 }
 
 // --- 1 & 2: counter a lower bidder past the top, then "take best" ----------
+// the first of these seeds whose bidder comes up past the field and can still pay when you sign
 let tested = 0;
-for (const seed of [4242, 1717, 9001, 31337]) {
+for (const seed of [4242, 1717, 9001, 31337, 777, 2024, 12007, 550991, 7919, 11]) {
   const set = withBidList(seed);
   if (!set) continue;
   const { g, bbl } = set;
   const bids = g.holdings[bbl].sale.bids;
+  // A lower bidder's limit is almost always under the top bid, so a counter
+  // past the field is rare by construction (none on these seeds, 2026-12-25).
+  // This test is about what the list does when one does come up. The game reads
+  // a bidder's limit afresh when it answers (sales.rs walk_away_today), so the
+  // room cannot be written on the bid: the head of the list opened lower instead,
+  // a third of the way from the second's bid to what the second would really pay.
+  const second = bids[1], room = second && !second.dropped ? (second.max ?? 0) - second.price : 0;
+  if (!(room > 5000)) continue;
+  bids[0].price = Math.round(second.price + room / 3);
   const top = bids[0].price;
-  for (let i = 1; i < bids.length && !tested; i++) {
+  for (let i = 1; i < 2 && !tested; i++) {
     const b = bids[i];
-    if (b.dropped) continue;
-    const px = Math.round(Math.max(top * 1.01, b.price * 1.02));
-    // A lower bidder's limit is almost always under the top bid, so a counter
-    // past the field is rare by construction. This test is about what the
-    // list does when one does come up, so give this bidder the room: an
-    // opening at the counter, and a year on its line — at its horizon a firm
-    // takes any number up to its limit (negotiation.ts buyerAnswer), and its
-    // limit is never under the number it opened at (actions.ts firmAnswer).
+    const px = Math.round(b.price + room * 2 / 3);
     const realMax = b.max;
-    if (b.max !== undefined) b.max = Math.max(b.max, px);
-    b.open = px; b.atM = g.month - E.CHASE_M;
+    // a year on its line: at its horizon a firm takes any number up to its limit (negotiation.ts buyerAnswer)
+    b.open = b.price; b.atM = g.month - E.CHASE_M;
     const c = E.counterBid(g, parcels, bbl, i, px);
     if (c.err) continue;
     const after = c.s.holdings[bbl].sale.bids;
@@ -122,13 +125,20 @@ for (const seed of [4242, 1717, 9001, 31337]) {
       continue;
     }
     check(offer.price === me.price, `contract at the countered price ${usd(me.price)} (got ${usd(offer.price)}, original bid ${usd(b.price)})`);
-    const { exit } = closeOut(a.s, bbl);
+    const { g: end, exit } = closeOut(a.s, bbl);
+    // A buyer can run out of money between signing and closing: the sale is held at its price, then lapses, and the
+    // building stays yours. The next seed is asked for one that closes.
+    if (!exit && end.holdings[bbl]) {
+      const held = end.news.some((n) => n.text.startsWith("Sale held") && n.text.includes(b.name));
+      check(held, `a signed sale that did not close says its buyer could no longer pay (${b.name})`);
+      continue;
+    }
     check(!!exit && exit.price === me.price, `the sale closes at the countered price (exit ${exit ? usd(exit.price) : "none"})`);
     tested++;
   }
   if (tested) break;
 }
-check(tested > 0, "found a bidder who came up past the field and a signing to test");
+check(tested > 0, "found a bidder who came up past the field and a sale of theirs that closed");
 
 // --- 3 & 4: stale index with a name, and a walk-away -----------------------
 {

@@ -65,11 +65,11 @@ g0.holdings[bbl] = {
 const spec0 = parcels[bbl].buildSpec;
 const g1 = E.advanceMonth(g0, parcels, extra, {});
 const h1 = g1.holdings[bbl];
-// the lifted spec is SAVED STATE (g.specOf, read through resolveRec), not a
-// write to the static parcel table, which a reload rebuilds without it
+// what it was done to is SAVED STATE (g.gradesOf and g.renewedOf, read through
+// resolveRec), not a write to the static parcel table, which a reload rebuilds
 const live = E.resolveRec(parcels, g1, bbl);
 const ceiling = E.condCeiling(
-  { yearBuilt: live.yearBuilt, buildSpec: live.buildSpec },
+  live,
   g1.month,
 );
 ok("condIdx is the ceiling, not the old 0.40",
@@ -78,13 +78,17 @@ ok("condIdx is the ceiling, not the old 0.40",
 ok("grade is a reading of that index",
   h1 && h1.condition === E.condGrade(h1.condIdx),
   `${h1?.condition} vs ${E.condGrade(h1?.condIdx ?? 0)}`);
-ok("bones stepped toward 0.75, not to it",
+ok("the parts are put in at 0.75, the bones keep their grade",
+  live.grades.bones === spec0 && live.grades.mech === 0.75);
+ok("so the building stands between the two",
   live.buildSpec > spec0 && live.buildSpec < 0.75 && parcels[bbl].buildSpec === spec0,
   `${spec0} -> ${live.buildSpec} (parcel table untouched: ${parcels[bbl].buildSpec})`);
 ok("yearBuilt is still 1928", parcels[bbl].yearBuilt === 1928);
 ok("renovating flag is gone", h1 && h1.renovatingUntilM === undefined);
-ok("a 1928 gut is not trophy-new — ceiling stays under 0.90",
-  ceiling < 0.90, `ceiling=${ceiling.toFixed(3)}`);
+ok("it passes for a building of 1973: 37% of it is of 1928, the rest is new",
+  Math.abs(live.effYear - (0.37 * 1928 + 0.63 * 2000)) < 0.1, `effYear=${live.effYear}`);
+ok("and stays short of a new one",
+  ceiling < E.condCeiling({ ...live, yearBuilt: 2000 }, g1.month), `ceiling=${ceiling.toFixed(3)}`);
 
 const g2 = E.advanceMonth(g1, parcels, extra, {});
 const h2 = g2.holdings[bbl];

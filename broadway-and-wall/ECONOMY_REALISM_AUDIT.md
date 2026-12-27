@@ -35,7 +35,7 @@ How it was measured:
 
 | # | What happens | Cause | Fix | Trial result |
 |---|---|---|---|---|
-| 14 | 8.9% of firms' loans are behind every January, against 1% in summer | A year's tax is taken in one bill, before owners are asked for money (`firmend.rs`, `stress.rs:196`) | Quarterly tax, as the law has it. Ask the owners first | January: 8.9 to 1.1% |
+| 14 | 8.9% of firms' loans are behind every January, against 1% in summer | A year's tax is taken in one bill, before owners are asked for money (`firmend.rs`, `stress.rs:196`) | Quarterly tax, as the law has it. Ask the owners first | January: 8.9 to 1.1%. Built in #1993 |
 | 15 | REITs pay nothing in 272 of 573 years. REITs, pensions and core funds pay company tax | `payout.rs:86`; `firmend.rs`, `firmbills.rs:206` | Pay while building, tax only what is kept | 30 of 582 years. Payouts go from 9 to 42% of income |
 | 16 | An estate sold two offices worth about $30M each for $0.7M and $1.7M | Interest on the whole tax bill is charged against every building (`holderfloor.rs:259`) | Charge each building only its own share, up to the due date | Running |
 | 17 | The office rent index climbs in months when nobody new signs | It falls back to renewals, which sit 8.5% higher (`econ.rs:303`) | Let the index stand | Does not calm the office cycle |

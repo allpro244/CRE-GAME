@@ -140,7 +140,7 @@ Run with the change on, against main, before the owner sees a PR:
 - Sale months and the share of listings that close (the market must still
   clear), cap rates and land values via `pnpm baseline:check` (~17 min).
 - `pnpm conserve` (money identity), `pnpm mechanism` (no new coins or
-  unsourced constants), `tools/firm-variety.mjs` (firms still distinct).
+  unsourced constants), `tools/firm-figures.mjs` (firms still distinct).
 
 If the gate fails, the finding is written here and the cap stays off; no
 tuned `L`.

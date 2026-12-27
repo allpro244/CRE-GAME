@@ -8,10 +8,11 @@
  * One action at a time: a second while one waits is refused (runAction answers null), so the store never replaces
  * `game` with the answer to a stale state. The store has the second click wait its turn (store.ts holdWhileTicking).
  */
-import { isSetter, nativeAnswer, type NativeLane } from "@/iface/runtime";
+import { isSetter, nativeAnswer, nativeAnswers, type NativeLane, type Said1 } from "@/iface/runtime";
 import { nativeHeld, nativeLaneTown } from "@/state/nativeMonth";
 import { engineLog, nativeEngine } from "@/godot/engineClient";
 import type { ParcelTable } from "@/data/types";
+import type { GameState } from "@/shared/engineTypes";
 
 export function nativeActionsOn(): boolean {
   try {
@@ -51,10 +52,32 @@ export function runAction<R>(fn: (...a: any[]) => R, args: unknown[], parcels: P
   if (busy) { onUnanswered("it is on another decision"); return Promise.resolve(null); }
   return native(fn, args, parcels, adjacency);
 }
-async function native<R>(fn: (...a: any[]) => R, args: unknown[], parcels: ParcelTable, adjacency: Record<string, string[]> | null): Promise<R | null> {
+/** One action done to many buildings, one after another: the game they leave, and what each said. */
+export type Each = { s: GameState; said: Said1[] };
+/** The same action for many buildings (`rest`: each one's arguments after the game), answered at once. Null as `runAction`. */
+export function runEach(fn: (...a: any[]) => unknown, game: GameState, rest: unknown[][], parcels: ParcelTable, adjacency: Record<string, string[]> | null): Each | Promise<Each | null> {
+  if (!nativeActionsOn() || !nativeEngine.ready()) {
+    let s = game;
+    const said = rest.map((a): Said1 => { const r = fn(s, ...a) as GameState | (Said1 & { s: GameState }); s = isSetter(fn) ? r as GameState : (r as { s: GameState }).s; return isSetter(fn) ? {} : r as Said1; });
+    return { s, said };
+  }
+  if (busy) { onUnanswered("it is on another decision"); return Promise.resolve(null); }
+  return alone(async () => {
+    const r = await nativeAnswers(fn, rest.map((a) => [game, ...a]), parcels, adjacency, (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read), LANE);
+    if ("v" in r) return r.v;
+    engineLog({ t: "native-action-fell", why: r.why });
+    onUnanswered(r.why);
+    return null;
+  });
+}
+/** `ask` with the lane to itself. */
+async function alone<R>(ask: () => Promise<R>): Promise<R> {
   busy = true;
   answer = new Promise((r) => { answered = r; });
-  try {
+  try { return await ask(); } finally { busy = false; answered(); }
+}
+function native<R>(fn: (...a: any[]) => R, args: unknown[], parcels: ParcelTable, adjacency: Record<string, string[]> | null): Promise<R | null> {
+  return alone(async () => {
     const r = await nativeAnswer(fn, args, parcels, adjacency, (c, a, b, n, read) => nativeEngine.call(c, a, b, n, read), LANE);
     if ("v" in r) return r.v as R;
     engineLog({ t: "native-action-fell", why: r.why });
@@ -63,5 +86,5 @@ async function native<R>(fn: (...a: any[]) => R, args: unknown[], parcels: Parce
     if (isSetter(fn)) { onUnanswered(r.why); return null; }
     const err = "That did not go through. Press it again.";
     return { s: args[0], err, msg: err } as R;
-  } finally { busy = false; answered(); }
+  });
 }

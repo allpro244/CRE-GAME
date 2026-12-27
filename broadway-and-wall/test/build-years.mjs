@@ -21,7 +21,7 @@ const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); i
 console.log("\nBUILD YEARS — nothing on the opening map is newer than the opening\n");
 
 // the generator's opening year is the engine's
-const types = readFileSync(join(HERE, "..", "src", "engine", "types.ts"), "utf8");
+const types = readFileSync(join(HERE, "..", "src", "shared", "types.ts"), "utf8");
 const start = Number(types.match(/export const START_YEAR = (\d+);/)?.[1]);
 check(start === OPENING_YEAR, `citygen's OPENING_YEAR (${OPENING_YEAR}) is the engine's START_YEAR (${start})`);
 

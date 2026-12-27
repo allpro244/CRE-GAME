@@ -22,12 +22,16 @@ fn seller_needs(s: &GameState, p: &JsMap<ParcelRecord>, li: &Listing, rec: &Parc
     let (t0, t_end, a0) = (n.t0.0, n.T.0, n.A0.0);
     let f = crate::month::tapetalk::listing_reserve(li);
     let l = N::seller_walk_away(f, if o > 0.0 { Some(o) } else { None });
-    let rho = super::buy::read_of(s, p, li, rec);
+    let rho = crate::month::tapetalk::comes_down_to(&Listing { read: Some(crate::state::JsNum(super::buy::read_of(s, p, li, rec))), ..li.clone() }, rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0);
     let g = N::seller_target(l, rho);
     if m >= t_end { return N::tick_up(l); }
     let cap = min(said.unwrap_or(f64::INFINITY), N::tick_up(max(li.ask.0, l)));
     // never under its floor: a stale counter under it is withdrawn (negotiation.ts sellerAnswer)
-    max(N::tick_up(f), min(cap, N::ask_at(max(a0, l), g, t0, t_end, m + 1.0)))
+    let needs = max(N::tick_up(f), min(cap, N::ask_at(max(a0, l), g, t0, t_end, m + 1.0)));
+    // (an owner on a plan takes less where that is worth more to it than holding out, your record of closing counted: bid_ev)
+    let Some(w) = crate::month::tapetalk::holds_out_for(li, rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0, m) else { return needs };
+    let p = max(0.0, min(1.0, crate::month::seller::p_fail(s, "player")));
+    min(needs, N::tick_up(max(l, (max(w, o) - p * f) / (1.0 - p + p * crate::month::tables::PSA_DEPOSIT_PCT))))
 }
 
 /// actions.ts buyListing(s, parcels, bbl, product, lev = 1, bid?): your number on a listing.

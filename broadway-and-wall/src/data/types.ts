@@ -56,8 +56,12 @@ export interface ParcelRecord {
   siteAt?: { m: number; seed: number; ground?: number };
   /** The lot's price a foot as the past year left it, and the lot size it was struck on (GameState.landKept). */
   landKept?: [number, number];
+  /** What a builder would pay a foot for the site under the building, kept the same way (GameState.siteKept). */
+  siteKept?: [number, number];
   floors: number;
   yearBuilt: number;
+  /** the year it passes for since its last full renovation, an appraiser's effective year built (engine-rs month/renovation.rs) */
+  effYear?: number;
   unitsRes: number;
   /**
    * The island's share of its region's residents (city plan 18, citygen
@@ -73,8 +77,8 @@ export interface ParcelRecord {
   /**
    * HOW WELL THIS BUILDING WAS BUILT, 0..1, with 0.5 as ordinary market
    * standard. Set when the player or the street breaks ground. A gut
-   * renovation steps it toward (not to) modern — that is the re-clad and
-   * re-plant. yearBuilt is the thing a renovation cannot reach: floor-to-floor,
+   * renovation puts the replaced parts in at a modern grade and leaves the bones
+   * at theirs. yearBuilt is the thing a renovation cannot reach: floor-to-floor,
    * the core, the slab. Read by `condCeiling`. QUALITY_BALANCE_PLAN.md §1.
    */
   buildSpec?: number;

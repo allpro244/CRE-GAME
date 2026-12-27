@@ -48,7 +48,8 @@ g0.holdings[bbl].tenants = [];
 g0.lois = [];
 g0.asks = [];
 g0.cash = Math.max(g0.cash, 50_000_000);
-const suite = Math.min(Math.round(rec.bldgArea * 0.5), Math.max(1500, Math.round(rec.bldgArea * 0.2)));
+// (no space under 2,000 sf, the smallest suite a building is cut to, is let: tables.rs COMMERCIAL_SUITE_MIN)
+const suite = Math.min(Math.round(rec.bldgArea * 0.5), Math.max(2000, Math.round(rec.bldgArea * 0.2)));
 console.log(`  ..    ${rec.address}: ${use}, ${Math.round(rec.bldgArea).toLocaleString()} sf\n`);
 
 const letter = (g, id, over) => {

@@ -1,5 +1,5 @@
-import { DEV_MARGIN, BUYOUT_PREMIUM, BUILD_TIERS, BUILDING_WEIGHTS, GRADE_KEYS, GRADE_SHARE, PART_IDS, PART_WEIGHT, PART_LABEL, ASK_STEP, ASK_MIN_PCT, RECOVERY_RATE, LEASE_BASIS, ASSESS_RATIO, REVAL_YEARS, COMMERCIAL_EFFECTIVE, GROUND_FMV_RESET_M, RENO_MONTHS, MILL_RATE, TAX_RATE, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX } from "@/shared/value";
-export { DEV_MARGIN, BUYOUT_PREMIUM, BUILD_TIERS, BUILDING_WEIGHTS, GRADE_KEYS, GRADE_SHARE, PART_IDS, PART_WEIGHT, PART_LABEL, ASK_STEP, ASK_MIN_PCT, RECOVERY_RATE, LEASE_BASIS, ASSESS_RATIO, REVAL_YEARS, COMMERCIAL_EFFECTIVE, GROUND_FMV_RESET_M, RENO_MONTHS, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX };
+import { DEV_MARGIN, BUYOUT_PREMIUM, BUILD_TIERS, BUILDING_WEIGHTS, GRADE_KEYS, GRADE_SHARE, PART_IDS, PART_WEIGHT, PART_LABEL, ASK_STEP, ASK_MIN_PCT, RECOVERY_RATE, LEASE_BASIS, ASSESS_RATIO, REVAL_YEARS, COMMERCIAL_EFFECTIVE, GROUND_FMV_RESET_M, MILL_RATE, TAX_RATE, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX } from "@/shared/value";
+export { DEV_MARGIN, BUYOUT_PREMIUM, BUILD_TIERS, BUILDING_WEIGHTS, GRADE_KEYS, GRADE_SHARE, PART_IDS, PART_WEIGHT, PART_LABEL, ASK_STEP, ASK_MIN_PCT, RECOVERY_RATE, LEASE_BASIS, ASSESS_RATIO, REVAL_YEARS, COMMERCIAL_EFFECTIVE, GROUND_FMV_RESET_M, RETAIL_FLOORS_MAX, INDUSTRIAL_FLOORS_MAX };
 import type { ParcelRecord, ParcelTable, BuildGrades } from "@/data/types";
 import type { BuildingParts, Condition, Econ, GameState, Holding, Sector, Tenant } from "./types";
 import { START_YEAR } from "./types";
@@ -2763,6 +2763,13 @@ export declare function leasedFeeValue(gl: import("./types").GroundLease, bare: 
  * panel should call this when GameState is available.
  */
 export declare function ownedHoldingValue(s: GameState, parcels: Record<string, ParcelRecord>, h: Holding): number;
+/** January's appraisal of each of your buildings as it would be struck today (`to`), beside what it is carried at, for those it would change. */
+export declare function nextAppraisals(s: GameState, parcels: Record<string, ParcelRecord>): {
+    bbl: string;
+    from: number;
+    to: number;
+    why: import("./types").ApprMove | null;
+}[];
 /**
  * THE FEE OWNER IS NOT THE LANDLORD.
  *
@@ -2884,7 +2891,7 @@ export declare function registerRolloverReader(fn: (s: GameState, rec: ParcelRec
  *   leaseRoll     the leases' gap to a stabilised roll, until they end
  *   vacancy       the empty space's shortfall, on the market's clock
  *     (the three sum to stab − noi / cap: the term-and-reversion adjustment)
- *   firstLeaseUp · vacancyFloor · freeRent · landFloor · taxAbatement ·
+ *   firstLeaseUp · unlet · freeRent · landFloor · taxAbatement ·
  *   groundRent · leaving · rollover — the later terms of the mark, in order
  *   appraiser     appraise()'s fixed per-parcel read around the mark
  *
@@ -2895,7 +2902,7 @@ export declare function registerRolloverReader(fn: (s: GameState, rec: ParcelRec
  * the anchor, this building's cap and the appraiser's read, which always
  * show. [M: a display threshold, not a quantity.]
  */
-export type BridgeKey = "anchor" | "stabilised" | "buildingCap" | "flatsRoll" | "leaseRoll" | "vacancy" | "firstLeaseUp" | "vacancyFloor" | "freeRent" | "landFloor" | "taxAbatement" | "catchUp" | "noResidual" | "runOff" | "groundRent" | "leaving" | "rollover" | "sales" | "appraiser" | "other";
+export type BridgeKey = "anchor" | "stabilised" | "buildingCap" | "flatsRoll" | "leaseRoll" | "vacancy" | "firstLeaseUp" | "unlet" | "freeRent" | "landFloor" | "taxAbatement" | "works" | "catchUp" | "noResidual" | "runOff" | "groundRent" | "leaving" | "rollover" | "sales" | "appraiser" | "other";
 export interface ValueBridge {
     steps: {
         key: BridgeKey;
@@ -2924,6 +2931,8 @@ export interface ValueBridge {
         /** the flats' roll against their market (a share), and the months the roll takes to turn; null without flats */
         flatsVsMkt: number | null;
         flatsMonths: number | null;
+        /** the deferred maintenance today, whether or not the mark takes it off */
+        repairs: number;
     };
 }
 /** The bridge for a deed you own, to its mark (ownedHoldingValue). Null for dirt, a leased fee, a job in the ground or a plat. */
@@ -2972,6 +2981,8 @@ export interface HoldingValueParts {
      * gap (gapC: rent, occupancy above or below stabilised, face over
      * effective), and the empty space's share (vacN, carried as a positive
      * shortfall) — each with the years a buyer pays it for (Df, Dc, Dm).
+     * vacCost is the rent the empty space gives up while it lets, and its
+     * commission; signed is what the leases add over an ordinary roll.
      */
     gapF: number;
     gapC: number;
@@ -2979,9 +2990,11 @@ export interface HoldingValueParts {
     Df: number;
     Dc: number;
     Dm: number;
+    vacCost: number;
+    signed: number;
     /** stabilised plus term and reversion */
     blended: number;
-    /** after the first lease-up's as-is mark, and after the vacancy lease-up floor */
+    /** after the first lease-up's as-is mark, and after what buyers ask for filling its empty space (econ.unletCut) */
     firstUp: number;
     marked: number;
     /** free rent still owed, the land floor, the abatement's PV, the ground rent's PV (a leasehold) */
@@ -2989,8 +3002,13 @@ export interface HoldingValueParts {
     floor: number;
     tAbPv: number;
     groundPv: number;
+    /** the overdue repairs the mark takes off, when the building is valued with all of them done */
     catchUp: number;
+    /** the rest of the bill for the parts the mark has replaced because that pays, already off `marked` */
+    works: number;
     runOff: number;
+    /** the deferred maintenance today, whether or not the mark takes it off */
+    repairs: number;
 }
 /** What an abatement still saves the owner a year, and its present value at the building's all-in yield. */
 export declare function taxAbatementTerms(rec: ParcelRecord, econ: Econ, h: Holding, month: number): {
@@ -2998,9 +3016,18 @@ export declare function taxAbatementTerms(rec: ParcelRecord, econ: Econ, h: Hold
     pv: number;
 } | null;
 export declare function monthlyNOI(rec: ParcelRecord, econ: Econ, h: Holding, currentQ: number): number;
-export declare const RENO_COST_PSF: Record<BuiltClass, number>;
 export declare function renovationCost(rec: ParcelRecord, econ: Econ): number;
-export declare function renovationFunding(rec: ParcelRecord, s: GameState): {work: number; buyout: number; refunds: number; total: number} | null;
+export declare function renovationFunding(rec: ParcelRecord, s: GameState): {
+    work: number; buyout: number; refunds: number; total: number;
+    /** the months it stands empty */
+    months: number;
+    /** the market's rent a year at an ordinary occupancy, today and once done */
+    rentNow: number; rent: number;
+    /** its appraisal left as it stands, with no works counted */
+    now: number;
+    /** what is left when the bill is paid, against leaving it as it stands (engine-rs month/renovation.rs) */
+    left: number;
+} | null;
 /**
  * WHAT A BUILDING IS WORTH THE DAY YOU TAKE IT OFF A RECEIVER — the
  * appraiser's as-is value of a worn building holding `occ` of its feet.

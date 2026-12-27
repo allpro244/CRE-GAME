@@ -19,6 +19,8 @@ export const POSTINGS=[
      ${post([r,"cash","raise",LP,"r.cash.0"])} ${post([r,"uncalled","commit",LP,"r.uncalled.map_or(0.0,|v|v.0)"])} }`],
  ["firmentry","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + (equity - uncalled));",[[R("i"),"cash","raise",LP,"equity-uncalled"]]],
  ["firmentry","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + take);",[[R("i"),"cash","raise",LP,"take"]]],
+ // a competitor's deal pays its investors out of its rent and its refinancing
+ ["dealcash","r.cash = JsNum(r.cash.0 - to_them);",[[r,"cash","jvShare","x:partners","-to_them","&bbl"]]],
  ["workout","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + got);",[[R("i"),"cash","call",LP,"got"]]],
  ["workout","s.rivals[i].uncalled = Some(JsNum(round(unc - from_uncalled)));",[[R("i"),"uncalled","call",LP,"round(unc-from_uncalled)-unc"]]],
  ["founders","bm.capital = JsNum(bm.capital.0 - free);",[["&format!(\"builder:{}\",bm.id)","capital","founding","x:founders","-free"]]],
@@ -52,17 +54,27 @@ export const POSTINGS=[
  ["corporate","s.rivals[into].cash = JsNum(s.rivals[into].cash.0 + fc);",[[R("into"),"cash","absorbed",R("from"),"fc"],[R("from"),"cash","absorbed",R("into"),"-fc"]]],
  ["corporate","if let Some(u) = s.rivals[from].uncalled { s.rivals[into].uncalled",[],"before",
   `{ let u=s.rivals[from].uncalled.map_or(0.0,|v|v.0); ${post([R("into"),"uncalled","absorbed",R("from"),"u"])} ${post([R("from"),"uncalled","absorbed",R("into"),"-u"])} }`],
- ["takeovers","s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 + (q.cash - q.ask - fees));",[
-   [R("ri"),"cash","takeover",R("ti"),"q.cash"],[R("ri"),"cash","takeoverPrice",LP,"-q.ask"],[R("ri"),"cash","closing",FEES,"-fees"]]],
+ ["takeovers","s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 + (q.cash - price - fees));",[
+   [R("ri"),"cash","takeover",R("ti"),"q.cash"],[R("ri"),"cash","takeoverPrice",LP,"-price"],[R("ri"),"cash","closing",FEES,"-fees"]]],
  ["takeovers","t.debt = JsNum(0.0); t.cash = JsNum(0.0);",[
    [at("t"),"cash","takeover",'&format!("rival:{rid}")',"-t.cash.0"],[at("t"),"uncalled","release",LP,"-t.uncalled.map_or(0.0,|v|v.0)"]]],
 
  // ---- building: the site, the works and the loan drawn for them
  ["orphans","r.cash = JsNum(r.cash.0 - wreck);",[[r,"cash","demolition","x:contractors","-wreck","&j.bbl"]]],
+ // the lot's own loan repaid when its building's closes: from the new loan's first draw, the rest and the early charge in cash
+ ["cityjobs","s.cityLoans.as_mut().unwrap().remove(bbl);",[],"before",
+  `{ let a=${R("ri").slice(1)}; let old=format!("bank:{}",s.cityLoans.as_ref().unwrap().get(bbl).unwrap().lender);
+     ${post(["&a","debt","constructionDraw",'&format!("bank:{lender}")',"first_draw","bbl"])}
+     ${post(["&a","debt","refinanced","&old","-first_draw","bbl"])}
+     ${post(["&a","cash","repay","&old","-own","bbl"])}
+     ${post(["&a","cash","loanFee","&old","-early","bbl"])} }`],
  ["groundbreak","r.cash = JsNum(r.cash.0 - day_one);",[[r,"cash","construction","x:jobs","-day_one","bbl"]]],
  ["cityjobs","j.debt = Some(JsNum(o(j.debt, 0.0) + from_debt));\n            super::rivaldebt::sync_debt(s, ri);",[],"before",`{ let a=format!("rival:{}",j.firmId.as_deref().unwrap_or("")); ${post(["&a","debt","constructionDraw",'&format!("bank:{}",j.lender.as_deref().unwrap_or("?"))',"from_debt","&bbl"])} }`],
  ["cityjobs","j.debt = Some(JsNum(o(j.debt, 0.0) + cap));",[],"before",`{ let a=format!("rival:{}",j.firmId.as_deref().unwrap_or("")); ${post(["&a","debt","interestCapitalised",'&format!("bank:{}",j.lender.as_deref().unwrap_or("?"))',"cap","&bbl"])} }`],
  ["cityjobs","j.debt = Some(JsNum(o(j.debt, 0.0) + capitalised));",[],"before",`{ let a=format!("rival:{}",j.firmId.as_deref().unwrap_or("")); ${post(["&a","debt","interestCapitalised",'&format!("bank:{}",j.lender.as_deref().unwrap_or("?"))',"capitalised","&bbl"])} }`],
+ // the letting budget the construction loan pays over on opening day, and the lender's fee the day it closes
+ ["cityjobs","r.cash = JsNum(r.cash.0 + advance);",[[r,"cash","lettingBudget","x:builtLoan","advance"],[r,"debt","lettingBudget","x:builtLoan","advance"]]],
+ ["cityjobs","r.cash = JsNum(r.cash.0 - points);",[[r,"cash","loanFee",FEES,"-points","bbl"]]],
  // the building opens: its construction loan becomes the mortgage, which is written at whole dollars
  ["deliveries","s.cityJobs.as_mut().unwrap()[i].debt = Some(JsNum(0.0));",[['&format!("rival:{firm_id}")',"debt","takeoutRounding","x:round","cdebt-s.cityJobs.as_ref().unwrap()[i].debt.map_or(0.0,|v|v.0)","bbl"]]],
  ["deliveries","b.capital = JsNum(round(b.capital.0 + result));",[['&format!("builder:{}",b.id)',"capital","schemeResult","x:build","round(b.capital.0+result)-b.capital.0"]]],
@@ -88,12 +100,16 @@ export const POSTINGS=[
      if s.rivals[i].cash.0>=fee { ${post(["&a","cash","loanFee","&b","-fee","&bbl"])} } else { ${post(["&a","debt","feeCapitalised","&b","fee","&bbl"])} } }`],
  ["maturities","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + (take - cost));",[[R("i"),"cash","draw",bank("row.lender"),"take","&bbl"],[R("i"),"cash","loanFee",bank("row.lender"),"-cost","&bbl"]]],
  ["maturities","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - gap);",[[R("i"),"cash","repay",bank("x.lender"),"-gap","&bbl"]],"all"],
+ ["maturities","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - due);",[[R("i"),"cash","repay",bank("x.lender"),"-due","&bbl"]],"all"],
  ["maturities","rivaldebt::add_to_line(s, i, gap);",[[R("i"),"debt","movedToLine",bank("x.lender"),"-gap","&bbl"]]],
  ["maturities","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - paid);",[[R("i"),"cash","repay",bank("desk"),"-down","&bbl"],[R("i"),"cash","loanFee",bank("desk"),"down-paid","&bbl"]]],
  ["maturities","let until = month + T::EXTENSION_M;",[[R("i"),"debt","feeCapitalised",bank("desk"),"bal-x.balance.0+down","&bbl"]]],
  ["auction","s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 - cure);",[[R("ri"),"cash","cure","x:lender","-cure","&f.bbl"]]],
  ["auction","if let Some(i) = ri { s.rivals[i].cash = JsNum(s.rivals[i].cash.0 + excess); }",[],"before",`if let Some(i)=ri { ${post([R("i"),"cash","foreclosureSurplus","player","excess","&n.bbl"])} }`],
  ["auction","x.balance = JsNum(round(x.balance.0 + io_coupon / 12.0 * x.arrearsMs.map_or(0.0, |v| v.0)));",[['&format!("rival:{}",x.obligorId)',"debt","interestCapitalised",bank("x.lender"),"round(x.balance.0+io_coupon/12.0*x.arrearsMs.map_or(0.0,|v|v.0))-x.balance.0","&x.bbl"]]],
+
+ ["rivaltests","s.rivals[i].cash = JsNum(s.rivals[i].cash.0 - paid);",[],"before",
+  `{ let b=s.cityLoans.as_ref().and_then(|l|l.get(bbl)).map_or("x:lender".to_string(),|x|format!("bank:{}",x.lender)); ${post([R("i"),"cash","repay","&b","-paid","bbl"])} }`],
 
  // ---- paper bought and sold
  ["paper","s.rivals[b].cash = JsNum(s.rivals[b].cash.0 - equity);",[[R("b"),"cash","notePurchase",bank("o.lender"),"-equity","&o.bbl"]]],
@@ -102,8 +118,8 @@ export const POSTINGS=[
  ["notesmonth","s.rivals[bi].cash = JsNum(s.rivals[bi].cash.0 - px);",[[R("bi"),"cash","notePurchase",bank("o.lender"),"-px","&o.bbl"]]],
  ["notesmonth","s.rivals[bi].cash = JsNum(s.rivals[bi].cash.0 - equity);",[[R("bi"),"cash","notePurchase",bank("o.lender"),"-equity","&o.bbl"]]],
  ["sellyourloan","s.rivals[bi].cash = crate::state::JsNum(s.rivals[bi].cash.0 - equity);",[[R("bi"),"cash","notePurchase",bank("bank"),"-equity","&w.bbl"]]],
- ["fund","{ let r = &mut s.rivals[fi]; r.cash = JsNum(r.cash.0 + round(nz(l.monthlyPmt.0))); }",[],"inline",
-  `{ let r = &mut s.rivals[fi]; ${post([r,"cash","heldLoanPayment","player","round(nz(l.monthlyPmt.0))","&x.bbl"])} r.cash = JsNum(r.cash.0 + round(nz(l.monthlyPmt.0))); }`],
+ ["fund","{ let r = &mut s.rivals[fi]; r.cash = JsNum(r.cash.0 + got); }",[],"inline",
+  `{ let r = &mut s.rivals[fi]; ${post([r,"cash","heldLoanPayment","player","got","&x.bbl"])} r.cash = JsNum(r.cash.0 + got); }`],
  ["fund","r.cash = JsNum(r.cash.0 + x.payoff.map_or(x.bal.0, |p| if p.0.is_nan() { x.bal.0 } else { p.0 }));",[[r,"cash","heldLoanRepaid","player","x.payoff.map_or(x.bal.0,|p| if p.0.is_nan() {x.bal.0} else {p.0})","&x.bbl"]]],
  ["playernotes","s.rivals[k].cash = JsNum(s.rivals[k].cash.0 - own);\n            rivaldebt::add_to_line(s, k, amt - own);",[[R("k"),"cash","noteRepaid","player","-own","&n.bbl"]]],
  ["playernotes","s.rivals[k].cash = JsNum(s.rivals[k].cash.0 - own);\n                rivaldebt::add_to_line(s, k, reinstate - own);",[[R("k"),"cash","noteArrears","player","-own","&n.bbl"]]],
@@ -124,7 +140,8 @@ export const POSTINGS=[
  // ---- buildings taken back, sold as packages, and what is left over
  ["portfolios","r.cash = JsNum(r.cash.0 + amt);",[[r,"cash","foreclosureSurplus","x:receiver","amt","bbl"]]],
  ["portfolios","cash.set(id, JsNum(was + amt));",[[holder("id"),"cash","foreclosureSurplus","x:receiver","amt","bbl"]]],
- ["portfolios","s.rivals[pv].cash = JsNum(s.rivals[pv].cash.0 + (share - relief - cost - penalty));",[
+ ["portfolios","s.rivals[pv].cash = JsNum(s.rivals[pv].cash.0 + (share - relief - cost - penalty - theirs));",[
+   [R("pv"),"cash","jvShare","x:partners","-theirs","b"],
    [R("pv"),"cash","sale",R("w"),"share","b"],[R("pv"),"cash","notePayoff","x:credit","-relief","b"],[R("pv"),"cash","closing",FEES,"-cost","b"],[R("pv"),"cash","prepay","x:credit","-penalty","b"],[R("w"),"cash","purchase",R("pv"),"-share","b"]]],
  ["../actions/portfolio","s.rivals[wi].cash = JsNum(s.rivals[wi].cash.0 - (fin_equity + closing));",[
    [R("wi"),"cash","purchase","player","-price"],[R("wi"),"cash","draw","x:acquisitionLoan","fin_debt"],[R("wi"),"cash","closing",FEES,"-closing"]]],
@@ -147,7 +164,7 @@ export const POSTINGS=[
      ${post(["&qa_buyer","cash","purchase","&qa_payee","-round(*px)","k"])} crate::journal::end_close(); }`],
  // a package: each firm in it is paid its deed's share; a receiver, a desk or you are paid the rest
  ["portfolios","let share_of = |b: &str| shares.iter().find(|x| x.0 == b).map_or(0.0, |x| x.1);",[],"after","let mut qa_firms=0.0;"],
- ["portfolios","let relief = super::rivaldebt::settle_sale(s, pv, b, share, cost + early);",[],"before","qa_firms+=share;"],
+ ["portfolios","let relief = super::rivaldebt::settle_sale(s, pv, b, share, cost + early + theirs);",[],"before","qa_firms+=share;"],
  ["portfolios","s.rivals[w].cash = JsNum(s.rivals[w].cash.0 - win_eq);",[],"before",
   `{ let to=if pf.player==Some(true) {"player"} else {"x:receiver"}; ${post([R("w"),"cash","purchase","&to","-(ask-qa_firms)"])} ${post([R("w"),"cash","draw","x:acquisitionLoan","win_debt"])}
      ${post([R("w"),"cash","closing",FEES,"-(win_eq-(ask-win_debt))"])} }`],

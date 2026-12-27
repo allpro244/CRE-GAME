@@ -212,6 +212,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // ---- the screens' summary reads (month/summary.rs)
         // (s, parcels)
         "portfolioMonthlyCF" => ans(n(lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); crate::month::summary::portfolio_monthly_cf(s, p, &mut snap) }))),
+        // (s, parcels)
+        "portfolioFreeRent" => {
+            let (mo, left, until) = lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); crate::month::summary::portfolio_free_rent(s, p, &mut snap) });
+            ans(serde_json::json!({ "mo": n(mo), "left": n(left), "until": n(until) }))
+        }
         "goalProgress" | "goalVerdict" => ans(lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
             if name == "goalVerdict" { crate::month::summary::goal_verdict(s, Some(p), Some(&mut snap)).map_or(Value::Null, |v| Value::String(v.into())) }
@@ -222,6 +227,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let list: Vec<crate::month::summary::Milestone> = serde_json::from_value(arg(args, 1).clone()).unwrap_or_default();
             ans(crate::month::summary::year_review(s, num(args, 0), &list, num(args, 2)).map_or(Value::Null, |r| json(&r)))
         }
+        // (s, parcels, from, to): why net worth moved between the close of one month and of another
+        "nwMove" => ans(lots::with_parcels(|p| crate::month::nwwhy::read(s, p, num(args, 0), num(args, 1)))),
         // (a, b): the earlier state is the argument, the later one the state
         "periodRecap" => {
             let a = arg(args, 0);
@@ -305,7 +312,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
                 crate::month::reputation::returns_to_date(c, p, &mut snap, &mut dv)
             });
             Value::Array(rows.iter().map(|r| serde_json::json!({ "bbl": r.bbl, "equityIn": n(r.equity_in), "cashBack": n(r.cash_back), "equityNow": n(r.equity_now),
-                "multiple": n(r.multiple), "irr": r.irr.map_or(Value::Null, n), "years": n(r.years) })).collect())
+                "multiple": n(r.multiple), "irr": r.irr.map_or(Value::Null, n), "years": n(r.years), "monthNet": n(r.month_net) })).collect())
         })),
         // (s, parcels, bbl, price, product, lev = 1): on a copy of the state (the desks' views)
         "buyQuote" => {
@@ -316,11 +323,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
                     "principal": n(q.principal), "ratePct": n(q.rate_pct), "equity": n(q.equity), "deposits": n(q.deposits), "capPremium": n(q.cap_premium),
                     "pointsFee": n(q.points_fee), "bind": q.bind, "ltvCap": n(q.ltv_cap), "uwDscr": n(q.uw_dscr), "appraised": n(q.appraised), "uwBasis": n(q.uw_basis),
                     "overpay": n(q.overpay), "allInPct": n(q.all_in_pct), "uwNoi": n(q.uw_noi), "modelBound": q.model_bound, "reqDscr": n(q.req_dscr),
-                    "stabValue": n(q.stab_value), "stabNoi": n(q.stab_noi),
+                    "stabValue": n(q.stab_value), "stabNoi": n(q.stab_noi), "haircut": n(q.hair),
                 });
                 let m = o.as_object_mut().unwrap();
                 if let Some(x) = q.sheet_pct { m.insert("sheetPct".into(), n(x)); }
-                for (k, v) in [("sheetWhy", q.sheet_why), ("advanceWhy", q.advance_why), ("guarantorWhy", q.guarantor_why)] { if let Some(v) = v { m.insert(k.into(), Value::String(v)); } }
+                for (k, v) in [("sheetWhy", q.sheet_why), ("advanceWhy", q.advance_why), ("guarantorWhy", q.guarantor_why), ("leasesWhy", q.hair_why)] { if let Some(v) = v { m.insert(k.into(), Value::String(v)); } }
                 o
             }))
         }
@@ -389,6 +396,10 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // dominantOf is answered by actions/dev.rs
         "capReadLine" => ans(screens::cap_read_line(&s.econ, &b).map_or(Value::Null, Value::String)),
         // sim.ts (s, parcels): on a copy of the state (the mark it may take)
+        // (price)
+        "gaAddedYr" => ans(n(crate::month::firmbills::ga_added_yr(num(args, 0)))),
+        "jobStaffYr" => ans(n(crate::month::monthclose::job_staff_yr(s))),
+        "gaSavedYr" => ans(n(lots::with_parcels(|p| crate::month::monthclose::ga_saved_yr(s, p, &b)))),
         "firmOverheadMonthly" => ans(n(lots::with_parcels(|p| super::on_copy(s, |c| crate::month::monthclose::firm_overhead_monthly(c, p))))),
         // types.ts (v?)
         "planSpec" => ans(screens::plan_spec(opt(args, 0))),
@@ -464,10 +475,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // (rec, econ, condition, condIdx?)
         "incomeValueAsIs" => {
             let (c, i) = (grade(args, 1).unwrap_or(""), opt(args, 2));
-            or_null(with_rec(s, &b, |rec, _| {
-                let mk = crate::month::land::market_of(&s.econ);
-                n(value::income_value_as_is(&value::LandPx::new(&s.econ, mk.as_ref()), rec, &s.econ, c, i))
-            }))
+            or_null(with_rec(s, &b, |rec, _| n(value::income_value_as_is(rec, &s.econ, c, i))))
         }
         // (rec, econ, site = false)
         "lotStatementYr" => {

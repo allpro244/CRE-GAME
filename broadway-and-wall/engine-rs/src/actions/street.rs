@@ -100,24 +100,26 @@ fn route_attention(s: &GameState, key: &str) -> Value {
         "portfolio-bid" => to("portfolio", None),
         "watch" => to("property", second),
         "broker" | "reo" | "early-look" => to("market", second),
-        "fund-idle" | "fund-review" => to("investors", None),
+        "fund-close" | "fund-idle" | "fund-review" | "fund-short" | "fund-end" | "fund-advance" => to("investors", None),
         "delivered" => to("leasing", second),
         "bank-seized" => to("debt", None),
         "ti-book-fund" => json!({ "page": "leasing", "view": "letters" }),
         // answered under Deals, Your sales
-        "offer" | "sale-bids" | "contract-close" => to("deals", second),
+        "offer" | "sale-bids" | "sale-off" | "contract-close" => to("deals", second),
         "nonrenew" | "lease-roll" | "tenant-dark" => to("leasing", second),
-        "capital-plan" => to("property", second),
+        "capital-plan" | "parts-due" => to("property", second),
         "balloon" | "sweep" | "arrears" | "renewed" | "mezz-arrears" | "mezz-balloon" => to("debt", second),
         "facility-balloon" | "facility-sweep" | "facility-arrears" | "facility-called" | "facility-accel" | "facility-renewed" => to("debt", None),
-        "capital-call" | "workout" => to("property", second),
+        "capital-call" | "workout" | "job-lender" | "job-loan" | "job-setback" => to("property", second),
         "contract" | "talks" => to("deals", second),
-        "exchange" => to("portfolio", None),
+        "exchange" | "exchange-open" => to("portfolio", None),
         "note" | "npl" | "private-ask" | "private-borrow" => to("notes", None),
         "street-book" => to("market", None),
         "take-private" => json!({ "page": "players", "view": "street" }),
-        "line-over" | "cash-runway" => to("debt", None),
+        "line-over" | "cash-runway" | "job-short" => to("debt", None),
         "cash" => to("portfolio", None),
+        "cash-line" => to("debt", None),
+        "taken" => to("books", None),
         "ti-book" => json!({ "page": "leasing", "view": "letters" }),
         "sheet-review" => to("leasing", None),
         "over" => to("saves", None),
@@ -139,6 +141,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             json!({ "defaults": defaults, "firms": firms, "banks": banks }) }
         "freeCeilM" => json!(crate::month::tenantmkt::free_ceil_m(arg_num(a, 0), arg_str(a, 1))),
         "brokerScore" => json!(crate::month::listings::broker_score(s, arg_str(a, 0))),
+        "brokerLooks" => crate::month::listings::broker_looks(s, arg_str(a, 0)),
         "houseBrokerName" => json!(crate::month::listings::house_broker_name(s, arg_num(a, 0))),
         // contractorName(e, gc): undefined, the out-of-town builder, a firm still trading, or none
         "contractorName" => match a.first().and_then(Value::as_f64) {
@@ -154,15 +157,9 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             let bbl = arg_str(a, 0);
             let sf = lots::resolve_rec(p, s, &mut snap, bbl).map_or(0.0, |r| r.bldgArea.0);
             if !(sf > 0.0) { return false; }
-            let mut others: Vec<f64> = Vec::new();
-            for (id, _) in &p.0 {
-                if id == bbl { continue; }
-                let ar = lots::resolve_rec(p, s, &mut snap, id).map_or(0.0, |r| r.bldgArea.0);
-                if ar > 0.0 { others.push(ar); }
-            }
-            if others.is_empty() { return true; }
-            crate::month::firmops::js_sort_by(&mut others, |x, y| y - x);
-            others.len() < 5 || sf >= others[4]
+            // one of the five largest: fewer than five others are larger. Most new buildings are told apart by the first few
+            // lots (every month's click asked the whole town, 4,400 lots, for each building finished in it)
+            p.0.iter().filter(|(id, _)| id != bbl).filter(|(id, _)| lots::resolve_rec(p, s, &mut snap, id).is_some_and(|r| r.bldgArea.0 > sf)).nth(4).is_none()
         })),
         // holdVsSell(s, parcels, rec, h, price): the deed by its bbl
         "holdVsSell" => hold_vs_sell(s, arg_str(a, 0), arg_num(a, 1)),
@@ -177,7 +174,10 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             let sale = crate::month::holdertax::last_sale(s, bbl);
             let y = crate::month::holdertax::year_of_month(s.month.0);
             let or0 = |x: f64| if x == 0.0 || x.is_nan() { 0.0 } else { x };
-            let in_service = match sale { Some((_, m)) => crate::month::holdertax::year_of_month(m), None => crate::jsnum::min(y, crate::jsnum::max(or0(h.since.0), or0(rec.yearBuilt.0))) };
+            let bought = |m: f64| crate::month::holdertax::year_of_month(m);
+            // (a lot nobody has sold is as old in its owner's hands as the owner itself says: stance.rs private. The page said
+            // "Held 25 yr" beside "We only just bought it")
+            let in_service = match sale { Some((_, m)) => bought(m), None if rec.class == crate::state::types::AssetClass::Land => bought(crate::month::holderlife::holder_basis_month(s, &h, bbl)), None => crate::jsnum::min(y, crate::jsnum::max(or0(h.since.0), or0(rec.yearBuilt.0))) };
             let mut card = serde_json::Map::new();
             card.insert("name".into(), json!(h.name)); card.insert("kind".into(), json!(h.kind.as_str()));
             card.insert("status".into(), json!(crate::month::holderlife::tax_status_of(&h))); card.insert("since".into(), json!(h.since.0));
@@ -192,9 +192,9 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             }
             Value::Object(card)
         }),
-        // leaseOutlook(s, parcels, bbl, use)
+        // leaseOutlook(s, parcels, bbl, use, price?): the price a deed not yours is read at
         "leaseOutlook" => { let (b, u) = (arg_str(a, 0).to_string(), arg_str(a, 1).to_string());
-            lots::with_parcels(|p| crate::month::streetmonth::lease_outlook(s, p, &b, &u)).unwrap_or(Value::Null) }
+            lots::with_parcels(|p| crate::month::streetmonth::lease_outlook(s, p, &b, &u, a.get(2).and_then(Value::as_f64))).unwrap_or(Value::Null) }
         // bestPlan(s, parcels, r, rec): the firm by its id, the lot by its bbl
         "bestPlan" => best_plan(s, arg_str(a, 0), arg_str(a, 1)),
         // bidRound(s, parcels, rec, { bbl, ask, reserve: 0, cond, condIdx }) as the property file asks it: each bid's
@@ -214,6 +214,7 @@ fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             })
         }
         // propmarket.ts streetBestBid(s, parcels, rec, { bbl, ask, cond?, condIdx? }): the round's top bid, 0 where none
+        "bestBidRange" => { let (lo, hi) = crate::month::bidround::best_bid_range(arg_num(a, 0)); json!({ "lo": lo, "hi": hi }) }
         "streetBestBid" => {
             let bbl = arg_str(a, 0).to_string();
             let o = a.get(1).cloned().unwrap_or(Value::Null);

@@ -170,9 +170,9 @@ fn spec_suites(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: Buil
     let Some((q_sf, cost, ready_m)) = spec_suite_quote(s, &rec, h, u, sf) else { return Answer::err("Not enough vacant space for pre-built suites, or this property type cannot take them.") };
     credit::loc_memo_clear();
     let mut dv = DeskViews::new(p);
-    let (cash, line, total) = credit::spendable(s, &mut dv, p, &mut snap, true);
+    let total = credit::fundable_on(s, &mut dv, p, &mut snap, true, bbl);
     if total < cost {
-        return Answer::err(format!("Pre-built suites cost {}, available {} ({} cash, {} line of credit).", money(cost), money(total), money(cash), money(line)));
+        return Answer::err(format!("Pre-built suites cost {}, available {} ({}).", money(cost), money(total), credit::pot_words(s, &mut dv, p, &mut snap, bbl)));
     }
     // cloneState: a new state object to the line's memo
     cloned(s);
@@ -217,7 +217,7 @@ fn blend_extend(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, idx: f64)
     let Some((i, current, new_rent, add_m, new_end, cost)) = quote else { return Answer::err("Early extension needs 9 months to 6 years left on the lease.") };
     credit::loc_memo_clear();
     let mut dv = DeskViews::new(p);
-    if credit::fundable_now(s, &mut dv, p, &mut snap, true) < cost { return Answer::err(format!("LC {}, available {}.", money(cost), money(credit::fundable_now(s, &mut dv, p, &mut snap, true)))); }
+    if credit::fundable_on(s, &mut dv, p, &mut snap, true, bbl) < cost { return Answer::err(format!("LC {}, available {}.", money(cost), money(credit::fundable_on(s, &mut dv, p, &mut snap, true, bbl)))); }
     cloned(s);
     credit::loc_memo_clear();
     let mut dv = DeskViews::new(p);
@@ -256,13 +256,17 @@ fn buy_out(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> Outcome {
     if total <= 0.0 { return Answer::err("No tenants to buy out. Building is vacant."); }
     credit::loc_memo_clear();
     let mut dv = DeskViews::new(p);
-    let (_, _, avail) = credit::spendable(s, &mut dv, p, &mut snap, true);
-    if avail < total { return Answer::err(format!("Lease buyouts cost {}, available {}.", money(total), money(avail))); }
+    let avail = credit::fundable_on(s, &mut dv, p, &mut snap, true, bbl);
+    if avail < total + deposits {
+        return Answer::err(format!("Lease buyouts cost {}{}, available {}.", money(total), if deposits > 0.0 { format!(" and {} of deposits go back", money(deposits)) } else { String::new() }, money(avail)));
+    }
+    let was = s.cash.0;
     cloned(s);
     credit::loc_memo_clear();
     let mut dv = DeskViews::new(p);
     credit::fund_and_book(s, &mut dv, p, &mut snap, total, "leasing", true, Some(bbl));
     signing::move_deposit(s, bbl, -deposits);
+    if let Err(e) = credit::settle_short(s, p, was) { return Answer::err(e); }
     let h = s.holdings.get_mut(bbl).unwrap();
     let n = h.tenants.len();
     let sf = q_sf + res_sf;

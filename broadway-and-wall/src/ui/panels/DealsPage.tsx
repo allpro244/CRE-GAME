@@ -1,3 +1,4 @@
+import { OwnerMark } from "@/ui/kit/Owner";
 import { FirmLink } from "@/ui/FirmLink";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GameState, LOI } from "@/shared/engineTypes";
@@ -6,23 +7,27 @@ import Slider, { counterPriceBounds } from "@/ui/Slider";
 import { lettersTo, useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
-import { contractNoiYr, resolveRec, asIfOwned, recoveryOf, capRateFor, ownedHoldingValue, useRentableSf } from "@/iface/gen/value";
+import { contractNoiYr, resolveRec, asIfOwned, capRateFor, ownedHoldingValue, useRentableSf } from "@/iface/gen/value";
+import { recoveryOf } from "@/shared/value";
 import { approachLastM } from "@/iface/gen/acquire";
 import { leasableUses, minLettableSf, useVacantSf, bumpOf, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare } from "@/iface/gen/leasing";
-import { counterFrom, exchangeTaxAtRisk, sellerCashAtClose } from "@/iface/gen/actions";
+import { counterFrom, exchangeTaxAtRisk } from "@/iface/gen/actions";
 import { fundableNow, spendable } from "@/iface/gen/credit";
-import { cashToClose } from "@/ui/afford";
-import { usd, sf, pctSigned } from "@/ui/format";
+import { cashToClose, closeShort, closeShortLine, yourDeposit } from "@/ui/afford";
+import { depositAt, depositShortLine } from "@/ui/panels/purchaseTerms";
+import { usd, usdExact, sf, pctSigned } from "@/ui/format";
 import { PortfolioSaleDesk } from "@/ui/panels/PortfolioPage";
 import { liveBrokerCalls } from "@/ui/panels/broker";
 import { Row, apMid, devUseLabel } from "@/ui/panels/shared";
-import { LoiCounterDraft, LoiHero, letterRead, loiMarketPsf, openingNe, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
-import { SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
+import { LoiCounterDraft, LoiHero, letterRead, loiMarketPsf, openingNe, cannotSign, signingFunds, strandedSf } from "@/ui/panels/LoiNegotiate";
+import { SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { priceVerdict } from "@/ui/panels/ValueBridge";
 import { Gloss } from "@/ui/Glossary";
 import { jobRead, shareOf } from "@/ui/panels/file/job";
+import { buyerFailed, closing, closingWords, type Closing } from "@/ui/saleClose";
 import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, saleOfferRead, vsAsk } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
+import { buyerWaits } from "@/ui/desks";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
 
@@ -154,7 +159,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
     : game.lois.filter((l) => l.tourId === loi.tourId && l.id !== loi.id).length;
   return (
     <div className="loi" data-deal={`loi:${loi.id}`}>
-      <button className="loi-addr" onClick={() => go(loi.bbl)}>{rec?.address ?? loi.bbl}</button>
+      <button className="loi-addr" onClick={() => go(loi.bbl)}><OwnerMark game={game} bbl={loi.bbl} />{rec?.address ?? loi.bbl}</button>
       {pre && (
         <div className="loi-line loi-prelease">
           <b>Pre-lease</b>, delivers {monthLabel(loi.deliverM ?? game.month)}. TI and commission due at opening.
@@ -170,17 +175,22 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
         {final && <span className="chip">Final offer</span>}
       </div>
       {loi.kind === "renewal" && prevRent !== undefined && prevRent > 0 && (() => {
-        const offer = loi.openRentPsf ?? loi.rentPsf;
+        // against their last word once they have given it, not the letter they opened with
+        const offer = final ? loi.counterRentPsf ?? loi.rentPsf : loi.openRentPsf ?? loi.rentPsf;
         const d = Math.round((offer / prevRent - 1) * 100);
         return (
           <div className="loi-line dim">
-            Current rent ${prevRent.toFixed(2)}/sf, offer ${offer.toFixed(2)} ({d > 0 ? "+" : d < 0 ? "−" : ""}{Math.abs(d)}%)
+            Current rent ${prevRent.toFixed(2)}/sf, {final ? "final offer" : "offer"} ${offer.toFixed(2)} ({d > 0 ? "+" : d < 0 ? "−" : ""}{Math.abs(d)}%)
           </div>
         );
       })()}
       {loi.kind === "expansion" && (
         <div className="loi-line dim">Coterminous with current lease</div>
       )}
+      {(() => {
+        const s = parcels ? strandedSf(game, parcels, loi).left : 0;
+        return s > 0 ? <div className="loi-line warn">Leaves {sf(s)} unleasable</div> : null;
+      })()}
       {/* THE CARD IS FIGURES (UI_IMPROVEMENTS_PLAN §3): what it pays against
           the market, what it is worth, what it costs, what it leaves. Every
           number is the engine's: netEffectivePsf, loiMarketPsf, loiOutcome,
@@ -211,7 +221,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
               </div>
             )}
             <div className={"loi-fig" + mark("occAfter")}>
-              <span className="loi-fig-k">After signing</span><b className="mono">{Math.round(F.occAfter * 100)}% leased</b><em>WALT {F.waltAfter.toFixed(1)} yr</em>
+              <span className="loi-fig-k">Leased after</span><b className="mono">{Math.round(F.occAfter * 100)}%</b><em>WALT {F.waltAfter.toFixed(1)} yr</em>
             </div>
             <div className="loi-fig">
               <span className="loi-fig-k">Answer by</span>
@@ -291,11 +301,12 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
     .filter(({ b }) => !b.dropped);
   // signed, and nothing left to approve: a sale waiting for its closing month
   const signed = !!offer?.contract && !offer.held;
+  const off = !!offer && buyerFailed(game, offer);
   const suggested = offer ? counterFrom(h?.sale?.ask ?? ask, offer.price) : 0;
   const value = h && parcels ? apMid(bbl, ask) : ask;
   const closeNet = (px: number) => {
-    if (!h || !parcels) return 0;
-    return sellerCashAtClose(game, parcels, h, px);
+    if (!h || !parcels) return { you: 0, fund: 0, share: 0, name: "" };
+    return closing(game, parcels, h, px);
   };
   const counterBounds = offer
     ? (() => {
@@ -313,9 +324,11 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
           <SaleAcceptConfirm
             address={parcels?.[bbl]?.address ?? bbl}
             price={px}
-            net={closeNet(px)}
+            close={closeNet(px)}
             exchangeNote={parcels ? exchangeLine(game, parcels, h, px) : null}
             contract={acceptConfirm.bidIndex !== undefined}
+            pricedM={acceptConfirm.bidIndex !== undefined ? pricedBefore(game, liveBids.find((x) => x.i === acceptConfirm.bidIndex)?.b) : undefined}
+            record={buyerRecord(game, acceptConfirm.bidIndex !== undefined ? liveBids.find((x) => x.i === acceptConfirm.bidIndex)?.b.firmId : offer!.firmId)}
             onCancel={() => setAcceptConfirm(null)}
             onConfirm={() => {
               if (acceptConfirm.bidIndex !== undefined) takeBid(bbl, acceptConfirm.bidIndex, h?.sale?.bids?.[acceptConfirm.bidIndex]?.name);
@@ -360,6 +373,7 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
             <b>{liveBids.length} bid{liveBids.length === 1 ? "" : "s"}</b>
             {" "}, best <b className="mono">{usd(liveBids[0].b.price)}</b> from <FirmLink name={liveBids[0].b.name} id={liveBids[0].b.firmId} />, {vsAsk(liveBids[0].b.price, ask)}
             {liveBids.length > 1 ? <>, second <span className="mono">{usd(liveBids[1].b.price)}</span></> : null}
+            {liveBids[0].b.expiresM !== undefined ? `, expires ${monthLabel(liveBids[0].b.expiresM)}` : ""}
           </div>
           <div className="btn-row">
             <button className="btn btn-buy" onClick={() => setAcceptConfirm({ bidIndex: liveBids[0].i })}>
@@ -374,14 +388,15 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
       ) : offer ? (
         <>
           <div className="loi-line">
-            {signed ? <><b>Sold</b> to {offer.from ? <FirmLink name={offer.from} id={offer.firmId} /> : "the buyer"} for <b className="mono">{usd(offer.price)}</b>, closes {monthLabel(offer.expiresM)}</> : <>
+            {off ? <><b className="neg">Buyer failed, sale is off</b>. {offer.from ?? "The buyer"} cannot close at {usd(offer.price)}</> : signed ? <><b>Sold</b> to {offer.from ? <FirmLink name={offer.from} id={offer.firmId} /> : "the buyer"} for <b className="mono">{usd(offer.price)}</b>, closes {monthLabel(offer.expiresM)}</> : <>
               {offer.retrade ? <b className="neg">Price cut: </b> : null}
               <b className="mono">{usd(offer.price)}</b> offered{offer.from ? <> by <FirmLink name={offer.from} id={offer.firmId} /></> : ""}
               {h?.sale?.unsolicited ? "" : `, ${vsAsk(offer.price, ask)}`}, expires {monthLabel(offer.expiresM)}
               {offer.cover ? <>, backup {usd(offer.cover.price)} from {offer.cover.from}</> : null}
             </>}
           </div>
-          {!signed && h && parcels && (() => {
+          {off && <div className="btn-row"><button className="btn btn-buy" onClick={() => useStore.getState().dropFailedBuyer(bbl)}>{h?.sale?.unsolicited ? "Clear" : "Relist"}</button></div>}
+          {!signed && !off && h && parcels && (() => {
             // The broker's one line: the price against the appraisal and what it
             // cost, and the tax from the same waterfall Accept runs.
             const read = saleOfferRead(game, parcels, h, offer);
@@ -395,13 +410,13 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
               Decline and Counter on a deal you already signed were controls
               for a decision that no longer exists. Closing early is the one
               real choice. */}
-          {signed && (
+          {signed && !off && (
             <div className="btn-row">
               <button className="btn" onClick={() => setAcceptConfirm({})}>Close now</button>
               <NetLine net={closeNet(offer.price)} />
             </div>
           )}
-          {!countering && !signed && (
+          {!countering && !signed && !off && (
             <div className="btn-row">
               <button className="btn btn-buy" onClick={() => setAcceptConfirm({})}>Accept {usd(offer.price)}</button>
               <button className="btn" onClick={() => declineOffer(bbl)}>Decline</button>
@@ -455,8 +470,8 @@ export function SaleOfferCard({ bbl, ask, go }: { bbl: string; ask: number; go: 
 }
 
 /** What a sale at this price leaves you with on the closing day, beside the button that takes it. */
-function NetLine({ net, lead = "" }: { net: number; lead?: string }) {
-  return <span className={"deal-net" + (net < 0 ? " neg" : "")} title="After selling costs, loan payoff, investors and tax">{lead}{atClosing(net)}</span>;
+function NetLine({ net, lead = "" }: { net: Closing; lead?: string }) {
+  return <span className={"deal-net" + (net.you < 0 && net.share < 1 ? " neg" : "")} title="After selling costs, loan payoff, investors and tax">{lead}{closingWords(net, atClosing)}</span>;
 }
 
 /** Which tab of the page an attention key is answered on, and the card it means. */
@@ -464,7 +479,7 @@ function dealOf(key: string): { desk: "live" | "sales"; card: string } | null {
   const [kind, id] = key.split(":");
   if (kind === "loi" || kind === "tenant-ask") return { desk: "live", card: `${kind}:${id}` };
   if (kind === "talks" || kind === "contract") return { desk: "live", card: `talks:${id}` };
-  if (kind === "offer" || kind === "sale-bids" || kind === "contract-close") return { desk: "sales", card: `sale:${id}` };
+  if (kind === "offer" || kind === "sale-bids" || kind === "sale-off" || kind === "contract-close") return { desk: "sales", card: `sale:${id}` };
   return null;
 }
 
@@ -498,6 +513,23 @@ function ContractCash() {
     <div className={"hint" + (sum.need > have ? " alarm" : "")}>
       Under contract: {usd(sum.price)}. Cash to close about {usd(sum.need)}{how}. Cash and credit {usd(have)}.
     </div>
+  );
+}
+
+/** THE ANSWER ON THE ROW: the seller's number taken or the talks ended, without opening the page (click count, small ones). What the deposit and the close need is said as the page says it. */
+function TalkAnswer({ game, parcels, bbl, price }: { game: GameState; parcels: ParcelTable; bbl: string; price: number }) {
+  useNativeReads();
+  const c = closeShort(game, parcels, bbl, price), dep = yourDeposit(game, parcels, bbl, price);
+  const off = depositShortLine(price, c.purse, game.cash, dep), note = off ?? (c.short > 0 ? closeShortLine(c, price) : null);
+  const st = useStore.getState;
+  return (
+    <>
+      <button className="btn btn-sm" style={{ marginTop: 5, marginLeft: 6 }} disabled={!!off}
+        onClick={(e) => { e.stopPropagation(); st().acceptCounter(bbl); }}>Accept {usdExact(price)}</button>
+      <button className="btn btn-sm" style={{ marginTop: 5, marginLeft: 6 }}
+        onClick={(e) => { e.stopPropagation(); st().walkAway(bbl); }}>Walk away</button>
+      <span className={"debt-sub" + (note ? " neg" : " dim")} style={{ marginLeft: 8 }}>{note ?? `Accepting pays a ${usd(depositAt(price))} deposit, non-refundable.`}</span>
+    </>
   );
 }
 
@@ -571,13 +603,12 @@ export function DealsPage() {
   const quietDesk = openCount === 0 && inbound.length === 0;
   const jobCount = Object.keys(game.developments).length;
   // Your sales opens first only when a buyer waits for an answer there, or when there is nothing else.
-  const buyerWaits = !!game.portfolioSale?.bids?.length || sales.some(({ bbl }) => {
-    const { offer, bids } = game.holdings[bbl].sale!;
-    return (!!offer && !(offer.contract && !offer.held)) || !!bids?.some((b) => !b.dropped);
-  });
-  const [desk, setDesk] = useState<"live" | "sales" | "build">(
-    buyerWaits || (saleCount > 0 && openCount === 0) ? "sales" : "live",
-  );
+  const answers = !!game.portfolioSale?.bids?.length || sales.some(({ bbl }) => buyerWaits(game.holdings[bbl]));
+  const first = answers || (saleCount > 0 && openCount === 0) ? "sales" : "live";
+  const [desk, setDesk] = useState<"live" | "sales" | "build">(first);
+  // the page stays up behind the others: each visit opens where the badge on the rail says something waits
+  const visiting = useStore((s) => s.page === "deals");
+  useEffect(() => { if (visiting) setDesk(first); }, [visiting]);   // eslint-disable-line react-hooks/exhaustive-deps
   // SENT HERE FOR ONE DEAL (Counter on the desk strip, a notice, Next due): show
   // the tab it is on, bring its card into view and outline it for a moment.
   const room = useRef<HTMLDivElement>(null);
@@ -682,8 +713,9 @@ export function DealsPage() {
                   <button className={"btn btn-sm" + (t.agreed ? " btn-buy" : "")}
                     style={{ marginTop: 5 }}
                     onClick={(e) => { e.stopPropagation(); go(t.bbl); }}>
-                    {t.agreed ? "Close" : "Open"}
+                    {t.agreed ? "Choose financing" : "Open"}
                   </button>
+                  {!t.agreed && <TalkAnswer game={game} parcels={parcels} bbl={t.bbl} price={t.theirPrice} />}
                 </div>
               ))}
               <ContractCash />
@@ -707,6 +739,7 @@ export function DealsPage() {
                 const monthsLeft = a.expiresM - game.month;
                 const yrsIn = Math.floor((game.month - a.tenantStartM) / 12);
                 const addYrs = Math.round(a.addM / 12);
+                const endM = game.holdings[a.bbl]?.tenants.find((t) => t.name === a.name && t.startM === a.tenantStartM)?.endM;
                 return (
                   <div key={a.id} data-deal={`tenant-ask:${a.id}`} className="deal" style={{ marginBottom: 8 }}>
                     <div className="deal-head">
@@ -726,7 +759,7 @@ export function DealsPage() {
                           <Row k="Rent lost" v={`${usd(Math.round((a.currentPsf - a.askPsf) * a.sf))}/yr on ${sf(a.sf)}`} />
                         </>
                       )}
-                      <Row k="If declined" v="Lease and rent unchanged" />
+                      <Row k="If declined" v={`${a.kind === "giveback" ? `Pays for all ${sf(a.sf)}` : `Pays the full $${a.currentPsf.toFixed(2)}/sf`}${endM !== undefined ? ` to ${monthLabel(endM)}` : ""}. Default risk stays`} />
                       <Row k="Answer by" v={`${monthLabel(a.expiresM - 1)}${monthsLeft <= 1 ? " (this month)" : ""}, no answer declines`} bad={monthsLeft <= 1} />
                     </div>
                     {funds < askLegal(a) && <div className="loi-line neg">Legal {usd(askLegal(a))}, cash and credit {usd(funds)}.</div>}
@@ -887,7 +920,7 @@ function DevJobs({ go }: { go: (bbl: string) => void }) {
               <tr key={j.bbl} onClick={() => go(j.bbl)} style={{ cursor: "pointer" }}
                 title={`${d.floors} floor${d.floors === 1 ? "" : "s"}, ${sf(d.sf)}${j.setbacks > 0 ? `, ${j.setbacks} site problem${j.setbacks === 1 ? "" : "s"}` : ""}`}>
                 <td>
-                  {j.address}
+                  <OwnerMark game={game} bbl={j.bbl} />{j.address}
                   {j.stalled && <span className="neg" title={`Construction lender failed.${j.replaceM !== null ? ` Replacement lender possible ${monthLabel(j.replaceM)}.` : ""}`}>, stopped, no lender</span>}
                 </td>
                 <td>{devUseLabel(d.use)}</td>

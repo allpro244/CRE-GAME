@@ -58,7 +58,7 @@ export function PropertyPage() {
   // not re-run the default — that is why this is its own effect.
   useEffect(() => {
     if (!askedTab) return;
-    setTab(askedTab === "ask" ? "leasing" : askedTab);
+    setTab(askedTab === "ask" ? "leasing" : askedTab === "works" ? "ops" : askedTab);
     useStore.setState({ propertyTab: null });
   }, [askedTab]);
   if (!bbl) return <div className="hint">No property selected.</div>;

@@ -621,8 +621,20 @@ shrink(x) = x × N / (N + 4)      N = experience: sum of size weights (above)
 - **Positive evidence is shrunk** by how little experience it rests on: one
   small good deal is noise, while a dozen small deals or a few big ones are
   a record. The 4 is a shape parameter.
-- **Negative evidence is never shrunk.** It lands in full the moment it is
-  recognised.
+- **Losses of investors' money, defaults, forced sales and broken guarantees are
+  never shrunk.** They land in full the moment they are recognised.
+- **A loss on your own money is shrunk by how many there are** (2026-12-25), the way
+  gains are: `N` counts the losses themselves. Nobody was promised anything and
+  nobody else lost, so one says little and a run says a lot. Founders whose last
+  company failed do as well in the next as first timers, 20% against 18% (Gompers,
+  Kovner, Lerner and Scharfstein, JFE 2010). A first deal is all of a small book by
+  itself, so its share of the book no longer doubles it. Losses fade over ten years,
+  the span SEC Industry Guide 5 has a sponsor report on.
+
+  | Own-money sales at 0.66x, nothing else on the record | $250K in each | $2M in each |
+  |---|---|---|
+  | 1 | −3, Unknown (was −41, Toxic) | −9, Unknown (was −82, Toxic) |
+  | 4 | Questioned | −83, Toxic |
 - **Only realised results build the rating.** Marks and paper IRRs don't.
   Warning signs can only subtract. Own-money deals count at 90% (above).
 - **Memory: a record goes stale when the firm goes quiet, not just because

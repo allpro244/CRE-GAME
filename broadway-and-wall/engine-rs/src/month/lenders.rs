@@ -218,7 +218,7 @@ fn tick_deposits(s: &mut GameState, panic: f64) {
     let tot: f64 = banks.iter().fold(0.0, |a, &i| a + ls[i].dep.as_ref().unwrap().total.0);
     let rbar = if tot > 0.0 { banks.iter().fold(0.0, |a, &i| a + ls[i].dep.as_ref().unwrap().total.0 * dep_rate(&ls[i])) / tot } else { posted_base(policy) };
     let usual_gap = policy - posted_base(policy);
-    let drain = (-0.04 * max(0.0, (policy - rbar) - usual_gap)).exp();
+    let drain = crate::fmath::exp(-0.04 * max(0.0, (policy - rbar) - usual_gap));
     let need = banks.iter().fold(0.0, |a, &i| a + core_need(&ls[i]));
     let tnext = tot + (need * drain - tot) / 12.0;
     let mut nsum = 0.0;
@@ -233,7 +233,7 @@ fn tick_deposits(s: &mut GameState, panic: f64) {
         let fear = 1.5 * weak + if panic > 0.0 { panic * (0.35 + weak) * 0.5 } else { 0.0 };
         let sf = max(0.15, 1.0 - l.dep.as_ref().unwrap().uninsuredShare.0 * fear);
         safety.push(sf);
-        let w = (if nsum > 0.0 { core_need(l) / nsum } else { 1.0 / nb }) * (T::RATE_PULL * (dep_rate(l) - rbar)).exp() * sf;
+        let w = (if nsum > 0.0 { core_need(l) / nsum } else { 1.0 / nb }) * crate::fmath::exp(T::RATE_PULL * (dep_rate(l) - rbar)) * sf;
         want.push(w); wsum += w;
     }
     let mut share = Vec::new();
@@ -435,7 +435,7 @@ pub fn tick_lenders(s: &mut GameState) {
         if !down.is_empty() {
             let newest = down.iter().fold(f64::NEG_INFINITY, |a, l| max(a, l.failedM.unwrap().0));
             let since = max(0.0, month - newest);
-            panic = max(0.25, (-since / 9.0).exp()) * min(1.6, 0.75 + 0.45 * down.len() as f64);
+            panic = max(0.25, crate::fmath::exp(-since / 9.0)) * min(1.6, 0.75 + 0.45 * down.len() as f64);
         }
         panic = max(panic, s.econ.panic.as_ref().map_or(0.0, |p| p.force.0));
     }

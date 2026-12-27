@@ -23,8 +23,8 @@ import { walt } from "@/iface/gen/leasing";
 import { ownerAt } from "@/iface/gen/ownership";
 import { useStore } from "@/state/store";
 import { FirmLink } from "@/ui/FirmLink";
-import { usd, sf } from "@/ui/format";
-import { band, useLabel, occRead, occLabel } from "@/ui/panels/shared";
+import { cover, usd, sf } from "@/ui/format";
+import { apMid, band, useLabel, occRead, occLabel } from "@/ui/panels/shared";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { useNativeReads } from "@/state/nativeReads";
 import { Facts, type Fact } from "@/ui/Facts";
@@ -64,9 +64,11 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
   // read live: the card redraws once a month, so the button did not answer the click
   const starred = useStore((s) => !!s.game?.watch?.includes(bbl));
   const h = game.holdings[bbl];
+  // a building that is not yours is read at its appraisal's middle, as its own page reads it
+  const at = h ? value : apMid(bbl, value);
   const listing = game.listings.find((l) => l.bbl === bbl);
   const dirt = rec.class === "land" || !rec.bldgArea;
-  const ip = inPlace(rec, game, bbl, value);
+  const ip = inPlace(rec, game, bbl, at);
   const occ = ip.h ? occRead(rec, ip.h) : null;
   const owner = h ? null : ownerAt(game, parcels, bbl);
   const open = (tab?: "leasing" | "money" | "build" | "deal") => (tab ? st.openProperty(bbl, tab) : st.setPage("property"));
@@ -88,7 +90,9 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
   if (listing && !h) facts.push(["Appraised value", band(bbl, value)]);
   if (!dirt) facts.push(["Building", `${sf(rec.bldgArea)}, ${rec.floors} floor${rec.floors === 1 ? "" : "s"}, built ${rec.yearBuilt}`]);
   facts.push(["Lot", sf(rec.lotArea)]);
-  if (dirt) facts.push(["Buildable", sf(maxBuildable(rec).gsf)]);
+  const job = game.developments[bbl];
+  if (job) facts.push(["Building", `${sf(job.sf)}, ${job.floors} floor${job.floors === 1 ? "" : "s"}`]);
+  else if (dirt) facts.push(["Buildable", sf(maxBuildable(rec).gsf)]);
   if (avgRent !== null) facts.push(["In-place rent", `$${avgRent.toFixed(2)}/sf, market $${mktRent.toFixed(2)}`]);
   if (h && h.tenants.length) facts.push([<Gloss key="w" term="WALT" />, `${walt(h, game.month).toFixed(1)} yr`]);
   if (d !== null) facts.push(["Cash flow after debt service", `${usd(noiYr - dsYr)}/yr`, noiYr - dsYr < 0 ? "neg" : ""]);
@@ -97,7 +101,7 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
     ? <FirmLink key="o" name={owner.name} id={owner.id} />
     : <button key="o" type="button" className="tb-link" onClick={() => { st.openProperty(bbl, "deal"); }}>{owner.name}</button>]);
   // what the building trades at a foot: the ask when it is listed, else the mark
-  const pricePsf = !dirt ? (listing && !h ? listing.ask : value) / rec.bldgArea : null;
+  const pricePsf = !dirt ? (listing && !h ? listing.ask : at) / rec.bldgArea : null;
 
   const alert = h ? needsYou(game, rec, h) : null;
 
@@ -122,10 +126,10 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
               bad={noiYr < 0} />
             <Fig k="Occupancy" v={occ ? occLabel(occ) : `${(ip.occ * 100).toFixed(0)}%`}
               warn={(occ ? occ.lettableOcc : ip.occ) < 0.75} />
-            {pricePsf !== null && <Fig k={listing && !h ? "Asking/GSF" : "Value/GSF"} v={`$${pricePsf.toFixed(0)}`} />}
+            {pricePsf !== null && <Fig k={listing && !h ? "Asking/GSF" : "Value/GSF"} v={`$${Math.round(pricePsf).toLocaleString("en-US")}`} />}
             {h
               ? (d !== null
-                ? <Fig k={<><Gloss term="DSCR" />{(h.loan?.minDSCR ?? 0) > 0 ? `, min ${h.loan!.minDSCR.toFixed(2)}x` : ""}</>} v={`${d.toFixed(2)}x`} bad={d < (h.loan?.minDSCR ?? 1.2)} />
+                ? <Fig k={<><Gloss term="DSCR" />{(h.loan?.minDSCR ?? 0) > 0 ? `, min ${h.loan!.minDSCR.toFixed(2)}x` : ""}</>} v={cover(d)} bad={d < (h.loan?.minDSCR ?? 1.2)} />
                 : <Fig k="Cash flow/yr" v={usd(noiYr - dsYr)} bad={noiYr - dsYr < 0} />)
               : listing ? <Fig k="NOI/yr" v={usd(inPlace(rec, game, bbl, listing.ask).noi)} /> : null}
           </>

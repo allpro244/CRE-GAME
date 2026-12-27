@@ -73,10 +73,17 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0,1,2,3,4,5,6,7,8,9]
-        suite: [check, no-playtest]
+        suite: [check]
+        count: [10]
+        # four commands, a machine for each: on ten shards the runner refused the suite whole, and none of them ran at night
+        include:
+          - { suite: no-playtest, shard: 0, count: 4 }
+          - { suite: no-playtest, shard: 1, count: 4 }
+          - { suite: no-playtest, shard: 2, count: 4 }
+          - { suite: no-playtest, shard: 3, count: 4 }
     env:
       NIGHTLY_SHARD: ${{ matrix.shard }}
-      NIGHTLY_COUNT: "10"
+      NIGHTLY_COUNT: ${{ matrix.count }}
       RS_TYPED: ${{ github.workspace }}/.qa/typed-wasm
       RS_QA: ${{ github.workspace }}/.qa/qa-wasm
     runs-on: ubuntu-latest
@@ -166,9 +173,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # (what test/suites.json runs is not run again here: baseline, money-audit and the full conserve were, 44 minutes a night)
         command:
-          - pnpm baseline:check
-          - pnpm money-audit
           - BW_SIZE=hamlet pnpm qa:journal
           - pnpm qa:save
           - BW_SIZE=hamlet node broadway-and-wall/test/desktop-resume.mjs
@@ -177,7 +183,6 @@ jobs:
           - BW_SEED=77 YEARS=30 pnpm qa:journal-parity
           - BW_SEED=4242 YEARS=30 pnpm qa:journal-parity
           - BW_SEED=12007 YEARS=30 pnpm qa:journal-parity
-          - pnpm conserve:full
           # a job for each part of the stress battery: all of it in one job ran past the 330 minute limit and said nothing
           - pnpm econ:stress --only=33
           - pnpm econ:stress --only=A
@@ -197,7 +202,19 @@ jobs:
           - pnpm --dir broadway-and-wall econ:report
           - pnpm --dir broadway-and-wall city:report
           # `run`: a bare `pnpm audit` is pnpm's own package-vulnerability report, not tools/econaudit.mjs
-          - pnpm --dir broadway-and-wall run audit
+          # (in parts, like the stress battery: it stopped at its first experiment until #2097, and whole it runs past the limit)
+          - pnpm --dir broadway-and-wall run audit --only=1,2
+          - pnpm --dir broadway-and-wall run audit --only=3,4
+          - pnpm --dir broadway-and-wall run audit --only=5,6
+          - pnpm --dir broadway-and-wall run audit --only=7
+          - pnpm --dir broadway-and-wall run audit --only=8
+          # (the 37 knobs one at a time took 25 minutes each, three times the limit: a fourth of them to a machine)
+          - pnpm --dir broadway-and-wall run audit --only=11 --knobs=1/4
+          - pnpm --dir broadway-and-wall run audit --only=11 --knobs=2/4
+          - pnpm --dir broadway-and-wall run audit --only=11 --knobs=3/4
+          - pnpm --dir broadway-and-wall run audit --only=11 --knobs=4/4
+          - pnpm --dir broadway-and-wall run audit --only=9
+          - pnpm --dir broadway-and-wall run audit --only=12,13
           - BW_SEED=22 YEARS=30 pnpm qa:campaign
           - BW_SEED=12007 YEARS=30 pnpm qa:campaign
           - BW_SEED=4242 YEARS=30 pnpm qa:campaign

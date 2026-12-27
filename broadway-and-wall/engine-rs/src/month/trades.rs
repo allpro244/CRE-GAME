@@ -111,19 +111,19 @@ const WORKPLACES: &[(&str, [f64; 9])] = &[
     ("ambulatory", [309213.0, 124788.0, 79171.0, 33902.0, 6990.0, 3101.0, 765.0, 265.0, 151.0]),     // 6211 6212 6213
 ];
 const STAFF_FROM: [f64; 9] = [1.0, 5.0, 10.0, 20.0, 50.0, 100.0, 250.0, 500.0, 1000.0];
-/// The smallest place let on its own, in feet (SIZE_DIST's floor)
-const LEAST_SF: f64 = 2000.0;
+/// The smallest suite cut out of a building, in feet (SIZE_DIST's floor). A whole shop or office can be smaller.
+const LEAST_SF: f64 = T::COMMERCIAL_SUITE_MIN;
 
 /// THE SIZES A NEW COMPANY OF THIS TRADE COMES IN, on this kind of floor, up to `most` feet: the US count of its trade's
-/// workplaces, at the feet a worker takes. Inside a class the count falls with the square of the staff, which gives the
+/// workplaces, at the feet a worker takes, from the `least` feet there is a place for. Inside a class the count falls with the square of the staff, which gives the
 /// Census's own average in every class (20 to 49: 30.5 against 30.2; 100 to 249: 153 against 152).
-pub struct Sizes { sf_head: f64, class: [(f64, f64, f64); 9], all: f64 }
+pub struct Sizes { least: f64, sf_head: f64, class: [(f64, f64, f64); 9], all: f64 }
 impl Sizes {
-    pub fn of(ind: usize, k: &str, most: f64) -> Option<Sizes> {
+    pub fn of(ind: usize, k: &str, least: f64, most: f64) -> Option<Sizes> {
         let n = WORKPLACES.iter().find(|r| r.0 == T::INDUSTRY_IDS[ind])?.1;
         let sf_head = super::streetmonth::sf_head(ind, k);
         if !(sf_head > 0.0) { return None; }
-        let (lo, hi) = (LEAST_SF / sf_head, max(LEAST_SF, most) / sf_head);
+        let (lo, hi) = (least / sf_head, max(least, most) / sf_head);
         let inv = |i: usize| if i < 9 { 1.0 / STAFF_FROM[i] } else { 0.0 };
         let mut class = [(0.0, 0.0, 0.0); 9];
         let mut all = 0.0;
@@ -134,7 +134,7 @@ impl Sizes {
             class[i] = (n[i] * (a - b) / (inv(i) - inv(i + 1)), a, b);
             all += class[i].0;
         }
-        Some(Sizes { sf_head, class, all })
+        Some(Sizes { least, sf_head, class, all })
     }
     /// The size with this share of the trade's companies under it
     pub fn at(&self, share: f64) -> f64 {
@@ -144,11 +144,11 @@ impl Sizes {
             if u <= w { return self.sf_head / (a - (a - b) * u / w); }
             u -= w;
         }
-        self.class.iter().rev().find(|c| c.0 > 0.0).map_or(LEAST_SF, |c| self.sf_head / c.2)
+        self.class.iter().rev().find(|c| c.0 > 0.0).map_or(self.least, |c| self.sf_head / c.2)
     }
     /// The average company's
     pub fn mean(&self) -> f64 {
-        if !(self.all > 0.0) { return LEAST_SF; }
+        if !(self.all > 0.0) { return self.least; }
         self.class.iter().filter(|c| c.0 > 0.0).fold(0.0, |s, (w, a, b)| s + w * log(a / b) / (a - b)) / self.all * self.sf_head
     }
 }
@@ -160,7 +160,7 @@ pub fn mean_company(e: &Econ, k: &str) -> Option<f64> {
     let (mut feet, mut firms) = (0.0, 0.0);
     for (i, n) in need.iter().enumerate() {
         if !(*n > 0.0) { continue; }
-        let Some(x) = Sizes::of(i, k, here * n) else { continue };
+        let Some(x) = Sizes::of(i, k, LEAST_SF, here * n) else { continue };
         feet += n;
         firms += n / x.mean();
     }
@@ -537,8 +537,8 @@ mod tests {
         for (i, id) in T::INDUSTRY_IDS.iter().enumerate() {
             if floor_line(i).is_some_and(|x| x.0 != "industrial") { assert!(WORKPLACES.iter().any(|r| r.0 == *id), "{id} has no sizes"); }
         }
-        let law = Sizes::of(ind("legal"), "office", 250_000.0).unwrap();
-        let ins = Sizes::of(ind("insurance"), "office", 250_000.0).unwrap();
+        let law = Sizes::of(ind("legal"), "office", LEAST_SF, 250_000.0).unwrap();
+        let ins = Sizes::of(ind("insurance"), "office", LEAST_SF, 250_000.0).unwrap();
         for x in [&law, &ins] {
             let n = 200_000;
             let all: Vec<f64> = (0..n).map(|j| x.at((j as f64 + 0.5) / n as f64)).collect();
@@ -549,13 +549,13 @@ mod tests {
         // law firms are small and insurers' offices large
         assert!(ins.mean() > 1.5 * law.mean(), "{} against {}", ins.mean(), law.mean());
         // a supermarket is no nail salon
-        let mean = |id: &str| Sizes::of(ind(id), "retail", 80_000.0).unwrap().mean();
+        let mean = |id: &str| Sizes::of(ind(id), "retail", LEAST_SF, 80_000.0).unwrap().mean();
         assert!(mean("grocers") > 2.0 * mean("otherservices"), "{} against {}", mean("grocers"), mean("otherservices"));
         // law offices of 20 to 49 staff: the Census counts 7,181 of them against 13,420 of 10 to 19
         let of = |a: f64, b: f64| (0..100_000).filter(|j| { let h = law.at((*j as f64 + 0.5) / 1e5) / law.sf_head; h >= a && h < b }).count() as f64;
         assert!((of(20.0, 50.0) / of(10.0, 20.0) / (7181.0 / 13420.0) - 1.0).abs() < 0.01);
         // a trade with little floor here has no company larger than itself
-        assert!(Sizes::of(ind("film"), "office", 9_000.0).unwrap().at(1.0) <= 9_000.5);
-        assert_eq!(Sizes::of(ind("film"), "office", 500.0).unwrap().at(0.7), LEAST_SF);
+        assert!(Sizes::of(ind("film"), "office", LEAST_SF, 9_000.0).unwrap().at(1.0) <= 9_000.5);
+        assert_eq!(Sizes::of(ind("film"), "office", LEAST_SF, 500.0).unwrap().at(0.7), LEAST_SF);
     }
 }

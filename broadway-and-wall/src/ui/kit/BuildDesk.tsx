@@ -38,10 +38,10 @@ import { DesignPicker } from "./DesignPicker";
 import { readWhole, wholeOf, withShops } from "@/godot/masonDesign";
 import { usd, sf } from "@/ui/format";
 import { devUseLabel } from "@/ui/panels/shared";
-import { deskScheme, bestStarts, coverFor, offLabel, productName, verdictTone, QUALITY_NOTE, type DeskScheme } from "./scheme";
+import { deskScheme, bestStarts, coverFor, offLabel, plansAt, productName, verdictTone, QUALITY_NOTE, type DeskScheme } from "./scheme";
+import { monthLabel } from "@/shared/types";
 import "./desks.css";
-import { FundSplit } from "@/ui/panels/FundSplit";
-import { fundShareOf } from "@/iface/gen/vehicles";
+import { OwnerPays } from "@/ui/panels/FundSplit";
 import { WhyButton } from "@/ui/WhyChain";
 import { costWhy, landWhy } from "@/ui/whyLinks";
 
@@ -370,8 +370,8 @@ function Verdict({ d }: { d: DeskScheme }) {
   return (
     <div className={"bd-verdict " + tone}>
       <div className="bd-cell"><div className="bd-lab">Profit</div><div className={"bd-big mono " + (profit < 0 ? "neg" : "pos")}>{profit < 0 ? "−" : ""}{usd(Math.abs(profit))}</div></div>
-      <div className="bd-cell" title="Before property tax"><div className="bd-lab">Yield on cost / required</div><div className="bd-mid mono">{pct2(p.yieldOnCost)} / {pct2(p.requiredYield)}</div></div>
-      <div className="bd-cell" title={`Incl. ${usd(d.need.margin)} contingency`}><div className="bd-lab">Your cash</div><div className="bd-mid mono">{usd(d.need.whole)}</div></div>
+      <div className="bd-cell" title="Yield on cost, before property tax"><div className="bd-lab">Yield / required</div><div className="bd-mid mono">{pct2(p.yieldOnCost)} / {pct2(p.requiredYield)}</div></div>
+      <div className="bd-cell" title={`Incl. ${usd(d.need.margin)} contingency`}><div className="bd-lab">Equity</div><div className="bd-mid mono">{usd(d.need.whole)}</div></div>
       <div className="bd-cell"><div className="bd-lab">Construction</div><div className="bd-mid mono">{p.months} months</div></div>
       {d.verdictNote && <div className="bd-note say">{d.verdictNote}</div>}
       {d.short > 0 && <div className="bd-note">Short {usd(d.short)}</div>}
@@ -390,7 +390,8 @@ function Partners({ d, bbl }: { d: DeskScheme; bbl: string }) {
   const game = useHeldGame(bbl);
   const held = game.holdings[bbl];
   const offer = held?.btsOffer;
-  const [termY, setTermY] = useState(() => btsTermY(offer?.termY));
+  const [termPick, setTermY] = useState<number | null>(null);
+  const termY = termPick ?? btsTermY(offer?.termY);
   const raise = game.raises?.[bbl];
   const [use, floors, cov] = d.commitArgs;
   return (
@@ -465,23 +466,11 @@ function Details({ d }: { d: DeskScheme }) {
   );
 }
 
-/**
- * THE SPLIT ON A JOB (coinvest). On a lot the sponsor owns alone, the fund's
- * share set here is the vehicle buying that share of the site at the mark
- * before the groundbreak (store.develop → jv.ts fundTakesSiteShare); on a lot
- * the fund already owns or co-owns, the deed's share is the job's.
- */
+/** Who pays for the job: the lot's owner, in the shares they own it (FundSplit.tsx OwnerPays). */
 export function BuildSplit({ bbl, equity }: { bbl: string; equity: number }) {
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const h = game.holdings[bbl];
-  const share = fundShareOf(game, h);
-  if (share > 0) {
-    const fp = Math.round(share * 100);
-    return <div className="hint">Fund {fp}%, you {100 - fp}%</div>;
-  }
-  if (h?.jv || game.syndications?.[bbl]) return null;
-  return <FundSplit game={game} parcels={parcels} equity={equity} what="job" />;
+  return <OwnerPays game={game} parcels={parcels} bbl={bbl} due={equity} what="lot" />;
 }
 
 /** Break ground on the scheme the desk shows (deskScheme.commitArgs). */
@@ -490,7 +479,19 @@ export function breakGround(d: DeskScheme, bbl: string) {
   useStore.getState().develop(bbl, use, floors, cov, contract, ltc, custom, lender, spec);
 }
 
+/** The button before ground can break: files the plans, then says when the city answers. */
+export function FilePlans({ bbl, plans, className }: { bbl: string; plans: ReturnType<typeof plansAt>; className?: string }) {
+  return (
+    <button type="button" className={`btn btn-buy ${className ?? ""}`} disabled={plans.stage === "wait"} onClick={() => void useStore.getState().filePlans(bbl)}>
+      {plans.stage === "wait" ? `City answers ${monthLabel(plans.at)}` : "File plans"}
+    </button>
+  );
+}
+
 function CommitButton({ d, bbl }: { d: DeskScheme; bbl: string }) {
+  const game = useStore((s) => s.game);
+  const plans = game ? plansAt(game, bbl) : null;
+  if (plans && plans.stage !== "ready" && d.plan) return <FilePlans bbl={bbl} plans={plans} className="bd-commit" />;
   return (
     <button type="button" className="btn btn-buy bd-commit" disabled={!!d.why} title={d.why ?? undefined} onClick={() => breakGround(d, bbl)}>
       {d.why ? offLabel(d, usd) : `Break ground, ${usd(d.need.dayOne)} today`}

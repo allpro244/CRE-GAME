@@ -1,5 +1,9 @@
+import { chargeWords, fileDueOn } from "@/ui/loanCharges";
+import { LoanSince } from "@/ui/panels/LoanSince";
+import { useClosingCheck } from "@/ui/closingCheck";
+import { cashWords, closing, closingWords } from "@/ui/saleClose";
 import { approachLive, approachLastM } from "@/iface/gen/acquire";
-import { useNativeReads } from "@/state/nativeReads";
+import { readThen, useNativeReads } from "@/state/nativeReads";
 import { FirmLink } from "@/ui/FirmLink";
 // Buy, sell, list, ground lease, disclosed roll, vacant possession.
 // Extracted from ParcelDesk so the property shell stays readable.
@@ -11,10 +15,11 @@ import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL } from "@/shared/types";
 import type { Approach, BuiltClass, GroundReview, Holding, SaleInstructions } from "@/shared/engineTypes";
 import type { ParcelRecord } from "@/data/types";
-import { assetValue, marketAppraisal, resolveRec, useRentPsfYr, operatingStatement, recoveryOf, inPlace, proFormaNOIYr, disclosureFor, asIfOwned, isLeasedFee, ownedContractNoiYr, useRentableSf, contractNoiYr, capRateFor, valueBridge, marketValueBridge } from "@/iface/gen/value";
+import { assetValue, marketAppraisal, resolveRec, useRentPsfYr, operatingStatement, inPlace, proFormaNOIYr, disclosureFor, asIfOwned, isLeasedFee, ownedContractNoiYr, useRentableSf, contractNoiYr, capRateFor, valueBridge, marketValueBridge } from "@/iface/gen/value";
+import { recoveryOf } from "@/shared/value";
 import { demolitionCost } from "@/iface/gen/dev";
 import { bestPlan } from "@/iface/gen/plans";
-import { buyQuote, quietFeeRate, saleFeeRate, sellerCashAtClose, saleClosesIntoExchange, saleProceedsToSeller, groundLeaseQuote, counterFrom } from "@/iface/gen/actions";
+import { buyQuote, quietFeeRate, saleFeeRate, saleClosesIntoExchange, saleProceedsToSeller, groundLeaseQuote, counterFrom } from "@/iface/gen/actions";
 import { GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN } from "@/shared/actions";
 import { sellerOf, lastMonthOf } from "@/iface/gen/acquire";
 import { negId } from "@/shared/negotiation";
@@ -29,7 +34,7 @@ import { stayingPower, lenderByName } from "@/iface/gen/lenders";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
 import { coldOnDeed, coldRefuseMsg, holderOf } from "@/iface/gen/owners";
-import { uses as usesOf } from "@/iface/gen/mix";
+import { isMixedUse, uses as usesOf } from "@/iface/gen/mix";
 import { gradeOf } from "@/iface/gen/rivals";
 import { spendable } from "@/iface/gen/credit";
 import {
@@ -37,13 +42,13 @@ import {
   purchaseFunding, purchaseOffers, refusalReason,
 } from "@/ui/panels/purchaseTerms";
 import { fundSplitOf } from "@/iface/gen/fund";
-import { FundSplit } from "@/ui/panels/FundSplit";
+import { FundChoice, closeWords } from "@/ui/panels/FundSplit";
 import { Gloss } from "@/ui/Glossary";
 import { lookingFor } from "@/iface/gen/streetRolls";
 import { useVacantSf, minLettableSf } from "@/iface/gen/leasing";
 import { usd, sf, pctSigned } from "@/ui/format";
-import { closeShort, closeShortLine } from "@/ui/afford";
-import { CancelPurchaseButton, ExchangeNote, SaleAcceptConfirm, exchangeLine } from "@/ui/panels/SaleConfirm";
+import { closeShort, closeShortLine, yourDeposit } from "@/ui/afford";
+import { CancelPurchaseButton, ExchangeNote, SaleAcceptConfirm, buyerRecord, pricedBefore, exchangeLine } from "@/ui/panels/SaleConfirm";
 import { useLabel, physicalOcc, band, apMid, Row, LocSplitHint } from "@/ui/panels/shared";
 import { BizLink } from "@/ui/BizSheet";
 import { ValueBridgeFold, leaseRentVsMarket, priceVerdict } from "@/ui/panels/ValueBridge";
@@ -181,7 +186,8 @@ export function DisclosedRoll({ bbl, at }: { bbl: string; at?: number }) {
   const h = asIfOwned(game, bbl, px, d, rec);
   // what the assessor's roll says today, before the sale resets it to the price
   const standingAssessed = assetValue(rec, game.econ, d.cond ?? gradeOf(game, rec), d.condIdx);
-  const st = operatingStatement(rec, game.econ, h, game.month);
+  // on the rent the leases pay, as the NOI beside it: a tenant's free months are a sum on their own, not a year's income
+  const st = operatingStatement(rec, game.econ, h, "contract");
   const roll = [...(d.roll ?? [])].sort((a, b) => b.sf - a.sf);
   // RENTABLE FEET, AS THE ROLL IS. `genRentRoll` demises the rentable leg, so
   // vacancy counted off GROSS feet printed the core as empty space: a retail
@@ -190,7 +196,6 @@ export function DisclosedRoll({ bbl, at }: { bbl: string; at?: number }) {
   const resSf = Math.round(useRentableSf(rec, "multifamily"));
   const vacant = Math.max(0, commSf - roll.reduce((a, t) => a + t.sf, 0));
   const n0 = (x: number) => Math.round(x).toLocaleString();
-  const free = roll.some((t) => (t.freeUntilM ?? 0) > game.month);
   return (
     <div className="tb-group">
       <div className="tb-scroll"><table className="tb">
@@ -198,9 +203,9 @@ export function DisclosedRoll({ bbl, at }: { bbl: string; at?: number }) {
         <tbody>
           {roll.map((t, i) => (
             <tr key={i}><td><BizLink t={t} />{(t.freeUntilM ?? 0) > game.month && <span className="dim">, free to {monthLabel(t.freeUntilM!)}</span>}</td><td>{CREDIT_LABEL[t.credit]}</td><td className="n">{n0(t.sf)}</td><td className="n">${t.rentPsf.toFixed(2)}</td>
-              <td>{recoveryOf(t) === "nnn" ? <Gloss term="NNN">NNN</Gloss> : "Gross"}</td><td className={"n" + (t.endM - game.month < 24 ? " warn" : "")}>{monthLabel(t.endM)}</td></tr>
+              <td>{recoveryOf(t) === "nnn" ? <Gloss term="NNN">NNN</Gloss> : recoveryOf(t) === "base" ? <Gloss term="base-year stop">Base year</Gloss> : <Gloss term="gross lease">Gross</Gloss>}</td><td className={"n" + (t.endM - game.month < 24 ? " warn" : "")}>{monthLabel(t.endM)}</td></tr>
           ))}
-          {vacant > 400 && <tr><td>Vacant</td><td /><td className="n">{n0(vacant)}</td><td className="n">${useRentPsfYr(rec, game.econ, h.condition, (usesOf(rec).find((u) => u !== "multifamily") ?? "office") as BuiltClass).toFixed(2)}</td><td>Market</td><td /></tr>}
+          {vacant > 400 && <tr><td>Vacant</td><td /><td className="n">{n0(vacant)}</td><td className="n">${useRentPsfYr(rec, game.econ, h.condition, (usesOf(rec).find((u) => u !== "multifamily") ?? "office") as BuiltClass, h.condIdx).toFixed(2)}</td><td>Market</td><td /></tr>}
           {resSf > 0 && <tr><td>Apartments</td><td /><td className="n">{n0(resSf)}</td><td /><td>{((d.occ ?? 0) * 100).toFixed(0)}% leased</td><td /></tr>}
           {roll.length === 0 && resSf === 0 && vacant <= 400 && <tr><td colSpan={6}>No tenants</td></tr>}
         </tbody>
@@ -211,7 +216,7 @@ export function DisclosedRoll({ bbl, at }: { bbl: string; at?: number }) {
           one function, not two that agree. Property tax is struck at the price
           on the table, because a sale reassesses. */}
       <table className="tb">
-        <thead><tr><th>Trailing 12 mo</th><th className="n">At {usd(px)}</th></tr></thead>
+        <thead><tr><th>Income, per year</th><th className="n">At {usd(px)}</th></tr></thead>
         <tbody>
           <tr><td>Base rent</td><td className="n">{usd(st.baseRent)}</td></tr>
           {st.recoveredOpex + st.recoveredTax > 0 && <tr><td>Recoveries</td><td className="n">{usd(st.recoveredOpex + st.recoveredTax)}</td></tr>}
@@ -219,10 +224,11 @@ export function DisclosedRoll({ bbl, at }: { bbl: string; at?: number }) {
           <tr><td><Gloss term="OpEx">OpEx</Gloss></td><td className="n">{usd(-st.opex)}</td></tr>
           <tr><td>Management</td><td className="n">{usd(-st.mgmt)}</td></tr>
           <tr><td>Real estate taxes</td><td className="n">{usd(-st.tax)}</td></tr>
+          {(st.reserve ?? 0) > 0 && <tr><td>Reserves</td><td className="n">{usd(-st.reserve!)}</td></tr>}
+          {(st.groundRent ?? 0) > 0 && <tr><td>Ground rent</td><td className="n">{usd(-st.groundRent!)}</td></tr>}
         </tbody>
         <tfoot>
           <tr><td>NOI</td><td className={"n" + (st.noi < 0 ? " neg" : "")}>{usd(st.noi)}</td></tr>
-          {free && <tr><td>NOI after free rent</td><td className="n">{usd(inPlace(rec, game, bbl, px).noi)}</td></tr>}
         </tfoot>
       </table>
       {Math.abs(px - standingAssessed) > px * 0.05 && <div className="tb-note">Assessed at {usd(standingAssessed)} today. Resets to the sale price.</div>}
@@ -307,9 +313,10 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
     return (bestPlan(game, parcels, r, planRec)?.label ?? "").split(" · ")[0];
   };
   if (sale) {
+    const counterNow = counter || (sale.offer ? counterFrom(sale.ask, sale.offer.price) : 0);
     // Same waterfall the close runs — stack, kicker, break fee, release, investors, tax.
     const tq = sale.offer && parcels ? saleProceedsToSeller(game, parcels, holding, sale.offer.price) : null;
-    const closeNet = (px: number) => (parcels ? sellerCashAtClose(game, parcels, holding, px) : 0);
+    const closeNet = (px: number) => (parcels ? closing(game, parcels, holding, px) : { you: 0, fund: 0, share: 0, name: "" });
     const counterBounds = sale.offer
       ? (() => {
           const b = counterPriceBounds(sale.offer.price, apMid(bbl, value));
@@ -331,9 +338,11 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
             <SaleAcceptConfirm
               address={parcels[bbl]?.address ?? bbl}
               price={px}
-              net={closeNet(px)}
+              close={closeNet(px)}
               exchangeNote={parcels ? exchangeLine(game, parcels, holding, px) : null}
               contract={acceptConfirm.bidIndex !== undefined}
+              pricedM={acceptConfirm.bidIndex !== undefined ? pricedBefore(game, sale.bids![acceptConfirm.bidIndex]) : undefined}
+              record={buyerRecord(game, acceptConfirm.bidIndex !== undefined ? sale.bids![acceptConfirm.bidIndex].firmId : sale.offer!.firmId)}
               onCancel={() => setAcceptConfirm(null)}
               onConfirm={() => {
                 if (acceptConfirm.bidIndex !== undefined) takeBid(bbl, acceptConfirm.bidIndex, sale.bids?.[acceptConfirm.bidIndex]?.name);
@@ -377,7 +386,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                         numbers): the plan it priced the bid on, and what that is built
                         on, never the walk-away. A bid from before bids carried their
                         plan reads the firm's best plan today. */}
-                    <td className="dim">{buyerPlanWords(b.plan || planOf(b.firmId))}</td>
+                    <td className="dim">{buyerPlanWords(b.plan || planOf(b.firmId), resolveRec(parcels, game, bbl)?.class === "land")}</td>
                     <td className="dim">{b.dropped ? lostBidWords(b.note) : b.note}</td>
                     <td>
                       {!b.dropped && (
@@ -390,7 +399,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                           {b.counterM !== game.month && (sale.round ?? 0) === 0 && (
                             <button className={"btn-mini" + (counterOn === i ? " on" : "")}
                               title={`Private counter to ${b.name}`}
-                              onClick={() => { setCounterOn(counterOn === i ? null : i); setCounterPx(counterFrom(sale.ask, b.price)); }}>
+                              onClick={() => (counterOn === i ? setCounterOn(null) : readThen(() => counterFrom(sale.ask, b.price), (px) => { setCounterPx(px); setCounterOn(i); }))}>
                               Counter
                             </button>
                           )}
@@ -499,7 +508,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
             })()}
             <div className="btn-row">
               <button className="btn btn-buy" onClick={() => setAcceptConfirm({})}>
-                {sale.offer.contract && !sale.offer.held ? "Close now" : `Accept ${usd(sale.offer.price)}`}, {closeNet(sale.offer.price) < 0 ? `you pay ${usd(-closeNet(sale.offer.price))}` : `net ${usd(closeNet(sale.offer.price))}`}
+                {sale.offer.contract && !sale.offer.held ? "Close now" : `Accept ${usd(sale.offer.price)}`}, {closingWords(closeNet(sale.offer.price), cashWords)}
               </button>
               {!(sale.offer.contract && !sale.offer.held) && <button className="btn" onClick={() => declineOffer(bbl)}>Decline</button>}
             </div>
@@ -507,7 +516,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
               <>
                 <Slider
                   label="Counter"
-                  value={counter || counterFrom(sale.ask, sale.offer.price)}
+                  value={counterNow}
                   min={counterBounds.min}
                   max={counterBounds.max}
                   step={counterBounds.step}
@@ -524,8 +533,8 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
                   hint="One counter a month. Buyer may raise, hold or withdraw."
                 />
                 <div className="btn-row">
-                  <button className="btn" onClick={() => counterSale(bbl, counter || counterFrom(sale.ask, sale.offer!.price))}>
-                    Counter at {usd(counter || counterFrom(sale.ask, sale.offer.price))}
+                  <button className="btn" disabled={!counterNow} onClick={() => counterSale(bbl, counterNow)}>
+                    Counter at {usd(counterNow)}
                   </button>
                 </div>
               </>
@@ -643,7 +652,7 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
   return (
     <div className="deal">
       <div className="deal-head">Sell</div>
-      <ValueBridgeFold br={saleBridge} rentVs={saleRec ? leaseRentVsMarket(game.econ, saleRec, holding) : null} summary={<>Appraisal: {band(bbl, value)}.</>} />
+      <ValueBridgeFold mixed={!!saleRec && isMixedUse(saleRec)} br={saleBridge} rentVs={saleRec ? leaseRentVsMarket(game.econ, saleRec, holding) : null} summary={<>Appraisal: {band(bbl, value)}.</>} />
       <Slider
         label="Asking price"
         value={price}
@@ -775,7 +784,8 @@ export function BlindBidDesk({ bbl, appr, value }: { bbl: string; appr: Approach
   // bid the player sees is the bid the engine books.
   const bid = Math.max(1000, Math.round((ap * mult) / 1000) * 1000);
   const probes = live.probes ?? 0;
-  const noDeposit = depositShortLine(bid, spendable(game, useStore.getState().parcels!).total, game.cash);
+  const book = useStore.getState().parcels!;
+  const noDeposit = depositShortLine(bid, spendable(game, book).total, game.cash, yourDeposit(game, book, bbl, bid));
   // a bid no higher than the one they refused can only fail again
   const refused = live.lastBid && bid <= live.lastBid ? `${usd(live.lastBid)} declined. Bid higher.` : null;
   // buyOffMarket kills a blind conversation at approachLastM with "that has gone cold";
@@ -897,7 +907,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   // and it is only credible while the street still believes your finals.
   const [isFinal, setIsFinal] = useState(false);
   const purse = spendable(game, parcels).total;
-  const noDeposit = (x: number) => depositShortLine(x, purse, game.cash);
+  const noDeposit = (x: number) => depositShortLine(x, purse, game.cash, yourDeposit(game, parcels, bbl, x));
   // THE SLIDER FOLLOWS THE CONVERSATION. It kept the opening default after you
   // had offered, so paying ask and hearing a counter left a "Counter at" button
   // BELOW your own last number. Each time a round lands, it starts from what
@@ -968,7 +978,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
       {earlyLeft > 0 && (
         <div className="hint" style={{ marginTop: 6 }}>
           <strong>First look</strong> from {earlyShop ?? "a broker"}, exclusive for {earlyLeft} mo.
-          {early?.quietFrom ? " Motivated seller. Listed publicly after that." : " Letting it lapse hurts your standing with the broker."}
+          {early?.quietFrom ? " Motivated seller. Listed publicly after that." : " No answer needed. Passing means fewer first looks at this type from them."}
         </div>
       )}
       {card && (
@@ -1010,7 +1020,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
           <Row k={<><Gloss term="going-in cap">Going-in cap</Gloss></>} v={`${fixed(goingInPct, 2)}%`} strong />
           {rec && rec.class !== "land" && (() => {
             const br = marketValueBridge(game, rec, bbl, gradeOf(game, rec), parcels);
-            return br ? <ValueBridgeFold br={br} rentVs={ip?.h ? leaseRentVsMarket(game.econ, rec, ip.h) : null} summary={<>Appraised at {usd(br.band.lo)} to {usd(br.band.hi)}</>} /> : null;
+            return br ? <ValueBridgeFold mixed={isMixedUse(rec)} br={br} rentVs={ip?.h ? leaseRentVsMarket(game.econ, rec, ip.h) : null} summary={<>Appraised at {usd(br.band.lo)} to {usd(br.band.hi)}</>} /> : null;
           })()}
           {/* Stabilised beside it and never instead of it. If this line is far
               above the one at the top, you are buying a leasing job. */}
@@ -1130,7 +1140,7 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
         const said = otherFirmsLine(live);
         return (
           <div className="hint dim">
-            Other buyers: {said.count}. {said.names}.
+            Other buyers: {said.count}. {said.names}{said.names.endsWith(".") ? "" : "."}
             {talks && !lastMonth && " Your offer stands. The seller can accept at any month end."}
           </div>
         );
@@ -1259,6 +1269,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
     return alt?.id ?? "cash";
   })();
   const { max, selected, prodDef, annualDs, annualDsAm, ioToBalloon, pending, closeProduct, closeLev } = select(picked, lev);
+  const { err: closeNo } = useClosingCheck(game, parcels, off ? "buyOffMarket" : "closeDeal", pending ? null : off ? [bbl, closeProduct, closeLev, bid] : [bbl, closeProduct, closeLev]);
   const { principal, equity } = selected;
   // THE RESOLVED RECORD, for the same reason buyQuote uses one: the static
   // table is the lot at generation, not what is standing on it today.
@@ -1273,12 +1284,13 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
   // the same roll the deed conveys.
   const ip = rec ? inPlace(rec, game, bbl, offerPrice) : null;
   // THE SPLIT (coinvest): the fund's share of the equity, set on this desk
-  // (FundSplit below) and read by the closing (fund.ts fundSplitOf).
-  const split = fundSplitOf(game);
+  // (FundChoice below) and read by the closing (fund.ts fundSplitOf).
+  const split = fundSplitOf(game, parcels, bbl, offerPrice);
   const postedDeposit = !off && game.talks?.[bbl]?.agreed ? (game.talks[bbl].deposit ?? 0) : 0;
+  const fundPosted = postedDeposit > 0 ? (game.talks?.[bbl]?.fundDeposit ?? 0) : 0;
   const fundPurse = (game.fund?.cash ?? 0) + (game.fund?.uncalled ?? 0);
-  const { remaining, short, sponsorDue, fundShort } =
-    purchaseFunding(selected, postedDeposit, split, spendable(game, parcels).total, fundPurse, game.cash);
+  const { short, sponsorDue, fundShort } =
+    purchaseFunding(selected, postedDeposit, split, spendable(game, parcels).total, fundPurse, game.cash, fundPosted);
   const noi = ip?.noi ?? 0;
   const stab = rec ? proFormaNOIYr(rec, game.econ, ip?.h?.condition ?? gradeOf(game, rec), offerPrice) : 0;
   const dscrNow = annualDs > 0 ? noi / annualDs : null;
@@ -1348,7 +1360,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
                 const pq = quoteOf(p.id);
                 const desk = lenderByName(game, p.lender);
                 const sp = desk ? stayingPower(game, desk) : null;
-                const no = refusalReason(p, pq, rec, noi);
+                const no = refusalReason(pq, rec);
                 return (
                   <tr key={p.id} className={picked === p.id ? "on" : ""} aria-disabled={!!no} onClick={() => { if (!no) setProduct(p.id); }}>
                     <td><label><input type="radio" name={`card-lender-${bbl}`} checked={picked === p.id} disabled={!!no} onChange={() => setProduct(p.id)} />{p.lender}
@@ -1393,8 +1405,9 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
             />
           ) : null}
           {max.principal <= 0 && (
-            <div className="hint">{noLoanLine(prodDef, max, rec, noi)}</div>
+            <div className="hint">{noLoanLine(prodDef, max, rec)}</div>
           )}
+          {!off && !pending && <LoanSince game={game} parcels={parcels} bbl={bbl} picked={picked} lends={(id) => quoteOf(id).principal > 0} />}
           {!pending && principal > 0 && rec && rec.class !== "land" && rec.bldgArea > 0 && (
             <div className="grid">
               <Row k={<Gloss term="all-in rate">All-in rate</Gloss>} v={`${selected.allInPct.toFixed(2)}%`} bad={negLev} />
@@ -1434,24 +1447,25 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
             )}
             <Row k="Equity" v={postedDeposit > 0 ? `${usd(equity)}, ${usd(postedDeposit)} deposit paid` : usd(equity)} strong bad={short > 0} />
           </div>}
-          <FundSplit game={game} parcels={parcels} equity={equity} posted={postedDeposit} />
+          <FundChoice game={game} parcels={parcels} bbl={bbl} price={offerPrice} equity={equity} posted={postedDeposit} fundPosted={fundPosted} />
           {!pending && sponsorDue > 0 && <LocSplitHint need={sponsorDue} game={game} parcels={parcels} />}
           <div className="btn-row">
             <button type="button" className="btn" onClick={() => setStage("structure")}>Back</button>
             <button
               className="btn btn-buy"
-              disabled={pending || short > 0}
+              disabled={pending || short > 0 || !!closeNo}
               onClick={() => {
                 if (off) buyOff(bbl, closeProduct as never, closeLev, bid);
                 else useStore.getState().closeDeal(bbl, closeProduct, closeLev);
               }}
             >
-              {closeLabel ?? `Close at ${usd(offerPrice)}`}, {pending ? "updating" : `${usd(remaining)} due`}
+              {closeLabel ?? `Close at ${usd(offerPrice)}`}, {pending ? "updating" : closeWords(game, split, equity, postedDeposit, fundPosted)}
             </button>
             {!off && (
               <CancelPurchaseButton bbl={bbl} deposit={postedDeposit} />
             )}
           </div>
+          {!pending && !(short > 0) && closeNo && <div className="hint neg">{closeNo}</div>}
           {!pending && short > 0 && (
               <div className="hint">
                 You are {usd(short)} short.
@@ -1610,13 +1624,12 @@ export function ListSection({ bbl, appraisal: january, onDone }: { bbl: string; 
   const mode = resting ? "quiet" : "marketed";
   const asListed: Holding = { ...h, sale: { ...(h.sale ?? { ask: 0, listedM: 0 }), mode } };
   const p = saleProceedsToSeller(game, parcels, asListed, ask);
-  const kept = sellerCashAtClose(game, parcels, asListed, ask);
   // the tax is only in the figure when the sale does not open an exchange (sellerCashAtClose)
   const later = exchangeLine(game, parcels, asListed, ask);
   const off = [
     mode === "marketed" ? "the broker's fee" : "the off-market fee", "other selling costs",
     ...(p.loanPayoff > 0 ? [`the ${usd(p.loanPayoff)} loan`] : []),
-    ...(p.breakFee > 0 ? [`its ${usd(p.breakFee)} prepayment penalty`] : []),
+    ...(p.breakFee > 0 ? [`its ${usd(p.breakFee)} ${chargeWords(p.breakFee, fileDueOn(h))}`] : []),
     ...(p.deposits >= 1 ? [`${usd(p.deposits)} tenant deposits`] : []),
     ...(p.bills >= 1 ? [`${usd(p.bills)} unpaid bills`] : []),
     ...(p.partner + p.investors > 0 ? ["your partners' share"] : []),
@@ -1646,7 +1659,7 @@ export function ListSection({ bbl, appraisal: january, onDone }: { bbl: string; 
       />
       <InstructionFields accept={insAccept} decline={insDecline} setAccept={setInsAccept} setDecline={setInsDecline} />
       <div style={{ marginTop: 6 }}>
-        At {usd(ask)} you {kept < 0 ? <>pay about <b className="mono neg">{usd(-kept)}</b></> : <>net about <b className="mono">{usd(kept)}</b></>} after {off.slice(0, -1).join(", ")} and {off[off.length - 1]}.
+        At {usd(ask)} {closingWords(closing(game, parcels, asListed, ask), (v) => (v < 0 ? `you pay about ${usd(-v)}` : `you net about ${usd(v)}`))} after {off.slice(0, -1).join(", ")} and {off[off.length - 1]}.
         <ExchangeNote className="hint" line={later} />
       </div>
       <div className="btn-row" style={{ marginTop: 6 }}>

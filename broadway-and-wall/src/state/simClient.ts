@@ -48,9 +48,8 @@ let last: { seen: readonly string[]; ended: Promise<void> } | null = null;
 /** What is played ahead is dropped, unless it is played from this very state. */
 export function dropNativeGuess(but?: GameState | null, parcels?: ParcelTable | null) {
   if (!ahead || landing || (ahead.on === but && ahead.parcels === parcels)) return;
-  ahead.drop();
+  ahead.drop();   // (it forgets the lane's town where a month it played had cut lots: most decisions leave the table as it was)
   ahead = null;
-  forgetLaneTown(1);
 }
 /** `seen`: the cards already shown, which do not stop a turn. */
 export function primeAhead(from: GameState, parcels: ParcelTable, adjacency: Adj, seen: readonly string[]) {
@@ -94,8 +93,9 @@ async function monthCore(s: GameState, parcels: ParcelTable, bbls: string[], adj
     if (first) r = await finishNativeMonth(first.text, s, parcels, bbls, lane1, 1, first.key).catch(() => null);
     if (line && first && r) {
       text = first.text;
-      line.next(r);
+      // (the page's engine takes the month it has read ahead, before the line has the one after it read)
       adoptInPage(r, text, first.said);
+      line.next(r);
       where = "native-ahead";
     } else {
       if (line) { landing = false; dropNativeGuess(); }

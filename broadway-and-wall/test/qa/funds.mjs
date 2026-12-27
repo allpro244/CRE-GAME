@@ -18,9 +18,12 @@ export default (E,{read,sync,step})=>{
     syncDebt:(g,r)=>{step(g,"syncDebt",r.id);},
     horizonOf:(g,r,capital=r.mind?.capital??E.sourceOf(r))=>{sync(g);return read("horizon",capital,firm(g,r));},
     fundVintageM:on("fundVintage"),
+    /** the fund that bought a deed: the firm's pin on it, else its current fund (team.rs deed_end_m reads the same) */
+    deedVintageM:(g,r,bbl)=>r.deedFundM?.[bbl]??E.fundVintageM(g,r),
     deedEndM:(g,r,bbl)=>{sync(g);return read("deedEnd",bbl,firm(g,r))[0]??undefined;},
     startFundClock:(g,r)=>{step(g,"startFundClock",r.id);},
     dealLtvCap:on("dealLtvCap"),
+    firmLimits:on("firmLimits",a=>a.map(num)),
     tickRivals:g=>{step(g,"tickRivals");},
     tickTakePrivateApproach:g=>{step(g,"takePrivateApproach");},
     /** adds the deeds the window takes for its own to the set `own` */

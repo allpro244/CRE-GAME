@@ -1069,3 +1069,355 @@ The owner's note: cranes clip into buildings, are out of scale for their lots, a
 - `tools/check-sites.gd` stages 90 jobs on a real town and follows every crane through five rounds: nothing may enter a building, a frame or another crane. With the clearance taken out it fails (thousands of hits), so it does look.
 - Cost, headless in the cloud, 90 sites rebuilt in one month: 418 ms, against 395 ms before. A moving crane costs about 0.05 ms a frame of script. Not measured on a PC.
 - The game has no night, so lights do not come on at the end of a job.
+
+## Less work per frame, same picture · 25 December 2026
+
+Largest generated city (Great City, Metropolis, map seed 20261216, economy seed 777), played 14 months: 33 building sites. Ultra, 1920 by 1080, Forward+ on software Vulkan. **None of this was measured on a real PC: these are counts, not frame rates.**
+
+`tools/town-months.mjs` plays the town and saves what the page sends Godot; `tools/frame-cost.gd` counts what each system draws, times the scripts and lands months. Focus -80, -30 (downtown), yaw 40.
+
+| January, 15:30 | Draw calls before | Now | Triangles before | Now |
+| --- | ---: | ---: | ---: | ---: |
+| The game's camera, 450 m | 5,551 | 5,497 | 39.1M | 31.9M |
+| Street, 35 m | 2,745 | 2,580 | 29.1M | 25.2M |
+| Skyline, 1,400 m | 14,556 | 12,726 | 35.3M | 30.4M |
+| Building sites (-580, -600), 260 m | 4,542 | 4,454 | 33.7M | 27.5M |
+
+| July, 19:00 (the game has no night) | Draw calls before | Now | Triangles before | Now |
+| --- | ---: | ---: | ---: | ---: |
+| 450 m | 4,298 | 4,177 | 27.6M | 21.4M |
+| 35 m | 2,990 | 2,842 | 27.6M | 23.1M |
+| 1,400 m | 14,913 | 13,097 | 32.0M | 27.3M |
+
+Picture and sun's shadow together, everything at full detail (see the counter below). Video memory is the same to 2 MB. No new material or shader.
+
+**What cost the most** (450 m, before; picture + shadow, triangles): the shadow of the designed buildings 11.6M, parked cars, trees and street props 8.3M, older walls 6.7M, driving cars 4.5M, building sites 3.4M, the designed buildings themselves 3.0M. People, signs and pins are small. Scripts take 1.5 to 2.5 ms a frame.
+
+**What changed**
+- **Building sites** (`sites.gd`) were one set of instances for the whole town, in a box 40 km wide. The camera was always inside it, so every crane, crew and 10,000-triangle truck in the city was drawn whole, in the picture and in each of the sun's four shadow layers, wherever one looked. They stand in 500 m squares now, and each site that moves is its own. What stands (masts, ties, trucks) is laid out once, not every frame, and a crane neither in the picture nor throwing a shadow into it is not posed. Scripts on a busy view of sites: 0.61 to 0.32 ms.
+- **Shadows of far blocks** (`mason.gd _shade`): past 380 m the middle level of a block casts its shadow, while the near level is still what one sees.
+- **Parked cars** (`streets.gd`): past 300 m the simplified car casts the shadow. From 1,200 m a coarser car is drawn, as for the driving ones: it is 4 to 7 pixels long there, and had 2,000 triangles.
+- **Far street props** (`streets.gd _group_far`): signals (12 materials) and newsstands (29) took a draw call a material for each 150 m of town. Past 900 m a 600 m square draws them together.
+- **A month landing**: rebuilding blocks and signs starts one frame after the page's messages. Worst frame of scripts over four months: 22.0 to 18.9 ms on average, in the cloud.
+
+**The picture.** Nine views before and after at 2x, by day and at 19:00, traffic and people hidden, camera and cranes held: between 0 and 0.2% of pixels differ by more than 8 of 255, single pixels along shadow edges and far cars. The worst spots were looked at five times enlarged. Screen effects (bounced light, reflections) were off in these pictures and nothing here touches them.
+
+**Godot's triangle counter is too low for some things.** A MultiMesh whose mesh has its own levels of detail counts as one instance, however many it draws. The sites showed as 0.04M where 0.69M were drawn. Earlier figures in this file have that error. `frame-cost.gd` switches levels of detail off to count.
+
+**On a PC:** `Benchmark.cmd` has two new switches in its Ultra cost passes: `sites` (building sites off) and `farcut` (far parked cars, props and shadows as before this round). They take the places of `leaves` and `thinshadows`, which `--pcbench-cam=full` still flies.
+
+**Left, in order of size**
+- The driving cars' shadow is 2.9M triangles at 450 m: `flow.gd` gives the shadow node the light model, where its comment says the far mesh. Not touched, as another agent had the file.
+- Older walls: 1,800 shadow draw calls at 450 m, one for each kind of trim in each block.
+- One building in a rebuilt block or one site is a single step of 9 to 16 ms in the cloud, over the 4 ms a frame meant for it.
+
+## Streets with a character each · 25 December 2026
+
+The owner's note: "Streets look boring: medians, lane markings, crosswalks, street furniture, variety." Rookwich (seed 12345, the small town) and Sedgwick Reach (seed 20261216, Great City, Metropolis), 13:00 and 18:30, from the game's camera, the street and the skyline.
+
+**What was wrong, worst first**
+1. From the game's camera every street was the same dark grey, and the footways nearly as dark.
+2. Where grids meet and round the squares lay wide asphalt no street uses (2 hectares in the small town), with pale slivers of the town's base showing through.
+3. The 20 m boulevards were bare: only paint.
+4. Bus and bike lanes were drawn by lot for each block face, so a red lane came and went by the block; the centre line was painted two or three times, a metre apart.
+5. One lamp post for every street.
+
+**What changed** (drawing only: nothing in `src/citygen`, no lot, price or save)
+- `godot/street_plan.gd` joins the generator's lines into whole streets and gives each one character: a planted median, a bus lane (with its letters), a bike lane, or two parked rows. The longest avenues come first, so every town has some of each. Boulevards always have trees down the middle.
+- **Medians** have a granite kerb, trees, hedge, flowers and keep-right boards. They stop short of every junction.
+- **Plazas**: asphalt no street uses is paved, with posts, tree tubs, tables under umbrellas, benches, a bike dock and a kiosk. 35 in the small town (1.6 ha), 55 in the Great City (1.4 ha).
+- Avenues are dark and new, side streets grey and patched, footways lighter. Lane arrows, hatched boxes where two avenues cross, humps on some long side streets.
+- Tall lamps over the avenues, the old lanterns elsewhere. Bags out on side streets, bike docks, kiosks, and now and then a steaming stack over a leaking main.
+- The nine new parts are in `blender/street_kit.py`.
+
+| Before | After |
+| --- | --- |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/square_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/square_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/boulevard_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/boulevard_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/avenue_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/avenue_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/town_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/town_after.jpg) |
+
+**Cost.** Great City, Ultra, 1920 by 1080, `frame-cost.gd`, picture and shadow together. Counts, not frame rates.
+
+| View | Draw calls before | Now | Triangles before | Now |
+| --- | ---: | ---: | ---: | ---: |
+| The game's camera, 450 m | 4,146 | 4,257 | 23.1M | 22.4M |
+| Street, 35 m | 1,802 | 1,902 | 15.6M | 15.0M |
+| Skyline, 1,400 m | 10,052 | 10,306 | 21.3M | 21.9M |
+| Over a boulevard, 260 m | 2,663 | 2,837 | 14.1M | 15.8M |
+
+Fewer from the game's camera and the street, because an avenue's new lamp has 261 triangles and the old one thousands. More over a boulevard: its trees. Video memory and script time are the same. Laying the streets takes 0.4 s longer in the largest city, 0.2 s in the small one (in the cloud).
+
+**Cars.** The lanes keep to their own side of a median, and the edge of a plaza is a road's edge (beside a square cars had kept up to 17 m off their street). No two cars touch in either town. Cars out: Great City 3,259 before and 3,312 now, the small town 1,199 and 993, six other small towns 2,814 and 2,841 together: how the loops fall changes it either way. `check-cars.gd --cars-off-limits` looks at every car against every median and plaza: it found 562 places in the Great City at first, 3 now (a corner cut).
+
+Not measured: frame time on a graphics card. Not judged in motion.
+
+## The edge of town · 25 December 2026
+
+The owner's note: "Downtown blends into the land around it", instead of stopping at a hard edge. The towns are islands, so the edge is the outer blocks and the shore. In the small towns a quarter of the blocks stand empty there: fenced gravel rectangles between full city streets, then one band of bare paving all round.
+
+- **Open land.** A block where 60% of the lots stand empty, among lots of which 45% do within 170 m, is a meadow over its lots and what lies between them. Trees gather in copses that run on over the lot lines, with brush, tall grass and, along some streets, a split-rail fence. 89 of Rookwich's 354 blocks, 13 of the Great City's 834. An empty lot downtown is still a fenced building site.
+- **Its streets** have grass between kerb and walk, half the lamps, few parked cars, and no bus lane, median, arrows, news boxes, meters or bins. Small crossings have a stop line and no stripes.
+- **The shore park.** Lawns with trees and benches lie along the promenade, broken where people cross. Where the town is thin the meadow runs down to the walk.
+- A building put up on open land clears its own lot; the rest stays green. Which blocks are open is read from the town as it was generated, so a street that fills up in play keeps its grass and its few parked cars.
+
+| Before | After |
+| --- | --- |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/edge_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/edge_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/island_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/island_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/island_evening_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/island_evening_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/shore_walk_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-2026-12/shore_walk_after.jpg) |
+
+**Cost**, against the round above. Ultra, 1920 by 1080, picture and shadow together, counts.
+
+| View | Draw calls before | Now | Triangles before | Now |
+| --- | ---: | ---: | ---: | ---: |
+| Rookwich, the game's camera, 300 m | 2,146 | 2,195 | 13.73M | 14.20M |
+| Rookwich, the edge, 450 m | 2,318 | 2,457 | 9.85M | 10.46M |
+| Rookwich, skyline, 900 m | 3,581 | 3,665 | 8.60M | 8.15M |
+| Great City, the game's camera, 450 m | 4,263 | 4,267 | 22.4M | 22.4M |
+| Great City, skyline, 1,400 m | 10,313 | 10,333 | 21.9M | 21.8M |
+
+Checked: 45 scene checks, building sites, tower looks and walkable roofs on Rookwich, no two cars touching in either town, summer and January.
+
+Not done, because it is not drawing: smaller lots, lower buildings and fewer streets toward the edge. Not measured: frame time on a graphics card.
+
+## Less work per frame, round two · 25 December 2026
+
+The same town and settings as the round before (Great City, 14 months played, Ultra, 1920 by 1080), with the new streets (#2019) and the edge of town (#2025) in; the low flight and the pictures are from before #2025. **Nothing here was measured on a real PC: these are counts from a machine without a graphics card, not frame rates.** "Before" is the same build with this round's switches off.
+
+| Picture and sun's shadow | Draw calls before | Now | Triangles before | Now |
+| --- | ---: | ---: | ---: | ---: |
+| January 15:30, the game's camera, 450 m | 4,415 | 4,403 | 22.8M | 20.3M |
+| Street, 35 m | 1,919 | 1,919 | 15.3M | 15.1M |
+| 1,000 m | 8,763 | 8,538 | 24.3M | 20.7M |
+| Skyline, 1,400 m | 11,016 | 10,431 | 23.5M | 20.8M |
+| July 13:00, 450 m | 5,893 | 5,866 | 28.3M | 25.2M |
+| 1,000 m | 11,097 | 10,843 | 30.8M | 25.6M |
+| Skyline, 1,400 m | 12,584 | 11,970 | 27.0M | 23.0M |
+
+**These do not compare with the last entry's figures.** It counted two frames after the camera had moved, before the small mouldings' shadows had been dropped (that goes 250 a frame): its 31.9M at 450 m is 23.5M once settled. `frame-cost.gd` now waits.
+
+**The longest frames of a low flight** (120 m, Ultra, everything that reaches the card, which Godot's own counters do not show):
+
+| Triangles | Before | Now |
+| --- | ---: | ---: |
+| An ordinary frame | 27.7M | 27.7M |
+| 95 of 100 frames are under | 38.6M | 29.9M |
+| The peaks, each time the bounced light moves on | 45M to 52M | 32M to 34M |
+| One frame after the camera has jumped 150 m (without the new streets) | 125M | 58M |
+
+**What changed**
+- **The bounced light** (`streets.gd _spare_light`). SDFGI, at Max and up, draws what stands round the camera again as it moves, and takes every copy of a thing whatever its visibility range: each tree four times, each parked car and lamp post with its 4,000 triangles, into cells 0.4 to 6.4 m wide. The lightest copy stands for it now.
+- **The driving cars' shadow** (`flow.gd`) comes from the coarse car where a 300 m chunk's middle is past 380 m. 2.7M triangles at 450 m before the new streets, 2.0M with them, 2.9M in July.
+- **Far blocks** (`mason.gd _shade`): past 1,000 m the far level of a block casts its shadow.
+- **Wall trim** (`world.gd HUNG`): panels, lintels and piers stop casting where the shadow map's offset is twice what they stick out, as thin mouldings did already.
+- **Far street lamps** share draw calls from 1,200 m: 540 fewer in a skyline, for 0.3M more triangles outside the picture.
+- **Instance lists** of blocks rebuilt in play are on the card once, not twice: 15 MB at most (CPU_USE_REPORT.md section 16).
+
+**The picture.** With and without all of it, in one run with the clock stopped, so every car stands in the same place: 35 m to 1,400 m, January and July, traffic in view, at the screen's size and at 2x. Of the pixels, 0 to 0.1% differ by more than 8 of 255, along shadow edges, and close up none; with the last round's cuts taken back too, 0.3% of a skyline at 2x. The bounced light was compared apart, in a park full of trees from the air and at eye level (one pixel over 12 of 255), and in four frames of a 120 m low flight (8 of 255 at most). The worst spots were looked at six times enlarged.
+
+**Tried and dropped**
+- Far blocks' shadows from 700 m: 1M triangles more, but shadow edges moved by up to five pixels and one tower's changed shape.
+- Far trees in squares: they vanished. Past the end of a visibility parent's range Godot hides its children too.
+- Sharing a designed building's equal corners: only 4% of them are.
+- Holding back a slow building to the next frame when a month lands: worst frame of scripts 15.8 to 14.4 ms, no more than chance, and twice as many frames until the town stands.
+
+**Script time** was measured again without a renderer: 2 ms a frame in flight, 5 at worst; a month's worst frame 15 to 17 ms, most of it one older building at a time. Beside software Vulkan the same scripts read up to thirty times as long, so such figures mean nothing.
+
+**On a PC:** `Benchmark.cmd` shows each cut with a switch of its own in its Ultra cost passes: `carshade`, `blockshade`, `trimshade`, `lampgroups`, `lightcopies`, and `farprops` for the last round's (called `farcut` there). They take the places of `ground`, `trees`, `furniture`, `props` and `flow`, which `--pcbench-cam=full` still flies, so it runs no longer. `farcut` takes back all of them at once (`godot/bench.gd` CUTS).
+
+**Left**
+- The shadow passes are still half of the triangles at 450 m, a third of that the middle level of blocks from 380 to 1,000 m.
+- A skyline's draw calls: the older walls (about 3,900 with their trim), 1,200 pieces of ground, 1,150 far blocks. Fewer needs shared materials.
+
+## The streets up close, and roads where the town ends · 25 December 2026
+
+The last two rounds' streets, looked at from the footway. The median's flowers were coloured wedges and its hedge a row of lumps, a bus shelter was six boxes, a kiosk a slab with a blank light. At the edge of town, full crosswalks and signals stood between empty fields. Rookwich (seed 12345, the small town) and Sedgwick Reach (the Great City), 13:00 and 18:30. Drawing only: nothing in `src/citygen`, no lot, price or save, no facade, rooftop or tower.
+
+| Before | After |
+| --- | --- |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/boulevard_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/boulevard_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/boulevard_evening_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/boulevard_evening_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/parts_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/parts_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/edge_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/edge_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/road_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/road_after.jpg) |
+
+The same corner once something is built on it: ![](broadway-and-wall/prototypes/street-block/shots/streets-up-close-2026-12/road_built.jpg)
+
+**What changed**
+- **Twenty parts made again** in `blender/street_kit.py`: the median's bed (a clipped box hedge, bedding flowers in eight colours, a new planting every 60 m, gone in winter) and its hazard board, plaza tables with folding chairs and ribbed umbrellas, bus shelter, bus stop, information kiosk, bike dock, stop, parking and one-way signs with their words on them, planters, tree tubs, benches, newspaper boxes, pay stations, bollards, litter baskets and trash cans. Lit posters have six designs. Signs, kiosks, boxes and pay stations keep out of the tree pits.
+- **Country roads** (`edge_roads.gd`). A street between open land with no building along it has a gravel shoulder over its kerb, meadow over its footway with a path trodden through, and half its trees. It has no crosswalk, signal, arrow, bollard, parked car or bin; a stop sign and a worn line are all a junction gets. 106 of Rookwich's 774 stretches of street. The city's things for it are made all the same and held back: a building on a lot beside it, or a site at work there, and they are laid, 2 ms a frame.
+- **Cars.** None touches a median or a plaza now, in either town or in two more (4 places before in the small one, 3 in the Great City), and `check-cars.gd --cars-off-limits` fails at the first. The lanes look for a plaza all along a street, not at its middle only; a median ends before cars swing round into it; and where a car's corner would still cross one, its path gives way by a hand's breadth or two (`loops.gd _keep_off`). Side streets 7.8 m wide and more have one parked row, on the same side all along, where the two ways still have 5 m: 1,500 more parked cars in the Great City, and as many on the move (3,347 against 3,312). Narrower ones, as all the small town's, have none: two cars could no longer pass.
+- **A month landing.** An older building and a building site can stop between two walls or floors and go on in the next frame (`world.gd _rest`), and the yards and the signs take turns while blocks are rebuilt. `check-cell-rests.gd` builds blocks both ways and compares every corner: 62 blocks and sites, 1,421 rests, no difference.
+
+**Cost.** Great City, 14 months played, Ultra, 1920 by 1080, 13:00, `frame-cost.gd`, picture and shadow together. **Counts from a machine without a graphics card, not frame rates.**
+
+| View | Draw calls before | Now | Triangles before | Now |
+| --- | ---: | ---: | ---: | ---: |
+| The game's camera, 450 m | 5,860 | 5,610 | 25.4M | 25.4M |
+| Street, 35 m | 1,787 | 1,523 | 13.3M | 12.9M |
+| Skyline, 1,400 m | 11,775 | 11,217 | 22.7M | 22.6M |
+| Over a boulevard, 260 m | 4,560 | 3,305 | 19.5M | 15.0M |
+| On the boulevard, 35 m | 1,447 | 1,177 | 10.1M | 7.9M |
+
+What paid for it: a part's plain colours are one surface, not a draw call each (`kitpaint.gdshader`); a light copy of each part stands for it farther off and in every shadow; a fire hydrant had 10,200 triangles and has 2,700; and a parked or driving car's shadow comes from a copy of 700 triangles at most made for it. The visible parked car is Godot's own simplifier's work now, 4,700 triangles where merging corners on a grid had left 6,300 and dents.
+
+| Scripts, eight months landing, two runs, no renderer | Before | Now |
+| --- | ---: | ---: |
+| The worst frame of a month, on average | 14.9 ms | 12.4 ms |
+| Of that the rebuilt blocks, on average | 11.8 ms | 8.3 ms |
+| An ordinary frame | 2.6 ms | 2.4 ms |
+
+**Left**
+- What stands in a month's worst frame now is mostly the page's own messages, 7 to 8 ms of it.
+- The solid tables and chairs outside some shops belong to the building designs (`mason/src/d`), which this round did not touch.
+- Whole ordinary frames were not timed on a graphics card, and nothing was judged in motion.
+
+## Parks, squares and the shore · 25 December 2026
+
+What lies between the streets, brought up to them. Rookwich (seed 12345, the small town) and Sedgwick Reach (seed 20261216, the Great City), Max, from the game's height, low over it and at walking height; 13:00, last light (19:00), rain and snow. Drawing only: nothing in `src/citygen` or the engine, no lot, price or save, no facade, rooftop or tower.
+
+**The game has no night** (owner, 15 December: no night, no dusk, no lamp light pools), so there was nothing to look at after 19:00 and no lamp light was added.
+
+**The ten worst things, worst first**
+1. The rocky shore was a flat brown sheet, the marsh a lawn with a gravel strip, the beach bare clay.
+2. Flower beds were green blocks with rows of orange cones, like flowerpots.
+3. Trees had round doilies for leaves, some hanging in the air, and stood on cones; low over a park a spray became one leaf a metre long.
+4. Park paths and courts were orange earth, the loudest thing in a park from the air.
+5. Lawns were mint green felt.
+6. Wedges of paving or open water showed between the shore's pieces.
+7. A gravel strip and a second railing ran down the middle of the quay.
+8. The railing was three boxes, 1,800 times over.
+9. Noon rain read as nightfall, with puddles as black blobs even on pale stone.
+10. Park lamps burned at noon, no park had a playground, and the churchyard had no graves.
+
+| Before | After |
+| --- | --- |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/square_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/square_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/park_walk_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/park_walk_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/battery_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/battery_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/beach_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/beach_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/beach_walk_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/beach_walk_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/quay_walk_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/quay_walk_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/rocks_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/rocks_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/marsh_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/marsh_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/great_city_park_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/great_city_park_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/great_city_walk_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/great_city_walk_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/last_light_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/last_light_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/rain_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/rain_after.jpg) |
+
+New, with nothing before it: ![](broadway-and-wall/prototypes/street-block/shots/parks-shore-2026-12/churchyard_after.jpg)
+
+**What changed**
+- **Trees** (`street_kit.py grown_tree`, `foliage.gdshader`): sprays folded along their twigs, with a stem and leaves standing off it; a trunk that spreads into its roots; no twig far outside the crown. A bigger tree has more leaves, not bigger ones, and with distance leaves grow two and four cells wide, each spray at a distance of its own, so none turns into one ragged leaf. The wood has less than half its triangles, which paid for the whole round. The fir has a far copy of its own (Godot's simplifier had left it without a top).
+- **Parks** (`park.gd`): hedge, bedding and lavender borders; pale stone-dust paths with ragged grass over their edges (`lawnedge`); courts with granite bands; mulch round every trunk; a two-bowl fountain; cast lamps, out by day; a playground (tower, slide, rope bridge, swings, springers) where a lawn has room between its walks; rows of stones in the churchyard. The generator's random numbers are untouched: no tree moved, those on a playground are left out.
+- **The shore** (`streets.gd _shore_life`): boulders heaped at the waterline, beds of reeds, dune grass in drifts, wrack, driftwood, groynes, lifeguard chairs; weed below the tide line, ladders and ring buoys on the sea wall. The wedges between the shore's pieces are filled. The generator's walk along the water is two courses of granite in the paving, and the quay has one railing, at the water.
+- **Rain**: a puddle shows the paving through it, darker, and the exposure is 1.8 times what it was in rain (`atmosphere.gd`).
+
+**Cost.** Ultra, 1920 by 1080, 13:00, `frame-cost.gd`, picture and shadow together. **Counts from a machine without a graphics card, not frame rates.**
+
+| View | Draw calls before | Now | Triangles before | Now |
+| --- | ---: | ---: | ---: | ---: |
+| Rookwich, the game's camera, 300 m | 2,820 | 2,764 | 14.8M | 12.3M |
+| Rookwich, over the square, 45 m | 1,206 | 1,202 | 12.3M | 11.1M |
+| Rookwich, over the battery park, 150 m | 1,786 | 1,765 | 10.9M | 9.8M |
+| Rookwich, the beach, 120 m | 1,002 | 995 | 3.8M | 3.5M |
+| Rookwich, the marsh, 260 m | 1,369 | 1,352 | 6.1M | 5.4M |
+| Rookwich, skyline, 900 m | 3,698 | 3,664 | 7.5M | 7.1M |
+| Great City, the game's camera, 450 m | 4,043 | 4,011 | 17.1M | 15.6M |
+| Great City, over the park, 60 m | 1,436 | 1,414 | 10.8M | 10.1M |
+| Great City, the beach, 260 m | 1,699 | 1,689 | 6.4M | 5.6M |
+| Great City, the marsh, 120 m | 1,289 | 1,285 | 5.9M | 5.6M |
+| Great City, the sea wall, 120 m | 1,291 | 1,282 | 4.6M | 4.2M |
+| Great City, skyline, 1,400 m | 4,189 | 4,156 | 6.7M | 6.6M |
+
+Texture memory is the same (821 MB), buffers 1 MB more at most. No lights were added. What paid: the lighter trees, near and far; no shadow past 190 m from railings, grass and beds; single small things not drawn past 900 m, where they are two or three pixels; the second railing on the quay.
+
+Checked: the same town on 1, 2 and 4 cores (`city-hash.gd`, 16 lines, both towns), `check-lanes.py`, 7,816 garden checks, distant trees, park distances, no car on a median or plaza. A town goes up no slower (4.7 to 4.9 s against 5.3 to 5.7).
+
+Colours were judged in Forward+: the OpenGL renderer hid that the lawn, the rocks and the reeds bleached in full sun.
+
+**Left**
+- Not measured: frame time on a graphics card. Not judged in motion: the reeds, the trees' change of leaves with distance.
+- Rain is still sombre from the air; its sky and light were left alone.
+- Where the promenade bends, its railing's sections overlap or leave gaps, as the generator places them.
+- `check-grounds.gd` stops with a script error (`mode`) and hangs, on `main` too.
+
+## The city by day · 27 December 2026
+
+The picture as one thing: light, air, sky, water and ground, from the camera the game is played with. Rookwich (seed 12345, the small town) and Sedgwick Reach (seed 20261216, the Great City, Metropolis), Max, clear June, six views each (`tools/city-views.gd`): the skyline, a district, a street, the water's edge, a park, one's own building. By day only. Drawing only: no facade, window, rooftop, kit or design was touched, nor the engine.
+
+Looked at beside daylight photographs of New York ([Midtown and downtown in haze](https://www.pexels.com/photo/aerial-view-of-new-york-city-skyline-on-a-sunny-day-34714158/), [towards the harbour](https://www.pexels.com/photo/aerial-photography-of-city-during-daytime-529621/), [the island from the bay](https://www.pexels.com/photo/aerial-footage-of-a-bay-and-cityscape-with-skyscrapers-11317194/), [the East River](https://www.pexels.com/photo/new-york-skyline-view-from-above-12171678/), [the Hudson piers](https://www.pexels.com/photo/stunning-aerial-view-of-manhattan-skyline-34642898/), [Brooklyn's roofs](https://www.pexels.com/photo/stunning-aerial-view-of-brooklyn-skyline-31955376/), [the park and its trees](https://www.pexels.com/photo/skyscrapers-over-trees-at-central-park-16535944/)).
+
+**The five differences that cost most, worst first**
+1. Flat light: a pale wall in shade was as bright as one in the sun, and the shade was one blue tone whichever way it faced.
+2. No air: the last block of the town was as sharp and dark as the first.
+3. A dead sea (one navy sheet) under a blank or smeared sky, and no cloud's shade on the town in any dry month.
+4. Roads, yards, footways and empty lots all the same grey brown.
+5. Mustard meadows and candy green trees; the park's pond white with surf.
+
+**The cloud's pictures were not the release's.** On software Vulkan the city's reflection probe is left out, because it can turn the harbour black there. On a real card that probe covers the whole town, and its even ambient light replaces what the bounced light (SDFGI) works out. So Max, Extreme and Ultra paid for SDFGI (7 ms a frame at Ultra, 17 December) and, with the probe on in software, showed none of it at street or roof height, while cloud pictures at Max showed near black shade. Not yet confirmed on a card. `--reflection-probes` has the probe in software too. **Judge light at Max with it, or with SDFGI off.**
+
+### Light and air
+- **The shade has light of its own** (`atmosphere.gd _shade`): two lights without shadows, warm from the sunlit fronts across the street and cool from the open sky. SDFGI is off in every look. The sun is half as strong again against the fill, and the default hour is 16:30, not 15:30, for longer shadows.
+- **Air**: the haze still starts 200 m past what one looks at, but builds within a few blocks of that, not two kilometres.
+- **Clouds**: a dry month has cumulus with blue between, more of them in some months than in others, and their shade lies on the town.
+
+### Water
+- **The sun on the sea** (`water.gdshader`): at Max and up a wide sheet of light lies under the sun, as from an aeroplane, single flashes close by. How wide is worked out from Cox and Munk's measure of wave slopes (1954). The lower looks keep their narrow glint. The sea pales toward the horizon as the sky does.
+- **Ponds** were white with foam: a pond lies inside the land of the shore map, so all of it counted as the wash at a wall.
+- **High, Medium and Low** have the same balance of sun and fill as Max now, with the numbers they already had: no light or pass was added.
+- **The Build desk's picture** takes the city's sun but has a fill of its own, and came out washed pale after the light above. It has its old brightness again.
+
+Tried and dropped: lanes of wind hundreds of metres wide (they cannot be seen at playing size), a haze that starts nearer than 200 m past the focus (`check-lighting.gd` holds that ground clear, rightly), SDFGI with the city's probe out of its way (the avenues stayed far too dark at three times its strength and a brighter sky).
+
+### Ground and greens
+- **Streets** are darker and more even than the footways, so the plan of the town reads from the air. Paving, yards and quays are toned down to what they are in photographs beside a sunlit wall.
+- **Empty lots** are gravel, old asphalt and weeds, not pale sheets. **Meadows** are grass, not mustard, and tree green is a little deeper.
+
+| Before | After |
+| --- | --- |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_skyline_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_skyline_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_district_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_district_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_park_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/great_city_park_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/opening_view_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/opening_view_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/skyline_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/skyline_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/district_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/district_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/square_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/square_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/waters_edge_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/waters_edge_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/sun_on_the_sea_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/sun_on_the_sea_after.jpg) |
+| ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/sky_before.jpg) | ![](broadway-and-wall/prototypes/street-block/shots/city-by-day-2026-12/sky_after.jpg) |
+
+**Cost**, Max, 1280 by 720, `city-views.gd`, picture and shadow together. **Counts from a machine without a graphics card, not frame rates.** Below Max nothing is added: the same passes, another hour, sky and haze.
+
+| Rookwich | Draw calls before | Now | Triangles before | Now | Video memory before | Now |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Skyline, 900 m | 3,597 | 3,594 | 6.78M | 6.78M | 1,418 MB | 1,006 MB |
+| District, 300 m | 2,312 | 2,286 | 10.31M | 10.15M | 1,610 MB | 1,212 MB |
+| Over the square, 150 m | 2,210 | 2,232 | 12.55M | 12.28M | 1,666 MB | 1,261 MB |
+
+The 400 MB went with SDFGI. Its passes go with it; two lights without shadows come.
+
+The Great City's pictures are taken without the probe, which does not fit this machine's memory with that town, and its "before" with SDFGI off, which comes to the same light.
+
+**Exposure in the cloud's pictures.** Godot's meter moves by its speed times a frame's seconds. A software frame takes 3 to 5, so the step overshot and exposure jumped between its two limits, 17% apart, by an even or odd count of frames: pictures at Max taken here before may be off by that much. `city-views.gd` ties the speed to the frame, and a view now comes out alike whatever was shot before it.
+
+**Checked**: `check-lighting.gd` and the Build desk's checks; High and Low looked at too. January, late gold, morning, overcast, rain and snow were looked at while the light was tuned, not again at the end.
+
+**Left**, what still looks wrong first
+- The designed buildings' pale stone is close to white, so in shade it is still as bright as sunlit brick (facades: TODO.md).
+- The sea from the height of the whole town has little on it: no boats under way, no wakes.
+- From above, trees of one street are one size and colour.
+- Not measured: frame time on a graphics card. Not judged in motion: the glitter, the clouds' shade as it drifts.
+
+## Street fronts, window frames and roof metal on the older walls, 27 December 2026
+
+What #1779 offered and the whole designs did not already bring, carried over by hand. An older wall at the Build desk takes fitted shopfronts (canvas awnings, metal canopy, bronze, steel), an entrance (glass canopy, stone surround, steel, stoop, portico) or loading docks, with its metal, stone or canvas; window frames in five colors; and five metals on a pitched roof. Whole designs, landmarks and the six rooftops are as they were. The choice rides at the end of `BuildingDesign.kit` (`src/godot/streetSky.ts`), unpriced, and only what suits the use, height and ground floor is offered or drawn.
+
+- Two faults of the older roofs and bases went with it: gable and shed roofs had no end walls, so one saw through them, and columns or an arcade on a lot under 6 m wide left the building in the air.
+- 468 older designs were drawn on both sides: the meshes are the same to the last number, but for the gables and sheds, which are closed.
+- Six customized buildings in Rookwich (12345, natural, village; Compatibility, Medium, 1120 × 630): 2,884 draw calls close up on both sides, triangles 13,775,838 to 13,778,146; from the skyline 3,357 on both sides, 7,530,931 to 7,531,459.
+- The concrete under the trim takes three quarters of the light from any color it is given, so chosen stone is drawn in `ceramic` and metal in `pier_metal`.
+- Left out of #1779: its rooftops (the ones from #1871 stand), the new gambrel shape, crown footings, arcade arches and paver tones, which would have changed buildings already standing.
+- Repeat with `tools/check-street-sky.gd` and `tools/desk-validation.mjs`.

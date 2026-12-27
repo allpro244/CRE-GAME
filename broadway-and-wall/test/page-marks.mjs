@@ -45,7 +45,11 @@ function withCuts(text) {
     out = out.slice(0, from) + json + out.slice(from + `"@@${i}@@"`.length);
     cuts.push([...path, from, from + json.length]);
   }
-  return JSON.stringify({ cuts }) + "\u0001" + out;
+  // and where each field of the state stands
+  let at = 1;
+  const fields = Object.entries(JSON.parse(out)).map(([k, v]) => { const from = at; at += JSON.stringify(k).length + 1 + JSON.stringify(v).length + 1; return [k, from, at - 1]; });
+  assert.equal(at, out.length);
+  return JSON.stringify({ cuts, fields }) + "\u0001" + out;
 }
 const reads = Object.entries(wrapperSpecs()).filter(([, x]) => x.ret === "read" && x.args.every((a) => ["state", "parcels", "adj", "derived", "unsent"].includes(a)));
 assert.ok(reads.length > 40, `${reads.length} reads`);
@@ -86,4 +90,58 @@ for (const name of readdirSync("engine-rs/regress").filter((f) => f.endsWith(".s
   }
 }
 assert.ok(asked > 0, "no read looked at a big field");
+
+// THE NEXT MONTH READ BEFORE ITS CLICK (runtime.ts readReady): a few fields to a turn, beside the month on screen, which goes
+// on answering as itself; landed by a click at any point of it, the page's game and its engine's are the ones the whole
+// text gives, with no text crossing whole; and one dropped leaves nothing behind.
+{
+  const files = readdirSync("engine-rs/regress").filter((f) => f.endsWith(".state.json.gz")), texts = files.map((f) => withCuts(load(f)));
+  const body = (t) => t.slice(t.indexOf("\u0001") + 1), plain = (s) => JSON.stringify(s, R.replacer);
+  const turns = [];
+  globalThis.requestIdleCallback = (f) => { turns.push(f); };
+  let holds = 0, marks = 0, pieces = 0;
+  R.install({
+    ...page, state_hold: (t) => { holds++; return page.state_hold(t); }, state_hold_marked: (t) => { marks++; return page.state_hold_marked(t); },
+    state_next: (t) => { pieces++; return page.state_next(t); },
+  }, { parcels: () => parcels, adjacency: () => adjacency, cuts: () => 0 });
+  const show = (i) => { turns.length = 0; const s = R.decodeNativeState(texts[i]); R.ifaceState(s); assert.ok(R.ifaceAdopt(s, texts[i])); return s; };
+  for (let i = 0; i < texts.length; i++) {
+    const next = (i + 1) % texts.length;
+    // how far the reading has come when the click lands (Infinity: all of it), and whether it is dropped instead
+    for (const [far, dropped] of [[0], [1], [7], [Infinity], [3, true], [Infinity, true]]) {
+      show(i);
+      turns.length = 0;
+      R.readReady(texts[next]);
+      let n = 0;
+      for (; n < far && turns.length; n++) {
+        turns.shift()();
+        if (n % 5 === 0) { assert.equal(whole.state_hold(body(texts[i])), ""); assert.equal(page.state_held(), whole.state_held(), "the month on screen is another one"); }
+      }
+      assert.ok(far === Infinity ? n > 5 : n === far, `${n} turns`);
+      if (dropped) R.dropReady();
+      [holds, marks] = [0, 0];
+      const s = R.decodeNativeState(texts[next]);
+      R.ifaceState(s);
+      assert.equal(R.nativeStateText(s), body(texts[next]));
+      assert.ok(R.ifaceAdopt(s, texts[next]));
+      assert.deepEqual([holds, marks], [0, dropped ? 1 : 0], "what crossed at the click");
+      assert.equal(plain(s), plain(JSON.parse(body(texts[next]), R.reviver)), "the page's game");
+      assert.equal(whole.state_hold(body(texts[next])), "");
+      if (far === Infinity || far === 7) same(s, `${files[next]}, read before its click`);
+      else assert.equal(page.state_held(), whole.state_held());
+    }
+  }
+  assert.ok(pieces > 100, `${pieces} pieces`);
+  // what the screens asked is known by the keys the answers are kept under, for this state alone
+  const s = show(1), told = [];
+  R.onAsks(() => told.push(1));
+  const nw = R.via("netWorth", wrapperSpecs().netWorth)(s, parcels);
+  assert.deepEqual([...R.asksNow(s)], ["netWorth\u0001[]"]);
+  assert.equal(R.asksNow({ ...s }).size, 0);
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(told.length, 1);
+  assert.ok(Number.isFinite(nw));
+  R.onAsks(null);
+  delete globalThis.requestIdleCallback;
+}
 console.log(`${reads.length} reads on every saved game: the same from the page's engine with its big fields marked as with all of the state`);

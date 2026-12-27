@@ -1,5 +1,7 @@
+import { chargeWords } from "@/ui/loanCharges";
+import { OwnerName } from "@/ui/kit/Owner";
 import { jobTrouble } from "@/iface/gen/jobTrouble";
-import { stanceOf } from "@/shared/value";
+import { stanceOf, costPaid } from "@/shared/value";
 import { readMemo } from "@/ui/panels/PropertyOverview";
 import { approachLive, approachLastM } from "@/iface/gen/acquire";
 // Property panel shell — glance card + tab router for one selected deed.
@@ -10,7 +12,7 @@ import { approachLive, approachLastM } from "@/iface/gen/acquire";
 import { AskNudge } from "./AskNudge";
 import { consentFor } from "@/iface/gen/vehicles";
 import { marketAppraisal } from "@/iface/gen/value";
-import { GROUND_FMV_RESET_M, RENO_MONTHS } from "@/shared/value";
+import { GROUND_FMV_RESET_M } from "@/shared/value";
 import { memo, useEffect, useRef, useState } from "react";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
@@ -20,7 +22,8 @@ import { monthLabel } from "@/shared/types";
 import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
 import { OpsChoices } from "@/ui/panels/OpsChoices";
 import type { BuiltClass } from "@/shared/engineTypes";
-import { recoveryOf, marketRentPsfYr, flatsRollPsf, flatsAskPsf, renovationFunding, resolveRec, propertyTaxYr, useRentPsfYr, operatingStatement, landValue, proFormaNOIYr, remainingAbatement, landRead, physicalOcc, rentableSf, rentableRatio, plateOf, useRentableSf } from "@/iface/gen/value";
+import { marketRentPsfYr, flatsRollPsf, flatsAskPsf, renovationFunding, resolveRec, propertyTaxYr, useRentPsfYr, operatingStatement, landValue, proFormaNOIYr, remainingAbatement, landRead, physicalOcc, rentableSf, rentableRatio, plateOf, useRentableSf } from "@/iface/gen/value";
+import { recoveryOf } from "@/shared/value";
 import { programCost, programEffect, demolitionCost, takeoverEquityNeed, maxBuildable } from "@/iface/gen/dev";
 import { gradeOf } from "@/iface/gen/rivals";
 import { PROGRAMS } from "@/shared/dev";
@@ -32,7 +35,7 @@ import { whyNoRaze } from "@/ui/panels/file/read";
 import { stacksOf } from "@/iface/gen/plates";
 import { assignTenantFloors } from "@/ui/panels/plates";
 import { supportableOcc } from "@/iface/gen/absorption";
-import { dscr, ltv, payOffDue, rateCapCost, capStrikeFor, prepayPenalty, equityCureNeed, ltvTested } from "@/iface/gen/debt";
+import { dscr, ltv, rateCapCost, capStrikeFor, paydownDue, equityCureNeed, ltvTested } from "@/iface/gen/debt";
 import { fundableNow } from "@/iface/gen/credit";
 import { demandNow } from "@/iface/gen/demand";
 import { leaseholdQuote, landBuybackCost } from "@/iface/gen/leasehold";
@@ -44,7 +47,7 @@ import { isMixedUse, mixLabel, mixOf, uses as usesOf, useSf, dominantUse } from 
 import { USE_WORD } from "@/shared/mix";
 import { ownerAt } from "@/iface/gen/ownership";
 import { taxAppealQuote } from "@/iface/gen/tax";
-import { usd, sf, pct, termLeft, pctSigned } from "@/ui/format";
+import { afterCost, usd, sf, pct, termLeft, pctSigned } from "@/ui/format";
 import { LettingOdds, MinDealSize, LeasingDesk, ResidualRead, LandDesk, AssembleCard } from "@/ui/panels/PropertyDesks";
 import { VacantPossession, DisclosedRoll, SaleSection, OffMarketCounter, BlindBidDesk, OfferDesk, BuyButtons } from "@/ui/panels/AcquireDesk";
 import { RefiSection, RefiGlance } from "@/ui/panels/RefiDesk";
@@ -191,7 +194,7 @@ function ParcelPanelInner({
         <div className="panel-head">
           <div>
             <div className="panel-address">{rec.address}
-              {holding && <span className="chip chip-owned" style={{ marginLeft: 8, verticalAlign: "middle" }}>Owned</span>}
+              {holding && <span style={{ marginLeft: 8 }}><OwnerName game={game} bbl={holding.bbl} /></span>}
               {listing && !holding && <span className="chip chip-listed" style={{ marginLeft: 8, verticalAlign: "middle" }}>For sale</span>}
             </div>
           </div>
@@ -215,7 +218,7 @@ function ParcelPanelInner({
                   {/* PER GROSS SF, the area printed two lines up and the basis of the card's own
                       "Value / sf" (GlanceCard). It divided by rentable here, so one card showed
                       $119/sf and $96/sf for the same value (playtest 2026-12-09). */}
-                  <div className="dim">${Math.round(m.value / Math.max(1, rec.bldgArea)).toLocaleString()}/GSF value</div>
+                  <div className="dim">${Math.round((holding ? m.value : apMid(selectedBBL, m.value)) / Math.max(1, rec.bldgArea)).toLocaleString()}/GSF value</div>
                 </div>
               );
             })()}
@@ -226,7 +229,7 @@ function ParcelPanelInner({
 
       {on("summary") && <div className="chip-row">
         {!dupe && <span className="chip" style={{ background: CLASS_COLOR[rec.class] }}>{useLabel(rec)}</span>}
-        {holding && !dupe && <span className="chip chip-owned">Owned</span>}
+        {holding && !dupe && <OwnerName game={game} bbl={holding.bbl} />}
         {holding?.groundLeased && game.groundLeases?.[selectedBBL] && (game.built?.[selectedBBL]?.bldgArea || game.groundLeases[selectedBBL].builtM !== undefined) && (
           <span className="chip">Tenant's building</span>
         )}
@@ -279,7 +282,7 @@ function ParcelPanelInner({
         // question on a built lot is a different one: would a rebuild out-earn
         // what stands, and the answer names both bids so the player can read
         // which side is winning and by how much.
-        const head = `${dirt ? "Development" : "Redevelopment"} ${pencils ? "pencils" : "does not pencil"}`;
+        const head = `${pencils ? "Worth" : "Not worth"} ${dirt ? "building" : "rebuilding"}`;
         // On a built lot the three bids are for the DIRT, and on most of the
         // city both the builder's and the holder's are zero — a rebuild does
         // not pencil at today's rents or the next peak's, and the land reads
@@ -870,7 +873,7 @@ function ParcelPanelInner({
           </div>
           <div className="btn-row">
             {(() => {
-              const due = payOffDue(holding.loan, game.month, game.econ);
+              const due = paydownDue(game, selectedBBL, Math.round(holding.loan.balance));
               const facPledged = !!game.facility?.bbls?.includes(selectedBBL);
               // A JV partner has consent over the debt (vehicles.ts): the button says so rather than erroring.
               const jvBlock = consentFor(game, holding, "debt");
@@ -886,11 +889,11 @@ function ParcelPanelInner({
               );
             })()}
             {(() => {
-              const due = payOffDue(holding.loan, game.month, game.econ);
+              const due = paydownDue(game, selectedBBL, Math.round(holding.loan.balance));
               const no = game.facility?.bbls?.includes(selectedBBL) ? "Release it from the portfolio facility first." : consentFor(game, holding, "debt");
               if (no) return <span className="hint">{no}</span>;
               return <>
-                {due.penalty > 0 && <span className="hint">Incl. {usd(due.penalty)} prepayment penalty</span>}
+                {due.penalty > 0 && <span className="hint">Incl. {usd(due.penalty)} {chargeWords(due.penalty, due.file)}</span>}
                 <ShortBy need={due.due} have={fundableNow(game, parcels)} />
               </>;
             })()}
@@ -1078,7 +1081,7 @@ function ParcelPanelInner({
                the whole time; the panel simply never offered the call. */
             <>
               <div className="hint">
-                {appr.say ? `“${appr.say}” ` : ""}Declined {monthLabel(appr.q)}.{game.month < reopenM ? ` Ask again from ${monthLabel(reopenM)}.` : ""}
+                {appr.say ? `“${appr.say}” ` : ""}Declined {monthLabel(appr.q)}.{game.month < reopenM && !((appr.callM ?? 0) > reopenM) ? ` Ask again from ${monthLabel(reopenM)}.` : ""}
               </div>
               <div className="btn-row">
                 <button
@@ -1208,7 +1211,7 @@ function ParcelPanelInner({
           )}
           <OpsChoices bbl={selectedBBL} h={holding} />
           <table className="tb" style={{ marginTop: 10 }}>
-            <thead><tr><th>Capital work</th><th>Effect</th><th className="n">Due</th><th className="n">Time</th><th className="n">Cost</th></tr></thead>
+            <thead><tr><th>Capital work</th><th>Effect</th><th className="n">Gain after cost</th><th className="n">Due</th><th className="n">Time</th><th className="n">Cost</th></tr></thead>
             <tbody>
               {PROGRAMS.map((p) => {
                 const e = programEffect(game, rec, holding, p);
@@ -1217,6 +1220,7 @@ function ParcelPanelInner({
                 return (
                   <tr key={p.id}>
                     <td>{p.label}</td><td>{e.state === "running" ? "Under way" : isNew ? "As new" : what}</td>
+                    <td className={"n" + (!isNew && e.left < 0 ? " bad" : "")}>{isNew || e.state === "running" ? "" : usd(e.left)}</td>
                     <td className="n">{e.dueM <= game.month ? "Now" : monthLabel(e.dueM)}</td><td className="n">{p.months} mo</td>
                     <td className="n"><button className="btn btn-sm" disabled={isNew || !!holding.program} title={holding.program ? "One program at a time" : undefined}
                       onClick={() => useStore.getState().program(selectedBBL, p.id)}>Replace {usd(programCost(rec, game, p))}</button></td>
@@ -1242,7 +1246,7 @@ function ParcelPanelInner({
               <button className="btn" disabled={!renovationFunding(rec, game)} onClick={() => renovate(selectedBBL)}>
                 Vacate and renovate {usd(renovationFunding(rec, game)?.total ?? 0)}
               </button>
-              <span className="hint">{RENO_MONTHS} mo. Incl. lease buyouts and deposits.</span>
+              <span className="hint">{(() => { const q = renovationFunding(rec, game); return q ? `${q.months} mo. Incl. lease buyouts and deposits. ${afterCost(q.left)}.` : ""; })()}</span>
             </div>
           )}
         </div>
@@ -1305,6 +1309,7 @@ function ParcelPanelInner({
         <div className="deal">
           <div className="deal-head">Your position, since {monthLabel(holding.boughtM)}</div>
           <div className="grid">
+            {(holding.swapGain ?? 0) > 0 && <Row k="Paid, incl. closing costs" v={usd(costPaid(holding))} />}
             <Row k="Cost basis" v={usd(holding.costBasis)} />
             {(holding.deprTaken ?? 0) > 0 && <Row k="Depreciation taken" v={usd(-holding.deprTaken!)} />}
             <Row k="Assessed value" v={usd(holding.assessed ?? holding.costBasis)} />
@@ -1419,7 +1424,7 @@ function PaydownRow({ bbl }: { bbl: string }) {
   const cure = Math.min(bal - 1, Math.round(equityCureNeed(rec, game, h, parcels)));
   const amt = Math.round(Number(txt.replace(/[^0-9.]/g, "")) || 0);
   const valid = amt > 0 && amt < bal;
-  const pen = valid ? prepayPenalty({ ...loan, balance: amt }, game.month, game.econ) : 0;
+  const { penalty: pen, file } = valid ? paydownDue(game, bbl, amt) : { penalty: 0, file: 0 };
   const tooMuch = valid && amt + pen > game.cash;
   const jvBlock = consentFor(game, game.holdings[bbl], "debt");
   return (
@@ -1442,7 +1447,7 @@ function PaydownRow({ bbl }: { bbl: string }) {
       >
         Pay down{valid ? ` ${usd(amt + pen)}` : ""}
       </button>
-      {valid && pen > 0 && <span className="hint">Incl. {usd(pen)} prepayment penalty</span>}
+      {valid && pen > 0 && <span className="hint">Incl. {usd(pen)} {chargeWords(pen, file)}</span>}
     </div>
   );
 }

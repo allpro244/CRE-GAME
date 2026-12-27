@@ -9,7 +9,7 @@
 //! TypeScript prices it in its own engine, and the reader reports it.
 
 use crate::jsnum::min;
-use crate::land::market::{Abate, Bands, DeskPx, LandQueue, LocBands, LocRisk, LossBy, Market, OpexIdx, PerClass, Rec, TenderExp, TierCtx, REC_STRIDE};
+use crate::land::market::{Abate, Bands, DeskPx, LandQueue, LocBands, LocRisk, LossBy, Market, OpexIdx, PerClass, Rec, SaleFit, TenderExp, TierCtx, LOT_X, REC_STRIDE, SALE_FIT};
 use crate::land::{land_psf, market_ok, Ctx};
 use crate::state::types::{Econ, ParcelRecord};
 use crate::state::{JsMap, JsNum};
@@ -169,14 +169,27 @@ fn fin(x: f64) -> R<f64> { if x.is_finite() { Ok(x) } else { Err(Refused) } }
 fn opt(x: Option<f64>, absent: f64) -> R<f64> { match x { None => Ok(absent), Some(v) => fin(v) } }
 
 /// One lot as landRs.ts landRecRs lays it out, or None where it is refused.
-pub fn rec_of(r: &ParcelRecord, e: &Econ) -> Option<Rec> { rec_buf(r, e).map(|b| Rec::read(&b)) }
+pub fn rec_of(r: &ParcelRecord, e: &Econ) -> Option<Rec> { rec_buf_of(r, e, true).map(|b| Rec::read(&b)) }
 
 // Internal prices include district utilization in their memo key. External packed lots keep their ABI.
-pub const PRICE_STRIDE: usize = REC_STRIDE + 3;
+pub const PRICE_STRIDE: usize = REC_STRIDE + 3 + SALE_FIT;
 /// Where a lot's kept price stands among them (Rec::kept; NaN: none).
 pub const KEPT_AT: usize = REC_STRIDE + 2;
 /// The numbers `rec_of` reads the lot from: everything the land kernel knows of it.
-pub fn rec_buf(r: &ParcelRecord, e: &Econ) -> Option<[f64; PRICE_STRIDE]> {
+pub fn rec_buf(r: &ParcelRecord, e: &Econ) -> Option<[f64; PRICE_STRIDE]> { rec_buf_of(r, e, false) }
+/// Where the pair (i, j), i no more than j, stands in the upper half of a 5 by 5 written row by row.
+pub(super) fn upper(i: usize, j: usize) -> usize { i * (2 * (LOT_X + 1) - i - 1) / 2 + j }
+/// The town's reading of its sales (Econ.landSales) at one lot: all that does not turn on its income approach.
+fn sale_fit(f: &crate::state::types::EconLandSales, x: &[f64; LOT_X]) -> [f64; SALE_FIT] {
+    let at = |p: &[JsNum]| {
+        let (mut a, mut b) = (0.0, 0.0);
+        for i in 0..LOT_X { for j in i..LOT_X { a += p[upper(i, j)].0 * x[i] * x[j] * if i == j { 1.0 } else { 2.0 }; } b += p[upper(i, LOT_X)].0 * x[i]; }
+        [a, b, p[upper(LOT_X, LOT_X)].0]
+    };
+    let ([a, b, c], [a0, b0, c0]) = (at(&f.p), at(&f.p0));
+    [(0..LOT_X).fold(0.0, |s, i| s + f.b[i].0 * x[i]), f.b[LOT_X].0, a, b, c, a0, b0, c0]
+}
+fn rec_buf_of(r: &ParcelRecord, e: &Econ, kept_too: bool) -> Option<[f64; PRICE_STRIDE]> {
     let mut b = [0.0; PRICE_STRIDE];
     let go = |b: &mut [f64; PRICE_STRIDE]| -> R<()> {
         b[REC_STRIDE] = e.parkingFill.as_ref().map_or(f64::NAN, |d| d.get(&r.district).map_or(0.0, |v| v.0));
@@ -204,6 +217,11 @@ pub fn rec_buf(r: &ParcelRecord, e: &Econ) -> Option<[f64; PRICE_STRIDE]> {
         }
         if let Some(own) = e.filedAt.as_ref().and_then(|f| f.get(&r.bbl)) {
             for (i, u) in CLASSES.iter().enumerate() { b[17 + i] = opt(own.get(u).map(|x| x.0), 0.0)?; }
+        }
+        b[KEPT_AT + 1] = f64::NAN;
+        // (a lot's own kept price stands whatever the sales say: `kept_too` where the reader asks what they do)
+        if let Some(f) = e.landSales.as_ref().filter(|_| kept_too || !b[KEPT_AT].is_finite()) {
+            if let Some(x) = SaleFit::lot_x(b[5], b[1].max(b[2]), b[0]) { b[KEPT_AT + 1..].copy_from_slice(&sale_fit(f, &x)); }
         }
         for (i, rad) in T::ANCHOR_RADII.iter().enumerate() {
             b[21 + i] = opt(r.tradeDraw.as_ref().and_then(|d| d.get(&crate::fmt::number_to_string(*rad))).map(|x| x.0), f64::NAN)?;
@@ -234,7 +252,7 @@ pub fn residual_scheme(r: &ParcelRecord, e: &Econ, m: &Market) -> Result<Option<
 /// value.ts residualScheme(rec, econ, rentMult): the residual with the underwriter's rents at `rent_mult`.
 pub fn residual_scheme_at(r: &ParcelRecord, e: &Econ, m: &Market, rent_mult: f64) -> Result<Option<crate::land::ResidualScheme>, ()> {
     let x = rec_of(r, e).ok_or(())?;
-    let cx = Ctx { m, own: crate::land::market::Rents::of(m), uw: crate::land::value::underwriting_rents(m, rent_mult) };
+    let cx = Ctx { m, own: crate::land::market::Rents::of(m), uw: crate::land::value::underwriting_rents(m, rent_mult), plain: false };
     Ok(crate::land::residual_scheme(&x, &cx))
 }
 

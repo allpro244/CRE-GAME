@@ -51,7 +51,7 @@ for (const [seed, density, plan] of [[1703, "village", 22], [41, "provincial", 2
     // Which deeds are for sale at the opening is the town's business and moves with every change to it, so take the ones
     // the guarantor limit binds and the buyer can pay for. Two at least, or the case is not tested.
     let bound = 0;
-    for (const capital of [300000, 350000, 450000]) {
+    for (const capital of [250000, 300000, 350000, 400000, 450000, 550000, 700000]) {
      const opening = E.firstListings(E.newGame(seed, P, capital, undefined, appWhere(city)), P, bbls);
      for (const { bbl, ask } of opening.listings) {
       if (P[bbl]?.class === "land") continue;
@@ -62,7 +62,8 @@ for (const [seed, density, plan] of [[1703, "village", 22], [41, "provincial", 2
       const terms = E.buyQuote(signed, P, bbl, ask, "harbor", 1);
       if (terms.bind !== "guarantor" || terms.equity > capital) continue;
       bound++;
-      assert.equal(terms.principal, capital);
+      // the limit, less what the lender holds back for the leases in place (as on a refinance)
+      assert.equal(terms.principal, Math.round(capital * terms.haircut));
       // An unsuccessful attempt must restore both cash and escrow for retry.
       const rejected = E.closeDeal(signed, P, bbl, "cash", 1);
       assert.ok(rejected.err);

@@ -21,7 +21,7 @@ fn duress(s:&GameState,p:&engine_rs::state::JsMap<ParcelRecord>,id:&str,bbl:&str
 /// account, run on a copy.
 fn raises(g:&GameState,p:&engine_rs::state::JsMap<ParcelRecord>)->Vec<(String,f64)> {
     let mut g=g.clone();
-    rivalsmonth::maybe_new_firm(&mut g);
+    firmentry::maybe_new_firm(&mut g,p);
     let cash:Vec<f64>=g.rivals.iter().map(|r|r.cash.0).collect();
     rivalsmonth::maybe_successor_funds(&mut g,p);
     g.rivals.iter().zip(cash).map(|(r,c)|(r.id.clone(),r.cash.0-c)).collect()
@@ -118,17 +118,17 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         // ---- the record and the name
         "outcomeEvidence"=>json!(room::outcome_evidence(a[0].as_f64(),a[1].as_f64(),num(&a[2]))),
         "sizeWeight"=>json!(room::size_weight(num(&a[0]),num(&a[1]))),
-        // the street's copy of the score (room.rs), which every firm's band and terms are read from
+        // the one score (reputation.rs), yours and every firm's, which their bands and terms are read from
         "scoreOf"=>{
-            let ev:Vec<room::Ev>=a[0].as_array().unwrap().iter().map(|e|room::Ev{m:num(&e["m"]),ev:num(&e["ev"]),size:num(&e["size"]),investor:e["kind"]=="investor"}).collect();
-            let (score,n,deals,inv)=room::score_of(&ev,num(&a[1]));
-            json!({"score":score,"n":n,"deals":deals,"investorDeals":inv})
+            let ev:Vec<room::Ev>=a[0].as_array().unwrap().iter().map(|e|room::Ev{m:num(&e["m"]),ev:num(&e["ev"]),size:num(&e["size"]),investor:e["kind"]=="investor",thin:e["thin"].as_f64().unwrap_or(0.0)}).collect();
+            let x=reputation::score_of(&reputation::as_yours(ev),num(&a[1]));
+            json!({"score":x.score,"n":x.n,"deals":x.deals,"investorDeals":x.inv})
         },
-        "floorBand"=>{let x=&a[0]; json!(room::floor_band(num(&x["score"]),num(&x["n"]),num(&x["deals"]),num(&x["investorDeals"])))},
+        "floorBand"=>{let x=&a[0]; json!(reputation::floor_band(&reputation::Score{score:num(&x["score"]),n:num(&x["n"]),deals:num(&x["deals"]),inv:num(&x["investorDeals"]),misconduct:false},false))},
         "rankBand"=>json!(reputation::rank_band(num(&a[0]),num(&a[1]))),
         "bandTerms"=>Value::Object(T::BAND_PER_OWN.iter().map(|(b,own)|(b.to_string(),json!({"perOwn":own,"hurdles":T::get(T::BAND_HURDLES,b),"promotes":T::get(T::BAND_PROMOTES,b),
             "devFee":T::get(T::BAND_DEV_FEE,b),"amFee":T::get(T::BAND_AM_FEE,b),"investor":T::get(T::BAND_INVESTOR,b),"guarantee":T::get(T::BAND_GUARANTEE,b)}))).collect()),
-        "rivalEvidence"=>with_firm(s,&a[0],|s,i|json!(room::rival_evidence(s,&s.rivals[i]).iter().map(|e|json!({"m":e.m,"ev":e.ev,"size":e.size,"kind":if e.investor{"investor"}else{"deal"}})).collect::<Vec<_>>())),
+        "rivalEvidence"=>with_firm(s,&a[0],|s,i|json!(room::rival_evidence(s,&s.rivals[i]).iter().map(|e|json!({"m":e.m,"ev":e.ev,"size":e.size,"thin":e.thin,"kind":if e.investor{"investor"}else{"deal"}})).collect::<Vec<_>>())),
         // the firm's row after the engine has written a deal's end on it: (firm, partners, price, their share, lost, the deed's result)
         "noteRealised"=>{
             let mut r=firm_row(s,&a[0]);
@@ -144,7 +144,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         },
         // the same, from each group's count, sum and sum of squares
         "credibilityFromSums"=>{
-            let c=beliefs::credibility_from_sums(&a[0].as_array().unwrap().iter().map(|g|beliefs::CredSums{n:num(&g["n"]),sx:num(&g["sx"]),sxx:num(&g["sxx"])}).collect::<Vec<_>>());
+            let c=beliefs::credibility_from_sums(&a[0].as_array().unwrap().iter().map(|g|beliefs::CredSums{n:num(&g["n"]),w:num(&g["n"]),sx:num(&g["sx"]),sxx:num(&g["sxx"])}).collect::<Vec<_>>());
             json!({"k":[c.k],"Z":c.z})
         },
         "varianceRatioK"=>json!([beliefs::variance_ratio_k(num(&a[0]),num(&a[1]))]),
@@ -186,7 +186,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
                 "median":if m%12.0==11.0 {view("streetStanding",&[])["medianRival"].clone()} else {Value::Null}})
         },
         // the firms founded by the entry step alone, on a copy
-        "newFirms"=>{let mut g=s.clone(); firmentry::maybe_new_firm(&mut g); json!(g.rivals[s.rivals.len()..])},
+        "newFirms"=>{let mut g=s.clone(); lots::with_parcels(|p|firmentry::maybe_new_firm(&mut g,p)); json!(g.rivals[s.rivals.len()..])},
         // which of these firms takes a building at a price, each asked on its own copy
         "wouldBuy"=>lots::with_parcels(|p|{
             let rec=rec_of(p,s,key);

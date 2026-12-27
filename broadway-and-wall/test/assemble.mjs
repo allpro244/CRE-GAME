@@ -198,7 +198,7 @@ if (line) {
   // a pool at its minimum cannot lose a deed to a merge
   gf.facility = pool([A, B]);
   rf = E.assembleLots(gf, parcels, adjacency, [A, B]);
-  if (!rf.err || !new RegExp(`at least ${E.FACILITY_MIN_ASSETS}`).test(rf.err)) { console.error("FAIL thin pool should refuse", rf.err); process.exit(1); }
+  if (!rf.err || !new RegExp(`leave ${E.FACILITY_MIN_ASSETS - 1} .*, min ${E.FACILITY_MIN_ASSETS}\\.`).test(rf.err)) { console.error("FAIL thin pool should refuse", rf.err); process.exit(1); }
   console.log("pooled lots assemble ok", { pool: fb.length });
 }
 

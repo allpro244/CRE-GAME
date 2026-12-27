@@ -6,6 +6,12 @@ import type { BuiltClass } from "@/shared/engineTypes";
   // held against change orders; unspent is yours
 
 /**
+ * Who pays a lease's OpEx and taxes, off the lease itself (engine-rs month/leasedesk.rs recovery_of). The page asked the
+ * engine, which finds a lease only in a building you own: a seller's roll and every LOI got no answer and read as NNN.
+ */
+export const recoveryOf = (t: { recovery?: "nnn" | "base" | "gross"; net?: boolean }): "nnn" | "base" | "gross" => t.recovery ?? (t.net ? "nnn" : "gross");
+
+/**
  * THE DEVELOPER'S MARGIN — what the trade requires to take the risk, as a
  * share of cost. 15-20% on cost is the standard hurdle a lender underwrites
  * to and a developer will not go below; below it, nobody breaks ground.
@@ -233,9 +239,6 @@ export const COMMERCIAL_EFFECTIVE = 0.01809;
  */
 export const GROUND_FMV_RESET_M = 240;
 
-// [K: renovation time is a judgement, no schedule survey checked.]
-export const RENO_MONTHS = 6;
-
 export const MILL_RATE = COMMERCIAL_EFFECTIVE / ASSESS_RATIO;
 /** The bill per dollar of ROLL value at the adopted rate: mill rate x assessment ratio [D]. */
 export const TAX_RATE = MILL_RATE * ASSESS_RATIO;
@@ -254,3 +257,6 @@ export const TAX_RATE = MILL_RATE * ASSESS_RATIO;
  */
 export const RETAIL_FLOORS_MAX = 2;
 export const INDUSTRIAL_FLOORS_MAX = 2;
+
+/** What you paid for a building: its cost for tax and the gain a 1031 exchange took off that (engine-rs credit.rs cost_paid). */
+export const costPaid = (h: { costBasis: number; swapGain?: number }): number => h.costBasis + (h.swapGain ?? 0);

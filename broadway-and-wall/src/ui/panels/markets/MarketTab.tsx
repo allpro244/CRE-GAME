@@ -40,10 +40,8 @@ import { resolveRec, marketRentPsfYr, initialCondition, scoreParts, buildingGrad
 import { marketTiPsfYr } from "@/iface/gen/leasing";
 import { salesYear } from "@/iface/gen/comps";
 import { cityLoanBook } from "@/iface/gen/loanbook";
-import { statedLtv, onIncome } from "@/iface/gen/debt";
-import { PRODUCTS } from "@/shared/debt";
-import { stayingPower } from "@/iface/gen/lenders";
 import { LineChart, BarChart, type BarGroup } from "@/ui/Chart";
+import { lenderQuote } from "@/ui/lenderQuote";
 import { derive } from "@/ui/derive";
 import { Gloss } from "@/ui/Glossary";
 import { spreadOf } from "./Today";
@@ -179,10 +177,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
   const direct = e.cityVac?.[k];
 
   // ---- debt
-  const desks = (game.lenders ?? []).filter((l) => l.failedM === undefined && stayingPower(game, l).word !== "closed")
-    .map((l) => PRODUCTS.find((p) => p.lender === l.name && !p.mezz && onIncome(p) && (!p.classes || p.classes.includes(k))))
-    .filter((p): p is NonNullable<typeof p> => !!p)
-    .map((p) => ({ name: p.lender, ltv: statedLtv(game, p, k).ltv }));
+  const desks = (game.lenders ?? []).flatMap((l) => { const q = lenderQuote(game, l, k); return q ? [{ name: l.name, ltv: q.ltv }] : []; });
   const book = derive(game, `mk-book-${k}`, () => {
     const ls = cityLoanBook(game, parcels).filter((l) => l.klass === k && l.kind === "senior");
     const bal = ls.reduce((a, l) => a + l.balance, 0);
@@ -262,7 +257,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
         <Fig k="Deliveries, 12 mo" v={`${Math.round(comp12).toLocaleString()} sf`} />
         <Fig k="Under construction" v={`${sf(pipe)} sf`} sub={`${(pipe / Math.max(1, stock) * 100).toFixed(1)}% of inventory`} />
         <Fig k="Scheduled deliveries" v={sched.map((v) => sf(v)).join(", ")} sub={in3} />
-        <Fig k={<Gloss term="months of supply">Months of supply</Gloss>} v={mos === null ? "" : mos > 120 ? "Over 120" : mos.toFixed(0)} sub={mos !== null ? "Available and under construction, at recent absorption" : pace < 0 ? "Absorption is negative" : "No absorption yet"} />
+        <Fig k={<Gloss term="months of supply">Months of supply</Gloss>} v={mos === null ? "" : mos > 120 ? "Over 120" : mos.toFixed(0)} sub={mos !== null ? "Available and under construction, at recent absorption" : pace < 0 ? "Recent absorption is negative" : "No absorption yet"} />
         {k !== "multifamily" && <Fig k="Tenants in the market" v={seekers.length.toLocaleString()} sub={`${sf(seekSf)} sf required`} />}
       </Head>
 
@@ -275,7 +270,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
         {sales.n > 0 && <Fig k="Median price" v={`$${sales.medPsf.toFixed(0)}/sf`} sub={sales.medPsfPrev ? `${signed((sales.medPsf / sales.medPsfPrev - 1) * 100, 0)}% in 1 yr` : undefined} />}
         {sales.n > 0 && <Fig k="Forced sales" v={`${(sales.distShare * 100).toFixed(0)}%`} />}
         <Fig k={<Gloss term="cap rate">Cap rate</Gloss>} v={`${cap.toFixed(2)}%`}
-          sub={!read ? undefined : !read.win ? "No sales or offers in 3 yr" : `${read.trades} sale${read.trades === 1 ? "" : "s"} in ${read.win} mo, middle half ${read.p25.toFixed(1)}% to ${read.p75.toFixed(1)}%`} />
+          sub={!read ? undefined : !read.win ? "No sales or offers in 3 yr" : `${read.trades ? `${read.trades} sale${read.trades === 1 ? "" : "s"}` : "Offers only"} in ${read.win} mo, middle half ${read.p25.toFixed(1)}% to ${read.p75.toFixed(1)}%`} />
         <Fig k="Cap rate spread" v={`${signed((cap - e.indexRate) * 100, 0)} bps`} sub={`Over ${e.indexRate.toFixed(2)}% base rate`} />
         {debtRate !== undefined && <Fig k="Buyer loan rate" v={`${debtRate.toFixed(2)}%`} />}
         {read?.bidAsk !== undefined && !!read.win && <Fig k="Bid-ask gap" v={`${(read.bidAsk * 100).toFixed(0)} bps`} />}
@@ -292,7 +287,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
         {y ? <>
           <Fig k="Owned" v={`${sf(y.sf)} sf`} sub={`${y.n} building${y.n === 1 ? "" : "s"}`} />
           <Fig k="Vacancy" v={`${((1 - y.occ) * 100).toFixed(1)}%`} />
-          {y.rent !== null && <Fig k="In-place rent" v={`$${y.rent.toFixed(2)}/sf`} sub={`${Math.abs((y.rent / ask - 1) * 100).toFixed(0)}% ${y.rent <= ask ? "under" : "over"} asking rent`} />}
+          {y.rent !== null && <Fig k="In-place rent" v={`$${y.rent.toFixed(2)}/sf`} sub={y.mkt ? `${Math.abs((y.rent / y.mkt - 1) * 100).toFixed(0)}% ${y.rent <= y.mkt ? "below" : "above"} market` : undefined} />}
           <Fig k="Lease expirations" v={ending.map((x) => sf(x.s)).join(", ")} sub={in3} />
         </> : <tr><td colSpan={3}>None owned</td></tr>}
       </Head>

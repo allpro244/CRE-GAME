@@ -2,11 +2,11 @@
 //
 //   node test/economy.mjs          (pnpm economy:test)
 //
-// Step 1 of ONE_ECONOMY_PLAN.md (src/engine/economy.ts, sfc.ts) is a shadow
-// nothing reads. What can go wrong with it, all checked here:
+// The town's firm books (ONE_ECONOMY_PLAN.md; engine-rs month/economy.rs).
+// What can go wrong with them, all checked here:
 //   - the same seed gives the same books, month for month;
-//   - its stream is mulberry32, step for step market.ts's, and it draws on
-//     its own channel only;
+//   - their stream is mulberry32, step for step the engine's (rng.rs), and
+//     they draw on their own channel only;
 //   - the world READS it (step 2): a world whose books are torn up every
 //     month parts from one that keeps them — but a month of the books on a
 //     copy writes nothing in the world (the engine reads `economyToEngine`'s
@@ -16,10 +16,11 @@
 //     industry are its heads to within half a regional household's weight;
 //   - the ledger sums to zero every month, the market clears, the loan book
 //     is the borrowers' debts, and every firm's equity is its cash less debt;
-//   - a save (structured clone, as IndexedDB stores it, and a JSON round trip,
-//     as a harness's deep copy makes) loads back to the same books, and the
-//     loaded game and the running one stay identical for a year.
+//   - a save (structured clone, as IndexedDB stores it, and one whose firm
+//     columns were cut to the rows in use) loads back to the same books, and
+//     the loaded games and the running one stay identical for a year.
 import { fixtureEngine } from "./fixture-engine.mjs";
+import { replacer } from "./rs-engine.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
@@ -38,6 +39,9 @@ const cols = (ec) => {
   return { ...ec, f, L: { ...ec.L, slot: { ...ec.L.slot, cash: Array.from(ec.L.slot.cash).slice(0, n), debt: Array.from(ec.L.slot.debt).slice(0, n) } } };
 };
 const ecoHash = (g) => sha(JSON.stringify(cols(g.economy)));
+const regHash = (g) => sha(JSON.stringify(g.households, replacer));
+/** the bank's loan book: every claim, named and slot */
+const loanBook = (L) => Object.values(L.loans).reduce((s, x) => s + x, 0) + Array.from(L.slot.debt).slice(0, L.slot.n).reduce((s, x) => s + x, 0);
 const worldHash = (g) => {
   const { economy, households, streams, ...rest } = g;
   void economy; void households;
@@ -51,26 +55,22 @@ const city = makeCity("somewhere", 1);
 E.normalizeParcels(city.parcels);
 const bbls = Object.keys(city.parcels);
 const OPEN_MAX = 0.08;
+// the posts nobody has filled yet, a share of all posts: the books count posts, the town counts people in them (tables.rs NAT_OPEN_RATE)
+const OPEN_RATE = 0.0313;
 const SEED = 550991, MONTHS = Number(process.env.MONTHS ?? 18);
 const start = () => E.firstListings(E.newGame(SEED, city.parcels), city.parcels, bbls);
 const tick = (g) => { g = E.advanceQuarter(g, city.parcels, bbls, city.adjacency); return g.gameOver ? { ...g, gameOver: null, cash: 6e6 } : g; };
 
 console.log("\nTHE CITY'S FIRM BOOKS\n");
 
-{
-  let st = 98765, ok = true;
-  for (let k = 0; k < 1000; k++) {
-    const r = E.mulberry32Step(st);
-    if (E.economyStreamStep(st) !== r.value) { ok = false; break; }
-    st = r.state;
-  }
-  check(ok, "the economy stream is mulberry32, step for step market.ts mulberry32Step");
-}
-
 // two runs with the books, one whose books are torn up every month
 let a = start(), b = start(), z = start();
+{
+  const { own, engine } = E.streamDraws(a, "economy", 98765, 1000);
+  check(own.length === 1000 && own.every((x, k) => x === engine[k]), "the economy stream is mulberry32, step for step the engine's (rng.rs)");
+}
 const hA = [], hB = [];
-let sumOk = true, mktOk = true, eqOk = true, bookOk = true, worldOk = true, worst = "", months = 0, flowsOk = true, payOk = true, fillOk = true, openMax = 0, firstHeads = NaN, firstJobs = NaN;
+let sumOk = true, mktOk = true, eqOk = true, bookOk = true, worldOk = true, worst = "", months = 0, flowsOk = true, payOk = true, fillOk = true, openMax = 0, overdrawn = new Set(), firstHeads = NaN, firstJobs = NaN;
 for (let m = 1; m <= MONTHS; m++) {
   a = tick(a); b = tick(b);
   z = tick(z);
@@ -84,17 +84,21 @@ for (let m = 1; m <= MONTHS; m++) {
   if (!(Math.abs(sum) <= 1e-9 * gross)) { sumOk = false; worst ||= `month ${m}: ledger sums to ${sum} on ${gross}`; }
   if (!(Math.abs(l.market) <= 1e-6 * l.X + 1e-3)) { mktOk = false; worst ||= `month ${m}: market holds ${l.market}`; }
   // every firm: equity = cash - debt (no fixed assets on these books)
+  const over = new Set();
   for (let n = 0; n < L.slot.n; n++) {
     const d = ec.f.eq[n] - (L.slot.cash[n] - L.slot.debt[n]);
     if (!(Math.abs(d) <= 1e-6 * (1 + Math.abs(L.slot.cash[n]) + L.slot.debt[n]))) { eqOk = false; worst ||= `month ${m}: firm ${ec.f.id[n]} equity off by ${d}`; break; }
-    if (!(L.slot.cash[n] >= -1e-6)) { eqOk = false; worst ||= `month ${m}: firm ${ec.f.id[n]} holds ${L.slot.cash[n]}`; break; }
+    // (a firm out of cash and out of credit ends its last month overdrawn, and closes in the next: its bank bears it, economy.rs
+    // close_books. All 475 seen did in 24 town-years, 2026-12-25. One still open and still overdrawn a month later is a fault)
+    if (!(L.slot.cash[n] >= -1e-6)) { over.add(ec.f.id[n]); if (overdrawn.has(ec.f.id[n])) { eqOk = false; worst ||= `month ${m}: firm ${ec.f.id[n]} is overdrawn a second month, ${L.slot.cash[n]}`; break; } }
   }
+  overdrawn = over;
   // the flow table balances by construction: what the market took in, it paid out
   const fl = L.flow;
   const inMkt = Object.entries(fl).filter(([k]) => k.split(":")[0].endsWith(">mkt")).reduce((s, [, v]) => s + v, 0);
   const outMkt = Object.entries(fl).filter(([k]) => k.startsWith("mkt>")).reduce((s, [, v]) => s + v, 0);
   if (!(Math.abs(inMkt - outMkt) <= 1e-6 * outMkt)) { flowsOk = false; worst ||= `month ${m}: market in ${inMkt} out ${outMkt}`; }
-  if (!(E.loanBook(L) >= 0) || !Number.isFinite(E.loanBook(L))) { bookOk = false; worst ||= `month ${m}: loan book ${E.loanBook(L)}`; }
+  if (!(loanBook(L) >= 0) || !Number.isFinite(loanBook(L))) { bookOk = false; worst ||= `month ${m}: loan book ${loanBook(L)}`; }
   // one payroll (1b): the firms' cash wages are the register's wages
   if (!(Math.abs(l.hhWagesFirms - l.hhWagesRegister) <= 1e-9 * l.hhWagesRegister)) { payOk = false; worst ||= `month ${m}: firms pay ${l.hhWagesFirms}, the register is paid ${l.hhWagesRegister}`; }
   // ...and the register's earners fill each industry's heads: never more
@@ -118,7 +122,7 @@ for (let m = 1; m <= MONTHS; m++) {
     if (!(over <= half) || !(-over <= OPEN_MAX * l.heads[i] + half)) { fillOk = false; worst ||= `month ${m}: ${E.INDUSTRY_IDS[i]} has ${l.regEarners[i].toFixed(1)} earners for ${l.heads[i].toFixed(1)} heads (heaviest earner ${wMax[i].toFixed(1)})`; break; }
     openMax = Math.max(openMax, -over / Math.max(1, l.heads[i]));
   }
-  if (!Number.isFinite(firstHeads)) { firstHeads = l.heads.reduce((s, x) => s + x, 0); firstJobs = a.econ.jobs; }
+  if (!Number.isFinite(firstHeads)) { firstHeads = l.heads.reduce((s, x) => s + x, 0); firstJobs = a.econ.jobs / (1 - OPEN_RATE); }
 }
 check(months >= MONTHS - 2, `the books open with the register's first flows and run ${months} of ${MONTHS} months`);
 check(hA.every((h, i) => h === hB[i]), `deterministic: the same books from the same seed every month (${hA.at(-1)})`);
@@ -126,7 +130,7 @@ check(new Set(hA).size === hA.length, "and they move: no two months' books alike
 check(!worldOk, "the world reads the books (step 2): torn up every month, the world parts from the one that keeps them");
 check(sumOk, "the ledger sums to zero every month (to 1e-9 of its gross)");
 check(mktOk && flowsOk, "the market clears every month: what buyers paid in, sellers were paid");
-check(eqOk, "every firm's equity is its cash less its debt, and no firm holds negative cash");
+check(eqOk, "every firm's equity is its cash less its debt, and none is overdrawn for more than its last month");
 check(bookOk, "the loan book is finite and non-negative");
 check(payOk, "one payroll: what the firms pay in wages is what the register's earners are paid, every month (to 1e-9)");
 check(fillOk, `the register's earners in each industry never exceed its heads, and fall short by no more than ${OPEN_MAX * 100}% of them (JOLTS-like openings; at most ${(openMax * 100).toFixed(1)}%), to within half its heaviest household's weight, every month`);
@@ -136,7 +140,7 @@ check(fillOk, `the register's earners in each industry never exceed its heads, a
   // what the town buys of it); from then every off-map industry follows its
   // own demand, so the books' jobs part from the engine's — a measurement
   // (tools/economy.mjs), not an identity. Checked here: the opening.
-  check(Math.abs(firstHeads / firstJobs - 1) < 0.03, `the books open on the town's jobs: ${Math.round(firstHeads)} against ${firstJobs} (construction at what the town buys of it)`);
+  check(Math.abs(firstHeads / firstJobs - 1) < 0.03, `the books open on the town's posts, open ones counted: ${Math.round(firstHeads)} against ${Math.round(firstJobs)} (construction at what the town buys of it)`);
   const named = new Set();
   for (const roll of Object.values(a.econ.streetRolls)) for (const t of roll.t) if (t.fid !== undefined && t.use !== "multifamily") named.add(t.fid);
   let have = 0;
@@ -168,11 +172,11 @@ check(fillOk, `the register's earners in each industry never exceed its heads, a
 // the state changes nothing but the books and their own stream
 {
   const copy = structuredClone(a);
-  const before = worldHash(copy), hh = sha(JSON.stringify(E.packHouseholds(copy.households)));
+  const before = worldHash(copy), hh = regHash(copy);
   const s0 = copy.streams.economy;
   E.tickFirms(copy);
   E.tickEconomy(copy);
-  check(worldHash(copy) === before && sha(JSON.stringify(E.packHouseholds(copy.households))) === hh, "a month of the books writes nothing in the world it reads (nor in the household register)");
+  check(worldHash(copy) === before && regHash(copy) === hh, "a month of the books writes nothing in the world it reads (nor in the household register)");
   check(typeof copy.streams.economy === "number" && copy.streams.economy !== s0, "it draws on its own channel, s.streams.economy");
 }
 
@@ -180,12 +184,14 @@ check(fillOk, `the register's earners in each industry never exceed its heads, a
 {
   const viaClone = E.migrateSaveState(v8.deserialize(v8.serialize(a)));
   check(ecoHash(viaClone) === ecoHash(a), "a save (structured clone) loads back to the same books");
-  const viaJson = JSON.parse(JSON.stringify(a.economy));
-  check(!ArrayBuffer.isView(viaJson.f.hc), "(a JSON copy turns the columns into plain objects...)");
-  E.reviveEconomy(viaJson);
-  check(ArrayBuffer.isView(viaJson.f.hc) && ArrayBuffer.isView(viaJson.L.slot.cash) && ecoHash({ economy: viaJson }) === ecoHash(a), "...which revive to the same books");
-  let c = viaClone, d = { ...a, economy: JSON.parse(JSON.stringify(a.economy)) };
-  d.streams = { ...a.streams };
+  // saves of this version written before the Rust engine cut each firm column to the rows in use
+  let d = structuredClone(a);
+  const cap = a.economy.f.id.length, inUse = a.economy.L.slot.n;
+  for (const [k, v] of Object.entries(d.economy.f)) d.economy.f[k] = v.slice(0, inUse);
+  check(inUse > 0 && inUse < cap, `(columns of ${cap} rows, cut to the ${inUse} in use...)`);
+  E.reviveEconomy(d);
+  check(d.economy.f.id.length === cap && ecoHash(d) === ecoHash(a), "...grow back to the same books");
+  let c = viaClone;
   // Each loaded game in a session of its own — its own parcel table, as a
   // save opened in a fresh game is. Three games ticking on ONE table part
   // ways for a reason that is not the save: the engine writes split lots into the
@@ -207,7 +213,7 @@ check(fillOk, `the register's earners in each industry never exceed its heads, a
     if (ecoHash(a) !== ecoHash(d)) okJ = false;
   }
   check(ok, "the loaded game and the running one stay identical for a year");
-  check(okJ, "and books that went through JSON play on identically too");
+  check(okJ, "and books whose columns were cut play on identically too");
   const kb = v8.serialize(a.economy).length / 1024;
   // (1300: each firm's national orders, what they were a year ago and its quality, three columns, since FORMULA_LEDGER #9)
   check(kb < 1300, `the books save in ${kb.toFixed(0)} KB (${a.economy.L.slot.n} firms)`);
@@ -250,7 +256,7 @@ check(fillOk, `the register's earners in each industry never exceed its heads, a
     check(!!ev && dz < 0.5 * Math.log(1 - Math.min(0.6, bestShare)), "a customer closing costs its named supplier that share of its fortune, and the cause ledger says whom it lost");
     const tenant = Object.values(t2.econ.streetRolls).flatMap((r) => r.t).find((t) => t.fid === sup);
     if (tenant?.fin) {
-      const id = E.whyTenantBooks(t2, tenant, tenant.fin);
+      const id = E.whyTenantBooks(t2, tenant);
       const chain = t2.why.ev.find((x) => x.id === id);
       const first = t2.why.ev.find((x) => x.id === chain?.c?.[0]);
       check(first?.k === "firm.lostCustomer", `...and its books' "Why?" starts with a lost customer, before its industry: "${first?.t ?? "—"}"`);
@@ -285,7 +291,7 @@ const session = (citySeed) => {
   const b = Object.keys(c.parcels);
   return { c, b, tick: (g) => { g = E.advanceQuarter(g, c.parcels, b, c.adjacency); return g.gameOver ? { ...g, gameOver: null, cash: 6e6 } : g; } };
 };
-const W1 = session(1), W3 = session(3);
+const W1 = session(1), W3 = session(18);
 const twin = (ctl, trt, months, tk = W1.tick, each) => {
   const gap = [];
   for (let m = 0; m < months; m++) {
@@ -331,17 +337,29 @@ for (const seed of WIRE_SEEDS) {
     r.jobs = x.trt.econ.jobs / x.ctl.econ.jobs - 1;
     r.mfRent = x.trt.econ.rentIdx.multifamily / x.ctl.econ.rentIdx.multifamily - 1;
   }
-  // WIRE 2: a factory closes (city seed 3; see below)
+  // WIRE 2: a factory closes (city seed 18; see below)
   {
     let base = E.firstListings(E.newGame(seed, W3.c.parcels), W3.c.parcels, W3.b);
     for (let m = 0; m < 36; m++) base = W3.tick(base);
     const held = {};
     for (const [bbl, roll] of Object.entries(base.econ.streetRolls)) for (const t of roll.t) if (t.use === "industrial") held[bbl] = (held[bbl] ?? 0) + t.sf;
-    const [fac, facSf] = Object.entries(held).sort((x, y) => y[1] - x[1])[0];
-    const model = E.demandModel(W3.c.parcels);
+    const model = E.demandModel(W3.c.parcels);   // the loaded town's, W3's: base has just played on it
+    const shutAt = (g, bbl) => {
+      const roll = g.econ.streetRolls[bbl], out = roll.t.filter((t) => t.use === "industrial");
+      roll.t = roll.t.filter((t) => t.use !== "industrial");
+      (roll.ready ??= []).push(...out.map((t) => ({ use: "industrial", sf: t.sf, readyM: g.month + 1 })));
+    };
+    // of the five biggest works, the one whose closing keeps the most walkers away the month after: the biggest floor can
+    // hold hardly any people (seed 12007, 2026-12-25: 161,000 sf, and 99% of the walkers still came)
+    const still = W3.tick(structuredClone(base));
+    const [fac, facSf] = Object.entries(held).sort((x, y) => y[1] - x[1]).slice(0, 5).map(([bbl, sf]) => {
+      const g = structuredClone(base), b = model.ofBbl.get(bbl);
+      shutAt(g, bbl);
+      return [bbl, sf, W3.tick(g).blockFoot[b] / still.blockFoot[b]];
+    }).sort((x, y) => x[2] - y[2])[0];
     const blk = model.ofBbl.get(fac);
     const near = new Set(model.blocks.get(blk).neighbours.filter((n) => n.w >= 0.15).map((n) => n.id));
-    const shopVac = (g, inside) => {
+    const shopVac = (g, inside) => E.reading(g, () => {
       let cap = 0, let_ = 0;
       for (const [bbl, roll] of Object.entries(g.econ.streetRolls)) {
         if (near.has(model.ofBbl.get(bbl)) !== inside) continue;
@@ -351,12 +369,9 @@ for (const seed of WIRE_SEEDS) {
         cap += c; let_ += roll.t.reduce((s, t) => s + ((t.use ?? "office") === "retail" ? t.sf : 0), 0);
       }
       return cap > 0 ? 1 - Math.min(1, let_ / cap) : NaN;
-    };
+    });
     const ctl = structuredClone(base), trt = structuredClone(base);
-    const roll = trt.econ.streetRolls[fac];
-    const shut = roll.t.filter((t) => t.use === "industrial");
-    roll.t = roll.t.filter((t) => t.use !== "industrial");
-    (roll.ready ??= []).push(...shut.map((t) => ({ use: "industrial", sf: t.sf, readyM: trt.month + 1 })));
+    shutAt(trt, fac);
     const cohort = (g, inside) => {
       const o = new Map();
       for (const [bbl, roll] of Object.entries(g.econ.streetRolls)) {
@@ -447,8 +462,9 @@ const n = W.length, col = (f) => W.map(f);
   check(mean(lead) > 2 * se(lead), "...the exporters' floor leads the shops (offices, on this map): emptier than the shops by a year and a half, by more than twice the seeds' SE");
 }
 
-// WIRE 2: A FACTORY CLOSES. On a map with a real plant (city seed 3, its
-// biggest works at month 36), its tenants shut and the floor goes dark; its
+// WIRE 2: A FACTORY CLOSES. On a map with a real plant (city seed 18, the
+// biggest works of the first twenty towns: 164,000 sf, a quarter of the walkers round it; it was town 3 until #2003 drew the
+// towns again and left that one 70,000 sf and 4%; its biggest works at month 36), its tenants shut and the floor goes dark; its
 // workers no longer pass the shops within a walk of it (demand.ts
 // `blockFoot`, streetRolls.ts CATCHMENT). What is checked is the wire itself
 // on a FIXED COHORT: the shops trading round the plant at the closure, each

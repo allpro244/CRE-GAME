@@ -1090,7 +1090,7 @@ func _fly_step(delta: float) -> void:
 
 
 # --- buildings: your buildings gilded (lot_marks.gd set_owned), each deed's state on its parapet.
-# owned_list: the gilt deeds (folded children with their parent); owned_status: bbl -> {listed, distress}
+# owned_list: the gilt deeds (folded children with their parent); owned_status: bbl -> {listed, distress, fund}
 func _build_owned(bbls: Array) -> void:
 	owned_mi.mesh = null   # the old cyan volume: the gold mark replaces it
 	var building := {}
@@ -1115,7 +1115,7 @@ func _build_owned(bbls: Array) -> void:
 					var top := float(B[j]["b"]["height"])
 					vols.append([B[j]["ring"], top, not (world and world.mason.has_top(str(b), top))])
 		var st: Dictionary = owned_status.get(str(b), {})
-		entries.append({"bbl": str(b), "vols": vols, "edges": edges, "listed": bool(st.get("listed", false)), "distress": int(st.get("distress", 0))})
+		entries.append({"bbl": str(b), "vols": vols, "edges": edges, "listed": bool(st.get("listed", false)), "distress": int(st.get("distress", 0)), "fund": float(st.get("fund", 0.0))})
 	marks.set_owned(entries)
 # --- end buildings
 
@@ -1257,6 +1257,19 @@ func _hold(msg: String, m: Dictionary) -> void:
 	held.append([msg, m])
 
 
+# WHAT THE GAME HAS CHANGED, TOLD BEFORE THE BLOCKS GO UP, where the page has said it by then (a save: it comes with the
+# town). Told once the town stood, every block with a new building in it was built a second time: after thirty years
+# that is all of them. (Heard again with the rest once it stands, when it changes nothing: tools/city-hash.gd.)
+func _tell_early() -> void:
+	for x in held:
+		var m: Dictionary = x[1]
+		if m.t in ["city", "clear"]: break     # (what follows is of the next town)
+		match str(m.t):
+			"finishes": rising.set_finishes(m.get("items", []))
+			"dyn": rising.set_dyn(m.get("items", []), str(m.get("of", "")))
+	rising.set_shop_vacancy(vacancy_items)
+
+
 func _raise_city(payload: Dictionary) -> void:
 	var tc := Time.get_ticks_usec()
 	raising = page_phase != "playing"
@@ -1337,7 +1350,7 @@ func _apply_city(payload: Dictionary, slice := 0.0) -> void:
 	rising.slice_ms = slice
 	if slice > 0.0: rising.process_mode = Node.PROCESS_MODE_DISABLED   # nothing of the town runs before it stands
 	add_child(rising)
-	rising.before_cells = func(): rising.set_shop_vacancy(vacancy_items)
+	rising.before_cells = _tell_early
 	await rising.build(payload)
 	world = rising
 	world.cells_stand.connect(_blocks_stand)

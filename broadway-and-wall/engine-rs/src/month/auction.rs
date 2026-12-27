@@ -112,8 +112,8 @@ pub fn tick_bank_foreclosures(s: &mut GameState, p: &P) {
         let sale_m = playerworkout::next_july_after(s.month.0, 5.0);
         let r = &s.rivals[ri];
         let f: BankForeclosure = serde_json::from_value(serde_json::json!({ "bbl": bbl, "lender": l.name, "firmId": r.id, "firm": r.name, "debt": debt, "noticedM": s.month, "saleM": sale_m })).unwrap();
-        let text = format!("{} has scheduled a foreclosure sale of {}'s building at {}: {} owed, auction {}. {} can stop it by bringing the loan current.",
-            l.name, r.name, rec.address, money(debt), super::econ::month_label(sale_m), r.name);
+        let text = format!("{} has scheduled a foreclosure sale of {} building at {}: {} owed, auction {}. {} can stop it by bringing the loan current.",
+            l.name, super::takeprivate::poss(&r.name), rec.address, money(debt), super::econ::month_label(sale_m), r.name);
         s.bankFcls.as_mut().unwrap().push(f);
         news(s, NewsItemKind::Event, text);
         return;
@@ -209,7 +209,7 @@ pub fn settle_foreclosures(s: &mut GameState, p: &P) {
         s.listings.push(li);
         let m = s.month;
         s.lastTradeM.get_or_insert_with(JsMap::new).set(&f.bbl, m);
-        news(s, NewsItemKind::Event, format!("{} took {}'s building at {} at auction on a credit bid. It is now REO, listed at {}.", f.lender, rname, rec.address, money(lst)));
+        news(s, NewsItemKind::Event, format!("{} took {} building at {} at auction on a credit bid. It is now REO, listed at {}.", f.lender, super::takeprivate::poss(&rname), rec.address, money(lst)));
         reo.push((f.lender.clone(), f.bbl.clone(), f.firm.clone()));
         sold += 1;
     }
@@ -236,6 +236,7 @@ pub(super) fn transfer_ground_lease_off_book(s: &mut GameState, bbl: &str) {
 fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, address: &str) {
     let w = s.workouts.as_ref().unwrap().get(bbl).unwrap().clone();
     let h = s.holdings.get(bbl).unwrap().clone();
+    let cash0 = s.cash.0;
     let senior_bal = loan_of(&h).map_or(0.0, |l| l.balance.0);
     let mezz_bal = mezz_of(&h).map_or(0.0, |m| m.balance.0);
     let accrued = w.accrued.map_or(0.0, |v| v.0);
@@ -296,10 +297,10 @@ fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, addr
         let paid = s.firmHeldLoans.as_ref().and_then(|v| v.iter().find(|x| x.bbl == bbl && x.firmId == fid)).map(|x| x.paid.0);
         let month = s.month.0;
         let r = &mut s.rivals[fi];
+        super::seller::add_cost(r, bbl, paid.unwrap_or(gross), month > 0.0);
         r.bbls.push(bbl.to_string());
         r.heldSince.get_or_insert_with(JsMap::new).set(bbl, JsNum(month));
         super::transfer::note_deal(r, bbl, month);
-        r.basis = Some(JsNum(round(r.basis.map_or(0.0, |v| v.0) + paid.unwrap_or(gross))));
         if paid.is_some() { if let Some(x) = s.firmHeldLoans.as_mut().and_then(|v| v.iter_mut().find(|x| x.bbl == bbl && x.firmId == fid)) { x.payoff = Some(JsNum(0.0)); } }
     }
     if holder_firm.is_none() {
@@ -334,6 +335,7 @@ fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, addr
     s.holdings.remove(bbl);
     if let Some(w) = s.workouts.as_mut() { w.remove(bbl); }
     s.lois.retain(|l| l.bbl != bbl);
+    playerexit::note_taken(s, bbl, &holder, cash0);
     playerexit::mark_sponsor(s, if recourse { SponsorEventKind::Deficiency } else { SponsorEventKind::Seized }, address, if recourse { you_pay } else { shortfall });
     playerloans::bump_lender_rel(s, &holder, -20.0);
     let tail = if shortfall > 0.0 {

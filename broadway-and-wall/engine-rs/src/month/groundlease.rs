@@ -30,7 +30,7 @@ const GROUND_TENANTS: [(&str, &str, &str); 8] = [
 ];
 
 fn money(x: f64) -> String { super::demand::money(x) }
-fn tab(t: &[(&str, f64)], k: &str) -> f64 { t.iter().find(|r| r.0 == k).map_or(f64::NAN, |r| r.1) }
+fn tab(t: &[(&str, f64)], k: &str) -> f64 { t.iter().find(|r| crate::state::same(r.0, k)).map_or(f64::NAN, |r| r.1) }
 fn is_tower_ground_use(u: &str) -> bool { u == "office" || u == "multifamily" }
 /// How much a builder would put up on the bare lot, as floor area to its size (2 where nothing pays yet).
 fn worth_building(s: &GameState, rec: &ParcelRecord) -> f64 {
@@ -173,7 +173,7 @@ fn start_lessee_job(s: &mut GameState, bbl: &str, u: &str, sf: f64, floors: f64,
     let mut mix = JsMap::new();
     mix.set(u, JsNum(1.0));
     // (let at the share a new building of its height lets)
-    let net = crate::land::value::new_net_share(sf / max(1.0, floors), floors, if u == "multifamily" { 1.0 } else { 0.0 });
+    let net = crate::land::value::new_rentable_share(sf / max(1.0, floors), floors, &crate::land::value::Mix::one(super::devplan::class_ix(u)), super::value::played(&s.econ));
     let job: GameStateCityJobsItem = serde_json::from_value(serde_json::json!({
         "bbl": bbl, "use": u, "sf": sf, "floors": floors, "startM": s.month.0, "deliverM": deliver_m, "groundLease": true, "mix": mix, "net": net,
     })).unwrap();
@@ -245,6 +245,7 @@ pub(crate) fn restrike_appraisal(s: &mut GameState, dv: &mut DeskViews, p: &JsMa
     let h = s.holdings.get_mut(bbl).unwrap();
     h.yrApprV = Some(JsNum(v));
     h.yrApprY = Some(JsNum((s.month.0 / 12.0).floor()));
+    h.yrApprM = Some(s.month);
 }
 
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
@@ -295,7 +296,7 @@ fn default_ground_lease(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelR
                     format!("{area} sf, vacant, built {}.", crate::fmt::number_to_string(st.yearBuilt.0)));
             } else {
                 let buyout = improvement_buyout(s, p, bbl, &st);
-                if buyout > 0.0 && (s.cash.0 >= buyout || credit::fundable_now(s, dv, p, snap, true) >= buyout) {
+                if buyout > 0.0 && (s.cash.0 >= buyout || credit::fundable_on(s, dv, p, snap, true, bbl) >= buyout) {
                     credit::fund_and_book(s, dv, p, snap, buyout, "bought", true, Some(bbl));
                     revert_lessee_improvement(s, p, bbl, &st, &gl);
                     event(s, bbl, &gl.tenant, format!("Ground lease ended, landowner paid ${} for the vacant building", to_locale_string(round(buyout))));
@@ -459,7 +460,7 @@ pub fn tick_ground_leases(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                         news(s, NewsItemKind::Event, format!("Ground lease expired · {addr}. The {fl}-floor {cls} building ({} sf{aged}) reverts to you vacant.", to_locale_string(round(st.bldgArea.0))));
                     } else {
                         let buyout = improvement_buyout(s, p, bbl, &st);
-                        if buyout > 0.0 && (s.cash.0 >= buyout || credit::fundable_now(s, &mut dv, p, &mut snap, true) >= buyout) {
+                        if buyout > 0.0 && (s.cash.0 >= buyout || credit::fundable_on(s, &mut dv, p, &mut snap, true, bbl) >= buyout) {
                             credit::fund_and_book(s, &mut dv, p, &mut snap, buyout, "bought", true, Some(bbl));
                             revert_lessee_improvement(s, p, bbl, &st, &gl);
                             let aged = if age >= 1.0 { format!(" ({}-year-old)", crate::fmt::number_to_string(age)) } else { String::new() };

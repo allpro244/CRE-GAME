@@ -73,14 +73,23 @@ for (let m = 0; m < YEARS * 12; m++) {
     const face = ro?.face ?? open.rentIdx[k], eff = ro?.eff ?? open.effRentIdx[k];
     idxChecked++;
     if (Math.abs(face / g.econ.rentIdx[k] - 1) > 1e-3 || Math.abs(eff / g.econ.effRentIdx[k] - 1) > 1e-3) idxOff++;
-    // and read off the leases by hand: it moves toward the month's new leases (renewals, if none), never past them
+    // and read off the leases by hand: it moves toward what the month's new leases and its renewals say (a renewal less its usual gap to a new
+    // lease), never past the further of them. A side's rent is the average foot's, as the engine reads it.
     const signed = (g.econ.comps?.[k] ?? []).filter((c) => c.m === g.month);
-    const obs = signed.some((c) => !c.r) ? signed.filter((c) => !c.r) : signed;
-    if (!obs.length) continue;
+    if (!signed.length) continue;
     const was = Math.log(open.rentIdx[k]), move = Math.log(g.econ.rentIdx[k]) - was;
-    const gap = obs.reduce((a, c) => a + Math.log(c.f), 0) / obs.length - was;
+    const logs = (g.econ.comps[k]).map((c) => Math.log(c.e)), mid = logs.reduce((a, x) => a + x, 0) / logs.length;
+    const rv = Math.max(1e-4, logs.reduce((a, x) => a + (x - mid) ** 2, 0) / Math.max(1, logs.length - 1));
+    const usual = open.rentFilt?.[k]?.rgF ?? 0;
+    const gaps = [false, true].flatMap((ren) => {
+      const l = signed.filter((c) => !!c.r === ren), sf = l.reduce((a, c) => a + c.sf, 0);
+      if (!l.length) return [];
+      const n = Math.max(1, sf * sf / l.reduce((a, c) => a + c.sf * c.sf, 0));
+      return [Math.log(l.reduce((a, c) => a + c.f * c.sf, 0) / sf) + rv / (2 * n) - was - (ren ? usual : 0)];
+    });
     pulled++;
-    if (gap >= 0 ? move < -1e-4 || move > gap + 1e-4 : move > 1e-4 || move < gap - 1e-4) pulledWrong++;
+    // (the gap is read again in the same month, and moves the renewals' side by a little)
+    if (move < Math.min(0, ...gaps) - 5e-3 || move > Math.max(0, ...gaps) + 5e-3) pulledWrong++;
   }
   if ((m + 1) % 12 === 0) {
     const e = g.econ;

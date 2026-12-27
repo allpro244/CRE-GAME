@@ -215,7 +215,7 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
         if first {
             let o2 = GameStateBuilderOpeningsItem { bbl: bbl.clone(), basis: JsNum(plan.basis_total), ltc: JsNum(plan.ltc), m: s.month, land: Some(JsNum(plan.land_basis)) };
             let fit = crate::month::land::market_of(&s.econ).and_then(|mk| crate::month::founders::founder_scheme(s, p, &mk, &o2));
-            if let Some((row, _, _)) = fit {
+            if let Some((row, _, _, _)) = fit {
                 let r = &mut s.rivals[fi];
                 if r.capital.as_ref().map(|c| c.as_str()) != Some(row) {
                     r.capital = TakePrivateRecordCapital::from_js(row);
@@ -231,7 +231,7 @@ fn opening_project(s: &mut GameState, p: &JsMap<ParcelRecord>, fi: usize, walk: 
             return s.cityJobs.iter().flatten().find(|j| j.bbl == bbl && j.firmId.as_deref() == Some(id.as_str())).map(|j| (j.equityLeft.map_or(0.0, |v| v.0), j.sf.0 / TYPICAL_SF));
         }
         let share = plan.mix.get(lead).map_or(1.0, |v| v.0);
-        let c = crate::month::firmreview::Commit { bbl: bbl.clone(), rec: (*rec).clone(), use_: use_.to_string(), floors: plan.floors, plate, spec: 0.5, ltc: plan.ltc, kids: Vec::new(),
+        let c = crate::month::firmreview::Commit { bbl: bbl.clone(), rec: (*rec).clone(), use_: use_.to_string(), floors: plan.floors, plate, spec: 0.5, ltc: plan.ltc, kids: Vec::new(), folded: Default::default(),
             land: plan.land_basis, limit: b_, sf: plan.sf * share, contest: None, redev: false };
         let id = s.rivals[fi].id.clone();
         if crate::month::firmreview::commit_plan(s, None, &c, &id, ago, true, false) {

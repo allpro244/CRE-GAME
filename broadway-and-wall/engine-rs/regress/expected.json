@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "79097ff21e8f0a36",
+  "fnv": "90088368f47d0213",
   "month": 1,
   "cash": 2505701,
-  "why": "#1958: shops come at their own trade's sizes"
+  "why": "#2091: a firm's sale is taxed on what that building cost, its letting budget waits for the opening, and it pays its construction lender's fee"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "217314ed36554e61",
+  "fnv": "41930a9afcd538c3",
   "month": 13,
-  "cash": 1856760.0278334427,
-  "why": "#1958: shops come at their own trade's sizes"
+  "cash": 1856760.731694856,
+  "why": "#2126: a team that leaves a firm keeps raising until its window shuts, and an industry's line is one line"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "73cf4032d0b8d6bd",
+  "fnv": "22fd86f87a9e5543",
   "month": 61,
-  "cash": 1978057.8807033922,
-  "why": "#1958: shops come at their own trade's sizes"
+  "cash": 1978057.791790948,
+  "why": "#2126: a team that leaves a firm keeps raising until its window shuts, and an industry's line is one line"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "aa9f484905f04ed5",
+  "fnv": "1f8da9e2a0e44643",
   "month": 121,
-  "cash": 988516.050916745,
-  "why": "#1958: shops come at their own trade's sizes"
+  "cash": 988515.9897062395,
+  "why": "#2126: a team that leaves a firm keeps raising until its window shuts, and an industry's line is one line"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "3449289b95a806e7",
+  "fnv": "e004380293f6810f",
   "month": 240,
-  "cash": 137929.68396876563,
-  "why": "#1958: shops come at their own trade's sizes"
+  "cash": 137922.84996077002,
+  "why": "#2126: a team that leaves a firm keeps raising until its window shuts, and an industry's line is one line"
  }
 }

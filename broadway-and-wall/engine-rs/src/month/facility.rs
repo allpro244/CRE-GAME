@@ -64,11 +64,20 @@ pub fn prepay_penalty(loan: &Loan, balance: f64, month: f64, e: &Econ) -> f64 {
     let annuity = if r > 0.0 { (1.0 - pow(1.0 + r, -left)) / r } else { left };
     round(max(balance * YM_FLOOR, lost_mo * annuity))
 }
-/// debt.ts payOffDue: (balance, penalty)
-fn pay_off_due(loan: &Loan, month: f64, e: &Econ) -> (f64, f64) {
+/// What an open default file asks on top of the loan's balance (playerloans.rs sync_file_due): interest at the default
+/// rate, and on a loan past its date the point its lender takes to close the file.
+pub fn file_due(l: &Loan) -> f64 { l.fileDue.map_or(0.0, |v| v.0) }
+/// The same on both of a deed's loans.
+pub fn file_due_on(h: &Holding) -> f64 { h.loan.val().map_or(0.0, file_due) + h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, file_due) }
+/// What is charged on top of a payoff, in words: `file` of `charged` is the default file's.
+pub fn charge_words(charged: f64, file: f64) -> &'static str {
+    if !(file > 0.0) { "prepayment penalty" } else if charged > file { "prepayment penalty and default charges" } else { "default charges" }
+}
+/// debt.ts payOffDue: (balance, what is charged on top: the prepayment penalty and an open default file's own)
+pub(crate) fn pay_off_due(loan: &Loan, month: f64, e: &Econ) -> (f64, f64) {
     let balance = max(0.0, round(loan.balance.0));
     if balance <= 0.0 { return (0.0, 0.0); }
-    (balance, prepay_penalty(loan, balance, month, e))
+    (balance, prepay_penalty(loan, balance, month, e) + file_due(loan))
 }
 /// debt.ts stackPayoff: (balance, penalty)
 pub fn stack_payoff(h: &Holding, month: f64, e: &Econ) -> (f64, f64) {
@@ -169,7 +178,8 @@ pub fn facility_quotes(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
             else if n < FACILITY_MIN_ASSETS { Some(format!("{label} needs at least {FACILITY_MIN_ASSETS} buildings.")) }
             else if off_class { Some(format!("{} lends on {} only. This pool includes buildings that are not {}.", label.split(" · ").next().unwrap_or(""), classes_list(), classes_list())) }
             else if !open { Some(format!("{label} is not making new loans.")) }
-            else if !(by_room > 0.0) { room_why }
+            else if !(by_room > 0.0) { room_why.map(|w| w.1) }
+            else if !(base > 0.0) { Some("This pool's income and value do not support a loan.".into()) }
             else { None };
         let available = why.is_none();
         out.push(FQuote { lender: pr.lender, product_id: pr.id, rate_pct, base, floating: pr.floating, spread: fixed(rate_pct - bench, 2), recourse: pq::recourse(&pr),
@@ -263,6 +273,19 @@ pub fn facility_metrics(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelR
     (value, noi, if annual > 0.0 { Some(noi / annual) } else { None }, if value > 0.0 { Some(f.balance.0 / value) } else { None })
 }
 
+/// The paydown that passes both of the pool's tests on these readings, nothing where they pass: what the monthly test takes
+/// from cash, and what the page warns of before the first one (src/state/moneyAhead.ts).
+pub fn cure_of(s: &GameState, value: f64, noi: f64, dscr: Option<f64>, ltv: Option<f64>) -> f64 {
+    let f = s.facility.as_ref().unwrap();
+    let q = s.month.0;
+    let (rate, min_dscr, max_ltv) = (f.ratePct.0, f.minDSCR.0, f.maxLTV.0);
+    // on the payment the test read: the last interest-only month is still interest only (signing.rs tested_payment_on)
+    let at = if q - 1.0 < f.ioUntilM.0 { q - 1.0 } else { q };
+    let (_, years_left) = super::signing::payment_window(at, f.originM.0, f.ioUntilM.0, f.amortYears.0);
+    let io_left = max(0.0, f.ioUntilM.0 - at);
+    super::playerloans::cure_need(f.balance.0, &|b| facility_pmt(b, rate, io_left, years_left),
+        dscr.filter(|d| *d < min_dscr).map(|_| (noi, min_dscr)), ltv.filter(|l| *l > max_ltv && value > 0.0).map(|_| (value, max_ltv)))
+}
 /// facility.ts accelerate: the receiver's grace months at the default rate, then the receiver's sale of the pool
 /// (each deed a foreclosure sale until the balance and the receiver's costs are covered, the rest released).
 fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> f64 {
@@ -290,7 +313,7 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         taken += 1;
         {
             let mut ex = Exit { bbl: bbl.clone(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: JsNum(px), basis: h.costBasis,
-                gain: JsNum(px - h.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None };
+                gain: JsNum(px - h.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };
             super::deedexit::settle_deed_payables_at_exit(s, dv, p, snap, bbl);
             super::deedexit::close_deed_ledger(s, &mut ex);
             s.exits.push(ex);
@@ -307,9 +330,11 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         super::playerexit::mark_sponsor(s, SponsorEventKind::Seized, &rec.address, 0.0);
         let seller = super::privatecredit::firm_short(s);
         let lender = s.facility.as_ref().unwrap().lender.clone();
+        // (the pool is sold for one debt: what it left is said for them all, below)
+        if let Some(e) = s.exits.last_mut() { e.takenBy = Some(lender.clone()); }
         let r = super::insolvency::Reo { lender, loan_basis: min(mark, px), reo_loss: 0.0, share: None };
-        super::insolvency::convey_foreclosed(s, p, &rec, px, bid, winner, &seller, "a receiver", Some(cond), mark, Some(&r));
-        if !bid { reo.push((bbl.clone(), px)); }
+        let buyer = super::insolvency::convey_foreclosed(s, p, &rec, px, bid, winner, &seller, "a receiver", Some(cond), mark, Some(&r));
+        if buyer.is_none() { reo.push((bbl.clone(), px)); }
     }
     let (balance, lender, recourse) = { let f = s.facility.as_ref().unwrap(); (f.balance.0, f.lender.clone(), f.recourse) };
     let costs = round(gross * RECEIVER_COST);
@@ -324,9 +349,10 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         if !reo.is_empty() { format!(" ({} to {lender} on its credit bid)", reo.len()) } else { String::new() },
         if surplus > 0.0 { format!(". Surplus to you {}.", money(surplus)) } else { ". No surplus.".into() },
         if released > 0 { format!(" Loan repaid and {released} building{} released to you.", if released == 1 { " is" } else { "s are" }) } else { String::new() },
-        if short > 0.0 { if recourse { format!(" Full recourse: you owe the {} shortfall.", money(short)) } else { format!(" Non-recourse: the {} shortfall is {lender}'s loss.", money(short)) } } else { String::new() });
+        if short > 0.0 { if recourse { format!(" Full recourse: you owe the {} shortfall.", money(short)) } else { format!(" Non-recourse: the {} shortfall is {} loss.", money(short), super::takeprivate::poss(&lender)) } } else { String::new() });
     news(s, NewsItemKind::Warn, text);
     s.facility = None;
+    if let Some(e) = s.exits.last_mut().filter(|_| taken > 0) { e.takenCash = Some(JsNum(if recourse { surplus - short } else { surplus })); }
     if short > 0.0 && recourse {
         s.cash = JsNum(s.cash.0 - short);
         if (-short).is_finite() { super::fund::log_books(s, "borrowed", -short); }
@@ -414,15 +440,8 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     // money that passes the test, and never where the buildings earn nothing, which no paydown puts right
     let mut cash_short = None;
     if breached && s.noAutoCure != Some(true) && !(d_low && dscr.is_some_and(|d| d <= 0.0)) {
-        let (bal, rate, io_left, years_left) = {
-            let f = s.facility.as_ref().unwrap();
-            // on the payment the test read: the last interest-only month is still interest only (signing.rs tested_payment_on)
-            let at = if q - 1.0 < f.ioUntilM.0 { q - 1.0 } else { q };
-            let (_, y) = super::signing::payment_window(at, f.originM.0, f.ioUntilM.0, f.amortYears.0);
-            (f.balance.0, f.ratePct.0, max(0.0, f.ioUntilM.0 - at), y)
-        };
-        let need = super::playerloans::cure_need(bal, &|b| facility_pmt(b, rate, io_left, years_left),
-            dscr.filter(|_| d_low).map(|_| (noi, min_dscr)), ltv.filter(|_| l_high && value > 0.0).map(|_| (value, max_ltv)));
+        let bal = s.facility.as_ref().unwrap().balance.0;
+        let need = cure_of(s, value, noi, dscr, ltv);
         let have = cr::fundable_now(s, dv, p, snap, false);
         if need > 0.0 && have < need { cash_short = Some((need, have)); }
         else if need > 0.0 {
@@ -458,7 +477,7 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
                 news(s, NewsItemKind::Warn, format!("Facility covenant breach · {lender}: {what}{unpaid}Cash sweep on all pledged buildings until the covenants are met."));
             }
             Some(since) if q - since.0 == FACILITY_CURE_M => {
-                news(s, NewsItemKind::Warn, format!("The facility has been in covenant breach for 1 year. {lender}'s cash sweep stays on. It will not accelerate while payments are current. Pay down or refinance to end the sweep."));
+                news(s, NewsItemKind::Warn, format!("The facility has been in covenant breach for 1 year. {} cash sweep stays on. It will not accelerate while payments are current. Pay down or refinance to end the sweep.", super::takeprivate::poss(&lender)));
             }
             _ => {}
         }

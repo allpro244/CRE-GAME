@@ -74,7 +74,9 @@ fn setback(d: &mut Development, m: f64, kind: &str, cost: Option<f64>, overrun: 
     if let Some(l) = d.setbackLog.as_mut() { l.push(DevSetback { m: JsNum(m), kind: DevSetbackKind::from_js(kind).unwrap(), cost: cost.map(JsNum), overrun: overrun.map(JsNum), months: months.map(JsNum) }); }
 }
 
-/// dev.ts tickRepudiation: a seized lender's job, refinanced at the cheapest open desk that sizes enough.
+/// dev.ts tickRepudiation: a seized lender's job, refinanced. At the cheapest desk whose loan finishes it on the equity you
+/// planned; where none lends that much, at the one that lends most, so the least comes from your cash. The cheapest rate
+/// alone took a bank that could lend 14% of the cost, and its owner paid the other $4.3M in capital calls.
 fn tick_repudiation(s: &mut GameState, bbl: &str, address: &str, progress: f64) {
     let month = s.month.0;
     let d = s.developments.get(bbl).unwrap().clone();
@@ -85,18 +87,21 @@ fn tick_repudiation(s: &mut GameState, bbl: &str, address: &str, progress: f64) 
     let lur = o(d.leaseUpReserve, 0.0);
     let to_complete = max(0.0, d.costTotal.0 - lur) * (1.0 - progress) + lur;
     let equity_left = max(0.0, d.equityBudget.0 - d.equitySpent.0) + o(d.equityPrefunded, 0.0);
-    let mut deal = None;
+    // (a fund's job is paid for by the fund)
+    let purse = if super::credit::fund_purse(s, s.holdings.get(bbl)) { s.fund.as_ref().and_then(|f| f.val()).map_or(0.0, |f| max(0.0, f.cash.0) + max(0.0, f.uncalled.0)) } else { max(0.0, s.cash.0) };
+    let mut fits = Vec::new();
     let mut short = false;
     for q in open {
         let gross = q.ltc_max * d.costTotal.0;
         let reserve = super::devdesk::reserve_for(gross, q.rate_pct, months_left);
         if gross <= d.loanBalance.0 + reserve { continue; }
         let new_money = gross - reserve - d.loanBalance.0;
-        if new_money + equity_left + max(0.0, s.cash.0) < to_complete { short = true; continue; }
-        deal = Some((q, gross, reserve));
-        break;
+        if new_money + equity_left + purse < to_complete { short = true; continue; }
+        fits.push((q, gross, reserve, new_money));
     }
-    let Some((q, gross, reserve)) = deal else {
+    let most = |v: &[(super::devdesk::Quote, f64, f64, f64)]| (0..v.len()).reduce(|a, b| if v[b].3 > v[a].3 { b } else { a });
+    let pick = fits.iter().position(|x| x.3 + equity_left >= to_complete).or_else(|| most(&fits));
+    let Some((q, gross, reserve, _)) = pick.map(|i| fits.swap_remove(i)) else {
         if (month - o(d.repudiatedM, month)) % 6.0 == 0.0 && s.holdings.get(bbl).is_some() {
             let text = if short {
                 format!("Refinance short · {address}: no lender will lend enough. {}% built, ${}M owed to the failed lender's receiver, ${}M to complete. More of your own equity would close the gap.", fx(progress * 100.0, 0), fx(d.loanBalance.0 / 1e6, 1), fx(to_complete / 1e6, 1))
@@ -122,6 +127,7 @@ fn tick_repudiation(s: &mut GameState, bbl: &str, address: &str, progress: f64) 
         d.lender = Some(q.lender.to_string());
         d.repudiatedM = None;
         d.replaceM = None;
+        d.relentM = Some(JsNum(month));
     }
     let f = &mut s.lenderRel;
     let was = f.get(q.lender).map_or(20.0, |v| v.0);
@@ -285,12 +291,15 @@ pub fn tick_developments(s: &mut GameState) {
 // ---------------------------------------------------------------- delivery
 
 /// products.ts: each product's use and the suite its type lets.
-const PRODUCT_SUITE: [(&str, &str, f64); 10] = [("pad", "retail", 15_000.0), ("strip", "retail", 1_800.0), ("neighborhood", "retail", 2_000.0),
+pub(crate) const PRODUCT_SUITE: [(&str, &str, f64); 10] = [("pad", "retail", 15_000.0), ("strip", "retail", 1_800.0), ("neighborhood", "retail", 2_000.0),
     ("community", "retail", 2_500.0), ("power", "retail", 3_000.0), ("grocery", "retail", 70_000.0), ("flex", "industrial", 5_000.0),
     ("shallowbay", "industrial", 15_000.0), ("bulk", "industrial", 1_000_000.0), ("manufacturing", "industrial", 500_000.0)];
 pub(super) const MINI_PERM_SPREAD: f64 = 2.1;
 const MINI_PERM_IO_M: f64 = 24.0;
 pub(super) const MINI_PERM_TERM_M: f64 = 60.0;
+/// What a construction lender's own loan is tested on, yours or a firm's: the coverage and the loan to value it keeps, and
+/// the month its tests begin, once the building has had time to let.
+pub(super) fn mini_perm_tests(month: f64) -> (f64, f64, f64) { (1.05, 0.9, month + 36.0) }
 const DRIFT_CAP: f64 = 34.0;
 const TOTAL_CAP: f64 = 36.0;
 
@@ -310,7 +319,7 @@ pub fn nudge_block_demand(s: &mut GameState, block: &str, pts: f64) {
     let next = crate::jsnum::fixed(max(-TOTAL_CAP, min(TOTAL_CAP, anchor + e)), 2);
     if next == 0.0 { s.blockD.remove(block); } else { s.blockD.set(block, JsNum(next)); }
 }
-fn tenant(name: &str, use_: &str, sector: Sector, ind: Option<JsNum>, credit: f64, sf: f64, rent: f64, net: bool, recovery: &str, start: f64, end: f64, bump: Option<JsNum>, deposit: f64) -> Tenant {
+pub(crate) fn tenant(name: &str, use_: &str, sector: Sector, ind: Option<JsNum>, credit: f64, sf: f64, rent: f64, net: bool, recovery: &str, start: f64, end: f64, bump: Option<JsNum>, deposit: f64) -> Tenant {
     Tenant { zSeen: None, tasteU: None, name: name.into(), fid: None, ind, hcRef: None, spw: None, hdNote: None, staffSign: None, empRef: None, empInd: None, catch: None, quality: None, rentBud: None,
         r#use: TenantUse::from_js(use_), sector, credit: JsNum(credit), sf: JsNum(sf), rentPsf: JsNum(rent), bumpPct: bump, net, recovery: TenantRecovery::from_js(recovery),
         baseStopPsf: None, expPsf: None, startM: JsNum(start), endM: JsNum(end), freeUntilM: None, fitM: None, defaulted: None, deposit: Some(JsNum(deposit)), staff: Some(JsNum(1.0)),
@@ -374,6 +383,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
     let ceiling = super::rent::cond_ceiling(&bones, month);
     let ops = s.opsPolicy.clone();
     let min_default = s.minLeaseDefault;
+    let deposits;
     {
         let h = s.holdings.get_mut(&bbl).unwrap();
         h.condition = Condition::from_js("good").unwrap();
@@ -394,9 +404,13 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         if let Some(m) = min_default.filter(|v| v.0 != 0.0 && !v.0.is_nan()) { if h.minLeaseSf.is_none() { h.minLeaseSf = Some(m); } }
         h.svcIdx = Some(JsNum(0.70));
         h.lastCapM = Some(JsNum(month));
+        // (a lease signed on a site before letters were withdrawn at the start of work ends here, its deposit handed back)
+        deposits = super::deedexit::deposits_on(h);
         h.tenants = Vec::new();
         h.deliveredM = Some(JsNum(month));
     }
+    super::signing::move_deposit(s, &bbl, -deposits);
+    let saved = max(0.0, d.contingency.0 - d.contingencyUsed.0);
     if let Some(b) = &d.bts {
         let dep = super::leasereads::deposit_for(b.rentPsf.0, b.sf.0, b.credit.0);
         super::signing::move_deposit(s, &bbl, dep);
@@ -419,11 +433,12 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
     {
         let h = s.holdings.get_mut(&bbl).unwrap();
         if dmix.get("multifamily").map_or(0.0, |v| v.0) > 0.0 { h.occ = Some(JsNum(0.0)); }
-        h.costBasis.0 += d.costTotal.0;
-        let base = h.assessed.map_or(h.costBasis.0 - d.costTotal.0, |v| v.0);
-        h.assessed = Some(JsNum(base + d.costTotal.0));
+        // what it cost to build: the contingency nothing called on comes back in cash, and was never spent
+        let cost = d.costTotal.0 - saved;
+        let base = h.assessed.map_or(h.costBasis.0, |v| v.0);
+        h.costBasis.0 += cost;
+        h.assessed = Some(JsNum(base + cost));
     }
-    let saved = max(0.0, d.contingency.0 - d.contingencyUsed.0);
     if saved > 0.0 { s.cash.0 += saved; super::fund::log_books_deed(s, "dev", -saved, &bbl, false); }
     let mut d = d;
     let lease = o(d.leaseUpReserve, 0.0);
@@ -468,8 +483,8 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         h.loan = crate::state::Nullable::Val(Loan { dflt: None, renewedM: None, origValue: None, product: "miniperm".into(), floating: Some(!fixed_tk), bench: if fixed_tk { None } else { LoanBench::from_js("long") },
             points: None, recourse: None, prepay: LoanPrepay::from_js("open"), prepayUntilM: Some(JsNum(month)), kicker: None, extensions: None,
             principal: JsNum(bal), balance: JsNum(bal), ratePct: JsNum(take_rate), spread: JsNum(MINI_PERM_SPREAD), ioUntilM: JsNum(month + MINI_PERM_IO_M), amortYears: JsNum(30.0),
-            maturityM: JsNum(month + MINI_PERM_TERM_M), monthlyPmt: JsNum(round((bal * take_rate) / 100.0 / 12.0)), capPremium: None, minDSCR: JsNum(1.05), maxLTV: JsNum(0.9), sweep: false,
-            cleanQs: JsNum(0.0), dscrFail: None, testM: Some(JsNum(super::playerloans::BANK_TEST_M)), trap: None, breachMs: None, curedPaid: None, arrearsMs: None, originM: JsNum(month), holidayUntilM: Some(JsNum(month + 36.0)),
+            maturityM: JsNum(month + MINI_PERM_TERM_M), monthlyPmt: JsNum(round((bal * take_rate) / 100.0 / 12.0)), capPremium: None, minDSCR: JsNum(mini_perm_tests(month).0), maxLTV: JsNum(mini_perm_tests(month).1), sweep: false,
+            cleanQs: JsNum(0.0), dscrFail: None, testM: Some(JsNum(super::playerloans::BANK_TEST_M)), trap: None, breachMs: None, curedPaid: None, arrearsMs: None, pastDue: None, fileDue: None, originM: JsNum(month), holidayUntilM: Some(JsNum(mini_perm_tests(month).2)),
             leaseUpRoom: if held_reserve > 0.0 { Some(JsNum(held_reserve)) } else { None }, holder: Some(lender.clone()), holderFirmId: None,
             cap: if cap_tk { Some(LoanCap { strike: JsNum(tk_num("strike")), expiresM: JsNum(tk_num("expiresM")) }) } else { None } });
     }
@@ -519,6 +534,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
         let h = s.holdings.get_mut(&bbl).unwrap();
         h.yrApprV = Some(JsNum(round(v)));
         h.yrApprY = Some(JsNum((month / 12.0).floor()));
+        h.yrApprM = Some(JsNum(month));
     }
     if let Some(said) = d.said.clone() {
         let appraised = s.holdings.get(&bbl).and_then(|h| h.yrApprV);
@@ -526,7 +542,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
     }
     let due = if s.holdings.get(&bbl).and_then(|h| h.loan.val()).is_some_and(|l| l.balance.0 > 0.0) { format!("The loan matures {}. Lease up and refinance before then.", super::econ::month_label(month + MINI_PERM_TERM_M)) }
         else { "No loan on the building.".to_string() };
-    let body = format!("{}k sf of {}, {}, ${}M in total{}. {due}", fx(d.sf.0 / 1000.0, 0), match d.r#use.as_str() { "mixed" => "mixed use", "industrial" => "industrial space", k => super::playerquote::kind_word(k) },
+    let body = format!("{} gross sf of {}, {}, ${}M in total{}. {due}", crate::fmt::to_locale_string(round(d.sf.0)), match d.r#use.as_str() { "mixed" => "mixed use", "industrial" => "industrial space", k => super::playerquote::kind_word(k) },
         if d.events.0 == 0.0 { "on time".to_string() } else { format!("after {} setback{}", crate::fmt::number_to_string(d.events.0), if d.events.0 > 1.0 { "s" } else { "" }) },
         fx(d.costTotal.0 / 1e6, 1), if saved > 0.0 { format!(", with {} of contingency returned", money(saved)) } else { String::new() });
     let title = format!("{address} is complete");
@@ -573,8 +589,7 @@ pub fn tick_programs(s: &mut GameState) {
         let rec = resolve(s, &bbl);
         let h = s.holdings.get_mut(&key).unwrap();
         if let (Some(rec), Some(p)) = (&rec, p) {
-            let c = o(h.condIdx, 0.6);
-            let mut pts = h.parts.as_ref().map_or([c; 4], super::parts::of);
+            let mut pts = super::parts::parts_now(rec, h, month);
             let new = super::parts::part_new(rec, month, p.2);
             pts[p.2] = if g.is_some() { new } else { max(pts[p.2], new) };
             h.parts = Some(super::parts::to(pts));
@@ -589,6 +604,30 @@ pub fn tick_programs(s: &mut GameState) {
     }
 }
 
+/// What replacing a part like for like costs today.
+fn part_cost(rec: &ParcelRecord, id: &str, cost_psf: f64, part: usize, cost_idx: f64) -> f64 {
+    round(super::dealview::program_area(rec, id) * cost_psf * super::dealview::spec_cost_mult(super::parts::part_spec(rec, part)) * cost_idx)
+}
+/// The parts of a building of yours that are past due with nobody replacing them, and what they cost like for like: none
+/// where a standing order replaces them, or the building is being rebuilt or is on ground you let.
+pub fn parts_past_due(s: &GameState, rec: &ParcelRecord, h: &Holding) -> Vec<(&'static str, f64)> {
+    let month = s.month.0;
+    let firm = super::standingorders::replaces(s, 0.0) && !by_hand(s, h);
+    if h.autoReplace == Some(true) || h.groundLeased == Some(true) || h.renovatingUntilM.is_some_and(|m| month < m.0) || s.developments.get(&h.bbl).is_some() { return Vec::new(); }
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { return Vec::new(); }
+    let parts = super::parts::parts_now(rec, h, month);
+    PROGRAMS.iter().filter(|(id, _, part)| {
+        let q = parts[*part];
+        !h.program.as_ref().is_some_and(|p| p.id == *id) && super::parts::part_due_m(rec, *part, q, month) <= month && q < super::parts::part_new(rec, month, *part) - 0.005
+    }).map(|&(id, _, part)| (id, part_cost(rec, id, T::PROGRAMS.iter().find(|x| x.0 == id).unwrap().1, part, s.econ.costIdx.0))).filter(|x| !(firm && super::standingorders::replaces(s, x.1))).collect()
+}
+/// A deed no order works on: a fund's, one shared with it or with partners, or one on ground you let. Its parts are replaced
+/// by hand.
+fn by_hand(s: &GameState, h: &Holding) -> bool {
+    h.groundLeased == Some(true) || h.fundOwned == Some(true) || h.fundShare.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan())
+        || matches!(super::sale::vehicle_of(s, h), Some(super::sale::Vehicle::Jv(_)) | Some(super::sale::Vehicle::Syn(_)))
+}
+
 /// dev.ts tickAutoReplace: on a deed with a standing order to replace (Holding.autoReplace), the part furthest
 /// past due is replaced like for like, through the same refusals a click meets (programRefusal) and paid as a
 /// click pays (beginProgram). Fund deeds are replaced by hand.
@@ -598,23 +637,19 @@ pub fn tick_auto_replace(s: &mut GameState) {
         let keys: Vec<String> = s.holdings.0.iter().map(|(k, _)| k.clone()).collect();
         for bbl in keys {
             let Some(h) = s.holdings.get(&bbl) else { continue };
-            if h.autoReplace != Some(true) || h.program.is_some() || h.groundLeased == Some(true) { continue; }
+            let own = h.autoReplace == Some(true);
+            if !(own || super::standingorders::replaces(s, 0.0)) || h.program.is_some() || h.groundLeased == Some(true) { continue; }
             if h.fundOwned == Some(true) || h.fundShare.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { continue; }
             let mut snap = super::lots::TownSnap::new(s, p);
             let Some(rec) = super::lots::resolve_rec(p, s, &mut snap, &bbl) else { continue };
             if rec.class == AssetClass::Land || rec.bldgArea.0 == 0.0 || rec.bldgArea.0.is_nan() { continue; }
             let month = s.month.0;
-            let c = h.condIdx.map_or(0.6, |v| v.0);
-            let parts = h.parts.as_ref().map_or([c, c, c, c], super::parts::of);
+            let parts = super::parts::parts_now(&rec, h, month);
             // programEffect's state and due month, for each job in PROGRAMS' order
             let mut best: Option<usize> = None;
             let mut best_due = f64::INFINITY;
             for (pi, (_, _, part)) in PROGRAMS.iter().enumerate() {
-                let open = super::parts::part_new(&rec, month, *part);
-                let span = open - T::PART_END;
-                let life = super::parts::part_life_m(*part, super::parts::part_spec(&rec, *part));
-                let eff_age = if span > 0.0 { max(0.0, life * (open - parts[*part]) / span) } else { 0.0 };
-                let due = round(month + life - eff_age);
+                let due = super::parts::part_due_m(&rec, *part, parts[*part], month);
                 if due <= month && due < best_due { best = Some(pi); best_due = due; }
             }
             let Some(pi) = best else { continue };
@@ -625,38 +660,28 @@ pub fn tick_auto_replace(s: &mut GameState) {
             if matches!(super::sale::vehicle_of(s, h), Some(super::sale::Vehicle::Jv(_)) | Some(super::sale::Vehicle::Syn(_))) { continue; }
             if parts[part] >= super::parts::part_new(&rec, month, part) - 0.005 { continue; }
             let (cost_psf, months) = T::PROGRAMS.iter().find(|x| x.0 == id).map(|x| (x.1, x.2)).unwrap();
-            let cost = round(super::dealview::program_area(&rec, id) * cost_psf * super::dealview::spec_cost_mult(super::parts::part_spec(&rec, part)) * s.econ.costIdx.0);
-            if super::credit::spendable(s, &mut dv, p, &mut snap, true).2 < cost { continue; }
+            let cost = part_cost(&rec, id, cost_psf, part, s.econ.costIdx.0);
+            if !own && !super::standingorders::replaces(s, cost) { continue; }
+            if super::credit::fundable_on(s, &mut dv, p, &mut snap, true, &bbl) < cost { continue; }
             // beginProgram
             super::credit::fund_and_book(s, &mut dv, p, &mut snap, cost, "capex", true, Some(&bbl));
             s.holdings.get_mut(&bbl).unwrap().program = Some(HoldingProgram { id: id.into(), untilM: JsNum(month + months), grade: None });
+            super::standingorders::did(s, "parts", Some(&bbl), Some(label), cost);
             news(s, "info", format!("{label} started (due, replaced on your standing order) · {} · {}.", rec.address, money(cost)));
         }
     });
 }
 
-/// dev.ts finishRenovation (sim.ts tickMonth, on each deed whose `renovatingUntilM` has come): the grades lifted a
-/// step toward modern (0.4 of the way to 0.75), the condition to the building's ceiling, all four parts with it.
+/// A full renovation finishes (each deed whose `renovatingUntilM` has come, before the month's income): the building is what
+/// renovation.rs leaves it.
 pub fn finish_renovation(s: &mut GameState, key: &str, bbl: &str, rec: &ParcelRecord) {
     let month = s.month.0;
-    let spec0 = rec.buildSpec.map_or(0.5, |v| v.0);
-    let lift = |x: f64| if x < 0.75 { x + 0.4 * (0.75 - x) } else { x };
-    let spec = lift(spec0);
-    let grades = s.gradesOf.as_ref().and_then(|g| g.get(bbl)).map(|g0| {
-        let f = |x: JsNum| JsNum(crate::jsnum::fixed(lift(x.0), 4));
-        BuildGrades { bones: f(g0.bones), roof: f(g0.roof), facade: f(g0.facade), mech: f(g0.mech), lobby: f(g0.lobby) }
-    });
-    match &grades {
-        Some(g) => { s.gradesOf.as_mut().unwrap().set(bbl, g.clone()); }
-        None => if spec != spec0 { s.specOf.get_or_insert_with(JsMap::new).set(bbl, JsNum(crate::jsnum::fixed(spec, 4))); },
-    }
-    let mut ceiling = rec.clone();
-    ceiling.buildSpec = Some(JsNum(match &grades { Some(g) => super::lots::spec_of_grades(g), None => spec }));
-    ceiling.grades = grades.clone();
-    let idx = super::rent::cond_ceiling(&ceiling, month);
+    let (done, idx) = super::renovation::after(rec, month);
+    super::renovation::write(s, bbl, &done);
+    let p = |i| JsNum(super::parts::part_new(&done, month, i));
     let h = s.holdings.get_mut(key).unwrap();
     h.condIdx = Some(JsNum(idx));
-    h.parts = Some(BuildingParts { roof: JsNum(idx), facade: JsNum(idx), mech: JsNum(idx), lobby: JsNum(idx) });
+    h.parts = Some(BuildingParts { roof: p(0), facade: p(1), mech: p(2), lobby: p(3) });
     h.condition = Condition::from_js(cond_grade(idx)).unwrap();
     h.lastCapM = Some(JsNum(month));
     h.renovatingUntilM = None;

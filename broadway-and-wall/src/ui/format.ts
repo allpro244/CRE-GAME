@@ -1,6 +1,7 @@
 export const usd = (n: number): string => {
   if (!Number.isFinite(n)) return "None";
   const a = Math.abs(n);
+  if (a < 0.5) return "$0";   // never a minus on nothing
   // WORD JOINER between minus and dollar so a 62px table cell cannot split
   // "−$121K" into a bare dash over the number — the same lie as an empty
   // column. `"−" + usd(abs)` at the call site is the other half of that fault.
@@ -10,6 +11,10 @@ export const usd = (n: number): string => {
   if (a >= 10_000) return sign + Math.round(a / 1000) + "K";
   return sign + Math.round(a).toLocaleString();
 };
+
+/** Every dollar, "$1,176,400": the prices two sides are bargaining over, where "$1.18M" and "$1.18M" can be $6,000 apart. */
+export const usdExact = (n: number): string =>
+  !Number.isFinite(n) ? "None" : `${n < 0 ? "−\u2060" : ""}$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;
 
 /**
  * A COVERAGE RATIO, WHERE IT MEANS SOMETHING (playtest B3): "146.86×" and
@@ -82,3 +87,12 @@ export const pctSigned = (frac: number, digits = 1): string => {
   const sign = r > 0 ? "+" : r < 0 ? "\u2212" : "";
   return sign + Math.abs(r).toFixed(digits) + "%";
 };
+
+/** A name that ends a sentence: "Beaumont Ledger Co." has its stop already. */
+export const endStop = (name: string): string => (name.endsWith(".") ? name : `${name}.`);
+
+/** "the Jessamine Estate" as a cell or a line begins with it. */
+export function capFirst<T extends string | null | undefined>(x: T): T { return (x ? x[0].toUpperCase() + x.slice(1) : x) as T; }
+
+/** What a job leaves once it is paid for, against the building left as it is. */
+export const afterCost = (left: number): string => `${left < 0 ? "Loss" : "Gain"} after cost ${usd(Math.abs(left))}`;

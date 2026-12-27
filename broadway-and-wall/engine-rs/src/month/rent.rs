@@ -34,7 +34,7 @@ fn terms_of(cls: &str) -> Terms {
         let k = if tab(T::LOC_SPREAD_EXP, cls).is_some() { cls } else { "office" };
         Terms { score_loc: tab(T::SCORE_LOC_WEIGHT, cls).unwrap_or(0.5), exp: tab(T::LOC_SPREAD_EXP, k).unwrap(), hi: if k == "retail" { f64::INFINITY } else { tab(T::LOC_SPREAD_MAX, k).unwrap() }, lo: tab(T::LOC_SPREAD_MIN, k).unwrap() }
     };
-    match NAMES.iter().position(|n| *n == cls) { Some(i) => KEPT.get_or_init(|| NAMES.map(find))[i], None => find(cls) }
+    match NAMES.iter().position(|n| crate::state::same(n, cls)) { Some(i) => KEPT.get_or_init(|| NAMES.map(find))[i], None => find(cls) }
 }
 
 /// demandIdx.
@@ -53,8 +53,10 @@ pub fn loc_score_of(rec: &ParcelRecord, cls: &str) -> f64 {
 
 /// value.ts bonesSpec: the bones' grade, or the one spec (an absent spec is 0.5; a null one reads as 0).
 fn spec_of(rec: &ParcelRecord) -> f64 { match &rec.grades { Some(g) => g.bones.0, None => ord(rec.buildSpec, 0.5) } }
+/// The year a building passes for: the year it was built, or the later one a full renovation left it at (renovation.rs).
+pub fn eff_year(rec: &ParcelRecord) -> f64 { let y = nz(rec.yearBuilt.0); match rec.effYear { Some(e) if e.0 > y => e.0, _ => y } }
 pub fn cond_ceiling(rec: &ParcelRecord, month: f64) -> f64 {
-    let age = START_YEAR + (month / 12.0).floor() - nz(rec.yearBuilt.0);
+    let age = START_YEAR + (month / 12.0).floor() - eff_year(rec);
     let spec = spec_of(rec);
     let lift = (spec - 0.5) * 0.14;
     let wear = 0.0022 * (1.0 - (spec - 0.5) * 0.45);
@@ -62,7 +64,7 @@ pub fn cond_ceiling(rec: &ParcelRecord, month: f64) -> f64 {
 }
 /// initialCondIdx.
 pub fn initial_cond_idx(rec: &ParcelRecord, month: f64, grade: Option<&str>) -> f64 {
-    let age = START_YEAR + (month / 12.0).floor() - nz(rec.yearBuilt.0);
+    let age = START_YEAR + (month / 12.0).floor() - eff_year(rec);
     let notch = match grade { Some("good") => 0.10, Some("worn") => -0.08, _ => 0.0 };
     clamp(worn_at(age) + notch, 0.0, cond_ceiling(rec, month))
 }
@@ -73,12 +75,12 @@ fn worn_at(age: f64) -> f64 {
     if age >= 0.0 && age < 400.0 && age.fract() == 0.0 { KEPT.get_or_init(|| (0..400).map(|y| of(y as f64)).collect())[age as usize] } else { of(age) }
 }
 fn vintage_condition(rec: &ParcelRecord) -> &'static str {
-    let y = nz(rec.yearBuilt.0);
+    let y = eff_year(rec);
     if y >= 2000.0 { "good" } else if y >= 1965.0 { "standard" } else { "worn" }
 }
 /// unrecordedCondIdx: a building nobody has recorded, aged from its vintage.
 pub fn unrecorded_cond_idx(rec: &ParcelRecord, month: f64) -> f64 {
-    let m0 = max(0.0, (nz(rec.yearBuilt.0) - START_YEAR) * 12.0);
+    let m0 = max(0.0, (eff_year(rec) - START_YEAR) * 12.0);
     let g = vintage_condition(rec);
     let q0 = if m0 > 0.0 { initial_cond_idx(rec, m0, Some(g)) } else { cond_points()[match g { "good" => 3, "standard" => 2, _ => 1 }].0 };
     if month <= m0 { return q0; }
@@ -111,7 +113,7 @@ pub fn building_score_parts(rec: &ParcelRecord, cond_idx: Option<f64>, month: f6
     let idx = match cond_idx { Some(c) => c, None => unrecorded_cond_idx(rec, month) };
     let condition = 35.0 * max(0.0, min(1.0, (idx - 0.20) / 0.77));
     let year = START_YEAR + (month / 12.0).floor();
-    let age = year - if truthy(rec.yearBuilt.0) { rec.yearBuilt.0 } else { year };
+    let age = year - if truthy(rec.yearBuilt.0) { eff_year(rec) } else { year };
     let stock_age = year - or(vintage.get(rec.class.as_str()), year - 40.0);
     let competitiveness = competitiveness_at((age - stock_age) / 10.0);
     (round(structure + condition + competitiveness), structure, condition, competitiveness)
@@ -136,35 +138,51 @@ fn competitiveness_at(x: f64) -> f64 {
 /// overallScore.
 pub fn overall_score(rec: &ParcelRecord, econ: &Econ, use_: Option<&str>, cond_idx: Option<f64>) -> f64 {
     let cls = use_.unwrap_or(rec.class.as_str());
-    let w = terms_of(cls).score_loc;
-    let b = match &econ.tierCtx {
+    score_of(rec, cls, building_points(rec, econ, cond_idx))
+}
+/// The score's part for the building itself, the same for each of its uses.
+pub(super) fn building_points(rec: &ParcelRecord, econ: &Econ, cond_idx: Option<f64>) -> f64 {
+    match &econ.tierCtx {
         Some(ctx) if rec.class != AssetClass::Land && truthy(rec.bldgArea.0) => building_score(rec, cond_idx, nz(ctx.month.0), &ctx.vintage),
         _ => 50.0,
-    };
-    max(1.0, min(100.0, w * loc_score_of(rec, cls) + (1.0 - w) * b))
+    }
+}
+/// overallScore of one use, from its building's points.
+pub(super) fn score_of(rec: &ParcelRecord, cls: &str, points: f64) -> f64 {
+    let w = terms_of(cls).score_loc;
+    max(1.0, min(100.0, w * loc_score_of(rec, cls) + (1.0 - w) * points))
 }
 /// The bands' weights at a score, remembered (as land/value.rs's): a lot's score is asked for by every reader of its
 /// rent and its vacancy. A hit is the score's own bits, so exactly the answer the sum gives.
-fn band_kernel(score: f64) -> [f64; N_BANDS] {
+pub(super) fn band_kernel(score: f64) -> [f64; N_BANDS] {
     const N: usize = 4096;
     thread_local! { static KEPT: std::cell::RefCell<Vec<(u64, [f64; N_BANDS])>> = const { std::cell::RefCell::new(Vec::new()) }; }
-    if score.is_nan() { return band_kernel_of(score); }
+    if score.is_nan() { return crate::land::value::band_kernel_of(score); }
     // inverted, so an empty place is a NaN's
     let a = !score.to_bits();
     KEPT.with(|t| {
         let mut t = t.borrow_mut();
         if t.is_empty() { t.resize(N, (0, [0.0; N_BANDS])); }
         let e = &mut t[(a.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 52) as usize];
-        if e.0 != a { *e = (a, band_kernel_of(score)); }
+        if e.0 != a { *e = (a, crate::land::value::band_kernel_of(score)); }
         e.1
     })
 }
-fn band_kernel_of(score: f64) -> [f64; N_BANDS] {
-    let mut k = [0.0; N_BANDS];
-    for (b, kb) in k.iter_mut().enumerate() { let d = (score - (b as f64 * 10.0 + 5.0)) / 7.0; *kb = fmath::exp(-0.5 * d * d); }
-    k
+/// A read for each band: a null is nought, a band the list has no place for is NaN.
+#[inline]
+fn bands_of(v: &[JsNum]) -> [f64; N_BANDS] {
+    let mut out = [f64::NAN; N_BANDS];
+    for (o, x) in out.iter_mut().zip(v) { *o = nz(x.0); }
+    out
 }
-fn at(v: &[JsNum], i: usize) -> f64 { v.get(i).map_or(f64::NAN, |x| nz(x.0)) }
+/// The bands' reads `r` averaged by their weights `k`, over the bands `on` says anything stands in (1 where none).
+#[inline]
+fn band_mean(k: &[f64; N_BANDS], on: &[JsNum], r: &[JsNum]) -> f64 {
+    let (on, r) = (bands_of(on), bands_of(r));
+    let (mut a, mut w) = (0.0, 0.0);
+    for b in 0..N_BANDS { let x = k[b] * if on[b] > 0.0 { 1.0 } else { 0.0 }; a += x * r[b]; w += x; }
+    if w > 0.0 { a / w } else { 1.0 }
+}
 /// openingVac / the street's and the city's vacancy, in that order.
 fn vac_fallback(econ: &Econ, use_: &str) -> f64 {
     match econ.streetVac.as_ref().and_then(|v| v.get(use_)).filter(|v| !v.0.is_nan()) {
@@ -174,28 +192,21 @@ fn vac_fallback(econ: &Econ, use_: &str) -> f64 {
 }
 /// scoreVacOf.
 pub fn score_vac_of(econ: &Econ, use_: &str, score: f64) -> f64 {
-    let fallback = vac_fallback(econ, use_);
-    let Some(bk) = econ.bands.as_ref().and_then(|b| b.get(use_)) else { return fallback };
+    let fallback = || vac_fallback(econ, use_);
+    let Some(bk) = econ.bands.as_ref().and_then(|b| b.get(use_)) else { return fallback() };
     let (mut st, mut oc) = (0.0, 0.0);
     let k = band_kernel(score);
-    for b in 0..N_BANDS { let w = k[b]; st += w * at(&bk.stock, b); oc += w * at(&bk.occ, b); }
-    if st > 0.0 { max(0.0, min(0.9, 1.0 - oc / st)) } else { fallback }
+    let (stock, occ) = (bands_of(&bk.stock), bands_of(&bk.occ));
+    for b in 0..N_BANDS { st += k[b] * stock[b]; oc += k[b] * occ[b]; }
+    if st > 0.0 { max(0.0, min(0.9, 1.0 - oc / st)) } else { fallback() }
 }
 pub(crate) fn score_rent_mult(econ: &Econ, use_: &str, score: f64) -> f64 {
     let Some(bk) = econ.bands.as_ref().and_then(|b| b.get(use_)) else { return 1.0 };
-    let (mut a, mut w) = (0.0, 0.0);
-    let k = band_kernel(score);
-    let r = bk.read.as_ref().unwrap_or(&bk.rent);
-    for b in 0..N_BANDS { let x = k[b] * if at(&bk.stock, b) > 0.0 { 1.0 } else { 0.0 }; a += x * at(r, b); w += x; }
-    if w > 0.0 { a / w } else { 1.0 }
+    band_mean(&band_kernel(score), &bk.stock, bk.read.as_ref().unwrap_or(&bk.rent))
 }
-fn loc_swing_of(econ: &Econ, use_: &str, loc: f64) -> f64 {
+pub(super) fn loc_swing_of(econ: &Econ, use_: &str, loc: f64) -> f64 {
     let Some(lb) = econ.locBands.as_ref().and_then(|b| b.get(use_)) else { return 1.0 };
-    let (mut a, mut w) = (0.0, 0.0);
-    let k = band_kernel(loc);
-    let r = lb.read.as_ref().unwrap_or(&lb.rent);
-    for b in 0..N_BANDS { let x = k[b] * if at(&lb.w, b) > 0.0 { 1.0 } else { 0.0 }; a += x * at(r, b); w += x; }
-    if w > 0.0 { a / w } else { 1.0 }
+    band_mean(&band_kernel(loc), &lb.w, lb.read.as_ref().unwrap_or(&lb.rent))
 }
 /// swingOf.
 pub fn swing_of(econ: &Econ, rec: &ParcelRecord, use_: &str, score: f64) -> f64 {
@@ -243,6 +254,10 @@ pub fn plate_rent_mult(rec: &ParcelRecord, use_: &str) -> f64 {
     if p <= 0.0 { return up; }
     up * clamp(1.0 + beta * (fmath::log(p / T::REF_PLATE_SF) / std::f64::consts::LN_2), 0.85, 1.10)
 }
+/// What a building's condition makes of its rent, by its index where it has one.
+pub(super) fn condition_mult(condition: &str, cond_idx: Option<f64>) -> f64 {
+    match cond_idx { Some(c) => cond_mult_at(c), None => tab(T::CONDITION_RENT_MULT, condition).unwrap_or(1.0) }
+}
 /// specRentMult(rec.buildSpec, use): an absent spec is the street's 0.5; a null one reads as 0.
 pub fn spec_rent_mult(spec: Option<JsNum>, use_: &str) -> f64 {
     let s = match spec { None => 0.5, Some(v) => nz(v.0) };
@@ -253,12 +268,16 @@ pub fn spec_rent_mult(spec: Option<JsNum>, use_: &str) -> f64 {
 
 /// marketLegRentOf: one use's market rent here, before the condition and the spec.
 pub fn market_leg_rent(rec: &ParcelRecord, econ: &Econ, u: &str, cond_idx: Option<f64>) -> f64 {
+    placed_rent(rec, econ, u) * swing_of(econ, rec, u, overall_score(rec, econ, Some(u), cond_idx))
+}
+/// market_leg_rent before its scores' swing: the index, the floor and the place, whatever the building's condition.
+pub(super) fn placed_rent(rec: &ParcelRecord, econ: &Econ, u: &str) -> f64 {
     let idx = match econ.effRentIdx.as_ref().and_then(|m| m.get(u)).filter(|v| !v.0.is_nan()) { Some(v) => v.0, None => or(econ.rentIdx.get(u), 0.0) };
-    idx * plate_rent_mult(rec, u) * location_rent_mult(rec, econ, Some(u)) * swing_of(econ, rec, u, overall_score(rec, econ, Some(u), cond_idx))
+    idx * plate_rent_mult(rec, u) * location_rent_mult(rec, econ, Some(u))
 }
 /// useRentPsfYr: what deals sign at for one use here, at a condition (or a condition index).
 pub fn use_rent_psf_yr(rec: &ParcelRecord, econ: &Econ, condition: &str, use_: &str, cond_idx: Option<f64>) -> f64 {
-    let cm = match cond_idx { Some(c) => cond_mult_at(c), None => tab(T::CONDITION_RENT_MULT, condition).unwrap_or(1.0) };
+    let cm = condition_mult(condition, cond_idx);
     market_leg_rent(rec, econ, use_, cond_idx) * cm * spec_rent_mult(rec.buildSpec, use_)
 }
 

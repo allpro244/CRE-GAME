@@ -1,3 +1,4 @@
+import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
@@ -21,7 +22,7 @@ import { GROUND_REVIEW_LABEL, GROUND_TERM_MIN, GROUND_TOWER_TERM_MIN } from "@/s
 import type { GroundReview } from "@/shared/engineTypes";
 import { bareLandRec, leasedFeeValue } from "@/iface/gen/value";
 import { usd, sf } from "@/ui/format";
-import { EXTENSIONS_MAX, LATE_EXTENSION, defaultedLoan } from "@/ui/advisor";
+import { EXTENSIONS_MAX, LATE_EXTENSION, OVER_WORTH, defaultedLoan, overWorth } from "@/ui/advisor";
 import { useLabel, Row } from "@/ui/panels/shared";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -212,13 +213,16 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
   const filed = w.stage === "foreclosure";
   const extended = w.stage === "forbearance";
   // every cure is paid from cash, then the line (playerworkout.rs cure_workout)
-  const room = fundableNow(game, parcels);
+  const room = fundableNow(game, parcels, { bbl: w.bbl });
+  // an extension's fee is paid from what there is, and the rest of it goes on the loan (playerworkout.rs pay_extension)
+  const extNow = Math.round(Math.min(fee + paydown, Math.max(paydown, room))), extAdded = fee + paydown - extNow;
   const canCure = room >= w.cure;
   const couponOk = room >= loan.monthlyPmt;
   const canAsk = !filed && w.asks < 1 && (loan.extensions ?? 0) < EXTENSIONS_MAX;
   // the ask is used up whatever they answer, and the answer is already known (workoutMood)
   // a first loan past its date is replaced by the firm on its own (playerworkout.rs auto_cure_if_funded)
-  const renews = w.cause === "balloon" && !w.junior && !game.noAutoCure;
+  const over = w.cause !== "arrears" && overWorth(game, parcels, h);
+  const renews = w.cause === "balloon" && !w.junior && !game.noAutoCure && !over;
   const limit = game.debtPolicy?.rollMaxJumpBp === undefined ? "" : ", unless the new rate exceeds your limit";
   const noAsk = !mood.willExtend ? "Extension would be refused today. One request per default."
     : room < paydown ? `Extension needs a ${usd(paydown)} paydown. Cash and credit ${usd(room)}.` : null;
@@ -251,7 +255,7 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
         <Row k="Cure amount" v={usd(w.cure)} bad={!canCure} />
         <Row k="Cash and credit" v={usd(room)} bad={!canCure} />
       </div>
-      <div className="hint" style={{ marginBottom: 8 }}>{mood.why}</div>
+      <div className="hint" style={{ marginBottom: 8 }}>{mood.why.replace(/^NOI of/, "Last quarter's NOI of")}</div>
       {asking ? (
         <div className="pf-confirm">
           <div className="pf-confirm-h">Deed in lieu of foreclosure</div>
@@ -273,7 +277,7 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
           </button>
           {canAsk && (
             <button className="btn" disabled={!!noAsk} onClick={() => askForbearance(bbl)}>
-              Request extension{mood.willExtend ? `, ${usd(fee + paydown)}` : ""}
+              Request extension{mood.willExtend ? `, ${usd(extNow)}${extAdded > 0 ? ` and ${usd(extAdded)} added to the loan` : ""}` : ""}
             </button>
           )}
           <button className="btn btn-danger" onClick={() => setAsking(true)}>
@@ -288,6 +292,7 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
                otherwise auto_cure_if_funded runs every month */
             ? extended ? "Nothing is paid before the extension ends."
               : game.noAutoCure ? "Not paid until you pay it. The Debt page is set to ask first."
+              : over ? OVER_WORTH
               : renews ? `At month end the firm refinances, with any gap paid from cash and credit${limit}.`
               : "At month end the cure is paid from cash and credit."
             : `${usd(w.cure - room)} short of the cure.${renews && !extended ? ` At month end the firm refinances if a lender quotes and cash and credit cover the gap${limit}.` : ""}`}
@@ -553,7 +558,7 @@ export function ResidualRead({ bbl }: { bbl: string }) {
   }
   return (
     <div className="grid">
-      <Row k="Best use" v={s ? `${USE_LABEL[s.use] ?? s.use}, does not pencil` : "None pencils"} strong />
+      <Row k="Best use" v={s ? `${USE_LABEL[s.use] ?? s.use}, not worth building` : "None worth building"} strong />
       {s && <Row k="Stabilized value" v={`$${s.valuePsf.toFixed(0)}/sf`} />}
       {s && <Row k="Build cost" v={`$${s.costPsf.toFixed(0)}/sf`} />}
       {s && <Row k="Residual land value" v={read.builder > 0 ? `$${read.builder.toFixed(0)}/sf` : "$0"} />}
@@ -687,7 +692,7 @@ export function AssembleSection({
                 })()}
                 <Row k="Survey, title, legal" v={usd(cost)} />
                 {payoff.due > 0 && (
-                  <Row k="Loan payoff" v={`${usd(payoff.due)}${payoff.penalty > 0 ? `, incl. ${usd(payoff.penalty)} prepayment penalty` : ""}, ${payoff.deeds.length} lot${payoff.deeds.length === 1 ? "" : "s"}`} />
+                  <Row k="Loan payoff" v={`${usd(payoff.due)}${payoff.penalty > 0 ? `, incl. ${usd(payoff.penalty)} ${chargeWords(payoff.penalty, payoff.deeds.reduce((n, d) => n + (game.holdings[d] ? fileDueOn(game.holdings[d]) : 0), 0))}` : ""}, ${payoff.deeds.length} lot${payoff.deeds.length === 1 ? "" : "s"}`} />
                 )}
                 {payoff.due > 0 && <Row k="Cash at closing" v={usd(cost + payoff.due)} strong />}
               </div>

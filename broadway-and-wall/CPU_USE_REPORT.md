@@ -414,6 +414,27 @@ behind an opaque start screen. #1761 let them go again, and Godot's own count fe
 memory (2,925 on the PC). #1859 never takes it: the sky drawn at launch is small until a town stands. Held at the menu in the
 cloud at 2560x1440: 1,536 before, 512 after; the most at launch 2,739 before, 512 after.
 
+**The 600 MB at Ultra, looked for again (2026-12-25, cloud, 2560x1440, software Vulkan).** About 270 of it is room the driver was asked
+for and nothing uses. Godot takes memory on the card in blocks of up to 256 MB and counts only what is in them:
+
+| MB | Godot counts | Asked of the driver | Between |
+|---|---|---|---|
+| Menu | 103 | 256 | 153 |
+| Great City, High | 1,862 | 1,989 | 127 |
+| Great City, Ultra | 4,194 | 4,593 | 399 |
+
+The other 330 were not found.
+
+**The next PC benchmark will read higher at Ultra than the table above says.** Its build (22 December, 03:53) is from before the designed
+buildings (#1871 and on). A block keeps its finest level as far as the quality draws it (`mason.gd REACH`: 330 m at High, 520 at
+Ultra, 110 m ahead of the camera, and 260 m past that on the way out). Standing over downtown at 450 m, their meshes take 626 MB on
+the card at High and 1,092 at Ultra, of 832 and 1,348 MB of buffers in all. Letting go of blocks sooner would free some of it,
+and build them again on the way back: not changed.
+
+**The instance lists kept twice are gone (2026-12-25).** With TAA on, Godot gives every list room for two and never takes it back.
+`world.gd _filled` now writes a still list straight into a single one. It is worth 15 MB with every block of the Great City rebuilt, not
+the 92 once worked out: there were a million boxes then and there are 268,000 now. `tools/check-lists.gd` holds it.
+
 **Ultra's extra 1.9 GB** is screen buffers, most of it from drawing at twice the width and height: the picture itself 1,205, bounce
 light (SDFGI) 568, TAA's history 337, screen-space light 294, reflections 188, glow 188 (computed at 1440p; High has 345 in
 all). All of them are used on screen. Half-size bounce light would save 170 but changes 2% of pixels visibly, so nothing was
@@ -835,3 +856,448 @@ of its year.
 | Great City, July of year 41 in an older save, four cores, cloud host, relative only | before | this |
 |---|---|---|
 | the month | 6.1 to 7.4 s | 1.2 to 1.4 s, as the months around it |
+
+## 33. What the fixes of December 22 to 24 cost, and a month with 12% to 14% less work (2026-12-25)
+
+Largest generated town (Great City x Metropolis, map seed 20261216, economy seed 777), one core, machine instructions
+(callgrind) in one month, in billions. First each engine on the game it plays itself, then all four on one saved game, which
+tells dearer code apart from a different town.
+
+| engine | own game: month 61 | month 67 | month 85 | same save: month 61 | month 85 |
+|---|---|---|---|---|---|
+| before the lending fixes (#1917) | 9.04 | 9.29 | 8.83 | 8.28 | 8.01 |
+| with them | 10.10 | 9.67 | 9.61 | 9.15 | 8.67 |
+| before the fixes that followed #1970 on December 24 | 7.13 | 6.86 | 6.56 | 7.35 | 6.88 |
+| main on December 25 | 7.41 | 6.86 | 7.01 | 7.41 | 7.01 |
+| **with this change** | **6.38** | **5.97** | **6.17** | **6.38** | **6.17** |
+
+So the lending fixes made the same month 8% to 10% dearer, and sections 27 to 32 had already won that back. The later fixes
+of December 24 added 1% to 2% on the same save. The rest of what they moved is a different town, not dearer code.
+
+What changed here, with every result the same to the byte:
+
+- **A loan is tested once, at the limit that decides it.** A lender's risk model was searched, about 6 trial loans a quote, for
+  the most it allows. In 85% to 98% of quotes its own ceiling, the income or the debt yield decides first. One look at that
+  limit now shows it (`LossCurve::passes`, `quote.rs`, which says why one look is proof), and only the rest are searched. A
+  lender whose coverage test alone keeps it under the best offer so far isn't sized (`at_most_covered`).
+- **A lot's land price is worked out once on one market** (`Found`, `land/mod.rs`). It was kept with the lot's price of the
+  past year in its key, so a lot asked with and without that price was worked out twice: 803 of 5,233 prices in a month. The
+  best scheme on a lot, asked 741 times on that market, tried every height again; it now works through each use's best height only.
+- **Rounding to a decimal** (`jsnum::fixed`, 700,000 times a month) takes the long 128-bit sum only beside a half.
+- A renter's look over flats it can all afford moves nothing about, and a plan's income path is written into room made for it.
+
+Why no kept answer can be old: a lot's is kept by the market it was struck on (a new number for every market made) and by every
+number the residual reads of the lot, taken apart by name so that a new field does not compile until it is placed. With debug
+checks on, every kept answer is worked out again and compared: the whole test suite and two months of the largest town pass so.
+`a_sure_advance_is_one_the_search_reaches` and `fixed_like_js` compare the two shortcuts with the full sums on random numbers.
+
+Memory: no more than the noise between runs (peak 358 MB before and after on one core, 367 to 381 MB before and 368 to 380
+after on four).
+
+What is left is spread thin. The largest: every lot's land price each month 16%, the household register 23%, the review of the
+tape 15%, the firms' turn 14%. No function is over 4% by itself.
+
+## 34. A decision brings back the records it changed (2026-12-25)
+
+A decision already came back as the fields it changed, not as the whole state. But a field is long: taking one listing off a
+list of 800 sent the list, one line in the log of reasons sent the log, one building's books sent everyone's. Now the state's
+long lists and books cross by the records in them that differ (`engine-rs/src/state/parts.rs`), on the page and in the page's
+own engine alike. A record that did not change stays the very same object, so a screen that watches it has nothing to redraw.
+
+Two more things every decision did:
+
+- **One order for many buildings is one message** (`iface_acts`): Auto-lease for all, List and Take off market on the
+  Portfolio's selection. It was a message, a copy of the state and a comparison of the two for each building.
+- **The town went to the second engine thread again after every decision** (3.4 MB), in case the month played ahead had cut
+  lots. That thread now says whether it did, and the town goes again only then.
+
+Great City x Metropolis, month 64, a player with 110 buildings, the real page on the real engine (4-core cloud host):
+
+| | Before | After |
+|---|---|---|
+| Buying a building: text back from the engine | 5.3 MB | 30 KB |
+| Any decision or setting: the town sent again | 3.4 MB | 0 |
+| Auto-lease for all 110 buildings | 9.8 to 11.1 s, up to 36 MB back | 0.13 to 0.22 s, 0.3 MB |
+
+Proof: `test/page-state.mjs` plays saved games on through purchases, refusals, sales, settings for one and for all, letters,
+stars and months, and after every move holds the page's game, the page's engine and the engine that played it to the byte.
+`engine-rs/tests/state_patch.rs` puts every patch between the saved games together again, and holds one order for many
+buildings to one order for each. `test/months-ahead.mjs` drops months after they have cut lots. No game number changes.
+
+## 35. The next month is read, and asked, before its click (2026-12-25)
+
+The month after the one on screen has long been played by the time T is pressed (sections 17 to 21). What the click still
+did was read it: the page's parse of 10 to 15 MB, the page's engine's own reading of the same text, and then every question
+the open page asks of a month. All of it on the page's thread, in one piece. Now, while the player reads:
+
+- **The next month's text is read a few fields to an idle turn** (`src/iface/runtime.ts` `readReady`), into a state on no
+  screen. The page's engine puts its own together beside the one it holds (`state_next`, `engine-rs/src/month/mod.rs` NEXT).
+  The engine says where each field stands (`text_with_cuts`). A click that comes early reads what is left.
+- **The third engine thread answers what the screens will ask of it** (`iface_many`, `src/state/nativeMonth.ts` `foresee`):
+  the questions the open pages asked of this month, put to the next one, with each building for sale at its price then.
+- **A new building is held against the five largest without walking the whole town**: 10 to 15 ms for each building finished
+  that month, every month.
+- **The economy's books cross by the record too** (section 34): a tenant who moves in from another building sent every rent roll
+  in the city back, 7.5 MB, for the one it left.
+- **The top bar is measured only when what it shows has changed.** Each measuring lays the whole page out.
+- **The empty end of a column is not sent or saved.** The household register's columns double when they fill, so up to half of
+  them is zeros. They are left out of the month's text and of saves, and put back by whoever reads one.
+
+Great City x Metropolis, month 64, a player with 110 buildings, 864 for sale; the real page on the real engine (4-core cloud
+host, each build in turn from the same save, T pressed twice with each page open, 2.5 s after it is opened):
+
+| From T to the month's message, ms | Before (without sections 34 and 35) | After |
+|---|---|---|
+| The map | 434 and 232 | 105 and 85 |
+| Market open | 452 and 628 | 200 and 180 |
+| Portfolio open | 360 and 548 | 160 and 245 |
+| Leasing open | 409 and 367 | 245 and 246 |
+| The page's process after those eight months | 1,100 MB | 1,025 MB |
+| The game's process (no city drawn) after the same, then 11 decisions | 2,361 MB | 2,514 MB |
+
+The game's process pays for the third engine thread's own town and, while it answers, a copy of the state it is asked about.
+What is left in a click with Market open is mostly the page drawing itself and reading each answer.
+
+Proof: `test/page-marks.mjs` lands every saved game after every other one with the reading cut short at each stage, and holds
+the state, the engine's copy and 63 kinds of read to an engine that was given the whole text. `test/month-chain.mjs` plays clicks,
+years, decisions and a cut lot on real engines and holds every figure drawn, asked ahead or not, to an engine that holds that
+month alone. `engine-rs/tests/state_text.rs` and `test/page-state.mjs` hold the shortened text and a saved game to the byte.
+
+## 36. Opening the game, starting a town, loading a save (2026-12-25)
+
+The waits outside of play, from the click to a game that can be played. `tools/start-probe.mjs` runs the real page on the real
+engine and the real city builder, over the dev bridge, and says what moved meanwhile (4-core cloud host, Godot without a
+picture, so the first picture is not in it). The Great City is x Metropolis, map seed 20261216; the long game is its month 360
+with no buildings of the player's: 58.4 MB as text.
+
+| Wait, ms | Before | After |
+|---|---|---|
+| Continue, Great City, year 30 | 41,000 to 51,700 | 24,400 to 26,300 |
+| Load a named save in play, the same | 13,550 | 5,544 |
+| A new Great City | 31,857 | 25,839, and about 4,000 less from the setup page (below) |
+| Load a named save in play, a new Great City | 4,920 | 2,010 |
+| Continue, small town, year 30 | 8,029 | 6,164 |
+| Load a named save in play, the same | 1,454 | 856 |
+| A new small town | 7,366 | 6,401 |
+| The game opens to the menu, its last game the long one | 1,326 | 846 |
+| Back to the menu, Great City | 614 | 390 |
+| Save under a name, Great City: new, and year 30 | 296, 976 | 271, the same |
+
+| Work, Continue at year 30 | Before | After |
+|---|---|---|
+| The state's text sent to the engine | 3 times, 176 MB | once, 47 MB |
+| Saves read from the disk, from the game's start | 2 | 1 |
+| A named save of another town opened in play: saves read | 4 | 1 |
+| The page's thread held, and at most at once | 8.2 s, 2.0 s | 3.8 s, 1.0 s |
+| Blocks of the town built | 386, then 458 again | 386 and 77 building sites |
+| The game's process at its highest (no picture) | 2,707 MB | 2,471 MB |
+
+**Where the time goes.** Three quarters of it is Godot building the town, on one thread, in GDScript. In a new Great City the
+engine dealing the opening takes as long, beside it. Reading the save, the engine and the page are the rest.
+
+**What was done twice, or one after the other:**
+
+- **The engine keeps what it opens and deals** (`state_open`, `state_deal`: `engine-rs/src/actions/creation.rs`). It read the save,
+  answered it, forgot it, and was sent it again on both its threads. Now the lane holds the very state the page is told of. A
+  town loaded after a state no longer costs the state (`parcels_load`), and a save's lots are cut again on the state held.
+- **The saves list knows each save's town** (`src/state/saves.ts` SaveTown), so the menu, Continue and a load from play read no
+  save to find out where it was played. A save from before is read once more and its record then made.
+- **The town is cut before it is asked for.** The menu cuts the one Continue would open. The setup page's map was drawn from the
+  town and the town thrown away: Break ground now takes that one (`src/state/townClient.ts`). 3 to 4 seconds of the largest,
+  not in the table for a new game, which the probe starts without the setup page.
+- **Godot starts on the town while the engine opens the save**, where the game has cut no lots.
+- **Godot hears what the game has changed before the blocks go up** (`shell.gd _tell_early`). After thirty years every block had
+  something new in it, and every one was built, then built again.
+- **A shop's door looks for its pavement within 9 m**, not along every path within 240 m: 2.8 s of one frame, now 0.1
+  (`people.gd _door_on`). Gardens and plazas ask the cheap question first: the gardens alone look for a door 188,000 times fewer.
+- **Where the town's designs stand is worked out on every core** (`mason.gd _seats`), and where a bus can stop on the thread that
+  lays out the cars (`traffic.gd bus_places`).
+
+**Saving was already unfelt.** Year 30, with the clock running: a save is 170 pieces over about a second, 7 ms at most at a time,
+and the page is never held for 50. Each field is now read as its turn comes, so a save right after a month reads no more at once.
+
+Proof: `engine-rs/tests/open_save.rs` holds a save opened, a game dealt and lots cut on the held state to the old way, and a month
+played on from each, to the byte. `tools/city-hash.gd` (its new `shown` and `designed`) gives the same 463 blocks, 4,370 designed
+buildings, props and reflections for the long game's town told early or late, cut into slices or not, before and after.
+`test/save-kill.mjs` kills the browser at the first piece of a save, twice in the middle and after it: the slot holds the save
+before or the new one, whole. The cars, their loops and every number of them are the same too. `test/load-over.mjs` holds that no save is read to be offered.
+
+The PC benchmark now saves the long game and opens it again at the end of its last part, inside that part's time, and says when the
+engine had dealt the opening.
+
+**What is left.** Continue's largest part is still Godot's one thread: the ground, the street furniture and the blocks of a Great City are
+some 15 s here, and the question it asks most is whether a place is on the pavement (`streets.gd on_footway`, over half a
+million times). In a new Great City the engine dealing the opening ends last.
+
+## 37. The town built on three threads (2026-12-25)
+
+What was left of Continue in section 36: Godot building the town on one thread. Its work by kind, a new Great City alone on a 4-core cloud
+host without a picture, ms:
+
+| Work | On the one thread | Now | Where |
+|---|---|---|---|
+| Materials; the footways, ground and streets sorted | 930 + 860 | 1,000 | sorting beside the materials |
+| The ground's meshes: kerbs, markings, plazas, lanes, wear | 2,100 | 2,300, both and the kits | a thread for the streets |
+| The lots' plan: designs, rooftops, fire escapes, doors | 2,400 | | a thread for the buildings |
+| Street pieces loaded | 700 | | main |
+| Where everything stands on the streets | 900 | 1,200 | the streets' thread |
+| The streets furnished, the yards | 1,000 + 1,400 | 2,900, all three | main; the streets' thread |
+| The blocks | 2,800 | | the buildings' thread; put up on main |
+| Yards and props put up | 200 | 600 | main |
+
+| Great City, year 30 | Before | After |
+|---|---|---|
+| The town goes up, alone, 4 cores | 11.4 to 13.4 s | 8.3 to 8.7 s |
+| The town goes up in Continue, beside the engine and the page, 4 cores | 13.0 to 15.1 s | 9.9 to 10.2 s |
+| The same, held to 2 cores | 15.7 to 17.2 s | 13.2 to 15.1 s |
+| Continue, 4 cores | 20.2 to 22.2 s | 16.6 to 17.4 s |
+| Continue, held to 2 cores | 26.5 to 28.8 s | 25.0 to 28.0 s |
+| The longest frame while it goes up, alone | 539 to 735 ms | 255 to 382 ms |
+| Frames over 60 ms, alone | 26 to 32 | 15 to 17 |
+| Godot's process at its highest, Continue | 2,381 to 2,510 MB | 2,291 to 2,336 MB |
+| The scripts' own memory at its highest | 873 MB | 877 MB: the yards are all up by then, and were not |
+
+A new Great City goes up in 7.2 s in place of 11.1, but the wait for it is the same 22 s: the engine dealing the opening ends last.
+
+**How.** `world.gd build` says what runs beside what, and `_aside` why it is split by kind and not dealt out by the piece: Godot settles what an
+untyped line works on when it first runs, so two threads that run the same line for the first time together can read it half written. The
+two threads share 20-odd small functions, all typed, and no list that one of them writes. `tools/check-lanes.py` reads the scripts and
+fails on a function or a list they come to share that nobody has looked at, and on a thread that waits for a frame. That
+last one was the real fault while this was made: a wait for a frame ends the thread there, the rest runs on the main one with
+nobody waiting for it, and one town in six had other street lamps.
+
+- **What the game changed is heard once, and the streets hear it after their yards are listed**, as before, however the threads run.
+- **A yard round a building of the game is put up once.** It went up as the town had it and again a moment into play.
+- **The main thread sleeps 6 ms of each frame it only waits in.** Without that, two cores were no faster.
+- **A town built in one call** (a lot split in play, tools, pictures) runs the same steps one after another.
+- **A change of graphics quality no longer stops half way.** Once a yard had been dressed again the list of props held one that was
+  gone, and the look was left half applied (`city.gd apply_tier`).
+
+Proof: `tools/city-hash.gd` gives the same 16 lines before and after, built in one call and on threads, held to 1, 2 and 4 cores: the year-30
+Great City (817 lots changed), a new one, and a small town. It now brings the yards up to date first. Old and new drawn by Vulkan
+in software differ by no more than old and old do (moving water and leaves). Closing the game while the threads run ends cleanly.
+
+**Not built nearest the camera first.** Nothing shows until all of it stands, and which design a changed lot gets can hang on the lots
+before it. **What is left** after the town in Continue is some 3.5 s of small steps on the main thread: cars, people, signs, light, labels.
+No graphics card has run this yet: the next PC benchmark's start part will say.
+
+## 38. What the economy changes of December 25 cost, and a month back to where it was (2026-12-25)
+
+The largest generated town (Great City x Metropolis, map seed 20261216, economy seed 777), one core, machine instructions
+(callgrind) in one month, in billions, every engine on the same two saves:
+
+| engine | new town, month 4 | year 30, month 361 |
+|---|---|---|
+| last commit of December 24 (83e4fa6) | 6.37 | 9.57 |
+| after #2001 (section 33) | 5.57 | 8.51 |
+| after #2029 | 5.55 | 8.66 |
+| after **#2024**, owners list what buyers would pay for | 6.80 (+22%) | 10.86 (+25%) |
+| after #2042 | 6.80 | 10.80 |
+| after **#2021**, the jobs on a building's parts are priced | 7.93 (+17%) | 12.50 (+16%) |
+| after #2036 | 7.93 | 12.35 |
+| after #2041 and #2043 | 8.10 | 12.91 |
+| **with this (#2050 and the change after it)** | **6.14** | **9.53** |
+
+So two changes made nearly all of the rise. By part, in billions: December 24, then before and after this.
+
+| | new: 24th | before | after | year 30: 24th | before | after |
+|---|---|---|---|---|---|---|
+| the firms' turn | 0.66 | 1.68 | 0.75 | 1.26 | 4.20 | 1.75 |
+| household register | 1.35 | 1.21 | 1.06 | 2.45 | 2.32 | 2.12 |
+| review of the tape | 1.18 | 1.25 | 1.15 | 2.11 | 2.44 | 2.08 |
+| every lot's land price | 1.12 | 0.87 | 0.86 | 1.46 | 1.30 | 1.29 |
+| which owners list | 0.34 | 1.18 | 0.61 | 0.17 | 0.41 | 0.30 |
+| the street's rolls | 0.36 | 0.38 | 0.33 | 0.41 | 0.43 | 0.37 |
+| sales off the tape | 0.27 | 0.45 | 0.33 | 0.45 | 0.50 | 0.37 |
+| all the rest | 1.08 | 1.09 | 1.05 | 1.26 | 1.31 | 1.25 |
+
+On the clock (cloud host, relative only, medians of seven runs of four months). Eight cores are worked out, not run: every item of
+every batch is timed on one core and dealt to eight lanes as `lanes.rs` deals them.
+
+| ms a month | December 24 | before | after |
+|---|---|---|---|
+| new town, one core | 790 | 1,019 | 772 |
+| new town, eight cores | 280 | 337 | 288 |
+| year 30, one core | 1,247 | 1,635 | 1,248 |
+| year 30, eight cores | 455 | 588 | 476 |
+
+On one core a month is where it was. On eight it is 15% to 19% shorter than before this, and still 3% to 5% over December 24.
+
+What changed, with every month the same to the byte:
+
+- **A broker's yes or no** (`brokers_take`, `bidround.rs`). To learn whether anyone would pay an owner's lowest price, every firm in
+  town was priced on the building. The first that would settles it. A firm whose money or best plan falls short is asked no
+  further, and the one content with the least return is asked first. A firm's sales, and a month's reviews, are asked as one list
+  over the cores.
+- **What a buyer could pay is read once** for all of these: `room.rs` `Carried` keeps the firms' numbers from one of a firm's
+  listings to the next, as nothing between them writes a book, and drops them at a sale that does.
+- **A quiet sale** needs the two keenest buyers, so only those go to their lenders.
+- **Jobs on a building's parts** are worked out when a buyer first prices one: most never are.
+- **A firm paying for several jobs** keeps its buildings' appraisals (`gaps_struck`): only its money moves in between.
+- **Small sums asked millions of times**: powers of one number take its logarithm once (`fmath::Powers`), what each lender has left
+  for a firm is kept in a pass, `exp_col` works four at a time where the processor can (the same steps, none joined, the same
+  bits), lot records share the strings no month changes, and a firm is not copied whole to note one payment.
+- **Lists after a sale**: a deed's owner is found by walking only the lists that changed (`firm_of`), a firm's loans by looking
+  over sixteen numbers at once (`rows_of`).
+
+Why no kept answer can be old: with debug checks on, each is worked out the long way too and compared, and 2 months at year 30
+and 9 of a new town pass so, on lanes. Main and this end on the same bytes on 1, 2, 4 and 8 lanes. Most memory held is within 1 MB
+of main's (487 MB on one lane and 500 on four at year 30).
+
+**What one core still plays alone**, ms a month at year 30, sampled on four lanes, 354 of 759: the household register 93, the review
+of the tape 85 (41 of it the month's purchases, some hundred closings one after another), the firms' turn 79, the street's rolls 24,
+sales off the tape 11, private credit 10, listings 9, the rest under 6 each. In a new town it is 169 of 423: the register 35, the tape 29,
+the firms 26, the street 19, listings 18, sales off the tape 6. Inside them the largest are the register's own loops (28) and its flat
+hunters' draws (18), whose random numbers follow one another. Nothing else is over 5% of what one core plays alone.
+
+Tried and left out: firms' money checked in full before they are priced on a quiet sale (more work in a new town than it saved).
+Looked at and not built: a firm's appraisals kept from one step of the month to the next (too many steps write what an appraisal
+reads to prove that it stands), and the lenders' search started from a guess (about 1% by its share of the work).
+
+## 39. What still waits on one core, shorter in a late game (2026-12-26)
+
+The largest generated town (Great City x Metropolis, map seed 20261216, economy seed 777), 4-core cloud host, relative only.
+
+**What the two economy changes before this cost** (machine instructions in one month, one core, billions, every engine on the
+same two saves):
+
+| engine | new town, month 5 | year 30, month 361 |
+|---|---|---|
+| after #2054 | 6.17 | 11.42 |
+| after **#2052**, land appraised at what a builder would pay | 6.26 (+1.5%) | 11.86 (+3.8%) |
+| after #2047, newcomers | 6.25 | 11.82 |
+| after #2058, where this work began | 6.26 | 11.85 |
+| with this (#2059, all but its last step) | 6.24 | 11.46 (3.3% less) |
+
+The small saved game that CI counts reads 1% higher than main's, all of it in the land price, whose functions are called exactly as
+often as before: the compiler laid them out another way. So a percent or two either way in such a count may be the build alone.
+The recorded count stands.
+
+**On the clock**, main with #2053 against the same with this change, the best of 6 to 12 runs taken in turn (a neighbour on the
+host only ever adds time: one step nobody touched swung by 29% between runs, so single runs say nothing here):
+
+| ms a month | new town, before | after | year 30, before | after |
+|---|---|---|---|---|
+| 1 lane | 769 | 688 | 1,444 | 1,320 (9% less) |
+| 2 lanes | 558 | 569 | 1,069 | 952 (11% less) |
+| 4 lanes | 427 | 432 | 846 | 729 (14% less) |
+| 8 lanes, worked out | 307 | 284 | 585 | 545 (7% less) |
+
+A new town is about where it was: its differences, both ways, are inside the noise. The gain is in a late game. Eight lanes are
+worked out from every item of every batch, timed on one core and dealt out as `lanes.rs` deals them.
+
+By part at year 30, ms a month, main and then this:
+
+| | one core alone | | 4 lanes | | 8 lanes | |
+|---|---|---|---|---|---|---|
+| review of the tape | 140 | 98 | 217 | 185 | 180 | 144 |
+| the firms' turn | 60 | 64 | 148 | 157 | 129 | 136 |
+| household register | 73 | 74 | 113 | 121 | 94 | 99 |
+| street rolls | 27 | 28 | 36 | 37 | 31 | 33 |
+| the town's economy | 16 | 17 | 21 | 23 | 18 | 20 |
+| listings | 14 | 12 | 30 | 28 | 23 | 21 |
+| private credit | 13 | 0 | 13 | 3 | 13 | 2 |
+| sales off the tape | 10 | 10 | 23 | 24 | 17 | 18 |
+| **all** | **393** | **336** | **710** | **686** | **585** | **545** |
+
+These runs of "this" were 4% to 8% slower than main's at steps nobody touched, so the smaller parts read a little worse than they are.
+In all, two parts gave nearly the whole gain, the tape and private credit. The firms' turn and the register gave
+nothing that can be told from the noise.
+
+What changed, with every month the same to the byte:
+
+- **Settling the tape** (`offtape.rs` `settle`, `reviewtape.rs`). When a firm could not carry all it had won, each seller it let
+  go answered again, and at each answer the whole list of firms and deeds let go so far was copied. At year 30 that was some 35 ms a
+  month on one core, as much as half of all the month's closings. There is one list now, and a pass's answers are weighed side
+  by side: each reads and writes its own deed's talks alone.
+- **Private credit** appraised every building in town one after another, and made the land market again for each. Shared out.
+- **A broker's yes or no** counted the room on one lane while the others waited for it. The room is counted over all of them.
+- **The register**: what each of a household's draws must clear for nothing to happen is worked out ahead with its money, so a
+  quiet month is a few comparisons. A row that does not clear them goes back to its first draw. Columns are packed side by side.
+- **The firms' upkeep** is read over the cores, and long lists of talks and rooms are let go over them.
+- **Walks inside walks** became lookups: a firm's marks by deed, a deed's owner at a transfer, lots on the tape for a land fund.
+
+**How to see it**: `BW_LANES=1 month-bench play ... --steps` prints for each step its time, what one core plays alone and what 2, 4
+and 8 lanes would take, then every batch by its place in the code with its longest item. Take the best of several runs in turn.
+
+**Checked**: 28 months (new town, years 10 and 30) on 1, 2, 4 and 8 lanes against main; 4 months with every debug check on; the engine's
+whole test suite; the money check. Most memory held at year 30: 500 MB on one lane before and after.
+
+**The work done before the click** (sections 17 to 21 and 35). Nothing is missing from it: the months ahead start 0.3 s after the
+game last changed, and are thrown away only when the game on screen changes. A star or a draft on the Build desk is such a
+change too, though no month reads it. Then the next month is played again at once. Keeping the months would mean writing the
+star into every state that waits and every text on its way to the page: looked at and not built.
+
+**What is left on one core**, the largest first: the month's purchases closed one after another (some 60 ms at year 30: each
+writes the books, the lenders' room and the sales that the next one reads, so they stay in order), the register's flat hunters and
+hires, whose draws follow one another, and the firms' turn. In the firms' turn most of the wait is batches of one or two
+buildings, which more cores can't shorten: the time there is in the longest item. Only less work helps, or reading for many firms
+at once, which would need proof that no firm's turn moves what the next one reads.
+
+## 40. A seventh less work in every month (2026-12-27)
+
+Great City x Metropolis (map seed 20261216, economy seed 777) and a small provincial town, one core, machine instructions
+(callgrind) in one month, in millions. Each is the second month played after a load: the first also reads the town for the first
+time (some 500 million in a Great City), which a game played on does once.
+
+| | before | after | |
+|---|---|---|---|
+| small town, year 1 | 731 | 624 | 14.7% less |
+| small town, year 20 | 823 | 673 | 18.3% less |
+| Great City, year 1 | 6,716 | 5,746 | 14.4% less |
+| Great City, year 20 | 7,722 | 6,565 | 15.0% less |
+
+What changed, with every month the same to the byte:
+
+- **A lot's land price** (`land/mod.rs`, `land/lot.rs`). Some forty heights are tried on a lot. The compiler now builds the plain
+  scheme's pro forma without the products, the desk's asks and the build-to-suit it can't have, and gives back the five numbers a
+  height is judged by. What a use rents by (`Leg`), its cost for a floor of this size, the carry over a number of months
+  and the logs between the tender board's sizes are read once.
+- **A renter's look at the street** (`households.rs` `FlatCols`, `Look`). Each renter whose answer is due values every flat to let,
+  some 1,600 of them. The flats' terms stand in columns and are valued several at a time, in place: one it can't have is
+  marked, not taken out.
+- **The register's columns know their kind** (`state/mod.rs` `Col`). Each of some thirty million reads a month first asked which
+  of nine kinds of array it was reading.
+- **What a building earns, whatever its condition** (`value.rs` `Income`). An appraisal prices a building as it stands and with
+  each set of jobs done: its uses, occupancy and costs are read once for all of them.
+- **Powers side by side** (`fmath.rs` `exp_col`): the four tails of a loan's loss, a score's ten bands and a building's return over
+  its years are columns now. Left to the compiler, a column of ten went one number at a time, so four at once is written out.
+- **Whose deed is it** (`firm_of`): lists that changed since the index was made have an index of their own. They were
+  walked at every question, 19,000 a month.
+- **Each block's skyline** is worked out from every block's tallest building found once, not once for each block near it.
+- **Names of up to 16 letters are compared without a call**, and rounding is no call on a processor without that instruction.
+
+Why no answer can be another: every shortcut that keeps or reorders something is worked out the long way beside it under debug
+checks and compared to the bit, and `exp_col_is_exp`, `ceil_is_ceil`, `same_is_equal` and `tails_side_by_side_are_the_tails` hold
+the new sums to the old on random numbers.
+
+**Checked**: 20 small towns for 25 years, another for 20 and three Great Cities for 20, every month the same bytes as main's; main's
+next change merged in, five games again on 1, 2 and 4 lanes; months at years 1 and 20 with every debug check on; the money check.
+
+Counted and not built: 46% of the heights tried are for a use that does not win the lot. Proving a use can't win without trying it
+takes a sum nearly as long as the try, because rent, letting time and the loan all move with height.
+
+## 41. A click with Market open no longer waits for one question (2026-12-27)
+
+The next month is asked what the open page asked of this one before its click (section 35). Market draws only the rows in view,
+so every month a few rows come into view that were not asked about: new listings, and old ones that move up. One such row was
+enough: the first read that looks at the street's rent rolls makes the page's engine take in all of them, 75 to 170 ms for a
+single answer. Reads that name a building's condition were never asked ahead for a listing that came.
+
+Now (`src/state/nativeMonth.ts` `asksOn`) what a list of listings is asked is asked of every listing of the next month. A
+building's condition is an answer itself, so the reads that name one go in a second message, with the condition it will have.
+
+Great City x Metropolis, year 21, 600 to 890 for sale; the real page on the real engine, 4-core cloud host, eight clicks from the same
+save with Market open, the builds in turn. From the click to the page drawn with the new month, the middle click, ms:
+
+| | Before | After |
+|---|---|---|
+| First pair | 378 | 197 |
+| Second pair | 287 | 235 |
+| The longest the page is held in one piece, middle click, both pairs | 219 | 132 |
+
+The cost: with Market open the third engine thread answers about 6,700 reads a month between clicks, not 3,000, and takes about
+0.7 s for them, not 0.55. The map, Deals and Portfolio drew a month in 90 to 290 ms (the first with Deals just opened up to 650), most
+of it the page drawing itself. Left as it was: about 0.1 s after the month is drawn, when the shop signs are read from every rent roll.
+
+`test/month-chain.mjs` holds what is asked for a listing that came, one that moved up, a price that moved and a condition that changed.

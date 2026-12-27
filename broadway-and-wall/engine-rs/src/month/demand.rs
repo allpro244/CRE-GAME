@@ -392,6 +392,7 @@ pub(super) fn fmt_m(n: f64) -> String {
 
 /// types.ts logBooks for a line that names no deed: the year's and the month's books.
 pub fn log_books_bought(s: &mut GameState, amt: f64) {
+    super::nwwhy::flow(s, "", "bought", amt);
     let yr = (s.month.0 / 12.0).floor();
     if s.books.last().is_none_or(|e| e.yr.0 != yr) {
         let z = JsNum(0.0);
@@ -416,7 +417,7 @@ pub(super) fn void_contract(s: &mut GameState, bbl: &str, why: &str) {
     let Some(t) = talks.remove(bbl) else { return };
     if talks.is_empty() { s.talks = None; }
     let dep = if t.agreed == Some(true) { or(t.deposit.as_ref(), 0.0) } else { 0.0 };
-    if dep > 0.0 { s.cash = JsNum(s.cash.0 + dep); log_books_bought(s, -dep); }
+    if dep > 0.0 { super::fund::return_deposit(s, &t); log_books_bought(s, -dep); }
     let tail = if dep > 0.0 { format!(". Your {} deposit is returned", fmt_m(dep)) } else { String::new() };
     news_at(s, "warn", format!("{why}{tail}."), None);
 }

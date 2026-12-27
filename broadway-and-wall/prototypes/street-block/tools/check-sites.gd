@@ -56,7 +56,9 @@ func run() -> void:
 			continue
 		kinds[j.kind] = int(kinds.get(j.kind, 0)) + 1
 		j.shown = j.mast
-		if j.lifts.is_empty(): idle += 1
+		if j.lifts.is_empty():
+			idle += 1
+			bad("a %s with nowhere to lift from" % j.kind)
 		if j.kind != "truck" and not Geometry2D.is_point_in_polygon(j.at, j.lot): bad("mast off its lot")
 		if j.long > 56.0: bad("arm too long")
 		arms[bbl] = []

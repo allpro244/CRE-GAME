@@ -60,14 +60,14 @@ pub fn team_of(s: &GameState, r: &Rival) -> Team {
         else { 0.0 };
     let keep = 1.0 - m.ltvTarget.0;
     let since = s.month.0 - 24.0;
-    let recent: Vec<_> = s.comps.as_deref().unwrap_or(&[]).iter().filter(|c| c.m.0 >= since && c.price.0 > 0.0).collect();
-    let mut deal_equity = median(&mut recent.iter().filter(|c| c.buyer == r.name).map(|c| c.price.0).collect::<Vec<_>>()) * keep;
+    let recent = || s.comps.as_deref().unwrap_or(&[]).iter().filter(|c| c.m.0 >= since && c.price.0 > 0.0);
+    let mut deal_equity = median(&mut recent().filter(|c| c.buyer == r.name).map(|c| c.price.0).collect::<Vec<_>>()) * keep;
     if !(deal_equity > 0.0) && n > 0.0 { deal_equity = (aum / n) * keep; }
     if !(deal_equity > 0.0) {
         let land_ok = serde_json::to_value(m.r#box.land).unwrap().as_str() != Some("never");
         let classes = match &m.r#box.classes { crate::state::Nullable::Val(v) => Some(v.iter().map(|c| c.as_str()).collect::<Vec<_>>()), _ => None };
-        let in_box: Vec<f64> = recent.iter().filter(|c| if c.cls == "land" { land_ok } else { classes.as_ref().is_none_or(|cl| cl.contains(&c.cls.as_str())) }).map(|c| c.price.0).collect();
-        let mut pool = if in_box.is_empty() { recent.iter().map(|c| c.price.0).collect() } else { in_box };
+        let in_box: Vec<f64> = recent().filter(|c| if c.cls == "land" { land_ok } else { classes.as_ref().is_none_or(|cl| cl.contains(&c.cls.as_str())) }).map(|c| c.price.0).collect();
+        let mut pool = if in_box.is_empty() { recent().map(|c| c.price.0).collect() } else { in_box };
         deal_equity = median(&mut pool) * keep;
     }
     if !(deal_equity > 0.0) { deal_equity = equity_yr / T::CLOSES_PER_PRO; }

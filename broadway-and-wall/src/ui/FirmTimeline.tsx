@@ -1,16 +1,17 @@
 // THE RECORD — the firm's whole campaign on one strip: every deed on and off
 // the book, every delivery, every mark the lending desks hold against the
 // name, with the city's own weather — swans and bank seizures — dimmed in
-// the margins. The year in review sits on top; under it, the net-worth curve
-// with the near-deaths readable on it.
+// the margins. The career (ui/why/Career.tsx) sits on top.
 //
 // Everything here is read off state the engine already keeps. No quantity is
 // re-derived: exits carry their own gain and basis, the ledger's monthly
-// buckets carry the cash, nwHistory carries the curve. The one thing the
+// buckets carry the cash. The one thing the
 // record cannot show is what the engine never wrote down — refinancings have
 // no permanent event, and the per-deed log keeps only its last two dozen
 // entries — and where that truncation can bite, the page says so instead of
 // papering over it.
+import { costPaid } from "@/shared/value";
+import { fundName } from "@/ui/kit/Owner";
 import { useMemo, useState } from "react";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
@@ -23,8 +24,9 @@ import { firmName, firmShort } from "@/iface/gen/firm";
 import { resolveRec } from "@/iface/gen/value";
 import { PROPERTY_HISTORY_CAP } from "@/shared/history";
 import { usd, sf as fmtSf, pctSigned } from "@/ui/format";
-import DeltaChip from "@/ui/vitals/DeltaChip";
-import Spark from "@/ui/vitals/Spark";
+import Career from "@/ui/why/Career";
+import FirmStanding from "@/ui/FirmStanding";
+import Fold from "@/ui/Fold";
 import { BuilderRecordSection } from "@/ui/panels/file/SaidDid";
 import { Gloss } from "@/ui/Glossary";
 import "./timeline.css";
@@ -104,7 +106,7 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
       amountNeg: made < 0,
       bbl: e.bbl,
       tone: e.forced ? "danger" : "plain",
-      detail: `Bought ${monthLabel(e.boughtM)} for ${usd(e.basis)}, ${e.forced ? "lost at" : "sold for"} ${usd(e.price)}.`
+      detail: `Bought ${monthLabel(e.boughtM)}, cost ${usd(e.basis)} incl. closing costs. ${e.forced ? "Lost at" : "Sold for"} ${usd(e.price)}.`
         // The equity story, when the deed carried a complete cash ledger.
         + (e.equityIn
           ? ` Equity ${usd(e.equityIn)} in, ${usd(e.equityOut ?? 0)} out, ${((e.equityOut ?? 0) / e.equityIn).toFixed(2)}x`
@@ -163,15 +165,14 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
     }
   }
 
-  // Live holdings: the fallback spine. costBasis is price plus closing costs
-  // net of any 1031 rolled in, and the row says so, so it is not read as
-  // the price. Deduped by the same key the log rows claim first.
+  // Live holdings: the fallback spine. what was paid, with closing costs, and
+  // the row says so, so it is not read as the price. Deduped by the same key the log rows claim first.
   for (const h of Object.values(game.holdings)) {
     push({
       key: `bought:${h.bbl}:${h.boughtM}`, m: h.boughtM,
       text: `Bought ${addr(h.bbl)}`,
-      amount: usd(h.costBasis),
-      detail: "Cost basis, incl. closing costs.",
+      amount: usd(costPaid(h)),
+      detail: "Cost, incl. closing costs.",
       bbl: h.bbl, tone: "plain", cat: "bought",
     });
     if (h.deliveredM !== undefined) {
@@ -184,6 +185,13 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
       });
     }
   }
+
+  // A whole firm bought is one deal of its own, with no line in any building's log; nor had the fund's raising one.
+  for (const d of game.takePrivate?.done ?? []) push({
+    key: `firm:${d.firmId}:${d.m}`, m: d.m, text: `Bought ${d.name}, ${d.deeds} building${d.deeds === 1 ? "" : "s"}`,
+    amount: usd(d.equityPrice), detail: `Its cash ${usd(d.cashAcquired)}, loans repaid ${usd(d.debtRetired)}.`, tone: "plain", cat: "bought",
+  });
+  if (game.fund) push({ key: `fund:${game.fund.raisedM}`, m: game.fund.raisedM, text: `${fundName(game)} closed`, amount: usd(game.fund.size), tone: "plain", cat: "milestone" });
 
   // What the lending desks hold against the name. A "forced" mark lands in
   // the same month as its forced exit, so it dedupes against that row.
@@ -240,138 +248,6 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
   return rows;
 }
 
-// Same rounding ladder as Chart.tsx's private ticks(). Not imported because
-// the house LineChart has no notion of event markers or a century of year
-// gridlines, and this page needs both — so it draws its own axes.
-function niceTicks(lo: number, hi: number, want = 4): number[] {
-  if (!(hi > lo)) return [lo];
-  const raw = (hi - lo) / want;
-  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
-  const step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((c) => c >= raw) ?? mag * 10;
-  const out: number[] = [];
-  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(v);
-  return out;
-}
-
-/**
- * The full-campaign net-worth line: nwHistory is one mark per month since
- * founding, so the dips ARE the near-deaths, and the zero line is drawn
- * solid because it is the line the whole game is played against. Swans,
- * bank seizures and the end of the run sit on the curve as shaped marks —
- * filled against hollow, circle against square — with the story on hover.
- */
-function NetWorthLine({ game }: { game: GameState }) {
-  const nw = game.nwHistory ?? [];
-  if (nw.length < 2) {
-    return <div className="dim">No history yet</div>;
-  }
-  const W = 760, H = 200, PL = 58, PR = 14, PT = 12, PB = 22;
-  // Zero-based on purpose: insolvency is net worth through the floor, and a
-  // scale that crops the floor out hides the only reading that matters.
-  let lo = 0, hi = -Infinity;
-  for (const v of nw) { if (v < lo) lo = v; if (v > hi) hi = v; }
-  if (!(hi > lo)) hi = lo + 1;
-  const padY = (hi - lo) * 0.06;
-  hi += padY;
-  if (lo < 0) lo -= padY;
-  const n = nw.length;
-  const px = (i: number) => PL + ((W - PL - PR) * i) / (n - 1);
-  const py = (v: number) => PT + (H - PT - PB) * (1 - (v - lo) / (hi - lo));
-  const yTicks = niceTicks(lo, hi, 4);
-  // Year gridlines, thinned so a two-century campaign does not draw two
-  // hundred of them: every stride-th January gets a rule and a label.
-  const years = Math.ceil(n / 12);
-  const strideYears = years <= 8 ? 1 : years <= 16 ? 2 : years <= 40 ? 5 : years <= 80 ? 10 : 20;
-  const xTicks: number[] = [];
-  for (let m = 0; m < n; m += 12 * strideYears) xTicks.push(m);
-  const atM = (m: number) => {
-    const i = Math.max(0, Math.min(m, n - 1));
-    return { x: px(i), y: py(nw[i] ?? 0) };
-  };
-  const swans = game.swanLog ?? [];
-  const seizures = game.seizures ?? [];
-
-  return (
-    <div className="tl-chart">
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        style={{ width: "100%", display: "block", overflow: "visible" }}
-        role="img"
-        aria-label={`Net worth by month, ${monthLabel(0)} to ${monthLabel(n - 1)}`}
-      >
-        {xTicks.map((m) => (
-          <g key={`x${m}`}>
-            <line
-              x1={px(m)} x2={px(m)} y1={PT} y2={H - PB}
-              stroke="#b9b099" strokeWidth={0.7} strokeDasharray="2 4" opacity={0.7}
-              vectorEffect="non-scaling-stroke"
-            />
-            <text x={px(m)} y={H - 6} textAnchor="middle" fontSize={10} fill="#8b8370" style={{ fontFamily: "var(--mono)" }}>
-              {START_YEAR + Math.floor(m / 12)}
-            </text>
-          </g>
-        ))}
-        {yTicks.map((v) => (
-          <g key={`y${v}`}>
-            <line
-              x1={PL} x2={W - PR} y1={py(v)} y2={py(v)}
-              stroke={v === 0 ? "#9b9384" : "#b9b099"}
-              strokeWidth={v === 0 ? 1.2 : 0.7}
-              strokeDasharray={v === 0 ? undefined : "2 4"}
-              opacity={v === 0 ? 1 : 0.75}
-              vectorEffect="non-scaling-stroke"
-            />
-            <text x={PL - 7} y={py(v) + 3.5} textAnchor="end" fontSize={10} fill="#8b8370" style={{ fontFamily: "var(--mono)" }}>
-              {usd(v)}
-            </text>
-          </g>
-        ))}
-        <line x1={PL} x2={PL} y1={PT} y2={H - PB} stroke="#b1a891" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-        <polyline
-          points={nw.map((v, i) => `${px(i)},${py(v)}`).join(" ")}
-          fill="none" stroke="#2f7a72" strokeWidth={1.8}
-          vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round"
-        />
-        {swans.map((sw, i) => {
-          const p = atM(sw.m);
-          return (
-            <circle
-              key={`sw${i}`} cx={p.x} cy={p.y} r={3.6}
-              fill={sw.dir < 0 ? "#2b251a" : "#f6f1e2"} stroke="#2b251a" strokeWidth={1.1}
-            >
-              <title>{`${monthLabel(sw.m)}: ${sw.title}`}</title>
-            </circle>
-          );
-        })}
-        {seizures.map((m, i) => {
-          const p = atM(m);
-          return (
-            <rect
-              key={`sz${i}`} x={p.x - 3.2} y={p.y - 3.2} width={6.4} height={6.4}
-              fill="#f6f1e2" stroke="#a8402e" strokeWidth={1.2}
-            >
-              <title>{`${monthLabel(m)}: lender failed`}</title>
-            </rect>
-          );
-        })}
-        {game.gameOver && (
-          <rect x={px(n - 1) - 3.6} y={py(nw[n - 1] ?? 0) - 3.6} width={7.2} height={7.2} fill="#a8402e">
-            <title>{`${monthLabel(game.month)}: ${game.gameOver.cause}`}</title>
-          </rect>
-        )}
-      </svg>
-      <div className="tl-chart-key">
-        <Mark fill="#2b251a" round /> Negative shock <Mark fill="#f6f1e2" round /> Positive shock <Mark fill="#f6f1e2" line="#a8402e" /> Lender failed
-        {game.gameOver ? <> <Mark fill="#a8402e" line="#a8402e" /> End</> : null}
-      </div>
-    </div>
-  );
-}
-
-const Mark = ({ fill, line = "#2b251a", round }: { fill: string; line?: string; round?: boolean }) => (
-  <span className="tl-mark" style={{ background: fill, borderColor: line, borderRadius: round ? "50%" : 0 }} />
-);
-
 function TimelineRow({ r }: { r: Row }) {
   return (
     <tr className={r.tone !== "plain" ? `tl-${r.tone}` : undefined}>
@@ -421,52 +297,7 @@ export default function FirmTimeline() {
       .map(([y, rs]) => ({ y, rows: rs.sort((a, b) => b.m - a.m) }));
   }, [nativeReadsVersion(), rows]);
 
-  const review = useMemo(() => {
-    if (!game) return null;
-    const m = game.month;
-    const start = m - 11;
-    const nw = game.nwHistory ?? [];
-    const nwNow = nw.length ? nw[nw.length - 1] : 0;
-    const dNW = nw.length > 1 ? nwNow - nw[Math.max(0, nw.length - 1 - 12)] : 0;
-    let cashIn = 0, cashOut = 0, haveBooks = false;
-    for (const b of game.booksMonthly ?? []) {
-      if (b.m < start || b.m > m) continue;
-      haveBooks = true;
-      // principal is signed (types.ts logPrincipal): draws in, prepayments out
-      cashIn += b.noi + b.sold + b.interest + Math.max(0, b.borrowed ?? 0);
-      cashOut += b.debtSvc + b.leasing + b.capex + b.dev + b.taxes + b.bought + b.ga + Math.max(0, -(b.borrowed ?? 0));
-    }
-    const exits = game.exits ?? [];
-    const soldExits = exits.filter((e) => e.soldM >= start && e.soldM <= m);
-    const forcedN = soldExits.filter((e) => e.forced).length;
-    const boughtN =
-      Object.values(game.holdings).filter((h) => h.boughtM >= start && h.boughtM <= m).length
-      + exits.filter((e) => e.boughtM >= start && e.boughtM <= m).length;
-    let sfDelivered = 0;
-    let bigDelivery: Row | null = null;
-    for (const r of rows) {
-      if (r.cat !== "delivered" || r.m < start || r.m > m || !r.sf) continue;
-      sfDelivered += r.sf;
-      if (!bigDelivery || r.sf > (bigDelivery.sf ?? 0)) bigDelivery = r;
-    }
-    // The largest single mark of the year: the exit with the biggest realized
-    // move in either direction, and failing that the biggest delivery.
-    let bigExit: (typeof soldExits)[number] | null = null;
-    const made = (e: { price: number; basis: number }) => e.price - e.basis;
-    for (const e of soldExits) if (!bigExit || Math.abs(made(e)) > Math.abs(made(bigExit))) bigExit = e;
-    const biggest = bigExit
-      ? `${bigExit.forced ? "Lost" : "Sold"} ${bigExit.address}, ${made(bigExit) >= 0 ? "gain" : "loss"} ${usd(Math.abs(made(bigExit)))}`
-      : bigDelivery
-        ? `Completed ${fmtSf(bigDelivery.sf ?? 0)} at ${resolveRec(parcels ?? {}, game, bigDelivery.bbl ?? "")?.address ?? "your site"}`
-        : null;
-    return {
-      m, dNW, nwNow, cashIn, cashOut, haveBooks,
-      boughtN, soldN: soldExits.length, forcedN, sfDelivered, biggest,
-      spark: nw.slice(Math.max(0, nw.length - 13)),
-    };
-  }, [nativeReadsVersion(), game, parcels, rows]);
-
-  if (!game || !parcels || !review) return null;
+  if (!game || !parcels) return null;
 
   const exits = game.exits ?? [];
   const young =
@@ -500,34 +331,13 @@ export default function FirmTimeline() {
     exits.length >= EXITS_CAP
     || Object.values(game.propertyLog ?? {}).some((l) => l.length >= PROPERTY_HISTORY_CAP);
 
-  const yearOne = game.month < 12;
-
   return (
     <div>
-      <div className="page-section" style={{ marginTop: 8 }}>
-        <div className="page-section-head">Year in review</div>
-        <table className="tb">
-          <thead><tr><th>{yearOne ? "Since founding" : `12 months to ${monthLabel(review.m)}`}</th><th /></tr></thead>
-          <tbody>
-            <tr className="on"><td>Net worth <Spark values={review.spark} /></td><td className="n">{usd(review.nwNow)} <DeltaChip value={review.dNW} fmt={usd} /></td></tr>
-            {review.haveBooks && <tr><td>Cash in: NOI, sales, interest, loan draws</td><td className="n">{usd(review.cashIn)}</td></tr>}
-            {review.haveBooks && <tr><td>Cash out: debt, leasing, capex, development, taxes, purchases, <Gloss term="G&A">G&amp;A</Gloss></td><td className="n">{usd(review.cashOut)}</td></tr>}
-            <tr><td>Bought</td><td className="n">{review.boughtN}</td></tr>
-            <tr><td>Sold</td><td className="n">{review.soldN}{review.forcedN > 0 ? <span className="neg">, {review.forcedN} to lenders</span> : null}</td></tr>
-            {review.sfDelivered > 0 && <tr><td>Space completed</td><td className="n">{fmtSf(review.sfDelivered)}</td></tr>}
-            {review.biggest && <tr><td>Largest event</td><td className="n">{review.biggest}</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      <Career />
 
-      <StreetYear game={game} />
-
-      <div className="page-section">
-        <div className="page-section-head">Net worth</div>
-        <NetWorthLine game={game} />
-      </div>
-
-      {parcels && <BuilderRecordSection game={game} parcels={parcels} />}
+      <BuilderRecordSection game={game} parcels={parcels} />
+      <FirmStanding />
+      <Fold id="firm:market" title="Market, last 12 months"><StreetYear game={game} bare /></Fold>
 
       <div className="page-section">
         <div className="page-section-head">History</div>
@@ -573,7 +383,7 @@ export default function FirmTimeline() {
 // did, what was built and taken up, and who went under.
 const CLASSES = ["office", "multifamily", "industrial", "retail"] as const;
 const CLASS_WORD: Record<(typeof CLASSES)[number], string> = { office: "Office", multifamily: "Apartments", industrial: "Industrial", retail: "Retail" };
-function StreetYear({ game }: { game: GameState }) {
+function StreetYear({ game, bare }: { game: GameState; bare?: boolean }) {
   const m = game.month;
   const start = m - 11;
   const hist = game.econ.history ?? [];
@@ -598,7 +408,7 @@ function StreetYear({ game }: { game: GameState }) {
   if (founded.length) events.push(`${founded.length} new developer${founded.length === 1 ? "" : "s"}`);
   return (
     <div className="page-section">
-      <div className="page-section-head">Market, last 12 months</div>
+      {!bare && <div className="page-section-head">Market, last 12 months</div>}
       <table className="tb">
         <thead>
           <tr><th>Market</th><th className="n"><Gloss term="effective rent">Effective rent</Gloss> change</th><th className="n">Direct vacancy</th><th className="n">Change</th><th className="n">Deliveries</th><th className="n">Net absorption</th></tr>

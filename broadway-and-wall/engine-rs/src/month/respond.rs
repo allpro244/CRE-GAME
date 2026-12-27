@@ -7,7 +7,7 @@ use crate::fmt::{number_to_string, to_fixed};
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
-use super::leasedesk::{bump_of, net_effective_psf};
+use super::leasedesk::{bump_of, net_effective_psf, owner_effective_psf};
 use super::leasereads as lr;
 use super::lots::{self, TownSnap};
 use super::streetmonth::DeskViews;
@@ -148,7 +148,11 @@ fn sign(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, rec: &P
     }
     if s.holdings.get(&l.bbl).is_none() { return Err("You no longer control that building.".into()); }
     let b = l.bbl.clone();
-    signing::sign_loi(s, rec, &b, l, fee)
+    let (was, line) = (s.cash.0, s.loc.balance.0);
+    signing::sign_loi(s, rec, &b, l, fee)?;
+    credit::settle_short(s, p, was)?;
+    out.drawn += max(0.0, s.loc.balance.0 - line);
+    Ok(())
 }
 
 /// respondLOI's drawNote
@@ -185,6 +189,10 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
         let (Some(rec), Some(h)) = (rec, s.holdings.get(&loi.bbl).cloned()) else { return restore(s, "You no longer control that building.".into()) };
         (rec, h)
     };
+    if loi.kind != LOIKind::Prelease && s.developments.get(&loi.bbl).is_some() {
+        remove_loi(s, id);
+        return Err("That building is being rebuilt, so the space is gone. Letter withdrawn.".into());
+    }
     if h.groundLeased == Some(true) {
         remove_loi(s, id);
         return Err("Ground leased. The tenant who leases your land controls leasing here.".into());
@@ -210,7 +218,7 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
             let free_bit = if loi.freeM.0 != 0.0 && !loi.freeM.0.is_nan() {
                 format!(" {} month{} free rent before cash rent starts.", number_to_string(loi.freeM.0), if loi.freeM.0 == 1.0 { "" } else { "s" })
             } else { String::new() };
-            Ok(format!("Lease signed. {} is {}% let.{}", address, to_fixed(occ_pct, 0), free_bit) + &draw_note(sg.drawn))
+            Ok(format!("Lease signed. {} is {}% leased.{}", address, to_fixed(occ_pct, 0), free_bit) + &draw_note(sg.drawn))
         }
         Action::Counter => {
             let c = counter.unwrap_or_default();
@@ -249,6 +257,8 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
             term_view.termM = JsNum(a.term);
             let years = max(1.0, a.term / 12.0);
             let ne_ask = net_effective_psf(&term_view, a.rent, a.ti, Some(a.free), Some(a.bump));
+            // what you keep of that rent after free months and the fit-out, as the card says it (the tenant weighs its own figure)
+            let you_net = owner_effective_psf(&term_view, a.rent, a.ti, Some(a.free), Some(a.bump));
             let best_final = c.best_final;
             let use_k = use_s.clone().unwrap_or_else(|| rec.class.as_str().to_string());
             let search_m = if use_k == "office" || use_k == "retail" || use_k == "industrial" { tm::search_months(&use_k) } else { 0.0 };
@@ -337,11 +347,11 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                     let text = format!("{} accepted your counter at {}: ${}/sf", loi.name, address, to_fixed(a.rent, 2))
                         + &if a.free > 0.0 { format!(" with {} mo free", number_to_string(a.free)) } else { String::new() }
                         + &format!(", {}%/yr", to_fixed(a.bump, 2))
-                        + &format!(" (${}/sf net effective)", to_fixed(ne_ask, 2))
+                        + &format!(" (${}/sf net effective)", to_fixed(you_net, 2))
                         + &if !bits.is_empty() { format!(". Versus their offer: {}", bits.join(", ")) } else { "".into() }
                         + ".";
                     news(s, NewsItemKind::Deal, text);
-                    Ok(format!("{} accepted your counter: ${}/sf, net effective ${}/sf.", loi.name, to_fixed(a.rent, 2), to_fixed(ne_ask, 2)) + &draw_note(sg.drawn))
+                    Ok(format!("{} accepted your counter: ${}/sf, net effective ${}/sf.", loi.name, to_fixed(a.rent, 2), to_fixed(you_net, 2)) + &draw_note(sg.drawn))
                 }
                 Answer::Walked => {
                     remove_loi(s, id);
@@ -349,14 +359,14 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                     loi.termM = JsNum(ot);
                     reply(s, &loi, LeaseReplyOutcome::Walked, opened_at, open_ti, open_free, open_bump);
                     let text = format!("{} walked on your counter at {}: ${}/sf", loi.name, address, to_fixed(a.rent, 2))
-                        + &if a.free != open_free || a.ti != open_ti || a.bump != open_bump || a.term != ot { format!(" (${}/sf net effective over {} yr)", to_fixed(ne_ask, 2), to_fixed(years, 0)) } else { String::new() }
+                        + &if a.free != open_free || a.ti != open_ti || a.bump != open_bump || a.term != ot { format!(" (${}/sf net effective over {} yr)", to_fixed(you_net, 2), to_fixed(years, 0)) } else { String::new() }
                         + &format!(", market rent about ${}/sf. ", to_fixed(market, 2))
                         + &format!("Their offer was ${}/sf", to_fixed(opened_at, 2))
                         + &if open_free > 0.0 { format!(" with {} mo free", number_to_string(open_free)) } else { String::new() }
                         + &if a.term != ot { format!(", {} yr (you asked {})", to_fixed(ot / 12.0, 1), to_fixed(a.term / 12.0, 1)) } else { String::new() }
                         + ".";
                     news(s, NewsItemKind::Warn, text);
-                    Ok(format!("{} walked. Your counter ${}/sf net effective, market ${}/sf.", loi.name, to_fixed(ne_ask, 2), to_fixed(market, 2)))
+                    Ok(format!("{} walked. Your counter ${}/sf, market rent ${}/sf.", loi.name, to_fixed(a.rent, 2), to_fixed(market, 2)))
                 }
                 Answer::Countered(target) => {
                     counter_back(&mut loi, target, &a, tm::landlord_rate(&s.econ, &use_k), f64::INFINITY);

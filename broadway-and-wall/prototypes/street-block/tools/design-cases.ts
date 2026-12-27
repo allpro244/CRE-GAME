@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fitFinishes, fitPlate } from "@/godot/designFit";
 import { drawn, SECONDARY_MATERIALS, secondaryFacade, previewSecondaryFacade } from "@/godot/facades";
 import { previewFits } from "@/map/deskShapes";
@@ -119,4 +120,49 @@ import { ringArea } from "@/map/siteRing";
   }
   assert.equal(ringArea(deeds.get("a")),600);
   console.log("PASS assembled site, T-junctions, vacant, preview, construction, delivery and reload");
+}
+
+import { FRONTAGES, PAINTS, fitSky, frontages, readSky, writeSky } from "@/godot/streetSky";
+import { masonItem, readWhole, withoutWhole, writeWhole } from "@/godot/masonDesign";
+{
+  // The street front, frames and roof metal of an older wall (streetSky.ts), paired with check-street-sky.gd.
+  const sky = { frontage: "stone", metalFinish: "brass", baseStone: "granite", frameFinish: "white" } as const;
+  const d = writeSky({ facade: "brick" }, sky);
+  assert.deepEqual(readSky(d.kit), sky);
+  assert.equal(writeSky(d, sky), d);
+  assert.deepEqual(writeSky(d, {}), { facade: "brick" });
+  assert.equal(fitFinishes(d, "multifamily", 6, false), d);
+  assert.equal(fitFinishes({ ...d, facade: "veil" }, "industrial", 6, false).kit, d.kit);
+  // beside a rooftop, which reads and goes as it did
+  const roofed = writeWhole(d, { key: "", shape: 1, ground: 1, finish: 1, roof: "pool3" });
+  assert.equal(roofed.kit, "mason1:-:1:1:1:pool3" + d.kit);
+  assert.deepEqual(readWhole(roofed), { key: "", shape: 1, ground: 1, finish: 1, roof: "pool3" });
+  assert.deepEqual(masonItem(roofed, 6), { key: "", roof: "pool3" });
+  assert.deepEqual(readSky(roofed.kit), sky);
+  assert.deepEqual(withoutWhole(roofed), d);
+  assert.equal(writeSky(roofed, {}).kit, "mason1:-:1:1:1:pool3");
+  // a whole design has its own
+  assert.deepEqual(readSky(writeWhole(roofed, { key: "infill", shape: 1, ground: 1, finish: 1, roof: "" }).kit), {});
+  for (const kit of [undefined, "", "junk", "mason1:-:1:1:1:pool3", "+street1:", "+street1:nope:pink"]) assert.deepEqual(readSky(kit), {});
+  // only what suits the building
+  for (const use of ["multifamily", "office", "retail", "industrial", "hotel"]) for (const shops of [false, true]) for (const floors of [1, 4, 12])
+    for (const frontage of Object.keys(FRONTAGES) as (keyof typeof FRONTAGES)[]) {
+      const offered = frontages({ facade: "brick" }, use, shops, floors);
+      assert.equal(fitSky(writeSky({ facade: "brick" }, { frontage }), use, shops, floors).frontage, offered.includes(frontage) ? frontage : undefined);
+    }
+  assert(!frontages({}, "multifamily", false, 12).includes("stoop") && !frontages({}, "office", false, 4).includes("portico"));
+  assert.deepEqual(frontages({ base: "columns" }, "office", false, 12), []);
+  assert.deepEqual(fitSky(writeSky({ roof: "hip" }, { roofMetal: "copper", frameFinish: "white", awningColor: "wine" }), "office", false, 3), { roofMetal: "copper" });
+  // to Godot: preview and delivery alike, and nothing of it on a whole design or a landmark
+  const drawnAs = (design, extra = {}) => deskItem({ bbl: "x", use: "multifamily", floors: 5, year: 2026, cov: 0.75, shops: false, design, ...extra }, lots, 1, 1).design;
+  assert.deepEqual(drawnAs(d), { facade: "brick", ...sky });
+  assert.deepEqual(drawnAs(d, { shops: true }), { facade: "brick", frameFinish: "white" });
+  assert.deepEqual(dynItems({ month: 1, citySeed: 1, holdings: {}, built: { x: { bldgArea: 9000, class: "multifamily", floors: 5, yearBuilt: 2026, cov: 0.75, mix: { retail: 0 }, design: d } } }, lots)[0].design, drawnAs(d));
+  // the page's swatches are the materials Godot draws
+  const gd = readFileSync("prototypes/street-block/godot/facades.gd", "utf8");
+  for (const [paint, table] of [["awningColor", "CANVAS"], ["metalFinish", "METALS"], ["baseStone", "STONES"], ["roofMetal", "ROOF_METAL"], ["frameFinish", "FRAMES"]] as const)
+    assert.deepEqual(JSON.parse(new RegExp(`const ${table} := (\\{.*?\\})`).exec(gd)![1]), PAINTS[paint], table);
+  // columns need room to stand back
+  assert(fits(9, 30).includes("base:narrow") && !fits(20, 14).includes("base:narrow"));
+  console.log("PASS street fronts, paints and roof metal: kept, fitted, drawn, unpriced");
 }

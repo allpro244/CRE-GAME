@@ -5,7 +5,9 @@ import type { Rival } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import { DataTable, type Col } from "@/ui/kit/DataTable";
 import { distressTally } from "@/iface/gen/history";
-import { resolveRec, portfolioMark } from "@/iface/gen/value";
+import { resolveRec } from "@/iface/gen/value";
+import { buildBalanceSheet } from "@/iface/gen/books";
+import { ownSheet } from "@/ui/deedMarks";
 import { marketAppetite, markRival, rivalCondition, firmEntryPitch } from "@/iface/gen/rivals";
 import { ownerById } from "@/iface/gen/ownership";
 import { OwnerStatement } from "@/ui/panels/OwnersDesk";
@@ -13,6 +15,7 @@ import { firmName } from "@/iface/gen/firm";
 import { usd, sf } from "@/ui/format";
 import { SECTOR_LABEL } from "@/shared/market";
 import { bankSale, CONDITION_WORD } from "@/ui/panels/shared";
+import { takePrivateQuote } from "@/iface/gen/takeprivate";
 import { TakePrivateDesk, TakenPrivateRecord } from "@/ui/panels/TakePrivateDesk";
 import { HeadlinerStrip, RaceChart, FirmPage, StreetTicker } from "@/ui/panels/CompetitorCards";
 import { labelOf } from "@/iface/gen/storyline";
@@ -85,13 +88,12 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
   // Once per state for every screen that prints it (ui/derive), so a revisit
   // in the same month marks nothing.
   const playerEquity = nwOf(game, parcels);
-  // YOUR FIRM ON THE BOARD, measured the rivals' way: gross assets marked,
-  // net equity the Books page's own number, and the debt the identity between
-  // them (assets + cash − equity) — so the row cannot disagree with the rank.
+  // YOUR FIRM ON THE BOARD: your part of the assets and the loans, off the
+  // balance sheet Books shows. Worked out backwards from net worth, the debt
+  // took in the tenants' deposits, a job's unspent budget and the fund's loans.
   const mine = derive(game, "street.mine", () => {
-    const gav = portfolioMark(game, parcels).gav;
+    const { assets: gav, debt } = ownSheet(game, parcels, buildBalanceSheet(game, parcels));
     const cash = game.cash;
-    const debt = Math.max(0, gav + game.cash - playerEquity);
     const buildings = Object.keys(game.holdings).filter((b) => !game.merged?.[b]).length;
     return { gav, cash, debt, buildings, ltv: gav > 0 ? debt / gav : 0 };
   }, [parcels]);
@@ -107,6 +109,8 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
   const noHit = !!needle && !hit(firmName(game)) && !marked.some(({ r }) => hit(r.name));
   const appetite = marketAppetite(game);
   const approach = game.takePrivate?.offer && game.month <= game.takePrivate.offer.expiresM ? game.takePrivate.offer : null;
+  // the offer goes at today's asking price, not the one the banker rang with (offerTakePrivate reads the quote afresh)
+  const approachAsk = approach ? takePrivateQuote(game, parcels, approach.firmId)?.ask ?? approach.ask : 0;
   const openRival = open ? rivals.find((r) => r.id === open) : undefined;
 
   // ONE FIRM'S CARD, in place of the table (a click on a row opens it; "All
@@ -118,7 +122,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
     const dead = r.failedM !== undefined;
     const view = ownerById(game, parcels, r.id);
     return (
-      <div ref={cardRef} data-firm={r.id}>
+      <div ref={cardRef} data-firm={r.id} style={{ scrollMarginTop: 72 }}>
         <div className="btn-row" style={{ alignItems: "baseline", marginBottom: 8 }}>
           <button type="button" className="btn btn-sm" onClick={() => { setOpen(null); useStore.getState().openFirm(null); }}>All firms</button>
           <div className="page-section" style={{ margin: 0 }}>{r.name}</div>
@@ -207,7 +211,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
     ...marked.map(({ r, m }): FirmRow => {
       const dead = r.failedM !== undefined;
       return {
-        id: r.id, name: r.name, you: false, dead, capital: labelOf(game, r), kind: mindOf(game, r).capital,
+        id: r.id, name: r.name, you: false, dead, capital: dead ? statusOf(r, m) : labelOf(game, r), kind: mindOf(game, r).capital,
         bldgs: r.bbls.length, gav: dead ? null : m.aum, debt: dead ? null : r.debt, eq: dead ? null : rivalEquity(m, r),
         ltv: dead || m.aum <= 0 ? null : m.ltv, cash: dead ? null : r.cash, deals: deals.get(r.id) ?? 0,
         status: statusOf(r, m), from: r.spawnedFrom?.firmName ?? "",
@@ -227,7 +231,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
       {/* A BOARD THAT HAS COME TO YOU — the inbox item lands here. */}
       {approach && (
         <div className="btn-row" style={{ alignItems: "center", margin: "0 0 12px" }}>
-          <span><b>{approach.name}</b> offers you the whole firm for {usd(approach.ask)}. Expires {monthLabel(approach.expiresM)}.</span>
+          <span><b>{approach.name}</b> offers you the whole firm for {usd(approachAsk)}. Expires {monthLabel(approach.expiresM)}.</span>
           <button type="button" className="btn" onClick={() => setOpen(approach.firmId)}>Review</button>
         </div>
       )}

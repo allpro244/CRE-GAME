@@ -48,15 +48,15 @@ pub fn release(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, s
     let bal = f.balance.0;
     Some((if unwind { max(0.0, bal) } else { release_cost(s, dv, p, snap, bbl) }, unwind))
 }
-/// debt.ts refiCost: (fee, penalty)
+/// debt.ts refiCost: (every cost, of which what the old loans charge to be paid off). The 1% is what closing the new loan
+/// costs, so it is on what that lender writes, as it is on a competitor's loan (rivaldebt.rs product_cost).
 pub fn refi_cost(s: &GameState, h: &Holding, pr: &Product, principal: f64) -> (f64, f64) {
     let mezz = h.mezz.as_ref().and_then(|m| m.val());
-    let old_bal = h.loan.val().map_or(0.0, |l| l.balance.0) + mezz.map_or(0.0, |m| m.balance.0);
     let month = s.month.0;
-    let penalty = h.loan.val().map_or(0.0, |l| prepay_penalty(l, l.balance.0, month, &s.econ)) + mezz.map_or(0.0, |m| prepay_penalty(m, m.balance.0, month, &s.econ));
+    let penalty = h.loan.val().map_or(0.0, |l| prepay_penalty(l, l.balance.0, month, &s.econ)) + mezz.map_or(0.0, |m| prepay_penalty(m, m.balance.0, month, &s.econ)) + super::facility::file_due_on(h);
     let points = round(principal * T::get(T::PRODUCT_POINTS, pr.id).unwrap_or(0.0));
     let cap = if pr.floating { rivaldebt::cap_premium_on(principal) } else { 0.0 };
-    (round(max(principal, old_bal) * REFI_FEE) + points + penalty + cap, penalty)
+    (round(principal * REFI_FEE) + points + penalty + cap, penalty)
 }
 /// debt.ts noOpRefi: is this the same loan again
 fn no_op_refi(s: &GameState, h: &Holding, pledged: bool, pr: &Product, principal: f64, rate_pct: f64) -> bool {
@@ -82,7 +82,7 @@ pub fn no_op_refi_why(s: &GameState, h: &Holding, pledged: bool, pr: &Product, p
     let ago = if age <= 0.0 { "this month".to_string() } else { format!("{} month{} ago", crate::fmt::number_to_string(age), if age == 1.0 { "" } else { "s" }) };
     Some(format!("Nothing to refinance: {} closed this loan {} and today's quote is nearly the same, {} against {}, {}% against {}%. Costs of {}{} exceed the savings. This lender renews in the last {} months before maturity.",
         pr.lender, ago, m(principal), m(loan.balance.0), crate::fmt::to_fixed(rate_pct, 2), crate::fmt::to_fixed(loan.ratePct.0, 2), m(fee),
-        if penalty > 0.0 { format!(" ({} of it prepayment penalty)", m(penalty)) } else { String::new() }, crate::fmt::number_to_string(BALLOON_NOTICE_M)))
+        if penalty > 0.0 { format!(" ({} of it {})", m(penalty), super::facility::charge_words(penalty, super::facility::file_due_on(h))) } else { String::new() }, crate::fmt::number_to_string(BALLOON_NOTICE_M)))
 }
 fn collateral_for(pr: &Product, c: &Collateral) -> f64 {
     match c.cost_cap { Some(cap) if qt::loss_class_of(pr) != "junior" => min(c.value, cap), _ => c.value }

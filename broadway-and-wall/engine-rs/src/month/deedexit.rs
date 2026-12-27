@@ -23,7 +23,7 @@ pub(crate) fn close_deed_ledger(s: &mut GameState, e: &mut Exit) {
 /// types.ts poolDeedLedger: the deed's ledger no longer the deed's alone.
 pub(crate) fn pool_deed_ledger(s: &mut GameState, bbl: &str) {
     let led = s.deedCf.get_or_insert_with(JsMap::new);
-    if led.get(bbl).is_none() { led.set(bbl, DeedLedger { cf: Vec::new(), from: None, pooled: None, plan: None, stamp: None, ni: None, nn: None, ox: None, uw: None }); }
+    if led.get(bbl).is_none() { led.set(bbl, DeedLedger { cf: Vec::new(), from: None, pooled: None, plan: None, stamp: None, ox: None }); }
     led.get_mut(bbl).unwrap().pooled = Some(JsNum(1.0));
 }
 
@@ -34,7 +34,7 @@ pub(crate) fn settle_deed_payables_at_exit(s: &mut GameState, dv: &mut DeskViews
     let mut keep: Vec<GameStateLeasingPayablesItem> = Vec::new();
     for x in all {
         if x.bbl != bbl || x.accrued == Some(true) { keep.push(x); continue; }
-        if super::credit::fundable_now(s, dv, p, snap, true) >= x.amount.0 {
+        if super::credit::fundable_on(s, dv, p, snap, true, bbl) >= x.amount.0 {
             super::credit::fund_and_book(s, dv, p, snap, x.amount.0, "leasing", true, Some(bbl));
             super::signing::partner_funds(s, bbl, x.amount.0);
             continue;
@@ -45,12 +45,21 @@ pub(crate) fn settle_deed_payables_at_exit(s: &mut GameState, dv: &mut DeskViews
     s.leasingPayables = if keep.is_empty() { None } else { Some(keep) };
 }
 
-/// value.ts leaveDeedCond.
+/// What stays with a building as you give up the deed: its condition, and the ground lease its land was sold on.
 pub(crate) fn leave_deed_cond(s: &mut GameState, bbl: &str) {
+    if let Some(g) = s.holdings.get(bbl).and_then(|h| h.groundRentOut.clone()) { s.econ.landLeases.get_or_insert_with(JsMap::new).set(bbl, g); }
     let Some(q) = s.holdings.get(bbl).and_then(|h| h.condIdx).map(|v| v.0) else { return };
     if !q.is_finite() { return; }
     let m = s.month;
     s.deedCond.get_or_insert_with(JsMap::new).set(bbl, GameStateDeedCondEntry { q: JsNum(q), m });
+}
+
+/// The ground lease a building comes to you with, off the street's record.
+pub(crate) fn take_land_lease(s: &mut GameState, bbl: &str) -> Option<HoldingGroundRentOut> {
+    let all = s.econ.landLeases.as_mut()?;
+    let g = all.remove(bbl);
+    if all.0.is_empty() { s.econ.landLeases = None; }
+    g
 }
 
 /// leasing.ts depositsOn.

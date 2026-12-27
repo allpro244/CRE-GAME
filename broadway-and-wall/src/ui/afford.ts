@@ -16,6 +16,8 @@ import { onIncome } from "@/iface/gen/debt";
 import { PRODUCTS } from "@/shared/debt";
 import { resolveRec, inPlace } from "@/iface/gen/value";
 import { spendable } from "@/iface/gen/credit";
+import { fundSplitOf } from "@/iface/gen/fund";
+import { depositAt } from "@/ui/panels/purchaseTerms";
 import { usd } from "@/ui/format";
 
 export interface CashToClose {
@@ -26,6 +28,8 @@ export interface CashToClose {
   /** that lender and product */
   lender: string | null;
   label: string | null;
+  /** its product, for the terms and the payment beside the cheque */
+  loanId: string | null;
   /** is that least-equity loan bridge money (short, floating, a balloon)? */
   bridge: boolean;
   /**
@@ -39,13 +43,15 @@ export interface CashToClose {
   usual: number | null;
   usualLender: string | null;
   usualLabel: string | null;
+  usualId: string | null;
 }
 
 /**
  * THE PRODUCT THE BUY FILE'S COMMIT PANE OPENS ON. One rule, read by the
  * pane, the cash-to-close bar and Market's Within reach, so the three cannot
- * disagree: the cheapest all-in quote that will lend; all cash when every
- * quote is negative leverage and the purse covers the price.
+ * disagree: the cheapest all-in quote your own cash can close with, else the
+ * cheapest cash and credit can, else the one that asks least; all cash when
+ * every quote is negative leverage and your own cash covers the price.
  */
 export function pickBuyProduct(game: GameState, parcels: ParcelTable, bbl: string, price: number): string {
   return purchaseQuotes(game, parcels, bbl, price).usual?.p.id ?? "cash";
@@ -57,20 +63,26 @@ function purchaseQuotes(game: GameState, parcels: ParcelTable, bbl: string, pric
   const rec = resolveRec(parcels, game, bbl);
   const land = !rec || rec.class === "land" || !(rec.bldgArea > 0);
   type Quote = { p: typeof PRODUCTS[number]; q: ReturnType<typeof buyQuote> };
-  let best: Quote | null = null;
-  let usual: Quote | null = null;
+  const quotes: Quote[] = [];
   for (const p of PRODUCTS) {
     if (p.mezz || (land ? onIncome(p) : !onIncome(p))) continue;
     const q = buyQuote(game, parcels, bbl, price, p.id, 1);
     if (!(q.principal > 0)) continue;
-    if (!best || q.equity < best.q.equity) best = { p, q };
-    if (!usual || q.allInPct < usual.q.allInPct) usual = { p, q };
+    quotes.push({ p, q });
   }
+  const least = (list: Quote[], of: (x: Quote) => number) => list.reduce<Quote | null>((a, x) => (!a || of(x) < of(a) ? x : a), null);
+  const best = least(quotes, (x) => x.q.equity);
+  // A LOAN YOU CANNOT CLOSE WITH IS NO DEFAULT: the cheapest rate can be on a loan of 19% of the price, and the page then
+  // opened $727K short with a lender two rows down who would have closed it
+  const split = fundSplitOf(game, parcels, bbl, price), fund = Math.max(0, game.fund?.cash ?? 0) + Math.max(0, game.fund?.uncalled ?? 0);
+  const under = (cash: number) => least(quotes.filter((x) => x.q.equity * (1 - split) <= cash && x.q.equity * split <= fund), (x) => x.q.allInPct);
+  let usual = under(game.cash) ?? under(spendable(game, parcels).total) ?? best;
   if (usual) {
     const ip = rec ? inPlace(rec, game, bbl, price) : null;
     const goingInPct = price > 0 ? ((ip?.noi ?? 0) / price) * 100 : 0;
-    const allNegLev = goingInPct > 0 && usual.q.allInPct > goingInPct;
-    if (allNegLev && spendable(game, parcels).total >= Math.round(price * 1.02)) usual = null;
+    const allNegLev = goingInPct > 0 && least(quotes, (x) => x.q.allInPct)!.q.allInPct > goingInPct;
+    // (not on the credit line: it costs more than the loans turned down)
+    if (allNegLev && (split > 0 ? spendable(game, parcels).total : game.cash) >= Math.round(price * 1.02)) usual = null;
   }
   return { best, usual };
 }
@@ -79,9 +91,9 @@ export function cashToClose(game: GameState, parcels: ParcelTable, bbl: string, 
   const cash = buyQuote(game, parcels, bbl, price, "cash").equity;
   const { best, usual } = purchaseQuotes(game, parcels, bbl, price);
   return {
-    cash, loan: best?.q.equity ?? null, lender: best?.p.lender ?? null, label: best?.p.label ?? null,
+    cash, loan: best?.q.equity ?? null, lender: best?.p.lender ?? null, label: best?.p.label ?? null, loanId: best?.p.id ?? null,
     bridge: !!best?.p.bridge, usual: usual?.q.equity ?? null,
-    usualLender: usual?.p.lender ?? null, usualLabel: usual?.p.label ?? null,
+    usualLender: usual?.p.lender ?? null, usualLabel: usual?.p.label ?? null, usualId: usual?.p.id ?? null,
   };
 }
 
@@ -94,6 +106,14 @@ export interface CloseShort extends CashToClose {
   short: number;
   /** how far your cash is under zero: raised first, before a dollar of it can close anything */
   below: number;
+  /** how far the fund falls short of its own part */
+  fundShort: number;
+}
+
+/** The deposit at this price that is yours to pay: the fund pays its share of a deal it is buying (tapetalk.rs). */
+export function yourDeposit(game: GameState, parcels: ParcelTable, bbl: string, price: number): number {
+  const dep = depositAt(price), part = Math.round(dep * fundSplitOf(game, parcels, bbl, price));
+  return part > 0 && Math.max(0, game.fund!.cash) + Math.max(0, game.fund!.uncalled) >= part ? dep - part : dep;
 }
 
 /**
@@ -105,14 +125,18 @@ export interface CloseShort extends CashToClose {
  */
 export function closeShort(game: GameState, parcels: ParcelTable, bbl: string, price: number): CloseShort {
   const c = cashToClose(game, parcels, bbl, price);
-  const need = Math.max(0, Math.min(c.cash, c.loan ?? c.cash));
+  // each side pays its own part: the fund's is short only of the fund's money, yours only of yours
+  const whole = Math.max(0, Math.min(c.cash, c.loan ?? c.cash)), split = fundSplitOf(game, parcels, bbl, price);
+  const need = split >= 1 ? 0 : whole - Math.round(whole * split), fund = whole - need;
   const purse = spendable(game, parcels).total;
   const below = Math.max(0, -game.cash);
-  return { ...c, need, purse, below, short: need > purse ? need - purse + below : 0 };
+  const fundShort = fund > 0 ? Math.max(0, fund - Math.max(0, game.fund!.cash) - Math.max(0, game.fund!.uncalled)) : 0;
+  return { ...c, need, purse, below, fundShort, short: fundShort + (need > purse ? need - purse + below : 0) };
 }
 
 /** The one sentence both buy desks print when `closeShort` finds a shortfall. */
 export function closeShortLine(c: CloseShort, price: number): string {
+  if (c.fundShort > 0) return `The fund is ${usd(c.fundShort)} short at ${usd(price)}.`;
   const how = `${usd(c.need)} ${c.loan !== null ? `equity with ${c.lender ?? c.label}` : "all cash, no lender"}`;
   return `${usd(c.short)} short at ${usd(price)}. Need ${how}. ${c.below > 0 ? `Cash is overdrawn ${usd(c.below)}, available credit ${usd(c.purse)}` : `Available ${usd(c.purse)}`}. Failing to close forfeits the deposit.`;
 }

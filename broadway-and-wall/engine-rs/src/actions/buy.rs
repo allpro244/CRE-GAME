@@ -54,7 +54,7 @@ pub(super) fn talk_on(s: &GameState, p: &P, li: &Listing, rec: &ParcelRecord) ->
         clock: match li.clock { Some(c) => NegotiationClock::from_js(c.as_str()).unwrap(), None => NegotiationClock::Listing },
         A0: li.ask, offers: Vec::new(), state: NegotiationState::Open, why: None, psa: None,
         r#priv: Some(NegotiationPriv { F: JsNum(0.0), L: JsNum(0.0), G: JsNum(0.0), W: None, Tb: None, rho: Some(JsNum(read_of(s, p, li, rec))), b0: None }),
-        exit: None,
+        exit: None, calledM: None,
     }
 }
 
@@ -132,7 +132,10 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
         let l = N::seller_walk_away(f, if o > 0.0 { Some(o) } else { None });
         let rho = read_of(s, p, &li, &rec);
         if let Some(x) = s.listings.iter_mut().find(|x| x.bbl == bbl) { if x.read.is_none() { x.read = Some(JsNum(rho)); } }
-        let book = N::SellerBook { a0: max(n.A0.0, l), t0: n.t0.0, t_end: n.T.0, f, rho };
+        // (an owner with a plan comes down to its last price)
+        let (now, building) = (s.listings.iter().find(|x| x.bbl == bbl).unwrap(), rec.class != crate::state::types::AssetClass::Land && rec.bldgArea.0 > 0.0);
+        let (rho, wait) = (tapetalk::comes_down_to(now, building), tapetalk::holds_out_for(now, building, s.month.0));
+        let book = N::SellerBook { a0: max(n.A0.0, l), t0: n.t0.0, t_end: n.T.0, f, rho, wait };
         let said_m = standing(&n, by_seller()).cloned();
         let firms_note = |k: usize| if k > 0 { format!(" {k} firm{} in talks with offers standing.", if k == 1 { "" } else { "s" }) } else { String::new() };
         if let Some(sm) = said_m.as_ref().filter(|x| x.m.0 == month) {
@@ -143,7 +146,7 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
                 s.negs.get_or_insert_with(JsMap::new).set(&done.id.clone(), done);
                 return Ok(msg(format!("Agreed at {}. Now close the purchase.", fmt_m(px))));
             }
-            keep_neg(s, &n, kind, &name, &format!("{}'s price this month is {}.{}", cap(&name), fmt_m(sm.price.0), firms_note(street.len())));
+            keep_neg(s, &n, kind, &name, &format!("{} price this month is {}.{}", crate::month::takeprivate::poss(&cap(&name)), fmt_m(sm.price.0), firms_note(street.len())));
             return Ok(msg(format!("Their price this month is {}.", fmt_m(sm.price.0))));
         }
         let said = said_m.map(|x| x.price.0);
@@ -157,7 +160,7 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
             let mut x = n.clone(); x.state = NegotiationState::Expired;
             keep_neg(s, &x, kind, &name, "");
             // TypeScript answers this refusal on the talks it closed (`{ s: next, err }`)
-            return Ok(Outcome { keep: true, ..Outcome::err(format!("{}'s listing has expired. Talks are over.", cap(&name))) });
+            return Ok(Outcome { keep: true, ..Outcome::err(format!("{} listing has expired. Talks are over.", crate::month::takeprivate::poss(&cap(&name)))) });
         }
         if mine.as_ref().is_some_and(|m| m.kind == "accept") {
             tapetalk::strike_deal(s, p, bbl, px, kind, &name, &rec.address)?;
@@ -226,15 +229,15 @@ fn close_deal(s: &mut GameState, p: &P, bbl: &str, product: &str, lev: f64) -> O
     let dep = t.deposit.map_or(0.0, |v| v.0);
     // Move earnest money from escrow to cash before underwriting. portfolio_mark
     // counts both, so leaving it on the talk also inflates the guarantor cap.
-    let cash_before = s.cash;
+    let before = (s.cash, s.fund.clone());
     if dep > 0.0 {
-        s.cash = JsNum(cash_before.0 + dep);
-        if let Some(talk) = s.talks.as_mut().and_then(|ts| ts.get_mut(bbl)) { talk.deposit = None; }
+        crate::month::fund::return_deposit(s, &t);
+        if let Some(talk) = s.talks.as_mut().and_then(|ts| ts.get_mut(bbl)) { talk.deposit = None; talk.fundDeposit = None; }
     }
     if let Err(e) = super::purchase::execute_purchase(s, p, &b, px, product, false, lev, &super::purchase::Opts::default()) {
         if dep > 0.0 {
-            s.cash = cash_before;
-            if let Some(talk) = s.talks.as_mut().and_then(|ts| ts.get_mut(bbl)) { talk.deposit = t.deposit; }
+            (s.cash, s.fund) = before;
+            if let Some(talk) = s.talks.as_mut().and_then(|ts| ts.get_mut(bbl)) { talk.deposit = t.deposit; talk.fundDeposit = t.fundDeposit; }
         }
         return Outcome { err: Some(e), keep: true, ..Outcome::default() };
     }
@@ -266,7 +269,7 @@ fn walk_away(s: &mut GameState, p: &P, bbl: &str) -> Option<Outcome> {
     let dep = t.deposit.map_or(0.0, |v| v.0);
     if t.agreed == Some(true) {
         news(s, NewsItemKind::Warn, format!("Purchase canceled · {addr}. {} keeps the {} deposit.", cap(&t.sellerName), fmt_m(dep)));
-        Some(msg(format!("Purchase canceled. You lost the {} deposit.", fmt_m(dep))))
+        Some(msg(format!("Purchase canceled. {} lost the {} deposit.", if t.fundDeposit.is_none() { "You" } else if t.fundDeposit == t.deposit { "The fund" } else { "You and the fund" }, fmt_m(dep))))
     } else {
         news(s, NewsItemKind::Info, format!("Negotiation dropped · {addr} · {}.", cap(&t.sellerName)));
         Some(msg("Walked away."))

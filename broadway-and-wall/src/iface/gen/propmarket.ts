@@ -4,5 +4,6 @@ export type * from "@/shared/types/engine/propmarket";
 import type * as T from "@/shared/types/engine/propmarket";
 import { via } from "../runtime";
 
+export const bestBidRange: typeof T.bestBidRange = via("bestBidRange", {"ret":"read","args":["json"],"none":{"lo":0,"hi":0}});
 export const capReadLine: typeof T.capReadLine = via("capReadLine", {"ret":"read","args":["econ","json"],"none":null});
 export const streetBestBid: typeof T.streetBestBid = via("streetBestBid", {"ret":"read","args":["state","parcels","rec","json"],"none":0});

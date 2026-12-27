@@ -44,7 +44,7 @@ let g0 = E.firstListings(E.newGame(12007, parcels, 20_000_000), parcels, bbls);
 g0.econ.phase = "expansion"; g0.econ.creditIdx = 1;
 pin(g0);
 { const r = E.raiseFund(g0); if (r.err) throw new Error(r.err); g0 = throughRoad(E, r.s, parcels, bbls, pin); }
-ok(!!g0.fund && !g0.fund.settled && E.fundSplitOf(g0) === 1, `a fund closed: ${K(g0.fund.size)}, ${K(g0.fund.cash)} cash, ${K(g0.fund.uncalled)} uncalled; split defaults to 100%`);
+ok(!!g0.fund && !g0.fund.settled && !g0.fundSplit, `a fund closed: ${K(g0.fund.size)}, ${K(g0.fund.cash)} cash, ${K(g0.fund.uncalled)} uncalled`);
 
 /** An income building on the tape whose equity both purses can carry at 60/40, with a lender, else cash. */
 function pickDeal(g) {
@@ -126,10 +126,11 @@ ok(!!E.consentFor(g, g.holdings[bbl], "pledge") && !E.consentFor(g, g.holdings[b
     const X = l.length >= 2 && l[l.length - 2] === g.month ? l[l.length - 1] : 0;
     const dTag = (g.fund.deedTagged ?? 0) - (prev.fund.deedTagged ?? 0);
     const dSet = (g.fund.deedSettled ?? 0) - (prev.fund.deedSettled ?? 0);
-    const dDeed = (g.fund.flows.deed ?? 0) - (prev.fund.flows.deed ?? 0);
+    const settled = (f) => ["deed", "works", "acquired", "proceeds", "loan"].reduce((a, k) => a + (f.flows[k] ?? 0), 0);
+    const dDeed = settled(g.fund) - settled(prev.fund);
     const dAdv = (g.fund.gpAdvance ?? 0) - (prev.fund.gpAdvance ?? 0);
     // The fund's share of the month, + or −, reaches its purse (or, short, a GP advance).
-    // (With no GP advance moving, the settlement is all purse: flows.deed.)
+    // (With no GP advance moving, the settlement is all purse: the deed's kinds in flows.)
     const err = Math.max(Math.abs(dTag - SPLIT * X), Math.abs(dSet - dTag), dAdv === 0 ? Math.abs(dDeed - dSet) : 0);
     worst = Math.max(worst, err);
     months++; if (X) seen++;
@@ -162,28 +163,18 @@ ok(!!E.consentFor(g, g.holdings[bbl], "pledge") && !E.consentFor(g, g.holdings[b
 }
 
 // ---------------------------------------------------------------------------
-// 3b. THE WIND-DOWN SETTLES THE FUND'S SHARE: the sponsor buys it in at the
-// mark, or (when it cannot pay) it passes to the LPs' trust as a partner.
+// 3b. THE FUND'S END: you never buy its part. The share passes to the investors' trust as your partner, at what a sale
+// would leave, and the building stays yours to run.
 {
-  const w = structuredClone(g);
-  const h = w.holdings[bbl];
-  const deq = E.ownedHoldingValue(w, parcels, h) - (h.loan?.balance ?? 0) - (h.mezz?.balance ?? 0);
-  w.fund.investEndM = Math.min(w.fund.investEndM, w.month - 1);
-  w.fund.lifeEndM = w.month - 24; w.fund.extendedTo = w.month;
-  const buyIn0 = w.fund.flows.buyIn ?? 0;
-  E.windDownFund(w, parcels);
-  const paid = (w.fund.flows.buyIn ?? 0) - buyIn0;
-  ok(w.fund.settled && !w.holdings[bbl].fundShare && !w.holdings[bbl].jv && Math.abs(paid - Math.round(deq * SPLIT)) <= 1,
-    `wind-down: the sponsor bought the fund's 60% in at the mark for ${K(paid)} (60% of ${K(deq)}), the fund settled, the deed is the sponsor's`);
   const p = structuredClone(g);
-  p.cash = -1e9;   // a sponsor with nothing to pay with
+  const cash0 = p.cash, buyIn0 = p.fund.flows.buyIn ?? 0;
   p.fund.investEndM = Math.min(p.fund.investEndM, p.month - 1);
   p.fund.lifeEndM = p.month - 24; p.fund.extendedTo = p.month;
   const whole = E.ownedHoldingValue(p, parcels, p.holdings[bbl]);
   E.windDownFund(p, parcels);
   ok(Math.abs(E.ownedHoldingValue(p, parcels, p.holdings[bbl]) - whole) < 1, "the building's own mark does not move when a share of it changes hands");
-  ok(p.fund.settled && p.holdings[bbl]?.jv?.share === SPLIT && !p.holdings[bbl].fundShare,
-    `...and a sponsor who cannot pay hands the share to the LPs' trust as a ${Math.round((p.holdings[bbl]?.jv?.share ?? 0) * 100)}% partner`);
+  ok(p.fund.settled && p.holdings[bbl]?.jv?.share === SPLIT && !p.holdings[bbl].fundShare && (p.fund.flows.buyIn ?? 0) === buyIn0 && p.cash >= cash0,
+    `the fund's share goes to its investors' trust as a ${Math.round((p.holdings[bbl]?.jv?.share ?? 0) * 100)}% partner`);
 }
 
 // ---------------------------------------------------------------------------
@@ -193,8 +184,15 @@ ok(!!E.consentFor(g, g.holdings[bbl], "pledge") && !E.consentFor(g, g.holdings[b
   ok(!l.err, `listed (${l.err ?? "ok"})`);
   const t = l.s;
   const rec = E.resolveRec(parcels, t, bbl);
-  const price = Math.round(E.ownedHoldingValue(t, parcels, t.holdings[bbl]));
-  const firm = E.livingRivals(t).find((r) => !r.stressMs && E.rivalCanClose(t, parcels, { ...r, cash: r.cash + 1e9 }, rec, price));
+  // at its appraisal, or the nearest under it that some firm in town would pay (none has a plan for every building at what
+  // it is appraised at): the split of the proceeds is the question here, at whatever price
+  const worth = E.ownedHoldingValue(t, parcels, t.holdings[bbl]);
+  let price, firm;
+  for (const at of [1, 0.95, 0.9, 0.85, 0.8, 0.7, 0.6]) {
+    price = Math.round(worth * at);
+    firm = E.livingRivals(t).find((r) => !r.stressMs && E.rivalCanClose(t, parcels, { ...r, cash: r.cash + 1e9 }, rec, price));
+    if (firm) break;
+  }
   if (firm) firm.cash += 1e9;
   t.holdings[bbl].sale.offer = { price, expiresM: t.month + 2, from: firm?.name ?? "X", firmId: firm?.id };
   const px = E.saleProceedsToSeller(t, parcels, t.holdings[bbl], price);
@@ -209,7 +207,7 @@ ok(!!E.consentFor(g, g.holdings[bbl], "pledge") && !E.consentFor(g, g.holdings[b
     ok(rp.toVehicle === Math.round(px.toSeller * SPLIT) && Math.abs(dFund - rp.toVehicle) <= 2,
       `${K(px.toSeller)} to the owners: the fund took ${K(dFund)} (60% = ${K(rp.toVehicle)})`);
     const dSponsor = a.s.cash - sc0 + ((t.loc?.balance ?? 0) - (a.s.loc?.balance ?? 0));
-    ok(Math.abs(dSponsor - (rp.toSponsor - px.tax - dep)) <= 3 && Math.abs(mine - (rp.toSponsor - px.tax)) <= 3,
+    ok(Math.abs(dSponsor - (rp.toSponsor - px.tax - dep)) <= 3 && Math.abs(mine - (rp.toSponsor - px.tax - dep)) <= 3,
       `the sponsor kept ${K(dSponsor)}: its 40% ${K(rp.toSponsor)} less ${K(px.tax)} tax on its own share and ${K(dep)} of deposits handed over (desk quoted ${K(mine)})`);
     ok(px.tax < E.saleTaxQuote(t.holdings[bbl], price, t).tax || px.tax === 0, `the sponsor is taxed on its share only (${K(px.tax)} of a whole-deed ${K(E.saleTaxQuote(t.holdings[bbl], price, t).tax)})`);
   }
@@ -243,24 +241,18 @@ ok(!!E.consentFor(g, g.holdings[bbl], "pledge") && !E.consentFor(g, g.holdings[b
 // 7. A 60/40 BUILD
 {
   let d = structuredClone(g0);
-  d.fundSplit = 0;
   let lot = null;
   for (let m = 0; m < 24 && !lot; m++) {
     for (const L of d.listings) {
       const rec = E.resolveRec(parcels, d, L.bbl);
       if (!rec || rec.class !== "land" || L.ask > 3e6 || rec.lotArea < 4000) continue;
-      const r = E.executePurchase(d, parcels, L.bbl, L.ask, "cash", false, 1);
+      const r = E.executePurchase({ ...structuredClone(d), fundSplit: SPLIT }, parcels, L.bbl, L.ask, "cash", false, 1);
       if (!r.err && r.s.holdings[L.bbl]) { d = r.s; lot = L.bbl; break; }
     }
     if (!lot) { pin(d); d = E.advanceMonth(d, parcels, bbls, adjacency); }
   }
-  ok(!!lot, `bought a lot on the sponsor's own account (${lot})`);
+  ok(!!lot && d.holdings[lot].fundShare === SPLIT, `bought a lot 60/40 (${lot})`);
   if (lot) {
-    const q = E.siteShareQuote(d, parcels, lot, SPLIT);
-    const t = E.fundTakesSiteShare(d, parcels, lot, SPLIT);
-    ok(!t.err && t.s.holdings[lot].fundShare === SPLIT && Math.abs((d.fund.cash + d.fund.uncalled) - (t.s.fund.cash + t.s.fund.uncalled) - q.price) <= 1,
-      `the fund bought 60% of the site at the mark: ${K(q.price)} of ${K(q.equity)} equity (${t.err ?? "co-owned"})`);
-    d = t.s;
     let best = null;
     for (const u of ["multifamily", "office", "retail"]) for (const fl of [3, 5, 8, 12]) {
       const p = E.planDevelopment(d, parcels, lot, u, fl, 0.6, "gmp");
@@ -269,7 +261,7 @@ ok(!!E.consentFor(g, g.holdings[bbl], "pledge") && !E.consentFor(g, g.holdings[b
     ok(!!best, `a job plans on the lot (${best ? `${best.u} ${best.fl} fl, equity ${K(best.p.equity)}` : "none"})`);
     if (best) {
       const pre = d;
-      const r = E.startDevelopment(d, parcels, lot, best.u, best.fl, 0.6, "gmp");
+      const r = E.startApproved(d, parcels, lot, best.u, best.fl, 0.6, "gmp");
       ok(!r.err, `ground broken on the co-owned lot (${r.err ?? "ok"})`);
       if (!r.err) {
         d = r.s;

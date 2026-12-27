@@ -270,6 +270,8 @@ export type AttentionItem = {
      * read like a broker's call.
      */
     critical?: boolean;
+    /** What it costs, $, for a list that adds several up (parts past due). */
+    cost?: number;
 };
 export declare function attentionItems(s: GameState, parcels?: ParcelTable | null): AttentionItem[];
 /**
@@ -379,8 +381,16 @@ export declare function portfolioPropertyMonthlyCF(s: GameState, parcels: Parcel
  * one number `advanceMonth` charges as G&A and the top bar subtracts — see the
  * long note where the tick charges it.
  */
+/** What a building bought at this price adds to the firm's own G&A, a year. */
+export declare function gaAddedYr(price: number): number;
+/** What starting one more construction job adds to your staff cost a year. */
+export declare function jobStaffYr(s: GameState): number;
+/** What a building takes off your G&A a year by standing in a district where you run others: one you have, or would buy. */
+export declare function gaSavedYr(s: GameState, parcels: ParcelTable, bbl: string): number;
 export declare function firmOverheadMonthly(s: GameState, parcels: ParcelTable): number;
 export declare function portfolioMonthlyCF(s: GameState, parcels: ParcelTable): number;
+/** The free rent in this month's cash flow, your share: `mo` what the month is short by, `left` the rent still to be let off, `until` the month it all ends. */
+export declare function portfolioFreeRent(s: GameState, parcels: ParcelTable): { mo: number; left: number; until: number };
 /** @deprecated Name lied — returns a monthly figure. Prefer `portfolioMonthlyCF`. */
 export declare const portfolioQuarterlyCF: typeof portfolioMonthlyCF;
 /** @deprecated Name lied — the tick is monthly. Prefer `advanceMonth`. */

@@ -1,6 +1,7 @@
 // The top of Capital, Lenders: how tight lending is and which way it is going, the best loan on your building against
 // a year ago with what changed it, and your loans coming due. Every number is the engine's own answer
 // (engine-rs/src/actions/creditreads.rs); the page only prints them. The lenders' table and files follow in BankProfile.
+import { costPaid } from "@/shared/value";
 import { useState } from "react";
 import { useStore } from "@/state/store";
 import { useNativeReads } from "@/state/nativeReads";
@@ -20,6 +21,8 @@ const signed = (x: number, say: (v: number) => string) => `${x < 0 ? "−" : "+"
 /** Red on the Debt page from here too: a loan due within two years. */
 const DUE_M = 24;
 
+/** How long what moved the standards is still worth a line: a 2005 reason stood over a 2025 chart. */
+const WHY_M = 24;
 /** Lending standards as a line, and in words against a year ago. */
 function Standards() {
   const game = useStore((s) => s.game)!;
@@ -35,7 +38,7 @@ function Standards() {
     <>
       <div className="page-section">Lending standards</div>
       <div className={"cap-note" + (st <= -0.15 ? " neg" : "")}><b>{word.charAt(0).toUpperCase() + word.slice(1)}</b>{than ? `, ${than}` : ""}</div>
-      {log?.why && <div className="cap-note">{monthLabel(log.bandM)}: {log.why}</div>}
+      {log?.why && game.month - log.bandM <= WHY_M && <div className="cap-note">{monthLabel(log.bandM)}: {log.why}</div>}
       {line.length > 2 ? (
         <LineChart height={200} bandsLeft
           series={[{ label: "Lending standards", color: "#3d6f9e", pts: line }]}
@@ -60,7 +63,7 @@ function BestLoan() {
   // the buildings that can carry a mortgage, the most valuable first
   const mine = Object.values(game.holdings).map((h) => ({ h, rec: resolveRec(parcels, game, h.bbl) }))
     .filter((x) => x.rec && x.rec.class !== "land" && x.rec.bldgArea > 0)
-    .sort((a, b) => (b.h.yrApprV ?? b.h.costBasis) - (a.h.yrApprV ?? a.h.costBasis));
+    .sort((a, b) => (b.h.yrApprV ?? costPaid(b.h)) - (a.h.yrApprV ?? costPaid(a.h)));
   const bbl = mine.some((x) => x.h.bbl === pick) ? pick : mine[0]?.h.bbl ?? "";
   const c = bestLoanCompare(game, parcels, bbl);
   if (!c) return null;
@@ -132,7 +135,7 @@ function LoansDue() {
       {due.length ? (
         <div className="tb-scroll">
         <table className="tb">
-          <thead><tr><th>Loan</th><th>Lender</th><th>Matures</th><th className="n">Balance</th><th className="n">Rate</th><th>Renewal today</th><th></th></tr></thead>
+          <thead><tr><th>Loan</th><th>Lender</th><th>Matures</th><th className="n">Balance</th><th className="n">Rate</th><th>Automatic renewal, today</th><th></th></tr></thead>
           <tbody>
             {due.map((d) => {
               const left = d.dueM - game.month;
@@ -160,12 +163,14 @@ function Renewal({ d }: { d: LoanDue }) {
   const r = d.renew;
   if (d.workout) return <span className="neg">In default. Settle first.</span>;
   if (d.mezzPaid !== undefined) return d.mezzPaid ? <>Mezzanine is not renewed. You can repay it.</> : <span className="neg">Mezzanine is not renewed. You cannot repay it.</span>;
-  if (!r) return <span className="neg">No lender would renew</span>;
+  const over = d.overWorth && <div className="neg">{usd(d.overWorth.owed)} owed on a building worth {usd(d.overWorth.worth)}. Not paid automatically.</div>;
+  if (!r) return <><span className="neg">No lender would renew</span>{over}</>;
   const newRate = `${rate(r.ratePct)} ${r.floating ? "floating" : "fixed"}, ${termWord(r.termM)}`;
   if (!r.covers) return (
     <>
       <span className={r.feePaid ? "" : "neg"}>{usd(r.short)} {r.feePaid ? "due from cash and line" : "short"}</span>
       <div className="debt-sub"><BankLink name={r.lender} />, {usd(r.most)} at {newRate}</div>
+      {over}
     </>
   );
   const up = r.ratePct - d.ratePct;
@@ -173,7 +178,7 @@ function Renewal({ d }: { d: LoanDue }) {
     <>
       {newRate}{/* a floating rate and a fixed one are not the same price */ r.floating !== d.floating ? `, was ${d.floating ? "floating" : "fixed"}` : Math.abs(up) < 0.005 ? "" : <span className={up > 0 ? "neg" : "pos"}>, {signedBps(up)}</span>}
       {d.overLimit && <div className="neg">Over your {signedBps(d.overLimit.limitBp / 100)} limit. Will not renew automatically.</div>}
-      <div className="debt-sub"><BankLink name={r.lender} />, fees {usd(r.fee)}{r.feePaid ? "" : <span className="neg">, more than you have</span>}</div>
+      <div className="debt-sub"><BankLink name={r.lender} />, {r.cashOut ? `${usd(d.balance + r.cashOut)}, the least it lends, ` : ""}fees {usd(r.fee)}{r.feePaid ? "" : <span className="neg">, more than you have</span>}</div>
     </>
   );
 }

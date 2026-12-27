@@ -45,7 +45,7 @@ export declare function buyQuote(s: GameState, parcels: ParcelTable, bbl: string
     deposits: number;
     capPremium: number;
     pointsFee: number;
-    bind: "income" | "condition" | "closed" | "minloan";
+    bind: "income" | "condition" | "closed" | "minloan" | "classes" | "capital" | "borrower" | "guarantor";
     ltvCap: number;
     uwDscr: number;
     appraised: number;
@@ -55,6 +55,9 @@ export declare function buyQuote(s: GameState, parcels: ParcelTable, bbl: string
     sheetWhy: string | undefined;
     advanceWhy: string | undefined;
     guarantorWhy: string | undefined;
+    /** The share of its loan the lender keeps lending on the leases in place (1: no cut), as the refinance desk cuts it, and why. */
+    haircut: number;
+    leasesWhy?: string;
 } | {
     uwNoi: number;
     modelBound: boolean;
@@ -79,6 +82,9 @@ export declare function buyQuote(s: GameState, parcels: ParcelTable, bbl: string
     sheetWhy?: undefined;
     advanceWhy?: undefined;
     guarantorWhy?: undefined;
+    /** The share of its loan the lender keeps lending on the leases in place (1: no cut), as the refinance desk cuts it, and why. */
+    haircut: number;
+    leasesWhy?: string;
 } | {
     principal: number;
     ratePct: number;
@@ -96,6 +102,9 @@ export declare function buyQuote(s: GameState, parcels: ParcelTable, bbl: string
     /** What the money costs a year, all in — see allInCostPct. */
     allInPct: number;
     guarantorWhy: string | undefined;
+    /** The share of its loan the lender keeps lending on the leases in place (1: no cut), as the refinance desk cuts it, and why. */
+    haircut: number;
+    leasesWhy?: string;
     /** What the lender underwrote, and how far over it you are going. */
     appraised: number;
     uwBasis: number;
@@ -980,3 +989,15 @@ export declare function repriceListing(s: GameState, parcels: ParcelTable, bbl: 
     err?: string;
     msg?: string;
 };
+/**
+ * What pressing a closing's button would do, run on a copy: why it would be refused, or the loan it signs. `args` is the
+ * action's own arguments after (game, parcels), as JSON text, which keeps an object's keys in the order they were written.
+ */
+export declare function closingCheck(s: GameState, parcels: ParcelTable, action: "closeDeal" | "buyOffMarket" | "refinance" | "placeMezz" | "startDevelopment" | "startAdaptiveReuse" | "openFacility" | "acceptPrivateBorrowQuote", args: string): {
+    err: string | null;
+    principal?: number;
+    ratePct?: number;
+    allInPct?: number;
+};
+/** What has moved this lender's loan on a building under contract since the price was agreed, with the figures; null when nothing has. */
+export declare function loanSinceAgreed(s: GameState, parcels: ParcelTable, bbl: string, product: string): string | null;

@@ -21,14 +21,50 @@ pub fn portfolio_property_monthly_cf(s: &GameState, p: &JsMap<ParcelRecord>, sna
         let loan = h.loan.val().map_or(0.0, |l| l.monthlyPmt.0);
         let mezz = h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.monthlyPmt.0);
         // `cf += a - b - c` is cf + ((a - b) - c)
-        cf += noi - loan - mezz;
+        let all = noi - loan - mezz;
+        let share = your_share(s, h);
+        cf += if share == 1.0 { all } else { all * share };
     }
     cf
 }
-/// sim.ts portfolioMonthlyCF: the deeds' cash flow less construction interest, the facility and the line's interest.
+/// THE FREE RENT IN THIS MONTH'S CASH FLOW, your share of it (first time player 10: the best lease of a game read as a
+/// loss of $116K a year, its three free months times twelve). `mo` is what the month's figure is short by while the
+/// leases' free months run, on the statement's own sums; `left` the rent still to be let off, and `until` the last such month's end.
+pub fn portfolio_free_rent(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> (f64, f64, f64) {
+    use super::holding::{operating_statement, remaining_abatement, HoldView};
+    let m = s.month.0;
+    let (mut mo, mut left, mut until) = (0.0, 0.0, m);
+    for h in s.holdings.0.iter().map(|(_, h)| h) {
+        let last = h.tenants.iter().filter_map(|t| t.freeUntilM).fold(m, |a, f| max(a, f.0));
+        if last <= m || h.groundLeased == Some(true) || h.renovatingUntilM.is_some_and(|r| m < r.0) { continue; }
+        let share = your_share(s, h);
+        if !(share > 0.0) { continue; }
+        let Some(rec) = lots::resolve_rec(p, s, snap, &h.bbl) else { continue };
+        // the apartments' free weeks are part of every month's rent, not a lease's opening months
+        let mut v = HoldView::of(h);
+        v.res_free = None;
+        mo += share * (operating_statement(&rec, &s.econ, &v, f64::INFINITY).noi - operating_statement(&rec, &s.econ, &v, m).noi) / 12.0;
+        left += share * remaining_abatement(&v, m);
+        until = max(until, last);
+    }
+    (mo, left, until)
+}
+/// Your share of a deed's cash flow: none of the fund's (it reaches you as the fee and in the fund's payouts), your part
+/// of a building the fund or a partner owns with you.
+fn your_share(s: &GameState, h: &Holding) -> f64 {
+    if super::credit::fund_purse(s, Some(h)) { return 0.0; }
+    let co = super::fund::co_share_on(s, h);
+    if co > 0.0 { 1.0 - co } else { 1.0 - super::sale::partner_share(s, h) }
+}
+/// sim.ts portfolioMonthlyCF: your share of the deeds' cash flow and the fee your fund pays you, less construction
+/// interest, the facility and the line's interest.
 pub fn portfolio_monthly_cf(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> f64 {
     let mut cf = portfolio_property_monthly_cf(s, p, snap);
-    for d in s.developments.0.iter().map(|(_, d)| d) { cf -= (d.loanBalance.0 * d.ratePct.0) / 100.0 / 12.0; }
+    for d in s.developments.0.iter().map(|(_, d)| d) {
+        let share = s.holdings.get(&d.bbl).map_or(1.0, |h| your_share(s, h));
+        if share > 0.0 { cf -= share * (d.loanBalance.0 * d.ratePct.0) / 100.0 / 12.0; }
+    }
+    cf += super::fund::fee_monthly(s);
     if let Some(f) = &s.facility { cf -= f.monthlyPmt.0; }
     if s.loc.balance.0 > 0.0 { cf -= (s.loc.balance.0 * super::pricing::loc_rate(s)) / 100.0 / 12.0; }
     cf

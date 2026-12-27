@@ -14,10 +14,9 @@
  * structured copy is dealing the same market. See state/townClient.ts.
  */
 import { makeCity, setManhattanPlat, type GeneratedCity } from "@/citygen/index.mjs";
-import { normalizeParcels } from "@/shared/parcels";
 import type { GameState } from "@/shared/engineTypes";
 import type { GameSetup } from "@/shared/engineTypes";
-import type { ParcelTable } from "@/data/types";
+import { finishTown } from "@/state/townKeep";
 
 export type TownRequest = {
   island: string; seed: number; size: string; dev: string; plan?: number;
@@ -25,6 +24,8 @@ export type TownRequest = {
   parks?: string;
   /** Which street generator (citygen STREET_PLANS); absent = classic. */
   streets?: string;
+  /** An old town's own maths, from its save (state/townKeep.ts); absent = the plan's way. */
+  maths?: Uint8Array;
   /** Manhattan's plat, when the island needs it: the worker cannot fetch it from the single-file build. */
   plat?: unknown;
   /** A new campaign's terms (Break ground): dealt by the native engine (state/nativeNewGame.ts), not here. */
@@ -34,11 +35,9 @@ export type TownReply = { built?: GeneratedCity; game?: GameState; err?: string 
 
 /** The town (the opening market is the native engine's: state/nativeNewGame.ts). Shared by the worker and the page's fallback. */
 export function cutTown(r: TownRequest): { built: GeneratedCity; game?: GameState } {
-  const built = makeCity(r.island, r.seed, { size: r.size, density: r.dev, planV: r.plan, parks: r.parks, streets: r.streets });
-  // Any record the pipeline still files as "mixed" becomes its dominant use
-  // plus an explicit mix, once, at the door. In place: built.parcels is the table.
-  normalizeParcels(built.parcels as ParcelTable);
-  return { built };
+  const built = makeCity(r.island, r.seed, { size: r.size, density: r.dev, planV: r.plan, parks: r.parks, streets: r.streets, maths: r.maths });
+  if (r.maths) built.mathsDiffs = r.maths;
+  return { built: finishTown(built) };
 }
 
 // only when loaded as a worker: the page imports cutTown from here too

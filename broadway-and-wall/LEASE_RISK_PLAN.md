@@ -141,7 +141,9 @@ Read back against everything the owner asked, PRs 1-3 leave these open:
   (source: https://user.ncreif.org/data-products/funds/). A core fund in
   life can hold some lease-up inside its 25% allowance; the gate could read
   the firm's own book share instead of refusing every deal. Revisit if core
-  money looks too absent from value-add trades.
+  money looks too absent from value-add trades. (2026-12-27: it is what makes
+  prices step down at 75% let. The second best bid falls 9 to 12 points there,
+  and none of it is there among the firms that are not core funds.)
 - **Different buyers, different views (kept, to be shown):** after the
   fixes, re-run empty-flip at year 20 and list who bought: the empty
   buildings should go to value-add/opportunity money, occupiers and firms
@@ -169,3 +171,15 @@ told which files before the work started.
 - `tools/exploit-bots.mjs` and `tools/buyer-variety.mjs`: the spread of
   bids on empty buildings should stay wide (different money, records, views).
 - `pnpm conserve`, `pnpm mechanism`, and the Rust replays.
+
+## Follow-up (2026-12-24): the appraiser prices it as its buyers do
+
+The buyers were fixed above; the appraiser was not. It took the rent and commission to fill an empty building off its let
+value at the let building's cap, so an unlet shop stayed booked, lent on and counted in the credit line at more than any
+firm would bid. Two parts, both off things the game already has:
+
+- **What unlet buyers take off** (`value::unlet_cut`): the quarterly brokers' survey asks the same firms for the same
+  buildings let and empty (`surveys.rs`). A building part empty gives up that share of it, by the rent lost and the
+  commission left to pay. (The whole of it came off anything under 75% let until 2026-12-27: LAND_VALUE_FINDINGS.md.)
+- **One wait** (`value::own_wait`): the months space has stood empty count in the wait the appraiser, the bidders and the
+  leasing desk expect. Test: `test/unlet-value.mjs`.

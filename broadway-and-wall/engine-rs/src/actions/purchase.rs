@@ -29,7 +29,10 @@ pub(super) fn fundable(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
 
 /// executePurchase's entity-deal terms (takeprivate.ts, portfoliosale.ts).
 #[derive(Clone, Debug, Default)]
-pub struct Opts { pub entity: bool, pub no_exchange: bool, pub receiver_for: Option<String> }
+pub struct Opts { pub entity: bool, pub no_exchange: bool, pub receiver_for: Option<String>,
+    /// Priced, not paid: what the owner lacks is left as cash below zero, on a copy that is thrown away (takeprivate.rs
+    /// counts what a closing takes this way). Its lenders read a net worth that is no richer for it.
+    pub unfunded: bool }
 
 /// actions.ts executePurchase: refused, the state is as it was handed (with what reading it wrote, as TS's).
 #[allow(clippy::too_many_arguments)]
@@ -62,7 +65,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         if let Some(pl) = crate::month::firmreview::under_contract(s, bbl) { return Err(crate::month::firmreview::contract_answer(s, pl)); }
     }
     let bq = buy::buy_quote(s, p, bbl, price, product, lev);
-    let split = if entity { 0.0 } else { buy::fund_split_of(s) };
+    let split = if entity { 0.0 } else { buy::fund_split_of(s, p, bbl, price) };
     let from_fund = split >= 1.0;
     let co_share = if split > 0.0 && split < 1.0 { split } else { 0.0 };
     if let Some(prod) = financing.filter(|_| !(bq.principal > 0.0)) {
@@ -70,15 +73,21 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         let why = if mn > 0.0 && price * pq::stated_ltv(s, &prod, None, None, qt::LossAt::default(), 1.0) < mn {
             format!("Their minimum loan is {}; this building is too small. ", money(mn))
         } else if !qt::window_open(s, &prod) { "They are not lending this month. ".to_string() } else { "The building does not meet their lending terms. ".to_string() };
+        // (some months a bank has nothing left to lend on any building: blamed on the building, it sent the player to look for another)
+        let short = Some(bq.bind).filter(|b| matches!(*b, "capital" | "borrower")).and_then(|_| pq::concentration_room_why(s, &prod, Some(rec.class.as_str()), None).3);
+        let why = short.map_or(why, |(_, w)| format!("{w}. "));
         return Err(format!("{} will not lend on this deal. {why}Pay all cash or try another lender.", prod.lender));
     }
     let raise = if from_fund { 0.0 } else { fundable(s, p) };
-    let sq = buy::split_cheques(s, bq.equity, split, raise);
+    let mut sq = buy::split_cheques(s, bq.equity, split, raise);
+    if let Some(why) = crate::month::fundlimits::buy_refusal(s, p, &rec, sq.fund_part) { return Err(why); }
+    // (a deal its limits keep the fund out of is no conflict)
+    if crate::month::fundlimits::buy_refusal(s, p, &rec, bq.equity).is_some() { sq.entitled = 0.0; }
     if sq.fund_short {
         return Err(if co_share != 0.0 { format!("The fund's {}% of this deal is {}, more than its cash and uncalled commitments.", pct(co_share), money(sq.fund_part)) }
             else { format!("This deal needs {} from the fund, more than its cash and uncalled commitments.", money(bq.equity)) });
     }
-    if sq.sponsor_short {
+    if sq.sponsor_short && !o.unfunded {
         let purse = fundable(s, p);
         return Err(if co_share != 0.0 { format!("Your {}% of this deal is {} and you can raise {} from cash and your line of credit.", pct(1.0 - co_share), money(sq.sponsor_part), money(purse)) }
             else { format!("This deal needs {} {} and you can raise {} from cash and your line of credit.", money(bq.equity), if product == "cash" { "in cash" } else { "of equity" }, money(purse)) });
@@ -88,15 +97,17 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     next.monthReserve = None;
     let n = &mut next;
     if sq.fund_part > 0.0 && n.fund.as_ref().and_then(|f| f.val()).is_some() {
+        let m = n.month;
         let f = n.fund.as_mut().unwrap().val_mut().unwrap();
         let call = max(0.0, min(f.uncalled.0, sq.fund_part - f.cash.0));
         if call > 0.0 {
-            fund::call_lp(f, call);
+            fund::call_lp(f, call, m, Some(bbl));
             fund::log_books(n, "lpCalled", call);
         }
         fund::move_fund_cash(n.fund.as_mut().unwrap().val_mut().unwrap(), -sq.fund_part, "purchase");
     }
-    if !from_fund { let mut dv = DeskViews::new(p); let mut snap = TownSnap::new(n, p); credit::fund_cash_need(n, &mut dv, p, &mut snap, sq.sponsor_part, true); }
+    if o.unfunded { n.cash.0 -= sq.sponsor_part.ceil(); }
+    else if !from_fund { let mut dv = DeskViews::new(p); let mut snap = TownSnap::new(n, p); credit::fund_cash_need(n, &mut dv, p, &mut snap, sq.sponsor_part, true); }
     let points_fee = bq.points_fee;
     if co_share != 0.0 {
         let fund_pts = round(points_fee * co_share);
@@ -138,7 +149,7 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     if let Some(d) = n.deedCond.as_mut() { d.remove(bbl); }
     if let Some(d) = n.deedWorks.as_mut() { d.remove(bbl); }
     let grade0 = crate::month::flats::grade_of(s, &rec);
-    let cond_idx0 = if owner_of(s, bbl).is_some() { crate::month::rent::initial_cond_idx(&rec, n.month.0, Some(grade0)) } else { crate::month::stamps::street_cond_idx_at(s, &rec) };
+    let cond_idx0 = crate::month::holding::deed_idx(s, &rec);
     let ops = s.opsPolicy.as_ref();
     let mut hj = serde_json::json!({
         "bbl": bbl, "boughtM": n.month.0, "costBasis": price + round(price * T::BUY_CLOSING), "assessed": price, "loan": null,
@@ -155,23 +166,13 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     // the numbers on the struct, not through JSON (a NaN stays a number, as TypeScript keeps it)
     holding.condIdx = Some(JsNum(cond_idx0));
     holding.costBasis = JsNum(price + round(price * T::BUY_CLOSING));
-    holding.assessed = Some(JsNum(price));
+    holding.assessed = Some(JsNum(price + crate::month::appraise::ground_on(n, &rec).pv));
     if let Some(prod) = financing {
-        let uw_basis = bq.uw_basis;
+        // THE LOAN QUOTED IS THE LOAN SIGNED. It was sized again here, after the sale had moved the seller's books, its
+        // lenders' and yours: a seller's bank that took a loss at this very table then refused you the loan it had quoted,
+        // and a rate could move by a few hundredths.
         let grade = buy::conveyed_grade(s, &rec, bbl);
-        let stab = crate::month::balloon::stab_view_for(&rec, &n.econ, grade, uw_basis, None);
-        let noi = crate::month::room::in_place_noi(n, &rec, bbl, uw_basis);
-        let nw = { let mut s2 = s.clone(); let mut dv = DeskViews::new(p); let mut snap = TownSnap::new(&s2, p); crate::month::networth::net_worth(&mut s2, &mut dv, p, &mut snap) };
-        let appr = crate::month::planning::market_appraisal(n, p, &rec, bbl, Some(grade));
-        let loan = crate::month::balloon::originate(n, &prod, uw_basis, noi, lev, Some(grade), Some(rec.class.as_str()), stab, Some(nw), rec.buildSpec.map(|v| v.0), Some(appr), None);
-        let Some(mut loan) = loan else {
-            return Err(format!("{} will not lend the {} it quoted. Use another lender or pay all cash.", prod.lender, money(bq.principal)));
-        };
-        if bq.principal > 0.0 && loan.balance.0 != bq.principal {
-            loan.balance = JsNum(bq.principal);
-            loan.principal = JsNum(bq.principal);
-            crate::month::signing::recast_payment(&mut loan, n.month.0);
-        }
+        let loan = crate::month::balloon::write_note(n, &prod, bq.uw_basis, bq.uw_noi, Some(grade), Some(rec.class.as_str()), bq.principal, bq.rate_pct, &bq.offers);
         holding.loan = crate::state::Nullable::Val(loan);
     }
     if !entity && !from_fund && !o.no_exchange {
@@ -218,6 +219,9 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     } else {
         crate::month::playernotes::settled_roll(n, &rec, &mut holding, was_distress);
     }
+    // (space the last owner could not let has been empty since it went empty, whoever holds the deed)
+    if holding.askVac.is_none() { holding.askVac = crate::month::holding::street_vac(&n.econ, bbl).cloned(); }
+    holding.groundRentOut = crate::month::deedexit::take_land_lease(n, bbl);
     n.holdings.set(bbl, holding.clone());
     let sold_li = n.listings.iter().find(|l| l.bbl == bbl).cloned();
     let half_built = sold_li.as_ref().and_then(|l| l.halfBuilt.clone());
@@ -250,6 +254,8 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
         }
         takeover::takeover_development(n, p, bbl, &half);
     }
+    if !entity { n.fundSplit = None; n.fundPay = None; }
+    buy::drop_pick(n, bbl);
     if !entity { buy::record_allocation(n, bbl, &rec.address, bq.equity, split, sq.entitled); }
     if !entity {
         let seller = owner_of(s, bbl).map(|i| s.rivals[i].name.clone()).unwrap_or_else(|| (if off_market { "a private owner" } else { "a listed seller" }).to_string());
@@ -283,6 +289,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         entity: o.get("entity").and_then(Value::as_bool).unwrap_or(false),
         no_exchange: o.get("noExchange").and_then(Value::as_bool).unwrap_or(false),
         receiver_for: o.get("receiverFor").and_then(Value::as_str).map(String::from),
+        unfunded: false,
     };
     let (bbl, price, product, off) = (arg_str(a, 0).to_string(), arg_num(a, 1).unwrap_or(f64::NAN), arg_str(a, 2).to_string(), arg_bool(a, 3));
     let lev = arg_num(a, 4).unwrap_or(1.0);

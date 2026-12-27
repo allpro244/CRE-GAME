@@ -23,6 +23,7 @@
 // residual reads too). See onFootprint for the two families that broke it.
 import { massingStack, tierStands } from "./massing.mjs";
 import { polygonArea, centroid, insetConvex, insetRingPerp, isConvex, longestEdgeAngle, extentAlong } from "./geom.mjs";
+import * as TM from "./maths.mjs";
 
 export const PLAYER_FORMS = [
   { key: "twinbays", family: "twinbays", name: "Twin projecting bays", blurb: "Two faceted bays frame a recessed center from the ground to the roof", minFloors: 1 },
@@ -60,7 +61,7 @@ const allForms = [...PLAYER_FORMS, ...legacyForms];
 function twinBays(fp) {
   if (!isConvex(fp)) return null;
   const n = fp.length;
-  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const dist = (a, b) => TM.hypot(a[0] - b[0], a[1] - b[1]);
   const lengths = fp.map((p, i) => dist(p, fp[(i + 1) % n]));
   const width = Math.max(...lengths);
   const i = lengths.findIndex(w => w >= width - 1e-6);
@@ -139,7 +140,7 @@ function nearestOn(ring, p) {
     const a = ring[i], b = ring[(i + 1) % ring.length];
     const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
     const t = L2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)) : 0;
-    const q = [a[0] + t * dx, a[1] + t * dy], d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+    const q = [a[0] + t * dx, a[1] + t * dy], d = TM.hypot(p[0] - q[0], p[1] - q[1]);
     if (d < bd) { bd = d; best = q; }
   }
   return best;
@@ -151,7 +152,7 @@ function slidOn(footprint, ring) {
     let worst = null, wd = ON_M * 0.5;
     for (const p of r) {
       if (inside(footprint, p)) continue;
-      const q = nearestOn(footprint, p), d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+      const q = nearestOn(footprint, p), d = TM.hypot(p[0] - q[0], p[1] - q[1]);
       if (d > wd) { wd = d; worst = [q[0] - p[0], q[1] - p[1]]; }
     }
     if (!worst) return r;
@@ -206,7 +207,7 @@ export function formTiers({ bbl, footprint, lotRing, hM, year, klass, form, stac
   return stack && stack.length > 1 ? applyStack(tiers, hM, stack)?.tiers ?? null : tiers;
 }
 
-const perimeter = (ring) => ring.reduce((s, p, i) => s + Math.hypot(ring[(i + 1) % ring.length][0] - p[0], ring[(i + 1) % ring.length][1] - p[1]), 0);
+const perimeter = (ring) => ring.reduce((s, p, i) => s + TM.hypot(ring[(i + 1) % ring.length][0] - p[0], ring[(i + 1) % ring.length][1] - p[1]), 0);
 
 /** Floor area kept and facade per floor area, each against the plain extrusion of `footprint` to `hM`. */
 export function formMetrics(footprint, tiers, hM) {
@@ -268,7 +269,7 @@ function edgeDist(ring, p) {
     const a = ring[i], b = ring[(i + 1) % ring.length];
     const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
     const t = L2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)) : 0;
-    best = Math.min(best, Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy)));
+    best = Math.min(best, TM.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy)));
   }
   return best;
 }
@@ -309,12 +310,12 @@ export function miterIn(ring, m) {
   for (let i = 0; i < n; i++) {
     const p0 = ring[(i - 1 + n) % n], p1 = ring[i], p2 = ring[(i + 1) % n];
     const e1 = [p1[0] - p0[0], p1[1] - p0[1]], e2 = [p2[0] - p1[0], p2[1] - p1[1]];
-    const l1 = Math.hypot(...e1) || 1, l2 = Math.hypot(...e2) || 1;
+    const l1 = TM.hypot(...e1) || 1, l2 = TM.hypot(...e2) || 1;
     // inward normals of the two edges
     const n1 = ccw ? [-e1[1] / l1, e1[0] / l1] : [e1[1] / l1, -e1[0] / l1];
     const n2 = ccw ? [-e2[1] / l2, e2[0] / l2] : [e2[1] / l2, -e2[0] / l2];
     let bx = n1[0] + n2[0], by = n1[1] + n2[1];
-    const bl = Math.hypot(bx, by);
+    const bl = TM.hypot(bx, by);
     if (bl < 1e-6) { out.push([p1[0] + n1[0] * m, p1[1] + n1[1] * m]); continue; }
     bx /= bl; by /= bl;
     const cos = bx * n1[0] + by * n1[1];

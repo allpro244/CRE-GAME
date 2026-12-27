@@ -26,23 +26,28 @@ export function leaseRentVsMarket(econ: Econ, rec: ParcelRecord, roll: Holding):
   return paid > 0 && market > 0 ? paid / market - 1 : null;
 }
 
-/** `rentVs` is leaseRentVsMarket for the same roll: with it, the lease step can say whether rent or occupancy is behind it. */
-export function bridgeLine(key: BridgeKey, br: Bridge, rentVs?: number | null): string {
+/** `mixed`: the cap is a blend over its uses, not the market's for one (Markets prints that). `rentVs` is leaseRentVsMarket for the same roll: with it, the lease step can say whether rent or occupancy is behind it. */
+export function bridgeLine(key: BridgeKey, br: Bridge, rentVs?: number | null, mixed = false): string {
   const p = br.parts, i = br.info;
   switch (key) {
-    case "anchor": return `NOI ${usd(p.noi)} at ${pct(p.capIdx)} ${CLASS_WORD[i.cls] ?? i.cls} cap`;
+    case "anchor": return `NOI ${usd(p.noi)} at ${pct(p.capIdx)} ${mixed ? "blended" : CLASS_WORD[i.cls] ?? i.cls} cap`;
     case "stabilised": return "Stabilized value, no income today";
     case "buildingCap": return `Property cap rate ${pct(p.cap)}`
       + (Math.abs(p.locPrem ?? 0) >= 0.0005 ? `, location ${p.locPrem > 0 ? "+" : "−"}${Math.round(Math.abs(p.locPrem) * 10000)} bps` : "");
     case "flatsRoll": {
       const f = i.flatsVsMkt ?? 0;
+      // the appraiser prices the repairs and the rent they bring together: the gap is then to a building already repaired
+      if ((p.works ?? 0) > 0) return `Apartment rents after the replacements, ${Math.round(i.flatsMonths ?? 12)} mo`;
       return `Apartment rents ${Math.abs(100 * f).toFixed(1)}% ${f >= 0 ? "above" : "below"} market, ${Math.round(i.flatsMonths ?? 12)} mo`;
     }
     case "leaseRoll": {
-      const up = p.gapC >= 0, walt = i.leases > 0 ? `, ${i.walt.toFixed(1)} yr WALT` : "";
-      // the rent is the cause when it is clearly off market in the step's own direction
+      // `up`: the leases earn more than a stabilized roll. The NOI line already counts that income for good, so the step then
+      // takes off what ends with the leases; with no NOI line the step is the gap itself.
+      const step = br.steps.find((s) => s.key === "leaseRoll")?.v ?? p.gapC, noNoi = br.steps[0]?.key === "stabilised";
+      const up = noNoi ? step >= 0 : step < 0, walt = i.leases > 0 ? `, ${i.walt.toFixed(1)} yr WALT` : "";
+      // the rent is the cause when it is clearly off market in that direction
       if (i.leases > 0 && rentVs != null && Math.abs(rentVs) > 0.03 && rentVs > 0 === up) {
-        return `Leases ${Math.round(100 * Math.abs(rentVs))}% ${up ? "above" : "below"} market${walt}`;
+        return `Rents ${Math.round(100 * Math.abs(rentVs))}% ${up ? "above" : "below"} market until leases end${walt}`;
       }
       const fuller = i.occ - i.stabOcc;
       if (Math.abs(fuller) > 0.005 && fuller > 0 === up && (rentVs !== undefined || i.leases === 0)) {
@@ -52,13 +57,14 @@ export function bridgeLine(key: BridgeKey, br: Bridge, rentVs?: number | null): 
     }
     case "vacancy": return "Lease-up of vacant space";
     case "firstLeaseUp": return "Initial lease-up";
-    case "vacancyFloor": return "Lease-up value";
+    case "unlet": return "Lease-up profit";
     case "freeRent": return "Free rent outstanding";
-    case "landFloor": return "Land value less demolition";
+    case "landFloor": return "Site premium";
     case "taxAbatement": return "Tax abatement remaining";
     case "noResidual": return "Floor at zero";
     case "runOff": return "In-place cash flow only, no capex";
     case "catchUp": return "Deferred maintenance";
+    case "works": return "Replacements that pay for themselves";
     case "groundRent": return "Ground rent";
     case "leaving": return "Known move-outs";
     case "rollover": return "Re-leasing costs, next 12 mo";
@@ -69,13 +75,13 @@ export function bridgeLine(key: BridgeKey, br: Bridge, rentVs?: number | null): 
 }
 
 /** The bridge as a fold: the summary is whatever the caller already showed (the appraisal band), the lines open under it. */
-export function ValueBridgeFold({ br, summary, rentVs }: { br: Bridge | null; summary: ReactNode; rentVs?: number | null }) {
+export function ValueBridgeFold({ br, summary, rentVs, mixed }: { br: Bridge | null; summary: ReactNode; rentVs?: number | null; mixed?: boolean }) {
   if (!br) return <div className="hint">{summary}</div>;
   return (
     <details className="loi-terms-fold value-bridge">
       <summary><span className="loi-terms-label">Appraisal</span><span>{summary}</span></summary>
       <table className="tb">
-        <tbody>{br.steps.map((st, n) => <tr key={st.key}><td>{bridgeLine(st.key, br, rentVs)}</td><td className="n">{n === 0 ? usd(st.v) : usdSigned(st.v)}</td></tr>)}</tbody>
+        <tbody>{br.steps.map((st, n) => <tr key={st.key}><td>{bridgeLine(st.key, br, rentVs, mixed)}</td><td className="n">{n === 0 ? usd(st.v) : usdSigned(st.v)}</td></tr>)}</tbody>
         <tfoot><tr><td>Appraised value</td><td className="n">{usd(br.total)}</td></tr></tfoot>
       </table>
     </details>

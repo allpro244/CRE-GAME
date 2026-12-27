@@ -28,7 +28,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = process.env.STRESS_OUT ?? join(HERE, "..", "ECONOMY_STRESS.md");
 const CITY_SEED = Number(process.env.CITY_SEED ?? 20261);
 const SEEDS = Number(process.env.SEEDS ?? 6);
-const MARKET_SEEDS = [550991, 12007, 73303, 11, 22, 4242, 90210, 313, 777, 2468].slice(0, SEEDS);
+const ALL_SEEDS = [550991, 12007, 73303, 11, 22, 4242, 90210, 313, 777, 2468], MARKET_SEEDS = ALL_SEEDS.slice(0, SEEDS);
 const career = process.argv.find((a) => a.startsWith("--career="))?.slice(9).split(":");   // one play, for careers()
 const only = career ? ["career"] : (process.argv.find((a) => a.startsWith("--only=")) ?? "").slice(7).split(",").filter(Boolean);
 /**
@@ -414,7 +414,7 @@ function playStrategy(name, ms, base = city(CITY_SEED)) {
         // keep that visible instead of letting the row read as a verdict on
         // speculative development.
         const r = E.startDevelopment(g, parcels, h.bbl, b.use, b.floors, 0.6, "gmp", 0.65);
-        if (!r.err) { g = r.s; builtN++; }
+        if (!r.err) { g = r.s; if (g.developments[h.bbl]) builtN++; }
         break;
       }
     }
@@ -741,7 +741,9 @@ if (want("D")) {
       firms: (g.rivals ?? []).filter((x) => x.failedM === undefined && !x.dead).length,
     };
   };
-  for (const ms of MARKET_SEEDS.slice(0, 2)) {
+  // (every town, was two: over five nights two towns gave cranes of 1.12, 1.19, 1.06, 0.66 and 0.91, and trades of 1.32, 1.04,
+  // 1.17, 0.71 and 1.19, so the verdict went by the night)
+  for (const ms of MARKET_SEEDS) {
     rows.push({ ms, loose: arm(ms, 1.35), tight: arm(ms, 0.55) });
   }
   const r0 = (k) => med(rows.map((r) => r.loose[k])), r1 = (k) => med(rows.map((r) => r.tight[k]));
@@ -754,6 +756,7 @@ if (want("D")) {
   lines.push(``);
   lines.push(`cranes, loose / tight: ${buildGap.toFixed(2)}x   (need >= 1.15 — cheap money has to build something)`);
   lines.push(`trades, loose / tight: ${tradeGap.toFixed(2)}x   (need >= 1.10 — dear money has to stop deals)`);
+  for (const [k, label] of [["builds", "cranes"], ["trades", "trades"]]) lines.push(`   ${label} by town: ${rows.map((r) => (r.loose[k] / Math.max(1, r.tight[k])).toFixed(2)).join("  ")}`);
   const ok = [buildGap >= 1.15, tradeGap >= 1.10].filter(Boolean).length;
   report("D", "CREDIT IS A CONSTRAINT — pin the index loose, then tight",
     ok === 2 ? "WIRED" : ok === 1 ? "WEAK" : "BROKEN", lines);
@@ -927,19 +930,24 @@ if (want("G")) {
     // RECORDED rather than silently frozen: advanceQuarter returns state
     // unchanged once gameOver is set, so without this the terminal "wealth" is
     // the insolvency exit condition wearing a fifty-year label.
-    let deathM = 0;
+    let deathM = 0, bills = start;
     for (let m = 0; m < MONTHS; m++) {
+      bills *= 1 + (g.econ.nat?.policy ?? g.econ.indexRate) / 1200;
       g = E.advanceQuarter(g, parcels, base.bbls, base.adjacency);
       if (g.gameOver && !deathM) deathM = m + 1;
     }
-    const idleReal = E.netWorth(g, parcels) / Math.max(0.1, g.econ.cpi);
+    const idleNw = E.netWorth(g, parcels), idleReal = idleNw / Math.max(0.1, g.econ.cpi);
     const a = played[i];
     const activeReal = a.nw / Math.max(0.1, a.cpi);
-    rows.push({ ms, start, deathM, idleReal, activeReal,
+    rows.push({ ms, start, deathM, idleReal, activeReal, idleNw, bills,
       idleEdge: idleReal / start - 1, activeEdge: activeReal / start - 1 });
   }
 
   const died = rows.filter((r) => r.deathM > 0);
+  // IDLENESS EARNS NO MORE THAN THE BANK PAYS, LESS THE OFFICE. This asked that the idle firm go broke in every world, from
+  // when cash paid nothing. A firm that owns nothing pays about $60K a year for its office (firmbills.rs firm_overhead_annual)
+  // and $2.5M in Treasury bills pays more than that, in life as here, so none of 24 games on four nights went broke.
+  const lagged = rows.filter((r) => r.deathM > 0 || r.idleNw < r.bills);
   // THE CLAIM IS COMPARATIVE — the title says buying must BEAT sitting, so that
   // is what is counted, per seed, rather than a median of medians. Compounding
   // is printed beside it because a world where both arms lose is a different
@@ -951,7 +959,8 @@ if (want("G")) {
 
   lines.push(`the opening cheque is ${M(rows[0].start)}, read from the engine — ${n} seeds, ${MONTHS / 12} years`);
   lines.push(``);
-  lines.push(`S1  doing nothing is fatal:   insolvent in ${died.length} of ${n} runs   (need ${n} of ${n})`);
+  lines.push(`S1  doing nothing earns less than Treasury bills:  in ${lagged.length} of ${n} runs   (need ${n} of ${n})`);
+  lines.push(`      share of the bills' end value: ${rows.map((r) => `${((r.idleNw / r.bills) * 100).toFixed(0)}%`).join("  ")}`);
   lines.push(`      months to insolvency: ${rows.map((r) => (r.deathM || "—")).join("  ")}   median ${med(died.map((r) => r.deathM)).toFixed(0)}`
     + `${died.length ? ` (year ${(med(died.map((r) => r.deathM)) / 12).toFixed(1)})` : ""}`);
   lines.push(`S2  buying beats sitting:     in ${beat.length} of ${n} worlds   (need ${n} of ${n})`);
@@ -962,9 +971,9 @@ if (want("G")) {
   lines.push(`      per seed: ${rows.map((r) => `${(r.idleEdge * 100).toFixed(0)}%`).join("  ")}`);
   lines.push(``);
   lines.push(`each arm is deflated by its OWN world's price level — one of them stops at year `
-    + `${(med(died.map((r) => r.deathM)) / 12).toFixed(0)} and the other runs to ${MONTHS / 12}, `
+    + `${died.length ? (med(died.map((r) => r.deathM)) / 12).toFixed(0) : MONTHS / 12} and the other runs to ${MONTHS / 12}, `
     + `so there is no single "end of the measurement" to share`);
-  const ok = [died.length === n, beat.length === n, decayed.length === n].filter(Boolean).length;
+  const ok = [lagged.length === n, beat.length === n, decayed.length === n].filter(Boolean).length;
   report("G", "TIME COSTS SOMETHING — fifty years of doing nothing",
     ok === 3 ? "WIRED" : ok === 2 ? "WEAK" : "BROKEN", lines);
 }
@@ -1124,13 +1133,19 @@ if (want(30)) {
     let err = null, bad = 0;
     try {
       for (let m = 0; m < 60; m++) {
+        // (a player with nothing goes broke, as he should, and a lost game stops the clock: it is the town that is asked about)
+        if (g.gameOver) g.gameOver = null;
         inject(g); E.touched(g);
         const before=g.month;
         g = E.advanceQuarter(g, parcels, base.bbls, base.adjacency);
         if(g.month!==before+1) throw Error("stopped clock M"+before);
         if (m % 12 === 0) bad += scan(`bound:${label}`, g, parcels);
       }
-    } catch (e) { err = e.message; }
+    } catch (e) {
+      // (a panic stops the engine for good: said here, or the next town's loading takes the blame for it)
+      if (e instanceof WebAssembly.RuntimeError) throw Error(`the engine stopped under "${label}", month ${g.month}`, { cause: e });
+      err = e.message;
+    }
     if (err || bad) broke++;
     lines.push(`${label.padEnd(42)} ${err ? `THREW: ${err}` : bad ? `${bad} numerical problems` : `survived 5 years`}`
       + (err ? "" : ` · vac ${pct(g.econ.cityVac.office)} · rent ${g.econ.rentIdx.office.toFixed(0)} · pop ${g.econ.population}`));
@@ -1226,7 +1241,8 @@ if (want(31)) {
 // stand on.
 if (want(34)) {
   const lines = [];
-  const outs = await careers(MARKET_SEEDS.map((ms) => ["core", ms]));
+  // (ten worlds, was six: on four nights six gave 83%, 17%, 67% and 50% survivors, so the verdict went by the night)
+  const outs = await careers([...new Set([...MARKET_SEEDS, ...ALL_SEEDS])].map((ms) => ["core", ms]));
   const real = outs.map((o) => o.nw / Math.max(0.1, o.cpi)).sort((a, b) => a - b);
   const p = (x) => real[Math.min(real.length - 1, Math.floor(x * real.length))];
   lines.push(`${real.length} worlds, one core strategy, ${MONTHS / 12} years each:`);

@@ -136,7 +136,7 @@ impl PortfolioQuoteFull {
             if rec.class == AssetClass::Land || !truthy(Some(rec.bldgArea)) { return a; }
             let share = if self.sum > 0.0 { v / self.sum } else { 1.0 / n };
             let px = max(1.0, round(ask * share));
-            let d = holding::Disclosure { roll: Some(&h.tenants), occ: h.occ.map(|x| x.0), cond: Some(h.condition.as_str()), cond_idx: None, res_rent_psf: None };
+            let d = holding::Disclosure { roll: Some(&h.tenants), occ: h.occ.map(|x| x.0), cond: Some(h.condition.as_str()), cond_idx: None, res_rent_psf: h.resRentPsf.map(|v| v.0) };
             let x = holding::holding_noi_yr(rec, &s.econ, &holding::as_if_owned(s, bbl, px, &d, rec), s.month.0);
             a + max(0.0, x)
         })
@@ -158,7 +158,7 @@ pub fn portfolio_quote_full(s: &mut GameState, p: &P, bbls: &[String]) -> Portfo
     if rows.is_empty() || sum <= 0.0 { return PortfolioQuoteFull { sum: 0.0, indicative: 0.0, spread: 0.0, why, depth: 0, rows: Vec::new() }; }
     let n = rows.len() as f64;
     let scale = min(0.035, 0.006 * crate::fmath::log2(max(2.0, n)) + min(0.018, sum / 4e9));
-    if rows.len() > 1 { why.push((format!("Bulk sale of {} buildings", rows.len()), scale)); }
+    if rows.len() > 1 { why.push((format!("Bulk sale of {} properties", rows.len()), scale)); }
     let (mut by_class, mut by_dist): (Vec<(String, f64)>, Vec<(String, f64)>) = (Vec::new(), Vec::new());
     let add = |m: &mut Vec<(String, f64)>, k: &str, v: f64| match m.iter_mut().find(|(x, _)| x == k) { Some(e) => e.1 += v, None => m.push((k.to_string(), 0.0 + v)) };
     for (i, (_, _, rec)) in rows.iter().enumerate() {
@@ -249,7 +249,7 @@ pub fn package_bids(s: &GameState, p: &P, bbls: &[String], seller_id: Option<&st
     let mut out: Vec<PackageBid> = Vec::new();
     for &i in &firms {
         let r = &s.rivals[i];
-        let (mut mx, mut debt_share, mut ok) = (0.0, 0.0, true);
+        let (mut mx, mut lent_on, mut ok) = (0.0, Vec::new(), true);
         for (k, rec) in recs.iter().enumerate() {
             let v = views[k].as_ref();
             // its own plan for each deed; a lot's is landMaxPrice (none on no dirt)
@@ -262,11 +262,12 @@ pub fn package_bids(s: &GameState, p: &P, bbls: &[String], seller_id: Option<&st
             };
             if !(m > 0.0) { ok = false; break; }
             mx += m;
-            if let Some(v) = v { debt_share += min(v.debt_a, room::deal_ltv_cap(s, r)) * m; }
+            if let Some(v) = v { lent_on.push((v.debt_a, m)); }
         }
         if !ok || !(mx > 0.0) { continue; }
         let bid = round(super::bidround::shaded_bid(mx, n) / 1000.0) * 1000.0;
-        let debt = bid * (debt_share / mx);
+        let share = room::borrows(s, r).on_new(bid);
+        let debt = bid * (lent_on.iter().fold(0.0, |a, &(most, m)| a + min(most, share) * m) / mx);
         let reserve = room::reserve_of(s, &lp, &rs, r);
         let line = max(0.0, super::workout::line_room(s, r, r.aum.map_or(0.0, |v| v.0), r.markNoi.map_or(0.0, |v| v.0), r.markLand.map_or(0.0, |v| v.0)));
         if bid * (1.0 + T::BUY_CLOSING) - debt > r.cash.0 - room::contracted_equity(s, &rs, r, None) + room::deal_callable(s, r) + line - reserve { continue; }
@@ -282,11 +283,17 @@ fn bidder_limit(s: &mut GameState) -> f64 { js_num(&to_fixed(1.0 + rrange(s, 0.0
 /// vehicles.ts purseOf(...) === "fund" (portfolio.ts onFundBook).
 pub(crate) fn on_fund_book(s: &GameState, bbl: &str) -> bool { s.holdings.get(bbl).is_some_and(|h| matches!(super::sale::vehicle_of(s, h), Some(super::sale::Vehicle::Fund))) }
 
+/// The deeds a package still has to sell: yours, with no crane on them, and not since joined to another lot (the site they
+/// are part of goes whole).
+pub fn live_deeds(s: &GameState, bbls: &[String]) -> Vec<String> {
+    bbls.iter().filter(|b| s.holdings.get(b).is_some() && s.developments.get(b).is_none() && s.merged.as_ref().is_none_or(|m| m.get(b).is_none())).cloned().collect()
+}
+
 /// portfolio.ts tickPortfolio.
 pub fn tick_portfolio(s: &mut GameState, p: &P) {
-    if let Some(ps) = s.portfolioSale.as_mut() {
-        let keep: Vec<String> = ps.bbls.iter().filter(|b| s.holdings.get(b).is_some()).cloned().collect();
-        ps.bbls = keep;
+    if let Some(mut ps) = s.portfolioSale.take() {
+        ps.bbls = live_deeds(s, &ps.bbls);
+        let ps = s.portfolioSale.insert(ps);
         if ps.bbls.len() < 2 {
             s.portfolioSale = None;
             news(s, NewsItemKind::Warn, "Package sale canceled: fewer than two buildings left.".into());

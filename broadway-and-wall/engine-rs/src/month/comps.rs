@@ -60,18 +60,23 @@ pub fn record_comp_own(s: &mut GameState, rec: &ParcelRecord, price: f64, buyer:
     let noi = if !built { 0.0 } else {
         match s.holdings.get(&rec.bbl) {
             Some(h) => {
-                let d = holding::Disclosure { roll: Some(&h.tenants), occ: h.occ.map(|v| v.0), cond: Some(condition.unwrap_or(h.condition.as_str())), cond_idx: None, res_rent_psf: None };
+                let d = holding::Disclosure { roll: Some(&h.tenants), occ: h.occ.map(|v| v.0), cond: Some(condition.unwrap_or(h.condition.as_str())), cond_idx: None, res_rent_psf: h.resRentPsf.map(|v| v.0) };
                 holding::holding_noi_yr(rec, &e, &holding::as_if_owned(s, &rec.bbl, price, &d, rec), s.month.0)
             }
             None => match holding::disclosure_for(s, &rec.bbl) {
                 Some(d) => holding::holding_noi_yr(rec, &e, &holding::as_if_owned(s, &rec.bbl, price, &d, rec), s.month.0),
-                None => super::dealview::noi_after_tax_yr(rec, &e, cond, price),
+                None => super::dealview::owners_noi_after_tax_yr(s, rec, cond, price),
             },
         }
     };
     let px = round(price);
     let forced = if built || distress { false } else { s.listings.iter().find(|l| l.bbl == rec.bbl).and_then(|l| l.reason).is_some_and(|r| r.as_str() != "voluntary") };
     let inc = if built { None } else { or_undef(js_num(&to_precision(tape::land_read_parts(&e, rec).map_or(f64::NAN, |x| x.0), 6))) };
+    // a building whose site is worth more cleared: both its worths, for what buyers pay of the difference (apprmonth.rs site_share)
+    let worths = (built && s.month.0 >= 1.0 && super::appraise::land_lease_of(s, &rec.bbl).is_none()).then(|| {
+        let v = super::appraise::holding_value_parts(&lp, rec, e, &super::appraise::conveyed_vessel(s, rec, distress, condition), Some(s.month.0));
+        (round(max(0.0, v.own)), round(v.site))
+    }).filter(|(own, site)| site > own);
     let comp = Comp2 {
         m: s.month, bbl: rec.bbl.clone(), address: rec.address.clone(), cls: rec.class.as_str().to_string(), price: JsNum(px),
         sf: JsNum(if built { rec.bldgArea.0 } else { 0.0 }),
@@ -84,6 +89,7 @@ pub fn record_comp_own(s: &mut GameState, rec: &ParcelRecord, price: f64, buyer:
         inc,
         mv: if built { Some(JsNum(round(value::asset_value(&lp, rec, &e, cond, None)))) } else { None },
         capAt: if built { Some(JsNum(fixed(e.capRate.get(rec.class.as_str()).map_or(0.0, |v| v.0), 3))) } else { None },
+        own: worths.map(|w| JsNum(w.0)), site: worths.map(|w| JsNum(w.1)),
     };
     s.comps.as_mut().unwrap().push(comp.clone());
     // the print's reads (its land price is this econ's), then, the econ let go, its writes

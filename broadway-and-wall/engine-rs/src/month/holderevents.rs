@@ -428,7 +428,7 @@ fn funding_rate_pct(s: &GameState, p: &JsMap<ParcelRecord>, book: &[String]) -> 
     }
     let Some((v, rec)) = best else { return f64::INFINITY };
     let g = super::flats::grade_of(s, &rec);
-    let q = super::quote::desk_quotes_for(s, v, super::dealview::noi_after_tax_yr(&rec, &s.econ, g, v), Some(rec.class.as_str()), None, Some(g), super::tables::DIRECT_HOLD_Y);
+    let q = super::quote::desk_quotes_for(s, v, super::dealview::owners_noi_after_tax_yr(s, &rec, g, v), Some(rec.class.as_str()), None, Some(g), super::tables::DIRECT_HOLD_Y);
     // (on the ten-year clock, as `holder_borrow` weighs the loan it takes: a floating coupon today is not its cost)
     q.first().map_or(f64::INFINITY, |x| s.econ.indexRate.0 + super::quote::spread_of(s, x.product, x.rate_pct))
 }

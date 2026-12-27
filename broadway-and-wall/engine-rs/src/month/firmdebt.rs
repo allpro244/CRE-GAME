@@ -53,7 +53,14 @@ pub fn maturity_window(s: &mut GameState, town: &Town, i: usize, own: &mut Vec<S
             firmbills::gap_of(s, lp, recs, r, &rooms, near[k].0, ltv_max)
         }));
         for ((x, hard), gap) in near.into_iter().zip(gaps) {
-            if let Some(gap) = gap.filter(|g| *g > 0.0) { dues.push(Due { bbl: x.bbl.clone(), hard_m: hard, gap }); }
+            // (what no new lender covers, its own gives it time for: workout.rs)
+            let time = |gap: f64| {
+                let desk = workout::desk_for(s, r, &x.bbl);
+                let rel = r.lenderRel.as_ref().and_then(|f| f.get(&desk)).map_or(20.0, |v| v.0);
+                let noi = town.rec(s, &x.bbl).map_or(0.0, |rec| town.read(s, |lp, _, _| mark::mark_asset(s, lp, r, &rec, true).noi));
+                x.arrearsMs.is_none_or(|a| a.0 == 0.0) && gap > 0.0 && workout::counts_on_time(s, &desk, rel, noi, x.balance.0, x.ratePct.0, x.extensions, r.cash.0)
+            };
+            if let Some(gap) = gap.filter(|g| *g > 0.0 && !time(*g)) { dues.push(Due { bbl: x.bbl.clone(), hard_m: hard, gap }); }
         }
     }
     if dues.is_empty() { return; }
@@ -85,7 +92,7 @@ pub fn maturity_window(s: &mut GameState, town: &Town, i: usize, own: &mut Vec<S
         // the terms, read on the state as it stands
         let (v, forced, keep) = town.read(s, |lp, recs, lot_for| {
             let r = &s.rivals[i];
-            let grade = mark::asset_grade(r, &rec);
+            let grade = mark::asset_grade(s, r, &rec);
             let lot = lot_for(&rec);
             let v = appraise::conveyed_value(s, lp, &rec, false, Some(grade));
             let forced = seller::seller_terms(s, lp, recs, r, &rec, bbl, v, SaleWhy::Forced, Some(grade), lot.as_ref());
@@ -95,7 +102,7 @@ pub fn maturity_window(s: &mut GameState, town: &Town, i: usize, own: &mut Vec<S
                 let exit_px = if built {
                     let view = dealview::deal_view(s, lp, &rec, bbl, max(1.0, v), Some(grade), None, false, false, false, false);
                     Some(max(bidround::forced_sale_price(s, lp, recs, &rec, bbl, max(1.0, v), lot.as_ref()),
-                        seller::short_sale_floor(s, r, &rec, bbl, v, view.as_ref().map(|w| w.noi_pre)).unwrap_or(0.0)))
+                        seller::short_sale_floor(s, r, &rec, bbl, v, view.as_ref().map(|w| w.income_pre())).unwrap_or(0.0)))
                 } else { None };
                 Some(seller::seller_terms_keeping(s, lp, recs, r, &rec, bbl, v, SaleWhy::Voluntary, Some(grade), lot.as_ref(), Some((hard_m, exit_px))))
             } else { None };

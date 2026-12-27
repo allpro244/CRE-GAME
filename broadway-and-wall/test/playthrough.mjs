@@ -5,7 +5,7 @@
 // routing, and the numbers those desks print. Reports throws, NaNs, invariant
 // breaks, quote/close mismatches, and action-contract lies.
 //
-//   pnpm engine && BW_SIZE=hamlet node test/playthrough.mjs
+//   BW_SIZE=hamlet node test/playthrough.mjs
 import { fixtureEngine } from "./fixture-engine.mjs";
 import { permittedUse } from "./permitted-use.mjs";
 import { dirname, join } from "node:path";
@@ -42,12 +42,22 @@ function scanNaN(v, path, out, depth = 0) {
     if (k === "rng" || k === "streams" || k === "news" || k === "hist") continue;
     // A household's taste is NaN until it is drawn — the sentinel is the design
     // (households.ts FIELD_DEFAULT), not a fault.
-    if (k === "taste" && path === "g.households.a") continue;
+    // (and so its savings buffer, its likelihood of owning and its older-flat taste: households.rs new row, long-game-checks.mjs)
+    if (["taste", "tasteB", "bufM", "own"].includes(k) && path === "g.households.a") continue;
+    // an approached owner answers in its own time: that talk has no last month
+    if (k === "T" && x === Infinity && v.clock === "owner") continue;
     scanNaN(x, path ? `${path}.${k}` : k, out, depth + 1);
   }
 }
 
-function checkState(g, label, prev) {
+// (these only read: the state is handed over once for each walk, not again for each of its thousands of questions, which made
+// this the second longest test of the night at 36 minutes)
+const checkState = (g, label, prev) => E.reading(g, () => stateChecked(g, label, prev));
+const walkListings = (g) => E.reading(g, () => listingsWalked(g));
+const walkHoldings = (g) => E.reading(g, () => holdingsWalked(g));
+const walkAttention = (g) => E.reading(g, () => attentionWalked(g));
+
+function stateChecked(g, label, prev) {
   const nans = [];
   scanNaN(g, "g", nans);
   if (nans.length) fail(`${label}: NaN/Inf ${nans.slice(0, 8).join("; ")}`);
@@ -93,7 +103,7 @@ function deskNumbers(g, bbl) {
   }
 }
 
-function walkListings(g) {
+function listingsWalked(g) {
   for (const L of g.listings ?? []) {
     deskNumbers(g, L.bbl);
     for (const prod of ["cash", "savings", "harbor", "cordage", "land"]) {
@@ -105,7 +115,7 @@ function walkListings(g) {
   }
 }
 
-function walkHoldings(g) {
+function holdingsWalked(g) {
   for (const h of Object.values(g.holdings)) {
     deskNumbers(g, h.bbl);
     if (h.loan) {
@@ -126,7 +136,7 @@ function walkHoldings(g) {
   }
 }
 
-function walkAttention(g) {
+function attentionWalked(g) {
   for (const item of E.attentionItems(g, parcels)) {
     const route = E.routeAttention(item.key, g);
     if (!route.page) fail(`orphan attention ${item.key} (${item.label})`);
@@ -147,7 +157,7 @@ catch (e) { fail(`opening attention: ${e.message}`); }
 
 // ---- buy at ask on the cheapest financeable building ----------------------
 {
-  const ranked = [...(g.listings ?? [])]
+  const ranked = E.reading(g, () => [...(g.listings ?? [])]
     .map((L) => {
       const rec = E.resolveRec(parcels, g, L.bbl);
       const q = E.buyQuote(g, parcels, L.bbl, L.ask, "savings", 1);
@@ -155,7 +165,7 @@ catch (e) { fail(`opening attention: ${e.message}`); }
       return { L, rec, q, cashQ };
     })
     .filter((x) => x.rec && x.rec.class !== "land" && x.rec.bldgArea > 0 && x.L.ask > 200_000)
-    .sort((a, b) => a.L.ask - b.L.ask);
+    .sort((a, b) => a.L.ask - b.L.ask));
 
   let bought = 0;
   for (const x of ranked) {
@@ -199,11 +209,11 @@ catch (e) { fail(`opening attention: ${e.message}`); }
 // ---- off-market approach on a handful of unlisted buildings ----------------
 {
   let named = 0, blind = 0, refused = 0, approached = 0;
-  const cands = bbls.filter((b) => {
+  const cands = E.reading(g, () => bbls.filter((b) => {
     const rec = E.resolveRec(parcels, g, b);
     return rec && rec.class !== "land" && rec.bldgArea > 0 && !g.holdings[b]
       && !(g.listings ?? []).some((l) => l.bbl === b);
-  }).slice(0, 25);
+  })).slice(0, 25);
   for (const bbl of cands) {
     if (g.approaches[bbl]) continue;
     const r = E.approachOwner(g, parcels, adjacency, bbl);
@@ -264,10 +274,11 @@ catch (e) { fail(`opening attention: ${e.message}`); }
   const bbl = Object.keys(g.holdings)[0];
   if (bbl) {
     try {
-      const quotes = E.PRODUCTS
-        ? E.PRODUCTS.filter((p) => !p.mezz).map((p) => ({ id: p.id, q: E.refinanceQuote?.(g, parcels, bbl, p.id) }))
-        : [];
-      void quotes;
+      const { quotes, value, payoff } = E.refiQuotes(g, parcels, bbl);
+      if (!quotes.length) fail("the refinancing desk shows no lender");
+      const nans = [];
+      scanNaN({ quotes, value, payoff }, "refi", nans);
+      if (nans.length) fail(`refinancing quotes: ${nans.slice(0, 8).join("; ")}`);
       const r = E.refinance(g, parcels, bbl, "savings", 1);
       if (r.err) note(`refi: ${r.err}`);
       else { g = r.s; pass("refinanced first holding"); }
@@ -329,7 +340,7 @@ catch (e) { fail(`opening attention: ${e.message}`); }
       const plan = E.planDevelopment(g, parcels, landBbl, use, fl, 0.6);
       if (!plan) note("planDevelopment returned null on owned land");
       else {
-        const start = E.startDevelopment(g, parcels, landBbl, use, fl, 0.6);
+        const start = E.startApproved(g, parcels, landBbl, use, fl, 0.6);
         if (start.err) note(`startDevelopment: ${start.err}`);
         else {
           g = start.s;

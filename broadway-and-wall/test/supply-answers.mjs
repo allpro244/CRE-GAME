@@ -7,13 +7,12 @@
 //
 //   node test/supply-answers.mjs
 //   SEEDS=550991,12007,11 HZ=1200 node test/supply-answers.mjs
-import { fixtureEngine } from "./fixture-engine.mjs";
+import { nullTown } from "./qa/null-town.mjs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const E = await fixtureEngine();
-const { loadCity } = await import(join(HERE, "city.mjs"));
 
 const SEEDS = (process.env.SEEDS ?? "550991,12007,73303,11,22,7").split(",").map(Number);
 const HZ = Number(process.env.HZ ?? 1200);
@@ -28,25 +27,18 @@ console.log("\nSUPPLY ANSWERS DEMAND — densify/delivery vs employment\n");
 
 const rows = [];
 for (const seed of SEEDS) {
-  const { parcels: P0, adjacency, bbls } = loadCity(0, E.normalizeParcels);
-  const parcels = structuredClone(P0);
-  let g = E.firstListings(E.newGame(seed, parcels), parcels, bbls);
-  const jobs0 = g.econ.jobs;
-  const off0 = g.econ.stock.office;
+  const { rows: town } = await nullTown(seed, HZ);
+  const open = town[0], end = town[HZ];
   let pinned = 0;
   let sumST = 0;
-  let dem = 0;
-  for (let m = 0; m < HZ; m++) {
-    const d0 = g.demolished ?? 0;
-    if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 };
-    g = E.advanceMonth(g, parcels, bbls, adjacency);
-    dem += (g.demolished ?? 0) - d0;
-    if ((g.econ.cityVac.office ?? 0) <= E.residenceVac(g.econ, "office") + 1e-6) pinned++;
-    sumST += g.econ.structTight?.office ?? 0;
+  const dem = end.demolished - open.demolished;
+  for (const e of town.slice(1)) {
+    if ((e.cityVac.office ?? 0) <= e.residenceVac.office + 1e-6) pinned++;
+    sumST += e.structTightOffice;
   }
   const yrs = HZ / 12;
-  const jobsC = Math.pow(g.econ.jobs / jobs0, 1 / yrs) - 1;
-  const offC = Math.pow(g.econ.stock.office / off0, 1 / yrs) - 1;
+  const jobsC = Math.pow(end.jobs / open.jobs, 1 / yrs) - 1;
+  const offC = Math.pow(end.stock.office / open.stock.office, 1 / yrs) - 1;
   rows.push({
     seed,
     dem,
@@ -55,7 +47,7 @@ for (const seed of SEEDS) {
     offC,
     r: jobsC > 0.002 ? offC / jobsC : null,
     avgST: sumST / HZ,
-    endVac: g.econ.cityVac.office,
+    endVac: end.cityVac.office,
   });
 }
 
@@ -93,7 +85,10 @@ if (growing.length) {
 
 // The floor is the mechanism's (dark floor + movers x relet clock), not a
 // share of a vacancy norm that could be hiked to fake the result.
-check(E.frictionFloor === undefined, "no vacancy-norm friction floor exists to hike (residenceVac is the floor)");
+const SRC = join(HERE, "..", "engine-rs", "src");
+const files = readdirSync(SRC, { recursive: true }).filter((f) => f.endsWith(".rs"));
+const norms = files.filter((f) => /friction_?floor|natural_?vac/i.test(readFileSync(join(SRC, f), "utf8")));
+check(files.length > 100 && !norms.length, `no vacancy-norm friction floor exists to hike (residenceVac is the floor)${norms.length ? `: ${norms.join(", ")}` : ""}`);
 
 if (bad) {
   console.error(`\n${bad} check(s) failed\n`);

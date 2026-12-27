@@ -31,7 +31,7 @@ pub fn mark_opening_books(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             crate::month::mark::mark_rival(st, &lp, &recs, &st.rivals[i])
         };
         let r = &mut s.rivals[i];
-        r.aum = Some(JsNum(round(mk.aum))); r.markNoi = Some(JsNum(mk.noi)); r.markLand = Some(JsNum(mk.land_v));
+        r.aum = Some(JsNum(round(mk.aum))); r.markNoi = Some(JsNum(mk.noi)); r.markLand = Some(JsNum(mk.land_v)); r.run = (!mk.run.is_empty()).then_some(mk.run);
         let id = r.id.clone();
         let ltv = r.targetLtv.0;
         let bbls = r.bbls.clone();
@@ -62,6 +62,8 @@ pub fn grow_opening_households(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     if s.econ.flatRolls.is_none() { return; }
     let (m0, em0) = (s.month, s.econ.m);
     let before = s.econ.rentIdx.get("multifamily").map_or(f64::NAN, |v| v.0);
+    // (rent these two years collect on a building you inherit was the family's: the deeds come to you as the game opens)
+    let yours = (s.cash, s.books.clone(), s.deedCf.clone(), s.pnl.clone());
     let mut i = 0.0;
     while i < OPENING_FLAT_M {
         s.month = JsNum(m0.0 - OPENING_FLAT_M + i);
@@ -76,6 +78,7 @@ pub fn grow_opening_households(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         i += 1.0;
         crate::creation::dealt::months(i as i32, OPENING_FLAT_M as i32);
     }
+    (s.cash, s.books, s.deedCf, s.pnl) = yours;
     s.month = m0;
     s.econ.m = em0;
     s.econ.deals = None;
@@ -205,14 +208,16 @@ pub fn opening_firm_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
             s.rivals[i].lastReviewM.get_or_insert_with(JsMap::new).set(b, JsNum(month - age));
             let town = M::maturities::Town::new(s, p);
             let r = &s.rivals[i];
-            let grade = M::mark::asset_grade(r, rec);
+            let grade = M::mark::asset_grade(s, r, rec);
             let (v, terms) = town.read(s, |lp, recs, lot_for| {
                 let v = M::appraise::conveyed_value(s, lp, rec, false, Some(grade));
                 if !(v > 0.0) { return (v, None); }
                 let lot = lot_for(rec);
                 let keep = M::seller::seller_terms(s, lp, recs, r, rec, b, v, M::seller::SaleWhy::Voluntary, Some(grade), lot.as_ref());
                 if !(keep.read > 0.0 && keep.reserve <= keep.read) { return (v, None); }
-                (v, Some(M::seller::voluntary_of(&keep, v)))
+                let (reserve, ask) = M::seller::voluntary_of(&keep, v);
+                if !M::bidround::broker_takes(s, lp, recs, rec, ask, reserve, lot.as_ref()) { return (v, None); }
+                (v, Some((reserve, ask)))
             });
             let Some((reserve, ask)) = terms else { continue };
             if quiet {
@@ -229,6 +234,7 @@ pub fn opening_firm_reviews(s: &mut GameState, p: &JsMap<ParcelRecord>) -> f64 {
             let li = s.listings.last_mut().unwrap();
             li.listedM = JsNum(li.listedM.0 - age);
             if li.clock.is_none() { li.expiresM = JsNum(li.expiresM.0 - age); }
+            if M::tapetalk::sells_on_plan(li, true) { M::tapetalk::ask_on_plan(li, month, ask, ask); }
             on_tape.insert(b.clone());
             listed += 1.0;
         }

@@ -1,3 +1,4 @@
+import { OwnerMark, fundName, fundPart } from "@/ui/kit/Owner";
 import { useEffect, useMemo, useState } from "react";
 import { derive, nwOf } from "@/ui/derive";
 import { useStore } from "@/state/store";
@@ -8,7 +9,7 @@ import type { BooksYear, GameState } from "@/shared/engineTypes";
 import { MILESTONES } from "@/shared/sim";
 import { depositsHeld } from "@/iface/gen/leasing";
 import { resolveRec } from "@/iface/gen/value";
-import { deedMark } from "@/ui/deedMarks";
+import { deedSheet, jobMoney, othersDebt } from "@/ui/deedMarks";
 import { balanceSnapshotView, buildBalanceSheet, booksMonthAsYear, pnlView } from "@/iface/gen/books";
 import type { BalanceSheetView, PnlView } from "@/shared/types/engine/books";
 import { taxAppealQuote } from "@/iface/gen/tax";
@@ -17,9 +18,9 @@ import { compFlows } from "@/iface/gen/comps";
 import { usd, pct } from "@/ui/format";
 import { Gloss } from "@/ui/Glossary";
 import { syndicateView } from "@/iface/gen/syndicate";
-import { NWChart } from "@/ui/panels/shared";
 import { CompsSheet } from "@/ui/panels/CompsSheet";
-import Waterfall, { buildModel } from "@/ui/vitals/Waterfall";
+import { buildModel } from "@/ui/vitals/Waterfall";
+import NetWorthWhy from "@/ui/why/NetWorthWhy";
 import { classWord, Facts, times } from "@/ui/panels/BankProfile";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -83,14 +84,12 @@ export function BooksPage() {
   const goProperty = (bbl: string) => { select(bbl); focus(bbl); setPage("property"); };
   return (
     <div>
-      {/* The page opens with the month attributed — where the move came from,
+      {/* The page opens with the change attributed: where the move came from,
           before the totals that only say how big it was. */}
-      <Waterfall />
+      <NetWorthWhy />
       <div className="cap-cols">
         <Facts rows={[
-          ["Net worth", usd(nw), nw < 0 ? "neg" : ""],
           ["Cash", usd(game.cash), game.cash < 0 ? "neg" : ""],
-          depositsHeld(game) > 0 && ["Tenant deposits held, owed back", usd(depositsHeld(game))],
         ]} />
         <Facts rows={[
           ["Properties sold", String(game.exits.length)],
@@ -99,7 +98,6 @@ export function BooksPage() {
           (game.taxLossCarry ?? 0) > 0 && [`Tax loss carryforward, max ${(NOL_SHELTER_CAP * 100).toFixed(0)}% of a year's income`, usd(game.taxLossCarry ?? 0)],
         ]} />
       </div>
-      <NWChart data={game.nwHistory} />
 
       <div className="btn-row" style={{ marginBottom: 12 }}>
         <button className={"btn" + (tab === "balance" ? " btn-on" : "")} onClick={() => setTab("balance")}>
@@ -236,6 +234,9 @@ function BalanceSheet() {
     : live;
   const holdings = Object.values(game.holdings);
   const showingHistory = sheet.historical;
+  // a building you share is on the sheet whole: the part of its loans that is not yours is said under them
+  const others = othersDebt(game, parcels);
+  const fundOnly = holdings.reduce((a, h) => a + (fundPart(game, h) >= 1 ? deedSheet(game, parcels, h.bbl).debt : 0), 0);
 
   return (
     <div>
@@ -261,7 +262,9 @@ function BalanceSheet() {
             {lastYear ? `Year end ${monthLabel(lastYear.m)}` : "Year end"}
           </button>
         </div>
-        <BalanceSheetTables sheet={sheet} />
+        <BalanceSheetTables sheet={sheet} theirs={showingHistory ? null : [
+          [`${fundName(game)}'s part`, others.fund - fundOnly], ["Partners' part", others.partner],
+        ]} />
       </div>
 
       {!showingHistory && sheet.cipN > 0 && (
@@ -276,10 +279,10 @@ function BalanceSheet() {
             <tbody>
               {Object.values(game.developments ?? {}).map((d) => {
                 const rec = resolveRec(parcels, game, d.bbl);
-                const sunk = Math.max(0, (d.equitySpent ?? 0) + (d.drawn ?? 0) - (d.reserveUsed ?? 0));
+                const sunk = jobMoney(game, d.bbl).spent;
                 return (
                   <tr key={d.bbl} onClick={() => focus(d.bbl, true)}>
-                    <td>{rec?.address ?? d.bbl}</td>
+                    <td><OwnerMark game={game} bbl={d.bbl} />{rec?.address ?? d.bbl}</td>
                     <td>{capital(classWord(d.use))}</td>
                     <td className="n">{monthLabel(d.deliverM)}</td>
                     <td className="n">{usd(sunk)}</td>
@@ -318,16 +321,14 @@ function BalanceSheet() {
                   const liveFund = !!game.fund && !game.fund.settled;
                   const groups: { key: string; label: string; rows: typeof holdings }[] = [
                     { key: "own", label: "Yours", rows: holdings.filter((h) => !(liveFund && h.fundOwned)) },
-                    { key: "fund", label: "Fund", rows: liveFund ? holdings.filter((h) => h.fundOwned) : [] },
+                    { key: "fund", label: fundName(game), rows: liveFund ? holdings.filter((h) => h.fundOwned) : [] },
                   ].filter((g) => g.rows.length);
                   return groups.flatMap((g) => {
                     let totEq = 0, totMine = 0;
                     const rows = g.rows.map((h) => {
                       const rec = resolveRec(parcels, game, h.bbl);
                       if (!rec) return null;
-                      const v = deedMark(game, parcels, h.bbl).v;
-                      const debt = (h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0);
-                      const eq = v - debt;
+                      const { value: v, debt, equity: eq, cost } = deedSheet(game, parcels, h.bbl);
                       const ltv = v > 0 ? debt / v : 0;
                       // A co-owned deed: the fund's share counts through the fund interest.
                       const jv = h.jv?.share ?? (h.fundShare && liveFund ? h.fundShare : 0);
@@ -337,9 +338,9 @@ function BalanceSheet() {
                       if (mine !== null) totMine += mine;
                       return (
                         <tr key={h.bbl} onClick={() => focus(h.bbl, true)}>
-                          <td>{rec.address ?? h.bbl}{jv > 0 && <div className="debt-sub">{h.jv ? `Partner ${Math.round(jv * 100)}%` : `Fund ${Math.round(jv * 100)}%`}</div>}</td>
+                          <td><OwnerMark game={game} bbl={h.bbl} />{rec.address ?? h.bbl}{jv > 0 && <div className="debt-sub">{h.jv ? `Partner ${Math.round(jv * 100)}%` : `${fundName(game)} ${Math.round(jv * 100)}%, you ${100 - Math.round(jv * 100)}%`}</div>}</td>
                           <td>{capital(classWord(rec.class))}</td>
-                          <td className="n">{usd(h.costBasis ?? 0)}</td>
+                          <td className="n">{usd(cost)}</td>
                           <td className="n">{usd(v)}</td>
                           <td className="n">{debt ? usd(debt) : ""}</td>
                           <td className={"n" + (ltv > 0.75 ? " neg" : "")}>{debt ? `${(ltv * 100).toFixed(0)}%` : ""}</td>
@@ -372,8 +373,9 @@ function BalanceSheet() {
   );
 }
 
-function BalanceSheetTables({ sheet }: { sheet: BalanceSheetView }) {
+function BalanceSheetTables({ sheet, theirs }: { sheet: BalanceSheetView; theirs: [string, number][] | null }) {
   const debt = sheet.mortgages + (sheet.mezz ?? 0) + sheet.facility + sheet.cipDebt + sheet.locBal;
+  const property = sheet.propGross + sheet.cip;
   return (
     <div className="cap-cols cap-wide">
       <table className="tb">
@@ -397,12 +399,13 @@ function BalanceSheetTables({ sheet }: { sheet: BalanceSheetView }) {
           {(sheet.mezz ?? 0) > 0 && <Row k="Mezzanine loans" v={sheet.mezz!} />}
           {sheet.cipDebt > 0 && <Row k="Construction loans" v={sheet.cipDebt} />}
           {sheet.facility > 0 && <Row k="Portfolio facility" v={sheet.facility} />}
+          {theirs?.map(([k, v]) => v >= 1 && <Row key={k} k={`${k} of these loans`} v={v} sub />)}
           <Row k={`Line of credit, ${pct(sheet.rate)}, limit ${usd(sheet.locLim)}`} v={sheet.locBal} />
           {sheet.deposits > 0 && <Row k="Tenant deposits" v={sheet.deposits} />}
           {(sheet.partners ?? 0) !== 0 && <Row k="Partners' share" v={sheet.partners!} />}
           <Row k="Total liabilities" v={sheet.totalLiab} strong />
           <Row k="Equity" v={sheet.equity} strong />
-          {sheet.propGross > 0 && <tr><td>Total debt to property value</td><td className="n">{((debt / sheet.propGross) * 100).toFixed(0)}%</td></tr>}
+          {property > 0 && <tr><td>Total debt to property value</td><td className="n">{((debt / property) * 100).toFixed(0)}%</td></tr>}
         </tbody>
       </table>
     </div>

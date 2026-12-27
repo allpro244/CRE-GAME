@@ -99,8 +99,36 @@ fn service(s: &GameState, r: &Rival, rows: &[&CityLoan], mut breakdown: Option<&
     if lb > 0.0 { interest += (lb * line_rate(s, r, Some(rows))) / 100.0 / 12.0; }
     (interest, amort)
 }
+/// The asset managers, a year, for property worth this much: what a purchase adds to the firm's own G&A (the buying page
+/// says it before the offer).
+pub fn ga_added_yr(price: f64) -> f64 { 0.0028 * price }
 /// firmOverheadAnnual (types.ts): the office and the asset managers.
-pub fn firm_overhead_annual(cost_idx: f64, gav: f64) -> f64 { 60_000.0 * cost_idx + 0.0028 * gav }
+pub fn firm_overhead_annual(cost_idx: f64, gav: f64) -> f64 { 60_000.0 * cost_idx + ga_added_yr(gav) }
+/// A competitor's office a month: the overhead on `aum`, less what running many feet in one district saves it (manage.rs), and
+/// its development managers.
+pub fn office_cost_monthly(s: &GameState, r: &Rival, aum: f64) -> f64 {
+    round((firm_overhead_annual(s.econ.costIdx.0, aum) - super::manage::firm_kept_yr(r)) / 12.0) + dev_team_cost_monthly(s, managers(s, r))
+}
+/// A firm's jobs under way.
+fn jobs_under_way(s: &GameState, r: &Rival) -> usize { super::room::jobs_of(s, &r.id).iter().filter(|j| j.orphaned != Some(true)).count() }
+/// The development managers on a firm's payroll. A FIRM HIRES FOR THE JOBS IT HAS, as yours does (monthclose.rs). It paid for
+/// the team its money and its sites could keep busy, and never less than one manager, with nothing under way: a new builder
+/// spent a tenth of its opening money a year on somebody with nothing to run. Nearly 80% of US home builders and trade
+/// contractors are self-employed [S: NAHB, "Most Home Builders are Small Businesses", August 2025, on 2022 data]; NAHB's own
+/// members are larger, 3% with no payroll. Until ground breaks the owner does the work, and is paid in the office
+/// (firm_overhead_annual). How many jobs it can take on is still room.rs dev_team_of's.
+/// https://eyeonhousing.org/2025/08/most-home-builders-are-small-businesses/
+/// (Until the game opens they are paid the old way: what a town opens at is on hold.)
+pub fn managers(s: &GameState, r: &Rival) -> f64 { if !super::room::played(s) { r.devTeam.as_ref().map_or(0.0, |d| d.P.0) } else if r.devTeam.is_none() { 0.0 } else { super::monthclose::job_managers(jobs_under_way(s, r)) } }
+/// What the managers one more job takes on cost its firm a year (yours: monthclose.rs job_staff_yr). A firm holds a year of its
+/// bills back before it starts or signs for anything (`Owing::reserve`), and these are bills only once the ground is broken: a
+/// builder that left them out started jobs it could staff only with the money for its other buildings' loans.
+pub fn hire_yr(s: &GameState, r: &Rival) -> f64 {
+    if !super::room::played(s) || r.devTeam.is_none() { return 0.0; }
+    let n = jobs_under_way(s, r);
+    let cost = |n: usize| dev_team_cost_monthly(s, super::monthclose::job_managers(n));
+    12.0 * (cost(n + 1) - cost(n))
+}
 /// holderFloor.ts cpiAt: CPI-U at a (fractional) year, log-interpolated.
 pub fn cpi_at(y: f64) -> f64 {
     let (ys, cs) = (T::CPI_U_YEAR, T::CPI_U_VAL);
@@ -176,6 +204,29 @@ pub(super) fn gaps_shared(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Opt
     let (limit, rooms) = (mind::mind_of(s, r).ltvMax.0, super::rivaldebt::desk_rooms(s, &r.id, false));
     super::lanes::read(s, lp, recs, due.len(), GAPS_A_LANE, |lp, recs, k| gap_of(s, lp, recs, r, &rooms, due[k], limit)).into_iter().flatten().collect()
 }
+/// Appraisals of a firm's buildings by deed: the grade and condition each was struck at, its value and its income.
+pub(super) type Struck = crate::fxhash::FxMap<String, (&'static str, u64, f64, f64)>;
+/// gaps_shared on the appraisals in `struck`, which keeps those it strikes: for a caller that asks again while only the
+/// firm's money has moved. A building of another grade or condition since is appraised again.
+pub(super) fn gaps_struck(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival, rows: &[&CityLoan], struck: &mut Struck) -> Vec<f64> {
+    let due: Vec<&CityLoan> = rows.iter().copied().filter(|x| falls_due(s, r, x)).collect();
+    if due.is_empty() { return Vec::new(); }
+    let (limit, rooms) = (mind::mind_of(s, r).ltvMax.0, super::rivaldebt::desk_rooms(s, &r.id, false));
+    let kept = &*struck;
+    let found = super::lanes::read(s, lp, recs, due.len(), GAPS_A_LANE, |lp, recs, k| {
+        let x = due[k];
+        let rec = recs(&x.bbl)?;
+        let (grade, q) = (mark::asset_grade(s, r, &rec), mark::deed_cond_idx(s, r, &rec).to_bits());
+        let strike = || { let a = mark::mark_asset(s, lp, r, &rec, true); (grade, q, a.v, a.noi) };
+        let a = kept.get(&x.bbl).copied().filter(|a| a.0 == grade && a.1 == q).unwrap_or_else(strike);
+        debug_assert_eq!((a.2.to_bits(), a.3.to_bits()), { let b = strike(); (b.2.to_bits(), b.3.to_bits()) });
+        let gap = max(0.0, x.balance.0 - super::rivaldebt::most_rolled(s, &rooms, x, grade, a.2, a.3, limit));
+        debug_assert_eq!(Some(gap.to_bits()), gap_of(s, lp, recs, r, &rooms, x, limit).map(f64::to_bits));
+        Some((gap, a))
+    });
+    for (x, a) in due.iter().zip(&found) { if let Some((_, a)) = a { struck.insert(x.bbl.clone(), *a); } }
+    found.into_iter().flatten().map(|x| x.0).collect()
+}
 /// bills_of with the balloons' gaps shared out over the cores, for a caller whose `recs` is the town's own.
 pub(super) fn bills_shared(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival) -> Bills {
     let rows = rows_of(s, &r.id);
@@ -223,7 +274,7 @@ pub(super) fn falls_due(s: &GameState, r: &Rival, x: &CityLoan) -> bool {
 pub(super) fn gap_of(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival, rooms: &[f64], x: &CityLoan, limit: f64) -> Option<f64> {
     let rec = recs(&x.bbl)?;
     let a = mark::mark_asset(s, lp, r, &rec, true);
-    Some(max(0.0, x.balance.0 - super::rivaldebt::most_rolled(s, rooms, x, mark::asset_grade(r, &rec), a.v, a.noi, limit)))
+    Some(max(0.0, x.balance.0 - super::rivaldebt::most_rolled(s, rooms, x, mark::asset_grade(s, r, &rec), a.v, a.noi, limit)))
 }
 
 /// A firm's bills with its balloons' gaps still to add: they come last in the year's uses.
@@ -233,9 +284,11 @@ impl Owing {
         let aum = r.aum.map_or(0.0, |v| v.0);
         let noi12 = r.markNoi.map_or(0.0, |v| v.0);
         let (interest, amort) = service(s, r, rows, None);
-        let ga_mo = round(firm_overhead_annual(s.econ.costIdx.0, aum) / 12.0) + dev_team_cost_monthly(s, r.devTeam.as_ref().map_or(0.0, |d| d.P.0));
+        let ga_mo = office_cost_monthly(s, r, aum);
         let taxable = rival_taxable(r, aum, noi12, interest, if r.cash.0 > 0.0 { cash_interest_monthly(s, r.cash.0) } else { 0.0 }, ga_mo);
-        let uses = 12.0 * (interest + amort + ga_mo) + (if taxable > 0.0 { round(taxable * T::INCOME_TAX_RATE) } else { 0.0 }) + committed_equity(s, r);
+        let uses = 12.0 * (interest + amort + ga_mo) + (if taxable > 0.0 { round(taxable * T::INCOME_TAX_RATE) } else { 0.0 }) + committed_equity(s, r)
+            // rent its lenders are sweeping is no money of the firm's
+            + 12.0 * rows.iter().filter_map(|x| x.test.as_ref()?.swept).fold(0.0, |a, v| a + v.0);
         Owing { noi12, taxable, income_mo: noi12 / 12.0 - interest - ga_mo, uses }
     }
     /// What the firm keeps back with its balloons' gaps coming to `gaps`.

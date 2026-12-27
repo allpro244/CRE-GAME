@@ -31,11 +31,13 @@ const pc = (x) => `${(x * 100).toFixed(0)}%`;
 
 // --- 1. the haircut is a committee's notch, weighted by what is commercial --
 {
-  const t = (sf, rentPsf, credit, endM, sector = "law") => ({ name: "t", use: "office", sector, credit, sf, rentPsf, startM: 0, endM });
-  const office = { bbl: "x", class: "office", bldgArea: 20000, floors: 4, unitsRes: 0, lotArea: 5000 };
-  const flats = { bbl: "y", class: "multifamily", bldgArea: 40000, floors: 6, unitsRes: 40, lotArea: 6000 };
+  const t = (sf, rentPsf, credit, endM, sector = "law") => ({ name: "t", use: "office", sector, credit, sf, rentPsf, net: false, startM: 0, endM });
+  // two of the town's own lots, given the buildings the case is about
+  const lot = (klass, o) => { const r = structuredClone(Object.values(parcels).find((x) => x.class === klass && !x.mix)); return { ...r, ...o }; };
+  const office = lot("office", { bbl: "x", bldgArea: 20000, floors: 4, unitsRes: 0, lotArea: 5000 });
+  const flats = lot("multifamily", { bbl: "y", bldgArea: 40000, floors: 6, unitsRes: 40, lotArea: 6000 });
   const econ = E.newGame(1, parcels).econ;
-  const H = (tenants, extra = {}) => ({ bbl: "x", tenants, occ: 0.95, condition: "standard", boughtM: 0, costBasis: 0, programsDone: {}, ...extra });
+  const H = (tenants, extra = {}) => ({ bbl: "x", tenants, loan: null, cfHistory: [], occ: 0.95, condition: "standard", boughtM: 0, costBasis: 0, programsDone: {}, ...extra });
   const single = E.collateralHaircut(H([t(20000, 40, 2, 130)]), 0, econ, office);
   ok(near(single.mult, 1), `one A tenant on a ten-year lease: no haircut (${single.mult.toFixed(2)}) — a credit-tenant lease is the most financeable income there is`);
   const weakShort = E.collateralHaircut(H([t(20000, 40, 0, 40)]), 0, econ, office);
@@ -70,14 +72,15 @@ const pc = (x) => `${(x * 100).toFixed(0)}%`;
   // deleted") retired: there is no 58% left to multiply. And it priced a $4M
   // building, on which First Harbor's single-name limit binds ($1.77M of room
   // on seed 550991, concentrationRoom), so the leg measured the bank's
-  // exposure cap rather than the window. A $1.5M building at the same 7.5%
-  // yield sits under that limit and measures what the check is about.
-  const price2 = 1_500_000, noi2 = 112_500;
+  // exposure cap rather than the window. A $1.5M building sits under that limit and measures what the check is about.
+  // (at 12% on its price the income carries more than the sheet does: at 7.5% coverage sized the loan, and the leg came back
+  // cut to that loan by the second pass at its rate)
+  const price2 = 1_500_000, noi2 = 180_000;
   const q = E.quote(shut, h, price2, noi2, "office", false, undefined, "standard");
   const sheetShut = E.statedLtv(shut, h, "office", "standard", false, 0, { yieldPct: 100 * noi2 / price2 }, 1).ltv;
   const concShut = E.concentrationRoom(shut, h, "office");
   const oneCut = sheetShut * (1 - E.sponsorStanding(shut).advanceCut) * concShut.mult;
-  ok(q.byLtv < concShut.capRoom && near(q.byLtv / price2, oneCut, 0.005),
+  ok(q.byLtv < concShut.capRoom && q.byDscr > q.byLtv && q.principal === q.byLtv && near(q.byLtv / price2, oneCut, 0.005),
     `shut window: the hometown bank's advance leg is its solved sheet ${pc(sheetShut)} x standing x book = ${pc(oneCut)}; quoted ${pc(q.byLtv / price2)} — the window is one cut, nothing taken again for it`);
   const mid = structuredClone(g); mid.econ.creditIdx = 0.9; mid.bankApp = 0.9;
   const qm = E.quote(mid, h, 4_000_000, 300_000, "office", false, undefined, "standard");
@@ -108,14 +111,8 @@ const pc = (x) => `${(x * 100).toFixed(0)}%`;
 // --- 3. from the owner's chair: stabilised buildings in an ordinary window ---
 {
   let bad = 0, n = 0; const lines = [];
-  // Five towns, not four: the four sat on exactly the five-building minimum,
-  // so the sample size was a function of where each era opened its asks.
-  // Ten, not five (2026-10-13): street plan 11 re-cut the reference town's
-  // canal side and re-dealt its listings. Most opening tapes on it carry no
-  // stabilised building over $1.5M at all, and the five seeds read four
-  // buildings (all from 12007), none of them mis-sized — the same fault, a
-  // town later. Ten seeds read eight: 4, 1, 1 and 2 from 12007, 20603, 22, 33.
-  for (const seed of [12007, 4242, 11, 550991, 7919, 91117, 20603, 22, 33, 44]) {
+  // Four buildings or so a seed once the market has listed (below): five seeds give about twenty.
+  for (const seed of [12007, 4242, 11, 550991, 7919]) {
     let g = E.firstListings(E.newGame(seed, parcels, 400_000_000), parcels, bbls);
     // SHOP ONCE THE MARKET HAS LISTED. The opening tape is now empty or nearly
     // (seeds 12007, 4242, 11: 0, 0 and 3 listings, none a building), the
@@ -123,7 +120,7 @@ const pc = (x) => `${(x * 100).toFixed(0)}%`;
     // those seeds carries 27-57 stabilised buildings over $1.5M. Read off the
     // opening tape this check sampled nothing and failed on n = 0.
     for (let m = 0; m < 6; m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
-    const cands = g.listings.map((li) => { const r = E.resolveRec(parcels, g, li.bbl); if (!r || r.class === "land" || !r.bldgArea || li.halfBuilt) return null; const ip = E.inPlace(r, g, li.bbl, li.ask); return { bbl: li.bbl, ask: li.ask, noi: ip.noi, occ: ip.occ, y: ip.noi / li.ask }; })
+    const cands = E.reading(g, () => g.listings.map((li) => { const r = E.resolveRec(parcels, g, li.bbl); if (!r || r.class === "land" || !r.bldgArea || li.halfBuilt) return null; const ip = E.inPlace(r, g, li.bbl, li.ask); return { bbl: li.bbl, ask: li.ask, noi: ip.noi, occ: ip.occ, y: ip.noi / li.ask }; }))
       .filter((x) => x && x.noi > 0 && x.ask > 1.5e6 && x.occ >= 0.85).sort((a, b) => b.y - a.y).slice(0, 5);
     for (const c of cands) { const r = E.executePurchase(g, parcels, c.bbl, c.ask, "cash", false, 1); if (!r.err) g = r.s; }
     for (let q = 0; q < 4; q++) g = E.advanceQuarter(g, parcels, bbls, adjacency);
@@ -150,14 +147,17 @@ const pc = (x) => `${(x * 100).toFixed(0)}%`;
       // company will hold on one borrower; the loan is then capped at the
       // room, which is a third honest sizing, not a malfunction. First seen on
       // seed 12007 after rounds 11-12 (lot gradient, cap-rate trend).
-      const sizedToRoom = /lends one borrower only so much/.test(perm.bindingWhy ?? "");
+      // Or the bank itself is short of capital: the room is the less of the two
+      // (playerquote.rs concentration_room_why), and the loan is held to that figure.
+      const room = E.concentrationRoom(g, E.productById(perm.id), rec.class).capRoom;
+      const sizedToRoom = Number.isFinite(room) && [1, hair.mult].some((k) => Math.abs(perm.maxProceeds / (room * k) - 1) < 0.01);   // (before or after the same roll haircut)
       const line = `${(rec.address ?? bbl).padEnd(22)} ${rec.class.padEnd(11)} occ ${pc(E.physicalOcc(rec, h))} NOI/mark ${pc(noi / value)} → ${perm.id.padEnd(9)} ${pc(perm.ltvAtMax)} of mark, DSCR ${perm.dscrAtMax.toFixed(2)} (${perm.binding}${perm.bindingWhy ? ": " + perm.bindingWhy : ""}) hair ${hair.mult.toFixed(2)}`;
       lines.push(line);
       if (!(sizedToSheet || sizedToCover || sizedToRoom)) { bad++; console.log("  ✗ " + line); }
     }
   }
   for (const l of lines.slice(0, 8)) console.log("    " + l);
-  ok(n >= 5 && bad === 0, `${n} stabilised buildings in an ordinary window: every best permanent quote is sized to the sheet, to coverage or to the lender's name limit (${bad} were neither)`);
+  ok(n >= 15 && bad === 0, `${n} stabilised buildings in an ordinary window: every best permanent quote is sized to the sheet, to coverage or to what the lender has left to lend (${bad} were neither)`);
 }
 
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASS");

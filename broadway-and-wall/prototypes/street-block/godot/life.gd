@@ -39,7 +39,11 @@ func build(P: Dictionary) -> void:
 	if OS.get_environment("LIFE_OFF") != "":
 		visible = false   # debugging: the city without its life
 		process_mode = Node.PROCESS_MODE_DISABLED
-	traffic = preload("res://traffic.gd").new()
+	# (the streets were joined up when the ground was laid: street_plan.gd)
+	var st = get_parent().streets if get_parent() != null and "streets" in get_parent() else null
+	traffic = st.plan.take_network() if st != null and st.plan != null else null
+	if traffic == null:
+		traffic = preload("res://traffic.gd").new()
 	add_child(traffic)
 	traffic.build(P)
 	tl.append("streets %d" % (Time.get_ticks_msec() - t0))
@@ -187,7 +191,7 @@ func _frame_work(delta: float) -> void:
 			print("LIFE_PCHECK near the eye (person-seconds): ", pst)
 			get_tree().quit()
 		warp = 0.0
-	signs.work(SIGNS_US)
+	if not LongFrames.landing("signs") and LongFrames.turn(0, not get_parent().cells_due.is_empty()): signs.work(SIGNS_US)
 	signs.update_view(o, delta)
 	if prof:
 		prof_us[2] += Time.get_ticks_usec() - t0

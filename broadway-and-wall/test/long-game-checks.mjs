@@ -40,7 +40,8 @@ export function dangling(g, P) {
   for (const j of g.cityJobs ?? []) {
     if (!lot(j.bbl)) bad("project: no such lot", j.bbl);
     if (j.firmId && !firms.has(j.firmId)) bad("project: no such sponsor", j.bbl, j.firmId);
-    if (j.firmId && firms.has(j.firmId) && !live(j.firmId) && !j.orphaned) bad("project: sponsor closed, job not handed on", j.bbl, j.firmId);
+    // (a job is stopped when its month's bill comes up, and a firm closes later in the month than that: cityjobs.rs)
+    if (j.firmId && firms.has(j.firmId) && !live(j.firmId) && g.month > firms.get(j.firmId).failedM && !j.orphaned) bad("project: sponsor closed, job not handed on", j.bbl, j.firmId);
     if (j.builderId && !(g.builders ?? []).some((x) => x.id === j.builderId)) bad("project: no such builder", j.bbl, j.builderId);
   }
   for (const r of g.rivals ?? []) {
@@ -121,7 +122,9 @@ export function numbers(g) {
       return;
     }
     if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) walk(v[i], path + "[]", `${where}[${i}]`); return; }
-    for (const k of Object.keys(v)) walk(v[k], path + "." + (ID.test(k) ? "*" : k), where + "." + k);
+    // an owner who was approached answers in its own time: that talk has no last month (iface/runtime.ts writes it back as Infinity)
+    const open = v.clock === "owner" && v.T === Infinity;
+    for (const k of Object.keys(v)) if (!(open && k === "T")) walk(v[k], path + "." + (ID.test(k) ? "*" : k), where + "." + k);
   };
   for (const k of Object.keys(g)) walk(g[k], k, k);
   return { nulls, odd, neg };

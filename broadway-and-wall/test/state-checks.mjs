@@ -364,8 +364,13 @@ export function checkInvariants(E, s, parcels, prev) {
                 bad("loan", at, `balance ${l.balance}`);
             if (!fin(l.principal) || l.principal <= 0)
                 bad("loan", at, `original principal ${l.principal}`);
-            if (l.balance > l.principal + 1)
-                bad("loan", at, `balance ${Math.round(l.balance)} exceeds original principal ${Math.round(l.principal)}`);
+            // The payments that were missed are owed on top of what was lent, and are all that may be (playerloans.rs
+            // miss_payment writes them on the balance and on pastDue together).
+            const behind = l.pastDue ?? 0;
+            if (!fin(behind) || behind < 0 || behind > l.balance + 1)
+                bad("loan", at, `past due ${l.pastDue} on a balance of ${Math.round(l.balance)}`);
+            if (l.balance - behind > l.principal + 1)
+                bad("loan", at, `balance ${Math.round(l.balance)}, ${Math.round(behind)} of it past due, exceeds original principal ${Math.round(l.principal)}`);
             if (!fin(l.ratePct) || l.ratePct < 0 || l.ratePct > 60)
                 bad("loan", at, `coupon ${l.ratePct}%`);
             if (!fin(l.monthlyPmt) || l.monthlyPmt < 0)
@@ -453,7 +458,27 @@ export function checkInvariants(E, s, parcels, prev) {
             // ask through the floor of whatever it is measured against.
             const lr = resolveRec(parcels, s, li.bbl);
             const v = lr ? conveyedValue(s, lr, li.bbl, !!li.distress) : 0;
-            if (v > 0 && li.ask < v * 0.60) {
+            // A lender, or an owner that has to sell and has run out of time, asks what the best buyer in town would pay
+            // (listings.rs come_down), and a town whose builders have no money left pays a third of what a site is worth to
+            // them. So its ask is held to that buyer and not to the appraisal: asking less than somebody would pay is the
+            // fault this looks for. An owner with time to sell and one that has caught up on its loan answer to the
+            // appraisal.
+            const loan = s.streetLoans?.[li.bbl];
+            const time = loan && (li.reason === "maturity" ? loan.maturityM - s.month > (E.qaRead?.("selling.execSellM") ?? 0) : !li.reason && loan.balloonM == null && !(loan.arrearsMs > 0));
+            let least = v;
+            if (v > 0 && li.ask < v * 0.60 && li.distress && !time && E.qaRead) {
+                // its ask was struck during the month, and a buyer's money comes and goes: under what one would pay both as the
+                // month began and as it closed (a look with no month before it says nothing).
+                // One listed this month is priced on whoever has the money that day, and its broker prices it again next month
+                const built = lr.class !== "land" && lr.bldgArea > 0;
+                least = 0;
+                if (prev && li.listedM < s.month) least = Math.min(v, ...[prev, s].map((at) => {
+                    E.hold(at);
+                    const { bids } = E.qaRead(built ? "selling.bidRound" : "selling.landBidRound", li.bbl, { ...li, ask: v, reserve: 1, reason: "maturity" });
+                    return Math.max(0, ...bids.map((b) => Math.min(b.max, b.afford ?? b.max)));
+                }));
+            }
+            if (v > 0 && li.ask < least * 0.60) {
                 bad("listing", `listing ${li.bbl}`, `asking ${(li.ask / 1e6).toFixed(2)}M against a ${(v / 1e6).toFixed(2)}M appraisal — ${((1 - li.ask / v) * 100).toFixed(0)}% under`);
             }
         }

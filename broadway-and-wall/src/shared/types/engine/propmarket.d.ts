@@ -228,6 +228,11 @@ export declare function streetBestBid(s: GameState, parcels: ParcelTable, rec: P
     cond?: Condition;
     condIdx?: number;
 }): number;
+/** What that estimate is good to either side: the spread of buyers' own values (bidround.rs shade). About half of best bids land inside it (test/sale-page-after.mjs). */
+export declare function bestBidRange(best: number): {
+    lo: number;
+    hi: number;
+};
 export interface Bid {
     r: Rival;
     max: number;

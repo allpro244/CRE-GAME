@@ -221,7 +221,7 @@ pub fn supportable_occ(e: &Econ, rec: &ParcelRecord, use_: Option<&str>) -> f64 
 
 /// value.ts condWear: a month's wear on the bricks
 pub fn cond_wear(rec: &ParcelRecord, q: f64) -> f64 {
-    let age = START_YEAR + (q / 12.0).floor() - rec.yearBuilt.0;
+    let age = START_YEAR + (q / 12.0).floor() - super::rent::eff_year(rec);
     T::get(T::COND_DECAY, rec.class.as_str()).unwrap_or(0.0024) * (1.0 + min(0.50, age / 220.0)) * super::dealview::spec_wear_mult(rec.buildSpec.map(|v| v.0))
 }
 /// value.ts capPlanBillMo
@@ -414,5 +414,6 @@ pub fn renewal_intent(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord,
         Some(sm::Goes::Better(at)) => format!("better deal available at {at}"),
         Some(g) => g.line(),
     };
-    RenewalRead { p: o.p, why: vec![why], outgrown: if case.outgrown { Some(case.need) } else { None } }
+    // (it may be closing the office with this lease, and does not say so until its notice)
+    RenewalRead { p: o.p * (1.0 - sm::closing_odds(&s.econ, &t)), why: vec![why], outgrown: if case.outgrown { Some(case.need) } else { None } }
 }

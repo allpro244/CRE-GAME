@@ -3,6 +3,14 @@ import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { isIronman } from "@/shared/setup";
 
+/** A name for a save of `month` that no save has yet: "Game Apr 2002". */
+export function freeName(slots: readonly { slot: string }[], month: number): string {
+  const base = `Game ${monthLabel(month)}`;
+  let name = base;
+  for (let n = 2; slots.some((m) => m.slot === name); n++) name = `${base} (${n})`;
+  return name;
+}
+
 /**
  * A GAME ABOUT TO BE REPLACED. A new game or a loaded save takes over the automatic save, and with it the only copy of a
  * game that was never saved under a name. `leave(then)` runs `then` at once when nothing is lost, and asks first when
@@ -20,8 +28,7 @@ export function useLeaveGame(): [leave: (then: () => void) => void, card: ReactN
   if (!then || !at) return [leave, null];
 
   const date = monthLabel(at.month);
-  let name = `Game ${date}`;
-  for (let n = 2; slots.some((m) => m.slot === name); n++) name = `Game ${date} (${n})`;
+  const name = freeName(slots, at.month);
   const st = useStore.getState();
   const go = () => { setThen(null); then(); };
   return [leave, (

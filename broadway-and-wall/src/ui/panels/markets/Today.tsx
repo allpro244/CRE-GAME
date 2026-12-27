@@ -37,20 +37,17 @@
  */
 import type { ReactNode } from "react";
 import { useStore } from "@/state/store";
+import { rollRead } from "@/ui/deedMarks";
+import { lenderQuote } from "@/ui/lenderQuote";
 import { derive } from "@/ui/derive";
 import type { BuiltClass, EconHistoryPoint, GameState } from "@/shared/engineTypes";
 import { START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
-import { netEquivalentRent, resolveRec, rentableFromSpec, flatsRollPsf, useRentableSf } from "@/iface/gen/value";
+import { netEquivalentRent, resolveRec, rentableFromSpec } from "@/iface/gen/value";
 import { classBuildCostPsf } from "@/iface/gen/dev";
 import { availability } from "@/iface/gen/space";
-import { shortIndexOf } from "@/iface/gen/market";
 import { SECTOR_LABEL, CITY_STOCK } from "@/shared/market";
 import { salesYear } from "@/iface/gen/comps";
-import { statedLtv, productSpread, onIncome } from "@/iface/gen/debt";
-import { PRODUCTS } from "@/shared/debt";
-import { bankRatePct } from "@/iface/gen/pricing";
-import { stayingPower } from "@/iface/gen/lenders";
 import { occupancyRead } from "@/iface/gen/leasing";
 import { realRentYoy } from "@/ui/panels/EconomyPage";
 import { MarketClock } from "./Clock";
@@ -79,6 +76,14 @@ export const plain = (t: string) => t.replace(/\s+—\s+/g, ": ");
 
 /** A year ago on the record, or undefined before the town is a year old. */
 const yearAgo = (h: EconHistoryPoint[]) => (h.length > 12 ? h[h.length - 13] : undefined);
+
+/** What a building's rent is worth at the market's cap rate, now against its best month of the last five years: 0 at the high.
+ *  Prices fall on their own clock, not the job market's, which the phase in the top bar is read from. Undefined for a year. */
+export function offHigh(e: GameState["econ"], k: BuiltClass): number | undefined {
+  const h = (e.history ?? []).slice(-60).map((x) => (x.effRent?.[k] ?? x.rent?.[k] ?? NaN) / (x.cap?.[k] ?? NaN)).filter((v) => v > 0);
+  const now = (e.effRentIdx?.[k] ?? e.rentIdx[k]) / e.capRate[k];
+  return h.length < 13 ? undefined : Math.min(0, now / Math.max(...h) - 1);
+}
 
 /** The reference shell's rentable share of its gross floor (dev.ts classBuildCostPsfRentable's own ratio).
  *  Asked when the page draws: at import the engine is not there yet and answers 0. */
@@ -135,24 +140,20 @@ function RangeBar({ series, now, q, fmt }: { series: number[]; now: number; q: n
 
 export function yourClass(game: GameState, parcels: ParcelTable) {
   return derive(game, "mt-yours", () => {
-    const out: Partial<Record<BuiltClass, { sf: number; n: number; occ: number; rent: number | null }>> = {};
+    const out: Partial<Record<BuiltClass, { sf: number; n: number; occ: number; leased: number; rentYr: number; rent: number | null; mktYr: number; mkt: number | null }>> = {};
     for (const h of Object.values(game.holdings ?? {})) {
       const rec = resolveRec(parcels, game, h.bbl);
       if (!rec || !(rec.bldgArea > 0) || !CLASSES.includes(rec.class as BuiltClass) || h.groundLeased) continue;
       const k = rec.class as BuiltClass;
-      const o = (out[k] ??= { sf: 0, n: 0, occ: 0, rent: 0 });
+      const o = (out[k] ??= { sf: 0, n: 0, occ: 0, leased: 0, rentYr: 0, rent: null, mktYr: 0, mkt: null });
       const occ = occupancyRead(rec, h).lettableOcc;
-      const leased = h.tenants.reduce((a, t) => a + t.sf, 0);
-      const flats = useRentableSf(rec, "multifamily") * (h.occ ?? 0);
-      const roll = h.tenants.reduce((a, t) => a + t.rentPsf * t.sf, 0) + (flats > 0 ? flats * flatsRollPsf(rec, game.econ, h) : 0);
+      const r = rollRead(game, rec, h);
       o.n++; o.sf += rec.bldgArea; o.occ += occ * rec.bldgArea;
-      (o as { leased?: number }).leased = ((o as { leased?: number }).leased ?? 0) + leased + flats;
-      o.rent = (o.rent ?? 0) + roll;
+      o.leased += r.leasedSf; o.rentYr += r.rentYr; o.mktYr += r.mktPsf * r.leasedSf;
     }
     for (const o of Object.values(out)) {
-      const leased = (o as { leased?: number }).leased ?? 0;
       o.occ = o.sf > 0 ? o.occ / o.sf : 0;
-      o.rent = leased > 0 ? (o.rent ?? 0) / leased : null;
+      if (o.leased > 0) { o.rent = o.rentYr / o.leased; o.mkt = o.mktYr / o.leased; }
     }
     return out;
   }, [parcels]);
@@ -164,12 +165,10 @@ function lendingNow(game: GameState) {
   return derive(game, "mt-lending", () => {
     const quotes: { name: string; ltv: number; over: number; only: string }[] = [];
     for (const l of game.lenders ?? []) {
-      if (l.failedM !== undefined || stayingPower(game, l).word === "closed") continue;
-      const p = PRODUCTS.find((x) => x.lender === l.name && !x.mezz && onIncome(x));
-      if (!p) continue;
-      const bench = p.floating ? shortIndexOf(game.econ) : game.econ.indexRate;
-      const rate = bankRatePct(bench, productSpread(game, p));
-      quotes.push({ name: l.name, ltv: statedLtv(game, p).ltv, over: rate - game.econ.indexRate, only: p.classes ? ` (${p.classes.map((c) => SECTOR_LABEL[c as BuiltClass].toLowerCase()).join(", ")} only)` : "" });
+      const q = lenderQuote(game, l);
+      if (!q || q.land) continue;
+      const { p, rate, ltv } = q;
+      quotes.push({ name: l.name, ltv, over: rate - game.econ.indexRate, only: p.classes ? ` (${p.classes.map((c) => SECTOR_LABEL[c as BuiltClass].toLowerCase()).join(", ")} only)` : "" });
     }
     if (!quotes.length) return null;
     const ltvs = quotes.map((x) => x.ltv), overs = quotes.map((x) => x.over).sort((a, b) => a - b);
@@ -241,6 +240,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
             <th className="n">Real rent, 1 yr</th>
             <th className="n" colSpan={2}><Gloss term="cap rate">Cap rate</Gloss></th>
             <th className="n">Cap rate, 1 yr</th>
+            <th className="n">Rent / cap rate, vs 5-yr high</th>
             <th className="n">Land</th>
             <th className="n">Construction cost</th>
             <th className="n"><Gloss term="development spread">Development spread</Gloss></th>
@@ -254,6 +254,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
             const rent = e.rentIdx[k], ry = realRentYoy(e, k);
             const cap = e.capRate[k];
             const capAgo = ago?.cap?.[k];
+            const off = offHigh(e, k);
             const l = land?.[k];
             const sp = spreadOf(e, k, l?.psf ?? null);
             const y = yours[k];
@@ -274,6 +275,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
                   <RangeBar series={hist.map((h) => h.cap?.[k] ?? NaN)} now={cap} q={q} fmt={pct2} />
                 </td>
                 <td className="n">{capAgo !== undefined ? bps(cap - capAgo) : ""}</td>
+                <td className="n">{off !== undefined ? pctCh(off) : ""}</td>
                 <td className={"n" + old} title={lateTitle}>{l ? `$${l.psf.toFixed(0)}` : land ? "None" : ""}</td>
                 <td className="n">${sp.build.toFixed(0)}</td>
                 <td className={"n" + (sp.spread !== null && Number(sp.spread.toFixed(1)) > 0 ? " pos" : "") + old} title={lateTitle}>

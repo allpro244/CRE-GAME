@@ -26,6 +26,9 @@ const ok = (c, msg) => { console.log(`  ${c ? "OK  " : "FAIL"}  ${msg}`); if (!c
 
 let g = E.firstListings(E.newGame(Number(process.env.SEED ?? 12007), parcels), parcels, bbls);
 for (let m = 0; m < Number(process.env.MONTHS ?? 3); m++) g = E.advanceMonth(g, parcels, bbls, adjacency);
+// each firm's deeds on one fund's clock, so the vintage a case sets is every deed's
+for (const r of g.rivals) delete r.deedFundM;
+E.touched(g);
 const built = (s, b) => { const rec = E.resolveRec(parcels, s, b); return rec && rec.class !== "land" && rec.bldgArea > 0; };
 const closed = g.rivals.filter((r) => r.failedM === undefined && !r.stressMs && r.homeBy === undefined
   && E.mindOf(g, r).horizon.kind === "closed_end" && r.bbls.filter((b) => built(g, b) && !g.holdings[b]).length >= 4);
@@ -85,8 +88,8 @@ console.log("at its hard end");
 {
   const r = closed[0];
   const n = r.bbls.filter((b) => !g.holdings[b] && !g.listings.some((l) => l.bbl === b && l.sellerId !== r.id)).length;
-  // the street's package book emptied, so the fund's own ticket is the test
-  const { s, fresh, pkgs } = runWith([[r.id, (x, s) => { s.portfolios = []; x.fundM = s.month - life(s, x) - 23; }]]);
+  // the street's package book emptied, and you able to pay for it, so the fund's own ticket is the test
+  const { s, fresh, pkgs } = runWith([[r.id, (x, s) => { s.portfolios = []; s.cash = 1e10; x.fundM = s.month - life(s, x) - 23; }]]);
   const pkg = pkgs.find((p) => p.sellerId === r.id);
   console.log(`    ${r.name}: ${n} deeds; package ${pkg ? `${pkg.bbls.length} at ${Math.round(pkg.ask / 1e3)}K, runs to ${pkg.expiresM}` : "none"}`);
   ok(!!pkg && pkg.bbls.length >= 4, "four or more deeds left at the deadline go out as one package");
@@ -96,7 +99,7 @@ console.log("at its hard end");
   ok(!fresh.some((l) => l.sellerId === r.id && pkg?.bbls.includes(l.bbl)), "nothing in the package is also listed");
   // with the street's three packages up, it sells deed by deed on forced terms
   const full = runWith([[r.id, (x, s) => {
-    s.portfolios = [0, 1, 2].map((i) => ({ id: `t${i}`, bbls: [], ask: 1, gross: 1, listedM: s.month, expiresM: s.month + 12, cuts: 0, sellerId: `other${i}` }));
+    s.portfolios = [0, 1, 2].map((i) => ({ id: `t${i}`, bbls: [], ask: 1, gross: 1, listedM: s.month, expiresM: s.month + 12, cuts: 0, sellerId: `other${i}`, reason: "test" }));
     x.fundM = s.month - life(s, x) - 23;
   }]]);
   const solo = full.fresh.filter((l) => l.sellerId === r.id);
@@ -105,7 +108,7 @@ console.log("at its hard end");
   ok(solo.every((l) => {
     const x = full.s.rivals.find((y) => y.id === r.id);
     const rec = E.resolveRec(parcels, full.s, l.bbl);
-    return l.reserve === E.sellerTerms(full.s, x, rec, l.bbl, E.conveyedValue(full.s, rec, l.bbl, false, E.assetGrade(x, rec)), "forced", E.assetGrade(x, rec)).reserve;
+    return l.reserve === E.sellerTerms(full.s, parcels, x, rec, l.bbl, E.conveyedValue(full.s, rec, l.bbl, false, E.assetGrade(x, rec)), "forced", E.assetGrade(x, rec)).reserve;
   }), "each on forced terms: a reserve that only clears its loan");
 }
 
@@ -115,7 +118,7 @@ console.log("money called home");
     && x.bbls.filter((b) => built(g, b) && !g.holdings[b]).length >= 4);
   if (!r) ok(false, "an evergreen firm with four or more buildings");
   else {
-    const { pkgs } = runWith([[r.id, (x, s) => { s.portfolios = []; x.homeBy = s.month - 23; }]]);
+    const { pkgs } = runWith([[r.id, (x, s) => { s.portfolios = []; s.cash = 1e10; x.homeBy = s.month - 23; }]]);
     const pkg = pkgs.find((p) => p.sellerId === r.id);
     console.log(`    ${r.name}: package ${pkg ? pkg.bbls.length : "none"}`);
     ok(!!pkg && /called their money home/.test(pkg.reason), "its book goes out as one package at the deadline");

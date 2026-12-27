@@ -9,34 +9,25 @@
 // flats holds only the ground-floor shop. This renders both against a listed
 // apartment building with flats and fails if either line ignores them.
 // Harness built the way test/leasing-page.mjs builds its own.
-import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { runPage } from "./page-render.mjs";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const APP = join(HERE, "..");
-const ENTRY = join(HERE, ".glance-flats.tsx");
-const OUT = join(HERE, ".glance-flats.mjs");
-
-writeFileSync(ENTRY, String.raw`
+await runPage("glance-flats", String.raw`
 import React from "react";
 import { renderToString } from "react-dom/server";
 import { useStore } from "@/state/store";
 import { GlanceCard } from "@/ui/panels/GlanceCard";
 import { OfferDesk } from "@/ui/panels/AcquireDesk";
 import { readMemo } from "@/ui/panels/PropertyOverview";
-import { newGame, advanceMonth, firstListings } from "@/engine/sim";
-import { normalizeParcels } from "@/engine/mix";
-import { resolveRec, inPlace } from "@/engine/value";
 import { makeCity, PROCEDURAL, REFERENCE_SEED } from "@/citygen/index.mjs";
+import { E, show } from "game";
+import { resolveRec, inPlace } from "@/iface/gen/value";
+
+const { advanceMonth, firstListings, newGame, normalizeParcels } = E;
 
 const built = makeCity(PROCEDURAL, REFERENCE_SEED, {});
 normalizeParcels(built.parcels);
 const parcels = built.parcels, bbls = Object.keys(parcels);
 let g = firstListings(newGame(550991, parcels), parcels, bbls);
-const origUses = React.useSyncExternalStore;
-(React as any).useSyncExternalStore = (sub: any, get: any) => origUses(sub, get, get);
 let fails = 0;
 const ok = (name: string, cond: boolean) => { console.log((cond ? "PASS  " : "FAIL  ") + name); if (!cond) fails++; };
 const text = (h: string) => h.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
@@ -67,27 +58,3 @@ if (found) {
 }
 process.exit(fails ? 1 : 0);
 `);
-
-// The API rather than the CLI, for one plugin: Vite's `?worker&inline`
-// imports (the sim and town workers) mean nothing to esbuild, and the page
-// never starts a worker under renderToString, so each resolves to an empty
-// class. The CLI cannot express that; it failed the whole harness instead.
-const { build } = await import("esbuild");
-try {
-  await build({
-    entryPoints: [ENTRY], bundle: true, format: "esm", platform: "node", jsx: "automatic", logLevel: "warning",
-    alias: { "@": join(APP, "src") }, loader: { ".css": "empty" },
-    external: ["react", "react-dom", "zustand", "maplibre-gl", "three", "pmtiles"],
-    banner: { js: "globalThis.window = globalThis; globalThis.addEventListener ??= () => {}; globalThis.removeEventListener ??= () => {}; globalThis.document = globalThis.document ?? { addEventListener() {}, removeEventListener() {} }; globalThis.location ??= { search: \"\", href: \"\", hash: \"\" };" },
-    outfile: OUT,
-    plugins: [{
-      name: "vite-worker-stub",
-      setup(b) {
-        b.onResolve({ filter: /\?worker/ }, (a) => ({ path: a.path, namespace: "worker-stub" }));
-        b.onLoad({ filter: /.*/, namespace: "worker-stub" }, () => ({ contents: "export default class {}", loader: "js" }));
-      },
-    }],
-  });
-} catch { process.exit(1); }
-const run = spawnSync(process.execPath, [OUT], { stdio: "inherit", cwd: APP });
-process.exit(run.status ?? 1);

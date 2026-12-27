@@ -63,16 +63,18 @@ const advance = (g, n) => {
       if (n.bbl && /first look/i.test(n.text)) lookNewsWithBbl++;
     }
     // anything that was inside its window last month must still be on the tape
-    // (or the window's over) — never absorbed by somebody else mid-window
+    // (or the window's over) — never absorbed by somebody else mid-window. An owner whose building is now worth more
+    // than it asks may take it off the market (listings.rs WITHDRAW_AT): that is not a buyer getting in ahead of you
     for (const [bbl, until] of before) {
-      if (g.month < until && !g.listings.some((l) => l.bbl === bbl) && !g.holdings[bbl]) stolenInWindow++;
+      if (g.month < until && !g.listings.some((l) => l.bbl === bbl) && !g.holdings[bbl] && g.withdrawn?.[bbl]?.m !== g.month) stolenInWindow++;
     }
   }
   ok("first looks arrive off-tape for a principal with a book", earlySeen.size >= 1, `${earlySeen.size} in 5 years`);
   ok("every look opens a real window", [...earlySeen.values()].every((x) => x.earlyUntilM > x.listedM));
   ok("nobody takes a building during your window", stolenInWindow === 0, `${stolenInWindow} stolen`);
-  ok("lapsed looks are counted against you", Object.values(g.brokerRel).reduce((n, r) => n + r.ignores, 0) >= 1,
-    `${Object.values(g.brokerRel).reduce((n, r) => n + r.ignores, 0)} ignores recorded`);
+  ok("a look passed on is a call less likely, for that class alone", Object.values(g.brokerRel).some((r) => Object.values(r.looks ?? {}).some((l) => l.shown > l.taken))
+    && Object.keys(g.brokerRel).some((b) => E.brokerLooks(g, b).some((x) => x.odds < 0.5)), JSON.stringify(Object.values(g.brokerRel).map((r) => r.looks)));
+  ok("and no mark against you", Object.keys(g.brokerRel).every((b) => { const r = g.brokerRel[b]; return E.brokerScore(g, b) === r.fees * (g.month - r.lastFeeM > 72 ? 0.5 : 1); }));
   ok("first-look news can put the camera on the listing", lookNewsWithBbl >= 1, `${lookNewsWithBbl} notices`);
   ok("early-look attention routes to marketplace",
     E.routeAttention("early-look:0000010001:0", g).page === "market");
@@ -86,18 +88,24 @@ const advance = (g, n) => {
     && !Object.values(g.brokerRel ?? {}).some((r) => r.fees > 0));
 }
 
-// ---- 4 · decay: ignored looks and years of silence -------------------------
+// ---- 4 · decay: years of silence, not looks passed on -------------------------
 {
   const g = E.firstListings(E.newGame(31337, parcels), parcels, bbls);
   g.brokerRel = { b0: { name: E.houseBrokerName(g, 0), fees: 4, lastFeeM: g.month, ignores: 0 } };
   const fresh = E.brokerScore(g, "b0");
   g.brokerRel.b0.ignores = 2;
   const snubbed = E.brokerScore(g, "b0");
-  ok("ignored looks decay the score", snubbed < fresh, `${fresh} -> ${snubbed}`);
+  ok("looks passed on leave the score alone", snubbed === fresh, `${fresh} -> ${snubbed}`);
   g.brokerRel.b0.ignores = 0;
   g.month += 100;
   ok("years of silence fade the score", E.brokerScore(g, "b0") < fresh, `${fresh} -> ${E.brokerScore(g, "b0")}`);
-  ok("faded + snubbed drops below the window threshold", (g.brokerRel.b0.ignores = 1, E.brokerScore(g, "b0") < E.EARLY_FEES));
+  ok("faded drops below the window threshold", E.brokerScore(g, "b0") < E.EARLY_FEES);
+  // three office looks passed, one shop bought: fewer calls about offices, more about shops, the same about the rest
+  g.brokerRel.b0.looks = { office: { shown: 3, taken: 0, m: g.month }, retail: { shown: 1, taken: 1, m: g.month } };
+  const odds = Object.fromEntries(E.brokerLooks(g, "b0").map((x) => [x.class, x.odds]));
+  ok("a broker rings less about what you pass on and more about what you buy", odds.office === 0.2 && odds.retail > 0.66, JSON.stringify(odds));
+  g.month += 100;
+  ok("and forgets in time", E.brokerLooks(g, "b0").every((x) => x.odds === 0.5));
 }
 
 console.log(fails ? `\n${fails} FAILURE(S)` : "\nall green");

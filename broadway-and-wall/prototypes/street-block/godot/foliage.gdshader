@@ -1,6 +1,6 @@
 // Leaf cards for the kit's street tree (streets.gd swaps the 'leaves' material for this).
-// Each card is a clump of leaves drawn here: a grid of cells, one leaf per cell at a random
-// offset and angle, the clump fading out toward the card's rim so no square edge shows.
+// Each card is a spray drawn here: a stem from its base (u 0) to its tip (u 1) along the middle, and a grid of
+// cells, one leaf per cell, standing off the stem to both sides, thinning out toward the card's rim.
 // Alpha-scissored (no sorting); the instance colour tints the planting.
 shader_type spatial;
 render_mode cull_disabled;
@@ -16,6 +16,7 @@ varying vec3 tint;
 varying flat float turn_offset;
 varying float canopy_light;
 varying flat float spray;
+varying flat float grain;
 varying vec3 crown_normal;
 varying float branch_light;
 
@@ -29,6 +30,13 @@ void vertex() {
 	// vertices away from the branch tips, including during leaf fall.
 	float form = fract(dot(origin,vec2(0.3721,0.1277)));
 	spray = fract(dot(NORMAL,vec3(13.1,29.8,43.2))+form);
+	// a bigger tree has more leaves, not bigger ones
+	grain = cells*clamp(length(MODEL_MATRIX[0].xyz),0.8,2.1)*max(1.0,UV2.x);
+	// Farther off each cell is two leaves wide, then four: a spray stays a spray of leaves until it is a few pixels, and never one
+	// big ragged leaf. By the player's distance, so its shadow is the same spray; each spray changes over at a distance of its own.
+	float size = length(MODEL_MATRIX[0].xyz)*max(UV2.y,0.3);
+	float px = 0.00107*pixel_share*distance((MODEL_MATRIX*vec4(VERTEX,1.0)).xyz,MAIN_CAM_INV_VIEW_MATRIX[3].xyz);
+	grain = max(min(grain,3.0),grain*exp2(-floor(max(0.0,log2(px*grain/(size*0.36)))+0.8*fract(dot(NORMAL,vec3(53.1,17.8,31.2))))));
 	canopy_light = smoothstep(2.0,8.5,VERTEX.y);
 	// Let the same branch-sized patches fall in and out of shade
 	// across adjacent sprays. Sample in tree space at both detail levels.
@@ -50,15 +58,19 @@ void fragment() {
 	float rim = length(uv - 0.5) * 2.0;
 	// When the leaves are below a pixel, resolve a single irregular
 	// spray instead of evaluating nine individual leaf candidates.
-	vec2 g = uv * cells;
+	vec2 g = uv * vec2(1.35,1.0) * grain;
 	float span = length(pixel_share*fwidth(g));
 	float cluster = smoothstep(0.52,1.42,span);
 	float fall = smoothstep(0.62,0.95,city_season);
 	vec2 id = floor(g);
+	vec2 own = floor(vec2(spray*61.0,spray*17.0));   // (no two sprays alike)
 	float best = 0.0;
 	float shade = 0.0;
-	float fringe = h1(id*1.3);
-	float keep = step(rim,1.0-0.15*fringe);
+	float rib = 0.0;
+	float fringe = h1(id*1.3+own);
+	// side shoots: the outline goes in and out along the stem, each side in its own turn
+	float shoots = 0.13*sin(uv.x*(15.0+5.0*spray)+step(0.5,uv.y)*2.6+spray*9.0);
+	float keep = step(rim+shoots,0.93-0.26*fringe);
 	// Outside the rim no leaf is kept, so none is looked for (but its shade still colours a clump, or a twig as leaves fall).
 	if (cluster < 1.0 && (keep > 0.0 || cluster > 0.0 || fall > 0.0 || every_leaf)) {
 		for (int dx = -1; dx <= 1; dx++) {
@@ -67,16 +79,17 @@ void fragment() {
 				// a leaf lies within 0.4 of its cell's middle and reaches 0.69 from its own: further than both, it cannot be here
 				vec2 away = abs(g - c - 0.5);
 				if (max(away.x, away.y) > 1.095 && !every_leaf) { continue; }
-				float r = h1(c);
+				float r = h1(c+own);
+				if (r < 0.1) { continue; }   // (a gap here and there)
 				vec2 o = c + 0.5 + (vec2(h1(c + 3.7), h1(c + 9.1)) - 0.5) * 0.8;
-				float a = r * 6.2832;
+				float a = (o.y > 0.5*grain ? 0.85 : -0.85) + (h1(c+own+5.3)-0.5)*1.9;
 				vec2 d = g - o;
-				d = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * d;
+				d = mat2(vec2(cos(a), -sin(a)), vec2(sin(a), cos(a))) * d;
 				// a leaf: an ellipse pointed at both ends
 				float e = length(d / vec2(0.69, 0.365));
 				float pt = abs(d.x) / 0.62;
 				float inside = 1.0 - smoothstep(0.85, 1.0, e + pt * pt * 0.25);
-				if (inside > best) { best = inside; shade = r; }
+				if (inside > best) { best = inside; shade = r; rib = sign(d.y); }
 			}
 		}
 	}
@@ -96,30 +109,24 @@ void fragment() {
 	float bound = rim+0.18*(spray-0.5)+edge+shape/max(1.0,rim*rim);
 	float clump = (1.0-smoothstep(0.59,1.0,bound))*(1.0-smoothstep(0.87,1.03,rim));
 	float leafa = mix(leaves,clump*step(fall*1.05,spray),cluster);
-	// and the card shows the crown's fine twigs instead: spokes from the card's middle that
-	// wander, fork and thin toward the rim
-	vec2 d = uv - 0.5;
-	float ang = atan(d.y, d.x) / 6.2832 + 0.5;
-	float r = length(d) * 2.0;
-	float spokes = 7.0;
-	float px = pixel_share*fwidth(ang * spokes);
-	float twig = 0.0;
-	if (fall > 0.0 || every_leaf) {   // (in leaf they are not drawn at all)
-		float wob = (h1(floor(vec2(ang * spokes, r * 3.0)) + 1.7) - 0.5) * 0.25 * r;
-		float a1 = fract(ang * spokes + wob);
-		// the card's twigs only where they are wider than a pixel or so: smaller, the alpha cut
-		// broke them into black specks; far off the crown is its modelled limbs and branches
-		twig = 1.0 - smoothstep(0.0, 0.055 * (1.2 - r), min(a1, 1.0 - a1));
-		float a2 = fract(ang * spokes * 2.0 + 0.5 + wob * 1.7);
-		twig = max(twig, (1.0 - smoothstep(0.0, 0.038 * (1.1 - r), min(a2, 1.0 - a2))) * step(0.45, r));
-		twig *= 1.0 - smoothstep(0.03, 0.06, px);
-		twig *= step(r, 0.92) * step(0.08, r);
+	// and the card shows its twig: the stem, and side shoots off it, forward and alternate, thinner toward the rim
+	float v = abs(uv.y-0.5);
+	float thin = pixel_share*fwidth(uv.y);
+	float stem = step(v,max(0.007+0.008*(1.0-uv.x),0.45*thin));   // (never under a pixel wide, or it breaks into specks)
+	stem *= step(uv.x,0.9)*step(thin,0.05);
+	float twig = stem;
+	if (fall > 0.0 || every_leaf) {   // (in leaf the shoots are not drawn at all)
+		float along = (uv.x-v*0.85)*7.0+step(0.5,uv.y)*0.5;
+		float px = pixel_share*fwidth(along);
+		float shoot = abs(fract(along+0.2*(h1(vec2(floor(along),1.7)+own)-0.5))-0.5);
+		twig = max(twig,(1.0-smoothstep(0.02,0.085*(1.15-rim),shoot))*step(rim,0.9)*(1.0-smoothstep(0.12,0.3,px)));
 	}
+	float wood = stem*(1.0-best*keep)*(1.0-cluster);
 
-	ALPHA = max(leafa, twig * fall);
+	ALPHA = max(max(leafa, twig * fall), wood);
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	float sunlit = mix(shade, 0.26+0.37*spray+0.20*fringe, cluster);
-	vec3 col = leaf.rgb * tint * (0.78 + 0.42 * sunlit) * (1.0 - 0.18 * core);
+	vec3 col = leaf.rgb * tint * (0.78 + 0.42 * sunlit) * (1.0 - 0.18 * core) * (1.0 + 0.09*rib*(1.0-cluster));
 	// spring fresh yellow-green; autumn turns leaf by leaf to yellow, orange and russet
 	col = mix(col * vec3(1.05, 1.15, 0.7), col, smoothstep(0.0, 0.22, city_season));
 	float turn = smoothstep(0.38, 0.63, city_season + turn_offset + (sunlit - 0.5) * 0.10);
@@ -133,7 +140,7 @@ void fragment() {
 	col = mix(col,vec3(dot(col,vec3(0.25,0.62,0.13))),0.26);
 	col *= branch_light;
 	col *= (0.77+0.23*canopy_light)*(0.85+0.15*up);
-	col = mix(col, vec3(0.12, 0.1, 0.085), step(leafa, 0.5) * fall);   // bare wood, grey-brown
+	col = mix(col, vec3(0.12, 0.1, 0.085), step(leafa, 0.5) * max(fall, step(0.5, wood)));   // bare wood, grey-brown
 	ALBEDO = col;
 	ROUGHNESS = 0.75;
 	SPECULAR = 0.16;

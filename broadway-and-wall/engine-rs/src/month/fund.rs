@@ -11,7 +11,7 @@
 //! leaves the state alone, so it has no port here.
 use crate::fmt::{number_to_string, to_fixed};
 use crate::jsnum::{max, min, round};
-use crate::state::types::{BooksMonth, BooksYear, GameState, GameStateFfNetwork, GameStateFundHistoryItem, Holding, NewsItem, NewsItemKind, PlayerFund, PnlYear, SponsorEvent};
+use crate::state::types::{BooksMonth, BooksYear, WorkoutStage, GameState, GameStateFfNetwork, GameStateFundHistoryItem, Holding, NewsItem, NewsItemKind, PlayerFund, PnlYear, SponsorEvent};
 use crate::state::{JsMap, JsNum, Nullable};
 use super::demand::money;
 use super::econ::month_label;
@@ -28,14 +28,40 @@ pub(super) fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
 }
 fn fund(s: &GameState) -> Option<&PlayerFund> { match &s.fund { Some(Nullable::Val(f)) => Some(f), _ => None } }
 pub(super) fn fm(s: &mut GameState) -> &mut PlayerFund { match &mut s.fund { Some(Nullable::Val(f)) => f, _ => unreachable!("no fund") } }
-pub(super) fn live(s: &GameState) -> bool { fund(s).is_some_and(|f| f.settled != Some(true)) }
+pub(crate) fn live(s: &GameState) -> bool { fund(s).is_some_and(|f| f.settled != Some(true)) }
 
 // ── the books ───────────────────────────────────────────────────────────
 
 fn add_opt(x: &mut Option<JsNum>, amt: f64) { *x = Some(JsNum(or(*x, 0.0) + amt)); }
 fn add(x: &mut JsNum, amt: f64) { *x = JsNum(nz(x.0) + amt); }
 /// logBooks for a line that names no deed: the year's books, the month's, and the income statement.
-pub fn log_books(s: &mut GameState, key: &str, amt: f64) { log_books_inner(s, key, amt, true) }
+pub fn log_books(s: &mut GameState, key: &str, amt: f64) {
+    super::nwwhy::flow(s, "", key, amt);
+    log_books_inner(s, key, amt, true)
+}
+/// A line of the live fund's own money that names no deed: in the books, and only the manager's share of it taxed as
+/// the manager's.
+pub(crate) fn log_books_fund(s: &mut GameState, key: &str, amt: f64) {
+    let gp = fund(s).map_or(0.0, gp_capital_share);
+    let sign = if key == "interest" { 1.0 } else if key == "ga" { -1.0 } else { 0.0 };
+    pnl_add(s, "taxAdj", sign * amt * gp);
+    log_books_inner(s, key, amt, false);
+}
+/// The bank's interest on the fund's cash, at the rate the bank pays on yours.
+pub fn fund_cash_interest(s: &mut GameState) {
+    if !live(s) { return; }
+    let i = round(super::firmbills::cash_interest_monthly(s, fund(s).unwrap().cash.0));
+    if !(i > 0.0) { return; }
+    move_fund_cash(fm(s), i, "interest");
+    log_books_fund(s, "interest", i);
+}
+/// A contract's deposit back from escrow, each part to who paid it.
+pub(crate) fn return_deposit(s: &mut GameState, t: &crate::state::types::Talks) {
+    let dep = or(t.deposit, 0.0);
+    let part = if live(s) { min(dep, or(t.fundDeposit, 0.0)) } else { 0.0 };
+    if part > 0.0 { move_fund_cash(fm(s), part, "escrow"); }
+    s.cash = JsNum(s.cash.0 + dep - part);
+}
 fn log_books_inner(s: &mut GameState, key: &str, amt: f64, pnl: bool) {
     let yr = (s.month.0 / 12.0).floor();
     let z = JsNum(0.0);
@@ -77,43 +103,66 @@ pub fn tag_deed(s: &mut GameState, key: &str, amt: f64, bbl: &str) {
     if sign == 0.0 || amt == 0.0 || !amt.is_finite() { return; }
     let month = s.month.0;
     let led = s.deedCf.get_or_insert_with(JsMap::new);
-    if led.get(bbl).is_none() { led.set(bbl, crate::state::types::DeedLedger { cf: Vec::new(), from: None, pooled: None, plan: None, stamp: None, ni: None, nn: None, ox: None, uw: None }); }
+    if led.get(bbl).is_none() { led.set(bbl, crate::state::types::DeedLedger { cf: Vec::new(), from: None, pooled: None, plan: None, stamp: None, ox: None }); }
     let l = led.get_mut(bbl).unwrap();
     if key == "bought" && amt > 0.0 && l.from.is_none() { l.from = Some(JsNum(month)); }
     let n = l.cf.len();
     if n >= 2 && l.cf[n - 2].0 == month { l.cf[n - 1] = JsNum(round((l.cf[n - 1].0 + sign * amt) * 100.0) / 100.0); }
     else { l.cf.push(JsNum(month)); l.cf.push(JsNum(round(sign * amt * 100.0) / 100.0)); }
 }
-/// vehicleCollect: money into a fund deed is the vehicle's (the GP's advance repaid first)
-pub fn vehicle_collect(s: &mut GameState, amt: f64) {
+thread_local! {
+    /// The player is acting (actions/mod.rs), not the month.
+    static ACTING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+/// Runs `f` as the player's own act: what a click costs the fund past its money, the click lends it.
+pub(crate) fn acting<R>(f: impl FnOnce() -> R) -> R {
+    let was = ACTING.replace(true);
+    let r = f();
+    ACTING.set(was);
+    r
+}
+/// Whether you lend the fund what it is short: always on your own act, in the month only when you said so.
+pub(crate) fn lends(s: &GameState) -> bool { ACTING.get() || fund(s).is_some_and(|f| f.lend == Some(true)) }
+/// What the fund owes past its cash: its unpaid bills.
+pub(crate) fn unpaid(f: &PlayerFund) -> f64 { max(0.0, -f.cash.0) }
+
+/// vehicleCollect: money into a fund deed is the vehicle's (its unpaid bills, then the GP's advance, repaid first)
+pub fn vehicle_collect(s: &mut GameState, amt: f64, kind: &str) {
     if !live(s) || !(amt > 0.0) { return; }
-    let repay = min(amt, max(0.0, or(fund(s).unwrap().gpAdvance, 0.0)));
+    let repay = { let f = fund(s).unwrap(); min(max(0.0, amt - unpaid(f)), max(0.0, or(f.gpAdvance, 0.0))) };
     repay_advance(s, repay);
     let rest = amt - repay;
     s.cash = JsNum(s.cash.0 - rest);
     let f = fm(s);
-    move_fund_cash(f, rest, "deed");
+    move_fund_cash(f, rest, kind);
     add_opt(&mut f.deedSettled, amt);
 }
 /// vehicleReimburse: money out of a fund deed is the vehicle's (its cash, then a call, then the GP's advance)
-pub fn vehicle_reimburse(s: &mut GameState, amt: f64) -> f64 {
+pub fn vehicle_reimburse(s: &mut GameState, amt: f64, bbl: &str, kind: &str) -> f64 {
     if !live(s) || !(amt > 0.0) { return 0.0; }
     let (cash, uncalled) = { let f = fund(s).unwrap(); (f.cash.0, f.uncalled.0) };
     let short = amt - max(0.0, cash);
     if short > 0.0 && uncalled > 0.0 {
         let call = min(short, uncalled);
-        let f = fm(s);
-        call_lp(f, call);
+        let m = s.month;
+        call_lp(fm(s), call, m, Some(bbl));
         log_books(s, "lpCalled", call);
     }
-    let pay = min(amt, max(0.0, fund(s).unwrap().cash.0));
-    move_fund_cash(fm(s), -pay, "deed");
+    // what it has, or the whole bill where nobody lends: the part it cannot pay is a bill it owes
+    let pay = if lends(s) { min(amt, max(0.0, fund(s).unwrap().cash.0)) } else { amt };
+    move_fund_cash(fm(s), -pay, kind);
     s.cash = JsNum(s.cash.0 + pay);
     let adv = amt - pay;
     let f = fm(s);
     if adv > 0.0 { f.gpAdvance = Some(JsNum(or(f.gpAdvance, 0.0) + adv)); }
     f.deedSettled = Some(JsNum(or(f.deedSettled, 0.0) - amt));
     adv
+}
+/// What a line settled through a fund deed was for, on the fund's own ledger (PlayerFund.flows): building work, a price
+/// paid or received and loan money are not the building's rent. "purchase", "sale" and "build" are closings the caller
+/// moved itself (move_fund_cash), so these have names of their own.
+fn deed_flow(key: &str) -> &'static str {
+    match key { "dev" => "works", "bought" => "acquired", "sold" => "proceeds", "borrowed" => "loan", _ => "deed" }
 }
 fn settle_vehicle_deed_flow(s: &mut GameState, key: &str, amt: f64, bbl: &str) {
     if !live(s) || amt == 0.0 || !amt.is_finite() { return; }
@@ -123,9 +172,9 @@ fn settle_vehicle_deed_flow(s: &mut GameState, key: &str, amt: f64, bbl: &str) {
     let (owned, co) = match s.holdings.get(bbl) { Some(h) => (h.fundOwned == Some(true), co_share_on(s, h)), None => (false, 0.0) };
     if !owned && !(co > 0.0) { return; }
     let signed = sign * amt;
-    if signed > 0.0 { vehicle_collect(s, signed); }
+    if signed > 0.0 { vehicle_collect(s, signed, deed_flow(key)); }
     else {
-        vehicle_reimburse(s, -signed);
+        vehicle_reimburse(s, -signed, bbl, deed_flow(key));
         if key == "dev" || key == "bought" { let f = fm(s); f.deedInvested = Some(JsNum(or(f.deedInvested, 0.0) - signed)); }
     }
 }
@@ -153,7 +202,14 @@ pub fn log_books_deed(s: &mut GameState, key: &str, amt: f64, bbl: &str, vehicle
         let gp = s.holdings.get(bbl).map_or(0.0, |h| super::monthclose::gp_tax_share(s, h));
         pnl_add(s, "taxAdj", amt * gp);
     }
+    // (a fund's own deed moves the fund's cash, and a co-owned one the fund's part of it)
+    if !(live(s) && if held { owned } else { vehicle_direct }) { super::nwwhy::flow(s, bbl, key, amt - if co > 0.0 { part } else { 0.0 }); }
     log_books_inner(s, key, amt, !skip_pnl);
+}
+/// A line of the firm's own books that settles one deed's account with its investors.
+pub(super) fn log_books_settled(s: &mut GameState, key: &str, amt: f64, bbl: &str) {
+    super::nwwhy::flow(s, bbl, key, amt);
+    log_books_inner(s, key, amt, true)
 }
 /// pnlAdd: a line on this year's income statement (opened on first write).
 pub fn pnl_add(s: &mut GameState, key: &str, amt: f64) {
@@ -213,7 +269,41 @@ pub fn gp_interest_in_fund(f: &PlayerFund, nav: f64) -> f64 {
     let rest = nav - adv;
     if !(rest > 0.0) { return adv; }
     let w = waterfall(f, rest);
-    adv + w.promote + w.to_gp
+    // what you would give back of the promote if the fund ended here
+    let mut end = f.clone();
+    record_distribution(&mut end, &w);
+    adv + w.promote + w.to_gp - give_back_due(&end)
+}
+/// What the investors are still short of, in capital and in their preferred return.
+pub(crate) fn lp_short(f: &PlayerFund) -> f64 {
+    let capital = max(0.0, f.called.0 - f.gpCommit.0) - (or(f.capReturned, 0.0) - gp_returned(f));
+    max(0.0, round(capital)) + max(0.0, round(f.prefAccrued.0 - gp_pref(f)))
+}
+/// THE PROMOTE COMES BACK: at a fund's end the manager owes its investors what they are short, up to the promote paid
+/// (the general partner clawback of a fund agreement). A fund raised before the rule keeps its terms.
+pub(crate) fn give_back_due(f: &PlayerFund) -> f64 {
+    if f.terms.is_none() { 0.0 } else { min(lp_short(f), max(0.0, round(f.promotePaid.0))) }
+}
+/// The manager gives it back: his cash to the investors, their pref first, and his fund income this year is less.
+fn give_back(s: &mut GameState) {
+    let give = give_back_due(fm(s));
+    if !(give > 0.0) { return; }
+    let m = s.month;
+    s.cash = JsNum(s.cash.0 - give);
+    let f = fm(s);
+    note_move(f, m, -give, give, None);
+    f.gpCapReturned = Some(JsNum(gp_returned(f)));
+    f.gpPrefAccrued = Some(JsNum(gp_pref(f)));
+    f.lpDistributed = Some(JsNum(lp_receipts(f) + give));
+    let pref = min(give, max(0.0, f.prefAccrued.0 - gp_pref(f)));
+    f.prefAccrued.0 -= pref;
+    add_opt(&mut f.capReturned, give - pref);
+    f.distributed.0 += give;
+    f.promotePaid.0 -= give;
+    f.gaveBack = Some(JsNum(give));
+    s.promoteIncomeYr = Some(JsNum(or(s.promoteIncomeYr, 0.0) - give));
+    log_books(s, "lpDistributed", give);
+    news(s, NewsItemKind::Warn, format!("You gave back {} of your promote. Your fund's investors were short of their money and preferred return.", money(give)));
 }
 // Older saves only have gross totals. Infer the old pro-rata split once, before
 // the next call changes the denominator. No cash is moved by this migration.
@@ -226,7 +316,18 @@ fn gp_pref(f: &PlayerFund) -> f64 {
 fn lp_receipts(f: &PlayerFund) -> f64 {
     or(f.lpDistributed, f.distributed.0 - round(f.distributed.0 * gp_capital_share(f)))
 }
-pub(crate) fn call_lp(f: &mut PlayerFund, call: f64) {
+/// One more line on the fund's record of calls and payouts (a month's calls for one building are one line).
+fn note_move(f: &mut PlayerFund, m: JsNum, amt: f64, you: f64, bbl: Option<&str>) {
+    let v = f.moves.get_or_insert_with(Vec::new);
+    if let Some(l) = v.iter_mut().rev().take_while(|l| l.m == m).find(|l| l.bbl.as_deref() == bbl && (l.amt.0 > 0.0) == (amt > 0.0)) {
+        l.amt.0 += amt;
+        if you != 0.0 { l.you = Some(JsNum(l.you.map_or(0.0, |v| v.0) + you)); }
+        return;
+    }
+    v.push(crate::state::types::FundMove { m, amt: JsNum(amt), you: (you != 0.0).then_some(JsNum(you)), bbl: bbl.map(str::to_string) });
+}
+pub(crate) fn call_lp(f: &mut PlayerFund, call: f64, m: JsNum, bbl: Option<&str>) {
+    note_move(f, m, call, 0.0, bbl);
     f.gpCapReturned = Some(JsNum(gp_returned(f)));
     f.gpPrefAccrued = Some(JsNum(gp_pref(f)));
     f.lpDistributed = Some(JsNum(lp_receipts(f)));
@@ -280,8 +381,10 @@ pub(crate) fn apply_distribute(s: &mut GameState, amount: f64) -> f64 {
         want -= adv;
         if want <= 0.0 { return 0.0; }
     }
+    let m = s.month;
     let f = fm(s);
     let w = waterfall(f, want);
+    note_move(f, m, -want, -(w.promote + w.to_gp), None);
     move_fund_cash(f, -want, "dist");
     record_distribution(f, &w);
     s.cash = JsNum(s.cash.0 + (w.promote + w.to_gp));
@@ -290,17 +393,13 @@ pub(crate) fn apply_distribute(s: &mut GameState, amount: f64) -> f64 {
     w.to_lp
 }
 fn loan_pmt(l: &Nullable<crate::state::types::Loan>) -> f64 { match l { Nullable::Val(l) => nz(l.monthlyPmt.0), _ => 0.0 } }
-/// fundReserve: six months of the vehicle's debt service, never under the floor (none with no deeds).
+/// fundReserve: 5% of the fund, at most $250K (none with no deeds).
 pub(crate) fn fund_reserve(s: &GameState) -> f64 {
-    let (mut pmt, mut deeds) = (0.0, 0.0);
-    for (_, h) in &s.holdings.0 {
-        let share = if h.fundOwned == Some(true) { 1.0 } else { co_share_on(s, h) };
-        if !(share > 0.0) { continue; }
-        deeds += 1.0;
-        pmt += share * (loan_pmt(&h.loan) + h.mezz.as_ref().map_or(0.0, loan_pmt));
-    }
-    if deeds != 0.0 { max(T::FUND_RESERVE_FLOOR, round(6.0 * pmt)) } else { 0.0 }
+    let Some(f) = fund(s) else { return 0.0 };
+    let holds = s.holdings.0.iter().any(|(_, h)| h.fundOwned == Some(true) || co_share_on(s, h) > 0.0);
+    if holds { min(T::FUND_RESERVE_FLOOR, round(FUND_RESERVE_SHARE * f.size.0)) } else { 0.0 }
 }
+const FUND_RESERVE_SHARE: f64 = 0.05;
 pub(crate) fn deployed_of(f: &PlayerFund) -> f64 {
     let fl = f.flows.as_ref();
     let get = |k: &str| fl.and_then(|m| m.get(k)).map_or(0.0, |v| nz(v.0));
@@ -346,20 +445,47 @@ fn mark_sponsor(s: &mut GameState, address: &str, amount: f64) {
 /// settleFund: the vehicle wound up, its cash distributed, its record kept.
 pub(super) fn settle_fund(s: &mut GameState) {
     if !live(s) { return; }
+    // a contract it was buying is yours from here: you pay it back its deposit before its last payout
+    let mut back = 0.0;
+    for (_, t) in s.talks.iter_mut().flat_map(|t| t.0.iter_mut()) { back += or(t.fundDeposit.take(), 0.0); }
+    if back > 0.0 {
+        s.cash = JsNum(s.cash.0 - back);
+        move_fund_cash(fm(s), back, "escrow");
+        news(s, NewsItemKind::Info, format!("Your fund is winding up, so you took over its contract to buy and paid it back the {} deposit.", money(back)));
+    }
     let cash = fm(s).cash.0;
     if cash > 0.0 { apply_distribute(s, cash); }
+    // Payouts are in whole dollars, so cents are left in the account, or are short of it. The investors have them with the
+    // last payout: left here, they were gone from the books when the next fund took this one's place.
+    let cents = fm(s).cash.0;
+    // (an account already cents under is the same: tested for being above zero, it closed as a default of $0)
+    if cents != 0.0 && cents.abs() < 1.0 {
+        move_fund_cash(fm(s), -cents, "dist");
+        log_books(s, "lpDistributed", cents);
+    }
+    let owes = unpaid(fm(s));
+    if owes > 0.0 {
+        // bills nobody lent it the money for: whoever it owes loses them, and it goes on your record
+        move_fund_cash(fm(s), owes, "unpaid");
+        log_books(s, "borrowed", owes);
+        let m = s.month;
+        fm(s).defaultM.get_or_insert(m);
+        news(s, NewsItemKind::Warn, format!("Your fund closed owing {} of bills it could not pay.", money(owes)));
+    }
+    give_back(s);
     let f = fm(s);
     f.settled = Some(true);
     f.uncalled = JsNum(0.0);
     let f = f.clone();
-    s.fundSplit = Some(JsNum(0.0));
+    s.fundSplit = None;
+    s.fundPicks = None;
     s.fundPay = None;
     let lp_called = max(0.0, f.called.0 - f.gpCommit.0);
     let lp_paid = lp_receipts(&f);
     let dpi = if lp_called > 0.0 { lp_paid / lp_called } else { 1.0 };
     // Calls can be fractional, but the waterfall pays whole dollars.
     let lp_gain = round(lp_paid - lp_called);
-    s.fundHistory.get_or_insert_with(Vec::new).push(GameStateFundHistoryItem { raisedM: f.raisedM, closedM: s.month, size: f.size, called: f.called, distributed: f.distributed, lpDistributed: Some(JsNum(lp_paid)), gpCommit: f.gpCommit });
+    s.fundHistory.get_or_insert_with(Vec::new).push(GameStateFundHistoryItem { raisedM: f.raisedM, closedM: s.month, size: f.size, called: f.called, distributed: f.distributed, lpDistributed: Some(JsNum(lp_paid)), gpCommit: f.gpCommit, gaveBack: f.gaveBack });
     if let Some(ff) = f.ffCommit.filter(|v| v.0 > 0.0) {
         let ff_share = ff.0 / max(1.0, f.size.0 - f.gpCommit.0);
         let nw0 = s.nwHistory.first().map_or(0.0, |v| nz(v.0));
@@ -372,7 +498,7 @@ pub(super) fn settle_fund(s: &mut GameState) {
         fm(s).failed = Some(true);
         s.fundFailedM = Some(s.month);
         mark_sponsor(s, if defaulted { "fund default" } else { "fund wind-down" }, max(0.0, -lp_gain));
-        let tail = if defaulted { format!(" after going over the borrowing limit in its agreement in {}", month_label(nz(f.defaultM.unwrap().0))) } else { String::new() };
+        let tail = if defaulted { format!(" after defaulting in {}", month_label(nz(f.defaultM.unwrap().0))) } else { String::new() };
         news(s, NewsItemKind::Warn, format!("The fund paid its investors {} against the {} they put in ({}¢ on the dollar){tail}. It goes on your record with investors.",
             money(lp_paid), money(lp_called), to_fixed(dpi * 100.0, 0)));
     } else {
@@ -381,14 +507,23 @@ pub(super) fn settle_fund(s: &mut GameState) {
     }
 }
 fn call_short(s: &mut GameState, short: f64) {
+    let m = s.month;
     let f = fm(s);
     if short > 0.0 && f.uncalled.0 > 0.0 {
         let call = min(short, f.uncalled.0);
-        call_lp(f, call);
+        call_lp(f, call, m, None);
         log_books(s, "lpCalled", call);
     }
 }
 
+/// The month's management fee: on the fund's size while it can buy, then on the capital still invested.
+fn fee_due(f: &PlayerFund, rate: f64, month: f64, net_out: f64) -> f64 { round(if month <= f.investEndM.0 { f.size.0 } else { net_out } * rate / 12.0) }
+/// What the fund's fee pays you this month: what it can find of it, from its cash and its investors' promises.
+pub fn fee_monthly(s: &GameState) -> f64 {
+    let Some(f) = fund(s).filter(|f| f.settled != Some(true)) else { return 0.0 };
+    let due = f.mgmtFee.map_or(0.0, |r| fee_due(f, r.0, s.month.0, max(0.0, f.called.0 - or(f.capReturned, 0.0))));
+    max(0.0, min(due, max(0.0, f.cash.0) + max(0.0, f.uncalled.0)))
+}
 /// tickFund.
 pub fn tick_fund(s: &mut GameState) {
     if !live(s) { return; }
@@ -433,22 +568,29 @@ pub fn tick_fund(s: &mut GameState) {
             }
         }
     }
-    if or(fm(s).gpAdvance, 0.0) > cap(fm(s)) {
+    // bills it could not pay, and since when: at 90 days its investors act, as a lender does
+    {
         let f = fm(s);
-        let (owed, c) = (round(or(f.gpAdvance, 0.0)), cap(f));
+        f.shortM = if f.cash.0 < -1.0 { Some(f.shortM.unwrap_or(JsNum(month))) } else { None };
+    }
+    let late = fm(s).shortM.is_some_and(|m| month - m.0 >= T::DEFAULT_DPD_M);
+    if late || or(fm(s).gpAdvance, 0.0) > cap(fm(s)) {
+        let f = fm(s);
+        let (owed, c, bills) = (round(or(f.gpAdvance, 0.0)), cap(f), unpaid(f));
         f.defaultM = Some(JsNum(month));
         f.investEndM = JsNum(min(f.investEndM.0, month - 1.0));
         f.extendedTo = Some(JsNum(month));
-        s.fundSplit = Some(JsNum(0.0));
+        s.fundSplit = None;
+        s.fundPicks = None;
         s.fundPay = None;
-        news(s, NewsItemKind::Warn, format!("Your fund has defaulted: it owes you {} that you lent it, more than the {} ({}% of its size) its agreement allows, with no cash and nothing left to call. Its investors have removed you as manager and are winding it up.",
-            money(owed), money(c), number_to_string(round(T::FUND_BORROW_CAP * 100.0))));
+        if late { news(s, NewsItemKind::Warn, format!("Your fund has defaulted: {} of its bills are 90 days late. Its investors have removed you as manager and are winding it up.", money(bills))); }
+        else { news(s, NewsItemKind::Warn, format!("Your fund has defaulted: it owes you {} that you lent it, more than the {} ({}% of its size) its agreement allows, with no cash and nothing left to call. Its investors have removed you as manager and are winding it up.",
+            money(owed), money(c), number_to_string(round(T::FUND_BORROW_CAP * 100.0)))); }
         return;
     }
     if let Some(fee_rate) = fm(s).mgmtFee.filter(|v| v.0 > 0.0) {
         let f = fm(s);
-        let base = if month <= f.investEndM.0 { f.size.0 } else { net_out };
-        let fee = round(base * fee_rate.0 / 12.0);
+        let fee = fee_due(f, fee_rate.0, month, net_out);
         if fee > 0.0 {
             let short = fee - max(0.0, f.cash.0);
             call_short(s, short);
@@ -481,16 +623,20 @@ pub fn tick_fund(s: &mut GameState) {
     let deeds = s.holdings.0.iter().filter(|(_, h)| h.fundOwned == Some(true) || co_share_on(s, h) > 0.0).count() as f64;
     let (life_end, cash) = { let f = fm(s); (f.lifeEndM.0, f.cash.0) };
     if deeds > 0.0 && (month == life_end - 24.0 || month == life_end - 12.0) {
-        news(s, NewsItemKind::Warn, format!("Your fund's life ends {} with {} building{} still in it. Its investors are paid from sales. After the extension you must buy anything unsold at net asset value (NAV).",
+        news(s, NewsItemKind::Warn, format!("Your fund's life ends {} with {} building{} still in it. Sell them, or offer them with a broker and buy what nobody bids more for.",
             month_label(life_end), number_to_string(deeds), plural(deeds)));
     }
     if month == life_end {
         let tail = if deeds > 0.0 {
-            format!("{} building{} still to sell. Its investors give you {} more months, and you must buy anything unsold by {} at net asset value (NAV).",
-                number_to_string(deeds), plural(deeds), number_to_string(T::FUND_EXTENSION_M), month_label(life_end + T::FUND_EXTENSION_M))
+            format!("{} building{} still to sell. Its investors give you until {}. What is left then goes to them.",
+                number_to_string(deeds), plural(deeds), month_label(life_end + T::FUND_EXTENSION_M))
         } else { "Its investors expect to be paid out.".into() };
         news(s, NewsItemKind::Warn, format!("Your fund has reached the end of its life. It holds {} in cash. {tail}", money(cash)));
     }
+    // ITS TIME TO BUY IS OVER AND ITS LAST BUILDING IS SOLD: there is nothing left to manage, so it is paid out and closed.
+    // Left open to the end of its life it called its investors every month for the manager's fee, for years.
+    let closing = s.talks.iter().flat_map(|t| t.0.iter()).any(|(_, t)| or(t.fundDeposit, 0.0) > 0.0);
+    if deeds == 0.0 && !closing && month > fm(s).investEndM.0 && month < life_end { settle_fund(s); return; }
     if month >= life_end {
         if deeds == 0.0 { settle_fund(s); }
         else if fm(s).extendedTo.is_none() { fm(s).extendedTo = Some(JsNum(life_end + T::FUND_EXTENSION_M)); }
@@ -521,7 +667,11 @@ pub fn tick_firm_held_loans(s: &mut GameState) {
         let fi = s.rivals.iter().position(|r| r.id == x.firmId);
         let loan = s.holdings.get(&x.bbl).and_then(|h| match &h.loan { Nullable::Val(l) => Some(l.clone()), _ => None });
         if let Some(l) = loan.filter(|l| l.holderFirmId.as_deref() == Some(x.firmId.as_str())) {
-            if let Some(fi) = fi { if !(or(l.arrearsMs, 0.0) != 0.0) { let r = &mut s.rivals[fi]; r.cash = JsNum(r.cash.0 + round(nz(l.monthlyPmt.0))); } }
+            // What you paid it: the month's interest, and what came off the loan. A missed payment goes on the loan, so it
+            // brings nothing; one made up later, a cure and a paydown all come off it. None is paid while it forecloses.
+            let filed = s.workouts.as_ref().and_then(|w| w.get(&x.bbl)).is_some_and(|w| w.junior != Some(true) && w.stage == WorkoutStage::Foreclosure);
+            let got = if filed { 0.0 } else { max(0.0, round(nz(x.bal.0 * l.ratePct.0 / 100.0 / 12.0 + x.bal.0 - l.balance.0))) };
+            if let Some(fi) = fi { let r = &mut s.rivals[fi]; r.cash = JsNum(r.cash.0 + got); }
             s.firmHeldLoans.as_mut().unwrap()[i].bal = JsNum(round(l.balance.0));
             continue;
         }
@@ -610,6 +760,22 @@ mod fund_accounts {
             assert_eq!(s.books.last().unwrap().lpCalled.unwrap().0, 9_991_000.0);
             assert_eq!(ff_available(&s), 10_000_000.0);
             assert!(s.news[0].text.contains(&format!("investors received {} for the {} they put in", money(9_991_000.0), money(9_991_000.0))));
+        }
+    }
+
+    /// A fund that ends on a fraction of a dollar pays it out: none is left to vanish when the next fund replaces it, and
+    /// a payout rounded up is no unpaid bill.
+    #[test]
+    fn the_last_cents_are_paid_out() {
+        for cents in [0.23, 0.77] {
+            let mut s = opening();
+            move_fund_cash(fm(&mut s), cents, "deed");
+            let (was, paid) = (s.cash.0 + fund(&s).unwrap().cash.0, s.books.last().unwrap().lpDistributed.map_or(0.0, |v| v.0));
+            settle_fund(&mut s);
+            let f = fund(&s).unwrap();
+            let out = s.books.last().unwrap().lpDistributed.unwrap().0 - paid;
+            assert_eq!((f.cash.0, f.defaultM), (0.0, None), "{cents} over a whole dollar at the end");
+            assert!((was - s.cash.0 - out).abs() < 1e-6, "{} left the two accounts and the books say {out}", was - s.cash.0);
         }
     }
 

@@ -70,7 +70,7 @@ const DESKS: readonly { id: Page; label: string; find?: string; jump?: string }[
     find: t.find,
   }))),
   { id: "debt", label: "Capital: Refinance", find: "loans mortgage quotes", jump: "Loan by loan" },
-  { id: "investors", label: "Capital: Fund", find: "investors raise", jump: "The fund" },
+  { id: "investors", label: "Capital: Funds", find: "investors raise fund", jump: "Funds" },
   { id: "investors", label: "Capital: Raise equity", find: "investors syndicate partners" },
   { id: "debt", label: "Capital: Line of credit", find: "loc borrow repay revolver", jump: "Line of credit" },
   { id: "saves", label: "Saves", find: "saved games load export import" },
@@ -368,7 +368,7 @@ function PaletteBody() {
       // in the input is untouched: these only fire when focus has left it.
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag !== "INPUT" && tag !== "TEXTAREA"
-        && (e.code === "Space" || e.code === "KeyY" || e.code === "KeyN"
+        && (e.code === "Space" || e.code === "KeyT" || e.code === "KeyY" || e.code === "KeyN"
           || e.code === "KeyM" || e.code === "KeyP" || e.code === "KeyG" || /^Digit[1-9]$/.test(e.code))
         && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault(); e.stopPropagation();

@@ -1,0 +1,99 @@
+{
+ "routines": {
+  "sin": "l38lfc-1o8sr4y",
+  "cos": "7ct91-1ao18fd",
+  "tan": "at4jsc-14ze2y8",
+  "exp": "10wiv56-kk8zcu",
+  "log": "qf34n4-eul2v8",
+  "pow": "ocmpkm-bvxlu2",
+  "hypot": "73w6p0-14k2qqe",
+  "atan2": "1mqrk08-1rs5imu",
+  "acos": "1d4f1qm-1r7cu78"
+ },
+ "towns": {
+  "somewhere 7 hamlet metropolis natural": [
+   352,
+   "7z7hl7-13d5p8t"
+  ],
+  "somewhere 14 hamlet village natural": [
+   309,
+   "mo8sah-187m60t"
+  ],
+  "somewhere 21 hamlet metropolis natural": [
+   389,
+   "mfckaw-1m8k2sy"
+  ],
+  "somewhere 28 hamlet village natural": [
+   298,
+   "s7p7sk-1eg0i2s"
+  ],
+  "somewhere 1007 town metropolis natural": [
+   615,
+   "apzkuh-11bmj6v"
+  ],
+  "somewhere 1014 town village natural": [
+   783,
+   "i9v533-1sh9e5h"
+  ],
+  "somewhere 1021 town metropolis natural": [
+   663,
+   "kpy3ok-1dwqi9e"
+  ],
+  "somewhere 1028 town village natural": [
+   612,
+   "1c7ley1-1kwmuat"
+  ],
+  "somewhere 2007 city metropolis natural": [
+   1003,
+   "102my67-10795mf"
+  ],
+  "somewhere 2014 city village natural": [
+   1425,
+   "xrjm9y-d0006s"
+  ],
+  "somewhere 2021 city metropolis natural": [
+   1084,
+   "akil9t-djs36p"
+  ],
+  "somewhere 2028 city village natural": [
+   1099,
+   "11xalol-kcl9r3"
+  ],
+  "somewhere 3007 metro metropolis natural": [
+   2625,
+   "mo2qyy-1lkk9r2"
+  ],
+  "somewhere 3014 metro village natural": [
+   2618,
+   "hrxk2o-n5zljq"
+  ],
+  "somewhere 3021 metro metropolis natural": [
+   2056,
+   "18d418h-136e453"
+  ],
+  "somewhere 3028 metro village natural": [
+   3028,
+   "7zvprr-6e085v"
+  ],
+  "somewhere 4007 giant metropolis natural": [
+   3198,
+   "199tka0-7u1g1k"
+  ],
+  "somewhere 4014 giant village natural": [
+   4884,
+   "bc86nm-obkcaq"
+  ],
+  "somewhere 4021 giant metropolis natural": [
+   4751,
+   "1ghhuqk-15y60ze"
+  ],
+  "somewhere 4028 giant village natural": [
+   5083,
+   "1db27ru-j91p06"
+  ],
+  "manhattan-island 3 island metropolis": [
+   14955,
+   "14c31d5-zknswz"
+  ]
+ }
+}

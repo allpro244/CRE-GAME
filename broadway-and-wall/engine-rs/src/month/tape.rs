@@ -17,7 +17,6 @@ use super::value::LandPx;
 use super::why::{why, Ev};
 use super::{capread, dealview, holding, propmarket, rent, value};
 
-fn owner_of(s: &GameState, bbl: &str) -> Option<usize> { crate::state::firm_of(&s.rivals, bbl) }
 fn built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && rec.bldgArea.0 > 0.0 }
 /// value.ts demandLinear (100 x demandIdx; read back over 100, which is not always demandIdx to the last bit)
 fn demand_linear(d: f64) -> f64 { 100.0 * rent::demand_idx(d) }
@@ -97,7 +96,7 @@ pub fn push_print(s: &mut GameState, p: CapPrint) {
 
 /// propmarket.ts deedIdx: a building's condition index as the street reads it.
 pub fn deed_idx(s: &GameState, rec: &ParcelRecord, cond: &str) -> f64 {
-    if owner_of(s, &rec.bbl).is_some() { rent::initial_cond_idx(rec, s.month.0, Some(cond)) } else { holding::cond_idx_for_grade(s, rec, Some(cond)) }
+    holding::cond_idx_for_grade(s, rec, Some(cond))
 }
 
 /// propmarket.ts features: location, condition and spec, each 0..1.
@@ -120,11 +119,11 @@ pub fn raw_market_appraisal_as(s: &GameState, lp: &LandPx, rec: &ParcelRecord, b
     let cond = d.as_ref().and_then(|d| d.cond).or(grade).unwrap_or_else(|| holding::initial_condition(rec));
     let idx = d.as_ref().and_then(|d| d.cond_idx).unwrap_or_else(|| holding::cond_idx_for_grade(s, rec, d.as_ref().and_then(|d| d.cond).or(grade)));
     match &d {
-        None => value::asset_value(lp, rec, &s.econ, cond, Some(idx)),
+        None => super::orphans::with_frame(s, lp, rec, value::asset_value(lp, rec, &s.econ, cond, Some(idx))),
         Some(d) => {
             let mut v = holding::as_if_owned(s, bbl, 0.0, d, rec);
             v.cost_basis = 0.0;
-            v.assessed = Some(value::asset_value(lp, rec, &s.econ, cond, Some(idx)));
+            v.assessed = Some(value::freehold_value(lp, rec, &s.econ, cond, Some(idx)));
             super::appraise::holding_value(lp, rec, &s.econ, &v, Some(s.month.0))
         }
     }
@@ -144,11 +143,11 @@ pub fn implied_cap(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &str, pr
 }
 /// The appraisers' read of a building, on which a price implies a cap: the same whatever the price.
 #[derive(Clone, Copy)]
-pub(super) struct CapReader { cap: f64, tau: f64, mv: f64 }
+pub(super) struct CapReader { cap: f64, tau: f64, mv: f64, ground: f64 }
 impl CapReader {
     pub(super) fn at(&self, price: f64) -> Option<f64> {
         if !(price > 0.0) { return None; }
-        let c = ((self.cap + self.tau) * self.mv / price - self.tau) * 100.0;
+        let c = ((self.cap + self.tau) * self.mv / (price + self.ground) - self.tau) * 100.0;
         if c > 0.5 && c < 40.0 { Some(fixed(c, 3)) } else { None }
     }
 }
@@ -157,13 +156,15 @@ pub(super) fn cap_reader(s: &GameState, lp: &LandPx, rec: &ParcelRecord, bbl: &s
     if !built(rec) { return None; }
     let e = &s.econ;
     let idx = cond_idx.or_else(|| s.holdings.get(bbl).and_then(|h| h.condIdx).map(|v| v.0)).unwrap_or_else(|| deed_idx(s, rec, cond));
-    let income = value::income_value_as_is(lp, rec, e, cond, Some(idx));
+    let income = value::income_value_as_is(rec, e, cond, Some(idx));
     if !(income > lp.value(rec) * 1.02) { return None; }
     let mv = own_mv.unwrap_or_else(|| raw_market_appraisal(s, lp, rec, bbl, cond));
     if !(mv > 0.0) { return None; }
     let tau = value::tax_rate(e) * value::tax_borne_share(rec);
     let cap = value::cap_rate_for(rec, e, cond, Some(idx)) / 100.0;
-    Some(CapReader { cap, tau, mv })
+    // (on leased land, the cap the price implies on the whole property)
+    let ground = super::appraise::ground_on(s, rec).pv;
+    Some(CapReader { cap, tau, mv: mv + ground, ground })
 }
 
 /// value.ts noteApprCheck: what a buyer paid against the appraisal, kept a year by class.

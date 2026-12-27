@@ -1,91 +1,90 @@
 import { useEffect } from "react";
 import { useStore } from "@/state/store";
-import { yearReview, positiveLeverage } from "@/iface/gen/standing";
+import { yearReview } from "@/iface/gen/standing";
 import { MILESTONES } from "@/shared/sim";
 import { goalProgress, goalDef, goalsOpen } from "@/iface/gen/goals";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
-import { openViewOn } from "@/ui/panels/shared";
-import { nth, usd, usdSigned, pctSigned } from "@/ui/format";
+import { nth, usd, pctSigned } from "@/ui/format";
+import { FundPayout, PayoutButton } from "@/ui/panels/FundPayout";
 import { Facts } from "@/ui/Facts";
 import { Gloss } from "@/ui/Glossary";
 import { placeName } from "@/ui/placeName";
-import { useNativeReads } from "@/state/nativeReads";
+import { useCardWait, useNativeReads } from "@/state/nativeReads";
+import { Causes, moved, yearSpan } from "@/ui/why/NetWorthWhy";
+import { CAUSES, nwMoveOf } from "@/ui/why/nwMove";
+import { comingUp } from "@/ui/why/coming";
 
 /**
- * THE YEAR, TOLD BACK — once a December closes. A year used to pass with a
- * toast; everything a player works for (the net worth, the place on the
- * street, the milestones) was on pages they had to go and open. This is the
- * one moment the game stops and says how it went, in tables: this year beside
- * the last, the year's cash and deals, the competitors. Dismiss it anywhere.
+ * THE YEAR, READ IN TEN SECONDS: what net worth did and why, the buildings behind it, and what the next twelve months hold.
+ * The toast at a December's close opens it, and so does any year on the Record. Dismiss it anywhere.
  */
+const MATTERED = 4, AHEAD = 6;
 export default function YearReview() {
   useNativeReads();
   const y = useStore((s) => (s.yearReviewOpen ? s.yearReviewY : null));
-  const game = useStore((s) => s.game);
+  const game = useStore((s) => s.game), parcels = useStore((s) => s.parcels);
   const dismiss = useStore((s) => s.dismissYearReview);
-  if (y === null || !game || game.gameOver) return null;
+  if (y === null || !game || !parcels || game.gameOver) return null;
   const r = yearReview(game, y, MILESTONES, START_YEAR);
   if (!r) return null;
-  const pct = (x: number) => pctSigned(x / 100);
-  const moved = r.rank0 - r.rank1;
-  const parcels = useStore.getState().parcels;
-  const at = (bbl: string, tab: "summary" | "leasing" | "deal") => (
-    <button type="button" className="tb-link" onClick={() => { useStore.getState().openProperty(bbl, tab); dismiss(); }}>{placeName(parcels?.[bbl]?.address, bbl)}</button>
-  );
-  const g = game.goal;
-  const goal = g ? goalProgress(game, parcels) : null;
-  const pl = parcels ? positiveLeverage(game, parcels) : null;
-  const go = (page: "players" | "books" | "market") => {
-    if (page === "players") openViewOn("players", "street");
-    useStore.getState().setPage(page);
-    dismiss();
-  };
+  const sp = yearSpan(game, y), m = nwMoveOf(game, parcels, sp.from, sp.to);
+  const latest = Math.max(...(game.yearMarks ?? []).map((k) => k.y)), first = Math.min(...(game.yearMarks ?? []).filter((k) => k.y >= 0).map((k) => k.y));
+  const by = m ? [...m.deeds].sort((a, b) => Math.abs(b.sum) - Math.abs(a.sum)).slice(0, MATTERED) : [];
+  const ahead = y === latest ? comingUp(game, parcels) : [];
+  const nw1 = m?.nw1 ?? r.nw1, nw0 = m?.nw0 ?? r.nw0, passed = r.rank0 - r.rank1;
+  const open = (bbl: string, tab: "summary" | "leasing") => { useStore.getState().openProperty(bbl, tab); dismiss(); };
+  const go = (page: "books" | "firm") => { useStore.getState().setPage(page); dismiss(); };
+  const turn = (to: number) => useStore.getState().openYearReview(to);
   return (
     <div className="delivery-ceremony year-review" role="dialog" aria-modal="true" aria-labelledby="yr-title" onClick={dismiss}>
-      <div className="delivery-stamp year-review-card" onClick={(e) => e.stopPropagation()}>
-        <div className="delivery-title" id="yr-title">{r.year} annual review</div>
-        <table className="tb">
-          <thead><tr><th>Firm</th><th className="n">{r.year - 1}</th><th className="n">{r.year}</th><th className="n">Change</th></tr></thead>
-          <tbody>
-            <tr><td>Net worth</td><td className="n">{usd(r.nw0)}</td><td className="n"><b>{usd(r.nw1)}</b></td><td className={"n" + (r.nwPct < 0 ? " neg" : "")}>{pct(r.nwPct)}</td></tr>
-            <tr><td>Median competitor net worth</td><td className="n" /><td className="n" /><td className="n">{pct(r.streetPct)}</td></tr>
-            <tr><td>Size rank, of {r.of}</td><td className="n">{nth(r.rank0)}</td><td className="n">{nth(r.rank1)}</td>
-              <td className={"n" + (moved < 0 ? " neg" : "")}>{moved === 0 ? "" : `${moved > 0 ? "Up" : "Down"} ${Math.abs(moved)}`}</td></tr>
-            {r.tier1 && <tr><td>Reputation</td><td className="n">{r.tier0 ?? ""}</td><td className="n">{r.tier1}</td><td className="n" /></tr>}
-            {r.star && <tr><td>Largest <Gloss term="NOI" /> gain: {at(r.star.bbl, "summary")}</td><td className="n">{usd(r.star.noi0)}</td><td className="n">{usd(r.star.noi1)}</td><td className="n">{usdSigned(r.star.noi1 - r.star.noi0)}</td></tr>}
-            {r.worry && <tr><td>Largest occupancy loss: {at(r.worry.bbl, "leasing")}</td><td className="n">{Math.round(r.worry.occ0 * 100)}%</td><td className="n">{Math.round(r.worry.occ1 * 100)}%</td>
-              <td className="n neg">{Math.round((r.worry.occ1 - r.worry.occ0) * 100).toString().replace("-", "\u2212")} pts</td></tr>}
-          </tbody>
-        </table>
-        <Facts head={["Cash and deals"]} rows={[
-          ["Buildings, after leasing, capex and debt service", usd(r.cashFromBuildings), r.cashFromBuildings < 0 ? "neg" : ""],
-          [<Gloss key="g" term="G&A" />, usd(-r.overhead)],
-          r.taxes > 0 && ["Taxes", usd(-r.taxes)],
-          ["Bought, sold", `${r.deedsIn}, ${r.deedsOut}`],
-          ["Leases signed", r.leases],
-        ]} />
-        {(r.street.deal || r.street.failed.length > 0 || r.street.raised.length > 0 || r.passed || r.passedBy) && <Facts head={["Competitors"]} rows={[
-          r.street.deal && ["Top purchase", `${r.street.deal.buyer}, ${r.street.deal.address}, ${usd(r.street.deal.price)}`],
-          r.street.failed.length > 0 && ["Bankrupt", r.street.failed.join(", ")],
-          r.street.raised.length > 0 && ["New", r.street.raised.join(", ")],
-          r.passed ? ["You passed", r.passed] : r.passedBy && ["Passed you", r.passedBy],
-        ]} />}
-        {(r.milestones.length > 0 || r.next || (g && goal)) && <Facts head={["Targets"]} rows={[
-          r.milestones.length > 0 && ["Milestones reached", r.milestones.join(", ")],
-          r.next && ["Next milestone", r.next.label],
-          g && goal && [`Goal: ${goalDef(g.id).label}`, g.doneM !== undefined ? "Met" : g.failedM !== undefined ? "Missed"
-            : `${goal.text}, ${Math.max(0, Math.ceil((g.deadlineM - game.month) / 12))} yr left`],
-        ]} />}
-        {pl && pl.of > 0 && <Facts head={["Buildings for sale"]} rows={[
-          ["Cap rate above the cheapest loan rate", `${pl.count} of ${pl.of}`],
-          pl.count > 0 && pl.best && [<>Best: {at(pl.best.bbl, "deal")}</>, `${pl.best.cap.toFixed(2)}% cap, ${pl.best.coupon.toFixed(2)}% loan`],
-        ]} />}
-        <div className="btn-row" style={{ marginTop: 14, flexWrap: "wrap" }}>
+      <div className="delivery-stamp yr-card" onClick={(e) => e.stopPropagation()}>
+        <div className="yr-head">
+          <b id="yr-title">{r.year}</b>
+          <span className="yr-nav">
+            <button type="button" className="btn btn-sm" aria-label="Year before" disabled={y <= first} title={y <= first ? "First year" : undefined} onClick={() => turn(y - 1)}>‹</button>
+            <button type="button" className="btn btn-sm" aria-label="Year after" disabled={y >= latest} title={y >= latest ? "Latest year" : undefined} onClick={() => turn(y + 1)}>›</button>
+          </span>
+        </div>
+        <div className="yr-sum">
+          <span>Net worth <b className={nw1 < nw0 ? "neg" : undefined}>{pctSigned(nw0 > 0 ? nw1 / nw0 - 1 : 0)}</b></span>
+          <span>Median competitor <b>{pctSigned(r.streetPct / 100)}</b></span>
+          <span>Rank <b className={passed < 0 ? "neg" : undefined}>{passed === 0 ? nth(r.rank1) : `${nth(r.rank0)} to ${nth(r.rank1)}`}</b> of {r.of}</span>
+          {r.milestones.length > 0 && <span>Reached <b>{r.milestones.join(", ").replace(/\.$/, "")}</b></span>}
+        </div>
+        <div className="yr-cols">
+          {m && <Causes key={y} m={m} start={sp.start} end={sp.end} compact />}
+          <div>
+            {by.length > 0 && (
+              <table className="tb">
+                <thead><tr><th colSpan={2}>Largest changes by property</th></tr></thead>
+                <tbody>{by.map((d) => {
+                  const top = d.by.map((v, i) => ({ v, i })).sort((a, b) => Math.abs(b.v) - Math.abs(a.v))[0];
+                  return (
+                    <tr key={d.bbl}><td>{d.held ? <button type="button" className="tb-link" onClick={() => open(d.bbl, "summary")}>{d.address}</button> : d.address}<div className="why-sub">{CAUSES[top.i].label} {moved(top.v)}</div></td>
+                      <td className={"n" + (d.sum < 0 ? " neg" : "")}>{moved(d.sum)}</td></tr>
+                  );
+                })}</tbody>
+              </table>
+            )}
+            {y === latest && (
+              <table className={"tb" + (by.length ? " cap-gap" : "")}>
+                <thead><tr><th colSpan={3}>Next 12 months</th></tr></thead>
+                <tbody>
+                  {ahead.slice(0, AHEAD).map((c) => (
+                    <tr key={c.key}><td className="yr-when">{monthLabel(c.m)}</td><td>{c.bbl ? <button type="button" className="tb-link" onClick={() => open(c.bbl!, c.tab ?? "summary")}>{c.what}</button> : c.what}</td><td className="n">{c.detail}</td></tr>
+                  ))}
+                  {ahead.length > AHEAD && <tr><td /><td colSpan={2} className="dim">{ahead.length - AHEAD} more</td></tr>}
+                  {!ahead.length && <tr><td colSpan={3} className="dim">No loans due or large leases ending</td></tr>}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+        <div className="btn-row" style={{ marginTop: 16 }}>
           <button type="button" className="btn btn-primary" data-esc onClick={dismiss}>Close</button>
-          <button type="button" className="btn" onClick={() => go("players")}>Competitors</button>
           <button type="button" className="btn" onClick={() => go("books")}>Books</button>
-          <button type="button" className="btn" onClick={() => go("market")}>Market</button>
+          <button type="button" className="btn" onClick={() => go("firm")}>Record</button>
         </div>
       </div>
     </div>
@@ -97,8 +96,13 @@ export function MilestoneFlash() {
   const flash = useStore((s) => s.milestoneFlash);
   useEffect(() => {
     if (!flash) return;
-    const t = setTimeout(() => useStore.setState({ milestoneFlash: null }), 4200);
-    return () => clearTimeout(t);
+    // under a card it is hidden (hud.css), and its seconds do not run
+    let left = 4200;
+    const t = setInterval(() => {
+      if (document.querySelector(".app > .modal-backdrop, .app > .delivery-ceremony")) return;
+      if ((left -= 300) <= 0) useStore.setState({ milestoneFlash: null });
+    }, 300);
+    return () => clearInterval(t);
   }, [flash]);
   if (!flash) return null;
   return (
@@ -122,7 +126,8 @@ export function MilestoneFlash() {
  */
 export function ExitCard() {
   useNativeReads();
-  const card = useStore((s) => s.exitCard);
+  const waits = useCardWait();
+  const card = useStore((s) => s.exitCards[0]);
   const game = useStore((s) => s.game);
   const dismiss = useStore((s) => s.dismissExitCard);
   const yr = useStore((s) => (s.yearReviewOpen ? s.yearReviewY : null));
@@ -135,7 +140,7 @@ export function ExitCard() {
   // e.gain is the gain the tax is worked out on (after sale costs, on the depreciated cost), so it is not price less cost
   const over = e.price - e.basis;
   return (
-    <div className="delivery-ceremony year-review" role="dialog" aria-modal="true" aria-labelledby="exit-title" onClick={dismiss}>
+    <div className="delivery-ceremony year-review" role="dialog" aria-modal="true" aria-labelledby="exit-title" data-waiting={waits(`exit:${card.i}`)} onClick={dismiss}>
       <div className="delivery-stamp year-review-card" onClick={(ev) => ev.stopPropagation()}>
         <div className="delivery-title" id="exit-title">Sold, {placeName(e.address, e.bbl)}</div>
         <Facts rows={[
@@ -154,8 +159,10 @@ export function ExitCard() {
           [<Gloss key="m" term="equity multiple">Equity multiple</Gloss>, `${((e.equityOut ?? 0) / e.equityIn).toFixed(2)}x`, (e.equityOut ?? 0) < e.equityIn ? "neg" : ""],
           [<Gloss key="i" term="IRR" />, e.irr != null ? pctSigned(e.irr) : "None", e.irr != null && e.irr < 0 ? "neg" : ""],
         ]} /> : null}
+        {card.fund && <FundPayout game={game} />}
         <div className="btn-row" style={{ marginTop: 14, flexWrap: "wrap" }}>
           <button type="button" className="btn btn-primary" data-esc onClick={dismiss}>Close</button>
+          {card.fund && <PayoutButton game={game} done={dismiss} />}
           <button type="button" className="btn" onClick={() => { useStore.getState().setPage("market"); dismiss(); }}>Market</button>
           <button type="button" className="btn" onClick={() => { useStore.getState().setPage("portfolio", "Sales record"); dismiss(); }}>Sales record</button>
         </div>
@@ -170,6 +177,7 @@ export function ExitCard() {
  */
 export function GoalCard() {
   useNativeReads();
+  const waits = useCardWait();
   const verdict = useStore((s) => s.goalCard);
   const game = useStore((s) => s.game);
   if (!verdict || !game?.goal) return null;
@@ -178,7 +186,7 @@ export function GoalCard() {
   const yrs = ((verdict === "done" ? g.doneM ?? game.month : game.month) - g.setM) / 12;
   const close = () => useStore.setState({ goalCard: null });
   return (
-    <div className="delivery-ceremony year-review" role="dialog" aria-modal="true" aria-labelledby="goal-title" onClick={close}>
+    <div className="delivery-ceremony year-review" role="dialog" aria-modal="true" aria-labelledby="goal-title" data-waiting={waits(`goal:${verdict}`)} onClick={close}>
       <div className="delivery-stamp year-review-card" onClick={(e) => e.stopPropagation()}>
         <div className="delivery-title" id="goal-title">Goal {verdict === "done" ? "met" : "missed"}: {d.label}</div>
         <Facts rows={[

@@ -15,7 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * at 2.2x — axis figures bigger than the body text. Measuring the container
  * and drawing at 1:1 keeps type the size it was asked to be at any width.
  */
-function useWidth(fallback = 480): [(el: HTMLDivElement | null) => void, number] {
+export function useWidth(fallback = 480): [(el: HTMLDivElement | null) => void, number] {
   // A CALLBACK REF, so a chart that first renders its "not enough history"
   // early return — no element yet — still gets measured once its element
   // mounts. A plain ref with a mount-only effect never attached, and the
@@ -166,8 +166,7 @@ export function LineChart({
       ))}
       {bands.map((b, i) => (
         <g key={"b" + i}>
-          <line x1={PAD_L} x2={W - PAD_R} y1={py(b.at)} y2={py(b.at)} stroke={b.color ?? "#a8402e"} strokeWidth={1.1} strokeDasharray="5 4" opacity={0.8} />
-          {b.label && <text x={bandsLeft ? PAD_L + 5 : W - PAD_R} y={py(b.at) - 2.5} textAnchor={bandsLeft ? "start" : "end"} fontSize={10} fill={b.color ?? "#a8402e"}>{b.label}</text>}
+          <line x1={PAD_L} x2={W - PAD_R} y1={py(b.at)} y2={py(b.at)} stroke={b.color ?? "var(--danger)"} strokeWidth={1.1} strokeDasharray="5 4" opacity={0.8} />
         </g>
       ))}
       {split !== undefined && split > 0 && (
@@ -204,6 +203,11 @@ export function LineChart({
           </g>
         );
       })}
+      {/* the lines' names, over the series and ringed in paper: a line that ran past one struck it out */}
+      {bands.map((b, i) => b.label && (
+        <text key={"t" + i} x={bandsLeft ? PAD_L + 5 : W - PAD_R} y={py(b.at) - 2.5} textAnchor={bandsLeft ? "start" : "end"} fontSize={10} fill={b.color ?? "var(--danger)"}
+          stroke="var(--surface-1)" strokeWidth={3} strokeLinejoin="round" style={{ paintOrder: "stroke" }}>{b.label}</text>
+      ))}
       {xLabels && (
         <>
           <text x={PAD_L} y={height - 4} fontSize={10} fill="#8b8370">{xLabels[0]}</text>

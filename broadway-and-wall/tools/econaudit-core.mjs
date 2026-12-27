@@ -159,14 +159,15 @@ function sampleDistrict(g, parcels, list) {  // g is the live state: land is pri
     out.val += E.assetValue(rec, g.econ, cond);
   }
   const r = { land: out.landN ? out.land / out.landN : 0, age: out.ageN ? out.age / out.ageN : 0,
-              cap: out.capN ? out.cap / out.capN : 0, val: out.val, rent: {}, occ: {}, n: out.n };
+              cap: out.capN ? out.cap / out.capN : 0, val: out.val, rent: {}, occ: {}, n: out.n, few: {} };
   // A RING WITH TWO RETAIL BUILDINGS IN IT IS NOT A SUBMARKET. Reporting its
   // mean rent as a series produced the audit's silliest numbers — a "-150.7%"
   // divergence in a ring whose control mean was one building that got
-  // demolished. Below the floor the series is NaN, which `diverge` skips, and
-  // the experiment says so rather than printing noise with a percent sign.
+  // demolished. Below the floor the series is NaN and `few` says why, which is
+  // what lets `diverge` leave the month out: any other NaN stops the audit.
   const MIN_N = 4;
   for (const u of USES) {
+    r.few[u] = out.n[u] < MIN_N;
     r.rent[u] = out.n[u] >= MIN_N ? out.rent[u] / out.n[u] : NaN;
     r.occ[u] = out.n[u] >= MIN_N ? out.occ[u] / out.n[u] : NaN;
   }
@@ -229,10 +230,11 @@ function record(g, parcels, dmap, prev) {
  *
  * `inject` is called AFTER each engine step with (state, parcels, month). It
  * must not draw from state.rng — see the note at the top of this file.
+ * `watch` is called at the same moment and only looks.
  * `sampleEvery` thins the district sampling, which is the expensive part;
  * the citywide series is always monthly.
  */
-export function run(citySeed, marketSeed, { inject = null, sampleEvery = 1, groups = null } = {}) {
+export function run(citySeed, marketSeed, { inject = null, watch = null, sampleEvery = 1, groups = null, months = MONTHS } = {}) {
   const source = city(citySeed);
   const base = {...source,bbls:[...source.bbls]};
   const parcels = clone(base.parcels);
@@ -240,17 +242,17 @@ export function run(citySeed, marketSeed, { inject = null, sampleEvery = 1, grou
   const dmap = groups ? groups(parcels, base) : districtsOf(parcels, base.bbls);
   const series = [];
   let prev = null;
-  for (let m = 0; m < MONTHS; m++) {
+  for (let m = 0; m < months; m++) {
     g = E.advanceQuarter(g, parcels, base.bbls, base.adjacency);
     if (g.month !== m + 1) throw Error(`frozen market ${marketSeed} city ${citySeed} at ${g.month}`);
-    if (inject) {
-      inject(g, parcels, m, base);
+    if (watch) watch(g, m);   // reads only
+    if (inject && inject(g, parcels, m, base) !== false) {
       // The experiments can change demand scores or add a whole building.
       // Reload that table as well as the state before observing a response.
       E.reloadTown(parcels,base.adjacency);
       E.checkpoint(g);
     }
-    if (m % sampleEvery === 0 || m === MONTHS - 1) {
+    if (m % sampleEvery === 0 || m === months - 1) {
       const row = record(g, parcels, dmap, prev);
       series.push(row); prev = row;
     }
@@ -286,7 +288,10 @@ export function diverge(ctrl, treat, get, { from = 0, window = 180, impact = 36 
   const hi = Math.min(n, from + window);
   const scale = Math.max(1e-9, Math.abs(mean(c.slice(from, hi))));
   const rels = [];
+  let left = 0;
   for (let i = from; i < hi; i++) {
+    // too few buildings to be a market that month, in either run (`sampleDistrict`)
+    if (c[i] === null || t[i] === null) { left++; continue; }
     if (!Number.isFinite(c[i]) || !Number.isFinite(t[i])) throw Error("nonfinite shock observation at "+i);
     const rel = (t[i] - c[i]) / scale;
     rels.push(rel);
@@ -304,6 +309,8 @@ export function diverge(ctrl, treat, get, { from = 0, window = 180, impact = 36 
   // different facts. So direction is judged on the first three years, where
   // only the demand side has had time to act, and the peak is reported beside
   // it as the eventual magnitude.
+  // under half the window read is no reading, and no verdict is given on one
+  if (left * 2 > hi - from) return { peak: NaN, lag: 0, firstMove: -1, early: NaN, mid: NaN, endRel: NaN, thin: true, ctrlMean: NaN, treatMean: NaN };
   const early = mean(rels.slice(0, impact));
   const mid = mean(rels.slice(impact, Math.min(rels.length, 96)));
   const endRel = Number.isFinite(c[n - 1]) && Math.abs(c[n - 1]) > 1e-9 ? (t[n - 1] - c[n - 1]) / Math.abs(c[n - 1]) : 0;
@@ -320,6 +327,7 @@ export function diverge(ctrl, treat, get, { from = 0, window = 180, impact = 36 
  * Direction comes from the impact window; magnitude from the peak.
  */
 export function verdict(d, expectSign, { weak = 0.02, strong = 0.06 } = {}) {
+  if (Number.isNaN(d.peak)) return "NO READING";
   const mag = Math.abs(d.peak);
   if (mag < weak) return "BROKEN";
   if (expectSign) {
@@ -329,7 +337,7 @@ export function verdict(d, expectSign, { weak = 0.02, strong = 0.06 } = {}) {
   return mag < strong ? "WEAK" : "WIRED";
 }
 
-export const fmtDiv = (d) => `impact(0-3y) ${d.early >= 0 ? "+" : ""}${(d.early * 100).toFixed(1)}%` +
+export const fmtDiv = (d) => Number.isNaN(d.peak) ? "no reading: too few buildings" : `impact(0-3y) ${d.early >= 0 ? "+" : ""}${(d.early * 100).toFixed(1)}%` +
   ` · peak ${d.peak >= 0 ? "+" : ""}${(d.peak * 100).toFixed(1)}% @ ${d.lag}mo` +
   (d.firstMove >= 0 ? ` (first move ${d.firstMove}mo)` : " (never moved)") +
   ` · ${MONTHS/12}y ${d.endRel >= 0 ? "+" : ""}${(d.endRel * 100).toFixed(1)}%` + (d.thin ? "  [control near zero — ratio unreliable]" : "");

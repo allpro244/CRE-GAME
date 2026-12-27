@@ -16,21 +16,25 @@ fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 fn built(rec: &ParcelRecord) -> bool { rec.class != AssetClass::Land && truthy(rec.bldgArea.0) }
 fn own<'a>(r: &'a Rival, bbl: &str) -> Option<&'a RivalCondEntry> { r.cond.as_ref().and_then(|c| c.get(bbl)) }
 
-/// assetGrade: a repositioned building's own grade, else its age's notched by the firm's care.
-pub fn asset_grade(r: &Rival, rec: &ParcelRecord) -> &'static str {
-    if let Some(o) = own(r, &rec.bbl) { return o.grade.as_str(); }
+/// The grade of one of a firm's buildings: its condition's own (deed_cond_idx), so the two never disagree.
+pub fn asset_grade(s: &GameState, r: &Rival, rec: &ParcelRecord) -> &'static str { holding::cond_grade(deed_cond_idx(s, r, rec)) }
+/// The care a building with no record of its own has had: its age's grade, notched by the firm's.
+fn care_grade(r: &Rival, rec: &ParcelRecord) -> &'static str {
     let base = holding::initial_condition(rec);
     let c = r.condIdx.map_or(0.8, |v| v.0);
     let notch = if c > 0.88 { 1.0 } else if c > 0.70 { 0.0 } else { -1.0 };
     let at = GRADES.iter().position(|g| *g == base).map_or(-1.0, |i| i as f64);
     GRADES[max(0.0, min(2.0, at + notch)) as usize]
 }
-/// deedCondIdx (condNow for a repositioned building)
+/// THE CONDITION OF ONE OF A FIRM'S BUILDINGS, the one number every reader takes it from (holding::deed_idx): its own
+/// record (what a sale or a repositioning left it at), moved since with the firm's upkeep, else its age's at the care
+/// the firm gives it. Its grade is this number's. Read as a grade of its own, 167 buildings of 204 opened with a grade
+/// their condition did not have, and a merger, which writes the condition down, marked them all up.
 pub fn deed_cond_idx(s: &GameState, r: &Rival, rec: &ParcelRecord) -> f64 {
     if let Some(o) = own(r, &rec.bbl) {
         return max(0.20, min(rent::cond_ceiling(rec, s.month.0), o.q.0 + r.condIdx.map_or(o.c0.0, |v| v.0) - o.c0.0));
     }
-    rent::initial_cond_idx(rec, s.month.0, Some(asset_grade(r, rec)))
+    rent::initial_cond_idx(rec, s.month.0, Some(care_grade(r, rec)))
 }
 /// marketAdj: the appraisers' trailing read of the sales, by class (1 for dirt).
 pub fn market_adj(s: &GameState, rec: &ParcelRecord) -> f64 {
@@ -40,7 +44,7 @@ pub fn market_adj(s: &GameState, rec: &ParcelRecord) -> f64 {
 }
 /// assessedValue
 pub fn assessed_value(s: &GameState, lp: &LandPx, rec: &ParcelRecord, cond: &str) -> f64 {
-    value::asset_value(lp, rec, &s.econ, cond, None) * market_adj(s, rec)
+    value::freehold_value(lp, rec, &s.econ, cond, None) * market_adj(s, rec)
 }
 /// bookAppraisal, and the assetValue under it (assessedValue's, before the sales' evidence), struck on the way.
 fn book_appraisal(s: &GameState, lp: &LandPx, rec: &ParcelRecord, cond: &'static str) -> (f64, f64) {
@@ -84,38 +88,41 @@ pub fn site_at_work(s: &GameState, bbl: &str) -> bool {
     hit && at <= s.month.0
 }
 /// One deed's mark: value, contract income, what arrived (None: the income), occupancy (None for dirt).
-pub struct MarkOut { pub v: f64, pub noi: f64, pub cash: Option<f64>, pub occ: Option<f64> }
+/// `fee` is the management fee in that income.
+pub struct MarkOut { pub v: f64, pub noi: f64, pub cash: Option<f64>, pub occ: Option<f64>, pub fee: f64 }
 /// markAsset (markAssetNow; the window's memo gives the same answer)
 pub fn mark_asset(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, fresh: bool) -> MarkOut {
     let e = &s.econ;
-    let cond = asset_grade(r, rec);
+    let cond = asset_grade(s, r, rec);
     let (v, struck) = book_value(s, lp, r, rec, cond, fresh);
     if rec.class == AssetClass::Land || !truthy(rec.bldgArea.0) {
         let noi = if site_at_work(s, &rec.bbl) { value::lot_statement_noi_at(&s.econ, lp, rec, true) } else { value::lot_statement_noi_at(&s.econ, lp, rec, false) };
-        return MarkOut { v, noi, cash: None, occ: None };
+        return MarkOut { v, noi, cash: None, occ: None, fee: 0.0 };
     }
     // assessedValue, on the assetValue the appraisal has just struck where there was one
-    let assessed = struck.unwrap_or_else(|| value::asset_value(lp, rec, e, cond, None)) * market_adj(s, rec);
+    let assessed = struck.unwrap_or_else(|| value::freehold_value(lp, rec, e, cond, None)) * market_adj(s, rec);
     debug_assert_eq!(assessed.to_bits(), assessed_value(s, lp, rec, cond).to_bits());
     // streetVessel: the roll in the building, the flats at the block's own occupancy
     let street = e.streetRolls.as_ref().and_then(|m| m.get(&rec.bbl));
     let flats = e.flatRolls.as_ref().and_then(|m| m.get(&rec.bbl));
     if built(rec) && (street.is_some() || flats.is_some()) && rec.bldgArea.0 > 0.0 {
         const NONE: &[crate::state::types::Tenant] = &[];
+        let gro = appraise::land_lease_of(s, &rec.bbl);
         let mut vh = HoldView {
             tenants: street.map_or(NONE, |st| &st.t[..]), condition: cond, cond_idx: Some(deed_cond_idx(s, r, rec)), occ: None, res_rent_psf: None,
             service: None, stance: None, stance_by: None, landmarked: false, assessed: Some(assessed), cost_basis: 0.0, tax_abate: None,
-            systems_done: false, ground_rent_out: None, renovating_until: None, ground_leased: false, delivered_m: None, program: None, gro: None, parts: None, res_free: None,
+            systems_done: false, ground_rent_out: gro.map(|g| g.rentYr.0), renovating_until: None, ground_leased: false, delivered_m: None, program: None, gro, parts: None, res_free: None, vac: None,
         };
         if lots::share_of(rec, "multifamily") > 0.0 {
             vh.occ = Some(rent::use_occupancy(rec, e, "multifamily", false));
-            vh.res_rent_psf = Some(holding::flats_mark_psf(rec, e, &vh));
+            vh.res_rent_psf = holding::street_flats_psf(e, &rec.bbl).or_else(|| Some(holding::flats_mark_psf(rec, e, &vh)));
         }
         let m = s.month.0;
-        return MarkOut { v, noi: holding::contract_noi_yr(rec, e, &vh, m), cash: Some(holding::holding_noi_yr(rec, e, &vh, m)), occ: Some(holding::physical_occ(rec, &vh)) };
+        let now = holding::operating_statement(rec, e, &vh, m);
+        return MarkOut { v, noi: holding::contract_noi_yr(rec, e, &vh, m), cash: Some(now.noi), occ: Some(holding::physical_occ(rec, &vh)), fee: now.mgmt };
     }
     let (actual, ratio) = off_roll(s, r, rec);
-    MarkOut { v: v * (0.42 + 0.58 * ratio), noi: dealview::noi_after_tax_yr(rec, e, cond, assessed) * ratio, cash: None, occ: Some(actual) }
+    MarkOut { v: v * (0.42 + 0.58 * ratio), noi: dealview::noi_after_tax_yr(rec, e, cond, assessed) * ratio - appraise::ground_on(s, rec).rent, cash: None, occ: Some(actual), fee: value::noi_mgmt(rec, e, cond, false, None) * ratio }
 }
 /// A building with no roll on record: its occupancy (the market's, moved by the firm's own), and that over the market's.
 fn off_roll(s: &GameState, r: &Rival, rec: &ParcelRecord) -> (f64, f64) {
@@ -127,7 +134,7 @@ fn off_roll(s: &GameState, r: &Rival, rec: &ParcelRecord) -> (f64, f64) {
 /// mark_asset(..).v alone, for a reader that takes no income: no assessment or statement is struck for it.
 pub fn mark_value(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, fresh: bool) -> f64 {
     let e = &s.econ;
-    let v = book_value(s, lp, r, rec, asset_grade(r, rec), fresh).0;
+    let v = book_value(s, lp, r, rec, asset_grade(s, r, rec), fresh).0;
     let on_roll = e.streetRolls.as_ref().is_some_and(|m| m.get(&rec.bbl).is_some()) || e.flatRolls.as_ref().is_some_and(|m| m.get(&rec.bbl).is_some());
     let v = if !built(rec) || (on_roll && rec.bldgArea.0 > 0.0) { v } else { v * (0.42 + 0.58 * off_roll(s, r, rec).1) };
     debug_assert_eq!(v.to_bits(), mark_asset(s, lp, r, rec, fresh).v.to_bits());
@@ -149,23 +156,23 @@ pub fn wip_of(s: &GameState, r: &Rival) -> f64 {
     w
 }
 /// markRival's totals: aum, noi, cash, land and work in place, ltv.
-pub struct BookMark { pub aum: f64, pub noi: f64, pub cash: f64, pub land_v: f64, pub ltv: f64, pub by: Vec<(String, f64, f64, f64)> }
+pub struct BookMark { pub aum: f64, pub noi: f64, pub cash: f64, pub land_v: f64, pub ltv: f64, pub by: Vec<(String, f64, f64, f64)>, pub run: super::manage::Run }
 pub fn mark_rival(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<ParcelRecord>, r: &Rival) -> BookMark {
     let (mut aum, mut noi, mut cash, mut land_v) = (0.0, 0.0, 0.0, 0.0);
-    let mut by = Vec::new();
+    let (mut by, mut run) = (Vec::new(), super::manage::Run::new());
     // every deed is read, on one state, so the marks are shared out; the sums run in the book's order
-    let marks = super::lanes::read(s, lp, recs, r.bbls.len(), 2, |lp, recs, i| recs(&r.bbls[i]).map(|rec| (mark_asset(s, lp, r, &rec, false), built(&rec))));
+    let marks = super::lanes::read(s, lp, recs, r.bbls.len(), 2, |lp, recs, i| recs(&r.bbls[i]).map(|rec| (mark_asset(s, lp, r, &rec, false), built(&rec).then(|| (rec.district.clone(), lots::rentable_sf(&rec))))));
     for (b, m) in r.bbls.iter().zip(marks) {
         let Some((a, built)) = m else { continue };
         let c = a.cash.unwrap_or(a.noi);
         by.push((b.clone(), a.v, a.noi, c));
         aum += a.v; noi += a.noi; cash += c;
-        if !built { land_v += a.v; }
+        match built { Some((d, sf)) => super::manage::note(&mut run, &d, sf, a.fee), None => land_v += a.v }
     }
     let wip = wip_of(s, r);
     aum += wip; land_v += wip;
     let ltv = if aum > 0.0 { r.debt.0 / aum } else if r.debt.0 > 0.0 { 9.0 } else { 0.0 };
-    BookMark { aum, noi, cash, land_v, ltv, by }
+    BookMark { aum, noi, cash, land_v, ltv, by, run }
 }
 
 /// appraiseBooks: every firm's deeds appraised in January (bookAppraisal), and in
@@ -186,7 +193,7 @@ pub fn appraise_books(s: &mut GameState, parcels: &crate::state::JsMap<ParcelRec
         let mut marks = super::lanes::read(st, &lp, &recs, deeds.len(), 8, |lp, recs, i| {
             let (r, bbl) = deeds[i];
             let rec = recs(bbl)?;
-            let cond = asset_grade(r, &rec);
+            let cond = asset_grade(s, r, &rec);
             let was = r.marks.as_ref().and_then(|m| m.get(bbl)).filter(|w| !jan && has_key(&w.k, &rec, cond)).cloned();
             Some(was.unwrap_or_else(|| RivalMarksEntry { v: JsNum(book_appraisal(st, lp, &rec, cond).0), m: st.month, k: mark_key(&rec, cond) }))
         }).into_iter();

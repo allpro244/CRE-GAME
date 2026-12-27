@@ -12,7 +12,8 @@
 import type { GameState } from "@/shared/engineTypes";
 import type { AttentionItem, StopRuleData } from "@/shared/types/engine/sim";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import { decodeNativeState, dropStateText, parseEngineJson, passedAs, replacer, sendState, statePatch } from "@/iface/runtime";
+import { moneyStopsHeld, tested, testedLine } from "@/state/moneyAhead";
+import { asksNow, decodeNativeState, dropReady, dropStateText, onAsks, parseEngineJson, passedAs, readReady, readyState, replacer, sendState, statePatch } from "@/iface/runtime";
 
 /** One call on an engine lane (the lane bound by the caller: godot/engineClient.ts nativeEngine.call). */
 export type EngineCall = (call: string, a?: string, b?: string, n?: number, read?: boolean) => Promise<string>;
@@ -43,14 +44,14 @@ export const nativeHeld = {
   revision: (): number => holdRevision,
 };
 /** Lane 0's town loaded as a month loads it (playText), for a call between months. */
-export async function nativeLaneTown(parcels: ParcelTable, adjacency: Record<string, string[]> | null, cuts: number, call: EngineCall): Promise<void> {
-  const town = towns.get(0), gen = laneGen.get(0) ?? 0;
+export async function nativeLaneTown(parcels: ParcelTable, adjacency: Record<string, string[]> | null, cuts: number, call: EngineCall, lane = 0): Promise<void> {
+  const town = towns.get(lane), gen = laneGen.get(lane) ?? 0;
   if (town && town.table === parcels && town.adj === adjacency && town.cuts === cuts && town.gen === gen) return;
-  towns.delete(0);
-  heldPage = null;
-  await ok(call("parcels_load", JSON.stringify(parcels)), "parcels_load");
-  await ok(call("adjacency_load", JSON.stringify(adjacency ?? null)), "adjacency_load");
-  towns.set(0, { table: parcels, adj: adjacency, cuts, gen });
+  towns.delete(lane);
+  // (both sent at once: the lane takes its calls in turn. A state it holds stays held)
+  await Promise.all([ok(call("parcels_load", JSON.stringify(parcels)), "parcels_load"),
+    ok(call("adjacency_load", JSON.stringify(adjacency ?? null)), "adjacency_load")]);
+  towns.set(lane, { table: parcels, adj: adjacency, cuts, gen });
 }
 
 /**
@@ -94,14 +95,14 @@ async function ok(p: Promise<string>, what: string): Promise<string> {
 }
 
 /** What the caller does with the month's state as it came back: its text, which closing the month does not change. */
-export type OnState = (s: GameState, text: string) => void;
+export type OnState = (s: GameState, text: string, said?: Said) => void;
 
 export async function nativeMonth(
   prev: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null, call: EngineCall,
   onState?: OnState,
 ): Promise<GameState> {
   const r = await monthText(prev, parcels, bbls, adjacency, call);
-  if (r && onState) onState(r.s, r.text);
+  if (r && onState) onState(r.s, r.text, r.said);
   return r ? r.s : prev;
 }
 
@@ -109,13 +110,13 @@ export async function nativeMonth(
 async function monthText(
   prev: GameState, parcels: ParcelTable, bbls: string[], adjacency: Record<string, string[]> | null, call: EngineCall,
   prologue = true,
-): Promise<{ s: GameState; text: string } | null> {
+): Promise<{ s: GameState; text: string; said: Said } | null> {
   for (let tries = 1; ; tries++) {
     const playing = playText(prev, parcels, adjacency, call, prologue);
     const mine = holdRevision;   // (playText's own, taken before its first wait)
-    let text: string | null;
-    try { text = await playing; } catch (e) { heldPage = null; throw e; }
-    if (text === null) return null;
+    let got: { text: string; said: Said } | null;
+    try { got = await playing; } catch (e) { heldPage = null; throw e; }
+    if (got === null) return null;
     if (holdRevision !== mine) {
       // something else put its state on the lane meanwhile (a load): the text may be that one's, not the month's
       heldPage = null;
@@ -123,20 +124,22 @@ async function monthText(
       if (tries < 3) continue;
       throw new Error("The native state changed during the month");
     }
-    const s = await finishNativeMonth(text, prev, parcels, bbls, call);
+    const s = await finishNativeMonth(got.text, prev, parcels, bbls, call);
     if (holdRevision === mine) heldPage = s;
-    return { s, text };
+    return { s, ...got };
   }
 }
 
-/** The month played on lane 0, as the text of the state it ended on (null: the game is over). */
-async function playText(prev: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null, call: EngineCall, prologue: boolean): Promise<string | null> {
+/** The month played on lane 0, as the text of the state it ended on and what the engine says of it (null: the game is over). */
+async function playText(prev: GameState, parcels: ParcelTable, adjacency: Record<string, string[]> | null, call: EngineCall, prologue: boolean): Promise<{ text: string; said: Said } | null> {
   if (prev.gameOver) return null;
   // (a thread the engine failed on is replaced, and the new one holds no town: engine-gd start_lane)
   try {
     await putOn(prev, parcels, adjacency, call, 0, () => true);
     await run(call, prologue ? { prologue } : {});
-    return await ok(call("state_held", "cuts"), "state_held");
+    const text = ok(call("state_held", "cuts"), "state_held"), said: Said = new Map();
+    const [got] = await Promise.all([text, sayOf(call, said)]);
+    return { text: got, said };
   } catch (e) { towns.delete(0); throw e; }
 }
 /** A month's answer: the runner's stop (null: played), whether the month cut lots, whether it ended the game. */
@@ -159,7 +162,6 @@ async function putOn(
   const at = holdRevision;
   if (!town || town.table !== parcels || town.adj !== adjacency || town.cuts !== cuts || town.gen !== gen) {
     towns.delete(lane);
-    was = null;
     await ok(call("parcels_load", JSON.stringify(parcels)), "parcels_load");
     if (!wanted()) return false;
     await ok(call("adjacency_load", JSON.stringify(adjacency ?? null)), "adjacency_load");
@@ -215,14 +217,13 @@ export async function adoptCuts(s: GameState, parcels: ParcelTable, bbls: string
 /**
  * A LOADED SAVE'S CUTS (the load path: sim.ts restoreCuts, by the engine): the page's table loaded into the engine,
  * the save's recorded splits cut in it, and the lots they made copied back into `parcels`. The lanes' towns are
- * forgotten (the page's table changed).
+ * forgotten (the page's table changed); a state lane 0 holds stays held.
  */
 export async function nativeRestoreCuts(s: GameState, parcels: ParcelTable, bbls: string[], call: EngineCall): Promise<string[]> {
   if (!s.cutOrder?.length && !s.splits?.length) return [];
   await ok(call("parcels_load", JSON.stringify(parcels)), "parcels_load");
-  forgetLaneTown(0); forgetLaneTown(1);
-  heldPage = null;
-  await ok(call("creation_json", "restoreCuts\u0001[]", JSON.stringify(s, replacer)), "restoreCuts");
+  forgetLaneTown(0); forgetLaneTown(1); forgetLaneTown(2);
+  await ok(call("creation_json", "restoreCuts\u0001[]", heldPage === s ? "held" : JSON.stringify(s, replacer)), "restoreCuts");
   return adoptCuts(s, parcels, bbls, call);
 }
 
@@ -238,7 +239,7 @@ export function dropNativeMonth(s: GameState): boolean {
   cut = null;
   heldPage = null;
   forgetLaneTown(0);
-  forgetLaneTown(1);
+  forgetLaneTown(1); forgetLaneTown(2);
   return true;
 }
 
@@ -261,7 +262,7 @@ export async function finishNativeMonth(text: string, prev: GameState, parcels: 
 }
 
 /** A month of a turn played ahead: how many from the state on screen, where it waits, its text where the page has it, and the rule its months were played under. */
-export type Reached = { months: number; key: string; text: string | null; rule: StopRuleData };
+export type Reached = { months: number; key: string; text: string | null; rule: Rule };
 /** [K] The months played ahead: a Year click's. */
 export const MONTHS_AHEAD = 12;
 /** [K] The months ahead the page has the text of: the next Month click's, and the one after it. */
@@ -274,8 +275,43 @@ const MEMORY_SHARE = 0.25;
 const FEWEST = 3;
 /** [K] ms the lane has had nothing to do before a Year click's last month is written out too. */
 const QUIET_MS = 2000;
+/**
+ * What the screens will ask of `then` that ask `asked` of `on`: the same, but where a building for sale is asked about at
+ * its price, at its price then; where at its condition, at its condition then; and what the listings on the screen are
+ * asked is asked of every listing then. `said`: what the engine answered on `then` already. A building's condition is an
+ * answer itself (`gradeOf`), so the reads that name one follow it, a message later.
+ */
+export function asksOn(asked: ReadonlySet<string>, on: GameState, then: GameState, said?: ReadonlyMap<string, string>): string[] {
+  const now = new Map(on.listings.map((l) => [l.bbl, l.ask])), next = new Map(then.listings.map((l) => [l.bbl, l.ask]));
+  const grade = (bbl: string): string | undefined => said?.get(`gradeOf\u0001["${bbl}"]`)?.split("\u0001")[1];
+  const out = new Set<string>(), each = new Map<string, { name: string; how: "" | "ask" | "grade"; n: number }>();
+  for (const k of asked) {
+    const cut = k.indexOf("\u0001"), name = k.slice(0, cut), args = k.slice(cut + 1), bbl = /^\["([^"]+)"/.exec(args)?.[1], ask = bbl && now.get(bbl);
+    if (ask === undefined || ask === "") { out.add(k); continue; }
+    const plain = args === `["${bbl}"]`, priced = args === `["${bbl}",${ask}]`, graded = !plain && !priced && /^\["[^"]+","[a-z]+"\]$/.test(args);
+    if (plain || priced || graded) {
+      const how = priced ? "ask" : graded ? "grade" : "", e = each.get(name + how);
+      if (e) e.n++; else each.set(name + how, { name, how, n: 1 });
+    }
+    if (!next.has(bbl!)) { if (!priced) out.add(k); continue; }
+    out.add(priced ? `${name}\u0001["${bbl}",${next.get(bbl!)}]` : k);
+    const g = graded ? grade(bbl!) : undefined;
+    if (g) out.add(`${name}\u0001["${bbl}",${g}]`);
+  }
+  // (asked of so many: a list of them is on the screen, and any of them may move up into its drawn rows)
+  for (const { name, how, n } of each.values()) if (n >= Math.min(A_LIST, now.size / 2)) for (const [bbl, ask] of next) {
+    const last = how === "ask" ? ask : how === "grade" ? grade(bbl) : "";
+    if (last !== undefined) out.add(`${name}\u0001["${bbl}"${how ? `,${last}` : ""}]`);
+  }
+  return [...out];
+}
+/** [K] Listings asked the same thing that make a list of them, not a building looked at and its neighbours. */
+const A_LIST = 12;
+/** [K] The reads one message asks at most. (One read the page is left to answer can cost it a tenth of a second: the first
+ *  that looks at the street's rolls takes them all in.) */
+const ASKS_MOST = 6000;
 /** A month played ahead: the key its state waits under in the engine, once it is `lent`; whether it cut lots; its text once it has come (null: asked for). */
-type Step = { key: string; lent: Promise<unknown>; cut: boolean; text?: string | null; said: Said };
+type Step = { key: string; lent: Promise<unknown>; cut: boolean; text?: string | null; said: Said; tried: Set<string> };
 /** What the engine answered on a month it has just played, by the page's own key for the read (iface/runtime.ts readMemo). */
 export type Said = Map<string, string>;
 /**
@@ -289,6 +325,12 @@ export const SAID: readonly { name: string; by: (ret: string) => string }[] = [
   { name: "firmOverheadMonthly", by: () => "[]" },
   { name: "streetStanding", by: (ret) => JSON.stringify([(JSON.parse(ret) as { equity: number }).equity]) },
 ];
+/** Those reads, asked of the month lane `call` holds. One that fails is asked by the page as before. */
+async function sayOf(call: EngineCall, said: Said): Promise<void> {
+  await Promise.all(SAID.map(({ name, by }) => call("iface_call", name, "[]", 0, true).then((got) => {
+    if (!got.startsWith("error: ")) said.set(`${name}\u0001${by(got.split("\u0001")[1])}`, got);
+  }).catch(() => {})));
+}
 /**
  * THE MONTHS AHEAD (CPU_USE_REPORT.md sections 20 and 21), played on lane 1 one after the other from the state on screen
  * (`on`) and never waiting for the page. Each month's state waits in the engine until it is on screen, so none is played
@@ -310,7 +352,7 @@ export class MonthsAhead {
   private steps = new Map<number, Step>(); private room = FEWEST; private gone: string[] = [];
   private waiting = new Map<number, () => void>();
   /** What stops a turn from month n, and the first month found to stop it (0: not known). */
-  private ruleAt = new Map<number, StopRuleData>(); private stopped = new Map<number, number>();
+  private ruleAt = new Map<number, Rule>(); private stopped = new Map<number, number>();
   private wake = () => {};
 
   /** `clerk`: the third engine thread. `settled`: no decision is being answered. `before`: the line before it has let go of the lane. */
@@ -318,7 +360,8 @@ export class MonthsAhead {
     public on: GameState, readonly parcels: ParcelTable, readonly adjacency: Record<string, string[]> | null, readonly seen: readonly string[] | undefined,
     private readonly call: EngineCall, private readonly lane0: EngineCall, private readonly clerk: EngineCall, private readonly settled?: () => Promise<void>, before?: Promise<void>,
   ) {
-    this.ended = Promise.resolve(before).then(() => this.play()).catch(() => { forgetLaneTown(1); });
+    // (a month dropped on the way says so, and whether it had cut lots by then: engine-rs month/mod.rs month_run_held)
+    this.ended = Promise.resolve(before).then(() => this.play()).catch((e) => { if (!/: error: dropped$/.test(String((e as Error)?.message))) forgetLaneTown(1); });
   }
 
   /** The month after the state on screen, once its text is here (null: there is none). */
@@ -349,10 +392,21 @@ export class MonthsAhead {
     if (step) step.text = null;   // (the page's state holds it)
     this.write(TEXTS);
     this.wake();
+    this.makeReady();
+  }
+  /** The next month's text is here: it is read, and asked what the screens ask, before the click. */
+  private makeReady(): void {
+    const text = this.steps.get(this.at + 1)?.text;
+    if (!text || !this.alive) return;
+    onAsks(() => this.foresee());
+    readReady(text, () => this.foresee());
+    this.foresee();
   }
   /** Nothing of it is wanted any more, the lots it cut in the lane's town least of all. */
   drop(): void {
     this.alive = false;
+    onAsks(null);
+    dropReady();
     if ([...this.steps].some(([n, x]) => n > this.at && x.cut)) forgetLaneTown(1);
     dropGuesses(this.call);
     this.finish(this.at);
@@ -382,21 +436,44 @@ export class MonthsAhead {
         this.waiting.get(n)?.();
         this.waiting.delete(n);
         void this.measure(text.length);
+        if (n === this.at + 1) this.makeReady();
       }).catch(() => this.stop(n - 1));
     }
   }
-  /** Month n is held now: what the screens ask on every month, answered. One that fails is asked by the page as before. */
-  private async say(said: Said): Promise<void> {
-    await Promise.all(SAID.map(({ name, by }) => this.call("iface_call", name, "[]", 0, true).then((got) => {
-      if (!got.startsWith("error: ")) said.set(`${name}\u0001${by(got.split("\u0001")[1])}`, got);
-    }).catch(() => {})));
+  /**
+   * THE NEXT MONTH IS ASKED WHAT THE SCREENS ASK OF THIS ONE, by the third engine thread and on the state that waits, while
+   * the player reads: the click that lands it finds the answers there, and asks the page's own engine only for what is new
+   * (a listing that came, a price that moved). Asked again when another page is opened. A month that cut lots is
+   * asked on lane 1, whose town alone has them: it is the line's last, and that thread has nothing more to play.
+   */
+  private foreseen: Promise<void> | null = null;
+  private foresee(): void {
+    const n = this.at + 1, step = this.steps.get(n), on = this.on;
+    if (this.foreseen || !this.alive || !step?.text || on.gameOver) return;
+    // (once its listings are known: half of what a list of them asks names a price, and prices move)
+    const then = readyState(step.text);
+    if (!then) return;
+    const want = asksOn(asksNow(on), on, then, step.said).filter((k) => !step.said.has(k) && !step.tried.has(k)).slice(0, ASKS_MOST);
+    if (!want.length) return;
+    for (const k of want) step.tried.add(k);
+    this.foreseen = (async () => {
+      if (step.cut) await this.ended;
+      else await nativeLaneTown(this.parcels, this.adjacency, on.cutOrder?.length ?? 0, this.clerk, 2);
+      if (this.steps.get(n) !== step || this.at !== n - 1 || !this.alive) return;
+      const got = (await ok((step.cut ? this.call : this.clerk)("iface_many", JSON.stringify(want.map((k) => k.split("\u0001"))), step.key), "iface_many")).split("\u0002");
+      if (got.length === want.length) got.forEach((a, i) => { if (!a.startsWith("error: ")) step.said.set(want[i], a); });
+    })().catch(() => { forgetLaneTown(2); }).finally(() => { this.foreseen = null; this.foresee(); });
   }
   /** Month n is held now: which of the turns from the months before it it stops, and what would stop one from its own. */
   private async lookAt(n: number): Promise<void> {
     const from = [...this.ruleAt].filter(([b]) => b >= this.at && b < n && !this.stopped.has(b));
+    const money = moneyStopsHeld(this.on, this.on.month + n - this.at, this.parcels, (name, args) => heldRead(this.call, name, args));
     await Promise.all([
-      heldRead(this.call, "stopRuleData", [seenOf(this.seen)]).then((r) => { this.ruleAt.set(n, r as StopRuleData); }),
-      ...from.map(async ([b, rule]) => { if (await heldRead(this.call, "stopAt", [rule]) && !this.stopped.has(b)) this.stopped.set(b, n); }),
+      Promise.all([heldRead(this.call, "stopRuleData", [seenOf(this.seen)]), money]).then(([r, m]) => { this.ruleAt.set(n, { ...r as StopRuleData, money: [...m.keys()].sort() }); }),
+      ...from.map(async ([b, rule]) => {
+        const [engines, m] = await Promise.all([heldRead(this.call, "stopAt", [rule]), money]);
+        if ((engines || newMoney(rule, m)) && !this.stopped.has(b)) this.stopped.set(b, n);
+      }),
     ]);
     if (this.looked >= n - 1) this.looked = n;
   }
@@ -425,8 +502,8 @@ export class MonthsAhead {
         const lent = ok(call("state_lend", key, n === 1 ? "" : `+${this.gone.shift() ?? ""}`), "state_lend");
         lent.catch(() => {});
         const said: Said = new Map();
-        this.steps.set(this.have = n, { key, lent, cut, said });
-        void this.say(said);
+        this.steps.set(this.have = n, { key, lent, cut, said, tried: new Set() });
+        void sayOf(call, said);
         if (cut || r.over) this.end = n;
         looking = this.look(n);
         this.write(TEXTS);
@@ -445,6 +522,9 @@ export class MonthsAhead {
     this.wake();
   }
 }
+/** The engine's stop rule, and what of the player's money was already said to be going when the turn began (moneyAhead.ts). */
+type Rule = StopRuleData & { money?: string[] };
+const newMoney = (rule: Rule, now: Map<string, string>): string | undefined => [...now.keys()].find((k) => !rule.money?.includes(k)) ?? tested(rule, now);
 /** Whether a turn played under `was` would have stopped in none of the months it went past under `now` too: more cards seen since only take stops away. */
 function goesOn(was: StopRuleData, now: StopRuleData): boolean {
   const { seen: a, ...x } = was, { seen: b, ...y } = now;
@@ -503,7 +583,9 @@ export async function nativeSpan(
   try {
     // stopAt always includes a new "over" card on game over (attention.rs).
     // If a save already marked it seen, restore the previous silent stop below.
-    const rule = await heldRead(call, "stopRuleData", [seenOf(seen)]) as StopRuleData;
+    const money = (month: number) => moneyStopsHeld(s, month, parcels, (name, args) => heldRead(call, name, args));
+    const [asked0, money0] = await Promise.all([heldRead(call, "stopRuleData", [seenOf(seen)]), money(s.month)]);
+    const rule: Rule = { ...asked0 as StopRuleData, money: [...money0.keys()].sort() };
     checkLane();
     const taken = ahead ? await takeAhead(ahead, rule, cap, call) : null;
     checkLane();
@@ -516,7 +598,9 @@ export async function nativeSpan(
         checkLane();
         if (tick.at !== null) throw new Error(`native span stopped at entry ${tick.at}`);
       }
-      const fresh = await heldRead(call, "stopAt", [rule]) as AttentionItem | null;
+      const [engines, going] = await Promise.all([heldRead(call, "stopAt", [rule]) as Promise<AttentionItem | null>, money(s.month + i)]);
+      const key = engines ? undefined : newMoney(rule, going);
+      const fresh = engines ?? (key ? { key, label: going.get(key) ?? testedLine(key, (b) => parcels[b]?.address ?? b) } as AttentionItem : null);
       checkLane();
       if (!fresh && i < cap) continue;
       const text = (played && taken?.text) || await ok(call("state_held", "cuts"), "state_held");

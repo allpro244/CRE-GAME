@@ -150,3 +150,11 @@
 .docket-line { display: block; }
 .app .docket .docket-sub { display: block; margin-top: 2px; font-family: var(--font-ui); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1.4; color: var(--text-2); }
 .app .docket-row .docket-lease-actions .year-rail-go { min-height: 22px; padding: 1px 8px; }
+
+/* The same list under the top bar's button, over any page. */
+.open-items { display: contents; }
+.app .open-items-pop { width: min(460px, calc(100vw - 24px)); }
+.app .open-items-pop .docket.docket-drop { position: static; width: auto; max-width: none; padding: 0; border: 0; box-shadow: none; background: none; animation: none; }
+.app .open-items-pop .docket-list { max-height: min(62vh, 620px); }
+/* The bar is one layer, under the message lane: the list would lie beneath the lines it is opened to read. */
+.app:has(.open-items-pop) .toast-stack { visibility: hidden; }

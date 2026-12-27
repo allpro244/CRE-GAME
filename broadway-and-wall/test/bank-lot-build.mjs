@@ -16,6 +16,8 @@ let bad = 0;
 const check = (ok, msg) => { console.log(`  ${ok ? "OK  " : "FAIL"}  ${msg}`); if (!ok) bad++; };
 
 // each plan whose land is due to close, its lot taken back by a lender the month before
+// (a site of several lots has a deposit with each owner, #2027)
+const deposits = (p) => (p.contract?.holder ? p.contract.deposit : 0) + (p.contract?.lots ?? []).reduce((a, l) => a + l.deposit, 0);
 const WINDOW = 3;
 let sites = 0, broke = 0, dropped = 0, starts = 0;
 let due = 0, twice = 0, noBooks = 0, free = 0, kept = 0, contracts = 0, bought = 0;
@@ -52,8 +54,8 @@ for (let m = 0; m < 130; m++) {
     if (firm(g).failedM != null) continue;
     if (g.streetLoans) delete g.streetLoans[p.bbl];
     if (g.streetDeedHolder) delete g.streetDeedHolder[p.bbl];
-    // (the lender carries the lot at $1M, so whatever it sells for moves its books)
-    g.listings = g.listings.filter((l) => l.bbl !== p.bbl).concat({ bbl: p.bbl, ask: 20000, listedM: g.month, expiresM: g.month + 12, distress: true, receiverFor: bank.name, reason: "receiver", loanBasis: 20000, reoBook: 1e6, reoLoss: 0, reoShare: 1 });
+    // (the lender carries the lot at $2M, over any price here: one sold for more than its book, with no loss to win back, moves nothing)
+    g.listings = g.listings.filter((l) => l.bbl !== p.bbl).concat({ bbl: p.bbl, ask: 20000, listedM: g.month, expiresM: g.month + 12, distress: true, receiverFor: bank.name, reason: "receiver", loanBasis: 20000, reoBook: 2e6, reoLoss: 0, reoShare: 1 });
     g.cityPlans = [{ ...p, decidedM: g.month - WINDOW }];
     const cash = firm(g).cash;
     E.touched(g); E.checkpoint(g);
@@ -61,10 +63,17 @@ for (let m = 0; m < 130; m++) {
     assert.ok(!String(r).startsWith("error"), r);
     const a = JSON.parse(E.heldText(), reviver), owned = a.rivals.some((q) => q.bbls.includes(p.bbl)), listed = a.listings.some((l) => l.bbl === p.bbl);
     due++;
-    if (owned) { bought++; if (!(firm(a).cash < cash)) free++; }
+    if (owned) {
+      bought++;
+      // what it paid: out of its cash, off its credit line and from its partners in the site, with the old owner's deposit
+      // back in hand first. It is all there is of the price it books.
+      const f0 = firm(g), f1 = firm(a), home = deposits(p);
+      const paid = cash - f1.cash + (f1.revolver ?? 0) - (f0.revolver ?? 0) + (f1.jvs?.[p.bbl]?.lp ?? 0) + home, price = (f1.basis ?? 0) - (f0.basis ?? 0);
+      if (!(price > 0) || Math.abs(paid - price) > 3) { free++; if (free <= 5) console.log(`        ${p.bbl} month ${g.month}: booked at ${price}, paid ${paid}`); }
+    }
     if (owned && listed) twice++;
     if (owned && a.lenders.find((l) => l.name === bank.name).capital === bank.capital) noBooks++;
-    if (p.contract?.holder && p.contract.deposit > 0) { contracts++; if (!owned && firm(a).cash < cash + p.contract.deposit - 1) kept++; }
+    if (deposits(p) > 0) { contracts++; if (!owned && firm(a).cash < cash + deposits(p) - 1) kept++; }
   }
 }
 // (checked on the sites found along the way)
@@ -73,7 +82,7 @@ check(!broke && !dropped, `no firm builds on a site it has agreed to sell you ($
 assert.ok(starts, "some of those sites start when nothing is agreed");
 assert.ok(due >= 10 && contracts >= 5 && bought >= 2, `closings on a lender's lot (${due}, ${contracts} under contract, ${bought} go ahead)`);
 check(!twice, `no lot is both sold and for sale (${twice} of ${due})`);
-check(!free, `a firm that takes the lot pays for it (${free} of ${bought} pay nothing)`);
+check(!free, `a firm that takes the lot pays its whole price, in cash, off its line or from partners (${free} of ${bought} do not)`);
 check(!noBooks, `the sale is on the lender's books (${noBooks} of ${bought} are not)`);
 check(!kept, `the deposit comes back when the seller has lost the lot (${kept} of ${contracts} do not)`);
 console.log(bad ? `\n${bad} FAILED` : "\nall clear");

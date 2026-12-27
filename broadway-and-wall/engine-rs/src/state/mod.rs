@@ -8,6 +8,7 @@
 //! back, and reports every value that did not come back (a field types.ts does
 //! not declare, a type that does not hold what the game puts in it).
 pub mod types;
+pub mod parts;
 pub mod patch;
 #[cfg(target_arch = "wasm32")]
 pub mod later;
@@ -82,7 +83,8 @@ thread_local! { static STRICT: std::cell::Cell<bool> = const { std::cell::Cell::
 pub fn cut<T: Serialize, S: Serializer>(v: &T, s: S) -> Result<S::Ok, S::Error> { if CUT.get() { s.serialize_str(CUT_MARK) } else { v.serialize(s) } }
 thread_local! { static CUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 const CUT_MARK: &str = "\u{1}cut";
-/// THE STATE'S TEXT WITH ITS BIG FIELDS MARKED OFF: `{"cuts":[[key, .., from, to], ..]}`, U+0001, and the state as JSON,
+/// THE STATE'S TEXT WITH ITS BIG FIELDS MARKED OFF: `{"cuts":[[key, .., from, to], ..], "fields":[[key, from, to], ..]}`
+/// (`fields`: where each field of the state stands, from its key on), U+0001, and the state as JSON,
 /// its letters outside ASCII as \uXXXX so that a place in it is the same number here and in the page. The household
 /// register's columns, the firms' ledger and the street's rolls are three quarters of the text and few screens read
 /// them: the page reads each when one does (src/iface/runtime.ts decodeNativeState). They are written over the cores,
@@ -90,20 +92,31 @@ const CUT_MARK: &str = "\u{1}cut";
 pub fn text_with_cuts(s: &types::GameState) -> Result<String, String> {
     let said = |e: serde_json::Error| format!("write: {e}");
     let big: Vec<(&str, Box<dyn Fn() -> serde_json::Result<String> + Sync + '_>)> = vec![
-        ("\"households\",\"a\"", Box::new(|| serde_json::to_string(&s.households.as_ref().and_then(|h| h.a.as_ref())))),
-        ("\"economy\"", Box::new(|| serde_json::to_string(&s.economy))),
+        ("\"households\",\"a\"", Box::new(|| without_room(&s.households.as_ref().and_then(|h| h.a.as_ref())))),
+        ("\"economy\"", Box::new(|| without_room(&s.economy))),
         ("\"econ\",\"streetRolls\"", Box::new(|| serde_json::to_string(&s.econ.streetRolls))),
         ("\"econ\",\"flatRolls\"", Box::new(|| serde_json::to_string(&s.econ.flatRolls))),
     ];
+    let starts: std::sync::Mutex<Vec<(&'static str, usize)>> = Default::default();
     let mut texts = crate::month::lanes::each(big.len() + 1, 1, |i| {
         if i > 0 { return big[i - 1].1().map(plain_text); }
         struct Whole;
         impl Drop for Whole { fn drop(&mut self) { CUT.set(false); } }
         let _whole = Whole;
         CUT.set(true);
-        serde_json::to_string(s).map(plain_text)
+        let mut from = 1;
+        let mut rest = String::from("{");
+        for (k, v) in patch::every_field(s)? {
+            if rest.len() > 1 { rest.push(','); from += 1; }
+            rest.push('"'); rest.push_str(k); rest.push_str("\":"); rest.push_str(&plain_text(v));
+            starts.lock().unwrap().push((k, from));
+            from = rest.len();
+        }
+        rest.push('}');
+        Ok(rest)
     }).into_iter().collect::<serde_json::Result<Vec<String>>>().map_err(said)?;
     let rest = texts.remove(0);
+    let starts = starts.into_inner().unwrap();
     // the marks in the rest's order, each with the field its key names
     let mark = serde_json::to_string(CUT_MARK).map_err(said)?;
     let mut at: Vec<(usize, usize)> = Vec::new();
@@ -115,7 +128,12 @@ pub fn text_with_cuts(s: &types::GameState) -> Result<String, String> {
     if at.len() != given { debug_assert!(false, "{} big fields marked of {given}", at.len()); return serde_json::to_string(s).map_err(said); }
     let mut out = String::with_capacity(rest.len() + texts.iter().map(String::len).sum::<usize>());
     let (mut cuts, mut last) = (String::new(), 0);
+    // where each field starts, once the big ones before it are written out
+    let (mut fields, mut next, mut grown) = (Vec::with_capacity(starts.len()), starts.iter().peekable(), 0);
+    let mut upto = |to: usize, grown: usize| while let Some((k, f)) = next.next_if(|(_, f)| *f <= to) { fields.push((*k, f + grown)); };
     for (from, i) in at {
+        upto(from, grown);
+        grown += texts[i].len() - mark.len();
         out.push_str(&rest[last..from]);
         let a = out.len();
         out.push_str(&texts[i]);
@@ -123,7 +141,10 @@ pub fn text_with_cuts(s: &types::GameState) -> Result<String, String> {
         last = from + mark.len();
     }
     out.push_str(&rest[last..]);
-    Ok(format!("{{\"cuts\":[{cuts}]}}\u{1}{out}"))
+    upto(rest.len(), grown);
+    let ends = fields.iter().skip(1).map(|x| x.1 - 1).chain([out.len() - 1]);
+    let fields: Vec<String> = fields.iter().zip(ends).map(|((k, a), b)| format!("[\"{k}\",{a},{b}]")).collect();
+    Ok(format!("{{\"cuts\":[{cuts}],\"fields\":[{}]}}\u{1}{out}", fields.join(",")))
 }
 /// JSON with every letter outside ASCII (always inside its strings) as \uXXXX.
 fn plain_text(t: String) -> String {
@@ -177,16 +198,18 @@ impl<V: PartialEq> PartialEq for JsMap<V> { fn eq(&self, o: &Self) -> bool { sel
 #[derive(Clone, Debug, Default)]
 pub struct KeyIndex(std::sync::OnceLock<KeyTable>, Tags);
 /// A short number for a name each entry carries, beside the key index: whose the entry is (`JsMap::rows_of`). 0: not read
-/// yet. An entry that is added, replaced or taken away through the map's own calls takes its number with it; who writes
-/// the name in place says so (`rows_moved`). A copy of the map reads its own.
+/// yet (`HOLES` of those at most, then all are read again). An entry that is added, replaced or taken away through the map's
+/// own calls takes its number with it; who writes the name in place says so (`rows_moved`). A copy of the map reads its own.
 #[derive(Debug, Default)]
-struct Tags(std::sync::OnceLock<Box<Vec<std::sync::atomic::AtomicU32>>>);
+struct Tags(std::sync::OnceLock<Vec<u32>>, usize);
+const HOLES: usize = 32;
 impl Clone for Tags { fn clone(&self) -> Self { Tags::default() } }
 impl Tags {
     /// (`n`: the entries before the change; numbers read of another count are dropped)
-    fn change(&mut self, n: usize, f: impl FnOnce(&mut Vec<std::sync::atomic::AtomicU32>)) {
-        match self.0.get_mut() { Some(t) if t.len() == n => f(t), Some(_) => { self.0.take(); } None => {} }
+    fn change(&mut self, n: usize, holes: usize, f: impl FnOnce(&mut Vec<u32>)) {
+        match self.0.get_mut() { Some(t) if t.len() == n && self.1 + holes <= HOLES => { f(t); self.1 += holes; } Some(_) => self.drop(), None => {} }
     }
+    fn drop(&mut self) { self.0.take(); self.1 = 0; }
 }
 /// Positions by key in one flat table (open addressing, a probe steps to the next slot): a slot is the high half of
 /// the key's hash and its position + 1 (0: empty). It holds no key: a hit is checked against the entry it names. A
@@ -227,7 +250,7 @@ impl KeyTable {
             if s == 0 { return (if moved { Hit::Moved } else { Hit::Absent }, j); }
             if s >> 32 == h >> 32 {
                 let i = Self::at(s);
-                if i < v.len() && v[i].0 == k { return (Hit::At(i), j); }
+                if i < v.len() && same(&v[i].0, k) { return (Hit::At(i), j); }
                 moved = true;
             }
             j = (j + 1) & mask;
@@ -295,6 +318,21 @@ pub fn array_index(k: &str) -> Option<u32> {
     if v < 4_294_967_295 { Some(v as u32) } else { None }
 }
 
+/// a == b, for names (uses, classes, lots, firms): most differ in length, and are told apart without a call.
+#[inline(always)]
+pub(crate) fn same(a: &str, b: &str) -> bool { a.len() == b.len() && same_letters(a.as_bytes(), b.as_bytes()) }
+/// Of one length. Most names are 4 to 16 letters long: two looks at 8 letters, or at 4, take in all of such a name.
+#[inline]
+fn same_letters(a: &[u8], b: &[u8]) -> bool {
+    let n = a.len();
+    if n != b.len() || n > 16 { return a == b; }
+    let eight = |x: &[u8], at: usize| u64::from_le_bytes(x[at..at + 8].try_into().unwrap());
+    let four = |x: &[u8], at: usize| u32::from_le_bytes(x[at..at + 4].try_into().unwrap());
+    if n >= 8 { return eight(a, n - 8) == eight(b, n - 8) && eight(a, 0) == eight(b, 0); }
+    if n >= 4 { return four(a, n - 4) == four(b, n - 4) && four(a, 0) == four(b, 0); }
+    a.iter().zip(b).all(|(x, y)| x == y)
+}
+
 impl<V> JsMap<V> {
     pub fn new() -> Self { JsMap(Vec::new(), KeyIndex::default()) }
     /// A map of these entries, in this order.
@@ -306,8 +344,12 @@ impl<V> JsMap<V> {
     /// `position`, and the index's slot that gave it.
     fn place(&self, k: &str) -> (Option<usize>, Option<usize>) {
         let n = self.0.len();
-        let walk = || self.0.iter().position(|(x, _)| x == k);
-        if n < INDEX_MIN { return (walk(), None); }
+        let walk = || self.0.iter().position(|(x, _)| same(x, k));
+        if n < INDEX_MIN {
+            let mut i = 0;
+            while i < n { if same(&self.0[i].0, k) { return (Some(i), None); } i += 1; }
+            return (None, None);
+        }
         let ix = self.1 .0.get_or_init(|| KeyTable::build(&self.0));
         // the entries changed under the index: walk them
         if ix.n != n { return (walk(), None); }
@@ -323,11 +365,11 @@ impl<V> JsMap<V> {
     /// `o[k] = v`: in place if present, else where JavaScript puts a new key.
     pub fn set(&mut self, k: &str, v: V) {
         let n = self.0.len();
-        if let Some(i) = self.position(k) { self.0[i].1 = v; self.1 .1.change(n, |t| t[i] = 0.into()); return; }
+        if let Some(i) = self.position(k) { self.0[i].1 = v; self.1 .1.change(n, 1, |t| t[i] = 0); return; }
         match array_index(k) {
             None => {
                 self.0.push((k.to_string(), v));
-                self.1 .1.change(n, |t| t.push(0.into()));
+                self.1 .1.change(n, 1, |t| t.push(0));
                 // the new key goes last: the index, if it was current, stays current with it
                 if !self.1 .0.get_mut().is_some_and(|t| t.n == n && t.insert(k, n)) { self.1 .0.take(); }
             }
@@ -345,7 +387,7 @@ impl<V> JsMap<V> {
                     else { self.0.iter().position(|(x, _)| past(x)).unwrap_or(n) }
                 };
                 self.0.insert(at, (k.to_string(), v));
-                self.1 .1.change(n, |t| t.insert(at, 0.into()));
+                self.1 .1.change(n, 1, |t| t.insert(at, 0));
                 if !self.1 .0.get_mut().is_some_and(|t| t.n == n && t.insert(k, at)) { self.1 .0.take(); }
             }
         }
@@ -356,30 +398,35 @@ impl<V> JsMap<V> {
         // the index, if current, stays current: the key leaves it and the entries after it move up one (a loop that
         // takes keys out of a large map one by one rebuilt the whole index at its next lookup, once per key)
         match (self.1 .0.get_mut(), slot) { (Some(t), Some(j)) => t.remove(&self.0, j, i), _ => { self.1 .0.take(); } }
-        self.1 .1.change(self.0.len(), |t| { t.remove(i); });
+        self.1 .1.change(self.0.len(), 0, |t| { t.remove(i); });
         Some(self.0.remove(i).1)
     }
     /// The entries whose name (`of`) is `name`, in order. The entries of a book are far apart in memory and their names
     /// farther still, so asking each was the dear part: this reads a number an entry, side by side, and only the name of
     /// an entry whose number fits.
-    pub(crate) fn rows_of<'a>(&'a self, name: &str, of: impl Fn(&V) -> &str) -> Vec<&'a (String, V)> {
-        use std::sync::atomic::Ordering::Relaxed;
-        let walk = || self.0.iter().filter(|(_, v)| of(v) == name).collect::<Vec<_>>();
+    pub(crate) fn rows_of<'a>(&'a self, name: &str, of: impl Fn(&V) -> &str) -> Vec<&'a (String, V)> { self.places_of(name, of).into_iter().map(|i| &self.0[i]).collect() }
+    /// rows_of by their places in the map.
+    pub(crate) fn places_of(&self, name: &str, of: impl Fn(&V) -> &str) -> Vec<usize> {
+        let walk = || (0..self.0.len()).filter(|&i| of(&self.0[i].1) == name).collect::<Vec<_>>();
         if self.0.len() < INDEX_MIN { return walk(); }
-        let tags = self.1 .1 .0.get_or_init(|| Box::new(self.0.iter().map(|_| 0.into()).collect()));
-        if tags.len() != self.0.len() { return walk(); }
         let num = |s: &str| KeyTable::hash(s) as u32 | 1;
+        let tags = self.1 .1 .0.get_or_init(|| self.0.iter().map(|(_, v)| num(of(v))).collect());
+        if tags.len() != self.0.len() { return walk(); }
         let (want, mut out) = (num(name), Vec::new());
-        for (i, t) in tags.iter().enumerate() {
-            let mut x = t.load(Relaxed);
-            if x == 0 { x = num(of(&self.0[i].1)); t.store(x, Relaxed); }
-            if x == want && of(&self.0[i].1) == name { out.push(&self.0[i]); }
+        // sixteen numbers looked over at once: most hold none of this name's
+        for (k, part) in tags.chunks(16).enumerate() {
+            if let Ok(part) = <&[u32; 16]>::try_from(part) {
+                let mut any = 0u32;
+                for t in part { any |= (*t == want) as u32 | (*t == 0) as u32; }
+                if any == 0 { continue; }
+            }
+            for (j, t) in part.iter().enumerate() { let i = k * 16 + j; if (*t == want || *t == 0) && of(&self.0[i].1) == name { out.push(i); } }
         }
-        debug_assert!({ let w = walk(); w.len() == out.len() && w.iter().zip(&out).all(|(a, b)| std::ptr::eq(*a, *b)) }, "a name was written in place without rows_moved");
+        debug_assert_eq!(walk(), out, "a name was written in place without rows_moved");
         out
     }
     /// The names `rows_of` reads were written in place.
-    pub(crate) fn rows_moved(&mut self) { self.1 .1 .0.take(); }
+    pub(crate) fn rows_moved(&mut self) { self.1 .1.drop(); }
     /// Keep the entries `keep` says to, in their order.
     pub fn retain(&mut self, mut keep: impl FnMut(&str, &V) -> bool) {
         let n = self.0.len();
@@ -389,6 +436,16 @@ impl<V> JsMap<V> {
     /// `Object.keys(o)`, in order.
     pub fn keys(&self) -> impl Iterator<Item = &str> { self.0.iter().map(|(k, _)| k.as_str()) }
 }
+
+/// A field nothing changes in place and no month reads often: every copy of its owner shares the one there is. (A month copies
+/// tens of thousands of lot records, and each copy's strings were asked of the allocator and given back.)
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Lasting<T>(std::sync::Arc<T>);
+impl<T> std::ops::Deref for Lasting<T> { type Target = T; fn deref(&self) -> &T { &self.0 } }
+impl<T> From<T> for Lasting<T> { fn from(v: T) -> Self { Lasting(v.into()) } }
+impl From<&str> for Lasting<String> { fn from(v: &str) -> Self { v.to_string().into() } }
+impl<T: Serialize> Serialize for Lasting<T> { fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> { self.0.serialize(s) } }
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Lasting<T> { fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> { T::deserialize(d).map(Into::into) } }
 
 /// A typed array: its elements, decoded, of its own element type. The
 /// state's JSON carries one as its constructor's name and its bytes in
@@ -534,6 +591,63 @@ impl TypedArray {
     }
 }
 
+/// A typed array whose kind its owner knows (the household register's columns): read and written as `TypedArray` of that
+/// kind is, without asking which kind it is at every element. A month reads the register some thirty million times.
+#[derive(Clone, Debug, Default)]
+pub struct Col<T>(pub Vec<T>);
+/// What such a column holds: a number as JavaScript reads it, and as a store of that kind keeps one.
+pub trait Elem: Copy + Default + Send + Sync + 'static {
+    const NAME: &'static str;
+    fn num(self) -> f64;
+    fn of(x: f64) -> Self;
+    fn bytes(v: &[Self]) -> Vec<u8>;
+    fn column(a: TypedArray) -> Option<Vec<Self>>;
+}
+macro_rules! elem {
+    ($t:ty, $kind:ident, $name:literal, $x:ident => $of:expr) => {
+        impl Elem for $t {
+            const NAME: &'static str = $name;
+            #[inline(always)]
+            fn num(self) -> f64 { self as f64 }
+            #[inline(always)]
+            fn of($x: f64) -> Self { $of }
+            fn bytes(v: &[Self]) -> Vec<u8> { let mut out = Vec::with_capacity(std::mem::size_of_val(v)); for x in v { out.extend_from_slice(&x.to_le_bytes()); } out }
+            fn column(a: TypedArray) -> Option<Vec<Self>> { if let TypedArray::$kind(v) = a { Some(v) } else { None } }
+        }
+    };
+}
+elem!(f32, F32, "Float32Array", x => x as f32);
+elem!(i32, I32, "Int32Array", x => crate::jsnum::to_int32(x));
+elem!(u32, U32, "Uint32Array", x => crate::jsnum::to_uint32(x));
+elem!(u16, U16, "Uint16Array", x => crate::jsnum::to_int32(x) as u16);
+elem!(u8, U8, "Uint8Array", x => crate::jsnum::to_int32(x) as u8);
+impl<T: Elem> Col<T> {
+    pub fn len(&self) -> usize { self.0.len() }
+    pub fn is_empty(&self) -> bool { self.0.is_empty() }
+    /// `a[i]` (undefined past the end, read as NaN)
+    #[inline(always)]
+    pub fn get(&self, i: usize) -> f64 { match self.0.get(i) { Some(x) => x.num(), None => f64::NAN } }
+    /// `a[i] = x`; past the end, nothing.
+    #[inline(always)]
+    pub fn set(&mut self, i: usize, x: f64) { if let Some(at) = self.0.get_mut(i) { *at = T::of(x); } }
+    /// `a[i] += x`
+    #[inline(always)]
+    pub fn add(&mut self, i: usize, x: f64) { let v = self.get(i); self.set(i, v + x); }
+    /// What the column holds of `x` once it is stored there.
+    #[inline(always)]
+    pub fn kept(&self, x: f64) -> f64 { T::of(x).num() }
+}
+/// The same bytes, as `TypedArray`'s: a 0 is not a -0, and a NaN is itself.
+impl<T: Elem> PartialEq for Col<T> { fn eq(&self, o: &Self) -> bool { self.0.len() == o.0.len() && self.0.iter().zip(&o.0).all(|(x, y)| x.num().to_bits() == y.num().to_bits()) } }
+impl<T: Elem> Serialize for Col<T> { fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> { write_array(s, T::NAME, T::bytes(&self.0)) } }
+impl<'de, T: Elem> Deserialize<'de> for Col<T> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let a = TypedArray::deserialize(d)?;
+        let is = a.name().to_string();
+        T::column(a).map(Col).ok_or_else(|| serde::de::Error::custom(format!("a column of {} holding {is}", T::NAME)))
+    }
+}
+
 /// ToUint8Clamp (ECMA-262 7.1.12): NaN to 0, clamped to [0, 255], halves to even.
 fn clamp_u8(x: f64) -> u8 {
     if x.is_nan() || x <= 0.0 { return 0; }
@@ -574,19 +688,41 @@ pub fn b64_decode(s: &str) -> Result<Vec<u8>, String> {
 }
 
 impl Serialize for TypedArray {
-    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let mut m = s.serialize_map(Some(2))?;
-        m.serialize_entry("__ta", self.name())?;
-        m.serialize_entry("b64", &b64_encode(&self.to_bytes()))?;
-        m.end()
-    }
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> { write_array(s, self.name(), self.to_bytes()) }
+}
+/// An array of constructor `name` with these bytes, as the state's JSON carries one.
+fn write_array<S: Serializer>(s: S, name: &str, b: Vec<u8>) -> Result<S::Ok, S::Error> {
+    let mut m = s.serialize_map(None)?;
+    m.serialize_entry("__ta", name)?;
+    let used = if ROOM.get() { b.iter().rposition(|x| *x != 0).map_or(0, |i| i + 1) } else { b.len() };
+    // (an array nearly full goes as it is)
+    if b.len() - used < 64 { m.serialize_entry("b64", &b64_encode(&b))?; return m.end(); }
+    m.serialize_entry("b64", &b64_encode(&b[..used]))?;
+    m.serialize_entry("room", &b.len())?;
+    m.end()
+}
+thread_local! {
+    /// THE ROOM A COLUMN KEEPS FOR WHAT IS TO COME IS NOT WRITTEN OUT on its way to the page (`text_with_cuts`): the household
+    /// register's columns double when they are full, so up to half of them is zeros. They end in `"room"`, the bytes the
+    /// whole array has, and whoever reads one puts the zeros back: it is the same array there. A state's own text
+    /// (`state_held`, a saved file) is written whole, as ever.
+    static ROOM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+/// `v`'s JSON with the empty end of every array left out.
+fn without_room<T: Serialize>(v: &T) -> serde_json::Result<String> {
+    struct Off;
+    impl Drop for Off { fn drop(&mut self) { ROOM.set(false); } }
+    let _off = Off;
+    ROOM.set(true);
+    serde_json::to_string(v)
 }
 impl<'de> Deserialize<'de> for TypedArray {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
-        struct Wire { __ta: String, b64: String }
+        struct Wire { __ta: String, b64: String, #[serde(default)] room: usize }
         let w = Wire::deserialize(d)?;
-        let b = b64_decode(&w.b64).map_err(serde::de::Error::custom)?;
+        let mut b = b64_decode(&w.b64).map_err(serde::de::Error::custom)?;
+        if b.len() < w.room { b.resize(w.room, 0); }
         Ok(TypedArray::from_bytes(&w.__ta, b))
     }
 }
@@ -779,44 +915,72 @@ impl IntoIterator for Deeds { type Item = String; type IntoIter = std::vec::Into
 impl Serialize for Deeds { fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> { self.0.serialize(s) } }
 impl<'de> Deserialize<'de> for Deeds { fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> { Vec::<String>::deserialize(d).map(Deeds::from) } }
 
-/// The street's deeds by the firm that holds each: the lists' numbers it was built on, each deed's firm and place,
-/// and a table of them by the deed's hash (as KeyTable's: a hit is checked against the deed it names).
-struct Owners { of: Vec<u64>, at: Vec<(u32, u32)>, slots: Vec<u64> }
-thread_local! { static OWNERS: std::cell::RefCell<Owners> = const { std::cell::RefCell::new(Owners { of: Vec::new(), at: Vec::new(), slots: Vec::new() }) }; }
+/// Deeds of some of the street's lists: each deed's firm and place on its list, and a table of them by the deed's hash (as
+/// KeyTable's: a hit is checked against the deed it names). A deed on two lists is the first firm's (`twice` says there is one).
+struct DeedTable { at: Vec<(u32, u32)>, slots: Vec<u64>, twice: bool }
+impl DeedTable {
+    const fn new() -> DeedTable { DeedTable { at: Vec::new(), slots: Vec::new(), twice: false } }
+    /// Made again of these firms' lists (in order).
+    fn fill(&mut self, rivals: &[types::Rival], firms: impl Iterator<Item = usize> + Clone) {
+        self.at.clear();
+        self.twice = false;
+        let n: usize = firms.clone().map(|i| rivals[i].bbls.0.len()).sum();
+        self.slots.clear();
+        self.slots.resize((n * 2 + 2).next_power_of_two(), 0);
+        for i in firms {
+            for (j, b) in rivals[i].bbls.0.iter().enumerate() {
+                let h = KeyTable::hash(b);
+                let k = match self.find(rivals, b, h, |_| true) { Ok(_) => { self.twice = true; continue } Err(k) => k };
+                self.slots[k] = KeyTable::slot(h, self.at.len());
+                self.at.push((i as u32, j as u32));
+            }
+        }
+    }
+    /// The firm whose list holds this deed, of those `stands` says yes to, or the free slot the search ended on.
+    fn find(&self, rivals: &[types::Rival], bbl: &str, h: u64, stands: impl Fn(usize) -> bool) -> Result<usize, usize> {
+        let mask = self.slots.len() - 1;
+        let mut k = h as usize & mask;
+        while self.slots[k] != 0 {
+            if self.slots[k] >> 32 == h >> 32 {
+                let (x, y) = self.at[KeyTable::at(self.slots[k])];
+                let x = x as usize;
+                if stands(x) && same(&rivals[x].bbls.0[y as usize], bbl) { return Ok(x); }
+            }
+            k = (k + 1) & mask;
+        }
+        Err(k)
+    }
+}
+/// The street's deeds by the firm that holds each: the lists' numbers `all` was built on, their numbers when last looked at,
+/// and the deeds of the lists that had changed by then (`moved`).
+struct Owners { of: Vec<u64>, now: Vec<u64>, all: DeedTable, moved: DeedTable }
+thread_local! { static OWNERS: std::cell::RefCell<Owners> = const { std::cell::RefCell::new(Owners { of: Vec::new(), now: Vec::new(), all: DeedTable::new(), moved: DeedTable::new() }) }; }
+/// The most lists that may have changed since `all` was built before it is built again: a sale changes two.
+const MOVED_LISTS: usize = 32;
 /// The first firm that holds this deed: `rivals.iter().position(|r| r.bbls.contains(bbl))`, which every deed asked of
-/// the street walked. The index is built again when any firm's list is not the one it was built on.
+/// the street walked. The lists that are not the ones the table was built on have a table of their own, made again when one
+/// of them changes.
 pub fn firm_of(rivals: &[types::Rival], bbl: &str) -> Option<usize> {
     let firm = OWNERS.with(|c| {
         let mut c = c.borrow_mut();
-        let Owners { of, at, slots } = &mut *c;
-        if of.len() != rivals.len() || !of.iter().zip(rivals).all(|(n, r)| *n == r.bbls.1) || slots.is_empty() {
-            of.clear(); of.extend(rivals.iter().map(|r| r.bbls.1));
-            at.clear();
-            let n: usize = rivals.iter().map(|r| r.bbls.0.len()).sum();
-            slots.clear(); slots.resize((n * 2 + 2).next_power_of_two(), 0);
-            let mask = slots.len() - 1;
-            for (i, r) in rivals.iter().enumerate() {
-                for (j, b) in r.bbls.0.iter().enumerate() {
-                    let h = KeyTable::hash(b);
-                    let mut k = h as usize & mask;
-                    let mut held = false;
-                    while slots[k] != 0 {
-                        let (x, y) = at[KeyTable::at(slots[k])];
-                        if slots[k] >> 32 == h >> 32 && rivals[x as usize].bbls.0[y as usize] == *b { held = true; break; }
-                        k = (k + 1) & mask;
-                    }
-                    if !held { slots[k] = KeyTable::slot(h, at.len()); at.push((i as u32, j as u32)); }
-                }
+        let Owners { of, now, all, moved } = &mut *c;
+        if now.len() != rivals.len() || all.slots.is_empty() || now.iter().zip(rivals).fold(0, |any, (n, r)| any | (n ^ r.bbls.1)) != 0 {
+            now.clear();
+            now.extend(rivals.iter().map(|r| r.bbls.1));
+            let changed = if of.len() == now.len() && !all.slots.is_empty() { of.iter().zip(&*now).filter(|(a, b)| a != b).count() } else { usize::MAX };
+            // (with a deed on two lists the first of them can't be told once either has changed)
+            if changed > MOVED_LISTS || (changed > 0 && all.twice) {
+                of.clone_from(now);
+                all.fill(rivals, 0..rivals.len());
             }
+            moved.fill(rivals, (0..rivals.len()).filter(|&i| of[i] != now[i]));
         }
-        let (h, mask) = (KeyTable::hash(bbl), slots.len() - 1);
-        let mut k = h as usize & mask;
-        while slots[k] != 0 {
-            let (x, y) = at[KeyTable::at(slots[k])];
-            if slots[k] >> 32 == h >> 32 && rivals[x as usize].bbls.0[y as usize] == bbl { return Some(x as usize); }
-            k = (k + 1) & mask;
-        }
-        None
+        let h = KeyTable::hash(bbl);
+        // the first of the lists that changed to hold it, and the firm the table names if its list stands (no deed was on two
+        // lists, so where it does not, none of the others that stand holds the deed)
+        let new = moved.find(rivals, bbl, h, |_| true).ok();
+        let old = all.find(rivals, bbl, h, |x| of[x] == now[x]).ok();
+        match (new, old) { (Some(a), Some(b)) => Some(a.min(b)), (a, b) => a.or(b) }
     });
     debug_assert_eq!(firm, rivals.iter().position(|r| r.bbls.iter().any(|b| b == bbl)));
     firm
@@ -830,6 +994,11 @@ mod key_index_tests {
         if let Some(e) = m.iter_mut().find(|e| e.0 == k) { e.1 = v; return; }
         let at = match array_index(k) { None => m.len(), Some(i) => m.iter().position(|(x, _)| array_index(x).is_none_or(|j| j > i)).unwrap_or(m.len()) };
         m.insert(at, (k.to_string(), v));
+    }
+    #[test]
+    fn same_is_equal() {
+        let names = ["", "a", "b", "ab", "abc", "abd", "land", "lane", "office", "retail", "multifamily", "industrial", "industriel", "1000000001", "1000000002", "sixteen letters!", "sixteen letterz!", "seventeen letters", "seventeen letterz", "Xeventeen letters"];
+        for a in names { for b in names { assert_eq!(same(a, &b.to_string()), a == b, "{a} {b}"); } }
     }
     #[test]
     fn the_index_is_the_walk() {

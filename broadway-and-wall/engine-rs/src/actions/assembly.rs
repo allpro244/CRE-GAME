@@ -116,6 +116,7 @@ fn assemble_blocker(s: &GameState, p: &P, bbl: &str, payoff: bool) -> Option<Str
         if s.developments.get(&d).is_some() { return Some(format!("Construction is already underway at {}.", rec.address)); }
         let h = s.holdings.get(&d).unwrap();
         if h.sale.is_some() { return Some(format!("{} is on the market. Withdraw the listing first.", rec.address)); }
+        if super::portfolio::package_bar(s, &d).is_some() { return Some(format!("{} is in a package for sale. Accept a bid for it or withdraw the package first.", rec.address)); }
         if s.groundLeases.as_ref().is_some_and(|m| m.get(&d).is_some()) { return Some(format!("{} is under a ground lease. Only its tenant can build there.", rec.address)); }
         if !payoff && (h.loan.val().is_some() || h.mezz.as_ref().and_then(|m| m.val()).is_some_and(|m| m.balance.0 > 0.0)) {
             return Some(format!("{} still has a mortgage. Pay it off before you join the lots.", rec.address));
@@ -154,7 +155,7 @@ fn assemble_lots(s: &mut GameState, bbls: &[String], payoff: bool) -> Outcome {
         if !pooled.is_empty() && f.balance.0 > 0.0 {
             let after = f.bbls.len() - pooled.len() + 1;
             if after < FACILITY_MIN_ASSETS {
-                return Outcome::err(format!("Joining the lots would leave {after} properties in the portfolio facility, min {FACILITY_MIN_ASSETS}. Pledge another building or repay the balance first."));
+                return Outcome::err(format!("Joining the lots would leave {after} {} in the portfolio facility, min {FACILITY_MIN_ASSETS}. Pledge another building or repay the balance first.", if after == 1 { "property" } else { "properties" }));
             }
         }
     }
@@ -184,6 +185,13 @@ fn assemble_lots(s: &mut GameState, bbls: &[String], payoff: bool) -> Outcome {
         let area = |b: &String| areas.iter().find(|(r, _)| r == b).map_or(0.0, |x| x.1);
         firmops::js_sort_by(&mut sorted, |a, b| area(b) - area(a));
         let parent = sorted[0].clone();
+        // Joining changes no appraisal: the site is carried at what its lots were until January appraises it (owner's rule:
+        // appraisals change in January and at no other time). Lots all still at cost stay at cost: their bases fold together.
+        let carried: Option<f64> = roots.iter().any(|r| s.holdings.get(r).is_some_and(|h| h.yrApprY.is_some())).then(|| {
+            let mut snap = lots::TownSnap::new(s, p);
+            let mut dv = streetmonth::DeskViews::new(p);
+            roots.iter().map(|r| { let h = s.holdings.get(r).cloned(); h.map_or(0.0, |h| credit::owned_holding_value(s, &mut dv, p, &mut snap, &h)) }).sum()
+        });
         {
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
@@ -199,10 +207,12 @@ fn assemble_lots(s: &mut GameState, bbls: &[String], payoff: bool) -> Outcome {
                     crate::month::assembly::fold_deed_ledger(map, &d, &parent, bought);
                 }
                 s.merged.as_mut().unwrap().set(&d, parent.clone());
-                if let Some(cb) = s.holdings.get(&d).map(|h| h.costBasis.0) {
+                if let Some((cb, swap)) = s.holdings.get(&d).map(|h| (h.costBasis.0, h.swapGain.map(|g| g.0))) {
                     let ph = s.holdings.get_mut(&parent).unwrap();
+                    if let Some(g) = swap { ph.swapGain = Some(JsNum(ph.swapGain.map_or(0.0, |v| v.0) + g)); }
                     ph.costBasis = JsNum(ph.costBasis.0 + cb);
-                    s.holdings.get_mut(&d).unwrap().costBasis = JsNum(0.0);
+                    let dh = s.holdings.get_mut(&d).unwrap();
+                    dh.costBasis = JsNum(0.0); dh.swapGain = None;
                 }
             }
         }
@@ -216,14 +226,14 @@ fn assemble_lots(s: &mut GameState, bbls: &[String], payoff: bool) -> Outcome {
                 f.bbls = out;
             }
         }
+        // (the city was asked about the lot alone; the whole site is another building)
+        s.holdings.get_mut(&parent).unwrap().plansM = None;
         let rec = { let mut sn = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut sn, &parent).expect("site") };
         let deeds = site_deeds(s, &parent);
         let year = (s.month.0 / 12.0).floor();
-        if let Some(ph) = s.holdings.get(&parent).cloned() {
-            let mut dv = streetmonth::DeskViews::new(p);
-            let v = round(credit::live_holding_value(s, &mut dv, &rec, &ph));
+        if let Some(v) = carried {
             let h = s.holdings.get_mut(&parent).unwrap();
-            h.yrApprV = Some(JsNum(v)); h.yrApprY = Some(JsNum(year));
+            h.yrApprV = Some(JsNum(round(v))); h.yrApprY = Some(JsNum(year)); h.yrApprM = None;
         }
         for d in &deeds {
             if *d == parent { continue; }
@@ -231,7 +241,7 @@ fn assemble_lots(s: &mut GameState, bbls: &[String], payoff: bool) -> Outcome {
         }
         let psf = { let mk = crate::month::land::market_of(&s.econ); crate::month::value::LandPx::new(&s.econ, mk.as_ref()).psf(&rec) };
         let loc = crate::fmt::to_locale_string;
-        let text = format!("Assembled · {} · {} lots merged into one {} sf site, {} sf floor plate. Land value is now ${}/sf.{}",
+        let text = format!("Assembled · {} · {} lots merged into one {} sf site, {} sf floor plate. Land ${}/sf.{}",
             rec.address, deeds.len(), loc(round(rec.lotArea.0)),
             loc(round(rec.lotArea.0 * 0.7)), crate::fmt::to_fixed(psf, 0), if pooled.is_empty() { "" } else { " The merged site stays pledged to the portfolio facility." });
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Deal, text, bbl: None, why: None, lease: None });

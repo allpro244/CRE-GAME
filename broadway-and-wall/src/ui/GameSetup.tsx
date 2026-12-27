@@ -7,7 +7,7 @@ import { nativeEngine } from "@/godot/engineClient";
 import { setupRead } from "@/state/nativeNewGame";
 import { setupCity, currentSize, currentDev, currentCash0, defaultSize, defaultDev, sizeName, DEFAULT_CITY } from "@/state/city";
 import { cityList, cityName, sizeList, developmentList, ISLAND, randomSeed, PARK_AMOUNTS } from "@/citygen/index.mjs";
-import { drawPlatOffThread } from "@/state/platClient";
+import { drawPlatOffThread, dropPlat } from "@/state/platClient";
 import type { PlatReply } from "@/state/platWorker";
 import { usd } from "./format";
 import { useLeaveGame } from "./LeaveGame";
@@ -219,7 +219,7 @@ export default function GameSetup({ onBack }: { onBack?: () => void }) {
         </div>
         <div className="hs-head-act">
           <VideoSettingsButton />
-          {onBack && <button type="button" className="setup-back" onClick={onBack}>Back</button>}
+          {onBack && <button type="button" className="setup-back" onClick={() => { dropPlat(); onBack(); }}>Back</button>}
         </div>
       </div>
 

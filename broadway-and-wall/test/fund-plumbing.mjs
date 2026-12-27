@@ -27,7 +27,7 @@ const M = (n) => `$${(n / 1e6).toFixed(3)}M`;
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 
 const freshFund = (over = {}) => ({
-  raisedM: 0, size: 60_000_000, uncalled: 0, cash: 60_000_000,
+  lend: true, raisedM: 0, size: 60_000_000, uncalled: 0, cash: 60_000_000,
   called: 60_000_000, distributed: 0, promotePaid: 0, prefAccrued: 0,
   investEndM: 60, lifeEndM: 120, pref: 0.08, promote: 0.20, gpCommit: 1_800_000,
   ...over,
@@ -229,7 +229,8 @@ function setup(seed, nFund, nOwn, product = "cash", lev = 1) {
     // interest that accrues on it is the vehicle's cost but no deed's flow (+Δ).
     const vehicle = (f1.cash - f0.cash) + (f1.distributed - f0.distributed) + (f1.promotePaid - f0.promotePaid)
       - (f1.called - f0.called) - ((f1.gpAdvance ?? 0) - (f0.gpAdvance ?? 0))
-      + ((f1.advInterestTotal ?? 0) - (f0.advInterestTotal ?? 0)) - dDep;
+      + ((f1.advInterestTotal ?? 0) - (f0.advInterestTotal ?? 0)) - dDep
+      - ((f1.flows?.interest ?? 0) - (f0.flows?.interest ?? 0)); // the bank's interest on its cash: no deed's flow
     let ledger = 0;
     for (const b of fund) {
       const cf = g1.deedCf?.[b]?.cf ?? [];

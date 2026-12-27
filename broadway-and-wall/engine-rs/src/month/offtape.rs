@@ -46,9 +46,10 @@ pub fn post_standing(n: &mut Negotiation, m: f64, by: NegOfferBy, price: f64, fi
 pub struct Accept { pub firm_id: String, pub key: String, pub price: f64, pub surplus: f64, pub equity: f64 }
 
 /// firmDeals.ts settle: each firm keeps its accepts by surplus while it has places and equity; a deed whose
-/// accept was dropped is answered again without that firm (`rerun`), until nothing drops. `out` gathers the
+/// accept was dropped is answered again without that firm (`rerun`: the deeds of a pass, by key, and the accepts they come
+/// to in that order), until nothing drops. `out` gathers the
 /// firm|deed pairs dropped. Returns (the kept, in deed order; the dropped, in the order dropped).
-pub fn settle(acc: Vec<Accept>, cap_of: &mut dyn FnMut(&str) -> (f64, f64), out: &mut HashSet<String>, rerun: &mut dyn FnMut(&str, &HashSet<String>) -> Option<Accept>) -> (Vec<Accept>, Vec<Accept>) {
+pub fn settle(acc: Vec<Accept>, cap_of: &mut dyn FnMut(&str) -> (f64, f64), out: &mut HashSet<String>, rerun: &mut dyn FnMut(&[String], &HashSet<String>) -> Vec<Accept>) -> (Vec<Accept>, Vec<Accept>) {
     let mut cur = acc;
     let mut dropped: Vec<Accept> = Vec::new();
     for _ in 0..10_000 {
@@ -72,7 +73,7 @@ pub fn settle(acc: Vec<Accept>, cap_of: &mut dyn FnMut(&str) -> (f64, f64), out:
         let mut next: Vec<Accept> = Vec::new();
         for (k, a) in cur.into_iter().enumerate() { if !drop.contains(&k) { next.push(a); } }
         cur = next;
-        for key in keys { if let Some(a) = rerun(&key, out) { cur.push(a); } }
+        cur.extend(rerun(&keys, out));
     }
     super::firmops::js_sort_by(&mut cur, |x, y| if x.key < y.key { -1.0 } else if x.key > y.key { 1.0 } else { 0.0 });
     (cur, dropped)
@@ -107,7 +108,7 @@ pub(super) fn equity_need_at(s: &GameState, lp: &super::value::LandPx, rec: &Par
         Some((land.principal / price, f64::INFINITY))
     };
     let Some((debt_a, debt_cap)) = cheque else { return price };
-    room::equity_on(price, min(debt_a, room::deal_ltv_cap(s, r)), debt_cap)
+    room::equity_on(price, min(debt_a, room::borrows(s, r).on_new(price)), debt_cap)
 }
 
 /// firmDeals.ts walkToday on limitToday: W today, on a deed that is not yours (its default view reads the state alone).
@@ -263,7 +264,7 @@ fn open_approach(s: &mut GameState, c: &DeskCall, on: Option<(&deskcalls::OwnerA
         id: id.clone(), bbl, via: NegotiationVia::Approach, buyer: super::tapetalk::firm_party(&rid), seller: serde_json::json!({ "k": "holder", "id": c.held.id }),
         openedM: JsNum(t), t0: JsNum(t), T: JsNum(f64::INFINITY), clock: NegotiationClock::Owner, A0: JsNum(ask.unwrap_or(0.0)),
         offers: ask.map(|a| offer(NegOfferBy::Seller, a)).into_iter().chain([offer(NegOfferBy::Buyer, price)]).collect(),
-        state: NegotiationState::Open, why: None, psa: None, exit: None,
+        state: NegotiationState::Open, why: None, psa: None, exit: None, calledM: None,
         r#priv: Some(NegotiationPriv { F: f, L: f, G: f, W: Some(JsNum(w)), Tb: Some(JsNum(tb)), rho: Some(JsNum(rho_f)), b0: Some(JsNum(b0)) }),
     };
     s.negs.get_or_insert_with(JsMap::new).set(&id, n);
@@ -355,11 +356,11 @@ fn close_approach(s: &mut GameState, p: &P, a: &Accept, memo: &mut super::firmen
 /// rivals.ts listForcedExit: a forced exit goes to the open tape on the seller's terms read this month. Only
 /// quietFallsThrough calls it, with no news.
 pub fn list_forced_exit(s: &mut GameState, p: &P, ri: usize, rec: &ParcelRecord, bbl: &str, reason: ListingReason, why_id: Option<f64>) {
-    if s.listings.iter().any(|l| l.bbl == bbl) || owner_of(s, bbl) != Some(ri) { return; }
+    if s.listings.iter().any(|l| l.bbl == bbl) || owner_of(s, bbl) != Some(ri) || super::firmreview::under_contract(s, bbl).is_some() { return; }
     let town = Town::new(s, p);
     let terms = town.read(s, |lp, recs, lot_for| {
         let r = &s.rivals[ri];
-        let grade = super::mark::asset_grade(r, rec);
+        let grade = super::mark::asset_grade(s, r, rec);
         let v = super::appraise::conveyed_value(s, lp, rec, false, Some(grade));
         let lot = lot_for(rec);
         if reason == ListingReason::Voluntary { super::seller::voluntary_terms(s, lp, recs, r, rec, bbl, v, lot.as_ref()) }
@@ -446,7 +447,7 @@ fn service_quiet(s: &mut GameState, p: &P, id: &str, w: f64) -> Option<Accept> {
     let n = neg(s, id).unwrap().clone();
     let price = standing_price(&n, NegOfferBy::Buyer).unwrap();
     let g = pv.G.0;
-    let book = N::SellerBook { a0: n.A0.0, t0: n.t0.0, t_end: n.T.0, f: pv.F.0, rho: if g > 0.0 { g } else { pv.rho.map_or(n.A0.0, |v| v.0) } };
+    let book = N::SellerBook { a0: n.A0.0, t0: n.t0.0, t_end: n.T.0, f: pv.F.0, rho: if g > 0.0 { g } else { pv.rho.map_or(n.A0.0, |v| v.0) }, wait: None };
     let bid = StandingBid { id: n.id.clone(), price, p_fail: Some(super::seller::p_fail(s, &party_key_of(&n.buyer))), deposit: Some(round(price * T::PSA_DEPOSIT_PCT)),
         counter: standing_price(&n, NegOfferBy::Seller), ..Default::default() };
     let (moves, _) = N::seller_answer(&book, t, &[bid]);
@@ -540,7 +541,7 @@ pub fn tick_off_tape(s: &mut GameState, p: &P) {
                 caps.push((fid.to_string(), c));
                 c
             };
-            let mut rerun = |key: &str, o: &HashSet<String>| accept_of(st, p, &approaches, key, o);
+            let mut rerun = |keys: &[String], o: &HashSet<String>| -> Vec<Accept> { keys.iter().filter_map(|key| accept_of(st, p, &approaches, key, o)).collect() };
             settle(std::mem::take(&mut pending), &mut cap_of, &mut out, &mut rerun).0
         };
         for a in kept {

@@ -240,12 +240,17 @@ pub fn gross_lettings_mo(e: &Econ, u: &str) -> f64 {
     let occ = gm(&e.occupied, u).unwrap_or_else(|| stk * (1.0 - gm(&e.cityVac, u).unwrap_or_else(|| get(OPENING_VAC, u))));
     max(0.0, (occ * turnover_yr(e, u) + gm(&e.absorb12, u).unwrap_or(0.0)) / 12.0)
 }
+/// The room tenants hold and do not need, as space a new building lets against: none, since no firm here can rent it
+/// (land/value.rs `Letting::of`, the same rule and the same exception before the game opens).
+pub fn spare_offered(e: &Econ, u: &str) -> f64 {
+    if e.tierCtx.as_ref().is_some_and(|t| t.month.0 >= 1.0) { 0.0 } else { max(0.0, om(&e.sublet, u).unwrap_or(0.0)) }
+}
 /// leaseUpMonthsOf (proforma.ts)
 pub fn lease_up_months_of(e: &Econ, u: &str, own_sf: f64, pre_let: f64, vac: f64, ahead: bool) -> f64 {
     let stk = max(1.0, gm(&e.stock, u).unwrap_or_else(|| get(CITY_STOCK, u)));
     let own = max(0.0, own_sf);
     let base = if ahead { stk + max(0.0, gm(&e.pipeline, u).unwrap_or(0.0)) + own } else { stk };
-    let avail = max(0.0, vac * base + if ahead { max(0.0, om(&e.sublet, u).unwrap_or(0.0)) - own * clamp(pre_let, 0.0, 1.0) } else { 0.0 });
+    let avail = max(0.0, vac * base + if ahead { spare_offered(e, u) - own * clamp(pre_let, 0.0, 1.0) } else { 0.0 });
     let l = gross_lettings_mo(e, u);
     let floor = relet_months(u);
     if !(l > 0.0) { return if avail > 0.0 { 240.0 } else { floor }; }

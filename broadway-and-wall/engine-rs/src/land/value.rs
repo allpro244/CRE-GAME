@@ -792,7 +792,11 @@ pub struct Letting { space: f64, sublet: f64, a_month: f64, floor: f64 }
 impl Letting {
     pub fn of(m: &Market, u: usize) -> Letting {
         let stk = max(1.0, at(&m.stock, u).unwrap_or(CITY_STOCK[u]));
-        Letting { space: stk + max(0.0, at(&m.pipeline, u).unwrap_or(0.0)), sublet: max(0.0, at(&m.sublet, u).unwrap_or(0.0)), a_month: gross_lettings_mo(m, u), floor: relet_months(u) }
+        // SPACE NOBODY CAN RENT COMPETES WITH NOTHING. The room tenants hold and do not need ("sublet") was counted as space a new
+        // building lets against, and no firm here can take any of it: offices planned on 32 months to let and were 81% let in 12
+        // (FINDINGS_OFFICES.md). (The time before the game opens is lived the old way: opening land prices are on hold.)
+        let sublet = if m.tierCtx.as_ref().is_some_and(|t| t.month >= 1.0) { 0.0 } else { max(0.0, at(&m.sublet, u).unwrap_or(0.0)) };
+        Letting { space: stk + max(0.0, at(&m.pipeline, u).unwrap_or(0.0)), sublet, a_month: gross_lettings_mo(m, u), floor: relet_months(u) }
     }
     /// leaseUpMonthsOf (market.ts)
     pub fn lease_up_months(&self, own_sf: f64, pre_let: f64, vac: f64) -> f64 {

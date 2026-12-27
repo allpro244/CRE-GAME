@@ -117,3 +117,6 @@ export function saleOfferRead(
   const line = `${against(apMid(h.bbl, worth), "appraisal")}${cost}.${tax}`;
   return line[0].toUpperCase() + line.slice(1);
 }
+
+/** The leases no rule signs for you: a large one, or the renewal of a tenant with most of the building (engine-rs autolease.rs is_major_lease). */
+export const MAJOR_LEASES = "Leases of 10,000 sf and 25% of a building, or renewals over half of one";

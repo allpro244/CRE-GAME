@@ -138,6 +138,87 @@ In Great City left alone, six maps over ten years: forced sales 29 to 33 a year 
 
 **Sources read:** [Van Dijk, Geltner and Van de Minne](https://www.dnb.nl/media/mfdcuyr2/working-paper-no-583_tcm47-371999.pdf), MIT Center for Real Estate in [May](https://news.mit.edu/2009/tbi-0512.html) and [August 2009](https://news.mit.edu/2009/tbi-0803.html), the bank regulators on [workouts, October 2009](https://www.federalreserve.gov/newsevents/pressreleases/bcreg20091030a.htm).
 
+## Tenants in bad years: where the chain breaks (fault 1b)
+
+Measured on main of 2026-12-26 (`7428a9b48`): twenty small towns, three runs each, against the same towns left alone, five years. "Chance" is how far two runs of one untouched town, $1,000 apart, stand from each other.
+
+**Verdict:** a recession does reach tenants. It is lost between their staff and their floor, in offices most of all. What comes after that is nearer to life than it looked: in the recession of 2001 late loans in the US went from 1.5 to 1.8% (13).
+
+| Link | Recession here (unemployment +3.0 points) | Rates up (unemployment +5.1 points) | In life | Mark |
+|---|---|---|---|---|
+| Staff: offices, shops, sheds, worst year | -2.1, -3.8, -5.4% | -4.0, -5.2, -8.6% | 2007 to 2010, unemployment +5 points: -6.7, -5.9, -14.9% (14) | Right order, a little weak |
+| Companies that close in a year: offices, shops, sheds, worst year | +0.4, +0.6, +0.2 points on 3.3, 3.3, 2.8% | +1.0, +0.7, +0.4 | Workplaces, 2007 to 2009: +1.5, +0.1, +1.3 points on 11.7, 10.4, 9.6% (14). Closings hardly rise. Those that stay cut jobs and fewer open | Right |
+| Space let: offices, shops, sheds, worst year | **-0.7** (chance 1.2), -1.7, -1.3% | -1.5, -2.8, -3.6% | Offices emptied by about half as much as they lost jobs | **Broken in offices** |
+| Empty space: offices, shops, sheds, flats, worst year | **+0.8** (chance 1.0), +1.6, +1.3, +0.9 points | +1.3, +1.9, +2.0, 0 | 2007 to 2010: offices 12.5 to 17.6% (6), shops 8.9 to 10.6% in 2009 alone (15). Sheds 10.8% at the worst (16), flats 8.0% (17) | Offices weak, the rest fair |
+| Asking rents: offices, shops, sheds, flats, worst year | **-0.9**, -3.5, -1.3, -3.2% | -1.8, -4.0, -5.0, 0% | Offices -6% in 2 years (6), sheds -9% in 2009 (16), flats -2.3% in 2009 (17) | Follow empty space |
+| Free months in a new office lease | +0.5 on 4.3 | +0.8 | 9.7 to 12.5 in 2020 (18) | Weak |
+| Office tenants that stay at a lease's end | No change outside chance | None | | |
+| Owners' income: private owners, firms, worst year | -4.5, -3.9% | +0.4 to +4% | Leases run on, so a fall in rents takes years to arrive | Right |
+| Loans late | +0.06 points on 0.36% (chance 0.10) | +0.2 | 2001: 1.5 to 1.8%. 2006 to 2010: 1.0 to 8.8% (13) | Right for 2001 |
+| Property firms that fail a year | +0.3 a town on 0.3 | +0.8 | | |
+
+**A credit crunch on its own** does nothing to tenants (inside chance), takes 10% off private owners' income by year 5 as buildings change hands, and adds 0.7 points of late loans to private owners in year 3 and 2 to 3 forced sales a town a year. **With a recession on top** (`slump`) tenants do as in the recession alone and forced sales rise by 3.4 a town in year 1.
+
+**A big employer leaves** (3% of jobs): offices 6.4 points emptier in year 1 and 3.8 in year 3, office rents -5, -8 and -7%, private owners' income -8% and buildings that do not cover their loans +3.3 points. The chain works when space is handed back at once. Houston lost one job in eight between 1982 and 1987 and saw over 20 to 30% of its offices empty (19).
+
+**Why a recession does not become late loans here, and why that is mostly right.** Of the loans on US banks' books in March 2010, 16.8% of those for construction were 90 days late, 4.2% of those on standing commercial buildings and 4.6% of those on flats, from 1.0, 0.6 and 0.6% three years before (20). That wave came from half built schemes, prices down 43% and loans of three quarters of the price that came due. Here a third of a price is borrowed and rents cover payments 2.2 times. So the way to more late loans is what buyers borrow (3b) and builders' loans, not tenants.
+
+### Where it breaks: staff to floor, in offices
+
+- **A queue takes what a bad year frees.** Office companies looking for space want 27% of all the let floor, and in the towns looked into 5 to 25% of it is wanted by new companies with no space at all, most of it by those that want 10,000 feet or more. The town founds others for their work after six months (`stuck`, `streetmonth.rs`) and they go on waiting up to fifteen, so the same work is asked for twice. When jobs go, the queue gets shorter (by 6 points of the let floor in year 2) and the let floor stays.
+- **Space a tenant does not need goes nowhere.** An office company that shrinks keeps all its floor until the lease ends. The spare space is counted (`Econ.sublet`, 9% of the let offices) and nobody can rent it. Only your own tenants can ask to hand space back.
+- Shops and sheds do not have the queue, and answer.
+
+### Four cures tried
+
+Ten small towns, 15 years, main and each trial twice. The code is commit `d6cd54c` on `claude/tenants-in-recessions`.
+
+| Trial | Calm towns | Recession | In |
+|---|---|---|---|
+| Sheds' good and bad years last as offices' do (5% fade a year, 17% before), and staff follow them in full | Sheds of 20 to 99 people that stay cut 9.0% of their jobs a year, was 6.3% (life 8.2%, (14)). Rents, empty space and loans inside chance | No different | **Yes** |
+| The same for shops | They cut 7.0%, was 4.8% (life 8.7%), but stay in 68% of their space at a lease's end, was 73% (life about 90%), and ask 4% more | No different | No |
+| Offices let on what they do not need, asking what earns them most over the months left | Tenants stay in 61% of their space at a lease's end, was 55% (life 63 to 70%). 3.3% of the let floor on offer. With two to five years left it asks 10 to 25% under direct space (life 11 to 27%, (21)). **Rents -5%** | Inside chance | No |
+| The same in sheds | Sheds 7.4% empty, was 6.1% (life 5.9%), rents -4% | Inside chance | No |
+| A new company that has searched its months and found no room goes elsewhere | Offices 9.2% empty, was 8.5% (life 12.6%), and fewer fail. **Rents -7%** | Office rents -1 to -3% in years 2 to 5, where they had not moved | No |
+| ... and its work stays elsewhere until its trade's companies turn over | Offices 10.6% empty. **Office rents -18%, shops' -12%** | Offices let -1.1% and 1.0 points emptier in year 3 | No |
+
+**Why the offices are too full in small towns** (goal: 12.6% empty in life). They open at 7% empty, which is the owner's hold. After that the queue fills every block that falls empty. Each cure that empties them lowers rents as well: five years after the opening, office rents already stand at 0.90 of it and at 0.87 after fifteen, and in life they end twenty years at 0.79 to 1.02, 0.93 in the middle (`TENANT_PLAN.md`). So no cure of the queue can go in without the opening's empty space or rents changing with it.
+
+**Still wrong:**
+
+- **A recession reaches landlords no harder than it did.** None of the cures that could change that passed in calm towns.
+- **A recession still hardly empties offices,** for the two reasons above. Letting spare space on and ending the double count are ready and are right in themselves. They wait for the opening.
+- **The nation's recession is short.** Unemployment is back in year 3 and 2 points under in year 4. In life it was still 3 points up five years after 2007. A longer one (rates up) empties twice as much.
+- **Shop sales end 5 to 7% lower in years 4 and 5 of a recession** when jobs are back. Not traced.
+- **New companies keep coming.** In 2010 openings added 5.3% to office jobs, from 6.5% in 2007, and 4.9 from 7.1% to shops' (14).
+
+**Run it yourself:** `node tools/bad-years.mjs` (its head says how); `test/bad-years.rs` reads every link each month.
+
+### The one cure that went in, over every town
+
+Main with #2090, with and without the cure: twenty small towns and six Great City maps, three runs each. "Chance" is main against itself, $1,000 apart. All 26 maps open byte for byte as they did.
+
+| Calm towns, 15 years | Small towns | Chance | Great City | Chance | In life |
+|---|---|---|---|---|---|
+| **Sheds empty** | 5.8 to **6.2%** | 0.2 | 7.3 to 7.7% | 0.1 | 5.9% |
+| **Shed asking rents** | +0.9% | 0.7% | **+1.7%** | 0.3% | |
+| Jobs cut a year by shed companies of 20 to 99 people that stay | 6.2 to 9.0% | 0.1 | 5.6 to 8.3% | 0.0 | 8.2% (14) |
+| Jobs they add | 4.5 to 6.6% | 0.1 | 4.9 to 7.4% | 0.0 | |
+| Shed space whose tenant leaves town or closes, a year | 5.7 to 6.8% | 0.2 | 7.1 to 8.1% | 0.1 | |
+| Shed tenants that stay at a lease's end | 59 to 58% | 0.6 | 48 to 46% | 0.4 | 63 to 70% |
+| Shed companies that fail a year | 2.8 to 2.8% | 0.1 | 2.4 to 2.4% | 0.0 | |
+| Asking rents of offices, shops, flats | +0.9, 0.0, +0.2% | 0.8, 1.0, 0.4% | +0.5, -0.4, +0.4% | 0.3, 0.4, 0.4% | |
+| Loans late | 0.37 to 0.43% | 0.03, luck 35% | 0.33 to 0.31% | 0.02 | |
+| Forced sales a year, a town | 3.1 to 3.4 | 0.2, luck 24% | 5.5 to 4.7 | 0.3, luck 34% | |
+
+**What it costs:** sheds in small towns were 0.1 points too full against life and are now 0.3 too empty, and their tenants renew a little less often. Late in a long game small towns ran out of sheds (2.4% empty after year 20, `FINDINGS_REAL_FIGURES.md`), so it pushes the right way there.
+
+**Checked again** on main with #2094, #2096 and #2100: the same twenty towns, then twenty that neither version had played. Shed space empty +0.5 and +0.4 points, shed rents +0.8 and +1.1%, all other rents inside chance both times. In the first twenty, offices were 0.6 points fuller and 3.1% of office companies failed a year instead of 3.9% (luck 5 and 1%). In the fresh twenty both were gone: 9.0 to 9.1% empty, 3.6 to 3.7% failed. So that was chance. Great City: shed rents +2.3%, sheds empty 7.3 to 7.4%, all else inside chance.
+
+**What it does for a recession: nothing that can be told from chance.** Worst year, small towns, main and then with the cure: shed staff -5.4 and -5.3%, sheds empty +1.1 and +1.0 points, shed rents -1.5 and -1.2%. The same holds for rates up, a credit crunch, a big employer leaving and a slump, and in Great City. It went in because it is nearer to life in calm years.
+
+**Sources read:** 13. [Fed, late commercial property loans](https://fred.stlouisfed.org/series/DRCRELEXFACBS). 14. [Census, Business Dynamics Statistics 2023](https://www2.census.gov/programs-surveys/bds/tables/time-series/2023/bds2023_sec.csv), sectors 51 to 55, 44 to 45 with 72, and 31 to 33 with 42 and 48 to 49; jobs are the sum of three years' net change; by size, [here](https://www2.census.gov/programs-surveys/bds/tables/time-series/2023/bds2023_sec_iez.csv). 15. [Reis on strip malls](https://calculatedriskblog.com/2010/01/reis-strip-mall-vacancy-rate-hits-106.html) [S]. 16. [Colliers](https://www.supplychainbrain.com/articles/10083-us-industrial-markets-reflect-much-anticipated-recovery) and [ProLogis](https://ttnews.com/articles/prologis-warehouse-report-shows-declines-activity) on sheds [S]. 17. [Reis on flats](https://www.calculatedriskblog.com/2010/01/apartment-vacancy-rate-highest-on.html) [S]. 18. [CBRE on free rent](https://www.globest.com/2021/04/14/office-landlords-now-offering-more-than-a-year-of-free-rent) [S]. 19. Houston: [Chronicle](https://pressreader.com/usa/houston-chronicle/20160831/281517930552913), [Urban Land](https://urbanland.uli.org/economy-markets-trends/falling-oil-prices-temper-houstons-economic-surge) [S]. 20. [FDIC, first quarter 2010](https://www.fdic.gov/analysis/quarterly-banking-profile/qbp/2010mar/qbp.pdf) and [2007](https://www.fdic.gov/analysis/quarterly-banking-profile/qbp/2007mar/qbp.pdf). 21. [Colliers on sublets](https://knowledge-leader.colliers.com/?p=12152), [CBRE](https://www.wealthmanagement.com/office/good-news-office-landlords-sublet-flood-wane) [S]. No figures were found for shops, sheds and flats in Houston's bust, or for shops and flats in 2020.
+
 ## Newcomers and flats: what was wrong and what changed (faults 4, 6, 7, 10 and 14)
 
 All five were still there when run again on `cfea265`. The table is ten small towns on main with #2043 in it (`40b1f0ed6`), without the fixes and with them. Figures are against the same town left alone.

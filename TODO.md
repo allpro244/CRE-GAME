@@ -154,7 +154,10 @@ Engine needs, found from the screens:
 ## How the town reacts to big events (2026-12-25, FINDINGS_SHOCKS.md, measured on `b2f7e2c`)
 Each has the command that shows it in the file. Run it again before fixing: #2020 and #2024 landed since.
 - [x] 1. A recession takes 4 to 12% off prices in its second year and 10% off sales in its first (#2041). Buyers read bonds and jobs.
-- [ ] 1b. Late loans and bankruptcies do not answer a recession: rents fall 4% at most while the policy rate falls 3.7 points, so owners hardly earn less. It has to come from tenants who shrink and fail. Sales now fall 14% and new loans 5 to 6% (#2088).
+- [x] 1b. Late loans and bankruptcies do not answer a recession. Followed link by link (`node broadway-and-wall/tools/bad-years.mjs`): a recession reaches tenants' sales and staff, and is lost before their floor, in offices. After that it is near life: late loans went from 1.5 to 1.8% in 2001. Sheds' good and bad years now last as offices' do. See "Tenants in bad years" in `FINDINGS_SHOCKS.md`.
+- [ ] 1c. A recession hardly empties offices. New companies too large for any empty block wait up to 15 months, others are founded for the same work after 6, and the queue takes what a bad year frees; and nobody can rent the space tenants do not need. Both cures are built and measured (trial commit on `claude/tenants-in-recessions`) and put calm office rents 5 to 7% lower, so they wait for the opening's empty space and rents, which are the owner's hold.
+- [ ] 1d. Shops cut 4.8% of their jobs a year where they stay open, 8.7% in life. Letting their good and bad years last brings 7.0% and has them leave more often at a lease's end, which is further from life. Find what keeps a shop where it is.
+- [ ] 1e. Shop sales end 5 to 7% lower in years 4 and 5 of a recession, when jobs are back. Not traced.
 - [x] 2. Forced sales rise in a credit crunch: 14 and 19 a year in its third and fourth, 9 and 8 in the town left alone (#2053). Lenders come down to what a buyer will pay.
 - [ ] 2b. Foreclosed bare lots still pile up while rates are high. They ask $1,000 to $20,000 already, and nobody in a town buys land to hold: no house builders, no buyers from outside. Two cures that did not move it are in FINDINGS_SHOCKS.md.
 - [x] 3. Sales fall 29 to 38% when rates jump 3 points (#2041).

@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "5e5ca706e6fb9bc4",
+  "fnv": "c49af535ea8da9ec",
   "month": 1,
   "cash": 2505701,
-  "why": "#2098: land sales are read across the town, old buildings on rich sites by what such buildings fetch, and lenders count land at what somebody would pay"
+  "why": "#2101: a warehouse company's good and bad years last as an office company's do"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "529042cc5999c002",
+  "fnv": "113c60aabaebae74",
   "month": 13,
   "cash": 1856760.731694856,
-  "why": "#2098: land sales are read across the town, old buildings on rich sites by what such buildings fetch, and lenders count land at what somebody would pay"
+  "why": "#2101: a warehouse company's good and bad years last as an office company's do"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "bd6bcfb2a3ce6236",
+  "fnv": "b8f60e3f8c81898b",
   "month": 61,
   "cash": 1978057.791790948,
-  "why": "#2098: land sales are read across the town, old buildings on rich sites by what such buildings fetch, and lenders count land at what somebody would pay"
+  "why": "#2101: a warehouse company's good and bad years last as an office company's do"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b89874a0922a3ac3",
+  "fnv": "3669b12bd843b120",
   "month": 121,
-  "cash": 988516.0922673465,
-  "why": "#2098: land sales are read across the town, old buildings on rich sites by what such buildings fetch, and lenders count land at what somebody would pay"
+  "cash": 988515.9897062395,
+  "why": "#2101: a warehouse company's good and bad years last as an office company's do"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "0888a8fa657d32b7",
+  "fnv": "d46f500fd8ee66f4",
   "month": 240,
-  "cash": 137928.31485997874,
-  "why": "#2098: land sales are read across the town, old buildings on rich sites by what such buildings fetch, and lenders count land at what somebody would pay"
+  "cash": 137922.84996077002,
+  "why": "#2101: a warehouse company's good and bad years last as an office company's do"
  }
 }

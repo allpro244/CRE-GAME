@@ -5,6 +5,7 @@
  *
  *   forms and steps   the setback forms the lot takes at this height, and the player's own steps (priced: the floor area)
  *   WallDetails       depth, a second material, the corners and the trim
+ *   StreetDetails     the shopfronts, entrance or docks, with their metal, stone and awnings
  *   RoofAndCrown      a pitched roof up to its height, or a crown from 6 floors
  *
  * Tops follow the facade. Height and footprint limits are shown on the remaining choices.
@@ -14,7 +15,8 @@ import { useEffect, useMemo, useState } from "react";
 import { roofFacade, topMatches } from "@/godot/designFit";
 import { TRIM_PAINTS, ROOF_CHOICES, CROWN_CHOICES, SKYLINE, DECKS, isDeck } from "@/map/real/RealCity";
 import { SECONDARY_MATERIALS, secondaryFacade, styleOf } from "@/godot/facades";
-import { readWhole } from "@/godot/masonDesign";
+import { withoutWhole } from "@/godot/masonDesign";
+import { FRONTAGES, PAINTS, fitSky, frontages, paintsOf, readSky, writeSky, type Paint } from "@/godot/streetSky";
 import { useStore } from "@/state/store";
 import type { BuildingDesign } from "@/shared/engineTypes";
 import { CUSTOM_FORM } from "@/citygen/forms.mjs";
@@ -175,6 +177,47 @@ const change = (design: BuildingDesign, onDesign: (d: BuildingDesign) => void) =
 };
 interface Details { design: BuildingDesign; floors: number; onDesign: (d: BuildingDesign) => void }
 
+/** One paint of the street front, the frames or the roof, as swatches. */
+function Paints({ design, onDesign, paint, title }: Omit<Details, "floors"> & { paint: Paint; title: string }) {
+  const now = readSky(design.kit)[paint];
+  const set = (key?: string) => onDesign(writeSky(design, { ...readSky(design.kit), [paint]: key }));
+  const name = (key: string) => key[0].toUpperCase() + key.slice(1);
+  return (
+    <Sec title={title} note={now ? name(now) : "Matches the facade"}>
+      <div className="bd-paints" role="radiogroup" aria-label={title}>
+        <button type="button" role="radio" aria-checked={!now} className={"bd-paint auto" + (now ? "" : " on")} onClick={() => set()}>
+          <span className="bd-paint-dot" aria-hidden /><span className="bd-paint-name">{STREETS}</span>
+        </button>
+        {Object.entries(PAINTS[paint]).map(([key, color]) => (
+          <button key={key} type="button" role="radio" aria-checked={now === key} className={"bd-paint" + (now === key ? " on" : "")} onClick={() => set(key)}>
+            <span className="bd-paint-dot" style={{ background: "#" + color }} aria-hidden /><span className="bd-paint-name">{name(key)}</span>
+          </button>))}
+      </div>
+    </Sec>
+  );
+}
+
+/** The street front of an older wall: only what suits its use, height and ground floor. `cls` is what it opens as. */
+export function StreetDetails({ design, floors, onDesign, cls, shops }: Details & { cls: string; shops: boolean }) {
+  const fronts = frontages(design, cls, shops, floors), now = fitSky(design, cls, shops, floors).frontage, show = paintsOf(design, now);
+  const set = (frontage?: typeof now) => onDesign(writeSky(design, { ...readSky(design.kit), frontage }));
+  const docks = cls === "industrial" && !shops;
+  const names = docks ? { ...FRONTAGES, steel: "Steel dock frames", metal: "Dock canopy" } : FRONTAGES;
+  return (
+    <div className="bd-look">
+      <Sec title={docks ? "Loading docks" : shops || cls === "retail" ? "Shopfronts" : "Entrance"} note={now ? names[now] : "Same as its neighbors"}>
+        <div className="bd-opts">
+          <Chip on={!now} onClick={() => set()}>{STREETS}</Chip>
+          {fronts.map((k) => <Chip key={k} on={now === k} onClick={() => set(k)}>{names[k]}</Chip>)}
+        </div>
+      </Sec>
+      {show.awningColor && <Paints design={design} onDesign={onDesign} paint="awningColor" title="Awnings" />}
+      {show.metalFinish && <Paints design={design} onDesign={onDesign} paint="metalFinish" title="Metal" />}
+      {show.baseStone && <Paints design={design} onDesign={onDesign} paint="baseStone" title="Stone" />}
+    </div>
+  );
+}
+
 /** What an older wall can carry (a whole design sets its own): its depth, a second material, its corners and its trim. */
 export function WallDetails({ design, floors, onDesign, wall }: Details & {
   /** the wall that stands there, the street's choice included */
@@ -259,6 +302,7 @@ export function WallDetails({ design, floors, onDesign, wall }: Details & {
             </button>))}
         </div>
       </Sec>
+      {paintsOf(design).frameFinish && <Paints design={design} onDesign={onDesign} paint="frameFinish" title="Window frames" />}
     </div>
   );
 }
@@ -266,7 +310,7 @@ export function WallDetails({ design, floors, onDesign, wall }: Details & {
 /** The older walls' roofs and crowns, for a building with one plain top. They take the place of a rooftop. */
 export function RoofAndCrown({ design, floors, onDesign }: Details) {
   const setDesign = change(design, onDesign);
-  const pickTop = (patch: Partial<BuildingDesign>) => setDesign({ ...patch, ...(readWhole(design)?.roof && { kit: undefined }) });
+  const pickTop = (patch: Partial<BuildingDesign>) => setDesign({ ...patch, kit: withoutWhole(design).kit });
   const fits = useStore((s) => s.designSigFits);
   // WHAT THE MAP DREW, so a choice it cannot draw is greyed with the reason up front: a row of houses or a block round a
   // court has no one top to crown; a mansard is slate over masonry
@@ -312,6 +356,7 @@ export function RoofAndCrown({ design, floors, onDesign }: Details) {
             {tops.filter((o) => o.id.startsWith("crown:") && SKYLINE.some((c) => o.id === `crown:${c.key}`) === (group === "Skyline")).map((o) => chip(o, now === o.id))}
           </div>
         </div>)}
+        {paintsOf(design).roofMetal && <Paints design={design} onDesign={onDesign} paint="roofMetal" title="Roof metal" />}
         <div className="bd-sub">These follow the {styleOf(roofFront)?.name ?? "upper"} facade.</div>
       </Sec>
     </div>

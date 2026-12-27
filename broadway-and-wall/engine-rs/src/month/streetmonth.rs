@@ -1,7 +1,7 @@
 //! THE STREET'S FIRMS LIVE A MONTH (streetRolls.ts `tickStreetRolls`, with
 //! `marketView`, `tickFirms`, `premises`, `renewInPlace`, `staffMonth`,
 //! `noteDemand`, `industryMap`; why.ts `whyTenantBooks`; economy.ts
-//! `whyFirmDark` and `whyFirmLoss`; letRecord.ts `noteLet`; history.ts
+//! `whyFirmDark` and `whyFirmLoss`; history.ts
 //! `noteTenantMove`; tenantMarket.ts `movedLine`): each firm's staff and books,
 //! the ones that fail or leave, renewals and moves, new firms forming into the
 //! town's gap, the brokers' tours and the landlords' contests, and every
@@ -26,6 +26,7 @@ use crate::jsnum::{fixed, max, min, round};
 use crate::state::{JsMap, JsNum};
 use crate::state::types::*;
 use super::draws::{self, Names};
+use super::forecasts::{note_let, Let};
 use super::leasedesk::RenewalCase;
 use super::leasereads as lr;
 use super::locctx::{self, LocCtx, NumMap};
@@ -224,19 +225,6 @@ fn moved_line(to: &str, rent_ch: f64, dl_old: f64, dl_new: f64, dw_old: f64, dw_
     if dl.is_finite() && dl.abs() >= 100.0 { parts.push(format!("{} m {} clients", number_to_string(round(dl.abs() / 50.0) * 50.0), if dl > 0.0 { "closer to" } else { "further from" })); }
     else if dw.is_finite() && dw.abs() >= 100.0 { parts.push(format!("{} m {} its staff", number_to_string(round(dw.abs() / 50.0) * 50.0), if dw > 0.0 { "closer to" } else { "further from" })); }
     parts.join(" · ")
-}
-/// letRecord.ts noteLet: `which` 0 ms, 1 rent
-fn note_let(s: &mut GameState, ri: usize, which: usize, x: f64) {
-    if !x.is_finite() || x < 0.0 { return; }
-    let month = s.month.0;
-    let rec = s.rivals[ri].letRec.get_or_insert_with(|| LetRecord { m: JsNum(month), ms: None, rent: None, fl: None });
-    if month > rec.m.0 {
-        let f = pow(1.0 - T::BELIEF_ALPHA, (month - rec.m.0) / 3.0);
-        for t in [&mut rec.ms, &mut rec.rent, &mut rec.fl].into_iter().flatten() { t.0 = JsNum(t.0 .0 * f); t.1 = JsNum(t.1 .0 * f); t.2 = JsNum(t.2 .0 * f); }
-        rec.m = JsNum(month);
-    }
-    let t = if which == 0 { rec.ms.get_or_insert((JsNum(0.0), JsNum(0.0), JsNum(0.0))) } else { rec.rent.get_or_insert((JsNum(0.0), JsNum(0.0), JsNum(0.0))) };
-    t.0 = JsNum(t.0 .0 + 1.0); t.1 = JsNum(t.1 .0 + x); t.2 = JsNum(t.2 .0 + x * x);
 }
 /// history.ts noteTenantMove
 fn note_tenant_move(s: &mut GameState, sf: f64, who: &str, bbl: &str, to: &str) {
@@ -1122,9 +1110,9 @@ fn sign_at(s: &mut GameState, v: &View, firm: &Tenant, k: usize, pick: &Opt, sec
     if let Some(lord) = lord {
         let fee = round(face * pick.take * (term_m / 12.0) * if roll(s, ri).broker == Some(true) { EXCLUSIVE_FEE } else { TENANT_REP_FEE });
         if fee > 0.0 { s.rivals[lord].cash.0 -= fee; let id = s.rivals[lord].id.clone(); note_rival_opex(s, &id, 1, fee); }
-        if mtl > 0.0 { note_let(s, lord, 0, tom / mtl); }
         let mk = pick.mkt * pick.ff;
-        if mk > 0.0 { note_let(s, lord, 1, eff_signed / mk); }
+        if mtl > 0.0 { note_let(s, lord, Let::Time, tom / mtl, mk * pick.take); }
+        if mk > 0.0 { note_let(s, lord, Let::Rent, eff_signed / mk, mk * pick.take); }
     }
     if let Some((_, turned)) = contest { if turned > 0.0 { with_book(s, ri, k, b.mkt(k), m, |L, _| tm::note_contest(L, eff_signed, opening())); } }
     if full {

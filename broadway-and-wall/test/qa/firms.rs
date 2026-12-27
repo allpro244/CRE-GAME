@@ -144,7 +144,7 @@ pub fn read(name:&str,key:&str,a:&Value,s:&GameState)->Option<Result<Value,Strin
         },
         // the same, from each group's count, sum and sum of squares
         "credibilityFromSums"=>{
-            let c=beliefs::credibility_from_sums(&a[0].as_array().unwrap().iter().map(|g|beliefs::CredSums{n:num(&g["n"]),sx:num(&g["sx"]),sxx:num(&g["sxx"])}).collect::<Vec<_>>());
+            let c=beliefs::credibility_from_sums(&a[0].as_array().unwrap().iter().map(|g|beliefs::CredSums{n:num(&g["n"]),w:num(&g["n"]),sx:num(&g["sx"]),sxx:num(&g["sxx"])}).collect::<Vec<_>>());
             json!({"k":[c.k],"Z":c.z})
         },
         "varianceRatioK"=>json!([beliefs::variance_ratio_k(num(&a[0]),num(&a[1]))]),

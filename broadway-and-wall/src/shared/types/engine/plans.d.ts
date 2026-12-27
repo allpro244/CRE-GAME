@@ -410,14 +410,6 @@ export declare function ownReadOf(s: GameState, r: Rival, rec: ParcelRecord, bbl
 /** the roll an owner holds (leasing.ts ownerDisclosure): an owner reads its own paper, a stranger what was disclosed */
 own?: Disclosure | null): number;
 /**
- * WHAT A BUYER UNDERWRITES A DEED TO COLLECT IN ITS FIRST YEAR, $/yr after
- * property tax (dealReview.ts: the number its look-back sets the collected
- * year against): its own read's first-year income (ownRead's stream, at its
- * own leasing pace and rent, on the roll the seller disclosed) before any
- * look-back correction, less the owner's tax on the price it paid. 0 for dirt.
- */
-export declare function underwrittenNoi1(s: GameState, r: Rival, rec: ParcelRecord, bbl: string, price: number, cond?: Condition, condIdx?: number): number;
-/**
  * THE SELLER'S OWN READ OF ITS LISTING (ρ, Listing.read): a firm's own
  * (ownRead on its own mind and comps), a private holder's or anyone else's
  * the street's (streetReader, through its own shop). Never the appraisal.

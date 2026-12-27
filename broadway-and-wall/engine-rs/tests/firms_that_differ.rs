@@ -2,7 +2,7 @@
 //! as yours (month/manage.rs), and the first money it raises, sized on what it sets out to do (founders.rs, syndicators.rs).
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{dealview, firmbills, firmplans, lots, manage, maturities::Town, monthclose, room, syndicators, tape, with_held};
+use engine_rs::month::{dealview, firmbills, firmplans, land, lots, manage, maturities::Town, monthclose, room, syndicators, tape, with_held};
 use engine_rs::state::types::*;
 use std::io::Read;
 
@@ -169,11 +169,13 @@ fn a_scheme_on_file_keeps_its_money() {
     assert!(kept > 0 && none > 0, "{kept} firms keep money for a scheme, {none} have none");
 }
 
-/// A founder signs for the site it set up to build on, the month it opens, unless another builder has it by then.
+/// A founder signs for the site it set up to build on, the month it opens, unless another builder has it by then, or has
+/// broken ground elsewhere since and left it a lot nobody would build on. (A firm starts what it signed for between the
+/// founding and the founder's own review: a shed site worth $1 a foot to build on in the morning was worth nothing after.)
 #[cfg_attr(test, test)]
 fn a_founder_signs_for_its_site() {
     town();
-    let (mut founded, mut signed, mut left) = (0, 0, Vec::new());
+    let (mut founded, mut signed, mut passed, mut left) = (0, 0, 0, Vec::new());
     for _ in 0..48 {
         play();
         read(|s| for r in s.rivals.iter().filter(|r| r.bornM.0 == s.month.0 - 1.0) {
@@ -182,9 +184,14 @@ fn a_founder_signs_for_its_site() {
             let on = s.cityPlans.iter().flatten().find(|pl| pl.bbl == site || pl.assemble.iter().flatten().any(|b| b == site));
             if on.is_some_and(|pl| pl.firmId.as_deref() == Some(r.id.as_str())) { signed += 1; continue; }
             let gone = on.is_some() || s.cityJobs.iter().flatten().any(|j| j.bbl == site) || s.holdings.get(site).is_some() || s.rivals.iter().any(|x| x.id != r.id && x.bbls.iter().any(|b| b == site));
-            if !gone { left.push(format!("{} at month {} left {site}, with {:.0}: {:?}", r.id, r.bornM.0, r.cash.0, s.cityPlans.iter().flatten().filter(|pl| pl.firmId.as_deref() == Some(r.id.as_str())).map(|pl| pl.bbl.as_str()).collect::<Vec<_>>())); }
+            // (whether anybody would build there now, whoever they are: the land market's own scheme for the lot)
+            let mk = land::market_of(&s.econ).unwrap();
+            let pays = lots::with_parcels(|p| lots::resolve_rec_only(p, s, site)).and_then(|rec| land::rec_of(&rec, &s.econ)).is_none_or(|kr| engine_rs::land::residual_full(&kr, &engine_rs::land::Ctx::new(&mk)).0.is_some());
+            if !gone && !pays { passed += 1; }
+            if !gone && pays { left.push(format!("{} at month {} left {site}, with {:.0}: {:?}", r.id, r.bornM.0, r.cash.0, s.cityPlans.iter().flatten().filter(|pl| pl.firmId.as_deref() == Some(r.id.as_str())).map(|pl| pl.bbl.as_str()).collect::<Vec<_>>())); }
         });
     }
+    println!("{signed} of {founded} signed, {passed} left a lot nobody would build on any more");
     assert!(founded >= 3 && signed > 0, "{signed} of {founded} signed");
     assert!(left.is_empty(), "{signed} of {founded} signed, and these left a site nobody else had: {left:#?}");
 }

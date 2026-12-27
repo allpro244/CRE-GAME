@@ -2,9 +2,9 @@
 
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
-## Competitors with a character (2026-12-27, FIRM_CHARACTER_PLAN.md 0f, #2106 on hold)
-- [ ] Competitors keep their partners' money: 40% of their deals pay partners back in small towns, 23% in Great City. Cured in #2106; on hold for the price of land in small towns (-14%, luck 15%).
-- [ ] No firm founded in play is among the five largest at year 25, with #2106 or without.
+## Competitors with a character (2026-12-27, FIRM_CHARACTER_PLAN.md 0f)
+- [x] Competitors kept their partners' money: 40% of their deals paid partners back in small towns, 23% in Great City. They pay them by your rules now, 72% and 83% (`month/dealcash.rs`, `engine-rs/tests/partners_are_paid.rs`).
+- [ ] No firm founded in play is among the five largest at year 25, before this or after.
 - [ ] A competitor's partners ask less of it than yours ask of you with the same record (`FUND_PREF`, `FUND_PROMOTE` against `BAND_HURDLES`, `BAND_PROMOTES`), and pay it no fees where yours do.
 - [ ] A firm's leasing record is one figure for all it lets. By use and district it would say what the firm is good at.
 

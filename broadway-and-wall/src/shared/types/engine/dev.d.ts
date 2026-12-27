@@ -972,6 +972,23 @@ export declare function setOps(s: GameState, bbl: string, ops: {
     plan?: 0 | 1;
     autoReplace?: boolean;
 }): GameState;
+/** The standing orders (engine-rs/src/month/standingorders.rs), set whole: a field left out is off. */
+export interface StandingOrders {
+    /** Sign a renewal at this share of the market's net effective rent or better... */
+    renewAt?: number;
+    /** ...under this many square feet. */
+    renewMaxSf?: number;
+    /** Counter one under that share once, at market. The tenant can walk. */
+    renewCounter?: boolean;
+    /** Replace a part when it is due... */
+    parts?: boolean;
+    /** ...where it costs this much or less. */
+    partsMax?: number;
+    /** The cash the line of credit's sweep leaves. */
+    keep?: number;
+}
+export interface StandingDid { m: number; k: "renew" | "walked" | "parts" | "sweep"; bbl?: string; name?: string; v: number }
+export declare function setStanding(s: GameState, orders: StandingOrders): GameState;
 /**
  * THE HOUSE POLICY, and it applies to the book you already own.
  *

@@ -144,6 +144,14 @@ fn is_held(s: &GameState) -> bool {
     let at = HELD_AT.with(|h| h.get());
     at != 0 && at == s as *const GameState as usize
 }
+/// Every block's datum at once, for a step that is about to read a lot of each: `compute` tells those this held state has not
+/// read this month, and a block read before keeps what it was. Nothing for any other state, or while `standing` runs.
+pub fn cornices_ahead(s: &GameState, compute: impl FnOnce(&dyn Fn(&str) -> bool) -> Vec<(String, f64)>) {
+    if !is_held(s) || STANDING.with(|c| c.borrow().is_some()) { return; }
+    let (_, _, known) = cornices(s);
+    let read = compute(&|block| known.lock().unwrap().contains_key(block));
+    known.lock().unwrap().extend(read);
+}
 /// value.ts corniceDatum's memo: the block's datum as this held state first read it this month (`compute` where it
 /// has not), or `compute` itself for any state that is not the held one.
 pub fn cornice(s: &GameState, block: &str, compute: impl FnOnce() -> f64) -> f64 {

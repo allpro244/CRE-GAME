@@ -133,14 +133,14 @@ pub fn works_on(rec: &ParcelRecord, idx: f64, cost_idx: f64, month: f64, parts: 
 pub struct Worthy { pub works: Works, pub let_v: f64 }
 /// The sets of works_on worth pricing, the likeliest to pay first. The let building's income over its yield is worked out as
 /// it stands (`stab`) and with every part done; what a shorter list adds to it is read off the line between them, by the
-/// condition it reaches. A set whose bill is over KEENEST times that gain is nobody's to do.
-pub fn works_worth(rec: &ParcelRecord, e: &Econ, idx: f64, month: f64, parts: Option<[f64; 4]>, funded: Option<&str>, stab: f64) -> ([Worthy; 15], usize) {
+/// condition it reaches (`income`: the let building's). A set whose bill is over KEENEST times that gain is nobody's to do.
+pub(super) fn works_worth(rec: &ParcelRecord, e: &Econ, income: &value::Income, idx: f64, month: f64, parts: Option<[f64; 4]>, funded: Option<&str>, stab: f64) -> ([Worthy; 15], usize) {
     let mut out = [Worthy::default(); 15];
     let (sets, n) = works_on(rec, idx, e.costIdx.0, month, parts, funded);
     if n == 0 { return (out, 0); }
     let q = sets[0].cond_idx;
     let g = cond_grade(q);
-    let gain = value::noi_yr(rec, e, g, true, Some(q)) / (value::cap_rate_for(rec, e, g, Some(q)) / 100.0 + value::tax_rate(e) * value::tax_borne_share(rec)) - stab;
+    let gain = income.at(rec, e, g, Some(q)).0 / (value::cap_rate_for(rec, e, g, Some(q)) / 100.0 + value::tax_rate(e) * value::tax_borne_share(rec)) - stab;
     let mut m = 0;
     for w in &sets[..n] {
         let more = gain * (w.cond_idx - idx) / (q - idx);
@@ -306,7 +306,7 @@ pub fn lot_noi_after_tax_yr(s: &GameState, lp: &value::LandPx, rec: &ParcelRecor
 /// What a deal's buyers could do to the building's parts: what works_worth reads of it, and its answer, worked out once for
 /// all of them.
 #[derive(Debug)]
-pub struct Plant { rec: ParcelRecord, month: f64, parts: Option<[f64; 4]>, funded: Option<&'static str>, worth: std::sync::OnceLock<(Vec<Worthy>, Vec<Improved>)> }
+pub struct Plant { rec: ParcelRecord, income: value::Income, month: f64, parts: Option<[f64; 4]>, funded: Option<&'static str>, worth: std::sync::OnceLock<(Vec<Worthy>, Vec<Improved>)> }
 /// The deal's numbers that do not depend on the bidder (DealView, less its roll).
 #[derive(Clone, Debug)]
 pub struct DealView {
@@ -350,7 +350,7 @@ impl DealView {
     pub fn works(&self, e: &Econ) -> (&[Worthy], &[Improved]) {
         let Some(p) = &self.plant else { return (&[], &[]) };
         let (sets, all) = p.worth.get_or_init(|| {
-            let (sets, n) = works_worth(&p.rec, e, self.cond_idx, p.month, p.parts, p.funded, self.let_value(e));
+            let (sets, n) = works_worth(&p.rec, e, &p.income, self.cond_idx, p.month, p.parts, p.funded, self.let_value(e));
             let all = sets[..n].iter().map(|x| Improved { works: x.works, stab_pre: Default::default(), upkeep: Default::default() }).collect();
             (sets[..n].to_vec(), all)
         });
@@ -359,7 +359,7 @@ impl DealView {
     /// What the building earns let with one of `works`' sets done.
     pub fn stab_with(&self, e: &Econ, f: &Improved) -> f64 {
         let q = f.works.cond_idx;
-        *f.stab_pre.get_or_init(|| value::noi_yr(&self.plant.as_ref().unwrap().rec, e, cond_grade(q), true, Some(q)))
+        *f.stab_pre.get_or_init(|| { let p = self.plant.as_ref().unwrap(); p.income.at(&p.rec, e, cond_grade(q), Some(q)).0 })
     }
     /// The owner's income a year before property tax, its ground rent paid.
     pub fn income_pre(&self) -> f64 { self.noi_pre - self.ground.rent }
@@ -458,13 +458,14 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     } else {
         (noi_after_tax_yr(rec, e, holding::initial_condition(rec), whole) - ground.rent, Some(value::occupancy(rec, e)), None)
     };
-    let (stab_pre, fee) = value::noi_and_fee(rec, e, c, true, Some(q));
+    let income = value::Income::of(rec, e, true);
+    let (stab_pre, fee) = income.at(rec, e, c, Some(q));
     let noi_at = if stabilised { stab_pre - tau * whole - ground.rent } else { in_noi };
     let noi_pre = noi_at + tau * whole + ground.rent;
     let e_month = e.m.map_or(month, |v| v.0);
     let (lease_cap, cx) = upkeep_of(rec, e, c, Some(q), e_month, true);
     let catch_up = if stabilised { 0.0 } else { remaining_capex(rec, q, e.costIdx.0, e_month, parts, funded) };
-    let plant = (!stabilised).then(|| std::sync::Arc::new(Plant { rec: rec.clone(), month: e_month, parts,
+    let plant = (!stabilised).then(|| std::sync::Arc::new(Plant { rec: rec.clone(), income, month: e_month, parts,
         funded: funded.and_then(|f| T::PROGRAMS.iter().find(|p| p.0 == f)).map(|p| p.0), worth: Default::default() }));
     // the loan a buyer bids with is the best one really on offer: every open lender with room for it, on this class and
     // in this condition, as the closing asks them (rivaldebt::pick_desk). The debt fund lends on the plan, and where

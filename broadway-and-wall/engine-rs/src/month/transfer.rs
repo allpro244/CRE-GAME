@@ -70,6 +70,7 @@ pub fn firm_sells(s: &mut GameState, town: &Town, i: usize, bbl: &str, price: f6
     let early = rivaldebt::exit_penalty(s, &s.rivals[i], bbl);
     let theirs = if played { super::dealcash::of_sale(s, &s.rivals[i], bbl, price, costs, early) } else { 0.0 };
     s.rivals[i].bbls.retain(|b| b != bbl);
+    super::privatecredit::withdraw_asks(s);
     let jv = take_jv(&mut s.rivals[i], bbl);
     forget(s, i, bbl);
     let relief = rivaldebt::settle_sale(s, i, bbl, price, tax + costs + early + theirs);

@@ -187,7 +187,7 @@ fn count_unasked(s: &mut GameState, tg: &mut [f64], named: &[Vec<f64>; 3]) {
 }
 
 /// staffMonth: one month of a firm's headcount
-pub(super) fn staff_month(s: &GameState, t: &mut Tenant, k: &str, c: Option<f64>, ind_of: &NumMap<f64>) -> f64 {
+pub(super) fn staff_month(s: &GameState, t: &mut Tenant, k: &str, c: Option<f64>, ind_of: &NumMap<f64>, grows: bool) -> f64 {
     let e = &s.econ;
     let ind = t.ind.map(|v| v.0).or_else(|| t.fid.and_then(|f| ind_of.get(&key(f.0)).copied()));
     let i_emp = idx(ind).and_then(|i| e.eco.as_ref().and_then(|x| x.emp.as_ref()).and_then(|v| v.get(i)).map(|v| v.0));
@@ -202,9 +202,9 @@ pub(super) fn staff_month(s: &GameState, t: &mut Tenant, k: &str, c: Option<f64>
     } }
     let z_now = t.fin.as_ref().and_then(|f| f.z).map_or(0.0, |v| v.0);
     let dz = z_now - ord(t.zSeen, z_now);
-    // An office company's staff follow its luck in full: the paper OFFICE_Z_RHO comes from measures the staff themselves. (`dz` is what the
-    // staff move by over 0.7, the part of it that every other tenant's follow.)
-    let dz = if k == "office" { dz / 0.7 } else { dz };
+    // Where they last, a company's staff follow its good and bad years in full: the paper FIRM_Z_RHO comes from measures the staff
+    // themselves. (`dz` is what the staff move by over 0.7, the part of it that every other tenant's follow.)
+    let dz = if tenant::years_last(t, grows) { dz / 0.7 } else { dz };
     t.zSeen = Some(JsNum(z_now));
     let r = emp / max(1e-6, prev);
     let over = if ind.is_some() { max(1.0, idx(ind).and_then(|i| e.islandFill.as_ref().and_then(|v| v.get(i))).map_or(1.0, |v| v.0)) } else { 1.0 };
@@ -1192,14 +1192,14 @@ pub fn tick_street_rolls(s: &mut GameState, p: &P) {
 fn own_month(s: &GameState, t: &mut Tenant, catch: Option<f64>, ind_of: &NumMap<f64>, rows: &NumMap<usize>, grows: bool) -> (f64, f64) {
     let (hw, dz, due) = staff_and_rent(s, t, catch, ind_of, grows);
     let row = row_in(s, rows, t);
-    tenant::tick_open_books(&s.econ, t, due, s.econ.creditIdx.0, row);
+    tenant::tick_open_books(&s.econ, t, due, s.econ.creditIdx.0, row, grows);
     (hw, dz)
 }
 /// own_month before the firm's books: its staff and its rent's yearly step; the rent due comes last.
 fn staff_and_rent(s: &GameState, t: &mut Tenant, catch: Option<f64>, ind_of: &NumMap<f64>, grows: bool) -> (f64, f64, f64) {
     let (m, ks) = (s.month.0, street::use_of(t));
     let hw = street::firm_hc(t);
-    let dz = staff_month(s, t, ks, if ks == "retail" { catch } else { None }, ind_of);
+    let dz = staff_month(s, t, ks, if ks == "retail" { catch } else { None }, ind_of, grows);
     let age = m - t.startM.0;
     if !grows && age > 0.0 && age % 12.0 == 0.0 {
         let bump = match t.bumpPct { Some(b) if b.0.is_finite() => b.0, _ => T::DEFAULT_BUMP_PCT };
@@ -1244,7 +1244,7 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
         let (hw, dz, due) = staff_and_rent(s, &mut t, b.catch, &mo.ind_of, opening());
         let open = s.econ.creditIdx.0;
         let row = row_in(s, &mo.rows, &t);
-        tenant::tick_tenant_fin(&mut s.econ, &mut t, due, open, row);
+        tenant::tick_tenant_fin(&mut s.econ, &mut t, due, open, row, opening());
         (t, hw, dz)
     };
     debug_assert!(lived.as_ref().is_none_or(|x| {

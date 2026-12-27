@@ -37,7 +37,8 @@ import { buyOutPartner } from "@/iface/gen/jv";
 import { drawLoc, locLimit, locRate, repayLoc } from "@/iface/gen/credit";
 import { openFacility, refinanceFacility, repayFacility, releaseFromFacility } from "@/iface/gen/facility";
 import { raiseFund, callFundCapital, distributeFund, lendToFund, stopFundJob, buyFromFund } from "@/iface/gen/fund";
-import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setOpsPolicy, demolish } from "@/iface/gen/dev";
+import { clearBuildToSuit, proposeBuildToSuit, startAdaptiveReuse, startDevelopment, startProgram, setStance, setFlatsPricing, setFlatsTerms, setOps, setStanding, setOpsPolicy, demolish } from "@/iface/gen/dev";
+import type { StandingOrders } from "@/shared/types/engine/dev";
 import { netWorth, resolveRec, ownedHoldingValue } from "@/iface/gen/value";
 import { lastReadings, nwOf } from "@/ui/derive";
 import { usd as usdShort, usdExact as usdFull, usdSigned, pctSigned } from "@/ui/format";
@@ -108,7 +109,7 @@ export interface DesignPreview {
 /** The desks on a property's full page. Mirrors ui/panels/shared PropTab. */
 export type PropertyTab = "summary" | "leasing" | "money" | "ops" | "deal" | "build" | "history" | "ask" | "works";
 
-export type Page = "none" | "portfolio" | "deals" | "market" | "buildings" | "players" | "economy" | "books" | "news" | "leasing" | "debt" | "investors" | "property" | "saves" | "notes" | "settings" | "primer" | "firm" | "rankings" | "banks" | "industries" | "land" | "brokers";
+export type Page = "none" | "portfolio" | "deals" | "market" | "buildings" | "players" | "economy" | "books" | "news" | "leasing" | "debt" | "investors" | "property" | "saves" | "notes" | "settings" | "primer" | "firm" | "rankings" | "banks" | "industries" | "land" | "brokers" | "orders";
 
 /**
  * WHERE THE APP IS, and the reason this type exists at all.
@@ -246,7 +247,7 @@ interface AppState {
   yearReviewY: number | null;
   /** The year card is drawn only when asked for — a December no longer stops the clock. */
   yearReviewOpen: boolean;
-  openYearReview: () => void;
+  openYearReview: (y?: number) => void;
   dismissYearReview: () => void;
   /** Milestones reached in the last advance, for the banner (UI only). */
   milestoneFlash: string[] | null;
@@ -495,6 +496,8 @@ interface AppState {
   stance: (bbl: string, v: number, use?: BuiltClass) => void;
   flatsPricing: (bbl: string, mode: "office" | "set") => void;
   flatsTerms: (bbl: string, t: { freeW?: number | null; renew?: "turn" | "ask" }) => void;
+  /** The standing orders, whole: a field left out is off. */
+  standing: (o: StandingOrders) => void;
   ops: (bbl: string, v: { service?: -1 | 0 | 1; plan?: 0 | 1; autoReplace?: boolean }) => void;
   opsPolicy: (v: { service: -1 | 0 | 1; plan: 0 | 1; stance?: number }) => void;
   brokerAll: (on: boolean) => void;
@@ -1660,7 +1663,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
   dismissDeliveryCeremony: () => set((st) => ({ deliveryCeremony: st.deliveriesWaiting[0] ?? null, deliveriesWaiting: st.deliveriesWaiting.slice(1) })),
   yearReviewY: null,
   yearReviewOpen: false,
-  openYearReview: () => set((st) => (st.yearReviewY !== null ? { yearReviewOpen: true } : {})),
+  openYearReview: (y) => set((st) => (y !== undefined ? { yearReviewY: y, yearReviewOpen: true } : st.yearReviewY !== null ? { yearReviewOpen: true } : {})),
   dismissYearReview: () => set({ yearReviewY: null, yearReviewOpen: false }),
   milestoneFlash: null,
   goalCard: null,
@@ -2456,6 +2459,15 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     void persist(next);
   },
 
+  standing: async (o) => {
+    const { game } = get();
+    if (!game) return;
+    const next = await gameAfter(setStanding, [game, o]);
+    if (!next) return;
+    set({ game: next });
+    void persist(next);
+  },
+
   brokerAll: async (on) => {
     const { game, parcels } = get();
     if (!game || !parcels) return;
@@ -2613,7 +2625,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const { game, parcels } = get();
     if (!game || !parcels) return;
     const r = await runNow(acceptPortfolioBid, [game, parcels, who]);
-    if (r.err) { toast(r.err, "err"); return; }
+    // a buyer that cannot close takes its bid with it: the state changed though nothing sold
+    if (r.err) { toast(r.err, "err"); if (r.s && r.s !== game) { set({ game: r.s }); void persist(r.s); } return; }
     set({ game: r.s });
     toast(`Package sold.${moneyMoved(game, r.s)}`);
     void persist(r.s);
@@ -2986,7 +2999,9 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     // the same refusal and the same card back
     if (r.err && BUYER_BROKE.test(r.err)) {
       toast(`${r.err} The offer is off.`, "err");
-      if (get().game === game) await get().dropFailedBuyer(bbl);
+      // (never awaited: it is a decision of its own, which waits for this one to end. Waited for, each held the other, and nothing
+      // could be decided nor a month played until the game was opened again. test/one-decision.mjs)
+      if (get().game === game) void get().dropFailedBuyer(bbl);
       return;
     }
     if (r.err) { toast(r.err, "err"); return; }

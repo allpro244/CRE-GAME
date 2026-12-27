@@ -112,12 +112,37 @@ fn risk_view(s: &GameState, klass: Option<&str>, infl: f64) -> RiskV {
 }
 
 /// Abramowitz & Stegun 7.1.26, as debt.ts writes it.
+#[cfg(test)]
 fn erf(x: f64) -> f64 {
     let t = 1.0 / (1.0 + 0.3275911 * x.abs());
     let y = 1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-x * x);
     if x >= 0.0 { y } else { -y }
 }
+/// `norm_cdf` of each, its powers worked out side by side.
+#[inline]
+fn norm_cdfs<const N: usize>(x: [f64; N]) -> [f64; N] {
+    // (loops: the compiler makes a call a number of an array's `map`)
+    let (mut out, mut e) = ([0.0; N], [0.0; N]);
+    for i in 0..N { out[i] = x[i] / std::f64::consts::SQRT_2; e[i] = -out[i] * out[i]; }
+    crate::fmath::exp_col(&mut e);
+    for i in 0..N {
+        let (x, e) = (out[i], e[i]);
+        let t = 1.0 / (1.0 + 0.3275911 * x.abs());
+        let y = 1.0 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * e;
+        out[i] = 0.5 * (1.0 + if x >= 0.0 { y } else { -y });
+    }
+    out
+}
+#[cfg(test)]
 fn norm_cdf(x: f64) -> f64 { 0.5 * (1.0 + erf(x / std::f64::consts::SQRT_2)) }
+#[cfg(test)]
+#[test]
+fn tails_side_by_side_are_the_tails() {
+    let mut seed = 3u64;
+    let mut u = || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed as f64 / u64::MAX as f64 - 0.5) * if seed % 7 == 0 { 200.0 } else { 9.0 } };
+    for _ in 0..100_000 { let x = [u(), u(), u(), u()]; assert_eq!(norm_cdfs(x).map(f64::to_bits), x.map(|x| norm_cdf(x).to_bits())); }
+    for x in [0.0, -0.0, f64::INFINITY, f64::NEG_INFINITY] { assert_eq!(norm_cdfs([x, 1.0]).map(f64::to_bits), [x, 1.0].map(|x| norm_cdf(x).to_bits())); }
+}
 
 /// balloonLeft: the share of the opening balance still owed at the balloon.
 pub fn balloon_left(p: &Product, rate_pct: f64) -> f64 {
@@ -155,20 +180,20 @@ impl LossCurve {
     fn parts(&self, l: f64) -> (f64, f64, f64) {
         let Self { t, kk, sd, nu_t, pw, owed_k, d1c, rec_e, left } = *self;
         let bar = l * kk;
-        let hit = if bar > 0.0 && bar < 1.0 {
-            let log_bar = log(bar);
+        let (lb, inside) = (l * left, bar > 0.0 && bar < 1.0);
+        // the four tails, those not asked for read at nought
+        let log_bar = if inside { log(bar) } else { 0.0 };
+        let (a, b) = if inside { ((log_bar - nu_t) / sd, (log_bar + nu_t) / sd) } else { (0.0, 0.0) };
+        let d1 = if lb > 0.0 { (log(T::RECOVERY / lb) + d1c) / sd } else { 0.0 };
+        let d2 = if lb > 0.0 { d1 - sd } else { 0.0 };
+        let [near, far, owed, back] = norm_cdfs([a, b, -d2, -d1]);
+        let hit = if inside {
             // (not pows::pow: each trial advance is a new number, and would only push out the ones asked for again)
-            min(1.0, norm_cdf((log_bar - nu_t) / sd) + crate::fmath::pow(bar, pw) * norm_cdf((log_bar + nu_t) / sd))
+            min(1.0, near + crate::fmath::pow(bar, pw) * far)
         } else if bar >= 1.0 { 1.0 } else { 0.0 };
         let owed_mid = l * owed_k / 2.0;
         let term_loss = max(0.0, owed_mid - T::RECOVERY * bar);
-        let lb = l * left;
-        let mut b_el = 0.0;
-        if lb > 0.0 {
-            let d1 = (log(T::RECOVERY / lb) + d1c) / sd;
-            let d2 = d1 - sd;
-            b_el = max(0.0, (lb * norm_cdf(-d2) - rec_e * norm_cdf(-d1)) / (lb * t));
-        }
+        let b_el = if lb > 0.0 { max(0.0, (lb * owed - rec_e * back) / (lb * t)) } else { 0.0 };
         (hit, term_loss, lb * b_el * t)
     }
     fn at(&self, l: f64) -> f64 {
@@ -308,10 +333,14 @@ impl Sheet {
     pub(super) fn of(s: &GameState, p: &Product, klass: Option<&str>, attach: f64) -> Arc<Self> {
         // a NaN no sum gives: the desk's price has no such class
         const NONE: u64 = 0x7ff8_dead_0000_0001;
-        type Key = [u64; 17];
+        type Key = [u64; 18];
         thread_local! { static KEPT: std::cell::RefCell<Vec<Vec<(Key, Arc<Sheet>)>>> = const { std::cell::RefCell::new(Vec::new()) }; }
         static MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let cls = loss_class_of(p);
+        // (The day the game opens, land is still lent on at what the sheets said before they kept to the supervisors' limit:
+        // opening prices are on hold.)
+        let listed = *p == product_at(p.at);
+        let p = &match p.id { "land" if s.month.0 < 1.0 => Product { max_ltv: 0.70, ..*p }, "tideLand" if s.month.0 < 1.0 => Product { max_ltv: 0.75, ..*p }, _ => *p };
         let px = desk_px_of(s, p.lender);
         let (appetite, infl, index) = (lender_appetite(s, p.lender), infl_of(s), s.econ.indexRate.0);
         let v = risk_view(s, if cls == "land" { Some("land") } else { klass }, infl);
@@ -322,13 +351,12 @@ impl Sheet {
         let raw = |m: &crate::state::JsMap<crate::state::JsNum>, k: &str| m.get(k).map_or(NONE, |v| v.0.to_bits());
         let n = f64::to_bits;
         let key: Key = [open as u64, n(attach), n(px.fund.0), n(px.opex.0), raw(&px.el, cls), raw(&px.el, "income"), raw(&px.cap, cls), n(appetite),
-            n(infl), n(v.sigma), n(v.mu), n(index), n(cap), n(benchmark), n(standards), n(minimum), n(cut)];
+            n(infl), n(v.sigma), n(v.mu), n(index), n(cap), n(benchmark), n(standards), n(minimum), n(cut), n(p.max_ltv)];
         KEPT.with(|c| {
             let mut c = c.borrow_mut();
             if c.is_empty() { c.resize_with(T::PRODUCT_ROWS.len(), Vec::new); }
             let kept = &mut c[p.at];
             // (the table's own rows only: a caller may alter its copy of a product)
-            let listed = *p == product_at(p.at);
             if let Some((_, d)) = kept.iter().rev().find(|(k, _)| listed && *k == key) { return d.clone(); }
             let own = px.el.get(cls).map(|v| v.0).unwrap_or(prior_el(cls));
             let x = max(0.25, own / prior_el(cls));

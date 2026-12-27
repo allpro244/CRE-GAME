@@ -5,10 +5,10 @@ import { OwnerShape, ownerOf, type OwnerKind } from "@/ui/kit/Owner";
 import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { useStore } from "@/state/store";
 import type { Page } from "@/state/store";
-import FirmStanding from "@/ui/FirmStanding";
 import Palette from "@/ui/Palette";
 import FirmTimeline from "@/ui/FirmTimeline";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
+import { OrdersPage } from "./panels/OrdersPage";
 import { PortfolioPage } from "@/ui/panels/PortfolioPage";
 import { DealsPage } from "@/ui/panels/DealsPage";
 import { MarketPage, BuildingDatabase } from "@/ui/panels/MarketPage";
@@ -244,6 +244,7 @@ export default function GamePanels() {
  */
 const PAGE_VIEW: Partial<Record<Page, ReactElement>> = {
   portfolio: <PortfolioPage />,
+  orders: <OrdersPage />,
   deals: <DealsPage />,
   market: <MarketPage />,
   players: <PlayersPage />,
@@ -261,7 +262,7 @@ const PAGE_VIEW: Partial<Record<Page, ReactElement>> = {
   investors: <InvestorsPage />,
   banks: <BanksPage />,
   property: <PropertyFileSwitch />,
-  firm: <><FirmStanding /><FirmTimeline /></>,
+  firm: <FirmTimeline />,
   settings: <SettingsPage />,
   primer: <PrimerPage />,
 };

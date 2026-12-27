@@ -22,7 +22,7 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - Do renovations pay, what each part of the sum comes to against real figures, and why appraisals hide the gain (2026-12-26): `broadway-and-wall/FINDINGS_RENOVATIONS.md`; its script is `tools/renovation-looks.mjs`.
 - Whether an owner sells when asked, private owners and competitors: what they said before, real figures, the rule now (`engine-rs/src/month/stance.rs`) and what it changed (2026-12-23): `broadway-and-wall/OWNER_SALES_FINDINGS.md`.
 - What it costs to build: how the cost is worked out, cost by height and over time against real indexes, contractors, exploits, ranked fixes and which are built (2026-12-22): `broadway-and-wall/CONSTRUCTION_COST_FINDINGS.md`.
-- How land is priced, what is wrong with it, and what removing FAR needs (2026-12-22, findings only): `broadway-and-wall/LAND_VALUE_FINDINGS.md`; sources on cost by height, frames, build time and parking: `broadway-and-wall/LAND_VALUE_SOURCES.md`.
+- How land is priced, what is wrong with it, and what removing FAR needs (2026-12-22, findings only): `broadway-and-wall/LAND_VALUE_FINDINGS.md` (its last section: how land sales are read since 2026-12-26; `tools/land-figures.mjs` compares two builds); sources on cost by height, frames, build time and parking: `broadway-and-wall/LAND_VALUE_SOURCES.md`.
 - Post-skyline / no-playtest queue: `broadway-and-wall/NO_PLAYTEST_PLAN.md`.
 - Rents by asset class collapsing (50-year runs, find the cause): `broadway-and-wall/RENT_COLLAPSE_HANDOFF.md`.
 - Buyers all think alike / selling negotiation feels scripted / builder firms as buyers: `broadway-and-wall/BUYERS_HANDOFF.md`.
@@ -61,3 +61,5 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - The studio's design feels overwhelming / shape, look, facade, steps, landmark in one place (the Design panel under the drawing): `ui-revamp/DESIGN_PANEL_PLAN.md`.
 - Developer-only play (MDGA — Make Development Great Again): `broadway-and-wall/MDGA_PLAN.md`;
   instruments in `broadway-and-wall/tools/mdga/`.
+- Why net worth moved, by cause and by building, for any month, year or the career (the record, its causes, how it adds up): the head of `broadway-and-wall/engine-rs/src/month/nwwhy.rs`; `test/why-worth.mjs` holds it; the screens are in `src/ui/why/`.
+- What a player could not find out in 15 years, which chores come back, what the career pages and standing orders do about it and what is still wrong (2026-12-27): `broadway-and-wall/FINDINGS_CAREER.md`. The standing orders (renewals, parts, cash kept from the sweep): the head of `broadway-and-wall/engine-rs/src/month/standingorders.rs`; `test/standing-orders.mjs` holds them.

@@ -75,7 +75,7 @@ export default function Sounds() {
     if (s.milestoneFlash && s.milestoneFlash !== p.milestoneFlash) play("milestone");
     else if (s.deliveryCeremony && s.deliveryCeremony !== p.deliveryCeremony && !s.deliveryCeremony.rival) play("delivery");
     else if (s.exitCards.length > p.exitCards.length) play("sale");
-    else if (s.yearReviewY !== null && s.yearReviewY !== p.yearReviewY) play("year");
+    else if (!s.yearReviewOpen && s.yearReviewY !== null && s.yearReviewY !== p.yearReviewY) play("year");
     else if (p.autoplay && !s.autoplay && s.toast?.text.startsWith("Paused")) play("pause");
     else if (s.toast && s.toast !== p.toast && s.toast.kind === "err") play("error");
   }), []);

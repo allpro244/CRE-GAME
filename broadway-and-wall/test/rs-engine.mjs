@@ -51,6 +51,8 @@ export function wrapperSpecs() {
  * TypeScript function's signature, in the switch's terms (the Rust arm's file in the comment).
  */
 const EXTRA = {
+  // actions/standing.rs; the year's review printed it until the year's end card (test/standing.mjs, tools/late/rich.mjs)
+  positiveLeverage: { ret: "read", args: ["state", "parcels"] },
   occupancy: { ret: "read", args: ["rec", "econ"] },
   useOccupancy: { ret: "read", args: ["rec","econ","json","json"] },
   // actions/purchase.rs run: executePurchase(s, parcels, bbl, price, product, offMarket, lev?, opts?)

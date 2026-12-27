@@ -322,23 +322,23 @@ const SAND := Color(1.22, 1.16, 1.04)
 func ground_materials() -> void:
 	var M := {
 		"land": _ground_mat("concrete_floor_02", 5.0, Color(0.76, 0.75, 0.73), 0.25, {"desat": 0.95}),
-		"forecourt": _ground_mat("square_concrete_pavers", 7.0, Color(1.0, 0.98, 0.95), 0.25, {"desat": 0.95}),
-		"grass": _ground_mat("grass_ground", 3.5, Color(0.56, 0.75, 0.44), 0.35, {"dry": 0.15, "lawn": 1.0}),
-		"meadow": _ground_mat("grass_ground", 4.5, Color(0.95, 1.12, 0.78), 0.85, {"dry": 0.4, "lawn": 1.0}),
+		"forecourt": _ground_mat("square_concrete_pavers", 7.0, Color(0.58, 0.575, 0.565), 0.25, {"desat": 0.95}),
+		"grass": _ground_mat("grass_ground", 3.5, Color(0.44, 0.61, 0.38), 0.35, {"dry": 0.15, "lawn": 1.0}),
+		"meadow": _ground_mat("grass_ground", 4.5, Color(0.54, 0.76, 0.56), 0.7, {"dry": 0.2, "lawn": 1.0}),
 		"sand": _ground_mat("coast_sand_01", 4.0, SAND, 0.2, {"desat": 0.5}),
 		"wallweed": _ground_mat("seaworn_stone_tiles", 3.0, Color(0.2, 0.24, 0.13), 0.5),
 		"trodden": _shader("res://wear.gdshader", {"noise": _noise_tex(0.08, 53), "tone": Color(0.3, 0.25, 0.18), "amount": 0.85, "rough": 0.95, "wheel": 0.0}),
 		"plazastone": _ground_mat("granite_tile", 2.4, Color(0.92, 0.9, 0.87), 0.22, {"desat": 0.6, "plaza": 1.0}),
 		"shoulder": _ground_mat("gravel_ground_01", 3.1, Color(0.6, 0.58, 0.5), 0.6, {"desat": 0.45}),
-		"vacant": _ground_mat("gravel_ground_01", 2.8, Color(0.64, 0.63, 0.6), 0.45, {"weeds": 1.0, "desat": 0.5}),
+		"vacant": _ground_mat("gravel_ground_01", 2.8, Color(0.40, 0.385, 0.35), 0.45, {"weeds": 1.0, "desat": 0.5}),
 		"marsh": _ground_mat("grass_ground", 4.0, Color(0.62, 0.7, 0.47), 0.6, {"dry": 0.5, "desat": 0.3}),
 		"rock": _ground_mat("seaside_rock", 5.0, Color(1.5, 1.45, 1.36), 0.4, {"desat": 0.6}),
-		"asphalt": _ground_mat("asphalt_02", 5.0, Color(0.93, 0.92, 0.9), 0.42, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)}),
-		"avenue": _ground_mat("asphalt_02", 5.0, Color(0.6, 0.62, 0.65), 0.3, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)}),
-		"plazapave": _ground_mat("square_concrete_pavers", 4.0, Color(1.16, 1.11, 1.01), 0.18, {"stain": 1.0, "footway": 1.0, "desat": 0.8}),
+		"asphalt": _ground_mat("asphalt_02", 5.0, Color(0.55, 0.56, 0.58), 0.26, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)}),
+		"avenue": _ground_mat("asphalt_02", 5.0, Color(0.46, 0.475, 0.50), 0.3, {"road": 1.0, "patch_tex": _noise_tex(0.02, 11)}),
+		"plazapave": _ground_mat("square_concrete_pavers", 4.0, Color(0.86, 0.83, 0.77), 0.18, {"stain": 1.0, "footway": 1.0, "desat": 0.8}),
 		"alley": _ground_mat("asphalt_02", 4.0, Color(0.8, 0.78, 0.75), 0.6, {"road": 1.0, "patch_tex": _noise_tex(0.03, 12)}),
 		"sidewalk": _ground_mat("concrete_pavement", 4.5, Color(0.9, 0.89, 0.87), 0.35, {"stain": 1.0, "footway": 1.0, "desat": 0.92}),
-		"esplanade": _ground_mat("herringbone_pavement", 2.5, Color(1.2, 1.18, 1.14), 0.25, {"desat": 0.9}),
+		"esplanade": _ground_mat("herringbone_pavement", 2.5, Color(1.0, 0.985, 0.955), 0.25, {"desat": 0.9}),
 		"kerb": W._std("granite_tile", 1.2, Color(0.9, 0.9, 0.88), 0.7),
 		"gutter": _ground_mat("concrete_floor_02", 2.0, Color(0.5, 0.5, 0.5), 0.3, {"gutter": 1.0, "desat": 0.9}),
 		"kerbstone": _ground_mat("granite_tile", 1.2, Color(0.85, 0.86, 0.88), 0.2, {"kerbstone": 1.0, "desat": 0.6}),
@@ -364,11 +364,11 @@ func ground_materials() -> void:
 	# poured concrete flags (~1.5 m, tooled joints, each its own age) for the plain
 	# footways; brick, modern pavers and bluestone keep their textures. Tints stay neutral
 	# (a cool tint on the desaturated flags read as a blue-grey band round every block)
-	M["walks"] = [_ground_mat("concrete_floor_02", 3.0, Color(1.14, 1.13, 1.1), 0.15, {"stain": 1.0, "footway": 1.0, "desat": 1.0, "flags": 1.0}),
+	M["walks"] = [_ground_mat("concrete_floor_02", 3.0, Color(0.94, 0.935, 0.915), 0.15, {"stain": 1.0, "footway": 1.0, "desat": 1.0, "flags": 1.0}),
 		_ground_mat("brick_floor_02", 1.6, Color(1.3, 1.08, 0.98), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.25}),
 		_ground_mat("rectangular_paving", 3.0, Color(1.18, 1.18, 1.16), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.8}),
 		_ground_mat("stone_pavers", 2.6, Color(1.1, 1.12, 1.16), 0.3, {"stain": 1.0, "footway": 1.0, "desat": 0.85}),
-		_ground_mat("concrete_floor_02", 3.0, Color(1.18, 1.13, 1.06), 0.15, {"stain": 1.0, "footway": 1.0, "desat": 1.0, "flags": 1.0})]
+		_ground_mat("concrete_floor_02", 3.0, Color(0.98, 0.945, 0.89), 0.15, {"stain": 1.0, "footway": 1.0, "desat": 1.0, "flags": 1.0})]
 	# Keep the aerial meadow treatment off residential and office yards.
 	M["parklawn"] = M["grass"].duplicate()
 	M["parklawn"].set_shader_parameter("park_lawn",1.0)
@@ -3197,9 +3197,9 @@ func _commit_materials() -> void:
 	_mats = {
 		"bark_plane": W._std("bark_platanus", 1.4, Color(1, 1, 1), 0.85),
 		"bark_brown": W._std("bark_brown_02", 1.0, Color(0.9, 0.9, 0.9), 0.9),
-		"leaves_plane": _shader("res://foliage.gdshader", {"leaf": Color(0.27, 0.42, 0.16), "cells": 6.0}),
-		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.346, 0.474, 0.201), "cells": 11.0}),
-		"leaves_pear": _shader("res://foliage.gdshader", {"leaf": Color(0.2, 0.35, 0.13), "cells": 8.0}),
+		"leaves_plane": _shader("res://foliage.gdshader", {"leaf": Color(0.24, 0.365, 0.155), "cells": 6.0}),
+		"leaves_locust": _shader("res://foliage.gdshader", {"leaf": Color(0.305, 0.41, 0.19), "cells": 11.0}),
+		"leaves_pear": _shader("res://foliage.gdshader", {"leaf": Color(0.185, 0.305, 0.13), "cells": 8.0}),
 		"mulch": _ground_mat("brown_mud_leaves_01", 1.2, Color(0.5, 0.47, 0.42), 0.2, {"desat": 0.5}),
 		"lamp_red": _shader("res://signal_lamp.gdshader", {"which": 0}),
 		"lamp_amber": _shader("res://signal_lamp.gdshader", {"which": 1}),

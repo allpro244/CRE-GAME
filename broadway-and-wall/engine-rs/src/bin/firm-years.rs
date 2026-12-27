@@ -4,6 +4,8 @@
 //! Beside it, <out.jsonl>.variety holds HOW ALIKE THE FIRMS THINK (FIRM_CHARACTER_PLAN.md's yardstick, once
 //! tools/firm-variety.mjs): at years 3, 10 and 20, up to 120 buildings, each priced by every firm whose mandate admits it,
 //! one line a firm and building. tools/firm-figures.mjs reads both.
+//! And <out.jsonl>.moves holds WHAT THE FIRMS DID, as their pages tell it: one line for each entry of the firms' log, with the
+//! deed's class and district and how many deeds the firm held there. tools/firm-lives.mjs reads it.
 //!   firm-years <town dir> <years> <out.jsonl>
 #[cfg(not(feature = "typed-state"))]
 fn main() { eprintln!("firm-years needs --features typed-state"); }
@@ -21,6 +23,7 @@ fn main() {
     assert_eq!(engine_rs::state_hold(&read(format!("{dir}/m000.json"))), "");
     let mut file = std::fs::File::create(out).unwrap();
     let mut alike = std::fs::File::create(format!("{out}.variety")).unwrap();
+    let mut moves = std::fs::File::create(format!("{out}.moves")).unwrap();
     let mut ended: HashSet<String> = HashSet::new();
     let v = |x: Option<engine_rs::state::JsNum>| x.map_or(0.0, |x| x.0);
     for month in 1..=years * 12 {
@@ -29,7 +32,17 @@ fn main() {
         with_held(|s| {
             s.gameOver = engine_rs::state::Nullable::Null;
             let price = v(s.econ.priceLevel).max(1e-9) * s.econ.cpi.map_or(1.0, |x| x.0);
+            engine_rs::month::lots::with_parcels(|p| {
+                for l in s.firmLog.iter().flatten().rev().take_while(|l| l.m.0 >= s.month.0) {
+                    let rec = l.bbl.as_ref().and_then(|b| engine_rs::month::lots::resolve_rec_only(p, s, b));
+                    let near = rec.as_ref().map_or(0, |x| s.rivals.iter().find(|r| r.id == l.firmId).map_or(0, |r| r.bbls.iter().filter(|b| p.get(b).is_some_and(|y| y.district == x.district)).count()));
+                    writeln!(moves, "{}", serde_json::json!({ "m": l.m, "id": l.firmId, "k": l.kind, "t": l.text, "b": l.bbl, "px": l.px.map(|x| x.0 / price), "cls": rec.as_ref().map(|x| x.class.as_str()), "d": rec.as_ref().map(|x| x.district.clone()), "near": near })).unwrap();
+                }
+            });
             for r in &s.rivals {
+                for d in r.realised.iter().flatten().filter(|d| d.m.0 >= s.month.0) {
+                    writeln!(moves, "{}", serde_json::json!({ "m": d.m, "id": r.id, "k": "deal", "eq": d.eq.0 / price, "mult": d.mult, "lp": d.lp, "forced": d.forced, "irr": d.irr, "pitch": d.pitch, "led": d.deedCf })).unwrap();
+                }
                 let dead = r.failedM.is_some() || r.retiredM.is_some();
                 if ended.contains(&r.id) || !(dead || month % 12 == 0) { continue; }
                 if dead { ended.insert(r.id.clone()); }

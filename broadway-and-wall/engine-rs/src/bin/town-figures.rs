@@ -69,7 +69,7 @@ fn land_lines(s: &engine_rs::state::types::GameState, out: &mut impl std::io::Wr
 
 #[cfg(feature = "typed-state")]
 fn main() {
-    use engine_rs::month::{appr::BUILT_CLASSES, dealview, flats, land, lots, value, with_held};
+    use engine_rs::month::{appr::BUILT_CLASSES, appraise, bidround, dealview, firmplans, flats, land, lots, value, with_held};
     use engine_rs::state::types::*;
     use engine_rs::state::JsNum;
     use std::collections::{BTreeMap, HashMap, HashSet};
@@ -101,6 +101,7 @@ fn main() {
     // loans already seen, and what each building was worth and earned a year ago
     let mut open: BTreeMap<String, Listed> = BTreeMap::new();
     let mut fates = std::fs::File::create(format!("{out}.listings")).unwrap();
+    let mut asks = std::io::BufWriter::new(std::fs::File::create(format!("{out}.asks")).unwrap());
     // every firm that closes (one line each in <out>.ends): why, its kind of money, its age, the most buildings it held
     let mut ends = std::fs::File::create(format!("{out}.ends")).unwrap();
     let mut most: HashMap<String, usize> = HashMap::new();
@@ -111,6 +112,22 @@ fn main() {
         s.rivals.iter().filter(|r| r.failedM.is_none()).flat_map(|r| { let k = r.mind.as_ref().map_or("none", |m| m.capital.as_str()); r.bbls.iter().map(move |b| (b.to_string(), k.to_string())) }).collect()
     };
     let mut held: HashMap<String, String> = HashMap::new();
+    // every building sale (one line each in <out>.sales): who sold it and to whom, why, for what, and how long it was held
+    let mut deals = std::fs::File::create(format!("{out}.sales")).unwrap();
+    let firm_row = |s: &GameState, r: &Rival| serde_json::json!({ "id": r.id, "capital": r.mind.as_ref().map_or("none", |m| m.capital.as_str()), "plan": r.mind.as_ref().and_then(|m| m.holdYears.val()).map(|v| v.0),
+        "builder": r.builderProf.is_some(), "ends": r.fundEndM.map(|v| v.0), "age": s.month.0 - r.bornM.0, "n": r.bbls.len(), "cash": r.cash.0, "debt": r.debt.0 });
+    type Owned = (String, f64, bool, serde_json::Value);
+    let owners_of = |s: &GameState| -> HashMap<String, Owned> {
+        s.rivals.iter().filter(|r| r.failedM.is_none()).flat_map(|r| { let row = firm_row(s, r); r.bbls.iter().map(move |b| (b.to_string(), (r.id.clone(),
+            r.heldSince.as_ref().and_then(|h| h.get(b)).map_or(r.bornM.0, |v| v.0), r.deliveredM.as_ref().is_some_and(|d| d.get(b).is_some()), row.clone()))) }).collect()
+    };
+    let mut owned: HashMap<String, Owned> = HashMap::new();
+    let mut since: HashMap<String, f64> = HashMap::new();
+    with_held(|s| {
+        owned = owners_of(s);
+        lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); for (b, _) in &p.0 { if let Some(m) = engine_rs::month::listings::deed_basis_month(s, p, &mut snap, b) { since.insert(b.clone(), m); } } });
+        Ok(())
+    }).unwrap();
     let jumps = std::env::var_os("BW_JUMPS").is_some();
     let mut seen_v: HashMap<String, (f64, f64, &'static str, f64, f64)> = HashMap::new();
     with_held(|s| { held = holders_of(s); Ok(()) }).unwrap();
@@ -218,9 +235,17 @@ fn main() {
                     let forced = c.distress == Some(true) || c.forced == Some(true);
                     let why = open.get(&c.bbl).map_or("not listed", |o| o.why);
                     *more.entry(format!("soldFor.{}", if forced { "forced" } else { why })).or_default() += 1.0;
+                    let o = open.get(&c.bbl);
+                    let was = owned.get(&c.bbl);
+                    let to = s.rivals.iter().find(|r| r.failedM.is_none() && r.bbls.iter().any(|b| **b == *c.bbl)).map(|r| firm_row(s, r));
+                    let from_m = was.map(|w| w.1).or_else(|| since.get(&c.bbl).copied());
+                    writeln!(deals, "{}", serde_json::json!({ "m": m, "bbl": c.bbl, "cls": c.cls, "sf": c.sf.0, "price": c.price.0 / price, "mv": c.mv.map(|x| x.0 / price), "forced": forced, "why": why, "off": c.offMarket == Some(true),
+                        "held": from_m.map(|x| m - x), "built": was.is_some_and(|w| w.2), "seller": was.map(|w| &w.3), "buyer": to, "reserve": o.map(|o| o.reserve / price), "read": o.map(|o| o.read / price), "first": o.map(|o| o.first / price), "wait": o.map(|o| m - o.listed) })).unwrap();
+                    since.insert(c.bbl.clone(), m);
                     if let Some(mv) = c.mv { if mv.0 > 0.0 && !forced { over_mark.push(100.0 * c.price.0 / mv.0); } }
                 }
                 held = now_held;
+                owned = owners_of(s);
                 for (id, n) in s.rivals.iter().map(|r| (&r.id, r.bbls.len())) { let e = most.entry(id.clone()).or_insert(0); *e = (*e).max(n); }
                 for r in s.rivals.iter().filter(|r| r.failedM.is_some() && !dead.contains(&r.id)) {
                     writeln!(ends, "{}", serde_json::json!({ "m": m, "why": r.endReason.map_or("other", |e| e.as_str()), "capital": r.mind.as_ref().map_or("none", |m| m.capital.as_str()), "builder": r.builderProf.is_some(), "born": r.bornM.0, "most": most.get(&r.id),
@@ -280,6 +305,31 @@ fn main() {
                     if !open.contains_key(&l.bbl) { *more.entry(format!("listed.{}", if forced { "forced" } else { l.reason.map_or("none", |r| r.as_str()) })).or_default() += 1.0; }
                     let o = open.entry(l.bbl.clone()).or_insert_with(|| Listed { listed: l.listedM.0, first: l.ask.0, cls: rec.class.as_str(), forced, firm: l.sellerId.is_some(), why: l.reason.map_or("", |r| r.as_str()), ..Default::default() });
                     (o.last, o.reserve, o.read, o.term) = (l.ask.0, v(l.reserve), v(l.read), l.expiresM.0 - l.listedM.0);
+                }
+                // what each building an owner chose to sell asks, beside its appraisal that month, and in its first month beside
+                // the best and the second best that the town's firms would pay and can (one line each in <out>.asks)
+                {
+                    let mk = land::market_of(&s.econ);
+                    let lp = value::LandPx::new(&s.econ, mk.as_ref());
+                    lots::with_parcels(|p| {
+                        let snap = std::cell::RefCell::new(lots::TownSnap::new(s, p));
+                        let recs = |b: &str| lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
+                        for l in &s.listings {
+                            if l.distress == Some(true) || l.receiverFor.is_some() || l.reason == Some(ListingReason::Maturity) || l.halfBuilt.is_some() { continue; }
+                            let Some(rec) = recs(&l.bbl).filter(|r| r.class != AssetClass::Land && r.bldgArea.0 > 0.0) else { continue };
+                            let ap = appraise::conveyed_value(s, &lp, &rec, false, None);
+                            let mut line = serde_json::json!({ "m": m, "bbl": l.bbl, "cls": rec.class.as_str(), "firm": l.sellerId.is_some(), "listed": l.listedM.0, "ask": l.ask.0, "ap": ap });
+                            if l.listedM.0 == m {
+                                let lot = mk.as_ref().and_then(|mk| firmplans::lot_of(s, &rec, mk));
+                                let li = bidround::RoundListing { bbl: l.bbl.clone(), ask: l.ask.0, floor: Some(0.0), ..Default::default() };
+                                let mut pays: Vec<f64> = bidround::bid_round(s, &lp, &recs, &rec, &li, lot.as_ref(), None).0.iter().map(|b| b.max.min(b.afford)).collect();
+                                pays.sort_by(|a, b| b.total_cmp(a));
+                                line["best"] = pays.first().copied().unwrap_or(0.0).into();
+                                line["next"] = pays.get(1).copied().unwrap_or(0.0).into();
+                            }
+                            writeln!(asks, "{line}").unwrap();
+                        }
+                    });
                 }
                 for (_, n) in s.negs.iter().flat_map(|x| &x.0) {
                     let Some(o) = open.get_mut(&n.bbl).filter(|o| n.via == NegotiationVia::Listing && n.t0.0 >= o.listed && n.buyer.get("k").is_some_and(|k| k == "firm")) else { continue };

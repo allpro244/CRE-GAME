@@ -80,7 +80,7 @@ pub(super) fn rival_evidence(s: &GameState, r: &Rival) -> Vec<Ev> {
     if r.bornM.0 <= 0.0 {
         let eq_now = max(0.0, r.aum.map_or(0.0, |v| v.0) - r.debt.0 + r.cash.0);
         let first_eq = max(0.0, match r.eqHist.as_ref() { Some(h) if !h.is_empty() => h[0].1 .0, _ => eq_now });
-        let implied = if first_eq > T::REF_EQUITY * level { min(10.0, (2.0 * log2(first_eq / (T::REF_EQUITY * level))).floor()) } else { 0.0 };
+        let implied = implied_deals(first_eq, level);
         let size = size_weight(0.15 * first_eq, level);
         let mut i = 1.0;
         while i <= implied { out.push(Ev { m: -36.0 * i, ev: 4.0 * size, size, investor: false, thin: 0.0 }); i += 1.0; }
@@ -120,12 +120,49 @@ pub(super) fn rival_evidence(s: &GameState, r: &Rival) -> Vec<Ev> {
         ev *= if lp { 1.0 } else { T::OWN_WEIGHT };
         out.push(Ev { m: d.m.0, ev, size: if ev > 0.0 { size } else { 0.0 }, investor: lp, thin: if ev < 0.0 && own_choice { size } else { 0.0 } });
     }
+    if played(s) { still_held(s, r, level, managed, &mut out); }
     for h in r.heritage.as_deref().unwrap_or(&[]) { out.push(Ev { m: h.m.0, ev: h.ev.0, size: h.size.0, investor: false, thin: 0.0 }); }
     if r.stressMs.map_or(0.0, |v| v.0) >= 6.0 {
         out.push(Ev { m: s.month.0, ev: -15.0 * fault_mult(s, s.month.0 - 36.0, s.month.0), size: 0.0, investor: false, thin: 0.0 });
     }
     out
 }
+
+/// WHAT IT STILL OWNS COUNTS, AS YOURS DOES (reputation.rs player_evidence, the same rules and sizes): each building of its own
+/// money held two years or more, at its last appraisal, and what its own returns have made of what it started with. A
+/// competitor was judged on its sales alone, so a builder that had grown 25 times over by keeping what it built was known for
+/// the few buildings it had let go badly. Outside money it has raised is no part of its growth: that is read off its return.
+fn still_held(s: &GameState, r: &Rival, level: f64, managed: f64, out: &mut Vec<Ev>) {
+    use super::reputation::{UNREALISED_MIN_Y, UNREALISED_WEIGHT};
+    let month = s.month.0;
+    let held: Vec<(f64, f64, f64)> = r.bbls.iter().filter_map(|b| {
+        let from = r.heldSince.as_ref()?.get(b)?.0;
+        let l = r.deedCf.as_ref()?.get(b)?;
+        if l.pooled.is_some() || l.stamp.is_some() || !l.from.is_some_and(|f| f.0 <= from) { return None; }
+        let (mut inn, mut back) = (0.0, 0.0);
+        for w in l.cf.chunks(2) { if w[1].0 < 0.0 { inn -= w[1].0; } else { back += w[1].0; } }
+        if !(inn > 0.0) { return None; }
+        let debt = s.cityLoans.as_ref().and_then(|x| x.get(b)).filter(|x| x.obligorId == r.id).map_or(0.0, |x| x.balance.0);
+        let now = max(0.0, r.marks.as_ref()?.get(b)?.v.0 - debt);
+        Some((inn, (back + now) / inn, (month - from) / 12.0))
+    }).collect();
+    let book = held.iter().fold(0.0, |a, x| a + x.0);
+    for (inn, mult, years) in held {
+        if years < UNREALISED_MIN_Y || (0.9..1.0).contains(&mult) { continue; }
+        let size = size_weight(inn, level);
+        let mut ev = own_money_evidence(mult) * size * UNREALISED_WEIGHT * T::OWN_WEIGHT;
+        if ev <= 0.0 { ev *= fault_mult(s, month - years * 12.0, month) * min(1.0, concentration(inn / max(1.0, managed + book), false)); }
+        out.push(Ev { m: month, ev, size: if ev > 0.0 { size * UNREALISED_WEIGHT } else { 0.0 }, investor: false, thin: if ev < 0.0 { size * UNREALISED_WEIGHT } else { 0.0 } });
+    }
+    let start = max(0.0, r.eqHist.as_ref().and_then(|h| h.first()).map_or_else(|| super::rivalbook::raw_eq(r), |h| h.1 .0));
+    let grown = start * r.record.as_ref().map_or(1.0, |x| x.idx.0);
+    let fill = if grown > start { max(0.0, implied_deals(grown, level) - implied_deals(start, level)) } else { 0.0 };
+    let size = size_weight(0.15 * grown, level);
+    let mut i = 0.0;
+    while i < fill { out.push(Ev { m: month, ev: 4.0 * size * T::OWN_WEIGHT, size, investor: false, thin: 0.0 }); i += 1.0; }
+}
+/// The deals a firm of this worth must have done.
+pub(super) fn implied_deals(eq: f64, level: f64) -> f64 { if eq > T::REF_EQUITY * level { min(10.0, (2.0 * log2(eq / (T::REF_EQUITY * level))).floor()) } else { 0.0 } }
 
 /// reputation.ts rivalBand: its band at the last quarterly ranking, or the floor its own record allows.
 pub fn rival_band(s: &GameState, r: &Rival) -> &'static str {
@@ -134,7 +171,7 @@ pub fn rival_band(s: &GameState, r: &Rival) -> &'static str {
 }
 
 /// rivals.ts raisesByDeal: the firm's kind of money raises deal by deal.
-fn raises_by_deal(r: &Rival) -> bool {
+pub(super) fn raises_by_deal(r: &Rival) -> bool {
     let pool = match &r.mind { Some(m) => T::get(T::CAPITAL_POOL, m.capital.as_str()), None => T::get(T::CAPITAL_POOL, &mind::source_of(r)) };
     pool == Some("deal")
 }

@@ -102,7 +102,7 @@ fn without_you(s: &GameState, lp: &LandPx, recs: room::Recs, r: &Rival, rec: &Pa
     lot: Option<&firmplans::Lot>, office_yr: f64) -> f64 {
     let net = |px: f64| max(0.0, px - firmplans::street_sale_cost(px, s)) - super::rivaldebt::exit_penalty(s, r, b);
     if sit == Situation::Distressed { return net(super::bidround::forced_sale_ask(s, lp, recs, rec, b, max(1.0, value), lot)); }
-    let t = seller::seller_terms(s, lp, recs, r, rec, b, max(1.0, value), SaleWhy::Voluntary, Some(grade), lot);
+    let t = seller::seller_terms(s, lp, recs, r, rec, b, max(1.0, value), SaleWhy::PaidOut, Some(grade), lot);
     let kept = t.stay.map_or(0.0, |k| k.worth + k.tax - office_of(office_yr, k.years, k.rate, s.econ.nat.as_ref().map_or(0.02, |n| n.inflExp.0)));
     max(net(value), kept)
 }

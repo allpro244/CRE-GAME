@@ -144,6 +144,7 @@ pub mod maturities;
 pub mod payout;
 pub mod stress;
 pub mod deadfirm;
+pub mod dealcash;
 pub mod assetmgmt;
 pub mod streetread;
 pub mod claimjob;
@@ -1095,7 +1096,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 for (i, &ri) in live.iter().enumerate() {
                     let o = match (i + j) % 3 {
                         0 => PlanOpts::default(),
-                        1 => PlanOpts { owner: true, held_m: Some(12.0 * (i % 5) as f64), end_m: if i % 2 == 1 { Some(month + 30.0 + 12.0 * (i % 4) as f64) } else { None }, exit_px: None, income: false },
+                        1 => PlanOpts { owner: true, held_m: Some(12.0 * (i % 5) as f64), end_m: if i % 2 == 1 { Some(month + 30.0 + 12.0 * (i % 4) as f64) } else { None }, exit_px: None, income: false, reinvests: false },
                         _ => PlanOpts { exit_px: Some(v.stab_pre * 11.0), end_m: Some(month + 36.0), ..Default::default() },
                     };
                     let pv = income_plans(s, &s.rivals[ri], &rec, &v, &o);
@@ -1140,7 +1141,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 for (i, r) in live.iter().enumerate() {
                     let o = match (i + j) % 3 {
                         0 => PlanOpts::default(),
-                        1 => PlanOpts { owner: true, held_m: Some(12.0 * (i % 5) as f64), end_m: if i % 2 == 1 { Some(month + 30.0 + 12.0 * (i % 4) as f64) } else { None }, exit_px: None, income: false },
+                        1 => PlanOpts { owner: true, held_m: Some(12.0 * (i % 5) as f64), end_m: if i % 2 == 1 { Some(month + 30.0 + 12.0 * (i % 4) as f64) } else { None }, exit_px: None, income: false, reinvests: false },
                         _ => PlanOpts { exit_px: Some(v.as_ref().map_or(1e6, |v| v.stab_pre) * 11.0), end_m: Some(month + 36.0), ..Default::default() },
                     };
                     let pv = plan_values(s, r, &rec, v.as_ref(), &o, false, lot.as_ref());
@@ -1466,7 +1467,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                     let Some(rec) = recs(b) else { nums.push(-2.0); continue };
                     j += 1;
                     for px in [0.0, 5e5, 3e6, 4e7] { nums.extend([gains_tax_on(s, &lp, r, b, Some(&rec), px), disposal_net(s, &lp, r, b, Some(&rec), px)]); }
-                    nums.push(redeploy_cost(s, r, 1e7));
+                    nums.push(redeploy_cost(s, r, r.bbls.iter().next().map_or("", |b| b.as_str()), 1e7));
                     let g = mark::asset_grade(s, r, &rec);
                     let v = appraise::conveyed_value(s, &lp, &rec, false, Some(g));
                     let why = [SaleWhy::Voluntary, SaleWhy::Forced, SaleWhy::Duress][j % 3];
@@ -2276,7 +2277,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 n += 1;
                 for (k, r) in s.rivals.iter().enumerate() {
                     if r.failedM.is_some() || k % 3 != 0 { continue; }
-                    let o = firmplans::PlanOpts { owner: false, held_m: None, end_m: None, exit_px: None, income: false };
+                    let o = firmplans::PlanOpts { owner: false, held_m: None, end_m: None, exit_px: None, income: false, reinvests: false };
                     let l = town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); firmplans::firm_limit(s, lp, recs, r, &rec, None, &o, lot.as_ref()) });
                     out.push(match l { Some(l) => (Some(crate::state::JsNum(l.max)), Some(l.plan.plan)), None => (None, None) });
                 }

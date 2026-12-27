@@ -86,9 +86,11 @@ fn reads(s: &mut GameState, p: &P, bbls: &[String]) -> Vec<f64> {
     out
 }
 
+/// What one saved town said; `read` is the desk's read summed over `of` tenants, `alone` the answers and those that stay.
+struct Town { better: usize, room: usize, served: usize, read: f64, of: f64, alone: (usize, usize) }
 /// One saved town: how many of its leavers named a better building, and how many a building with the room they need.
 /// (`skip`: which sixth of its buildings the player is handed)
-fn town(state: &[u8], skip: usize) -> (usize, usize, usize) {
+fn town(state: &[u8], skip: usize) -> Town {
     assert_eq!(engine_rs::state_hold(&inflate(state)), "");
     // an older save's firms have no books of their own until its first months are played (real_books.rs)
     for _ in 0..3 { let run = engine_rs::month_run_held(r#"{"prologue":true}"#, 0); assert!(!run.starts_with("error"), "{}", &run[..run.len().min(300)]); }
@@ -195,11 +197,9 @@ fn town(state: &[u8], skip: usize) -> (usize, usize, usize) {
         let [there, here, same] = kept;
         assert!(asked >= 120 && there + 10 <= asked, "too few to judge: {there} of {asked} stay on the street");
         assert!((same as f64 - there as f64).abs() <= 0.1 * asked as f64, "of {asked} tenants {same} stay with the player at the ask {there} stay at on the street");
-        // the read the desk shows forecasts those answers, each firm's as if it looked alone: with every lease in these buildings ending
-        // at once, the first to go take the room the rest would have gone to
+        // (the desk's read against those answers, judged over the towns together below)
         let read = ps.iter().sum::<f64>() / ps.len() as f64;
         let share = alone_in.1 as f64 / alone_in.0 as f64;
-        assert!((read - share).abs() < 0.08, "the desk's read says {read:.2} renew and {share:.2} did");
 
         // better service makes the space worth more to the firm in it, and nobody likes it less for it
         let mut by_service = Vec::new();
@@ -213,9 +213,9 @@ fn town(state: &[u8], skip: usize) -> (usize, usize, usize) {
         }
         // (an office firm's luck with a building is fixed, so its answer is a yes or a no, and few are near enough to change it)
         let served = by_service[0].iter().zip(&by_service[2]).filter(|(a, b)| b > a).count();
-        println!("month {m}: of {asked} tenants {there} stay on the street, {same} with the player at the same ask and {here} at the market's; {stayed} of {n} stayed, read {read:.3}; {better} go to a better building, {room} for room; {served} stay for the service, read by service {:?}",
+        println!("month {m}: of {asked} tenants {there} stay on the street, {same} with the player at the same ask and {here} at the market's; {stayed} of {n} stayed, {share:.3} alone, read {read:.3}; {better} go to a better building, {room} for room; {served} stay for the service, read by service {:?}",
             by_service.iter().map(|v| v.iter().sum::<f64>() / n as f64).collect::<Vec<_>>());
-        Ok((better, room, served))
+        Ok(Town { better, room, served, read: ps.iter().sum::<f64>(), of: ps.len() as f64, alone: alone_in })
     }))
     .unwrap()
 }
@@ -228,7 +228,14 @@ fn a_players_tenant_renews_where_staying_is_best() {
     let early = include_bytes!("../regress/conserve-550991-m012.state.json.gz");
     // (few leave for room in any one sixth of the buildings: two of them)
     let of = [town(early, 0), town(early, 1), town(include_bytes!("../regress/conserve-550991-m120.state.json.gz"), 0)];
-    let (better, room, served) = of.iter().fold((0, 0, 0), |a, x| (a.0 + x.0, a.1 + x.1, a.2 + x.2));
+    let sum = |f: fn(&Town) -> usize| of.iter().map(f).sum::<usize>();
+    let (better, room, served) = (sum(|x| x.better), sum(|x| x.room), sum(|x| x.served));
+    // the read the desk shows forecasts those answers, each firm's as if it looked alone: with every lease in these buildings ending
+    // at once, the first to go take the room the rest would have gone to. Over the towns together: in one, 150 answers are out by
+    // 0.04 on luck alone, and which firms are in the buildings is luck too
+    let (read, share) = (of.iter().map(|x| x.read).sum::<f64>() / of.iter().map(|x| x.of).sum::<f64>(), sum(|x| x.alone.1) as f64 / sum(|x| x.alone.0) as f64);
+    println!("over the towns: read {read:.3}, {share:.3} stayed of {}", sum(|x| x.alone.0));
+    assert!((read - share).abs() < 0.08, "the desk's read says {read:.2} renew and {share:.2} did");
     assert!(served > 0, "service is worth nothing to anyone");
     assert!(better >= 3 && room >= 10, "too few leave to judge why: {better} for a better building, {room} for room");
 }

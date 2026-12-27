@@ -240,7 +240,7 @@ export function MarketsToday({ openClass, openRates, openCity, openBanks }: {
             <th className="n">Real rent, 1 yr</th>
             <th className="n" colSpan={2}><Gloss term="cap rate">Cap rate</Gloss></th>
             <th className="n">Cap rate, 1 yr</th>
-            <th className="n">Rent over cap rate, vs 5-yr high</th>
+            <th className="n">Rent / cap rate, vs 5-yr high</th>
             <th className="n">Land</th>
             <th className="n">Construction cost</th>
             <th className="n"><Gloss term="development spread">Development spread</Gloss></th>

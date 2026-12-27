@@ -275,7 +275,7 @@ func run() -> void:
 	var fill: Color = scene.env.ambient_light_color
 	expect(direct.b < reference.b and fill.b > fill.r, "warm direct and cool shade")
 	var luminance: float = direct.srgb_to_linear().get_luminance() * scene.sun.light_energy
-	expect(is_equal_approx(luminance, 1.6 * reference.srgb_to_linear().get_luminance()), "preserve direct luminance")
+	expect(is_equal_approx(luminance, scene.atmo.SUN_CLEAR * reference.srgb_to_linear().get_luminance()), "preserve direct luminance")
 	# Avoid flat black and white intervals at either end of the grade.
 	for gold in [0.0, 0.5, 1.0]:
 		for cloud in [0.0, 1.0]:

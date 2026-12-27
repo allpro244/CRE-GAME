@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "58ad04e9b81aa631",
+  "fnv": "5e5ca706e6fb9bc4",
   "month": 1,
   "cash": 2505701,
-  "why": "#2094: a firm learns from the leases it signs, each by the rent it was for, and its buildings' first years no longer cut what it reads every building of the class at"
+  "why": "#2098: land sales are read across the town, old buildings on rich sites by what such buildings fetch, and lenders count land at what somebody would pay"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "f7c07d62795bcbfd",
+  "fnv": "529042cc5999c002",
   "month": 13,
-  "cash": 1856760.0229242186,
-  "why": "#2094: a firm learns from the leases it signs, each by the rent it was for, and its buildings' first years no longer cut what it reads every building of the class at"
+  "cash": 1856760.731694856,
+  "why": "#2098: land sales are read across the town, old buildings on rich sites by what such buildings fetch, and lenders count land at what somebody would pay"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "8c83203a1e00c625",
+  "fnv": "bd6bcfb2a3ce6236",
   "month": 61,
   "cash": 1978057.791790948,
-  "why": "#2094: a firm learns from the leases it signs, each by the rent it was for, and its buildings' first years no longer cut what it reads every building of the class at"
+  "why": "#2098: land sales are read across the town, old buildings on rich sites by what such buildings fetch, and lenders count land at what somebody would pay"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "0aa05b9c27b9f4f0",
+  "fnv": "b89874a0922a3ac3",
   "month": 121,
   "cash": 988516.0922673465,
-  "why": "#2094: a firm learns from the leases it signs, each by the rent it was for, and its buildings' first years no longer cut what it reads every building of the class at"
+  "why": "#2098: land sales are read across the town, old buildings on rich sites by what such buildings fetch, and lenders count land at what somebody would pay"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "b82dec17bec91cc0",
+  "fnv": "0888a8fa657d32b7",
   "month": 240,
   "cash": 137928.31485997874,
-  "why": "#2094: a firm learns from the leases it signs, each by the rent it was for, and its buildings' first years no longer cut what it reads every building of the class at"
+  "why": "#2098: land sales are read across the town, old buildings on rich sites by what such buildings fetch, and lenders count land at what somebody would pay"
  }
 }

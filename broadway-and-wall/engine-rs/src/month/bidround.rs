@@ -489,6 +489,19 @@ pub fn lot_opinion(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRe
     pays.sort_by(|a, b| b.total_cmp(a));
     max(lp.builder(rec), pays.get(1).copied().unwrap_or(0.0))
 }
+/// WHAT A LENDER COUNTS A LOT AT: the appraisal, and no more than somebody would pay. A bank has to look past an appraisal it
+/// cannot support (Interagency Appraisal and Evaluation Guidelines, 75 Fed. Reg. 77450, 2010, part XV: a review tests whether
+/// the methods and the conclusion are reasonable, and an appraisal that fails is not used), and the value it lends on is what
+/// a buyer would most probably give (market value, 12 CFR 34.42). So it asks what a broker asks (lot_opinion): the second
+/// best of what the town's firms would pay and can, or the lot's own worth to a builder or to whoever parks cars on it and
+/// waits, whichever is more. A building's loan is sized on its income as well, and is read at its appraisal.
+pub fn lent_on(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, appraisal: f64) -> f64 {
+    if !(rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0)) || !(appraisal > 0.0) { return appraisal; }
+    let own = rec.lotArea.0 * lp.income(rec).unwrap_or(0.0);
+    if own >= appraisal { return appraisal; }
+    let lot = lp.market().and_then(|mk| firmplans::lot_of(s, rec, mk));
+    min(appraisal, max(own, lot_opinion(s, lp, recs, rec, appraisal, lot.as_ref())))
+}
 /// What a broker tells the owner of a building it need not sell: the most any firm in town would pay for it and can fund
 /// today. A broker is paid only when a building sells, so it calls its buyers before it takes one on, and an owner who
 /// hears that nobody would pay its lowest price keeps the building. Lots and forced sales are priced on the same calls

@@ -66,6 +66,8 @@ fn resumed(mut m: GameState) -> Result<Result<GameState, String>, String> {
     if let Some(i) = island.filter(|i| !KNOWN_ISLANDS.contains(i)) {
         return Ok(Err(format!("this game is on {i}, which this version does not have. It was saved by a newer version: update the game to open it")));
     }
+    // a save from before the record of why net worth moved starts one with its next month
+    crate::month::nwwhy::ask(&mut m);
     Ok(Ok(m))
 }
 

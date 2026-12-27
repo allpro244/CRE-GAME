@@ -392,6 +392,7 @@ pub(super) fn fmt_m(n: f64) -> String {
 
 /// types.ts logBooks for a line that names no deed: the year's and the month's books.
 pub fn log_books_bought(s: &mut GameState, amt: f64) {
+    super::nwwhy::flow(s, "", "bought", amt);
     let yr = (s.month.0 / 12.0).floor();
     if s.books.last().is_none_or(|e| e.yr.0 != yr) {
         let z = JsNum(0.0);

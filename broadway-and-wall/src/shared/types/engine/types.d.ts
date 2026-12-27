@@ -6107,6 +6107,10 @@ export interface GameState {
     } | null;
     /** Each December close: net worth and your place on the street. See standing.ts. */
     yearMarks?: import("./standing").YearMark[];
+    /** Why net worth moved (engine-rs/src/month/nwwhy.rs): read through nwMove. */
+    nwMark?: { m?: number };
+    nwMonths?: unknown[];
+    nwYears?: unknown[];
     insolventMs: number;
     /** Months with cash below zero this run — never reset by a seizure. */
     underwaterMs?: number;

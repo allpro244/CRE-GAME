@@ -61,3 +61,4 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - The studio's design feels overwhelming / shape, look, facade, steps, landmark in one place (the Design panel under the drawing): `ui-revamp/DESIGN_PANEL_PLAN.md`.
 - Developer-only play (MDGA — Make Development Great Again): `broadway-and-wall/MDGA_PLAN.md`;
   instruments in `broadway-and-wall/tools/mdga/`.
+- Why net worth moved, by cause and by building, for any month, year or the career (the record, its causes, how it adds up): the head of `broadway-and-wall/engine-rs/src/month/nwwhy.rs`; `test/why-worth.mjs` holds it; the screens are in `src/ui/why/`.

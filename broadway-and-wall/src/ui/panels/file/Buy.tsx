@@ -77,7 +77,7 @@ import { openViewOn } from "@/ui/deskView";
 import { beside } from "@/ui/listOrder";
 import { lotPlan, StageTable } from "./Stages";
 import { useSettled } from "@/ui/useSettled";
-import { FundChoice, OfferPayer, closeWords, fundRefusal } from "@/ui/panels/FundSplit";
+import { FundChoice, OfferPayer, closeWords, fundRefusal, fundLoanRoom } from "@/ui/panels/FundSplit";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
 import { LocSplitHint, useLabel } from "@/ui/panels/shared";
@@ -1047,7 +1047,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
       return (
         <>
           {a.say && <div>“{a.say}”</div>}
-          <div className="pf-buy-small">Declined {monthLabel(a.q)}.{open ? "" : ` Ask again from ${monthLabel(phase.reopenM)}.`}</div>
+          <div className="pf-buy-small">Declined {monthLabel(a.q)}.{open || (a.callM ?? 0) > phase.reopenM ? "" : ` Ask again from ${monthLabel(phase.reopenM)}.`}</div>
           {open && <div className="pf-lever-acts">
             <OwnerAction pending="Contacting owner" className="btn btn-buy" run={() => st().approach(bbl)}>Approach owner</OwnerAction>
           </div>}
@@ -1082,7 +1082,7 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
   const parcels = useStore((s) => s.parcels)!;
   const isLand = (resolveRec(parcels, game, bbl) ?? parcels[bbl])?.class === "land";
   const [product, setProduct] = useState<string | null>(null);
-  const [lev, setLev] = useState(1);
+  const [levSet, setLev] = useState<number | null>(null);
   const [showAll, setShowAll] = useState(false);
   const offerPrice = Math.round(price);
   const { quoteOf, select } = purchaseOffers((id, leverage) => buyQuote(game, parcels, bbl, offerPrice, id, leverage));
@@ -1103,6 +1103,9 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
     if (product === "cash" || quoteOf(product).principal > 0) return product;
     return choices.find((p) => quoteOf(p.id).principal > 0)?.id ?? "cash";
   })();
+  // (it opened on the whole loan, over the limit of the fund that was buying, with Close switched off)
+  const full = quoteOf(picked).principal, room = fundLoanRoom(game, parcels, bbl, offerPrice);
+  const lev = levSet ?? (full > room ? Math.floor((room / full) * 50) / 50 : 1);
   const { max, selected, prodDef, annualDs, annualDsAm, ioToBalloon, pending, closeProduct, closeLev } = select(picked, lev);
   const { principal, equity } = selected;
   const split = fundSplitOf(game, parcels, bbl, offerPrice);

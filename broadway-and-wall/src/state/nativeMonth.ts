@@ -277,25 +277,39 @@ const FEWEST = 3;
 const QUIET_MS = 2000;
 /**
  * What the screens will ask of `then` that ask `asked` of `on`: the same, but where a building for sale is asked about at
- * its price, at its price then; and what is asked of every listing is asked of those that came.
+ * its price, at its price then; where at its condition, at its condition then; and what the listings on the screen are
+ * asked is asked of every listing then. `said`: what the engine answered on `then` already. A building's condition is an
+ * answer itself (`gradeOf`), so the reads that name one follow it, a message later.
  */
-export function asksOn(asked: ReadonlySet<string>, on: GameState, then: GameState): string[] {
+export function asksOn(asked: ReadonlySet<string>, on: GameState, then: GameState, said?: ReadonlyMap<string, string>): string[] {
   const now = new Map(on.listings.map((l) => [l.bbl, l.ask])), next = new Map(then.listings.map((l) => [l.bbl, l.ask]));
-  const out = new Set<string>(), each = new Map<string, number>();
+  const grade = (bbl: string): string | undefined => said?.get(`gradeOf\u0001["${bbl}"]`)?.split("\u0001")[1];
+  const out = new Set<string>(), each = new Map<string, { name: string; how: "" | "ask" | "grade"; n: number }>();
   for (const k of asked) {
     const cut = k.indexOf("\u0001"), name = k.slice(0, cut), args = k.slice(cut + 1), bbl = /^\["([^"]+)"/.exec(args)?.[1], ask = bbl && now.get(bbl);
     if (ask === undefined || ask === "") { out.add(k); continue; }
-    const plain = args === `["${bbl}"]`, priced = args === `["${bbl}",${ask}]`;
-    if (plain || priced) each.set(`${name}\u0001${priced ? "ask" : ""}`, (each.get(`${name}\u0001${priced ? "ask" : ""}`) ?? 0) + 1);
+    const plain = args === `["${bbl}"]`, priced = args === `["${bbl}",${ask}]`, graded = !plain && !priced && /^\["[^"]+","[a-z]+"\]$/.test(args);
+    if (plain || priced || graded) {
+      const how = priced ? "ask" : graded ? "grade" : "", e = each.get(name + how);
+      if (e) e.n++; else each.set(name + how, { name, how, n: 1 });
+    }
     if (!next.has(bbl!)) { if (!priced) out.add(k); continue; }
     out.add(priced ? `${name}\u0001["${bbl}",${next.get(bbl!)}]` : k);
+    const g = graded ? grade(bbl!) : undefined;
+    if (g) out.add(`${name}\u0001["${bbl}",${g}]`);
   }
-  // (more than half of the list: the whole of it is on the screen)
-  for (const [k, n] of each) if (n * 2 > now.size) for (const [bbl, ask] of next) if (!now.has(bbl)) out.add(k.endsWith("ask") ? `${k.slice(0, -3)}["${bbl}",${ask}]` : `${k}["${bbl}"]`);
+  // (asked of so many: a list of them is on the screen, and any of them may move up into its drawn rows)
+  for (const { name, how, n } of each.values()) if (n >= Math.min(A_LIST, now.size / 2)) for (const [bbl, ask] of next) {
+    const last = how === "ask" ? ask : how === "grade" ? grade(bbl) : "";
+    if (last !== undefined) out.add(`${name}\u0001["${bbl}"${how ? `,${last}` : ""}]`);
+  }
   return [...out];
 }
-/** [K] The reads one message asks at most, and how few are not worth one. */
-const ASKS_MOST = 6000, ASKS_FEW = 20;
+/** [K] Listings asked the same thing that make a list of them, not a building looked at and its neighbours. */
+const A_LIST = 12;
+/** [K] The reads one message asks at most. (One read the page is left to answer can cost it a tenth of a second: the first
+ *  that looks at the street's rolls takes them all in.) */
+const ASKS_MOST = 6000;
 /** A month played ahead: the key its state waits under in the engine, once it is `lent`; whether it cut lots; its text once it has come (null: asked for). */
 type Step = { key: string; lent: Promise<unknown>; cut: boolean; text?: string | null; said: Said; tried: Set<string> };
 /** What the engine answered on a month it has just played, by the page's own key for the read (iface/runtime.ts readMemo). */
@@ -439,8 +453,8 @@ export class MonthsAhead {
     // (once its listings are known: half of what a list of them asks names a price, and prices move)
     const then = readyState(step.text);
     if (!then) return;
-    const want = asksOn(asksNow(on), on, then).filter((k) => !step.said.has(k) && !step.tried.has(k)).slice(0, ASKS_MOST);
-    if (want.length < ASKS_FEW) return;
+    const want = asksOn(asksNow(on), on, then, step.said).filter((k) => !step.said.has(k) && !step.tried.has(k)).slice(0, ASKS_MOST);
+    if (!want.length) return;
     for (const k of want) step.tried.add(k);
     this.foreseen = (async () => {
       if (step.cut) await this.ended;

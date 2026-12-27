@@ -200,6 +200,17 @@ fn counter_portfolio(s: &mut GameState, price: f64, who: &str) -> Outcome {
     said("Bidder withdrew.")
 }
 
+/// A buyer that cannot close when you say yes takes its bid with it, as one for a single building does (accept_bid, sell.rs): left
+/// standing, the same bid could be accepted, and refused, for as long as it ran. A call nobody else is bidding on ends with it.
+fn bid_gone(s: &mut GameState, bid: &PortfolioSaleBidsItem, why: String) -> Outcome {
+    let Some(ps) = s.portfolioSale.as_mut() else { return Outcome::err(why) };
+    ps.bids.retain(|b| b.name != bid.name);
+    if ps.bids.is_empty() && ps.unsolicited == Some(true) { s.portfolioSale = None; }
+    let why = format!("{why} Its bid is withdrawn.");
+    news(s, NewsItemKind::Warn, why.clone());
+    Outcome { keep: true, ..Outcome::err(why) }
+}
+
 /// portfolio.ts acceptPortfolioBid(s, parcels, who): the bid named closes (the best, where none is). Every deed settles on its own leg of
 /// the one price (portfolioSettlement): its payoffs, its fees, its deposits, its exit and its comp; the pool repaid
 /// where it falls through its floor; the sponsor's gain into a 1031 (the fund's taxed at the close); and the deeds
@@ -213,14 +224,14 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
         None => s.rivals.iter().position(|r| r.failedM.is_none() && r.name == bid.name),
     };
     let Some(wi) = firm0.filter(|&i| s.rivals[i].failedM.is_none()) else {
-        return Outcome::err(format!("{} is out of business and cannot close.", bid.name));
+        return bid_gone(s, &bid, format!("{} is out of business and cannot close.", bid.name));
     };
     let live0 = live_deeds(s, &ps.bbls);
     if !crate::month::room::package_room(s, &s.rivals[wi], live0.len() as f64) {
-        return Outcome::err(format!("{} has taken on other deals since it bid and has no capacity for this package.", bid.name));
+        return bid_gone(s, &bid, format!("{} has taken on other deals since it bid and has no capacity for this package.", bid.name));
     }
     if !crate::month::portfolio::package_can_close(s, p, wi, &live0, bid.price.0, false) {
-        return Outcome::err(format!("{} can no longer pay {} for the package.", bid.name, money(bid.price.0)));
+        return bid_gone(s, &bid, format!("{} can no longer close at {}.", bid.name, money(bid.price.0)));
     }
     let keep = s.clone();
     let price = bid.price.0;
@@ -400,7 +411,7 @@ fn withdraw_portfolio(s: &mut GameState, id: &str) {
 }
 
 /// acquire.ts NEVER_INSULTING_SHARE: a counter is never insulting within this share of the asking price.
-const NEVER_INSULTING_SHARE: f64 = 0.90;
+pub(super) const NEVER_INSULTING_SHARE: f64 = 0.90;
 
 /// portfoliosale.ts buyPortfolio(s, parcels, id, price?): somebody else's book bought whole, all cash (the line
 /// counts), each deed conveyed by executePurchase at its share of the price by value, a desk's REO deeds settled

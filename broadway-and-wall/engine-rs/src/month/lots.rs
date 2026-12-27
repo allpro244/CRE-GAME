@@ -479,6 +479,21 @@ fn cornice_datum_now(s: &GameState, merged: Option<&JsMap<String>>, parcels: &Js
     datum.floor()
 }
 
+/// The datum of every block the player doesn't hold whole, for a step that reads every lot not the player's: a block's tallest
+/// building is found once, not once for each block near it. (A datum is what the month's first read found, so a block that step
+/// does not read is left to the one that does.)
+pub(super) fn cornices_ahead(s: &GameState, parcels: &JsMap<ParcelRecord>) {
+    super::heldviews::cornices_ahead(s, |known| {
+        let g = geo(parcels);
+        let tops: Vec<f64> = g.by_block.iter().map(|(_, lots)| block_top_floors(s, s.merged.as_ref(), parcels, lots)).collect();
+        let read = |lots: &[u32]| lots.iter().any(|&at| s.holdings.get(&parcels.0[at as usize].0).is_none());
+        g.by_block.iter().zip(&g.neigh).filter(|((block, lots), _)| read(lots) && !known(block)).map(|((block, _), near)| {
+            let datum = near.iter().fold(0.0, |datum, &(b, w)| { let adjusted = tops[b] * w; if adjusted > datum { adjusted } else { datum } }).floor();
+            debug_assert_eq!(datum, cornice_datum_now(s, s.merged.as_ref(), parcels, block));
+            (block.clone(), datum)
+        }).collect()
+    });
+}
 /// value.ts nearbyLots: the lots within a few streets of a block, each with its distance weight (the block's own at 1).
 pub fn nearby_lots(parcels: &JsMap<ParcelRecord>, block: &str) -> Vec<(String, f64)> {
     let g = geo(parcels);

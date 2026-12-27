@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "4592c83112d8084f",
+  "fnv": "c4fb336300d40e5a",
   "month": 1,
   "cash": 2505701,
-  "why": "#2091: a firm's sale is taxed on what that building cost, its letting budget waits for the opening, and it pays its construction lender's fee"
+  "why": "#2117: a new building no longer lets against spare room nobody can rent, and an office lets the common floor its tenants pay for"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "65d246c8b5ad1872",
+  "fnv": "ffc64956e0d5a82a",
   "month": 13,
   "cash": 1856760.731694856,
-  "why": "#2091: a firm's sale is taxed on what that building cost, its letting budget waits for the opening, and it pays its construction lender's fee"
+  "why": "#2117: a new building no longer lets against spare room nobody can rent, and an office lets the common floor its tenants pay for"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "02ed8a3d806332dd",
+  "fnv": "db97f9fadb33cf7c",
   "month": 61,
   "cash": 1978057.791790948,
-  "why": "#2091: a firm's sale is taxed on what that building cost, its letting budget waits for the opening, and it pays its construction lender's fee"
+  "why": "#2117: a new building no longer lets against spare room nobody can rent, and an office lets the common floor its tenants pay for"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "0bedc5f53a2e99a9",
+  "fnv": "a84ca1a56fc7af44",
   "month": 121,
-  "cash": 988516.0922673465,
-  "why": "#2091: a firm's sale is taxed on what that building cost, its letting budget waits for the opening, and it pays its construction lender's fee"
+  "cash": 988515.9897062395,
+  "why": "#2117: a new building no longer lets against spare room nobody can rent, and an office lets the common floor its tenants pay for"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "9898396648d40737",
+  "fnv": "2adadd8887c197a7",
   "month": 240,
-  "cash": 137928.31485997874,
-  "why": "#2091: a firm's sale is taxed on what that building cost, its letting budget waits for the opening, and it pays its construction lender's fee"
+  "cash": 137922.84996077002,
+  "why": "#2117: a new building no longer lets against spare room nobody can rent, and an office lets the common floor its tenants pay for"
  }
 }

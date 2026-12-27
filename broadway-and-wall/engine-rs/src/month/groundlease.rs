@@ -173,7 +173,7 @@ fn start_lessee_job(s: &mut GameState, bbl: &str, u: &str, sf: f64, floors: f64,
     let mut mix = JsMap::new();
     mix.set(u, JsNum(1.0));
     // (let at the share a new building of its height lets)
-    let net = crate::land::value::new_net_share(sf / max(1.0, floors), floors, if u == "multifamily" { 1.0 } else { 0.0 });
+    let net = crate::land::value::new_rentable_share(sf / max(1.0, floors), floors, &crate::land::value::Mix::one(super::devplan::class_ix(u)), super::value::played(&s.econ));
     let job: GameStateCityJobsItem = serde_json::from_value(serde_json::json!({
         "bbl": bbl, "use": u, "sf": sf, "floors": floors, "startM": s.month.0, "deliverM": deliver_m, "groundLease": true, "mix": mix, "net": net,
     })).unwrap();

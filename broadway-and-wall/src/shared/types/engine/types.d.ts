@@ -2975,7 +2975,7 @@ export interface Econ {
     };
     /** The land survey's last twelve months: [month, lots tried, lots that drew a bid] (propmarket.ts tickLandSurvey). */
     landSurveyTally?: [number, number, number][];
-    /** What share less than a let one a building under 75% let brings, by class, beyond the cost of filling it: the brokers' survey (surveys.rs). */
+    /** What share less than a let one a wholly empty building brings, by class, beyond the cost of filling it: the brokers' survey (surveys.rs). A part empty one brings that much less by its share of the work (value.rs unlet_cut). */
     unletCut?: Record<string, number>;
     /**
      * THE APPRAISER'S ADJUSTMENT GRID, learned from the prints (propmarket.ts):
@@ -6104,6 +6104,8 @@ export interface GameState {
     /** Each December close: net worth and your place on the street. See standing.ts. */
     yearMarks?: import("./standing").YearMark[];
     /** Why net worth moved (engine-rs/src/month/nwwhy.rs): read through nwMove. */
+    standing?: import("./dev").StandingOrders;
+    standingLog?: import("./dev").StandingDid[];
     nwMark?: { m?: number };
     nwMonths?: unknown[];
     nwYears?: unknown[];

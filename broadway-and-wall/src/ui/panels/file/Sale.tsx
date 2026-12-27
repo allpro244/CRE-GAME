@@ -504,7 +504,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
         ["Asking price", <><b>{usd(sale.ask)}</b>, {vsAp(sale.ask, mid, word)}</>],
         ...lenderRow(game, parcels, f, word),
         ["Listed", `${sale.unsolicited ? "Unsolicited offer" : sale.mode === "marketed" ? "Marketed" : "Off market"}, ${monthLabel(sale.listedM)}`],
-        ...(sale.callM !== undefined && !live.length ? [["Bids due", monthLabel(sale.callM)] as KvRow] : []),
+        ...(sale.callM !== undefined && !live.length && !sale.offer?.contract ? [["Bids due", monthLabel(sale.callM)] as KvRow] : []),
       ]} />
 
       {/* THE BIDS: everybody who turned up, at once. Pick one to study it on the line and in the bar. */}
@@ -517,7 +517,7 @@ function ListedStep({ f, game, parcels, value }: P & { value: number }) {
                 <b>{b.name}</b>
                 <span className="pf-mono">{usdExact(b.price)}</span>
                 <em>{mid > 0 ? `${b.price >= mid ? "+" : "−"}${Math.abs(Math.round((b.price / mid - 1) * 100))}%` : ""}</em>
-                <span className="pf-bid-note">{b.dropped ? lostBidWords(b.note) : [buyerPlanWords(b.plan || planOf(b.firmId)), b.note, buyerRecord(game, b.firmId), b.expiresM !== undefined ? `Good to ${monthLabel(b.expiresM)}.` : ""].filter(Boolean).join(" ")}</span>
+                <span className="pf-bid-note">{b.dropped ? lostBidWords(b.note) : [buyerPlanWords(b.plan || planOf(b.firmId), f.rec.class === "land"), b.note, buyerRecord(game, b.firmId), b.expiresM !== undefined ? `Good to ${monthLabel(b.expiresM)}.` : ""].filter(Boolean).join(" ")}</span>
               </button>
               {sel === i && !b.dropped && (
                 <div className="pf-bid-acts">
@@ -780,7 +780,7 @@ function ExchangeLadder({ game, parcels, h, price }: { game: GameState; parcels:
   if (!L) return null;
   return (
     <table className="tb">
-      <thead><tr><th>Buy by {monthLabel(L.byM)}</th><th className="n">Tax due</th><th className="n">Deferred</th></tr></thead>
+      <thead><tr><th>Buy within {L.byM - game.month} mo of closing</th><th className="n">Tax due</th><th className="n">Deferred</th></tr></thead>
       <tbody>
         {L.rows.map((r) => (
           <tr key={r.buy}>

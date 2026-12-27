@@ -129,23 +129,69 @@ pub fn exp(mut x: f64) -> f64 {
 pub fn exp_col(v: &mut [f64]) {
     #[cfg(debug_assertions)]
     let want: Vec<u64> = v.iter().map(|x| exp(*x).to_bits()).collect();
-    if v.iter().fold(true, |ok, x| ok & (*x <= 0.0) & (*x >= -700.0)) {
-        // four at a time on a processor that can: the same additions and multiplications in the same order, none joined, so
-        // the same bits on every PC
-        #[cfg(target_arch = "x86_64")]
-        if std::arch::is_x86_feature_detected!("avx2") { unsafe { exps_wide(v) } } else { exps(v) }
-        #[cfg(not(target_arch = "x86_64"))]
-        exps(v)
-    } else { for x in v.iter_mut() { *x = exp(*x); } }
+    // four at a time on a processor that can: the same additions and multiplications in the same order, none joined, so
+    // the same bits on every PC
+    #[cfg(target_arch = "x86_64")]
+    let done = if std::arch::is_x86_feature_detected!("avx2") { unsafe { exps_wide(v) } } else { exps(v) };
+    #[cfg(not(target_arch = "x86_64"))]
+    let done = exps(v);
+    if !done { for x in v.iter_mut() { *x = exp(*x); } }
     #[cfg(debug_assertions)]
     for (x, w) in v.iter().zip(want) { assert_eq!(x.to_bits(), w, "exp_col"); }
 }
 #[inline(always)]
-fn exps(v: &mut [f64]) { for x in v.iter_mut() { *x = exp_down(*x); } }
+fn exps(v: &mut [f64]) -> bool {
+    let ok = v.iter().fold(true, |ok, x| ok & (*x <= 0.0) & (*x >= -700.0));
+    if ok { for x in v.iter_mut() { *x = exp_down(*x); } }
+    ok
+}
+/// `exps` written out for four at a time: left to the compiler, a column of ten or the end of a longer one went one by one.
 /// SAFETY: only on a processor with AVX2. (It has no fused multiply-add: that would round once where the others round twice.)
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx2")]
-unsafe fn exps_wide(v: &mut [f64]) { exps(v) }
+unsafe fn exps_wide(v: &mut [f64]) -> bool {
+    use std::arch::x86_64::*;
+    let all = _mm256_set1_pd;
+    let past = |x: __m256d| _mm256_or_pd(_mm256_cmp_pd::<_CMP_NLE_UQ>(x, _mm256_setzero_pd()), _mm256_cmp_pd::<_CMP_NGE_UQ>(x, all(-700.0)));
+    // `exp_down`, line for line (a choice between two values is a blend on the same comparison)
+    let four = |x: __m256d| {
+        let (one, two, shift) = (all(1.0), all(2.0), all(6755399441055744.0));
+        let ax = _mm256_xor_pd(x, all(-0.0));
+        let q = _mm256_sub_pd(_mm256_mul_pd(all(INVLN2), x), all(0.5));
+        let near = _mm256_sub_pd(_mm256_add_pd(q, shift), shift);
+        let up = _mm256_add_pd(near, one);
+        let far = _mm256_blendv_pd(near, up, _mm256_cmp_pd::<_CMP_LT_OQ>(near, q));
+        let k = _mm256_blendv_pd(far, all(-1.0), _mm256_cmp_pd::<_CMP_LT_OQ>(ax, all(words(0x3FF0A2B2, 0))));
+        let k = _mm256_blendv_pd(k, _mm256_setzero_pd(), _mm256_cmp_pd::<_CMP_LT_OQ>(ax, all(words(0x3fd62e43, 0))));
+        let (hi_, lo_) = (_mm256_sub_pd(x, _mm256_mul_pd(k, all(LN2_HI))), _mm256_mul_pd(k, all(LN2_LO)));
+        let r = _mm256_sub_pd(hi_, lo_);
+        let t = _mm256_mul_pd(r, r);
+        let mut c = _mm256_add_pd(all(P4), _mm256_mul_pd(t, all(P5)));
+        for p in [P3, P2, P1] { c = _mm256_add_pd(all(p), _mm256_mul_pd(t, c)); }
+        let c = _mm256_sub_pd(r, _mm256_mul_pd(t, c));
+        let y = _mm256_sub_pd(_mm256_sub_pd(lo_, _mm256_div_pd(_mm256_mul_pd(r, c), _mm256_sub_pd(two, c))), hi_);
+        let power = _mm256_slli_epi64::<52>(_mm256_castpd_si256(_mm256_add_pd(k, all(4503599627370496.0 + 1023.0))));
+        let y = _mm256_mul_pd(_mm256_sub_pd(one, y), _mm256_castsi256_pd(power));
+        _mm256_blendv_pd(y, _mm256_add_pd(one, x), _mm256_cmp_pd::<_CMP_LT_OQ>(ax, all(words(0x3e300000, 0))))
+    };
+    let (n, at) = (v.len() / 4 * 4, v.as_mut_ptr());
+    let mut last = [0.0; 4];
+    last[..v.len() - n].copy_from_slice(&v[n..]);
+    let mut end = _mm256_loadu_pd(last.as_ptr());
+    let mut bad = past(end);
+    let mut i = 0;
+    while i < n { bad = _mm256_or_pd(bad, past(_mm256_loadu_pd(at.add(i)))); i += 4; }
+    if _mm256_movemask_pd(bad) != 0 { return false; }
+    i = 0;
+    while i < n { _mm256_storeu_pd(at.add(i), four(_mm256_loadu_pd(at.add(i)))); i += 4; }
+    if n < v.len() {
+        end = four(end);
+        _mm256_storeu_pd(last.as_mut_ptr(), end);
+        let rest = v.len() - n;
+        v[n..].copy_from_slice(&last[..rest]);
+    }
+    true
+}
 /// `exp` for -700 <= x <= 0: its own steps in its own order, each of its branches a choice between two values. Its
 /// tests of the high word are tests of |x| against the word's first double; its branch without a k is the other one at
 /// k = 0 (hi = x, lo = 0, times 1); its cast to a whole k rounds toward zero, which here is the nearest whole number,
@@ -1201,6 +1247,27 @@ pub fn sin(x: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A column's `exp` is each number's, whatever its length, on numbers of every size the column takes and beside its steps.
+    #[test]
+    fn exp_col_is_exp() {
+        let mut seed = 9u64;
+        let mut u = || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; seed };
+        let steps = [0.0f64, 700.0, words(0x3FF0A2B2, 0), words(0x3fd62e43, 0), words(0x3e300000, 0), 5e-324, 0.6931471805599453];
+        for i in 0..60_000usize {
+            let col: Vec<f64> = (0..i % 23).map(|_| {
+                let r = u();
+                -match r % 4 {
+                    0 => (u() as f64 / u64::MAX as f64) * 700.0,
+                    1 => (u() as f64 / u64::MAX as f64) * 2.0,
+                    2 => f64::from_bits(((u() >> 2) % 0x4085_e000_0000_0000).max(1)),
+                    _ => f64::from_bits((steps[(r >> 8) as usize % steps.len()].to_bits() + (r >> 16) % 3).saturating_sub(1)).min(if r & 0x80 == 0 { 700.0 } else { 701.0 }),
+                }
+            }).collect();
+            let mut out = col.clone();
+            exp_col(&mut out);
+            for (x, y) in col.iter().zip(&out) { assert_eq!(y.to_bits(), exp(*x).to_bits(), "{x:e}"); }
+        }
+    }
     #[test]
     fn special_values() {
         assert_eq!(exp(1.0), std::f64::consts::E);

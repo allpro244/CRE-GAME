@@ -357,7 +357,7 @@ func frame(view: Dictionary, sun: DirectionalLight3D) -> bool:
 	camera.environment.ambient_light_color = fill[0]
 	camera.environment.ambient_light_energy = fill[1]
 	camera.environment.ambient_light_sky_contribution = city_light.ambient_light_sky_contribution
-	camera.environment.tonemap_exposure = city_light.tonemap_exposure
+	camera.environment.tonemap_exposure = city_light.get_meta("studio_exposure",city_light.tonemap_exposure)
 	camera.environment.adjustment_saturation = city_light.adjustment_saturation
 	var read := leases.visible and leases.all       # (the leases' colours are read against a legend, at any hour)
 	camera.environment.glow_enabled = city_light.glow_enabled and not read

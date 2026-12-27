@@ -246,6 +246,7 @@ fn main() {
                     if l.kind == FirmMove::Buy { let site = l.text.contains("to build on"); if site { add("sitesBought", 1.0); } route.insert(b.clone(), if site { "site" } else { "market" }); }
                 }
                 for j in s.cityJobs.iter().flatten().filter(|j| j.startM.0 == m) { add("starts", 1.0); add("startSf", j.sf.0); if j.r#use == "multifamily" { add("flatsStarts", 1.0); } }
+                for j in s.cityJobs.iter().flatten().filter(|j| j.startM.0 == m) { *more.entry(format!("startSf.{}", j.r#use)).or_default() += j.sf.0; }
                 add("signed", s.cityPlans.iter().flatten().filter(|p| p.decidedM.0 == m).count() as f64);
                 for r in &s.rivals { if r.failedM.is_some() && dead.insert(r.id.clone()) { add("failed", 1.0); } if r.bornM.0 == m { add("founded", 1.0); } }
                 let (mut all, mut late, mut bad) = (0.0, 0.0, 0.0);

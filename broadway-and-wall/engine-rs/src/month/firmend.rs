@@ -7,7 +7,7 @@
 //! types.ts deedIrr, fundSize.ts recordReturn / streetReturn, firmRecord.ts
 //! closeRecord, firmLog.ts logFirm / milestone, rivals.ts spinOnEnd / pushLeaver.
 use std::collections::HashMap;
-use crate::fmath::{exp, log1p, pow};
+use crate::fmath::{exp_col, log1p, pow};
 use crate::jsnum::{fixed, max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
@@ -25,12 +25,12 @@ pub fn deed_irr(cf: &[f64]) -> Option<f64> {
     // The money's worth on its first day, or at a loss on its last: the sign is the same, which is all that is read of it, and
     // no month's factor passes 1. All on the first day, a loss of 99% a month over 153 months was past what a number can hold,
     // so a building held 13 years or more had no return on its record.
-    let npv = |r: f64| {
+    let mut worth = vec![0.0; cf.len().div_ceil(2)];
+    let mut npv = |r: f64| {
         let (lg, on) = (log1p(r), if r < 0.0 { m1 } else { m0 });
-        let mut v = 0.0;
-        let mut i = 0;
-        while i < cf.len() { v += cf[i + 1] * exp(-(cf[i] - on) * lg); i += 2; }
-        v
+        for (w, x) in worth.iter_mut().zip(cf.chunks(2)) { *w = -(x[0] - on) * lg; }
+        exp_col(&mut worth);
+        cf.chunks(2).zip(&worth).fold(0.0, |v, (x, w)| v + x[1] * w)
     };
     let mut grid: Vec<f64> = (-60..=60).map(|k| { let x = k as f64 / 60.0; if x < 0.0 { -0.99 * x * x } else { 1.0 * x * x } }).collect();
     grid.sort_by(|a, b| a.partial_cmp(b).unwrap());

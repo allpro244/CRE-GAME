@@ -18,8 +18,10 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - The economy against real published figures, with sources, and which gaps are fixed (2026-12-24): `broadway-and-wall/FINDINGS_REAL_FIGURES.md`.
 - Why small towns stop trading, seven trials, and which fix is in (2026-12-24): `broadway-and-wall/FINDINGS_TOWN_MARKET.md`.
 - How the town reacts to one big event at a time (rates, recession, crunch, employer, new buildings, costs, tax, foreign money, growth) against real life, 15 faults with the command that shows each (2026-12-25): `broadway-and-wall/FINDINGS_SHOCKS.md`.
+- Takeovers, waiting for a crash, funds, debt, bargaining and care: why each did not pay, what was cured and what is right (2026-12-27): `broadway-and-wall/FINDINGS_CHOICES.md`.
 - Which strategies pay over 20 years and why, does skill pay, exploits with steps (2026-12-26): `broadway-and-wall/FINDINGS_STRATEGIES.md`; its scripts are `tools/strategy-replays.mjs` and `tools/strategy-table.mjs`.
 - Why building pays you and not a competitor, a project's profit part by part, and what the cures do (2026-12-26, #2091): `broadway-and-wall/FINDINGS_BUILDERS.md`.
+- Why offices were never built, each use's sum part by part beside real figures, the two faults cured and what they do in a recession (2026-12-27): `broadway-and-wall/FINDINGS_OFFICES.md`; its scripts are `tools/use-sums.mjs`, `use-sums.rs` and `let-clock.rs`.
 - Do renovations pay, what each part of the sum comes to against real figures, and why appraisals hide the gain (2026-12-26): `broadway-and-wall/FINDINGS_RENOVATIONS.md`; its script is `tools/renovation-looks.mjs`.
 - Whether an owner sells when asked, private owners and competitors: what they said before, real figures, the rule now (`engine-rs/src/month/stance.rs`) and what it changed (2026-12-23): `broadway-and-wall/OWNER_SALES_FINDINGS.md`.
 - What it costs to build: how the cost is worked out, cost by height and over time against real indexes, contractors, exploits, ranked fixes and which are built (2026-12-22): `broadway-and-wall/CONSTRUCTION_COST_FINDINGS.md`.
@@ -50,7 +52,7 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - What broke when the 21 changes of 24 December were played together (17 faults, steps, which PR fixed each, and how close loan test warnings now are, 2026-12-25): `broadway-and-wall/FINDINGS_NEW_BREAKAGES.md`.
 - Every page, tab, card and dialog pictured at two sizes, the ten worst faults mended and what was not seen (2026-12-26): `broadway-and-wall/FINDINGS_SCREENS.md`.
 - The ten moments that lost a new player in two games of ten years, worst first, and what changed (2026-12-26): `broadway-and-wall/FINDINGS_NEWCOMER.md`.
-- Two games of over 20 years played on the real page, a small town and a Great City: engine faults with seed and month (open), page faults (fixed), what was fun and what was a chore (2026-12-25): `broadway-and-wall/FINDINGS_TWENTY_YEARS.md`.
+- Two games of over 20 years played on the real page, a small town and a Great City: engine faults with seed and month (open), page faults (fixed), what was fun and what was a chore (2026-12-25); fifteen and twelve years more after 40 changes met, with the ten worst moments (2026-12-27): `broadway-and-wall/FINDINGS_TWENTY_YEARS.md`.
 - Figures that disagree between screens (24, with the right one, the cause and which PR fixed it, 2026-12-24): `broadway-and-wall/FINDINGS_NUMBER_MISMATCHES.md`.
 - What is wrong on each screen, checked, with the fix (screen, problem, severity, fix; 375 rows, 2026-12-22): `ui-revamp/SCREEN_FINDINGS.md`.
 - UI work (Market search, docket inbox, lease offers, red means act, Portfolio trends, property file): `ui-revamp/UI_IMPROVEMENTS_PLAN.md` — the bar is beautiful, creative, intuitive and practical (owner, 2026-12-07).
@@ -63,3 +65,4 @@ Read only the entry that matches your task. Finished reports live in `broadway-a
 - Developer-only play (MDGA — Make Development Great Again): `broadway-and-wall/MDGA_PLAN.md`;
   instruments in `broadway-and-wall/tools/mdga/`.
 - Why net worth moved, by cause and by building, for any month, year or the career (the record, its causes, how it adds up): the head of `broadway-and-wall/engine-rs/src/month/nwwhy.rs`; `test/why-worth.mjs` holds it; the screens are in `src/ui/why/`.
+- What a player could not find out in 15 years, which chores come back, what the career pages and standing orders do about it and what is still wrong (2026-12-27): `broadway-and-wall/FINDINGS_CAREER.md`. The standing orders (renewals, parts, cash kept from the sweep): the head of `broadway-and-wall/engine-rs/src/month/standingorders.rs`; `test/standing-orders.mjs` holds them.

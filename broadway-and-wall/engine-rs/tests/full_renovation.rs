@@ -117,3 +117,19 @@ fn what_is_left_is_said_before_it_starts() {
     }
     assert!(jobs > 8 && gains > 0 && losses > 0, "{jobs} jobs, {gains} that pay and {losses} that do not");
 }
+
+/// A lobby started in the month a building is bought added its own gain to every other job there: a facade that lost $111K gained $212K.
+#[test]
+fn a_job_under_way_is_not_in_the_gain_of_the_next() {
+    let mut tried = 0;
+    for b in bought() {
+        look(|s| s.holdings.get_mut(&b).unwrap().parts = None);   // as the first month of a building leaves it
+        let left = |id: &str| read("programEffect", json!([b, { "id": id, "part": id }, null]))["left"].as_f64().unwrap();
+        let (lobby, facade) = (left("lobby"), left("facade"));
+        if lobby < 20_000.0 || act("startProgram", json!([b, "lobby"])).is_err() { continue; }
+        let then = left("facade");
+        assert!((then - facade).abs() < 0.5 * lobby, "{b}: a new facade left ${facade:.0}, and ${then:.0} once a lobby that leaves ${lobby:.0} was under way");
+        tried += 1;
+    }
+    assert!(tried > 2, "only {tried} lobbies pay");
+}

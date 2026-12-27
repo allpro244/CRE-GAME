@@ -260,7 +260,12 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
   const [all, setAll] = useState(false);
   const [more, setMore] = useState(false);
   const live = quotes.filter((q) => q.available && q.maxProceeds > 0).sort((a, b) => a.allInPct - b.allInPct);
-  const [pick, setPick] = useState<string | null>(live[0]?.id ?? null);
+  const breakCost = (h.loan ? payOffDue(h.loan, game.month, game.econ).penalty : 0) + (h.mezz && h.mezz.balance > 0 ? payOffDue(h.mezz, game.month, game.econ).penalty : 0);
+  const feesOn = (x: RefiQuote, amt: number) => Math.round(amt * 0.01) + Math.round(amt * x.points) + breakCost + (x.floating ? capPremiumOn(amt) : 0);
+  // UNTIL YOU PICK, THE CHEAPEST YOUR CASH CAN CLOSE WITH, as on a purchase (afford.ts pickBuyProduct). It opened on the lowest rate, a loan
+  // $2.8M short of the old one with its button off, and the lender that could do it was behind "Show 7 more"
+  const [picked, setPick] = useState<string | null>(null);
+  const pick = picked ?? (live.find((x) => payoff + feesOn(x, x.maxProceeds) - x.maxProceeds <= room) ?? live[0])?.id ?? null;
   // the three cheapest, and the one picked; the rest on demand
   const head = more ? live : live.filter((x, i) => i < 3 || x.id === pick);
   const shown = [...head].sort((a, b) => a.ratePct - b.ratePct);
@@ -270,12 +275,11 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
   const check = useClosingCheck(game, parcels, "refinance", most ? [bbl, most.id, lev] : null);
   // (the rate at this amount: the other lenders beat it by more on a smaller loan)
   const q = most && { ...most, ratePct: check.ratePct ?? most.ratePct, allInPct: check.allInPct ?? most.allInPct };
-  const breakCost = (h.loan ? payOffDue(h.loan, game.month, game.econ).penalty : 0) + (h.mezz && h.mezz.balance > 0 ? payOffDue(h.mezz, game.month, game.econ).penalty : 0);
   const proceeds = q ? Math.round(q.maxProceeds * lev) : 0;
   // what this loan is sized on: a building bought in the last six months is worth no more than it cost
   const basis = q ? lentOn(game, h, q, value) : value;
   const capPrem = q?.floating ? capPremiumOn(proceeds) : 0;
-  const fee = q ? Math.round(proceeds * 0.01) + Math.round(proceeds * q.points) + breakCost + capPrem : 0;
+  const fee = q ? feesOn(q, proceeds) : 0;
   const toYou = proceeds - payoff - fee;
   const amortises = !!q && q.amortYears > 0 && q.ioM < q.termM;
   const dsIo = q ? (proceeds * q.ratePct) / 100 : 0;

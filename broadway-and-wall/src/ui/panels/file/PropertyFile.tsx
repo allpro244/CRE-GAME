@@ -615,6 +615,8 @@ export function Vital({ q, k, v, sub, bad, warn, children, onClick, door, on }: 
 }) {
   return (
     <div className={"pf-vital" + (onClick ? " pf-vital-btn" : "") + (on ? " on" : "")} onClick={onClick}
+      // a defined word in the middle of the tile (DSCR, on Debt) took the click and opened the glossary page; its hover is enough here
+      onClickCapture={onClick ? (e) => { if ((e.target as Element).closest(".gloss")) { e.stopPropagation(); onClick(); } } : undefined}
       role={onClick ? "button" : undefined} tabIndex={onClick ? 0 : undefined} aria-pressed={onClick ? !!on : undefined}
       onKeyDown={onClick ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } } : undefined}>
       <div className="pf-vital-q"><span>{q}</span>{door && <em className="pf-vital-door">{door}</em>}</div>
@@ -1167,7 +1169,7 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
       <div className="pf-dim" role="status">Income statement unavailable</div>
     </div>
   );
-  const { os, cash, inGut } = income;
+  const { os, inGut } = income;
   const rec_ = os.recoveredOpex + os.recoveredTax;
   const scale = Math.max(1, os.egi);
   type L = { k: string; v: number; from: number; to: number; cls: string; strong?: boolean };
@@ -1216,7 +1218,6 @@ function IncomeCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; par
         {([
           { k: "Total expenses", note: os.egi > 0 ? pc0(costs / os.egi) + " of revenue" : "no revenue", v: -costs },
           { k: "Unrecovered", note: pc0(os.leakage) + " of OpEx and taxes", v: unrecovered >= 1.5 ? -unrecovered : 0, warn: os.leakage > 0.45 },
-          cash.freeRent > 0 && { k: "Free rent this year", note: `cash NOI ${usd(cash.noi)}`, v: -cash.freeRent },
           f.abatement > 0 && { k: "Free rent owed", note: "total, credited to a buyer", v: -f.abatement },
         ] as ({ k: string; note?: string; v: number; warn?: boolean } | false)[]).filter((r): r is { k: string; note?: string; v: number; warn?: boolean } => !!r).map((r) => (
           <div key={r.k} className="pf-fall-row">

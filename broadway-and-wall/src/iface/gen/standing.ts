@@ -8,7 +8,6 @@ export const firmTier: typeof T.firmTier = via("firmTier", {"ret":"read","args":
 export const nwMove: typeof T.nwMove = via("nwMove", {"ret":"read","args":["state","parcels","json","json"],"none":null});
 export const ordinal: typeof T.ordinal = via("ordinal", {"ret":"read","args":["json"],"none":""});
 export const periodRecap: typeof T.periodRecap = via("periodRecap", {"ret":"read","args":["part:month,cash,nwHistory,delivered","state"],"none":{"months":0,"dCash":0,"nw0":0,"nw1":0,"leases":0,"bought":0,"sold":0,"delivered":0}});
-export const positiveLeverage: typeof T.positiveLeverage = via("positiveLeverage", {"ret":"read","args":["state","parcels"],"none":{"count":0,"of":0,"best":null}});
 export const returnsToDate: typeof T.returnsToDate = via("returnsToDate", {"ret":"read","args":["state","parcels"],"none":[]});
 export const rivalEquity: typeof T.rivalEquity = via("rivalEquity", {"ret":"read","args":["derived","rival"],"none":0});
 export const streetStanding: typeof T.streetStanding = via("streetStanding", {"ret":"read","args":["state","parcels","json"],"none":{"rank":0,"of":0,"equity":0,"leader":{"name":"","eq":0,"me":false},"above":null,"medianRival":0}});

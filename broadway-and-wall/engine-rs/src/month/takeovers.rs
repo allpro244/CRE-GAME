@@ -1,7 +1,7 @@
 //! takeprivate.ts tickRivalTakeovers: a debt buyer the tape has not fed buys a whole company (and rivals.ts
 //! fundCheque, the cheque met from the account, the partners' capital and the line).
 
-use crate::jsnum::{max, round};
+use crate::jsnum::{max, min, round};
 use crate::state::types::{GameState, NewsItem, NewsItemKind, ParcelRecord, RecordEnd, RivalEndReason};
 use crate::state::{JsMap, JsNum};
 use super::maturities::Town;
@@ -21,6 +21,11 @@ pub fn fund_cheque(s: &mut GameState, town: &Town, i: usize, need: f64) -> f64 {
     if draw > 0.0 { rivaldebt::draw_line(s, i, draw); }
     got + draw
 }
+
+/// What buying a company costs over its price: the closing on its buildings, a point on the loans taken on, and the transfer tax,
+/// which a change of control owes as a deed does (New York's, https://tax.ny.gov/pubs_and_bulls/tg_bulletins/rett/controlling_interest.htm;
+/// you always paid it, a competitor did not).
+fn costs_of(s: &GameState, q: &Quote) -> f64 { round(q.debt * 0.01 + q.gross * (0.02 + firmplans::transfer_tax_rate(s))) }
 
 /// takeprivate.ts tickRivalTakeovers: each July, a debt buyer whose tape has not fed it for a year looks for a whole
 /// company instead: the boards' own quotes, best equity per dollar of ask first (distress counts double), as many as
@@ -57,11 +62,10 @@ pub fn tick_rival_takeovers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                 }
                 firmops::js_sort_by(&mut cands, |x, y| { let d = y.2 - x.2; if d != 0.0 && !d.is_nan() { d } else if s.rivals[x.1].id < s.rivals[y.1].id { -1.0 } else if s.rivals[x.1].id > s.rivals[y.1].id { 1.0 } else { 0.0 } });
                 let n = max(1.0, pos.team.l);
-                let mut pick: Option<(&Quote, usize, f64)> = None;
+                let mut pick: Option<(&Quote, usize, f64, f64)> = None;
                 for (k, (q, ti, _)) in cands.into_iter().enumerate() {
                     if k as f64 >= n { break; }
-                    let fees = round(q.debt * 0.01 + q.gross * 0.02);
-                    if pos.deployable < q.ask - q.cash + fees { continue; }
+                    let fees = costs_of(s, q);
                     let debt_after = raider.debt.0 + q.debt;
                     let aum_after = rm.aum + q.book_mark;
                     if aum_after <= 0.0 || debt_after / aum_after > mind.ltvMax.0 { continue; }
@@ -70,16 +74,21 @@ pub fn tick_rival_takeovers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                         let lim = recs(b).and_then(|rec| corporate::limit_max(s, lp, recs, mk, raider, &rec));
                         worth += match lim { Some(l) => l, None => v - firmplans::street_sale_cost(*v, s) };
                     }
-                    let gain = worth - q.debt + q.cash - fees - q.ask;
-                    if gain < 0.0 { continue; }
-                    if pick.as_ref().is_none_or(|p| gain > p.2) { pick = Some((q, ti, gain)); }
+                    // its one offer, on the most it would pay and on what anyone can work out selling up would leave the owners
+                    // (negotiation::posted_opening); never over the ask
+                    let of_equity = q.cash - q.debt;
+                    let bid = min(q.ask, super::negotiation::posted_opening(worth - fees, q.apart - of_equity, super::tables::VALUATION_SD) + of_equity);
+                    let gain = worth - fees + of_equity - bid;
+                    if !(bid > 0.0) || gain < 0.0 || pos.deployable < bid - q.cash + fees { continue; }
+                    if pick.as_ref().is_none_or(|p| gain > p.2) { pick = Some((q, ti, gain, bid)); }
                 }
-                pick.map(|p| p.1)
+                // (the board answers it as it answers you: yes at what its owners would have without the sale, or more)
+                pick.filter(|p| p.3 >= p.0.keep).map(|p| (p.1, p.3))
             })
         };
-        let Some(ti) = pick else { continue };
+        let Some((ti, price)) = pick else { continue };
         let q = quotes.take().and_then(|mut l| l[ti].take()).unwrap();
-        let fees = round(q.debt * 0.01 + q.gross * 0.02);
+        let fees = costs_of(s, &q);
         let (tid, rid, rname) = (s.rivals[ti].id.clone(), s.rivals[ri].id.clone(), s.rivals[ri].name.clone());
         for li in s.listings.iter_mut() { if li.sellerId.as_deref() == Some(tid.as_str()) { li.sellerId = Some(rid.clone()); } }
         if let Some(ns) = s.rivalNotes.as_mut() { for rn in ns.iter_mut() { if rn.firmId == tid { rn.firmId = rid.clone(); rn.firm = rname.clone(); } } }
@@ -99,14 +108,14 @@ pub fn tick_rival_takeovers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             }
         }
         rivaldebt::sync_debt(s, ri);
-        { let town = Town::new(s, p); fund_cheque(s, &town, ri, q.ask + fees - q.cash); }
-        s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 + (q.cash - q.ask - fees));
-        { let mut t = s.rivals[ti].clone(); firmend::close_record(s, &mut t, q.ask, RecordEnd::Takeover); s.rivals[ti] = t; }
+        { let town = Town::new(s, p); fund_cheque(s, &town, ri, price + fees - q.cash); }
+        s.rivals[ri].cash = JsNum(s.rivals[ri].cash.0 + (q.cash - price - fees));
+        { let mut t = s.rivals[ti].clone(); firmend::close_record(s, &mut t, price, RecordEnd::Takeover); s.rivals[ti] = t; }
         { let mut t = s.rivals[ti].clone(); let mut memo = firmend::StreetMemo::new(); firmend::spin_on_end(s, &mut t, &mut memo); s.rivals[ti] = t; }
-        cityjobs::note_deployed(&mut s.rivals[ri], q.ask + fees - q.cash);
+        cityjobs::note_deployed(&mut s.rivals[ri], price + fees - q.cash);
         let m = s.month;
         let t = &mut s.rivals[ti];
-        t.distributed = Some(JsNum(t.distributed.map_or(0.0, |v| v.0) + q.ask));
+        t.distributed = Some(JsNum(t.distributed.map_or(0.0, |v| v.0) + price));
         t.bbls = Default::default(); t.debt = JsNum(0.0); t.cash = JsNum(0.0); t.uncalled = Some(JsNum(0.0)); t.aum = Some(JsNum(0.0)); t.stressMs = Some(JsNum(0.0));
         t.heldSince = Some(JsMap::new());
         t.extendedTo = None; t.balloonSale = None; t.deliveredM = None;
@@ -117,7 +126,7 @@ pub fn tick_rival_takeovers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let tname = t.name.clone();
         let n = q.deeds;
         let text = format!("{rname} has bought {tname} outright: {n} building{} appraised at {}, {} to the owners{}, {} of debt taken on.",
-            if n == 1 { "" } else { "s" }, money(q.gross), money(q.ask), if q.situation == Situation::Distressed { " (distressed)" } else { "" }, money(q.debt));
+            if n == 1 { "" } else { "s" }, money(q.gross), money(price), if q.situation == Situation::Distressed { " (distressed)" } else { "" }, money(q.debt));
         s.news.insert(0, NewsItem { q: m, kind: NewsItemKind::Event, text, bbl: None, why: None, lease: None });
     }
 }

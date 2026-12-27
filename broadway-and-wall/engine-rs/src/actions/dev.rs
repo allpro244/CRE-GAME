@@ -790,6 +790,20 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     if s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err(format!("The landmarks commission votes in {} on designating this building a landmark. No demolition until then.", crate::month::econ::month_label(s.landmarkCalendar.as_ref().unwrap().get(bbl).unwrap().voteM.0))); }
     if s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return Outcome::err("That lot is on a ground lease. Only its tenant can build there until the lease ends."); }
     if s.merged.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Outcome::err("That lot is part of a larger assembled site. Build on the whole site."); }
+    // THE CITY'S APPROVALS TAKE AS LONG FOR YOU AS FOR ANY BUILDER (month/tables.rs PLAN_LEAD_M). The first time you ask, the
+    // plans go in; ground breaks once they are answered.
+    let lead_m = crate::month::tables::get(crate::month::tables::PLAN_LEAD_M, crate::month::devmonth::dominant_of(&crate::month::groundbreak::dev_mix(&use_))).unwrap();
+    match h0.filedM {
+        None => {
+            let m = s.month;
+            s.holdings.get_mut(bbl).unwrap().filedM = Some(m);
+            let when = crate::month::econ::month_label(m.0 + lead_m);
+            news(s, format!("Plans filed · {}. The city answers in {when}. You can break ground then.", rec.address));
+            return Outcome::msg(format!("Plans filed. You can break ground in {when}."));
+        }
+        Some(m) if s.month.0 < m.0 + lead_m => return Outcome::err(format!("The city has your plans. You can break ground in {}.", crate::month::econ::month_label(m.0 + lead_m))),
+        Some(_) => {}
+    }
     // the anchor is the one on the book: the signed terms held against this site, when the caller's copy is them
     let bts: Option<BtsCommitment> = serde_json::from_value::<BtsCommitment>(c("bts")).ok().and_then(|want| {
         let signed = s.btsProspects.as_ref().and_then(|b| b.get(bbl))?;

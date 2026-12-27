@@ -4,7 +4,7 @@ Whole projects followed from the lot to the sale, or to a year after opening if 
 
 ## Still wrong, worst first
 
-1. **The cures make your game harder, so they are on hold and not in the game.** A player who only builds ends 20 years at $10.5M, from $14.4M (10 small towns, three runs each, luck 3%). None of your rules changed. Competitors stop losing money, start 8% more projects, and take lots and buyers: you finish 16% fewer.
+1. **The cures can make your game harder.** A player who only builds ended 20 years at $10.5M, from $14.4M, when first measured (10 small towns, three runs each, luck 3%). Played again on a later main it was $12.1M, from $13.5M, which luck could explain (38%). None of your rules changed: competitors stop losing money, start 8% to 9% more projects, and take lots and buyers.
 2. **No new firm rises.** 0.07 new firms a town are in the top five at year 50, from 0.05 (all luck).
 3. **Builders founded in play still shrink**: 1.8% a year on average, from 5.4%. The middle one still loses 6.1% a year, from 7.6%. Its office takes 7% of its worth a year, and in half its years it has neither a job nor a plan.
 4. **Builders dealt at the start still lose 1.9% a year**, from 4.5% (luck 5%). All other firms make 2.8%.
@@ -100,6 +100,24 @@ Nobody playing, three runs a side. Noise is main against itself with $1,000 more
 | New firms in the top five at the end | 0.05 to 0.07 | 100% | -0.05 | 0 to 0 | 100% |
 
 A town opens byte for byte as before (20 small towns, 6 Great City maps).
+
+## Played again after four more changes to the game
+
+Main `9883389`, after #2085, #2090, #2096 and #2100. The other tables here are from before them. 10 small towns, 20 years, three runs each, you playing.
+
+| | Main | Cured | Luck |
+|---|---|---|---|
+| You at the end, building only | $13.5M | $12.1M | 38% |
+| A builder keeps, a project on its own lot | $98K | $134K | |
+| A builder keeps, a project on a site signed for | $88K | $185K | |
+| Growth a year, builders dealt | -1.0% | 2.2% | 5% |
+| Growth a year, builders founded | -10.8% | -6.4% | 3% |
+| Competitors' projects that lose money | 20.3% | 17.7% | 30% |
+| Starts a year, all | 5.6 | 6.3 | 2% |
+| Flats started a year, sq ft | 31,500 | 35,700 | 14% |
+| Firms that fail a year | 0.19 | 0.13 | 3% |
+
+The direction holds. Several gains are smaller or no longer clear of luck, and builders founded in play still shrink fast.
 
 ## The second draft: approvals and tax the same for everybody
 

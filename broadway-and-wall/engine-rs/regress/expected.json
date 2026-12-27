@@ -10,33 +10,33 @@
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "f9f3bf4e4ad50b05",
+  "fnv": "41930a9afcd538c3",
   "month": 13,
   "cash": 1856760.731694856,
-  "why": "#2122: a competitor pays the investors in its deals as you pay yours"
+  "why": "#2126: a team that leaves a firm keeps raising until its window shuts, and an industry's line is one line"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "86759fe8b04908d7",
+  "fnv": "22fd86f87a9e5543",
   "month": 61,
   "cash": 1978057.791790948,
-  "why": "#2122: a competitor pays the investors in its deals as you pay yours"
+  "why": "#2126: a team that leaves a firm keeps raising until its window shuts, and an industry's line is one line"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "89d190002251ee80",
+  "fnv": "1f8da9e2a0e44643",
   "month": 121,
   "cash": 988515.9897062395,
-  "why": "#2122: a competitor pays the investors in its deals as you pay yours"
+  "why": "#2126: a team that leaves a firm keeps raising until its window shuts, and an industry's line is one line"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "e46aa34bb9af5f4b",
+  "fnv": "e004380293f6810f",
   "month": 240,
   "cash": 137922.84996077002,
-  "why": "#2122: a competitor pays the investors in its deals as you pay yours"
+  "why": "#2126: a team that leaves a firm keeps raising until its window shuts, and an industry's line is one line"
  }
 }

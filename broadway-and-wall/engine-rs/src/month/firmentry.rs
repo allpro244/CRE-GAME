@@ -674,6 +674,19 @@ pub fn maybe_new_firm(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         Some(f)
     } else { None };
     s.entryProgress = Some(JsNum(progress - 1.0));
+    let parent = founder.as_ref().and_then(|f| s.rivals.iter().position(|x| x.id == f.fromFirmId));
+    let (rec, street) = match parent { Some(pi) => record_and_street(s, &s.rivals[pi]), None => (None, None) };
+    let w = first_close_multiple(rec, street);
+    let equity = match &found {
+        Some(f) => f.need,
+        None => {
+            let low_q = street_quartile_equity(s);
+            let equity = round(min(min(typical * w, if pool_on { max(pool_avail, 0.0) } else { f64::INFINITY }), low_q.unwrap_or(f64::INFINITY)));
+            // (a team that has left its firm goes on pitching until its window shuts, above: it is not dropped unsaid)
+            if !(equity >= 0.25 * typical) || !(equity > 0.0) { return; }
+            equity
+        }
+    };
     let mut used: Vec<String> = s.rivals.iter().map(|r| r.name.clone()).collect();
     let mut name = String::new();
     let mut spawned_from: Option<serde_json::Value> = None;
@@ -685,18 +698,6 @@ pub fn maybe_new_firm(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         name = firm_name_from_founder(s, &stem, &used);
         spawned_from = Some(serde_json::json!({ "firmId": f.fromFirmId, "firmName": f.fromFirmName }));
     }
-    let parent = founder.as_ref().and_then(|f| s.rivals.iter().position(|x| x.id == f.fromFirmId));
-    let (rec, street) = match parent { Some(pi) => record_and_street(s, &s.rivals[pi]), None => (None, None) };
-    let w = first_close_multiple(rec, street);
-    let equity = match &found {
-        Some(f) => f.need,
-        None => {
-            let low_q = street_quartile_equity(s);
-            let equity = round(min(min(typical * w, if pool_on { max(pool_avail, 0.0) } else { f64::INFINITY }), low_q.unwrap_or(f64::INFINITY)));
-            if !(equity >= 0.25 * typical) || !(equity > 0.0) { return; }
-            equity
-        }
-    };
     let (from, savers) = investors::draw_rival_raise(s, equity, &raise_ids);
     let got = |id: &str| from.iter().find(|x| x.0 == id).map_or(0.0, |x| x.1);
     if founder.is_none() { note_first_close(s, equity); }

@@ -104,13 +104,15 @@ const t0 = Date.now();
 for (let m = 0; m < MONTHS; m++) { g = advanceMonth(g, parcels, bbls, {}); if (g.gameOver) g = { ...g, gameOver: null, cash: 6e6 }; }
 const USES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 const lots = bbls.map((b) => resolveRec(parcels, g, b)!).filter((r) => r && r.class === "land" && r.lotArea >= 2500).slice(0, 40);
-let sales = 0, news = 0, wrong = 0;
-const say = (what: string) => { if (wrong++ < 8) console.log("  " + what); };
+let sales = 0, news = 0;
+const wrong = { sales: 0, news: 0 };
+const say = (what: string, of: "sales" | "news" = "sales") => { if (wrong[of]++ < 8) console.log("  " + what); };
 for (const lot of lots) for (const u of USES) {
   const sr = saleComps(g, parcels, lot.bbl, [u], 50);
   for (const r of sr) {
     sales++;
-    const c = [...(g.comps ?? [])].reverse().find((x) => x.bbl === r.bbl);
+    // its latest deed as this use: a shed sold, made into flats and sold again was still a sale of a shed
+    const c = [...(g.comps ?? [])].reverse().find((x) => x.bbl === r.bbl && x.cls === u && x.sf > 0);
     if (!c || c.price !== r.price || c.m !== r.soldM || c.cls !== u || !(c.sf > 0)) say("sale not on the sheet as shown: " + r.address);
     else if (r.capRate !== c.capRate) say("cap differs from the deed's: " + r.address);
   }
@@ -120,10 +122,10 @@ for (const lot of lots) for (const u of USES) {
     news++;
     const ev = (g.propertyLog?.[r.bbl] ?? []).filter((x) => x.kind === "delivered").pop();
     const rec = resolveRec(parcels, g, r.bbl)!;
-    if (!ev || ev.m !== r.openedM || g.month - ev.m > NEW_BUILDING_WINDOW_M || rec.class !== u) { say("no opening on record as shown: " + r.address); continue; }
+    if (!ev || ev.m !== r.openedM || g.month - ev.m > NEW_BUILDING_WINDOW_M || rec.class !== u) { say("no opening on record as shown: " + r.address, "news"); continue; }
     const h = g.holdings[r.bbl];
     const want = h ? (u === "multifamily" ? h.occ : (h.tenants ?? []).reduce((a, t) => a + ((t.use ?? rec.class) === u ? t.sf : 0), 0) / useRentableSf(rec, u)) : streetLetShare(rec, g.econ, u);
-    if (want === undefined || Math.abs(Math.min(1, want) - r.let) > 1e-9) say("let share is not the roll's: " + r.address + " shows " + r.let + ", roll says " + want);
+    if (want === undefined || Math.abs(Math.min(1, want) - r.let) > 1e-9) say("let share is not the roll's: " + r.address + " shows " + r.let + ", roll says " + want, "news");
   }
 }
 // what the game holds, to show the sheets are not empty by construction
@@ -138,7 +140,7 @@ for (const [b, log] of Object.entries(g.propertyLog ?? {})) {
 }
 const builtSales = (g.comps ?? []).filter((c) => c.sf > 0).length;
 console.log("      " + MONTHS + " months in " + ((Date.now() - t0) / 1000).toFixed(0) + " s: " + (g.comps ?? []).length + " deeds on the sheet (" + builtSales + " buildings), " + delivered + " buildings opened, " + listed + " of them with a roll to show");
-ok("a real run: every sale shown is a deed on the sheet, with the deed's cap", wrong === 0 && sales > 0, sales + " rows checked");
-ok("a real run: every new building shown has its opening on record and its let share is its roll's", wrong === 0 && news > 0, news + " rows checked");
+ok("a real run: every sale shown is a deed on the sheet, with the deed's cap", wrong.sales === 0 && sales > 0, sales + " rows checked");
+ok("a real run: every new building shown has its opening on record and its let share is its roll's", wrong.news === 0 && news > 0, news + " rows checked");
 process.exit(fails ? 1 : 0);
 `);

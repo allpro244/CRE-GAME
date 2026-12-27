@@ -123,14 +123,14 @@ pub fn why_industry(s: &mut GameState, i: usize) -> Option<f64> {
         let share = at(&e.lnShare, i, 0.0) - m.share[i].0;
         let label = INDUSTRY_LABELS[i];
         let short = if served < 0.995 {
-            let sv = l.served.as_ref().unwrap()[i].0;
-            format!(" · {} of {} staff, {}% of orders filled",
-                to_locale_string(round(at(&l.regEarners, i, 0.0))), to_locale_string(round(l.impliedHeads[i].0)), number_to_string(round(100.0 * sv)))
+            // (one of the two, or a long-named trade's line runs past one line: both are in the numbers below)
+            let short = round(l.impliedHeads[i].0 - at(&l.regEarners, i, 0.0));
+            if short > 0.0 { format!(" · {} staff short", to_locale_string(short)) } else { format!(" · {}% of orders filled", number_to_string(round(100.0 * served))) }
         } else { String::new() };
-        let mut ev = Ev::new("industry.month", format!("{label} · {} jobs, {} against its past year · households {} · firms {} · exports {}{short}",
+        let mut ev = Ev::new("industry.month", format!("{label} · {} jobs, {} on the year · households {} · firms {} · exports {}{short}",
             to_locale_string(round(emp)), sgn(de), sgn(hh), sgn(fi), sgn(ex)));
         ev.a = Some(WhyEventA::Trade); ev.aid = Some(id.into()); ev.name = Some(label.into());
-        ev.n = Some(mk(&[("emp", emp), ("empYear", de), ("served", served), ("exports", ex), ("households", hh), ("firms", fi), ("share", share)]));
+        ev.n = Some(mk(&[("emp", emp), ("empYear", de), ("served", served), ("exports", ex), ("households", hh), ("firms", fi), ("share", share), ("staff", at(&l.regEarners, i, 0.0)), ("staffNeeded", l.impliedHeads[i].0)]));
         ev
     }, |s| {
         if d_x.abs() > d_local.abs() { let a = why_nation(s); return vec![Some(a), why_town(s)]; }

@@ -164,31 +164,6 @@ fn weighted_median(xs: &[(f64, f64)]) -> f64 {
     s.last().map_or(f64::NAN, |x| x.0)
 }
 
-/// A LOT'S OWN SALE is the best evidence of what it is worth, and an appraiser has to weigh it (Uniform Standards of
-/// Professional Appraisal Practice, Standards Rule 1-5(b): the property's own sales of the last three years). The price it
-/// was carried at and the price it fetched are two opinions of one lot, and count alike (Quan & Quigley 1991 have the
-/// appraiser weigh the two so). Measured over 26,000 resales on 26 maps: 0.5 to 0.6 of the distance between them was still
-/// there when the lot sold again within two years, 0.3 in the third and fourth, next to none later, and none at all after a
-/// forced sale. A lot carried at $12.05M was sold for $1.64M and stood at $8.1M in January.
-const OWN_SALE: f64 = 0.5;
-/// What a willing sale of a lot said of it, a foot, in real dollars; None for one that was forced.
-fn own_sale(c: &crate::state::types::Comp2, lot: f64, level: f64) -> Option<f64> {
-    (c.sf.0 == 0.0 && c.distress != Some(true) && c.forced != Some(true) && c.price.0 > 0.0 && lot > 0.0 && level > 0.0).then(|| c.price.0 / lot / level)
-}
-/// The day a lot sells, its price goes half of the way to what it fetched (OWN_SALE).
-pub(super) fn meet_own_sale(s: &mut GameState, c: &crate::state::types::Comp2) {
-    if s.month.0 < 1.0 { return; }
-    let cpi = s.econ.cpi.map_or(1.0, |v| v.0);
-    let Some(k) = s.landKept.as_mut().and_then(|m| m.get_mut(&c.bbl)) else { return };
-    let Some(sold) = own_sale(c, k.1.0, cpi).filter(|_| k.0.0 > 0.0) else { return };
-    let was = k.0.0;
-    k.0 = JsNum(prec(was * fmath::pow(sold / was, OWN_SALE), 6));
-    let moved = fmath::log(k.0.0 / was);
-    // the town's index is its lots' own moves averaged (land_price_index), and the month's reading starts from here
-    let n = s.landKept.as_ref().map_or(0, |m| m.len()) as f64;
-    if index_is_prices(&s.econ) && n > 0.0 { s.econ.landIdx = JsNum(s.econ.landIdx.0 * fmath::exp(moved / n)); }
-}
-
 /// HOW FAST A LOT'S PRICE FOLLOWS THE EVIDENCE: half of a change in a year, the same memory the town's comps have
 /// (LAND_HALF_LIFE_M). What a builder can pay for a lot is what little is left after the cost of building, so it moves several
 /// times over with each month's rents, yields and queue for crews. Land does not trade like that. Owners hold to what they were
@@ -205,19 +180,12 @@ pub fn tick_land_kept(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let Some(m) = land::market_kept(&st.econ) else { return };
     let lp = value::LandPx::new(&st.econ, Some(&m));
     let joined = lots::joined_lots(st);
-    // each lot's last willing sale: its price in the money of its month, less inflation, and its age
-    let mut own: crate::fxhash::FxMap<&str, (&crate::state::types::Comp2, f64)> = Default::default();
-    if st.month.0 >= 1.0 { for c in st.comps.iter().flatten() { let age = st.month.0 - c.m.0; if (0.0..=LAND_MAX_AGE_M).contains(&age) && c.sf.0 == 0.0 { own.insert(&c.bbl, (c, age)); } } }
     let read = super::lanes::read(st, &lp, &|b: &str| lots::resolve_rec_shared(p, st, &snap, b).map(|r| (*r).clone()), p.len(), 16, |lp, rec, i| {
         let mut r = rec(&p.0[i].0)?;
         if !(r.lotArea.0 > 0.0) { return None; }
         let was = r.landKept.take().filter(|k| k.1 == r.lotArea && k.0.0 > 0.0);
         let (px, builder) = lp.psf_and_builder(&r);
         let mut now = px / cpi;
-        // (its own sale stays evidence of it, and ages as every sale does)
-        if let Some(sold) = own.get(p.0[i].0.as_str()).filter(|_| now > 0.0 && !(r.bldgArea.0 > 0.0)).and_then(|&(c, age)| Some((own_sale(c, r.lotArea.0, level_at(st, age))?, age))) {
-            now *= fmath::pow(sold.0 / now, OWN_SALE * fmath::pow(0.5, sold.1 / LAND_HALF_LIFE_M));
-        }
         // the site under a building, at what a builder would pay, moves by the same rule: an appraisal rests on it
         let site = (r.bldgArea.0 > 0.0).then(|| {
             let was = r.siteKept.filter(|k| k.1 == r.lotArea);
@@ -373,12 +341,6 @@ fn site_share(s: &GameState) -> f64 {
     was + (paid / counted - was) * (1.0 - fmath::pow(0.5, 3.0 / LAND_HALF_LIFE_M))
 }
 
-/// The price level `age` months ago, in the month of a sale (the history's last line is this month's).
-fn level_at(s: &GameState, age: f64) -> f64 {
-    let h = &s.econ.history;
-    h.len().checked_sub(1 + age as usize).and_then(|i| h[i].cpi).or(s.econ.cpi).map_or(1.0, |v| v.0)
-}
-
 /// Each quarter, and the first month played: what the town's land sales say (read_sales). The day the game opens is still read
 /// the old way (land_comps_by_district), because opening land prices are on hold.
 pub fn tick_land_comps(s: &mut GameState, p: &JsMap<ParcelRecord>) {
@@ -413,7 +375,9 @@ pub fn tick_land_comps(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let mut town = Moments::new();
     for bare in [true, false] { if !(town.w > 0.0) { for (x, y) in read(bare).iter().flatten() { town.add(x, *y, 1.0); } } }
     let held = st.landTape.iter().flatten().filter(|b| b.d.is_some() && b.r.is_some()).fold(0.0, |a, b| a + b.w.0 * fmath::pow(0.5, (st.month.0 - b.m.0) / LAND_HALF_LIFE_M));
-    let level = |age: f64| level_at(st, age);
+    let h = &st.econ.history;
+    // the price level in the month of a sale (the history's last line is this month's)
+    let level = |age: f64| h.len().checked_sub(1 + age as usize).and_then(|i| h[i].cpi).map_or(cpi, |v| v.0);
     let mut sales = Vec::new();
     for c in st.comps.iter().flatten() {
         let age = st.month.0 - c.m.0;

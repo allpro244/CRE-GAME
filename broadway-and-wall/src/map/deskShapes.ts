@@ -338,6 +338,14 @@ export function previewFits(L: DeskLots, it: PreviewItem, checkLandmarks = true)
     return bar ? `no:${f.key}:${bar}` : (f.key as string);
   });
   const tiers = formKey ? formTiers({ bbl: it.bbl, footprint: ring, lotRing: lot, hM: h, year, klass: it.cls, form: formKey, stack: d?.stack }) : null;
+  // columns and arcades set the ground floor back 3 m on every side, and leave it a usable room (4 m, 32 sm)
+  const ground = (tiers?.filter((t) => t.base < 0.5).map((t) => t.ring as P2[]) ?? []);
+  if ((ground.length ? ground : [ring]).some((r) => r.some(([x, y], i) => {
+    const [a, b] = r[(i + 1) % r.length], w = Math.hypot(a - x, b - y);
+    if (w < 0.01) return false;
+    const off = r.map(([u, v]) => ((v - y) * (a - x) - (u - x) * (b - y)) / w), deep = Math.max(...off) - Math.min(...off);
+    return deep < 9.99 || (r.length === 4 && Math.abs(w * deep - Math.abs(ringArea(r))) < 0.01 && (w - 6) * (deep - 6) < 32);
+  }))) fitsNow.push("base:narrow");
   // Match world.gd _highest_tier, including separate wings with equal heights.
   let highest = tiers?.at(-1);
   for (const tier of tiers ?? []) if (highest && tier.top > highest.top + 0.01) highest = tier;

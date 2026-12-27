@@ -97,6 +97,7 @@ func _make_materials() -> void:
 class MB:
 	var desk_finish := {}
 	var desk_trim := Color.TRANSPARENT
+	var desk_style := {}   # the street front, frames and roof metal the player chose (facades.gd)
 	var custom_depth := false
 	# triangles grouped by material; winding fixed from the intended normal
 	var surf := {}   # material (or [material, tile] when tiled) -> {v, n, uv, uv2, c}
@@ -942,15 +943,22 @@ func _shop_front(mb: MB, p: Vector2, q: Vector2, si: Dictionary, trim: Color, va
 	var t := e / L
 	var n := Vector2(e.y, -e.x) / L
 	var nb := unit_count(L)
+	var front: String = mb.desk_style.get("frontage","")
+	var fitted := front in FAC.SHOPS_FITTED
+	# (a metal front is in the metal itself, bar for bar where the painted one stands)
+	var bar := func(x: float, w: float, lo: float, hi: float, out: float, c: Color): _relief(mb,p,t,x,w,lo,hi,out,c)
+	if fitted and front!="canvas":
+		trim = FAC.metal(mb.desk_style)
+		bar = func(x: float, w: float, lo: float, hi: float, out: float, c: Color): FAC.bar(self,mb,p,t,x,w,lo,hi,out,c)
 	var b := L / nb
 	var fh: float = si.fh
 	# Stop the pilasters under the lower moulding. The sign band
 	# remains uninterrupted for tenants spanning multiple bays.
 	for j in range(1,nb):
-		_relief(mb,p,t,j*b,0.22,0.0,fh*0.775,0.11,trim)
+		bar.call(j*b,0.22,0.0,fh*0.775,0.11,trim)
 	# Project a reveal around the display, inside the shared pier. Keep
 	# the centre clear for doors on either hand and the tenant sign above.
-	var metal := trim.lerp(Color(0.045,0.052,0.061),0.70)
+	var metal := trim if fitted and front!="canvas" else trim.lerp(Color(0.045,0.052,0.061),0.70)
 	for j in nb:
 		var centre := (j+0.5)*b
 		if trades>=0 and streets and not _unit_vacant(vac,seed,j) and b>=5.6:
@@ -964,14 +972,17 @@ func _shop_front(mb: MB, p: Vector2, q: Vector2, si: Dictionary, trim: Color, va
 					_finish("cafe_pair",g3(at.x,at.y,KERB_H),t)
 		for side in [-1,1]:
 			var x: float = centre+side*(b*0.5-0.24)
-			_relief(mb,p,t,x,0.16,0,fh*0.775,0.19,metal)
-			_relief(mb,p,t,x,0.25,0,0.52,0.25,trim)
-		_relief(mb,p,t,centre,b-0.32,fh*0.775-0.10,fh*0.775,0.22,metal)
+			bar.call(x,0.16,0,fh*0.775,0.19,metal)
+			bar.call(x,0.25,0,0.52,0.25,trim)
+		bar.call(centre,b-0.32,fh*0.775-0.10,fh*0.775,0.22,metal)
 	# Shorter shopfronts take a shallower canopy. The hem stays above
 	# the sidewalk and the brackets stay above the door opening.
 	var yi := fh * 0.775 - 0.045
 	var room := yi - 2.36
-	if room < 0.25 or si.awn <= 0.0:
+	if fitted and front!="canvas":
+		FAC.shop_canopies(self,mb,p,t,n,nb,b,yi,front,metal)
+		return
+	if room < 0.25 or (si.awn <= 0.0 and not fitted):
 		return
 	var val := minf(0.24, room*0.38)
 	var drop := minf(0.58, room-val)
@@ -981,12 +992,16 @@ func _shop_front(mb: MB, p: Vector2, q: Vector2, si: Dictionary, trim: Color, va
 		if _unit_vacant(vac,seed,si_):
 			continue
 		var key := "%d,awn,%.1f,%.1f" % [si_,p.x,p.y]
-		if _h(key) >= float(si.awn):
+		if not fitted and _h(key) >= float(si.awn):
 			continue
 		var hk := _h("cloth,"+key)
 		var col := _lin(AWNINGS[int(hk * 977.0) % AWNINGS.size()])
 		var pat := 0 if hk<0.63 else (1 if hk<0.88 else 2)
 		var dep := minf(1.5,0.76+1.5*drop)*(0.85+0.15*_h("reach,"+key))
+		if fitted:
+			col=_lin(FAC.CANVAS.get(mb.desk_style.get("awningColor",""),FAC.CANVAS.forest))
+			pat=0
+			dep=1.48
 		var sp := Vector2(si_*b+0.5,(si_+1)*b-0.5)
 		var cc := Color(col.r, col.g, col.b, pat / 255.0)
 		var w := sp.y - sp.x
@@ -2358,7 +2373,7 @@ func _period_face(mb: MB, p: Vector2, e: Vector2, base: float, top: float, fam: 
 	var count := maxi(1,floori(length/bay))
 	var axis := e/length
 	var number := part.right(1)
-	if base<0.5 and industrial and g==G_LOADING and not grade_level:
+	if base<0.5 and industrial and g==G_LOADING and not grade_level and mb.desk_style.get("frontage","")!="metal":
 		# Must agree with the fitted loading doors in walls.gdshader.
 		var docks := maxi(1,floori(length/4.6))
 		for j in range(1,docks-1):
@@ -3338,7 +3353,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			"C": band=1
 			"A": band=2
 			"Trophy": band=3
-	var c1 := Color(bc.r, bc.g, bc.b, wear+2.0*band)
+	var c1 := Color(bc.r, bc.g, bc.b, wear+2.0*band+8.0*FAC.FRAME_CODE.get(mb.desk_style.get("frameFinish",""),0))
 	if gk < 0:
 		gk = (G_SHOP | (G_SHOP << 4)) if shop else G_NONE
 	var rake: Dictionary = skyline_roofs.get(bbl,{}) if vid>=0 and not player_windows else {}
@@ -3426,11 +3441,18 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 					door_at = L * _door_fraction(L,fam,tint.b,p,e/L)
 		# Custom studio portals, colonnades and arched grand lobbies own their bays.
 		var entry_style := fam.get_slice("#",0)
-		if g==G_LOBBY and door_at>=0 and L>=7.0 and cover_skip=="":
+		var chosen: String = mb.desk_style.get("frontage","")
+		var portal := chosen in FAC.ENTRANCES and g in [G_LOBBY,G_DOOR] and door_at>=1.2 and L-door_at>=1.2 and top>=3.4
+		if g==G_LOADING and chosen in ["metal","steel"] and top>=3.4:
+			FAC.dock_finish(mb,pier_metal,p,e,top)
+		if portal:
+			var at := p+e/L*door_at
+			FAC.entry(self,mb,g3(at.x,at.y,0),e/L,minf(door_at,L-door_at),top,g==G_LOBBY)
+		elif g==G_LOBBY and door_at>=0 and L>=7.0 and cover_skip=="":
 			_landing(mb,(p+q)*0.5,e/L,bbl,bc)
-		if entry_style not in ["garden","clinic"] and g==G_LOBBY and door_at>=0 and L>=7.0 and top>=4.0 and cover_skip=="" and si.kind not in GRAND_KINDS and entry_style not in DISTRICT and not (player_windows and entry_style in POSTWAR):
+		if not portal and entry_style not in ["garden","clinic"] and g==G_LOBBY and door_at>=0 and L>=7.0 and top>=4.0 and cover_skip=="" and si.kind not in GRAND_KINDS and entry_style not in DISTRICT and not (player_windows and entry_style in POSTWAR):
 			_lobby_entry(mb,(p+q)*0.5,e/L,bbl,office,year,bc,si.fh,finish)
-		if player_windows and g==G_LOBBY and i==door_wall and top>4.0*FLOOR_M and L>=6.0 and fam.get_slice("#",0) in TOWERS:
+		if not portal and player_windows and g==G_LOBBY and i==door_wall and top>4.0*FLOOR_M and L>=6.0 and fam.get_slice("#",0) in TOWERS:
 			var mid := (p+q)*0.5
 			var classic := fam.get_slice("#",0) in ["vault","parkstone","recessed","petal"]
 			_finish("StoneMarquee" if classic else "CableMarquee",g3(mid.x,mid.y,0),e/L,minf(1.25,L/7.0))
@@ -3454,7 +3476,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			if packed>=0: door_at=-1.0-packed
 		# One principal opening per deed. The stoop uses the same bay center.
 		var tangent_dir := e/L
-		if door_at >= 0.0 and g == G_DOOR and top >= 3.5 and fam.get_slice("#",0) in ["italianate","queenanne","federal","brick"] + ORNATE:
+		if not portal and door_at >= 0.0 and g == G_DOOR and top >= 3.5 and fam.get_slice("#",0) in ["italianate","queenanne","federal","brick"] + ORNATE:
 			_portal(mb,p+tangent_dir*door_at,tangent_dir,fam,bc)
 			if player_windows and fam.begins_with("italianate"):
 				var at := p+tangent_dir*door_at
@@ -3596,16 +3618,16 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 		if prism and street[i] and not party[i]:
 			_prism_coping(p,e,top,prism_uppers)
 		if street[i] and not party[i] and style_key=="rivercourt":
-			DISTRICT[style_key].detail(self,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier and terrace.is_empty(),tint.b)
+			DISTRICT[style_key].detail(self,p,e,base,top,fam,g,door_at>=0 and not portal,is_roof and final_tier and terrace.is_empty(),tint.b)
 		elif street[i] and not party[i] and style_key in DISTRICT:
-			DISTRICT[style_key].detail(self,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier)
+			DISTRICT[style_key].detail(self,p,e,base,top,fam,g,door_at>=0 and not portal,is_roof and final_tier)
 		elif (player_windows or folded_skin or prism or stone_bays) and street[i] and not party[i] and style_key in TOWERS:
 			_tower_face(mb,p,e,base,y1 if continuous else top,fam,bc,col,Color(fid,G_NONE,-1,wall_seed),c1,player_windows,rake if continuous else {})
 		elif street[i] and not party[i] and ((player_windows and style_key in POSTWAR) \
 				or style_key in WORKS or (vid>=0 and style_key=="madison")):
 			# Generated Madison walls use the lighter folded metal kit.
 			# Player projects keep the fully modelled PW4 bays.
-			_period_face(mb,p,e,base,top,fam,g,door_at>=0,is_roof and final_tier,player_windows,grade_level)
+			_period_face(mb,p,e,base,top,fam,g,door_at>=0 and not portal,is_roof and final_tier,player_windows,grade_level)
 		if street[i] and L > 0.8 and fam.get_slice("#",0) in ORNATE:
 			_ornament(mb,p,e,base,top,is_roof and (final_tier or style_key not in ["artdeco","beaux"]),fam,si,bc,wc)
 		if para > 0.25:
@@ -3731,7 +3753,7 @@ func _volume(mb: MB, ring: PackedVector2Array, base: float, top: float, fam: Str
 			# the fascia's lower moulding: a small ledge between the sign board and the glass
 			_band(mb, ring, shopw, si["fh"] * 0.775, si["fh"] * 0.79, 0.14, bc.lerp(Color(0.035,0.042,0.048),0.64), 0, true)
 	# shop awnings on the shopfront walls
-	if base < 0.5 and top > FLOOR_M * 1.4 and top >= float(si.fh):
+	if base < 0.5 and (top > FLOOR_M * 1.4 or mb.desk_style.has("frontage")) and top >= float(si.fh):
 		for i in N:
 			var g: int = (gk & 15) if i == door_wall else (gk >> 4)
 			if open[i] and g == G_SHOP and lens[i] > 3.5:
@@ -5609,7 +5631,10 @@ func _mansard(mb: MB, ring: PackedVector2Array, z0: float, h: float, run: float,
 		if fam.get_slice("#",0)=="beaux" and pi_.distance_to(qi)>1.6:
 			_dormers(mb,p,e,z0,h,run,fam,col)
 		var nn := Vector3(n.x * h, run, -n.y * h).normalized()
-		mb.quad(band_mat, g3(p.x, p.y, z0), g3(q.x, q.y, z0), g3(qi.x, qi.y, z0 + h), g3(pi_.x, pi_.y, z0 + h), nn, ZUV, Vector2.ZERO, col)
+		if mb.desk_style.has("roofMetal"):
+			_metal_pitch(mb,g3(p.x,p.y,z0),g3(q.x,q.y,z0),g3(qi.x,qi.y,z0+h),g3(pi_.x,pi_.y,z0+h),col,0.47)
+		else:
+			mb.quad(band_mat, g3(p.x, p.y, z0), g3(q.x, q.y, z0), g3(qi.x, qi.y, z0 + h), g3(pi_.x, pi_.y, z0 + h), nn, ZUV, Vector2.ZERO, col)
 	var tri := Geometry2D.triangulate_polygon(inner)
 	for i in range(0, tri.size() - 2, 3):
 		var a := inner[tri[i]]; var b := inner[tri[i + 1]]; var c := inner[tri[i + 2]]
@@ -6486,10 +6511,12 @@ func _dyn_building(mb: MB, it: Dictionary) -> void:
 	# Explicit depth and a second bay skin own the plane, even for "flat".
 	if design is Dictionary:
 		mb.custom_depth = design.get("depth","")!="" or (design.get("depthAdd") is Array and not design.depthAdd.is_empty()) or (design.get("second") is Dictionary and design.second.get("at")!="top")
+	mb.desk_style = design if design is Dictionary else {}
 	mb.desk_finish = it.get("finish",{})
 	await _draw_dyn_building(mb,it)
 	if it.has("site"): lot_ring[bbl] = original
 	mb.custom_depth = false
+	mb.desk_style = {}
 	mb.desk_finish = {}
 	mb.desk_trim = Color.TRANSPARENT
 
@@ -6581,6 +6608,9 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 		# A previous base selection can survive a switch to retail in a saved design.
 		if bool(it.get("shops", false)) and base_k in ["plain", "stone", "lobby"]:
 			base_k = ""
+		# an entrance of the player's own needs a door to stand round
+		if base_k=="" and not bool(it.get("shops",false)) and d.get("frontage","") in FAC.ENTRANCES and (gk&15)!=G_LOADING:
+			gk = G_DOOR if d.frontage=="stoop" or (gk&15)==G_DOOR else G_LOBBY
 		if base_k == "lobby":
 			gk = G_LOBBY | (G_LOBBY << 4)
 		elif base_k == "plain":
@@ -6642,7 +6672,9 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 				z1 = cut
 				roofed = false
 				last = false
-			if z0 < 0.5 and base_k in ["stone", "columns", "arcade"] and z1 >= fh * 2.0 - 0.01 and (base_k!="columns" or z1>fh*2.0+0.01):
+			# (a plan with no room for a floor set back 3 m stands on the ground)
+			var sets_back: bool = base_k=="stone" or not Geometry2D.offset_polygon(tr,-3.0).is_empty()
+			if z0 < 0.5 and base_k in ["stone", "columns", "arcade"] and sets_back and z1 >= fh * 2.0 - 0.01 and (base_k!="columns" or z1>fh*2.0+0.01):
 				# THE BASE THEY CHOSE: a rusticated stone ground floor, or the lobby set back behind columns
 				var bh: float = fh * (2.0 if base_k == "columns" else 1.0)
 				if base_k == "stone":
@@ -6667,7 +6699,7 @@ func _draw_dyn_building(mb: MB, it: Dictionary) -> void:
 			_pitched(mb, top_ring, h, roof, fh, tint, fam)
 		if bool(it.get("reno", false)):
 			_reno_scaffold(mb, ring, h, bbl)
-		_dyn_kit(it, ring, fam, spans, year, gk, balconies, loggias)
+		_dyn_kit(it, ring, fam, spans, year, G_NONE if d.get("frontage","")=="stoop" else gk, balconies, loggias)   # (a chosen stoop has its own steps)
 		if not rooftop.is_empty() and crown in ["", "none"]:
 			pass
 		elif crown != "" and crown != "none" and not pitched:
@@ -6757,6 +6789,7 @@ func _north_lights(mb: MB, a: Vector3, b: Vector3, c: Vector3, d: Vector3, seed 
 	var count := maxi(2,roundi(a.distance_to(b)/7.5))
 	var lift := Vector3.UP*minf(2.6,a.distance_to(b)/count*0.39)
 	var zinc := _lin("535e60").lerp(_lin("879092"),seed)
+	if mb.desk_style.has("roofMetal"): zinc = _lin(FAC.ROOF_METAL.get(mb.desk_style.roofMetal,FAC.ROOF_METAL.zinc))
 	var frame := _lin("35424a")
 	for i in count:
 		var u := float(i)/count
@@ -6785,6 +6818,8 @@ func _north_lights(mb: MB, a: Vector3, b: Vector3, c: Vector3, d: Vector3, seed 
 func _pitched(mb: MB, ring: PackedVector2Array, top: float, kind: String, fh: float, tint: Color, fam := "") -> void:
 	var r := _ccw(ring)
 	var col := _lin(["4a5058", "3e434a", "8a4a32", "6b3a2a"][int(tint.g * 4.0) % 4])
+	var seamed: bool = mb.desk_style.has("roofMetal")
+	if seamed: col = _lin(FAC.ROOF_METAL.get(mb.desk_style.roofMetal,FAC.ROOF_METAL.zinc))
 	if kind in ["gambrel", "mansard"] or r.size() != 4:
 		_mansard(mb, r, top, fh * 1.4, minf(2.2, sqrt(_area(r)) * 0.14), col, fam)
 		return
@@ -6807,10 +6842,18 @@ func _pitched(mb: MB, ring: PackedVector2Array, top: float, kind: String, fh: fl
 		return
 	if kind == "shed":
 		var C2 := g3(c.x, c.y, top + rh); var E2 := g3(e.x, e.y, top + rh)
+		if seamed:
+			_metal_pitch(mb,A,B,C2,E2,col,tint.r)
+			_gable_end(mb,B,C,C2,col,true)
+			_gable_end(mb,E,A,E2,col,true)
+			_gable_end(mb,C,E,E2,col,true)
+			_gable_end(mb,C,E2,C2,col,true)
+			return
 		mb.quad(band_mat, A, B, C2, E2, Vector3.UP, ZUV, Vector2.ZERO, col)
-		mb.tri(band_mat, B, C, C2, Vector3.UP, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col * 0.8)
-		mb.tri(band_mat, E, A, E2, Vector3.UP, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col * 0.8)
-		mb.quad(band_mat, C, E, E2, C2, Vector3.UP, ZUV, Vector2.ZERO, col * 0.8)
+		_gable_end(mb,B,C,C2,col)
+		_gable_end(mb,E,A,E2,col)
+		_gable_end(mb,C,E,E2,col)
+		_gable_end(mb,C,E2,C2,col)
 		return
 	var R0 := g3(m0.x, m0.y, top + rh); var R1 := g3(m1.x, m1.y, top + rh)
 	if kind=="factory_gable":
@@ -6820,11 +6863,35 @@ func _pitched(mb: MB, ring: PackedVector2Array, top: float, kind: String, fh: fl
 		mb.tri(band_mat,B,C,R1,(C-B).cross(Vector3.UP).normalized(),Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,col)
 		mb.tri(band_mat,E,A,R0,(A-E).cross(Vector3.UP).normalized(),Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,col)
 		return
+	if seamed:
+		_metal_pitch(mb,A,B,R1,R0,col,tint.r)
+		_metal_pitch(mb,C,E,R0,R1,col,tint.r)
+		if kind == "hip":
+			_metal_pitch(mb,B,C,R1,R1,col,tint.r)
+			_metal_pitch(mb,E,A,R0,R0,col,tint.r)
+		else:
+			_gable_end(mb,B,C,R1,col,true)
+			_gable_end(mb,E,A,R0,col,true)
+		return
 	var up := Vector3.UP
 	mb.quad(band_mat, A, B, R1, R0, up, ZUV, Vector2.ZERO, col)
 	mb.quad(band_mat, C, E, R0, R1, up, ZUV, Vector2.ZERO, col)
-	mb.tri(band_mat, B, C, R1, up, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col * (0.85 if kind == "hip" else 0.7))
-	mb.tri(band_mat, E, A, R0, up, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col * (0.85 if kind == "hip" else 0.7))
+	if kind != "hip":
+		_gable_end(mb,B,C,R1,col)
+		_gable_end(mb,E,A,R0,col)
+		return
+	mb.tri(band_mat, B, C, R1, up, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col * 0.85)
+	mb.tri(band_mat, E, A, R0, up, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, col * 0.85)
+
+
+# The upright end under a pitched roof, facing out: in the roof's own seamed metal, or painted to match its slopes.
+func _gable_end(mb: MB, a: Vector3, b: Vector3, c: Vector3, col: Color, seamed := false) -> void:
+	var n := (b-a).cross(c-a)
+	n = Vector3(n.x,0.0,n.z).normalized()
+	if seamed:
+		mb.tri(roofs_mat,a,b,c,n,Vector2(0.0,0.48),Vector2(0.0,0.48),Vector2.DOWN,Vector2(0.47,atan2(b.z-a.z,b.x-a.x)/TAU),Color(col.r,col.g,col.b,7.0/255.0))
+	else:
+		mb.tri(ceramic,a,b,c,n,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,col*1.1)
 
 
 # THE FRONT'S DEPTH (BuildingDesign.depth and depthAdd): floor bands (white slab-edge ledges), a

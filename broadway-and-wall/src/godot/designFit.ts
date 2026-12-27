@@ -1,4 +1,5 @@
 import type { BuildingDesign } from "@/shared/engineTypes";
+import { skyPart } from "./streetSky";
 import { styleOf, secondaryFacade, facadeAllowed } from "./facades";
 import { drawsForm, readWhole, wallAfter, wholeOf, withoutWhole, writeWhole } from "./masonDesign";
 
@@ -133,7 +134,11 @@ export function fitFinishes(input: BuildingDesign, use: string, floors: number, 
   const style = styleOf(d.facade);
   if (!facadeAllowed(d.facade, use) || (style && floors > style.maxFloors)) {
     delete d.facade;
-    if (!whole) delete d.kit;
+    if (!whole) {
+      const sky = skyPart(d.kit);
+      if (sky) d.kit = sky;
+      else delete d.kit;
+    }
     delete d.kitColour;
     delete d.ground;
     delete d.top;

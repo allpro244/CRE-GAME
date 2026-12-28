@@ -3997,6 +3997,8 @@ export interface Exit {
     takenBy?: string;
     /** What its taking did to your cash: the sale's money after its loans and tax, less what your guarantee cost. A pool sold for one debt has it on its last building. */
     takenCash?: number;
+    /** What whoever took it paid you later, when it resold for more than the debt, and the tax on that. */
+    resold?: { m: number; cash: number; tax: number };
 }
 /**
  * One deed's equity cash, from the owner's side: positive back to the owner,

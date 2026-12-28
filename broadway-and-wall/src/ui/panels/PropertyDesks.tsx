@@ -223,7 +223,7 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
   const canAsk = !filed && w.asks < 1 && (loan.extensions ?? 0) < EXTENSIONS_MAX;
   // the ask is used up whatever they answer, and the answer is already known (workoutMood)
   // a first loan past its date is replaced by the firm on its own (playerworkout.rs auto_cure_if_funded)
-  const over = w.cause !== "arrears" && overWorth(game, parcels, h);
+  const over = overWorth(game, parcels, h);
   const renews = w.cause === "balloon" && !w.junior && !game.noAutoCure && !over;
   const limit = game.debtPolicy?.rollMaxJumpBp === undefined ? "" : ", unless the new rate exceeds your limit";
   const noAsk = !mood.willExtend ? "Extension would be refused today. One request per default."

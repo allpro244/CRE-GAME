@@ -60,7 +60,7 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     if (loan) kicker = `${lender}, ${kicker}`;
     // (a fund's own building is paid for by the fund, and your cash is not in it)
     sub = short ? `The paydown is more than ${whose}. If short, nothing is paid and the lender sweeps ${pool ? "every pledged building's" : "the building's"} cash flow.`
-      : `The paydown comes out of ${whose} unless income or value recovers first. You can pay down, refinance or sell before then.`;
+      : `The paydown comes out of ${whose}: more if a tenant leaves or value falls before the test, less if they recover. You can pay down, refinance or sell before then.`;
     rows = [
       ["Test", `${monthLabel(t.testM)}, ${left(t.testM)}`],
       [t.kind, readOf(t), "neg"],
@@ -75,7 +75,7 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
   } else if (c.kind === "tests") {
     const due = c.tests.filter((t) => testHolds(t.bbl, game)), months = new Set(due.map((t) => t.testM)), all = due.reduce((n, t) => n + t.need, 0);
     title = `${due.length} ${c.next ? "loan tests next month" : `loan${due.length === 1 ? "" : "s"} forecast to fail a test`}`;
-    sub = "Each paydown is automatic unless income or value recovers first. If cash is short, nothing is paid and the lender sweeps cash flow.";
+    sub = "Each paydown is automatic: more if a tenant leaves or value falls before the test, less if they recover. If cash is short, nothing is paid and the lender sweeps cash flow.";
     // a dozen rows is a screen; the rest are on the Debt page the button opens
     rows = [
       ...due.slice(0, 12).map((t): Fact => [loanName(t.bbl, (b) => placeName(parcels?.[b]?.address, b)),
@@ -114,6 +114,12 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
       ["Cash", usd(game.cash), game.cash < 0 ? "neg" : ""],
     ];
     acts = game.cash < 0 && Object.keys(game.holdings).length > 0 ? [["Open portfolio", () => { done(); st.setPage("portfolio"); }]] : [["Open debt", () => { done(); st.setPage("debt"); }]];
+  } else if (c.kind === "resold") {
+    title = `Resold, ${c.address}`;
+    if (c.by !== "creditors") kicker = `${c.by}, ${kicker}`;
+    sub = "It sold for more than the debt it was taken for. The rest is yours.";
+    rows = [["Paid to you", usd(c.paid)], c.tax > 0 && ["Tax on the gain", usd(c.tax), "neg"], c.tax > 0 && ["After tax", usd(c.paid - c.tax)], ["Cash", usd(game.cash), game.cash < 0 ? "neg" : ""]];
+    acts = [["Open books", () => { done(); st.setPage("books"); }]];
   } else if (c.kind === "outbid") {
     title = `Outbid, ${at}`;
     sub = `Sold to ${endStop(c.firm)}`;

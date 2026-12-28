@@ -8713,7 +8713,12 @@ pub struct Exit {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub takenBy: Option<String>,
     /// what its taking did to your cash: the sale's money after its loans and tax, less what your guarantee cost
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub takenCash: Option<JsNum>,
+    /// what whoever took it paid you later, when it resold for more than the debt
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub resold: Option<ExitResold>,
 }
+/// The month, what was paid to you, and the tax on it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ExitResold { pub m: JsNum, pub cash: JsNum, pub tax: JsNum }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]

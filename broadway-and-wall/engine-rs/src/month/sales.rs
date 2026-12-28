@@ -773,7 +773,7 @@ pub(crate) fn accept_sale_offer(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl:
     if !exchange { super::sale::note_sale_tax(s, yours, tax); }
     {
         let mut ex = Exit { bbl: bbl.into(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: crate::state::JsNum(price), basis: h.costBasis,
-            gain: crate::state::JsNum(gain), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };
+            gain: crate::state::JsNum(gain), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None, resold: None };
         let mut snap = lots::TownSnap::new(s, p);
         let mut dv = super::streetmonth::DeskViews::new(p);
         super::deedexit::settle_deed_payables_at_exit(s, &mut dv, p, &mut snap, bbl);

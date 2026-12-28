@@ -3,8 +3,8 @@
 #![cfg(feature = "typed-state")]
 
 use engine_rs::actions;
-use engine_rs::month::{tapetalk, with_held};
-use engine_rs::state::types::{GameState, NegotiationState};
+use engine_rs::month::{lots, talks as t, tapetalk, with_held};
+use engine_rs::state::types::{GameState, NegotiationState, StreetLoanStatus};
 use engine_rs::state::JsNum;
 use serde_json::{json, Value};
 use std::io::Read;
@@ -68,6 +68,53 @@ fn a_final_offer_is_taken_or_ends_the_talks() {
         }
     });
     assert!(ended >= 5, "only {ended}");
+}
+
+/// A listing in its last month is often signed for longer, later in the month its date runs out: the offer you called final, and its
+/// seller refused, was forgotten in between, and the next month it took more offers.
+#[test]
+fn a_final_offer_is_remembered_when_the_listing_runs_on() {
+    let mut held = 0;
+    towns(|| {
+        for (b, ask) in look(|s| s.listings.iter().map(|l| (l.bbl.clone(), l.ask.0)).collect::<Vec<_>>()) {
+            if ask < 50_000.0 { continue; }
+            look(|s| { let m = s.month.0; s.listings.iter_mut().find(|l| l.bbl == b).unwrap().expiresM = JsNum(m + 1.0); });
+            if act("negotiate", json!([b, (ask * 0.6).round(), true])).is_err() || talks(&b).is_some() { continue; }
+            look(|s| {
+                s.month = JsNum(s.month.0 + 1.0);
+                lots::with_parcels(|p| t::tick_talks(s, p));
+                let m = s.month.0;
+                s.listings.iter_mut().find(|l| l.bbl == b).unwrap().expiresM = JsNum(m + 1.0);
+            });
+            let again = act("negotiate", json!([b, (ask * 0.75).round(), false]));
+            assert!(again.as_ref().is_err_and(|e| e.contains("final offer")), "{b}: {again:?}");
+            look(|s| s.month = JsNum(s.month.0 - 1.0));
+            held += 1;
+        }
+    });
+    assert!(held >= 5, "only {held}");
+}
+
+/// "The loan is coming due", of a loan with years to run: it was behind on it, or on watch because the rents did not cover its payments.
+#[test]
+fn an_owner_says_what_is_wrong_with_its_loan() {
+    let (mut behind, mut watched) = (0, 0);
+    towns(|| for late in [true, false] {
+        for b in look(|s| s.streetLoans.as_ref().unwrap().0.iter().map(|x| x.0.clone()).collect::<Vec<_>>()) {
+            if look(|s| s.listings.iter().any(|l| l.bbl == b) || s.approaches.get(&b).is_some()) { continue; }
+            look(|s| {
+                let m = s.month.0;
+                let x = s.streetLoans.as_mut().unwrap().get_mut(&b).unwrap();
+                (x.status, x.maturityM) = (if late { StreetLoanStatus::Default } else { StreetLoanStatus::Watch }, JsNum(m + 40.0));
+            });
+            if act("approachOwner", json!([b])).is_err() { continue; }
+            let Some(say) = look(|s| s.approaches.get(&b).and_then(|a| a.say.clone())) else { continue };
+            assert!(!say.contains("coming due"), "{b}: forty months to run, and \"{say}\"");
+            if say.contains("behind on the loan") { behind += 1; } else if say.contains("costs me more than it brings in") { watched += 1; }
+        }
+        look(|s| s.approaches = engine_rs::state::JsMap::new());
+    });
+    assert!(behind >= 5 && watched >= 5, "{behind} behind, {watched} losing money");
 }
 
 #[test]

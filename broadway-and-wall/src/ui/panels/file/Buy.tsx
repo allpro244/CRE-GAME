@@ -22,18 +22,19 @@
 import { LOAN_MOVES, LoanSince } from "@/ui/panels/LoanSince";
 import { useClosingCheck } from "@/ui/closingCheck";
 import { WalkHere } from "@/ui/WalkDrop";
-import { nativeReadsVersion } from "@/iface/runtime";
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
+import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
-import type { GameState, BuiltClass, Approach, Talks } from "@/shared/engineTypes";
+import type { GameState, BuiltClass, Approach, DevUse, Talks } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable, ParcelRecord } from "@/data/types";
 import { openForTyping } from "@/ui/selectAll";
 import { resolveRec, marketValueBridge, capRateFor, capPlanBillMo, condWear, remainingAbatement, inPlace, appraise, ownedHoldingValue, ownedHoldingNoiYr } from "@/iface/gen/value";
 import type { ValueBridge } from "@/shared/types/engine/value";
-import { maxBuildable, replacementCost, takeoverEquityNeed } from "@/iface/gen/dev";
+import { maxBuildable, planDevelopment, programCost, programEffect, replacementCost, takeoverEquityNeed, tierProfit } from "@/iface/gen/dev";
+import { PROGRAMS } from "@/shared/dev";
 import { landSaleComps } from "./comps";
 import { LandComps } from "./LandComps";
 import { gradeOf, ownerOf } from "@/iface/gen/rivals";
@@ -77,6 +78,9 @@ import { blindBidPrice, parsePriceInput, nicePriceStep } from "@/ui/priceBounds"
 import { openViewOn } from "@/ui/deskView";
 import { beside } from "@/ui/listOrder";
 import { lotPlan, StageTable } from "./Stages";
+import { DESK_USES, coverFor, legalUses, mixFor, topFloors } from "@/ui/kit/scheme";
+import { bestFloors } from "@/iface/gen/proforma";
+import { CONSTRUCTION_LENDER } from "@/shared/types";
 import { useSettled } from "@/ui/useSettled";
 import { FundChoice, OfferPayer, closeWords, fundRefusal } from "@/ui/panels/FundSplit";
 import { fundLoanRoom, loanWithin } from "@/ui/fundLoans";
@@ -364,6 +368,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
         {priceReady && phase.k !== "contract" && <CashTable game={game} parcels={parcels} bbl={bbl} px={px} noi={built ? ip.noi : null} />}
         {priceReady && (phase.k === "listed" || phase.k === "talks" || !!bidOn) && <div className="pf-buy-small">{LOAN_MOVES}</div>}
         {!built && <LandComps game={game} parcels={parcels} bbl={bbl} />}
+        {built && memo.disclosed && ip.h && <PartsTable rec={rec} game={game} h={ip.h} />}
         {built && br && (
           <div className="pf-buy-pair">
             <AppraisalTable br={br} mixed={isMixedUse(rec)} rentVs={memo.roll ? leaseRentVsMarket(game.econ, rec, memo.roll) : null} />
@@ -466,6 +471,9 @@ function BuiltTable({ memo, ip, rec, px }: { memo: ReturnType<typeof readMemo>; 
   const at = useSettled(px), outlook = useMemo(() => (comm && parcels ? leaseOutlook(game, parcels, memo.bbl, comm, at) : null), [nativeReadsVersion(), game, parcels, memo.bbl, comm, at]);
   const emptyFrom = comm ? game.econ.streetRolls?.[memo.bbl]?.vac?.[comm] : undefined;
   const saved = useMemo(() => (parcels ? gaSavedYr(game, parcels, memo.bbl) : 0), [nativeReadsVersion(), game, parcels, memo.bbl]);
+  // (the saving goes by floor area in the district, so one big building earns some of it alone: manage.rs)
+  const othersHere = useMemo(() => !!parcels && Object.keys(game.holdings).some((b) => { const r = resolveRec(parcels, game, b); return b !== memo.bbl && !!r && r.class !== "land" && r.bldgArea > 0 && r.district === rec.district; }),
+    [nativeReadsVersion(), game, parcels, memo.bbl, rec.district]);
   const emptyM = emptyFrom !== undefined ? Math.round(game.month - emptyFrom) : 0;
   // PARTS PAST THEIR LIFE, at what the building's own page will ask to replace them (capplan.ts partSchedule, this month)
   const parts = ip.h ? partSchedule(game, rec, ip.h, 0, 2) : [], due = parts.filter((r) => r.m <= game.month);
@@ -491,11 +499,11 @@ function BuiltTable({ memo, ip, rec, px }: { memo: ReturnType<typeof readMemo>; 
         {memo.waltYrs !== null && <tr><td><Gloss term="WALT" /></td><td className="n">{memo.waltYrs.toFixed(1)} yr</td><td /><td /></tr>}
         {ip.h && <tr><td>Vacant</td><td className="n">{vac > 0.5 ? `${sf(Math.round(vac))}${emptyM > 0 ? `, ${emptyM} mo` : ""}` : "None"}</td><td className="n" colSpan={2}>{look && look.firms > 0 ? (outlook ? outlookLine(outlook, comm!) : `${look.firms} tenant${look.firms === 1 ? "" : "s"} seeking ${comm}`) : look ? `No ${comm} tenants looking` : ""}</td></tr>}
         {remnant >= 1 && vac <= 0.5 && <tr><td>Unleasable remnant</td><td className="n">{sf(Math.round(remnant))}</td><td /><td /></tr>}
-        {due.length > 0 && <tr><td>Replacements due now</td><td className="n pf-bad">{usd(due.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(due)}</td></tr>}
-        {soon.length > 0 && <tr><td>Due within 2 yr</td><td className="n pf-bad">{usd(soon.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(soon)}, from {monthLabel(soon[0].m)}</td></tr>}
+        {!known && due.length > 0 && <tr><td>Replacements due now</td><td className="n pf-bad">{usd(due.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(due)}</td></tr>}
+        {!known && soon.length > 0 && <tr><td>Due within 2 yr</td><td className="n pf-bad">{usd(soon.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(soon)}, from {monthLabel(soon[0].m)}</td></tr>}
         {upkeep > 0 && <tr><td>Upkeep</td><td className="n">{usd(upkeep)}/yr</td><td className="n" colSpan={2}>From closing, not in NOI</td></tr>}
         {ip.h && px > 0 && <tr><td>Added G&A</td><td className="n">{usd(gaAddedYr(px))}/yr</td><td className="n" colSpan={2}>Your staff, not in NOI</td></tr>}
-        {saved > 0 && <tr><td>Management saved</td><td className="n">{usd(saved)}/yr</td><td className="n" colSpan={2}>Off G&A, with your others in {rec.districtName ?? "the district"}</td></tr>}
+        {saved > 0 && <tr><td>Management saved</td><td className="n">{usd(saved)}/yr</td><td className="n" colSpan={2}>{othersHere ? "Off G&A, with your others in" : "Off G&A, for its size in"} {rec.districtName ?? "the district"}</td></tr>}
         {free > 0 && <tr><td>Free rent left</td><td className="n pf-bad">{usd(free)}</td><td className="n" colSpan={2}>To {monthLabel(freeTo)}, not yet taken off NOI</td></tr>}
         {yearShare >= 0.01 && <tr><td>Expiring in 12 mo</td><td className="n pf-bad">{Math.round(yearShare * 100)}% of rent</td><td /><td /></tr>}
         {ending.map((e) => (
@@ -506,13 +514,48 @@ function BuiltTable({ memo, ip, rec, px }: { memo: ReturnType<typeof readMemo>; 
   );
 }
 
+/**
+ * WHAT EACH PART COSTS TO REPLACE AND WHAT IT EARNS, before the bid: the owned building's own figures (programEffect), read
+ * on the building as it would convey. Shown once the rent roll is.
+ */
+function PartsTable({ rec, game, h }: { rec: ParcelRecord; game: GameState; h: NonNullable<ReturnType<typeof inPlace>["h"]> }) {
+  useNativeReads();
+  const { value: rows, placeholder } = withReadStatus(() => PROGRAMS.map((p) => ({ p, e: programEffect(game, rec, h, p), cost: programCost(rec, game, p) })));
+  if (placeholder) return <div className="pf-dim" role="status">Pricing replacements</div>;
+  const soon = rows.filter((r) => r.e.dueM <= game.month + 24), sum = soon.reduce((a, r) => a + r.cost, 0);
+  return (
+    <table className="tb">
+      <thead><tr><th>Replacements</th><th className="n">Due</th><th className="n">Cost</th><th className="n">Market rent</th><th className="n">After cost</th></tr></thead>
+      <tbody>{rows.map(({ p, e, cost }) => (
+        <tr key={p.id}><td>{p.label}</td><td className={"n" + (e.dueM <= game.month ? " pf-bad" : "")}>{e.dueM <= game.month ? "Now" : monthLabel(e.dueM)}</td><td className="n">{usd(cost)}</td>
+          <td className="n">{Math.abs(e.rent - e.rentNow) >= 500 ? `${usdSigned(e.rent - e.rentNow)}/yr` : "Unchanged"}{e.opexPct <= -0.005 ? <div className="pf-dim">OpEx {signedPc(e.opexPct, 0)}</div> : null}</td>
+          <td className={"n" + (e.left < 0 ? " pf-bad" : "")}>{usdSigned(e.left)}</td></tr>
+      ))}</tbody>
+      {sum > 0 && <tfoot><tr><td colSpan={2}>Due within 2 yr</td><td className="n">{usd(sum)}</td><td colSpan={2} /></tr></tfoot>}
+    </table>
+  );
+}
+
 function LandTable({ rec, game, parcels, px }: { rec: ParcelRecord; game: GameState; parcels: ParcelTable; px: number }) {
   useNativeReads();
   const most = maxBuildable(rec);
   // the same land residual the Market's Land table reads (landRead)
   const read = landRead(rec, game.econ);
   const pay = Math.max(0, read.builder) * rec.lotArea, best = buildNow(read);
-  const at = useSettled(px), plan = useMemo(() => lotPlan(game, parcels, rec, at), [nativeReadsVersion(), game, parcels, rec, at]);
+  // YOUR OWN SCHEME, BEFORE YOU PAY FOR THE LOT: the same plan the Build desk prices once you own it, with the land at the price typed.
+  // It opens on the building that pays now, or on the best size where none pays.
+  const legal = legalUses(rec, game.econ);
+  const [mine, setMine] = useState<{ use: DevUse; floors: number } | null>(null);
+  const use = mine?.use ?? (best?.use as DevUse | undefined) ?? legal[0] ?? "office", top = topFloors(rec, use);
+  const floors = Math.max(1, Math.min(top, mine?.floors ?? best?.floors ?? bestFloors(rec, use) ?? 1));
+  const own = !best || use !== best.use || floors !== best.floors;
+  // the use and the height settle as one scheme, and the figures name the scheme they were priced on
+  const at = useSettled(px), scheme = useSettled(DESK_USES.indexOf(use) * 1000 + floors);
+  const drawnUse = DESK_USES[Math.floor(scheme / 1000)] ?? use, drawn = scheme % 1000;
+  const { value: plan, placeholder: pricing } = useMemo(() => withReadStatus(() => (!best || drawnUse !== best.use || drawn !== best.floors
+    ? planDevelopment(game, parcels, rec.bbl, drawnUse, drawn, coverFor(rec, drawnUse, drawn), "gmp", undefined, { groundRetail: "auto", leadM: approvalWait(game, rec.bbl), mix: mixFor(drawnUse, drawn) }, CONSTRUCTION_LENDER, 0.5, at)
+    : lotPlan(game, parcels, rec, at))), [nativeReadsVersion(), game, parcels, rec, at, best?.use, best?.floors, drawnUse, drawn]);
+  const worth = plan && plan.exitYield > 0 ? plan.stabNoi / (plan.exitYield / 100) : 0, profit = plan && plan.exitYield > 0 ? tierProfit(plan) : null;
   return (<>
     <table className="tb"><tbody>
       <tr><td>Best size</td><td className="n">{most.gsf > 0 ? `${Math.round(most.gsf).toLocaleString()} GSF, ${most.floors} floor${most.floors === 1 ? "" : "s"}` : "None"}</td></tr>
@@ -520,7 +563,23 @@ function LandTable({ rec, game, parcels, px }: { rec: ParcelRecord; game: GameSt
       {pay > 0 && best && <tr><td>Scheme</td><td className="n">{capFirst(schemeLabel(best.use, best.floors))}</td></tr>}
       {pay > 0 && best && read.scheme && read.scheme.use !== best.use && <tr><td title="Other lots like this one would be built first, so land sells for less than the best building could pay">Land priced as</td><td className="n">{capFirst(schemeLabel(read.scheme.use, read.scheme.floors))}</td></tr>}
     </tbody></table>
-    {plan && <StageTable p={plan} waitM={approvalWait(game, rec.bbl)} />}
+    {legal.length > 0 && most.gsf > 0 && <div className="pf-try">
+      <div className="tb-h">Try a design{own && best && <button type="button" className="tb-link" onClick={() => setMine(null)}>Reset</button>}</div>
+      <div className="seg" role="group" aria-label="Use">{legal.map((u) => (
+        <button key={u} type="button" className={"seg-btn" + (u === use ? " on" : "")} aria-pressed={u === use} onClick={() => setMine({ use: u, floors: bestFloors(rec, u) ?? 1 })}>{capFirst(u === "multifamily" ? "apartments" : u === "mixed" ? "mixed use" : u)}</button>
+      ))}</div>
+      {top > 1 && <div className="pf-fin-lev"><span>Floors</span>
+        <input className="pf-range" type="range" min={1} max={top} step={1} value={floors} aria-label="Floors" onChange={(e) => setMine({ use, floors: Number(e.target.value) })} /><b>{floors}</b></div>}
+      {plan ? <>
+        <table className="tb"><tbody>
+          <tr><td>Building</td><td className="n">{Math.round(plan.sf).toLocaleString()} GSF, {drawn} floor{drawn === 1 ? "" : "s"}, standard quality</td></tr>
+          <tr><td>Value when leased</td><td className="n">{usd(worth)}</td></tr>
+          <tr><td>Profit after every cost</td><td className={"n" + ((profit ?? 0) < 0 ? " pf-bad" : "")}><b>{profit !== null ? usd(profit) : "None"}</b></td></tr>
+          <tr><td><Gloss term="yield on cost">Yield on cost</Gloss></td><td className="n">{plan.yieldOnCost.toFixed(2)}%</td></tr>
+        </tbody></table>
+        <StageTable p={plan} waitM={approvalWait(game, rec.bbl)} />
+      </> : <div className="pf-dim">{pricing ? "Pricing" : "Nothing can be built here as drawn."}</div>}
+    </div>}
   </>);
 }
 
@@ -732,8 +791,8 @@ function PriceLine({ apLabel, lo, hi, step, value, onChange, locked, ap, ask, as
   // said when a typed price was outside what can be offered here, so the change is never silent
   const [clamped, setClamped] = useState<string | null>(null);
   // the scale shows everything on the table, not only the handle's reach
-  const sG = settle && ask !== null && settle.G > 0 && settle.G < ask - 0.5 ? settle.G : null;
-  const marks = [lo, hi, ap.lo, ap.hi, ...(ask ? [ask] : []), ...(sG ? [sG] : []), ...(their ? [their] : []), ...trail.map((t) => t.price), ...(lastBid ? [lastBid] : [])]
+  const sG = settle?.known && ask !== null && settle.lo > 0 && settle.lo < ask - 0.5 ? { lo: settle.lo, hi: settle.hi, at: (settle.lo + settle.hi) / 2 } : null;
+  const marks = [lo, hi, ap.lo, ap.hi, ...(ask ? [ask] : []), ...(sG ? [sG.lo, sG.hi] : []), ...(their ? [their] : []), ...trail.map((t) => t.price), ...(lastBid ? [lastBid] : [])]
     .filter((x) => Number.isFinite(x) && x > 0);
   const dLo = Math.min(...marks) * 0.97, dHi = Math.max(...marks) * 1.02;
   const xOf = (v: number) => PADX + ((v - dLo) / Math.max(1, dHi - dLo)) * (W - 2 * PADX);
@@ -799,13 +858,12 @@ function PriceLine({ apLabel, lo, hi, step, value, onChange, locked, ap, ask, as
         {/* ask and their last number */}
         {ask !== null && <g><line x1={xOf(ask)} x2={xOf(ask)} y1={AXIS_Y - 10} y2={AXIS_Y + 8} className="pf-bpl-ask" />
           <text {...side(lblAsk, lblAsk < lblThem)} y={AXIS_Y - 46} className="pf-bpl-lbl pf-bpl-lbl-ask">{askLabel} {usd(ask)}</text></g>}
-        {/* WHERE THE SELLER IS READ TO SETTLE (acquire.ts settleRead): its line
-            from the ask to its target by its last month, as a firm on the
-            street reads it. At the ask when nothing on record says otherwise. */}
-        {sG !== null && settle && (
-          <g><line x1={xOf(sG)} x2={xOf(sG)} y1={AXIS_Y - 8} y2={AXIS_Y + 8} className="pf-bpl-settle" />
-            <text x={xOf(sG)} y={AXIS_Y + 34} className="pf-bpl-lbl" textAnchor="middle">Est. close {usd(sG)}</text>
-</g>
+        {/* WHERE THE SELLER IS READ TO SETTLE (acquire.rs settle_read): a range off the street's record until its own
+            counters show how fast it comes down, then one price. */}
+        {sG !== null && (
+          <g>{sG.hi - sG.lo > sG.hi * 0.005 && <rect x={xOf(sG.lo)} y={AXIS_Y - 8} width={Math.max(2, xOf(sG.hi) - xOf(sG.lo))} height={16} className="pf-bpl-settle-range" />}
+            {[...new Set([sG.lo, sG.hi])].map((v) => <line key={v} x1={xOf(v)} x2={xOf(v)} y1={AXIS_Y - 8} y2={AXIS_Y + 8} className="pf-bpl-settle" />)}
+            <text x={xOf(sG.at)} y={AXIS_Y + 34} className="pf-bpl-lbl" textAnchor="middle">Est. close {usd(sG.lo)}{usd(sG.hi) !== usd(sG.lo) ? ` to ${usd(sG.hi)}` : ""}</text></g>
         )}
         {/* the talks so far: you below the line, them above it */}
         {trail.map((t, i) => (
@@ -1247,6 +1305,19 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
 function BuyDrawer({ bbl, built, game, tab, onTab, onClose }: { bbl: string; built: boolean; game: GameState; tab: "memo" | "history"; onTab: (t: "memo" | "history") => void; onClose: () => void }) {
   useNativeReads();
   const timeline = tab === "history" ? propertyTimeline(game, bbl) : [];
+  // Escape closes the drawer and leaves the page, as on a building you own (PropertyFile.tsx). A card on top keeps its own.
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || useStore.getState().bizFocus !== null || document.querySelector(".modal-backdrop")) return;
+      close.current();
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, []);
   return createPortal(
     <div className="pf-drawer-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <aside className="pf-drawer" role="dialog" aria-label="Property records">

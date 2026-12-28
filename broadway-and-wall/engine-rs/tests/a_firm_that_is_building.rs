@@ -85,6 +85,31 @@ fn a_builder_is_bought_with_its_jobs() {
 }
 
 #[cfg_attr(test, test)]
+fn a_stopped_job_starts_again_and_a_signed_lease_comes_across() {
+    town(TOWNS[1]);
+    let start = look(|s| s.clone());
+    let id = builders().into_iter().find(|id| ask("takePrivateQuote", json!([id]))["available"] == true).expect("a builder for sale");
+    let buy = || {
+        let q = ask("takePrivateQuote", json!([id]));
+        let out = engine_rs::actions::act_held("offerTakePrivate", &json!([id, q["ask"], "cash"]).to_string()).unwrap();
+        let head: Value = serde_json::from_str(out.split('\u{1}').next().unwrap()).unwrap();
+        assert!(head["err"].is_null() && look(|s| s.rivals.iter().any(|r| r.id == id && r.takenPrivateM.is_some())), "{head}");
+    };
+    let mine = |j: &engine_rs::state::types::GameStateCityJobsItem| j.firmId.as_deref() == Some(id.as_str());
+    // stopped: what stands is still there after the month that clears a frame nobody took on
+    let bbl = look(|s| { let j = s.cityJobs.iter_mut().flatten().find(|j| mine(j)).unwrap(); j.orphaned = Some(true); j.bbl.clone() });
+    buy();
+    let run: Value = serde_json::from_str(&engine_rs::month_run_held(r#"{"prologue":true}"#, 0)).unwrap();
+    assert!(run["at"].is_null());
+    assert!(look(|s| s.developments.get(&bbl).is_some()), "the stopped building was paid for and is gone");
+    // running, with a lease signed and a centre's draw
+    look(|s| { *s = start; let j = s.cityJobs.iter_mut().flatten().find(|j| mine(j)).unwrap(); j.draw = Some(JsNum(0.7));
+        j.signed = Some(vec![serde_json::from_value(json!({ "sf": 2000, "use": "retail", "discount": 0, "name": "Harbor Books" })).unwrap()]); });
+    buy();
+    look(|s| { let d = s.developments.get(&bbl).unwrap(); assert_eq!((d.draw.map(|v| v.0), d.signed.as_ref().map_or(0, |v| v.len())), (Some(0.7), 1)); });
+}
+
+#[cfg_attr(test, test)]
 fn a_buyer_that_cannot_finish_the_job_is_told_so() {
     town(TOWNS[1]);
     let start = look(|s| s.clone());
@@ -127,6 +152,7 @@ fn a_firm_out_of_money_is_not_healthy() {
 #[cfg(not(test))]
 fn main() {
     a_builder_is_bought_with_its_jobs();
+    a_stopped_job_starts_again_and_a_signed_lease_comes_across();
     a_buyer_that_cannot_finish_the_job_is_told_so();
     a_firm_out_of_money_is_not_healthy();
 }

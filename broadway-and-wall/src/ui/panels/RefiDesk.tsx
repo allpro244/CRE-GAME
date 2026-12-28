@@ -239,9 +239,9 @@ export function RefiSection({ bbl }: { bbl: string }) {
       )}
 
       {/* Every lender at once, with what stopped each one, sorted by what reaches you. */}
-        <table className="tbl">
+        <table className="tb tb-pick">
           <thead>
-            <tr><th>Lender</th><th className="num">Rate</th><th className="num"><Gloss term="all-in rate">All-in</Gloss></th><th className="num"><Gloss term="LTV" /></th><th className="num">Loan</th><th className="num">Net to you</th></tr>
+            <tr><th>Lender</th><th className="n">Rate</th><th className="n"><Gloss term="all-in rate">All-in</Gloss></th><th className="n"><Gloss term="LTV" /></th><th className="n">Loan</th><th className="n">Net to you</th></tr>
           </thead>
           <tbody>
             {[...deskQuotes]
@@ -255,13 +255,8 @@ export function RefiSection({ bbl }: { bbl: string }) {
               .map(({ x, px, net }) => (
                 <tr
                   key={x.id}
-                  className={x.id === picked ? "" : "dim"}
-                  style={{
-                    cursor: x.available && x.maxProceeds > 0 ? "pointer" : "not-allowed",
-                    opacity: x.available && x.maxProceeds > 0 ? undefined : 0.5,
-                    background: x.id === picked ? "rgba(120,160,255,0.14)" : undefined,
-                    fontWeight: x.id === picked ? 600 : undefined,
-                  }}
+                  aria-disabled={!(x.available && x.maxProceeds > 0) || undefined}
+                  className={x.id === picked ? "cap-on" : undefined}
                   onClick={() => { if (x.available && x.maxProceeds > 0) choose(x.id); }}
                   // The table is the picker (a row of buttons above it said the
                   // same thing twice), so it takes the keyboard too.
@@ -269,9 +264,11 @@ export function RefiSection({ bbl }: { bbl: string }) {
                   aria-selected={x.id === picked}
                   onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && x.available && x.maxProceeds > 0) { e.preventDefault(); choose(x.id); } }}
                 >
-                  <td>
+                  <td className="cap-wrap">
                     {x.lender}, {loanWords(x)}
-                    <div className="dim" style={{ fontSize: 11, fontWeight: 400 }}>
+                    {/* what sized it: on the lender being read, and on one that says no */}
+                    {(x.id === picked || !x.available || !(px > 0)) && <>
+                    <div className="debt-sub">
                       {x.why ?? (px > 0 ? `Limited by ${limitWord(x.binding)}${x.bindingWhy ? `. ${x.bindingWhy}` : ""}` : "Declined")}
                     </div>
                     {/* A desk whose `why` already names the rent-roll haircut
@@ -279,18 +276,19 @@ export function RefiSection({ bbl }: { bbl: string }) {
                         window or its own appetite cutting the stated advance.
                         Both reasons, or the player fixes the wrong one. */}
                     {x.why && px > 0 && x.advanceWhy && !x.why.includes(x.advanceWhy) && (
-                      <div className="dim" style={{ fontSize: 11, fontWeight: 400 }}>{x.advanceWhy}</div>
+                      <div className="debt-sub">{x.advanceWhy}</div>
                     )}
                     {x.available && (x.sheetWhy || (px > 0 && Math.abs(x.advanceToday - x.advanceLtv) > 0.02)) && (
-                      <div className="dim" style={{ fontSize: 11, fontWeight: 400 }}>Max LTV {(x.advanceLtv * 100).toFixed(0)}%{x.sheetWhy ? `: ${x.sheetWhy}` : ""}</div>
+                      <div className="debt-sub">Max LTV {(x.advanceLtv * 100).toFixed(0)}%{x.sheetWhy ? `: ${x.sheetWhy}` : ""}</div>
                     )}
+                    </>}
                   </td>
-                  <td className="num">{x.available ? pct(x.ratePct) : ""}</td>
-                  <td className="num">{x.available && px > 0 ? pct(x.allInPct) : ""}</td>
+                  <td className="n">{x.available ? pct(x.ratePct) : ""}</td>
+                  <td className="n">{x.available && px > 0 ? pct(x.allInPct) : ""}</td>
                   {/* the advance sized today, not the term sheet's */}
-                  <td className="num">{px > 0 ? `${((100 * px) / Math.max(1, lentOn(game, game.holdings[bbl], x, value))).toFixed(0)}%` : ""}</td>
-                  <td className="num">{px > 0 ? usd(px) : ""}</td>
-                  <td className="num" style={{ color: net > 0 ? undefined : "#a8402e" }}>
+                  <td className="n">{px > 0 ? `${((100 * px) / Math.max(1, lentOn(game, game.holdings[bbl], x, value))).toFixed(0)}%` : ""}</td>
+                  <td className="n">{px > 0 ? usd(px) : ""}</td>
+                  <td className={"n" + (px > 0 && net < 0 ? " neg" : "")}>
                     {px > 0 ? usd(net) : ""}
                   </td>
                 </tr>
@@ -340,15 +338,15 @@ export function RefiSection({ bbl }: { bbl: string }) {
         const cell = (k: string, now: string, after: string, bad?: boolean) => (
           <tr>
             <td>{k}</td>
-            <td className="num dim">{now}</td>
-            <td className={"num" + (bad ? " neg" : "")}><strong>{after}</strong></td>
+            <td className="n">{now}</td>
+            <td className={"n" + (bad ? " neg" : "")}><strong>{after}</strong></td>
           </tr>
         );
         return (
           <div style={{ marginTop: 6 }}>
-            <table className="tbl">
+            <table className="tb">
               <thead>
-                <tr><th>On underwritten NOI</th><th className="num">Today</th><th className="num">After</th></tr>
+                <tr><th>On underwritten NOI</th><th className="n">Today</th><th className="n">After</th></tr>
               </thead>
               <tbody>
                 {cell(mezzBal > 0 ? "Total debt" : "Loan", usd(curBal), usd(proceeds))}

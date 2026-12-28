@@ -437,7 +437,7 @@ fn scheduled_distribution(s: &mut GameState) -> f64 {
 /// markSponsor: a black mark on the player's record, said out loud when it costs institutional standing.
 fn mark_sponsor(s: &mut GameState, address: &str, amount: f64) {
     let before = sponsor_standing(s).institutional;
-    s.sponsor.events.push(SponsorEvent { m: s.month, kind: serde_json::from_value(serde_json::Value::String("forced".into())).unwrap(), address: address.into(), amount: JsNum(round(amount)) });
+    s.sponsor.events.push(SponsorEvent { m: s.month, kind: serde_json::from_value(serde_json::Value::String("forced".into())).unwrap(), address: address.into(), amount: JsNum(round(amount)), lost: None });
     if before && !sponsor_standing(s).institutional {
         news(s, NewsItemKind::Warn, "You lost your standing with lenders: only bridge, mezzanine and land loans are open to you until this ages off your record.".into());
     }

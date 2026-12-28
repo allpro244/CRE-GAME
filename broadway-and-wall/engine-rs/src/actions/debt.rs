@@ -144,7 +144,9 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "workoutMood" => {
             let (lender, bbl) = (text(args, 0), args.get(1).and_then(|v| v.as_str()).map(|x| x.to_string()));
             let m = crate::month::playerworkout::workout_mood(s, &lender, bbl.as_deref());
-            ret(serde_json::json!({ "willExtend": m.will_extend, "why": m.why, "feePct": m.fee_pct, "bumpPct": m.bump_pct, "paydownPct": m.paydown_pct }))
+            let hand_back = bbl.map_or((0.0, 0.0), |b| with_town(s, |s, dv, p, snap| crate::month::playerworkout::hand_back_costs(s, dv, p, snap, &b)));
+            ret(serde_json::json!({ "willExtend": m.will_extend, "why": m.why, "feePct": m.fee_pct, "bumpPct": m.bump_pct, "paydownPct": m.paydown_pct,
+                "handBackTax": hand_back.0, "handBackLoss": hand_back.1 }))
         }
         "pledgeable" => { let v = with_town(s, super::quotes::pledgeable); ret(v) }
         // read only: a deed's debt readings, on its holding or a what-if one the screen passes (args: bbl, holding?)
@@ -408,8 +410,9 @@ pub fn mezz_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate:
         return empty("Cordage lends only behind a fixed-rate first mortgage held by First Harbor, Alden (30 yr amortization), Pelican or Meridian Street.");
     }
     let product = qt::product_by_id("mezz").expect("the mezz sheet");
-    if !pq::product_open(s, &product) || !qt::window_open(s, &product) { return empty("Cordage is not quoting you mezzanine debt at this time."); }
-    let value = credit::live_holding_value(s, dv, &rec, &h);   // new money: the day's appraisal
+    if let Some(why) = pq::closed_why(s, &product) { return empty(&why); }
+    if !qt::window_open(s, &product) { return empty("Cordage is not quoting you mezzanine debt at this time."); }
+    let (value, held) = mezz_value(s, dv, p, snap, &h, &rec);
     let klass = rec.class.as_str();
     let attach0 = if value > 0.0 { loan.balance.0 / value } else { 0.0 };
     let sheet = qt::stated_ltv(s, &product, Some(klass), Some(h.condition.as_str()), attach0, qt::LossAt::default(), 1.0, false);
@@ -421,7 +424,16 @@ pub fn mezz_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate:
     let spread = pricing::mezz_spread(s, &product, qt::loan_el(s, &product, stack_top, Some(klass), attach));
     let rate_pct = pricing::bank_rate_pct(s.econ.indexRate.0, spread, pricing::sponsor_standing(s).spread_add, 0.0, 0.0);
     MezzQuote { available: true, principal, ratePct: rate_pct, points: crate::month::tables::get(crate::month::tables::PRODUCT_POINTS, "mezz").unwrap_or(0.0),
-        termM: product.term_m, ltvCombined: (loan.balance.0 + principal) / max(1.0, value), why: None }
+        termM: product.term_m, ltvCombined: (loan.balance.0 + principal) / max(1.0, held), why: None }
+}
+/// What Cordage lends against: (that, the first lender's appraisal, which the page shows both loans against). Today's
+/// appraisal, and no more than the building cost while it is newly bought, as for any lender (balloon.rs debt_collateral),
+/// nor than the first lender holds it at: the two loans went to 108% of the price, and the page promised 91% and then
+/// showed 109%.
+fn mezz_value(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, h: &Holding, rec: &ParcelRecord) -> (f64, f64) {
+    let c = crate::month::balloon::debt_collateral(s, dv, p, snap, h, rec);
+    let held = crate::month::playerloans::lender_value(s, dv, rec, h);
+    (min(held, c.cost_cap.map_or(c.value, |k| min(c.value, k))), held)
 }
 
 /// debt.ts placeMezz (withinAdvanceCap over placeMezzUncapped): Cordage's mezz closed behind the senior, the points
@@ -448,7 +460,7 @@ fn place_mezz_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &c
     crate::month::fund::log_books_deed(s, "debtSvc", points, bbl, false);
     let product = qt::product_by_id("mezz").expect("the mezz sheet");
     let h = s.holdings.get(bbl).unwrap().clone();
-    let orig_value = round(credit::live_holding_value(s, dv, &rec, &h));
+    let orig_value = round(mezz_value(s, dv, p, snap, &h, &rec).0);
     let month = s.month.0;
     let mezz: Loan = serde_json::from_value(serde_json::json!({
         "product": "mezz", "holder": "Cordage Debt Partners", "floating": false, "points": q.points, "recourse": false,
@@ -514,10 +526,7 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
     let Some(product) = qt::product_by_id(product_id) else { return Outcome::err("Pick an available lender.") };
     let label = crate::month::tables::PRODUCT_FULL_LABELS.iter().find(|x| x.0 == product.id).map_or("", |x| x.1);
     if product.mezz { return Outcome::err("This is a mezzanine loan. Use Place mezz."); }
-    if !pq::product_open(s, &product) {
-        let mark = crate::month::pricing::sponsor_standing(s).mark;
-        return Outcome::err(format!("{label} declined on your credit record: {}. Bridge lenders may still quote.", credit::standing_label(mark)));
-    }
+    if let Some(why) = pq::closed_why(s, &product) { return Outcome::err(why); }
     let coll = balloon::debt_collateral(s, dv, p, snap, &h, &rec);
     let value = match coll.cost_cap { Some(cap) if qt::loss_class_of(&product) != "junior" => min(coll.value, cap), _ => coll.value };
     if !qt::on_income(&product) && !coll.vacant_dirt {
@@ -584,6 +593,8 @@ fn refinance_uncapped(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &cr
     {
         let h = s.holdings.get_mut(bbl).unwrap();
         h.loan = crate::state::Nullable::Val(new_loan);
+        // the new lender's own appraisal stands: in the old one's yearly month its figure was kept, and a loan could open in breach
+        (h.apprV, h.apprM) = (None, None);
         if h.mezz.is_some() { h.mezz = Some(crate::state::Nullable::Null); }
     }
     if let Some(w) = s.workouts.as_mut() { w.remove(bbl); }

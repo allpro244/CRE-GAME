@@ -249,6 +249,8 @@ fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, addr
     let mezz_claim = bal - senior_claim;
     let net = sale::sale_tax_quote(&h, gross, s).0;
     let shortfall = max(0.0, bal - net);
+    let tax = sale::surrender_tax(s, &h, net, &[(senior_claim, loan_of(&h).is_some_and(|l| l.recourse == Some(true))), (mezz_claim, mezz_of(&h).is_some_and(|m| m.recourse == Some(true)))], 0.0, 0.0);
+    sale::pay_surrender_tax(s, tax);
     let (to_sponsor, to_vehicle, _) = playerexit::route_proceeds(s, Some(&h), max(0.0, net - bal));
     let surplus = to_sponsor + to_vehicle;
     if surplus > 0.0 { s.cash = JsNum(s.cash.0 + surplus); fund::log_books_deed(s, "sold", surplus, bbl, false); }
@@ -337,11 +339,13 @@ fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, addr
     s.lois.retain(|l| l.bbl != bbl);
     playerexit::note_taken(s, bbl, &holder, cash0);
     playerexit::mark_sponsor(s, if recourse { SponsorEventKind::Deficiency } else { SponsorEventKind::Seized }, address, if recourse { you_pay } else { shortfall });
+    playerexit::lenders_lost(s, &[(&senior_holder, if loan_rec { 0.0 } else { senior_hole }), (&mezz_holder, if mezz_rec { 0.0 } else { mezz_hole })]);
     playerloans::bump_lender_rel(s, &holder, -20.0);
     let tail = if shortfall > 0.0 {
         if recourse { format!("You guaranteed the loan, so {} of the {} shortfall is charged to you.{}", money(you_pay), money(shortfall), if lender_loss.is_empty() { String::new() } else { format!(" Written off: {lender_loss}.") }) }
         else { format!("{not_called}, so the {} shortfall is written off: {lender_loss}.", money(shortfall)) }
     } else { format!("The debt is repaid. Surplus to you: {}.", money(surplus)) };
+    let tail = if tax > 0.0 { format!("{tail} Tax on the debt cleared: {}.", money(tax)) } else { tail };
     news(s, NewsItemKind::Warn, format!("{holder} took {address} at auction for {} on a credit bid. {tail}", money(gross)));
 }
 

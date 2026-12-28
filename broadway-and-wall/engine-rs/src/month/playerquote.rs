@@ -98,8 +98,20 @@ pub fn guarantor_cap(nw: Option<f64>, p: &Product) -> f64 {
 fn terms(p: &Product) -> &'static (&'static str, bool, &'static str, f64, f64) { T::PRODUCT_TERMS.iter().find(|r| r.0 == p.id).unwrap() }
 pub fn recourse(p: &Product) -> bool { terms(p).1 }
 /// debt.ts productOpen: a sponsor shut out of institutional money gets only hard money, mezz and land paper
-pub fn product_open(s: &GameState, p: &Product) -> bool {
-    sponsor_standing(s).institutional || p.id == "cordage" || p.id == "mezz" || !qt::on_income(p)
+pub fn product_open(s: &GameState, p: &Product) -> bool { closed_why(s, p).is_none() }
+/// Why a lender will not look at you at all: your record, or the money it lost on you itself.
+/// A LENDER YOU COST MONEY DOES NOT LEND TO YOU AGAIN while that is on your record. It lent the next month, eight points
+/// of price smaller, with nothing to show that it was the one that took the loss. The Small Business
+/// Administration turns away a business whose owner defaulted on a federal loan and left the government with a loss
+/// (13 CFR 120.110(q)). One made whole, on a building worth its loan, has nothing to hold against you.
+/// https://www.law.cornell.edu/cfr/text/13/120.110
+pub fn closed_why(s: &GameState, p: &Product) -> Option<String> {
+    if let Some((at, loss, off)) = super::playerexit::lost_on_you(s, p.lender) {
+        return Some(format!("{} lost {} on {at} and will not lend to you until that is off your record in {}.", p.lender, super::demand::money(loss), super::econ::month_label(off)));
+    }
+    let st = sponsor_standing(s);
+    if st.institutional || p.id == "cordage" || p.id == "mezz" || !qt::on_income(p) { return None; }
+    Some(format!("Declined on your credit record ({}). On-time payments repair it. Bridge lenders may still quote.", super::credit::standing_label(st.mark)))
 }
 /// value.ts buildTier(spec).key
 pub fn build_tier(spec: f64) -> &'static str {

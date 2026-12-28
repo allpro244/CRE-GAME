@@ -530,6 +530,28 @@ pub fn request_forbearance(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
     Ok("Extended.".into())
 }
 
+/// What each lender loses on a building given back: (the first, the mezzanine).
+fn hand_back_loss(h: &Holding, value: f64) -> (f64, f64) {
+    let senior = h.loan.val().map_or(0.0, |l| l.balance.0);
+    let loss = max(0.0, senior + mezz_val(h).map_or(0.0, |m| m.balance.0) - value * 0.88);
+    let first = min(loss, max(0.0, senior - value * 0.88));
+    (first, loss - first)
+}
+/// Giving a building back today: (your tax on the debt it clears, what its lenders would lose). All of the debt is forgiven.
+pub fn hand_back_costs(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> (f64, f64) {
+    let Some(h) = s.holdings.get(bbl).cloned() else { return (0.0, 0.0) };
+    let value = cr::owned_holding_value(s, dv, p, snap, &h);
+    let owed: Vec<(f64, bool)> = [h.loan.val(), mezz_val(&h)].into_iter().flatten().map(|l| (l.balance.0, l.recourse == Some(true))).collect();
+    let free = owed.iter().filter(|x| !x.1).fold(0.0, |a, x| a + x.0);
+    let signed = owed.iter().filter(|x| x.1).fold(0.0, |a, x| a + x.0);
+    // (nothing over the debt is paid to you, so the price is never more than the debt)
+    let price = min(value, free + signed);
+    let worth = super::networth::net_worth(s, dv, p, snap);
+    let tax = super::sale::surrender_tax(s, &h, price, &owed, max(0.0, signed - max(0.0, price - free)), worth);
+    let (a, b) = hand_back_loss(&h, value);
+    (tax, a + b)
+}
+
 /// workout.ts deedInLieu: the keys handed back on a file; the whole stack settled (each holder takes its loss below
 /// 88% of the deed's value), the exit recorded, the deed off the book.
 pub fn deed_in_lieu(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) -> Result<String, String> {
@@ -542,9 +564,9 @@ pub fn deed_in_lieu(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     let senior_bal = h.loan.val().map_or(0.0, |l| l.balance.0);
     let mezz_bal = mezz_val(&h).map_or(0.0, |m| m.balance.0);
     let bal = senior_bal + mezz_bal;
-    let loss = max(0.0, bal - value * 0.88);
-    let senior_loss = min(loss, max(0.0, senior_bal - value * 0.88));
-    let mezz_loss = loss - senior_loss;
+    let (senior_loss, mezz_loss) = hand_back_loss(&h, value);
+    let loss = senior_loss + mezz_loss;
+    let tax = hand_back_costs(s, dv, p, snap, bbl).0;
     let senior_holder = h.loan.val().map_or_else(|| w.lender.clone(), pl::loan_lender);
     let mezz_holder = mezz_val(&h).and_then(|m| m.holder.clone()).unwrap_or_else(|| "Cordage Debt Partners".to_string());
     let who = |cls: LossClass| Some(rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: Some(bbl.to_string()), cls, how: Some("building handed back".into()), why: None });
@@ -589,7 +611,10 @@ pub fn deed_in_lieu(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
     drop_file(s, bbl);
     s.lois.retain(|l| l.bbl != bbl);
     super::playerexit::mark_sponsor(s, SponsorEventKind::Forced, &rec.address, 0.0);
-    news(s, NewsItemKind::Warn, format!("Handed {} back to {} (deed in lieu). Debt settled in full, no auction. It goes on your credit record. {}",
-        rec.address, w.lender, if loss > 0.0 { format!("Loss to the lender {}.", money(loss)) } else { "No loss to the lender.".to_string() }));
+    super::playerexit::lenders_lost(s, &[(&senior_holder, senior_loss), (&mezz_holder, mezz_loss)]);
+    super::sale::pay_surrender_tax(s, tax);
+    news(s, NewsItemKind::Warn, format!("Handed {} back to {} (deed in lieu). Debt settled in full, no auction. It goes on your credit record. {}{}",
+        rec.address, w.lender, if loss > 0.0 { format!("Loss to the lender {}.", money(loss)) } else { "No loss to the lender.".to_string() },
+        if tax > 0.0 { format!(" Tax on the debt cleared: {}.", money(tax)) } else { String::new() }));
     Ok("Deed in lieu accepted.".into())
 }

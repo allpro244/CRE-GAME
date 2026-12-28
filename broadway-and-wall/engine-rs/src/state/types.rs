@@ -6212,6 +6212,8 @@ pub struct SponsorEvent {
     pub kind: SponsorEventKind,
     pub address: String,
     pub amount: JsNum,
+    /// What each lender lost on it, by the lender's name (playerexit.rs lenders_lost). None: nothing, or a game saved before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lost: Option<JsMap<JsNum>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

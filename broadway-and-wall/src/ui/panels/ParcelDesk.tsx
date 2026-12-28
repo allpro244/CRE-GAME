@@ -1270,7 +1270,7 @@ function ParcelPanelInner({
               <div className="modal-kicker">Demolition</div>
               <div className="modal-title">{rec.address}</div>
               <div className="modal-sub">
-                {useLabel(rec)}, {sf(rec.bldgArea)}, {rec.floors} floor{rec.floors === 1 ? "" : "s"}, built {rec.yearBuilt}.
+                {useLabel(rec)}{rec.bldgArea > 0 ? `, ${sf(rec.bldgArea)}, ${rec.floors} floor${rec.floors === 1 ? "" : "s"}, built ${rec.yearBuilt}` : ""}.
                 Cleared this month. All leases end. Cannot be undone.
               </div>
               <div className="grid">

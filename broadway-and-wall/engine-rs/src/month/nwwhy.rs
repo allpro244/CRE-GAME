@@ -159,7 +159,9 @@ fn split(s: &GameState, mark: &NwMark, now: &Now) -> ([f64; CAUSES.len()], JsMap
             // (what a signed sale holds it under the appraisal by is the sale's, in the month it is signed, and back if the buyer goes)
             let cut = z.cut - a.cut;
             c[VALUES] = dv + cut;
-            c[LOANS] += f[9] - dd;
+            // (of a deed the fund owns with you, the money you paid on the loan is your share of it, and so is what it fell by: a
+            // paydown the fund made most of was a gain of yours, "Interest and loan fees +$193,032")
+            c[LOANS] += f[9] - dd * (1.0 - a.co.min(z.co));
             c[BUILDING] = f[3] + dj;
             c[DEALS] = money - cut;
         }

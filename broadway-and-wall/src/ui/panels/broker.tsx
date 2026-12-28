@@ -158,7 +158,7 @@ export function BrokerCalls() {
                 <tr key={bbl} style={aside ? { opacity: 0.62 } : undefined}>
                   <td style={{ minWidth: 180 }}>
                     <b>{rec.address}</b>{isFresh(bbl) ? ", new" : ""}
-                    <div>{useLabel(rec)}, {sf(rec.bldgArea)}, {rec.floors} floor{rec.floors === 1 ? "" : "s"}, built {rec.yearBuilt}</div>
+                    <div>{useLabel(rec)}, {rec.bldgArea > 0 ? `${sf(rec.bldgArea)}, ${rec.floors} floor${rec.floors === 1 ? "" : "s"}, built ${rec.yearBuilt}` : sf(rec.lotArea)}</div>
                     {firm && <div>From {firm}, needs cash</div>}
                   </td>
                   <td className="n"><b>{usd(a.ask)}</b></td>

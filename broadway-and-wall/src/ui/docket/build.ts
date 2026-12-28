@@ -17,7 +17,7 @@ import type { GameState, Loan } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { attentionItems } from "@/iface/gen/sim";
-import { cannotSign, letterRead, signingFunds, signingWords, strandedSf, vsMarketWords } from "@/ui/panels/LoiNegotiate";
+import { cannotSign, letterRead, SAME_SPACE, signingFunds, signingWords, strandedSf, vsMarketWords } from "@/ui/panels/LoiNegotiate";
 import { ownedHoldingValue, rentableSf, resolveRec, useRentableSf } from "@/iface/gen/value";
 import { withReadStatus } from "@/iface/runtime";
 import { dominantUse } from "@/iface/gen/mix";
@@ -158,7 +158,7 @@ export function buildDocket(
     const r = parcels ? letterRead(game, parcels, l) : null;
     const left = parcels ? strandedSf(game, parcels, l).left : 0;
     const sitting = l.kind === "renewal" && l.tenantIdx !== undefined ? game.holdings[l.bbl]?.tenants[l.tenantIdx] : undefined;
-    const now = sitting?.rentPsf, back = sitting ? Math.round(sitting.sf - l.sf) : 0;
+    const now = sitting?.rentPsf, feet = sitting ? Math.round(sitting.sf - l.sf) : 0, back = sitting && Math.abs(feet) < SAME_SPACE ? 0 : feet;
     const move = now ? Math.round((l.rentPsf / now - 1) * 100) : 0;
     const rent = now
       ? `$${now.toFixed(2)} to $${l.rentPsf.toFixed(2)}/sf (${move === 0 ? "flat" : `${move < 0 ? "−" : "+"}${Math.abs(move)}%`})`

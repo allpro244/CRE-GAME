@@ -39,11 +39,13 @@ export function loiAskPsf(game: GameState, parcels: ParcelTable, loi: LOI): { fa
   return d ? { face: currentAskPsfYr(d.rec, game.econ, d.h, d.use), net: askNetFor(game.econ, d.rec, d.h, d.use) } : { face: loi.rentPsf, net: loi.rentPsf };
 }
 
+/** Feet a suite can be off by with nothing changed: its size and the letter's are each rounded to a whole foot. */
+export const SAME_SPACE = 2;
 /** A renewal's tenant today: its space, what of it the letter gives back (below 0: takes more), and what its leaving takes from your cash. */
 export function renewalRead(game: GameState, parcels: ParcelTable, loi: LOI) {
   const t = loi.kind === "renewal" && loi.tenantIdx !== undefined ? game.holdings[loi.bbl]?.tenants[loi.tenantIdx] : undefined;
   if (!t) return null;
-  const back = Math.round(t.sf - loi.sf);
+  const feet = Math.round(t.sf - loi.sf), back = Math.abs(feet) < SAME_SPACE ? 0 : feet;
   return {
     t, back,
     size: Math.abs(back) < 1 ? null : `${sf(t.sf)}, ${back > 0 ? `gives back ${sf(back)}` : `takes ${sf(-back)} more`}`,
@@ -595,8 +597,12 @@ export function LoiTermsGrid({
       {could && (<>
         <Row k="Other space their size" v={could.places > 0 ? `${could.places} building${could.places === 1 ? "" : "s"}, from $${(could.from ?? 0).toFixed(2)}/sf net` : "None in this city"} />
         <Row k="Moving would cost them" v={`~$${could.moving.toFixed(2)}/sf a year`} title="Usual for their trade: build-out before the old one wears out, and the removal or lost sales, over the lease." />
-        {!isFinal && <Row k="Most they might pay" v={`~$${(could.market + could.moving).toFixed(2)}/sf net effective${could.places > 0 ? ", less if other space suits them" : ""}`}
-          title="Market rent plus the usual cost of a move in their trade. Lower if their sales leave less for rent." />}
+        {/* A RANGE, for a landlord cannot see its books: the top alone read as what a counter would get, and five of six came back at the first
+            offer. Counted in engine-rs tests/renewal_bargaining.rs. */}
+        {!isFinal && (could.market + could.moving > r.ne
+          ? <Row k="What they might pay" v={`$${r.ne.toFixed(2)} to ~$${(could.market + could.moving).toFixed(2)}/sf net effective. 4 in 10 pay no more than their offer, 1 in 5 pays the top`}
+            title="From this offer to market rent plus the usual cost of a move in their trade. Ask a little over what they can pay and they come back with their most. Ask far over it and their first offer comes back, or they leave." />
+          : <Row k="What they might pay" v="This offer is already over market rent plus the cost of a move" />)}
       </>)}
       {now && <Row k="If they leave" v={now.leaves} title="Work on the space before it can be leased again, at today's costs. Paid when the lease ends." />}
       {/* TWO LETTERS, ONE SPACE: only one can sign, and a counter to one brings the other's answer forward. */}

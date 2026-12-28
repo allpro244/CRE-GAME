@@ -26,7 +26,8 @@ import { resolveRec } from "@/iface/gen/value";
 import { PROPERTY_HISTORY_CAP } from "@/shared/history";
 import { usd, sf as fmtSf, pctSigned } from "@/ui/format";
 import Career from "@/ui/why/Career";
-import Goals from "@/ui/why/Goals";
+import Goals, { goalDetail, goalLabel } from "@/ui/why/Goals";
+import { decidedGoals } from "@/shared/goals";
 import FirmStanding from "@/ui/FirmStanding";
 import Fold from "@/ui/Fold";
 import { BuilderRecordSection } from "@/ui/panels/file/SaidDid";
@@ -58,7 +59,7 @@ const signedSf = (v: number) => `${v < 0 ? "−" : ""}${fmtSf(Math.abs(v))}`;
 type Tone = "plain" | "gold" | "danger" | "dim";
 type Cat =
   | "founding" | "bought" | "sold" | "build" | "delivered" | "planning"
-  | "sponsor" | "tenant" | "loan" | "milestone" | "swan" | "seizure" | "over";
+  | "sponsor" | "tenant" | "loan" | "milestone" | "goal" | "swan" | "seizure" | "over";
 
 interface Row {
   key: string;
@@ -250,6 +251,14 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
     const label = MILESTONE_LABEL[id];
     if (!label) continue;
     push({ key: `milestone:${id}`, m, text: `Milestone: ${label.replace(/\.$/, "")}`, tone: "gold", cat: "milestone" });
+  }
+
+  for (const g of decidedGoals(game)) {
+    const met = g.doneM !== undefined, m = (met ? g.doneM : g.failedM)!;
+    push({
+      key: `goal:${g.id}:${g.setM}:${m}`, m, text: `Goal ${met ? "met" : "missed"}: ${goalLabel(g)}`, amount: g.result,
+      detail: `${goalDetail(g)}. Picked ${monthLabel(g.setM)}, due ${monthLabel(g.deadlineM)}.`, tone: met ? "gold" : "plain", cat: "goal",
+    });
   }
 
   // The city's weather — level events and bank seizures. Dimmed: these are

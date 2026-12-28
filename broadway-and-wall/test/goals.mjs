@@ -14,7 +14,7 @@ const g0 = E.firstListings(E.newGame(5, parcels, 2_500_000), parcels, bbls);
 const s = { ...g0, goal: E.newGoal("nw100", g0.month) };
 check(E.goalVerdict(s) === null, "a fresh $2.5M firm has neither met nor missed $100M");
 const p = E.goalProgress(s);
-check(p && p.share > 0 && p.share < 0.1, `progress reads the stamped net worth (${p?.text})`);
+check(p && p.share === 0 && p.text === "$2.5M of $100M", `progress starts from the stamped net worth the day it is picked (${p?.text})`);
 check(E.goalVerdict({ ...s, nwHistory: [...s.nwHistory, 101e6] }) === "done", "past $100M it is met");
 check(E.goalVerdict({ ...s, month: s.goal.deadlineM + 1 }) === "failed", "past the deadline short of it, missed");
 check(E.goalVerdict({ ...s, goal: { ...s.goal, doneM: 10 }, nwHistory: [...s.nwHistory, 101e6] }) === null, "decided once: a met goal is not met again");

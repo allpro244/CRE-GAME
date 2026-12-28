@@ -216,11 +216,10 @@ fn auto_cure_if_funded(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRe
         bump_lender_rel(s, &lender, 4.0);
         return true;
     }
-    // (payments that were missed are made up whatever the building is worth, as the ones after them are made)
-    if w.cause != WorkoutCause::Arrears {
-        let h = s.holdings.get(bbl).unwrap().clone();
-        if pl::over_worth(s, dv, &rec, &h).is_some() { return false; }
-    }
+    // MISSED PAYMENTS ARE NO EXCEPTION. They were made up whatever the building was worth, so a firm's last $316K went on a
+    // loan without recourse $648K over its building, which the setting says it never does. They are the player's to pay.
+    let h = s.holdings.get(bbl).unwrap().clone();
+    if pl::over_worth(s, dv, &rec, &h).is_some() { return false; }
     if cr::fundable_on(s, dv, p, snap, true, bbl) < cure { return false; }
     let paid = cr::pay_on(s, dv, p, snap, cure, true, bbl);
     if paid < cure { return false; }

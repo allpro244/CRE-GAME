@@ -675,7 +675,7 @@ function ProfitAndLoss() {
           {line("Depreciation", "depr", { sign: -1, sub: true })}
           {line("Operating income", "ebit", { strong: true })}
           {line("Interest expense", "intExp", { sign: -1, sub: true })}
-          {line("Gain on sales, depreciated basis", "gains", { sub: true })}
+          {line("Gain on sales and resales, depreciated basis", "gains", { sub: true })}
           {line("Partners' share", "jv", { sign: -1, sub: true })}
           {line("Income before tax", "pretax", { strong: true })}
           {line("Taxes", "taxes", { sign: -1, sub: true })}

@@ -85,7 +85,7 @@ export function mostly<T>(xs: readonly T[]): { it: T; share: number } | null {
 }
 
 /** The firms behind on their loans now. */
-export const lateFirms = (g: Pick<GameState, "rivals">): Set<string> => new Set(g.rivals.filter((r) => r.failedM === undefined && (r.stressMs ?? 0) > 0).map((r) => r.id));
+export const lateFirms = (g: Pick<GameState, "rivals">): Set<string> => new Set((g.rivals ?? []).filter((r) => r.failedM === undefined && (r.stressMs ?? 0) > 0).map((r) => r.id));
 
 /** News of competitors since month `from` that touches you: a job on your block, a firm you have dealt with gone or in default, a new largest firm. `wasLate`: the firms
  *  already in arrears at `from` (lateFirms), so that a spell is told once: a firm can begin one two months deep, so its count cannot say when. */

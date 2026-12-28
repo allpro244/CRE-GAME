@@ -36,7 +36,7 @@ fn shown() -> BTreeMap<String, (u64, u64, f64, u64)> {
     keys.into_iter().map(|(b, k)| {
         let a = ask("cityAppraisal", json!([b]));
         let n = |x: &str| a[x].as_f64().unwrap_or_else(|| panic!("{b} {x}: {a}"));
-        (b, (n("v").to_bits(), n("land").to_bits(), n("m"), k.to_bits()))
+        (b.clone(), (n("v").to_bits(), n("land").to_bits(), n("m"), k.to_bits()))
     }).collect()
 }
 

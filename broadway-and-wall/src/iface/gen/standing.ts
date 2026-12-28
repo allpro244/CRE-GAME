@@ -12,3 +12,4 @@ export const periodRecap: typeof T.periodRecap = via("periodRecap", {"ret":"read
 export const returnsToDate: typeof T.returnsToDate = via("returnsToDate", {"ret":"read","args":["state","parcels"],"none":[]});
 export const rivalEquity: typeof T.rivalEquity = via("rivalEquity", {"ret":"read","args":["derived","rival"],"none":0});
 export const streetStanding: typeof T.streetStanding = via("streetStanding", {"ret":"read","args":["state","parcels","json"],"none":{"rank":0,"of":0,"equity":0,"leader":{"name":"","eq":0,"me":false},"above":null,"medianRival":0}});
+export const yearReview: typeof T.yearReview = via("yearReview", {"ret":"read","args":["state","json","json","json"],"none":null});

@@ -152,6 +152,15 @@ fn without_you(s: &GameState, lp: &LandPx, recs: room::Recs, r: &Rival, rec: &Pa
     max(net(value), kept)
 }
 
+/// One firm's quote on the state as it stands (None: no such firm).
+pub fn quote_now(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, firm_id: &str) -> Option<Quote> {
+    let r = s.rivals.iter().find(|x| x.id == firm_id)?;
+    let mk = super::land::market_of(&s.econ);
+    let lp = LandPx::new(&s.econ, mk.as_ref());
+    let snap = std::cell::RefCell::new(super::lots::TownSnap::new(s, p));
+    let recs = |b: &str| super::lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
+    Some(take_private_quote(s, &lp, &recs, mk.as_ref(), r))
+}
 /// The same of a site with a job on it: sold with the work to the town's builders, or, by a firm that can, finished.
 #[allow(clippy::too_many_arguments)]
 fn job_without_you(s: &GameState, lp: &LandPx, recs: room::Recs, r: &Rival, rec: &ParcelRecord, b: &str, j: &GameStateCityJobsItem, lot_v: f64, sells: f64, office_yr: f64, sit: Situation,

@@ -1139,6 +1139,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
       return (
         <>
           {a.say && <div>“{a.say}”</div>}
+          {a.wants && a.lastBid && <div>On {usdExact(a.lastBid)}: “{a.wants}”</div>}
           <Facts rows={[
             ["Owner's price", "Undisclosed"],
             ["Open until", monthLabel(phase.last)],
@@ -1173,6 +1174,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
       return (
         <>
           {a.say && <div>“{a.say}”</div>}
+          {a.wants && a.lastBid && <div>On {usdExact(a.lastBid)}: “{a.wants}”</div>}
           <div className="pf-buy-small">Declined {monthLabel(a.q)}.{open ? "" : ` ${askAgain(a)}`}</div>
           {open && <div className="pf-lever-acts">
             <OwnerAction pending="Contacting owner" className="btn btn-buy" run={() => st().approach(bbl)}>Approach owner</OwnerAction>

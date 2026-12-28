@@ -38,7 +38,7 @@ export function GoalPick({ picked }: { picked?: () => void }) {
   );
 }
 /** Drawn from this town (engine-rs month/towngoals.rs). */
-const TOWN = new Set<string>(["firm", "double", "block"]);
+const TOWN = new Set<string>(["firm", "double", "beat", "space", "block"]);
 const LEFT = 6;
 
 /** The goal held: where it stands, how long is left, and the lots still to buy. */

@@ -152,3 +152,32 @@ fn an_owner_takes_the_call_on_the_day_it_named() {
     });
     assert!(dated >= 5, "only {dated} named a day");
 }
+
+/// A NO SAYS WHAT WOULD BE A YES: an owner that turns an offer down for its price names, roughly, the one it would take, and
+/// that price is one it does take. It said no and nothing more, and the player guessed again or left.
+#[test]
+fn an_owner_that_says_no_says_what_it_would_take() {
+    let (mut near, mut far) = (0, 0);
+    towns(|| {
+        let start = look(|s| s.clone());
+        let theirs: Vec<String> = look(|s| s.rivals.iter().filter(|r| r.failedM.is_none()).flat_map(|r| r.bbls.iter().take(3).cloned()).take(60).collect());
+        for b in theirs {
+            look(|s| *s = start.clone());
+            if act("approachOwner", json!([b])).is_err() { continue; }
+            let Some(least) = look(|s| s.approaches.get(&b).filter(|a| a.ask.is_none()).and_then(|a| a.reserve).map(|v| v.0)) else { continue };
+            for of in [0.4, 0.85] {
+                look(|s| { if let Some(a) = s.approaches.get_mut(&b) { (a.probes, a.lastBid) = (None, None); } });
+                if act("submitBlindBid", json!([b, (least * of).round()])).is_err() { break; }
+                let Some(a) = look(|s| s.approaches.get(&b).cloned()) else { break };
+                // (an owner that has ended the talks names nothing)
+                if a.reserve.is_none() || a.ask.is_some() { continue; }
+                let say = a.wants.unwrap();
+                let word = say.rsplit(' ').next().unwrap().trim_end_matches('.');
+                let named: f64 = word.trim_start_matches('$').trim_end_matches(['K', 'M']).replace(',', "").parse::<f64>().unwrap_or_else(|_| panic!("{say}")) * if word.ends_with('M') { 1e6 } else if word.ends_with('K') { 1e3 } else { 1.0 };
+                assert!(named >= least && named <= least * 1.2, "{say} with {least} the least it takes");
+                if of < 0.5 { assert!(say.starts_with("Nowhere near"), "{say}"); far += 1; } else { assert!(say.starts_with("Not at that"), "{say}"); near += 1; }
+            }
+        }
+    });
+    assert!(near >= 5 && far >= 3, "{near} near, {far} far");
+}

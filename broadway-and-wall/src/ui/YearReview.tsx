@@ -17,6 +17,7 @@ import { useCardWait, useNativeReads } from "@/state/nativeReads";
 import { Causes, closeOf, moved } from "@/ui/why/NetWorthWhy";
 import { CAUSES, nwMoveOf } from "@/ui/why/nwMove";
 import { comingUp } from "@/ui/why/coming";
+import Openings from "@/ui/why/Openings";
 
 /**
  * THE YEAR, READ IN TEN SECONDS: what net worth did and why, the buildings behind it, and what the next twelve months hold.
@@ -36,11 +37,13 @@ export default function YearReview() {
   const latest = lastYear(game), today = standingOf(game, parcels), t = firmYear(game, y, today);
   if (!t) return null;
   const got = MILESTONES.filter((k) => { const at = game.milestones?.[k.id]; return at !== undefined && at <= t.to && (at > t.from || t.from === 0); }).map((k) => k.label.replace(/\.$/, ""));
-  const m = nwMoveOf(game, parcels, t.from, t.to), now = t.to === game.month;
+  const now = t.to === game.month, own = nwMoveOf(game, parcels, t.from, t.to);
+  // (the months of a year more than four back are gone: its causes are the calendar year's, and their own dates and sums stand over them)
+  const dec = own ? null : (game.yearMarks ?? []).find((k) => k.y === y), m = own ?? (dec ? nwMoveOf(game, parcels, dec.m - 12, dec.m) : null);
   const first = Math.min(...(game.yearMarks ?? []).filter((k) => k.y >= 0).map((k) => k.y));
   const by = m ? [...m.deeds].sort((a, b) => Math.abs(b.sum) - Math.abs(a.sum)).slice(0, MATTERED) : [];
   const ahead = y === latest ? comingUp(game, parcels) : [];
-  const nw1 = m?.nw1 ?? t.nw1, nw0 = m?.nw0 ?? t.nw0, passed = t.rank0 - t.rank1, same = yearsAtRank(game, y, today), worth = y === latest ? nwOf(game, parcels) : 0;
+  const nw1 = own?.nw1 ?? t.nw1, nw0 = own?.nw0 ?? t.nw0, passed = t.rank0 - t.rank1, same = yearsAtRank(game, y, today), worth = y === latest ? nwOf(game, parcels) : 0;
   const open = (bbl: string, tab: "summary" | "leasing") => { useStore.getState().openProperty(bbl, tab); dismiss(); };
   const go = (page: "books" | "firm") => { useStore.getState().setPage(page); dismiss(); };
   const turn = (to: number) => useStore.getState().openYearReview(to);
@@ -62,8 +65,9 @@ export default function YearReview() {
           {got.length > 0 && <span>Reached <b>{got.join(", ")}</b></span>}
         </div>
         {y === latest && !game.setup?.sandbox && !game.spectator && !decided && <div className="yr-goal">{isLive(game.goal) ? <GoalNow leave={dismiss} offer /> : <GoalPick />}</div>}
+        {now && y === latest && !game.spectator && <Openings leave={dismiss} />}
         <div className="yr-cols">
-          {m && <Causes key={y} m={m} start={closeOf(t.from)} end={now ? "Now" : closeOf(t.to)} compact />}
+          {m && <Causes key={y} m={m} start={closeOf(own ? t.from : m.from)} end={now ? "Now" : closeOf(own ? t.to : m.to)} compact />}
           <div>
             {by.length > 0 && (
               <table className="tb">

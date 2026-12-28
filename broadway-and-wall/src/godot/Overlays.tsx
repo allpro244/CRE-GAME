@@ -5,6 +5,7 @@
 // camera move. The DOM is the old map's too (map/badges.css classes), placed by hand instead of
 // by maplibre's markers: the badge's bottom over the lot (6 px up), the callout's top under it
 // (10 px down), a pop's bottom 26 px up.
+import { useNativeReads } from "@/state/nativeReads";
 import { useEffect, useRef } from "react";
 import { useStore } from "@/state/store";
 import type { GameState } from "@/shared/engineTypes";
@@ -52,6 +53,7 @@ function layer(): HTMLElement {
 }
 
 function BadgesBody() {
+  useNativeReads();
   const city = useStore((s) => s.city);
   const sig = useStore((s) =>
     s.game && s.parcels

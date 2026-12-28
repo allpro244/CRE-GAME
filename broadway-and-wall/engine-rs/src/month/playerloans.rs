@@ -120,7 +120,7 @@ pub fn open_workout(s: &mut GameState, bbl: &str, cause: WorkoutCause, cure: f64
         bbl: bbl.to_string(), lender: lender.clone(), startM: s.month, stage: WorkoutStage::Notice, cause,
         junior: if junior && mezz.is_some() { Some(true) } else { None },
         cure: JsNum(round(cure)), decideM: JsNum(s.month.0 + NOTICE_M), asks: JsNum(0.0),
-        servicing: None, servicedMs: None, missedMs: JsNum(0.0), saleM: None, accrued: None,
+        servicing: None, servicedMs: None, missedMs: JsNum(0.0), saleM: None, wasSaleM: None, accrued: None,
     };
     // (the interest its default ran up is owed on the mezzanine loan still, once its file has made way for the mortgage's)
     let ran_up = s.workouts.as_ref().and_then(|w| w.get(bbl)).and_then(|w| w.accrued).map_or(0.0, |v| v.0);
@@ -286,6 +286,13 @@ pub fn earns_nothing(s: &GameState, rec: &ParcelRecord, h: &Holding) -> bool {
     h.loan.val().is_some_and(|l| l.minDSCR.0 > 0.0) && dscr(s, rec, h).is_some_and(|d| d <= 0.0)
 }
 
+/// A floating coupon at today's benchmark and `up` points more, through its cap.
+pub(super) fn floating_rate(s: &GameState, l: &Loan, up: f64) -> f64 {
+    let idx = up + if l.bench == Some(LoanBench::Short) { pricing::short_index_of(&s.econ) } else { s.econ.indexRate.0 };
+    let eff = match &l.cap { Some(c) => min(idx, c.strike.0), None => idx };
+    fixed(eff + l.spread.0, 2)
+}
+
 // The balance is carried from the preceding month. In particular the last
 // IO instalment is due on ioUntilM, even when it is the balloon month.
 pub(super) fn scheduled_principal(loan: &mut Loan, due: f64) -> f64 {
@@ -321,15 +328,12 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
     }
     {
         let l = loan_of(s, bbl);
-        if l.floating.unwrap_or(l.product == "float") {
+        if balloon::floats(&l) {
             if l.cap.as_ref().is_some_and(|c| q >= c.expiresM.0) {
                 loan_mut(s, bbl).cap = None;
                 news(s, NewsItemKind::Info, format!("Rate cap expired · {addr}. The loan now floats uncapped."));
             }
-            let idx = if l.bench == Some(LoanBench::Short) { pricing::short_index_of(&s.econ) } else { s.econ.indexRate.0 };
-            let lm = loan_mut(s, bbl);
-            let eff = match &lm.cap { Some(c) => min(idx, c.strike.0), None => idx };
-            lm.ratePct = JsNum(fixed(eff + lm.spread.0, 2));
+            loan_mut(s, bbl).ratePct = JsNum(floating_rate(s, &loan_of(s, bbl), 0.0));
         }
     }
     let principal_pay = scheduled_principal(loan_mut(s, bbl), q);

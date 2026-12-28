@@ -1,3 +1,4 @@
+import { movedFrom, whenDue } from "@/ui/workoutDate";
 import { fileDue, ioWords } from "@/ui/loanCharges";
 import { useClosingCheck } from "@/ui/closingCheck";
 import { OwnerMark, fundName, purseWords } from "@/ui/kit/Owner";
@@ -166,10 +167,13 @@ function debtAlarms(game: GameState, parcels: ParcelTable, secured: number, wall
     });
   }
   for (const w of Object.values(game.workouts ?? {})) {
+    const { m, pays } = whenDue(game, w);
     out.push({
       text: `${addr(w.bbl)}: ${w.junior ? "mezzanine loan " : ""}in ${w.stage === "foreclosure"
-        ? `foreclosure. Settle before ${monthLabel(w.saleM ?? w.decideM)} or the building is auctioned.`
-        : `default. Settle by ${monthLabel(w.decideM)}. A missed payment after that can mean foreclosure.`}`,
+        ? `foreclosure. Settle before ${monthLabel(m!)}${movedFrom(w)}, or the building is auctioned.`
+        : w.stage === "forbearance" ? `default, extended. Settle by ${monthLabel(m!)}.`
+        : m === null ? "default. A missed payment can mean foreclosure."
+        : `default. Settle before ${monthLabel(m)}, or the lender can foreclose.${pays ? " Sooner if a payment is missed." : ""}`}`,
       act: "Open building", go: () => st.openProperty(w.bbl, "money"),
     });
   }

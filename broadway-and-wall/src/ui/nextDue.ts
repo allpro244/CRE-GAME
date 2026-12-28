@@ -1,3 +1,4 @@
+import { movedFrom, whenDue } from "@/ui/workoutDate";
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
@@ -47,7 +48,8 @@ export function nextDue(g: GameState, parcels: ParcelTable | null): NextDue | nu
   // a test that takes cash (click count 3): a loan 11 months off showed here, and a $166K test next month did not
   if (parcels && !g.noAutoCure) for (const t of loanTests(g, parcels).filter(worthSaying)) out.push({ m: t.testM, what: "Loan test", title: `${testLine(t, loanName(t.bbl, addr))}.`, key: `loan-test:${t.bbl}`, bbl: g.holdings[t.bbl] ? t.bbl : undefined });
   for (const w of Object.values(g.workouts ?? {})) {
-    out.push({ m: w.decideM, what: w.stage === "foreclosure" ? "Auction" : "Lender", title: w.stage === "foreclosure" ? `${w.lender} auctions ${addr(w.bbl)} in ${monthLabel(w.decideM)}.` : w.stage === "forbearance" ? `Loan on ${addr(w.bbl)} extended to ${monthLabel(w.decideM)}.` : `${w.lender} can file for foreclosure on ${addr(w.bbl)} from ${monthLabel(w.decideM)}.`, bbl: w.bbl });
+    const { m } = whenDue(g, w);
+    if (m !== null) out.push({ m, what: w.stage === "foreclosure" ? "Auction" : "Lender", title: w.stage === "foreclosure" ? `${w.lender} auctions ${addr(w.bbl)} in ${monthLabel(m)}${movedFrom(w)}.` : w.stage === "forbearance" ? `Loan on ${addr(w.bbl)} extended to ${monthLabel(m)}.` : `${w.lender} can file for foreclosure on ${addr(w.bbl)} from ${monthLabel(m)}.`, bbl: w.bbl });
   }
   const live = out.filter((d) => d.m >= g.month).sort((a, b) => a.m - b.m);
   return live[0] ?? null;

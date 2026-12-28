@@ -1,7 +1,8 @@
 import { START_LINES } from "@/ui/PrimerOffer";
 import { GODOT } from "@/godot/bridge";
 import { exportSaveText, importSaveText, listSaves, type SaveMeta } from "@/state/saves";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import "@/ui/cleanup-leasing.css";
 import { useStore, rewindPrefix } from "@/state/store";
 import { describeGame } from "@/state/city";
@@ -25,6 +26,7 @@ const RULES: readonly [string, readonly [string, string][]][] = [
   ["First buildings", START_LINES],
   ["Cash", [
     ["Cash below zero", "From month 6, creditors take the least valuable building that pays what you owe, or the one that pays most. They leave one that pays nothing. The rest of the price is yours, less tax. Each month above zero takes one month off the count. 24 months, or no building left, ends the game."],
+    ["Local price level", "Drawn at the start of each game. Rents, building prices, construction and pay rise and fall with it. Your starting cash does not. See City, Markets."],
     ["End date", "None. Only insolvency ends the game."],
     ["Line of credit", "Cash above one month of debt service pays it down automatically. The limit is reviewed yearly."],
   ]],
@@ -360,6 +362,9 @@ function YearlySaves() {
   );
 }
 
+/** A card over the whole window: drawn inside the page it sat under the rail, which cut its left edge on a small window. */
+const overPage = (card: ReactNode) => createPortal(card, document.querySelector(".app") ?? document.body);
+
 // Named saves are deliberate snapshots; the live game is also protected by
 // a debounced idle autosave that stays out of this list.
 export function SaveSlots() {
@@ -402,6 +407,7 @@ export function SaveSlots() {
           className="ask-input"
           style={{ width: 200 }}
           placeholder="Save name"
+          maxLength={40}
           value={name}
           onChange={(e) => { setName(e.target.value); setReplace(null); }}
           onKeyDown={(e) => { if (e.key === "Enter") void save(); }}
@@ -449,7 +455,7 @@ export function SaveSlots() {
             <tbody>
               {slots.map((m) => (
                 <tr key={m.slot}>
-                  <td>{m.slot}</td>
+                  <td className="save-name">{m.slot}</td>
                   <td>{[m.over && "Game over", m.sandbox && "Sandbox", m.setup].filter(Boolean).join(", ")}</td>
                   <td className="n">{monthLabel(m.month)}</td>
                   <td className="n">{usd(m.cash)}</td>
@@ -467,7 +473,7 @@ export function SaveSlots() {
         {(() => {
           const doomed = killSlot === null ? undefined : slots.find((s2) => s2.slot === killSlot);
           if (!doomed) return null;
-          return (
+          return overPage(
             <div className="modal-backdrop">
               <div className="modal">
                 <div className="modal-title">Delete {doomed.slot}?</div>
@@ -479,10 +485,9 @@ export function SaveSlots() {
                   <button className="btn" data-esc onClick={() => setKillSlot(null)}>Cancel</button>
                 </div>
               </div>
-            </div>
-          );
+            </div>);
         })()}
-        {leaveCard}
+        {leaveCard && overPage(leaveCard)}
       </div>
     </div>
   );

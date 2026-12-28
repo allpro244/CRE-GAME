@@ -1,10 +1,10 @@
 {
  "conserve-550991-m239": {
-  "instructions": 2639613826,
+  "instructions": 2624713792,
   "why": "#2189: its month is a January, the one in twelve that appraises every property for the year (cityappr.rs)",
   "top": {
    "engine_rs::land::plain_bid": 228.4,
-   "__memcpy_avx_unaligned_erms": 87.4,
+   "__memcpy_avx_unaligned_erms": 87.6,
    "engine_rs::land::pro_forma_on": 70.5,
    "engine_rs::fmath::exp": 65.2,
    "<engine_rs::state::JsMap<engine_rs::state::JsNum>>::place": 61.9,
@@ -14,7 +14,7 @@
    "engine_rs::land::pro_forma_in::{closure#13}": 40.4,
    "engine_rs::fmath::log": 40.1,
    "engine_rs::fmath::exps_wide": 35.1,
-   "_int_malloc": 31.7,
+   "_int_malloc": 31.6,
    "engine_rs::fmath::raised": 31.4,
    "malloc": 28.8,
    "engine_rs::fmath::pow": 28.5,

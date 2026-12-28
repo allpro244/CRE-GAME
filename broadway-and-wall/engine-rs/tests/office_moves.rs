@@ -27,8 +27,9 @@ fn office_tenants_move_across_town() {
         let t = s.econ.streetRolls.as_ref().unwrap().0.iter().flat_map(|(_, r)| r.t.iter()).find(|t| t.fin.is_some() && t.r#use.is_some_and(|u| u.as_str() == "office")).unwrap().clone();
         let cost = |k: &str, yrs: f64| { let mut t = t.clone(); t.fitM = Some(JsNum(m - 12.0 * yrs)); tenantmkt::move_cost_psf_yr(&s.econ, k, 60.0, Some(&t)) };
         assert!(cost("office", 9.0) < 0.6 * cost("office", 1.0), "a worn office costs {:.2} to leave and a new one {:.2}", cost("office", 9.0), cost("office", 1.0));
-        // a shop's fit-out and the customers it leaves are not told apart: its bill stands
-        assert_eq!(cost("retail", 9.0), cost("retail", 1.0));
+        // a shop's store wears out as an office's does, and the trade it leaves behind is the same whenever it goes
+        let shop = |yrs: f64| cost("retail", yrs);
+        assert!(shop(9.0) < 0.6 * shop(1.0) && (shop(1.0) - shop(2.0)) > 0.0, "a worn shop costs {:.2} to leave and a new one {:.2}", shop(9.0), shop(1.0));
         Ok(())
     }).unwrap();
     // five years of the town: of the office space whose lease ends, what goes to another building here

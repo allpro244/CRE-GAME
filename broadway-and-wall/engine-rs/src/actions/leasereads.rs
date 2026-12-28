@@ -187,6 +187,18 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
                 serde_json::json!({ "p": n(r.p), "why": r.why })
             })))
         }
+        // (s, rec, h, idx): what the tenant could do instead of renewing, as its landlord can see it
+        "renewalChoices" => {
+            let i = num(args, 1) as usize;
+            let Some(h) = s.holdings.get(&b).filter(|h| i < h.tenants.len()).cloned() else { return Some(ans(Value::Null)) };
+            or_null(with_rec(s, &b, |rec| rec.clone()).and_then(|rec| lots::with_parcels(|p| {
+                let mut w = s.clone();
+                let mut dv = crate::month::streetmonth::DeskViews::new(p);
+                let case = leasedesk::renewal_case(&mut w.econ, &rec, &h, &h.tenants[i], s.month.0);
+                crate::month::streetmonth::renewal_choices(&mut w, &mut dv, &h.tenants[i], &rec, &case)
+                    .map(|c| serde_json::json!({ "market": n(c.market), "moving": n(c.moving), "places": c.places, "from": c.from.map(n) }))
+            })))
+        }
         // (t): the holding's tenant at the index
         "suiteFit" => { let i = num(args, 1) as usize; or_null(s.holdings.get(&b).and_then(|h| h.tenants.get(i)).map(|t| n(leasedesk::suite_fit(t)))) }
         // (credit)

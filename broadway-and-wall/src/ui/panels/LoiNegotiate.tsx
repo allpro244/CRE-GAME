@@ -12,7 +12,7 @@ import { askNetFor, marketRentFor, minLettableSf, moveOutCost, useVacantSf } fro
 import { currentAskPsfYr } from "@/iface/gen/absorption";
 import { dominantUse } from "@/iface/gen/mix";
 import { useStore } from "@/state/store";
-import { bumpOf, loiSigningBill, netEffectivePsf, ownerEffectivePsf, termBandM, termPushBands, letterView } from "@/iface/gen/leasing";
+import { bumpOf, loiSigningBill, netEffectivePsf, ownerEffectivePsf, renewalChoices, termBandM, termPushBands, letterView } from "@/iface/gen/leasing";
 import { locAvailable } from "@/iface/gen/credit";
 import { DEFAULT_BUMP_PCT } from "@/shared/leasing";
 import { freeCeilM } from "@/iface/gen/tenantMarket";
@@ -510,6 +510,10 @@ export function LoiTermsGrid({
   const held = isFinal && ownerEffectivePsf(loi, said, loi.counterTiPsf ?? loi.tiPsf, loi.counterFreeM ?? loi.freeM, loi.counterBumpPct ?? bump) <= firstNe + 0.05;
   const termAsked = loi.askedTermM !== undefined && loi.askedTermM !== (loi.openTermM ?? loi.termM);
 
+  // WHAT CAPS A RENEWAL'S RENT: like space at the market and the move to it. The tenant knows its own limit; this is what its landlord can see.
+  const deed = loi.kind === "renewal" ? resolveRec(parcels, game, loi.bbl) : undefined;
+  const could = deed && h && loi.tenantIdx !== undefined ? renewalChoices(game, deed, h, loi.tenantIdx) : null;
+
   return (
     <div className="grid">
       <div className="loi-hero-block">
@@ -588,6 +592,12 @@ export function LoiTermsGrid({
           v={usd(n) + (k === "Commission" && feeRate ? `, ${Math.round(feeRate * 100)}% of rent` : "")} />
       ))}
       {r.bill.later > 0 && <Row k="Commission later" v={`${usd(r.bill.later)}, owed`} title={BILL_HELP.Commission} />}
+      {could && (<>
+        <Row k="Other space their size" v={could.places > 0 ? `${could.places} building${could.places === 1 ? "" : "s"}, from $${(could.from ?? 0).toFixed(2)}/sf net` : "None in this city"} />
+        <Row k="Moving would cost them" v={`~$${could.moving.toFixed(2)}/sf a year`} title="New space fitted out before the old wears out, and the removal or lost sales, over the lease." />
+        {!isFinal && <Row k="Their maximum" v={`Under ~$${(could.market + could.moving).toFixed(2)}/sf net effective${could.places > 0 ? ", less if other space suits them" : ""}`}
+          title="Market rent plus the move. Lower if their sales leave less for rent." />}
+      </>)}
       {now && <Row k="If they leave" v={now.leaves} title="Work on the space before it can be leased again, at today's costs. Paid when the lease ends." />}
       {/* TWO LETTERS, ONE SPACE: only one can sign, and a counter to one brings the other's answer forward. */}
       {rivals.length > 0 && <Row k="Same space wanted by" v={rivals.map((l) => `${l.name}${l.awaitM !== undefined ? ", has your counter" : ""}`).join("; ")} strong />}

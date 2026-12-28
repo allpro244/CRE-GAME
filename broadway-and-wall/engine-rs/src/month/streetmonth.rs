@@ -1205,7 +1205,11 @@ fn shed_off_share(s: &GameState, v: &View, mo: &mut Month) -> f64 {
     x
 }
 
-fn bargain_of(stay: &Opt, opts: &[Opt]) -> f64 { tm::bargain(&stay.side(), sides(opts.iter().find(|o| !o.stay)).as_ref()) }
+/// The rent a firm on the street stays at, bargained as the player's tenant's is: never over the most it would pay (`tm::stay_most`).
+fn bargain_of(s: &mut GameState, t: &Tenant, k: usize, stay: &Opt, opts: &[Opt]) -> f64 {
+    let term_m = lr::firm_term_m(&s.econ, t);
+    tm::stay_bargain(&stay.side(), sides(opts.iter().find(|o| !o.stay)).as_ref(), tm::stay_most(&s.econ, COMM[k], stay.mkt, term_m, t))
+}
 
 /// tickStreetRolls: the town's firms live a month (on their own stream)
 pub fn tick_street_rolls(s: &mut GameState, p: &P) {
@@ -1372,7 +1376,7 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
                     return false;
                 }
             }
-            let deal = stay.as_ref().map(|o| (o.ask, bargain_of(o, &opts), o.ff));
+            let deal = stay.as_ref().map(|o| (o.ask, bargain_of(s, &t, k, o, &opts), o.ff));
             let L = book_of(s, ri, k, b.mkt(k), m);
             let gave = renew_in_place(s, v, b, ri, i, &mut t, keeps, deal, &L);
             put(s, &t);
@@ -1440,7 +1444,7 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
             t.endM = JsNum(m + HOLDOVER_M);
             put(s, &t);
         } else {
-            let deal = stay.as_ref().map(|o| (o.ask, bargain_of(o, &opts), o.ff));
+            let deal = stay.as_ref().map(|o| (o.ask, bargain_of(s, &t, k, o, &opts), o.ff));
             let L = book_of(s, ri, k, b.mkt(k), m);
             let gave = renew_in_place(s, v, b, ri, i, &mut t, keeps, deal, &L);
             put(s, &t);
@@ -2400,13 +2404,15 @@ pub fn renewal_for_player(s: &mut GameState, dv: &mut DeskViews, firm: &mut Tena
     firm.tasteU = Some(JsNum(u));
     let worth = players_suite(s, v, firm, k, rec, c.sf, c.score, c.mkt, c.term_m, true, u);
     let res = players_res(s, v, k, &rec.bbl, c.post, c.term_m, true);
+    let away = tm::stay_most(&s.econ, ks, c.mkt, c.term_m, firm);
     let Some(o) = opts.first().copied() else {
-        // nowhere else to go: the rent posted, or what the space is worth to it if that is less
-        let r = min(c.post, worth);
-        return if r > 0.0 { Ok(Offer { bid: r / c.post, res: Some(worth), ..Default::default() }) } else { Err(Goes::Rent) };
+        // nowhere else in town to go: the rent posted, or the most it would pay if that is less
+        let most = min(worth, away);
+        let r = min(c.post, most);
+        return if r > 0.0 { Ok(Offer { bid: r / c.post, res: Some(most), ..Default::default() }) } else { Err(Goes::Rent) };
     };
     if !c.outgrown && o.joint <= worth - c.post {
-        let offer = players_offer(s, firm, ks, c.post, worth - o.joint - (o.post - o.res), res, true, v.bbl_of(k, &o).to_string());
+        let offer = players_offer(s, firm, ks, c.post, min(away, worth - o.joint - (o.post - o.res)), res, true, v.bbl_of(k, &o).to_string());
         if offer.bid > 0.0 { return Ok(offer); }
     }
     // the runner-up its new landlord bargains against: the next building it was shown, or staying where that would still do
@@ -2415,6 +2421,28 @@ pub fn renewal_for_player(s: &mut GameState, dv: &mut DeskViews, firm: &mut Tena
     firm.next = sign_ahead(s, v, firm, k, &o, second, want, &rec.bbl);
     let at = v.seen(o.at).map_or_else(|| v.bbl_of(k, &o).to_string(), |b| b.rec.address.clone());
     Err(if c.outgrown { Goes::Outgrown(at) } else { Goes::Better(at) })
+}
+/// WHAT A LANDLORD CAN SEE OF A SITTING TENANT'S CHOICES, for the renewal card: the market rent, what moving would cost it a year, and the
+/// other buildings with room for it, as its broker would list them (`shop`), with the least any of them asks. All net effective, $/sf a year.
+pub struct Choices { pub market: f64, pub moving: f64, pub places: usize, pub from: Option<f64> }
+pub fn renewal_choices(s: &mut GameState, dv: &mut DeskViews, firm: &Tenant, rec: &ParcelRecord, c: &RenewalCase) -> Option<Choices> {
+    let k = comm_ix(&c.use_)?;
+    let ks = COMM[k];
+    let moving = tm::stay_most(&s.econ, ks, c.mkt, c.term_m, firm) - c.mkt;
+    let v = dv.stay(s);
+    let req_fit = round(c.wants) * REQ_FIT[k];
+    let (mut places, mut from) = (0, None::<f64>);
+    for &ri in v.street_of(s, k) {
+        if v.rolls[ri] == rec.bbl { continue; }
+        let Some(b) = v.seen(ri) else { continue };
+        if v.avail(s, ri, b, k) < max(b.min[k], req_fit) { continue; }
+        places += 1;
+        let (r, mkt) = (roll(s, ri), b.mkt(k));
+        // (a landlord with no asking rent of its own yet asks what others sign at)
+        let post = r.ask.as_ref().and_then(|a| a.get(ks)).map(tm::posted_eff).filter(|p| *p > 0.0 && p.is_finite()).unwrap_or(mkt);
+        from = Some(from.map_or(post, |f| min(f, post)));
+    }
+    Some(Choices { market: c.mkt, moving, places, from })
 }
 /// A tenant that is leaving one of the player's buildings and has signed nowhere looks as a street firm does (`tick_firms`):
 /// once it has searched `SEARCH_M` months from its notice it is shown a shortlist a month, and signs for the best on it.

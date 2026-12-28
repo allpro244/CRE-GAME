@@ -38,6 +38,7 @@ export const occupancyRead: typeof T.occupancyRead = via("occupancyRead", {"ret"
 export const ownerEffectivePsf: typeof T.ownerEffectivePsf = via("ownerEffectivePsf", {"ret":"read","args":["json","json","json","json","json"],"none":0});
 export const portfolioOccupancy: typeof T.portfolioOccupancy = via("portfolioOccupancy", {"ret":"read","args":["state","parcels"],"none":null});
 export const preleasedShare: typeof T.preleasedShare = via("preleasedShare", {"ret":"read","args":["state","parcels","bbl"],"none":0});
+export const renewalChoices: typeof T.renewalChoices = via("renewalChoices", {"ret":"read","args":["state","rec","holding","json"],"none":null});
 export const renewalIntent: typeof T.renewalIntent = via("renewalIntent", {"ret":"read","args":["state","rec","holding","tenant","parcels"],"none":{"p":0,"why":[]}});
 export const respondLOI: typeof T.respondLOI = via("respondLOI", {"ret":"act","args":["state","parcels","json","json","json","json"]});
 export const setAutoCaps: typeof T.setAutoCaps = via("setAutoCaps", {"ret":"state","args":["state","parcels","json"]});

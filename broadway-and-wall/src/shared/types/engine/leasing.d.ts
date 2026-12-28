@@ -842,6 +842,9 @@ export declare function answerAsk(s: GameState, parcels: ParcelTable, id: number
 };
 /** What a household in this building is offered to stay today, $/sf a year (households.rs held_renewal_psf). */
 export declare function flatsRenewalPsf(s: GameState, rec: ParcelRecord, h: Holding): number | null;
+/** What a tenant could do instead of renewing, as its landlord can see it, net effective $/sf a year: the market rent, what the move would
+ * cost it, and the other buildings with room for it, with the least any asks. It never pays over `market + moving` (tenantmkt.rs stay_most). */
+export declare function renewalChoices(s: GameState, rec: ParcelRecord, h: Holding, idx: number): { market: number; moving: number; places: number; from: number | null } | null;
 /** Why a tenant would sign no early extension today, "" where it would. */
 export declare function noExtension(s: GameState, rec: ParcelRecord, h: Holding, idx: number): string;
 export declare function blendExtendQuote(s: GameState, rec: ParcelRecord, h: Holding, idx: number): {

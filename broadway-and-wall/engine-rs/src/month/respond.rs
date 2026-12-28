@@ -118,6 +118,13 @@ pub fn market_rent(rec: &ParcelRecord, e: &Econ, h: &Holding, use_: Option<&str>
     }
 }
 
+/// WHAT OTHERS SIGN AT for the letter's space, after free rent and fit-out: the market rent every page shows, whatever this building
+/// asks. (`market_rent` carries the owner's own ask, so an ask raised 30% came back in the reply as a market 30% dearer.)
+fn signs_at(rec: &ParcelRecord, e: &Econ, h: &Holding, use_: Option<&str>) -> f64 {
+    let at = |u: &str| super::rent::use_rent_psf_yr(rec, e, h.condition.as_str(), u, h.condIdx.map(|c| c.0));
+    use_.map_or_else(|| value::blend_by(rec, |u| at(u)), at)
+}
+
 fn remove_loi(s: &mut GameState, id: f64) { s.lois.retain(|o| o.id.0 != id); }
 fn put_loi(s: &mut GameState, l: LOI) { if let Some(o) = s.lois.iter_mut().find(|o| o.id.0 == l.id.0) { *o = l; } }
 
@@ -250,7 +257,7 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                 term: c.term_m.map_or(loi.termM.0, |v| max(12.0, round(v))),
             };
             let use_s = loi.r#use.map(|u| u.as_str().to_string());
-            let market = market_rent(&rec, &s.econ, &h, use_s.as_deref());
+            let market = signs_at(&rec, &s.econ, &h, use_s.as_deref());
             let (open_ti, open_free, open_bump, ot, opened_at) = (loi.openTiPsf.unwrap().0, loi.openFreeM.unwrap().0, loi.openBumpPct.unwrap().0, loi.openTermM.unwrap().0, loi.openRentPsf.unwrap().0);
             let mut term_view = loi.clone();
             term_view.termM = JsNum(a.term);
@@ -369,13 +376,13 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                     reply(s, &loi, LeaseReplyOutcome::Walked, opened_at, open_ti, open_free, open_bump);
                     let text = format!("{} walked on your counter at {}: ${}/sf", loi.name, address, to_fixed(a.rent, 2))
                         + &if a.free != open_free || a.ti != open_ti || a.bump != open_bump || a.term != ot { format!(" (${}/sf net effective over {} yr)", to_fixed(you_net, 2), to_fixed(years, 0)) } else { String::new() }
-                        + &format!(", market rent about ${}/sf. ", to_fixed(market, 2))
+                        + &format!(", market rent ${}/sf net effective. ", to_fixed(market, 2))
                         + &format!("Their offer was ${}/sf", to_fixed(opened_at, 2))
                         + &if open_free > 0.0 { format!(" with {} mo free", number_to_string(open_free)) } else { String::new() }
                         + &if a.term != ot { format!(", {} yr (you asked {})", to_fixed(ot / 12.0, 1), to_fixed(a.term / 12.0, 1)) } else { String::new() }
                         + ".";
                     news(s, NewsItemKind::Warn, text);
-                    Ok(format!("{} walked. Your counter ${}/sf, market rent ${}/sf.", loi.name, to_fixed(a.rent, 2), to_fixed(market, 2)))
+                    Ok(format!("{} walked. Your counter ${}/sf, ${}/sf net effective. Market rent ${}/sf net effective.", loi.name, to_fixed(a.rent, 2), to_fixed(you_net, 2), to_fixed(market, 2)))
                 }
                 Answer::Countered(target) => {
                     if due { loi.expiresM = JsNum(max(loi.expiresM.0, s.month.0 + 1.0)); }

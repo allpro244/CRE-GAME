@@ -199,6 +199,8 @@ pub fn blend_extend_quote(s: &GameState, rec: &ParcelRecord, h: &Holding, idx: f
     let i = if idx >= 0.0 && idx.fract() == 0.0 { idx as usize } else { return Err(NO_EXTENSION.into()) };
     // (one that has just renewed has made its bargain)
     let t = h.tenants.get(i).filter(|t| t.renewal.is_none()).ok_or(NO_EXTENSION)?;
+    // (first, whatever is left of the lease: a tenant on its way out will not write about renewing)
+    if t.nonRenewM.is_some() || t.next.is_some() || t.leavingFor.as_deref().is_some_and(|x| !x.is_empty()) { return Err(format!("{} is leaving when its lease ends.", t.name)); }
     let left_m = t.endM.0 - s.month.0;
     if left_m <= 9.0 || left_m > 72.0 { return Err(NO_EXTENSION.into()); }
     // (one with a request open waits for its answer)
@@ -206,7 +208,6 @@ pub fn blend_extend_quote(s: &GameState, rec: &ParcelRecord, h: &Holding, idx: f
         return Err(format!("{} has asked {}. Answer that first.", t.name, if a.kind.map(|k| k.as_str()) == Some("giveback") { "to hand space back" } else { "for a rent cut" }));
     }
     let u = t.r#use.map(|u| u.as_str().to_string()).unwrap_or_else(|| rec.class.as_str().to_string());
-    if t.nonRenewM.is_some() || t.next.is_some() || t.leavingFor.as_deref().is_some_and(|x| !x.is_empty()) { return Err(format!("{} is leaving when its lease ends.", t.name)); }
     if street::outgrown(t, lr::use_vacant_sf(rec, h, &u, Some(s.month.0))) { return Err(format!("{} needs more space than this building has.", t.name)); }
     let e = &s.econ;
     let term_m = lr::firm_term_m(e, t);

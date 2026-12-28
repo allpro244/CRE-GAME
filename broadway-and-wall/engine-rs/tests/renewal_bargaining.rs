@@ -6,7 +6,7 @@
 #![cfg(feature = "typed-state")]
 
 use engine_rs::actions::leasing::blend_extend_quote;
-use engine_rs::month::{claimjob, holding, households, leasedesk, leasereads, leasingmonth, lots, respond, with_held};
+use engine_rs::month::{claimjob, holding, households, leasedesk, leasereads, leasingmonth, lots, rent, respond, with_held};
 use engine_rs::state::types::*;
 use engine_rs::state::{JsMap, JsNum};
 use std::io::Read;
@@ -223,6 +223,37 @@ fn a_counter_out_of_reach_gains_nothing() {
         // 1.3 times the offer against 1.6 and 2.5: the higher the ask past what most could meet halfway, the worse it does
         assert!(mean[5] < mean[4] && mean[6] < mean[5] && best < 1.08, "the highest ask is the best counter: {mean:?}");
         assert!(left.last() > left.iter().nth(3), "nobody left over an ask far out of reach: {left:?}");
+    });
+}
+
+/// The market rent in a tenant's reply is what others sign at, whatever this building asks; and a tenant on its way out is said to be, however near its lease's end.
+#[cfg_attr(test, test)]
+fn your_own_ask_is_not_the_market() {
+    let bbls = town();
+    letters(&bbls);
+    look(|s, p| {
+        let (mut walked, mut going) = (0, 0);
+        for l in s.lois.clone().iter().filter(|l| l.kind == LOIKind::Renewal) {
+            let (was, rec) = (s.clone(), rec_of(s, p, &l.bbl));
+            s.holdings.get_mut(&l.bbl).unwrap().stance = Some(JsNum(3.75));
+            let h = s.holdings.get(&l.bbl).unwrap().clone();
+            let signs = rent::use_rent_psf_yr(&rec, &s.econ, h.condition.as_str(), l.r#use.unwrap().as_str(), h.condIdx.map(|c| c.0));
+            let c = respond::Counter { rent_psf: Some(l.rentPsf.0 * 9.0), best_final: true, ..Default::default() };
+            let mut sn = lots::TownSnap::new(s, p);
+            let said = respond::respond_loi(s, p, &mut sn, l.id.0, respond::Action::Counter, Some(c)).unwrap();
+            let r = &s.leaseReplies.as_ref().unwrap()[0];
+            assert!((r.marketPsf.0 - signs).abs() < 0.006, "{said} Others sign at ${signs:.2}, and the reply calls ${} the market", r.marketPsf.0);
+            walked += 1;
+            let i = l.tenantIdx.unwrap().0;
+            let h = s.holdings.get(&l.bbl).unwrap();
+            if h.tenants[i as usize].nonRenewM.is_some() {
+                going += 1;
+                let why = blend_extend_quote(s, &rec, h, i).err().unwrap();
+                assert!(why.contains("is leaving"), "{why}");
+            }
+            *s = was;
+        }
+        assert!(walked > 20 && going > 20, "{walked} {going}");
     });
 }
 

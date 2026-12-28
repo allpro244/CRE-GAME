@@ -758,11 +758,12 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
       if (r.msg && (!r.ok || walked)) setOutcome({ text: r.msg, ok: r.ok });
       setModalCounter(false);
     };
-    const atMarket = marketCounter(game, parcels, loi);
     const isFinal = loi.stage === "countered";
     // FAR UNDER MARKET (playtest M5) because the building asks that: Sign stops
     // being the default; the first button opens the ask.
     const low = farUnder(game, parcels, loi);
+    // no counter at the market to a tenant that has offered all it can pay: it could only be refused
+    const atMarket = low.limit ? null : marketCounter(game, parcels, loi);
     const signLabel = loi.kind === "prelease" ? "Sign, nothing due now"
       : short > 0 && funds.ok ? `Borrow ${usd(short)} and sign` : `${low.askLow ? "Sign anyway" : "Sign"}, ${bill.fund ? "fund pays" : usd(cost)}`;
     return (

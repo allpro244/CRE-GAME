@@ -4,21 +4,16 @@
 import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { useStore } from "@/state/store";
-import { fundSplitOf, fundState, splitCheques } from "@/iface/gen/fund";
-import { ownedHoldingValue } from "@/iface/gen/value";
+import { fundSplitOf, splitCheques } from "@/iface/gen/fund";
 import { spendable } from "@/iface/gen/credit";
 import { usd } from "@/ui/format";
 import { cashToClose } from "@/ui/afford";
+import { fundLoans, splitOffered } from "@/ui/fundLoans";
 import { monthLabel } from "@/shared/types";
 import { withReadStatus } from "@/iface/runtime";
 import { useNativeReads } from "@/state/nativeReads";
 import { OwnerShape, fundLive, fundName, fundPart, ownerOf, type OwnerKind } from "@/ui/kit/Owner";
 import { Gloss } from "@/ui/Glossary";
-
-/** True when the fund can take a share of a new deal: live and still buying. */
-export function splitOffered(game: GameState): boolean {
-  return fundLive(game) && game.month <= game.fund!.investEndM;
-}
 
 /** What each side pays and has left. `due` is the money still to find, `fund` the part of it that is the fund's. */
 function PayTable({ game, parcels, due, fund, share }: { game: GameState; parcels: ParcelTable; due: number; fund: number; share: number }) {
@@ -63,26 +58,6 @@ export function fundRefusal(game: GameState, parcels: ParcelTable, bbl: string, 
   const owed = l.owed + principal * split;
   return owed > l.most * l.worth + 1 ? `${fundName(game)}'s loans would be ${Math.round((100 * owed) / Math.max(1, l.worth))}% of its buildings' value, limit ${Math.round(l.most * 100)}%. Borrow less.` : null;
 }
-/** The fund's loans and its buildings' value with this one in, and the most the first may be of the second. */
-function fundLoans(game: GameState, parcels: ParcelTable, price: number, split: number) {
-  const most = fundState(game)?.limits?.find(([k]) => k === "loans")?.[2];
-  if (!most) return null;
-  let owed = 0, worth = price * split;
-  for (const h of Object.values(game.holdings)) {
-    const k = game.developments?.[h.bbl] ? 0 : fundPart(game, h);
-    if (k > 0) { owed += k * ((h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0)); worth += k * ownedHoldingValue(game, parcels, h); }
-  }
-  return { most, owed, worth };
-}
-/** The largest loan the fund's limit leaves for this deal; no limit on one that is all yours. */
-export function fundLoanRoom(game: GameState, parcels: ParcelTable, bbl: string, price: number): number {
-  const split = splitOffered(game) ? fundSplitOf(game, parcels, bbl, price) : 0, l = split > 0 ? fundLoans(game, parcels, price, split) : null;
-  return l ? Math.max(0, l.most * l.worth - l.owed) / split : Infinity;
-}
-
-/** The share of the largest loan a page opens on: all of it, or what `room` leaves, by the slider's own steps. */
-export const loanWithin = (full: number, room: number): number => (full > room ? Math.floor((room / full) * 50) / 50 : 1);
-
 /** The choice on a purchase. `posted` is the deposit already paid, `fundPosted` the fund's part of it. */
 export function FundChoice({ game: shown, parcels, bbl, price, equity, posted = 0, fundPosted = 0, brief }: { game: GameState; parcels: ParcelTable; bbl: string; price: number; equity: number; posted?: number; fundPosted?: number; brief?: boolean }) {
   useNativeReads();

@@ -52,7 +52,7 @@ import { partSchedule } from "@/iface/gen/capplan";
 import { PART_LABEL } from "@/shared/value";
 import { stayingPower, lenderByName } from "@/iface/gen/lenders";
 import { spendable, locDrawFor } from "@/iface/gen/credit";
-import { SMALL_LOAN, cashToClose, closeShort, closeShortLine, pickBuyProduct, whyThisLoan, yourDeposit } from "@/ui/afford";
+import { SMALL_LOAN, cashToClose, closeShort, closeShortLine, lineInterestYr, pickBuyProduct, whyThisLoan, yourDeposit } from "@/ui/afford";
 import {
   closingLines, covenantTest, depositAt, depositShortLine, fixed, loanFacts, loanLimitLine, loanTerm, loanWords,
   noLoanLine, otherFirmsLine, purchaseFunding, purchaseOffers, refusalReason,
@@ -77,7 +77,8 @@ import { openViewOn } from "@/ui/deskView";
 import { beside } from "@/ui/listOrder";
 import { lotPlan, StageTable } from "./Stages";
 import { useSettled } from "@/ui/useSettled";
-import { FundChoice, OfferPayer, closeWords, fundRefusal, fundLoanRoom, loanWithin } from "@/ui/panels/FundSplit";
+import { FundChoice, OfferPayer, closeWords, fundRefusal } from "@/ui/panels/FundSplit";
+import { fundLoanRoom, loanWithin } from "@/ui/fundLoans";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
 import { LocSplitHint, useLabel } from "@/ui/panels/shared";
@@ -539,7 +540,7 @@ function CashTable({ game: shown, parcels, bbl, px, noi }: { game: GameState; pa
   const room = fundLoanRoom(game, parcels, bbl, px);
   const way = (k: string | null, all: number, id: string | null): Way => {
     const x = id ? select(id, loanWithin(quoteOf(id).principal, room)) : null, ds = x?.annualDs ?? 0, need = x ? x.selected.equity : all;
-    return { k, need, terms: x?.prodDef ? loanTerm(x.prodDef) : null, rate: x ? x.selected.ratePct : null, ds, cf: noi === null ? null : noi - ds };
+    return { id, k, need, terms: x?.prodDef ? loanTerm(x.prodDef) : null, rate: x ? x.selected.ratePct : null, ds, cf: noi === null ? null : noi - ds };
   };
   const ways = [
     ...(levered !== null ? [ctc.usual !== null ? way(ctc.usualLender, levered, ctc.usualId) : way(ctc.lender, levered, ctc.loanId)] : []),
@@ -547,6 +548,8 @@ function CashTable({ game: shown, parcels, bbl, px, noi }: { game: GameState; pa
     ...(least !== null && ctc.loanId !== cheapId ? [way(ctc.lender, least, ctc.loanId)] : []),
     way("All cash", ctc.cash, null),
   ];
+  // two loans of one length from one lender: what tells them apart is how fast they are paid down
+  for (const w of ways) if (w.id && ways.some((o) => o !== w && o.k === w.k && o.terms === w.terms)) w.amort = `${PRODUCTS.find((p) => p.id === w.id)!.amortYears} yr amort`;
   // the listing used to show the one loan with the least cash, often the dearest, as if no other lender had quoted
   const others = ctc.offers - new Set([ctc.usualId ?? ctc.loanId, cheapId, least !== null ? ctc.loanId : null].filter(Boolean)).size;
   const split = fundSplitOf(game, parcels, bbl, px);
@@ -559,9 +562,9 @@ function CashTable({ game: shown, parcels, bbl, px, noi }: { game: GameState; pa
         {ways.map((w) => {
           const d = locDrawFor(game, parcels, w.need);
           const short = d.short > 0 ? d.short + below : 0;
-          const cf = w.cf === null ? null : w.cf - (d.draw * d.rate) / 100;
+          const cf = w.cf === null ? null : w.cf - lineInterestYr(game, parcels, w.need);
           return (
-            <tr key={`${w.k}${w.terms}`}><td>{w.k}</td><LoanCells w={{ ...w, cf }} /><td className="n"><b>{usd(w.need)}</b></td>{line && <td className="n">{d.draw > 0 ? <>{usd(d.draw)}<div className="pf-dim">at {d.rate.toFixed(2)}%</div></> : "$0"}</td>}
+            <tr key={w.id ?? "cash"}><td>{w.k}</td><LoanCells w={{ ...w, cf }} /><td className="n"><b>{usd(w.need)}</b></td>{line && <td className="n">{d.draw > 0 ? <>{usd(d.draw)}<div className="pf-dim">at {d.rate.toFixed(2)}%</div></> : "$0"}</td>}
               <td className={"n" + (short > 0 ? " pf-bad" : "")}>{short > 0 ? <>{usd(short)}<div>short</div></> : usd(sp.cash - d.cash)}</td></tr>
           );
         })}
@@ -577,10 +580,10 @@ function CashTable({ game: shown, parcels, bbl, px, noi }: { game: GameState; pa
 const OtherLoans = ({ n }: { n: number }) => (n > 0 ? <tr><td colSpan={7} className="pf-dim">{n} more loan{n === 1 ? "" : "s"} to choose from at closing</td></tr> : null);
 
 /** One way to pay for it: the cheque, and what the loan behind it costs a year. */
-interface Way { k: string | null; need: number; terms: string | null; rate: number | null; ds: number; cf: number | null }
+interface Way { id: string | null; k: string | null; need: number; terms: string | null; rate: number | null; ds: number; cf: number | null; amort?: string }
 const LoanHeads = ({ built }: { built: boolean }) => <><th className="n">Rate</th><th className="n">Debt service</th>{built && <th className="n">Cash flow/yr</th>}</>;
 const LoanCells = ({ w }: { w: Way }) => <>
-  <td className="n">{w.rate !== null && <>{w.rate.toFixed(2)}%<div className="pf-dim">{w.terms}</div></>}</td>
+  <td className="n">{w.rate !== null && <>{w.rate.toFixed(2)}%<div className="pf-dim">{w.terms}{w.amort && `, ${w.amort}`}</div></>}</td>
   <td className="n">{w.ds > 0 ? usd(w.ds) : ""}</td>
   {w.cf !== null && <td className={"n" + (w.cf < 0 ? " pf-bad" : "")}>{usd(w.cf)}</td>}
 </>;
@@ -597,7 +600,7 @@ function FundCashTable({ game, parcels, ways, split, others }: { game: GameState
           const part = split >= 1 ? w.need : Math.round(w.need * split), own = w.need - part;
           const left = cash + uncalled - part, mine = sp.total - own;
           return (
-            <tr key={`${w.k}${w.terms}`}><td>{w.k}</td><LoanCells w={w} /><td className="n"><b>{usd(w.need)}</b></td><td className="n">{usd(part)}<div className={left < 0 ? "pf-bad" : "pf-dim"}>{left < 0 ? `${usd(-left)} short` : `${usd(left)} left`}</div></td>
+            <tr key={w.id ?? "cash"}><td>{w.k}</td><LoanCells w={w} /><td className="n"><b>{usd(w.need)}</b></td><td className="n">{usd(part)}<div className={left < 0 ? "pf-bad" : "pf-dim"}>{left < 0 ? `${usd(-left)} short` : `${usd(left)} left`}</div></td>
               {both && <td className="n">{usd(own)}<div className={mine < 0 ? "pf-bad" : "pf-dim"}>{mine < 0 ? `${usd(below - mine)} short` : `${usd(mine)} left`}</div></td>}</tr>
           );
         })}
@@ -1132,7 +1135,7 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
   const dscrIo = prodDef && prodDef.ioM > 0 && !ioToBalloon ? dscrNow : null;
   const dy = principal > 0 ? (noi / principal) * 100 : 0;
   // the part of your cheque the credit line pays is borrowed too (a deal you share with the fund: that is your side's, not the deal's)
-  const drawn = split > 0 || !(sponsorDue > 0) ? null : locDrawFor(game, parcels, sponsorDue), lineInt = drawn ? Math.round((drawn.draw * drawn.rate) / 100) : 0;
+  const lineInt = lineInterestYr(game, parcels, sponsorDue, split);
   const cf = noi - annualDs - lineInt;
   const cov = prodDef ? covenantTest(prodDef, selected, game.month, noi) : null;
   const coc = equity > 0 ? (cf / equity) * 100 : 0;

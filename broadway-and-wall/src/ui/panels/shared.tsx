@@ -397,7 +397,7 @@ export function LocSplitHint({
     ? `Cash ${usd(split.cash)}, credit line ${usd(split.draw)}, ${usd(split.short)} short`
     : `Cash ${usd(split.cash)}, credit line ${usd(split.draw)} at ${split.rate.toFixed(2)}%`;
   const over = after ? after.drawn - after.limit : 0;
-  return <div className="hint">{text}{after && split.draw > 0 && split.short <= 0 && <div className={over > 0 ? "neg" : undefined}>After closing: {usd(after.drawn)} drawn, limit {usd(after.limit)}{over > 0 ? `. ${usd(over)} over limit, no further draws` : ""}</div>}</div>;
+  return <div className="hint">{text}{after && split.draw > 0 && split.short <= 0 && <div className={over > 0 ? "neg" : undefined}>After closing: {usd(after.drawn)} drawn, limit {usd(after.limit)}{over > 0 ? `. ${usd(over)} over limit: spare cash goes to repay it, and default interest starts in the 3rd month` : ""}</div>}</div>;
 }
 
 export const CONDITION_WORD: Record<string, string> = {

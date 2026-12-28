@@ -30,6 +30,7 @@ export const marketTiPsfYr: typeof T.marketTiPsfYr = via("marketTiPsfYr", {"ret"
 export const marketedAgeM: typeof T.marketedAgeM = via("marketedAgeM", {"ret":"read","args":["holding","json","json"],"none":0});
 export const minLettableSf: typeof T.minLettableSf = via("minLettableSf", {"ret":"read","args":["rec","json"],"none":0});
 export const netEffectivePsf: typeof T.netEffectivePsf = via("netEffectivePsf", {"ret":"read","args":["json","json","json","json","json"],"none":0});
+export const noExtension: typeof T.noExtension = via("noExtension", {"ret":"read","args":["state","rec","holding","json"],"none":""});
 export const notReadySf: typeof T.notReadySf = via("notReadySf", {"ret":"read","args":["holding","json","json"],"none":0});
 export const occupancyRead: typeof T.occupancyRead = via("occupancyRead", {"ret":"read","args":["rec","holding"],"none":{"occ":0,"lettableOcc":0,"remainderSf":0,"fullyLet":false}});
 export const ownerEffectivePsf: typeof T.ownerEffectivePsf = via("ownerEffectivePsf", {"ret":"read","args":["json","json","json","json","json"],"none":0});

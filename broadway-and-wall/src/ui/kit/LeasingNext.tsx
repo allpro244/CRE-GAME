@@ -12,7 +12,7 @@ import { useStore } from "@/state/store";
 import type { BuiltClass } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import { resolveRec } from "@/iface/gen/value";
-import { blendExtendQuote, marketRentFor } from "@/iface/gen/leasing";
+import { blendExtendQuote, marketRentFor, noExtension } from "@/iface/gen/leasing";
 import { fundableNow } from "@/iface/gen/credit";
 import { DataTable, Stat, StatStrip, type Col, rollTone } from "./DataTable";
 import { Figure, fmtFig } from "./Figure";
@@ -51,7 +51,7 @@ export function LeasingExpiring() {
   const tooDear = (r: RollRow) => (ext.get(r.key)?.cost ?? 0) > haveOn(r.bbl);
   const noExt = (r: RollRow) => r.endM - game.month <= 9
     ? "Too close to the end of the lease to extend early. The tenant will write to you about renewing."
-    : "This tenant would not sign an early extension today";
+    : noExtension(game, resolveRec(parcels, game, r.bbl)!, game.holdings[r.bbl], r.idx);
   const cols: Col<RollRow>[] = [
     { id: "name", label: "Tenant", get: (r) => r.name, cell: (r) => <span className="nx-strong-cell"><BizLink t={r} /></span> },
     { id: "addr", label: "Building", get: (r) => r.addr },

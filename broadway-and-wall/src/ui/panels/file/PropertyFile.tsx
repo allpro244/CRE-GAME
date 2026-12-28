@@ -49,7 +49,7 @@ import { recoveryOf } from "@/shared/value";
 import { maxBuildable } from "@/iface/gen/dev";
 import { loanLender } from "@/iface/gen/debt";
 import { blockReport } from "@/iface/gen/demand";
-import { renewalIntent, bumpOf, useVacantSf, minLettableSf, suiteFit } from "@/iface/gen/leasing";
+import { renewalIntent, bumpOf, useVacantSf, minLettableSf, suiteFit, noExtension } from "@/iface/gen/leasing";
 import { supportableOcc } from "@/iface/gen/absorption";
 import { submarkets, legVacancy, legRent, availability } from "@/iface/gen/space";
 import { uses as usesOf, isMixedUse, mixName, districtLabel, useSf } from "@/iface/gen/mix";
@@ -954,7 +954,7 @@ function TenantCard({ f, game, parcels, idx, back, onBench }: { f: FileRead; gam
           <button type="button" className="btn btn-sm btn-buy" disabled={e.cost > fundableNow(game, parcels, { bbl: f.bbl })} onClick={() => useStore.getState().extendLease(f.bbl, idx)}>Extend lease</button>
         </div>
       ) : (
-        <div className="pf-dim pf-tipline">Early extension: 9 mo to 6 yr before expiration.</div>
+        <div className="pf-dim pf-tipline">{noExtension(game, f.rec, f.h, idx)}</div>
       )}
       <div className="pf-desks">
         <button type="button" className="btn btn-sm" onClick={() => onBench("rent", e ? "renew" : undefined)}>Rents</button>

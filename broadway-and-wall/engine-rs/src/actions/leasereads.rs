@@ -193,6 +193,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "autoLeaseYear" => ans(auto_lease_year(s)),
         // (s, rec, h): what a household in this building is offered to stay, $/sf a year
         "flatsRenewalPsf" => or_null(with_held(s, &b, |rec, h| crate::month::households::held_renewal_psf(s, rec, h).map_or(Value::Null, n))),
+        // (s, rec, h, idx): why this tenant would sign no early extension today ("" where it would)
+        "noExtension" => {
+            let i = num(args, 1);
+            or_null(with_held(s, &b, |rec, h| Value::String(super::leasing::blend_extend_quote(s, rec, h, i).err().unwrap_or_default())))
+        }
         // (s, rec, h, idx)
         "blendExtendQuote" => {
             let i = num(args, 1);

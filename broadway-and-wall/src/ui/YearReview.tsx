@@ -57,7 +57,7 @@ export default function YearReview() {
           {y === latest && idle !== null && <span>Cash <b>{usd(game.cash)}</b>, {Math.round(idle * 100)}% of net worth</span>}
           {r.milestones.length > 0 && <span>Reached <b>{r.milestones.join(", ").replace(/\.$/, "")}</b></span>}
         </div>
-        {y === latest && !game.setup?.sandbox && !decided && <div className="yr-goal">{isLive(game.goal) ? <GoalNow leave={dismiss} /> : <GoalPick few />}</div>}
+        {y === latest && !game.setup?.sandbox && !decided && <div className="yr-goal">{isLive(game.goal) ? <GoalNow leave={dismiss} /> : <GoalPick />}</div>}
         <div className="yr-cols">
           {m && <Causes key={y} m={m} start={sp.start} end={sp.end} compact />}
           <div>

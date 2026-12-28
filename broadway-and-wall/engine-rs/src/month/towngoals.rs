@@ -4,7 +4,7 @@
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
-use super::{demand, maturities::Town, monthclose, sale};
+use super::{demand, econ::month_label, maturities::Town, monthclose, sale};
 use std::collections::BTreeMap;
 
 type P = JsMap<ParcelRecord>;
@@ -44,25 +44,25 @@ fn block_offer(s: &GameState, p: &P) -> Option<Goal> {
     // named by your largest building there
     let at = lots.iter().filter(|b| yours(s, b)).filter_map(|b| p.get(b)).reduce(|a, b| if b.bldgArea.0 > a.bldgArea.0 { b } else { a })?;
     Some(Goal { target: Some(block.to_string()), label: Some(format!("Own the block at {}", at.address)),
-        detail: Some(format!("All {} lots on it, {own} yours today", lots.len())), ..blank(GoalId::Block, s.month.0) })
+        detail: Some(format!("All {} lots on it, {own} yours in {}", lots.len(), month_label(s.month.0))), ..blank(GoalId::Block, s.month.0) })
 }
 
 /// The goals this town offers today.
 pub fn offers(s: &GameState, p: &P) -> Vec<Goal> {
     if s.setup.as_ref().is_some_and(|g| g.sandbox) { return Vec::new(); }
     let (m, nw) = (s.month.0, nw_now(s));
-    let mut out = Vec::new();
+    let (mut out, when) = (Vec::new(), month_label(m));
     let b = monthclose::street_board(s, &Town::new(s, p), nw);
     if let Some((name, eq, _)) = b.i.checked_sub(1).map(|i| &b.board[i]) {
         if let Some(r) = s.rivals.iter().find(|r| r.failedM.is_none() && r.name == *name) {
             out.push(Goal { target: Some(r.id.clone()), aim: Some(JsNum(round(*eq))), label: Some(format!("Pass {name}")),
-                detail: Some(format!("Net worth above theirs, {} today", demand::money(*eq))), ..blank(GoalId::Firm, m) });
+                detail: Some(format!("Net worth above theirs, {} in {when}", demand::money(*eq))), ..blank(GoalId::Firm, m) });
         }
     }
     if nw > 0.0 {
         let aim = round(nw * 2.0);
         out.push(Goal { aim: Some(JsNum(aim)), label: Some("Double your net worth".into()),
-            detail: Some(format!("{}, from {} today", demand::money(aim), demand::money(nw))), ..blank(GoalId::Double, m) });
+            detail: Some(format!("{}, from {} in {when}", demand::money(aim), demand::money(nw))), ..blank(GoalId::Double, m) });
     }
     out.extend(block_offer(s, p));
     out

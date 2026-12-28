@@ -13,11 +13,11 @@ import { placeName } from "@/ui/placeName";
 export const goalLabel = (g: Goal): string => g.label ?? goalDef(g.id).label;
 export const goalDetail = (g: Goal): string => g.detail ?? goalDef(g.id).detail;
 
-/** The goals open today, the town's own first. `few`: those alone, the rest behind a click. */
-export function GoalPick({ few, picked }: { few?: boolean; picked?: () => void }) {
+/** The goals open today, the town's own first and the rest behind a click. */
+export function GoalPick({ picked }: { picked?: () => void }) {
   useNativeReads();
   const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels);
-  const [all, setAll] = useState(!few);
+  const [all, setAll] = useState(false);
   const open = goalsOpen(game, parcels);
   if (!open.length) return null;
   const own = open.filter((d) => TOWN.has(d.id)), rows = all || !own.length ? open : own;
@@ -82,7 +82,7 @@ export default function Goals() {
           <button type="button" className="btn btn-sm" onClick={() => { void useStore.getState().setGoal(null); setChange(false); }}>Drop goal</button>
         </div>
       )}
-      {(!live || change) && <GoalPick few picked={() => setChange(false)} />}
+      {(!live || change) && <GoalPick picked={() => setChange(false)} />}
       {past.length > 0 && (
         <table className="tb goal-past">
           <thead><tr><th>Past goals</th><th className="n">Picked</th><th className="n">Result</th></tr></thead>

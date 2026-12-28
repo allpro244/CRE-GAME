@@ -127,7 +127,7 @@ pub fn close_block(s: &mut GameState, p: &JsMap<ParcelRecord>, i: usize, rec: &P
         if r.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { return Some(Block::Arrears); }
     }
     if owner_of(s, &rec.bbl) == Some(i) { return Some(Block::Owner); }
-    if room::deal_room(s, &s.rivals[i], Some(&rec.bbl), None) <= 0.0 { return Some(if s.rivals[i].runOffM.is_some() { Block::WindingDown } else { Block::Full }); }
+    if room::deal_room(s, &s.rivals[i], Some(&rec.bbl), None) <= 0.0 { return Some(if room::buys_no_more(s, &s.rivals[i]) { Block::WindingDown } else { Block::Full }); }
     let held = { let town = Town::new(s, p); town.read(s, |_, recs, _| room::contracted_equity(s, recs, &s.rivals[i], Some(&rec.bbl))) };
     let debt = AcqLoan::new(s, p, rec, price).of(s, &s.rivals[i]);
     let fee = if held > 0.0 { closing_fee(s, i, rec, price, debt) } else { 0.0 };

@@ -110,7 +110,9 @@ function DefaultNoticeBody() {
   const deadline = open.saleM ?? open.decideM;
   const value = ownedHoldingValue(game, parcels, h);
   const owed = (h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0);
-  const equity = value - owed;
+  // (what the default adds to the payoff is owed too, as the rule that stops a payment counts it: advisor.ts overWorth)
+  const charges = fileDueOn(h);
+  const equity = value - owed - charges;
   // what the engine charges a month to a borrower who keeps paying (service_workout)
   const monthly = Math.round(loan.monthlyPmt * 1.15);
   const have = fundableNow(game, parcels, { bbl: open.bbl });
@@ -131,7 +133,8 @@ function DefaultNoticeBody() {
   const mayExtend = (loan.extensions ?? 0) < EXTENSIONS_MAX;
   const said = open.cause === "balloon" ? `Your loan matured ${monthLabel(loan.maturityM)} and has not been repaid.`
     : open.cause === "covenant" ? "Your loan is in breach of its covenants." : "Payments on your loan have been missed.";
-  const next = !waits ? `We may file to foreclose from ${monthLabel(deadline)}.${payOff ? ` We wait until ${monthLabel(lateM)} at most.` : ""}`
+  // (a year past its date it files whatever month the notice named: the sooner of the two is the date)
+  const next = !waits ? `We may file to foreclose from ${monthLabel(payOff ? Math.min(deadline, lateM) : deadline)}.${payOff && lateM > deadline ? ` If you can make the monthly payment, we wait until ${monthLabel(lateM)} at most.` : ""}`
     : !payOff ? "We will not file while you can make the monthly payment."
     : mayExtend ? `We extend it or file to foreclose by ${monthLabel(lateM)}. An extension takes a fee and any paydown from your cash, raises the rate and starts a cash sweep.`
     : `No further extension is available. We file to foreclose in ${monthLabel(lateM)}.`;
@@ -157,6 +160,7 @@ function DefaultNoticeBody() {
           ["Cash and available credit", usd(have)],
           !canPay && ["Shortfall", usd(open.cure - have), "neg"],
           [h.mezz ? "Mortgage and mezzanine balance" : "Loan balance", usd(owed)],
+          charges >= 1 && ["Default charges", usd(charges)],
           ["Appraised value", usd(value)],
           [equity >= 0 ? "Equity" : "Equity shortfall", usd(Math.abs(equity)), equity < 0 ? "neg" : ""],
           ["Payment in default, 15% penalty included", `${usd(monthly)}/mo`, waits && others < monthly ? "neg" : ""],

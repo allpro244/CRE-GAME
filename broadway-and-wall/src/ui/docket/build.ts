@@ -12,6 +12,7 @@
  * balance read straight off the loan — nothing here re-derives a number a
  * desk would quote differently.
  */
+import { balloonOf } from "@/ui/loanCharges";
 import type { GameState, Loan } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
@@ -26,6 +27,8 @@ import { noteShows, type MonthNote } from "@/state/moneyCards";
 import { buyBoxSet, suggestBuyBox } from "@/iface/gen/buybox";
 import { fundableNow, locAvailable } from "@/iface/gen/credit";
 import { loseWords, usd } from "@/ui/format";
+import { askRead } from "@/iface/gen/leasing";
+import { moneyLasts } from "@/ui/advisor";
 import type { Page } from "@/state/store";
 
 export type DocketCat = "capital" | "deals" | "assets" | "world";
@@ -90,8 +93,6 @@ export function snoozeUntil(it: DocketItem, month: number): number | undefined {
   if (it.due <= month) return undefined;
   return Math.max(month + 1, Math.min(month + SNOOZE_MONTHS, it.due - 1));
 }
-/** The least a tenant's request costs to grant (month/autolease.rs answer_ask): 1% of the year's rent affected, never under this. */
-const ASK_FEE_MIN = 8_000;
 const USE_WORD: Record<string, string> = { office: "office", retail: "retail", industrial: "industrial", multifamily: "apartments", mixed: "mixed use" };
 
 const CAT_ORDER: Record<DocketCat, number> = { capital: 0, deals: 1, assets: 2, world: 3 };
@@ -177,13 +178,15 @@ export function buildDocket(
   // A TENANT'S REQUEST, IN FULL: Grant answers it in one click, so the row says what it gives away.
   const askTerms = (a: NonNullable<typeof game.asks>[number]) => {
     const n = (x: number) => Math.round(x).toLocaleString();
+    const read = askRead(game, a.id);
     const lost = a.kind === "giveback" ? a.currentPsf * (a.giveSf ?? 0) : (a.currentPsf - a.askPsf) * a.sf;
     return [
       addr(a.bbl),
       a.kind === "giveback" ? `gives back ${n(a.giveSf ?? 0)} of ${n(a.sf)} sf` : `rent $${a.currentPsf.toFixed(2)} to $${a.askPsf.toFixed(2)}/sf on ${n(a.sf)} sf`,
       `about ${usd(lost)}/yr less rent`,
       a.kind !== "giveback" && a.addM > 0 ? `+${+(a.addM / 12).toFixed(1)} yr term` : "",
-      `legal fee from ${usd(ASK_FEE_MIN)}`,
+      read ? `legal fee ${usd(read.legal)}` : "",
+      read ? `tenant's money: ${moneyLasts(a, read)}` : "",
       "if declined, full rent stays due",
     ].filter(Boolean).join(", ");
   };
@@ -250,6 +253,7 @@ export function buildDocket(
     const bill = letter && parcels ? letterRead(game, parcels, letter).bill : undefined;
     const funds = letter && parcels ? signingFunds(game, parcels, letter) : undefined;
     const ask = a.key.startsWith("tenant-ask:") ? game.asks?.find((x) => x.id === Number(a.key.split(":")[1])) : undefined;
+    const legal = ask ? askRead(game, ask.id)?.legal ?? 0 : 0;
     items.push({
       key: a.key,
       cat: catForKey(a.key),
@@ -276,8 +280,8 @@ export function buildDocket(
       viewLoi: low?.far || undefined,
       due: a.lastM ?? (deal && contractLastM(deal)),
       askId: ask?.id,
-      askOff: ask && parcels && have() < ASK_FEE_MIN
-        ? `Legal fee from ${usd(ASK_FEE_MIN)}. Cash and credit ${usd(Math.max(0, have()))}.` : undefined,
+      askOff: ask && parcels && have() < legal
+        ? `Legal fee ${usd(legal)}. Cash and credit ${usd(Math.max(0, have()))}.` : undefined,
       bbl: letter?.bbl ?? ask?.bbl,   // (the news of the same request then yields to this row)
       page: letter ? "deals" : undefined,
     });
@@ -456,7 +460,7 @@ export function buildDocket(
         key: `watch-balloon:${bbl}${suffix}`,
         cat: "capital",
         title: `${addr(bbl)}: ${suffix ? "mezzanine loan" : "loan"} due in ${left} mo`,
-        sub: `${usd(ln.balance)} due ${monthLabel(ln.maturityM)}`,
+        sub: `${usd(balloonOf(ln, month))} due ${monthLabel(ln.maturityM)}`,
         bbl,
         page: "debt",
       });
@@ -496,7 +500,7 @@ export function buildDocket(
         key: "watch-balloon:facility",
         cat: "capital",
         title: `Portfolio facility with ${game.facility.lender} due in ${left} mo`,
-        sub: `${usd(game.facility.balance)} due ${monthLabel(game.facility.maturityM)}`,
+        sub: `${usd(balloonOf(game.facility, month))} due ${monthLabel(game.facility.maturityM)}`,
         page: "debt",
       });
     }

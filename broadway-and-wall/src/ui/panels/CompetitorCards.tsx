@@ -247,7 +247,9 @@ function FirmNow({ r }: { r: Rival }) {
     if (jobs || sites) after.push([jobs ? `${plural(jobs, "building")} under construction` : "", sites ? `${plural(sites, "site")} planned` : ""].filter(Boolean).join(", "));
     if (sale.length) after.push(`${sale.length} for sale, ${usd(sale.reduce((a, l) => a + l.ask, 0))} asking`);
     if (buys.length) after.push(`Bought ${buys.length} in 12 mo${what && what.share > 0.5 && buys.length > 1 ? `, mostly ${what.it.toLowerCase()}` : ""}`);
-    if (pos.deployable > 0) after.push(`${usd(pos.deployable)} to invest`);
+    // (room.rs buys_no_more: a fund past its buying years has money, and buys nothing with it)
+    if (pos.clock && (r.fundEndM !== undefined || pos.clock.investLeftM <= 0)) after.push("Buying period over");
+    else if (pos.deployable > 0) after.push(`${usd(pos.deployable)} to invest`);
   }
   return (
     <table className="tb tb-text">

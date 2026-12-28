@@ -32,6 +32,17 @@ pub fn swept_now(r: &Rival) -> bool {
     r.bbls.iter().any(|b| e.get(b).is_some())
 }
 
+/// THE CASH A REAL ESTATE INVESTMENT TRUST CANNOT KEEP: three quarters of its income has to come from real estate, and interest
+/// from the bank does not (26 USC 856(c)(3)), so the interest may be a third of the rents and no more. Money it has just raised may
+/// wait a year (856(c)(5)(D)); what it cannot place goes back to the shareholders. Listed companies that found nothing worth its
+/// price kept what their buildings sold for: one had $918M in the bank and five deeds. The rents are read net of the buildings'
+/// costs, the figure a firm's books keep.
+/// https://www.law.cornell.edu/uscode/text/26/856
+fn idle_reit_cash(s: &GameState, cash: f64, noi12: f64) -> f64 {
+    let interest = 12.0 * firmbills::cash_interest_monthly(s, max(0.0, cash));
+    if interest > 0.0 { max(0.0, cash * (1.0 - max(0.0, noi12) / 3.0 / interest)) } else { 0.0 }
+}
+
 /// rivals.ts rivalPayoutMonth: returns the book's leverage after the payout.
 pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) -> f64 {
     settle_empty_book(s, i, false);
@@ -98,9 +109,12 @@ pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) ->
     if pays_out {
         let cash = s.rivals[i].cash.0;
         let mut out = match cap.as_str() {
-            "reit_listed" | "reit_nontraded" => min(max(0.0, cash - committed), 0.90 * max(0.0, bills.taxable) / 4.0),
+            "reit_listed" | "reit_nontraded" => max(min(max(0.0, cash - committed), 0.90 * max(0.0, bills.taxable) / 4.0),
+                if s.month.0 - max(s.rivals[i].bornM.0, s.rivals[i].ownRaisedM.map_or(f64::NEG_INFINITY, |m| m.0)) < 12.0 { 0.0 } else { min(max(0.0, surplus), idle_reit_cash(s, cash, bills.noi12)) }),
             // (what the clients asked back is already held out of the surplus)
             "core_open_end" | "pension_sma" => { let due = super::clients::due(&s.rivals[i]); min(max(0.0, surplus + due), 3.0 * max(0.0, bills.income_mo) + due) }
+            // (one investor's money from abroad, as a pension's account is one client's: the year's income goes home to it)
+            "cross_border" => min(max(0.0, surplus), 3.0 * max(0.0, bills.income_mo)),
             "syndicator" => min(surplus, 3.0 * max(0.0, bills.income_mo)),
             _ if closed => if investing { 0.0 } else { surplus },
             _ => 0.0,

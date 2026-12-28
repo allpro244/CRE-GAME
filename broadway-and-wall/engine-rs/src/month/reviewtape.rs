@@ -329,6 +329,8 @@ pub fn review_tape(s: &mut GameState, p: &P) {
             if bid == Some(true) { continue; }
             if bid.is_some() || dropped.contains(&nid) { end_talk_at(s, nid, NegotiationState::Walked, NegotiationWhy::Pursuit); continue; }
             let Some(fi) = rival_ix(s, id) else { end_talk_at(s, nid, NegotiationState::Expired, NegotiationWhy::Situation); continue };
+            // (a firm that buys nothing new any more leaves the table; it would have stood there with no way to close)
+            if super::room::buys_no_more(s, &s.rivals[fi]) { end_talk_at(s, nid, NegotiationState::Walked, NegotiationWhy::Pursuit); continue; }
             if late(s, n, fi) {
                 if super::room::deal_room(s, &s.rivals[fi], Some(bbl), None) <= 0.0 { continue; }
                 if n.r#priv.is_some() {

@@ -6,6 +6,7 @@ import { cashSplit, lenderHealth, capitalRatio, stayingPower, lenderConstitution
 import type { Lender } from "@/shared/engineTypes";
 import { statedLtv, advanceFactor, windowOpen, loanMin, holdMaxOf, nameLimit, lenderRoom, lendingDesks, lenderRelOf, relDiscount, creditDiscount, regularOff, underwritingStandards, standardsWord, productSpread, onIncome } from "@/iface/gen/debt";
 import { PRODUCTS } from "@/shared/debt";
+import { sponsorStanding } from "@/iface/gen/sponsor";
 import { bankRatePct, lossClassOf, costFloor } from "@/iface/gen/pricing";
 import type { LossClass } from "@/shared/engineTypes";
 import { shortIndexOf } from "@/iface/gen/market";
@@ -170,7 +171,8 @@ export function BanksPage() {
                 <td className="n">{best ? `${best.rate.toFixed(2)}%` : ""}</td>
                 <td className="n">{best ? (best.p.points * 100).toFixed(2) : ""}</td>
                 <td className="n">{best ? pc(best.ltv, 0) : ""}</td>
-                <td>{barredUntil(game, x.name) !== null ? <span className="neg">Not to you until {monthLabel(barredUntil(game, x.name)!)}</span> : desks.has(x.name) && <LendingNow d={desks.get(x.name)!} month={game.month} />}</td>
+                <td>{barredUntil(game, x.name) !== null ? <span className="neg">Not to you until {monthLabel(barredUntil(game, x.name)!)}</span>
+                  : recordShuts(game, x.name) && desks.get(x.name)?.now !== "closed" ? <span className="neg">Mortgages not to you, on your credit record</span> : desks.has(x.name) && <LendingNow d={desks.get(x.name)!} month={game.month} />}</td>
                 <td className={h.bad || failed ? "neg" : ""}>{failed ? "Closed" : health === "closed" ? "Not lending" : capital(health)}</td>
                 <td className="n">{owed.get(x.name) ? usd(owed.get(x.name)!) : ""}</td>
               </tr>
@@ -191,6 +193,10 @@ export function barredUntil(game: GameState, lender: string): number | null {
   const e = (game.sponsor?.events ?? []).filter((x) => game.month - x.m < 120 && x.lost?.[lender] !== undefined).at(-1);
   return e ? e.m + 120 : null;
 }
+
+/** Whether your credit record closes this lender's mortgages to you: it lends to others, not to you (playerquote.rs closed_why). */
+const recordShuts = (game: GameState, lender: string): boolean => !!sponsorStanding(game).label && !sponsorStanding(game).institutional   // (no label: not answered yet)
+  && PRODUCTS.some((p) => p.lender === lender && !p.mezz && onIncome(p)) && !PRODUCTS.some((p) => p.lender === lender && (p.id === "cordage" || p.id === "mezz"));
 
 function LendingNow({ d, month }: { d: LendingDesk; month: number }) {
   if (d.now === "lending") {
@@ -332,6 +338,7 @@ function BankFile({ l }: { l: Lender }) {
           isBank && ["Holds your cash", "Yes"],
           ["Lending limit, one borrower", limit === null ? "None" : usd(limit)],
           barredUntil(game, l.name) !== null ? ["Available to you", `None until ${monthLabel(barredUntil(game, l.name)!)}: it lost money on you`, "neg"]
+            : recordShuts(game, l.name) ? ["Available to you", "No mortgages, on your credit record", "neg"]
             : room !== null && ["Available to you", usd(room), room <= 0 ? "neg" : ""],
         ]} />
       </div>

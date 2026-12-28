@@ -201,6 +201,10 @@ pub fn blend_extend_quote(s: &GameState, rec: &ParcelRecord, h: &Holding, idx: f
     let t = h.tenants.get(i).filter(|t| t.renewal.is_none()).ok_or(NO_EXTENSION)?;
     let left_m = t.endM.0 - s.month.0;
     if left_m <= 9.0 || left_m > 72.0 { return Err(NO_EXTENSION.into()); }
+    // (one with a request open waits for its answer)
+    if let Some(a) = crate::month::leasingmonth::ask_of(s, t, &h.bbl) {
+        return Err(format!("{} has asked {}. Answer that first.", t.name, if a.kind.map(|k| k.as_str()) == Some("giveback") { "to hand space back" } else { "for a rent cut" }));
+    }
     let u = t.r#use.map(|u| u.as_str().to_string()).unwrap_or_else(|| rec.class.as_str().to_string());
     if t.nonRenewM.is_some() || t.next.is_some() || t.leavingFor.as_deref().is_some_and(|x| !x.is_empty()) { return Err(format!("{} is leaving when its lease ends.", t.name)); }
     if street::outgrown(t, lr::use_vacant_sf(rec, h, &u, Some(s.month.0))) { return Err(format!("{} needs more space than this building has.", t.name)); }

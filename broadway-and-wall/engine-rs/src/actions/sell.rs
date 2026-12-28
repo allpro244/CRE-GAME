@@ -85,7 +85,9 @@ fn set_broker(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: &st
     if h.groundLeased == Some(true) { return Answer::err("Ground leased. The ground tenant controls leasing."); }
     let job = crate::month::devlease::job_lets(s, bbl);
     if on && !job.unwrap_or_else(|| lots::is_commercial(&rec)) { return Answer::err("Leasing brokers cover commercial space only."); }
-    s.holdings.get_mut(bbl).unwrap().broker = if on { Some(true) } else { None };
+    // (dropped here alone, while "Hire for all" stands, it stays dropped)
+    let standing = s.brokerAll == Some(true);
+    s.holdings.get_mut(bbl).unwrap().broker = if on { Some(true) } else if standing { Some(false) } else { None };
     news(s, NewsItemKind::Info, if on && job.is_some() {
         format!("Leasing exclusive · {} (under construction) · marketed to every tenant broker. Commission 6% of base rent over the term on each new lease, due when the building opens.", rec.address)
     } else if on {
@@ -107,10 +109,14 @@ fn set_broker_all(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, on: 
         let h = s.holdings.get_mut(b).unwrap();
         if h.groundLeased == Some(true) { skipped += 1.0; continue; }
         if !job.unwrap_or_else(|| lots::is_commercial(&rec)) { skipped += 1.0; continue; }
-        if on == (h.broker == Some(true)) { continue; }
+        let had = h.broker == Some(true);
         h.broker = if on { Some(true) } else { None };
-        n += 1.0;
+        if on != had { n += 1.0; }
     }
+    // the order stands until all are dropped: a building with space to let again gets its broker back (leasingmonth.rs)
+    let stood = s.brokerAll == Some(true);
+    s.brokerAll = if on { Some(true) } else { None };
+    if n == 0.0 && stood != on { return Answer::msg(if on { "Leasing brokers hired whenever a building has space to lease." } else { "Leasing brokers no longer hired for new vacancies." }); }
     if n == 0.0 {
         *s = keep;
         return Answer::err(if on { "Every commercial building already has a leasing broker." } else { "No building has a leasing broker." });

@@ -87,7 +87,7 @@ fn funding(s: &GameState, town: Option<&Town>, r: &Rival, rows: &[&CityLoan], bi
     let line = if town.is_some() { max(0.0, workout::line_room_with_rows(s, r, aum, bills.noi12, r.markLand.map_or(0.0, |v| v.0), Some(rows))) } else { 0.0 };
     let committed = match town { Some(t) => t.read(s, |_, recs, _| room::contracted_equity(s, recs, r, None)), None => 0.0 };
     let uncalled = room::deal_callable(s, r);
-    (line, committed, uncalled, max(0.0, r.cash.0 + line + uncalled - committed - bills.reserve))
+    (line, committed, uncalled, max(0.0, r.cash.0 + room::line_to_buy(s, r, line) + uncalled - committed - bills.reserve))
 }
 
 /// rivals.ts positionOf(s, parcels, r): `town` None reads it as TypeScript does with no parcel table

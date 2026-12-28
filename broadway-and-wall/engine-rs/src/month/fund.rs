@@ -325,6 +325,15 @@ fn gp_pref(f: &PlayerFund) -> f64 {
 fn lp_receipts(f: &PlayerFund) -> f64 {
     or(f.lpDistributed, f.distributed.0 - round(f.distributed.0 * gp_capital_share(f)))
 }
+/// What the friends-and-family network still has in a live fund: its part of what the investors have promised and not had
+/// back, and never less than its part of what the fund can still call. A competitor's network is free again as it is
+/// repaid too (investors.rs in_funds).
+pub(crate) fn network_in_fund(f: &PlayerFund) -> f64 {
+    let promised = f.size.0 - f.gpCommit.0;
+    if !(promised > 0.0) { return 0.0; }
+    let still = max(max(0.0, f.uncalled.0), promised - lp_receipts(f));
+    round(or(f.ffCommit, 0.0) * min(1.0, max(0.0, still) / promised))
+}
 /// One more line on the fund's record of calls and payouts (a month's calls for one building are one line).
 fn note_move(f: &mut PlayerFund, m: JsNum, amt: f64, you: f64, bbl: Option<&str>) {
     let v = f.moves.get_or_insert_with(Vec::new);
@@ -506,7 +515,9 @@ pub(super) fn settle_fund(s: &mut GameState) {
     if lp_gain < 0.0 || defaulted {
         fm(s).failed = Some(true);
         s.fundFailedM = Some(s.month);
-        mark_sponsor(s, if defaulted { "fund default" } else { "fund wind-down" }, max(0.0, -lp_gain));
+        // A default is on the lenders' record too. A fund that lost its investors money and paid every bill cost no
+        // lender a dollar: the loss is the fund's own line on the investors' record (reputation.rs, `fundHistory`).
+        if defaulted { mark_sponsor(s, "fund default", max(0.0, -lp_gain)); }
         let tail = if defaulted { format!(" after defaulting in {}", month_label(nz(f.defaultM.unwrap().0))) } else { String::new() };
         news(s, NewsItemKind::Warn, format!("The fund paid its investors {} against the {} they put in ({}¢ on the dollar){tail}. It goes on your record with investors.",
             money(lp_paid), money(lp_called), to_fixed(dpi * 100.0, 0)));

@@ -997,6 +997,7 @@
 .pf-bpl-apmid { stroke: var(--teal); stroke-width: 2; }
 .pf-bpl-basis { stroke: var(--danger); stroke-width: 2; stroke-dasharray: 3 2; }
 .pf-bpl-ask { stroke: var(--ink); stroke-width: 2; }
+.pf-bpl-settle-range { fill: color-mix(in srgb, var(--gold) 22%, transparent); }
 .pf-bpl-settle { stroke: var(--gold); stroke-width: 2; stroke-dasharray: 2 2; }
 .pf-bpl-tick { font: 11px var(--font-ui); font-variant-numeric: tabular-nums; fill: var(--text-2); }
 .pf-bpl-them { fill: var(--danger); stroke: var(--pf-card); stroke-width: 2; }
@@ -1186,6 +1187,8 @@
 .pf-bpl-lbl-ask, .pf-bpl-lbl-them { font-weight: 600; fill: var(--text); }
 .pf-fin { display: flex; flex-direction: column; gap: 12px; }
 .pf-fin-lev { display: grid; grid-template-columns: auto minmax(80px, 1fr) auto; gap: 12px; align-items: center; font-size: 13px; }
+.pf-try { display: grid; gap: 8px; }
+.pf-try .tb-h { display: flex; justify-content: space-between; }
 .pf-fin-lev b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .pf-landmark-warn { padding: 8px 12px; border: 1px solid var(--danger); border-radius: 3px; font-size: 13px; line-height: 1.4; }
 .pf-landmark-warn b, .pf-landmark-line { color: var(--danger); font-weight: 600; }

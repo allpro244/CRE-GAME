@@ -389,7 +389,13 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
 
         if !lots::is_commercial(&rec) { continue; }
 
-        // LEASES THAT RAN OUT
+        // LEASES THAT RAN OUT, and the renewals that follow them
+        for t in hr!().tenants.iter().filter(|t| t.renewal.as_ref().is_some_and(|r| r.fromM.0 <= q)).cloned().collect::<Vec<_>>() {
+            let r = t.renewal.as_ref().unwrap();
+            news(s, NewsItemKind::Info, format!("Renewal starts · {} · {}. ${}/sf on {} sf, from ${}/sf on {} sf.", t.name, rec.address,
+                to_fixed(r.rentPsf.0, 2), to_locale_string(round(r.sf.0)), to_fixed(t.rentPsf.0, 2), to_locale_string(round(t.sf.0))), None, None);
+        }
+        signing::renewals_start(s, &rec, &bbl);
         let moved_out: Vec<Tenant> = hr!().tenants.iter().filter(|t| t.endM.0 <= q).cloned().collect();
         if !moved_out.is_empty() {
             let left: Vec<usize> = hr!().tenants.iter().enumerate().filter(|(_, t)| t.endM.0 <= q).map(|(i, _)| i).collect();
@@ -506,6 +512,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             let kept = round(t.deposit.map_or(0.0, |d| d.0));
             let why_books = streetmonth::why_tenant_books(s, &t);
             hm!().tenants.remove(i);
+            signing::release_held(hm!(), &t);
             signing::letters_follow(s, &bbl, &[i]);
             if kept > 0.0 { fund::log_books_deed(s, "noi", kept, &bbl, true); }
             if kept > 0.0 && purse_is_fund(s, hr!()) {
@@ -560,7 +567,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             for i in 0..n {
                 let t = hr!().tenants[i].clone();
                 let left = t.endM.0 - q;
-                if left < 12.0 || left > 60.0 { continue; }
+                if left < 12.0 || left > 60.0 || t.renewal.is_some() { continue; }
                 if t.reliefAskedM.is_some_and(|r| q - r.0 < 48.0) { continue; }
                 if s.asks.as_ref().is_some_and(|v| v.iter().any(|a| a.bbl == bbl && a.name == t.name && a.tenantStartM.0 == t.startM.0)) { continue; }
                 let need_g = t.sf.0 * ld::suite_fit(&t);
@@ -592,7 +599,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             for i in 0..n {
                 let t = hr!().tenants[i].clone();
                 let left = t.endM.0 - q;
-                if left < 12.0 || left > 60.0 { continue; }
+                if left < 12.0 || left > 60.0 || t.renewal.is_some() { continue; }
                 if t.credit.0 == 2.0 { continue; }
                 if ld::suite_fit(&t) < 0.62 { continue; }
                 if t.reliefAskedM.is_some_and(|r| q - r.0 < 48.0) { continue; }
@@ -630,7 +637,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
         let catch = catch_share_of(s, p, &bbl);
         let n = hr!().tenants.len();
         for i in 0..n {
-            let age = q - hr!().tenants[i].startM.0;
+            let age = q - hr!().tenants[i].rentM.unwrap_or(hr!().tenants[i].startM).0;
             if age > 0.0 && age % 12.0 == 0.0 {
                 let GameState { econ, holdings, .. } = &mut *s;
                 let t = &mut holdings.get_mut(&bbl).unwrap().tenants[i];
@@ -656,7 +663,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             i += 1;
             let need = t.sf.0 * ld::suite_fit(&t);
             if need < t.sf.0 * 1.30 { continue; }
-            if t.endM.0 - q < 12.0 { continue; }
+            if t.endM.0 - q < 12.0 || t.renewal.is_some() { continue; }
             if t.askedM.is_some_and(|a| q - a.0 < 24.0) { continue; }
             if s.lois.iter().any(|l| l.bbl == bbl && l.tenantIdx.map(|v| v.0) == Some(ix as f64)) { continue; }
             let u = t.r#use.map_or_else(|| first_leasable(&rec), |u| u.as_str().to_string());

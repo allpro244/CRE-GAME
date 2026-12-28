@@ -66,6 +66,7 @@ const STEP = 100_000;   // the engine quotes a target to this (engine-rs month/f
 
 /** The terms, before you raise: the size you choose, who would back it, what you pay, what you earn, and how long it runs. */
 function RaiseTerms({ game }: { game: GameState }) {
+  const parcels = useStore((s) => s.parcels)!, sp = spendable(game, parcels), have = sp.cash + sp.line;
   const [want, setWant] = useState<number | null>(null);
   const settled = useSettled(want ?? 0);
   const top = fundRaiseQuote(game);
@@ -76,11 +77,13 @@ function RaiseTerms({ game }: { game: GameState }) {
   if (!pending) kept.current = now;
   const q = kept.current;
   if (!(top.most > 0)) return <div className="pf-buy-small">{top.reason}</div>;
+  // (the engine keeps one fund at a time: the next one waits for this one's end, fundraise.rs tick_fund_raise)
+  const held = !!game.fund && !game.fund.settled;
   const n = nextFundName(game), track = Math.max(STEP, Math.round((top.most - top.least) / 200 / STEP) * STEP);
   return (
     <div className="fund-raise">
       <Slider label="Target size" value={size} min={top.least} max={top.most} step={track} editable="price" format={usd} onChange={(v) => setWant(Math.round(v / STEP) * STEP)} disabled={top.most <= top.least}
-        marks={[...(top.covers >= top.least && top.covers < top.most ? [{ at: top.covers, label: `Your cash covers ${usd(top.covers)}` }] : []), { at: top.most, label: `Investors, up to ${usd(top.most)}` }]} />
+        marks={[...(top.covers >= top.least && top.covers < top.most ? [{ at: top.covers, label: `Your cash and line cover ${usd(top.covers)}` }] : []), { at: top.most, label: `Investors, up to ${usd(top.most)}` }]} />
       <Table head="What investors would back" rows={[
         ["Your reputation", top.band],
         ...top.backs.map(([k, v]): [string, string] => [k, usd(v)]),
@@ -90,7 +93,7 @@ function RaiseTerms({ game }: { game: GameState }) {
         // at the largest fund this is the last line of the table above
         ...(q.size === top.most ? [] : [[`Your own part, ${pc(q.own / q.size)}`, usd(q.own)] as [string, string]]),
         ["Lawyers", `${usd(q.legal)} today`],
-        ["Your cash, incl. drawn on the line", usd(game.cash), game.cash < q.own + q.legal],
+        ["Your cash and line of credit", usd(have), have < q.own + q.legal],
         ["Management fee to you", `${(FUND_MGMT_FEE * 100).toFixed(2)}%/yr, ${usd(q.size * FUND_MGMT_FEE)}/yr at target`],
         [<Gloss key="g" term="G&A">G&A it adds to yours</Gloss>, `${usd(gaAddedYr(q.size))}/yr once invested`],
         [<Gloss term="preferred return">Pref to investors</Gloss>, `${pc(FUND_PREF)}/yr`],
@@ -98,7 +101,7 @@ function RaiseTerms({ game }: { game: GameState }) {
         [<Gloss key="c" term="clawback">Clawback</Gloss>, "At the end, up to all promote"],
         ["Limits, of fund size", "One deal 25%, development 40%, vacant land 10%"],
         ["Loan limit", "70% of building value"],
-        ["Closes", `${monthLabel(game.month + q.raiseM)}, ${q.raiseM} mo`],
+        ["Closes", held ? `Once your current fund is wound up, ${monthLabel(game.month + q.raiseM)} at the earliest` : `${monthLabel(game.month + q.raiseM)}, ${q.raiseM} mo`],
         ["Called at closing", `${pc(q.firstCall)} of investors' money, all of yours`],
         ["Buys for", `${q.buyM / 12} yr`],
         ["Runs for", `${q.lifeM / 12} yr`],

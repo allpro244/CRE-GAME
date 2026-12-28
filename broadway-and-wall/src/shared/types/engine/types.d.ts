@@ -215,6 +215,11 @@ export interface Tenant {
      * Absent reads as `startM`.
      */
     fitM?: number;
+    /** The month its rent began, where a renewal wrote a new one (absent: startM). Yearly raises count from here. */
+    rentM?: number;
+    /** A renewal signed while this lease still runs, starting when it ends. `endM` is the renewal's end already; the rest of the
+     *  row is what the tenant pays and holds today. */
+    renewal?: { fromM: number; rentPsf: number; sf: number; freeM: number; bumpPct: number };
     defaulted?: boolean;
     /**
      * SECURITY. One to two months of rent, taken at signing and held against the
@@ -5802,11 +5807,20 @@ export interface GameState {
      * THE PLAYER'S FUND ON THE ROAD (fund.ts raiseFund, tickFundRaise): the
      * month it launched and the size it went out for. It closes RAISE_M months
      * on, sized by what the open sources hold then, or fails — the same road a
-     * competitor's successor fund travels (Rival.fundRaise).
+     * competitor's successor fund travels (Rival.fundRaise). `legal`: what its
+     * lawyers cost.
      */
     fundRaise?: {
         m: number;
         target: number;
+        legal?: number;
+    };
+    /** The last raise that came to nothing: when, for how much, its lawyers' bill and why (fundraise.rs raise_lost). */
+    raiseLost?: {
+        m: number;
+        target: number;
+        legal?: number;
+        why: string;
     };
     nextPrivateBorrowId?: number;
     /**

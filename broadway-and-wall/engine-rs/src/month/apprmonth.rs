@@ -34,6 +34,7 @@ fn why_moved(s: &mut GameState, dv: &mut streetmonth::DeskViews, rec: &ParcelRec
     as_was.occ = b.occ; as_was.resRentPsf = b.resRentPsf; as_was.tenants = b.tenants.clone();
     for t in as_was.tenants.iter_mut() {
         t.endM = JsNum(t.endM.0 + gone);
+        if let Some(r) = t.renewal.as_mut() { r.fromM.0 += gone; }
         for x in [&mut t.freeUntilM, &mut t.nonRenewM] { if let Some(v) = x { v.0 += gone; } }
     }
     let then = round(credit::live_holding_value(s, dv, rec, &as_was));

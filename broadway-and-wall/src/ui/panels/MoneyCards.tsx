@@ -92,14 +92,20 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     acts = [["Open debt", () => { done(); st.setPage("debt"); }]];
   } else if (c.kind === "taken") {
     const one = c.lost.length === 1 ? c.lost[0] : null, creditors = c.by === "creditors";
-    const gap = one && creditors ? one.price - one.owed - c.cash : 0;
+    // what a guarantee was billed: the unpaid interest and the sale's costs, over what the price paid of the loan
+    const billed = one && !creditors ? game.sponsor.events.find((e) => e.kind === "deficiency" && e.m === c.m && e.address === one.address)?.amount ?? 0 : 0;
+    const gap = !one ? 0 : creditors ? one.price - one.owed - c.cash : billed > 0 ? one.price - one.owed + billed : 0;
+    // the tenants' deposits and the open leasing bills go with the building, whoever pays the loan
+    const bills = one && !creditors ? -c.cash - billed : 0;
+    const owes = game.listings.some((l) => l.reoSurplus?.owner === "player" && c.lost.some((x) => x.bbl === l.bbl));
     title = `${creditors ? "Taken by your creditors" : "Foreclosed"}, ${one ? one.address : `${c.lost.length} buildings`}`;
     if (!creditors) kicker = `${c.by}, ${kicker}`;
-    sub = creditors ? "Your cash was below zero for 6 months or more." : "The loan was in default and was not paid off before the auction.";
+    sub = creditors ? "Your cash was below zero for 6 months or more." : "The loan was in default and was not paid off before the auction." + (owes ? " If the lender resells for more than it was owed and its selling costs, the rest is yours." : "");
     rows = [
       ...(one ? [["Sold at", usd(one.price)] as Fact, one.owed > 0 && (["Loans on it", usd(one.owed)] as Fact)] : c.lost.map((x): Fact => [x.address, usd(x.price)])),
       // (what the sale cost, or the card's own figures do not add up: $4.50M less $1.58M was $2.44M)
-      one && gap >= 1000 && ["Tax and selling costs", usdSigned(-gap)],
+      one && gap >= 1000 && [creditors ? "Tax and selling costs" : "Unpaid interest, transfer tax, sale costs", usdSigned(-gap)],
+      bills >= 1000 && ["Tenant deposits and open bills", usdSigned(-bills)],
       c.cash < 0 ? ["Cost to you", usd(-c.cash), "neg"] : ["Left to you", c.cash > 0 ? usd(c.cash) : "None"],
       ["Cash", usd(game.cash), game.cash < 0 ? "neg" : ""],
     ];
@@ -122,6 +128,11 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
       : c.inKind > 0 ? `Its extension ran out. ${left}` : "Its last building is sold and its cash is paid out.";
     rows = [["Fund size", usd(c.size)], ["Called from investors and you", usd(c.called)], [`Paid back, all owners${c.inKind > 0 ? ", unsold buildings included" : ""}`, usd(c.paid)], c.wound && ["Paid back to investors", usd(c.lp)],
       c.trust > 0 && ["Owed to you for your part", `${usd(c.trust)}, ${usd(c.trustMo)}/mo`], c.marked && ["Investor record", "Marked down"]];
+    acts = [["Open funds", () => { done(); st.setPage("investors", "Funds"); }]];
+  } else if (c.kind === "noFund") {
+    title = "Your fund raise failed";
+    sub = c.why;
+    rows = [["Target", usd(c.target)], c.legal !== undefined && ["Lawyers, not refunded", usd(c.legal), "neg"]];
     acts = [["Open funds", () => { done(); st.setPage("investors", "Funds"); }]];
   } else {
     title = `Loan paid down, ${at}`;

@@ -52,7 +52,7 @@ impl Pos {
 const FLOWS: [(&str, usize, f64); 15] = [("noi", 0, 1.0), ("debtSvc", 1, -1.0), ("leasing", 2, -1.0), ("capex", 2, -1.0), ("dev", 3, -1.0), ("taxes", 4, -1.0), ("bought", 5, -1.0),
     ("sold", 6, 1.0), ("ga", 7, -1.0), ("interest", 8, 1.0), ("borrowed", 9, 1.0), ("lpCalled", 10, 1.0), ("lpDistributed", 10, -1.0), ("fees", 11, 1.0), ("deposit", DEPOSIT, -1.0)];
 const DEPOSIT: usize = 12;
-const FLOW_N: usize = 13;
+const FLOW_N: usize = DEPOSIT + 1;
 
 /// A booked line, as the ledger takes it (`bbl` "": the firm's own).
 pub(super) fn flow(s: &mut GameState, bbl: &str, key: &str, amt: f64) {

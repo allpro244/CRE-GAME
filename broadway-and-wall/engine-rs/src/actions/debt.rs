@@ -32,13 +32,13 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "payOffLoan" => pay_off_loan(s, &text(args, 0)),
         "payOffMezz" => pay_off_mezz(s, &text(args, 0)),
         "paydownLoan" => paydown_loan(s, &text(args, 0), num(args, 1)),
-        "refinance" => refinance(s, &text(args, 0), &text(args, 1), if args.get(2).is_none() { 1.0 } else { num(args, 2) }),
+        "refinance" => refinance(s, &text(args, 0), &text(args, 1), if super::given(args, 2).is_none() { 1.0 } else { num(args, 2) }),
         "openFacility" => {
             let bbls: Vec<String> = args.first().and_then(|v| v.as_array()).map(|a| a.iter().map(|x| x.as_str().unwrap_or("").to_string()).collect()).unwrap_or_default();
-            open_facility(s, &bbls, &text(args, 1), if args.get(2).is_none() { 1.0 } else { num(args, 2) })
+            open_facility(s, &bbls, &text(args, 1), if super::given(args, 2).is_none() { 1.0 } else { num(args, 2) })
         }
         "releaseFromFacility" => release_from_facility(s, &text(args, 0)),
-        "refinanceFacility" => refinance_facility(s, &text(args, 0), if args.get(1).is_none() { 1.0 } else { num(args, 1) }),
+        "refinanceFacility" => refinance_facility(s, &text(args, 0), if super::given(args, 1).is_none() { 1.0 } else { num(args, 1) }),
         "repayFacility" => repay_facility(s, num(args, 0), args.get(1).and_then(|v| v.as_bool()).unwrap_or(false)),
         "serviceWorkout" => { let (b, on) = (text(args, 0), args.get(1).and_then(|v| v.as_bool()).unwrap_or(false)); done(with_town(s, |s, _dv, p, snap| crate::month::playerworkout::service_workout(s, p, snap, &b, on))) }
         "cureWorkout" => { let b = text(args, 0); done(with_town(s, |s, dv, p, snap| crate::month::playerworkout::cure_workout(s, dv, p, snap, &b))) }

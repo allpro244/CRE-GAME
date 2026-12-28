@@ -1222,11 +1222,8 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
 /**
  * THE MONEY. Only ever shown against a price that is already agreed.
  */
-export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
+export function BuyButtons({ bbl, price, off, closeLabel }: {
   bbl: string; price: number; off: boolean; closeLabel?: string;
-  /** Named off-market ask path only — funds `approaches[bbl].ask` (or this
-   *  override). Blind "make me an offer" bids no longer come through here. */
-  bid?: number;
 }) {
   useNativeReads();
   const game = useHeldGame(bbl);
@@ -1277,7 +1274,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
     return alt?.id ?? "cash";
   })();
   const { max, selected, prodDef, annualDs, annualDsAm, ioToBalloon, pending, closeProduct, closeLev } = select(picked, lev);
-  const { err: closeNo, line: lineAfter } = useClosingCheck(game, parcels, off ? "buyOffMarket" : "closeDeal", pending ? null : off ? [bbl, closeProduct, closeLev, bid] : [bbl, closeProduct, closeLev]);
+  const { err: closeNo, line: lineAfter } = useClosingCheck(game, parcels, off ? "buyOffMarket" : "closeDeal", pending ? null : [bbl, closeProduct, closeLev]);
   const { principal, equity } = selected;
   // THE RESOLVED RECORD, for the same reason buyQuote uses one: the static
   // table is the lot at generation, not what is standing on it today.
@@ -1465,7 +1462,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
               className="btn btn-buy"
               disabled={pending || short > 0 || !!closeNo}
               onClick={() => {
-                if (off) buyOff(bbl, closeProduct as never, closeLev, bid);
+                if (off) buyOff(bbl, closeProduct as never, closeLev);
                 else useStore.getState().closeDeal(bbl, closeProduct, closeLev);
               }}
             >

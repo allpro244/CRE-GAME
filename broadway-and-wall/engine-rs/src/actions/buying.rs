@@ -39,7 +39,7 @@ fn seller_needs(s: &GameState, p: &JsMap<ParcelRecord>, li: &Listing, rec: &Parc
 fn buy_listing(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, product: &str, lev: f64, bid: Option<&Value>) -> Outcome {
     let Some(listing) = s.listings.iter().find(|l| l.bbl == bbl).cloned() else { return Outcome::err("That property is no longer on the market.") };
     if let Some(name) = super::buy::cold_on_deed(s, p, bbl) { return Outcome::err(super::buy::cold_refuse_msg(&name)); }
-    // a typo is not an offer: a bid given must be a real, positive number (JSON's null is not one)
+    // a typo is not an offer: a bid given must be a real, positive number (null is none given: actions/mod.rs given)
     let bid = match bid { None => None, Some(v) => match v.as_f64() { Some(x) if x.is_finite() && x > 0.0 => Some(x), _ => return Outcome::err("Name a real number.") } };
     let price = round(bid.unwrap_or(listing.ask.0));
     let q = crate::month::buy::buy_quote(s, p, bbl, price, product, lev);
@@ -121,7 +121,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             let bbl = a.first().and_then(Value::as_str).unwrap_or("").to_string();
             let product = a.get(1).and_then(Value::as_str).unwrap_or("").to_string();
             let lev = a.get(2).and_then(Value::as_f64).unwrap_or(1.0);
-            let bid = a.get(3).cloned();
+            let bid = super::given(a, 3).cloned();
             lots::with_parcels(|p| buy_listing(s, p, &bbl, &product, lev, bid.as_ref()))
         }
         // buyOffMarket(s, parcels, bbl, product, lev = 1, bid?)
@@ -129,7 +129,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             let bbl = a.first().and_then(Value::as_str).unwrap_or("").to_string();
             let product = a.get(1).and_then(Value::as_str).unwrap_or("").to_string();
             let lev = a.get(2).and_then(Value::as_f64).unwrap_or(1.0);
-            let bid = a.get(3).cloned();
+            let bid = super::given(a, 3).cloned();
             lots::with_parcels(|p| buy_off_market(s, p, &bbl, &product, lev, bid.as_ref()))
         }
         _ => return None,

@@ -660,3 +660,9 @@ text-transform: none;
 .app .perf-ok { color: var(--warn, #c9962b); }
 .app .perf-bad { color: var(--bad, #d0574f); }
 
+
+/* ---------- "More" on the bar (BarMore.tsx) ---------- */
+.app .topbar .bar-more-btn .tstat-value { color: var(--text-2); }
+.app .bar-more { width: 368px; }
+.app .bar-more-note { display: block; font-size: 12px; color: var(--text-3); }
+.app .bar-more :is(th, td:first-child) { white-space: nowrap; }

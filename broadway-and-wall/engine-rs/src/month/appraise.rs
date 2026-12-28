@@ -287,8 +287,8 @@ impl ValueParts {
 /// Alternative to an immediate cure: collect only the remaining rent roll.
 /// No renewals, new lets, sale proceeds or residual land credit. Fixed bills
 /// and normal maintenance continue through the last lease. Use the same
-/// discount convention as term_and_reversion_parts, with explicit taxes.
-fn run_off(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64, cap: f64) -> f64 {
+/// discount convention as term_and_reversion_parts, with explicit taxes. `ground`: the ground rent a year that comes first.
+fn run_off(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64, cap: f64, ground: f64) -> f64 {
     let rate = cap + dealview::underwritten_growth_pct(e) / 100.0;
     let pv = |months: f64| {
         let years = max(0.0, months) / 12.0;
@@ -320,7 +320,7 @@ fn run_off(rec: &ParcelRecord, e: &Econ, h: &HoldView, month: f64, cap: f64) -> 
         end = max(end, 12.0);
     }
     let upkeep = super::leasedesk::cap_plan_bill_mo(value::replacement_cost(rec, e), super::leasedesk::cond_wear(rec, month), 1.0);
-    max(0.0, receipts - pv(end) * (bill.opex + bill.tax + 12.0 * upkeep))
+    max(0.0, receipts - pv(end) * (bill.opex + bill.tax + 12.0 * upkeep + ground))
 }
 
 /// value.ts holdingValueParts: the building's appraisal, step by step.
@@ -410,16 +410,22 @@ fn parts_as(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h: &HoldView, month: Opti
     let site = value::land_floor_over(lp, rec, e, new, clearing, if whole { f64::NEG_INFINITY } else { net });
     let floor = if site > net { value::with_site(e, net, site) } else { site };
     let run_off_value = if !working && net > floor && contract_noi > 0.0 {
-        month.map_or(0.0, |m| min(net, run_off(rec, e, h, m, cap)))
+        month.map_or(0.0, |m| min(net, run_off(rec, e, h, m, cap, 0.0)))
     } else { 0.0 };
     let freehold = max(floor, max(run_off_value, net)) + t_ab_pv;
+    // On leased land the tenants it has still pay: what is left of their leases, after the ground rent and the works, is the
+    // least the building is worth, and that is never less than nothing.
+    let signed_on = match (h.gro, month) {
+        (Some(g), Some(m)) if !working && contract_noi > g.rentYr.0 => max(0.0, min(freehold, run_off(rec, e, h, m, cap, g.rentYr.0) - bill)),
+        _ => 0.0,
+    };
     ValueParts {
-        value: if h.gro.is_some() { max(0.0, freehold - ground_pv) } else { freehold },
+        value: if h.gro.is_some() { max(signed_on, freehold - ground_pv) } else { freehold },
         building: true, noi: contract_noi, capIdx: (if truthy(cap_idx) { cap_idx } else { 6.0 }) / 100.0, cap,
         locPrem: loc_prem / 100.0,
         yAll: y_all, stab: stabilised,
         gapF: tr.gap_f, gapC: tr.gap_c, vacN: tr.vac_n, Df: tr.df, Dc: tr.dc, Dm: tr.dm, vacCost: tr.vac_cost, signed: tr.signed,
-        blended, firstUp: first_up, marked, abate, floor, tAbPv: t_ab_pv, groundPv: ground_pv, catchUp: 0.0, works: bill, repairs: 0.0, runOff: run_off_value, done: 0, own: net, site,
+        blended, firstUp: first_up, marked, abate, floor, tAbPv: t_ab_pv, groundPv: ground_pv, catchUp: 0.0, works: bill, repairs: 0.0, runOff: if h.gro.is_some() { signed_on } else { run_off_value }, done: 0, own: net, site,
     }
 }
 

@@ -96,3 +96,26 @@ fn asking_for_the_estimate_leaves_the_game_as_it_was_and_real_bids_take_its_plac
     let have = (0..4).find_map(|_| { month(); let x = best_now(&b); (x > 0.0).then_some(x) }).expect("no bid in four months");
     assert_eq!(estimate(&b, v), have);
 }
+
+#[cfg_attr(test, test)]
+fn before_you_buy_it_the_estimate_is_what_the_sell_page_says_after() {
+    let (mut n, mut near) = (0, 0);
+    for state in ["m012", "m060", "m120", "m239"] {
+        town(state);
+        let on: Vec<(String, f64)> = look(|s| s.listings.iter().filter(|l| l.roll.is_some() || l.occ.is_some()).map(|l| (l.bbl.clone(), l.ask.0)).collect());
+        let was = look(|s| s.clone());
+        for (b, px) in on.iter().step_by((on.len() / 12).max(1)) {
+            look(|s| *s = was.clone());
+            let held = engine_rs::state_held();
+            let before = estimate(b, *px);
+            assert!(held == engine_rs::state_held(), "the estimate moved the game");
+            if act("executePurchase", json!([b, px, "cash", true, 1])).is_err() || look(|s| s.holdings.get(b).is_none()) { continue; }
+            let after = estimate(b, *px);
+            n += 1;
+            // (the firm that sold it has the money now, and may bid)
+            if (before - after).abs() <= 0.1 * px { near += 1; } else if std::env::var_os("SAY").is_some() { println!("{state} {b} at {px}: {before} before, {after} after"); }
+        }
+    }
+    println!("{near} of {n} estimates before the purchase within a tenth of the price of the one after");
+    assert!(n >= 25 && near * 100 >= n * 85, "{near} of {n}");
+}

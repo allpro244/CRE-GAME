@@ -298,7 +298,7 @@ fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, finan
         crate::month::talklog::note_talk(s, firm_id.to_string(), None, "shut", Some(struck), Some(q.ask), Some(m + if insult { 24.0 } else { 12.0 }));
         let pn = tp::poss(&q.name);
         // the board says what beats the offer
-        let why = format!("Its owners would have {} {}.", in_full((q.keep / 1000.0).ceil() * 1000.0), if q.situation == Situation::Distressed { "from selling the buildings" } else { "without a sale" });
+        let why = format!("Its owners would have {} {}.", in_full((q.keep / 1000.0).ceil() * 1000.0), if q.situation != Situation::Distressed { "without a sale" } else if s.rivals.iter().any(|r| r.id == firm_id && tp::time_to_sell(r)) { "from an ordinary sale of the buildings" } else { "from a quick sale of the buildings" });
         news(s, NewsItemKind::Info, format!("{pn} board rejected your {} offer. {why} No new talks for {}.", in_full(struck), if insult { "2 yr" } else { "1 yr" }));
         return Outcome {
             msg: Some(format!("Refused. {why} No talks for {}.", if insult { "2 yr" } else { "1 yr" })),
@@ -361,6 +361,30 @@ fn terms_json(s: &GameState, p: &P, firm_id: &str, price: f64, financing: &str) 
     run_close(s, p, firm_id, &q, price, financing).1.json()
 }
 
+/// WHAT THE PARTS WOULD FETCH: the firm bought on a copy by a buyer with the money, and a broker's call for offers run on each
+/// building as its new owner's (sales.rs best_bid_today, what the Sell page says of a building of yours), one at a time. A
+/// project counts at what the town's builders would pay for it. The sum less selling costs and the debt, plus the cash, is
+/// `net`. An appraisal is not a bid: 124 firms' best bids came to 75 to 82% of theirs (FINDINGS_DETAIL.md APPRAISAL-GAP-b).
+fn parts_json(s: &GameState, p: &P, firm_id: &str) -> Value {
+    let Some(q) = quote(s, p, firm_id) else { return Value::Null };
+    let mut rich = s.clone();
+    rich.cash = JsNum(max(0.0, rich.cash.0) + 10.0 * (q.gross + q.debt + max(0.0, q.cash)));
+    let mut own = match run_close(&rich, p, firm_id, &q, q.ask, "cash") {
+        (Ok(own), _) => own,
+        (Err(why), _) => return serde_json::json!({ "bids": [], "net": 0, "why": why }),
+    };
+    let mut net = q.cash - q.debt;
+    let bids: Vec<Value> = q.deed_rows.iter().map(|(bbl, _, value, _)| {
+        let bid = if tp::job_on(s, firm_id, bbl).is_some() { q.deed_values.iter().find(|x| x.0 == *bbl).map_or(0.0, |x| x.1) } else {
+            let rec = lots::resolve_rec(p, &own, &mut TownSnap::new(&own, p), bbl);
+            rec.map_or(0.0, |rec| crate::month::sales::best_bid_today(&mut own, p, &rec, bbl, *value))
+        };
+        net += bid - crate::month::firmplans::street_sale_cost(bid, s);
+        serde_json::json!({ "bbl": bbl, "bid": n(round(bid)) })
+    }).collect();
+    serde_json::json!({ "bids": bids, "net": n(round(net)) })
+}
+
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
     Some(match name {
         "offerTakePrivate" => {
@@ -368,6 +392,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             lots::with_parcels(|p| offer_take_private(s, p, &id, px, &fin))
         }
         "takePrivateQuote" => { let id = super::text(a, 0); let v = lots::with_parcels(|p| quote_json(s, p, &id)); Outcome { ret: Some(v), ..Default::default() } }
+        "takePrivateParts" => { let id = super::text(a, 0); let v = lots::with_parcels(|p| parts_json(s, p, &id)); Outcome { ret: Some(v), ..Default::default() } }
         "takePrivateTerms" => {
             let (id, px, fin) = (super::text(a, 0), num(a, 1), arg(a, 2).as_str().unwrap_or("cash").to_string());
             let v = lots::with_parcels(|p| terms_json(s, p, &id, px, &fin));

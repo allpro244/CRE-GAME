@@ -4,7 +4,7 @@
 use serde_json::Value;
 use crate::fmt::to_locale_string as loc;
 use crate::jsnum::{max, min, round};
-use crate::month::{appraise, credit, facility, firmplans, fund, groundlease, land, lots, streetmonth, tables as T, value::LandPx};
+use crate::month::{appraise, credit, facility, firmplans, fund, groundlease, holding, land, lots, streetmonth, tables as T, value::LandPx};
 use crate::state::types::*;
 use crate::state::{JsMap, JsNum};
 use super::{consent_for, Consent, Outcome};
@@ -35,10 +35,10 @@ fn blocker(s: &GameState, h: Option<&Holding>, rec: Option<&ParcelRecord>) -> Op
 }
 
 struct Quote { price: f64, rent_yr: f64, costs: f64, payoff: f64, gain: f64, tax: f64, to_owner: f64, value_before: f64, value_after: f64 }
-/// A quote refused with its figures (the sale short of the mortgage), or with none (a blocker).
+/// A quote refused with its figures (short of the mortgage, or no buyer at that price), or with none (a blocker).
 enum Refused { Blocked(String), Short(String, Quote) }
 /// The land's part of a deed's cost, by value.
-fn land_part(price: f64, value: f64) -> f64 { min(0.9, max(0.0, price / max(1.0, value))) }
+fn land_part(price: f64, value: f64) -> f64 { min(1.0, max(0.0, price / max(1.0, value))) }
 /// leasehold.ts leaseholdQuote (the parts the sale reads), or the refusal.
 fn leasehold_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Result<Quote, Refused> {
     let h = s.holdings.get(bbl).cloned();
@@ -68,6 +68,17 @@ fn leasehold_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         round(max(0.0, value_before - max(0.0, whole - credit::live_holding_value(s, dv, &rec, &after))))
     } else { max(0.0, credit::cost_paid(&h) - land_basis - round(h.swapGain.map_or(0.0, |g| g.0) * land_part(price, value_before))) };
     let q = Quote { price, rent_yr, costs, payoff, gain, tax, to_owner, value_before, value_after };
+    // A GROUND INVESTOR LOOKS AT THE WHOLE PROPERTY. It pays no more for the land than land and building together are worth,
+    // which is what they sold for until an appraisal says otherwise (it would buy the whole instead); and it does not sign for
+    // a rent the building does not earn, as no tenant would go on paying it. (Safehold's ground leases stood at 44% of their
+    // properties' value and rents were covered 3.6 times at the end of 2023: investor presentation, seen quoted in a search.)
+    if price > value_before {
+        return Err(Refused::Short(format!("No ground investor pays ${} for the land while land and building together are valued at ${}.", loc(price), loc(round(value_before))), q));
+    }
+    let noi = holding::contract_noi_yr(&rec, &s.econ, &holding::HoldView::of(&h), s.month.0);
+    if noi < rent_yr {
+        return Err(Refused::Short(format!("No ground investor will buy: the ground rent would be ${} a year and the building's NOI is ${}.", loc(rent_yr), loc(round(noi))), q));
+    }
     if to_owner < 0.0 {
         return Err(Refused::Short(format!("Land price is ${} short of the mortgage payoff, prepayment penalty, closing costs and tax. The mortgage must be paid off at closing.", loc(round(-to_owner))), q));
     }

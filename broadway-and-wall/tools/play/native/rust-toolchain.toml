@@ -1,0 +1,4 @@
+# The toolchain engine-rs pins (engine-rs/rust-toolchain.toml).
+[toolchain]
+channel = "1.97.0"
+profile = "minimal"

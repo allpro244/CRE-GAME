@@ -30,7 +30,8 @@ import { DEV_MARGIN, costPaid } from "@/shared/value";
 import { maxBuildable, replacementCost } from "@/iface/gen/dev";
 import { ownReadOf, streetReader } from "@/iface/gen/plans";
 import { streetBestBid } from "@/iface/gen/propmarket";
-import { dscr, ltv, ltvTested, loanLender } from "@/iface/gen/debt";
+import { ltv, ltvTested, loanLender } from "@/iface/gen/debt";
+import { dscrNow, dscrNowLabel, lenderTest, uncovered } from "@/ui/dscrNow";
 import { demandNow, blockReport } from "@/iface/gen/demand";
 import { gradeOf } from "@/iface/gen/rivals";
 import { walt, unitStatus, avgUnitSf, unlettableRemainderSf } from "@/iface/gen/leasing";
@@ -41,7 +42,7 @@ import { submarkets, legVacancy, legRent, availability } from "@/iface/gen/space
 import { uses as usesOf, isMixedUse, mixName, dominantUse, districtLabel } from "@/iface/gen/mix";
 import { USE_WORD } from "@/shared/mix";
 import { stacksOf } from "@/iface/gen/plates";
-import { pct, usd, sf, pctSigned, usdSigned } from "@/ui/format";
+import { cover, pct, usd, sf, pctSigned, usdSigned } from "@/ui/format";
 import { renewalAhead } from "@/ui/renewalAhead";
 import { ValueBridgeFold, bridgeLine, leaseRentVsMarket } from "@/ui/panels/ValueBridge";
 import { WhyButton } from "@/ui/WhyChain";
@@ -524,7 +525,7 @@ function DebtSection({ game, parcels, m }: { game: GameState; parcels: ParcelTab
   const loan = h.loan;
   const debt = (loan?.balance ?? 0) + (h.mezz?.balance ?? 0);
   const ds = ((loan?.monthlyPmt ?? 0) + (h.mezz?.monthlyPmt ?? 0)) * 12;
-  const d = loan ? dscr(rec, game, h) : null;
+  const d = dscrNow(rec, game, h), test = lenderTest(rec, game, h);
   const l = loan ? ltv(rec, game, h, parcels) : null;
   const ret = returnsToDate(game, parcels).find((x) => x.bbl === m.bbl);
   const syn = syndicateView(game, parcels, m.bbl);
@@ -538,7 +539,8 @@ function DebtSection({ game, parcels, m }: { game: GameState; parcels: ParcelTab
         loan && ["Matures", monthLabel(loan.maturityM) + (ioWords(loan, game.month) && `, ${ioWords(loan, game.month)}`), { bad: loan.maturityM - game.month <= 12 }],
         h.mezz && h.mezz.balance > 0 && ["Mezzanine", `${usd(h.mezz.balance)} at ${h.mezz.ratePct.toFixed(2)}%, matures ${monthLabel(h.mezz.maturityM)}`, { bad: true }],
         ds > 0 && ["Debt service", `${usd(ds)}/yr`],
-        d !== null && loan && [<Gloss key="dscr" term="DSCR" />, `${d.toFixed(2)}x, ${loan.minDSCR > 0 ? `min ${loan.minDSCR.toFixed(2)}x, tested ${loan.testM ? "each December" : "quarterly"}` : "not tested"}`, { bad: d < loan.minDSCR }],
+        d !== null && [<><Gloss key="dscr" term="DSCR" />{dscrNowLabel(h).slice(4)}</>, cover(d, "x"), { bad: uncovered(d) }],
+        d !== null && [test?.label ?? "Lender's test", test ? `${test.words}, ${test.when}` : "No DSCR covenant", { bad: !!test?.failing }],
         l !== null && loan && [<Gloss key="ltv" term="LTV" />, ltvTested(loan) ? `${pc0(l)}, max ${pc0(loan.maxLTV)}` : `${pc0(l)}, not tested`, { bad: ltvTested(loan) && l > loan.maxLTV }],
         ["Cash flow after debt", `${usd(m.noi - ds)}/yr`, { bad: m.noi - ds < 0, strong: true }],
         syn

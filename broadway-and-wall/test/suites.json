@@ -240,6 +240,7 @@
     "node test/offmarket.mjs",
     "node test/leasing-page.mjs",
     "node test/glance-flats.mjs",
+    "node test/dscr-now.mjs",
     "node test/portfolio-flats.mjs",
     "node test/study-evidence.mjs",
     "node test/advance.mjs",

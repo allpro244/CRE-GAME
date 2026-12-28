@@ -40,7 +40,7 @@ import { fundableNow } from "@/iface/gen/credit";
 import type { AutoCaps } from "@/shared/engineTypes";
 import { marketRentFor } from "@/iface/gen/leasing";
 import { FreeCapStepper, TiCapStepper } from "../AutoCapStepper";
-import { dscr } from "@/iface/gen/debt";
+import { dscrNow, dscrNowLabel } from "@/ui/dscrNow";
 import { uses as usesOf } from "@/iface/gen/mix";
 import { USE_WORD } from "@/shared/mix";
 import { rentExposure, shortInd } from "@/ui/econView";
@@ -82,7 +82,7 @@ export function Effect({ rows, note }: { rows: Fx[]; note?: ReactNode }) {
     <div className="pf-fx">
       {rows.map((r) => (
         <div key={r.k} className="pf-fx-row" title={r.title}>
-          <span>{r.k}</span><em>{r.a}</em><i aria-hidden>{r.a ? "to" : ""}</i><b className={r.tone ? `pf-${r.tone}` : ""}>{r.b}</b>
+          <span>{r.k}</span><em>{r.a}</em><i aria-hidden>{r.a && r.b ? "to" : ""}</i><b className={r.tone ? `pf-${r.tone}` : ""}>{r.b}</b>
         </div>
       ))}
       {note && <div className="pf-fx-note">{note}</div>}
@@ -111,8 +111,8 @@ function engineRows(game: GameState, parcels: ParcelTable, f: FileRead, h2: Hold
   }
   const v0 = ownedHoldingValue(game, parcels, h), v1 = ownedHoldingValue(game, parcels, h2);
   if (Math.abs(v1 - v0) >= Math.max(1000, v0 * 0.001)) out.push({ k: "Value", a: usd(v0), b: after(v0, v1 - v0), tone: v1 > v0 ? "good" : "bad" });
-  const d0 = dscr(rec, game, h), d1 = dscr(rec, game, h2);
-  if (d0 !== null && d1 !== null && Math.abs(d1 - d0) >= 0.005) out.push({ k: "DSCR", a: `${d0.toFixed(2)}×`, b: `${d1.toFixed(2)}×`, tone: d1 > d0 ? "good" : "bad" });
+  const d0 = dscrNow(rec, game, h), d1 = dscrNow(rec, game, h2);
+  if (d0 !== null && d1 !== null && Math.abs(d1 - d0) >= 0.005) out.push({ k: dscrNowLabel(h), a: `${d0.toFixed(2)}×`, b: `${d1.toFixed(2)}×`, tone: d1 > d0 ? "good" : "bad" });
   return out;
 }
 

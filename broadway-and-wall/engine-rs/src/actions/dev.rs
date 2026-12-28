@@ -127,10 +127,10 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "leaseUpMonthsOf" => ret(jn(crate::month::econ::lease_up_months_of(&s.econ, &super::text(args, 1), num(args, 2), num(args, 3), num(args, 4), arg(args, 5).as_bool().unwrap_or(true)))),
         "maxCoverageFor" => ret(jn(max_coverage_for(&super::text(args, 0), super::ordered_mix(1, &[]).as_ref()))),
         "maxFloorsFor" => { let (c, u) = (num(args, 1), arg(args, 2).as_str().map(String::from)); ret(rec_arg(s, args, 0).map_or(Value::Null, |r| jn(max_floors_for(&r, c, u.as_deref())))) }
-        // the height each use pays best at on the lot, None where it cannot be built (a mixed building's: its flats')
+        // the height each use pays best at on the lot, started now, None where it cannot be built (a mixed building's: its flats')
         "bestFloors" => { let u = arg(args, 1).as_str().map_or(crate::land::MIXED, |u| class_ix(u).unwrap_or(crate::land::market::MULTIFAMILY)); ret(rec_arg(s, args, 0).and_then(|r| {
             let (kr, mk) = crate::month::land::rec_of(&r, &s.econ).zip(crate::month::land::market_kept(&s.econ))?;
-            crate::land::best_heights(&kr, &crate::land::Ctx::new(&mk)).get(u.min(3)).copied().flatten()
+            crate::land::best_heights(&kr, &crate::land::Ctx::start_now(&mk)).get(u.min(3)).copied().flatten()
         }).map_or(Value::Null, jn)) }
         "zoningEnvelope" => {
             let u = super::text(args, 1);

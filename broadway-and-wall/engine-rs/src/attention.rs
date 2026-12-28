@@ -76,7 +76,7 @@ fn loi_needs_principal(s: &GameState, l: &LOI) -> bool {
 fn land_pencils(rec: &ParcelRecord, e: &Econ, ask: f64) -> bool {
     if !(rec.lotArea.0 > 0.0) || !(ask > 0.0) { return false; }
     let (Some(m), Some(kr)) = (crate::month::land::market_of(e), crate::month::land::rec_of(rec, e)) else { return false };
-    let builder = crate::land::residual_core(&kr, &crate::land::Ctx::new(&m)).best_psf.unwrap_or(0.0);
+    let builder = crate::month::screens::built_now(&kr, &m).map_or(0.0, |b| b.0);
     builder > 0.0 && (ask / rec.lotArea.0) * (1.0 + crate::month::tables::BUY_CLOSING) <= builder
 }
 /// buybox.ts inBuyBox.

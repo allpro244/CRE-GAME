@@ -63,6 +63,33 @@ fn the_best_building_waits_behind_nobody() {
     }
     println!("{lots} lots, {other} priced on another use, {wait} where the wait for plans would change the building");
     assert!(other > 0, "the line of lots turned no price: nothing was tested");
+    assert!(wait > 0, "the wait for a builder's plans changes no building here: the start this month was not tested");
+}
+
+/// Whether a lot is worth its ask is judged on the building named for it, started now.
+#[cfg_attr(test, test)]
+fn what_a_lot_pays_is_what_its_building_leaves() {
+    let mut seen = 0;
+    let states = [&include_bytes!("../regress/conserve-550991-m012.state.json.gz")[..], &include_bytes!("../regress/conserve-550991-m120.state.json.gz")[..], &include_bytes!("../regress/conserve-550991-m239.state.json.gz")[..]];
+    for state in states {
+        town_at(state);
+        let desk = |name: &str, args: Value| look(|s| engine_rs::actions::buybox::run(name, s, args.as_array().unwrap())).unwrap().ret.unwrap();
+        for b in bare_lots() {
+            let best = ask("landRead", json!([b]))["best"].clone();
+            let lot = lots::with_parcels(|p| p.get(&b).unwrap().lotArea.0);
+            let at = |psf: f64| desk("landPencils", json!([b, psf * lot]));
+            let Some(pays) = best["psf"].as_f64() else { assert_eq!(at(1.0)["pencils"], false, "{b}"); continue };
+            assert_eq!(at(pays)["builderPsf"].as_f64(), Some(pays), "{b}");
+            assert!(at(pays * 0.9)["pencils"] == true && at(pays)["pencils"] == false, "{b}: its closing costs count too");
+            seen += 1;
+        }
+        for x in desk("sitesThatPencil", json!([999])).as_array().unwrap() {
+            let best = ask("landRead", json!([x["bbl"]]))["best"].clone();
+            assert_eq!((&x["use"], &x["floors"], &x["builderPsf"]), (&best["use"], &best["floors"], &best["psf"]), "{}", x["bbl"]);
+        }
+    }
+    println!("{seen} lots pay");
+    assert!(seen > 0, "no lot is worth building on");
 }
 
 /// A loan and tenants stop a conversion from starting, not from being worked out.

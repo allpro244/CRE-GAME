@@ -323,8 +323,11 @@ fn mint_bts(s: &mut GameState, names: &mut super::draws::Names, p: &JsMap<Parcel
     let month = s.month.0;
     Some(Minted::Bts(BtsCommitment { name, sector: Sector::from_js(sector).unwrap(), ind: Some(JsNum(ind as f64)), credit: JsNum(credit), r#use: BuiltClass::from_js(use_).unwrap(), sf: JsNum(sf),
         rentPsf: JsNum(fixed(max(market, need), 2)), termM: JsNum(term_y * 12.0), tiPsf: JsNum(ti), recovery: BtsCommitmentRecovery::from_js(recovery).unwrap(), signedM: JsNum(month),
-        bumpPct: Some(JsNum(if credit == 2.0 { 2.0 } else { 2.5 })), floors: Some(JsNum(floors)), coverage: Some(JsNum(coverage)), startByM: Some(JsNum(month + 12.0)) }))
+        bumpPct: Some(JsNum(if credit == 2.0 { 2.0 } else { 2.5 })), floors: Some(JsNum(floors)), coverage: Some(JsNum(coverage)), startByM: Some(JsNum(month + BTS_START_WINDOW_M)) }))
 }
+/// dev.ts BTS_START_WINDOW_M: the months a tenant that signs for a building not yet begun gives you to start it, after which it
+/// may leave: twelve, the usual length of that clause [S~].
+const BTS_START_WINDOW_M: f64 = 12.0;
 pub(crate) fn drop_bts_prospect(s: &mut GameState, bbl: &str) {
     let Some(m) = s.btsProspects.as_mut() else { return };
     if m.get(bbl).is_none() { return; }

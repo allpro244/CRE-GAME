@@ -240,6 +240,8 @@ export type DeskScheme = ReturnType<typeof deskScheme> & {
 };
 /** The building to put up on a lot now (landRead.best); an engine from before it was told apart gives the one the land was priced on. */
 export const buildNow = (r: LandRead) => (r.best === undefined ? r.scheme : r.best);
+/** What a lot is worth to build on now, $/sf of lot: what that building leaves for the land. 0 where none pays. */
+export const payNow = (r: LandRead) => r.best?.psf ?? 0;
 /** What the desk says, and why Break ground waits, until the engine has priced the scheme. */
 export const PRICING = "Working out the price…";
 /**

@@ -139,6 +139,8 @@
 .docket-row > .docket-later { grid-row: 1; grid-column: -2 / -1; white-space: nowrap; }
 .docket-off { font-size: 11px; color: var(--danger); }
 .app .docket .year-rail-go:disabled { opacity: 0.45; cursor: default; }
+.docket-below { align-self: flex-start; padding: 4px 0 0; border: 0; background: none; font: inherit; font-size: 12px; font-weight: 600; color: var(--text-2); cursor: pointer; }
+.docket-below:hover { color: var(--text); }
 /* room for more of the list on a screen that has it (the rail around it scrolls) */
 @media (min-height: 900px) {
   .app .map-rail .docket .docket-list { max-height: max(45vh, calc(100vh - 540px)); }

@@ -215,6 +215,11 @@ export interface Tenant {
      * Absent reads as `startM`.
      */
     fitM?: number;
+    /** The month its rent began, where a renewal wrote a new one (absent: startM). Yearly raises count from here. */
+    rentM?: number;
+    /** A renewal signed while this lease still runs, starting when it ends. `endM` is the renewal's end already; the rest of the
+     *  row is what the tenant pays and holds today. */
+    renewal?: { fromM: number; rentPsf: number; sf: number; freeM: number; bumpPct: number };
     defaulted?: boolean;
     /**
      * SECURITY. One to two months of rent, taken at signing and held against the

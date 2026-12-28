@@ -1200,7 +1200,7 @@ fn staff_and_rent(s: &GameState, t: &mut Tenant, catch: Option<f64>, ind_of: &Nu
     let (m, ks) = (s.month.0, street::use_of(t));
     let hw = street::firm_hc(t);
     let dz = staff_month(s, t, ks, if ks == "retail" { catch } else { None }, ind_of, grows);
-    let age = m - t.startM.0;
+    let age = m - t.rentM.unwrap_or(t.startM).0;
     if !grows && age > 0.0 && age % 12.0 == 0.0 {
         let bump = match t.bumpPct { Some(b) if b.0.is_finite() => b.0, _ => T::DEFAULT_BUMP_PCT };
         t.rentPsf = JsNum(fixed(t.rentPsf.0 * (1.0 + bump / 100.0), 2));

@@ -32,7 +32,13 @@ fn costs_of(s: &GameState, q: &Quote) -> f64 { round(q.debt * 0.01 + q.gross * (
 fn worth_to(s: &GameState, lp: &super::value::LandPx, recs: room::Recs, mk: Option<&crate::land::market::Market>, r: &Rival, q: &Quote, sells_on: bool) -> Option<f64> {
     let mut worth = 0.0;
     for (b, v) in &q.deed_values {
-        let lim = recs(b).and_then(|rec| corporate::limit_max(s, lp, recs, mk, r, &rec));
+        let job = takeprivate::job_on(s, &q.id, b);
+        let lim = recs(b).and_then(|rec| {
+            // (a job under way: what finishing it is worth to a builder, where that is more than the lot is)
+            let built = job.zip(mk).map_or(0.0, |(j, mk)| super::orphans::frame_bid(s, r, j, &rec, mk));
+            let sold = if sells_on && job.is_some() { v - firmplans::street_sale_cost(*v, s) } else { 0.0 };
+            corporate::limit_max(s, lp, recs, mk, r, &rec).map(|l| max(l, max(built, sold))).or((built > 0.0).then_some(max(built, sold)))
+        });
         worth += match lim { Some(l) => l, None if sells_on => v - firmplans::street_sale_cost(*v, s), None => return None };
     }
     Some(worth)
@@ -58,7 +64,7 @@ pub fn most_others_pay(s: &GameState, p: &JsMap<ParcelRecord>, ti: usize, q: &Qu
         }).into_iter().flatten().collect()
     });
     // (what each has the money for, asked only of those that want it)
-    out.retain_mut(|(i, most)| { *most = (min(*most, position::deployable(s, &town, &s.rivals[*i]) - fees + q.cash) / 1000.0).floor() * 1000.0; *most > 0.0 });
+    out.retain_mut(|(i, most)| { *most = (min(*most, position::deployable(s, &town, &s.rivals[*i]) - fees - q.to_build + q.cash) / 1000.0).floor() * 1000.0; *most > 0.0 });
     firmops::js_sort_by(&mut out, |x, y| if y.1 != x.1 { y.1 - x.1 } else if s.rivals[x.0].id < s.rivals[y.0].id { -1.0 } else { 1.0 });
     out
 }
@@ -75,7 +81,7 @@ fn close_standing_bids(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let Some(ti) = at(&bid.firmId) else { continue };
         let q = corporate::quote_of(s, p, ti);
         let ri = at(&bid.byId).filter(|&ri| q.property_equity > 0.0 && !s.rivals[ri].stressMs.is_some_and(|v| v.0 > 0.0)
-            && position::deployable(s, &Town::new(s, p), &s.rivals[ri]) >= bid.price.0 - q.cash + costs_of(s, &q));
+            && position::deployable(s, &Town::new(s, p), &s.rivals[ri]) >= bid.price.0 - q.cash + costs_of(s, &q) + q.to_build);
         let Some(ri) = ri else {
             s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("{} withdrew its bid for {}.", bid.by, bid.name), bbl: None, why: None, lease: None });
             continue;
@@ -134,7 +140,7 @@ pub fn tick_rival_takeovers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
                     let of_equity = q.cash - q.debt;
                     let bid = min(q.ask, super::negotiation::posted_opening(worth - fees, q.apart - of_equity, super::tables::VALUATION_SD) + of_equity);
                     let gain = worth - fees + of_equity - bid;
-                    if !(bid > 0.0) || gain < 0.0 || pos.deployable < bid - q.cash + fees { continue; }
+                    if !(bid > 0.0) || gain < 0.0 || pos.deployable < bid - q.cash + fees + q.to_build { continue; }
                     if pick.as_ref().is_none_or(|p| gain > p.2) { pick = Some((q, ti, gain, bid)); }
                 }
                 // (the board answers it as it answers you: yes at what its owners would have without the sale, or more)

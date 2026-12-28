@@ -278,7 +278,7 @@ pub(super) fn gap_of(s: &GameState, lp: &LandPx, recs: &dyn Fn(&str) -> Option<P
 }
 
 /// A firm's bills with its balloons' gaps still to add: they come last in the year's uses.
-pub(super) struct Owing { pub noi12: f64, pub taxable: f64, pub income_mo: f64, uses: f64 }
+pub(super) struct Owing { pub noi12: f64, pub taxable: f64, pub income_mo: f64, pub uses: f64 }
 impl Owing {
     pub fn of(s: &GameState, r: &Rival, rows: &[&CityLoan]) -> Owing {
         let aum = r.aum.map_or(0.0, |v| v.0);

@@ -549,6 +549,9 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   const month = game.month;
   const out: Move[] = [];
   const cover = debt.dscr !== null && debt.minDscr !== null ? `${dscrLabel(h)} ${coverage(debt.dscr)}, min ${debt.minDscr.toFixed(2)}x. ` : "";
+  // a sweep names the limit the loan is over: one LTV started read "DSCR 1.99x, min 0.90x", which passes
+  const l0 = h.loan, overLtv = !!l0 && ltvTested(l0) && debt.ltv !== null && debt.ltv > l0.maxLTV;
+  const swept = !overLtv ? cover : `${debt.dscr !== null && debt.minDscr !== null && debt.dscr < debt.minDscr ? cover : ""}LTV ${ratioOf("LTV", debt.ltv!)}, max ${ratioOf("LTV", l0!.maxLTV)}. `;
   const dev = game.developments[bbl];
   const wk = game.workouts?.[bbl];
   if (wk) {
@@ -560,7 +563,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     out.push({ key: "dev", tone: "watch", verb: "Under construction", line: `Completion ${monthLabel(dev.deliverM)}, ${usd(Math.max(0, dev.equityBudget - dev.equitySpent))} equity left to fund`, act: { kind: "bench", mode: "build", label: "Open job" } });
   }
   if (debt.sweep) {
-    out.push({ key: "sweep", tone: "urgent", verb: "Cash sweep", line: `${cover}Lender applies excess cash to principal.`, act: { kind: "bench", mode: "debt", label: "Open debt" } });
+    out.push({ key: "sweep", tone: "urgent", verb: "Cash sweep", line: `${swept}Lender applies excess cash to principal.`, act: { kind: "bench", mode: "debt", label: "Open debt" } });
   } else if (debt.dscr !== null && debt.minDscr !== null && debt.dscr < debt.minDscr) {
     // THE STABILISATION HOLIDAY (debt.ts serviceLoan): coverage is not tested
     // for the first 12 months of a note, so a building that has just delivered

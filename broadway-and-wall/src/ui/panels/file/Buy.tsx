@@ -87,7 +87,7 @@ import { FundChoice, OfferPayer, closeWords, fundRefusal } from "@/ui/panels/Fun
 import { fundLoanRoom, loanWithin } from "@/ui/fundLoans";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
-import { LocSplitHint, useLabel } from "@/ui/panels/shared";
+import { LocSplitHint, occRead, useLabel } from "@/ui/panels/shared";
 import { bridgeLine, leaseRentVsMarket } from "@/ui/panels/ValueBridge";
 import { DisclosedRoll, rollWords } from "@/ui/panels/AcquireDesk";
 import { readMemo } from "@/ui/panels/PropertyOverview";
@@ -497,14 +497,14 @@ function BuiltTable({ memo, ip, rec, px }: { memo: ReturnType<typeof readMemo>; 
       <thead><tr><th>{known ? "Per rent roll" : "Estimated, no rent roll"}</th><th className="n">In place</th><th className="n">Market</th><th className="n">Spread</th></tr></thead>
       <tbody>
         <tr><td><Gloss term="NOI" /></td><td className={"n" + (ip.noi < 0 ? " pf-bad" : "")}><b>{usd(ip.noi)}</b></td><td /><td /></tr>
-        <tr><td>{remnant >= 0.005 * rentableSf(rec) && vac <= 0.5 ? "Occupancy, leasable space" : "Occupancy"}</td><td className={"n" + (memo.occ < 0.75 ? " pf-bad" : "")}>{pc(memo.occ, 0)}</td><td /><td /></tr>
+        <tr><td>{roll && occRead(rec, roll).remainderSf >= 0.005 * rentableSf(rec) ? "Occupancy, leasable space" : "Occupancy"}</td><td className={"n" + (memo.occ < 0.75 ? " pf-bad" : "")}>{pc(memo.occ, 0)}</td><td /><td /></tr>
         {split?.comm && rent(split.flats ? "Commercial rent" : "Rent", split.comm.paid, split.comm.mark)}
         {split?.flats && rent(split.comm ? "Apartment rent" : "Rent", split.flats.paid, split.flats.mark)}
         {!split?.comm && !split?.flats && (memo.inPlaceRent !== null && memo.marketOnLet ? rent("Rent", memo.inPlaceRent, memo.marketOnLet)
           : <tr><td>Rent</td><td className="n">{known ? "None" : "Not disclosed"}</td><td className="n">{psf(memo.marketRent)}</td><td /></tr>)}
         {memo.waltYrs !== null && <tr><td><Gloss term="WALT" /></td><td className="n">{memo.waltYrs.toFixed(1)} yr</td><td /><td /></tr>}
         {ip.h && <tr><td>Vacant</td><td className="n">{vac > 0.5 ? `${sf(Math.round(vac))}${emptyM > 0 ? `, ${emptyM} mo` : ""}` : "None"}</td><td className="n" colSpan={2}>{look && look.firms > 0 ? (outlook ? outlookLine(outlook, comm!) : `${look.firms} tenant${look.firms === 1 ? "" : "s"} seeking ${comm}`) : look ? `No ${comm} tenants looking` : ""}</td></tr>}
-        {remnant >= 1 && vac <= 0.5 && <tr><td>Unleasable remnant</td><td className="n">{sf(Math.round(remnant))}</td><td className="n" colSpan={2}>{Number.isFinite(remnantTo) ? `Until a lease beside it ends, ${monthLabel(Math.max(game.month, remnantTo))}` : ""}</td></tr>}
+        {remnant >= 1 && vac <= 0.5 && <tr><td>Unleasable remnant</td><td className="n">{sf(Math.round(remnant))}</td><td className="n" colSpan={2}>{Number.isFinite(remnantTo) ? `Leases with the space beside it, by ${monthLabel(Math.max(game.month, remnantTo))}` : ""}</td></tr>}
         {!known && due.length > 0 && <tr><td>Replacements due now</td><td className="n pf-bad">{usd(due.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(due)}</td></tr>}
         {!known && soon.length > 0 && <tr><td>Due within 2 yr</td><td className="n pf-bad">{usd(soon.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(soon)}, from {monthLabel(soon[0].m)}</td></tr>}
         {upkeep > 0 && <tr><td>Upkeep</td><td className="n">{usd(upkeep)}/yr</td><td className="n" colSpan={2}>From closing, not in NOI</td></tr>}

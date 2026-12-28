@@ -353,7 +353,9 @@ pub fn played(e: &Econ) -> bool { e.m.is_some_and(|m| m.0 >= 1.0) }
 /// The months before a use's empty space can be let at all. Less than the smallest suite the use lets (street.rs
 /// min_lettable_sf) is no space to lease until a neighbour's lease ends and the two are let together: the wait is to the first
 /// of those leases to end. Such a strand was valued as let in the usual months, so a page that called 1,630 sf unleasable
-/// added $154K for letting it. Flats are let one at a time and never wait. (Nor does space before the game opens, still lived the old way.)
+/// added $154K for letting it. (Measured on 154 of them in 8 towns over 12 years: they lasted 19 months where this says 29, most
+/// of the gap on long leases, whose tenants sometimes grow into the space first. No wait at all was the older reading.)
+/// Flats are let one at a time and never wait. (Nor does space before the game opens, still lived the old way.)
 pub(super) fn strand_wait_months(rec: &ParcelRecord, e: &Econ, use_: &str, tenants: &[crate::state::types::Tenant]) -> f64 {
     if use_ == "multifamily" || tenants.is_empty() || !played(e) { return 0.0; }
     let (mut on, mut first) = (0.0, f64::INFINITY);

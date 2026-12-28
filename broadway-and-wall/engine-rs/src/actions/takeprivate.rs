@@ -367,9 +367,9 @@ fn terms_json(s: &GameState, p: &P, firm_id: &str, price: f64, financing: &str) 
 /// `net`. An appraisal is not a bid: 124 firms' best bids came to 75 to 82% of theirs (FINDINGS_DETAIL.md APPRAISAL-GAP-b).
 fn parts_json(s: &GameState, p: &P, firm_id: &str) -> Value {
     let Some(q) = quote(s, p, firm_id) else { return Value::Null };
-    let mut rich = s.clone();
-    rich.cash = JsNum(max(0.0, rich.cash.0) + 10.0 * (q.gross + q.debt + max(0.0, q.cash)));
-    let mut own = match run_close(&rich, p, firm_id, &q, q.ask, "cash") {
+    let mut cur = s.clone();
+    cur.cash = JsNum(max(0.0, cur.cash.0) + 10.0 * (q.gross + q.debt + max(0.0, q.cash)));
+    let mut own = match run_close(&cur, p, firm_id, &q, q.ask, "cash") {
         (Ok(own), _) => own,
         (Err(why), _) => return serde_json::json!({ "bids": [], "net": 0, "why": why }),
     };

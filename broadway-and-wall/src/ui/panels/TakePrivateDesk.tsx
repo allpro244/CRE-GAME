@@ -85,6 +85,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
     [nativeReadsVersion(), game, parcels, firmId, wantsParts]);
   const offers = wantsParts && !partsLate && parts && !parts.why ? parts : null;
   const bidOn = (bbl: string) => offers?.bids.find((b) => b.bbl === bbl)?.bid ?? 0;
+  const unsold = offers && q ? q.deeds.filter((d) => !(bidOn(d.bbl) > 0)) : [];
   const cashCloses = !!inCash && !inCashLate && inCash.short <= 0;
   if (!q) return null;
   const bid = game.takePrivate?.bids?.find((b) => b.firmId === firmId);
@@ -122,6 +123,8 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
                 {offers ? usd(offers.net) : parts?.why && wantsParts ? <span className="neg">{plain(parts.why)}</span>
                   : <button type="button" className="tb-link" disabled={wantsParts} onClick={() => setPartsAsked(`${game.month}:${firmId}`)}>{wantsParts ? "Calculating" : "Calculate"}</button>}
               </td></tr>}
+              {/* (a building nobody can buy today is not worth nothing: it is kept, so the line above leaves it out) */}
+              {unsold.length > 0 && <tr><td className="i">Not counted, {unsold.length} building{unsold.length === 1 ? "" : "s"} with no buyer today, appraised value</td><td className="n">{usd(unsold.reduce((a, d) => a + d.value, 0))}</td></tr>}
               {q.partsDue > 0 && <tr><td>Parts due</td><td className="n neg">{usd(q.partsDue)}</td></tr>}
             </tbody>
           </table>

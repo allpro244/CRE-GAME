@@ -70,7 +70,7 @@ export function workoutRead(
   // a first loan past its date is replaced by the firm on its own, unless the player asked to be asked
   // (playerworkout.rs auto_cure_if_funded, playerloans.rs settle_maturity)
   const extended = w.stage === "forbearance", past = w.cause === "balloon" && !extended;
-  const over = w.cause !== "arrears" && overWorth(game, parcels, h);
+  const over = overWorth(game, parcels, h);
   const renews = past && !w.junior && !game.noAutoCure && !over;
   const late1 = past && (loan.extensions ?? 0) < EXTENSIONS_MAX ? ` ${LATE_EXTENSION}` : "";
   const limit = game.debtPolicy?.rollMaxJumpBp === undefined ? "" : ", unless the rate is over your limit";

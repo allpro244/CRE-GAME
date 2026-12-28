@@ -67,11 +67,10 @@ pub fn settle_reo_surplus(s: &mut GameState, bbl: &str, x: Option<&crate::state:
     pay_surplus(s, &x.owner, rest, bbl, x.kept.as_ref());
 }
 fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str, kept: Option<&crate::state::types::ReoSurplusKept>) {
-    let _ = bbl; // named by the money audit's postings (tools/qa-observer.mjs)
     if to == "player" {
         let amt = kept.map_or(amt, |k| round(amt * k.share.0));
         s.cash = JsNum(s.cash.0 + amt);
-        super::fund::log_books(s, "sold", amt);
+        super::fund::log_books_settled(s, "sold", amt, bbl);
         // (more of the same sale's price, taxed as the rest of it was. A loss on the sale is on that year's return already: what
         // comes back of it is a gain)
         let tax = kept.map_or(0.0, |k| { let was = max(0.0, k.gain.0); max(0.0, super::sale::gain_tax(was + amt, k.depr.0, k.rate.0) - super::sale::gain_tax(was, k.depr.0, k.rate.0)) });
@@ -81,7 +80,14 @@ fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str, kept: Option<&c
             super::fund::log_books(s, "taxes", tax);
         }
         if kept.is_some() { super::sale::note_sale_tax(s, amt, tax); }
-        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("Foreclosure sale surplus of {} paid to you{}.", super::demand::money(amt), if tax > 0.0 { format!(", less {} tax", super::demand::money(tax)) } else { String::new() }), bbl: None, why: None, lease: None });
+        let m = s.month;
+        // (on the record of the sale it is the rest of: the card, the income statement and the history read it there)
+        let at = s.exits.iter_mut().rev().find(|e| e.bbl == bbl && e.takenBy.is_some()).map(|e| {
+            let was = e.resold.unwrap_or(crate::state::types::ExitResold { m, cash: JsNum(0.0), tax: JsNum(0.0) });
+            e.resold = Some(crate::state::types::ExitResold { m, cash: JsNum(was.cash.0 + amt), tax: JsNum(was.tax.0 + tax) });
+            e.address.clone()
+        });
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("{} resold: {} over the debt paid to you{}.", at.unwrap_or_else(|| "A foreclosed building".into()), super::demand::money(amt), if tax > 0.0 { format!(", less {} tax", super::demand::money(tax)) } else { String::new() }), bbl: None, why: None, lease: None });
         return;
     }
     if let Some(id) = to.strip_prefix("firm:") {

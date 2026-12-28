@@ -1,11 +1,11 @@
 import { useEffect } from "react";
 import { useStore } from "@/state/store";
-import { yearReview } from "@/iface/gen/standing";
 import { MILESTONES } from "@/shared/sim";
 import { goalProgress } from "@/iface/gen/goals";
 import { GoalNow, GoalPick, goalDetail, goalLabel } from "@/ui/why/Goals";
-import { isLive, yearsAtRank } from "@/shared/goals";
-import { nwOf } from "@/ui/derive";
+import { isLive } from "@/shared/goals";
+import { firmYear, grew, lastYear, yearsAtRank } from "@/shared/years";
+import { nwOf, standingOf } from "@/ui/derive";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { nth, usd, pctSigned } from "@/ui/format";
@@ -14,13 +14,14 @@ import { Facts } from "@/ui/Facts";
 import { Gloss } from "@/ui/Glossary";
 import { placeName } from "@/ui/placeName";
 import { useCardWait, useNativeReads } from "@/state/nativeReads";
-import { Causes, moved, yearSpan } from "@/ui/why/NetWorthWhy";
+import { Causes, closeOf, moved } from "@/ui/why/NetWorthWhy";
 import { CAUSES, nwMoveOf } from "@/ui/why/nwMove";
 import { comingUp } from "@/ui/why/coming";
 
 /**
  * THE YEAR, READ IN TEN SECONDS: what net worth did and why, the buildings behind it, and what the next twelve months hold.
- * The toast at a December's close opens it, and so does any year on the Record. Dismiss it anywhere.
+ * With a goal it opens by itself each January, once the cards that want an answer are answered. Without one the message at
+ * January's close opens it, and so does any year on the Record. Dismiss it anywhere.
  */
 const MATTERED = 4, AHEAD = 6;
 export default function YearReview() {
@@ -31,13 +32,15 @@ export default function YearReview() {
   // a goal just met or missed has its own card behind this one, with the next to pick
   const decided = useStore((s) => s.goalCard !== null);
   if (y === null || !game || !parcels || game.gameOver) return null;
-  const r = yearReview(game, y, MILESTONES, START_YEAR);
-  if (!r) return null;
-  const sp = yearSpan(game, y), m = nwMoveOf(game, parcels, sp.from, sp.to);
-  const latest = Math.max(...(game.yearMarks ?? []).map((k) => k.y)), first = Math.min(...(game.yearMarks ?? []).filter((k) => k.y >= 0).map((k) => k.y));
+  // January to January, this January's appraisals with it (shared/years.ts): every figure on the card is of that one year
+  const latest = lastYear(game), today = standingOf(game, parcels), t = firmYear(game, y, today);
+  if (!t) return null;
+  const got = MILESTONES.filter((k) => { const at = game.milestones?.[k.id]; return at !== undefined && at <= t.to && (at > t.from || t.from === 0); }).map((k) => k.label.replace(/\.$/, ""));
+  const m = nwMoveOf(game, parcels, t.from, t.to), now = t.to === game.month;
+  const first = Math.min(...(game.yearMarks ?? []).filter((k) => k.y >= 0).map((k) => k.y));
   const by = m ? [...m.deeds].sort((a, b) => Math.abs(b.sum) - Math.abs(a.sum)).slice(0, MATTERED) : [];
   const ahead = y === latest ? comingUp(game, parcels) : [];
-  const nw1 = m?.nw1 ?? r.nw1, nw0 = m?.nw0 ?? r.nw0, passed = r.rank0 - r.rank1, same = yearsAtRank(game.yearMarks, y), worth = y === latest ? nwOf(game, parcels) : 0;
+  const nw1 = m?.nw1 ?? t.nw1, nw0 = m?.nw0 ?? t.nw0, passed = t.rank0 - t.rank1, same = yearsAtRank(game, y, today), worth = y === latest ? nwOf(game, parcels) : 0;
   const open = (bbl: string, tab: "summary" | "leasing") => { useStore.getState().openProperty(bbl, tab); dismiss(); };
   const go = (page: "books" | "firm") => { useStore.getState().setPage(page); dismiss(); };
   const turn = (to: number) => useStore.getState().openYearReview(to);
@@ -45,22 +48,22 @@ export default function YearReview() {
     <div className="delivery-ceremony year-review" role="dialog" aria-modal="true" aria-labelledby="yr-title" onClick={dismiss}>
       <div className="delivery-stamp yr-card" onClick={(e) => e.stopPropagation()}>
         <div className="yr-head">
-          <b id="yr-title">{r.year}</b>
+          <b id="yr-title">{START_YEAR + y}</b>
           <span className="yr-nav">
             <button type="button" className="btn btn-sm" aria-label="Year before" disabled={y <= first} title={y <= first ? "First year" : undefined} onClick={() => turn(y - 1)}>‹</button>
             <button type="button" className="btn btn-sm" aria-label="Year after" disabled={y >= latest} title={y >= latest ? "Latest year" : undefined} onClick={() => turn(y + 1)}>›</button>
           </span>
         </div>
         <div className="yr-sum">
-          <span>Net worth <b className={nw1 < nw0 ? "neg" : undefined}>{pctSigned(nw0 > 0 ? nw1 / nw0 - 1 : 0)}</b></span>
-          <span>Median competitor <b>{pctSigned(r.streetPct / 100)}</b></span>
-          <span>Rank <b className={passed < 0 ? "neg" : undefined}>{passed === 0 ? nth(r.rank1) : `${nth(r.rank0)} to ${nth(r.rank1)}`}</b> of {r.of}{same > 1 && `, same for ${same} yr`}</span>
+          <span>Net worth <b>{usd(nw1)}</b>, <b className={nw1 < nw0 ? "neg" : undefined}>{pctSigned(grew(nw0, nw1))}</b></span>
+          {t.median !== null && <span>Median competitor <b>{pctSigned(t.median)}</b></span>}
+          <span>Rank <b className={passed < 0 ? "neg" : undefined}>{passed === 0 ? nth(t.rank1) : `${nth(t.rank0)} to ${nth(t.rank1)}`}</b> of {t.of}{same > 1 && `, same for ${same} yr`}</span>
           {worth > 0 && <span>Cash now <b>{usd(game.cash)}</b>, {Math.round((game.cash / worth) * 100)}% of net worth</span>}
-          {r.milestones.length > 0 && <span>Reached <b>{r.milestones.join(", ").replace(/\.$/, "")}</b></span>}
+          {got.length > 0 && <span>Reached <b>{got.join(", ")}</b></span>}
         </div>
-        {y === latest && !game.setup?.sandbox && !game.spectator && !decided && <div className="yr-goal">{isLive(game.goal) ? <GoalNow leave={dismiss} /> : <GoalPick />}</div>}
+        {y === latest && !game.setup?.sandbox && !game.spectator && !decided && <div className="yr-goal">{isLive(game.goal) ? <GoalNow leave={dismiss} offer /> : <GoalPick />}</div>}
         <div className="yr-cols">
-          {m && <Causes key={y} m={m} start={sp.start} end={sp.end} compact />}
+          {m && <Causes key={y} m={m} start={closeOf(t.from)} end={now ? "Now" : closeOf(t.to)} compact />}
           <div>
             {by.length > 0 && (
               <table className="tb">
@@ -189,7 +192,7 @@ export function GoalCard() {
   const game = useStore((s) => s.game);
   if (!verdict || !game?.goal) return null;
   const g = game.goal;
-  const yrs = ((verdict === "done" ? g.doneM ?? game.month : game.month) - g.setM) / 12;
+  const m = (verdict === "done" ? g.doneM : g.failedM) ?? game.month;
   const close = () => useStore.setState({ goalCard: null });
   return (
     <div className="delivery-ceremony year-review" role="dialog" aria-modal="true" aria-labelledby="goal-title" data-waiting={waits(`goal:${verdict}`)} onClick={close}>
@@ -198,8 +201,8 @@ export function GoalCard() {
         <Facts rows={[
           ["Target", goalDetail(g)],
           ["Deadline", monthLabel(g.deadlineM)],
-          verdict === "done" ? ["Time taken", `${yrs.toFixed(1)} yr`]
-            : ["Result", goalProgress(game, useStore.getState().parcels)?.text ?? "None"],
+          verdict === "done" ? ["Met", `${monthLabel(m)}, ${m - g.setM < 24 ? `${m - g.setM} mo` : `${((m - g.setM) / 12).toFixed(1)} yr`}`]
+            : ["Result", g.result ?? goalProgress(game, useStore.getState().parcels)?.text ?? "None"],
         ]} />
         <GoalPick />
         <div className="btn-row" style={{ marginTop: 14 }}>

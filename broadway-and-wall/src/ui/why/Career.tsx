@@ -6,6 +6,7 @@ import { useNativeReads } from "@/state/nativeReads";
 import { nwOf, standingOf } from "@/ui/derive";
 import { monthLabel, START_YEAR } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
+import { firmYear, lastYear } from "@/shared/years";
 import { nth, pctSigned, usd, usdSigned } from "@/ui/format";
 import { useWidth } from "@/ui/Chart";
 import { Gloss } from "@/ui/Glossary";
@@ -87,11 +88,11 @@ function Lines({ game }: { game: GameState }) {
   );
 }
 
-/** Each year's change, a click from its review. */
+/** Each year's change, January to January as its review tells it, and a click from there. */
 function Years({ game }: { game: GameState }) {
   const [all, setAll] = useState(false);
-  const marks = game.yearMarks ?? [];
-  const rows = marks.slice(1).map((k, i) => ({ ...k, d: k.nw - marks[i].nw })).reverse();
+  const parcels = useStore((s) => s.parcels)!, today = standingOf(game, parcels);
+  const rows = Array.from({ length: Math.max(0, lastYear(game) + 1) }, (_, y) => firmYear(game, y, today)).filter((r) => r !== null).map((r) => ({ y: r.y, nw: r.nw1, rank: r.rank1, of: r.of, d: r.nw1 - r.nw0 })).reverse();
   if (!rows.length) return null;
   const most = Math.max(...rows.map((r) => Math.abs(r.d))), shown = all ? rows : rows.slice(0, 10);
   return (

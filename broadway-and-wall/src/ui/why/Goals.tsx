@@ -42,9 +42,10 @@ const TOWN = new Set<string>(["firm", "double", "block"]);
 const LEFT = 6;
 
 /** The goal held: where it stands, how long is left, and the lots still to buy. */
-export function GoalNow({ leave }: { leave?: () => void }) {
+export function GoalNow({ leave, offer }: { leave?: () => void; /** One out of reach is offered another here (the Record has its own buttons). */ offer?: boolean }) {
   useNativeReads();
   const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels);
+  const [change, setChange] = useState(false);
   const g = game.goal, p = goalProgress(game, parcels);
   if (!g || !p) return null;
   const left = p.left ?? [];
@@ -53,11 +54,14 @@ export function GoalNow({ leave }: { leave?: () => void }) {
       <div><b>{goalLabel(g)}</b></div>
       <div className="goal-line"><span>{p.text}</span><span>By {monthLabel(g.deadlineM)}</span></div>
       <div className="goal-bar"><span style={{ width: `${Math.floor(p.share * 100)}%` }} /></div>
+      {p.pace && <div className={"goal-pace" + (p.out ? " neg" : "")}>{p.pace}</div>}
       {left.length > 0 && (
         <div className="goal-left">To buy: {left.slice(0, LEFT).map((b, i) => (
           <span key={b}>{i > 0 && ", "}<button type="button" className="tb-link" onClick={() => { useStore.getState().openProperty(b, "summary"); leave?.(); }}>{placeName(parcels?.[b]?.address, b)}</button></span>
         ))}{left.length > LEFT && `, ${left.length - LEFT} more`}</div>
       )}
+      {offer && p.out && <div className="btn-row"><button type="button" className="btn btn-sm" aria-expanded={change} onClick={() => setChange(!change)}>Change goal</button></div>}
+      {offer && p.out && change && <GoalPick picked={() => setChange(false)} />}
     </div>
   );
 }
@@ -86,7 +90,7 @@ export default function Goals() {
       {past.length > 0 && (
         <table className="tb goal-past">
           <thead><tr><th>Past goals</th><th className="n">Picked</th><th className="n">Result</th></tr></thead>
-          <tbody>{past.map((g, i) => <tr key={i}><td>{goalLabel(g)}<div className="why-sub">{goalDetail(g)}</div></td><td className="n">{monthLabel(g.setM)}</td><td className="n">{resultOf(g)}</td></tr>)}</tbody>
+          <tbody>{past.map((g, i) => <tr key={i}><td>{goalLabel(g)}<div className="why-sub">{goalDetail(g)}</div></td><td className="n">{monthLabel(g.setM)}</td><td className="n">{resultOf(g)}{g.result && <div className="why-sub">{g.result}</div>}</td></tr>)}</tbody>
         </table>
       )}
     </div>

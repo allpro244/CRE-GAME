@@ -98,7 +98,9 @@ export function nearLimits(g: GameState, parcels: ParcelTable): NearLimit[] {
   for (const h of Object.values(g.holdings)) {
     const l = h.loan, rec = parcels[h.bbl];
     if (!l || !(l.balance > 0) || !rec || g.workouts?.[h.bbl]) continue;
-    const d = l.minDSCR > 0 ? dscr(rec, g, h) : null, v = ltvTested(l) ? ltv(rec, g, h, parcels) : null;
+    // (a coverage test after the loan falls due is never made: it is repaid or renewed first)
+    const dscrM = nextCovenantTestMonth(g.month, l);
+    const d = l.minDSCR > 0 && dscrM <= l.maturityM ? dscr(rec, g, h) : null, v = ltvTested(l) ? ltv(rec, g, h, parcels) : null;
     const cov = d !== null ? d / l.minDSCR : Infinity, lev = v !== null ? l.maxLTV / v : Infinity;
     const failsD = d !== null && d < l.minDSCR, failsV = v !== null && v > l.maxLTV;
     const t = inTerm(l, loanTestAhead(rec, g, h, parcels));
@@ -108,8 +110,8 @@ export function nearLimits(g: GameState, parcels: ParcelTable): NearLimit[] {
     // (a test it will fail comes first: a coverage test taking $583K stood here as "LTV 76.1%, max 82.0%")
     const byDscr = t.fails ? t.fails.kind === "DSCR" : cov <= lev;
     // (this limit's own test: `firstM` is the first of any kind, and a December coverage test stood under the next month's LTV test)
-    const testM = t.fails?.testM ?? (byDscr ? nextCovenantTestMonth(g.month, l) : Math.max(g.month + 1, Math.ceil(l.holidayUntilM ?? l.originM + 12)));
-    if (testM > l.maturityM) continue;   // repaid or renewed first
+    const testM = t.fails?.testM ?? (byDscr ? dscrM : Math.max(g.month + 1, Math.ceil(l.holidayUntilM ?? l.originM + 12)));
+    if (testM > l.maturityM) continue;
     const early = testM > g.month + 12;
     out.push({ bbl: h.bbl, kind: byDscr ? "DSCR" : "LTV", at: byDscr ? d! : v!, ...(t.fails && !failsD && !failsV ? { then: t.fails.at } : {}), limit: byDscr ? l.minDSCR : l.maxLTV,
       testM, cure: !t.fails ? 0 : t.fails.need > 0 ? t.fails.need : null, failing: failsD || failsV, room: Math.min(cov, lev),

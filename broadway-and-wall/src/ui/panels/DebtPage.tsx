@@ -599,7 +599,7 @@ export function DebtPage() {
               <b>{parcels[refiRow]?.address ?? refiRow}</b>
               <button type="button" className="btn-mini" onClick={() => setRefiRow(null)}>Close</button>
             </div>
-            <RefiSection bbl={refiRow} />
+            <RefiSection key={refiRow} bbl={refiRow} />
           </div>
         )}
 

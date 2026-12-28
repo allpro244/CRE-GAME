@@ -385,4 +385,33 @@ fn a_dearer_ask_never_makes_a_renewal_cheaper() {
     });
 }
 
+/// THE CARD'S RANGE, from the offer to the market rent and a move: 4 in 10 tenants have offered all they would pay, and 1 in 5 would
+/// pay the top (src/ui/panels/LoiNegotiate.tsx says so in those words).
+#[cfg_attr(test, test)]
+fn the_range_on_the_card_is_true() {
+    let bbls = town();
+    look(|s, p| {
+        let mut dv = streetmonth::DeskViews::new(p);
+        let (mut of, mut at_offer, mut at_top) = (0.0, 0.0, 0.0);
+        for b in &bbls {
+            let rec = rec_of(s, p, b);
+            for i in 0..s.holdings.get(b).unwrap().tenants.len() {
+                let h = s.holdings.get(b).unwrap().clone();
+                let mut firm = h.tenants[i].clone();
+                let c = leasedesk::renewal_case(&mut s.econ, &rec, &h, &firm, s.month.0);
+                let seen = streetmonth::renewal_choices(s, &mut dv, &firm, &rec, &c).unwrap();
+                let Ok(o) = streetmonth::renewal_for_player(s, &mut dv, &mut firm, &rec, &c) else { continue };
+                let (offer, most, top) = (o.bid * c.post, o.res.unwrap(), seen.market + seen.moving);
+                assert!(most >= offer - 0.01, "{} offers ${offer:.2} and would pay ${most:.2}", firm.name);
+                if top <= offer { continue; }
+                of += 1.0;
+                at_offer += (most <= offer * 1.01) as i32 as f64;
+                at_top += (most >= top) as i32 as f64;
+            }
+        }
+        println!("{of} renewals: {:.2} have offered their most, {:.2} would pay the top", at_offer / of, at_top / of);
+        assert!(of > 100.0 && (0.33..0.47).contains(&(at_offer / of)) && (0.13..0.27).contains(&(at_top / of)));
+    });
+}
+
 fn main() {}

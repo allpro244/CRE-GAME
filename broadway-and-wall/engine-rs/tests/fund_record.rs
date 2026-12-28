@@ -119,6 +119,31 @@ fn a_funds_building_has_a_multiple_too() {
     assert!(has("fundReturnsToDate") && !has("returnsToDate"));
 }
 
+/// MONEY THAT WAS NEVER INVESTED SHOWS NO SKILL: a fund that bought nothing and handed back a little over what went in gave 5 points
+/// of record, more than one that doubled its investors' money.
+#[cfg_attr(test, test)]
+fn an_empty_fund_is_no_record() {
+    let wound = |bought: f64, cash: f64| -> Option<f64> {
+        town(YEAR10);
+        look(|s| {
+            s.fundHistory = None;
+            run_fund(s, 3.0, cash);
+            let m = s.month;
+            let f = s.fund.as_mut().and_then(|f| f.val_mut()).unwrap();
+            f.lifeEndM = m;
+            f.flows = Some(serde_json::from_value(json!({ "call": 5e6, "purchase": -bought })).unwrap());
+        });
+        look(fund::tick_fund);
+        quarter();
+        assert_eq!(look(|s| s.fundHistory.as_ref().unwrap().last().unwrap().invested.map(|x| x.0)), Some(bought));
+        ask("reputationNow", json!([]))["evidence"].as_array().unwrap().iter().find(|e| e["label"].as_str().unwrap().starts_with("Your fund, ")).map(|e| e["now"].as_f64().unwrap())
+    };
+    assert_eq!(wound(0.0, 5.05e6), None, "money handed back is a record");
+    let (whole, part) = (wound(5e6, 9.65e6).unwrap(), wound(5e5, 9.65e6).unwrap());
+    assert!(whole > part && part > 0.0, "a fund's gain counts at what it invested: {whole} and {part}");
+    assert!(wound(0.0, 2.5e6).unwrap() < 0.0, "money lost is lost, whatever was bought");
+}
+
 /// $1M of promote paid early and a loss since: wound up, the manager owes the investors what they are short, and both the
 /// score and the fund's record of payouts count it once.
 #[cfg_attr(test, test)]

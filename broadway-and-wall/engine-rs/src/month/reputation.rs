@@ -18,7 +18,12 @@ fn investor_result(f: &GameStateFundHistoryItem) -> (f64, f64) {
         None => (f.distributed.0, f.called.0),
     }
 }
+/// MONEY THAT WAS NEVER INVESTED SHOWS NO SKILL: a gain counts at the size of what the fund put into buildings, and one that bought
+/// nothing says nothing for you (it gave 5 points for handing the money back, where one that returned 1.93x gave 2.3). A loss is its
+/// investors' own, whatever was bought. `invested` none: not kept, and the whole fund is read as before.
+fn shown_by(size: f64, invested: Option<f64>) -> f64 { invested.map_or(size, |x| max(0.0, min(size, x))) }
 fn returned_capital(f: &GameStateFundHistoryItem) -> bool {
+    if f.invested.is_some_and(|x| x.0 <= 0.0) { return false; }
     let (paid, called) = investor_result(f);
     called > 0.0 && round(paid - called) >= 0.0
 }
@@ -220,8 +225,9 @@ fn evidence_with(s: &GameState, ended: bool) -> Vec<Ev> {
         let (paid, called) = investor_result(f);
         if !(called > 0.0) { continue; }
         let multiple = paid / called;
-        let size = size_weight(f.size.0, level);
+        let size = size_weight(shown_by(f.size.0, f.invested.map(|x| x.0)), level);
         let mut ev = outcome_evidence(None, None, multiple);
+        if ev > 0.0 && size <= 0.0 { continue; }
         if ev > 0.0 { ev *= size; } else {
             ev *= fault_mult(s, f.raisedM.0, f.closedM.0);
             ev *= concentration(f.called.0 / max(1.0, managed + f.called.0), true);
@@ -234,7 +240,8 @@ fn evidence_with(s: &GameState, ended: bool) -> Vec<Ev> {
     // it is a little under what went in. It counts as no finished investor deal, and its wind-up takes its place.
     if let (Some(x), Some(f)) = (s.reputation.as_ref().and_then(|r| r.fund.as_ref()), s.fund.as_ref().and_then(|f| f.val()).filter(|f| ended || f.settled != Some(true))) {
         if x.raisedM == f.raisedM && !(x.mult.0 >= 0.9 && x.mult.0 < 1.0) {
-            let size = size_weight(f.size.0, level) * UNREALISED_WEIGHT;
+            let invested = (f.deployUnmeasured != Some(true) && f.flows.is_some()).then(|| super::fund::deployed_of(f));
+            let size = size_weight(shown_by(f.size.0, invested), level) * UNREALISED_WEIGHT;
             let mut ev = outcome_evidence(None, None, x.mult.0);
             if ev > 0.0 { ev *= size; }
             else { ev *= UNREALISED_WEIGHT * fault_mult(s, f.raisedM.0, s.month.0) * concentration(f.called.0 / max(1.0, managed + f.called.0), true); }

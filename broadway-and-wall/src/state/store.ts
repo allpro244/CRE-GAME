@@ -68,7 +68,7 @@ import { BENCH, benchRunSeed } from "@/godot/bench";
 import { actionWaiting, runAction as dispatchAction, runEach, sayUnanswered, type Each } from "@/state/nativeActions";
 import { holdReadsForMonth, pendingNativeReads, settleReads } from "@/state/nativeReads";
 import { withReadStatus } from "@/iface/runtime";
-import { POOL } from "@/state/moneyAhead";
+import { landRun, POOL } from "@/state/moneyAhead";
 import type { MoneyCard, MonthNote } from "@/state/moneyCards";
 import type { AttentionItem } from "@/shared/types/engine/sim";
 
@@ -650,6 +650,8 @@ const sharedWithFund = (g: GameState, bbl: string): boolean => !!g.fund && !g.fu
 /** The engine's refusal of a sale whose buyer has not the money (sales.rs accept_sale_offer). */
 const BUYER_BROKE = /can no longer pay|cannot buy it at/;
 const cardsOpen = () => !useStore.getState().popupsOff;
+/** What the clock need not stop for (attention.rs stop_rule `seen`): the cards put off, and the cards for ground leases signed where you muted them. */
+export const clockSeen = (st: Pick<AppState, "cardSeen" | "alertsOff" | "mutedAlerts">): string[] => (st.alertsOff || st.mutedAlerts.includes("ground") ? [...st.cardSeen, "muted:ground"] : st.cardSeen);
 /** The months to the January that measures the goal you picked: no run goes past it. None without a goal. */
 const toReview = (g: GameState): number | undefined => (isLive(g.goal) ? 12 - (g.month % 12) : undefined);
 const REVIEW_STOP = "Stopped for the annual review.";
@@ -885,6 +887,7 @@ async function advanceOne(opts?: { quiet?: boolean }): Promise<void> {
   const cash0 = game.cash;
   // A spectator's principal can die; nobody is at the desk, the match goes on.
   const next = game.spectator && ticked.gameOver ? { ...ticked, gameOver: null } : ticked;
+  landRun(next.month, undefined);
   set({ game: next, prevForDigest: game });
   landed(game, next);
   void persist(next);
@@ -1643,6 +1646,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (kind0 === "contract") { get().openProperty(bbl0, "summary"); return; }
     if (kind0 === "take-private") { get().openFirm(bbl0); return; }
     if (kind0 === "appraisals") { get().setPage("books"); return; }
+    if (kind0 === "goal") { const g = get().game?.goal; if (g) set({ goalCard: g.doneM !== undefined ? "done" : "failed" }); return; }
     if (kind0 === "record") { get().setPage("investors"); return; }
     // (news of a competitor opens that firm's page; "you" on top opens the table)
     if (kind0 === "rival-gone" || kind0 === "rival-behind" || kind0 === "rival-first") { if (bbl0 === "you") { openViewOn("players", "street"); get().setPage("players"); } else get().openFirm(bbl0); return; }
@@ -1788,7 +1792,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (monthInFlight) { monthAgain = opts ?? {}; return monthInFlight; }
     monthInFlight = (async () => {
       const t0 = performance.now();
-      const was = new Set((get().game?.lois ?? []).map((l) => l.id));
+      const was = new Set((get().game?.lois ?? []).filter((l) => l.awaitM === undefined).map((l) => l.id));
       try {
         await decided();
         if (get().advancing) return;
@@ -1833,7 +1837,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         let r: Awaited<ReturnType<typeof spanOffThread>>;
         try {
           await pendingNativeReads();
-          const playing = spanOffThread(game, parcels, bbls, adjacency, toReview(game) ?? 12, get().cardSeen);
+          const playing = spanOffThread(game, parcels, bbls, adjacency, toReview(game) ?? 12, clockSeen(get()));
           keepLastMonth(game, parcels, false);
           r = await playing;
         } catch (error) {
@@ -1851,6 +1855,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
           toast("Year not played: you made a change while it ran. Try again.", "err");
           return;
         }
+        landRun(r.s.month, r.money);
         set({ game: r.s, prevForDigest: game });
         landed(game, r.s);
         void persist(r.s);
@@ -1882,7 +1887,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
           await pendingNativeReads();
           // A GOAL YOU PICKED IS MEASURED EVERY JANUARY: with one, the run ends there and its review opens (yearTold). Without one
           // a January has nothing to decide, and the run goes on (test/quiet-clock.mjs).
-          const playing = spanOffThread(game, parcels, bbls, adjacency, toReview(game) ?? 36, get().cardSeen);
+          const playing = spanOffThread(game, parcels, bbls, adjacency, toReview(game) ?? 36, clockSeen(get()));
           keepLastMonth(game, parcels, false);
           r = await playing;
         } catch (error) {
@@ -1896,6 +1901,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
           toast("Skip not played: you made a change while it ran. Try again.", "err");
           return;
         }
+        landRun(r.s.month, r.money);
         set({ game: r.s, prevForDigest: game });
         landed(game, r.s);
         void persist(r.s);
@@ -3704,7 +3710,7 @@ useStore.subscribe((st, prev) => {
     aheadTimer = null;
     const now = useStore.getState();
     if (!now.game || !now.parcels || now.game.gameOver || simBusy()) return;
-    primeAhead(now.game, now.parcels, now.adjacency, now.cardSeen);
+    primeAhead(now.game, now.parcels, now.adjacency, clockSeen(now));
   }, 300);
 });
 

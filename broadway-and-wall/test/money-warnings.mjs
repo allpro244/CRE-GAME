@@ -61,13 +61,24 @@ assert.equal(stop(6, now([{ ...test, need: 240_000 }]), told(4)), undefined);
 assert.equal(stop(6, now([{ ...test, need: 260_000 }]), told(4)), "loan-test:b", "it takes 5% of the cash more than was said");
 assert.equal(stop(6, now([{ ...test, need: 100_000 }]), told(4)), undefined, "less is no reason to stop");
 assert.equal(stop(6, now([{ ...test, have: 199_000 }]), told(4)), "loan-test:b", "the cash to pay it has gone");
-assert.equal(stop(13, now([test]), told(4)), "loan-last:b", "the last month to act");
+assert.equal(stop(13, now([test]), told(4)), undefined, "as it was said: a line in the month it is paid");
+const poor2 = { need: 260_000, have: 255_000 };
+assert.equal(stop(13, now([{ ...test, ...poor2 }]), told(4, poor2)), "loan-last:b", "the cash is not there: the last month to act");
+assert.equal(stop(13, now([{ ...test, need: 260_000 }]), told(4)), "loan-last:b", "or it takes more");
 assert.equal(stop(13, now([test]), told(13)), undefined);
-// THE SAME LOAN FAILING THE QUARTER AFTER at the same sum is said in its last month, not as it comes into sight too
+// THE SAME LOAN FAILING THE QUARTER AFTER at as much or less is not said again, however many quarters it goes on
 const after = { ...test, testM: 17 };
 assert.equal(stop(14, now([after]), told(13)), undefined);
-assert.equal(stop(16, now([after]), told(13)), "loan-last:b");
+assert.equal(stop(16, now([after]), told(13)), undefined);
+{
+  let t = told(4);
+  const quarters = [];
+  for (let m = 5; m < 40; m++) { const x = now([{ ...test, need: 200_000 - m * 2_000, testM: 14 + 3 * Math.max(0, Math.floor((m - 11) / 3)) }]); if (stop(m, x, t)) quarters.push(m); t = M.tell(m, x.tests, t); }
+  assert.deepEqual(quarters, [], "ten quarters of a test that shrinks");
+  assert.equal(stop(40, now([{ ...test, testM: 41, need: 260_000 }]), t), "loan-last:b", "until it takes more");
+}
 assert.equal(stop(17, now([{ ...test, testM: 20 }]), M.tell(16, [], told(13))), "loan-test:b", "once it has passed a test, a new failure is new");
+assert.equal(stop(10, now([{ ...test, testM: 20, need: 190_000 }]), told(4)), "loan-test:b", "the one told of passes, and a later one fails: that is new");
 // the month it is made stops for more than was said, and for nothing else
 const took = (paid) => now([], { paid: { b: paid }, have: { b: 800_000 } });
 assert.equal(stop(14, took(200_000), told(13), { paid: { b: 0 } }), undefined, "paid as it was told");
@@ -135,7 +146,8 @@ assert.deepEqual(M.eventsBetween(M.factsOf(b0), b1, { b: { ...toldB.b, need: 2_8
 const cards = (m, was) => M.testCards({ ...g, month: m }, [test], was).map((c) => c.next);
 assert.deepEqual(cards(4, {}), [false]);
 assert.deepEqual(cards(5, told(4)), []);
-assert.deepEqual(cards(13, told(4)), [true]);
+assert.deepEqual(cards(13, told(4)), [], "a card only where the clock stopped");
+assert.deepEqual(cards(13, {}), [true]);
 assert.deepEqual(M.testCards({ ...g, noAutoCure: true }, [test], {}), []);
 // SEVERAL LOANS IN ONE MONTH ARE ONE CARD (a firm of 31 loans closed nine in a row), and it stays while any of them is still owed
 const three = ["b", "c", "d"].map((bbl, i) => ({ ...test, bbl, need: 100_000 * (i + 1) }));
@@ -171,6 +183,8 @@ const deed = (x = {}) => ({ b: { bbl: "b", ...x } });
 const lapse = (l, h = {}) => M.lapsedLetters(M.factsOf({ ...quiet, month: 3, lois: [l] }), { ...quiet, month: 4, lois: [], holdings: deed(h) }, addr).map((n) => n.title);
 assert.deepEqual(lapse(letter(1)), ["Battery Laundromat renewal offer lapsed at 1 Anchor Ln"]);
 assert.deepEqual([lapse(letter(1), { autoLease: true }), lapse(letter(1, { awaitM: 4 })), lapse(letter(1, { expiresM: 6 }))], [[], [], []]);
+const finalWord = { id: 1, bbl: "b", name: "Battery Laundromat", outcome: "countered", m: 4 };
+assert.equal(M.lapsedLetters(M.factsOf({ ...quiet, month: 3, lois: [letter(1, { awaitM: 4, expiresM: 5 })] }), { ...quiet, month: 5, lois: [], leaseReplies: [finalWord], holdings: deed() }, addr).length, 1, "its last word on your counter came and ran out");
 assert.deepEqual(lapse(letter(1, { referred: true }), { autoLease: true }).length, 1, "referred up, it was yours");
 const kept = { key: "x", m: 4, title: "", stay: true };
 assert.deepEqual([4, 5, 6].map((m) => M.noteShows(kept, m)), [true, true, false]);
@@ -209,5 +223,12 @@ assert.equal(minus(span.sub), "1 Main St +$500K");
 const moved = [{ bbl: "a", label: "sale", by: 3 }, { bbl: "b", label: "default", by: -4.2 }, { bbl: "b", label: "default", by: -1 }];
 assert.equal(M.recordMoves(moved, false, (b) => `${b} St`), "b St −5.2");
 assert.equal(M.recordMoves(moved, true, (b) => `${b} St`), "a St +3");
+
+// AFTER A TURN OF MANY MONTHS only the last month's larger paydown has a card, as it is what stopped the turn; the rest is a line
+const turned = [M.factsOf(paid(0)), { ...paid(178_000), month: 20 }];
+assert.deepEqual(M.eventsBetween(...turned, {}, {}).map((c) => c.kind), []);
+assert.deepEqual(M.paidAsSaid(...turned, {}, addr, {}), ["$178K paid at 1 Anchor Ln's loan test"]);
+assert.deepEqual(M.eventsBetween(...turned, {}, { b: 100_000 }).map((c) => [c.kind, c.paid]), [["paid", 100_000]]);
+assert.deepEqual(M.paidAsSaid(...turned, {}, addr, { b: 100_000 }), ["$78K paid at 1 Anchor Ln's loan test"]);
 
 console.log("money-warnings: ok");

@@ -523,7 +523,7 @@ pub(super) fn settle_fund(s: &mut GameState) {
     let dpi = if lp_called > 0.0 { lp_paid / lp_called } else { 1.0 };
     // Calls can be fractional, but the waterfall pays whole dollars.
     let lp_gain = round(lp_paid - lp_called);
-    s.fundHistory.get_or_insert_with(Vec::new).push(GameStateFundHistoryItem { raisedM: f.raisedM, closedM: s.month, size: f.size, called: f.called, distributed: f.distributed, lpDistributed: Some(JsNum(lp_paid)), gpCommit: f.gpCommit, gaveBack: f.gaveBack });
+    s.fundHistory.get_or_insert_with(Vec::new).push(GameStateFundHistoryItem { raisedM: f.raisedM, closedM: s.month, size: f.size, called: f.called, distributed: f.distributed, lpDistributed: Some(JsNum(lp_paid)), gpCommit: f.gpCommit, gaveBack: f.gaveBack, invested: (f.deployUnmeasured != Some(true) && f.flows.is_some()).then(|| JsNum(round(deployed_of(&f)))) });
     if let Some(ff) = f.ffCommit.filter(|v| v.0 > 0.0) {
         let ff_share = ff.0 / max(1.0, f.size.0 - f.gpCommit.0);
         let nw0 = s.nwHistory.first().map_or(0.0, |v| nz(v.0));

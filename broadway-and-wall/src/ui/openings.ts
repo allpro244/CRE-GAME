@@ -47,6 +47,10 @@ const MOST = 3, BUYS = 2;
 /** The candidates of a kind that are priced in full, the largest first: each asks every lender in town. */
 const TRIES = 8;
 
+/** How much more the money for a building can be once its rent roll is known: the most seen in seventeen years of play, $154K that
+ *  became $248K as an appraisal of $655K became $823K (December 2026). An opening your cash covers only by less is not one yet. */
+const ROLL_MOVES = 0.6;
+
 type Read = Generator<void, Opening | null>;
 
 /** An owner whose own page gives a reason to sell, and a building of theirs you could close on at its appraisal. */
@@ -92,9 +96,10 @@ function* anOwner(game: GameState, parcels: ParcelTable, purse: number): Read {
       if (coldOnDeed(game, parcels, x.bbl)) continue;
       // (the loan its page opens on where you can close with it, else the one that asks least)
       const c = cashToClose(game, parcels, x.bbl, px);
-      const [need, how] = c.usual !== null && c.usual <= purse ? [c.usual, `with ${c.usualLender}`] : c.loan !== null && c.loan <= purse && c.loan < c.cash ? [c.loan, `with ${c.lender}`] : [c.cash, "all cash"];
-      if (need <= purse) return { kind: "owner", bbl: x.bbl, tab: "deal", what: `Make an offer on ${placeName(parcels[x.bbl]?.address, x.bbl)}`,
-        why: `${x.who ? `${capFirst(x.who)}. ` : ""}${capFirst(x.why)}. Appraised at ${usd(px)}`, sum: `${usd(need)} ${how}` };
+      const roll = resolveRec(parcels, game, x.bbl)?.class !== "land", most = roll ? purse / (1 + ROLL_MOVES) : purse;
+      const [need, how] = c.usual !== null && c.usual <= most ? [c.usual, `with ${c.usualLender}`] : c.loan !== null && c.loan <= most && c.loan < c.cash ? [c.loan, `with ${c.lender}`] : [c.cash, "all cash"];
+      if (need <= most) return { kind: "owner", bbl: x.bbl, tab: "deal", what: `Make an offer on ${placeName(parcels[x.bbl]?.address, x.bbl)}`,
+        why: `${x.who ? `${capFirst(x.who)}. ` : ""}${capFirst(x.why)}. Appraised at ${usd(px)}${roll ? " before its rent roll" : ""}`, sum: `${roll ? "About " : ""}${usd(need)} ${how}` };
     }
   }
   return null;

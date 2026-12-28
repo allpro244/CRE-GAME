@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useStore } from "@/state/store";
+import { clockSeen, useStore } from "@/state/store";
 import { onScreen } from "@/ui/onScreen";
 import { stopAt, stopRuleData } from "@/iface/gen/sim";
 import { settleReads } from "@/state/nativeReads";
@@ -49,7 +49,7 @@ export default function AutoPlay() {
       const prev = st.game;
       // the rule as data (Rust answers both calls through the interface switch); stopAt reads it on the next month
       const parcels = st.parcels;
-      const rule = await settleReads(() => stopRuleData(prev, parcels, st.cardSeen), () => useStore.getState().game === prev);
+      const rule = await settleReads(() => stopRuleData(prev, parcels, clockSeen(st)), () => useStore.getState().game === prev);
       if (cancelled) return;
       if (!rule) { timer = setTimeout(step, 60); return; }   // a decision went in meanwhile: from the state it left
       // The month closes in the sim worker; the map keeps drawing meanwhile.

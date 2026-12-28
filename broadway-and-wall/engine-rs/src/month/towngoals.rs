@@ -78,7 +78,7 @@ fn block_offer(s: &GameState, p: &P) -> Option<Goal> {
 /// The space you own, your part of each building, and what each firm does.
 fn owned_sf(s: &GameState, p: &P) -> f64 {
     let mut snap = lots::TownSnap::new(s, p);
-    s.holdings.0.iter().filter(|(_, h)| !sale::purse_is_fund(s, h)).filter_map(|(b, h)| Some(lots::resolve_rec(p, s, &mut snap, b)?.bldgArea.0 * (1.0 - sale::partner_share(s, h)))).sum()
+    s.holdings.0.iter().filter(|(_, h)| !sale::purse_is_fund(s, h)).filter_map(|(b, h)| Some(lots::resolve_rec(p, s, &mut snap, b)?.bldgArea.0 * (1.0 - sale::partner_share(s, h)))).fold(0.0, |a, x| a + x)
 }
 /// The least space a firm larger than you by it owns: the goal between your size and the standard list's 500,000 sf.
 fn space_offer(s: &GameState, p: &P) -> Option<Goal> {

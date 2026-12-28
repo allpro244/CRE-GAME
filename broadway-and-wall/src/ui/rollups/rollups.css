@@ -7,7 +7,7 @@
 .wall-rows { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 
 .wall-row,
-.roll-row { display: grid; grid-template-columns: 46px minmax(120px, 1fr) auto; gap: 10px; align-items: center; }
+.roll-row { display: grid; grid-template-columns: 46px minmax(120px, 1fr) auto; gap: 8px; align-items: center; }
 
 .wall-year {
   font-family: var(--font-ui); font-variant-numeric: tabular-nums;
@@ -29,7 +29,7 @@
 /* One segment per loan. The minimum width exists so the coverage figure
    always fits — a sliver you cannot read is a number you do not have. */
 .wall-seg {
-  appearance: none; border: 0; margin: 0; padding: 0 3px;
+  appearance: none; border: 0; margin: 0; padding: 0 2px;
   min-width: 48px; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   font-family: var(--font-ui); font-variant-numeric: tabular-nums;

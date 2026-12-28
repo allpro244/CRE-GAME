@@ -140,13 +140,13 @@ export function PropertyPage() {
             <Row k="Decision" v={`${monthLabel(h.taxAppeal.decideM)}, ${(h.taxAppeal.odds * 100).toFixed(0)}% chance of approval`} />
           </div>
         </div>
-      ) : taxAppeal ? (
+      ) : taxAppeal && taxAppeal.worth > 0 ? (
         <div className="page-section">
           <div className="page-section-head">Property tax appeal</div>
           <div className="grid">
             <Row k="City's assessed value" v={usd(taxAppeal.assessed)} bad />
             <Row k="Value claimed" v={usd(taxAppeal.target)} strong />
-            <Row k="Tax savings if approved" v={`${usd(taxAppeal.annualSavings)}/yr`} />
+            <Row k="You save if approved" v={`${usd(taxAppeal.yours)}/yr to ${monthLabel(taxAppeal.untilM)}`} />
             <Row k="Decision" v={`${taxAppeal.months} mo, ${(taxAppeal.odds * 100).toFixed(0)}% chance of approval`} />
           </div>
           <button className="btn" style={{ marginTop: 8 }} disabled={game.cash < taxAppeal.fee}

@@ -80,8 +80,8 @@ export function BooksPage() {
   const appealable = holdings.flatMap((h) => {
     const q = taxAppealQuote(game, parcels, h.bbl);
     const rec = resolveRec(parcels, game, h.bbl);
-    return q && rec ? [{ bbl: h.bbl, address: rec.address, ...q }] : [];
-  }).sort((a, b) => b.annualSavings - a.annualSavings);
+    return q && q.worth > 0 && rec ? [{ bbl: h.bbl, address: rec.address, ...q }] : [];
+  }).sort((a, b) => b.worth - a.worth);
   const goProperty = (bbl: string) => { select(bbl); focus(bbl); setPage("property"); };
   return (
     <div>
@@ -130,10 +130,10 @@ export function BooksPage() {
           )}
           {appealable.length > 0 && (
             <table className={"tb tb-pick" + (pendingAppeals.length ? " cap-gap" : "")}>
-              <thead><tr><th>Over-assessed</th><th className="n">Savings/yr if won</th><th className="n">Appeal cost</th></tr></thead>
+              <thead><tr><th>Over-assessed</th><th className="n">You save/yr if won</th><th className="n">Savings end</th><th className="n">Odds</th><th className="n">Appeal cost</th></tr></thead>
               <tbody>
                 {appealable.map((a) => (
-                  <tr key={a.bbl} onClick={() => goProperty(a.bbl)}><td>{a.address}</td><td className="n">{usd(a.annualSavings)}</td><td className="n">{usd(a.fee)}</td></tr>
+                  <tr key={a.bbl} onClick={() => goProperty(a.bbl)}><td>{a.address}</td><td className="n">{usd(a.yours)}</td><td className="n">{monthLabel(a.untilM)}</td><td className="n">{(a.odds * 100).toFixed(0)}%</td><td className="n">{usd(a.fee)}</td></tr>
                 ))}
               </tbody>
             </table>

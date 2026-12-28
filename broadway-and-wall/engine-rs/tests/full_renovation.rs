@@ -26,6 +26,11 @@ fn read(name: &str, args: Value) -> Value {
 fn rec(b: &str) -> ParcelRecord { look(|s| lots::with_parcels(|p| lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), b)).unwrap()) }
 /// The saved town in its fifth year, and the buildings of it that are for sale, bought and emptied.
 fn bought() -> Vec<String> {
+    let mine = with_tenants();
+    for b in &mine { let _ = act("buyOutTenants", json!([b])); }
+    mine
+}
+fn with_tenants() -> Vec<String> {
     assert!(engine_rs::parcels_load(&inflate(include_bytes!("../regress/town0.parcels-6a0d2a4c.json.gz"))).parse::<usize>().unwrap() > 0);
     assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
     assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m060.state.json.gz"))), "");
@@ -33,7 +38,6 @@ fn bought() -> Vec<String> {
     let list: Vec<(String, f64)> = look(|s| s.listings.iter().map(|l| (l.bbl.clone(), l.ask.0)).collect());
     let mine: Vec<String> = list.into_iter().filter(|(b, px)| act("executePurchase", json!([b, px, "cash", true, 1])).is_ok()).map(|x| x.0)
         .filter(|b| rec(b).bldgArea.0 > 0.0).collect();
-    for b in &mine { let _ = act("buyOutTenants", json!([b])); }
     assert!(mine.len() > 5, "{} buildings bought", mine.len());
     mine
 }
@@ -132,4 +136,58 @@ fn a_job_under_way_is_not_in_the_gain_of_the_next() {
         tried += 1;
     }
     assert!(tried > 2, "only {tried} lobbies pay");
+}
+
+/// What the page says the appraisal will add once a part is done is what it adds, and the parts it says the appraisal counts already are
+/// priced as the appraisal prices them.
+#[test]
+fn what_the_appraisal_adds_is_said_too() {
+    let marked = |b: &str| {
+        let r = rec(b);
+        look(|s| { let mk = land::market_of(&s.econ); let lp = value::LandPx::new(&s.econ, mk.as_ref()); let h = s.holdings.get(b).unwrap();
+            let p = appraise::holding_value_parts(&lp, &r, &s.econ, &HoldView::of(h), Some(s.month.0));
+            (p.value * mark::market_adj(s, &r), p.works + p.catchUp) })
+    };
+    let (mut jobs, mut counted) = (0, 0);
+    for b in bought() {
+        look(|s| engine_rs::month::devmonth::tick_programs(s));
+        let said = read("programEffect", json!([b, { "id": "lobby", "part": "lobby" }, null]));
+        let (was, bill) = marked(&b);
+        let ids = said["counted"]["ids"].as_array().unwrap().len();
+        if ids > 0 {
+            counted += 1;
+            assert!((said["counted"]["cost"].as_f64().unwrap() - bill).abs() < 2.0 && said["counted"]["gain"].as_f64().unwrap() > 0.0, "{b}: {said}, the appraisal takes off ${bill:.0}");
+        }
+        if act("startProgram", json!([b, "lobby"])).is_err() { continue; }
+        look(|s| { let m = s.month; s.holdings.get_mut(&b).unwrap().program.as_mut().unwrap().untilM = m; engine_rs::month::devmonth::tick_programs(s) });
+        let (got, adds) = (marked(&b).0 - was, said["adds"].as_f64().unwrap());
+        assert!((got - adds).abs() <= 0.05 * got.abs() + 2.0, "{b}: ${adds:.0} was to be added, and it is ${got:.0}");
+        jobs += 1;
+    }
+    assert!(jobs > 4 && counted > 0, "{jobs} jobs, {counted} appraisals with parts done");
+}
+
+/// An appeal is worth its odds times what the owner keeps of the saving until the city assesses again, less the fee.
+#[test]
+fn an_appeal_that_cannot_pay_says_so() {
+    let (mut pays, mut loses, mut shared) = (0, 0, 0);
+    for b in with_tenants() {
+        for (over, month) in [(1.08, 3.0), (3.0, 3.0), (3.0, 55.0)] {
+            look(|s| { s.month = JsNum(month); let h = s.holdings.get_mut(&b).unwrap(); (h.taxAppeal, h.lastTaxAppealM) = (None, None); });
+            let v = { let r = rec(&b); look(|s| { let mk = land::market_of(&s.econ); let lp = value::LandPx::new(&s.econ, mk.as_ref()); appraise::holding_value(&lp, &r, &s.econ, &HoldView::of(s.holdings.get(&b).unwrap()), None) }) };
+            look(|s| s.holdings.get_mut(&b).unwrap().assessed = Some(JsNum(v * over)));
+            let q = read("taxAppealQuote", json!([b]));
+            if q.is_null() { continue; }
+            let f = |k: &str| q[k].as_f64().unwrap();
+            assert_eq!(f("untilM"), 60.0);
+            assert!(f("yours") <= f("annualSavings") + 1.0, "{b}: {q}");
+            if f("yours") < 0.9 * f("annualSavings") { shared += 1; }
+            let kept = f("odds") * f("yours") * (60.0 - month - f("months")).max(0.0) / 12.0 - f("fee");
+            assert!((f("worth") - kept).abs() < 2.0, "{b}: {q}");
+            // decided after the city has assessed again, it saves nothing
+            if month == 55.0 { assert_eq!(f("worth"), -f("fee")); }
+            if f("worth") > 0.0 { pays += 1 } else { loses += 1 }
+        }
+    }
+    assert!(pays > 0 && loses > 0 && shared > 0, "{pays} pay, {loses} lose, {shared} shared with tenants");
 }

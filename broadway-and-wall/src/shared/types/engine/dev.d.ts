@@ -926,6 +926,10 @@ export interface ProgramEffect {
     rentNow: number; rent: number;
     /** what is left when the bill is paid, against leaving the building as it stands (engine-rs month/renovation.rs) */
     left: number;
+    /** what the finished job adds to the building's appraisal, before its bill: about the bill where the appraisal counts the part already */
+    adds: number;
+    /** the parts that appraisal counts as replaced, because together they pay: their bill, and what they add over it */
+    counted: { ids: string[]; cost: number; gain: number };
 }
 export declare function programEffect(s: GameState, rec: ParcelRecord, h: Holding, p: CapProgram, grade?: number): ProgramEffect;
 export declare function startProgram(...a: Parameters<typeof startProgramUncapped>): ReturnType<typeof startProgramUncapped>;

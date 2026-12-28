@@ -107,3 +107,25 @@ pub fn job(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, h: &HoldView, 
     let h1 = HoldView { condition: holding::cond_grade(q), cond_idx: Some(q), parts: Some(then), systems_done: systems || h.systems_done, ..h.clone() };
     sum_of(s, lp, rec, h, rec1, &h1, months, bill, None)
 }
+
+/// What replacing a part like for like leaves over its bill, on a building held (`job`).
+pub fn part_left(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, h: &Holding, part: usize, bill: f64) -> f64 {
+    let (month, ps) = (s.month.0, parts::parts_now(rec, h, s.month.0));
+    let mut then = ps;
+    then[part] = max(ps[part], parts::part_new(rec, month, part));
+    let months = super::tables::PROGRAMS.iter().find(|x| x.0 == PROGRAM_OF[part]).map_or(0.0, |x| x.2);
+    job(s, lp, rec, &HoldView { parts: Some(ps), ..HoldView::of(h) }, rec, then, part == 2, months, bill).left
+}
+const PROGRAM_OF: [&str; 4] = ["roof", "facade", "systems", "lobby"];
+/// The building's appraisal today against part replacement: what the finished job adds to it, before its bill, and the
+/// parts the appraisal already counts as replaced because they pay, with their bill and what they add over it.
+pub struct Marked { pub adds: f64, pub done: u8, pub cost: f64, pub gain: f64 }
+pub fn marked(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, h: &HoldView, rec1: &ParcelRecord, then: parts::Parts, systems: bool) -> Marked {
+    let (e, month, q) = (&s.econ, s.month.0, parts::parts_mean(&then));
+    let h1 = HoldView { condition: holding::cond_grade(q), cond_idx: Some(q), parts: Some(then), systems_done: systems || h.systems_done, ..h.clone() };
+    let now = appraise::holding_value_parts(lp, rec, e, h, Some(month));
+    let adds = appraise::holding_value(lp, rec1, e, &h1, Some(month)) - now.value;
+    let over = now.value - appraise::value_left(lp, rec, e, h, Some(month)).value;
+    let adj = super::mark::market_adj(s, rec);
+    Marked { adds: round(adds * adj), done: now.done, cost: round(if now.done == 0 { 0.0 } else { now.works + now.catchUp }), gain: round(over * adj) }
+}

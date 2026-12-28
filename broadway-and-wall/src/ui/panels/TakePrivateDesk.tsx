@@ -99,7 +99,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
               <tr className="on"><td>Asking price{q.ask > q.nav + 1000 ? ", above net worth" : ", at net worth"}</td><td className="n">{usd(q.ask)}</td></tr>
               <tr><td>Premium over value less debt</td><td className="n">{overWord(q.premium)}</td></tr>
               <tr><td>Net to its owners, sold individually</td><td className="n">{usd(q.apart)}</td></tr>
-              {q.partsDue > 0 && <tr><td>Parts past due</td><td className="n neg">{usd(q.partsDue)}</td></tr>}
+              {q.partsDue > 0 && <tr><td>Parts due</td><td className="n neg">{usd(q.partsDue)}</td></tr>}
             </tbody>
           </table>
           {Math.abs(q.bookMark - q.gross) > q.gross * 0.01 && <div className="tb-note">Appraised building by building. The balance sheet uses averages, so the two differ.</div>}

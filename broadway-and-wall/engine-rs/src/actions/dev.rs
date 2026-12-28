@@ -1224,7 +1224,10 @@ fn program_effect(s: &GameState, rec: &ParcelRecord, h: &Holding, id: &str, part
     let months = T::PROGRAMS.iter().find(|x| x.0 == id).unwrap().2;
     // (a building bought this month has no parts on its record yet: without them the job under way was read as not begun in the
     // building as it stands and as done in the one after, so its gain was added to every other job's)
-    let sum = crate::month::renovation::job(s, &lp, rec, &holding::HoldView { parts: Some(ps), ..holding::HoldView::of(h) }, &rec1, after, part == 2, months, price);
+    let hv = holding::HoldView { parts: Some(ps), ..holding::HoldView::of(h) };
+    let sum = crate::month::renovation::job(s, &lp, rec, &hv, &rec1, after, part == 2, months, price);
+    let mark = crate::month::renovation::marked(s, &lp, rec, &hv, &rec1, after, part == 2);
+    let counted: Vec<&str> = PROGRAMS.iter().filter(|x| mark.done >> x.2 & 1 == 1).map(|x| x.0).collect();
     let rate = cap + crate::month::dealview::underwritten_growth_pct(&s.econ) / 100.0;
     let due_pv = if state == "running" { 0.0 } else if due <= month { price }
         else { price * crate::fmath::pow((1.0 + inflation) / (1.0 + rate), (due - month) / 12.0) };
@@ -1235,7 +1238,8 @@ fn program_effect(s: &GameState, rec: &ParcelRecord, h: &Holding, id: &str, part
         "partBefore": jn(score(from_part)), "partAfter": jn(score(to_part)),
         "buildingBefore": jn(score(from)), "buildingAfter": jn(score(to)), "partFrom": jn(from_part), "partTo": jn(to_part), "condFrom": jn(from), "condTo": jn(to),
         "rentPct": jn(if r0 > 0.0 { r1 / r0 - 1.0 } else { 0.0 }), "opexPct": jn(opex_pct),
-        "rentNow": jn(sum.rent_now), "rent": jn(sum.rent), "left": jn(sum.left) })
+        "rentNow": jn(sum.rent_now), "rent": jn(sum.rent), "left": jn(sum.left),
+        "adds": jn(mark.adds), "counted": { "ids": counted, "cost": jn(mark.cost), "gain": jn(mark.gain) } })
 }
 
 /// dev.ts equityStretchPeek: equityStretch's read without striking the month's memo (the desk reads, it does not move).

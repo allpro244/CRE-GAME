@@ -96,3 +96,9 @@ export function capFirst<T extends string | null | undefined>(x: T): T { return 
 
 /** What a job leaves once it is paid for, against the building left as it is. */
 export const afterCost = (left: number): string => `${left < 0 ? "Loss" : "Gain"} after cost ${usd(Math.abs(left))}`;
+/** The same for parts priced one by one: the figure for one, or how much of the bill is for parts that lose. */
+export const partsPay = (rows: { cost: number; left: number }[]): string => {
+  if (rows.length === 1) return afterCost(rows[0].left).replace(/^./, (c) => c.toLowerCase());
+  return loseWords(rows.reduce((a, r) => a + (r.left < 0 ? r.cost : 0), 0));
+};
+export const loseWords = (lose: number): string => (lose > 0 ? `${usd(lose)} of it at a loss` : "each at a gain");

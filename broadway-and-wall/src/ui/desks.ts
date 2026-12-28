@@ -56,7 +56,7 @@ export const DESKS: readonly Desk[] = [
       // LAND AND BROKERS ARE THEIR OWN TABS (owner, Nov 2026: "instead of all
       // the headers dragging you down the page"): For sale is the tape alone.
       { page: "land", label: "Land", find: "lots sites development price" },
-      { page: "brokers", label: "Brokers", find: "off-market offers buy box" },
+      { page: "brokers", label: "Brokers", find: "off-market offers buying criteria buy box" },
       // Every standing building in town, sortable — the list you shop from
       // when nothing on the tape fits.
       { page: "buildings", label: "All buildings", find: "every building owner size value" },

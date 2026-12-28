@@ -268,6 +268,9 @@ pub struct ValueParts {
     pub repairs: f64,
     /// the rest of the bill for the parts the mark has replaced, already off `marked`
     pub works: f64,
+    /// the parts the mark has replaced (dealview::Works)
+    #[serde(skip)]
+    pub done: u8,
     /// the building on its income alone, and its site cleared at the whole of its price
     #[serde(skip)]
     pub own: f64,
@@ -277,7 +280,7 @@ pub struct ValueParts {
 impl ValueParts {
     fn dirt(value: f64) -> ValueParts {
         ValueParts { value, building: false, noi: 0.0, capIdx: 0.0, cap: 0.0, locPrem: 0.0, yAll: 0.0, stab: 0.0, gapF: 0.0, gapC: 0.0, vacN: 0.0,
-            Df: 0.0, Dc: 0.0, Dm: 0.0, vacCost: 0.0, signed: 0.0, blended: value, firstUp: value, marked: value, abate: 0.0, floor: value, tAbPv: 0.0, groundPv: 0.0, catchUp: 0.0, works: 0.0, runOff: 0.0, repairs: 0.0, own: value, site: value }
+            Df: 0.0, Dc: 0.0, Dm: 0.0, vacCost: 0.0, signed: 0.0, blended: value, firstUp: value, marked: value, abate: 0.0, floor: value, tAbPv: 0.0, groundPv: 0.0, catchUp: 0.0, works: 0.0, runOff: 0.0, repairs: 0.0, done: 0, own: value, site: value }
     }
 }
 /// Alternative to an immediate cure: collect only the remaining rent roll.
@@ -355,6 +358,7 @@ fn value_as(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h0: &HoldView, month: Opt
         // the part of the bill that is maintenance put off, told apart where the job does all of it
         if w.due_done { v.catchUp = min(repairs, v.works); v.works -= v.catchUp; }
         v.marked -= v.works;
+        v.done = w.parts;
         v
     });
     best.repairs = repairs;
@@ -412,7 +416,7 @@ fn parts_as(lp: &LandPx, rec: &ParcelRecord, e: &Econ, h: &HoldView, month: Opti
         locPrem: loc_prem / 100.0,
         yAll: y_all, stab: stabilised,
         gapF: tr.gap_f, gapC: tr.gap_c, vacN: tr.vac_n, Df: tr.df, Dc: tr.dc, Dm: tr.dm, vacCost: tr.vac_cost, signed: tr.signed,
-        blended, firstUp: first_up, marked, abate, floor, tAbPv: t_ab_pv, groundPv: ground_pv, catchUp: 0.0, works: bill, repairs: 0.0, runOff: run_off_value, own: net, site,
+        blended, firstUp: first_up, marked, abate, floor, tAbPv: t_ab_pv, groundPv: ground_pv, catchUp: 0.0, works: bill, repairs: 0.0, runOff: run_off_value, done: 0, own: net, site,
     }
 }
 

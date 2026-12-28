@@ -35,7 +35,7 @@ import { taxAppealQuote } from "@/iface/gen/tax";
 import { readMemo, type MemoRead } from "@/ui/panels/PropertyOverview";
 import { letterRead } from "@/ui/panels/LoiNegotiate";
 import { deedDebtService } from "@/ui/deedMarks";
-import { usd, sf, cover as coverage } from "@/ui/format";
+import { partsPay, usd, sf, cover as coverage } from "@/ui/format";
 import { overWorth } from "@/ui/advisor";
 import { loanTests, ratioOf, worthSaying } from "@/state/moneyAhead";
 
@@ -675,10 +675,10 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   }
   // the parts Open items and the buying page call due, by name: a building in fair condition with a lobby past its life said "None"
   const worn = h.condition === "worn" || h.condition === "obsolete";
-  const due = f.built && !h.program ? PROGRAMS.filter((p) => programEffect(game, rec, h, p).state === "due") : [];
+  const due = f.built && !h.program ? PROGRAMS.flatMap((p) => { const e = programEffect(game, rec, h, p); return e.state === "due" ? [{ label: p.label, cost: programCost(rec, game, p), left: e.left }] : []; }) : [];
   if (f.built && (worn || due.length > 0) && h.renovatingUntilM === undefined) {
-    out.push({ key: "cond", tone: h.condition === "obsolete" ? "watch" : "open", verb: "Replace parts",
-      line: [due.length > 0 && `${due.map((p, i) => (i ? p.label.toLowerCase() : p.label)).join(", ")} due now, ${usd(due.reduce((a, p) => a + programCost(rec, game, p), 0))}.`, worn && `Condition ${h.condition}. Lowers rent and value.`].filter(Boolean).join(" "), act: { kind: "bench", mode: "building", lever: "works", label: "View parts" } });
+    out.push({ key: "cond", tone: h.condition === "obsolete" ? "watch" : "open", verb: due.length > 0 ? "Parts due" : "Condition",
+      line: [due.length > 0 && `${due.map((p, i) => (i ? p.label.toLowerCase() : p.label)).join(", ")}, ${usd(due.reduce((a, p) => a + p.cost, 0))}, ${partsPay(due)}.`, worn && `Condition ${h.condition}. Lowers rent and value.`].filter(Boolean).join(" "), act: { kind: "bench", mode: "building", lever: "works", label: "View parts" } });
   }
   // rents under the market: income that arrives as leases roll
   const gap = f.tenants.reduce((a, x) => a + Math.max(0, x.mkt - x.t.rentPsf) * x.t.sf, 0);
@@ -686,8 +686,8 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     out.push({ key: "mtm", tone: "open", verb: "Below-market leases", line: `${usd(gap)}/yr upside at expiration`, act: { kind: "lens", lens: "rent", label: "Show on building" } });
   }
   const appeal = !h.taxAppeal ? taxAppealQuote(game, parcels, bbl) : null;
-  if (appeal) {
-    out.push({ key: "appeal", tone: "open", verb: "Appeal taxes", line: `Assessed ${usd(appeal.assessed)}, value ${usd(appeal.target)}. Saves ${usd(appeal.annualSavings)}/yr if won.`, why: `${Math.round(appeal.odds * 100)}% odds, decision in ${appeal.months} mo, fee nonrefundable`, act: { kind: "appeal", label: `Appeal ${usd(appeal.fee)}`, fee: appeal.fee } });
+  if (appeal && appeal.worth > 0) {
+    out.push({ key: "appeal", tone: "open", verb: "Appeal taxes", line: `Assessed ${usd(appeal.assessed)}, value ${usd(appeal.target)}. Saves you ${usd(appeal.yours)}/yr to ${monthLabel(appeal.untilM)} if won.`, why: `${Math.round(appeal.odds * 100)}% odds, decision in ${appeal.months} mo, fee nonrefundable`, act: { kind: "appeal", label: `Appeal ${usd(appeal.fee)}`, fee: appeal.fee } });
   }
   if (!f.built && !f.leasedFee && !dev) {
     out.push({ key: "build", tone: "open", verb: "Build", line: "Vacant lot", act: { kind: "bench", mode: "build", label: "Design building" } });

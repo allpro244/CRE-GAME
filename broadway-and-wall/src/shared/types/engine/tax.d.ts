@@ -9,6 +9,12 @@ export declare function taxAppealQuote(s: GameState, parcels: ParcelTable, bbl: 
     fee: number;
     months: number;
     odds: number;
+    /** the part of the saving your tenants do not get back */
+    yours: number;
+    /** the city's next reassessment, when it ends */
+    untilM: number;
+    /** odds times what you keep until then, less the fee */
+    worth: number;
 } | null;
 export declare function fileTaxAppeal(s: GameState, parcels: ParcelTable, bbl: string): {
     s: GameState;

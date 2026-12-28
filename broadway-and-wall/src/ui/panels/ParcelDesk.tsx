@@ -47,7 +47,7 @@ import { isMixedUse, mixLabel, mixOf, uses as usesOf, useSf, dominantUse } from 
 import { USE_WORD } from "@/shared/mix";
 import { ownerAt } from "@/iface/gen/ownership";
 import { taxAppealQuote } from "@/iface/gen/tax";
-import { afterCost, usd, sf, pct, termLeft, pctSigned } from "@/ui/format";
+import { afterCost, usd, usdSigned, sf, pct, termLeft, pctSigned } from "@/ui/format";
 import { LettingOdds, MinDealSize, LeasingDesk, ResidualRead, LandDesk, AssembleCard } from "@/ui/panels/PropertyDesks";
 import { VacantPossession, DisclosedRoll, SaleSection, OffMarketCounter, BlindBidDesk, OfferDesk, BuyButtons } from "@/ui/panels/AcquireDesk";
 import { RefiSection, RefiGlance } from "@/ui/panels/RefiDesk";
@@ -1211,7 +1211,7 @@ function ParcelPanelInner({
           )}
           <OpsChoices bbl={selectedBBL} h={holding} />
           <table className="tb" style={{ marginTop: 10 }}>
-            <thead><tr><th>Capital work</th><th>Effect</th><th className="n">Gain after cost</th><th className="n">Due</th><th className="n">Time</th><th className="n">Cost</th></tr></thead>
+            <thead><tr><th>Capital work</th><th>Effect</th><th className="n">Gain after cost</th><th className="n">Appraisal</th><th className="n">Due</th><th className="n">Time</th><th className="n">Cost</th></tr></thead>
             <tbody>
               {PROGRAMS.map((p) => {
                 const e = programEffect(game, rec, holding, p);
@@ -1220,7 +1220,7 @@ function ParcelPanelInner({
                 return (
                   <tr key={p.id}>
                     <td>{p.label}</td><td>{e.state === "running" ? "Under way" : isNew ? "As new" : what}</td>
-                    <td className={"n" + (!isNew && e.left < 0 ? " bad" : "")}>{isNew || e.state === "running" ? "" : usd(e.left)}</td>
+                    <td className={"n" + (!isNew && e.left < 0 ? " bad" : "")}>{isNew || e.state === "running" ? "" : usd(e.left)}</td><td className="n">{isNew || e.state === "running" ? "" : usdSigned(e.adds)}</td>
                     <td className="n">{e.dueM <= game.month ? "Now" : monthLabel(e.dueM)}</td><td className="n">{p.months} mo</td>
                     <td className="n"><button className="btn btn-sm" disabled={isNew || !!holding.program} title={holding.program ? "One program at a time" : undefined}
                       onClick={() => useStore.getState().program(selectedBBL, p.id)}>Replace {usd(programCost(rec, game, p))}</button></td>
@@ -1318,13 +1318,13 @@ function ParcelPanelInner({
           </div>
         </div>
       )}
-      {!embedded && on("summary") && holding && taxAppeal && (
+      {!embedded && on("summary") && holding && taxAppeal && taxAppeal.worth > 0 && (
         <div className="deal">
           <div className="deal-head">Real estate tax appeal</div>
           <div className="grid">
             <Row k="Assessed value" v={usd(taxAppeal.assessed)} bad />
             <Row k="Supported value" v={usd(taxAppeal.target)} />
-            <Row k="Tax savings" v={`${usd(taxAppeal.annualSavings)}/yr`} strong />
+            <Row k="You save if won" v={`${usd(taxAppeal.yours)}/yr to ${monthLabel(taxAppeal.untilM)}`} strong />
           </div>
           <button
             className="btn"

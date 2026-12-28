@@ -88,7 +88,9 @@ pub fn remaining_capex(rec: &ParcelRecord, cond_idx: f64, cost_idx: f64, month: 
 
 /// Replacements on a building, and where they leave it: its condition, the bill, and the months they take one after another.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct Works { pub cond_idx: f64, pub cost: f64, pub months: f64, pub due_done: bool }
+pub struct Works { pub cond_idx: f64, pub cost: f64, pub months: f64, pub due_done: bool,
+    /// which of the parts it replaces, a bit each in PART_IDS' order
+    pub parts: u8 }
 /// The sets of jobs a building's four parts allow, and how many there are (works_on).
 pub type WorkSets = ([Works; 15], usize);
 /// THE REPLACEMENTS WORTH ASKING ABOUT ON A BUILDING: every set of its four parts, each part at the price an owner pays
@@ -101,7 +103,7 @@ pub fn works_on(rec: &ParcelRecord, idx: f64, cost_idx: f64, month: f64, parts: 
     let mut out = [Works::default(); 15];
     if !(rec.bldgArea.0 > 0.0) { return (out, 0); }
     let due_to = min(T::CATCHUP_TO, rent::cond_ceiling(rec, month));
-    let mut jobs = [(0.0, 0.0, false, 0.0); 4];
+    let mut jobs = [(0.0, 0.0, false, 0.0, 0u8); 4];
     let (mut n, mut due) = (0, 0);
     for &(id, cost_psf, months) in T::PROGRAMS {
         if funded == Some(id) { continue; }
@@ -111,16 +113,16 @@ pub fn works_on(rec: &ParcelRecord, idx: f64, cost_idx: f64, month: f64, parts: 
         // (a part in new condition is not replaced: start_program refuses it)
         if now >= new - 0.005 { continue; }
         let w = tab(T::PART_WEIGHT, super::parts::PART_IDS[i]).unwrap_or(0.0);
-        jobs[n] = (w * (new - now), program_area(rec, id) * cost_psf * spec_cost_mult(part_spec(rec, id)) * cost_idx, now < due_to, months);
+        jobs[n] = (w * (new - now), program_area(rec, id) * cost_psf * spec_cost_mult(part_spec(rec, id)) * cost_idx, now < due_to, months, 1 << i);
         due += (now < due_to) as usize;
         n += 1;
     }
     let mut all = [Works::default(); 15];
     let sets = (1usize << n) - 1;
     for (k, o) in all.iter_mut().enumerate().take(sets) {
-        let (mut q, mut cost, mut left, mut months) = (idx, 0.0, due, 0.0);
-        for (i, j) in jobs[..n].iter().enumerate() { if (k + 1) >> i & 1 == 1 { q += j.0; cost += j.1; left -= j.2 as usize; months += j.3; } }
-        *o = Works { cond_idx: q, cost, months, due_done: due > 0 && left == 0 };
+        let (mut q, mut cost, mut left, mut months, mut which) = (idx, 0.0, due, 0.0, 0);
+        for (i, j) in jobs[..n].iter().enumerate() { if (k + 1) >> i & 1 == 1 { q += j.0; cost += j.1; left -= j.2 as usize; months += j.3; which |= j.4; } }
+        *o = Works { cond_idx: q, cost, months, due_done: due > 0 && left == 0, parts: which };
     }
     let all = &mut all[..sets];
     all.sort_by(|a, b| b.cond_idx.total_cmp(&a.cond_idx).then(a.cost.total_cmp(&b.cost)));

@@ -12,7 +12,7 @@ import { locRate, spendable } from "@/iface/gen/credit";
 import { RAISE_M } from "@/shared/rivals";
 import { resolveRec } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
-import { deedMark, deedDebtService, deedSheet, yearlyReturn, yourPart } from "@/ui/deedMarks";
+import { deedMark, deedDebtService, deedSheet, fundIrr, investorMultiple, yourPart } from "@/ui/deedMarks";
 import { Facts } from "@/ui/Facts";
 import { Gloss } from "@/ui/Glossary";
 import { OwnerMark, OwnerShape, fundName, nextFundName } from "@/ui/kit/Owner";
@@ -25,7 +25,7 @@ const pc = (x: number) => `${Math.round(x * 100)}%`;
 const mult = (x: number) => `${x.toFixed(2)}x`;
 
 /** The fund as its investors read it: what it is worth, what a sale today would pay each side, and their return. */
-function readFund(game: GameState, parcels: ParcelTable, f: PlayerFund) {
+function readFund(game: GameState, parcels: ParcelTable, f: PlayerFund, lpNow?: number) {
   const deeds = Object.values(game.holdings).filter((h) => fundShareOf(game, h) > 0).map((h) => {
     const share = fundShareOf(game, h), { value: v, debt, equity } = deedSheet(game, parcels, h.bbl);
     return { h, v, debt, share, eq: equity * share, addr: resolveRec(parcels, game, h.bbl)?.address ?? h.bbl };
@@ -36,13 +36,13 @@ function readFund(game: GameState, parcels: ParcelTable, f: PlayerFund) {
   const nav = f.cash - held + down + deeds.reduce((a, d) => a + d.eq, 0);
   const w = waterfall(f, Math.max(0, Math.round(nav) - Math.round(f.gpAdvance ?? 0)));
   const moves = f.moves ?? [], recorded = moves.reduce((a, x) => a + Math.max(0, x.amt), 0);
-  const whole = Math.abs(recorded - f.called) < 2;
-  const irr = whole ? yearlyReturn([...moves.map((x): [number, number] => [x.m, -(x.amt - (x.you ?? 0))]), [game.month, w.toLp]]) : null;
+  const toLp = lpNow ?? w.toLp;   // (the engine's, which the investor record is scored on)
+  const irr = fundIrr(f, { m: game.month, amt: toLp });
   const lpCalled = f.called - f.gpCommit;
   const lpPaid = f.lpDistributed ?? (f.called > 0 ? f.distributed - Math.round(f.distributed * (f.gpCommit / f.called)) : 0);
   return { deeds, nav, w, moves, unlisted: Math.max(0, f.called - recorded), irr,
     value: deeds.reduce((a, d) => a + d.v * d.share, 0), debt: deeds.reduce((a, d) => a + d.debt * d.share, 0),
-    moic: lpCalled > 0 ? (lpPaid + w.toLp) / lpCalled : 0, dpi: lpCalled > 0 ? lpPaid / lpCalled : 0 };
+    moic: lpCalled > 0 ? (lpPaid + toLp) / lpCalled : 0, dpi: lpCalled > 0 ? lpPaid / lpCalled : 0 };
 }
 
 const Table = ({ head, rows, foot }: { head: string; rows: [ReactNode, ReactNode, boolean?][]; foot?: [ReactNode, ReactNode] }) => (
@@ -143,7 +143,7 @@ export function FundDesk() {
       <PastFunds game={game} />
     </div>
   );
-  const r = readFund(game, parcels, live), name = fundName(game), sp = spendable(game, parcels);
+  const fs = fundState(game), r = readFund(game, parcels, live, fs?.lpNow), name = fundName(game), sp = spendable(game, parcels);
   let myV = 0, myD = game.loc?.balance ?? 0;
   for (const h of Object.values(game.holdings)) {
     const part = yourPart(game, h), d = deedSheet(game, parcels, h.bbl);
@@ -159,7 +159,7 @@ export function FundDesk() {
   const atRisk = reviewing && lpWouldEndPeriod(live, d.nextReviewM);
   const payout = (x: number) => { const back = Math.min(x, owed), w = waterfall(live, x - back); return back + w.toGpCoinvest + w.promote; };
   const addr = (b?: string) => (b ? resolveRec(parcels, game, b)?.address ?? b : "");
-  const fs = fundState(game), limits = fs?.limits ?? [], ending = game.month >= live.lifeEndM - 24;
+  const limits = fs?.limits ?? [], ending = game.month >= live.lifeEndM - 24;
   const jobs = r.deeds.filter((x) => x.h.fundOwned && game.developments[x.h.bbl]);
   const act = useStore.getState();
   const conflicts = (game.fundConflicts ?? []).filter((c) => c.m >= live.raisedM).length;
@@ -283,8 +283,8 @@ function PastFunds({ game }: { game: GameState }) {
   if (!h.length) return null;
   return (
     <table className="tb">
-      <thead><tr><th>Past funds</th><th className="n">Size</th><th className="n">Called</th><th className="n">Distributed</th><th className="n"><Gloss term="DPI" /></th></tr></thead>
-      <tbody>{h.map((x, i) => <tr key={i}><td>{monthLabel(x.raisedM)} to {monthLabel(x.closedM)}</td><td className="n">{usd(x.size)}</td><td className="n">{usd(x.called)}</td><td className="n">{usd(x.distributed)}</td><td className={"n" + (x.distributed < x.called ? " pf-bad" : "")}>{x.called > 0 ? mult(x.distributed / x.called) : ""}</td></tr>)}</tbody>
+      <thead><tr><th>Past funds</th><th className="n">Size</th><th className="n">Called</th><th className="n">Distributed</th><th className="n"><Gloss term="DPI" />, investors</th></tr></thead>
+      <tbody>{h.map((x, i) => { const back = investorMultiple(x); return <tr key={i}><td>{monthLabel(x.raisedM)} to {monthLabel(x.closedM)}</td><td className="n">{usd(x.size)}</td><td className="n">{usd(x.called)}</td><td className="n">{usd(x.distributed)}</td><td className={"n" + (back !== undefined && back < 1 ? " pf-bad" : "")}>{back === undefined ? "" : mult(back)}</td></tr>; })}</tbody>
     </table>
   );
 }

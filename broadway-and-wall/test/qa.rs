@@ -358,7 +358,7 @@ pub fn qa_step(name:&str, key:&str, args:&str) -> Result<String,String> {
             "applyDistribute"=>json!(fund::apply_distribute(&mut g,amount())),
             "purchaseEquity"=>{let f=g.fund.as_mut().and_then(|x|x.val_mut()).ok_or("no fund")?; if amount()>f.cash.0{return Err("fixture requires funded equity".into())} fund::move_fund_cash(f,-amount(),"purchase");Value::Null},
             "moveDeposit"=>json!(playernotes::move_deposit_of(&mut g,a[1]==true,amount())),
-            "updateReputation"=>json!(reputation::update_reputation(&mut g,&[])),
+            "updateReputation"=>json!(reputation::update_reputation(&mut g,&[],None)),
             "settleFund"=>json!(fund::settle_fund(&mut g)),
             "tickLenders"=>json!(lenders::tick_lenders(&mut g)),
             "tickReceivership"=>json!(lenders::tick_receivership(&mut g)),

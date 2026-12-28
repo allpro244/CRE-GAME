@@ -188,6 +188,8 @@ export interface DeedReturn {
     monthNet: number;
 }
 export declare function returnsToDate(s: GameState, parcels: ParcelTable): DeedReturn[];
+/** The same on the live fund's own buildings, each of them whole: what its sale goes on the record with. */
+export declare function fundReturnsToDate(s: GameState, parcels: ParcelTable): DeedReturn[];
 /**
  * WHAT THE INVESTOR RECORD READS OF THE BOOK STILL HELD (reputation.ts
  * UNREALISED_WEIGHT). Deeds with their own ledger read their levered returns

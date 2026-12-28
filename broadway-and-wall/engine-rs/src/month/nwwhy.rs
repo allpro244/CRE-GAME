@@ -71,6 +71,7 @@ fn look(s: &mut GameState, p: &JsMap<ParcelRecord>) -> Now {
         Term::Deed(h, value, debt, yours) => put(&h.bbl, Pos { value, debt, yours, bought: Some(h.boughtM.0), ..Pos::default() }),
         Term::Job(bbl, job, yours) => put(bbl, Pos { job, yours, building: true, ..Pos::default() }),
         Term::Lent(x) => lent += x,
+        Term::Fund(_) => {}
     });
     // a lot joined to a site is the site from then on, in the month it joins as well
     Now { nw, gav, deeds: by_site(s, deeds), facility: s.facility.as_ref().map_or(0.0, |f| f.balance.0), lent }

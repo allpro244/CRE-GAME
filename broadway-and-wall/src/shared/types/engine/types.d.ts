@@ -5045,6 +5045,11 @@ export interface GameState {
             mult: number;
             years: number;
         }[];
+        /** The live fund at the last quarterly ranking, from its second year: what its investors have had and would have on each dollar. */
+        fund?: {
+            raisedM: number;
+            mult: number;
+        };
         /** Every living rival's band at the last quarterly ranking, by firm id — what investors read when a rival raises (reputation.ts rivalBand). */
         street?: Record<string, import("./reputation").Band>;
         /** Every living rival's place on the street by equity at the last quarterly ranking, by firm id (reputation.ts rivalScaleMult). */

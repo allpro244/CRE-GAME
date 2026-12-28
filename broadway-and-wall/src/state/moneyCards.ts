@@ -17,6 +17,7 @@ import { addLines, monthLines, saidLines } from "@/state/monthNews";
 import { settleReads } from "@/state/nativeReads";
 import { lateFirms, rivalNews } from "@/shared/firmStory";
 import { useStore } from "@/state/store";
+import { fundIrr, investorMultiple } from "@/ui/deedMarks";
 import { placeName } from "@/ui/placeName";
 import { usd, usdSigned } from "@/ui/format";
 
@@ -36,7 +37,9 @@ export type MoneyCard = { key: string; m: number; bbl: string } & (
   /** `wound`: the fund is over and its cash paid out; else its investors only stopped it from buying. */
   | { kind: "fund"; wound: boolean; why: "review" | "default" | "life"; size: number; called: number; paid: number; lp: number; marked: boolean;
       /** Its buildings that went to the investors' trust unsold, and what the trust owes you for your part. */
-      inKind: number; trust: number; trustMo: number }
+      inKind: number; trust: number; trustMo: number;
+      /** What it came to: its investors' multiple and yearly return, your fees, and your promote after any clawback. */
+      mult?: number; irr?: number | null; fees?: number; promote?: number }
   /** A fund raise that came to nothing, and why. `legal`: the lawyers' bill, not known for a raise begun before it was kept. */
   | { kind: "noFund"; target: number; legal?: number; why: string }
   /** Buildings a lender or your creditors took: `cash` is what they left you, or less than nothing where you guaranteed a loan. */
@@ -87,6 +90,7 @@ export function eventsBetween(a: Facts, g: GameState): MoneyCard[] {
     const stopped = now?.lpEndedM !== undefined && f.lpEndedM === undefined;
     if (over) out.push({ key: `fund-over:${f.raisedM}`, kind: "fund", m: over.closedM, bbl: "", wound: true, size: over.size, called: over.called, paid: over.distributed, lp: over.lpDistributed ?? over.distributed,
       inKind: now?.inKind ?? 0, trust: g.trustNote?.balance ?? 0, trustMo: g.trustNote?.monthly ?? 0,
+      mult: investorMultiple(over), irr: now && !now.inKind ? fundIrr(now) : null, fees: now?.feesPaid ?? 0, promote: now?.promotePaid ?? 0,
       marked: !!now?.failed, why: now?.defaultM !== undefined ? "default" : (now ?? f).lpEndedM === over.closedM ? "review" : "life" });
     else if (stopped) out.push({ key: `fund-stop:${f.raisedM}`, kind: "fund", m: now!.lpEndedM!, bbl: "", wound: false, why: "review", size: now!.size, marked: false, inKind: 0, trust: 0, trustMo: 0, called: now!.called, paid: now!.distributed, lp: now!.distributed });
   }

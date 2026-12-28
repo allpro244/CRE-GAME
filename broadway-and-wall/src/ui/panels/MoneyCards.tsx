@@ -130,6 +130,8 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
       : c.why === "default" ? `It could not pay its bills, and its investors took over.${left ? ` ${left}` : ""}`
       : c.inKind > 0 ? `Its extension ran out. ${left}` : "Its last building is sold and its cash is paid out.";
     rows = [["Fund size", usd(c.size)], ["Called from investors and you", usd(c.called)], [`Paid back, all owners${c.inKind > 0 ? ", unsold buildings included" : ""}`, usd(c.paid)], c.wound && ["Paid back to investors", usd(c.lp)],
+      c.mult !== undefined && ["Investors' multiple", `${c.mult.toFixed(2)}x`, c.mult < 1 ? "neg" : ""], c.irr != null && ["Investors' IRR", `${(c.irr * 100).toFixed(1).replace("-", "−")}%`, c.irr < 0 ? "neg" : ""],
+      c.wound && ["Management fees to you", usd(c.fees ?? 0)], c.wound && ["Promote to you", usd(c.promote ?? 0)],
       c.trust > 0 && ["Owed to you for your part", `${usd(c.trust)}, ${usd(c.trustMo)}/mo`], c.marked && ["Investor record", "Marked down"]];
     acts = [["Open funds", () => { done(); st.setPage("investors", "Funds"); }]];
   } else if (c.kind === "noFund") {

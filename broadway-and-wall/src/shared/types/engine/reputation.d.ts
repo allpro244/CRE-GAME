@@ -45,7 +45,7 @@ export interface Evidence {
     offM?: number;
     /** Size weight (for experience N); 0 for a credit event. */
     size: number;
-    kind: "own" | "investor" | "credit" | "derived" | "warning" | "misconduct";
+    kind: "own" | "investor" | "credit" | "derived" | "warning" | "misconduct" | "fund";
     label: string;
     /** A broken guarantee or the like: fades over 20 years, and keeps the firm Toxic while it lives. */
     misconduct?: boolean;
@@ -224,11 +224,15 @@ export interface Reputation {
         } | null;
     } | null;
 }
-/** The score today and with this building sold for its money (before tax), and the band investors would act on then. */
+/** The score today and with this building sold for its money (before tax), the band investors would act on then, and the next multiple a sale counts for more at, with the score there. */
 export declare function recordAfterSale(s: GameState, bbl: string, equityIn: number, equityOut: number): {
     score: number;
     after: number;
     band: Band;
+    next: {
+        mult: number;
+        after: number;
+    } | null;
 } | null;
 export declare function reputationNow(s: GameState): Reputation;
 /**

@@ -1,3 +1,4 @@
+import type { PlayerFund } from "@/shared/types/engine/fund";
 import { costPaid } from "@/shared/value";
 import type { BuiltClass, GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
@@ -6,7 +7,7 @@ import { marketRentFor } from "@/iface/gen/leasing";
 import type { BalanceSheetView } from "@/iface/gen/books";
 import { fundPart } from "@/ui/kit/Owner";
 import { allocatedAmount } from "@/iface/gen/facility";
-import { returnsToDate } from "@/iface/gen/standing";
+import { fundReturnsToDate, returnsToDate } from "@/iface/gen/standing";
 import type { DeedReturn } from "@/shared/types/engine/standing";
 
 /**
@@ -119,6 +120,18 @@ export function yearlyReturn(flows: [number, number][]): number | null {
   return (lo + hi) / 2;
 }
 
+/** A finished fund's multiple to its investors, on the money they put in (reputation.rs investor_result, which scores it). */
+export const investorMultiple = (x: { called: number; distributed: number; lpDistributed?: number; gpCommit: number }): number | undefined => {
+  const [paid, called] = x.lpDistributed !== undefined ? [x.lpDistributed, x.called - x.gpCommit] : [x.distributed, x.called];
+  return called > 0 ? paid / called : undefined;
+};
+/** A fund's yearly return to its investors on its record of calls and payouts, and on what is left of it for them now; null where the record is not whole. */
+export function fundIrr(f: PlayerFund, left?: { m: number; amt: number }): number | null {
+  const moves = f.moves ?? [], recorded = moves.reduce((a, x) => a + Math.max(0, x.amt), 0);
+  if (Math.abs(recorded - f.called) >= 2) return null;
+  return yearlyReturn([...moves.map((x): [number, number] => [x.m, -(x.amt - (x.you ?? 0))]), ...(left ? [[left.m, left.amt] as [number, number]] : [])]);
+}
+
 /**
  * The IRR of a deed held about 13 years or more, which the engine leaves out: its search starts at a monthly rate whose powers
  * run past what a number can hold (firmend.rs deed_irr). Same ledger and same rule, a year's rate, null where no rate fits.
@@ -131,15 +144,13 @@ function longIrr(s: GameState, r: DeedReturn): number | null {
   return yearlyReturn([...flows, [s.month, r.equityNow]]);
 }
 
-/** The engine's return on each deed, with the money in a job under way counted as equity: it counts it going in and not what it became. */
+/** The engine's return on each deed of yours, with the yearly rate on one held longer than its search can go. */
 export function returnsSoFar(s: GameState, parcels: ParcelTable): DeedReturn[] {
-  return returnsToDate(s, parcels).map((r) => {
-    const inJob = moneyInJob(s, r.bbl);
-    if (!inJob) return r.irr === null && r.years >= 1 ? { ...r, irr: longIrr(s, r) } : r;
-    const equityNow = r.equityNow + inJob;
-    return { ...r, equityNow, multiple: (r.cashBack + equityNow) / Math.max(1, r.equityIn), irr: null };
-  });
+  return returnsToDate(s, parcels).map((r) => (r.irr === null && r.years >= 1 && !s.developments[r.bbl] ? { ...r, irr: longIrr(s, r) } : r));
 }
+/** The money in one building and out of it so far, yours or your fund's: what its sales record is made of. */
+export const returnSoFar = (s: GameState, parcels: ParcelTable, h: Holding): DeedReturn | undefined =>
+  (h.fundOwned && s.fund && !s.fund.settled ? fundReturnsToDate : returnsToDate)(s, parcels).find((r) => r.bbl === h.bbl);
 
 /**
  * What a sale this month that hands you `cash` before tax makes of the money in a deed: the equity put in and the multiple

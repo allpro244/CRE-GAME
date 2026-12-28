@@ -229,6 +229,8 @@ pub(crate) enum Term<'a> {
     Job(&'a str, f64, f64),
     /// lent out, in escrow, or due from a failed bank
     Lent(f64),
+    /// the live fund's net asset value, its investors' part and yours together
+    Fund(f64),
 }
 pub(crate) fn portfolio_mark_seen(s: &mut GameState, p: &JsMap<ParcelRecord>, seen: &mut dyn FnMut(Term)) -> (f64, f64) {
     let mut snap = lots::TownSnap::new(s, p);
@@ -280,7 +282,7 @@ pub(crate) fn portfolio_mark_seen(s: &mut GameState, p: &JsMap<ParcelRecord>, se
         if !(share > 0.0) { continue; }
         fund_nav += share * max(0.0, d.equitySpent.0 + d.drawn.0 - d.reserveUsed.0 - d.loanBalance.0);
     }
-    if let Some(f) = &live_fund { nw += super::fund::gp_interest_in_fund(f, fund_nav); }
+    if let Some(f) = &live_fund { nw += super::fund::gp_interest_in_fund(f, fund_nav); seen(Term::Fund(fund_nav)); }
     for (_, deal) in s.syndications.as_ref().map_or(&[][..], |x| &x.0[..]) {
         if s.holdings.get(&deal.bbl).is_none() { let mut t = deal.clone(); nw += sponsor_position(&mut t, 0.0, m, false); }
     }

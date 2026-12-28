@@ -316,6 +316,12 @@ fn gp_pref(f: &PlayerFund) -> f64 {
 fn lp_receipts(f: &PlayerFund) -> f64 {
     or(f.lpDistributed, f.distributed.0 - round(f.distributed.0 * gp_capital_share(f)))
 }
+/// What the investors have had, and would have if the fund were wound up at `nav`, on each dollar called from them.
+pub(crate) fn lp_multiple(f: &PlayerFund, nav: f64) -> Option<f64> {
+    let called = f.called.0 - f.gpCommit.0;
+    let w = waterfall(f, max(0.0, round(nav) - round(or(f.gpAdvance, 0.0))));
+    (called > 0.0).then(|| (lp_receipts(f) + w.to_lp) / called)
+}
 /// What the friends-and-family network still has in a live fund: its part of what the investors have promised and not had
 /// back, and never less than its part of what the fund can still call. A competitor's network is free again as it is
 /// repaid too (investors.rs in_funds).

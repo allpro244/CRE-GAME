@@ -1,5 +1,33 @@
 # Broadway & Wall played by 24 people: what to fix first
 
+## What became of them (28 December 2026)
+
+**@FIXED@ of the 174 board entries (the 169 findings, some split in two) are fixed.** 18 workers did it, seven testers then played the result by hand, and nine more repair jobs took what those testers found. Per finding: `node broadway-and-wall/docs/many-players/fix/board.mjs`. What was left is in `TODO.md`. The rest of this page is as it was found on 27 December.
+
+**The other 14** are the pages for selling a building and wait for the owner's word on #2142: BESTBID-a and b, APPRAISAL-GAP-a and b, BACKUP, FROZEN-BID-a, RIVAL-FLIP-a, TIES, LEASEHOLD, LANDSALE, LOT-PRICE, SALEPAGE-a and b, STALE-SALE.
+
+**What it did to the towns.** 12 Towns played by nobody, 15 years each, before the run (`01c2da8`) and near its end (`47fb1b8`), yearly averages of years 2 to 15:
+
+| | Before | After |
+|---|---|---|
+| Shops that renew | 75.8% | 81.9% |
+| Offices that renew | 66.6% | 69.1% |
+| Buildings sold | 24.8 | 24.6 |
+| Listed at a time | 13.6 | 12.9 |
+| Building starts | 6.84 | 7.05 |
+| Firms failed | 3.04 | 2.95 |
+| Largest firm's share | 22.5% | 19.0% |
+| New loans | 36.6 | 43.3 |
+| Failed loan tests | 3.16 | 4.10 |
+| Forced sales | 3.46 | 4.50 |
+| Average worth of a building, index | 319 | 319 |
+
+Worse: more loan tests fail and more sales are forced (that rise could be luck, 6% odds). Shop space in trades the town has too much of drifts further by year 10 (2.52% to 3.04%).
+
+**The last tester** played 17 years from $2.5M: better to play than its fault lists suggest, about four stops a year, and would play again with $5M or an early fund. At $2.5M one falling building decides too much.
+
+## As found
+
 27 December 2026. Findings only: no game code was changed. Tested on main at `9f7c0cb` (#2126). #2127 and #2128 landed during the test and were not played.
 
 24 agents each played their own town by clicking the real page, 1 to 25 game years each. 12 agents who had not played then tried to prove every finding wrong on fresh games. 3 readers (a designer, a real estate professional, a fan) ranked what was left on their own.

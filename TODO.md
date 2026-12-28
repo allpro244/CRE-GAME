@@ -3,8 +3,73 @@
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
 ## Played by 24 people (2026-12-27, `broadway-and-wall/FINDINGS_MANY_PLAYERS.md`)
-- [ ] Ten changes that would improve the game most, ranked, in its first table. Nothing is fixed yet. All 169 are split among 18 workers in `broadway-and-wall/MANY_PLAYERS_FIX_PLAN.md`; `docs/many-players/fix/board.mjs` says where it stands.
-- [ ] Not tested by anyone: joining lots, buying a loan in default, a fund run to its end, tenant buyouts, Ironman.
+- [x] @FIXED@ of 174 fixed on 2026-12-28; the page's first section says what changed. `docs/many-players/fix/board.mjs` lists each with its pull request.
+- [ ] The 14 on selling a building wait for the owner: #2142 first, then W04's other fixes and APPRAISAL-GAP-a and b.
+- [ ] Not tested by anyone: joining lots, buying a loan in default, tenant buyouts, Ironman.
+
+Left by the repairs, each with the pull request that says more:
+- [ ] A partner who moves up to lead a firm has no date on record, so "Run by" shows the name alone (corporate.rs, principals_leave), #2132
+- [ ] The notice "Signing every open LOI costs ..." still counts the whole bill on a deed the fund or a partner shares, so it can warn early (attention.rs, attention_items). Its file is part of the page's own engine, so changing it needs the queue, #2133
+- [ ] A save made before this keeps the "Forced sale · fund wind-down" mark it already has, until it ages off (state sponsor.events), #2135
+- [ ] The next fund still waits for the current one's end; its terms now say so before you pay, but two funds side by side need a second fund in the state (fundraise.rs, tick_fund_raise), #2135
+- [ ] Competitors' plans and the price of land still carry the site for the building months only, not the city's 19: a lot just worth its price to a builder can miss the desk's margin (devplan.rs plan_site, land/mod.rs), #2138
+- [ ] Land climbs 1.8 to 7 times in six years (SHED-LAND, second half): it goes with the opening land prices, which are on hold, #2138
+- [ ] Market, Land lists a lot's residual, which its price rests on, beside the best building to start now; the two can be different uses (the lot's own page says which is which), #2138
+- [ ] The monthly upkeep bill, make-ready and demolition are still neither in a building's cost nor off the year's income (leasingmonth.rs, dev.rs demolish): only parts and renovations were in the finding, #2139
+- [ ] A building the lender takes books no gain or loss for tax, as before (auction.rs, playerworkout.rs), #2139
+- [ ] A year's operating loss still does not come off its gains on sales, only the other way round (monthclose.rs year_end_tax), #2139
+- [ ] The page still opens on the loan your own cash can close before one that draws on the credit line (src/ui/afford.ts, purchaseQuotes); it now says so and names the cheaper loan, #2141
+- [ ] The short card on the map quotes only all cash and the least-cash loan (src/ui/panels/AcquireDesk.tsx), #2141
+- [ ] A bridge lender still pays out cash on a half-empty building and holds none back until it is let (engine-rs/src/month/playerquote.rs, size_rest_full), #2143
+- [ ] Creditors who seize a building still take a broker's fee off their own bid (engine-rs/src/month/insolvency.rs), #2143
+- [ ] The lease half of CARDS-a, a dollar limit below which leases sign themselves (autolease.rs, is_major_lease). It changes what the leasing team signs for the player, so it belongs with the standing orders and the leasing package, #2146
+- [ ] A competitor's renewal in its own building still has its yearly raise on the old lease's anniversary (streetmonth.rs, renew_in_place leaves startM). Same rule, but curing it moves every town: it needs the queue and a measured before and after, #2147
+- [ ] An appraisal reads a renewal signed ahead as if it had started, as it did before, so it leaves out up to 6 months of the difference between the two rents (holding.rs, signed_roll), #2147
+- [ ] A building sold while a renewal waits starts that renewal the day it is sold (street.rs, sync_street_rolls), #2147
+- [ ] When creditors have nothing to take, the Open items line still says they will take your buildings (attention.rs, whose change needs the queue), #2148
+- [ ] A foreclosure auction by a loan's own lender still starts at what that lender is owed, so a lone bidder there pays that (maturities.rs courthouse_bid), #2148
+- [ ] A firm building on land it does not own still cannot be bought; the card gives the month the job is due (takeprivate.rs, job_off_its_land), #2149
+- [ ] A firm whose fund is past its last extension can still start a new raise (firmentry.rs, maybe_successor_funds); it is a sponsor's next fund, and stopping it would move the town, #2150
+- [ ] A firm you turn down when it bids on your building is not in "With you" yet, #2150
+- [ ] An owner you ring again does not mention the last price in its reply; its page does, #2150
+- [ ] Once a seller has countered in two different months, its pace gives its price exactly, because every seller here comes down in a straight line to its last month (month/negotiation.rs, ask_at). Sellers that concede at different paces would cure that, but the change moves the town and needs a source for the paces, #2151
+- [ ] Competitors still read a seller's price from one counter (month/reviewtape.rs, firm_on_listing), #2151
+- [ ] The conversion study is still for owned buildings only (actions/dev.rs, reuse_whys), #2151
+- [ ] At 900x600 the Play button still covers the cash flow figure in the top bar (W16's file), and the game window has no minimum size (Godot side), #2153
+- [ ] 'Cost of living vs US' reads the same in a cheap and a dear game, because the US it compares with is priced at the same level (EconomyPage.tsx), #2153
+- [ ] The appraisal itself still counts parts that pay as done, less their bill; whether it should is the owner's open question (FINDINGS_RENOVATIONS.md), #2154
+- [ ] News the engine writes says "Base rate" and "past life" in its own words; it is stored in saves, so it was not touched, #2154
+- [ ] An appeal's fee on a partner's or the fund's building is still paid by you alone (filings.rs fileTaxAppeal), #2154
+- [ ] A strand beside a long lease is counted as waiting longer than it does, 50 months against 30 (month/value.rs, strand_wait_months), #2155
+- [ ] Before the game's first month the old wait still applies, because opening land prices are on hold, #2155
+- [ ] A listed company still finds little it would pay for in a Great City, because it wants about 4 points over the base rate and its best bid is 72% to 79% of the asking price; sale prices are on hold, so it now hands the cash back instead of keeping it, #2156
+- [ ] Family firms still pay their owners nothing (payout.rs); no source says how much they take, #2156
+- [ ] A mezzanine loan is still written where the building's income does not cover both loans, as the panel shows before you borrow (actions/debt.rs mezz_quote); an income test would be a new lending rule, #2160
+- [ ] A sale's points still rise in steps (room.rs, own_money_evidence); the page now names the next one. Smoothing it would change competitors' records too, and with them the town, #2161
+- [ ] A yearly vote the investors pass still writes nothing; the Funds page shows the return, the pace and the next vote (fund.rs, tick_fund), #2161
+- [ ] The card for a bid shows the multiple but not the investor record line, for your own buildings as for the fund's (modals.tsx), #2161
+- [ ] The move-out notice reads the make-ready off the engine's own news line, to the nearest $1K, because the deed's record holds no amount and adding one changes the save (leasingmonth.rs, "Lease expiry"), #2163
+- [ ] Space in pre-built suites is written at 5% over the posted rent, so a letter at that rent reads +5% vs asking, and nothing on the building's page says so (leasingmonth.rs, spec_live), #2163
+- [ ] Only one tenant a month, in the whole portfolio, may write for relief or to hand space back (leasingmonth.rs, ask_issued), #2164
+- [ ] The net worth chart and the best rank on Record, start screen and game over still use December's year marks (Career.tsx Lines, RunRecords.tsx); moving the marks to January changes every recorded game, #2167
+- [ ] A year more than four years back is told December to December, because the causes of net worth are kept by month for 48 months only, #2167
+- [ ] An expansion LOI is written at your own asking rent, so a raised ask is taken at any height (leasingmonth.rs, leg_market), #2168
+- [ ] A building's appraisal at stabilization reads your own asking rent (appraise.rs, lease_up_mark), #2168
+- [ ] A loan test's paydown can still differ from the card if a tenant leaves in the test's own month (19 tests: 16 within 1%, the worst 14% low); the card now says so. The report of $74K against $151K, 124 Batterymarch, could not be replayed without its save, #2169
+- [ ] A firm with a site a builder has signed for cannot be bought by you until that contract closes or lapses. The terms say who and by when, whichever way you pay. A competitor buying the same firm takes the site over with its contract., #2171
+- [ ] A firm's own walk from a listing is still forgotten when the listing is renewed (offtape.rs, prune_firm_negs); curing it moves towns, #2172
+- [ ] New shops looking for space still count a whole year's sales on a small suite; weighing that too takes 12% off opening shop rents, which are on hold (streetmonth.rs, `worth`), #2173
+- [ ] A tenant no believable cut can save asks for nothing and pays until its money is gone; it does not offer the whole space back, #2174
+- [ ] Of the tenants granted relief, 10 of 22 were still gone within a year (14 of 20 of those refused), #2174
+- [ ] The map-side building card still prices a refused final offer's box as before (AcquireDesk.tsx was not checked on the page), #2174
+- [ ] A letter's deadline still stops the clock twice, once when it comes and once in its last month (attention.rs), #2176
+- [ ] The portfolio facility keeps no count of what its tests took, so its test month always stops the clock, #2176
+- [ ] A likely seller is an owner with a reason to sell on its own page, not one that has said yes; some still say no, #2177
+- [ ] A local bank (First Harbor, Alden, Tidewater) has no parent, so a loan it quotes in January 2000 can still shrink by February; the page says so and why, #2178
+- [ ] A bidder that spends its money elsewhere still withdraws before its "Expires" month (735 Commerce St). `withdraw_offers` does that on purpose and gives the reason; the words on the sale page belong to W04, #2179
+- [ ] "Outgrow the median competitor" moves its own line: the median jumps when weak firms die (+50% in one January, +7% the next).
+- [ ] A January review without a goal is one line in the messages, so its openings are easy to miss.
+- [ ] At $2.5M one falling building decides a career, and its owner has little to do for years.
 
 ## Competitors with a character (2026-12-27, FIRM_CHARACTER_PLAN.md 0f)
 - [x] Competitors kept their partners' money: 40% of their deals paid partners back in small towns, 23% in Great City. They pay them by your rules now, 72% and 83% (`month/dealcash.rs`, `engine-rs/tests/partners_are_paid.rs`).

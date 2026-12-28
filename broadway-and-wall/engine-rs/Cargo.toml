@@ -62,11 +62,6 @@ path = "src/bin/appraisal-moves.rs"
 required-features = ["typed-state"]
 
 [[bin]]
-name = "owner-calls"
-path = "src/bin/owner-calls.rs"
-required-features = ["typed-state"]
-
-[[bin]]
 name = "empty-bids"
 path = "src/bin/empty-bids.rs"
 required-features = ["typed-state"]

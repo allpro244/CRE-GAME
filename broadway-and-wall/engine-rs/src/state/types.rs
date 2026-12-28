@@ -245,6 +245,7 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub promoteIncomeYr: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub autoCaps: Option<GameStateAutoCaps>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub autoLeaseNew: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub brokerAll: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub noUnsolicited: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub noAutoCure: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub autoLeaseLog: Option<Vec<AutoLeaseEntry>>,
@@ -6326,6 +6327,7 @@ pub struct Rival {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub cond: Option<JsMap<RivalCondEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub works: Option<JsMap<RivalWorksEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub ownYr: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub ownRaisedM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub wave: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub homeBy: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub heldSince: Option<JsMap<JsNum>>,
@@ -8490,6 +8492,8 @@ pub struct AutoLeaseEntry {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AutoLeaseEntryV {
     #[serde(rename = "passed")] Passed,
+    #[serde(rename = "granted")] Granted,
+    #[serde(rename = "refused")] Refused,
     #[serde(rename = "referred")] Referred,
     #[serde(rename = "signed")] Signed,
     #[serde(rename = "walked")] Walked,
@@ -8498,6 +8502,8 @@ impl AutoLeaseEntryV {
     pub fn as_str(&self) -> &'static str {
         match self {
             AutoLeaseEntryV::Passed => "passed",
+            AutoLeaseEntryV::Granted => "granted",
+            AutoLeaseEntryV::Refused => "refused",
             AutoLeaseEntryV::Referred => "referred",
             AutoLeaseEntryV::Signed => "signed",
             AutoLeaseEntryV::Walked => "walked",
@@ -8507,6 +8513,8 @@ impl AutoLeaseEntryV {
     pub fn from_js(v: &str) -> Option<Self> {
         match v {
             "passed" => Some(AutoLeaseEntryV::Passed),
+            "granted" => Some(AutoLeaseEntryV::Granted),
+            "refused" => Some(AutoLeaseEntryV::Refused),
             "referred" => Some(AutoLeaseEntryV::Referred),
             "signed" => Some(AutoLeaseEntryV::Signed),
             "walked" => Some(AutoLeaseEntryV::Walked),

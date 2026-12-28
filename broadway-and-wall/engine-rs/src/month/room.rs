@@ -597,7 +597,15 @@ pub(super) fn same_id(a: &str, b: &str) -> bool { a.len() == b.len() && a.as_byt
 
 /// propmarket.ts roomOf: the firm's room on its line (rivals.ts lineRoom on its marks), remembered in a scope.
 pub fn room_of(s: &GameState, r: &Rival) -> f64 {
-    memo_of(s, r, Kept::Room, || super::workout::line_room(s, r, r.aum.map_or(0.0, |v| v.0), r.markNoi.map_or(0.0, |v| v.0), r.markLand.map_or(0.0, |v| v.0)))
+    memo_of(s, r, Kept::Room, || line_to_buy(s, r, super::workout::line_room(s, r, r.aum.map_or(0.0, |v| v.0), r.markNoi.map_or(0.0, |v| v.0), r.markLand.map_or(0.0, |v| v.0))))
+}
+/// THE PART OF ITS CREDIT LINE A FIRM BUYS WITH: as far as the debt it aims at. The line lends to the most its lenders allow, and
+/// what it lends is debt like any other: pension accounts that aim at 2% to 5% bought on it until they owed 15% to 23%, and
+/// had no cash to pay it down. For bills, and to close on what it has signed, it still draws to the line's own limit
+/// (workout.rs line_room).
+pub(super) fn line_to_buy(s: &GameState, r: &Rival, line: f64) -> f64 {
+    if !played(s) { return line; }
+    min(line, max(0.0, deal_ltv_cap(s, r) * r.aum.map_or(0.0, |v| v.0) - max(0.0, r.debt.0)))
 }
 
 /// propmarket.ts equityRoom: the equity the firm has for one more closing, as far as its fund's limits go; may be negative.
@@ -804,9 +812,25 @@ pub fn dev_room(s: &GameState, r: &Rival, at: f64, except: Option<&str>) -> f64 
     slots - held
 }
 
+/// Whether a firm buys nothing new: it is winding down, or it is a fund whose investment period is over. From then on a
+/// fund's money finishes and leases what it holds, pays its debts and goes back to its investors: a fund agreement ends new
+/// investments with the investment period (ILPA's model term sheet,
+/// https://ilpa.org/wp-content/uploads/2020/07/ILPA-Model-LPA-Term-Sheet-WOF-Version.pdf). Only new
+/// calls on its investors stopped; it went on buying with rents, its credit line and what its sales brought in, for years.
+pub fn buys_no_more(s: &GameState, r: &Rival) -> bool {
+    r.runOffM.is_some() || played(s) && bidder::invest_end_m(s, r).is_some_and(|end| r.fundEndM.is_some() || s.month.0 >= end)
+}
+
+/// Whether the firm has signed for this deed and not closed: yours under contract to it, or another owner's.
+fn signed_on(s: &GameState, r: &Rival, bbl: &str) -> bool {
+    s.holdings.get(bbl).and_then(|h| h.sale.as_ref()?.offer.as_ref()).is_some_and(|o| o.contract == Some(true) && o.firmId.as_deref() == Some(r.id.as_str()))
+        || s.negs.iter().flat_map(|n| &n.0).any(|(_, n)| n.bbl == bbl && n.state == NegotiationState::Psa && n.buyer.get("id").and_then(|x| x.as_str()) == Some(r.id.as_str()))
+}
+
 /// rivals.ts packageRoom: whether the firm's team can take a book of `k` deeds on (a builder's development team, else
 /// the acquisitions team's year and its open slots).
 pub fn package_room(s: &GameState, r: &Rival, k: f64) -> bool {
+    if buys_no_more(s, r) { return false; }
     if r.builderProf.is_some() {
         // builderRoom(s, r)
         if dev_team_slots(s, r).is_none() { return true; }
@@ -818,7 +842,8 @@ pub fn package_room(s: &GameState, r: &Rival, k: f64) -> bool {
 
 /// rivals.ts dealRoom: the deals the firm's team can still take on, read in the month the deal would close.
 pub fn deal_room(s: &GameState, r: &Rival, except: Option<&str>, in_hand: Option<&std::collections::HashMap<String, f64>>) -> f64 {
-    if r.runOffM.is_some() { return 0.0; }
+    // (what it signed for while it could buy, it closes on)
+    if buys_no_more(s, r) && (r.runOffM.is_some() || !except.is_some_and(|b| signed_on(s, r, b))) { return 0.0; }
     let at = match except { None => s.month.0, Some(b) => closes_at(s, b) };
     if r.builderProf.is_some() {
         // builderRoom
@@ -832,7 +857,7 @@ pub fn deal_room(s: &GameState, r: &Rival, except: Option<&str>, in_hand: Option
 
 /// rivals.ts yearLeft: the deals its team can still close in the rolling year, and its rate N.
 pub fn year_left(s: &GameState, r: &Rival) -> Option<(f64, f64)> {
-    if r.builderProf.is_some() || r.runOffM.is_some() { return None; }
+    if r.builderProf.is_some() || buys_no_more(s, r) { return None; }
     let (n, _) = staff_of(s, r);
     if !(n > 0.0) { return None; }
     let yr = deal_log(r).filter(|(m, _)| *m < s.month.0 && s.month.0 - m < 12.0).count() as f64;
@@ -854,7 +879,7 @@ impl Purse {
     /// `rows`: the firm's own (firmbills::rows_of).
     pub fn of(s: &GameState, recs: Recs, r: &Rival, rows: &[&CityLoan]) -> Purse {
         let bills = super::firmbills::Owing::of(s, r, rows);
-        let line = max(0.0, super::workout::line_room_with_rows(s, r, r.aum.map_or(0.0, |v| v.0), bills.noi12, r.markLand.map_or(0.0, |v| v.0), Some(rows)));
+        let line = line_to_buy(s, r, max(0.0, super::workout::line_room_with_rows(s, r, r.aum.map_or(0.0, |v| v.0), bills.noi12, r.markLand.map_or(0.0, |v| v.0), Some(rows))));
         let committed = contracted_equity(s, recs, r, None);
         let owed = rows.iter().filter(|x| super::firmbills::falls_due(s, r, x)).fold(0.0, |sum, x| sum + x.balance.0);
         Purse { money: r.cash.0 + line + deal_callable(s, r) - committed, bills, owed }

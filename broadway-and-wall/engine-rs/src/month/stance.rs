@@ -182,7 +182,7 @@ pub fn private(s: &GameState, p: &P, h: &Holder, rec: &ParcelRecord, bbl: &str, 
     if let Some((why, x)) = hurry(s, h, &m, bbl, noi) { return Stance { lowest: max(thinks * (1.0 - FAST_SALE * x), clear), why, call_m: None }; }
     // the owner who would list at its next look (listings.rs list_reviews): keeping it is worth no more than selling it
     if !land && value >= keep { return Stance { lowest: max(keep, thinks), why: Why::RightTime, call_m: None }; }
-    let held_m = match (s.lastTradeM.as_ref().and_then(|x| x.get(bbl)), floor) { (Some(x), _) => t - x.0, (None, Some(f)) => 12.0 * f.years_held, _ => t - hl::holder_basis_month(s, h, bbl) };
+    let held_m = t - hl::owned_since_m(s, h, rec, bbl);
     // an owner with a choice looks for the coming year to bring what the last one did (Case, Shiller and Thompson, 2012)
     let (fell, rose) = if land { (0.0, 0.0) } else { trend(&s.econ, rec) };
     let took = max(keep, thinks) * (1.0 + rose);
@@ -229,6 +229,14 @@ pub fn firm(s: &GameState, lp: &LandPx, r: &Rival, rec: &ParcelRecord, bbl: &str
     let mut say = |w: Why, x: f64| if x > 0.0 && urge.is_none_or(|o| x > o.1) { urge = Some((w, min(1.0, x))); };
     if r.stressMs.is_some_and(|v| v.0 > 4.0) { say(Why::Trouble, 1.0); }
     if r.homeBy.is_some() || r.sellByM.is_some() { say(Why::PlanEnd, 0.6); }
+    // its loan is in arrears, or the rents do not pay the interest: a private owner in the same place is in a hurry (hurry, above)
+    if let Some(x) = loan.filter(|x| x.status != CityLoanStatus::Current) {
+        if x.status == CityLoanStatus::Workout { say(Why::LoanDue, 1.0); }
+        else if !land {
+            let (due, noi) = (x.balance.0 * max(0.0, x.ratePct.0) / 100.0, mark::mark_asset(s, lp, r, rec, true).noi);
+            if due > noi { say(Why::Bleeding, 0.3 + min(0.7, (due - noi) / max(1.0, due))); }
+        }
+    }
     if let Some(e) = end { if e - t <= 18.0 { say(Why::PlanEnd, 1.0 - 0.8 * max(0.0, e - t) / 18.0); } }
     if let Some(x) = loan { let left = x.maturityM.0 - t; if left <= 12.0 && !land && short(x) { say(Why::LoanDue, 1.0 - 0.5 * max(0.0, left) / 12.0); } }
     if let Some((why, x)) = urge { return Stance { lowest: max(read * (1.0 - FAST_SALE * x), clear), why, call_m: None }; }

@@ -56,6 +56,7 @@ const CASH_SPECS: {
   { key: "taxes", label: "Taxes", sign: -1 },
   { key: "bought", label: "Acquisitions", sign: -1 },
   { key: "ga", label: "G&A", sign: -1 },
+  { key: "deposits", label: "Lost deposits", sign: -1 },
 ];
 // The fund's calls and payouts (lpCalled, lpDistributed) are its investors' money and never touch the firm's
 // account; what the player puts in or gets back is in the "other" line, taken from the account itself.
@@ -105,7 +106,8 @@ export function buildModel(game: GameState, prevRaw: GameState | null, parcels: 
   let cashNet = 0;
   for (const spec of CASH_SPECS) {
     let v = 0;
-    for (const b of span) v += b[spec.key] ?? 0;
+    // (a lost deposit is in the ledger's G&A, and has its own line here as in the books)
+    for (const b of span) v += (b[spec.key] ?? 0) - (spec.key === "ga" ? b.deposits ?? 0 : 0);
     if (!v) continue;
     const amount = spec.sign * v;
     cashNet += amount;
@@ -127,7 +129,7 @@ export function buildModel(game: GameState, prevRaw: GameState | null, parcels: 
     const dDep = depositsHeld(game) - was.deposits;
     if (dDep !== 0) {
       cashNet += dDep;
-      cashRows.push({ key: "deposits", label: "Tenant deposits", amount: dDep });
+      cashRows.push({ key: "tenantDeposits", label: "Tenant deposits", amount: dDep });
     }
     // what the account did that no line above names (the player's own money into or out of the fund, one-off fees)
     const other = game.cash - was.cash - cashNet;

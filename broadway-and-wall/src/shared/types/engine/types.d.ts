@@ -1557,6 +1557,8 @@ export interface BuiltRecord {
     setbacks: number;
     /** The as-complete appraisal struck the day it opened (value.ts restrikeAppraisal), $. */
     appraised?: number;
+    /** What went wrong while it was built, dated. Absent on a job with none, and on one that opened before it was kept. */
+    setbackLog?: DevSetback[];
 }
 /** One thing that went wrong on a job: the contract let (or re-let) above the estimate, a change order, a delay, a subcontractor that failed, or the general contractor itself failing. */
 export interface DevSetback {
@@ -3857,6 +3859,8 @@ export interface BooksYear {
      * fund their share of.
      */
     fees?: number;
+    /** Purchase deposits lost: the part of `ga` they are. Absent on a period with none, and on one before Dec 2026. */
+    deposits?: number;
 }
 /**
  * THE INCOME STATEMENT, ON AN ACCRUAL BASIS — what the firm EARNED, as against
@@ -3898,6 +3902,8 @@ export interface PnlYear {
     fees?: number;
     /** Income and capital-gains tax paid in the year. */
     taxes: number;
+    /** Purchase deposits lost: the part of `ga` they are. */
+    deposits?: number;
 }
 /** Same flow buckets as BooksYear, stamped once per game month for the monthly statement. */
 export interface BooksMonth {
@@ -3916,6 +3922,8 @@ export interface BooksMonth {
     lpCalled?: number;
     lpDistributed?: number;
     fees?: number;
+    /** Purchase deposits lost: the part of `ga` they are. */
+    deposits?: number;
 }
 /**
  * A December close of the balance sheet. Enough to re-open last year's sheet

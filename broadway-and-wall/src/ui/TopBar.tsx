@@ -85,7 +85,8 @@ function BackButton() {
       className="nav-back"
       onClick={goBack}
       disabled={depth === 0}
-            aria-label={where ? `Back to ${where}` : "Back"}
+      title={where ? `Back to ${where}` : undefined}
+      aria-label={where ? `Back to ${where}` : "Back"}
     >
       <span className="nav-back-label">{where ?? "Back"}</span>
     </button>
@@ -111,8 +112,10 @@ function fitVitals(box: HTMLElement | null): void {
   const row = box?.querySelector<HTMLElement>(".topbar-vital");
   if (!box || !row) return;
   const tiles = Array.from(row.querySelectorAll<HTMLElement>("[data-drop]"));
+  const bar = box.closest<HTMLElement>(".topbar");
   tiles.forEach((t) => t.classList.remove("tstat-shed"));
   row.classList.remove("tstat-tight");
+  bar?.classList.remove("topbar-tight");
   for (const rank of ["1", "2", "3"]) {
     if (row.scrollWidth <= box.clientWidth) break;
     tiles.filter((t) => t.dataset.drop === rank).forEach((t) => t.classList.add("tstat-shed"));
@@ -121,9 +124,14 @@ function fitVitals(box: HTMLElement | null): void {
   // "thin ca" at 1100px once Line left joined), the small deltas beside the
   // labels go — the numbers stay, the month-on-month chips wait for width.
   if (row.scrollWidth > box.clientWidth) row.classList.add("tstat-tight");
-  // Last resort, below ~1050px: Book. It is a warning the Cash and Next due
-  // tiles are already giving in their own numbers.
-  if (row.scrollWidth > box.clientWidth) tiles.filter((t) => t.dataset.drop === "4").forEach((t) => t.classList.add("tstat-shed"));
+  // A long address on the Back button gives way before a figure does (it is in the button's tooltip).
+  if (row.scrollWidth > box.clientWidth) bar?.classList.add("topbar-tight");
+  // Last resort: Firm, a warning Cash and Next due already give in their own numbers, and cash flow beside a line in use;
+  // then the credit line, below ~950px with a loan due, before the time buttons cover the Open items count.
+  for (const rank of ["4", "5"]) {
+    if (row.scrollWidth <= box.clientWidth) break;
+    tiles.filter((t) => t.dataset.drop === rank).forEach((t) => t.classList.add("tstat-shed"));
+  }
   fitted.set(row, row.innerHTML);
 }
 /** The bar as it was last fitted. Measuring lays the whole page out, 30 to 80 ms beside a long table, and the bar draws
@@ -473,7 +481,7 @@ export default function TopBar() {
                 // drop 4, with Firm: the last tile to go, and only where the bar cannot
                 // hold date, cash and net worth otherwise (a phone: at 390 px it pushed
                 // Net worth off the screen). The Capital desk has it a tap away.
-                <Stat label="Available credit" value={waits ? "" : over > 0 ? `${usd(over)} over limit` : usd(left)} n={left} bad={tight && !waits} w={72} keep drop={drawn > 0 ? undefined : 4}
+                <Stat label="Available credit" value={waits ? "" : over > 0 ? `${usd(over)} over limit` : usd(left)} n={left} bad={tight && !waits} w={72} keep drop={drawn > 0 ? 5 : 4}
                   delta={drawn > 0 ? <span className={"tstat-of tstat-used" + (tight ? " neg" : "")}>{usd(drawn)} drawn, {rate.toFixed(2)}%</span> : null}
                   onClick={() => setPage("debt", "Line of credit")} />
               );
@@ -855,7 +863,7 @@ const OVER_TIP = "Game over";
  * longest phase word, and a negative nine-figure number with a suffix.
  */
 function Stat({ label, value, bad, wide, title, drop, w, keep, onClick, expanded, n, delta }: {
-  label: string; value: string; bad?: boolean; wide?: boolean; title?: string; drop?: 1 | 2 | 3 | 4; w?: number; keep?: boolean;
+  label: string; value: string; bad?: boolean; wide?: boolean; title?: string; drop?: 1 | 2 | 3 | 4 | 5; w?: number; keep?: boolean;
   /** Which way it moved, set in the label row. It used to be a chip BESIDE the
    *  tile, which made every pair twice as wide and wrapped the bar onto a
    *  second, ragged row at 1600px. In the label row it costs no width. */

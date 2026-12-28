@@ -538,7 +538,7 @@ fn deliver(s: &mut GameState, key: &str, address: &str) {
     }
     if let Some(said) = d.said.clone() {
         let appraised = s.holdings.get(&bbl).and_then(|h| h.yrApprV);
-        s.builtRecords.get_or_insert_with(Vec::new).push(BuiltRecord { bbl: bbl.clone(), r#use: d.r#use, sf: d.sf, floors: d.floors, said, openedM: JsNum(month), cost: JsNum(round(d.costTotal.0 - saved)), setbacks: d.events, appraised });
+        s.builtRecords.get_or_insert_with(Vec::new).push(BuiltRecord { bbl: bbl.clone(), r#use: d.r#use, sf: d.sf, floors: d.floors, said, openedM: JsNum(month), cost: JsNum(round(d.costTotal.0 - saved)), setbacks: d.events, appraised, setbackLog: d.setbackLog.clone().filter(|l| !l.is_empty()) });
     }
     let due = if s.holdings.get(&bbl).and_then(|h| h.loan.val()).is_some_and(|l| l.balance.0 > 0.0) { format!("The loan matures {}. Lease up and refinance before then.", super::econ::month_label(month + MINI_PERM_TERM_M)) }
         else { "No loan on the building.".to_string() };

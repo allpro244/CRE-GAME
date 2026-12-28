@@ -112,7 +112,8 @@ fn uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, price: f64, p
     }
     if o.unfunded { n.cash.0 -= sq.sponsor_part.ceil(); }
     else if !from_fund { let mut dv = DeskViews::new(p); let mut snap = TownSnap::new(n, p); credit::fund_cash_need(n, &mut dv, p, &mut snap, sq.sponsor_part, true); }
-    let points_fee = bq.points_fee;
+    // (what the loan costs: its points and, on a floating one, its rate cap)
+    let points_fee = bq.points_fee + bq.cap_premium;
     if co_share != 0.0 {
         let fund_pts = round(points_fee * co_share);
         fund::log_books_deed(n, "bought", sq.fund_part - fund_pts, bbl, true);

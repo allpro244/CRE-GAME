@@ -499,10 +499,15 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             if l.sweep { swept.push(h.bbl.clone()); }
             let ms = l.arrearsMs.map_or(0.0, |v| v.0);
             // (once the lender has opened a default file, the file's own row says what is due and by when)
-            let on_file = s.workouts.as_ref().and_then(|w| w.get(&h.bbl)).is_some_and(|w| w.junior != Some(true));
-            if ms > 0.0 && !on_file {
+            let file = s.workouts.as_ref().and_then(|w| w.get(&h.bbl));
+            if ms > 0.0 && file.is_none_or(|w| w.junior == Some(true)) {
+                // (a mezzanine lender that has filed sells the building for both loans: playerloans.rs first_may_open)
+                let then = match file.filter(|w| w.stage == WorkoutStage::Foreclosure) {
+                    Some(w) => format!("{} auction settles it too", crate::month::takeprivate::poss(&w.lender)),
+                    None => format!("{} opens a default file after 3", crate::month::playerloans::loan_lender(l)),
+                };
                 out.push(Item { critical: Some(true), ..item(format!("arrears:{}:{}", h.bbl, ns(ms)),
-                    format!("{a}: {} loan payment{} missed. {} forecloses after 3", ns(ms), plural(ms), crate::month::playerloans::loan_lender(l))) });
+                    format!("{a}: {} loan payment{} missed. {then}", ns(ms), plural(ms))) });
             }
         }
         if let Some(m) = h.mezz.as_ref().and_then(|m| m.val()) {
@@ -511,7 +516,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                 let ar = m.arrearsMs.map_or(0.0, |v| v.0);
                 if ar > 0.0 {
                     out.push(Item { critical: Some(true), ..item(format!("mezz-arrears:{}:{}", h.bbl, ns(ar)),
-                        format!("{a}: {} mezzanine payment{} missed. {holder} forecloses after 3", ns(ar), plural(ar))) });
+                        format!("{a}: {} mezzanine payment{} missed. {holder} opens a default file after 3", ns(ar), plural(ar))) });
                 }
                 let mo = m.maturityM.0 - month;
                 if mo > 0.0 && mo <= 12.0 {

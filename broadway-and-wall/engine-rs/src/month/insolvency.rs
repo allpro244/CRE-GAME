@@ -203,8 +203,8 @@ pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 }
 
 /// A building the creditors would take: its record, its appraisal, the price they expect, what it owes, the best bid for it
-/// today and whose, and whether a syndicate owns it.
-struct Take { bbl: String, rec: ParcelRecord, v: f64, price: f64, liens: f64, bid: Option<(f64, usize)>, syndicate: bool }
+/// today and whose, the best one turned down as too low, and whether a syndicate owns it.
+struct Take { bbl: String, rec: ParcelRecord, v: f64, price: f64, liens: f64, bid: Option<(f64, usize)>, low: Option<f64>, syndicate: bool }
 
 /// WHAT A SALE AT `px` PAYS TOWARDS YOUR DEBTS: your part after selling costs, everything owed on the building (`liens`), your
 /// tax on the gain, the tenants' deposits that go with the deed and the leasing bills due on it. The claim used to leave out the tax, and the hole stayed open.
@@ -239,12 +239,18 @@ fn pays_creditors(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews
             let (lien, fee) = super::facility::stack_payoff(&h, s.month.0, &s.econ);
             let liens = lien + fee + super::refi::release_cost(s, dv, p, snap, b);
             if !(pays_at(s, &h, liens, v, false) > 0.0) { continue; }
-            let bid = if syndicate { None } else { best_bid(s, p, &h, &rec, v) };
-            let price = if syndicate { round(v * 0.97) } else { bid.map_or_else(|| court_price(s, &h, &rec, v), |x| x.0) };
+            // A BID UNDER WHAT HOLDING OUT SHOULD BRING IS TURNED DOWN. They sell for you as well as themselves, and with no bid at
+            // all they keep the building, clear the overdraft and give you the rest of what it resells for. One bidder at $60,000
+            // took a building worth $250,000 for good. It is the price any owner in default holds out for, and a court sells no
+            // lower either: a receiver's private sale is not confirmed under two thirds of the appraised value (28 USC 2001(b)).
+            // https://www.law.cornell.edu/uscode/text/28/2001
+            let hold = court_price(s, &h, &rec, v);
+            let (bid, low) = match if syndicate { None } else { best_bid(s, p, &h, &rec, v) } { Some(b) if b.0 >= hold => (Some(b), None), b => (None, b.map(|b| b.0)) };
+            let price = if syndicate { round(v * 0.97) } else { bid.map_or(hold, |x| x.0) };
             let pays = pays_at(s, &h, liens, price, syndicate || bid.is_some());
             if !(pays > 0.0) { continue; }
             let better = best.as_ref().is_none_or(|(t, was)| match (pays >= hole, *was >= hole) { (true, true) => v < t.v, (false, false) => pays > *was, (x, _) => x });
-            if better { best = Some((Take { bbl: b.clone(), rec, v, price, liens, bid, syndicate }, pays)); }
+            if better { best = Some((Take { bbl: b.clone(), rec, v, price, liens, bid, low, syndicate }, pays)); }
         }
         if best.is_some() { return best.map(|x| x.0); }
     }
@@ -258,8 +264,8 @@ fn pays_creditors(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews
 fn best_bid(s: &GameState, p: &JsMap<ParcelRecord>, h: &Holding, rec: &ParcelRecord, v: f64) -> Option<(f64, usize)> {
     Town::new(s, p).read(s, |lp, recs, lot_for| { let lot = lot_for(rec); super::bidround::best_sealed_bid(s, lp, recs, rec, &h.bbl, v, (h.condition.as_str(), h.condIdx.map(|q| q.0)), lot.as_ref()) })
 }
-/// Where nobody would bid today: what a court's sale would net, as an owner in default holds out for.
-fn court_price(s: &GameState, h: &Holding, rec: &ParcelRecord, v: f64) -> f64 {
+/// What they hold out for: what a court's sale would net, as an owner in default does.
+pub(super) fn court_price(s: &GameState, h: &Holding, rec: &ParcelRecord, v: f64) -> f64 {
     let rate = h.loan.val().map_or_else(|| super::pricing::loc_rate(s), |l| l.ratePct.0);
     min(v, super::holderbooks::default_floor(s, Some(rate), rec, v, Some(credit::owned_holding_noi_yr_from_rec(s, rec, h))))
 }
@@ -320,7 +326,7 @@ fn sell_seized(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, s
     }
     {
         let mut ex = Exit { bbl: pick.clone(), address: rec.address.clone(), boughtM: ph.boughtM, soldM: s.month, price: JsNum(gross), basis: ph.costBasis,
-            gain: JsNum(gross - ph.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };
+            gain: JsNum(gross - ph.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None, resold: None };
         deedexit::settle_deed_payables_at_exit(s, dv, p, snap, &pick);
         deedexit::close_deed_ledger(s, &mut ex);
         s.exits.push(ex);
@@ -361,7 +367,7 @@ fn sell_seized(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, s
         format!("The creditors took {} by credit bid at {}{}: {}. If its resale brings more, the rest is yours. {} ", rec.address, money(gross),
             match mortgagee_named { Some(m) if lien > 0.0 => format!(" ({m} holds title)"), _ => String::new() },
             if gross < pick_v { format!("the debt owed, {under}% under appraisal") } else { "appraised value".into() },
-            if bids { "Nobody bid." } else { "The high bidder could not close." })
+            if let Some(low) = take.low { format!("They turned down the best bid, {}, as under what a later sale should bring.", money(low)) } else if bids { "Nobody bid.".into() } else { "The high bidder could not close.".to_string() })
     };
     let liens = if liens > 0.0 {
         format!("Loans of ${}M repaid, {} surplus to you. ", to_fixed((lien + release) / 1e6, 2), money(max(0.0, to_borrower)))

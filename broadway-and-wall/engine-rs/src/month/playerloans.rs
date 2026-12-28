@@ -97,10 +97,17 @@ pub fn log_principal(s: &mut GameState, delta: f64, bbl: &str) {
     if delta != 0.0 && delta.is_finite() { fund::log_books_deed(s, "borrowed", delta, bbl, false); }
 }
 fn has_file(s: &GameState, bbl: &str) -> bool { s.workouts.as_ref().is_some_and(|w| w.get(bbl).is_some()) }
+/// THE FIRST LENDER DOES NOT WAIT FOR THE SECOND ONE'S DEFAULT. A building has one file, and the mezzanine lender's kept the
+/// mortgage's own out: four payments were missed on it with no notice. A mezzanine lender stands still while the
+/// mortgage is in default, as the agreement between the two has it, so the mortgage's file takes the place of its notice.
+/// Once it has filed to foreclose, its auction settles both loans (auction.rs yours_to_lender), and the mortgage waits for that.
+fn first_may_open(s: &GameState, bbl: &str) -> bool {
+    s.workouts.as_ref().and_then(|w| w.get(bbl)).is_none_or(|w| w.junior == Some(true) && w.stage != WorkoutStage::Foreclosure)
+}
 
 /// workout.ts openWorkout
 pub fn open_workout(s: &mut GameState, bbl: &str, cause: WorkoutCause, cure: f64, junior: bool) {
-    if has_file(s, bbl) { return; }
+    if has_file(s, bbl) && (junior || !first_may_open(s, bbl)) { return; }
     let Some(h) = s.holdings.get(bbl) else { return };
     let loan = h.loan.val();
     let mezz = h.mezz.as_ref().and_then(|m| m.val());
@@ -141,7 +148,8 @@ fn catch_up(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap
     let l = if junior { mezz_mut(s, bbl).clone() } else { loan_of(s, bbl) };
     let behind = or(l.pastDue, 0.0);
     if !(behind > 0.0) { return true; }
-    if has_file(s, bbl) { return true; }
+    // (its own file asks for them; the other loan's does not)
+    if s.workouts.as_ref().and_then(|w| w.get(bbl)).is_some_and(|w| (w.junior == Some(true)) == junior) { return true; }
     if cr::fundable_on(s, dv, p, snap, true, bbl) < behind + also { return false; }
     let paid = cr::pay_on(s, dv, p, snap, behind, true, bbl);
     fund::log_books_deed(s, "debtSvc", paid, bbl, false);
@@ -452,7 +460,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
         s.creditRec = r;
         loan_mut(s, bbl).dflt = fl;
     }
-    if arrears >= 3.0 && !has_file(s, bbl) {
+    if arrears >= 3.0 && first_may_open(s, bbl) {
         let owed = or(loan_of(s, bbl).pastDue, 0.0);
         open_workout(s, bbl, WorkoutCause::Arrears, owed, false);
         news(s, NewsItemKind::Warn, format!("3 months of missed payments at {addr}. {lender} opened a default file. Pay the ${}K in arrears or it will foreclose.",
@@ -467,7 +475,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
         cash_out += service_mezz(s, dv, p, snap, rec, bbl);
         return cash_out;
     }
-    if q >= loan_of(s, bbl).maturityM.0 && !has_file(s, bbl) {
+    if q >= loan_of(s, bbl).maturityM.0 && first_may_open(s, bbl) {
         let old = loan_of(s, bbl);
         if let Some(left) = settle_maturity(s, dv, p, snap, rec, bbl, 0.0) {
             open_workout(s, bbl, WorkoutCause::Balloon, balloon_cure(old.balance.0, None), false);

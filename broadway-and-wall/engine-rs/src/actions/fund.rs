@@ -217,7 +217,7 @@ fn buy_from_fund(s: &mut GameState, bbl: &str) -> Outcome {
         crate::month::sale::note_sale_tax(s, yours, q.tax);
         if q.tax > 0.0 { s.taxesPaid = JsNum(s.taxesPaid.0 + q.tax); fund::log_books(s, "taxes", q.tax); }
         let mut ex = Exit { bbl: bbl.into(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: JsNum(q.price), basis: h.costBasis,
-            gain: JsNum(crate::month::sale::sale_gains(s, &h, q.price).0), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };
+            gain: JsNum(crate::month::sale::sale_gains(s, &h, q.price).0), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None, resold: None };
         crate::month::deedexit::close_deed_ledger(s, &mut ex);
         s.exits.push(ex);
         if s.exits.len() > 200 { s.exits.remove(0); }

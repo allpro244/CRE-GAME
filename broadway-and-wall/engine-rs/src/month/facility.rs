@@ -308,15 +308,21 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { continue };
         if gross >= need { released += 1; continue; }
         let mark = cr::owned_holding_value(s, dv, p, snap, &h);
+        // A receiver sells for everyone with a claim, the owner too, so a bidder pays at least what holding out for a sale should
+        // bring (insolvency.rs court_price). A lone one paid what was still owed on the pool, however much more the building was
+        // worth, where with no bidder the lender took it and the rest of its resale was the owner's.
+        let claim = need - gross;
+        let hold = super::insolvency::court_price(s, &h, &rec, mark);
         let (px, bid, winner) = super::maturities::Town::new(s, p).read(s, |lp, recs, lot_for| {
             let lot = lot_for(&rec);
-            super::maturities::foreclosure_sale(s, lp, recs, &rec, bbl, mark, need - gross, lot.as_ref())
+            super::maturities::foreclosure_sale(s, lp, recs, &rec, bbl, mark, max(claim, hold), lot.as_ref())
         });
+        let px = if bid { px } else { round(min(max(0.0, mark), max(0.0, claim))) };
         gross += px;
         taken += 1;
         {
             let mut ex = Exit { bbl: bbl.clone(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: JsNum(px), basis: h.costBasis,
-                gain: JsNum(px - h.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };
+                gain: JsNum(px - h.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None, resold: None };
             super::deedexit::settle_deed_payables_at_exit(s, dv, p, snap, bbl);
             super::deedexit::close_deed_ledger(s, &mut ex);
             s.exits.push(ex);

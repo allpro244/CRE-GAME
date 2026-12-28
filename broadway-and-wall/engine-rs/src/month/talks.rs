@@ -180,13 +180,14 @@ fn tick_one(s: &mut GameState, p: &JsMap<ParcelRecord>, t: &Talks) {
 /// acquire.ts pruneNegs: the player's finished talks are let go; one it walked from is kept while its listing lives.
 fn prune_negs(s: &mut GameState) {
     let Some(negs) = s.negs.as_ref() else { return };
-    let month = s.month.0;
     let mut gone = Vec::new();
     for (id, n) in negs.0.iter() {
         if n.buyer.get("k").and_then(|k| k.as_str()) != Some("player") || n.via != NegotiationVia::Listing { continue; }
         if s.talks.as_ref().is_some_and(|t| t.get(&n.bbl).is_some()) { continue; }
+        // (a listing in its last month may be signed for longer when the tape is read again, later in this same month
+        // (listings.rs reprice_tape): the final offer its seller refused stands for as long as the listing does)
         let li = s.listings.iter().find(|l| l.bbl == n.bbl);
-        if n.state == NegotiationState::Walked && li.is_some_and(|l| l.listedM.0 <= n.openedM.0 && l.expiresM.0 > month) { continue; }
+        if n.state == NegotiationState::Walked && li.is_some_and(|l| l.listedM.0 <= n.openedM.0) { continue; }
         gone.push(id.clone());
     }
     let negs = s.negs.as_mut().unwrap();

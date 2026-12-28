@@ -120,6 +120,9 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "walt" => { let q = num(args, 1); or_null(s.holdings.get(&b).map(|h| n(crate::month::balloon::walt(h, q)))) }
         "useVacantSf" => { let (u, m) = (text(args, 1), opt(args, 2)); or_null(with_held(s, &b, |rec, h| n(leasereads::use_vacant_sf(rec, h, &u, m)))) }
         "minLettableSf" => { let u = text(args, 1); or_null(with_rec(s, &b, |rec, _| n(crate::month::street::min_lettable_sf(rec, &u)))) }
+        // (s, parcels, t): a sitting tenant, by its building and its place in the roll
+        "moveOutCost" => or_null(with_held(s, &b, |rec, h| h.tenants.get(num(args, 1) as usize)
+            .map(|t| n(crate::month::leasingmonth::make_ready_cost(rec, std::slice::from_ref(t), s.econ.costIdx.0)))).flatten()),
         // (loi, feeRate): the letter itself is the argument
         "loiSigningCost" => or_null(loi(args, 0).map(|l| n(signing::loi_signing_cost(&l, opt(args, 1))))),
         "loiSigningBill" => or_null(loi(args, 0).map(|l| json(&signing::signing_bill(s, &l)))),

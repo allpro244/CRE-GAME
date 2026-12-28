@@ -18,6 +18,8 @@ import { DataTable, Stat, StatStrip, type Col, rollTone } from "./DataTable";
 import { Figure, fmtFig } from "./Figure";
 import { BizLink } from "@/ui/BizSheet";
 
+/** How far ahead Expiring looks: its list, and the count on its tab. */
+export const EXPIRING_M = 36;
 const sel = (bbl: string) => useStore.getState().select(bbl);
 
 interface RollRow { key: string; bbl: string; addr: string; name: string; fid?: number; sf: number; rent: number; mkt: number; endM: number; idx: number }
@@ -32,7 +34,7 @@ export function LeasingExpiring() {
       const rec = resolveRec(parcels, game, h.bbl);
       if (!rec) continue;
       h.tenants.forEach((t, i) => {
-        if (t.endM - game.month > 36) return;
+        if (t.endM - game.month > EXPIRING_M) return;
         // the market rent for this tenant's own space, as on the Rent roll
         const mkt = marketRentFor(game.econ, rec, h, (t.use ?? dominantUse(rec)) as BuiltClass, "effective");
         const q = h.groundLeased ? null : blendExtendQuote(game, rec, h, i);

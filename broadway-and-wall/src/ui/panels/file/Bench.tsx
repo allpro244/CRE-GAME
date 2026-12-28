@@ -56,6 +56,9 @@ import { SaleBench } from "./Sale";
 import { IncomeStage } from "./Income";
 import { OwnerPays } from "@/ui/panels/FundSplit";
 import { ScoreBreakdown } from "./ScoreCard";
+import { useSettled } from "@/ui/useSettled";
+import { leaseOutlook } from "@/iface/gen/streetRolls";
+import type { LeaseOutlook } from "@/shared/types/engine/streetRolls";
 import { useNativeReads } from "@/state/nativeReads";
 
 const psf2 = (x: number) => `$${x.toFixed(2)}`;
@@ -235,7 +238,15 @@ function AskLever({ f, game, parcels }: P) {
     if (d.every((p) => p === d[0])) st.stance(bbl, askStanceOfPct(d[0]));
     else uses.forEach((u, i) => st.stance(bbl, askStanceOfPct(d[i]), u));
   };
-  const looking = f.vac.filter((v) => v.avail > 0.5);
+  // WHO WOULD SIGN AT THE RENT ON THE DIAL, not at the one last set: the dial is there to choose by it. The last answer
+  // stands until the engine has the next.
+  const at = useSettled(d.join(",")), told = useRef<Record<string, LeaseOutlook>>({});
+  const looking = f.vac.filter((v) => v.avail > 0.5).map((v) => {
+    if (at === key || at.split(",").length !== uses.length) return v;
+    const r = withReadStatus(() => leaseOutlook(game, parcels, bbl, v.use, undefined, withAsk(at.split(",").map(Number)))), id = `${bbl}:${v.use}`;
+    if (!r.placeholder && r.value) told.current[id] = r.value;
+    return { ...v, outlook: r.placeholder ? told.current[id] ?? v.outlook : r.value };
+  });
   return (
     <>
       {uses.length > 1 && (

@@ -21,8 +21,8 @@ export default function Slider({
   hint?: string;
   marks?: { at: number; label: string }[];
   disabled?: boolean;
-  /** Show a number field; use "price" for $ / comma / 2.75M typing. */
-  editable?: boolean | "price";
+  /** Show a number field; use "price" for $ / comma / 2.75M typing, "psf" for dollars and cents beside its reading. */
+  editable?: boolean | "price" | "psf";
   /** Type-in floor/ceiling — wider than the track so a mouse stays useful. */
   typedMin?: number;
   typedMax?: number;
@@ -39,15 +39,30 @@ export default function Slider({
     onChange(Math.round(Math.max(floor, Math.min(ceil, raw))));
   };
   const [draft, setDraft] = useState<string | null>(null);
+  const psfTyped = (raw: string) => (/^\s*\$?\s*\d*\.?\d*\s*$/.test(raw) ? parseFloat(raw.replace("$", "")) : NaN);
+  const cents = (raw: number) => Math.round(Math.max(lo, Math.min(hi, raw)) * 100) / 100;
   const priceShown = draft ?? formatUsdExact(value);
   // a typed price past either end is pulled back to it, so say so
-  const typed = draft === null ? NaN : parsePriceInput(draft);
+  const typed = draft === null || editable === "psf" ? NaN : parsePriceInput(draft);
   const outside = typed < lo ? `Lowest here: ${formatUsdExact(lo)}` : typed > hi ? `Highest here: ${formatUsdExact(hi)}` : null;
   return (
     <div className={"slider" + (disabled ? " slider-off" : "")}>
       <div className="slider-head">
         <span className="slider-label" id={labelId}>{label}</span>
-        {editable ? (
+        {editable === "psf" ? (
+          <span className="slider-value mono">
+            <input type="text" className="slider-psf mono" inputMode="decimal" aria-labelledby={labelId} disabled={disabled}
+              value={draft ?? value.toFixed(2)}
+              onFocus={(e) => openForTyping(e.target, setDraft, value.toFixed(2))}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                const raw = psfTyped(e.target.value);
+                if (raw >= lo && raw <= hi) onChange(cents(raw));
+              }}
+              onBlur={() => { const raw = psfTyped(draft ?? ""); if (Number.isFinite(raw)) onChange(cents(raw)); setDraft(null); }}
+              onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} /> {valueText}
+          </span>
+        ) : editable ? (
           <input
             type={editable === "price" ? "text" : "number"}
             className="slider-value mono"

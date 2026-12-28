@@ -2561,7 +2561,7 @@ pub(crate) fn lease_outlook(s: &mut GameState, p: &P, bbl: &str, use_: &str, pri
     let ff = if k == 1 { v.foot_rel(s, &rec) } else { None };
     let going = v.going(s, k);
     let (mut looking, mut fit, mut would) = (0.0, 0.0, 0.0);
-    let (mut w_, mut rs_, mut mv_, mut b_, mut c_) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut w_, mut rs_, mut mv_, mut b_, mut c_, mut t_) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let n_seek = s.econ.seekers.as_ref().map_or(0, |x| x.len());
     let held = super::devlease::Held::of(s);
     for i in 0..n_seek {
@@ -2584,7 +2584,7 @@ pub(crate) fn lease_outlook(s: &mut GameState, p: &P, bbl: &str, use_: &str, pri
         let surplus = worth - bills - mv - res;
         let scale = tm::liking(use_, mkt, going, cap);
         would += if scale > 0.0 { 1.0 - exp(-exp(surplus / scale)) } else if surplus >= 0.0 { 1.0 } else { 0.0 };
-        w_.push(worth); rs_.push(res); mv_.push(mv); b_.push(bills); c_.push(cap);
+        w_.push(worth); rs_.push(res); mv_.push(mv); b_.push(bills); c_.push(cap); t_.push(pc.0 / max(1.0, take));
     }
     let med = |a: &[f64]| -> f64 {
         if a.is_empty() { return 0.0; }
@@ -2593,5 +2593,5 @@ pub(crate) fn lease_outlook(s: &mut GameState, p: &P, bbl: &str, use_: &str, pri
         let i = b.len() >> 1;
         if b.len() % 2 == 1 { b[i] } else { (b[i - 1] + b[i]) / 2.0 }
     };
-    Some(serde_json::json!({ "looking": looking, "fit": fit, "would": would, "worth": med(&w_), "res": med(&rs_), "move": med(&mv_), "bills": med(&b_), "capacity": med(&c_), "mkt": mkt }))
+    Some(serde_json::json!({ "looking": looking, "fit": fit, "would": would, "worth": med(&w_), "res": med(&rs_), "move": med(&mv_), "bills": med(&b_), "capacity": med(&c_), "travel": med(&t_), "mkt": mkt }))
 }

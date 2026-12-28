@@ -808,7 +808,7 @@ fn plans_priced(s: &GameState, r: &Rival, rec: &ParcelRecord, v: Option<&DealVie
     let ground = v.ground.pv;
     let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
     let b0 = growth_belief(s, r, &m, k, v.loc_g);
-    let let_y = v.to_let_y.unwrap_or(0.0) * m.edge.leaseMonths.0;
+    let let_y = v.let_years(m.edge.leaseMonths.0);
     let n = sell_years(s, &m, o.held_m.unwrap_or(0.0), o.end_m.or_else(|| horizon_end(&m)), o.exit_px.is_some());
     let sells = n.is_some();
     let years = n.unwrap_or(KEEP_YEARS);
@@ -1003,7 +1003,7 @@ pub(super) fn own_inputs<'a>(s: &GameState, r: &Rival, rec: &ParcelRecord, v: &'
     let m = mind::mind_of(s, r);
     let g_base = dealview::underwritten_growth_pct(&s.econ) / 100.0;
     let b0 = growth_belief(s, r, &m, v.k, v.loc_g);
-    let let_y = v.to_let_y.unwrap_or(0.0) * m.edge.leaseMonths.0;
+    let let_y = v.let_years(m.edge.leaseMonths.0);
     let st = stream_of(s, rec, v, g_base, b0, let_y, v.cond_idx, works, &Over::default(), m.edge.leaseRent.0);
     let c = exit_cap_of(s, &exit_seen(s, r, v.k, 0.0), &m, rec, v, v.cond_idx, 0.0);
     let y = max(0.01, c + g_base + b0);

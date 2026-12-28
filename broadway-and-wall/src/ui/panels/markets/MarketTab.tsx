@@ -226,7 +226,7 @@ export function MarketTab({ k, all, openIndustries, openPortfolio, openBanks }: 
             ]} yFmt={(v) => v.toFixed(0)} xLabels={[monthLabel(tail1[0]?.q ?? 0), xl[1]]} xAt={(i) => monthLabel(tail1[i]?.q ?? 0)} /> },
         ]}>
         <Fig k={<Gloss term="asking rent">Asking rent</Gloss>} v={`$${ask.toFixed(2)}/sf`} sub={k === "office" ? "Full service, base-year stop" : k === "multifamily" ? "Gross" : <Gloss term="NNN">NNN</Gloss>} />
-        <Fig k={<Gloss term="effective rent">Effective rent</Gloss>} v={`$${eff.toFixed(2)}/sf`} sub={`${((1 - eff / ask) * 100).toFixed(1)}% concessions`} />
+        <Fig k={<Gloss term="effective rent">Effective rent</Gloss>} v={`$${eff.toFixed(2)}/sf`} sub={k === "multifamily" ? `Leases signed in the last 6 months, ${Math.abs(eff / ask - 1) < 0.0005 ? "at" : `${(Math.abs(eff / ask - 1) * 100).toFixed(1)}% ${eff > ask ? "above" : "below"}`} today's asking rent` : `${((1 - eff / ask) * 100).toFixed(1)}% concessions`} />
         <Fig k="Net rent" v={`$${net.toFixed(2)}/sf`} sub="After OpEx and real estate taxes the landlord pays" />
         {k !== "multifamily" && <Fig k={<Gloss term="TI">TI</Gloss>} v={`$${tiLo.toFixed(2)} to $${tiHi.toFixed(2)}/sf`} sub="Per lease year" />}
         {grades.map((g) => <Fig key={g.g} k={g.g === "Trophy" ? "Effective rent, Trophy" : `Effective rent, class ${g.g}`} v={`$${g.r.toFixed(0)}/sf`} i />)}

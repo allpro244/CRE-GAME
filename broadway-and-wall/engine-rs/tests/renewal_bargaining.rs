@@ -1,10 +1,12 @@
 //! WHAT A SITTING TENANT SIGNS FOR: an early extension is the old rent and a renewal's blended, and not every tenant wants
 //! one (actions/leasing.rs `blend_extend_quote`); a tenant that has signed for a rival's building goes there, and nowhere else
-//! (month/devlease.rs `sign_for_job`); and a dearer ask never makes a household's renewal cheaper (month/households.rs `renewal_offer`).
+//! (month/devlease.rs `sign_for_job`); a counter far over what a tenant can pay gains nothing (month/respond.rs `tenant_answer`),
+//! nor does an ask raised for a month (month/leasedesk.rs `renewal_post`); a renewal signed ahead outlives a sale
+//! (month/streetmonth.rs `renewal_starts`); and a dearer ask never makes a household's renewal cheaper (month/households.rs `renewal_offer`).
 #![cfg(feature = "typed-state")]
 
 use engine_rs::actions::leasing::blend_extend_quote;
-use engine_rs::month::{claimjob, holding, households, leasingmonth, lots, with_held};
+use engine_rs::month::{claimjob, holding, households, leasedesk, leasereads, leasingmonth, lots, respond, with_held};
 use engine_rs::state::types::*;
 use engine_rs::state::{JsMap, JsNum};
 use std::io::Read;
@@ -173,6 +175,112 @@ fn a_building_that_will_not_open_lets_its_tenants_go() {
             assert!(t.next.is_some() || t.nonRenewM.is_some() || s.lois.iter().any(|l| l.bbl == *b && l.name == *name), "{name} was not asked again");
         }
     });
+}
+
+/// The town with a month of renewal letters on the desk: every tenant's lease ends in six months.
+fn letters(bbls: &[String]) {
+    look(|s, p| {
+        for b in bbls { let m = s.month.0; for t in s.holdings.get_mut(b).unwrap().tenants.iter_mut() { t.endM = JsNum(m + 7.0); } }
+        s.lois.clear();
+        s.month.0 += 1.0;
+        let mut sn = lots::TownSnap::new(s, p);
+        leasingmonth::tick_leasing(s, p, &mut sn);
+    });
+}
+
+#[cfg_attr(test, test)]
+fn a_counter_out_of_reach_gains_nothing() {
+    let bbls = town();
+    letters(&bbls);
+    look(|s, p| {
+        // for each letter: what the tenant's last word is worth, or None where it left; a deal at once is what was asked
+        let mut ask = |s: &mut GameState, l: &LOI, over: f64| -> (&'static str, f64) {
+            let was = s.clone();
+            let c = respond::Counter { rent_psf: Some(l.rentPsf.0 * over), ti_psf: Some(l.tiPsf.0), free_m: Some(l.freeM.0), bump_pct: l.bumpPct.map(|b| b.0), term_m: Some(l.termM.0), best_final: false, due: true };
+            let mut sn = lots::TownSnap::new(s, p);
+            let _ = respond::respond_loi(s, p, &mut sn, l.id.0, respond::Action::Counter, Some(c));
+            let out = match s.lois.iter().find(|x| x.id == l.id) {
+                Some(x) => ("final", x.rentPsf.0 / l.rentPsf.0),
+                None if s.holdings.get(&l.bbl).unwrap().tenants[l.tenantIdx.unwrap().0 as usize].nonRenewM.is_some() => ("left", 0.0),
+                None => ("signed", over),
+            };
+            *s = was;
+            out
+        };
+        let wrote: Vec<LOI> = s.lois.iter().filter(|l| l.kind == LOIKind::Renewal).cloned().collect();
+        let (mut mean, mut left, mut best) = (Vec::new(), Vec::new(), 0.0);
+        for over in [1.0, 1.04, 1.08, 1.15, 1.3, 1.6, 2.5] {
+            let got: Vec<(&str, f64)> = wrote.iter().map(|l| ask(s, l, over)).collect();
+            let n = |k: &str| got.iter().filter(|x| x.0 == k).count();
+            let rent = got.iter().map(|x| x.1).sum::<f64>() / got.len() as f64;
+            println!("{over} times the offer: {} signed, {} last words, {} left, rent {rent:.3} of the first offers", n("signed"), n("final"), n("left"));
+            assert!(got.iter().all(|x| x.0 != "final" || x.1 <= (1.0 + over) / 2.0 + 0.05), "a tenant came more than halfway to {over} times its offer");
+            left.push(n("left"));
+            mean.push(rent);
+            if rent > best { best = rent; }
+        }
+        assert!(wrote.len() > 30);
+        // 1.3 times the offer against 1.6 and 2.5: the higher the ask past what most could meet halfway, the worse it does
+        assert!(mean[5] < mean[4] && mean[6] < mean[5] && best < 1.08, "the highest ask is the best counter: {mean:?}");
+        assert!(left.last() > left.iter().nth(3), "nobody left over an ask far out of reach: {left:?}");
+    });
+}
+
+#[cfg_attr(test, test)]
+fn an_ask_raised_for_a_month_is_no_news_to_a_sitting_tenant() {
+    let bbls = town();
+    look(|s, p| {
+        for b in &bbls {
+            let rec = rec_of(s, p, b);
+            let u = leasedesk::leasable_uses(&rec)[0].clone();
+            let mut h = s.holdings.get(b).unwrap().clone();
+            let at = |h: &Holding| leasedesk::renewal_post(&s.econ, &rec, h, &u).0;
+            let (posted, before) = (|h: &Holding| leasereads::current_ask_psf_yr(&rec, &s.econ, h, &u), at(&h));
+            leasedesk::ask_changes(&mut h, &["office", "retail", "industrial"]);
+            h.stance = Some(JsNum(1.25));
+            leasedesk::ask_stood(&mut h, 0.0);
+            assert!((posted(&h) / before - 1.1).abs() < 1e-6 && (at(&h) - before).abs() < 1e-6, "{b}: raised today, it is asked of the tenant today");
+            leasedesk::ask_stood(&mut h, 1.0);
+            assert!(at(&h) > before && at(&h) < before * 1.02);
+            for _ in 0..60 { leasedesk::ask_stood(&mut h, 1.0); }
+            assert!(h.stanceSeen.is_none() && (at(&h) / before - 1.1).abs() < 1e-6, "a raise that stands is never asked of the tenant");
+            // a cut counts at once
+            leasedesk::ask_changes(&mut h, &["office", "retail", "industrial"]);
+            h.stance = Some(JsNum(0.0));
+            leasedesk::ask_stood(&mut h, 0.0);
+            assert!(h.stanceSeen.is_none() && (at(&h) - before).abs() < 1e-6);
+        }
+    });
+}
+
+#[cfg_attr(test, test)]
+fn a_renewal_signed_ahead_starts_in_its_month_with_the_next_owner() {
+    let bbls = town();
+    // three months from now each first tenant's renewal starts: a dearer rent, and a third of the room given back by every other one
+    let sold: Vec<(String, f64, f64, f64, f64)> = look(|s, _| bbls.iter().enumerate().filter_map(|(n, b)| {
+        let (m, mut h) = (s.month.0, s.holdings.remove(b).unwrap());
+        let t = h.tenants.iter_mut().find(|t| t.fid.is_some() && t.sf.0 > 3000.0)?;
+        (t.next, t.nonRenewM, t.nonRenewWhy, t.leavingFor, t.freeUntilM) = (None, None, None, None, None);
+        // (its yearly raise falls outside these months)
+        (t.startM, t.rentM, t.endM) = (JsNum(m - 18.0), None, JsNum(m + 63.0));
+        let (rent, sf) = (t.rentPsf.0, if n % 2 == 0 { t.sf.0 } else { (t.sf.0 * 0.67).round() });
+        t.renewal = Some(serde_json::from_value(serde_json::json!({ "fromM": m + 3.0, "rentPsf": rent + 1.0, "sf": sf, "bumpPct": 2.5, "freeM": 0 })).unwrap());
+        let out = (b.clone(), t.fid.unwrap().0, rent, t.sf.0, sf);
+        s.econ.heldTenants.get_or_insert_with(JsMap::new).set(b, h.tenants);
+        Some(out)
+    }).collect());
+    let mut seen = [0, 0];
+    for n in 1..=4 {
+        month();
+        look(|s, _| for (b, fid, rent, was, sf) in &sold {
+            let Some(t) = s.econ.streetRolls.as_ref().unwrap().get(b).and_then(|r| r.t.iter().find(|t| t.fid.is_some_and(|f| f.0 == *fid))) else { continue };
+            let want = if n < 3 { (*rent, *was, true) } else { (*rent + 1.0, *sf, false) };
+            assert_eq!((t.rentPsf.0, t.sf.0, t.renewal.is_some()), want, "{} at {b}, {n} months after the sale", t.name);
+            seen[(n >= 3) as usize] += 1;
+        });
+    }
+    println!("{} sold, {seen:?} months read", sold.len());
+    assert!(seen[0] > 20 && seen[1] > 20);
 }
 
 #[cfg_attr(test, test)]

@@ -409,6 +409,8 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             hm!().tenants[i] = t;
         }
 
+        ld::ask_stood(hm!(), 1.0);
+
         // LEASES THAT RAN OUT, and the renewals that follow them
         for t in hr!().tenants.iter().filter(|t| t.renewal.as_ref().is_some_and(|r| r.fromM.0 <= q)).cloned().collect::<Vec<_>>() {
             let r = t.renewal.as_ref().unwrap();

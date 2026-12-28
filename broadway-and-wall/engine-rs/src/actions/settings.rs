@@ -5,6 +5,7 @@
 use serde_json::Value;
 use crate::jsnum::{max, min, round};
 use crate::state::types::*;
+use crate::month::leasedesk as ld;
 use crate::state::{JsMap, JsNum};
 use super::Outcome;
 
@@ -41,10 +42,12 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             let st = stance_of(arg_num(a, 1).unwrap_or(0.0));
             let use_ = a.get(2).and_then(Value::as_str).map(str::to_string);
             if let Some(h) = own_holding(s, &bbl) {
+                ld::ask_changes(h, &["office", "retail", "industrial"]);
                 match use_ {
                     Some(u) => h.stanceBy.get_or_insert_with(JsMap::new).set(&u, JsNum(st)),
                     None => { h.stance = Some(JsNum(st)); h.stanceBy = None; }
                 }
+                ld::ask_stood(h, 0.0);
             }
         }
         // dev.ts setOps(s, bbl, ops): the service level, the capital plan, whether worn-out systems are replaced

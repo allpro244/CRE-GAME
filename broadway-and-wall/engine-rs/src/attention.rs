@@ -737,7 +737,8 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         // said when it starts and once more in the last month: one line stood for five months and then a building was gone
         let owns = s.holdings.0.iter().any(|(_, h)| !crate::month::credit::fund_purse(s, Some(h)));
         out.push(Item { critical: Some(true), ..item(format!("cash{}", if ms >= 5.0 { ":last" } else { "" }),
-            if owns { format!("Cash below zero. Sell or refinance {}, or creditors take your buildings", within(6.0 - ms)) }
+            if owns && crate::month::insolvency::nothing_to_take(s) { format!("Cash below zero, and no building your creditors would gain by taking. The game ends {} unless you raise cash", in_months(crate::month::insolvency::end_in(s))) }
+            else if owns { format!("Cash below zero. Sell or refinance {}, or creditors take your buildings", within(6.0 - ms)) }
             else { format!("Cash below zero and no buildings of your own. The game ends {} unless you raise cash", in_months(6.0 - ms)) }) });
     } else if let Some((left, short)) = on_the_line(s, p, snap.as_mut(), dv.as_mut()) {
         // YOUR BILLS ARE PAID WITH BORROWED MONEY: the line covers a month's shortfall without a word, and the day it is
@@ -766,8 +767,8 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         let (mut committed, mut vehicle) = (0.0, 0.0);
         for l in &s.lois {
             let h = s.holdings.get(&l.bbl);
-            let c = crate::month::signing::loi_signing_cash(l);
-            if crate::month::signing::vehicle_signs(s, h) { vehicle += c; } else { committed += max(0.0, c - crate::month::signing::lease_up_room(h)); }
+            // (your own part of it: what a partner or the fund pays of a deed you share is theirs)
+            if crate::month::signing::vehicle_signs(s, h) { vehicle += crate::month::signing::loi_signing_cash(l); } else { committed += crate::month::signing::signing_need(s, l); }
         }
         if vehicle > 0.0 && crate::month::signing::vehicle_purse(s) - vehicle < crate::month::fund::fund_reserve(s) {
             out.push(item("ti-book-fund".into(), format!("Signing every open LOI on fund buildings costs {}, more than the fund can spend above its reserve", money(vehicle))));

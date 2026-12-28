@@ -4653,7 +4653,7 @@ export type SellerKind = "estate" | "institution" | "partnership" | "developer" 
 export interface AutoLeaseEntry {
     m: number;
     bbl: string;
-    v: "signed" | "passed" | "walked" | "referred";
+    v: "signed" | "passed" | "walked" | "referred" | "granted" | "refused";
     /** Signed: the owner's net effective over the face market (loiMandateScore). */
     ne?: number;
     /** Signed: net effective over the owner's ask with the street's package (1.0 = the ask). */
@@ -5985,6 +5985,8 @@ export interface GameState {
      * (`autoLeaseOnClose`). A building you build follows the same rule at delivery.
      */
     autoLeaseNew?: boolean;
+    /** "Hire for all" stands: a building with space to let again has its leasing broker back. */
+    brokerAll?: boolean;
     /** NO UNSOLICITED OFFERS: rivals do not ring to buy your buildings (Deals page). */
     noUnsolicited?: boolean;
     /**

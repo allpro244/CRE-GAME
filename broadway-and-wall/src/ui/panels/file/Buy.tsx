@@ -19,6 +19,7 @@
  * disagree with another screen. The seller's reserve in a blind conversation
  * is never shown in any form (types.ts Approach.reserve).
  */
+import { finalRefused, reopensM } from "@/shared/acquire";
 import { LOAN_MOVES, LoanSince } from "@/ui/panels/LoanSince";
 import { useClosingCheck } from "@/ui/closingCheck";
 import { WalkHere } from "@/ui/WalkDrop";
@@ -154,8 +155,8 @@ function phaseOf(game: GameState, parcels: ParcelTable, bbl: string, listed: boo
     return { k: "blind", a: appr, last: terms.last };
   }
   if (appr && appr.refused) {
-    // the door's own clock when the refusal recorded one (approachOwner reads the same two numbers)
-    const reopenM = Math.max(appr.q + 6, appr.coldUntilM !== undefined ? appr.coldUntilM : 0);
+    // the door's own clock when the refusal recorded one (offmarket.rs approach_owner)
+    const reopenM = reopensM(appr);
     return { k: "refused", a: appr, reopenM };
   }
   return { k: "unlisted" };
@@ -920,6 +921,12 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
     case "listed":
     case "talks": {
       const t = phase.k === "talks" ? phase.t : null;
+      const refused = t ? null : finalRefused(game, listing);
+      if (refused) return <Facts rows={[
+        ["Your final offer", `${usdExact(refused.price)}, refused ${monthLabel(refused.m)}`, "pf-bad"],
+        ["Next offer", "None on this listing"],
+        ...(listing ? [["Listed until", monthLabel(lastMonthOf(game, listing))] as [string, string]] : []),
+      ]} />;
       const talk = t ? game.negs?.[negId(bbl, { k: "player" })] : undefined;
       const ladder = talk?.offers ?? [];
       const offeredThisMonth = ladder.some((o) => o.by === "buyer" && o.m === game.month);

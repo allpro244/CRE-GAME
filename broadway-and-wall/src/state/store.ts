@@ -1,3 +1,4 @@
+import { reopensM } from "@/shared/acquire";
 import { startTransition } from "react";
 import { recapBuyout } from "@/iface/gen/recap";
 import { cancelRaise, closeRaiseNow } from "@/iface/gen/raise";
@@ -919,7 +920,7 @@ function moneyMoved(a: GameState, b: GameState, bbl?: string): string {
 /** An owner who ended the talks, and when they will talk again. Null while they still talk. */
 function ownerShut(s: GameState, bbl: string): string | null {
   const a = s.approaches[bbl];
-  return a?.refused ? `Ask again from ${monthLabel(Math.max(a.coldUntilM ?? 0, a.q + 6))}.` : null;
+  return a?.refused ? `Ask again from ${monthLabel(reopensM(a))}.` : null;
 }
 /** A price agreed: what it took from you and by when the rest is due. */
 const agreedLine = (d: import("@/shared/types/engine/types").Talks) =>

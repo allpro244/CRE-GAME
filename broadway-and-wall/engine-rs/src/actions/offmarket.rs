@@ -228,8 +228,9 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     if let Some(pl) = crate::month::firmreview::under_contract(s, bbl) { return Outcome::err(crate::month::firmreview::contract_answer(s, pl)); }
     let month = s.month.0;
     if let Some(prior) = s.approaches.get(bbl) {
-        let shut = if prior.refused && prior.coldUntilM.is_some() { prior.coldUntilM.unwrap().0 } else { prior.q.0 + 6.0 };
-        if month < max(shut, prior.q.0 + 6.0) {
+        // (an owner that named a day is held to it: saves from before had the day twice)
+        let shut = match prior.coldUntilM.filter(|_| prior.refused) { Some(c) => prior.callM.filter(|_| prior.no.is_some()).map_or(c.0, |d| min(c.0, d.0)), None => prior.q.0 + 6.0 };
+        if month < shut {
             let yrs = (shut - month) / 12.0;
             if let (true, Some(said)) = (prior.no.is_some(), prior.say.as_ref()) {
                 return Outcome::err(format!("The owner already said no: \"{said}\" You can ask again from {}, or send an offer now.", crate::month::econ::month_label(shut)));
@@ -285,7 +286,8 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     let Some(st) = st.filter(|st| !st.why.refuses() && number > 0.0) else {
         let say = st.map_or_else(|| "It isn't for sale.".to_string(), |st| stance::says(&st, held.as_ref().filter(|_| owner.is_none()), false));
         let mut a = approach(month, true);
-        a.coldUntilM = Some(JsNum(month + NO_M));
+        // it takes the next call when it said it would, or in a year where that is sooner: nothing is lost by asking early
+        a.coldUntilM = Some(JsNum(min(month + NO_M, st.and_then(|st| st.call_m).unwrap_or(f64::INFINITY))));
         a.no = st.map(|st| st.why.as_str().to_string());
         a.callM = st.and_then(|st| st.call_m).map(JsNum);
         a.reserve = st.filter(|_| number > 0.0).map(|_| JsNum(number));

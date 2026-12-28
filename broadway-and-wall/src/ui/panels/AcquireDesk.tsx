@@ -1,3 +1,4 @@
+import { finalRefused } from "@/shared/acquire";
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { LoanSince } from "@/ui/panels/LoanSince";
 import { useClosingCheck } from "@/ui/closingCheck";
@@ -932,6 +933,10 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
         </div>
       </div>
     );
+  }
+  const refused = game.talks?.[bbl] ? null : finalRefused(game, game.listings.find((l) => l.bbl === bbl));
+  if (refused) {
+    return <div className="hint neg" style={{ marginTop: 6 }}>Final offer of {usd(refused.price)} refused {monthLabel(refused.m)}. No more offers on this listing.</div>;
   }
   const offerPriceRounded = Math.round(offerPrice);
   const seller = sellerOf(game, parcels, bbl);

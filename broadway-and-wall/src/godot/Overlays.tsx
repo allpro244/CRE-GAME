@@ -46,7 +46,7 @@ function layer(): HTMLElement {
     l = document.createElement("div");
     l.id = "godot-chips";
     l.className = "godot-chips";
-    // inside the app, so the chips take its theme (the --card, --ink… variables live there)
+    // inside the app, so the chips take its theme (the --surface-1, --text… variables live there)
     (document.querySelector(".app") ?? document.body).appendChild(l);
   }
   return l;

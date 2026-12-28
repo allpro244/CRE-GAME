@@ -28,20 +28,15 @@
 
 .app .topbar .tstat-label { display: flex; align-items: baseline; gap: 6px; }
 .app .tstat-delta { display: inline-flex; align-items: baseline; }
-.app .tstat-delta .delta-chip {
-  padding: 0; background: none; border: 0;
-  font: 600 11px/1.3 var(--font-mono);
-text-transform: none;
-}
 .app .tstat-of {
-  font: 500 11px/1.3 var(--font-mono);
+  font: 500 11px/1.3 var(--font-ui);
 text-transform: none;
   color: var(--text-3);
 }
 /* The revolver's drawn amount is money owed at a rate: read at a glance (owner, 2026-12-11: "too small"). */
 .app .tstat-of.tstat-used { font-size: 12px; font-weight: 600; color: var(--text-2); }
 .app .tstat-of.tstat-used.neg { color: var(--neg); }
-.app .tstat-rank { font: 700 11px/1.3 var(--font-mono);}
+.app .tstat-rank { font: 700 11px/1.3 var(--font-ui);}
 .app .tstat-rank.up { color: var(--pos); }
 .app .tstat-rank.down { color: var(--neg); }
 
@@ -89,7 +84,7 @@ text-transform: none;
 /* A card is a card: the same arrival for all of them, so a new one reads
    as new rather than as the screen flickering. */
 .app .modal-backdrop > .modal,
-.app .delivery-ceremony > .delivery-stamp { animation: card-arrive 0.2s var(--ease, ease-out); }
+.app .delivery-ceremony > .delivery-stamp { animation: card-arrive 0.2s var(--ease); }
 /* Motion only, never a fade from zero: under a slow compositor the animation
    was measured sitting at t=0 for 300ms+, and a decision card must never be
    invisible while it holds the screen. */
@@ -141,18 +136,13 @@ text-transform: none;
 .app .docket-row { grid-template-columns: 46px minmax(0, 1fr) auto auto; align-items: start; }
 /* Baseline alignment let the 24px Later button hang 20px below a two-line
    title; every snoozable row was a line taller than its words. */
-.app .docket-row .docket-tag { margin-top: 2px; }
-.app .docket-row .docket-tag { justify-self: start; text-align: center; }
 .app .docket-list {
   padding-bottom: 14px;
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
 }
 /* Zero width: the invisible arrow used to wrap onto a line of its own. */
-.app .docket-go { display: inline-block; width: 0; white-space: nowrap; overflow: visible; color: var(--accent, #9a6a12); opacity: 0; transition: opacity 0.12s; }
-.app .docket-title-link:hover .docket-go,
-.app .docket-title-link:focus-visible .docket-go { opacity: 1; }
-.app .docket-title-link:hover { color: var(--accent, inherit); }
+.app .docket-title-link:hover { color: var(--accent); }
 
 /* ---------- the layer order, written down once -------------------------
    map chrome 20-30 · desk pages 50 · status bar 60 · toasts & flashes 70 ·
@@ -180,13 +170,13 @@ text-transform: none;
   padding: 10px 18px 12px;
   background: var(--surface-1);
   border-top: 1px solid var(--border);
-  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  border-radius: 0 0 var(--radius) var(--radius);
   box-shadow: 0 -6px 16px -10px rgba(0, 0, 0, 0.25);
   transition: opacity 0.15s, transform 0.15s;
 }
 .app .panel-cta-hidden { opacity: 0; transform: translateY(8px); pointer-events: none; }
 .app .panel-cta-txt { display: flex; flex-direction: column; min-width: 0; }
-.app .panel-cta-price { font: 600 var(--fs-md)/1.2 var(--font-mono); color: var(--text); }
+.app .panel-cta-price { font: 600 var(--fs-md)/1.2 var(--font-ui); color: var(--text); }
 .app .panel-cta-sub { font-size: var(--fs-xs); color: var(--text-3); }
 @media (max-width: 1100px) { .app .panel-cta { margin-inline: -18px; } }
 
@@ -194,16 +184,13 @@ text-transform: none;
 .app .map-fault {
   position: absolute; inset: 0; z-index: 1;
   display: flex; align-items: center; justify-content: center;
-  background: var(--surface-0, #e9eef1);
+  background: var(--surface-0);
 }
 .app .map-fault-card {
-  max-width: 460px; padding: var(--sp-6, 24px) var(--sp-6, 24px) var(--sp-5, 20px);
+  max-width: 460px; padding: var(--sp-5) var(--sp-5) var(--sp-5);
   background: var(--surface-1); border: 1px solid var(--border);
-  border-radius: var(--radius-lg); box-shadow: var(--shadow-3);
+  border-radius: var(--radius); box-shadow: var(--shadow-3);
 }
-
-/* A flat month says nothing; the label row stays quiet unless it moved. */
-.app .tstat-delta .delta-flat { display: none; }
 
 /* The toast lane is centred on the open map to the right of the docket,
    not on the whole window — centred on the window, its left edge ran over
@@ -233,7 +220,7 @@ text-transform: none;
    setting rather than a row of unrelated buttons. */
 .app .seg {
   display: inline-flex; align-items: stretch;
-  border: 1px solid var(--border); border-radius: var(--radius-sm, 3px);
+  border: 1px solid var(--border); border-radius: var(--radius);
   overflow: hidden; background: var(--surface-1);
 }
 .app .seg > .btn {
@@ -241,7 +228,7 @@ text-transform: none;
   border-left: 1px solid var(--border);
 }
 .app .seg > .btn:first-child { border-left: 0; }
-.app .seg > .btn.btn-on { background: var(--accent-soft, #f3e3bd); color: var(--text); font-weight: 650; }
+.app .seg > .btn.btn-on { background: var(--accent-soft); color: var(--text); font-weight: 650; }
 
 .app .lease-ctl {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
@@ -254,38 +241,12 @@ text-transform: none;
 /* ---------- empty states: one card that says how the room fills -------- */
 .app .empty-desk {
   grid-column: 1 / -1;
-  padding: var(--sp-5, 20px) var(--sp-6, 24px);
-  border: 1px dashed var(--border-strong, var(--border));
-  border-radius: var(--radius-lg);
+  padding: var(--sp-5) var(--sp-5);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
   background: var(--surface-1);
 }
-.app .empty-desk-title { font: 600 var(--fs-lg, 20px)/1.3 var(--font-display); margin-bottom: 8px; }
-.app .empty-desk-lines { display: grid; gap: 6px; color: var(--text-2); font-size: var(--fs-sm); max-width: 680px; }
-
-/* ---------- stepper: an order you can see -------------------------------- */
-.app .stepper {
-  display: flex; align-items: stretch; gap: 0;
-  margin: 10px 0 12px;
-  border: 1px solid var(--border); border-radius: var(--radius-md, 3px);
-  overflow: hidden; background: var(--surface-1);
-}
-.app .stepper-step {
-  flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 8px;
-  padding: 9px 10px; border: 0; border-left: 1px solid var(--border);
-  background: transparent; color: var(--text-2);
-  font: 600 var(--fs-sm)/1.2 var(--font-ui); cursor: pointer;
-}
-.app .stepper-step:first-child { border-left: 0; }
-.app .stepper-step:hover { background: var(--surface-2); color: var(--text); }
-.app .stepper-step.on { background: var(--accent-soft, #f3e3bd); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent-bright, #d19a32); }
-.app .stepper-n {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 20px; height: 20px; border-radius: 50%;
-  font: 700 11px/1 var(--font-mono);
-  border: 1px solid var(--border-strong, var(--border)); color: var(--text-3); background: var(--surface-1);
-}
-.app .stepper-step.on .stepper-n { background: var(--accent-bright, #d19a32); border-color: transparent; color: #fff; }
-.app .stepper-step.done .stepper-n { background: var(--pos-soft, #e3f0e5); border-color: transparent; color: var(--pos, #2e7a3f); }
+.app .empty-desk-title { font: 600 var(--fs-lg)/1.3 var(--font-ui); margin-bottom: 8px; }
 
 /* ---------- switch ---------------------------------------------------- */
 .app .switch {
@@ -295,15 +256,15 @@ text-transform: none;
 }
 .app .switch-track {
   position: relative; width: 36px; height: 20px; flex: none;
-  border-radius: 3px; background: var(--surface-3, #d8d2c4);
-  border: 1px solid var(--border-strong, var(--border));
+  border-radius: 3px; background: var(--surface-3);
+  border: 1px solid var(--border-strong);
 }
 .app .switch-knob {
   position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
   border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
-.app .switch.on { color: var(--pos, #2e7a3f); }
-.app .switch.on .switch-track { background: var(--pos, #2e7a3f); border-color: transparent; }
+.app .switch.on { color: var(--pos); }
+.app .switch.on .switch-track { background: var(--pos); border-color: transparent; }
 .app .switch.on .switch-knob { transform: translateX(16px); }
 
 /* ---------- stat strips balance their rows ----------------------------
@@ -350,13 +311,12 @@ text-transform: none;
 .app .start-inner { margin: 4vh 0 auto; }
 
 /* The month turning, shown where the month is. */
-.app .tstat-tick-turn { animation: tstat-turn 0.9s var(--ease, ease-out); border-radius: 3px; }
+.app .tstat-tick-turn { animation: tstat-turn 0.9s var(--ease); border-radius: 3px; }
 @keyframes tstat-turn {
-  0% { background: color-mix(in srgb, var(--accent-bright, #d19a32) 35%, transparent); }
+  0% { background: color-mix(in srgb, var(--accent-bright) 35%, transparent); }
   100% { background: transparent; }
 }
 @media (prefers-reduced-motion: reduce) { .app .tstat-tick-turn { animation: none; } }
-.app .docket-tag-next { color: #fff; background: var(--accent-bright, #d19a32); border-color: transparent; }
 .app .docket-nudge .docket-title { font-weight: 600; }
 
 /* ---------- bad values are red, in every grid ---------------------------
@@ -391,25 +351,25 @@ text-transform: none;
   display: flex; align-items: center; gap: 10px;
   margin: 0 0 14px; padding: 9px 12px;
   border: 1px solid color-mix(in srgb, var(--neg) 35%, transparent);
-  background: var(--neg-soft); border-radius: var(--radius-md);
+  background: var(--neg-soft); border-radius: var(--radius);
   font-size: var(--fs-sm); color: var(--text);
 }
 .app .desk-alarm > span:nth-child(2) { flex: 1; }
 .app .desk-alarm-mark {
   display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none;
-  border-radius: 50%; background: var(--neg); color: #fff; font: 700 11px/1 var(--font-mono);
+  border-radius: 50%; background: var(--neg); color: #fff; font: 700 11px/1 var(--font-ui);
 }
 
 /* A long card keeps its verbs on screen. */
 .app .modal .counter-actions {
-  position: sticky; bottom: calc(-1 * var(--sp-5, 20px)); z-index: 2;
-  margin: 12px calc(-1 * var(--sp-6, 24px)) 0; padding: 10px var(--sp-6, 24px);
+  position: sticky; bottom: calc(-1 * var(--sp-5)); z-index: 2;
+  margin: 12px calc(-1 * var(--sp-5)) 0; padding: 10px var(--sp-5);
   background: var(--surface-2); border-top: 1px solid var(--border);
 }
 /* Tall cards start below the queue pill rather than under it. */
 .app:has(.card-queue) > .modal-backdrop { padding-top: 96px; }
 .app:has(.card-queue) > .modal-backdrop > .modal { max-height: calc(100vh - 124px); }
-.app .modal > .modal-actions { position: sticky; bottom: calc(-1 * var(--sp-5, 20px)); z-index: 2; }
+.app .modal > .modal-actions { position: sticky; bottom: calc(-1 * var(--sp-5)); z-index: 2; }
 .app .modal > .modal-actions:not(:last-child) { bottom: 0; }
 .app .tstat-of.neg { color: var(--neg); font-weight: 600; }
 
@@ -433,11 +393,10 @@ text-transform: none;
 .app .ops-choice-read { font-size: var(--fs-xs); color: var(--text-3); }
 /* What a choice costs against the one in force, under its label. */
 .app .ops-choice .seg .btn { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.15; }
-.app .ops-delta { font-family: var(--font-mono); font-size: 11px; color: var(--text-3); margin-top: 2px; }
+.app .ops-delta { font-family: var(--font-ui); font-size: 11px; color: var(--text-3); margin-top: 2px; }
 .app .ops-delta.neg { color: var(--neg); }
 .app .ops-delta.pos { color: var(--pos); }
-.app .news-repeat { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
-.app .docket-more-btn { appearance: none; background: none; border: 0; text-align: left; cursor: pointer; padding: 2px 0 0; font: inherit; font-size: 12px; color: var(--accent, #9a6a12); }
+.app .docket-more-btn { appearance: none; background: none; border: 0; text-align: left; cursor: pointer; padding: 2px 0 0; font: inherit; font-size: 12px; color: var(--accent); }
 .app .docket-more-btn:hover { text-decoration: underline; }
 
 /* ---------- no half-empty pages -------------------------------------------
@@ -456,7 +415,7 @@ text-transform: none;
 }
 .app .refi-intro { display: flex; flex-wrap: wrap; gap: 2px 18px; align-items: baseline; margin-bottom: 6px; }
 .app .refi-intro > .hint { margin: 0 !important; }
-.app .refi-pick .tbl tbody tr[tabindex="0"]:focus-visible { outline: 2px solid var(--accent, #9a6a12); outline-offset: -2px; }
+.app .refi-pick .tbl tbody tr[tabindex="0"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 /* A folded hint showed a sliver of its third line: the clamp hides overflow
    below the box's content edge, and the 6px bottom padding sat under it. */
 .app .page .hint.hint-fold { padding-bottom: 0; margin-bottom: 6px; }
@@ -506,8 +465,8 @@ text-transform: none;
 .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .k, .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .v { padding: 5px 10px; border-bottom: 1px solid var(--border); }
 /* the number starts where its label ends: no stretch of white between them (owner, 2026-11-12) */
 .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .v { text-align: left; padding-left: 4px; }
-.app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > :nth-child(4n+3), .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > :nth-child(4n+4) { background: color-mix(in srgb, var(--ink) 4%, transparent); }
-.app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .k:hover, .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .k:hover + .v, .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .k:has(+ .v:hover), .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .v:hover { background: color-mix(in srgb, var(--accent, var(--ink)) 12%, transparent); }
+.app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > :nth-child(4n+3), .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > :nth-child(4n+4) { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .k:hover, .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .k:hover + .v, .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .k:has(+ .v:hover), .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .v:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 /* Two pairs a row from 1,000px, each bounded (at most ~550px) so a number sits
    next to its label: each column only as wide as its longest entry: a row is four children, and every other row
    is 8n+5 .. 8n+8. */
@@ -517,9 +476,9 @@ text-transform: none;
     justify-content: start;
   }
   .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > :nth-child(4n+3), .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > :nth-child(4n+4) { background: none; }
-  .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > :nth-child(8n+5), .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > :nth-child(8n+6), .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > :nth-child(8n+7), .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > :nth-child(8n+8) { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+  .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > :nth-child(8n+5), .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > :nth-child(8n+6), .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > :nth-child(8n+7), .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > :nth-child(8n+8) { background: color-mix(in srgb, var(--text) 4%, transparent); }
   .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .v:nth-child(4n+2) { margin-right: 32px; }
-  .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .k:hover, .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .k:hover + .v, .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .k:has(+ .v:hover), .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .v:hover { background: color-mix(in srgb, var(--accent, var(--ink)) 12%, transparent); }
+  .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .k:hover, .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .k:hover + .v, .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .k:has(+ .v:hover), .app .page-backdrop .grid:not(:has(> :not(.k):not(.v))) > .v:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 }
 /* "· Open →" on every row of a clickable table is nineteen copies of the same
    word. It shows on the row under the pointer or the keyboard. */
@@ -570,7 +529,7 @@ text-transform: none;
   background: color-mix(in srgb, var(--text-3) 22%, transparent);
 }
 .app .clock-progress-fill {
-  height: 100%; background: var(--accent-bright, #b08d3f);
+  height: 100%; background: var(--accent-bright);
   transform-origin: left center; transform: scaleX(0.04);
   animation: clock-fill 1s cubic-bezier(0.25, 0.6, 0.4, 1) forwards;
 }
@@ -593,15 +552,15 @@ text-transform: none;
 @media (min-width: 1000px) {
   .app .page-backdrop .stat-col .grid:not(:has(> :not(.k):not(.v))) { grid-template-columns: fit-content(60%) minmax(0, max-content); }
   .app .page-backdrop .stat-col .grid:not(:has(> :not(.k):not(.v))) > :nth-child(n) { background: none; margin-right: 0; }
-  .app .page-backdrop .stat-col .grid:not(:has(> :not(.k):not(.v))) > :nth-child(4n+3), .app .page-backdrop .stat-col .grid:not(:has(> :not(.k):not(.v))) > :nth-child(4n+4) { background: color-mix(in srgb, var(--ink) 4%, transparent); }
-  .app .page-backdrop .stat-col .grid:not(:has(> :not(.k):not(.v))) > .k:hover, .app .page-backdrop .stat-col .grid:not(:has(> :not(.k):not(.v))) > .k:hover + .v, .app .page-backdrop .stat-col .grid:not(:has(> :not(.k):not(.v))) > .k:has(+ .v:hover), .app .page-backdrop .stat-col .grid:not(:has(> :not(.k):not(.v))) > .v:hover { background: color-mix(in srgb, var(--accent, var(--ink)) 12%, transparent); }
+  .app .page-backdrop .stat-col .grid:not(:has(> :not(.k):not(.v))) > :nth-child(4n+3), .app .page-backdrop .stat-col .grid:not(:has(> :not(.k):not(.v))) > :nth-child(4n+4) { background: color-mix(in srgb, var(--text) 4%, transparent); }
+  .app .page-backdrop .stat-col .grid:not(:has(> :not(.k):not(.v))) > .k:hover, .app .page-backdrop .stat-col .grid:not(:has(> :not(.k):not(.v))) > .k:hover + .v, .app .page-backdrop .stat-col .grid:not(:has(> :not(.k):not(.v))) > .k:has(+ .v:hover), .app .page-backdrop .stat-col .grid:not(:has(> :not(.k):not(.v))) > .v:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 }
 
 /* the ask against the market, beside its −5 / −1 / Market / +1 / +5 buttons (AskNudge) */
 .app .ask-nudge-v { min-width: 4.2em; font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
-.app .ask-nudge-v.pos { color: var(--good, #1f7a3d); }
-.app .ask-nudge-v.neg { color: var(--bad, #a33a2a); }
-.app .book-type { white-space: nowrap; color: var(--ink-2, #5b5346); }
+.app .ask-nudge-v.pos { color: var(--pos); }
+.app .ask-nudge-v.neg { color: var(--neg); }
+.app .book-type { white-space: nowrap; color: var(--text-2); }
 
 
 /* ---------- lease signed (LeaseToasts.tsx) --------------------------------
@@ -616,7 +575,7 @@ text-transform: none;
   pointer-events: auto; text-align: left; cursor: pointer;
   background: var(--surface-1); color: inherit;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg, 3px); box-shadow: var(--shadow-3);
+  border-radius: var(--radius); box-shadow: var(--shadow-3);
   padding: 10px 12px; font: inherit; font-size: 12px; line-height: 1.35;
   animation: lease-toast-in 180ms ease-out;
 }
@@ -648,7 +607,7 @@ text-transform: none;
 .app .perf-panel {
   width: min(290px, calc(100vw - 32px)); padding: 10px 12px; font-size: 12px; line-height: 1.4;
   background: var(--surface-1); border: 1px solid var(--border);
-  border-radius: var(--radius-lg, 3px); box-shadow: var(--shadow-3);
+  border-radius: var(--radius); box-shadow: var(--shadow-3);
 }
 .app .perf-title { font-size: 11px;opacity: 0.7; margin-bottom: 6px; }
 .app .perf-panel dl { margin: 0; display: grid; gap: 3px; }
@@ -656,9 +615,9 @@ text-transform: none;
 .app .perf-panel dt { opacity: 0.7; }
 .app .perf-panel dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .app .perf-panel .perf-gpu { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.app .perf-good { color: var(--good, #3fa66b); }
-.app .perf-ok { color: var(--warn, #c9962b); }
-.app .perf-bad { color: var(--bad, #d0574f); }
+.app .perf-good { color: var(--pos); }
+.app .perf-ok { color: var(--warn); }
+.app .perf-bad { color: var(--neg); }
 
 
 /* ---------- "More" on the bar (BarMore.tsx) ---------- */

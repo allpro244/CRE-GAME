@@ -482,7 +482,7 @@ export function PortfolioPage() {
             <H k="noi" label="NOI/yr" num />
             <H k="v" label="Value" num title="Appraised value." />
             <H k="debt" label="Debt" num title="Mortgage, mezzanine and share of the portfolio facility." />
-            <H k="dscr" label="DSCR" num title="Debt Service Coverage Ratio. Trailing 12 mo NOI / annual debt service." />
+            <H k="dscr" label="DSCR, last 12 mo" num title="Debt Service Coverage Ratio. Trailing 12 mo NOI / annual debt service." />
             <H k="cf" label="CF/mo" num title="Cash flow. NOI less debt service." />
             <H k="walt" label="WALT" num />
             <H k="dmd" label="Demand" num title="Location demand, 0 to 100." />

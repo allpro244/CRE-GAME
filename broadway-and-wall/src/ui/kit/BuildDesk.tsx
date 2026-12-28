@@ -102,7 +102,7 @@ export function BuildDesk({ bbl, commit = false }: { bbl: string; commit?: boole
   }, [game.seed, game.month, bbl, game.holdings[bbl]?.costBasis]);
 
   // THE MODEL: what the engine will record at delivery
-  const year = START_YEAR + Math.floor(((game.month ?? 0) + (plan?.months ?? 0)) / 12);
+  const year = START_YEAR + Math.floor(((game.month ?? 0) + d.waitM + (plan?.months ?? 0)) / 12);
   const cls = plan ? mainUse(plan.mix) : use === "mixed" ? "office" : use;
   const shops = plan ? (plan.mix.retail ?? 0) > 0.001 : use === "retail";
   const cov = plan?.coverage ?? d.cov;

@@ -13,14 +13,14 @@ use super::{arg, num, text, Outcome};
 type P = JsMap<ParcelRecord>;
 fn ans(v: Value) -> Outcome { Outcome { ret: Some(v), ..Outcome::default() } }
 
-/// landRead's builder ($/sf a builder's best scheme pays; 0 where none does), its scheme (use, floors), and whether
+/// landRead's builder ($/sf a builder's best scheme pays; 0 where none does), the building to put up now (use, floors: screens::built_now), and whether
 /// the builder's number carries the lot's price (winner "builder").
 fn land_read(s: &GameState, rec: &ParcelRecord) -> (f64, Option<(&'static str, f64)>, bool) {
     let Some(mk) = land::market_of(&s.econ) else { return (0.0, None, false) };
     let scheme = land::residual_scheme(rec, &s.econ, &mk).ok().flatten();
     let builder = scheme.as_ref().map_or(0.0, |b| b.psf);
     let winner = land::rec_of(rec, &s.econ).is_some_and(|kr| crate::land::land_read(&kr, &crate::land::Ctx::new(&mk)).1 == 0);
-    (builder, scheme.map(|b| (land::class_of(b.use_), b.floors)), winner)
+    (builder, scheme.as_ref().and_then(crate::month::screens::built_now).map(|(u, b)| (land::class_of(u), b.floors)), winner)
 }
 
 /// buybox.ts landPencils: a lot's ask, with closing, inside what a builder's best scheme pays for it.

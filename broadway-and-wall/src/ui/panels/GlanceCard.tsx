@@ -40,12 +40,12 @@ function Fig({ k, v, bad, warn }: { k: ReactNode; v: string; bad?: boolean; warn
 }
 
 /** The one thing on this deed that needs the owner, if any — most urgent first. */
-function needsYou(game: GameState, rec: ParcelRecord, h: Holding): { text: string; tab: "leasing" | "money" | "build" } | null {
+function needsYou(game: GameState, rec: ParcelRecord, h: Holding): { text: string; tab: "leasing" | "money" | "build"; tone?: "neg" | "warn" } | null {
   const m = game.month;
   const dev = game.developments[h.bbl];
   if (dev) return { text: `Under construction, completes ${monthLabel(dev.deliverM)}`, tab: "build" };
-  if (h.loan?.sweep) return { text: "Covenant breach, cash sweep on", tab: "money" };
-  if (h.loan && h.loan.maturityM - m <= 12) return { text: `Loan due ${monthLabel(h.loan.maturityM)}, ${usd(h.loan.balance)}`, tab: "money" };
+  if (h.loan?.sweep) return { text: "Covenant breach, cash sweep on", tab: "money", tone: "neg" };
+  if (h.loan && h.loan.maturityM - m <= 12) return { text: `Loan due ${monthLabel(h.loan.maturityM)}, ${usd(h.loan.balance)}`, tab: "money", tone: "warn" };
   const soon = h.tenants.filter((t) => t.endM - m <= 12).sort((a, b) => a.endM - b.endM);
   if (soon.length) {
     const feet = soon.reduce((a, t) => a + t.sf, 0);
@@ -85,16 +85,19 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
   const noiYr = ip.noi;
   const dsYr = (h?.loan?.monthlyPmt ?? 0) * 12;
   const d = h ? dscrNow(rec, game, h) : null, test = h ? lenderTest(rec, game, h) : null;
-  const facts: Fact[] = [["Type", useLabel(rec)]];
+  // what decides, then the rest under "More": the area, the rent and the value a foot are in the card's head (ParcelDesk)
+  const facts: Fact[] = [], more: Fact[] = [];
+  const job = game.developments[bbl];
+  facts.push(["Type", dirt || job ? useLabel(rec) : `${useLabel(rec)}, ${rec.floors} floor${rec.floors === 1 ? "" : "s"}, built ${rec.yearBuilt}`]);
   // an asking price is on the card above: the appraisal it is read against goes here
   if (listing && !h) facts.push(["Appraised value", band(bbl, value)]);
-  if (!dirt) facts.push(["Building", `${sf(rec.bldgArea)}, ${rec.floors} floor${rec.floors === 1 ? "" : "s"}, built ${rec.yearBuilt}`]);
-  facts.push(["Lot", sf(rec.lotArea)]);
-  const job = game.developments[bbl];
+  if (listing && !h) facts.push(["Listed until", monthLabel(listing.expiresM - 1), listing.expiresM - 1 <= game.month ? "warn" : ""]);
+  if (listing && !h && !dirt) more.push(["Asking/GSF", `$${Math.round(listing.ask / rec.bldgArea).toLocaleString("en-US")}`]);
+  if (!dirt) more.push(["Lot", sf(rec.lotArea)]);
   if (job) facts.push(["Building", `${sf(job.sf)}, ${job.floors} floor${job.floors === 1 ? "" : "s"}`]);
   else if (dirt) facts.push(["Buildable", sf(maxBuildable(rec).gsf)]);
-  if (avgRent !== null) facts.push(["In-place rent", `$${avgRent.toFixed(2)}/sf, market $${mktRent.toFixed(2)}`]);
-  if (h && h.tenants.length) facts.push([<Gloss key="w" term="WALT" />, `${walt(h, game.month).toFixed(1)} yr`]);
+  if (avgRent !== null) more.push(["In-place rent", `$${avgRent.toFixed(2)}/sf, market $${mktRent.toFixed(2)}`]);
+  if (h && h.tenants.length) more.push([<Gloss key="w" term="WALT" />, `${walt(h, game.month).toFixed(1)} yr`]);
   if (d !== null) facts.push(["Cash flow after debt service", `${usd(noiYr - dsYr)}/yr`, noiYr - dsYr < 0 ? "neg" : ""]);
   // the lender's test only where it wants looking at; the loan's own pages always have it
   if (test?.close) facts.push([test.label, `${test.words}${test.failing ? "" : `, ${test.when}`}`, test.failing ? "neg" : "warn"]);
@@ -105,12 +108,10 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
     const free = Math.max(0, ...h.tenants.map((t) => t.freeUntilM ?? 0));
     facts.push([<Gloss key="n" term="NOI">NOI last month</Gloss>, `${usd(month)}${free > game.month ? `, free rent to ${monthLabel(free)}` : ""}`]);
   }
-  if (occ && !occ.fullyLet && occ.remainderSf > 0) facts.push(["Too small to lease", sf(occ.remainderSf)]);
+  if (occ && !occ.fullyLet && occ.remainderSf > 0) more.push(["Too small to lease", sf(occ.remainderSf)]);
   if (owner) facts.push(["Owner", owner.operator
     ? <FirmLink key="o" name={owner.name} id={owner.id} />
     : <button key="o" type="button" className="tb-link" onClick={() => { st.openProperty(bbl, "deal"); }}>{owner.name}</button>]);
-  // what the building trades at a foot: the ask when it is listed, else the mark
-  const pricePsf = !dirt ? (listing && !h ? listing.ask : at) / rec.bldgArea : null;
 
   const alert = h ? needsYou(game, rec, h) : null;
 
@@ -135,7 +136,6 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
               bad={noiYr < 0} />
             <Fig k="Occupancy" v={occ ? occLabel(occ) : `${(ip.occ * 100).toFixed(0)}%`}
               warn={(occ ? occ.lettableOcc : ip.occ) < 0.75} />
-            {pricePsf !== null && <Fig k={listing && !h ? "Asking/GSF" : "Value/GSF"} v={`$${Math.round(pricePsf).toLocaleString("en-US")}`} />}
             {h
               ? (d !== null
                 ? <Fig k={<><Gloss term="DSCR" />{dscrNowLabel(h).slice(4)}</>} v={cover(d)} bad={uncovered(d)} />
@@ -145,8 +145,9 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
         )}
       </div>
       <div className="glance-facts"><Facts rows={facts} /></div>
+      {more.length > 0 && <details className="more-fold"><summary>More</summary><Facts rows={more} /></details>}
       {alert && (
-        <button type="button" className="glance-alert" onClick={() => open(alert.tab)}>{alert.text}</button>
+        <button type="button" className={"glance-alert" + (alert.tone ? ` ${alert.tone}` : "")} onClick={() => open(alert.tab)}>{alert.text}</button>
       )}
       <div className="btn-row glance-acts">
         <button type="button" className="btn btn-sm" onClick={() => open()}>Open building</button>

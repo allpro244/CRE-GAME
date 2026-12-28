@@ -539,6 +539,19 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
   return { ...base, moves: movesFor(game, parcels, base) };
 }
 
+/** What the next DSCR test does to a loan under its minimum today: the paydown it takes, or the cash sweep. To do and the Debt section both print it. */
+export function testOutcome(game: GameState, parcels: ParcelTable, { h, rec, bbl, debt }: Omit<FileRead, "moves">): string {
+  const at = monthLabel(nextCovenantTestMonth(game.month, h.loan ?? undefined));
+  // (what the test will take on its own date, as Open items has it: sized on today's average it read $4,115 beside $540K)
+  const said = loanTests(game, parcels).find((x) => x.bbl === bbl);
+  const next = said ? said.need : (debt.dscr ?? 0) > 0 ? equityCureNeed(rec, game, h, parcels) : 0;
+  return game.noAutoCure ? `Automatic paydown off: the ${at} test fails and a cash sweep starts.`
+    : overWorth(game, parcels, h) ? `Your debt is more than the building is worth, so nothing is paid down at the ${at} test. A cash sweep starts.`
+    : (debt.dscr ?? 0) <= 0 ? `No paydown passes the ${at} test. A cash sweep starts.`
+    : next > Math.max(0, game.cash) ? `${at} test needs about ${usd(next)}, cash ${usd(Math.max(0, game.cash))}. If short, a cash sweep starts.`
+    : next > 0 ? `${at} test takes about ${usd(next)} cash as paydown.` : "";
+}
+
 /**
  * WHAT TO DO NEXT, most pressing first. Every line is a fact already on this
  * deed (a date, a covenant test, an empty floor, a letter on the desk) with the
@@ -578,20 +591,10 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
       // how much, or what the next test would take. Both, from the engine:
       // `curedPaid` and the same sizing the cure uses (`equityCureNeed`).
       const loan = h.loan!;
-      const testM = nextCovenantTestMonth(month, loan);
-      // (what the test will take on its own date, as Open items has it: sized on today's average it read $4,115 beside $540K)
-      const said = loanTests(game, parcels).find((x) => x.bbl === bbl);
-      const next = said ? said.need : debt.dscr > 0 ? equityCureNeed(rec, game, h, parcels) : 0;
       const cured = loan.curedPaid ?? 0;
       const record = cured > 0 ? ` ${usd(cured)} paid down at earlier tests.` : "";
-      const ahead = game.noAutoCure
-        ? ` Automatic paydown off: the ${monthLabel(testM)} test fails and a cash sweep starts.`
-        : overWorth(game, parcels, h) ? ` Your debt is more than the building is worth, so nothing is paid down at the ${monthLabel(testM)} test. A cash sweep starts.`
-        : debt.dscr <= 0
-          ? ` No paydown passes the ${monthLabel(testM)} test. A cash sweep starts.`
-          : next > Math.max(0, game.cash) ? ` ${monthLabel(testM)} test needs about ${usd(next)}, cash ${usd(Math.max(0, game.cash))}. If short, a cash sweep starts.`
-          : next > 0 ? ` ${monthLabel(testM)} test takes about ${usd(next)} cash as paydown.` : "";
-      out.push({ key: "dscr", tone: "urgent", verb: "Cure DSCR", line: `${cover}Tested ${loan.testM && !loan.sweep && !loan.dscrFail ? "each December" : "quarterly"}.${record}${ahead}`, act: { kind: "bench", mode: "debt", label: "Open debt" } });
+      const ahead = testOutcome(game, parcels, f);
+      out.push({ key: "dscr", tone: "urgent", verb: "Cure DSCR", line: `${cover}Tested ${loan.testM && !loan.sweep && !loan.dscrFail ? "each December" : "quarterly"}.${record}${ahead && ` ${ahead}`}`, act: { kind: "bench", mode: "debt", label: "Open debt" } });
     }
   }
   if (!out.some((m) => m.key === "sweep" || m.key === "dscr")) {

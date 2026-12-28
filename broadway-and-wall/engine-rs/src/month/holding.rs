@@ -275,14 +275,21 @@ pub fn holding_noi_yr(rec: &ParcelRecord, e: &Econ, h: &HoldView, current_q: f64
 /// there is none, and the roll as it stands is the one to read.
 pub fn signed_roll(tenants: &[Tenant], month: f64) -> Option<Vec<Tenant>> {
     if !tenants.iter().any(|t| t.renewal.is_some()) { return None; }
-    Some(tenants.iter().map(|t| {
-        let mut t = t.clone();
-        if let Some(r) = t.renewal.take() {
-            (t.rentPsf, t.sf, t.bumpPct, t.rentM) = (r.rentPsf, r.sf, Some(r.bumpPct), Some(JsNum(month)));
-            t.freeUntilM = (r.freeM.0 > 0.0).then_some(JsNum(month + r.freeM.0));
-        }
-        t
-    }).collect())
+    Some(tenants.iter().map(|t| if t.renewal.is_some() { renewed(t, month) } else { t.clone() }).collect())
+}
+/// A tenant on the renewal it signed ahead, started in month `from`. A base-year lease has that year's costs for its base: none
+/// written, which `recovery_for` reads as the costs of the day.
+pub fn renewed(t: &Tenant, from: f64) -> Tenant {
+    let mut t = t.clone();
+    if let Some(r) = t.renewal.take() {
+        (t.rentPsf, t.sf, t.bumpPct, t.rentM, t.baseStopPsf) = (r.rentPsf, r.sf, Some(r.bumpPct), Some(JsNum(from)), None);
+        t.freeUntilM = (r.freeM.0 > 0.0).then_some(JsNum(from + r.freeM.0));
+    }
+    t
+}
+/// Whether space not ready until `ready_m` is what is held for the renewal of a tenant that takes more room (signing.rs `sign_loi`).
+pub fn held_for(t: &Tenant, sf: f64, ready_m: f64) -> bool {
+    t.renewal.as_ref().is_some_and(|r| r.sf.0 > t.sf.0 && ready_m == r.fromM.0 + 1.0 && (r.sf.0 - t.sf.0 - sf).abs() < 0.5)
 }
 /// What a tenant has still to pay to the end of its lease: today's rent until a renewal signed ahead starts, then the renewal's.
 pub fn rent_left(t: &Tenant, month: f64) -> f64 {

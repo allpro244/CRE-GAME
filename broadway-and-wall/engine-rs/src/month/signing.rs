@@ -407,9 +407,8 @@ pub(super) fn no_renewal(s: &mut GameState, l: &LOI, why: &str) {
 }
 /// The space held for a renewal that takes more room (`sign_loi`), let go: it starts, or the tenant is no more.
 pub(super) fn release_held(h: &mut Holding, t: &Tenant) {
-    let Some(r) = t.renewal.as_ref().filter(|r| r.sf.0 > t.sf.0) else { return };
     let Some(v) = h.makeReady.as_mut() else { return };
-    if let Some(i) = v.iter().position(|x| x.r#use == t.r#use && x.readyM.0 == r.fromM.0 + 1.0 && x.sf.0 == r.sf.0 - t.sf.0) { v.remove(i); }
+    if let Some(i) = v.iter().position(|x| x.r#use == t.r#use && holding::held_for(t, x.sf.0, x.readyM.0)) { v.remove(i); }
     if v.is_empty() { h.makeReady = None; }
 }
 /// The renewals whose month has come (`Tenant.renewal`): the rent, the raise, the free months and the space are the new lease's
@@ -433,7 +432,7 @@ pub(super) fn renewals_start(s: &mut GameState, rec: &ParcelRecord, bbl: &str) {
             if sf < was.sf.0 {
                 let block = ld::block_id_for_sf(rec, h, &use_, was.sf.0 - sf);
                 h.makeReady.get_or_insert_with(Vec::new).push(HoldingMakeReadyItem { sf: JsNum(was.sf.0 - sf), readyM: JsNum(month + lr::make_ready_months(&use_)), r#use: was.r#use, blockId: block.map(JsNum) });
-            } else { use_up_shell(h, &use_, sf - was.sf.0); }
+            }
             note_tenant_sf_change(s, &use_, was.sf.0 - sf);
         }
         let stop = { let h = s.holdings.get(bbl).unwrap(); stop_psf_now(rec, &s.econ, h, was.r#use.map(|u| u.as_str())) };
@@ -542,7 +541,8 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
         charge(s, l, l.sf.0);
         let from = max(month, s.holdings.get(bbl).unwrap().tenants[i].endM.0);
         starts = from;
-        // more room is held for it until then, as space signed for is
+        // more room is fitted out now, on what was paid today, and held for it until then, as space signed for is
+        if add > 0.0 { use_up_shell(s.holdings.get_mut(bbl).unwrap(), &use_, add); }
         if from > month && add > 0.0 {
             let h = s.holdings.get_mut(bbl).unwrap();
             let u = h.tenants[i].r#use;

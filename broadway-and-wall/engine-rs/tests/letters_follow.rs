@@ -163,13 +163,13 @@ fn a_renewal_starts_when_the_old_lease_ends() {
             (l.kind, l.r#use, l.tenantIdx, l.tourId, l.freeM) = (LOIKind::Renewal, t.r#use, Some(JsNum(0.0)), None, JsNum(2.0));
             let vac = lr::use_vacant_sf(&rec, s.holdings.get(b).unwrap(), t.r#use.unwrap().as_str(), Some(m));
             // (and more of it for others)
-            let more = if n % 3 == 1 && vac > 5_000.0 { 1_000.0 } else { 0.0 };
+            let more = if n % 3 == 1 && vac > 5_000.0 { 1_000.3 } else { 0.0 };
             (l.sf, l.rentPsf) = (JsNum(if n % 3 == 0 && t.sf.0 > 6_000.0 { (t.sf.0 / 2.0).round() } else { t.sf.0 + more }), JsNum((t.rentPsf.0 * 0.8).round()));
             s.lois.push(l.clone());
             answer(s, p, l.id.0, respond::Action::Accept, None).unwrap();
             let h = s.holdings.get(b).unwrap();
             assert_eq!(h.tenants[0].endM.0, m + 4.0 + 60.0 + 2.0, "the term runs from the old lease's end");
-            assert_eq!(lr::use_vacant_sf(&rec, h, t.r#use.unwrap().as_str(), Some(m)), vac - more, "the space it gives back is still its own, and more is held for it");
+            assert_eq!(lr::use_vacant_sf(&rec, h, t.r#use.unwrap().as_str(), Some(m)).round(), (vac - more).round(), "the space it gives back is still its own, and more is held for it");
             assert_eq!((h.tenants[0].rentPsf, h.tenants[0].sf), (t.rentPsf, t.sf), "it pays the old lease");
             assert_eq!(holding::signed_roll(&h.tenants, m).unwrap()[0].sf, l.sf, "and has signed the new one");
             ids.push((b.clone(), rec, t, l));

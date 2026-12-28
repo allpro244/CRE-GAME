@@ -9,7 +9,7 @@
 @container prop (max-width: 520px) { :is(.app, .pf-drawer) .stat-strip.key-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 :is(.app, .pf-drawer) .key-fig { min-width: 0; }
 :is(.app, .pf-drawer) .key-value {
-  margin-top: 4px; font-family: var(--font-mono); font-size: 20px; font-weight: 560;
+  margin-top: 4px; font-family: var(--font-ui); font-size: 20px; font-weight: 560;
 line-height: 1.15; color: var(--text); white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis;
 }
@@ -17,7 +17,7 @@ line-height: 1.15; color: var(--text); white-space: nowrap;
 :is(.app, .pf-drawer) .key-sub { margin-top: 3px; font-size: 12px; color: var(--text-2); line-height: 1.35; }
 :is(.app, .pf-drawer) .key-sub .pos { color: var(--pos); }
 :is(.app, .pf-drawer) .key-sub .neg { color: var(--neg); }
-:is(.app, .pf-drawer) .key-est { color: var(--warn, #b07a1a); text-transform: none;font-weight: 500; }
+:is(.app, .pf-drawer) .key-est { color: var(--warn); text-transform: none;font-weight: 500; }
 
 /* the sections */
 :is(.app, .pf-drawer) .memo { margin-top: 4px; counter-reset: memo; }
@@ -30,11 +30,11 @@ line-height: 1.15; color: var(--text); white-space: nowrap;
 :is(.app, .pf-drawer) .memo-sec { min-width: 0; }
 :is(.app, .pf-drawer) .memo-head {
   display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px;
-  font-family: var(--font-display, var(--serif)); font-size: 15px; font-weight: 600; color: var(--text);
+  font-family: var(--font-ui); font-size: 15px; font-weight: 600; color: var(--text);
 }
 :is(.app, .pf-drawer) .memo-n::before { counter-increment: memo; content: counter(memo); }
 :is(.app, .pf-drawer) .memo-n {
-  font: 600 11px/1 var(--font-mono); color: var(--text-3);
+  font: 600 11px/1 var(--font-ui); color: var(--text-3);
   border: 1px solid var(--border); border-radius: 3px; padding: 2px 5px;
 }
 :is(.app, .pf-drawer) .memo-note { margin-left: auto; font: 500 12px/1.3 var(--font-ui); color: var(--text-3); }

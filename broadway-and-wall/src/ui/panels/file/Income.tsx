@@ -43,7 +43,7 @@ export function IncomeStage({ f, game, onRenew }: { f: FileRead; game: GameState
         <LineChart height={150} zeroBase series={[{ label: "NOI/yr", color: "var(--teal)", pts: hist.map((r) => r[3]) }]}
           yFmt={(v) => usd(v)} xLabels={[monthLabel(hist[0][0]), monthLabel(hist[hist.length - 1][0])]} xAt={(i) => monthLabel(hist[i][0])} />
         <div className="pf-stage-sub">Occupancy</div>
-        <LineChart height={110} series={[{ label: "Occupancy", color: "var(--gold)", pts: hist.map((r) => r[1] / 10) }]}
+        <LineChart height={110} series={[{ label: "Occupancy", color: "var(--accent)", pts: hist.map((r) => r[1] / 10) }]}
           yFmt={(v) => `${Math.round(v)}%`} xLabels={[monthLabel(hist[0][0]), monthLabel(hist[hist.length - 1][0])]} xAt={(i) => monthLabel(hist[i][0])} />
       </> : <div className="pf-lever-text pf-dim">No quarterly history yet.</div>}
       {rollYr > 0 && <>

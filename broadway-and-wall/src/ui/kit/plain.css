@@ -12,7 +12,7 @@
 .app .keyfig-go { cursor: pointer; }
 .app .keyfig-go .keyfig-label { text-decoration: underline; text-decoration-color: var(--accent-line); text-underline-offset: 3px; }
 .app .keyfig-go:hover .keyfig-label { color: var(--text); text-decoration-color: currentColor; }
-.app .keyfig-go:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius-sm); }
+.app .keyfig-go:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius); }
 
 /* ---------- a menu ---------- */
 .row-menu { position: relative; display: inline-block; }
@@ -28,18 +28,18 @@
 .row-menu-list {
   position: fixed; z-index: 95;
   display: flex; flex-direction: column; min-width: 150px; overflow-y: auto;
-  background: var(--paper); border: 1px solid var(--card-line);
-  border-radius: var(--r-sm); box-shadow: 0 6px 18px rgba(43, 37, 26, 0.18);
+  background: var(--surface-1); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: 0 6px 18px rgba(43, 37, 26, 0.18);
   padding: 3px;
 }
 .row-menu-item {
   all: unset; box-sizing: border-box; cursor: pointer; flex: none;
-  padding: 5px 10px; border-radius: 3px; font-size: 13px; color: var(--ink);
+  padding: 5px 10px; border-radius: 3px; font-size: 13px; color: var(--text);
   white-space: nowrap; text-align: left;
 }
 .row-menu-item.neg { color: var(--neg); }
-.row-menu-item:hover:not(:disabled), .row-menu-item:focus-visible { background: var(--gold-soft); }
-.row-menu-item:disabled { color: var(--ink-dim); opacity: 0.6; cursor: default; }
+.row-menu-item:hover:not(:disabled), .row-menu-item:focus-visible { background: var(--accent-soft); }
+.row-menu-item:disabled { color: var(--text-3); opacity: 0.6; cursor: default; }
 .row-menu-item.row-menu-on { font-weight: 600; }
 .row-menu-item input { margin: 0 8px 0 0; vertical-align: -2px; pointer-events: none; }
 .row-menu-why { display: block; font-size: 12px; }

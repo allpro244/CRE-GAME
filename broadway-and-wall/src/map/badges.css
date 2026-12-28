@@ -11,11 +11,11 @@
   align-items: center;
   gap: 4px;
   padding: 1px 6px 2px;
-  background: var(--card);
-  border: 1px solid var(--card-line);
-  border-radius: var(--r-sm);
-  color: var(--ink);
-  font-family: var(--font-ui, system-ui, sans-serif);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-family: var(--font-ui);
   font-size: 11px;
   font-weight: 600;
   line-height: 1.5;
@@ -27,7 +27,7 @@
   z-index: 2; /* above the name labels inside the map container, under all app chrome */
 }
 .map-badge:hover { border-color: var(--border-strong); }
-.map-badge:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.map-badge:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* the whole fact, in place of the word on hover or keyboard focus */
 .map-badge-words { display: none; }
@@ -37,10 +37,10 @@
 
 /* Severity tints pair with the word, never replace it: the tiers stay
    legible in monochrome. */
-.badge-danger { border-color: var(--danger); }
-.badge-danger .map-badge-tag { color: var(--danger); }
-.badge-warn { border-color: var(--warning); }
-.badge-warn .map-badge-tag { color: var(--warning); }
+.badge-danger { border-color: var(--neg); }
+.badge-danger .map-badge-tag { color: var(--neg); }
+.badge-warn { border-color: var(--warn); }
+.badge-warn .map-badge-tag { color: var(--warn); }
 .badge-accent { border-color: var(--accent); }
 
 /* The negotiation callout on the selected parcel — one line, slightly
@@ -59,7 +59,7 @@
   pointer-events: none;
   padding: 2px 8px 3px;
   border-radius: 3px;
-  font-family: var(--font-ui, system-ui, sans-serif);
+  font-family: var(--font-ui);
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;

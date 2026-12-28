@@ -45,8 +45,9 @@ import { lastReadings, nwOf } from "@/ui/derive";
 import { usd as usdShort, usdExact as usdFull, usdSigned, pctSigned } from "@/ui/format";
 import { placeName } from "@/ui/placeName";
 import { periodRecap, firmTier, yearReview } from "@/iface/gen/standing";
-import { newGoal, goalVerdict } from "@/iface/gen/goals";
+import { newGoal, goalProgress, goalVerdict } from "@/iface/gen/goals";
 import type { GoalId } from "@/shared/types/engine/goals";
+import { isLive, yearsAtRank } from "@/shared/goals";
 import type { GameSetup } from "@/shared/engineTypes";
 import { isIronman } from "@/shared/setup";
 import { prepareResume } from "@/state/nativeLoad";
@@ -299,7 +300,7 @@ interface AppState {
   /** Standing acquisition criteria: what a broker's first look must match to stop the clock. */
   setBuyBox: (b: import("@/shared/types/engine/buybox").BuyBox | undefined, was?: import("@/shared/types/engine/buybox").BuyBox) => void;
   /** Take on a new goal mid-run; a decided one moves to the record. */
-  setGoal: (id: GoalId) => Promise<void>;
+  setGoal: (id: GoalId | null) => Promise<void>;
   /** Star / unstar a building to follow: the docket says when it lists. */
   toggleWatch: (bbl: string) => void;
   advanceYear: () => void;
@@ -669,9 +670,11 @@ function yearTold(prev: GameState, next: GameState, set: (partial: Partial<AppSt
     const r = yearReview(next, last.y, MILESTONES, START_YEAR);
     // after this tick, so the advance's own month-close toast does not land
     // on the same render and swallow it
-    if (r) out.push(() => setTimeout(() => useStore.setState({
-      toast: { text: `${r.year} annual review. Net worth ${usdShort(r.nw1)}, ${pctSigned(r.nwPct / 100)}.`, kind: "ok", at: Date.now(), yearReview: true },
-    }), 60));
+    if (r) {
+      const same = yearsAtRank(next.yearMarks, last.y), table = useStore.getState().parcels, nw = table ? nwOf(next, table) : 0, aim = isLive(next.goal) ? goalProgress(next, useStore.getState().parcels) : null;
+      const text = `${r.year} annual review. Net worth ${usdShort(r.nw1)}, ${pctSigned(r.nwPct / 100)}. Rank ${r.rank1} of ${r.of}${same > 1 ? `, same for ${same} yr` : ""}.${nw > 0 ? ` Cash ${Math.round((next.cash / nw) * 100)}% of net worth.` : ""}${aim && next.goal ? ` Goal: ${aim.text}.` : ""}`;
+      out.push(() => setTimeout(() => { if (!useStore.getState().yearReviewOpen) useStore.setState({ toast: { text, kind: "ok", at: Date.now(), yearReview: true } }); }, 60));
+    }
   }
   // A milestone is a moment, not a line on the tape.
   const got = MILESTONES.filter((m) => next.milestones?.[m.id] !== undefined && prev.milestones?.[m.id] === undefined).map((m) => m.label);
@@ -1633,10 +1636,11 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (kind0 === "loan-test" || kind0 === "loan-last" || kind0 === "loan-paid") { get().openProperty(bbl0, "money"); return; }
     if (kind0 === "contract-last") { get().openProperty(bbl0, "summary"); return; }
     // (a broker's first look is one building: open it, not the list it will join)
-    if (kind0 === "early-look") { get().openProperty(bbl0, "summary"); return; }
+    if (kind0 === "early-look" || kind0 === "firm-offer") { get().openProperty(bbl0, "summary"); return; }
     if (kind0 === "parts-due") { get().openProperty(bbl0, "works"); return; }
     // (a signed contract opens where it is closed)
     if (kind0 === "contract") { get().openProperty(bbl0, "summary"); return; }
+    if (kind0 === "take-private") { get().openFirm(bbl0); return; }
     if (kind0 === "appraisals") { get().setPage("books"); return; }
     if (kind0 === "record") { get().setPage("investors"); return; }
     // (news of a competitor opens that firm's page; "you" on top opens the table)
@@ -1739,12 +1743,15 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const { game } = get();
     if (!game) return;
     if (game.setup?.sandbox) { toast("Sandbox games have no goals.", "err"); return; }
+    if (game.spectator) return;
     // (asked and used in one breath it was the empty answer: another goal, due in month 0, and failed at once)
-    const goal = await settleReads(() => newGoal(id, game.month, game), () => get().game === game);
-    if (!goal) return;
-    const next = { ...game, goal };
-    const old = game.goal;
-    if (old && (old.doneM !== undefined || old.failedM !== undefined)) next.pastGoals = [...(game.pastGoals ?? []), old];
+    const goal = id && await settleReads(() => newGoal(id, game.month, game), () => get().game === game);
+    if (id && !goal) { toast("This goal is not open any more.", "err"); return; }
+    const next = { ...game, ...(goal ? { goal } : {}) };
+    if (!goal) delete next.goal;
+    // one given up goes on the record too, unless it was picked this month
+    const old = game.goal && isLive(game.goal) ? (game.goal.setM < game.month ? { ...game.goal, droppedM: game.month } : undefined) : game.goal;
+    if (old) next.pastGoals = [...(game.pastGoals ?? []), old];
     set({ game: next, goalCard: null });
     void persist(next);
   },
@@ -1872,7 +1879,11 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         let r: Awaited<ReturnType<typeof spanOffThread>>;
         try {
           await pendingNativeReads();
-          const playing = spanOffThread(game, parcels, bbls, adjacency, 36, get().cardSeen);
+          // A GOAL YOU PICKED IS MEASURED EVERY JANUARY: with one, the run ends there and opens the year's review. Without one
+          // a January has nothing to decide, and the run goes on (test/quiet-clock.mjs).
+          // (from a December, whose review is already out, a year further on)
+          const toJan = 12 - (game.month % 12);
+          const playing = spanOffThread(game, parcels, bbls, adjacency, isLive(game.goal) ? (toJan === 1 ? 13 : toJan) : 36, get().cardSeen);
           keepLastMonth(game, parcels, false);
           r = await playing;
         } catch (error) {
@@ -1891,8 +1902,8 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         void persist(r.s);
         if (r.s.spectator) toast("Advanced to " + monthLabel(r.s.month) + ".");
         void tellMonth(game, r.s, (g) => {
-          const own = [...monthLines()], text = `${r.reason ? stopLine(r) : "Advanced 3 yr, nothing new needs an answer."}${recapBit(game, g)}${marketTurn(game, g).map((x) => ` ${x}.`).join("")}${own.length ? ` ${own.join(". ")}.` : ""}`;
-          return () => { toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined); saidLines(own); };
+          const january = !r.reason && isLive(game.goal), own = [...monthLines()], text = `${r.reason ? stopLine(r) : january ? "Stopped for the annual review." : "Advanced 3 yr, nothing new needs an answer."}${recapBit(game, g)}${marketTurn(game, g).map((x) => ` ${x}.`).join("")}${own.length ? ` ${own.join(". ")}.` : ""}`;
+          return () => { toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined); saidLines(own); if (january && cardsOpen()) get().openYearReview(); };
         });
       } finally {
         set({ advancing: false });
@@ -2822,7 +2833,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const r = await runNow(deedInLieu, [game, parcels, bbl]);
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
-    toast(`Deed to ${addressOf(bbl)} returned to the lender. Nothing further is owed.`);
+    toast(`Deed to ${addressOf(bbl)} returned to the lender. The debt is cleared.`);
     void persist(r.s);
   },
 

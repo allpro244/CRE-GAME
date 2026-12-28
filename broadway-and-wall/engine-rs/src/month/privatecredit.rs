@@ -93,6 +93,14 @@ fn rival_needs_private(s: &GameState, r: &Rival, as_is: f64) -> Option<(f64, Str
         else { return None };
     Some((face, why.to_string()))
 }
+/// What a firm could still draw on its own bank line. ONE THAT COULD DRAW WHAT IT WANTS DOES, at a far lower rate. An
+/// insurer with $7.2M undrawn asked you for $475K at 12.98%.
+fn own_line(s: &GameState, p: &JsMap<ParcelRecord>, snap: &TownSnap, r: &Rival) -> f64 {
+    let m = land::market_kept(&s.econ);
+    let snap = std::cell::RefCell::new(snap.clone());
+    let k = mark::mark_rival(s, &LandPx::new(&s.econ, m.as_deref()), &|b: &str| lots::resolve_rec(p, s, &mut snap.borrow_mut(), b), r);
+    max(0.0, super::workout::line_room(s, r, k.aum, k.noi, k.land_v))
+}
 fn ask_cool_key(rival_id: &str) -> String { format!("ask:{rival_id}") }
 
 /// Nothing is left to lend on: the firm has gone, or the building is no longer its own.
@@ -162,6 +170,7 @@ pub fn tick_private_credit(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parc
     let rate_pct = fixed(private_base(s) + rrange(s, PRIVATE_PREMIUM.0, PRIVATE_PREMIUM.1), 2);
     let points = fixed(rrange(s, 0.012, 0.028), 3);
     let term_m = round(rrange(s, 6.0, 18.0));
+    if own_line(s, p, snap, &s.rivals[pick.ri]) >= pick.face { return; }
     let id = s.nextPrivateAskId.map_or(1.0, |v| v.0) + 1.0;
     s.nextPrivateAskId = Some(JsNum(id));
     let r = &s.rivals[pick.ri];

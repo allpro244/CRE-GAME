@@ -114,6 +114,9 @@ export declare function workoutMood(s: GameState, lenderName: string, bbl?: stri
     feePct: number;
     bumpPct: number;
     paydownPct: number;
+    /** giving `bbl` back today: your tax on the debt cleared, and what its lenders would lose */
+    handBackTax: number;
+    handBackLoss: number;
 };
 /** Open a file on a loan that has stopped working. */
 export declare function openWorkout(s: GameState, bbl: string, cause: Workout["cause"], cure: number, junior?: boolean): void;

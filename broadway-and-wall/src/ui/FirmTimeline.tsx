@@ -26,7 +26,8 @@ import { resolveRec } from "@/iface/gen/value";
 import { PROPERTY_HISTORY_CAP } from "@/shared/history";
 import { usd, sf as fmtSf, pctSigned } from "@/ui/format";
 import Career from "@/ui/why/Career";
-import Goals from "@/ui/why/Goals";
+import Goals, { goalDetail, goalLabel } from "@/ui/why/Goals";
+import { decidedGoals } from "@/shared/goals";
 import FirmStanding from "@/ui/FirmStanding";
 import Fold from "@/ui/Fold";
 import { BuilderRecordSection } from "@/ui/panels/file/SaidDid";
@@ -58,7 +59,7 @@ const signedSf = (v: number) => `${v < 0 ? "−" : ""}${fmtSf(Math.abs(v))}`;
 type Tone = "plain" | "gold" | "danger" | "dim";
 type Cat =
   | "founding" | "bought" | "sold" | "build" | "delivered" | "planning"
-  | "sponsor" | "tenant" | "loan" | "milestone" | "swan" | "seizure" | "over";
+  | "sponsor" | "tenant" | "loan" | "milestone" | "goal" | "swan" | "seizure" | "over";
 
 interface Row {
   key: string;
@@ -89,6 +90,14 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
     if (!seen.has(r.key)) { seen.add(r.key); rows.push(r); }
   };
   const addr = (bbl: string) => resolveRec(parcels, game, bbl)?.address ?? bbl;
+
+  // A BUILDING THAT CAME WITH A FIRM has no sale of its own on file: its cost is a share of what all its buildings cost, the firm's debt in it, so the parts
+  // come to more than the firm's own price wherever it owed more than it had in cash
+  const firms = game.takePrivate?.done ?? [];
+  const withFirm = (bbl: string, m: number): string | undefined => {
+    const d = firms.find((x) => x.m === m && (x.bbls ? x.bbls.includes(bbl) : m > 0));
+    return d && `Came with ${d.name}. Its share of the ${usd(d.realEstatePrice)} for the firm's buildings, plus closing costs.`;
+  };
 
   push({
     key: "founded", m: game.firm?.foundedM ?? 0,
@@ -148,7 +157,7 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
           key: `bought:${bbl}:${e.m}`, m: e.m,
           text: `Bought ${addr(bbl)}`,
           amount: e.amount ? usd(e.amount) : undefined,
-          detail: e.outcome ? `Sale process: ${e.outcome}` : undefined,
+          detail: e.outcome === "off-market" ? "Off market" : e.outcome ? `Sale process: ${e.outcome}` : undefined,
           bbl, tone: "plain", cat: "bought",
         });
       } else if (e.kind === "build-start" && e.party === short) {
@@ -189,7 +198,7 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
       key: `bought:${h.bbl}:${h.boughtM}`, m: h.boughtM,
       text: `Bought ${addr(h.bbl)}`,
       amount: usd(costPaid(h)),
-      detail: "Cost, incl. closing costs.",
+      detail: withFirm(h.bbl, h.boughtM) ?? "Cost, incl. closing costs.",
       bbl: h.bbl, tone: "plain", cat: "bought",
     });
     if (h.deliveredM !== undefined) {
@@ -204,9 +213,9 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
   }
 
   // A whole firm bought is one deal of its own, with no line in any building's log; nor had the fund's raising one.
-  for (const d of game.takePrivate?.done ?? []) push({
+  for (const d of firms) push({
     key: `firm:${d.firmId}:${d.m}`, m: d.m, text: `Bought ${d.name}, ${d.deeds} building${d.deeds === 1 ? "" : "s"}`,
-    amount: usd(d.equityPrice), detail: `Its cash ${usd(d.cashAcquired)}, loans repaid ${usd(d.debtRetired)}.`, tone: "plain", cat: "bought",
+    amount: usd(d.equityPrice), detail: `Paid to its owners. Plus loans repaid ${usd(d.debtRetired)}, less its cash ${usd(d.cashAcquired)}: ${usd(d.realEstatePrice)} for its buildings.`, tone: "plain", cat: "bought",
   });
   if (game.fund) push({ key: `fund:${game.fund.raisedM}`, m: game.fund.raisedM, text: `${fundName(game)} closed`, amount: usd(game.fund.size), tone: "plain", cat: "milestone" });
 
@@ -242,6 +251,14 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
     const label = MILESTONE_LABEL[id];
     if (!label) continue;
     push({ key: `milestone:${id}`, m, text: `Milestone: ${label.replace(/\.$/, "")}`, tone: "gold", cat: "milestone" });
+  }
+
+  for (const g of decidedGoals(game)) {
+    const met = g.doneM !== undefined, m = (met ? g.doneM : g.failedM)!;
+    push({
+      key: `goal:${g.id}:${g.setM}:${m}`, m, text: `Goal ${met ? "met" : "missed"}: ${goalLabel(g)}`, amount: g.result,
+      detail: `${goalDetail(g)}. Picked ${monthLabel(g.setM)}, due ${monthLabel(g.deadlineM)}.`, tone: met ? "gold" : "plain", cat: "goal",
+    });
   }
 
   // The city's weather — level events and bank seizures. Dimmed: these are

@@ -220,11 +220,12 @@ fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financi
         deeds: JsNum(q.deed_rows.len() as f64), gross: JsNum(q.gross), debtRetired: JsNum(q.debt), cashAcquired: JsNum(q.cash), nav: JsNum(q.nav),
         premium: JsNum(premium), equityPrice: JsNum(px), realEstatePrice: JsNum(real_estate), closingCosts: JsNum(closing), transferTax: JsNum(tt),
         newLoans: JsNum(loans), situation: situation_str(q.situation).into(),
+        bbls: Some(q.deed_rows.iter().map(|d| d.0.clone()).collect()),
     };
     let tpst = cur.takePrivate.get_or_insert_with(fresh_tp);
     tpst.done.get_or_insert_with(Vec::new).push(rec);
     if tpst.offer.as_ref().is_some_and(|o| o.firmId == firm_id) { tpst.offer = None; }
-    tpst.bids = tpst.bids.take().map(|v| v.into_iter().filter(|b| b.firmId != firm_id).collect::<Vec<_>>()).filter(|v| !v.is_empty());
+    for l in [&mut tpst.bids, &mut tpst.lapsed] { *l = l.take().map(|v| v.into_iter().filter(|b| b.firmId != firm_id).collect::<Vec<_>>()).filter(|v| !v.is_empty()); }
     let vs_nav = if q.property_equity > 0.0 { (premium - 1.0) * 100.0 } else { 0.0 };
     let n = q.deed_rows.len();
     let text = format!("{} is yours. {n} building{} appraised at {}, closed together: {} to the owners ({}% {} NAV, cash at par), {} of its debt repaid{}, {} closing costs and transfer tax.",
@@ -236,7 +237,7 @@ fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financi
     (Ok(cur), terms)
 }
 /// `s.takePrivate ??= {}`
-fn fresh_tp() -> GameStateTakePrivate { GameStateTakePrivate { offer: None, lastApproachM: None, cool: None, done: None, bids: None } }
+fn fresh_tp() -> GameStateTakePrivate { GameStateTakePrivate { offer: None, lastApproachM: None, cool: None, done: None, bids: None, lapsed: None } }
 fn situation_str(x: Situation) -> &'static str { match x { Situation::Distressed => "distressed", Situation::Strained => "strained", Situation::Healthy => "healthy" } }
 
 /// takeprivate.ts offerTakePrivate(s, parcels, firmId, price, financing): the money checked first; at or over the
@@ -261,16 +262,25 @@ fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, finan
     };
     if struck < q.ask {
         let ti = s.rivals.iter().position(|x| x.id == firm_id).unwrap();
+        // (what the standing bidder keeps for its bid is there to raise it with)
+        let stood = s.takePrivate.as_mut().and_then(|t| t.bids.take());
+        if let (Some(t), Some(v)) = (s.takePrivate.as_mut(), stood.as_ref()) { t.bids = Some(v.iter().filter(|b| b.firmId != firm_id).cloned().collect()); }
         let others = crate::month::takeovers::most_others_pay(s, p, ti, &q);
+        if stood.is_some() { s.takePrivate.as_mut().unwrap().bids = stood; }
         // it goes over you, over what the owners have without a sale, and over the next buyer's most, and no further
         let next = others.get(1).map_or(0.0, |x| x.1);
         let over = min(q.ask, (max(max(struck + 1.0, q.keep), next) / 1000.0).ceil() * 1000.0);
         if let Some(&(i, _)) = others.first().filter(|x| x.1 >= over) {
             s.monthReserve = None;
             let (m, by_id, by) = (s.month, s.rivals[i].id.clone(), s.rivals[i].name.clone());
-            let bids = s.takePrivate.get_or_insert_with(fresh_tp).bids.get_or_insert_with(Vec::new);
+            let need = crate::month::takeovers::bid_need(s, &q, over);
+            let bid = GameStateTakePrivateBid { firmId: firm_id.to_string(), name: q.name.clone(), byId: by_id, by: by.clone(), price: JsNum(over), m, need: Some(JsNum(need)), why: None };
+            crate::month::talklog::note_bid(s, &bid, "outbid", "overbid", Some(struck));
+            let t = s.takePrivate.get_or_insert_with(fresh_tp);
+            t.lapsed = t.lapsed.take().map(|v| v.into_iter().filter(|b| b.firmId != firm_id).collect::<Vec<_>>()).filter(|v| !v.is_empty());
+            let bids = t.bids.get_or_insert_with(Vec::new);
             bids.retain(|b| b.firmId != firm_id);
-            bids.push(GameStateTakePrivateBid { firmId: firm_id.to_string(), name: q.name.clone(), byId: by_id, by: by.clone(), price: JsNum(over), m });
+            bids.push(bid);
             let text = format!("{by} bid {} for {}, over your {}. It closes next month unless you offer more.", in_full(over), q.name, in_full(struck));
             news(s, NewsItemKind::Info, text.clone());
             return Outcome { msg: Some(text), ret: Some(serde_json::json!({ "refused": true })), ..Default::default() };
@@ -322,7 +332,7 @@ fn quote_json(s: &GameState, p: &P, firm_id: &str) -> Value {
         let job = tp::job_on(s, firm_id, bbl);
         let cls = if *land { Value::from("land") } else { serde_json::to_value(rec.class).unwrap_or(Value::Null) };
         serde_json::json!({ "bbl": bbl, "address": address, "cls": cls, "sf": if *land { n(0.0) } else { n(rec.bldgArea.0) }, "land": land,
-            "work": job.map(|j| serde_json::json!({ "done": n(crate::month::orphans::half_built_of(j).progress.0), "left": n(round(crate::month::orphans::to_finish(j))), "opensM": n(j.deliverM.0), "stopped": j.orphaned == Some(true),
+            "work": job.map(|j| serde_json::json!({ "left": n(round(crate::month::orphans::to_finish(j))), "opensM": n(j.deliverM.0), "stopped": j.orphaned == Some(true),
                 // what the town's builders would pay for it as it stands: most of what its owners ask over net worth
                 "sells": n(q.deed_values.iter().find(|x| x.0 == *bbl).map_or(0.0, |x| x.1)) })),
             "value": n(*value), "noi": n(dn), "occ": n(occ), "deposits": n(dep) })

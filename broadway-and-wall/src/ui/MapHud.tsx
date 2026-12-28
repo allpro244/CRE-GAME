@@ -3,6 +3,7 @@ import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { goalProgress } from "@/iface/gen/goals";
+import { useNativeReads } from "@/state/nativeReads";
 import { goalLabel } from "@/ui/why/Goals";
 import { useStore } from "@/state/store";
 import { mapHudSnapshot } from "@/ui/mapHudData";
@@ -46,6 +47,8 @@ export default function MapHud() {
   return <Hud game={game} parcels={parcels} />;
 }
 const Hud = memo(function Hud({ game, parcels }: { game: GameState | null; parcels: ParcelTable | null }) {
+  // (its own: the same game and parcels do not draw it again when an answer lands, and the goal stood a month behind)
+  useNativeReads();
   const focus = useStore((s) => s.focus);
   const lens = useStore((s) => s.lens);
 

@@ -190,7 +190,7 @@ export function ActOn({ game, parcels, lots, late, spreads, quotedRate, openMark
   }
   // POSITIVE LEVERAGE, one line for every class where it holds: the cap rate
   // over the median rate the open desks quote. The link opens the widest.
-  if (quotedRate !== null) {
+  if (quotedRate !== null && quotedRate > 0) {
     const lev = CLASSES.map((k) => ({ k, m: e.capRate[k] - quotedRate })).filter((x) => x.m > 0).sort((a, b) => b.m - a.m);
     if (lev.length) {
       acts.push({ key: "debt", size: lev[0].m, go: () => openMarket(lev[0].k, true),

@@ -25,7 +25,9 @@ fn snapshot_view(mut v: Value, label: &str, historical: bool) -> Value {
 fn pnl_view(s: &GameState, e: &crate::state::types::PnlYear) -> Value {
     let this_yr = (s.month.0 / 12.0).floor();
     let months = if e.yr.0 == this_yr { s.month.0 % 12.0 + 1.0 } else { 12.0 };
-    let gains = s.exits.iter().filter(|x| (x.soldM.0 / 12.0).floor() == e.yr.0).fold(0.0, |a, x| a + x.gain.0);
+    let gains = s.exits.iter().filter(|x| (x.soldM.0 / 12.0).floor() == e.yr.0).fold(0.0, |a, x| a + x.gain.0)
+        // (what a building taken from you brought later is more of its sale's price)
+        + s.exits.iter().filter_map(|x| x.resold.as_ref()).filter(|r| (r.m.0 / 12.0).floor() == e.yr.0).fold(0.0, |a, r| a + r.cash.0);
     let fees = e.fees.map_or(0.0, |v| v.0);
     // (purchase deposits lost, part of the year's G&A in the books and a line of their own on the statement)
     let lost = e.deposits.map_or(0.0, |v| v.0);

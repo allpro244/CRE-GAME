@@ -349,7 +349,7 @@ export function LoiCounterDraft({
         ], termMin, termMax)}
         hint={push > 1
           ? "Well over the tenant's maximum. Likely declined at any rent."
-          : cTerm > band.hiM
+          : cTerm > Math.max(band.hiM, openTerm)
             ? "Over the tenant's maximum. Less likely to sign."
             : `Tenant range ${band.loM / 12} to ${band.hiM / 12} yr`}
       />

@@ -22,6 +22,7 @@ import { MarketsMoney } from "@/ui/panels/markets/Money";
 import { DistrictMap } from "@/ui/panels/markets/DistrictMap";
 import { MarketsLand } from "@/ui/panels/markets/Land";
 import { derive } from "@/ui/derive";
+import { WholeReads } from "@/ui/WholeReads";
 import { wageWhy, taxWhy } from "@/ui/whyLinks";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -462,6 +463,8 @@ export function EconomyPage() {
           { id: "town", label: "Economy" },
         ]}
       />
+      {/* (each of its views opens with its figures in, as the page does) */}
+      <WholeReads about={sel}>
       {sel === "today" && (
         <MarketsToday
           openClass={(k) => setSel(k)}
@@ -629,6 +632,7 @@ export function EconomyPage() {
       </details>
       </>}
 
+      </WholeReads>
     </div>
   );
 }

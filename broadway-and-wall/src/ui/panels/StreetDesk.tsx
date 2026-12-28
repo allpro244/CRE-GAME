@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { derive, nwOf } from "@/ui/derive";
+import { jobBuilt } from "@/shared/cityJobs";
 import { endWord } from "@/shared/firmStory";
 import { markedFirms } from "@/ui/panels/streetRank";
 import { useStore } from "@/state/store";
@@ -42,6 +43,7 @@ import { rivalEquity } from "@/iface/gen/standing";
 import { targetCapital } from "@/iface/gen/lenders";
 import { NOTICE_M, FORECLOSE_M } from "@/shared/workout";
 import { useNativeReads } from "@/state/nativeReads";
+import { WholeReads } from "@/ui/WholeReads";
 
 /** `q` filters the table by firm or principal name (City → Players' search
  *  box); the league-table summary above it always counts everyone. */
@@ -119,78 +121,12 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
   const openRival = open ? rivals.find((r) => r.id === open) : undefined;
 
   // ONE FIRM'S CARD, in place of the table (a click on a row opens it; "All
-  // firms" goes back). The drawer is the same one the table used to expand
-  // into: OwnerStatement, the firm page and the take-private desk.
-  if (openRival) {
-    const r = openRival;
-    const m = marked.find((x) => x.r.id === r.id)?.m ?? markRival(game, parcels, r);
-    const dead = r.failedM !== undefined;
-    const view = ownerById(game, parcels, r.id);
-    return (
-      <div ref={cardRef} data-firm={r.id} style={{ scrollMarginTop: 72 }}>
-        <div className="btn-row" style={{ alignItems: "baseline", marginBottom: 8 }}>
-          <button type="button" className="btn btn-sm" onClick={() => { setOpen(null); useStore.getState().openFirm(null); }}>All firms</button>
-          <div className="page-section" style={{ margin: 0 }}>{r.name}</div>
-          <span className="dim">{statusOf(game, r, m)}{dead && r.distributed ? `, paid investors ${usd(r.distributed)}` : ""}</span>
-        </div>
-        {view && (
-          <OwnerStatement
-            o={view}
-            onFocus={(b) => focus(b, true)}
-            extra={<FirmPage r={r} />}
-            extraLate={
-              <>
-                {/* BUY THE WHOLE FIRM. The entity desk — see engine/takeprivate.ts. */}
-                {!dead && <TakePrivateDesk firmId={r.id} />}
-                {/* WHAT A FIRM HAS THAT A HOLDER DOES NOT: a covenant it is
-                    running against, a book that fills and empties, a capital
-                    plan it can be short of the cash for, and partners it has
-                    already paid. */}
-                <table className="tb">
-                  <tbody>
-                    {/* a firm that is gone owns nothing: no space or condition to show */}
-                    {!dead && r.occ !== undefined && <tr><td>Leased</td><td className={"n" + (r.occ < 0.8 ? " warn" : "")}>{(r.occ * 100).toFixed(0)}%</td></tr>}
-                    {!dead && r.occ !== undefined && <tr><td>Building condition</td><td className={"n" + ((r.condIdx ?? 1) < 0.55 ? " warn" : "")}>{CONDITION_WORD[rivalCondition(r)]}</td></tr>}
-                    {!dead && <tr><td>Capex, this year</td><td className="n">{usd(r.capexYr ?? 0)}</td></tr>}
-                    {!dead && <tr><td>Distributions to date</td><td className="n">{usd(r.distributed ?? 0)}</td></tr>}
-                    {r.spawnedFrom && <tr><td>Founders came from</td><td className="n">{r.spawnedFrom.firmName}</td></tr>}
-                  </tbody>
-                </table>
-                {/* WHAT THEY HAVE IN THE GROUND: money spent, debt drawn,
-                    nothing earning — and the space coming for your tenants. */}
-                {(() => {
-                  const jobs = (game.cityJobs ?? []).filter((j) => j.firmId === r.id);
-                  if (!jobs.length) return null;
-                  return (
-                    <div className="tb-scroll"><table className="tb">
-                      <thead><tr><th>Under construction</th><th>Type</th><th className="n">Area</th><th className="n">Floors</th><th className="n">Built</th><th className="n">Opens</th><th className="n">Debt</th></tr></thead>
-                      <tbody>
-                        {jobs.map((j) => {
-                          const rec = resolveRec(parcels, game, j.bbl);
-                          const pct = Math.min(100, Math.max(0, ((game.month - j.startM) / Math.max(1, j.deliverM - j.startM)) * 100));
-                          return (
-                            <tr key={j.bbl}>
-                              <td><button type="button" className="tb-link" onClick={(ev) => { ev.stopPropagation(); focus(j.bbl, true); }}>{rec?.address ?? j.bbl}</button></td>
-                              <td>{SECTOR_LABEL[j.use as keyof typeof SECTOR_LABEL] ?? "Mixed use"}</td>
-                              <td className="n">{sf(j.sf)}</td>
-                              <td className="n">{j.floors}</td>
-                              <td className="n">{pct.toFixed(0)}%</td>
-                              <td className={"n" + (j.orphaned ? " neg" : "")}>{j.orphaned ? "Stopped, builder gone" : monthLabel(j.deliverM)}</td>
-                              <td className="n">{j.debt ? usd(j.debt) : ""}</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table></div>
-                  );
-                })()}
-              </>
-            }
-          />
-        )}
-      </div>
-    );
-  }
+  // firms" goes back).
+  if (openRival) return (
+    <div ref={cardRef} data-firm={openRival.id} style={{ scrollMarginTop: 72 }}>
+      <WholeReads about={openRival.id}><FirmCard r={openRival} onBack={() => { setOpen(null); useStore.getState().openFirm(null); }} /></WholeReads>
+    </div>
+  );
 
   // THE FIRM TABLE FIRST (CLEANUP_PLAN §3): every firm on one line, every
   // column sorts, a click opens the firm's card. Deals are the buys and sales
@@ -410,3 +346,78 @@ const FOUNDER_WINDOW_M = 18;
 // back from here without a cycle. Re-exported because DebtPage re-exports them
 // from this file and half a dozen call sites read them through that door.
 export { CONDITION_WORD } from "@/ui/panels/shared";
+
+/** One firm's own page: the drawer the table used to expand into, OwnerStatement, the firm page and the take-private desk. */
+function FirmCard({ r, onBack }: { r: Rival; onBack: () => void }) {
+  useNativeReads();
+  const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels)!;
+  const focus = useStore((s) => s.focus);
+  const m = markedFirms(game, parcels).find((x) => x.r.id === r.id)?.m ?? markRival(game, parcels, r);
+  const dead = r.failedM !== undefined;
+  const view = ownerById(game, parcels, r.id);
+  return (
+    <>
+      <div className="btn-row" style={{ alignItems: "baseline", marginBottom: 8 }}>
+        <button type="button" className="btn btn-sm" onClick={onBack}>All firms</button>
+        <div className="page-section" style={{ margin: 0 }}>{r.name}</div>
+        <span className="dim">{statusOf(game, r, m)}{dead && r.distributed ? `, paid investors ${usd(r.distributed)}` : ""}</span>
+      </div>
+      {view && (
+        <OwnerStatement
+          o={view}
+          onFocus={(b) => focus(b, true)}
+          extra={<FirmPage r={r} />}
+          extraLate={
+            <>
+              {/* BUY THE WHOLE FIRM. The entity desk — see engine/takeprivate.ts. */}
+              {!dead && <TakePrivateDesk firmId={r.id} />}
+              {/* WHAT A FIRM HAS THAT A HOLDER DOES NOT: a covenant it is
+                  running against, a book that fills and empties, a capital
+                  plan it can be short of the cash for, and partners it has
+                  already paid. */}
+              <table className="tb">
+                <tbody>
+                  {/* a firm that is gone owns nothing: no space or condition to show */}
+                  {!dead && r.occ !== undefined && <tr><td>Leased</td><td className={"n" + (r.occ < 0.8 ? " warn" : "")}>{(r.occ * 100).toFixed(0)}%</td></tr>}
+                  {!dead && r.occ !== undefined && <tr><td>Building condition</td><td className={"n" + ((r.condIdx ?? 1) < 0.55 ? " warn" : "")}>{CONDITION_WORD[rivalCondition(r)]}</td></tr>}
+                  {!dead && <tr><td>Capex, this year</td><td className="n">{usd(r.capexYr ?? 0)}</td></tr>}
+                  {!dead && <tr><td>Distributions to date</td><td className="n">{usd(r.distributed ?? 0)}</td></tr>}
+                  {r.spawnedFrom && <tr><td>Founders came from</td><td className="n">{r.spawnedFrom.firmName}</td></tr>}
+                </tbody>
+              </table>
+              {/* WHAT THEY HAVE IN THE GROUND: money spent, debt drawn,
+                  nothing earning — and the space coming for your tenants. */}
+              {(() => {
+                const jobs = (game.cityJobs ?? []).filter((j) => j.firmId === r.id);
+                if (!jobs.length) return null;
+                return (
+                  <div className="tb-scroll"><table className="tb">
+                    <thead><tr><th>Under construction</th><th>Type</th><th className="n">Area</th><th className="n">Floors</th><th className="n">Built</th><th className="n">Opens</th><th className="n">Debt</th></tr></thead>
+                    <tbody>
+                      {jobs.map((j) => {
+                        const rec = resolveRec(parcels, game, j.bbl);
+                        const pct = jobBuilt(j, game.month) * 100;
+                        return (
+                          <tr key={j.bbl}>
+                            <td><button type="button" className="tb-link" onClick={(ev) => { ev.stopPropagation(); focus(j.bbl, true); }}>{rec?.address ?? j.bbl}</button></td>
+                            <td>{SECTOR_LABEL[j.use as keyof typeof SECTOR_LABEL] ?? "Mixed use"}</td>
+                            <td className="n">{sf(j.sf)}</td>
+                            <td className="n">{j.floors}</td>
+                            <td className="n">{pct.toFixed(0)}%</td>
+                            <td className={"n" + (j.orphaned ? " neg" : "")}>{j.orphaned ? "Stopped, builder gone" : monthLabel(j.deliverM)}</td>
+                            <td className="n">{j.debt ? usd(j.debt) : ""}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table></div>
+                );
+              })()}
+            </>
+          }
+        />
+      )}
+    </>
+  );
+}

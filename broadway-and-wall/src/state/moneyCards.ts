@@ -40,7 +40,9 @@ export type MoneyCard = { key: string; m: number; bbl: string } & (
   /** A fund raise that came to nothing, and why. `legal`: the lawyers' bill, not known for a raise begun before it was kept. */
   | { kind: "noFund"; target: number; legal?: number; why: string }
   /** Buildings a lender or your creditors took: `cash` is what they left you, or less than nothing where you guaranteed a loan. */
-  | { kind: "taken"; by: string; lost: Lost[]; cash: number; /** Owed on the portfolio facility they were all pledged to. */ pool?: number });
+  | { kind: "taken"; by: string; lost: Lost[]; cash: number; /** Owed on the portfolio facility they were all pledged to. */ pool?: number }
+  /** What a building taken from you resold for over its debt, paid to you. */
+  | { kind: "resold"; by: string; address: string; paid: number; tax: number });
 type Lost = { bbl: string; address: string; price: number; owed: number; /** What this one left you, or cost you. */ cash: number };
 /** Why buildings sold for so much left or cost you what they did: `sale`, what went to unpaid interest, selling costs and tax
  *  before you; `off`, what the lender lost instead of you; `bills`, what left with the deeds besides. A building at a time, or the
@@ -119,6 +121,8 @@ export function eventsBetween(a: Facts, g: GameState): MoneyCard[] {
     c.cash += e.takenCash ?? 0;
     taken.set(key, c);
   }
+  for (const e of g.exits ?? []) if (e.resold && e.resold.m > a.month && e.resold.m <= m)
+    out.push({ key: `resold:${e.bbl}:${e.resold.m}`, kind: "resold", m: e.resold.m, bbl: e.bbl, by: e.takenBy ?? "", address: e.address, paid: e.resold.cash, tax: e.resold.tax });
   return [...taken.values(), ...out];
 }
 

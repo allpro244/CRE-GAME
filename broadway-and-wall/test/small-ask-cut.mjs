@@ -9,7 +9,8 @@ import assert from "node:assert/strict";
 import { harnessEngine, reviver } from "./rs-engine.mjs";
 import { loadCity } from "./city.mjs";
 
-Object.assign(process.env, { BW_SIZE: "hamlet", BW_SEED: "20261216", CITY_SEEDS: "", BW_STREETS: "natural", BW_DENSITY: "" });
+// (a town with lots cheaper than the asks: in the one of 20261216 the cheapest is worth $60,937 now, so $33,000 was withdrawn)
+Object.assign(process.env, { BW_SIZE: "hamlet", BW_SEED: "20261217", CITY_SEEDS: "", BW_STREETS: "natural", BW_DENSITY: "" });
 const E = await harnessEngine();
 const { parcels, bbls, adjacency } = loadCity(0, E.normalizeParcels);
 E.loadTown(parcels, adjacency);

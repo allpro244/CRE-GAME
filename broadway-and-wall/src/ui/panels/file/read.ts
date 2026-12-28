@@ -177,15 +177,15 @@ export const ASK_GAP_BAD = 0.40;
  * asking rent. `askLow`: your ask is as far under, and the letter followed it. `limit`: the tenant offers all the space
  * is worth to it (the engine's own resNE), so asking less or more changes nothing. `why`: the sentence for the card.
  */
-export function farUnder(game: GameState, parcels: ParcelTable, loi: LOI): { far: boolean; askLow: boolean; why: string | null } {
+export function farUnder(game: GameState, parcels: ParcelTable, loi: LOI): { far: boolean; askLow: boolean; limit: boolean; why: string | null } {
   const { value: { r, ask, open }, placeholder } = withReadStatus(() => ({ r: letterRead(game, parcels, loi), ask: loiAskPsf(game, parcels, loi).net, open: openingNe(loi) }));
   // (figures not in yet read $0, which is no rent of anybody's)
   const far = !placeholder && r.market > 0 && r.vsMkt < -ASK_GAP_BAD;
-  if (!far) return { far, askLow: false, why: null };
-  const gap = ask / r.market - 1;
-  if (gap < -ASK_GAP_BAD) return { far, askLow: true, why: `Your asking rent is ${askGapWord(gap)} too.` };
+  if (!far) return { far, askLow: false, limit: false, why: null };
   const limit = loi.resNE !== undefined && loi.resNE - open < 0.005;
-  return { far, askLow: false, why: limit ? "This is the most the space is worth to their business." : null };
+  const gap = ask / r.market - 1;
+  if (gap < -ASK_GAP_BAD) return { far, askLow: true, limit, why: `Your asking rent is ${askGapWord(gap)} too.` };
+  return { far, askLow: false, limit, why: limit ? "This is the most the space is worth to their business." : null };
 }
 export const askGapWord = (gap: number) => `${Math.abs(gap * 100).toFixed(0)}% ${gap >= 0 ? "above" : "below"} market`;
 /** The use whose ask sits furthest from market, among the space on offer. */

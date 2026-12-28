@@ -92,8 +92,8 @@ fn a_paydown_names_every_limit_it_pays_for() {
     assert!(!f.is_null(), "it fails");
     let gap = v * 0.005;
     println!("{f}, the value's own gap ${gap:.0}");
-    if f["need"].as_f64().unwrap() > gap * 2.0 { assert!(f["also"].is_object(), "${} asked for a gap of ${gap:.0}, and no word of the other test", f["need"]); }
-    assert_ne!(f["kind"], f["also"]["kind"]);
+    assert!(f["need"].as_f64().unwrap() > gap * 2.0, "it asks for no more than the value's gap: nothing is tested here");
+    assert_eq!((f["kind"].as_str(), f["also"]["kind"].as_str()), (Some("LTV"), Some("DSCR")), "${} asked for a gap of ${gap:.0}, and no word of the other test", f["need"]);
 }
 
 #[cfg_attr(test, test)]

@@ -5,5 +5,5 @@ import type * as T from "@/shared/types/engine/storyline";
 import { via } from "../runtime";
 
 export const beatsBetween: typeof T.beatsBetween = via("beatsBetween", {"ret":"read","args":["part:rivals,cityJobs","state"],"none":[]});
-export const headliners: typeof T.headliners = via("headliners", {"ret":"read","args":["state","parcels","json"],"none":[]});
+export const headliners: typeof T.headliners = via("headliners", {"ret":"read","args":["state","parcels","json","json"],"none":[]});
 export const labelOf: typeof T.labelOf = via("labelOf", {"ret":"read","args":["state","rival"],"none":""});

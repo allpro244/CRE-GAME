@@ -355,6 +355,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
                 lm.balance = JsNum(max(0.0, lm.balance.0 - pay));
             }
             log_principal(s, -pay, bbl);
+            super::talklog::note_loan(s, bbl, "paid", Some(pay));
             let (mut legs, mut tests): (Vec<String>, Vec<String>) = (vec![], vec![]);
             if let (true, Some(d)) = (d_fail, d) { legs.push(format!("T-12 DSCR {}x", fx(d, 2))); tests.push(format!("{}x", fx(min_dscr, 2))); }
             if let (true, Some(v)) = (l_fail, lv) { legs.push(format!("LTV {}%", ns(round(100.0 * v)))); tests.push(format!("{}%", ns(round(100.0 * max_ltv)))); }
@@ -383,6 +384,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
             };
             let unpaid = if let Some(o) = over { format!("{} ", over_worth_words(o)) } else { cash_short.map_or(String::new(), |(need, have)| format!("The cure is {} and you have {} in cash, so nothing was paid. ", money(need), money(have))) };
             news(s, NewsItemKind::Warn, format!("Covenant breach at {addr} ({what}). {unpaid}Cash sweep on."));
+            super::talklog::note_loan(s, bbl, "swept", None);
             bump_lender_rel(s, &lender, -3.0);
         }
         let breach_ms = {
@@ -439,6 +441,7 @@ pub fn tick_loan(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>,
         lm.arrearsMs = Some(JsNum(if short { or(lm.arrearsMs, 0.0) + 1.0 } else if current { 0.0 } else { or(lm.arrearsMs, 0.0) }));
         lm.arrearsMs.unwrap().0
     };
+    if short { super::talklog::note_loan(s, bbl, "missed", None); }
     if short && arrears < 3.0 {
         news(s, NewsItemKind::Warn, format!("Missed payment · {addr}: ${}K short on debt service, no cash to cover it. Month {}. At 3 months {lender} opens a default file, then notice and auction.",
             ns(round(gap / 1000.0)), ns(arrears)));
@@ -618,6 +621,7 @@ pub fn service_mezz(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecor
             mm.arrearsMs = Some(JsNum(or(mm.arrearsMs, 0.0) + 1.0));
             mm.arrearsMs.unwrap().0
         };
+        super::talklog::note_loan(s, bbl, "missed", None);
         if arrears >= T::DEFAULT_DPD_M {
             let mut fl = mezz_mut(s, bbl).dflt;
             let r = rivaldebt::note_loan_default(s, s.creditRec.clone(), &mut fl);

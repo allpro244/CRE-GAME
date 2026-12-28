@@ -163,7 +163,7 @@ pub fn qa_read(name: &str, key: &str, args: &str) -> Result<String, String> {
                         let (px,top,i)=maturities::courthouse_bid(s,lp,recs,&rec,key,n(),claim,lot(&rec).as_ref());
                         json!({"px":px,"top":top,"r":i.map(|j|&s.rivals[j])})
                     } else {
-                        let (px,bid,i)=maturities::foreclosure_sale(s,lp,recs,&rec,key,n(),claim,0.0,lot(&rec).as_ref());
+                        let (px,bid,i)=maturities::foreclosure_sale(s,lp,recs,&rec,key,n(),claim,lot(&rec).as_ref());
                         json!({"px":px,"bid":bid,"winner":i.map(|j|&s.rivals[j])})
                     }
                 })

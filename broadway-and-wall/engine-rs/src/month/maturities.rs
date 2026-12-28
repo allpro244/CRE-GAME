@@ -71,18 +71,15 @@ fn courthouse_bid(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, re
     (round(max(bids.get(1).map_or(0.0, |b| b.bid), min(floor, top.bid))), top.bid, Some(top.r))
 }
 /// propmarket.ts foreclosureSale: the courthouse sale's price, whether a third party bid over the credit bid, and who.
-/// `least`: what whoever runs the sale would get by selling later instead, where that is its duty (insolvency.rs). A lone
-/// bidder pays that, not the bare claim.
-pub fn foreclosure_sale(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, rec: &ParcelRecord, bbl: &str, mark_v: f64, claim: f64, least: f64, lot: Option<&Lot>) -> (f64, bool, Option<usize>) {
+pub fn foreclosure_sale(s: &GameState, lp: &value::LandPx, recs: super::room::Recs, rec: &ParcelRecord, bbl: &str, mark_v: f64, claim: f64, lot: Option<&Lot>) -> (f64, bool, Option<usize>) {
     let credit = min(max(0.0, mark_v), max(0.0, claim));
-    let floor = max(credit, min(max(0.0, mark_v), least));
     if !built(rec) {
         let (px, r) = bidround::forced_sale_bid(s, lp, recs, rec, bbl, mark_v, lot);
-        if px > credit && px >= floor { return (round(px), true, r); }
+        if px > credit { return (round(px), true, r); }
         return (round(credit), false, None);
     }
-    let (px, top, r) = courthouse_bid(s, lp, recs, rec, bbl, mark_v, floor, lot);
-    if r.is_some() && top > credit && top >= floor { return (max(px, round(floor)), true, r); }
+    let (px, top, r) = courthouse_bid(s, lp, recs, rec, bbl, mark_v, credit, lot);
+    if r.is_some() && top > credit { return (max(px, round(credit)), true, r); }
     (round(credit), false, None)
 }
 
@@ -278,7 +275,7 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     let ask = super::streetloans::reo_ask(deed_v);
     let loan_basis = min(deed_v, max(0.0, owed));
     if surplus != 0.0 {
-        let (px, bid, _) = town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); foreclosure_sale(s, lp, recs, &rec, &bbl, deed_v, max(0.0, owed), 0.0, lot.as_ref()) });
+        let (px, bid, _) = town.read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); foreclosure_sale(s, lp, recs, &rec, &bbl, deed_v, max(0.0, owed), lot.as_ref()) });
         surplus = if bid { max(0.0, round(px - max(0.0, owed))) } else { 0.0 };
         paid_out = surplus;
         let to_lien = min(surplus, lien);

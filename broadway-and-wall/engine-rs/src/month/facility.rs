@@ -307,7 +307,7 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         let mark = cr::owned_holding_value(s, dv, p, snap, &h);
         let (px, bid, winner) = super::maturities::Town::new(s, p).read(s, |lp, recs, lot_for| {
             let lot = lot_for(&rec);
-            super::maturities::foreclosure_sale(s, lp, recs, &rec, bbl, mark, need - gross, 0.0, lot.as_ref())
+            super::maturities::foreclosure_sale(s, lp, recs, &rec, bbl, mark, need - gross, lot.as_ref())
         });
         gross += px;
         taken += 1;

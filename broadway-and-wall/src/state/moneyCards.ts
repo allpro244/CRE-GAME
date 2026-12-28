@@ -12,7 +12,7 @@ import type { ApprMove } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import { netWorth, nextAppraisals, ownedHoldingValue } from "@/iface/gen/value";
 import { swapTaxLeft } from "@/shared/tax";
-import { contractLastM, loanTests, morePaid, setToldTests, tell, testNews, toldTests, worthSaying, BIG_PAYDOWN, POOL, type LoanTest, type ToldTests } from "@/state/moneyAhead";
+import { contractLastM, loanTests, morePaid, runOver, setToldTests, tell, testNews, toldTests, worthSaying, BIG_PAYDOWN, POOL, type LoanTest, type ToldTests } from "@/state/moneyAhead";
 import { addLines, monthLines, saidLines } from "@/state/monthNews";
 import { settleReads } from "@/state/nativeReads";
 import { lateFirms, rivalNews } from "@/shared/firmStory";
@@ -75,8 +75,16 @@ export const factsOf = (g: GameState): Facts => ({
   loans: new Map(Object.entries(g.holdings).flatMap(([b, h]) => (h.loan ? [[b, loanFacts(h, h.loan)] as const] : []))),
 });
 
-/** The cards that need nothing asked: contracts, and cash a test took over what the player was told it would. */
-export function eventsBetween(a: Facts, g: GameState, told: ToldTests = {}): MoneyCard[] {
+/** The swaps that ran out with a tax to pay, and whether it is large enough for a card (attention.rs `swaps` stops the clock for the same ones). */
+export const swapsOut = (a: Facts, g: GameState): { ex: Facts["exchanges"][number]; tax: number; big: boolean }[] =>
+  a.exchanges.map((ex) => ({ ex, tax: swapTaxLeft(ex) })).filter(({ ex, tax }) => ex.deadlineM < g.month && tax > 0).map((x) => ({ ...x, big: x.tax > BIG_PAYDOWN * Math.max(1, a.cash) }));
+
+/**
+ * The cards that need nothing asked: contracts, and cash a test took over what the player was told it would (`over`: which, after
+ * a turn of many months). A CARD THAT IS PUT UP STOPS THE RUN IN ITS OWN MONTH: a new kind here needs its line in attention.rs
+ * card_of_month too.
+ */
+export function eventsBetween(a: Facts, g: GameState, told: ToldTests = {}, over?: Record<string, number>): MoneyCard[] {
   const out: MoneyCard[] = [], m = g.month;
   for (const t of Object.values(g.talks ?? {})) {
     if (!t.agreed) continue;
@@ -92,15 +100,14 @@ export function eventsBetween(a: Facts, g: GameState, told: ToldTests = {}): Mon
     const was = a.loans.get(bbl);
     if (!h.loan || !was || was.originM !== h.loan.originM) continue;
     const paid = (h.loan.curedPaid ?? 0) - was.paid;
-    if (morePaid(bbl, paid, a.month, m, told, a.cash)) paids.push({ bbl, paid });
+    if (over ? over[bbl] !== undefined : morePaid(bbl, paid, a.month, m, told, a.cash)) paids.push({ bbl, paid: over?.[bbl] ?? paid });
   }
   if (paids.length === 1) out.push({ key: `paid:${paids[0].bbl}:${m}`, kind: "paid", m, ...paids[0] });
   else if (paids.length) out.push({ key: `paids:${m}`, kind: "paids", m, bbl: "", loans: paids.sort((x, y) => y.paid - x.paid) });
   for (const b of g.beaten ?? []) if (b.m > a.month && b.m <= m)
     out.push({ key: `outbid:${b.bbl}:${b.m}`, kind: "outbid", m: b.m, bbl: b.bbl, firm: b.firm, price: b.theirs, yours: b.yours });
-  for (const ex of a.exchanges) {
-    const tax = swapTaxLeft(ex);
-    if (ex.deadlineM < m && tax > 0) out.push({ key: `swap:${ex.what ?? ""}:${ex.deadlineM}`, kind: "swap", m: ex.deadlineM + 1, bbl: "", what: ex.what ?? "", tax, bought: ex.replaced ?? 0, needed: ex.minPrice });
+  for (const { ex, tax, big } of swapsOut(a, g)) {
+    if (big) out.push({ key: `swap:${ex.what ?? ""}:${ex.deadlineM}`, kind: "swap", m: ex.deadlineM + 1, bbl: "", what: ex.what ?? "", tax, bought: ex.replaced ?? 0, needed: ex.minPrice });
   }
   const f = a.fund;
   if (f && !f.settled) {
@@ -131,9 +138,10 @@ export function eventsBetween(a: Facts, g: GameState, told: ToldTests = {}): Mon
 }
 
 /** The paydowns that were as the player was told: a line, and no card. */
-export const paidAsSaid = (a: Facts, g: GameState, told: ToldTests, addr: (bbl: string) => string): string[] => Object.entries(g.holdings).flatMap(([bbl, h]) => {
+export const paidAsSaid = (a: Facts, g: GameState, told: ToldTests, addr: (bbl: string) => string, over?: Record<string, number>): string[] => Object.entries(g.holdings).flatMap(([bbl, h]) => {
   const was = a.loans.get(bbl), paid = h.loan && was?.originM === h.loan.originM ? (h.loan.curedPaid ?? 0) - was.paid : 0;
-  return paid > BIG_PAYDOWN * Math.max(1, a.cash) && !morePaid(bbl, paid, a.month, g.month, told, a.cash) ? [`${usd(paid)} paid at ${addr(bbl)}'s loan test`] : [];
+  const asSaid = over ? paid - (over[bbl] ?? 0) : morePaid(bbl, paid, a.month, g.month, told, a.cash) ? 0 : paid;
+  return asSaid > BIG_PAYDOWN * Math.max(1, a.cash) ? [`${usd(asSaid)} paid at ${addr(bbl)}'s loan test`] : [];
 });
 
 /** What a month moved without a building's name on it: your loans to the fund, and the credit line. Said when it is over 5% of what cash you had, or your cash is spent. */
@@ -152,7 +160,9 @@ export function lapsedLetters(a: Facts, g: GameState, addr: (bbl: string) => str
     const h = g.holdings[l.bbl];
     return !l.referred && !!(h?.autoLease ?? (l.kind === "prelease" && (g.autoLeaseNew ?? Object.values(g.holdings).some((x) => x.autoLease))));
   };
-  return a.lois.filter((l) => l.expiresM <= g.month && l.awaitM === undefined && !!g.holdings[l.bbl] && !g.lois.some((x) => x.id === l.id) && !auto(l))
+  // (a counter out then has had its answer since, and that answer ran out too)
+  const answered = (l: GameState["lois"][number]) => l.awaitM === undefined || !!g.leaseReplies?.some((r) => r.m >= l.awaitM! && r.m < g.month && r.bbl === l.bbl && r.name === l.name && r.outcome === "countered");
+  return a.lois.filter((l) => l.expiresM <= g.month && answered(l) && !!g.holdings[l.bbl] && !g.lois.some((x) => x.id === l.id) && !auto(l))
     .map((l) => ({ key: `lapsed:${l.id}`, m: g.month, stay: true, bbl: l.bbl,
       title: `${l.name} ${l.kind === "renewal" ? "renewal offer" : "LOI"} lapsed at ${addr(l.bbl)}`, sub: `Not answered by ${monthLabel(l.expiresM - 1)}` }));
 }
@@ -238,10 +248,9 @@ function look(): void {
   const same = was?.seed === g.seed && was.month === g.month;
   if (!passed && !same) { seenM = values = null; setToldTests({}); toldOf = null; saidLines(monthLines()); useStore.setState({ moneyCards: [], monthNotes: [] }); }
   if (passed) {
-    const events = eventsBetween(was, g, toldTests()), lapsed = lapsedLetters(was, g, address);
+    const over = runOver(g.month), events = eventsBetween(was, g, toldTests(), over), lapsed = lapsedLetters(was, g, address);
     show(events);
-    addLines([...events.flatMap((c) => (c.kind === "swap" ? [`${usd(c.tax)} capital gains tax paid, 1031 exchange${c.what ? ` for ${c.what}` : ""} closed`]
-      : c.kind === "fund" ? [c.wound ? "Your fund has ended" : "Investors ended your fund's buying"] : c.kind === "noFund" ? ["Your fund raise failed"] : [])), ...paidAsSaid(was, g, toldTests(), address), ...moneyMoves(was, g), ...lapsed.map((n) => n.title)]);
+    addLines([...swapsOut(was, g).map(({ ex, tax }) => `${usd(tax)} capital gains tax paid, 1031 exchange${ex.what ? ` for ${ex.what}` : ""} closed`), ...events.flatMap((c) => (c.kind === "fund" ? [c.wound ? "Your fund has ended" : "Investors ended your fund's buying"] : c.kind === "noFund" ? ["Your fund raise failed"] : [])), ...paidAsSaid(was, g, toldTests(), address, over), ...moneyMoves(was, g), ...lapsed.map((n) => n.title)]);
     const rivals = rivalNews(was.month, g, address, was.late);
     addLines(rivals.map((n) => n.text));
     const notes: MonthNote[] = [...lapsed, ...rivals.map((n) => ({ key: n.key, m: g.month, title: n.text, sub: n.sub, bbl: n.bbl }))];

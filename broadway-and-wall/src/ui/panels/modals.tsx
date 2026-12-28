@@ -702,7 +702,8 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
   // Only letters the principal still owns interrupt — covered / leased-fee paper is quiet.
   // a tenant touring the market with your counter has nothing for you to decide until it answers
   // Put off, it comes back once, in its last month: a renewal ran out that way and the tenant left with no word.
-  const loiKey = (l: (typeof game.lois)[number]) => `loi:${l.id}${l.expiresM - 1 <= game.month ? ":last" : ""}`;
+  // Its last word on your counter is a new letter: put off before you countered, it never came up and ran out.
+  const loiKey = (l: (typeof game.lois)[number]) => `loi:${l.id}${l.stage === "countered" ? ":final" : ""}${l.expiresM - 1 <= game.month ? ":last" : ""}`;
   const loiOnDesk = (l: (typeof game.lois)[number]) =>
     !seen.includes(loiKey(l)) && l.awaitM === undefined && loiNeedsPrincipal(game, l);
   const loi = game.lois.find(loiOnDesk);

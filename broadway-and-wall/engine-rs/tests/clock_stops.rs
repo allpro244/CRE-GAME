@@ -137,5 +137,112 @@ fn a_failed_subcontractor_stops_the_clock_and_stays() {
     assert!(stops && gc.label.contains("contractor failed"), "{}", gc.label);
 }
 
+/// What stops a run that begins as `from` leaves the town, in the month after it, which `then` has changed. Nothing the town has without them counts.
+fn next_month(seen: &[&str], from: impl FnOnce(&mut GameState), then: impl FnOnce(&mut GameState, f64)) -> Option<Item> {
+    look(|s| lots::with_parcels(|p| {
+        let mut c = s.clone();
+        (c.alerts, c.goal, c.beaten) = (None, None, None);
+        c.lois.clear();
+        c.exits.clear();
+        from(&mut c);
+        let mut rule = attention::stop_rule(&mut c, Some(p), Some(seen.iter().map(|x| x.to_string()).collect()));
+        c.month = JsNum(c.month.0 + 1.0);
+        let old = attention::attention_items(&mut c.clone(), Some(p)).into_iter().map(|a| a.key).filter(|k| !k.starts_with("loi:"));
+        for k in old { rule.before.push(k.clone()); rule.due_at_start.push(k); }
+        let m = c.month.0;
+        then(&mut c, m);
+        attention::stop_at(&rule, &mut c, Some(p))
+    }))
+}
+fn as_json<T: serde::de::DeserializeOwned>(v: Value) -> T { serde_json::from_value(v).unwrap() }
+fn a_fund(raised: f64, more: Value) -> engine_rs::state::Nullable<engine_rs::state::types::PlayerFund> {
+    let mut f = json!({ "raisedM": raised, "size": 1e7, "uncalled": 1e6, "cash": 0, "called": 9e6, "distributed": 0, "promotePaid": 0, "prefAccrued": 0,
+        "investEndM": raised + 60.0, "lifeEndM": raised + 120.0, "pref": 0.08, "promote": 0.2, "gpCommit": 3e5, "deployUnmeasured": true });
+    for (k, v) in more.as_object().unwrap() { f[k] = v.clone(); }
+    engine_rs::state::Nullable::Val(as_json(f))
+}
+
+#[cfg_attr(test, test)]
+fn a_card_stops_the_run_in_its_own_month() {
+    let mine = town();
+    let b = mine[0].clone();
+    let key = |x: Option<Item>| x.map_or("nothing".to_string(), |a| a.key.split(':').next().unwrap().to_string());
+    assert_eq!(key(next_month(&[], |_| (), |_, _| ())), "nothing", "a quiet month");
+    let exit = |m: f64, more: Value| { let mut e = json!({ "bbl": "1", "address": "315 Bell Alley", "boughtM": 1, "soldM": m, "price": 1e6, "basis": 9e5, "gain": 1e5 }); for (k, v) in more.as_object().unwrap() { e[k] = v.clone(); } as_json::<engine_rs::state::types::Exit>(e) };
+    assert_eq!(key(next_month(&[], |_| (), |s, m| s.exits.push(exit(m, json!({}))))), "sold");
+    assert_eq!(key(next_month(&[], |_| (), |s, m| s.exits.push(exit(m - 1.0, json!({}))))), "nothing", "one closed by hand before the run");
+    assert_eq!(key(next_month(&[], |_| (), |s, m| s.exits.push(exit(m - 9.0, json!({ "takenBy": "Harbor", "forced": true, "resold": { "m": m, "cash": 5e4, "tax": 0 } }))))), "resold");
+    assert_eq!(key(next_month(&[], |s| s.fund = None, |s, m| s.fund = Some(a_fund(m, json!({}))))), "fund-raised");
+    assert_eq!(key(next_month(&[], |_| (), |s, m| s.fund = Some(a_fund(m - 24.0, json!({ "lpEndedM": m }))))), "fund-stop");
+    assert_eq!(key(next_month(&[], |_| (), |s, m| s.fundHistory.get_or_insert_with(Vec::new).push(as_json(json!({ "raisedM": 1, "closedM": m, "size": 1e7, "called": 1, "distributed": 1, "gpCommit": 1 }))))), "fund-over");
+    assert_eq!(key(next_month(&[], |_| (), |s, m| s.raiseLost = Some(as_json(json!({ "m": m, "target": 1e7, "why": "size" }))))), "no-fund");
+    assert_eq!(key(next_month(&[], |_| (), |s, m| s.beaten = Some(vec![as_json(json!({ "bbl": b, "firmId": "x", "firm": "Acme", "m": m, "yours": 1e6, "theirs": 2e6 }))]))), "outbid");
+    assert_eq!(key(next_month(&[], |_| (), |s, m| s.goal = Some(as_json(json!({ "id": "space", "setM": 0, "deadlineM": 200, "doneM": m }))))), "goal");
+    let swap = |tax: f64| move |s: &mut GameState| s.exchanges = vec![as_json(json!({ "deferredTax": tax, "rolledGain": 1e6, "minPrice": 1e6, "deadlineM": s.month.0, "what": "1 Main St" }))];
+    let over = |s: &mut GameState, _: f64| s.exchanges.clear();
+    look(|s| s.cash = JsNum(1e6));
+    assert_eq!(key(next_month(&[], swap(2e5), over)), "swap-over");
+    assert_eq!(key(next_month(&[], swap(4e4), over)), "nothing", "a small tax is a line");
+    // a ground lease signed has a card, unless you muted them
+    let lease = |s: &mut GameState, m: f64| s.alerts = Some(vec![as_json(json!({ "id": 5, "q": m, "kind": "ground", "tone": "good", "title": "Ground lease signed", "body": "" }))]);
+    assert_eq!([key(next_month(&[], |_| (), lease)), key(next_month(&["muted:ground"], |_| (), lease))], ["ground", "nothing"]);
+    // a contract left to run out: the deposit goes
+    let deal = |s: &mut GameState| { let mut t = engine_rs::state::JsMap::new(); t.set("9999999999", as_json(json!({ "bbl": "9999999999", "sellerKind": "developer", "note": "", "openedM": s.month.0 - 2.0, "round": 1, "maxRounds": 4, "yourPrice": 1.9e6, "theirPrice": 1.9e6, "sellerName": "Aldous Vane",
+        "agreed": true, "agreedPrice": 1.9e6, "closeByM": s.month.0 + 1.0, "deposit": 5e4 }))); s.talks = Some(t); };
+    assert_eq!(key(next_month(&[], deal, |s, _| s.talks = None)), "deposit-lost");
+}
+
+#[cfg_attr(test, test)]
+fn a_tenants_last_word_stops_the_clock() {
+    let mine = town();
+    let b = mine[0].clone();
+    look(|s| s.holdings.get_mut(&b).unwrap().autoLease = None);
+    let letter = |left: f64, more: Value, s: &GameState| { let mut l = json!({ "id": 77, "bbl": b, "kind": "renewal", "name": "Riverbend", "sf": 4000, "rentPsf": 19, "termM": 60, "sector": "law", "credit": 1, "tiPsf": 0, "freeM": 0, "net": false, "arrivedM": 1, "expiresM": s.month.0 + left });
+        for (k, v) in more.as_object().unwrap() { l[k] = v.clone(); } as_json::<engine_rs::state::types::LOI>(l) };
+    let is = |x: Option<Item>| x.is_some_and(|a| a.key == "loi:77");
+    // countered in the letter's last month, having been put off before
+    let out = |s: &mut GameState| { let w = s.month.0 + 1.0; s.lois = vec![letter(2.0, json!({ "awaitM": w, "countered": true }), s)] };
+    let seen = ["loi:77", "loi:77:last"];
+    assert!(is(next_month(&seen, out, |s, _| s.lois = vec![letter(1.0, json!({ "stage": "countered", "countered": true }), s)])), "its answer came and went by");
+    assert!(!is(next_month(&["loi:77", "loi:77:last", "loi:77:final:last"], out, |s, _| s.lois = vec![letter(1.0, json!({ "stage": "countered", "countered": true }), s)])), "put off too, it says no more");
+    assert!(!is(next_month(&seen, out, |_, _| ())), "a tenant still weighing it asks nothing of you");
+}
+
+#[cfg_attr(test, test)]
+fn a_fund_near_its_end_is_said_twice() {
+    let mine = town();
+    look(|s| { let b = mine[0].clone(); s.holdings.get_mut(&b).unwrap().fundOwned = Some(true); });
+    let at = |to_life: f64, ext: Option<f64>| next_month(&[], |s| s.fund = None, |s, m| {
+        s.fund = Some(a_fund(m - 120.0 + to_life, ext.map_or(json!({}), |e| json!({ "extendedTo": m + e }))));
+    }).filter(|a| a.key.starts_with("fund-end:"));
+    assert!(at(0.0, Some(24.0)).is_some_and(|a| a.label.contains("reached its end, 1 building to sell")), "its first end went by");
+    assert!(at(-18.0, Some(6.0)).is_some_and(|a| a.label.contains("in 6 months")), "its last months went by");
+    for (l, e) in [(24.0, None), (12.0, None), (-12.0, Some(12.0))] { assert!(at(l, e).is_none(), "{l}: a notice"); }
+}
+
+#[cfg_attr(test, test)]
+fn offers_due_and_nobody_bid() {
+    let mine = town();
+    let b = mine[0].clone();
+    look(|s| { s.lois.clear(); s.exits.clear(); });
+    // listed with a broker at fifty times what it is worth, and the months played as the game plays them
+    let ask = look(|s| s.holdings.get(&b).unwrap().costBasis.0 * 50.0);
+    let out = actions::act_held("listForSale", &json!([b, ask, "marketed", null]).to_string()).unwrap();
+    assert!(serde_json::from_str::<Value>(out.split('\u{1}').next().unwrap()).unwrap()["err"].as_str().is_none(), "{}", &out[..200]);
+    let bids = |s: &mut GameState| { let mut c = s.clone(); lots::with_parcels(|p| attention::attention_items(&mut c, Some(p))).into_iter().find(|a| a.key.starts_with("no-bids:")) };
+    let mut months = 0;
+    let row = loop {
+        assert!(look(bids).is_none() || months > 0, "nobody was asked yet");
+        assert!(engine_rs::month_run_held(r#"{"prologue":true}"#, 0).starts_with("{\"at\":null"));
+        months += 1;
+        if let Some(x) = look(bids) { break x; }
+        assert!(months < 4, "nobody bid and nothing said so");
+    };
+    assert!(months == 2 && row.label.contains("nobody bid") && row.last_m.is_none() && row.soft.is_none(), "{months}: {}", row.label);
+    let stops = look(|s| { let mut c = s.clone(); c.alerts = None; lots::with_parcels(|p| { let old: Vec<String> = attention::attention_items(&mut c, Some(p)).into_iter().map(|a| a.key).filter(|k| *k != row.key).collect();
+        let rule = StopRule { before: old.clone(), due_at_start: old, ..Default::default() }; attention::stop_at(&rule, &mut c, Some(p)) }) });
+    assert_eq!(stops.map(|a| a.key), Some(row.key));
+}
+
 #[cfg(not(test))]
-fn main() { a_request_stops_the_clock_in_its_last_month(); a_tenant_that_matters_stops_the_clock_as_it_goes(); approved_plans_stop_the_clock_and_stay(); a_signed_build_to_suit_has_a_date(); a_failed_subcontractor_stops_the_clock_and_stays(); }
+fn main() { a_request_stops_the_clock_in_its_last_month(); a_tenant_that_matters_stops_the_clock_as_it_goes(); approved_plans_stop_the_clock_and_stay(); a_signed_build_to_suit_has_a_date(); a_failed_subcontractor_stops_the_clock_and_stays(); a_card_stops_the_run_in_its_own_month(); a_tenants_last_word_stops_the_clock(); a_fund_near_its_end_is_said_twice(); offers_due_and_nobody_bid(); }

@@ -5089,6 +5089,15 @@ export interface GameState {
             why: string;
         };
         done?: TakePrivateRecord[];
+        /** Competitors' bids over yours, one for each whole firm. Each closes the month after unless you beat it. */
+        bids?: {
+            firmId: string;
+            name: string;
+            byId: string;
+            by: string;
+            price: number;
+            m: number;
+        }[];
     };
     /**
      * Month the last vehicle failed LPs. Permanent: nobody in this game dies or

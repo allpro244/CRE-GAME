@@ -78,7 +78,12 @@ pub fn fund_raise_quote(s: &mut GameState, want: Option<f64>) -> (bool, f64, Str
     let most = crate::month::fundraise::fund_size_now(s);
     let size = want.map_or(most, |w| min(most, max(min(least_fund(s), most), (w / fund_step()).round() * fund_step())));
     if !(size > 0.0) {
-        return (false, 0.0, if sources.iter().all(|x| x.0 == "ff") { "Your friends and family have their money in your deals already. It is free again as they are paid back.".into() } else {
+        return (false, 0.0, if sources.iter().all(|x| x.0 == "ff") {
+            // (their part of your deals comes back; what a losing fund cost them does not)
+            let theirs = |s: &GameState| s.ffNetwork.as_ref().map_or_else(|| s.nwHistory.first().map_or(0.0, |v| v.0), |n| n.cap.0);
+            if theirs(s) - crate::month::fundraise::ff_available(s) >= fund_step() { "Your friends and family have their money in your deals already. It is free again as they are paid back.".into() }
+            else { format!("Your friends and family have {} left to invest, too little for a fund, and no other investor backs a firm with your reputation yet.", money(crate::month::fundraise::ff_available(s))) }
+        } else {
             format!("The investors who would back you ({}) have no money left this year. They have more in January.",
                 sources.iter().map(|x| source_label(x.0).to_lowercase()).collect::<Vec<_>>().join(", "))
         });

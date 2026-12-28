@@ -67,7 +67,11 @@ pub(crate) const FIRST_CALL: f64 = 0.25;
 pub(crate) const RAISE_M: f64 = 14.0;
 
 /// Your loans in default: each has a workout file (playerworkout.rs), which is what the Debt page calls one in default.
-fn loans_in_default(s: &GameState) -> usize { s.workouts.as_ref().map_or(0, |w| w.0.len()) }
+/// The portfolio facility has no file: it is in default once called, or 90 days behind (facility.rs).
+fn loans_in_default(s: &GameState) -> usize {
+    let pool = s.facility.as_ref().is_some_and(|f| f.accelM.is_some() || f.arrearsMs.map_or(0.0, |v| v.0) >= super::tables::DEFAULT_DPD_M);
+    s.workouts.as_ref().map_or(0, |w| w.0.len()) + pool as usize
+}
 /// WHY NOBODY WOULD BACK A FUND OF YOURS TODAY, whatever they have to place: a record no investor is open to
 /// (investors.rs open_sources), or a loan of yours in default. The street has the second rule already: a competitor
 /// behind on its loans cannot go on the road, and comes off it with nothing (firmentry.rs maybe_successor_funds,

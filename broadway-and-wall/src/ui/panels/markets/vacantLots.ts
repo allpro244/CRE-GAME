@@ -8,12 +8,13 @@ import type { BuiltClass, GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { landRead, resolveRec } from "@/iface/gen/value";
 import { landPencils, sitesThatPencil, isOpenSite } from "@/iface/gen/buybox";
+import { buildNow } from "@/ui/kit/scheme";
 import { lateTitle, useReadInTurns } from "@/ui/readInTurns";
 
 const CLASSES: BuiltClass[] = ["office", "retail", "multifamily", "industrial"];
 
-/** What land costs per foot of building: a vacant lot's own price over the floor area the class's best scheme reaches on
- *  it, the median over the lots where it has one, and the middle half. */
+/** What land costs per foot of building: a vacant lot's own price over the floor area of the building it is priced on,
+ *  the median over the lots priced on this class, and the middle half. Null where no lot is. */
 export type LandByClass = Record<BuiltClass, { psf: number; n: number; lo: number; hi: number } | null>;
 export interface VacantLots {
   psf: LandByClass;
@@ -36,12 +37,14 @@ function* read(game: GameState, parcels: ParcelTable, bbls: readonly string[]): 
     if (!rec || rec.class !== "land" || !(rec.lotArea > 0)) continue;
     const lot = landRead(rec, game.econ);
     const fits = (lot.scheme?.all ?? []).filter((u) => (u.scheme?.usable ?? 0) > 0);
-    if (lot.psf > 0) for (const u of fits) (acc[u.use] ??= []).push(lot.psf / u.scheme!.usable);
+    // a lot is priced on one building: its price says nothing of what land for the other uses costs
+    const as = lot.scheme;
+    if (lot.psf > 0 && as && as.usable > 0) (acc[as.use] ??= []).push(lot.psf / as.usable);
     const raw = parcels[b];
     if (!raw || raw.class !== "land" || raw.bldgArea > 0 || !isOpenSite(game, parcels, b)) continue;
     vacant++;
     for (const u of fits) if (by[u.use]) by[u.use].lots++;
-    const ask = asks.get(b), best = lot.scheme ? by[lot.scheme.use] : undefined;
+    const ask = asks.get(b), to = buildNow(lot), best = to ? by[to.use] : undefined;
     if (best && ask !== undefined && ask > 0 && landPencils(rec, game.econ, ask).pencils) best.listed++;
   }
   yield;

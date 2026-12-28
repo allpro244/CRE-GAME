@@ -15,7 +15,7 @@ import { swapTaxLeft } from "@/shared/tax";
 import { contractLastM, loanTests, moneyStops, worthSaying, BIG_PAYDOWN, POOL, type LoanTest } from "@/state/moneyAhead";
 import { addLines, monthLines, saidLines } from "@/state/monthNews";
 import { settleReads } from "@/state/nativeReads";
-import { rivalNews } from "@/shared/firmStory";
+import { lateFirms, rivalNews } from "@/shared/firmStory";
 import { useStore } from "@/state/store";
 import { fundIrr, investorMultiple } from "@/ui/deedMarks";
 import { placeName } from "@/ui/placeName";
@@ -47,10 +47,10 @@ export const noteShows = (n: MonthNote, month: number): boolean => n.m === month
 
 type Loans = Map<string, { originM: number; paid: number; owed: number }>;
 export interface Facts { seed: number; month: number; cash: number; talks: NonNullable<GameState["talks"]>; loans: Loans; band?: string;
-  exchanges: GameState["exchanges"]; lois: GameState["lois"]; fund: GameState["fund"]; line: number }
+  exchanges: GameState["exchanges"]; lois: GameState["lois"]; fund: GameState["fund"]; line: number; late: Set<string> }
 const loanFacts = (h: { mezz?: { balance: number } | null }, l: Loan) => ({ originM: l.originM, paid: l.curedPaid ?? 0, owed: l.balance + (h.mezz?.balance ?? 0) });
 export const factsOf = (g: GameState): Facts => ({
-  seed: g.seed, month: g.month, cash: g.cash, talks: g.talks ?? {}, band: g.reputation?.band, exchanges: g.exchanges ?? [], lois: g.lois ?? [], fund: g.fund, line: g.loc?.balance ?? 0,
+  seed: g.seed, month: g.month, cash: g.cash, talks: g.talks ?? {}, band: g.reputation?.band, exchanges: g.exchanges ?? [], lois: g.lois ?? [], fund: g.fund, line: g.loc?.balance ?? 0, late: lateFirms(g),
   loans: new Map(Object.entries(g.holdings).flatMap(([b, h]) => (h.loan ? [[b, loanFacts(h, h.loan)] as const] : []))),
 });
 
@@ -207,7 +207,7 @@ function look(): void {
     show(events);
     addLines([...events.flatMap((c) => (c.kind === "swap" ? [`${usd(c.tax)} capital gains tax paid, 1031 exchange${c.what ? ` for ${c.what}` : ""} closed`]
       : c.kind === "fund" ? [c.wound ? "Your fund has ended" : "Investors ended your fund's buying"] : c.kind === "noFund" ? ["Your fund raise failed"] : [])), ...moneyMoves(was, g), ...lapsed.map((n) => n.title)]);
-    const rivals = rivalNews(was.month, g, address);
+    const rivals = rivalNews(was.month, g, address, was.late);
     addLines(rivals.map((n) => n.text));
     const notes: MonthNote[] = [...lapsed, ...rivals.map((n) => ({ key: n.key, m: g.month, title: n.text, sub: n.sub, bbl: n.bbl }))];
     if (notes.length) useStore.setState((st) => ({ monthNotes: [...st.monthNotes, ...notes] }));

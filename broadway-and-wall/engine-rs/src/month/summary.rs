@@ -73,6 +73,23 @@ pub fn portfolio_monthly_cf(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut T
 
 // ---------------------------------------------------------------- goals.ts
 
+/// What a standing goal asks for, as its line says (stories.rs GOALS): net worth, deliveries, square feet leased.
+pub fn asks(id: GoalId) -> f64 {
+    match id { GoalId::Nw100 => 100e6, GoalId::Nw500 => 500e6, GoalId::Builder => 5.0, GoalId::Developer => 15.0, GoalId::Landlord => 500_000.0, _ => 0.0 }
+}
+/// The space leased across your own buildings, your part of each.
+pub fn let_sf(s: &GameState, p: Option<&JsMap<ParcelRecord>>, mut snap: Option<&mut TownSnap>) -> f64 {
+    let mut let_ = 0.0;
+    for h in s.holdings.0.iter().map(|(_, h)| h) {
+        if super::sale::purse_is_fund(s, h) { continue; }
+        let mut sf = h.tenants.iter().fold(0.0, |a, t| a + t.sf.0);
+        let rec = match (p, snap.as_deref_mut()) { (Some(p), Some(sn)) => lots::resolve_rec(p, s, sn, &h.bbl), _ => None };
+        let occ = h.occ.map_or(0.0, |v| v.0);
+        if let Some(rec) = rec { if occ > 0.0 { sf += lots::use_rentable_sf(&rec, "multifamily") * occ; } }
+        let_ += sf * (1.0 - super::sale::partner_share(s, h));
+    }
+    let_
+}
 /// goals.ts goalProgress: the 0..1 share of the goal met and the line printed; None with no goal.
 pub fn goal_progress(s: &GameState, p: Option<&JsMap<ParcelRecord>>, snap: Option<&mut TownSnap>) -> Option<(f64, String)> { progress_of(s, s.goal.as_ref()?, p, snap) }
 /// goal_progress on a goal not (or not yet) the run's own.
@@ -82,17 +99,20 @@ pub fn progress_of(s: &GameState, g: &Goal, p: Option<&JsMap<ParcelRecord>>, sna
         GoalId::Street => {
             let m = s.yearMarks.iter().flatten().filter(|x| x.y.0 >= 0.0).last();
             let Some(m) = m else { return Some((0.0, "no year closed yet".into())) };
-            (if m.of.0 > 1.0 { (m.of.0 - m.rank.0) / (m.of.0 - 1.0) } else { 1.0 },
-             format!("{} of {} at last year end", number_to_string(m.rank.0), number_to_string(m.of.0)))
+            // from the place you held when you picked it
+            let was = s.yearMarks.iter().flatten().filter(|x| x.m.0 <= g.setM.0).last().map_or(m.of.0, |x| x.rank.0);
+            (if m.rank.0 == 1.0 { 1.0 } else { super::towngoals::way(-was, -m.rank.0, -1.0) },
+             format!("{} of {} in {}", number_to_string(m.rank.0), number_to_string(m.of.0), super::econ::month_label(m.m.0)))
         }
         GoalId::Nw100 | GoalId::Nw500 => {
-            let (cap, word) = if g.id == GoalId::Nw100 { (100e6, "$100M") } else { (500e6, "$500M") };
+            let (cap, word) = (asks(g.id), if g.id == GoalId::Nw100 { "$100M" } else { "$500M" });
             let nw = last_nw();
-            (max(0.0, min(1.0, nw / cap)), format!("${}M of {word}", to_fixed(nw / 1e6, 1)))
+            let from = s.nwHistory.get(g.setM.0 as usize).map_or(0.0, |v| v.0);
+            (super::towngoals::way(from, nw, cap), format!("${}M of {word}", to_fixed(nw / 1e6, 1)))
         }
         GoalId::Block | GoalId::Double | GoalId::Firm => super::towngoals::progress(s, g, p),
         GoalId::Builder | GoalId::Developer => {
-            let want = if g.id == GoalId::Builder { 5.0 } else { 15.0 };
+            let want = asks(g.id);
             let n = max(0.0, s.delivered.map_or(0.0, |v| v.0) - g.base.map_or(0.0, |v| v.0));
             (min(1.0, n / want), format!("{} of {} delivered", number_to_string(n), number_to_string(want)))
         }
@@ -109,21 +129,12 @@ pub fn progress_of(s: &GameState, g: &Goal, p: Option<&JsMap<ParcelRecord>>, sna
             (0.5, format!("raised · DPI {}x", to_fixed(dpi, 2)))
         }
         GoalId::Landlord => {
-            let mut let_ = 0.0;
-            let mut snap = snap;
-            for h in s.holdings.0.iter().map(|(_, h)| h) {
-                if super::sale::purse_is_fund(s, h) { continue; }
-                let mut sf = h.tenants.iter().fold(0.0, |a, t| a + t.sf.0);
-                let rec = match (p, snap.as_deref_mut()) { (Some(p), Some(sn)) => lots::resolve_rec(p, s, sn, &h.bbl), _ => None };
-                let occ = h.occ.map_or(0.0, |v| v.0);
-                if let Some(rec) = rec { if occ > 0.0 { sf += lots::use_rentable_sf(&rec, "multifamily") * occ; } }
-                let_ += sf * (1.0 - super::sale::partner_share(s, h));
-            }
-            (min(1.0, let_ / 500_000.0), format!("{} of 500,000 sf leased", to_locale_string(round(let_))))
+            let let_ = let_sf(s, p, snap);
+            (super::towngoals::way(g.base.map_or(0.0, |v| v.0), let_, asks(g.id)), format!("{} of 500,000 sf leased", to_locale_string(round(let_))))
         }
     })
 }
-/// goals.ts goalVerdict: "done" when the goal has just been met, "failed" past its deadline, None otherwise.
+/// goals.ts goalVerdict: "done" when the goal has just been met, "failed" in the month it is due, None otherwise.
 pub fn goal_verdict(s: &GameState, p: Option<&JsMap<ParcelRecord>>, snap: Option<&mut TownSnap>) -> Option<&'static str> { verdict_of(s, s.goal.as_ref()?, p, snap) }
 /// goal_verdict on a goal not (or not yet) the run's own.
 pub fn verdict_of(s: &GameState, g: &Goal, p: Option<&JsMap<ParcelRecord>>, snap: Option<&mut TownSnap>) -> Option<&'static str> {
@@ -136,7 +147,7 @@ pub fn verdict_of(s: &GameState, g: &Goal, p: Option<&JsMap<ParcelRecord>>, snap
         share.unwrap_or(0.0) >= 1.0
     };
     if met { return Some("done"); }
-    if s.month.0 > g.deadlineM.0 { return Some("failed"); }
+    if s.month.0 >= g.deadlineM.0 { return Some("failed"); }
     None
 }
 

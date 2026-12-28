@@ -198,7 +198,10 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             g.insert("id".into(), arg(args, 0).clone());
             g.insert("setM".into(), n(month));
             g.insert("deadlineM".into(), n(month + goal_def(&id).3 * 12.0));
-            if arg(args, 2).as_bool() == Some(true) { if let Some(d) = s.delivered.filter(|d| d.0 > 0.0) { g.insert("base".into(), n(d.0)); } }
+            if id == "landlord" && arg(args, 2).as_bool() == Some(true) {
+                let sf = lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); crate::month::summary::let_sf(s, Some(p), Some(&mut snap)) });
+                g.insert("base".into(), n(crate::jsnum::round(sf)));
+            } else if arg(args, 2).as_bool() == Some(true) { if let Some(d) = s.delivered.filter(|d| d.0 > 0.0) { g.insert("base".into(), n(d.0)); } }
             ans(Value::Object(g))
         }
         "goalsOpen" => ans(goals_open(s)),

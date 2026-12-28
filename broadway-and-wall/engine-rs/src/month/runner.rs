@@ -28,6 +28,8 @@ pub enum When {
     BandStamp,
     /// advanceMonth's prologue: only when the caller asks for it (Ctx.prologue)
     Prologue,
+    /// a goal is picked and not yet decided
+    Goal,
 }
 
 pub struct Entry { pub name: &'static str, pub kind: Kind, pub when: When }
@@ -154,6 +156,7 @@ pub const MONTH: &[Entry] = &[
     rs("retireFoldedLoans"),
     // forgetMonthViews (module memory) sits here
     rs("recordDryPowder"),
+    rs_if("judgeGoal", When::Goal),
 ];
 
 /// The locals sim.ts carries between the month's steps.
@@ -198,6 +201,7 @@ fn runs(s: &GameState, ctx: &Ctx, w: When) -> bool {
         When::StockVintage => s.stockVintage.is_none() || jan,
         When::AssessRoll => s.econ.assessRoll.is_none() || jan,
         When::BandStamp => s.econ.bandStamp.is_none() || jan,
+        When::Goal => s.goal.as_ref().is_some_and(|g| g.doneM.is_none() && g.failedM.is_none()),
         When::Prologue => ctx.prologue == Some(true),
     }
 }

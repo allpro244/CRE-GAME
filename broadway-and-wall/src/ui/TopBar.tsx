@@ -18,12 +18,12 @@ import OpenItems from "./docket/OpenItems";
 import BarMore, { type BarFigure } from "./BarMore";
 import { useColumns, type Choice } from "./kit/Columns";
 import { DESKS, tabCounts, tabLabel, deskOf, deskCount, deskLanding } from "./desks";
-import DeltaChip from "@/ui/vitals/DeltaChip";
 import { usablePrev } from "@/ui/vitals/Waterfall";
 import { NetWorthCard } from "@/ui/why/NetWorthWhy";
 import ClockProgress, { useClockRunning } from "@/ui/ClockProgress";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion, readsMissed, withReadStatus } from "@/iface/runtime";
+import "@/ui/vitals/vitals.css";
 
 /** What to call each room in the Back button. Built from the nav itself so a
  *  renamed desk cannot drift out of sync with the label on the way back. */
@@ -156,7 +156,7 @@ const SLIM = "(max-width: 960px)";
 /** The figures behind "More", which the player may put on the bar. */
 const PICKS: Choice[] = [
   { id: "fund", label: "Fund cash", off: true }, { id: "rank", label: "Rank", off: true },
-  { id: "occ", label: "Occupancy", off: true }, { id: "market", label: "Market", off: true },
+  { id: "occ", label: "Occupancy", off: true }, { id: "jobs", label: "Jobs", off: true },
 ];
 export default function TopBar() {
   useNativeReads();
@@ -430,7 +430,8 @@ export default function TopBar() {
     !!game.fund && !game.fund.settled && { id: "fund", label: "Fund cash", value: usd(game.fund.cash), go: () => setPage("investors") },
     !!standing && { id: "rank", label: "Rank", value: `${standing.rank} of ${standing.of}`, note: dRank !== 0 && `${dRank > 0 ? "up" : "down"} ${Math.abs(dRank)}`, go: () => { openViewOn("players", "street"); setPage("players"); } },
     occ !== null && { id: "occ", label: "Occupancy", value: `${(100 * occ).toFixed(1)}%`, go: () => setPage("leasing") },
-    { id: "market", label: "Market", value: `Base rate ${pct(game.econ.indexRate)}`, note: `${dRateBp !== null ? `${dRateBp > 0 ? "+" : ""}${dRateBp} bps in 12 mo, ` : ""}jobs: ${game.econ.phase}`, go: () => setPage("economy") },
+    { id: "jobs", label: "Jobs", value: game.econ.phase, go: () => setPage("economy") },
+    dRateBp !== null && { id: "drate", label: "Base rate, 12 mo", value: `${dRateBp > 0 ? "+" : ""}${dRateBp} bps`, go: () => setPage("economy") },
   ].filter((x) => !!x) as BarFigure[];
 
   return (
@@ -596,36 +597,12 @@ export default function TopBar() {
               title="Occupancy. Leased sf / rentable sf."
             />
             )}
-            {/* ONE READOUT FOR THE STREET. Base rate, vacancy change, the phase
-                and the era used to be four separate readouts across the bar and
-                the rail. They are one question — what is money and space doing
-                — so they are one readout: the phase and the rate, with the
-                vacancy tell turning it red when the market is softening. The
-                full picture is a click away on City → Markets (the owner asked for Markets
-                to open, not Pulse). */}
-            {picks.has("market") && <span className="vital-pair">
-              <Stat
-                label="Market"
-                // THE TEN-YEAR (owner, Oct 2026: one rate on the bar). The yield
-                // fixed loans, mezzanine and prepayment price off, and the one
-                // cap rates spread over. Floating loans and the line reset on the
-                // short index (SOFR) instead; it and the Fed are on hover.
-                value={`Base rate ${pct(game.econ.indexRate)}, jobs: ${game.econ.phase}`}
-                drop={3}   // (Rank goes first: the market left the bar just when a loan came due, first time player 23)
-                w={150}
-                onClick={() => setPage("economy")}
-                delta={dRateBp !== null ? (
-                  <DeltaChip
-                    value={dRateBp}
-                    fmt={(n) => `${Math.round(n)} bps`}
-                    epsilon={4}
-                    goodWhenUp={false}
-                    title="Change from a year ago"
-                  />
-                ) : null}
-                title={`10-year Treasury. SOFR ${pct(game.econ.shortIndex ?? game.econ.indexRate)}, Fed funds ${pct(game.econ.nat?.policy ?? game.econ.indexRate)}. Jobs phase: dated from the city's job count, some months after it turns. Rents and prices can turn first.`}
-              />
-            </span>}
+            {/* THE TEN-YEAR (owner, Oct 2026: one rate on the bar). The yield fixed loans, mezzanine and prepayment price off,
+                and the one cap rates spread over. Floating loans and the line reset on the short index (SOFR); it and the Fed are on hover. */}
+            <Stat label="Base rate" value={pct(game.econ.indexRate)} drop={3} w={64} onClick={() => setPage("economy")}
+              title={`10-year Treasury. SOFR ${pct(game.econ.shortIndex ?? game.econ.indexRate)}, Fed funds ${pct(game.econ.nat?.policy ?? game.econ.indexRate)}.`} />
+            {picks.has("jobs") && <Stat label="Jobs" value={game.econ.phase} drop={2} w={80} onClick={() => setPage("economy")}
+              title="Dated from the city's job count, some months after it turns. Rents and prices can turn first." />}
             {/* The firm's own trouble, only when there is some. */}
             {(() => {
               const book = firmBookStress(game);

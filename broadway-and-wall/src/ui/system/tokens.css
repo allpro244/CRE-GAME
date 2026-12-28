@@ -40,6 +40,9 @@
   --sp-8: 24px;
   --sp-10: 32px;
 
+  /* ---- one height for a small button, a box to type in and a list to pick from: they stand in one row ---- */
+  --control: 28px;
+
   /* ---- radius ---- */
   --radius-xs: 3px;
   --radius-sm: 3px;

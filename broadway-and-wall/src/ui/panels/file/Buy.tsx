@@ -1245,8 +1245,9 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
   const dscrAm = annualDsAm > 0 ? noi / annualDsAm : null;
   const dscrNow = annualDs > 0 ? noi / annualDs : null;
   const dscrIo = prodDef && prodDef.ioM > 0 && !ioToBalloon ? dscrNow : null;
-  // months the leases in place have given away in the first year: the NOI above counts them as paid, the lender's first year will not
-  const free12 = ip?.h ? Math.max(0, remainingAbatement(ip.h, game.month) - remainingAbatement(ip.h, game.month + 12)) : 0;
+  // months the leases in place have given away in your first year, from the month after closing (this month's rent is the seller's): the NOI
+  // above counts them as paid, the lender's first year will not (engine-rs credit.rs first_year_noi)
+  const free12 = ip?.h ? Math.max(0, remainingAbatement(ip.h, game.month + 1) - remainingAbatement(ip.h, game.month + 13)) : 0;
   const dy = principal > 0 ? (noi / principal) * 100 : 0;
   // the part of your cheque the credit line pays is borrowed too (a deal you share with the fund: that is your side's, not the deal's)
   const lineInt = lineInterestYr(game, parcels, sponsorDue, split);
@@ -1328,7 +1329,7 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
                 {dscrIo !== null && <tr><td>Cash flow after <Gloss term="IO" />, from {monthLabel(game.month + prodDef!.ioM)}</td><td className={"n" + (noi < annualDsAm + lineInt ? " pf-bad" : "")}>{usd(noi - annualDsAm - lineInt)}</td></tr>}
                 <tr><td><Gloss term="cash-on-cash">Cash on cash</Gloss></td><td className={"n" + (coc < 0 ? " pf-bad" : "")}>{fixed(coc, 1)}%</td></tr>
                 {dscrAm !== null && <tr><td><Gloss term="DSCR" /></td><td className={"n" + (dscrAm < 1 ? " pf-bad" : dscrAm < 1.25 ? " pf-warn" : "")}>{fixed(dscrAm, 2)}x{dscrIo !== null ? `, ${fixed(dscrIo, 2)}x IO` : ""}</td></tr>}
-                {free12 > 0 && <tr><td>Free rent, first 12 mo</td><td className="n pf-bad">{usd(-free12)}</td></tr>}
+                {free12 > 0 && <tr><td>Free rent, first 12 mo after closing</td><td className="n pf-bad">{usd(-free12)}</td></tr>}
                 {free12 > 0 && dscrNow !== null && <tr><td>DSCR, first 12 mo</td><td className={"n" + (noi - free12 < annualDs ? " pf-bad" : "")}>{fixed((noi - free12) / annualDs, 2)}x</td></tr>}
                 {principal > 0 && <tr><td>DSCR covenant</td><td className={"n" + (cov && cov.at < cov.min ? " pf-bad" : "")}>{cov ? `min ${cov.min.toFixed(2)}x` : "None"}</td></tr>}
                 {cov && <tr><td>First test</td><td className={"n" + (cov.at < cov.min ? " pf-bad" : "")}>{monthLabel(cov.firstM)}{cov.at < cov.min ? ` at ${fixed(cov.at, 2)}x` : ""}</td></tr>}

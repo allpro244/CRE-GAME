@@ -166,7 +166,8 @@ fn a_building_just_bought_is_read_over_its_first_year() {
                 h.tenants[0].freeUntilM = (free > 0.0).then_some(JsNum(m + free));
                 credit::covenant_noi_yr(s, &rec, &h)
             };
-            let (paid, five, year) = (read(0.0), read(5.0), read(12.0));
+            // (the month it is bought in is the seller's: its first is the one after)
+            let (paid, five, year) = (read(0.0), read(6.0), read(13.0));
             assert!(((paid - five) / (paid - year) - 5.0 / 12.0).abs() < 0.01, "{b}: {paid:.0} a year, {year:.0} with a tenant free all year, {five:.0} with it free for five months");
             seen += 1;
         }

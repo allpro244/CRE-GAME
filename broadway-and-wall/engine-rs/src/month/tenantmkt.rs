@@ -346,19 +346,23 @@ const TRADE_LEFT: f64 = 1.0 - 0.725;
 /// A SHOP'S WEARS OUT THE SAME WAY, and a shop also leaves trade behind (`TRADE_LEFT`), spread over the lease. (Its whole new store on a lease of four
 /// years came to $20 to $34 a foot a year where the market was $8 to $25, with the old store 18 years old: no shop could afford to move, and a
 /// sitting one would pay twice the market.)
-pub fn move_cost_psf_yr(e: &Econ, k: &str, term_m: f64, firm: Option<&Tenant>) -> f64 {
+pub fn move_cost_psf_yr(e: &Econ, k: &str, term_m: f64, firm: Option<&Tenant>, feet: f64) -> f64 {
+    let (foot, lost) = move_cost_yr(e, k, term_m, firm);
+    foot + lost / max(1.0, feet)
+}
+/// The same as what it costs on every foot it goes to, and the trade a shop loses by going, $ a year whatever the feet
+pub fn move_cost_yr(e: &Econ, k: &str, term_m: f64, firm: Option<&Tenant>) -> (f64, f64) {
     let yrs = max(1.0, term_m / 12.0);
     let cost = move_psf(k) * e.costIdx.0;
-    if k == "industrial" { return cost / yrs; }
+    if k == "industrial" { return (cost / yrs, 0.0); }
     let r = max(0.0, firm.and_then(|f| f.fin.as_ref()).map_or(e.indexRate.0 / 100.0, |f| f.fixed.0));
     let age = firm.zip(e.m).map_or(0.0, |(f, m)| max(0.0, m.0 - ord(f.fitM, f.startM.0)) / 12.0 % FIT_LIFE_YRS);
-    // what it loses in the year it moves: the removal, or the trade (what the sales it misses would have left for rent and profit, once the goods
-    // and the people who sell them are paid: a shop's staff goes with its sales here, `tenant::trade_year`)
-    let lost = if k == "office" { REMOVAL_PSF * e.costIdx.0 } else {
-        firm.map(|f| super::tenant::left_for_rent(e, f) / max(1.0, f.sf.0)).filter(|x| x.is_finite()).map_or(0.0, |x| TRADE_LEFT * x)
-    };
-    let fit = if k == "office" { cost - lost } else { cost };
-    lost * level(r, yrs) + fit * level(r, FIT_LIFE_YRS) * (1.0 - pow(1.0 + r, age - FIT_LIFE_YRS))
+    let fit = |cost: f64| cost * level(r, FIT_LIFE_YRS) * (1.0 - pow(1.0 + r, age - FIT_LIFE_YRS));
+    if k == "office" { let removal = REMOVAL_PSF * e.costIdx.0; return (removal * level(r, yrs) + fit(cost - removal), 0.0); }
+    // what the sales it misses in its first year would have left for rent and profit, once the goods and the people who sell them are paid: a
+    // shop's staff goes with its sales here (`tenant::trade_year`)
+    let left = firm.map(|f| super::tenant::left_for_rent(e, f)).filter(|x| x.is_finite()).unwrap_or(0.0);
+    (fit(cost), TRADE_LEFT * left * level(r, yrs))
 }
 
 /// One side of a deal: the landlord's post and reservation, and the firm's surplus at the post
@@ -376,8 +380,9 @@ pub fn bargain(best: &DealSide, second: Option<&DealSide>) -> f64 {
 }
 /// `bargain` for a firm that stays, which pays no more than `most` whatever else it was shown
 pub fn stay_bargain(stay: &DealSide, second: Option<&DealSide>, most: f64) -> f64 {
-    if second.is_none() { return max(stay.res, min(stay.post, most)); }
-    max(stay.res, min(stay.post, (stay.res + min(most, firm_walk_away(stay, second))) / 2.0))
+    // (a landlord whose own least is over that asks far more than the market, and takes what there is)
+    let agreed = second.map_or(stay.post, |x| min(stay.post, (stay.res + min(most, firm_walk_away(stay, Some(x)))) / 2.0));
+    min(most, max(stay.res, agreed))
 }
 /// dealEff
 pub fn deal_eff(best: &DealSide, second: Option<&DealSide>) -> f64 { max(best.res, min(bargain(best, second), best.post + best.joint)) }
@@ -388,7 +393,7 @@ pub fn contest_price(offer: f64, ceiling: f64, turned_down: f64) -> f64 { min(ce
 /// WHAT A FIRM CAN ALWAYS DO INSTEAD OF RENEWING: go to space like its own at the going rent, in the next town if there is none in this one, and
 /// bear the move. (A firm that earns more than its trade does earns it there too: `budget_worth`.) So no sitting tenant pays more than this, on
 /// the street or in the player's buildings, however little stands empty here: without it, a shop shown nothing else would pay all its sales leave.
-pub fn stay_most(e: &Econ, k: &str, mkt: f64, term_m: f64, firm: &Tenant) -> f64 { mkt + move_cost_psf_yr(e, k, term_m, Some(firm)) }
+pub fn stay_most(e: &Econ, k: &str, mkt: f64, term_m: f64, firm: &Tenant) -> f64 { mkt + move_cost_psf_yr(e, k, term_m, Some(firm), firm.sf.0) }
 /// noteContest
 pub fn note_contest(l: &mut LandlordAsk, cleared: f64, hold_face: bool) {
     if !(cleared > 0.0) || !(l.a.0 > 0.0) || cleared <= l.a.0 * (1.0 - l.c.0) { return; }

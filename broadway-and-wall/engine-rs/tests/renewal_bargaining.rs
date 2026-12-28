@@ -265,7 +265,7 @@ fn no_tenant_pays_more_to_stay_than_to_move() {
         assert_eq!(tenantmkt::stay_bargain(&stay, None, 14.0), 14.0);
         assert_eq!(tenantmkt::stay_bargain(&stay, None, 25.0), 20.0);
         assert_eq!(tenantmkt::stay_bargain(&stay, Some(&tenantmkt::DealSide { post: 15.0, joint: 5.0, res: 10.0 }), 16.0), 12.0);
-        assert_eq!(tenantmkt::stay_bargain(&stay, None, 5.0), 8.0);
+        assert_eq!(tenantmkt::stay_bargain(&stay, None, 5.0), 5.0);
     });
 }
 

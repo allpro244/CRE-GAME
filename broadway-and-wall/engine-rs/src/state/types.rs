@@ -352,7 +352,14 @@ pub struct ReoSurplus {
     pub claim: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub juniors: Option<Vec<ReoSurplusJuniorsItem>>,
     pub owner: String,
+    /// Your part of it and the tax on it, where your creditors hold the building (insolvency.rs). None: all of it, untaxed, as before.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub kept: Option<ReoSurplusKept>,
 }
+
+/// `share`: your part of the building. `gain`, `depr`, `rate`: the gain already taxed at the sale, the depreciation taken, the rate on the rest.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct ReoSurplusKept { pub share: JsNum, pub gain: JsNum, pub depr: JsNum, pub rate: JsNum }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]

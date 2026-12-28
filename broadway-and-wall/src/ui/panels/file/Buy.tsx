@@ -505,7 +505,7 @@ function BuiltTable({ memo, ip, rec, px }: { memo: ReturnType<typeof readMemo>; 
         {memo.waltYrs !== null && <tr><td><Gloss term="WALT" /></td><td className="n">{memo.waltYrs.toFixed(1)} yr</td><td /><td /></tr>}
         {ip.h && <tr><td>Vacant</td><td className="n">{vac > 0.5 ? `${sf(Math.round(vac))}${emptyM > 0 ? `, ${emptyM} mo` : ""}` : "None"}</td><td className="n" colSpan={2}>{look && look.firms > 0 ? (outlook ? outlookLine(outlook, comm!) : `${look.firms} tenant${look.firms === 1 ? "" : "s"} seeking ${comm}`) : look ? `No ${comm} tenants looking` : ""}</td></tr>}
         {remnant >= 1 && vac <= 0.5 && <tr><td>Unleasable remnant</td><td className="n">{sf(Math.round(remnant))}</td><td className="n" colSpan={2}>{Number.isFinite(remnantTo) ? `Leases with the space beside it, likely by ${monthLabel(Math.max(game.month, remnantTo))}` : ""}</td></tr>}
-        {!known && due.length > 0 && <tr><td>Replacements due now</td><td className="n pf-bad">{usd(due.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(due)}</td></tr>}
+        {!known && due.length > 0 && <tr><td>Parts due</td><td className="n pf-bad">{usd(due.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(due)}</td></tr>}
         {!known && soon.length > 0 && <tr><td>Due within 2 yr</td><td className="n pf-bad">{usd(soon.reduce((a, r) => a + r.cost, 0))}</td><td className="n" colSpan={2}>{partWords(soon)}, from {monthLabel(soon[0].m)}</td></tr>}
         {upkeep > 0 && <tr><td>Upkeep</td><td className="n">{usd(upkeep)}/yr</td><td className="n" colSpan={2}>From closing, not in NOI</td></tr>}
         {ip.h && px > 0 && <tr><td>Added G&A</td><td className="n">{usd(gaAddedYr(px))}/yr</td><td className="n" colSpan={2}>Your staff, not in NOI</td></tr>}
@@ -527,11 +527,11 @@ function BuiltTable({ memo, ip, rec, px }: { memo: ReturnType<typeof readMemo>; 
 function PartsTable({ rec, game, h }: { rec: ParcelRecord; game: GameState; h: NonNullable<ReturnType<typeof inPlace>["h"]> }) {
   useNativeReads();
   const { value: rows, placeholder } = withReadStatus(() => PROGRAMS.map((p) => ({ p, e: programEffect(game, rec, h, p), cost: programCost(rec, game, p) })));
-  if (placeholder) return <div className="pf-dim" role="status">Pricing replacements</div>;
+  if (placeholder) return <div className="pf-dim" role="status">Pricing parts</div>;
   const soon = rows.filter((r) => r.e.dueM <= game.month + 24), sum = soon.reduce((a, r) => a + r.cost, 0);
   return (
     <table className="tb">
-      <thead><tr><th>Replacements</th><th className="n">Due</th><th className="n">Cost</th><th className="n">Market rent</th><th className="n">After cost</th></tr></thead>
+      <thead><tr><th>Parts</th><th className="n">Due</th><th className="n">Cost</th><th className="n">Market rent</th><th className="n">After cost</th></tr></thead>
       <tbody>{rows.map(({ p, e, cost }) => (
         <tr key={p.id}><td>{p.label}</td><td className={"n" + (e.dueM <= game.month ? " pf-bad" : "")}>{e.dueM <= game.month ? "Now" : monthLabel(e.dueM)}</td><td className="n">{usd(cost)}</td>
           <td className="n">{Math.abs(e.rent - e.rentNow) >= 500 ? `${usdSigned(e.rent - e.rentNow)}/yr` : "Unchanged"}{e.opexPct <= -0.005 ? <div className="pf-dim">OpEx {signedPc(e.opexPct, 0)}</div> : null}</td>

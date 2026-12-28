@@ -26,7 +26,7 @@ import { contractLastM, loanName, loanTests, POOL, ratioOf, testLine, worthSayin
 import { noteShows, type MonthNote } from "@/state/moneyCards";
 import { buyBoxSet, suggestBuyBox } from "@/iface/gen/buybox";
 import { fundableNow, locAvailable } from "@/iface/gen/credit";
-import { usd } from "@/ui/format";
+import { loseWords, usd } from "@/ui/format";
 import type { Page } from "@/state/store";
 
 export type DocketCat = "capital" | "deals" | "assets" | "world";
@@ -203,7 +203,7 @@ export function buildDocket(
   const looks: { label: string; due?: number; attnKey: string }[] = [];
   // WORN PARTS FOLD TOO: a firm of 17 buildings taken over put a dozen rows on the list and pushed the rest under "Show more".
   const unpaid: { bbl: string; label: string; key: string }[] = [];
-  const worn: { bbl: string; label: string; key: string; cost: number }[] = [];
+  const worn: { bbl: string; label: string; key: string; cost: number; lose: number }[] = [];
   // BANK-OWNED LISTINGS FOLD: six came up in one month and pushed the player's own buildings under "Show more"
   const reo: { bbl: string; label: string; key: string }[] = [];
   // YOUR LEASING TEAM'S ANSWER IS NOT YOURS: it turned down the renewal of a building's only tenant, and the row said "you declined"
@@ -232,7 +232,7 @@ export function buildDocket(
     if (head === "loi" && folded.has(Number(a.key.slice(4)))) continue;
     if (head === "sweep") { sweeps.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "balloon" && a.key.endsWith(":rolls")) { rolls.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
-    if (head === "parts-due") { worn.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key, cost: a.cost ?? 0 }); continue; }
+    if (head === "parts-due") { worn.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key, cost: a.cost ?? 0, lose: a.lose ?? 0 }); continue; }
     if (head === "capital-plan") { unpaid.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "reo") { reo.push({ bbl: a.key.split(":")[1], label: a.label, key: a.key }); continue; }
     if (head === "early-look") { looks.push({ label: a.label, due: a.lastM, attnKey: a.key }); continue; }
@@ -435,7 +435,7 @@ export function buildDocket(
   else if (worn.length) items.push({
     // (the key names the parts, so a row put off comes back when another wears out)
     key: `parts-fold:${worn.map((w) => w.key.slice(10)).sort().join(",")}`, cat: "assets",
-    title: `Parts past due at ${worn.length} buildings, ${usd(worn.reduce((n, w) => n + w.cost, 0))} to replace`, sub: names(worn.map((w) => w.bbl)), bbls: worn.map((w) => w.bbl),
+    title: `Parts due at ${worn.length} buildings, ${usd(worn.reduce((n, w) => n + w.cost, 0))} to replace, ${loseWords(worn.reduce((n, w) => n + w.lose, 0), worn.reduce((n, w) => n + w.cost, 0))}`, sub: names(worn.map((w) => w.bbl)), bbls: worn.map((w) => w.bbl),
   });
   if (unpaid.length === 1) items.push({ key: unpaid[0].key, cat: "assets", title: unpaid[0].label, attnKey: unpaid[0].key, bbl: unpaid[0].bbl });
   else if (unpaid.length) items.push({
@@ -584,9 +584,9 @@ export function buildDocket(
       live.push({
         key,
         cat: "deals",
-        title: "No buy box: brokers call about every building you can afford",
+        title: "No buying criteria: brokers call about every building you can afford",
         sub: `Suggested: ${(box.uses ?? []).map((u) => USE_WORD[u] ?? u).join(", ")}, up to ${usd(box.maxAsk ?? 0)}${box.minCap ? `, going-in cap ${box.minCap}% or more` : ""}`,
-        apply: { label: "Set buy box", buyBox: box },
+        apply: { label: "Set buying criteria", buyBox: box },
         page: "market",
       });
     }

@@ -66,7 +66,12 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
   // here (`scrollToYou` counts those) — not when you opened City → Players
   // from its tab, where the filter strip and search box are what you came for.
   const youRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (scrollToYou > 0) youRef.current?.querySelector("tr.on")?.scrollIntoView({ block: "center" }); }, [scrollToYou]);
+  useEffect(() => {
+    if (!(scrollToYou > 0) || useStore.getState().firmFocus) return;
+    setOpen(null);   // a firm's card left open would hide the row the link is for
+    const t = window.setTimeout(() => youRef.current?.querySelector("tr.on")?.scrollIntoView({ block: "center" }), 80);
+    return () => window.clearTimeout(t);
+  }, [scrollToYou]);
   // A card opened from the table lands at its top.
   // The page is kept mounted between visits: opened again from the rail (no
   // firm asked for, not back from "show on the map"), it opens on the table.

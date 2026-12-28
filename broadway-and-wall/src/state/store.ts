@@ -1637,7 +1637,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (kind0 === "appraisals") { get().setPage("books"); return; }
     if (kind0 === "record") { get().setPage("investors"); return; }
     // (news of a competitor opens that firm's page; "you" on top opens the table)
-    if (kind0 === "rival-gone" || kind0 === "rival-behind" || kind0 === "rival-first") { if (bbl0 === "you") get().setPage("players"); else get().openFirm(bbl0); return; }
+    if (kind0 === "rival-gone" || kind0 === "rival-behind" || kind0 === "rival-first") { if (bbl0 === "you") { openViewOn("players", "street"); get().setPage("players"); } else get().openFirm(bbl0); return; }
     const on = get().game;
     const route = await settleReads(() => routeAttention(key, on), () => get().game === on);
     if (!route) return;

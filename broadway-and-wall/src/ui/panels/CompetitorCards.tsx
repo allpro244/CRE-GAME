@@ -172,7 +172,7 @@ export function FirmMoves({ r, n = 10 }: { r: Rival; n?: number }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels);
-  const rows: StoryRow[] = [];
+  const rows: StoryRow[] = [], logged = new Set<string>();
   const tests = new Map<number, { row: StoryRow; n: number }>();
   for (const x of movesOf(game, r.id, 200)) {
     if (x.kind === "year" || ROUTINE.test(x.text)) continue;
@@ -183,12 +183,12 @@ export function FirmMoves({ r, n = 10 }: { r: Rival; n?: number }) {
       if (had) { had.n++; had.row.text = `Failed ${had.n} loan tests. Spare rent now pays down the loans`; had.row.bbl = undefined; continue; }
       tests.set(x.m, { row, n: 1 });
     }
+    if (x.kind === "buy" || x.kind === "sell" || x.kind === "open") logged.add(`${x.m}:${x.bbl}`);
     rows.push(row);
   }
   // a firm that is gone has often dropped out of the log: its last deals are still on the deeds
   if (r.failedM !== undefined && parcels && rows.length < n) {
-    const has = new Set(rows.map((x) => `${x.m}:${x.bbl}`));
-    rows.push(...dealsOnRecord(game, r.name, (b) => placeName(resolveRec(parcels, game, b)?.address, b)).filter((x) => !has.has(`${x.m}:${x.bbl}`)));
+    rows.push(...dealsOnRecord(game, r.name, (b) => placeName(resolveRec(parcels, game, b)?.address, b)).filter((x) => !logged.has(`${x.m}:${x.bbl}`)));
     rows.sort((a, b) => b.m - a.m);
   }
   return <StoryTable title="Recent activity" rows={rows.slice(0, n)} />;
@@ -227,8 +227,10 @@ function FirmNow({ r }: { r: Rival }) {
   const owns = [built.length ? `${plural(built.length, "building")}${use && use.share >= 0.5 ? `, ${use.share === 1 ? "all" : pct0(use.share)} ${use.it.toLowerCase()}` : ""}` : "", lots ? plural(lots, "lot") : "",
     at && r.bbls.length > 1 ? `${at.share === 1 ? "all" : pct0(at.share)} in ${districtName(parcels, at.it)}` : ""].filter(Boolean).join(", ");
   const lead = mindOf(game, r).people[0];
-  // A successor carries the month they took the seat, and a firm sold whole has its buyer's people: neither founded it.
-  const tookOver = lead?.joinedM ?? r.soldToM, founder = r.founder || (tookOver === undefined ? lead?.name ?? "" : "");
+  // Somebody hired later carries the month they joined, and a firm sold whole has its buyer's people: neither founded it.
+  const came = lead?.joinedM ?? r.soldToM, founder = r.founder || (came === undefined ? lead?.name ?? "" : "");
+  // the month they took over is on record only where the whole team changed (genM): a partner who moved up joined long before
+  const since = came !== undefined && came === r.genM ? `, since ${monthLabel(came)}` : "";
   const from = [(r.bornM ?? 0) > 0 ? monthLabel(r.bornM) : `Before ${START_YEAR}`, founder, r.spawnedFrom ? `team from ${r.spawnedFrom.firmName}` : ""].filter(Boolean).join(", ");
   const after: string[] = [];
   if (live) {
@@ -251,7 +253,7 @@ function FirmNow({ r }: { r: Rival }) {
         {live && now && <tr><td>Rank by net worth</td><td>{now.rank} of {now.of}{was && was.rank !== now.rank ? `, was ${was.rank} of ${was.of} in ${monthLabel((y - 5) * 12)}` : ""}</td></tr>}
         {live && owns && <tr><td>Owns</td><td>{owns}</td></tr>}
         <tr><td>Founded</td><td>{from}</td></tr>
-        {lead && tookOver !== undefined && lead.name !== founder && <tr><td>Run by</td><td>{lead.name}, since {monthLabel(tookOver)}</td></tr>}
+        {lead && lead.name !== founder && <tr><td>Run by</td><td>{lead.name}{since}</td></tr>}
         {live && <tr><td>Now</td><td>{after.length ? after.map((x) => <div key={x}>{x}</div>) : "None"}</td></tr>}
       </tbody>
     </table>

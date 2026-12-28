@@ -84,8 +84,12 @@ export function mostly<T>(xs: readonly T[]): { it: T; share: number } | null {
   return top ? { it: top[0], share: top[1] / xs.length } : null;
 }
 
-/** News of competitors since month `from` that touches you: a job on your block, a firm you have dealt with gone or in default, a new largest firm. */
-export function rivalNews(from: number, g: GameState, addr: Addr): (StoryRow & { key: string; sub?: string; firm: string })[] {
+/** The firms behind on their loans now. */
+export const lateFirms = (g: Pick<GameState, "rivals">): Set<string> => new Set(g.rivals.filter((r) => r.failedM === undefined && (r.stressMs ?? 0) > 0).map((r) => r.id));
+
+/** News of competitors since month `from` that touches you: a job on your block, a firm you have dealt with gone or in default, a new largest firm. `wasLate`: the firms
+ *  already in arrears at `from` (lateFirms), so that a spell is told once: a firm can begin one two months deep, so its count cannot say when. */
+export function rivalNews(from: number, g: GameState, addr: Addr, wasLate: ReadonlySet<string> = new Set()): (StoryRow & { key: string; sub?: string; firm: string })[] {
   const out: (StoryRow & { key: string; sub?: string; firm: string })[] = [], name = new Map(g.rivals.map((r) => [r.id, r.name]));
   const mine = new Map(Object.keys(g.holdings).map((b) => [block(b), b]));
   for (const j of g.cityJobs ?? []) {
@@ -93,14 +97,12 @@ export function rivalNews(from: number, g: GameState, addr: Addr): (StoryRow & {
     if (by && who && !j.orphaned && j.startM > from && j.startM <= g.month && !g.holdings[j.bbl])
       out.push({ key: `rival-job:${j.bbl}:${j.startM}`, firm: j.firmId!, m: j.startM, bbl: j.bbl, text: `${who} broke ground on the block of ${addr(by)}`, sub: `${addr(j.bbl)}, ${floors(j.floors)}${useWord(j.use)}` });
   }
-  const count = (n: number) => `${n} ${n === 1 ? "building" : "buildings"}`;
+  const late = lateFirms(g), count = (n: number) => `${n} ${n === 1 ? "building" : "buildings"}`;
   for (const r of g.rivals) if (g.street?.[r.id]) {
     if (r.failedM !== undefined && r.failedM > from && r.failedM <= g.month && !r.takenOverBy)
       out.push({ key: `rival-gone:${r.id}`, firm: r.id, m: r.failedM, text: `${r.name} ${endWord(g, r)!.toLowerCase()}`,
         sub: [r.distributed ? `Paid investors ${usd(r.distributed)}` : "", r.bbls.length ? `${count(r.bbls.length)} to sell` : ""].filter(Boolean).join(", ") || undefined });
-    // the month its arrears began falls in the time gone by, so a spell is told once
-    const late = r.stressMs ?? 0, began = g.month - late + 1;
-    if (r.failedM === undefined && late > 0 && began > from) out.push({ key: `rival-behind:${r.id}:${began}`, firm: r.id, m: began, text: `${r.name} is in default`, sub: r.bbls.length ? `Owns ${count(r.bbls.length)}` : undefined });
+    if (late.has(r.id) && !wasLate.has(r.id)) out.push({ key: `rival-behind:${r.id}:${g.month}`, firm: r.id, m: g.month, text: `${r.name} is in default`, sub: r.bbls.length ? `Owns ${count(r.bbls.length)}` : undefined });
   }
   const y = Math.floor(g.month / 12);
   if (y > 1 && y * 12 > from) {

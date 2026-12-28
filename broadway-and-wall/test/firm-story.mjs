@@ -47,8 +47,9 @@ assert.deepEqual(S.dealsOnRecord(g, "Thorne Capital", addr).map((x) => x.text), 
 
 // a firm you have dealt with falls behind on its loans: told once for each spell, and never of a stranger
 const late = (n, id = "r2") => ({ ...g, cityJobs: [], rivals: [{ ...thorne, stressMs: id === "r1" ? n : 0 }, { ...vane, stressMs: id === "r2" ? n : 0, bbls: ["a"] }] });
-const behind = (x, from) => S.rivalNews(from, x, addr).filter((n) => n.key.startsWith("rival-behind"));
-assert.deepEqual(behind(late(1), 23).map((n) => [n.key, n.text, n.sub]), [["rival-behind:r2:24", "Vane is in default", "Owns 1 building"]]);
-assert.equal(behind(late(2), 23).length, 0, "said last month"); assert.equal(behind(late(3), 21).length, 1, "began while three months went by");
-assert.equal(behind(late(1, "r1"), 23).length, 0, "not a firm you have dealt with");
+const behind = (x, was) => S.rivalNews(23, x, addr, new Set(was)).filter((n) => n.key.startsWith("rival-behind"));
+assert.deepEqual(behind(late(1), []).map((n) => [n.key, n.text, n.sub]), [["rival-behind:r2:24", "Vane is in default", "Owns 1 building"]]);
+assert.equal(behind(late(2), ["r2"]).length, 0, "said last month"); assert.equal(behind(late(2), []).length, 1, "a firm that sold its last building still owing begins two months deep");
+assert.deepEqual([...S.lateFirms(late(1))], ["r2"]);
+assert.equal(behind(late(1, "r1"), []).length, 0, "not a firm you have dealt with");
 console.log("firm-story: ok");

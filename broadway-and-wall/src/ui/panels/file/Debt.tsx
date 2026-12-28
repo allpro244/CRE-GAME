@@ -187,8 +187,8 @@ function LoanLever({ f, game }: P) {
   ]} />;
 }
 
-/** The mortgage is past its date and in default for it: paying part of it cures nothing. */
-const pastDate = (game: P["game"], bbl: string): boolean => { const w = game.workouts?.[bbl]; return !!w && !w.junior && w.cause === "balloon"; };
+/** The mortgage is past its date, with no extension, and in default for it: paying part of it cures nothing. */
+const pastDate = (game: P["game"], bbl: string): boolean => { const w = game.workouts?.[bbl]; return !!w && !w.junior && w.cause === "balloon" && w.stage !== "forbearance"; };
 
 /** Pay down or pay off: one slider, the cure and the payoff as marks on it. */
 function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | null) => void }) {
@@ -367,7 +367,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
           ]} />
           {press === "done" ? <div className="pf-lever-text">Loan closed. Choose a lender to refinance again.</div>
             : jv ? <div className="pf-lever-text pf-bad">{jv}</div> : proceeds < 100_000 ? <div className="pf-lever-text pf-bad">Minimum loan $100K.</div> : -toYou > room ? <Short need={-toYou} have={room} /> : check.err && <div className="pf-lever-text pf-bad">{check.err}</div>}
-          {press === "no" && opensUnder(game, q, noi, ds1) && <div className="pf-lever-text pf-bad">{opensUnder(game, q, noi, ds1)}</div>}
+          {press === "no" && opensUnder(game, q, noi, ds1, dsIo) && <div className="pf-lever-text pf-bad">{opensUnder(game, q, noi, ds1, dsIo)}</div>}
           <Acts>
             <button type="button" className="btn btn-sm btn-buy" disabled={press !== "no" || proceeds < 100_000 || !q.available || !!jv || -toYou > room || !!check.err}
               onClick={() => void sign(q.id)}>

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 
 const w = (globalThis.__w = {});
-const code = (await build({ stdin: { contents: `export { buildDocket } from "@/ui/docket/build"; export * from "@/ui/rebuild"; export * from "@/ui/debtAhead"; export { buyerFailed } from "@/ui/saleClose"; export { nextDue } from "@/ui/nextDue";`, resolveDir: ".", loader: "ts" },
+const code = (await build({ stdin: { contents: `export { buildDocket } from "@/ui/docket/build"; export * from "@/ui/rebuild"; export * from "@/ui/debtAhead"; export { buyerFailed } from "@/ui/saleClose"; export { nextDue } from "@/ui/nextDue"; export { opensUnder, testsAtClosing } from "@/ui/panels/loanBasis";`, resolveDir: ".", loader: "ts" },
   bundle: true, write: false, format: "esm", platform: "node", loader: { ".css": "empty" }, define: { "import.meta.env": "{}" }, logLevel: "error",
   banner: { js: `globalThis.window ??= globalThis; globalThis.location ??= { search: "", href: "http://x/" }; globalThis.addEventListener ??= () => {}; globalThis.document ??= { addEventListener() {}, removeEventListener() {} };
     globalThis.localStorage ??= { getItem: () => null, setItem() {} }; globalThis.matchMedia ??= () => ({ matches: false, addEventListener() {} });` },
@@ -88,6 +88,13 @@ assert.equal(Math.round(M.shortIfFalls(g(), parcels, dueLoan)), 158_500);
 w.refiQuotes = { quotes: [lends(1e6), lends(2e6)] };
 assert.equal(Math.round(M.shortIfFalls(g(), parcels, dueLoan)), 10_000, "a second lender still covers it, for its fee");
 w.refiQuotes = { quotes: [] };
+
+// A BRIDGE LOAN CLOSES UNDER ITS OWN MINIMUM, and the desk says so beside the button, on the payment its first test will read
+assert.deepEqual([M.testsAtClosing({ id: "cordage" }), M.testsAtClosing({ id: "harbor" })], [false, true]);
+const note = { id: "cordage", keepsDSCR: 0.9, ioM: 24 };
+assert.match(M.opensUnder(g(), note, 66, 100, 90), /^DSCR 0\.73x on leases in place, below this loan's min 0\.90x\. First test Dec 2001, then cash sweep\.$/);
+assert.equal(M.opensUnder(g(), note, 85, 100, 90), "", "0.85x once it pays down, 0.94x while the test reads interest only");
+assert.notEqual(M.opensUnder(g(), { ...note, ioM: 0 }, 85, 100, 90), "");
 
 // THE TAX OF A 1031 EXCHANGE IS IN THE FORECAST
 w.exchangeTaxAtRisk = (ex) => ex.t;

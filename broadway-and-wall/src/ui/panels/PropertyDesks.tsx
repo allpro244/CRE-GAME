@@ -289,7 +289,8 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
       )}
       {!asking && (
         <div className="hint" style={{ marginTop: 8 }}>
-          {passes ? "The loan passes its tests now. The lender closes the file after 2 straight quarters of passing."
+          {passes ? filed ? "The loan passes its tests now. The auction stands until cash and credit cover debt service."
+              : "The loan passes its tests now. The lender closes the file after 2 straight quarters of passing."
             : canCure
             /* playerworkout.rs tick_workouts: a bought extension runs to its date, "Ask me" pays nothing by itself, and
                otherwise auto_cure_if_funded runs every month */

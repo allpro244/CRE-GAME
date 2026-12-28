@@ -410,6 +410,9 @@ fn the_limit_named_is_the_limit_lent() {
             let said: f64 = why[0].trim_start_matches("lends up to ").split('%').next().unwrap().parse().unwrap();
             let off = why.iter().find(|w| w.contains("less for repairs")).map_or(0.0, |w| w.split(' ').next().unwrap().parse().unwrap());
             assert!((said - off - 100.0 * ltv).abs() <= 1.0, "{id}, {cond}: max LTV {:.0}%: {}", 100.0 * ltv, why.join(", "));
+            // bought last month for less than it is worth: held to its cost, and the lender's own share of value is still the one named
+            let (_, why) = playerquote::stated_ltv_why(s, &p, Some("multifamily"), Some(cond), quote::LossAt::default(), 1.5);
+            assert!(why[0].ends_with("on apartments"), "{id}, {cond}: {}", why.join(", "));
         }
     });
 }

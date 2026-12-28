@@ -38,9 +38,10 @@ pub fn stated_ltv_why(s: &GameState, p: &Product, klass: Option<&str>, condition
     let own = model * max(1.0, over);
     let ltv = max(0.20, min(p.max_ltv - 0.03, own + worn));
     let on = if qt::loss_class_of(p) == "land" { "land" } else { klass.map_or("property", kind_word) };
-    // (where the loan's own maximum decides, that is the limit named: "lends up to 99% of value" stood beside a max LTV of 89%)
+    // (where the loan's own maximum decides, that is the limit named: "lends up to 99% of value" stood beside a max LTV of 89%.
+    // A new purchase worth more than it cost is held to its cost, and says so below)
     let capped = own + worn > p.max_ltv - 0.03;
-    let (most, on) = if capped { (ltv, "this loan") } else { (model, on) };
+    let (most, on) = if capped && over <= 1.005 { (ltv, "this loan") } else { (model, on) };
     let mut why = vec![format!("lends up to {}% of value on {on}{}", n2s(round(most * 100.0)), if p.mezz { ", first mortgage included" } else { "" })];
     if over > 1.005 && capped {
         why.push(format!("the appraisal is {}% above your cost basis, so the {}% limit applies to basis",

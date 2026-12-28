@@ -68,8 +68,11 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     acts = [["Pay down or refinance", () => open("money")], ["Turn off automatic paydown", () => { done(); st.setAutoCure(false); }]];
   } else if (c.kind === "taken") {
     const one = c.lost.length === 1 ? c.lost[0] : null, creditors = c.by === "creditors";
-    // (a guarantee is billed what the sale did not cover: the unpaid interest and the costs on top of the loan)
-    const gap = one && (creditors || c.cash < 0) ? one.price - one.owed - c.cash : 0;
+    // what a guarantee was billed: the unpaid interest and the sale's costs, over what the price paid of the loan
+    const billed = one && !creditors ? game.sponsor.events.find((e) => e.kind === "deficiency" && e.m === c.m && e.address === one.address)?.amount ?? 0 : 0;
+    const gap = !one ? 0 : creditors ? one.price - one.owed - c.cash : billed > 0 ? one.price - one.owed + billed : 0;
+    // the tenants' deposits and the open leasing bills go with the building, whoever pays the loan
+    const bills = one && !creditors ? -c.cash - billed : 0;
     const owes = game.listings.some((l) => l.reoSurplus?.owner === "player" && c.lost.some((x) => x.bbl === l.bbl));
     title = `${creditors ? "Taken by your creditors" : "Foreclosed"}, ${one ? one.address : `${c.lost.length} buildings`}`;
     if (!creditors) kicker = `${c.by}, ${kicker}`;
@@ -77,7 +80,8 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     rows = [
       ...(one ? [["Sold at", usd(one.price)] as Fact, one.owed > 0 && (["Loans on it", usd(one.owed)] as Fact)] : c.lost.map((x): Fact => [x.address, usd(x.price)])),
       // (what the sale cost, or the card's own figures do not add up: $4.50M less $1.58M was $2.44M)
-      one && gap >= 1000 && [creditors ? "Tax and selling costs" : "Unpaid interest, transfer tax, sale costs and bills", usdSigned(-gap)],
+      one && gap >= 1000 && [creditors ? "Tax and selling costs" : "Unpaid interest, transfer tax, sale costs", usdSigned(-gap)],
+      bills >= 1000 && ["Tenant deposits and open bills", usdSigned(-bills)],
       c.cash < 0 ? ["Cost to you", usd(-c.cash), "neg"] : ["Left to you", c.cash > 0 ? usd(c.cash) : "None"],
       ["Cash", usd(game.cash), game.cash < 0 ? "neg" : ""],
     ];

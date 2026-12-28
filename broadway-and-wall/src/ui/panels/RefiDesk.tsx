@@ -381,7 +381,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
         >
           Refinance, {net$(toYou)}
         </button>
-        {press === "no" && opensUnder(game, q, q.noiUw, annualDs) && <span className="hint neg">{opensUnder(game, q, q.noiUw, annualDs)}</span>}
+        {press === "no" && opensUnder(game, q, q.noiUw, annualDs, annualDsIo) && <span className="hint neg">{opensUnder(game, q, q.noiUw, annualDs, annualDsIo)}</span>}
         {press === "done" && <span className="hint">Loan closed. Choose a lender to refinance again.</span>}
         {press !== "done" && shortBy > 0 && <span className="hint neg">Need {usd(-toYou)}. Cash and credit {usd(canPay)}.</span>}
         {press !== "done" && shortBy <= 0 && proceeds >= 100_000 && check.err && <span className="hint neg">{check.err}</span>}

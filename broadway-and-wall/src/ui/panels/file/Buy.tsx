@@ -70,6 +70,7 @@ import { outlookLine } from "./read";
 import { useVacantSf, renewalIntent, minLettableSf } from "@/iface/gen/leasing";
 import { rentableSf, useRentableSf, flatsRollPsf, flatsMarkPsf, landRead, lotStatementYr, siteAtWork } from "@/iface/gen/value";
 import { schemeLabel } from "@/ui/panels/SiteFinder";
+import { streetBestBid } from "@/iface/gen/propmarket";
 import { buildNow, payNow } from "@/ui/kit/scheme";
 import { landmarkHardship } from "@/iface/gen/zoning";
 import { districtLabel, isMixedUse, mixName, uses as usesOf } from "@/iface/gen/mix";
@@ -377,7 +378,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
           their={talks ? talks.theirPrice : null} trail={trail} loanBasis={listing?.loanBasis} settle={settle}
           blind={blindMode} lastBid={bidOn?.lastBid}
         /> : <div className="pf-dim" role="status">{ap.pending ? "Loading appraisal" : "Appraised at $0. No asking price."}</div>}
-        {priceReady && <PriceTable rec={rec} game={game} built={built} px={px} ap={ap} mktCap={mktCap} noi={ip.noi}
+        {priceReady && <PriceTable parcels={parcels} rec={rec} game={game} built={built} px={px} ap={ap} mktCap={mktCap} noi={ip.noi}
           label={phase.k === "contract" ? "Contract" : only !== null ? (talks ? "Seller" : namedMode ? "Owner" : "Asking") : blindMode ? "Your bid" : "Your price"} ask={phase.k === "contract" || only !== null ? null : talks ? talks.theirPrice : listing ? listing.ask : namedMode ? anchor : null} askLabel={talks ? "Seller" : namedMode ? "Owner" : "Asking"} />}
         {built && <Estimated rec={rec} game={game} bbl={bbl} known={memo.disclosed} />}
         {built ? <BuiltTable memo={memo} ip={ip} rec={rec} px={px} /> : !half && <LandTable rec={rec} game={game} parcels={parcels} px={px} />}
@@ -418,8 +419,8 @@ type Ap = { lo: number; mid: number; hi: number; /** the month it was struck */ 
 type Seller = ReturnType<typeof sellerOf>;
 
 /** Your price against the seller's and the appraisal. */
-function PriceTable({ rec, game, built, px, ap, mktCap, noi, label, ask, askLabel }: {
-  rec: ParcelRecord; game: GameState; built: boolean; px: number; ap: Ap; mktCap: number; noi: number; label: string; ask: number | null; askLabel: string;
+function PriceTable({ rec, game, parcels, built, px, ap, mktCap, noi, label, ask, askLabel }: {
+  rec: ParcelRecord; game: GameState; parcels: ParcelTable; built: boolean; px: number; ap: Ap; mktCap: number; noi: number; label: string; ask: number | null; askLabel: string;
 }) {
   useNativeReads();
   const area = Math.max(1, built ? rec.bldgArea : rec.lotArea);
@@ -427,6 +428,8 @@ function PriceTable({ rec, game, built, px, ap, mktCap, noi, label, ask, askLabe
   const noiAt = (p: number) => (p === px ? noi : inPlace(rec, game, rec.bbl, p).noi);
   const cap = (p: number) => { const n = noiAt(p); return p > 0 && n > 0 ? pc(n / p) : "None"; };
   const apprK = `Appraisal, ${monthLabel(ap.m)}`, since = ap.mid > 0 ? sinceAppraised(game, rec, rec.bbl) : null;
+  // what it could be sold on for, asked at the appraisal, as the Sell page reads it once it is yours (sales.rs resale_bid_today)
+  const resale = useMemo(() => (built && ap.mid > 0 ? streetBestBid(game, parcels, rec, { bbl: rec.bbl, ask: ap.mid }) : null), [nativeReadsVersion(), game, parcels, rec, built, ap.mid]);
   const cols: { k: string; p: number }[] = [{ k: label, p: px }, ...(ask !== null ? [{ k: askLabel, p: ask }] : []), ...(ap.mid > 0 ? [{ k: apprK, p: ap.mid }] : [])];
   return (<>
     <table className="tb">
@@ -437,6 +440,7 @@ function PriceTable({ rec, game, built, px, ap, mktCap, noi, label, ask, askLabe
         {built && <tr><td><Gloss term="going-in cap">Going-in cap</Gloss></td>{cols.map((c) => <td key={c.k} className="n">{cap(c.p)}</td>)}<td className="n">{mktCap.toFixed(2)}%</td></tr>}
         {ap.mid > 0 && <tr><td>vs appraisal</td>{cols.map((c) => <td key={c.k} className="n">{c.k === apprK ? "" : vs(c.p, ap.mid)}</td>)}{built && <td />}</tr>}
         {ap.mid > 0 && <tr><td>Appraisal range</td><td className="n" colSpan={cols.length}>{usd(ap.lo)} to {usd(ap.hi)}</td>{built && <td />}</tr>}
+        {resale !== null && <tr><td>Best bid if you sold it now, broker&rsquo;s estimate</td><td className={"n" + (resale < px * 0.95 ? " pf-warn" : "")} colSpan={cols.length}>{resale > 0 ? `${usd(resale)}, ${vs(resale, ap.mid)} vs appraisal` : "None today"}</td><td /></tr>}
       </tbody>
     </table>
     {since && <div className="pf-buy-small">{since}</div>}

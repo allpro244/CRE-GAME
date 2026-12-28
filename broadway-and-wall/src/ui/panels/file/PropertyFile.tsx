@@ -669,11 +669,11 @@ function answersOf(f: FileRead, game: GameState, parcels: ParcelTable): Answer[]
     // why it cannot be sold is said here; else what it made
     line: sold !== null && sold < value ? `Net worth counts the ${usd(sold)} contract` : noSale && !h.sale ? noSale : saysCost ? `Cost ${usd(cost)}, ${signed(gain!)}` : equityLine,
     more: [
-      inJob > 0 ? [m ? "Building" : "Land", `${usd(value)}, job cost ${usd(inJob)}`] : m && ["Per sf", `$${Math.round(value / Math.max(1, rec.bldgArea)).toLocaleString()}, ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}`],
+      inJob > 0 ? [m ? "Building" : "Land", `${usd(value)}, job cost ${usd(inJob)}`] : m && ["Per sf", `$${Math.round(value / Math.max(1, rec.bldgArea)).toLocaleString()}, ${m.noi > 0 ? (m.noi < value ? `${((m.noi / value) * 100).toFixed(1)}% cap` : "less than a year of its NOI") : "no income"}`],
       ["Basis", cap1(basis)],
       gain !== null && !saysCost && ["Cost", `${usd(cost)}, ${signed(gain)}`],
       ["Equity", equityLine.replace(/^Equity /, "")],
-      noSale && !h.sale && !atCost && !job && ["Range", band(bbl, value)],
+      noSale && !h.sale && !atCost && !job && value > 0 && ["Range", band(bbl, value)],
     ],
   };
   const earns: Answer = {

@@ -189,7 +189,7 @@ pub fn owned_value_parts(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelReco
     let roll = if built(rec) { min(rollover_reserve(s, dv, rec, &appraisal_view(h)), v * 0.25) } else { 0.0 };
     // A re-letting cost cannot unlock a higher redevelopment floor. Preserve the
     // original net land alternative, including demolition and vacant possession.
-    let floor = if h.groundRentOut.is_some() { 0.0 } else { max(parts.floor, parts.runOff) };
+    let floor = if h.groundRentOut.is_some() { parts.runOff } else { max(parts.floor, parts.runOff) };
     let out = max(v - roll, min(v, floor));
     OwnedParts { value: out, parts: Some(parts), leaving_adj: v1 - v0, roll_adj: out - v1 }
 }

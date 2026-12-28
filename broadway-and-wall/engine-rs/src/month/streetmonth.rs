@@ -327,18 +327,23 @@ struct PCand { bbl: String, avail: f64, floor: f64, sc: f64, mkt: f64, place: f6
 struct Opt {
     /// its place on the rolls, or on the player's list of legs (`player`)
     at: usize,
-    take: f64, mkt: f64, ff: f64, ask: f64, post: f64, res: f64, worth: f64, mv: f64, joint: f64, u: f64, d_link: f64, d_work: f64,
+    take: f64, mkt: f64, ff: f64, ask: f64, post: f64, res: f64, worth: f64, tight: f64, mv: f64, joint: f64, u: f64, d_link: f64, d_work: f64,
     stay: bool, player: bool, parts: Option<[f64; 5]>,
 }
 impl Opt {
     fn side(&self) -> DealSide { DealSide { post: self.post, joint: self.joint, res: self.res } }
-    /// This one as a deal on `feet` feet: a firm weighs what each leaves it in dollars, and two places are seldom one size. (By the foot, the
-    /// fewer feet a shop squeezed into, the better every one of them looked.)
+    /// This one, for a firm weighing it against the `feet` it is in: what each leaves it in dollars, and with the sales it would lose on less
+    /// floor than it needs (`tight`). By the foot, a shop's whole year spread over fewer feet, half the room looked twice as good, and of the
+    /// shops that moved 7 in 10 squeezed into under 0.8 of the room they need.
     fn over(&self, feet: f64) -> DealSide {
         let by = self.take / max(1.0, feet);
-        DealSide { post: self.post, joint: self.joint * by, res: self.post - (self.post - self.res) * by }
+        DealSide { post: self.post, joint: (self.joint - self.tight) * by, res: self.post - (self.post - self.res) * by }
     }
 }
+/// What of a place's worth, $ a foot, is a shop's sales counted whole on less floor than it needs. A shop's worth is what its sales leave over the
+/// feet it takes; an office's is the foot's own.
+fn tight_psf(ks: &str, worth: f64, take: f64, need: f64) -> f64 { if tm::own_budgets(ks) { max(0.0, worth) * max(0.0, 1.0 - take / max(1.0, need)) } else { 0.0 } }
+fn sides(o: Option<&Opt>) -> Option<DealSide> { o.map(|x| x.side()) }
 
 struct View<'p> {
     p: &'p P,
@@ -778,10 +783,10 @@ impl<'p> View<'p> {
     }
     /// What a foot of this place is worth to the firm, $/sf/yr (`place`: place_of the building; `cap`: capacity)
     #[allow(clippy::too_many_arguments)]
-    fn worth(&self, s: &GameState, firm: &Tenant, budget: Option<f64>, k: usize, mkt: f64, place: f64, sc: f64, take: f64, need: f64, dist: f64, fr: Option<f64>, cap: f64) -> f64 {
+    fn worth(&self, s: &GameState, firm: &Tenant, budget: Option<f64>, k: usize, mkt: f64, place: f64, sc: f64, take: f64, dist: f64, fr: Option<f64>, cap: f64) -> f64 {
         let ks = COMM[k];
-        // no place is worth more to a firm than what its sales leave for rent, and it makes them on the floor it needs (`need`): on half of it, half
-        let most = tenant::left_for_rent(&s.econ, firm) / max(1.0, max(take, need));
+        // no place is worth more to a firm than what its sales leave for rent
+        let most = tenant::left_for_rent(&s.econ, firm) / max(1.0, take);
         let Some(b) = budget else { return min(most, tm::worth_of(firm, ks, mkt, sc, take, dist, fr, cap) + if k == 0 { cap * (1.0 - tm::chosen_liking(ks)) * self.address(s, firm, place) } else { 0.0 }) };
         let idx = self.places(s, k).idx;
         if most.is_finite() {
@@ -860,7 +865,7 @@ fn value_of(s: &mut GameState, v: &View, firm: &Tenant, budget: Option<f64>, k: 
     let pc = tm::place_cost(v.ctx.pts_of(firm.fid.map(|f| f.0)), b.pos, tm::hour_cost(firm));
     let fr = if k == 1 { v.foot_rel_at(s, ri, b) } else { None };
     let cap = v.capacity(s, firm.sector.as_str(), k);
-    let worth = v.worth(s, firm, budget, k, mkt, b.place[k], b.sc(k), take, need, pc.0, fr, cap);
+    let worth = v.worth(s, firm, budget, k, mkt, b.place[k], b.sc(k), take, pc.0, fr, cap);
     let mv = if !stay && moving { tm::move_cost_psf_yr(&s.econ, ks, term_m, Some(firm)) } else { 0.0 };
     let u = match firm.tasteU { Some(t) if stay => t.0, _ => tm::luck(ks, firm.fid.map(|f| f.0), &v.rolls[ri], || draws::rng(s)) + if stay { tm::chosen_edge(ks) } else { 0.0 } };
     let typ = v.typ_load(s, k);
@@ -868,7 +873,7 @@ fn value_of(s: &mut GameState, v: &View, firm: &Tenant, budget: Option<f64>, k: 
     let going = v.going(s, k);
     let joint = worth + exp_of(&s.econ, ks, typ, term_m) - post - exp_of(&s.econ, ks, load, term_m) - mv + tm::liking(ks, mkt, going, cap) * u;
     let ff = tm::foot_factor(ks, fr);
-    Opt { at: ri, take, mkt, ff, ask: L.a.0, post, res, worth, mv, joint, u, d_link: pc.1, d_work: pc.2, stay, player: false, parts: None }
+    Opt { at: ri, take, mkt, ff, ask: L.a.0, post, res, worth, tight: tight_psf(ks, worth, take, need), mv, joint, u, d_link: pc.1, d_work: pc.2, stay, player: false, parts: None }
 }
 
 /// shop: the broker's shortlist, valued, best first
@@ -948,7 +953,7 @@ fn shop(s: &mut GameState, v: &View, firm: &Tenant, k: usize, want: f64, from: O
                 let used = need / max(1.0, take);
                 let pc = tm::place_cost(v.ctx.pts_of(firm.fid.map(|f| f.0)), p.pos, tm::hour_cost(firm));
                 let cap = v.capacity(s, firm.sector.as_str(), k);
-                let worth = v.worth(s, firm, budget, k, pmkt, pplace, psc, need, want, pc.0, fr, cap) * used;
+                let worth = v.worth(s, firm, budget, k, pmkt, pplace, psc, need, pc.0, fr, cap) * used;
                 let mv = if moving { tm::move_cost_psf_yr(&s.econ, ks, term_m, Some(firm)) } else { 0.0 };
                 let u = tm::luck(ks, firm.fid.map(|f| f.0), &p.bbl, || draws::rng(s));
                 let typ = v.typ_load(s, k);
@@ -960,7 +965,7 @@ fn shop(s: &mut GameState, v: &View, firm: &Tenant, k: usize, want: f64, from: O
                 let res = match &p.book { Some(bk) if bk.a.0 > 0.0 => tm::reservation(bk, ks, ppost, term_m, false, false, v.months_to_let(s, k), &s.econ), _ => ppost };
                 if joint + ppost - res < 0.0 { continue; }
                 let fit = tm::tenant_quality_terms(ord(firm.quality, psc), psc).0;
-                out.push(Opt { at: pi, take, mkt: pmkt, ff: tm::foot_factor(ks, fr), ask: ppost, post: ppost, res, worth, mv, joint, u, d_link: pc.1, d_work: pc.2,
+                out.push(Opt { at: pi, take, mkt: pmkt, ff: tm::foot_factor(ks, fr), ask: ppost, post: ppost, res, worth, tight: tight_psf(ks, worth, take, want), mv, joint, u, d_link: pc.1, d_work: pc.2,
                     stay: false, player: true, parts: Some([cap, fit, pc.0 / max(1.0, take), ex, taste]) });
             }
             C::S(ri) => {
@@ -1112,7 +1117,7 @@ fn sign_at(s: &mut GameState, v: &View, firm: &Tenant, k: usize, pick: &Opt, sec
     let sc = b.sc(k);
     let qt = tm::tenant_quality_terms(ord(firm.quality, sc), sc);
     let term_m = lr::firm_term_m(&s.econ, firm) * qt.1;
-    let eff = match contest { Some((ce, _)) => max(pick.res, min(ce, pick.post + pick.joint)), None => tm::deal_eff(&pick.side(), second.map(|x| x.over(pick.take)).as_ref()) };
+    let eff = match contest { Some((ce, _)) => max(pick.res, min(ce, pick.post + pick.joint)), None => tm::deal_eff(&pick.side(), sides(second).as_ref()) };
     let (face, free_m) = tm::lease_shape(max(pick.ask, eff), eff, 0.0, term_m, ks, 1.0);
     let mut lease = street::street_lease(s, v.market.as_ref(), &b.rec, b.cond, b.cond_idx, ks, pick.take, &firm.name, &firm.sector, firm.credit.0,
         face / max(0.01, pick.mkt), term_m, free_m);
@@ -1272,7 +1277,7 @@ fn stay_of(s: &mut GameState, v: &View, b: &Bld, ri: usize, i: usize, t: &mut Te
     if street::outgrown(t, room) { return None; }
     let take = premises(b, roll(s, ri), Some(i), t, need, s.month.0);
     let term = lr::firm_term_m(&s.econ, t);
-    let o = value_of(s, v, t, v.budget(s, t, k, b.sc(k)), k, b, ri, take, need, term, true, true);
+    let o = value_of(s, v, t, v.budget(s, t, k, b.sc(k)), k, b, ri, take, take, term, true, true);
     if t.tasteU.is_none() { t.tasteU = Some(JsNum(fixed(o.u, 4))); firm_mut(s, ri, i).tasteU = t.tasteU; }
     Some(o)
 }
@@ -1965,8 +1970,8 @@ fn tick_firms(s: &mut GameState, p: &P) {
             let o = &bd.opts[bd.at];
             let mut alt = None;
             for j in bd.at + 1..bd.opts.len() { if room_for(s, &v, &bd.opts[j], bd.k) >= bd.opts[j].take { alt = Some(j); break; } }
-            let offer = tm::bargain(&o.side(), alt.map(|j| bd.opts[j].over(o.take)).as_ref());
-            let ceil = tm::bid_ceiling(&o.side(), alt.map(|j| bd.opts[j].over(o.take)).as_ref(), offer);
+            let offer = tm::bargain(&o.side(), alt.map(|j| bd.opts[j].side()).as_ref());
+            let ceil = tm::bid_ceiling(&o.side(), alt.map(|j| bd.opts[j].side()).as_ref(), offer);
             let gk = (o.at, bd.k);
             let bi = bidders.len();
             match groups.iter_mut().find(|g| g.0 == gk) { Some(g) => g.1.push((bi, alt, offer, ceil)), None => groups.push((gk, vec![(bi, alt, offer, ceil)])) }
@@ -2024,7 +2029,7 @@ fn to_player(s: &mut GameState, v: &View, si: usize, opts: Vec<Opt>) -> Vec<Opt>
             opt: Some(EconPlayerToursItemOpt { joint: JsNum(o.joint), post: JsNum(o.post), res: JsNum(o.res), u: Some(JsNum(o.u)),
                 why: o.parts.map(|p| EconPlayerToursItemOptWhy { mkt: JsNum(o.mkt), ff: JsNum(o.ff), worth: JsNum(o.worth), r#move: JsNum(o.mv),
                     cap: JsNum(p[0]), fit: JsNum(p[1]), dist: JsNum(p[2]), exp: JsNum(p[3]), taste: JsNum(p[4]) }) }),
-            alt: a.map(|a| (a, a.over(o.take))).map(|(a, x)| EconPlayerToursItemAlt { joint: JsNum(x.joint), post: JsNum(x.post), res: JsNum(x.res), bbl: Some(v.bbl_of(k, a).to_string()) }),
+            alt: a.map(|a| EconPlayerToursItemAlt { joint: JsNum(a.joint), post: JsNum(a.post), res: JsNum(a.res), bbl: Some(v.bbl_of(k, a).to_string()) }),
         };
         s.econ.playerTours.get_or_insert_with(Vec::new).push(item);
         s.econ.seekers.as_mut().unwrap()[si].tourM = Some(JsNum(m));
@@ -2250,12 +2255,12 @@ fn held_share(patience: f64, M: f64) -> f64 { if M > 0.0 { patience / (patience 
 /// town's bills less this building's, and its liking for the place (`u`). A firm already in it also counts the service it has
 /// been getting; a street building is run at the market's, which `service_worth_psf` prices at nothing.
 #[allow(clippy::too_many_arguments)]
-fn players_suite(s: &mut GameState, v: &View, firm: &Tenant, k: usize, rec: &ParcelRecord, sf: f64, need: f64, score: f64, mkt_here: f64, term_m: f64, sitting: bool, u: f64) -> f64 {
+fn players_suite(s: &mut GameState, v: &View, firm: &Tenant, k: usize, rec: &ParcelRecord, sf: f64, score: f64, mkt_here: f64, term_m: f64, sitting: bool, u: f64) -> f64 {
     let ks = COMM[k];
     let pc = tm::place_cost(v.ctx.pts_of(firm.fid.map(|f| f.0)), tm::pos_of(rec), tm::hour_cost(firm));
     let fr = if k == 1 { v.foot_rel(s, rec) } else { None };
     let cap = v.capacity(s, firm.sector.as_str(), k);
-    let worth = v.worth(s, firm, v.budget(s, firm, k, score), k, mkt_here, place_of(&s.econ, rec, k, score, mkt_here), score, sf, need, pc.0, fr, cap);
+    let worth = v.worth(s, firm, v.budget(s, firm, k, score), k, mkt_here, place_of(&s.econ, rec, k, score, mkt_here), score, sf, pc.0, fr, cap);
     let hh = s.holdings.get(&rec.bbl);
     let service = match hh { Some(h) if sitting => super::leasedesk::service_worth_psf(rec, &s.econ, h, ks), _ => 0.0 };
     let lp = value::LandPx::new(&s.econ, v.market.as_ref());
@@ -2326,9 +2331,9 @@ pub fn house_read(s: &GameState, p: &P, rec: &ParcelRecord, bbl: &str) -> Option
         // it tours once it has looked `SEARCH_M` months, or now if it has
         let M = tm::search_months(ks);
         let share = held_share(max(0.0, M - max(m - sk.since.0, SEARCH_M[k] - 1.0)), M);
-        let alt = shop(&mut g, v, &firm, k, sf, sk.from.as_deref(), None, true, true).first().map(|o| o.over(sf));
-        let base = players_suite(&mut g, v, &firm, k, rec, sf, sk.want.0, score, mkt, term_m, false, 0.0);
-        let luck = players_suite(&mut g, v, &firm, k, rec, sf, sk.want.0, score, mkt, term_m, false, 1.0) - base;
+        let alt = shop(&mut g, v, &firm, k, sf, sk.from.as_deref(), None, true, true).first().map(|o| o.side());
+        let base = players_suite(&mut g, v, &firm, k, rec, sf, score, mkt, term_m, false, 0.0);
+        let luck = players_suite(&mut g, v, &firm, k, rec, sf, score, mkt, term_m, false, 1.0) - base;
         let moving = tm::move_cost_psf_yr(&s.econ, ks, term_m, Some(&firm));
         let was = letters;
         for q in 0..READ_LUCK {
@@ -2367,9 +2372,8 @@ pub fn offer_for_player(s: &mut GameState, dv: &mut DeskViews, firm: &mut Tenant
     let Some(c) = opts.into_iter().next() else { return Offer { bid: 1.0, ..Default::default() } };
     let u = if sitting { sitting_luck(firm, ks, &rec.bbl) } else { tm::luck(ks, firm.fid.map(|f| f.0), &rec.bbl, || draws::rng(s)) };
     if sitting { firm.tasteU = Some(JsNum(u)); }
-    let other = c.over(sf);
-    let r_max = players_suite(s, v, firm, k, rec, sf, sf, score, mkt_here, term_m, sitting, u)
-        - (if sitting { 0.0 } else { tm::move_cost_psf_yr(&s.econ, ks, term_m, Some(firm)) }) - other.joint - (other.post - other.res);
+    let r_max = players_suite(s, v, firm, k, rec, sf, score, mkt_here, term_m, sitting, u)
+        - (if sitting { 0.0 } else { tm::move_cost_psf_yr(&s.econ, ks, term_m, Some(firm)) }) - c.joint - (c.post - c.res);
     let res_l = players_res(s, v, k, &rec.bbl, post_eff, term_m, sitting);
     players_offer(s, firm, ks, post_eff, r_max, res_l, sitting, v.bbl_of(k, &c).to_string())
 }
@@ -2433,7 +2437,7 @@ pub fn renewal_for_player(s: &mut GameState, dv: &mut DeskViews, firm: &mut Tena
     }
     let u = sitting_luck(firm, ks, &rec.bbl);
     firm.tasteU = Some(JsNum(u));
-    let worth = players_suite(s, v, firm, k, rec, c.sf, c.need, c.score, c.mkt, c.term_m, true, u);
+    let worth = players_suite(s, v, firm, k, rec, c.sf, c.score, c.mkt, c.term_m, true, u);
     let res = players_res(s, v, k, &rec.bbl, c.post, c.term_m, true);
     let away = tm::stay_most(&s.econ, ks, c.mkt, c.term_m, firm);
     let Some(o) = opts.first().copied() else {
@@ -2442,7 +2446,7 @@ pub fn renewal_for_player(s: &mut GameState, dv: &mut DeskViews, firm: &mut Tena
         let r = min(c.post, most);
         return if r > 0.0 { Ok(Offer { bid: r / c.post, res: Some(most), ..Default::default() }) } else { Err(Goes::Rent) };
     };
-    let stay = Opt { take: c.sf, joint: worth - c.post, post: c.post, res, stay: true, ..o };
+    let stay = Opt { take: c.sf, tight: 0.0, joint: worth - c.post, post: c.post, res, stay: true, ..o };
     let there = o.over(c.sf);
     if !c.outgrown && !leaves_for(Some(&stay), &o) {
         let offer = players_offer(s, firm, ks, c.post, min(away, worth - there.joint - (there.post - there.res)), res, true, v.bbl_of(k, &o).to_string());
@@ -2530,7 +2534,7 @@ pub fn stay_odds(s: &mut GameState, dv: &mut DeskViews, firm: &Tenant, rec: &Par
     if let Some(was) = dv.memo.get(&key) { return was.clone(); }
     let v = dv.stay(s);
     let m = v.m;
-    let worth = players_suite(s, v, firm, k, rec, c.sf, c.need, c.score, c.mkt, c.term_m, true, u);
+    let worth = players_suite(s, v, firm, k, rec, c.sf, c.score, c.mkt, c.term_m, true, u);
     // (worth less to it than the rent posted, it still writes, at what the space is worth: `renewal_for_player`)
     let pays = worth > 0.0;
     let res = players_res(s, v, k, &rec.bbl, c.post, c.term_m, true);
@@ -2575,14 +2579,15 @@ pub fn stay_odds(s: &mut GameState, dv: &mut DeskViews, firm: &Tenant, rec: &Par
         let pc = tm::place_cost(pts, b.pos, hour);
         let fr = if k == 1 { v.foot_rel_at(s, ri, b) } else { None };
         let load = v.load_of(s, ri, b, k);
-        let there = v.worth(s, firm, budget, k, mkt, b.place[k], b.sc(k), take, want, pc.0, fr, cap) + typ - exp_of(&s.econ, ks, load, c.term_m) - mv;
+        let floor_worth = v.worth(s, firm, budget, k, mkt, b.place[k], b.sc(k), take, pc.0, fr, cap);
+        let there = floor_worth + typ - exp_of(&s.econ, ks, load, c.term_m) - mv;
         // it wins the firm where the firm's luck with it is above what makes the space worth the least its landlord takes
         // and, where its own space would still do, a better deal than that at both posted rents
         let least = tm::reservation(&L, ks, post, c.term_m, false, b.stressed, mtl, &s.econ);
         // even when this landlord comes down to its own least (`leaves_for`)
         let must = if c.outgrown { least } else { {
             let by = c.sf / max(1.0, take);
-            max(least, max((worth - c.post) * by + post, (worth - res) * by + least))
+            max(least, tight_psf(ks, floor_worth, take, want) + max((worth - c.post) * by + post, (worth - res) * by + least))
         } };
         let liking = max(1e-9, tm::liking(ks, mkt, going, cap));
         let x = (must - there) / liking;
@@ -2688,7 +2693,7 @@ pub(crate) fn lease_outlook(s: &mut GameState, p: &P, bbl: &str, use_: &str, pri
         let take = min(sk.want.0, avail);
         let cap = v.capacity(s, firm.sector.as_str(), k);
         let pc = tm::place_cost(v.ctx.pts_of(firm.fid.map(|f| f.0)), pos, tm::hour_cost(&firm));
-        let worth = v.worth(s, &firm, v.budget(s, &firm, k, sc), k, mkt, place_of(&s.econ, &rec, k, sc, mkt), sc, take, sk.want.0, pc.0, ff, cap);
+        let worth = v.worth(s, &firm, v.budget(s, &firm, k, sc), k, mkt, place_of(&s.econ, &rec, k, sc, mkt), sc, take, pc.0, ff, cap);
         let moving = sk.from.as_deref().is_some_and(|f| !f.is_empty()) || sk.fromPlayer.as_deref().is_some_and(|f| !f.is_empty());
         let mv = if moving { tm::move_cost_psf_yr(&s.econ, use_, term_m, Some(&firm)) } else { 0.0 };
         let res = match &book { Some(bk) if bk.a.0 > 0.0 => tm::reservation(bk, use_, post, term_m, false, false, v.months_to_let(s, k), &s.econ), _ => post };

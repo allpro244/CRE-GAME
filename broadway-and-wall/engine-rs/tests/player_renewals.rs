@@ -89,7 +89,7 @@ fn reads(s: &mut GameState, p: &P, bbls: &[String]) -> Vec<f64> {
 /// What one saved town said; `read` is the desk's read summed over `of` tenants, `alone` the answers and those that stay.
 struct Town { better: usize, room: usize, served: usize, read: f64, of: f64, alone: (usize, usize) }
 /// One saved town: how many of its leavers named a better building, and how many a building with the room they need.
-/// (`skip`: which sixth of its buildings the player is handed)
+/// (`skip`: which third of its buildings the player is handed: of a sixth, too few leave to judge now that landlords meet offers they would rather meet)
 fn town(state: &[u8], skip: usize) -> Town {
     assert_eq!(engine_rs::state_hold(&inflate(state)), "");
     // an older save's firms have no books of their own until its first months are played (real_books.rs)
@@ -97,7 +97,7 @@ fn town(state: &[u8], skip: usize) -> Town {
     with_held(|s| lots::with_parcels(|p| {
         let was = s.clone();
         let m = was.month.0;
-        let bbls = picked(&was, p, 6, skip);
+        let bbls = picked(&was, p, 3, skip);
         let mine: HashSet<String> = bbls.iter().cloned().collect();
         let streets: HashSet<String> = was.econ.streetRolls.as_ref().unwrap().keys().filter_map(|b| rec_of(&was, p, b)).map(|r| r.address).collect();
 
@@ -226,7 +226,7 @@ fn a_players_tenant_renews_where_staying_is_best() {
     assert!(engine_rs::parcels_load(&table).parse::<usize>().unwrap() > 0);
     assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
     let early = include_bytes!("../regress/conserve-550991-m012.state.json.gz");
-    // (few leave for room in any one sixth of the buildings: two of them)
+    // (few leave for room in any one third of the buildings: two of them)
     let of = [town(early, 0), town(early, 1), town(include_bytes!("../regress/conserve-550991-m120.state.json.gz"), 0)];
     let sum = |f: fn(&Town) -> usize| of.iter().map(f).sum::<usize>();
     let (better, room, served) = (sum(|x| x.better), sum(|x| x.room), sum(|x| x.served));

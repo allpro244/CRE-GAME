@@ -96,7 +96,7 @@ export function signingFunds(game: GameState, parcels: ParcelTable, loi: LOI): S
   const line = short > 0 ? locAvailable(game, parcels) : 0;
   const canCounter = !loi.countered && loi.stage !== "countered";
   return { short, line, ok: short <= line, belowZero: game.cash < 0,
-    counterHelps: canCounter && loi.tiPsf > 0 && short - loi.tiPsf * loi.sf <= line };
+    counterHelps: canCounter && loi.tiPsf > 0 && short > 0 && loiSigningBill(game, { ...loi, tiPsf: 0 }).need - game.cash <= line };
 }
 /** Why a letter cannot be signed, and the way round it that needs no cash. */
 export function cannotSign(f: SigningFunds): string {

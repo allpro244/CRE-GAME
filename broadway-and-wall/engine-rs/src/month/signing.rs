@@ -72,12 +72,12 @@ pub struct SigningBill {
 }
 /// What the deed's other owner puts into a signing's `leasing` and `wall` cheques, `reserve` of them drawn from the lender: a
 /// partner its share, the fund its share as far as its money goes (the player lends it the rest: `fund::vehicle_reimburse`).
-/// Each cheque is split in whole dollars, as the books split it (`partner_funds`, `fund::log_books_deed`).
+/// Below 0 the fund takes in more of the lender's draw than it pays. Each cheque is split in whole dollars, as the books split it (`partner_funds`, `fund::log_books_deed`).
 fn co_owner_pays(s: &GameState, bbl: &str, leasing: f64, wall: f64, reserve: f64) -> (f64, bool) {
     let Some(h) = s.holdings.get(bbl) else { return (0.0, false) };
     if fund::co_share_on(s, h) > 0.0 {
         let Some((share, purse)) = credit::fund_side(s, bbl) else { return (0.0, false) };
-        return (max(0.0, min(purse, round(leasing * share) + round(wall * share) - round(reserve * share))), true);
+        return (min(purse, round(leasing * share) + round(wall * share) - round(reserve * share)), true);
     }
     let share = h.jv.as_ref().map_or(0.0, |j| j.share.0);
     if !(share > 0.0) { return (0.0, false); }
@@ -439,7 +439,9 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
         let drawn = draw_lease_up_reserve(s, bbl, full + demise);
         let lc = round(lease_costs(l, fee_rate).1 * scale);
         let deposit_in = if kind(l) == "new" { round(deposit_at_signing(l) * scale) } else { 0.0 };
-        let owe = !vehicle_signs(s, s.holdings.get(bbl)) && lc > 0.0 && s.cash.0 + co_owner_pays(s, bbl, full, demise, drawn).0 - (full - lc) - demise + deposit_in < lc;
+        // (the fund has its share of the draw already)
+        let to_split = if s.holdings.get(bbl).is_some_and(|h| fund::co_share_on(s, h) > 0.0) { 0.0 } else { drawn };
+        let owe = !vehicle_signs(s, s.holdings.get(bbl)) && lc > 0.0 && s.cash.0 + co_owner_pays(s, bbl, full, demise, to_split).0 - (full - lc) - demise + deposit_in < lc;
         let cost = if owe { full - lc } else { full };
         if owe { s.leasingPayables.get_or_insert_with(Vec::new).push(GameStateLeasingPayablesItem { bbl: bbl.into(), amount: JsNum(lc), m: s.month, accrued: None }); }
         let from_reserve = min(cost, drawn);

@@ -922,11 +922,18 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
     case "talks": {
       const t = phase.k === "talks" ? phase.t : null;
       const refused = t ? null : finalRefused(game, listing);
-      if (refused) return <Facts rows={[
-        ["Your final offer", `${usdExact(refused.price)}, refused ${monthLabel(refused.m)}`, "pf-bad"],
-        ["Next offer", "None on this listing"],
-        ...(listing ? [["Listed until", monthLabel(lastMonthOf(game, listing))] as [string, string]] : []),
-      ]} />;
+      if (refused && listing) return (
+        <>
+          <Facts rows={[
+            ["Your final offer", `${usdExact(refused.price)}, refused ${monthLabel(refused.m)}`, "pf-bad"],
+            ["Next offer", "Asking price only"],
+            ["Listed until", monthLabel(lastMonthOf(game, listing))],
+          ]} />
+          <div className="pf-lever-acts"><button type="button" className="btn" disabled={!!noDeposit(listing.ask)} onClick={() => st().offer(bbl, listing.ask, false)}>Offer {usdExact(listing.ask)}</button></div>
+          {noDeposit(listing.ask) && <div className="pf-buy-small pf-bad" role="alert">{noDeposit(listing.ask)}</div>}
+          <DepositLine price={listing.ask} month={game.month} />
+        </>
+      );
       const talk = t ? game.negs?.[negId(bbl, { k: "player" })] : undefined;
       const ladder = talk?.offers ?? [];
       const offeredThisMonth = ladder.some((o) => o.by === "buyer" && o.m === game.month);

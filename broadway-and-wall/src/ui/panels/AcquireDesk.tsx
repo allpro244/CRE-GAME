@@ -936,7 +936,14 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
   }
   const refused = game.talks?.[bbl] ? null : finalRefused(game, game.listings.find((l) => l.bbl === bbl));
   if (refused) {
-    return <div className="hint neg" style={{ marginTop: 6 }}>Final offer of {usd(refused.price)} refused {monthLabel(refused.m)}. No more offers on this listing.</div>;
+    const no = noDeposit(price);
+    return (
+      <div style={{ marginTop: 6 }}>
+        <div className="hint neg">Final offer of {usd(refused.price)} refused {monthLabel(refused.m)}. The seller will only take its asking price from you.</div>
+        <div className="btn-row"><button className="btn" disabled={!!no} onClick={() => useStore.getState().offer(bbl, price, false)}>Offer asking, {usd(price)}</button></div>
+        {no && <div className="hint neg" role="alert">{no}</div>}
+      </div>
+    );
   }
   const offerPriceRounded = Math.round(offerPrice);
   const seller = sellerOf(game, parcels, bbl);

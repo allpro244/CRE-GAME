@@ -17,10 +17,10 @@ export function reopensM(a: Approach): number {
   return a.no && a.callM !== undefined ? Math.min(a.coldUntilM, a.callM) : a.coldUntilM;
 }
 
-/** Your final offer this listing's seller refused, while no more are heard (actions/buy.rs final_refused). */
+/** Your final offer this listing's seller refused: it hears nothing more under its asking price (actions/buy.rs final_refused). */
 export function finalRefused(game: GameState, listing: { bbl: string; listedM: number } | undefined): { price: number; m: number } | null {
   const n = listing && game.negs?.[negId(listing.bbl, { k: "player" })];
-  if (!n || n.via !== "listing" || n.state !== "walked" || n.openedM < listing.listedM || game.month > n.T) return null;
+  if (!n || n.via !== "listing" || n.state !== "walked" || n.openedM < listing.listedM) return null;
   const last = [...n.offers].reverse().find((o) => o.by === "buyer");
   return last?.final ? { price: last.price, m: last.m } : null;
 }

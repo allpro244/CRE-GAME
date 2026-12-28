@@ -36,11 +36,12 @@ pub(super) fn read_of(s: &GameState, p: &P, li: &Listing, rec: &ParcelRecord) ->
     round(if x != 0.0 && !x.is_nan() { x } else { li.ask.0 })
 }
 
-/// YOUR FINAL OFFER THAT THIS SELLER TURNED DOWN: its price and month, while the listing it was made on runs. Both sides
-/// are held to it, or "final" is only a word: the page says a refusal ends the talks.
+/// YOUR FINAL OFFER THAT THIS SELLER TURNED DOWN: its price and month, while the building is up on the listing it was made on.
+/// Both sides are held to it, or "final" is only a word: the page says a refusal ends the talks. What the seller asks of
+/// everybody it still takes from you, and that comes down with the listing.
 pub(super) fn final_refused(s: &GameState, li: &Listing) -> Option<NegOffer> {
     let n = tapetalk::neg(s, &tapetalk::player_neg_id(&li.bbl))?;
-    if n.via != NegotiationVia::Listing || n.state != NegotiationState::Walked || n.openedM.0 < li.listedM.0 || s.month.0 > n.T.0 { return None; }
+    if n.via != NegotiationVia::Listing || n.state != NegotiationState::Walked || n.openedM.0 < li.listedM.0 { return None; }
     standing(n, by_buyer()).filter(|o| o.r#final == Some(true)).cloned()
 }
 
@@ -126,8 +127,8 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
         s.monthReserve = None;
         { let mut sn = lots::TownSnap::new(s, p); talks::ensure_negs(s, p, &mut sn); }
         let li = s.listings.iter().find(|l| l.bbl == bbl).unwrap().clone();
-        if let Some(o) = final_refused(s, &li) {
-            return Err(format!("Your final offer of {} was refused in {}. This seller takes no more offers from you on this listing.", fmt_m(o.price.0), crate::month::econ::month_label(o.m.0)));
+        if let Some(o) = final_refused(s, &li).filter(|_| px < li.ask.0) {
+            return Err(format!("Your final offer of {} was refused in {}. This seller will only take its asking price of {} from you.", fmt_m(o.price.0), crate::month::econ::month_label(o.m.0), fmt_m(li.ask.0)));
         }
         let (kind, name) = match &existing { Some(t) => (t.sellerKind, t.sellerName.clone()), None => { let mut sn = lots::TownSnap::new(s, p); tapetalk::seller_of(s, p, &mut sn, bbl) } };
         let mut n = talk_on(s, p, &li, &rec);
@@ -149,8 +150,7 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
         let book = N::SellerBook { a0: max(n.A0.0, l), t0: n.t0.0, t_end: n.T.0, f, rho, wait };
         let said_m = standing(&n, by_seller()).cloned();
         let firms_note = |k: usize| if k > 0 { format!(" {k} firm{} in talks with offers standing.", if k == 1 { "" } else { "s" }) } else { String::new() };
-        // (a final offer is weighed as one below, even in a month the seller has already named its price)
-        if let Some(sm) = said_m.as_ref().filter(|x| x.m.0 == month && !final_offer) {
+        if let Some(sm) = said_m.as_ref().filter(|x| x.m.0 == month) {
             n = with_priv(n, f, l, rho);
             if px >= sm.price.0 && px >= f && px > o {
                 tapetalk::strike_deal(s, p, bbl, px, kind, &name, &rec.address)?;
@@ -158,8 +158,11 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
                 s.negs.get_or_insert_with(JsMap::new).set(&done.id.clone(), done);
                 return Ok(msg(format!("Agreed at {}. Now close the purchase.", fmt_m(px))));
             }
-            keep_neg(s, &n, kind, &name, &format!("{} price this month is {}.{}", crate::month::takeprivate::poss(&cap(&name)), fmt_m(sm.price.0), firms_note(street.len())));
-            return Ok(msg(format!("Their price this month is {}.", fmt_m(sm.price.0))));
+            // (a final offer under it is weighed below: the seller takes it or the talks are over)
+            if !final_offer {
+                keep_neg(s, &n, kind, &name, &format!("{} price this month is {}.{}", crate::month::takeprivate::poss(&cap(&name)), fmt_m(sm.price.0), firms_note(street.len())));
+                return Ok(msg(format!("Their price this month is {}.", fmt_m(sm.price.0))));
+            }
         }
         let said = said_m.map(|x| x.price.0);
         let counter = min(said.unwrap_or(f64::INFINITY), N::most_asked(li.ask.0, l));

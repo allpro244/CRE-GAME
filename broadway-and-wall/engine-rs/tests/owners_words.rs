@@ -51,6 +51,12 @@ fn a_final_offer_is_taken_or_ends_the_talks() {
                 if look(|s| s.listings.iter().any(|l| l.bbl == b && l.expiresM.0 > s.month.0)) {
                     let again = act("negotiate", json!([b, (theirs * 0.75).round(), false]));
                     assert!(again.as_ref().is_err_and(|e| e.contains("final offer")), "{b}: {again:?}");
+                    // what it asks of everybody it takes from you too, and that comes down with the listing
+                    look(|s| { s.negs.as_mut().unwrap().retain(|_, n| n.bbl != b || n.buyer.get("k").is_some_and(|k| k == "player")); let l = s.listings.iter_mut().find(|l| l.bbl == b).unwrap(); let r = l.reserve.map_or(0.0, |r| r.0); l.ask = JsNum((theirs * 0.65).round()); l.reserve = Some(JsNum(r.min(l.ask.0))); });
+                    let before = look(|s| s.clone());
+                    assert_eq!(act("negotiate", json!([b, (theirs * 0.65).round(), false])), Ok(()));
+                    assert_eq!(talks(&b), Some(true), "{b}: the asking price, after a final offer refused");
+                    look(|s| *s = before);
                     // put up for sale anew, it is a new sale
                     look(|s| { let m = s.month; let l = s.listings.iter_mut().find(|l| l.bbl == b).unwrap(); (l.listedM, l.expiresM) = (m, JsNum(m.0 + 12.0)); });
                     assert_eq!(act("negotiate", json!([b, (theirs * 0.75).round(), false])), Ok(()));

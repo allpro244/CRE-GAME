@@ -211,7 +211,8 @@ pub fn deadline_round(xs: &mut [Finalist], finalists: usize) -> Vec<usize> {
         if xs[f].dropped { continue; }
         let mut cover = 0.0;
         for &(o, p, w) in &before { if o != f { cover = max(cover, if xs[o].finalist { w } else { p }); } }
-        xs[f].price = round(max(xs[f].price, min(xs[f].walk, cover)));
+        // (one tick over the best of the others: at their price it would win nothing)
+        xs[f].price = round(max(xs[f].price, min(xs[f].walk, cover + PRICE_TICK)));
     }
     let mut order: Vec<usize> = (0..xs.len()).collect();
     super::firmops::js_sort_by(&mut order, |&a, &b| rank(&xs[a], &xs[b]));

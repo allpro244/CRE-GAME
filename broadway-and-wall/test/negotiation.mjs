@@ -248,18 +248,18 @@ const book = { A0: 10_000_000, t0: 100, T: 106, F: 8_400_000, rho: 9_000_000 };
 
 // ------------------------------------------------------------------ the player's own best and final (deadlineRound, moved from propmarket.ts finalRound in PR12b)
 {
-  const X = (id, price, walk, extra = {}) => ({ id, price, walk, ...extra });
+  const X = (id, price, walk, extra = {}) => ({ id, price: price * 1000, walk: walk * 1000, ...extra });   // (in $000)
   const by = (xs) => Object.fromEntries(xs.map((x) => [x.id, x]));
   const lone = E.deadlineRound([X("A", 900, 1000)]);
-  check(lone[0].price === 900 && !lone[0].dropped, "deadlineRound: a lone bidder has nobody to beat and stands at its bid");
+  check(lone[0].price === 900_000 && !lone[0].dropped, "deadlineRound: a lone bidder has nobody to beat and stands at its bid");
   const two = E.deadlineRound([X("B", 880, 950), X("A", 900, 1000)]);
-  check(two[0].id === "A" && two[0].price === 950 && two[1].price === 950, "deadlineRound: the leader goes to the runner-up's walk-away and keeps the lead");
+  check(two[0].id === "A" && two[0].price === 951_000 && two[1].price === 950_000, "deadlineRound: the leader goes one step over the runner-up's walk-away and wins outright");
   const at = by(E.deadlineRound([X("A", 900, 1000), X("B", 880, 880)]));
-  check(!at.B.dropped && at.B.price === 880 && at.A.price === 900, "deadlineRound: a finalist at its walk-away stands");
+  check(!at.B.dropped && at.B.price === 880_000 && at.A.price === 900_000, "deadlineRound: a finalist at its walk-away stands");
   const under = by(E.deadlineRound([X("A", 900, 1000), X("B", 880, 870)]));
-  check(under.B.dropped && under.A.price === 900, "deadlineRound: a finalist with walk < price withdraws");
+  check(under.B.dropped && under.A.price === 900_000, "deadlineRound: a finalist with walk < price withdraws");
   const four = by(E.deadlineRound([X("A", 900, 1000), X("B", 890, 940), X("C", 880, 930), X("D", 870, 2000)]));
-  check(four.D.price === 870 && !four.D.finalist && four.A.price === 940, "deadlineRound: a bid outside the top three is cover at its price");
+  check(four.D.price === 870_000 && !four.D.finalist && four.A.price === 941_000, "deadlineRound: a bid outside the top three is cover at its price");
   const tie = E.deadlineRound([X("you", 950, 950, { player: true }), X("A", 900, 950)], 2);
   check(tie[0].id === "A" && tie[1].player, "deadlineRound: at an equal number the firm leads the player");
 }

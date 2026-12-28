@@ -36,7 +36,7 @@ export function nextDue(g: GameState, parcels: ParcelTable | null): NextDue | nu
   for (const h of Object.values(g.holdings)) {
     const o = h.sale?.offer;
     if (o && !(o.contract && !o.held) && !buyerFailed(g, o)) {
-      out.push({ m: o.expiresM, what: "Offer", title: `Offer on ${addr(h.bbl)} expires ${monthLabel(o.expiresM)}.`, key: `offer:${h.bbl}:${o.price}`, bbl: h.bbl });
+      out.push({ m: o.expiresM, what: "Offer", title: `${o.contract ? "Failed closing at" : "Offer on"} ${addr(h.bbl)} ${o.contract ? "ends" : "expires"} ${monthLabel(o.expiresM)}.`, key: `offer:${h.bbl}:${o.price}`, bbl: h.bbl });
     }
     if (h.loan && h.loan.maturityM - g.month <= 12) {
       out.push({ m: h.loan.maturityM, what: "Loan", title: `Loan on ${addr(h.bbl)} due ${monthLabel(h.loan.maturityM)}.`, bbl: h.bbl });

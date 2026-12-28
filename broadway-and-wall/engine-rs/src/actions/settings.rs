@@ -124,11 +124,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
         // actions.ts declineSaleOffer(s, bbl): the offer refused; its firm does not ring back with the same number
         "declineSaleOffer" => {
             cloned(s);
-            if let Some(sale) = s.holdings.get_mut(&bbl).and_then(|h| h.sale.as_mut()) {
-                if let Some(o) = sale.offer.take() {
-                    if let Some(f) = o.firmId.as_deref().filter(|f| !f.is_empty()) { sale.passed.get_or_insert_with(JsMap::new).set(f, o.price); }
-                }
-            }
+            crate::month::lots::with_parcels(|p| crate::month::sales::decline_sale_offer(s, p, &bbl, 0.0));
         }
         // actions.ts pullGroundOffer(s, bbl): the fee withdrawn from the ground-lease market
         "pullGroundOffer" => {

@@ -13,44 +13,28 @@
 }
 .book-prop-in { min-width: 0; }
 .book-addr { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.book-under { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; font-size: 12px; }
-.book-bits { min-width: 0; white-space: normal; }
+.book-under { display: block; min-width: 0; white-space: normal; }
 .tbl.tbl-book-one td.book-occ { white-space: nowrap; line-height: inherit; }
 /* (the menu's cell; not the panel opened under a row, which spans the table) */
 .tbl-book-one td:last-child:not([colspan]) { width: 1%; text-align: right; }
 .app .tbl-book-one td[colspan] .btn-row { justify-content: flex-start; }   /* the panel under a row reads from the left */
 
-.row-menu { position: relative; display: inline-block; }
-.row-menu-btn { padding-left: 8px; padding-right: 8px; line-height: 1; }
-.row-menu-list {
-  position: fixed; z-index: 95;
-  display: flex; flex-direction: column; min-width: 150px;
-  background: var(--paper); border: 1px solid var(--card-line);
-  border-radius: var(--r-sm); box-shadow: 0 6px 18px rgba(43, 37, 26, 0.18);
-  padding: 3px;
-}
-.row-menu-item {
-  all: unset; box-sizing: border-box; cursor: pointer;
-  padding: 5px 10px; border-radius: 3px; font-size: 13px; color: var(--ink);
-  white-space: nowrap; text-align: left;
-}
-.row-menu-item:hover:not(:disabled), .row-menu-item:focus-visible { background: var(--gold-soft); }
-.row-menu-item:disabled { color: var(--ink-dim); opacity: 0.6; cursor: default; }
-.row-menu-item.row-menu-on { font-weight: 600; }
-.row-menu-why { display: block; font-size: 12px; }
-
-/* the two tables over the book, side by side */
-.book-sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 460px)); gap: 16px 32px; align-items: start; }
+/* the two tables under the book, side by side */
+.book-sums { margin-top: 32px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 460px)); gap: 16px 32px; align-items: start; }
 .book-default { margin-bottom: 24px; }
 .book-drafts { max-width: 560px; margin: 16px 0; }
-.app .book-wrap { max-width: 100%; margin-top: 16px; overflow-x: auto; }
-/* The figures sit 8 px apart, not 12 (the base table pads the right), and the sf column drops the unit its
-   header already gives: together they keep the book inside its card at
-   1280 px, where it used to scroll sideways. */
-.app .tbl.tbl-book-one th:not(:last-child), .app .tbl.tbl-book-one td:not(:last-child) { padding-right: 8px; }
-/* Below 1366 px the book is set in 12 px so all thirteen figures fit beside
-   the address without a sideways scroll. */
-@media (max-width: 1366px) { .app .tbl.tbl-book-one { font-size: 12px; } }
+.app .book-wrap { max-width: 100%; margin-top: 8px; overflow-x: auto; }
+/* The figures stand apart while there are few; with every column picked they sit 8 px apart, in 12 px below 1366 px, and fit
+   beside the address without a sideways scroll. */
+.app .tbl.tbl-book-one th:not(:last-child), .app .tbl.tbl-book-one td:not(:last-child) { padding-right: 28px; }
+.app .tbl.tbl-book-all th:not(:last-child), .app .tbl.tbl-book-all td:not(:last-child) { padding-right: 8px; }
+.app .tbl-book-all .row-menu-quiet { padding: 0 2px; }
+.app .tbl.tbl-book-all td.book-prop { min-width: 136px; }
+@media (max-width: 1366px) {
+  .app .tbl.tbl-book-one th:not(:last-child), .app .tbl.tbl-book-one td:not(:last-child) { padding-right: 16px; }
+  .app .tbl.tbl-book-all { font-size: 12px; }
+  .app .tbl.tbl-book-all th:not(:last-child), .app .tbl.tbl-book-all td:not(:last-child) { padding-right: 8px; }
+}
 
 /* The bids on a package (panels/PackageBids.tsx): the Sale panel's bid list (file.css .pf-bid) with its figures in
    columns. Appraisal gives way first where it is narrow. */
@@ -79,3 +63,7 @@
 .book-group { align-items: center; margin-top: 8px; }
 .book-group b { font-size: 13px; }
 .book-filter .input { width: 230px; }
+/* what one row of Open items says about most of the book, once, over it (DECLUTTER.md rule 4) */
+.app .book-common { display: block; margin: 8px 0 0; padding: 0; background: none; border: 0; font: inherit; font-size: 13px; color: var(--text-2); text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--accent-line); text-underline-offset: 3px; }
+.app .book-common:hover { color: var(--text); text-decoration-color: currentColor; }
+.app .book-filter { align-items: center; }

@@ -68,6 +68,12 @@ export interface TakePrivateQuote {
  * state, draws nothing, writes nothing.
  */
 export declare function takePrivateQuote(s: GameState, parcels: ParcelTable, firmId: string): TakePrivateQuote | null;
+/**
+ * WHAT THE PARTS WOULD FETCH: each building's best bid if you owned the firm and a broker called for offers on it today, one at
+ * a time (a project: what builders would pay), and what that leaves after selling costs and the debt, plus the cash. `why`:
+ * the closing cannot go through, so there is no figure. It runs the closing and a round of bids for each building: ask for one firm, not a list.
+ */
+export declare function takePrivateParts(s: GameState, parcels: ParcelTable, firmId: string): { bids: { bbl: string; bid: number }[]; net: number; why?: string } | null;
 /** One deed's share of the closing, at a struck price. */
 export interface TakePrivateLeg {
     bbl: string;

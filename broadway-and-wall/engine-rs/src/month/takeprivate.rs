@@ -36,7 +36,7 @@ const SALE_M: f64 = T::PREMARKET_M + T::LISTING_TERM_M + T::CONTRACT_CLOSE_M;
 /// clock stress.rs counts down, T::NOTICE_M and T::FORECLOSE_M; from the notice on a lender takes a building now and then, but
 /// none that its owner has on the market: maturities.rs deed_in_lieu). While an ordinary sale fits inside that, its owners need not
 /// take what a buyer in town would pay this month. A firm one month late used to go by that, and sold for 5% of its asking price.
-fn time_to_sell(r: &Rival) -> bool { T::NOTICE_M + T::FORECLOSE_M - r.stressMs.map_or(0.0, |v| v.0) >= SALE_M }
+pub fn time_to_sell(r: &Rival) -> bool { T::NOTICE_M + T::FORECLOSE_M - r.stressMs.map_or(0.0, |v| v.0) >= SALE_M }
 
 /// WHAT IT CAN PAY ITS BILLS WITH. A firm whose rents do not cover its bills has to have sold a building before its money runs
 /// out, so under a sale's months of the gap it is under pressure; so is one that cannot meet a month's bills from what it can

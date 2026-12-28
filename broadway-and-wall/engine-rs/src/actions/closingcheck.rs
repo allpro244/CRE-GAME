@@ -26,6 +26,11 @@ fn check(s: &GameState, name: &str, args: &str) -> Value {
         v["ratePct"] = jn(l.ratePct.0);
         if let Some(pr) = crate::month::quote::product_by_id(&l.product) { v["allInPct"] = jn(crate::month::buy::all_in_cost_pct(s, &pr, l.ratePct.0)); }
     }
+    // the new loan counts against the credit line's limit the moment it closes
+    if c.loc.balance.0 > 0.0 {
+        let limit = super::debt::with_town(&mut c, |c, dv, p, snap| crate::month::credit::line_sizing(c, dv, p, snap).limit);
+        v["line"] = json!({ "drawn": jn(c.loc.balance.0), "limit": jn(limit) });
+    }
     v
 }
 

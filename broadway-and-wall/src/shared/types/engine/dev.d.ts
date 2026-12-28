@@ -183,8 +183,10 @@ export interface DevPlan {
     useLines?: import("./proforma").ProForma["useLines"];
     marketShare?: number;
     leaseUpCovered?: number;
-    /** The lease-up clock's e-folding months (proforma `leaseUpTauM`); about 95% let at three of them. */
+    /** The lease-up clock's e-folding months (proforma `leaseUpTauM`); a large building is about 95% let at three of them. */
     leaseUpTauM?: number;
+    /** The building as whole spaces (engine month/devplan.rs let_by): how many, the clock's months to 95% let, and the middle half, each a multiple of `leaseUpTauM`. */
+    letBy?: { spaces: number; mean: number; lo: number; hi: number };
     leaseUp: number;
     costTotal: number;
     ltc: number;

@@ -191,7 +191,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let target = match arg(args, 1).as_str() { Some("mixed") => "mixed", _ => "multifamily" };
             let mix = super::ordered_mix(2, &[]);
             ret(lots::with_parcels(|p| {
-                if reuse_eligibility(s, p, &bbl).0.is_some() { return Value::Null; }
+                // (a loan, a sale or tenants bar the start, not the study: only a building that can never be converted has none)
+                if reuse_whys(s, p, &bbl).0.iter().any(|w| w.0 == "never") { return Value::Null; }
                 let h = s.holdings.get(&bbl).unwrap().clone();
                 let mut snap = lots::TownSnap::new(s, p);
                 let mut dv = streetmonth::DeskViews::new(p);
@@ -479,7 +480,9 @@ fn your_pro_forma(plan: &crate::month::devplan::Plan, lines: &[(&'static str, f6
     }
     let share = plan.market_share;
     let noi = mkt * share + contract_noi;
-    let tau = crate::jsnum::max(1e-6, lease_up_m / 3.0);
+    // (the months to 95% let, as the desk quotes them for a building of so many spaces: devplan.rs let_by)
+    let by = plan.built.as_ref().map_or(3.0, |b| crate::month::devplan::let_by(crate::month::devplan::spaces_of(b, plan.market_share)).mean);
+    let tau = crate::jsnum::max(1e-6, lease_up_m / by);
     let empty = if lease_up_m > 0.0 { 1.0 / (1.0 - crate::fmath::exp(-1.0 / tau)) } else { 0.0 };
     let forgone = crate::jsnum::max(0.0, (lost_yr / 12.0) * share * empty - plan.lease_up_covered);
     let exit_yield = cap + plan.tax_load_pct;
@@ -687,6 +690,10 @@ fn plan_whole_json(s: &GameState, args: &[Value], x: &crate::month::devplan::Pla
                 "recovery": jn(lv::RECOVERY_RATE[u]), "street": jn(on.use_rent(b, &own, u)) }));
         }
         o.insert("useLines".into(), Value::Object(ul));
+    }
+    if let Some(b) = &x.built {
+        let by = crate::month::devplan::let_by(crate::month::devplan::spaces_of(b, x.market_share));
+        o.insert("letBy".into(), json!({ "spaces": jn(by.spaces), "mean": jn(by.mean), "lo": jn(by.lo), "hi": jn(by.hi) }));
     }
     let l = &x.noi_lines;
     o.insert("noiLines".into(), json!({ "rentable": jn(l[0]), "gpr": jn(l[1]), "vacancy": jn(l[2]), "recovered": jn(l[3]), "egi": jn(l[4]), "opex": jn(l[5]), "mgmt": jn(l[6]), "noi": jn(l[7]) }));

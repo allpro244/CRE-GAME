@@ -328,7 +328,8 @@ fn construction_leasing(s: &mut GameState, dv: &mut super::streetmonth::DeskView
         let mut acc = d.preletAcc;
         let out = prelease_step(s, dv, &base, &job, &mut acc, Some(&h), pending);
         s.developments.get_mut(&key).unwrap().preletAcc = acc;
-        let Some((l, _, _)) = out else { continue };
+        let Some((mut l, _, _)) = out else { continue };
+        if h.broker == Some(true) { l.broker = Some(true); }
         s.lois.push(l.clone());
         if prelease_on_auto(s, &bbl) { continue; }
         let off = 1.0 - delivery_risk_discount(job.deliver_m - s.month.0, job.deliver_m - job.start_m);

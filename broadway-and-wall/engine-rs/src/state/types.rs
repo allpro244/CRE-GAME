@@ -4689,7 +4689,10 @@ pub struct LeaseReply {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub askedBumpPct: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub theirBumpPct: Option<JsNum>,
     pub sf: JsNum,
+    /// what others sign at, net effective (in a save from before 2026-12-28: the owner's own asking rent)
     pub marketPsf: JsNum,
+    /// the counter net effective, to set against it
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub askedNetPsf: Option<JsNum>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

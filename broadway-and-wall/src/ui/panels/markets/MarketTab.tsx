@@ -91,7 +91,7 @@ function Head({ name, children, charts = [], foot }: { name: string; children: R
 
 /** Market rent by building grade over the standing stock of the class, $/sf/yr. */
 function gradeRents(game: GameState, parcels: ParcelTable, k: BuiltClass) {
-  const { value, placeholder } = withReadStatus(() => derive(game, `mk-grades-${k}`, () => {
+  const { value, placeholder } = derive(game, `mk-grades-${k}`, () => withReadStatus(() => {
     const acc: Record<string, { sf: number; r: number }> = {};
     for (const bbl of Object.keys(parcels)) {
       const rec = resolveRec(parcels, game, bbl);
@@ -101,7 +101,7 @@ function gradeRents(game: GameState, parcels: ParcelTable, k: BuiltClass) {
       a.sf += rec.bldgArea; a.r += marketRentPsfYr(rec, game.econ, initialCondition(rec)) * rec.bldgArea;
     }
     return (["C", "B", "A", "Trophy"] as const).filter((g) => acc[g]?.sf > 0).map((g) => ({ g, r: acc[g].r / acc[g].sf }));
-  }, [parcels]));
+  }), [parcels]);
   // (a building the engine has not answered for yet reads as class Trophy at $0)
   return placeholder ? [] : value.filter((g) => g.r > 0);
 }

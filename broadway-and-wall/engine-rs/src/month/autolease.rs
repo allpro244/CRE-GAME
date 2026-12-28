@@ -338,7 +338,7 @@ pub(super) fn tenant_counter_outcome(s: &GameState, rec: &ParcelRecord, h: &Hold
     let (open_ti, open_free, open_bump, ot, opened_at) = (l.openTiPsf.unwrap().0, l.openFreeM.unwrap().0, l.openBumpPct.unwrap().0, l.openTermM.unwrap().0, l.openRentPsf.unwrap().0);
     let ask_term = l.termM.0;
     let use_s = l.r#use.map(|u| u.as_str().to_string());
-    let market = respond::market_rent(rec, &s.econ, h, use_s.as_deref());
+    let market = respond::signs_at(rec, &s.econ, h, use_s.as_deref());
     let ne_ask = ld::net_effective_psf(l, rent_psf, ti, Some(free), Some(bump));
     let mut ov = l.clone();
     ov.termM = JsNum(ot);

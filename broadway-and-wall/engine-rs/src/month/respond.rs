@@ -120,7 +120,7 @@ pub fn market_rent(rec: &ParcelRecord, e: &Econ, h: &Holding, use_: Option<&str>
 
 /// WHAT OTHERS SIGN AT for the letter's space, after free rent and fit-out: the market rent every page shows, whatever this building
 /// asks. (`market_rent` carries the owner's own ask, so an ask raised 30% came back in the reply as a market 30% dearer.)
-fn signs_at(rec: &ParcelRecord, e: &Econ, h: &Holding, use_: Option<&str>) -> f64 {
+pub(super) fn signs_at(rec: &ParcelRecord, e: &Econ, h: &Holding, use_: Option<&str>) -> f64 {
     let at = |u: &str| super::rent::use_rent_psf_yr(rec, e, h.condition.as_str(), u, h.condIdx.map(|c| c.0));
     use_.map_or_else(|| value::blend_by(rec, |u| at(u)), at)
 }
@@ -305,7 +305,7 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                     askedTiPsf: JsNum(a.ti), theirTiPsf: JsNum(ti),
                     askedFreeM: Some(JsNum(a.free)), theirFreeM: Some(JsNum(fr)),
                     askedBumpPct: Some(JsNum(a.bump)), theirBumpPct: Some(JsNum(b)),
-                    sf: loi.sf, marketPsf: JsNum(fixed(market, 2)),
+                    sf: loi.sf, marketPsf: JsNum(fixed(market, 2)), askedNetPsf: Some(JsNum(fixed(you_net, 2))),
                 });
                 v.truncate(8);
             };
@@ -375,7 +375,7 @@ pub fn respond_loi(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSn
                     loi.termM = JsNum(ot);
                     reply(s, &loi, LeaseReplyOutcome::Walked, opened_at, open_ti, open_free, open_bump);
                     let text = format!("{} walked on your counter at {}: ${}/sf", loi.name, address, to_fixed(a.rent, 2))
-                        + &if a.free != open_free || a.ti != open_ti || a.bump != open_bump || a.term != ot { format!(" (${}/sf net effective over {} yr)", to_fixed(you_net, 2), to_fixed(years, 0)) } else { String::new() }
+                        + &format!(" (${}/sf net effective over {} yr)", to_fixed(you_net, 2), to_fixed(years, 0))
                         + &format!(", market rent ${}/sf net effective. ", to_fixed(market, 2))
                         + &format!("Their offer was ${}/sf", to_fixed(opened_at, 2))
                         + &if open_free > 0.0 { format!(" with {} mo free", number_to_string(open_free)) } else { String::new() }

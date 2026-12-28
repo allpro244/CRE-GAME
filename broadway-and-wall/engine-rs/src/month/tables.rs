@@ -29,7 +29,9 @@ pub const MOM_UNITS: f64 = 4.0;
 pub const PKG_EASE: f64 = 0.025;
 pub const CREDIT_SHUT: f64 = 0.4;
 pub const APPR_ALPHA_Q: f64 = 0.4;
-pub const PLAN_LEAD_M: &'static [(&'static str, f64)] = &[("office", 19.0), ("multifamily", 19.0), ("retail", 19.0), ("industrial", 19.0)];
+/// Months from signing for a site to its ground breaking: the contract's run to its closing, and nothing after it. No plans go to the
+/// city, yours or a competitor's (owner, 28 December 2026).
+pub const PLAN_LEAD_M: &'static [(&'static str, f64)] = &[("office", CLOSE_WINDOW_M), ("multifamily", CLOSE_WINDOW_M), ("retail", CLOSE_WINDOW_M), ("industrial", CLOSE_WINDOW_M)];
 pub const RUMORS: &'static [(&'static str, &'static [&'static str])] = &[("expansion", &["Leasing brokers report tour volume up for a third straight quarter.", "Lenders are cutting spreads to win deals."]), ("peak", &["Record bid for a Midtown tower comes in above appraisals.", "Lenders are pushing back on forecast rents."]), ("recession", &["Sublease space is building up downtown.", "Two regional banks pulled loan offers this week, sources say."]), ("recovery", &["Distressed buyers are active; some see a bottom.", "Free rent is disappearing in the best buildings."]), ("depression", &["Vacant floors are still coming to market.", "Brokers report few tours at Class B and C buildings."])];
 pub const CYCLE_WIN_M: f64 = 5.0;
 pub const CYCLE_PHASE_MIN_M: f64 = 6.0;

@@ -6424,8 +6424,6 @@ pub struct Rival {
     /// What each deed cost the firm, for the tax on its sale (month/seller.rs deed_cost). A deed not here was bought before
     /// costs were kept by deed, and has its part of what is left of `basis`.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub costOf: Option<JsMap<JsNum>>,
-    /// the lots whose plans the city has answered, and the month it did: a building may start there without asking again
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub approved: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub distributed: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub failedM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub endReason: Option<RivalEndReason>,

@@ -167,11 +167,8 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
         let in_deal = s.talks.as_ref().and_then(|t| t.get(&pl.bbl)).is_some_and(|t| t.agreed == Some(true))
             || s.negs.iter().flat_map(|m| &m.0).any(|(_, n)| n.bbl == pl.bbl && (n.state == NegotiationState::Psa
                 || n.state == NegotiationState::Open && n.buyer.get("k").and_then(|k| k.as_str()) == Some("firm")));
-        if month < pl.breakM.0 || in_deal { keep.push(pl); continue; }
+        if in_deal { keep.push(pl); continue; }
         let price = pl.contract.as_ref().map(|c| c.price.0);
-        // The city's answer stands for this lot while the firm holds it: a job that
-        // cannot start this month can start in a later one (ownsites.rs), and does not wait for the city twice.
-        s.rivals[fi].approved.get_or_insert_with(JsMap::new).set(&pl.bbl, s.month);
         let Some(read) = site_read(s, p, &mk, &pl, fi, None, price) else { outcome(s, &pl, false); continue };
         let pays = read.builds();
         let SiteRead { rec, standing, land, .. } = read;
@@ -179,7 +176,6 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
         let o = CityGround { spec: Some(pl.spec.0), ltc: Some(pl.ltc.0), firm_id: pl.firmId.as_deref(), land_basis: Some(price.unwrap_or(land)), quiet: false, product: None };
         let go = pays && break_city_ground(s, p, adj, &pl.bbl, &rec, &pl.r#use, pl.floors.0, pl.plate.0, &o);
         if go {
-            s.rivals[fi].approved.as_mut().unwrap().remove(&pl.bbl);
             if standing { let name = s.rivals[fi].name.clone(); demolish_for(s, p, &pl.bbl, &rec, &name, &pl.r#use); }
             super::supply::sync_supply_views(&mut s.econ, true);
         } else {

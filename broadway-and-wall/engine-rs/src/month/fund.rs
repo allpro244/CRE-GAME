@@ -39,10 +39,16 @@ pub fn log_books(s: &mut GameState, key: &str, amt: f64) {
     super::nwwhy::flow(s, "", key, amt);
     log_books_inner(s, key, amt, true)
 }
-/// A purchase deposit of the firm's own, lost: a dead-deal cost, in the G&A of the books, and a line of its own in why net worth moved.
+/// A purchase deposit of the firm's own, lost: a dead-deal cost, in the G&A of the books, with a line of its own in why net
+/// worth moved, and how much of the G&A it is beside it (`deposits`), for the statements to take it out.
 pub(crate) fn log_lost_deposit(s: &mut GameState, amt: f64) {
     super::nwwhy::flow(s, "", "deposit", amt);
-    log_books_inner(s, "ga", amt, true)
+    log_books_inner(s, "ga", amt, true);
+    let Some(year) = s.books.last_mut() else { return };
+    add_opt(&mut year.deposits, amt);
+    let yr = year.yr.0;
+    if let Some(e) = s.booksMonthly.as_mut().and_then(|b| b.last_mut()) { add_opt(&mut e.deposits, amt); }
+    if let Some(e) = s.pnl.iter_mut().flatten().find(|x| x.yr.0 == yr) { add_opt(&mut e.deposits, amt); }
 }
 /// A line of the live fund's own money that names no deed: in the books, and only the manager's share of it taxed as
 /// the manager's.
@@ -71,7 +77,7 @@ fn log_books_inner(s: &mut GameState, key: &str, amt: f64, pnl: bool) {
     let yr = (s.month.0 / 12.0).floor();
     let z = JsNum(0.0);
     if s.books.last().is_none_or(|e| e.yr.0 != yr) {
-        s.books.push(BooksYear { yr: JsNum(yr), noi: z, debtSvc: z, leasing: z, capex: z, dev: z, taxes: z, bought: z, sold: z, ga: z, interest: z, borrowed: Some(z), lpCalled: Some(z), lpDistributed: Some(z), fees: Some(z) });
+        s.books.push(BooksYear { yr: JsNum(yr), noi: z, debtSvc: z, leasing: z, capex: z, dev: z, taxes: z, bought: z, sold: z, ga: z, interest: z, borrowed: Some(z), lpCalled: Some(z), lpDistributed: Some(z), fees: Some(z), deposits: None });
     }
     let e = s.books.last_mut().unwrap();
     match key {
@@ -84,7 +90,7 @@ fn log_books_inner(s: &mut GameState, key: &str, amt: f64, pnl: bool) {
     let month = s.month;
     let bm = s.booksMonthly.get_or_insert_with(Vec::new);
     if bm.last().is_none_or(|e| e.m.0 != month.0) {
-        bm.push(BooksMonth { m: month, noi: z, debtSvc: z, leasing: z, capex: z, dev: z, taxes: z, bought: z, sold: z, ga: z, interest: z, borrowed: Some(z), lpCalled: Some(z), lpDistributed: Some(z), fees: Some(z) });
+        bm.push(BooksMonth { m: month, noi: z, debtSvc: z, leasing: z, capex: z, dev: z, taxes: z, bought: z, sold: z, ga: z, interest: z, borrowed: Some(z), lpCalled: Some(z), lpDistributed: Some(z), fees: Some(z), deposits: None });
         while bm.len() > 48 { bm.remove(0); }
     }
     let me = bm.last_mut().unwrap();
@@ -225,7 +231,7 @@ pub fn pnl_add(s: &mut GameState, key: &str, amt: f64) {
         Some(i) => i,
         None => {
             let z = JsNum(0.0);
-            pnl.push(PnlYear { yr: JsNum(yr), rev: z, noi: z, leasing: z, capex: z, ga: z, intInc: z, intExp: z, depr: z, deprFinal: None, taxAdj: None, jv: z, fees: None, taxes: z });
+            pnl.push(PnlYear { yr: JsNum(yr), rev: z, noi: z, leasing: z, capex: z, ga: z, intInc: z, intExp: z, depr: z, deprFinal: None, taxAdj: None, jv: z, fees: None, taxes: z, deposits: None });
             pnl.sort_by(|a, b| (a.yr.0 - b.yr.0).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
             while pnl.len() > 120 { pnl.remove(0); }
             pnl.iter().position(|x| x.yr.0 == yr).unwrap()

@@ -191,7 +191,7 @@ interface AppState {
   /** Step back to the previous room and deed. No-op with nowhere to go. */
   goBack: () => void;
   /** `attnKey`: an attentionItems key — clicking the toast opens it via openAttention. */
-  toast: { text: string; kind: "ok" | "err" | "critical"; at: number; attnKey?: string; yearReview?: boolean; /** The lines still up are of a game just left: this one stands alone. */ alone?: boolean } | null;
+  toast: { text: string; kind: "ok" | "err" | "critical"; at: number; attnKey?: string; yearReview?: boolean; /** Why the clock stopped: first in the lane, and no other line pushes it off. */ stop?: boolean; /** The lines still up are of a game just left: this one stands alone. */ alone?: boolean } | null;
   /** Command palette (Cmd/Ctrl-K). View flag only — never part of the save. */
   paletteOpen: boolean;
   setPaletteOpen: (v: boolean) => void;
@@ -902,9 +902,9 @@ async function advanceOne(opts?: { quiet?: boolean }): Promise<void> {
   });
 }
 
-function toast(text: string, kind: "ok" | "err" | "critical" = "ok", attnKey?: string) {
+function toast(text: string, kind: "ok" | "err" | "critical" = "ok", attnKey?: string, stop?: boolean) {
   // the engine's own sentences still join two halves with a long dash; the house writes a comma
-  useStore.setState({ toast: { text: text.replace(/ [\u2013\u2014] /g, ", "), kind, at: Date.now(), attnKey } });
+  useStore.setState({ toast: { text: text.replace(/ [\u2013\u2014] /g, ", "), kind, at: Date.now(), attnKey, stop } });
 }
 
 /** Said after this tick: the month's own line comes in the same one, and the page draws only the last. */
@@ -1857,7 +1857,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         if (r.s.spectator) toast("Advanced to " + monthLabel(r.s.month) + ".");
         void tellMonth(game, r.s, (g) => {
           const own = [...monthLines()], text = `${r.reason ? stopLine(r) : isLive(game.goal) ? REVIEW_STOP : "Advanced 1 yr."}${recapBit(game, g)}${marketTurn(game, g).map((x) => ` ${x}.`).join("")}${own.length ? ` ${own.join(". ")}.` : ""}`;
-          return () => { toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined); saidLines(own); };
+          return () => { toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined, true); saidLines(own); };
         });
       } finally {
         set({ advancing: false });
@@ -1902,7 +1902,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         if (r.s.spectator) toast("Advanced to " + monthLabel(r.s.month) + ".");
         void tellMonth(game, r.s, (g) => {
           const own = [...monthLines()], text = `${r.reason ? stopLine(r) : isLive(game.goal) ? REVIEW_STOP : "Advanced 3 yr, nothing new needs an answer."}${recapBit(game, g)}${marketTurn(game, g).map((x) => ` ${x}.`).join("")}${own.length ? ` ${own.join(". ")}.` : ""}`;
-          return () => { toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined); saidLines(own); };
+          return () => { toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined, true); saidLines(own); };
         });
       } finally {
         set({ advancing: false });

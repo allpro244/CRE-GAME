@@ -157,3 +157,13 @@ fn requests_and_brokers_are_answered_as_the_policy_says() {
         if *b == big.0 { assert_eq!(h.broker, Some(false), "dropped here alone, it stays dropped"); } else if idle { assert_eq!(h.broker, Some(true), "{b} has space to let and no broker"); }
     });
 }
+
+#[test]
+fn open_items_say_when_creditors_have_nothing_to_take() {
+    town();
+    let line = || call("attentionItems", serde_json::json!([])).as_array().unwrap().iter().find(|a| a["key"].as_str().unwrap().starts_with("cash")).unwrap()["label"].as_str().unwrap().to_string();
+    act(|s, _| { s.cash = JsNum(-1e4); s.insolventMs = JsNum(4.0); s.exits.clear(); });
+    assert!(line().contains("within 2 months, or creditors take your buildings"), "{}", line());
+    act(|s, _| { s.insolventMs = JsNum(6.0); s.underwaterMs = Some(JsNum(6.0)); });
+    assert!(line().contains("no building your creditors would gain by taking. The game ends in 18 months"), "{}", line());
+}

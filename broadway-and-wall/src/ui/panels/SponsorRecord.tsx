@@ -1,5 +1,6 @@
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
+import type { SponsorEvent } from "@/shared/types/engine/types";
 import { sponsorStanding } from "@/iface/gen/sponsor";
 import { useNativeReads } from "@/state/nativeReads";
 import { usd } from "@/ui/format";
@@ -8,6 +9,9 @@ import { signedBps } from "@/ui/panels/BankProfile";
 const WHAT = {
   deficiency: "Deficiency paid", seized: "Foreclosed", forced: "Deed in lieu", dpo: "Discounted payoff",
 } as const;
+
+/** What its lenders lost on it: by lender where the game has kept it, or the figure from before it did. */
+const lost = (e: SponsorEvent): number => e.lost ? Object.values(e.lost).reduce((a, x) => a + x, 0) : e.kind !== "deficiency" ? e.amount : 0;
 
 // What the lending market remembers about you. Only shown once there is
 // something to remember — a clean sponsor does not need to be told they are
@@ -28,7 +32,7 @@ export function SponsorRecord() {
             <tr key={i}>
               <td>{WHAT[e.kind]}</td><td>{e.address}</td><td className="n">{monthLabel(e.m)}</td>
               <td className="n">{e.amount > 0 && e.kind === "deficiency" ? usd(e.amount) : ""}</td>
-              <td className="n">{e.amount > 0 && e.kind !== "deficiency" ? usd(e.amount) : ""}</td>
+              <td className="n">{lost(e) > 0 ? usd(lost(e)) : ""}</td>
               <td className="n">{monthLabel(e.m + 120)}</td>
             </tr>
           ))}

@@ -10,7 +10,7 @@ import { CREDIT_LABEL } from "@/shared/types";
 import { contractNoiYr, resolveRec, asIfOwned, capRateFor, ownedHoldingValue, useRentableSf } from "@/iface/gen/value";
 import { recoveryOf } from "@/shared/value";
 import { approachLastM } from "@/iface/gen/acquire";
-import { leasableUses, minLettableSf, useVacantSf, bumpOf, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare } from "@/iface/gen/leasing";
+import { leasableUses, minLettableSf, useVacantSf, bumpOf, netEffectivePsf, loiNeedsPrincipal, loiOutcome, letterView, preleasedShare, askRead } from "@/iface/gen/leasing";
 import { counterFrom, exchangeTaxAtRisk } from "@/iface/gen/actions";
 import { fundableNow, spendable } from "@/iface/gen/credit";
 import { cashToClose, closeShort, closeShortLine, yourDeposit } from "@/ui/afford";
@@ -25,7 +25,7 @@ import { priceVerdict } from "@/ui/panels/ValueBridge";
 import { Gloss } from "@/ui/Glossary";
 import { jobRead, shareOf } from "@/ui/panels/file/job";
 import { buyerFailed, closing, closingWords, type Closing } from "@/ui/saleClose";
-import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, saleOfferRead, vsAsk } from "@/ui/advisor";
+import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, moneyLasts, saleOfferRead, vsAsk } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
 import { buyerWaits } from "@/ui/desks";
 import { nativeReadsVersion } from "@/iface/runtime";
@@ -534,10 +534,6 @@ function TalkAnswer({ game, parcels, bbl, price }: { game: GameState; parcels: P
   );
 }
 
-/** The engine's legal bill for answering yes (month/autolease.rs answer_ask): 1% of a year of the rent it touches, $8,000 at least. */
-const askLegal = (a: { kind?: string; askPsf: number; currentPsf: number; sf: number; giveSf?: number }) =>
-  Math.max(8000, Math.round((a.kind === "giveback" ? a.currentPsf * (a.giveSf ?? 0) : a.askPsf * a.sf) * 0.01));
-
 /** Your shortlist, written to in one go, and the owners who said no: with what they said, so nobody is asked twice. */
 function OwnerLetters({ game, go }: { game: GameState; go: (bbl: string) => void }) {
   const parcels = useStore((s) => s.parcels)!;
@@ -740,6 +736,8 @@ export function DealsPage() {
                 const monthsLeft = a.expiresM - game.month;
                 const yrsIn = Math.floor((game.month - a.tenantStartM) / 12);
                 const addYrs = Math.round(a.addM / 12);
+                const read = askRead(game, a.id);
+                const legal = read?.legal ?? 0;
                 const endM = game.holdings[a.bbl]?.tenants.find((t) => t.name === a.name && t.startM === a.tenantStartM)?.endM;
                 return (
                   <div key={a.id} data-deal={`tenant-ask:${a.id}`} className="deal" style={{ marginBottom: 8 }}>
@@ -760,17 +758,20 @@ export function DealsPage() {
                           <Row k="Rent lost" v={`${usd(Math.round((a.currentPsf - a.askPsf) * a.sf))}/yr on ${sf(a.sf)}`} />
                         </>
                       )}
-                      <Row k="If declined" v={`${a.kind === "giveback" ? `Pays for all ${sf(a.sf)}` : `Pays the full $${a.currentPsf.toFixed(2)}/sf`}${endM !== undefined ? ` to ${monthLabel(endM)}` : ""}. Default risk stays`} />
+                      <Row k="If declined" v={`${a.kind === "giveback" ? `Pays for all ${sf(a.sf)}` : `Pays the full $${a.currentPsf.toFixed(2)}/sf`}${endM !== undefined ? ` to ${monthLabel(endM)}` : ""}`} />
+                      {read && <Row k="Tenant's money" v={moneyLasts(a, read)} bad={read.lastsM !== null && read.lastsM < 12} />}
+                      {read && <Row k="Credit" v={CREDIT_LABEL[read.credit]} />}
                       <Row k="Answer by" v={`${monthLabel(a.expiresM - 1)}${monthsLeft <= 1 ? " (this month)" : ""}, no answer declines`} bad={monthsLeft <= 1} />
                     </div>
-                    {funds < askLegal(a) && <div className="loi-line neg">Legal {usd(askLegal(a))}, cash and credit {usd(funds)}.</div>}
+                    {funds < legal && <div className="loi-line neg">Legal {usd(legal)}, cash and credit {usd(funds)}.</div>}
                     <div className="modal-actions">
-                      <button className="btn btn-buy" disabled={funds < askLegal(a)} onClick={() => useStore.getState().answerAsk(a.id, "grant")}>
-                        {a.kind === "giveback" ? "Take space back" : "Grant relief"}, {usd(askLegal(a))} legal
+                      <button className="btn btn-buy" disabled={funds < legal} onClick={() => useStore.getState().answerAsk(a.id, "grant")}>
+                        {a.kind === "giveback" ? "Take space back" : "Grant relief"}, {usd(legal)} legal
                       </button>
                       <button className="btn" onClick={() => useStore.getState().answerAsk(a.id, "decline")}>
                         Decline
                       </button>
+                      {read && read.fid !== null && <button className="btn" onClick={() => useStore.getState().openBiz(read.fid!, true)}>Financials</button>}
                       <button className="btn" onClick={() => go(a.bbl)}>Open building</button>
                     </div>
                   </div>

@@ -43,6 +43,11 @@ pub fn gen_rent_roll_unsettled(s: &mut GameState, rec: &ParcelRecord, vessel: &H
     roll
 }
 
+/// A tenant's own open request: a lower rent, or space back.
+pub fn ask_of<'a>(s: &'a GameState, t: &Tenant, bbl: &str) -> Option<&'a TenantAsk> {
+    s.asks.iter().flatten().find(|a| a.bbl == bbl && a.name == t.name && a.tenantStartM.0 == t.startM.0)
+}
+
 fn build_rent_roll(s: &mut GameState, rec: &ParcelRecord, vessel: &Holding, distressed: bool) -> Roll {
     let mut out = Roll { tenants: Vec::new(), occ: None, res_rent_psf: None };
     if !(rec.bldgArea.0 != 0.0 && !rec.bldgArea.0.is_nan()) { return out; }
@@ -483,8 +488,14 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 if mr.is_empty() { h.makeReady = None; }
             }
             // (a job's lot has no space yet: its broker is working the building to come)
-            if on(h.broker) && s.developments.get(&bbl).is_none() && lr::vacant_sf(&rec, h) <= 500.0 { h.broker = None; }
+            let empty = lr::vacant_sf(&rec, h);
+            let job = s.developments.get(&bbl).is_some();
+            if on(h.broker) && !job && empty <= 500.0 { h.broker = None; }
+            // "Hire for all" stands: a building with space to let again has its broker back (one dropped there alone is `Some(false)`)
+            let hire = on(s.brokerAll) && h.broker.is_none() && !job && empty > 500.0 && lots::is_commercial(&rec);
+            if hire { h.broker = Some(true); }
             age_marketed_space(&rec, h, q);
+            if hire { news(s, NewsItemKind::Info, format!("Leasing broker hired · {} · {} sf vacant.", rec.address, to_locale_string(round(empty))), None, None); }
         }
 
         // TENANTS THAT FAIL
@@ -500,8 +511,6 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 tenant::tick_tenant_fin(econ, t, due, credit_open, row, false);
                 tenant::tenant_insolvent(t.fin.as_ref().unwrap())
             };
-            // (its books run from the day it signs, as a street firm's do; none is let go in its first six months here)
-            if q - hr!().tenants[i].startM.0 < 6.0 { continue; }
             if !insolvent {
                 let fails = tab(T::BACKGROUND_FAIL, &number_to_string(hr!().tenants[i].credit.0));
                 let u; let fell = { u = draws::rng(s); u < fails };
@@ -569,7 +578,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 let left = t.endM.0 - q;
                 if left < 12.0 || left > 60.0 || t.renewal.is_some() { continue; }
                 if t.reliefAskedM.is_some_and(|r| q - r.0 < 48.0) { continue; }
-                if s.asks.as_ref().is_some_and(|v| v.iter().any(|a| a.bbl == bbl && a.name == t.name && a.tenantStartM.0 == t.startM.0)) { continue; }
+                if ask_of(s, &t, &bbl).is_some() { continue; }
                 let need_g = t.sf.0 * ld::suite_fit(&t);
                 if need_g >= t.sf.0 * 0.62 { continue; }
                 let u = t.r#use.map_or_else(|| rec.class.as_str().to_string(), |u| u.as_str().to_string());
@@ -600,25 +609,24 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 let t = hr!().tenants[i].clone();
                 let left = t.endM.0 - q;
                 if left < 12.0 || left > 60.0 || t.renewal.is_some() { continue; }
-                if t.credit.0 == 2.0 { continue; }
+                if s.lois.iter().any(|l| l.bbl == bbl && l.kind == LOIKind::Expansion && l.tenantIdx.map(|v| v.0) == Some(i as f64)) { continue; }
                 if ld::suite_fit(&t) < 0.62 { continue; }
                 if t.reliefAskedM.is_some_and(|r| q - r.0 < 48.0) { continue; }
-                if s.asks.as_ref().is_some_and(|v| v.iter().any(|a| a.bbl == bbl && a.name == t.name && a.tenantStartM.0 == t.startM.0)) { continue; }
+                if ask_of(s, &t, &bbl).is_some() { continue; }
                 let u = t.r#use.map_or_else(|| rec.class.as_str().to_string(), |u| u.as_str().to_string());
                 let market = max(1.0, holding::managed_rent_psf_yr(&rec, &s.econ, &HoldView::of(hr!()), &u));
                 let over = t.rentPsf.0 / market;
                 let stress = ld::industry_stress(&s.econ, t.sector.as_str());
-                let fin = {
-                    let GameState { econ, holdings, .. } = &mut *s;
-                    tenant::tenant_fin(econ, &mut holdings.get_mut(&bbl).unwrap().tenants[i]).clone()
-                };
-                let squeeze = ld::tenant_squeeze(&fin) + max(0.0, over - 1.0) * 2.0;
-                if squeeze <= 0.65 { continue; }
-                if !(fin.margin.0 < 0.0 || (fin.cover.0 < 1.0 && fin.liqM.0 < 1.0)) { continue; }
+                // It asks when its money will not last the year, for the rent at which it lasts the lease it offers. (One in its free months
+                // pays no rent to cut. Any that lost money in a month asked, whatever it had in the bank, for 10% or 15% off: a cut
+                // that saved few of them, and new shops asked before they had paid their first rent.)
+                if !(tenant::lasts_m(&s.econ, &t, tenant::rent_bill(&t, q)) < tenant::DOUBT_M) || t.freeUntilM.is_some_and(|f| f.0 > q) { continue; }
+                let add_m = round(24.0 + 24.0 * min(1.0, max(0.0, over - 1.0)) + 24.0 * min(1.0, stress * 2.0));
+                let Some(ask_psf) = tenant::rent_to_last(&s.econ, &t, q, left + add_m).map(|r| fixed(r, 2)).filter(|r| *r > 0.0) else { continue };
+                // nor for less than its own lawyer costs it
+                if (t.rentPsf.0 - ask_psf) * t.sf.0 * left / 12.0 <= autolease::amend_legal(&s.econ, ask_psf * t.sf.0) { continue; }
                 hm!().tenants[i].reliefAskedM = Some(JsNum(q));
                 ask_issued = true;
-                let ask_psf = fixed(t.rentPsf.0 * (if over > 1.1 || stress > 0.3 { 0.85 } else { 0.90 }), 2);
-                let add_m = round(24.0 + 24.0 * min(1.0, max(0.0, over - 1.0)) + 24.0 * min(1.0, stress * 2.0));
                 let id = s.nextAskId.map_or(1.0, |v| v.0);
                 s.nextAskId = Some(JsNum(id + 1.0));
                 s.asks.get_or_insert_with(Vec::new).push(TenantAsk { id: JsNum(id), bbl: bbl.clone(), name: t.name.clone(), tenantStartM: t.startM,
@@ -666,6 +674,8 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             if t.endM.0 - q < 12.0 || t.renewal.is_some() { continue; }
             if t.askedM.is_some_and(|a| q - a.0 < 24.0) { continue; }
             if s.lois.iter().any(|l| l.bbl == bbl && l.tenantIdx.map(|v| v.0) == Some(ix as f64)) { continue; }
+            // one asking you for a lower rent, or to hand space back, wants no more of it
+            if ask_of(s, &t, &bbl).is_some() { continue; }
             let u = t.r#use.map_or_else(|| first_leasable(&rec), |u| u.as_str().to_string());
             let free = lr::use_vacant_sf(&rec, hr!(), &u, Some(q));
             let dead = ld::unlettable_remainder_sf(&rec, hr!(), Some(&u));

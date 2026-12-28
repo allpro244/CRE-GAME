@@ -6,8 +6,9 @@ import { via } from "../runtime";
 
 export const answerAsk: typeof T.answerAsk = via("answerAsk", {"ret":"act","args":["state","parcels","json","json"]});
 export const askNetFor: typeof T.askNetFor = via("askNetFor", {"ret":"read","args":["econ","rec","holding","json"],"none":0});
+export const askRead: typeof T.askRead = via("askRead", {"ret":"read","args":["state","json"],"none":null});
 export const autoLeaseRule: typeof T.autoLeaseRule = via("autoLeaseRule", {"ret":"read","args":["state","holding","rec"],"none":""});
-export const autoLeaseYear: typeof T.autoLeaseYear = via("autoLeaseYear", {"ret":"read","args":["state"],"inf":["worst"],"none":{"signed":0,"passed":0,"walked":0,"referred":0,"ne":0,"deal":0,"under":0,"worst":0}});
+export const autoLeaseYear: typeof T.autoLeaseYear = via("autoLeaseYear", {"ret":"read","args":["state"],"inf":["worst"],"none":{"signed":0,"passed":0,"walked":0,"referred":0,"granted":0,"refused":0,"ne":0,"deal":0,"under":0,"worst":0}});
 export const avgUnitSf: typeof T.avgUnitSf = via("avgUnitSf", {"ret":"read","args":["rec"],"none":0});
 export const blendExtend: typeof T.blendExtend = via("blendExtend", {"ret":"act","args":["state","parcels","bbl","json"]});
 export const blendExtendQuote: typeof T.blendExtendQuote = via("blendExtendQuote", {"ret":"read","args":["state","rec","holding","json"],"none":null});

@@ -86,10 +86,11 @@ export function OrdersPage() {
               <td>{said("sweep", "", "", "")}</td>
             </tr>
             <tr>
-              <td><b>Auto-lease</b><div className="why-sub">New leases and renewals, building by building</div></td>
+              <td><b>Auto-lease</b><div className="why-sub">New leases, renewals and tenant requests, building by building</div></td>
               <td>{auto > 0 ? `${auto} on` : "Off"}</td>
               <td><button type="button" className="linkish" onClick={() => useStore.getState().setPage("leasing", "Operating standards")}>Leasing policy</button></td>
-              <td>{yr.signed + yr.passed + yr.walked + yr.referred > 0 ? `${yr.signed} signed, ${yr.passed} declined, ${yr.referred} referred to you` : "None"}</td>
+              <td>{yr.signed + yr.passed + yr.walked + yr.referred + yr.granted + yr.refused > 0 ? <>{yr.signed} signed, {yr.passed} declined, {yr.referred} referred to you
+                {yr.granted + yr.refused > 0 && <div className="why-sub">Tenant requests: {yr.granted} granted, {yr.refused} declined</div>}</> : "None"}</td>
             </tr>
           </tbody>
         </table>

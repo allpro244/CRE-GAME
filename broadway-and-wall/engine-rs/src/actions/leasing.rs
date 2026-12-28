@@ -190,8 +190,8 @@ fn spec_suites(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, use_: Buil
 pub struct BlendQuote { pub idx: usize, pub name: String, pub sf: f64, pub current: f64, pub market: f64, pub new_rent: f64, pub add_m: f64, pub new_end_m: f64, pub give_up: f64, pub cost: f64 }
 pub fn blend_extend_quote(s: &GameState, rec: &ParcelRecord, h: &Holding, idx: f64) -> Option<BlendQuote> {
     let i = if idx >= 0.0 && idx.fract() == 0.0 { idx as usize } else { return None };
-    // (one that has just renewed has made its bargain)
-    let t = h.tenants.get(i).filter(|t| t.renewal.is_none())?;
+    // (one that has just renewed has made its bargain, and one with a request open waits for its answer)
+    let t = h.tenants.get(i).filter(|t| t.renewal.is_none() && crate::month::leasingmonth::ask_of(s, t, &h.bbl).is_none())?;
     let left = (t.endM.0 - s.month.0) / 12.0;
     if left <= 0.75 || left > 6.0 { return None; }
     let u = t.r#use.map(|u| u.as_str().to_string()).unwrap_or_else(|| rec.class.as_str().to_string());
@@ -214,6 +214,9 @@ fn blend_extend(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, idx: f64)
     let rec = if s.holdings.get(bbl).is_some() { lots::resolve_rec(p, s, &mut snap, bbl) } else { None };
     let (Some(h), Some(rec)) = (s.holdings.get(bbl), rec) else { return Answer::err("You don't own that.") };
     if h.groundLeased == Some(true) { return Answer::err("Ground leased. The tenant who leases your land controls leasing here."); }
+    if let Some(a) = h.tenants.get(idx as usize).and_then(|t| crate::month::leasingmonth::ask_of(s, t, bbl)) {
+        return Answer::err(if a.kind.map(|k| k.as_str()) == Some("giveback") { "They have asked to hand space back. Answer that first." } else { "They have asked for a rent cut. Answer that first." });
+    }
     let quote = blend_extend_quote(s, &rec, h, idx).map(|q| (q.idx, q.current, q.new_rent, q.add_m, q.new_end_m, q.cost));
     let Some((i, current, new_rent, add_m, new_end, cost)) = quote else { return Answer::err("Early extension needs 9 months to 6 years left on the lease.") };
     credit::loc_memo_clear();

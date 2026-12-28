@@ -2500,7 +2500,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     set({ game: next });
     const n = Object.keys(next.holdings).filter((b) => !!next.holdings[b].broker !== !!game.holdings[b]?.broker).length;
     const at = `${n} building${n === 1 ? "" : "s"}`;
-    toast(on ? `Leasing brokers hired at ${at}. Commission due on each signed lease.` : `Leasing brokers dropped at ${at}.`);
+    toast(!n && r.msg ? r.msg : on ? `Leasing brokers hired at ${at}. Commission due on each signed lease.` : `Leasing brokers dropped at ${at}.`);
     void persist(next);
   },
 

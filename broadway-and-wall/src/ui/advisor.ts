@@ -119,4 +119,10 @@ export function saleOfferRead(
 }
 
 /** The leases no rule signs for you: a large one, or the renewal of a tenant with most of the building (engine-rs autolease.rs is_major_lease). */
-export const MAJOR_LEASES = "Leases of 10,000 sf and 25% of a building, or renewals over half of one";
+export const MAJOR_LEASES = "Leases of 10,000 sf and 25% of a building, or renewals and tenant requests over half of one";
+
+/** How long a tenant that wants a rent cut, or to hand space back, can pay: if you decline and if you grant. */
+export function moneyLasts(a: { kind?: string; askPsf: number }, r: { lastsM: number | null; lastsYesM: number | null }): string {
+  const mo = (m: number | null) => m === null ? "no shortfall" : m < 1 ? "under 1 mo" : `${m} mo`;
+  return `${mo(r.lastsM)} at full rent, ${mo(r.lastsYesM)} ${a.kind === "giveback" ? "on less space" : `at $${a.askPsf.toFixed(2)}/sf`}`;
+}

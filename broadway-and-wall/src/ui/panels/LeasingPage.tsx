@@ -421,7 +421,7 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
   const caps = game.autoCaps ?? {};
   const setCaps = useStore.getState().autoCaps;
   const yr = autoLeaseYear(game);
-  const settled = yr.signed + yr.passed + yr.walked + yr.referred;
+  const settled = yr.signed + yr.passed + yr.walked + yr.referred + yr.granted + yr.refused;
   const now = allOn ? 0 : lettersAnswered(game, book);
   const newOn = autoLeaseOnClose(game);
   return (
@@ -468,6 +468,7 @@ function Policy({ rows, go }: { rows: BookRow[]; go: (bbl: string) => void }) {
                 yr.signed ? `${yr.signed} signed at ${pct0(yr.deal)} of asking` : "0 signed",
                 yr.under ? `${yr.under} below 90% of asking` : "",
                 `${yr.passed} declined`, `${yr.walked} walked`, `${yr.referred} referred to you`,
+                yr.granted + yr.refused ? `tenant requests: ${yr.granted} granted, ${yr.refused} declined` : "",
               ].filter(Boolean).join(", ")}
             </span>
           </Opt>

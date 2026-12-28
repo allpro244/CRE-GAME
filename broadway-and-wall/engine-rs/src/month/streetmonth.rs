@@ -1238,6 +1238,11 @@ fn stay_of(s: &mut GameState, v: &View, b: &Bld, ri: usize, i: usize, t: &mut Te
     if t.tasteU.is_none() { t.tasteU = Some(JsNum(fixed(o.u, 4))); firm_mut(s, ri, i).tasteU = t.tasteU; }
     Some(o)
 }
+/// The covenant a firm on the street has by its books and its size today: the lower of the two
+fn yearly_grade(t: &Tenant) -> f64 {
+    let sized = lr::credit_of_size(street::use_of(t), t.sf.0 * super::leasedesk::suite_fit(t));
+    t.fin.as_ref().map_or(sized, |f| min(sized, lr::fin_grade(f)))
+}
 /// Step 1 for one firm on a roll: its month (`lived`: worked out already), and whether it stays on the roll
 #[allow(clippy::too_many_arguments)]
 fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, b: &Bld, dz_acc: &mut Vec<(Sector, [f64; 2])>, lived: Option<Lived>) -> bool {
@@ -1264,6 +1269,13 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
         Some(x) => x.put(firm_mut(s, ri, i)),
         None => { let (t, hw, dz) = live(s, mo); *firm_mut(s, ri, i) = t; (hw, hw * exp(0.7 * dz)) }
     };
+    let t = &roll(s, ri).t[i];
+    // its covenant is read off its books once a year, as the player's tenants' is (leasingmonth.rs), not at its next renewal
+    let age = m - t.rentM.unwrap_or(t.startM).0;
+    if age > 0.0 && age % 12.0 == 0.0 {
+        let g = yearly_grade(t);
+        if t.credit.0 != g { firm_mut(s, ri, i).credit = JsNum(g); }
+    }
     let t = &roll(s, ri).t[i];
     let (ks, sec, credit) = (street::use_of(t), t.sector, t.credit.0);
     let zi = match dz_acc.iter().position(|x| x.0 == sec) { Some(z) => z, None => { dz_acc.push((sec, [0.0, 0.0])); dz_acc.len() - 1 } };

@@ -397,6 +397,30 @@ pub fn line_draw(cash: f64, debt: f64, line: f64, costs_m: f64) -> f64 {
     if cash < costs_m && debt < line { min(line - debt, costs_m * tb::ECON_CASH_KEEP_M) } else { 0.0 }
 }
 
+/// What a tenant is short of in a year as its books stand this month, $, with `bill` $ a year for its space: under nothing, it makes money.
+/// (Its good and bad months last, so this month says more of the next than the year's average does.)
+fn short_yr(e: &Econ, t: &Tenant, f: &TenantFin, bill: f64) -> f64 {
+    let earns = f.margin.0 * f.revRef.map_or(f.rev0.0, |v| v.0);
+    bill - rent_bill(t, e.m.map_or(0.0, |v| v.0)) - earns + f.debt.0 * own_rate(e, f)
+}
+/// What it has to go on with, $: its cash and what is left of its line
+fn has(f: &TenantFin) -> f64 { max(0.0, f.cash.0) + f.line.map_or(0.0, |l| max(0.0, l.0 - f.debt.0)) }
+/// HOW MANY MONTHS A TENANT'S MONEY LASTS with `bill` $ a year for its space, as its books stand: infinity for one that makes money.
+pub fn lasts_m(e: &Econ, t: &Tenant, bill: f64) -> f64 {
+    let Some(f) = t.fin.as_ref() else { return f64::INFINITY };
+    let short = short_yr(e, t, f, bill);
+    if short > 0.0 { has(f) / short * 12.0 } else { f64::INFINITY }
+}
+/// WHEN A TENANT IS IN TROUBLE: its money will not last a year. That is when a company's own accounts have to doubt that it can go on (FASB
+/// ASU 2014-15, Going Concern: obligations falling due within one year, https://storage.fasb.org/ASU%202014-15.pdf).
+pub const DOUBT_M: f64 = 12.0;
+/// The rent, $ a foot, at which its money lasts `months` more; none where no rent would do it.
+pub fn rent_to_last(e: &Econ, t: &Tenant, m: f64, months: f64) -> Option<f64> {
+    let f = t.fin.as_ref()?;
+    let cut = (short_yr(e, t, f, rent_bill(t, m)) - has(f) / max(1.0, months) * 12.0) / max(1.0, t.sf.0);
+    (cut < t.rentPsf.0).then_some(t.rentPsf.0 - max(0.0, cut))
+}
+
 /// tenantInsolvent (tenantBooks.ts): out of cash, its line drawn.
 pub fn tenant_insolvent(f: &TenantFin) -> bool { f.cash.0 < 0.0 }
 

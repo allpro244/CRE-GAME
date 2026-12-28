@@ -89,13 +89,13 @@ export function HousePolicy() {
         <span className="ops-choice-k has-gloss">
           Leasing brokers
         </span>
-        <span className="ops-choice-read mono">{onHouse} of {commercialN}{building > 0 ? `, ${building} under construction` : ""}. {COST}</span>
+        <span className="ops-choice-read mono">{onHouse} of {commercialN}{building > 0 ? `, ${building} under construction` : ""}{game.brokerAll ? ", hired again when space empties" : ""}. {COST}</span>
         <span className="seg">
-          <button className="btn btn-sm" disabled={commercialN === 0 || onHouse === commercialN}
-            title={commercialN === 0 ? "No commercial buildings" : onHouse === commercialN ? "All have a broker" : undefined}
+          <button className="btn btn-sm" disabled={!!game.brokerAll}
+            title={game.brokerAll ? "Hired for all" : undefined}
             onClick={() => useStore.getState().brokerAll(true)}>Hire for all</button>
-          <button className="btn btn-sm" disabled={onHouse === 0}
-            title={onHouse === 0 ? "None has a broker" : undefined}
+          <button className="btn btn-sm" disabled={onHouse === 0 && !game.brokerAll}
+            title={onHouse === 0 && !game.brokerAll ? "None has a broker" : undefined}
             onClick={() => useStore.getState().brokerAll(false)}>Drop all</button>
         </span>
       </div>

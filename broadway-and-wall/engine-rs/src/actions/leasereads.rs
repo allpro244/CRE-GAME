@@ -66,10 +66,26 @@ fn auto_lease_year(s: &GameState) -> Value {
     let sf = if sf0 != 0.0 && !sf0.is_nan() { sf0 } else { 1.0 };
     serde_json::json!({
         "signed": signed.len(), "passed": count(AutoLeaseEntryV::Passed), "walked": count(AutoLeaseEntryV::Walked), "referred": count(AutoLeaseEntryV::Referred),
+        "granted": count(AutoLeaseEntryV::Granted), "refused": count(AutoLeaseEntryV::Refused),
         "ne": n(signed.iter().fold(0.0, |a, x| a + x.ne.map_or(0.0, |v| v.0) * w(x)) / sf),
         "deal": n(signed.iter().fold(0.0, |a, x| a + x.deal.map_or(0.0, |v| v.0) * w(x)) / sf),
         "under": signed.iter().filter(|x| x.deal.map_or(1.0, |v| v.0) < 0.9).count(),
         "worst": n(signed.iter().fold(f64::INFINITY, |a, x| crate::jsnum::min(a, x.ne.map_or(1.0, |v| v.0)))),
+    })
+}
+
+/// What a tenant's request turns on: the lawyer's bill for a yes, its covenant and the firm behind it, and how many months its money lasts
+/// if you say no and if you say yes (null: it makes money).
+fn ask_read(s: &GameState, id: f64) -> Value {
+    use crate::month::tenant;
+    let Some(a) = s.asks.iter().flatten().find(|a| a.id.0 == id) else { return Value::Null };
+    let Some(t) = s.holdings.get(&a.bbl).and_then(|h| h.tenants.iter().find(|t| t.name == a.name && t.startM.0 == a.tenantStartM.0)) else { return Value::Null };
+    let give = a.giveSf.map_or(0.0, |v| v.0);
+    let (bill, cut) = (tenant::rent_bill(t, s.month.0), if give > 0.0 { give / t.sf.0 * tenant::rent_bill(t, s.month.0) } else { (t.rentPsf.0 - a.askPsf.0) * t.sf.0 });
+    let lasts = |b: f64| { let m = tenant::lasts_m(&s.econ, t, b); if m.is_finite() { n(m.floor()) } else { Value::Null } };
+    serde_json::json!({
+        "legal": n(crate::month::autolease::amend_legal(&s.econ, if give > 0.0 { t.rentPsf.0 * give } else { a.askPsf.0 * a.sf.0 })),
+        "credit": n(t.credit.0), "fid": t.fid.map_or(Value::Null, |f| n(f.0)), "lastsM": lasts(bill), "lastsYesM": lasts(bill - cut),
     })
 }
 
@@ -191,6 +207,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             ans(Value::String(auto_lease_rule(s, h, rec.as_ref())))
         }
         "autoLeaseYear" => ans(auto_lease_year(s)),
+        // (s, id)
+        "askRead" => { let id = num(args, 0); ans(ask_read(s, id)) }
         // (s, rec, h, idx)
         "blendExtendQuote" => {
             let i = num(args, 1);

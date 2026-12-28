@@ -450,13 +450,15 @@ interface AppState {
    * what it does to the record and, more to the point, what it refuses to do.
    */
   hangUpCall: (bbl: string) => void;
-  refi: (bbl: string, product: string, lev?: number) => void;
+  /** true: the loan closed. */
+  refi: (bbl: string, product: string, lev?: number) => Promise<boolean>;
   /** Cordage mezz behind a bank senior — Phase C private-credit stack. */
   placeMezz: (bbl: string) => void;
   /** Retire a mortgage with cash (and the line if needed) — balance + prepay penalty. */
   payOffLoan: (bbl: string) => void;
   payOffMezz: (bbl: string) => void;
-  paydownLoan: (bbl: string, amount: number) => void;
+  /** true: it was paid. */
+  paydownLoan: (bbl: string, amount: number) => Promise<boolean>;
   sellLandLeaseBack: (bbl: string) => void;
   buyOutPartner: (bbl: string) => void;
   buyLandBack: (bbl: string) => void;
@@ -2169,13 +2171,15 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
 
   refi: async (bbl, product, lev) => {
     const { game, parcels } = get();
-    if (!game || !parcels) return;
+    if (!game || !parcels) return false;
     const r = await runNow(refinance, [game, parcels, bbl, product, lev]);
-    if (r.err) { toast(r.err, "err"); return; }
+    if (r.err) { toast(r.err, "err"); return false; }
     set({ game: r.s });
     const l = r.s.holdings[bbl]?.loan;
-    toast(l ? `Refinanced at ${l.ratePct.toFixed(2)}%.${moneyMoved(game, r.s, bbl)} Due ${monthLabel(l.maturityM)}.` : "Refinanced.");
+    const h0 = game.holdings[bbl], did = h0?.loan || h0?.mezz ? "Refinanced" : "Borrowed";
+    toast(l ? `${did} at ${l.ratePct.toFixed(2)}%.${moneyMoved(game, r.s, bbl)} Due ${monthLabel(l.maturityM)}.` : `${did}.`);
     void persist(r.s);
+    return true;
   },
   placeMezz: async (bbl) => {
     const { game, parcels } = get();
@@ -2220,13 +2224,14 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
 
   paydownLoan: async (bbl, amount) => {
     const { game, parcels } = get();
-    if (!game || !parcels) return;
+    if (!game || !parcels) return false;
     const r = await runNow(paydownLoan, [game, parcels, bbl, amount]);
-    if (r.err) { toast(r.err, "err"); return; }
+    if (r.err) { toast(r.err, "err"); return false; }
     set({ game: r.s });
     const l = r.s.holdings[bbl]?.loan;
     toast(l ? `Paid ${usdShort(Math.abs(moved(game, r.s, bbl)))}. Balance ${usdShort(l.balance)}, debt service ${usdShort(l.monthlyPmt)}/mo.` : r.msg ?? "Loan repaid.");
     void persist(r.s);
+    return true;
   },
 
   payOffLoan: async (bbl) => {

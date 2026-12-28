@@ -294,7 +294,7 @@ fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, finan
         if let Some(t) = s.takePrivate.as_mut() { if t.offer.as_ref().is_some_and(|o| o.firmId == firm_id) { t.offer = None; } }
         let pn = tp::poss(&q.name);
         // the board says what beats the offer
-        let why = format!("Its owners would have {} {}.", in_full((q.keep / 1000.0).ceil() * 1000.0), if q.situation == Situation::Distressed { "from selling the buildings" } else { "without a sale" });
+        let why = format!("Its owners would have {} {}.", in_full((q.keep / 1000.0).ceil() * 1000.0), if q.situation == Situation::Distressed { "from selling the buildings at their appraisals" } else { "without a sale" });
         news(s, NewsItemKind::Info, format!("{pn} board rejected your {} offer. {why} No new talks for {}.", in_full(struck), if insult { "2 yr" } else { "1 yr" }));
         return Outcome {
             msg: Some(format!("Refused. {why} No talks for {}.", if insult { "2 yr" } else { "1 yr" })),

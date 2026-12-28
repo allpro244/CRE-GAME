@@ -12,6 +12,7 @@
 //
 // Nothing here is computed about the property: the floors, the leases and the
 // empty space are the file's one read (read.ts).
+import { Menu } from "@/ui/kit/Menu";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -552,12 +553,14 @@ export default function BuildingViewer({ f, lens, asOf, pick, leases, hotSink, o
       {!ready && <div className="pf-3d-wait">Loading model</div>}
       {ready && !turned && <div className="pf-3d-hint">Drag to turn · click a floor</div>}
       <div className="pf-3d-ctl" onClick={stop}>
-        <button type="button" className="btn btn-sm" aria-label="Zoom in" onClick={() => zoom(0.8)}>+</button>
-        <button type="button" className="btn btn-sm" aria-label="Zoom out" onClick={() => zoom(1.25)}>−</button>
-        <button type="button" className="btn btn-sm" onClick={() => go({ el: 0.07 })}>Street</button>
-        <button type="button" className="btn btn-sm" onClick={() => go({ el: 1.05 })}>Aerial</button>
-        <button type="button" className="btn btn-sm" title="Back to the first view" onClick={() => { const r = rig.current; if (r) go({ ...r.home }); }}>Reset</button>
-        <button type="button" className={"btn btn-sm" + (spin ? " btn-on" : "")} aria-label="Turntable" onClick={() => go({ spin: !spin })}>{spin ? "Stop" : "Rotate"}</button>
+        <Menu label="Camera" items={[
+          { label: "Zoom in", stay: true, act: () => zoom(0.8) },
+          { label: "Zoom out", stay: true, act: () => zoom(1.25) },
+          { label: "Street", act: () => go({ el: 0.07 }) },
+          { label: "Aerial", act: () => go({ el: 1.05 }) },
+          { label: spin ? "Stop turning" : "Turn", act: () => go({ spin: !spin }) },
+          { label: "Reset view", act: () => { const r = rig.current; if (r) go({ ...r.home }); } },
+        ]} />
       </div>
     </div>
   );

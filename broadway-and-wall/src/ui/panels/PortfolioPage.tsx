@@ -1,4 +1,4 @@
-import { chargeWords } from "@/ui/loanCharges";
+import { chargeWords, inPlaceCover } from "@/ui/loanCharges";
 import { costPaid } from "@/shared/value";
 import { OwnerMark, fundName, fundPart, purseWords } from "@/ui/kit/Owner";
 import { useState, useEffect, useMemo, useRef, Fragment } from "react";
@@ -47,8 +47,9 @@ const FILTER_FROM = 6;
 const NO_ROWS: string[] = [];
 
 /** The lender's test looks back a year: today's income can already be under it (the building's debt card says the same). */
-function fallenCover({ h, noi, ds, dscr: cover }: { h: Holding; noi: number; ds: number; dscr: number | null }): boolean {
-  return !!h.loan && ds > 0 && cover !== null && h.loan.minDSCR > 0 && cover >= h.loan.minDSCR && noi / 12 / ds < h.loan.minDSCR;
+function fallenCover({ h, noi, dscr: cover }: { h: Holding; noi: number; dscr: number | null }): boolean {
+  const now = inPlaceCover(h.loan, noi);
+  return now !== null && cover !== null && h.loan!.minDSCR > 0 && cover >= h.loan!.minDSCR && now < h.loan!.minDSCR;
 }
 
 export function PortfolioPage() {
@@ -491,7 +492,7 @@ export function PortfolioPage() {
           </tr>
         </thead>
         <tbody>
-          {listed.map(({ h, rec, v, noi, cf, or, debt, ds, dscr: cover, walt: wl, dmd, score, rentPsf, leasedAll, mktPsf, cls }, i) => {
+          {listed.map(({ h, rec, v, noi, cf, or, debt, dscr: cover, walt: wl, dmd, score, rentPsf, leasedAll, mktPsf, cls }, i) => {
             const wk = game.workouts?.[h.bbl];
             // a crane on your own dirt is a status, not a secret
             const dv = game.developments[h.bbl];
@@ -503,7 +504,7 @@ export function PortfolioPage() {
               && !h.groundLeased
               && !game.groundLeases?.[h.bbl]
               && !dv;
-            const fallen = fallenCover({ h, noi, ds, dscr: cover }), nowCover = ds > 0 ? noi / 12 / ds : null;
+            const fallen = fallenCover({ h, noi, dscr: cover }), nowCover = inPlaceCover(h.loan, noi);
             const wkPaid = !!wk && fundableNow(game, parcels, { bbl: h.bbl }) >= (defaultedLoan(wk, h)?.monthlyPmt ?? Infinity);
             // THE MARKET BESIDE THE ROW'S OWN RENT (owner, 2026-12-12). `rentPsf` is
             // every lease on the roll at its contract rent and the let flats at what

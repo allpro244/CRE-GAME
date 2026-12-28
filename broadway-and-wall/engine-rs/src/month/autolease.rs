@@ -252,7 +252,7 @@ fn is_major_ask(rec: &ParcelRecord, a: &TenantAsk) -> bool {
     let commercial = commercial_sf(rec);
     a.sf.0 >= 10_000.0 && a.sf.0 >= 0.25 * commercial || a.sf.0 > commercial / 2.0
 }
-/// The least a lawyer charges to change a lease, $: the average of 32 lawyers' bids to write a lease modification
+/// What a lawyer usually charges for a small change to a lease, $ of 2023, as the pay it moves with is: the average of 32 lawyers' bids to write a lease modification
 /// (https://www.contractscounsel.com/m/lease-modification-agreement-pricing) [S].
 const AMEND_LEGAL: f64 = 950.0;
 /// WHAT CHANGING A LEASE COSTS IN LAWYERS, $, for `rent_yr` $ a year of the rent it touches: that at the town's pay, or 1% of the year's rent for a
@@ -592,8 +592,11 @@ pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p 
         if s.holdings.get(&a.bbl).is_none() { continue; }
         let Some(rec) = lots::resolve_rec(p, s, snap, &a.bbl) else { continue };
         // a request as big as a letter that would come to you comes to you, and waits in Open items
-        if is_major_ask(&rec, &a) {
-            if a.arrivedM.0 == s.month.0 { let e = entry(s, &a.bbl, AutoLeaseEntryV::Referred, a.sf.0); log_auto(s, e); }
+        let limit = auto_caps_of(s, s.holdings.get(&a.bbl).unwrap()).max_sf;
+        if is_major_ask(&rec, &a) || limit.is_some_and(|c| a.sf.0 >= c) {
+            // (counted once: the desk is worked again on any change to its limits)
+            let told = s.autoLeaseLog.iter().flatten().any(|e| e.v == AutoLeaseEntryV::Referred && e.m == a.arrivedM && e.bbl == a.bbl && e.sf == Some(a.sf));
+            if a.arrivedM == s.month && !told { let e = entry(s, &a.bbl, AutoLeaseEntryV::Referred, a.sf.0); log_auto(s, e); }
             continue;
         }
         let r = auto_accept_today(s, &rec, &a.bbl);

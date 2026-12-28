@@ -120,14 +120,22 @@ fn requests_and_brokers_are_answered_as_the_policy_says() {
     });
     act(|s, p| {
         for (b, _) in [&big, &small] { s.holdings.get_mut(b).unwrap().autoLease = Some(true); }
+        // (three years left: one with no request open could be asked to extend)
+        s.holdings.get_mut(&big.0).unwrap().tenants[big.1].endM = JsNum(s.month.0 + 36.0);
         request(s, &big.0, big.1, 901.0, 0.01);
         request(s, &small.0, small.1, 902.0, 0.01);
         let mut sn = lots::TownSnap::new(s, p);
         autolease::auto_lease_desk(s, p, &mut sn);
+        autolease::auto_lease_desk(s, p, &mut sn);
         let open: Vec<f64> = s.asks.iter().flatten().map(|a| a.id.0).collect();
         assert_eq!(open, [901.0], "the request of the tenant with most of the building waits for you, and no other");
         let log: Vec<&str> = s.autoLeaseLog.iter().flatten().map(|e| e.v.as_str()).collect();
-        assert_eq!(log, ["referred", "refused"]);
+        assert_eq!(log, ["referred", "refused"], "each once, however often the desk is worked");
+        // your own size limit holds for a request as it does for a letter
+        s.autoCaps = Some(serde_json::from_value(serde_json::json!({ "maxSf": 100 })).unwrap());
+        request(s, &small.0, small.1, 903.0, 0.01);
+        autolease::auto_lease_desk(s, p, &mut sn);
+        assert!(s.asks.iter().flatten().any(|a| a.id.0 == 903.0), "a request over your size limit waits for you");
     });
     // the tenant that asked cannot be extended until it is answered
     let r = engine_rs::iface_call("blendExtend", &serde_json::json!([big.0, big.1]).to_string(), false);

@@ -945,7 +945,8 @@ fn shop(s: &mut GameState, v: &View, firm: &Tenant, k: usize, want: f64, from: O
                 let mv = if moving { tm::move_cost_psf_yr(&s.econ, ks, term_m, Some(firm)) } else { 0.0 };
                 let u = tm::luck(ks, firm.fid.map(|f| f.0), &p.bbl, || draws::rng(s));
                 let typ = v.typ_load(s, k);
-                let ex = exp_of(&s.econ, ks, typ, term_m) - exp_of(&s.econ, ks, p.load, term_m);
+                // (what a place is worth is after a typical building's bills, so those are counted on the feet it needs, and this one's on them all)
+                let ex = exp_of(&s.econ, ks, typ, term_m) * used - exp_of(&s.econ, ks, p.load, term_m);
                 let going = v.going(s, k);
                 let taste = tm::liking(ks, pmkt, going, cap) * u * used;
                 let joint = worth + ex - ppost - mv + taste;

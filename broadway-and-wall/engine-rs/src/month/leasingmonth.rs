@@ -502,6 +502,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             news(s, NewsItemKind::Info, text, None, Some(w));
         }
         {
+            let pre_let = super::devlease::job_lets(s, &bbl) == Some(true);
             let h = hm!();
             if let Some(mr) = h.makeReady.as_mut() {
                 mr.retain(|m| m.readyM.0 > q);
@@ -512,10 +513,10 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             let job = s.developments.get(&bbl).is_some();
             if on(h.broker) && !job && empty <= 500.0 { h.broker = None; }
             // "Hire for all" stands: a building with space to let again has its broker back (one dropped there alone is `Some(false)`)
-            let hire = on(s.brokerAll) && h.broker.is_none() && !job && empty > 500.0 && lots::is_commercial(&rec);
+            let hire = on(s.brokerAll) && h.broker.is_none() && if job { pre_let } else { empty > 500.0 && lots::is_commercial(&rec) };
             if hire { h.broker = Some(true); }
             age_marketed_space(&rec, h, q);
-            if hire { news(s, NewsItemKind::Info, format!("Leasing broker hired · {} · {} sf vacant.", rec.address, to_locale_string(round(empty))), None, None); }
+            if hire { news(s, NewsItemKind::Info, if job { format!("Leasing broker hired · {} · under construction.", rec.address) } else { format!("Leasing broker hired · {} · {} sf vacant.", rec.address, to_locale_string(round(empty))) }, None, None); }
         }
 
         // TENANTS THAT FAIL

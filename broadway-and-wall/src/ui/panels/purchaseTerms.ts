@@ -134,7 +134,7 @@ function limitLine(p: Product | undefined, q: Quote, price: number): string {
   const tested = p?.floating ? " Tested at a stressed rate." : "";
   switch (q.bind as string) {
     case "guarantor": return `Max loan ${usd(q.principal)}, limited by firm net worth.`;
-    case "appraisal": return `Sized on a ${usd(q.appraised ?? 0)} appraisal. The ${usd(q.overpay ?? 0)} above it is all equity.`;
+    case "appraisal": return `Sized on the lender's appraisal today, ${usd(q.appraised ?? 0)}. The ${usd(q.overpay ?? 0)} above it is all equity.`;
     case "ltv": return `Max LTV ${usual}.`;
     case "stab": return Math.abs(q.principal - STAB_LTV * q.stabValue) < 2
       ? `Max loan ${Math.round(STAB_LTV * 100)}% of ${usd(q.stabValue)} stabilized value.`

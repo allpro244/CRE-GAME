@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { returnsToDate } from "@/iface/gen/standing";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
-import { initialCondIdx, marketAppraisal, ownedHoldingNoiYr, resolveRec, operatingStatement, remainingAbatement, inPlace, assetValue, landValue } from "@/iface/gen/value";
+import { initialCondIdx, cityAppraisal, ownedHoldingNoiYr, resolveRec, operatingStatement, remainingAbatement, inPlace, assetValue, landValue } from "@/iface/gen/value";
 import { DEV_MARGIN } from "@/shared/value";
 import { maxBuildable, replacementCost } from "@/iface/gen/dev";
 import { dscrNow, dscrNowLabel, lenderTest, uncovered } from "@/ui/dscrNow";
@@ -18,7 +18,7 @@ import { syndicateView } from "@/iface/gen/syndicate";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { KeyFigures, PropertyMemo } from "@/ui/panels/PropertyOverview";
 import { AssetHistory, WorkoutDesk } from "@/ui/panels/PropertyDesks";
-import { devUseLabel, band, PropTab, Big, Row, ShortBy } from "@/ui/panels/shared";
+import { appraisedLabel, devUseLabel, band, PropTab, Big, Row, ShortBy } from "@/ui/panels/shared";
 import { Gloss } from "@/ui/Glossary";
 import { useNativeReads } from "@/state/nativeReads";
 
@@ -67,10 +67,10 @@ export function PropertyPage() {
   // building you did not own, while the card below read the disclosed roll
   // and the lender's own appraisal agreed with the card; a listed retail
   // building showed $4.22-4.76M up here and $3.77-4.25M underneath, and the
-  // lender came back at $3.92M. `marketAppraisal` is the disclosed roll when
+  // lender came back at $3.92M. `cityAppraisal` is January's figure for every
   // there is one, the owned mark when it is yours, the leased fee when it is
   // ground-leased — the same number every desk and every lender prices.
-  const value = marketAppraisal(game, rec, bbl, cond, parcels);
+  const value = cityAppraisal(game, bbl).v;
   // A ground-leased fee can resolve as a standing tower (the lessee's). That
   // is not a building YOU operate — Rent roll / Operations stay off, and the
   // headline NOI is the ground coupon, not a vacant shell.
@@ -167,7 +167,7 @@ export function PropertyPage() {
           against market, WALT, demand — and the working under Overview. Dirt
           and a leased fee keep the tiles below. */}
       {built ? <KeyFigures bbl={bbl} /> : <div className="stat-strip">
-        <Big label="Appraised value" value={band(bbl, value)} />
+        <Big label={appraisedLabel(game, bbl)} value={band(bbl, value)} />
         {leasedFee && <Big label="Ground rent/yr" value={usd(noi)} bad={noi < 0} />}
         {h && <Big label="Cash flow/yr" value={usd(noi - dsYr)} bad={noi - dsYr < 0} />}
         {h && (h.loan || h.mezz) && (

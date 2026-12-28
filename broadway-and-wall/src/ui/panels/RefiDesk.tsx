@@ -137,7 +137,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
       <div className="refi">
         <div className="deal-head">Refinance</div>
         <div className="hint">
-          No lender will quote. Appraisal {usd(value)}{payoff > 0 ? `, payoff ${usd(payoff)}` : ""}.
+          No lender will quote. Lender's appraisal, today {usd(value)}{payoff > 0 ? `, payoff ${usd(payoff)}` : ""}.
         </div>
       </div>
     );
@@ -146,7 +146,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
     return (
       <div className="refi">
         <div className="deal-head">Refinance</div>
-        <div className="hint">Appraisal {usd(value)}, payoff {usd(payoff)}. No bank quotes.</div>
+        <div className="hint">Lender's appraisal, today {usd(value)}, payoff {usd(payoff)}. No bank quotes.</div>
         {privateQuotes.map((pq) => <PrivateOffer key={pq.id} q={pq} owed={payoff + existing} />)}
       </div>
     );
@@ -213,7 +213,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
         </div>
       )}
       <div className="hint">
-        New appraisal {usd(value)}. Payoff {usd(payoff)}{mezzBal > 0 ? `, incl. ${usd(mezzBal)} mezzanine` : ""}{existing > 0 ? `, plus ${usd(existing)} ${chargeWords(existing, fileDueOn(holding))}` : ""}.
+        Lender's appraisal, today {usd(value)}. Payoff {usd(payoff)}{mezzBal > 0 ? `, incl. ${usd(mezzBal)} mezzanine` : ""}{existing > 0 ? `, plus ${usd(existing)} ${chargeWords(existing, fileDueOn(holding))}` : ""}.
       </div>
       </div>
       <div className="refi-pick">
@@ -410,7 +410,7 @@ export function RefiGlance({ bbl }: { bbl: string }) {
       <div className="refi">
         <div className="deal-head">Refinance</div>
         <div className="hint">
-          No bank quotes{privateN ? `, ${privateN} private` : ""}. Appraisal {usd(value)}{payoff > 0 ? `, payoff ${usd(payoff)}` : ""}.
+          No bank quotes{privateN ? `, ${privateN} private` : ""}. Lender's appraisal, today {usd(value)}{payoff > 0 ? `, payoff ${usd(payoff)}` : ""}.
         </div>
         <div className="btn-row"><button className="btn btn-sm" onClick={open}>Refinance</button></div>
       </div>

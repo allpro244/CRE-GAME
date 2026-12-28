@@ -5,13 +5,13 @@ import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
 import { CLASS_LABEL } from "@/data/types";
 import type { ParcelRecord } from "@/data/types";
-import type { GameState, Holding } from "@/shared/engineTypes";
+import type { BuiltClass, GameState, Holding } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
-import { resolveRec, appraise, physicalOcc as physicalOccupancy, inPlace } from "@/iface/gen/value";
+import { resolveRec, appraise, cityAppraisal, physicalOcc as physicalOccupancy, inPlace } from "@/iface/gen/value";
 import { occupancyRead } from "@/iface/gen/leasing";
 import type { OccRead } from "@/shared/engineTypes";
 import { blockReport } from "@/iface/gen/demand";
-import { overShops, readsMixed, uses as usesOf } from "@/iface/gen/mix";
+import { dominantUse, overShops, readsMixed, uses as usesOf } from "@/iface/gen/mix";
 import { usd, sf } from "@/ui/format";
 import { locDrawFor } from "@/iface/gen/credit";
 import type { LoanProduct } from "@/shared/engineTypes";
@@ -126,6 +126,27 @@ export function band(bbl: string, value: number): string {
 }
 export function apMid(bbl: string, value: number): number {
   return appraisal(bbl, value).mid;
+}
+/** "Appraised value, Jan 2031": the name and date of the figure (value.ts cityAppraisal). Your own deed is at what you paid until its first January. */
+export function appraisedLabel(game: GameState, bbl: string, name = "Appraised value"): string {
+  const a = cityAppraisal(game, bbl);
+  return a.cost ? "Cost" : `${name}, ${monthLabel(a.m)}`;
+}
+/** What the market has done since the property was appraised, for a page that sets January's figure beside today's prices. */
+export function sinceAppraised(game: GameState, rec: ParcelRecord, bbl: string): string | null {
+  const a = cityAppraisal(game, bbl), hist = game.econ.history ?? [];
+  // (month 0 holds the opening survey of land, not the market)
+  const then = hist.find((h) => h.q >= Math.max(1, a.m)), now = hist[hist.length - 1];
+  if (a.cost || !then || !now || now.q <= then.q) return null;
+  const moved = (x: number) => `${x < 0 ? "−" : "+"}${Math.abs(x * 100).toFixed(0)}%`, turn = (x: number) => Math.abs(x) >= 0.005;
+  if (rec.class === "land" || !(rec.bldgArea > 0)) {
+    const land = then.landIdx > 0 ? now.landIdx / then.landIdx - 1 : 0;
+    return turn(land) ? `City land prices ${moved(land)} since ${monthLabel(a.m)}` : null;
+  }
+  const use = dominantUse(rec) as BuiltClass, r0 = then.rent?.[use] ?? 0, r1 = now.rent?.[use] ?? 0, c0 = then.cap?.[use] ?? 0, c1 = now.cap?.[use] ?? 0;
+  const rent = r0 > 0 ? r1 / r0 - 1 : 0, cap = c0.toFixed(2) !== c1.toFixed(2);
+  if (!turn(rent) && !cap) return null;
+  return `Since ${monthLabel(a.m)}: ${[turn(rent) && `city ${useLabel(rec).toLowerCase()} rents ${moved(rent)}`, cap && `cap rate ${c0.toFixed(2)}% to ${c1.toFixed(2)}%`].filter(Boolean).join(", ")}`;
 }
 
 /**

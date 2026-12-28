@@ -720,6 +720,11 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                     holds, money(ask), month_label(o.expiresM.0))) });
         }
     }
+    for b in s.takePrivate.iter().filter_map(|t| t.lapsed.as_ref()).flatten() {
+        if month > b.m.0 + crate::month::takeovers::OPEN_AGAIN_M || !s.rivals.iter().any(|r| r.id == b.firmId && r.failedM.is_none()) { continue; }
+        out.push(item(format!("take-private:{}:{}:open", b.firmId, ns(b.m.0)),
+            format!("{} withdrew its ${} bid for {}: {}. You can offer again", b.by, crate::fmt::to_locale_string(round(b.price.0)), b.name, b.why.as_deref().unwrap_or(""))));
+    }
     for n in s.notes.iter().flatten() {
         if n.perf.as_str() == "nonperforming" && n.filedM.is_none() {
             if let Some(told) = n.toldM { out.push(item(format!("npl:{}:{}", n.id, ns(told.0)), format!("{} defaulted on the loan you hold on {}", n.obligor, n.address))); }

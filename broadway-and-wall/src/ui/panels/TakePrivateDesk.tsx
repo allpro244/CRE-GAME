@@ -7,7 +7,8 @@ import type { TakePrivateQuote, TakePrivateTerms } from "@/shared/types/engine/t
 import { productById } from "@/iface/gen/debt";
 import { spendable } from "@/iface/gen/credit";
 import { PRODUCTS } from "@/shared/debt";
-import { usd, sf } from "@/ui/format";
+import { usd, usdExact, sf } from "@/ui/format";
+import { jobBuilt } from "@/shared/cityJobs";
 import { standsAs } from "@/ui/panels/shared";
 import { Gloss } from "@/ui/Glossary";
 import { plain } from "@/ui/panels/markets/Today";
@@ -78,6 +79,8 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
   const cashCloses = !!inCash && !inCashLate && inCash.short <= 0;
   if (!q) return null;
   const bid = game.takePrivate?.bids?.find((b) => b.firmId === firmId);
+  const lapsed = game.takePrivate?.lapsed?.find((b) => b.firmId === firmId);
+  const built = (bbl: string) => { const j = game.cityJobs?.find((x) => x.bbl === bbl); return j ? Math.round(jobBuilt(j, game.month) * 100) : 0; };
   const approached = game.takePrivate?.offer?.firmId === firmId && game.month <= game.takePrivate.offer.expiresM;
 
   return (
@@ -88,6 +91,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
       </button>
       {!q.available && <div className="neg" style={{ marginTop: 4 }}>{plain(q.why ?? "")}</div>}
       {bid && <div className="neg" style={{ marginTop: 4 }}>{bid.by} bid ${bid.price.toLocaleString("en-US")}. It closes next month unless you offer more.</div>}
+      {lapsed && <div style={{ marginTop: 4 }}>{lapsed.by} withdrew its {usdExact(lapsed.price)} bid, {monthLabel(lapsed.m)}: {lapsed.why}.</div>}
       {open && (
         <div className="tb-group" style={{ marginTop: 12 }}>
           <table className="tb">
@@ -119,7 +123,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
               {q.deeds.slice(0, 12).map((d) => (
                 <tr key={d.bbl}>
                   <td><button type="button" className="tb-link" onClick={() => focus(d.bbl, true)}>{d.address}</button></td>
-                  <td>{d.work ? (d.work.stopped ? `Stopped, ${Math.round(d.work.done * 100)}% built` : `${Math.round(d.work.done * 100)}% built, opens ${monthLabel(d.work.opensM)}`) : standsAs(game, parcels, d.bbl)}</td>
+                  <td>{d.work ? (d.work.stopped ? `Stopped, ${built(d.bbl)}% built` : `${built(d.bbl)}% built, opens ${monthLabel(d.work.opensM)}`) : standsAs(game, parcels, d.bbl)}</td>
                   <td className="n">{d.land ? "" : sf(d.sf)}</td>
                   <td className="n">{d.land ? "" : `${(d.occ * 100).toFixed(0)}%`}</td>
                   <td className="n">{d.land ? "" : usd(d.noi)}</td>

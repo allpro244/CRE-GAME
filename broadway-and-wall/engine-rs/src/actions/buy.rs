@@ -256,7 +256,7 @@ fn close_deal(s: &mut GameState, p: &P, bbl: &str, product: &str, lev: f64) -> O
         crate::month::fund::return_deposit(s, &t);
         if let Some(talk) = s.talks.as_mut().and_then(|ts| ts.get_mut(bbl)) { talk.deposit = None; talk.fundDeposit = None; }
     }
-    if let Err(e) = super::purchase::execute_purchase(s, p, &b, px, product, false, lev, &super::purchase::Opts::default()) {
+    if let Err(e) = super::purchase::execute_purchase(s, p, &b, px, product, t.offMarket == Some(true), lev, &super::purchase::Opts::default()) {
         if dep > 0.0 {
             (s.cash, s.fund) = before;
             if let Some(talk) = s.talks.as_mut().and_then(|ts| ts.get_mut(bbl)) { talk.deposit = t.deposit; talk.fundDeposit = t.fundDeposit; }

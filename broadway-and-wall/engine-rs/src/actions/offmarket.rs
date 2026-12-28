@@ -236,6 +236,7 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
         return Outcome::err("Crane on site: another owner is building. Not for sale until it completes or goes to a receiver.");
     }
     if let Some(pl) = crate::month::firmreview::under_contract(s, bbl) { return Outcome::err(crate::month::firmreview::contract_answer(s, pl)); }
+    if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Outcome::err(why); }
     let month = s.month.0;
     if let Some(prior) = s.approaches.get(bbl) {
         // (an owner that named a day is held to it: saves from before had the day twice)
@@ -243,6 +244,8 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
         if month < shut {
             let yrs = (shut - month) / 12.0;
             if let (true, Some(said)) = (prior.no.is_some(), prior.say.as_ref()) {
+                // (the later day is in its own words: two in one answer read as a contradiction)
+                if prior.callM.is_some_and(|d| d.0 > shut) { return Outcome::err(format!("The owner already said no: \"{said}\" You can send an offer now.")); }
                 return Outcome::err(format!("The owner already said no: \"{said}\" You can ask again from {}, or send an offer now.", crate::month::econ::month_label(shut)));
             }
             return Outcome::err(if prior.refused {

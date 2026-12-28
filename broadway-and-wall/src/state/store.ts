@@ -1,4 +1,4 @@
-import { reopensM } from "@/shared/acquire";
+import { askAgain } from "@/shared/acquire";
 import { startTransition } from "react";
 import { recapBuyout } from "@/iface/gen/recap";
 import { cancelRaise, closeRaiseNow } from "@/iface/gen/raise";
@@ -928,7 +928,7 @@ function moneyMoved(a: GameState, b: GameState, bbl?: string): string {
 /** An owner who ended the talks, and when they will talk again. Null while they still talk. */
 function ownerShut(s: GameState, bbl: string): string | null {
   const a = s.approaches[bbl];
-  return a?.refused ? `Ask again from ${monthLabel(reopensM(a))}.` : null;
+  return a?.refused ? askAgain(a) : null;
 }
 /** A price agreed: what it took from you and by when the rest is due. */
 const agreedLine = (d: import("@/shared/types/engine/types").Talks) =>
@@ -939,7 +939,7 @@ export const lettersTo = (s: GameState) => (s.watch ?? []).filter((b) => !s.hold
 function ownerAnswered(s: GameState, bbl: string, bid?: number) {
   const shut = ownerShut(s, bbl), deal = s.talks?.[bbl], ask = s.approaches[bbl]?.ask;
   const no = `The owner declined ${bid ? usdShort(bid) : "your offer"}`;
-  if (shut) toast(s.approaches[bbl]?.say ? `${no}.${s.approaches[bbl]?.no ? " They will read one more offer." : ""}` : `The owner ended talks. ${shut}`, "err");
+  if (shut !== null) toast(s.approaches[bbl]?.say ? `${no}.${s.approaches[bbl]?.no ? " They will read one more offer." : ""}` : `The owner ended talks. ${shut}`, "err");
   else if (s.holdings[bbl]) toast(`Closed on ${addressOf(bbl)}.`);
   else if (deal?.agreed) toast(agreedLine(deal));
   else toast(ask ? `${no} and wants ${usdShort(ask)}.` : `${no}.`);
@@ -1918,7 +1918,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (r.err) { toast(r.err, "err"); return; }
     set({ game: r.s });
     const shut = ownerShut(r.s, bbl);
-    if (shut) toast(`The owner ended talks. ${shut}`, "err");
+    if (shut !== null) toast(`The owner ended talks. ${shut}`, "err");
     else {
       const was = game.approaches[bbl]?.ask ?? 0, ask = r.s.approaches[bbl]?.ask ?? was;
       toast(ask >= was ? `The owner will not go below ${usdShort(was)}.` : px !== undefined && ask <= px + 500

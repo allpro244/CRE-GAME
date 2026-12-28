@@ -1,4 +1,5 @@
-import { reopensM } from "@/shared/acquire";
+import { jobBuilt } from "@/shared/cityJobs";
+import { askAgain, reopensM } from "@/shared/acquire";
 import { chargeWords } from "@/ui/loanCharges";
 import { OwnerName } from "@/ui/kit/Owner";
 import { jobTrouble } from "@/iface/gen/jobTrouble";
@@ -613,7 +614,7 @@ function ParcelPanelInner({
         if (!j) return null;
         const firm = game.rivals?.find((r) => r.id === j.firmId);
         const bld = !firm && j.builderId ? (game.builders ?? []).find((b) => b.id === j.builderId) : undefined;
-        const pct = Math.min(100, Math.max(0, ((game.month - j.startM) / Math.max(1, j.deliverM - j.startM)) * 100));
+        const pct = jobBuilt(j, game.month) * 100;
         const trouble = jobTrouble(game, j);
         return (
           <div className="deal">
@@ -1082,7 +1083,7 @@ function ParcelPanelInner({
                the whole time; the panel simply never offered the call. */
             <>
               <div className="hint">
-                {appr.say ? `“${appr.say}” ` : ""}Declined {monthLabel(appr.q)}.{game.month < reopenM && !((appr.callM ?? 0) > reopenM) ? ` Ask again from ${monthLabel(reopenM)}.` : ""}
+                {appr.say ? `“${appr.say}” ` : ""}Declined {monthLabel(appr.q)}.{game.month < reopenM ? ` ${askAgain(appr)}` : ""}
               </div>
               <div className="btn-row">
                 <button

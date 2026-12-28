@@ -19,7 +19,7 @@
  * disagree with another screen. The seller's reserve in a blind conversation
  * is never shown in any form (types.ts Approach.reserve).
  */
-import { finalRefused, reopensM } from "@/shared/acquire";
+import { askAgain, finalRefused, reopensM } from "@/shared/acquire";
 import { LOAN_MOVES, LoanSince } from "@/ui/panels/LoanSince";
 import { useClosingCheck } from "@/ui/closingCheck";
 import { WalkHere } from "@/ui/WalkDrop";
@@ -1144,7 +1144,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
       return (
         <>
           {a.say && <div>“{a.say}”</div>}
-          <div className="pf-buy-small">Declined {monthLabel(a.q)}.{open || (a.callM ?? 0) > phase.reopenM ? "" : ` Ask again from ${monthLabel(phase.reopenM)}.`}</div>
+          <div className="pf-buy-small">Declined {monthLabel(a.q)}.{open ? "" : ` ${askAgain(a)}`}</div>
           {open && <div className="pf-lever-acts">
             <OwnerAction pending="Contacting owner" className="btn btn-buy" run={() => st().approach(bbl)}>Approach owner</OwnerAction>
           </div>}

@@ -19,7 +19,7 @@
  */
 import { capFirst } from "@/ui/format";
 import type { GameState } from "@/shared/engineTypes";
-import { nativeReadsVersion } from "@/iface/runtime";
+import { nativeReadsVersion, readsEmpty } from "@/iface/runtime";
 import type { ParcelTable } from "@/data/types";
 import { netWorth } from "@/iface/gen/value";
 import { streetStanding } from "@/iface/gen/standing";
@@ -28,22 +28,55 @@ import { ownerOf } from "@/iface/gen/rivals";
 import { holderOf } from "@/iface/gen/owners";
 import { ownerAt } from "@/iface/gen/ownership";
 
-type Entry = { deps: readonly unknown[]; value: unknown };
+/** `owed`: worked out from a read not answered yet, so a zero in it may be nobody's figure. */
+type Entry = { deps: readonly unknown[]; value: unknown; owed: boolean };
 
 const cache = new WeakMap<object, Map<string, Entry>>();
 
 const same = (a: readonly unknown[], b: readonly unknown[]) =>
   a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
 
-export function derive<T>(game: object, key: string, fn: () => T, deps: readonly unknown[] = []): T {
+/** Owed values handed out again from the cache, less the empty reads that ended in no figure. */
+let again = 0;
+/** Counts up each time a figure is drawn that the engine still owes: the same before and after a render, all of it is answered. */
+export const figuresOwed = (): number => readsEmpty() + again;
+/** `read`, apart from the figures around it: whether it was all answered, with nothing added to figuresOwed. For the month
+ *  before, which the engine answers no more. */
+export function aside<T>(read: () => T): { value: T; owed: boolean } {
+  const before = figuresOwed(), value = read(), n = figuresOwed() - before;
+  again -= n;
+  return { value, owed: n > 0 };
+}
+
+/** The last state each `keep` derivation was answered on. Weakly: a state is large. */
+const answered = new Map<string, WeakRef<GameState>>();
+
+/**
+ * `keep`: while the engine still owes part of it, the last month's stands in, whole. Its empty value was drawn instead: a net
+ * worth of $0, every firm at $0 and you first of them. Only for a value the page can show over the next state: figures, not
+ * rows of buildings that may be sold.
+ */
+export function derive<T>(game: object, key: string, fn: () => T, deps: readonly unknown[] = [], keep = false): T {
   let m = cache.get(game);
   if (!m) { m = new Map(); cache.set(game, m); }
   // the desktop engine's answers land after a first read gave its empty value: a fill is one more input
   const all = [...deps, nativeReadsVersion()];
   const hit = m.get(key);
-  if (hit && same(hit.deps, all)) return hit.value as T;
-  const value = fn();
-  m.set(key, { deps: all, value });
+  if (hit && same(hit.deps, all)) { if (hit.owed) again++; return hit.value as T; }
+  const got = aside(fn);
+  let { value, owed } = got;
+  // (a state does not change: what was once answered on it is its value still)
+  if (owed && hit && !hit.owed) { value = hit.value as T; owed = false; }
+  if (owed) again++;
+  if (keep) {
+    const now = game as GameState;
+    if (!owed) answered.set(key, new WeakRef(now));
+    else {
+      const was = answered.get(key)?.deref(), e = was && was.seed === now.seed && was.month <= now.month ? cache.get(was)?.get(key) : undefined;
+      if (e && !e.owed && same(e.deps.slice(0, -1), deps)) value = e.value as T;
+    }
+  }
+  m.set(key, { deps: all, value, owed });
   return value;
 }
 
@@ -59,11 +92,11 @@ export const lastReadings = new Map<string, { seed: number; month: number; got: 
 
 /** The firm's net worth — `engine/value.netWorth`, once per state. */
 export const nwOf = (game: GameState, parcels: ParcelTable): number =>
-  derive(game, "netWorth", () => netWorth(game, parcels), [parcels]);
+  derive(game, "netWorth", () => netWorth(game, parcels), [parcels], true);
 
 /** Your place on the street — `engine/standing.streetStanding`, once per state. */
 export const standingOf = (game: GameState, parcels: ParcelTable): Standing =>
-  derive(game, "streetStanding", () => streetStanding(game, parcels, nwOf(game, parcels)), [parcels]);
+  derive(game, "streetStanding", () => streetStanding(game, parcels, nwOf(game, parcels)), [parcels], true);
 
 /**
  * Who holds a deed that is not yours, by name — the `name` of

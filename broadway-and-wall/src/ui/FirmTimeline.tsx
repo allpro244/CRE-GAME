@@ -90,6 +90,14 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
   };
   const addr = (bbl: string) => resolveRec(parcels, game, bbl)?.address ?? bbl;
 
+  // A BUILDING THAT CAME WITH A FIRM has no sale of its own on file: its cost is a share of what all its buildings cost, the firm's debt in it, so the parts
+  // come to more than the firm's own price wherever it owed more than it had in cash
+  const firms = game.takePrivate?.done ?? [];
+  const withFirm = (bbl: string, m: number): string | undefined => {
+    const d = firms.find((x) => x.m === m && (x.bbls ? x.bbls.includes(bbl) : m > 0));
+    return d && `Came with ${d.name}. Its share of the ${usd(d.realEstatePrice)} for the firm's buildings, plus closing costs.`;
+  };
+
   push({
     key: "founded", m: game.firm?.foundedM ?? 0,
     text: `${firmName(game)} founded`,
@@ -148,7 +156,7 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
           key: `bought:${bbl}:${e.m}`, m: e.m,
           text: `Bought ${addr(bbl)}`,
           amount: e.amount ? usd(e.amount) : undefined,
-          detail: e.outcome ? `Sale process: ${e.outcome}` : undefined,
+          detail: e.outcome === "off-market" ? "Off market" : e.outcome ? `Sale process: ${e.outcome}` : undefined,
           bbl, tone: "plain", cat: "bought",
         });
       } else if (e.kind === "build-start" && e.party === short) {
@@ -189,7 +197,7 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
       key: `bought:${h.bbl}:${h.boughtM}`, m: h.boughtM,
       text: `Bought ${addr(h.bbl)}`,
       amount: usd(costPaid(h)),
-      detail: "Cost, incl. closing costs.",
+      detail: withFirm(h.bbl, h.boughtM) ?? "Cost, incl. closing costs.",
       bbl: h.bbl, tone: "plain", cat: "bought",
     });
     if (h.deliveredM !== undefined) {
@@ -204,9 +212,9 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
   }
 
   // A whole firm bought is one deal of its own, with no line in any building's log; nor had the fund's raising one.
-  for (const d of game.takePrivate?.done ?? []) push({
+  for (const d of firms) push({
     key: `firm:${d.firmId}:${d.m}`, m: d.m, text: `Bought ${d.name}, ${d.deeds} building${d.deeds === 1 ? "" : "s"}`,
-    amount: usd(d.equityPrice), detail: `Its cash ${usd(d.cashAcquired)}, loans repaid ${usd(d.debtRetired)}.`, tone: "plain", cat: "bought",
+    amount: usd(d.equityPrice), detail: `Paid to its owners. Plus loans repaid ${usd(d.debtRetired)}, less its cash ${usd(d.cashAcquired)}: ${usd(d.realEstatePrice)} for its buildings.`, tone: "plain", cat: "bought",
   });
   if (game.fund) push({ key: `fund:${game.fund.raisedM}`, m: game.fund.raisedM, text: `${fundName(game)} closed`, amount: usd(game.fund.size), tone: "plain", cat: "milestone" });
 

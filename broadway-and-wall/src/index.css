@@ -885,6 +885,11 @@ body {
 .modal-title { font-family: var(--serif); font-size: 20px; margin: 4px 0 2px; overflow-wrap: anywhere; }
 .modal-sub { font-size: 13px; color: var(--ink-dim); margin-bottom: 14px; }
 .modal .grid { font-size: 13px; }
+/* a page, or a view of one, whose figures the engine still owes (ui/WholeReads.tsx) */
+.app [data-owed] { position: relative; min-height: 48px; }
+.app .page-view[data-owed] { display: block; }   /* (contents otherwise: hud.css) */
+.app [data-owed] > * { visibility: hidden; }
+.app [data-owed]::before { content: "Loading"; position: absolute; top: 12px; left: 0; font-size: 13px; color: var(--ink-dim); }
 /* a card whose figures the engine still owes (state/nativeReads.ts useCardWait): nothing on it to read or press yet */
 .app [data-waiting] > * { position: relative; }
 .app [data-waiting] > * > * { visibility: hidden; }

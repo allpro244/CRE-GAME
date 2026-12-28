@@ -1,6 +1,6 @@
 //! WHAT PASSED BETWEEN YOU AND A FIRM, AND WHAT YOUR LOANS DID: two lists the pages read (src/shared/firmStory.ts withYou, the
 //! firm's History). Nothing in the engine decides on them.
-use crate::state::types::{FirmTalk, GameState, LoanLine};
+use crate::state::types::{FirmTalk, GameState, GameStateTakePrivateBid, LoanLine};
 use crate::state::JsNum;
 
 /// The last 200 lines of each stay in the save, as the exits do. The deals themselves stay on the buildings' own record.
@@ -8,8 +8,15 @@ fn keep<T>(log: &mut Vec<T>, x: T) { log.push(x); if log.len() > 200 { let n = l
 
 /// A turn of a talk with a firm; `bbl` None when it is the whole firm you asked for.
 pub fn note_talk(s: &mut GameState, firm: String, bbl: Option<&str>, k: &str, yours: Option<f64>, theirs: Option<f64>, until: Option<f64>) {
-    let x = FirmTalk { m: s.month, firmId: firm, bbl: bbl.map(String::from), k: k.into(), yours: yours.map(JsNum), theirs: theirs.map(JsNum), untilM: until.map(JsNum) };
+    let x = FirmTalk { m: s.month, firmId: firm, bbl: bbl.map(String::from), k: k.into(), yours: yours.map(JsNum), theirs: theirs.map(JsNum), untilM: until.map(JsNum), who: None };
     keep(s.firmTalks.get_or_insert_with(Vec::new), x);
+}
+/// What became of a competitor's bid over yours for a whole firm, on both their pages: `k` on the firm's, `k_by` on the bidder's.
+pub fn note_bid(s: &mut GameState, b: &GameStateTakePrivateBid, k: &str, k_by: &str, yours: Option<f64>) {
+    for (firm, who, k) in [(&b.firmId, &b.by, k), (&b.byId, &b.name, k_by)] {
+        let x = FirmTalk { m: s.month, firmId: firm.clone(), bbl: None, k: k.into(), yours: yours.map(JsNum), theirs: Some(b.price), untilM: None, who: Some(who.clone()) };
+        keep(s.firmTalks.get_or_insert_with(Vec::new), x);
+    }
 }
 /// The same over a building, if a firm still trading owns it: a private owner has no page to say it on.
 pub fn note_deed_talk(s: &mut GameState, bbl: &str, k: &str, yours: Option<f64>, theirs: Option<f64>, until: Option<f64>) {

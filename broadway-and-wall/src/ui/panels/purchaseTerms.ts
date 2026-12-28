@@ -89,7 +89,7 @@ export function loanFacts(p: Product, q?: Quote): string {
   return [
     p.recourse ? "Recourse to the firm." : "Non-recourse.",
     p.ltvMaintenance ? `LTV covenant ${Math.round(p.maxLTV * 100)}% for the full term.` : "",
-    p.prepay === "open" ? "Open to prepayment." : `Prepayment: ${early[0].toLowerCase() + early.slice(1)}${now > 0 ? `, ${usd(now)} today` : ""}.`,
+    p.prepay === "open" ? "Open to prepayment." : `Prepayment: ${early[0].toLowerCase() + early.slice(1)}${now > 0 ? `, ${usd(now)} if repaid today` : ""}.`,
   ].filter(Boolean).join(" ");
 }
 
@@ -99,7 +99,7 @@ export function covenantTest(p: Product, q: Quote, month: number, noi: number): 
   if (!(q.principal > 0) || !(min > 0)) return null;
   const firstM = nextCovenantTestMonth(month, { testM: q.testM, sweep: false, originM: month });
   const pay = scheduledPayment(q.principal, q.ratePct, firstM - month < p.ioM || p.ioM >= p.termM, p.amortYears) * 12;
-  return { min, firstM, at: noi / Math.max(1, pay), every: q.testM ? "each December" : p.id === "conduit" ? "quarterly, breach sweeps cash" : "quarterly" };
+  return { min, firstM, at: noi / Math.max(1, pay), every: q.testM ? "Each December" : p.id === "conduit" ? "Quarterly, sweeps cash" : "Quarterly" };
 }
 
 /** The engine's reason for writing nothing (buy.rs buy_quote), in a few words. */

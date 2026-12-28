@@ -1211,7 +1211,9 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
                 {dscrIo !== null && <tr><td>Cash flow after <Gloss term="IO" />, from {monthLabel(game.month + prodDef!.ioM)}</td><td className={"n" + (noi < annualDsAm + lineInt ? " pf-bad" : "")}>{usd(noi - annualDsAm - lineInt)}</td></tr>}
                 <tr><td><Gloss term="cash-on-cash">Cash on cash</Gloss></td><td className={"n" + (coc < 0 ? " pf-bad" : "")}>{fixed(coc, 1)}%</td></tr>
                 {dscrAm !== null && <tr><td><Gloss term="DSCR" /></td><td className={"n" + (dscrAm < 1 ? " pf-bad" : dscrAm < 1.25 ? " pf-warn" : "")}>{fixed(dscrAm, 2)}x{dscrIo !== null ? `, ${fixed(dscrIo, 2)}x IO` : ""}</td></tr>}
-                {principal > 0 && <tr><td>DSCR covenant</td><td className={"n" + (cov && cov.at < cov.min ? " pf-bad" : "")}>{cov ? <>min {cov.min.toFixed(2)}x<div>{cov.at < cov.min ? `${fixed(cov.at, 2)}x at first test, ` : "First test "}{monthLabel(cov.firstM)}, {cov.every}</div></> : "None"}</td></tr>}
+                {principal > 0 && <tr><td>DSCR covenant</td><td className={"n" + (cov && cov.at < cov.min ? " pf-bad" : "")}>{cov ? `min ${cov.min.toFixed(2)}x` : "None"}</td></tr>}
+                {cov && <tr><td>First test</td><td className={"n" + (cov.at < cov.min ? " pf-bad" : "")}>{monthLabel(cov.firstM)}{cov.at < cov.min ? ` at ${fixed(cov.at, 2)}x` : ""}</td></tr>}
+                {cov && <tr><td>Tested</td><td className="n">{cov.every}</td></tr>}
                 {principal > 0 && <tr><td><Gloss term="debt yield">Debt yield</Gloss></td><td className={"n" + (dy < 8 ? " pf-warn" : "")}>{fixed(dy, 1)}%</td></tr>}
                 {principal > 0 && prodDef && <tr><td>Rate <WhyButton id={loanWhy(game, prodDef.lender)} lead={loanLead(game, prodDef.lender, selected.ratePct)} /></td><td className={"n" + (negLev ? " pf-bad" : "")}>{selected.ratePct.toFixed(2)}%</td></tr>}
               </tbody>

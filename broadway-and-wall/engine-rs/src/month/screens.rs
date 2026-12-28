@@ -21,8 +21,11 @@ fn dirt(rec: &ParcelRecord) -> bool { rec.class == AssetClass::Land || !truthy(r
 
 /// value.ts asIfOwned, as the object it returns: the disclosed building on the house policy, its roll the paper's.
 pub fn as_if_owned_json(s: &GameState, bbl: &str, price: f64, d: &holding::Disclosure, rec: &ParcelRecord) -> Value {
+    let lease = super::appraise::land_lease_of(s, bbl);
     let mut o = json!({
-        "bbl": bbl, "boughtM": n(s.month.0), "costBasis": n(price), "assessed": n(price), "loan": null,
+        "bbl": bbl, "boughtM": n(s.month.0), "costBasis": n(price), "loan": null,
+        // (on leased land: assessed on the land and the building together, as holding::as_if_owned has it)
+        "assessed": n(if lease.is_some() { price + super::appraise::ground_on(s, rec).pv } else { price }),
         "condition": d.cond.unwrap_or_else(|| holding::initial_condition(rec)),
         "condIdx": n(d.cond_idx.unwrap_or_else(|| holding::cond_idx_for_grade(s, rec, d.cond))),
         "tenants": serde_json::to_value(d.roll.unwrap_or(&[])).unwrap(), "cfHistory": [],
@@ -31,6 +34,7 @@ pub fn as_if_owned_json(s: &GameState, bbl: &str, price: f64, d: &holding::Discl
         "plan": n(s.opsPolicy.as_ref().map_or(1.0, |o| o.plan.0)),
     });
     let m = o.as_object_mut().unwrap();
+    if let Some(g) = lease { m.insert("groundRentOut".into(), serde_json::to_value(g).unwrap()); }
     if let Some(occ) = d.occ { m.insert("occ".into(), n(occ)); }
     if let Some(r) = d.res_rent_psf { m.insert("resRentPsf".into(), n(r)); }
     if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) { m.insert("landmarked".into(), Value::Bool(true)); }

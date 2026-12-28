@@ -120,20 +120,20 @@ export function BooksPage() {
           <div className="page-section-head">Property tax appeals</div>
           {pendingAppeals.length > 0 && (
             <table className="tb tb-pick">
-              <thead><tr><th>Pending appeals</th><th className="n">Decision</th><th className="n">Odds</th></tr></thead>
+              <thead><tr><th>Pending appeals</th><th className="n">Decision</th></tr></thead>
               <tbody>
                 {pendingAppeals.map(({ bbl, address, appeal }) => (
-                  <tr key={bbl} onClick={() => goProperty(bbl)}><td>{address}</td><td className="n">{monthLabel(appeal.decideM)}</td><td className="n">{(appeal.odds * 100).toFixed(0)}%</td></tr>
+                  <tr key={bbl} onClick={() => goProperty(bbl)}><td>{address}</td><td className="n">{monthLabel(appeal.decideM)}</td></tr>
                 ))}
               </tbody>
             </table>
           )}
           {appealable.length > 0 && (
             <table className={"tb tb-pick" + (pendingAppeals.length ? " cap-gap" : "")}>
-              <thead><tr><th>Over-assessed</th><th className="n">You save/yr if won</th><th className="n">Savings end</th><th className="n">Odds</th><th className="n">Appeal cost</th></tr></thead>
+              <thead><tr><th>Over-assessed</th><th className="n">You save/yr if won</th><th className="n">Savings end</th><th className="n">Appeal cost</th></tr></thead>
               <tbody>
                 {appealable.map((a) => (
-                  <tr key={a.bbl} onClick={() => goProperty(a.bbl)}><td>{a.address}</td><td className="n">{usd(a.yours)}</td><td className="n">{monthLabel(a.untilM)}</td><td className="n">{(a.odds * 100).toFixed(0)}%</td><td className="n">{usd(a.fee)}</td></tr>
+                  <tr key={a.bbl} onClick={() => goProperty(a.bbl)}><td>{a.address}</td><td className="n">{usd(a.yours)}</td><td className="n">{monthLabel(a.untilM)}</td><td className="n">{usd(a.fee)}</td></tr>
                 ))}
               </tbody>
             </table>

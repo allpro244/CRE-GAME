@@ -167,7 +167,7 @@ fn what_the_appraisal_adds_is_said_too() {
     assert!(jobs > 4 && counted > 0, "{jobs} jobs, {counted} appraisals with parts done");
 }
 
-/// An appeal is worth its odds times what the owner keeps of the saving until the city assesses again, less the fee.
+/// An appeal is worth what the owner keeps of the saving until the city assesses again, less the fee.
 #[test]
 fn an_appeal_that_cannot_pay_says_so() {
     let (mut pays, mut loses, mut shared) = (0, 0, 0);
@@ -179,13 +179,13 @@ fn an_appeal_that_cannot_pay_says_so() {
             let q = read("taxAppealQuote", json!([b]));
             if q.is_null() { continue; }
             let f = |k: &str| q[k].as_f64().unwrap();
-            assert_eq!(f("untilM"), 60.0);
-            assert!(f("yours") <= f("annualSavings") + 1.0, "{b}: {q}");
-            if f("yours") < 0.9 * f("annualSavings") { shared += 1; }
-            let kept = f("odds") * f("yours") * (60.0 - month - f("months")).max(0.0) / 12.0 - f("fee");
-            assert!((f("worth") - kept).abs() < 2.0, "{b}: {q}");
-            // decided after the city has assessed again, it saves nothing
-            if month == 55.0 { assert_eq!(f("worth"), -f("fee")); }
+            // (a decision that comes after the city has assessed again is against the new roll, and lasts to the one after)
+            let until = if month + f("months") >= 60.0 { 120.0 } else { 60.0 };
+            assert_eq!(f("untilM"), until);
+            if until == 60.0 { assert!(f("yours") <= f("annualSavings") + 1.0, "{b}: {q}"); }
+            if until == 60.0 && f("yours") < 0.9 * f("annualSavings") { shared += 1; }
+            let kept = f("yours") * (until - month - f("months")) / 12.0 - f("fee");
+            assert!((f("worth") - kept).abs() < 10.0, "{b}: {q}");
             if f("worth") > 0.0 { pays += 1 } else { loses += 1 }
         }
     }

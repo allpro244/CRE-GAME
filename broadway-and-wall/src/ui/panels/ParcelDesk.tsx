@@ -1220,7 +1220,7 @@ function ParcelPanelInner({
                 return (
                   <tr key={p.id}>
                     <td>{p.label}</td><td>{e.state === "running" ? "Under way" : isNew ? "As new" : what}</td>
-                    <td className={"n" + (!isNew && e.left < 0 ? " bad" : "")}>{isNew || e.state === "running" ? "" : usd(e.left)}</td><td className="n">{isNew || e.state === "running" ? "" : usdSigned(e.adds)}</td>
+                    <td className={"n" + (!isNew && e.left < 0 ? " bad" : "")}>{isNew || e.state === "running" ? "" : usd(e.left)}</td><td className="n">{isNew || e.state === "running" || holding.yrApprY === undefined ? "" : usdSigned(e.adds)}</td>
                     <td className="n">{e.dueM <= game.month ? "Now" : monthLabel(e.dueM)}</td><td className="n">{p.months} mo</td>
                     <td className="n"><button className="btn btn-sm" disabled={isNew || !!holding.program} title={holding.program ? "One program at a time" : undefined}
                       onClick={() => useStore.getState().program(selectedBBL, p.id)}>Replace {usd(programCost(rec, game, p))}</button></td>

@@ -680,7 +680,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   }
   // the parts Open items and the buying page call due, by name: a building in fair condition with a lobby past its life said "None"
   const worn = h.condition === "worn" || h.condition === "obsolete";
-  const due = f.built && !h.program ? PROGRAMS.flatMap((p) => { const e = programEffect(game, rec, h, p); return e.state === "due" ? [{ label: p.label, cost: programCost(rec, game, p), left: e.left }] : []; }) : [];
+  const due = f.built && !h.program ? PROGRAMS.flatMap((p) => { const e = programEffect(game, rec, h, p); return e.state === "due" ? [{ label: p.label, cost: programCost(rec, game, p), left: e.left, together: !!e.counted?.ids.includes(p.id) }] : []; }) : [];
   if (f.built && (worn || due.length > 0) && h.renovatingUntilM === undefined) {
     out.push({ key: "cond", tone: h.condition === "obsolete" ? "watch" : "open", verb: due.length > 0 ? "Parts due" : "Condition",
       line: [due.length > 0 && `${due.map((p, i) => (i ? p.label.toLowerCase() : p.label)).join(", ")}, ${usd(due.reduce((a, p) => a + p.cost, 0))}, ${partsPay(due)}.`, worn && `Condition ${h.condition}. Lowers rent and value.`].filter(Boolean).join(" "), act: { kind: "bench", mode: "building", lever: "works", label: "View parts" } });
@@ -692,7 +692,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   }
   const appeal = !h.taxAppeal ? taxAppealQuote(game, parcels, bbl) : null;
   if (appeal && appeal.worth > 0) {
-    out.push({ key: "appeal", tone: "open", verb: "Appeal taxes", line: `Assessed ${usd(appeal.assessed)}, value ${usd(appeal.target)}. Saves you ${usd(appeal.yours)}/yr to ${monthLabel(appeal.untilM)} if won.`, why: `${Math.round(appeal.odds * 100)}% odds, decision in ${appeal.months} mo, fee nonrefundable`, act: { kind: "appeal", label: `Appeal ${usd(appeal.fee)}`, fee: appeal.fee } });
+    out.push({ key: "appeal", tone: "open", verb: "Appeal taxes", line: `Assessed ${usd(appeal.assessed)}, value ${usd(appeal.target)}. Saves you ${usd(appeal.yours)}/yr to ${monthLabel(appeal.untilM)} if won.`, why: `Won if still over value by more than 5% in ${appeal.months} mo, fee nonrefundable`, act: { kind: "appeal", label: `Appeal ${usd(appeal.fee)}`, fee: appeal.fee } });
   }
   if (!f.built && !f.leasedFee && !dev) {
     out.push({ key: "build", tone: "open", verb: "Build", line: "Vacant lot", act: { kind: "bench", mode: "build", label: "Design building" } });

@@ -125,7 +125,14 @@ pub fn marked(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, h: &HoldVie
     let h1 = HoldView { condition: holding::cond_grade(q), cond_idx: Some(q), parts: Some(then), systems_done: systems || h.systems_done, ..h.clone() };
     let now = appraise::holding_value_parts(lp, rec, e, h, Some(month));
     let adds = appraise::holding_value(lp, rec1, e, &h1, Some(month)) - now.value;
-    let over = now.value - appraise::value_left(lp, rec, e, h, Some(month)).value;
-    let adj = super::mark::market_adj(s, rec);
-    Marked { adds: round(adds * adj), done: now.done, cost: round(if now.done == 0 { 0.0 } else { now.works + now.catchUp }), gain: round(over * adj) }
+    let (done, cost, gain) = counted(s, lp, rec, h, &now);
+    Marked { adds: round(adds * super::mark::market_adj(s, rec)), done, cost, gain }
+}
+/// The parts the appraisal `now` counts as replaced, their bill, and what they add over it (as `sum_of` reckons it: the
+/// town's sales move what a building is worth, not what a job costs). None where that is a loss.
+pub fn counted(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, h: &HoldView, now: &appraise::ValueParts) -> (u8, f64, f64) {
+    if now.done == 0 { return (0, 0.0, 0.0); }
+    let cost = now.works + now.catchUp;
+    let gain = (now.value + cost - appraise::value_left(lp, rec, &s.econ, h, Some(s.month.0)).value) * super::mark::market_adj(s, rec) - cost;
+    if gain > 0.0 { (now.done, round(cost), round(gain)) } else { (0, 0.0, 0.0) }
 }

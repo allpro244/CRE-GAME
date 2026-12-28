@@ -16,8 +16,8 @@ fn info(s: &GameState, text: String, bbl: Option<&str>) -> NewsItem {
     NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: bbl.map(str::to_string), why: None, lease: None }
 }
 
-/// An appeal's terms. `annual`: the bill comes down by that a year; `yours`: the part of it your tenants do not get back.
-/// `worth`: the odds of winning times what you keep until the city assesses again (`until`), less the fee.
+/// An appeal's terms. `annual`: the bill comes down by that a year; `yours`: what of that you keep, a year.
+/// `worth`: what you keep until the city assesses again (`until`), less the fee.
 struct Appeal { assessed: f64, target: f64, fee: f64, months: f64, odds: f64, annual: f64, yours: f64, until: f64, worth: f64 }
 /// tax.ts taxAppealQuote, or None where there is nothing to appeal.
 fn tax_appeal_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Option<Appeal> {
@@ -33,15 +33,28 @@ fn tax_appeal_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crat
     let fee = round(max(7_500.0, annual * 0.35));
     let months = round(8.0 + min(10.0, over * 20.0));
     let odds = max(0.15, min(0.90, 0.25 + over * 1.8));
-    // what a vacant floor or a gross lease leaves you to pay, at each assessment
-    let yours = lots::resolve_rec(p, s, snap, bbl).map_or(annual, |rec| {
-        let bill = |v: f64| { let mut x = HoldView::of(&h); x.assessed = Some(v); appraise::property_tax_yr(&rec, &x, &s.econ) };
-        round(max(0.0, bill(assessed) - bill(target)))
-    });
-    // the roll is struck again each REVAL_YEARS (monthclose.rs year_end_tax), and what was won ends with the old one
+    // The board goes by the evidence on the day it decides (leasingmonth.rs tick_tax_appeals): it is won where the roll is
+    // still over by a twentieth. So what it is worth is read as if value holds, with no odds in it. The roll is struck again
+    // each REVAL_YEARS (monthclose.rs year_end_tax): a win lasts to then, and one decided after it is against the new roll.
+    let rec = lots::resolve_rec(p, s, snap, bbl)?;
     let cycle = 12.0 * T::REVAL_YEARS;
-    let until = ((month / cycle).floor() + 1.0) * cycle;
-    let worth = round(odds * yours * max(0.0, until - month - months) / 12.0) - fee;
+    let decided = month + months;
+    let (mut roll, mut until) = (assessed, ((month / cycle).floor() + 1.0) * cycle);
+    if decided >= until {
+        until += cycle;
+        let mk = crate::month::land::market_kept(&s.econ);
+        let lp = value::LandPx::new(&s.econ, mk.as_deref());
+        roll = round(value::freehold_value(&lp, &rec, &s.econ, h.condition.as_str(), h.condIdx.map(|c| c.0)) * crate::month::mark::market_adj(s, &rec));
+    }
+    // what a vacant floor or a gross lease leaves you to pay, your part of the building, and no more than an abatement leaves
+    let saves = |abated: bool| {
+        let bill = |v: f64| { let mut x = HoldView::of(&h); x.assessed = Some(v); if !abated { x.tax_abate = None; } appraise::property_tax_yr(&rec, &x, &s.econ) };
+        if roll > target * 1.05 { max(0.0, bill(roll) - bill(target)) * crate::month::sale::tax_share(s, &h) } else { 0.0 }
+    };
+    let span = until - decided;
+    let abated = h.taxAbate.as_ref().map_or(0.0, |x| max(0.0, min(span, x.untilM.0 - decided)));
+    let kept = (if abated > 0.0 { saves(true) * abated } else { 0.0 } + saves(false) * (span - abated)) / 12.0;
+    let (yours, worth) = (round(kept * 12.0 / span), round(kept) - fee);
     Some(Appeal { assessed, target, fee, months, odds, annual, yours, until, worth })
 }
 

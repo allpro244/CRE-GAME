@@ -399,14 +399,17 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                     }
                 }
             }
-            // (each part due, its price, and what replacing it leaves over that)
-            let worn: Vec<(&str, f64, f64)> = match (p, snap.as_mut()) {
+            // (each part due, its price, what replacing it alone leaves over that, and whether it pays beside the others)
+            let worn: Vec<(&str, f64, f64, bool)> = match (p, snap.as_mut()) {
                 (Some(p), Some(sn)) => crate::month::lots::resolve_rec(p, s, sn, &h.bbl).map_or_else(Vec::new, |rec| {
                     let due = crate::month::devmonth::parts_past_due(s, &rec, h);
                     if due.is_empty() { return Vec::new(); }
                     let mk = crate::month::land::market_kept(&s.econ);
                     let lp = crate::month::value::LandPx::new(&s.econ, mk.as_deref());
-                    due.into_iter().map(|(id, cost, part)| (id, cost, crate::month::renovation::part_left(s, &lp, &rec, h, part, cost))).collect()
+                    let hv = crate::month::holding::HoldView::of(h);
+                    let now = crate::month::appraise::holding_value_parts(&lp, &rec, &s.econ, &hv, Some(month));
+                    let done = crate::month::renovation::counted(s, &lp, &rec, &hv, &now).0;
+                    due.into_iter().map(|(id, cost, part)| (id, cost, crate::month::renovation::part_left(s, &lp, &rec, h, part, cost), done >> part & 1 == 1)).collect()
                 }),
                 _ => Vec::new(),
             };
@@ -417,9 +420,10 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                 let names = if many { format!("{} and {}", ids[..ids.len() - 1].join(", "), ids[ids.len() - 1]) } else { ids[0].to_string() };
                 let names = format!("{}{}", names[..1].to_uppercase(), &names[1..]);
                 let cost: f64 = worn.iter().map(|w| w.1).sum();
-                let lose: f64 = worn.iter().filter(|w| w.2 < 0.0).map(|w| w.1).sum();
-                let pays = if !many { format!("{} after cost {}", if lose > 0.0 { "loss" } else { "gain" }, money(worn[0].2.abs())) }
-                    else if lose <= 0.0 { "each at a gain".to_string() } else if lose >= cost { "each at a loss".to_string() } else { format!("{} of it at a loss", money(lose)) };
+                let lose: f64 = worn.iter().filter(|w| w.2 < 0.0 && !w.3).map(|w| w.1).sum();
+                let pays = if !many && worn[0].2 < 0.0 && worn[0].3 { "a gain with other parts".to_string() }
+                    else if !many { format!("{} after cost {}", if lose > 0.0 { "loss" } else { "gain" }, money(worn[0].2.abs())) }
+                    else if lose <= 0.0 { "all at a gain".to_string() } else if lose >= cost { "all at a loss".to_string() } else { format!("{} of it at a loss", money(lose)) };
                 out.push(Item { soft: Some(true), cost: Some(cost), lose: Some(lose), ..item(format!("parts-due:{}:{}", h.bbl, ids.join("+")),
                     format!("{names} due at {a}. {} to replace, {pays}", money(cost))) });
             }

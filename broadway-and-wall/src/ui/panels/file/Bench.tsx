@@ -694,7 +694,7 @@ export function WorksLever({ f, game, parcels }: P) {
   const now = programEffect(game, rec, h, PROGRAMS[0]).counted, inValue = PROGRAMS.filter((p) => now?.ids.includes(p.id));
   return (
     <div className="pf-rows">
-      {inValue.length > 0 && <div className="pf-lever-text">Best together: {inValue.map((p, i) => (i ? p.label.toLowerCase() : p.label)).join(", ")}. Cost {usd(now.cost)}, gain {usd(now.gain)}, already in the appraisal.</div>}
+      {inValue.length > 0 && <div className="pf-lever-text">Best together: {inValue.map((p, i) => (i ? p.label.toLowerCase() : p.label)).join(", ")}. Cost {usd(now.cost)}, gain {usd(now.gain)}{h.yrApprY !== undefined && ", already in the appraisal"}.</div>}
       {PROGRAMS.map((p) => {
         const grades = partGrades(rec, p.part);
         const g = pick[p.id];
@@ -713,7 +713,7 @@ export function WorksLever({ f, game, parcels }: P) {
               <b>{p.label}</b>
               <span>{what}, {due}, {p.months} mo</span>
               {!isNew && e.state !== "running" && <span className={e.left < 0 ? "pf-bad" : "pf-good"}>{afterCost(e.left)} against leaving it</span>}
-              {!isNew && e.state !== "running" && <span>Appraisal {usdSigned(e.adds)} once done</span>}
+              {!isNew && e.state !== "running" && h.yrApprY !== undefined && <span>Appraisal {usdSigned(e.adds)} once done</span>}
               {e.state === "fresh" && <span>If done when due {usd(e.duePV)}, in today's dollars</span>}
               {e.state !== "running" && !isNew && !h.program && cost > purse && <span className="pf-bad">{has} {usd(purse)}.</span>}
               {e.state !== "running" && (
@@ -788,8 +788,8 @@ function TaxLever({ f, game, parcels }: P) {
             { k: "Assessed value", a: usd(q.assessed), b: usd(q.target) },
             { k: "Property tax/yr", a: usd(bill), b: after(bill, bill2 - bill), tone: "good" },
             ...(shared ? [{ k: "Your share", a: usd(mine), b: after(mine, mine2 - mine), tone: mine2 < mine ? "good" as const : undefined }] : []),
-          ]} note={`If won. ${Math.round(q.odds * 100)}% odds, decided in ${q.months} mo. Savings end ${monthLabel(q.untilM)}, when the city reassesses. Fee not refundable.`} />
-          {q.worth <= 0 && <div className="pf-lever-text pf-bad">Expected loss {usd(-q.worth)} after the fee.</div>}
+          ]} note={`If won: the assessment must still be over value by more than 5% when decided, in ${q.months} mo. Savings end ${monthLabel(q.untilM)}, when the city reassesses. Fee not refundable.`} />
+          {q.worth <= 0 && <div className="pf-lever-text pf-bad">Loses {usd(-q.worth)} after the fee, even if won.</div>}
           {game.cash < q.fee && <div className="pf-lever-text pf-bad">Fee {usd(q.fee)}, cash {usd(game.cash)}.</div>}
           <Acts>
             <button type="button" className="btn btn-sm btn-buy" disabled={game.cash < q.fee} onClick={() => useStore.getState().appealTax(bbl)}>Appeal, {usd(q.fee)}</button>

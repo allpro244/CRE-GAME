@@ -24,7 +24,7 @@ import { useNativeReads } from "@/state/nativeReads";
 const RULES: readonly [string, readonly [string, string][]][] = [
   ["First buildings", START_LINES],
   ["Cash", [
-    ["Cash below zero", "From month 6, creditors take one building at a time, most valuable first. 24 months in a row, or debts with nothing left to take, ends the game."],
+    ["Cash below zero", "From month 6, creditors take the least valuable building that pays what you owe, or the one that pays most. They leave one that pays nothing. The rest of the price is yours, less tax. Each month above zero takes one month off the count. 24 months, or no building left, ends the game."],
     ["End date", "None. Only insolvency ends the game."],
     ["Line of credit", "Cash above one month of debt service pays it down automatically. The limit is reviewed yearly."],
   ]],

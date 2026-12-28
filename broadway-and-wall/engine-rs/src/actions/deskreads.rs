@@ -41,6 +41,7 @@ fn firm_book_stress(s: &GameState) -> Value {
     let out = |label: String, bad: bool, title: String| json!({ "label": label, "bad": bad, "title": title });
     let workouts = s.workouts.as_ref().map_or(0, |w| w.len());
     let ins = s.insolventMs.0;
+    if ins > 0.0 && s.cash.0 >= 0.0 { return out("watch".into(), true, format!("Creditors still count {} of 6 months below zero. Each month you end above zero takes one off.", n2s(ins))); }
     if ins > 0.0 { let m = crate::jsnum::min(6.0, ins); return out("no cash".into(), true, format!("Cash has been below zero for {} month{}. After 6, creditors take your buildings.", n2s(m), if m == 1.0 { "" } else { "s" })); }
     if workouts > 0 {
         let w = workouts as f64;

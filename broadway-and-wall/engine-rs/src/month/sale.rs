@@ -151,13 +151,19 @@ pub fn sale_tax_quote(h: &Holding, price: f64, s: &GameState) -> (f64, f64, f64,
     // progress. Completion transfers this same amount into costBasis once.
     let basis = h.costBasis.0 + h.renovationInProgress.map_or(0.0, |v| v.0);
     let gain = net - (basis - depr);
-    let recapture = max(0.0, min(depr, gain));
-    let appreciation = max(0.0, gain - recapture);
+    let (recapture, appreciation) = gain_parts(gain, depr);
     // a building put up to be sold is a builder's stock: its profit is income, not a gain on an investment (26 USC 1221(a)(1)). One
     // kept a year after it opens is an investment (1222)
     let rate = if built_to_sell(h, s) { T::INCOME_TAX_RATE } else { T::CAP_GAINS_RATE };
-    let tax = round(recapture * T::RECAPTURE_RATE + appreciation * rate);
-    (net, gain, tax, recapture, appreciation)
+    (net, gain, gain_tax(gain, depr, rate), recapture, appreciation)
+}
+fn gain_parts(gain: f64, depr: f64) -> (f64, f64) { let r = max(0.0, min(depr, gain)); (r, max(0.0, gain - r)) }
+/// The tax on a gain: the depreciation taken back at its own rate, the rest at `rate`.
+pub fn gain_tax(gain: f64, depr: f64, rate: f64) -> f64 { let (r, a) = gain_parts(gain, depr); round(r * T::RECAPTURE_RATE + a * rate) }
+/// What is taxed again if a building already sold at `price` brings its owner more later: the gain at `price`, the depreciation, the rate.
+pub fn taxed_at(s: &GameState, h: &Holding, price: f64) -> (f64, f64, f64) {
+    let gain = sale_tax_quote(h, round(price * (1.0 - partner_share(s, h))), s).1;
+    (gain, h.deprTaken.map_or(0.0, |v| v.0), if built_to_sell(h, s) { T::INCOME_TAX_RATE } else { T::CAP_GAINS_RATE })
 }
 /// actions.ts saleGains: (the owner's gain, the building's).
 pub fn sale_gains(s: &GameState, h: &Holding, price: f64) -> (f64, f64) {

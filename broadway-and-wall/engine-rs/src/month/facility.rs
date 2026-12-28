@@ -307,7 +307,7 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         let mark = cr::owned_holding_value(s, dv, p, snap, &h);
         let (px, bid, winner) = super::maturities::Town::new(s, p).read(s, |lp, recs, lot_for| {
             let lot = lot_for(&rec);
-            super::maturities::foreclosure_sale(s, lp, recs, &rec, bbl, mark, need - gross, lot.as_ref())
+            super::maturities::foreclosure_sale(s, lp, recs, &rec, bbl, mark, need - gross, 0.0, lot.as_ref())
         });
         gross += px;
         taken += 1;
@@ -324,7 +324,6 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         s.lastTradeM.get_or_insert_with(JsMap::new).set(bbl, s.month);
         s.lois.retain(|l| l.bbl != *bbl);
         super::deedexit::leave_deed_cond(s, bbl);
-        let cond = s.holdings.get(bbl).unwrap().condition.as_str();
         s.holdings.remove(bbl);
         if let Some(w) = s.workouts.as_mut() { w.remove(bbl); }
         super::playerexit::mark_sponsor(s, SponsorEventKind::Seized, &rec.address, 0.0);
@@ -332,8 +331,8 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         let lender = s.facility.as_ref().unwrap().lender.clone();
         // (the pool is sold for one debt: what it left is said for them all, below)
         if let Some(e) = s.exits.last_mut() { e.takenBy = Some(lender.clone()); }
-        let r = super::insolvency::Reo { lender, loan_basis: min(mark, px), reo_loss: 0.0, share: None };
-        let buyer = super::insolvency::convey_foreclosed(s, p, &rec, px, bid, winner, &seller, "a receiver", Some(cond), mark, Some(&r));
+        let r = super::insolvency::Reo { lender, loan_basis: Some(min(mark, px)), reserve: 0.0, reo_loss: 0.0, share: None, kept: None };
+        let buyer = super::insolvency::convey_foreclosed(s, p, &rec, px, bid, winner, &seller, mark, &r);
         if buyer.is_none() { reo.push((bbl.clone(), px)); }
     }
     let (balance, lender, recourse) = { let f = s.facility.as_ref().unwrap(); (f.balance.0, f.lender.clone(), f.recourse) };

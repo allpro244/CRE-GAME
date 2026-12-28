@@ -861,7 +861,7 @@ export function checkInvariants(E, s, parcels, prev) {
     //
     // WHAT A LEVY HANDS BACK, AND WHAT IT DOES NOT.
     //
-    // The general creditors take the most valuable thing you own and sell it,
+    // The general creditors take a building of yours and sell it,
     // and the money used to arrive as if a buyer had walked in off the street:
     // the whole gross, no commission, no stamps, no legal, no tax on the gain,
     // and the lien netted but nothing else. Measured on a free-and-clear

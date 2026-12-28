@@ -7127,4 +7127,6 @@ export interface ReoSurplus {
         amt: number;
     }[];
     owner: string;
+    /** your part of it, and what the tax on it is worked out from, where your creditors hold the building (insolvency.rs) */
+    kept?: { share: number; gain: number; depr: number; rate: number };
 }

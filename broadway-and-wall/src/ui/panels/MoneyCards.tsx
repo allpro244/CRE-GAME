@@ -68,6 +68,8 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     acts = [["Pay down or refinance", () => open("money")], ["Turn off automatic paydown", () => { done(); st.setAutoCure(false); }]];
   } else if (c.kind === "taken") {
     const one = c.lost.length === 1 ? c.lost[0] : null, creditors = c.by === "creditors";
+    // nobody outbid them, so they hold it: what it resells for over this price comes to you (insolvency.rs)
+    const held = !!one && creditors && game.listings.some((l) => l.bbl === one.bbl && l.reoSurplus?.kept);
     const gap = one && creditors ? one.price - one.owed - c.cash : 0;
     title = `${creditors ? "Taken by your creditors" : "Foreclosed"}, ${one ? one.address : `${c.lost.length} buildings`}`;
     if (!creditors) kicker = `${c.by}, ${kicker}`;
@@ -77,6 +79,7 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
       // (what the sale cost, or the card's own figures do not add up: $4.50M less $1.58M was $2.44M)
       one && gap >= 1000 && ["Tax and selling costs", usdSigned(-gap)],
       c.cash < 0 ? ["Cost to you", usd(-c.cash), "neg"] : ["Left to you", c.cash > 0 ? usd(c.cash) : "None"],
+      held && ["If they resell it for more", "The rest is yours, less tax"],
       ["Cash", usd(game.cash), game.cash < 0 ? "neg" : ""],
     ];
     acts = game.cash < 0 && Object.keys(game.holdings).length > 0 ? [["Open portfolio", () => { done(); st.setPage("portfolio"); }]] : [["Open debt", () => { done(); st.setPage("debt"); }]];

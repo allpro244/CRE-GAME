@@ -29,7 +29,7 @@ fn equity_in(s: &GameState, h: &Holding) -> f64 {
     let job = s.developments.get(&h.bbl).map_or(0.0, |d| max(d.equityBudget.0, d.equitySpent.0));
     part_of(s, h) * max(0.0, h.costBasis.0 - debt(h) + job)
 }
-fn is_land(rec: &ParcelRecord) -> bool { rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) }
+pub(super) fn is_land(rec: &ParcelRecord) -> bool { rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) }
 
 /// What the fund has in each kind: (its largest deal, its jobs, its vacant land), at cost.
 pub fn used(s: &GameState, p: &JsMap<ParcelRecord>) -> (f64, f64, f64) {
@@ -52,7 +52,11 @@ fn over(what: &str, limit: f64, size: f64, would: f64) -> Option<String> {
 pub fn buy_refusal(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, equity: f64) -> Option<String> {
     let size = bound(s)?.size.0;
     if !(equity > 0.0) { return None; }
-    over("one deal", DEAL, size, equity).or_else(|| if is_land(rec) { over("vacant land", LAND, size, used(s, p).2 + equity) } else { None })
+    over("one deal", DEAL, size, equity).or_else(|| if is_land(rec) { land_refusal(s, p, equity) } else { None })
+}
+/// Why the fund may not put `equity` into vacant land, on top of what it holds.
+pub(super) fn land_refusal(s: &GameState, p: &JsMap<ParcelRecord>, equity: f64) -> Option<String> {
+    over("vacant land", LAND, bound(s)?.size.0, used(s, p).2 + equity)
 }
 /// Why the fund may not start a job that needs `equity` more on a deed it has a part of.
 pub fn job_refusal(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, equity: f64) -> Option<String> {

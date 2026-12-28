@@ -56,6 +56,7 @@ fn town() -> Vec<String> {
 fn new_shops_and_requests_follow_the_tenants_books() {
     let mine = town();
     let (mut seen, mut shops, mut over) = (HashSet::new(), 0, Vec::new());
+    let mut rated = Vec::new();
     let mut requests = 0;
     for _ in 0..18 {
         month();
@@ -95,12 +96,13 @@ fn new_shops_and_requests_follow_the_tenants_books() {
                 let age = m - t.rentM.unwrap_or(t.startM).0;
                 if !(age > 0.0 && age % 12.0 == 0.0) { continue; }
                 let g = t.fin.as_ref().map_or(2.0, leasereads::fin_grade);
-                assert!(t.credit.0 <= g, "{} at {b} is rated {} a year on, and its books say {g}", t.name, t.credit.0);
+                if t.credit.0 > g { rated.push(format!("{} at {b} is rated {} a year on, and its books say {g}", t.name, t.credit.0)); }
             } }
         });
     }
     assert!(shops > 20 && requests > 5, "{shops} new shops, {requests} requests: too few to tell");
-    assert!(over.is_empty(), "{} of {shops} new shops signed for over one and a half times what they have for rent: {}", over.len(), over[0]);
+    assert!(over.is_empty() && rated.is_empty(), "{} of {shops} new shops signed for over one and a half times what they have for rent: {:?}. {} covenants stale: {:?}",
+        over.len(), over.first(), rated.len(), rated.first());
 }
 
 fn request(s: &mut GameState, b: &str, i: usize, id: f64, psf: f64) {

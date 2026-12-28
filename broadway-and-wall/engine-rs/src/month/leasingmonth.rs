@@ -202,9 +202,9 @@ fn age_marketed_space(rec: &ParcelRecord, h: &mut Holding, m: f64) {
 
 /// The share of an owner's rent at which one tenant is said on its own: 10%, where a public company must name a customer
 /// [S] (FASB ASC 280-10-50-42, major customers; SFAS 131, 1997).
-const MAJOR_TENANT: f64 = 0.10;
+pub const MAJOR_TENANT: f64 = 0.10;
 /// A year of all the rent the player collects: the commercial leases, and the apartments let at what their tenants pay.
-fn rent_collected(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) -> f64 {
+pub fn rent_collected(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) -> f64 {
     let mut sum = 0.0;
     for (bbl, h) in &s.holdings.0 {
         for t in &h.tenants { sum += t.rentPsf.0 * t.sf.0; }
@@ -245,7 +245,8 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
     stamp_approaches(s, p, snap);
     {
         let (holdings, devs) = (&s.holdings, &s.developments);
-        s.lois.retain(|l| l.expiresM.0 > q && holdings.get(&l.bbl).is_some_and(|h| !on(h.groundLeased))
+        // (one touring on the player's counter has its answer to give first)
+        s.lois.retain(|l| (l.expiresM.0 > q || l.awaitM.is_some() && l.pending.is_some()) && holdings.get(&l.bbl).is_some_and(|h| !on(h.groundLeased))
             && (l.kind != LOIKind::Prelease || devs.get(&l.bbl).is_some()));
     }
     // the tenants who toured answer
@@ -390,8 +391,10 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
 
         // LEASES THAT RAN OUT
         let moved_out: Vec<Tenant> = hr!().tenants.iter().filter(|t| t.endM.0 <= q).cloned().collect();
-        hm!().tenants.retain(|t| t.endM.0 > q);
         if !moved_out.is_empty() {
+            let left: Vec<usize> = hr!().tenants.iter().enumerate().filter(|(_, t)| t.endM.0 <= q).map(|(i, _)| i).collect();
+            hm!().tenants.retain(|t| t.endM.0 > q);
+            signing::letters_follow(s, &bbl, &left);
             let cost_idx = s.econ.costIdx.0;
             let out_sf = moved_out.iter().fold(0.0, |a, t| a + t.sf.0);
             let merge_cost = moved_out.iter().fold(0.0, |n, mo| n + ld::recombination_cost(&rec, mo, cost_idx));
@@ -503,6 +506,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             let kept = round(t.deposit.map_or(0.0, |d| d.0));
             let why_books = streetmonth::why_tenant_books(s, &t);
             hm!().tenants.remove(i);
+            signing::letters_follow(s, &bbl, &[i]);
             if kept > 0.0 { fund::log_books_deed(s, "noi", kept, &bbl, true); }
             if kept > 0.0 && purse_is_fund(s, hr!()) {
                 if let Some(f) = s.fund.as_mut().and_then(|f| f.val_mut()) { f.deedSettled = Some(JsNum(f.deedSettled.map_or(0.0, |v| v.0) + kept)); }
@@ -916,6 +920,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
 
     tell_small(s, p, snap, small);
     autolease::auto_lease_desk_in(s, &mut dv, p, snap);
+    signing::withdraw_dead_letters(s, p, snap, q, None);
 }
 
 /// leasing.ts settleLeasingPayables: the fit-out and commission cheques that waited for money, paid in

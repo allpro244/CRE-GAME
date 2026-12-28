@@ -29,6 +29,7 @@
  */
 import { landRead } from "@/iface/gen/value";
 import { schemeLabel } from "@/ui/panels/SiteFinder";
+import { buildNow } from "@/ui/kit/scheme";
 import { costPaid } from "@/shared/value";
 import { ownedFigure } from "@/ui/kit/Owner";
 import { demandNow } from "@/iface/gen/demand";
@@ -639,7 +640,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   // a second click on the open answer puts the card back to the list of things to do
   const door = (m: BenchMode) => () => onBench(bench === m ? "todo" : m);
   const { rec, h, bbl, memo: m, debt } = f;
-  const best = maxBuildable(rec), scheme = landRead(rec, game.econ).scheme;
+  const best = maxBuildable(rec), scheme = buildNow(landRead(rec, game.econ));
   const value = m ? m.value : marketAppraisal(game, rec, bbl, h.condition, parcels);
   const br = blockReport(game, parcels, rec.block);
   const drift = br?.drift ?? 0;
@@ -806,7 +807,7 @@ const Roster = memo(function Roster({ f, lens, pick, onClick }: { f: FileRead; l
         {rows.map((x) => (
           <div key={x.idx} data-k={`t${x.idx}`} className={"pf-roster-row" + (pick?.kind === "tenant" && pick.idx === x.idx ? " pf-on" : "")}>
             <i style={{ background: tenantFill(lens, x) }} />
-            <span>{x.t.name}</span>
+            <span>{x.t.name}{(x.t.nonRenewM !== undefined || x.t.leavingFor) && <span className="pf-warn">, leaving</span>}</span>
             <em>{Math.round(x.t.sf).toLocaleString()}</em>
             <em>${(x.rentYr / Math.max(1, x.t.sf)).toFixed(2)}</em>
             <em>{x.monthsLeft <= 0 ? "now" : x.monthsLeft < 24 ? `${x.monthsLeft} mo` : `${(x.monthsLeft / 12).toFixed(1)} yr`}</em>

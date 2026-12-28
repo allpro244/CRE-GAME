@@ -1,5 +1,5 @@
 /**
- * WHAT COULD REPLACE A BUILDING YOU OWN. The best building for the lot (the scheme its land price is worked out on, landRead)
+ * WHAT COULD REPLACE A BUILDING YOU OWN. The best building for the lot (landRead.best, the one Best size names)
  * priced by the engine's own build plan on the lot as it stands, demolition included, and against it everything that
  * goes: the building at today's value, its rent while the new one goes up, the leases bought out and the penalty for
  * repaying its loan early. The loan's balance is cash you need, not a cost: today's value is before the loan. In the
@@ -21,6 +21,7 @@ import { payOffDue } from "@/iface/gen/debt";
 import { allocatedAmount, releaseCost } from "@/iface/gen/facility";
 import { FACILITY_MIN_ASSETS } from "@/shared/facility";
 import { withReadStatus } from "@/iface/runtime";
+import { buildNow } from "@/ui/kit/scheme";
 
 export interface Rebuild {
   bbl: string; rec: ParcelRecord; plan: DevPlan; use: DevUse; floors: number;
@@ -49,6 +50,19 @@ export function releaseOf(g: GameState, parcels: ParcelTable, bbl: string): { ca
   return { cash, over: Math.max(0, cash - allocatedAmount(g, parcels, bbl)) };
 }
 
+/** What it takes to free a building of its leases and its loans: `buyouts` and `penalty` are costs; `payoff` (of it `release`,
+ *  the portfolio facility's) and `clear` are the cash paid, with the loan's balance and the tenants' deposits in them. */
+export function clearingOf(g: GameState, parcels: ParcelTable, h: Holding) {
+  const bq = buyoutQuote(g, h.bbl);
+  const liens = [h.loan, h.mezz].flatMap((l) => (l && l.balance > 0 ? [payOffDue(l, g.month, g.econ)] : []));
+  const pool = releaseOf(g, parcels, h.bbl);
+  return {
+    // the deposits handed back were the tenants' money: cash you need, not a cost
+    buyouts: (bq?.total ?? 0) - (bq?.deposits ?? 0), penalty: liens.reduce((n, l) => n + l.penalty, 0) + pool.over,
+    payoff: liens.reduce((n, l) => n + l.due, 0) + pool.cash, release: pool.cash, clear: bq?.total ?? 0,
+  };
+}
+
 /** A building that can never come down, or is not yours to take down. */
 export const neverRebuilt = (g: GameState, h: Holding): boolean =>
   g.landmarks?.[h.bbl] !== undefined || !!h.groundRentOut || !!h.groundLeased || !!g.developments[h.bbl] || !!g.merged?.[h.bbl];
@@ -57,24 +71,20 @@ export const neverRebuilt = (g: GameState, h: Holding): boolean =>
 export function rebuildOf(g: GameState, parcels: ParcelTable, h: Holding): Rebuild | null {
   const rec = resolveRec(parcels, g, h.bbl);
   if (!rec || rec.class === "land" || !(rec.bldgArea > 0) || neverRebuilt(g, h)) return null;
-  const s = landRead(rec, g.econ).scheme;
+  const s = buildNow(landRead(rec, g.econ));
   if (!s) return null;
   const today = ownedHoldingValue(g, parcels, h), use = s.use as DevUse;
   const plan = planDevelopment(g, parcels, h.bbl, use, s.floors, s.coverage, "gmp", undefined, { groundRetail: "auto", ...(s.product ? { product: s.product } : {}) }, CONSTRUCTION_LENDER, 0.5, today);
   if (!plan || !(plan.exitYield > 0)) return null;
-  const bq = buyoutQuote(g, h.bbl);
-  const liens = [h.loan, h.mezz].flatMap((l) => (l && l.balance > 0 ? [payOffDue(l, g.month, g.econ)] : []));
-  const pool = releaseOf(g, parcels, h.bbl);
+  const { buyouts, penalty, payoff, release, clear } = clearingOf(g, parcels, h);
   const parts = {
     worth: plan.stabNoi / (plan.exitYield / 100), build: plan.basisTotal - plan.landBasis - plan.landCarry, lease: plan.leaseUpForgone ?? 0, today,
     rent: Math.max(0, ownedContractNoiYr(g, parcels, h)) * plan.months / 12,
-    // the deposits handed back were the tenants' money: cash you need, not a cost
-    buyouts: (bq?.total ?? 0) - (bq?.deposits ?? 0), penalty: liens.reduce((n, l) => n + l.penalty, 0) + pool.over,
+    buyouts, penalty,
   };
-  const payoff = liens.reduce((n, l) => n + l.due, 0) + pool.cash, clear = bq?.total ?? 0;
   // demolition is paid before the construction loan is there to share it
   const equity = devFundingNeed(plan).whole + plan.ltc * plan.demo;
-  return { bbl: h.bbl, rec, plan, use, floors: plan.floors, ...parts, ...rebuildSum(parts), payoff, release: pool.cash, clear, equity, cash: payoff + clear + equity };
+  return { bbl: h.bbl, rec, plan, use, floors: plan.floors, ...parts, ...rebuildSum(parts), payoff, release, clear, equity, cash: payoff + clear + equity };
 }
 
 /** Every building of yours, a few at a time (readInTurns.ts); the ones that pay a builder's margin, the largest gain first.

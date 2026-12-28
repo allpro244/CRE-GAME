@@ -42,6 +42,16 @@ w.attentionItems = [worn(a, "roof")];
 assert.match(M.buildDocket(g(), parcels, {}, true)[0].title, /^Roof past due at 1 Anchor Ln/);
 w.attentionItems = [];
 
+// SPACE STANDING EMPTY HAS A ROW, the buildings on one; and your own news is not crowded out by the town's
+Object.assign(w, { resolveRec: (_p, _g, bbl) => ({ bbl, class: "office", bldgArea: 10_000 }), rentableSf: 10_000, useRentableSf: 0 });
+const roll = (...sf) => ({ holdings: Object.fromEntries(sf.map((n, i) => [[a, b, c][i], { bbl: [a, b, c][i], tenants: n ? [{ name: "T", sf: n, endM: 90 }] : [] }])) });
+assert.deepEqual(M.buildDocket(g(roll(8_000)), parcels, {}, true), [], "a fifth empty is not worth a row");
+assert.equal(M.buildDocket(g(roll(3_000)), parcels, {}, true)[0].title, "1 Anchor Ln: 7,000 sf vacant");
+assert.equal(M.buildDocket(g(roll(3_000, 9_000, 0)), parcels, {}, true)[0].title, "17,000 sf vacant at 2 buildings");
+const town = [1, 2, 3, 4, 5].map((i) => ({ q: 10, kind: "warn", text: `Somebody failed at ${i} Elsewhere St` }));
+assert.deepEqual(M.buildDocket(g({ ...roll(3_000), news: [...town, { q: 10, kind: "deal", text: "Heron signed at 1 Anchor Ln" }] }), parcels, {}, true).map((r) => r.title), ["Heron signed at 1 Anchor Ln", "1 Anchor Ln: 7,000 sf vacant"]);
+Object.assign(w, { resolveRec: undefined, rentableSf: undefined, useRentableSf: undefined });
+
 // a line kept for two months, on the building it is about
 const lapsed = { key: "lapsed:7", m: 9, stay: true, bbl: a, title: "Battery Laundromat renewal offer lapsed at 1 Anchor Ln" };
 assert.deepEqual(M.buildDocket(g(), parcels, {}, true, [lapsed]).map((r) => r.title), [lapsed.title]);
@@ -73,6 +83,21 @@ assert.deepEqual(M.nearLimits(both({ maturityM: 20 }), parcels).map((r) => [r.ki
 w.ltvTested = false;
 w.dscr = 2;
 assert.deepEqual(M.nearLimits(held, parcels), [], "and no row where it would pass");
+
+// A LOAN IN DEFAULT IS OWED NOW: the forecast left it out
+const late = g({ workouts: { [a]: { bbl: a, cause: "balloon", cure: 3e6 } }, holdings: { [a]: { bbl: a, loan: loan({ balance: 2.8e6 }), tenants: [] } } });
+assert.deepEqual(M.pastDue(late), [{ n: 1, owed: 2.8e6, pay: 3e6 }]);
+late.workouts[a].stage = "forbearance"; late.workouts[a].decideM = 20;
+assert.deepEqual(M.pastDue(late), [{ n: 1, owed: 2.8e6, pay: 3e6, byM: 20 }], "an extended loan is due on its date, not now");
+const called = g({ facility: { balance: 9e6, bbls: [a, b], accelM: 9, maturityM: 20, ratePct: 6, monthlyPmt: 1 } });
+assert.deepEqual([M.pastDue(called).map((x) => x.owed), M.loansDue(called, parcels).length], [[9e6], 0], "a facility its lender has called is owed now, not renewed");
+// what you pay on a loan due if the building is worth 15% less: what every lender lends falls with it, and the best of them writes it
+const dueLoan = { bbl: a, owed: 1e6, loan: 1e6, net: 0.99e6, mine: 1 }, lends = (maxProceeds) => ({ available: true, maxProceeds, points: 0, floating: false });
+w.refiQuotes = { quotes: [lends(1e6)] };
+assert.equal(Math.round(M.shortIfFalls(g(), parcels, dueLoan)), 158_500);
+w.refiQuotes = { quotes: [lends(1e6), lends(2e6)] };
+assert.equal(Math.round(M.shortIfFalls(g(), parcels, dueLoan)), 10_000, "a second lender still covers it, for its fee");
+w.refiQuotes = { quotes: [] };
 
 // THE TAX OF A 1031 EXCHANGE IS IN THE FORECAST
 w.exchangeTaxAtRisk = (ex) => ex.t;

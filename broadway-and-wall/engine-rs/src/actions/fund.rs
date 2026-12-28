@@ -205,6 +205,8 @@ fn buy_from_fund(s: &mut GameState, bbl: &str) -> Outcome {
         let dep = crate::month::deedexit::deposits_on(s.holdings.get(bbl).unwrap());
         s.cash = JsNum(s.cash.0 + dep);
         crate::month::signing::vehicle_pay(s, dep, "deposit");
+        let yours = crate::month::sale::sponsors_gain(s, &h, q.price);
+        crate::month::sale::note_sale_tax(s, yours, q.tax);
         if q.tax > 0.0 { s.taxesPaid = JsNum(s.taxesPaid.0 + q.tax); fund::log_books(s, "taxes", q.tax); }
         let mut ex = Exit { bbl: bbl.into(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: JsNum(q.price), basis: h.costBasis,
             gain: JsNum(crate::month::sale::sale_gains(s, &h, q.price).0), forced: None, equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };

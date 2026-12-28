@@ -82,7 +82,7 @@ fn a_company_is_offered_for_what_it_owns_at_todays_price() {
     let (id, lots_n, blds, ask) = look(|s| lots::with_parcels(|p| {
         let mut sn = lots::TownSnap::new(s, p);
         let mut firms: Vec<(String, usize, usize)> = s.rivals.iter().filter(|r| r.failedM.is_none()).map(|r| {
-            let l = r.bbls.iter().filter(|b| lots::resolve_rec(p, s, &mut sn, b).is_some_and(|x| x.class == AssetClass::Land)).count();
+            let l = r.bbls.iter().filter(|b| lots::resolve_rec(p, s, &mut sn, b).is_some_and(|x| x.class == AssetClass::Land) && takeprivate::job_on(s, &r.id, b).is_none()).count();
             (r.id.clone(), l, r.bbls.len() - l)
         }).filter(|x| x.1 > 0).collect();
         firms.sort_by_key(|x| std::cmp::Reverse(x.2.min(1) * 100 + x.1));

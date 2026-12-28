@@ -27,6 +27,8 @@ fn quote(s: &GameState, p: &P, firm_id: &str) -> Option<Quote> { tp::quote_now(s
 struct Leg { bbl: String, address: String, price: f64, transfer_tax: f64, product: String, principal: f64, equity: f64 }
 /// What a closing costs, as runClose reports it (takeprivate.ts TakePrivateTerms).
 struct Terms { price: f64, premium: f64, real_estate: f64, closing: f64, tt: f64, loans: f64, deposits: f64, need: f64, purse: f64, short: f64, legs: Vec<Leg>,
+    /// the jobs that come with it, stopped ones too,, and the equity they ask of you as they are built (in `need`)
+    jobs: usize, to_build: f64,
     /// what you have once it has closed: the cash, the balance on your line, and what the two would still raise with the new
     /// buildings behind the line (None where it does not close)
     after: Option<(f64, f64, f64)>,
@@ -37,7 +39,7 @@ impl Terms {
         let legs: Vec<Value> = self.legs.iter().map(|l| serde_json::json!({ "bbl": l.bbl, "address": l.address, "price": n(l.price), "transferTax": n(l.transfer_tax),
             "product": l.product, "principal": n(l.principal), "equity": n(l.equity) })).collect();
         let mut v = serde_json::json!({ "price": n(self.price), "premium": n(self.premium), "realEstatePrice": n(self.real_estate), "closingCosts": n(self.closing),
-            "transferTax": n(self.tt), "loans": n(self.loans), "deposits": n(self.deposits), "need": n(self.need), "purse": n(self.purse), "short": n(self.short), "legs": legs });
+            "transferTax": n(self.tt), "loans": n(self.loans), "deposits": n(self.deposits), "need": n(self.need), "purse": n(self.purse), "short": n(self.short), "jobs": self.jobs, "toBuild": n(self.to_build), "legs": legs });
         if let Some((cash, line, left)) = self.after { v["after"] = serde_json::json!({ "cash": n(cash), "line": n(line), "left": n(left) }); }
         if let Some(why) = &self.blocked { v["blocked"] = Value::from(why.clone()); }
         v
@@ -77,23 +79,28 @@ fn allocate(q: &Quote, price: f64) -> Vec<f64> {
     }).collect()
 }
 
-/// What stopped a closing: the money ran out, with this much raised in all by then, or a deed nobody can convey, and why.
-enum Stop { Short(f64), Blocked(String) }
+/// What stopped a closing: the money ran out, with this much raised in all by then, or it closes and leaves too little to
+/// finish the jobs, with this much in all, or a deed nobody can convey, and why.
+enum Stop { Short(f64), Equity(f64), Blocked(String) }
 /// The deeds conveyed one after another on a copy of the state, each on the best loan its lender will really write, and in
 /// cash where none will (a buyer with one loan refused pays that building off or borrows elsewhere; it does not lose the
 /// firm). `drawn`: the cash and credit it took, the tenants' deposits that came with the deeds counted in.
-struct Closing { cur: GameState, legs: Vec<Leg>, loans: f64, drawn: f64, stop: Option<Stop> }
-fn close_deeds(mut cur: GameState, p: &P, q: &Quote, shares: &[f64], taxes: &[f64], financing: &str, unfunded: bool) -> Closing {
+struct Closing { cur: GameState, legs: Vec<Leg>, loans: f64, drawn: f64, stop: Option<Stop>,
+    /// the equity its jobs under way ask of you once they are yours, after their new construction loans
+    to_build: f64 }
+fn close_deeds(mut cur: GameState, p: &P, q: &Quote, shares: &[f64], taxes: &[f64], jobs: &[GameStateCityJobsItem], financing: &str, unfunded: bool) -> Closing {
     let (cash0, loc0) = (cur.cash.0, cur.loc.balance.0);
     let drawn = |cur: &GameState| (cash0 - cur.cash.0) + (cur.loc.balance.0 - loc0);
     let raise = |cur: &mut GameState| { let mut snap = TownSnap::new(cur, p); let mut dv = DeskViews::new(p); crate::month::credit::fundable_now(cur, &mut dv, p, &mut snap, true) };
     let o = super::purchase::Opts { entity: true, no_exchange: false, receiver_for: None, unfunded };
-    let (mut legs, mut loans, mut stop) = (Vec::new(), 0.0, None);
+    let (mut legs, mut loans, mut stop, mut to_build) = (Vec::new(), 0.0, None, 0.0);
     'deeds: for (i, (bbl, address, _, land)) in q.deed_rows.iter().enumerate() {
         let (share, leg_tt) = (shares[i], taxes[i]);
         let mut refused = String::new();
         let mut paid = None;
-        for (pick, equity) in ways(&mut cur, p, bbl, share, *land, financing) {
+        // (a site with a job on it is its new construction lender's to lend on)
+        let job = jobs.iter().find(|j| j.bbl == *bbl);
+        for (pick, equity) in ways(&mut cur, p, bbl, share, *land, if job.is_some() { "cash" } else { financing }) {
             // the tenants' deposits that come with the building are credited at the same table: a gap they cover is no gap
             let have = if unfunded { f64::INFINITY } else { raise(&mut cur) };
             let gap = max(0.0, equity - have).ceil();
@@ -120,6 +127,14 @@ fn close_deeds(mut cur: GameState, p: &P, q: &Quote, shares: &[f64], taxes: &[f6
             }
             if let Some(h) = cur.holdings.get_mut(bbl) { h.costBasis = JsNum(h.costBasis.0 + leg_tt); }
         }
+        if let Some(j) = job {
+            match crate::month::takeover::assume_job(&mut cur, p, j) {
+                Some(equity) => to_build += equity,
+                // (a stopped one nobody will lend on is a site to clear)
+                None if j.orphaned == Some(true) => {}
+                None => { stop = Some(Stop::Blocked(format!("No lender will finance the rest of the job at {address}. Nothing has closed."))); break }
+            }
+        }
         let loan = cur.holdings.get(bbl).and_then(|h| h.loan.val());
         let principal = loan.map_or(0.0, |l| l.principal.0);
         let product = loan.map_or_else(|| "cash".to_string(), |l| l.product.clone());
@@ -127,7 +142,12 @@ fn close_deeds(mut cur: GameState, p: &P, q: &Quote, shares: &[f64], taxes: &[f6
         legs.push(Leg { bbl: bbl.clone(), address: address.clone(), price: share, transfer_tax: leg_tt, product, principal, equity });
     }
     let drawn = drawn(&cur);
-    Closing { cur, legs, loans, drawn, stop }
+    // no construction lender lends to a buyer that cannot put in its share (takeover.rs takeover_equity_need)
+    if stop.is_none() && to_build > 0.0 && !unfunded {
+        let have = max(0.0, raise(&mut cur) - crate::month::buy::held_by_raises(&cur, None));
+        if have < to_build { stop = Some(Stop::Equity(drawn + have)); }
+    }
+    Closing { cur, legs, loans, drawn, stop, to_build }
 }
 
 /// takeprivate.ts runClose: the closing on a copy of the state. Ok(the state after) or Err((why, terms)). Short of money,
@@ -138,7 +158,7 @@ fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financi
     if !(real_estate > 0.0) {
         let why = format!("That is less than the firm's {} of cash after its debt. Offer more than {}.", money(q.cash), in_full(q.cash - q.debt));
         let premium = if q.property_equity > 0.0 { (px - q.cash) / q.property_equity } else { 0.0 };
-        let terms = Terms { price: px, premium, real_estate, closing: 0.0, tt: 0.0, loans: 0.0, deposits: 0.0, need: 0.0, purse: 0.0, short: 0.0, legs: Vec::new(), after: None, blocked: Some(why.clone()) };
+        let terms = Terms { price: px, premium, real_estate, closing: 0.0, tt: 0.0, loans: 0.0, deposits: 0.0, need: 0.0, purse: 0.0, short: 0.0, to_build: 0.0, jobs: 0, legs: Vec::new(), after: None, blocked: Some(why.clone()) };
         return (Err(why), terms);
     }
     let shares = allocate(q, real_estate);
@@ -150,23 +170,30 @@ fn run_close(s: &GameState, p: &P, firm_id: &str, q: &Quote, price: f64, financi
     cur.listings.retain(|l| !set.contains(&l.bbl.as_str()));
     cur.approaches = JsMap::of(cur.approaches.0.iter().filter(|(b, _)| !set.contains(&b.as_str())).cloned().collect());
     cur.portfolios = Some(cur.portfolios.take().unwrap_or_default().into_iter().filter(|x| x.player == Some(true) || !x.bbls.iter().any(|b| set.contains(&b.as_str()))).collect());
+    // its construction loans are repaid with the rest of its debt, and its jobs become yours with their sites
+    let mut jobs: Vec<GameStateCityJobsItem> = Vec::new();
+    for j in cur.cityJobs.iter_mut().flatten().filter(|j| j.firmId.as_deref() == Some(firm_id) && set.contains(&j.bbl.as_str())) {
+        jobs.push(j.clone());
+        (j.debt, j.orphaned) = (Some(JsNum(0.0)), Some(true));
+    }
     let rate = crate::month::firmplans::transfer_tax_rate(s);
     let taxes: Vec<f64> = q.deed_rows.iter().map(|d| round(d.2 * rate)).collect();
     let tt = taxes.iter().fold(0.0, |a, x| a + x);
     let closing = shares.iter().fold(0.0, |a, x| a + round(x * crate::month::tables::BUY_CLOSING));
     let before = cur.clone();
-    let mut run = close_deeds(cur, p, q, &shares, &taxes, financing, false);
+    let mut run = close_deeds(cur, p, q, &shares, &taxes, &jobs, financing, false);
     let mut short = 0.0;
-    if let Some(Stop::Short(had)) = run.stop {
+    if let Some(Stop::Short(had) | Stop::Equity(had)) = run.stop {
         // (what the line lends moves as the loans and the buildings come on: the figure is what it was when the money ran out)
-        purse = min(purse, had);
-        run = close_deeds(before, p, q, &shares, &taxes, financing, true);
-        if run.stop.is_none() { short = max(1.0, run.drawn - purse); }
+        // (and after a closing it counts what the buildings bought added)
+        purse = if matches!(run.stop, Some(Stop::Equity(_))) { had } else { min(purse, had) };
+        run = close_deeds(before, p, q, &shares, &taxes, &jobs, financing, true);
+        if run.stop.is_none() { short = max(1.0, run.drawn + run.to_build - purse); }
     }
     let premium = if q.property_equity > 0.0 { (px - q.cash) / q.property_equity } else { 0.0 };
     let blocked = match run.stop { Some(Stop::Blocked(why)) => Some(why), _ => None };
-    let (mut cur, loans) = (run.cur, run.loans);
-    let mut terms = Terms { price: px, premium, real_estate, closing, tt, loans, deposits: q.deposits, need: run.drawn, purse, short, legs: run.legs, after: None, blocked: blocked.clone() };
+    let (mut cur, loans, to_build) = (run.cur, run.loans, run.to_build);
+    let mut terms = Terms { price: px, premium, real_estate, closing, tt, loans, deposits: q.deposits, need: run.drawn + to_build, purse, short, to_build, jobs: jobs.len(), legs: run.legs, after: None, blocked: blocked.clone() };
     if let Some(e) = blocked { return (Err(e), terms); }
     if short > 0.0 { return (Err("You cannot fund this closing. Nothing has closed.".into()), terms); }
     // the firm retired from the street: its deeds yours, its paper repaid at par, its shell cleared
@@ -291,8 +318,12 @@ fn quote_json(s: &GameState, p: &P, firm_id: &str) -> Value {
         noi += dn;
         // parts past their life, at what replacing them costs: the appraisal allows for them, the closing does not pay for them
         if !*land { due += crate::month::devmonth::parts_past_due(s, &rec, &serde_json::from_value(serde_json::json!({ "bbl": bbl, "boughtM": s.month.0, "costBasis": 0, "loan": null, "condition": vessel.condition, "condIdx": vessel.cond_idx, "tenants": [], "cfHistory": [] })).expect("a building as it stands")).iter().fold(0.0, |a, x| a + x.1); }
+        let job = tp::job_on(s, firm_id, bbl);
         let cls = if *land { Value::from("land") } else { serde_json::to_value(rec.class).unwrap_or(Value::Null) };
         serde_json::json!({ "bbl": bbl, "address": address, "cls": cls, "sf": if *land { n(0.0) } else { n(rec.bldgArea.0) }, "land": land,
+            "work": job.map(|j| serde_json::json!({ "done": n(crate::month::orphans::half_built_of(j).progress.0), "left": n(round(crate::month::orphans::to_finish(j))), "opensM": n(j.deliverM.0), "stopped": j.orphaned == Some(true),
+                // what the town's builders would pay for it as it stands: most of what its owners ask over net worth
+                "sells": n(q.deed_values.iter().find(|x| x.0 == *bbl).map_or(0.0, |x| x.1)) })),
             "value": n(*value), "noi": n(dn), "occ": n(occ), "deposits": n(dep) })
     }).collect();
     let premium = if q.property_equity > 0.0 { (q.ask - q.cash) / q.property_equity } else { 1.0 };

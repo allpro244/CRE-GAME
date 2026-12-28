@@ -684,10 +684,12 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             // what you get, and today's price: the board's own quote, which is what the firm's page asks
             let q = p.and_then(|p| crate::month::takeprivate::quote_now(s, p, &o.firmId));
             let ask = q.as_ref().map_or(o.ask.0, |q| q.ask);
-            let lots = q.as_ref().map_or(0, |q| q.deed_rows.iter().filter(|r| r.3).count());
-            let blds = q.as_ref().map_or_else(|| s.rivals.iter().find(|r| r.id == o.firmId).map_or(0, |r| r.bbls.len()), |q| q.deeds - lots);
+            let land = q.as_ref().map_or(0, |q| q.deed_rows.iter().filter(|r| r.3).count());
+            let sites = q.as_ref().map_or(0, |q| q.deed_rows.iter().filter(|r| r.3 && crate::month::takeprivate::job_on(s, &o.firmId, &r.0).is_some()).count());
+            let blds = q.as_ref().map_or_else(|| s.rivals.iter().find(|r| r.id == o.firmId).map_or(0, |r| r.bbls.len()), |q| q.deeds - land);
             let n = |k: usize, one: &str| format!("{k} {one}{}", if k == 1 { "" } else { "s" });
-            let holds = match (blds, lots) { (0, 0) => "which owns no buildings".into(), (b, 0) => n(b, "building"), (0, l) => n(l, "vacant lot"), (b, l) => format!("{} and {}", n(b, "building"), n(l, "vacant lot")) };
+            let own: Vec<String> = [(blds, "building"), (sites, "building project"), (land - sites, "vacant lot")].iter().filter(|x| x.0 > 0).map(|x| n(x.0, x.1)).collect();
+            let holds = match own.split_last() { None => "which owns no buildings".into(), Some((l, [])) => l.clone(), Some((l, rest)) => format!("{} and {l}", rest.join(", ")) };
             out.push(Item { last_m: Some(o.expiresM.0), ..item(format!("take-private:{}:{}", o.firmId, ns(o.m.0)),
                 format!("{} board will sell you the company, {}, for about {}. Answer by {}", crate::month::takeprivate::poss(&o.name),
                     holds, money(ask), month_label(o.expiresM.0))) });

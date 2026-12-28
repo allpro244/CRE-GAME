@@ -290,6 +290,16 @@ pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls:
         let Some(rec) = lot.rec.as_ref().filter(|_| !has) else { continue };
         if let Some(sold) = s.econ.heldTenants.as_ref().and_then(|m| m.get(bbl)).cloned() {
             let book = s.econ.heldBooks.as_ref().and_then(|m| m.get(bbl)).cloned();
+            // (a renewal signed ahead starts with the new owner: this year's costs for its base, and no more space held for it)
+            let pending = sold.clone();
+            let sold = super::holding::signed_roll(&sold, month).map_or(sold, |mut v| {
+                let lp = value::LandPx::new(&s.econ, market.as_ref());
+                for (t, _) in v.iter_mut().zip(&pending).filter(|(_, was)| was.renewal.is_some()) {
+                    let u = t.r#use.map_or_else(|| rec.class.as_str().to_string(), |u| u.as_str().to_string());
+                    t.baseStopPsf = Some(JsNum(fixed(super::leasereads::expense_load_psf(&lp, rec, &s.econ, super::holding::initial_condition(rec), &u, None), 2)));
+                }
+                v
+            });
             let mut roll = StreetRoll { t: sold.into_iter().filter(|t| t.r#use != Some(TenantUse::Multifamily)).collect(), vac: None, vsf: None, ready: None, ask: None, broker: None };
             if let Some(b) = book {
                 roll.ask = b.ask.map(|a| serde_json::from_value(serde_json::to_value(a).unwrap()).expect("an asking book"));
@@ -297,7 +307,7 @@ pub fn sync_street_rolls(s: &mut GameState, parcels: &JsMap<ParcelRecord>, bbls:
                 roll.vsf = b.vsf;
                 if let Some(r) = b.ready.filter(|r| !r.is_empty()) {
                     let dom = lots::uses(rec).into_iter().next().unwrap_or_else(|| "office".into());
-                    roll.ready = Some(r.into_iter().filter(|x| x.readyM.0 > month)
+                    roll.ready = Some(r.into_iter().filter(|x| x.readyM.0 > month && !pending.iter().any(|t| super::holding::held_for(t, x.sf.0, x.readyM.0)))
                         .map(|x| StreetRollReadyItem { r#use: as_enum(x.r#use.map_or(dom.as_str(), |u| u.as_str())), sf: x.sf, readyM: x.readyM }).collect());
                 }
             }

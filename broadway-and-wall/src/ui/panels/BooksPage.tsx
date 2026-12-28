@@ -69,6 +69,7 @@ export function BooksPage() {
   const nw = nwOf(game, parcels);
   // e.gain is the taxable gain, on the depreciated cost; the tile says price less cost.
   const realized = game.exits.reduce((a, e) => a + e.price - e.basis, 0);
+  const yearLoss = (game.salesTax ?? []).reduce((a, r) => a + r.loss, 0);
   const exits = game.exits ?? [];
   const achieved = MILESTONES.filter((m) => game.milestones?.[m.id] !== undefined);
   const holdings = Object.values(game.holdings).filter((h) => !game.merged?.[h.bbl]);
@@ -95,6 +96,7 @@ export function BooksPage() {
           ["Properties sold", String(game.exits.length)],
           ["Gain on sales, all time", usd(realized), realized < 0 ? "neg" : ""],
           ["Taxes paid, all time", usd(game.taxesPaid ?? 0)],
+          yearLoss > 0 && ["Losses on sales, off January's tax", usd(yearLoss)],
           (game.taxLossCarry ?? 0) > 0 && [`Tax loss carryforward, max ${(NOL_SHELTER_CAP * 100).toFixed(0)}% of a year's income`, usd(game.taxLossCarry ?? 0)],
         ]} />
       </div>

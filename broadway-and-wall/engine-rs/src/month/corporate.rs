@@ -366,6 +366,9 @@ fn mergers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     }
 }
 
+/// The board's quote for one firm, on the town as it stands (takeprivate::take_private_quote).
+pub fn quote_of(s: &GameState, p: &JsMap<ParcelRecord>, i: usize) -> takeprivate::Quote { with_reads(s, p, |lp, recs, mk| takeprivate::take_private_quote(s, lp, recs, mk, &s.rivals[i])) }
+
 // ---------------------------------------------------------------- platform sales
 
 const INSTITUTIONS: [&str; 6] = ["Commonwealth Teachers' Pension", "Hanover Mutual", "Northern Assurance", "the State Employees' Fund",

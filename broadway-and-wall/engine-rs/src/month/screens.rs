@@ -232,8 +232,22 @@ pub fn portfolio_occupancy(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut To
 /// quote, and the tallest that could stand is a number nobody would build.
 pub fn max_buildable(rec: &ParcelRecord, e: &Econ) -> Option<(f64, f64, f64)> {
     let (kr, mk) = super::land::rec_of(rec, e).zip(super::land::market_kept(e))?;
-    let Some(b) = crate::land::residual_scheme(&kr, &crate::land::Ctx::new(&mk)) else { return Some((0.0, 0.0, crate::land::value::MIN_COVERAGE)) };
+    let sc = crate::land::residual_scheme(&kr, &crate::land::Ctx::new(&mk));
+    let Some((_, b)) = sc.as_ref().and_then(built_now) else { return Some((0.0, 0.0, crate::land::value::MIN_COVERAGE)) };
     Some((round(rec.lotArea.0 * b.usable / 100.0) * 100.0, b.floors, b.coverage))
+}
+/// WHAT TO BUILD ON A LOT NOW: the use, and its scheme, that leaves the most for the land once it is built and the builder
+/// has its margin. The land's price also discounts each use's bid for the lots that would be built before it (land
+/// queue_factor); an owner who builds today waits behind nobody, so the bids are compared before it.
+pub fn built_now(sc: &crate::land::ResidualScheme) -> Option<(usize, &crate::land::UseScheme)> {
+    let mut top: Option<(f64, usize, &crate::land::UseScheme)> = None;
+    for (u, _, us) in &sc.all {
+        let Some(us) = us.as_ref() else { continue };
+        let w = &us.work;
+        let bid = (w.stab_noi / (w.exit_yield_pct / 100.0) / (1.0 + crate::land::value::DEV_MARGIN) - us.cost_psf * us.built.bldg_area - w.forgone) / (1.0 + w.carry);
+        if top.is_none_or(|t| bid > t.0) { top = Some((bid, *u, us)); }
+    }
+    top.map(|t| (t.1, t.2))
 }
 
 // ---------------------------------------------------------------- space.ts
@@ -332,6 +346,7 @@ pub fn describe_property_event(e: &PropertyEvent) -> Value {
             format!("{}{}", sf_of(e.sf).unwrap_or_else(|| "Large block".into()), amount.map_or(String::new(), |a| format!(" · {} annual rent", money(a)))),
         ),
         PropertyEventKind::Planning => ("Planning decision".into(), e.outcome.clone().unwrap_or_else(|| "Zoning on this site changed.".into())),
+        PropertyEventKind::Replaced => (format!("{} replaced", e.outcome.as_deref().unwrap_or("Part")), amount.map_or(String::new(), money)),
         PropertyEventKind::TenantOut => (
             format!("Tenant out · {}", party("Tenant")),
             format!("{}{}{} · {}", sf_of(e.sf).unwrap_or_else(|| "Space".into()), e.r#use.as_ref().filter(|u| !u.is_empty()).map_or(String::new(), |u| format!(" of {}", use_word(u))),

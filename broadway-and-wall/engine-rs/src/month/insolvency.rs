@@ -25,9 +25,11 @@ pub(super) struct Reo { pub(super) lender: String, pub(super) loan_basis: Option
     pub(super) kept: Option<ReoSurplusKept> }
 /// The seller's name on a building your creditors hold with no lender among them.
 const CREDITORS: &str = "your creditors";
+/// `loan`: the winner's, sized while the building could still be read as it was bid on, its bid then a contract, as on a sale of
+/// yours (sales.rs). Read after the deed left you, its tenants were gone and the bidder found no plan at its own price.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn convey_foreclosed(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, px: f64, bid: bool, winner: Option<usize>,
-    seller: &str, mark: f64, r: &Reo) -> Option<String> {
+    seller: &str, mark: f64, r: &Reo, loan: Option<super::closing::AcqLoan>) -> Option<String> {
     s.listings.retain(|l| l.bbl != rec.bbl);
     let m = s.month.0;
     // the listing's numbers go on the struct, not through JSON: a NaN reserve stays a key, as TypeScript writes it
@@ -45,7 +47,7 @@ pub(super) fn convey_foreclosed(s: &mut GameState, p: &JsMap<ParcelRecord>, rec:
         li.reserve = Some(JsNum(reserve_at(s, px)));
         s.listings.push(li);
         let mut memo = super::firmend::StreetMemo::new();
-        let mut took = match winner { Some(w) => super::buying::rival_buys(s, p, rec, px, Some(w), Some(seller), false, Some("x:receiver"), false, &mut memo), None => None };
+        let mut took = match winner { Some(w) => super::buying::rival_buys_on(s, p, rec, px, Some(w), Some(seller), false, Some("x:receiver"), loan.is_some(), &mut memo, loan), None => None };
         if took.is_none() {
             let mut able = super::closing::rivals_who_can_close(s, p, rec, px);
             let town = Town::new(s, p);
@@ -104,6 +106,27 @@ fn seizable(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap
     out
 }
 
+/// How many more months below zero end the firm: two years of them do.
+pub fn end_in(s: &GameState) -> f64 { max(0.0, 24.0 - s.underwaterMs.map_or(0.0, |v| v.0)) }
+/// Whether your creditors had their chance this month and found nothing that would pay them: what ends the firm now is time
+/// (attention.rs, deskreads.rs and the Debt page say so).
+pub fn nothing_to_take(s: &GameState) -> bool {
+    s.cash.0 < 0.0 && s.insolventMs.0 >= NOTICE_M && !s.exits.iter().any(|e| e.soldM == s.month && e.takenBy.as_deref() == Some("creditors"))
+}
+/// A month with every bill paid takes one month back off each count.
+fn good_month(s: &mut GameState) {
+    s.underwaterMs = Some(JsNum(max(0.0, s.underwaterMs.map_or(0.0, |v| v.0) - 1.0)));
+    s.insolventMs = JsNum(max(0.0, min(NOTICE_M, s.insolventMs.0) - 1.0));
+}
+/// Creditors paid out of a building are owed nothing more, and both counts start again.
+fn paid_off(s: &mut GameState) { if s.cash.0 >= 0.0 { (s.insolventMs, s.underwaterMs) = (JsNum(0.0), Some(JsNum(0.0))); } }
+/// The job in the ground they take, the one most has gone into, of those that would pay them.
+fn job_that_pays(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> Option<Development> {
+    let mut jobs: Vec<Development> = s.developments.0.iter().map(|(_, d)| d.clone()).filter(|d| super::winddown::job_leaves(s, p, snap, d) > 0.0).collect();
+    super::firmops::js_sort_by(&mut jobs, |a, b| (b.equitySpent.0 + b.drawn.0) - (a.equitySpent.0 + a.drawn.0));
+    jobs.into_iter().next()
+}
+
 /// sim.ts insolvencyMonth.
 pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     if s.setup.as_ref().is_some_and(|g| g.sandbox) { s.insolventMs = JsNum(0.0); s.underwaterMs = Some(JsNum(0.0)); return; }
@@ -111,17 +134,13 @@ pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     // such debts become due" (11 USC 303(h)(1), https://www.law.cornell.edu/uscode/text/11/303): the run of months, not
     // the last one. Each count went back to nothing in any month that ended at $1, so a firm below zero four months in
     // five was never touched. A month with every bill paid takes back one month below zero.
-    if !(s.cash.0 < 0.0) {
-        s.underwaterMs = Some(JsNum(max(0.0, s.underwaterMs.map_or(0.0, |v| v.0) - 1.0)));
-        s.insolventMs = JsNum(max(0.0, min(NOTICE_M, s.insolventMs.0) - 1.0));
-        return;
-    }
+    if !(s.cash.0 < 0.0) { good_month(s); return; }
     // (they act from the month a lender would file, and it counts no higher)
-    let was_waiting = s.insolventMs.0 >= NOTICE_M;
+    let was = (s.insolventMs, s.underwaterMs);
     s.insolventMs = JsNum(min(NOTICE_M, s.insolventMs.0 + 1.0));
     s.underwaterMs = Some(JsNum(s.underwaterMs.map_or(0.0, |v| v.0) + 1.0));
     if s.insolventMs.0 == 3.0 { news(s, "Your cash has been below zero for 3 months. In 3 more, creditors start seizing your buildings.".into()); }
-    if s.underwaterMs.map_or(0.0, |v| v.0) >= 24.0 {
+    if end_in(s) <= 0.0 {
         s.gameOver = Nullable::Val(GameStateGameOver { cause: "Insolvency: cash below zero for 24 months. Creditors took over the firm. Game over.".into(), complete: None });
         news(s, "Game over: cash below zero for 24 months. Creditors foreclosed on the portfolio.".into());
         return;
@@ -130,7 +149,7 @@ pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let mut snap = TownSnap::new(s, p);
     let mut dv = streetmonth::DeskViews::new(p);
     credit::cover_cash_shortfall(s, &mut dv, p, &mut snap);
-    if s.cash.0 >= 0.0 { return; }
+    if s.cash.0 >= 0.0 { (s.insolventMs, s.underwaterMs) = was; good_month(s); return; }
     let owned = seizable(s, &mut dv, p, &mut snap, false);
     let mut take = pays_creditors(s, p, &mut dv, &mut snap, &owned);
     if take.is_none() && credit::loc_available(s, &mut dv, p, &mut snap) <= 0.0 && credit::fundable_now(s, &mut dv, p, &mut snap, true) <= 0.0 {
@@ -139,13 +158,11 @@ pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     }
     if let Some(take) = take {
         seize_one(s, p, &mut dv, &mut snap, take);
-        if s.cash.0 >= 0.0 { s.insolventMs = JsNum(0.0); }
+        paid_off(s);
     } else if credit::loc_available(s, &mut dv, p, &mut snap) > 0.0 || credit::fundable_now(s, &mut dv, p, &mut snap, true) > 0.0 {
         credit::cover_cash_shortfall(s, &mut dv, p, &mut snap);
-    } else if s.developments.0.iter().any(|(_, d)| s.holdings.get(&d.bbl).is_some()) {
-        let mut jobs: Vec<Development> = s.developments.0.iter().filter(|(_, d)| s.holdings.get(&d.bbl).is_some()).map(|(_, d)| d.clone()).collect();
-        super::firmops::js_sort_by(&mut jobs, |a, b| (b.equitySpent.0 + b.drawn.0) - (a.equitySpent.0 + a.drawn.0));
-        let d = jobs.remove(0);
+        if s.cash.0 >= 0.0 { (s.insolventMs, s.underwaterMs) = was; good_month(s); }
+    } else if let Some(d) = job_that_pays(s, p, &mut snap) {
         let cash0 = s.cash.0;
         let r = super::winddown::receiver_takes_job(s, &mut dv, p, &mut snap, &d.bbl);
         super::playerexit::note_taken(s, &d.bbl, "creditors", cash0);
@@ -156,14 +173,18 @@ pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
             if r.surplus > 0.0 { format!("You receive {} after the construction loan is repaid. ", money(r.surplus)) } else { "That did not cover the construction loan. ".into() },
             if s.cash.0 < 0.0 { "Cash still negative." } else { "Cash back to positive." });
         news(s, text);
-        if s.cash.0 >= 0.0 { s.insolventMs = JsNum(0.0); }
-    } else if let Some(left) = s.holdings.0.iter().map(|(_, h)| h).find(|h| !credit::fund_purse(s, Some(h))).map(|h| h.bbl.clone()) {
+        paid_off(s);
+    } else if s.holdings.0.iter().any(|(_, h)| !credit::fund_purse(s, Some(h))) {
         // what would leave them nothing they leave with you, and its own lender deals with it: the firm ends at two years
-        if !was_waiting {
-            let more = s.holdings.0.iter().filter(|(_, h)| !credit::fund_purse(s, Some(h))).count() > 1;
-            let name = lots::resolve_rec(p, s, &mut snap, &left).map_or(left, |r| r.address.clone());
-            news(s, format!("Your creditors took nothing: after loans, tax and selling costs, {} would leave them nothing. Cash below zero for 24 months ends the game.",
-                if more { "a sale of any of your buildings".to_string() } else { format!("a sale of {name}") }));
+        let took_last = s.exits.iter().rev().take_while(|e| e.soldM.0 >= s.month.0 - 1.0).any(|e| e.takenBy.as_deref() == Some("creditors"));
+        if was.0.0 < NOTICE_M || took_last {
+            let own: Vec<String> = s.holdings.0.iter().map(|(_, h)| h).filter(|h| !credit::fund_purse(s, Some(h)) && !(super::fund::co_share_on(s, h) > 0.0)).map(|h| h.bbl.clone()).collect();
+            let why = match own.len() {
+                0 => "your fund owns part of every building you have left".to_string(),
+                1 => format!("a sale of {} would leave them nothing after loans, tax and selling costs", lots::resolve_rec(p, s, &mut snap, &own[0]).map_or_else(|| own[0].clone(), |r| r.address.clone())),
+                _ => "a sale of any of your buildings would leave them nothing after loans, tax and selling costs".into(),
+            };
+            news(s, format!("Your creditors took nothing: {why}. The game ends in {} month{} unless cash is above zero.", crate::fmt::number_to_string(end_in(s)), if end_in(s) == 1.0 { "" } else { "s" }));
         }
     } else {
         s.gameOver = Nullable::Val(GameStateGameOver { cause: "Insolvency: creditors seized all assets and debts remain. Game over.".into(), complete: None });
@@ -176,14 +197,14 @@ pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 struct Take { bbl: String, rec: ParcelRecord, v: f64, price: f64, liens: f64, bid: Option<(f64, usize)>, syndicate: bool }
 
 /// WHAT A SALE AT `px` PAYS TOWARDS YOUR DEBTS: your part after selling costs, everything owed on the building (`liens`), your
-/// tax on the gain, and the tenants' deposits that go with the deed. The claim used to leave out the tax, and the hole stayed open.
+/// tax on the gain, the tenants' deposits that go with the deed and the leasing bills due on it. The claim used to leave out the tax, and the hole stayed open.
 fn pays_at(s: &GameState, h: &Holding, liens: f64, px: f64) -> f64 {
     let left = sale::sale_tax_quote(h, px, s).0 - liens;
     let yours = match s.syndications.as_ref().and_then(|x| x.get(&h.bbl)) {
         Some(w) => left - sale::investors_take_of_exit(w, left, s.month.0),
         None => super::playerexit::route_proceeds(s, Some(h), left).0,
     };
-    yours - sale::sponsors_sale_tax(s, h, px) - deedexit::deposits_on(h)
+    yours - sale::sponsors_sale_tax(s, h, px) - deedexit::deposits_on(h) - sale::owed_on_deed(s, h).1
 }
 
 /// WHICH BUILDING THE CREDITORS TAKE: the least valuable whose sale pays what you owe them; if none does, the one that pays the most;
@@ -205,7 +226,7 @@ fn pays_creditors(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews
             let (lien, fee) = super::facility::stack_payoff(&h, s.month.0, &s.econ);
             let liens = lien + fee + super::refi::release_cost(s, dv, p, snap, b);
             if !(pays_at(s, &h, liens, v) > 0.0) { continue; }
-            let bid = if syndicate { None } else { best_bid(s, p, b, &rec, v) };
+            let bid = if syndicate { None } else { best_bid(s, p, &h, &rec, v) };
             let price = if syndicate { round(v * 0.97) } else { bid.map_or_else(|| court_price(s, &h, &rec, v), |x| x.0) };
             let pays = pays_at(s, &h, liens, price);
             if !(pays > 0.0) { continue; }
@@ -221,8 +242,8 @@ fn pays_creditors(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews
 /// left over is yours (11 USC 726(a)(6)), and must do it as is "compatible with the best interests of parties in interest"
 /// (11 USC 704(a)(1)). They held a lender's auction instead, which starts at what is owed: a lone bidder had a $1.01M
 /// building for a $37,000 overdraft. https://www.law.cornell.edu/uscode/text/11/704
-fn best_bid(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, rec: &ParcelRecord, v: f64) -> Option<(f64, usize)> {
-    Town::new(s, p).read(s, |lp, recs, lot_for| { let lot = lot_for(rec); super::bidround::best_sealed_bid(s, lp, recs, rec, bbl, v, lot.as_ref()) })
+fn best_bid(s: &GameState, p: &JsMap<ParcelRecord>, h: &Holding, rec: &ParcelRecord, v: f64) -> Option<(f64, usize)> {
+    Town::new(s, p).read(s, |lp, recs, lot_for| { let lot = lot_for(rec); super::bidround::best_sealed_bid(s, lp, recs, rec, &h.bbl, v, (h.condition.as_str(), h.condIdx.map(|q| q.0)), lot.as_ref()) })
 }
 /// Where nobody would bid today: what a court's sale would net, as an owner in default holds out for.
 fn court_price(s: &GameState, h: &Holding, rec: &ParcelRecord, v: f64) -> f64 {
@@ -250,16 +271,14 @@ fn sell_seized(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, s
     let senior_only = Holding { mezz: None, ..ph.clone() };
     let (senior_bal, senior_pen) = super::facility::stack_payoff(&senior_only, month, &s.econ);
     let release = liens - lien - break_fee;
-    // the lowest price that pays everyone: what the creditors bid themselves, and never over its worth
-    let claim = {
-        let (mut lo, mut hi) = (0.0, pick_v.ceil());
+    // (the price, whether it is a bid, and whose). With no bid the creditors take it themselves, at the lowest price that pays
+    // everyone and never over what they expect to get for it
+    let fsale = if gp_out { None } else if let Some((px, who)) = take.bid.filter(|_| bids) { Some((px, true, Some(who))) } else {
+        let (mut lo, mut hi) = (0.0, take.price.ceil());
         while hi - lo > 1.0 { let mid = ((lo + hi) / 2.0).floor(); if pays_at(s, &ph, liens, mid) >= -cash0 { hi = mid } else { lo = mid } }
-        hi
+        Some((round(min(take.price, hi)), false, None))
     };
-    // (the price, whether it is a bid over that, and whose)
-    let fsale = if gp_out { None } else {
-        Some(take.bid.filter(|x| bids && x.0 > claim).map_or((round(min(pick_v, claim)), false, None), |x| (x.0, true, Some(x.1))))
-    };
+    let loan_for = fsale.filter(|f| f.1).map(|f| super::closing::AcqLoan::new(s, p, &rec, f.0));
     let gross = match fsale { Some((px, _, _)) => px, None => take.price };
     let net = sale::sale_tax_quote(&ph, gross, s).0;
     let taxed = sale::taxed_at(s, &ph, gross);
@@ -268,12 +287,14 @@ fn sell_seized(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, s
     let to_borrower = to_sponsor + to_vehicle;
     s.cash = JsNum(s.cash.0 + to_borrower);
     if to_borrower >= 0.0 { log_books_deed(s, "sold", to_borrower, &pick, false); } else { log_books_deed(s, "debtSvc", -to_borrower, &pick, false); }
+    let yours = sale::sponsors_gain(s, &ph, gross);
     let owed = sale::sponsors_sale_tax(s, &ph, gross);
     if owed > 0.0 {
         s.cash = JsNum(s.cash.0 - owed);
         s.taxesPaid = JsNum(s.taxesPaid.0 + owed);
         super::fund::log_books(s, "taxes", owed);
     }
+    sale::note_sale_tax(s, yours, owed);
     let loan = ph.loan.val().cloned();
     let mezz = ph.mezz.as_ref().and_then(|m| m.val()).cloned();
     let lender_of = |l: &Loan| l.holder.clone().unwrap_or_else(|| super::quote::product_by_id(&l.product).map(|x| x.lender.to_string()).unwrap_or_default());
@@ -313,7 +334,7 @@ fn sell_seized(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, s
             let holds = mortgagee.clone().filter(|m| lien > 0.0 && !m.is_empty()).unwrap_or_else(|| CREDITORS.into());
             let reo = Reo { lender: holds, loan_basis: None, reserve: take.price, reo_loss: 0.0, share: Some(claimed),
                 kept: Some(ReoSurplusKept { share: JsNum(share), gain: JsNum(taxed.0), depr: JsNum(taxed.1), rate: JsNum(taxed.2) }) };
-            fire_buyer = convey_foreclosed(s, p, &rec, px, bid, winner, &firm, pick_v, &reo);
+            fire_buyer = convey_foreclosed(s, p, &rec, px, bid, winner, &firm, pick_v, &reo, loan_for);
             if bid && fire_buyer.is_none() { return false; }
         }
         None => comps::record_comp(s, &rec, gross, "the deal's investors", &firm, true, Some(cond), false, None),
@@ -332,7 +353,7 @@ fn sell_seized(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, s
         format!("The creditors took {} by credit bid at {}{}: {}. If its resale brings more, the rest is yours. {} ", rec.address, money(gross),
             match mortgagee_named { Some(m) if lien > 0.0 => format!(" ({m} holds title)"), _ => String::new() },
             if gross < pick_v { format!("the debt owed, {under}% under appraisal") } else { "appraised value".into() },
-            if bids { "No bid was higher than the debt." } else { "The high bidder could not close." })
+            if bids { "Nobody bid." } else { "The high bidder could not close." })
     };
     let liens = if liens > 0.0 {
         format!("Loans of ${}M repaid, {} surplus to you. ", to_fixed((lien + release) / 1e6, 2), money(max(0.0, to_borrower)))

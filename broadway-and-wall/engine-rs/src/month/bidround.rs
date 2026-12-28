@@ -675,10 +675,11 @@ pub fn forced_sale_price(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &Pa
 }
 
 /// The best sealed bid for a building sold today by whoever holds it for others, and whose: the bid a listing of it would
-/// get, however low (insolvency.rs).
-pub fn best_sealed_bid(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, bbl: &str, mark: f64, lot: Option<&Lot>) -> Option<(f64, usize)> {
+/// get, however low (insolvency.rs). `cond`: the condition it is in.
+#[allow(clippy::too_many_arguments)]
+pub fn best_sealed_bid(s: &GameState, lp: &value::LandPx, recs: Recs, rec: &ParcelRecord, bbl: &str, mark: f64, cond: (&'static str, Option<f64>), lot: Option<&Lot>) -> Option<(f64, usize)> {
     if !(mark > 0.0) { return None; }
-    let li = RoundListing { bbl: bbl.to_string(), ask: mark, distress: true, floor: Some(0.0), ..Default::default() };
+    let li = RoundListing { bbl: bbl.to_string(), ask: mark, distress: true, floor: Some(0.0), cond: Some(cond.0), cond_idx: cond.1, ..Default::default() };
     let bids = if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) { land_bid_round(s, lp, recs, rec, &li, lot, None).0 }
         else { bid_round(s, lp, recs, rec, &li, lot, None).0 };
     bids.first().filter(|b| b.bid > 0.0).map(|b| (b.bid, b.r))

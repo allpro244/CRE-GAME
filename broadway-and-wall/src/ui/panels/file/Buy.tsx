@@ -1318,7 +1318,7 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
         <div className="pf-fin-lev">
           <span>Loan</span>
           <input className="pf-range" type="range" min={0} max={1} step={0.02} value={lev} aria-label="Loan size" onChange={(e) => setLev(Number(e.target.value))} />
-          <b>{pending ? "Updating" : principal > 0 ? `${usd(principal)}, ${((principal / Math.max(1, offerPrice)) * 100).toFixed(0)}% of price${(selected.appraised ?? 0) > 0 ? `, ${((100 * principal) / selected.appraised!).toFixed(0)}% of appraisal` : ""}` : lev === 0 ? "None" : "Below minimum loan"}</b>
+          <b>{pending ? "Updating" : principal > 0 ? `${usd(principal)}, ${((principal / Math.max(1, offerPrice)) * 100).toFixed(0)}% of price${(selected.appraised ?? 0) > 0 ? `, ${((100 * principal) / selected.appraised!).toFixed(0)}% of the lender's ${usd(selected.appraised!)} appraisal, today` : ""}` : lev === 0 ? "None" : "Below minimum loan"}</b>
         </div>
       )}
       {!pending && noLoan && <div className="pf-buy-small">{noLoan}</div>}

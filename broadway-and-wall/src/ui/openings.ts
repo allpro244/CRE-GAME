@@ -99,7 +99,7 @@ function* anOwner(game: GameState, parcels: ParcelTable, purse: number): Read {
       const roll = resolveRec(parcels, game, x.bbl)?.class !== "land", most = roll ? purse / (1 + ROLL_MOVES) : purse;
       const [need, how] = c.usual !== null && c.usual <= most ? [c.usual, `with ${c.usualLender}`] : c.loan !== null && c.loan <= most && c.loan < c.cash ? [c.loan, `with ${c.lender}`] : [c.cash, "all cash"];
       if (need <= most) return { kind: "owner", bbl: x.bbl, tab: "deal", what: `Make an offer on ${placeName(parcels[x.bbl]?.address, x.bbl)}`,
-        why: `${x.who ? `${capFirst(x.who)}. ` : ""}${capFirst(x.why)}. Appraised at ${usd(px)}${roll ? " before its rent roll" : ""}`, sum: `${roll ? "About " : ""}${usd(need)} ${how}` };
+        why: `${x.who ? `${capFirst(x.who)}. ` : ""}${capFirst(x.why)}. Appraised at ${usd(px)}`, sum: `${roll ? "About " : ""}${usd(need)} ${how}` };
     }
   }
   return null;

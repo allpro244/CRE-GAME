@@ -360,6 +360,7 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         if (-short).is_finite() { super::fund::log_books(s, "borrowed", -short); }
     } else if short > 0.0 {
         rivaldebt::charge_lender_loss(s, &lender, short, Some(rivaldebt::Who { borrower: "You".into(), id: Some("player".into()), bbl: None, cls: LossClass::Income, how: Some("receiver sale".into()), why: None }));
+        if taken > 0 { super::playerexit::lenders_lost(s, &[(&lender, short)]); }
         let book = reo.iter().fold(0.0, |a, x| a + x.1);
         for (b, px) in &reo {
             if let Some(li) = s.listings.iter_mut().find(|l| l.bbl == *b && l.receiverFor.as_deref() == Some(lender.as_str())) {

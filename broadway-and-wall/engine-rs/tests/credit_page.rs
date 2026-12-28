@@ -185,7 +185,7 @@ fn what_changed_the_loan_adds_up() {
         assert_eq!((c.by[3], c.marks), (0.0, [0, 0]), "a clean record costs nothing");
         // a default since then is the record's part, and leaves the lenders' as it was
         let m = JsNum(s.month.0 - 1.0);
-        for _ in 0..2 { s.sponsor.events.push(SponsorEvent { m, kind: SponsorEventKind::Seized, address: "x".into(), amount: JsNum(1e6) }); }
+        for _ in 0..2 { s.sponsor.events.push(SponsorEvent { m, kind: SponsorEventKind::Seized, address: "x".into(), amount: JsNum(1e6), lost: None }); }
         let e = bestloan::compare(s, &p, &b).unwrap();
         assert_eq!((e.marks, e.by[4]), ([2, 0], c.by[4]));
         assert!(e.by[3] < 0.0 && s.sponsor.events.len() == 2, "two buildings taken by lenders cost {}", e.by[3]);

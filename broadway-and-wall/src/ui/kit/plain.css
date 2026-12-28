@@ -17,8 +17,12 @@
 /* ---------- a menu ---------- */
 .row-menu { position: relative; display: inline-block; }
 .row-menu-btn { padding-left: 8px; padding-right: 8px; line-height: 1; }
-/* on every row of a table: plain text, a button once the row is pointed at or it has the focus */
-.app .row-menu-btn.row-menu-quiet:not(.btn-on) { background: none; border-color: transparent; color: var(--text-3); font-weight: 400; }
+/* WHAT CAN BE PRESSED LOOKS IT: a box (a button) or an underline (a link, and a button drawn many times over). Nothing else is
+   underlined, and nothing that opens something goes without. */
+.app .row-menu-btn.row-menu-quiet:not(.btn-on) { background: none; border-color: transparent; color: var(--text-2); font-weight: 400; }
+.app .row-menu-btn.row-menu-quiet:not(.btn-on), .app .pf-vital-door, .app button.tstat .tstat-label, .app .bar-more-btn .tstat-value {
+  text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px;
+}
 .app .row-menu-btn.row-menu-quiet.neg:not(.btn-on) { color: var(--neg); }
 .app tr:hover .row-menu-btn.row-menu-quiet:not(.btn-on), .app .row-menu-btn.row-menu-quiet:focus-visible { border-color: var(--border-strong); color: var(--text); }
 .row-menu-list {

@@ -5015,7 +5015,13 @@ pub struct GameStateTakePrivate {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub lastApproachM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub offer: Option<GameStateTakePrivateOffer>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub done: Option<Vec<TakePrivateRecord>>,
+    /// competitors' bids over yours, one for each whole firm: each closes the month after unless you beat it (month/takeovers.rs)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub bids: Option<Vec<GameStateTakePrivateBid>>,
 }
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct GameStateTakePrivateBid { pub firmId: String, pub name: String, pub byId: String, pub by: String, pub price: JsNum, pub m: JsNum }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[allow(non_snake_case)]

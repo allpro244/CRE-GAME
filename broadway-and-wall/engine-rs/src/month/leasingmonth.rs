@@ -202,9 +202,9 @@ fn age_marketed_space(rec: &ParcelRecord, h: &mut Holding, m: f64) {
 
 /// The share of an owner's rent at which one tenant is said on its own: 10%, where a public company must name a customer
 /// [S] (FASB ASC 280-10-50-42, major customers; SFAS 131, 1997).
-const MAJOR_TENANT: f64 = 0.10;
+pub const MAJOR_TENANT: f64 = 0.10;
 /// A year of all the rent the player collects: the commercial leases, and the apartments let at what their tenants pay.
-fn rent_collected(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) -> f64 {
+pub fn rent_collected(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap) -> f64 {
     let mut sum = 0.0;
     for (bbl, h) in &s.holdings.0 {
         for t in &h.tenants { sum += t.rentPsf.0 * t.sf.0; }

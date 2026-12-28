@@ -29,6 +29,7 @@ import { ListSection, GroundLeaseSection } from "@/ui/panels/AcquireDesk";
 import { openPool } from "@/ui/panels/DebtPage";
 import { AssembleSection, canAssembleFromBook } from "@/ui/panels/PropertyDesks";
 import { siteDeeds } from "@/iface/gen/actions";
+import { plansAt } from "@/ui/kit/scheme";
 import { useLabel, devUseLabel, occRead, occLabel, Row } from "@/ui/panels/shared";
 import { Gloss, glossFor } from "@/ui/Glossary";
 import { Concentration } from "@/ui/rollups/Concentration";
@@ -481,7 +482,7 @@ export function PortfolioPage() {
             <H k="noi" label="NOI/yr" num />
             <H k="v" label="Value" num title="Appraised value." />
             <H k="debt" label="Debt" num title="Mortgage, mezzanine and share of the portfolio facility." />
-            <H k="dscr" label="DSCR" num title="Debt Service Coverage Ratio. Trailing 12 mo NOI / annual debt service." />
+            <H k="dscr" label="DSCR, last 12 mo" num title="Debt Service Coverage Ratio. Trailing 12 mo NOI / annual debt service." />
             <H k="cf" label="CF/mo" num title="Cash flow. NOI less debt service." />
             <H k="walt" label="WALT" num />
             <H k="dmd" label="Demand" num title="Location demand, 0 to 100." />
@@ -513,6 +514,7 @@ export function PortfolioPage() {
             const rentLow = rentPsf > 0 && rentPsf < mktPsf * 0.92 ? mktPsf : null;
             const signedSf = (dv?.signed ?? []).reduce((a, x) => a + x.sf, 0);
             const asks = needs.get(h.bbl) ?? [];
+            const plans = plansAt(game, h.bbl);
             const bits = [
               wk ? (wk.stage === "foreclosure" ? `foreclosure filed, auction ${monthLabel(wk.decideM)}`
                 : wk.stage === "forbearance" ? `loan extended to ${monthLabel(wk.decideM)}`
@@ -526,9 +528,9 @@ export function PortfolioPage() {
               h.renovatingUntilM !== undefined && game.month < h.renovatingUntilM ? `renovation to ${monthLabel(h.renovatingUntilM)}` : null,
               h.program ? "capital work under way" : null,
               siteDeeds(game, h.bbl).length > 1 ? "assembled site" : null,
-              game.btsProspects?.[h.bbl] ? "build-to-suit talks" : h.btsOffer ? "build-to-suit offered" : null,
+              game.btsProspects?.[h.bbl] ? (asks.some((n) => n.label === "Build-to-suit signed") ? null : "build-to-suit signed") : h.btsOffer ? "build-to-suit offered" : null,
               game.groundLeases?.[h.bbl] ? "ground leased" : h.groundOffer ? "ground lease offered" : null,
-              h.devDraft && !dv ? "draft plan" : null,
+              dv ? null : plans.stage === "ready" ? (asks.some((n) => n.label === "Plans approved") ? null : "plans approved") : plans.stage === "wait" ? `plans in review to ${monthLabel(plans.at)}` : h.devDraft ? "draft plan" : null,
               !h.loan && game.facility?.bbls.includes(h.bbl) ? "in portfolio facility" : null,
             ].filter(Boolean).join("; ");
             // THE ROW'S VERBS, ONE MENU. Every action the row offered is
@@ -1174,16 +1176,16 @@ function needsByBbl(items: DocketItem[]): Map<string, Need[]> {
     if (it.more !== undefined || it.key.startsWith("news:")) continue;
     const head = it.key.split(":")[0];
     // (worn parts are one row for all their buildings: each still says so here)
-    const of = (head === "parts-fold" || head === "repairs-fold" ? it.bbls ?? [] : [it.bbl ?? it.attnKey?.split(":")[1]]).filter((b): b is string => !!b && /^\d{6,}$/.test(b));
+    const of = (head === "parts-fold" || head === "repairs-fold" || head === "vacant-fold" ? it.bbls ?? [] : [it.bbl ?? it.attnKey?.split(":")[1]]).filter((b): b is string => !!b && /^\d{6,}$/.test(b));
     if (!of.length) continue;
     const sale = head === "offer" || head === "sale-bids" || head === "sale-off" || head === "contract-close";
     // (an "arrears" row is this building's own loan payments, missed)
     const label = head === "loi" ? "LOI" : head === "lois" ? "LOIs" : head === "tenant-ask" ? "Tenant request" : head === "sweep" ? "Cash sweep"
       : head.includes("balloon") ? "Loan due" : head === "roll-cluster" || head === "lease-roll" ? "Lease expirations"
       : head === "deliver" || head === "delivered" ? "Delivery" : head.includes("arrears") ? "Missed payment" : head === "offer" ? "Offer"
-      : head === "sale-bids" ? "Bids" : head === "sale-off" ? "Sale is off" : head === "contract-close" ? "Closing" : head === "nonrenew" ? "Move-out" : head === "out" || head === "tenant-dark" ? "Tenant left" : head === "parts-fold" || head === "parts-due" ? "Parts due" : head === "capital-plan" || head === "repairs-fold" ? "Repairs" : head === "flats-empty" ? "Vacancy" : head === "low-ask" ? "Asking price" : it.cat === "capital" ? "Debt" : "Review";
-    const tab: PropertyTab = it.cat === "capital" ? "money" : sale ? "deal"
-      : head === "loi" || head === "lois" || head === "out" || head === "tenant-ask" || head === "roll-cluster" || head === "lease-roll" || head === "nonrenew" ? "leasing" : "summary";
+      : head === "sale-bids" ? "Bids" : head === "sale-off" ? "Sale is off" : head === "contract-close" ? "Closing" : head === "nonrenew" || head === "leaving" ? "Move-out" : head === "plans" ? "Plans approved" : head === "bts" ? "Build-to-suit signed" : head.startsWith("job-") ? "Construction" : head === "out" || head === "tenant-dark" ? "Tenant left" : head === "parts-fold" || head === "parts-due" ? "Parts due" : head === "capital-plan" || head === "repairs-fold" ? "Repairs" : head === "flats-empty" || head === "vacant" || head === "vacant-fold" ? "Vacancy" : head === "low-ask" ? "Asking price" : it.cat === "capital" ? "Debt" : "Review";
+    const tab: PropertyTab = head.startsWith("job-") ? "summary" : it.cat === "capital" ? "money" : sale ? "deal"
+      : head === "loi" || head === "lois" || head === "out" || head === "tenant-ask" || head === "roll-cluster" || head === "lease-roll" || head === "nonrenew" || head === "leaving" || head.startsWith("vacant") ? "leasing" : "summary";
     const red = !!it.urgent || (it.due !== undefined && it.due - (useStore.getState().game?.month ?? 0) <= 1);
     for (const b of of) out.set(b, [...(out.get(b) ?? []), { key: it.key, label, red, tab }]);
   }

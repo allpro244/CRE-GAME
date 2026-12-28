@@ -784,12 +784,12 @@ function SellerTable({ bbl, game, parcels, rec, seller, listing }: { bbl: string
   if (card?.lastSale) rows.push(["Last sale", `${usd(card.lastSale.price)}, ${monthLabel(card.lastSale.m)}`]);
   // the mortgage on this property, a public record: what is owed and when it falls due
   const owes = !lost && !o?.publicOwner ? game.cityLoans?.[bbl] ?? game.streetLoans?.[bbl] : undefined;
-  const soon = !!owes && owes.balance > 0 && owes.maturityM - game.month <= 12;
   if (owes && owes.balance > 0) {
-    const late = owes.status !== "current" && owes.status !== "watch";
+    const late = owes.status !== "current" && owes.status !== "watch", soon = owes.maturityM - game.month <= 12;
     rows.push(["Mortgage", `${usd(owes.balance)}, ${late ? "in default" : `due ${monthLabel(owes.maturityM)}`}`, late || soon ? "pf-warn" : ""]);
   }
-  const why = useMemo(() => (holder ? holdersUnderPressure(game, parcels).find((x) => x.h.id === holder.id)?.why.filter((w) => w !== "maturity" || !soon) : undefined), [nativeReadsVersion(), game, parcels, holder?.id, soon]);
+  // (a loan of its owner's that falls due may be on another property: this one's is the row above)
+  const why = useMemo(() => (holder ? holdersUnderPressure(game, parcels).find((x) => x.h.id === holder.id)?.why.filter((w) => w !== "maturity") : undefined), [nativeReadsVersion(), game, parcels, holder?.id]);
   if (why?.length && !lost) rows.push(["Reason to sell", why.map((w) => WHY_SELL[w]).join(", "), "pf-warn"]);
   if (card?.estate) rows.push(["Estate tax due", `${monthLabel(card.estate.dueM)}, extendable to ${monthLabel(card.estate.extensionUpToM)}`]);
   return (
@@ -886,7 +886,7 @@ function PriceLine({ apLabel, lo, hi, step, value, onChange, locked, ap, ask, as
   const lblAsk = ask !== null ? xOf(ask) : 0, lblThem = their !== null ? xOf(their) : 0;
   const tight = ask !== null && their !== null && Math.abs(lblAsk - lblThem) < 96;
   const mid = (lblAsk + lblThem) / 2;
-  const side = (at: number, left: boolean) => (!tight ? { x: at, textAnchor: "middle" as const }
+  const side = (at: number, left: boolean) => (!tight ? { x: Math.max(48, Math.min(W - 48, at)), textAnchor: "middle" as const }
     : left ? { x: Math.min(at + 4, mid - 4), textAnchor: "end" as const } : { x: Math.max(at - 4, mid + 4), textAnchor: "start" as const });
   const ticks = (() => {
     const n = W < 560 ? 3 : 5, out: number[] = [];

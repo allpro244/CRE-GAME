@@ -90,7 +90,9 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
           <thead><tr><th>Likely sellers</th><th>Reason</th><th>Buildings</th></tr></thead>
           <tbody>
             {(allLikely ? likely : likely.slice(0, 5)).map((x) => {
-              const book = rows.find((r) => r.o.id === x.h.id)?.o.book ?? [];
+              // (the loan that falls due first leads)
+              const due = (b: string) => game.streetLoans?.[b]?.maturityM ?? Infinity;
+              const book = [...(rows.find((r) => r.o.id === x.h.id)?.o.book ?? [])].sort((a, b) => (due(a) === due(b) ? 0 : due(a) - due(b)));
               return (
                 <tr key={x.h.id}><td>{capFirst(x.h.name)}</td><td>{x.why.map((w) => WHY_SELL[w]).join(", ")}</td>
                   <td>{book.slice(0, 3).map((b, i) => <Fragment key={b}>{i > 0 && ", "}<button type="button" className="tb-link" onClick={() => { focus(b); setPage("property"); }}>{parcels[b]?.address ?? b}</button></Fragment>)}{x.n > Math.min(3, book.length) ? ` and ${x.n - Math.min(3, book.length)} more` : ""}</td></tr>

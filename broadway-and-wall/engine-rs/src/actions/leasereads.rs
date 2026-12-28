@@ -74,18 +74,27 @@ fn auto_lease_year(s: &GameState) -> Value {
     })
 }
 
-/// What a tenant's request turns on: the lawyer's bill for a yes, its covenant and the firm behind it, and how many months its money lasts
-/// if you say no and if you say yes (null: it makes money).
-fn ask_read(s: &GameState, id: f64) -> Value {
+/// What a tenant's request turns on: the lawyer's bill for a yes, its covenant and the firm behind it, how many months its money lasts
+/// if you say no and if you say yes, at the most and (`least`) at the least (null: it makes money), and what letting the space again would come to: the market's rent, the
+/// months empty, the cash it takes, and what a yes and a no come to, $/sf a year (autolease.rs relief_read; none for a tenant that gives space back).
+fn ask_read(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, id: f64) -> Value {
     use crate::month::tenant;
     let Some(a) = s.asks.iter().flatten().find(|a| a.id.0 == id) else { return Value::Null };
     let Some(t) = s.holdings.get(&a.bbl).and_then(|h| h.tenants.iter().find(|t| t.name == a.name && t.startM.0 == a.tenantStartM.0)) else { return Value::Null };
     let give = a.giveSf.map_or(0.0, |v| v.0);
     let (bill, cut) = (tenant::rent_bill(t, s.month.0), if give > 0.0 { give / t.sf.0 * tenant::rent_bill(t, s.month.0) } else { (t.rentPsf.0 - a.askPsf.0) * t.sf.0 });
-    let lasts = |b: f64| { let m = tenant::lasts_m(&s.econ, t, b); if m.is_finite() { n(m.floor()) } else { Value::Null } };
+    let relet = if give > 0.0 { None } else {
+        let mut w = s.clone();
+        let rec = { let mut snap = lots::TownSnap::new(&w, p); lots::resolve_rec(p, &w, &mut snap, &a.bbl) };
+        rec.map(|rec| crate::month::autolease::relief_read(&mut w, &rec, &a.bbl, t, a.askPsf.0, t.endM.0 - s.month.0 + a.addM.0))
+    };
+    let of = |f: fn(&crate::month::autolease::Relief) -> f64| relet.as_ref().map_or(Value::Null, |r| n(f(r)));
+    let lasts = |m: f64| if m.is_finite() { n(m.floor()) } else { Value::Null };
     serde_json::json!({
         "legal": n(crate::month::autolease::amend_legal(&s.econ, if give > 0.0 { t.rentPsf.0 * give } else { a.askPsf.0 * a.sf.0 })),
-        "credit": n(t.credit.0), "fid": t.fid.map_or(Value::Null, |f| n(f.0)), "lastsM": lasts(bill), "lastsYesM": lasts(bill - cut),
+        "credit": n(t.credit.0), "fid": t.fid.map_or(Value::Null, |f| n(f.0)), "lastsM": lasts(tenant::lasts_m(&s.econ, t, bill)), "lastsYesM": lasts(tenant::lasts_m(&s.econ, t, bill - cut)),
+        "leastM": lasts(tenant::lasts_least_m(&s.econ, t, bill)), "leastYesM": lasts(tenant::lasts_least_m(&s.econ, t, bill - cut)),
+        "market": of(|r| r.market), "yes": of(|r| r.yes), "no": of(|r| r.no), "waitM": of(|r| r.wait_m), "reletCost": of(|r| r.cost),
     })
 }
 
@@ -208,7 +217,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         }
         "autoLeaseYear" => ans(auto_lease_year(s)),
         // (s, id)
-        "askRead" => { let id = num(args, 0); ans(ask_read(s, id)) }
+        "askRead" => { let id = num(args, 0); ans(lots::with_parcels(|p| ask_read(s, p, id))) }
         // (s, rec, h): what a household in this building is offered to stay, $/sf a year
         "flatsRenewalPsf" => or_null(with_held(s, &b, |rec, h| crate::month::households::held_renewal_psf(s, rec, h).map_or(Value::Null, n))),
         // (s, rec, h, idx): why this tenant would sign no early extension today ("" where it would)

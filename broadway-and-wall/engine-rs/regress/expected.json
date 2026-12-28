@@ -26,10 +26,10 @@
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "74b563a9f5a9dda8",
+  "fnv": "f6a87ae2e8068e68",
   "month": 121,
   "cash": 988515.9897062395,
-  "why": "#2164: a street tenant's covenant is read off its books every year, and a small shop pays for every foot of the suite it signs for"
+  "why": "#2174: funds past their buying years sign for no lots, and a lender nobody would pay enough asks what the building is worth"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",

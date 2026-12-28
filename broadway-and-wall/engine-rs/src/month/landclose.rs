@@ -62,6 +62,8 @@ fn close_on(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Option<&JsMap<Vec<S
     if repossessed || gone { refund(s, fi, pl); }
     if gone { return None; }
     let c = pl.contract.as_ref().filter(|_| !repossessed);
+    // (what it signed for while it could buy, it closes on: room.rs deal_room)
+    if c.is_none() && super::room::buys_no_more(s, &s.rivals[fi]) { return None; }
     let before = s.merged.clone();
     let kids: Vec<String> = match &pl.assemble { Some(a) if !a.is_empty() && a.iter().all(|k| bp::assembly_free(s, p, &pl.bbl, k) && !taken_back(s, k)) => a.clone(), _ => Vec::new() };
     let (land_ov, mut folded) = if kids.is_empty() { (None, Folded::default()) } else { let (l, f) = fr::assembled_land_basis(s, p, mk, &pl.bbl, &kids); (Some(l), f) };

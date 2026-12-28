@@ -275,7 +275,7 @@ fn come_down(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &lots::TownSnap, 
             let heard = super::bidround::forced_sale_ask(st, lp, recs, rec, &li.bbl, *v, lot.as_ref());
             let loan = st.streetLoans.as_ref().and_then(|l| l.get(&li.bbl));
             if let Some(clears) = covered(st, li, rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0), loan.map(|x| x.balance.0), *v) { return Some((heard, Some(clears))); }
-            if !(heard > 0.0) { return None; }
+            if !(heard > 0.0) { return (li.receiverFor.is_some() && li.sellerId.is_none()).then_some((heard, None)); }
             // (a firm, or the receiver of one that failed, has struck its own lowest price: only its ask is this month's. One stood
             // at $148,000 for fifteen months with a builder in town that would pay $380,000)
             if li.sellerId.is_some() { return Some((heard, None)); }
@@ -293,12 +293,17 @@ fn come_down(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &lots::TownSnap, 
         let (Some((heard, least)), li) = (t, &mut s.listings[i]) else { continue };
         // (the broker's price is this month's, up or down. It only ever fell: a lot listed in a month nobody had money went on
         // asking $4,714 with a builder in town that would pay $118,000, and could. A lender still takes what pays off its loan.)
+        let waits = least.is_some_and(|x| heard < x) || heard <= 0.0 && li.receiverFor.is_some() && li.sellerId.is_none();
         if let Some(least) = least {
             let clears = li.loanBasis.filter(|_| li.receiverFor.is_some()).map_or(f64::INFINITY, |b| tick(b.0 / (1.0 - sell_cost)));
             li.reserve = Some(JsNum(crate::jsnum::min(tick(least), clears)));
         }
-        // (where nobody bids at all, the ask goes on being cut, as far as what pays the loan)
-        li.ask = JsNum(max(if heard > 0.0 { tick(heard) } else { li.ask.0 }, li.reserve.map_or(0.0, |r| r.0)));
+        // WHERE NOBODY WOULD PAY WHAT THE LENDER WAITS FOR, no buyer has named a price and it asks what the building is worth this month, less
+        // the cuts of the months it has stood unsold. It asked exactly what paid its loan off: a $4.7M building went to $2.3M a month
+        // after it was listed and stood there for eight, and one that filled up with tenants was still asked at the price of an empty one.
+        let worth = |v: f64| (0..max(0.0, month - li.listedM.0 - 4.0) as usize).fold(tick(v), |a, _| cut_ask(a));
+        let asks = if waits { deeds[i].as_ref().map_or(li.ask.0, |d| worth(d.1)) } else if heard > 0.0 { tick(heard) } else { li.ask.0 };
+        li.ask = JsNum(max(asks, li.reserve.map_or(0.0, |r| r.0)));
     }
 }
 

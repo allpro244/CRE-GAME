@@ -37,6 +37,7 @@ import { demandNow } from "@/iface/gen/demand";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
 import { cloneElement, memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RMouseEvent, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { overPage } from "@/ui/kit/overPage";
 import { useStore, type DesignPreview } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
 import type { GameState, BuiltClass, LOI } from "@/shared/engineTypes";
@@ -1415,7 +1416,7 @@ function DeskDrawer({ tab, onClose, onTab, f, onEmpty }: { tab: DeskTab; onClose
   useNativeReads();
   const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels);
   const tabs: DeskTab[] = f.leasedFee ? ["summary", "money"] : ["summary"];
-  return createPortal(
+  return overPage(
     <div className="pf-drawer-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <aside className="pf-drawer" role="dialog" aria-label={DESK_TITLE[tab]}>
         <div className="pf-drawer-head">
@@ -1432,8 +1433,6 @@ function DeskDrawer({ tab, onClose, onTab, f, onEmpty }: { tab: DeskTab; onClose
         </div>
       </aside>
     </div>,
-    // inside the app's own root, so the classic desks keep their styles
-    document.querySelector(".app") ?? document.body,
   );
 }
 

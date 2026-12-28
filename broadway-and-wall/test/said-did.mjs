@@ -53,7 +53,7 @@ for (const x of lotsNow(g0)) {
   for (let fl = Math.max(2, E.maxFloorsFor(rec, 0.6, use)); fl >= 1 && !pick; fl--) {
     const p = E.planDevelopment(pr.s, parcels, x.l.bbl, use, fl, 0.6, "gmp");
     if (!p || E.devFundingNeed(p, E.takeoutHedgeCost(p, E.takeoutHedgeRequired(p) ? "cap" : "float")).whole > 0.5 * E.fundableNow(pr.s, parcels)) continue;
-    if (E.startApproved(pr.s, parcels, x.l.bbl, use, fl, 0.6, "gmp").err) continue;
+    if (E.startDevelopment(pr.s, parcels, x.l.bbl, use, fl, 0.6, "gmp").err) continue;
     pick = { bbl: x.l.bbl, use, fl, bought: pr.s, plan: p };
   }
   if (pick) break;
@@ -77,7 +77,7 @@ function run(withStudy) {
   let g = structuredClone(pick.bought);
   // the draft also holds a rent written for a use this scheme does not have: it must not reach the stamp
   if (withStudy) g.holdings[pick.bbl].devDraft = draftOf(pick.use, pick.fl, { ...study, rent: { ...study.rent, ...(stray ? { [stray]: 77 } : {}) } });
-  const r = E.startApproved(g, parcels, pick.bbl, pick.use, pick.fl, 0.6, "gmp");
+  const r = E.startDevelopment(g, parcels, pick.bbl, pick.use, pick.fl, 0.6, "gmp");
   if (r.err) throw new Error(r.err);
   g = r.s;
   const atStart = JSON.parse(JSON.stringify(g.developments[pick.bbl]));

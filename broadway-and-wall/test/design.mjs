@@ -37,13 +37,13 @@ const design = { facade: "decobrick#3", trim: 3, roof: "mansard", crown: "spire"
 // select on the output of the styled run.
 let plain;
 for (;fl>=2;fl--) {
-  plain = E.startApproved(g, parcels, l.bbl, use, fl, 0.6, "gmp");
+  plain = E.startDevelopment(g, parcels, l.bbl, use, fl, 0.6, "gmp");
   if(!plain.err) break;
   if(!plain.err.startsWith("Equity short")) throw Error(plain.err);
 }
 if(plain.err) throw Error(plain.err);
 console.log("testing",fl,"floors");
-const styled = E.startApproved(g, parcels, l.bbl, use, fl, 0.6, "gmp", undefined, { design });
+const styled = E.startDevelopment(g, parcels, l.bbl, use, fl, 0.6, "gmp", undefined, { design });
 check(!plain.err && !styled.err, `ground breaks both ways${plain.err || styled.err ? `: ${plain.err ?? styled.err}` : ""}`);
 check(isDeepStrictEqual(styled.s.developments[l.bbl].design,design), "the job carries the design");
 check(plain.s.developments[l.bbl].design === undefined, "and a job built without one carries none");

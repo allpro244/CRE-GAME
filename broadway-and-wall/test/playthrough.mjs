@@ -340,7 +340,7 @@ catch (e) { fail(`opening attention: ${e.message}`); }
       const plan = E.planDevelopment(g, parcels, landBbl, use, fl, 0.6);
       if (!plan) note("planDevelopment returned null on owned land");
       else {
-        const start = E.startApproved(g, parcels, landBbl, use, fl, 0.6);
+        const start = E.startDevelopment(g, parcels, landBbl, use, fl, 0.6);
         if (start.err) note(`startDevelopment: ${start.err}`);
         else {
           g = start.s;

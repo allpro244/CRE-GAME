@@ -1,4 +1,5 @@
-//! The city takes as long to answer you as anybody, and a building put up to be sold is a builder's stock (FINDINGS_BUILDERS.md).
+//! You click, and ground breaks that month: a competitor's plans wait for the city, yours are never filed (owner, 28 December 2026).
+//! And a building put up to be sold is a builder's stock (FINDINGS_BUILDERS.md).
 #![cfg(feature = "typed-state")]
 
 use engine_rs::actions;
@@ -30,50 +31,78 @@ fn act(name: &str, args: Value) -> Result<String, String> {
 }
 fn building(b: &str) -> bool { look(|s| s.developments.get(b).is_some()) }
 
-/// The month you ask to build, the plans go to the city; ground breaks 19 months on, as on a site a builder signs for.
-#[cfg_attr(test, test)]
-fn you_wait_for_the_city() {
-    town();
-    let bare: Vec<String> = look(|s| engine_rs::month::lots::with_parcels(|p| p.0.iter().filter(|(b, r)| !(r.bldgArea.0 > 0.0) && s.holdings.get(b).is_none()).map(|(b, _)| b.clone()).collect()));
-    for b in bare {
-        if act("executePurchase", json!([b, 100_000.0, "cash", true, 1])).is_err() { continue; }
-        let job = json!([b, "multifamily", 3, 0.6, "gmp"]);
-        if act("startDevelopment", job.clone()).is_err() { continue; }
-        assert!(!building(&b), "{b}: ground broke the month it was asked for");
-        look(|s| s.month.0 += 18.0);
-        assert!(act("startDevelopment", job.clone()).is_err() && !building(&b), "{b}: ground broke before the city answered");
-        look(|s| s.month.0 += 1.0);
-        act("startDevelopment", job).unwrap_or_else(|e| panic!("{b}: {e}"));
-        assert!(building(&b), "{b}: the city answered and nothing began");
-        return;
-    }
-    panic!("no lot to build on");
+/// Lots of the town nobody owns, and a job to try on one.
+fn bare() -> Vec<String> {
+    look(|s| engine_rs::month::lots::with_parcels(|p| p.0.iter().filter(|(b, r)| !(r.bldgArea.0 > 0.0) && s.holdings.get(b).is_none()).map(|(b, _)| b.clone()).collect()))
+}
+/// `b` built on now: under way from this month, its first draw paid and in the books.
+fn breaks_ground(b: &str) -> bool {
+    let (month, cash) = look(|s| (s.month.0, s.cash.0));
+    if act("startDevelopment", json!([b, "multifamily", 3, 0.6, "gmp"])).is_err() { return false; }
+    look(|s| {
+        let d = s.developments.get(b).unwrap_or_else(|| panic!("{b}: the click was taken and nothing began"));
+        assert_eq!(d.startM.0, month);
+        assert!(d.equitySpent.0 > 0.0 && s.cash.0 < cash, "{b}: under way with no first draw");
+        assert!(!s.cityPlans.iter().flatten().any(|p| p.bbl == b), "{b}: your building is in line with the city");
+    });
+    true
 }
 
-/// Plans go in while the old building stands and earns, as a competitor's do, and the city's answer is said.
+/// The month you buy a lot you can build on it, and that month's click starts the job.
 #[cfg_attr(test, test)]
-fn plans_go_in_with_a_building_standing() {
+fn you_wait_for_nobody() {
     town();
-    let built = |b: &str| engine_rs::month::lots::with_parcels(|p| p.get(b).is_some_and(|r| r.bldgArea.0 > 0.0));
-    let asked: Vec<(String, f64)> = look(|s| s.listings.iter().filter(|l| l.halfBuilt.is_none() && built(&l.bbl)).map(|l| (l.bbl.clone(), l.ask.0)).collect());
-    let b = asked.into_iter().find(|(b, ask)| act("executePurchase", json!([b, ask, "cash", false, 1])).is_ok()).expect("a building to buy").0;
-    act("filePlans", json!([b])).unwrap();
-    let (at, now) = look(|s| (s.holdings.get(&b).unwrap().plansM.unwrap().0, s.month.0));
-    assert_eq!(at, now + 19.0);
-    assert!(act("filePlans", json!([b])).is_err(), "filed twice");
-    look(|s| s.holdings.get_mut(&b).unwrap().plansM = Some(JsNum(now + 1.0)));
-    play();
-    assert!(look(|s| s.news.iter().any(|n| n.text.starts_with("Plans approved"))), "nobody said the city had answered");
+    let began = bare().iter().filter(|b| act("executePurchase", json!([b, 100_000.0, "cash", true, 1])).is_ok() && breaks_ground(b)).take(3).count();
+    assert_eq!(began, 3, "too few lots to build on");
+    assert!(actions::act_held("filePlans", "[\"x\"]").is_err(), "plans can still be filed");
+}
+
+/// The old building comes down and the new one starts in the same month.
+#[cfg_attr(test, test)]
+fn a_cleared_lot_is_built_on_the_month_it_is_cleared() {
+    town();
+    let built: Vec<(String, f64)> = look(|s| engine_rs::month::lots::with_parcels(|p| s.listings.iter().filter(|l| l.halfBuilt.is_none() && p.get(&l.bbl).is_some_and(|r| r.bldgArea.0 > 0.0)).map(|l| (l.bbl.clone(), l.ask.0)).collect()));
+    for (b, ask) in built {
+        if act("executePurchase", json!([b, ask, "cash", false, 1])).is_err() { continue; }
+        let _ = act("buyOutTenants", json!([b]));
+        if act("demolish", json!([b])).is_ok() && breaks_ground(&b) { return; }
+    }
+    panic!("no building could be cleared and replaced");
+}
+
+/// A save from the two days when plans went to the city: filed or answered, it opens, keeps the draft, and the lot is built on at once.
+#[cfg_attr(test, test)]
+fn plans_in_an_old_save_hold_nothing_up() {
+    town();
+    let mut seen = 0;
+    for b in bare() {
+        if act("executePurchase", json!([b, 100_000.0, "cash", true, 1])).is_err() { continue; }
+        for wait in [15.0, -3.0] {
+            let mut save: Value = look(|s| serde_json::to_value(&*s).unwrap());
+            let at = save["month"].as_f64().unwrap() + wait;
+            let h = &mut save["holdings"][b.as_str()];
+            h["plansM"] = json!(at);
+            h["devDraft"] = json!({ "tab": "programme", "use": "multifamily", "cov": 0.6, "floors": 3, "contract": "gmp", "ltcWant": 1, "bank": "", "spec": 0.5, "split": { "retail": 15, "office": 45, "multifamily": 40 } });
+            assert_eq!(engine_rs::state_hold(&save.to_string()), "", "a save with plans in it did not open");
+            assert!(look(|s| s.holdings.get(&b).unwrap().devDraft.as_ref().is_some_and(|d| d.floors.0 == 3.0)), "{b}: the draft was lost");
+            if wait < 0.0 && breaks_ground(&b) { seen += 1; } else if wait > 0.0 {
+                let kept: String = look(|s| serde_json::to_string(&*s).unwrap());
+                if breaks_ground(&b) { seen += 1; }
+                assert_eq!(engine_rs::state_hold(&kept), "");
+            }
+        }
+        if seen >= 2 { return; }
+    }
+    panic!("no lot to build on");
 }
 fn play() {
     let run: Value = serde_json::from_str(&engine_rs::month_run_held(r#"{"prologue":true}"#, 0)).unwrap();
     assert!(run["at"].is_null());
 }
 
-/// A tenant that signs for a building waits for the city's answer and a year more: it walked after a year, seven months
-/// before ground could break.
+/// A tenant that signs for a building gives you a year to start it, the usual clause: nothing stands between you and the start.
 #[cfg_attr(test, test)]
-fn a_signed_tenant_waits_for_the_city() {
+fn a_signed_tenant_gives_you_a_year() {
     town();
     let bare: Vec<String> = look(|s| engine_rs::month::lots::with_parcels(|p| p.0.iter().filter(|(b, r)| !(r.bldgArea.0 > 0.0) && s.holdings.get(b).is_none()).map(|(b, _)| b.clone()).collect()));
     let mut offered = 0;
@@ -87,14 +116,14 @@ fn a_signed_tenant_waits_for_the_city() {
         look(|s| for (_, h) in s.holdings.0.iter_mut() { if let Some(o) = h.btsOffer.as_mut() { o.lookAcc = Some(JsNum(0.9999)); } });
         play();
         if let Some((signed, by)) = look(|s| s.btsProspects.as_ref().and_then(|m| m.0.first().map(|(_, x)| (x.signedM.0, x.startByM.unwrap().0)))) {
-            assert_eq!(by, signed + 31.0);
+            assert_eq!(by, signed + 12.0);
             return;
         }
     }
     panic!("no tenant signed");
 }
 
-/// A competitor's building on a lot it already owns had its plans before the city too.
+/// A competitor's building on a lot it already owns had its plans before the city.
 #[cfg_attr(test, test)]
 fn a_competitor_waits_on_its_own_lot() {
     town();
@@ -114,7 +143,7 @@ fn a_competitor_waits_on_its_own_lot() {
     assert!(began > 0, "nothing began in four years");
 }
 
-/// The city's answer stands while a competitor holds the lot, as it does for you: a job it could not pay for the month the
+/// The city's answer stands while a competitor holds the lot: a job it could not pay for the month the
 /// answer came starts later without asking again. It used to file afresh and wait 19 months more.
 #[cfg_attr(test, test)]
 fn an_answer_stands_for_a_competitor_too() {

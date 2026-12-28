@@ -25,9 +25,6 @@ fn town() {
     look(|s| { s.cash = JsNum(2e8); s.fund = None; s.talks = None; });
 }
 fn act(name: &str, args: Value) -> Value { serde_json::from_str(actions::act_held(name, &args.to_string()).unwrap().split('\u{1}').next().unwrap()).unwrap() }
-fn plans() -> Option<String> {
-    look(|s| { let mut c = s.clone(); credit::loc_memo_clear(); let v = lots::with_parcels(|p| attention::attention_items(&mut c, Some(p))); credit::loc_memo_clear(); v.into_iter().find(|a| a.key.starts_with("plans:")).map(|a| a.label) })
-}
 /// Net worth's causes since the last close: (loans, purchases and sales, lost deposits).
 fn causes() -> (f64, f64, f64) {
     look(|s| {
@@ -87,32 +84,26 @@ fn a_fund_past_its_buying_years_is_not_told_to_build() {
         let m = s.month.0;
         s.fund = Some(serde_json::from_value(json!({ "raisedM": m - 40.0, "size": 10_300_000, "called": 2_806_750, "cash": 4_000_000, "uncalled": 3_493_250, "gpCommit": 309_000, "ffCommit": 0,
             "distributed": 0, "promotePaid": 0, "prefAccrued": 0, "investEndM": m + left, "lifeEndM": m + 58.0, "pref": 0.08, "promote": 0.20 })).unwrap());
-        let h = s.holdings.get_mut(&lot.0).unwrap();
-        (h.fundOwned, h.plansM) = (Some(true), Some(JsNum(m - 1.0)));
+        s.holdings.get_mut(&lot.0).unwrap().fundOwned = Some(true);
     });
-    end(6.0);
     let by = look(|s| engine_rs::month::econ::month_label(s.month.0 + 6.0));
-    let said = plans().expect("approved plans the fund can still build are not said");
-    assert!(said.contains(&format!("until {by}")), "{said}");
     // a tenant signed for the lot waits longer than the fund may: the fund's date is the one to act by
-    let label = look(|s| {
+    let said = || look(|s| {
         let m = s.month.0;
         let mut c = s.clone();
         c.btsProspects = Some(serde_json::from_value(json!({ (lot.0.as_str()): { "name": "Heron Exhaust Systems", "sector": "logistics", "credit": 1, "use": "industrial", "sf": 6100, "rentPsf": 20, "termM": 120, "tiPsf": 0,
             "recovery": "nnn", "signedM": m, "startByM": m + 20.0 } })).unwrap());
-        lots::with_parcels(|p| attention::attention_items(&mut c, Some(p))).into_iter().find(|a| a.key.starts_with("bts:")).expect("the tenant is not said").label
+        lots::with_parcels(|p| attention::attention_items(&mut c, Some(p))).into_iter().find(|a| a.key.starts_with("bts:")).map(|a| a.label)
     });
+    end(6.0);
+    let label = said().expect("the tenant is not said");
     assert!(label.contains(&format!("Break ground by {by}")), "{label}");
     end(-1.0);
-    assert_eq!(plans(), None, "it is told to break ground and the lot's page refuses");
+    assert_eq!(said(), None, "it is told to break ground and the lot's page refuses");
     // your own lot has no such date
     look(|s| s.holdings.get_mut(&lot.0).unwrap().fundOwned = None);
-    assert!(plans().unwrap().ends_with("You can break ground"));
-    // and plans filed too late for the fund say so as they are filed
-    end(6.0);
-    look(|s| s.holdings.get_mut(&lot.0).unwrap().plansM = None);
-    let msg = act("filePlans", json!([lot.0]))["msg"].as_str().unwrap().to_string();
-    assert!(msg.contains(&by) && msg.contains("too late"), "{msg}");
+    let tenants = look(|s| engine_rs::month::econ::month_label(s.month.0 + 20.0));
+    assert!(said().unwrap().contains(&format!("Break ground by {tenants}")));
 }
 
 #[cfg_attr(test, test)]

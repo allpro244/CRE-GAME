@@ -806,7 +806,7 @@ const Roster = memo(function Roster({ f, lens, pick, onClick }: { f: FileRead; l
         {rows.map((x) => (
           <div key={x.idx} data-k={`t${x.idx}`} className={"pf-roster-row" + (pick?.kind === "tenant" && pick.idx === x.idx ? " pf-on" : "")}>
             <i style={{ background: tenantFill(lens, x) }} />
-            <span>{x.t.name}</span>
+            <span>{x.t.name}{(x.t.nonRenewM !== undefined || x.t.leavingFor) && <span className="pf-warn">, leaving</span>}</span>
             <em>{Math.round(x.t.sf).toLocaleString()}</em>
             <em>${(x.rentYr / Math.max(1, x.t.sf)).toFixed(2)}</em>
             <em>{x.monthsLeft <= 0 ? "now" : x.monthsLeft < 24 ? `${x.monthsLeft} mo` : `${(x.monthsLeft / 12).toFixed(1)} yr`}</em>

@@ -818,7 +818,7 @@ export function DealsPage() {
                       {r.outcome === "took"
                         ? `Accepted $${r.askedRentPsf.toFixed(2)}/sf${askedFree ? `, ${free(askedFree)}` : ""}, ${usd(r.askedRentPsf * r.sf)}/yr on ${sf(r.sf)}`
                         : r.outcome === "walked"
-                          ? `Walked at $${r.askedRentPsf.toFixed(2)}/sf, market $${r.marketPsf.toFixed(2)}, ${sf(r.sf)}`
+                          ? `Walked at $${r.askedRentPsf.toFixed(2)}/sf${r.askedNetPsf !== undefined ? `, $${r.askedNetPsf.toFixed(2)} net effective, market $${r.marketPsf.toFixed(2)}` : ""}, ${sf(r.sf)}`
                           : `Final $${r.theirRentPsf.toFixed(2)}/sf vs your $${r.askedRentPsf.toFixed(2)}${askedFree !== gotFree ? `, ${free(gotFree)} vs ${askedFree}` : ""}, ${delta < 0 ? "−" : "+"}${usd(Math.abs(delta))}/yr`}
                       {", "}{monthLabel(r.m)}
                     </span>

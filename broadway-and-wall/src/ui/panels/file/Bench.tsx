@@ -247,6 +247,10 @@ function AskLever({ f, game, parcels }: P) {
     if (!r.placeholder && r.value) told.current[id] = r.value;
     return { ...v, outlook: r.placeholder ? told.current[id] ?? v.outlook : r.value };
   });
+  // AT 0% IT CAN STILL ASK LESS THAN THE MARKET: a building's own book is cut while space stands empty and follows the market a year
+  // behind (tenantmkt.rs review_ask), and "At market asking" stood beside a market rent over the asking rent.
+  const marked = (u: BuiltClass, i: number) => u !== "multifamily" && d[i] === 0
+    && askNow(u) * (1 - currentPackage(game.econ, h2, u)) < marketRentFor(game.econ, rec, h, u, "effective") * 0.995;
   return (
     <>
       {uses.length > 1 && (
@@ -259,7 +263,7 @@ function AskLever({ f, game, parcels }: P) {
         <div className="pf-ask-row" key={u} data-k={u === "multifamily" ? "flats" : `v:${u}`}>
           <div className="pf-ask-top">
             <span>{uses.length > 1 ? useName(u) : u === "multifamily" ? "Apartments, at turnover" : "New leases"}</span>
-            <b>{psf2(askNow(u))}/sf <em className={d[i] > 0 ? "pf-over" : d[i] < 0 ? "pf-under" : ""}>{pctWord(d[i])}</em></b>
+            <b>{psf2(askNow(u))}/sf <em className={d[i] > 0 ? "pf-over" : d[i] < 0 || marked(u, i) ? "pf-under" : ""}>{marked(u, i) ? "Below market asking" : pctWord(d[i])}</em></b>
           </div>
           {u !== "multifamily" && (() => {
             // THE ASK IS NOT THE MARKET RENT (2026-12-12). Landlords post an ask and
@@ -272,7 +276,7 @@ function AskLever({ f, game, parcels }: P) {
             const gap = Math.round((eff / mk - 1) * 100);
             return (
               <div className="pf-dim pf-lever-text" title={MARKET_RENT_WHY}>
-                {d[i] === 0 ? `Market rent ${psf2(mk)}/sf net effective.`
+                {d[i] === 0 && !marked(u, i) ? `Market rent ${psf2(mk)}/sf net effective.`
                   : `Net effective ${psf2(eff)}/sf, ${gap === 0 ? "at market rent" : `${Math.abs(gap)}% ${gap > 0 ? "over" : "under"} market rent ${psf2(mk)}`}.`}
               </div>
             );

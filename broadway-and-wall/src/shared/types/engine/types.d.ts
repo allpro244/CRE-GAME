@@ -515,7 +515,10 @@ export interface LeaseReply {
     askedBumpPct?: number;
     theirBumpPct?: number;
     sf: number;
+    /** what others sign at, net effective; without `askedNetPsf` (an older save), the owner's own asking rent */
     marketPsf: number;
+    /** the counter net effective */
+    askedNetPsf?: number;
 }
 /**
  * THE PORTFOLIO FACILITY — one loan against a pool of deeds. See

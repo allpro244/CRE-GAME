@@ -229,6 +229,7 @@ fn offer_take_private(s: &mut GameState, p: &P, firm_id: &str, price: f64, finan
         t.cool.get_or_insert_with(JsMap::new).set(firm_id, JsNum(m + if insult { 24.0 } else { 12.0 }));
         if insult { let tie = crate::month::takeover::tie(s, firm_id); tie.insults = JsNum(tie.insults.0 + 1.0); }
         if let Some(t) = s.takePrivate.as_mut() { if t.offer.as_ref().is_some_and(|o| o.firmId == firm_id) { t.offer = None; } }
+        crate::month::talklog::note_talk(s, firm_id.to_string(), None, "shut", Some(struck), Some(q.ask), Some(m + if insult { 24.0 } else { 12.0 }));
         let pn = tp::poss(&q.name);
         news(s, NewsItemKind::Info, if insult {
             format!("{pn} board rejected your {} bid as a lowball (ask {}).", money(struck), money(q.ask))

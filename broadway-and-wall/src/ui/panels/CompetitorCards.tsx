@@ -81,7 +81,7 @@ export function RaceChart() {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const cast = derive(game, "street.headliners5", () => headliners(game, parcels, 5), [parcels]);
+  const cast = derive(game, "street.headliners5", () => headliners(game, parcels, 8).filter((h) => h.role !== "trouble").slice(0, 5), [parcels]);
   const marks = (game.yearMarks ?? []).filter((m) => m.y >= 0);
   const years = Math.max(marks.length, ...cast.map((h) => h.r.eqHist?.length ?? 0));
   if (years < 2) return null;
@@ -240,7 +240,7 @@ function FirmNow({ r }: { r: Rival }) {
     const what = mostly(buys.map((x) => standsAs(game, parcels, x.bbl!)));
     if ((r.stressMs ?? 0) > 0) after.push(`In default, ${r.stressMs} mo`);
     if (r.runOffM !== undefined || (r.homeBy !== undefined && r.homeBy <= game.month)) after.push("Selling everything");
-    if (r.fundRaise) after.push(`Raising ${usd(r.fundRaise.target)}, since ${monthLabel(r.fundRaise.m)}`);
+    if (r.fundRaise) after.push(`Raising ${usd(r.fundRaise.target)}, since ${monthLabel(r.fundRaise.m)}${(r.stressMs ?? 0) > 0 ? ". Investors will not commit while it is in default" : ""}`);
     if (jobs || sites) after.push([jobs ? `${plural(jobs, "building")} under construction` : "", sites ? `${plural(sites, "site")} planned` : ""].filter(Boolean).join(", "));
     if (sale.length) after.push(`${sale.length} for sale, ${usd(sale.reduce((a, l) => a + l.ask, 0))} asking`);
     if (buys.length) after.push(`Bought ${buys.length} in 12 mo${what && what.share > 0.5 && buys.length > 1 ? `, mostly ${what.it.toLowerCase()}` : ""}`);

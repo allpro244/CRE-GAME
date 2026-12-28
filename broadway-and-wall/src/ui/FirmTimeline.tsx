@@ -56,7 +56,7 @@ const signedSf = (v: number) => `${v < 0 ? "−" : ""}${fmtSf(Math.abs(v))}`;
 type Tone = "plain" | "gold" | "danger" | "dim";
 type Cat =
   | "founding" | "bought" | "sold" | "build" | "delivered" | "planning"
-  | "sponsor" | "tenant" | "milestone" | "swan" | "seizure" | "over";
+  | "sponsor" | "tenant" | "loan" | "milestone" | "swan" | "seizure" | "over";
 
 interface Row {
   key: string;
@@ -224,6 +224,18 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
       tone: "danger", cat: "sponsor",
       detail: "Raises your loan pricing for 10 yr.",
     });
+  });
+
+  // WHAT YOUR LOANS DID, one line a building a year for each kind: a test is read every quarter
+  const loans = new Map<string, { m: number; bbl: string; k: "paid" | "swept" | "missed"; n: number; amt: number }>();
+  for (const x of game.loanLog ?? []) {
+    const key = `loan:${x.k}:${x.bbl}:${Math.floor(x.m / 12)}`, had = loans.get(key);
+    if (had) { had.n++; had.amt += x.amt ?? 0; had.m = x.m; } else loans.set(key, { m: x.m, bbl: x.bbl, k: x.k, n: 1, amt: x.amt ?? 0 });
+  }
+  for (const [key, x] of loans) push({
+    key, m: x.m, bbl: x.bbl, cat: "loan", tone: x.k === "missed" ? "danger" : "plain",
+    text: `${x.k === "paid" ? "Paid down loan to pass its test" : x.k === "swept" ? "Failed loan test, lender holds the cash" : "Missed loan payment"}: ${addr(x.bbl)}${x.n > 1 ? `, ${x.n} times` : ""}`,
+    amount: x.amt > 0 ? usd(-x.amt) : undefined, amountNeg: x.amt > 0,
   });
 
   for (const [id, m] of Object.entries(game.milestones ?? {})) {

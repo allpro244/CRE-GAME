@@ -2,7 +2,7 @@ import { ROLE_LABEL, ARC_LABEL } from "@/shared/storyline";
 export { ROLE_LABEL, ARC_LABEL };
 import type { ParcelTable } from "@/data/types";
 import type { GameState, Rival } from "./types";
-export type Role = "nemesis" | "neighbour" | "highFlyer" | "circling" | "upstart";
+export type Role = "trouble" | "nemesis" | "neighbour" | "highFlyer" | "circling" | "upstart";
 export type Arc = "raising" | "deploying" | "overreaching" | "strained" | "crisis" | "rescued" | "fireSale" | "foreclosed" | "takenOver" | "steady";
 /** Where a firm is in its story, from signals the engine already keeps. */
 export declare function arcOf(s: GameState, r: Rival, ltv: number): Arc;

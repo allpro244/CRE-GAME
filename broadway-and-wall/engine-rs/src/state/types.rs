@@ -169,6 +169,10 @@ pub struct GameState {
     pub rivals: Vec<Rival>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub street: Option<JsMap<StreetTie>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub beaten: Option<Vec<Beat>>,
+    /// What you and each firm said to one another over a building or the firm itself, oldest first (month/talklog.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub firmTalks: Option<Vec<FirmTalk>>,
+    /// What your loans did to you, oldest first (month/talklog.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub loanLog: Option<Vec<LoanLine>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub psaTape: Option<Vec<GameStatePsaTapeItem>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub buyerRecord: Option<JsMap<GameStateBuyerRecordEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub bidRecord: Option<JsMap<GameStateBidRecordEntry>>,
@@ -6943,6 +6947,31 @@ pub struct StreetTie {
     pub beats: JsNum,
     pub insults: JsNum,
     pub lastM: JsNum,
+}
+
+/// One turn of a talk with a firm. `k`: "no" (not selling), "open" (takes offers, names no price), "ask" (named a price),
+/// "counter" (answered your offer with a price), "refused", "shut" (refused and ended talks), "deal" (took your price).
+/// No `bbl`: the talk was about the whole firm.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct FirmTalk {
+    pub m: JsNum,
+    pub firmId: String,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub bbl: Option<String>,
+    pub k: String,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub yours: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub theirs: Option<JsNum>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub untilM: Option<JsNum>,
+}
+
+/// `k`: "paid" (cash paid down to pass a test, `amt`), "swept" (a test failed and the building's cash is held), "missed" (a payment missed).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct LoanLine {
+    pub m: JsNum,
+    pub bbl: String,
+    pub k: String,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub amt: Option<JsNum>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

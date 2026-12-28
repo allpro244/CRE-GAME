@@ -106,6 +106,7 @@ pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) ->
         let (kind, name) = { let mut sn = lots::TownSnap::new(s, p); tapetalk::seller_of(s, p, &mut sn, bbl) };
         if let Err(e) = tapetalk::strike_deal_opts(s, p, bbl, price, kind, &name, &rec.address, true) { return Outcome::err(e); }
         s.approaches.remove(bbl);
+        crate::month::talklog::note_deed_talk(s, bbl, "deal", Some(price), None, None);
         let eager = price >= reserve * 1.15;
         news(s, if eager { NewsItemKind::Warn } else { NewsItemKind::Deal }, if eager {
             format!("{ad}: offer accepted the same day, with no counter. You may have offered too much. Under contract: arrange a loan and close.")
@@ -119,6 +120,7 @@ pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) ->
     if unasked && !named {
         let last = probes >= UNASKED_BIDS;
         if last { let na = s.approaches.get_mut(bbl).unwrap(); na.no = None; na.reserve = None; }
+        crate::month::talklog::note_deed_talk(s, bbl, "refused", Some(price), None, None);
         news(s, NewsItemKind::Info, format!("{ad}: the owner said no to {}.{}", money(price), if last { " They will not read another offer for now." } else { "" }));
         return msg("Owner declined.");
     }
@@ -134,15 +136,18 @@ pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) ->
             na.holds = Some(true);
             if let Some(rec) = rec.as_ref() { crate::month::leasingmonth::stamp_approach(s, rec, bbl); }
         }
+        crate::month::talklog::note_deed_talk(s, bbl, "counter", Some(price), Some(ask), None);
         news(s, NewsItemKind::Info, format!("{ad}: owner answered your {} bid with an ask of {}.", money(price), money(ask)));
         return msg("Owner named a price.");
     }
     if !ends {
+        crate::month::talklog::note_deed_talk(s, bbl, "refused", Some(price), None, None);
         news(s, NewsItemKind::Info, format!("{ad}: bid declined, no counter."));
         return msg("Owner declined.");
     }
     let (cold, replaced) = shut_door_with_owner(s, p, bbl, max(0.0, gap - 0.10) * 2.0 + 0.15 * (probes - 1.0));
     if !replaced { if let Some(na) = s.approaches.get_mut(bbl) { na.reserve = None; na.ask = None; } }
+    crate::month::talklog::note_deed_talk(s, bbl, "shut", Some(price), None, Some(cold));
     news(s, NewsItemKind::Warn, format!("{ad}: owner ended talks{}", if cold - month > 18.0 { " for 18+ months." } else { "." }));
     msg("Owner ended talks.")
 }
@@ -173,6 +178,7 @@ fn counter_off_market(s: &mut GameState, p: &P, bbl: &str, offer: Option<f64>) -
         let k = round(px / 1000.0) * 1000.0;
         na.ask = Some(JsNum(k));
         na.askM = Some(JsNum(month));
+        crate::month::talklog::note_deed_talk(s, bbl, "deal", Some(k), None, None);
         news(s, NewsItemKind::Deal, format!("{}: owner accepted your {} counter.", rec.address, money(k)));
         return msg("Owner accepted.");
     }
@@ -183,18 +189,22 @@ fn counter_off_market(s: &mut GameState, p: &P, bbl: &str, offer: Option<f64>) -
             let na = s.approaches.get_mut(bbl).unwrap();
             na.ask = Some(JsNum(softened));
             na.askM = Some(JsNum(month));
+            crate::month::talklog::note_deed_talk(s, bbl, "counter", Some(px), Some(softened), None);
             news(s, NewsItemKind::Info, format!("{}: owner cut ask to {} from {}. Final; no further counters.", rec.address, money(softened), money(ask)));
             return msg(format!("Owner came down to {}.", money(softened)));
         }
+        crate::month::talklog::note_deed_talk(s, bbl, "counter", Some(px), Some(ask), None);
         news(s, NewsItemKind::Info, format!("{}: owner held at {}.", rec.address, money(ask)));
         return msg("Owner held firm.");
     }
     if a.holds == Some(true) {
+        crate::month::talklog::note_deed_talk(s, bbl, "counter", Some(px), Some(ask), None);
         news(s, NewsItemKind::Info, format!("{}: owner held at {}. Final.", rec.address, money(ask)));
         return msg("Owner held firm.");
     }
     let (cold, replaced) = shut_door_with_owner(s, p, bbl, max(0.0, cut - 0.12) * 2.4);
     if !replaced { if let Some(na) = s.approaches.get_mut(bbl) { na.ask = None; } }
+    crate::month::talklog::note_deed_talk(s, bbl, "shut", Some(px), None, Some(cold));
     let shut_for = cold - month;
     news(s, if shut_for > 18.0 { NewsItemKind::Warn } else { NewsItemKind::Info },
         format!("{}: owner ended talks{}", rec.address, if shut_for > 18.0 { " for 18+ months." } else { " for now." }));
@@ -292,6 +302,7 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
         if a.reserve.is_none() { a.no = None; }
         a.say = Some(say.clone());
         s.approaches.set(bbl, a);
+        crate::month::talklog::note_deed_talk(s, bbl, "no", None, None, None);
         let who = owner.map(|i| s.rivals[i].name.clone()).or_else(|| held.as_ref().map(|h| h.name.clone())).unwrap_or_else(|| "the owner".into());
         news(s, NewsItemKind::Info, format!("{}: {who} is not selling. \"{say}\"", rec.address));
         return Outcome { ret: Some(serde_json::json!({ "refused": true })), ..Outcome::default() };
@@ -314,6 +325,7 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     if !quotes {
         s.approaches.set(bbl, a);
         crate::month::leasingmonth::stamp_approach(s, &rec, bbl);
+        crate::month::talklog::note_deed_talk(s, bbl, "open", None, None, None);
         news(s, NewsItemKind::Info, format!("{}: {who} will take offers and names no price. \"{say}\" Open until {}.", rec.address, good_until(s)));
         return Outcome { ret: Some(serde_json::json!({ "blind": true })), ..Outcome::default() };
     }
@@ -321,6 +333,7 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     a.ask = Some(JsNum(asked));
     s.approaches.set(bbl, a);
     crate::month::leasingmonth::stamp_approach(s, &rec, bbl);
+    crate::month::talklog::note_deed_talk(s, bbl, "ask", None, Some(asked), None);
     news(s, NewsItemKind::Info, format!("{}: {who} asks {}. \"{say}\" Good until {}.", rec.address, money(asked), good_until(s)));
     Outcome { ret: Some(serde_json::json!({ "ask": asked })), ..Outcome::default() }
 }

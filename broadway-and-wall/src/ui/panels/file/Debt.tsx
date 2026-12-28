@@ -156,8 +156,9 @@ export function covenantRead(f: P["f"], game: P["game"], parcels: P["parcels"]):
       bad: true, close: true,
     };
   }
+  if (noi < need && !covenantLive(l, game.month)) return { text: `DSCR below minimum. First test ${when}.`, bad: false, close: true };
   if (noi < need) {
-    return { text: `DSCR below minimum. ${testOutcome(game, parcels, f)} NOI is ${usd(Math.round(need - noi))}/yr short today.`, bad: covenantLive(l, game.month), close: true };
+    return { text: `DSCR below minimum. ${testOutcome(game, parcels, f)} NOI is ${usd(Math.round(need - noi))}/yr short today.`, bad: true, close: true };
   }
   const room = noi > 0 ? 1 - need / noi : 0;
   return {

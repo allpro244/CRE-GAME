@@ -9,6 +9,7 @@ import { debtAhead, shortIfFalls, shortOf, VALUE_FALL } from "@/ui/debtAhead";
 import { usd } from "@/ui/format";
 
 const SHOW = 5;
+const Falls = ({ v }: { v: number }) => <td className={"n" + (v >= 1 ? " neg" : "")}>{v >= 1 ? usd(v) : ""}</td>;
 
 
 /** The next three years: cash after the loans that come due, those loans with what would replace them, and loans near a limit. */
@@ -20,7 +21,7 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
   const [allNear, setAllNear] = useState(false);
   const { value: a, pending } = useMemo(() => withReadStatus(() => debtAhead(game, parcels)), [nativeReadsVersion(), game, parcels]);
   // NOTHING COMING, NOTHING SAID: a firm with long loans and room on each has no use for the table
-  if (!a.past.n && !a.due.length && !a.near.length && !(game.exchanges ?? []).length && !a.years.some((y) => y.tests >= 1)) return null;
+  if (!a.past.length && !a.due.length && !a.near.length && !(game.exchanges ?? []).length && !a.years.some((y) => y.tests >= 1)) return null;
   if (pending) return <><div className="page-section">Next 3 years</div><div className="dim">Loading</div></>;
   const name = (bbl: string | null) => (bbl ? placeName(parcels[bbl]?.address, bbl) : "Portfolio facility");
   const jobs = a.years.some((y) => y.jobs >= 1), tests = a.years.some((y) => y.tests >= 1), tax = a.years.some((y) => y.tax >= 1), pay = a.years.some((y) => Math.abs(y.pay) >= 1), line = a.years.some((y) => y.line >= 1);
@@ -37,17 +38,16 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
           {tests && <th className="n">Loan tests</th>}{tax && <th className="n">1031 tax</th>}{jobs && <th className="n">Construction</th>}<th className="n">Firm cash flow</th>{pay && <th className="n">Loan payment change</th>}<th className="n">Cash at end</th>{line && <th className="n">Line of credit owed</th>}
         </tr></thead>
         <tbody>
-          {/* what is owed already comes out of the cash the years start with */}
-          {a.past.n > 0 && <tr>
-            <td className="neg">In default, due now</td>
-            <td className="n">{a.past.n}</td>
-            <td className="n">{usd(a.past.owed)}</td>
-            <td className="n">None</td>
-            <td className="n neg">{usd(a.past.pay)}</td>
-            {tests && <td />}{tax && <td />}{jobs && <td />}<td />{pay && <td />}
-            <td className={"n" + (game.cash < a.past.pay ? " neg" : "")}><b>{usd(game.cash - a.past.pay)}</b></td>
-            {line && <td />}
-          </tr>}
+          {a.past.map((x) => (
+            <tr key={x.byM ?? "now"}>
+              <td className="neg">{x.byM === undefined ? "In default, due now" : `Extended, due by ${monthLabel(x.byM)}`}</td>
+              <td className="n">{x.n}</td>
+              <td className="n">{usd(x.owed)}</td>
+              <td />
+              <td className="n neg">{usd(x.pay)}</td>
+              {tests && <td />}{tax && <td />}{jobs && <td />}<td />{pay && <td />}<td />{line && <td />}
+            </tr>
+          ))}
           {a.years.map((y) => (
             <tr key={y.toM}>
               <td>{monthLabel(y.toM)}</td>
@@ -66,6 +66,7 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
           ))}
         </tbody>
       </table></div>
+      {a.past.length > 0 && <div className="dim">Cash at end leaves out the {usd(a.past.reduce((n, x) => n + x.pay, 0))} that settles loans in default or extended.</div>}
       {due.length > 0 && <div className="tb-scroll" style={{ marginTop: 16 }}><table className="tb">
         <thead><tr><th>Loan due</th><th>Due</th><th className="n">Owed</th><th className="n">New loan</th><th>Lender</th><th className="n">Rate now</th><th className="n">New rate</th><th className="n">You pay</th><th className="n">If value falls {VALUE_FALL * 100}%</th><th /></tr></thead>
         <tbody>
@@ -79,7 +80,7 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
               <td className="n">{d.wasPct.toFixed(2)}%</td>
               <td className="n">{d.ratePct !== null ? `${d.ratePct.toFixed(2)}%` : ""}</td>
               <td className={"n" + (shortOf(d) >= 1 ? " neg" : "")}>{shortOf(d) >= 1 ? usd(shortOf(d)) : ""}</td>
-              <td className={"n" + (shortIfFalls(d) >= 1 ? " neg" : "")}>{shortIfFalls(d) >= 1 ? usd(shortIfFalls(d)) : ""}</td>
+              <Falls v={shortIfFalls(game, parcels, d)} />
               <td className="n"><button type="button" className="btn btn-sm" onClick={() => onPick(d.bbl)}>{d.bbl ? "Refinance" : "Open facility"}</button></td>
             </tr>
           ))}

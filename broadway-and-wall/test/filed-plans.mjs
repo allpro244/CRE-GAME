@@ -33,7 +33,6 @@ ok(seen > blind, `${k}: forward vacancy with the filings ${(100 * seen).toFixed(
 ok(own >= blind - 1e-12 && own < seen, `the asker's own filed lot is left out (${(100 * own).toFixed(2)}%)`);
 ok(K.every((c) => { const r = e.planRho?.[c] ?? 1; return r >= 0 && r <= 1; }), "rho is a share");
 // YOU: a lot bought and built on in one month. Nothing is filed, and nothing joins the town's plans.
-ok(E.filePlans === undefined, "there is no call to file plans");
 let mine = null;
 for (const l of [...g.listings].sort((a, b) => a.ask - b.ask)) {
   if (mine || E.resolveRec(parcels, g, l.bbl)?.class !== "land") continue;

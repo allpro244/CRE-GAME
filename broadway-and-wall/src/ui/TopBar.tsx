@@ -589,7 +589,7 @@ export default function TopBar() {
                 // fixed loans, mezzanine and prepayment price off, and the one
                 // cap rates spread over. Floating loans and the line reset on the
                 // short index (SOFR) instead; it and the Fed are on hover.
-                value={`10-yr ${pct(game.econ.indexRate)}, ${game.econ.phase}`}
+                value={`Base rate ${pct(game.econ.indexRate)}, ${game.econ.phase}`}
                 bad={vacDpp !== null && vacDpp >= 2}
                 drop={3}   // (Rank goes first: the market left the bar just when a loan came due, first time player 23)
                 w={150}

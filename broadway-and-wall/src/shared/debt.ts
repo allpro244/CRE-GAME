@@ -272,6 +272,15 @@ export function coverageTestWords(q: { id: string; keepsDSCR: number; testM?: nu
     : `DSCR min ${at.toFixed(2)}x, tested ${q.testM ? "each December" : "quarterly"}`;
 }
 
+export const yearsWord = (m: number) => m % 12 ? `${m} mo` : `${m / 12} yr`;
+/** What repaying early costs, in words. */
+export const prepayWords = (q: { prepay: string; prepayM: number }): string => {
+  if (q.prepay === "open") return "Open";
+  if (q.prepay === "yieldmaint") return `Yield maintenance, ${yearsWord(q.prepayM)}`;
+  const top = Math.min(5, Math.ceil(q.prepayM / 12));
+  return top > 1 ? `${top}% in year 1, 1 point less each year, open after ${yearsWord(q.prepayM)}` : `${top}% for ${yearsWord(q.prepayM)}`;
+};
+
 /** The next month a loan's coverage is tested, this one included, matching playerloans::tested_in (January = 0): each
  * quarter end, or each December on a bank's loan that passed its last test, and none before the loan's test-free
  * months are over (its first year, or longer on a construction takeout).

@@ -80,6 +80,9 @@ export function fundLoanRoom(game: GameState, parcels: ParcelTable, bbl: string,
   return l ? Math.max(0, l.most * l.worth - l.owed) / split : Infinity;
 }
 
+/** The share of the largest loan a page opens on: all of it, or what `room` leaves, by the slider's own steps. */
+export const loanWithin = (full: number, room: number): number => (full > room ? Math.floor((room / full) * 50) / 50 : 1);
+
 /** The choice on a purchase. `posted` is the deposit already paid, `fundPosted` the fund's part of it. */
 export function FundChoice({ game: shown, parcels, bbl, price, equity, posted = 0, fundPosted = 0, brief }: { game: GameState; parcels: ParcelTable; bbl: string; price: number; equity: number; posted?: number; fundPosted?: number; brief?: boolean }) {
   useNativeReads();

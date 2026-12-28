@@ -14,7 +14,7 @@ import { monthLabel } from "@/shared/types";
 import { resolveRec, isVacantLandLoanCollateral } from "@/iface/gen/value";
 import { refiQuotes, payOffDue, mezzQuote, rateCapCost, capStrikeFor } from "@/iface/gen/debt";
 import { fundableNow } from "@/iface/gen/credit";
-import { capPremiumOn, coverageKept, PRODUCTS } from "@/shared/debt";
+import { capPremiumOn, coverageKept, PRODUCTS, prepayWords, yearsWord } from "@/shared/debt";
 import type { RefiQuote } from "@/shared/types/engine/debt";
 import { loanWords } from "@/ui/panels/purchaseTerms";
 import { usd, pct, cover } from "@/ui/format";
@@ -61,14 +61,8 @@ export const dscrTest = (q: RefiQuote, dscr: number | null): string => {
   return !(at > 0) ? "None"
     : `min ${at.toFixed(2)}x, tested ${q.id === "conduit" ? "quarterly. A breach sweeps cash, no default" : q.testM ? "each December" : "quarterly"}`;
 };
-export const prepayWords = (q: RefiQuote): string => {
-  if (q.prepay === "open") return "Open";
-  if (q.prepay === "yieldmaint") return `Yield maintenance, ${yearsWord(q.prepayM)}`;
-  const top = Math.min(5, Math.ceil(q.prepayM / 12));
-  return top > 1 ? `${top}% in year 1, 1 point less each year, open after ${yearsWord(q.prepayM)}` : `${top}% for ${yearsWord(q.prepayM)}`;
-};
 const MEZZ = PRODUCTS.find((p) => p.mezz);
-export const yearsWord = (m: number) => m % 12 ? `${m} mo` : `${m / 12} yr`;
+export { prepayWords, yearsWord };
 const x2 = (x: number | null) => (x === null ? "None" : cover(x, "x"));
 const net$ = (toYou: number) => (toYou >= 0 ? `net ${usd(toYou)}` : `you owe ${usd(-toYou)}`);
 

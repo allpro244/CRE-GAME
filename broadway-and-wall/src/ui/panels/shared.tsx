@@ -381,8 +381,10 @@ export function Verdict({ label, value, tone = "flat", note, title }: {
  * line is about to move, including a shortfall.
  */
 export function LocSplitHint({
-  need, game, parcels, allowLoc = true,
+  need, game, parcels, allowLoc = true, after,
 }: {
+  /** the line as this closing leaves it (closingcheck.rs): a new loan cuts the limit it is drawn on */
+  after?: { drawn: number; limit: number };
   need: number;
   game: GameState;
   parcels: import("@/data/types").ParcelTable;
@@ -394,7 +396,8 @@ export function LocSplitHint({
   const text = split.short > 0
     ? `Cash ${usd(split.cash)}, credit line ${usd(split.draw)}, ${usd(split.short)} short`
     : `Cash ${usd(split.cash)}, credit line ${usd(split.draw)} at ${split.rate.toFixed(2)}%`;
-  return <div className="hint">{text}</div>;
+  const over = after ? after.drawn - after.limit : 0;
+  return <div className="hint">{text}{after && split.draw > 0 && split.short <= 0 && <div className={over > 0 ? "neg" : undefined}>After closing: {usd(after.drawn)} drawn, limit {usd(after.limit)}{over > 0 ? `. ${usd(over)} over limit, no further draws` : ""}</div>}</div>;
 }
 
 export const CONDITION_WORD: Record<string, string> = {

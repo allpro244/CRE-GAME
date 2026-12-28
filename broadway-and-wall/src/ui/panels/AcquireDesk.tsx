@@ -1384,7 +1384,7 @@ export function BuyButtons({ bbl, price, off, closeLabel, bid }: {
             </button>
           )}
           {!pending && principal > 0 && prodDef && (
-            <div className="hint" style={{ marginTop: 6 }}>{loanWords(prodDef)}. {loanFacts(prodDef)}{max.bind === "appraisal" || max.bind === "guarantor" ? ` ${limit}` : ""}</div>
+            <div className="hint" style={{ marginTop: 6 }}>{loanWords(prodDef)}. {loanFacts(prodDef, selected)}{max.bind === "appraisal" || max.bind === "guarantor" ? ` ${limit}` : ""}</div>
           )}
           {allNegLev && (
             <div className="hint neg" style={{ marginTop: 4 }}>

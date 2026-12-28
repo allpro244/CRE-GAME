@@ -1890,7 +1890,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
         void persist(r.s);
         if (r.s.spectator) toast("Advanced to " + monthLabel(r.s.month) + ".");
         void tellMonth(game, r.s, (g) => {
-          const own = [...monthLines()], text = `${r.reason ? stopLine(r) : "Advanced 3 yr."}${recapBit(game, g)}${own.length ? ` ${own.join(". ")}.` : ""}`;
+          const own = [...monthLines()], text = `${r.reason ? stopLine(r) : "Advanced 3 yr, nothing new needs an answer."}${recapBit(game, g)}${marketTurn(game, g).map((x) => ` ${x}.`).join("")}${own.length ? ` ${own.join(". ")}.` : ""}`;
           return () => { toast(text, r.critical ? "critical" : "ok", r.reason ? r.key : undefined); saidLines(own); };
         });
       } finally {

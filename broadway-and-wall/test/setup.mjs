@@ -176,11 +176,15 @@ for (const seed of [550991, 12007]) {
     && !stopOld(watchNow({ ...g, clockStops: "money" })),
     `the standard clock lets a watched listing wait; "opportunities too" stops for it; an old "money" save reads as standard`);
   const h0 = Object.values(g.holdings).find((h) => h.tenants?.length && !h.groundLeased);
-  const soft = structuredClone(g);
-  const hs = soft.holdings[h0.bbl];
-  if (hs.tenants[0]) hs.tenants[0].nonRenewM = soft.month;
-  check(!!hs.tenants[0] && !stopStd(soft) && stopAll({ ...soft, clockStops: "everything" })?.key.startsWith("nonrenew:"),
-    `"everything" stops for a tenant's notice; the standard clock does not`);
+  // a tenant with a tenth of all your rent matters to you (leasingmonth.rs MAJOR_TENANT); one with less is a notice
+  const gives = (rentPsf) => {
+    const soft = structuredClone(g), t = soft.holdings[h0.bbl].tenants[0];
+    Object.assign(t, { nonRenewM: soft.month, endM: soft.month + 6, rentPsf });
+    return soft;
+  };
+  const soft = gives(0.01), big = gives(1e4);
+  check(!stopStd(soft) && stopAll({ ...soft, clockStops: "everything" })?.key.startsWith("nonrenew:") && stopStd(big)?.key.startsWith("nonrenew:"),
+    `the standard clock stops for the notice of a tenant that matters; "everything" stops for any`);
   // A MISSED PAYMENT IS NOT A NOTICE. It is critical, stops the clock in every
   // mode, and is named first even when an opportunity lands the same month.
   const hl = Object.values(g.holdings).find((h) => h.loan);

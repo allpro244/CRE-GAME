@@ -244,7 +244,7 @@ fn auto_why(ne: f64, r: &AutoAccept) -> String {
 /// isMajorLease: a large lease in a building of any size, or the renewal of a tenant that has more than half of it. Whether
 /// the building keeps most of its rent is the owner's to say: the only tenant of one was let go for having 9,953 sq ft.
 pub fn is_major_lease(rec: &ParcelRecord, l: &LOI) -> bool {
-    let commercial = ld::leasable_uses(rec).iter().fold(0.0, |a, u| a + lots::use_rentable_sf(rec, u));
+    let commercial = commercial_sf(rec);
     l.sf.0 >= 10_000.0 && l.sf.0 >= 0.25 * commercial || l.kind == LOIKind::Renewal && l.sf.0 > commercial / 2.0
 }
 /// principalFee
@@ -592,6 +592,8 @@ pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p 
         credit::loc_memo_clear();
     }
 }
+/// The building's rentable space that is let by lease: everything but its apartments.
+pub fn commercial_sf(rec: &ParcelRecord) -> f64 { ld::leasable_uses(rec).iter().fold(0.0, |a, u| a + lots::use_rentable_sf(rec, u)) }
 /// autoMarketFloor
 pub fn auto_market_floor(s: &GameState, rec: &ParcelRecord, bbl: &str, l: &LOI) -> f64 { holding_market(s, rec, bbl, &use_of(rec, l)) }
 /// managedRentPsfYr on the letter's leg

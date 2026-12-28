@@ -186,7 +186,7 @@ export function buildDocket(
       `about ${usd(lost)}/yr less rent`,
       a.kind !== "giveback" && a.addM > 0 ? `+${+(a.addM / 12).toFixed(1)} yr term` : "",
       read ? `legal fee ${usd(read.legal)}` : "",
-      read ? `tenant's money: ${moneyLasts(a, read)}` : "",
+      read ? `tenant's money, est.: ${moneyLasts(a, read)}` : "",
       "if declined, full rent stays due",
     ].filter(Boolean).join(", ");
   };

@@ -167,6 +167,17 @@ function phaseOf(game: GameState, parcels: ParcelTable, bbl: string, listed: boo
   return { k: "unlisted" };
 }
 
+/** Whether these talks have only the seller's price left in them: it named its last one, or you have made this last month's offer. */
+const talksDone = (t: { final?: boolean; maxRounds: number; round: number }, offeredThisMonth: boolean): boolean => !!t.final || (t.maxRounds - t.round <= 0 && offeredThisMonth);
+/** The one price left to take, where you have no offer left to make: the whole page is read at it. */
+function onlyPrice(game: GameState, bbl: string, phase: Phase, listing: GameState["listings"][number] | undefined): number | null {
+  if (phase.k === "named") return phase.a.countered ? phase.a.ask! : null;
+  if (phase.k === "listed") return listing && finalRefused(game, listing) ? listing.ask : null;
+  if (phase.k !== "talks") return null;
+  const offered = !!game.negs?.[negId(bbl, { k: "player" })]?.offers.some((o) => o.by === "buyer" && o.m === game.month);
+  return talksDone(phase.t, offered) ? phase.t.theirPrice : null;
+}
+
 /** The conversation a bid of yours can go to: an owner who asked for one, or who said no and still reads offers. */
 const bidOnOf = (phase: Phase): Approach | null =>
   phase.k === "blind" ? phase.a : phase.k === "refused" && phase.a.no && phase.a.reserve !== undefined ? phase.a : null;
@@ -339,12 +350,13 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
   //  - a named ask: the one counter, 70-98% of it (counterOffMarket's range);
   //  - blind: 0.5x to 4x the appraisal, the same for every parcel, so where it
   //    stops says nothing about where this owner is.
-  const range = blindMode ? { lo: blindBidPrice(blindBasis * 0.5), hi: blindBidPrice(blindBasis * 4) }
+  const only = onlyPrice(game, bbl, phase, listing);
+  const range = only !== null ? { lo: only, hi: only } : blindMode ? { lo: blindBidPrice(blindBasis * 0.5), hi: blindBidPrice(blindBasis * 4) }
     : namedMode ? { lo: anchor * 0.7, hi: anchor * 0.98 }
     : phase.k === "contract" ? { lo: anchor, hi: anchor }
     : { lo: ap.lo > 0 ? Math.min(anchor * 0.6, ap.lo * 0.9) : anchor * 0.6, hi: Math.max(anchor * 1.12, ap.hi * 1.05) };
   const step = blindMode ? 1000 : nicePriceStep(anchor);
-  const priceReady = phase.k === "contract" || (range.hi > range.lo && !(ap.pending && (blindMode || !(ap.mid > 0))));
+  const priceReady = phase.k === "contract" || only !== null || (range.hi > range.lo && !(ap.pending && (blindMode || !(ap.mid > 0))));
   const px = phase.k === "contract" ? anchor : Math.max(range.lo, Math.min(range.hi, bid ?? start));
 
   const ip = useMemo(() => inPlace(rec, game, bbl, px), [nativeReadsVersion(), rec, game, bbl, px]);
@@ -356,7 +368,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
     <div className="pf-main">
       <div className="pf-card pf-buy-col">
         {priceReady ? <PriceLine
-          lo={range.lo} hi={range.hi} step={step} value={px} onChange={setBid} locked={phase.k === "contract" || phase.k === "checking" || phase.k === "cold" || (phase.k === "refused" && !bidOn) || phase.k === "blindCold"}
+          lo={range.lo} hi={range.hi} step={step} value={px} onChange={setBid} locked={phase.k === "contract" || only !== null || phase.k === "checking" || phase.k === "cold" || (phase.k === "refused" && !bidOn) || phase.k === "blindCold"}
           ap={ap} apLabel="Appraisal"
           ask={phase.k === "contract" ? null : listing ? listing.ask : namedMode ? anchor : null}
           askLabel={namedMode ? "Owner" : "Asking"}
@@ -364,7 +376,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
           blind={blindMode} lastBid={bidOn?.lastBid}
         /> : <div className="pf-dim" role="status">{ap.pending ? "Loading appraisal" : "Appraised at $0. No asking price."}</div>}
         {priceReady && <PriceTable rec={rec} game={game} built={built} px={px} ap={ap} mktCap={mktCap} noi={ip.noi}
-          label={phase.k === "contract" ? "Contract" : blindMode ? "Your bid" : "Your price"} ask={phase.k === "contract" ? null : talks ? talks.theirPrice : listing ? listing.ask : namedMode ? anchor : null} askLabel={talks ? "Seller" : namedMode ? "Owner" : "Asking"} />}
+          label={phase.k === "contract" ? "Contract" : only !== null ? (talks ? "Seller" : namedMode ? "Owner" : "Asking") : blindMode ? "Your bid" : "Your price"} ask={phase.k === "contract" || only !== null ? null : talks ? talks.theirPrice : listing ? listing.ask : namedMode ? anchor : null} askLabel={talks ? "Seller" : namedMode ? "Owner" : "Asking"} />}
         {built && <Estimated rec={rec} game={game} bbl={bbl} ap={ap} known={memo.disclosed} />}
         {built ? <BuiltTable memo={memo} ip={ip} rec={rec} px={px} /> : !half && <LandTable rec={rec} game={game} parcels={parcels} px={px} />}
         {priceReady && phase.k !== "contract" && <CashTable game={game} parcels={parcels} bbl={bbl} px={px} noi={built ? ip.noi : null} />}
@@ -541,15 +553,20 @@ function PartsTable({ rec, game, h }: { rec: ParcelRecord; game: GameState; h: N
   const { value: rows, placeholder } = withReadStatus(() => PROGRAMS.map((p) => ({ p, e: programEffect(game, rec, h, p), cost: programCost(rec, game, p) })));
   if (placeholder) return <div className="pf-dim" role="status">Pricing parts</div>;
   const soon = rows.filter((r) => r.e.dueM <= game.month + 24), sum = soon.reduce((a, r) => a + r.cost, 0);
+  // one part alone can lose its whole cost and pay beside another (the owned building's page, Bench.tsx WorksLever, says the same)
+  const now = rows[0]?.e.counted, best = rows.filter(({ p }) => now?.ids.includes(p.id));
   return (
     <table className="tb">
-      <thead><tr><th>Parts</th><th className="n">Due</th><th className="n">Cost</th><th className="n">Market rent</th><th className="n">After cost</th></tr></thead>
+      <thead><tr><th>Parts</th><th className="n">Due</th><th className="n">Cost</th><th className="n">Market rent</th><th className="n">Alone, after cost</th></tr></thead>
       <tbody>{rows.map(({ p, e, cost }) => (
         <tr key={p.id}><td>{p.label}</td><td className={"n" + (e.dueM <= game.month ? " pf-bad" : "")}>{e.dueM <= game.month ? "Now" : monthLabel(e.dueM)}</td><td className="n">{usd(cost)}</td>
           <td className="n">{Math.abs(e.rent - e.rentNow) >= 500 ? `${usdSigned(e.rent - e.rentNow)}/yr` : "Unchanged"}{e.opexPct <= -0.005 ? <div className="pf-dim">OpEx {signedPc(e.opexPct, 0)}</div> : null}</td>
           <td className={"n" + (e.left < 0 ? " pf-bad" : "")}>{usdSigned(e.left)}</td></tr>
       ))}</tbody>
-      {sum > 0 && <tfoot><tr><td colSpan={2}>Due within 2 yr</td><td className="n">{usd(sum)}</td><td colSpan={2} /></tr></tfoot>}
+      {(sum > 0 || best.length > 1) && <tfoot>
+        {sum > 0 && <tr><td colSpan={2}>Due within 2 yr</td><td className="n">{usd(sum)}</td><td colSpan={2} /></tr>}
+        {best.length > 1 && <tr><td colSpan={2}>Best together: {best.map(({ p }, i) => (i ? p.label.toLowerCase() : p.label)).join(", ")}</td><td className="n">{usd(now.cost)}</td><td /><td className="n">{usdSigned(now.gain)}</td></tr>}
+      </tfoot>}
     </table>
   );
 }
@@ -1035,7 +1052,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
       const monthsLeft = t ? Math.max(0, t.maxRounds - t.round) : 0;
       // the engine marks a counter "final" only when the seller makes one; a refusal in the last month leaves the same two moves
       const lastMonth = !!t && (!!t.final || monthsLeft === 0);
-      const done = !!t && (!!t.final || (lastMonth && offeredThisMonth));
+      const done = !!t && talksDone(t, offeredThisMonth);
       return (
         <>
           {t && talk?.calledM === game.month && <div className="pf-warn" role="status">Seller has another offer and wants your best this month.</div>}
@@ -1122,6 +1139,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
       return (
         <>
           {a.say && <div>“{a.say}”</div>}
+          {a.wants && a.lastBid && <div>On {usdExact(a.lastBid)}: “{a.wants}”</div>}
           <Facts rows={[
             ["Owner's price", "Undisclosed"],
             ["Open until", monthLabel(phase.last)],
@@ -1156,6 +1174,7 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
       return (
         <>
           {a.say && <div>“{a.say}”</div>}
+          {a.wants && a.lastBid && <div>On {usdExact(a.lastBid)}: “{a.wants}”</div>}
           <div className="pf-buy-small">Declined {monthLabel(a.q)}.{open ? "" : ` ${askAgain(a)}`}</div>
           {open && <div className="pf-lever-acts">
             <OwnerAction pending="Contacting owner" className="btn btn-buy" run={() => st().approach(bbl)}>Approach owner</OwnerAction>
@@ -1228,8 +1247,9 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
   const dscrAm = annualDsAm > 0 ? noi / annualDsAm : null;
   const dscrNow = annualDs > 0 ? noi / annualDs : null;
   const dscrIo = prodDef && prodDef.ioM > 0 && !ioToBalloon ? dscrNow : null;
-  // months the leases in place have given away in the first year: the NOI above counts them as paid, the lender's first year will not
-  const free12 = ip?.h ? Math.max(0, remainingAbatement(ip.h, game.month) - remainingAbatement(ip.h, game.month + 12)) : 0;
+  // months the leases in place have given away in your first year, from the month after closing (this month's rent is the seller's): the NOI
+  // above counts them as paid, the lender's first year will not (engine-rs credit.rs first_year_noi)
+  const free12 = ip?.h ? Math.max(0, remainingAbatement(ip.h, game.month + 1) - remainingAbatement(ip.h, game.month + 13)) : 0;
   const dy = principal > 0 ? (noi / principal) * 100 : 0;
   // the part of your cheque the credit line pays is borrowed too (a deal you share with the fund: that is your side's, not the deal's)
   const lineInt = lineInterestYr(game, parcels, sponsorDue, split);
@@ -1311,7 +1331,7 @@ function Finance({ bbl, price, off, heading = "Closing" }: { bbl: string; price:
                 {dscrIo !== null && <tr><td>Cash flow after <Gloss term="IO" />, from {monthLabel(game.month + prodDef!.ioM)}</td><td className={"n" + (noi < annualDsAm + lineInt ? " pf-bad" : "")}>{usd(noi - annualDsAm - lineInt)}</td></tr>}
                 <tr><td><Gloss term="cash-on-cash">Cash on cash</Gloss></td><td className={"n" + (coc < 0 ? " pf-bad" : "")}>{fixed(coc, 1)}%</td></tr>
                 {dscrAm !== null && <tr><td><Gloss term="DSCR" /></td><td className={"n" + (dscrAm < 1 ? " pf-bad" : dscrAm < 1.25 ? " pf-warn" : "")}>{fixed(dscrAm, 2)}x{dscrIo !== null ? `, ${fixed(dscrIo, 2)}x IO` : ""}</td></tr>}
-                {free12 > 0 && <tr><td>Free rent, first 12 mo</td><td className="n pf-bad">{usd(-free12)}</td></tr>}
+                {free12 > 0 && <tr><td>Free rent, first 12 mo after closing</td><td className="n pf-bad">{usd(-free12)}</td></tr>}
                 {free12 > 0 && dscrNow !== null && <tr><td>DSCR, first 12 mo</td><td className={"n" + (noi - free12 < annualDs ? " pf-bad" : "")}>{fixed((noi - free12) / annualDs, 2)}x</td></tr>}
                 {principal > 0 && <tr><td>DSCR covenant</td><td className={"n" + (cov && cov.at < cov.min ? " pf-bad" : "")}>{cov ? `min ${cov.min.toFixed(2)}x` : "None"}</td></tr>}
                 {cov && <tr><td>First test</td><td className={"n" + (cov.at < cov.min ? " pf-bad" : "")}>{monthLabel(cov.firstM)}{cov.at < cov.min ? ` at ${fixed(cov.at, 2)}x` : ""}</td></tr>}

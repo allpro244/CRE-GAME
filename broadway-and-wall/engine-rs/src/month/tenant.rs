@@ -397,27 +397,36 @@ pub fn line_draw(cash: f64, debt: f64, line: f64, costs_m: f64) -> f64 {
     if cash < costs_m && debt < line { min(line - debt, costs_m * tb::ECON_CASH_KEEP_M) } else { 0.0 }
 }
 
-/// What a tenant is short of in a year as its books stand this month, $, with `bill` $ a year for its space: under nothing, it makes money.
-/// (Its good and bad months last, so this month says more of the next than the year's average does.)
-fn short_yr(e: &Econ, t: &Tenant, f: &TenantFin, bill: f64) -> f64 {
+/// What a tenant is short of in a year, $, with `bill` $ a year for its space: under nothing, it makes money. (The lesser, the greater)
+/// of this month's rate and the past year's: one bad month passes, and so does a bad year that has turned.
+fn short_yr(e: &Econ, t: &Tenant, f: &TenantFin, bill: f64) -> (f64, f64) {
     let earns = f.margin.0 * f.revRef.map_or(f.rev0.0, |v| v.0);
-    bill - rent_bill(t, e.m.map_or(0.0, |v| v.0)) - earns + f.debt.0 * own_rate(e, f)
+    let now = bill - rent_bill(t, e.m.map_or(0.0, |v| v.0)) - earns + f.debt.0 * own_rate(e, f);
+    let year = f.left.map_or(now, |left| bill - left.0);
+    (min(now, year), max(now, year))
 }
 /// What it has to go on with, $: its cash and what is left of its line
 fn has(f: &TenantFin) -> f64 { max(0.0, f.cash.0) + f.line.map_or(0.0, |l| max(0.0, l.0 - f.debt.0)) }
 /// HOW MANY MONTHS A TENANT'S MONEY LASTS with `bill` $ a year for its space, as its books stand: infinity for one that makes money.
-pub fn lasts_m(e: &Econ, t: &Tenant, bill: f64) -> f64 {
+/// Read off this month alone it told nobody much: of the tenants it gave six months to a year, in three saved towns, one in three was gone
+/// within the year. Where the past year said so too, 85% were.
+pub fn lasts_m(e: &Econ, t: &Tenant, bill: f64) -> f64 { lasts(e, t, bill, |s| s.0) }
+/// The same by the harder of the two rates: how long it lasts at the least.
+pub fn lasts_least_m(e: &Econ, t: &Tenant, bill: f64) -> f64 { lasts(e, t, bill, |s| s.1) }
+fn lasts(e: &Econ, t: &Tenant, bill: f64, of: fn((f64, f64)) -> f64) -> f64 {
     let Some(f) = t.fin.as_ref() else { return f64::INFINITY };
-    let short = short_yr(e, t, f, bill);
+    let short = of(short_yr(e, t, f, bill));
     if short > 0.0 { has(f) / short * 12.0 } else { f64::INFINITY }
 }
 /// WHEN A TENANT IS IN TROUBLE: its money will not last a year. That is when a company's own accounts have to doubt that it can go on (FASB
 /// ASU 2014-15, Going Concern: obligations falling due within one year, https://storage.fasb.org/ASU%202014-15.pdf) [S].
 pub const DOUBT_M: f64 = 12.0;
-/// The rent, $ a foot, at which its money lasts `months` more; none where no rent would do it.
+/// The rent, $ a foot, at which its money lasts `months` more by the kinder rate; none where no rent would do it. (What a tenant asks is
+/// what it may get. In two saved towns 3 of 68 asked for more than 60% off so, 17 of 63 by the middle of the two rates, 19 of 60 by the
+/// harder; of those granted 44%, 27% and 11% were gone within the year all the same, and of those refused about 80%.)
 pub fn rent_to_last(e: &Econ, t: &Tenant, m: f64, months: f64) -> Option<f64> {
     let f = t.fin.as_ref()?;
-    let cut = (short_yr(e, t, f, rent_bill(t, m)) - has(f) / max(1.0, months) * 12.0) / max(1.0, t.sf.0);
+    let cut = (short_yr(e, t, f, rent_bill(t, m)).0 - has(f) / max(1.0, months) * 12.0) / max(1.0, t.sf.0);
     (cut < t.rentPsf.0).then_some(t.rentPsf.0 - max(0.0, cut))
 }
 

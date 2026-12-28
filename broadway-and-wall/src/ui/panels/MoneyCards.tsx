@@ -60,12 +60,13 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     if (loan) kicker = `${lender}, ${kicker}`;
     // (a fund's own building is paid for by the fund, and your cash is not in it)
     sub = short ? `The paydown is more than ${whose}. If short, nothing is paid and the lender sweeps ${pool ? "every pledged building's" : "the building's"} cash flow.`
-      : `The paydown comes out of ${whose}: more if a tenant leaves or value falls before the test, less if they recover. You can pay down, refinance or sell before then.`;
+      : `The paydown comes out of ${whose}: more if a tenant leaves or value falls before the test, less if they recover.${t.rateUp === undefined ? "" : " The rate floats and can rise before then."} You can pay down, refinance or sell before then.`;
     rows = [
       ["Test", `${monthLabel(t.testM)}, ${left(t.testM)}`],
       [t.kind, readOf(t), "neg"],
       t.also && [t.also.kind, readOf(t.also), "neg"],
       [`Paydown${t.also ? " to pass both" : ""}, ${t.rough ? "rough estimate" : "about"}`, usd(t.need), "neg"],
+      t.rateUp !== undefined && ["Paydown if the rate rises 0.25 points", usd(t.rateUp), "neg"],
       [purse, usd(t.have)],
       loan && ["Loan balance", usd(loan.balance)],
       loan && ["Recourse", loan.recourse ? "Yes" : "None"],
@@ -75,7 +76,7 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
   } else if (c.kind === "tests") {
     const due = c.tests.filter((t) => testHolds(t.bbl, game)), months = new Set(due.map((t) => t.testM)), all = due.reduce((n, t) => n + t.need, 0);
     title = `${due.length} ${c.next ? "loan tests next month" : `loan${due.length === 1 ? "" : "s"} forecast to fail a test`}`;
-    sub = "Each paydown is automatic: more if a tenant leaves or value falls before the test, less if they recover. If cash is short, nothing is paid and the lender sweeps cash flow.";
+    sub = "Each paydown is automatic: more if a tenant leaves or value falls before the test, less if they recover." + (due.some((t) => t.rateUp !== undefined) ? " Floating rates can rise before then." : "") + " If cash is short, nothing is paid and the lender sweeps cash flow.";
     // a dozen rows is a screen; the rest are on the Debt page the button opens
     rows = [
       ...due.slice(0, 12).map((t): Fact => [loanName(t.bbl, (b) => placeName(parcels?.[b]?.address, b)),
@@ -137,6 +138,8 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
       : c.why === "default" ? `It could not pay its bills, and its investors took over.${left ? ` ${left}` : ""}`
       : c.inKind > 0 ? `Its extension ran out. ${left}` : "Its last building is sold and its cash is paid out.";
     rows = [["Fund size", usd(c.size)], ["Called from investors and you", usd(c.called)], [`Paid back, all owners${c.inKind > 0 ? ", unsold buildings included" : ""}`, usd(c.paid)], c.wound && ["Paid back to investors", usd(c.lp)],
+      c.mult !== undefined && ["Investors' multiple", `${c.mult.toFixed(2)}x`, c.mult < 1 ? "neg" : ""], c.irr != null && ["Investors' IRR", `${(c.irr * 100).toFixed(1).replace("-", "−")}%`, c.irr < 0 ? "neg" : ""],
+      c.wound && ["Management fees to you", usd(c.fees ?? 0)], c.wound && ["Promote to you", usd(c.promote ?? 0)],
       c.trust > 0 && ["Owed to you for your part", `${usd(c.trust)}, ${usd(c.trustMo)}/mo`], c.marked && ["Investor record", "Marked down"]];
     acts = [["Open funds", () => { done(); st.setPage("investors", "Funds"); }]];
   } else if (c.kind === "noFund") {

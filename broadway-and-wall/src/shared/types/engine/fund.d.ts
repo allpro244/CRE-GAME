@@ -304,6 +304,8 @@ export declare function recordAllocation(s: GameState, bbl: string, address: str
 /** The Funds page's numbers: each limit (what, used, most), the promote you would give back today, the bills it has not paid, and in its last two years what buying each building takes. */
 export interface FundState {
     limits?: ["deal" | "jobs" | "land" | "loans", number, number][] | null;
+    /** What its investors would still be paid if it were wound up today, any promote you would owe back included. */
+    lpNow: number;
     giveBack: number;
     unpaid: number;
     end: { bbl: string; price: number; debt: number; equity: number; cost: number; tax: number; why?: string | null }[];

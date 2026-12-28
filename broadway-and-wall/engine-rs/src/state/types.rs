@@ -4919,9 +4919,19 @@ pub struct GameStateReputation {
     pub m: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub sizeRank: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub held: Option<Vec<GameStateReputationHeldItem>>,
+    /// the live fund at the last quarterly read, once it is two years old
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fund: Option<GameStateReputationFundItem>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub street: Option<JsMap<Band>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub streetSize: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub moved: Option<Vec<GameStateReputationMovedItem>>,
+}
+
+/// The live fund (`raisedM` names it) and what its investors have had and would have today, on each dollar.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct GameStateReputationFundItem {
+    pub raisedM: JsNum,
+    pub mult: JsNum,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -5343,6 +5353,8 @@ pub struct Approach {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub no: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub callM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub say: Option<String>,
+    /// What it said of the last offer it turned down: roughly what it would take.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub wants: Option<String>,
     /// What it was thought worth and to earn before the owner opened the books.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub est: Option<ApproachEst>,
 }
@@ -7568,6 +7580,8 @@ pub struct Workout {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub servicedMs: Option<JsNum>,
     pub missedMs: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub saleM: Option<JsNum>,
+    /// The auction it called off, once it filed for another or while it waits.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub wasSaleM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub accrued: Option<JsNum>,
 }
 
@@ -8305,6 +8319,7 @@ pub struct Goal {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GoalId {
+    #[serde(rename = "beat")] Beat,
     #[serde(rename = "block")] Block,
     #[serde(rename = "builder")] Builder,
     #[serde(rename = "developer")] Developer,
@@ -8314,11 +8329,13 @@ pub enum GoalId {
     #[serde(rename = "manager")] Manager,
     #[serde(rename = "nw100")] Nw100,
     #[serde(rename = "nw500")] Nw500,
+    #[serde(rename = "space")] Space,
     #[serde(rename = "street")] Street,
 }
 impl GoalId {
     pub fn as_str(&self) -> &'static str {
         match self {
+            GoalId::Beat => "beat",
             GoalId::Block => "block",
             GoalId::Builder => "builder",
             GoalId::Developer => "developer",
@@ -8328,12 +8345,14 @@ impl GoalId {
             GoalId::Manager => "manager",
             GoalId::Nw100 => "nw100",
             GoalId::Nw500 => "nw500",
+            GoalId::Space => "space",
             GoalId::Street => "street",
         }
     }
     /// The member a JavaScript string names.
     pub fn from_js(v: &str) -> Option<Self> {
         match v {
+            "beat" => Some(GoalId::Beat),
             "block" => Some(GoalId::Block),
             "builder" => Some(GoalId::Builder),
             "developer" => Some(GoalId::Developer),
@@ -8343,6 +8362,7 @@ impl GoalId {
             "manager" => Some(GoalId::Manager),
             "nw100" => Some(GoalId::Nw100),
             "nw500" => Some(GoalId::Nw500),
+            "space" => Some(GoalId::Space),
             "street" => Some(GoalId::Street),
             _ => None,
         }

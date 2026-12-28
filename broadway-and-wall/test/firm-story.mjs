@@ -69,6 +69,6 @@ const run = { month: 24, nwHistory, nwMonths: [{ from: 0 }], rivals: [thorne, va
 assert.deepEqual(Y.firmYear(run, 1), { y: 1, from: 12, to: 24, nw0: 7.5e6, nw1: 6.5e6, rank0: 2, rank1: 3, of: 3, median: -0.125 }, "what January took off is in the year");
 assert.equal(Y.firmYear({ ...run, month: 23 }, 1), null, "not told before January");
 assert.equal(Y.firmYear(run, 1, { equity: 6.4e6, rank: 3, of: 3 }).nw1, 6.4e6, "closed this month: today's figures");
-assert.deepEqual(Y.firmYear({ ...run, nwMonths: [{ from: 13 }] }, 1), { y: 1, from: 11, to: 23, nw0: 6e6, nw1: 8.5e6, rank0: 2, rank1: 1, of: 3, median: -0.125 }, "its months no longer kept: December to December throughout");
+assert.deepEqual(Y.firmYear({ ...run, nwMonths: [{ from: 13 }] }, 1), Y.firmYear(run, 1), "a past year is told the same once its months are no longer kept");
 assert.deepEqual([Y.yearsAtRank(run, 0), Y.yearsAtRank(run, 1)], [1, 0]);
 console.log("firm-story: ok");

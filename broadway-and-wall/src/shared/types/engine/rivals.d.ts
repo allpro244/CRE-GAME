@@ -2207,6 +2207,8 @@ export interface Deadline {
     n?: number;
     /** A balloon inside REFI_LEAD_M: what a refinance at the mind's ceiling would leave to pay. */
     gap?: number;
+    /** The month the fund that ends was raised (fund_end). */
+    fundM?: number;
 }
 export interface FirmPosition {
     cash: number;

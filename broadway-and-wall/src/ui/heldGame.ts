@@ -129,6 +129,7 @@ export function holdingDeskSig(g: GameState | null | undefined, bbl: string): st
     w?.servicing ? 1 : 0,
     w?.decideM ?? "",
     w?.saleM ?? "",
+    w?.wasSaleM ?? "",
     gl ? `${gl.endM}:${gl.rentYr}:${gl.review ?? "fixed"}:${gl.builtM ?? ""}:${gl.floors ?? ""}` : "",
     h?.groundOffer ? `${h.groundOffer.years}:${h.groundOffer.review ?? "fixed"}:${h.groundOffer.sinceM}` : "",
     h?.btsOffer ? `${h.btsOffer.use}:${h.btsOffer.floors}:${h.btsOffer.coverage}:${h.btsOffer.sinceM}:${h.btsOffer.lastWalk?.m ?? ""}` : "",

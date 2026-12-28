@@ -41,7 +41,7 @@ fn hang_up_with_holder(s: &mut GameState, p: &P, id: &str) {
         if hid.as_deref() != Some(id) || s.talks.as_ref().and_then(|t| t.get(&b)).is_some_and(|t| t.agreed == Some(true)) { continue; }
         let a = s.approaches.get_mut(&b).unwrap();
         a.refused = true;
-        (a.no, a.say, a.callM) = (None, None, None);
+        (a.no, a.say, a.wants, a.callM) = (None, None, None, None);
         a.coldUntilM = Some(JsNum(max(a.coldUntilM.map_or(0.0, |v| v.0), until)));
     }
     let Some(talks) = s.talks.as_ref() else { return };
@@ -72,12 +72,22 @@ fn offend(s: &mut GameState, p: &P, id: &str, months: f64) {
 pub(super) fn shut_door_with_owner(s: &mut GameState, p: &P, bbl: &str, offence: f64) -> (f64, bool) {
     let month = s.month.0;
     let cold = month + round(DOOR_MIN_M + (DOOR_MAX_M - DOOR_MIN_M) * clamp01(offence));
-    if let Some(a) = s.approaches.get_mut(bbl) { a.refused = true; (a.no, a.say, a.callM) = (None, None, None); a.coldUntilM = Some(JsNum(cold)); }
+    if let Some(a) = s.approaches.get_mut(bbl) { a.refused = true; (a.no, a.say, a.wants, a.callM) = (None, None, None, None); a.coldUntilM = Some(JsNum(cold)); }
     let held = { let mut sn = lots::TownSnap::new(s, p); owners::holder_of(s, p, &mut sn, bbl) };
     match held {
         Some(h) => { offend(s, p, &h.id, round(DOOR_MIN_M + (DOOR_MAX_M - DOOR_MIN_M) * clamp01(offence))); (cold, true) }
         None => (cold, false),
     }
+}
+
+/// What an owner who says no to `price` says it would take, as a person puts it: the price it would name (its least, `reserve`,
+/// and the room it leaves itself to come down), to two figures. It said no and nothing else, and the next bid was a guess.
+/// [K] Under half of it is "nowhere near": a choice of words, and it moves nothing.
+fn what_it_takes(price: f64, reserve: f64) -> String {
+    let ask = reserve * (1.0 + T::OWNER_ROOM);
+    let unit = crate::fmath::pow(10.0, crate::fmath::log10(ask).floor() - 1.0);
+    let near = money(round(ask / unit) * unit);
+    if price * 2.0 < ask { format!("Nowhere near. It would take something like {near}.") } else { format!("Not at that. It would take closer to {near}.") }
 }
 
 /// actions.ts submitBlindBid + bidBlind: a number to an owner who asked for a bid, or who said it was not selling.
@@ -127,7 +137,8 @@ pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) ->
     let named = gap <= T::OWNER_ROOM && probes <= if unasked { UNASKED_BIDS } else { ASKED_BIDS - 1.0 };
     if unasked && !named {
         let last = probes >= UNASKED_BIDS;
-        if last { let na = s.approaches.get_mut(bbl).unwrap(); na.no = None; na.reserve = None; }
+        if last { let na = s.approaches.get_mut(bbl).unwrap(); na.no = None; na.wants = None; na.reserve = None; }
+        else { s.approaches.get_mut(bbl).unwrap().wants = Some(what_it_takes(price, reserve)); }
         crate::month::talklog::note_deed_talk(s, bbl, "refused", Some(price), None, None);
         news(s, NewsItemKind::Info, format!("{ad}: the owner said no to {}.{}", money(price), if last { " They will not read another offer for now." } else { "" }));
         return msg("Owner declined.");
@@ -140,6 +151,7 @@ pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) ->
         na.ask = Some(JsNum(ask));
         na.askM = Some(JsNum(month));
         na.named = Some(true);
+        na.wants = None;
         if unasked {
             na.est = est;
             (na.refused, na.coldUntilM, na.no, na.callM, na.say, na.q) = (false, None, None, None, None, JsNum(month));
@@ -151,6 +163,7 @@ pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) ->
         return msg("Owner named a price.");
     }
     if !ends {
+        s.approaches.get_mut(bbl).unwrap().wants = Some(what_it_takes(price, reserve));
         crate::month::talklog::note_deed_talk(s, bbl, "refused", Some(price), None, None);
         news(s, NewsItemKind::Info, format!("{ad}: bid declined, no counter."));
         return msg("Owner declined.");

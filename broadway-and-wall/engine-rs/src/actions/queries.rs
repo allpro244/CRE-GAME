@@ -224,7 +224,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let (mo, left, until) = lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); crate::month::summary::portfolio_free_rent(s, p, &mut snap) });
             ans(serde_json::json!({ "mo": n(mo), "left": n(left), "until": n(until) }))
         }
-        "goalProgress" | "goalVerdict" => ans(lots::with_parcels(|p| {
+        "goalProgress" | "goalVerdict" => ans(lots::with_parcels(|p| crate::month::towngoals::today(s, p, |s| {
+            let s = &*s;
             let mut snap = lots::TownSnap::new(s, p);
             if name == "goalVerdict" { crate::month::summary::goal_verdict(s, Some(p), Some(&mut snap)).map_or(Value::Null, |v| Value::String(v.into())) }
             else { crate::month::summary::goal_progress(s, Some(p), Some(&mut snap)).map_or(Value::Null, |(share, text)| {
@@ -234,7 +235,7 @@ let mut out = serde_json::json!({ "share": n(share), "text": text });
                 if let Some(a) = s.goal.as_ref().and_then(|g| crate::month::towngoals::pace(s, g, p, &mut snap)) { out["pace"] = a.text.into(); if a.out { out["out"] = true.into(); } }
                 out
             }) }
-        })),
+        }))),
         // (s, y, milestoneList, startYear)
         "yearReview" => {
             let list: Vec<crate::month::summary::Milestone> = serde_json::from_value(arg(args, 1).clone()).unwrap_or_default();
@@ -318,11 +319,11 @@ let mut out = serde_json::json!({ "share": n(share), "text": text });
             Err(e) => Outcome::err(format!("describePropertyEvent: the event: {e}")),
         },
         // (s, parcels): the marks read the desks' views, on a copy of the state
-        "returnsToDate" => ans(lots::with_parcels(|p| {
+        "returnsToDate" | "fundReturnsToDate" => ans(lots::with_parcels(|p| {
             let rows = super::on_copy(s, |c| {
                 let mut snap = lots::TownSnap::new(c, p);
                 let mut dv = crate::month::streetmonth::DeskViews::new(p);
-                crate::month::reputation::returns_to_date(c, p, &mut snap, &mut dv)
+                crate::month::reputation::returns_to_date(c, p, &mut snap, &mut dv, name == "fundReturnsToDate")
             });
             Value::Array(rows.iter().map(|r| serde_json::json!({ "bbl": r.bbl, "equityIn": n(r.equity_in), "cashBack": n(r.cash_back), "equityNow": n(r.equity_now),
                 "multiple": n(r.multiple), "irr": r.irr.map_or(Value::Null, n), "years": n(r.years), "monthNet": n(r.month_net) })).collect())

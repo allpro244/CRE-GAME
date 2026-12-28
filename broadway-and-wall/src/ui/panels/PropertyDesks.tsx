@@ -1,3 +1,4 @@
+import { movedFrom, whenDue } from "@/ui/workoutDate";
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@/state/store";
@@ -205,7 +206,7 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
   const value = ownedHoldingValue(game, parcels, h);
   const bal = h.loan?.balance ?? 0;
   const mezz = h.mezz?.balance ?? 0;
-  const monthsLeft = Math.max(0, w.decideM - game.month);
+  const due = whenDue(game, w).m, monthsLeft = Math.max(0, (due ?? game.month) - game.month);
   const fee = Math.round(loan.balance * mood.feePct);
   const paydown = Math.round(loan.balance * mood.paydownPct);
   // handing the building back settles every loan on it
@@ -239,12 +240,12 @@ export function WorkoutDesk({ bbl }: { bbl: string }) {
       <div className="hint">
         {w.cause === "balloon" ? "Balloon unpaid." : w.cause === "covenant" ? "Covenant breach." : "Missed debt service."}{" "}
         {extended
-          ? `Repay, refinance or sell by ${monthLabel(w.decideM)}, ${monthsLeft} mo. Cash sweep until then.`
+          ? `Repay, refinance or sell by ${monthLabel(due!)}, ${monthsLeft} mo. Cash sweep until then.`
           : filed
-            ? `Foreclosure auction ${monthLabel(w.decideM)}, ${monthsLeft} mo. Expect a price below market.`
+            ? `Foreclosure auction ${monthLabel(due!)}${movedFrom(w)}, ${monthsLeft} mo. Expect a price below market.`
             : couponOk
-              ? `No filing while debt service is paid${w.cause === "balloon" ? ", up to 1 yr past maturity" : ""}.`
-              : `Next payment not covered. Lender files ${monthLabel(w.decideM)}, ${monthsLeft} mo.`}
+              ? `No filing while debt service is paid${due === null ? "" : `, until ${monthLabel(due)}`}.`
+              : `Next payment not covered. Lender can file from ${monthLabel(due!)}, ${monthsLeft} mo.`}
       </div>
       <div className="grid" style={{ marginBottom: 10 }}>
         <Row k="Lender" v={w.lender} />

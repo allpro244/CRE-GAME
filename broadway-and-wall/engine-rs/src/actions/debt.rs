@@ -148,6 +148,12 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             ret(serde_json::json!({ "willExtend": m.will_extend, "why": m.why, "feePct": m.fee_pct, "bumpPct": m.bump_pct, "paydownPct": m.paydown_pct,
                 "handBackTax": hand_back.0.tax(), "handBackLoss": hand_back.1 }))
         }
+        // read only: the month a default file comes to a head (playerworkout.rs comes_to_a_head), null where the lender waits
+        "workoutHead" => {
+            let b = text(args, 0);
+            let h = with_town(s, |s, dv, p, snap| crate::month::playerworkout::comes_to_a_head(s, dv, p, snap, &b));
+            ret(h.map_or(Value::Null, |h| serde_json::json!({ "m": h.m, "pays": h.pays })))
+        }
         "pledgeable" => { let v = with_town(s, super::quotes::pledgeable); ret(v) }
         // read only: a deed's debt readings, on its holding or a what-if one the screen passes (args: bbl, holding?)
         "dscr" | "ltv" | "lenderValue" | "nextLenderValue" | "equityCureNeed" | "covenantNoiYr" => {

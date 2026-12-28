@@ -260,7 +260,7 @@ function FirmNow({ r }: { r: Rival }) {
     if (sale.length) after.push(`${sale.length} for sale, ${usd(sale.reduce((a, l) => a + l.ask, 0))} asking`);
     if (buys.length) after.push(`Bought ${buys.length} in 12 mo${what && what.share > 0.5 && buys.length > 1 ? `, mostly ${what.it.toLowerCase()}` : ""}`);
     // (room.rs buys_no_more: a fund past its buying years has money, and buys nothing with it)
-    if (pos.clock && (r.fundEndM !== undefined || pos.clock.investLeftM <= 0)) after.push("Buying period over");
+    if (overToBuy(r, pos)) after.push("Buying period over");
     else if (pos.deployable > 0) after.push(`${usd(pos.deployable)} to invest`);
   }
   return (
@@ -375,11 +375,17 @@ const pct1 = (x: number) => `${x < 0 ? "−" : ""}${Math.abs(x * 100).toFixed(1)
 const pct0 = (x: number) => `${Math.round(x * 100)}%`;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
+/** A fund past its buying years: it has money, and buys nothing with it (room.rs buys_no_more). */
+const overToBuy = (r: Rival, pos: ReturnType<typeof positionOf>): boolean => !!pos.clock && (r.fundEndM !== undefined || pos.clock.investLeftM <= 0);
+
+/** Which fund a date is of: a firm can run two at once. */
+const fundName = (m: number | undefined): string => (m === undefined ? "Fund" : m > 0 ? `Fund of ${START_YEAR + Math.floor(m / 12)}` : `Fund from before ${START_YEAR}`);
+
 /** One of the firm's dates (engine/rivals.ts positionOf). A loan due that a new one would cover is in the debt lines, not here. */
-function deadlineText(d: Deadline, parcels: Record<string, { address?: string }> | null | undefined): string {
+export function deadlineText(d: Deadline, parcels: Record<string, { address?: string }> | null | undefined): string {
   const toSell = `${plural(d.n ?? 0, "building")} to sell`;
   return d.kind === "invest_end" ? "Investment period ends"
-    : d.kind === "fund_end" ? `Fund ends, all extensions used, ${toSell}`
+    : d.kind === "fund_end" ? `${fundName(d.fundM)} ends, all extensions used, ${toSell}`
     : d.kind === "called_home" ? `Investors redeem, ${toSell}`
     : d.kind === "heirs" ? `Heirs' sale, ${toSell}`
     : d.kind === "leverage" ? "Over its max LTV, tested"
@@ -429,7 +435,7 @@ export function FirmMindCard({ r }: { r: Rival }) {
         <table className="tb">
           <thead><tr><th colSpan={2}>Financial position</th></tr></thead>
           <tbody>
-            {row("Can invest now", <b>{usd(pos.deployable)}</b>)}
+            {row("Can invest now", <b>{overToBuy(r, pos) ? "None, buying period over" : usd(pos.deployable)}</b>)}
             {row("Cash", usd(pos.cash), pos.cash < 0 ? "neg" : undefined)}
             {row("Available credit", usd(pos.line))}
             {pos.uncalled > 0 && row("Uncalled capital", usd(pos.uncalled))}

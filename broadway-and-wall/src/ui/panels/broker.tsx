@@ -32,10 +32,14 @@ export function appraisedAt(game: GameState, parcels: ParcelTable, bbl: string):
  * TopBar. One expression, two readers: a badge that disagreed with the list
  * under it would be worse than no badge.
  */
-export function liveBrokerCalls(game: GameState): { bbl: string; a: Approach; lapseM: number }[] {
-  return Object.entries(game.approaches)
+export function liveBrokerCalls(game: GameState): { bbl: string; a: Pick<Approach, "ask">; lapseM: number; firm?: string }[] {
+  const calls: ReturnType<typeof liveBrokerCalls> = Object.entries(game.approaches)
     .filter(([bbl, a]) => a.inbound && !a.refused && !!a.ask && !game.holdings[bbl])
-    .map(([bbl, a]) => ({ bbl, a, lapseM: approachLastM(a) }))
+    .map(([bbl, a]) => ({ bbl, a, lapseM: approachLastM(a) }));
+  // (a firm short of cash offers you a building before it lists it: the page said "None this month")
+  for (const l of game.listings) if (l.quietFrom && l.earlyUntilM !== undefined && game.month < l.earlyUntilM && !game.holdings[l.bbl])
+    calls.push({ bbl: l.bbl, a: { ask: l.ask }, lapseM: l.earlyUntilM - 1, firm: l.quietFrom });
+  return calls
     .sort((x, y) => x.lapseM - y.lapseM || (y.a.ask ?? 0) - (x.a.ask ?? 0));
 }
 
@@ -135,7 +139,7 @@ export function BrokerCalls() {
             </tr>
           </thead>
           <tbody>
-            {calls.map(({ bbl, a, lapseM }) => {
+            {calls.map(({ bbl, a, lapseM, firm }) => {
               const rec = resolveRec(parcels, game, bbl);
               if (!rec || !a.ask) return null;
               const cond = gradeOf(game, rec);
@@ -155,6 +159,7 @@ export function BrokerCalls() {
                   <td style={{ minWidth: 180 }}>
                     <b>{rec.address}</b>{isFresh(bbl) ? ", new" : ""}
                     <div>{useLabel(rec)}, {sf(rec.bldgArea)}, {rec.floors} floor{rec.floors === 1 ? "" : "s"}, built {rec.yearBuilt}</div>
+                    {firm && <div>From {firm}, needs cash</div>}
                   </td>
                   <td className="n"><b>{usd(a.ask)}</b></td>
                   <td className={"n" + (over > 8 ? " neg" : "")}>{over.toFixed(0) === "0" || over.toFixed(0) === "-0" ? "At" : `${Math.abs(over).toFixed(0)}% ${over > 0 ? "over" : "under"}`}</td>
@@ -175,7 +180,7 @@ export function BrokerCalls() {
                     {/* The engine's own lapse, taken early: see `hangUpOnCall` in
                         sim.ts. It deliberately does NOT write `refused`: that flag
                         means the OWNER turned YOU away. */}
-                    <button className="btn btn-sm" onClick={() => useStore.getState().hangUpCall(bbl)}>Decline</button>
+                    {!firm && <button className="btn btn-sm" onClick={() => useStore.getState().hangUpCall(bbl)}>Decline</button>}
                   </td>
                 </tr>
               );

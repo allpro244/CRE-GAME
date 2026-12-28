@@ -1629,10 +1629,11 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     if (kind0 === "loan-test" || kind0 === "loan-last" || kind0 === "loan-paid") { get().openProperty(bbl0, "money"); return; }
     if (kind0 === "contract-last") { get().openProperty(bbl0, "summary"); return; }
     // (a broker's first look is one building: open it, not the list it will join)
-    if (kind0 === "early-look") { get().openProperty(bbl0, "summary"); return; }
+    if (kind0 === "early-look" || kind0 === "firm-offer") { get().openProperty(bbl0, "summary"); return; }
     if (kind0 === "parts-due") { get().openProperty(bbl0, "works"); return; }
     // (a signed contract opens where it is closed)
     if (kind0 === "contract") { get().openProperty(bbl0, "summary"); return; }
+    if (kind0 === "take-private") { get().openFirm(bbl0); return; }
     if (kind0 === "appraisals") { get().setPage("books"); return; }
     if (kind0 === "record") { get().setPage("investors"); return; }
     const on = get().game;

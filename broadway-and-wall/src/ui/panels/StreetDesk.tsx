@@ -145,7 +145,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
                   <tbody>
                     {/* a firm that is gone owns nothing: no space or condition to show */}
                     {!dead && r.occ !== undefined && <tr><td>Leased</td><td className={"n" + (r.occ < 0.8 ? " warn" : "")}>{(r.occ * 100).toFixed(0)}%</td></tr>}
-                    {!dead && <tr><td>Building condition</td><td className={"n" + ((r.condIdx ?? 1) < 0.55 ? " warn" : "")}>{CONDITION_WORD[rivalCondition(r)]}</td></tr>}
+                    {!dead && r.occ !== undefined && <tr><td>Building condition</td><td className={"n" + ((r.condIdx ?? 1) < 0.55 ? " warn" : "")}>{CONDITION_WORD[rivalCondition(r)]}</td></tr>}
                     {!dead && <tr><td>Capex, this year</td><td className="n">{usd(r.capexYr ?? 0)}</td></tr>}
                     <tr><td>Distributions to date</td><td className="n">{usd(r.distributed ?? 0)}</td></tr>
                     {r.spawnedFrom && <tr><td>Founders came from</td><td className="n">{r.spawnedFrom.firmName}</td></tr>}

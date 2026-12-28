@@ -19,14 +19,7 @@ fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
 }
 
 /// takeprivate.ts takePrivateQuote on the state as it stands (None: no such firm).
-fn quote(s: &GameState, p: &P, firm_id: &str) -> Option<Quote> {
-    let r = s.rivals.iter().find(|x| x.id == firm_id)?;
-    let mk = crate::month::land::market_of(&s.econ);
-    let lp = crate::month::value::LandPx::new(&s.econ, mk.as_ref());
-    let snap = std::cell::RefCell::new(TownSnap::new(s, p));
-    let recs = |b: &str| lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
-    Some(tp::take_private_quote(s, &lp, &recs, mk.as_ref(), r))
-}
+fn quote(s: &GameState, p: &P, firm_id: &str) -> Option<Quote> { tp::quote_now(s, p, firm_id) }
 
 /// One deed's share of the closing (takeprivate.ts TakePrivateLeg).
 struct Leg { bbl: String, address: String, price: f64, transfer_tax: f64, product: String, principal: f64, equity: f64 }

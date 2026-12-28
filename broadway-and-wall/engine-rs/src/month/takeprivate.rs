@@ -107,6 +107,16 @@ fn without_you(s: &GameState, lp: &LandPx, recs: room::Recs, r: &Rival, rec: &Pa
     max(net(value), kept)
 }
 
+/// One firm's quote on the state as it stands (None: no such firm).
+pub fn quote_now(s: &GameState, p: &crate::state::JsMap<ParcelRecord>, firm_id: &str) -> Option<Quote> {
+    let r = s.rivals.iter().find(|x| x.id == firm_id)?;
+    let mk = super::land::market_of(&s.econ);
+    let lp = LandPx::new(&s.econ, mk.as_ref());
+    let snap = std::cell::RefCell::new(super::lots::TownSnap::new(s, p));
+    let recs = |b: &str| super::lots::resolve_rec(p, s, &mut snap.borrow_mut(), b);
+    Some(take_private_quote(s, &lp, &recs, mk.as_ref(), r))
+}
+
 /// takeprivate.ts takePrivateQuote, the numbers (pure: reads the state, draws nothing, writes nothing). Each deed as it
 /// conveys (the firm's grade). THE LEAST A BOARD TAKES IS WHAT ITS OWNERS HAVE WITHOUT THE BUYER (`keep`), as with the owner
 /// of one building; it opens at net asset value, or at that where it is more. It used to refuse any price under net asset

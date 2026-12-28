@@ -545,9 +545,9 @@ function LandTable({ rec, game, parcels, px }: { rec: ParcelRecord; game: GameSt
   // YOUR OWN SCHEME, BEFORE YOU PAY FOR THE LOT: the same plan the Build desk prices once you own it, with the land at the price typed.
   // It opens on the building that pays now, or on the best size where none pays.
   const legal = legalUses(rec, game.econ);
-  const [mine, setMine] = useState<{ use: DevUse; floors: number } | null>(null);
+  const [mine, setMine] = useState<{ use: DevUse; floors?: number } | null>(null);
   const use = mine?.use ?? (best?.use as DevUse | undefined) ?? legal[0] ?? "office", top = topFloors(rec, use);
-  const floors = Math.max(1, Math.min(top, mine?.floors ?? best?.floors ?? bestFloors(rec, use) ?? 1));
+  const floors = Math.max(1, Math.min(top, (mine ? mine.floors : best?.floors) ?? bestFloors(rec, use) ?? 1));
   const own = !best || use !== best.use || floors !== best.floors;
   // the use and the height settle as one scheme, and the figures name the scheme they were priced on
   const at = useSettled(px), scheme = useSettled(DESK_USES.indexOf(use) * 1000 + floors);
@@ -566,7 +566,7 @@ function LandTable({ rec, game, parcels, px }: { rec: ParcelRecord; game: GameSt
     {legal.length > 0 && most.gsf > 0 && <div className="pf-try">
       <div className="tb-h">Try a design{own && best && <button type="button" className="tb-link" onClick={() => setMine(null)}>Reset</button>}</div>
       <div className="seg" role="group" aria-label="Use">{legal.map((u) => (
-        <button key={u} type="button" className={"seg-btn" + (u === use ? " on" : "")} aria-pressed={u === use} onClick={() => setMine({ use: u, floors: bestFloors(rec, u) ?? 1 })}>{capFirst(u === "multifamily" ? "apartments" : u === "mixed" ? "mixed use" : u)}</button>
+        <button key={u} type="button" className={"seg-btn" + (u === use ? " on" : "")} aria-pressed={u === use} onClick={() => setMine({ use: u })}>{capFirst(u === "multifamily" ? "apartments" : u === "mixed" ? "mixed use" : u)}</button>
       ))}</div>
       {top > 1 && <div className="pf-fin-lev"><span>Floors</span>
         <input className="pf-range" type="range" min={1} max={top} step={1} value={floors} aria-label="Floors" onChange={(e) => setMine({ use, floors: Number(e.target.value) })} /><b>{floors}</b></div>}

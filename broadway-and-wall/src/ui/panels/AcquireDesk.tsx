@@ -1,3 +1,4 @@
+import { finalRefused } from "@/shared/acquire";
 import { chargeWords, fileDueOn } from "@/ui/loanCharges";
 import { LoanSince } from "@/ui/panels/LoanSince";
 import { useClosingCheck } from "@/ui/closingCheck";
@@ -930,6 +931,17 @@ export function OfferDesk({ bbl, price, distress, loanBasis }: { bbl: string; pr
         <div className="dim" style={{ marginTop: 4 }}>
           Asking price {usd(price)}, but not for sale to you.
         </div>
+      </div>
+    );
+  }
+  const refused = game.talks?.[bbl] ? null : finalRefused(game, game.listings.find((l) => l.bbl === bbl));
+  if (refused) {
+    const no = noDeposit(price);
+    return (
+      <div style={{ marginTop: 6 }}>
+        <div className="hint neg">Final offer of {usd(refused.price)} refused {monthLabel(refused.m)}. The seller will only take its asking price from you.</div>
+        <div className="btn-row"><button className="btn" disabled={!!no} onClick={() => useStore.getState().offer(bbl, price, false)}>Offer asking, {usd(price)}</button></div>
+        {no && <div className="hint neg" role="alert">{no}</div>}
       </div>
     );
   }

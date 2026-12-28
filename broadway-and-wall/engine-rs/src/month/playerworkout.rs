@@ -113,7 +113,7 @@ pub fn workout_mood(s: &GameState, lender: &str, bbl: Option<&str>) -> Mood {
 }
 
 /// workout.ts refreshCureAmount
-fn refresh_cure_amount(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) {
+pub(crate) fn refresh_cure_amount(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, bbl: &str) {
     let rec = lots::resolve_rec(p, s, snap, bbl);
     let Some(w) = wk(s, bbl).cloned() else { return };
     let h = s.holdings.get(bbl).cloned();

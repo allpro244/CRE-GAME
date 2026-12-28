@@ -250,6 +250,17 @@ pub fn is_major_lease(rec: &ParcelRecord, l: &LOI) -> bool {
     let commercial = commercial_sf(rec);
     l.sf.0 >= 10_000.0 && l.sf.0 >= 0.25 * commercial || l.kind == LOIKind::Renewal && l.sf.0 > commercial / 2.0
 }
+/// The same line for a tenant's request, which rewrites a lease that is there as a renewal does.
+fn is_major_ask(rec: &ParcelRecord, a: &TenantAsk) -> bool {
+    let commercial = commercial_sf(rec);
+    a.sf.0 >= 10_000.0 && a.sf.0 >= 0.25 * commercial || a.sf.0 > commercial / 2.0
+}
+/// What a lawyer usually charges for a small change to a lease, $ of 2023, as the pay it moves with is: the average of 32 lawyers' bids to write a lease modification
+/// (https://www.contractscounsel.com/m/lease-modification-agreement-pricing) [S].
+const AMEND_LEGAL: f64 = 950.0;
+/// WHAT CHANGING A LEASE COSTS IN LAWYERS, $, for `rent_yr` $ a year of the rent it touches: that at the town's pay, or 1% of the year's rent for a
+/// big one [K]. ($8,000 was the least, more than a year of the cut itself for three small tenants in four.)
+pub fn amend_legal(e: &Econ, rent_yr: f64) -> f64 { round(max(AMEND_LEGAL * e.wageIdx.map_or(1.0, |v| v.0), rent_yr * 0.01)) }
 /// principalFee
 fn principal_fee(h: Option<&Holding>, l: &LOI) -> f64 {
     signing::exclusive_fee_rate(h, Some(l)).unwrap_or(if matches!(l.kind.as_str(), "new" | "prelease") { signing::TENANT_REP_FEE } else { signing::RENEWAL_SELF_FEE })
@@ -384,7 +395,7 @@ pub fn answer_ask(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>
         let t = &s.holdings.get(&bbl).unwrap().tenants[ti];
         let freed = min(a.giveSf.map_or(0.0, |v| v.0), t.sf.0 - 1.0);
         if freed <= 0.0 { return Err("No space to take back.".into()); }
-        let legal = max(8_000.0, round(t.rentPsf.0 * freed * 0.01));
+        let legal = amend_legal(&s.econ, t.rentPsf.0 * freed);
         if credit::fundable_on(s, dv, p, snap, true, &bbl) < legal { return Err(format!("Legal fees to take the space back ${}K, available ${}K.", to_fixed(legal / 1000.0, 0), to_fixed(credit::fundable_on(s, dv, p, snap, true, &bbl) / 1000.0, 0))); }
         credit::fund_and_book(s, dv, p, snap, legal, "leasing", true, Some(&bbl));
         let t = &s.holdings.get(&bbl).unwrap().tenants[ti];
@@ -419,7 +430,7 @@ pub fn answer_ask(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>
         news(s, NewsItemKind::Info, text);
         return Ok(());
     }
-    let legal = max(8_000.0, round(a.askPsf.0 * a.sf.0 * 0.01));
+    let legal = amend_legal(&s.econ, a.askPsf.0 * a.sf.0);
     if credit::fundable_on(s, dv, p, snap, true, &bbl) < legal { return Err(format!("Legal fees to amend the lease ${}K, available ${}K.", to_fixed(legal / 1000.0, 0), to_fixed(credit::fundable_on(s, dv, p, snap, true, &bbl) / 1000.0, 0))); }
     credit::fund_and_book(s, dv, p, snap, legal, "leasing", true, Some(&bbl));
     let h = s.holdings.get_mut(&bbl).unwrap();
@@ -583,6 +594,14 @@ pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p 
         if !auto(s, &a.bbl) { continue; }
         if s.holdings.get(&a.bbl).is_none() { continue; }
         let Some(rec) = lots::resolve_rec(p, s, snap, &a.bbl) else { continue };
+        // a request as big as a letter that would come to you comes to you, and waits in Open items
+        let limit = auto_caps_of(s, s.holdings.get(&a.bbl).unwrap()).max_sf;
+        if is_major_ask(&rec, &a) || limit.is_some_and(|c| a.sf.0 >= c) {
+            // (counted once: the desk is worked again on any change to its limits)
+            let told = s.autoLeaseLog.iter().flatten().any(|e| e.v == AutoLeaseEntryV::Referred && e.m == a.arrivedM && e.bbl == a.bbl && e.sf == Some(a.sf));
+            if a.arrivedM == s.month && !told { let e = entry(s, &a.bbl, AutoLeaseEntryV::Referred, a.sf.0); log_auto(s, e); }
+            continue;
+        }
         let r = auto_accept_today(s, &rec, &a.bbl);
         let grant = a.kind.map(|k| k.as_str()) == Some("giveback") || r.is_some_and(|r| a.askPsf.0 + 0.005 >= r.accept_psf);
         // answerAsk works on a copy, and a refusal is dropped with it
@@ -591,7 +610,11 @@ pub fn auto_lease_desk_in<'p>(s: &mut GameState, dv: &mut DeskViews<'p>, p: &'p 
         // TS answers on a clone, which carries no noted reserves (GameState.monthReserve: keyed by the firms' objects, which the clone replaces)
         next.monthReserve = None;
         let mut dv2 = DeskViews::new(p);
-        if answer_ask(&mut next, &mut dv2, p, snap, a.id.0, grant).is_ok() { *s = next; }
+        if answer_ask(&mut next, &mut dv2, p, snap, a.id.0, grant).is_ok() {
+            *s = next;
+            let e = entry(s, &a.bbl, if grant { AutoLeaseEntryV::Granted } else { AutoLeaseEntryV::Refused }, a.sf.0);
+            log_auto(s, e);
+        }
         credit::loc_memo_clear();
     }
 }

@@ -2,41 +2,41 @@
  "conserve-550991-m000": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "6f7a8ee10faa502f",
+  "fnv": "548c45442ad02317",
   "month": 1,
   "cash": 2505701,
-  "why": "#2156: funds past their buying years buy nothing, a covered lender waits for its money, estates and firms in arrears sell, and firms hold to their debt"
+  "why": "#2164: a street tenant's covenant is read off its books every year, and a small shop pays for every foot of the suite it signs for"
  },
  "conserve-550991-m012": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "cee5f43e579fd69f",
+  "fnv": "bbec4d4e73413be0",
   "month": 13,
   "cash": 1856760.731694856,
-  "why": "#2156: funds past their buying years buy nothing, a covered lender waits for its money, estates and firms in arrears sell, and firms hold to their debt"
+  "why": "#2164: a street tenant's covenant is read off its books every year, and a small shop pays for every foot of the suite it signs for"
  },
  "conserve-550991-m060": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "a2d586549ae6cac0",
+  "fnv": "bd7b8749f9ff4fa4",
   "month": 61,
   "cash": 1978057.791790948,
-  "why": "#2156: funds past their buying years buy nothing, a covered lender waits for its money, estates and firms in arrears sell, and firms hold to their debt"
+  "why": "#2164: a street tenant's covenant is read off its books every year, and a small shop pays for every foot of the suite it signs for"
  },
  "conserve-550991-m120": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "6765129bbc75f004",
+  "fnv": "74b563a9f5a9dda8",
   "month": 121,
   "cash": 988515.9897062395,
-  "why": "#2156: funds past their buying years buy nothing, a covered lender waits for its money, estates and firms in arrears sell, and firms hold to their debt"
+  "why": "#2164: a street tenant's covenant is read off its books every year, and a small shop pays for every foot of the suite it signs for"
  },
  "conserve-550991-m239": {
   "parcels": "town0.parcels-6a0d2a4c.json.gz",
   "adjacency": "town0.adjacency.json.gz",
-  "fnv": "9ae161d3d8acf97a",
+  "fnv": "8525fd3ee890fd9b",
   "month": 240,
   "cash": 137922.84996077002,
-  "why": "#2156: funds past their buying years buy nothing, a covered lender waits for its money, estates and firms in arrears sell, and firms hold to their debt"
+  "why": "#2164: a street tenant's covenant is read off its books every year, and a small shop pays for every foot of the suite it signs for"
  }
 }

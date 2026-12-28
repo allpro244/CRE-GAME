@@ -38,8 +38,6 @@ const BALLOON_NOTICE_M: f64 = 12.0;
 const FACILITY_CURE_M: f64 = 12.0;
 /// credit.ts LOC_CASH_RESERVE.
 const LOC_CASH_RESERVE: f64 = 250_000.0;
-/// fund.ts FUND_BORROW_CAP.
-const FUND_BORROW_CAP: f64 = 0.15;
 /// A sum over this share of your cash is worth a card or a stop: a display threshold, moneyAhead.ts BIG_PAYDOWN.
 const BIG_SUM: f64 = 0.05;
 fn worth_a_stop(sum: f64, cash: f64) -> bool { sum > BIG_SUM * max(1.0, cash) }
@@ -256,7 +254,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         }
         let adv = if live { f.gpAdvance.map_or(0.0, |v| v.0) } else { 0.0 };
         if adv >= 1.0 {
-            let cap = round(FUND_BORROW_CAP * f.size.0);
+            let cap = round(crate::month::tables::FUND_BORROW_CAP * f.size.0);
             let room = max(0.0, cap - f.gpAdvance.map_or(0.0, |v| v.0));
             let mut pmt = 0.0;
             for (_, h) in s.holdings.0.iter() {

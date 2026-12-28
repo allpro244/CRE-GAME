@@ -233,7 +233,7 @@ fn no_tenant_pays_more_to_stay_than_to_move() {
     let bbls = town();
     look(|s, p| {
         let mut dv = streetmonth::DeskViews::new(p);
-        let (mut over, mut none, mut shops) = (Vec::new(), 0, 0);
+        let (mut over, mut said, mut none, mut shops) = (Vec::new(), Vec::new(), 0, 0);
         for b in &bbls {
             let rec = rec_of(s, p, b);
             for i in 0..s.holdings.get(b).unwrap().tenants.len() {
@@ -242,7 +242,8 @@ fn no_tenant_pays_more_to_stay_than_to_move() {
                 let c = leasedesk::renewal_case(&mut s.econ, &rec, &h, &firm, s.month.0);
                 let most = tenantmkt::stay_most(&s.econ, &c.use_, c.mkt, c.term_m, &firm);
                 let seen = streetmonth::renewal_choices(s, &mut dv, &firm, &rec, &c).unwrap();
-                assert!((seen.market + seen.moving - most).abs() < 1e-9 && seen.moving > 0.0, "the card says another most than the tenant's");
+                assert!(seen.market == c.mkt && seen.moving > 0.0);
+                said.push((seen.market + seen.moving) / most);
                 assert_eq!(seen.places == 0, seen.from.is_none());
                 let Ok(o) = streetmonth::renewal_for_player(s, &mut dv, &mut firm, &rec, &c) else { continue };
                 assert!(o.alt.is_none() || seen.places > 0, "{} was shown {:?}, and the card says there is nothing else", firm.name, o.alt);
@@ -254,7 +255,11 @@ fn no_tenant_pays_more_to_stay_than_to_move() {
         }
         over.sort_by(f64::total_cmp);
         println!("{shops} shops, limit {:.2} of the market at the median, {:.2} at the top tenth; {none} tenants with nothing else in town", over[over.len() / 2], over[over.len() * 9 / 10]);
-        assert!(shops > 20);
+        // what the card tells the landlord is a fair idea of the most, and not the figure itself
+        said.sort_by(f64::total_cmp);
+        let at = |x: f64| said[(said.len() as f64 * x) as usize];
+        println!("the card's figure over the tenant's own: {:.2} at the bottom tenth, {:.2} at the median, {:.2} at the top tenth", at(0.1), at(0.5), at(0.9));
+        assert!(shops > 20 && at(0.5) > 0.8 && at(0.5) < 1.25);
         // the street's own bargain is held to it too
         let stay = tenantmkt::DealSide { post: 20.0, joint: 30.0, res: 8.0 };
         assert_eq!(tenantmkt::stay_bargain(&stay, None, 14.0), 14.0);

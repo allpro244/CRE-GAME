@@ -2425,11 +2425,14 @@ pub fn renewal_for_player(s: &mut GameState, dv: &mut DeskViews, firm: &mut Tena
 }
 /// WHAT A LANDLORD CAN SEE OF A SITTING TENANT'S CHOICES, for the renewal card: the market rent, what moving would cost it a year, and the
 /// other buildings with room for it, as its broker would list them (`shop`), with the least any of them asks. All net effective, $/sf a year.
+/// A landlord knows the tenant's trade, its size and how old its fit-out is, not its books: the move is what it costs an ordinary firm of its
+/// trade at the going rate, so the tenant's own limit stands some way over or under what this comes to.
 pub struct Choices { pub market: f64, pub moving: f64, pub places: usize, pub from: Option<f64> }
 pub fn renewal_choices(s: &mut GameState, dv: &mut DeskViews, firm: &Tenant, rec: &ParcelRecord, c: &RenewalCase) -> Option<Choices> {
     let k = comm_ix(&c.use_)?;
     let ks = COMM[k];
-    let moving = tm::stay_most(&s.econ, ks, c.mkt, c.term_m, firm) - c.mkt;
+    let usual = Tenant { fin: None, ..firm.clone() };
+    let moving = tm::move_cost_psf_yr(&s.econ, ks, c.term_m, Some(&usual));
     let v = dv.stay(s);
     let req_fit = round(c.wants) * REQ_FIT[k];
     let (mut places, mut from) = (0, None::<f64>);

@@ -418,7 +418,7 @@ export function buildDocket(
   else if (worn.length) items.push({
     // (the key names the parts, so a row put off comes back when another wears out)
     key: `parts-fold:${worn.map((w) => w.key.slice(10)).sort().join(",")}`, cat: "assets",
-    title: `Parts due at ${worn.length} buildings, ${usd(worn.reduce((n, w) => n + w.cost, 0))} to replace, ${loseWords(worn.reduce((n, w) => n + w.lose, 0))}`, sub: names(worn.map((w) => w.bbl)), bbls: worn.map((w) => w.bbl),
+    title: `Parts due at ${worn.length} buildings, ${usd(worn.reduce((n, w) => n + w.cost, 0))} to replace, ${loseWords(worn.reduce((n, w) => n + w.lose, 0), worn.reduce((n, w) => n + w.cost, 0))}`, sub: names(worn.map((w) => w.bbl)), bbls: worn.map((w) => w.bbl),
   });
   if (unpaid.length === 1) items.push({ key: unpaid[0].key, cat: "assets", title: unpaid[0].label, attnKey: unpaid[0].key, bbl: unpaid[0].bbl });
   else if (unpaid.length) items.push({

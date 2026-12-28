@@ -361,7 +361,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                 let cost: f64 = worn.iter().map(|w| w.1).sum();
                 let lose: f64 = worn.iter().filter(|w| w.2 < 0.0).map(|w| w.1).sum();
                 let pays = if !many { format!("{} after cost {}", if lose > 0.0 { "loss" } else { "gain" }, money(worn[0].2.abs())) }
-                    else if lose <= 0.0 { "each at a gain".to_string() } else { format!("{} of it at a loss", money(lose)) };
+                    else if lose <= 0.0 { "each at a gain".to_string() } else if lose >= cost { "each at a loss".to_string() } else { format!("{} of it at a loss", money(lose)) };
                 out.push(Item { soft: Some(true), cost: Some(cost), lose: Some(lose), ..item(format!("parts-due:{}:{}", h.bbl, ids.join("+")),
                     format!("{names} due at {a}. {} to replace, {pays}", money(cost))) });
             }

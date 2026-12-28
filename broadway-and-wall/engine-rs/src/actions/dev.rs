@@ -1226,7 +1226,8 @@ fn program_effect(s: &GameState, rec: &ParcelRecord, h: &Holding, id: &str, part
     // building as it stands and as done in the one after, so its gain was added to every other job's)
     let hv = holding::HoldView { parts: Some(ps), ..holding::HoldView::of(h) };
     let sum = crate::month::renovation::job(s, &lp, rec, &hv, &rec1, after, part == 2, months, price);
-    let mark = crate::month::renovation::marked(s, &lp, rec, &hv, &rec1, after, part == 2);
+    // (against the appraisal as the deed carries it)
+    let mark = crate::month::renovation::marked(s, &lp, rec, &holding::HoldView::of(h), &rec1, after, part == 2);
     let counted: Vec<&str> = PROGRAMS.iter().filter(|x| mark.done >> x.2 & 1 == 1).map(|x| x.0).collect();
     let rate = cap + crate::month::dealview::underwritten_growth_pct(&s.econ) / 100.0;
     let due_pv = if state == "running" { 0.0 } else if due <= month { price }

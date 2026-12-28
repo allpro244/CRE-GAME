@@ -99,6 +99,6 @@ export const afterCost = (left: number): string => `${left < 0 ? "Loss" : "Gain"
 /** The same for parts priced one by one: the figure for one, or how much of the bill is for parts that lose. */
 export const partsPay = (rows: { cost: number; left: number }[]): string => {
   if (rows.length === 1) return afterCost(rows[0].left).replace(/^./, (c) => c.toLowerCase());
-  return loseWords(rows.reduce((a, r) => a + (r.left < 0 ? r.cost : 0), 0));
+  return loseWords(rows.reduce((a, r) => a + (r.left < 0 ? r.cost : 0), 0), rows.reduce((a, r) => a + r.cost, 0));
 };
-export const loseWords = (lose: number): string => (lose > 0 ? `${usd(lose)} of it at a loss` : "each at a gain");
+export const loseWords = (lose: number, cost: number): string => (lose <= 0 ? "each at a gain" : lose >= cost ? "each at a loss" : `${usd(lose)} of it at a loss`);

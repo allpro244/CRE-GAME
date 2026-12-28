@@ -144,9 +144,9 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "workoutMood" => {
             let (lender, bbl) = (text(args, 0), args.get(1).and_then(|v| v.as_str()).map(|x| x.to_string()));
             let m = crate::month::playerworkout::workout_mood(s, &lender, bbl.as_deref());
-            let hand_back = bbl.map_or((0.0, 0.0), |b| with_town(s, |s, dv, p, snap| crate::month::playerworkout::hand_back_costs(s, dv, p, snap, &b)));
+            let hand_back = bbl.map_or_else(Default::default, |b| with_town(s, |s, dv, p, snap| crate::month::playerworkout::hand_back_costs(s, dv, p, snap, &b)));
             ret(serde_json::json!({ "willExtend": m.will_extend, "why": m.why, "feePct": m.fee_pct, "bumpPct": m.bump_pct, "paydownPct": m.paydown_pct,
-                "handBackTax": hand_back.0, "handBackLoss": hand_back.1 }))
+                "handBackTax": hand_back.0.tax(), "handBackLoss": hand_back.1 }))
         }
         "pledgeable" => { let v = with_town(s, super::quotes::pledgeable); ret(v) }
         // read only: a deed's debt readings, on its holding or a what-if one the screen passes (args: bbl, holding?)

@@ -128,23 +128,28 @@ fn purse_words(s: &GameState, h: &Holding) -> &'static str {
 fn loan_pmt(l: &Nullable<Loan>) -> f64 { l.val().map_or(0.0, |l| l.monthlyPmt.0) }
 fn mezz_pmt(h: &Holding) -> f64 { h.mezz.as_ref().map_or(0.0, loan_pmt) }
 
+/// The firm's cash flow as the top bar shows it, a month (src/ui/kit/derive.ts firmCfMonthly), less the rent still let off in a
+/// tenant's free months, which the bar shows beside it: until they end the line pays for them.
+pub fn firm_cash_flow(s: &mut GameState, p: &P, snap: &mut TownSnap) -> f64 {
+    crate::month::summary::portfolio_monthly_cf(s, p, snap) - crate::month::monthclose::firm_overhead_monthly(s, p)
+}
 /// Where the line of credit is paying your bills: what is left on it and what a month draws. Only what comes round again counts:
-/// the last 3 months' rent, interest, debt service and overhead, a year's leasing averaged, and the works and taxes of a usual
-/// month (the median of the year: replacements every month count, one cheque or the tax on one sale does not). One payment on
-/// works read as a drain that would empty the line. What a building job still takes has its own row (`job-short`).
+/// the cash flow the top bar shows (rent, debt service and overhead as they are now), less a year's leasing spread over the
+/// year, and the works and taxes of a usual month (the median of the year: replacements every month count, one cheque or the
+/// tax on one sale does not). A month not played yet counts as one with no cheque: in a game's second month one job on the
+/// works was "a usual month", and the points on the opening loans were its debt service, $187K a month from a firm earning
+/// $1.08M a year. What a building job still takes has its own row (`job-short`).
 /// None while you have a month's shortfall in cash, or while a fund's money is in the same books.
 fn on_the_line(s: &mut GameState, p: Option<&P>, snap: Option<&mut TownSnap>, dv: Option<&mut DeskViews>) -> Option<(f64, f64)> {
     if !(s.loc.balance.0 > 0.0) || crate::month::fund::live(s) { return None; }
     let year: Vec<_> = s.booksMonthly.iter().flatten().rev().take_while(|b| s.month.0 - b.m.0 < 12.0).collect();
-    let quarter: Vec<_> = year.iter().take_while(|b| s.month.0 - b.m.0 < 3.0).collect();
-    let steady = quarter.iter().fold(0.0, |a, b| a + b.noi.0 + b.interest.0 - b.debtSvc.0 - b.ga.0) / quarter.len().max(1) as f64;
     let mut works: Vec<f64> = year.iter().map(|b| b.capex.0 + b.taxes.0).collect();
+    works.resize(12, 0.0);
     works.sort_by(f64::total_cmp);
-    let usual = works.get(works.len() / 2).copied().unwrap_or(0.0);
-    let uneven = usual + year.iter().fold(0.0, |a, b| a + b.leasing.0) / year.len().max(1) as f64;
-    let short = round(uneven - steady);
-    if !(short > 0.0) || s.cash.0 >= short { return None; }
+    let uneven = works[6] + year.iter().fold(0.0, |a, b| a + b.leasing.0) / works.len() as f64;
     let (p, snap, dv) = (p?, snap?, dv?);
+    let short = round(uneven - firm_cash_flow(s, p, snap));
+    if !(short > 0.0) || s.cash.0 >= short { return None; }
     Some((max(0.0, crate::month::credit::loc_available(s, dv, p, snap)), short))
 }
 
@@ -345,22 +350,29 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
     for h in &holdings {
         let Some(at) = h.plansM.filter(|m| m.0 <= month) else { continue };
         if s.developments.get(&h.bbl).is_some() || not_yours_to_build(s, h) { continue; }
+        // (a fund starts nothing once its buying years are over: the row stood for eight years on a lot whose page refused it)
+        let by = crate::actions::dev::fund_starts_by(s, h);
+        if by.is_some_and(|b| month > b) { continue; }
         let a = addr(s, p, &mut snap, &h.bbl);
-        out.push(item(format!("plans:{}:{}", h.bbl, ns(at.0)), format!("{a}: plans approved {}. You can break ground", month_label(at.0))));
+        out.push(item(format!("plans:{}:{}", h.bbl, ns(at.0)), format!("{a}: plans approved {}. You can break ground{}", month_label(at.0),
+            by.map_or(String::new(), |b| format!(" until {}, when the fund's buying years end", month_label(b))))));
     }
     // A TENANT SIGNED FOR A BUILDING YOU HAVE STILL TO START: it stops the clock when it signs, again half a year before the
     // last day to act, and in its last month. The last day to act is the last to file plans, until they are filed.
     let signed: Vec<(String, BtsCommitment)> = s.btsProspects.as_ref().map_or_else(Vec::new, |m| m.0.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
     for (bbl, b) in &signed {
-        let (Some(h), Some(by)) = (s.holdings.get(bbl).cloned(), b.startByM.map(|v| v.0)) else { continue };
-        if s.developments.get(bbl).is_some() || not_yours_to_build(s, &h) { continue; }
+        let (Some(h), Some(tenant_by)) = (s.holdings.get(bbl).cloned(), b.startByM.map(|v| v.0)) else { continue };
+        // (on a fund's lot the end of its buying years, where that comes before the tenant's own date)
+        let fund_by = crate::actions::dev::fund_starts_by(s, &h).filter(|m| *m < tenant_by);
+        if s.developments.get(bbl).is_some() || not_yours_to_build(s, &h) || fund_by.is_some_and(|m| month > m) { continue; }
+        let by = fund_by.unwrap_or(tenant_by);
         let file_by = by - crate::month::devplan::approvals_m();
         let (stage, last) = if h.plansM.is_none() && month <= file_by { ("file", file_by) } else { ("start", by) };
         // the city's answer, had or to come, is after the tenant has gone
         let back = h.plansM.map_or(month + crate::month::devplan::approvals_m(), |m| m.0);
         let a = addr(s, p, &mut snap, bbl);
         let act = if stage == "file" { format!("File plans by {} to break ground by {}", month_label(file_by), month_label(by)) }
-            else if back > by { format!("It leaves after {}, and plans{} come back {}", month_label(by), if h.plansM.is_none() { " filed now" } else { "" }, month_label(back)) }
+            else if back > by { format!("{} after {}, and plans{} come back {}", if fund_by.is_some() { "Your fund can start no job" } else { "It leaves" }, month_label(by), if h.plansM.is_none() { " filed now" } else { "" }, month_label(back)) }
             else { format!("Break ground by {}", month_label(by)) };
         let tail = if stage == "start" && back > by { "" } else { ", or it leaves" };
         out.push(Item { last_m: Some(last), ..item(format!("bts:{bbl}:{}:{stage}{}", ns(b.signedM.0), if last - month <= 6.0 { ":near" } else { "" }),
@@ -499,10 +511,15 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             if l.sweep { swept.push(h.bbl.clone()); }
             let ms = l.arrearsMs.map_or(0.0, |v| v.0);
             // (once the lender has opened a default file, the file's own row says what is due and by when)
-            let on_file = s.workouts.as_ref().and_then(|w| w.get(&h.bbl)).is_some_and(|w| w.junior != Some(true));
-            if ms > 0.0 && !on_file {
+            let file = s.workouts.as_ref().and_then(|w| w.get(&h.bbl));
+            if ms > 0.0 && file.is_none_or(|w| w.junior == Some(true)) {
+                // (a mezzanine lender that has filed sells the building for both loans: playerloans.rs first_may_open)
+                let then = match file.filter(|w| w.stage == WorkoutStage::Foreclosure) {
+                    Some(w) => format!("{} auction settles it too", crate::month::takeprivate::poss(&w.lender)),
+                    None => format!("{} opens a default file after 3", crate::month::playerloans::loan_lender(l)),
+                };
                 out.push(Item { critical: Some(true), ..item(format!("arrears:{}:{}", h.bbl, ns(ms)),
-                    format!("{a}: {} loan payment{} missed. {} forecloses after 3", ns(ms), plural(ms), crate::month::playerloans::loan_lender(l))) });
+                    format!("{a}: {} loan payment{} missed. {then}", ns(ms), plural(ms))) });
             }
         }
         if let Some(m) = h.mezz.as_ref().and_then(|m| m.val()) {
@@ -511,7 +528,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
                 let ar = m.arrearsMs.map_or(0.0, |v| v.0);
                 if ar > 0.0 {
                     out.push(Item { critical: Some(true), ..item(format!("mezz-arrears:{}:{}", h.bbl, ns(ar)),
-                        format!("{a}: {} mezzanine payment{} missed. {holder} forecloses after 3", ns(ar), plural(ar))) });
+                        format!("{a}: {} mezzanine payment{} missed. {holder} opens a default file after 3", ns(ar), plural(ar))) });
                 }
                 let mo = m.maturityM.0 - month;
                 if mo > 0.0 && mo <= 12.0 {

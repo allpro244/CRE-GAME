@@ -21,8 +21,7 @@ export interface Goal {
     deadlineM: number;
     doneM?: number;
     failedM?: number;
-    /** Deliveries already on the record when the goal was set — a goal set in
-     * year twenty counts what is built from then, not what was built before. */
+    /** What there was already when the goal was set: deliveries on the record, square feet leased, lots of the block. */
     base?: number;
     /** The firm (its id) or the block the goal is about. */
     target?: string;
@@ -33,16 +32,22 @@ export interface Goal {
     detail?: string;
     /** Given up for another goal, or for none. */
     droppedM?: number;
+    /** Where it stood the month it was met or missed. */
+    result?: string;
 }
 export declare function goalDef(id: GoalId): GoalDef;
 /** None where the town no longer offers it. */
 export declare function newGoal(id: GoalId, month: number, s?: GameState): Goal;
 /** Goals a player could take on now: not the current one, and not already met. */
 export declare function goalsOpen(s: GameState, parcels?: ParcelTable | null): GoalDef[];
-/** Where the run stands against its goal: a 0..1 share and a line to print. */
+/** Where the run stands against its goal: a 0..1 share of the way from where it was picked, and a line to print. */
 export declare function goalProgress(s: GameState, parcels?: ParcelTable | null): {
     share: number;
     text: string;
+    /** The pace it needs from here beside the one so far. */
+    pace?: string;
+    /** It has slipped out of reach: `pace` says why. */
+    out?: boolean;
     /** The lots still to buy, for a block. */
     left?: string[];
 } | null;

@@ -12,6 +12,7 @@
  * game, heldGame.ts), never per frame: hovering, scrubbing the calendar and
  * switching the lens only re-colour what is already here.
  */
+import { balloonOf } from "@/ui/loanCharges";
 import type { GameState, Holding, Tenant, BuiltClass, LOI } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
@@ -525,13 +526,13 @@ export function readFile(game: GameState, parcels: ParcelTable, rec: ParcelRecor
   // ---- dated facts for the calendar
   const pins: Pin[] = [];
   if (loan) {
-    pins.push({ m: loan.maturityM, label: "Loan matures", detail: `${usd(loan.balance)} balance`, tone: "debt" });
+    pins.push({ m: loan.maturityM, label: "Loan matures", detail: `${usd(balloonOf(loan, month))} due`, tone: "debt" });
     if (month < loan.ioUntilM && loan.ioUntilM < loan.maturityM) pins.push({ m: loan.ioUntilM, label: "IO ends", detail: `Amortization from ${monthLabel(loan.ioUntilM + 1)}`, tone: "debt" });
     if (loan.cap && loan.cap.expiresM > month) pins.push({ m: loan.cap.expiresM, label: "Rate cap expires", detail: `Strike ${loan.cap.strike.toFixed(2)}%`, tone: "debt" });
     if (loan.prepayUntilM !== undefined && loan.prepayUntilM > month) pins.push({ m: loan.prepayUntilM, label: "Prepayment penalty ends", detail: "", tone: "debt" });
   }
-  if (debt.facility > 0 && game.facility) pins.push({ m: game.facility.maturityM, label: "Facility matures", detail: `${usd(game.facility.balance)}, ${game.facility.bbls.length} buildings`, tone: "debt" });
-  if (h.mezz && h.mezz.balance > 0) pins.push({ m: h.mezz.maturityM, label: "Mezzanine matures", detail: `${usd(h.mezz.balance)} balance`, tone: "debt" });
+  if (debt.facility > 0 && game.facility) pins.push({ m: game.facility.maturityM, label: "Facility matures", detail: `${usd(balloonOf(game.facility, month))} due, ${game.facility.bbls.length} buildings`, tone: "debt" });
+  if (h.mezz && h.mezz.balance > 0) pins.push({ m: h.mezz.maturityM, label: "Mezzanine matures", detail: `${usd(balloonOf(h.mezz, month))} due`, tone: "debt" });
   if (h.renovatingUntilM !== undefined && h.renovatingUntilM > month) pins.push({ m: h.renovatingUntilM, label: "Renovation complete", detail: "", tone: "work" });
   if (h.program && h.program.untilM > month) pins.push({ m: h.program.untilM, label: "Capital work complete", detail: "", tone: "work" });
   if (h.taxAbate && h.taxAbate.untilM > month) pins.push({ m: h.taxAbate.untilM, label: "Tax abatement ends", detail: `${Math.round(h.taxAbate.pct * 100)}% abatement`, tone: "tax" });
@@ -647,7 +648,7 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   if (debt.monthsToMaturity !== null && debt.monthsToMaturity <= 18 && !game.workouts?.[bbl]) {
     out.push({
       key: "balloon", tone: debt.monthsToMaturity <= 3 ? "urgent" : "watch", verb: "Refinance",
-      line: `${usd(debt.balance)} balance due ${monthLabel(debt.maturityM!)}, ${debt.monthsToMaturity} mo`,
+      line: `${usd(h.loan ? balloonOf(h.loan, month) : debt.balance)} due ${monthLabel(debt.maturityM!)}, ${debt.monthsToMaturity} mo`,
       why: debt.ltv !== null ? `LTV ${Math.round(debt.ltv * 100)}% on the lender's ${usd(debt.lenderV ?? 0)} appraisal${debt.dscr === null ? "" : debt.dscr > 0 ? `, DSCR ${debt.dscr.toFixed(2)}x` : ", negative trailing NOI"}` : undefined,
       act: { kind: "bench", mode: "debt", lever: "refi", label: "View lenders" },
     });

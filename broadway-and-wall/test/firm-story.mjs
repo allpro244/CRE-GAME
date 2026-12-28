@@ -61,4 +61,14 @@ assert.deepEqual(behind(late(1), []).map((n) => [n.key, n.text, n.sub]), [["riva
 assert.equal(behind(late(2), ["r2"]).length, 0, "said last month"); assert.equal(behind(late(2), []).length, 1, "a firm that sold its last building still owing begins two months deep");
 assert.deepEqual([...S.lateFirms(late(1))], ["r2"]);
 assert.equal(behind(late(1, "r1"), []).length, 0, "not a firm you have dealt with");
+
+// THE FIRM'S YEARS (src/shared/years.ts): January to January, that January's appraisals with it
+const Y = await import("data:text/javascript;base64," + Buffer.from((await build({ entryPoints: ["src/shared/years.ts"], bundle: true, write: false, format: "esm", platform: "node", alias: { "@": "./src" } })).outputFiles[0].text).toString("base64"));
+const nwHistory = Array(25).fill(6e6); nwHistory[12] = 7.5e6; nwHistory[23] = 8.5e6; nwHistory[24] = 6.5e6;
+const run = { month: 24, nwHistory, nwMonths: [{ from: 0 }], rivals: [thorne, vane], yearMarks: [{ y: -1, m: 0, nw: 6e6, rank: 2, of: 3, medianRival: 5e6 }, { y: 0, m: 11, nw: 6e6, rank: 2, of: 3, medianRival: 5e6 }, { y: 1, m: 23, nw: 8.5e6, rank: 1, of: 3, medianRival: 8e6 }] };
+assert.deepEqual(Y.firmYear(run, 1), { y: 1, from: 12, to: 24, nw0: 7.5e6, nw1: 6.5e6, rank0: 2, rank1: 3, of: 3, median: -0.125 }, "what January took off is in the year");
+assert.equal(Y.firmYear({ ...run, month: 23 }, 1), null, "not told before January");
+assert.equal(Y.firmYear(run, 1, { equity: 6.4e6, rank: 3, of: 3 }).nw1, 6.4e6, "closed this month: today's figures");
+assert.deepEqual(Y.firmYear({ ...run, nwMonths: [{ from: 13 }] }, 1), { y: 1, from: 11, to: 23, nw0: 6e6, nw1: 8.5e6, rank0: 2, rank1: 1, of: 3, median: -0.125 }, "its months no longer kept: December to December throughout");
+assert.deepEqual([Y.yearsAtRank(run, 0), Y.yearsAtRank(run, 1)], [1, 0]);
 console.log("firm-story: ok");

@@ -104,6 +104,16 @@ fn what_creditors_take_is_said() {
     assert!(row("cash").unwrap().label.contains("The game ends in 2 months"), "{}", row("cash").unwrap().label);
 }
 
+/// The firm's cash flow made `month` dollars a month, by the payment on a loan of its first building.
+fn clears(s: &mut GameState, month: f64) {
+    let b = s.holdings.keys().next().unwrap().to_string();
+    let m = s.month.0;
+    s.holdings.get_mut(&b).unwrap().loan = serde_json::from_value(json!({ "product": "savings", "principal": 1, "balance": 1, "ratePct": 6, "amortYears": 30, "monthlyPmt": 0, "maturityM": m + 90.0,
+        "spread": 2, "originM": m - 5.0, "ioUntilM": 0, "minDSCR": 0, "maxLTV": 9, "sweep": false, "cleanQs": 0 })).unwrap();
+    let now = lots::with_parcels(|p| { let mut sn = lots::TownSnap::new(s, p); attention::firm_cash_flow(s, p, &mut sn) });
+    s.holdings.get_mut(&b).unwrap().loan.val_mut().unwrap().monthlyPmt = JsNum(now - month);
+}
+
 #[cfg_attr(test, test)]
 fn a_line_that_pays_the_bills_is_said() {
     town();
@@ -112,22 +122,23 @@ fn a_line_that_pays_the_bills_is_said() {
         s.cash = JsNum(0.0);
         s.loc.balance = JsNum(2e5);
         let m = s.month.0;
-        s.booksMonthly = Some((0..3).map(|k| serde_json::from_value(json!({ "m": m - 2.0 + k as f64, "noi": 10_000, "debtSvc": 35_000, "leasing": 0, "capex": 0, "dev": 0, "taxes": 5_000,
+        s.booksMonthly = Some((0..12).map(|k| serde_json::from_value(json!({ "m": m - 11.0 + k as f64, "noi": 10_000, "debtSvc": 35_000, "leasing": 0, "capex": 0, "dev": 0, "taxes": 5_000,
             "bought": 0, "sold": 0, "ga": 1_000, "interest": 0 })).unwrap()).collect());
+        clears(s, 10_000.0 - 35_000.0 - 1_000.0);
     });
     let on = row("cash-line").expect("the line pays the bills and nothing says so");
     assert!(on.label.contains("$31K/mo"), "{}", on.label);
     // a quiet month's $167 against a line of millions is no "610 years" (FINDINGS_NEWCOMER.md)
-    look(|s| for b in s.booksMonthly.as_mut().unwrap() { b.noi = JsNum(35_000.0 + 5_000.0 + 1_000.0 - 167.0); });
+    look(|s| clears(s, 5_000.0 - 167.0));
     let small = row("cash-line").unwrap().label;
     assert!(small.ends_with("left on it, drawn at $167/mo"), "{small}");
-    look(|s| for b in s.booksMonthly.as_mut().unwrap() { b.noi = JsNum(10_000.0); });
+    look(|s| clears(s, 10_000.0 - 35_000.0 - 1_000.0));
     // (the line's room is worked out on the buildings: with it nearly full the row stops the clock)
     let left = look(|s| { let mut c = s.clone(); lots::with_parcels(|p| { let mut dv = engine_rs::month::streetmonth::DeskViews::new(p); let mut sn = lots::TownSnap::new(&c, p); engine_rs::month::credit::loc_available(&mut c, &mut dv, p, &mut sn) }) });
     assert_eq!(on.critical, if left <= 31_000.0 * 13.0 { Some(true) } else { None }, "{left} left");
     look(|s| s.loc.balance = JsNum(2e5 + left - 5e4));
     assert!(row("cash-line:last").is_some_and(|x| x.critical == Some(true)), "a month and a half of it left, and it does not stop the clock");
-    look(|s| s.cash = JsNum(5e5));
+    look(|s| { s.loc.balance = JsNum(2e5); s.cash = JsNum(5e5); });
     assert!(row("cash-line").is_none(), "with cash in hand it is not");
 }
 

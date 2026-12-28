@@ -5,12 +5,15 @@ import { ratioOf, ROUGH_M } from "@/state/moneyAhead";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
 import { placeName } from "@/ui/placeName";
-import { debtAhead, shortIfFalls, shortOf, VALUE_FALL } from "@/ui/debtAhead";
+import { debtAhead, IF_FALLS, IF_POINTS, shortIf, shortOf, type IfMoves } from "@/ui/debtAhead";
 import { usd } from "@/ui/format";
 
 const SHOW = 5;
-const Falls = ({ v }: { v: number }) => <td className={"n" + (v >= 1 ? " neg" : "")}>{v >= 1 ? usd(v) : ""}</td>;
-
+/** What each move of the market would make you pay, beside what you pay today. */
+const IFS: { k: IfMoves; head: string }[] = [
+  { k: "leases", head: "If leases end" }, { k: "noi", head: `If NOI −${IF_FALLS * 100}%` }, { k: "value", head: `If value −${IF_FALLS * 100}%` }, { k: "rates", head: `If rates +${IF_POINTS * 100} bps` },
+];
+const Pays = ({ v, none }: { v: number | null; none: string }) => <td className={"n" + ((v ?? 0) >= 1 ? " neg" : "")}>{v === null ? none : v >= 1 ? usd(v) : ""}</td>;
 
 /** The next three years: cash after the loans that come due, those loans with what would replace them, and loans near a limit. */
 export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) {
@@ -68,7 +71,7 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
       </table></div>
       {a.past.length > 0 && <div className="dim">Cash at end leaves out the {usd(a.past.reduce((n, x) => n + x.pay, 0))} that settles loans in default or extended.</div>}
       {due.length > 0 && <div className="tb-scroll" style={{ marginTop: 16 }}><table className="tb">
-        <thead><tr><th>Loan due</th><th>Due</th><th className="n">Owed</th><th className="n">New loan</th><th>Lender</th><th className="n">Rate now</th><th className="n">New rate</th><th className="n">You pay</th><th className="n">If value falls {VALUE_FALL * 100}%</th><th /></tr></thead>
+        <thead><tr><th>Loan due</th><th>Due</th><th className="n">Owed</th><th className="n">New loan</th><th>Lender</th><th className="n">Rate, new rate</th><th className="n">You pay</th>{IFS.map((x) => <th key={x.k} className="n">{x.head}</th>)}<th /></tr></thead>
         <tbody>
           {due.map((d) => (
             <tr key={`${d.bbl ?? "facility"}${d.mezz ? ":mezz" : ""}`}>
@@ -77,15 +80,15 @@ export function DebtAhead({ onPick }: { onPick: (bbl: string | null) => void }) 
               <td className="n">{usd(d.owed)}</td>
               <td className={"n" + (d.net === null ? " neg" : "")}>{d.net === null ? "None" : usd(d.loan)}</td>
               <td>{d.lender}</td>
-              <td className="n">{d.wasPct.toFixed(2)}%</td>
-              <td className="n">{d.ratePct !== null ? `${d.ratePct.toFixed(2)}%` : ""}</td>
+              <td className="n">{d.wasPct.toFixed(2)}%{d.ratePct !== null ? `, ${d.ratePct.toFixed(2)}%` : ""}</td>
               <td className={"n" + (shortOf(d) >= 1 ? " neg" : "")}>{shortOf(d) >= 1 ? usd(shortOf(d)) : ""}</td>
-              <Falls v={shortIfFalls(game, parcels, d)} />
+              {IFS.map((x) => <Pays key={x.k} v={shortIf(d, x.k)} none={x.k === "leases" && d.bbl !== null ? "None end" : "Not estimated"} />)}
               <td className="n"><button type="button" className="btn btn-sm" onClick={() => onPick(d.bbl)}>{d.bbl ? "Refinance" : "Open facility"}</button></td>
             </tr>
           ))}
         </tbody>
-      </table>{more(a.due.length, allDue, setAllDue)}</div>}
+      </table>{due.some((d) => shortIf(d, "leases") !== null) && <div className="dim">If leases end: every lease that ends before its loan is due is not renewed.</div>}
+        {more(a.due.length, allDue, setAllDue)}</div>}
       {near.length > 0 && <div className="tb-scroll" style={{ marginTop: 16 }}><table className="tb">
         <thead><tr><th>Loan near its limit</th><th>Test</th><th>Next test</th><th className="n">Today</th><th className="n">Limit</th><th className="n">Paydown to pass</th></tr></thead>
         <tbody>

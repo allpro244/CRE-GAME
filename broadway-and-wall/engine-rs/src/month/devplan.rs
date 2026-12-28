@@ -363,7 +363,8 @@ pub fn tick_build_to_suit(s: &mut GameState) {
         for b in answered {
             let addr = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, &b).map_or(b.clone(), |r| r.address) };
             let q = s.month;
-            s.news.insert(0, NewsItem { q, kind: NewsItemKind::from_js("deal").unwrap(), text: format!("Plans approved · {addr}. You can break ground now."), bbl: Some(b), why: None, lease: None });
+            let closed = s.holdings.get(&b).and_then(|h| crate::actions::dev::fund_starts_by(s, h)).is_some_and(|end| month > end);
+            s.news.insert(0, NewsItem { q, kind: NewsItemKind::from_js("deal").unwrap(), text: format!("Plans approved · {addr}. {}", if closed { "Your fund's buying years are over and it cannot start a job." } else { "You can break ground now." }), bbl: Some(b), why: None, lease: None });
         }
         let mut names = super::draws::Names::default();
         let keys: Vec<String> = s.holdings.0.iter().map(|(k, _)| k.clone()).collect();

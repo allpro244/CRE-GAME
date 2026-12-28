@@ -229,7 +229,10 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             if name == "goalVerdict" { crate::month::summary::goal_verdict(s, Some(p), Some(&mut snap)).map_or(Value::Null, |v| Value::String(v.into())) }
             else { crate::month::summary::goal_progress(s, Some(p), Some(&mut snap)).map_or(Value::Null, |(share, text)| {
                 let left = s.goal.as_ref().map_or_else(Vec::new, |g| crate::month::towngoals::left(s, g, p));
-                if left.is_empty() { serde_json::json!({ "share": n(share), "text": text }) } else { serde_json::json!({ "share": n(share), "text": text, "left": left }) }
+let mut out = serde_json::json!({ "share": n(share), "text": text });
+                if !left.is_empty() { out["left"] = serde_json::json!(left); }
+                if let Some(a) = s.goal.as_ref().and_then(|g| crate::month::towngoals::pace(s, g, p, &mut snap)) { out["pace"] = a.text.into(); if a.out { out["out"] = true.into(); } }
+                out
             }) }
         })),
         // (s, y, milestoneList, startYear)

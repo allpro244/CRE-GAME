@@ -308,15 +308,22 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         let Some(rec) = lots::resolve_rec(p, s, snap, bbl) else { continue };
         if gross >= need { released += 1; continue; }
         let mark = cr::owned_holding_value(s, dv, p, snap, &h);
+        // A receiver sells for everyone with a claim, the owner too, so a bidder pays at least what a court would confirm
+        // (insolvency.rs CONFIRMED_AT). A lone one paid what was still owed on the pool, however much more the building was
+        // worth, where with no bidder the lender took it and the rest of its resale was the owner's.
+        let claim = need - gross;
+        let hold = super::insolvency::CONFIRMED_AT * mark;
         let (px, bid, winner) = super::maturities::Town::new(s, p).read(s, |lp, recs, lot_for| {
             let lot = lot_for(&rec);
-            super::maturities::foreclosure_sale(s, lp, recs, &rec, bbl, mark, need - gross, lot.as_ref())
+            super::maturities::foreclosure_sale(s, lp, recs, &rec, bbl, mark, max(claim, hold), lot.as_ref())
         });
+        let credit = round(min(max(0.0, mark), max(0.0, claim)));
+        let px = if bid { px } else { credit };
         gross += px;
         taken += 1;
         {
             let mut ex = Exit { bbl: bbl.clone(), address: rec.address.clone(), boughtM: h.boughtM, soldM: s.month, price: JsNum(px), basis: h.costBasis,
-                gain: JsNum(px - h.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None };
+                gain: JsNum(px - h.costBasis.0), forced: Some(true), equityIn: None, equityOut: None, irr: None, planIrr: None, takenBy: None, takenCash: None, resold: None };
             super::deedexit::settle_deed_payables_at_exit(s, dv, p, snap, bbl);
             super::deedexit::close_deed_ledger(s, &mut ex);
             s.exits.push(ex);
@@ -334,9 +341,17 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         let lender = s.facility.as_ref().unwrap().lender.clone();
         // (the pool is sold for one debt: what it left is said for them all, below)
         if let Some(e) = s.exits.last_mut() { e.takenBy = Some(lender.clone()); }
-        let r = super::insolvency::Reo { lender, loan_basis: Some(min(mark, px)), reserve: 0.0, reo_loss: 0.0, share: None, kept: None };
-        let buyer = super::insolvency::convey_foreclosed(s, p, &rec, px, bid, winner, &seller, mark, &r, None);
-        if buyer.is_none() { reo.push((bbl.clone(), px)); }
+        let r = |px: f64| super::insolvency::Reo { lender: lender.clone(), loan_basis: Some(min(mark, px)), reserve: 0.0, reo_loss: 0.0, share: None, kept: None };
+        let buyer = super::insolvency::convey_foreclosed(s, p, &rec, px, bid, winner, &seller, mark, &r(px), None);
+        if buyer.is_none() {
+            // (a bidder that could not close paid nothing: the lender holds it for its claim, and so does the record)
+            if bid {
+                super::insolvency::convey_foreclosed(s, p, &rec, credit, false, None, &seller, mark, &r(credit), None);
+                gross += credit - px;
+                if let Some(e) = s.exits.last_mut() { (e.price, e.gain) = (JsNum(credit), JsNum(credit - e.basis.0)); }
+            }
+            reo.push((bbl.clone(), credit));
+        }
     }
     let (balance, lender, recourse) = { let f = s.facility.as_ref().unwrap(); (f.balance.0, f.lender.clone(), f.recourse) };
     let costs = round(gross * RECEIVER_COST);

@@ -17,6 +17,7 @@ import { ordinal } from "@/iface/gen/standing";
 import { counterFrom, groundLeaseFreeReversion, saleClosesIntoExchange, saleProceedsToSeller, sellerCashAtClose } from "@/iface/gen/actions";
 import { opportunitiesStop } from "@/iface/gen/sim";
 import { MILESTONES } from "@/shared/sim";
+import { decidedGoals } from "@/shared/goals";
 import { exclusiveFeeRate, loiNeedsPrincipal } from "@/iface/gen/leasing";
 import { fundableNow, locRate } from "@/iface/gen/credit";
 import { deedDebtService } from "@/ui/deedMarks";
@@ -109,7 +110,9 @@ function DefaultNoticeBody() {
   const deadline = open.saleM ?? open.decideM;
   const value = ownedHoldingValue(game, parcels, h);
   const owed = (h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0);
-  const equity = value - owed;
+  // (what the default adds to the payoff is owed too, as the rule that stops a payment counts it: advisor.ts overWorth)
+  const charges = fileDueOn(h);
+  const equity = value - owed - charges;
   // what the engine charges a month to a borrower who keeps paying (service_workout)
   const monthly = Math.round(loan.monthlyPmt * 1.15);
   const have = fundableNow(game, parcels, { bbl: open.bbl });
@@ -130,14 +133,15 @@ function DefaultNoticeBody() {
   const mayExtend = (loan.extensions ?? 0) < EXTENSIONS_MAX;
   const said = open.cause === "balloon" ? `Your loan matured ${monthLabel(loan.maturityM)} and has not been repaid.`
     : open.cause === "covenant" ? "Your loan is in breach of its covenants." : "Payments on your loan have been missed.";
-  const next = !waits ? `We may file to foreclose from ${monthLabel(deadline)}.${payOff ? ` We wait until ${monthLabel(lateM)} at most.` : ""}`
+  // (a year past its date it files whatever month the notice named: the sooner of the two is the date)
+  const next = !waits ? `We may file to foreclose from ${monthLabel(payOff ? Math.min(deadline, lateM) : deadline)}.${payOff && lateM > deadline ? ` If you can make the monthly payment, we wait until ${monthLabel(lateM)} at most.` : ""}`
     : !payOff ? "We will not file while you can make the monthly payment."
     : mayExtend ? `We extend it or file to foreclose by ${monthLabel(lateM)}. An extension takes a fee and any paydown from your cash, raises the rate and starts a cash sweep.`
     : `No further extension is available. We file to foreclose in ${monthLabel(lateM)}.`;
   // what happens without an answer: the engine's own order (playerworkout.rs auto_cure_if_funded, reinstate_funded_foreclosures)
   const limit = game.debtPolicy?.rollMaxJumpBp === undefined ? "" : " Neither happens if the new rate exceeds your limit.";
   const auto = game.noAutoCure ? "Automatic payment is off."
-    : open.cause !== "arrears" && overWorth(game, parcels, h) ? OVER_WORTH
+    : overWorth(game, parcels, h) ? OVER_WORTH
     : payOff && !open.junior ? (canPay ? `Next month the loan is refinanced. Your cash and credit pay any shortfall, up to the full balance.${limit}`
       : `Next month the loan is refinanced if a lender will quote and your cash and credit cover the gap${limit && ", unless the new rate exceeds your limit"}.`)
     : "Paid automatically next month if cash and credit cover it.";
@@ -156,6 +160,7 @@ function DefaultNoticeBody() {
           ["Cash and available credit", usd(have)],
           !canPay && ["Shortfall", usd(open.cure - have), "neg"],
           [h.mezz ? "Mortgage and mezzanine balance" : "Loan balance", usd(owed)],
+          charges >= 1 && ["Default charges", usd(charges)],
           ["Appraised value", usd(value)],
           [equity >= 0 ? "Equity" : "Equity shortfall", usd(Math.abs(equity)), equity < 0 ? "neg" : ""],
           ["Payment in default, 15% penalty included", `${usd(monthly)}/mo`, waits && others < monthly ? "neg" : ""],
@@ -984,7 +989,7 @@ export function GameOverPage() {
   const lost = taken > 0
     ? `${game.exits.every((e) => !e.forced || e.takenBy === "creditors") ? "Creditors" : "Lenders and creditors"} took ${taken === n ? (n === 1 ? "your only building" : `all ${n} buildings`) : `${taken} of your buildings`}.${finalNw < 0 ? ` You still owe ${usd(-finalNw)}.` : ""}`
     : over.cause;
-  const miles = Object.keys(game.milestones ?? {}).length;
+  const miles = Object.keys(game.milestones ?? {}).length, goals = decidedGoals(game);
   // WHERE THE FIRM FINISHED, AND ITS BEST YEAR. The card listed the firm's
   // own numbers and nothing to read them against; the street is the scale.
   const marks = (game.yearMarks ?? []).filter((m) => m.y >= 0);
@@ -1022,6 +1027,7 @@ export function GameOverPage() {
             ["Sales", taken > 0 ? `${n}, ${taken} forced` : n],
             best && ["Best size rank", `${ordinal(best.rank)} of ${best.of}, ${START_YEAR + best.y}`],
             ["Milestones", `${miles} of ${MILESTONES.length}`],
+            goals.length > 0 && ["Goals", `${goals.filter((g) => g.doneM !== undefined).length} met, ${goals.filter((g) => g.failedM !== undefined).length} missed`],
           ]} />
         </div>
         <PostMortem />

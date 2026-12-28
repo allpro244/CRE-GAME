@@ -31,6 +31,8 @@ fn verdict(s: &GameState, g: &Goal) -> Option<&'static str> {
 }
 fn text(s: &GameState, g: &Goal) -> String { lots::with_parcels(|p| towngoals::progress(s, g, Some(p)).1) }
 fn offer(s: &GameState, id: GoalId) -> Option<Goal> { lots::with_parcels(|p| towngoals::offers(s, p)).into_iter().find(|g| g.id == id) }
+fn pace(s: &GameState, g: &Goal) -> Option<towngoals::Pace> { lots::with_parcels(|p| { let mut sn = lots::TownSnap::new(s, p); towngoals::pace(s, g, p, &mut sn) }) }
+fn share(s: &GameState, g: &Goal) -> f64 { lots::with_parcels(|p| towngoals::progress(s, g, Some(p)).0) }
 fn worth(s: &mut GameState, nw: f64) { s.nwHistory.push(JsNum(nw)); }
 
 #[cfg_attr(test, test)]
@@ -71,6 +73,7 @@ fn double_is_twice_the_day_it_is_picked() {
     town();
     look(|s| {
         let mut c = s.clone();
+        c.nwHistory.pop();
         worth(&mut c, 7e6);
         let g = offer(&c, GoalId::Double).unwrap();
         assert_eq!((g.aim.unwrap().0, g.deadlineM.0 - g.setM.0), (14e6, 120.0));
@@ -120,4 +123,128 @@ fn a_goal_picked_is_the_one_offered_and_is_kept() {
     // a save from before keeps its goal, and writes nothing new
     let old = json!({ "id": "nw100", "setM": 0.0, "deadlineM": 300.0 });
     assert_eq!(serde_json::to_value(serde_json::from_value::<Goal>(old.clone()).unwrap()).unwrap(), old);
+}
+
+/// The bar starts empty, and the pace is said beside it.
+#[cfg_attr(test, test)]
+fn a_goal_is_measured_from_where_you_started_and_says_its_pace() {
+    town();
+    look(|s| {
+        let mut c = s.clone();
+        c.nwHistory.pop();
+        worth(&mut c, 7e6);
+        let g = offer(&c, GoalId::Double).unwrap();
+        assert_eq!((c.nwHistory.len() as f64 - 1.0, share(&c, &g)), (g.setM.0, 0.0), "nothing done on the day it is picked");
+        assert_eq!(pace(&c, &g).unwrap().text, "Needs 7.2% a year from here");
+        // two years on, 4% a year made
+        let later = |nw: f64, months: usize| { let mut d = c.clone(); for _ in 0..months { worth(&mut d, nw); } d.month = JsNum(g.setM.0 + months as f64); d };
+        let d = later(7e6 * 1.04 * 1.04, 24);
+        assert!((share(&d, &g) - 0.0816).abs() < 1e-6, "{}", share(&d, &g));
+        let a = pace(&d, &g).unwrap();
+        assert_eq!((a.text.as_str(), a.out), ("Behind: needs 8.0% a year from here, you made 4.0% a year", false));
+        assert!(pace(&later(9e6, 24), &g).unwrap().text.starts_with("On pace: "));
+        // worth less than on the day: nothing covered
+        let low = later(6e6, 24);
+        assert_eq!(share(&low, &g), 0.0);
+        assert!(pace(&low, &g).unwrap().text.ends_with("you lost 7.4% a year"), "{}", pace(&low, &g).unwrap().text);
+        // nobody in town ever did it
+        let gone = pace(&later(1e6, 108), &g).unwrap();
+        assert!(gone.out && gone.text.starts_with("Out of reach: needs 1300% a year from here. No firm ") && gone.text.contains(" here has grown more than ") && gone.text.ends_with(" a year over 1 yr"), "{}", gone.text);
+    });
+}
+
+#[cfg_attr(test, test)]
+fn a_goal_is_decided_in_its_own_month() {
+    town();
+    look(|s| {
+        let mut c = s.clone();
+        c.nwHistory.pop();
+        worth(&mut c, 7e6);
+        let g = offer(&c, GoalId::Double).unwrap();
+        let judge = |s: &mut GameState| lots::with_parcels(|p| towngoals::judge(s, p));
+        c.goal = Some(g.clone());
+        judge(&mut c);
+        assert_eq!(c.goal, Some(g.clone()), "open: nothing written");
+        // met in the middle of a run, lost the month after
+        let mut met = c.clone();
+        met.month = JsNum(g.setM.0 + 30.0);
+        worth(&mut met, 15e6);
+        judge(&mut met);
+        met.month = JsNum(g.setM.0 + 31.0);
+        worth(&mut met, 8e6);
+        judge(&mut met);
+        let done = met.goal.unwrap();
+        assert_eq!((done.doneM, done.failedM, done.result.as_deref()), (Some(JsNum(g.setM.0 + 30.0)), None, Some("$15.00M of $14.00M")));
+        // due, and missed, in the same month
+        c.month = JsNum(g.deadlineM.0 - 1.0);
+        judge(&mut c);
+        assert_eq!(c.goal, Some(g.clone()));
+        c.month = g.deadlineM;
+        judge(&mut c);
+        assert_eq!(c.goal.unwrap().failedM, Some(g.deadlineM));
+    });
+}
+
+#[cfg_attr(test, test)]
+fn the_month_itself_decides_the_goal() {
+    town();
+    look(|s| { let mut g = lots::with_parcels(|p| towngoals::offers(s, p)).into_iter().find(|g| g.id == GoalId::Double).unwrap(); g.aim = Some(JsNum(1.0)); s.goal = Some(g); });
+    let at = look(|s| s.month.0);
+    assert_eq!(serde_json::from_str::<Value>(&engine_rs::month_run_held("{}", 0)).unwrap()["at"], Value::Null);
+    assert_eq!(look(|s| s.goal.as_ref().unwrap().doneM), Some(JsNum(at + 1.0)));
+}
+
+/// Six lots at $5K each beside a $2M building is not a goal.
+#[cfg_attr(test, test)]
+fn a_block_worth_less_than_your_dearest_building_is_not_offered() {
+    town();
+    look(|s| s.cash = JsNum(3e8));
+    let list: Vec<(String, f64)> = look(|s| s.listings.iter().map(|l| (l.bbl.clone(), l.ask.0)).collect());
+    for (b, px) in list { buy(&b, px); }
+    look(|s| {
+        let g = offer(s, GoalId::Block).expect("a block is begun");
+        assert_eq!(share(s, &g), 0.0, "the lots you had count for nothing");
+        let p = pace(s, &g).unwrap();
+        assert!(p.text.contains(" more lots in 20 yr. Appraised at $") && p.text.ends_with(" net worth"), "{}", p.text);
+        lots::with_parcels(|p| {
+            let town = engine_rs::month::maturities::Town::new(s, p);
+            let v = |b: &str| town.read(s, |lp, recs, _| recs(b).map_or(0.0, |r| engine_rs::month::mark::deed_value(s, lp, &r)));
+            let rest: f64 = towngoals::left(s, &g, p).iter().map(|b| v(b)).sum();
+            assert!(s.holdings.0.iter().all(|(b, _)| v(b) < rest), "the rest of it outweighs every building held");
+        });
+    });
+}
+
+/// Said only on the town's record: no verdict from your own bad years, or from fewer years than are left.
+#[cfg_attr(test, test)]
+fn out_of_reach_is_read_off_the_firms_of_the_town() {
+    town();
+    look(|s| {
+        let mut c = s.clone();
+        for r in c.rivals.iter_mut() { r.record = None; }
+        let big = Goal { deadlineM: JsNum(c.month.0 + 60.0), ..towngoals::blank(GoalId::Nw500, 0.0) };
+        for v in c.nwHistory.iter_mut() { v.0 = 480e6; }
+        worth(&mut c, 420e6);
+        assert!(!pace(&c, &big).unwrap().out, "your own decline alone says nothing");
+        // one competitor that grew 5% a year for ten years: 3.5% a year is in reach, 30% is not, and twelve years are not judged
+        let mut r = s.rivals.iter().find_map(|r| r.record.clone()).unwrap();
+        let m = (c.month.0 / 12.0).floor() * 12.0;
+        r.yr = (0..=10).flat_map(|k| [JsNum(m - 120.0 + 12.0 * k as f64), JsNum(1e6), JsNum(1.05f64.powi(k))]).collect();
+        c.rivals[0].record = Some(r);
+        assert!(!pace(&c, &big).unwrap().out);
+        for v in c.nwHistory.iter_mut() { v.0 = 100e6; }
+        let p = pace(&c, &big).unwrap();
+        assert!(p.out && p.text.ends_with("No firm here has grown more than 5.0% a year over 5 yr"), "{}", p.text);
+        assert!(!pace(&c, &Goal { deadlineM: JsNum(c.month.0 + 150.0), ..big.clone() }).unwrap().out);
+        // a small shop that doubled every year is no measure where the others are your size or larger
+        c.rivals[1].record = c.rivals[0].record.clone();
+        let (big_firm, shop) = (&mut c.rivals[0].record.as_mut().unwrap().yr, 1);
+        for x in big_firm.chunks_exact_mut(3) { x[1] = JsNum(200e6); }
+        for (k, x) in c.rivals[shop].record.as_mut().unwrap().yr.chunks_exact_mut(3).enumerate() { x[2] = JsNum(2f64.powi(k as i32)); }
+        let p = pace(&c, &big).unwrap();
+        assert!(p.out && p.text.contains("No firm your size or larger here has grown more than 5.0% a year"), "{}", p.text);
+        // for the largest firm in town it is all there is to go by
+        for x in c.rivals[0].record.as_mut().unwrap().yr.chunks_exact_mut(3) { x[1] = JsNum(1e6); }
+        assert!(!pace(&c, &big).unwrap().out);
+    });
 }

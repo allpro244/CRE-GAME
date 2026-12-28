@@ -4,12 +4,13 @@ import type { GameState } from "@/shared/engineTypes";
 import { START_YEAR } from "@/shared/types";
 import { cityList, cityName } from "@/citygen/index.mjs";
 import { goalLabel } from "@/ui/why/Goals";
+import { decidedGoals } from "@/shared/goals";
 import { describeGame } from "@/state/city";
 
 /**
  * YOUR RUNS, KEPT ACROSS RUNS. A hundred-year town has no win screen and a
  * run rarely ends, so nothing ever said how this one compared with the last.
- * Each December close (and the run ending) writes the run's standing numbers
+ * Each January's review (and the run ending) writes the run's standing numbers
  * here — the same year marks the year card reads, keyed by the run's seed —
  * and the start screen lists the best of them. localStorage, not the save:
  * this is the player's record, not the firm's.
@@ -28,6 +29,8 @@ export interface RunRecord {
   /** The goal chosen at the start, and how it went. */
   goal?: string;
   goalResult?: "met" | "missed" | "open";
+  /** Every goal met or missed in the run, oldest first. */
+  goals?: { name: string; met: boolean; year: number }[];
   /** Which world it was played in (city.ts describeGame). */
   setup?: string;
   /** Played under ironman save rules (setup.ts). */
@@ -55,6 +58,7 @@ export function recordRun(g: GameState) {
   // scored, it scored on terms nobody else played, so it is never recorded.
   if (g.setup?.sandbox) return;
   const marks = (g.yearMarks ?? []).filter((m) => m.y >= 0);
+  const goals = decidedGoals(g).map((x) => ({ name: goalLabel(x), met: x.doneM !== undefined, year: START_YEAR + Math.floor((x.doneM ?? x.failedM)! / 12) }));
   const best = marks.length ? marks.reduce((a, m) => (m.rank < a.rank ? m : a), marks[0]) : null;
   const rec: RunRecord = {
     seed: g.seed,
@@ -70,6 +74,7 @@ export function recordRun(g: GameState) {
     setup: describeGame(g),
     ...(g.setup?.ironman ? { ironman: true } : {}),
     ...(g.goal ? { goal: goalLabel(g.goal), goalResult: g.goal.doneM !== undefined ? "met" as const : g.goal.failedM !== undefined ? "missed" as const : "open" as const } : {}),
+    ...(goals.length ? { goals } : {}),
   };
   const all = loadRuns().filter((r) => r.seed !== rec.seed);
   all.push(rec);

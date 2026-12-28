@@ -1560,6 +1560,8 @@ export interface BuiltRecord {
     setbacks: number;
     /** The as-complete appraisal struck the day it opened (value.ts restrikeAppraisal), $. */
     appraised?: number;
+    /** What went wrong while it was built, dated. Absent on a job with none, and on one that opened before it was kept. */
+    setbackLog?: DevSetback[];
 }
 /** One thing that went wrong on a job: the contract let (or re-let) above the estimate, a change order, a delay, a subcontractor that failed, or the general contractor itself failing. */
 export interface DevSetback {
@@ -2041,6 +2043,8 @@ export interface Approach {
     callM?: number;
     /** What the owner said, in its own words. */
     say?: string;
+    /** What it was thought worth, and to earn a year, before the owner opened the books. */
+    est?: { v: number; noi: number };
     ask?: number;
     /** The month the number on the table was named or agreed (an accepted counter, a cut ask). Absent: `q`. */
     askM?: number;
@@ -3858,6 +3862,8 @@ export interface BooksYear {
      * fund their share of.
      */
     fees?: number;
+    /** Purchase deposits lost: the part of `ga` they are. Absent on a period with none, and on one before Dec 2026. */
+    deposits?: number;
 }
 /**
  * THE INCOME STATEMENT, ON AN ACCRUAL BASIS — what the firm EARNED, as against
@@ -3899,6 +3905,8 @@ export interface PnlYear {
     fees?: number;
     /** Income and capital-gains tax paid in the year. */
     taxes: number;
+    /** Purchase deposits lost: the part of `ga` they are. */
+    deposits?: number;
 }
 /** Same flow buckets as BooksYear, stamped once per game month for the monthly statement. */
 export interface BooksMonth {
@@ -3917,6 +3925,8 @@ export interface BooksMonth {
     lpCalled?: number;
     lpDistributed?: number;
     fees?: number;
+    /** Purchase deposits lost: the part of `ga` they are. */
+    deposits?: number;
 }
 /**
  * A December close of the balance sheet. Enough to re-open last year's sheet
@@ -3990,6 +4000,8 @@ export interface Exit {
     takenBy?: string;
     /** What its taking did to your cash: the sale's money after its loans and tax, less what your guarantee cost. A pool sold for one debt has it on its last building. */
     takenCash?: number;
+    /** What whoever took it paid you later, when it resold for more than the debt, and the tax on that. */
+    resold?: { m: number; cash: number; tax: number };
 }
 /**
  * One deed's equity cash, from the owner's side: positive back to the owner,

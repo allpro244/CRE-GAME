@@ -43,7 +43,7 @@ pub fn frame_bid(s: &GameState, r: &Rival, j: &GameStateCityJobsItem, rec: &Parc
 }
 
 /// The work left, at what it costs as it stands (job_cost_now): a contingency nothing has called on is not work.
-fn to_finish(j: &GameStateCityJobsItem) -> f64 { max(0.0, super::cityjobs::job_cost_now(j) - j.spent.map_or(0.0, |v| v.0)) }
+pub fn to_finish(j: &GameStateCityJobsItem) -> f64 { max(0.0, super::cityjobs::job_cost_now(j) - j.spent.map_or(0.0, |v| v.0)) }
 /// The equity a restart needs, ahead of the construction loan that pays for the rest (the job's `equityLeft` on the day).
 pub fn restart_equity(j: &GameStateCityJobsItem) -> f64 { round(to_finish(j) * 0.45) }
 /// What the firm still owes on the lot, early charge and all: paid off as the restart's construction loan closes, as at any
@@ -108,6 +108,12 @@ fn room_bids(s: &GameState, j: &GameStateCityJobsItem, rec: &ParcelRecord, mk: &
     bids.sort_by(|a, b| b.partial_cmp(a).unwrap());
     bids
 }
+/// What the site of a job sells for with the work on it: what the town's builders would pay (`with_frame`'s own reading, for a
+/// job still running too), or the bare lot where that is more.
+pub fn site_sells_for(s: &GameState, j: &GameStateCityJobsItem, rec: &ParcelRecord, mk: Option<&crate::land::market::Market>, lot: f64) -> f64 {
+    let bids = mk.map_or(Vec::new(), |mk| room_bids(s, j, rec, mk));
+    max(lot, round(bids.get(1).or(bids.first()).copied().unwrap_or(0.0)))
+}
 fn stalled_on<'a>(s: &'a GameState, bbl: &str) -> Option<&'a GameStateCityJobsItem> {
     s.cityJobs.iter().flatten().find(|j| j.bbl == bbl && j.orphaned == Some(true))
 }
@@ -125,7 +131,7 @@ pub fn with_frame(s: &GameState, lp: &super::value::LandPx, rec: &ParcelRecord, 
     let bids = room_bids(s, j, rec, mk);
     max(lot, round(bids.get(1).or(bids.first()).copied().unwrap_or(0.0) / 1000.0) * 1000.0)
 }
-fn half_built_of(j: &GameStateCityJobsItem) -> ListingHalfBuilt {
+pub fn half_built_of(j: &GameStateCityJobsItem) -> ListingHalfBuilt {
     let mut hb = serde_json::json!({ "use": j.r#use, "sf": j.sf.0, "floors": j.floors.0,
         "progress": min(0.95, j.spent.map_or(0.0, |v| v.0) / max(1.0, super::cityjobs::job_cost_now(j))), "costToComplete": to_finish(j) });
     if let Some(g) = j.gcBid { hb["gcBid"] = serde_json::json!(g.0); }

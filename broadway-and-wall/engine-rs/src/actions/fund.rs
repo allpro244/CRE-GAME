@@ -49,11 +49,13 @@ fn least_fund(s: &GameState) -> f64 {
     let prior = s.fundHistory.as_ref().and_then(|h| h.last()).map_or(0.0, |f| f.size.0);
     max(fund_step(), (0.25 * prior / fund_step()).ceil() * fund_step())
 }
-/// The largest target your cash covers today: your own part at closing and the lawyers now.
-fn cash_covers(s: &GameState) -> f64 {
-    let fits = |size: f64| round(size * FUND_GP_COINVEST) + raise_legal_cost(s, size) <= s.cash.0;
+/// The largest target your cash and line of credit cover today: your own part at closing and the lawyers now.
+fn cash_covers(s: &mut GameState) -> f64 {
+    let have = crate::month::fundraise::own_money(s);
+    let s = &*s;
+    let fits = |size: f64| round(size * FUND_GP_COINVEST) + raise_legal_cost(s, size) <= have;
     // (the lawyers are a point of the target or a floor, so the smaller of the two answers, then down past the rounding)
-    let most = min(s.cash.0 / (FUND_GP_COINVEST + 0.01), (s.cash.0 - raise_legal_cost(s, 0.0)) / FUND_GP_COINVEST);
+    let most = min(have / (FUND_GP_COINVEST + 0.01), (have - raise_legal_cost(s, 0.0)) / FUND_GP_COINVEST);
     let mut size = max(0.0, (most / fund_step()).floor() * fund_step());
     while size > 0.0 && !fits(size) { size -= fund_step(); }
     size
@@ -71,12 +73,12 @@ pub fn fund_raise_quote(s: &mut GameState, want: Option<f64>) -> (bool, f64, Str
             "Nobody is raising property funds here now, because loans cost more than buildings earn. Competitors cannot raise either."
         } else { "No building has sold here in the last year, so a fund would have nothing to buy. Competitors cannot raise either." }.into());
     }
-    let band = crate::month::fundraise::player_band(s);
+    if let Some(bar) = crate::month::fundraise::raise_bar(s) { return (false, 0.0, bar); }
     let sources = crate::month::fundraise::player_sources(s);
     let most = crate::month::fundraise::fund_size_now(s);
     let size = want.map_or(most, |w| min(most, max(min(least_fund(s), most), (w / fund_step()).round() * fund_step())));
     if !(size > 0.0) {
-        return (false, 0.0, if sources.is_empty() { format!("No investor backs a fund from a firm with your reputation ({band}).") } else {
+        return (false, 0.0, if sources.iter().all(|x| x.0 == "ff") { "Your friends and family have their money in your deals already. It is free again as they are paid back.".into() } else {
             format!("The investors who would back you ({}) have no money left this year. They have more in January.",
                 sources.iter().map(|x| source_label(x.0).to_lowercase()).collect::<Vec<_>>().join(", "))
         });
@@ -87,9 +89,10 @@ pub fn fund_raise_quote(s: &mut GameState, want: Option<f64>) -> (bool, f64, Str
     let nth = s.fundsRaised.map_or(if settled { 1.0 } else { 0.0 }, |v| v.0) + 1.0;
     let gp_need = round(size * FUND_GP_COINVEST);
     let legal = raise_legal_cost(s, size);
-    if s.cash.0 < gp_need + legal {
-        return (false, size, format!("A {} fund takes {} of your own cash and {} for lawyers. You have {}. Cash already drawn on your line of credit counts.",
-            money(size), money(gp_need), money(legal), money(max(0.0, s.cash.0))));
+    let have = crate::month::fundraise::own_money(s);
+    if have < gp_need + legal {
+        return (false, size, format!("A {} fund takes {} of your own money and {} for lawyers. You have {} of cash and available credit.",
+            money(size), money(gp_need), money(legal), money(have)));
     }
     let road = format!(" You pay {} for lawyers now, and up to {} of your own cash when it closes, about {}. Its final size depends on what investors can commit then.",
         money(legal), money(gp_need), month_label(s.month.0 + RAISE_M));
@@ -103,9 +106,9 @@ fn raise_fund(s: &mut GameState, want: Option<f64>) -> Outcome {
     let (ok, size, reason) = fund_raise_quote(s, want);
     if !ok { return Outcome::err(reason); }
     let legal = raise_legal_cost(s, size);
-    if legal > 0.0 { s.cash = JsNum(s.cash.0 - legal); crate::month::fund::log_books(s, "ga", legal); }
+    if legal > 0.0 { crate::month::fundraise::pay_own(s, legal); crate::month::fund::log_books(s, "ga", legal); }
     let month = s.month;
-    s.fundRaise = Some(GameStateFundRaise { m: month, target: JsNum(size) });
+    s.fundRaise = Some(GameStateFundRaise { m: month, target: JsNum(size), legal: Some(JsNum(legal)) });
     let settled = s.fund.as_ref().and_then(|f| f.val()).is_some_and(|f| f.settled == Some(true));
     let nth = s.fundsRaised.map_or(if settled { 1.0 } else { 0.0 }, |v| v.0) + 1.0;
     news(s, NewsItemKind::Event, format!("You are raising your Fund {}, with a {} target. It closes in {} at what your investors have to commit then.",

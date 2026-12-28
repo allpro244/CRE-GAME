@@ -99,6 +99,11 @@ function Card({ c, waiting }: { c: MoneyCard; waiting: number }) {
     rows = [["Fund size", usd(c.size)], ["Called from investors and you", usd(c.called)], [`Paid back, all owners${c.inKind > 0 ? ", unsold buildings included" : ""}`, usd(c.paid)], c.wound && ["Paid back to investors", usd(c.lp)],
       c.trust > 0 && ["Owed to you for your part", `${usd(c.trust)}, ${usd(c.trustMo)}/mo`], c.marked && ["Investor record", "Marked down"]];
     acts = [["Open funds", () => { done(); st.setPage("investors", "Funds"); }]];
+  } else if (c.kind === "noFund") {
+    title = "Your fund raise failed";
+    sub = c.why;
+    rows = [["Target", usd(c.target)], c.legal !== undefined && ["Lawyers, not refunded", usd(c.legal), "neg"]];
+    acts = [["Open funds", () => { done(); st.setPage("investors", "Funds"); }]];
   } else {
     title = `Loan paid down, ${at}`;
     if (loan) kicker = `${lender}, ${kicker}`;

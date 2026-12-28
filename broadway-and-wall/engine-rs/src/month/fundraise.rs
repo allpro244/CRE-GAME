@@ -52,7 +52,7 @@ pub fn ff_available(s: &GameState) -> f64 {
         let ff = match &w.sources { Some(src) => src.get("ff").map_or(0.0, |v| v.0) / max(1.0, w.lpCommit.0), None => 1.0 };
         committed += ff * max(0.0, w.lpCommit.0 - w.lpDist.0);
     }
-    if let Some(f) = s.fund.as_ref().and_then(|f| f.val()) { if f.settled != Some(true) { committed += f.ffCommit.map_or(0.0, |v| v.0); } }
+    if let Some(f) = s.fund.as_ref().and_then(|f| f.val()) { if f.settled != Some(true) { committed += super::fund::network_in_fund(f); } }
     max(0.0, cap - committed)
 }
 
@@ -65,6 +65,39 @@ pub(crate) const FUND_LIFE_M: f64 = 120.0;
 /// The part of the investors' money called the day the fund closes.
 pub(crate) const FIRST_CALL: f64 = 0.25;
 pub(crate) const RAISE_M: f64 = 14.0;
+
+/// Your loans in default: each has a workout file (playerworkout.rs), which is what the Debt page calls one in default.
+fn loans_in_default(s: &GameState) -> usize { s.workouts.as_ref().map_or(0, |w| w.0.len()) }
+/// WHY NOBODY WOULD BACK A FUND OF YOURS TODAY, whatever they have to place: a record no investor is open to
+/// (investors.rs open_sources), or a loan of yours in default. The street has the second rule already: a competitor
+/// behind on its loans cannot go on the road, and comes off it with nothing (firmentry.rs maybe_successor_funds,
+/// `raising`). None: they would.
+pub(crate) fn raise_bar(s: &GameState) -> Option<String> {
+    let n = loans_in_default(s);
+    if n > 0 { return Some(format!("{} in default, and investors back no new fund until {} settled.", if n == 1 { "One of your loans is".to_string() } else { format!("{n} of your loans are") }, if n == 1 { "it is" } else { "they are" })); }
+    let band = player_band(s);
+    (band == "Toxic").then(|| format!("No investor backs a fund from a firm with your reputation ({band})."))
+}
+/// What you can put into a fund: your cash and what is left on your line of credit, which pay for its lawyers and for
+/// your part at the closing as they pay the building's bills.
+pub(crate) fn own_money(s: &mut GameState) -> f64 { with_desks(s, |s, dv, p, snap| super::credit::fundable_now(s, dv, p, snap, true)) }
+/// Your cash, then the line. What was paid.
+pub(crate) fn pay_own(s: &mut GameState, amt: f64) -> f64 {
+    if s.cash.0 >= amt { s.cash = JsNum(s.cash.0 - amt); return amt; }
+    with_desks(s, |s, dv, p, snap| super::credit::fund_cash_need(s, dv, p, snap, amt, true))
+}
+fn with_desks<R>(s: &mut GameState, f: impl FnOnce(&mut GameState, &mut super::streetmonth::DeskViews, &crate::state::JsMap<ParcelRecord>, &mut super::lots::TownSnap) -> R) -> R {
+    super::lots::with_parcels(|p| {
+        let mut snap = super::lots::TownSnap::new(s, p);
+        let mut dv = super::streetmonth::DeskViews::new(p);
+        f(s, &mut dv, p, &mut snap)
+    })
+}
+/// A raise that came to nothing: off the road, and why, kept for the card that says so (moneyCards.ts).
+fn raise_lost(s: &mut GameState, r: GameStateFundRaise, why: String) {
+    s.fundRaise = None;
+    s.raiseLost = Some(GameStateRaiseLost { m: s.month, target: r.target, legal: r.legal, why });
+}
 
 fn news(s: &mut GameState, kind: NewsItemKind, text: String) {
     s.news.insert(0, NewsItem { q: s.month, kind, text, bbl: None, why: None, lease: None });
@@ -94,7 +127,7 @@ pub fn tick_fund_raise(s: &mut GameState) {
     let Some(r) = s.fundRaise.clone() else { return };
     let street = firm_entry_pitch(s);
     if !(street.product > 0.0 && street.pitch > 0.0) {
-        s.fundRaise = None;
+        raise_lost(s, r, "No building has sold or started here in a year, so investors see nothing to buy.".into());
         news(s, NewsItemKind::Warn, "Your fund raise is shelved. No building has sold or started here in a year, so investors see nothing to buy. The legal fee is not refunded.".into());
         return;
     }
@@ -107,22 +140,28 @@ pub fn tick_fund_raise(s: &mut GameState) {
 fn close_fund_raise(s: &mut GameState) {
     use super::demand::money;
     use crate::fmt::to_fixed;
-    let target = s.fundRaise.take().unwrap().target.0;
+    let r = s.fundRaise.take().unwrap();
+    let target = r.target.0;
     let prior = s.fundHistory.as_ref().and_then(|h| h.last()).map_or(target, |f| f.size.0);
-    let size = min(target, fund_size_now(s));
+    let bar = raise_bar(s);
+    let size = if bar.is_some() { 0.0 } else { min(target, fund_size_now(s)) };
     let gp_commit = round(size * FUND_GP_COINVEST);
-    if !(size > 0.0) || size < 0.25 * prior {
-        news(s, NewsItemKind::Warn, format!("You came off the road without a fund: your investors had committed elsewhere ({} against a {} target).", money(max(0.0, size)), money(target)));
+    let why = if bar.is_some() { bar }
+        else if !(size > 0.0) || size < 0.25 * prior { Some(format!("Your investors had committed elsewhere: {} against a {} target.", money(max(0.0, size)), money(target))) }
+        else if s.cash.0 < gp_commit {
+            let have = own_money(s);
+            (have < gp_commit).then(|| format!("You had to put in {} of your own and had {} of cash and available credit.", money(gp_commit), money(have)))
+        } else { None };
+    if let Some(why) = why {
+        news(s, NewsItemKind::Warn, format!("Your fund did not close. {why}"));
+        raise_lost(s, r, why);
         return;
     }
-    if s.cash.0 < gp_commit {
-        news(s, NewsItemKind::Warn, format!("Your fund did not close. You had to put in {} of your own cash and had {}.", money(gp_commit), money(max(0.0, s.cash.0))));
-        return;
-    }
+    s.raiseLost = None;
     let lp_commit = size - gp_commit;
     let lp_called0 = round(lp_commit * FIRST_CALL);
     let gp_called0 = gp_commit;
-    s.cash = JsNum(s.cash.0 - gp_called0);
+    pay_own(s, gp_called0);
     super::fund::log_books(s, "lpCalled", lp_called0);
     let fund_cash = lp_called0 + gp_called0;
     let was_settled = s.fund.as_ref().and_then(|f| f.val()).is_some_and(|f| f.settled == Some(true));

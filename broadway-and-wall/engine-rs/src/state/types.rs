@@ -218,6 +218,7 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub spectator: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fundsRaised: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fundRaise: Option<GameStateFundRaise>,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub raiseLost: Option<GameStateRaiseLost>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub nextPrivateBorrowId: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub rivalNotes: Option<Vec<GameStateRivalNotesItem>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub firmHeldLoans: Option<Vec<GameStateFirmHeldLoansItem>>,
@@ -8256,6 +8257,18 @@ pub struct BuyBox {
 pub struct GameStateFundRaise {
     pub m: JsNum,
     pub target: JsNum,
+    /// what you paid the lawyers when it went out
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub legal: Option<JsNum>,
+}
+
+/// Your last fund raise that came to nothing: the month, its target, the lawyers' bill and why.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct GameStateRaiseLost {
+    pub m: JsNum,
+    pub target: JsNum,
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub legal: Option<JsNum>,
+    pub why: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

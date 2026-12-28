@@ -233,20 +233,29 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
     }
     // A FUND ABOUT TO CLOSE (late game 3): your share is due in cash that day, and without it the fund and its legal fee
     // are gone. Up from a year before, as a loan coming due is; short of the money, it stops the clock, and again near the end.
-    if let Some(r) = s.fundRaise.as_ref() {
+    if let Some(r) = s.fundRaise.clone() {
         use crate::month::fundraise::{FUND_GP_COINVEST, RAISE_M};
         let close = r.m.0 + RAISE_M;
         if close - month <= BALLOON_NOTICE_M {
             let due = round(r.target.0 * FUND_GP_COINVEST);
-            let short = due - max(0.0, s.cash.0);
+            // (your part may come off the line of credit, as it does at the closing: fundraise.rs close_fund_raise)
+            let have = if p.is_some() && s.cash.0 < due { crate::month::fundraise::own_money(s) } else { max(0.0, s.cash.0) };
+            let short = due - have;
             // (a fund still running holds the next one's closing until it is wound up: fundraise.rs tick_fund_raise)
             let held = s.fund.as_ref().and_then(|f| f.val()).is_some_and(|f| f.settled != Some(true));
             let when = if held && close <= month { "when your current fund is wound up".to_string() } else { month_label(close) };
             let near = close - month <= 3.0;
             let stage = if short <= 0.0 { "ready" } else if near { "near" } else { "short" };
-            let tail = if short > 0.0 { format!("{} short. Without it there is no fund", money(short)) } else { "you have it".to_string() };
+            let tail = if short > 0.0 { format!("{} short. Without it there is no fund", money(short)) }
+                else if s.cash.0 < due { "part from your line of credit".to_string() } else { "you have it".to_string() };
             out.push(Item { soft: Some(short <= 0.0), critical: crit_or_none(short > 0.0 && near), last_m: if close > month { Some(close - 1.0) } else { None },
                 ..item(format!("fund-close:{}:{stage}", ns(r.m.0)), format!("Fund closes {when}. Up to {} of your own cash due, {tail}", money(due))) });
+        }
+        // Nobody would commit today: said for as long as it is so, for only the closing day counts.
+        if let Some(bar) = crate::month::fundraise::raise_bar(s) {
+            out.push(Item { critical: crit_or_none(close - month <= 3.0), last_m: if close > month { Some(close - 1.0) } else { None },
+                ..item(format!("fund-close:{}:barred{}", ns(r.m.0), if close - month <= 3.0 { ":near" } else { "" }),
+                    format!("Fund raise at risk. {bar} It closes {}, and fails if this still stands", month_label(close))) });
         }
         // Nothing sold or started for a year and the raise is off, its legal fee gone: said 3 months before that day.
         let off = crate::month::fundraise::shelved_m(s);

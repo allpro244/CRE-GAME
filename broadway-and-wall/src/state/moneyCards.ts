@@ -34,6 +34,8 @@ export type MoneyCard = { key: string; m: number; bbl: string } & (
   | { kind: "fund"; wound: boolean; why: "review" | "default" | "life"; size: number; called: number; paid: number; lp: number; marked: boolean;
       /** Its buildings that went to the investors' trust unsold, and what the trust owes you for your part. */
       inKind: number; trust: number; trustMo: number }
+  /** A fund raise that came to nothing, and why. `legal`: the lawyers' bill, not known for a raise begun before it was kept. */
+  | { kind: "noFund"; target: number; legal?: number; why: string }
   /** Buildings a lender or your creditors took: `cash` is what they left you, or less than nothing where you guaranteed a loan. */
   | { kind: "taken"; by: string; lost: { bbl: string; address: string; price: number; owed: number }[]; cash: number });
 /** A line for Open items that holds for the month it is about (`m`), or to the month after it (`stay`: gone from the state, so nothing else would say it). */
@@ -82,6 +84,8 @@ export function eventsBetween(a: Facts, g: GameState): MoneyCard[] {
       marked: !!now?.failed, why: now?.defaultM !== undefined ? "default" : (now ?? f).lpEndedM === over.closedM ? "review" : "life" });
     else if (stopped) out.push({ key: `fund-stop:${f.raisedM}`, kind: "fund", m: now!.lpEndedM!, bbl: "", wound: false, why: "review", size: now!.size, marked: false, inKind: 0, trust: 0, trustMo: 0, called: now!.called, paid: now!.distributed, lp: now!.distributed });
   }
+  const lost = g.raiseLost;
+  if (lost && lost.m > a.month && lost.m <= m) out.push({ key: `no-fund:${lost.m}`, kind: "noFund", m: lost.m, bbl: "", target: lost.target, legal: lost.legal, why: lost.why });
   // one card for all that went to the same hands in the same month, as a pool does
   const taken = new Map<string, Extract<MoneyCard, { kind: "taken" }>>();
   for (const e of g.exits ?? []) if (e.takenBy && e.soldM > a.month && e.soldM <= m) {
@@ -198,7 +202,7 @@ function look(): void {
     const events = eventsBetween(was, g), lapsed = lapsedLetters(was, g, address);
     show(events);
     addLines([...events.flatMap((c) => (c.kind === "swap" ? [`${usd(c.tax)} capital gains tax paid, 1031 exchange${c.what ? ` for ${c.what}` : ""} closed`]
-      : c.kind === "fund" ? [c.wound ? "Your fund has ended" : "Investors ended your fund's buying"] : [])), ...moneyMoves(was, g), ...lapsed.map((n) => n.title)]);
+      : c.kind === "fund" ? [c.wound ? "Your fund has ended" : "Investors ended your fund's buying"] : c.kind === "noFund" ? ["Your fund raise failed"] : [])), ...moneyMoves(was, g), ...lapsed.map((n) => n.title)]);
     const rivals = rivalNews(was.month, g, address);
     addLines(rivals.map((n) => n.text));
     const notes: MonthNote[] = [...lapsed, ...rivals.map((n) => ({ key: n.key, m: g.month, title: n.text, sub: n.sub, bbl: n.bbl }))];

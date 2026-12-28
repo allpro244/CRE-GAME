@@ -30,6 +30,10 @@ pub fn close_exchanges(s: &mut GameState) {
             s.cash = JsNum(s.cash.0 - tax);
             s.taxesPaid = JsNum(s.taxesPaid.0 + tax);
             log_books(s, "taxes", tax);
+            // (the losing buildings' part of what was not replaced is a loss of the year, and the tax is on the rest)
+            let loss = or0(ex.loss) * recognised / ex.rolledGain.0;
+            super::sale::note_sale_tax(s, recognised + loss, tax);
+            super::sale::note_sale_tax(s, -loss, 0.0);
         }
         let sale = match &ex.what { Some(w) if !w.is_empty() => format!(" ({w})"), _ => String::new() };
         let replaced = or0(ex.replaced);
@@ -195,11 +199,20 @@ pub fn year_end_tax(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         // depreciation. Use only recorded income and overhead for that year.
         s.books.iter().find(|b| b.yr.0 == last_yr).map_or(0.0, |b| b.noi.0 + b.interest.0 + or0(b.fees) - b.ga.0)
     };
+    let (back, sale_loss) = super::sale::net_year_sales(s, last_yr);
+    let taxable = taxable - sale_loss;
     let carry_in = or0(s.taxLossCarry);
     let yr = settle_income_tax(taxable, carry_in);
     let prior_carry = max(0.0, carry_in);
     s.taxLossCarry = Some(JsNum(yr.carry));
     let mm = |n: f64| if n >= 1e6 { money(n) } else { format!("${}K", crate::fmt::number_to_string(round(n / 1000.0))) };
+    if back > 0.0 {
+        s.cash = JsNum(s.cash.0 + back);
+        s.taxesPaid = JsNum(s.taxesPaid.0 - back);
+        log_books(s, "taxes", -back);
+        let text = format!("Tax season: {} of tax on last year's sales refunded, for the losses on others.", mm(back));
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
+    }
     if yr.tax > 1000.0 {
         s.cash = JsNum(s.cash.0 - yr.tax);
         s.taxesPaid = JsNum(s.taxesPaid.0 + yr.tax);
@@ -210,10 +223,10 @@ pub fn year_end_tax(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         } else if yr.carry > 1000.0 {
             format!(" {} of earlier losses is still left: they can cover only 80% of a year's income.", mm(yr.carry))
         } else { String::new() };
-        let text = format!("Tax season: {} due on last year's income (after interest, overhead and depreciation).{shel}", mm(yr.tax));
+        let text = format!("Tax season: {} due on last year's income (after interest, overhead, depreciation and losses on sales).{shel}", mm(yr.tax));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
     } else if yr.carry > prior_carry + 100_000.0 {
-        let text = format!("Tax season: no income tax due. Depreciation and interest made the year a loss for tax. {} is saved against future income; {} saved in all.",
+        let text = format!("Tax season: no income tax due. The year was a loss for tax. {} is saved against future income; {} saved in all.",
             mm(yr.carry - prior_carry), mm(yr.carry));
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: None, why: None, lease: None });
     }

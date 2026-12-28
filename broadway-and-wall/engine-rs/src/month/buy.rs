@@ -169,6 +169,8 @@ pub struct BuyQuote {
     pub hair: f64, pub hair_why: Option<String>, pub sheet_why: Option<String>, pub advance_why: Option<String>, pub guarantor_why: Option<String>,
     /// the other lenders' quotes the rate was held to
     pub offers: Vec<super::quote::Contest>,
+    /// the DSCR the note must keep, the months between its tests (None: every quarter), and the penalty for repaying it the day it closes
+    pub keeps_dscr: f64, pub test_m: Option<f64>, pub prepay_now: f64,
 }
 fn nw(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>) -> f64 {
     let mut dv = super::streetmonth::DeskViews::new(p);
@@ -224,7 +226,11 @@ pub fn buy_quote(s: &mut GameState, p: &crate::state::JsMap<ParcelRecord>, bbl: 
         else if q.principal < capped * 0.995 { "credit" }
         else if overpay > price * 0.005 { "appraisal" }
         else { "ltv" };
+    let (keeps_dscr, test_m) = super::balloon::coverage_kept(s, &prod, Some(grade), principal, rate, uw_noi);
+    let (_, _, prepay, prepay_m, _) = *super::tables::PRODUCT_TERMS.iter().find(|r| r.0 == prod.id).unwrap();
+    let prepay_now = super::holderfloor::prepay_penalty(prepay, s.month.0 + prepay_m, principal, rate, prod.floating, s.month.0, &s.econ);
     BuyQuote {
+        keeps_dscr, test_m: test_m.map(|m| m.0), prepay_now,
         hair, hair_why, principal, rate_pct: rate, sheet_pct: Some(sheet), equity: price - principal + closing + cap_premium + points_fee - deposits, deposits, cap_premium, points_fee,
         bind, ltv_cap, uw_dscr: q.uw_dscr.unwrap_or(0.0), sheet_why: q.sheet_why.clone(), advance_why: q.advance_why.clone(), all_in_pct: all_in_cost_pct(s, &prod, rate),
         guarantor_why: q.guarantor_why.clone(), appraised, uw_basis, overpay, uw_noi,

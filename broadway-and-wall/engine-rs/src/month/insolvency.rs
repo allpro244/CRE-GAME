@@ -182,19 +182,21 @@ fn seize_one(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, sna
         Some(Town::new(s, p).read(s, |lp, recs, lot_for| { let lot = lot_for(&rec); super::maturities::foreclosure_sale(s, lp, recs, &rec, &pick, pick_v, claim, lot.as_ref()) }))
     };
     let gross = match fsale { Some((px, _, _)) => px, None => round(pick_v * 0.97) };
-    let (net, _, tax, _, _) = sale::sale_tax_quote(&ph, gross, s);
+    let net = sale::sale_tax_quote(&ph, gross, s).0;
     let shortfall = max(0.0, lien + break_fee - net);
     let secured = ph.loan.val().is_some() || ph.mezz.as_ref().is_some_and(|m| m.val().is_some());
     let (to_sponsor, to_vehicle, _) = super::playerexit::route_proceeds(s, Some(&ph), net - lien - break_fee + (if secured { shortfall } else { 0.0 }) - release);
     let to_borrower = to_sponsor + to_vehicle;
     s.cash = JsNum(s.cash.0 + to_borrower);
     if to_borrower >= 0.0 { log_books_deed(s, "sold", to_borrower, &pick, false); } else { log_books_deed(s, "debtSvc", -to_borrower, &pick, false); }
-    let owed = if credit::fund_purse(s, Some(&ph)) || super::fund::co_share_on(s, &ph) > 0.0 { round(tax * sale::tax_share(s, &ph)) } else { tax };
+    let yours = sale::sponsors_gain(s, &ph, gross);
+    let owed = sale::sponsors_sale_tax(s, &ph, gross);
     if owed > 0.0 {
         s.cash = JsNum(s.cash.0 - owed);
         s.taxesPaid = JsNum(s.taxesPaid.0 + owed);
         super::fund::log_books(s, "taxes", owed);
     }
+    sale::note_sale_tax(s, yours, owed);
     let loan = ph.loan.val().cloned();
     let mezz = ph.mezz.as_ref().and_then(|m| m.val()).cloned();
     let lender_of = |l: &Loan| l.holder.clone().unwrap_or_else(|| super::quote::product_by_id(&l.product).map(|x| x.lender.to_string()).unwrap_or_default());

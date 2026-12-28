@@ -12,6 +12,8 @@ export const usd = (n: number): string => {
   return sign + Math.round(a).toLocaleString();
 };
 
+/** A figure in a table or at the top of a page: $9.8K where `usd` says $9,800 (ui-revamp/DECLUTTER.md rule 6). The exact one is its hover. */
+export const usdShort = (n: number): string => (Math.abs(n) >= 999.5 && Math.abs(n) < 9_950 ? `${n < 0 ? "−\u2060" : ""}$${(Math.abs(n) / 1000).toFixed(1)}K` : usd(n));
 /** Every dollar, "$1,176,400": the prices two sides are bargaining over, where "$1.18M" and "$1.18M" can be $6,000 apart. */
 export const usdExact = (n: number): string =>
   !Number.isFinite(n) ? "None" : `${n < 0 ? "−\u2060" : ""}$${Math.round(Math.abs(n)).toLocaleString("en-US")}`;

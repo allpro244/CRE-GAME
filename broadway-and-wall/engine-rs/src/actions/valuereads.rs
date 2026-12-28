@@ -221,7 +221,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "marketValueBridge" => {
             let g = grade(args, 1);
             let rec = with_rec(s, &b, |rec| rec.clone());
-            ans(rec.and_then(|rec| market_value_bridge(s, &rec, &b, g)).unwrap_or(Value::Null))
+            ans(rec.and_then(|rec| super::as_shown(s, &b, |s| market_value_bridge(s, &rec, &b, g))).unwrap_or(Value::Null))
         }
         _ => return None,
     })

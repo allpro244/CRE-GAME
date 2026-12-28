@@ -52,6 +52,11 @@ fn approach_arg(s: &GameState, args: &[Value]) -> Option<Approach> {
 /// The queries this module answers; None for a name it does not know.
 pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
     let b = text(args, 0);
+    if ["marketAppraisal", "inPlace", "asIfOwned", "disclosureFor"].contains(&name) { return super::as_shown(s, &b, |s| read(name, s, args)); }
+    read(name, s, args)
+}
+fn read(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
+    let b = text(args, 0);
     Some(match name {
         // ---- value.ts
         "initialCondition" => or_null(with_rec(s, &b, |rec, _| Value::String(holding::initial_condition(rec).into()))),
@@ -332,7 +337,7 @@ let mut out = serde_json::json!({ "share": n(share), "text": text });
         "buyQuote" => {
             let (px, prod, lev) = (num(args, 1), text(args, 2), opt(args, 3).unwrap_or(1.0));
             ans(lots::with_parcels(|p| {
-                let q = super::on_copy(s, |c| crate::month::buy::buy_quote(c, p, &b, px, &prod, lev));
+                let q = super::on_copy(s, |c| super::as_shown(c, &b, |c| crate::month::buy::buy_quote(c, p, &b, px, &prod, lev)));
                 let mut o = serde_json::json!({
                     "principal": n(q.principal), "ratePct": n(q.rate_pct), "equity": n(q.equity), "deposits": n(q.deposits), "capPremium": n(q.cap_premium),
                     "pointsFee": n(q.points_fee), "bind": q.bind, "ltvCap": n(q.ltv_cap), "uwDscr": n(q.uw_dscr), "appraised": n(q.appraised), "uwBasis": n(q.uw_basis),

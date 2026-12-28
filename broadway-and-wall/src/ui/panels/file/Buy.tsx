@@ -87,7 +87,7 @@ import { FundChoice, OfferPayer, closeWords, fundRefusal } from "@/ui/panels/Fun
 import { fundLoanRoom, loanWithin } from "@/ui/fundLoans";
 import { WhyButton } from "@/ui/WhyChain";
 import { loanWhy, loanLead } from "@/ui/whyLinks";
-import { LocSplitHint, occRead, useLabel } from "@/ui/panels/shared";
+import { LocSplitHint, appraisal, occRead, useLabel } from "@/ui/panels/shared";
 import { bridgeLine, leaseRentVsMarket } from "@/ui/panels/ValueBridge";
 import { DisclosedRoll, rollWords } from "@/ui/panels/AcquireDesk";
 import { readMemo } from "@/ui/panels/PropertyOverview";
@@ -444,10 +444,12 @@ function Estimated({ rec, game, bbl, ap, known }: { rec: ParcelRecord; game: Gam
   useNativeReads();
   if (!known) return ap.mid > 0 ? <div className="pf-buy-small">Appraisal is an estimate on market rents and occupancy. The owner's rent roll can move it.</div> : null;
   const est = game.approaches[bbl]?.est;
-  if (!est || !(ap.mid > 0) || Math.abs(ap.mid / est.v - 1) < 0.01) return null;
+  // (as this page gave it that day: the appraiser's own figure, not the value it was read off)
+  const was = est ? appraisal(bbl, est.v).mid : 0;
+  if (!est || !(ap.mid > 0) || !(was > 0) || Math.abs(ap.mid / was - 1) < 0.01) return null;
   // (both at the same price: a sale resets the property tax. An income that moved the other way did not move the value)
-  const noi = inPlace(rec, game, bbl, est.v).noi, income = noi > est.noi === ap.mid > est.v && Math.abs(noi - est.noi) >= 1000;
-  return <div className="pf-buy-small">Estimated at {usd(est.v)} before the rent roll. {income ? `NOI was estimated at ${usd(est.noi)}, ${usd(noi)} on the roll.` : "The leases and parts it really has moved it, line by line under Appraisal."}</div>;
+  const noi = inPlace(rec, game, bbl, est.v).noi, income = noi > est.noi === ap.mid > was && Math.abs(noi - est.noi) >= 1000;
+  return <div className="pf-buy-small">Appraised at {usd(was)} before the rent roll. {income ? `NOI was estimated at ${usd(est.noi)}, ${usd(noi)} on the roll.` : "The leases and parts it really has moved it, line by line under Appraisal."}</div>;
 }
 
 /** The building in place against its market. */
@@ -789,16 +791,21 @@ function SellerTable({ bbl, game, parcels, rec, seller, listing }: { bbl: string
 const STATUS_WORD: Record<string, string> = { exempt: "Tax-exempt", reit: "REIT", estate: "Estate", corporate: "Corporation", partnership: "Fund partnership" };
 const KIND_WORD: Record<string, string> = { estate: "Estate", institution: "Institution", developer: "Developer", partnership: "Partnership", lender: "Lender (REO)" };
 
+/** The month an owner who no longer talks to you showed its books; null while it does. */
+const shownM = (a?: Approach): number | null => (a?.refused ? a.seenM ?? a.q : null);
+
 /** A lender sells it. The register still names the borrower who lost it, so that owner's name, books and manner are not the seller's. */
 const takenBack = (li: GameState["listings"][number] | undefined): boolean => !!li?.receiverFor && !li.sellerId;
 
 function RollBlock({ bbl, rec, ip, px, opened }: { opened: boolean; bbl: string; rec: ParcelRecord; ip: ReturnType<typeof inPlace>; px: number }) {
   useNativeReads();
   const [open, setOpen] = useState(opened);
+  // (an owner that has stopped talking shows nothing newer)
+  const game = useHeldGame(bbl), shown = game.listings.some((l) => l.bbl === bbl) ? null : shownM(game.approaches[bbl]);
   if (!ip.disclosed || !ip.h) return <table className="tb"><thead><tr><th>Rent roll</th><th className="n">Not disclosed</th></tr></thead></table>;
   return (
     <div>
-      <button type="button" className="tb-fold" aria-expanded={open} onClick={() => setOpen(!open)}><span>Rent roll</span><span>{rollWords(rec, ip.h)}. <u>{open ? "Hide" : "Show"}</u></span></button>
+      <button type="button" className="tb-fold" aria-expanded={open} onClick={() => setOpen(!open)}><span>Rent roll{shown !== null ? `, shown ${monthLabel(shown)}` : ""}</span><span>{rollWords(rec, ip.h)}. <u>{open ? "Hide" : "Show"}</u></span></button>
       {open && <DisclosedRoll bbl={bbl} at={px} />}
     </div>
   );
@@ -995,6 +1002,13 @@ const DepositLine = ({ price, month }: { price: number; month: number }) => (
   <div className="pf-buy-small">Deposit {usd(depositAt(price))} on acceptance, non-refundable. Close by {closeByFrom(month)} or forfeit it.</div>
 );
 
+/** What was said before an owner ended the talks. */
+const endedRows = (a: Approach): [string, ReactNode, string?][] => [
+  ["Owner ended talks", monthLabel(a.endM!), "pf-warn"],
+  ...(a.ask !== undefined ? [["Owner's price", usd(a.ask)] as [string, ReactNode]] : []),
+  ...(a.lastBid ? [[(a.probes ?? 1) > 1 ? `Your last bid, of ${a.probes}` : "Your bid", `${usdExact(a.lastBid)}, refused`] as [string, ReactNode]] : []),
+];
+
 function Facts({ rows }: { rows: [string, ReactNode, string?][] }) {
   return <table className="tb"><tbody>{rows.map(([k, v, c]) => <tr key={k}><td>{k}</td><td className={"n " + (c ?? "")}><b>{v}</b></td></tr>)}</tbody></table>;
 }
@@ -1175,7 +1189,10 @@ function Act({ bbl, game, parcels, phase, px, listing, adjacency, ap }: {
         <>
           {a.say && <div>“{a.say}”</div>}
           {a.wants && a.lastBid && <div>On {usdExact(a.lastBid)}: “{a.wants}”</div>}
-          <div className="pf-buy-small">Declined {monthLabel(a.q)}.{open ? "" : ` ${askAgain(a)}`}</div>
+          {a.endM === undefined ? <div className="pf-buy-small">Declined {monthLabel(a.q)}.{open ? "" : ` ${askAgain(a)}`}</div> : <>
+            <Facts rows={endedRows(a)} />
+            {!open && <div className="pf-buy-small">{askAgain(a)}</div>}
+          </>}
           {open && <div className="pf-lever-acts">
             <OwnerAction pending="Contacting owner" className="btn btn-buy" run={() => st().approach(bbl)}>Approach owner</OwnerAction>
           </div>}

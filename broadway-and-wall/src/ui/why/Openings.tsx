@@ -18,7 +18,7 @@ export default function Openings({ leave }: { leave: () => void }) {
         {rows?.map((o) => (
           <tr key={o.kind}><td><button type="button" className="tb-link" onClick={() => open(o)}>{o.what}</button><div className="why-sub">{o.why}</div></td><td className="n">{o.sum}</td></tr>
         ))}
-        {!rows?.length && <tr><td colSpan={2} className="dim">{rows ? "None your cash and credit would cover" : "Loading"}</td></tr>}
+        {!rows?.length && <tr><td colSpan={2} className="dim">{rows ? "None your cash would cover" : "Loading"}</td></tr>}
       </tbody>
     </table>
   );

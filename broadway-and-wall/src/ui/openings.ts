@@ -2,7 +2,7 @@
  * WHAT A FIRM YOUR SIZE COULD DO NOW, for January's review: an owner with a reason to sell, a firm for sale, a lot worth
  * building on, a loan of yours that costs more than a new one would, a building of yours that brings more sold than held.
  *
- * Each is read off the page a click opens, by that page's own functions, and only where your cash and credit cover it: Likely
+ * Each is read off the page a click opens, by that page's own functions, and only where your cash covers it: Likely
  * sellers (Owners), a firm's dates (FirmMindCard), foreclosure notices (For sale), firms for sale (TakePrivateDesk), Building
  * sites (SiteFinder), the Refinance desk and the Sale desk. Nothing here is a figure the player could not have found, and
  * nothing is asked of the owner: it may still say no.
@@ -109,7 +109,7 @@ function* aFirm(game: GameState, parcels: ParcelTable, purse: number): Read {
     yield;
     const t = takePrivateTerms(game, parcels, q, q.ask, "debt");
     if (t && !t.blocked && t.short <= 0 && t.need <= purse) return { kind: "firm", firm: q.firmId, what: `Buy ${q.name}`,
-      why: `${q.deeds.length} ${q.deeds.length === 1 ? "property" : "properties"} worth ${usd(q.gross)}, owners ask ${usd(q.ask)}`, sum: usd(t.need) };
+      why: `${q.deeds.length} ${q.deeds.length === 1 ? "property" : "properties"} worth ${usd(q.gross)}${q.cash >= 1000 ? `, cash ${usd(q.cash)}` : ""}${q.debt >= 1000 ? `, debt ${usd(q.debt)}` : ""}. Owners ask ${usd(q.ask)}`, sum: `${usd(t.need)} at closing` };
   }
   return null;
 }
@@ -130,7 +130,7 @@ function* aLot(game: GameState, parcels: ParcelTable, purse: number): Read {
     const d = deskScheme(game, parcels, x.bbl, undefined, false), build = d.plan && d.profit > 0 ? d.need.whole : null;
     if (build === null || x.px + build > purse) continue;
     return { kind: "lot", bbl: x.bbl, tab: "summary", what: `Build on ${placeName(parcels[x.bbl]?.address, x.bbl)}`,
-      why: `${schemeLabel(d.use, d.floors)}, worth ${usd(d.profit)} more than it costs. Lot ${x.listed ? "for sale at" : "appraised at"} ${usd(x.px)}`, sum: `${usd(x.px + build)}, lot and equity` };
+      why: `${schemeLabel(d.use, d.floors)}, worth ${usd(d.profit)} more than it costs. Lot ${x.listed ? "for sale at" : "not listed, appraised at"} ${usd(x.px)}`, sum: `${usd(x.px + build)}, lot and equity` };
   }
   return null;
 }
@@ -174,7 +174,8 @@ function* aSale(game: GameState, parcels: ParcelTable): Read {
 }
 
 export function* readOpenings(game: GameState, parcels: ParcelTable): Generator<void, Opening[]> {
-  const purse = spendable(game, parcels).total;
+  // (your own money: a deal that needs the credit line too leaves nothing for the building)
+  const purse = Math.min(game.cash, spendable(game, parcels).total);
   const buys: Opening[] = [], own: Opening[] = [];
   for (const read of purse > 0 ? [aFirm, anOwner, aLot] : []) { const x = yield* read(game, parcels, purse); if (x) buys.push(x); }
   for (const read of [aLoan, aSale]) { const x = yield* read(game, parcels); if (x) own.push(x); }

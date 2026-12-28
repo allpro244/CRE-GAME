@@ -2,6 +2,7 @@
 // read off the game. Moved out of src/map (Badges.tsx, EventPops.tsx) so the Godot shell's
 // overlays (src/godot) and the old map draw the same chips from the same code; nothing here
 // imports a map library.
+import { dueWords } from "@/ui/workoutDate";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
@@ -63,7 +64,7 @@ export function badgesFor(g: GameState, parcels: ParcelTable): Badge[] {
     if (w) {
       put({
         bbl: h.bbl, tag: "Default", cls: "danger", route: "property", rank: RANK_WORKOUT,
-        label: `Loan in default, lender decides ${monthLabel(w.decideM)}`,
+        label: dueWords(g, w),
       });
     }
     if (h.loan) {

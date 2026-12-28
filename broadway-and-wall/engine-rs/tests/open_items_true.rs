@@ -72,7 +72,37 @@ fn a_matured_loan_says_when_its_lender_can_act() {
     let it = file("covenant", 15e3);
     assert!(it.label.contains("if a payment is missed") && !it.label.contains("within"), "{}", it.label);
     let it = file("balloon", 1e12);
-    assert!(it.label.contains("within 1 month, or it forecloses"), "{}", it.label);
+    let now = look(|s| month_label(s.month.0));
+    assert!(it.label.contains(&format!("by {now}, or it can foreclose")), "{}", it.label);
+}
+
+/// ONE DATE FOR A DEFAULT: an auction called off by an extension stood in Open items as the month the loan was due, while the
+/// Debt page had the extension's end; and a lender who filed again two years later said so in the news alone.
+#[cfg_attr(test, test)]
+fn a_default_has_one_date() {
+    let b = town()[0].clone();
+    let m = look(|s| s.month.0);
+    let file = |x: Value| { let b = b.clone(); move |s: &mut GameState| {
+        s.cash = JsNum(-5e6);
+        s.loc.balance = JsNum(1e9);
+        s.holdings.get_mut(&b).unwrap().loan = serde_json::from_value(json!({ "product": "savings", "principal": 2.4e6, "balance": 2.4e6, "ratePct": 6, "amortYears": 30, "monthlyPmt": 15e3, "maturityM": m - 10.0,
+            "spread": 2, "originM": m - 60.0, "ioUntilM": 0, "minDSCR": 0, "maxLTV": 9, "sweep": false, "cleanQs": 0 })).unwrap();
+        let mut w = json!({ "bbl": b, "lender": "Cordage Debt Partners", "stage": "notice", "cause": "balloon", "startM": m - 10.0, "decideM": m + 5.0, "cure": 2.4e6, "asks": 0, "missedMs": 0 });
+        for (k, v) in x.as_object().unwrap() { w[k] = v.clone(); }
+        s.workouts = Some(serde_json::from_value(json!({ (b.as_str()): w })).unwrap());
+    } };
+    // an extension runs to its own date, whatever auction was on file before it
+    let it = row("workout:", file(json!({ "stage": "forbearance", "decideM": m + 11.0, "saleM": m }))).unwrap();
+    assert!(it.label.contains(&month_label(m + 11.0)) && !it.label.contains(&month_label(m)), "{}", it.label);
+    // a year past its date the lender files whatever month its notice named
+    let it = row("workout:", file(json!({}))).unwrap();
+    assert!(it.label.contains(&format!("by {}", month_label(m + 1.0))), "{}", it.label);
+    let it = row("workout:", file(json!({ "stage": "foreclosure", "decideM": m + 20.0, "saleM": m + 20.0, "wasSaleM": m - 4.0 }))).unwrap();
+    assert!(it.label.contains(&format!("Auction {}, moved from {}", month_label(m + 20.0), month_label(m - 4.0))), "{}", it.label);
+    // and the page's read is the same date
+    look(|s| file(json!({}))(s));
+    let head: Value = serde_json::from_str(actions::act_held("workoutHead", &json!([b]).to_string()).unwrap().split('\u{1}').nth(1).unwrap()).unwrap();
+    assert_eq!((head["m"].as_f64(), head["pays"].as_bool()), (Some(m + 2.0), Some(false)));
 }
 
 #[cfg_attr(test, test)]

@@ -7046,6 +7046,8 @@ export interface Workout {
     missedMs: number;
     /** They have noticed the sale: the July your building crosses the block. */
     saleM?: number;
+    /** The auction it called off, once it filed for another or while it waits. */
+    wasSaleM?: number;
     /**
      * DEFAULT-RATE INTEREST, ACCRUING. An accelerated loan is not serviced — the
      * cheque stops and the meter runs against the collateral instead, which is

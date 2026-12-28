@@ -188,3 +188,10 @@ export declare function deedInLieu(s: GameState, parcels: ParcelTable, bbl: stri
     msg?: string;
 };
 export declare function tickWorkouts(s: GameState, parcels: ParcelTable): void;
+
+/** The month a default file comes to a head as things stand: the auction, the end of an extension, or the first month the lender can file (null: it waits while the payments are made). `pays`: cash and credit cover the payment. */
+export interface WorkoutHead {
+    m: number | null;
+    pays: boolean;
+}
+export declare function workoutHead(s: GameState, bbl: string): WorkoutHead | null;

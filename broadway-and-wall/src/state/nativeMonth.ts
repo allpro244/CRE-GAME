@@ -12,7 +12,7 @@
 import type { GameState } from "@/shared/engineTypes";
 import type { AttentionItem, StopRuleData } from "@/shared/types/engine/sim";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import { moneyStopsHeld, tested, testedLine } from "@/state/moneyAhead";
+import { moneyHeld, moneyRule, newMoney, toldTests, type MoneyRule, type ToldTests } from "@/state/moneyAhead";
 import { asksNow, decodeNativeState, dropReady, dropStateText, onAsks, parseEngineJson, passedAs, readReady, readyState, replacer, sendState, statePatch } from "@/iface/runtime";
 
 /** One call on an engine lane (the lane bound by the caller: godot/engineClient.ts nativeEngine.call). */
@@ -465,14 +465,17 @@ export class MonthsAhead {
     })().catch(() => { forgetLaneTown(2); }).finally(() => { this.foreseen = null; this.foresee(); });
   }
   /** Month n is held now: which of the turns from the months before it it stops, and what would stop one from its own. */
+  private told: ToldTests | null = null;
   private async lookAt(n: number): Promise<void> {
     const from = [...this.ruleAt].filter(([b]) => b >= this.at && b < n && !this.stopped.has(b));
-    const money = moneyStopsHeld(this.on, this.on.month + n - this.at, this.parcels, (name, args) => heldRead(this.call, name, args));
+    const month = this.on.month + n - this.at, addr = (b: string) => this.parcels[b]?.address ?? b;
+    const money = moneyHeld(this.on, month, this.parcels, (name, args) => heldRead(this.call, name, args));
+    const told = this.told ?? toldTests();
     await Promise.all([
-      Promise.all([heldRead(this.call, "stopRuleData", [seenOf(this.seen)]), money]).then(([r, m]) => { this.ruleAt.set(n, { ...r as StopRuleData, money: [...m.keys()].sort() }); }),
+      Promise.all([heldRead(this.call, "stopRuleData", [seenOf(this.seen)]), money]).then(([r, m]) => { const mine = moneyRule(month, m, told); this.told = mine.told; this.ruleAt.set(n, { ...r as StopRuleData, ...mine }); }),
       ...from.map(async ([b, rule]) => {
         const [engines, m] = await Promise.all([heldRead(this.call, "stopAt", [rule]), money]);
-        if ((engines || newMoney(rule, m)) && !this.stopped.has(b)) this.stopped.set(b, n);
+        if ((engines || newMoney(rule, month, m, addr)) && !this.stopped.has(b)) this.stopped.set(b, n);
       }),
     ]);
     if (this.looked >= n - 1) this.looked = n;
@@ -526,8 +529,7 @@ export class MonthsAhead {
   }
 }
 /** The engine's stop rule, and what of the player's money was already said to be going when the turn began (moneyAhead.ts). */
-type Rule = StopRuleData & { money?: string[] };
-const newMoney = (rule: Rule, now: Map<string, string>): string | undefined => [...now.keys()].find((k) => !rule.money?.includes(k)) ?? tested(rule, now);
+type Rule = StopRuleData & MoneyRule;
 /** Whether a turn played under `was` would have stopped in none of the months it went past under `now` too: more cards seen since only take stops away. */
 function goesOn(was: StopRuleData, now: StopRuleData): boolean {
   const { seen: a, ...x } = was, { seen: b, ...y } = now;
@@ -586,9 +588,10 @@ export async function nativeSpan(
   try {
     // stopAt always includes a new "over" card on game over (attention.rs).
     // If a save already marked it seen, restore the previous silent stop below.
-    const money = (month: number) => moneyStopsHeld(s, month, parcels, (name, args) => heldRead(call, name, args));
+    const addr = (b: string) => parcels[b]?.address ?? b;
+    const money = (month: number) => moneyHeld(s, month, parcels, (name, args) => heldRead(call, name, args));
     const [asked0, money0] = await Promise.all([heldRead(call, "stopRuleData", [seenOf(seen)]), money(s.month)]);
-    const rule: Rule = { ...asked0 as StopRuleData, money: [...money0.keys()].sort() };
+    const rule: Rule = { ...asked0 as StopRuleData, ...moneyRule(s.month, money0, toldTests()) };
     checkLane();
     const taken = ahead ? await takeAhead(ahead, rule, cap, call) : null;
     checkLane();
@@ -602,8 +605,7 @@ export async function nativeSpan(
         if (tick.at !== null) throw new Error(`native span stopped at entry ${tick.at}`);
       }
       const [engines, going] = await Promise.all([heldRead(call, "stopAt", [rule]) as Promise<AttentionItem | null>, money(s.month + i)]);
-      const key = engines ? undefined : newMoney(rule, going);
-      const fresh = engines ?? (key ? { key, label: going.get(key) ?? testedLine(key, (b) => parcels[b]?.address ?? b) } as AttentionItem : null);
+      const fresh = engines ?? (newMoney(rule, s.month + i, going, addr) as AttentionItem | undefined) ?? null;
       checkLane();
       if (!fresh && i < cap) continue;
       const text = (played && taken?.text) || await ok(call("state_held", "cuts"), "state_held");

@@ -823,11 +823,13 @@ export declare function nextLenderValue(s: GameState, rec: ParcelRecord, h: Hold
 /**
  * The loan's tests in the year ahead, each on its own month's figures (month/loantest.rs): `firstM`, the first test it
  * meets, passed or not; `fails`, the first it would fail, with what is paid to pass it (`need` 0: no paydown would). `also`:
- * the other limit the loan is over by then, where `need` pays for both.
+ * the other limit the loan is over by then, where `need` pays for both. `rateUp`: `need` with a floating rate 0.25 points higher.
  */
 export interface LoanTestAhead {
     firstM: number | null;
-    fails: { kind: "DSCR" | "LTV"; testM: number; need: number; at: number; limit: number; also?: { kind: "DSCR" | "LTV"; at: number; limit: number } } | null;
+    fails: { kind: "DSCR" | "LTV"; testM: number; need: number; at: number; limit: number; also?: { kind: "DSCR" | "LTV"; at: number; limit: number }; rateUp?: number } | null;
+    /** Principal every test of this loan has taken so far. */
+    paid?: number;
 }
 export declare function loanTestAhead(rec: ParcelRecord, s: GameState, h: Holding, parcels: ParcelTable): LoanTestAhead | null;
 export declare function ltv(rec: ParcelRecord, s: GameState, h: Holding, parcels: ParcelTable): number | null;

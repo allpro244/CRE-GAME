@@ -12,7 +12,7 @@ import type { ApprMove } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import { netWorth, nextAppraisals, ownedHoldingValue } from "@/iface/gen/value";
 import { swapTaxLeft } from "@/shared/tax";
-import { contractLastM, loanTests, moneyStops, worthSaying, BIG_PAYDOWN, POOL, type LoanTest } from "@/state/moneyAhead";
+import { contractLastM, loanTests, morePaid, setToldTests, tell, testNews, toldTests, worthSaying, BIG_PAYDOWN, POOL, type LoanTest, type ToldTests } from "@/state/moneyAhead";
 import { addLines, monthLines, saidLines } from "@/state/monthNews";
 import { settleReads } from "@/state/nativeReads";
 import { lateFirms, rivalNews } from "@/shared/firmStory";
@@ -72,8 +72,8 @@ export const factsOf = (g: GameState): Facts => ({
   loans: new Map(Object.entries(g.holdings).flatMap(([b, h]) => (h.loan ? [[b, loanFacts(h, h.loan)] as const] : []))),
 });
 
-/** The cards that need nothing asked: contracts, and cash a test took. */
-export function eventsBetween(a: Facts, g: GameState): MoneyCard[] {
+/** The cards that need nothing asked: contracts, and cash a test took over what the player was told it would. */
+export function eventsBetween(a: Facts, g: GameState, told: ToldTests = {}): MoneyCard[] {
   const out: MoneyCard[] = [], m = g.month;
   for (const t of Object.values(g.talks ?? {})) {
     if (!t.agreed) continue;
@@ -89,7 +89,7 @@ export function eventsBetween(a: Facts, g: GameState): MoneyCard[] {
     const was = a.loans.get(bbl);
     if (!h.loan || !was || was.originM !== h.loan.originM) continue;
     const paid = (h.loan.curedPaid ?? 0) - was.paid;
-    if (paid > BIG_PAYDOWN * Math.max(1, a.cash)) paids.push({ bbl, paid });
+    if (morePaid(bbl, paid, m, told, a.cash)) paids.push({ bbl, paid });
   }
   if (paids.length === 1) out.push({ key: `paid:${paids[0].bbl}:${m}`, kind: "paid", m, ...paids[0] });
   else if (paids.length) out.push({ key: `paids:${m}`, kind: "paids", m, bbl: "", loans: paids.sort((x, y) => y.paid - x.paid) });
@@ -126,6 +126,12 @@ export function eventsBetween(a: Facts, g: GameState): MoneyCard[] {
   return [...taken.values(), ...out];
 }
 
+/** The paydowns that were as the player was told: a line, and no card. */
+export const paidAsSaid = (a: Facts, g: GameState, told: ToldTests, addr: (bbl: string) => string): string[] => Object.entries(g.holdings).flatMap(([bbl, h]) => {
+  const was = a.loans.get(bbl), paid = h.loan && was?.originM === h.loan.originM ? (h.loan.curedPaid ?? 0) - was.paid : 0;
+  return paid > BIG_PAYDOWN * Math.max(1, a.cash) && !morePaid(bbl, paid, g.month, told, a.cash) ? [`${usd(paid)} paid at ${addr(bbl)}'s loan test`] : [];
+});
+
 /** What a month moved without a building's name on it: your loans to the fund, and the credit line. Said when it is over 5% of what cash you had, or your cash is spent. */
 export function moneyMoves(a: Facts, g: GameState): string[] {
   const out: string[] = [], big = (x: number) => Math.abs(x) >= Math.max(5_000, BIG_PAYDOWN * a.cash);
@@ -147,11 +153,11 @@ export function lapsedLetters(a: Facts, g: GameState, addr: (bbl: string) => str
       title: `${l.name} ${l.kind === "renewal" ? "renewal offer" : "LOI"} lapsed at ${addr(l.bbl)}`, sub: `Not answered by ${monthLabel(l.expiresM - 1)}` }));
 }
 
-/** The cards for tests ahead: one when a test is first seen to fail, one in the month before it. Several in a month are one card: a firm of 31 loans closed nine in a row. */
-export function testCards(g: GameState, tests: LoanTest[], before: ReadonlySet<string>): MoneyCard[] {
+/** The cards for tests ahead (moneyAhead.ts testNews): when a test is first seen to fail, when it takes more, and in the month before it. Several in a month are one card: a firm of 31 loans closed nine in a row. */
+export function testCards(g: GameState, tests: LoanTest[], told: ToldTests): MoneyCard[] {
   if (g.noAutoCure) return [];   // nothing is paid by itself: the sweep that starts stops the clock (attention.rs)
   const isNext = (t: LoanTest) => t.testM - 1 === g.month;
-  const due = tests.filter((t) => (isNext(t) && !before.has(`loan-last:${t.bbl}`)) || !before.has(`loan-test:${t.bbl}`));
+  const due = testNews(g.month, tests, told).map((x) => x.t);
   if (due.length > 1) return [{ key: `tests:${g.month}`, kind: "tests", m: g.month, bbl: "", next: due.every(isNext), tests: [...due].sort((a, b) => a.testM - b.testM || b.need - a.need) }];
   return due.map((test) => ({ key: `test:${test.bbl}:${test.testM}:${isNext(test) ? "next" : "ahead"}`, kind: "test", m: g.month, bbl: test.bbl, test, next: isNext(test) }));
 }
@@ -163,7 +169,8 @@ export function cardHolds(c: MoneyCard, g: GameState): boolean {
 export const testHolds = (bbl: string, g: GameState): boolean => !!(bbl === POOL ? g.facility : g.holdings[bbl]?.loan) && !g.noAutoCure;
 
 let facts: Facts | null = null;
-let keys: { at: number; set: ReadonlySet<string> } | null = null;
+/** The month whose tests were last looked at. */
+let seenM: number | null = null;
 let values: { month: number; deeds: string; at: Map<string, number> } | null = null;
 
 /** The investor record's grades, worst first. */
@@ -225,12 +232,12 @@ function look(): void {
   // a month, or some, went by in this game (a load clears `prevForDigest`)
   const passed = !!was && was.seed === g.seed && g.month > was.month && !!prevForDigest && prevForDigest.seed === g.seed && !g.spectator && !g.gameOver;
   const same = was?.seed === g.seed && was.month === g.month;
-  if (!passed && !same) { keys = values = null; toldOf = null; saidLines(monthLines()); useStore.setState({ moneyCards: [], monthNotes: [] }); }
+  if (!passed && !same) { seenM = values = null; setToldTests({}); toldOf = null; saidLines(monthLines()); useStore.setState({ moneyCards: [], monthNotes: [] }); }
   if (passed) {
-    const events = eventsBetween(was, g), lapsed = lapsedLetters(was, g, address);
+    const events = eventsBetween(was, g, toldTests()), lapsed = lapsedLetters(was, g, address);
     show(events);
     addLines([...events.flatMap((c) => (c.kind === "swap" ? [`${usd(c.tax)} capital gains tax paid, 1031 exchange${c.what ? ` for ${c.what}` : ""} closed`]
-      : c.kind === "fund" ? [c.wound ? "Your fund has ended" : "Investors ended your fund's buying"] : c.kind === "noFund" ? ["Your fund raise failed"] : [])), ...moneyMoves(was, g), ...lapsed.map((n) => n.title)]);
+      : c.kind === "fund" ? [c.wound ? "Your fund has ended" : "Investors ended your fund's buying"] : c.kind === "noFund" ? ["Your fund raise failed"] : [])), ...paidAsSaid(was, g, toldTests(), address), ...moneyMoves(was, g), ...lapsed.map((n) => n.title)]);
     const rivals = rivalNews(was.month, g, address, was.late);
     addLines(rivals.map((n) => n.text));
     const notes: MonthNote[] = [...lapsed, ...rivals.map((n) => ({ key: n.key, m: g.month, title: n.text, sub: n.sub, bbl: n.bbl }))];
@@ -248,10 +255,11 @@ function look(): void {
   void settleReads(() => loanTests(g, parcels).filter(worthSaying), on).then((tests) => {
     if (!tests) return;
     // (a loan taken this month is told next month, not as it is signed; a month whose answers never came leaves
-    // `keys` as they were, and the next one tells what is new since)
-    if (keys?.at === g.month) return;
-    if (keys) show(testCards(g, tests, keys.set));
-    keys = { at: g.month, set: new Set(moneyStops(g.month, tests, undefined, address).keys()) };
+    // what was told as it was, and the next one tells what is new since)
+    if (seenM === g.month) return;
+    if (seenM !== null) show(testCards(g, tests, toldTests()));
+    seenM = g.month;
+    setToldTests(tell(g.month, tests, toldTests()));
   });
   const deeds = Object.keys(g.holdings).join(), last = values;
   if (last?.month === g.month && last.deeds === deeds) return;

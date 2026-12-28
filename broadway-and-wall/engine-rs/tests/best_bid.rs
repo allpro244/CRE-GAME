@@ -51,10 +51,14 @@ fn the_estimate_is_near_the_bid_that_comes() {
         town(state);
         let on: Vec<(String, f64)> = look(|s| s.listings.iter().map(|l| (l.bbl.clone(), l.ask.0)).collect());
         let bought: Vec<String> = on.into_iter().filter(|(b, px)| act("executePurchase", json!([b, px, "cash", true, 1])).is_ok()).map(|x| x.0).collect();
-        for _ in 0..4 { month(); }
+        for _ in 0..2 { month(); }
+        // (every other town has offers out on a dozen more of your buildings when the estimate is asked for)
+        let picked: Vec<&String> = bought.iter().skip(batch).step_by((bought.len() / 8).max(4)).collect();
+        if batch == 1 { for b in bought.iter().filter(|b| !picked.contains(b)).take(12) { let _ = appraised(b).map(|v| act("listForSale", json!([b, v, "quiet"]))); } }
+        for _ in 0..2 { month(); }
         // (a few at a time: a town asked to buy forty buildings in one month has no one left for the last of them)
         let mut mine: Vec<(String, f64, f64)> = Vec::new();
-        for b in bought.iter().skip(batch).step_by((bought.len() / 8).max(4)) {
+        for b in picked {
             let Some(v) = appraised(b) else { continue };
             let est = estimate(b, v);
             mine.push((b.clone(), v, est));

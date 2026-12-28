@@ -243,21 +243,34 @@ fn written_bids<'a>(s: &GameState, rec: &ParcelRecord, ask: f64, floor: f64, roo
         worth_writing(forced, b.walk, price, ask, crate::jsnum::min(ask, read), T::VALUATION_SD).then_some((b, price))
     }).collect()
 }
+/// actions.ts MARKETING_M: a broker campaign's marketing period to the call for offers, months (six to eight weeks) [S~].
+pub(crate) const MARKETING_M: f64 = 2.0;
 /// A BROKER'S ESTIMATE OF THE BEST BID: the call for offers, run today at this ask on the same purses and letters as the
 /// call itself (run_call_for_offers), with every firm in town reading it, and nothing kept. On a deed already listed, your
 /// limits count as they will in the call.
 pub fn best_bid_today(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, ask: f64) -> f64 {
-    let Some(h) = s.holdings.get_mut(bbl) else { return 0.0 };
+    if s.holdings.get(bbl).is_none() { return 0.0; }
+    let due = s.month.0 + MARKETING_M;
+    // a firm's offer on another building of yours that runs out before these offers are due leaves its money and people free
+    let gone = |e: Option<JsNum>| e.is_some_and(|e| e.0 < due);
+    let frees = |x: &HoldingSale| x.offer.as_ref().is_some_and(|o| o.contract != Some(true) && gone(Some(o.expiresM))) || x.bids.iter().flatten().any(|b| gone(b.expiresM));
+    let others: Vec<(String, HoldingSale)> = s.holdings.0.iter().filter(|(b, _)| &**b != bbl).filter_map(|(b, h)| h.sale.as_ref().filter(|x| frees(x)).map(|x| (b.to_string(), x.clone()))).collect();
+    for (b, _) in &others {
+        let x = sale_mut(s, b);
+        if x.offer.as_ref().is_some_and(|o| o.contract != Some(true) && gone(Some(o.expiresM))) { x.offer = None; }
+        if let Some(bids) = x.bids.as_mut() { bids.retain(|b| !gone(b.expiresM)); }
+    }
+    // (on what each firm keeps back today, not the figure it noted when the month behind us opened)
+    let noted = s.monthReserve.take();
+    let h = s.holdings.get_mut(bbl).unwrap();
     let was = h.sale.take();
     let instructions = was.as_ref().and_then(|x| x.instructions.clone());
     let floor = instructions.as_ref().and_then(|i| i.declineBelow).map_or(0.0, |v| v.0);
-    // (offers due: a firm counts the people it will have free when the deal closes, room.rs closes_at)
-    h.sale = Some(HoldingSale { mode: Some(HoldingSaleMode::Marketed), unsolicited: None, callM: Some(s.month), instructions, ..new_sale(ask, s.month.0) });
-    // (on what each firm keeps back today, not the figure it noted when the month behind us opened)
-    let noted = s.monthReserve.take();
+    h.sale = Some(HoldingSale { mode: Some(HoldingSaleMode::Marketed), unsolicited: None, callM: Some(JsNum(due)), instructions, ..new_sale(ask, s.month.0) });
     let best = room_on(s, p, rec, bbl, true, None).map_or(0.0, |room| written_bids(s, rec, ask, floor, &room).iter().fold(0.0, |a, x| max(a, x.1)));
-    s.monthReserve = noted;
     s.holdings.get_mut(bbl).unwrap().sale = was;
+    for (b, x) in others { s.holdings.get_mut(&b).unwrap().sale = Some(x); }
+    s.monthReserve = noted;
     best
 }
 

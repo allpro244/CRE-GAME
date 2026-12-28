@@ -29,15 +29,16 @@ export function WalkerButton() {
 }
 
 /** On a building or a lot: stand in front of it. */
+/** Off the page and onto the pavement in front of it. */
+export function walkTo(bbl: string): void {
+  const s = useStore.getState();
+  s.select(null);
+  if (s.page !== "none") s.setPage("none");
+  godotWalk.to(s.game?.merged?.[bbl] ?? bbl);
+}
 export function WalkHere({ bbl, className = "btn btn-sm" }: { bbl: string; className?: string }) {
   if (!GODOT) return null;
-  const go = () => {
-    const s = useStore.getState();
-    s.select(null);
-    if (s.page !== "none") s.setPage("none");
-    godotWalk.to(s.game?.merged?.[bbl] ?? bbl);
-  };
-  return <button type="button" className={className} onClick={go}>Walk here</button>;
+  return <button type="button" className={className} onClick={() => walkTo(bbl)}>Walk here</button>;
 }
 
 /** The person on the pointer, with the name of the place under them. */

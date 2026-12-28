@@ -110,7 +110,7 @@ export const Calendar = memo(function Calendar({ f, lens, asOf, setAsOf, pick, g
             <div className="pf-cal-lane pf-ladder">
               {ladder.map((l) => (
                 <div key={l.y} className="pf-ladder-col" style={{ left: pct(l.m), width: `${(((l.end - l.m) / span) * 100).toFixed(2)}%` }}>
-                  {l.share > 0 && <div className={"pf-ladder-bar" + (l.share > 0.25 ? " pf-ladder-hot" : "")} style={{ height: `${Math.max(8, (l.share / peak) * 100)}%` }} />}
+                  {l.share > 0 && <div className="pf-ladder-bar" style={{ height: `${Math.max(8, (l.share / peak) * 100)}%` }} />}
                   {l.share >= 0.005 && <span className="pf-ladder-n">{Math.round(l.share * 100)}%</span>}
                 </div>
               ))}

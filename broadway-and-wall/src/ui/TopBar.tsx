@@ -4,18 +4,19 @@ import { useStore, type Page } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { currentCity } from "@/state/city";
 import { locAvailable, locLimit, locRate } from "@/iface/gen/credit";
-import { availability } from "@/iface/gen/space";
 import { aside, figuresOwed, nwOf, standingOf } from "@/ui/derive";
 import type { Standing } from "@/shared/types/engine/standing";
 import { openViewOn } from "@/ui/panels/shared";
 import { firmBookStress, firmOverheadMonthly } from "@/iface/gen/sim";
 import { barCfMonthly, freeRentNow } from "@/ui/kit/derive";
 import { portfolioOccupancy } from "@/iface/gen/leasing";
-import { usd, pct } from "./format";
+import { usd, usdSigned, pct } from "./format";
 import { nextDue } from "./nextDue";
 import { freeName } from "./LeaveGame";
 import { isIronman } from "@/shared/setup";
 import OpenItems from "./docket/OpenItems";
+import BarMore, { type BarFigure } from "./BarMore";
+import { useColumns, type Choice } from "./kit/Columns";
 import { DESKS, tabCounts, tabLabel, deskOf, deskCount, deskLanding } from "./desks";
 import DeltaChip from "@/ui/vitals/DeltaChip";
 import { usablePrev } from "@/ui/vitals/Waterfall";
@@ -152,6 +153,11 @@ function refitVitals(box: HTMLElement | null): (() => void) | undefined {
 }
 
 const SLIM = "(max-width: 960px)";
+/** The figures behind "More", which the player may put on the bar. */
+const PICKS: Choice[] = [
+  { id: "fund", label: "Fund cash", off: true }, { id: "rank", label: "Rank", off: true },
+  { id: "occ", label: "Occupancy", off: true }, { id: "market", label: "Market", off: true },
+];
 export default function TopBar() {
   useNativeReads();
   // the "End this game?" card, and whether its button takes a press yet
@@ -183,6 +189,7 @@ export default function TopBar() {
     setRailPref(next);
     try { localStorage.setItem("bw:rail", next); } catch { /* storage blocked */ }
   };
+  const picks = useColumns("topbar", PICKS);
   const fpsOn = useStore((s) => s.fpsOn);
   // When the meter is off, this selector is a constant 0 — so the once-a-second
   // MapView fps write cannot re-render the whole bar (and re-walk the book).
@@ -218,7 +225,7 @@ export default function TopBar() {
     if (!deferredGame) {
       return {
         waits: false, noDeeds: false,
-        nw: 0, cf: 0, occ: null as number | null, vacDpp: null as number | null,
+        nw: 0, cf: 0, occ: null as number | null,
         line: 0, counts: {} as ReturnType<typeof tabCounts>,
         dNw: null as number | null, nwSpark: [] as number[],
         dCf: null as number | null, dCfSince: null as number | null, free: null as ReturnType<typeof freeRentNow> | null,
@@ -257,18 +264,7 @@ export default function TopBar() {
     let monthOut = overhead + (deferredGame.facility?.monthlyPmt ?? 0);
     // what the fund pays on its buildings is no bill of yours
     for (const h of Object.values(deferredGame.holdings)) monthOut += (1 - fundPart(deferredGame, h)) * ((h.loan?.monthlyPmt ?? 0) + (h.mezz && h.mezz.balance > 0 ? h.mezz.monthlyPmt : 0));
-    // Office availability vs twelve months ago — the tell that predicts real
-    // rent falls (~93% in century windows). Direct cityVac sits on its
-    // frictional floor for years in a shortage and would print 0.0 forever.
     const hist = deferredGame.econ.history ?? [];
-    let vacDpp: number | null = null;
-    if (hist.length > 12) {
-      const now = availability(deferredGame.econ, "office");
-      const then = hist[hist.length - 13]?.avail?.office
-        ?? hist[hist.length - 13]?.vac?.office
-        ?? now;
-      vacDpp = (now - then) * 100;
-    }
     // THE ENGINE'S NUMBER, NOT A SECOND OPINION. This used to sum rentable
     // tenant feet over GROSS building area — its own haircut, which value.ts
     // explicitly forbids — so a fully-let building could never print 100%
@@ -312,7 +308,7 @@ export default function TopBar() {
     const due = nextDue(deferredGame, parcels);
     const bar = {
       waits: false, standing, dRank, due,
-      nw, cf, occ, vacDpp, line, lineLeft, counts, linePrev, monthOut, overhead,
+      nw, cf, occ, line, lineLeft, counts, linePrev, monthOut, overhead,
       noDeeds: Object.keys(deferredGame.holdings ?? {}).length === 0 && Object.keys(deferredGame.developments ?? {}).length === 0,
       dNw, nwSpark, dCf, dCfSince, free, dRateBp,
     };
@@ -326,7 +322,7 @@ export default function TopBar() {
     return was && was.seed === seed && was.month <= month ? { ...(was.bar as typeof bar), dNw: null, dCf: null, dRank: 0 } : { ...bar, waits: true, standing: null, dNw: null, dCf: null, dRank: 0 };
   }, [nativeReadsVersion(), deferredGame, deferredPrev]);
   const {
-    waits, nw, cf, occ, vacDpp, line, lineLeft, counts, monthOut, overhead, noDeeds, dNw, dCf, dCfSince, free, dRateBp, standing, dRank, due,
+    waits, nw, cf, occ, line, lineLeft, counts, monthOut, overhead, noDeeds, dNw, dCf, dCfSince, free, dRateBp, standing, dRank, due,
   } = vitals;
 
   // WHICH TOWN IS NOT ASKED HERE ANY MORE. The island, the size and the
@@ -425,6 +421,18 @@ export default function TopBar() {
   // when the clock starts; the player is watching months, not a glance card.
   useEffect(() => { if (advancing) setNwOpen(false); }, [advancing]);
 
+  // WHAT THE BAR DOES NOT CARRY (DECLUTTER.md): the figures behind "More", each with its page
+  const more: BarFigure[] = !game ? [] : [
+    dNw !== null && { id: "dnw", label: "Net worth, this month", value: usdSigned(dNw) },
+    dCf !== null && dCfSince !== null && { id: "dcf", label: `Cash flow since ${monthLabel(dCfSince)}`, value: `${usdSigned(dCf * 12)}/yr` },
+    !!free && free.left >= 1000 && { id: "free", label: "Free rent left", value: usd(free.left), note: `to ${monthLabel(free.until)}` },
+    (game.loc?.balance ?? 0) > 0 && { id: "loc", label: "Line of credit", value: `${usd(game.loc!.balance)} drawn`, note: `${locRate(game).toFixed(2)}%`, go: () => setPage("debt", "Line of credit") },
+    !!game.fund && !game.fund.settled && { id: "fund", label: "Fund cash", value: usd(game.fund.cash), go: () => setPage("investors") },
+    !!standing && { id: "rank", label: "Rank", value: `${standing.rank} of ${standing.of}`, note: dRank !== 0 && `${dRank > 0 ? "up" : "down"} ${Math.abs(dRank)}`, go: () => { openViewOn("players", "street"); setPage("players"); } },
+    occ !== null && { id: "occ", label: "Occupancy", value: `${(100 * occ).toFixed(1)}%`, go: () => setPage("leasing") },
+    { id: "market", label: "Market", value: `Base rate ${pct(game.econ.indexRate)}`, note: `${dRateBp !== null ? `${dRateBp > 0 ? "+" : ""}${dRateBp} bps in 12 mo, ` : ""}jobs: ${game.econ.phase}`, go: () => setPage("economy") },
+  ].filter((x) => !!x) as BarFigure[];
+
   return (
     <>
     <div className="topbar" ref={barRef}>
@@ -475,18 +483,16 @@ export default function TopBar() {
               // outgoings still in it is not an alarm.
               const tight = left < monthOut;
               const over = drawn - line;
-                            // Drawn, the line costs money every month: show what it charges.
-              const rate = locRate(game);
-              return (
+                            return (
                 // drop 4, with Firm: the last tile to go, and only where the bar cannot
                 // hold date, cash and net worth otherwise (a phone: at 390 px it pushed
                 // Net worth off the screen). The Capital desk has it a tap away.
                 <Stat label="Available credit" value={waits ? "" : over > 0 ? `${usd(over)} over limit` : usd(left)} n={left} bad={tight && !waits} w={72} keep drop={drawn > 0 ? 5 : 4}
-                  delta={drawn > 0 ? <span className={"tstat-of tstat-used" + (tight ? " neg" : "")}>{usd(drawn)} drawn, {rate.toFixed(2)}%</span> : null}
+                  delta={drawn > 0 ? <span className={"tstat-of tstat-used" + (tight ? " neg" : "")}>{usd(drawn)} drawn</span> : null}
                   onClick={() => setPage("debt", "Line of credit")} />
               );
             })()}
-            {game.fund && !game.fund.settled && (
+            {game.fund && !game.fund.settled && (picks.has("fund") || game.fund.cash < 0) && (
               <Stat
                 // "VEHICLE" read as nothing to a player (playtest I6): it is the fund's own cash
                 label="Fund cash"
@@ -515,14 +521,6 @@ export default function TopBar() {
                 title="Net worth. Assets at appraised value less debt and tenant deposits."
                 onClick={toggleNwPop}
                 expanded={nwOpen}
-                delta={dNw !== null ? (
-                  <DeltaChip
-                    value={dNw}
-                    fmt={usd}
-                    epsilon={10_000}
-                    title="Change vs last month"
-                  />
-                ) : null}
               />
               {nwOpen && (
                 <div
@@ -543,14 +541,13 @@ export default function TopBar() {
                 1680px — and the whole stats box hides under 760px — so the
                 occupancy readout the player asked for never appeared on a
                 normal screen. Vitals stay up. */}
-            {standing && (
+            {standing && picks.has("rank") && (
               <Stat
                 label="Rank"
                 value={`${standing.rank} of ${standing.of}`}
                 delta={dRank !== 0 ? <span className={"tstat-rank " + (dRank > 0 ? "up" : "down")}>{dRank > 0 ? `+${dRank}` : `−${-dRank}`}</span> : null}
                 drop={1}
                 w={72}
-                bad={dRank < 0}
                 title="Rank by net worth among property firms."
                 onClick={() => { openViewOn("players", "street"); useStore.getState().setPage("players"); }}
               />
@@ -566,14 +563,6 @@ export default function TopBar() {
                 keep
                 drop={(game.loc?.balance ?? 0) > 0 ? 4 : undefined}   // (a line in use pays the bills: what is left on it outlasts this)
                 w={72}
-                delta={free && free.left >= 1000 ? <span className="tstat-of">less {usd(free.left)} free rent</span> : dCf !== null ? (
-                  <DeltaChip
-                    value={dCf * 12}
-                    fmt={usd}
-                    epsilon={12_000}
-                    title={`Change vs ${dCfSince !== null ? monthLabel(dCfSince) : "last month"}`}
-                  />
-                ) : null}
                 title={`Cash flow. NOI and interest earned less debt service and G&A (${usd(overhead * 12)}/yr), this month x 12. Before TI, LC, upkeep, capex and tax. Construction interest is paid from the loan.${free && free.left >= 1000 ? ` Free rent of ${usd(free.left)} comes off it to ${monthLabel(free.until)}.` : ""}`}
               />
             </span>
@@ -598,11 +587,10 @@ export default function TopBar() {
             <OpenItems />
             {/* Occupancy once there is a building to occupy; "—" was the first
                 thing a new player read. */}
-            {occ !== null && (
+            {occ !== null && picks.has("occ") && (
             <Stat
               label="Occupancy"
               value={(100 * occ).toFixed(1) + "%"}
-              bad={occ !== null && occ < 0.8}
               drop={2}
               w={64}
               title="Occupancy. Leased sf / rentable sf."
@@ -615,7 +603,7 @@ export default function TopBar() {
                 vacancy tell turning it red when the market is softening. The
                 full picture is a click away on City → Markets (the owner asked for Markets
                 to open, not Pulse). */}
-            <span className="vital-pair">
+            {picks.has("market") && <span className="vital-pair">
               <Stat
                 label="Market"
                 // THE TEN-YEAR (owner, Oct 2026: one rate on the bar). The yield
@@ -623,7 +611,6 @@ export default function TopBar() {
                 // cap rates spread over. Floating loans and the line reset on the
                 // short index (SOFR) instead; it and the Fed are on hover.
                 value={`Base rate ${pct(game.econ.indexRate)}, jobs: ${game.econ.phase}`}
-                bad={vacDpp !== null && vacDpp >= 2}
                 drop={3}   // (Rank goes first: the market left the bar just when a loan came due, first time player 23)
                 w={150}
                 onClick={() => setPage("economy")}
@@ -638,12 +625,13 @@ export default function TopBar() {
                 ) : null}
                 title={`10-year Treasury. SOFR ${pct(game.econ.shortIndex ?? game.econ.indexRate)}, Fed funds ${pct(game.econ.nat?.policy ?? game.econ.indexRate)}. Jobs phase: dated from the city's job count, some months after it turns. Rents and prices can turn first.`}
               />
-            </span>
+            </span>}
             {/* The firm's own trouble, only when there is some. */}
             {(() => {
               const book = firmBookStress(game);
               return book.bad && !game.gameOver ? <Stat label="Firm" value={book.label} bad drop={4} w={64} title={book.title} onClick={() => setPage("debt")} /> : null;
             })()}
+            <BarMore picks={picks.items} of={more} />
           </div>
           </div>
         </div>

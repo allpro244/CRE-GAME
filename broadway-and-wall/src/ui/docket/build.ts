@@ -260,8 +260,7 @@ export function buildDocket(
       // bank) cannot be snoozed: "Later" on it hid a three-month receiver window.
       urgent: urgentKey(a.key) || a.critical || (letter?.referred || (deal && contractLastM(deal) <= month) ? true : undefined),
       title: head === "nonrenew" ? declined(a.key.split(":")[1], a.label)
-        // (the engine's row rounds a small firm to "$0.4M")
-        : head === "take-private" && game.takePrivate?.offer ? a.label.replace(/\$[\d.]+M/, usd(game.takePrivate.offer.ask)) : a.label,
+        : a.label,
       // THE TERMS ON THE ROW. Sign / Counter / Decline sat on a line that
       // said only "LOI from X" — a blind decision. The letter's own size,
       // term, rent against the market the Deals desk quotes, and the cheque
@@ -620,7 +619,7 @@ export function buildDocket(
   // urgent, then anything with a deadline, soonest first; the rest after, in
   // the causal order. The rail draws the two groups from this order.
   // Your own buildings and contracts before what is only offered to you, whatever its date (first time player 11).
-  const offered = (it: DocketItem) => /^(early-looks?|broker|watch|reo|note|private-ask|private-borrow|street-book|take-private|buybox-offer)\b/.test(it.key);
+  const offered = (it: DocketItem) => /^(early-looks?|firm-offer|broker|watch|reo|note|private-ask|private-borrow|street-book|take-private|buybox-offer)\b/.test(it.key);
   const owed = (it: DocketItem) => it.urgent ? 0 : (it.due !== undefined ? 1 : 3) + (offered(it) ? 1 : 0);
   live.sort((a, b) => (b.nudge ? 1 : 0) - (a.nudge ? 1 : 0) || owed(a) - owed(b)
     || (a.due !== undefined && b.due !== undefined ? a.due - b.due : 0) || CAT_ORDER[a.cat] - CAT_ORDER[b.cat]);

@@ -357,6 +357,27 @@ fn terms_json(s: &GameState, p: &P, firm_id: &str, price: f64, financing: &str) 
     run_close(s, p, firm_id, &q, price, financing).1.json()
 }
 
+/// WHAT THE PARTS WOULD FETCH: the firm bought on a copy by a buyer with the money, and a broker's call for offers run on each
+/// building as its new owner's (sales.rs best_bid_today, what the Sell page says of a building of yours), one at a time. A
+/// project counts at what the town's builders would pay for it. The sum less selling costs and the debt, plus the cash, is
+/// `net`. An appraisal is not a bid: 124 firms' best bids came to 75 to 82% of theirs (FINDINGS_DETAIL.md APPRAISAL-GAP-b).
+fn parts_json(s: &GameState, p: &P, firm_id: &str) -> Value {
+    let Some(q) = quote(s, p, firm_id) else { return Value::Null };
+    let mut rich = s.clone();
+    rich.cash = JsNum(max(0.0, rich.cash.0) + 10.0 * (q.gross + q.debt + max(0.0, q.cash)));
+    let (Ok(mut own), _) = run_close(&rich, p, firm_id, &q, q.ask, "cash") else { return Value::Null };
+    let mut net = q.cash - q.debt;
+    let bids: Vec<Value> = q.deed_rows.iter().map(|(bbl, _, value, _)| {
+        let bid = if own.developments.get(bbl).is_some() { q.deed_values.iter().find(|x| x.0 == *bbl).map_or(0.0, |x| x.1) } else {
+            let rec = lots::resolve_rec(p, &own, &mut TownSnap::new(&own, p), bbl);
+            rec.map_or(0.0, |rec| crate::month::sales::best_bid_today(&mut own, p, &rec, bbl, *value))
+        };
+        net += bid - crate::month::firmplans::street_sale_cost(bid, s);
+        serde_json::json!({ "bbl": bbl, "bid": n(round(bid)) })
+    }).collect();
+    serde_json::json!({ "bids": bids, "net": n(round(net)) })
+}
+
 pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
     Some(match name {
         "offerTakePrivate" => {
@@ -364,6 +385,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             lots::with_parcels(|p| offer_take_private(s, p, &id, px, &fin))
         }
         "takePrivateQuote" => { let id = super::text(a, 0); let v = lots::with_parcels(|p| quote_json(s, p, &id)); Outcome { ret: Some(v), ..Default::default() } }
+        "takePrivateParts" => { let id = super::text(a, 0); let v = lots::with_parcels(|p| parts_json(s, p, &id)); Outcome { ret: Some(v), ..Default::default() } }
         "takePrivateTerms" => {
             let (id, px, fin) = (super::text(a, 0), num(a, 1), arg(a, 2).as_str().unwrap_or("cash").to_string());
             let v = lots::with_parcels(|p| terms_json(s, p, &id, px, &fin));

@@ -176,8 +176,45 @@ fn a_listed_building_counts_at_no_more_than_its_listing() {
     assert_eq!((after["listed"].clone(), n(&after, "listedAsk")), (json!(1), px));
 }
 
+#[cfg_attr(test, test)]
+fn the_parts_are_counted_at_what_bidders_would_pay() {
+    town(M120);
+    look(|s| s.cash = JsNum(3e9));
+    let start = look(|s| s.clone());
+    let mut shares: Vec<f64> = Vec::new();
+    let mut checked = 0;
+    for id in ids() {
+        look(|s| *s = start.clone());
+        let q = ask("takePrivateQuote", json!([id]));
+        if q["available"] != true || q["deeds"].as_array().unwrap().len() > 25 { continue; }
+        let t = std::time::Instant::now();
+        let parts = ask("takePrivateParts", json!([id]));
+        let took = t.elapsed().as_millis();
+        let bids = parts["bids"].as_array().unwrap();
+        assert_eq!(bids.len(), q["deeds"].as_array().unwrap().len());
+        let sum: f64 = bids.iter().map(|b| n(b, "bid")).sum();
+        println!("{}: {} buildings, bids {:.0}% of appraisals, net {:.0} and {:.0} at appraisals, {took} ms", q["name"], bids.len(), 100.0 * sum / n(&q, "gross"), n(&parts, "net"), n(&q, "apart"));
+        shares.push(sum / n(&q, "gross"));
+        // the figure said before the purchase is what the Sell page says after it
+        if checked < 3 && n(&q, "cash") >= 0.0 {
+            offer(&id, n(&q, "ask"));
+            assert!(yours(&id));
+            for (b, d) in bids.iter().zip(q["deeds"].as_array().unwrap()) {
+                if !d["work"].is_null() { continue; }
+                let now = ask("streetBestBid", json!([d["bbl"], { "ask": d["value"] }]));
+                assert!((now.as_f64().unwrap() - n(b, "bid")).abs() <= 1.0, "{}: said {}, and it is {now}", d["address"], b["bid"]);
+            }
+            checked += 1;
+        }
+    }
+    assert!(checked == 3);
+    shares.sort_by(f64::total_cmp);
+    println!("{} firms, the middle one's bids {:.0}% of its appraisals", shares.len(), 100.0 * shares[shares.len() / 2]);
+}
+
 #[cfg(not(test))]
 fn main() {
+    the_parts_are_counted_at_what_bidders_would_pay();
     figures();
     a_firm_a_month_late_is_no_giveaway();
     a_competitor_that_would_pay_more_goes_over_you();

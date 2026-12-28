@@ -20,7 +20,7 @@
 | New loans | 36.6 | 43.3 |
 | Failed loan tests | 3.16 | 4.10 |
 | Forced sales | 3.46 | 4.50 |
-| Average worth of a building, index | 319 | 319 |
+| Worth of a building, a square foot, inflation taken out | $319 | $319 |
 
 Worse: more loan tests fail and more sales are forced (that rise could be luck, 6% odds). Shop space in trades the town has too much of drifts further by year 10 (2.52% to 3.04%).
 

@@ -662,16 +662,16 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         }.unwrap_or(crate::month::playerworkout::Head { m: Some(w.saleM.filter(|_| stage == "foreclosure").unwrap_or(w.decideM).0), pays: false });
         let left = head.m.map_or(f64::INFINITY, |m| max(0.0, m - month));
         // WHILE THE PAYMENTS ARE MET IT DOES NOT FILE: the row said "within 1 month" for seven months running
-        let waits = stage == "notice" && !servicing && head.pays && matches!(w.cause, WorkoutCause::Balloon | WorkoutCause::Covenant);
+        let waits = stage == "notice" && !servicing && (head.pays || head.m.is_none());
         let before = |m: f64| month_label(m - 1.0);
-        let was = w.wasSaleM.map_or(String::new(), |m| format!(", moved from {}", month_label(m.0)));
+        let was = w.wasSaleM.filter(|m| Some(*m) != w.saleM).map_or(String::new(), |m| format!(", moved from {}", month_label(m.0)));
         let label = if stage == "foreclosure" { format!("{} is foreclosing on {a}. Auction {}{was}", w.lender, month_label(head.m.unwrap_or(w.decideM.0))) }
             else if stage == "forbearance" { format!("{}: loan on {a} extended to {}. {} due then", w.lender, month_label(w.decideM.0), money(w.cure.0)) }
             else if servicing { format!("{a}: loan in default, payments current ({} months paid)", ns(w.servicedMs.map_or(0.0, |v| v.0))) }
             else if waits {
                 match head.m {
                     Some(m) => format!("{}: {} past due on {a}. Repay, refinance or sell by {}, or it can foreclose. Sooner if a payment is missed", w.lender, money(w.cure.0), before(m)),
-                    None => format!("{} wants {} paid down on {a}. It forecloses if a payment is missed", w.lender, money(w.cure.0)),
+                    None => format!("{} wants {} {} on {a}. It forecloses if a payment is missed", w.lender, money(w.cure.0), if w.cause == WorkoutCause::Arrears { "of missed payments" } else { "paid down" }),
                 }
             }
             else { format!("{}: {} due on {a} by {}, or it can foreclose", w.lender, money(w.cure.0), head.m.map_or_else(|| month_label(month), before)) };

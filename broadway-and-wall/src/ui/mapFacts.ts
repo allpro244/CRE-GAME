@@ -3,6 +3,7 @@
 // overlays (src/godot) and the old map draw the same chips from the same code; nothing here
 // imports a map library.
 import { dueWords } from "@/ui/workoutDate";
+import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
@@ -180,11 +181,13 @@ export function calloutFor(g: GameState, bbl: string | null, parcels: ParcelTabl
 let memoGame: GameState | null = null;
 let memoParcels: ParcelTable | null = null;
 let memoBadges: Badge[] = [];
+let memoReads = -1;
 export function cachedBadges(g: GameState, parcels: ParcelTable): Badge[] {
-  if (g !== memoGame || parcels !== memoParcels) {
+  if (g !== memoGame || parcels !== memoParcels || memoReads !== nativeReadsVersion()) {
     memoBadges = badgesFor(g, parcels);
     memoGame = g;
     memoParcels = parcels;
+    memoReads = nativeReadsVersion();
   }
   return memoBadges;
 }

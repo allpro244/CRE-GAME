@@ -89,7 +89,7 @@ export function eventsBetween(a: Facts, g: GameState, told: ToldTests = {}): Mon
     const was = a.loans.get(bbl);
     if (!h.loan || !was || was.originM !== h.loan.originM) continue;
     const paid = (h.loan.curedPaid ?? 0) - was.paid;
-    if (morePaid(bbl, paid, m, told, a.cash)) paids.push({ bbl, paid });
+    if (morePaid(bbl, paid, a.month, m, told, a.cash)) paids.push({ bbl, paid });
   }
   if (paids.length === 1) out.push({ key: `paid:${paids[0].bbl}:${m}`, kind: "paid", m, ...paids[0] });
   else if (paids.length) out.push({ key: `paids:${m}`, kind: "paids", m, bbl: "", loans: paids.sort((x, y) => y.paid - x.paid) });
@@ -129,7 +129,7 @@ export function eventsBetween(a: Facts, g: GameState, told: ToldTests = {}): Mon
 /** The paydowns that were as the player was told: a line, and no card. */
 export const paidAsSaid = (a: Facts, g: GameState, told: ToldTests, addr: (bbl: string) => string): string[] => Object.entries(g.holdings).flatMap(([bbl, h]) => {
   const was = a.loans.get(bbl), paid = h.loan && was?.originM === h.loan.originM ? (h.loan.curedPaid ?? 0) - was.paid : 0;
-  return paid > BIG_PAYDOWN * Math.max(1, a.cash) && !morePaid(bbl, paid, g.month, told, a.cash) ? [`${usd(paid)} paid at ${addr(bbl)}'s loan test`] : [];
+  return paid > BIG_PAYDOWN * Math.max(1, a.cash) && !morePaid(bbl, paid, a.month, g.month, told, a.cash) ? [`${usd(paid)} paid at ${addr(bbl)}'s loan test`] : [];
 });
 
 /** What a month moved without a building's name on it: your loans to the fund, and the credit line. Said when it is over 5% of what cash you had, or your cash is spent. */

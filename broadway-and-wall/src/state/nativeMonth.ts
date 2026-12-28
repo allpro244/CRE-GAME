@@ -262,7 +262,8 @@ export async function finishNativeMonth(text: string, prev: GameState, parcels: 
 }
 
 /** A month of a turn played ahead: how many from the state on screen, where it waits, its text where the page has it, and the rule its months were played under. */
-export type Reached = { months: number; key: string; text: string | null; rule: Rule };
+/** `paidWas`: what the loans' tests had taken by the month before it. */
+export type Reached = { months: number; key: string; text: string | null; rule: Rule; paidWas?: Record<string, number> };
 /** [K] The months played ahead: a Year click's. */
 export const MONTHS_AHEAD = 12;
 /** [K] The months ahead the page has the text of: the next Month click's, and the one after it. */
@@ -373,7 +374,7 @@ export class MonthsAhead {
   /** The same where it is here already, with the furthest month a turn from the state on screen would go past, or end on. */
   landed(n = this.at + 1): Ahead | null {
     const step = this.steps.get(n), m = this.goal(), far = this.steps.get(m);
-    return step?.text ? { text: step.text, key: step.key, cut: step.cut, said: step.said, further: far && m > n ? { months: m - this.at, key: far.key, text: far.text ?? null, rule: this.ruleAt.get(this.at)! } : null } : null;
+    return step?.text ? { text: step.text, key: step.key, cut: step.cut, said: step.said, further: far && m > n ? { months: m - this.at, key: far.key, text: far.text ?? null, rule: this.ruleAt.get(this.at)!, paidWas: this.ruleAt.get(m - 1)?.paid } : null } : null;
   }
   /** The month a Year click would end on, or the furthest one looked at (0: not known). */
   private goal(): number {
@@ -466,16 +467,17 @@ export class MonthsAhead {
   }
   /** Month n is held now: which of the turns from the months before it it stops, and what would stop one from its own. */
   private told: ToldTests | null = null;
+  private paidWas: Record<string, number> | undefined;
   private async lookAt(n: number): Promise<void> {
     const from = [...this.ruleAt].filter(([b]) => b >= this.at && b < n && !this.stopped.has(b));
     const month = this.on.month + n - this.at, addr = (b: string) => this.parcels[b]?.address ?? b;
     const money = moneyHeld(this.on, month, this.parcels, (name, args) => heldRead(this.call, name, args));
-    const told = this.told ?? toldTests();
+    const told = this.told ?? toldTests(), paidWas = this.ruleAt.get(n - 1)?.paid ?? this.paidWas;
     await Promise.all([
-      Promise.all([heldRead(this.call, "stopRuleData", [seenOf(this.seen)]), money]).then(([r, m]) => { const mine = moneyRule(month, m, told); this.told = mine.told; this.ruleAt.set(n, { ...r as StopRuleData, ...mine }); }),
+      Promise.all([heldRead(this.call, "stopRuleData", [seenOf(this.seen)]), money]).then(([r, m]) => { const mine = moneyRule(month, m, told); this.told = mine.told; this.paidWas = mine.paid; this.ruleAt.set(n, { ...r as StopRuleData, ...mine }); }),
       ...from.map(async ([b, rule]) => {
         const [engines, m] = await Promise.all([heldRead(this.call, "stopAt", [rule]), money]);
-        if ((engines || newMoney(rule, month, m, addr)) && !this.stopped.has(b)) this.stopped.set(b, n);
+        if ((engines || newMoney({ ...rule, paid: paidWas }, month, m, addr)) && !this.stopped.has(b)) this.stopped.set(b, n);
       }),
     ]);
     if (this.looked >= n - 1) this.looked = n;
@@ -550,7 +552,7 @@ export type Ahead = { text: string; key: string; cut?: boolean; said?: Said; fur
  * The furthest month lane 1 has played that a turn of `cap` months under `rule` would reach, now held on lane 0. Null where
  * it waits no more: lane 0 still holds the state the turn starts from.
  */
-async function takeAhead(ahead: Ahead, rule: StopRuleData, cap: number, call: EngineCall): Promise<{ months: number; text: string | null } | null> {
+async function takeAhead(ahead: Ahead, rule: StopRuleData, cap: number, call: EngineCall): Promise<{ months: number; text: string | null; paidWas?: Record<string, number> } | null> {
   const { further } = ahead;
   if (further && further.months <= cap && goesOn(further.rule, rule) && await call("state_take", further.key) === "") return further;
   return await call("state_take", ahead.key) === "" ? { months: 1, text: ahead.text } : null;
@@ -594,6 +596,7 @@ export async function nativeSpan(
     const rule: Rule = { ...asked0 as StopRuleData, ...moneyRule(s.month, money0, toldTests()) };
     checkLane();
     const taken = ahead ? await takeAhead(ahead, rule, cap, call) : null;
+    let paidWas = taken?.paidWas ?? rule.paid;
     checkLane();
     // The runner updates its own parcel table. No page code needs the intermediate
     // states. Preserve every tick and every stop check, including the last one.
@@ -605,7 +608,8 @@ export async function nativeSpan(
         if (tick.at !== null) throw new Error(`native span stopped at entry ${tick.at}`);
       }
       const [engines, going] = await Promise.all([heldRead(call, "stopAt", [rule]) as Promise<AttentionItem | null>, money(s.month + i)]);
-      const fresh = engines ?? (newMoney(rule, s.month + i, going, addr) as AttentionItem | undefined) ?? null;
+      const fresh = engines ?? (newMoney({ ...rule, paid: paidWas }, s.month + i, going, addr) as AttentionItem | undefined) ?? null;
+      paidWas = going.paid;
       checkLane();
       if (!fresh && i < cap) continue;
       const text = (played && taken?.text) || await ok(call("state_held", "cuts"), "state_held");

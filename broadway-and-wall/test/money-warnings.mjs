@@ -49,7 +49,7 @@ assert.deepEqual(M.loanTests({ month: 4, holdings: { b: { bbl: "b", loan: { ...l
 const addr = () => "1 Anchor Ln";
 const test = { bbl: "b", kind: "DSCR", testM: 14, need: 200_000, have: 1e6, at: 1, limit: 1.2 };
 const talk = { bbl: "c", agreed: true, openedM: 0, closeByM: 5, deposit: 422_000, theirPrice: 9e6, sellerName: "Aldous Vane" };
-const now = (tests, x = {}) => ({ contracts: new Map(), tests, paid: {}, have: Infinity, ...x });
+const now = (tests, x = {}) => ({ contracts: new Map(), tests, paid: {}, have: {}, ...x });
 const stop = (month, n, told = {}, rule = {}) => M.newMoney({ money: [], told, ...rule }, month, n, addr)?.key;
 const told = (m, x = {}, was = {}) => M.tell(m, [{ ...test, ...x }], was);
 assert.equal(stop(4, now([test])), "loan-test:b");
@@ -69,10 +69,13 @@ assert.equal(stop(14, now([after]), told(13)), undefined);
 assert.equal(stop(16, now([after]), told(13)), "loan-last:b");
 assert.equal(stop(17, now([{ ...test, testM: 20 }]), M.tell(16, [], told(13))), "loan-test:b", "once it has passed a test, a new failure is new");
 // the month it is made stops for more than was said, and for nothing else
-const took = (paid) => now([], { paid: { b: paid }, have: 800_000 });
+const took = (paid) => now([], { paid: { b: paid }, have: { b: 800_000 } });
 assert.equal(stop(14, took(200_000), told(13), { paid: { b: 0 } }), undefined, "paid as it was told");
 assert.equal(stop(14, took(300_000), told(13), { paid: { b: 0 } }), "loan-paid:b", "more than was told");
 assert.equal(stop(14, took(300_000), {}, { paid: { b: 0 } }), "loan-paid:b", "never told");
+assert.equal(stop(15, took(40_000), {}, { paid: { b: 0 } }), undefined, "a small one is a line of news");
+assert.equal(M.newMoney({ told: {}, paid: { b: 0, f: 0 } }, 14, now([], { paid: { b: 40_000, f: 9_000 }, have: { b: 1e6, f: 1e6 } }), addr), undefined, "each against the cash that pays it");
+assert.equal(stop(5, now([{ ...test, loanM: 5 }]), told(4, { loanM: 0 })), "loan-test:b", "a new loan's test is new");
 assert.equal(stop(4, now([], { contracts: new Map([["contract-last:c", "x"]]) })), "contract-last:c");
 assert.equal(stop(5, now([], { contracts: new Map([["contract-last:c", "x"]]) }), {}, { money: ["contract-last:c"] }), undefined);
 
@@ -81,7 +84,7 @@ const g = { month: 4, seed: 1, cash: 1e6, holdings: { b: { bbl: "b", apprM: 0, l
 const asked = [];
 const ask = async (n) => { asked.push(n); return { loanTestAhead: read(200_000), fundableNow: 1e6 }[n]; };
 assert.deepEqual((await M.moneyHeld(g, 13, {}, ask)).tests.map((t) => [t.bbl, t.need]), [["b", 200_000]]);
-assert.deepEqual((await M.moneyHeld(g, 13, {}, async (n) => ({ loanTestAhead: { firstM: null, fails: null, paid: 70_000 }, fundableNow: 9e5 })[n])), { contracts: new Map(), tests: [], paid: { b: 70_000 }, have: 9e5 });
+assert.deepEqual((await M.moneyHeld(g, 13, {}, async (n) => ({ loanTestAhead: { firstM: null, fails: null, paid: 70_000 }, fundableNow: 9e5 })[n])), { contracts: new Map(), tests: [], paid: { b: 70_000 }, have: { b: 9e5 } });
 asked.length = 0;
 { const n = await M.moneyHeld({ ...g, noAutoCure: true }, 4, {}, ask); assert.deepEqual([[...n.contracts.keys()], n.tests], [["contract-last:c"], []]); }
 assert.equal(asked.length, 0);
@@ -102,7 +105,8 @@ const gp = { month: 4, seed: 1, cash: 1e6, holdings: {}, talks: {}, facility: po
 Object.assign(w, { facilityMetrics: () => ({ dscr: 1.0, ltv: 0.6 }), facilityCureNeed: () => 900_000, fundableNow: () => 1e6 });
 assert.deepEqual(M.loanTests(gp, {}), [p1]);
 assert.deepEqual(M.newMoney({ told: {} }, 11, now([p1]), addr), { key: "loan-last:facility", label: "Portfolio facility: Jan 2001 DSCR test takes about $900K of cash, rough estimate" });
-assert.equal(stop(12, now([{ ...p1, testM: 13 }]), M.tell(11, [p1], {})), undefined, "tested every month, it is not new every month");
+assert.equal(stop(13, now([{ ...p1, testM: 14 }]), M.tell(11, [p1], {})), undefined, "tested every month, it is not new every month");
+assert.equal(stop(12, now([]), M.tell(11, [p1], {})), "loan-paid:facility", "the month it is tested");
 const askPool = async (n) => ({ facilityMetrics: { dscr: 1.0, ltv: 0.6 }, facilityCureNeed: 900_000, fundableNow: 1e6 })[n];
 assert.deepEqual((await M.moneyHeld(gp, 11, {}, askPool)).tests.map((t) => t.bbl), ["facility"]);
 assert.equal(M.cardHolds(M.testCards(gp, [p1], {})[0], gp), true);

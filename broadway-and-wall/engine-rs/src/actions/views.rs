@@ -162,7 +162,7 @@ fn tax(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
                 let t = crate::month::loantest::ahead(s, dv, &rec, &h, 12.0, 0.0);
                 // a loan that floats: the same test with its rate a quarter point higher, the usual step of the Fed's
                 let up = t.fails.as_ref().filter(|f| f.need > 0.0 && h.loan.val().is_some_and(crate::month::balloon::floats))
-                    .and_then(|_| crate::month::loantest::ahead(s, dv, &rec, &h, 12.0, RATE_STEP).fails).map(|f| f.need);
+                    .and_then(|f| crate::month::loantest::ahead(s, dv, &rec, &h, 12.0, RATE_STEP).fails.filter(|u| u.need > 0.0 && u.test_m == f.test_m)).map(|f| f.need);
                 let kind = |dscr: bool| if dscr { "DSCR" } else { "LTV" };
                 json!({ "firstM": t.first_m, "fails": t.fails.map(|f| {
                     let mut o = json!({ "kind": kind(f.dscr), "testM": f.test_m, "need": f.need, "at": f.at, "limit": f.limit });

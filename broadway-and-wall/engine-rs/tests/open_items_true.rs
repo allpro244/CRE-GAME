@@ -99,6 +99,12 @@ fn a_default_has_one_date() {
     assert!(it.label.contains(&format!("by {}", month_label(m + 1.0))), "{}", it.label);
     let it = row("workout:", file(json!({ "stage": "foreclosure", "decideM": m + 20.0, "saleM": m + 20.0, "wasSaleM": m - 4.0 }))).unwrap();
     assert!(it.label.contains(&format!("Auction {}, moved from {}", month_label(m + 20.0), month_label(m - 4.0))), "{}", it.label);
+    let it = row("workout:", file(json!({ "stage": "foreclosure", "decideM": m + 20.0, "saleM": m + 20.0, "wasSaleM": m + 20.0 }))).unwrap();
+    assert!(!it.label.contains("moved"), "{}", it.label);
+    // missed payments, and the money for the next one: the lender waits, and no date is named
+    let arrears = file(json!({ "cause": "arrears", "cure": 4e4 }));
+    let it = row("workout:", move |s| { arrears(s); (s.cash, s.loc.balance) = (JsNum(5e6), JsNum(0.0)); }).unwrap();
+    assert!(it.label.contains("$40K of missed payments") && it.label.contains("if a payment is missed"), "{}", it.label);
     // and the page's read is the same date
     look(|s| file(json!({}))(s));
     let head: Value = serde_json::from_str(actions::act_held("workoutHead", &json!([b]).to_string()).unwrap().split('\u{1}').nth(1).unwrap()).unwrap();

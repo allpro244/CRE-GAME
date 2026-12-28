@@ -1728,6 +1728,8 @@ pub struct LOI {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub moneyPct: Option<JsNum>,
     /// the most fit-out it has a use for, $/sf
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub buildPsf: Option<JsNum>,
+    /// the player's listing broker brought it, on a building still going up (month/signing.rs `brokered`)
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub broker: Option<bool>,
     /// why its counter took the shape it did
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub counterWhy: Option<String>,
 }

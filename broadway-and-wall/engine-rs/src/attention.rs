@@ -635,7 +635,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         for l in &s.lois {
             let h = s.holdings.get(&l.bbl);
             let c = crate::month::signing::loi_signing_cash(l);
-            if crate::month::signing::vehicle_signs(s, h) { vehicle += c; } else { committed += max(0.0, c - crate::month::signing::lease_up_room(h)); }
+            if crate::month::signing::vehicle_signs(s, h) { vehicle += c; } else { committed += crate::month::signing::signing_need(s, l); }
         }
         if vehicle > 0.0 && crate::month::signing::vehicle_purse(s) - vehicle < crate::month::fund::fund_reserve(s) {
             out.push(item("ti-book-fund".into(), format!("Signing every open LOI on fund buildings costs {}, more than the fund can spend above its reserve", money(vehicle))));

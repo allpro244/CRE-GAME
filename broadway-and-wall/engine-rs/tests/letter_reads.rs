@@ -60,3 +60,6 @@ fn a_letters_bill_is_what_signing_takes() {
     })
     .unwrap();
 }
+
+#[cfg(not(test))]
+fn main() { a_letters_bill_is_what_signing_takes(); }

@@ -59,12 +59,41 @@ pub struct SigningBill {
     pub deposit: f64,
     /// paid by the construction lender's lease-up reserve, the deed's partner, or the fund: not the player's cash
     pub others: f64,
+    /// of `others`, what the fund pays on a deed it owns part of
+    pub fund_part: f64,
+    /// what the player must find today, from cash and then the line, before the letter can be signed (`signing_need`)
+    pub need: f64,
     /// the commission, when cash cannot cover it: owed and paid later
     pub later: f64,
     /// what leaves the player's cash on the day; below 0, cash comes in
     pub now: f64,
     /// the deed is the fund's, and its purse pays
     pub fund: bool,
+}
+/// What the deed's other owner puts into a signing's `leasing` and `wall` cheques, `reserve` of them drawn from the lender: a
+/// partner its share, the fund its share as far as its money goes (the player lends it the rest: `fund::vehicle_reimburse`).
+/// Each cheque is split in whole dollars, as the books split it (`partner_funds`, `fund::log_books_deed`).
+fn co_owner_pays(s: &GameState, bbl: &str, leasing: f64, wall: f64, reserve: f64) -> (f64, bool) {
+    let Some(h) = s.holdings.get(bbl) else { return (0.0, false) };
+    if fund::co_share_on(s, h) > 0.0 {
+        let Some((share, purse)) = credit::fund_side(s, bbl) else { return (0.0, false) };
+        return (max(0.0, min(purse, round(leasing * share) + round(wall * share) - round(reserve * share))), true);
+    }
+    let share = h.jv.as_ref().map_or(0.0, |j| j.share.0);
+    if !(share > 0.0) { return (0.0, false); }
+    let first = min(leasing, reserve);
+    (round(max(0.0, leasing - first) * share) + round(max(0.0, wall - (reserve - first)) * share), false)
+}
+/// WHAT SIGNING ASKS OF THE PLAYER TODAY: the fit-out and the wall, less the deposit and what the lender's reserve, a partner
+/// or the fund pays of them. The commission is not in it (it can be owed). On the fund's own deed, what its purse cannot pay.
+pub fn signing_need(s: &GameState, l: &LOI) -> f64 {
+    let h = s.holdings.get(&l.bbl);
+    let cost = loi_signing_cash(l);
+    if vehicle_signs(s, h) { return max(0.0, cost - vehicle_purse(s)); }
+    if kind(l) == "prelease" { return 0.0; }
+    let (ti, wall) = (lease_costs(l, None).0, max(0.0, round(l.demiseCost.map_or(0.0, |v| v.0))));
+    let reserve = min(lease_up_room(h), ti + wall);
+    max(0.0, cost - reserve - co_owner_pays(s, &l.bbl, ti, wall, reserve).0)
 }
 pub fn signing_bill(s: &GameState, l: &LOI) -> SigningBill {
     let h = s.holdings.get(&l.bbl);
@@ -83,20 +112,23 @@ pub fn signing_bill(s: &GameState, l: &LOI) -> SigningBill {
         _ => lr::deposit_for(l.rentPsf.0, l.sf.0, l.credit.0),
     };
     b.fund = vehicle_signs(s, h);
+    b.need = signing_need(s, l);
     let work = fit_out + b.wall;
     let deposit_in = if kind(l) == "new" { deposit_at_signing(l) } else { 0.0 };
     let reserve = min(lease_up_room(h), work + commission);
     // `sign_loi` draws the reserve before it asks whether cash covers the commission
-    if !b.fund && commission > 0.0 && s.cash.0 + reserve - work + deposit_in < commission { b.later = commission; }
+    if !b.fund && commission > 0.0 && s.cash.0 + reserve + co_owner_pays(s, &l.bbl, fit_out + commission, b.wall, reserve).0 - work + deposit_in < commission { b.later = commission; }
     if b.fund { b.others = work + commission; return b; }
     let paid = work + commission - b.later;
-    let share = h.and_then(|h| h.jv.as_ref()).map_or(0.0, |j| j.share.0);
-    b.others = reserve + if share > 0.0 { round(max(0.0, paid - reserve) * share) } else { 0.0 };
+    let (part, funds) = co_owner_pays(s, &l.bbl, paid - b.wall, b.wall, reserve);
+    if funds { b.fund_part = part; }
+    b.others = reserve + part;
     b.now = paid - b.deposit - b.others;
     b
 }
-/// Whether a leasing broker bargained this letter (`leasing_month` writes what it opened at)
-pub fn brokered(l: &LOI) -> bool { l.tourRead.as_ref().is_some_and(|r| r.bid.is_some()) }
+/// Whether a leasing broker brought this letter: it says what the broker's bargain opened at (`leasing_month`), or, for space
+/// still being built, that one had the listing (devlease.rs)
+pub fn brokered(l: &LOI) -> bool { l.broker == Some(true) || l.tourRead.as_ref().is_some_and(|r| r.bid.is_some()) }
 /// exclusiveFeeRate. A listing agreement's tail: a letter the broker brought pays it, whether or not it still holds the building when it signs.
 /// The tail ends with the letter: it lapses 3 months after it came, and one counter, toured for 2 at most, keeps it under 5 (`respond`).
 pub fn exclusive_fee_rate(h: Option<&Holding>, l: Option<&LOI>) -> Option<f64> {
@@ -339,6 +371,31 @@ pub fn record_property_event(s: &mut GameState, bbl: &str, row: PropertyEvent) {
     logm.set(bbl, log);
 }
 
+/// Tenants have left the building's roll, from these places on it: a letter one of them wrote goes with it, and the others'
+/// letters follow their tenants to the places they hold now (`tenantIdx`).
+pub(super) fn letters_follow(s: &mut GameState, bbl: &str, left: &[usize]) {
+    s.lois.retain_mut(|l| {
+        let Some(at) = l.tenantIdx.filter(|_| l.bbl == bbl).map(|i| i.0 as usize) else { return true };
+        if left.contains(&at) { return false; }
+        l.tenantIdx = Some(JsNum((at - left.iter().filter(|&&g| g < at).count()) as f64));
+        true
+    });
+}
+/// A save from before letters followed their tenants (`letters_follow`): each goes back to the tenant that wrote it, one whose
+/// tenant has gone is dropped, and of two for one lease the later stays.
+pub fn mend_letters(s: &mut GameState) {
+    let GameState { lois, holdings, .. } = s;
+    lois.retain_mut(|l| {
+        let (Some(i), Some(h)) = (l.tenantIdx, holdings.get(&l.bbl)) else { return true };
+        if h.tenants.get(i.0 as usize).is_some_and(|t| t.name == l.name) { return true; }
+        let Some(at) = h.tenants.iter().position(|t| t.name == l.name) else { return false };
+        l.tenantIdx = Some(JsNum(at as f64));
+        true
+    });
+    let seats: Vec<_> = lois.iter().map(|l| (l.id.0, l.bbl.clone(), l.kind, l.tenantIdx.map(|i| i.0))).collect();
+    lois.retain(|l| l.tenantIdx.is_none() || !seats.iter().any(|(id, b, k, i)| *id > l.id.0 && *b == l.bbl && *k == l.kind && *i == l.tenantIdx.map(|i| i.0)));
+}
+
 /// A renewal that came to nothing: the tenant that wrote for it gives notice, and why.
 pub(super) fn no_renewal(s: &mut GameState, l: &LOI, why: &str) {
     if l.kind != LOIKind::Renewal { return; }
@@ -382,7 +439,7 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
         let drawn = draw_lease_up_reserve(s, bbl, full + demise);
         let lc = round(lease_costs(l, fee_rate).1 * scale);
         let deposit_in = if kind(l) == "new" { round(deposit_at_signing(l) * scale) } else { 0.0 };
-        let owe = !vehicle_signs(s, s.holdings.get(bbl)) && lc > 0.0 && s.cash.0 - (full - lc) - demise + deposit_in < lc;
+        let owe = !vehicle_signs(s, s.holdings.get(bbl)) && lc > 0.0 && s.cash.0 + co_owner_pays(s, bbl, full, demise, drawn).0 - (full - lc) - demise + deposit_in < lc;
         let cost = if owe { full - lc } else { full };
         if owe { s.leasingPayables.get_or_insert_with(Vec::new).push(GameStateLeasingPayablesItem { bbl: bbl.into(), amount: JsNum(lc), m: s.month, accrued: None }); }
         let from_reserve = min(cost, drawn);
@@ -587,21 +644,34 @@ pub fn sign_loi(s: &mut GameState, rec: &ParcelRecord, bbl: &str, l: &mut LOI, f
     Ok(())
 }
 
-/// withdrawDeadLetters: a new letter needs a demisable suite, an expansion what it was written for (up to a suite)
+/// withdrawDeadLetters: a new letter needs a demisable suite, an expansion what it was written for (up to a suite). One still
+/// open for more than another lease has left is for what is left, at the cost of that, as `sign_loi` would sign it.
 pub fn withdraw_dead_letters(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, q: f64, only_bbl: Option<&str>) {
     let mut gone: Vec<LOI> = Vec::new();
     let lois = std::mem::take(&mut s.lois);
     let mut keep = Vec::with_capacity(lois.len());
-    for l in lois {
+    for mut l in lois {
         let live = (|| {
-            if !matches!(kind(&l), "new" | "expansion") { return true; }
+            if kind(&l) == "prelease" { return true; }
             if only_bbl.is_some_and(|b| b != l.bbl) { return true; }
             let Some(rec) = lots::resolve_rec(p, s, snap, &l.bbl) else { return true };
             let Some(h) = s.holdings.get(&l.bbl) else { return true };
             let use_ = l.r#use.map(|u| u.as_str().to_string()).or_else(|| ld::leasable_uses(&rec).into_iter().next()).unwrap_or_else(|| "office".into());
-            let mls = super::street::min_lettable_sf(&rec, &use_);
-            let floor = if kind(&l) == "expansion" { min(l.sf.0, mls) } else { mls };
-            round(lr::use_vacant_sf(&rec, h, &use_, Some(q))) >= floor
+            let left = lr::use_vacant_sf(&rec, h, &use_, Some(q));
+            // a renewal keeps the feet its tenant has
+            let has = if kind(&l) == "renewal" { l.tenantIdx.and_then(|i| h.tenants.get(i.0 as usize)).map_or(l.sf.0, |t| t.sf.0) } else { 0.0 };
+            if kind(&l) != "renewal" {
+                let mls = super::street::min_lettable_sf(&rec, &use_);
+                if round(left) < if kind(&l) == "expansion" { min(l.sf.0, mls) } else { mls } { return false; }
+            }
+            if l.sf.0 > has + left + 0.5 {
+                let (was, now) = (l.sf.0, has + left);
+                let part = |v: Option<JsNum>| v.map(|v| JsNum(round(v.0 * now / was)));
+                (l.sf, l.demiseSf, l.demiseCost) = (JsNum(now), part(l.demiseSf), part(l.demiseCost));
+                s.news.insert(0, NewsItem { q: JsNum(q), kind: NewsItemKind::Info, text: format!("LOI cut to {} sf · {} · {}. It was for {} sf. Another tenant leased the rest.",
+                    to_locale_string(round(now)), l.name, rec.address, to_locale_string(round(was))), bbl: None, why: None, lease: None });
+            }
+            true
         })();
         if live { keep.push(l); } else { gone.push(l); }
     }

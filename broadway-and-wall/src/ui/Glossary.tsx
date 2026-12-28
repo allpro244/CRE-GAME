@@ -98,7 +98,7 @@ const TERMS: Record<string, string> = {
   "preferred return": "Yearly return owed to investors before the promote.",
   "interest-only": "IO. No principal paid during the period.",
   "floating rate": "Rate that resets with SOFR.",
-  "appraised value": "Lender's valuation. Lags sales by about 6 months.",
+  "appraised value": "What a property is worth, struck each January.",
   "assessed value": "City's value for property tax. Set to the price on a sale, then revalued every 5 years.",
   "mezzanine loan": "Loan behind the mortgage, repaid second.",
   promote: "Sponsor's extra share of profit above the preferred return.",

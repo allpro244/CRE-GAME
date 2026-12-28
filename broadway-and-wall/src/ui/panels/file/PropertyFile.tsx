@@ -46,7 +46,7 @@ import { renewalAhead } from "@/ui/renewalAhead";
 import { CREDIT_LABEL, START_YEAR } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
 import { CLASS_LABEL } from "@/data/types";
-import { resolveRec, marketAppraisal, scoreParts, scoreCard, buildingScore, useRentPsfYr, ownedHoldingNoiYr, landValue, rentableRatio, plateOf, lotStatementYr, siteAtWork } from "@/iface/gen/value";
+import { resolveRec, cityAppraisal, scoreParts, scoreCard, buildingScore, useRentPsfYr, ownedHoldingNoiYr, rentableRatio, plateOf, lotStatementYr, siteAtWork } from "@/iface/gen/value";
 import { recoveryOf } from "@/shared/value";
 import { maxBuildable } from "@/iface/gen/dev";
 import { loanLender } from "@/iface/gen/debt";
@@ -626,7 +626,7 @@ export function Vital({ q, v, line, bad, lineTone, exact, onClick, door, on }: O
 function answersOf(f: FileRead, game: GameState, parcels: ParcelTable): Answer[] {
   const { rec, h, bbl, memo: m, debt } = f;
   const best = maxBuildable(rec), scheme = buildNow(landRead(rec, game.econ));
-  const value = m ? m.value : marketAppraisal(game, rec, bbl, h.condition, parcels);
+  const value = m ? m.value : cityAppraisal(game, bbl).v;
   const br = blockReport(game, parcels, rec.block);
   const drift = br?.drift ?? 0;
   const sp = scoreParts(rec, game.econ, undefined, h.condIdx);
@@ -653,14 +653,14 @@ function answersOf(f: FileRead, game: GameState, parcels: ParcelTable): Answer[]
   // $2.03M" beside "Land value $1.16M" with nothing saying which counts). Value
   // is the appraisal of record (value.ts ownedHoldingValueFromRec): struck each
   // January and held all year, a deed bought since carried at what it cost
-  // until its first January. Land value is today's live read of the dirt
-  // (landValue), the number January's appraisal will strike on a plain lot.
+  // until its first January. Land value is the city's January appraisal of the
+  // ground alone (cityAppraisal `land`).
   const atCost = h.yrApprY === undefined && costPaid(h) > 0;
   // (a building is also appraised the month it opens, and a deed the month a ground lease or a demolition changes it)
   const sold = h.sale?.offer?.contract ? h.sale.offer.price : null;
   const basis = atCost ? "at cost until Jan" : `${monthLabel(h.yrApprM ?? 0).slice(0, 3)} appraisal`;
   const equityLine = ownedFigure(game, h, "Equity", equity, usd);
-  const landNow = landValue(rec, game.econ);
+  const land = cityAppraisal(game, bbl), landNow = land.land * rec.lotArea;
   const noSale = whyNoSale(game, bbl, h);
   // (what a card says is not said again on the desk beside it)
   const saysCost = gain !== null && !(sold !== null && sold < value) && !(noSale && !h.sale);
@@ -708,7 +708,7 @@ function answersOf(f: FileRead, game: GameState, parcels: ParcelTable): Answer[]
       saysAsk && [<Gloss key="m" term="market rent">Market</Gloss>, `${psf2(m.marketOnLet ?? m.marketRent)}/sf`],
       askFar && !saysAsk && ["Asking", askGapWord(gapAsk!.gap), { warn: true }],
     ],
-  } : { q: "Land value", mode: "site", door: "Site", v: usd(landNow), exact: usdExact(landNow), line: `$${Math.round(landNow / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot, today` };
+  } : { q: "Land value", mode: "site", door: "Site", v: usd(landNow), exact: usdExact(landNow), line: `$${Math.round(landNow / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot, ${monthLabel(land.landM)} appraisal` };
   const dscrLine = debt.now === null ? null : <><Gloss term="DSCR" /> {cover(debt.now, "x")}{dscrNowLabel(h).slice(5)}</>;
   const due = debt.monthsToMaturity, dueWords = due === null ? null : due > 0 ? `Due in ${yrs(due)}` : "Due now";
   // THE WORST FIRST, then how many more (DECLUTTER.md rule 4); all of it is on the Debt desk.

@@ -97,7 +97,7 @@ function CapitalStack({ now, then }: { now: Stack; then?: Stack | null }) {
         {now.limit != null && <span><b className="pf-stack-limit-key" />LTV limit {pc(now.limit)}</span>}
       </div>
       {then && Math.abs(then.value - now.value) > now.value * 0.01 && (
-        <div className="pf-dim pf-tipline">New appraisal {usd(then.value)}, last {usd(now.value)}.</div>
+        <div className="pf-dim pf-tipline">Lender's appraisal, today {usd(then.value)}, last {usd(now.value)}.</div>
       )}
     </div>
   );
@@ -308,7 +308,7 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
   if (!live.length && !all) {
     return (
       <>
-        <div className="pf-lever-text pf-dim">No lender will quote. Appraisal {usd(value)}{payoff > 0 ? `, payoff ${usd(payoff)}` : ""}.</div>
+        <div className="pf-lever-text pf-dim">No lender will quote. Lender's appraisal, today {usd(value)}{payoff > 0 ? `, payoff ${usd(payoff)}` : ""}.</div>
         {quotes.length > 0 && <Acts><button type="button" className="btn btn-sm" onClick={() => setAll(true)}>Show declined</button></Acts>}
       </>
     );

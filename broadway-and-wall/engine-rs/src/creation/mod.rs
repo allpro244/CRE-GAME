@@ -274,6 +274,8 @@ fn first_listings_steps(s: &mut GameState) -> Result<(), String> {
     }
     // the prices the town opens at, which the months then move from
     crate::month::lots::with_parcels(|p| crate::month::apprmonth::tick_land_kept(s, p));
+    // the opening's appraisals stand for its January's
+    crate::month::lots::with_parcels(|p| crate::month::cityappr::keep(s, p, true));
     Ok(())
 }
 

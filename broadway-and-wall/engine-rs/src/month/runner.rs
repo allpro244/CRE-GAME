@@ -48,6 +48,8 @@ pub const MONTH: &[Entry] = &[
     rs("restoreCuts"),
     rs("setRivalAdjacency"),
     rs("migrateEconomy"),
+    // what you changed since last month, appraised as it stood on the day (cityappr.rs)
+    rs("keepAppraisals"),
     rs("monthOpens"),
     rs("reconcileSupplyQueue"),
     rs("fundJobs"),
@@ -157,6 +159,8 @@ pub const MONTH: &[Entry] = &[
     // forgetMonthViews (module memory) sits here
     rs("recordDryPowder"),
     rs_if("judgeGoal", When::Goal),
+    // last, on the town as the month leaves it: nothing in the month reads it
+    rs("keepAppraisals"),
 ];
 
 /// The locals sim.ts carries between the month's steps.

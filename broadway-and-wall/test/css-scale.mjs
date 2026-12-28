@@ -8,6 +8,7 @@ if (first.status !== 0) { process.stderr.write(first.stderr); process.exit(1); }
 const cases = [
   [".a { padding: 7px 12px; }", "7px"], [".a { margin: 0 -10px; }", "10px"], [".a { gap: 6px; }", "6px"], [".a { border-radius: 8px; }", "corner"],
   [".a { border: 3px solid red; }", "line 3px"], [".a { color: var(--no-such-name); }", "never set"],
+  [".a { color: var(--no-such-name, red); } .b { color: var(--no-such-name); }", "never set"], [".a { color: var(--no-such-name); } /* --no-such-name: red */", "never set"],
   [".a { padding: 4px 8px; margin: 0 -16px; border-radius: 50%; border: 1px solid var(--border); } /* padding: 7px */", null],
   [".a { padding: 7px; } /* scale-ok: a probe */", null], [".a { padding-left: 230px; }", null],
 ];

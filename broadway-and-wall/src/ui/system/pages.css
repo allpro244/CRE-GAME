@@ -115,7 +115,7 @@
 .app .delivery-stamp .tb { margin-top: 12px; }
 .app .delivery-stamp .tb .n { white-space: normal; }
 .app .delivery-stamp .btn-row { justify-content: flex-start; margin-top: 16px; }
-.app .year-review-card > .btn-row { position: sticky; bottom: -22px; z-index: 1; margin-bottom: -24px; padding: 8px 0 24px; background: var(--surface-1); }
+.app .year-review-card > .btn-row { position: sticky; bottom: -24px; z-index: 1; margin-bottom: -24px; padding: 8px 0 24px; background: var(--surface-1); }
 .app .goal-bar span { background: var(--accent-bright); }
 
 /* ---------- game over ---------- */

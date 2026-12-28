@@ -1185,4 +1185,4 @@
 
 /* LIST stays in sight under a panel longer than the window: it stood at the end of a box that scrolled with no sign of it */
 /* a bar the width of its card, down at the window's edge: sticky counts from inside the page's 40px bottom padding, and rows showed in that strip */
-.pf-sale .pf-lever-acts:has(> .btn-sell) { position: sticky; bottom: -40px; z-index: 2; margin: 0 -14px; padding: 8px 14px; background: var(--pf-card); border-top: 1px solid var(--pf-line); }
+.pf-sale .pf-lever-acts:has(> .btn-sell) { position: sticky; bottom: -32px; z-index: 2; margin: 0 -14px; padding: 8px 14px; background: var(--pf-card); border-top: 1px solid var(--pf-line); }

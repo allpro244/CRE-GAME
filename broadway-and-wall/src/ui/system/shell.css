@@ -305,7 +305,7 @@ text-transform: none;
 
 /* section rail: sticky tabs built from the page's own headings */
 .app .page-nav {
-  position: sticky; top: -20px;
+  position: sticky; top: -16px;
   margin: -16px -32px 16px;
   padding: 8px 32px;
   gap: 4px;

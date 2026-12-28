@@ -9,19 +9,21 @@ import { fileURLToPath } from "node:url";
 
 const src = path.join(path.dirname(fileURLToPath(import.meta.url)), "../src");
 const SCALE = new Set([0, 1, 2, 4, 8, 12, 16, 24, 32, 48]);
-/** Not on the scale yet: the desks of a building's page. */
-const LATER = ["ui/panels/file/file.css", "ui/mapHudLegend.css"];
+/** Not on the scale: the desks of a building's page, for now, and the map's own drawing, which stays as it is (REVIEW.md rule 5). */
+const LATER = ["ui/panels/file/file.css", "ui/mapHudLegend.css", "map/badges.css"];
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
 const files = walk(src), bad = [];
 const bare = (t) => t.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));
 
 const all = files.filter((f) => /\.(css|tsx?)$/.test(f)).map((f) => [f, fs.readFileSync(f, "utf8")]);
-const set = new Set(all.flatMap(([, t]) => [...t.matchAll(/(--[\w-]+)["']?(?:\s+as string)?\]?\s*[:,]/g)].map((m) => m[1])));
+// set in a sheet (`--name: x`), in a style object ("--name": x) or by a script (setProperty("--name", x)); not where it is only used
+const set = new Set(all.flatMap(([f, t]) => [...(f.endsWith(".css") ? bare(t).matchAll(/(?<![\w-])(--[\w-]+)\s*:/g)
+  : t.matchAll(/["'`](--[\w-]+)["'`](?:\s+as string)?\]?\s*[:,]/g))].map((m) => m[1])));
 for (const [f, text] of all) {
   if (!f.endsWith(".css")) continue;
   const name = path.relative(src, f).replaceAll("\\", "/"), lines = text.split("\n"), t = bare(text);
   const say = (at, what) => { const n = t.slice(0, at).split("\n").length; if (!lines[n - 1].includes("scale-ok:")) bad.push(`src/${name}:${n}  ${what}`); };
-  for (const m of t.matchAll(/var\((--[\w-]+)\s*\)/g)) if (!set.has(m[1])) say(m.index, `${m[1]} is never set`);
+  for (const m of t.matchAll(/var\((--[\w-]+)\s*[,)]/g)) if (!set.has(m[1])) say(m.index, `${m[1]} is never set`);
   if (LATER.includes(name)) continue;
   for (const m of t.matchAll(/(?<![-\w])((?:padding|margin)(?:-[a-z-]+)?|(?:row-|column-)?gap)\s*:\s*([^;{}]+)/g))
     for (const x of m[2].replace(/var\(--[\w-]+,\s*[^()]*\)/g, "").matchAll(/(?<![\w.#-])-?(\d*\.?\d+)px/g)) if (Number(x[1]) <= 56 && !SCALE.has(Number(x[1]))) say(m.index, `${m[1]}: ${m[2].trim()} (${x[1]}px)`);

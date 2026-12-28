@@ -27,6 +27,7 @@
  * and every action is the store's own, so nothing here can disagree with
  * another screen.
  */
+import { inPlaceCover } from "@/ui/loanCharges";
 import { landRead } from "@/iface/gen/value";
 import { schemeLabel } from "@/ui/panels/SiteFinder";
 import { buildNow } from "@/ui/kit/scheme";
@@ -1246,7 +1247,7 @@ function DebtCardRaw({ f, game, parcels, onBench }: { f: FileRead; game: GameSta
   const ret = useMemo(() => returnsSoFar(game, parcels).find((x) => x.bbl === bbl), [nativeReadsVersion(), game, parcels, bbl]);
   const job = game.developments[bbl];
   // what the last twelve months hide: income has fallen since, and the loan's test will see it
-  const nowCover = m && debt.dsYr > 0 ? m.noi / debt.dsYr : null;
+  const nowCover = m ? inPlaceCover(loan, m.noi) : null;
   const fallen = nowCover !== null && debt.minDscr !== null && debt.dscr !== null && debt.dscr >= debt.minDscr && nowCover < debt.minDscr;
   const life = loan ? Math.max(1, loan.maturityM - loan.originM) : 1;
   const done = loan ? Math.max(0, Math.min(1, (game.month - loan.originM) / life)) : 0;

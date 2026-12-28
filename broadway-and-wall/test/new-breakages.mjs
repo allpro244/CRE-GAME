@@ -91,12 +91,11 @@ late.workouts[a].stage = "forbearance"; late.workouts[a].decideM = 20;
 assert.deepEqual(M.pastDue(late), [{ n: 1, owed: 2.8e6, pay: 3e6, byM: 20 }], "an extended loan is due on its date, not now");
 const called = g({ facility: { balance: 9e6, bbls: [a, b], accelM: 9, maturityM: 20, ratePct: 6, monthlyPmt: 1 } });
 assert.deepEqual([M.pastDue(called).map((x) => x.owed), M.loansDue(called, parcels).length], [[9e6], 0], "a facility its lender has called is owed now, not renewed");
-// what you pay on a loan due if the building is worth 15% less: what every lender lends falls with it, and the best of them writes it
-const dueLoan = { bbl: a, owed: 1e6, loan: 1e6, net: 0.99e6, mine: 1 }, lends = (maxProceeds) => ({ available: true, maxProceeds, points: 0, floating: false });
-w.refiQuotes = { quotes: [lends(1e6)] };
-assert.equal(Math.round(M.shortIfFalls(g(), parcels, dueLoan)), 158_500);
-w.refiQuotes = { quotes: [lends(1e6), lends(2e6)] };
-assert.equal(Math.round(M.shortIfFalls(g(), parcels, dueLoan)), 10_000, "a second lender still covers it, for its fee");
+// what you pay on a loan due if the income, the value or the rates move: the engine's own answer, your part of it; a facility's falls with its loan
+const dueLoan = { bbl: a, owed: 1e6, loan: 1e6, net: 0.99e6, mine: 0.5, ifs: { noi: 158_500, value: 10_000, rates: 40_000, leases: null, fall: 0.15, points: 1 } };
+assert.deepEqual(["noi", "value", "rates"].map((k) => M.shortIf(dueLoan, k)), [79_250, 5_000, 20_000], "each its own figure"); assert.equal(M.shortIf(dueLoan, "leases"), null, "no lease ends first");
+assert.equal(M.shortIf({ ...dueLoan, mezz: true, net: 0, ifs: undefined }, "rates"), 5e5, "a mezzanine loan is never renewed");
+assert.deepEqual(["noi", "rates"].map((k) => { const v = M.shortIf({ ...dueLoan, bbl: null, mine: 1, ifs: undefined }, k); return v === null ? v : Math.round(v); }), [158_500, null]);
 w.refiQuotes = { quotes: [] };
 
 // A BRIDGE LOAN CLOSES UNDER ITS OWN MINIMUM, and the desk says so beside the button, on the payment its first test will read

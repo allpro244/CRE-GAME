@@ -57,7 +57,8 @@ function buyBuilding(seed, cash = 60_000_000) {
   g = E.advanceMonth(g, parcels, bbls);
   check(!g.gameOver, "run does not end while the line can cover");
   check(g.cash >= 0, `cash non-negative after the draw (cash $${(g.cash / 1e6).toFixed(3)}M)`);
-  check((g.insolventMs ?? 0) === 0, `insolvency clock resets when the line clears (was 11 → ${g.insolventMs})`);
+  // (one month paid takes one month off the six: it used to send the creditors away, and a firm at $1 every fifth month never met them)
+  check((g.insolventMs ?? 0) === 5, `a month the line clears takes one off the creditors' count (6 → ${g.insolventMs})`);
   check((g.loc?.balance ?? 0) > 0, `line was drawn (balance $${((g.loc?.balance ?? 0) / 1e6).toFixed(2)}M)`);
   check(!!g.holdings[bbl], "creditors did not seize the building while credit remained");
 }

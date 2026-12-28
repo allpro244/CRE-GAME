@@ -38,9 +38,10 @@ fn a_lot_in_line_is_worth_its_car_park() {
         })
     });
     look(|s| {
-        // cars to park in every district, and ten years of lots ahead of each
-        for (_, f) in s.econ.parkingFill.as_mut().unwrap().0.iter_mut() { f.0 = 1.0; }
-        for (_, q) in s.econ.landQueue.as_mut().unwrap().0.iter_mut() { let y = q.absYr.0; for a in q.ahead.iter_mut() { a.0 += 10.0 * y; } q.total.0 += 10.0 * y; }
+        // a car park in every district as full as its offices, and twenty years of lots ahead of each, whatever is built on it
+        s.econ.parkingFill = None;
+        let line = json!({ "psf": [1000.0], "ahead": [20.0], "total": 20.0, "absYr": 1.0, "r": 0.08 });
+        s.econ.landQueue = Some(serde_json::from_value(json!({ "office": line, "retail": line, "multifamily": line, "industrial": line })).unwrap());
     });
     let all = read();
     let ripe = all.iter().filter(|x| x.3).count();
@@ -59,7 +60,7 @@ fn a_new_building_opens_in_its_own_condition() {
         let month = s.month;
         for (id, b) in &jobs {
             let Some(r) = s.rivals.iter_mut().find(|r| r.id == *id) else { continue };
-            r.cond.get_or_insert_with(Default::default).set(b, serde_json::from_value(json!({ "grade": "obsolete", "m": month, "q": 0.3, "c0": 0.7 })).unwrap());
+            r.cond.get_or_insert_with(engine_rs::state::JsMap::new).set(b, serde_json::from_value(json!({ "grade": "obsolete", "m": month, "q": 0.3, "c0": 0.7 })).unwrap());
         }
     });
     let mut opened = 0;

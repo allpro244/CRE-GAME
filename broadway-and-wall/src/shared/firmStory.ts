@@ -53,6 +53,13 @@ function talkText(x: NonNullable<GameState["firmTalks"]>[number], addr: Addr): s
     case "ask": return `Asked ${theirs} for ${at}`;
     case "counter": return `Answered your ${yours} for ${at} with ${theirs}`;
     case "took": return `You took its ${theirs} for ${at}`;
+    case "offer": return `Offered you ${at} for ${theirs}`;
+    case "outbid": return `${x.who} bid ${theirs} for the firm, over your ${yours}`;
+    case "lapsed": return `${x.who} withdrew its ${theirs} bid for the firm`;
+    case "lost": return `${x.who} bought the firm for ${theirs}`;
+    case "overbid": return `Bid ${theirs} for ${x.who}, over your ${yours}`;
+    case "withdrew": return `Withdrew its ${theirs} bid for ${x.who}`;
+    case "won": return `Bought ${x.who} for ${theirs}`;
     case "loan": return `Bought your defaulted loan on ${at} for ${theirs}`;
     case "deal": return `Took your ${yours} for ${at}`;
     default: return `Refused your ${yours} for ${at}${theirs ? `, asking ${theirs}` : ""}${x.untilM !== undefined ? `. No talks until ${monthLabel(x.untilM)}` : ""}`;
@@ -65,6 +72,10 @@ export function withYou(g: GameState, r: Pick<Rival, "id" | "name">, addr: Addr)
   for (const b of g.beaten ?? []) if (b.firmId === r.id) out.push({ m: b.m, bbl: b.bbl, px: b.theirs, text: `Outbid you on ${addr(b.bbl)}` });
   // (the last thing said comes first within a month)
   for (const x of [...(g.firmTalks ?? [])].reverse()) if (x.firmId === r.id) out.push({ m: x.m, bbl: x.bbl, text: talkText(x, addr) });
+  for (const d of g.takePrivate?.done ?? []) if (d.firmId === r.id) out.push({ m: d.m, px: d.equityPrice, text: "You bought the firm" });
+  // (one offered before offers were kept is known from the firm's own log)
+  for (const x of g.firmLog ?? []) if (x.firmId === r.id && x.bbl && x.text.endsWith(" to you off market") && !(g.firmTalks ?? []).some((t) => t.k === "offer" && t.bbl === x.bbl && t.m === x.m))
+    out.push({ m: x.m, bbl: x.bbl, px: x.px, text: `Offered you ${addr(x.bbl)}` });
   // (one bought before talks were kept is known only while the firm still holds it)
   for (const x of g.firmHeldLoans ?? []) if (x.firmId === r.id && !(g.firmTalks ?? []).some((t) => t.k === "loan" && t.bbl === x.bbl && t.m === x.m)) out.push({ m: x.m, bbl: x.bbl, px: x.paid, text: `Bought your defaulted loan on ${addr(x.bbl)}` });
   for (const [bbl, log] of Object.entries(g.propertyLog ?? {})) for (const e of log) {

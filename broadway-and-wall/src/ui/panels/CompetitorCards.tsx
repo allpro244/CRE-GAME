@@ -2,7 +2,8 @@ import { useState, type ReactNode } from "react";
 import { derive } from "@/ui/derive";
 import { useNativeReads } from "@/state/nativeReads";
 import { useStore } from "@/state/store";
-import type { Rival } from "@/shared/engineTypes";
+import type { GameState, Rival } from "@/shared/engineTypes";
+import type { ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
 import { headliners, labelOf } from "@/iface/gen/storyline";
@@ -40,7 +41,7 @@ export function HeadlinerStrip({ onOpen }: { onOpen: (id: string) => void }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const cast = derive(game, "street.headliners", () => headliners(game, parcels), [parcels]);
+  const cast = derive(game, "street.headliners", () => headliners(game, parcels), [parcels], true);
   if (!cast.length) return null;
   return (
     <div className="tb-scroll">
@@ -81,7 +82,7 @@ export function RaceChart() {
   useNativeReads();
   const game = useStore((s) => s.game)!;
   const parcels = useStore((s) => s.parcels)!;
-  const cast = derive(game, "street.headliners5", () => headliners(game, parcels, 5, false), [parcels]);
+  const cast = derive(game, "street.headliners5", () => headliners(game, parcels, 5, false), [parcels], true);
   const marks = (game.yearMarks ?? []).filter((m) => m.y >= 0);
   const years = Math.max(marks.length, ...cast.map((h) => h.r.eqHist?.length ?? 0));
   if (years < 2) return null;
@@ -167,6 +168,17 @@ export function FirmMiniMap({ r, width = 300, height = 210 }: { r: Rival; width?
 
 /** Renovation work and loan paydowns: most of what a firm logs, and none of it news to you. */
 const ROUTINE = /^(Repositioning|Finished repositioning|Paid |Did not start)/;
+/**
+ * A line of the firms' log, its building named as every table names it (shared.tsx standsAs): the engine wrote the lot's class on file,
+ * so a block of apartments over a shop was "(retail)" here alone. A building replaced since is left without.
+ */
+function moveText(game: GameState, parcels: ParcelTable | null, x: { m: number; text: string; bbl?: string }): string {
+  return plain(x.text).replace(/ \((office|apartments|retail|industrial|mixed)\)/, () => {
+    if (!x.bbl || !parcels || (game.propertyLog?.[x.bbl] ?? []).some((e) => e.m > x.m && /^(delivered|build-start|demolished|converted)$/.test(e.kind))) return "";
+    const now = standsAs(game, parcels, x.bbl);
+    return now === "Land" ? "" : ` (${now.toLowerCase()})`;
+  });
+}
 /** What it has done lately, newest first. */
 export function FirmMoves({ r, n = 10 }: { r: Rival; n?: number }) {
   useNativeReads();
@@ -176,7 +188,7 @@ export function FirmMoves({ r, n = 10 }: { r: Rival; n?: number }) {
   const tests = new Map<number, { row: StoryRow; n: number }>();
   for (const x of movesOf(game, r.id, 200)) {
     if (x.kind === "year" || ROUTINE.test(x.text)) continue;
-    const row: StoryRow = { m: x.m, text: plain(x.text), bbl: x.bbl, px: x.px };
+    const row: StoryRow = { m: x.m, text: moveText(game, parcels, x), bbl: x.bbl, px: x.px };
     // ONE MONTH'S LOAN TESTS, ONE LINE: a big firm fails one for every loan, and they pushed its deals off the list
     if (x.text.startsWith("Failed a loan test")) {
       const had = tests.get(x.m);
@@ -318,6 +330,7 @@ function districtName(parcels: Record<string, { district?: string; districtName?
 export function StreetTicker({ onOpen }: { onOpen: (id: string) => void }) {
   useNativeReads();
   const game = useStore((s) => s.game)!;
+  const parcels = useStore((s) => s.parcels);
   // ONE TRADE, ONE LINE. A firm-to-firm sale is logged twice (rivals.ts: the
   // buyer's "Bought X from Y" and the seller's "Sold X to Z", same month, deed
   // and price); the pair prints once, as the purchase.
@@ -333,11 +346,11 @@ export function StreetTicker({ onOpen }: { onOpen: (id: string) => void }) {
       if (j >= 0) {
         used.add(j);
         const buy = x.kind === "buy" ? x : raw[j];
-        lines.push({ m: x.m, firmId: buy.firmId, text: plain(buy.text), px: x.px });
+        lines.push({ m: x.m, firmId: buy.firmId, text: moveText(game, parcels, buy), px: x.px });
         return;
       }
     }
-    lines.push({ m: x.m, firmId: x.firmId, text: plain(x.text), px: x.px });
+    lines.push({ m: x.m, firmId: x.firmId, text: moveText(game, parcels, x), px: x.px });
   });
   const moves = lines.slice(0, 8);
   if (!moves.length) return null;

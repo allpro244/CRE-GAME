@@ -434,6 +434,8 @@ pub fn contracted_equity(s: &GameState, recs: Recs, r: &Rival, except: Option<&s
             if !live.is_empty() { held += package_equity(s, recs, r, &live, pb.price.0); }
         }
     }
+    // a whole firm whose board has taken its bid
+    for b in s.takePrivate.iter().filter_map(|t| t.bids.as_ref()).flatten().filter(|b| b.byId == r.id) { held += b.need.map_or(0.0, |v| max(0.0, v.0)); }
     held
 }
 
@@ -886,6 +888,8 @@ impl Purse {
     }
     /// deployable, with the gaps coming to `gaps`.
     pub fn after(&self, gaps: f64) -> f64 { max(0.0, self.money - self.bills.reserve(gaps)) }
+    /// All it could pay today, with nothing kept back for the bills to come.
+    pub fn all(&self) -> f64 { max(0.0, self.money) }
     pub fn least(&self) -> f64 { self.after(self.owed) }
     pub fn most(&self) -> f64 { self.after(0.0) }
 }

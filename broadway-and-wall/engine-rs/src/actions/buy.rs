@@ -119,6 +119,7 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
     if !s.listings.iter().any(|l| l.bbl == bbl) { return Outcome::err("That property is no longer on the market."); }
     let px = round(price);
     if !px.is_finite() || px <= 0.0 { return Outcome::err("Name a real number."); }
+    if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Outcome::err(why); }
     if let Some(name) = cold_on_deed(s, p, bbl) { return Outcome::err(cold_refuse_msg(&name)); }
 
     // (a refusal below that TypeScript answers with `s` is put back by the dispatcher)
@@ -219,6 +220,7 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
 fn accept_counter(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     let Some(t) = s.talks.as_ref().and_then(|t| t.get(bbl)).cloned() else { return Outcome::err("No open negotiation.") };
     if t.agreed == Some(true) { return Outcome::err("Price already agreed. Now close the purchase."); }
+    if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Outcome::err(why); }
     if let Some(name) = cold_on_deed(s, p, &t.bbl) { return Outcome::err(cold_refuse_msg(&name)); }
     let rec = { let mut sn = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut sn, &t.bbl) };
     let Some(rec) = rec else { return Outcome::err("Unknown parcel.") };
@@ -256,7 +258,7 @@ fn close_deal(s: &mut GameState, p: &P, bbl: &str, product: &str, lev: f64) -> O
         crate::month::fund::return_deposit(s, &t);
         if let Some(talk) = s.talks.as_mut().and_then(|ts| ts.get_mut(bbl)) { talk.deposit = None; talk.fundDeposit = None; }
     }
-    if let Err(e) = super::purchase::execute_purchase(s, p, &b, px, product, false, lev, &super::purchase::Opts::default()) {
+    if let Err(e) = super::purchase::execute_purchase(s, p, &b, px, product, t.offMarket == Some(true), lev, &super::purchase::Opts::default()) {
         if dep > 0.0 {
             (s.cash, s.fund) = before;
             if let Some(talk) = s.talks.as_mut().and_then(|ts| ts.get_mut(bbl)) { talk.deposit = t.deposit; talk.fundDeposit = t.fundDeposit; }

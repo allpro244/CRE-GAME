@@ -51,15 +51,22 @@ export function LeasingExpiring() {
   // sign today (its rent, the years it adds, the commission) or why there is none.
   const haveOn = (bbl: string) => fundableNow(game, parcels, { bbl: bbl });
   const tooDear = (r: RollRow) => (ext.get(r.key)?.cost ?? 0) > haveOn(r.bbl);
-  const noExt = (r: RollRow) => r.endM - game.month <= 9
-    ? "Too close to the end of the lease to extend early. The tenant will write to you about renewing."
-    : noExtension(game, resolveRec(parcels, game, r.bbl)!, game.holdings[r.bbl], r.idx);
+  const noExt = (r: RollRow) => {
+    const h = game.holdings[r.bbl], t = h.tenants[r.idx];
+    if (r.endM - game.month > 9 || t.nonRenewM !== undefined || t.next || t.leavingFor) return noExtension(game, resolveRec(parcels, game, r.bbl)!, h, r.idx);
+    if (t.renewal) return `${r.name} has renewed.`;
+    return game.lois.some((l) => l.kind === "renewal" && l.bbl === r.bbl && l.tenantIdx === r.idx) ? "Renewal LOI is open."
+      : "Too close to the end of the lease to extend early. The tenant will write to you about renewing.";
+  };
   const cols: Col<RollRow>[] = [
     { id: "name", label: "Tenant", get: (r) => r.name, cell: (r) => <span className="nx-strong-cell"><BizLink t={r} /></span> },
     { id: "addr", label: "Building", get: (r) => r.addr },
     { id: "sf", label: "sf", get: (r) => r.sf, fmt: "n" },
     { id: "rent", label: "$/sf", get: (r) => r.rent, fmt: "psf" },
     { id: "vs", label: "vs mkt", get: (r) => (r.mkt > 0 ? r.rent / r.mkt - 1 : null), fmt: "pctd", tone: (r) => rollTone(r.mkt > 0 ? r.rent / r.mkt - 1 : null) },
+    // what an extension is priced on: a rent over this comes down, one at or under it stays (leasing.rs blend_extend_quote)
+    { id: "renew", label: "Renewal rent, net", title: "Your asking rent after free rent and TI, or market rent plus their move if less. An early extension cuts a rent above it.",
+      get: (r) => ext.get(r.key)?.renewAt ?? null, fmt: "psf" },
     { id: "end", label: "Expires", get: (r) => r.endM, cell: (r) => <span className="mono">{monthLabel(r.endM)}</span>, tone: (r) => (r.endM - game.month <= 12 ? "neg" : undefined) },
     { id: "left", label: "Months left", get: (r) => r.endM - game.month, fmt: "n" },
     { id: "ext", label: "Extend early", get: (r) => ext.get(r.key)?.addM ?? null,

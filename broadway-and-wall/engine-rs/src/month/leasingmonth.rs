@@ -643,7 +643,8 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 if t.reliefAskedM.is_some_and(|r| q - r.0 < 48.0) { continue; }
                 if ask_of(s, &t, &bbl).is_some() { continue; }
                 let u = t.r#use.map_or_else(|| rec.class.as_str().to_string(), |u| u.as_str().to_string());
-                let market = max(1.0, holding::managed_rent_psf_yr(&rec, &s.econ, &HoldView::of(hr!()), &u));
+                // (what others sign at here, whatever this building asks)
+                let market = max(1.0, rent::use_rent_psf_yr(&rec, &s.econ, hr!().condition.as_str(), &u, hr!().condIdx.map(|c| c.0)));
                 let over = t.rentPsf.0 / market;
                 let stress = ld::industry_stress(&s.econ, t.sector.as_str());
                 // It asks when its money will not last the year, for the rent at which it lasts the lease it offers. (One in its free months

@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GameState, Holding } from "@/shared/engineTypes";
 import { walt } from "@/iface/gen/leasing";
 import { CLASS_LABEL, type ParcelRecord, type ParcelTable } from "@/data/types";
-import { coldOwner, derive, ownerName } from "@/ui/derive";
+import { coldOwner, derive, figuresOwed, ownerName } from "@/ui/derive";
 import { keepOrder } from "@/ui/listOrder";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
@@ -43,7 +43,7 @@ function typeName(rec: ParcelRecord): string {
 const TYPES: string[] = [CLASS_LABEL.office, CLASS_LABEL.retail, CLASS_LABEL.multifamily, CLASS_LABEL.industrial, "Mixed-Use"];
 
 type DbBase = { bbl: string; addr: string; cls: string; sf: number; fl: number; yr: number };
-type DbFull = { dmd: number; occ: number; known: boolean; rent: number; rentKnown: boolean; noi: number; val: number; psf: number };
+type DbFull = { /** The engine still owes part of it (a row just come on screen). */ owed: boolean; dmd: number; occ: number; known: boolean; rent: number; rentKnown: boolean; noi: number; val: number; psf: number };
 type DbRow = DbBase & DbFull & { owner: string };
 /** The columns that ask the engine about the building; sorting on one of them asks for every row. */
 const DB_COSTLY = new Set(["dmd", "occ", "rent", "noi", "val", "psf"]);
@@ -85,6 +85,7 @@ function dbFull(game: GameState, parcels: ParcelTable, bbl: string): DbFull {
   const memo = derive(game, "buildings.full", () => new Map<string, DbFull>(), [parcels]);
   let f = memo.get(bbl);
   if (f) return f;
+  const before = figuresOwed();
   const rec = resolveRec(parcels, game, bbl)!;
   const h = game.holdings[bbl];
   // Your own buildings price on the condition you have actually let them
@@ -106,8 +107,9 @@ function dbFull(game: GameState, parcels: ParcelTable, bbl: string): DbFull {
     // For sale's own read: the record's score alone is several points off it
     dmd: Math.round(demandNow(game, rec)),
     occ: ip.occ, known: ip.disclosed, rent: roll?.rent ?? marketRentPsfYr(rec, game.econ, cond), rentKnown: !!roll,
-    noi: ip.noi, val, psf: val / Math.max(1, rec.bldgArea),
+    noi: ip.noi, val, psf: val / Math.max(1, rec.bldgArea), owed: false,
   };
+  if (figuresOwed() !== before) return { ...f, owed: true };
   memo.set(bbl, f);
   return f;
 }
@@ -218,17 +220,17 @@ export function BuildingDatabase() {
                   estimate gets mistaken for a measurement. */}
               <td className={"num" + (r.known ? "" : " dim")}
                   title={r.known ? "Rent roll" : "Estimate"}>
-                {r.known ? "" : "~"}{(r.occ * 100).toFixed(0)}%
+                {r.owed ? "…" : `${r.known ? "" : "~"}${(r.occ * 100).toFixed(0)}%`}
               </td>
               <td className={"num" + (r.rentKnown ? "" : " dim")} title={r.rentKnown ? "Rent roll" : "Market estimate"}>
-                {r.rentKnown ? "" : "~"}${r.rent.toFixed(2)}
+                {r.owed ? "…" : `${r.rentKnown ? "" : "~"}$${r.rent.toFixed(2)}`}
               </td>
               <td className={"num" + (r.noi < 0 ? " neg" : r.known ? "" : " dim")} title={r.known ? "Rent roll" : "Estimate"}>
-                {r.known ? "" : "~"}{usd(r.noi)}
+                {r.owed ? "…" : `${r.known ? "" : "~"}${usd(r.noi)}`}
               </td>
-              <td className="num">{r.dmd}</td>
-              <td className={"num" + (r.known ? "" : " dim")} title={r.known ? undefined : "Estimate"}>{r.known ? "" : "~"}{usd(r.val)}</td>
-              <td className={"num" + (r.known ? "" : " dim")} title={r.known ? undefined : "Estimate"}>{r.known ? "" : "~"}${Math.round(r.psf).toLocaleString()}</td>
+              <td className="num">{r.owed ? "…" : r.dmd}</td>
+              <td className={"num" + (r.known ? "" : " dim")} title={r.known ? undefined : "Estimate"}>{r.owed ? "…" : `${r.known ? "" : "~"}${usd(r.val)}`}</td>
+              <td className={"num" + (r.known ? "" : " dim")} title={r.known ? undefined : "Estimate"}>{r.owed ? "…" : `${r.known ? "" : "~"}$${Math.round(r.psf).toLocaleString()}`}</td>
               <td className={r.owner === "You" ? undefined : "dim"}>{r.owner}</td>
             </tr>
           ))}

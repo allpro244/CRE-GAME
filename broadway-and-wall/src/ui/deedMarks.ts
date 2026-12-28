@@ -1,7 +1,7 @@
 import { costPaid } from "@/shared/value";
 import type { BuiltClass, GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
-import { ownedHoldingValue, ownedContractNoiYr, rentableSf, useRentableSf, flatsRollPsf, flatsMarkPsf } from "@/iface/gen/value";
+import { ownedHoldingValue, ownedContractNoiYr, rentableSf, useRentableSf, flatsRollPsf, useRentPsfYr } from "@/iface/gen/value";
 import { marketRentFor } from "@/iface/gen/leasing";
 import type { BalanceSheetView } from "@/iface/gen/books";
 import { fundPart } from "@/ui/kit/Owner";
@@ -104,7 +104,7 @@ export function rollRead(s: GameState, rec: ParcelRecord, h: Holding): { leasedS
     mkt += t.sf * marketRentFor(s.econ, rec, h, t.use ?? (rec.class as BuiltClass), "effective");
   }
   const flats = rec.class === "land" ? 0 : useRentableSf(rec, "multifamily") * (h.occ ?? 0);
-  if (flats > 0) { leasedSf += flats; rentYr += flats * flatsRollPsf(rec, s.econ, h); mkt += flats * flatsMarkPsf(rec, s.econ, h); }
+  if (flats > 0) { leasedSf += flats; rentYr += flats * flatsRollPsf(rec, s.econ, h); mkt += flats * useRentPsfYr(rec, s.econ, h.condition, "multifamily", h.condIdx); }
   return { leasedSf, rentYr, psf: leasedSf > 0 ? rentYr / leasedSf : 0, mktPsf: leasedSf > 0 ? mkt / leasedSf : 0 };
 }
 

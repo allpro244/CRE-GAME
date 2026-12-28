@@ -287,12 +287,14 @@ fn sell_seized(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, s
     let to_borrower = to_sponsor + to_vehicle;
     s.cash = JsNum(s.cash.0 + to_borrower);
     if to_borrower >= 0.0 { log_books_deed(s, "sold", to_borrower, &pick, false); } else { log_books_deed(s, "debtSvc", -to_borrower, &pick, false); }
+    let yours = sale::sponsors_gain(s, &ph, gross);
     let owed = sale::sponsors_sale_tax(s, &ph, gross);
     if owed > 0.0 {
         s.cash = JsNum(s.cash.0 - owed);
         s.taxesPaid = JsNum(s.taxesPaid.0 + owed);
         super::fund::log_books(s, "taxes", owed);
     }
+    sale::note_sale_tax(s, yours, owed);
     let loan = ph.loan.val().cloned();
     let mezz = ph.mezz.as_ref().and_then(|m| m.val()).cloned();
     let lender_of = |l: &Loan| l.holder.clone().unwrap_or_else(|| super::quote::product_by_id(&l.product).map(|x| x.lender.to_string()).unwrap_or_default());

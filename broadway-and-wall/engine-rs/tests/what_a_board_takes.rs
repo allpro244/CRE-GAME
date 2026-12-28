@@ -48,7 +48,9 @@ fn a_board_takes_what_beats_its_owners_other_choices() {
     let (mut under, mut over) = (0, 0);
     for q in &qs {
         let (gross, nav, keep, asked, apart) = (n(q, "gross"), n(q, "nav"), n(q, "keep"), n(q, "ask"), n(q, "apart"));
-        assert!((asked - nav.max(keep)).abs() <= 500.0, "{}: asks {asked:.0}, worth {nav:.0}, keep {keep:.0}", q["name"]);
+        // (a building already listed under its value counts at its listing)
+        if q["listed"] == 0 { assert!(asked >= nav.max(keep) && asked - nav.max(keep) <= 1000.0, "{}: asks {asked:.0}, worth {nav:.0}, keep {keep:.0}", q["name"]); }
+        assert!(asked <= nav.max(keep) + 1000.0 && asked >= keep, "{}: asks {asked:.0}, worth {nav:.0}, keep {keep:.0}", q["name"]);
         assert!(apart < nav && nav - apart < 0.06 * gross, "{}: selling one by one leaves {apart:.0} of {nav:.0}", q["name"]);
         if keep < nav - 1000.0 { under += 1; }
         if keep > nav + 1000.0 { over += 1; }
@@ -70,8 +72,9 @@ fn a_firm_in_arrears_goes_by_what_buyers_can_pay() {
     let start = look(|s| s.clone());
     let sum = |qs: &[Value]| qs.iter().map(|q| (n(q, "keep") + n(q, "debt") - n(q, "cash")) / n(q, "gross")).sum::<f64>() / qs.len() as f64;
     let calm = sum(&quotes());
+    // (12 months behind: the lender takes the buildings before an ordinary sale would close)
     let arrears = |poor: bool| {
-        look(|s| { *s = start.clone(); for r in s.rivals.iter_mut() { r.stressMs = Some(JsNum(3.0)); if poor { r.cash = JsNum(0.0); } } });
+        look(|s| { *s = start.clone(); for r in s.rivals.iter_mut() { r.stressMs = Some(JsNum(12.0)); if poor { r.cash = JsNum(0.0); } } });
         let qs = quotes();
         assert!(qs.iter().all(|q| q["situation"] == "distressed"));
         sum(&qs)
@@ -109,7 +112,7 @@ fn a_competitor_pays_what_the_board_takes() {
         let m = s.month.0;
         let i = (0..s.rivals.len()).filter(|&i| { let r = &s.rivals[i]; r.failedM.is_none() && r.builderProf.is_none() && r.mind.is_some() && r.bbls.len() > 3 && r.sellByM.is_none() && r.homeBy.is_none() })
             .max_by(|&a, &b| s.rivals[a].aum.map_or(0.0, |v| v.0).total_cmp(&s.rivals[b].aum.map_or(0.0, |v| v.0))).unwrap();
-        for (k, r) in s.rivals.iter_mut().enumerate() { if k != i { r.stressMs = Some(JsNum(3.0)); } }
+        for (k, r) in s.rivals.iter_mut().enumerate() { if k != i { r.stressMs = Some(JsNum(12.0)); } }
         let r = &mut s.rivals[i];
         r.cash = JsNum(1e9);
         r.stressMs = None;

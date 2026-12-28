@@ -28,6 +28,7 @@ import { glossFor } from "@/ui/Glossary";
 import { useNativeReads } from "@/state/nativeReads";
 import { openFrom } from "@/ui/listOrder";
 import { useSort } from "@/ui/kit/sort";
+import { buildNow } from "@/ui/kit/scheme";
 
 type Row = { bbl: string; address: string; lotSf: number; price: number; pay: number; ratio: number; works?: boolean; scheme: string; owner?: string; dmd: number };
 
@@ -58,7 +59,7 @@ function* readSites(game: GameState, parcels: ParcelTable): Generator<void, Site
     const ask = asks.get(bbl);
     if (pencils) { pencilAtMarket++; if (ask === undefined && game.approaches[bbl]) pencilTalks++; }
     if (ask === undefined) continue;
-    const sc = read.scheme;
+    const sc = buildNow(read);
     listed.push({ bbl, address: rec.address, lotSf: rec.lotArea, price: ask, pay, ratio: ask > 0 ? pay / ask : 0, works: landPencils(rec, game.econ, ask).pencils, scheme: sc ? schemeLabel(sc.use, sc.floors) : "None", dmd: demandNow(game, rec) });
   }
   listed.sort((a, b) => b.ratio - a.ratio);

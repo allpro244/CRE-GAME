@@ -102,6 +102,7 @@ fn beat_of(e: &PropertyEvent) -> Value {
             if on(e.sf.map(|v| v.0)) { format!("{} sf", locale_round(e.sf.unwrap().0)) } else { "a large block of space".into() }), None),
         K::Planning => (if has(&e.outcome) { cap(e.outcome.as_deref().unwrap()) } else { "The zoning changed".into() }, None),
         K::Converted => (if has(&e.outcome) { cap(e.outcome.as_deref().unwrap()) } else { "Conversion to a new use started".into() }, Some("up")),
+        K::Replaced => (format!("{} replaced", e.outcome.as_deref().unwrap_or("Part")), None),
         K::TenantOut => (format!("{} left", cap(&party_or(e, "A tenant"))), Some("down")),
     };
     let mut o = Map::new();

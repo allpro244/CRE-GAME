@@ -37,7 +37,7 @@ const RULES: readonly [string, readonly [string, string][]][] = [
     ["Portfolio facility", "3 missed payments in a row is a default with a cash sweep on every pledged building. At 12 the whole loan is due."],
   ]],
   ["Taxes", [
-    ["Income tax", "25% of the year's taxable income. Past losses offset up to 80% of it and do not expire."],
+    ["Income tax", "25% of the year's taxable income. Losses on sales offset the year's gains, then its income. Past losses offset up to 80% of it and do not expire. Settled each January."],
     ["Property tax", "Assessed at your purchase price, then revalued every 5 years."],
     ["1031 exchange", "Opens automatically on a taxable sale. Buy for at least the sale price within 6 months. Any shortfall is taxed. Fund and syndicated buildings do not qualify."],
   ]],

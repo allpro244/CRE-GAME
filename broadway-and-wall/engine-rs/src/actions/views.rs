@@ -154,7 +154,12 @@ fn tax(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             super::credit::with_town(s, |s, dv, p, snap| {
                 let Some(rec) = crate::month::lots::resolve_rec(p, s, snap, b) else { return Value::Null };
                 let t = crate::month::loantest::ahead(s, dv, &rec, &h, 12.0);
-                json!({ "firstM": t.first_m, "fails": t.fails.map(|f| json!({ "kind": if f.dscr { "DSCR" } else { "LTV" }, "testM": f.test_m, "need": f.need, "at": f.at, "limit": f.limit })) })
+                let kind = |dscr: bool| if dscr { "DSCR" } else { "LTV" };
+                json!({ "firstM": t.first_m, "fails": t.fails.map(|f| {
+                    let mut o = json!({ "kind": kind(f.dscr), "testM": f.test_m, "need": f.need, "at": f.at, "limit": f.limit });
+                    if let Some((dscr, at, limit)) = f.also { o["also"] = json!({ "kind": kind(dscr), "at": at, "limit": limit }); }
+                    o
+                }) })
             })
         }
         "exchangesTaxAtRisk" => json!(s.exchanges.iter().fold(0.0, |acc, ex| acc + exchange_tax_at_risk(ex))),

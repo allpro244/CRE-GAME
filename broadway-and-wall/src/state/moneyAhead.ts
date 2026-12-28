@@ -41,13 +41,15 @@ export interface LoanTest {
   /** The ratio the test will read, and its limit. */
   at: number;
   limit: number;
+  /** The other limit it is over by then, where `need` pays for both. */
+  also?: { kind: "DSCR" | "LTV"; at: number; limit: number };
   /** ROUGH_M or more ahead. */
   rough?: true;
 }
 
 /** The test a loan fails next that takes cash, as the engine reads it ahead, or null. One no paydown would pass takes none. */
 export const testAhead = (bbl: string, r: LoanTestAhead | null, have: number, month = Infinity): LoanTest | null =>
-  r?.fails && r.fails.need > 0 ? { bbl, kind: r.fails.kind, testM: r.fails.testM, need: Math.round(r.fails.need), have, at: r.fails.at, limit: r.fails.limit, ...(r.fails.testM - month >= ROUGH_M ? { rough: true as const } : {}) } : null;
+  r?.fails && r.fails.need > 0 ? { bbl, kind: r.fails.kind, testM: r.fails.testM, need: Math.round(r.fails.need), have, at: r.fails.at, limit: r.fails.limit, ...(r.fails.also ? { also: r.fails.also } : {}), ...(r.fails.testM - month >= ROUGH_M ? { rough: true as const } : {}) } : null;
 /** Large enough against the cash that would pay it for a card, a row or a stop. */
 export const worthSaying = (t: LoanTest): boolean => t.need > BIG_PAYDOWN * Math.max(1, t.have);
 
@@ -57,11 +59,11 @@ export const worthSaying = (t: LoanTest): boolean => t.need > BIG_PAYDOWN * Math
  */
 export function poolTestAhead(month: number, f: Facility, r: { dscr: number | null; ltv: number | null; need: number; have: number }): LoanTest | null {
   if (f.sweep || f.breachedSince !== undefined || f.accelM !== undefined || (r.dscr !== null && r.dscr <= 0)) return null;
-  const low = r.dscr !== null && r.dscr < f.minDSCR;
-  if (!low && !(r.ltv !== null && r.ltv > f.maxLTV)) return null;
+  const low = r.dscr !== null && r.dscr < f.minDSCR, high = r.ltv !== null && r.ltv > f.maxLTV;
+  if (!low && !high) return null;
   const testM = Math.max(month + 1, Math.ceil(f.originM + 12));
   if (!(r.need > 0) || testM - month > AHEAD_M) return null;
-  return { bbl: POOL, kind: low ? "DSCR" : "LTV", testM, need: Math.round(r.need), have: r.have, at: low ? r.dscr! : r.ltv!, limit: low ? f.minDSCR : f.maxLTV, ...(testM - month >= ROUGH_M ? { rough: true as const } : {}) };
+  return { bbl: POOL, kind: low ? "DSCR" : "LTV", testM, need: Math.round(r.need), have: r.have, at: low ? r.dscr! : r.ltv!, limit: low ? f.minDSCR : f.maxLTV, ...(low && high ? { also: { kind: "LTV" as const, at: r.ltv!, limit: f.maxLTV } } : {}), ...(testM - month >= ROUGH_M ? { rough: true as const } : {}) };
 }
 
 const tests = (l: Loan) => l.minDSCR > 0 || l.maxLTV > 0;
@@ -98,6 +100,9 @@ export function testLine(t: LoanTest, addr: string, auto = true): string {
   return !auto ? `${what} fails. Cash sweep starts` : t.need > t.have ? `${what} needs about ${usd(t.need)}, more than the cash to pay it` : `${what} takes about ${usd(t.need)} of cash${t.rough ? ", rough estimate" : ""}`;
 }
 export const ratioOf = (kind: "DSCR" | "LTV", x: number): string => kind === "DSCR" ? (x < 0 ? "below 0x" : `${x.toFixed(2)}x`) : `${(x * 100).toFixed(1)}%`;
+
+/** A limit and what the loan reads against it: "0.98x, min 1.15x". */
+export const readOf = (x: { kind: "DSCR" | "LTV"; at: number; limit: number }): string => `${ratioOf(x.kind, x.at)}, ${x.kind === "DSCR" ? "min" : "max"} ${ratioOf(x.kind, x.limit)}`;
 
 /** The last month a contract to buy can close in (the engine ends it at `closeByM`). */
 export const contractLastM = (t: { closeByM?: number; openedM: number }): number => (t.closeByM ?? t.openedM + 3) - 1;

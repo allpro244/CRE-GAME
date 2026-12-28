@@ -68,12 +68,12 @@ fn a_raise_that_fails_keeps_why() {
     town();
     look(|s| { on_road(s, 5e6); s.cash = JsNum(1e3); s.loc.balance = JsNum(1e12); });
     look(fundraise::tick_fund_raise);
-    assert!(!closed() && lost().unwrap().contains("$150K of your own and had $1K"), "{:?}", lost());
+    assert!(!closed() && lost().unwrap().contains("$150K of your own and had $1,000 of cash"), "{:?}", lost());
     look(|s| { let r = s.raiseLost.as_ref().unwrap(); assert_eq!((r.m, r.target.0, r.legal.unwrap().0), (s.month, 5e6, 1e5)); });
     // a record nobody backs: said while it runs, and at the end
     town();
     look(|s| { on_road(s, 5e6); s.fundRaise.as_mut().unwrap().m.0 += 6.0; s.cash = JsNum(1e6); band(s, "Toxic"); });
-    let said = look(|s| attention::attention_items(s, None)).into_iter().find(|a| a.key.contains(":barred")).expect("no word that nobody would commit");
+    let said = look(|s| attention::attention_items(s, None)).into_iter().find(|a| a.key.starts_with("fund-barred:")).expect("no word that nobody would commit");
     assert!(said.label.contains("Toxic"), "{}", said.label);
     look(|s| { s.fundRaise.as_mut().unwrap().m.0 -= 6.0; });
     look(fundraise::tick_fund_raise);

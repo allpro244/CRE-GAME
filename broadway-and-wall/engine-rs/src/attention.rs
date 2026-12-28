@@ -254,7 +254,7 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         // Nobody would commit today: said for as long as it is so, for only the closing day counts.
         if let Some(bar) = crate::month::fundraise::raise_bar(s) {
             out.push(Item { critical: crit_or_none(close - month <= 3.0), last_m: if close > month { Some(close - 1.0) } else { None },
-                ..item(format!("fund-close:{}:barred{}", ns(r.m.0), if close - month <= 3.0 { ":near" } else { "" }),
+                ..item(format!("fund-barred:{}{}", ns(r.m.0), if close - month <= 3.0 { ":near" } else { "" }),
                     format!("Fund raise at risk. {bar} It closes {}, and fails if this still stands", month_label(close))) });
         }
         // Nothing sold or started for a year and the raise is off, its legal fee gone: said 3 months before that day.
@@ -729,7 +729,7 @@ pub fn stop_at(rule: &StopRule, cur: &mut GameState, p: Option<&P>) -> Option<It
         }
     };
     let due: Vec<Item> = items.into_iter().filter(|a| counts(a) && match a.last_m {
-        Some(l) => (month >= l && !rule.due_at_start.contains(&a.key)) || ((a.key.starts_with("loi:") || a.key.starts_with("fund-close:")) && !rule.before.contains(&a.key)),
+        Some(l) => (month >= l && !rule.due_at_start.contains(&a.key)) || ((a.key.starts_with("loi:") || a.key.starts_with("fund-close:") || a.key.starts_with("fund-barred:")) && !rule.before.contains(&a.key)),
         None => !rule.before.contains(&a.key),
     }).collect();
     due.iter().find(|a| a.critical == Some(true)).cloned().or_else(|| due.into_iter().next())

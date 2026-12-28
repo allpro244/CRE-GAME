@@ -324,7 +324,6 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         s.lastTradeM.get_or_insert_with(JsMap::new).set(bbl, s.month);
         s.lois.retain(|l| l.bbl != *bbl);
         super::deedexit::leave_deed_cond(s, bbl);
-        let cond = s.holdings.get(bbl).unwrap().condition.as_str();
         s.holdings.remove(bbl);
         if let Some(w) = s.workouts.as_mut() { w.remove(bbl); }
         super::playerexit::mark_sponsor(s, SponsorEventKind::Seized, &rec.address, 0.0);
@@ -332,8 +331,8 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         let lender = s.facility.as_ref().unwrap().lender.clone();
         // (the pool is sold for one debt: what it left is said for them all, below)
         if let Some(e) = s.exits.last_mut() { e.takenBy = Some(lender.clone()); }
-        let r = super::insolvency::Reo { lender, loan_basis: min(mark, px), reo_loss: 0.0, share: None };
-        let buyer = super::insolvency::convey_foreclosed(s, p, &rec, px, bid, winner, &seller, "a receiver", Some(cond), mark, Some(&r));
+        let r = super::insolvency::Reo { lender, loan_basis: Some(min(mark, px)), reserve: 0.0, reo_loss: 0.0, share: None, kept: None };
+        let buyer = super::insolvency::convey_foreclosed(s, p, &rec, px, bid, winner, &seller, mark, &r, None);
         if buyer.is_none() { reo.push((bbl.clone(), px)); }
     }
     let (balance, lender, recourse) = { let f = s.facility.as_ref().unwrap(); (f.balance.0, f.lender.clone(), f.recourse) };
@@ -407,6 +406,7 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     let mut out = funded;
     let unpaid = max(0.0, pmt - funded);
     if unpaid > 0.0 {
+        super::talklog::note_loan(s, super::talklog::POOL, "missed", None);
         let f = fac(s);
         f.balance = JsNum(round(f.balance.0 + min(unpaid, max(0.0, interest))));
         f.arrearsMs = Some(JsNum(or(f.arrearsMs, 0.0) + 1.0));
@@ -448,6 +448,7 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
             let pay = cr::fund_cash_need(s, dv, p, snap, need, false);
             fac(s).balance = JsNum(bal - pay);
             log_principal_firm(s, -pay);
+            super::talklog::note_loan(s, super::talklog::POOL, "paid", Some(pay));
             breached = false;
             let f = fac(s);
             f.breachedSince = None;
@@ -469,6 +470,7 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
                 let f = fac(s);
                 f.breachedSince = Some(JsNum(q));
                 f.sweep = Some(true);
+                super::talklog::note_loan(s, super::talklog::POOL, "swept", None);
                 let what = match (d_low, dscr) {
                     (true, Some(d)) => format!("DSCR {}x, min {}x. ", fx(d, 2), fx(min_dscr, 2)),
                     _ => format!("LTV {}%, max {}%. ", fx(ltv.unwrap_or(0.0) * 100.0, 0), fx(max_ltv * 100.0, 0)),

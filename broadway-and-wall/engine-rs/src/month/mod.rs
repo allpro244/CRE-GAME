@@ -17,6 +17,7 @@ pub mod deedexit;
 pub mod firmdeals;
 pub mod quiet;
 pub mod sales;
+pub mod talklog;
 pub mod takeover;
 pub mod buy;
 pub mod devdesk;

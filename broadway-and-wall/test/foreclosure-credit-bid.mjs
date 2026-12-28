@@ -19,9 +19,8 @@
 //    the claim.
 // 2. The creditors' seizure (sim.ts), one building, two notes: a small one,
 //    where the room bids over the creditors' claim (a firm buys it, a distress
-//    print, the surplus is the borrower's); one over the mark, where the
-//    mortgagee's credit bid takes it as REO (no comp, no surplus, the
-//    shortfall its loss on non-recourse paper).
+//    print, the surplus is the borrower's); one over the mark, which would
+//    pay them nothing, so they leave it.
 // 3. The crossed facility's receiver (facility.ts): the receiver sells until
 //    the balance and its costs are covered and releases the rest (a satisfied
 //    lien is discharged); an empty room means the lender takes the first deed
@@ -113,9 +112,7 @@ console.log("\nTHE CREDITORS' SEIZURE — a third party only over the claim; oth
 // clock about to strike. Two notes on the same building:
 //  (i)  small: the room bids over what the creditors are owed, so a firm buys
 //       it (a distress print) and the surplus over the claim is the borrower's;
-//  (ii) over the mark: nobody can outbid the mortgagee's credit bid (a bid is
-//       never above the mark), so it takes the deed as REO at the mark — no
-//       comp, no surplus, the shortfall its loss on non-recourse paper.
+//  (ii) over the mark: a sale would pay the creditors nothing, and the deed stays (2026-12-28).
 // (The case in between — a claim under the mark and over the room's bid — is
 // section 1's and section 3's: on this town at month 1 a building the player
 // can buy draws a room bidding its full mark, and putting every firm under
@@ -212,25 +209,12 @@ const conserves = (a, b) => (b.cash - a.cash) - (bookTot(b) - bookTot(a)) - ((b.
         check(Math.abs(conserves(r.seize, r.x)) <= 2, `(i) the month conserves cash (residual ${Math.round(conserves(r.seize, r.x))})`);
       }
     }
-    // (ii) a note over the mark: the mortgagee's credit bid takes it
+    // (ii) a note over the mark: a sale would pay the creditors nothing, so they leave it with its lender's own file
     {
       const r = run((m) => m * 1.5);
-      check(!!r.ex && !r.x.holdings[bbl], `(ii) the seizure took the deed (${r.ex ? `${K(r.ex.price)} on a ${K(r.mark)} mark, ${K(r.lien)} note` : "not taken"})`);
-      if (r.ex) {
-        check(!!r.li && r.li.receiverFor === r.lender && r.li.reason === "receiver" && r.li.reoBook === r.ex.price,
-          `(ii) by the mortgagee's credit bid: ${r.lender} holds it as REO, booked at its bid (${r.li ? `${K(r.li.reoBook)}, ask ${K(r.li.ask)}` : "not listed"})`);
-        check(!!r.li && r.li.loanBasis === Math.min(Math.round(r.li.mark ?? 0), r.lien), `(ii) loan basis is the loan, capped at the mark (${K(r.li?.loanBasis ?? 0)})`);
-        check(r.off > 0 && !!r.li && Math.abs((r.li.reoLoss ?? 0) - r.off) <= 2, `(ii) non-recourse: the shortfall is ${r.lender}'s loss (${K(r.off)}), carried on the REO for the sale to true up (${K(r.li?.reoLoss ?? 0)})`);
-        check(!r.comp, `(ii) no comp printed: nothing traded at arm's length (${r.comp ? `${r.comp.buyer} at ${K(r.comp.price)}` : "none"})`);
-        check(/credit bid/.test(r.news), `(ii) the news says so (${r.news.slice(0, 160)})`);
-        const d = r.x.cash - r.c.cash;
-        // the deposits held at the month's end: a tenant that left during it took its own back in both worlds
-        const left = depAll(r.c);
-        check(Math.abs(d + left) <= 2, `(ii) no surplus and no cash from the borrower beyond the deposits that go with the deed (${K(d)}; deposits ${K(-left)})`);
-        const inv = E.checkInvariants(r.x, parcels);
-        check(inv.length === 0, `(ii) invariants hold${inv.length ? ` — ${inv.slice(0, 2).map((v) => v.code ?? v).join("; ")}` : ""}`);
-        check(Math.abs(conserves(r.seize, r.x)) <= 2, `(ii) the month conserves cash (residual ${Math.round(conserves(r.seize, r.x))})`);
-      }
+      check(!r.ex && !!r.x.holdings[bbl] && !r.li, `(ii) the creditors leave a building that owes more than it is worth (${K(r.mark)} mark, ${K(r.lien)} note)`);
+      check(Math.abs(r.x.cash - r.c.cash) <= 2 && /creditors took nothing/.test(r.x.news.map((n) => n.text).join(" ")), `(ii) no cash from the borrower, and the news says so (${K(r.x.cash - r.c.cash)})`);
+      check(Math.abs(conserves(r.seize, r.x)) <= 2, `(ii) the month conserves cash (residual ${Math.round(conserves(r.seize, r.x))})`);
     }
   }
 }

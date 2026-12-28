@@ -61,6 +61,10 @@ pub fn job_delivered(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm
     }
     let month = s.month;
     s.rivals[ri].deliveredM.get_or_insert_with(JsMap::new).set(bbl, month);
+    // the record a purchase or a repositioning left is of the building that stood here: the new one opens in its own condition
+    if let Some(c) = s.rivals[ri].cond.as_mut() { c.remove(bbl); }
+    if let Some(w) = s.rivals[ri].works.as_mut() { w.remove(bbl); }
+    forget_old_building(s, bbl);
     {
         let town = super::maturities::Town::new(s, p);
         super::transfer::size_dev_team_with(s, ri, Some(&town));
@@ -160,6 +164,12 @@ fn settle_builder(s: &mut GameState, bi: usize, co_invest: Option<f64>, sf: f64,
     }
 }
 
+/// The city's own record of a building's condition, and of work under way in it, is of what stood on the lot before.
+fn forget_old_building(s: &mut GameState, bbl: &str) {
+    if let Some(d) = s.deedCond.as_mut() { d.remove(bbl); }
+    if let Some(d) = s.deedWorks.as_mut() { d.remove(bbl); }
+}
+
 /// tickCityGrowth's deliveries: every job whose month has come opens (or, an orphaned frame, waits for its buyer).
 pub fn tick_deliveries(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     if s.cityJobs.is_none() { s.cityJobs = Some(Vec::new()); }
@@ -186,6 +196,7 @@ pub fn tick_deliveries(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let product = j.product.as_deref().filter(|k| crate::land::products::PRODUCTS.iter().any(|x| x.key == *k));
         s.built.set(&j.bbl, BuiltOverride { class: BuiltClassOrLand::from_js(dom).unwrap(), design: super::devmonth::design_of(&j.shell), mix: Some(cmix.clone()), bldgArea: j.sf, floors: j.floors, buildSpec: j.spec,
             yearBuilt: JsNum(T::START_YEAR + (month / 12.0).floor()), suites: None, cov: None, product: product.map(String::from), draw: if product.is_some() { j.draw } else { None }, anchors: None, house: None, net: j.net, shell: j.shell.clone() });
+        forget_old_building(s, &j.bbl);
         let block = { let dm = super::demand::demand_model(p); dm.of_bbl_ix.get(&j.bbl).map(|&i| dm.of_bbl[i].1.clone()) };
         if let Some(b) = block { super::devmonth::nudge_block_demand(s, &b, min(3.0, 0.8 + j.sf.0 / 180_000.0)); }
         let party = if gl {

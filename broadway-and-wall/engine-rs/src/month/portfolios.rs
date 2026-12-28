@@ -60,18 +60,28 @@ pub fn settle_reo_surplus(s: &mut GameState, bbl: &str, x: Option<&crate::state:
     if !(rest > 0.0) { return; }
     for j in x.juniors.iter().flatten() {
         let amt = min(rest, round(j.amt.0));
-        if amt > 0.0 { pay_surplus(s, &j.to, amt, bbl); }
+        if amt > 0.0 { pay_surplus(s, &j.to, amt, bbl, None); }
         rest -= amt;
         if rest <= 0.0 { return; }
     }
-    pay_surplus(s, &x.owner, rest, bbl);
+    pay_surplus(s, &x.owner, rest, bbl, x.kept.as_ref());
 }
-fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str) {
+fn pay_surplus(s: &mut GameState, to: &str, amt: f64, bbl: &str, kept: Option<&crate::state::types::ReoSurplusKept>) {
     let _ = bbl; // named by the money audit's postings (tools/qa-observer.mjs)
     if to == "player" {
+        let amt = kept.map_or(amt, |k| round(amt * k.share.0));
         s.cash = JsNum(s.cash.0 + amt);
         super::fund::log_books(s, "sold", amt);
-        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("Foreclosure sale surplus of {} paid to you.", super::demand::money(amt)), bbl: None, why: None, lease: None });
+        // (more of the same sale's price, taxed as the rest of it was. A loss on the sale is on that year's return already: what
+        // comes back of it is a gain)
+        let tax = kept.map_or(0.0, |k| { let was = max(0.0, k.gain.0); max(0.0, super::sale::gain_tax(was + amt, k.depr.0, k.rate.0) - super::sale::gain_tax(was, k.depr.0, k.rate.0)) });
+        if tax > 0.0 {
+            s.cash = JsNum(s.cash.0 - tax);
+            s.taxesPaid = JsNum(s.taxesPaid.0 + tax);
+            super::fund::log_books(s, "taxes", tax);
+        }
+        if kept.is_some() { super::sale::note_sale_tax(s, amt, tax); }
+        s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("Foreclosure sale surplus of {} paid to you{}.", super::demand::money(amt), if tax > 0.0 { format!(", less {} tax", super::demand::money(tax)) } else { String::new() }), bbl: None, why: None, lease: None });
         return;
     }
     if let Some(id) = to.strip_prefix("firm:") {

@@ -294,7 +294,7 @@ pub fn deed_in_lieu(s: &mut GameState, town: &Town, i: usize, why: &str, only: O
     li.reoBook = Some(JsNum(min(ask, max(0.0, owed) + paid_out)));
     li.reoLoss = Some(JsNum(max(0.0, owed - ask)));
     li.reoShare = Some(JsNum(held));
-    li.reoSurplus = Some(ReoSurplus { claim: JsNum(max(0.0, owed) + paid_out), juniors: None, owner: format!("firm:{id}") });
+    li.reoSurplus = Some(ReoSurplus { claim: JsNum(max(0.0, owed) + paid_out), juniors: None, owner: format!("firm:{id}"), kept: None });
     li.reserve = Some(JsNum(reserve));
     s.listings.push(li);
     let cls = if rec.class == AssetClass::Land { LossClass::Land } else { LossClass::Income };

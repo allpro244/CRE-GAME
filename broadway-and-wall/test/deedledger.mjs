@@ -286,7 +286,7 @@ for (const seed of SEEDS) {
       });
       if (dirt) {
         const use = permittedUse(E, E.resolveRec(parcels, g, dirt), g.econ, ["office"]);
-        const d = use ? act("startDevelopment", (s) => E.startApproved(s, parcels, dirt, use, 4)) : { err: "zoning" };
+        const d = use ? act("startDevelopment", (s) => E.startDevelopment(s, parcels, dirt, use, 4)) : { err: "zoning" };
         if (!d.err) { g = d.s; built = true; }
       }
     }

@@ -13,6 +13,7 @@ import type { Lens } from "@/state/store";
 import { landRead, lensValues as lensAll, resolveRec } from "@/iface/gen/value";
 import { ownerOf } from "@/iface/gen/rivals";
 import { derive } from "@/ui/derive";
+import { payNow } from "@/ui/kit/scheme";
 
 export function lensValues(g: GameState, p: ParcelTable, lens: Lens): Map<string, number> {
   return derive(g, "next.lens:" + lens, () => compute(g, p, lens), [p]);
@@ -62,7 +63,7 @@ function compute(g: GameState, p: ParcelTable, lens: Lens): Map<string, number> 
         if (!rec || rec.class !== "land" || !rec.lotArea) continue;
         const read = landRead(rec, g.econ);
         const price = asks.get(bbl) ?? read.psf * rec.lotArea;
-        const pay = Math.max(0, read.builder) * rec.lotArea;
+        const pay = payNow(read) * rec.lotArea;
         next.set(bbl, Math.round(100 * Math.min(2, price > 0 ? pay / price : 0)));
       }
       break;

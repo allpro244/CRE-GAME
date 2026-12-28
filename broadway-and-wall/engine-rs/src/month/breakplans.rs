@@ -169,7 +169,7 @@ pub fn break_committed_plans(s: &mut GameState, p: &JsMap<ParcelRecord>, adj: Op
                 || n.state == NegotiationState::Open && n.buyer.get("k").and_then(|k| k.as_str()) == Some("firm")));
         if month < pl.breakM.0 || in_deal { keep.push(pl); continue; }
         let price = pl.contract.as_ref().map(|c| c.price.0);
-        // The city's answer stands for this lot while the firm holds it, as it does for one of yours (actions/dev.rs): a job that
+        // The city's answer stands for this lot while the firm holds it: a job that
         // cannot start this month can start in a later one (ownsites.rs), and does not wait for the city twice.
         s.rivals[fi].approved.get_or_insert_with(JsMap::new).set(&pl.bbl, s.month);
         let Some(read) = site_read(s, p, &mk, &pl, fi, None, price) else { outcome(s, &pl, false); continue };

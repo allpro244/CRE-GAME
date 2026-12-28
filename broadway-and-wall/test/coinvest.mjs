@@ -261,7 +261,7 @@ ok(!!E.consentFor(g, g.holdings[bbl], "pledge") && !E.consentFor(g, g.holdings[b
     ok(!!best, `a job plans on the lot (${best ? `${best.u} ${best.fl} fl, equity ${K(best.p.equity)}` : "none"})`);
     if (best) {
       const pre = d;
-      const r = E.startApproved(d, parcels, lot, best.u, best.fl, 0.6, "gmp");
+      const r = E.startDevelopment(d, parcels, lot, best.u, best.fl, 0.6, "gmp");
       ok(!r.err, `ground broken on the co-owned lot (${r.err ?? "ok"})`);
       if (!r.err) {
         d = r.s;

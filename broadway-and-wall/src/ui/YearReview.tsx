@@ -60,7 +60,8 @@ export default function YearReview() {
         <div className="yr-sum">
           <span>Net worth <b>{usd(nw1)}</b>, <b className={nw1 < nw0 ? "neg" : undefined}>{pctSigned(grew(nw0, nw1))}</b></span>
           {t.median !== null && <span>Median competitor <b>{pctSigned(t.median)}</b></span>}
-          <span>Rank <b className={passed < 0 ? "neg" : undefined}>{passed === 0 ? nth(t.rank1) : `${nth(t.rank0)} to ${nth(t.rank1)}`}</b> of {t.of}{same > 1 && `, same for ${same} yr`}</span>
+          {/* (a past year's rank would count only the firms still here: 14 of 20 became 14 of 16) */}
+          {y === latest && <span>Rank <b className={passed < 0 ? "neg" : undefined}>{passed === 0 ? nth(t.rank1) : `${nth(t.rank0)} to ${nth(t.rank1)}`}</b> of {t.of}{same > 1 && `, same for ${same} yr`}</span>}
           {worth > 0 && <span>Cash now <b>{usd(game.cash)}</b>, {Math.round((game.cash / worth) * 100)}% of net worth</span>}
           {got.length > 0 && <span>Reached <b>{got.join(", ")}</b></span>}
         </div>

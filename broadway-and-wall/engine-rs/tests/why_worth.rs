@@ -95,6 +95,7 @@ fn live(s: &mut GameState) -> Vec<f64> {
     by
 }
 const VALUES: usize = 2;
+const LOANS: usize = 3;
 const DEALS: usize = 5;
 const PARTNERS: usize = 6;
 const OVERHEAD: usize = 8;
@@ -123,6 +124,20 @@ fn a_joint_purchase_is_no_gain() {
         assert_eq!(s.holdings.get(&bbl).unwrap_or_else(|| panic!("{said}")).fundShare.map(|x| x.0), Some(0.5));
         let by = live(s);
         assert!(by[DEALS].abs() < 0.05 * ask && by[PARTNERS].abs() < 0.05 * ask, "bought for {ask}: {by:?}");
+    });
+    // a paydown on its loan, most of it the fund's money, is no gain: the loan falls by what the two of you paid
+    with_held(|s| {
+        let m = s.month.0;
+        s.holdings.get_mut(&bbl).unwrap().loan = serde_json::from_value(json!({ "product": "savings", "principal": 1e6, "balance": 1e6, "ratePct": 6, "amortYears": 30, "monthlyPmt": 5000, "maturityM": m + 100.0,
+            "spread": 2, "originM": m - 60.0, "ioUntilM": 0, "minDSCR": 0, "maxLTV": 9, "sweep": false, "cleanQs": 0 })).unwrap();
+    });
+    record();
+    let paid = act("paydownLoan", json!([bbl, 4e5]));
+    with_held(|s| {
+        assert!(s.holdings.get(&bbl).unwrap().loan.val().unwrap().balance.0 < 6.1e5, "{}", &paid[..paid.len().min(300)]);
+        let by = live(s);
+        assert!(by[LOANS] <= 0.0 && by[LOANS] > -2e4 && by[PARTNERS].abs() < 2e4, "$400K paid down: {by:?}");
+        s.holdings.get_mut(&bbl).unwrap().loan = engine_rs::state::Nullable::Null;
     });
     // and sold at half of what was paid, from a mark that has it: the building's loss is half its price, and half of that the fund's
     record();

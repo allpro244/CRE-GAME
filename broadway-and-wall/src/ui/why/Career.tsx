@@ -92,21 +92,21 @@ function Lines({ game }: { game: GameState }) {
 function Years({ game }: { game: GameState }) {
   const [all, setAll] = useState(false);
   const parcels = useStore((s) => s.parcels)!, today = standingOf(game, parcels);
-  const rows = Array.from({ length: Math.max(0, lastYear(game) + 1) }, (_, y) => firmYear(game, y, today)).filter((r) => r !== null).map((r) => ({ y: r.y, nw: r.nw1, rank: r.rank1, of: r.of, d: r.nw1 - r.nw0 })).reverse();
+  const rows = Array.from({ length: Math.max(0, lastYear(game) + 1) }, (_, y) => firmYear(game, y, today)).filter((r) => r !== null).map((r) => ({ y: r.y, nw: r.nw1, d: r.nw1 - r.nw0 })).reverse();
   if (!rows.length) return null;
   const most = Math.max(...rows.map((r) => Math.abs(r.d))), shown = all ? rows : rows.slice(0, 10);
   return (
     <table className="tb why-tb career-years">
-      <thead><tr><th>Year</th><th>Change</th><th className="n" /><th className="n">Net worth</th><th className="n">Rank</th></tr></thead>
+      <thead><tr><th>Year</th><th>Change</th><th className="n" /><th className="n">Net worth</th></tr></thead>
       <tbody>
         {shown.map((r) => (
           <tr key={r.y}>
             <td><button type="button" className="tb-link" onClick={() => useStore.getState().openYearReview(r.y)}>{START_YEAR + r.y}</button></td>
             <td><Bar v={r.d} most={most} /></td>
-            <td className={"n" + (r.d < 0 ? " neg" : "")}>{usdSigned(r.d)}</td><td className="n">{usd(r.nw)}</td><td className="n">{r.rank} of {r.of}</td>
+            <td className={"n" + (r.d < 0 ? " neg" : "")}>{usdSigned(r.d)}</td><td className="n">{usd(r.nw)}</td>
           </tr>
         ))}
-        {rows.length > shown.length && <tr><td colSpan={5}><button type="button" className="linkish" onClick={() => setAll(true)}>Show {rows.length - shown.length} earlier</button></td></tr>}
+        {rows.length > shown.length && <tr><td colSpan={4}><button type="button" className="linkish" onClick={() => setAll(true)}>Show {rows.length - shown.length} earlier</button></td></tr>}
       </tbody>
     </table>
   );

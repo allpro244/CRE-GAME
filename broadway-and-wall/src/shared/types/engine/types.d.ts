@@ -5009,6 +5009,8 @@ export interface GameState {
         lpDistributed?: number;
         gpCommit: number;
         gaveBack?: number;
+        /** What it put into buildings. None for a fund closed before this was kept. */
+        invested?: number;
     }[];
     /** Recap buyouts: the deed, the month, and the appraisal the investors were paid on (recap.ts; reputation.ts reads a quick flip). */
     recaps?: {

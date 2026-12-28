@@ -422,7 +422,16 @@ The owner: "Feels like nobody answers ever." Measured with `tools/owner-calls.mj
 - **What changed:** an owner with no plan to sell, partners who disagree and an owner who would lose on it now say what they would take. That number already existed and stayed hidden. No lowest price moved.
 - **Still a flat no:** a family building, one just bought, a plan half done, a lot it will build on. Each still reads two offers.
 - **Still dear:** the middle private owner wants 1.6 to 2.0 times the appraisal.
-- **The wider town, 12 towns over 20 years:** competitors hear the same price, so some stop earlier. Deals nobody listed fell from 8.75 to 8.13 a year (main against itself: 8.85). All sales, prices, building and the number of private buildings sold stayed inside the noise.
+- **The wider town, 12 towns over 20 years:** competitors hear the same price, so more of them stop at it. They buy less, which leaves private owners about ten more buildings a town.
+
+| A year, on average | Before | Now | Main against itself |
+|---|---|---|---|
+| Buildings sold | 40.2 | 37.9 | 39.7 |
+| Of them never listed | 8.75 | 8.09 | 8.85 |
+| Sold by private owners | 8.66 | 8.14 | 8.39 |
+| Price a foot | $314 | $319 | $317 |
+| Competitors alive | 44.6 | 42.6 | 43.8 |
+| Competitors failing | 3.45 | 3.44 | 3.39 |
 
 **Evidence found**
 

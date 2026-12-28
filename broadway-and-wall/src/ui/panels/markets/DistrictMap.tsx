@@ -64,9 +64,9 @@ export function DistrictMap({ k, parcels, subs }: { k: BuiltClass; parcels: Parc
     const css = getComputedStyle(c);
     const ink: Record<Tone, string> = {
       tight: css.getPropertyValue("--teal").trim() || "#2f7a72",
-      loose: css.getPropertyValue("--gold").trim() || "#b07f1e",
-      level: css.getPropertyValue("--ink-dim").trim() || "#888",
-      thin: css.getPropertyValue("--ink-dim").trim() || "#888",
+      loose: css.getPropertyValue("--accent").trim() || "#b07f1e",
+      level: css.getPropertyValue("--text-3").trim() || "#888",
+      thin: css.getPropertyValue("--text-3").trim() || "#888",
     };
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);

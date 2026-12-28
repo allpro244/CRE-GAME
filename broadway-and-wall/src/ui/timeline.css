@@ -3,17 +3,17 @@
 
 /* ---- the curve ---- */
 .tl-chart { margin-top: 4px; }
-.tl-chart-key { margin-top: 4px; font-size: 12px; color: var(--ink-dim); }
+.tl-chart-key { margin-top: 4px; font-size: 12px; color: var(--text-3); }
 .tl-mark { display: inline-block; width: 8px; height: 8px; margin: 0 4px 0 8px; border: 1px solid; }
 .tl-mark:first-child { margin-left: 0; }
 
 /* ---- the strip ---- */
 .tl-yeargroup { margin-top: 12px; }
 .tb td.tl-when { width: 80px; white-space: nowrap; }
-.tl-detail { font-size: 12px; color: var(--ink-dim); }
+.tl-detail { font-size: 12px; color: var(--text-3); }
 .tb .tl-gold td { font-weight: 600; }
-.tb .tl-danger td { color: var(--danger); }
-.tb .tl-dim td { color: var(--ink-dim); }
+.tb .tl-danger td { color: var(--neg); }
+.tb .tl-dim td { color: var(--text-3); }
 .tl-more { margin-top: 12px; }
 
 /* ---- the young firm ---- */
@@ -22,18 +22,18 @@
 
 /* ---- what you built: you said, it did (ui/panels/file/SaidDid.tsx) ---- */
 .br-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 22px; margin: 2px 0 12px; }
-.br-sum > div { display: grid; gap: 1px; padding-left: 10px; border-left: 2px solid var(--line); }
-.br-sum span { font-size: 11px;color: var(--ink-dim); }
-.br-sum b { font-family: var(--mono); font-size: 15px; font-weight: 600; }
-.br-sum em { font-style: normal; font-size: 12px; line-height: 1.35; color: var(--ink-dim); }
-.br-tbl th small { display: block; font-weight: 400; font-size: 11px;text-transform: none; color: var(--ink-dim); }
+.br-sum > div { display: grid; gap: 1px; padding-left: 10px; border-left: 2px solid var(--border-strong); }
+.br-sum span { font-size: 11px;color: var(--text-3); }
+.br-sum b { font-family: var(--font-ui); font-size: 15px; font-weight: 600; }
+.br-sum em { font-style: normal; font-size: 12px; line-height: 1.35; color: var(--text-3); }
+.br-tbl th small { display: block; font-weight: 400; font-size: 11px;text-transform: none; color: var(--text-3); }
 .br-tbl td { vertical-align: top; }
-.br-tbl td small { display: block; font-size: 11px; color: var(--ink-dim); }
+.br-tbl td small { display: block; font-size: 11px; color: var(--text-3); }
 .br-row { cursor: pointer; }
 .br-cell { display: grid; gap: 0; }
 .br-cell + .br-cell { margin-top: 4px; }
-.br-cell em { font-style: normal; font-family: var(--mono); font-size: 12px; color: var(--ink-dim); white-space: nowrap; }
-.br-cell b { font-family: var(--mono); font-size: 13px; font-weight: 600; white-space: nowrap; }
-.br-bad { color: var(--danger); }
-.br-good { color: var(--success, var(--teal)); }
-.br-dim { color: var(--ink-dim); }
+.br-cell em { font-style: normal; font-family: var(--font-ui); font-size: 12px; color: var(--text-3); white-space: nowrap; }
+.br-cell b { font-family: var(--font-ui); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.br-bad { color: var(--neg); }
+.br-good { color: var(--pos); }
+.br-dim { color: var(--text-3); }

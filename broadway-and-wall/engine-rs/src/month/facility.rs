@@ -407,12 +407,12 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     let mut out = funded;
     let unpaid = max(0.0, pmt - funded);
     if unpaid > 0.0 {
+        super::talklog::note_loan(s, super::talklog::POOL, "missed", None);
         let f = fac(s);
         f.balance = JsNum(round(f.balance.0 + min(unpaid, max(0.0, interest))));
         f.arrearsMs = Some(JsNum(or(f.arrearsMs, 0.0) + 1.0));
         let arrears = f.arrearsMs.unwrap().0;
         let (lender, n, rate) = (f.lender.clone(), f.bbls.len(), f.ratePct.0);
-        super::talklog::note_loan(s, super::talklog::POOL, "missed", None);
         if arrears >= 3.0 {
             if f.breachedSince.is_none() { f.breachedSince = Some(JsNum(q)); }
             f.sweep = Some(true);

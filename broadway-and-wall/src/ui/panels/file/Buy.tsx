@@ -518,6 +518,7 @@ function LandTable({ rec, game, parcels, px }: { rec: ParcelRecord; game: GameSt
       <tr><td>Best size</td><td className="n">{most.gsf > 0 ? `${Math.round(most.gsf).toLocaleString()} GSF, ${most.floors} floor${most.floors === 1 ? "" : "s"}` : "None"}</td></tr>
       <tr><td><Gloss term="residual land value">Residual land value</Gloss></td><td className={"n" + (pay <= 0 ? " pf-bad" : "")}><b>{pay > 0 ? usd(pay) : "$0, not worth building"}</b></td></tr>
       {pay > 0 && best && <tr><td>Scheme</td><td className="n">{capFirst(schemeLabel(best.use, best.floors))}</td></tr>}
+      {pay > 0 && best && read.scheme && read.scheme.use !== best.use && <tr><td title="Other lots like this one would be built first, so land sells for less than the best building could pay">Land priced as</td><td className="n">{capFirst(schemeLabel(read.scheme.use, read.scheme.floors))}</td></tr>}
     </tbody></table>
     {plan && <StageTable p={plan} waitM={approvalWait(game, rec.bbl)} />}
   </>);

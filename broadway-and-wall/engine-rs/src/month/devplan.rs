@@ -113,6 +113,43 @@ pub struct Ask { pub use_: String, pub floors: f64, pub coverage: f64, pub cost_
 #[derive(Clone, Debug, Default)]
 pub struct PlayerAsk { pub lender: Option<String>, pub cost_plus: bool, pub ground_retail: Option<bool>, pub form: Option<(f64, f64)> }
 
+/// WHEN A NEW BUILDING IS LET. `lease_up_tau_m` is how long the market takes to let a space, on average, so the space of a
+/// large building is 95% let after three of them (e^-3 of it is empty). A building lets whole spaces: a shop of one space is
+/// let when that one is, not three times later, and it may as well be a month as two years. So the building is taken as the
+/// spaces a tenant of its use usually takes (`spaces`), each let on its own at that pace: the time until 95% of them are is
+/// tau times `mean`, and half of all such buildings are there between tau times `lo` and tau times `hi`. The rent lost on
+/// the way does not change with it: a space is empty for tau on average however many there are.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LetBy { pub spaces: f64, pub mean: f64, pub lo: f64, pub hi: f64 }
+pub fn let_by(spaces: f64) -> LetBy {
+    let n = crate::jsnum::max(1.0, round(spaces));
+    // (past this many the last few spaces no longer show: the answer is the large building's)
+    if !(n <= 400.0) { return LetBy { spaces: n, mean: 3.0, lo: 3.0, hi: 3.0 }; }
+    let all = n as usize;
+    let need = (0.95 * n - 1e-9).ceil() as usize;
+    // the spaces go one at a time: with i left the next is let in tau / i
+    let mean = (all - need + 1..=all).fold(0.0, |t, i| t + 1.0 / i as f64);
+    // the chance that no more than the last few spaces are still empty at tau times t
+    let done = |t: f64| {
+        let empty = exp(-t);
+        let mut term = crate::fmath::pow(1.0 - empty, n);
+        let mut sum = term;
+        for k in 0..all - need { term *= (all - k) as f64 / (k + 1) as f64 * empty / (1.0 - empty); sum += term; }
+        sum
+    };
+    let at = |share: f64| {
+        let (mut a, mut b) = (0.0, 12.0);
+        for _ in 0..40 { let m = (a + b) / 2.0; if done(m) < share { a = m } else { b = m } }
+        (a + b) / 2.0
+    };
+    LetBy { spaces: n, mean, lo: at(0.25), hi: at(0.75) }
+}
+/// The spaces of a building as planned, less what is signed for before it opens.
+pub fn spaces_of(b: &lv::Built, market_share: f64) -> f64 {
+    let plate = b.bldg_area * b.net / crate::jsnum::max(1.0, b.floors);
+    b.mix.iter().filter(|(_, v)| *v > 0.0).fold(0.0, |t, (u, _)| t + lv::use_rentable_sf(b, u) / super::lots::market_norm_suite_sf(super::land::class_of(u), plate)) * market_share
+}
+
 /// dev.ts planDevelopment (lender undefined: the construction lender's desk).
 pub fn plan_development(s: &GameState, p: &JsMap<ParcelRecord>, bbl: &str, a: &Ask) -> Option<Plan> {
     plan_site(s, p, &super::lots::resolve_rec(p, s, &mut super::lots::TownSnap::new(s, p), bbl)?, a)

@@ -21,7 +21,7 @@ import { payOffDue } from "@/iface/gen/debt";
 import { allocatedAmount, releaseCost } from "@/iface/gen/facility";
 import { FACILITY_MIN_ASSETS } from "@/shared/facility";
 import { withReadStatus } from "@/iface/runtime";
-import { approvalWait, buildNow } from "@/ui/kit/scheme";
+import { buildNow } from "@/ui/kit/scheme";
 
 export interface Rebuild {
   bbl: string; rec: ParcelRecord; plan: DevPlan; use: DevUse; floors: number;
@@ -74,7 +74,7 @@ export function rebuildOf(g: GameState, parcels: ParcelTable, h: Holding): Rebui
   const s = buildNow(landRead(rec, g.econ));
   if (!s) return null;
   const today = ownedHoldingValue(g, parcels, h), use = s.use as DevUse;
-  const plan = planDevelopment(g, parcels, h.bbl, use, s.floors, s.coverage, "gmp", undefined, { groundRetail: "auto", leadM: approvalWait(g, h.bbl), ...(s.product ? { product: s.product } : {}) }, CONSTRUCTION_LENDER, 0.5, today);
+  const plan = planDevelopment(g, parcels, h.bbl, use, s.floors, s.coverage, "gmp", undefined, { groundRetail: "auto", ...(s.product ? { product: s.product } : {}) }, CONSTRUCTION_LENDER, 0.5, today);
   if (!plan || !(plan.exitYield > 0)) return null;
   const { buyouts, penalty, payoff, release, clear } = clearingOf(g, parcels, h);
   const parts = {

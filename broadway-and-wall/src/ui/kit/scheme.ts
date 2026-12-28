@@ -229,7 +229,9 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const commitArgs = [use, floors, cov, contract, ltc, { ...custom, design, takeout }, plan?.lender ?? bank, spec] as const;
   // WOULD THE TOWN BUILD IT: the same scheme at the desk's full advance, which
   // is what a builder on the desk's money underwrites (planMax).
-  const street = withStreet && planMax ? townBuilderRead(game, parcels, bbl, planMax, use) : null;
+  // (a builder's start is judged the day its approval is in hand, so your wait for yours is left out of the plan it reads)
+  const asTown = withStreet && planMax && waitM > 0 ? planDevelopment(game, parcels, bbl, use, floors, cov, contract, undefined, { ...custom, leadM: 0 }, bank, spec) : planMax;
+  const street = withStreet && asTown ? townBuilderRead(game, parcels, bbl, asTown, use) : null;
   const note = plan ? verdictNote(plan, street) : null;
   return {
     rec, draft, use, legal, prods, product, floors, top, cov, spec, grades, ltcWant, design, plan, planMax, bar, none, prospect: bts,

@@ -238,12 +238,13 @@ pub fn max_buildable(rec: &ParcelRecord, e: &Econ) -> Option<(f64, f64, f64)> {
 }
 /// WHAT TO BUILD ON A LOT NOW: the use, and its scheme, that leaves the most for the land once it is built and the builder
 /// has its margin. The land's price also discounts each use's bid for the lots that would be built before it (land
-/// queue_factor); an owner who builds today waits behind nobody, so that discount is taken back out here.
+/// queue_factor); an owner who builds today waits behind nobody, so the bids are compared before it.
 pub fn built_now(sc: &crate::land::ResidualScheme) -> Option<(usize, &crate::land::UseScheme)> {
     let mut top: Option<(f64, usize, &crate::land::UseScheme)> = None;
-    for (u, psf, us) in &sc.all {
-        let Some(us) = us.as_ref().filter(|x| x.work.queue > 0.0) else { continue };
-        let bid = psf / us.work.queue;
+    for (u, _, us) in &sc.all {
+        let Some(us) = us.as_ref() else { continue };
+        let w = &us.work;
+        let bid = (w.stab_noi / (w.exit_yield_pct / 100.0) / (1.0 + crate::land::value::DEV_MARGIN) - us.cost_psf * us.built.bldg_area - w.forgone) / (1.0 + w.carry);
         if top.is_none_or(|t| bid > t.0) { top = Some((bid, *u, us)); }
     }
     top.map(|t| (t.1, t.2))

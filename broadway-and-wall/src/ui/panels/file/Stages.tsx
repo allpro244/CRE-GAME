@@ -13,8 +13,14 @@ import { landRead } from "@/iface/gen/value";
 import { approvalWait, buildNow } from "@/ui/kit/scheme";
 import { usd } from "@/ui/format";
 
-/** The market's months from opening to 95% leased: three of the lease-up clock's e-folding months. */
-export const marketLeaseUp = (p: DevPlan) => (p.leaseUpTauM !== undefined ? Math.max(0, Math.round(p.leaseUpTauM * 3)) : undefined);
+/** The market's months from opening to 95% leased, for a building of this many spaces (engine devplan.rs let_by). */
+export const marketLeaseUp = (p: DevPlan) => (p.leaseUpTauM !== undefined ? Math.max(0, Math.round(p.leaseUpTauM * (p.letBy?.mean ?? 3))) : undefined);
+/** The months half of such buildings take, "5 to 24", where that is a range at all. */
+export function leaseUpRange(p: DevPlan): string | null {
+  if (p.leaseUpTauM === undefined || !p.letBy) return null;
+  const lo = Math.round(p.leaseUpTauM * p.letBy.lo), hi = Math.round(p.leaseUpTauM * p.letBy.hi);
+  return hi > lo ? `${lo} to ${hi}` : null;
+}
 /** What signing the tenants costs, inside the plan's budget but on no line of its own: TI, commissions and free rent. */
 export const tenantCost = (p: DevPlan) => p.costTotal - p.hardCost - p.softCost - p.demo - p.contingency - p.leaseUp;
 

@@ -95,3 +95,32 @@ fn a_let_building_has_a_conversion_study() {
     println!("{seen} studied");
     assert!(seen > 0, "nothing of the player's is let or in debt");
 }
+
+/// A building lets whole spaces: one space is let when it is let, not three times later, and the rent lost while it stands
+/// empty is the same as it was.
+#[cfg_attr(test, test)]
+fn a_shop_of_one_space_lets_once() {
+    use engine_rs::month::devplan::let_by;
+    let near = |a: f64, b: f64| assert!((a - b).abs() < 1e-3, "{a}, not {b}");
+    let one = let_by(1.0);
+    near(one.mean, 1.0);
+    near(one.lo, (4.0f64 / 3.0).ln());
+    near(one.hi, 4.0f64.ln());
+    near(let_by(2.0).mean, 1.5);
+    assert!((let_by(400.0).mean - 3.0).abs() < 0.05 && let_by(0.2) == one && let_by(5000.0).mean == 3.0);
+    for n in 1..400 { let x = let_by(n as f64); assert!(x.lo < x.mean && x.mean < x.hi, "{x:?}"); }
+
+    town();
+    let mut small = 0;
+    for b in bare_lots() {
+        let mut plan = ask("planDevelopment", json!([b, "retail", 1, 0.6, "gmp", null, {}, "Construction desk", 0.5]));
+        let (Some(tau), Some(mean)) = (plan["leaseUpTauM"].as_f64(), plan["letBy"]["mean"].as_f64()) else { continue };
+        if mean >= 2.5 { continue; }
+        let lost = |plan: &Value, m: f64| look(|s| engine_rs::actions::study::run("yourProForma", s, &[plan.clone(), json!({ "rent": { "retail": 20.0 }, "leaseUpM": m, "cap": 6.0 })])).unwrap().ret.unwrap()["forgone"].as_f64().unwrap();
+        let now = lost(&plan, tau * mean);
+        plan.as_object_mut().unwrap().remove("letBy");
+        assert!((now - lost(&plan, tau * 3.0)).abs() < 1.0, "{b}: the rent lost moved");
+        small += 1;
+    }
+    assert!(small > 0, "no small shop to plan");
+}

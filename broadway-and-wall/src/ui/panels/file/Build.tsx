@@ -80,7 +80,7 @@ import { usd, sf } from "@/ui/format";
 import { Gloss } from "@/ui/Glossary";
 import type { LeverKey } from "./read";
 import { SitePlan } from "./SitePlan";
-import { marketLeaseUp, StageTable, tenantCost } from "./Stages";
+import { leaseUpRange, marketLeaseUp, StageTable, tenantCost } from "./Stages";
 import { Effect, Lever, Acts, Choice, LettersLever, BrokerLever, lettersAuto, type P } from "./Bench";
 import { readThen, useNativeReads } from "@/state/nativeReads";
 import { firmOrigin } from "@/ui/econView";
@@ -1033,6 +1033,7 @@ function StudyForm({ p, g, put, game, parcels, bbl, strip, opening }: { p: DevPl
           today={street.leaseUpM !== undefined ? String(street.leaseUpM) : undefined} onToday={() => put({ leaseUpM: street.leaseUpM })}>
           <NumIn label="Lease-up months" unit={g.leaseUpM !== undefined && g.leaseUpM >= 24 ? `mo (${Math.round(g.leaseUpM / 12)} yr)` : "months"} v={g.leaseUpM} onSet={(v) => put({ leaseUpM: v })} />
         </Asked>
+        {leaseUpRange(p) && <div className="pf-fx-note">Half of buildings with {p.letBy!.spaces === 1 ? "one space" : `about ${p.letBy!.spaces} spaces`} take {leaseUpRange(p)} mo.</div>}
         <Opened game={game} parcels={parcels} bbl={bbl} uses={uses} />
       </div>
       <div className="pf-yours-use">

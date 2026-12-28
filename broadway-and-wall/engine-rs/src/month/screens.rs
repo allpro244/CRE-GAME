@@ -346,6 +346,7 @@ pub fn describe_property_event(e: &PropertyEvent) -> Value {
             format!("{}{}", sf_of(e.sf).unwrap_or_else(|| "Large block".into()), amount.map_or(String::new(), |a| format!(" · {} annual rent", money(a)))),
         ),
         PropertyEventKind::Planning => ("Planning decision".into(), e.outcome.clone().unwrap_or_else(|| "Zoning on this site changed.".into())),
+        PropertyEventKind::Replaced => (format!("{} replaced", e.outcome.as_deref().unwrap_or("Part")), amount.map_or(String::new(), money)),
         PropertyEventKind::TenantOut => (
             format!("Tenant out · {}", party("Tenant")),
             format!("{}{}{} · {}", sf_of(e.sf).unwrap_or_else(|| "Space".into()), e.r#use.as_ref().filter(|u| !u.is_empty()).map_or(String::new(), |u| format!(" of {}", use_word(u))),

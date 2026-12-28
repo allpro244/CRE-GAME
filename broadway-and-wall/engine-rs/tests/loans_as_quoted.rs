@@ -78,18 +78,23 @@ fn a_purchase_closes_on_the_loan_it_was_quoted() {
         for (b, l) in s.cityLoans.iter().flat_map(|m| m.0.iter()) { if v.len() < 60 && s.rivals.iter().any(|r| r.bbls.iter().any(|x| x == b)) { v.push((b.to_string(), (l.balance.0 * 0.7).round())); } }
         v
     });
-    let (mut n, mut off) = (0, Vec::new());
+    let (mut n, mut off, mut tests, mut pens) = (0, Vec::new(), 0, 0);
     for (b, px) in &deeds { for id in DESKS {
         let q = ask("buyQuote", json!([b, px, id, 1]));
         if !(f(&q, "principal") > 0.0) { continue; }
         match act("executePurchase", json!([b, px, id, true, 1])) {
-            Ok(()) => { n += 1; let l = loan(b); if (l.0 - f(&q, "principal")).abs() > 1.0 || (l.1 - f(&q, "ratePct")).abs() > 1e-9 { off.push(format!("{b} {id}: quoted {} at {}, signed {} at {}", f(&q, "principal"), f(&q, "ratePct"), l.0, l.1)); } }
+            Ok(()) => { n += 1; let l = loan(b); if (l.0 - f(&q, "principal")).abs() > 1.0 || (l.1 - f(&q, "ratePct")).abs() > 1e-9 { off.push(format!("{b} {id}: quoted {} at {}, signed {} at {}", f(&q, "principal"), f(&q, "ratePct"), l.0, l.1)); }
+                // the covenant and the penalty the page prints are the note's own
+                let said = (f(&q, "keepsDSCR"), q["testM"].as_f64(), f(&q, "prepayNow"));
+                let note = look(|s| { let l = s.holdings.get(b).and_then(|h| h.loan.val()).unwrap().clone();
+                    (l.minDSCR.0, l.testM.map(|m| m.0), engine_rs::month::facility::prepay_penalty(&l, l.balance.0, s.month.0, &s.econ)) });
+                if said != note { off.push(format!("{b} {id}: covenant, test and penalty quoted {said:?}, signed {note:?}")); } tests += usize::from(note.0 > 0.0); pens += usize::from(note.2 > 0.0); }
             Err(e) if e.contains("it quoted") => off.push(format!("{b} {id}: {e}")),
             Err(_) => {}
         }
         back(&s0);
     } }
-    assert!(n > 60, "{n} closings");
+    assert!(n > 60 && tests > 20 && pens > 20, "{n} closings, {tests} with a covenant, {pens} with a penalty");
     assert!(off.is_empty(), "{} of {n} closings are not the loan quoted:\n{}", off.len(), off.join("\n"));
 }
 
@@ -118,6 +123,29 @@ fn what_a_closing_would_refuse_is_said_first() {
         }
     }
     assert!(said > 5 && signed > 20, "{said} refused, {signed} signed");
+}
+
+/// A closing that draws on the credit line also cuts its limit: the check says where the line stands afterwards, as it then does.
+#[cfg_attr(test, test)]
+fn where_a_closing_leaves_the_credit_line_is_said_first() {
+    town();
+    look(|s| s.cash = JsNum(9e7));
+    for (b, px) in look(|s| s.listings.iter().take(4).map(|l| (l.bbl.clone(), l.ask.0)).collect::<Vec<_>>()) { let _ = act("executePurchase", json!([b, px, "cash", true, 1])); }
+    look(|s| { s.cash = JsNum(50_000.0); s.loc.balance = JsNum(0.0); });
+    let s0 = look(|s| s.clone());
+    let (mut drew, mut over) = (0, 0);
+    for (b, px) in s0.listings.iter().map(|l| (l.bbl.clone(), l.ask.0)).collect::<Vec<_>>() { for id in ["harbor", "conduit", "cordage"] {
+        heldviews::new_hold(); actions::drop_copy();
+        let a = json!([b, px, id, true, 1]);
+        let c = ask("closingCheck", json!(["executePurchase", a.to_string()]));
+        if act("executePurchase", a).is_ok() {
+            let (drawn, limit) = (look(|s| s.loc.balance.0), ask("locLimit", json!([])).as_f64().unwrap());
+            if drawn > 0.0 { drew += 1; over += usize::from(drawn > limit); assert_eq!((f(&c["line"], "drawn"), f(&c["line"], "limit")), (drawn, limit), "{b} {id}"); }
+            else { assert!(c["line"].is_null()); }
+        }
+        back(&s0);
+    } }
+    assert!(drew > 5, "{drew} drew on the line, {over} over it");
 }
 
 /// A price agreed, then rates and the building's lender move: the page can say from what to what.

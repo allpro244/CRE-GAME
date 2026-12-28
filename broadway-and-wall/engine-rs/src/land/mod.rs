@@ -685,7 +685,9 @@ pub fn land_read_whole(r: &Rec, cx: &Ctx) -> LandRead {
     let holder = if ripe { 0.0 } else { opt_psf + interim_psf };
     // (never under what the cheapest places pay for a house lot)
     let house = house_lot_psf(r, m);
-    let income = max(house, if ripe { max(builder, opt_psf) } else { holder });
+    // (a lot worth building on still waits its turn behind the lots built before it, the queue that `opt_psf` is discounted for,
+    // and it parks cars until then: what building adds, discounted for the wait, on top of the car park)
+    let income = max(house, if ripe { max(builder, opt_psf + interim_psf) } else { holder });
     let texture = r.land_psf * m.landIdx * level * envelope_realisation(r) * m.cpi.unwrap_or(1.0) * m.priceLevel.unwrap_or(1.0);
     let seed = texture * 0.30;
     let w_seed = m.landSeedW.unwrap_or(LAND_CREDIBILITY);

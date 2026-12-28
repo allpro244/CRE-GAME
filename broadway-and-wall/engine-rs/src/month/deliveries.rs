@@ -61,6 +61,9 @@ pub fn job_delivered(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, firm
     }
     let month = s.month;
     s.rivals[ri].deliveredM.get_or_insert_with(JsMap::new).set(bbl, month);
+    // the record a purchase or a repositioning left is of the building that stood here: the new one opens in its own condition
+    if let Some(c) = s.rivals[ri].cond.as_mut() { c.remove(bbl); }
+    if let Some(w) = s.rivals[ri].works.as_mut() { w.remove(bbl); }
     {
         let town = super::maturities::Town::new(s, p);
         super::transfer::size_dev_team_with(s, ri, Some(&town));

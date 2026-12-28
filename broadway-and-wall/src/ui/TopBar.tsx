@@ -143,6 +143,7 @@ function refitVitals(box: HTMLElement | null): (() => void) | undefined {
   return () => ro.disconnect();
 }
 
+const SLIM = "(max-width: 960px)";
 export default function TopBar() {
   useNativeReads();
   // the "End this game?" card, and whether its button takes a press yet
@@ -161,7 +162,14 @@ export default function TopBar() {
   // Labels unless the player asks for icons: a rail of bare symbols at
   // laptop widths left people guessing what each one opened. Narrow windows
   // get a slimmer labelled rail instead (shell.css).
-  const railCompact = railPref === "compact";
+  // (under 960px the wide rail leaves the bar no room for the firm's own figures: the narrow one, until the player chooses)
+  const [slim, setSlim] = useState(() => window.matchMedia(SLIM).matches);
+  useEffect(() => {
+    const q = window.matchMedia(SLIM), on = () => setSlim(q.matches);
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
+  const railCompact = railPref === "compact" || (railPref === "auto" && slim);
   const setRailCompact = (v: boolean) => {
     const next = v ? "compact" : "full";
     setRailPref(next);

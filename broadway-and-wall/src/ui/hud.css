@@ -556,6 +556,11 @@ text-transform: none;
    A hairline under the time controls while a month is out in the sim worker.
    Absolutely placed, so it never moves the bar or the readouts beside it. */
 .app .nav-cluster-time { position: relative; }
+@media (max-width: 960px) {
+  .app .nav-cluster-time { gap: 4px; }
+  .app .nav-cluster-time .advance-btn { min-width: 0; padding-inline: 8px; }
+  .app .nav-back:disabled { display: none; }
+}
 .app .clock-progress {
   position: absolute; left: 0; right: 0; bottom: -6px; height: 3px;
   border-radius: 2px; overflow: hidden; pointer-events: none;

@@ -57,6 +57,9 @@ text-transform: none;
 @media (max-width: 1439px) {
   .app .nav-back { padding: 0 10px; }
 }
+/* (fitVitals: the bar is full, and a street address here costs a figure) */
+.app .topbar-tight .nav-back { max-width: 84px; }
+.app .topbar-tight .topbar-vital .tstat { min-width: 0 !important; }
 
 /* Each tile keeps the room its widest plausible value needs (`--tw`, set by
    <Stat w>), so Advance does not walk under the cursor as digits change, and

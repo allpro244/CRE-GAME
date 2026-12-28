@@ -29,6 +29,8 @@ fn pnl_view(s: &GameState, e: &crate::state::types::PnlYear) -> Value {
         // (what a building taken from you brought later is more of its sale's price)
         + s.exits.iter().filter_map(|x| x.resold.as_ref()).filter(|r| (r.m.0 / 12.0).floor() == e.yr.0).fold(0.0, |a, r| a + r.cash.0);
     let fees = e.fees.map_or(0.0, |v| v.0);
+    // (purchase deposits lost, part of the year's G&A in the books and a line of their own on the statement)
+    let lost = e.deposits.map_or(0.0, |v| v.0);
     let prop_opex = e.rev.0 - e.noi.0;
     let total_rev = e.rev.0 + e.intInc.0 + fees;
     let total_opex = prop_opex + e.leasing.0 + e.capex.0 + e.ga.0;
@@ -39,7 +41,7 @@ fn pnl_view(s: &GameState, e: &crate::state::types::PnlYear) -> Value {
     json!({
         "yr": e.yr.0, "label": format!("{}{}", n(T::START_YEAR + e.yr.0), if months < 12.0 { " so far" } else { "" }), "months": months,
         "rev": e.rev.0, "intInc": e.intInc.0, "fees": fees, "totalRev": total_rev,
-        "propOpex": prop_opex, "leasing": e.leasing.0, "capex": e.capex.0, "ga": e.ga.0, "totalOpex": total_opex,
+        "propOpex": prop_opex, "leasing": e.leasing.0, "capex": e.capex.0, "ga": e.ga.0 - lost, "deposits": lost, "totalOpex": total_opex,
         "ebitda": ebitda, "depr": e.depr.0, "deprFinal": e.deprFinal == Some(true), "ebit": ebit,
         "intExp": e.intExp.0, "gains": gains, "jv": e.jv.0, "pretax": pretax, "taxes": e.taxes.0, "net": pretax - e.taxes.0,
     })

@@ -103,6 +103,16 @@ fn a_company_is_offered_for_what_it_owns_at_todays_price() {
     assert!(it.label.contains(&engine_rs::month::demand::money(ask)), "{} is not today's {ask}", it.label);
 }
 
+/// The firm's cash flow made `month` dollars a month, by the payment on a loan of its first building.
+fn clears(s: &mut GameState, month: f64) {
+    let b = s.holdings.keys().next().unwrap().to_string();
+    let m = s.month.0;
+    s.holdings.get_mut(&b).unwrap().loan = serde_json::from_value(json!({ "product": "savings", "principal": 1, "balance": 1, "ratePct": 6, "amortYears": 30, "monthlyPmt": 0, "maturityM": m + 90.0,
+        "spread": 2, "originM": m - 5.0, "ioUntilM": 0, "minDSCR": 0, "maxLTV": 9, "sweep": false, "cleanQs": 0 })).unwrap();
+    let now = lots::with_parcels(|p| { let mut sn = lots::TownSnap::new(s, p); attention::firm_cash_flow(s, p, &mut sn) });
+    s.holdings.get_mut(&b).unwrap().loan.val_mut().unwrap().monthlyPmt = JsNum(now - month);
+}
+
 #[cfg_attr(test, test)]
 fn one_cheque_is_no_drain_on_the_credit_line() {
     town();
@@ -114,6 +124,7 @@ fn one_cheque_is_no_drain_on_the_credit_line() {
         s.cash = JsNum(2_000.0);
         s.loc.balance = JsNum(line);
         s.loc.parked = Some(JsNum(line));
+        clears(s, rent - 20_000.0);
     });
     let with = |dev: f64, rent: f64, line: f64| books(dev, 0.0, rent, line);
     let has = |v: &[Item], h: &str| v.iter().any(|a| a.key.starts_with(h));
@@ -123,6 +134,22 @@ fn one_cheque_is_no_drain_on_the_credit_line() {
     assert!(!has(&with(300_000.0, 45_000.0, 35_000.0), "cash-line"), "one payment on works is projected as a monthly drain");
     assert!(has(&with(0.0, 5_000.0, 35_000.0), "cash-line"), "bills the rent does not cover are not said");
     assert!(has(&books(0.0, 60_000.0, 45_000.0, 35_000.0), "cash-line"), "works every month are a drain, and it is not said");
+    // a game's second month: the points on the loans it opened with and a job on the works are no bills of every month, and
+    // the rent that clears them is the top bar's (Town 61102: "drawn at $187K/mo" beside $1.08M a year)
+    let opening = |clear: f64| rows(move |s| {
+        let m = s.month.0;
+        let mut b = s.booksMonthly.as_ref().unwrap().last().unwrap().clone();
+        (b.noi, b.interest, b.debtSvc, b.leasing, b.capex, b.dev, b.taxes, b.ga) = (JsNum(0.0), JsNum(0.0), JsNum(200_000.0), JsNum(90_000.0), JsNum(300_000.0), JsNum(0.0), JsNum(0.0), JsNum(5_000.0));
+        b.m = JsNum(m - 1.0);
+        let mut c = b.clone();
+        (c.m, c.noi, c.debtSvc) = (JsNum(m), JsNum(180_000.0), JsNum(90_000.0));
+        s.booksMonthly = Some(vec![b, c]);
+        s.cash = JsNum(2_000.0);
+        s.loc.balance = JsNum(35_000.0);
+        clears(s, clear);
+    });
+    assert!(!has(&opening(90_000.0), "cash-line"), "what was paid once at the start is read as every month's bill");
+    assert!(has(&opening(-10_000.0), "cash-line"), "a firm that loses money from its first month is not told");
     // $35K still drawn, all of it parked, and the rest of the line free: that is not short of cash
     assert!(!has(&with(0.0, 45_000.0, 35_000.0), "cash-runway"), "paying the line down sets off a low cash warning");
 }

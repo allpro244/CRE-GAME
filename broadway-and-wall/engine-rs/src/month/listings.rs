@@ -167,9 +167,14 @@ fn holder_floor_read(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut lots::To
     Some((f, h.id.clone()))
 }
 
+/// A firm short of cash has rung you alone, at a price and until a date (maturities.rs list_under_duress): the price it named
+/// stands until then. It went from $821K to $939K with the answer still open, as the firm's broker had called round again (come_down).
+fn offered_to_you(li: &Listing, month: f64) -> bool { li.quietFrom.is_some() && li.earlyUntilM.is_some_and(|e| month < e.0) }
+
 /// An owner selling on its plan reads its building again when a tenant has come or gone, and plans the rest of the listing on
 /// that, as it did the day it listed: one that let an empty building went on coming down from the empty building's
-/// price while the appraisal rose fivefold. An owner in talks stands by the price it has named.
+/// price while the appraisal rose fivefold. An owner in talks stands by the price it has named, and so does a firm that has
+/// offered you a building alone (`offered_to_you`).
 fn asks_again(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &lots::TownSnap, deeds: &[Option<(ParcelRecord, f64)>], relet: &[usize], mk: Option<&crate::land::market::Market>) -> HashSet<usize> {
     if relet.is_empty() { return HashSet::new(); }
     let month = s.month.0;
@@ -178,7 +183,7 @@ fn asks_again(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &lots::TownSnap,
         let (lp, sn) = (value::LandPx::new(&st.econ, mk), RefCell::new(snap.clone()));
         lanes::read(st, &lp, &|b: &str| lots::resolve_rec(p, st, &mut sn.borrow_mut(), b), relet.len(), 1, |lp, recs, k| {
             let (li, rec) = (&st.listings[relet[k]], &deeds[relet[k]].as_ref()?.0);
-            if li.read.is_none() || !super::tapetalk::sells_on_plan(li, rec.bldgArea.0 > 0.0) || st.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some()) { return None; }
+            if li.read.is_none() || !super::tapetalk::sells_on_plan(li, rec.bldgArea.0 > 0.0) || st.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some()) || offered_to_you(li, month) { return None; }
             let read = super::sellerread::seller_read_of(st, lp, p, rec, &li.bbl, li.ask.0, li.holder.as_deref());
             if !(read > 0.0) { return None; }
             let mut li = li.clone();
@@ -255,7 +260,7 @@ fn come_down(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &lots::TownSnap, 
         && s.streetLoans.as_ref().and_then(|l| l.get(&li.bbl)).is_some_and(|x| x.maturityM.0 - month <= super::position::exec_sell_m())).map(|(i, _)| i).collect();
     for i in late { s.listings[i].distress = Some(true); }
     let due: Vec<usize> = s.listings.iter().enumerate().filter(|(_, li)| {
-        li.distress == Some(true) && li.halfBuilt.is_none()
+        li.distress == Some(true) && li.halfBuilt.is_none() && !offered_to_you(li, month)
             && month > li.listedM.0 && !s.talks.as_ref().is_some_and(|t| t.get(&li.bbl).is_some())
     }).map(|(i, _)| i).collect();
     if due.is_empty() { return; }
@@ -435,6 +440,7 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         {
             let st: &GameState = s;
             let li = &st.listings[i];
+            if offered_to_you(li, month) { return (li.ask.0, false); }
             let distress = li.distress.unwrap_or(false);
             // (a lender, or an owner that must sell, has no such floor: it comes down until somebody buys)
             let floor = if distress { 0.0 } else { minimum_ask(v) };
@@ -472,6 +478,7 @@ pub fn reprice_tape(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     for (i, (&(ask, withdraw), floor)) in cuts.iter().zip(floors).enumerate() {
         s.listings[i].ask = JsNum(ask);
         if withdraw { pulled.insert(s.listings[i].bbl.clone()); continue; }
+        if offered_to_you(&s.listings[i], month) { continue; }
         let mut reserve = s.listings[i].reserve;
         if let Some((f, hid)) = floor {
             let li = &s.listings[i];

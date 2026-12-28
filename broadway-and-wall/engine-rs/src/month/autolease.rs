@@ -281,7 +281,7 @@ fn auto_sign(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sna
     if signing::vehicle_signs(s, s.holdings.get(&bbl)) {
         if signing::vehicle_purse(s) < cost { return broke(); }
     } else {
-        let own = max(0.0, cost - signing::lease_up_room(s.holdings.get(&bbl)));
+        let own = signing::signing_need(s, l);
         if max(0.0, s.cash.0) + credit::loc_available(s, dv, p, snap) < own { return broke(); }
         let short = (own - s.cash.0).ceil();
         if short > 0.0 { credit::draw_line_in_place(s, dv, p, snap, short); }

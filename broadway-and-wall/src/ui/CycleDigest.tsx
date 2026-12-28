@@ -38,7 +38,9 @@ export default function CycleDigest() {
     try { localStorage.setItem(LS_KEY, collapsed ? "1" : "0"); } catch { /* */ }
   }, [collapsed]);
 
-  if (!dig) return null;
+  if (!dig || !game) return null;
+  // a skip compares with the month it started from, not with last month
+  const span = prevEcon && prevEcon.month < game.month ? `${game.month - prevEcon.month} mo` : "1 mo";
 
   return (
     <div className={"cycle-digest" + (collapsed ? " cycle-digest-collapsed" : "")}>
@@ -54,14 +56,14 @@ export default function CycleDigest() {
             bar's twelve-month one, read as two answers to one question. The
             folded line keeps what only this card knows: where the phase is
             heading, and the month's move for whoever opens it. */}
-        <span className="cycle-digest-summary">{dig.phase}{dig.rumored ? `, possibly ${dig.rumored} next` : ""}</span>
+        <span className="cycle-digest-summary">Jobs: {dig.phase}{dig.rumored ? `, possibly ${dig.rumored} next` : ""}</span>
         <span className="cycle-digest-chev">{collapsed ? "Show" : "Hide"}</span>
       </button>
       {!collapsed && (
         <div className="cycle-digest-body">
           <table className="tb">
             <thead>
-              <tr><th>Market</th><th className="n"><Gloss term="cap rate">Cap rate</Gloss></th><th className="n">1 mo</th><th className="n">Vacancy</th><th className="n">1 mo</th></tr>
+              <tr><th>Market</th><th className="n"><Gloss term="cap rate">Cap rate</Gloss></th><th className="n">{span}</th><th className="n">Vacancy</th><th className="n">{span}</th></tr>
             </thead>
             <tbody>
               {dig.caps.map((c) => {
@@ -79,7 +81,7 @@ export default function CycleDigest() {
             </tbody>
           </table>
           <Facts rows={[
-            [<Gloss key="r" term="base rate">Base rate</Gloss>, `${dig.ratePct.toFixed(2)}%${dig.dRateBp ? `, ${signed(dig.dRateBp, 0, "bps")} in 1 mo` : ""}`],
+            [<Gloss key="r" term="base rate">Base rate</Gloss>, `${dig.ratePct.toFixed(2)}%${dig.dRateBp ? `, ${signed(dig.dRateBp, 0, "bps")} in ${span}` : ""}`],
             ["Your loans due within 12 mo", dig.balloons12],
             dig.floatingShare > 0 && ["Your floating rate debt", `${(dig.floatingShare * 100).toFixed(0)}%`],
             ["Buildings under construction", dig.underConstruction],

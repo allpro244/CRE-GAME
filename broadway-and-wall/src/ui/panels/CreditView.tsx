@@ -34,11 +34,13 @@ function Standards() {
   const step = ago === undefined ? 0 : Math.round((st - ago) * 10);
   const than = ago === undefined ? null : step < 0 ? "tighter than a year ago" : step > 0 ? "looser than a year ago" : "unchanged from a year ago";
   const back = line.length - 1, word = standardsWord(st);
+  // a lender the note blames that has since gone back to lending: the table below says so, and the note would deny it
+  const over = !!log?.why && Object.entries(log.desks).some(([name, d]) => log.why!.includes(name) && !d.st && (d.backM ?? -1) > log.bandM);
   return (
     <>
       <div className="page-section">Lending standards</div>
       <div className={"cap-note" + (st <= -0.15 ? " neg" : "")}><b>{word.charAt(0).toUpperCase() + word.slice(1)}</b>{than ? `, ${than}` : ""}</div>
-      {log?.why && game.month - log.bandM <= WHY_M && <div className="cap-note">{monthLabel(log.bandM)}: {log.why}</div>}
+      {log?.why && !over && game.month - log.bandM <= WHY_M && <div className="cap-note">{monthLabel(log.bandM)}: {log.why}</div>}
       {line.length > 2 ? (
         <LineChart height={200} bandsLeft
           series={[{ label: "Lending standards", color: "#3d6f9e", pts: line }]}

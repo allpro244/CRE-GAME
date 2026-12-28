@@ -231,10 +231,10 @@ pub fn derive_phase(s: &mut GameState) {
         let e = &mut s.econ;
         e.phase = next; e.phaseAge = Some(JsNum(0.0)); e.rumoredPhase = Nullable::Null;
         let text = match next {
-            MarketPhase::Expansion => "Market expansion: rents rising, capital flowing in.",
-            MarketPhase::Peak => "Market peak: pricing at cycle highs.",
-            MarketPhase::Recession => "Market downturn: tenants cutting back, lenders pulling back.",
-            MarketPhase::Recovery => "Market recovery: declines have stopped.",
+            MarketPhase::Expansion => "Jobs expansion: the city has more jobs than at its last peak.",
+            MarketPhase::Peak => "Jobs peak: the city has stopped adding jobs.",
+            MarketPhase::Recession => "Jobs downturn: the city is losing jobs.",
+            MarketPhase::Recovery => "Jobs recovery: the city has stopped losing jobs.",
             MarketPhase::Depression => "Depression: the city has lost over 10% of jobs and losses continue.",
         }.to_string();
         let why = why_town(s);

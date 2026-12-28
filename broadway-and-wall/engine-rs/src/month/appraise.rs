@@ -154,20 +154,21 @@ pub(super) fn to_let_months(rec: &ParcelRecord, e: &Econ, h: &HoldView) -> f64 {
     value::own_to_let_months(rec, e, k, h.cond_idx, h.tenants, h.vac.and_then(|v| v.get(k)).map(|v| v.0))
 }
 /// The empty space of a building of more than one use, each let at its own rent, on its own clock and for its own commission:
-/// (what letting it adds a year, the years of it given up, the commission). None where there is one use. All of it stood on
+/// (what letting it adds a year, the years of it given up, the commission, and of those years the ones before a strand can be let). None where there is one use. All of it stood on
 /// the main use's clock and terms, so shops that take 41 months to let were let in the 9 their block's flats take, and a new
 /// building opened worth more than the Build desk, which weighs the uses, had it at (test/delivery-networth.mjs).
-pub(super) fn empty_mixed(rec: &ParcelRecord, e: &Econ, h: &HoldView, y: f64) -> Option<(f64, f64, f64)> {
+pub(super) fn empty_mixed(rec: &ParcelRecord, e: &Econ, h: &HoldView, y: f64) -> Option<(f64, f64, f64, f64)> {
     // (nor before the game opens, which is still lived the old way: opening land prices would move)
     if lots::uses_ref(rec).len() < 2 || !value::played(e) { return None; }
-    let (mut noi, mut lost, mut fee) = (0.0, 0.0, 0.0);
+    let (mut noi, mut lost, mut fee, mut held) = (0.0, 0.0, 0.0, 0.0);
     for (u, sf) in holding::empty_by_use(rec, e, h) {
         let n = holding::use_gap_noi_yr(rec, e, h, u, sf);
         let m = value::own_to_let_months(rec, e, u, h.cond_idx, h.tenants, h.vac.and_then(|v| v.get(u)).map(|v| v.0));
         noi += n; lost += n * value::waited_years(m / 12.0, y);
+        held += n * value::strand_wait_months(rec, e, u, h.tenants) / 12.0;
         fee += sf * value::let_commission_psf(e, u, super::rent::appr_rent_psf_yr(rec, e, h.condition, u, h.cond_idx));
     }
-    Some((noi, if noi > 0.0 { lost / noi } else { 0.0 }, fee))
+    Some((noi, if noi > 0.0 { lost / noi } else { 0.0 }, fee, if noi > 0.0 { held / noi } else { 0.0 }))
 }
 /// termAndReversionParts(...).value
 #[allow(clippy::too_many_arguments)]

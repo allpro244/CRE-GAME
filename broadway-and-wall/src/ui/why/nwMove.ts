@@ -13,12 +13,13 @@ export const CAUSES: readonly { k: NwCause; label: string }[] = [
   { k: "values", label: "Property values" },
   { k: "loans", label: "Interest and loan fees" },
   { k: "building", label: "Construction" },
-  { k: "deals", label: "Sales against appraisal" },
+  { k: "deals", label: "Purchases and sales against appraisal" },
   { k: "partners", label: "Partners' share" },
   { k: "taxes", label: "Income taxes" },
   { k: "overhead", label: "G&A" },
   { k: "lending", label: "Interest earned" },
   { k: "fund", label: "Your fund" },
+  { k: "deposits", label: "Lost deposits" },
 ];
 /** How many of them a building can have: the rest are the firm's. */
 export const ON_DEEDS = 7;

@@ -2,9 +2,7 @@ import { chargeLabel, fileDueOn } from "@/ui/loanCharges";
 import { costPaid } from "@/shared/value";
 import type { GameState, Holding, Workout } from "@/shared/engineTypes";
 import { isIronman } from "@/shared/setup";
-import { currentAskPsfYr } from "@/iface/gen/absorption";
-import { dominantUse } from "@/iface/gen/mix";
-import { ASK_GAP_BAD, askGapWord } from "@/ui/panels/file/read";
+import { farUnder } from "@/ui/panels/file/read";
 import { FirmLink } from "@/ui/FirmLink";
 import { useEffect, useState } from "react";
 import Slider, { counterPriceBounds } from "@/ui/Slider";
@@ -30,7 +28,7 @@ import { Facts, type Fact } from "@/ui/Facts";
 import { Gloss } from "@/ui/Glossary";
 import { placeName } from "@/ui/placeName";
 import { openViewOn } from "@/ui/deskView";
-import { letterRead, LoiCounterDraft, LoiTermsGrid, loiMarketPsf, marketCounter, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
+import { CounterNote, letterRead, LoiCounterDraft, LoiTermsGrid, loiAskPsf, marketCounter, cannotSign, signingFunds } from "@/ui/panels/LoiNegotiate";
 import { SaleAcceptConfirm, buyerRecord, exchangeLine, pricedBefore } from "@/ui/panels/SaleConfirm";
 
 import { fundName } from "@/ui/kit/Owner";
@@ -726,9 +724,9 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     const rec = resolveRec(parcels, game, loi.bbl);
     const h = game.holdings[loi.bbl];
     if (!rec || !h) return null;
-    // Market for THIS letter's use — not the blended building ask. Same desk
+    // Your ask for THIS letter's use, as the building's page posts it. Same desk
     // as DealsPage (LoiNegotiate), so the modal and the page never disagree.
-    const market = loiMarketPsf(game, parcels, loi);
+    const ask = loiAskPsf(game, parcels, loi).face;
     const fee = exclusiveFeeRate(h, loi);
     // what signing takes from your cash (below 0 the deposit brings cash in)
     const bill = letterRead(game, parcels, loi).bill;
@@ -762,13 +760,11 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
     };
     const atMarket = marketCounter(game, parcels, loi);
     const isFinal = loi.stage === "countered";
-    // FAR UNDER MARKET (playtest M5): the letter follows the building's ask,
-    // so a letter 40% under market is usually the ask's doing. Sign stops
+    // FAR UNDER MARKET (playtest M5) because the building asks that: Sign stops
     // being the default; the first button opens the ask.
-    const farUnder = market > 0 && loi.rentPsf < market * (1 - ASK_GAP_BAD);
+    const low = farUnder(game, parcels, loi);
     const signLabel = loi.kind === "prelease" ? "Sign, nothing due now"
-      : short > 0 && funds.ok ? `Borrow ${usd(short)} and sign` : `${farUnder ? "Sign anyway" : "Sign"}, ${bill.fund ? "fund pays" : usd(cost)}`;
-    const askLow = farUnder && currentAskPsfYr(rec, game.econ, h, loi.use ?? dominantUse(rec)) < market * (1 - ASK_GAP_BAD);
+      : short > 0 && funds.ok ? `Borrow ${usd(short)} and sign` : `${low.askLow ? "Sign anyway" : "Sign"}, ${bill.fund ? "fund pays" : usd(cost)}`;
     return (
       <div className="modal-backdrop modal-layer-decision" data-queue={live.length} data-waiting={waits(loiKey(loi))}>
         <div className="modal" role="dialog" aria-modal="true">
@@ -783,16 +779,11 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
           <div className="modal-sub">
             {tenantTrade(game, loi)}{firmOrigin(loi) ? `, ${firmOrigin(loi)}` : ""}{loi.quality !== undefined ? `, business quality ${loi.quality}/100` : ""}. {LOI_USE_WORD[loi.use ?? rec.class] ?? (loi.use ?? rec.class)} space at {placeName(rec.address, loi.bbl)}.
           </div>
-          <LoiTermsGrid loi={loi} game={game} market={market} feeRate={fee} />
-          {farUnder && (
-            <div className="modal-note neg">
-              Rent {askGapWord(loi.rentPsf / market - 1)} for the full term.
-              {askLow ? ` Your asking rent is also more than ${Math.round(ASK_GAP_BAD * 100)}% under market.` : ""}
-            </div>
-          )}
+          <LoiTermsGrid loi={loi} game={game} ask={ask} feeRate={fee} />
+          {low.why && <div className="modal-note neg">{low.why}</div>}
           {!funds.ok ? <div className="modal-note neg">{cannotSign(funds)}</div>
             : short > 0 && <div className="modal-note">{usd(short)} is drawn on your line of credit at {locRate(game).toFixed(2)}%.</div>}
-          {!modalCounter && atMarket && <div className="modal-note">One counter. If accepted, the lease is signed at once. They may send a final offer or walk.</div>}
+          {!modalCounter && atMarket && <div className="modal-note"><CounterNote game={game} loi={loi} /></div>}
           {!modalCounter && !isFinal && !h.autoLease && Object.keys(game.holdings).length >= AUTO_LEASE_HINT && (
             <button type="button" className="tb-link" onClick={() => { for (const l of live) markCardSeen(loiKey(l)); openViewOn("leasing", "policy"); useStore.getState().setPage("leasing"); }}>
               Let auto-lease answer LOIs like this
@@ -800,7 +791,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
           )}
           {!modalCounter && (
             <div className="modal-actions">
-              {farUnder && (
+              {low.askLow && (
                 <button className="btn btn-buy"
                   onClick={() => {
                     markCardSeen(loiKey(loi));
@@ -810,7 +801,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
                 </button>
               )}
               <button
-                className={farUnder ? "btn" : "btn btn-buy"}
+                className={low.askLow ? "btn" : "btn btn-buy"}
                 disabled={!funds.ok}
                 onClick={() => act("accept")}
               >
@@ -843,7 +834,7 @@ function DecisionBody({ setOutcome }: { setOutcome: (o: { text: string; ok: bool
             <LoiCounterDraft
               key={loi.id}
               loi={loi}
-              market={market}
+              ask={ask}
               // (closed first: the next letter must open on its own card, not on these sliders)
               sign={{ label: signLabel, go: () => { setModalCounter(false); void act("accept"); } }}
               onSend={counter}

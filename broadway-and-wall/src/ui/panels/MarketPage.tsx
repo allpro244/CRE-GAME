@@ -18,6 +18,7 @@ import { LineChart } from "@/ui/Chart";
 import { gradeOf } from "@/iface/gen/rivals";
 import { houseBrokerName, brokerLooks, brokerScore } from "@/iface/gen/broker";
 import { EARLY_FEES, EARLY_WINDOW_M } from "@/shared/broker";
+import { Gloss } from "@/ui/Glossary";
 import { usd, sf, pct } from "@/ui/format";
 import { appraisedAt, BrokerCalls, BrokerSwitch, liveBrokerCalls } from "@/ui/panels/broker";
 import { bankSale, useLabel, purseText, Row } from "@/ui/panels/shared";
@@ -197,8 +198,8 @@ export function BuildingDatabase() {
             <H k="rent" label="Rent $/sf" num title="In-place rent. ~ market estimate" />
             <H k="noi" label="NOI/yr" num title={`${TIP.noi} ~ estimate, rent roll not disclosed`} />
             <H k="dmd" label="Demand" num title={TIP.dmd} />
-            <H k="val" label="Value" num />
-            <H k="psf" label="$/sf" num />
+            <H k="val" label="Value" num title="~ estimate, rent roll not disclosed" />
+            <H k="psf" label="$/sf" num title="~ estimate, rent roll not disclosed" />
             <H k="owner" label="Owner" />
           </tr>
         </thead>
@@ -226,8 +227,8 @@ export function BuildingDatabase() {
                 {r.known ? "" : "~"}{usd(r.noi)}
               </td>
               <td className="num">{r.dmd}</td>
-              <td className="num">{usd(r.val)}</td>
-              <td className="num">${Math.round(r.psf).toLocaleString()}</td>
+              <td className={"num" + (r.known ? "" : " dim")} title={r.known ? undefined : "Estimate"}>{r.known ? "" : "~"}{usd(r.val)}</td>
+              <td className={"num" + (r.known ? "" : " dim")} title={r.known ? undefined : "Estimate"}>{r.known ? "" : "~"}${Math.round(r.psf).toLocaleString()}</td>
               <td className={r.owner === "You" ? undefined : "dim"}>{r.owner}</td>
             </tr>
           ))}
@@ -807,8 +808,8 @@ type Unlisted = { bbl: string; ask: number; distress: false; reason: undefined; 
 type Li = GameState["listings"][number] | Mine | Unlisted;
 type Tab = "all" | "distress" | "watch";
 type Reach = "any" | "loan" | "bridge" | "cash";
-interface Filters { tab: Tab; only: string; reach: Reach; lo: number | null; hi: number | null; cap: number; hood: string; sfMin: number }
-const NO_FILTERS: Filters = { tab: "all", only: "all", reach: "any", lo: null, hi: null, cap: 0, hood: "", sfMin: 0 };
+interface Filters { tab: Tab; only: string; reach: Reach; lo: number | null; hi: number | null; cap: number; hood: string; sfMin: number; waltMin: number }
+const NO_FILTERS: Filters = { tab: "all", only: "all", reach: "any", lo: null, hi: null, cap: 0, hood: "", sfMin: 0, waltMin: 0 };
 const FILTER_KEY = "bw.market.filters";
 const ROW_H = 30;
 // KEPT ACROSS SESSIONS (owner's decision, UI_IMPROVEMENTS_PLAN): a per-player
@@ -967,7 +968,7 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
   const [top, setTop] = useState(0);
   const [hover, setHover] = useState<string | null>(null);
   const [cmp, setCmp] = useState(false);
-  const [more, setMore] = useState(() => F.reach !== "any" || !!F.hood || F.sfMin > 0);
+  const [more, setMore] = useState(() => F.reach !== "any" || !!F.hood || F.sfMin > 0 || F.waltMin > 0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [viewH, setViewH] = useState(700);
   // The scroll box is measured by a ResizeObserver, not in a ref callback: an
@@ -990,10 +991,9 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
       // and the lenders are only asked about the rest
       const cash = buyQuote(game, parcels, r.li.bbl, r.li.ask, "cash").equity;
       if (cash <= purse || F.reach === "cash") { m.set(r.li.bbl, cash <= purse); continue; }
-      // "With a loan" is the cheque the buy file's close button asks for (the
-      // cheapest money); "With any loan" lets the least any desk takes count (playtest M1)
+      // "With bank loan" leaves bridge loans out; "With any loan" lets the least any desk takes count
       const c = cashToClose(game, parcels, r.li.bbl, r.li.ask);
-      m.set(r.li.bbl, ((F.reach === "bridge" ? c.loan : c.usual ?? c.loan) ?? Infinity) <= purse);
+      m.set(r.li.bbl, ((F.reach === "bridge" ? c.loan : c.bankLoan) ?? Infinity) <= purse);
     }
     return { m, purse };
   }, [nativeReadsVersion(), F.reach, F.tab, listed, unlisted, game, parcels]);
@@ -1007,7 +1007,8 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
     && (F.lo === null || r.li.ask >= F.lo) && (F.hi === null || r.li.ask <= F.hi)
     && (cap <= 0 || (r.built && r.cap * 100 >= cap))
     && (!F.hood || r.hood === F.hood)
-    && (F.sfMin <= 0 || (r.built ? r.rec.bldgArea : 0) >= F.sfMin);
+    && (F.sfMin <= 0 || (r.built ? r.rec.bldgArea : 0) >= F.sfMin)
+    && (F.waltMin <= 0 || (r.v("walt") as number) >= F.waltMin);
   const shown = rows.filter((r) => keep(r, distressTab ? 0 : F.cap)).sort((a, b) => {
     if (distressTab && groupOf(a.li) !== groupOf(b.li)) return groupOf(a.li) - groupOf(b.li);
     if (sort) {
@@ -1058,7 +1059,7 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
     setHover(bbl);
   };
   const capOn = F.cap > 0 && !distressTab;
-  const tucked = (F.reach !== "any" ? 1 : 0) + (F.hood ? 1 : 0) + (F.sfMin > 0 ? 1 : 0);
+  const tucked = (F.reach !== "any" ? 1 : 0) + (F.hood ? 1 : 0) + (F.sfMin > 0 ? 1 : 0) + (F.waltMin > 0 ? 1 : 0);
   const filtered = F.only !== "all" || F.lo !== null || F.hi !== null || capOn || tucked > 0;
   const opts = ["all", ...TYPES, CLASS_LABEL.land];
   const tabs: [Tab, string, number, string][] = [
@@ -1119,7 +1120,7 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
         {more && <div className="mkt-more">
         <div className="mkt-chips" role="group" aria-label="Affordable">
           <span className="mkt-flabel">Affordable</span>
-          {([["any", "Any", ""], ["loan", "With bank loan", "Equity needed with the cheapest loan"],
+          {([["any", "Any", ""], ["loan", "With bank loan", "No bridge loans"],
             ["bridge", "With any loan", "Includes bridge loans"], ["cash", "All cash", "Price plus closing costs"]] as [Reach, string, string][]).map(([k, label, tip]) => (
             <button key={k} type="button" title={tip} className={"mkt-chip" + (F.reach === k ? " on" : "")} aria-pressed={F.reach === k} onClick={() => setF({ reach: k })}>{label}</button>
           ))}
@@ -1134,6 +1135,11 @@ function ForSale({ game, parcels, mine, go: open }: { game: GameState; parcels: 
         <label className="mkt-field"><span className="mkt-flabel">Min GSF</span>
           <select value={F.sfMin} onChange={(e) => setF({ sfMin: +e.target.value })}>
             {[0, 5000, 10000, 25000, 50000, 100000].map((v) => <option key={v} value={v}>{v ? sf(v) : "any"}</option>)}
+          </select>
+        </label>
+        <label className="mkt-field"><span className="mkt-flabel">Min <Gloss term="WALT" /></span>
+          <select value={F.waltMin} onChange={(e) => setF({ waltMin: +e.target.value })}>
+            {[0, 1, 2, 3, 5, 7].map((v) => <option key={v} value={v}>{v ? `${v} yr` : "any"}</option>)}
           </select>
         </label>
         </div>}

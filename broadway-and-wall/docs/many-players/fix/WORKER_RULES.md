@@ -1,20 +1,20 @@
 # Rules for every repair worker
 
-You fix one package of what 24 players found in Broadway & Wall. Read this page and your package file beside it (`W05.md`, say). Skip the manager's plan. Seventeen others are doing the same in their own checkouts, so what you may touch, and when, matters as much as the fix.
+You fix one package of what 24 players found in Broadway & Wall. `node broadway-and-wall/docs/many-players/fix/board.mjs W05` lists your findings, worst first. Each one's steps, seeds, picture, saved game, code notes and suggested fix are in `docs/many-players/FINDINGS_DETAIL.md` under `## KEY`. Others are doing the same in their own checkouts, so what you may touch, and when, matters as much as the fix.
 
 ## Before the first change
 
 1. Work from today's main: `git fetch origin main && git merge origin/main`.
-2. Build in the background while you read your package: `bash broadway-and-wall/tools/play/setup.sh`, and in `broadway-and-wall/engine-rs/`: `CARGO_PROFILE_TYPED_PANIC=unwind cargo test --profile typed --locked --features typed-state --test regress`.
-3. See your first findings on the real page with `broadway-and-wall/tools/play/README.md`. The steps, seeds, picture and saved game are in `docs/many-players/FINDINGS_DETAIL.md` under `## KEY`.
+2. Build in the background while you read your findings: `bash broadway-and-wall/tools/play/setup.sh`, and in `broadway-and-wall/engine-rs/`: `CARGO_PROFILE_TYPED_PANIC=unwind cargo test --profile typed --locked --features typed-state --test regress`.
+3. See your first findings on the real page with `broadway-and-wall/tools/play/README.md`.
 4. Not there any more on today's main? Try two more seeds, then close it with a `Closed:` line. Don't build a cure for a fault that is gone.
 
 ## Each pull request
 
-One open pull request at a time, always from your one branch. Take them in your package's order.
+One open pull request at a time, always from your one branch. Put findings with one cause together, two to five in each, worst first.
 
 1. **Test first** when the engine is at fault: it fails on main and passes with your change. Say so in the pull request.
-2. **Cure the cause**, in the place your package names. If the code says otherwise, trust the code and write down why.
+2. **Cure the cause.** The report's fix is a suggestion: trust the code, and write down why if you do something else.
 3. **See it on the page**, before and after, at 1920x1080 and at 1280x720.
 4. **Read your own diff** with the `code-review` skill at medium. Fix what it finds.
 5. **Run the checks** (next table). `node broadway-and-wall/tools/code.mjs changed` names the tests that touch what you touched.
@@ -50,7 +50,7 @@ Left: a letter older than 12 months still names the old suite (signing.rs, sign_
 
 ## The queue
 
-Two things can be changed by one open pull request at a time: the recorded games (`engine-rs/regress/expected.json`) and the page's own engine (`src/engine-rs/pkg/`). If yours changes neither, skip this.
+Two things can be changed by one open pull request at a time: the recorded games (`expected.json` and `work.json` in `engine-rs/regress/`) and the page's own engine (`src/engine-rs/pkg/`). If yours changes neither, skip this.
 
 1. Finish everything else first: code, tests, measurement, review. Open the pull request without the recording.
 2. `node broadway-and-wall/docs/many-players/fix/board.mjs join <your pull request>`.
@@ -61,7 +61,17 @@ Two things can be changed by one open pull request at a time: the recorded games
 
 ## Whose file is it
 
-Your package lists the files you own and the parts of shared files that are yours. Change nothing else without asking the manager. In a shared file, stay inside your function, add new lines beside the ones they belong with (never at the end of a list), and don't reformat, rename or move code you did not have to change.
+| Files | Whose |
+|---|---|
+| `month/respond.rs`, `month/signing.rs`, `month/leasingmonth.rs`, `actions/leasing.rs` | W05 first; W06 and W07 start after it and keep to their own functions |
+| The leasing pages | W08 |
+| Debt and loan pages | W03 |
+| `month/insolvency.rs`, `month/maturities.rs`, `month/facility.rs` | W11 |
+| Competitors' pages | W14, except `TakePrivateDesk.tsx`, which is W13's with both `takeprivate.rs` |
+| The clock, Open items, the top bar | W01, then W16 |
+| The Primer (`MiscPages.tsx`) | everyone, only the lines about their own rule |
+
+Anything else goes to whoever's findings name it. You need someone else's file for more than a few lines: ask the manager. In a shared file stay inside your function, add new lines beside the ones they belong with (never at the end of a list), and don't reformat, rename or move code you did not have to change.
 
 Never edit these; the manager does: `TODO.md`, `docs/INDEX.md`, `FINDINGS_MANY_PLAYERS.md`, everything in `docs/many-players/`.
 
@@ -69,13 +79,14 @@ Never edit these; the manager does: `TODO.md`, `docs/INDEX.md`, `FINDINGS_MANY_P
 
 Read `broadway-and-wall/CLAUDE.md` first, and `docs/agents/realism.md` before any rule, price or chance.
 
-- No floor, cap, waiting period, dice roll or number picked to get an outcome. If the report's fix is one, your package names the mechanism to build instead.
+- No floor, cap, waiting period, dice roll or number picked to get an outcome. The report suggests one for SEIZE-FREE, LENDER-LOT, EXTEND, LANDSALE, TAKEOVER-PRICE-a, NEWSHOPS-a, NEWSHOPS-b, RELIEF-FEE-a and BESTBID-b: build the mechanism that gives the same result (who else would bid, what the other side could do instead).
+- A new constant needs its source in a comment, or `mechanism-audit` fails.
 - One figure has one source. If two pages disagree, both read the same engine answer afterwards.
 - Every dollar goes through the ledger, on both sides.
 - The same month on every PC. Anything done several at a time gives the same bytes on any number of cores.
 - Months stay as fast as they are. `month-work` fails at 3% more work: look for what repeats before you record a higher number.
 - Words on the page follow `ui-revamp/STYLE_GUIDE.md`. Replace a line before you add one. Terms, deadlines and risks are never cut.
-- Old saves must load. A new field in `state/types.rs` has a serde default that means "as it was before", and its type in `src/shared/types/engine/types.d.ts`.
+- Old saves must load. A new field in `state/types.rs` has a serde default that means "as it was before", stays out of the save while it holds it (`skip_serializing_if`), and has its type in `src/shared/types/engine/types.d.ts`.
 
 **On hold by the owner, not to be changed even if your fix would be easier:** the level of opening rents, sale prices against appraisals, opening land prices, dear offices, "the game is too easy". Telling the player the truth about one of them is fine.
 

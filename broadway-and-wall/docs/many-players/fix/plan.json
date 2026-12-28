@@ -1,0 +1,21 @@
+{"waits": {"APPRAISAL-GAP-a": "BESTBID-a", "APPRAISAL-GAP-b": "BESTBID-a"},
+ "packages": [
+  {"id":"W01","name":"Clock and Open items","branch":"claude/fix-w01-clock","after":null,"keys":["SKIP","NO-LEAVING-NEWS","NO-APPROVAL-NEWS","NO-SUBFAIL-NEWS","NO-BTS-NEWS","RIVAL-NEWS-b","FORECLOSE-DATE","LOTS-COMPANY","NARROW-c","CARDS-a","CASHBAR-a","CASHBAR-d"]},
+  {"id":"W02","name":"The buying page","branch":"claude/fix-w02-buying","after":null,"keys":["LOAN-MIN","LISTING-LOAN","PRESELECT-a","PRESELECT-b","APPRAISAL-GAP-a","WORKS-HIDDEN-a","ADVICE-USE-b","CLOSEMARK","ESC","INHERITED-b","OFFER-17-b"]},
+  {"id":"W03","name":"Loan pages","branch":"claude/fix-w03-loan-pages","after":null,"keys":["DOUBLECLICK","TEST-DATE","LOAN-FIGS","CURE-a","POOL-LOAN","NAMES-b","LOAN-SWAP","RENEW-CASH","AUTOPAY-GAP","PASTDUE-a","PASTDUE-b","AUCTION-BILL","NARROW-e","CURE-b"]},
+  {"id":"W04","name":"Selling a building","branch":"claude/fix-w04-selling","after":null,"keys":["BESTBID-a","BACKUP","FROZEN-BID-a","RIVAL-FLIP-a","TIES","LEASEHOLD","LANDSALE","LOT-PRICE","SALEPAGE-a","SALEPAGE-b","STALE-SALE","BESTBID-b"]},
+  {"id":"W05","name":"Renewal letters","branch":"claude/fix-w05-renewal-letters","after":null,"keys":["TWO-LETTERS","COUNTER-GONE","RENEWAL-DAY","RENEWAL-BUMP","OVERLET","FUND-SHARE","DROP-BROKER"]},
+  {"id":"W06","name":"Renewal bargaining and flats","branch":"claude/fix-w06-renewal-bargaining","after":"W05","keys":["ASK-MOON","EXTEND","EXT-LOWER","GHOST","COUNTER-FINAL","ASK-SPIKE","FLATS-ASK","EFFECTIVE-RENT"]},
+  {"id":"W07","name":"Tenants in trouble","branch":"claude/fix-w07-tenants-in-trouble","after":"W05","keys":["NEWSHOPS-b","RELIEF-FEE-a","RELIEF-FEE-b","RELIEF-REFUSED","BROKER-UNDONE","CREDIT-A-a","NEWSHOPS-a","OPPOSITE"]},
+  {"id":"W08","name":"Leasing pages","branch":"claude/fix-w08-leasing-pages","after":"W05","keys":["RENEWAL-HALF","DECLINE-COST","SLIDER","ASK-TWICE","OFFER-17-a","OWN-MARKET","LOW-OFFERS","RIVAL-DEADLINE","SLIDER-STEP","NARROW-a","EMPTY-ADVICE-a"]},
+  {"id":"W09","name":"Repairs, cost and tax","branch":"claude/fix-w09-repairs-tax","after":null,"keys":["WORKS-GAIN","COST-BASIS","TAXLOSS","WORKS-LOSS-a","STANDING","WORKS-LOSS-b","WORKS-LINES","NAMES-a"]},
+  {"id":"W10","name":"The Build desk","branch":"claude/fix-w10-build-desk","after":null,"keys":["APPROVAL-DATES","ADVICE-USE-a","LEASEUP","SHED-LAND","WORKS-HIDDEN-b","PARKING","NEW-OLD-PARTS"]},
+  {"id":"W11","name":"Lenders and creditors","branch":"claude/fix-w11-lenders","after":null,"keys":["SEIZE-FREE","SEIZE-a","CREDITOR-CLOCK","FACILITY","MEZZ","WALKAWAY-a","REFI-APPRAISAL-a","DEAR-LOANS"]},
+  {"id":"W12","name":"Funds and your record","branch":"claude/fix-w12-funds","after":null,"keys":["FUND-DIES","FUND-WINDUP","FUND-NEXT","FUND-WARN","RECORD-SITE","FUND-FNF","FUND-QUIET","FUND-DEFAULT","RECORD-STEPS-a","RECORD-STEPS-b","SCORE100"]},
+  {"id":"W13","name":"Buying whole firms","branch":"claude/fix-w13-whole-firms","after":null,"keys":["TAKEOVER-PRICE-a","TAKEOVER-BLOCK","SITE-AS-LAND","APPRAISAL-GAP-b","WATCHLIST-b","TAKEOVER-PRICE-c","TAKEOVER-PRICE-b","CREDIT-A-b","FIRM-OFFER"]},
+  {"id":"W14","name":"Competitors' pages","branch":"claude/fix-w14-competitors-pages","after":null,"keys":["FAILED","NO-MEMORY","WATCHLIST-a","FOUNDER","RIVAL-NEWS-a","HISTORY","TWO-RANKS-a","TWO-RANKS-b","DEAD-FUNDS-c"]},
+  {"id":"W15","name":"Owners, sellers and competitors' money","branch":"claude/fix-w15-owners-sellers","after":null,"keys":["BESTFINAL","LENDER-LOT","OVERASK-a","STALE-ASK","OVERASK-c","DEAD-FUNDS-a","LOWDEBT-a","LOWDEBT-b","OWNER-SAYS-a","OWNER-SAYS-b","COUNTER-LOW-a"]},
+  {"id":"W16","name":"Books, top bar and market pages","branch":"claude/fix-w16-books-markets","after":"W01","keys":["ECONWORD","MARKETBOX","CASHBAR-b","CASHBAR-c","BOOKS-b","BOOKS-d","BOOKS-a","BOOKS-e","BOOKS-c","VALUE-MOVE-a","VALUE-LIST-a","BANKFILTER","VALUE-LIST-b","START-HERE-b","LENDER-NOTES-b","LENDER-NOTES-a","VALUE-MOVE-b"]},
+  {"id":"W17","name":"Small screens and setup","branch":"claude/fix-w17-small-screens","after":"W01","keys":["NARROW-b","NARROW-d","SEED-WEALTH","SAVENAME","INHERITED-a"]},
+  {"id":"W18","name":"Long goals and the January review","branch":"claude/fix-w18-long-goals","after":"W01","keys":["IDLE-SAFE"]}
+ ]}

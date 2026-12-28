@@ -6,14 +6,14 @@ import { monthLabel } from "@/shared/types";
 import { initialCondIdx, marketAppraisal, ownedHoldingNoiYr, resolveRec, operatingStatement, remainingAbatement, inPlace, assetValue, landValue } from "@/iface/gen/value";
 import { DEV_MARGIN } from "@/shared/value";
 import { maxBuildable, replacementCost } from "@/iface/gen/dev";
-import { dscr } from "@/iface/gen/debt";
+import { dscrNow, dscrNowLabel, lenderTest, uncovered } from "@/ui/dscrNow";
 import "@/ui/cleanup-building.css";
 import { demandNow } from "@/iface/gen/demand";
 import { gradeOf } from "@/iface/gen/rivals";
 import { walt, unitStatus } from "@/iface/gen/leasing";
 import { taxAppealQuote } from "@/iface/gen/tax";
 import { describePropertyEvent, propertyTimeline } from "@/iface/gen/history";
-import { usd, sf, pctSigned } from "@/ui/format";
+import { cover, usd, sf, pctSigned } from "@/ui/format";
 import { syndicateView } from "@/iface/gen/syndicate";
 import { ParcelPanel } from "@/ui/panels/ParcelDesk";
 import { KeyFigures, PropertyMemo } from "@/ui/panels/PropertyOverview";
@@ -21,9 +21,6 @@ import { AssetHistory, WorkoutDesk } from "@/ui/panels/PropertyDesks";
 import { devUseLabel, band, PropTab, Big, Row, ShortBy } from "@/ui/panels/shared";
 import { Gloss } from "@/ui/Glossary";
 import { useNativeReads } from "@/state/nativeReads";
-
-/** The least DSCR the loan allows and when it is tested; a loan with no minimum is never tested. */
-const minDscr = (l: { minDSCR: number; testM?: number }) => l.minDSCR > 0 ? `, min ${l.minDSCR.toFixed(2)}x, tested ${l.testM ? "each December" : "quarterly"}` : ", no covenant";
 
 /** The building that pays best on the lot today (`maxBuildable`). */
 function buildableLine(rec: Parameters<typeof maxBuildable>[0]): string {
@@ -177,8 +174,11 @@ export function PropertyPage() {
           <Big label="Debt" value={usd((h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0))} />
         )}
         {h && h.loan && (() => {
-          const d = dscr(rec, game, h);
-          return d === null ? null : <Big label="DSCR, trailing 12 mo" value={`${d.toFixed(2)}x${minDscr(h.loan)}`} bad={d < h.loan.minDSCR} />;
+          const d = dscrNow(rec, game, h), t = lenderTest(rec, game, h);
+          return d === null ? null : <>
+            <Big label={dscrNowLabel(h)} value={cover(d, "x")} bad={uncovered(d)} />
+            {t ? <Big label={t.label} value={`${t.words}, ${t.when}`} bad={t.failing} /> : <Big label="Lender's test" value="No DSCR covenant" />}
+          </>;
         })()}
         {h && !h.loan && !h.mezz && (() => {
           const syn = syndicateView(game, parcels, bbl);
@@ -197,8 +197,9 @@ export function PropertyPage() {
             }
             if (h && dsYr > 0) f.push({ k: "Debt service", v: `${usd(dsYr)}/yr` });
             if (built && h?.loan) {
-              const d = dscr(rec, game, h);
-              if (d !== null) f.push({ k: "DSCR", gloss: "DSCR", v: `${d.toFixed(2)}x${minDscr(h.loan)}`, bad: d < h.loan.minDSCR });
+              const d = dscrNow(rec, game, h), t = lenderTest(rec, game, h);
+              if (d !== null) f.push({ k: dscrNowLabel(h), v: cover(d, "x"), bad: uncovered(d) });
+              if (d !== null) f.push(t ? { k: t.label, v: `${t.words}, ${t.when}`, bad: t.failing } : { k: "Lender's test", v: "No DSCR covenant" });
             }
             if (built) f.push({ k: "", v: `${sf(rec.bldgArea)}, ${rec.floors} floor${rec.floors === 1 ? "" : "s"}, built ${rec.yearBuilt}` });
             f.push({ k: "Lot", v: sf(rec.lotArea) });

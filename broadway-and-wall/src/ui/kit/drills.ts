@@ -17,7 +17,7 @@ import { capReadLine } from "@/iface/gen/propmarket";
 import { buildBalanceSheet } from "@/iface/gen/books";
 import { firmOverheadMonthly, portfolioMonthlyCF } from "@/iface/gen/sim";
 import { occupancyRead, portfolioOccupancy } from "@/iface/gen/leasing";
-import { dscr as dscrOf, covenantNoiYr } from "@/iface/gen/debt";
+import { dscrNow, dscrNowLabel, lastNoi, lenderTest } from "@/ui/dscrNow";
 import { standingOf } from "@/ui/derive";
 import { buildModel } from "@/ui/vitals/Waterfall";
 import { useStore } from "@/state/store";
@@ -330,18 +330,16 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
   dscr(g, p, a) {
     const r = recOf(g, p, a.bbl);
     if (!r || !r.h?.loan) return none("DSCR");
-    const d = dscrOf(r.rec, g, r.h);
-    const ds = r.h.loan.monthlyPmt * 12;
+    const d = dscrNow(r.rec, g, r.h), noi = lastNoi(r.h), test = lenderTest(r.rec, g, r.h);
     return {
-      title: "DSCR (last 12 months)",
+      title: dscrNowLabel(r.h),
       total: d === null ? "None" : `${d.toFixed(2)}x`,
       rows: [
-        row("NOI, last 12 months", covenantNoiYr(g, r.rec, r.h)),
-        row("Loan payments", -ds),
-        { label: "Lender's minimum", value: r.h.loan.minDSCR > 0 ? `${r.h.loan.minDSCR.toFixed(2)}x` : "none", strong: true },
+        ...(noi !== null ? [row("NOI, last month", noi)] : []),
+        row("Debt service/mo", -r.h.loan.monthlyPmt),
+        { label: test?.label ?? "Lender's test", value: test ? `${test.words}, ${test.when}` : "No DSCR covenant", tone: test?.failing ? "neg" : undefined, strong: true },
         { label: "Rate", value: pct(r.h.loan.ratePct) },
       ],
-      formula: "last 12 months' NOI ÷ a year of loan payments, tested every quarter",
       link: { label: "Money tab", go: () => st().openProperty(a.bbl!, "money") },
     };
   },

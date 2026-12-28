@@ -3,7 +3,7 @@ import { nativeReadsVersion } from "@/iface/runtime";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { START_YEAR } from "@/shared/types";
-import { dscr } from "@/iface/gen/debt";
+import { dscrNow, uncovered } from "@/ui/dscrNow";
 import { facilityMetrics } from "@/iface/gen/facility";
 import { resolveRec } from "@/iface/gen/value";
 import { cover, usd } from "@/ui/format";
@@ -17,8 +17,8 @@ import "./rollups.css";
  * much, because every balloon refinances in whatever credit market that year
  * happens to hold. Ten years of balloons, one bar per year, one segment per
  * loan, and each segment wears the coverage on the building underneath it —
- * the same `dscr` the lender's quarterly test reads, so the number that
- * decides whether a refinancing is routine is the number printed on the wall.
+ * last month's, as every page prints it (`dscrNow`). The lender's own test is
+ * in the loan table.
  *
  * Colors are a verdict and never travel alone: every segment prints its
  * coverage figure, and paper with nothing to test yet — interest-only, or a
@@ -33,20 +33,20 @@ interface Seg {
   kind: "mortgage" | "mezzanine" | "facility" | "construction";
   bal: number;
   matM: number;
-  d: number | null;      // coverage today, from the engine's own dscr
+  d: number | null;      // last month's DSCR; the facility's own, on NOI today
   tone: Tone;
   opensM?: number;       // a job on site: the month its building opens
 }
 
 /**
- * 1.35x is comfortable, 1.20x is where lenders start reading the file, and
- * below that a balloon is not a refinancing — it is a negotiation. IO paper
+ * 1.35x is comfortable, and below that a lender reads the file. IO paper
  * and untested products are muted: the payment steps up later, so today's
- * coverage is not the number the test will read.
+ * coverage is not the number after it. Red on any loan the month did not cover.
  */
 function toneOf(l: { minDSCR: number; ioUntilM: number }, d: number | null, month: number): Tone {
+  if (uncovered(d)) return "under";
   if (d === null || l.minDSCR <= 0 || month < l.ioUntilM) return "mute";
-  return d >= 1.35 ? "ok" : d >= 1.2 ? "thin" : "under";
+  return d >= 1.35 ? "ok" : "thin";
 }
 
 /** `onPick` opens the loan the player clicked: a building, or null for the portfolio facility. */
@@ -77,10 +77,9 @@ export function MaturityWall({ onPick }: { onPick: (bbl: string | null) => void 
       if (game.merged?.[h.bbl]) continue;
       const rec = resolveRec(parcels, game, h.bbl);
       const name = rec?.address ?? h.bbl;
-      // One coverage figure per holding — the engine's dscr, the same number
-      // the quarterly covenant test reads. The mezz sits behind the senior on
+      // One coverage figure per holding, last month's. The mezz sits behind the senior on
       // the same building, so it wears the same building's coverage.
-      const d = rec ? dscr(rec, game, h) : null;
+      const d = rec ? dscrNow(rec, game, h) : null;
       if (h.loan && h.loan.balance > 0) {
         put({ bbl: h.bbl, name, kind: "mortgage", bal: h.loan.balance, matM: h.loan.maturityM, d, tone: toneOf(h.loan, d, game.month) });
       }
@@ -94,7 +93,8 @@ export function MaturityWall({ onPick }: { onPick: (bbl: string | null) => void 
       put({
         bbl: null, name: `Portfolio facility, ${f.bbls.length} buildings`, kind: "facility",
         bal: f.balance, matM: f.maturityM, d: fm.dscr,
-        tone: toneOf(f, fm.dscr, game.month),
+        // (its figure is the one its lender tests, so its minimum decides the red)
+        tone: fm.dscr !== null && fm.dscr < f.minDSCR ? "under" : toneOf(f, fm.dscr, game.month),
       });
     }
     // CONSTRUCTION PAPER IS DEBT TOO. On opening day the job's loan becomes a
@@ -116,7 +116,7 @@ export function MaturityWall({ onPick }: { onPick: (bbl: string | null) => void 
   return (
     <div className="page-section">
       <div className="page-section-head">Loans due by year</div>
-      <div className="tb-h">DSCR today, by loan</div>
+      <div className="tb-h">DSCR, last month, by loan</div>
       <div className="wall-rows">
         {wall.years.map((y) => {
           const share = wall.total > 0 ? y.total / wall.total : 0;

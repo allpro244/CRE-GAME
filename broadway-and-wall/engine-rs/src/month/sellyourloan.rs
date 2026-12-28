@@ -73,6 +73,7 @@ fn sell_your_default_to_a_competitor(s: &mut GameState, dv: &mut DeskViews, p: &
             l.holderFirmId = Some(bid.clone());
         }
         s.workouts.as_mut().unwrap().get_mut(&key).unwrap().lender = bname.clone();
+        super::talklog::note_talk(s, bid.clone(), Some(&w.bbl), "loan", None, Some(px), None);
         s.firmHeldLoans.get_or_insert_with(Vec::new).push(GameStateFirmHeldLoansItem { bbl: w.bbl.clone(), firmId: bid, paid: crate::state::JsNum(px), bal: crate::state::JsNum(bal), m: s.month, payoff: None });
         news(s, NewsItemKind::Warn, format!("{bank} has sold your defaulted loan on {} to {bname} at {} cents on the dollar. Loan-to-own buyer, no extensions. If its credit bid wins the July auction, it takes title. Cure, refinance, sell or negotiate a discounted payoff.",
             rec.address, crate::fmt::to_fixed(pct * 100.0, 0)), Some(w.bbl.clone()));

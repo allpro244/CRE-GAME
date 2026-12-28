@@ -121,6 +121,11 @@
 }
 .app .linkish:hover { color: var(--accent-strong); text-decoration-color: currentColor; }
 .app .linkish:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius-xs); }
+/* beside a building's card the strip wraps to two rows: clear of the Perf button, and the cards on the left end above it */
+@media (max-width: 1700px) {
+  .app .map-controls-carded { max-width: calc(100vw - var(--rail-w, 0px) - 540px); }
+  .app:has(.map-controls-carded) .map-rail { bottom: 94px; }
+}
 /* narrow: tighter, and wrapped lines need no dividers; clear of the Perf button */
 @media (max-width: 1540px) {
   .app .map-controls-btn { padding: 0 7px; }

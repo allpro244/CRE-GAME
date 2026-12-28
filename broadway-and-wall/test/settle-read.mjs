@@ -45,7 +45,16 @@ const said = Math.round(A0 * 0.97);
 g.negs = { ...(g.negs ?? {}), [id]: { id, bbl: li.bbl, via: "listing", buyer: { k: "player" }, seller: { k: "holder", id: "x" },
   openedM: g.month, t0: g.month, T, clock: "listing", A0, offers: [{ m: g.month, by: "seller", price: said }], state: "open" } };
 const r2 = E.settleRead(g, parcels, li.bbl);
-check(r2 && r2.fromWord && r2.G <= said && r2.G > 0, `after the seller's counter of ${k(said)}, the read comes from its word (${k(r2?.G ?? 0)})`);
+check(r2 && r2.fromWord && !r2.paced && r2.hi <= said && r2.G <= said && r2.G > 0, `after the seller's counter of ${k(said)}, the read is no more than its word (${k(r2?.G ?? 0)})`);
+// One counter does not say how low it goes: the read stays as wide as the street's own record.
+const spread = { "holder:a": { signed: 0, failed: 0, cN: 2, cSum: 0.2, cSq: 0.04 }, "holder:b": { signed: 0, failed: 0, cN: 2, cSum: 0.4, cSq: 0.1 } };
+const r3 = E.settleRead({ ...g, buyerRecord: spread }, parcels, li.bbl);
+check(r3 && !r3.paced && r3.lo < r3.hi * 0.97, `one counter leaves a range (${k(r3?.lo ?? 0)} to ${k(r3?.hi ?? 0)})`);
+// Counters in two months show its pace, and the line is solved to the target.
+const target = A0 * 0.85, at = (m) => A0 - (A0 - target) * ((m + 1 - g.month) / (T - g.month));
+const neg2 = { ...g.negs[id], offers: [{ m: g.month, by: "seller", price: at(g.month) }, { m: g.month + 1, by: "seller", price: at(g.month + 1) }] };
+const r4 = E.settleRead({ ...g, month: g.month + 1, negs: { ...g.negs, [id]: neg2 } }, parcels, li.bbl);
+check(T - g.month < 2 || (r4 && r4.paced && Math.abs(r4.G - target) < 2 && r4.lo === r4.hi), `two months of counters: the read is the target (${k(r4?.G ?? 0)} of ${k(target)})`);
 
 console.log(bad ? `\n${bad} FAILED\n` : "\nall OK\n");
 process.exit(bad ? 1 : 0);

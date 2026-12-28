@@ -123,7 +123,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // (s, parcels, t): a sitting tenant, by its building and its place in the roll; a partner's share is called in (signing.rs partner_funds)
         "moveOutCost" => or_null(with_held(s, &b, |rec, h| h.tenants.get(num(args, 1) as usize).map(|t| {
             let cost = crate::month::leasingmonth::make_ready_cost(rec, std::slice::from_ref(t), s.econ.costIdx.0);
-            n(cost - crate::jsnum::round(cost * h.jv.as_ref().map_or(0.0, |j| j.share.0.max(0.0))))
+            n(cost - crate::jsnum::round(cost * h.jv.as_ref().map_or(0.0, |j| j.share.0)))
         })).flatten()),
         // (loi, feeRate): the letter itself is the argument
         "loiSigningCost" => or_null(loi(args, 0).map(|l| n(signing::loi_signing_cost(&l, opt(args, 1))))),

@@ -78,7 +78,7 @@ function scheme(b, basis, budget) {
   return best;
 }
 function build(b, s) {
-  if (!act("startDevelopment", b, s.use, s.fl, s.cov, "gmp") || !g.developments[b]) return false;
+  if (!act("startDevelopment", b, s.use, s.fl, s.cov, "gmp")) return false;
   log(`BUILD ${s.use} ${s.fl} floors cost ${M(s.cost)} equity ${M(s.eq)} hurdle ${s.h.toFixed(2)}`); return true;
 }
 const maxJobs = () => Math.min(16, 3 + Math.floor(nw() / 5e6));

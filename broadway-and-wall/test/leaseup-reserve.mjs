@@ -53,7 +53,7 @@ let g = structuredClone(w);
 const rec0 = E.resolveRec(parcels, g, b);
 g.holdings[b] = { bbl: b, costBasis: Math.round(E.landValue(rec0, g.econ)), tenants: [], boughtM: g.month, condition: "good", loan: null, cfHistory: [], stance: 0 };
 g.cash = 1e9;
-const r = E.startApproved(g, parcels, b, "office", 6, E.MAX_COVERAGE.office ?? 0.7, "gmp");
+const r = E.startDevelopment(g, parcels, b, "office", 6, E.MAX_COVERAGE.office ?? 0.7, "gmp");
 if (r.err) throw new Error(r.err);
 g = r.s;
 const budget = g.developments[b].leaseUpReserve ?? 0;

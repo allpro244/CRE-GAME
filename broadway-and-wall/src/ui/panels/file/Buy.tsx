@@ -25,7 +25,7 @@ import { useClosingCheck } from "@/ui/closingCheck";
 import { WalkHere } from "@/ui/WalkDrop";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { overPage } from "@/ui/kit/overPage";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
 import type { GameState, BuiltClass, Approach, DevUse, Talks } from "@/shared/engineTypes";
@@ -70,7 +70,7 @@ import { outlookLine } from "./read";
 import { useVacantSf, renewalIntent, minLettableSf } from "@/iface/gen/leasing";
 import { rentableSf, useRentableSf, flatsRollPsf, flatsMarkPsf, landRead, lotStatementYr, siteAtWork } from "@/iface/gen/value";
 import { schemeLabel } from "@/ui/panels/SiteFinder";
-import { approvalWait, buildNow } from "@/ui/kit/scheme";
+import { buildNow, payNow } from "@/ui/kit/scheme";
 import { landmarkHardship } from "@/iface/gen/zoning";
 import { districtLabel, isMixedUse, mixName, uses as usesOf } from "@/iface/gen/mix";
 import { describePropertyEvent, propertyTimeline } from "@/iface/gen/history";
@@ -578,7 +578,7 @@ function LandTable({ rec, game, parcels, px }: { rec: ParcelRecord; game: GameSt
   const most = maxBuildable(rec);
   // the same land residual the Market's Land table reads (landRead)
   const read = landRead(rec, game.econ);
-  const pay = Math.max(0, read.builder) * rec.lotArea, best = buildNow(read);
+  const pay = payNow(read) * rec.lotArea, best = buildNow(read);
   // what the lot earns while it is only a lot, as the Income page of your own lots says it
   const lot = lotStatementYr(rec, game.econ, siteAtWork(game, rec.bbl));
   // YOUR OWN SCHEME, BEFORE YOU PAY FOR THE LOT: the same plan the Build desk prices once you own it, with the land at the price typed.
@@ -592,7 +592,7 @@ function LandTable({ rec, game, parcels, px }: { rec: ParcelRecord; game: GameSt
   const at = useSettled(px), scheme = useSettled(DESK_USES.indexOf(use) * 1000 + floors);
   const drawnUse = DESK_USES[Math.floor(scheme / 1000)] ?? use, drawn = scheme % 1000;
   const { value: plan, placeholder: pricing } = useMemo(() => withReadStatus(() => (!best || drawnUse !== best.use || drawn !== best.floors
-    ? planDevelopment(game, parcels, rec.bbl, drawnUse, drawn, coverFor(rec, drawnUse, drawn), "gmp", undefined, { groundRetail: "auto", leadM: approvalWait(game, rec.bbl), mix: mixFor(drawnUse, drawn) }, CONSTRUCTION_LENDER, 0.5, at)
+    ? planDevelopment(game, parcels, rec.bbl, drawnUse, drawn, coverFor(rec, drawnUse, drawn), "gmp", undefined, { groundRetail: "auto", mix: mixFor(drawnUse, drawn) }, CONSTRUCTION_LENDER, 0.5, at)
     : lotPlan(game, parcels, rec, at))), [nativeReadsVersion(), game, parcels, rec, at, best?.use, best?.floors, drawnUse, drawn]);
   const worth = plan && plan.exitYield > 0 ? plan.stabNoi / (plan.exitYield / 100) : 0, profit = plan && plan.exitYield > 0 ? tierProfit(plan) : null;
   return (<>
@@ -618,7 +618,7 @@ function LandTable({ rec, game, parcels, px }: { rec: ParcelRecord; game: GameSt
           <tr><td>Profit after every cost</td><td className={"n" + ((profit ?? 0) < 0 ? " pf-bad" : "")}><b>{profit !== null ? usd(profit) : "None"}</b></td></tr>
           <tr><td><Gloss term="yield on cost">Yield on cost</Gloss></td><td className="n">{plan.yieldOnCost.toFixed(2)}%</td></tr>
         </tbody></table>
-        <StageTable p={plan} waitM={approvalWait(game, rec.bbl)} />
+        <StageTable p={plan} />
       </> : <div className="pf-dim">{pricing ? "Pricing" : "Nothing can be built here as drawn."}</div>}
     </div>}
   </>);
@@ -1394,7 +1394,7 @@ function BuyDrawer({ bbl, built, game, tab, onTab, onClose }: { bbl: string; bui
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
   }, []);
-  return createPortal(
+  return overPage(
     <div className="pf-drawer-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <aside className="pf-drawer" role="dialog" aria-label="Property records">
         <div className="pf-drawer-head">
@@ -1419,6 +1419,5 @@ function BuyDrawer({ bbl, built, game, tab, onTab, onClose }: { bbl: string; bui
         </div>
       </aside>
     </div>,
-    document.body,
   );
 }

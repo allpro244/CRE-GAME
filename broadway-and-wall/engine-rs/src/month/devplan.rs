@@ -216,9 +216,7 @@ fn plan_site(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, a: &Ask
             None => lp.value(rec),
         },
     });
-    // (your own site is carried from today: through the months the city still takes to answer, then the building's)
-    let carry_rate = if a.player.is_some() && a.lead_m > 0.0 { lv::land_carry_factor(a.lead_m + pf.months, &mk) } else { pf.land_carry_rate };
-    let land_carry = round(land_basis * carry_rate);
+    let land_carry = round(land_basis * pf.land_carry_rate);
     let project_cost = pf.cost_total + pf.interest_reserve;
     let basis_total = pf.non_land_basis + land_basis + land_carry;
     let yoc = if basis_total > 0.0 { (pf.stab_noi / (basis_total + pf.lease_up_forgone)) * 100.0 } else { 0.0 };
@@ -325,15 +323,11 @@ fn mint_bts(s: &mut GameState, names: &mut super::draws::Names, p: &JsMap<Parcel
     let month = s.month.0;
     Some(Minted::Bts(BtsCommitment { name, sector: Sector::from_js(sector).unwrap(), ind: Some(JsNum(ind as f64)), credit: JsNum(credit), r#use: BuiltClass::from_js(use_).unwrap(), sf: JsNum(sf),
         rentPsf: JsNum(fixed(max(market, need), 2)), termM: JsNum(term_y * 12.0), tiPsf: JsNum(ti), recovery: BtsCommitmentRecovery::from_js(recovery).unwrap(), signedM: JsNum(month),
-        bumpPct: Some(JsNum(if credit == 2.0 { 2.0 } else { 2.5 })), floors: Some(JsNum(floors)), coverage: Some(JsNum(coverage)), startByM: Some(JsNum(start_by(s, bbl))) }))
+        bumpPct: Some(JsNum(if credit == 2.0 { 2.0 } else { 2.5 })), floors: Some(JsNum(floors)), coverage: Some(JsNum(coverage)), startByM: Some(JsNum(month + BTS_START_WINDOW_M)) }))
 }
-/// How long the city takes over the plans of a new building, for every builder (tables.rs PLAN_LEAD_M, the same for each use).
-pub fn approvals_m() -> f64 { T::get(T::PLAN_LEAD_M, "office").unwrap() }
-/// A tenant that signs for a building waits a year past the day ground may break: it knows the city has to answer first.
-fn start_by(s: &GameState, bbl: &str) -> f64 {
-    let answer = s.holdings.get(bbl).and_then(|h| h.plansM).map_or(s.month.0 + approvals_m(), |m| m.0);
-    max(s.month.0, answer) + 12.0
-}
+/// dev.ts BTS_START_WINDOW_M: the months a tenant that signs for a building not yet begun gives you to start it, after which it
+/// may leave: twelve, the usual length of that clause [S~].
+const BTS_START_WINDOW_M: f64 = 12.0;
 pub(crate) fn drop_bts_prospect(s: &mut GameState, bbl: &str) {
     let Some(m) = s.btsProspects.as_mut() else { return };
     if m.get(bbl).is_none() { return; }
@@ -358,13 +352,6 @@ pub fn tick_build_to_suit(s: &mut GameState) {
                 let addr = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, &bbl).map_or(bbl.clone(), |r| r.address) };
                 deal_news(s, format!("{} walked from the build-to-suit at {addr}: construction did not start by {}. The project is back to spec.", bts.name, super::econ::month_label(by.0)));
             }
-        }
-        let answered: Vec<String> = s.holdings.0.iter().filter(|(b, h)| h.plansM.is_some_and(|m| m.0 == month) && s.developments.get(b).is_none()).map(|(b, _)| b.clone()).collect();
-        for b in answered {
-            let addr = { let mut snap = super::lots::TownSnap::new(s, p); super::lots::resolve_rec(p, s, &mut snap, &b).map_or(b.clone(), |r| r.address) };
-            let q = s.month;
-            let closed = s.holdings.get(&b).and_then(|h| crate::actions::dev::fund_starts_by(s, h)).is_some_and(|end| month > end);
-            s.news.insert(0, NewsItem { q, kind: NewsItemKind::from_js("deal").unwrap(), text: format!("Plans approved · {addr}. {}", if closed { "Your fund's buying years are over and it cannot start a job." } else { "You can break ground now." }), bbl: Some(b), why: None, lease: None });
         }
         let mut names = super::draws::Names::default();
         let keys: Vec<String> = s.holdings.0.iter().map(|(k, _)| k.clone()).collect();

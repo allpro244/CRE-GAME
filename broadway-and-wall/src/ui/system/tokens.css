@@ -38,6 +38,9 @@
   /* ---- one height for a small button, a box to type in and a list to pick from: they stand in one row ---- */
   --control: 28px;
 
+  /* ---- one height for a small button, a box to type in and a list to pick from: they stand in one row ---- */
+  --control: 28px;
+
   /* ---- radius ---- */
   --radius: 3px;
 

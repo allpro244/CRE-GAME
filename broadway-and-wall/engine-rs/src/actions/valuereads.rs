@@ -237,8 +237,8 @@ fn land_read_json(s: &GameState, rec: &ParcelRecord) -> Option<Value> {
     let cls = |u: usize| land::class_of(u);
     let work = |x: &kernel::Work| json!({ "stabNoi": jn(x.stab_noi), "exitYieldPct": jn(x.exit_yield_pct), "taxPct": jn(x.tax_pct), "forgone": jn(x.forgone), "carry": jn(x.carry), "queue": jn(x.queue), "months": jn(x.months) });
     let priced = kernel::residual_scheme(&kr, &cx);
-    let best = priced.as_ref().and_then(crate::month::screens::built_now).map_or(Value::Null, |(u, us)| {
-        let mut x = json!({ "use": cls(u), "usable": jn(us.usable), "floors": jn(us.floors), "coverage": jn(us.coverage) });
+    let best = crate::month::screens::built_now(&kr, &mk).map_or(Value::Null, |(psf, u, us)| {
+        let mut x = json!({ "psf": jn(psf), "use": cls(u), "usable": jn(us.usable), "floors": jn(us.floors), "coverage": jn(us.coverage) });
         if let Some(p) = us.product { x["product"] = Value::String(PRODUCTS[p].key.into()); }
         x
     });

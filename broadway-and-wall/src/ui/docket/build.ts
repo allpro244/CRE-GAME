@@ -116,7 +116,7 @@ function catForKey(key: string): DocketCat {
     head === "capital-call" || head.startsWith("job-") || head === "taken" || head.startsWith("exchange")
   ) return "capital";
   if (
-    head === "lease-roll" || head === "nonrenew" || head === "leaving" || head === "plans" || head === "bts" || head === "tenant-ask" ||
+    head === "lease-roll" || head === "nonrenew" || head === "leaving" || head === "bts" || head === "tenant-ask" ||
     head === "capital-plan" || head === "parts-due" || head === "ti-book" || head === "ti-book-fund" ||
     head === "delivered" || head === "tenant-dark"
   ) return "assets";
@@ -523,7 +523,7 @@ export function buildDocket(
 
   // (c) This month's tape — the news the tick just wrote, warnings and events
   // ahead of gossip, four lines at most, once what is not yours is out: the town's own four took every place, and six of
-  // ten approvals of the player's plans were never on the list.
+  // ten of the player's own news were never on the list.
   const rank = (k: string) => (k === "warn" ? 0 : k === "event" ? 1 : 2);
   const used = new Set(items.map((i) => i.key));
   // Most tape lines carry no parcel id ("Covenant breach at 222 E 10th St

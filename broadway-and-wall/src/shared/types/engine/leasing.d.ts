@@ -840,12 +840,18 @@ export declare function answerAsk(s: GameState, parcels: ParcelTable, id: number
     msg: string;
     err?: string;
 };
+/** What a household in this building is offered to stay today, $/sf a year (households.rs held_renewal_psf). */
+export declare function flatsRenewalPsf(s: GameState, rec: ParcelRecord, h: Holding): number | null;
+/** Why a tenant would sign no early extension today, "" where it would. */
+export declare function noExtension(s: GameState, rec: ParcelRecord, h: Holding, idx: number): string;
 export declare function blendExtendQuote(s: GameState, rec: ParcelRecord, h: Holding, idx: number): {
     idx: number;
     name: string;
     sf: number;
     current: number;
     market: number;
+    /** what a renewal would cost the tenant, after free rent and fit-out */
+    renewAt: number;
     newRent: number;
     addM: number;
     newEndM: number;

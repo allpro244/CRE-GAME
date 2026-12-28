@@ -209,11 +209,18 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "autoLeaseYear" => ans(auto_lease_year(s)),
         // (s, id)
         "askRead" => { let id = num(args, 0); ans(ask_read(s, id)) }
+        // (s, rec, h): what a household in this building is offered to stay, $/sf a year
+        "flatsRenewalPsf" => or_null(with_held(s, &b, |rec, h| crate::month::households::held_renewal_psf(s, rec, h).map_or(Value::Null, n))),
+        // (s, rec, h, idx): why this tenant would sign no early extension today ("" where it would)
+        "noExtension" => {
+            let i = num(args, 1);
+            or_null(with_held(s, &b, |rec, h| Value::String(super::leasing::blend_extend_quote(s, rec, h, i).err().unwrap_or_default())))
+        }
         // (s, rec, h, idx)
         "blendExtendQuote" => {
             let i = num(args, 1);
             or_null(with_held(s, &b, |rec, h| super::leasing::blend_extend_quote(s, rec, h, i).map_or(Value::Null, |q| serde_json::json!({
-                "idx": q.idx, "name": q.name, "sf": n(q.sf), "current": n(q.current), "market": n(q.market), "newRent": n(q.new_rent),
+                "idx": q.idx, "name": q.name, "sf": n(q.sf), "current": n(q.current), "market": n(q.market), "renewAt": n(q.renew_at), "newRent": n(q.new_rent),
                 "addM": n(q.add_m), "newEndM": n(q.new_end_m), "giveUp": n(q.give_up), "cost": n(q.cost) }))))
         }
         // (s, bbl): what emptying the building of its leases costs, lease by lease

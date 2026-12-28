@@ -374,10 +374,10 @@ pub fn sale_exchange_note(s: &mut GameState, dv: &mut super::streetmonth::DeskVi
         if floor > 0.0 { format!("buying under {} defers nothing, each $1M above that defers {}.", money(floor), money(tax / g * 1e6)) } else { "tax is deferred pro rata on what you buy.".to_string() }))
 }
 
-/// goals.ts goalDef: the goal's row (the first, Landlord, for an id that is none).
+/// goals.ts goalDef: the goal's row (Landlord for an id that is none).
 pub fn goal_def(id: &str) -> Value {
-    let g = super::tables::GOALS.iter().find(|g| g.0 == id).unwrap_or(&super::tables::GOALS[0]);
-    json!({ "id": g.0, "label": g.1, "detail": g.2, "years": n(g.3) })
+    let g = crate::actions::stories::goal_def(id);
+    json!({ "id": g.0.as_str(), "label": g.1, "detail": g.2, "years": n(g.3) })
 }
 
 /// holderLife.ts holdersUnderPressure: the private holders whose situation has a date on it, the biggest books first.

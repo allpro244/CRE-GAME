@@ -131,7 +131,7 @@ fn requests_and_brokers_are_answered_as_the_policy_says() {
     });
     // the tenant that asked cannot be extended until it is answered
     let r = engine_rs::iface_call("blendExtend", &serde_json::json!([big.0, big.1]).to_string(), false);
-    assert!(r.contains("They have asked for a rent cut"), "{}", &r[..r.len().min(200)]);
+    assert!(r.contains("has asked for a rent cut. Answer that first"), "{}", &r[..r.len().min(200)]);
     // the lawyer's bill fits the lease
     act(|s, _| {
         let w = s.econ.wageIdx.unwrap().0;

@@ -3,6 +3,7 @@
 import type { Role, Arc } from "@/shared/engineTypes";
 
 export const ROLE_LABEL: Record<Role, string> = {
+  trouble: "In trouble",
   nemesis: "Nemesis",
   neighbour: "Neighbour",
   highFlyer: "High-flyer",

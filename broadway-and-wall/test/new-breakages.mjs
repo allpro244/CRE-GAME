@@ -27,19 +27,19 @@ const M = await import("data:text/javascript;base64," + Buffer.from(code).toStri
 const parcels = Object.fromEntries([1, 2, 3].map((i) => [`100000000${i}`, { bbl: `100000000${i}`, address: `${i} Anchor Ln` }]));
 const [a, b, c] = Object.keys(parcels);
 const g = (x = {}) => ({ month: 10, seed: 1, cash: 20e6, holdings: {}, talks: {}, lois: [], exits: [], developments: {}, rivals: [], econ: {}, news: [], ...x });
-const worn = (bbl, ids) => ({ key: `parts-due:${bbl}:${ids}`, label: `Roof past due at ${parcels[bbl].address}. $20K to replace`, soft: true, cost: 20_000 });
+const worn = (bbl, ids) => ({ key: `parts-due:${bbl}:${ids}`, label: `Roof due at ${parcels[bbl].address}. $20K to replace`, soft: true, cost: 20_000, lose: bbl === a ? 0 : 5_000 });
 Object.assign(w, { fundableNow: 20e6, loiNeedsPrincipal: true, portfolioFreeRent: { mo: 0, left: 0, until: 10 } });
 
 // WORN PARTS OF SEVERAL BUILDINGS ARE ONE ROW (a takeover of 17 made one each); one building's keeps its own words
 w.attentionItems = [worn(a, "roof"), worn(b, "roof+lobby"), worn(c, "facade")];
 const rows = M.buildDocket(g(), parcels, {}, true);
-assert.equal(rows.length, 1); assert.equal(rows[0].title, "Parts past due at 3 buildings, $60K to replace");
+assert.equal(rows.length, 1); assert.equal(rows[0].title, "Parts due at 3 buildings, $60K to replace, $10K of it at a loss");
 assert.deepEqual(rows[0].bbls, [a, b, c]);
 assert.equal(M.buildDocket(g(), parcels, { [rows[0].key]: 13 }, true).length, 0, "put off, it goes");
 w.attentionItems = [worn(a, "roof"), worn(b, "roof+lobby"), worn(c, "facade+mech")];
 assert.equal(M.buildDocket(g(), parcels, { [rows[0].key]: 13 }, true).length, 1, "and comes back when another part wears out");
 w.attentionItems = [worn(a, "roof")];
-assert.match(M.buildDocket(g(), parcels, {}, true)[0].title, /^Roof past due at 1 Anchor Ln/);
+assert.match(M.buildDocket(g(), parcels, {}, true)[0].title, /^Roof due at 1 Anchor Ln/);
 w.attentionItems = [];
 
 // SPACE STANDING EMPTY HAS A ROW, the buildings on one; and your own news is not crowded out by the town's

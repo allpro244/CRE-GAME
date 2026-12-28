@@ -658,7 +658,12 @@ pub fn lot_statement_at(e: &Econ, lp: &LandPx, rec: &ParcelRecord, site: bool) -
             None => land::market_of(e).as_ref().map_or(f64::NAN, read),
         }
     } else { f64::NAN };
-    let carry = lp.value(rec) * (tax_rate(e) + crate::land::value::IDLE_LAND_INS);
+    // THE CITY TAXES LAND ON JANUARY'S APPRAISAL, ALL YEAR, as it does buildings (apprmonth.rs's roll; assessment dates are
+    // annual in every US state [S]). A lot changed since (joined, cut up, cleared) is appraised again as the next month opens,
+    // before its tax is paid. It was taxed on each month's price.
+    let now = lp.value(rec);
+    let taxed = rec.landTaxed.map_or(now, |psf| psf.0 * rec.lotArea.0);
+    let carry = taxed * tax_rate(e) + now * crate::land::value::IDLE_LAND_INS;
     (park, carry, park - carry)
 }
 /// value.ts lotStatementYr(rec, econ, site).noi

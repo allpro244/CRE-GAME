@@ -191,7 +191,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let target = match arg(args, 1).as_str() { Some("mixed") => "mixed", _ => "multifamily" };
             let mix = super::ordered_mix(2, &[]);
             ret(lots::with_parcels(|p| {
-                if reuse_eligibility(s, p, &bbl).0.is_some() { return Value::Null; }
+                // (a loan, a sale or tenants bar the start, not the study: only a building that can never be converted has none)
+                if reuse_whys(s, p, &bbl).0.iter().any(|w| w.0 == "never") { return Value::Null; }
                 let h = s.holdings.get(&bbl).unwrap().clone();
                 let mut snap = lots::TownSnap::new(s, p);
                 let mut dv = streetmonth::DeskViews::new(p);

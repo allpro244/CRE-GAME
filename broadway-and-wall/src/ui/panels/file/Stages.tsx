@@ -2,7 +2,7 @@
  * A NEW BUILDING BY STAGE: the land, the construction, the lease-up, each with its length and its cost, and the total.
  * Every figure is the engine's own plan (dev.ts planDevelopment) put under the stage it is spent in, so the three add up
  * to the plan's total cost. The Build desk shows it for the scheme on the desk; the page of a lot for sale for the best
- * building the lot takes (landRead's scheme), at the price you name.
+ * building the lot takes (landRead's best), at the price you name.
  */
 import type { DevUse, GameState } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
@@ -10,6 +10,7 @@ import type { DevPlan } from "@/shared/types/engine/dev";
 import { CONSTRUCTION_LENDER, monthLabel } from "@/shared/types";
 import { planDevelopment } from "@/iface/gen/dev";
 import { landRead } from "@/iface/gen/value";
+import { approvalWait, buildNow } from "@/ui/kit/scheme";
 import { usd } from "@/ui/format";
 
 /** The market's months from opening to 95% leased: three of the lease-up clock's e-folding months. */
@@ -23,13 +24,13 @@ export function stagesOf(p: DevPlan, hedge = 0, leaseUpM = marketLeaseUp(p)) {
   return { land, build: total - land - lease, buildM: p.months, lease, leaseM: leaseUpM, total };
 }
 
-export function StageTable({ p, hedge, leaseUpM, from }: { p: DevPlan; hedge?: number; leaseUpM?: number; /** ground breaks this month: each stage's end is dated */ from?: number }) {
-  const s = stagesOf(p, hedge, leaseUpM), all = s.buildM + (s.leaseM ?? 0);
-  const row = (k: string, m: number | undefined, end: number, cost: number, total = false) => (
+export function StageTable({ p, hedge, leaseUpM, from, waitM = 0 }: { p: DevPlan; hedge?: number; leaseUpM?: number; /** this month: each stage's end is dated */ from?: number; /** months until the city answers and ground can break */ waitM?: number }) {
+  const s = stagesOf(p, hedge, leaseUpM), built = waitM + s.buildM, all = built + (s.leaseM ?? 0);
+  const row = (k: string, m: number | undefined, end: number, cost: number | undefined, total = false) => (
     <tr className={total ? "pf-total" : undefined}>
       <td>{k}</td><td className="n">{m === undefined ? "" : `${m} mo`}</td>
       {from !== undefined && <td className="n">{m === undefined ? "" : monthLabel(from + end)}</td>}
-      <td className="n">{usd(cost)}</td>
+      <td className="n">{cost === undefined ? "" : usd(cost)}</td>
     </tr>
   );
   return (
@@ -37,7 +38,8 @@ export function StageTable({ p, hedge, leaseUpM, from }: { p: DevPlan; hedge?: n
       <thead><tr><th>Stage</th><th className="n">Length</th>{from !== undefined && <th className="n">Done</th>}<th className="n">Cost</th></tr></thead>
       <tbody>
         {row("Land, incl. carry", undefined, 0, s.land)}
-        {row(p.demo > 0 ? "Demolition, construction" : "Construction", s.buildM, s.buildM, s.build)}
+        {waitM > 0 && row("City approval", waitM, waitM, undefined)}
+        {row(p.demo > 0 ? "Demolition, construction" : "Construction", s.buildM, built, s.build)}
         {row("Lease-up to 95%", s.leaseM, all, s.lease)}
         {row("Total", all, all, s.total, true)}
       </tbody>
@@ -47,7 +49,7 @@ export function StageTable({ p, hedge, leaseUpM, from }: { p: DevPlan; hedge?: n
 
 /** The best building a lot takes, priced with the land at `price`. Null where none pays. */
 export function lotPlan(g: GameState, parcels: ParcelTable, rec: ParcelRecord, price: number): DevPlan | null {
-  const s = landRead(rec, g.econ).scheme;
+  const s = buildNow(landRead(rec, g.econ));
   return s && planDevelopment(g, parcels, rec.bbl, s.use as DevUse, s.floors, s.coverage, "gmp", undefined,
-    { groundRetail: "auto", ...(s.product ? { product: s.product } : {}) }, CONSTRUCTION_LENDER, 0.5, price);
+    { groundRetail: "auto", leadM: approvalWait(g, rec.bbl), ...(s.product ? { product: s.product } : {}) }, CONSTRUCTION_LENDER, 0.5, price);
 }

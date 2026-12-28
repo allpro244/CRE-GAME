@@ -179,7 +179,9 @@ fn plan_site(s: &GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, a: &Ask
             None => lp.value(rec),
         },
     });
-    let land_carry = round(land_basis * pf.land_carry_rate);
+    // (your own site is carried from today: through the months the city still takes to answer, then the building's)
+    let carry_rate = if a.player.is_some() && a.lead_m > 0.0 { lv::land_carry_factor(a.lead_m + pf.months, &mk) } else { pf.land_carry_rate };
+    let land_carry = round(land_basis * carry_rate);
     let project_cost = pf.cost_total + pf.interest_reserve;
     let basis_total = pf.non_land_basis + land_basis + land_carry;
     let yoc = if basis_total > 0.0 { (pf.stab_noi / (basis_total + pf.lease_up_forgone)) * 100.0 } else { 0.0 };

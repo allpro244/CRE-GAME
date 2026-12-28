@@ -8,8 +8,8 @@
  * shops at grade where the street carries them, the lender's own takeout.
  * Size is one dial: the storeys, with the footprint the widest the use may
  * cover at that height (maxCoverageFor, maxFloorsFor) — the most building a
- * given height buys on this lot. A fresh desk opens on the scheme the land
- * residual priced (landRead), so the tape and the desk agree.
+ * given height buys on this lot. A fresh desk opens on the building that pays
+ * best started now (landRead.best), the one Best size names.
  *
  * Every figure here is the engine's: planDevelopment, devFundingNeed,
  * groundbreakPurse, siteDebtAtGroundbreak, takeoutHedge*. Nothing is
@@ -20,7 +20,7 @@ import type { ParcelTable } from "@/data/types";
 import { fitFinishes } from "@/godot/designFit";
 import { planDevelopment, devFundingNeed, groundbreakPurse, siteDebtAtGroundbreak, takeoutHedgeRequired, takeoutHedgeCost, constructionQuotes, openingValue, townBuilderRead, tierProfit, designShaped } from "@/iface/gen/dev";
 import type { DevPlan } from "@/shared/types/engine/dev";
-import type { BuildTierKey } from "@/shared/types/engine/value";
+import type { BuildTierKey, LandRead } from "@/shared/types/engine/value";
 import { bestFloors, maxFloorsFor, maxCoverageFor, zoningEnvelope } from "@/iface/gen/proforma";
 import { MIN_COVERAGE, maxRetailShare, devMix } from "@/shared/proforma";
 /** No zoning: no programme is barred (engine/value.ts zoneUseBar, zonePermits). */
@@ -149,7 +149,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const rec = resolveRec(parcels, game, bbl) ?? parcels[bbl];
   const draft: Draft = { ...(game.holdings[bbl]?.devDraft ?? {}), ...(over ?? {}) };
   const fresh = !game.holdings[bbl]?.devDraft && !over;
-  const seed = rec?.class === "land" ? landRead(rec, game.econ).scheme : null;
+  const seed = rec?.class === "land" ? buildNow(landRead(rec, game.econ)) : null;
   const legal = legalUses(rec, game.econ);
   const use: DevUse = draft.use ?? (fresh ? seed?.use : undefined) ?? legal[0] ?? "office";
   const prods = productsHere(use, rec.lotArea);
@@ -174,7 +174,9 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   const form = designShaped(design) ? { retained: design.formRetained ?? 1, skin: design.formSkin ?? 1 } : undefined;
   // the contract and the mixed stack are the player's (More, on the desk)
   const contract: Contract = draft.contract ?? "gmp";
-  const custom0 = { mix: mixFor(use, floors, draft.split), bts, groundRetail, form, ...(product ? { product: product.key as ProductKey } : {}) };
+  // ground breaks once the city has answered: the forecast and the land's carry run from today to then as well
+  const waitM = approvalWait(game, bbl);
+  const custom0 = { mix: mixFor(use, floors, draft.split), bts, groundRetail, form, ...(waitM > 0 ? { leadM: waitM } : {}), ...(product ? { product: product.key as ProductKey } : {}) };
   const custom = grades ? { ...custom0, grades } : custom0;
   const planMax = planDevelopment(game, parcels, bbl, use, floors, cov, contract, undefined, custom, bank, spec);
   const ltc = planMax ? planMax.ltcMax * ltcWant : undefined;
@@ -232,7 +234,7 @@ export function deskScheme(game: GameState, parcels: ParcelTable, bbl: string, o
   return {
     rec, draft, use, legal, prods, product, floors, top, cov, spec, grades, ltcWant, design, plan, planMax, bar, none, prospect: bts,
     siteDebt, takeout, hedge, need, have, short, worth, profit, opening, tiers, quote, quotes, bank, why, purse, commitArgs, contract, groundRetail,
-    street, verdictNote: note, waiting, unshaped, unquoted,
+    street, verdictNote: note, waiting, unshaped, unquoted, waitM,
   };
 }
 export type DeskScheme = ReturnType<typeof deskScheme> & {
@@ -244,6 +246,10 @@ export function plansAt(game: GameState, bbl: string): { stage: "file" | "wait" 
   const at = game.holdings[bbl]?.plansM;
   return at === undefined ? { stage: "file", at: game.month + APPROVAL_M } : { stage: game.month < at ? "wait" : "ready", at };
 }
+/** Months until ground can break: what is left of the city's answer, all of it where no plans are filed. */
+export const approvalWait = (game: GameState, bbl: string) => Math.max(0, plansAt(game, bbl).at - game.month);
+/** The building to put up on a lot now (landRead.best); an engine from before it was told apart gives the one the land was priced on. */
+export const buildNow = (r: LandRead) => (r.best === undefined ? r.scheme : r.best);
 /** What the desk says, and why Break ground waits, until the engine has priced the scheme. */
 export const PRICING = "Working out the price…";
 /**

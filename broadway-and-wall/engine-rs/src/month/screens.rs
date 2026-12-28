@@ -232,8 +232,21 @@ pub fn portfolio_occupancy(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut To
 /// quote, and the tallest that could stand is a number nobody would build.
 pub fn max_buildable(rec: &ParcelRecord, e: &Econ) -> Option<(f64, f64, f64)> {
     let (kr, mk) = super::land::rec_of(rec, e).zip(super::land::market_kept(e))?;
-    let Some(b) = crate::land::residual_scheme(&kr, &crate::land::Ctx::new(&mk)) else { return Some((0.0, 0.0, crate::land::value::MIN_COVERAGE)) };
+    let sc = crate::land::residual_scheme(&kr, &crate::land::Ctx::new(&mk));
+    let Some((_, b)) = sc.as_ref().and_then(built_now) else { return Some((0.0, 0.0, crate::land::value::MIN_COVERAGE)) };
     Some((round(rec.lotArea.0 * b.usable / 100.0) * 100.0, b.floors, b.coverage))
+}
+/// WHAT TO BUILD ON A LOT NOW: the use, and its scheme, that leaves the most for the land once it is built and the builder
+/// has its margin. The land's price also discounts each use's bid for the lots that would be built before it (land
+/// queue_factor); an owner who builds today waits behind nobody, so that discount is taken back out here.
+pub fn built_now(sc: &crate::land::ResidualScheme) -> Option<(usize, &crate::land::UseScheme)> {
+    let mut top: Option<(f64, usize, &crate::land::UseScheme)> = None;
+    for (u, psf, us) in &sc.all {
+        let Some(us) = us.as_ref().filter(|x| x.work.queue > 0.0) else { continue };
+        let bid = psf / us.work.queue;
+        if top.is_none_or(|t| bid > t.0) { top = Some((bid, *u, us)); }
+    }
+    top.map(|t| (t.1, t.2))
 }
 
 // ---------------------------------------------------------------- space.ts

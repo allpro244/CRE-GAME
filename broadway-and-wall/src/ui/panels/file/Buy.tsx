@@ -68,6 +68,7 @@ import { outlookLine } from "./read";
 import { useVacantSf, renewalIntent, minLettableSf } from "@/iface/gen/leasing";
 import { useRentableSf, flatsRollPsf, flatsMarkPsf, landRead } from "@/iface/gen/value";
 import { schemeLabel } from "@/ui/panels/SiteFinder";
+import { approvalWait, buildNow } from "@/ui/kit/scheme";
 import { landmarkHardship } from "@/iface/gen/zoning";
 import { districtLabel, isMixedUse, mixName, uses as usesOf } from "@/iface/gen/mix";
 import { describePropertyEvent, propertyTimeline } from "@/iface/gen/history";
@@ -510,15 +511,15 @@ function LandTable({ rec, game, parcels, px }: { rec: ParcelRecord; game: GameSt
   const most = maxBuildable(rec);
   // the same land residual the Market's Land table reads (landRead)
   const read = landRead(rec, game.econ);
-  const pay = Math.max(0, read.builder) * rec.lotArea;
+  const pay = Math.max(0, read.builder) * rec.lotArea, best = buildNow(read);
   const at = useSettled(px), plan = useMemo(() => lotPlan(game, parcels, rec, at), [nativeReadsVersion(), game, parcels, rec, at]);
   return (<>
     <table className="tb"><tbody>
       <tr><td>Best size</td><td className="n">{most.gsf > 0 ? `${Math.round(most.gsf).toLocaleString()} GSF, ${most.floors} floor${most.floors === 1 ? "" : "s"}` : "None"}</td></tr>
       <tr><td><Gloss term="residual land value">Residual land value</Gloss></td><td className={"n" + (pay <= 0 ? " pf-bad" : "")}><b>{pay > 0 ? usd(pay) : "$0, not worth building"}</b></td></tr>
-      {pay > 0 && read.scheme && <tr><td>Scheme</td><td className="n">{capFirst(schemeLabel(read.scheme.use, read.scheme.floors))}</td></tr>}
+      {pay > 0 && best && <tr><td>Scheme</td><td className="n">{capFirst(schemeLabel(best.use, best.floors))}</td></tr>}
     </tbody></table>
-    {plan && <StageTable p={plan} />}
+    {plan && <StageTable p={plan} waitM={approvalWait(game, rec.bbl)} />}
   </>);
 }
 

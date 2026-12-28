@@ -86,8 +86,8 @@ export function GlanceCard({ game, parcels, rec, bbl, value }: {
   const dsYr = (h?.loan?.monthlyPmt ?? 0) * 12;
   const d = h ? dscrNow(rec, game, h) : null, test = h ? lenderTest(rec, game, h) : null;
   const facts: Fact[] = [["Type", useLabel(rec)]];
-  // an asking price is on the card above: the appraisal it is read against goes here
-  if (listing && !h) facts.push([appraisedLabel(game, bbl), band(bbl, value)]);
+  // a building's asking price is on the card above: the appraisal it is read against goes here
+  if (listing && !h && !dirt) facts.push([appraisedLabel(game, bbl), band(bbl, value)]);
   if (!dirt) facts.push(["Building", `${sf(rec.bldgArea)}, ${rec.floors} floor${rec.floors === 1 ? "" : "s"}, built ${rec.yearBuilt}`]);
   facts.push(["Lot", sf(rec.lotArea)]);
   const job = game.developments[bbl];

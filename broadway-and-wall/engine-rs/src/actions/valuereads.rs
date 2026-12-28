@@ -132,7 +132,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
                     match lens.as_str() {
                         "land" => {
                             if !(lot > 0.0) { continue; }
-                            raw.push((bbl, crate::month::cityappr::of(s, p, &rec).land.0));
+                            let a = crate::month::cityappr::of(s, p, &rec); raw.push((bbl.clone(), crate::month::cityappr::land_shown(s, &a, &bbl)));
                         }
                         "zoning" => {
                             if !(lot > 0.0) { continue; }

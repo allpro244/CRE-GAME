@@ -47,14 +47,24 @@ fn strike(s: &GameState, lp: &value::LandPx, rec: &ParcelRecord, key: f64, books
     // the player's own deed is on its books at January's figure already (apprmonth.rs annual_appraisals): that one, so a
     // building sold in June is appraised at what it was in May
     let own = s.holdings.get(bbl).filter(|h| books && !at_cost(h) && h.yrApprY.is_some_and(|y| y.0 == (s.month.0 / 12.0).floor()) && h.yrApprM.is_none() && h.groundLeased != Some(true)).and_then(|h| h.yrApprV);
-    let v = own.map_or_else(|| round(planning::street_appraisal(s, lp, rec, bbl, if land { None } else { Some(flats::grade_of(s, rec)) })), |v| v.0);
-    let psf = if rec.lotArea.0 > 0.0 { lp.psf(rec) } else { 0.0 };
+    // (the pages put the appraiser's margin on a deed that is not yours: taken off here, the books' figure is what they show)
+    let off = if own.is_some() { margin(bbl) } else { 1.0 };
+    let v = own.map_or_else(|| round(planning::street_appraisal(s, lp, rec, bbl, if land { None } else { Some(flats::grade_of(s, rec)) })), |v| round(v.0 / off));
+    let psf = if rec.lotArea.0 > 0.0 { lp.psf(rec) / off } else { 0.0 };
     // what the lot is priced on, for the price of land by class (Markets)
     let scheme = if land && rec.lotArea.0 > 0.0 { lp.market().and_then(|m| land::residual_scheme(rec, &s.econ, m).ok().flatten()) } else { None };
     CityAppraisal {
         v: JsNum(if v.is_finite() { v } else { 0.0 }), land: JsNum(if psf.is_finite() { appr::js_num(&crate::fmt::to_precision(psf, 6)) } else { 0.0 }), m: s.month, k: JsNum(key),
         r#use: scheme.as_ref().map(|x| land::class_of(x.use_).to_string()), usable: scheme.as_ref().map(|x| JsNum(round(x.usable))),
     }
+}
+
+/// The appraiser's fixed margin on a property (screens.rs appraise): what the middle of its range is of the figure kept.
+fn margin(bbl: &str) -> f64 { super::screens::appraise(bbl, 1.0).1 }
+/// A foot of the property's land as the pages show it: with the margin its value is shown with, and as the books have it
+/// once a deed of yours has been through a January.
+pub fn land_shown(s: &GameState, kept: &CityAppraisal, bbl: &str) -> f64 {
+    kept.land.0 * if s.holdings.get(bbl).is_none_or(at_cost) { margin(bbl) } else { 1.0 }
 }
 
 /// Keep what is appraised: everything in a January that is `done` (and in a save from before these were kept), else
@@ -90,7 +100,7 @@ fn area(s: &GameState, p: &JsMap<ParcelRecord>, raw: &ParcelRecord, joined: Opti
     joined.into_iter().flatten().filter_map(|b| p.get(b)).fold(raw.lotArea.0, |a, r| a + r.lotArea.0)
 }
 
-/// A property's appraisal, as every page shows it.
+/// A property's appraisal, as every page shows it (`v` before the margin the page puts on a deed that is not yours, shared.tsx appraisal).
 pub struct Shown { pub v: f64, pub land: f64, pub m: f64, /** the month its land was appraised */ pub land_m: f64, /** at what you paid: your own deed until its first January */ pub cost: bool, pub scheme: Option<(String, f64)> }
 
 /// THE ONE WAY TO A PROPERTY'S APPRAISAL: the figure kept, or for one that changed since the month opened, today's (which is
@@ -98,12 +108,13 @@ pub struct Shown { pub v: f64, pub land: f64, pub m: f64, /** the month its land
 pub fn read(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord) -> Shown {
     let bbl = rec.bbl.as_str();
     let kept = of(s, p, rec);
+    let land = land_shown(s, &kept, bbl);
     let scheme = kept.r#use.clone().zip(kept.usable.map(|u| u.0));
-    let Some(h) = s.holdings.get(bbl).cloned() else { return Shown { v: kept.v.0, land: kept.land.0, m: kept.m.0, land_m: kept.m.0, cost: false, scheme } };
+    let Some(h) = s.holdings.get(bbl).cloned() else { return Shown { v: kept.v.0, land, m: kept.m.0, land_m: kept.m.0, cost: false, scheme } };
     let v = super::credit::owned_holding_value_from_rec(s, &mut super::streetmonth::DeskViews::new(p), rec, &h);
     let cost = at_cost(&h);
     let m = if cost { h.boughtM.0 } else { h.yrApprM.map_or_else(|| h.yrApprY.map_or(s.month.0, |y| y.0 * 12.0), |m| m.0) };
-    Shown { v, land: kept.land.0, m, land_m: kept.m.0, cost, scheme }
+    Shown { v, land, m, land_m: kept.m.0, cost, scheme }
 }
 /// A deed on the books at what was paid for it, which no January has appraised: until then, a partner coming in or going
 /// keeps the price as the year's value (credit.rs hold_mark).

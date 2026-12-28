@@ -27,6 +27,19 @@ fn town() {
     assert!(!engine_rs::adjacency_load(&inflate(include_bytes!("../regress/town0.adjacency.json.gz"))).starts_with("error"));
     assert_eq!(engine_rs::state_hold(&inflate(include_bytes!("../regress/conserve-550991-m012.state.json.gz"))), "");
 }
+/// A lot's price a foot, times its feet, is the middle of its appraised range, on every page.
+#[cfg_attr(test, test)]
+fn a_lots_price_a_foot_is_its_appraisal() {
+    town();
+    let lots: Vec<(String, f64)> = look(|s| lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); p.0.iter().filter_map(|(b, _)| lots::resolve_rec(p, s, &mut snap, b))
+        .filter(|r| r.bldgArea.0 == 0.0 && r.lotArea.0 > 0.0 && s.holdings.get(&r.bbl).is_none() && !s.cityJobs.iter().flatten().any(|j| j.bbl == r.bbl)).map(|r| (r.bbl.clone(), r.lotArea.0)).collect() }));
+    assert!(lots.len() > 50, "{}", lots.len());
+    for (b, feet) in lots {
+        let a = ask("cityAppraisal", json!([b]));
+        let mid = ask("appraise", json!([b, a["v"]]))["mid"].as_f64().unwrap();
+        assert!((a["land"].as_f64().unwrap() * feet - mid).abs() < 2.0 + mid * 1e-5, "{b}: {a} on {feet} sf, {mid}");
+    }
+}
 /// Each property's figure as a page asks for it, by what it is: its value and its land a foot. The player's own are left out.
 fn shown() -> BTreeMap<String, (u64, u64, f64, u64)> {
     let keys: Vec<(String, f64)> = look(|s| lots::with_parcels(|p| {
@@ -95,7 +108,8 @@ fn a_landmark_is_appraised_that_day() {
         let mut snap = lots::TownSnap::new(s, p);
         let b = s.holdings.0.iter().find(|(b, h)| h.yrApprY.is_some_and(|y| y.0 == 1.0) && h.yrApprM.is_none() && h.boughtM.0 < 12.0 && p.get(b).is_some()).expect("a deed of yours").0.clone();
         let a = cityappr::of(s, p, &lots::resolve_rec(p, s, &mut snap, &b).unwrap());
-        assert_eq!(a.v, s.holdings.get(&b).unwrap().yrApprV.unwrap(), "January's figure is your books'");
+        let (shown, books) = (engine_rs::month::screens::appraise(&b, a.v.0).1, s.holdings.get(&b).unwrap().yrApprV.unwrap().0);
+        assert!((shown - books).abs() <= 1.0, "January's figure is your books': {shown} and {books}");
         (b, a)
     }));
     let land = look(|s| lots::with_parcels(|p| p.0.iter().find(|(b, r)| r.bldgArea.0 == 0.0 && r.lotArea.0 > 3_000.0 && s.built.get(b).is_none() && s.holdings.get(b).is_none()).unwrap().0.clone()));

@@ -55,7 +55,7 @@ export function SyndicateDesk() {
   const raisedOutside = live.length > 0 || closed.length > 0 || Object.keys(game.raises ?? {}).length > 0
     || !!game.fund || (game.fundHistory ?? []).length > 0;
   const evRows = rep.evidence.map((e) => {
-    if (e.kind === "fund") return { e, name: fundName(game), note: `${game.reputation!.fund!.mult.toFixed(2)}x if wound up today${e.ev < 0 ? ", counts while under 0.90x" : ""}` };
+    if (e.kind === "fund") return { e, name: fundName(game), note: game.reputation?.fund ? `${game.reputation.fund.mult.toFixed(2)}x if wound up today${e.ev < 0 ? ", counts while under 0.90x" : ""}` : "" };
     const d = e.bbl ? game.reputation?.held?.find((x) => x.bbl === e.bbl) : undefined;
     if (!d) return { e, name: e.kind === "derived" ? "Firm growth" : e.label, note: e.offM ? `off the record ${monthLabel(e.offM)}` : "" };
     return { e, name: resolveRec(parcels, game, d.bbl)?.address ?? d.bbl, note: `${d.mult.toFixed(2)}x if sold today${e.ev < 0 ? ", counts while under 0.90x" : ""}` };

@@ -291,7 +291,8 @@ fn give_back(s: &mut GameState) {
     let m = s.month;
     s.cash = JsNum(s.cash.0 - give);
     let f = fm(s);
-    note_move(f, m, -give, give, None);
+    // (all of it comes from you and goes to them: nothing in or out of the fund itself)
+    note_move(f, m, 0.0, give, None);
     f.gpCapReturned = Some(JsNum(gp_returned(f)));
     f.gpPrefAccrued = Some(JsNum(gp_pref(f)));
     f.lpDistributed = Some(JsNum(lp_receipts(f) + give));
@@ -316,11 +317,18 @@ fn gp_pref(f: &PlayerFund) -> f64 {
 fn lp_receipts(f: &PlayerFund) -> f64 {
     or(f.lpDistributed, f.distributed.0 - round(f.distributed.0 * gp_capital_share(f)))
 }
-/// What the investors have had, and would have if the fund were wound up at `nav`, on each dollar called from them.
+/// What the investors would still be paid if the fund were wound up at `nav`: their part of it, and any promote you
+/// would owe them back (settle_fund).
+pub(crate) fn lp_at_end(f: &PlayerFund, nav: f64) -> f64 {
+    let w = waterfall(f, max(0.0, round(nav) - round(or(f.gpAdvance, 0.0))));
+    let mut end = f.clone();
+    record_distribution(&mut end, &w);
+    w.to_lp + give_back_due(&end)
+}
+/// That and what they have had, on each dollar called from them.
 pub(crate) fn lp_multiple(f: &PlayerFund, nav: f64) -> Option<f64> {
     let called = f.called.0 - f.gpCommit.0;
-    let w = waterfall(f, max(0.0, round(nav) - round(or(f.gpAdvance, 0.0))));
-    (called > 0.0).then(|| (lp_receipts(f) + w.to_lp) / called)
+    (called > 0.0).then(|| (lp_receipts(f) + lp_at_end(f, nav)) / called)
 }
 /// What the friends-and-family network still has in a live fund: its part of what the investors have promised and not had
 /// back, and never less than its part of what the fund can still call. A competitor's network is free again as it is

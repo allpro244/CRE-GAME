@@ -83,6 +83,8 @@ fn the_running_fund_counts_at_its_mark() {
     look(fund::tick_fund);
     quarter();
     let ev = ask("reputationNow", json!([]))["evidence"].as_array().unwrap().clone();
+    let moved = look(|s| s.reputation.as_ref().unwrap().moved.clone().unwrap());
+    assert!(moved.iter().any(|x| x.label == "Your running fund" && x.by.0 > 0.0), "its old mark is not taken off what moved: {moved:?}");
     assert!(ev.iter().all(|e| e["kind"] != json!("fund")));
     assert_eq!(ev.iter().filter(|e| e["label"].as_str().unwrap().starts_with("Your fund, 0.50x")).count(), 1);
 }
@@ -115,4 +117,28 @@ fn a_funds_building_has_a_multiple_too() {
     });
     let has = |name: &str| ask(name, json!([])).as_array().unwrap().iter().any(|r| r["bbl"] == json!(bbl));
     assert!(has("fundReturnsToDate") && !has("returnsToDate"));
+}
+
+/// $1M of promote paid early and a loss since: wound up, the manager owes the investors what they are short, and both the
+/// score and the fund's record of payouts count it once.
+#[cfg_attr(test, test)]
+fn promote_owed_back_counts_as_the_investors() {
+    town(YEAR10);
+    look(|s| {
+        run_fund(s, 3.0, 3.5e6);
+        let f = s.fund.as_mut().and_then(|f| f.val_mut()).unwrap();
+        f.promotePaid = JsNum(1e6);
+        f.lifeEndM = s.month;
+    });
+    quarter();
+    let mark = look(|s| s.reputation.as_ref().unwrap().fund.as_ref().unwrap().mult.0);
+    look(fund::tick_fund);
+    look(|s| {
+        let h = s.fundHistory.as_ref().unwrap().last().unwrap();
+        let paid = h.lpDistributed.unwrap().0;
+        assert!(h.gaveBack.unwrap().0 == 1e6 && (paid / (h.called.0 - h.gpCommit.0) - mark).abs() < 0.001, "marked {mark}, paid {paid}");
+        let f = s.fund.as_ref().and_then(|f| f.val()).unwrap();
+        let theirs: f64 = f.moves.as_ref().unwrap().iter().map(|x| x.you.map_or(0.0, |v| v.0) - x.amt.0).sum();
+        assert_eq!(theirs, paid);
+    });
 }

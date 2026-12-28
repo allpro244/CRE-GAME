@@ -256,7 +256,9 @@ fn fund_state(s: &mut GameState) -> Value {
         let ending = s.month.0 >= f.lifeEndM.0 - FUND_END_M;
         let end: Vec<Value> = if !ending { Vec::new() } else { deeds.iter().filter_map(|b| from_fund(s, dv, p, snap, b).map(|q|
             serde_json::json!({ "bbl": b, "price": q.price, "debt": q.debt, "equity": q.equity, "cost": q.cost, "tax": q.tax, "why": q.why }))).collect() };
-        serde_json::json!({ "limits": limits, "giveBack": fund::give_back_due(&f), "unpaid": fund::unpaid(&f), "end": end })
+        let mut nav = 0.0;
+        crate::month::monthclose::portfolio_mark_seen(s, p, &mut |t| if let crate::month::monthclose::Term::Fund(x) = t { nav = x });
+        serde_json::json!({ "limits": limits, "lpNow": fund::lp_at_end(&f, nav), "giveBack": fund::give_back_due(&f), "unpaid": fund::unpaid(&f), "end": end })
     })
 }
 

@@ -410,6 +410,7 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
     let mut out = funded;
     let unpaid = max(0.0, pmt - funded);
     if unpaid > 0.0 {
+        super::talklog::note_loan(s, super::talklog::POOL, "missed", None);
         let f = fac(s);
         f.balance = JsNum(round(f.balance.0 + min(unpaid, max(0.0, interest))));
         f.arrearsMs = Some(JsNum(or(f.arrearsMs, 0.0) + 1.0));
@@ -451,6 +452,7 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
             let pay = cr::fund_cash_need(s, dv, p, snap, need, false);
             fac(s).balance = JsNum(bal - pay);
             log_principal_firm(s, -pay);
+            super::talklog::note_loan(s, super::talklog::POOL, "paid", Some(pay));
             breached = false;
             let f = fac(s);
             f.breachedSince = None;
@@ -472,6 +474,7 @@ pub fn tick_facility(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelReco
                 let f = fac(s);
                 f.breachedSince = Some(JsNum(q));
                 f.sweep = Some(true);
+                super::talklog::note_loan(s, super::talklog::POOL, "swept", None);
                 let what = match (d_low, dscr) {
                     (true, Some(d)) => format!("DSCR {}x, min {}x. ", fx(d, 2), fx(min_dscr, 2)),
                     _ => format!("LTV {}%, max {}%. ", fx(ltv.unwrap_or(0.0) * 100.0, 0), fx(max_ltv * 100.0, 0)),

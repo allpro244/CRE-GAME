@@ -4611,6 +4611,26 @@ export interface StreetTie {
  * and say whose it was and what they paid. That is the difference between a
  * rival and a name in a news line.
  */
+/** One turn of a talk with a firm: it was not selling, takes offers, named a price, answered yours with one, refused, refused
+ *  and ended talks (until `untilM`), took your price, had its own taken by you, or bought your defaulted loan. No `bbl`: the whole firm. */
+export interface FirmTalk {
+    m: number;
+    firmId: string;
+    bbl?: string;
+    k: "no" | "open" | "ask" | "counter" | "refused" | "shut" | "deal" | "took" | "loan";
+    yours?: number;
+    theirs?: number;
+    untilM?: number;
+}
+/** A year of one building's loans ("facility": the portfolio facility), `n` times, the last in month `m`: cash paid down to
+ *  pass a test (`amt` in all), a test failed and the building's cash held, or a payment missed. */
+export interface LoanLine {
+    m: number;
+    bbl: string;
+    k: "paid" | "swept" | "missed";
+    n: number;
+    amt?: number;
+}
 export interface Beat {
     bbl: string;
     firmId: string;
@@ -5548,6 +5568,10 @@ export interface GameState {
     street?: Record<string, StreetTie>;
     /** Corners the street took off you, newest first, capped at 24. */
     beaten?: Beat[];
+    /** What you and each firm said to one another, oldest first (month/talklog.rs). */
+    firmTalks?: FirmTalk[];
+    /** What your loans did to you, oldest first (month/talklog.rs). */
+    loanLog?: LoanLine[];
     /**
      * THE STREET'S SIGNED CONTRACTS AND HOW THEY ENDED (step 5 PR7): every
      * purchase contract signed and then closed or failed — yours under a

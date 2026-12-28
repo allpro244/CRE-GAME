@@ -682,7 +682,12 @@ pub fn land_read_whole(r: &Rec, cx: &Ctx) -> LandRead {
     let ripe = opt.is_some_and(|o| o.exercise) && builder > 0.0;
     let interim_psf = match opt { Some(o) => o.interim_psf, None => interim_value_psf(r, m) };
     let opt_psf = opt.map(|o| o.psf).unwrap_or(0.0);
-    let holder = if ripe { 0.0 } else { opt_psf + interim_psf };
+    // a lot worth building on still waits its turn behind the lots built before it, the queue `opt_psf` is discounted for, and
+    // it parks cars until then: what building adds, discounted for the wait, on top of the car park. (The two are one sum where
+    // there is no line: the margin keeps its rounding from picking the winner)
+    let waits = opt_psf + interim_psf;
+    let ripe = ripe && !(interim_psf > 0.0 && waits > builder * (1.0 + 1e-9));
+    let holder = if ripe { 0.0 } else { waits };
     // (never under what the cheapest places pay for a house lot)
     let house = house_lot_psf(r, m);
     let income = max(house, if ripe { max(builder, opt_psf) } else { holder });

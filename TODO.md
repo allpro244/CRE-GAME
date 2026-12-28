@@ -3,7 +3,7 @@
 Updated 2026-10-23. The game has one interface, the one `broadway-and-wall/src/App.tsx` mounts; the new shell is retired.
 
 ## Played by 24 people (2026-12-27, `broadway-and-wall/FINDINGS_MANY_PLAYERS.md`)
-- [ ] Ten changes that would improve the game most, ranked, in its first table. Take one key at a time; nothing is fixed yet.
+- [ ] Ten changes that would improve the game most, ranked, in its first table. Nothing is fixed yet. All 169 are split among 18 workers in `broadway-and-wall/MANY_PLAYERS_FIX_PLAN.md`; `docs/many-players/fix/board.mjs` says where it stands.
 - [ ] Not tested by anyone: joining lots, buying a loan in default, a fund run to its end, tenant buyouts, Ironman.
 
 ## Competitors with a character (2026-12-27, FIRM_CHARACTER_PLAN.md 0f)

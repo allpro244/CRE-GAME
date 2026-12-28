@@ -247,7 +247,7 @@ fn yours_to_lender(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str, addr
     let gross = round(round(bal * (1.0 - 0.35 * pressure)));
     let senior_claim = if loan_of(&h).is_some() { round(senior_bal + if junior { 0.0 } else { accrued }) } else { 0.0 };
     let mezz_claim = bal - senior_claim;
-    let net = sale::sale_tax_quote(&h, gross, s).0;
+    let net = sale::auction_net(gross, s);
     let shortfall = max(0.0, bal - net);
     let (to_sponsor, to_vehicle, _) = playerexit::route_proceeds(s, Some(&h), max(0.0, net - bal));
     let surplus = to_sponsor + to_vehicle;

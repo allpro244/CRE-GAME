@@ -36,6 +36,15 @@ pub(super) fn read_of(s: &GameState, p: &P, li: &Listing, rec: &ParcelRecord) ->
     round(if x != 0.0 && !x.is_nan() { x } else { li.ask.0 })
 }
 
+/// YOUR FINAL OFFER THAT THIS SELLER TURNED DOWN: its price and month, while the building is up on the listing it was made on.
+/// Both sides are held to it, or "final" is only a word: the page says a refusal ends the talks. What the seller asks of
+/// everybody it still takes from you, and that comes down with the listing.
+pub(super) fn final_refused(s: &GameState, li: &Listing) -> Option<NegOffer> {
+    let n = tapetalk::neg(s, &tapetalk::player_neg_id(&li.bbl))?;
+    if n.via != NegotiationVia::Listing || n.state != NegotiationState::Walked || n.openedM.0 < li.listedM.0 { return None; }
+    standing(n, by_buyer()).filter(|o| o.r#final == Some(true)).cloned()
+}
+
 /// acquire.ts talkOn: the player's talk on this listing (the live one, the one it walked from, or a new one from today's ask).
 pub(super) fn talk_on(s: &GameState, p: &P, li: &Listing, rec: &ParcelRecord) -> Negotiation {
     let id = tapetalk::player_neg_id(&li.bbl);
@@ -118,13 +127,16 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
         s.monthReserve = None;
         { let mut sn = lots::TownSnap::new(s, p); talks::ensure_negs(s, p, &mut sn); }
         let li = s.listings.iter().find(|l| l.bbl == bbl).unwrap().clone();
+        if let Some(o) = final_refused(s, &li).filter(|_| px < li.ask.0) {
+            return Err(format!("Your final offer of {} was refused in {}. This seller will only take its asking price of {} from you.", fmt_m(o.price.0), crate::month::econ::month_label(o.m.0), fmt_m(li.ask.0)));
+        }
         let (kind, name) = match &existing { Some(t) => (t.sellerKind, t.sellerName.clone()), None => { let mut sn = lots::TownSnap::new(s, p); tapetalk::seller_of(s, p, &mut sn, bbl) } };
         let mut n = talk_on(s, p, &li, &rec);
         let month = s.month.0;
         // negotiation.ts postOffer
         if n.state != NegotiationState::Open { return Err("These talks are over.".into()); }
         if standing(&n, by_buyer()).is_some_and(|o| o.m.0 == month) { return Err(format!("You already made an offer this month. {} will take another next month.", cap(&name))); }
-        n.offers.push(NegOffer { m: s.month, by: by_buyer(), price: JsNum(px), r#final: None, terms: None });
+        n.offers.push(NegOffer { m: s.month, by: by_buyer(), price: JsNum(px), r#final: final_offer.then_some(true), terms: None });
 
         let f = tapetalk::listing_reserve(&li);
         let street = firm_offers_on(s, bbl);
@@ -147,12 +159,15 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
                 s.negs.get_or_insert_with(JsMap::new).set(&done.id.clone(), done);
                 return Ok(msg(format!("Agreed at {}. Now close the purchase.", fmt_m(px))));
             }
-            crate::month::talklog::note_deed_talk(s, bbl, "counter", Some(px), Some(sm.price.0), None);
-            keep_neg(s, &n, kind, &name, &format!("{} price this month is {}.{}", crate::month::takeprivate::poss(&cap(&name)), fmt_m(sm.price.0), firms_note(street.len())));
-            return Ok(msg(format!("Their price this month is {}.", fmt_m(sm.price.0))));
+            // (a final offer under it is weighed below: the seller takes it or the talks are over)
+            if !final_offer {
+                crate::month::talklog::note_deed_talk(s, bbl, "counter", Some(px), Some(sm.price.0), None);
+                keep_neg(s, &n, kind, &name, &format!("{} price this month is {}.{}", crate::month::takeprivate::poss(&cap(&name)), fmt_m(sm.price.0), firms_note(street.len())));
+                return Ok(msg(format!("Their price this month is {}.", fmt_m(sm.price.0))));
+            }
         }
         let said = said_m.map(|x| x.price.0);
-        let counter = min(said.unwrap_or(f64::INFINITY), N::tick_up(max(li.ask.0, l)));
+        let counter = min(said.unwrap_or(f64::INFINITY), N::most_asked(li.ask.0, l));
         let mut bids = vec![N::StandingBid { id: "player".into(), price: px, counter: Some(counter), p_fail: Some(seller::p_fail(s, "player")), deposit: Some(round(px * T::PSA_DEPOSIT_PCT)), ..Default::default() }];
         bids.extend(street.iter().cloned());
         let (moves, expired) = N::seller_answer(&book, month, &bids);

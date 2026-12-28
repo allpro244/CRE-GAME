@@ -329,23 +329,42 @@ pub fn landlord_rate(e: &Econ, k: &str) -> f64 { max(0.0, e.capRate.get(k).map_o
 /// WHAT OF AN OFFICE MOVE IS THE REMOVAL, a foot at 2025's prices: movers, cabling and setting up again, $12 to $18 for an ordinary move across town
 /// (HubbleHQ, 2026, https://hubblehq.com/blog/office-moving-costs-nyc-2026; weak, a broker's guide). The rest of `move_psf` fits out the new floor.
 const REMOVAL_PSF: f64 = 15.0;
-/// HOW LONG AN OFFICE'S FIT-OUT LASTS, years: 3 to 10 before it is replaced (Treloar 1994, Roussac 2008, Forsythe and Wilkinson 2014, in
-/// https://discovery.ucl.ac.uk/10055037/1/RIDS9-0070.pdf). The longest of them, the one that holds a firm where it is the most.
+/// HOW LONG A FIT-OUT LASTS, years: an office's 3 to 10 before it is replaced (Treloar 1994, Roussac 2008, Forsythe and Wilkinson 2014, in
+/// https://discovery.ucl.ac.uk/10055037/1/RIDS9-0070.pdf). The longest of them, the one that holds a firm where it is the most. A shop's too: stores
+/// are remodelled every 7 to 10 years on average (Dagger & Danaher, Monash University 2014,
+/// https://www.monash.edu/business/news/2015/store-remodelling-benefits-bottom-line).
 const FIT_LIFE_YRS: f64 = 10.0;
+/// WHAT OF ITS TRADE A SHOP LOSES BY MOVING: a new store sells 70% to 75% of what a mature one does in its first year (Ross Stores, first quarter
+/// 2026 call, https://www.fool.com/earnings/call-transcripts/2026/05/21/ross-stores-rost-q1-2026-earnings-transcript/). Weak: that is a store where
+/// nobody knew the chain, and one that moves across town keeps more of its customers; no figure for those was found, so this is the most it loses [S~].
+const TRADE_LEFT: f64 = 1.0 - 0.725;
 /// moveCostPsfYr: what a move costs a firm over staying where it is, $/sf/yr. AN OFFICE'S FIT-OUT WEARS OUT WHETHER IT STAYS OR GOES. One that
 /// goes throws away what was left of the old one and has the new one for its whole life, past its first lease; one that stays pays for a new one
 /// when the old is done. So the fit-out costs a mover the years it buys early, and the removal, which it loses, is spread over the lease. (All of it on
 /// the first lease alone, and nothing on staying, came to $26 a foot a year on leases of four years: 1 foot in 100 at an office lease's end went to a
-/// better building in town, and 16 left it.) A shop leaves its customers behind when it moves, which nothing here counts, so its whole bill stands.
-pub fn move_cost_psf_yr(e: &Econ, k: &str, term_m: f64, firm: Option<&Tenant>) -> f64 {
+/// better building in town, and 16 left it.)
+/// A SHOP'S WEARS OUT THE SAME WAY, and a shop also leaves trade behind (`TRADE_LEFT`), spread over the lease. (Its whole new store on a lease of four
+/// years came to $20 to $34 a foot a year where the market was $8 to $25, with the old store 18 years old: no shop could afford to move, and a
+/// sitting one would pay twice the market.)
+pub fn move_cost_psf_yr(e: &Econ, k: &str, term_m: f64, firm: Option<&Tenant>, feet: f64) -> f64 {
+    let (foot, lost) = move_cost_yr(e, k, term_m, firm);
+    foot + lost / max(1.0, feet)
+}
+/// The same as what it costs on every foot it goes to, and the trade a shop loses by going, $ a year whatever the feet
+pub fn move_cost_yr(e: &Econ, k: &str, term_m: f64, firm: Option<&Tenant>) -> (f64, f64) {
     let yrs = max(1.0, term_m / 12.0);
     let cost = move_psf(k) * e.costIdx.0;
-    if k == "industrial" { return cost / yrs; }
+    if k == "industrial" { return (cost / yrs, 0.0); }
     let r = max(0.0, firm.and_then(|f| f.fin.as_ref()).map_or(e.indexRate.0 / 100.0, |f| f.fixed.0));
-    if k != "office" { return cost * level(r, yrs); }
+    // (before the first day a shop's whole bill stands, as it did: streetmonth.rs `leaves_for`)
+    if k != "office" && super::streetmonth::opening() { return (cost * level(r, yrs), 0.0); }
     let age = firm.zip(e.m).map_or(0.0, |(f, m)| max(0.0, m.0 - ord(f.fitM, f.startM.0)) / 12.0 % FIT_LIFE_YRS);
-    let removal = REMOVAL_PSF * e.costIdx.0;
-    removal * level(r, yrs) + (cost - removal) * level(r, FIT_LIFE_YRS) * (1.0 - pow(1.0 + r, age - FIT_LIFE_YRS))
+    let fit = |cost: f64| cost * level(r, FIT_LIFE_YRS) * (1.0 - pow(1.0 + r, age - FIT_LIFE_YRS));
+    if k == "office" { let removal = REMOVAL_PSF * e.costIdx.0; return (removal * level(r, yrs) + fit(cost - removal), 0.0); }
+    // what the sales it misses in its first year would have left for rent and profit, once the goods and the people who sell them are paid: a
+    // shop's staff goes with its sales here (`tenant::trade_year`)
+    let left = firm.map(|f| super::tenant::left_for_rent(e, f)).filter(|x| x.is_finite()).unwrap_or(0.0);
+    (fit(cost), TRADE_LEFT * left * level(r, yrs))
 }
 
 /// One side of a deal: the landlord's post and reservation, and the firm's surplus at the post
@@ -361,12 +380,24 @@ pub fn bargain(best: &DealSide, second: Option<&DealSide>) -> f64 {
     let r_max = firm_walk_away(best, second);
     max(best.res, min(best.post, (best.res + r_max) / 2.0))
 }
+/// `bargain` for a firm that stays, which pays no more than `most` whatever else it was shown
+pub fn stay_bargain(stay: &DealSide, second: Option<&DealSide>, most: f64) -> f64 {
+    // (a landlord whose own least is over that asks far more than the market, and takes what there is)
+    let agreed = second.map_or(stay.post, |x| min(stay.post, (stay.res + min(most, firm_walk_away(stay, Some(x)))) / 2.0));
+    min(most, max(stay.res, agreed))
+}
 /// dealEff
 pub fn deal_eff(best: &DealSide, second: Option<&DealSide>) -> f64 { max(best.res, min(bargain(best, second), best.post + best.joint)) }
 /// bidCeiling
 pub fn bid_ceiling(best: &DealSide, alt: Option<&DealSide>, offer: f64) -> f64 { max(offer, best.post + best.joint - max(0.0, alt.map_or(0.0, |a| a.joint))) }
 /// contestPrice
 pub fn contest_price(offer: f64, ceiling: f64, turned_down: f64) -> f64 { min(ceiling, max(offer, turned_down)) }
+/// WHAT A FIRM CAN ALWAYS DO INSTEAD OF RENEWING: go to space like its own at the going rent, in the next town if there is none in this one, and
+/// bear the move. (A firm that earns more than its trade does earns it there too: `budget_worth`.) So no sitting tenant pays more than this, on
+/// the street or in the player's buildings, however little stands empty here: without it, a shop shown nothing else would pay all its sales leave.
+pub fn stay_most(e: &Econ, k: &str, mkt: f64, term_m: f64, firm: &Tenant) -> f64 {
+    if super::streetmonth::opening() { f64::INFINITY } else { mkt + move_cost_psf_yr(e, k, term_m, Some(firm), firm.sf.0) }
+}
 /// noteContest
 pub fn note_contest(l: &mut LandlordAsk, cleared: f64, hold_face: bool) {
     if !(cleared > 0.0) || !(l.a.0 > 0.0) || cleared <= l.a.0 * (1.0 - l.c.0) { return; }

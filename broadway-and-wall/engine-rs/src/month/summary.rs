@@ -107,10 +107,9 @@ pub fn progress_of(s: &GameState, g: &Goal, p: Option<&JsMap<ParcelRecord>>, sna
         GoalId::Nw100 | GoalId::Nw500 => {
             let (cap, word) = (asks(g.id), if g.id == GoalId::Nw100 { "$100M" } else { "$500M" });
             let nw = last_nw();
-            let from = s.nwHistory.get(g.setM.0 as usize).map_or(0.0, |v| v.0);
-            (super::towngoals::way(from, nw, cap), format!("${}M of {word}", to_fixed(nw / 1e6, 1)))
+            (super::towngoals::way(super::towngoals::began(s, g), nw, cap), format!("${}M of {word}", to_fixed(nw / 1e6, 1)))
         }
-        GoalId::Block | GoalId::Double | GoalId::Firm => super::towngoals::progress(s, g, p),
+        GoalId::Beat | GoalId::Block | GoalId::Double | GoalId::Firm | GoalId::Space => super::towngoals::progress(s, g, p),
         GoalId::Builder | GoalId::Developer => {
             let want = asks(g.id);
             let n = max(0.0, s.delivered.map_or(0.0, |v| v.0) - g.base.map_or(0.0, |v| v.0));
@@ -118,7 +117,10 @@ pub fn progress_of(s: &GameState, g: &Goal, p: Option<&JsMap<ParcelRecord>>, sna
         }
         GoalId::Manager => {
             let f = s.fund.as_ref().and_then(|f| f.val()).filter(|f| f.raisedM.0 >= g.setM.0);
-            let Some(f) = f else { return Some((0.0, "no fund raised yet".into())) };
+            let Some(f) = f else {
+                let old = s.fund.as_ref().and_then(|f| f.val()).is_some_and(|f| f.settled != Some(true));
+                return Some((0.0, if old { "only a fund raised after you picked this counts" } else { "no fund raised yet" }.into()))
+            };
             if f.settled == Some(true) {
                 let in_kind = f.inKind.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan());
                 return Some(if f.failed == Some(true) || in_kind {
@@ -146,6 +148,8 @@ pub fn verdict_of(s: &GameState, g: &Goal, p: Option<&JsMap<ParcelRecord>>, snap
         // `(p?.share ?? 0) >= 1`: a NaN share stays NaN
         share.unwrap_or(0.0) >= 1.0
     };
+    // a race over so many years is won or lost at the end of them
+    let met = met || g.id == GoalId::Beat && s.month.0 >= g.deadlineM.0 && super::towngoals::ahead(s, g);
     if met { return Some("done"); }
     if s.month.0 >= g.deadlineM.0 { return Some("failed"); }
     None

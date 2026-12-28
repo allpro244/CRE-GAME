@@ -41,6 +41,8 @@ const overWord = (premium: number, digits = 0) => {
 
 /** The firm whose desk opens unfolded, and how the list priced it: the one picked off the For sale list. */
 let wanted: { id: string; how: "cash" | "debt" } | null = null;
+/** Open a firm's page on the desk that buys it. */
+export function openFirmToBuy(id: string): void { wanted = { id, how: "debt" }; useStore.getState().openFirm(id); }
 
 export function TakePrivateDesk({ firmId }: { firmId: string }) {
   useNativeReads();
@@ -216,12 +218,12 @@ interface SaleRow { id: string; name: string; kind: string; n: number; gross: nu
 /** What each firm's closing takes, asked one firm at a time: each is a closing run on a copy, and a month waits behind it. */
 const closings = new WeakMap<GameState, Map<string, { t: TakePrivateTerms; how: "cash" | "debt" }>>();
 
-const MOST_LENT = Math.max(...PRODUCTS.filter((p) => !p.mezz).map((p) => p.maxLTV));
+export const MOST_LENT = Math.max(...PRODUCTS.filter((p) => !p.mezz).map((p) => p.maxLTV));
 /**
  * The least cash a firm could take: its price with the largest loan anyone writes on every building. A CLOSING IS RUN ONE BUILDING AT A TIME, so a firm of 100 buildings took a minute to answer, and asking all 104 of
  * a Great City froze the page for minutes and held the next month behind it. One plainly out of reach is not asked: its own page still does.
  */
-const leastNeed = (q: TakePrivateQuote) => (1 - MOST_LENT) * Math.max(0, q.ask - q.cash + q.debt);
+export const leastNeed = (q: TakePrivateQuote) => (1 - MOST_LENT) * Math.max(0, q.ask - q.cash + q.debt);
 
 /** Every firm whose owners would sell it whole today, the ones you can pay for first. */
 export function FirmsForSale({ q: search = "", onOpen }: { q?: string; onOpen: (id: string) => void }) {

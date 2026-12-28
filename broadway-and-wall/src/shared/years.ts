@@ -1,6 +1,7 @@
 // THE FIRM'S YEARS, as its January review and the Record's table tell them. A year runs from one January to the next, so the
-// appraisals each January brings are in the year they judge. The causes of it are kept by the month for four years, and by
-// the calendar year before that: an older year is told from December to December, its figures and its causes alike.
+// appraisals each January brings are in the year they judge. Every January's net worth is kept, yours and each firm's, so a
+// year's row never changes and one row ends where the next begins. Only the causes are kept by the month for no more than
+// four years, and by the calendar year before that: an older year's causes are December to December, and say so.
 import type { GameState } from "@/shared/engineTypes";
 
 export interface FirmYear { y: number; from: number; to: number; nw0: number; nw1: number; rank0: number; rank1: number; of: number; /** The middle one of the competitors' own changes, null with no January before this one on their record. */ median: number | null }
@@ -31,9 +32,10 @@ function middle(g: GameState, y: number): number | null {
 /** Year `y` of the run. `today` stands in for the record where the year closed this month. Null where it has not closed. */
 export function firmYear(g: GameState, y: number, today?: Today | null): FirmYear | null {
   if (y < 0 || y > lastYear(g)) return null;
-  const from = y * 12, to = from + 12, kept = ((g.nwMonths as { from: number }[] | undefined)?.[0]?.from ?? Infinity) <= from;
-  const a = kept ? standAt(g, from) : null, z = !kept ? null : to === g.month && today ? { nw: today.equity, rank: today.rank, of: today.of } : standAt(g, to);
+  const from = y * 12, to = from + 12;
+  const a = standAt(g, from), z = to === g.month && today ? { nw: today.equity, rank: today.rank, of: today.of } : standAt(g, to);
   if (a && z) return { y, from, to, nw0: a.nw, nw1: z.nw, rank0: a.rank, rank1: z.rank, of: z.of, median: middle(g, y) };
+  // (a save with no record of that January: its Decembers)
   const marks = g.yearMarks ?? [], i = marks.findIndex((k) => k.y === y), end = marks[i], start = marks[i - 1];
   if (!end || !start) return null;
   return { y, from: start.m, to: end.m, nw0: start.nw, nw1: end.nw, rank0: start.rank, rank1: end.rank, of: end.of, median: middle(g, y) };

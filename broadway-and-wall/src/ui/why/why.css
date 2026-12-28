@@ -93,3 +93,5 @@
 .app .goal-pick td { white-space: normal; text-align: left; }
 .app .goal-pick td.n { text-align: right; }
 .app .yr-goal { margin-bottom: 16px; }
+.app .yr-open { margin-bottom: 16px; }
+.app .yr-open td { vertical-align: top; }

@@ -382,7 +382,7 @@ const overToBuy = (r: Rival, pos: ReturnType<typeof positionOf>): boolean => !!p
 const fundName = (m: number | undefined): string => (m === undefined ? "Fund" : m > 0 ? `Fund of ${START_YEAR + Math.floor(m / 12)}` : `Fund from before ${START_YEAR}`);
 
 /** One of the firm's dates (engine/rivals.ts positionOf). A loan due that a new one would cover is in the debt lines, not here. */
-function deadlineText(d: Deadline, parcels: Record<string, { address?: string }> | null | undefined): string {
+export function deadlineText(d: Deadline, parcels: Record<string, { address?: string }> | null | undefined): string {
   const toSell = `${plural(d.n ?? 0, "building")} to sell`;
   return d.kind === "invest_end" ? "Investment period ends"
     : d.kind === "fund_end" ? `${fundName(d.fundM)} ends, all extensions used, ${toSell}`

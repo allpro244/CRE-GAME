@@ -1136,6 +1136,8 @@ export interface SigningBill {
 }
 /** The letter's own terms, or a counter's (pass the letter with the counter's terms on it). */
 export declare function loiSigningBill(s: GameState, loi: LOI): SigningBill;
+/** What you pay to make a sitting tenant's space ready if it leaves at lease end, less a partner's share, $ at today's costs. */
+export declare function moveOutCost(s: GameState, parcels: ParcelTable, t: Tenant): number;
 /** Commissions the firm still owes its brokers, $. */
 export declare function leasingPayablesOwed(s: GameState): number;
 /**

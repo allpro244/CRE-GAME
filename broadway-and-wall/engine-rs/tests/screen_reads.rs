@@ -40,6 +40,68 @@ fn looking_at_a_building_changes_nothing() {
     assert!(engine_rs::state_held() == was, "the game changed as it was looked at");
 }
 
+/// The asking rent's dial says who would sign at the rent on it: the same answer as once that rent is set.
+#[cfg_attr(test, test)]
+fn the_outlook_at_a_draft_rent_is_the_one_after_setting_it() {
+    let mut game = hold();
+    for (_, h) in game["holdings"].as_object_mut().unwrap() { h["tenants"] = json!([]); }
+    assert_eq!(engine_rs::state_hold(&game.to_string()), "");
+    let (mut told, mut moved) = (0, 0);
+    let owned: Vec<String> = game["holdings"].as_object().unwrap().keys().cloned().collect();
+    for b in &owned {
+        for u in ["office", "retail", "industrial"] {
+            assert_eq!(engine_rs::state_hold(&game.to_string()), "");
+            let was = read("leaseOutlook", json!([b, u]));
+            if was.is_null() { continue; }
+            let set = engine_rs::iface_call("setStance", &json!([b, -10]).to_string(), false);
+            let after: Value = serde_json::from_str(set.rsplit('\u{1}').next().unwrap()).unwrap();
+            assert_eq!(engine_rs::state_hold(&after.to_string()), "");
+            let real = read("leaseOutlook", json!([b, u]));
+            assert_eq!(engine_rs::state_hold(&game.to_string()), "");
+            let draft = read("leaseOutlook", json!({ "over": { "holdings": { b.as_str(): after["holdings"][b] } }, "args": [b, u, null, b] }));
+            assert_eq!(draft, real, "{b} {u}");
+            told += 1;
+            if real["would"] != was["would"] { moved += 1; }
+        }
+    }
+    assert!(told > 0 && moved > 0, "{told} spaces read, {moved} moved by the rent");
+}
+
+/// A renewal letter names what the tenant's leaving will cost; the month it leaves, that is what is paid.
+#[cfg_attr(test, test)]
+fn a_tenants_leaving_costs_what_its_letter_said() {
+    let mut game = hold();
+    let m = game["month"].as_f64().unwrap();
+    let mut said = Vec::new();
+    for (b, h) in game["holdings"].as_object_mut().unwrap() {
+        let Some(ts) = h["tenants"].as_array_mut().filter(|t| !t.is_empty()) else { continue };
+        ts[0]["endM"] = json!(m + 1.0);
+        ts[0]["nonRenewM"] = json!(m);
+        said.push(b.clone());
+    }
+    game["cash"] = json!(5e7);
+    game["lois"] = json!([]);
+    assert_eq!(engine_rs::state_hold(&game.to_string()), "");
+    let quotes: Vec<f64> = said.iter().map(|b| read("moveOutCost", json!([b, 0])).as_f64().unwrap()).collect();
+    assert!(quotes.iter().any(|q| *q > 1_000.0), "{quotes:?}");
+    let run = engine_rs::month_run_held(r#"{"prologue":true}"#, 0);
+    assert!(!run.starts_with("error"), "{}", &run[..run.len().min(300)]);
+    let after: Value = serde_json::from_str(&engine_rs::state_held()).unwrap();
+    let paid: Vec<f64> = after["news"].as_array().unwrap().iter().filter_map(|n| {
+        let t = n["text"].as_str()?.strip_prefix("Lease expiry")?;
+        t.split('$').nth(1)?.split("K make-ready").next()?.parse().ok()
+    }).collect();
+    assert_eq!(paid.len(), said.len());
+    let (q, p) = (quotes.iter().sum::<f64>() / 1000.0, paid.iter().sum::<f64>());
+    assert!((q - p).abs() <= 0.5 * paid.len() as f64 + 0.02 * q, "said ${q}K, paid ${p}K");
+
+    // a partner in the building pays its share of it
+    game["holdings"][&said[0]]["jv"] = json!({ "partner": "A trust", "share": 0.6, "sinceM": 0, "price": 1e5 });
+    assert_eq!(engine_rs::state_hold(&game.to_string()), "");
+    let yours = read("moveOutCost", json!([said[0], 0])).as_f64().unwrap();
+    assert!((yours - 0.4 * quotes[0]).abs() <= 1.0, "{yours} of {}", quotes[0]);
+}
+
 #[cfg_attr(test, test)]
 fn screens_print_what_the_buttons_do() {
     let before = hold();

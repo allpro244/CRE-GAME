@@ -65,9 +65,11 @@ fn the_smallest_that_pays_them_and_the_rest_is_yours() {
     broke(|s, p| {
         let own = free_and_clear(s);
         assert!(own.len() > 1, "{} buildings", own.len());
+        let named = insolvency::next_taken(&mut s.clone(), p);
         insolvency::insolvency_month(s, p);
         let taken: Vec<&String> = own.iter().filter(|b| s.holdings.get(b).is_none()).collect();
         assert_eq!(taken, vec![&own[0]], "a $20,000 hole takes the $1M building alone");
+        assert_eq!(named.as_ref(), Some(&own[0]), "and the Debt page named it");
         assert!(s.cash.0 >= 0.0, "and it is paid: {}", s.cash.0);
         let price = s.exits.last().unwrap().price.0;
         let li = s.listings.iter().find(|l| l.bbl == own[0]).cloned();

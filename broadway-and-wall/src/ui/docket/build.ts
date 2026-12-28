@@ -12,6 +12,7 @@
  * balance read straight off the loan — nothing here re-derives a number a
  * desk would quote differently.
  */
+import { balloonOf } from "@/ui/loanCharges";
 import type { GameState, Loan } from "@/shared/engineTypes";
 import { monthLabel } from "@/shared/types";
 import type { ParcelTable } from "@/data/types";
@@ -459,7 +460,7 @@ export function buildDocket(
         key: `watch-balloon:${bbl}${suffix}`,
         cat: "capital",
         title: `${addr(bbl)}: ${suffix ? "mezzanine loan" : "loan"} due in ${left} mo`,
-        sub: `${usd(ln.balance)} due ${monthLabel(ln.maturityM)}`,
+        sub: `${usd(balloonOf(ln, month))} due ${monthLabel(ln.maturityM)}`,
         bbl,
         page: "debt",
       });
@@ -499,7 +500,7 @@ export function buildDocket(
         key: "watch-balloon:facility",
         cat: "capital",
         title: `Portfolio facility with ${game.facility.lender} due in ${left} mo`,
-        sub: `${usd(game.facility.balance)} due ${monthLabel(game.facility.maturityM)}`,
+        sub: `${usd(balloonOf(game.facility, month))} due ${monthLabel(game.facility.maturityM)}`,
         page: "debt",
       });
     }

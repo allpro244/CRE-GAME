@@ -127,6 +127,22 @@ fn job_that_pays(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) ->
     jobs.into_iter().next()
 }
 
+/// What the creditors take, were it their month.
+fn to_take(s: &mut GameState, p: &JsMap<ParcelRecord>, dv: &mut DeskViews, snap: &mut TownSnap) -> Option<Take> {
+    let owned = seizable(s, dv, p, snap, false);
+    let take = pays_creditors(s, p, dv, snap, &owned);
+    if take.is_none() && credit::loc_available(s, dv, p, snap) <= 0.0 && credit::fundable_now(s, dv, p, snap, true) <= 0.0 {
+        let filed = seizable(s, dv, p, snap, true);
+        return pays_creditors(s, p, dv, snap, &filed);
+    }
+    take
+}
+/// The building your creditors would take on today's figures, while cash is below zero: the Debt page names it.
+pub fn next_taken(s: &mut GameState, p: &JsMap<ParcelRecord>) -> Option<String> {
+    if !(s.cash.0 < 0.0) || s.setup.as_ref().is_some_and(|g| g.sandbox) { return None; }
+    to_take(s, p, &mut DeskViews::new(p), &mut TownSnap::new(s, p)).map(|t| t.bbl)
+}
+
 /// sim.ts insolvencyMonth.
 pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     if s.setup.as_ref().is_some_and(|g| g.sandbox) { s.insolventMs = JsNum(0.0); s.underwaterMs = Some(JsNum(0.0)); return; }
@@ -150,13 +166,7 @@ pub fn insolvency_month(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let mut dv = streetmonth::DeskViews::new(p);
     credit::cover_cash_shortfall(s, &mut dv, p, &mut snap);
     if s.cash.0 >= 0.0 { (s.insolventMs, s.underwaterMs) = was; good_month(s); return; }
-    let owned = seizable(s, &mut dv, p, &mut snap, false);
-    let mut take = pays_creditors(s, p, &mut dv, &mut snap, &owned);
-    if take.is_none() && credit::loc_available(s, &mut dv, p, &mut snap) <= 0.0 && credit::fundable_now(s, &mut dv, p, &mut snap, true) <= 0.0 {
-        let filed = seizable(s, &mut dv, p, &mut snap, true);
-        take = pays_creditors(s, p, &mut dv, &mut snap, &filed);
-    }
-    if let Some(take) = take {
+    if let Some(take) = to_take(s, p, &mut dv, &mut snap) {
         seize_one(s, p, &mut dv, &mut snap, take);
         paid_off(s);
     } else if credit::loc_available(s, &mut dv, p, &mut snap) > 0.0 || credit::fundable_now(s, &mut dv, p, &mut snap, true) > 0.0 {

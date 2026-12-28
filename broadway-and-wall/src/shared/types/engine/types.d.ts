@@ -2038,6 +2038,8 @@ export interface Approach {
     callM?: number;
     /** What the owner said, in its own words. */
     say?: string;
+    /** What it was thought worth, and to earn a year, before the owner opened the books. */
+    est?: { v: number; noi: number };
     ask?: number;
     /** The month the number on the table was named or agreed (an accepted counter, a cut ask). Absent: `q`. */
     askM?: number;

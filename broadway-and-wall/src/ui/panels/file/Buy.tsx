@@ -365,6 +365,7 @@ function BuyBody({ rec, bbl, game, parcels, built, phase, adjacency }: {
         /> : <div className="pf-dim" role="status">{ap.pending ? "Loading appraisal" : "Appraised at $0. No asking price."}</div>}
         {priceReady && <PriceTable rec={rec} game={game} built={built} px={px} ap={ap} mktCap={mktCap} noi={ip.noi}
           label={phase.k === "contract" ? "Contract" : blindMode ? "Your bid" : "Your price"} ask={phase.k === "contract" ? null : talks ? talks.theirPrice : listing ? listing.ask : namedMode ? anchor : null} askLabel={talks ? "Seller" : namedMode ? "Owner" : "Asking"} />}
+        {built && <Estimated rec={rec} game={game} bbl={bbl} ap={ap} known={memo.disclosed} />}
         {built ? <BuiltTable memo={memo} ip={ip} rec={rec} px={px} /> : !half && <LandTable rec={rec} game={game} parcels={parcels} px={px} />}
         {priceReady && phase.k !== "contract" && <CashTable game={game} parcels={parcels} bbl={bbl} px={px} noi={built ? ip.noi : null} />}
         {priceReady && (phase.k === "listed" || phase.k === "talks" || !!bidOn) && <div className="pf-buy-small">{LOAN_MOVES}</div>}
@@ -424,6 +425,17 @@ function PriceTable({ rec, game, built, px, ap, mktCap, noi, label, ask, askLabe
       </tbody>
     </table>
   );
+}
+
+/** Until the owner opens the books the appraisal is an estimate; once they are open, what it was and what moved it. */
+function Estimated({ rec, game, bbl, ap, known }: { rec: ParcelRecord; game: GameState; bbl: string; ap: Ap; known: boolean }) {
+  useNativeReads();
+  if (!known) return ap.mid > 0 ? <div className="pf-buy-small">Appraisal is an estimate on market rents and occupancy. The owner's rent roll can move it.</div> : null;
+  const est = game.approaches[bbl]?.est;
+  if (!est || !(ap.mid > 0) || Math.abs(ap.mid / est.v - 1) < 0.01) return null;
+  // (both at the same price: a sale resets the property tax. An income that moved the other way did not move the value)
+  const noi = inPlace(rec, game, bbl, est.v).noi, income = noi > est.noi === ap.mid > est.v && Math.abs(noi - est.noi) >= 1000;
+  return <div className="pf-buy-small">Estimated at {usd(est.v)} before the rent roll. {income ? `NOI was estimated at ${usd(est.noi)}, ${usd(noi)} on the roll.` : "The leases and parts it really has moved it, line by line under Appraisal."}</div>;
 }
 
 /** The building in place against its market. */

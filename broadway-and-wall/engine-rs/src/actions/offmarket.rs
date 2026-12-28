@@ -104,9 +104,16 @@ pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) ->
     let month = s.month.0;
     if price >= reserve {
         let Some(rec) = rec else { return Outcome::err("Unknown parcel.") };
+        // (an owner that was not selling shows its books once it is: the loans quoted on the deal are quoted on them)
+        if unasked { let est = estimate_of(s, p, &rec, bbl); s.approaches.set(bbl, Approach { est, ..approach(month, false) }); crate::month::leasingmonth::stamp_approach(s, &rec, bbl); }
         let (kind, name) = { let mut sn = lots::TownSnap::new(s, p); tapetalk::seller_of(s, p, &mut sn, bbl) };
         if let Err(e) = tapetalk::strike_deal_opts(s, p, bbl, price, kind, &name, &rec.address, true) { return Outcome::err(e); }
-        s.approaches.remove(bbl);
+        // THE RENT ROLL YOU WERE SHOWN IS STILL YOURS UNDER CONTRACT. It went with the talk, so the contract page and the
+        // lenders priced a building they no longer knew: bid at $4.99M on an appraisal of $4.99M, it read 31.8% over one of $3.78M.
+        // Only the papers stay, with nothing to answer, till the contract closes or ends.
+        if let Some(a) = s.approaches.get(bbl).cloned() {
+            s.approaches.set(bbl, Approach { roll: a.roll, occ: a.occ, cond: a.cond, condIdx: a.condIdx, resRentPsf: a.resRentPsf, est: a.est, ..approach(month, false) });
+        }
         crate::month::talklog::note_deed_talk(s, bbl, "deal", Some(price), None, None);
         let eager = price >= reserve * 1.15;
         news(s, if eager { NewsItemKind::Warn } else { NewsItemKind::Deal }, if eager {
@@ -127,12 +134,14 @@ pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) ->
     }
     let ends = probes >= ASKED_BIDS || (!holds && gap > 2.0 * T::OWNER_ROOM);
     if named {
+        let est = rec.as_ref().filter(|_| unasked).and_then(|rec| estimate_of(s, p, rec, bbl));
         let ask = round(reserve * (1.0 + T::OWNER_ROOM) / 1000.0) * 1000.0;
         let na = s.approaches.get_mut(bbl).unwrap();
         na.ask = Some(JsNum(ask));
         na.askM = Some(JsNum(month));
         na.named = Some(true);
         if unasked {
+            na.est = est;
             (na.refused, na.coldUntilM, na.no, na.callM, na.say, na.q) = (false, None, None, None, None, JsNum(month));
             na.holds = Some(true);
             if let Some(rec) = rec.as_ref() { crate::month::leasingmonth::stamp_approach(s, rec, bbl); }
@@ -227,6 +236,14 @@ fn approach(q: f64, refused: bool) -> Approach {
     serde_json::from_value(serde_json::json!({ "q": q, "refused": refused })).expect("an approach")
 }
 
+/// What a building was thought worth, and to earn, before its owner opened the books: the page says why its figures moved.
+fn estimate_of(s: &mut GameState, p: &P, rec: &ParcelRecord, bbl: &str) -> Option<ApproachEst> {
+    if rec.class == AssetClass::Land || !(rec.bldgArea.0 > 0.0) || crate::month::dealview::disclosed(s, bbl) { return None; }
+    let v = crate::month::planning::market_appraisal(s, p, rec, bbl, Some(crate::month::flats::grade_of(s, rec)));
+    let noi = crate::month::screens::in_place(s, rec, bbl, v)["noi"].as_f64()?;
+    v.is_finite().then(|| ApproachEst { v: JsNum(round(v)), noi: JsNum(round(noi)) })
+}
+
 /// actions.ts approachOwner: you ring the owner of a building nobody lists. It says no, names an ask, or asks for a bid, from
 /// its own position (month/stance.rs), the one a competitor's call meets.
 fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
@@ -258,6 +275,7 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     }
     // TS answers on a clone, which carries no noted reserves (GameState.monthReserve)
     s.monthReserve = None;
+    let est = estimate_of(s, p, &rec, bbl);
     let pressure = crate::month::deskcalls::assemblage_pressure(s, bbl, None);
     let owner = owner_ix(s, bbl);
     let held = { let mut sn = lots::TownSnap::new(s, p); owners::holder_of(s, p, &mut sn, bbl) };
@@ -323,7 +341,7 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
     let who = owner.map(|i| s.rivals[i].name.clone()).or_else(|| held.as_ref().map(|h| h.name.clone())).unwrap_or_else(|| "the owner".into());
     // the record: the papers already pulled (the roll), stamped where there are none yet
     let mut a = paper_a.unwrap_or_else(|| approach(month, false));
-    a.q = s.month; a.refused = false;
+    a.q = s.month; a.refused = false; a.est = est;
     a.mode = Some(if quotes { ApproachMode::Ask } else { ApproachMode::Offer });
     a.reserve = Some(JsNum(number));
     if owner.is_none() { a.holds = Some(true); }

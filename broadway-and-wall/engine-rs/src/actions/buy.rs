@@ -280,7 +280,10 @@ fn walk_away(s: &mut GameState, p: &P, bbl: &str) -> Option<Outcome> {
     // TS answers on a clone, which carries no noted reserves (GameState.monthReserve: keyed by the firms' objects, which the clone replaces)
     s.monthReserve = None;
     s.talks.as_mut().unwrap().remove(&t.bbl);
-    if t.agreed == Some(true) { talks::forfeit_deposit(s, &t); }
+    if t.agreed == Some(true) {
+        talks::forfeit_deposit(s, &t);
+        if t.offMarket == Some(true) { s.approaches.remove(bbl); }   // (the papers it was signed on)
+    }
     let id = tapetalk::player_neg_id(&t.bbl);
     if tapetalk::neg(s, &id).is_some() {
         if t.agreed == Some(true) || t.offMarket == Some(true) { s.negs.as_mut().unwrap().remove(&id); }

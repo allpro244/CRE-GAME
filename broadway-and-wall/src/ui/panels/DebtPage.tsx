@@ -8,7 +8,7 @@ import Slider from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import { ownedHoldingValue, resolveRec, ownedContractNoiYr } from "@/iface/gen/value";
-import { productById, payOffDue, rateCapCost, capStrikeFor, loanLender, dscr as loanDscr, ltv as loanLtv, statedLtv, ltvTested, covenantNoiYr, lenderValue } from "@/iface/gen/debt";
+import { creditorsNext, productById, payOffDue, rateCapCost, capStrikeFor, loanLender, dscr as loanDscr, ltv as loanLtv, statedLtv, ltvTested, covenantNoiYr, lenderValue } from "@/iface/gen/debt";
 import { PRODUCTS } from "@/shared/debt";
 import { fundableNow, lineCovenant, locRate, spendable } from "@/iface/gen/credit";
 import type { FacilityQuote, GameState } from "@/shared/engineTypes";
@@ -158,9 +158,10 @@ function debtAlarms(game: GameState, parcels: ParcelTable, secured: number, wall
     const seized = !game.setup?.sandbox && Object.keys(game.holdings).length > 0;
     // (they had their chance and found nothing that would pay them: insolvency.rs nothing_to_take)
     const spared = (game.insolventMs ?? 0) >= 6 && !(game.exits ?? []).some((e) => e.soldM === game.month && e.takenBy === "creditors");
+    const next = seized && !spared ? creditorsNext(game, parcels) : null;
     const ends = Math.max(1, 24 - (game.underwaterMs ?? 0));
     out.push({
-      text: `Cash is ${usd(Math.round(game.cash))}.${seized && spared ? ` The game ends ${ends === 1 ? "next month" : `in ${ends} mo`} unless cash is above zero.` : seized ? ` A building is seized ${left === 1 ? "next month" : `in ${left} mo`} unless cash is above zero.` : ""}`,
+      text: `Cash is ${usd(Math.round(game.cash))}.${seized && spared ? ` The game ends ${ends === 1 ? "next month" : `in ${ends} mo`} unless cash is above zero.` : seized ? ` A building is seized ${left === 1 ? "next month" : `in ${left} mo`} unless cash is above zero.${next ? ` Today it would be ${addr(next)}.` : ""}` : ""}`,
       act: "Open portfolio", go: () => st.setPage("portfolio"),
     });
   }

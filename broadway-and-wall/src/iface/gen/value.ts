@@ -13,6 +13,7 @@ export const buildingGrade: typeof T.buildingGrade = via("buildingGrade", {"ret"
 export const buildingScore: typeof T.buildingScore = via("buildingScore", {"ret":"read","args":["rec","field:condIdx","state"],"none":{"score":0,"structure":0,"condition":0,"competitiveness":0,"grade":"Trophy"}});
 export const capPlanBillMo: typeof T.capPlanBillMo = via("capPlanBillMo", {"ret":"read","args":["json","json","json"],"none":0});
 export const capRateFor: typeof T.capRateFor = via("capRateFor", {"ret":"read","args":["rec","econ","json","json"],"none":0});
+export const cityAppraisal: typeof T.cityAppraisal = via("cityAppraisal", {"ret":"read","args":["state","bbl"],"none":{"v":0,"land":0,"m":0,"landM":0,"cost":false}});
 export const collateralAsIs: typeof T.collateralAsIs = via("collateralAsIs", {"ret":"read","args":["rec","econ","json"],"none":0});
 export const condScore100: typeof T.condScore100 = via("condScore100", {"ret":"read","args":["json"],"none":0});
 export const condWear: typeof T.condWear = via("condWear", {"ret":"read","args":["rec","json"],"none":0});

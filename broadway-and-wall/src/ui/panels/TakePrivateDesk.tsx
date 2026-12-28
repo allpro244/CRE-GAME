@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
 import type { GameState } from "@/shared/engineTypes";
-import { takePrivateQuote, takePrivateTerms } from "@/iface/gen/takeprivate";
+import { takePrivateParts, takePrivateQuote, takePrivateTerms } from "@/iface/gen/takeprivate";
 import type { TakePrivateQuote, TakePrivateTerms } from "@/shared/types/engine/takeprivate";
 import { productById } from "@/iface/gen/debt";
 import { spendable } from "@/iface/gen/credit";
@@ -57,6 +57,7 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
   // WHAT WAS ASKED, NOT WHAT CAME BACK: the engine answers a moment after the click, and the answer kept from the click
   // itself was an empty one (price $0, nothing short, Buy live). So the terms are read again until they are this month's.
   const [asked, setAsked] = useState<string | null>(null);
+  const [partsAsked, setPartsAsked] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const room = useRef<HTMLDivElement>(null);
@@ -78,6 +79,13 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
   // loans use up room on the line of credit, so all cash can close where they do not: say when it does
   const { value: inCash, pending: inCashLate } = useMemo(() => withReadStatus(() => (t && t.short > 0 && financing === "debt" ? takePrivateTerms(game, parcels, q!, price, "cash") : null)),
     [nativeReadsVersion(), game, parcels, t, price, financing]);
+  // (a closing and a round of bids for each building, seconds on a large firm, so only when asked, like the terms)
+  const wantsParts = !!q?.available && partsAsked === `${game.month}:${firmId}`;
+  const { value: parts, pending: partsLate } = useMemo(() => withReadStatus(() => (wantsParts ? takePrivateParts(game, parcels, firmId) : null)),
+    [nativeReadsVersion(), game, parcels, firmId, wantsParts]);
+  const offers = wantsParts && !partsLate && parts && !parts.why ? parts : null;
+  const bidOn = (bbl: string) => offers?.bids.find((b) => b.bbl === bbl)?.bid ?? 0;
+  const unsold = offers && q ? q.deeds.filter((d) => !(bidOn(d.bbl) > 0)) : [];
   const cashCloses = !!inCash && !inCashLate && inCash.short <= 0;
   if (!q) return null;
   const bid = game.takePrivate?.bids?.find((b) => b.firmId === firmId);
@@ -100,26 +108,31 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
             <tbody>
               <tr><td>Situation</td><td className={"n" + (q.situation === "distressed" ? " neg" : "")}>{SIT_WORD[q.situation]}</td></tr>
               {q.situation !== "healthy" && <tr><td className="i" colSpan={2}>{plain(q.situationWhy)}</td></tr>}
-              <tr><td>Appraised value, {q.deeds.length} propert{q.deeds.length === 1 ? "y" : "ies"}</td><td className="n">{usd(q.gross)}</td></tr>
+              <tr><td>Value today, {q.deeds.length} propert{q.deeds.length === 1 ? "y" : "ies"}</td><td className="n">{usd(q.gross)}</td></tr>
               {q.deeds.some((d) => d.work) && <tr><td className="i">Its projects, counted at land and cost to date</td><td className="n">{usd(q.deeds.reduce((a, d) => a + (d.work ? d.value : 0), 0))}</td></tr>}
               {q.deeds.some((d) => d.work) && <tr><td className="i">What builders would pay for them now</td><td className="n">{usd(q.deeds.reduce((a, d) => a + (d.work?.sells ?? 0), 0))}</td></tr>}
               <tr><td><Gloss term="NOI">NOI</Gloss></td><td className="n">{usd(q.noi)}{q.gross > 0 ? `, ${((q.noi / q.gross) * 100).toFixed(1)}% cap` : ""}</td></tr>
               <tr><td>Debt, repaid at closing</td><td className="n">{usd(q.debt)}</td></tr>
               <tr><td>Cash, transfers to you</td><td className={"n" + (q.cash < 0 ? " neg" : "")}>{usd(q.cash)}</td></tr>
-              <tr className="on"><td>Net worth at today's appraisals</td><td className={"n" + (q.nav <= 0 ? " neg" : "")}>{usd(q.nav)}</td></tr>
+              <tr className="on"><td>Net worth at today's values</td><td className={"n" + (q.nav <= 0 ? " neg" : "")}>{usd(q.nav)}</td></tr>
               <tr className="on"><td>Asking price{q.ask > q.nav + 1000 ? ", above net worth" : q.ask < q.nav - 1000 ? ", below net worth" : ", at net worth"}</td><td className="n">{usd(q.ask)}</td></tr>
               <tr><td>Premium over value less debt</td><td className="n">{overWord(q.premium)}</td></tr>
               <tr><td>Asking price plus debt, less cash</td><td className="n">{usd(q.ask + q.debt - q.cash)}</td></tr>
               {q.listed > 0 && <tr><td className="i">Listed separately, {q.listed} of {q.deeds.length} properties</td><td className="n">{usd(q.listedAsk)}</td></tr>}
-              <tr><td>Net to its owners, sold individually</td><td className="n">{usd(q.apart)}</td></tr>
+              {q.available && <tr><td>Net to its owners, sold individually at likely offers</td><td className="n">
+                {offers ? usd(offers.net) : parts?.why && wantsParts ? <span className="neg">{plain(parts.why)}</span>
+                  : <button type="button" className="tb-link" disabled={wantsParts} onClick={() => setPartsAsked(`${game.month}:${firmId}`)}>{wantsParts ? "Calculating" : "Calculate"}</button>}
+              </td></tr>}
+              {/* (a building nobody can buy today is not worth nothing: it is kept, so the line above leaves it out) */}
+              {unsold.length > 0 && <tr><td className="i">Not counted, {unsold.length} building{unsold.length === 1 ? "" : "s"} with no buyer today, value</td><td className="n">{usd(unsold.reduce((a, d) => a + d.value, 0))}</td></tr>}
               {q.partsDue > 0 && <tr><td>Parts due</td><td className="n neg">{usd(q.partsDue)}</td></tr>}
             </tbody>
           </table>
-          {Math.abs(q.bookMark - q.gross) > q.gross * 0.01 && <div className="tb-note">Appraised building by building. The balance sheet uses averages, so the two differ.</div>}
+          {Math.abs(q.bookMark - q.gross) > q.gross * 0.01 && <div className="tb-note">Valued building by building, today. The balance sheet uses January's appraisals, so the two differ.</div>}
 
           <div className="tb-scroll"><table className="tb">
             <thead>
-              <tr><th>Building</th><th>Type</th><th className="n">Area</th><th className="n">Leased</th><th className="n">NOI</th><th className="n">Value</th></tr>
+              <tr><th>Building</th><th>Type</th><th className="n">Area</th><th className="n">Leased</th><th className="n">NOI</th><th className="n">Value</th>{offers && <th className="n">Likely offer</th>}</tr>
             </thead>
             <tbody>
               {q.deeds.slice(0, 12).map((d) => (
@@ -130,10 +143,11 @@ export function TakePrivateDesk({ firmId }: { firmId: string }) {
                   <td className="n">{d.land ? "" : `${(d.occ * 100).toFixed(0)}%`}</td>
                   <td className="n">{d.land ? "" : usd(d.noi)}</td>
                   <td className="n">{usd(d.value)}</td>
+                  {offers && <td className="n">{bidOn(d.bbl) > 0 ? usd(bidOn(d.bbl)) : "None"}</td>}
                 </tr>
               ))}
               {q.deeds.length > 12 && (
-                <tr><td colSpan={5}>{q.deeds.length - 12} more</td><td className="n">{usd(q.deeds.slice(12).reduce((a, d) => a + d.value, 0))}</td></tr>
+                <tr><td colSpan={5}>{q.deeds.length - 12} more</td><td className="n">{usd(q.deeds.slice(12).reduce((a, d) => a + d.value, 0))}</td>{offers && <td className="n">{usd(q.deeds.slice(12).reduce((a, d) => a + bidOn(d.bbl), 0))}</td>}</tr>
               )}
             </tbody>
           </table></div>
@@ -276,10 +290,10 @@ const SALE_COLS: Col<SaleRow>[] = [
   { id: "ask", label: "Asking", get: (r) => r.ask, fmt: "usd" },
   { id: "need", label: "Cash needed", title: "Cash and credit, with new loans where lenders offer them. Red: more than you have", get: (r) => r.need ?? r.least, fmt: "usd",
     cell: (r) => (r.need !== null ? usd(r.need) : r.least !== null ? "More than you have" : ""), tone: (r) => (r.short || r.least !== null ? "neg" : undefined) },
-  { id: "gross", label: "Appraised", title: "Appraised value of its properties", get: (r) => r.gross, fmt: "usd" },
+  { id: "gross", label: "Value today", title: "Value of its properties at today's market", get: (r) => r.gross, fmt: "usd" },
   { id: "debt", label: "Debt", title: "Repaid at closing", get: (r) => r.debt, fmt: "usd" },
   { id: "cash", label: "Its cash", title: "Transfers to you", get: (r) => r.cash, fmt: "usd" },
-  { id: "premium", label: "Premium", title: "Asking price over appraised value less debt", get: (r) => r.premium, fmt: "pctd", hidden: true },
+  { id: "premium", label: "Premium", title: "Asking price over value today less debt", get: (r) => r.premium, fmt: "pctd", hidden: true },
 ];
 
 function TermsSheet({ game, t, asksLoans }: { game: GameState; t: TakePrivateTerms; asksLoans: boolean }) {

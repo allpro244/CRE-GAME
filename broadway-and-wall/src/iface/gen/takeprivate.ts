@@ -5,5 +5,6 @@ import type * as T from "@/shared/types/engine/takeprivate";
 import { via } from "../runtime";
 
 export const offerTakePrivate: typeof T.offerTakePrivate = via("offerTakePrivate", {"ret":"act","args":["state","parcels","json","json","json"]});
+export const takePrivateParts: typeof T.takePrivateParts = via("takePrivateParts", {"ret":"read","args":["state","parcels","json"],"none":null});
 export const takePrivateQuote: typeof T.takePrivateQuote = via("takePrivateQuote", {"ret":"read","args":["state","parcels","json"],"none":null});
-export const takePrivateTerms: typeof T.takePrivateTerms = via("takePrivateTerms", {"ret":"read","args":["state","parcels","field:firmId","json","json"],"none":{"price":0,"premium":0,"realEstatePrice":0,"closingCosts":0,"transferTax":0,"loans":0,"deposits":0,"need":0,"purse":0,"short":0,"legs":[]}});
+export const takePrivateTerms: typeof T.takePrivateTerms = via("takePrivateTerms", {"ret":"read","args":["state","parcels","field:firmId","json","json"],"none":{"price":0,"premium":0,"realEstatePrice":0,"closingCosts":0,"transferTax":0,"loans":0,"deposits":0,"need":0,"purse":0,"short":0,"jobs":0,"toBuild":0,"legs":[]}});

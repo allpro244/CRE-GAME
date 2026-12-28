@@ -389,6 +389,26 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
 
         if !lots::is_commercial(&rec) { continue; }
 
+        // one that has signed for a building still going up (`devlease::sign_for_job`) stays month to month until it opens. If it never
+        // will, the tenant is asked again, with three months to sign in, as any letter gives
+        for i in 0..hr!().tenants.len() {
+            let t = &hr!().tenants[i];
+            if t.leavingFor.is_none() { continue; }
+            let Some(to) = t.next.as_ref().map(|n| n.bbl.clone()) else { continue };
+            let mut t = t.clone();
+            // (its owners have settled on closing it since)
+            if streetmonth::is_closing(&t) { t.next = None; }
+            else if s.econ.streetRolls.as_ref().is_some_and(|r| r.get(&to).is_some()) || s.holdings.get(&to).is_some() { continue; }
+            else {
+                let until = max(t.endM.0, q + 1.0);
+                if !super::devlease::waits_for_job(s, &mut t, until) {
+                    (t.next, t.leavingFor, t.nonRenewM, t.nonRenewWhy) = (None, None, None, None);
+                    if t.endM.0 <= q { t.endM = JsNum(q + 3.0); }
+                }
+            }
+            hm!().tenants[i] = t;
+        }
+
         // LEASES THAT RAN OUT, and the renewals that follow them
         for t in hr!().tenants.iter().filter(|t| t.renewal.as_ref().is_some_and(|r| r.fromM.0 <= q)).cloned().collect::<Vec<_>>() {
             let r = t.renewal.as_ref().unwrap();
@@ -567,7 +587,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             for i in 0..n {
                 let t = hr!().tenants[i].clone();
                 let left = t.endM.0 - q;
-                if left < 12.0 || left > 60.0 || t.renewal.is_some() { continue; }
+                if left < 12.0 || left > 60.0 || t.renewal.is_some() || t.next.is_some() { continue; }
                 if t.reliefAskedM.is_some_and(|r| q - r.0 < 48.0) { continue; }
                 if s.asks.as_ref().is_some_and(|v| v.iter().any(|a| a.bbl == bbl && a.name == t.name && a.tenantStartM.0 == t.startM.0)) { continue; }
                 let need_g = t.sf.0 * ld::suite_fit(&t);
@@ -599,7 +619,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             for i in 0..n {
                 let t = hr!().tenants[i].clone();
                 let left = t.endM.0 - q;
-                if left < 12.0 || left > 60.0 || t.renewal.is_some() { continue; }
+                if left < 12.0 || left > 60.0 || t.renewal.is_some() || t.next.is_some() { continue; }
                 if t.credit.0 == 2.0 { continue; }
                 if ld::suite_fit(&t) < 0.62 { continue; }
                 if t.reliefAskedM.is_some_and(|r| q - r.0 < 48.0) { continue; }
@@ -663,7 +683,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             i += 1;
             let need = t.sf.0 * ld::suite_fit(&t);
             if need < t.sf.0 * 1.30 { continue; }
-            if t.endM.0 - q < 12.0 || t.renewal.is_some() { continue; }
+            if t.endM.0 - q < 12.0 || t.renewal.is_some() || t.next.is_some() { continue; }
             if t.askedM.is_some_and(|a| q - a.0 < 24.0) { continue; }
             if s.lois.iter().any(|l| l.bbl == bbl && l.tenantIdx.map(|v| v.0) == Some(ix as f64)) { continue; }
             let u = t.r#use.map_or_else(|| first_leasable(&rec), |u| u.as_str().to_string());
@@ -732,7 +752,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
         while i < hr!().tenants.len() && !on(hr!().leasingHold) {
             let ix = i;
             i += 1;
-            if hr!().tenants[ix].endM.0 > q + 6.0 || hr!().tenants[ix].next.is_some() { continue; }
+            if hr!().tenants[ix].endM.0 > q + 6.0 || hr!().tenants[ix].next.is_some() && hr!().tenants[ix].nonRenewM.is_some() { continue; }
             let t = hr!().tenants[ix].clone();
             if t.nonRenewM.is_some() {
                 // it goes, and has signed nowhere yet: it looks while its lease here runs

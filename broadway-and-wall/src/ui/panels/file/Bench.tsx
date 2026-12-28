@@ -478,12 +478,12 @@ function RenewLever({ f, game, parcels }: P) {
                 <div className="pf-fx-row"><span>Rent</span><em>{psf2(e.current)}</em><i aria-hidden>to</i><b className={e.newRent < e.current ? "pf-warn" : "pf-good"}>{psf2(e.newRent)}</b></div>
                 <div className="pf-fx-row"><span>Ends</span><em>{monthLabel(x.t.endM)}</em><i aria-hidden>to</i><b>{monthLabel(e.newEndM)}</b></div>
               </div>
-              <div className="pf-renew-sub">{extendRead(e)} Market rent {psf2(x.mkt)}. Commission {usd(e.cost)}, paid today. WALT {w0.toFixed(1)} to {w1.toFixed(1)} yr. {sf(Math.round(x.t.sf))}</div>
+              <div className="pf-renew-sub">{extendRead(e)} A renewal would be {psf2(e.renewAt)} after free rent and TI. Commission {usd(e.cost)}, paid today. WALT {w0.toFixed(1)} to {w1.toFixed(1)} yr. {sf(Math.round(x.t.sf))}</div>
             </div>
           );
         })}
       </div>
-      <div className="pf-lever-text pf-dim">Blend and extend. Above-market rent comes down; below-market rent stays.</div>
+      <div className="pf-lever-text pf-dim">Blend and extend. The new rent blends the current rent and what a renewal would be. Rent already below a renewal stays.</div>
     </>
   );
 }

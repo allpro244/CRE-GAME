@@ -20,7 +20,7 @@ import { askPctOfStance, stanceOf } from "@/shared/value";
 import { stacksOf, blocksOf } from "@/iface/gen/plates";
 import { assignTenantFloors } from "@/ui/panels/plates";
 import type { CommercialUse, SpaceBlock } from "@/shared/types/engine/plates";
-import { unitStatusByUse, useVacantSf, notReadySf, unlettableRemainderSf, avgUnitSf, blendExtendQuote, minLettableSf } from "@/iface/gen/leasing";
+import { unitStatusByUse, useVacantSf, notReadySf, unlettableRemainderSf, avgUnitSf, blendExtendQuote, flatsRenewalPsf, minLettableSf } from "@/iface/gen/leasing";
 import { currentAskPsfYr } from "@/iface/gen/absorption";
 import { lookingFor, leaseOutlook } from "@/iface/gen/streetRolls";
 import type { LeaseOutlook } from "@/shared/types/engine/streetRolls";
@@ -139,7 +139,7 @@ export interface FlatsRead {
   /** this month at the door: the leads that toured, how many would pay the ask, signed, left; the leasing office's read of the ask ($/sf/yr) and a flat's wait at yours (months) */
   door: { leads: number; yes: number; signed: number; left: number; office: number | null; waitM: number; ask: number } | null;
   /** the posted terms beyond the ask (Holding.flatsFreeW, flatsRenew): the weeks free on a new lease now posted, the owner's own choice (null: none set), the renewal offered, and the rent free weeks let households off this month ($) */
-  terms: { freeW: number; own: number | null; renew: "turn" | "ask"; freedMo: number };
+  terms: { freeW: number; own: number | null; renew: "turn" | "ask"; renewPsf: number | null; freedMo: number };
 }
 
 export interface DebtRead {
@@ -197,11 +197,11 @@ export function longFor(months: number): string {
   const m = Math.max(0, Math.round(months)), y = Math.floor(m / 12), r = m % 12;
   return y === 0 ? `${r} mo` : r === 0 ? `${y} yr` : `${y} yr ${r} mo`;
 }
-/** What extending early does to the rent: a dear one is cut now, a cheap one (its rent stays as it is) is kept cheap for longer (leasing.rs blend_extend_quote). */
+/** What extending early does to the rent: a dear one is cut now, one under what a renewal costs (its rent stays as it is) is kept cheap for longer (leasing.rs blend_extend_quote). */
 export function extendRead(e: { current: number; newRent: number; giveUp: number }): string {
   if (e.giveUp <= 0) return "";
   return e.newRent >= e.current - 0.005
-    ? `${usd(e.giveUp)} below market rent over the added term.`
+    ? `${usd(e.giveUp)} less than a renewal would pay over the added term.`
     : `${usd(e.giveUp)} less rent than waiting for expiration.`;
 }
 
@@ -293,7 +293,7 @@ function flatsRead(rec: ParcelRecord, game: GameState, h: Holding, total: number
     roll: flatsRollPsf(rec, game.econ, h), mark: flatsAskPsf(rec, game.econ, h),
     rentable: useRentableSf(rec, "multifamily"),
     leases, expiries, pricing: h.flatsPricing ?? "set",
-    terms: { freeW: f?.fw ?? 0, own: h.flatsFreeW ?? null, renew: h.flatsRenew ?? "turn", freedMo: f && f.frM === month ? f.fr ?? 0 : 0 },
+    terms: { freeW: f?.fw ?? 0, own: h.flatsFreeW ?? null, renew: h.flatsRenew ?? "turn", renewPsf: flatsRenewalPsf(game, rec, h), freedMo: f && f.frM === month ? f.fr ?? 0 : 0 },
     door: live && f ? {
       leads: f.ld ?? 0, yes: f.yes, signed: Math.round(f.in), left: f.out,
       office: f.px !== undefined && f.mkt ? f.mkt * Math.exp(f.px) : null,

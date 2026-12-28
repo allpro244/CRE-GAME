@@ -57,7 +57,7 @@ fn new_shops_and_requests_follow_the_tenants_books() {
     let mine = town();
     let (mut seen, mut shops, mut over) = (HashSet::new(), 0, Vec::new());
     let mut rated = Vec::new();
-    let mut requests = 0;
+    let (mut requests, mut deep) = (0, 0);
     // (a player's tenants mostly stay, so new shops come slowly: a year and a half held too few to tell)
     for _ in 0..30 {
         month();
@@ -85,6 +85,11 @@ fn new_shops_and_requests_follow_the_tenants_books() {
                 let (no, yes) = (tenant::lasts_m(&s.econ, t, bill), tenant::lasts_m(&s.econ, t, bill - saves));
                 // (its books move with its rent on the lease's anniversary, after it asks)
                 assert!(no < 14.0 && yes > 2.0 * no, "{} asks with money for {no:.0} months, {yes:.0} at the rent it asks", a.name);
+                // it asks for what its landlord would gain by giving, and the page says the same to both
+                let (t, rec) = (t.clone(), rec_of(s, p, &a.bbl).unwrap());
+                let r = autolease::relief_read(s, &rec, &a.bbl, &t, a.askPsf.0, t.endM.0 - m + a.addM.0);
+                assert!(r.yes + 0.5 >= r.no, "{} asks for a rent worth {:.2} a foot to a landlord with {:.2} the other way", a.name, r.yes, r.no);
+                if a.askPsf.0 < 0.4 * a.currentPsf.0 { deep += 1; }
             }
             // everything is let, and every request refused
             s.asks = None;
@@ -102,6 +107,7 @@ fn new_shops_and_requests_follow_the_tenants_books() {
         });
     }
     assert!(shops > 20 && requests > 5, "{shops} new shops, {requests} requests: too few to tell");
+    assert!(deep * 5 <= requests, "{deep} of {requests} requests are for over 60% off");
     assert!(over.is_empty() && rated.is_empty(), "{} of {shops} new shops signed for over one and a half times what they have for rent: {:?}. {} covenants stale: {:?}",
         over.len(), over.first(), rated.len(), rated.first());
 }

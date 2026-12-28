@@ -674,7 +674,9 @@ export declare function autoLeaseYear(s: GameState): {
 };
 /**
  * What a tenant's request turns on: the lawyer's bill for a yes, its covenant and firm, and the months its money lasts
- * if you decline and if you grant (null: it makes money at that rent). Null when the request is gone.
+ * if you decline and if you grant (null: it makes money at that rent), at the most and at the least (`leastM`, `leastYesM`). For a rent cut, the market's rent, what a yes and a
+ * no come to over the lease it offers, $/sf a year (each rent while its money lasts, then the space let again), and the
+ * months empty (`waitM`) and the cash (`reletCost`) that takes; null for space handed back. Null when the request is gone.
  */
 export declare function askRead(s: GameState, id: number): {
     legal: number;
@@ -682,6 +684,13 @@ export declare function askRead(s: GameState, id: number): {
     fid: number | null;
     lastsM: number | null;
     lastsYesM: number | null;
+    leastM: number | null;
+    leastYesM: number | null;
+    market: number | null;
+    yes: number | null;
+    no: number | null;
+    waitM: number | null;
+    reletCost: number | null;
 } | null;
 /**
  * Does this letter still need the owner — popup, Deals queue, Skip stop?

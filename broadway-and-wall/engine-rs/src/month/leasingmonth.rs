@@ -653,6 +653,11 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 if !(tenant::lasts_m(&s.econ, &t, tenant::rent_bill(&t, q)) < tenant::DOUBT_M) || t.freeUntilM.is_some_and(|f| f.0 > q) { continue; }
                 let add_m = round(24.0 + 24.0 * min(1.0, max(0.0, over - 1.0)) + 24.0 * min(1.0, stress * 2.0));
                 let Some(ask_psf) = tenant::rent_to_last(&s.econ, &t, q, left + add_m).map(|r| fixed(r, 2)).filter(|r| *r > 0.0) else { continue };
+                // One that would need a rent worth less to its landlord than a no has nothing to offer: no landlord grants that, and a
+                // smaller cut would not save it. It goes on paying until its money is gone. (Three in four asked for cuts of 64 to 89%,
+                // so the answer was always no.)
+                let r = autolease::relief_read(s, &rec, &bbl, &t, ask_psf, left + add_m);
+                if r.yes < r.no { continue; }
                 // nor for less than its own lawyer costs it
                 if (t.rentPsf.0 - ask_psf) * t.sf.0 * left / 12.0 <= autolease::amend_legal(&s.econ, ask_psf * t.sf.0) { continue; }
                 hm!().tenants[i].reliefAskedM = Some(JsNum(q));

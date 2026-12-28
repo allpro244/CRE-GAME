@@ -1117,6 +1117,10 @@ export interface SigningBill {
     deposit: number;
     /** Paid by the lender's lease-up reserve, the deed's partner or the fund: not the player's cash. */
     others: number;
+    /** Of `others`, what the fund pays on a deed it owns part of. */
+    fundPart: number;
+    /** What the player must find today, from cash and then the line, before the letter can be signed. */
+    need: number;
     /** The commission, when cash cannot cover it: owed and paid later. */
     later: number;
     /** What leaves the player's cash on the day; below 0, cash comes in. A prelease reads 0: it is paid at delivery. */

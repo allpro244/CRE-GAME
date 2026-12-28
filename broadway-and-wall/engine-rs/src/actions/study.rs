@@ -67,7 +67,7 @@ fn your_pro_forma(plan: &Value, g: &Value) -> Value {
     let contract_noi = match plan.get("noiLines").filter(|v| !v.is_null()) { Some(nl) => max(0.0, f(plan, "stabNoi") - f(nl, "noi") * share), None => 0.0 };
     let noi = market_noi + contract_noi;
     let lease_up = f(g, "leaseUpM");
-    let tau = max(1e-6, lease_up / 3.0);
+    let tau = max(1e-6, lease_up / path(plan, &["letBy", "mean"]).as_f64().unwrap_or(3.0));
     let empty = if lease_up > 0.0 { 1.0 / (1.0 - crate::fmath::exp(-1.0 / tau)) } else { 0.0 };
     let covered = plan.get("leaseUpCovered").and_then(Value::as_f64).unwrap_or(0.0);
     let forgone = max(0.0, (lost / 12.0) * share * empty - covered);

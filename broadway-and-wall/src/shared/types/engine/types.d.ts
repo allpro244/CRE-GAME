@@ -460,6 +460,8 @@ export interface LOI {
      * building on auto-lease, left for the owner to answer.
      */
     referred?: boolean;
+    /** The player's listing broker brought it, on a building still going up. */
+    broker?: boolean;
     /** Vacant block this letter is written on. Absent on old letters. */
     blockId?: number;
     /** Feet cut off the matched block to fit this letter. Zero if it takes the block whole. */
@@ -5084,6 +5086,15 @@ export interface GameState {
             why: string;
         };
         done?: TakePrivateRecord[];
+        /** Competitors' bids over yours, one for each whole firm. Each closes the month after unless you beat it. */
+        bids?: {
+            firmId: string;
+            name: string;
+            byId: string;
+            by: string;
+            price: number;
+            m: number;
+        }[];
     };
     /**
      * Month the last vehicle failed LPs. Permanent: nobody in this game dies or

@@ -78,6 +78,7 @@ export function lineInterestYr(game: GameState, parcels: ParcelTable, due: numbe
 /** Why the pane opened on a loan that is not the cheapest, and what the cheapest asks. Null when it opened on the cheapest, or on all cash. */
 export function whyThisLoan(game: GameState, parcels: ParcelTable, bbl: string, price: number): string | null {
   const { usual, why, cheap } = purchaseQuotes(game, parcels, bbl, price);
+  if (usual && !cheap) return `No lender offers over ${SMALL_LOAN * 100}% of this price, so nearly all of it is cash.`;
   // (with the fund paying, whose money ran short is on the table of who pays)
   if (fundSplitOf(game, parcels, bbl, price) > 0 || !usual || !cheap || usual.p.id === cheap.p.id || !(usual.q.allInPct > cheap.q.allInPct)) return null;
   const own = why === "cash" ? "Cheapest loan your cash alone can close" : why === "line" ? "Cheapest loan your cash and credit line can close" : "Selected for the least cash";
@@ -107,11 +108,14 @@ function purchaseQuotes(game: GameState, parcels: ParcelTable, bbl: string, pric
   const split = fundSplitOf(game, parcels, bbl, price), fund = Math.max(0, game.fund?.cash ?? 0) + Math.max(0, game.fund?.uncalled ?? 0);
   // a deposit already paid has left the cash and is credited at the closing
   const t = game.talks?.[bbl], paid = t?.agreed && t.agreedPrice === price ? t.deposit ?? 0 : 0, fundPaid = paid > 0 ? t?.fundDeposit ?? 0 : 0;
-  const under = (cash: number) => least(quotes.filter((x) => x.q.equity * (1 - split) - (paid - fundPaid) <= cash && x.q.equity * split - fundPaid <= fund), (x) => x.q.allInPct);
+  // A LOAN OF A TENTH OF THE PRICE OR LESS IS NO WAY TO BUY IT while a lender offers more: the page opened on one of 4%, the cheapest
+  // rate your cash could close with, and Close asked for nearly the whole price
+  const real = quotes.filter((x) => x.q.principal > SMALL_LOAN * price), pool = real.length ? real : quotes;
+  const under = (cash: number) => least(pool.filter((x) => x.q.equity * (1 - split) - (paid - fundPaid) <= cash && x.q.equity * split - fundPaid <= fund), (x) => x.q.allInPct);
   const own = under(game.cash), withLine = own ? null : under(spendable(game, parcels).total);
   let usual = own ?? withLine ?? best;
   const why: "cash" | "line" | "least" = own ? "cash" : withLine ? "line" : "least";
-  const real = quotes.filter((x) => x.q.principal > SMALL_LOAN * price), cheap = least(real, (x) => x.q.allInPct);
+  const cheap = least(real, (x) => x.q.allInPct);
   if (usual) {
     const ip = rec ? inPlace(rec, game, bbl, price) : null;
     const goingInPct = price > 0 ? ((ip?.noi ?? 0) / price) * 100 : 0;

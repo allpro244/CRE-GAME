@@ -205,10 +205,11 @@ export const atMarketAsk = (h: Holding, u: BuiltClass) => askPctOfStance(stanceO
 
 /** Whether the loan's DSCR test is running: a new loan is not tested for its first year, or for longer on a construction takeout. */
 export const covenantLive = (l: Holding["loan"], month: number): boolean => !!l && month >= (l.holidayUntilM ?? l.originM + 12);
-/** The DSCR's own label: trailing twelve months once the deed has them, else the months it has, times what makes a year (credit.rs covenant_noi_yr). */
+/** The DSCR's own label: trailing twelve months once the deed has them, else the months it has, times what makes a year, else the leases in
+ *  place over the twelve months to come, as the closing page has it (credit.rs covenant_noi_yr). */
 export function dscrLabel(h: Holding): string {
   const n = h.noi12?.length ?? 0;
-  return n >= 12 ? "DSCR, trailing 12 mo" : n > 0 ? `DSCR, ${n} mo annualized` : "DSCR, in place";
+  return n >= 12 ? "DSCR, trailing 12 mo" : n > 0 ? `DSCR, ${n} mo annualized` : "DSCR, first 12 mo";
 }
 
 /** "4 yr 9 mo", "3 yr", "8 mo". */

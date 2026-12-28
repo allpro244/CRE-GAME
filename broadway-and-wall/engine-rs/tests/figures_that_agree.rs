@@ -144,4 +144,32 @@ fn a_lease_that_ends_before_the_loan_is_in_its_renewal() {
 }
 
 #[cfg(not(test))]
-fn main() { the_roll_you_were_shown_is_the_one_you_sign_on(); a_paydown_names_every_limit_it_pays_for(); a_renewal_is_read_at_each_thing_that_moves_it(); a_lease_that_ends_before_the_loan_is_in_its_renewal(); }
+fn main() { the_roll_you_were_shown_is_the_one_you_sign_on(); a_paydown_names_every_limit_it_pays_for(); a_renewal_is_read_at_each_thing_that_moves_it(); a_lease_that_ends_before_the_loan_is_in_its_renewal(); a_building_just_bought_is_read_over_its_first_year(); }
+
+/// A tenant with five free months left was counted as paying nothing all year in the DSCR of a building just bought: 1.32x on the
+/// closing page, 1.04x and under its minimum on the next.
+#[cfg_attr(test, test)]
+fn a_building_just_bought_is_read_over_its_first_year() {
+    use engine_rs::month::{credit, lots};
+    use engine_rs::state::types::Holding;
+    town();
+    let mut seen = 0;
+    look(|s| lots::with_parcels(|p| {
+        let m = s.month.0;
+        for (b, roll) in s.econ.streetRolls.as_ref().unwrap().0.iter().filter(|(_, r)| r.t.len() >= 2).take(12) {
+            let Some(rec) = ({ let mut sn = lots::TownSnap::new(s, p); lots::resolve_rec(p, s, &mut sn, b) }) else { continue };
+            let read = |free: f64| {
+                let mut h: Holding = serde_json::from_value(json!({ "bbl": b, "boughtM": m, "costBasis": 1e6, "loan": null, "condition": "standard", "condIdx": 0.6,
+                    "tenants": [], "service": 0, "svcIdx": 0.55, "stance": 0, "plan": 1, "cfHistory": [] })).unwrap();
+                h.tenants = roll.t.clone();
+                for t in &mut h.tenants { t.freeUntilM = None; }
+                h.tenants[0].freeUntilM = (free > 0.0).then_some(JsNum(m + free));
+                credit::covenant_noi_yr(s, &rec, &h)
+            };
+            let (paid, five, year) = (read(0.0), read(5.0), read(12.0));
+            assert!(((paid - five) / (paid - year) - 5.0 / 12.0).abs() < 0.01, "{b}: {paid:.0} a year, {year:.0} with a tenant free all year, {five:.0} with it free for five months");
+            seen += 1;
+        }
+    }));
+    assert!(seen >= 3, "only {seen}");
+}

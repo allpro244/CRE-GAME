@@ -68,10 +68,18 @@ pub fn owned_holding_noi_yr_from_rec(s: &GameState, rec: &ParcelRecord, h: &Hold
     }
     holding::holding_noi_yr(rec, &s.econ, &HoldView::of(h), s.month.0)
 }
+/// The leases in place over the twelve months to come, free months and all: what the first test will read of a building just bought.
+/// (Today's month times twelve had a tenant with five free months left pay nothing all year: 1.32x on the closing page was 1.04x,
+/// under its minimum, once closed.)
+fn first_year_noi(s: &GameState, rec: &ParcelRecord, h: &Holding) -> f64 {
+    let m = s.month.0;
+    if dirt(rec) || !h.tenants.iter().any(|t| t.freeUntilM.is_some_and(|f| f.0 > m)) { return owned_holding_noi_yr_from_rec(s, rec, h); }
+    (0..12).map(|k| holding::holding_noi_yr(rec, &s.econ, &HoldView::of(h), m + k as f64)).sum::<f64>() / 12.0
+}
 /// debt.ts covenantNoiYr: the deed's trailing twelve months as booked
 pub fn covenant_noi_yr(s: &GameState, rec: &ParcelRecord, h: &Holding) -> f64 {
     let hist = h.noi12.as_deref().unwrap_or(&[]);
-    if hist.is_empty() { return owned_holding_noi_yr_from_rec(s, rec, h); }
+    if hist.is_empty() { return first_year_noi(s, rec, h); }
     let last = &hist[hist.len().saturating_sub(COVENANT_TRAIL_M)..];
     let sum = last.iter().fold(0.0, |a, b| a + b.0);
     if last.len() >= COVENANT_TRAIL_M { sum } else { (sum * 12.0) / last.len() as f64 }

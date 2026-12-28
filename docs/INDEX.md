@@ -3,6 +3,7 @@
 Read only the entry that matches your task. Finished reports live in `broadway-and-wall/archive/` (history, not instructions).
 
 - Any words the player reads (rules, approved terms, format, the check that enforces them): `ui-revamp/STYLE_GUIDE.md`; screens and word counts: `ui-revamp/SLOP_SCREENS.md`.
+- How much a page may show at once (four figures, 8 columns, one warning, what red means) and the shared pieces for it: `ui-revamp/DECLUTTER.md` (owner, 2026-12-28).
 - What was left open on 2026-12-22 (pull requests, choices for the owner, 16 confirmed bugs with their fix hints): `docs/OPEN_ITEMS_2026-12-22.md`.
 - Investor funds / GP and LP / who pays for a deal (findings, mockups and build order; approved 2026-12-23, steps 1 to 5 built): `broadway-and-wall/FUND_SYSTEM_PLAN.md`.
 - Before debt, lender or rival-debt work: `broadway-and-wall/BANKING.md`

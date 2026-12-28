@@ -531,7 +531,8 @@ function SectionNav({ page, pageRef }: { page: Page; pageRef: React.RefObject<HT
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageJump, secs]);
 
-  if (secs.length < 3) return null;
+  // (Portfolio: a third row of tabs over a table; what asks for one of its sections by name still lands on it)
+  if (secs.length < 3 || page === "portfolio") return null;
   return (
     <nav className="page-nav" aria-label="Sections on this page" ref={navRef}>
       {secs.map((sec, i) => (

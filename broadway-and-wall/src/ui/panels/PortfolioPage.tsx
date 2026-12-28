@@ -2,9 +2,8 @@ import { dueWords } from "@/ui/workoutDate";
 import { chargeWords, inPlaceCover } from "@/ui/loanCharges";
 import { costPaid } from "@/shared/value";
 import { OwnerMark, fundName, fundPart, purseWords } from "@/ui/kit/Owner";
-import { useState, useEffect, useMemo, useRef, Fragment } from "react";
+import { useState, useMemo, Fragment, type ReactElement } from "react";
 import { derive } from "@/ui/derive";
-import { createPortal } from "react-dom";
 import Slider from "@/ui/Slider";
 import { useStore } from "@/state/store";
 import { monthLabel } from "@/shared/types";
@@ -14,6 +13,10 @@ import type { PropertyTab } from "@/state/store";
 import { buildDocket, type DocketItem } from "@/ui/docket/build";
 import { deedMark, deedDebtService, deedSheet, returnsSoFar, rollRead } from "@/ui/deedMarks";
 import { useSort } from "@/ui/kit/sort";
+import { Menu, type MenuItem } from "@/ui/kit/Menu";
+import { useColumns, ColumnsMenu, type Choice } from "@/ui/kit/Columns";
+import { KeyFigures } from "@/ui/kit/KeyFigures";
+import { OneWarning, type Warn } from "@/ui/kit/OneWarning";
 import { resolveRec, isLeasedFee, flatsRollPsf, rentableSf, useRentableSf, scoreParts } from "@/iface/gen/value";
 import { demandNow } from "@/iface/gen/demand";
 import { unitStatus, portfolioOccupancy, walt } from "@/iface/gen/leasing";
@@ -26,7 +29,7 @@ import { taxAppealQuote } from "@/iface/gen/tax";
 import { facilityMetrics } from "@/iface/gen/facility";
 import type { PortfolioQuote, PortfolioSettlement } from "@/shared/engineTypes";
 import { FACILITY_MIN_ASSETS } from "@/shared/facility";
-import { usd, usdSigned, pctSigned, cover as coverFmt, lowerFirst } from "@/ui/format";
+import { usd, usdExact, usdShort, usdSigned, capFirst, pctSigned, cover as coverFmt} from "@/ui/format";
 import { ListSection, GroundLeaseSection } from "@/ui/panels/AcquireDesk";
 import { openPool } from "@/ui/panels/DebtPage";
 import { AssembleSection, canAssembleFromBook } from "@/ui/panels/PropertyDesks";
@@ -43,6 +46,14 @@ import { nativeReadsVersion } from "@/iface/runtime";
 
 /** A portfolio this long has a filter over its table. */
 const FILTER_FROM = 6;
+/** The book's columns, in order. What decides which building to open next is on; the rest are one click away. */
+const COLS: Choice[] = [
+  { id: "cls", label: "Type" }, { id: "area", label: "GSF", off: true }, { id: "occ", label: "Occupancy" },
+  { id: "rent", label: "Rent/sf", off: true }, { id: "mkt", label: "Market rent/sf", off: true },
+  { id: "noi", label: "NOI/yr" }, { id: "v", label: "Value" }, { id: "debt", label: "Debt", off: true },
+  { id: "dscr", label: "DSCR" }, { id: "cf", label: "Cash flow/mo" }, { id: "walt", label: "WALT", off: true },
+  { id: "dmd", label: "Demand", off: true }, { id: "score", label: "Score", off: true }, { id: "trend", label: "24 mo trend lines", off: true },
+];
 /** Nothing picked: the package desk then shows only a sale already running. */
 const NO_ROWS: string[] = [];
 
@@ -84,10 +95,11 @@ export function PortfolioPage() {
   // see engine/portfolio.ts for why the sum of the parts is not the price.
   const [bundling, setBundling] = useState(false);
   const [bundle, setBundle] = useState<string[]>([]);
-  const [only, setOnly] = useState({ type: "", alarm: false, q: "" });
+  const [only, setOnly] = useState({ type: "", alarm: false, q: "", common: "" });
   // a long book picks buildings for any of the group's actions; the package is one of them, and its desk opens when asked
   const [packaging, setPackaging] = useState(false);
   const [working, setWorking] = useState(false);
+  const cols = useColumns("portfolio", COLS);
   if (!holdings.length && !Object.keys(game.developments).length) {
     return (
       <div>
@@ -213,17 +225,23 @@ export function PortfolioPage() {
   };
   rows.sort(cmp);
   const ranked = sort.key === "noi" && sort.dir === -1;
-  // Property … menu. Extra lead cells when ranking or bundling.
-  const bookCols = 14 + (ranked ? 1 : 0) + (bundling ? 1 : 0);
+  const shown = COLS.filter((c) => c.id !== "trend" && cols.has(c.id)), trends = cols.has("trend");
+  // The address, the row's menu, and extra lead cells when ranking or bundling.
+  const bookCols = 2 + shown.length + (ranked ? 1 : 0) + (bundling ? 1 : 0);
   // ONE TYPE, OR ONLY WHAT WANTS LOOKING AT: what a row says under its address, or a figure on it in red
   const types = [...new Set(rows.map((r) => r.cls))].sort();
   const type = types.includes(only.type) ? only.type : "";
   const alarm = (r: PRow) => (needs.get(r.h.bbl)?.length ?? 0) > 0 || !!game.workouts?.[r.h.bbl] || !!r.h.loan?.sweep
     || !!testNote(r) || fallenCover(r) || uncovered(r.dscr) || r.cf < 0;
   // NEEDS YOU (UI_IMPROVEMENTS_PLAN §5): the map docket's own rows, by building
-  const needs = needsByBbl(docket);
+  // One row of the docket that names most of the book ("Parts due at 17 buildings") is no warning on any one of them:
+  // it is said once, over the table (DECLUTTER.md rule 4).
+  // Worn parts and empty space only: no cash for repairs stays on its rows.
+  const common = docket.filter((it) => /^(parts|vacant)-fold/.test(it.key) && (it.bbls?.length ?? 0) > Math.max(3, rows.length / 2));
+  const among = common.find((it) => it.key === only.common)?.bbls;
+  const needs = needsByBbl(docket.filter((it) => !common.includes(it)));
   const long = rows.length >= FILTER_FROM, needle = long ? only.q.trim().toLowerCase() : "";
-  const listed = rows.filter((r) => (!type || r.cls === type) && (!only.alarm || alarm(r))
+  const listed = rows.filter((r) => (!type || r.cls === type) && (!only.alarm || alarm(r)) && (!among || among.includes(r.h.bbl))
     && (!needle || r.addr.toLowerCase().includes(needle) || (r.rec?.districtName ?? "").toLowerCase().includes(needle) || r.h.tenants.some((t) => t.name.toLowerCase().includes(needle))));
   const schemes = holdings.filter((h) => h.devDraft && !game.developments[h.bbl]);
   const assessmentWatch = holdings.flatMap((h) => {
@@ -243,6 +261,22 @@ export function PortfolioPage() {
         {label}{on ? (sort.dir === 1 ? " ▲" : " ▼") : ""}
       </th>
     );
+  };
+
+  const HEADS: Record<string, ReactElement> = {
+    cls: <H k="cls" label="Type" desc={false} />,
+    area: <H k="area" label="GSF" num />,
+    occ: <H k="occ" label="Occ" num title="Occupancy. Leased / leasable area." />,
+    rent: <H k="rentPsf" label="Rent/sf" num title="Average in-place rent, per year." />,
+    mkt: <H k="mktPsf" label="Market/sf" num title="Market rent of the leased space, per year." />,
+    noi: <H k="noi" label="NOI/yr" num />,
+    v: <H k="v" label="Value" num title="Appraised value." />,
+    debt: <H k="debt" label="Debt" num title="Mortgage, mezzanine and share of the portfolio facility." />,
+    dscr: <H k="dscr" label="DSCR" num title="Debt Service Coverage Ratio. Last month's NOI / debt service." />,
+    cf: <H k="cf" label="CF/mo" num title="Cash flow. NOI less debt service." />,
+    walt: <H k="walt" label="WALT" num />,
+    dmd: <H k="dmd" label="Demand" num title="Location demand, 0 to 100." />,
+    score: <H k="score" label="Score" num title="Location, structure, condition and age, 0 to 100." />,
   };
 
   // ---- exposure ------------------------------------------------------------
@@ -307,7 +341,7 @@ export function PortfolioPage() {
   const busy = game.portfolioSale;
 
   return (
-    <div>
+    <div className="book">
       {defaults.length > 0 && (
         <>
           <div className="page-section-head neg">In default</div>
@@ -337,105 +371,68 @@ export function PortfolioPage() {
           </table>
         </>
       )}
-      <div className="book-sums">
-        {/* What the totals row under the book does not carry. */}
-        <table className="tb">
-          <thead><tr><th>Portfolio</th><th className="n">{[built.length || !rows.length ? count(built.length, "building") : "", lots > 0 ? count(lots, "lot") : ""].filter(Boolean).join(", ")}</th></tr></thead>
-          <tbody>
-            <tr><td>Equity</td><td className={"n" + (totV - totD < 0 ? " neg" : "")}><b>{usd(totV - totD)}</b></td></tr>
-            {shared && <tr><td>{fundName(game)}'s part</td><td className="n">{usd(totV - totD - mine((x) => x.equity))}</td></tr>}
-            {shared && <tr><td>Your part</td><td className={"n" + (mine((x) => x.equity) < 0 ? " neg" : "")}><b>{usd(mine((x) => x.equity))}</b></td></tr>}
-            <tr><td>Cost basis</td><td className="n">{usd(cost)}</td></tr>
-            <tr><td>Unrealized gain</td><td className={"n" + (gain < 0 ? " neg" : "")}>{usdSigned(gain)}, {cost > 0 ? pctSigned(gain / cost, 0) : "0%"}</td></tr>
-            {/* PER FOOT (owner, 2026-11-30): what the book is worth a foot against what it cost. */}
-            {builtSf > 0 && <tr><td>Value/GSF</td><td className="n">${(built.reduce((a, r) => a + r.v, 0) / builtSf).toFixed(0)}, cost ${(built.reduce((a, r) => a + costPaid(r.h), 0) / builtSf).toFixed(0)}</td></tr>}
-          </tbody>
-        </table>
-        {exposure.roll > 0 && (
-          <table className="tb">
-            <thead><tr><th>Exposure</th><th /></tr></thead>
-            <tbody>
-              {exposure.topTenant && (
-                <tr><td>Largest tenant</td><td className={"n" + (exposure.topTenant.share > 0.2 ? " warn" : "")}>{`${exposure.topTenant.name}, ${pc(exposure.topTenant.share)} of rent`}</td></tr>
-              )}
-              {/* the year-by-year shape of the roll and the debt lives on the desk that acts on it */}
-              <tr><td><button type="button" className="tb-link" onClick={() => setPage("leasing")}>Leases expiring in 24 mo</button></td><td className={"n" + (exposure.rollShare > 0.3 ? " warn" : "")}>{pc(exposure.rollShare)} of rent</td></tr>
-              <tr><td><button type="button" className="tb-link" onClick={() => setPage("debt", "Loans due")}>Loans due in 36 mo</button></td><td className={"n" + (exposure.wallShare > 0.4 ? " warn" : "")}>{usd(exposure.matWall)}, {pc(exposure.wallShare)} of debt</td></tr>
-              {totD > 0 && <tr><td>Average loan maturity</td><td className={"n" + (exposure.wam < 3 ? " warn" : "")}>{exposure.wam.toFixed(1)} yr</td></tr>}
-              <tr><td>Floating-rate debt</td><td className={"n" + (exposure.floatShare > 0.5 ? " warn" : "")}>{pc(exposure.floatShare)} of debt</td></tr>
-            </tbody>
-          </table>
+      <KeyFigures items={[
+        { label: "Equity", value: usd(totV - totD), exact: usdExact(totV - totD), tone: totV - totD < 0 && "bad", note: shared && `Your part ${usd(mine((x) => x.equity))}` },
+        { label: "Unrealized gain", value: usdSigned(gain), exact: usdExact(gain), tone: gain < 0 && "bad", note: cost > 0 && pctSigned(gain / cost, 0) },
+        exposure.roll > 0 && { label: "Leases expiring in 24 mo", value: pc(exposure.rollShare), note: "of rent", onClick: () => setPage("leasing") },
+        totD > 0 && { label: "Loans due in 36 mo", value: usd(exposure.matWall), exact: usdExact(exposure.matWall), note: `${pc(exposure.wallShare)} of debt`, onClick: () => setPage("debt", "Loans due") },
+      ]} />
+      {/* ONE LINE OF CONTROLS: find a building; what is rare is in the two menus */}
+      <div className="btn-row book-filter">
+        {long && (
+          <input className="input" placeholder="Address, district or tenant" aria-label="Search portfolio" value={only.q}
+            onChange={(e) => setOnly({ ...only, q: e.target.value })} />
         )}
-      </div>
-      <div className="btn-row" style={{ marginTop: 16 }}>
-        <button type="button" className="btn" onClick={() => useStore.getState().showBookOnMap()}>Show on map</button>
-        {/* A DISABLED BUTTON WITH A REASON, NOT A BUTTON THAT VANISHED: one
-            package at a time, so an unsolicited bid switches this off. */}
-        {holdings.length >= 2 && (
-          <button className={"btn" + (bundling ? " btn-on" : "")}
-            disabled={!!busy && !long}
-            onClick={() => { setBundling(!bundling); setPackaging(false); if (bundling) setBundle([]); }}
-            title={busy && !long
-              ? (busy.unsolicited
-                ? `Answer the bid from ${busy.bids?.[0]?.name ?? "the buyer"} for ${busy.bbls.length} buildings first`
-                : `A package of ${busy.bbls.length} buildings is already listed`)
-              : undefined}>
-            {long ? (bundling ? "Done selecting" : "Select buildings") : bundling ? `Package, ${bundle.length} selected` : "Sell as package"}
-          </button>
+        {long && types.length > 1 && (
+          <select value={type} aria-label="Type" onChange={(e) => setOnly({ ...only, type: e.target.value })}>
+            <option value="">All types</option>
+            {types.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
         )}
-        {bundling && !long && bundle.length > 0 && (
-          <button className="btn" onClick={() => setBundle([])}>Clear</button>
+        {long && (
+          <button type="button" className={"btn btn-sm" + (only.alarm ? " btn-on" : "")} aria-pressed={only.alarm}
+            onClick={() => setOnly({ ...only, alarm: !only.alarm })}>Needs attention, {rows.filter(alarm).length}</button>
         )}
+        {bundling && <button type="button" className="btn btn-sm btn-on" onClick={() => { setBundling(false); setPackaging(false); setBundle([]); }}>{long ? "Done selecting" : `Cancel package, ${bundle.length} selected`}</button>}
         {bundling && !long && (
           /* The only deeds it cannot take are the ones under a crane, which no
              sale of any kind will convey, and the fund's: a package is one book
              (listPortfolio refuses a mix), so the fund's has its own button. */
-          <button className="btn"
+          <button type="button" className="btn btn-sm"
             onClick={() => setBundle(rows.filter((r) => !game.developments[r.h.bbl] && !onFundBook(game, r.h.bbl)).map((r) => r.h.bbl))}>
             Select all owned
           </button>
         )}
         {bundling && !long && rows.some((r) => onFundBook(game, r.h.bbl)) && (
-          <button className="btn"
+          <button type="button" className="btn btn-sm"
             onClick={() => setBundle(rows.filter((r) => !game.developments[r.h.bbl] && onFundBook(game, r.h.bbl)).map((r) => r.h.bbl))}>
             Select all in {fundName(game)}
           </button>
         )}
+        <span className="controls-end">
+          <ColumnsMenu of={cols} />
+          <Menu label="More" items={[
+            { label: "Show on map", act: () => useStore.getState().showBookOnMap() },
+            // A DISABLED CHOICE WITH A REASON, NOT ONE THAT VANISHED: one package at a time, so an unsolicited bid switches this off.
+            ...(holdings.length >= 2 && !bundling ? [{
+              label: long ? "Select buildings" : "Sell as package", act: () => { setBundling(true); setPackaging(false); },
+              why: busy && !long
+                ? (busy.unsolicited
+                  ? `Answer the bid from ${busy.bids?.[0]?.name ?? "the buyer"} for ${busy.bbls.length} buildings first`
+                  : `A package of ${busy.bbls.length} buildings is already listed`)
+                : undefined,
+            }] : []),
+          ]} />
+        </span>
       </div>
+      {common.map((it) => (
+        <button key={it.key} type="button" className="book-common" aria-pressed={only.common === it.key}
+          onClick={() => setOnly({ ...only, common: only.common === it.key ? "" : it.key })}>{it.title}{only.common === it.key && ". Show all"}</button>
+      ))}
       {/* The desk sits UNDER the controls that feed it. Mounted above them, a
           player ticking their way down a thirty-building book pushed the panel
           holding the list button off the top of the screen. */}
       {!long && <PortfolioSaleDesk bundle={bundle} clear={() => { setBundle([]); setBundling(false); }} />}
-      {schemes.length > 0 && (
-        <table className="tb book-drafts">
-          <thead><tr><th>Draft building plans</th><th>Use</th><th className="n">Floors</th></tr></thead>
-          <tbody>
-            {schemes.map((h) => (
-              <tr key={h.bbl}>
-                <td><button type="button" className="tb-link" onClick={() => open(h.bbl, "build")}>{resolveRec(parcels, game, h.bbl)?.address ?? h.bbl}</button></td>
-                <td>{devUseLabel(h.devDraft!.use)}</td>
-                <td className="n">{h.devDraft!.floors}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {/* ONE ROW A BUILDING (cleanup plan §3): its actions sit behind one menu,
-          and what is going on there is the line under its address. */}
-      {rows.length >= FILTER_FROM && (
-        <div className="btn-row book-filter">
-          <input className="input" placeholder="Address, district or tenant" aria-label="Search portfolio" value={only.q}
-            onChange={(e) => setOnly({ ...only, q: e.target.value })} />
-          {types.length > 1 && (
-            <select value={type} aria-label="Type" onChange={(e) => setOnly({ ...only, type: e.target.value })}>
-              <option value="">All types</option>
-              {types.map((t) => <option key={t} value={t}>{t}</option>)}
-            </select>
-          )}
-          <button type="button" className={"btn btn-sm" + (only.alarm ? " btn-on" : "")} aria-pressed={only.alarm}
-            onClick={() => setOnly({ ...only, alarm: !only.alarm })}>Needs attention, {rows.filter(alarm).length}</button>
-        </div>
-      )}
       {long && bundling && (() => {
         const picked = bundle.filter((b) => game.holdings[b]).map((b) => rows.find((r) => r.h.bbl === b)).filter((r) => r !== undefined);
         const free = listed.filter((r) => !game.developments[r.h.bbl]), all = free.length > 0 && free.every((r) => bundle.includes(r.h.bbl));
@@ -470,24 +467,13 @@ export function PortfolioPage() {
       {long && !(bundling && packaging) && <PortfolioSaleDesk bundle={NO_ROWS} clear={() => {}} />}
       {/* the book scrolls sideways inside its card on a narrow window, rather than running off it */}
       <div className="book-wrap">
-      <table className="tbl tbl-book tbl-book-one">
+      <table className={"tbl tbl-book tbl-book-one" + (shown.length > 8 ? " tbl-book-all" : "")}>
         <thead>
           <tr>
             {bundling && <th></th>}
             {ranked && <th className="num">#</th>}
             <H k="addr" label="Property" desc={false} />
-            <H k="cls" label="Type" desc={false} />
-            <H k="area" label="GSF" num />
-            <H k="occ" label="Occ" num title="Occupancy. Leased / leasable area." />
-            <H k="rentPsf" label="Rent/sf" num title="Average in-place rent, per year." />
-            <H k="noi" label="NOI/yr" num />
-            <H k="v" label="Value" num title="Appraised value." />
-            <H k="debt" label="Debt" num title="Mortgage, mezzanine and share of the portfolio facility." />
-            <H k="dscr" label="DSCR" num title="Debt Service Coverage Ratio. Last month's NOI / debt service." />
-            <H k="cf" label="CF/mo" num title="Cash flow. NOI less debt service." />
-            <H k="walt" label="WALT" num />
-            <H k="dmd" label="Demand" num title="Location demand, 0 to 100." />
-            <H k="score" label="Score" num title="Location, structure, condition and age, 0 to 100." />
+            {shown.map((c) => <Fragment key={c.id}>{HEADS[c.id]}</Fragment>)}
             <th></th>
           </tr>
         </thead>
@@ -505,33 +491,32 @@ export function PortfolioPage() {
               && !game.groundLeases?.[h.bbl]
               && !dv;
             const tested = testNote({ test, dscr: cover }), fallen = fallenCover({ h, noi, test, dscr: cover });
-            // THE MARKET BESIDE THE ROW'S OWN RENT (owner, 2026-12-12). `rentPsf` is
-            // every lease on the roll at its contract rent and the let flats at what
-            // they pay, over the feet let. The market is weighted the same way and is
-            // what leases sign at after free rent and fit-out, as the file and Leasing
-            // print it: each shop at its use's market, the flats at the mark their
-            // roll is held against (`flatsMarkPsf`).
-            const rentLow = rentPsf > 0 && rentPsf < mktPsf * 0.92 ? mktPsf : null;
             const signedSf = (dv?.signed ?? []).reduce((a, x) => a + x.sf, 0);
-            const asks = needs.get(h.bbl) ?? [];
-            const bits = [
-              wk ? lowerFirst(dueWords(game, wk)) : null,
-              fallen ? `DSCR ${coverFmt(inPlaceCover(h.loan, noi), "x")} on current NOI, min ${test!.min.toFixed(2)}x` : tested ? `${lowerFirst(tested.label)}: ${tested.words}` : null,
-              dv ? `under construction to ${monthLabel(dv.deliverM)}${signedSf > 0 ? `, ${((signedSf / Math.max(1, dv.sf)) * 100).toFixed(0)}% pre-leased` : ""}` : null,
-              h.loan?.sweep && !asks.some((n) => n.label === "Cash sweep") ? "cash sweep" : null,
-              h.sale ? `for sale at ${usd(h.sale.ask)}` : null,
-              rentLow !== null ? `market rent $${rentLow.toFixed(2)}/sf` : null,
-              h.renovatingUntilM !== undefined && game.month < h.renovatingUntilM ? `renovation to ${monthLabel(h.renovatingUntilM)}` : null,
-              h.program ? "capital work under way" : null,
-              siteDeeds(game, h.bbl).length > 1 ? "assembled site" : null,
-              game.btsProspects?.[h.bbl] ? (asks.some((n) => n.label === "Build-to-suit signed") ? null : "build-to-suit signed") : h.btsOffer ? "build-to-suit offered" : null,
-              game.groundLeases?.[h.bbl] ? "ground leased" : h.groundOffer ? "ground lease offered" : null,
-              !dv && h.devDraft ? "draft plan" : null,
-              !h.loan && game.facility?.bbls.includes(h.bbl) ? "in portfolio facility" : null,
-            ].filter(Boolean).join("; ");
+            const asks = needs.get(h.bbl) ?? [], asked = (l: string) => asks.some((n) => n.label === l);
+            // ONE LINE UNDER THE ADDRESS, the worst; the rest behind its "+2" (DECLUTTER.md rule 4). What costs money first,
+            // then what waits for an answer, then what is going on there.
+            const say = (label: string | null | false | undefined, tab: PropertyTab = "summary", bad = false): Warn[] =>
+              (label ? [{ label: capFirst(label), bad, plain: !bad, act: () => open(h.bbl, tab) }] : []);
+            const said: Warn[] = [
+              ...say(wk && dueWords(game, wk), "summary", true),
+              ...say(fallen && `DSCR ${coverFmt(inPlaceCover(h.loan, noi), "x")} on current NOI, min ${test!.min.toFixed(2)}x`, "money", true),
+              // (a test that is close is a warning, not only what is going on there)
+              ...say(!fallen && tested && `${tested.label}: ${tested.words}`, "money", !!tested?.failing).map((w) => ({ ...w, plain: false })),
+              ...asks.map((n) => ({ id: n.key, label: n.label, bad: n.red, act: () => open(h.bbl, n.tab) })),
+              ...say(h.loan?.sweep && !asked("Cash sweep") && "cash sweep", "money", true),
+              ...say(h.sale && `for sale at ${usd(h.sale.ask)}`, "deal"),
+              ...say(dv && `under construction to ${monthLabel(dv.deliverM)}${signedSf > 0 ? `, ${((signedSf / Math.max(1, dv.sf)) * 100).toFixed(0)}% pre-leased` : ""}`, "build"),
+              ...say(h.renovatingUntilM !== undefined && game.month < h.renovatingUntilM && `renovation to ${monthLabel(h.renovatingUntilM)}`, "works"),
+              ...say(h.program && "capital work under way", "works"),
+              ...say(game.btsProspects?.[h.bbl] ? !asked("Build-to-suit signed") && "build-to-suit signed" : h.btsOffer && "build-to-suit offered"),
+              ...say(game.groundLeases?.[h.bbl] ? "ground leased" : h.groundOffer && "ground lease offered"),
+              ...say(!dv && h.devDraft && "draft plan", "build"),
+              ...say(siteDeeds(game, h.bbl).length > 1 && "assembled site"),
+              ...say(!h.loan && game.facility?.bbls.includes(h.bbl) && "in portfolio facility"),
+            ];
             // THE ROW'S VERBS, ONE MENU. Every action the row offered is
             // still here; each opens the same desk under the row it did.
-            const menu: RowMenuItem[] = [];
+            const menu: MenuItem[] = [];
             const noSale = whyNoSale(game, h.bbl, h);
             if (h.sale) {
               menu.push({ label: "Take off market", act: () => delistSale(h.bbl) });
@@ -571,6 +556,29 @@ export function PortfolioPage() {
                 act: () => setAssembleRow(assembleRow === h.bbl ? null : h.bbl),
               });
             }
+            const cells: Record<string, ReactElement> = {
+              cls: <td className="book-type">{cls}</td>,
+              area: <td className="num">{h.groundLeased || !rec || !rec.bldgArea ? "" : Math.round(rec.bldgArea).toLocaleString()}</td>,
+              occ: <td className="num book-occ">
+                {dv || h.groundLeased || rec?.class === "land" || !or ? ""
+                  : <>{trends && <Trend h={h} i={1} label="Occupancy" fmt={(x) => `${Math.round(x / 10)}%`} />}{occLabel(or)}</>}
+              </td>,
+              // WHAT THE ROLL ACTUALLY COLLECTS, per foot. A vacant building has no contract rent: do not print the ask.
+              rent: <td className="num">{leasedAll > 0 && rentPsf > 0 && !h.groundLeased ? `$${rentPsf.toFixed(2)}` : ""}</td>,
+              // THE MARKET BESIDE THE ROW'S OWN RENT (owner, 2026-12-12), weighted the same way: what leases sign at after free
+              // rent and fit-out, each shop at its use's market, the flats at the mark their roll is held against (`flatsMarkPsf`).
+              mkt: <td className="num">{leasedAll > 0 && mktPsf > 0 && !h.groundLeased ? `$${mktPsf.toFixed(2)}` : ""}</td>,
+              noi: <td className="num book-trend" title={usdExact(noi)}>{trends && <Trend h={h} i={3} label="NOI" fmt={(x) => usd(x)} />}{usdShort(noi)}</td>,
+              v: <td className="num" title={usdExact(v)}>{usd(v)}</td>,
+              debt: <td className="num" title={debt > 0 ? usdExact(debt) : undefined}>{debt > 0 ? usd(debt) : ""}</td>,
+              dscr: <td className={"num" + (uncovered(cover) ? " neg" : cover !== null && (cover < 1.2 || tested || fallen) ? " warn" : "")}>
+                {cover === null ? "" : coverFmt(cover, "x")}
+              </td>,
+              cf: <td className={"num nowrap" + (cf < 0 ? " neg" : "")} title={usdExact(cf)}>{usdShort(cf)}</td>,
+              walt: <td className="num">{wl === null ? "" : wl.toFixed(1) + " yr"}</td>,
+              dmd: <td className="num">{dmd >= 0 ? Math.round(dmd) : ""}</td>,
+              score: <td className="num">{score >= 0 ? Math.round(score) : ""}</td>,
+            };
             return (
             <Fragment key={h.bbl}>
             {/* a row opens the building's file; the map card is for clicks on the map (playtest F6) */}
@@ -605,36 +613,12 @@ export function PortfolioPage() {
               <td className="book-prop">
                 <div className="book-prop-in">
                 <span className="book-addr"><OwnerMark game={game} bbl={h.bbl} />{rec?.address ?? h.bbl}</span>
-                <span className="book-under">
-                {bits && <span className={"book-bits " + (wk || fallen || tested?.failing ? "neg" : "dim")}>{bits[0].toUpperCase() + bits.slice(1)}</span>}
-                {/* NEEDS YOU (§5): the docket's rows for this building, a link each */}
-                {asks.map((n) => (
-                  <button key={n.key} type="button" className={"tb-link" + (n.red ? " neg" : "")}
-                    onClick={(e) => { e.stopPropagation(); useStore.getState().openProperty(h.bbl, n.tab); }}>{n.label}</button>
-                ))}
-                </span>
+                <span className="book-under"><OneWarning of={said} /></span>
                 </div>
               </td>
-              <td className="book-type">{cls}</td>
-              <td className="num">{h.groundLeased || !rec || !rec.bldgArea ? "" : Math.round(rec.bldgArea).toLocaleString()}</td>
-              <td className="num book-occ">
-                {dv || h.groundLeased || rec?.class === "land" || !or ? ""
-                  : <><Trend h={h} i={1} label="Occupancy" fmt={(x) => `${Math.round(x / 10)}%`} />{occLabel(or)}</>}
-              </td>
-              {/* WHAT THE ROLL ACTUALLY COLLECTS, per foot. A vacant building has no contract rent: do not print the ask. */}
-              <td className={"num" + (rentLow !== null ? " warn" : "")}>{!h.groundLeased && rec && rec.class !== "land" && leasedAll > 0 && rentPsf > 0 ? `$${rentPsf.toFixed(2)}` : ""}</td>
-              <td className={"num book-trend" + (noi < 0 ? " neg" : "")}><Trend h={h} i={3} label="NOI" fmt={(x) => usd(x)} />{usd(noi)}</td>
-              <td className="num">{usd(v)}</td>
-              <td className="num">{debt > 0 ? usd(debt) : ""}</td>
-              <td className={"num" + (uncovered(cover) ? " neg" : cover !== null && (cover < 1.2 || tested || fallen) ? " warn" : "")}>
-                {cover === null ? "" : coverFmt(cover, "x")}
-              </td>
-              <td className={"num nowrap" + (cf < 0 ? " neg" : "")}>{usd(cf)}</td>
-              <td className="num">{wl === null ? "" : wl.toFixed(1) + " yr"}</td>
-              <td className={"num" + (dmd >= 70 ? " pos" : dmd >= 0 && dmd < 40 ? " dim" : "")}>{dmd >= 0 ? Math.round(dmd) : ""}</td>
-              <td className={"num" + (score >= 70 ? " pos" : score >= 0 && score < 40 ? " dim" : "")}>{score >= 0 ? Math.round(score) : ""}</td>
+              {shown.map((c) => <Fragment key={c.id}>{cells[c.id]}</Fragment>)}
               <td>
-                <RowMenu items={menu} />
+                <Menu quiet items={menu} />
               </td>
             </tr>
             {listRow === h.bbl && (
@@ -674,11 +658,9 @@ export function PortfolioPage() {
                 </span></span>
                 </div>
               </td>
-              <td className="book-type">{devUseLabel(dv.use)}</td>
-              <td className="num">{Math.round(dv.sf).toLocaleString()}</td>
-              <td></td><td></td><td></td><td></td>
-              <td className="num">{usd(dv.loanBalance)}</td>
-              <td></td><td></td><td></td><td></td><td></td><td></td>
+              {shown.map((c) => c.id === "cls" ? <td key={c.id} className="book-type">{devUseLabel(dv.use)}</td>
+                : <td key={c.id} className="num">{c.id === "area" ? Math.round(dv.sf).toLocaleString() : c.id === "debt" ? usd(dv.loanBalance) : ""}</td>)}
+              <td></td>
             </tr>
           ))}
         </tbody>
@@ -697,17 +679,15 @@ export function PortfolioPage() {
                 {bundling && <td></td>}
                 {ranked && <td></td>}
                 <td>Total, {listed.length === rows.length ? rows.length : `${listed.length} of ${rows.length}`}</td>
+                {shown.map((c) => <td key={c.id} className={"num" + (c.id === "cf" && T((r) => r.cf) < 0 ? " neg" : "")}>{
+                  c.id === "area" ? Math.round(T((r) => (r.h.groundLeased || !r.rec ? 0 : r.rec.bldgArea))).toLocaleString()
+                    : c.id === "occ" ? (occT === null ? "" : `${(occT * 100).toFixed(1)}%`)
+                    // leased-feet weighted, flats at the rent they pay
+                    : c.id === "rent" && T((r) => r.leasedAll) > 0 ? `$${(T((r) => r.rentYr) / T((r) => r.leasedAll)).toFixed(2)}`
+                    : c.id === "noi" ? usd(T((r) => r.noi)) : c.id === "v" ? usd(T((r) => r.v))
+                    : c.id === "debt" ? usd(T((r) => r.debt)) : c.id === "cf" ? usdShort(T((r) => r.cf)) : ""
+                }</td>)}
                 <td></td>
-                <td className="num">{Math.round(T((r) => (r.h.groundLeased || !r.rec ? 0 : r.rec.bldgArea))).toLocaleString()}</td>
-                <td className="num">{occT === null ? "" : `${(occT * 100).toFixed(1)}%`}</td>
-                {/* leased-feet weighted, flats at the rent they pay */}
-                <td className="num">{T((r) => r.leasedAll) > 0 ? `$${(T((r) => r.rentYr) / T((r) => r.leasedAll)).toFixed(2)}` : ""}</td>
-                <td className={"num" + (T((r) => r.noi) < 0 ? " neg" : "")}>{usd(T((r) => r.noi))}</td>
-                <td className="num">{usd(T((r) => r.v))}</td>
-                <td className="num">{usd(T((r) => r.debt))}</td>
-                <td></td>
-                <td className={"num" + (T((r) => r.cf) < 0 ? " neg" : "")}>{usd(T((r) => r.cf))}</td>
-                <td colSpan={5}></td>
               </tr>
             </tfoot>
           );
@@ -723,62 +703,49 @@ export function PortfolioPage() {
           <button type="button" className="linkish" onClick={() => setPage("books", "Property tax appeals")}>View appeals</button>
         </div>
       )}
+      {schemes.length > 0 && (
+        <table className="tb book-drafts">
+          <thead><tr><th>Draft building plans</th><th>Use</th><th className="n">Floors</th></tr></thead>
+          <tbody>
+            {schemes.map((h) => (
+              <tr key={h.bbl}>
+                <td><button type="button" className="tb-link" onClick={() => open(h.bbl, "build")}>{resolveRec(parcels, game, h.bbl)?.address ?? h.bbl}</button></td>
+                <td>{devUseLabel(h.devDraft!.use)}</td>
+                <td className="n">{h.devDraft!.floors}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <div className="book-sums">
+        {/* What neither the figures at the top nor the totals row carry. */}
+        <table className="tb">
+          <thead><tr><th>Portfolio</th><th className="n">{[built.length || !rows.length ? count(built.length, "building") : "", lots > 0 ? count(lots, "lot") : ""].filter(Boolean).join(", ")}</th></tr></thead>
+          <tbody>
+            {shared && <tr><td>{fundName(game)}'s part</td><td className="n">{usd(totV - totD - mine((x) => x.equity))}</td></tr>}
+            <tr><td>Cost basis</td><td className="n">{usd(cost)}</td></tr>
+            {/* PER FOOT (owner, 2026-11-30): what the book is worth a foot against what it cost. */}
+            {builtSf > 0 && <tr><td>Value/GSF</td><td className="n">${(built.reduce((a, r) => a + r.v, 0) / builtSf).toFixed(0)}, cost ${(built.reduce((a, r) => a + costPaid(r.h), 0) / builtSf).toFixed(0)}</td></tr>}
+          </tbody>
+        </table>
+        {exposure.roll > 0 && (
+          <table className="tb">
+            <thead><tr><th>Exposure</th><th /></tr></thead>
+            <tbody>
+              {exposure.topTenant && (
+                <tr><td>Largest tenant</td><td className="n">{`${exposure.topTenant.name}, ${pc(exposure.topTenant.share)} of rent`}</td></tr>
+              )}
+              {totD > 0 && <tr><td>Average loan maturity</td><td className="n">{exposure.wam.toFixed(1)} yr</td></tr>}
+              <tr><td>Floating-rate debt</td><td className="n">{pc(exposure.floatShare)} of debt</td></tr>
+            </tbody>
+          </table>
+        )}
+      </div>
       <ReturnsToDate rows={rows} />
       <Concentration />
       {/* History reads under the living book: what left, when, and what
           leaving returned. The career strip lives on Firm → The Record. */}
       <ExitsRecord />
-    </div>
-  );
-}
-
-interface RowMenuItem { label: string; act: () => void; note?: string; on?: boolean; /** why it is off; set, it is */ why?: string }
-
-/** The row's verbs behind one button: opens on click, closes on a pick or a click elsewhere. */
-function RowMenu({ items }: { items: RowMenuItem[] }) {
-  // where the list hangs, on the window: inside the table its frame cut the list off under the last rows
-  const [at, setAt] = useState<{ right: number; top?: number; bottom?: number } | null>(null);
-  const btn = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLDivElement>(null);
-  const open = at !== null;
-  // a digit key or Back leaves the page without a click. The page stays mounted, hidden (RightPanel's
-  // kept desks), and the list is outside it, so it hung over the next page: shut it as the page hides.
-  useEffect(() => () => setAt(null), []);
-  useEffect(() => {
-    if (!open) return;
-    const off = (e: Event) => { if (!btn.current?.contains(e.target as Node) && !list.current?.contains(e.target as Node)) setAt(null); };
-    document.addEventListener("mousedown", off);
-    document.addEventListener("scroll", off, true);
-    // Escape closes the menu, not the page behind it (which left the menu floating over the map)
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); setAt(null); btn.current?.focus(); } };
-    window.addEventListener("keydown", esc, true);
-    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("scroll", off, true); window.removeEventListener("keydown", esc, true); };
-  }, [open]);
-  if (!items.length) return null;
-  const toggle = () => {
-    const r = btn.current?.getBoundingClientRect();
-    if (open || !r) { setAt(null); return; }
-    const right = window.innerWidth - r.right;
-    setAt(r.bottom + 48 * items.length > window.innerHeight ? { right, bottom: window.innerHeight - r.top + 3 } : { right, top: r.bottom + 3 });
-  };
-  return (
-    <div className="row-menu" onClick={(e) => e.stopPropagation()}>
-      <button ref={btn} type="button" className={"btn btn-sm row-menu-btn" + (open || items.some((i) => i.on) ? " btn-on" : "")}
-        aria-haspopup="menu" aria-expanded={open}
-        onClick={toggle}>
-        Actions
-      </button>
-      {at && createPortal(
-        <div className="row-menu-list" role="menu" ref={list} style={at}>
-          {items.map((i) => (
-            <button key={i.label} type="button" role="menuitem" disabled={!!i.why}
-              className={"row-menu-item" + (i.on ? " row-menu-on" : "")}
-              onClick={() => { setAt(null); i.act(); }}>
-              {i.label}
-              {(i.why ?? i.note) && <span className="row-menu-why">{i.why ?? i.note}</span>}
-            </button>
-          ))}
-        </div>, document.body)}
     </div>
   );
 }
@@ -1175,12 +1142,12 @@ function needsByBbl(items: DocketItem[]): Map<string, Need[]> {
     // (worn parts are one row for all their buildings: each still says so here)
     const of = (head === "parts-fold" || head === "repairs-fold" || head === "vacant-fold" ? it.bbls ?? [] : [it.bbl ?? it.attnKey?.split(":")[1]]).filter((b): b is string => !!b && /^\d{6,}$/.test(b));
     if (!of.length) continue;
-    const sale = head === "offer" || head === "sale-bids" || head === "sale-off" || head === "contract-close";
+    const sale = head === "offer" || head === "no-bids" || head === "sale-bids" || head === "sale-off" || head === "contract-close";
     // (an "arrears" row is this building's own loan payments, missed)
     const label = head === "loi" ? "LOI" : head === "lois" ? "LOIs" : head === "tenant-ask" ? "Tenant request" : head === "sweep" ? "Cash sweep"
       : head.includes("balloon") ? "Loan due" : head === "roll-cluster" || head === "lease-roll" ? "Lease expirations"
       : head === "deliver" || head === "delivered" ? "Delivery" : head.includes("arrears") ? "Missed payment" : head === "offer" ? "Offer"
-      : head === "sale-bids" ? "Bids" : head === "sale-off" ? "Sale is off" : head === "contract-close" ? "Closing" : head === "nonrenew" || head === "leaving" ? "Move-out" : head === "bts" ? "Build-to-suit signed" : head.startsWith("job-") ? "Construction" : head === "out" || head === "tenant-dark" ? "Tenant left" : head === "parts-fold" || head === "parts-due" ? "Parts due" : head === "capital-plan" || head === "repairs-fold" ? "Repairs" : head === "flats-empty" || head === "vacant" || head === "vacant-fold" ? "Vacancy" : head === "low-ask" ? "Asking price" : it.cat === "capital" ? "Debt" : "Review";
+      : head === "no-bids" ? "No bids" : head === "sale-bids" ? "Bids" : head === "sale-off" ? "Sale is off" : head === "contract-close" ? "Closing" : head === "nonrenew" || head === "leaving" ? "Move-out" : head === "bts" ? "Build-to-suit signed" : head.startsWith("job-") ? "Construction" : head === "out" || head === "tenant-dark" ? "Tenant left" : head === "parts-fold" || head === "parts-due" ? "Parts due" : head === "capital-plan" || head === "repairs-fold" ? "Repairs" : head === "flats-empty" || head === "vacant" || head === "vacant-fold" ? "Vacancy" : head === "low-ask" ? "Asking price" : it.cat === "capital" ? "Debt" : "Review";
     const tab: PropertyTab = head.startsWith("job-") ? "summary" : it.cat === "capital" ? "money" : sale ? "deal"
       : head === "loi" || head === "lois" || head === "out" || head === "tenant-ask" || head === "roll-cluster" || head === "lease-roll" || head === "nonrenew" || head === "leaving" || head.startsWith("vacant") ? "leasing" : "summary";
     const red = !!it.urgent || (it.due !== undefined && it.due - (useStore.getState().game?.month ?? 0) <= 1);

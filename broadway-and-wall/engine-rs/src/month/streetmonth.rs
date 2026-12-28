@@ -327,22 +327,24 @@ struct PCand { bbl: String, avail: f64, floor: f64, sc: f64, mkt: f64, place: f6
 struct Opt {
     /// its place on the rolls, or on the player's list of legs (`player`)
     at: usize,
-    take: f64, mkt: f64, ff: f64, ask: f64, post: f64, res: f64, worth: f64, tight: f64, mv: f64, joint: f64, u: f64, d_link: f64, d_work: f64,
+    take: f64, mkt: f64, ff: f64, ask: f64, post: f64, res: f64, worth: f64, sales: f64, want: f64, mv: f64, joint: f64, u: f64, d_link: f64, d_work: f64,
     stay: bool, player: bool, parts: Option<[f64; 5]>,
 }
 impl Opt {
     fn side(&self) -> DealSide { DealSide { post: self.post, joint: self.joint, res: self.res } }
-    /// This one, for a firm weighing it against the `feet` it is in: what each leaves it in dollars, and with the sales it would lose on less
-    /// floor than it needs (`tight`). By the foot, a shop's whole year spread over fewer feet, half the room looked twice as good, and of the
-    /// shops that moved 7 in 10 squeezed into under 0.8 of the room they need.
+    /// This one, for a firm weighing it against the `feet` it is in: what each leaves it in dollars, less the sales it would lose on less floor
+    /// than it makes them on now, or than it needs if that is less (`tight_psf`). By the foot, a shop's whole year spread over fewer feet, half
+    /// the room looked twice as good, and of the shops that moved 7 in 10 squeezed into under 0.8 of the room they need.
     fn over(&self, feet: f64) -> DealSide {
         let by = self.take / max(1.0, feet);
-        DealSide { post: self.post, joint: (self.joint - self.tight) * by, res: self.post - (self.post - self.res) * by }
+        DealSide { post: self.post, joint: (self.joint - tight_psf(self.sales, self.take, min(self.want, feet))) * by, res: self.post - (self.post - self.res) * by }
     }
 }
-/// What of a place's worth, $ a foot, is a shop's sales counted whole on less floor than it needs. A shop's worth is what its sales leave over the
-/// feet it takes; an office's is the foot's own.
-fn tight_psf(ks: &str, worth: f64, take: f64, need: f64) -> f64 { if tm::own_budgets(ks) { max(0.0, worth) * max(0.0, 1.0 - take / max(1.0, need)) } else { 0.0 } }
+/// What of a place's worth, $ a foot, is a shop's sales counted whole on `take` feet when it needs `need` for them
+fn tight_psf(sales: f64, take: f64, need: f64) -> f64 { sales * max(0.0, 1.0 - take / max(1.0, need)) }
+/// What of a place's worth, $ a foot, a firm makes on its whole floor: all of a shop's, whose worth is what its sales leave over the feet it takes; none
+/// of an office's, which is the foot's own
+fn sales_of(ks: &str, worth: f64) -> f64 { if tm::own_budgets(ks) { max(0.0, worth) } else { 0.0 } }
 fn sides(o: Option<&Opt>) -> Option<DealSide> { o.map(|x| x.side()) }
 
 struct View<'p> {
@@ -873,7 +875,7 @@ fn value_of(s: &mut GameState, v: &View, firm: &Tenant, budget: Option<f64>, k: 
     let going = v.going(s, k);
     let joint = worth + exp_of(&s.econ, ks, typ, term_m) - post - exp_of(&s.econ, ks, load, term_m) - mv + tm::liking(ks, mkt, going, cap) * u;
     let ff = tm::foot_factor(ks, fr);
-    Opt { at: ri, take, mkt, ff, ask: L.a.0, post, res, worth, tight: tight_psf(ks, worth, take, need), mv, joint, u, d_link: pc.1, d_work: pc.2, stay, player: false, parts: None }
+    Opt { at: ri, take, mkt, ff, ask: L.a.0, post, res, worth, sales: sales_of(ks, worth), want: need, mv, joint, u, d_link: pc.1, d_work: pc.2, stay, player: false, parts: None }
 }
 
 /// shop: the broker's shortlist, valued, best first
@@ -965,7 +967,7 @@ fn shop(s: &mut GameState, v: &View, firm: &Tenant, k: usize, want: f64, from: O
                 let res = match &p.book { Some(bk) if bk.a.0 > 0.0 => tm::reservation(bk, ks, ppost, term_m, false, false, v.months_to_let(s, k), &s.econ), _ => ppost };
                 if joint + ppost - res < 0.0 { continue; }
                 let fit = tm::tenant_quality_terms(ord(firm.quality, psc), psc).0;
-                out.push(Opt { at: pi, take, mkt: pmkt, ff: tm::foot_factor(ks, fr), ask: ppost, post: ppost, res, worth, tight: tight_psf(ks, worth, take, want), mv, joint, u, d_link: pc.1, d_work: pc.2,
+                out.push(Opt { at: pi, take, mkt: pmkt, ff: tm::foot_factor(ks, fr), ask: ppost, post: ppost, res, worth, sales: sales_of(ks, worth), want, mv, joint, u, d_link: pc.1, d_work: pc.2,
                     stay: false, player: true, parts: Some([cap, fit, pc.0 / max(1.0, take), ex, taste]) });
             }
             C::S(ri) => {
@@ -2446,7 +2448,7 @@ pub fn renewal_for_player(s: &mut GameState, dv: &mut DeskViews, firm: &mut Tena
         let r = min(c.post, most);
         return if r > 0.0 { Ok(Offer { bid: r / c.post, res: Some(most), ..Default::default() }) } else { Err(Goes::Rent) };
     };
-    let stay = Opt { take: c.sf, tight: 0.0, joint: worth - c.post, post: c.post, res, stay: true, ..o };
+    let stay = Opt { take: c.sf, joint: worth - c.post, post: c.post, res, stay: true, ..o };
     let there = o.over(c.sf);
     if !c.outgrown && !leaves_for(Some(&stay), &o) {
         let offer = players_offer(s, firm, ks, c.post, min(away, worth - there.joint - (there.post - there.res)), res, true, v.bbl_of(k, &o).to_string());
@@ -2587,7 +2589,7 @@ pub fn stay_odds(s: &mut GameState, dv: &mut DeskViews, firm: &Tenant, rec: &Par
         // even when this landlord comes down to its own least (`leaves_for`)
         let must = if c.outgrown { least } else { {
             let by = c.sf / max(1.0, take);
-            max(least, tight_psf(ks, floor_worth, take, want) + max((worth - c.post) * by + post, (worth - res) * by + least))
+            max(least, tight_psf(sales_of(ks, floor_worth), take, min(want, c.sf)) + max((worth - c.post) * by + post, (worth - res) * by + least))
         } };
         let liking = max(1e-9, tm::liking(ks, mkt, going, cap));
         let x = (must - there) / liking;

@@ -664,11 +664,25 @@ export declare function autoLeaseYear(s: GameState): {
     passed: number;
     walked: number;
     referred: number;
+    /** Tenants' requests for a rent cut, or to hand space back, that the team answered. */
+    granted: number;
+    refused: number;
     ne: number;
     deal: number;
     under: number;
     worst: number;
 };
+/**
+ * What a tenant's request turns on: the lawyer's bill for a yes, its covenant and firm, and the months its money lasts
+ * if you decline and if you grant (null: it makes money at that rent). Null when the request is gone.
+ */
+export declare function askRead(s: GameState, id: number): {
+    legal: number;
+    credit: number;
+    fid: number | null;
+    lastsM: number | null;
+    lastsYesM: number | null;
+} | null;
 /**
  * Does this letter still need the owner — popup, Deals queue, Skip stop?
  *

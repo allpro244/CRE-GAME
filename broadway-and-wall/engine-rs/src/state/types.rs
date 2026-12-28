@@ -4919,9 +4919,19 @@ pub struct GameStateReputation {
     pub m: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub sizeRank: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub held: Option<Vec<GameStateReputationHeldItem>>,
+    /// the live fund at the last quarterly read, once it is two years old
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub fund: Option<GameStateReputationFundItem>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub street: Option<JsMap<Band>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub streetSize: Option<JsMap<JsNum>>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub moved: Option<Vec<GameStateReputationMovedItem>>,
+}
+
+/// The live fund (`raisedM` names it) and what its investors have had and would have today, on each dollar.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[allow(non_snake_case)]
+pub struct GameStateReputationFundItem {
+    pub raisedM: JsNum,
+    pub mult: JsNum,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -7568,6 +7578,8 @@ pub struct Workout {
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub servicedMs: Option<JsNum>,
     pub missedMs: JsNum,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub saleM: Option<JsNum>,
+    /// The auction it called off, once it filed for another or while it waits.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub wasSaleM: Option<JsNum>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::state::opt_strict")] pub accrued: Option<JsNum>,
 }
 

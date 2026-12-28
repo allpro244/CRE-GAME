@@ -23,7 +23,8 @@ pub struct TestAhead {
 pub struct Fail { pub dscr: bool, pub test_m: f64, pub need: f64, pub at: f64, pub limit: f64, pub also: Option<(bool, f64, f64)> }
 
 /// The tests of the `within` months after this one, on the loan and the building as they stand.
-pub fn ahead(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h0: &Holding, within: f64) -> TestAhead {
+/// `rate_up`: points on the benchmark of a loan that floats, for what a higher rate would make of the same test.
+pub fn ahead(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h0: &Holding, within: f64, rate_up: f64) -> TestAhead {
     let mut out = TestAhead { first_m: None, fails: None };
     let Some(l0) = h0.loan.val() else { return out };
     let (min_dscr, max_ltv, ltv_on) = (l0.minDSCR.0, l0.maxLTV.0, pl::ltv_tested(l0));
@@ -53,6 +54,10 @@ pub fn ahead(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h0: &Hol
         }
         {
             let l = h.loan.val_mut().unwrap();
+            if super::balloon::floats(l) {
+                if l.cap.as_ref().is_some_and(|c| m >= c.expiresM.0) { l.cap = None; }
+                l.ratePct = JsNum(pl::floating_rate(s, l, rate_up));
+            }
             let paid = pl::scheduled_principal(l, m);
             l.balance = JsNum(max(0.0, l.balance.0 - paid));
         }

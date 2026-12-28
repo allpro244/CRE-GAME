@@ -11,6 +11,8 @@ use crate::jsnum::{max, round};
 use crate::month::{fund, monthclose, tables as T};
 use crate::state::types::{GameState, PlayerFund};
 
+/// The usual step of the Federal Reserve's target rate, in points (nation.rs): what a floating rate is read higher by.
+const RATE_STEP: f64 = 0.25;
 fn arg_num(a: &[Value], i: usize) -> f64 { a.get(i).and_then(Value::as_f64).unwrap_or(f64::NAN) }
 fn the_fund(s: &GameState) -> Option<&PlayerFund> { s.fund.as_ref().and_then(|f| f.val()) }
 fn at<T>(v: Option<&Vec<T>>, i: f64) -> Option<&T> { if i >= 0.0 && i.fract() == 0.0 { v.and_then(|x| x.get(i as usize)) } else { None } }
@@ -157,13 +159,17 @@ fn tax(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
             let Some(h) = s.holdings.get(b).cloned() else { return Some(Value::Null) };
             super::credit::with_town(s, |s, dv, p, snap| {
                 let Some(rec) = crate::month::lots::resolve_rec(p, s, snap, b) else { return Value::Null };
-                let t = crate::month::loantest::ahead(s, dv, &rec, &h, 12.0);
+                let t = crate::month::loantest::ahead(s, dv, &rec, &h, 12.0, 0.0);
+                // a loan that floats: the same test with its rate a quarter point higher, the usual step of the Fed's
+                let up = t.fails.as_ref().filter(|f| f.need > 0.0 && h.loan.val().is_some_and(crate::month::balloon::floats))
+                    .and_then(|f| crate::month::loantest::ahead(s, dv, &rec, &h, 12.0, RATE_STEP).fails.filter(|u| u.need > 0.0 && u.test_m == f.test_m)).map(|f| f.need);
                 let kind = |dscr: bool| if dscr { "DSCR" } else { "LTV" };
                 json!({ "firstM": t.first_m, "fails": t.fails.map(|f| {
                     let mut o = json!({ "kind": kind(f.dscr), "testM": f.test_m, "need": f.need, "at": f.at, "limit": f.limit });
                     if let Some((dscr, at, limit)) = f.also { o["also"] = json!({ "kind": kind(dscr), "at": at, "limit": limit }); }
+                    if let Some(n) = up { o["rateUp"] = json!(n); }
                     o
-                }) })
+                }), "paid": h.loan.val().and_then(|l| l.curedPaid).map_or(0.0, |v| v.0) })
             })
         }
         "exchangesTaxAtRisk" => json!(s.exchanges.iter().fold(0.0, |acc, ex| acc + exchange_tax_at_risk(ex))),

@@ -92,6 +92,7 @@ export const pctSigned = (frac: number, digits = 1): string => {
 export const endStop = (name: string): string => (name.endsWith(".") ? name : `${name}.`);
 
 /** "the Jessamine Estate" as a cell or a line begins with it. */
+export const lowerFirst = (x: string): string => (x ? x[0].toLowerCase() + x.slice(1) : x);
 export function capFirst<T extends string | null | undefined>(x: T): T { return (x ? x[0].toUpperCase() + x.slice(1) : x) as T; }
 
 /** What a job leaves once it is paid for, against the building left as it is. */

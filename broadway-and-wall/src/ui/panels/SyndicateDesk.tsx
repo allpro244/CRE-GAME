@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useStore } from "@/state/store";
 import { monthLabel, START_YEAR } from "@/shared/types";
 import { ffAvailable, syndicateView } from "@/iface/gen/syndicate";
@@ -7,6 +8,7 @@ import { cityAttractiveness, committedTotal } from "@/iface/gen/investors";
 import { INVESTOR_TYPES, EQUITY_PER_HEAD } from "@/shared/investors";
 import { resolveRec } from "@/iface/gen/value";
 import { usd } from "@/ui/format";
+import { fundName } from "@/ui/kit/Owner";
 
 /** A fraction as a whole percent. */
 const pts = (x: number) => `${x > 0 ? "+" : ""}${x.toFixed(1).replace("-", "−")}`;
@@ -41,7 +43,10 @@ export function SyndicateDesk() {
   const closed = [...(game.synClosed ?? [])].reverse();
   const rep = reputationNow(game);
   const terms = playerTerms(game);
-  const street = rankStreet(game).slice(0, 5);
+  const everyone = rankStreet(game), me = everyone.find((f) => f.id === "you");
+  // the five at the top, and you
+  const street = [...everyone.slice(0, 5), ...(me && me.rank > 5 ? [me] : [])];
+  const [allRows, setAllRows] = useState(false);
   const pending = game.reputation?.pending;
   // OUTSIDE MONEY RAISED: a syndicate live or wound up, a raise open, or a
   // fund (live or in the history). Until then the deal-by-deal record is the
@@ -50,6 +55,7 @@ export function SyndicateDesk() {
   const raisedOutside = live.length > 0 || closed.length > 0 || Object.keys(game.raises ?? {}).length > 0
     || !!game.fund || (game.fundHistory ?? []).length > 0;
   const evRows = rep.evidence.map((e) => {
+    if (e.kind === "fund") return { e, name: fundName(game), note: game.reputation?.fund ? `${game.reputation.fund.mult.toFixed(2)}x if wound up today${e.ev < 0 ? ", counts while under 0.90x" : ""}` : "" };
     const d = e.bbl ? game.reputation?.held?.find((x) => x.bbl === e.bbl) : undefined;
     if (!d) return { e, name: e.kind === "derived" ? "Firm growth" : e.label, note: e.offM ? `off the record ${monthLabel(e.offM)}` : "" };
     return { e, name: resolveRec(parcels, game, d.bbl)?.address ?? d.bbl, note: `${d.mult.toFixed(2)}x if sold today${e.ev < 0 ? ", counts while under 0.90x" : ""}` };
@@ -59,6 +65,8 @@ export function SyndicateDesk() {
   const growth = evRows.filter(({ e }) => e.kind === "derived"), rest = evRows.filter(({ e }) => e.kind !== "derived" && !(e.offM && e.offM <= game.month));
   const history = [...rest, ...(growth.length ? [{ ...growth[growth.length - 1], e: { ...growth[growth.length - 1].e, now: growth.reduce((a, x) => a + x.e.now, 0) } }] : [])];
   const hurts = evRows.some(({ e }) => e.now < 0);
+  // what weighs most first, for or against you
+  const rows = history.filter(({ e }) => e.now !== 0).sort((a, b) => Math.abs(b.e.now) - Math.abs(a.e.now));
   const closedOut = terms.perOwn <= 0;
   // what the investors' agreement pays, said in full: they come first, then the player's share of the profit
   const cuts = terms.promotes.map((p, i) => ({ p, over: terms.hurdles[i] })).filter((x) => x.p > 0);
@@ -83,7 +91,6 @@ export function SyndicateDesk() {
         {oneDeal && <Row k="Terms" v={deal} bad={closedOut} />}
         {oneDeal && <Row k="Investor match" v={closedOut ? "None" : `Up to $${terms.perOwn} per $1 of yours`} bad={closedOut} />}
         {(() => {
-          const me = street.length ? rankStreet(game).find((f) => f.id === "you") : undefined;
           return me ? <Row k="Size rank" v={`${ordinal(me.sizeRank)} of ${rep.of}`} title="By net worth" /> : null;
         })()}
       </div>
@@ -108,23 +115,26 @@ export function SyndicateDesk() {
         <table className="tbl" style={{ marginTop: 8 }}>
           <thead><tr><th>Score history</th><th>Date</th><th>Type</th><th title="Adds up to the score">Points now</th></tr></thead>
           <tbody>
-            {(hurts ? history.filter(({ e }) => e.now !== 0).sort((a, b) => a.e.now - b.e.now) : [...history].reverse()).slice(0, 10).map(({ e, name, note }, i) => (
+            {(allRows ? rows : rows.slice(0, 10)).map(({ e, name, note }, i) => (
               <tr key={i}>
                 <td>{name}{note ? <span className="dim">, {note}</span> : null}</td>
                 <td>{monthLabel(e.m)}</td>
-                <td>{e.kind === "investor" ? "Investor deal" : e.kind === "own" ? "Own equity" : e.kind === "derived" ? "Growth" : e.kind === "misconduct" ? "Misconduct" : "Loan or fund default"}</td>
+                <td>{e.kind === "investor" ? "Investor deal" : e.kind === "own" ? "Own equity" : e.kind === "derived" ? "Growth" : e.kind === "misconduct" ? "Misconduct" : e.kind === "fund" ? "Running fund" : "Loan or fund default"}</td>
                 <td style={{ color: e.now < 0 ? "var(--neg, #a33)" : undefined }}>{pts(e.now)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
+      {(raisedOutside || hurts) && rows.length > 10 && (
+        <button type="button" className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => setAllRows(!allRows)}>{allRows ? "Show 10 largest" : `Show all ${rows.length}`}</button>
+      )}
       <table className="tbl" style={{ marginTop: 8 }}>
-        <thead><tr><th>Top investor records</th><th>Score</th><th>Record</th></tr></thead>
+        <thead><tr><th>Top investor records</th><th>Score</th><th>Experience, ranks equal scores</th><th>Record</th></tr></thead>
         <tbody>
           {street.map((f) => (
             <tr key={f.id} style={{ fontWeight: f.id === "you" ? 600 : undefined }}>
-              <td>{f.rank}. {f.name}</td><td>{f.score.toFixed(1).replace("-", "−")}</td><td>{f.band}</td>
+              <td>{f.rank}. {f.name}</td><td>{f.score.toFixed(1).replace("-", "−")}</td><td>{f.n.toFixed(1)}</td><td>{f.band}</td>
             </tr>
           ))}
         </tbody>

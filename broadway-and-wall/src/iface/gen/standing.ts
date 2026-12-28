@@ -5,6 +5,7 @@ import type * as T from "@/shared/types/engine/standing";
 import { via } from "../runtime";
 
 export const firmTier: typeof T.firmTier = via("firmTier", {"ret":"read","args":["state"],"none":{"tier":0,"label":""}});
+export const fundReturnsToDate: typeof T.fundReturnsToDate = via("fundReturnsToDate", {"ret":"read","args":["state","parcels"],"none":[]});
 export const nwMove: typeof T.nwMove = via("nwMove", {"ret":"read","args":["state","parcels","json","json"],"none":null});
 export const ordinal: typeof T.ordinal = via("ordinal", {"ret":"read","args":["json"],"none":""});
 export const periodRecap: typeof T.periodRecap = via("periodRecap", {"ret":"read","args":["part:month,cash,nwHistory,delivered","state"],"none":{"months":0,"dCash":0,"nw0":0,"nw1":0,"leases":0,"bought":0,"sold":0,"delivered":0}});

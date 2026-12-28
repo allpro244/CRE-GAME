@@ -1,3 +1,4 @@
+import { movedFrom, whenDue } from "@/ui/workoutDate";
 import { chargeLabel, fileDueOn } from "@/ui/loanCharges";
 import { costPaid } from "@/shared/value";
 import type { GameState, Holding, Workout } from "@/shared/engineTypes";
@@ -107,7 +108,7 @@ function DefaultNoticeBody() {
   const loan = defaultedLoan(open, h)!;
 
   const filed = open.stage === "foreclosure";
-  const deadline = open.saleM ?? open.decideM;
+  const due = whenDue(game, open), deadline = due.m ?? game.month + 1;
   const value = ownedHoldingValue(game, parcels, h);
   const owed = (h.loan?.balance ?? 0) + (h.mezz?.balance ?? 0);
   // (what the default adds to the payoff is owed too, as the rule that stops a payment counts it: advisor.ts overWorth)
@@ -118,7 +119,7 @@ function DefaultNoticeBody() {
   const have = fundableNow(game, parcels, { bbl: open.bbl });
   const canPay = have >= open.cure;
   // the engine files only when cash and the line cannot make the ordinary payment (coupon_fundable)
-  const waits = have >= loan.monthlyPmt;
+  const waits = due.pays;
   const payOff = open.cause === "balloon";
   // Can the other buildings carry this loan while you sell it? What they earn
   // after their own loans and the line's interest, not before.
@@ -134,7 +135,7 @@ function DefaultNoticeBody() {
   const said = open.cause === "balloon" ? `Your loan matured ${monthLabel(loan.maturityM)} and has not been repaid.`
     : open.cause === "covenant" ? "Your loan is in breach of its covenants." : "Payments on your loan have been missed.";
   // (a year past its date it files whatever month the notice named: the sooner of the two is the date)
-  const next = !waits ? `We may file to foreclose from ${monthLabel(payOff ? Math.min(deadline, lateM) : deadline)}.${payOff && lateM > deadline ? ` If you can make the monthly payment, we wait until ${monthLabel(lateM)} at most.` : ""}`
+  const next = !waits ? `We may file to foreclose from ${monthLabel(deadline)}.${payOff && lateM > deadline ? ` If you can make the monthly payment, we wait until ${monthLabel(lateM)} at most.` : ""}`
     : !payOff ? "We will not file while you can make the monthly payment."
     : mayExtend ? `We extend it or file to foreclose by ${monthLabel(lateM)}. An extension takes a fee and any paydown from your cash, raises the rate and starts a cash sweep.`
     : `No further extension is available. We file to foreclose in ${monthLabel(lateM)}.`;
@@ -153,7 +154,7 @@ function DefaultNoticeBody() {
         <div className="modal-kicker">{open.lender}, {monthLabel(game.month)}</div>
         <div className="modal-title">{filed ? "Foreclosure filed" : "Notice of default"}, {address}</div>
         <div className="modal-sub">
-          {filed ? `We have filed to foreclose. Auction ${monthLabel(deadline)}. Pay, sell or return the deed before then.` : `${said} ${next}`}
+          {filed ? `We have filed to foreclose. Auction ${monthLabel(deadline)}${movedFrom(open)}. Pay, sell or return the deed before then.` : `${said} ${next}`}
         </div>
         <Facts rows={[
           [payOff ? "Payoff amount" : <Gloss key="c" term="cure">Cure amount</Gloss>, <b key="v">{usd(open.cure)}</b>],

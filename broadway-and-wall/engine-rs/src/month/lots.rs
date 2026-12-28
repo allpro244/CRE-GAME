@@ -217,6 +217,10 @@ fn resolve_base(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {
     let mut r = resolve_standing(s, rec);
     r.landKept = s.landKept.as_ref().and_then(|k| k.get(&rec.bbl)).copied();
     r.siteKept = s.siteKept.as_ref().and_then(|k| k.get(&rec.bbl)).copied();
+    // a bare lot is taxed on January's appraisal (cityappr.rs, value.rs lot_statement_at)
+    if r.class == AssetClass::Land || !(r.bldgArea.0 > 0.0) {
+        r.landTaxed = s.cityAppr.as_ref().and_then(|a| a.get(&rec.bbl)).map(|a| JsNum(super::cityappr::land_shown(s, a, &rec.bbl)));
+    }
     r
 }
 fn resolve_standing(s: &GameState, rec: &ParcelRecord) -> ParcelRecord {

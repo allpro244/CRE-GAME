@@ -4,7 +4,8 @@
  * is there because it happened. panels/CompetitorCards.tsx draws it; state/moneyCards.ts says the new ones as they come.
  */
 import type { GameState, Rival } from "@/shared/engineTypes";
-import { usd } from "@/ui/format";
+import { monthLabel } from "@/shared/types";
+import { usd, usdExact } from "@/ui/format";
 
 type Addr = (bbl: string) => string;
 export interface StoryRow { m: number; text: string; bbl?: string; px?: number }
@@ -43,10 +44,29 @@ export function dealsOnRecord(g: Pick<GameState, "propertyLog">, name: string, a
   return out.sort((a, b) => b.m - a.m);
 }
 
-/** What has passed between you and this firm, newest first: deals it beat you to, buildings traded, what it built on your blocks. */
+/** One turn of a talk with a firm, as the engine kept it (month/talklog.rs). */
+function talkText(x: NonNullable<GameState["firmTalks"]>[number], addr: Addr): string {
+  const at = x.bbl ? addr(x.bbl) : "the firm", yours = x.yours !== undefined ? usdExact(x.yours) : "", theirs = x.theirs !== undefined ? usdExact(x.theirs) : "";
+  switch (x.k) {
+    case "no": return `Not selling ${at}`;
+    case "open": return `Takes offers for ${at}, named no price`;
+    case "ask": return `Asked ${theirs} for ${at}`;
+    case "counter": return `Answered your ${yours} for ${at} with ${theirs}`;
+    case "took": return `You took its ${theirs} for ${at}`;
+    case "loan": return `Bought your defaulted loan on ${at} for ${theirs}`;
+    case "deal": return `Took your ${yours} for ${at}`;
+    default: return `Refused your ${yours} for ${at}${theirs ? `, asking ${theirs}` : ""}${x.untilM !== undefined ? `. No talks until ${monthLabel(x.untilM)}` : ""}`;
+  }
+}
+
+/** What has passed between you and this firm, newest first: talks and prices, deals it beat you to, buildings traded, your loans it bought, what it built on your blocks. */
 export function withYou(g: GameState, r: Pick<Rival, "id" | "name">, addr: Addr): StoryRow[] {
   const out: StoryRow[] = [], me = g.firm?.short, spans = yourSpans(g);
   for (const b of g.beaten ?? []) if (b.firmId === r.id) out.push({ m: b.m, bbl: b.bbl, px: b.theirs, text: `Outbid you on ${addr(b.bbl)}` });
+  // (the last thing said comes first within a month)
+  for (const x of [...(g.firmTalks ?? [])].reverse()) if (x.firmId === r.id) out.push({ m: x.m, bbl: x.bbl, text: talkText(x, addr) });
+  // (one bought before talks were kept is known only while the firm still holds it)
+  for (const x of g.firmHeldLoans ?? []) if (x.firmId === r.id && !(g.firmTalks ?? []).some((t) => t.k === "loan" && t.bbl === x.bbl && t.m === x.m)) out.push({ m: x.m, bbl: x.bbl, px: x.paid, text: `Bought your defaulted loan on ${addr(x.bbl)}` });
   for (const [bbl, log] of Object.entries(g.propertyLog ?? {})) for (const e of log) {
     if (e.kind === "trade" && me) {
       if (e.party === r.name && e.otherParty === me) out.push({ m: e.m, bbl, px: e.amount, text: `Bought ${addr(bbl)} from you` });

@@ -25,7 +25,7 @@ import { useClosingCheck } from "@/ui/closingCheck";
 import { WalkHere } from "@/ui/WalkDrop";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { overPage } from "@/ui/kit/overPage";
 import { useStore } from "@/state/store";
 import { useHeldGame } from "@/ui/heldGame";
 import type { GameState, BuiltClass, Approach, DevUse, Talks } from "@/shared/engineTypes";
@@ -1394,7 +1394,7 @@ function BuyDrawer({ bbl, built, game, tab, onTab, onClose }: { bbl: string; bui
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
   }, []);
-  return createPortal(
+  return overPage(
     <div className="pf-drawer-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <aside className="pf-drawer" role="dialog" aria-label="Property records">
         <div className="pf-drawer-head">
@@ -1419,6 +1419,5 @@ function BuyDrawer({ bbl, built, game, tab, onTab, onClose }: { bbl: string; bui
         </div>
       </aside>
     </div>,
-    document.body,
   );
 }

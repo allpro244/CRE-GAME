@@ -36,7 +36,7 @@ import { mainUse } from "@/godot/dynItems";
 import { lotsNow } from "@/ui/deskMeasure";
 import { nativeReadsVersion, readsUnanswered, withReadStatus } from "@/iface/runtime";
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent, type KeyboardEvent as RKeyboardEvent, type CSSProperties } from "react";
-import { createPortal } from "react-dom";
+import { overPage } from "@/ui/kit/overPage";
 import { useStore, type DesignPreview } from "@/state/store";
 import type { BuildingDesign, BuiltClass, DevDraft, Development, DevSetback, DevUse, GameState } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
@@ -1533,7 +1533,7 @@ function ResultStrip({ st, bbl, onStudy }: { st: Studio; bbl: string; onStudy: (
 
 /** Work about to start with no market study entered: what is spent, what is not known, and the study one click away. */
 function ProfitUnknown({ missing, today, cost, empty, verb, onGo, onStudy, onClose }: { missing: string[]; today: number; cost: number; empty: number | null; verb: string; onGo: () => void; onStudy: () => void; onClose: () => void }) {
-  return createPortal(
+  return overPage(
     <div className="modal-backdrop modal-layer-decision">
       <div className="modal" role="dialog" aria-modal="true" aria-label={`${verb} without a market study`}>
         <div className="modal-title">{verb} without a market study</div>
@@ -1547,10 +1547,10 @@ function ProfitUnknown({ missing, today, cost, empty, verb, onGo, onStudy, onClo
         <div className="modal-actions">
           <button type="button" className="btn btn-buy" onClick={onStudy}>Enter market study</button>
           <button type="button" className="btn" onClick={onGo}>{verb}, {usd(today)}</button>
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn" data-esc onClick={onClose}>Cancel</button>
         </div>
       </div>
-    </div>, document.body);
+    </div>);
 }
 
 /** What the button does not take today: the equity still to come as the work goes on, and the cushion you must be able to fund. */

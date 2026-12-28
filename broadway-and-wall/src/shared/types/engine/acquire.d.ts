@@ -242,17 +242,25 @@ export declare function concessionRead(s: GameState, seller: string): {
  * word, the target is the opening less the concession this seller (and, by
  * credibility, the street) has given off its asks before (concessionRead:
  * Bühlmann-Straub). With no concession on record anywhere, the ask itself.
- * Your own talk's last counter fixes the line once there is one. Read only.
+ * One counter in your own talk caps the read; the seller's counters in two different
+ * months, or its last month's, show its pace and fix the line. Read only.
  */
 export declare function settleRead(s: GameState, parcels: ParcelTable, bbl: string): {
     /** the price the seller's line is read to reach by its last month */
     G: number;
+    /** the likely range of that price: the spread of the concessions on record until the seller's pace is known, then G alone */
+    lo: number;
+    hi: number;
+    /** there is something to read: a pace, or a range off the record that this seller is not already under */
+    known: boolean;
+    /** the seller's own counters show its pace, or it is in its last month */
+    paced: boolean;
     A0: number;
     T: number;
     /** the concession read off the record (log of ask over price) and its credibility; undefined with no record */
     c: number | undefined;
     Z: number;
-    /** the seller has spoken in your talk: G is solved from its counter */
+    /** the seller has spoken in your talk: G is no more than its counter */
     fromWord: boolean;
 } | null;
 /**

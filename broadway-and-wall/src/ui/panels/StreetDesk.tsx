@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { derive, nwOf } from "@/ui/derive";
+import { endWord } from "@/shared/firmStory";
+import { markedFirms } from "@/ui/panels/streetRank";
 import { useStore } from "@/state/store";
-import type { Rival } from "@/shared/types/engine/types";
+import type { GameState, Rival } from "@/shared/types/engine/types";
 import { monthLabel } from "@/shared/types";
 import { DataTable, type Col } from "@/ui/kit/DataTable";
 import { distressTally } from "@/iface/gen/history";
@@ -64,7 +66,12 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
   // here (`scrollToYou` counts those) — not when you opened City → Players
   // from its tab, where the filter strip and search box are what you came for.
   const youRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (scrollToYou > 0) youRef.current?.querySelector("tr.on")?.scrollIntoView({ block: "center" }); }, [scrollToYou]);
+  useEffect(() => {
+    if (!(scrollToYou > 0) || useStore.getState().firmFocus) return;
+    setOpen(null);   // a firm's card left open would hide the row the link is for
+    const t = window.setTimeout(() => youRef.current?.querySelector("tr.on")?.scrollIntoView({ block: "center" }), 80);
+    return () => window.clearTimeout(t);
+  }, [scrollToYou]);
   // A card opened from the table lands at its top.
   // The page is kept mounted between visits: opened again from the rail (no
   // firm asked for, not back from "show on the map"), it opens on the table.
@@ -97,11 +104,9 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
     const buildings = Object.keys(game.holdings).filter((b) => !game.merged?.[b]).length;
     return { gav, cash, debt, buildings, ltv: gav > 0 ? debt / gav : 0 };
   }, [parcels]);
-  const marked = derive(game, "street.marked", () => rivals.map((r) => ({ r, m: markRival(game, parcels, r) }))
-    // by net equity, the league table's own measure, so your row stands
-    // exactly at your rank; failed firms at the foot
-    .sort((a, b) => (a.r.failedM !== undefined ? 1 : 0) - (b.r.failedM !== undefined ? 1 : 0) || rivalEquity(b.m, b.r) - rivalEquity(a.m, a.r)),
-  [parcels]);
+  // by net equity, the league table's own measure, so your row stands
+  // exactly at your rank; the firms that are gone at the foot
+  const marked = markedFirms(game, parcels);
   if (!rivals.length) return null;
   const needle = q.trim().toLowerCase();
   // Firms only (ECONOMY.md "Firms only"): the search reads firm names.
@@ -126,7 +131,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
         <div className="btn-row" style={{ alignItems: "baseline", marginBottom: 8 }}>
           <button type="button" className="btn btn-sm" onClick={() => { setOpen(null); useStore.getState().openFirm(null); }}>All firms</button>
           <div className="page-section" style={{ margin: 0 }}>{r.name}</div>
-          <span className="dim">{statusOf(r, m)}</span>
+          <span className="dim">{statusOf(game, r, m)}{dead && r.distributed ? `, paid investors ${usd(r.distributed)}` : ""}</span>
         </div>
         {view && (
           <OwnerStatement
@@ -147,7 +152,7 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
                     {!dead && r.occ !== undefined && <tr><td>Leased</td><td className={"n" + (r.occ < 0.8 ? " warn" : "")}>{(r.occ * 100).toFixed(0)}%</td></tr>}
                     {!dead && <tr><td>Building condition</td><td className={"n" + ((r.condIdx ?? 1) < 0.55 ? " warn" : "")}>{CONDITION_WORD[rivalCondition(r)]}</td></tr>}
                     {!dead && <tr><td>Capex, this year</td><td className="n">{usd(r.capexYr ?? 0)}</td></tr>}
-                    <tr><td>Distributions to date</td><td className="n">{usd(r.distributed ?? 0)}</td></tr>
+                    {!dead && <tr><td>Distributions to date</td><td className="n">{usd(r.distributed ?? 0)}</td></tr>}
                     {r.spawnedFrom && <tr><td>Founders came from</td><td className="n">{r.spawnedFrom.firmName}</td></tr>}
                   </tbody>
                 </table>
@@ -211,10 +216,10 @@ export function TheStreet({ q = "", scrollToYou = 0 }: { q?: string; scrollToYou
     ...marked.map(({ r, m }): FirmRow => {
       const dead = r.failedM !== undefined;
       return {
-        id: r.id, name: r.name, you: false, dead, capital: dead ? statusOf(r, m) : labelOf(game, r), kind: mindOf(game, r).capital,
+        id: r.id, name: r.name, you: false, dead, capital: dead ? statusOf(game, r, m) : labelOf(game, r), kind: mindOf(game, r).capital,
         bldgs: r.bbls.length, gav: dead ? null : m.aum, debt: dead ? null : r.debt, eq: dead ? null : rivalEquity(m, r),
         ltv: dead || m.aum <= 0 ? null : m.ltv, cash: dead ? null : r.cash, deals: deals.get(r.id) ?? 0,
-        status: statusOf(r, m), from: r.spawnedFrom?.firmName ?? "",
+        status: statusOf(game, r, m), from: r.spawnedFrom?.firmName ?? "",
       };
     }),
   ].filter((row) => hit(row.name));
@@ -383,12 +388,8 @@ const FIRM_COLS: Col<FirmRow>[] = [
 ];
 
 /** The status word the street table has always printed for a firm. */
-function statusOf(r: Rival, m: { aum: number; ltv: number }): string {
-  if (r.failedM !== undefined) {
-    return r.takenPrivateM !== undefined
-      ? `Acquired by you, ${monthLabel(r.takenPrivateM)}`
-      : r.bbls.length ? `Failed ${monthLabel(r.failedM)}, liquidating` : `Failed ${monthLabel(r.failedM)}`;
-  }
+function statusOf(game: GameState, r: Rival, m: { aum: number; ltv: number }): string {
+  if (r.failedM !== undefined) return `${endWord(game, r)}, ${monthLabel(r.failedM)}${r.bbls.length ? ", liquidating" : ""}`;
   return m.aum <= 0 && r.debt > 0 ? "No assets, debt outstanding"
     : (r.stressMs ?? 0) > 0 ? "In default"
     : m.ltv > 0.75 ? "High leverage"

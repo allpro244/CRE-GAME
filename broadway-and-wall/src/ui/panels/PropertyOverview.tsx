@@ -16,6 +16,7 @@
  * shown you a roll for is priced off the market model and every figure says
  * "estimate".
  */
+import { ioWords } from "@/ui/loanCharges";
 import { useMemo, type ReactNode } from "react";
 import { useStore } from "@/state/store";
 import type { GameState, Holding, BuiltClass, Condition } from "@/shared/engineTypes";
@@ -532,7 +533,7 @@ function DebtSection({ game, parcels, m }: { game: GameState; parcels: ParcelTab
       <KV rows={[
         loan ? ["Lender", loanLender(loan)] : ["Debt", "None"],
         loan && ["Balance", `${usd(loan.balance)} at ${loan.ratePct.toFixed(2)}% ${(loan.floating ?? loan.product === "float") ? "floating" : "fixed"}`, { strong: true }],
-        loan && ["Matures", monthLabel(loan.maturityM) + (game.month < loan.ioUntilM ? `, IO to ${monthLabel(loan.ioUntilM)}` : ""), { bad: loan.maturityM - game.month <= 12 }],
+        loan && ["Matures", monthLabel(loan.maturityM) + (ioWords(loan, game.month) && `, ${ioWords(loan, game.month)}`), { bad: loan.maturityM - game.month <= 12 }],
         h.mezz && h.mezz.balance > 0 && ["Mezzanine", `${usd(h.mezz.balance)} at ${h.mezz.ratePct.toFixed(2)}%, matures ${monthLabel(h.mezz.maturityM)}`, { bad: true }],
         ds > 0 && ["Debt service", `${usd(ds)}/yr`],
         d !== null && loan && [<Gloss key="dscr" term="DSCR" />, `${d.toFixed(2)}x, ${loan.minDSCR > 0 ? `min ${loan.minDSCR.toFixed(2)}x, tested ${loan.testM ? "each December" : "quarterly"}` : "not tested"}`, { bad: d < loan.minDSCR }],

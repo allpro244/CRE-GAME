@@ -210,6 +210,7 @@ pub fn seller_of_full(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSna
 pub fn strike_deal(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, px: f64, kind: SellerKind, name: &str, address: &str) -> Result<(), String> {
     strike_deal_opts(s, p, bbl, px, kind, name, address, false)
 }
+pub fn fund_told(why: &str) -> String { format!("{why} Pay part of it yourself, or offer less.") }
 /// strikeDeal with `opts.offMarket`: an off-market handshake needs the approach it came from, not a listing, and its
 /// talk says so.
 #[allow(clippy::too_many_arguments)]
@@ -229,6 +230,7 @@ pub fn strike_deal_opts(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str, p
     let (cash, line, total) = super::credit::spendable(s, &mut dv, p, &mut snap, true);
     // THE BUYER PAYS THE DEPOSIT: the fund its share of a deal it is set to buy, where it has the money, and you the rest.
     let split = super::buy::fund_split_of(s, p, bbl, px);
+    if let Some(why) = super::buy::fund_cannot(s, p, bbl, px, split) { return Err(fund_told(&why)); }
     let fund_part = match s.fund.as_ref().and_then(|f| f.val()) {
         Some(f) if split > 0.0 && max(0.0, f.cash.0) + max(0.0, f.uncalled.0) >= round(dep * split) => round(dep * split),
         _ => 0.0,

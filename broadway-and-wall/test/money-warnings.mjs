@@ -89,6 +89,8 @@ assert.equal(M.newMoney({ told: {}, paid: { b: 0, f: 0 } }, 14, now([], { paid: 
 assert.equal(stop(5, now([{ ...test, loanM: 5 }]), told(4, { loanM: 0 })), "loan-test:b", "a new loan's test is new");
 assert.equal(stop(4, now([], { contracts: new Map([["contract-last:c", "x"]]) })), "contract-last:c");
 assert.equal(stop(5, now([], { contracts: new Map([["contract-last:c", "x"]]) }), {}, { money: ["contract-last:c"] }), undefined);
+// a year begun in a contract's last month ran on to January, and the card for the deposit lost in October was dated then
+assert.deepEqual(M.newMoney({ money: ["contract-last:c"], told: {} }, 5, now([]), addr), { key: "contract-lost:c", label: "1 Anchor Ln: purchase contract ended" });
 
 // the same for a month only the engine holds: asked of it, and nothing is asked where nothing pays by itself
 const g = { month: 4, seed: 1, cash: 1e6, holdings: { b: { bbl: "b", apprM: 0, loan: loan() } }, talks: { c: talk } };
@@ -130,6 +132,7 @@ assert.deepEqual(kinds({ ...g, month: 1, talks: { c: open } }, { ...g, month: 2 
 assert.deepEqual(kinds({ ...g, month: 2 }, { ...g, month: 3 }), []);
 assert.deepEqual(kinds({ ...g, month: 3 }, { ...g, month: 4 }), ["last"]);
 assert.deepEqual(kinds({ ...g, month: 4 }, { ...g, month: 5, talks: {} }), ["expired"]);
+assert.equal(M.eventsBetween(M.factsOf({ ...g, month: 4 }), { ...g, month: 9, talks: {} })[0].m, 5, "dated when it ran out, not when the clock stopped");
 assert.deepEqual(kinds({ ...g, month: 3 }, { ...g, month: 4, talks: {} }), [], "a contract that ended early was not left to run out");
 const paid = (x, o = 0) => ({ ...g, talks: {}, holdings: { b: { bbl: "b", loan: loan({ curedPaid: x, originM: o }) } } });
 assert.deepEqual(kinds(paid(0), { ...paid(178_000), month: 5 }), ["paid"]);

@@ -128,6 +128,9 @@ fn negotiate(s: &mut GameState, p: &P, bbl: &str, price: f64, final_offer: bool)
     if !px.is_finite() || px <= 0.0 { return Outcome::err("Name a real number."); }
     if let Some(why) = crate::month::takeovers::sold_answer(s, bbl) { return Outcome::err(why); }
     if let Some(name) = cold_on_deed(s, p, bbl) { return Outcome::err(cold_refuse_msg(&name)); }
+    // (an offer that stands can be taken at any month end: one the fund could not close on is not made)
+    let split = crate::month::buy::fund_split_of(s, p, bbl, round(price));
+    if let Some(why) = crate::month::buy::fund_cannot(s, p, bbl, round(price), split) { return Outcome::err(tapetalk::fund_told(&why)); }
 
     // (a refusal below that TypeScript answers with `s` is put back by the dispatcher)
     let out = (|| -> Result<Outcome, String> {

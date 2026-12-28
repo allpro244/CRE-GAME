@@ -1638,7 +1638,7 @@ export const useStore = create<AppState>(holdWhileTicking((set, get) => ({
     const [kind0, bbl0] = key.split(":");
     if (bbl0 === POOL && kind0.startsWith("loan-")) { get().setPage("debt", "Portfolio facility"); return; }
     if (kind0 === "loan-test" || kind0 === "loan-last" || kind0 === "loan-paid") { get().openProperty(bbl0, "money"); return; }
-    if (kind0 === "contract-last") { get().openProperty(bbl0, "summary"); return; }
+    if (kind0 === "contract-last" || kind0 === "contract-lost") { get().openProperty(bbl0, "summary"); return; }
     // (a broker's first look is one building: open it, not the list it will join)
     if (kind0 === "early-look" || kind0 === "firm-offer") { get().openProperty(bbl0, "summary"); return; }
     if (kind0 === "parts-due") { get().openProperty(bbl0, "works"); return; }

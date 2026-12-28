@@ -183,6 +183,9 @@ export function paidOver(rule: MoneyRule, month: number, now: MoneyNow): Record<
 /** The first thing about the player's money that a turn begun under `rule` stops for in `month`. */
 export function newMoney(rule: MoneyRule, month: number, now: MoneyNow, addr: (bbl: string) => string): { key: string; label: string } | undefined {
   for (const [key, label] of now.contracts) if (!rule.money?.includes(key)) return { key, label };
+  // a turn begun in a contract's last month: the contract has ended since, closed by nobody
+  const gone = rule.money?.find((k) => k.startsWith("contract-last:") && !now.contracts.has(k))?.slice("contract-last:".length);
+  if (gone) return { key: `contract-lost:${gone}`, label: `${addr(gone)}: purchase contract ended` };
   const n = testNews(month, now.tests, rule.told ?? {})[0];
   if (n) return { key: `${n.last ? "loan-last" : "loan-test"}:${n.t.bbl}`, label: testLine(n.t, loanName(n.t.bbl, addr)) };
   for (const [bbl, paid] of Object.entries(paidOver(rule, month, now))) return { key: `loan-paid:${bbl}`, label: `${addr(bbl)}: loan test took ${usd(paid)} of cash` };

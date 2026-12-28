@@ -715,7 +715,10 @@ fn sign_player(s: &mut GameState, p: &P, rm: &Room, px: f64) -> bool {
         Some(t0) => (t0.sellerKind, t0.sellerName.clone()),
         None => { let mut sn = TownSnap::new(s, p); TT::seller_of(s, p, &mut sn, &bbl) }
     };
-    if TT::strike_deal(s, p, &bbl, px, kind, &name, &rm.rec.address).is_err() { return false; }
+    if let Err(why) = TT::strike_deal(s, p, &bbl, px, kind, &name, &rm.rec.address) {
+        TT::news(s, "warn", format!("{} would take your offer of {} on {}, and it could not be signed. {why}", super::talks::cap(&name), TT::money(px), rm.rec.address));
+        return false;
+    }
     super::talklog::note_deed_talk(s, &bbl, "deal", Some(px), None, None);
     let (dep, close_by) = { let t = s.talks.as_ref().and_then(|x| x.get(&bbl)); (t.and_then(|t| t.deposit).map_or(0.0, |v| v.0), t.and_then(|t| t.closeByM).map_or(s.month.0 + T::CLOSE_WINDOW_M, |v| v.0)) };
     let month = s.month;

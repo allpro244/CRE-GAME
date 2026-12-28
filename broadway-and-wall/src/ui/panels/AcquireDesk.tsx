@@ -509,11 +509,11 @@ export function SaleSection({ bbl, value }: { bbl: string; value: number }) {
             })()}
             <div className="btn-row">
               <button className="btn btn-buy" onClick={() => setAcceptConfirm({})}>
-                {sale.offer.contract && !sale.offer.held ? "Close now" : `Accept ${usd(sale.offer.price)}`}, {closingWords(closeNet(sale.offer.price), cashWords)}
+                {sale.offer.contract ? "Close now" : `Accept ${usd(sale.offer.price)}`}, {closingWords(closeNet(sale.offer.price), cashWords)}
               </button>
               {!(sale.offer.contract && !sale.offer.held) && <button className="btn" onClick={() => declineOffer(bbl)}>Decline</button>}
             </div>
-            {!sale.offer.countered && !sale.offer.retrade && sale.offer.counterM !== game.month && !(sale.offer.contract && !sale.offer.held) && counterBounds && (
+            {!sale.offer.countered && !sale.offer.retrade && sale.offer.counterM !== game.month && !sale.offer.contract && counterBounds && (
               <>
                 <Slider
                   label="Counter"

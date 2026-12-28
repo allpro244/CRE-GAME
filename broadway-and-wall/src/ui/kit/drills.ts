@@ -116,7 +116,7 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
       title: "Yearly cash flow",
       total: usd(prop + fee - ga),
       rows: [
-        row(fundLive(g) ? "Your share of buildings, after loans" : "Buildings after loans", prop),
+        row(fundLive(g) ? "Your share of buildings after loans, and interest earned" : "Buildings after loans, and interest earned", prop),
         ...(fee ? [row("Fund management fee", fee)] : []),
         row("Firm overhead", -ga),
         { label: "Cash · " + m.windowLabel, value: "", strong: true },

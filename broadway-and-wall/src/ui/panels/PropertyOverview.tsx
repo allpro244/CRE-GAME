@@ -605,7 +605,7 @@ function ValuationSection({ game, parcels, m }: { game: GameState; parcels: Parc
       <KV rows={[
         ["Appraised value", usd(value), { strong: true }],
         ["Appraised value/sf", `${psf0(value / Math.max(1, rec.bldgArea))} GSF, ${psf0(value / Math.max(1, m.rentable))} RSF`],
-        [<Gloss key="cap" term="cap rate">Cap rate</Gloss>, pc1(cap)],
+        m.ask === null && [<Gloss key="cap" term="cap rate">Cap rate</Gloss>, pc1(cap)],
         m.ask !== null && ["Asking price", `${usd(m.ask)}, ${pc1(m.noi / m.ask)} going-in cap, ${Math.abs(m.ask / value - 1) < 0.005 ? "at appraisal" : `${Math.abs((m.ask / value - 1) * 100).toFixed(0)}% ${m.ask > value ? "above" : "below"} appraisal`}`, { strong: true }],
         m.listing && ["Listed", monthLabel(m.listing.listedM)],
         ["Replacement cost with land", `${usd(costNew)}, ${psf0(costNew / Math.max(1, rec.bldgArea))}/GSF`],

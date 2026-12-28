@@ -56,15 +56,16 @@ fn your_share(s: &GameState, h: &Holding) -> f64 {
     let co = super::fund::co_share_on(s, h);
     if co > 0.0 { 1.0 - co } else { 1.0 - super::sale::partner_share(s, h) }
 }
-/// sim.ts portfolioMonthlyCF: your share of the deeds' cash flow and the fee your fund pays you, less construction
-/// interest, the facility and the line's interest.
+/// sim.ts portfolioMonthlyCF: your share of the deeds' cash flow, the fee your fund pays you and the interest on your cash,
+/// less the facility and the line's interest. A construction loan's interest is drawn from the loan, whose lender adds to
+/// the reserve when it runs out, so it takes no cash until the job is repudiated (devmonth.rs).
 pub fn portfolio_monthly_cf(s: &GameState, p: &JsMap<ParcelRecord>, snap: &mut TownSnap) -> f64 {
     let mut cf = portfolio_property_monthly_cf(s, p, snap);
-    for d in s.developments.0.iter().map(|(_, d)| d) {
+    for d in s.developments.0.iter().map(|(_, d)| d).filter(|d| d.repudiatedM.is_some()) {
         let share = s.holdings.get(&d.bbl).map_or(1.0, |h| your_share(s, h));
         if share > 0.0 { cf -= share * (d.loanBalance.0 * d.ratePct.0) / 100.0 / 12.0; }
     }
-    cf += super::fund::fee_monthly(s);
+    cf += super::fund::fee_monthly(s) + super::firmbills::cash_interest_monthly(s, s.cash.0);
     if let Some(f) = &s.facility { cf -= f.monthlyPmt.0; }
     if s.loc.balance.0 > 0.0 { cf -= (s.loc.balance.0 * super::pricing::loc_rate(s)) / 100.0 / 12.0; }
     cf

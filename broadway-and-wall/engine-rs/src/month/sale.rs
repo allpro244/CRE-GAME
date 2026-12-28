@@ -223,7 +223,8 @@ pub fn short_sale_relief(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<Parcel
     if !(short_by > 0.0) || l.recourse == Some(true) || h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |m| m.balance.0) > 0.0 { return 0.0; }
     if s.workouts.as_ref().and_then(|w| w.get(&h.bbl)).is_none() { return 0.0; }
     let (bal, rate) = (l.balance.0, l.ratePct.0);
-    let as_is = super::credit::owned_holding_value(s, dv, p, snap, h);
+    // (the lender's own reading: against the price it is asked to take, not at it)
+    let as_is = match super::lots::resolve_rec(p, s, snap, &h.bbl) { Some(rec) => super::credit::appraised_from_rec(s, dv, &rec, h), None => 0.0 };
     let auction_net = sale_tax_quote(h, as_is, s).0;
     let months = max(1.0, next_july_after(s.month.0, 1.0) - s.month.0);
     let recovery = auction_net - bal * T::FILE_COST - bal * (rate / 100.0) * months / 12.0;

@@ -541,7 +541,7 @@ export default function TopBar() {
                     title={`Change vs ${dCfSince !== null ? monthLabel(dCfSince) : "last month"}`}
                   />
                 ) : null}
-                title={`Cash flow. NOI less debt service and G&A (${usd(overhead * 12)}/yr), this month x 12. Before TI, LC, upkeep, capex and tax.${free && free.left >= 1000 ? ` Free rent of ${usd(free.left)} comes off it to ${monthLabel(free.until)}.` : ""}`}
+                title={`Cash flow. NOI and interest earned less debt service and G&A (${usd(overhead * 12)}/yr), this month x 12. Before TI, LC, upkeep, capex and tax. Construction interest is paid from the loan.${free && free.left >= 1000 ? ` Free rent of ${usd(free.left)} comes off it to ${monthLabel(free.until)}.` : ""}`}
               />
             </span>
             {/* THE NEXT CLOCK — see ui/nextDue.ts. Never shed: in a game of
@@ -589,7 +589,7 @@ export default function TopBar() {
                 // fixed loans, mezzanine and prepayment price off, and the one
                 // cap rates spread over. Floating loans and the line reset on the
                 // short index (SOFR) instead; it and the Fed are on hover.
-                value={`10-yr ${pct(game.econ.indexRate)}, ${game.econ.phase}`}
+                value={`10-yr ${pct(game.econ.indexRate)}, jobs: ${game.econ.phase}`}
                 bad={vacDpp !== null && vacDpp >= 2}
                 drop={3}   // (Rank goes first: the market left the bar just when a loan came due, first time player 23)
                 w={150}
@@ -603,7 +603,7 @@ export default function TopBar() {
                     title="Change from a year ago"
                   />
                 ) : null}
-                title={`10-year Treasury. SOFR ${pct(game.econ.shortIndex ?? game.econ.indexRate)}, Fed funds ${pct(game.econ.nat?.policy ?? game.econ.indexRate)}.`}
+                title={`10-year Treasury. SOFR ${pct(game.econ.shortIndex ?? game.econ.indexRate)}, Fed funds ${pct(game.econ.nat?.policy ?? game.econ.indexRate)}. Jobs phase: dated from the city's job count, some months after it turns. Rents and prices can turn first.`}
               />
             </span>
             {/* The firm's own trouble, only when there is some. */}

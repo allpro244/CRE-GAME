@@ -201,8 +201,21 @@ pub fn hold_mark(month: f64, h: &mut Holding) {
     h.yrApprY = Some(JsNum((month / 12.0).floor()));
     h.yrApprV = Some(JsNum(cost_paid(h)));
 }
-/// value.ts ownedHoldingValueFromRec: the year's appraisal, what it cost until its first January, else the live mark
+/// The price a deed is being sold at on a signed contract.
+pub fn contract_price(h: &Holding) -> Option<f64> {
+    h.sale.as_ref()?.offer.as_ref().filter(|o| o.contract == Some(true) && o.price.0 > 0.0).map(|o| o.price.0)
+}
+/// A building sold but not yet closed is worth no more than the buyer has signed for: a long-lived asset held for sale is
+/// carried at the lower of its book value and what the sale brings (ASC 360-10-35-43). Over the appraisal, the gain waits
+/// for the closing. The sale's own costs are booked as they are paid.
+pub(super) fn no_more_than_signed(h: &Holding, v: f64) -> f64 { contract_price(h).map_or(v, |c| min(v, c)) }
+/// What your building counts for everywhere: its appraisal (`appraised_from_rec`), or the price you have signed to sell it at.
 pub fn owned_holding_value_from_rec(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {
+    let v = appraised_from_rec(s, dv, rec, h);
+    no_more_than_signed(h, v)
+}
+/// value.ts ownedHoldingValueFromRec: the year's appraisal, what it cost until its first January, else the live mark
+pub fn appraised_from_rec(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {
     let y = (s.month.0 / 12.0).floor();
     if h.yrApprY.is_some_and(|v| v.0 == y) { if let Some(v) = h.yrApprV { return v.0; } }
     if h.yrApprY.is_none() && cost_paid(h) > 0.0 { return cost_paid(h); }

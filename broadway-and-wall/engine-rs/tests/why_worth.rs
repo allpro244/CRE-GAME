@@ -87,3 +87,97 @@ fn every_row_adds_up() {
         assert_eq!(part["nw1"].as_f64().unwrap(), s.nwHistory[s.nwHistory.len() - 3].0);
     });
 }
+
+fn live(s: &mut GameState) -> Vec<f64> {
+    let r = lots::with_parcels(|p| nwwhy::read(s, p, s.month.0, s.month.0 + 1.0));
+    let by: Vec<f64> = r["by"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
+    assert_eq!(by.iter().sum::<f64>(), r["nw1"].as_f64().unwrap() - r["nw0"].as_f64().unwrap(), "does not add up: {by:?}");
+    by
+}
+const DEALS: usize = 5;
+const PARTNERS: usize = 6;
+const OVERHEAD: usize = 8;
+const DEPOSITS: usize = 11;
+
+/// BOOKS-a: half a building the fund paid for was a gain on "Sales against appraisal" and the same loss to the partners;
+/// the closing costs are all there is to it. And selling it is the other way round.
+#[test]
+fn a_joint_purchase_is_no_gain() {
+    hold("conserve-550991-m060.state.json.gz");
+    let (bbl, ask) = with_held(|s| {
+        let m = s.month.0;
+        s.fundRaise = None;
+        s.fund = Some(serde_json::from_value(json!({ "raisedM": m, "size": 60e6, "called": 0, "cash": 50e6, "uncalled": 10e6, "gpCommit": 0, "ffCommit": 0,
+            "distributed": 0, "promotePaid": 0, "prefAccrued": 0, "investEndM": m + 40.0, "lifeEndM": m + 90.0, "pref": 0.08, "promote": 0.20 })).unwrap());
+        s.fundSplit = Some(engine_rs::state::JsNum(0.5));
+        s.cash.0 += 20e6;
+        lots::with_parcels(|p| {
+            let mut snap = lots::TownSnap::new(s, p);
+            s.listings.iter().find(|l| l.halfBuilt.is_none() && l.ask.0 < 9e6 && lots::resolve_rec(p, s, &mut snap, &l.bbl).is_some_and(|r| r.bldgArea.0 > 0.0)).map(|l| (l.bbl.clone(), l.ask.0)).expect("a building for sale")
+        })
+    });
+    record();
+    let said = act("executePurchase", json!([bbl, ask, "cash", false, 1]));
+    with_held(|s| {
+        assert_eq!(s.holdings.get(&bbl).unwrap_or_else(|| panic!("{said}")).fundShare.map(|x| x.0), Some(0.5));
+        let by = live(s);
+        assert!(by[DEALS].abs() < 0.05 * ask && by[PARTNERS].abs() < 0.05 * ask, "bought for {ask}: {by:?}");
+    });
+}
+
+/// BOOKS-e: a lost deposit was in the G&A.
+#[test]
+fn a_lost_deposit_has_its_line() {
+    hold("conserve-550991-m060.state.json.gz");
+    record();
+    with_held(|s| {
+        let bbl = s.listings[0].bbl.clone();
+        s.cash.0 -= 145_000.0;
+        engine_rs::month::fund::log_books(s, "bought", 145_000.0);
+        s.talks.get_or_insert_with(engine_rs::state::JsMap::new).set(&bbl, serde_json::from_value(json!({ "bbl": bbl, "sellerKind": "local", "sellerName": "x", "yourPrice": 3e6, "theirPrice": 3e6, "round": 1,
+            "maxRounds": 3, "openedM": s.month.0, "note": "", "agreed": true, "agreedPrice": 3e6, "closeByM": s.month.0 + 2.0, "deposit": 145_000 })).unwrap());
+    });
+    let bbl = with_held(|s| s.listings[0].bbl.clone());
+    act("walkAway", json!([bbl]));
+    with_held(|s| { let by = live(s); assert_eq!((by[DEPOSITS], by[OVERHEAD]), (-145_000.0, 0.0), "{by:?}"); });
+}
+
+/// BOOKS-d: a building sold under its appraisal kept the appraisal until the closing, and January could raise it again.
+#[test]
+fn a_signed_price_is_what_it_is_worth() {
+    hold("conserve-550991-m060.state.json.gz");
+    record();
+    let (before, bbl, price) = with_held(|s| {
+        let nw = worth(s);
+        let (bbl, v) = s.holdings.0.iter().find(|(_, h)| h.fundOwned.is_none() && h.jv.is_none() && h.yrApprV.is_some_and(|v| v.0 > 1e5)).map(|(b, h)| (b.to_string(), h.yrApprV.unwrap().0)).unwrap();
+        let price = (v * 0.9).round();
+        s.holdings.get_mut(&bbl).unwrap().sale = Some(serde_json::from_value(json!({ "ask": v, "listedM": s.month.0, "offer": { "price": price, "expiresM": s.month.0 + 14.0, "from": "x", "firmId": "nobody", "contract": true } })).unwrap());
+        assert!((nw - worth(s) - (v - price)).abs() < 1.0, "the mark did not move to the price");
+        let by = live(s);
+        assert!((by[DEALS] + v - price).abs() < 1.5, "{by:?}");
+        (nw, bbl, price)
+    });
+    let _ = before;
+    // over the next January
+    for _ in 0..13 { month(); with_held(|s| lots::with_parcels(|p| {
+        let Some(h) = s.holdings.get(&bbl).filter(|h| h.sale.as_ref().is_some_and(|x| x.offer.as_ref().is_some_and(|o| o.contract == Some(true)))).cloned() else { return };
+        let mut dv = engine_rs::month::streetmonth::DeskViews::new(p);
+        let v = engine_rs::month::credit::owned_holding_value(s, &mut dv, p, &mut lots::TownSnap::new(s, p), &h);
+        assert!(v <= price, "month {}: {v} over the {price} it is sold at", s.month.0);
+    })); }
+}
+
+/// BOOKS-c: the two years the town's flats live before the game opens were booked in the first month of the record.
+#[test]
+fn the_first_day_has_nothing_to_explain() {
+    hold("conserve-550991-m060.state.json.gz");
+    let h = with_held(|s| s.holdings.0.iter().next().map(|(_, h)| h.clone()).expect("a building"));
+    hold("conserve-550991-m000.state.json.gz");
+    with_held(|s| {
+        let blocks: Vec<String> = s.econ.flatRolls.as_ref().unwrap().keys().take(40).map(|b| b.to_string()).collect();
+        for b in blocks { s.holdings.set(&b, engine_rs::state::types::Holding { bbl: b.clone(), ..h.clone() }); }
+    });
+    record();
+    with_held(|s| lots::with_parcels(|p| engine_rs::creation::first::grow_opening_households(s, p)));
+    with_held(|s| assert!(s.nwMark.as_ref().unwrap().flow.0.is_empty(), "booked before the first day: {:?}", s.nwMark.as_ref().unwrap().flow.0));
+}

@@ -56,7 +56,7 @@ export default function CycleDigest() {
             bar's twelve-month one, read as two answers to one question. The
             folded line keeps what only this card knows: where the phase is
             heading, and the month's move for whoever opens it. */}
-        <span className="cycle-digest-summary">{dig.phase}{dig.rumored ? `, possibly ${dig.rumored} next` : ""}</span>
+        <span className="cycle-digest-summary">Jobs: {dig.phase}{dig.rumored ? `, possibly ${dig.rumored} next` : ""}</span>
         <span className="cycle-digest-chev">{collapsed ? "Show" : "Hide"}</span>
       </button>
       {!collapsed && (

@@ -19,6 +19,7 @@ export const CAUSES: readonly { k: NwCause; label: string }[] = [
   { k: "overhead", label: "G&A" },
   { k: "lending", label: "Interest earned" },
   { k: "fund", label: "Your fund" },
+  { k: "deposits", label: "Lost deposits" },
 ];
 /** How many of them a building can have: the rest are the firm's. */
 export const ON_DEEDS = 7;

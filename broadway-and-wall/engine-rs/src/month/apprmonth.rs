@@ -75,7 +75,8 @@ pub(crate) fn next_appraisals(s: &mut GameState, p: &JsMap<ParcelRecord>) -> ser
     let mut out: Vec<serde_json::Value> = Vec::new();
     for h in &hs {
         let Some(rec) = lots::resolve_rec(p, s, &mut snap, &h.bbl) else { continue };
-        if !told(s, &rec, h) { continue; }
+        // (one sold and not yet closed is carried at its price, and January will not raise it)
+        if !told(s, &rec, h) || credit::contract_price(h).is_some() { continue; }
         let (from, to) = (round(credit::owned_holding_value_from_rec(s, &mut dv, &rec, h)), round(credit::live_holding_value(s, &mut dv, &rec, h)));
         if from == to { continue; }
         out.push(serde_json::json!({ "bbl": h.bbl, "from": from, "to": to, "why": why_moved(s, &mut dv, &rec, h, from, to) }));

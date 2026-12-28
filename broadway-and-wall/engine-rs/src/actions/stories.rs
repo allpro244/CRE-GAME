@@ -8,7 +8,7 @@
 use serde_json::{json, Value};
 use crate::fmt::{number_to_string, to_fixed};
 use crate::jsnum::round;
-use crate::month::lots;
+use crate::month::{lots, towngoals};
 use crate::state::types::*;
 use super::{arg, num, text, Outcome};
 
@@ -22,7 +22,13 @@ fn truthy(x: f64) -> bool { x != 0.0 && !x.is_nan() }
 // ---------------------------------------------------------------- goals.ts
 
 /// goals.ts GOALS: (id, label, detail, years), in the order the screens list them.
-const GOALS: [(GoalId, &str, &str, f64); 7] = [
+const GOALS: [(GoalId, &str, &str, f64); 10] = [
+    // the town fills these three in: which firm, how much, whose block (month/towngoals.rs). Twice in ten years is 7.2% a
+    // year; five buildings left alone in five small towns made 2% to 4% (FINDINGS_DETAIL.md IDLE-SAFE). The years are
+    // the terms of a wager the player takes, like those below: they decide what a card says, never what the town does
+    (GoalId::Firm, "Pass a competitor", "Net worth above the firm ranked just over you", 10.0),
+    (GoalId::Double, "Double your net worth", "Twice your net worth the day you picked it", 10.0),
+    (GoalId::Block, "Own a block", "Every lot on one block", 20.0),
     (GoalId::Landlord, "Landlord", "500,000 sf leased across your buildings", 15.0),
     (GoalId::Builder, "Builder", "Deliver five buildings of your own", 20.0),
     (GoalId::Nw100, "$100M net worth", "$100M of net worth", 25.0),
@@ -31,24 +37,29 @@ const GOALS: [(GoalId, &str, &str, f64); 7] = [
     (GoalId::Developer, "Developer", "Deliver fifteen buildings of your own", 30.0),
     (GoalId::Nw500, "$500M net worth", "$500M of net worth", 40.0),
 ];
+/// Named by the town, not standing on the list (month/towngoals.rs).
+fn of_town(id: GoalId) -> bool { matches!(id, GoalId::Firm | GoalId::Double | GoalId::Block) }
 fn goal_def_json(d: &(GoalId, &str, &str, f64)) -> Value { json!({ "id": d.0.as_str(), "label": d.1, "detail": d.2, "years": n(d.3) }) }
-/// goals.ts goalDef: the goal's row, or the first one for an id that is none.
-fn goal_def(id: &str) -> &'static (GoalId, &'static str, &'static str, f64) { GOALS.iter().find(|g| g.0.as_str() == id).unwrap_or(&GOALS[0]) }
-/// goals.ts goalsOpen: the goals a player could take on now (not the current one, not one already met).
+/// goals.ts goalDef: the goal's row, or Landlord for an id that is none.
+pub fn goal_def(id: &str) -> &'static (GoalId, &'static str, &'static str, f64) { GOALS.iter().find(|g| g.0.as_str() == id).or_else(|| GOALS.iter().find(|g| g.0 == GoalId::Landlord)).unwrap() }
+/// goals.ts goalsOpen: the goals a player could take on now, those the town names first (not the current one, not one already met).
 fn goals_open(s: &GameState) -> Value {
     let met: Vec<GoalId> = s.pastGoals.iter().flatten().chain(s.goal.iter()).filter(|g| g.doneM.is_some()).map(|g| g.id).collect();
-    let open: Vec<Value> = lots::with_parcels(|p| GOALS.iter().filter(|d| {
-        if met.contains(&d.0) { return false; }
-        if s.goal.as_ref().is_some_and(|g| g.id == d.0 && g.doneM.is_none() && g.failedM.is_none()) { return false; }
-        // a trial state with this goal newly set (newGoal(d.id, s.month, s))
-        let mut trial = s.clone();
-        let delivered = s.delivered.map_or(0.0, |v| v.0);
-        trial.goal = Some(Goal { id: d.0, setM: s.month, deadlineM: crate::state::JsNum(s.month.0 + d.3 * 12.0), doneM: None, failedM: None,
-            base: if delivered > 0.0 { s.delivered } else { None } });
-        let mut snap = lots::TownSnap::new(&trial, p);
-        crate::month::summary::goal_verdict(&trial, Some(p), Some(&mut snap)) != Some("done")
-    }).map(goal_def_json).collect());
-    Value::Array(open)
+    let live = s.goal.as_ref().filter(|g| g.doneM.is_none() && g.failedM.is_none());
+    lots::with_parcels(|p| {
+        let mut out: Vec<Value> = towngoals::offers(s, p).into_iter()
+            // (a goal to double your net worth is a new one each time it is met, not each time you look)
+            .filter(|g| !live.is_some_and(|l| l.id == g.id && (l.target == g.target)))
+            .map(|g| json!({ "id": g.id.as_str(), "label": g.label, "detail": g.detail, "years": n((g.deadlineM.0 - g.setM.0) / 12.0) })).collect();
+        let mut snap = lots::TownSnap::new(s, p);
+        out.extend(GOALS.iter().filter(|d| !of_town(d.0)).filter(|d| {
+            if met.contains(&d.0) || live.is_some_and(|g| g.id == d.0) { return false; }
+            let trial = towngoals::blank(d.0, s.month.0);
+            let trial = Goal { base: s.delivered.filter(|d| d.0 > 0.0), ..trial };
+            crate::month::summary::verdict_of(s, &trial, Some(p), Some(&mut snap)) != Some("done")
+        }).map(goal_def_json));
+        Value::Array(out)
+    })
 }
 
 // ---------------------------------------------------------------- why.ts
@@ -178,6 +189,11 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // (id, month, s?): the third argument says whether the state is passed
         "newGoal" => {
             let (id, month) = (text(args, 0), num(args, 1));
+            // one the town names, as it stands today; none by that name today is no goal
+            if GoalId::from_js(&id).is_some_and(of_town) {
+                let g = lots::with_parcels(|p| towngoals::offers(s, p)).into_iter().find(|g| g.id.as_str() == id);
+                return Some(ans(g.as_ref().map_or(Value::Null, json_of)));
+            }
             let mut g = serde_json::Map::new();
             g.insert("id".into(), arg(args, 0).clone());
             g.insert("setM".into(), n(month));

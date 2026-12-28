@@ -222,7 +222,10 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "goalProgress" | "goalVerdict" => ans(lots::with_parcels(|p| {
             let mut snap = lots::TownSnap::new(s, p);
             if name == "goalVerdict" { crate::month::summary::goal_verdict(s, Some(p), Some(&mut snap)).map_or(Value::Null, |v| Value::String(v.into())) }
-            else { crate::month::summary::goal_progress(s, Some(p), Some(&mut snap)).map_or(Value::Null, |(share, text)| serde_json::json!({ "share": n(share), "text": text })) }
+            else { crate::month::summary::goal_progress(s, Some(p), Some(&mut snap)).map_or(Value::Null, |(share, text)| {
+                let left = s.goal.as_ref().map_or_else(Vec::new, |g| crate::month::towngoals::left(s, g, p));
+                if left.is_empty() { serde_json::json!({ "share": n(share), "text": text }) } else { serde_json::json!({ "share": n(share), "text": text, "left": left }) }
+            }) }
         })),
         // (s, y, milestoneList, startYear)
         "yearReview" => {

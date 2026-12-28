@@ -73,6 +73,14 @@ w.loanTestAhead = { firstM: 14, fails: { kind: "DSCR", testM: 14, need: 0, at: -
 assert.equal(M.nearLimits(held, parcels)[0].cure, null, "a building that loses money is not \"None\" to pay");
 w.loanTestAhead = { firstM: null, fails: null };
 assert.deepEqual(M.nearLimits(g({ holdings: { [a]: { bbl: a, loan: loan({ holidayUntilM: 30 }), tenants: [] } } }), parcels).map((r) => [r.early, r.testM, r.cure]), [[true, 32, 0]], "a new building, leasing up: its first test's date, and nothing to pay yet");
+// EACH LIMIT HAS ITS OWN TEST: LTV is read next month and coverage in December. The coverage row said next month
+w.loanTestAhead = { firstM: 13, fails: null }; w.dscr = 1.0; w.ltvTested = true; w.ltv = 0.5;
+const both = (x = {}) => g({ month: 12, holdings: { [a]: { bbl: a, loan: loan({ originM: -12, testM: 12, ...x }), tenants: [] } } });
+assert.deepEqual(M.nearLimits(both(), parcels).map((r) => [r.kind, r.testM, !!r.early]), [["DSCR", 23, false]]);
+assert.deepEqual(M.nearLimits(both({ maturityM: 20 }), parcels), [], "and a loan repaid before its test has none");
+w.ltv = 0.78;
+assert.deepEqual(M.nearLimits(both({ maturityM: 20 }), parcels).map((r) => [r.kind, r.testM]), [["LTV", 13]], "but its value, tested before it falls due, still has its row");
+w.ltvTested = false;
 w.dscr = 2;
 assert.deepEqual(M.nearLimits(held, parcels), [], "and no row where it would pass");
 

@@ -17,7 +17,7 @@ import { addLines, monthLines, saidLines } from "@/state/monthNews";
 import { settleReads } from "@/state/nativeReads";
 import { lateFirms, rivalNews } from "@/shared/firmStory";
 import { useStore } from "@/state/store";
-import { fundIrr, investorMultiple } from "@/ui/deedMarks";
+import { fundIrr, investorMultiple } from "@/ui/fundReturns";
 import { placeName } from "@/ui/placeName";
 import { usd, usdSigned } from "@/ui/format";
 

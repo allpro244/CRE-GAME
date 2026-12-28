@@ -114,7 +114,7 @@ fn a_signed_build_to_suit_has_a_date() {
 }
 
 #[cfg_attr(test, test)]
-fn a_failed_subcontractor_stops_the_clock_and_stays_a_quarter() {
+fn a_failed_subcontractor_stops_the_clock_and_stays() {
     let mine = town();
     let set = |kind: &'static str, ago: f64, over: f64, late: f64| { let b = mine[0].clone(); row("job-setback:", move |s| {
         let m = s.month.0;
@@ -126,8 +126,8 @@ fn a_failed_subcontractor_stops_the_clock_and_stays_a_quarter() {
     assert!(set("sub", 0.0, 72_000.0, 1.0).unwrap().1, "a subcontractor failed and the clock ran on");
     assert!(set("delay", 0.0, 0.0, 3.0).unwrap().1, "a quarter late and the clock ran on");
     assert!(!set("change", 0.0, 0.0, 0.0).unwrap().1, "a change order the contingency covers is a notice");
-    assert!(set("sub", 2.0, 72_000.0, 1.0).is_some() && set("sub", 3.0, 72_000.0, 1.0).is_none(), "three months on the list");
+    assert!(set("sub", 5.0, 72_000.0, 1.0).is_some_and(|x| x.0.critical.is_none()), "gone from the list with the job still under way");
 }
 
 #[cfg(not(test))]
-fn main() { a_request_stops_the_clock_in_its_last_month(); a_tenant_that_matters_stops_the_clock_as_it_goes(); approved_plans_stop_the_clock_and_stay(); a_signed_build_to_suit_has_a_date(); a_failed_subcontractor_stops_the_clock_and_stays_a_quarter(); }
+fn main() { a_request_stops_the_clock_in_its_last_month(); a_tenant_that_matters_stops_the_clock_as_it_goes(); approved_plans_stop_the_clock_and_stay(); a_signed_build_to_suit_has_a_date(); a_failed_subcontractor_stops_the_clock_and_stays(); }

@@ -38,8 +38,6 @@ const FACILITY_CURE_M: f64 = 12.0;
 const LOC_CASH_RESERVE: f64 = 250_000.0;
 /// fund.ts FUND_BORROW_CAP.
 const FUND_BORROW_CAP: f64 = 0.15;
-/// How many months a setback on a job stays on the list. A display span.
-const SETBACK_ROW_M: f64 = 3.0;
 /// sim.ts OPPORTUNITY_KEYS.
 const OPPORTUNITY_KEYS: [&str; 14] = ["watch", "portfolio-bid", "broker", "early-look", "offer", "sale-bids", "talks", "note", "private-ask", "street-book",
     "take-private", "auction", "private-borrow", "reo"];
@@ -557,8 +555,9 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
             out.push(Item { critical: crit_or_none(more >= 1000.0), ..item(format!("job-loan:{}:{}", d.bbl, ns(month)), format!("{a}: {} took over the construction loan, {} at {}%{}",
                 d.lender.clone().unwrap_or_default(), money(d.commitment.0), fx(d.ratePct.0, 2), if more >= 1000.0 { format!(". It leaves {} more for you to pay", money(more)) } else { String::new() })) });
         }
-        // (three months on the list: it was gone the month after, and Next decision ran a year past it)
-        for x in d.setbackLog.iter().flatten().filter(|x| x.m.0 <= month && month - x.m.0 < SETBACK_ROW_M) {
+        // (the latest stays until the building opens or it is put off: it was gone the month after, and Next decision ran a year past it)
+        let latest = d.setbackLog.iter().flatten().map(|x| x.m.0).filter(|m| *m <= month).fold(f64::NEG_INFINITY, max);
+        for x in d.setbackLog.iter().flatten().filter(|x| x.m.0 == latest) {
             let (cost, yours, late) = (x.cost.map_or(0.0, |v| v.0), x.overrun.map_or(0.0, |v| v.0), x.months.map_or(0.0, |v| v.0));
             let what = match x.kind.as_str() { "sub" => format!("{a}: subcontractor failed, {} to replace it", money(cost)), "delay" => format!("{a}: weather and inspections"), _ => format!("{a}: change orders of {}", money(cost)) };
             let pays = if yours > 0.0 { format!(", {} over the contingency and yours to pay", money(yours)) } else if cost > 0.0 { ", covered by the contingency".into() } else { String::new() };

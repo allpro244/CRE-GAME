@@ -23,7 +23,7 @@ export function GoalPick({ few, picked }: { few?: boolean; picked?: () => void }
   const own = open.filter((d) => TOWN.has(d.id)), rows = all || !own.length ? open : own;
   return (
     <table className="tb goal-pick">
-      <thead><tr><th>Goals</th><th className="n">Time</th><th /></tr></thead>
+      <thead><tr><th>Open goals</th><th className="n">Time</th><th /></tr></thead>
       <tbody>
         {rows.map((d) => (
           <tr key={d.id}>
@@ -82,7 +82,7 @@ export default function Goals() {
           <button type="button" className="btn btn-sm" onClick={() => { void useStore.getState().setGoal(null); setChange(false); }}>Drop goal</button>
         </div>
       )}
-      {(!live || change) && <GoalPick picked={() => setChange(false)} />}
+      {(!live || change) && <GoalPick few picked={() => setChange(false)} />}
       {past.length > 0 && (
         <table className="tb goal-past">
           <thead><tr><th>Past goals</th><th className="n">Picked</th><th className="n">Result</th></tr></thead>

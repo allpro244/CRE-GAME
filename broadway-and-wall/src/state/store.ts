@@ -46,7 +46,7 @@ import { placeName } from "@/ui/placeName";
 import { periodRecap, firmTier, yearReview } from "@/iface/gen/standing";
 import { newGoal, goalProgress, goalVerdict } from "@/iface/gen/goals";
 import type { GoalId } from "@/shared/types/engine/goals";
-import { isLive, yearsAtRank } from "@/shared/goals";
+import { cashShare, isLive, yearsAtRank } from "@/shared/goals";
 import type { GameSetup } from "@/shared/engineTypes";
 import { isIronman } from "@/shared/setup";
 import { prepareResume } from "@/state/nativeLoad";
@@ -670,8 +670,8 @@ function yearTold(prev: GameState, next: GameState, set: (partial: Partial<AppSt
     // after this tick, so the advance's own month-close toast does not land
     // on the same render and swallow it
     if (r) {
-      const same = yearsAtRank(next.yearMarks, last.y), aim = isLive(next.goal) ? goalProgress(next, useStore.getState().parcels) : null;
-      const text = `${r.year} annual review. Net worth ${usdShort(r.nw1)}, ${pctSigned(r.nwPct / 100)}. Rank ${r.rank1} of ${r.of}${same > 1 ? `, same for ${same} yr` : ""}.${r.nw1 > 0 ? ` Cash ${Math.round((next.cash / r.nw1) * 100)}% of net worth.` : ""}${aim && next.goal ? ` Goal: ${aim.text}.` : ""}`;
+      const same = yearsAtRank(next.yearMarks, last.y), idle = cashShare(next), aim = isLive(next.goal) ? goalProgress(next, useStore.getState().parcels) : null;
+      const text = `${r.year} annual review. Net worth ${usdShort(r.nw1)}, ${pctSigned(r.nwPct / 100)}. Rank ${r.rank1} of ${r.of}${same > 1 ? `, same for ${same} yr` : ""}.${idle !== null ? ` Cash ${Math.round(idle * 100)}% of net worth.` : ""}${aim && next.goal ? ` Goal: ${aim.text}.` : ""}`;
       out.push(() => setTimeout(() => { if (!useStore.getState().yearReviewOpen) useStore.setState({ toast: { text, kind: "ok", at: Date.now(), yearReview: true } }); }, 60));
     }
   }

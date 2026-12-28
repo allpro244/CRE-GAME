@@ -118,6 +118,6 @@ fn a_goal_picked_is_the_one_offered_and_is_kept() {
     let open = ask("goalsOpen", json!([]));
     assert!(open.as_array().unwrap().iter().all(|g| g["id"] != "firm"), "not offered while it is yours");
     // a save from before keeps its goal, and writes nothing new
-    let old = json!({ "id": "nw100", "setM": 0, "deadlineM": 300 });
+    let old = json!({ "id": "nw100", "setM": 0.0, "deadlineM": 300.0 });
     assert_eq!(serde_json::to_value(serde_json::from_value::<Goal>(old.clone()).unwrap()).unwrap(), old);
 }

@@ -1205,6 +1205,12 @@ fn shed_off_share(s: &GameState, v: &View, mo: &mut Month) -> f64 {
     x
 }
 
+/// WHETHER ANOTHER BUILDING TAKES A FIRM FROM THE ONE IT IS IN: it is the better deal at both posted rents, and still is when its own landlord,
+/// shown the offer, comes down to the least it would take. That is low for a tenant in place, whose going costs months empty and a make-ready.
+/// (It went on the posted rents alone, so landlords lost tenants they would have kept for less, and moves that cost firms less to make emptied
+/// shops: 62% of shop space stayed at its lease end. Kimco's retention is about 90%, its 2024 annual report,
+/// https://s1.q4cdn.com/944058265/files/doc_financials/2024/ar/441211-1_3_Kimco-AR_WR.pdf.)
+fn leaves_for(stay: Option<&Opt>, o: &Opt) -> bool { stay.is_none_or(|x| o.joint > x.joint && o.joint + (o.post - o.res) > x.joint + (x.post - x.res)) }
 /// The rent a firm on the street stays at, bargained as the player's tenant's is: never over the most it would pay (`tm::stay_most`).
 fn bargain_of(s: &mut GameState, t: &Tenant, k: usize, stay: &Opt, opts: &[Opt]) -> f64 {
     let term_m = lr::firm_term_m(&s.econ, t);
@@ -1369,7 +1375,7 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
             mo.seeking.remove(&key(fid));
             let stay = stay_of(s, v, b, ri, i, &mut t, k, keeps);
             let opts = shop(s, v, &t, k, round(need), Some(bbl), stay, true, true);
-            if let Some(best) = opts.first().filter(|o| !o.stay) {
+            if let Some(best) = opts.first().filter(|o| !o.stay && leaves_for(stay.as_ref(), o)) {
                 let (was, why_id) = { let sk = &s.econ.seekers.as_ref().unwrap()[si]; (sk.was.as_ref().map(|w| w.rent.0), sk.whyId.map(|w| w.0)) };
                 if sign_at(s, v, &t, k, best, opts.get(1), round(need), Some(bbl), None, was, why_id, None) {
                     vacate(s, mo, ri, ks, t.sf.0);
@@ -1434,7 +1440,7 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
         let stay = stay_of(s, v, b, ri, i, &mut t, k, keeps);
         let outgrown = stay.is_none();
         let opts = shop(s, v, &t, k, round(need), Some(bbl), stay, true, false);
-        let best_moves = opts.first().is_some_and(|o| !o.stay);
+        let best_moves = opts.first().is_some_and(|o| !o.stay && leaves_for(stay.as_ref(), o));
         if outgrown || mover || best_moves {
             let sk = Seeker { fid: JsNum(fid), r#use: as_enum(ks), want: JsNum(round(need)), since: JsNum(m), why: as_enum(if outgrown { "grow" } else { "move" }),
                 from: Some(bbl.into()), t: None, tourM: None, fromPlayer: None, was: Some(SeekerWas { rent: t.rentPsf }), whyId: None, midLease: None, startup: None };
@@ -1464,6 +1470,19 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
         }
     }
     true
+}
+
+/// What a firm looking around was shown, less what is no better than staying where it is: its lease there is up, and its landlord would
+/// have it stay. (It took the best of a month's list whatever that was.) One with no room to stay takes the best there is.
+fn beats_staying(s: &mut GameState, v: &View, sk: &Seeker, firm: &Tenant, k: usize, mut opts: Vec<Opt>) -> Vec<Opt> {
+    if sk.why != SeekerWhy::Move || opts.is_empty() { return opts; }
+    let Some(ri) = sk.from.as_deref().and_then(|f| roll_ix(s, f)) else { return opts };
+    let Some(i) = roll(s, ri).t.iter().position(|t| t.fid.map(|x| x.0) == Some(sk.fid.0)) else { return opts };
+    let Some(b) = v.seen(ri) else { return opts };
+    let need = street::need_of(&mut s.econ, firm);
+    let stay = stay_of(s, v, b, ri, i, &mut firm.clone(), k, need);
+    opts.retain(|o| leaves_for(stay.as_ref(), o));
+    opts
 }
 
 struct Bidder { si: usize, firm: Tenant, k: usize, opts: Vec<Opt>, at: usize }
@@ -1889,6 +1908,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
         let Some(firm) = firm else { continue };
         let moving = from.is_some() || sk.fromPlayer.as_deref().is_some_and(|f| !f.is_empty());
         let opts = shop(s, &v, &firm, k, sk.want.0, from, None, moving, false);
+        let opts = beats_staying(s, &v, &sk, &firm, k, opts);
         let opts = to_player(s, &v, si, opts);
         if opts.is_empty() { continue; }
         if sign_at(s, &v, &firm, k, &opts[0], opts.get(1), sk.want.0, from, sk.fromPlayer.as_deref().filter(|f| !f.is_empty()),
@@ -1915,6 +1935,7 @@ fn tick_firms(s: &mut GameState, p: &P) {
         let Some(firm) = firm else { continue };
         let moving = from.is_some() || sk.fromPlayer.as_deref().is_some_and(|f| !f.is_empty());
         let opts = shop(s, &v, &firm, k, sk.want.0, from, None, moving, false);
+        let opts = beats_staying(s, &v, &sk, &firm, k, opts);
         let opts = to_player(s, &v, si, opts);
         if !opts.is_empty() { live.push(Bidder { si, firm, k, opts, at: 0 }); }
     } }
@@ -2412,12 +2433,12 @@ pub fn renewal_for_player(s: &mut GameState, dv: &mut DeskViews, firm: &mut Tena
         let r = min(c.post, most);
         return if r > 0.0 { Ok(Offer { bid: r / c.post, res: Some(most), ..Default::default() }) } else { Err(Goes::Rent) };
     };
-    if !c.outgrown && o.joint <= worth - c.post {
+    let stay = Opt { joint: worth - c.post, post: c.post, res, stay: true, ..o };
+    if !c.outgrown && !leaves_for(Some(&stay), &o) {
         let offer = players_offer(s, firm, ks, c.post, min(away, worth - o.joint - (o.post - o.res)), res, true, v.bbl_of(k, &o).to_string());
         if offer.bid > 0.0 { return Ok(offer); }
     }
     // the runner-up its new landlord bargains against: the next building it was shown, or staying where that would still do
-    let stay = Opt { joint: worth - c.post, post: c.post, res, stay: true, ..o };
     let second = opts.get(1).filter(|x| c.outgrown || x.joint >= stay.joint).or(if c.outgrown { None } else { Some(&stay) });
     firm.next = sign_ahead(s, v, firm, k, &o, second, want, &rec.bbl);
     let at = v.seen(o.at).map_or_else(|| v.bbl_of(k, &o).to_string(), |b| b.rec.address.clone());
@@ -2502,6 +2523,7 @@ pub fn stay_odds(s: &mut GameState, dv: &mut DeskViews, firm: &Tenant, rec: &Par
     let worth = players_suite(s, v, firm, k, rec, c.sf, c.score, c.mkt, c.term_m, true, u);
     // (worth less to it than the rent posted, it still writes, at what the space is worth: `renewal_for_player`)
     let pays = worth > 0.0;
+    let res = players_res(s, v, k, &rec.bbl, c.post, c.term_m, true);
     let going = v.going(s, k);
     let pts = v.ctx.pts_of(firm.fid.map(|f| f.0));
     let hour = tm::hour_cost(firm);
@@ -2547,7 +2569,8 @@ pub fn stay_odds(s: &mut GameState, dv: &mut DeskViews, firm: &Tenant, rec: &Par
         // it wins the firm where the firm's luck with it is above what makes the space worth the least its landlord takes
         // and, where its own space would still do, a better deal than that at both posted rents
         let least = tm::reservation(&L, ks, post, c.term_m, false, b.stressed, mtl, &s.econ);
-        let must = if c.outgrown { least } else { max(least, worth - c.post + post) };
+        // even when this landlord comes down to its own least (`leaves_for`)
+        let must = if c.outgrown { least } else { max(least, max(worth - c.post + post, worth - res + least)) };
         let liking = max(1e-9, tm::liking(ks, mkt, going, cap));
         let x = (must - there) / liking;
         let wins = if tm::own_luck(ks) && firm.fid.is_some() { if tm::luck(ks, firm.fid.map(|f| f.0), &v.rolls[ri], || 0.5) > x { 1.0 } else { 0.0 } }

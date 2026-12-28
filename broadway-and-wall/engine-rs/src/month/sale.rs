@@ -220,7 +220,7 @@ pub fn deposits_handed(s: &GameState, h: &Holding) -> f64 {
 }
 /// The deposits and brokers' bills a sale of the deed settles from the seller's cash (sales.rs close_sale_offer,
 /// deedexit.rs settle_deed_payables_at_exit).
-fn owed_on_deed(s: &GameState, h: &Holding) -> (f64, f64) {
+pub(super) fn owed_on_deed(s: &GameState, h: &Holding) -> (f64, f64) {
     if h.fundOwned == Some(true) && fund_live(s) { return (0.0, 0.0); }
     let deposits = deposits_handed(s, h);
     let share = max(0.0, h.jv.as_ref().map_or(0.0, |j| j.share.0));

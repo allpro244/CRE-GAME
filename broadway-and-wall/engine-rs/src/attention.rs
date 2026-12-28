@@ -607,7 +607,8 @@ pub fn attention_items(s: &mut GameState, p: Option<&P>) -> Vec<Item> {
         // said when it starts and once more in the last month: one line stood for five months and then a building was gone
         let owns = s.holdings.0.iter().any(|(_, h)| !crate::month::credit::fund_purse(s, Some(h)));
         out.push(Item { critical: Some(true), ..item(format!("cash{}", if ms >= 5.0 { ":last" } else { "" }),
-            if owns { format!("Cash below zero. Sell or refinance {}, or creditors take your buildings", within(6.0 - ms)) }
+            if crate::month::insolvency::nothing_to_take(s) { format!("Cash below zero. The game ends {} unless you raise cash", in_months(crate::month::insolvency::end_in(s))) }
+            else if owns { format!("Cash below zero. Sell or refinance {}, or creditors take your buildings", within(6.0 - ms)) }
             else { format!("Cash below zero and no buildings of your own. The game ends {} unless you raise cash", in_months(6.0 - ms)) }) });
     } else if let Some((left, short)) = on_the_line(s, p, snap.as_mut(), dv.as_mut()) {
         // YOUR BILLS ARE PAID WITH BORROWED MONEY: the line covers a month's shortfall without a word, and the day it is

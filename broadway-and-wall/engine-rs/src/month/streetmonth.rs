@@ -321,7 +321,7 @@ impl Bld {
     fn has(&self, k: usize) -> bool { self.sf[k] > 0.0 }
 }
 /// One of the player's legs on the tour book
-struct PCand { bbl: String, avail: f64, sc: f64, mkt: f64, place: f64, foot: Option<f64>, post: f64, load: f64, let_share: f64, pos: Option<[f64; 2]>, book: Option<LandlordAsk>, care: f64 }
+struct PCand { bbl: String, avail: f64, floor: f64, sc: f64, mkt: f64, place: f64, foot: Option<f64>, post: f64, load: f64, let_share: f64, pos: Option<[f64; 2]>, book: Option<LandlordAsk>, care: f64 }
 /// One suite on a firm's shortlist (tenantMarket.ts Option)
 #[derive(Clone, Copy)]
 struct Opt {
@@ -547,13 +547,14 @@ impl<'p> View<'p> {
                 for l in &s.lois { if l.bbl == h.bbl && l.kind.as_str() == "new" { tours.insert(key(l.tourId.map_or(-l.id.0, |x| x.0))); } }
                 if tours.len() as f64 >= if lr::vacant_sf(&rec, h) > rec.bldgArea.0 * 0.5 { 3.0 } else { 2.0 } { continue; }
                 let avail = max(0.0, round(lr::use_vacant_sf(&rec, h, ks, Some(m))));
-                if avail < street::min_lettable_sf(&rec, ks) { continue; }
+                let floor = street::min_lettable_sf(&rec, ks);
+                if avail < floor { continue; }
                 let cond_idx = h.condIdx.map_or_else(|| rent::initial_cond_idx(&rec, m, None), |c| c.0);
                 let mkt = rent::use_rent_psf_yr(&rec, &s.econ, h.condition.as_str(), ks, Some(cond_idx));
                 let post = lr::current_ask_psf_yr(&rec, &s.econ, h, ks) * (1.0 - lr::current_package(&s.econ, h, ks));
                 if !(mkt > 0.0) || !(post > 0.0) { continue; }
                 let sc = rent::overall_score(&rec, &s.econ, Some(ks), Some(cond_idx));
-                list.push(PCand { bbl: h.bbl.clone(), avail, sc, mkt, place: place_of(&s.econ, &rec, k, sc, mkt), foot: if k == 1 { v.foot_rel(s, &rec) } else { None }, post,
+                list.push(PCand { bbl: h.bbl.clone(), avail, floor, sc, mkt, place: place_of(&s.econ, &rec, k, sc, mkt), foot: if k == 1 { v.foot_rel(s, &rec) } else { None }, post,
                     load: lr::expense_load_psf(&lp, &rec, &s.econ, h.condition.as_str(), ks, h.assessed.map(|a| a.0)),
                     let_share: 1.0 - avail / max(1.0, lots::use_rentable_sf(&rec, ks)), pos: tm::pos_of(&rec),
                     book: h.ask.as_ref().and_then(|a| a.get(ks)).cloned(), care: lr::reach_of(lr::marketed_age_m(h, ks, m), h.broker == Some(true)) });
@@ -931,16 +932,22 @@ fn shop(s: &mut GameState, v: &View, firm: &Tenant, k: usize, want: f64, from: O
         match c {
             C::P(pi) => {
                 let p = &v.player[k][pi];
-                let (take, pmkt, pplace, psc, ppost, fr) = (min(want, p.avail), p.mkt, p.place, p.sc, p.post, p.foot);
+                let (pmkt, pplace, psc, ppost, fr) = (p.mkt, p.place, p.sc, p.post, p.foot);
+                // THE SMALLEST SUITE THE BUILDING LETS is what a smaller firm signs for (leasingmonth.rs writes its letter for it), and it pays
+                // rent on every foot. Only the feet it needs are worth anything to it. (Read at the feet it needs alone, a firm that
+                // needs 600 signed for 2,000 at the same rent a foot, over three times what its sales leave for rent, and was gone in months.)
+                let need = min(want, p.avail);
+                let take = min(p.avail, max(p.floor, need));
+                let used = need / max(1.0, take);
                 let pc = tm::place_cost(v.ctx.pts_of(firm.fid.map(|f| f.0)), p.pos, tm::hour_cost(firm));
                 let cap = v.capacity(s, firm.sector.as_str(), k);
-                let worth = v.worth(s, firm, budget, k, pmkt, pplace, psc, take, pc.0, fr, cap);
+                let worth = v.worth(s, firm, budget, k, pmkt, pplace, psc, need, pc.0, fr, cap) * used;
                 let mv = if moving { tm::move_cost_psf_yr(&s.econ, ks, term_m, Some(firm)) } else { 0.0 };
                 let u = tm::luck(ks, firm.fid.map(|f| f.0), &p.bbl, || draws::rng(s));
                 let typ = v.typ_load(s, k);
                 let ex = exp_of(&s.econ, ks, typ, term_m) - exp_of(&s.econ, ks, p.load, term_m);
                 let going = v.going(s, k);
-                let taste = tm::liking(ks, pmkt, going, cap) * u;
+                let taste = tm::liking(ks, pmkt, going, cap) * u * used;
                 let joint = worth + ex - ppost - mv + taste;
                 let res = match &p.book { Some(bk) if bk.a.0 > 0.0 => tm::reservation(bk, ks, ppost, term_m, false, false, v.months_to_let(s, k), &s.econ), _ => ppost };
                 if joint + ppost - res < 0.0 { continue; }

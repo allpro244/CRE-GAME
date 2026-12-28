@@ -315,6 +315,12 @@ pub fn file_plans(s: &mut GameState, bbl: &str) -> Outcome {
     s.holdings.get_mut(bbl).unwrap().plansM = Some(JsNum(m));
     let when = crate::month::econ::month_label(m);
     let addr = lots::with_parcels(|p| lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), bbl)).map_or_else(|| bbl.to_string(), |r| r.address);
+    // (the fund's buying years may be over by then: its investors pay for no job after them)
+    if let Some(end) = s.holdings.get(bbl).and_then(|h| fund_starts_by(s, h)).filter(|e| m > *e) {
+        let late = format!("too late for your fund, which can start no job after {}", crate::month::econ::month_label(end));
+        news(s, format!("Plans filed · {addr}. The city answers in {when}, {late}."));
+        return Outcome::msg(format!("Plans filed. The city answers in {when}, {late}."));
+    }
     news(s, format!("Plans filed · {addr}. The city answers in {when}. You can break ground then."));
     Outcome::msg(format!("Plans filed. You can break ground in {when}."))
 }
@@ -425,6 +431,12 @@ pub fn propose_build_to_suit(s: &mut GameState, bbl: &str, use_: &str, floors: f
 
 // ---- breaking ground: the purse, the cheque, what was said (dev.ts)
 
+/// The last month a job may start on a lot the live fund owns, or owns with you: the end of its buying years. None for a
+/// lot with no fund in it.
+pub(crate) fn fund_starts_by(s: &GameState, h: &Holding) -> Option<f64> {
+    if h.fundOwned != Some(true) && !(crate::month::fund::co_share_on(s, h) > 0.0) { return None; }
+    s.fund.as_ref().and_then(|f| f.val()).filter(|f| f.settled != Some(true)).map(|f| f.investEndM.0)
+}
 /// dev.ts groundbreakPurse: whose money breaks ground on the deed and how much of it there is: (total, the fund's
 /// purse, why it is closed).
 fn groundbreak_purse(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> (f64, bool, Option<String>) {

@@ -219,7 +219,7 @@ export function PortfolioPage() {
   const long = rows.length >= FILTER_FROM, needle = long ? only.q.trim().toLowerCase() : "";
   const listed = rows.filter((r) => (!type || r.cls === type) && (!only.alarm || alarm(r))
     && (!needle || r.addr.toLowerCase().includes(needle) || (r.rec?.districtName ?? "").toLowerCase().includes(needle) || r.h.tenants.some((t) => t.name.toLowerCase().includes(needle))));
-  const schemes = holdings.filter((h) => h.devDraft && !game.developments[h.bbl]);
+  const schemes = holdings.filter((h) => h.devDraft && h.plansM === undefined && !game.developments[h.bbl]);
   const assessmentWatch = holdings.flatMap((h) => {
     const q = taxAppealQuote(game, parcels, h.bbl);
     const rec = resolveRec(parcels, game, h.bbl);

@@ -160,7 +160,7 @@ pub const MONTH: &[Entry] = &[
     rs("recordDryPowder"),
     rs_if("judgeGoal", When::Goal),
     // last, on the town as the month leaves it: nothing in the month reads it
-    rs("appraiseCity"),
+    rs("keepAppraisals"),
 ];
 
 /// The locals sim.ts carries between the month's steps.

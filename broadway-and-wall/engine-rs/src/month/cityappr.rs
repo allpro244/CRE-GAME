@@ -7,9 +7,9 @@
 //!
 //! Only what is SHOWN as a property's appraisal reads these (`read`, the one way to it). What people do reads the day's
 //! market as before (planning.rs market_appraisal): asks, bids, brokers' estimates, a lender's own appraisal on a new
-//! loan. So nothing here moves a dollar, and the two steps that keep the figures (runner.rs keepAppraisals) write nothing
-//! else: the first before the month opens, so a change you made is appraised on that day's market, the second when the
-//! month is done.
+//! loan. So nothing here moves a dollar. January's are struck with your own deeds' land, just before the month's land
+//! prices are kept (month/mod.rs tickLandComps), whose reading of each lot they share. What changed is struck twice a month
+//! (runner.rs keepAppraisals): before it opens, so a change you made is appraised on that day's market, and when it is done.
 use crate::jsnum::round;
 use crate::state::types::{AssetClass, CityAppraisal, GameState, ParcelRecord};
 use crate::state::{JsMap, JsNum};
@@ -67,12 +67,14 @@ pub fn land_shown(s: &GameState, kept: &CityAppraisal, bbl: &str) -> f64 {
     kept.land.0 * if s.holdings.get(bbl).is_none_or(at_cost) { margin(bbl) } else { 1.0 }
 }
 
-/// Keep what is appraised: everything in a January that is `done` (and in a save from before these were kept), else
-/// only what is no longer the property appraised.
-pub fn keep(s: &mut GameState, p: &JsMap<ParcelRecord>, done: bool) {
+/// Keep what is appraised: `all` of it each January (and in a save from before these were kept), else only what is no
+/// longer the property appraised.
+pub fn keep(s: &mut GameState, p: &JsMap<ParcelRecord>, all: bool) {
+    // (a December's save from before these were kept: the month that opens appraises it all)
+    if !all && s.cityAppr.is_none() && s.month.0 % 12.0 == 11.0 { return; }
     let struck: Vec<(String, CityAppraisal)> = {
         let st: &GameState = s;
-        let was = st.cityAppr.as_ref().filter(|_| !(done && st.month.0 % 12.0 == 0.0));
+        let was = st.cityAppr.as_ref().filter(|_| !all);
         let frames: crate::fxhash::FxMap<&str, ()> = st.cityJobs.iter().flatten().filter(|j| j.orphaned == Some(true)).map(|j| (j.bbl.as_str(), ())).collect();
         let joined = lots::joined_lots(st);
         let want: Vec<(usize, f64)> = p.0.iter().enumerate().filter_map(|(i, (bbl, raw))| {

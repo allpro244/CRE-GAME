@@ -176,6 +176,7 @@ pub mod takeprivate;
 pub mod talks;
 pub mod deskcalls;
 pub mod summary;
+pub mod towngoals;
 pub mod screens;
 pub mod firmentry;
 pub mod corporate;

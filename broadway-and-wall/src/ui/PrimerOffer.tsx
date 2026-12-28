@@ -11,7 +11,7 @@ function rememberOffered() {
 
 /** The first hour, on the start card and at the top of the Primer. Each is a rule of the engine (MiscPages.tsx RULES). */
 export const START_LINES: readonly [string, string][] = [
-  ["Goal", "Grow net worth and rank. No end date. Running out of cash ends the game."],
+  ["Goal", "Grow net worth and rank, or pick one on City, Record. No end date. Running out of cash ends the game."],
   ["Buy first", "Market, For sale. A leased building with 3 yr or more left on its leases."],
   ["Check first", "Lease expirations, condition, cash flow after debt service."],
   ["Borrow", "Less than the maximum. A failed loan test is paid from your cash."],

@@ -29,7 +29,7 @@
   display: flex;
   align-items: baseline;
   gap: 8px;
-  border-radius: var(--r-sm);
+  border-radius: var(--radius);
 }
 .docket-head .year-rail-kicker {
   margin-bottom: 0;
@@ -53,13 +53,13 @@
 .docket-chev {
   border: none;
   background: none;
-  color: var(--ink-dim);
+  color: var(--text-3);
   font-size: 12px;
   line-height: 1;
   padding: 0 2px;
   cursor: pointer;
 }
-.docket-chev:hover { color: var(--ink); }
+.docket-chev:hover { color: var(--text); }
 
 .docket-list {
   display: flex;
@@ -86,7 +86,7 @@
 
 .docket-title {
   font-size: 12px;
-  color: var(--ink);
+  color: var(--text);
   line-height: 1.35;
   min-width: 0;
   /* The subject line wraps to a second line rather than cutting at
@@ -112,16 +112,16 @@
 .docket-title-link:hover { text-decoration: underline; text-underline-offset: 2px; }
 .docket-sub {
   font-size: 11px;
-  color: var(--ink-dim);
+  color: var(--text-3);
 }
 
-.docket-later { color: var(--ink-dim); }
-.docket-later:hover { color: var(--ink); }
+.docket-later { color: var(--text-3); }
+.docket-later:hover { color: var(--text); }
 
 .docket-more {
   display: block;
   font-size: 12px;
-  color: var(--ink-dim);
+  color: var(--text-3);
   padding-top: 2px;
 }
 
@@ -137,7 +137,7 @@
 .app .docket .docket-row > .docket-lease-actions, .app .docket .docket-row > .docket-apply { grid-column: 2 / -1; grid-row: 2; justify-self: start; }
 .app .docket .docket-plain > .docket-lease-actions, .app .docket .docket-plain > .docket-apply { grid-column: 1 / -1; }
 .docket-row > .docket-later { grid-row: 1; grid-column: -2 / -1; white-space: nowrap; }
-.docket-off { font-size: 11px; color: var(--danger); }
+.docket-off { font-size: 11px; color: var(--neg); }
 .app .docket .year-rail-go:disabled { opacity: 0.45; cursor: default; }
 .docket-below { align-self: flex-start; padding: 4px 0 0; border: 0; background: none; font: inherit; font-size: 12px; font-weight: 600; color: var(--text-2); cursor: pointer; }
 .docket-below:hover { color: var(--text); }
@@ -146,7 +146,7 @@
   .app .map-rail .docket .docket-list { max-height: max(45vh, calc(100vh - 540px)); }
 }
 .docket-due { font-size: 12px; line-height: 1.35; font-variant-numeric: tabular-nums; color: var(--text-2); white-space: nowrap; }
-.docket-due-now { color: var(--danger); font-weight: 600; }
+.docket-due-now { color: var(--neg); font-weight: 600; }
 /* the sentence in full, its figures on their own line under it */
 .app .docket .docket-title { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .docket-line { display: block; }

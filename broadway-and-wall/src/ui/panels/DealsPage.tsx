@@ -239,7 +239,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
           used to silently overwrite the terms with the new ones, so there was
           no way to see what your counter had actually achieved. */}
       {final && loi.askedRentPsf !== undefined && (
-        <div className="loi-line mono" style={{ color: "var(--warning)" }}>
+        <div className="loi-line mono" style={{ color: "var(--warn)" }}>
           You asked {letterTerms(loi.askedRentPsf, loi.askedTiPsf, loi.askedFreeM, loi.askedBumpPct)}
           {loi.openRentPsf !== undefined ? ` (first offer $${loi.openRentPsf.toFixed(2)})` : ""}.
           {" "}Final offer: {letterTerms(loi.counterRentPsf ?? loi.rentPsf, loi.counterTiPsf, loi.counterFreeM, loi.counterBumpPct)}.

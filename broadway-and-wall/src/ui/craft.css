@@ -25,18 +25,17 @@
    keyboard can land on. :focus-visible keeps the ring off mouse clicks —
    pointer users already have the hover state. */
 .btn:focus-visible,
-.nav-btn:focus-visible,
 .lens-btn:focus-visible,
 .advance-btn:focus-visible,
 .year-rail-go:focus-visible,
 a:focus-visible,
 button:focus-visible {
-  outline: 2px solid var(--gold);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 /* Selected text takes the soft house gold — enough to read as part of the
    ink-and-gold system, never enough to fight the words under it. */
 ::selection {
-  background: var(--gold-soft);
+  background: var(--accent-soft);
 }

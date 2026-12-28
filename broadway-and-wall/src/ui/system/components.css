@@ -33,7 +33,7 @@
   color: var(--text);
   background: var(--surface-1);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-1);
   cursor: pointer;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease),
@@ -92,7 +92,7 @@
   color: var(--text-2);
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius);
   cursor: pointer;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
@@ -106,7 +106,7 @@
   color: var(--text-3);
   background: transparent;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   cursor: pointer;
 }
 .app .panel-close:hover { color: var(--text); background: var(--surface-3); border-color: var(--border); }
@@ -118,12 +118,11 @@
   color: var(--text-2);
   background: var(--surface-1);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius);
   box-shadow: none;
 }
 .app .lens-btn:hover { color: var(--text); background: var(--surface-2); border-color: var(--text-3); box-shadow: none; }
-.app .lens-btn.lens-on,
-.app .lens-btn.lens-on.lens-on-teal {
+.app .lens-btn.lens-on {
   color: var(--accent-strong);
   background: var(--accent-soft) !important;
   border-color: var(--accent-line) !important;
@@ -136,14 +135,14 @@
   padding: 2px; gap: 2px;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
 }
 .app .seg-btn {
   font: 560 var(--fs-sm)/1.2 var(--font-ui);
   padding: 5px 11px;
   color: var(--text-2);
   background: transparent;
-  border: 0; border-radius: calc(var(--radius-sm) - 2px);
+  border: 0; border-radius: calc(var(--radius) - 2px);
   cursor: pointer;
 }
 .app .seg-btn:hover { color: var(--text); background: var(--surface-3); }
@@ -154,7 +153,7 @@
   display: inline-flex; align-items: center; gap: 4px;
   font: 600 var(--fs-2xs)/1.3 var(--font-ui);
   padding: 2px 8px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius);
   color: var(--text-2);
   background: var(--surface-3);
   border: 1px solid transparent;
@@ -165,11 +164,11 @@
 .app .chip-listed, .app .chip-expansion { color: var(--teal); background: var(--teal-soft); border-color: color-mix(in srgb, var(--teal) 30%, transparent); }
 .app .chip-distress, .app .chip-sweep { color: var(--neg); background: var(--neg-soft); border-color: color-mix(in srgb, var(--neg) 30%, transparent); }
 .app .chip-pencils { color: var(--pos); background: var(--pos-soft); border-color: color-mix(in srgb, var(--pos) 30%, transparent); }
-.app .chip-landmark { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); border-color: color-mix(in srgb, var(--danger) 40%, transparent); font-weight: 700; }
+.app .chip-landmark { color: var(--neg); background: color-mix(in srgb, var(--neg) 10%, transparent); border-color: color-mix(in srgb, var(--neg) 40%, transparent); font-weight: 700; }
 .app .chip-reno, .app .chip-renewal { color: var(--violet); background: var(--violet-soft); border-color: color-mix(in srgb, var(--violet) 30%, transparent); }
 .app .chip-cold { color: var(--text-3); background: var(--surface-2); border-color: var(--border); }
 .app .chip-renewal, .app .chip-expansion { font-size: 11px; padding: 1px 6px; margin-left: 6px; }
-.app .badge { font: 700 11px/1.3 var(--font-ui);padding: 2px 7px; border-radius: var(--radius-xs); }
+.app .badge { font: 700 11px/1.3 var(--font-ui);padding: 2px 7px; border-radius: var(--radius); }
 .app .badge-warn { background: var(--warn-soft); color: var(--warn); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); }
 
 /* ---------- form fields ---------- */
@@ -183,7 +182,7 @@
   color: var(--text);
   background: var(--surface-1);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   padding: 4px 8px;
   box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.03);
   transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
@@ -200,7 +199,7 @@
 
 /* sliders */
 .app .slider-label { color: var(--text-2); font-size: var(--fs-sm); }
-.app .slider-value { color: var(--text); font-family: var(--font-mono); font-weight: 600; }
+.app .slider-value { color: var(--text); font-family: var(--font-ui); font-weight: 600; }
 .app .slider input[type="range"] {
   height: 4px;
   background: linear-gradient(to right, var(--accent-bright) 0%, var(--accent-bright) var(--fill), var(--surface-3) var(--fill), var(--surface-3) 100%);
@@ -212,7 +211,7 @@
   box-shadow: var(--shadow-1);
 }
 .app .slider input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--ring); }
-.app .slider-mark { font-family: var(--font-mono); color: var(--text-3); }
+.app .slider-mark { font-family: var(--font-ui); color: var(--text-3); }
 .app .slider-mark:hover { color: var(--text); background: var(--surface-3); border-color: var(--border); }
 .app .slider-mark.on { color: var(--accent-strong); }
 .app .slider-hint { font-style: normal; color: var(--text-3); }
@@ -240,7 +239,7 @@
   color: var(--text);
   border-bottom: 1px solid var(--border);
 }
-.app .tbl td.num { font-family: var(--font-mono); font-size: 0.95em; }
+.app .tbl td.num { font-family: var(--font-ui); font-size: 0.95em; }
 .app .tbl th.num, .app .tbl th.n { font-family: var(--font-ui); text-align: right; }
 .app .tbl tbody tr:nth-child(even) td { background-color: transparent; }
 .app .tbl tbody tr:hover td { background-color: var(--surface-2); }
@@ -250,7 +249,7 @@
 .app .tbl-stmt tr.is-rule td { border-top: 1px solid var(--border-strong); }
 .app .page .tbl, .app .modal .tbl {
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius);
   overflow: hidden;
   background: var(--surface-1);
 }
@@ -267,7 +266,7 @@
   padding: 11px 14px 12px;
   background: var(--surface-1);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-1);
 }
 .app .big-label {
@@ -276,7 +275,7 @@
 }
 .app .big-value {
   margin-top: 4px;
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   font-size: 20px; font-weight: 520;
   color: var(--text);
 }
@@ -287,10 +286,10 @@
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-left: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius);
 }
 .app .verdict-label { font: 600 var(--fs-2xs)/1.3 var(--font-ui);color: var(--text-3); }
-.app .verdict-value { font-family: var(--font-mono); font-size: 20px; font-weight: 560;}
+.app .verdict-value { font-family: var(--font-ui); font-size: 20px; font-weight: 560;}
 .app .verdict-note { color: var(--text-2); font-size: var(--fs-sm); }
 .app .verdict-good { border-left-color: var(--pos); }
 .app .verdict-good .verdict-value { color: var(--pos); }
@@ -303,7 +302,7 @@
   border: 1px solid color-mix(in srgb, var(--neg) 30%, transparent);
   border-left: 1px solid var(--neg);
   background: var(--neg-soft);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   color: var(--text);
 }
 .app .alarm .neg { color: var(--neg); }
@@ -312,17 +311,17 @@
 .app .buybox {
   background: var(--accent-soft);
   border: 1px solid var(--accent-line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius);
   color: var(--text);
 }
-.app .starter-addr { font-family: var(--font-display); font-weight: 600; }
+.app .starter-addr { font-family: var(--font-ui); font-weight: 600; }
 .app .starter-row { border-bottom-color: var(--accent-line); color: var(--text); }
 .app .starter-row:hover { background: color-mix(in srgb, var(--accent-bright) 10%, transparent); }
 
 /* ---------- sections & cards ---------- */
 .app .deal { border-top: 1px solid var(--border); margin-top: var(--sp-4); padding-top: var(--sp-3); }
 .app .deal-head {
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: var(--fs-md); font-weight: 600;
   color: var(--text);
   margin-bottom: var(--sp-2);
@@ -330,26 +329,16 @@
 .app .deal-note { font-style: normal; color: var(--text-3); font-size: var(--fs-sm); }
 .app .loi,
 .app .cand,
-.app .mkt-card,
 .app .plan-fold {
   background: var(--surface-1);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-1);
 }
 .app .loi { padding: 12px 14px; }
-.app .loi-addr { font-family: var(--font-display); font-weight: 600; font-size: var(--fs-md); color: var(--text); }
+.app .loi-addr { font-family: var(--font-ui); font-weight: 600; font-size: var(--fs-md); color: var(--text); }
 .app .loi-addr:hover { color: var(--accent); }
-.app .loi-hero { font-family: var(--font-mono); font-weight: 560;}
-.app .mkt-card { padding: 11px 13px; transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
-.app .mkt-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-2); transform: none; }
-.app .mkt-card-on { border-color: var(--accent-bright); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
-.app .mkt-card-name { font-family: var(--font-display); font-weight: 600; font-size: var(--fs-md); }
-.app .mkt-card-state, .app .mkt-card-sub { color: var(--text-3); }
-.app .cand-name, .app .staff-name, .app .cand-group-head { font-family: var(--font-display); font-weight: 600; }
-.app .cand-group-head { border-bottom-color: var(--border); }
-.app .staff-row { border-top-color: var(--border); }
-.app .staff-cost, .app .cand-note { font-style: normal; color: var(--text-3); }
+.app .loi-hero { font-family: var(--font-ui); font-weight: 560;}
 .app .plan-fold-head { background: var(--surface-2); }
 .app .plan-fold-open > .plan-fold-head { background: var(--surface-3); }
 
@@ -358,22 +347,18 @@
 .app .neighbor {
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
 .app .mini-list .mini-row:hover,
 .app .neighbor:hover { background: var(--surface-3); border-color: var(--border-strong); }
 .app .neighbors { border-top-color: var(--border); }
-.app .neighbors-head { font-family: var(--font-display); font-weight: 600; }
+.app .neighbors-head { font-family: var(--font-ui); font-weight: 600; }
 .app .roll-row { border-bottom: 1px solid var(--border); }
 .app .roll-group { border-top-color: var(--border); }
 .app .desk-line { border-left-color: var(--accent-line); }
 .app .desk-line-bad { border-left-color: var(--neg); color: var(--neg); }
-.app .desk-track, .app .band-track, .app .gauge-track, .app .goal-bar { background: var(--surface-3); }
-.app .news-item { color: var(--text); }
-.app .news-warn { color: var(--neg); }
-.app .news-deal { color: var(--pos); }
-.app .news-q { color: var(--text-3); font-family: var(--font-mono); }
+.app .desk-track, .app .gauge-track, .app .goal-bar { background: var(--surface-3); }
 
 /* ---------- tabs ---------- */
 .app .prop-tabs, .app .deal-stage-tabs { border-bottom: 1px solid var(--border); gap: 2px; }
@@ -383,7 +368,7 @@
   color: var(--text-3);
   padding: 9px 12px 10px;
   border-bottom: 2px solid transparent;
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  border-radius: var(--radius) var(--radius) 0 0;
   transition: color var(--dur) var(--ease), background var(--dur) var(--ease);
 }
 .app .prop-tab:hover, .app .deal-stage-tab:hover { color: var(--text); background: var(--surface-2); }
@@ -398,9 +383,9 @@
   background: var(--surface-1);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-3);
-  padding: var(--sp-6) var(--sp-6) var(--sp-5);
+  padding: var(--sp-5) var(--sp-5) var(--sp-5);
   max-height: calc(100vh - 56px);
   overflow-y: auto;
 }
@@ -408,29 +393,27 @@
 .app .delivery-kicker,
 .app .page-kicker,
 .app .map-hud-kicker,
-.app .year-rail-kicker,
-.app .wf-kicker {
+.app .year-rail-kicker {
   font: 650 var(--fs-2xs)/1.3 var(--font-ui);
   color: var(--text-3);
 }
 .app .modal-kicker.kicker-inbound { color: var(--neg); }
 .app .modal-title {
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
   font-size: var(--fs-xl); font-weight: 600;
   line-height: var(--lh-tight);
   margin: 6px 0 4px;
 }
 .app .modal-sub { color: var(--text-2); font-size: var(--fs-sm); }
 .app .modal-actions {
-  margin: var(--sp-5) calc(-1 * var(--sp-6)) calc(-1 * var(--sp-5));
-  padding: var(--sp-3) var(--sp-6);
+  margin: var(--sp-5) calc(-1 * var(--sp-5)) calc(-1 * var(--sp-5));
+  padding: var(--sp-3) var(--sp-5);
   border-top: 1px solid var(--border);
   background: var(--surface-2);
-  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  border-radius: 0 0 var(--radius) var(--radius);
   gap: var(--sp-2);
 }
 .app .modal-actions .btn { font-size: var(--fs-base); padding: 7px 16px; min-height: 34px; }
-.app .modal-queue { font-style: normal; color: var(--text-3); }
 .app .alert-bad .alert-kicker { color: var(--neg); }
 .app .alert-good .alert-kicker { color: var(--teal); }
 .app .alert-foot { font-style: normal; color: var(--text-2); }
@@ -446,8 +429,8 @@
    top of the card names it, which no other card has. */
 .app .alert-card.alert-ground { padding-top: 0; }
 .app .alert-ground .ground-banner {
-  margin: 0 calc(-1 * var(--sp-6)) var(--sp-4);
-  padding: 8px var(--sp-6);
+  margin: 0 calc(-1 * var(--sp-5)) var(--sp-4);
+  padding: 8px var(--sp-5);
   background: var(--text);
   color: var(--surface-1);
   font: 600 var(--fs-md)/1.3 var(--font-ui);
@@ -461,7 +444,7 @@
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-left: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-2);
   padding: 10px 16px;
 }
@@ -473,23 +456,23 @@
 /* ---------- tooltips / pops ---------- */
 .app .hover-tip,
 .app .chart-tip {
-  font-family: var(--font-mono);
+  font-family: var(--font-ui);
   color: var(--text);
   background: var(--surface-1);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-2);
 }
 
 /* ---------- keyboard caps ---------- */
 .app kbd, .app .kbd-row kbd {
-  font: 560 var(--fs-2xs)/1.4 var(--font-mono);
+  font: 560 var(--fs-2xs)/1.4 var(--font-ui);
   padding: 1px 6px;
   color: var(--text-2);
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
   border-bottom-width: 2px;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius);
 }
 
 /* ---------- scrollbars ---------- */
@@ -503,7 +486,7 @@
 .app *::-webkit-scrollbar-thumb:hover { background: var(--text-3); background-clip: content-box; }
 
 @media (prefers-reduced-motion: reduce) {
-  .app .btn, .app .mkt-card, .app .prop-tab { transition: none; }
+  .app .btn, .app .prop-tab { transition: none; }
 }
 
 /* ---- the one table (ui-revamp/STYLE_GUIDE.md): figures right, hairline rows, no fills ---- */

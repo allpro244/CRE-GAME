@@ -336,6 +336,7 @@ impl Opt {
     /// than it makes them on now, or than it needs if that is less (`tight_psf`). By the foot, a shop's whole year spread over fewer feet, half
     /// the room looked twice as good, and of the shops that moved 7 in 10 squeezed into under 0.8 of the room they need.
     fn over(&self, feet: f64) -> DealSide {
+        if opening() { return self.side(); }
         let by = self.take / max(1.0, feet);
         DealSide { post: self.post, joint: (self.joint - tight_psf(self.sales, self.take, min(self.want, feet))) * by, res: self.post - (self.post - self.res) * by }
     }
@@ -1228,9 +1229,17 @@ fn shed_off_share(s: &GameState, v: &View, mo: &mut Month) -> f64 {
 /// (It went on the posted rents alone, so landlords lost tenants they would have kept for less, and moves that cost firms less to make emptied
 /// shops: 62% of shop space stayed at its lease end. Kimco's retention is about 90%, its 2024 annual report,
 /// https://s1.q4cdn.com/944058265/files/doc_financials/2024/ar/441211-1_3_Kimco-AR_WR.pdf.)
-fn leaves_for(stay: Option<&Opt>, o: &Opt) -> bool { stay.is_none_or(|x| { let a = o.over(x.take); a.joint > x.joint && a.joint + (a.post - a.res) > x.joint + (x.post - x.res) }) }
+///
+/// THE YEARS THAT GROW THE TOWN BEFORE THE FIRST DAY KEEP THE RULE THEY HAD (`opening`), here and in what a move costs and the most a tenant pays:
+/// the town a player is dealt, its rents above all, is on hold. With the new one shops stood 16 months longer in larger shops on the first
+/// day, and 1.37% of their floor was in the wrong trades for 1.24% (256 towns).
+fn leaves_for(stay: Option<&Opt>, o: &Opt) -> bool {
+    if opening() { return stay.is_none_or(|x| o.joint > x.joint); }
+    stay.is_none_or(|x| { let a = o.over(x.take); a.joint > x.joint && a.joint + (a.post - a.res) > x.joint + (x.post - x.res) })
+}
 /// What its landlord is up against, of all the firm was shown: the best that would take it (`leaves_for`), or where none would, the one that comes nearest
 fn rival(stay: &Opt, opts: &[Opt]) -> Option<usize> {
+    if opening() { return opts.iter().position(|o| !o.stay); }
     let best = |of: &dyn Fn(&Opt) -> Option<f64>| opts.iter().enumerate().filter(|x| !x.1.stay).filter_map(|(i, o)| Some((i, of(o)?)))
         .fold(None, |a: Option<(usize, f64)>, x| if a.is_none_or(|a| x.1 > a.1) { Some(x) } else { a }).map(|x| x.0);
     best(&|o| leaves_for(Some(stay), o).then(|| o.over(stay.take).joint)).or_else(|| best(&|o| { let a = o.over(stay.take); Some(a.joint + a.post - a.res) }))
@@ -1501,7 +1510,7 @@ fn firm_month(s: &mut GameState, v: &View, mo: &mut Month, ri: usize, i: usize, 
 /// have it stay. (It took the best of a month's list whatever that was.) One with no room to stay takes the best there is.
 fn beats_staying(s: &mut GameState, v: &View, sk: &Seeker, firm: &Tenant, k: usize, mut opts: Vec<Opt>) -> Vec<Opt> {
     // (a shed firm that set out was moving whatever it was shown: `SHED_MOVE`)
-    if sk.why != SeekerWhy::Move || k == 2 || opts.is_empty() { return opts; }
+    if opening() || sk.why != SeekerWhy::Move || k == 2 || opts.is_empty() { return opts; }
     let Some(ri) = sk.from.as_deref().and_then(|f| roll_ix(s, f)) else { return opts };
     let Some(i) = roll(s, ri).t.iter().position(|t| t.fid.map(|x| x.0) == Some(sk.fid.0)) else { return opts };
     let Some(b) = v.seen(ri) else { return opts };

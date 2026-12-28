@@ -356,6 +356,8 @@ pub fn move_cost_yr(e: &Econ, k: &str, term_m: f64, firm: Option<&Tenant>) -> (f
     let cost = move_psf(k) * e.costIdx.0;
     if k == "industrial" { return (cost / yrs, 0.0); }
     let r = max(0.0, firm.and_then(|f| f.fin.as_ref()).map_or(e.indexRate.0 / 100.0, |f| f.fixed.0));
+    // (before the first day a shop's whole bill stands, as it did: streetmonth.rs `leaves_for`)
+    if k != "office" && super::streetmonth::opening() { return (cost * level(r, yrs), 0.0); }
     let age = firm.zip(e.m).map_or(0.0, |(f, m)| max(0.0, m.0 - ord(f.fitM, f.startM.0)) / 12.0 % FIT_LIFE_YRS);
     let fit = |cost: f64| cost * level(r, FIT_LIFE_YRS) * (1.0 - pow(1.0 + r, age - FIT_LIFE_YRS));
     if k == "office" { let removal = REMOVAL_PSF * e.costIdx.0; return (removal * level(r, yrs) + fit(cost - removal), 0.0); }
@@ -393,7 +395,9 @@ pub fn contest_price(offer: f64, ceiling: f64, turned_down: f64) -> f64 { min(ce
 /// WHAT A FIRM CAN ALWAYS DO INSTEAD OF RENEWING: go to space like its own at the going rent, in the next town if there is none in this one, and
 /// bear the move. (A firm that earns more than its trade does earns it there too: `budget_worth`.) So no sitting tenant pays more than this, on
 /// the street or in the player's buildings, however little stands empty here: without it, a shop shown nothing else would pay all its sales leave.
-pub fn stay_most(e: &Econ, k: &str, mkt: f64, term_m: f64, firm: &Tenant) -> f64 { mkt + move_cost_psf_yr(e, k, term_m, Some(firm), firm.sf.0) }
+pub fn stay_most(e: &Econ, k: &str, mkt: f64, term_m: f64, firm: &Tenant) -> f64 {
+    if super::streetmonth::opening() { f64::INFINITY } else { mkt + move_cost_psf_yr(e, k, term_m, Some(firm), firm.sf.0) }
+}
 /// noteContest
 pub fn note_contest(l: &mut LandlordAsk, cleared: f64, hold_face: bool) {
     if !(cleared > 0.0) || !(l.a.0 > 0.0) || cleared <= l.a.0 * (1.0 - l.c.0) { return; }

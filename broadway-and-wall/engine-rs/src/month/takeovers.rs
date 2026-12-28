@@ -56,7 +56,7 @@ pub fn most_others_pay(s: &GameState, p: &JsMap<ParcelRecord>, ti: usize, q: &Qu
     let mut out: Vec<(usize, f64)> = corporate::with_reads(s, p, |lp, recs, mk| {
         super::lanes::read(s, lp, recs, s.rivals.len(), 1, |lp, recs, i| {
             let r = &s.rivals[i];
-            if i == ti || r.failedM.is_some() || r.runOffM.is_some() || r.builderProf.is_some() || r.stressMs.is_some_and(|v| v.0 > 0.0) || takeprivate::capital_of(r) == "owner_user" { return None; }
+            if i == ti || r.failedM.is_some() || super::room::buys_no_more(s, r) || r.builderProf.is_some() || r.stressMs.is_some_and(|v| v.0 > 0.0) || takeprivate::capital_of(r) == "owner_user" { return None; }
             let aum = mark::mark_rival(s, lp, recs, r).aum + q.book_mark;
             if !(aum > 0.0) || (r.debt.0 + q.debt) / aum > mind::mind_of(s, r).ltvMax.0 { return None; }
             let worth = worth_to(s, lp, recs, mk, r, q, buys_debt(s, r))?;
@@ -106,7 +106,7 @@ pub fn tick_rival_takeovers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
         let pick = {
             let s: &GameState = s;
             let raider = &s.rivals[ri];
-            if raider.builderProf.is_some() || raider.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { continue; }
+            if super::room::buys_no_more(s, raider) || raider.builderProf.is_some() || raider.stressMs.is_some_and(|v| v.0 != 0.0 && !v.0.is_nan()) { continue; }
             let mind = mind::mind_of(s, raider);
             if !buys_debt(s, raider) { continue; }
             if raider.heldSince.as_ref().is_some_and(|h| h.0.iter().any(|(_, m)| s.month.0 - m.0 < 12.0)) { continue; }

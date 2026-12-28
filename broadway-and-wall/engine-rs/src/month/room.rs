@@ -601,8 +601,9 @@ pub fn room_of(s: &GameState, r: &Rival) -> f64 {
 }
 /// THE PART OF ITS CREDIT LINE A FIRM BUYS WITH: as far as the debt it aims at. The line lends to the most its lenders allow, and
 /// what it lends is debt like any other: pension accounts that aim at 2% to 5% bought on it until they owed 15% to 23%, and
-/// had no cash to pay it down. For bills it still draws to the line's own limit (workout.rs line_room).
-fn line_to_buy(s: &GameState, r: &Rival, line: f64) -> f64 {
+/// had no cash to pay it down. For bills, and to close on what it has signed, it still draws to the line's own limit
+/// (workout.rs line_room).
+pub(super) fn line_to_buy(s: &GameState, r: &Rival, line: f64) -> f64 {
     if !played(s) { return line; }
     min(line, max(0.0, deal_ltv_cap(s, r) * r.aum.map_or(0.0, |v| v.0) - max(0.0, r.debt.0)))
 }
@@ -820,6 +821,12 @@ pub fn buys_no_more(s: &GameState, r: &Rival) -> bool {
     r.runOffM.is_some() || played(s) && bidder::invest_end_m(s, r).is_some_and(|end| r.fundEndM.is_some() || s.month.0 >= end)
 }
 
+/// Whether the firm has signed for this deed and not closed: yours under contract to it, or another owner's.
+fn signed_on(s: &GameState, r: &Rival, bbl: &str) -> bool {
+    s.holdings.get(bbl).and_then(|h| h.sale.as_ref()?.offer.as_ref()).is_some_and(|o| o.contract == Some(true) && o.firmId.as_deref() == Some(r.id.as_str()))
+        || s.negs.iter().flat_map(|n| &n.0).any(|(_, n)| n.bbl == bbl && n.state == NegotiationState::Psa && n.buyer.get("id").and_then(|x| x.as_str()) == Some(r.id.as_str()))
+}
+
 /// rivals.ts packageRoom: whether the firm's team can take a book of `k` deeds on (a builder's development team, else
 /// the acquisitions team's year and its open slots).
 pub fn package_room(s: &GameState, r: &Rival, k: f64) -> bool {
@@ -835,7 +842,8 @@ pub fn package_room(s: &GameState, r: &Rival, k: f64) -> bool {
 
 /// rivals.ts dealRoom: the deals the firm's team can still take on, read in the month the deal would close.
 pub fn deal_room(s: &GameState, r: &Rival, except: Option<&str>, in_hand: Option<&std::collections::HashMap<String, f64>>) -> f64 {
-    if buys_no_more(s, r) { return 0.0; }
+    // (what it signed for while it could buy, it closes on)
+    if buys_no_more(s, r) && (r.runOffM.is_some() || !except.is_some_and(|b| signed_on(s, r, b))) { return 0.0; }
     let at = match except { None => s.month.0, Some(b) => closes_at(s, b) };
     if r.builderProf.is_some() {
         // builderRoom

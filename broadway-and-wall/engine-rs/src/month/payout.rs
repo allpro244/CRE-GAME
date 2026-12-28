@@ -110,7 +110,7 @@ pub fn rival_payout_month(s: &mut GameState, town: &Town, i: usize, aum: f64) ->
         let cash = s.rivals[i].cash.0;
         let mut out = match cap.as_str() {
             "reit_listed" | "reit_nontraded" => max(min(max(0.0, cash - committed), 0.90 * max(0.0, bills.taxable) / 4.0),
-                if s.month.0 - s.rivals[i].bornM.0 < 12.0 || s.rivals[i].ownYr.is_some_and(|y| y.0 == (s.month.0 / 12.0).floor()) { 0.0 } else { min(max(0.0, surplus), idle_reit_cash(s, cash, bills.noi12)) }),
+                if s.month.0 - max(s.rivals[i].bornM.0, s.rivals[i].ownRaisedM.map_or(f64::NEG_INFINITY, |m| m.0)) < 12.0 { 0.0 } else { min(max(0.0, surplus), idle_reit_cash(s, cash, bills.noi12)) }),
             // (what the clients asked back is already held out of the surplus)
             "core_open_end" | "pension_sma" => { let due = super::clients::due(&s.rivals[i]); min(max(0.0, surplus + due), 3.0 * max(0.0, bills.income_mo) + due) }
             // (one investor's money from abroad, as a pension's account is one client's: the year's income goes home to it)

@@ -47,7 +47,7 @@ fn a_fund_past_its_buying_years_buys_nothing() {
     let mut s = town();
     let funds: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none() && s.rivals[i].runOffM.is_none() && bidder::invest_end_m(&s, &s.rivals[i]).is_some()).collect();
     assert!(!funds.is_empty());
-    let mut open = 0;
+    let (mut open, mut closes) = (0, 0);
     for i in funds {
         s.rivals[i].fundEndM = None;
         let end = bidder::invest_end_m(&s, &s.rivals[i]).unwrap();
@@ -56,8 +56,15 @@ fn a_fund_past_its_buying_years_buys_nothing() {
         s.month = JsNum(end);
         assert_eq!(room::deal_room(&s, &s.rivals[i], None, None), 0.0, "{} still has room for a deal", s.rivals[i].name);
         assert!(!room::package_room(&s, &s.rivals[i], 1.0));
+        // what it signed for before then it still closes on
+        let mut t = s.clone();
+        let (b, mut n) = (t.listings[0].bbl.clone(), json!({ "id": "x", "bbl": "", "via": "listing", "buyer": { "k": "firm", "id": s.rivals[i].id }, "seller": { "k": "holder", "id": "h" }, "openedM": end, "t0": end, "T": end, "clock": "listing", "A0": 1, "offers": [], "state": "psa" }));
+        n["bbl"] = json!(b);
+        t.negs.get_or_insert_with(engine_rs::state::JsMap::new).set("x", serde_json::from_value(n).unwrap());
+        if room::deal_room(&t, &t.rivals[i], Some(&b), None) > 0.0 { closes += 1; }
     }
     assert!(open > 0, "none could buy the month before either");
+    assert!(closes > 0, "none could close on what it had signed for");
 }
 
 #[test]
@@ -98,6 +105,12 @@ fn a_lender_that_is_covered_waits_for_its_money() {
         let late = { let mut t = t.clone(); let l = t.listings.iter_mut().find(|l| l.bbl == b).unwrap(); l.listedM = JsNum(m - 600.0); l.expiresM = JsNum(m + 6.0); t };
         reprice(&mut t);
         assert!(listing(&t, &b).ask.0 >= 0.4 * mark, "{b}: worth {mark}, owed {}, asked at {}", 0.4 * mark, listing(&t, &b).ask.0);
+        // with nobody bidding at all, it is not thrown away for the debt
+        let mut none = t.clone();
+        for r in &mut none.rivals { r.failedM = Some(JsNum(1.0)); }
+        none.listings.iter_mut().find(|l| l.bbl == b).unwrap().ask = JsNum(mark);
+        reprice(&mut none);
+        assert!(listing(&none, &b).ask.0 > 0.9 * mark, "{b}: worth {mark}, nobody bidding, asked at {}", listing(&none, &b).ask.0);
         // fifty years of interest later it is not covered, and takes what it can get
         let mut late = late;
         reprice(&mut late);
@@ -179,7 +192,7 @@ fn a_listed_company_cannot_live_on_bank_interest() {
         && s.month.0 - s.rivals[i].bornM.0 > 12.0 && !s.cityJobs.iter().flatten().any(|j| j.firmId.as_deref() == Some(s.rivals[i].id.as_str()))).expect("a listed company with nothing under way");
     let after = |cash: f64, born: f64| {
         let mut t = s.clone();
-        (t.rivals[i].cash, t.rivals[i].bornM, t.rivals[i].ownYr) = (JsNum(cash), JsNum(born), None);
+        (t.rivals[i].cash, t.rivals[i].bornM, t.rivals[i].ownRaisedM) = (JsNum(cash), JsNum(born), None);
         let aum = t.rivals[i].aum.unwrap().0;
         lots::with_parcels(|p| { let town = maturities::Town::new(&t, p); payout::rival_payout_month(&mut t, &town, i, aum) });
         t

@@ -54,6 +54,12 @@ export function deedSheet(s: GameState, parcels: ParcelTable, bbl: string): { va
   return { value, debt, equity: value - debt, cost: (s.holdings[bbl] ? costPaid(s.holdings[bbl]) : 0) + j.spent };
 }
 
+/** How far a signed sale's price is under the appraisal: net worth and the balance sheet count what the buyer will pay (credit.rs carried_value). */
+export function signedUnder(s: GameState, parcels: ParcelTable, bbl: string): number {
+  const o = s.holdings[bbl]?.sale?.offer;
+  return o?.contract && o.price > 0 ? Math.max(0, deedMark(s, parcels, bbl).v - o.price) : 0;
+}
+
 /** Your part of a building, 0 to 1: what is left after your fund's and a partner's. */
 export const yourPart = (s: GameState, h: Holding): number => (1 - fundPart(s, h)) * (1 - (h.jv?.share ?? 0));
 

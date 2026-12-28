@@ -29,7 +29,8 @@ fn office_tenants_move_across_town() {
         assert!(cost("office", 9.0) < 0.6 * cost("office", 1.0), "a worn office costs {:.2} to leave and a new one {:.2}", cost("office", 9.0), cost("office", 1.0));
         // a shop's store wears out as an office's does, and the trade it leaves behind is the same whenever it goes
         let shop = |yrs: f64| cost("retail", yrs);
-        assert!(shop(9.0) < 0.6 * shop(1.0) && (shop(1.0) - shop(2.0)) > 0.0, "a worn shop costs {:.2} to leave and a new one {:.2}", shop(9.0), shop(1.0));
+        let (new, mid, worn, next) = (shop(1.0), shop(5.0), shop(9.0), shop(11.0));
+        assert!(worn < mid && mid < new && (new - next).abs() < 1e-9, "a shop costs {new:.2} to leave a year after it is fitted out, {mid:.2} after five, {worn:.2} after nine");
         Ok(())
     }).unwrap();
     // five years of the town: of the office space whose lease ends, what goes to another building here

@@ -85,8 +85,9 @@ export function eventsBetween(a: Facts, g: GameState, told: ToldTests = {}): Mon
     else if (at.closeM <= m && contractLastM(a.talks[t.bbl]) > a.month) out.push({ key: `last:${t.bbl}:${m}`, kind: "last", ...at });
   }
   for (const t of Object.values(a.talks))
+    // (the month it ran out, not the month the clock stopped: a year played at once was dated at its end)
     if (t.agreed && !g.talks?.[t.bbl]?.agreed && !g.holdings[t.bbl] && m > contractLastM(t) && (t.deposit ?? 0) > 0)
-      out.push({ key: `expired:${t.bbl}:${m}`, kind: "expired", m, bbl: t.bbl, price: t.agreedPrice ?? t.theirPrice, deposit: t.deposit!, fund: t.fundDeposit ?? 0, seller: t.sellerName });
+      out.push({ key: `expired:${t.bbl}:${contractLastM(t) + 1}`, kind: "expired", m: contractLastM(t) + 1, bbl: t.bbl, price: t.agreedPrice ?? t.theirPrice, deposit: t.deposit!, fund: t.fundDeposit ?? 0, seller: t.sellerName });
   const paids: { bbl: string; paid: number }[] = [];
   for (const [bbl, h] of Object.entries(g.holdings)) {
     const was = a.loans.get(bbl);

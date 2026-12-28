@@ -1,4 +1,5 @@
-import { OwnerMark } from "@/ui/kit/Owner";
+import { OwnerMark, fundName } from "@/ui/kit/Owner";
+import { fundSplitOf } from "@/iface/gen/fund";
 import { FirmLink } from "@/ui/FirmLink";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { GameState, LOI } from "@/shared/engineTypes";
@@ -498,23 +499,27 @@ function ContractCash() {
   const parcels = useStore((s) => s.parcels)!;
   const sum = useMemo(() => {
     const agreed = Object.values(game.talks ?? {}).filter((t) => t.agreed);
-    let price = 0, need = 0, loans = 0;
+    let price = 0, need = 0, fund = 0, loans = 0;
     for (const t of agreed) {
       const px = t.agreedPrice ?? t.theirPrice;
       const c = cashToClose(game, parcels, t.bbl, px);
       const loan = c.usual ?? c.loan;
       price += px;
-      need += Math.max(0, (loan ?? c.cash) - (t.deposit ?? 0));
+      // (each side pays its own part, and its own part of the deposit is paid)
+      const whole = loan ?? c.cash, part = Math.round(whole * fundSplitOf(game, parcels, t.bbl, px)), paid = t.fundDeposit ?? 0;
+      fund += Math.max(0, part - paid);
+      need += Math.max(0, whole - part - ((t.deposit ?? 0) - paid));
       if (loan !== null) loans++;
     }
-    return { n: agreed.length, price, need, loans };
+    return { n: agreed.length, price, need, fund, loans };
   }, [nativeReadsVersion(), game, parcels]);
   if (!sum.n) return null;
   const have = spendable(game, parcels).total;
   const how = sum.loans === 0 ? ", no loan available" : sum.loans < sum.n ? `, loans on ${sum.loans} of ${sum.n}` : sum.n === 1 ? " with a loan" : " with loans";
+  const theirs = Math.max(0, game.fund?.cash ?? 0) + Math.max(0, game.fund?.uncalled ?? 0);
   return (
-    <div className={"hint" + (sum.need > have ? " alarm" : "")}>
-      Under contract: {usd(sum.price)}. Cash to close about {usd(sum.need)}{how}. Cash and credit {usd(have)}.
+    <div className={"hint" + (sum.need > have || sum.fund > theirs ? " alarm" : "")}>
+      Under contract: {usd(sum.price)}. Cash to close about {usd(sum.need + sum.fund)}{how}.{sum.fund > 0 && ` ${fundName(game)} pays ${usd(sum.fund)}, has ${usd(theirs)}.`}{(sum.need > 0 || !sum.fund) && ` ${sum.fund > 0 ? `You pay ${usd(sum.need)}, have` : "Cash and credit"} ${usd(have)}.`}
     </div>
   );
 }

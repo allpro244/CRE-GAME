@@ -121,9 +121,14 @@ export function saleOfferRead(
 /** The leases no rule signs for you: a large one, or the renewal of a tenant with most of the building (engine-rs autolease.rs is_major_lease). */
 export const MAJOR_LEASES = "Leases of 10,000 sf and 25% of a building, or renewals and tenant requests over half of one";
 
-/** How long a tenant that wants a rent cut, or to hand space back, can pay: if you decline and if you grant. */
-export function moneyLasts(a: { kind?: string; askPsf: number }, r: { lastsM: number | null; lastsYesM: number | null }): string {
-  if (r.lastsM === null) return "No shortfall at full rent";
-  const mo = (m: number | null) => m === null ? "no shortfall" : m < 1 ? "under 1 mo" : `${m} mo`;
-  return `${mo(r.lastsM)} at full rent, ${mo(r.lastsYesM)} ${a.kind === "giveback" ? "on less space" : `at $${a.askPsf.toFixed(2)}/sf`}`;
+/** What the estimate of a tenant's money rests on (month/tenant.rs short_yr). */
+export const MONEY_RESTS_ON = "Its cash and unused credit against what it loses, at this month's rate and at the past year's. If its sales move, so does this.";
+type Lasts = { lastsM: number | null; lastsYesM: number | null; leastM: number | null; leastYesM: number | null };
+/** How long a tenant that wants a rent cut, or to hand space back, can pay, estimated from its books two ways: if you decline and if you grant. */
+export function moneyLasts(a: { kind?: string; askPsf: number }, r: Lasts): string {
+  if (r.lastsM === null && r.leastM === null) return "No shortfall at full rent";
+  // (past two years it is a guess: books that far ahead say little)
+  const mo = (m: number | null) => m === null || m > 24 ? "over 2 yr" : m < 1 ? "under 1 mo" : `${m} mo`;
+  const span = (least: number | null, most: number | null) => mo(least) === mo(most) ? mo(most) : `${mo(least)} to ${mo(most)}`.replace(/^(\d+) mo to (\d+ mo)$/, "$1 to $2");
+  return `${span(r.leastM, r.lastsM)} at full rent, ${span(r.leastYesM, r.lastsYesM)} ${a.kind === "giveback" ? "on less space" : `at $${a.askPsf.toFixed(2)}/sf`}`;
 }

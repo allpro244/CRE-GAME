@@ -6,7 +6,7 @@
 use engine_rs::actions;
 use engine_rs::month::{appraise, bidder, bidround, firmplans, firmbills, holderlife, land, listings, lots, maturities, mind, owners, payout, room, stance, tapetalk, value, with_held};
 use engine_rs::state::types::*;
-use engine_rs::state::JsNum;
+use engine_rs::state::{JsNum, Nullable};
 use serde_json::{json, Value};
 use std::io::Read;
 
@@ -94,7 +94,7 @@ fn a_lender_that_is_covered_waits_for_its_money() {
     let mut s = town();
     // a town whose builders and landlords have nothing in the bank
     for r in &mut s.rivals { r.cash = JsNum(0.0); r.uncalled = None; r.debt = r.aum.unwrap_or(JsNum(0.0)); }
-    let mut seen = 0;
+    let (mut seen, mut waited) = (0, 0);
     for b in chosen(&s) {
         let mut t = s.clone();
         let m = t.month.0;
@@ -105,6 +105,8 @@ fn a_lender_that_is_covered_waits_for_its_money() {
         let late = { let mut t = t.clone(); let l = t.listings.iter_mut().find(|l| l.bbl == b).unwrap(); l.listedM = JsNum(m - 600.0); l.expiresM = JsNum(m + 6.0); t };
         reprice(&mut t);
         assert!(listing(&t, &b).ask.0 >= 0.4 * mark, "{b}: worth {mark}, owed {}, asked at {}", 0.4 * mark, listing(&t, &b).ask.0);
+        // while it waits it asks what the building is worth, not what pays its loan off: the cuts of two months from the fourth, no more
+        if heard(&t, &b).1 < 0.4 * mark { waited += 1; assert!(listing(&t, &b).ask.0 > 0.9 * mark, "{b}: worth {mark}, nobody with the money, asked at {}", listing(&t, &b).ask.0); }
         // with nobody bidding at all, it is not thrown away for the debt
         let mut none = t.clone();
         for r in &mut none.rivals { r.failedM = Some(JsNum(1.0)); }
@@ -117,7 +119,38 @@ fn a_lender_that_is_covered_waits_for_its_money() {
         assert!(listing(&late, &b).ask.0 < 0.4 * mark, "{b}: still holding out at {}", listing(&late, &b).ask.0);
         seen += 1;
     }
-    assert!(seen >= 3, "only {seen}");
+    assert!(seen >= 3 && waited >= 3, "only {seen}, {waited} of them waiting");
+}
+
+/// A fund that builds went on signing for other people's lots after its buying years, through its development team's own review.
+#[test]
+fn a_fund_past_its_buying_years_signs_for_no_lot() {
+    let mut s = town();
+    let m = s.month.0;
+    let mut funds: Vec<(String, Vec<String>)> = Vec::new();
+    for i in 0..s.rivals.len() {
+        let r = &s.rivals[i];
+        if r.failedM.is_some() || r.runOffM.is_some() || r.builderProf.is_some() { continue; }
+        // a partnership with ten years to run, that builds and has the money
+        let mut mind: FirmMind = (*mind::mind_of(&s, r)).clone();
+        (mind.capital, mind.build) = (CapitalSource::OpportunityFund, BuildMode::ToSell);
+        let r = &mut s.rivals[i];
+        (r.mind, r.cash, r.debt, r.fundM, r.fundEndM, r.stressMs) = (Some(mind), JsNum(5e7), JsNum(0.0), Some(JsNum(m - 70.0)), Some(JsNum(m - 1.0)), None);
+        funds.push((r.id.clone(), r.bbls.iter().cloned().collect()));
+    }
+    s.cityPlans = None;
+    s.cash = JsNum(1e9);
+    let year_10 = s;
+    with_held(|s| { *s = year_10; Ok(()) }).unwrap();
+    for _ in 0..4 {
+        with_held(|s| { s.gameOver = Nullable::Null; Ok(()) }).unwrap();
+        let r = engine_rs::month_run_held(r#"{"prologue":true}"#, 0);
+        assert!(!r.starts_with("error"), "{}", &r[..r.len().min(200)]);
+    }
+    let s = with_held(|s| Ok(s.clone())).unwrap();
+    assert!(funds.len() >= 5, "only {} funds", funds.len());
+    let signed: Vec<String> = funds.iter().filter(|(id, had)| s.cityPlans.iter().flatten().any(|pl| pl.firmId.as_deref() == Some(id) && !had.contains(&pl.bbl))).map(|x| x.0.clone()).collect();
+    assert!(signed.is_empty(), "{} of {} funds signed for a lot after their buying years: {signed:?}", signed.len(), funds.len());
 }
 
 #[test]

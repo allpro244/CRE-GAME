@@ -113,6 +113,12 @@ pub fn stamp_approaches(s: &mut GameState, parcels: &JsMap<ParcelRecord>, snap: 
 const MF_LEASEUP_MAX: f64 = 0.08;
 /// leasing.ts MAKE_READY_PSF: turn cost, $/sf before cost inflation
 const MAKE_READY_PSF: f64 = 3.9;
+/// What the owner pays when these tenants of one building leave at lease end: the space turned, and each part floor put
+/// back into its plate. A renewal letter names it beforehand at today's costs ("moveOutCost").
+pub(crate) fn make_ready_cost(rec: &ParcelRecord, out: &[Tenant], cost_idx: f64) -> f64 {
+    let sf = out.iter().fold(0.0, |a, t| a + t.sf.0);
+    round(sf * MAKE_READY_PSF * cost_idx) + out.iter().fold(0.0, |n, t| n + ld::recombination_cost(rec, t, cost_idx))
+}
 /// types.ts OPS_SERVICE[].aim (lean, market, institutional)
 pub(super) const SVC_AIM: [f64; 3] = [0.22, 0.55, 0.90];
 /// types.ts OPS_PLAN[].mult and .lift (defer, fund, reposition)
@@ -425,8 +431,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
             signing::letters_follow(s, &bbl, &left);
             let cost_idx = s.econ.costIdx.0;
             let out_sf = moved_out.iter().fold(0.0, |a, t| a + t.sf.0);
-            let merge_cost = moved_out.iter().fold(0.0, |n, mo| n + ld::recombination_cost(&rec, mo, cost_idx));
-            let turn_cost = round(out_sf * MAKE_READY_PSF * cost_idx) + merge_cost;
+            let turn_cost = make_ready_cost(&rec, &moved_out, cost_idx);
             s.cash = JsNum(s.cash.0 - turn_cost);
             fund::log_books_deed(s, "capex", turn_cost, &bbl, false);
             signing::partner_funds(s, &bbl, turn_cost);
@@ -490,6 +495,7 @@ pub fn tick_leasing(s: &mut GameState, p: &JsMap<ParcelRecord>, snap: &mut lots:
                 }
             }
             let left_ids: Vec<Option<f64>> = left_why.iter().map(|x| Some(x.1)).collect();
+            // (the page's Open items reads the make-ready off this line: ui/docket/build.ts)
             let text = format!("Lease expiry · {} · {}k sf vacant · ${}K make-ready · {} month{} until it can be leased.{}", rec.address, to_fixed(out_sf / 1000.0, 1),
                 to_fixed(turn_cost / 1000.0, 0), number_to_string(down), if down == 1.0 { "" } else { "s" }, gone);
             let n = moved_out.len() as f64;

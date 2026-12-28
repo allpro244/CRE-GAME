@@ -5,7 +5,8 @@
 //! `stack_payoff`, playerworkout.rs `coupon_fundable` and rivaldebt.rs `charge_lender_loss`.
 use crate::jsnum::round;
 use crate::state::types::*;
-use crate::state::JsNum;
+use crate::state::{JsMap, JsNum};
+use super::tables as T;
 use super::pricing::sponsor_standing;
 
 /// vehicles.ts vehicleOf, as far as routeProceeds reads it
@@ -33,10 +34,25 @@ pub(super) fn note_taken(s: &mut GameState, bbl: &str, by: &str, cash0: f64) {
     let d = s.cash.0 - cash0;
     if let Some(e) = s.exits.iter_mut().rev().find(|e| e.bbl == bbl) { e.takenBy = Some(by.into()); e.takenCash = Some(JsNum(d)); }
 }
+/// What the lenders lost on the mark just made, kept on it: whoever lost money on you remembers which of you it was.
+pub fn lenders_lost(s: &mut GameState, losses: &[(&str, f64)]) {
+    let Some(e) = s.sponsor.events.last_mut() else { return };
+    for (lender, loss) in losses {
+        if !(*loss >= 1.0) { continue; }
+        let m = e.lost.get_or_insert_with(JsMap::new);
+        let was = m.get(lender).map_or(0.0, |v| v.0);
+        m.set(lender, JsNum(was + round(*loss)));
+    }
+}
+/// The last mark on your record that cost this lender money: (where, what it lost, the month it is off your record).
+pub fn lost_on_you(s: &GameState, lender: &str) -> Option<(String, f64, f64)> {
+    s.sponsor.events.iter().rev().filter(|e| s.month.0 - e.m.0 < T::SPONSOR_MEMORY_M)
+        .find_map(|e| e.lost.as_ref()?.get(lender).map(|v| (e.address.clone(), v.0, e.m.0 + T::SPONSOR_MEMORY_M)))
+}
 /// sponsor.ts markSponsor
 pub fn mark_sponsor(s: &mut GameState, kind: SponsorEventKind, address: &str, amount: f64) {
     let before = sponsor_standing(s).institutional;
-    s.sponsor.events.push(SponsorEvent { m: s.month, kind, address: address.into(), amount: JsNum(round(amount)) });
+    s.sponsor.events.push(SponsorEvent { m: s.month, kind, address: address.into(), amount: JsNum(round(amount)), lost: None });
     if before && !sponsor_standing(s).institutional {
         s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text: "Your record with lenders is damaged: only bridge, mezzanine and land loans are available until this ages off your record.".into(), bbl: None, why: None, lease: None });
     }

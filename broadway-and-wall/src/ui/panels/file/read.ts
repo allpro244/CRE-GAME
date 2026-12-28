@@ -33,7 +33,8 @@ import { PROGRAMS } from "@/shared/dev";
 import { marketRentFor, askNetFor } from "@/iface/gen/leasing";
 import { taxAppealQuote } from "@/iface/gen/tax";
 import { readMemo, type MemoRead } from "@/ui/panels/PropertyOverview";
-import { letterRead } from "@/ui/panels/LoiNegotiate";
+import { withReadStatus } from "@/iface/runtime";
+import { letterRead, loiAskPsf, openingNe } from "@/ui/panels/LoiNegotiate";
 import { deedDebtService } from "@/ui/deedMarks";
 import { partsPay, usd, sf, cover as coverage } from "@/ui/format";
 import { overWorth } from "@/ui/advisor";
@@ -117,12 +118,14 @@ export function outlookLine(o: LeaseOutlook, use: string): string {
 }
 export function outlookWhy(o: LeaseOutlook): string | null {
   if (!(o.fit > 0)) return o.looking > 0 ? "All need more space than this." : null;
-  const gap = o.res + o.bills + o.move - o.worth;
-  if (!(gap > 0)) return null;
-  // what stands in the way, then what to do about it (first time player 27: "your minimum" was never set by the player)
-  const parts = [`worth $${o.worth.toFixed(2)}/sf to the typical tenant`, `your asking rent needs $${o.res.toFixed(2)}`,
-    ...(o.move > 0.05 ? [`moving costs them $${o.move.toFixed(2)}`] : []), ...(o.bills > 0.05 ? [`OpEx above market $${o.bills.toFixed(2)}`] : [])];
-  return `$${gap.toFixed(2)}/sf too expensive: ${parts.join(", ")}. Lower the rent or offer free months.`;
+  // The most the typical firm would sign at, what that is made of, and what your ask needs. No advice to cut the rent: where
+  // the space is worth next to nothing to them no cut cures it, and the dial beside this line shows what a cut brings.
+  const most = o.worth - o.bills - o.move;
+  if (!(o.res > most)) return null;
+  const trips = o.travel > 0.05 && o.worth + o.travel > 0;
+  const parts = [o.worth >= 0.05 ? `worth $${o.worth.toFixed(2)}/sf to them` : o.worth > -0.05 ? "their sales leave nothing for rent" : trips ? `staff and customer trips cost them $${o.travel.toFixed(2)}/sf` : "wrong location for their trade",
+    ...(o.move > 0.05 ? [`moving costs them $${o.move.toFixed(2)}`] : []), ...(Math.abs(o.bills) > 0.05 ? [`OpEx $${Math.abs(o.bills).toFixed(2)} ${o.bills > 0 ? "above" : "below"} market`] : [])];
+  return `The typical tenant would ${most < 0.05 ? "not sign at any rent" : `pay at most $${most.toFixed(2)}/sf`}: ${parts.join(", ")}. Your asking rent needs $${o.res.toFixed(2)}.`;
 }
 
 export interface FlatsRead {
@@ -168,6 +171,21 @@ export interface Pin { m: number; label: string; detail: string; tone: "debt" | 
  */
 export const ASK_GAP_WARN = 0.15;
 export const ASK_GAP_BAD = 0.40;
+/**
+ * A LETTER FAR UNDER MARKET, and why (playtest M5): by its net effective against what others sign at, not against your own
+ * asking rent. `askLow`: your ask is as far under, and the letter followed it. `limit`: the tenant offers all the space
+ * is worth to it (the engine's own resNE), so asking less or more changes nothing. `why`: the sentence for the card.
+ */
+export function farUnder(game: GameState, parcels: ParcelTable, loi: LOI): { far: boolean; askLow: boolean; why: string | null } {
+  const { value: { r, ask, open }, placeholder } = withReadStatus(() => ({ r: letterRead(game, parcels, loi), ask: loiAskPsf(game, parcels, loi).net, open: openingNe(loi) }));
+  // (figures not in yet read $0, which is no rent of anybody's)
+  const far = !placeholder && r.market > 0 && r.vsMkt < -ASK_GAP_BAD;
+  if (!far) return { far, askLow: false, why: null };
+  const gap = ask / r.market - 1;
+  if (gap < -ASK_GAP_BAD) return { far, askLow: true, why: `Your asking rent is ${askGapWord(gap)} too.` };
+  const limit = loi.resNE !== undefined && loi.resNE - open < 0.005;
+  return { far, askLow: false, why: limit ? "This is the most the space is worth to their business." : null };
+}
 export const askGapWord = (gap: number) => `${Math.abs(gap * 100).toFixed(0)}% ${gap >= 0 ? "above" : "below"} market`;
 /** The use whose ask sits furthest from market, among the space on offer. */
 export function askGap(f: { vac: { use: BuiltClass; avail: number; ask: number; askNet: number; mkt: number }[] }): { use: BuiltClass; gap: number; ask: number; mkt: number } | null {

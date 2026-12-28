@@ -4054,6 +4054,8 @@ export interface SponsorEvent {
     kind: "forced" | "deficiency" | "seized" | "dpo";
     address: string;
     amount: number;
+    /** what each lender lost on it, by name: that lender does not lend to you while it is on your record */
+    lost?: Record<string, number>;
 }
 /**
  * A competing firm. Aggregate balance sheet, real portfolio — enough to bid

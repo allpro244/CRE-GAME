@@ -68,7 +68,8 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
             }
             if parts.is_empty() { None } else { Some(parts.join("; ")) }
         };
-        let open = pq::product_open(s, &pr);
+        let closed = pq::closed_why(s, &pr);
+        let open = closed.is_none();
         let window = qt::window_open(s, &pr);
         let cond_ok = pq::condition_ok(&pr, cond, spec);
         let available = if !open || !window { false } else if !cond_ok { false } else if pr.mezz || noop.is_some() { false }
@@ -79,9 +80,8 @@ pub fn refi_quotes(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         else if !qt::on_income(&pr) && !dirt { Some(if h.groundLeased == Some(true) { "Lends on vacant land only. This site is ground leased." } else { "Lends on vacant land only." }.into()) }
         else if qt::on_income(&pr) && dirt { Some("Lends on income property only. Vacant land needs a land loan.".into()) }
         else if kinds { Some(format!("Lends on {} only.", pr.classes.split(',').map(pq::kind_word).collect::<Vec<_>>().join(", "))) }
-        else if !open {
-            Some(format!("Declined on your credit record ({}). On-time payments repair it. Bridge lenders may still quote.", credit::standing_label(crate::month::pricing::sponsor_standing(s).mark)))
-        } else if !window { Some("The CMBS market is shut. No new loans until it reopens.".into()) }
+        else if !open { closed }
+        else if !window { Some("The CMBS market is shut. No new loans until it reopens.".into()) }
         else if !cond_ok { Some(if pq::build_tier(spec.unwrap_or(0.5)) == "value" { "Does not lend on value-grade construction, whatever its age." } else { "Declined on condition. Renovate first." }.into()) }
         else if let Some(w) = noop.clone() { Some(w) }
         else if let (true, Some(c)) = (principal == 0.0 && raw.room_capped, raw.conc_why.as_ref().filter(|c| !c.is_empty())) { Some(format!("{c}.")) }

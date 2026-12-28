@@ -152,17 +152,16 @@ fn a_refinanced_loan_is_tested_on_its_own_appraisal() {
     assert_eq!(held(&b), lent_on);
 }
 
-/// The firms short of cash that ask you for a loan at 11 to 13%: none could draw it on its own bank line.
-#[cfg_attr(test, test)]
-fn a_firm_with_a_bank_line_does_not_ask_you() {
+/// Two years of firms short of cash that may ask you for a loan at 11 to 13%: (the requests, those whose own bank line covered it).
+fn requests(ready: impl Fn(&mut GameState)) -> (usize, Vec<String>) {
     use engine_rs::month::{lots, mark, maturities::Town, privatecredit, streetmonth::DeskViews, workout};
     town();
     let (mut n, mut could) = (0, Vec::new());
     look(|s| lots::with_parcels(|p| {
         s.cash = JsNum(9e7);
-        // every firm down to its last dollar, so that any may ask
-        for r in s.rivals.iter_mut() { r.cash = JsNum(1_000.0); }
-        for _ in 0..120 {
+        for r in s.rivals.iter_mut() { (r.cash, r.stressMs) = (JsNum(1_000.0), Some(JsNum(4.0))); }
+        ready(s);
+        for _ in 0..24 {
             s.month = JsNum(s.month.0 + 1.0);
             (s.privateAsks, s.privateQuoteCool) = (None, None);
             let mut snap = lots::TownSnap::new(s, p);
@@ -175,8 +174,15 @@ fn a_firm_with_a_bank_line_does_not_ask_you() {
             }
         }
     }));
-    println!("{n} requests");
-    assert!(could.is_empty(), "{} of {n}: {}", could.len(), could.join("; "));
+    (n, could)
+}
+#[cfg_attr(test, test)]
+fn a_firm_with_a_bank_line_does_not_ask_you() {
+    // no building of theirs carries a loan, so each could be lent on; the firms owe `debt` elsewhere
+    let owing = |debt: f64| requests(|s| { s.cityLoans = Some(engine_rs::state::JsMap::new()); for r in s.rivals.iter_mut() { r.debt = JsNum(debt); } });
+    assert!(owing(1e9).0 > 0, "a firm whose bank will lend it no more asks nobody");
+    let (n, could) = owing(0.0);
+    assert!(could.is_empty(), "{} of {n}: {}", could.len(), could[..could.len().min(3)].join("; "));
 }
 
 #[cfg(not(test))]

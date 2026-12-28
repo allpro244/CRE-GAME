@@ -314,6 +314,10 @@ export interface StopRuleData {
     mode?: GameState["clockStops"];
     /** The alerts that stop the clock (a swan, the Fed, `Alert.stops`) already raised when the run began. */
     swansBefore: number[];
+    /** Contracts to buy with a deposit down: the building, and the month the deposit goes if it has not closed. */
+    deposits?: [string, number][];
+    /** Tax-free swaps with a tax at risk worth a card: the building sold, and the month the tax is taken. */
+    swaps?: [string, number][];
 }
 export declare function stopRuleData(s: GameState, parcels: ParcelTable, seen?: ReadonlySet<string> | readonly string[]): StopRuleData;
 /**

@@ -36,7 +36,7 @@ export default function DeliveryCeremony() {
           Construction complete{ceremony.rival ? ", competitor" : ""}
         </div>
         <div className="delivery-title" id="delivery-title">{placeName(ceremony.address, ceremony.bbl)}</div>
-        <div className="delivery-meta">{devUseLabel(ceremony.use) ?? ceremony.use}, {sf(ceremony.sf)}</div>
+        <div className="delivery-meta">{ceremony.builder ? `${ceremony.builder}, ` : ""}{devUseLabel(ceremony.use) ?? ceremony.use}, {sf(ceremony.sf)}</div>
         {/* YOUR OWN DELIVERY. The value is the Portfolio's mark, the basis is
             the all-in the holding now carries (land plus the job). */}
         {!ceremony.rival && ceremony.value !== undefined && ceremony.basis !== undefined && (

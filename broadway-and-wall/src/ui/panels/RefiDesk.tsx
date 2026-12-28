@@ -106,7 +106,7 @@ export function RefiSection({ bbl }: { bbl: string }) {
   useNativeReads();
   const game = useHeldGame(bbl);
   const parcels = useStore((s) => s.parcels)!;
-  const { refi, placeMezz } = useStore.getState();
+  const { placeMezz } = useStore.getState();
   const holding = game.holdings[bbl];
   const privateQuotes = (game.privateBorrowQuotes ?? []).filter((q) => q.bbl === bbl);
   const mq = mezzQuote(game, parcels, bbl);
@@ -118,6 +118,8 @@ export function RefiSection({ bbl }: { bbl: string }) {
   const vacantDirt = !!holding && !!refiRec && isVacantLandLoanCollateral(game, holding, refiRec);
   const [product, setProduct] = useState<string>(vacantDirt ? "land" : "savings");
   const [lev, setLev] = useState(1);
+  // ONE PRESS, ONE LOAN: the button stays off from the press until a lender is picked again (file/Debt.tsx)
+  const [press, setPress] = useState<"no" | "closing" | "done">("no");
   const [showAllQuotes, setShowAllQuotes] = useState(false);
   const { quotes, value, payoff } = refiQuotes(game, parcels, bbl);
   const fundableQuotes = quotes.filter((x) => x.available && x.maxProceeds > 0);
@@ -167,6 +169,8 @@ export function RefiSection({ bbl }: { bbl: string }) {
   // (the rate at this amount: the other lenders beat it by more on a smaller loan)
   const q = { ...most, ratePct: check.ratePct ?? most.ratePct, allInPct: check.allInPct ?? most.allInPct };
   const picked = q.id;
+  const choose = (id: string) => { setProduct(id); setPress((s) => (s === "done" ? "no" : s)); };
+  const sign = async () => { setPress("closing"); setPress(await useStore.getState().refi(bbl, picked, lev) ? "done" : "no"); };
   const proceeds = Math.round(q.maxProceeds * lev);
   const capPremium = q.floating ? capPremiumOn(proceeds) : 0;
   const fee = Math.round(proceeds * 0.01) + Math.round(proceeds * q.points) + existing + capPremium;
@@ -257,12 +261,12 @@ export function RefiSection({ bbl }: { bbl: string }) {
                     background: x.id === picked ? "rgba(120,160,255,0.14)" : undefined,
                     fontWeight: x.id === picked ? 600 : undefined,
                   }}
-                  onClick={() => x.available && x.maxProceeds > 0 && setProduct(x.id)}
+                  onClick={() => { if (x.available && x.maxProceeds > 0) choose(x.id); }}
                   // The table is the picker (a row of buttons above it said the
                   // same thing twice), so it takes the keyboard too.
                   tabIndex={x.available && x.maxProceeds > 0 ? 0 : -1}
                   aria-selected={x.id === picked}
-                  onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && x.available && x.maxProceeds > 0) { e.preventDefault(); setProduct(x.id); } }}
+                  onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && x.available && x.maxProceeds > 0) { e.preventDefault(); choose(x.id); } }}
                 >
                   <td>
                     {x.lender}, {loanWords(x)}
@@ -366,13 +370,14 @@ export function RefiSection({ bbl }: { bbl: string }) {
       <div className="btn-row">
         <button
           className="btn btn-buy"
-          disabled={proceeds < 100_000 || !q.available || shortBy > 0 || !!check.err}
-          onClick={() => refi(bbl, picked, lev)}
+          disabled={press !== "no" || proceeds < 100_000 || !q.available || shortBy > 0 || !!check.err}
+          onClick={() => void sign()}
         >
           Refinance, {net$(toYou)}
         </button>
-        {shortBy > 0 && <span className="hint neg">Need {usd(-toYou)}. Cash and credit {usd(canPay)}.</span>}
-        {shortBy <= 0 && proceeds >= 100_000 && check.err && <span className="hint neg">{check.err}</span>}
+        {press === "done" && <span className="hint">Loan closed. Choose a lender to refinance again.</span>}
+        {press !== "done" && shortBy > 0 && <span className="hint neg">Need {usd(-toYou)}. Cash and credit {usd(canPay)}.</span>}
+        {press !== "done" && shortBy <= 0 && proceeds >= 100_000 && check.err && <span className="hint neg">{check.err}</span>}
       </div>
       </div>
     </div>

@@ -281,12 +281,12 @@ export const prepayWords = (q: { prepay: string; prepayM: number }): string => {
   return top > 1 ? `${top}% in year 1, 1 point less each year, open after ${yearsWord(q.prepayM)}` : `${top}% for ${yearsWord(q.prepayM)}`;
 };
 
-/** The next month a loan's coverage is tested, this one included, matching playerloans::tested_in (January = 0): each
+/** The next month a loan's coverage is tested, after the month on screen (whose tests are done), matching playerloans::tested_in (January = 0): each
  * quarter end, or each December on a bank's loan that passed its last test, and none before the loan's test-free
  * months are over (its first year, or longer on a construction takeout).
  * Rendering cannot loop on a native read. A cache miss returns false until the page yields. */
 export function nextCovenantTestMonth(month: number, l?: { testM?: number; sweep: boolean; dscrFail?: boolean; originM: number; holidayUntilM?: number }): number {
   const every = l?.testM && !l.sweep && !l.dscrFail ? l.testM : 3;
-  const from = l ? Math.max(month, Math.ceil(l.holidayUntilM ?? l.originM + 12)) : month;
+  const from = l ? Math.max(month + 1, Math.ceil(l.holidayUntilM ?? l.originM + 12)) : month + 1;
   return from + every - 1 - from % every;
 }

@@ -195,6 +195,8 @@ function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | 
   const cure = Math.min(bal, Math.max(0, Math.round(equityCureNeed(rec, game, h, parcels))));
   // (the cure until you pick an amount: the engine may not have answered at the first draw)
   const [picked, setAmt] = useState<number | null>(null);
+  // ONE PRESS, ONE PAYMENT: once it is pressed the amount goes back to nothing, so a second click pays nothing
+  const pay = async () => { setAmt(0); if (!await useStore.getState().paydownLoan(bbl, amt)) setAmt(amt); };
   const amt = picked ?? (cure > 0 ? cure : Math.round(bal * 0.1));
   const full = amt >= bal;
   const { penalty: pen, file, due: cost } = paydownDue(game, bbl, amt);
@@ -243,7 +245,7 @@ function PaydownLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | 
       {!blocked && <Short need={cost} have={room} />}
       <Acts>
         <button type="button" className="btn btn-sm btn-buy" disabled={amt <= 0 || !!blocked || cost > room}
-          onClick={() => (full ? useStore.getState().payOffLoan(bbl) : useStore.getState().paydownLoan(bbl, amt))}>
+          onClick={() => (full ? useStore.getState().payOffLoan(bbl) : void pay())}>
           {full ? `Pay off, ${usd(cost)}` : `Pay down, ${usd(cost)}`}
         </button>
       </Acts>
@@ -265,6 +267,10 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
   // UNTIL YOU PICK, THE CHEAPEST YOUR CASH CAN CLOSE WITH, as on a purchase (afford.ts pickBuyProduct). It opened on the lowest rate, a loan
   // $2.8M short of the old one with its button off, and the lender that could do it was behind "Show 7 more"
   const [picked, setPick] = useState<string | null>(null);
+  // ONE PRESS, ONE LOAN: the button stays off from the press until a lender is picked again. It came back live on the
+  // cheapest lender, and the second click of a double click closed that loan too
+  const [press, setPress] = useState<"no" | "closing" | "done">("no");
+  const sign = async (id: string) => { setPress("closing"); setPress(await useStore.getState().refi(bbl, id, lev) ? "done" : "no"); };
   const pick = picked ?? (live.find((x) => payoff + feesOn(x, x.maxProceeds) - x.maxProceeds <= room) ?? live[0])?.id ?? null;
   // the three cheapest, and the one picked; the rest on demand
   const head = more ? live : live.filter((x, i) => i < 3 || x.id === pick);
@@ -312,13 +318,13 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
         <tbody>
           {list.map((x) => {
             const ok = x.available && x.maxProceeds > 0, on = ok && x.id === q?.id;
-            const choose = () => { if (ok) { setPick(x.id); setLev(1); } };
+            const choose = () => { if (ok) { setPick(x.id); setLev(1); setPress((s) => (s === "done" ? "no" : s)); } };
             return (
               <tr key={x.id} className={on ? "on" : ""} aria-disabled={!ok} onClick={choose}>
                 <td><label><input type="radio" name={`refi-${bbl}`} checked={on} disabled={!ok} onChange={choose} />{x.lender}</label></td>
                 <td>{loanTerm(x)}</td>
                 {ok ? <><td className="n">{x.ratePct.toFixed(2)}%</td><td className="n">{(x.points * 100).toFixed(2)}</td><td className="n">{pc(x.maxProceeds / Math.max(1, lentOn(game, h, x, value)))}</td></>
-                  : <td className="n" colSpan={3}>{x.why ?? "Not quoting"}</td>}
+                  : <td className="cap-wrap" colSpan={3}>{x.why ?? "Not quoting"}</td>}
               </tr>
             );
           })}
@@ -352,10 +358,11 @@ function RefiLever({ f, game, parcels, setThen }: P & { setThen: (s: Stack | nul
             [<Gloss term="recourse">Recourse</Gloss>, q.recourse ? "Full, firm owes any shortfall" : "None", q.recourse ? "pf-bad" : ""],
             ...(q.kicker ? [["Lender profit share", pc(q.kicker)] as KvRow] : []),
           ]} />
-          {jv ? <div className="pf-lever-text pf-bad">{jv}</div> : proceeds < 100_000 ? <div className="pf-lever-text pf-bad">Minimum loan $100K.</div> : -toYou > room ? <Short need={-toYou} have={room} /> : check.err && <div className="pf-lever-text pf-bad">{check.err}</div>}
+          {press === "done" ? <div className="pf-lever-text">Loan closed. Choose a lender to refinance again.</div>
+            : jv ? <div className="pf-lever-text pf-bad">{jv}</div> : proceeds < 100_000 ? <div className="pf-lever-text pf-bad">Minimum loan $100K.</div> : -toYou > room ? <Short need={-toYou} have={room} /> : check.err && <div className="pf-lever-text pf-bad">{check.err}</div>}
           <Acts>
-            <button type="button" className="btn btn-sm btn-buy" disabled={proceeds < 100_000 || !q.available || !!jv || -toYou > room || !!check.err}
-              onClick={() => useStore.getState().refi(bbl, q.id, lev)}>
+            <button type="button" className="btn btn-sm btn-buy" disabled={press !== "no" || proceeds < 100_000 || !q.available || !!jv || -toYou > room || !!check.err}
+              onClick={() => void sign(q.id)}>
               {h.loan ? "Refinance" : "Borrow"}, {toYou >= 0 ? `net ${usd(toYou)}` : `you owe ${usd(-toYou)}`}
             </button>
           </Acts>

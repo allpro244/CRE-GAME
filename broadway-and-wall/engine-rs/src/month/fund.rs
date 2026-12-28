@@ -39,6 +39,11 @@ pub fn log_books(s: &mut GameState, key: &str, amt: f64) {
     super::nwwhy::flow(s, "", key, amt);
     log_books_inner(s, key, amt, true)
 }
+/// A purchase deposit of the firm's own, lost: a dead-deal cost, in the G&A of the books, and a line of its own in why net worth moved.
+pub(crate) fn log_lost_deposit(s: &mut GameState, amt: f64) {
+    super::nwwhy::flow(s, "", "deposit", amt);
+    log_books_inner(s, "ga", amt, true)
+}
 /// A line of the live fund's own money that names no deed: in the books, and only the manager's share of it taxed as
 /// the manager's.
 pub(crate) fn log_books_fund(s: &mut GameState, key: &str, amt: f64) {
@@ -236,9 +241,13 @@ pub fn pnl_add(s: &mut GameState, key: &str, amt: f64) {
 
 // ── the vehicle ─────────────────────────────────────────────────────────
 
+/// `co_share_on` with whether the fund is live already known.
+pub(super) fn co_share(h: &Holding, live: bool) -> f64 {
+    match h.fundShare { Some(f) if f.0 > 0.0 && f.0 < 1.0 && h.fundOwned != Some(true) && live => f.0, _ => 0.0 }
+}
 /// coShareOn: the fund's share of a deed it co-owns with the sponsor (0 when it owns it outright or not at all).
 pub fn co_share_on(s: &GameState, h: &Holding) -> f64 {
-    match h.fundShare { Some(f) if f.0 > 0.0 && f.0 < 1.0 && h.fundOwned != Some(true) && live(s) => f.0, _ => 0.0 }
+    co_share(h, live(s))
 }
 pub(crate) fn move_fund_cash(f: &mut PlayerFund, amt: f64, kind: &str) {
     if amt == 0.0 || amt.is_nan() { return; }

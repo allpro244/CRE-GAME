@@ -217,6 +217,8 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         // ---- the screens' summary reads (month/summary.rs)
         // (s, parcels)
         "portfolioMonthlyCF" => ans(n(lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); crate::month::summary::portfolio_monthly_cf(s, p, &mut snap) }))),
+        // (s, cash): what the bank and the bills pay a month on so much cash, as the month books it
+        "cashInterestMonthly" => ans(n(crate::month::firmbills::cash_interest_monthly(s, num(args, 0)))),
         // (s, parcels)
         "portfolioFreeRent" => {
             let (mo, left, until) = lots::with_parcels(|p| { let mut snap = lots::TownSnap::new(s, p); crate::month::summary::portfolio_free_rent(s, p, &mut snap) });

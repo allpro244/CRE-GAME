@@ -226,7 +226,7 @@ const Hud = memo(function Hud({ game, parcels }: { game: GameState | null; parce
             const rows = ready.filter((s) => s.vacant === vacant);
             return rows.length > 0 && (
               <div key={String(vacant)}>
-                <div className="map-hud-label">{vacant ? "Worth building, residual land value" : "Worth rebuilding, residual land value"}</div>
+                <div className="map-hud-label">{vacant ? "Worth building, most a project could pay for the land" : "Worth rebuilding, most a project could pay for the land"}</div>
                 {rows.map((s) => (
                   <button
                     key={s.bbl}

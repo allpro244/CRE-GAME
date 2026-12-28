@@ -74,14 +74,20 @@ w.ltvTested = false;
 w.dscr = 2;
 assert.deepEqual(M.nearLimits(held, parcels), [], "and no row where it would pass");
 
-// A LOAN IN DEFAULT IS OWED NOW: the forecast left it out, and its cash was too high by what settles it
+// A LOAN IN DEFAULT IS OWED NOW: the forecast left it out
 const late = g({ workouts: { [a]: { bbl: a, cause: "balloon", cure: 3e6 } }, holdings: { [a]: { bbl: a, loan: loan({ balance: 2.8e6 }), tenants: [] } } });
-assert.deepEqual(M.pastDue(late), { n: 1, owed: 2.8e6, pay: 3e6 });
-assert.equal(M.debtAhead(late, parcels).years[0].cash, M.debtAhead({ ...late, workouts: {} }, parcels).years[0].cash - 3e6);
-// what you pay on a loan due if the building is worth 15% less: the most a lender lends falls with it
-const dueLoan = (x) => ({ owed: 1e6, loan: 1e6, net: 0.97e6, most: 1e6, mine: 1, ...x });
-assert.equal(Math.round(M.shortIfFalls(dueLoan())), 180_000);
-assert.equal(Math.round(M.shortIfFalls(dueLoan({ most: 2e6 }))), 30_000, "with room to spare, only the fee");
+assert.deepEqual(M.pastDue(late), [{ n: 1, owed: 2.8e6, pay: 3e6 }]);
+late.workouts[a].stage = "forbearance"; late.workouts[a].decideM = 20;
+assert.deepEqual(M.pastDue(late), [{ n: 1, owed: 2.8e6, pay: 3e6, byM: 20 }], "an extended loan is due on its date, not now");
+const called = g({ facility: { balance: 9e6, bbls: [a, b], accelM: 9, maturityM: 20, ratePct: 6, monthlyPmt: 1 } });
+assert.deepEqual([M.pastDue(called).map((x) => x.owed), M.loansDue(called, parcels).length], [[9e6], 0], "a facility its lender has called is owed now, not renewed");
+// what you pay on a loan due if the building is worth 15% less: what every lender lends falls with it, and the best of them writes it
+const dueLoan = { bbl: a, owed: 1e6, loan: 1e6, net: 0.99e6, mine: 1 }, lends = (maxProceeds) => ({ available: true, maxProceeds, points: 0, floating: false });
+w.refiQuotes = { quotes: [lends(1e6)] };
+assert.equal(Math.round(M.shortIfFalls(g(), parcels, dueLoan)), 158_500);
+w.refiQuotes = { quotes: [lends(1e6), lends(2e6)] };
+assert.equal(Math.round(M.shortIfFalls(g(), parcels, dueLoan)), 10_000, "a second lender still covers it, for its fee");
+w.refiQuotes = { quotes: [] };
 
 // THE TAX OF A 1031 EXCHANGE IS IN THE FORECAST
 w.exchangeTaxAtRisk = (ex) => ex.t;

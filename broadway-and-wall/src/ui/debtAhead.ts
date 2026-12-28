@@ -10,10 +10,10 @@ import type { GameState } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { exchangeTaxAtRisk } from "@/iface/gen/actions";
 import { inTerm } from "@/state/moneyAhead";
-import { dscr, loansDue as renewals, loanTestAhead, ltv, ltvTested } from "@/iface/gen/debt";
+import { dscr, loansDue as renewals, loanTestAhead, ltv, ltvTested, refiQuotes } from "@/iface/gen/debt";
 import { facilityQuotes } from "@/iface/gen/facility";
 import { locAvailable, locRate } from "@/iface/gen/credit";
-import { nextCovenantTestMonth, PRODUCTS } from "@/shared/debt";
+import { capPremiumOn, nextCovenantTestMonth, PRODUCTS } from "@/shared/debt";
 import { annualPayment } from "@/ui/panels/shared";
 import { loanTests } from "@/state/moneyAhead";
 import { firmCfMonthly, freeRentNow } from "@/ui/kit/derive";
@@ -25,8 +25,6 @@ const NEAR_DSCR = 1.1, NEAR_LTV = 0.05;
 
 /** A loan coming due. `net` is what the best new loan leaves for repaying it, after its fees; null: no lender would. */
 export interface DueLoan { bbl: string | null; mezz?: boolean; dueM: number; owed: number; loan: number; net: number | null; lender: string; ratePct: number | null; wasPct: number; mine: number;
-  /** The largest new loan on offer today, where one is. */
-  most?: number;
   /** A month's payment on the loan due, today; and on the new one: interest only for `ioM` months, then paid down. */
   was: number; next: Payment | null }
 export interface Payment { io: number; full: number; ioM: number }
@@ -51,9 +49,14 @@ export const VALUE_FALL = 0.15;
 /** What you pay of a loan due that its replacement does not. */
 export const shortOf = (d: Pick<DueLoan, "owed" | "net" | "mine">): number => Math.max(0, d.owed - Math.max(0, d.net ?? 0)) * d.mine;
 
-/** The same if the building is worth VALUE_FALL less by then: every limit on the new loan, value or income, falls with it. */
-export const shortIfFalls = (d: DueLoan): number => d.net === null || d.most === undefined ? shortOf(d)
-  : shortOf({ ...d, net: Math.min(d.loan, d.most * (1 - VALUE_FALL)) - (d.loan - d.net) });
+/** The same if the building is worth VALUE_FALL less by then: every limit on a new loan, value or income, falls with it, and the
+ *  lender that then leaves you the least to pay writes it. */
+export function shortIfFalls(g: GameState, parcels: ParcelTable, d: DueLoan): number {
+  const offers = d.mezz ? [] : d.bbl === null ? (d.net === null ? [] : [{ most: d.loan, feePct: (d.loan - d.net) / Math.max(1, d.loan), floating: false }])
+    : refiQuotes(g, parcels, d.bbl).quotes.filter((q) => q.available && q.maxProceeds > 0).map((q) => ({ most: q.maxProceeds, feePct: 0.01 + q.points, floating: q.floating }));
+  const net = offers.map((q) => { const loan = Math.min(d.owed, q.most * (1 - VALUE_FALL)); return loan * (1 - q.feePct) - (q.floating ? capPremiumOn(loan) : 0); });
+  return Math.max(shortOf(d), shortOf({ ...d, net: Math.max(0, ...net) }));
+}
 
 /** A month's payment on a new loan of `loan`, as the engine sets it (debt.rs): interest only first, then the paydown, if it has one. */
 export const paymentOn = (loan: number, q: { ratePct: number; amortYears: number; ioM: number; termM: number }): Payment => {
@@ -79,11 +82,11 @@ export function loansDue(g: GameState, parcels: ParcelTable): DueLoan[] {
     if (!h || !l || d.workout) continue;   // the facility is below; in default: the lender's terms, not a renewal
     const r = d.renew, mezz = d.mezzPaid !== undefined, loan = r ? (r.covers ? d.balance : r.most) : 0;
     const p = r && PRODUCTS.find((x) => x.lender === r.lender && x.floating === r.floating && x.termM === r.termM);
-    out.push({ bbl: d.bbl, mezz, dueM: d.dueM, owed: d.balance, loan, net: r ? loan - r.fee : mezz ? 0 : null, lender: r?.lender ?? "", ratePct: r?.ratePct ?? null, wasPct: d.ratePct, most: r?.most,
+    out.push({ bbl: d.bbl, mezz, dueM: d.dueM, owed: d.balance, loan, net: r ? loan - r.fee : mezz ? 0 : null, lender: r?.lender ?? "", ratePct: r?.ratePct ?? null, wasPct: d.ratePct,
       mine: yourPart(g, h), was: l.monthlyPmt, next: r ? paymentOn(loan, { ratePct: r.ratePct, termM: r.termM, amortYears: p?.amortYears ?? 30, ioM: p?.ioM ?? 0 }) : null });
   }
   const f = g.facility;
-  if (f && f.balance > 0 && f.maturityM <= last) {
+  if (f && f.balance > 0 && f.accelM === undefined && f.maturityM <= last) {
     let best: { loan: number; net: number; lender: string; ratePct: number; next: Payment } | null = null;
     for (const q of facilityQuotes(g, parcels, f.bbls.filter((b) => g.holdings[b]))) {
       const loan = Math.floor(q.base);
@@ -91,7 +94,7 @@ export function loansDue(g: GameState, parcels: ParcelTable): DueLoan[] {
       const net = loan - Math.round(loan * (0.01 + q.points));
       if (!best || net > best.net) best = { loan, net, lender: q.lender, ratePct: q.ratePct, next: paymentOn(loan, q) };
     }
-    out.push({ bbl: null, dueM: f.maturityM, owed: f.balance, loan: best?.loan ?? 0, net: best?.net ?? null, lender: best?.lender ?? "", ratePct: best?.ratePct ?? null, wasPct: f.ratePct, most: best?.loan, mine: 1, was: f.monthlyPmt, next: best?.next ?? null });
+    out.push({ bbl: null, dueM: f.maturityM, owed: f.balance, loan: best?.loan ?? 0, net: best?.net ?? null, lender: best?.lender ?? "", ratePct: best?.ratePct ?? null, wasPct: f.ratePct, mine: 1, was: f.monthlyPmt, next: best?.next ?? null });
   }
   return out.sort((a, b) => a.dueM - b.dueM || b.owed - a.owed);
 }
@@ -159,16 +162,21 @@ export function yearsAhead(cash: number, month: number, flowYr: number, due: Due
   return out;
 }
 
-/** Loans in default now: how many, what is owed on them, and what settles them. Your part of each. */
-export function pastDue(g: GameState): { n: number; owed: number; pay: number } {
-  const out = { n: 0, owed: 0, pay: 0 };
+/** Loans already in the lender's hands: `n` of them, what is owed, and what settles them. Your part of each. */
+export interface PastDue { n: number; owed: number; pay: number; /** Extended: due by this month, the first of them. */ byM?: number }
+/** In default and due now (a portfolio facility its lender has called with them), and extended to a date. */
+export function pastDue(g: GameState): PastDue[] {
+  const now: PastDue = { n: 0, owed: 0, pay: 0 }, ext: PastDue = { n: 0, owed: 0, pay: 0 };
   for (const w of Object.values(g.workouts ?? {})) {
     const h = g.holdings[w.bbl], l = w.junior ? h?.mezz : h?.loan;
     if (!h || !l) continue;
-    const mine = yourPart(g, h);
-    out.n++; out.owed += l.balance * mine; out.pay += w.cure * mine;
+    const mine = yourPart(g, h), to = w.stage === "forbearance" ? ext : now;
+    to.n++; to.owed += l.balance * mine; to.pay += w.cure * mine;
+    if (to === ext) ext.byM = Math.min(ext.byM ?? Infinity, w.decideM);
   }
-  return out;
+  const f = g.facility;
+  if (f && f.balance > 0 && f.accelM !== undefined) { now.n++; now.owed += f.balance; now.pay += f.balance; }
+  return [now, ext].filter((x) => x.n > 0);
 }
 
 export function debtAhead(g: GameState, parcels: ParcelTable) {
@@ -182,5 +190,5 @@ export function debtAhead(g: GameState, parcels: ParcelTable) {
   // (the engine takes it the month after the window's last)
   const taxes = (g.exchanges ?? []).map((ex) => ({ m: ex.deadlineM + 1, tax: exchangeTaxAtRisk(ex) })).filter((x) => x.tax > 0);
   const past = pastDue(g);
-  return { due, near, taxes, past, years: yearsAhead(g.cash - past.pay, g.month, firmCfMonthly(g, parcels) * 12, due, jobs, tests, { owed: g.loc?.balance ?? 0, room: locAvailable(g, parcels), ratePct: locRate(g) }, taxes, freeRentNow(g, parcels)) };
+  return { due, near, taxes, past, years: yearsAhead(g.cash, g.month, firmCfMonthly(g, parcels) * 12, due, jobs, tests, { owed: g.loc?.balance ?? 0, room: locAvailable(g, parcels), ratePct: locRate(g) }, taxes, freeRentNow(g, parcels)) };
 }

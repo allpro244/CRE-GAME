@@ -444,10 +444,12 @@ pub fn deal_view_own<'a>(s: &'a GameState, lp: &value::LandPx, rec: &ParcelRecor
     let whole = p_ref + ground.pv;
     // the in-place read (value.ts inPlace): the owner's roll, the disclosed roll, or the class's income
     let disc = if steps || own.is_some() { None } else { holding::disclosure_on(s, li, bbl).or(own_paper) };
+    let signed = own.and_then(|o| holding::signed_roll(&o.tenants, month));
     let (in_noi, in_occ, hv): (f64, Option<f64>, Option<holding::HoldView>) = if steps {
         (noi_after_tax_yr(rec, e, cond_grade(q), whole) - ground.rent, None, None)
     } else if let Some(o) = own {
-        let h = holding::HoldView::of(o);
+        let mut h = holding::HoldView::of(o);
+        if let Some(roll) = &signed { h.tenants = roll; }
         if h.ground_leased {
             let gl = s.groundLeases.as_ref().and_then(|g| g.get(bbl)).map_or(0.0, |g| max(0.0, g.rentYr.0));
             (gl, Some(1.0), Some(h))

@@ -2,7 +2,7 @@
 //! player's counter gives its answer, whatever is done with the other letters for the space (month/respond.rs).
 #![cfg(feature = "typed-state")]
 
-use engine_rs::month::{holding, leasingmonth, lots, respond, signing, with_held};
+use engine_rs::month::{holding, leasereads as lr, leasingmonth, lots, respond, signing, with_held};
 use engine_rs::state::types::*;
 use engine_rs::state::{JsMap, JsNum};
 use std::io::Read;
@@ -140,5 +140,59 @@ fn a_tenant_with_your_counter_answers_it() {
     });
 }
 
+/// A renewal's terms start the day the lease before it ends, and its rent goes up on its own anniversaries.
+#[cfg_attr(test, test)]
+fn a_renewal_starts_when_the_old_lease_ends() {
+    mine(|s, p, bbls| {
+        let m = s.month.0;
+        let mut ids = Vec::new();
+        for (n, b) in bbls.iter().enumerate() {
+            let rec = rec_of(s, p, b);
+            // (apartments pay into the same line)
+            if lots::use_rentable_sf(&rec, "multifamily") > 0.0 { continue; }
+            let t = {
+                let h = s.holdings.get_mut(b).unwrap();
+                h.tenants.truncate(1);
+                let t = &mut h.tenants[0];
+                // it came 41 months ago, so its old lease has a raise in 7, and it ends in 4
+                (t.startM, t.endM, t.freeUntilM, t.nonRenewM, t.leavingFor, t.recovery, t.net) = (JsNum(m - 41.0), JsNum(m + 4.0), None, None, None, Some(TenantRecovery::Nnn), true);
+                t.clone()
+            };
+            let mut l = letter(s, &rec, 9e5 + n as f64, &t.name, 0.0);
+            // half the room for some, at a lower rent
+            (l.kind, l.r#use, l.tenantIdx, l.tourId, l.freeM) = (LOIKind::Renewal, t.r#use, Some(JsNum(0.0)), None, JsNum(2.0));
+            let vac = lr::use_vacant_sf(&rec, s.holdings.get(b).unwrap(), t.r#use.unwrap().as_str(), Some(m));
+            // (and more of it for others)
+            let more = if n % 3 == 1 && vac > 5_000.0 { 1_000.3 } else { 0.0 };
+            (l.sf, l.rentPsf) = (JsNum(if n % 3 == 0 && t.sf.0 > 6_000.0 { (t.sf.0 / 2.0).round() } else { t.sf.0 + more }), JsNum((t.rentPsf.0 * 0.8).round()));
+            s.lois.push(l.clone());
+            answer(s, p, l.id.0, respond::Action::Accept, None).unwrap();
+            let h = s.holdings.get(b).unwrap();
+            assert_eq!(h.tenants[0].endM.0, m + 4.0 + 60.0 + 2.0, "the term runs from the old lease's end");
+            assert_eq!(lr::use_vacant_sf(&rec, h, t.r#use.unwrap().as_str(), Some(m)).round(), (vac - more).round(), "the space it gives back is still its own, and more is held for it");
+            assert_eq!((h.tenants[0].rentPsf, h.tenants[0].sf), (t.rentPsf, t.sf), "it pays the old lease");
+            assert_eq!(holding::signed_roll(&h.tenants, m).unwrap()[0].sf, l.sf, "and has signed the new one");
+            ids.push((b.clone(), rec, t, l));
+        }
+        let base = |s: &GameState, rec: &ParcelRecord, b: &str| holding::operating_statement(rec, &s.econ, &holding::HoldView::of(s.holdings.get(b).unwrap()), s.month.0).base_rent;
+        let mut judged = 0;
+        for i in 0..=18 {
+            if i > 0 { month(s, p); }
+            for (b, rec, t, l) in &ids {
+                // (one that failed, or whose raise is a month out, is not what is asked)
+                let Some(now) = s.holdings.get(b).unwrap().tenants.first().filter(|x| x.name == t.name) else { continue };
+                if i == 5 { assert_eq!(now.sf, l.sf, "{} has another suite than it signed for", t.name); }
+                let raised = ((l.rentPsf.0 * 1.025) * 100.0).round() / 100.0;
+                let want = match i { 0..=3 => t.rentPsf.0 * t.sf.0, 4..=5 => 0.0, 6..=15 => l.rentPsf.0 * now.sf.0, _ => raised * now.sf.0 };
+                let got = base(s, rec, b);
+                assert!((got - want).abs() <= want * 0.001 + 0.01, "{} in month {i}: pays {got}, was to pay {want}", t.name);
+                judged += 1;
+            }
+        }
+        println!("{judged} months of rent");
+        assert!(judged > 100, "too few to judge");
+    });
+}
+
 #[cfg(not(test))]
-fn main() { a_renewal_letter_stays_with_its_tenant(); a_tenant_with_your_counter_answers_it(); }
+fn main() { a_renewal_starts_when_the_old_lease_ends(); a_renewal_letter_stays_with_its_tenant(); a_tenant_with_your_counter_answers_it(); }

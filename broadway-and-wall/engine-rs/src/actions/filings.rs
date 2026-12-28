@@ -3,7 +3,7 @@
 //! dispatcher restores it), a success hands back the clone TypeScript works on (no monthReserve: a clone drops it).
 use serde_json::Value;
 use crate::jsnum::{max, min, round};
-use crate::month::{credit, demand::money, econ::month_label, lots, planning, streetmonth, value};
+use crate::month::{appraise, credit, demand::money, econ::month_label, holding::HoldView, lots, planning, streetmonth, tables as T, value};
 use crate::state::types::*;
 use crate::state::JsNum;
 use super::Outcome;
@@ -16,11 +16,15 @@ fn info(s: &GameState, text: String, bbl: Option<&str>) -> NewsItem {
     NewsItem { q: s.month, kind: NewsItemKind::Info, text, bbl: bbl.map(str::to_string), why: None, lease: None }
 }
 
-/// tax.ts taxAppealQuote: (assessed, target, fee, months, odds, annual savings), or None where there is nothing to appeal.
-fn tax_appeal_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Option<(f64, f64, f64, f64, f64, f64)> {
+/// An appeal's terms. `annual`: the bill comes down by that a year; `yours`: what of that you keep, a year.
+/// `worth`: what you keep until the city assesses again (`until`), less the fee.
+struct Appeal { assessed: f64, target: f64, fee: f64, months: f64, odds: f64, annual: f64, yours: f64, until: f64, worth: f64 }
+/// tax.ts taxAppealQuote, or None where there is nothing to appeal.
+fn tax_appeal_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crate::state::JsMap<ParcelRecord>, snap: &mut lots::TownSnap, bbl: &str) -> Option<Appeal> {
     let h = s.holdings.get(bbl)?.clone();
     if h.groundLeased == Some(true) || h.taxAppeal.is_some() { return None; }
-    if h.lastTaxAppealM.map_or(f64::NEG_INFINITY, |v| v.0) + COOLDOWN_M > s.month.0 { return None; }
+    let month = s.month.0;
+    if h.lastTaxAppealM.map_or(f64::NEG_INFINITY, |v| v.0) + COOLDOWN_M > month { return None; }
     let assessed = round(h.assessed.map_or(h.costBasis.0, |v| v.0));
     let target = round(credit::owned_holding_value(s, dv, p, snap, &h));
     if !(target > 0.0) || assessed <= target * 1.05 { return None; }
@@ -29,7 +33,29 @@ fn tax_appeal_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &crat
     let fee = round(max(7_500.0, annual * 0.35));
     let months = round(8.0 + min(10.0, over * 20.0));
     let odds = max(0.15, min(0.90, 0.25 + over * 1.8));
-    Some((assessed, target, fee, months, odds, annual))
+    // The board goes by the evidence on the day it decides (leasingmonth.rs tick_tax_appeals): it is won where the roll is
+    // still over by a twentieth. So what it is worth is read as if value holds, with no odds in it. The roll is struck again
+    // each REVAL_YEARS (monthclose.rs year_end_tax): a win lasts to then, and one decided after it is against the new roll.
+    let rec = lots::resolve_rec(p, s, snap, bbl)?;
+    let cycle = 12.0 * T::REVAL_YEARS;
+    let decided = month + months;
+    let (mut roll, mut until) = (assessed, ((month / cycle).floor() + 1.0) * cycle);
+    if decided >= until {
+        until += cycle;
+        let mk = crate::month::land::market_kept(&s.econ);
+        let lp = value::LandPx::new(&s.econ, mk.as_deref());
+        roll = round(value::freehold_value(&lp, &rec, &s.econ, h.condition.as_str(), h.condIdx.map(|c| c.0)) * crate::month::mark::market_adj(s, &rec));
+    }
+    // what a vacant floor or a gross lease leaves you to pay, your part of the building, and no more than an abatement leaves
+    let saves = |abated: bool| {
+        let bill = |v: f64| { let mut x = HoldView::of(&h); x.assessed = Some(v); if !abated { x.tax_abate = None; } appraise::property_tax_yr(&rec, &x, &s.econ) };
+        if roll > target * 1.05 { max(0.0, bill(roll) - bill(target)) * crate::month::sale::tax_share(s, &h) } else { 0.0 }
+    };
+    let span = until - decided;
+    let abated = h.taxAbate.as_ref().map_or(0.0, |x| max(0.0, min(span, x.untilM.0 - decided)));
+    let kept = (if abated > 0.0 { saves(true) * abated } else { 0.0 } + saves(false) * (span - abated)) / 12.0;
+    let (yours, worth) = (round(kept * 12.0 / span), round(kept) - fee);
+    Some(Appeal { assessed, target, fee, months, odds, annual, yours, until, worth })
 }
 
 /// tax.ts taxAppealQuote(s, parcels, bbl), read-only: the appeal's terms, or null.
@@ -40,7 +66,8 @@ pub fn read(name: &str, s: &mut GameState, a: &[Value]) -> Option<Value> {
         let mut snap = lots::TownSnap::new(s, p);
         let mut dv = streetmonth::DeskViews::new(p);
         match tax_appeal_quote(s, &mut dv, p, &mut snap, &bbl) {
-            Some((assessed, target, fee, months, odds, annual)) => serde_json::json!({ "assessed": assessed, "target": target, "annualSavings": annual, "fee": fee, "months": months, "odds": odds }),
+            Some(q) => serde_json::json!({ "assessed": q.assessed, "target": q.target, "annualSavings": q.annual, "fee": q.fee, "months": q.months, "odds": q.odds,
+                "yours": q.yours, "untilM": q.until, "worth": q.worth }),
             None => Value::Null,
         }
     }))
@@ -81,7 +108,7 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
             if h.taxAppeal.is_some() { return Outcome::err("That assessment is already under appeal."); }
             let mut snap = lots::TownSnap::new(s, p);
             let mut dv = streetmonth::DeskViews::new(p);
-            let Some((assessed, target, fee, months, odds, _)) = tax_appeal_quote(s, &mut dv, p, &mut snap, &bbl) else {
+            let Some(Appeal { assessed, target, fee, months, odds, .. }) = tax_appeal_quote(s, &mut dv, p, &mut snap, &bbl) else {
                 return Outcome::err("An appeal needs an assessment more than 5% above market value and no appeal decided in the last 3 years.");
             };
             let (cash, line, total) = credit::spendable(s, &mut dv, p, &mut snap, true);

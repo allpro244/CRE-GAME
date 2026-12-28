@@ -20,7 +20,7 @@ import { askPctOfStance, stanceOf } from "@/shared/value";
 import { stacksOf, blocksOf } from "@/iface/gen/plates";
 import { assignTenantFloors } from "@/ui/panels/plates";
 import type { CommercialUse, SpaceBlock } from "@/shared/types/engine/plates";
-import { unitStatusByUse, useVacantSf, notReadySf, unlettableRemainderSf, avgUnitSf, blendExtendQuote, minLettableSf } from "@/iface/gen/leasing";
+import { unitStatusByUse, useVacantSf, notReadySf, unlettableRemainderSf, avgUnitSf, blendExtendQuote, flatsRenewalPsf, minLettableSf } from "@/iface/gen/leasing";
 import { currentAskPsfYr } from "@/iface/gen/absorption";
 import { lookingFor, leaseOutlook } from "@/iface/gen/streetRolls";
 import type { LeaseOutlook } from "@/shared/types/engine/streetRolls";
@@ -35,7 +35,7 @@ import { taxAppealQuote } from "@/iface/gen/tax";
 import { readMemo, type MemoRead } from "@/ui/panels/PropertyOverview";
 import { letterRead } from "@/ui/panels/LoiNegotiate";
 import { deedDebtService } from "@/ui/deedMarks";
-import { usd, sf, cover as coverage } from "@/ui/format";
+import { partsPay, usd, sf, cover as coverage } from "@/ui/format";
 import { overWorth } from "@/ui/advisor";
 import { inTerm, loanTests, ratioOf, worthSaying } from "@/state/moneyAhead";
 
@@ -139,7 +139,7 @@ export interface FlatsRead {
   /** this month at the door: the leads that toured, how many would pay the ask, signed, left; the leasing office's read of the ask ($/sf/yr) and a flat's wait at yours (months) */
   door: { leads: number; yes: number; signed: number; left: number; office: number | null; waitM: number; ask: number } | null;
   /** the posted terms beyond the ask (Holding.flatsFreeW, flatsRenew): the weeks free on a new lease now posted, the owner's own choice (null: none set), the renewal offered, and the rent free weeks let households off this month ($) */
-  terms: { freeW: number; own: number | null; renew: "turn" | "ask"; freedMo: number };
+  terms: { freeW: number; own: number | null; renew: "turn" | "ask"; renewPsf: number | null; freedMo: number };
 }
 
 export interface DebtRead {
@@ -197,11 +197,11 @@ export function longFor(months: number): string {
   const m = Math.max(0, Math.round(months)), y = Math.floor(m / 12), r = m % 12;
   return y === 0 ? `${r} mo` : r === 0 ? `${y} yr` : `${y} yr ${r} mo`;
 }
-/** What extending early does to the rent: a dear one is cut now, a cheap one (its rent stays as it is) is kept cheap for longer (leasing.rs blend_extend_quote). */
+/** What extending early does to the rent: a dear one is cut now, one under what a renewal costs (its rent stays as it is) is kept cheap for longer (leasing.rs blend_extend_quote). */
 export function extendRead(e: { current: number; newRent: number; giveUp: number }): string {
   if (e.giveUp <= 0) return "";
   return e.newRent >= e.current - 0.005
-    ? `${usd(e.giveUp)} below market rent over the added term.`
+    ? `${usd(e.giveUp)} less than a renewal would pay over the added term.`
     : `${usd(e.giveUp)} less rent than waiting for expiration.`;
 }
 
@@ -293,7 +293,7 @@ function flatsRead(rec: ParcelRecord, game: GameState, h: Holding, total: number
     roll: flatsRollPsf(rec, game.econ, h), mark: flatsAskPsf(rec, game.econ, h),
     rentable: useRentableSf(rec, "multifamily"),
     leases, expiries, pricing: h.flatsPricing ?? "set",
-    terms: { freeW: f?.fw ?? 0, own: h.flatsFreeW ?? null, renew: h.flatsRenew ?? "turn", freedMo: f && f.frM === month ? f.fr ?? 0 : 0 },
+    terms: { freeW: f?.fw ?? 0, own: h.flatsFreeW ?? null, renew: h.flatsRenew ?? "turn", renewPsf: flatsRenewalPsf(game, rec, h), freedMo: f && f.frM === month ? f.fr ?? 0 : 0 },
     door: live && f ? {
       leads: f.ld ?? 0, yes: f.yes, signed: Math.round(f.in), left: f.out,
       office: f.px !== undefined && f.mkt ? f.mkt * Math.exp(f.px) : null,
@@ -680,10 +680,10 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
   }
   // the parts Open items and the buying page call due, by name: a building in fair condition with a lobby past its life said "None"
   const worn = h.condition === "worn" || h.condition === "obsolete";
-  const due = f.built && !h.program ? PROGRAMS.filter((p) => programEffect(game, rec, h, p).state === "due") : [];
+  const due = f.built && !h.program ? PROGRAMS.flatMap((p) => { const e = programEffect(game, rec, h, p); return e.state === "due" ? [{ label: p.label, cost: programCost(rec, game, p), left: e.left, together: !!e.counted?.ids.includes(p.id) }] : []; }) : [];
   if (f.built && (worn || due.length > 0) && h.renovatingUntilM === undefined) {
-    out.push({ key: "cond", tone: h.condition === "obsolete" ? "watch" : "open", verb: "Replace parts",
-      line: [due.length > 0 && `${due.map((p, i) => (i ? p.label.toLowerCase() : p.label)).join(", ")} due now, ${usd(due.reduce((a, p) => a + programCost(rec, game, p), 0))}.`, worn && `Condition ${h.condition}. Lowers rent and value.`].filter(Boolean).join(" "), act: { kind: "bench", mode: "building", lever: "works", label: "View parts" } });
+    out.push({ key: "cond", tone: h.condition === "obsolete" ? "watch" : "open", verb: due.length > 0 ? "Parts due" : "Condition",
+      line: [due.length > 0 && `${due.map((p, i) => (i ? p.label.toLowerCase() : p.label)).join(", ")}, ${usd(due.reduce((a, p) => a + p.cost, 0))}, ${partsPay(due)}.`, worn && `Condition ${h.condition}. Lowers rent and value.`].filter(Boolean).join(" "), act: { kind: "bench", mode: "building", lever: "works", label: "View parts" } });
   }
   // rents under the market: income that arrives as leases roll
   const gap = f.tenants.reduce((a, x) => a + Math.max(0, x.mkt - x.t.rentPsf) * x.t.sf, 0);
@@ -691,8 +691,8 @@ function movesFor(game: GameState, parcels: ParcelTable, f: Omit<FileRead, "move
     out.push({ key: "mtm", tone: "open", verb: "Below-market leases", line: `${usd(gap)}/yr upside at expiration`, act: { kind: "lens", lens: "rent", label: "Show on building" } });
   }
   const appeal = !h.taxAppeal ? taxAppealQuote(game, parcels, bbl) : null;
-  if (appeal) {
-    out.push({ key: "appeal", tone: "open", verb: "Appeal taxes", line: `Assessed ${usd(appeal.assessed)}, value ${usd(appeal.target)}. Saves ${usd(appeal.annualSavings)}/yr if won.`, why: `${Math.round(appeal.odds * 100)}% odds, decision in ${appeal.months} mo, fee nonrefundable`, act: { kind: "appeal", label: `Appeal ${usd(appeal.fee)}`, fee: appeal.fee } });
+  if (appeal && appeal.worth > 0) {
+    out.push({ key: "appeal", tone: "open", verb: "Appeal taxes", line: `Assessed ${usd(appeal.assessed)}, value ${usd(appeal.target)}. Saves you ${usd(appeal.yours)}/yr to ${monthLabel(appeal.untilM)} if won.`, why: `Won if still over value by more than 5% in ${appeal.months} mo, fee nonrefundable`, act: { kind: "appeal", label: `Appeal ${usd(appeal.fee)}`, fee: appeal.fee } });
   }
   if (!f.built && !f.leasedFee && !dev) {
     out.push({ key: "build", tone: "open", verb: "Build", line: "Vacant lot", act: { kind: "bench", mode: "build", label: "Design building" } });

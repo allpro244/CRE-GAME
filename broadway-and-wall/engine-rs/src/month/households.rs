@@ -2492,10 +2492,7 @@ fn raw_blocks<'s>(s: &'s GameState, parcels: &P, memo: &mut JsMap<Vec<JsNum>>, a
             let units = or(h.occ, 0.0) * cap_u;
             let d = held_flats_door(s, &rec, h, cap);
             let cut_by_owner = h.flats.as_ref().is_some_and(|f| or(h.occ, 0.0) < f.at.0 - 1e-9);
-            // households.ts: its posted terms (step 6)
-            let own = opt(h.flatsFreeW);
-            let fw = match own { Some(o) => max(0.0, min(12.0, round(o))), None => if h.flatsPricing == Some(HoldingFlatsPricing::Office) { free_weeks_for(d.2, in_place_psf(h.flats.as_ref().and_then(|f| f.l.as_deref()))) } else { 0.0 } };
-            let ask = if own.is_some() { d.2 * (1.0 - fw / 52.0) } else { d.2 };
+            let (fw, ask, _) = held_terms(h, d);
             raw.push(RawBlock {
                 bbl: &h.bbl, units, unit_sf, psf: Some(ask), street: false, cap_u: Some(cap_u), w: Some(d.0), lim_u: Some(d.1 / unit_sf),
                 rel: Some(if d.3 > 0.0 { ask / d.3 } else { 1.0 }), fm: h.flats.as_ref().and_then(|f| opt(f.fm)), mine: true, cut: if cut_by_owner { Some(units) } else { None },
@@ -2512,6 +2509,12 @@ fn raw_blocks<'s>(s: &'s GameState, parcels: &P, memo: &mut JsMap<Vec<JsNum>>, a
         raw.push(RawBlock { bbl: &h.bbl, units: occ * cap / unit_sf, unit_sf, psf: None, street: false, cap_u: None, w: None, lim_u: None, rel: None, fm: None, mine: false, cut: None, fw: None, ra: false });
     }
     (raw, psf_avg)
+}
+/// households.ts: a held block's posted terms (step 6): weeks free, the rent less them, and the market's
+fn held_terms(h: &Holding, d: (f64, f64, f64, f64)) -> (f64, f64, f64) {
+    let own = opt(h.flatsFreeW);
+    let fw = match own { Some(o) => max(0.0, min(12.0, round(o))), None => if h.flatsPricing == Some(HoldingFlatsPricing::Office) { free_weeks_for(d.2, in_place_psf(h.flats.as_ref().and_then(|f| f.l.as_deref()))) } else { 0.0 } };
+    (fw, if own.is_some() { d.2 * (1.0 - fw / 52.0) } else { d.2 }, d.3)
 }
 /// streetRolls.ts heldFlatsDoor: (w, lim, ask, mkt)
 fn held_flats_door(s: &GameState, rec: &ParcelRecord, h: &Holding, cap: f64) -> (f64, f64, f64, f64) {
@@ -2588,10 +2591,26 @@ fn break_lease(s: &mut GameState, r: &Reg, a: &mut Cols, i: usize) {
     }
 }
 /// households.ts `renewalOffer`: the rent a month that pays as much as a turn (its months dark, then a lease at the ask), or the face where its owner offers that.
+/// An owner of ours that asks over the market has a flat it could also let at the market's rent, in the market's wait, so a turn is worth the
+/// better of the two: a dear ask waits long, and taken alone it priced the household in place far under both its rent and the market's.
+/// (A street block asks what its own lettings taught it to, month by month (`price_flats`): it has no better ask to fall back on.)
 fn renewal_offer(b: &Block) -> f64 {
     if b.ra { return face_of(b); }
-    let turn_m = MAKE_READY_M + max(0.0, b.fm.unwrap_or(0.0));
-    face_of(b) * LEASE_M / (LEASE_M + turn_m)
+    let wait = max(0.0, b.fm.unwrap_or(0.0));
+    let own = turn_pays(face_of(b), wait);
+    match b.rel { Some(rel) if b.mine && rel > 1.0 => max(own, turn_pays(b.let_ / rel, wait * exp(-MF_EPS * log(rel)))), _ => own }
+}
+/// What a flat that turns over brings a month: `wait` months and its make-ready dark, then a lease at `rent`.
+fn turn_pays(rent: f64, wait: f64) -> f64 { rent * LEASE_M / (LEASE_M + MAKE_READY_M + wait) }
+/// The renewal offered in one of the player's buildings today, $/sf a year: what the month offers a household there (`renewal_offer`).
+pub fn held_renewal_psf(s: &GameState, rec: &ParcelRecord, h: &Holding) -> Option<f64> {
+    let cap = lots::use_rentable_sf(rec, "multifamily");
+    if !(cap > 0.0) { return None; }
+    let unit_sf = max(300.0, flats::flat_unit_sf(rec, cap));
+    let (fw, ask, mkt) = held_terms(h, held_flats_door(s, rec, h, cap));
+    let b = Block { idx: 0, target: 0.0, let_: ask * unit_sf / 12.0, unit_sf, street: false, cap_u: None, w: None, lim_u: None, rel: Some(if mkt > 0.0 { ask / mkt } else { 1.0 }),
+        fm: h.flats.as_ref().and_then(|f| opt(f.fm)), mine: true, cut: None, ins: None, fw: Some(fw), ra: h.flatsRenew == Some(HoldingFlatsRenew::Ask), q: None };
+    Some(renewal_offer(&b) * 12.0 / unit_sf)
 }
 fn move_within(r: &mut Reg, a: &mut Cols, b: &Block, i: usize, m: f64) -> bool {
     a.blk.set(i, b.idx as f64); a.rent.set(i, face_of(b)); a.free.set(i, free_months_of(b)); a.leaseEnd.set(i, m + 12.0); a.renew.set(i, 0.0);

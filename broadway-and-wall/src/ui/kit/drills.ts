@@ -11,7 +11,8 @@ import { fundFeeMonthly } from "@/iface/gen/fund";
 import type { BuiltClass, GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelTable } from "@/data/types";
 import { monthLabel } from "@/shared/types";
-import { appraise, capRateFor, incomeValueAsIs, initialCondition, inPlace, landRead, marketAppraisal, marketRentPsfYr, operatingStatement, ownedHoldingNoiYr, resolveRec } from "@/iface/gen/value";
+import { apMid, appraisal, appraisedLabel } from "@/ui/panels/shared";
+import { capRateFor, incomeValueAsIs, initialCondition, inPlace, landRead, cityAppraisal, marketRentPsfYr, operatingStatement, ownedHoldingNoiYr, resolveRec } from "@/iface/gen/value";
 import { replacementCost } from "@/iface/gen/dev";
 import { capReadLine } from "@/iface/gen/propmarket";
 import { buildBalanceSheet } from "@/iface/gen/books";
@@ -191,7 +192,7 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
   noi(g, p, a) {
     const r = recOf(g, p, a.bbl);
     if (!r || !a.bbl) return none("NOI");
-    const price = a.price ?? marketAppraisal(g, r.rec, a.bbl, r.cond, p);
+    const price = a.price ?? cityAppraisal(g, a.bbl).v;
     const ip = inPlace(r.rec, g, a.bbl, price);
     if (r.h && !r.h.groundLeased) {
       const os = operatingStatement(r.rec, g.econ, r.h, g.month);
@@ -233,7 +234,7 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
   cap(g, p, a) {
     const r = recOf(g, p, a.bbl);
     if (!r || !a.bbl) return none("Cap rate");
-    const price = a.price ?? marketAppraisal(g, r.rec, a.bbl, r.cond, p);
+    const price = a.price ?? cityAppraisal(g, a.bbl).v;
     const ip = inPlace(r.rec, g, a.bbl, price);
     const mkt = capRateFor(r.rec, g.econ, r.cond);
     return {
@@ -253,9 +254,9 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
   value(g, p, a) {
     const r = recOf(g, p, a.bbl);
     if (!r || !a.bbl) return none("Value");
-    const mark = marketAppraisal(g, r.rec, a.bbl, r.cond, p);
+    const raw = cityAppraisal(g, a.bbl).v, mark = apMid(a.bbl, raw);
     const ip = inPlace(r.rec, g, a.bbl, mark);
-    const band = appraise(a.bbl, mark);
+    const band = appraisal(a.bbl, raw);
     const rc = replacementCost(r.rec, g.econ);
     return {
       title: "Value",
@@ -263,10 +264,10 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
       rows: [
         row("NOI", ip.noi),
         { label: "Market cap rate", value: pct(capRateFor(r.rec, g.econ, r.cond)) },
-        row("Value by income", incomeValueAsIs(r.rec, g.econ, r.cond)),
+        row("Value by income, today", incomeValueAsIs(r.rec, g.econ, r.cond)),
         { label: "Appraisal range", value: `${usd(band.lo)} to ${usd(band.hi)}` },
         ...(rc ? [row("Replacement cost", rc), { label: "Value ÷ cost", value: `${(mark / rc).toFixed(2)}x` }] : []),
-        row("Appraised value", mark, { strong: true }),
+        row(appraisedLabel(g, a.bbl), mark, { strong: true }),
       ],
       link: r.h ? { label: "Money tab", go: () => st().openProperty(a.bbl!, "money") } : undefined,
     };
@@ -277,27 +278,27 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
     if (!r || !a.bbl) return none("Land value");
     const lr = landRead(r.rec, g.econ);
     const s = lr.scheme;
-    const lot = r.rec.lotArea;
+    const lot = r.rec.lotArea, at = cityAppraisal(g, a.bbl);
     return {
       title: "Land value",
-      total: usd(lr.psf * lot),
+      total: usd(at.land * lot),
       rows: [
-        { label: "Land $/sf", value: `$${lr.psf.toFixed(0)}`, strong: true },
+        { label: `Land $/sf, appraised ${monthLabel(at.landM)}`, value: `$${at.land.toFixed(0)}`, strong: true },
         ...(s ? [
           { label: "Priced as", value: `${s.use === "multifamily" ? "apartments" : s.use} · ${s.floors} floors · ${Math.round(s.coverage * 100)}% of the lot` },
           { label: "Finished $/sf", value: `$${s.valuePsf.toFixed(0)}` },
           { label: "Cost $/sf", value: `$${s.costPsf.toFixed(0)}` },
           { label: "Left for land", value: `$${s.psf.toFixed(0)}` },
         ] : []),
-        { label: "A builder pays", value: `$${lr.builder.toFixed(0)}/sf`, tone: lr.winner === "builder" ? "pos" : undefined },
-        { label: "An investor pays", value: `$${lr.holder.toFixed(0)}/sf`, tone: lr.winner === "holder" ? "pos" : undefined },
+        { label: "A builder pays today", value: `$${lr.builder.toFixed(0)}/sf`, tone: lr.winner === "builder" ? "pos" : undefined },
+        { label: "An investor pays today", value: `$${lr.holder.toFixed(0)}/sf`, tone: lr.winner === "holder" ? "pos" : undefined },
         { label: "Comparable sales", value: `$${(lr.sales ?? 0).toFixed(0)}/sf · ${(lr.salesW ?? 0).toFixed(1)} sales`, tone: lr.winner === "sales" ? "pos" : undefined },
         // only an older game still carries these: a new one opens on the bids
         ...(lr.seedW ? [{ label: "Opening prices", value: `$${lr.texture.toFixed(0)}/sf · ${lr.seedW.toFixed(1)} sales`, tone: lr.winner === "texture" ? "pos" as const : undefined }] : []),
-        { label: "Highest", value: WINNER[lr.winner], strong: true },
+        { label: "Highest today", value: WINNER[lr.winner], strong: true },
         { label: "Lot", value: sf(lot) },
       ],
-      formula: "left for land = finished value less cost and profit, per sf of land. The price follows these over about a year",
+      formula: "left for land = finished value less cost and profit, per sf of land. Appraised each January",
       link: r.h ? { label: "Build tab", go: () => st().openProperty(a.bbl!, "build") } : undefined,
     };
   },
@@ -307,7 +308,7 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
     if (!r || !a.bbl) return none("Rent");
     const mkt = marketRentPsfYr(r.rec, g.econ, r.cond);
     // Yours: the roll. For sale: the roll the seller discloses (inPlace), if any.
-    const h = r.h ?? inPlace(r.rec, g, a.bbl, a.price ?? marketAppraisal(g, r.rec, a.bbl, r.cond, p)).h;
+    const h = r.h ?? inPlace(r.rec, g, a.bbl, a.price ?? cityAppraisal(g, a.bbl).v).h;
     const ten = h?.tenants ?? [];
     const rows: DrillRow[] = ten
       .slice()

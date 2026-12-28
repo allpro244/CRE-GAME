@@ -51,6 +51,7 @@ pub mod fundlimits;
 pub mod insolvency;
 pub mod raise;
 pub mod apprmonth;
+pub mod cityappr;
 pub mod groundlease;
 pub mod blackswans;
 pub mod firmrep;
@@ -2510,9 +2511,11 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
         }),
         // leasehold.ts tickLeaseholds (test/rs-step.mjs tickLeaseholds)
         // value.ts annualAppraisals: the deeds' January values and the assessment roll (test/rs-step.mjs annualAppraisals)
+        // the city's appraisals (cityappr.rs): of what changed since, as the month opens and once it is done
+        "keepAppraisals" => lots::with_parcels(|p| cityappr::keep(s, p, false)),
         "annualAppraisals" => lots::with_parcels(|p| apprmonth::annual_appraisals(s, p)),
         // comps.ts tickLandComps: the quarter's land comps by district (test/rs-step.mjs tickLandComps)
-        "tickLandComps" => lots::with_parcels(|p| { apprmonth::tick_land_comps(s, p); apprmonth::tick_land_kept(s, p); }),
+        "tickLandComps" => lots::with_parcels(|p| { apprmonth::tick_land_comps(s, p); if s.month.0 % 12.0 == 0.0 { cityappr::keep(s, p, true); } apprmonth::tick_land_kept(s, p); }),
         // actions.ts tickGroundLeases: the player's ground leases (test/rs-step.mjs tickGroundLeases)
         "tickGroundLeases" => lots::with_parcels(|p| groundlease::tick_ground_leases(s, p)),
         // blackswans.ts tickBlackSwans: the shocks from outside the city (test/rs-step.mjs tickBlackSwans)

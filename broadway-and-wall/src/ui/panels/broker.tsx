@@ -1,4 +1,4 @@
-import { marketAppraisal } from "@/iface/gen/value";
+import { cityAppraisal, marketAppraisal } from "@/iface/gen/value";
 import { demandNow } from "@/iface/gen/demand";
 import { useEffect, useState } from "react";
 import { useStore } from "@/state/store";
@@ -15,10 +15,15 @@ import { derive } from "@/ui/derive";
 import { useNativeReads } from "@/state/nativeReads";
 
 /** What a building you do not own is appraised at, as its own page says it (Buy.tsx), once per game state. */
+/** What a lender's appraiser makes of a deed today, for a loan or a price struck today; the city's figure is January's (appraisedAt). */
+export function worthToday(game: GameState, parcels: ParcelTable, bbl: string): number {
+  const rec = resolveRec(parcels, game, bbl);
+  return rec ? marketAppraisal(game, rec, bbl, gradeOf(game, rec), parcels) : 0;
+}
 export function appraisedAt(game: GameState, parcels: ParcelTable, bbl: string): number {
   return derive(game, `appraised.${bbl}`, () => {
     const rec = resolveRec(parcels, game, bbl);
-    return rec ? apMid(bbl, marketAppraisal(game, rec, bbl, gradeOf(game, rec), parcels)) : 0;
+    return rec ? apMid(bbl, cityAppraisal(game, bbl).v) : 0;
   }, [parcels]);
 }
 
@@ -132,7 +137,7 @@ export function BrokerCalls() {
         <div className="tb-scroll"><table className="tb">
           <thead>
             <tr>
-              <th>Property</th><th className="n">Asking</th><th className="n">vs appraisal</th>
+              <th>Property</th><th className="n">Asking</th><th className="n" title="Asking price against January's appraised value">vs appraisal</th>
               <th className="n"><Gloss term="NOI">NOI</Gloss></th><th className="n"><Gloss term="going-in cap">Going-in cap</Gloss></th>
               <th className="n">Stabilized NOI</th><th className="n">Yield at asking</th>
               <th className="n">Leased</th><th className="n">Demand, of 100</th><th className="n">Expires</th><th />

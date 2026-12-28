@@ -30,10 +30,10 @@
 .app .siderail-compact { width: var(--rail-w-compact); }
 
 .app .rail-brand {
-  display: flex; align-items: center; gap: 10px;
+  display: flex; align-items: center; gap: 8px;
   flex: none;
   min-height: var(--topbar-h, 56px);
-  padding: 10px 12px 10px 14px;
+  padding: 8px 12px 8px 12px;
   border-bottom: 1px solid var(--border);
   white-space: normal;
   overflow: hidden;
@@ -61,7 +61,7 @@
   font: 560 var(--fs-2xs)/1.3 var(--font-ui);
   color: var(--accent);
 }
-.app .rail-brand .badge { display: inline-block; margin-top: 3px; align-self: flex-start; }
+.app .rail-brand .badge { display: inline-block; margin-top: 2px; align-self: flex-start; }
 .app .siderail-compact .rail-brand { justify-content: center; padding-inline: 0; }
 .app .siderail-compact .rail-brand-text { display: none; }
 
@@ -73,9 +73,9 @@
 
 .app .rail-item {
   position: relative;
-  display: flex; align-items: center; gap: 10px;
+  display: flex; align-items: center; gap: 8px;
   width: 100%; min-height: 32px;
-  padding: 5px 10px;
+  padding: 4px 8px;
   font: 520 var(--fs-base)/1.2 var(--font-ui);
   color: var(--text-2);
   text-align: left;
@@ -95,14 +95,14 @@
 .app .rail-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app .rail-key {
   flex: none;
-  font-size: 11px; padding: 0 5px; line-height: 16px;
+  font-size: 11px; padding: 0 4px; line-height: 16px;
   color: var(--text-3); background: transparent; border-color: var(--border);
   opacity: 0; transition: opacity var(--dur) var(--ease);
 }
 .app .rail-item:hover .rail-key, .app .siderail:focus-within .rail-key { opacity: 1; }
 .app .rail-badge {
   flex: none;
-  min-width: 20px; height: 18px; padding: 0 6px;
+  min-width: 20px; height: 18px; padding: 0 8px;
   display: inline-grid; place-items: center;
   font: 650 11px/1 var(--font-ui);
   color: var(--text);
@@ -112,7 +112,7 @@
 .app .rail-badge-warn { color: var(--neg); }
 .app .rail-danger:hover, .app .rail-danger.on { color: var(--neg); background: var(--neg-soft); }
 
-.app .siderail-compact .rail-item { justify-content: center; padding: 6px 0; gap: 0; }
+.app .siderail-compact .rail-item { justify-content: center; padding: 4px 0; gap: 0; }
 .app .siderail-compact .rail-label { font-size: 11px; text-align: center; }
 .app .siderail-compact .rail-foot, .app .siderail-compact .siderail-scroll { padding-inline: 2px; }
 .app .siderail-compact .rail-key { display: none; }
@@ -133,7 +133,7 @@
 .app .end-game {
   position: fixed; left: calc(var(--rail-w, 0px) + 8px); bottom: 12px;
   width: 268px; box-sizing: border-box;
-  padding: 14px 16px;
+  padding: 12px 16px;
   font-size: var(--fs-sm); color: var(--text);
   background: var(--surface-1);
   border: 1px solid var(--border);
@@ -141,12 +141,12 @@
   box-shadow: var(--shadow-3);
 }
 .app .end-game strong { font: 600 var(--fs-md)/1.2 var(--font-ui); }
-.app .end-game p { margin: 6px 0 10px; color: var(--text-2); }
+.app .end-game p { margin: 4px 0 8px; color: var(--text-2); }
 .app .end-game .btn-row { margin: 0; flex-wrap: nowrap; }
 .app:has(.end-game) .perf-dock { display: none; }
 /* The rail still answers beside a goal or year card, so this card goes above that one. */
 .app .siderail:has(.end-game) { z-index: 80; }
-.app .rail-fps { padding: 2px 10px; font-size: var(--fs-2xs); }
+.app .rail-fps { padding: 2px 8px; font-size: var(--fs-2xs); }
 .app .rail-collapse { color: var(--text-3); }
 
 /* ---------- status bar ---------- */
@@ -167,9 +167,9 @@
 .app:has(.page-backdrop) .topbar { background: var(--surface-1); }
 .app .topbar-lead { flex: none; display: flex; align-items: center; }
 .app .nav-back {
-  display: inline-flex; align-items: center; gap: 6px;
+  display: inline-flex; align-items: center; gap: 8px;
   margin: 0; max-width: 170px; height: 32px;
-  padding: 0 10px 0 8px;
+  padding: 0 8px 0 8px;
   font: 560 var(--fs-sm)/1 var(--font-ui);
   color: var(--text-2);
   background: var(--surface-1);
@@ -183,7 +183,7 @@
 .app .topbar-game { display: flex; flex: 1 1 0; min-width: 0; align-items: center; }
 .app .topbar-summary {
   display: flex; align-items: center; flex-wrap: wrap;
-  gap: 6px 4px;
+  gap: 8px 4px;
   min-width: 0;
   padding: 0; border: 0;
 }
@@ -193,7 +193,7 @@
 /* each readout is a small tile: label over number, a hairline between */
 .app .topbar .tstat {
   min-width: 0 !important;
-  padding: 2px 12px 2px 10px;
+  padding: 2px 12px 2px 8px;
   border-left: 1px solid var(--border);
   line-height: 1.2;
 }
@@ -223,21 +223,21 @@ text-transform: none;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-3);
-  padding: 14px 16px;
+  padding: 12px 16px;
 }
 
 /* time controls: the one cluster that is always in reach */
 .app .nav-cluster-time {
   flex: none;
   margin-left: auto;
-  display: flex; align-items: center; gap: 6px;
+  display: flex; align-items: center; gap: 8px;
   padding: 0; border: 0;
 }
 .app .nav-cluster-time::before { content: none; }
 .app .advance-btn {
-  display: inline-flex; align-items: center; gap: 6px;
+  display: inline-flex; align-items: center; gap: 8px;
   height: 36px; min-height: 36px;
-  padding: 0 14px;
+  padding: 0 12px;
   font: 600 var(--fs-base)/1 var(--font-ui);
   color: var(--text);
   background: var(--surface-1);
@@ -255,7 +255,7 @@ text-transform: none;
 .app .advance-btn.advance-fast:hover:not(:disabled) { background: var(--surface-2); }
 /* Advance: the button pressed a thousand times — the only filled face. */
 .app .advance-btn.advance-main {
-  padding: 0 18px;
+  padding: 0 16px;
   color: var(--on-primary);
   background: var(--primary);
   border-color: var(--primary);
@@ -270,7 +270,7 @@ text-transform: none;
 /* ---------- page frame ---------- */
 .app .page-backdrop {
   top: 0; left: var(--rail-w, 0px); right: 0; bottom: 0;
-  padding: calc(var(--topbar-h, 56px) + 20px) 28px 40px;
+  padding: calc(var(--topbar-h, 56px) + 16px) 24px 32px;
   background: color-mix(in srgb, var(--surface-0) 88%, transparent);
 }
 .app .page {
@@ -280,7 +280,7 @@ text-transform: none;
   border-top: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-3);
-  padding: 0 32px 36px;
+  padding: 0 32px 32px;
   color: var(--text);
   font-size: var(--fs-base);
 }
@@ -299,14 +299,14 @@ text-transform: none;
   font: 600 var(--fs-2xl)/1.1 var(--font-ui);
   color: var(--text);
 }
-.app .page-subtitle { margin-top: 6px; font-size: var(--fs-base); color: var(--text-3); max-width: 70ch; }
+.app .page-subtitle { margin-top: 4px; font-size: var(--fs-base); color: var(--text-3); max-width: 70ch; }
 .app .page-close { width: 34px; height: 34px; border-radius: var(--radius); background: transparent; border: 1px solid var(--border); }
 .app .page-close:hover { background: var(--surface-3); border-color: var(--border-strong); }
 
 /* section rail: sticky tabs built from the page's own headings */
 .app .page-nav {
   position: sticky; top: -20px;
-  margin: -20px -32px 20px;
+  margin: -16px -32px 16px;
   padding: 8px 32px;
   gap: 4px;
   background: var(--surface-1);
@@ -315,7 +315,7 @@ text-transform: none;
 }
 .app .page-nav-chip {
   font: 560 var(--fs-xs)/1.2 var(--font-ui);
-  padding: 5px 11px;
+  padding: 4px 12px;
   color: var(--text-3);
   background: transparent;
   border: 1px solid transparent;
@@ -324,13 +324,13 @@ text-transform: none;
 .app .page-nav-chip:hover { color: var(--text); background: var(--surface-3); }
 .app .page-nav-chip.on { color: var(--accent-strong); background: var(--accent-soft); border-color: var(--accent-line); }
 
-.app .page-section { margin-top: 28px; }
+.app .page-section { margin-top: 24px; }
 .app .page-section-head,
 .app .page-section:not(:has(*)) {
-  display: flex; align-items: baseline; gap: 10px;
+  display: flex; align-items: baseline; gap: 8px;
   font: 600 var(--fs-lg)/1.25 var(--font-ui);
   color: var(--text);
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 .app .page-section-head.neg { color: var(--neg); }
 
@@ -340,7 +340,7 @@ text-transform: none;
   right: 12px;
   width: 380px;
   max-height: calc(100% - var(--topbar-h, 56px) - 24px);
-  padding: 16px 18px;
+  padding: 16px 16px;
   color: var(--text);
   background: var(--surface-glass);
   border: 1px solid var(--border);
@@ -366,13 +366,13 @@ text-transform: none;
 .app .map-rail-toggle {
   pointer-events: auto;
   align-self: flex-start;
-  display: inline-flex; align-items: center; gap: 6px;
-  height: 26px; padding: 0 10px;
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 26px; padding: 0 8px;
   font: 600 var(--fs-2xs)/1 var(--font-ui);
   color: var(--text-3);
   background: var(--surface-1);
   border: 1px solid var(--border);
-  border-radius: 3px;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 .app .map-rail-toggle:hover { color: var(--text); border-color: var(--border-strong); }
@@ -394,7 +394,7 @@ text-transform: none;
 .app .map-rail .year-rail,
 .app .map-rail .map-hud,
 .app .map-rail .cycle-digest {
-  padding: 12px 14px;
+  padding: 12px 12px;
   background: var(--surface-glass);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -430,30 +430,30 @@ text-transform: none;
 
 /* city HUD */
 .app .map-hud-label { font: 600 11px/1.3 var(--font-ui);color: var(--text-3); }
-.app .map-hud-row { font: 500 var(--fs-sm)/1.4 var(--font-ui); color: var(--text); padding: 3px 0; }
+.app .map-hud-row { font: 500 var(--fs-sm)/1.4 var(--font-ui); color: var(--text); padding: 2px 0; }
 .app .map-hud-row:hover { color: var(--accent); }
 .app .map-hud-meta, .app .map-hud-lens { color: var(--text-3); font-size: var(--fs-xs); }
 .app .map-hud-filters {
-  gap: 2px; padding: 2px; margin-top: 10px;
+  gap: 2px; padding: 2px; margin-top: 8px;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 .app .map-hud-filter {
   font: 560 var(--fs-2xs)/1.2 var(--font-ui);
-  padding: 5px 0;
+  padding: 4px 0;
   color: var(--text-3);
   background: transparent;
   border: 0;
-  border-radius: calc(var(--radius) - 2px);
+  border-radius: 0;
 }
 .app .map-hud-filter:hover { color: var(--text); background: var(--surface-3); }
 .app .map-hud-filter.on { color: var(--text); background: var(--surface-1); border: 0; box-shadow: var(--shadow-1); }
 
 /* cycle digest */
-.app .cycle-digest-head { padding: 11px 14px; color: var(--text); }
+.app .cycle-digest-head { padding: 12px 12px; color: var(--text); }
 .app .cycle-digest-summary { color: var(--text-2); font-size: var(--fs-xs); }
-.app .cycle-digest-body { padding: 0 14px 12px; }
+.app .cycle-digest-body { padding: 0 12px 12px; }
 
 /* ---------- floating cards on the map ---------- */
 .app .primer-offer,
@@ -488,21 +488,21 @@ body:has(.page-backdrop) .godot-chips { opacity: 0; } /* each marker sets its ow
 
 /* ---------- narrow windows ---------- */
 @media (max-width: 1440px) {
-  .app .topbar .tstat { padding: 2px 9px 2px 8px; }
+  .app .topbar .tstat { padding: 2px 8px 2px 8px; }
 }
 @media (max-width: 1280px) {
-  .app .topbar { gap: 6px 10px; padding: 8px 12px; }
+  .app .topbar { gap: 8px 8px; padding: 8px 12px; }
 }
 @media (max-width: 1100px) {
   .app .nav-back { padding: 0 8px; max-width: 72px; }
-  .app .advance-btn.advance-fast { padding: 0 9px; }
+  .app .advance-btn.advance-fast { padding: 0 8px; }
   .app .advance-unit { display: none; }
   .app .map-rail { width: min(300px, calc(100vw - var(--rail-w, 0px) - 24px)); }
   .app .panel { width: 340px; }
   .app .page-backdrop { padding-inline: 16px; }
-  .app .page { padding-inline: 22px; }
-  .app .page-head { margin-inline: -22px; padding-inline: 22px; }
-  .app .page-nav { margin-inline: -22px; padding-inline: 22px; }
+  .app .page { padding-inline: 24px; }
+  .app .page-head { margin-inline: -24px; padding-inline: 24px; }
+  .app .page-nav { margin-inline: -24px; padding-inline: 24px; }
 }
 @media (max-width: 760px) {
   :root { --rail-w-full: 72px; }
@@ -515,7 +515,7 @@ body:has(.page-backdrop) .godot-chips { opacity: 0; } /* each marker sets its ow
 .app .rail-foot { flex-direction: row; flex-wrap: wrap; gap: 2px; }
 .app .rail-foot > .rail-item,
 .app .rail-foot > .city-pick { flex: 1 1 0; min-width: 0; }
-.app .rail-foot .rail-item { justify-content: center; padding: 7px 0; gap: 6px; }
+.app .rail-foot .rail-item { justify-content: center; padding: 8px 0; gap: 8px; }
 .app .rail-foot .rail-key { display: none; }
 .app .rail-foot .rail-fps { flex-basis: 100%; text-align: center; }
 .app .siderail-compact .rail-foot { flex-direction: column; }
@@ -555,7 +555,7 @@ body:has(.page-backdrop) .godot-chips { opacity: 0; } /* each marker sets its ow
 .app .siderail:not(.siderail-compact) .rail-foot > .city-pick { min-width: 0; display: flex; }
 .app .siderail:not(.siderail-compact) .rail-foot > .city-pick > .rail-item { flex: 1 1 auto; }
 .app .siderail:not(.siderail-compact) .rail-foot > .rail-collapse {
-  grid-column: 1 / -1; flex-direction: row; min-height: 26px; gap: 6px;
+  grid-column: 1 / -1; flex-direction: row; min-height: 26px; gap: 8px;
 }
 .app .siderail:not(.siderail-compact) .rail-foot > .rail-collapse .rail-label { width: auto; }
 .app .siderail:not(.siderail-compact) .rail-foot .rail-fps { grid-column: 1 / -1; }
@@ -570,15 +570,15 @@ body:has(.page-backdrop) .godot-chips { opacity: 0; } /* each marker sets its ow
    button off the right edge. Same selectors, phone values. */
 @media (max-width: 760px) {
   .app .siderail:not(.siderail-compact) .rail-foot { display: flex; flex-direction: column; }
-  .app .siderail:not(.siderail-compact) .rail-foot .rail-item { flex-direction: row; min-height: 34px; padding: 6px 0; }
-  .app .topbar { gap: 6px 8px; padding: 6px 8px; flex-wrap: wrap; }
+  .app .siderail:not(.siderail-compact) .rail-foot .rail-item { flex-direction: row; min-height: 34px; padding: 4px 0; }
+  .app .topbar { gap: 8px 8px; padding: 4px 8px; flex-wrap: wrap; }
   /* the readouts take the row beside the back arrow and wrap inside it... */
   .app .topbar-game { flex: 1 1 0; min-width: 0; }
   .app .topbar-summary, .app .topbar-vital { flex-wrap: wrap; min-width: 0; width: 100%; }
   /* ...and the clock gets a row of its own, all four controls in reach */
   .app .nav-cluster-time { flex: 1 1 100%; margin-left: 0; width: 100%; justify-content: space-between; gap: 4px; }
-  .app .nav-cluster-time .advance-btn { padding: 0 10px; height: 34px; min-height: 34px; }
-  .app .topbar .tstat { padding: 2px 8px 2px 6px; }
+  .app .nav-cluster-time .advance-btn { padding: 0 8px; height: 34px; min-height: 34px; }
+  .app .topbar .tstat { padding: 2px 8px 2px 8px; }
   /* A wide table scrolls sideways inside its own box instead of hanging off
      the page (the Marketplace tape is ~830 px of columns). */
   .app .page table.tbl { display: block; max-width: 100%; overflow-x: auto; }

@@ -48,9 +48,9 @@
   font: 650 var(--fs-2xs)/1.3 var(--font-ui);
   color: var(--text-3);
   border-bottom: 1px solid var(--border);
-  padding: 0 4px 8px; margin-bottom: 6px;
+  padding: 0 4px 8px; margin-bottom: 4px;
 }
-.app .start-opt { padding: 8px 10px; border-radius: var(--radius); }
+.app .start-opt { padding: 8px 8px; border-radius: var(--radius); }
 .app .start-opt:hover { background: var(--surface-2); }
 .app .start-opt-on { background: var(--accent-soft); border-color: var(--accent-line); box-shadow: none; }
 .app .start-opt-name { font-weight: 620; color: var(--text); }
@@ -69,15 +69,15 @@
 .app .start-foot-note { color: var(--start-dim); }
 .app .start-go {
   font: 650 var(--fs-md)/1 var(--font-ui);
-  padding: 13px 26px;
+  padding: 12px 24px;
   color: #1b1a17;
   background: #d6a64a;
   border: 1px solid #b98a2f;
-  border-radius: 3px;
+  border-radius: var(--radius);
   box-shadow: none;
 }
 .app .start-go:hover:not(:disabled) { background: #e2b35a; transform: none; box-shadow: none; }
-.app .start-go:focus-visible { outline: 2px solid #f2d18b; outline-offset: 3px; }
+.app .start-go:focus-visible { outline: 2px solid #f2d18b; outline-offset: 2px; }
 .app .start-runs-tbl { color: var(--start-ink); }
 .app .start-runs-tbl td { border-bottom-color: var(--start-rule); }
 .app .start-runs-town { font-family: var(--font-ui); }
@@ -88,12 +88,12 @@
 /* ---------- ceremony cards: delivery, year review, goal, exit, career ---------- */
 .app .delivery-ceremony {
   left: var(--rail-w, 0px);
-  padding-top: calc(var(--topbar-h, 56px) + 56px);
+  padding-top: calc(var(--topbar-h, 56px) + 48px);
   background: color-mix(in srgb, var(--scrim) 55%, transparent);
 }
 .app .delivery-stamp {
   min-width: min(400px, calc(100vw - 40px));
-  padding: 26px 28px 22px;
+  padding: 24px 24px 24px;
   background: var(--surface-1);
   color: var(--text);
   border: 1px solid var(--border);
@@ -115,7 +115,7 @@
 .app .delivery-stamp .tb { margin-top: 12px; }
 .app .delivery-stamp .tb .n { white-space: normal; }
 .app .delivery-stamp .btn-row { justify-content: flex-start; margin-top: 16px; }
-.app .year-review-card > .btn-row { position: sticky; bottom: -22px; z-index: 1; margin-bottom: -22px; padding: 8px 0 22px; background: var(--surface-1); }
+.app .year-review-card > .btn-row { position: sticky; bottom: -22px; z-index: 1; margin-bottom: -24px; padding: 8px 0 24px; background: var(--surface-1); }
 .app .goal-bar span { background: var(--accent-bright); }
 
 /* ---------- game over ---------- */
@@ -155,7 +155,7 @@
   gap: var(--sp-2);
 }
 .app .tl-stat {
-  padding: 11px 14px;
+  padding: 12px 12px;
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -170,7 +170,7 @@
 /* ---------- rollups and misc desks ---------- */
 .app .setting-row {
   align-items: center;
-  padding: 6px 0; margin-bottom: 0;
+  padding: 4px 0; margin-bottom: 0;
   border-bottom: 1px solid var(--border);
 }
 .app .primer .tb { max-width: 720px; }

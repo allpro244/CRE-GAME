@@ -54,7 +54,7 @@ import { renewalIntent, bumpOf, useVacantSf, minLettableSf, suiteFit, noExtensio
 import { supportableOcc } from "@/iface/gen/absorption";
 import { submarkets, legVacancy, legRent, availability } from "@/iface/gen/space";
 import { uses as usesOf, isMixedUse, mixName, districtLabel, useSf } from "@/iface/gen/mix";
-import { usd, sf, cover } from "@/ui/format";
+import { usd, usdExact, sf, cover } from "@/ui/format";
 import { fundableNow } from "@/iface/gen/credit";
 import { jobMoney, returnsSoFar } from "@/ui/deedMarks";
 import { dscrNowLabel, lenderTest, uncovered } from "@/ui/dscrNow";
@@ -73,7 +73,8 @@ import { WhyButton } from "@/ui/WhyChain";
 import { builtRecordOf } from "./said";
 import { SiteCtx, useSiteSel, SiteStage, SiteBench, SiteLensCtl } from "./Site";
 import { GODOT, siteWatch } from "@/godot/bridge";
-import { WalkHere } from "@/ui/WalkDrop";
+import { WalkHere, walkTo } from "@/ui/WalkDrop";
+import { Menu } from "@/ui/kit/Menu";
 import SchemeViewer from "@/ui/panels/SchemeViewer";
 import NativeSchemeViewer from "@/ui/panels/NativeSchemeViewer";
 import { Cutaway, LotView, pickKey } from "./Cutaway";
@@ -376,7 +377,7 @@ export function PropertyFile({ bbl }: { bbl: string }) {
           model={GODOT || can3d ? <SchemeViewer height="100%" scheme={jobScheme(dev, rec)} title={designName(dev.design ?? {})} /> : undefined} />
         <div className="pf-room-money"><BuildBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => openDesk("summary")} onBench={openBench} /></div>
       </> : <>
-      <IdentityM f={f} game={game} />
+      <IdentityM f={f} game={game} bench={bench} onBench={openBench} />
       <WorkoutDesk bbl={bbl} />
       <VitalsM f={f} game={game} parcels={parcels} onDesk={openDesk} onBench={openBench} bench={pick ? "todo" : bench} />
 
@@ -408,17 +409,10 @@ export function PropertyFile({ bbl }: { bbl: string }) {
                   ))}
                 </div>
                 {asOf !== null && <span className="pf-asof">as of {monthLabel(asOf)}</span>}
-                {can3d && (
-                  <div className="pf-seg-ctl pf-show" role="tablist" aria-label="View">
-                    {SHOWS.map((v) => (
-                      <button key={v.key} type="button" role="tab" aria-selected={show === v.key}
-                        className={"pf-seg-btn" + (show === v.key ? " on" : "")} onClick={(e) => { e.stopPropagation(); setShow(v.key); }}>{v.label}</button>
-                    ))}
-                  </div>
-                )}
+                {can3d && <Menu label={`View: ${SHOWS.find((v) => v.key === show)!.label}`} items={SHOWS.map((v) => ({ label: v.label, on: show === v.key, tick: true, act: () => setShow(v.key) }))} />}
               </div>
               {can3d && laid
-                ? <div className="pf-3d"><NativeSchemeViewer height="100%" onFailure={() => setNoCity(bbl)}
+                ? <div className="pf-3d"><NativeSchemeViewer height="100%" says={`${Math.round(f.floors.length * 3.55 * 3.281)} ft tall`} onFailure={() => setNoCity(bbl)}
                     scheme={{ bbl, use: rec!.class as DesignPreview["use"], floors: f.floors.length, cov: 0.78, design: {}, year: rec!.yearBuilt, stands: true }}
                     leases={{ ...laid, all: !bare, pick: pickKey(pick), hotSink }} /></div>
                 : can3d && show !== "diagram"
@@ -446,11 +440,6 @@ export function PropertyFile({ bbl }: { bbl: string }) {
         <div className="pf-side-col">
           <Inspector f={f} game={game} parcels={parcels} pick={pick} setPick={setPick} doMove={doMove} onBench={openBench}
             bench={f.built || bench === "debt" || bench === "sale" || bench === "build" || bench === "history" || bench === "site" ? bench : "todo"} onDesk={openDesk} lever={lever} setLever={setLever} setLens={setLens} />
-          <div className="pf-desks pf-desks-bar">
-            <button type="button" className={"btn btn-sm" + (bench === "build" ? " on" : "")} onClick={() => openBench(bench === "build" ? "todo" : "build")}>{f.built ? "Convert" : "Build"}</button>
-            <button type="button" className={"btn btn-sm" + (bench === "site" ? " on" : "")} onClick={() => openBench(bench === "site" ? "todo" : "site")}>Site &amp; assembly</button>
-            <button type="button" className={"btn btn-sm" + (bench === "history" ? " on" : "")} onClick={() => openBench(bench === "history" ? "todo" : "history")}>History</button>
-          </div>
           {f.tenants.length > 0 && <Roster f={f} lens={lens} pick={pick} onClick={onClick} />}
         </div>
       </div>
@@ -557,7 +546,7 @@ function RoomBar({ f, game, onBench }: { f: FileRead; game: GameState; onBench: 
   );
 }
 
-function IdentityRaw({ f, game }: { f: FileRead; game: GameState }) {
+function IdentityRaw({ f, game, bench, onBench }: { f: FileRead; game: GameState; bench: BenchMode; onBench: OpenBench }) {
   useNativeReads();
   const { h, bbl } = f;
   const facts = factsOf(f, game);
@@ -574,24 +563,18 @@ function IdentityRaw({ f, game }: { f: FileRead; game: GameState }) {
       </div>
       <div className="pf-id-btns">
         <button type="button" className="btn btn-sm" onClick={() => useStore.getState().focus(bbl, true)}>Map</button>
-        <WalkHere bbl={bbl} />
+        <Menu label="More" items={[
+          ...(["build", "site", "history"] as const).map((m) => ({
+            label: m === "build" ? (f.built ? "Convert" : "Build") : BENCH_Q[m], on: bench === m, act: () => onBench(bench === m ? "todo" : m),
+          })),
+          ...(GODOT ? [{ label: "Walk here", act: () => walkTo(bbl) }] : []),
+        ]} />
       </div>
     </div>
   );
 }
 
 // ---------------------------------------------------------------- six answers
-
-function Ring({ v, bad }: { v: number; bad?: boolean }) {
-  const r = 17, c = 2 * Math.PI * r;
-  return (
-    <svg className="pf-ring" viewBox="0 0 44 44" aria-hidden>
-      <circle cx="22" cy="22" r={r} className="pf-ring-bg" />
-      <circle cx="22" cy="22" r={r} className={"pf-ring-fg" + (bad ? " pf-ring-bad" : "")}
-        strokeDasharray={`${(Math.max(0, Math.min(1, v)) * c).toFixed(1)} ${c.toFixed(1)}`} transform="rotate(-90 22 22)" />
-    </svg>
-  );
-}
 
 /** A value against a line it is tested against. `lo` true: under the line is the bad side. */
 function Meter({ v, mark, max, bad }: { v: number; mark?: number | null; max: number; bad?: boolean }) {
@@ -612,10 +595,19 @@ function Spark({ pts }: { pts: number[] }) {
   return <svg className="pf-spark" viewBox="0 0 60 18" aria-hidden><polyline points={d} /></svg>;
 }
 
-export function Vital({ q, k, v, sub, bad, warn, children, onClick, door, on }: {
-  q: string; k: ReactNode; v: ReactNode; sub?: ReactNode; bad?: boolean; warn?: boolean; children?: ReactNode; onClick?: () => void;
-  /** what a click opens, in a word */
-  door?: string; on?: boolean;
+type KvRow = [ReactNode, ReactNode, { bad?: boolean; warn?: boolean; strong?: boolean }?] | null | false | undefined | 0 | "";
+/** One card: one figure and one line (ui-revamp/DECLUTTER.md). `more` is the rest of what it stood for: the top of the desk it opens. */
+interface Answer {
+  q: string; v: ReactNode; exact?: string; line?: ReactNode;
+  /** red: money being lost, or a limit broken; amber: close to it */
+  bad?: boolean; lineTone?: "bad" | "warn";
+  mode?: BenchMode; door?: string; more?: KvRow[];
+}
+
+export function Vital({ q, v, line, bad, lineTone, exact, onClick, door, on }: Omit<Answer, "mode" | "more"> & {
+  onClick?: () => void;
+  /** it is open, beside the building */
+  on?: boolean;
 }) {
   return (
     <div className={"pf-vital" + (onClick ? " pf-vital-btn" : "") + (on ? " on" : "")} onClick={onClick}
@@ -624,24 +616,13 @@ export function Vital({ q, k, v, sub, bad, warn, children, onClick, door, on }: 
       role={onClick ? "button" : undefined} tabIndex={onClick ? 0 : undefined} aria-pressed={onClick ? !!on : undefined}
       onKeyDown={onClick ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } } : undefined}>
       <div className="pf-vital-q"><span>{q}</span>{door && <em className="pf-vital-door">{door}</em>}</div>
-      <div className="pf-vital-row">
-        <div>
-          <div className={"pf-vital-v" + (bad ? " pf-bad" : warn ? " pf-warn" : "")}>{v}</div>
-          <div className="pf-vital-k">{k}</div>
-        </div>
-        {children}
-      </div>
-      {sub && <div className="pf-vital-sub">{sub}</div>}
+      <div className={"pf-vital-v" + (bad ? " pf-bad" : "")} title={exact}>{v}</div>
+      {line && <div className={"pf-vital-k" + (lineTone === "bad" ? " pf-bad" : lineTone === "warn" ? " pf-warn" : "")}>{line}</div>}
     </div>
   );
 }
 
-function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
-  f: FileRead; game: GameState; parcels: ParcelTable; onDesk: (t: DeskTab) => void; onBench: OpenBench; bench: BenchMode;
-}) {
-  useNativeReads();
-  // a second click on the open answer puts the card back to the list of things to do
-  const door = (m: BenchMode) => () => onBench(bench === m ? "todo" : m);
+function answersOf(f: FileRead, game: GameState, parcels: ParcelTable): Answer[] {
   const { rec, h, bbl, memo: m, debt } = f;
   const best = maxBuildable(rec), scheme = buildNow(landRead(rec, game.econ));
   const value = m ? m.value : marketAppraisal(game, rec, bbl, h.condition, parcels);
@@ -680,79 +661,102 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   const equityLine = ownedFigure(game, h, "Equity", equity, usd);
   const landNow = landValue(rec, game.econ);
   const noSale = whyNoSale(game, bbl, h);
+  // (what a card says is not said again on the desk beside it)
+  const saysCost = gain !== null && !(sold !== null && sold < value) && !(noSale && !h.sale);
+  const seller: Answer = {
+    q: "Value", mode: "sale", door: h.sale ? "Sale" : noSale ? "Details" : "Sell", v: usd(value + inJob), exact: usdExact(value + inJob),
+    // why it cannot be sold is said here; else what it made
+    line: sold !== null && sold < value ? `Net worth counts the ${usd(sold)} contract` : noSale && !h.sale ? noSale : saysCost ? `Cost ${usd(cost)}, ${signed(gain!)}` : equityLine,
+    more: [
+      inJob > 0 ? [m ? "Building" : "Land", `${usd(value)}, job cost ${usd(inJob)}`] : m && ["Per sf", `$${Math.round(value / Math.max(1, rec.bldgArea)).toLocaleString()}, ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}`],
+      ["Basis", cap1(basis)],
+      gain !== null && !saysCost && ["Cost", `${usd(cost)}, ${signed(gain)}`],
+      ["Equity", equityLine.replace(/^Equity /, "")],
+      noSale && !h.sale && !atCost && !job && ["Range", band(bbl, value)],
+    ],
+  };
+  const earns: Answer = {
+    q: "NOI", mode: m ? "earn" : undefined, door: m ? "Income" : undefined, v: usd(noi), exact: `${usdExact(noi)}/yr`,
+    line: cfFree < cf - 1 ? `Cash flow ${usd(cfFree)}/yr until free rent ends` : debt.dsYr > 0 ? `Cash flow ${usd(cf)}/yr` : m ? "Per year, in place" : f.leasedFee ? "Ground rent, per year" : onSite ? "Per year, building site" : "Per year, parking lot",
+    lineTone: (cfFree < cf - 1 || debt.dsYr > 0) && cfFree < 0 ? "bad" : undefined,
+    more: [
+      cfFree < cf - 1 && [`Cash flow from ${monthLabel(freeTo)}, free rent over`, `${usd(cf)}/yr`, { bad: cf < 0 }],
+      hist.length > 2 && ["NOI trend", <Spark key="s" pts={hist.slice(-20).map((x) => x[3])} />],
+    ],
+  };
+  const full: Answer = m ? {
+    q: "Occupancy", mode: "full", door: "Leasing", v: r?.fullyLet ? "100%" : pc0(m.occ),
+    line: m.waltYrs !== null ? <><Gloss term="WALT">WALT</Gloss> {m.waltYrs.toFixed(1)} yr</> : f.flats ? "1 yr leases" : "No leases",
+    more: [
+      ["Leased", r?.fullyLet ? `All leasable space. ${sf(r.remainderSf)} too small to lease` : `${Math.round(m.rentable * (r?.occ ?? m.occ)).toLocaleString()} of ${sf(m.rentable)}`],
+    ],
+  } : {
+    q: "Best size", mode: f.leasedFee ? undefined : "build", door: f.leasedFee ? undefined : "Build", v: best.gsf > 0 ? `${Math.round(best.gsf).toLocaleString()} GSF` : "None",
+    line: best.gsf > 0 ? `${scheme?.floors === best.floors ? schemeLabel(scheme.use, best.floors) : `${best.floors} floor${best.floors === 1 ? "" : "s"}`}` : "At today's rents and costs",
+  };
+  const askFar = !!gapAsk && Math.abs(gapAsk.gap) > ASK_GAP_WARN && !(gapAsk.gap > 0 && atMarketAsk(h, gapAsk.use));
+  const saysAsk = askFar && Math.abs(gapAsk!.gap) > ASK_GAP_BAD;
+  const rent: Answer = m ? {
+    q: "Rent vs market", mode: "rent", door: "Rents",
+    v: mtm === null ? psf2(m.marketRent) : Math.abs(mtm) < 0.005 ? "At market" : overUnder(mtm),
+    // an asking rent far off the market empties a building while nobody looks: it comes before the rent in place
+    line: saysAsk ? `Asking ${askGapWord(gapAsk!.gap)}` : mtm === null ? <><Gloss term="market rent">Market</Gloss>/sf, nothing leased</> : `${psf2(m.inPlaceRent!)}/sf, market ${psf2(m.marketOnLet ?? m.marketRent)}`,
+    lineTone: saysAsk ? "warn" : undefined,
+    more: [
+      saysAsk && mtm !== null && ["In place", `${psf2(m.inPlaceRent!)}/sf`],
+      saysAsk && [<Gloss key="m" term="market rent">Market</Gloss>, `${psf2(m.marketOnLet ?? m.marketRent)}/sf`],
+      askFar && !saysAsk && ["Asking", askGapWord(gapAsk!.gap), { warn: true }],
+    ],
+  } : { q: "Land value", mode: "site", door: "Site", v: usd(landNow), exact: usdExact(landNow), line: `$${Math.round(landNow / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot, today` };
+  const dscrLine = debt.now === null ? null : <><Gloss term="DSCR" /> {cover(debt.now, "x")}{dscrNowLabel(h).slice(5)}</>;
+  const due = debt.monthsToMaturity, dueWords = due === null ? null : due > 0 ? `Due in ${yrs(due)}` : "Due now";
+  // THE WORST FIRST, one of them: a test failing, a month that did not cover, a loan nearly due, a test that is close. All of it is on the Debt desk.
+  const [debtLine, debtTone]: [ReactNode, Answer["lineTone"]] = !h.loan
+    ? [debt.facility > 0 && game.facility ? `In the portfolio facility, due ${monthLabel(game.facility.maturityM)}` : null, undefined]
+    : test?.failing ? [`${debt.sweep ? "Cash sweep. " : ""}${test.label}: ${test.words}`, "bad"]
+    : debt.sweep ? ["Cash sweep", "bad"]
+    : uncovered(debt.now) ? [dscrLine, "bad"]
+    : due !== null && due <= 12 ? [dueWords, "warn"]
+    : test?.close ? [`${test.label}: ${test.words}`, "warn"]
+    : [dscrLine ?? dueWords, undefined];
+  const owes: Answer = job && !h.loan
+    // THE JOB'S LOAN IS THE DEED'S DEBT while it builds: what the lender has funded of what it promised
+    ? { q: "Debt", v: job.commitment > 0 ? usd(job.loanBalance) : "No loan", line: job.commitment > 0 ? `Drawn of ${usd(job.commitment)}, ${job.ratePct.toFixed(2)}% construction loan` : "Equity funded" }
+    : { q: "Debt", mode: "debt", door: "Manage", v: debtAll > 0 ? usd(debtAll) : "No debt", exact: debtAll > 0 ? usdExact(debtAll) : undefined, bad: debt.sweep || !!test?.failing, line: debtLine, lineTone: debtTone };
+  const demandSince = game.month < 12 ? null : `Demand ${Math.abs(drift) >= 0.5 ? points(drift) : "flat"} since ${START_YEAR}`;
+  const place: Answer = {
+    q: b ? "Score" : "Demand", mode: b ? "building" : undefined, door: b ? "Manage" : undefined, v: `${b ? sp.score : Math.round(demandNow(game, rec))}/100`,
+    line: b ? `Class ${b.grade}, ${h.condition} condition` : demandSince && cap1(demandSince.slice(7)),
+    more: [demandSince && ["Demand", cap1(demandSince.slice(7))]],
+  };
+  return [seller, earns, full, rent, owes, place];
+}
+
+function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
+  f: FileRead; game: GameState; parcels: ParcelTable; onDesk: (t: DeskTab) => void; onBench: OpenBench; bench: BenchMode;
+}) {
+  useNativeReads();
   return (
     <div className="pf-vitals">
-      <Vital q="Value" door={h.sale ? "Sale" : noSale ? undefined : "Sell"} on={bench === "sale"} onClick={noSale && !h.sale ? undefined : door("sale")}
-        k={inJob > 0 ? `${m ? "Building" : "Land"} ${usd(value)}, job cost ${usd(inJob)}` : m ? `$${Math.round(value / Math.max(1, rec.bldgArea)).toLocaleString()}/sf, ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}, ${basis}` : cap1(basis)}
-        v={usd(value + inJob)}
-        sub={<>{gain !== null && <>Cost {usd(cost)}, {signed(gain)}<br /></>}{equityLine}{!atCost && !job && <><br />Range {band(bbl, value)}</>}{sold !== null && sold < value && <><br />Net worth counts the {usd(sold)} contract</>}{noSale && !h.sale && <><br />{noSale}</>}</>} />
-      <Vital q="NOI" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "Per year, in place" : f.leasedFee ? "Ground rent, per year" : onSite ? "Per year, building site" : "Per year, parking lot"}
-        v={usd(noi)} bad={noi < 0}
-        sub={debt.dsYr > 0 || cfFree < cf - 1 ? <>{debt.dsYr > 0 && <>Cash flow <span className={cf < 0 ? "pf-bad" : ""}>{usd(cf)}</span></>}
-          {cfFree < cf - 1 && <>{debt.dsYr > 0 && <br />}{usd(cfFree)}/yr until free rent ends, {monthLabel(freeTo)}</>}</> : undefined}>
-        {m && <Spark pts={hist.slice(-20).map((x) => x[3])} />}
-      </Vital>
-      {m ? (
-        <Vital q="Occupancy" door="Leasing" on={bench === "full"} onClick={door("full")}
-          k={r?.fullyLet ? `Of leasable space. ${sf(r.remainderSf)} too small to lease` : `${Math.round(m.rentable * (r?.occ ?? m.occ)).toLocaleString()} of ${sf(m.rentable)}`}
-          v={r?.fullyLet ? "100%" : pc0(m.occ)} warn={m.occ < 0.75}
-          sub={m.waltYrs !== null ? <><Gloss term="WALT">WALT</Gloss> <b className={m.waltYrs < 3 ? "pf-warn" : ""}>{m.waltYrs.toFixed(1)} yr</b></> : f.flats ? "1 yr leases" : "No leases"}>
-          <Ring v={m.occ} bad={m.occ < 0.75} />
-        </Vital>
-      ) : (
-        <Vital q="Best size" door={f.leasedFee ? undefined : "Build"} on={bench === "build"} onClick={f.leasedFee ? undefined : door("build")}
-          k={best.gsf > 0 ? `${scheme?.floors === best.floors ? schemeLabel(scheme.use, best.floors) : `${best.floors} floor${best.floors === 1 ? "" : "s"}`}, at today's rents and costs` : "At today's rents and costs"} v={best.gsf > 0 ? `${Math.round(best.gsf).toLocaleString()} GSF` : "None"} />
-      )}
-      {m ? (
-        <Vital q="Rent vs market" door="Rents" on={bench === "rent"} onClick={door("rent")}
-          k={m.inPlaceRent !== null ? <>In place/sf. <Gloss term="market rent">Market</Gloss> {psf2(m.marketOnLet ?? m.marketRent)}</> : <><Gloss term="market rent">Market rent</Gloss>/sf. Nothing leased</>}
-          v={psf2(m.inPlaceRent ?? m.marketRent)} warn={mtm !== null && mtm > 0.1}
-          sub={<>{mtm === null ? null : Math.abs(mtm) < 0.005 ? "At market" : <b>{overUnder(mtm)} market</b>}
-            {gapAsk && Math.abs(gapAsk.gap) > ASK_GAP_WARN && !(gapAsk.gap > 0 && atMarketAsk(h, gapAsk.use)) && <>{mtm !== null && <br />}Asking <b className={Math.abs(gapAsk.gap) > ASK_GAP_BAD ? "pf-bad" : "pf-warn"}>{askGapWord(gapAsk.gap)}</b></>}</>}>
-          {mtm !== null && (
-            <div className="pf-bullet" aria-hidden>
-              <div className="pf-bullet-mid" />
-              <div className={"pf-bullet-dot" + (mtm > 0.03 ? " over" : mtm < -0.03 ? " under" : "")} style={{ left: `${(50 + Math.max(-0.3, Math.min(0.3, mtm)) / 0.3 * 46).toFixed(1)}%` }} />
-            </div>
-          )}
-        </Vital>
-      ) : (
-        <Vital q="Land value" door="Site" on={bench === "site"} onClick={door("site")} k={`$${Math.round(landNow / Math.max(1, rec.lotArea)).toLocaleString()}/sf of lot, today`} v={usd(landNow)} />
-      )}
-      {job && !h.loan ? (
-        // THE JOB'S LOAN IS THE DEED'S DEBT while it builds: what the lender has funded of what it promised
-        <Vital q="Debt" k={job.commitment > 0 ? `${job.ratePct.toFixed(2)}% construction loan` : "Equity funded"}
-          v={job.commitment > 0 ? usd(job.loanBalance) : "No loan"}
-          sub={job.commitment > 0 ? `Drawn of ${usd(job.commitment)}` : undefined}>
-          {job.commitment > 0 && <div className="pf-vital-meter"><Meter v={job.loanBalance} max={Math.max(1, job.commitment)} /></div>}
-        </Vital>
-      ) : (
-        <Vital q="Debt" door="Manage" on={bench === "debt"} onClick={f.leasedFee ? () => onDesk("money") : door("debt")}
-          k={h.loan ? <>{h.loan.ratePct.toFixed(2)}% {(h.loan.floating ?? h.loan.product === "float") ? "floating" : "fixed"}{debt.now !== null && <>, <Gloss term="DSCR" /> <span className={uncovered(debt.now) ? "pf-bad" : ""}>{cover(debt.now, "x")}</span>{dscrNowLabel(h).slice(5)}</>}</> : debt.facility > 0 ? "Share of portfolio facility" : null}
-          v={debtAll > 0 ? usd(debtAll) : "No debt"}
-          bad={debt.sweep || !!test?.failing}
-          sub={h.loan ? <>
-            {test && <><span className={test.failing ? "pf-bad" : test.under ? "pf-warn" : ""}>{test.label}: {test.words}</span>. </>}
-            {debt.ltv !== null && <><Gloss term="LTV" /> {pc0(debt.ltv)}. </>}
-            <span className={debt.monthsToMaturity !== null && debt.monthsToMaturity <= 12 ? "pf-warn" : ""}>{(debt.monthsToMaturity ?? 0) > 0 ? `Due in ${yrs(debt.monthsToMaturity!)}` : "Due now"}</span>
-          </> : debt.facility > 0 && game.facility ? `${game.facility.bbls.length} buildings, due ${monthLabel(game.facility.maturityM)}` : undefined}>
-          {h.loan && debt.dscr !== null && debt.minDscr !== null && (
-            <div className="pf-vital-meter"><Meter v={debt.dscr} mark={debt.minDscr} max={Math.max(2.5, debt.dscr * 1.1)} bad={debt.dscr < debt.minDscr} /></div>
-          )}
-        </Vital>
-      )}
-      <Vital q={b ? "Score" : "Demand"} door={b ? "Manage" : undefined} on={bench === "building"} onClick={b ? door("building") : undefined}
-        k={b ? `Class ${b.grade}, ${h.condition} condition` : null} v={`${b ? sp.score : Math.round(demandNow(game, rec))}/100`}
-        sub={game.month < 12 ? undefined : <>Demand {Math.abs(drift) >= 0.5 ? <span className={drift > 0 ? "pf-good" : "pf-warn"}>{points(drift)}</span> : "flat"} since {START_YEAR}</>}>
-        <div className="pf-score" aria-hidden><div style={{ height: `${Math.max(4, Math.min(100, sp.score))}%` }} /></div>
-      </Vital>
+      {answersOf(f, game, parcels).map(({ mode, more: _, ...a }) => (
+        // a second click on the open answer puts the card back to the list of things to do
+        <Vital key={a.q} {...a} on={!!mode && bench === mode}
+          onClick={!mode ? undefined : mode === "debt" && f.leasedFee ? () => onDesk("money") : () => onBench(bench === mode ? "todo" : mode)} />
+      ))}
     </div>
   );
 }
 
+/** What the card that opened this desk has no room for, first on the desk. */
+function AnswerRest({ f, game, parcels, bench }: { f: FileRead; game: GameState; parcels: ParcelTable; bench: BenchMode }) {
+  useNativeReads();
+  const rows = answersOf(f, game, parcels).find((a) => a.mode === bench)?.more?.filter(Boolean);
+  return rows?.length ? <KV rows={rows} /> : null;
+}
+
 // ---------------------------------------------------------------- the side column
 
-function KV({ rows }: { rows: ([ReactNode, ReactNode, { bad?: boolean; warn?: boolean; strong?: boolean }?] | null | false | undefined | 0 | "")[] }) {
+function KV({ rows }: { rows: KvRow[] }) {
   return (
     <div className="pf-kv">
       {rows.filter(Boolean).map((r, i) => {
@@ -851,6 +855,7 @@ function Inspector({ f, game, parcels, pick, setPick, doMove, onBench, bench, le
           To do{f.moves.length > 0 && <span className={"pf-count" + (urgent > 0 ? "" : " pf-count-calm")}>{f.moves.length}</span>}
         </button>
         <div className="pf-h pf-bench-h">{bench === "build" && onJob ? "The job" : BENCH_Q[bench]}</div>
+        <AnswerRest f={f} game={game} parcels={parcels} bench={bench} />
         {bench === "history" ? <HistoryBench f={f} game={game} parcels={parcels} />
           : bench === "site" ? <SiteBench f={f} game={game} parcels={parcels} lever={lever} setLever={setLever} onDesk={() => onDesk("summary")} />
           : bench === "build"

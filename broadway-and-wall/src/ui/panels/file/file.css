@@ -65,28 +65,14 @@
 
 /* ---- the six answers */
 .pf-vitals { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
-.pf-vital { background: var(--pf-card); border: 1px solid var(--pf-line); border-radius: var(--r-lg); padding: 8px 12px 8px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.pf-vital { background: var(--pf-card); border: 1px solid var(--pf-line); border-radius: var(--r-lg); padding: 10px 12px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .pf-vital-btn { cursor: pointer; }
 .pf-vital-btn:hover { border-color: var(--gold); }
 .pf-vital-q { font-size: 11px; color: var(--ink-dim);}
-.pf-vital-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
-.pf-vital-v { font-family: var(--mono); font-size: 20px; font-weight: 700; line-height: 1.1;white-space: nowrap; }
-.pf-vital-k { font-size: 12px; color: var(--ink-dim); margin-top: 2px; }
-.pf-vital-sub { font-size: 12px; color: var(--ink-dim); border-top: 1px solid var(--pf-soft); padding-top: 5px; margin-top: auto; line-height: 1.35; }
-.pf-vital-sub b { color: var(--ink); font-weight: 650; }
-.pf-vital-meter { width: 46px; flex: none; }
-.pf-ring { width: 44px; height: 44px; flex: none; }
-.pf-ring-bg { fill: none; stroke: var(--pf-soft); stroke-width: 6; }
-.pf-ring-fg { fill: none; stroke: var(--teal); stroke-width: 6; stroke-linecap: butt; }
-.pf-ring-bad { stroke: var(--danger); }
+.pf-vital-v { font-size: 20px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-vital-k { font-size: 12px; color: var(--ink-dim); line-height: 1.35; }
 .pf-spark { width: 56px; height: 18px; flex: none; }
 .pf-spark polyline { fill: none; stroke: var(--teal); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-.pf-bullet { position: relative; width: 52px; height: 14px; flex: none; border-radius: 3px; background: #8bb6d0; }
-.pf-bullet-mid { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--ink-dim); }
-.pf-bullet-dot { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--ink); border: 2px solid var(--pf-inv); box-sizing: border-box; }
-.pf-score { width: 10px; height: 40px; flex: none; border-radius: 3px; background: var(--pf-soft); display: flex; align-items: flex-end; overflow: hidden; }
-.pf-score > div { width: 100%; background: var(--gold); border-radius: 3px 3px 0 0; }
-
 .pf-meter { position: relative; height: 7px; border-radius: 3px; background: var(--pf-soft); }
 .pf-meter-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--teal); }
 .pf-meter-ink { background: var(--ink-dim); }
@@ -156,7 +142,8 @@
 .pf-ghost polygon { fill: rgba(47, 122, 114, 0.05); stroke: var(--teal); stroke-width: 1.1; stroke-dasharray: 5 3; }
 .pf-ghost polyline { fill: none; stroke: var(--teal); stroke-width: 0.6; stroke-dasharray: 2 3; opacity: 0.7; }
 
-.pf-side-col { min-width: 0; display: flex; flex-direction: column; }
+.pf-side-col { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.pf-side-col > .pf-card { flex: 0 0 auto; }
 /* what a button scrolls to stops below the bar at the top of the window, not under it */
 .pf #pf-workout, .pf .pf-next-bench { scroll-margin-top: 68px; }
 .pf-card { background: var(--pf-card); border: 1px solid var(--pf-line); border-radius: var(--r-lg); padding: 12px 14px; min-width: 0; flex: 1; display: flex; flex-direction: column; }
@@ -319,9 +306,8 @@
 }
 
 /* ---- who is here: the roll as a list, lit with the building */
-.pf-roster { margin-top: 10px; flex: none; }
-.pf-desks-bar { margin-top: 0; padding-top: 10px; }
-.pf-roster-rows { display: flex; flex-direction: column; max-height: 190px; overflow-y: auto; }
+.pf-roster { flex: none; }
+.pf-roster-rows { display: flex; flex-direction: column; max-height: 340px; overflow-y: auto; }
 .pf-roster-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) 66px 52px 46px; gap: 8px; align-items: center; padding: 3px 4px; border-radius: 3px; cursor: pointer; font-size: 13px; border-top: 1px solid var(--pf-soft); }
 .pf-roster-row:first-child { border-top: 0; }
 .pf-roster-row.pf-hot { background: var(--gold-soft); }

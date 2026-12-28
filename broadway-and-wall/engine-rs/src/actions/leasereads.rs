@@ -107,11 +107,13 @@ fn loi_outcome(rec: &ParcelRecord, h: &Holding, l: &LOI, month: f64) -> Value {
     let mut h2 = h.clone();
     let own = l.tenantIdx.and_then(|i| if i.0 >= 0.0 && i.0.fract() == 0.0 { Some(i.0 as usize) } else { None }).filter(|&i| i < h2.tenants.len());
     // the lease runs its term after its free months, as signing writes it; an expansion ends with the lease it joins
-    let end = match own { Some(i) if l.kind == LOIKind::Expansion => h2.tenants[i].endM.0, _ => month + l.termM.0 + crate::jsnum::max(0.0, l.freeM.0) };
+    // and a renewal from the end of the lease it follows
+    let from = match own { Some(i) if l.kind == LOIKind::Renewal => crate::jsnum::max(month, h2.tenants[i].endM.0), _ => month };
+    let end = match own { Some(i) if l.kind == LOIKind::Expansion => h2.tenants[i].endM.0, _ => from + l.termM.0 + crate::jsnum::max(0.0, l.freeM.0) };
     let bump = leasedesk::bump_of(l.bumpPct) / 100.0;
     let mut contract = 0.0;
     let mut m = crate::jsnum::max(0.0, l.freeM.0);
-    while month + m < end { contract += (l.rentPsf.0 * crate::fmath::pow(1.0 + bump, (m / 12.0).floor()) / 12.0) * l.sf.0; m += 1.0; }
+    while from + m < end { contract += (l.rentPsf.0 * crate::fmath::pow(1.0 + bump, (m / 12.0).floor()) / 12.0) * l.sf.0; m += 1.0; }
     if let (LOIKind::Renewal, Some(i)) = (l.kind, own) {
         // the feet it gives back, or takes of what is empty today, as signing does (signing.rs sign_loi)
         let was = h2.tenants[i].sf.0;
@@ -203,7 +205,7 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
             let rows: Vec<(String, f64, f64, f64)> = h.tenants.iter().map(|t| {
                 let left = crate::jsnum::max(0.0, t.endM.0 - m);
                 let annual = t.rentPsf.0 * t.sf.0;
-                (t.name.clone(), left, annual, crate::jsnum::round((annual / 12.0) * left * crate::month::tables::BUYOUT_PREMIUM))
+                (t.name.clone(), left, annual, crate::jsnum::round(crate::month::holding::rent_left(t, m) * crate::month::tables::BUYOUT_PREMIUM))
             }).collect();
             let cost = rows.iter().fold(0.0, |a, r| a + r.3);
             let deposits = crate::month::deedexit::deposits_on(h);

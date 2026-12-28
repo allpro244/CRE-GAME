@@ -90,7 +90,7 @@ fields! { GameState;
     creditNoted, creditLog, loanScale, workouts, holderRel, holderExit, holderPrem, deedCond, deedWorks, holdRevealM,
     lifeAnchorM, holderLife, holderPend, facility, notes, noteOffers, nextNoteId, privateAsks, nextPrivateAskId,
     privateBorrowQuotes, privateQuoteCool, brokerStops, clockStops, setup, goal, pastGoals, buyBox, spectator,
-    fundsRaised, fundRaise, nextPrivateBorrowId, rivalNotes, firmHeldLoans, bankFcls, portfolioSale, firm, delivered,
+    fundsRaised, fundRaise, raiseLost, nextPrivateBorrowId, rivalNotes, firmHeldLoans, bankFcls, portfolioSale, firm, delivered,
     creditRec, creditBook, exchangeBuys, salesTax, taxLossCarry, depositInterestYr, promoteIncomeYr, autoCaps, autoLeaseNew,
     noUnsolicited, noAutoCure, autoLeaseLog, brokersOff, brokerRel, beliefs, credK, booksMonthly, balanceHistory, pnl,
     prevGav, deedCf, propertyLog, builtRecords, comps, capTape, apprCheck, apprLag, landTape, compsTotal, compsVolume,

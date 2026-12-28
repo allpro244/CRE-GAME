@@ -142,7 +142,8 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
   // test the pop-up card runs.
   const funds = signingFunds(game, parcels, loi);
   const short = funds.short > 0;
-  const prevRent = loi.kind === "renewal" && loi.tenantIdx !== undefined ? h?.tenants[loi.tenantIdx]?.rentPsf : undefined;
+  const sitting = loi.kind === "renewal" && loi.tenantIdx !== undefined ? h?.tenants[loi.tenantIdx] : undefined;
+  const prevRent = sitting?.rentPsf, starts = sitting?.endM ?? 0;
   const final = loi.stage === "countered";
   const theirNe = openingNe(loi);
   const bump = bumpOf(loi);
@@ -180,7 +181,7 @@ export function LoiCard({ loi, go, best }: { loi: import("@/shared/types/engine/
         const d = Math.round((offer / prevRent - 1) * 100);
         return (
           <div className="loi-line dim">
-            Current rent ${prevRent.toFixed(2)}/sf, {final ? "final offer" : "offer"} ${offer.toFixed(2)} ({d > 0 ? "+" : d < 0 ? "−" : ""}{Math.abs(d)}%)
+            Current rent ${prevRent.toFixed(2)}/sf, {final ? "final offer" : "offer"} ${offer.toFixed(2)} ({d > 0 ? "+" : d < 0 ? "−" : ""}{Math.abs(d)}%){starts > game.month ? `, from ${monthLabel(starts)} when the current lease ends` : ""}
           </div>
         );
       })()}

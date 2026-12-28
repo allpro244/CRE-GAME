@@ -15,7 +15,7 @@
 //   REFUSALS  a lowball is refused and cools the board; an insult is
 //             remembered; an unaffordable
 //             offer changes nothing; firms that do not sell (owner-users, a
-//             book under water, a crane on site) say why.
+//             book under water, a job on leased land) say why.
 //   RNG       quoting draws nothing from the world's stream.
 //   APPROACH  a board in trouble rings a buyer who could close — as an inbox
 //             item routed to the Street desk — and never one who could not.
@@ -237,9 +237,10 @@ let owned = null;   // the player after the close — a buyer with a record, for
   const f4 = E.livingRivals(h).find((x) => ![f1, f3].includes(x) && x.bbls.length >= 2 && noJob(h, x)
     && E.takePrivateQuote(h, parcels, x.id).available);
   if (f4) {
-    (h.cityJobs ??= []).push({ bbl: f4.bbls[0], firmId: f4.id, startM: h.month, deliverM: h.month + 20, sf: 1, use: "office", floors: 1 });
+    const elsewhere = bbls.find((b) => !f4.bbls.includes(b) && !E.livingRivals(h).some((x) => x.bbls.includes(b)) && !h.holdings[b]);
+    (h.cityJobs ??= []).push({ bbl: elsewhere, firmId: f4.id, startM: h.month, deliverM: h.month + 20, sf: 1, use: "office", floors: 1 });
     const x = E.takePrivateQuote(h, parcels, f4.id);
-    check(!x.available && x.why.includes("under construction"), "a crane on site stops a change of control");
+    check(!x.available && x.why.includes("land it does not own"), "a job on somebody else's land stops a change of control");
   }
   // A FAMILY OFFICE IS PRICED LIKE ANY HOLDER: there is no family rule any
   // more — its keep value already prices a patient holder. A healthy one is

@@ -1888,7 +1888,7 @@ pub fn run_step(name: &str, s: &mut GameState) -> Option<Option<String>> {
                 let k = t.r#use.map_or("office", |u| u.as_str());
                 if k == "multifamily" { continue; }
                 let q = tm::tenant_quality_terms(t.quality.map_or(50.0, |v| v.0), 30.0 + (j % 60) as f64);
-                nums.extend([tm::tenant_heads(t), tm::hour_cost(t), tm::move_cost_psf_yr(e, k, 12.0 + (j % 120) as f64, if j % 3 != 0 { Some(t) } else { None }), q.0, q.1, q.2, q.3]);
+                nums.extend([tm::tenant_heads(t), tm::hour_cost(t), tm::move_cost_psf_yr(e, k, 12.0 + (j % 120) as f64, if j % 3 != 0 { Some(t) } else { None }, t.sf.0), q.0, q.1, q.2, q.3]);
                 nums.push(tm::worth_of(t, k, 20.0 + (j % 40) as f64, 20.0 + (j % 70) as f64, t.sf.0, (j % 11) as f64 * 1e4, if j % 4 != 0 { Some(0.3 + (j % 9) as f64 * 0.3) } else { None }, 0.8 + (j % 5) as f64 * 0.1));
             } } }
             let recs: Vec<&crate::state::types::ParcelRecord> = p.0.iter().enumerate().filter(|(n, _)| n % 97 == 5).map(|(_, (_, r))| r).collect();

@@ -58,7 +58,8 @@ fn new_shops_and_requests_follow_the_tenants_books() {
     let (mut seen, mut shops, mut over) = (HashSet::new(), 0, Vec::new());
     let mut rated = Vec::new();
     let (mut requests, mut deep) = (0, 0);
-    for _ in 0..18 {
+    // (a player's tenants mostly stay, so new shops come slowly: a year and a half held too few to tell)
+    for _ in 0..30 {
         month();
         // the page's read of each
         for id in act(|s, _| s.asks.iter().flatten().map(|a| a.id.0).collect::<Vec<_>>()) {

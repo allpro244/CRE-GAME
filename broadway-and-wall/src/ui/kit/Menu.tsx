@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { overPage } from "@/ui/kit/overPage";
 import "./plain.css";
 
 export interface MenuItem {
@@ -14,6 +14,8 @@ export interface MenuItem {
   bad?: boolean;
   /** A box to tick: the list stays open for the next one. */
   tick?: boolean;
+  /** Pressed several times in a row (Zoom in): the list stays open. */
+  stay?: boolean;
 }
 
 /**
@@ -64,18 +66,18 @@ export function Menu({ items, label = "Actions", quiet, className = "", bad }: {
     <span className="row-menu" onClick={(e) => e.stopPropagation()}>
       <button ref={btn} type="button" className={"btn btn-sm row-menu-btn" + (quiet ? " row-menu-quiet" : "") + (open || items.some((i) => i.on && !i.tick) ? " btn-on" : "") + (bad ? " neg" : "") + (className && ` ${className}`)}
         aria-haspopup="menu" aria-expanded={open} onClick={toggle}>{label}</button>
-      {at && createPortal(
+      {at && overPage(
         <div className="row-menu-list" role="menu" ref={list} style={{ ...at, maxHeight: at.top !== undefined ? window.innerHeight - at.top - 8 : window.innerHeight - at.bottom! - 8 }}>
           {items.map((i) => (
             <button key={i.id ?? i.label} type="button" role={i.tick ? "menuitemcheckbox" : "menuitem"} aria-checked={i.tick ? !!i.on : undefined} disabled={!!i.why}
               className={"row-menu-item" + (i.on && !i.tick ? " row-menu-on" : "") + (i.bad ? " neg" : "")}
-              onClick={() => { if (!i.tick) setAt(null); i.act(); }}>
+              onClick={() => { if (!i.tick && !i.stay) setAt(null); i.act(); }}>
               {i.tick && <input type="checkbox" checked={!!i.on} readOnly tabIndex={-1} aria-hidden="true" />}
               {i.label}
               {(i.why ?? i.note) && <span className="row-menu-why">{i.why ?? i.note}</span>}
             </button>
           ))}
-        </div>, document.body)}
+        </div>)}
     </span>
   );
 }

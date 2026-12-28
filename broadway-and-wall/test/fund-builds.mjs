@@ -54,7 +54,7 @@ for (const seed of SEEDS) {
   }
   if (!best) { fail(`seed ${seed}: no job on ${lot} sized between the sponsor's purse and the fund's`); continue; }
   const c0 = g.cash, f0 = g.fund.cash, nw0 = E.netWorth(g, parcels);
-  const r = E.startApproved(g, parcels, lot, best.u, best.f, 0.6, "gmp");
+  const r = E.startDevelopment(g, parcels, lot, best.u, best.f, 0.6, "gmp");
   if (r.err) { fail(`seed ${seed}: groundbreaking refused — ${r.err.slice(0, 160)}`); continue; }
   g = r.s;
   // The fund's cash became the fund's job: the sponsor's net worth reads it

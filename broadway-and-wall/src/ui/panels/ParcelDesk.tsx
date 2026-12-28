@@ -65,6 +65,7 @@ import { RentExposure } from "@/ui/panels/IndustriesView";
 import { WhyButton } from "@/ui/WhyChain";
 import { capWhy, rentWhy, valueLead, rentLead, taxWhy, landWhy } from "@/ui/whyLinks";
 import { useNativeReads } from "@/state/nativeReads";
+import { payNow } from "@/ui/kit/scheme";
 
 // Re-exports so Portfolio / Debt / older imports keep a stable path.
 export {
@@ -268,7 +269,7 @@ function ParcelPanelInner({
         // called a 99%-let corner "Redevelopment pencils" on the strength of
         // $238 against $464, neither of which was the building.
         const standingPsf = dirt ? 0 : value / Math.max(1, rec.lotArea);
-        const pencils = read.winner === "builder" && read.builder > 0 && (dirt || read.builder > standingPsf);
+        const pencils = read.winner === "builder" && payNow(read) > 0 && (dirt || payNow(read) > standingPsf);
         // THE MAP CARD IS A GLANCE. Most standing buildings in town leave a
         // quarter of their envelope unused, so "Underbuilt · a rebuild does
         // not pencil" headed nearly every owned building's card — a
@@ -299,8 +300,8 @@ function ParcelPanelInner({
           || (adjacency?.[selectedBBL] ?? []).some((n) => !!game.holdings[n]);
         const lotPsf = (x: number) => `$${x.toFixed(0)}/sf`;
         const hint = dirt
-          ? (pencils ? `Residual land value ${lotPsf(read.builder)}.` : `Land value to hold ${lotPsf(read.holder)}.`)
-          : `${read.builder > 0 ? `Residual land value ${lotPsf(read.builder)}` : `Land value ${lotPsf(cityAppraisal(game, selectedBBL).land)}`}, as is ${lotPsf(standingPsf)} of land.`;
+          ? (pencils ? `Residual land value ${lotPsf(payNow(read))}.` : `Land value to hold ${lotPsf(read.holder)}.`)
+          : `${payNow(read) > 0 ? `Residual land value ${lotPsf(payNow(read))}` : `Land value ${lotPsf(cityAppraisal(game, selectedBBL).land)}`}, as is ${lotPsf(standingPsf)} of land.`;
         return (
           <div className="deal" style={{ marginTop: 0, marginBottom: 10 }}>
             <div className="deal-head">{head}</div>

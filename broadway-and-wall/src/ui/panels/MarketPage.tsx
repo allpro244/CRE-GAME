@@ -31,6 +31,7 @@ import { SiteFinder } from "@/ui/panels/SiteFinder";
 import "@/ui/cleanup-market.css";
 import { useNativeReads } from "@/state/nativeReads";
 import { nativeReadsVersion, withReadStatus } from "@/iface/runtime";
+import { buildNow, payNow } from "@/ui/kit/scheme";
 
 /** The type a row prints, and the one its filter counts. Only a building of several uses needs the engine to name it;
  *  until it answers, the use it is filed under stands in. */
@@ -1204,14 +1205,14 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
             set against the ask. Most lots have no builder bid at all, and
             saying so here saves opening forty lots to find the two that work. */
         const lotTag = half ? <span className="chip" title={`${usd(half.costToComplete)} to finish`}>Half-built, {Math.round(half.progress * 100)}% complete</span> : r.land && (() => {
-          const { lr } = r.land;
+          const { lr } = r.land, pays = payNow(lr), to = buildNow(lr);
           const ask$ = `$${(li.ask / Math.max(1, rec.lotArea)).toFixed(0)}`;
           // ...AND SAY SO WHEN THERE IS NONE. On three small lots
           // in four the ask is the street's comparable-sales floor
           // or a holder's option, not anything a building can pay
           // (tools/smalllot.mjs); a row with no chip read as "not
           // yet looked at" rather than "nothing covers its cost".
-          if (lr.builder <= 0) {
+          if (pays <= 0) {
             return (
               <span className="chip" style={{ opacity: 0.7 }}
                 title={`No residual land value at current rents. Asking ${ask$} per lot sf.`}>
@@ -1223,11 +1224,11 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
           // the basis; the same test the buy box applies.
           const { pencils: works, askPsf } = r.land;
           // to the cent on cheap land, where whole dollars read as the same price
-          const per = (v: number) => `$${v.toFixed(lr.builder < 100 ? 2 : 0)}`;
+          const per = (v: number) => `$${v.toFixed(pays < 100 ? 2 : 0)}`;
           return (
             <span className={"chip" + (works ? " chip-pencils" : "")}
-              title={`Residual land value ${per(lr.builder)} per lot sf${lr.scheme ? ` for ${lr.scheme.floors} floor${lr.scheme.floors === 1 ? "" : "s"} of ${CLASS_LABEL[lr.scheme.use as keyof typeof CLASS_LABEL]?.toLowerCase() ?? lr.scheme.use}` : ""}. Asking ${per(askPsf)}, ${per(askPsf * 1.02)} with closing costs.`}>
-              {works ? "WORTH BUILDING" : `WORTH ${per(lr.builder)}/SF, ASKS ${per(li.ask / Math.max(1, rec.lotArea))}`}
+              title={`Residual land value ${per(pays)} per lot sf${to ? ` for ${to.floors} floor${to.floors === 1 ? "" : "s"} of ${CLASS_LABEL[to.use as keyof typeof CLASS_LABEL]?.toLowerCase() ?? to.use}` : ""}. Asking ${per(askPsf)}, ${per(askPsf * 1.02)} with closing costs.`}>
+              {works ? "WORTH BUILDING" : `WORTH ${per(pays)}/SF, ASKS ${per(li.ask / Math.max(1, rec.lotArea))}`}
             </span>
           );
         })();
@@ -1240,7 +1241,7 @@ const TapeRow = memo(function TapeRow({ r, game, go, onHover, lit }: { r: TapeRe
               title={notToYou
                 ? `${rec.address}. ${cold} will not sell to you`
                 : off ? `${rec.address}. ${debt}`
-                : `${rec.address}${reason ? `. ${reason}` : li.distress ? ". Motivated seller" : ""}${r.land && r.land.lr.builder <= 0 ? ". Not worth building on at current rents" : ""}`}
+                : `${rec.address}${reason ? `. ${reason}` : li.distress ? ". Motivated seller" : ""}${r.land && payNow(r.land.lr) <= 0 ? ". Not worth building on at current rents" : ""}`}
               className={(yours ? "row-mine" : notToYou ? "row-cold" : "") + (lotTag ? " mkt-lot" : "") + (lit ? " mkt-lit" : "") || undefined}>
               <td>
                 {!yours && (() => {
@@ -1387,12 +1388,12 @@ function MiniMap({ parcels, shown, hover, onHover, onPick }: {
       const b = bg.getContext("2d");
       if (b) {
         b.setTransform(dpr, 0, 0, dpr, 0, 0);
-        b.globalAlpha = 0.22; b.fillStyle = css.getPropertyValue("--ink-dim").trim() || "#888";
+        b.globalAlpha = 0.22; b.fillStyle = css.getPropertyValue("--text-3").trim() || "#888";
         for (const [x, y] of base.pts) b.fillRect(x - 0.5, y - 0.5, 1, 1);
       }
       gr = ground.current = {
         key: base, theme, dpr, c: bg,
-        ink: { teal: css.getPropertyValue("--teal").trim() || "#2f7a72", gold: css.getPropertyValue("--gold").trim() || "#b8892c", ring: css.getPropertyValue("--surface-1").trim() || "#fff" },
+        ink: { teal: css.getPropertyValue("--teal").trim() || "#2f7a72", gold: css.getPropertyValue("--accent").trim() || "#b8892c", ring: css.getPropertyValue("--surface-1").trim() || "#fff" },
       };
     }
     if (c.width !== MAP_W * dpr) { c.width = MAP_W * dpr; c.height = MAP_H * dpr; }

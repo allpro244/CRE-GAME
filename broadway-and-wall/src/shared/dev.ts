@@ -28,8 +28,6 @@ export const MINI_PERM_IO_M = 24;
  *  mortgage spreads averaged 183 bp in Q2 2024 (CBRE, Q2 2024 lending momentum release); a mini-perm on a fresh building
  *  prices a little over [S~]. */
 export const MINI_PERM_SPREAD = 2.1;
-/** Months the city takes over the plans of a new building, for every builder (engine-rs/src/month/tables.rs PLAN_LEAD_M). */
-export const APPROVAL_M = 19;
 
 export const MINI_PERM_TERM_M = 60;
 

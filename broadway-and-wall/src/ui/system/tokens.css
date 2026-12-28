@@ -13,9 +13,7 @@
   color-scheme: light;
 
   /* ---- type ---- */
-  --font-display: var(--font-ui);  /* one face; figures are tabular (.app) */
   --font-ui: "Inter Variable", Inter, "Segoe UI Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: var(--font-ui);
 
   --fs-2xs: 11px;  /* labels */
   --fs-xs: 11px;   /* meta, table head */
@@ -28,7 +26,6 @@
   --fs-3xl: 20px;    /* start screen */
   --lh-tight: 1.2;
   --lh-body: 1.5;
-  --tracking-caps: 0;
 
   /* ---- space (4px grid) ---- */
   --sp-1: 4px;
@@ -36,16 +33,16 @@
   --sp-3: 12px;
   --sp-4: 16px;
   --sp-5: 24px;
-  --sp-6: 24px;
-  --sp-8: 24px;
-  --sp-10: 32px;
+  --sp-6: 32px;
+
+  /* ---- one height for a small button, a box to type in and a list to pick from: they stand in one row ---- */
+  --control: 28px;
+
+  /* ---- one height for a small button, a box to type in and a list to pick from: they stand in one row ---- */
+  --control: 28px;
 
   /* ---- radius ---- */
-  --radius-xs: 3px;
-  --radius-sm: 3px;
-  --radius-md: 3px;
-  --radius-lg: 3px;
-  --radius-pill: 3px;
+  --radius: 3px;
 
   /* ---- colour: surfaces ---- */
   --surface-0: #f4f3ef;   /* the room behind cards */
@@ -61,7 +58,6 @@
   --text: #1b1a17;        /* 17:1 */
   --text-2: #4f4c45;      /* 8.6:1 */
   --text-3: #6f6b62;      /* 5.3:1 */
-  --text-on-dark: #f7f5ef;
 
   /* ---- colour: brand + semantic ---- */
   --accent: #1e2a38;          /* navy: links and marks */
@@ -89,32 +85,11 @@
   --dur: 0ms;
   --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
 
-  /* ---- legacy names → the system (older sheets keep working) ---- */
-  --paper: var(--surface-1);
-  --paper-deep: var(--surface-3);
-  --paper-wash: var(--surface-glass);
-  --ink: var(--text);
-  --ink-dim: var(--text-3);
-  --gold: var(--accent);
-  --gold-ink: var(--accent-strong);
-  --gold-soft: var(--accent-soft);
-  --danger: var(--neg);
-  --success: var(--pos);
-  --warning: var(--warn);
-  --card: var(--surface-1);
-  --card-line: var(--border);
-  --line: var(--border-strong);
-  --panel: var(--surface-1);
-  --rule: var(--border-strong);
-  --serif: var(--font-display);
-  --mono: var(--font-mono);
-  --lift-1: var(--shadow-1);
-  --lift-2: var(--shadow-2);
-  --lift-3: var(--shadow-3);
-  --edge-top: 0 0 0 0 transparent;
-  --r-sm: var(--radius-sm);
-  --r-md: var(--radius-md);
-  --r-lg: var(--radius-lg);
+  /* ---- the start screen, over its picture ---- */
+  --chart-ink: #e6eef2;
+  --chart-dim: #93aab6;
+  --chart-rule: rgba(168, 202, 216, 0.28);
+
   --page-room: min(1180px, 100%);
 }
 
@@ -194,7 +169,7 @@ body {
   font-feature-settings: "cv11", "ss03";
 }
 button, input, select, textarea { font-family: inherit; }
-.mono, code, kbd, .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.mono, code, kbd, .num { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
 .mono { font-size: 0.94em; letter-spacing: -0.01em; }
 ::selection { background: var(--accent-soft); color: var(--text); }
 :where(button, input, select, textarea, a, [tabindex]):focus-visible {

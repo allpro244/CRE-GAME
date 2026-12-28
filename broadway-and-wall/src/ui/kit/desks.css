@@ -1,15 +1,15 @@
 /* The Build desk and the land desk (BuildDesk.tsx, PlatDesk.tsx): one page,
    a verdict strip on top, the model or the plat beside a column of choices. */
-.build-desk, .land-desk { --bd-ink: var(--nx-ink, #2b251a); --bd-dim: var(--nx-dim, #665e4d); --bd-line: var(--nx-line, var(--border));
+.build-desk { --bd-ink: var(--nx-ink, #2b251a); --bd-dim: var(--nx-dim, #665e4d); --bd-line: var(--nx-line, var(--border));
   --bd-good: var(--nx-green, #3a7d46); --bd-bad: var(--nx-red, #a8402e); --bd-warn: var(--nx-gold, #b07f1e); }
 /* DARK (owner, Oct 2026): the cream cards and chips were hard-coded, so dark
    mode drew light ink on them — the verdict and every chip unreadable */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .build-desk, :root:not([data-theme="light"]) .land-desk {
-    --bd-card: var(--surface-2, #20242a); --bd-chip: var(--surface-2, #20242a); --bd-on-ink: var(--on-primary, #15171b); }
+  :root:not([data-theme="light"]) .build-desk {
+    --bd-card: var(--surface-2); --bd-chip: var(--surface-2); --bd-on-ink: var(--on-primary); }
 }
-:root[data-theme="dark"] .build-desk, :root[data-theme="dark"] .land-desk {
-  --bd-card: var(--surface-2, #20242a); --bd-chip: var(--surface-2, #20242a); --bd-on-ink: var(--on-primary, #15171b); }
+:root[data-theme="dark"] .build-desk {
+  --bd-card: var(--surface-2); --bd-chip: var(--surface-2); --bd-on-ink: var(--on-primary); }
 .bd-verdict { display: grid; grid-template-columns: 1.4fr 1.4fr 1fr 0.8fr; gap: 1px; background: var(--bd-line); border: 1px solid var(--bd-line); border-left: 1px solid var(--bd-dim); margin: 0 0 10px; }
 .bd-verdict.good { border-left-color: var(--bd-good); }
 .bd-verdict.warn { border-left-color: var(--bd-warn); }
@@ -39,7 +39,7 @@
 /* a category: picks which chips show, not a choice of its own */
 .bd-chip.tab { border-style: dashed; background: transparent; }
 .bd-chip.tab.on { background: transparent; color: var(--bd-ink); border: 2px solid var(--bd-ink); }
-.bd-sub { font-family: var(--mono, ui-monospace, monospace); font-weight: 500; opacity: 0.7; }
+.bd-sub { font-family: var(--font-ui); font-weight: 500; opacity: 0.7; }
 .bd-terms { font-size: 12px; color: var(--bd-dim); padding-left: 60px; }
 .bd-warn { font-size: 12px; color: var(--bd-bad); padding-left: 60px; }
 .bd-details { margin-top: 4px; }
@@ -48,13 +48,9 @@
 .bd-kv td { padding: 2px 0; border-bottom: 1px dotted var(--bd-line); }
 .bd-kv td:last-child { text-align: right; }
 .bd-commit { margin-top: 6px; width: 100%; }
-.nx-hosted > .build-desk, .nx-hosted > .land-desk { margin-top: 0; border-top: 0; padding-top: 0; }
+.nx-hosted > .build-desk { margin-top: 0; border-top: 0; padding-top: 0; }
 .bd-cell .bd-big.mono { font-size: 20px; }
 .bd-cell .bd-mid.mono { font-size: 15px; }
-/* the land desk: the plat is a picture, the choices beside it */
-.land-desk .plat-map { width: 100%; height: auto; display: block; }
-
-.bd-link { background: none; border: 0; padding: 0; color: var(--bd-warn); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 
 /* THE BUILD DESK IN STEPS (owner, Nov 2026: "it just feels unnatural to work
    through"): what to build, size and shape, look, the loan, partners — each a
@@ -67,7 +63,7 @@
 .bd-step[open] > summary { border-bottom: 1px solid var(--bd-line); }
 .bd-n { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--bd-ink); color: var(--bd-on-ink, #fbf6e8); font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; align-self: center; }
 .bd-t { font-weight: 700; font-size: 13px; }
-.bd-s { margin-left: auto; font-size: 12px; color: var(--bd-dim); font-family: var(--mono, ui-monospace, monospace); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.bd-s { margin-left: auto; font-size: 12px; color: var(--bd-dim); font-family: var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .bd-step > .bd-choices { padding: 8px 10px 10px; }
 .bd-steps .bd-row { grid-template-columns: 70px minmax(0, 1fr); }
 .bd-steps .bd-terms, .bd-steps .bd-warn { padding-left: 78px; }
@@ -99,37 +95,18 @@
 .bd-sec-h { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .bd-sec-t { font-size: 13px; font-weight: 700; color: var(--bd-ink); white-space: nowrap; }
 .bd-sec-n { margin-left: auto; font-size: 12px; color: var(--bd-dim); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.bd-seg { display: inline-flex; align-self: flex-start; padding: 2px; gap: 2px; border-radius: 3px; background: var(--bd-tint); border: 1px solid var(--bd-line); }
-.bd-seg-b { border: 0; background: transparent; padding: 5px 14px; border-radius: 3px; font: inherit; font-size: 13px; font-weight: 600; color: var(--bd-dim); cursor: pointer; }
-.bd-seg-b:hover { color: var(--bd-ink); }
-.bd-seg-b.on { background: var(--bd-card, #fbf8f0); color: var(--bd-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 0 1px var(--bd-line); }
 .bd-tabs { display: flex; flex-wrap: wrap; gap: 0 16px; border-bottom: 1px solid var(--bd-line); }
 .bd-tab { border: 0; background: none; padding: 6px 0 7px; margin-bottom: -1px; border-bottom: 2px solid transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--bd-dim); cursor: pointer; white-space: nowrap; }
 .bd-tab:hover:not(:disabled) { color: var(--bd-ink); }
 .bd-tab.on { color: var(--bd-ink); border-bottom-color: var(--bd-ink); }
 .bd-tab:disabled { opacity: 0.35; cursor: default; }
-.bd-tab-n { margin-left: 5px; padding: 0 5px; border-radius: 3px; background: var(--bd-tint); font-size: 11px; font-family: var(--mono, ui-monospace, monospace); }
-.bd-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
-.bd-card { display: flex; flex-direction: column; text-align: left; padding: 0; border: 1px solid var(--bd-line); border-radius: 3px; background: var(--bd-chip, #fffdf7);
-  overflow: hidden; cursor: pointer; font: inherit; color: inherit; }
-.bd-card:hover:not(:disabled) { border-color: var(--bd-ink); }
-.bd-card.on { border-color: var(--bd-ink); box-shadow: 0 0 0 1.5px var(--bd-ink); }
-.bd-card:disabled { opacity: 0.45; cursor: default; }
-.bd-card-img { display: block; height: 54px; background-color: #d9d2c3; background-size: cover; background-position: center bottom; border-bottom: 1px solid var(--bd-line); }
-.bd-card-img.none, .bd-sw-img.none { background: repeating-linear-gradient(135deg, var(--bd-tint) 0 6px, transparent 6px 12px), var(--bd-tint); }
-.bd-card-name { padding: 6px 8px 0; font-size: 13px; font-weight: 650; line-height: 1.25; color: var(--bd-ink); }
-.bd-card-era { padding: 1px 8px 7px; font-size: 11px; line-height: 1.3; color: var(--bd-dim); }
 .bd-sub-h { margin-top: 2px; font-size: 11px; font-weight: 700;color: var(--bd-dim); }
-.bd-swatches { display: flex; flex-wrap: wrap; gap: 10px; }
-.bd-sw { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 76px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: inherit; }
-.bd-sw-img { width: 76px; height: 42px; border-radius: 3px; border: 1px solid var(--bd-line); background-color: #d9d2c3; background-size: cover; background-position: center; }
-.bd-sw.on .bd-sw-img, .bd-paint.on .bd-paint-dot { box-shadow: 0 0 0 2px var(--bd-card, #fbf8f0), 0 0 0 4px var(--bd-ink); }
-.bd-sw-name, .bd-paint-name { font-size: 11px; line-height: 1.2; text-align: center; color: var(--bd-dim); }
-.bd-sw.on .bd-sw-name, .bd-paint.on .bd-paint-name { color: var(--bd-ink); font-weight: 600; }
+.bd-paint.on .bd-paint-dot { box-shadow: 0 0 0 2px var(--bd-card, #fbf8f0), 0 0 0 4px var(--bd-ink); }
+.bd-paint-name { font-size: 11px; line-height: 1.2; text-align: center; color: var(--bd-dim); }
+.bd-paint.on .bd-paint-name { color: var(--bd-ink); font-weight: 600; }
 .bd-opts { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
 .bd-pair { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; align-items: center; }
 .bd-pair-k { font-size: 12px; font-weight: 600; color: var(--bd-dim); }
-.bd-empty { font-size: 12px; color: var(--bd-dim); }
 .bd-paints { display: flex; flex-wrap: wrap; gap: 12px; }
 .bd-paint { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 44px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: inherit; }
 .bd-paint-dot { width: 26px; height: 26px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.25); box-shadow: inset 0 -3px 6px rgba(0, 0, 0, 0.12); }
@@ -140,7 +117,7 @@
 .bd-stack { display: flex; flex-direction: column; gap: 6px; padding-left: 60px; }
 .bd-steps .bd-stack { padding-left: 78px; }
 .bd-stack-presets, .bd-stack-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.bd-stack-n { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-family: var(--mono, ui-monospace, monospace); color: var(--bd-ink); }
+.bd-stack-n { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-family: var(--font-ui); color: var(--bd-ink); }
 .bd-stack-n button { width: 22px; height: 22px; border: 1px solid var(--bd-line); border-radius: 3px; background: var(--bd-chip, #fffdf7); color: var(--bd-ink); cursor: pointer; line-height: 1; padding: 0; }
 .bd-stack-n button:disabled { opacity: 0.35; cursor: default; }
 .bd-stack-svg { width: 100%; max-width: 460px; height: auto; background: var(--bd-card, #fbf8f0); border: 1px solid var(--bd-line); border-radius: 3px; touch-action: none; user-select: none; }
@@ -151,7 +128,7 @@
 .bd-stack-grip.h { cursor: ns-resize; }
 .bd-stack-grip.v { cursor: ew-resize; }
 .bd-stack-grip:hover { fill: color-mix(in srgb, var(--bd-warn) 45%, transparent); }
-.bd-stack-lab { font-size: 11px; font-family: var(--mono, ui-monospace, monospace); fill: var(--bd-dim); }
+.bd-stack-lab { font-size: 11px; font-family: var(--font-ui); fill: var(--bd-dim); }
 .bd-stack-fl { fill: color-mix(in srgb, var(--bd-ink) 20%, transparent); }
 .bd-stack-fl.on { fill: color-mix(in srgb, var(--bd-warn) 42%, transparent); }
 .bd-stack-box { fill: transparent; stroke: none; cursor: pointer; }

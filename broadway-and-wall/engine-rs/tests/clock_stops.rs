@@ -87,35 +87,17 @@ fn a_tenant_that_matters_stops_the_clock_as_it_goes() {
 }
 
 #[cfg_attr(test, test)]
-fn approved_plans_stop_the_clock_and_stay() {
-    let mine = town();
-    let plans = |ago: f64| { let b = mine[0].clone(); row("plans:", move |s| { let m = s.month.0; s.holdings.get_mut(&b).unwrap().plansM = Some(JsNum(m - ago)); }) };
-    assert!(plans(-1.0).is_none(), "the city has not answered");
-    assert!(plans(0.0).unwrap().1, "the answer went by");
-    assert!(plans(10.0).is_some(), "ten months on nothing says the lot can be built");
-    let b = mine[0].clone();
-    assert!(row("plans:", move |s| { let m = s.month; s.holdings.get_mut(&b).unwrap().plansM = Some(m); let l = json!({ (b.as_str()): m.0 }); s.landmarks = Some(serde_json::from_value(l).unwrap()); }).is_none(), "a landmark cannot be replaced");
-}
-
-#[cfg_attr(test, test)]
 fn a_signed_build_to_suit_has_a_date() {
     let mine = town();
-    let bts = |left: f64, filed: bool| { let b = mine[0].clone(); row("bts:", move |s| {
+    let bts = |left: f64| { let b = mine[0].clone(); row("bts:", move |s| {
         let m = s.month.0;
-        if filed { s.holdings.get_mut(&b).unwrap().plansM = Some(JsNum(m + 1.0)); }
         let x = json!({ (b.as_str()): { "name": "Heron Exhaust Systems", "sector": "logistics", "credit": 1, "use": "industrial", "sf": 6100, "rentPsf": 20, "termM": 120, "tiPsf": 0, "recovery": "nnn", "signedM": m, "startByM": m + left } });
         s.btsProspects = Some(serde_json::from_value(x).unwrap());
     }).unwrap() };
-    let (it, stops) = bts(31.0, false);
-    assert!(stops && it.label.contains("File plans by") && !it.key.ends_with(":near"), "{}", it.label);
-    let (it, stops) = bts(20.0, false);
-    assert!(stops && it.key.ends_with(":file:near"), "{}", it.key);
-    let (it, stops) = bts(6.0, true);
-    assert!(stops && it.key.ends_with(":start:near") && it.label.contains("Break ground by") && it.label.ends_with("or it leaves"), "{}", it.label);
-    assert!(!bts(12.0, false).0.label.contains("or it leaves"), "plans filed now come back too late, and it does not say so");
-    let late = row("bts:", { let b = mine[0].clone(); move |s| { let m = s.month.0; s.holdings.get_mut(&b).unwrap().plansM = Some(JsNum(m + 19.0));
-        s.btsProspects = Some(serde_json::from_value(json!({ (b.as_str()): { "name": "Heron", "sector": "logistics", "credit": 1, "use": "industrial", "sf": 6100, "rentPsf": 20, "termM": 120, "tiPsf": 0, "recovery": "nnn", "signedM": m, "startByM": m + 12.0 } })).unwrap()); } }).unwrap().0;
-    assert!(late.label.contains("It leaves after") && !late.label.contains("Break ground by"), "filed too late: {}", late.label);
+    let (it, stops) = bts(12.0);
+    assert!(stops && it.label.contains("Break ground by") && it.label.ends_with("or it leaves") && !it.key.ends_with(":near"), "{} {}", it.key, it.label);
+    let (it, stops) = bts(6.0);
+    assert!(stops && it.key.ends_with(":near"), "{}", it.key);
 }
 
 #[cfg_attr(test, test)]
@@ -245,4 +227,4 @@ fn offers_due_and_nobody_bid() {
 }
 
 #[cfg(not(test))]
-fn main() { a_request_stops_the_clock_in_its_last_month(); a_tenant_that_matters_stops_the_clock_as_it_goes(); approved_plans_stop_the_clock_and_stay(); a_signed_build_to_suit_has_a_date(); a_failed_subcontractor_stops_the_clock_and_stays(); a_card_stops_the_run_in_its_own_month(); a_tenants_last_word_stops_the_clock(); a_fund_near_its_end_is_said_twice(); offers_due_and_nobody_bid(); }
+fn main() { a_request_stops_the_clock_in_its_last_month(); a_tenant_that_matters_stops_the_clock_as_it_goes(); a_signed_build_to_suit_has_a_date(); a_failed_subcontractor_stops_the_clock_and_stays(); a_card_stops_the_run_in_its_own_month(); a_tenants_last_word_stops_the_clock(); a_fund_near_its_end_is_said_twice(); offers_due_and_nobody_bid(); }

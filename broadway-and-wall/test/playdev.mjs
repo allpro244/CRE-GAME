@@ -363,8 +363,7 @@ function play(seed, verbose) {
         const { pick } = bestScheme(g, h.bbl, undefined, g.cash - reserve);
         if (!pick) { st.noPencil++; continue; }
         const r = E.startDevelopment(g, parcels, h.bbl, pick.use, pick.fl, pick.cov, "gmp");
-        if (!r.err && !r.s.developments[h.bbl]) { g = r.s; trace.push(`  m${g.month} plans filed for ${pick.use} ${pick.fl}fl`); }
-        else if (!r.err) {
+        if (!r.err) {
           g = r.s; st.built++;
           trace.push(`  m${g.month} BREAK GROUND ${pick.use} ${pick.fl}fl @${Math.round(pick.cov * 100)}% · cost ${M(pick.plan.costTotal)} · equity ${M(pick.plan.equity)} · at close ${M(pick.plan.equityAtClose)} · hurdle ${pick.plan.hurdleRatio.toFixed(2)} · YoC ${pick.plan.yieldOnCost.toFixed(2)} vs exit ${pick.plan.exitCap.toFixed(2)} · cash after ${M(g.cash)}`);
           break;

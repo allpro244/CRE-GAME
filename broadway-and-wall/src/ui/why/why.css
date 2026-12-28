@@ -17,7 +17,7 @@
 }
 .app .why-open.on::before { transform: rotate(45deg); margin-top: -4px; }
 .app .why-open:hover { text-decoration: underline; text-underline-offset: 3px; }
-.app .why-open:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius-xs); }
+.app .why-open:focus-visible { outline: none; box-shadow: var(--ring); border-radius: var(--radius); }
 .app .why-flat { padding-left: 14px; }
 .app .why-tb tr.why-part td { border-top: 0; color: var(--text-2); font-size: 12px; padding-top: 3px; padding-bottom: 3px; }
 .app .why-tb tr.why-part td:first-child { padding-left: 24px; white-space: normal; }
@@ -83,7 +83,7 @@
 .app .goal-now .goal-bar { background: var(--surface-3); }
 .app .goal-now .goal-bar span { background: var(--accent-bright); }
 .app .goal-pace { margin-top: 8px; font-size: 13px; color: var(--text); }
-.app .goal-pace.neg { color: var(--neg, var(--danger)); }
+.app .goal-pace.neg { color: var(--neg); }
 .app .goal-left { margin-top: 8px; font-size: 13px; color: var(--text-2); }
 .app .goals { max-width: 760px; }
 .app .goals .btn-row { margin-top: 12px; }

@@ -286,7 +286,7 @@ for (const seed of SEEDS) {
       });
       if (dirt) {
         const use = permittedUse(E, E.resolveRec(parcels, g, dirt), g.econ, ["office"]);
-        const d = use ? act("startDevelopment", (s) => E.startApproved(s, parcels, dirt, use, 4)) : { err: "zoning" };
+        const d = use ? act("startDevelopment", (s) => E.startDevelopment(s, parcels, dirt, use, 4)) : { err: "zoning" };
         if (!d.err) { g = d.s; built = true; }
       }
     }
@@ -407,6 +407,24 @@ for (const seed of SEEDS) {
         } else if (h.groundRentOut && g.month - h.groundRentOut.startM >= 48) {
           const r = act("buyLandBack", (s) => E.buyLandBack(s, parcels, bbl));
           if (!r.err) { g = r.s; lhN++; break; }
+        }
+      }
+      // (its own buildings carry mortgages bigger than their land, and nobody buys land for more than the whole property is
+      // worth or for a rent it does not earn (leasehold.rs leasehold_quote): so it buys one for cash whose land will sell)
+      if (!lhDone && m >= 100) {
+        const on = g.listings.filter((l) => {
+          const rec = E.resolveRec(parcels, g, l.bbl);
+          return rec && rec.class !== "land" && rec.bldgArea > 0 && !l.halfBuilt && !g.holdings[l.bbl] && l.ask < g.cash * 0.6;
+        }).sort((a, b) => a.ask - b.ask);
+        for (const li of on) {
+          const tried = E.executePurchase(g, parcels, li.bbl, li.ask, "cash", false, 1);
+          if (tried.err || !E.leaseholdQuote(tried.s, parcels, li.bbl).ok) continue;
+          const b = act("executePurchase", (s) => E.executePurchase(s, parcels, li.bbl, li.ask, "cash", false, 1));
+          if (b.err) continue;
+          g = b.s;
+          const r = act("sellLandLeaseBack", (s) => E.sellLandLeaseBack(s, parcels, li.bbl));
+          if (!r.err) { g = r.s; lhDone = true; lhN++; }
+          break;
         }
       }
       for (const bbl of own) {

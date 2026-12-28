@@ -56,7 +56,7 @@ const want = Math.round(p5.hardCost * E.gradesCostMult(mixG));
 check(pm && Math.abs(pm.hardCost - want) <= 2, `mixed hard cost is Standard's times the parts' multiplier: ${pm?.hardCost} vs ${want}`);
 
 // break ground on the mixed scheme and run to delivery
-const r = E.startApproved(g, parcels, lot, "office", 6, 0.6, "gmp", undefined, { grades: mixG }, undefined, mixSpec);
+const r = E.startDevelopment(g, parcels, lot, "office", 6, 0.6, "gmp", undefined, { grades: mixG }, undefined, mixSpec);
 check(!r.err, `ground broken on the mixed scheme ${r.err ?? ""}`);
 if (r.err) process.exit(1);
 g = r.s;

@@ -568,12 +568,12 @@ function DebtStage({ f, game, parcels, value, then, lever, go }: P & { value: nu
       {cov && <div className={"pf-lever-text" + (cov.bad ? " pf-bad" : "")}>{cov.text}</div>}
       {l && path.length > 1 && <>
         <div className="pf-stage-sub">Balance to maturity</div>
-        <LineChart height={170} zeroBase series={[{ label: "Balance", color: "var(--danger)", pts: path }]} bands={bands}
+        <LineChart height={170} zeroBase series={[{ label: "Balance", color: "var(--neg)", pts: path }]} bands={bands}
           yFmt={(v) => usd(v)} xLabels={[monthLabel(game.month), monthLabel(l.maturityM)]} xAt={(i) => monthLabel(game.month + i)} />
       </>}
       {l && cover.length > 1 && <>
         <div className="pf-stage-sub">DSCR</div>
-        <LineChart height={150} series={[{ label: "Trailing 12 mo, tested", color: "var(--teal)", pts: cover }, { label: "Quarter annualized", color: "var(--gold)", pts: pace, dashed: true }]}
+        <LineChart height={150} series={[{ label: "Trailing 12 mo, tested", color: "var(--teal)", pts: cover }, { label: "Quarter annualized", color: "var(--accent)", pts: pace, dashed: true }]}
           bands={l.minDSCR > 0 ? [{ at: l.minDSCR, label: `Min ${xt(l.minDSCR)}` }] : []}
           yFmt={(v) => xt(v)} xLabels={[monthLabel(hist[0][0]), monthLabel(hist[hist.length - 1][0])]} xAt={(i) => monthLabel(hist[i][0])} />
       </>}

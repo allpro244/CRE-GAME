@@ -19,7 +19,6 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
     Some(match name {
         "setOpsPolicy" => set_ops_policy(s, arg(args, 0), arg(args, 1)),
         "demolish" => demolish(s, &super::text(args, 0)),
-        "filePlans" => file_plans(s, &super::text(args, 0)),
         // dev.ts clearBuildToSuit: the offer and the signed terms dropped; TS hands back the state untouched with neither
         "clearBuildToSuit" => {
             let b = super::text(args, 0);
@@ -128,10 +127,10 @@ pub fn run(name: &str, s: &mut GameState, args: &[Value]) -> Option<Outcome> {
         "leaseUpMonthsOf" => ret(jn(crate::month::econ::lease_up_months_of(&s.econ, &super::text(args, 1), num(args, 2), num(args, 3), num(args, 4), arg(args, 5).as_bool().unwrap_or(true)))),
         "maxCoverageFor" => ret(jn(max_coverage_for(&super::text(args, 0), super::ordered_mix(1, &[]).as_ref()))),
         "maxFloorsFor" => { let (c, u) = (num(args, 1), arg(args, 2).as_str().map(String::from)); ret(rec_arg(s, args, 0).map_or(Value::Null, |r| jn(max_floors_for(&r, c, u.as_deref())))) }
-        // the height each use pays best at on the lot, None where it cannot be built (a mixed building's: its flats')
+        // the height each use pays best at on the lot, started now, None where it cannot be built (a mixed building's: its flats')
         "bestFloors" => { let u = arg(args, 1).as_str().map_or(crate::land::MIXED, |u| class_ix(u).unwrap_or(crate::land::market::MULTIFAMILY)); ret(rec_arg(s, args, 0).and_then(|r| {
             let (kr, mk) = crate::month::land::rec_of(&r, &s.econ).zip(crate::month::land::market_kept(&s.econ))?;
-            crate::land::best_heights(&kr, &crate::land::Ctx::new(&mk)).get(u.min(3)).copied().flatten()
+            crate::land::best_heights(&kr, &crate::land::Ctx::start_now(&mk)).get(u.min(3)).copied().flatten()
         }).map_or(Value::Null, jn)) }
         "zoningEnvelope" => {
             let u = super::text(args, 1);
@@ -299,30 +298,6 @@ fn demolish_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, bbl: &str) -> O
     crate::month::groundlease::restrike_appraisal(s, &mut dv, p, bbl);
     s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Warn, text: format!("Demolished · {} · {}. The lot is now vacant land.", rec.address, money(cost)), bbl: None, why: None, lease: None });
     Outcome::ok()
-}
-
-/// The plans for a new building go to the city. They cost nothing until ground breaks, when the job pays its architect with
-/// everything else, and a building may stand and earn on the lot meanwhile, as on a competitor's (breakplans.rs).
-pub fn file_plans(s: &mut GameState, bbl: &str) -> Outcome {
-    let Some(h) = s.holdings.get(bbl) else { return Outcome::err("Buy the land first.") };
-    if s.developments.get(bbl).is_some() { return Outcome::err("Construction is already underway."); }
-    if s.landmarks.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err("Landmarked: the existing building cannot be replaced."); }
-    if h.groundLeased == Some(true) || s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return Outcome::err("That lot is on a ground lease. Only its tenant can build there until the lease ends."); }
-    if h.groundRentOut.is_some() { return Outcome::err("You sold the land under this building. Buy the land back first."); }
-    if s.merged.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Outcome::err("That lot is part of a larger assembled site. Build on the whole site."); }
-    if let Some(m) = h.plansM { return Outcome::err(format!("Plans are already filed. The city answers in {}.", crate::month::econ::month_label(m.0))); }
-    let m = s.month.0 + crate::month::devplan::approvals_m();
-    s.holdings.get_mut(bbl).unwrap().plansM = Some(JsNum(m));
-    let when = crate::month::econ::month_label(m);
-    let addr = lots::with_parcels(|p| lots::resolve_rec(p, s, &mut lots::TownSnap::new(s, p), bbl)).map_or_else(|| bbl.to_string(), |r| r.address);
-    // (the fund's buying years may be over by then: its investors pay for no job after them)
-    if let Some(end) = s.holdings.get(bbl).and_then(|h| fund_starts_by(s, h)).filter(|e| m > *e) {
-        let late = format!("too late for your fund, which can start no job after {}", crate::month::econ::month_label(end));
-        news(s, format!("Plans filed · {addr}. The city answers in {when}, {late}."));
-        return Outcome::msg(format!("Plans filed. The city answers in {when}, {late}."));
-    }
-    news(s, format!("Plans filed · {addr}. The city answers in {when}. You can break ground then."));
-    Outcome::msg(format!("Plans filed. You can break ground in {when}."))
 }
 
 /// dev.ts PROGRAMS: (id, label, part index: 0 roof, 1 facade, 2 mech, 3 lobby).
@@ -830,15 +805,6 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     if s.landmarkCalendar.as_ref().is_some_and(|l| l.get(bbl).is_some()) { return Outcome::err(format!("The landmarks commission votes in {} on designating this building a landmark. No demolition until then.", crate::month::econ::month_label(s.landmarkCalendar.as_ref().unwrap().get(bbl).unwrap().voteM.0))); }
     if s.groundLeases.as_ref().is_some_and(|g| g.get(bbl).is_some()) { return Outcome::err("That lot is on a ground lease. Only its tenant can build there until the lease ends."); }
     if s.merged.as_ref().is_some_and(|m| m.get(bbl).is_some()) { return Outcome::err("That lot is part of a larger assembled site. Build on the whole site."); }
-    // THE CITY'S APPROVALS TAKE AS LONG FOR YOU AS FOR ANY BUILDER (devplan.rs approvals_m). The first time you ask, the plans
-    // go in; ground breaks once they are answered. (A raise left open in an older save already has its investors and its date:
-    // that job starts as it was promised.)
-    match h0.plansM {
-        _ if outside > 0.0 => {}
-        None => return file_plans(s, bbl),
-        Some(m) if s.month.0 < m.0 => return Outcome::err(format!("The city has your plans. You can break ground in {}.", crate::month::econ::month_label(m.0))),
-        Some(_) => {}
-    }
     // the anchor is the one on the book: the signed terms held against this site, when the caller's copy is them
     let bts: Option<BtsCommitment> = serde_json::from_value::<BtsCommitment>(c("bts")).ok().and_then(|want| {
         let signed = s.btsProspects.as_ref().and_then(|b| b.get(bbl))?;
@@ -854,7 +820,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     let ask = devplan::Ask {
         use_: use_.clone(), floors: num(args, 2), coverage: opt(arg(args, 3)).unwrap_or(0.6), cost_mult: None,
         bts: bts.as_ref().map(|b| crate::land::Bts { use_: devplan::class_ix(b.r#use.as_str()), credit: b.credit.0, sf: b.sf.0, rent_psf: b.rentPsf.0, term_m: b.termM.0, ti_psf: b.tiPsf.0 }),
-        land_basis: None, lead_m: opt(&c("leadM")).unwrap_or(0.0), ltc_wanted: opt(arg(args, 5)), product: c("product").as_str().map(String::from),
+        land_basis: None, lead_m: 0.0, ltc_wanted: opt(arg(args, 5)), product: c("product").as_str().map(String::from),
         spec: opt(arg(args, 8)).unwrap_or(0.5), grades: serde_json::from_value(c("grades")).ok(), mix: super::ordered_mix(6, &["mix"]), shell: c("shell").as_bool() == Some(true),
         player: Some(devplan::PlayerAsk {
             lender: arg(args, 7).as_str().map(String::from), cost_plus: contract == "costplus",
@@ -993,7 +959,7 @@ fn start_development_uncapped(s: &mut GameState, p: &JsMap<ParcelRecord>, args: 
     s.developments.set(bbl, d);
     crate::month::takeover::sign_contract_player(s, bbl, plan.bid.as_ref());
     devplan::drop_bts_prospect(s, bbl);
-    if let Some(h) = s.holdings.get_mut(bbl) { h.btsOffer = None; h.plansM = None; }
+    if let Some(h) = s.holdings.get_mut(bbl) { h.btsOffer = None; }
     crate::month::signing::record_property_event(s, bbl, PropertyEvent { m: s.month, kind: PropertyEventKind::from_js("build-start").unwrap(), r#use: Some(use_.clone()),
         sf: Some(JsNum(plan.sf)), floors: Some(JsNum(plan.floors)), party: Some(who), otherParty: None, amount: None, outcome: None });
     let text = format!("Groundbreaking · {}: {} floor{}, {}k sf of {} at {} FAR on a {} contract. ${}M budget, {}, {}. Delivery {}.",

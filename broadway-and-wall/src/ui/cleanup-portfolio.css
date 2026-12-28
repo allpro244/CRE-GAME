@@ -9,7 +9,7 @@
    clip Demand and Score at 1440 px. What is going on there and the Needs-you
    links sit under it, so they never cut the street name short. */
 .app .tbl.tbl-book-one td.book-prop {
-  width: 100%; min-width: 150px; max-width: 0; overflow: hidden; text-overflow: ellipsis;
+  width: 34%; min-width: 150px; max-width: 0; overflow: hidden; text-overflow: ellipsis;
 }
 .book-prop-in { min-width: 0; }
 .book-addr { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -43,18 +43,18 @@
 .pkg-bids.pkg-in { --pkg-n: 4; }
 .pkg-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--pkg-n, 5), minmax(84px, 0.55fr)); column-gap: 12px; align-items: baseline; text-align: right; font-size: 13px; }
 .pkg-row > :first-child { text-align: left; }
-.pkg-cols { padding: 0 11px; font-size: 11px; color: var(--ink-dim); }
+.pkg-cols { padding: 0 11px; font-size: 11px; color: var(--text-3); }
 .pkg-pick { width: 100%; padding: 8px 10px; background: none; border: 0; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
-.pkg-pick:hover { background: var(--gold-soft); }
+.pkg-pick:hover { background: var(--accent-soft); }
 .pkg-pick b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pkg-pick b em { margin-left: 8px; font-style: normal; font-weight: 400; font-size: 11px; color: var(--ink-dim); }
-.pkg-pick span { font-family: var(--mono); white-space: nowrap; }
+.pkg-pick b em { margin-left: 8px; font-style: normal; font-weight: 400; font-size: 11px; color: var(--text-3); }
+.pkg-pick span { font-family: var(--font-ui); white-space: nowrap; }
 .pkg-bids .pf-bid { background: var(--pf-card); }
-.pkg-bids .pf-bid.on { border-color: var(--gold); }
+.pkg-bids .pf-bid.on { border-color: var(--accent); }
 .pkg-bids .pf-bid-acts { padding: 0 10px 9px; }
 .pkg-bids .pf-counterbox { margin: 0 10px 10px; }
 .pkg-bids .pkg-all { padding: 4px 0 0; }
-.pkg-at { margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--ink-dim); }
+.pkg-at { margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--text-3); }
 @container pf (max-width: 660px) {
   .pkg-row { grid-template-columns: minmax(0, 1fr) 60px 94px 80px 66px; column-gap: 8px; }
   .pkg-row > .pkg-wide { display: none; }
@@ -62,7 +62,7 @@
 /* what can be done with the buildings picked, on one line with how many and what they are worth */
 .book-group { align-items: center; margin-top: 8px; }
 .book-group b { font-size: 13px; }
-.book-filter .input { width: 230px; }
+.book-filter .input { width: 232px; }
 /* what one row of Open items says about most of the book, once, over it (DECLUTTER.md rule 4) */
 .app .book-common { display: block; margin: 8px 0 0; padding: 0; background: none; border: 0; font: inherit; font-size: 13px; color: var(--text-2); text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--accent-line); text-underline-offset: 3px; }
 .app .book-common:hover { color: var(--text); text-decoration-color: currentColor; }

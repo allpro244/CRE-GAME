@@ -13,20 +13,15 @@ use super::{arg, num, text, Outcome};
 type P = JsMap<ParcelRecord>;
 fn ans(v: Value) -> Outcome { Outcome { ret: Some(v), ..Outcome::default() } }
 
-/// landRead's builder ($/sf a builder's best scheme pays; 0 where none does), the building to put up now (use, floors: screens::built_now), and whether
-/// the builder's number carries the lot's price (winner "builder").
-fn land_read(s: &GameState, rec: &ParcelRecord) -> (f64, Option<(&'static str, f64)>, bool) {
-    let Some(mk) = land::market_of(&s.econ) else { return (0.0, None, false) };
-    let scheme = land::residual_scheme(rec, &s.econ, &mk).ok().flatten();
-    let builder = scheme.as_ref().map_or(0.0, |b| b.psf);
-    let winner = land::rec_of(rec, &s.econ).is_some_and(|kr| crate::land::land_read(&kr, &crate::land::Ctx::new(&mk)).1 == 0);
-    (builder, scheme.as_ref().and_then(crate::month::screens::built_now).map(|(u, b)| (land::class_of(u), b.floors)), winner)
+/// What a lot is worth to build on, started now (screens::built_now: $/sf and the building), None where nothing pays.
+fn build_read(s: &GameState, rec: &ParcelRecord) -> Option<(f64, usize, crate::land::UseScheme)> {
+    land::rec_of(rec, &s.econ).zip(land::market_kept(&s.econ)).and_then(|(kr, mk)| crate::month::screens::built_now(&kr, &mk))
 }
 
-/// buybox.ts landPencils: a lot's ask, with closing, inside what a builder's best scheme pays for it.
+/// buybox.ts landPencils: a lot's ask, with closing, inside what the best building started now leaves for it.
 fn land_pencils(s: &GameState, rec: &ParcelRecord, ask: f64) -> (bool, f64, f64) {
     if !(rec.lotArea.0 > 0.0) || !(ask > 0.0) { return (false, 0.0, 0.0); }
-    let (builder, _, _) = land_read(s, rec);
+    let builder = build_read(s, rec).map_or(0.0, |b| b.0);
     let ask_psf = ask / rec.lotArea.0;
     (builder > 0.0 && ask_psf * (1.0 + T::BUY_CLOSING) <= builder, builder, ask_psf)
 }
@@ -104,12 +99,14 @@ fn sites_that_pencil(s: &GameState, p: &P, limit: f64) -> Value {
         if listed.contains(&bbl.as_str()) || !is_open_site(s, p, bbl, &build) { continue; }
         let Some(rec) = lots::resolve_rec(p, s, &mut snap, bbl) else { continue };
         if rec.class != AssetClass::Land || rec.bldgArea.0 > 0.0 || !(rec.lotArea.0 > 0.0) { continue; }
-        let (builder, scheme, winner) = land_read(s, &rec);
-        let Some((u, floors)) = scheme.filter(|_| winner && builder > 0.0) else { continue };
+        // (a lot whose price is a builder's own: the owner of any other asks more than its appraisal)
+        let (Some(mk), Some(kr)) = (mk.as_ref(), land::rec_of(&rec, &s.econ)) else { continue };
+        if crate::land::land_read(&kr, &crate::land::Ctx::new(mk)).1 != 0 { continue; }
+        let Some((builder, u, b)) = crate::month::screens::built_now(&kr, mk) else { continue };
         let v = round(lp.value(&rec));
-        // the winning scheme must carry the price with its closing costs, as the For sale filter asks
-        if !land_pencils(s, &rec, v).0 { continue; }
-        out.push((v, json!({ "bbl": bbl, "address": rec.address, "lotArea": rec.lotArea, "use": u, "floors": floors, "value": v, "builderPsf": builder })));
+        // the building must carry the price with its closing costs, as the For sale filter asks
+        if !(v > 0.0 && v / rec.lotArea.0 * (1.0 + T::BUY_CLOSING) <= builder) { continue; }
+        out.push((v, json!({ "bbl": bbl, "address": rec.address, "lotArea": rec.lotArea, "use": land::class_of(u), "floors": b.floors, "value": v, "builderPsf": builder })));
     }
     firmops::js_sort_by(&mut out, |a, b| a.0 - b.0);
     let n = if limit.is_nan() { 0 } else { max(0.0, limit) as usize };

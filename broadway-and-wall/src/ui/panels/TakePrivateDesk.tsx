@@ -41,6 +41,8 @@ const overWord = (premium: number, digits = 0) => {
 
 /** The firm whose desk opens unfolded, and how the list priced it: the one picked off the For sale list. */
 let wanted: { id: string; how: "cash" | "debt" } | null = null;
+/** Open a firm's page on the desk that buys it. */
+export function openFirmToBuy(id: string): void { wanted = { id, how: "debt" }; useStore.getState().openFirm(id); }
 
 export function TakePrivateDesk({ firmId }: { firmId: string }) {
   useNativeReads();

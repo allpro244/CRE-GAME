@@ -2,6 +2,7 @@
 import { useStore } from "@/state/store";
 import { useNativeReads } from "@/state/nativeReads";
 import { useReadInTurns } from "@/ui/readInTurns";
+import { openFirmToBuy } from "@/ui/panels/TakePrivateDesk";
 import { readOpenings, type Opening } from "@/ui/openings";
 
 export default function Openings({ leave }: { leave: () => void }) {
@@ -10,7 +11,7 @@ export default function Openings({ leave }: { leave: () => void }) {
   const read = useReadInTurns("openings", game, () => readOpenings(game, parcels), [game, parcels]);
   // (last January's are no openings today)
   const rows = read.late ? null : read.got;
-  const open = (o: Opening) => { const st = useStore.getState(); if (o.firm) st.openFirm(o.firm); else st.openProperty(o.bbl!, o.tab ?? "summary"); leave(); };
+  const open = (o: Opening) => { const st = useStore.getState(); if (o.firm) openFirmToBuy(o.firm); else st.openProperty(o.bbl!, o.tab ?? "summary"); leave(); };
   return (
     <table className="tb yr-open">
       <thead><tr><th>Openings</th><th className="n">Money</th></tr></thead>

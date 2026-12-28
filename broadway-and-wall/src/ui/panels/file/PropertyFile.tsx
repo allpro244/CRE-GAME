@@ -675,7 +675,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
   const atCost = h.yrApprY === undefined && costPaid(h) > 0;
   // (a building is also appraised the month it opens, and a deed the month a ground lease or a demolition changes it)
   const sold = h.sale?.offer?.contract ? h.sale.offer.price : null;
-  const basis = sold !== null && value === sold ? "contract price" : atCost ? "at cost until Jan" : `${monthLabel(h.yrApprM ?? 0).slice(0, 3)} appraisal`;
+  const basis = atCost ? "at cost until Jan" : `${monthLabel(h.yrApprM ?? 0).slice(0, 3)} appraisal`;
   const equityLine = ownedFigure(game, h, "Equity", equity, usd);
   const landNow = landValue(rec, game.econ);
   const noSale = whyNoSale(game, bbl, h);
@@ -684,7 +684,7 @@ function VitalsRaw({ f, game, parcels, onDesk, onBench, bench }: {
       <Vital q="Value" door={h.sale ? "Sale" : noSale ? undefined : "Sell"} on={bench === "sale"} onClick={noSale && !h.sale ? undefined : door("sale")}
         k={inJob > 0 ? `${m ? "Building" : "Land"} ${usd(value)}, job cost ${usd(inJob)}` : m ? `$${Math.round(value / Math.max(1, rec.bldgArea)).toLocaleString()}/sf, ${m.noi > 0 ? `${((m.noi / Math.max(1, value)) * 100).toFixed(1)}% cap` : "no income"}, ${basis}` : cap1(basis)}
         v={usd(value + inJob)}
-        sub={<>{gain !== null && <>Cost {usd(cost)}, {signed(gain)}<br /></>}{equityLine}{!atCost && !job && value !== sold && <><br />Range {band(bbl, value)}</>}{noSale && !h.sale && <><br />{noSale}</>}</>} />
+        sub={<>{gain !== null && <>Cost {usd(cost)}, {signed(gain)}<br /></>}{equityLine}{!atCost && !job && <><br />Range {band(bbl, value)}</>}{sold !== null && sold < value && <><br />Net worth counts the {usd(sold)} contract</>}{noSale && !h.sale && <><br />{noSale}</>}</>} />
       <Vital q="NOI" door={m ? "Income" : undefined} on={bench === "earn"} onClick={m ? door("earn") : undefined} k={m ? "Per year, in place" : f.leasedFee ? "Ground rent, per year" : onSite ? "Per year, building site" : "Per year, parking lot"}
         v={usd(noi)} bad={noi < 0}
         sub={debt.dsYr > 0 || cfFree < cf - 1 ? <>{debt.dsYr > 0 && <>Cash flow <span className={cf < 0 ? "pf-bad" : ""}>{usd(cf)}</span></>}

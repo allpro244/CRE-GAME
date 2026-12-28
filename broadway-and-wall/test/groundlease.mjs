@@ -49,7 +49,7 @@ check(E.ownedHoldingNoiYr(g, parcels, g.holdings[bbl]) === 600_000,
   "deed NOI is the ground coupon, not vacant-dirt zero");
 check(E.portfolioPropertyMonthlyCF(g, parcels) === 600_000 / 12,
   "portfolio property CF counts the ground rent");
-check(E.portfolioMonthlyCF({ ...g, cash: 0 }, parcels) === 600_000 / 12,
+check(E.portfolioMonthlyCF(g, parcels) === 600_000 / 12,
   "header CF / yr annualises the same coupon (no other firm debt here)");
 check(!E.isVacantLandLoanCollateral(g, g.holdings[bbl], rec),
   "a performing leased fee is not vacant land-loan collateral");

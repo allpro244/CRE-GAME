@@ -564,7 +564,8 @@ export function OwnAppraisal({ game, parcels, rec, h }: { game: GameState; parce
   useNativeReads();
   const br = marketValueBridge(game, rec, h.bbl, h.condition, parcels);
   if (!br) return null;
-  const jan = h.yrApprM === undefined && h.yrApprY !== undefined ? h.yrApprY * 12 : null, w = jan === null ? null : h.yrWhy;
+  // (a partner coming in keeps the price paid as the year's value: no January has struck one yet, credit.rs hold_mark)
+  const jan = h.yrApprM === undefined && h.yrApprY !== undefined && h.yrApprY * 12 > h.boughtM ? h.yrApprY * 12 : null, w = jan === null ? null : h.yrWhy;
   const hist = game.econ.history ?? [], at = (m: number) => hist.find((x) => x.q === m);
   const now = jan === null ? undefined : at(jan), was = jan === null ? undefined : at(Math.max(jan - 12, h.boughtM));
   const use = dominantUse(rec) as BuiltClass, cls = useLabel(rec).toLowerCase();

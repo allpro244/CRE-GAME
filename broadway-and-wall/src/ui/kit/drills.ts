@@ -5,6 +5,7 @@
  * engine functions the figure itself came from. If the engine does not
  * compute a line, the line is not here.
  */
+import { cashInterestMonthly } from "@/iface/gen/lenders";
 import { fundLive } from "@/ui/kit/Owner";
 import { fundFeeMonthly } from "@/iface/gen/fund";
 import type { BuiltClass, GameState, Holding } from "@/shared/engineTypes";
@@ -110,14 +111,15 @@ export const DRILLS: Record<DrillKey, (g: GameState, p: ParcelTable, a: DrillArg
   cf(g, p) {
     const fee = fundFeeMonthly(g) * 12;
     const prop = portfolioMonthlyCF(g, p) * 12 - fee;
-    const ga = firmOverheadMonthly(g, p) * 12;
+    const ga = firmOverheadMonthly(g, p) * 12, earned = cashInterestMonthly(g, g.cash) * 12;
     const m = buildModel(g, st().prevForDigest, p);
     return {
       title: "Yearly cash flow",
-      total: usd(prop + fee - ga),
+      total: usd(prop + fee + earned - ga),
       rows: [
-        row(fundLive(g) ? "Your share of buildings after loans, and interest earned" : "Buildings after loans, and interest earned", prop),
+        row(fundLive(g) ? "Your share of buildings, after loans" : "Buildings after loans", prop),
         ...(fee ? [row("Fund management fee", fee)] : []),
+        row("Interest earned", earned),
         row("Firm overhead", -ga),
         { label: "Cash · " + m.windowLabel, value: "", strong: true },
         ...m.cashRows.map((r) => row(r.label, r.amount)),

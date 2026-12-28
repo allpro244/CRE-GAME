@@ -205,17 +205,8 @@ pub fn hold_mark(month: f64, h: &mut Holding) {
 pub fn contract_price(h: &Holding) -> Option<f64> {
     h.sale.as_ref()?.offer.as_ref().filter(|o| o.contract == Some(true) && o.price.0 > 0.0).map(|o| o.price.0)
 }
-/// A building sold but not yet closed is worth no more than the buyer has signed for: a long-lived asset held for sale is
-/// carried at the lower of its book value and what the sale brings (ASC 360-10-35-43). Over the appraisal, the gain waits
-/// for the closing. The sale's own costs are booked as they are paid.
-pub(super) fn no_more_than_signed(h: &Holding, v: f64) -> f64 { contract_price(h).map_or(v, |c| min(v, c)) }
-/// What your building counts for everywhere: its appraisal (`appraised_from_rec`), or the price you have signed to sell it at.
-pub fn owned_holding_value_from_rec(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {
-    let v = appraised_from_rec(s, dv, rec, h);
-    no_more_than_signed(h, v)
-}
 /// value.ts ownedHoldingValueFromRec: the year's appraisal, what it cost until its first January, else the live mark
-pub fn appraised_from_rec(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {
+pub fn owned_holding_value_from_rec(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRecord, h: &Holding) -> f64 {
     let y = (s.month.0 / 12.0).floor();
     if h.yrApprY.is_some_and(|v| v.0 == y) { if let Some(v) = h.yrApprV { return v.0; } }
     if h.yrApprY.is_none() && cost_paid(h) > 0.0 { return cost_paid(h); }
@@ -225,6 +216,15 @@ pub fn appraised_from_rec(s: &mut GameState, dv: &mut DeskViews, rec: &ParcelRec
 pub fn owned_holding_value(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, h: &Holding) -> f64 {
     let Some(rec) = lots::resolve_rec(p, s, snap, &h.bbl) else { return 0.0 };
     owned_holding_value_from_rec(s, dv, &rec, h)
+}
+/// What a building counts for in your own net worth, and how far that is under its appraisal. One sold but not yet closed is
+/// worth no more than the buyer has signed for: a long-lived asset held for sale is carried at the lower of its book value
+/// and what the sale brings (ASC 360-10-35-43). Over the appraisal, the gain waits for the closing. The sale's own costs are
+/// booked as they are paid. A lender goes on reading the appraisal: a low price you signed is no reason for it to take less.
+pub fn carried_value(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, snap: &mut TownSnap, h: &Holding) -> (f64, f64) {
+    let v = owned_holding_value(s, dv, p, snap, h);
+    let cut = contract_price(h).map_or(0.0, |c| max(0.0, v - c));
+    (v - cut, cut)
 }
 
 // ---------------------------------------------------------------- the line

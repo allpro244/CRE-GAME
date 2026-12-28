@@ -94,6 +94,7 @@ fn live(s: &mut GameState) -> Vec<f64> {
     assert_eq!(by.iter().sum::<f64>(), r["nw1"].as_f64().unwrap() - r["nw0"].as_f64().unwrap(), "does not add up: {by:?}");
     by
 }
+const VALUES: usize = 2;
 const DEALS: usize = 5;
 const PARTNERS: usize = 6;
 const OVERHEAD: usize = 8;
@@ -123,6 +124,21 @@ fn a_joint_purchase_is_no_gain() {
         let by = live(s);
         assert!(by[DEALS].abs() < 0.05 * ask && by[PARTNERS].abs() < 0.05 * ask, "bought for {ask}: {by:?}");
     });
+    // and sold at half of what was paid, from a mark that has it: the building's loss is half its price, and half of that the fund's
+    record();
+    let firms: Vec<(String, String)> = with_held(|s| s.rivals.iter().filter(|r| r.failedM.is_none()).map(|r| (r.id.clone(), r.name.clone())).collect());
+    let mut said = String::new();
+    // (whichever firm would have it at that)
+    for (id, name) in firms {
+        with_held(|s| s.holdings.get_mut(&bbl).unwrap().sale = Some(serde_json::from_value(json!({ "ask": ask, "listedM": 0, "offer": { "price": (ask / 2.0).round(), "expiresM": 999, "from": name, "firmId": id } })).unwrap()));
+        said = act("acceptSaleOffer", json!([bbl]));
+        if with_held(|s| s.holdings.get(&bbl).is_none()) { break; }
+    }
+    with_held(|s| {
+        assert!(s.holdings.get(&bbl).is_none(), "{said}");
+        let by = live(s);
+        assert!((by[DEALS] + 0.5 * ask).abs() < 0.08 * ask && (by[PARTNERS] - 0.25 * ask).abs() < 0.05 * ask, "{ask} sold for half: {by:?}");
+    });
 }
 
 /// BOOKS-e: a lost deposit was in the G&A.
@@ -147,24 +163,52 @@ fn a_lost_deposit_has_its_line() {
 fn a_signed_price_is_what_it_is_worth() {
     hold("conserve-550991-m060.state.json.gz");
     record();
-    let (before, bbl, price) = with_held(|s| {
+    let sign = |s: &mut GameState, bbl: &str, price: f64| {
+        s.holdings.get_mut(bbl).unwrap().sale = Some(serde_json::from_value(json!({ "ask": price, "listedM": s.month.0, "offer": { "price": price, "expiresM": s.month.0 + 14.0, "from": "x", "firmId": "nobody", "contract": true } })).unwrap());
+    };
+    let (bbl, price) = with_held(|s| {
         let nw = worth(s);
         let (bbl, v) = s.holdings.0.iter().find(|(_, h)| h.fundOwned.is_none() && h.jv.is_none() && h.yrApprV.is_some_and(|v| v.0 > 1e5)).map(|(b, h)| (b.to_string(), h.yrApprV.unwrap().0)).unwrap();
-        let price = (v * 0.9).round();
-        s.holdings.get_mut(&bbl).unwrap().sale = Some(serde_json::from_value(json!({ "ask": v, "listedM": s.month.0, "offer": { "price": price, "expiresM": s.month.0 + 14.0, "from": "x", "firmId": "nobody", "contract": true } })).unwrap());
+        // (low enough that no January puts the appraisal under it)
+        let price = (v * 0.5).round();
+        sign(s, &bbl, price);
         assert!((nw - worth(s) - (v - price)).abs() < 1.0, "the mark did not move to the price");
         let by = live(s);
-        assert!((by[DEALS] + v - price).abs() < 1.5, "{by:?}");
-        (nw, bbl, price)
+        assert!((by[DEALS] + v - price).abs() < 1.5 && by[VALUES] == 0.0, "{by:?}");
+        // the buyer goes: what the signing took comes back on the same line
+        s.holdings.get_mut(&bbl).unwrap().sale = None;
+        assert_eq!((live(s)[DEALS], worth(s)), (0.0, nw));
+        // a lender still reads the appraisal
+        sign(s, &bbl, price);
+        lots::with_parcels(|p| {
+            let h = s.holdings.get(&bbl).unwrap().clone();
+            let mut dv = engine_rs::month::streetmonth::DeskViews::new(p);
+            assert_eq!(engine_rs::month::credit::owned_holding_value(s, &mut dv, p, &mut lots::TownSnap::new(s, p), &h), v);
+        });
+        (bbl, price)
     });
-    let _ = before;
-    // over the next January
-    for _ in 0..13 { month(); with_held(|s| lots::with_parcels(|p| {
-        let Some(h) = s.holdings.get(&bbl).filter(|h| h.sale.as_ref().is_some_and(|x| x.offer.as_ref().is_some_and(|o| o.contract == Some(true)))).cloned() else { return };
-        let mut dv = engine_rs::month::streetmonth::DeskViews::new(p);
-        let v = engine_rs::month::credit::owned_holding_value(s, &mut dv, p, &mut lots::TownSnap::new(s, p), &h);
-        assert!(v <= price, "month {}: {v} over the {price} it is sold at", s.month.0);
-    })); }
+    let mut januaries = 0;
+    for _ in 0..13 {
+        month();
+        with_held(|s| {
+            let h = s.holdings.get(&bbl).expect("still yours").clone();
+            assert!(h.sale.as_ref().and_then(|x| x.offer.as_ref()).is_some_and(|o| o.contract == Some(true)), "month {}: the contract is gone", s.month.0);
+            let carried = lots::with_parcels(|p| {
+                let mut dv = engine_rs::month::streetmonth::DeskViews::new(p);
+                engine_rs::month::credit::carried_value(s, &mut dv, p, &mut lots::TownSnap::new(s, p), &h).0
+            });
+            assert_eq!(carried, price, "month {}", s.month.0);
+            if s.month.0 % 12.0 == 0.0 {
+                januaries += 1;
+                let row = s.nwMonths.as_ref().unwrap().last().unwrap().clone();
+                let v = row.deeds.get(&bbl).cloned().unwrap_or_default();
+                // January's appraisal and what the contract takes off it leave the building where it was, and its causes add up
+                assert!((v[VALUES].0 + v[DEALS].0).abs() < 1.5, "{v:?}");
+                if v.len() > 7 { assert!((v[VALUES].0 - v[7..].iter().map(|x| x.0).sum::<f64>()).abs() < 1.5, "{v:?}"); }
+            }
+        });
+    }
+    assert_eq!(januaries, 1);
 }
 
 /// BOOKS-c: the two years the town's flats live before the game opens were booked in the first month of the record.

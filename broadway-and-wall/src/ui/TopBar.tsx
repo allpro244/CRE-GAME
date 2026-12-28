@@ -9,7 +9,7 @@ import { nwOf, standingOf } from "@/ui/derive";
 import type { Standing } from "@/shared/types/engine/standing";
 import { openViewOn } from "@/ui/panels/shared";
 import { firmBookStress, firmOverheadMonthly } from "@/iface/gen/sim";
-import { firmCfMonthly, freeRentNow } from "@/ui/kit/derive";
+import { barCfMonthly, freeRentNow } from "@/ui/kit/derive";
 import { portfolioOccupancy } from "@/iface/gen/leasing";
 import { usd, pct } from "./format";
 import { nextDue } from "./nextDue";
@@ -216,7 +216,7 @@ export default function TopBar() {
     // account every month without ever appearing here, so an $81K readout sat
     // over a firm clearing ~$30K. Same function the tick charges.
     // Once per state: next month's ΔCF reads this month's back from the cache.
-    const firmCf = (g: typeof deferredGame) => firmCfMonthly(g, parcels!);
+    const firmCf = (g: typeof deferredGame) => barCfMonthly(g, parcels!);
     const free = parcels ? freeRentNow(deferredGame, parcels) : null;
     const cf = parcels ? firmCf(deferredGame) : 0;
     const line = parcels ? locLimit(deferredGame, parcels) : 0;

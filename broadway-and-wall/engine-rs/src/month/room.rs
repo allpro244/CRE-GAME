@@ -359,10 +359,6 @@ pub fn in_place_noi_as(s: &GameState, rec: &ParcelRecord, bbl: &str, price: f64,
 /// until its first January, else its live mark (credit.rs live_holding_value). That reads the state through
 /// `&mut` (its desk views), so it reads a copy here: nothing it writes is a fact of the game.
 pub(super) fn owned_holding_value(s: &GameState, rec: &ParcelRecord, h: &Holding) -> f64 {
-    let v = appraised(s, rec, h);
-    super::credit::no_more_than_signed(h, v)
-}
-fn appraised(s: &GameState, rec: &ParcelRecord, h: &Holding) -> f64 {
     let y = (s.month.0 / 12.0).floor();
     if h.yrApprY.is_some_and(|v| v.0 == y) { if let Some(v) = h.yrApprV { return v.0; } }
     if h.yrApprY.is_none() && super::credit::cost_paid(h) > 0.0 { return super::credit::cost_paid(h); }

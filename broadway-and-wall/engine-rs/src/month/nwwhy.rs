@@ -30,21 +30,23 @@ pub(super) fn books_from(s: &GameState) -> f64 { s.booksMonthly.as_ref().and_the
 /// What a deed is to the player at a mark: its value, its loans, the money sunk in a job on it past the job's loan, the
 /// leasing commissions owed on it, the player's part of all that, the month it was bought (none: not held), and the live
 /// fund's share of one it owns with the player, whose money is the fund's and in no flow of the player's.
+/// `cut`: how far a signed sale holds the value under the appraisal (credit.rs carried_value).
 #[derive(Clone, Copy, Default)]
-struct Pos { value: f64, debt: f64, job: f64, owed: f64, yours: f64, bought: Option<f64>, building: bool, co: f64 }
+struct Pos { value: f64, debt: f64, job: f64, owed: f64, yours: f64, bought: Option<f64>, building: bool, co: f64, cut: f64 }
 impl Pos {
     fn write(&self) -> Vec<JsNum> {
         let mut v = [self.value, self.debt, self.job, self.owed, self.yours, self.bought.unwrap_or(f64::NAN), if self.building { 1.0 } else { 0.0 }].map(JsNum).to_vec();
-        if self.co > 0.0 { v.push(JsNum(self.co)); }
+        if self.co > 0.0 || self.cut > 0.0 { v.push(JsNum(self.co)); }
+        if self.cut > 0.0 { v.push(JsNum(self.cut)); }
         v
     }
     fn read(v: &[JsNum]) -> Pos {
         let at = |i: usize| v.get(i).map_or(0.0, |x| x.0);
-        Pos { value: at(0), debt: at(1), job: at(2), owed: at(3), yours: at(4), bought: Some(at(5)).filter(|x| x.is_finite()), building: at(6) == 1.0, co: at(7) }
+        Pos { value: at(0), debt: at(1), job: at(2), owed: at(3), yours: at(4), bought: Some(at(5)).filter(|x| x.is_finite()), building: at(6) == 1.0, co: at(7), cut: at(8) }
     }
     fn add(&mut self, o: &Pos) {
         self.value += o.value; self.debt += o.debt; self.job += o.job; self.owed += o.owed; self.yours += o.yours;
-        self.bought = self.bought.or(o.bought); self.building |= o.building; self.co = self.co.max(o.co);
+        self.bought = self.bought.or(o.bought); self.building |= o.building; self.co = self.co.max(o.co); self.cut += o.cut;
     }
 }
 
@@ -75,7 +77,7 @@ fn look(s: &mut GameState, p: &JsMap<ParcelRecord>) -> Now {
     for x in s.leasingPayables.as_deref().unwrap_or(&[]) { put(&x.bbl, Pos { owed: x.amount.0, yours: -x.amount.0, ..Pos::default() }); }
     let live = super::fund::live(s);
     let (nw, gav) = monthclose::portfolio_mark_seen(s, p, &mut |t| match t {
-        Term::Deed(h, value, debt, yours) => put(&h.bbl, Pos { value, debt, yours, bought: Some(h.boughtM.0), co: super::fund::co_share(h, live), ..Pos::default() }),
+        Term::Deed(h, value, cut, debt, yours) => put(&h.bbl, Pos { value, cut, debt, yours, bought: Some(h.boughtM.0), co: super::fund::co_share(h, live), ..Pos::default() }),
         Term::Job(bbl, job, yours) => put(bbl, Pos { job, yours, building: true, ..Pos::default() }),
         Term::Lent(x) => lent += x,
     });
@@ -153,12 +155,12 @@ fn split(s: &GameState, mark: &NwMark, now: &Now) -> ([f64; CAUSES.len()], JsMap
             c[BUILDING] = f[3] + f[9] + dv - dd + dj;
             c[DEALS] = money;
         } else {
-            // a sale signed under the appraisal: the loss is the sale's, in the month it is signed (credit.rs contract_price)
-            let signed = dv < 0.0 && s.holdings.get(b).and_then(super::credit::contract_price) == Some(z.value);
-            c[if signed { DEALS } else { VALUES }] = dv;
+            // (what a signed sale holds it under the appraisal by is the sale's, in the month it is signed, and back if the buyer goes)
+            let cut = z.cut - a.cut;
+            c[VALUES] = dv + cut;
             c[LOANS] += f[9] - dd;
             c[BUILDING] = f[3] + dj;
-            c[DEALS] += money;
+            c[DEALS] = money - cut;
         }
         // what the player's own place and purse moved by, less all of it at the whole building's figures: the partners' part
         let yours = z.yours - a.yours + f.iter().sum::<f64>();

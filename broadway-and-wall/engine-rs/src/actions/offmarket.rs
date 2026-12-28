@@ -80,6 +80,15 @@ pub(super) fn shut_door_with_owner(s: &mut GameState, p: &P, bbl: &str, offence:
     }
 }
 
+/// What an owner who says no to `price` says it would take, as a person puts it: the price it would name (its least, `reserve`,
+/// and the room it leaves itself to come down), to two figures. It said no and nothing else, and the next bid was a guess.
+fn what_it_takes(price: f64, reserve: f64) -> String {
+    let ask = reserve * (1.0 + T::OWNER_ROOM);
+    let unit = crate::fmath::pow(10.0, crate::fmath::log10(ask).floor() - 1.0);
+    let near = money(round(ask / unit) * unit);
+    if price * 2.0 < ask { format!("Nowhere near. It would take something like {near}.") } else { format!("Not at that. It would take closer to {near}.") }
+}
+
 /// actions.ts submitBlindBid + bidBlind: a number to an owner who asked for a bid, or who said it was not selling.
 pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) -> Outcome {
     if let Some(e) = cold_refusal(s, p, bbl) { return Outcome::err(e); }
@@ -128,6 +137,7 @@ pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) ->
     if unasked && !named {
         let last = probes >= UNASKED_BIDS;
         if last { let na = s.approaches.get_mut(bbl).unwrap(); na.no = None; na.reserve = None; }
+        else { s.approaches.get_mut(bbl).unwrap().say = Some(what_it_takes(price, reserve)); }
         crate::month::talklog::note_deed_talk(s, bbl, "refused", Some(price), None, None);
         news(s, NewsItemKind::Info, format!("{ad}: the owner said no to {}.{}", money(price), if last { " They will not read another offer for now." } else { "" }));
         return msg("Owner declined.");
@@ -151,6 +161,7 @@ pub(super) fn submit_blind_bid(s: &mut GameState, p: &P, bbl: &str, bid: f64) ->
         return msg("Owner named a price.");
     }
     if !ends {
+        s.approaches.get_mut(bbl).unwrap().say = Some(what_it_takes(price, reserve));
         crate::month::talklog::note_deed_talk(s, bbl, "refused", Some(price), None, None);
         news(s, NewsItemKind::Info, format!("{ad}: bid declined, no counter."));
         return msg("Owner declined.");

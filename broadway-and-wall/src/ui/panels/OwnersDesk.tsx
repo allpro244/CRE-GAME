@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 import { useStore } from "@/state/store";
 import { jobBuilt } from "@/shared/cityJobs";
 import { holdersUnderPressure } from "@/iface/gen/holderLife";
-const WHY = { estate: "Estate", buyout: "Partner buyout", maturity: "Loan matures within 12 mo", dissolved: "Partnership dissolved", retired: "Owner retiring", divorce: "Divorce" } as const;
+/** Why an owner may sell, off the public record. */
+export const WHY_SELL = { estate: "Estate", buyout: "Partner buyout", maturity: "Loan matures within 12 mo", dissolved: "Partnership dissolved", retired: "Owner retiring", divorce: "Divorce" } as const;
 import { resolveRec } from "@/iface/gen/value";
 import { allOwners } from "@/iface/gen/ownership";
 import type { OwnerView } from "@/shared/engineTypes";
@@ -86,7 +87,7 @@ export function Owners({ only: onlyIn, q = "" }: { only?: "all" | "firms" | "pri
           <thead><tr><th>Likely sellers</th><th>Reason</th><th className="n">Buildings</th></tr></thead>
           <tbody>
             {likely.slice(0, 5).map((x) => (
-              <tr key={x.h.id}><td>{capFirst(x.h.name)}</td><td>{x.why.map((w) => WHY[w]).join(", ")}</td><td className="n">{x.n}</td></tr>
+              <tr key={x.h.id}><td>{capFirst(x.h.name)}</td><td>{x.why.map((w) => WHY_SELL[w]).join(", ")}</td><td className="n">{x.n}</td></tr>
             ))}
             {likely.length > 5 && <tr><td colSpan={3}>{likely.length - 5} more</td></tr>}
           </tbody>

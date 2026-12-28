@@ -17,6 +17,7 @@ import { useCardWait, useNativeReads } from "@/state/nativeReads";
 import { Causes, closeOf, moved } from "@/ui/why/NetWorthWhy";
 import { CAUSES, nwMoveOf } from "@/ui/why/nwMove";
 import { comingUp } from "@/ui/why/coming";
+import Openings from "@/ui/why/Openings";
 
 /**
  * THE YEAR, READ IN TEN SECONDS: what net worth did and why, the buildings behind it, and what the next twelve months hold.
@@ -62,6 +63,7 @@ export default function YearReview() {
           {got.length > 0 && <span>Reached <b>{got.join(", ")}</b></span>}
         </div>
         {y === latest && !game.setup?.sandbox && !game.spectator && !decided && <div className="yr-goal">{isLive(game.goal) ? <GoalNow leave={dismiss} offer /> : <GoalPick />}</div>}
+        {now && y === latest && !game.spectator && <Openings leave={dismiss} />}
         <div className="yr-cols">
           {m && <Causes key={y} m={m} start={closeOf(t.from)} end={now ? "Now" : closeOf(t.to)} compact />}
           <div>

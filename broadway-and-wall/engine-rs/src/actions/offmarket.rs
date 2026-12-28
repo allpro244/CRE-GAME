@@ -38,7 +38,7 @@ fn hang_up_with_holder(s: &mut GameState, p: &P, id: &str) {
     let bbls: Vec<String> = s.approaches.0.iter().map(|(b, _)| b.clone()).collect();
     for b in bbls {
         let hid = { let mut sn = lots::TownSnap::new(s, p); owners::holder_of(s, p, &mut sn, &b).map(|h| h.id) };
-        if hid.as_deref() != Some(id) { continue; }
+        if hid.as_deref() != Some(id) || s.talks.as_ref().and_then(|t| t.get(&b)).is_some_and(|t| t.agreed == Some(true)) { continue; }
         let a = s.approaches.get_mut(&b).unwrap();
         a.refused = true;
         (a.no, a.say, a.callM) = (None, None, None);

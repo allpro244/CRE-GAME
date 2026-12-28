@@ -317,7 +317,8 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
             let lot = lot_for(&rec);
             super::maturities::foreclosure_sale(s, lp, recs, &rec, bbl, mark, max(claim, hold), lot.as_ref())
         });
-        let px = if bid { px } else { round(min(max(0.0, mark), max(0.0, claim))) };
+        let credit = round(min(max(0.0, mark), max(0.0, claim)));
+        let px = if bid { px } else { credit };
         gross += px;
         taken += 1;
         {
@@ -340,9 +341,17 @@ fn accelerate(s: &mut GameState, dv: &mut DeskViews, p: &JsMap<ParcelRecord>, sn
         let lender = s.facility.as_ref().unwrap().lender.clone();
         // (the pool is sold for one debt: what it left is said for them all, below)
         if let Some(e) = s.exits.last_mut() { e.takenBy = Some(lender.clone()); }
-        let r = super::insolvency::Reo { lender, loan_basis: Some(min(mark, px)), reserve: 0.0, reo_loss: 0.0, share: None, kept: None };
-        let buyer = super::insolvency::convey_foreclosed(s, p, &rec, px, bid, winner, &seller, mark, &r, None);
-        if buyer.is_none() { reo.push((bbl.clone(), px)); }
+        let r = |px: f64| super::insolvency::Reo { lender: lender.clone(), loan_basis: Some(min(mark, px)), reserve: 0.0, reo_loss: 0.0, share: None, kept: None };
+        let buyer = super::insolvency::convey_foreclosed(s, p, &rec, px, bid, winner, &seller, mark, &r(px), None);
+        if buyer.is_none() {
+            // (a bidder that could not close paid nothing: the lender holds it for its claim, and so does the record)
+            if bid {
+                super::insolvency::convey_foreclosed(s, p, &rec, credit, false, None, &seller, mark, &r(credit), None);
+                gross += credit - px;
+                if let Some(e) = s.exits.last_mut() { (e.price, e.gain) = (JsNum(credit), JsNum(credit - e.basis.0)); }
+            }
+            reo.push((bbl.clone(), credit));
+        }
     }
     let (balance, lender, recourse) = { let f = s.facility.as_ref().unwrap(); (f.balance.0, f.lender.clone(), f.recourse) };
     let costs = round(gross * RECEIVER_COST);

@@ -80,7 +80,9 @@ fn the_first_lender_gives_its_own_notice() {
             (z.holder, z.arrearsMs) = (Some(MEZZ.into()), Some(JsNum(3.0)));
             h.mezz = Some(Nullable::Val(z));
             s.workouts = Some(serde_json::from_value(json!({ DEED: { "bbl": DEED, "lender": MEZZ, "junior": true, "startM": m - 1.0, "stage": stage, "cause": "arrears",
-                "cure": 1000, "decideM": m + 5.0, "saleM": m + 5.0, "asks": 0, "missedMs": 0 } })).unwrap());
+                "cure": 1000, "decideM": m + 5.0, "saleM": m + 5.0, "asks": 0, "missedMs": 0, "accrued": 5_000 } })).unwrap());
+            let mezz = |s: &GameState| s.holdings.get(DEED).unwrap().mezz.as_ref().unwrap().val().unwrap().balance.0;
+            let was = mezz(s);
             broke(s);
             s.month.0 += 1.0;
             let mut snap = lots::TownSnap::new(s, p);
@@ -88,7 +90,34 @@ fn the_first_lender_gives_its_own_notice() {
             playerloans::tick_loan(s, &mut DeskViews::new(p), p, &mut snap, rec.as_ref(), DEED, 0.0, &mut 0.0);
             let f = file(s).unwrap();
             assert_eq!(f["lender"], json!(whose), "with the mezzanine lender's at {stage}");
+            if stage == "notice" { assert!(mezz(s) >= was + 5_000.0, "the interest its default ran up is gone"); }
             if stage == "notice" { assert!(s.news.iter().any(|n| n.text.contains(BANK) && n.text.contains("opened a default file"))); }
+        });
+    }
+}
+
+/// Nor on the mezzanine loan's missed payments, while the mortgage is in default on a building worth less than both.
+#[cfg_attr(test, test)]
+fn nor_on_the_loan_behind_it() {
+    for (times, paid) in [(0.6, false), (3.0, true)] {
+        town(|s, p| {
+            let m = s.month.0;
+            let h = s.holdings.get_mut(DEED).unwrap();
+            let l = h.loan.val_mut().unwrap();
+            l.maturityM = JsNum(m + 60.0);
+            let mut z = l.clone();
+            (z.holder, z.arrearsMs, z.pastDue) = (Some(MEZZ.into()), Some(JsNum(2.0)), Some(JsNum(50_000.0)));
+            let owed = l.balance.0 + z.balance.0;
+            h.mezz = Some(Nullable::Val(z));
+            worth(s, DEED, owed * times);
+            s.workouts = Some(serde_json::from_value(json!({ DEED: { "bbl": DEED, "lender": BANK, "startM": m - 1.0, "stage": "notice", "cause": "arrears",
+                "cure": 1000, "decideM": m + 5.0, "asks": 0, "missedMs": 0 } })).unwrap());
+            flush(s);
+            let mut snap = lots::TownSnap::new(s, p);
+            let rec = lots::resolve_rec(p, s, &mut snap, DEED).unwrap();
+            playerloans::service_mezz(s, &mut DeskViews::new(p), p, &mut snap, &rec, DEED);
+            let left = s.holdings.get(DEED).unwrap().mezz.as_ref().unwrap().val().unwrap().pastDue.map_or(0.0, |v| v.0);
+            assert_eq!(left == 0.0, paid, "worth {times} of its debt: {left} still owed");
         });
     }
 }
@@ -117,12 +146,13 @@ fn a_low_bid_leaves_you_no_worse_than_none() {
         assert!(li.reoSurplus.is_some() && li.reserve.unwrap().0 > v / 2.0, "they hold it for a price");
         assert!(s.news.iter().any(|n| n.text.contains("turned down the best bid")), "{}", s.news[0].text);
         // and what it resells for is on the record of its sale, taxed, and among the building's deals in the net worth report
+        s.nwMark = Some(serde_json::from_value(json!({ "m": s.month, "nw": 0, "deeds": {}, "firm": [], "flow": {} })).unwrap());
         let cash = s.cash.0;
         portfolios::settle_reo_surplus(s, DEED, li.reoSurplus.as_ref(), v);
         let r = serde_json::to_value(s.exits.last().unwrap()).unwrap()["resold"].clone();
         assert_eq!(r["cash"].as_f64().unwrap() - r["tax"].as_f64().unwrap(), s.cash.0 - cash);
         assert!(s.news[0].text.contains(e["address"].as_str().unwrap()), "{}", s.news[0].text);
-        if let Some(f) = s.nwMark.as_ref() { assert!(f.flow.get(DEED).is_some_and(|x| x[6].0 >= r["cash"].as_f64().unwrap()), "booked to no building"); }
+        { let f = s.nwMark.as_ref().unwrap(); assert!(f.flow.get(DEED).is_some_and(|x| x[6].0 >= r["cash"].as_f64().unwrap()), "booked to no building"); }
     });
 }
 
@@ -146,6 +176,7 @@ fn nor_does_one_at_a_receivers_sale() {
 #[cfg(not(test))]
 fn main() {
     no_last_cash_goes_on_a_hopeless_loan();
+    nor_on_the_loan_behind_it();
     the_first_lender_gives_its_own_notice();
     a_low_bid_leaves_you_no_worse_than_none();
     nor_does_one_at_a_receivers_sale();

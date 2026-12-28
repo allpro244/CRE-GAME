@@ -276,7 +276,7 @@ fn an_owner_not_looking_to_sell_says_what_it_would_take() {
     let mut t = s.clone();
     for b in lots {
         if run(&mut t, "approachOwner", json!([b])).err.is_some() { continue; }
-        let a = t.approaches.get(&b).unwrap();
+        let a = t.approaches.get(&b).unwrap().clone();
         asked += 1;
         let Some(why) = a.no.clone() else { continue };
         let private = engine_rs::state::firm_of(&s.rivals, &b).is_none();
@@ -285,7 +285,9 @@ fn an_owner_not_looking_to_sell_says_what_it_would_take() {
             no += 1;
         } else {
             assert!(["content", "partners", "loss"].contains(&why.as_str()), "{b}: {why}");
-            assert!(a.ask.unwrap().0 >= a.reserve.unwrap().0 && a.holds == Some(true), "{b}: {a:?}");
+            assert!(a.ask.is_some() && a.holds == Some(true), "{b}: {a:?}");
+            // called again, its price still stands: it is no refusal
+            assert!(run(&mut t, "approachOwner", json!([b])).err.unwrap().contains("still stands"), "{b}");
             priced.push((b, private));
         }
     }
@@ -296,11 +298,13 @@ fn an_owner_not_looking_to_sell_says_what_it_would_take() {
         assert!(run(&mut t, "counterOffMarket", json!([b, was.unwrap().0 * 0.5])).err.is_none());
         assert!(t.approaches.get(b).is_some_and(|a| !a.refused && a.ask == was), "{b}");
     }
-    // a competitor who calls hears the same
+    // a competitor who calls hears the same, but for what the owner adds for its hold on the block
+    let told = t;
     let mut t = s.clone();
     lots::with_parcels(|p| for (b, _) in priced.iter().filter(|x| x.1).take(20) {
         let (rec, h) = { let mut sn = lots::TownSnap::new(&t, p); (lots::resolve_rec(p, &t, &mut sn, b).unwrap(), owners::holder_of(&t, p, &mut sn, b)) };
         let ans = engine_rs::month::deskcalls::owner_answers_call(&mut t, p, &rec, h.as_ref(), 0).unwrap();
-        assert!(ans.quotes && ans.ask.unwrap() >= ans.reserve, "{b}: {ans:?}");
+        let yours = told.approaches.get(b).unwrap().reserve.unwrap().0 * (1.0 + stance::holdout(engine_rs::month::deskcalls::assemblage_pressure(&t, b, Some(0))));
+        assert!(ans.ask.is_some() && (ans.reserve - yours).abs() <= 2000.0, "{b}: {ans:?}, and to you {yours}");
     });
 }

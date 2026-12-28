@@ -280,7 +280,7 @@ fn approach_owner(s: &mut GameState, p: &P, bbl: &str) -> Outcome {
         let shut = match prior.coldUntilM.filter(|_| prior.refused) { Some(c) => prior.callM.filter(|_| prior.no.is_some()).map_or(c.0, |d| min(c.0, d.0)), None => prior.q.0 + 6.0 };
         if month < shut {
             let yrs = (shut - month) / 12.0;
-            if let (true, Some(said)) = (prior.no.is_some(), prior.say.as_ref()) {
+            if let (true, Some(said)) = (prior.refused && prior.no.is_some(), prior.say.as_ref()) {
                 // (the later day is in its own words: two in one answer read as a contradiction)
                 if prior.callM.is_some_and(|d| d.0 > shut) { return Outcome::err(format!("The owner already said no: \"{said}\" You can send an offer now.")); }
                 return Outcome::err(format!("The owner already said no: \"{said}\" You can ask again from {}, or send an offer now.", crate::month::econ::month_label(shut)));

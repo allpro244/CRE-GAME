@@ -883,10 +883,11 @@ function PriceLine({ apLabel, lo, hi, step, value, onChange, locked, ap, ask, as
   const x = xOf(value);
   // The ask and the seller's number share a line. Close together, each label
   // hangs off its own side of the gap so they never print over each other.
-  const lblAsk = ask !== null ? xOf(ask) : 0, lblThem = their !== null ? xOf(their) : 0;
+  const inside = (at: number) => Math.max(48, Math.min(W - 48, at));
+  const lblAsk = ask !== null ? inside(xOf(ask)) : 0, lblThem = their !== null ? inside(xOf(their)) : 0;
   const tight = ask !== null && their !== null && Math.abs(lblAsk - lblThem) < 96;
   const mid = (lblAsk + lblThem) / 2;
-  const side = (at: number, left: boolean) => (!tight ? { x: Math.max(48, Math.min(W - 48, at)), textAnchor: "middle" as const }
+  const side = (at: number, left: boolean) => (!tight ? { x: at, textAnchor: "middle" as const }
     : left ? { x: Math.min(at + 4, mid - 4), textAnchor: "end" as const } : { x: Math.max(at - 4, mid + 4), textAnchor: "start" as const });
   const ticks = (() => {
     const n = W < 560 ? 3 : 5, out: number[] = [];

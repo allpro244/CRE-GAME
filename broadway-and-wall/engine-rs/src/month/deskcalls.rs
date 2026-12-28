@@ -323,7 +323,14 @@ pub fn desk_calls(s: &mut GameState, p: &P) -> Vec<DeskCall> {
         desk.first.extend(named.into_iter().filter_map(|b| lot_at.get(b)));
         let mut due: Vec<String> = r.doors.iter().flat_map(|m| &m.0).filter(|(_, v)| v.0 <= t).map(|(k, _)| k.clone()).collect();
         due.sort();
-        for b in due { desk.first.extend(lot_at.get(b.as_str())); s.rivals[i].doors.as_mut().unwrap().remove(&b); }
+        // (the price its owner named goes with the door: a firm that never forgot it never called again, though the owner's loan had
+        // fallen due since or the building had another owner)
+        for b in due {
+            desk.first.extend(lot_at.get(b.as_str()));
+            let r = &mut s.rivals[i];
+            r.doors.as_mut().unwrap().remove(&b);
+            if let Some(n) = r.namedAsk.as_mut() { n.remove(&b); }
+        }
         desks.push(desk);
     }
 

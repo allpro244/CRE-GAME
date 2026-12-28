@@ -60,6 +60,7 @@ fn a_new_building_opens_in_its_own_condition() {
         let month = s.month;
         for (id, b) in &jobs {
             let Some(r) = s.rivals.iter_mut().find(|r| r.id == *id) else { continue };
+            s.deedCond.get_or_insert_with(engine_rs::state::JsMap::new).set(b, serde_json::from_value(json!({ "q": 0.3, "m": month })).unwrap());
             r.cond.get_or_insert_with(engine_rs::state::JsMap::new).set(b, serde_json::from_value(json!({ "grade": "obsolete", "m": month, "q": 0.3, "c0": 0.7 })).unwrap());
         }
     });
@@ -72,6 +73,7 @@ fn a_new_building_opens_in_its_own_condition() {
             if r.deliveredM.as_ref().and_then(|d| d.get(b)) != Some(&s.month) { continue; }
             opened += 1;
             assert!(r.cond.as_ref().is_none_or(|c| c.get(b).is_none()), "{b} opened with the old building's condition");
+            assert!(s.deedCond.as_ref().is_none_or(|c| c.get(b).is_none()), "{b}: the city still has the old building's condition");
         });
     }
     println!("{opened} opened");

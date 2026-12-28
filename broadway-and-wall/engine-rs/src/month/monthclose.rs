@@ -30,7 +30,10 @@ pub fn close_exchanges(s: &mut GameState) {
             s.cash = JsNum(s.cash.0 - tax);
             s.taxesPaid = JsNum(s.taxesPaid.0 + tax);
             log_books(s, "taxes", tax);
-            super::sale::note_sale_tax(s, recognised, tax);
+            // (the losing buildings' part of what was not replaced is a loss of the year, and the tax is on the rest)
+            let loss = or0(ex.loss) * recognised / ex.rolledGain.0;
+            super::sale::note_sale_tax(s, recognised + loss, tax);
+            super::sale::note_sale_tax(s, -loss, 0.0);
         }
         let sale = match &ex.what { Some(w) if !w.is_empty() => format!(" ({w})"), _ => String::new() };
         let replaced = or0(ex.replaced);

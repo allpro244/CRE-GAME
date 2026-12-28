@@ -4718,6 +4718,8 @@ export type Exchange1031 = {
     replaced?: number;
     rolled?: number;
     what?: string;
+    /** What the package's losing buildings lost, already off `rolledGain`. */
+    loss?: number;
 };
 /** What lending did, a month at a time (engine-rs/src/month/creditnews.rs). A record: nothing in the engine decides on it. */
 export interface CreditLog {

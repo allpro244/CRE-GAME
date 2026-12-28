@@ -361,9 +361,11 @@ pub fn apply_exchange_replacement(s: &mut GameState, deeds: &[(String, f64)], wh
 }
 
 /// actions.ts openExchange: every taxable sale opens its own 1031; a building bought earlier this month counts toward it.
-pub fn open_exchange(s: &mut GameState, deferred_tax: f64, rolled_gain: f64, min_price: f64, what: &str, sold: &[String]) {
+pub fn open_exchange(s: &mut GameState, deferred_tax: f64, rolled_gain: f64, min_price: f64, what: &str, sold: &[String]) { open_exchange_net(s, deferred_tax, rolled_gain, 0.0, min_price, what, sold) }
+/// The same for a package with buildings sold at a loss in it: `rolled_gain` is net of `loss`, the tax is on the winners.
+pub fn open_exchange_net(s: &mut GameState, deferred_tax: f64, rolled_gain: f64, loss: f64, min_price: f64, what: &str, sold: &[String]) {
     let e = Exchange1031 { deferredTax: JsNum(deferred_tax), rolledGain: JsNum(rolled_gain), minPrice: JsNum(min_price),
-        deadlineM: JsNum(s.month.0 + super::tables::EXCHANGE_WINDOW_M), replaced: Some(JsNum(0.0)), rolled: Some(JsNum(0.0)), what: Some(what.to_string()) };
+        deadlineM: JsNum(s.month.0 + super::tables::EXCHANGE_WINDOW_M), replaced: Some(JsNum(0.0)), rolled: Some(JsNum(0.0)), what: Some(what.to_string()), loss: (loss > 0.0).then_some(JsNum(loss)) };
     let mut all = std::mem::take(&mut s.exchanges);
     all.push(e);
     all.sort_by(|a, b| a.deadlineM.0.partial_cmp(&b.deadlineM.0).unwrap_or(std::cmp::Ordering::Equal));

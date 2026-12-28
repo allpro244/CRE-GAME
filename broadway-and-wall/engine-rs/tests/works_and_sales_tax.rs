@@ -136,3 +136,20 @@ fn a_loss_on_a_sale_comes_off_the_year() {
     // gains alone: nothing comes back
     assert_eq!(january(0.0, &[(400_000.0, 80_000.0)]), (0.0, 0.0));
 }
+
+/// A package's 1031 that nothing was bought for: its winners' tax falls due, and its losers' loss comes off it in January.
+#[test]
+fn a_package_that_replaced_nothing_nets_its_losers() {
+    hold();
+    with(|s| {
+        s.month = JsNum(120.0);
+        (s.exchanges, s.exchangeBuys, s.salesTax) = (Vec::new(), None, None);
+        // $1M gained on one building ($200K of tax), $500K lost on the other
+        sale::open_exchange_net(s, 200_000.0, 500_000.0, 500_000.0, 4e6, "the package", &[]);
+        s.month = JsNum(s.exchanges[0].deadlineM.0 + 1.0);
+        let paid = s.taxesPaid.0;
+        monthclose::close_exchanges(s);
+        assert_eq!(s.taxesPaid.0 - paid, 200_000.0);
+        assert_eq!(sale::net_year_sales(s, 11.0), (100_000.0, 0.0));
+    });
+}

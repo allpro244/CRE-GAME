@@ -263,8 +263,10 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
         return Outcome::err("This package now mixes fund buildings and your own: conflict with the fund's investors. Withdraw it and sell each building separately.");
     }
     let into_fund = !live.is_empty() && on_fund_book(s, &live[0]);
-    let exchange = !into_fund;
+    // (a package sold at a loss has no gain to put off: its buildings are taxed as sold, and January nets them)
+    let exchange = !into_fund && book.legs.iter().map(|l| l.p.gain).sum::<f64>() > 0.0;
     let taxed: f64 = book.legs.iter().map(|l| l.p.tax).sum();
+    let lost: f64 = book.legs.iter().map(|l| max(0.0, -l.p.gain)).sum();
     let (mut cash_to_you, mut tax_total, mut gain_total, mut to_fund) = (0.0, 0.0, 0.0, 0.0);
     if into_fund && s.fund.as_ref().and_then(|f| f.val()).is_some() {
         let net = book.legs.iter().fold(0.0, |a, l| a + l.p.to_seller);
@@ -283,7 +285,7 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
             if f.balance.0 <= 0.0 { s.facility = None; }
         }
         gain_total += leg.p.gain;
-        // (losses closing into an exchange are not recognised either: 26 USC 1031(c))
+        // (losses closing into an exchange wait with the gains: 26 USC 1031(c))
         if !(exchange && taxed > 0.0) { let g = crate::month::sale::sponsors_gain(s, &h, leg.price); crate::month::sale::note_sale_tax(s, g, leg.p.tax); }
         tax_total += leg.p.tax;
         crate::month::fund::log_books_deed(s, "sold", leg.p.to_seller + leg.p.kick + leg.p.break_fee, bbl, into_fund);
@@ -329,7 +331,7 @@ fn accept_portfolio_bid(s: &mut GameState, p: &P, who: &str) -> Outcome {
     while s.exits.len() > 200 { s.exits.remove(0); }
     s.cash = JsNum(s.cash.0 + cash_to_you);
     if exchange && tax_total > 0.0 {
-        crate::month::sale::open_exchange(s, tax_total, gain_total, price, &format!("the {}-building package", live.len()), &live);
+        crate::month::sale::open_exchange_net(s, tax_total, gain_total, lost, price, &format!("the {}-building package", live.len()), &live);
     } else if tax_total > 0.0 {
         s.cash = JsNum(s.cash.0 - tax_total);
         s.taxesPaid = JsNum(s.taxesPaid.0 + tax_total);
@@ -534,7 +536,9 @@ fn portfolio_settlement_json(s: &GameState, p: &P, bbls: &[String], price: f64) 
     let handed = st.legs.iter().fold(0.0, |a, l| a + deposits(l));
     // as a single building's (sale.rs seller_cash_at_close): what is left once everyone the closing pays has been paid.
     // The tax on a fund's gain and what is left of your facility are paid from your own account, not the fund's
-    let net = to_seller - investors - handed - bills - if to_fund { 0.0 } else { st.facility_due };
+    // (nor is it paid at the closing where a 1031 opens: accept_portfolio_bid)
+    let tax_now = !to_fund && sum(&|x| x.gain) <= 0.0;
+    let net = to_seller - investors - handed - bills - if to_fund { 0.0 } else { st.facility_due } - if tax_now { st.tax } else { 0.0 };
     serde_json::json!({ "legs": legs, "totalMark": jn(st.total_mark), "price": jn(price), "loanPayoff": jn(sum(&|x| x.loan_payoff)),
         "kick": jn(sum(&|x| x.kick)), "breakFee": jn(sum(&|x| x.break_fee)), "release": jn(st.release), "tax": jn(st.tax), "toSeller": jn(to_seller),
         "investors": jn(investors), "deposits": jn(handed), "bills": jn(bills), "facilityDue": jn(st.facility_due), "netToYou": jn(net), "toFund": to_fund })

@@ -34,7 +34,7 @@ fn blocker(s: &GameState, h: Option<&Holding>, rec: Option<&ParcelRecord>) -> Op
     None
 }
 
-struct Quote { price: f64, rent_yr: f64, costs: f64, payoff: f64, tax: f64, to_owner: f64, value_before: f64, value_after: f64 }
+struct Quote { price: f64, rent_yr: f64, costs: f64, payoff: f64, gain: f64, tax: f64, to_owner: f64, value_before: f64, value_after: f64 }
 /// A quote refused with its figures (the sale short of the mortgage), or with none (a blocker).
 enum Refused { Blocked(String), Short(String, Quote) }
 /// The land's part of a deed's cost, by value.
@@ -67,7 +67,7 @@ fn leasehold_quote(s: &mut GameState, dv: &mut streetmonth::DeskViews, p: &JsMap
         let whole = credit::live_holding_value(s, dv, &rec, &h);
         round(max(0.0, value_before - max(0.0, whole - credit::live_holding_value(s, dv, &rec, &after))))
     } else { max(0.0, credit::cost_paid(&h) - land_basis - round(h.swapGain.map_or(0.0, |g| g.0) * land_part(price, value_before))) };
-    let q = Quote { price, rent_yr, costs, payoff, tax, to_owner, value_before, value_after };
+    let q = Quote { price, rent_yr, costs, payoff, gain, tax, to_owner, value_before, value_after };
     if to_owner < 0.0 {
         return Err(Refused::Short(format!("Land price is ${} short of the mortgage payoff, prepayment penalty, closing costs and tax. The mortgage must be paid off at closing.", loc(round(-to_owner))), q));
     }
@@ -133,8 +133,9 @@ pub fn run(name: &str, s: &mut GameState, a: &[Value]) -> Option<Outcome> {
                 s.cash = JsNum(s.cash.0 - q.tax);
                 s.taxesPaid = JsNum(s.taxesPaid.0 + q.tax);
                 fund::log_books(s, "taxes", q.tax);
-                crate::month::sale::note_sale_tax(s, q.tax / T::CAP_GAINS_RATE, q.tax);
             }
+            // (the land sold at its value and leased back is a sale, so a loss on it counts too: Leslie Co. v. Commissioner, 539 F.2d 943)
+            crate::month::sale::note_sale_tax(s, q.gain, q.tax);
             // the ground investor: a hash of the lot (JavaScript's arithmetic, in floats)
             let mut acc = 7.0_f64;
             for c in bbl.encode_utf16() { acc = acc * 31.0 + c as f64; }

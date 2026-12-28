@@ -4,7 +4,7 @@ import type { SponsorEvent } from "@/shared/types/engine/types";
 import { sponsorStanding } from "@/iface/gen/sponsor";
 import { useNativeReads } from "@/state/nativeReads";
 import { usd } from "@/ui/format";
-import { signedBps } from "@/ui/panels/BankProfile";
+import { barredUntil, signedBps } from "@/ui/panels/BankProfile";
 
 const WHAT = {
   deficiency: "Deficiency paid", seized: "Foreclosed", forced: "Deed in lieu", dpo: "Discounted payoff",
@@ -39,7 +39,7 @@ export function SponsorRecord() {
         </tbody>
       </table>
       <div className={"cap-note" + (st.institutional ? "" : " neg")}>
-        {st.institutional ? "" : "Permanent loans closed to you. Bridge, mezzanine and land loans remain open. "}
+        {st.institutional ? "" : barredUntil(game, "Cordage Debt Partners") !== null ? "Permanent, bridge and mezzanine loans closed to you. " : "Permanent loans closed to you. Bridge, mezzanine and land loans remain open. "}
         New loans: rate {signedBps(st.spreadAdd)}, size −{(st.advanceCut * 100).toFixed(0)}%. Fades to zero by {monthLabel(Math.max(...events.map((e) => e.m)) + 120)}.
       </div>
     </div>

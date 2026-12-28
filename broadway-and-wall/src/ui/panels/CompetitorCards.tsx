@@ -227,8 +227,11 @@ function FirmNow({ r }: { r: Rival }) {
   const owns = [built.length ? `${plural(built.length, "building")}${use && use.share >= 0.5 ? `, ${use.share === 1 ? "all" : pct0(use.share)} ${use.it.toLowerCase()}` : ""}` : "", lots ? plural(lots, "lot") : "",
     at && r.bbls.length > 1 ? `${at.share === 1 ? "all" : pct0(at.share)} in ${districtName(parcels, at.it)}` : ""].filter(Boolean).join(", ");
   const lead = mindOf(game, r).people[0];
-  // Somebody hired later carries the month they joined, and a firm sold whole has its buyer's people: neither founded it.
-  const came = lead?.joinedM ?? r.soldToM, founder = r.founder || (came === undefined ? lead?.name ?? "" : "");
+  // WHO FOUNDED IT is on record for a builder. For any other firm it is the lead of its first team, known only while nobody in it
+  // has been replaced (somebody hired later carries the month they joined) and the firm was not sold whole: a founding partner
+  // who moved up looks just like a founder who never left, so then the page says who runs it and names no founder.
+  const team = mindOf(game, r).people, came = lead?.joinedM ?? r.soldToM;
+  const founder = r.founder || (r.soldToM === undefined && team.every((p) => p.joinedM === undefined) ? lead?.name ?? "" : "");
   // the month they took over is on record only where the whole team changed (genM): a partner who moved up joined long before
   const since = came !== undefined && came === r.genM ? `, since ${monthLabel(came)}` : "";
   const from = [(r.bornM ?? 0) > 0 ? monthLabel(r.bornM) : `Before ${START_YEAR}`, founder, r.spawnedFrom ? `team from ${r.spawnedFrom.firmName}` : ""].filter(Boolean).join(", ");
@@ -253,7 +256,7 @@ function FirmNow({ r }: { r: Rival }) {
         {live && now && <tr><td>Rank by net worth</td><td>{now.rank} of {now.of}{was && was.rank !== now.rank ? `, was ${was.rank} of ${was.of} in ${monthLabel((y - 5) * 12)}` : ""}</td></tr>}
         {live && owns && <tr><td>Owns</td><td>{owns}</td></tr>}
         <tr><td>Founded</td><td>{from}</td></tr>
-        {lead && lead.name !== founder && <tr><td>Run by</td><td>{lead.name}{since}</td></tr>}
+        {lead && lead.name !== founder && <tr><td>{live ? "Run by" : "Last run by"}</td><td>{lead.name}{since}</td></tr>}
         {live && <tr><td>Now</td><td>{after.length ? after.map((x) => <div key={x}>{x}</div>) : "None"}</td></tr>}
       </tbody>
     </table>

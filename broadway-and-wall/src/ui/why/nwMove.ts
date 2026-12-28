@@ -13,7 +13,7 @@ export const CAUSES: readonly { k: NwCause; label: string }[] = [
   { k: "values", label: "Property values" },
   { k: "loans", label: "Interest and loan fees" },
   { k: "building", label: "Construction" },
-  { k: "deals", label: "Sales against appraisal" },
+  { k: "deals", label: "Purchases and sales against appraisal" },
   { k: "partners", label: "Partners' share" },
   { k: "taxes", label: "Income taxes" },
   { k: "overhead", label: "G&A" },

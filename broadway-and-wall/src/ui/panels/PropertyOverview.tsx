@@ -41,13 +41,13 @@ import { submarkets, legVacancy, legRent, availability } from "@/iface/gen/space
 import { uses as usesOf, isMixedUse, mixName, dominantUse, districtLabel } from "@/iface/gen/mix";
 import { USE_WORD } from "@/shared/mix";
 import { stacksOf } from "@/iface/gen/plates";
-import { usd, sf, pctSigned } from "@/ui/format";
-import { ValueBridgeFold, leaseRentVsMarket } from "@/ui/panels/ValueBridge";
+import { pct, usd, sf, pctSigned, usdSigned } from "@/ui/format";
+import { ValueBridgeFold, bridgeLine, leaseRentVsMarket } from "@/ui/panels/ValueBridge";
 import { WhyButton } from "@/ui/WhyChain";
 import { Gloss } from "@/ui/Glossary";
 import { capWhy, valueLead, rentWhy, rentLead, taxWhy } from "@/ui/whyLinks";
 import { BizLink } from "@/ui/BizSheet";
-import { Neighbourhood, occRead, occLabel, useLabel, band } from "@/ui/panels/shared";
+import { Neighbourhood, occRead, occLabel, useLabel, band, apMid } from "@/ui/panels/shared";
 import "@/ui/cleanup-overview.css";
 import { propertyIncome } from "@/ui/panels/propertyIncome";
 import { useNativeReads } from "@/state/nativeReads";
@@ -88,7 +88,8 @@ export function readMemo(game: GameState, parcels: ParcelTable, rec: ParcelRecor
   });
   const ask = listing?.ask ?? null;
   const price = ask ?? value;
-  const ip = inPlace(rec, game, bbl, value);
+  // at the price on the table, as the offer page has it: a sale resets the tax bill to the price
+  const ip = inPlace(rec, game, bbl, price);
   const roll = ip.h;
   // the roll's own condition index (yours, or the one the deed conveys); none for the market model, which reads the class's default
   const condIdx = roll?.condIdx;
@@ -554,6 +555,41 @@ function DebtSection({ game, parcels, m }: { game: GameState; parcels: ParcelTab
   );
 }
 
+/**
+ * YOUR OWN BUILDING'S APPRAISAL, step by step, as a listing's page shows it: what January changed and why, the market's
+ * cap rate and rent on the two dates, and the steps to its value at today's market.
+ */
+export function OwnAppraisal({ game, parcels, rec, h }: { game: GameState; parcels: ParcelTable; rec: ParcelRecord; h: Holding }) {
+  useNativeReads();
+  const br = marketValueBridge(game, rec, h.bbl, h.condition, parcels);
+  if (!br) return null;
+  const jan = h.yrApprM === undefined && h.yrApprY !== undefined ? h.yrApprY * 12 : null, w = jan === null ? null : h.yrWhy;
+  const hist = game.econ.history ?? [], at = (m: number) => hist.find((x) => x.q === m);
+  const now = jan === null ? undefined : at(jan), was = jan === null ? undefined : at(Math.max(jan - 12, h.boughtM));
+  const use = dominantUse(rec) as BuiltClass, cls = useLabel(rec).toLowerCase();
+  const part = (k: string, x: number): [string, string, { bad: boolean }] | false => Math.abs(x) >= 1000 && [k, usdSigned(x), { bad: x < 0 }];
+  return (
+    <Section title="Appraisal" wide>
+      <KV rows={[
+        jan !== null && [`${monthLabel(jan)} appraisal`, `${usd(h.yrApprV ?? 0)}${w ? `, was ${usd(w.from)}` : ""}`, { strong: true }],
+        !!w && part("Market", w.market),
+        !!w && part("Leases", w.income),
+        !!w && part("Condition", w.condition),
+        !!w && part("First appraisal against price paid", w.paid),
+        now?.cap?.[use] !== undefined && was?.cap?.[use] !== undefined && [`City cap rate, ${cls}`, `${pct(now.cap[use])}, was ${pct(was.cap[use])} in ${monthLabel(was.q)}`],
+        now?.rent?.[use] !== undefined && was?.rent?.[use] !== undefined && [`City rent, ${cls}`, `${pctSigned(now.rent[use] / was.rent[use] - 1)} since ${monthLabel(was.q)}`],
+      ]} />
+      <table className="tbl tbl-static memo-tbl">
+        <thead><tr><th>At today's market</th><th className="num">Amount</th></tr></thead>
+        <tbody>
+          {br.steps.map((st, i) => <tr key={st.key}><td>{bridgeLine(st.key, br, leaseRentVsMarket(game.econ, rec, h), isMixedUse(rec))}</td><td className="num">{i === 0 ? usd(st.v) : usdSigned(st.v)}</td></tr>)}
+          <tr className="is-rule"><td className="v-strong">Appraised value</td><td className="num v-strong">{usd(br.total)}</td></tr>
+        </tbody>
+      </table>
+    </Section>
+  );
+}
+
 function ValuationSection({ game, parcels, m }: { game: GameState; parcels: ParcelTable; m: MemoRead }) {
   useNativeReads();
   const { rec, h, bbl } = m;
@@ -561,14 +597,16 @@ function ValuationSection({ game, parcels, m }: { game: GameState; parcels: Parc
   const atMarket = assetValue(rec, game.econ, m.cond, m.condIdx ?? initialCondIdx(rec, game.month, m.cond));
   const vcn = costNew > 0 ? atMarket / costNew : null;
   const lastSale = propertyTimeline(game, bbl).find((e) => e.kind === "trade" && (e.amount ?? 0) > 0);
-  const cap = m.value > 0 ? m.noi / m.value : 0;
+  // the one appraisal every page quotes: the middle of its range
+  const value = apMid(bbl, m.value);
+  const cap = value > 0 ? m.noi / value : 0;
   return (
     <Section title="Valuation">
       <KV rows={[
-        ["Appraised value", usd(m.value), { strong: true }],
-        ["Appraised value/sf", `${psf0(m.value / Math.max(1, rec.bldgArea))} GSF, ${psf0(m.value / Math.max(1, m.rentable))} RSF`],
+        ["Appraised value", usd(value), { strong: true }],
+        ["Appraised value/sf", `${psf0(value / Math.max(1, rec.bldgArea))} GSF, ${psf0(value / Math.max(1, m.rentable))} RSF`],
         [<Gloss key="cap" term="cap rate">Cap rate</Gloss>, pc1(cap)],
-        m.ask !== null && ["Asking price", `${usd(m.ask)}, ${pc1(m.noi / m.ask)} going-in cap, ${Math.abs(m.ask / m.value - 1) < 0.005 ? "at appraisal" : `${Math.abs((m.ask / m.value - 1) * 100).toFixed(0)}% ${m.ask > m.value ? "above" : "below"} appraisal`}`, { strong: true }],
+        m.ask !== null && ["Asking price", `${usd(m.ask)}, ${pc1(m.noi / m.ask)} going-in cap, ${Math.abs(m.ask / value - 1) < 0.005 ? "at appraisal" : `${Math.abs((m.ask / value - 1) * 100).toFixed(0)}% ${m.ask > value ? "above" : "below"} appraisal`}`, { strong: true }],
         m.listing && ["Listed", monthLabel(m.listing.listedM)],
         ["Replacement cost with land", `${usd(costNew)}, ${psf0(costNew / Math.max(1, rec.bldgArea))}/GSF`],
         ["Value at market rents", usd(atMarket)],

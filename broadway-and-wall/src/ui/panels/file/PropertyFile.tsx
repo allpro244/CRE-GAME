@@ -87,6 +87,7 @@ import { jobRead } from "./job";
 import { StageSlot, STAGED } from "./Stage";
 import { LENSES, legendFor, tenantFill } from "./colors";
 import "./file.css";
+import { OwnAppraisal } from "@/ui/panels/PropertyOverview";
 import { propertyIncome } from "@/ui/panels/propertyIncome";
 import { useNativeReads } from "@/state/nativeReads";
 import { tenantTrade } from "@/ui/econView";
@@ -1392,6 +1393,7 @@ function PlaceCardRaw({ f, game, parcels }: { f: FileRead; game: GameState; parc
  */
 function DeskDrawer({ tab, onClose, onTab, f, onEmpty }: { tab: DeskTab; onClose: () => void; onTab: (t: DeskTab) => void; f: FileRead; onEmpty: () => void }) {
   useNativeReads();
+  const game = useStore((s) => s.game)!, parcels = useStore((s) => s.parcels);
   const tabs: DeskTab[] = f.leasedFee ? ["summary", "money"] : ["summary"];
   return createPortal(
     <div className="pf-drawer-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -1406,6 +1408,7 @@ function DeskDrawer({ tab, onClose, onTab, f, onEmpty }: { tab: DeskTab; onClose
         </div>
         <div className="pf-drawer-body">
           <div className="prop-page"><div className="prop-cols"><ParcelPanel embedded tab={tab} onEmpty={onEmpty} /></div></div>
+          {f.built && tab === "summary" && parcels && <OwnAppraisal game={game} parcels={parcels} rec={f.rec} h={f.h} />}
         </div>
       </aside>
     </div>,

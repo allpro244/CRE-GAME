@@ -44,6 +44,10 @@ const MILESTONE_LABEL: Record<string, string> = Object.fromEntries(
 // its own), so it needs its own words here.
 MILESTONE_LABEL.century = "100 years in the city";
 
+/** A tenant whose rent is this share of a year's NOI is one the firm feels: the share at which a public landlord has to name a
+ *  tenant to its shareholders (SEC Regulation S-X, ASC 280-10-50-42: a customer of 10% of revenue or more). Display only. */
+const BIG_TENANT = 0.1;
+
 /** What a building is used for, as the event log names it. */
 const useWord = (use?: string) => (use === "multifamily" ? "apartments" : use ?? "mixed use");
 /** A signed area with a true minus sign. */
@@ -52,7 +56,7 @@ const signedSf = (v: number) => `${v < 0 ? "−" : ""}${fmtSf(Math.abs(v))}`;
 type Tone = "plain" | "gold" | "danger" | "dim";
 type Cat =
   | "founding" | "bought" | "sold" | "build" | "delivered" | "planning"
-  | "sponsor" | "milestone" | "swan" | "seizure" | "over";
+  | "sponsor" | "tenant" | "milestone" | "swan" | "seizure" | "over";
 
 interface Row {
   key: string;
@@ -133,6 +137,8 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
     if (h && m >= h.boughtM) return true;
     return (exitSpans.get(bbl) ?? []).some((x) => m >= x.a && m <= x.b);
   };
+  // the NOI of the year before, or of the first year on the books
+  const noiOf = new Map((game.books ?? []).map((b, i, all) => [b.yr, (all[i - 1] ?? b).noi]));
   for (const [bbl, log] of Object.entries(game.propertyLog ?? {})) {
     for (const e of log) {
       if (e.kind === "trade" && e.party === short) {
@@ -154,6 +160,15 @@ function buildRows(game: GameState, parcels: ParcelTable): Row[] {
           key: `delivered:${bbl}:${e.m}`, m: e.m,
           text: `Completed ${addr(bbl)}: ${e.sf ? `${fmtSf(e.sf)} of ` : ""}${useWord(e.use)}`,
           bbl, tone: "plain", cat: "delivered", sf: e.sf,
+        });
+      } else if (e.kind === "tenant-out" && ownedThen(bbl, e.m)) {
+        const rent = (e.amount ?? 0) * (e.sf ?? 0), noi = noiOf.get(Math.floor(e.m / 12)) ?? 0;
+        if (rent > 0 && rent >= BIG_TENANT * noi) push({
+          key: `out:${bbl}:${e.m}:${e.party ?? ""}`, m: e.m,
+          text: `Tenant lost at ${addr(bbl)}: ${e.party ?? "Tenant"}, ${fmtSf(e.sf!)}`,
+          amount: `${usd(-rent)} a year`, amountNeg: true,
+          detail: e.outcome ? `${e.outcome[0].toUpperCase()}${e.outcome.slice(1).replace(/ · /g, ", ")}.` : undefined,
+          bbl, tone: "plain", cat: "tenant",
         });
       } else if (e.kind === "planning" && ownedThen(bbl, e.m)) {
         push({

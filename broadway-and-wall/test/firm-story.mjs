@@ -34,4 +34,21 @@ assert.equal(news[0].sub, "3 Oak St, 12 floors of offices"); assert.equal(news[1
 assert.deepEqual(S.rivalNews(24, g, addr), [], "said once");
 const gone = { ...g, cityJobs: [], rivals: [thorne, { ...vane, failedM: 24, bbls: ["a", "b"] }] };
 assert.ok(S.rivalNews(23, gone, addr).some((n) => n.text === "Vane closed" && n.sub === "2 buildings to sell"), "a firm you dealt with is missed");
+
+// how a firm ended: only one way is a failure (playtest finding FAILED)
+const by = { rivals: [thorne] }, end = (x) => S.endWord(by, { ...vane, failedM: 20, ...x });
+assert.equal(S.endWord(by, vane), null, "still trading");
+assert.deepEqual([end({ endReason: "failed" }), end({ endReason: "woundUp" }), end({ endReason: "retired" }), end({}), end({ endReason: "takenPrivate", takenPrivateM: 20 }),
+  end({ endReason: "absorbed", takenOverBy: "r1" }), end({ endReason: "absorbed", takenOverBy: "r1", record: { end: { why: "takeover" } } })],
+["Failed", "Closed", "Retired", "Closed", "Acquired by you", "Merged into Thorne Capital", "Bought by Thorne Capital"]);
+const paid = S.rivalNews(23, { ...gone, rivals: [thorne, { ...vane, failedM: 24, endReason: "retired", distributed: 12.4e6 }] }, addr).find((n) => n.key === "rival-gone:r2");
+assert.deepEqual([paid.text, paid.sub], ["Vane retired", "Paid investors $12.40M"]);
+assert.deepEqual(S.dealsOnRecord(g, "Thorne Capital", addr).map((x) => x.text), ["Bought 9 Elm St from Acme", "Sold 1 Oak St to Acme"], "a gone firm's last deals, off the deeds");
+
+// a firm you have dealt with falls behind on its loans: told once for each spell, and never of a stranger
+const late = (n, id = "r2") => ({ ...g, cityJobs: [], rivals: [{ ...thorne, stressMs: id === "r1" ? n : 0 }, { ...vane, stressMs: id === "r2" ? n : 0, bbls: ["a"] }] });
+const behind = (x, from) => S.rivalNews(from, x, addr).filter((n) => n.key.startsWith("rival-behind"));
+assert.deepEqual(behind(late(1), 23).map((n) => [n.key, n.text, n.sub]), [["rival-behind:r2:24", "Vane is in default", "Owns 1 building"]]);
+assert.equal(behind(late(2), 23).length, 0, "said last month"); assert.equal(behind(late(3), 21).length, 1, "began while three months went by");
+assert.equal(behind(late(1, "r1"), 23).length, 0, "not a firm you have dealt with");
 console.log("firm-story: ok");

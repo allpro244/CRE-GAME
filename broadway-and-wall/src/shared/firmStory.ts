@@ -4,6 +4,7 @@
  * is there because it happened. panels/CompetitorCards.tsx draws it; state/moneyCards.ts says the new ones as they come.
  */
 import type { GameState, Rival } from "@/shared/engineTypes";
+import { usd } from "@/ui/format";
 
 type Addr = (bbl: string) => string;
 export interface StoryRow { m: number; text: string; bbl?: string; px?: number }
@@ -20,6 +21,26 @@ function yourSpans(g: GameState): Map<string, { bbl: string; a: number; b: numbe
   for (const h of Object.values(g.holdings)) add(h.bbl, h.boughtM, Infinity);
   for (const e of g.exits ?? []) add(e.bbl, e.boughtM, e.soldM);
   return by;
+}
+
+/** How a firm ended, in a word: only one of the ways is a failure. Null while it trades. */
+export function endWord(g: Pick<GameState, "rivals">, r: Rival): string | null {
+  if (r.failedM === undefined) return null;
+  if (r.takenPrivateM !== undefined) return "Acquired by you";
+  const by = r.takenOverBy && g.rivals.find((x) => x.id === r.takenOverBy)?.name;
+  if (r.endReason === "absorbed") return `${r.record?.end?.why === "takeover" ? "Bought by" : "Merged into"} ${by || "a competitor"}`;
+  return r.endReason === "failed" ? "Failed" : r.endReason === "retired" ? "Retired" : "Closed";
+}
+
+/** A firm's last deals and buildings off the deeds' own history, newest first: the log of every firm's moves keeps only the latest few hundred. */
+export function dealsOnRecord(g: Pick<GameState, "propertyLog">, name: string, addr: Addr): StoryRow[] {
+  const out: StoryRow[] = [];
+  for (const [bbl, log] of Object.entries(g.propertyLog ?? {})) for (const e of log) {
+    if (e.kind === "trade" && e.party === name) out.push({ m: e.m, bbl, px: e.amount, text: `Bought ${addr(bbl)}${e.otherParty ? ` from ${e.otherParty}` : ""}` });
+    else if (e.kind === "trade" && e.otherParty === name) out.push({ m: e.m, bbl, px: e.amount, text: `Sold ${addr(bbl)}${e.party ? ` to ${e.party}` : ""}` });
+    else if (e.kind === "delivered" && e.party === name) out.push({ m: e.m, bbl, text: `Completed ${addr(bbl)}: ${floors(e.floors)}${useWord(e.use)}` });
+  }
+  return out.sort((a, b) => b.m - a.m);
 }
 
 /** What has passed between you and this firm, newest first: deals it beat you to, buildings traded, what it built on your blocks. */
@@ -63,7 +84,7 @@ export function mostly<T>(xs: readonly T[]): { it: T; share: number } | null {
   return top ? { it: top[0], share: top[1] / xs.length } : null;
 }
 
-/** News of competitors since month `from` that touches you: a job on your block, a firm you have dealt with gone, a new largest firm. */
+/** News of competitors since month `from` that touches you: a job on your block, a firm you have dealt with gone or in default, a new largest firm. */
 export function rivalNews(from: number, g: GameState, addr: Addr): (StoryRow & { key: string; sub?: string; firm: string })[] {
   const out: (StoryRow & { key: string; sub?: string; firm: string })[] = [], name = new Map(g.rivals.map((r) => [r.id, r.name]));
   const mine = new Map(Object.keys(g.holdings).map((b) => [block(b), b]));
@@ -72,12 +93,19 @@ export function rivalNews(from: number, g: GameState, addr: Addr): (StoryRow & {
     if (by && who && !j.orphaned && j.startM > from && j.startM <= g.month && !g.holdings[j.bbl])
       out.push({ key: `rival-job:${j.bbl}:${j.startM}`, firm: j.firmId!, m: j.startM, bbl: j.bbl, text: `${who} broke ground on the block of ${addr(by)}`, sub: `${addr(j.bbl)}, ${floors(j.floors)}${useWord(j.use)}` });
   }
-  for (const r of g.rivals) if (r.failedM !== undefined && r.failedM > from && r.failedM <= g.month && g.street?.[r.id] && !r.takenOverBy)
-    out.push({ key: `rival-gone:${r.id}`, firm: r.id, m: r.failedM, text: `${r.name} closed`, sub: r.bbls.length ? `${r.bbls.length} buildings to sell` : undefined });
+  const count = (n: number) => `${n} ${n === 1 ? "building" : "buildings"}`;
+  for (const r of g.rivals) if (g.street?.[r.id]) {
+    if (r.failedM !== undefined && r.failedM > from && r.failedM <= g.month && !r.takenOverBy)
+      out.push({ key: `rival-gone:${r.id}`, firm: r.id, m: r.failedM, text: `${r.name} ${endWord(g, r)!.toLowerCase()}`,
+        sub: [r.distributed ? `Paid investors ${usd(r.distributed)}` : "", r.bbls.length ? `${count(r.bbls.length)} to sell` : ""].filter(Boolean).join(", ") || undefined });
+    // the month its arrears began falls in the time gone by, so a spell is told once
+    const late = r.stressMs ?? 0, began = g.month - late + 1;
+    if (r.failedM === undefined && late > 0 && began > from) out.push({ key: `rival-behind:${r.id}:${began}`, firm: r.id, m: began, text: `${r.name} is in default`, sub: r.bbls.length ? `Owns ${count(r.bbls.length)}` : undefined });
+  }
   const y = Math.floor(g.month / 12);
   if (y > 1 && y * 12 > from) {
     const was = leaderAt(g, y - 1), now = leaderAt(g, y);
-    if (now && was && now !== was) out.push({ key: `rival-first:${y}`, firm: now, m: g.month, text: now === "you" ? "You are now the largest firm" : `${name.get(now)} is now the largest firm`, sub: was === "you" ? "You were" : `${name.get(was) ?? "The last"} was` });
+    if (now && was && now !== was) out.push({ key: `rival-first:${now}:${y}`, firm: now, m: g.month, text: now === "you" ? "You are now the largest firm" : `${name.get(now)} is now the largest firm`, sub: was === "you" ? "You were" : `${name.get(was) ?? "The last"} was` });
   }
   return out;
 }

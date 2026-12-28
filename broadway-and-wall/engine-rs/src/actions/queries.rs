@@ -318,11 +318,11 @@ let mut out = serde_json::json!({ "share": n(share), "text": text });
             Err(e) => Outcome::err(format!("describePropertyEvent: the event: {e}")),
         },
         // (s, parcels): the marks read the desks' views, on a copy of the state
-        "returnsToDate" => ans(lots::with_parcels(|p| {
+        "returnsToDate" | "fundReturnsToDate" => ans(lots::with_parcels(|p| {
             let rows = super::on_copy(s, |c| {
                 let mut snap = lots::TownSnap::new(c, p);
                 let mut dv = crate::month::streetmonth::DeskViews::new(p);
-                crate::month::reputation::returns_to_date(c, p, &mut snap, &mut dv)
+                crate::month::reputation::returns_to_date(c, p, &mut snap, &mut dv, name == "fundReturnsToDate")
             });
             Value::Array(rows.iter().map(|r| serde_json::json!({ "bbl": r.bbl, "equityIn": n(r.equity_in), "cashBack": n(r.cash_back), "equityNow": n(r.equity_now),
                 "multiple": n(r.multiple), "irr": r.irr.map_or(Value::Null, n), "years": n(r.years), "monthNet": n(r.month_net) })).collect())

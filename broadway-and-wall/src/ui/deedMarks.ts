@@ -1,3 +1,4 @@
+import { yearlyReturn } from "@/ui/fundReturns";
 import { costPaid } from "@/shared/value";
 import type { BuiltClass, GameState, Holding } from "@/shared/engineTypes";
 import type { ParcelRecord, ParcelTable } from "@/data/types";
@@ -6,7 +7,7 @@ import { marketRentFor } from "@/iface/gen/leasing";
 import type { BalanceSheetView } from "@/iface/gen/books";
 import { fundPart } from "@/ui/kit/Owner";
 import { allocatedAmount } from "@/iface/gen/facility";
-import { returnsToDate } from "@/iface/gen/standing";
+import { fundReturnsToDate, returnsToDate } from "@/iface/gen/standing";
 import type { DeedReturn } from "@/shared/types/engine/standing";
 
 /**
@@ -114,17 +115,6 @@ export function quarters(rec: ParcelRecord, h: Holding): number[][] {
   return (h.hist ?? []).map((r) => (up > 1 ? [r[0], r[1], Math.round(r[2] * up), r[3]] : r));
 }
 
-/** The yearly return on dated money, in and out by month; null when no single rate fits it or the record is not whole. */
-export function yearlyReturn(flows: [number, number][]): number | null {
-  if (!flows.some(([, v]) => v < 0) || !flows.some(([, v]) => v > 0)) return null;
-  const m0 = flows[0][0], at = (r: number) => flows.reduce((a, [m, v]) => a + v / Math.pow(1 + r, (m - m0) / 12), 0);
-  if (Math.max(...flows.map(([m]) => m)) - m0 < 12) return null;   // (under a year a yearly rate says nothing)
-  let lo = -0.99, hi = 10;
-  if (at(lo) * at(hi) > 0) return null;
-  for (let i = 0; i < 80; i++) { const mid = (lo + hi) / 2; if (at(lo) * at(mid) <= 0) hi = mid; else lo = mid; }
-  return (lo + hi) / 2;
-}
-
 /**
  * The IRR of a deed held about 13 years or more, which the engine leaves out: its search starts at a monthly rate whose powers
  * run past what a number can hold (firmend.rs deed_irr). Same ledger and same rule, a year's rate, null where no rate fits.
@@ -137,15 +127,13 @@ function longIrr(s: GameState, r: DeedReturn): number | null {
   return yearlyReturn([...flows, [s.month, r.equityNow]]);
 }
 
-/** The engine's return on each deed, with the money in a job under way counted as equity: it counts it going in and not what it became. */
+/** The engine's return on each deed of yours, with the yearly rate on one held longer than its search can go. */
 export function returnsSoFar(s: GameState, parcels: ParcelTable): DeedReturn[] {
-  return returnsToDate(s, parcels).map((r) => {
-    const inJob = moneyInJob(s, r.bbl);
-    if (!inJob) return r.irr === null && r.years >= 1 ? { ...r, irr: longIrr(s, r) } : r;
-    const equityNow = r.equityNow + inJob;
-    return { ...r, equityNow, multiple: (r.cashBack + equityNow) / Math.max(1, r.equityIn), irr: null };
-  });
+  return returnsToDate(s, parcels).map((r) => (r.irr === null && r.years >= 1 && !s.developments[r.bbl] ? { ...r, irr: longIrr(s, r) } : r));
 }
+/** The money in one building and out of it so far, yours or your fund's: what its sales record is made of. */
+export const returnSoFar = (s: GameState, parcels: ParcelTable, h: Holding): DeedReturn | undefined =>
+  (h.fundOwned && s.fund && !s.fund.settled ? fundReturnsToDate : returnsToDate)(s, parcels).find((r) => r.bbl === h.bbl);
 
 /**
  * What a sale this month that hands you `cash` before tax makes of the money in a deed: the equity put in and the multiple

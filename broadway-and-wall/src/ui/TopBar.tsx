@@ -431,7 +431,8 @@ export default function TopBar() {
     !!standing && { id: "rank", label: "Rank", value: `${standing.rank} of ${standing.of}`, note: dRank !== 0 && `${dRank > 0 ? "up" : "down"} ${Math.abs(dRank)}`, go: () => { openViewOn("players", "street"); setPage("players"); } },
     occ !== null && { id: "occ", label: "Occupancy", value: `${(100 * occ).toFixed(1)}%`, go: () => setPage("leasing") },
     { id: "jobs", label: "Jobs", value: game.econ.phase, go: () => setPage("economy") },
-    dRateBp !== null && { id: "drate", label: "Base rate, 12 mo", value: `${dRateBp > 0 ? "+" : ""}${dRateBp} bps`, go: () => setPage("economy") },
+    // (a long address on the Back button takes its place on a narrow bar)
+    { id: "rate", label: "Base rate", value: pct(game.econ.indexRate), note: dRateBp !== null && `${dRateBp > 0 ? "+" : ""}${dRateBp} bps in 12 mo`, go: () => setPage("economy") },
   ].filter((x) => !!x) as BarFigure[];
 
   return (

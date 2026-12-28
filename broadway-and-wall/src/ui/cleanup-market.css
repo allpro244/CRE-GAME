@@ -1,48 +1,48 @@
 /* Marketplace clean-up (ui-revamp/CLEANUP_PLAN.md §3): the stat tiles, the
    empty packages line and the trouble-loan card become one line. */
 
-.mkt-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 2px 0 8px; }
-.mkt-tab { font: inherit; font-size: 14px; font-weight: 600; padding: 4px 12px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text-3); cursor: pointer; white-space: nowrap; }
+.mkt-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 2px 0 8px; }
+.mkt-tab { font: inherit; font-size: 14px; font-weight: 600; padding: 4px 12px; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--text-3); cursor: pointer; white-space: nowrap; }
 .mkt-tab .mono { font-size: 12px; font-weight: 400; opacity: 0.8; }
 .mkt-tab:hover { color: var(--text); }
 .mkt-tab.on { color: var(--accent-strong); background: var(--accent-soft); border-color: var(--accent-line); }
 .mkt-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* a package for sale, one line until it is opened */
-.mkt-pkg { all: unset; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; width: 100%; cursor: pointer; font-size: 13px; color: var(--text); }
+.mkt-pkg { all: unset; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; cursor: pointer; font-size: 13px; color: var(--text); }
 .mkt-pkg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* the second row of filters */
-.mkt-more { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.mkt-more { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 /* the owner is pressed to sell; red (chip-distress) is kept for a lender selling */
 .app .mkt-tape .chip { text-transform: uppercase; }
 .app .chip.chip-pressed { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); border-color: color-mix(in srgb, var(--warn) 38%, transparent); }
-.mkt-yr { margin-left: 7px; font-size: 0.88em; line-height: 1; }
+.mkt-yr { margin-left: 8px; font-size: 0.88em; line-height: 1; }
 .app .tbl.mkt-tape tr.mkt-group td { max-width: none; font-weight: 600; font-size: 12px; color: var(--text-3); background: var(--surface-2); cursor: default; }
-.mkt-line-tools { display: inline-flex; gap: 6px; margin-left: auto; }
+.mkt-line-tools { display: inline-flex; gap: 8px; margin-left: auto; }
 /* a live off-market call, pointing at the Brokers tab (the phone moved there, Nov 2026) */
-.mkt-callout { display: block; width: 100%; text-align: left; margin: 8px 0 4px; padding: 7px 10px; border: 1px solid var(--warn); border-radius: 6px; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.mkt-callout { display: block; width: 100%; text-align: left; margin: 8px 0 4px; padding: 8px 8px; border: 1px solid var(--warn); border-radius: var(--radius); background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .mkt-callout:hover { background: rgba(183, 121, 31, 0.08); }
 
 /* ---- For sale as a search (UI_IMPROVEMENTS_PLAN §1): one filter row, the
    tape in its own scroll with the header pinned, rows one line each. */
-.mkt-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 4px 0 10px; padding: 8px 10px; border: 1px solid rgba(146,110,40,0.25); border-radius: 8px; }
+.mkt-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 8px; padding: 8px 8px; border: 1px solid var(--border); border-radius: var(--radius); }
 .mkt-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.mkt-chip { font: inherit; font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(146,110,40,0.35); background: transparent; color: var(--text-3); cursor: pointer; white-space: nowrap; }
+.mkt-chip { font: inherit; font-size: 12px; padding: 2px 8px; border-radius: var(--radius); border: 1px solid var(--border); background: transparent; color: var(--text-3); cursor: pointer; white-space: nowrap; }
 .mkt-chip .mono { font-size: 11px; opacity: 0.8; }
 .mkt-chip:hover { color: var(--text); }
 .mkt-chip.on { background: var(--teal); border-color: var(--teal); color: var(--surface-1); }
 .mkt-chip:focus-visible, .mkt-field select:focus-visible, .mkt-money:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mkt-flabel { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-3); margin-right: 4px; white-space: nowrap; }
 .mkt-field { display: inline-flex; align-items: center; gap: 4px; }
-.mkt-field select, .mkt-money { font: inherit; font-size: 12px; padding: 2px 6px; border: 1px solid rgba(146,110,40,0.35); border-radius: 6px; background: transparent; color: var(--text); }
+.mkt-field select, .mkt-money { font: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--text); }
 .mkt-field select option { background: var(--surface-1); color: var(--text); }
 .mkt-money { width: 64px; }
 .mkt-fcount { margin-left: auto; font-size: 12px; color: var(--text-3); white-space: nowrap; }
 .mkt-fcount b { color: var(--text); }
 .mkt-clear { margin-left: 8px; }
-.mkt-scroll { max-height: calc(100vh - 230px); min-height: 240px; overflow: auto; border-top: 1px solid rgba(146,110,40,0.2); contain: content; }
+.mkt-scroll { max-height: calc(100vh - 230px); min-height: 240px; overflow: auto; border-top: 1px solid var(--border); contain: content; }
 .app .tbl.mkt-tape thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-2); }
 .app .tbl.mkt-tape td { white-space: nowrap; height: 30px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; line-height: 29px; overflow: hidden; }
-.mkt-tape td .chip { font-size: 11px; letter-spacing: 0.02em; padding: 0 6px; line-height: 1.6; vertical-align: middle; margin-left: 6px; }
+.mkt-tape td .chip { font-size: 11px; letter-spacing: 0.02em; padding: 0 8px; line-height: 1.6; vertical-align: middle; margin-left: 8px; }
 /* two-line heads: the width they gave up goes to the address and its tags */
 .app .tbl.mkt-tape thead th { white-space: normal; line-height: 1.25; vertical-align: bottom; letter-spacing: 0.03em; }
 /* a lot has no income, cap rate, occupancy, rent or leases */
@@ -57,7 +57,7 @@
 .app .tbl.mkt-all td.mkt-none { white-space: normal; }
 .mkt-boxnote { flex-basis: 100%; font-size: 12px; color: var(--text-3); }
 /* clear of the last broker offer's buttons */
-.deal + .buybox { margin-top: 34px; }
+.deal + .buybox { margin-top: 32px; }
 .app .tbl.mkt-tape tr.mkt-pad td, .app .tbl.mkt-tape tr.mkt-pad { padding: 0; border: 0; background: none; cursor: default; }
 /* The property column takes what the figures leave (max-width 0 lets it shrink
    below its text) and ends in an ellipsis, the address whole on hover: at
@@ -66,27 +66,27 @@
 /* (at 1920 too: the width goes to the address, whose tag was cut away whole) */
 .app .tbl.mkt-tape th:not(:last-child), .app .tbl.mkt-tape td:not(:last-child) { padding-right: 8px; }
 .app .tbl.mkt-tape td.mkt-none { max-width: none; white-space: normal; }
-.mkt-none { text-align: center; padding: 18px 0 !important; cursor: default; }
+.mkt-none { text-align: center; padding: 16px 0 !important; cursor: default; }
 .app .page .tbl.mkt-tape, .app .tbl.mkt-tape { overflow: visible; }
 
 /* §1c: the map inset beside the filters, the shortlist star, compare */
-.mkt-head { display: flex; gap: 12px; align-items: stretch; margin: 4px 0 10px; }
+.mkt-head { display: flex; gap: 12px; align-items: stretch; margin: 4px 0 8px; }
 .mkt-head .mkt-filters { flex: 1 1 auto; margin: 0; }
-.mkt-map { flex: 0 0 auto; border: 1px solid rgba(146,110,40,0.25); border-radius: 8px; cursor: crosshair; background: var(--surface-2); }
-.app .mkt-tape td:first-child .chip { padding: 0 4px; letter-spacing: 0; margin-left: 5px; }
-.mkt-star { font: inherit; font-size: 14px; line-height: 1; padding: 0 6px 0 0; border: 0; background: none; color: var(--text-3); cursor: pointer; vertical-align: middle; }
+.mkt-map { flex: 0 0 auto; border: 1px solid var(--border); border-radius: var(--radius); cursor: crosshair; background: var(--surface-2); }
+.app .mkt-tape td:first-child .chip { padding: 0 4px; letter-spacing: 0; margin-left: 4px; }
+.mkt-star { font: inherit; font-size: 14px; line-height: 1; padding: 0 8px 0 0; border: 0; background: none; color: var(--text-3); cursor: pointer; vertical-align: middle; }
 .mkt-star:hover { color: var(--accent); }
 .mkt-star.on { color: var(--accent); }
-.mkt-star:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
+.mkt-star:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--radius); }
 .app .tbl.mkt-tape tr.mkt-lit td { background: var(--accent-soft); }
-.mkt-cmp { margin: 0 0 10px; padding: 10px 12px; border: 1px solid rgba(146,110,40,0.3); border-radius: 8px; }
-.mkt-cmp-grid { display: grid; gap: 0 14px; align-items: baseline; }
-.mkt-cmp-h { display: flex; flex-direction: column; min-width: 0; padding-bottom: 6px; border-bottom: 1px solid rgba(146,110,40,0.2); }
+.mkt-cmp { margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.mkt-cmp-grid { display: grid; gap: 0 12px; align-items: baseline; }
+.mkt-cmp-h { display: flex; flex-direction: column; min-width: 0; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
 .mkt-cmp-h b { font-size: 14px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mkt-cmp-h .dim { font-size: 11px; }
-.mkt-cmp-corner { padding-bottom: 6px; border-bottom: 1px solid rgba(146,110,40,0.2); align-self: end; }
-.mkt-cmp-k { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-3); padding: 5px 0; }
-.mkt-cmp-v { font-size: 13px; color: var(--text); padding: 5px 0; }
+.mkt-cmp-corner { padding-bottom: 4px; border-bottom: 1px solid var(--border); align-self: end; }
+.mkt-cmp-k { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-3); padding: 4px 0; }
+.mkt-cmp-v { font-size: 13px; color: var(--text); padding: 4px 0; }
 .mkt-cmp-v.best { font-weight: 700; }
 .mkt-cmp-v.best::after { content: " ●"; color: var(--teal); font-size: 9px; vertical-align: middle; }
 .mkt-cmp-go { padding-top: 8px; }
@@ -100,6 +100,6 @@
 
 /* A window of 1366 or less: the widest tables ran off the page's right edge, with their last column cut and no way to reach it. */
 @media (max-width: 1366px) {
-  .app .tbl.mkt-all th, .app .tbl.mkt-all td, .app .tbl.mkt-all td.num { padding-inline: 5px; font-size: 12px; }
-  .app .nx-dt-table th, .app .nx-dt-table td { padding-inline: 5px; font-size: 12px; }
+  .app .tbl.mkt-all th, .app .tbl.mkt-all td, .app .tbl.mkt-all td.num { padding-inline: 4px; font-size: 12px; }
+  .app .nx-dt-table th, .app .nx-dt-table td { padding-inline: 4px; font-size: 12px; }
 }

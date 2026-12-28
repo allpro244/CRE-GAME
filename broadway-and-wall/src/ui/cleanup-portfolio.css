@@ -26,7 +26,7 @@
 .app .book-wrap { max-width: 100%; margin-top: 8px; overflow-x: auto; }
 /* The figures stand apart while there are few; with every column picked they sit 8 px apart, in 12 px below 1366 px, and fit
    beside the address without a sideways scroll. */
-.app .tbl.tbl-book-one th:not(:last-child), .app .tbl.tbl-book-one td:not(:last-child) { padding-right: 28px; }
+.app .tbl.tbl-book-one th:not(:last-child), .app .tbl.tbl-book-one td:not(:last-child) { padding-right: 24px; }
 .app .tbl.tbl-book-all th:not(:last-child), .app .tbl.tbl-book-all td:not(:last-child) { padding-right: 8px; }
 .app .tbl-book-all .row-menu-quiet { padding: 0 2px; }
 .app .tbl.tbl-book-all td.book-prop { min-width: 136px; }
@@ -38,21 +38,21 @@
 
 /* The bids on a package (panels/PackageBids.tsx): the Sale panel's bid list (file.css .pf-bid) with its figures in
    columns. Appraisal gives way first where it is narrow. */
-.pf.pkg-bids { gap: 5px; margin: 2px 0 12px; }
+.pf.pkg-bids { gap: 4px; margin: 2px 0 12px; }
 /* a bid you did not ask for has no asking price beside it */
 .pkg-bids.pkg-in { --pkg-n: 4; }
 .pkg-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--pkg-n, 5), minmax(84px, 0.55fr)); column-gap: 12px; align-items: baseline; text-align: right; font-size: 13px; }
 .pkg-row > :first-child { text-align: left; }
-.pkg-cols { padding: 0 11px; font-size: 11px; color: var(--text-3); }
-.pkg-pick { width: 100%; padding: 8px 10px; background: none; border: 0; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.pkg-cols { padding: 0 8px; border: 0 solid transparent; border-width: 0 1px; font-size: 11px; color: var(--text-3); }
+.pkg-pick { width: 100%; padding: 8px 8px; background: none; border: 0; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
 .pkg-pick:hover { background: var(--accent-soft); }
 .pkg-pick b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pkg-pick b em { margin-left: 8px; font-style: normal; font-weight: 400; font-size: 11px; color: var(--text-3); }
 .pkg-pick span { font-family: var(--font-ui); white-space: nowrap; }
 .pkg-bids .pf-bid { background: var(--pf-card); }
 .pkg-bids .pf-bid.on { border-color: var(--accent); }
-.pkg-bids .pf-bid-acts { padding: 0 10px 9px; }
-.pkg-bids .pf-counterbox { margin: 0 10px 10px; }
+.pkg-bids .pf-bid-acts { padding: 0 8px 8px; }
+.pkg-bids .pf-counterbox { margin: 0 8px 8px; }
 .pkg-bids .pkg-all { padding: 4px 0 0; }
 .pkg-at { margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--text-3); }
 @container pf (max-width: 660px) {

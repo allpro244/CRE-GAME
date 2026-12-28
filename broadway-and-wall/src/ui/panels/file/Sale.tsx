@@ -375,8 +375,7 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
   const I = useInstructions(undefined, ask, mid);
   const cheque = useMemo(() => chequeLine(game, parcels, asMode(h, mode), hi), [nativeReadsVersion(), game, parcels, h, mode, hi]);
   const c = capAt(game, parcels, f, ask);
-  // THE BROKER'S ESTIMATE: what the best buyer in town would bid asked the appraisal. Over 100 sales on five seeds the best
-  // bid came in 2% (shops) to 20% (offices) under it; half of these reads were within 9% of it.
+  // THE BROKER'S ESTIMATE: the best bid a call for offers would bring today at the appraisal (sales.rs best_bid_today).
   const best = useMemo(() => (mid > 0 && f.built && !isLeasedFee(h) ? streetBestBid(game, parcels, f.rec, { bbl, ask: mid, cond: h.condition, condIdx: h.condIdx }) : null), [nativeReadsVersion(), game, parcels, f.rec, f.built, bbl, mid, h.condition, h.condIdx]);
   const range = best ? bestBidRange(best) : null;
   const atBest = useMemo(() => (best ? soldAt(game, parcels, asMode(h, mode), best) : null), [nativeReadsVersion(), game, parcels, h, mode, best]);
@@ -399,7 +398,7 @@ function PriceStep({ f, game, parcels, value }: P & { value: number }) {
       <Kv rows={[
         [`vs ${word.toLowerCase()}`, mid > 0 ? signedPct(Math.round((ask / mid - 1) * 100) / 100, 0) : "Appraised at $0"],
         ...lenderRow(game, parcels, f, word),
-        ...(best !== null ? [["Best bid, broker's estimate", best > 0 ? `${usd(best)}, ${vsAp(best, mid, word)}` : "No buyers now", best < mid * 0.95 ? "pf-warn" : ""] as KvRow] : []),
+        ...(best !== null ? [["Best bid, broker's estimate", best > 0 ? `${usd(best)}, ${vsAp(best, mid, word)}` : "None today", best < mid * 0.95 ? "pf-warn" : ""] as KvRow] : []),
         ...(range && range.hi > range.lo ? [["Usual range of best bids", `${usd(range.lo)} to ${usd(range.hi)}`] as KvRow] : []),
         ...(atBest ? [["Equity multiple at that bid", `${atBest.mult.toFixed(2)}x`, atBest.mult < 1 ? "pf-bad" : ""] as KvRow, ...recordRow(game, h, atBest).map(([, v, tone]): KvRow => ["Investor record at that bid", v, tone])] : []),
         ...(c ? [

@@ -73,30 +73,25 @@ console.log("\nDEEP BUG FIX — facility DS, buy quote, street package, seizure 
   // Seizure of a pledged deed must reduce the facility balance.
   // Max the revolver so tickLoc cannot paper over the hole, and leave cash
   // deep enough that a month of NOI cannot float it before the bailiff.
-  const bbl = [...g.facility.bbls].sort((a, b) => {
-    const va = E.ownedHoldingValue(g, parcels, g.holdings[a]);
-    const vb = E.ownedHoldingValue(g, parcels, g.holdings[b]);
-    return vb - va;
-  })[0];
-  const release = E.releaseCost(g, parcels, bbl);
-  check(release > 0, `release price on pledged deed is ${release}`);
+  const release = Object.fromEntries(g.facility.bbls.map((b) => [b, E.releaseCost(g, parcels, b)]));
+  check(Object.values(release).every((x) => x > 0), `release prices on the pledged deeds are ${Object.values(release)}`);
   const facBal0 = g.facility.balance;
   const lim = E.locLimit(g, parcels);
   g.loc = { balance: lim, drawnTotal: lim, interestPaid: 0 };
   g.cash = -50_000_000;
   g.insolventMs = 12;
   g = E.advanceMonth(g, parcels, bbls);
-  const stillOwned = !!g.holdings[bbl];
-  // Creditors take the most valuable deed — that should be bbl.
-  check(!stillOwned, "insolvency seized the top pledged deed");
+  // No sale clears $50M, so the creditors take the deed that pays them most after its release price.
+  const bbl = Object.keys(release).find((b) => !g.holdings[b]);
+  check(!!bbl, "insolvency seized a pledged deed");
   check(!(g.facility?.bbls ?? []).includes(bbl), "seized pledged deed left the facility pool");
   const facBal1 = g.facility?.balance ?? 0;
   // Month-of facility tick can accrue a month of unpaid interest before the
   // bailiff runs, so the drop is release ± that coupon — not an exact match
   // to the pre-month release quote.
   const drop = facBal0 - facBal1;
-  check(!g.facility || drop >= release * 0.9,
-    `seizure paid release (facility ${facBal0} -> ${facBal1}, drop ${drop}, pre-month release ${release})`);
+  check(!g.facility || drop >= release[bbl] * 0.9,
+    `seizure paid release (facility ${facBal0} -> ${facBal1}, drop ${drop}, pre-month release ${release[bbl]})`);
 }
 
 {

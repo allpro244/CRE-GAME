@@ -108,13 +108,15 @@ func rebuild(city: Node3D, next: Dictionary) -> bool:
 	if model.vols_by_cell.has(CELL_KEY): _hang(city,bbl)
 	for part in chunk.get_children():
 		if part is MultiMeshInstance3D:
-			# Include the actual crown in framing even before rendering has
-			# computed the MultiMesh's aggregate bounds.
+			# Trim and crown count in the framing. Their lists are set in one go (world.gd _filled), so their bounds are
+			# known. Never ask such a list for one instance: under TAA or FSR2 only the card has them, every one reads
+			# as zeros, and the building would reach to the middle of the map.
 			var mm: MultiMesh = part.multimesh
-			if part.has_meta("boxes"):   # set in one go (world.gd _boxes), so its bounds are known
-				bounds = bounds.merge(mm.get_aabb())
+			var room := mm.get_aabb()
+			if room.has_surface():
+				bounds = bounds.merge(room)
 				continue
-			var box := mm.mesh.get_aabb()
+			var box := mm.mesh.get_aabb()      # (headless: no bounds, but the instances)
 			for i in mm.instance_count:
 				bounds = bounds.merge(mm.get_instance_transform(i)*box)
 	_face(bbl)

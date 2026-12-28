@@ -36,8 +36,9 @@ fn month_cash_bit(d: f64) -> String {
 }
 
 /// sim.ts firmBookStress(s): the firm's own book, beside the city's phase (`{ label, bad, title }`).
-fn firm_book_stress(s: &GameState) -> Value {
-    let phase = s.econ.phase.as_str();
+fn firm_book_stress(s: &mut GameState) -> Value {
+    let phase = s.econ.phase;
+    let phase = phase.as_str();
     let out = |label: String, bad: bool, title: String| json!({ "label": label, "bad": bad, "title": title });
     let workouts = s.workouts.as_ref().map_or(0, |w| w.len());
     let ins = s.insolventMs.0;
@@ -63,7 +64,11 @@ fn firm_book_stress(s: &GameState) -> Value {
         debt = debt + h.loan.val().map_or(0.0, |l| l.monthlyPmt.0) + h.mezz.as_ref().and_then(|m| m.val()).map_or(0.0, |l| l.monthlyPmt.0);
     }
     let debt = debt + s.facility.as_ref().map_or(0.0, |f| f.monthlyPmt.0) + (s.loc.balance.0 * (s.econ.indexRate.0 + 4.0)) / 100.0 / 12.0;
-    if debt > 0.0 && s.cash.0 < debt * 3.0 { return out("thin cash".into(), true, format!("Cash covers less than 3 months of debt service. The city: {phase}.")); }
+    // (what is free on the credit line pays it too, as the Open items row counts it: attention.rs `cash-runway`)
+    if debt > 0.0 && s.cash.0 < debt * 3.0 {
+        let free = crate::month::lots::with_parcels(|p| { let mut dv = crate::month::streetmonth::DeskViews::new(p); let mut sn = crate::month::lots::TownSnap::new(s, p); crate::month::credit::loc_available(s, &mut dv, p, &mut sn) });
+        if s.cash.0 + crate::jsnum::max(0.0, free) < debt * 3.0 { return out("thin cash".into(), true, format!("Cash and available credit cover less than 3 months of debt service. The city: {phase}.")); }
+    }
     out("steady".into(), false, format!("All loans are current. The city: {phase}."))
 }
 

@@ -243,13 +243,20 @@ fn written_bids<'a>(s: &GameState, rec: &ParcelRecord, ask: f64, floor: f64, roo
         worth_writing(forced, b.walk, price, ask, crate::jsnum::min(ask, read), T::VALUATION_SD).then_some((b, price))
     }).collect()
 }
-/// A BROKER'S ESTIMATE OF THE BEST BID: the call for offers, run today at this ask on the same firms, purses and letters as
-/// the call itself (run_call_for_offers), and nothing kept.
+/// A BROKER'S ESTIMATE OF THE BEST BID: the call for offers, run today at this ask on the same purses and letters as the
+/// call itself (run_call_for_offers), with every firm in town reading it, and nothing kept. On a deed already listed, your
+/// limits count as they will in the call.
 pub fn best_bid_today(s: &mut GameState, p: &JsMap<ParcelRecord>, rec: &ParcelRecord, bbl: &str, ask: f64) -> f64 {
     let Some(h) = s.holdings.get_mut(bbl) else { return 0.0 };
-    let listing = HoldingSale { ask: JsNum(ask), mode: Some(HoldingSaleMode::Marketed), unsolicited: None, ..new_sale(ask, s.month.0) };
-    let was = h.sale.replace(listing);
-    let best = room_on(s, p, rec, bbl, true, None).map_or(0.0, |room| written_bids(s, rec, ask, 0.0, &room).iter().fold(0.0, |a, x| max(a, x.1)));
+    let was = h.sale.take();
+    let instructions = was.as_ref().and_then(|x| x.instructions.clone());
+    let floor = instructions.as_ref().and_then(|i| i.declineBelow).map_or(0.0, |v| v.0);
+    // (offers due: a firm counts the people it will have free when the deal closes, room.rs closes_at)
+    h.sale = Some(HoldingSale { mode: Some(HoldingSaleMode::Marketed), unsolicited: None, callM: Some(s.month), instructions, ..new_sale(ask, s.month.0) });
+    // (on what each firm keeps back today, not the figure it noted when the month behind us opened)
+    let noted = s.monthReserve.take();
+    let best = room_on(s, p, rec, bbl, true, None).map_or(0.0, |room| written_bids(s, rec, ask, floor, &room).iter().fold(0.0, |a, x| max(a, x.1)));
+    s.monthReserve = noted;
     s.holdings.get_mut(bbl).unwrap().sale = was;
     best
 }

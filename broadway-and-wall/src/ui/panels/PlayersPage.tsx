@@ -4,6 +4,7 @@ import { TheStreet } from "@/ui/panels/StreetDesk";
 import { FirmsForSale } from "@/ui/panels/TakePrivateDesk";
 import { Owners } from "@/ui/panels/OwnersDesk";
 import { ViewSwitch, useDeskView } from "@/ui/panels/shared";
+import { WholeReads } from "@/ui/WholeReads";
 import { useNativeReads } from "@/state/nativeReads";
 
 type PlayersView = "street" | "sale" | "private" | "owners";
@@ -62,10 +63,12 @@ export function PlayersPage() {
           Show on map
         </button>
       </div>
-      {view === "street" && <TheStreet q={q} scrollToYou={linked} />}
-      {view === "sale" && <FirmsForSale q={q} onOpen={(id) => { setQ(""); useStore.getState().openFirm(id); }} />}
-      {view === "private" && <Owners only="private" q={q} />}
-      {view === "owners" && <Owners only="all" q={q} />}
+      <WholeReads about={view}>
+        {view === "street" && <TheStreet q={q} scrollToYou={linked} />}
+        {view === "sale" && <FirmsForSale q={q} onOpen={(id) => { setQ(""); useStore.getState().openFirm(id); }} />}
+        {view === "private" && <Owners only="private" q={q} />}
+        {view === "owners" && <Owners only="all" q={q} />}
+      </WholeReads>
     </div>
   );
 }

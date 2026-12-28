@@ -127,6 +127,7 @@ pub fn list_under_duress(s: &mut GameState, town: &Town, i: usize, bbl: &str, re
         on_seller_clock(s, &mut li);
         s.listings.push(li);
         log_firm(s, &id, FirmMove::Event, format!("Under pressure, offered {} to you off market", sell_rec.address), Some(bbl), Some(ask));
+        super::talklog::note_talk(s, id, Some(bbl), "offer", None, Some(ask), None);
         news(s, NewsItemKind::Deal, Some(bbl), format!("Off-market offer · {} · {} · {}, {}% under appraisal. Exclusive for two months. {}",
             sell_rec.address, name, money(ask), under(ask), if o.desperate > 0.6 { "Distressed seller." } else { "Seller needs cash." }));
         return;

@@ -27,6 +27,7 @@ import { jobRead, shareOf } from "@/ui/panels/file/job";
 import { buyerFailed, closing, closingWords, type Closing } from "@/ui/saleClose";
 import { atClosing, COUNTER_RULE, counterAt, CREDIT_WORDS, moneyLasts, saleOfferRead, vsAsk } from "@/ui/advisor";
 import { useNativeReads } from "@/state/nativeReads";
+import { WholeReads } from "@/ui/WholeReads";
 import { buyerWaits } from "@/ui/desks";
 import { nativeReadsVersion } from "@/iface/runtime";
 import { firmOrigin, tenantTrade } from "@/ui/econView";
@@ -92,7 +93,7 @@ export function LoiGrid({ lois, go }: { lois: LOI[]; go: (bbl: string) => void }
   return (
     <div className="loi-grid">
       {groups.map((g) => {
-        if (g.length === 1) return <LoiCard key={g[0].id} loi={g[0]} go={go} />;
+        if (g.length === 1) return <WholeReads key={g[0].id} about={String(g[0].id)}><LoiCard loi={g[0]} go={go} /></WholeReads>;
         const figs = g.map((l) => loiFigures(game, parcels, l));
         const best = g.map(() => new Set<string>());
         const keys: ["vsMkt" | "ne" | "contract" | "cost" | "occAfter", 1 | -1][] = [["vsMkt", 1], ["ne", 1], ["contract", 1], ["cost", -1], ["occAfter", 1]];
@@ -106,7 +107,7 @@ export function LoiGrid({ lois, go }: { lois: LOI[]; go: (bbl: string) => void }
           <div key={"same" + g[0].id} className="loi-same">
             <div className="loi-same-h">{g.length} LOIs for the same space. Sign one. Best figures in green.</div>
             <div className="loi-same-row" style={{ gridTemplateColumns: `repeat(${g.length}, minmax(0, 1fr))` }}>
-              {g.map((l, i) => <LoiCard key={l.id} loi={l} go={go} best={best[i]} />)}
+              {g.map((l, i) => <WholeReads key={l.id} about={String(l.id)}><LoiCard loi={l} go={go} best={best[i]} /></WholeReads>)}
             </div>
           </div>
         );

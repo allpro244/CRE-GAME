@@ -2,7 +2,7 @@
 //! fundCheque, the cheque met from the account, the partners' capital and the line).
 
 use crate::jsnum::{max, min, round};
-use crate::state::types::{GameState, NewsItem, NewsItemKind, ParcelRecord, RecordEnd, Rival, RivalEndReason};
+use crate::state::types::{GameState, GameStateTakePrivateBid, NewsItem, NewsItemKind, ParcelRecord, RecordEnd, Rival, RivalEndReason};
 use crate::state::{JsMap, JsNum};
 use super::maturities::Town;
 use super::takeprivate::{Quote, Situation};
@@ -69,25 +69,64 @@ pub fn most_others_pay(s: &GameState, p: &JsMap<ParcelRecord>, ti: usize, q: &Qu
     out
 }
 
+/// What a bid for the whole company takes to close at `price`, beside the company's own cash: its price, the closing and what its
+/// jobs still ask.
+pub fn bid_need(s: &GameState, q: &Quote, price: f64) -> f64 { max(0.0, price - q.cash + costs_of(s, q) + q.to_build) }
+
+/// The bid a firm's board has taken: its buildings go with it, and it signs none of them away on their own meanwhile.
+pub fn sold_to<'a>(s: &'a GameState, firm_id: &str) -> Option<&'a GameStateTakePrivateBid> {
+    s.takePrivate.as_ref()?.bids.as_ref()?.iter().find(|b| b.firmId == firm_id)
+}
+
+/// What such a firm answers you about one building. (A receiver sells what it holds whoever is buying the firm.)
+pub fn sold_answer(s: &GameState, bbl: &str) -> Option<String> {
+    if s.listings.iter().any(|l| l.bbl == bbl && l.receiverFor.is_some()) { return None; }
+    let b = sold_to(s, &s.rivals[crate::state::firm_of(&s.rivals, bbl)?].id)?;
+    Some(format!("{} is buying {} and every building it owns. It closes next month unless you offer more for the firm.", b.by, b.name))
+}
+
+/// A bid that fell through is on your list for as long as a building stays on the market.
+pub fn open_again(b: &GameStateTakePrivateBid, month: f64) -> bool { month < b.m.0 + super::tables::LISTING_TERM_M }
+
 /// A COMPETITOR'S BID OVER YOURS CLOSES THE MONTH AFTER, at the price it named, where you have not beaten it: the board took it, so
-/// only a bidder without the money any more, or a company with nothing left to buy, stops it.
-fn close_standing_bids(s: &mut GameState, p: &JsMap<ParcelRecord>) {
+/// only a bidder that cannot pay any more, or a company with nothing left to buy, stops it. It closes before any firm does
+/// anything else that month: run after them, it found the bidder's money spent on something it saw later, or the company's
+/// buildings sold one by one. One that falls through is told to you, and the board takes your call again.
+pub fn close_standing_bids(s: &mut GameState, p: &JsMap<ParcelRecord>) {
     let month = s.month.0;
-    let Some(bids) = s.takePrivate.as_mut().and_then(|t| t.bids.take()) else { return };
+    let Some(t) = s.takePrivate.as_mut() else { return };
+    if let Some(l) = t.lapsed.as_mut() { l.retain(|b| open_again(b, month)); if l.is_empty() { t.lapsed = None; } }
+    let Some(bids) = t.bids.take() else { return };
     let (due, wait): (Vec<_>, Vec<_>) = bids.into_iter().partition(|b| month > b.m.0);
-    if !wait.is_empty() { s.takePrivate.as_mut().unwrap().bids = Some(wait); }
-    for bid in due {
-        let at = |id: &str| s.rivals.iter().position(|r| r.id == id && r.failedM.is_none());
-        let Some(ti) = at(&bid.firmId) else { continue };
+    if !wait.is_empty() { t.bids = Some(wait); }
+    for mut bid in due {
+        let at = |s: &GameState, id: &str| s.rivals.iter().position(|r| r.id == id && r.failedM.is_none());
+        let Some(ti) = at(s, &bid.firmId) else { continue };
         let q = corporate::quote_of(s, p, ti);
-        let ri = at(&bid.byId).filter(|&ri| q.property_equity > 0.0 && !s.rivals[ri].stressMs.is_some_and(|v| v.0 > 0.0)
-            && position::deployable(s, &Town::new(s, p), &s.rivals[ri]) >= bid.price.0 - q.cash + costs_of(s, &q) + q.to_build);
-        let Some(ri) = ri else {
-            s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("{} withdrew its bid for {}.", bid.by, bid.name), bbl: None, why: None, lease: None });
-            continue;
+        let ready = match at(s, &bid.byId) {
+            None if s.rivals.iter().any(|r| r.id == bid.byId && (r.takenPrivateM.is_some() || r.takenOverBy.is_some())) => Err("it has been bought itself"),
+            None => Err("it has gone out of business"),
+            Some(_) if q.property_equity <= 0.0 => Err("the buildings are worth no more than their debt"),
+            Some(ri) if s.rivals[ri].stressMs.is_some_and(|v| v.0 > 0.0) => Err("it is behind on its own loans"),
+            Some(ri) if position::could_pay(s, &Town::new(s, p), &s.rivals[ri]) < bid_need(s, &q, bid.price.0) => Err("it can no longer raise the money"),
+            Some(ri) => Ok(ri),
         };
-        take_over(s, p, ti, ri, &q, bid.price.0);
-        if let Some(t) = s.takePrivate.as_mut() { if t.offer.as_ref().is_some_and(|o| o.firmId == bid.firmId) { t.offer = None; } }
+        match ready {
+            Ok(ri) => {
+                take_over(s, p, ti, ri, &q, bid.price.0);
+                super::talklog::note_bid(s, &bid, "lost", "won", None);
+                if let Some(t) = s.takePrivate.as_mut() { if t.offer.as_ref().is_some_and(|o| o.firmId == bid.firmId) { t.offer = None; } }
+            }
+            Err(why) => {
+                s.news.insert(0, NewsItem { q: s.month, kind: NewsItemKind::Info, text: format!("{} withdrew its bid for {}: {why}.", bid.by, bid.name), bbl: None, why: None, lease: None });
+                super::talklog::note_bid(s, &bid, "lapsed", "withdrew", None);
+                // (its board is without a sale: a refusal of yours while it had one does not stand)
+                let t = s.takePrivate.as_mut().unwrap();
+                if let Some(c) = t.cool.as_mut() { c.remove(&bid.firmId); }
+                (bid.m, bid.need, bid.why) = (JsNum(month), None, Some(why.into()));
+                t.lapsed.get_or_insert_with(Vec::new).push(bid);
+            }
+        }
     }
 }
 
@@ -95,7 +134,6 @@ fn close_standing_bids(s: &mut GameState, p: &JsMap<ParcelRecord>) {
 /// company instead: the boards' own quotes, best equity per dollar of ask first (distress counts double), as many as
 /// its team can look at; it takes the one that leaves it most over the ask, paper assumed, deeds as they convey.
 pub fn tick_rival_takeovers(s: &mut GameState, p: &JsMap<ParcelRecord>) {
-    close_standing_bids(s, p);
     if s.month.0 % 12.0 != 6.0 { return; }
     // livingRivals(s), read once: a firm taken over earlier in the loop still takes its turn (TypeScript's array)
     let raiders: Vec<usize> = (0..s.rivals.len()).filter(|&i| s.rivals[i].failedM.is_none()).collect();

@@ -49,6 +49,7 @@ fn approach_beaten(s: &mut GameState, p: &P, i: usize, rec: &ParcelRecord, bbl: 
     let worth = { let mut snap = super::lots::TownSnap::new(s, p); super::brokercalls::worth_the_call(s, p, &mut snap, rec, bbl, ask, v) };
     if !worth { s.approaches.remove(bbl); return; }
     let beat = s.beaten.as_deref().unwrap_or(&[]).iter().find(|b| b.bbl == bbl && b.firmId == s.rivals[i].id).cloned().unwrap();
+    super::talklog::note_deed_talk(s, bbl, "offer", None, Some(ask), None);
     let money = super::demand::money;
     let text = format!("{} offers you {} (they outbid you in {}). Paid {}; asking {}. You have the first look, before it is listed.",
         s.rivals[i].name, rec.address, super::econ::month_label(beat.m.0), money(beat.theirs.0), money(ask));
@@ -146,6 +147,7 @@ pub fn tick_rivals(s: &mut GameState, p: &P) {
     maybe_land_fund(s, p);
     tick_foreign_money(s);
     team::ensure_minds(s);
+    super::takeovers::close_standing_bids(s, p);
     mark::appraise_books(s, p);
     team::ensure_teams(s);
     orphan_to_tape(s, p);

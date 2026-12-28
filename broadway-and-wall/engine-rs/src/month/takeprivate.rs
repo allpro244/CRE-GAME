@@ -317,7 +317,7 @@ pub fn tick_take_private_approach(s: &mut GameState, p: &crate::state::JsMap<Par
     };
     let Some((i, q)) = best else { return };
     let (id, name) = (s.rivals[i].id.clone(), s.rivals[i].name.clone());
-    let tp = s.takePrivate.get_or_insert_with(|| GameStateTakePrivate { cool: None, lastApproachM: None, offer: None, done: None, bids: None });
+    let tp = s.takePrivate.get_or_insert_with(|| GameStateTakePrivate { cool: None, lastApproachM: None, offer: None, done: None, bids: None, lapsed: None });
     tp.lastApproachM = Some(JsNum(month));
     tp.offer = Some(GameStateTakePrivateOffer { firmId: id, name: name.clone(), m: JsNum(month), expiresM: JsNum(month + 4.0), ask: JsNum(q.ask), why: q.situation_why.clone() });
     let text = format!("Company for sale · {name}: banker approached you. {} Ask {}: {} buildings appraised at {}, {} debt, {} cash. Details on the Competitors page.",

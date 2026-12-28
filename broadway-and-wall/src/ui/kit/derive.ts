@@ -51,13 +51,13 @@ export function debtBook(g: GameState): DebtBook {
 
 /** The free months your tenants still have, your share: what they take off this month, what is left of them, and when the last ends. */
 export const freeRentNow = (g: GameState, parcels: ParcelTable) =>
-  derive(g, "topbar.freeRent", () => portfolioFreeRent(g, parcels), [parcels]);
+  derive(g, "topbar.freeRent", () => portfolioFreeRent(g, parcels), [parcels], true);
 /**
  * The firm's monthly cash flow: deeds less debt, less the office. A lease's free months are not in
  * it: they end, and times twelve they made the best lease of a game read as a loss (first time player 10).
  */
 export const firmCfMonthly = (g: GameState, parcels: ParcelTable): number =>
-  derive(g, "topbar.firmCf", () => portfolioMonthlyCF(g, parcels) + freeRentNow(g, parcels).mo - firmOverheadMonthly(g, parcels), [parcels]);
+  derive(g, "topbar.firmCf", () => portfolioMonthlyCF(g, parcels) + freeRentNow(g, parcels).mo - firmOverheadMonthly(g, parcels), [parcels], true);
 /** The top bar's figure: the same, and what the cash you hold today earns. */
 export const barCfMonthly = (g: GameState, parcels: ParcelTable): number => firmCfMonthly(g, parcels) + cashInterestMonthly(g, g.cash);
 

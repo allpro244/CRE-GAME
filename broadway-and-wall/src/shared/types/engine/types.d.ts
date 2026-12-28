@@ -4564,6 +4564,8 @@ export interface TakePrivateRecord {
     transferTax: number;
     newLoans: number;
     situation: string;
+    /** The deeds that came with it, whose cost is a share of `realEstatePrice`. Absent on a purchase from before it was kept. */
+    bbls?: string[];
 }
 /**
  * A team that left a firm and is trying to raise. Genealogy proposes; the
@@ -4631,15 +4633,17 @@ export interface StreetTie {
  * rival and a name in a news line.
  */
 /** One turn of a talk with a firm: it was not selling, takes offers, named a price, answered yours with one, refused, refused
- *  and ended talks (until `untilM`), took your price, had its own taken by you, or bought your defaulted loan. No `bbl`: the whole firm. */
+ *  and ended talks (until `untilM`), took your price, had its own taken by you, bought your defaulted loan, or offered you a building.
+ *  No `bbl`: the whole firm. Then `who` is the other party to a bid over yours, on the firm's page ("outbid", "lapsed", "lost") and on the bidder's ("overbid", "withdrew", "won"). */
 export interface FirmTalk {
     m: number;
     firmId: string;
     bbl?: string;
-    k: "no" | "open" | "ask" | "counter" | "refused" | "shut" | "deal" | "took" | "loan";
+    k: "no" | "open" | "ask" | "counter" | "refused" | "shut" | "deal" | "took" | "loan" | "offer" | "outbid" | "lapsed" | "lost" | "overbid" | "withdrew" | "won";
     yours?: number;
     theirs?: number;
     untilM?: number;
+    who?: string;
 }
 /** A year of one building's loans ("facility": the portfolio facility), `n` times, the last in month `m`: cash paid down to
  *  pass a test (`amt` in all), a test failed and the building's cash held, or a payment missed. */
@@ -5142,6 +5146,18 @@ export interface GameState {
             by: string;
             price: number;
             m: number;
+            /** The money its closing takes, which the bidder keeps for it. */
+            need?: number;
+        }[];
+        /** The ones that did not close: `m` the month each was withdrawn, `why` what stopped it. */
+        lapsed?: {
+            firmId: string;
+            name: string;
+            byId: string;
+            by: string;
+            price: number;
+            m: number;
+            why?: string;
         }[];
     };
     /**

@@ -106,10 +106,10 @@ export function readMemo(game: GameState, parcels: ParcelTable, rec: ParcelRecor
     }
     // THE FLATS COUNT TOO (Market's rollRead): an apartment building has no
     // lease-by-lease roll, only the flats' occupancy and the rent they pay;
-    // their mark is where that roll re-lets (flatsMarkPsf), not the blend.
+    // their market is what others sign flats at here (the Apartments card's market rent), not this building's own ask.
     const resLet = useRentableSf(rec, "multifamily") * (roll.occ ?? 0);
     if (resLet > 0) {
-      let_ += resLet; rent += resLet * flatsRollPsf(rec, game.econ, roll); mkt += resLet * flatsMarkPsf(rec, game.econ, roll);
+      let_ += resLet; rent += resLet * flatsRollPsf(rec, game.econ, roll); mkt += resLet * useRentPsfYr(rec, game.econ, roll.condition, "multifamily", roll.condIdx);
     }
     if (let_ > 0) { inPlaceRent = rent / let_; marketOnLet = mkt / let_; }
     if (roll.tenants.length > 0) waltYrs = walt(roll, game.month);
